@@ -11,6 +11,7 @@ describe('plan (gerçek PostgreSQL): ayar saati ve öncelik ağırlıklı gecikm
   test('PL-507-1: taslağın göstergesi yerleşen işin ayarını ve teslimi aşan saati öncelik ağırlığıyla verir; boş canlıda sıfır', async () => {
     const canli = await planOku();
     assert.deepEqual([canli.gostergeler.ayarSaat, canli.gostergeler.agirlikliGecikmeSaat], [0, 0], 'canlıda yerleşen iş yok');
+    // saat-serbest: teslim iki gün önceki tarihtir; beklenen gecikme cevabın bitişinden hesaplanır, koşunun saati sonuca girmez
     const dun = tesisGunu(Date.now() - 2 * 86_400_000);
     await isEmirleriAc([yeniAdim({ ayarSuresiDk: 30, birimSureDk: 6 }), yeniAdim({ ayarSuresiDk: 45, birimSureDk: 6 })], 10, dun);
     const p = await taslaktaOner();

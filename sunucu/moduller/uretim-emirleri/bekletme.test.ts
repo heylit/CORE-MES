@@ -57,6 +57,7 @@ describe('uretim-emirleri bekletme (gerçek PostgreSQL)', () => {
   const acikKullanim = async (emirId: number): Promise<number | null> =>
     (await ortam!.sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL', [emirId]))?.id ?? null;
 
+  // saat-serbest: olay anı şimdiden dakika önce; yalnız sıra (bekletmeden önce/sonra) sınanır
   const once = (dk: number): string => new Date(Date.now() - dk * 60_000).toISOString();
   const reddi = async (is: Promise<unknown>): Promise<UygulamaHatasi> => {
     const hata: unknown = await is.then(() => null, (h: unknown) => h);
@@ -107,6 +108,7 @@ describe('uretim-emirleri bekletme (gerçek PostgreSQL)', () => {
   test('çevrimdışı kuyruk: anı bekletmeden önce olan başlatma kabul, sonra olan red', async () => {
     const id = await planliEmir();
     await vt().tx((db) => emirBeklet(db, yoneticiId, id, { neden: 'musteri' }));
+    // saat-serbest: başlatma anı şimdi, bekletmeden sonra; yalnız sıra sınanır
     assert.equal((await reddi(vt().tx((db) => emirBaslat(db, operator, id, undefined, new Date().toISOString())))).message, EMIR_BEKLEMEDE);
     await vt().tx((db) => emirBaslat(db, operator, id, undefined, once(5)));
     assert.equal((await vt().tx((db) => emirAyrintisi(db, id))).emir.durum, 'basladi');

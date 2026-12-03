@@ -23,6 +23,7 @@ import { logoKartAlislariCevabi, logoKartBolumuCevabi, logoKartHareketleriCevabi
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { kartBolumu } from './kart-bolumu.ts';
+import { belgeIcerigiUclari } from './belge-icerigi-uclari.ts';
 import { entegrasyonAkisParametresi, entegrasyonGunlukCevabi, entegrasyonGunlukSorgusu, entegrasyonKomutCevabi, entegrasyonYonetimiCevabi } from '#paylasilan/sozlesme/entegrasyon.ts';
 import { baglantiTesti, gunlukListesi, simdiOku, yonetimOzeti } from './yonetim.ts';
 import { disDuzeltmeAcik, ortamKoprusu, ortamOzeti } from './baglanti.ts';
@@ -481,4 +482,5 @@ export const uclar = [
     cevap: logoSonAlisCevabi,
     isle: ({ db, sorgu }) => sonAlisOnerileri(db, sorgu.malzemeler),
   }),
+  ...belgeIcerigiUclari,
 ];

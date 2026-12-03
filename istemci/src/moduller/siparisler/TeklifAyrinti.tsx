@@ -10,6 +10,9 @@ import { TeklifBelgeleri } from './RfqBelgeleri.tsx';
 import { ISKONTO_ONAY_ESIGI, PLAN_TASLAGI_GORUNUMU, TEKLIF_ARSIV_NEDENI, TEKLIF_DURUMU, belirsizSayi, bosYap, bugun, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni, BELIRSIZ_SAYI } from './gorunum.ts';
 import { KalemMetni, MalzemeSecici } from './MalzemeSecici.tsx';
 import { LogoCariHazirligi } from './LogoCariHazirligi.tsx';
+
+// 4153: Logo'daki ya da Logo'ya hiç gönderilmeyecek teklifte carinin Logo hazırlığı sorulmaz (uyarı gürültü olur).
+const logoyaGitmez = (d: string | undefined): boolean => d === 'logoda' || d === 'gonderilmeyecek';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { TeklifSiparisUygula } from './TeklifSiparisUygula.tsx';
@@ -211,7 +214,7 @@ export function TeklifAyrinti() {
       <SayfaBasligi
         baslik={t.baslik}
         alt={`${t.firmaAd ?? `Firma ${t.firmaId}`}, ${zamanMetni(t.olusturma)} tarihinde açıldı. İstenen teslim: ${tarihMetni(t.istenenTarih)}.`}
-        ek={(<><span className="tc-sp-belge mono">{t.no}</span><Rozet ton={durum.ton}>{durum.etiket}</Rozet><LogoRozeti bilgi={logo.durum(id)} hata={logo.hata} baslik /><LogoCariHazirligi firmaId={t.firmaId} logoda={logo.hazir || logo.hata ? logo.durum(id)?.durum === 'logoda' : null} crm={true} /><LogoBagi tur="teklif" id={id} bilgi={logo.durum(id)} /></>)}
+        ek={(<><span className="tc-sp-belge mono">{t.no}</span><Rozet ton={durum.ton}>{durum.etiket}</Rozet><LogoRozeti bilgi={logo.durum(id)} hata={logo.hata} baslik /><LogoCariHazirligi firmaId={t.firmaId} logoda={logo.hazir || logo.hata ? logoyaGitmez(logo.durum(id)?.durum) : null} crm={true} /><LogoBagi tur="teklif" id={id} bilgi={logo.durum(id)} /></>)}
         geriYol="/siparisler/teklifler"
         geriMetni="Tekliflere dön"
         islemler={islemler || undefined}

@@ -3066,6 +3066,7 @@ export async function logoyaGidecekKarsilamalar(db: Db, sinir: number): Promise<
     return kod === null ? [] : [{ ...x, miktar: sade(x.miktar), stokKodu: kod }];
   });
 }
+export const talepLogoyaGonderilmeyecek = (db: Db, idler: readonly number[]): Promise<void> => s.taleplerLogoyaGonderilmeyecek(db, idler);
 export async function karsilamaLogoSonucu(db: Db, siparisSatirId: number, sonuc: { karsilamaRef: string } | { hata: string }): Promise<void> {
   if ('hata' in sonuc) { await s.karsilamaLogoHatasiYaz(db, siparisSatirId, logoHatasi(sonuc.hata)); return; }
   if (!(await s.karsilamaLogoBasarisiYaz(db, siparisSatirId, sonuc.karsilamaRef))) {

@@ -895,7 +895,7 @@ export function logoyaGidecekTeklifSiralari(db: Db, sinir: number): Promise<Logo
        FROM siparisler_logo_gonderim g
        JOIN siparisler_teklif t ON t.id = g.teklif_id
        JOIN siparisler_teklif_surumu v ON v.teklif_id = g.teklif_id AND v.surum_no = g.surum_no
-      WHERE g.tur = 'teklif' AND g.durum <> 'gonderildi' AND t.arsiv_an IS NULL ORDER BY g.durum = 'hata', g.id LIMIT $1`,
+      WHERE g.tur = 'teklif' AND g.durum IN ('bekliyor', 'hata') AND t.arsiv_an IS NULL ORDER BY g.durum = 'hata', g.id LIMIT $1`,
     [sinir],
   );
 }
@@ -914,30 +914,34 @@ export function logoTeklifSatirlari(db: Db, teklifId: number, surumNo: number): 
 }
 
 export interface LogoSiparisSirasi {
-  id: number; teklif_id: number; siparis_id: number; no: string; tarih: string; teklif_kayit_no: string; teklif_refleri: Record<string, unknown>;
+  id: number; teklif_id: number; siparis_id: number; no: string; tarih: string; teklif_kayit_no: string | null; teklif_refleri: Record<string, unknown> | null;
+  teklif_durumu: 'gonderildi' | 'gonderilmeyecek'; firma_id: number; para_birimi: string; kdv_orani: string;
   musteri_siparis_no: string | null; aciklama: string | null;
 }
 
-// Sipariş onaylanınca ve teklifi Logo'da açıldıktan sonra gider; taslak sipariş düzenlenebilir ya da iptal edilebilir.
+// Sipariş onaylanınca ve teklifi Logo'da açıldıktan sonra gider; taslak sipariş düzenlenebilir ya da iptal edilebilir. 4153: teklifi
+// Logo'ya gönderilmeyecek siparişin teklifi beklenmez (teklifsiz gider); teklifi henüz gitmemiş sipariş teklifini bekler.
 export function logoyaGidecekSiparisSiralari(db: Db, sinir: number): Promise<LogoSiparisSirasi[]> {
   return db.sorgu<LogoSiparisSirasi>(
     `SELECT g.id, g.teklif_id, g.siparis_id, s.no, s.siparis_tarihi::text AS tarih, t.logo_kayit_no AS teklif_kayit_no, t.satir_refleri AS teklif_refleri,
-            s.musteri_siparis_no, s.aciklama
+            t.durum AS teklif_durumu, s.firma_id, s.para_birimi, s.kdv_orani::text AS kdv_orani, s.musteri_siparis_no, s.aciklama
        FROM siparisler_logo_gonderim g
        JOIN siparisler_siparis s ON s.id = g.siparis_id
        JOIN siparisler_logo_gonderim t ON t.tur = 'teklif' AND t.teklif_id = g.teklif_id AND t.surum_no = g.surum_no
-      WHERE g.tur = 'siparis' AND g.durum <> 'gonderildi' AND t.durum = 'gonderildi' AND s.durum IN ('onayli', 'kapandi')
+      WHERE g.tur = 'siparis' AND g.durum IN ('bekliyor', 'hata') AND t.durum IN ('gonderildi', 'gonderilmeyecek') AND s.durum IN ('onayli', 'kapandi')
       ORDER BY g.durum = 'hata', g.id LIMIT $1`,
     [sinir],
   );
 }
 
-export interface LogoSiparisSatiri { satir_id: number; miktar: string; termin: string | null; teklif_satir_id: number | null; aciklama: string | null }
+export interface LogoSiparisSatiri {
+  satir_id: number; miktar: string; termin: string | null; teklif_satir_id: number | null; aciklama: string | null; malzeme_no: number; birim_fiyat: string | null;
+}
 
 // Tekliften açılan siparişin satırı teklif satırıyla aynı sırada ve aynı karttadır; sonradan değişen satır teklif satırına bağlanmaz.
 export function logoSiparisSatirlari(db: Db, siparisId: number, teklifId: number): Promise<LogoSiparisSatiri[]> {
   return db.sorgu<LogoSiparisSatiri>(
-    `SELECT s.id AS satir_id, s.miktar, s.termin::text AS termin, r.id AS teklif_satir_id, s.aciklama
+    `SELECT s.id AS satir_id, s.miktar, s.termin::text AS termin, r.id AS teklif_satir_id, s.aciklama, s.malzeme_no, s.birim_fiyat::text AS birim_fiyat
        FROM siparisler_siparis_satiri s
        LEFT JOIN siparisler_teklif_satiri r ON r.teklif_id = $2 AND r.sira = s.sira AND r.malzeme_no = s.malzeme_no
       WHERE s.siparis_id = $1 ORDER BY s.sira`,
@@ -956,21 +960,31 @@ export async function logoBasarisiYaz(db: Db, tur: 'teklif' | 'siparis', id: num
   )).length > 0;
 }
 
+// 4153: satış teklifi gönderimi kapalıyken bekleyen teklif sırası Logo'ya hiç gitmeyecek diye işaretlenir; işaret anahtar açılınca kalkmaz.
+export async function teklifSiralariGonderilmeyecek(db: Db, idler: readonly number[]): Promise<void> {
+  await db.sorgu(`UPDATE siparisler_logo_gonderim SET durum = 'gonderilmeyecek', hata = NULL
+    WHERE tur = 'teklif' AND id = ANY($1::int[]) AND durum IN ('bekliyor', 'hata')`, [[...idler]]);
+}
+
 export async function logoHatasiYaz(db: Db, tur: 'teklif' | 'siparis', id: number, hata: string): Promise<void> {
   await db.sorgu(
     `UPDATE siparisler_logo_gonderim SET durum = 'hata', hata = left($3, 2000)
-      WHERE id = $1 AND tur = $2 AND durum <> 'gonderildi' AND hata IS DISTINCT FROM left($3, 2000)`,
+      WHERE id = $1 AND tur = $2 AND durum IN ('bekliyor', 'hata') AND hata IS DISTINCT FROM left($3, 2000)`,
     [id, tur, hata],
   );
 }
 
 // Sipariş sırasının bağlı olduğu teklif sürümünün sırası, teklifin numarası, sürümü ve sıradaki hata metni (kur yok, kart bekliyor gibi
 // CORE'un kendi nedeni giden kutusuna değil sıraya yazılır). Siparişin birden çok sırası olsa en yenisi alınır.
-export interface LogoSiparisTeklifSirasi { siparisId: number; teklifSiraId: number; teklifNo: string; teklifSurumNo: number; teklifHata: string | null }
+// 4153: teklif sırası "gönderilmeyecek" ise sipariş teklifsiz gider; rozet siparişin kendi sırasındaki nedeni (anahtar kapalı, kur yok) gösterir.
+export interface LogoSiparisTeklifSirasi {
+  siparisId: number; teklifSiraId: number; teklifNo: string; teklifSurumNo: number; teklifHata: string | null; teklifGonderilmeyecek: boolean; siparisHata: string | null;
+}
 export function logoSiparisTeklifSiralari(db: Db, siparisIdler: readonly number[]): Promise<LogoSiparisTeklifSirasi[]> {
   return db.sorgu<LogoSiparisTeklifSirasi>(
     `SELECT DISTINCT ON (g.siparis_id) g.siparis_id AS "siparisId", t.id AS "teklifSiraId", k.no AS "teklifNo", t.surum_no AS "teklifSurumNo",
-            CASE WHEN t.durum = 'hata' THEN t.hata END AS "teklifHata"
+            CASE WHEN t.durum = 'hata' THEN t.hata END AS "teklifHata", t.durum = 'gonderilmeyecek' AS "teklifGonderilmeyecek",
+            CASE WHEN g.durum = 'hata' THEN g.hata END AS "siparisHata"
        FROM siparisler_logo_gonderim g
        JOIN siparisler_logo_gonderim t ON t.tur = 'teklif' AND t.teklif_id = g.teklif_id AND t.surum_no = g.surum_no
        JOIN siparisler_teklif k ON k.id = g.teklif_id
@@ -981,7 +995,7 @@ export function logoSiparisTeklifSiralari(db: Db, siparisIdler: readonly number[
 
 // 3360-2 a: Logo'ya elle bağlanacak belgenin en yeni sırası (teklifte son sürüm, siparişte siparişin sırası). Sıra yoksa null.
 export interface LogoBaglamaSirasi {
-  id: number; durum: 'bekliyor' | 'gonderildi' | 'hata'; logo_kayit_no: string | null; no: string; surum_no: number; firma_id: number | null; tarih: string;
+  id: number; durum: 'bekliyor' | 'gonderildi' | 'hata' | 'gonderilmeyecek'; logo_kayit_no: string | null; no: string; surum_no: number; firma_id: number | null; tarih: string;
   para_birimi: string; kdv_haric: string; kdv_dahil: string | null;
 }
 export function logoBaglamaSirasi(db: Db, tur: 'teklif' | 'siparis', belgeId: number): Promise<LogoBaglamaSirasi | null> {
@@ -1162,10 +1176,12 @@ export function teklifFormuToplamlari(db: Db, teklifId: number, surumNo: number,
 
 // Logo sırası (siparisler_logo_gonderim) ile belge kimliği arasında iki yönlü eşleme: Logo'nun giden kutusu sıra kimliğini tutar,
 // ekran teklif ya da sipariş kimliğini bilir. Teklifte her verilen sürüm ayrı sıradır.
-export function logoSiraEslemesi(db: Db, tur: 'teklif' | 'siparis', yon: 'belge' | 'sira', kimlikler: readonly number[]): Promise<{ siraId: number; belgeId: number }[]> {
+export function logoSiraEslemesi(
+  db: Db, tur: 'teklif' | 'siparis', yon: 'belge' | 'sira', kimlikler: readonly number[],
+): Promise<{ siraId: number; belgeId: number; durum: LogoBaglamaSirasi['durum'] }[]> {
   const belge = tur === 'teklif' ? 'teklif_id' : 'siparis_id';
-  return db.sorgu<{ siraId: number; belgeId: number }>(
-    `SELECT id AS "siraId", ${belge} AS "belgeId" FROM siparisler_logo_gonderim
+  return db.sorgu<{ siraId: number; belgeId: number; durum: LogoBaglamaSirasi['durum'] }>(
+    `SELECT id AS "siraId", ${belge} AS "belgeId", durum FROM siparisler_logo_gonderim
       WHERE tur = $1 AND ${yon === 'belge' ? belge : 'id'} = ANY($2::int[]) ORDER BY id`,
     [tur, kimlikler],
   );

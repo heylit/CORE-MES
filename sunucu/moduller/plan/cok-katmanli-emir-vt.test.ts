@@ -1,7 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { KuyrukYazCevabi, MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 1476-D: çok katmanlı emrin alt düğümü plana kendi ürününün rotasıyla girer; tüketen kök adım alt düğümün son adımı bitmeden başlamaz.
 describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-D)', () => {
@@ -24,7 +24,7 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     const sira = [...isler].sort((x, y) => (x.opNo >= 1000 ? 0 : 1) - (y.opNo >= 1000 ? 0 : 1) || x.opNo - y.opNo);
     const y = await tamam<KuyrukYazCevabi>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
       planSurumu: p0.surum,
-      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: new Date().toISOString(), isler: sira.map((x) => ({ emirNo, opNo: x.opNo, dondurulmus: false, elle: false })) }],
+      kuyruklar: [{ kaynak: { tur: 'makine', id: makineA }, baslangic: ileriAn(1, 8).toISOString(), isler: sira.map((x) => ({ emirNo, opNo: x.opNo, dondurulmus: false, elle: false })) }],
     });
     assert.equal(y.yazilan, 4);
     assert.deepEqual(y.yerlesmeyen ?? [], []);

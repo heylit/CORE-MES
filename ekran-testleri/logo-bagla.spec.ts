@@ -6,6 +6,7 @@ import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 // (Logo'ya istek yok); 360, 768 ve 1280 genişlikte pencere ve sayfa yatay taşmaz. Veriler uydurmadır (ORN-).
 test.use({ hesap: 'ornek.yonetici' });
 
+// saat-serbest: sipariş tarihi ve termin sunucunun bugününe göre denetlenir; tarayıcı saati sunucuyla aynı kalmalı.
 const gun = (n: number): string => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 
 async function siparisAc(page: Page): Promise<number> {

@@ -55,10 +55,12 @@ describe('plan (gerçek PostgreSQL): başlamış emrin adımları, terminalde se
       const once2 = Date.parse(yer(ilk, i2!).baslangic), once3 = Date.parse(yer(ilk, i3!).baslangic);
       // 1. adım 2 saattir çalışıyor, 10'un 9'u şimdi sayıldı: kalan 1 x 2 dk (ayar düşülür). Önceki plan 30 + 20 dk ayırmıştı.
       await vt().tx(async (db) => {
+        // saat-serbest: gunduzde() saati gündüz anında dondurur (plan-saat.test.ts); başlama o andan iki saat önce
         await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = $2 WHERE id = $1", [i1, new Date(Date.now() - 2 * 3600_000)]);
         await db.sorgu(
           `INSERT INTO uretim_sayimi (emir_id, is_emri_id, kisi_id, istasyon_id, tur, adet, zaman)
            SELECT uretim_emri_id, id, $2, $3, 'saglam', 9, $4 FROM uretim_emirleri_is_emri WHERE id = $1`,
+          // saat-serbest: gunduzde() saati gündüz anında dondurur (plan-saat.test.ts); sayım o anda
           [i1, operatorId, istasyonB, new Date()]);
       });
       try {

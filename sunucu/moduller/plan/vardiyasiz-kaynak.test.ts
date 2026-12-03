@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
+import { tesisGunu } from '#paylasilan/zaman.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { calismaTakvimleri } from '../vardiya/disari.ts';
 import { vardiyasiTanimsiz } from './kurallar.ts';
-import { PAROLA, planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, PAROLA, planTestOrtami } from './plan-ortak.test.ts';
 
 // B-2483-5, B-2483-6 (168 b): vardiyası tanımlanmamış makine sürekli çalışır sayılmaz; tanımlı ama ufukta 0 dakikalı kaynak tanımsız
 // sayılmaz, kapasitesi 0'dır. Veriler uydurmadır.
@@ -40,9 +40,8 @@ describe('vardiyası tanımsız ve sıfır kapasiteli kaynak', () => {
     test('vardiya takvimi matrisi boş merkezi tanımsız, dolu merkezi tanımlı bildirir', async () => {
       const { makineId } = await vardiyasizMakine();
       const { makineA } = durum();
-      const bugun = tesisGunu(Date.now());
       const t = await vt().tx((db) => calismaTakvimleri(db, [{ tur: 'makine', id: makineId }, { tur: 'makine', id: makineA }],
-        { baslangic: bugun, bitis: tesisGunu(Date.now() + 3 * 86_400_000) }));
+        { baslangic: tesisGunu(ileriAn(1, 12)), bitis: tesisGunu(ileriAn(4, 12)) }));
       assert.equal(t.get(`makine:${String(makineId)}`)?.vardiyaTanimli, false);
       assert.equal(t.get(`makine:${String(makineA)}`)?.vardiyaTanimli, true);
     });
@@ -55,7 +54,7 @@ describe('vardiyası tanımsız ve sıfır kapasiteli kaynak', () => {
       const yuk = p.istasyonYuku.find((x) => x.istasyonId === m.istasyon_id);
       // Kapasitesi ve yükü 0 olan istasyon matriste gösterilmez; görünürse kapasitesi 0'dır (önceden günde 1440 dakika).
       assert.ok(yuk === undefined || yuk.kapasite.every((k) => k === 0), JSON.stringify(yuk?.kapasite));
-      const bas = new Date(tesisGunBasi(tesisGunu(Date.now())) + 2 * 86_400_000 + 10 * 3_600_000).toISOString();
+      const bas = ileriAn(2, 10).toISOString();
       const r = await istek(c.planlama, 'POST', '/plan/yerlestir', { taslak: null, isEmriId: is, kaynak: { tur: 'makine', id: m.id }, baslangic: bas, planSurumu: p.surum });
       assert.equal(r.statusCode, 409, r.body);
     });
@@ -67,7 +66,7 @@ describe('vardiyası tanımsız ve sıfır kapasiteli kaynak', () => {
       await atamaYaz(vt(), 'istasyon', istasyonA, kisi, '100.00');
       const [is] = await isEmirleriAc([yeniAdim({ ad: 'Deneme el isi', kaynak: { tur: 'kisi', id: kisi } })]);
       let p: PlanCevabi = await planOku();
-      const bas = new Date(tesisGunBasi(tesisGunu(Date.now())) + 2 * 86_400_000 + 10 * 3_600_000).toISOString();
+      const bas = ileriAn(2, 10).toISOString();
       const r = await istek(c.planlama, 'POST', '/plan/yerlestir', { taslak: null, isEmriId: is, kaynak: { tur: 'kisi', id: kisi }, baslangic: bas, planSurumu: p.surum });
       assert.equal(r.statusCode, 409, r.body);
       p = await planOku();

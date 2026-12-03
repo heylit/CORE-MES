@@ -40,7 +40,7 @@ export async function takimCikisi(db: Db, k: Kullanici, g: TakimCikisi): Promise
   return teslimGonder(db, takimYetkilisi(k), {
     malzemeId: g.malzemeId, miktar: String(g.adet), statuId: null, kaynak: { konumId: kaynak }, hedef,
     uretimEmriId: g.uretimEmriId, kaynakKimligi: g.kaynakKimligi, not: 'Takımhane çıkışı',
-  });
+  }, false, true);
 }
 
 // `uretimEmriId`: iadenin hangi emrin çıkışından döndüğü (aparat, kart 3651); çıkıştaki emirle eşleşince emrin dışarıdaki adedi düşer.
@@ -56,7 +56,7 @@ export async function takimIadesi(db: Db, k: Kullanici, g: TakimIadesi): Promise
   const cevap = await teslimGonder(db, yetkili, {
     malzemeId: g.malzemeId, miktar: String(g.adet), statuId: null, kaynak: { konumId: g.konumId }, hedef: { konumId: hedef },
     uretimEmriId: g.uretimEmriId ?? null, kaynakKimligi: g.kaynakKimligi, birak: true, not: `Takımhane iadesi (${g.durum})`,
-  });
+  }, false, true);
   await sorgular.teslimIadeDurumuYaz(db, cevap.teslim.id, g.durum, g.durum === 'kirik' ? g.neden!.trim() : null);
   return cevap;
 }

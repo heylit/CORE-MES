@@ -16,6 +16,7 @@ import { satinAlmaIsi } from './isler.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
 import { BELIRSIZ_BEKLEME_MS } from './kurallar.ts';
 import { sahteKopruAc } from './sahte-kopru.ts';
+import { sahteTalepFisiKur } from './sahte-talep-fisi.ts';
 import { baglantiHatasiniTemizle, sonBaglantiHatasi } from './yardimci-baglanti.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
 import { gidenIzleme, gidenYenidenGonder, malzemeEslemesiYaz, malzemeTuru, satinAlmaTuru, yeniSurecBellegi } from './servis.ts';
@@ -98,6 +99,9 @@ function sahteKaynak(): SahteKaynak {
     async talepGidecekler(_db: Db, sinir: number) {
       return [...k.talepler.values()].filter((t) => t.kayitNo === null).slice(0, sinir);
     },
+    async talepGonderilmeyecek(_db: Db, idler: readonly number[]) {
+      for (const id of idler) { birakilanTalepler.push(id); k.talepler.delete(id); }
+    },
     async talepSonucu(_db: Db, id: number, sonuc: SiparisLogoSonucu) {
       const t = k.talepler.get(id);
       if (!t) throw gecersiz('Talep yok.');
@@ -119,6 +123,9 @@ function sahteKaynak(): SahteKaynak {
 }
 
 interface Giden { niyet: boolean; deneme_sayisi: number; son_sonuc: string | null; son_hata: string | null; logo_kayit_no: string | null }
+
+// 4153: sahte kaynağın "gönderilmeyecek" işaretlediği talepler.
+const birakilanTalepler: number[] = [];
 
 describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köprü ve sahte kaynakla (gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
@@ -182,6 +189,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     cerez = String(c.headers['set-cookie']).split(';')[0] ?? '';
     await ayar('logo.baglanti', true);
     await ayar('logo.satin-alma-gonderimi', true);
+    await ayar('logo.satin-alma-talebi-gonderimi', true);
     firmaId = await firma('C-DENEME-01');
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
@@ -401,6 +409,22 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id }, 'talep kuyruğu boşalınca sipariş başlar');
   });
 
+  test('LGS-31 (4153) talep anahtarı kapalıyken bekleyen talep gönderilmeyecek olur, istek yok; sipariş talepten bağımsız gider; anahtar açılınca da gitmez', async () => {
+    const s = siparisEkle();
+    const t = talepEkle();
+    const bellek = yeniSurecBellegi();
+    await ayar('logo.satin-alma-talebi-gonderimi', false);
+    try {
+      assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id }, 'talep atlanır, sipariş başlar');
+      assert.equal(kopru.istekler.length, 0);
+      assert.ok(birakilanTalepler.includes(t.id), 'talep gönderilmeyecek işaretlendi');
+    } finally {
+      await ayar('logo.satin-alma-talebi-gonderimi', true);
+    }
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: s.id, sonuc: 'gonderildi' }, 'anahtar açılınca işaretli talep gitmez');
+    assert.deepEqual(kopru.istekler.map((i) => i.yol).filter((y) => y.includes('DemandFiche')), []);
+  });
+
   test('LGS-23 (2116-3 c) eşlemesi olan malzeme talepte ve siparişte Logo koduyla gider; eşlemesi olmayan satır aynen kalır', async () => {
     await vt().tx((db) => malzemeEslemesiYaz(db, { stokKodu: 'HM-DEN-00002', logoKodu: 'LG.DEN.2', logoKayitNo: 777002 }));
     const s = siparisEkle();
@@ -535,6 +559,76 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(await tur(ortami(yeniSurecBellegi())), { tur: 'bos' }, 'durur; yeni süreçte de açılmaz (3313)');
     assert.equal(kopru.talepAcilan.get(t.no), 1, 'Logo\'da tek talep fişi');
     assert.match(kaynak.talepler.get(t.id)?.hata ?? '', /Logo'da kontrol edin/);
+  });
+
+  // 4172-3: "Logo: talep fişi okuması" açıkken sonucu bilinmeyen talep Logo'da numarayla aranır.
+  async function talepOkumasiyla(is: () => Promise<void>): Promise<void> {
+    await ayar('logo.talep-okumasi', true);
+    try { await is(); } finally { await ayar('logo.talep-okumasi', false); }
+  }
+  async function kayipTalep(t: GonderilecekTalep, bellek = yeniSurecBellegi()): Promise<void> {
+    kopru.senaryo = 'cevap-kayboldu';
+    await tur(ortami(bellek));
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'talep', no: t.id, sonuc: 'belirsiz' });
+    kopru.senaryo = 'basari';
+    simdi += BELIRSIZ_BEKLEME_MS + 60_000;
+  }
+
+  test('LGS-16a (4172-3) talep kalkanı, okuma açık: kayıp cevaptan sonra Logo\'da bulunan talep yeniden açılmaz, kayıt ve satırlar satır sırasıyla bağlanır', async () => {
+    sahteTalepFisiKur(kopru);
+    await talepOkumasiyla(async () => {
+      const t = talepEkle();
+      await kayipTalep(t);
+      assert.deepEqual(await tur(ortami(yeniSurecBellegi())), { tur: 'talep', no: t.id, sonuc: 'zaten-vardi' });
+      const logo = kopru.talepler.get(t.no)!;
+      assert.equal(kopru.talepAcilan.get(t.no), 1, 'Logo\'da tek talep fişi');
+      assert.equal(kaynak.talepler.get(t.id)?.kayitNo, String(logo.ref));
+      assert.deepEqual(kaynak.talepler.get(t.id)?.satirRefleri, t.satirlar.map((x, i) => ({ satirId: x.satirId, logoSatirRef: String(logo.satirlar[i]) })));
+      assert.equal((await giden('talep', t.id))?.son_sonuc, 'zaten-vardi');
+    });
+  });
+
+  test('LGS-16b (4172-3) talep kalkanı, okuma açık: Logo\'da yoksa bir kez yeniden gönderilir; aranamazsa gönderilmez ve neden yazılır', async () => {
+    const sahte = sahteTalepFisiKur(kopru);
+    await talepOkumasiyla(async () => {
+      const t = talepEkle();
+      await kayipTalep(t);
+      kopru.talepler.delete(t.no);
+      assert.deepEqual(await tur(ortami(yeniSurecBellegi())), { tur: 'talep', no: t.id, sonuc: 'gonderildi' });
+      assert.equal(kopru.talepAcilan.get(t.no), 2, 'Logo\'da olmayan talep yeniden açıldı');
+      const u = talepEkle();
+      await kayipTalep(u);
+      kopru.talepler.delete(u.no);
+      sahte.bulmaHatasi = true;
+      assert.deepEqual(await tur(ortami(yeniSurecBellegi())), { tur: 'talep', no: u.id, sonuc: 'reddedildi' });
+      assert.equal(kopru.talepAcilan.get(u.no), 1, 'okunamayınca gönderilmez');
+      assert.match(kaynak.talepler.get(u.id)?.hata ?? '', /Logo'da kontrol edin.*Logo'da aranamadı/s);
+    });
+  });
+
+  test('LGS-16d (4172-3) talep kalkanı, okuma açık: aynı numarada başka içerikli fiş varsa bağlanmaz, yeniden gönderilmez, fark yazılır', async () => {
+    const sahte = sahteTalepFisiKur(kopru);
+    await talepOkumasiyla(async () => {
+      const t = talepEkle();
+      await kayipTalep(t);
+      sahte.yabancilar.add(t.no);
+      assert.deepEqual(await tur(ortami(yeniSurecBellegi())), { tur: 'talep', no: t.id, sonuc: 'reddedildi' });
+      assert.equal(kopru.talepAcilan.get(t.no), 1, 'Logo\'da tek talep fişi');
+      assert.equal(kaynak.talepler.get(t.id)?.kayitNo, null, 'yabancı fişe bağlanmadı');
+      assert.match(kaynak.talepler.get(t.id)?.hata ?? '', /içeriği bu talepten farklı.*Satır 1: Logo'da HM-YAB-00001, bu talepte HM-DEN-00001/s);
+      simdi += 3600_000;
+      assert.deepEqual(await tur(ortami(yeniSurecBellegi())), { tur: 'bos' }, 'kendiliğinden yeniden denenmez');
+    });
+  });
+
+  test('LGS-16c (4172-3) talep kalkanı, eski yardımcı: bulma ucu yoksa (404 "Not found") talep yeniden gönderilmez', async () => {
+    await talepOkumasiyla(async () => {
+      const t = talepEkle();
+      await kayipTalep(t);
+      kopru.talepler.delete(t.no);
+      assert.deepEqual(await tur(ortami(yeniSurecBellegi())), { tur: 'talep', no: t.id, sonuc: 'reddedildi' });
+      assert.equal(kopru.talepAcilan.get(t.no), 1, 'eski yardımcıda "yok" sanılıp ikinci talep açılmaz');
+    });
   });
 
   test('LGS-17 düzenleme: Logo satırları önce okunur, kayıtlı satır logicalRef ile gider, yeni satır eklenir; kaldırılan satır eşlemeye girmez', async () => {

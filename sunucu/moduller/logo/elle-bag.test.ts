@@ -11,7 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu,
+  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
 } from '../siparisler/disari.ts';
 import { belgeBagla } from './elle-bag.ts';
 import { kopruIstemcisiKur } from './kopru.ts';
@@ -23,6 +23,8 @@ import type { SatisKaynagi } from './servis.ts';
 
 // 3360-2 a: Logo'ya elle girilmiş belgeyi CORE belgesine bağlama. Köprü sahte, Logo'ya yazma yok. Veri uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
+// saat-serbest: arama belleği ve gönderim sırası gerçek saatle tutulur (dakikalık ömür); test o belleğin yaşına göre an verir.
+const simdi = (): Date => new Date();
 
 describe('elle bağlama kuralı (3360-2)', () => {
   test('EB-1 satışta aynı cari, projede aynı kod; iptal ve başka belgeye bağlı kayıt bağlanmaz; CORE belgesi Logo\'daysa ya da giderken bağlanmaz', () => {
@@ -40,7 +42,7 @@ describe('elle bağlama kuralı (3360-2)', () => {
     assert.match(baglanacakEngeli(null, null) ?? '', /gidecek durumda değil/);
     assert.match(baglanacakEngeli({ sonSonuc: 'gonderildi', niyetZamani: null, logoKayitNo: '9' }, undefined) ?? '', /zaten Logo'da \(kayıt 9\)/);
     assert.match(baglanacakEngeli(null, { durum: 'gonderildi', logoKayitNo: null }) ?? '', /zaten Logo'da/);
-    assert.match(baglanacakEngeli({ sonSonuc: null, niyetZamani: new Date(), logoKayitNo: null }, { durum: 'bekliyor', logoKayitNo: null }) ?? '', /gönderiliyor/);
+    assert.match(baglanacakEngeli({ sonSonuc: null, niyetZamani: new Date('2026-03-04T09:00:00Z'), logoKayitNo: null }, { durum: 'bekliyor', logoKayitNo: null }) ?? '', /gönderiliyor/);
     assert.equal(baglanacakEngeli({ sonSonuc: 'reddedildi', niyetZamani: null, logoKayitNo: null }, { durum: 'hata', logoKayitNo: null }), null, 'duran belge bağlanır');
   });
 });
@@ -93,7 +95,7 @@ describe('elle bağlama, sahte köprüyle (3360-2; gerçek PostgreSQL)', () => {
   const ara = (tur: 'proje' | 'satis-siparisi' | 'teklif' | 'talep', q: string, belge?: number) =>
     logoBelgeAra(vt(), k(), tur, q, true, { kisiId: yoneticiId, ...(belge === undefined ? {} : { belge }) });
   const bagliyaz = (tur: 'proje' | 'satis-siparisi' | 'teklif', belgeId: number, logoKayitNo: number) =>
-    vt().tx((db) => belgeBagla(db, yoneticiId, { tur, belgeId, logoKayitNo }, new Date()));
+    vt().tx((db) => belgeBagla(db, yoneticiId, { tur, belgeId, logoKayitNo }, simdi()));
   // Kişi önce arar, sonra bağlar (sunucu son aramayı hatırlar).
   const bagla = async (tur: 'proje' | 'satis-siparisi' | 'teklif', belgeId: number, logoKayitNo: number, q: string) => {
     await ara(tur, q, belgeId);
@@ -166,7 +168,7 @@ describe('elle bağlama, sahte köprüyle (3360-2; gerçek PostgreSQL)', () => {
     await assert.rejects(bagliyaz('teklif', teklifId, 61), /son aramanızda yok/, 'başka türdeki arama sayılmaz');
     await ara('teklif', 'ORN-BAG', teklifId);
     await assert.rejects(
-      vt().tx((db) => belgeBagla(db, yoneticiId, { tur: 'teklif', belgeId: teklifId, logoKayitNo: 61 }, new Date(Date.now() + 31 * 60_000))),
+      vt().tx((db) => belgeBagla(db, yoneticiId, { tur: 'teklif', belgeId: teklifId, logoKayitNo: 61 }, new Date(simdi().getTime() + 31 * 60_000))),
       /son aramanızda yok/, '30 dakikadan eski arama sayılmaz',
     );
     // Elle bağ yalnız "zaten vardı" sonucuyla yazılabilir (göç kısıtı).
@@ -198,11 +200,12 @@ describe('elle bağlama, sahte köprüyle (3360-2; gerçek PostgreSQL)', () => {
     await sahip.sorgu("UPDATE siparisler_siparis SET durum = 'onayli', onay_zamani = now(), onaylayan_id = $2 WHERE id = $1", [siparisId, yoneticiId]);
     await sahip.sorgu("INSERT INTO siparisler_logo_gonderim (tur, teklif_id, surum_no, siparis_id) VALUES ('siparis', $1, 1, $2)", [teklifId, siparisId]);
     await ayar('logo.satis-gonderimi', true);
+    await ayar('logo.satis-teklifi-gonderimi', true);
     const kaynak: SatisKaynagi = {
-      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu,
+      teklifGidecekler: logoyaGidecekSatisTeklifleri, teklifSonucu: satisTeklifiLogoSonucu, teklifGonderilmeyecek: satisTeklifiLogoyaGonderilmeyecek,
       siparisGidecekler: logoyaGidecekSatisSiparisleri, siparisSonucu: satisSiparisiLogoSonucu,
     };
-    const o = { kopru: k(), bellek: yeniSurecBellegi(), saat: () => new Date(), kaynak };
+    const o = { kopru: k(), bellek: yeniSurecBellegi(), saat: simdi, kaynak };
     const once = kopru.istekler.length;
     const ikinci = await sira('teklif', 2);
     assert.deepEqual(await satisTuru(vt(), o), { tur: 'siparisler-teklifi', no: ikinci.id, sonuc: 'reddedildi' });

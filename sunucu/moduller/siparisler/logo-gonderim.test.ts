@@ -11,7 +11,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu,
+  logoyaGidecekSatisSiparisleri, logoyaGidecekSatisTeklifleri, satisSiparisiLogoSonucu, satisTeklifiLogoSonucu, satisTeklifiLogoyaGonderilmeyecek,
 } from './disari.ts';
 import { kurYokIletisi } from './logo-gonderim.ts';
 import type { SiparislerLogoTeklifi } from './disari.ts';
@@ -74,13 +74,13 @@ describe('siparisler Logo satış sırası (H10; gerçek PostgreSQL, gerçek gir
     (await o().vt.tx((db) => logoyaGidecekSatisTeklifleri(db, SINIR))).filter((t) => t.no === no || t.no.startsWith(`${no}-R`));
   const siparisSirasi = async (no: string) => (await o().vt.tx((db) => logoyaGidecekSatisSiparisleri(db, SINIR))).filter((s) => s.no === no);
 
-  async function kartAc(): Promise<number> {
+  async function kartAc(hizmet = false): Promise<number> {
     sayac += 1;
     const kimlik = `sip-logo-dnm-${sayac}`;
     return (await o().sahip.tek<{ no: number }>(
-      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
-       VALUES ($1, 'mamul', 'SLG-DNM-', $2, 'aktif', $3, $4, $4) RETURNING no`,
-      [kimlik, sayac, JSON.stringify({ id: kimlik, com: { ad: 'Deneme mamul' } }), yoneticiId],
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, hizmet_yonu, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, $5, $6, 'SLG-DNM-', $2, 'aktif', $3, $4, $4) RETURNING no`,
+      [kimlik, sayac, JSON.stringify({ id: kimlik, com: { ad: 'Deneme mamul' } }), yoneticiId, hizmet ? 'hizmet' : 'mamul', hizmet ? 'verilen' : null],
     ))!.no;
   }
 
@@ -183,6 +183,56 @@ describe('siparisler Logo satış sırası (H10; gerçek PostgreSQL, gerçek gir
     assert.deepEqual(await siparisSirasi(s.no), []);
     s = (await app.inject({ method: 'GET', url: `/api/siparisler/${d.siparisId}`, headers: { cookie: yonetici } })).json<SiparisAyrintisi>();
     assert.equal(s.durum, 'onayli');
+  });
+
+  // 4153 3 b: teklifi Logo'ya gönderilmeyecek siparişin teklifi beklenmez; sipariş kart kodu, birimi, fiyatı ve KDV'siyle teklifsiz gelir.
+  async function onayliSiparis(paraBirimi = 'TRY'): Promise<{ t: TeklifAyrintisi; s: SiparisAyrintisi }> {
+    let t = await teklifAc(paraBirimi);
+    t = await surumVer(t, '0', '10', '20');
+    t = await komut(`/siparisler/teklifler/${t.id}/kabul`, { surum: t.surum, surumNo: 1 });
+    const d = await komut<SiparisDonusumCevabi>(`/siparisler/teklifler/${t.id}/siparise-donustur`, {
+      surum: t.surum, siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-20'), kdvOrani: '10', musteriSiparisNo: `MS-TKS-${paraBirimi}`,
+    });
+    const s = await komut<SiparisAyrintisi>(`/siparisler/${d.siparisId}/onayla`, { surum: (await app.inject({
+      method: 'GET', url: `/api/siparisler/${d.siparisId}`, headers: { cookie: yonetici },
+    })).json<SiparisAyrintisi>().surum });
+    return { t, s };
+  }
+  const teklifiIsaretle = async (teklifId: number): Promise<void> => {
+    const sira = (await o().sahip.tek<{ id: number }>("SELECT id FROM siparisler_logo_gonderim WHERE tur = 'teklif' AND teklif_id = $1", [teklifId]))!.id;
+    await o().vt.tx((db) => satisTeklifiLogoyaGonderilmeyecek(db, [sira]));
+  };
+
+  test('4153: teklif sırası "gönderilmeyecek" olan sipariş teklifsiz sıraya girer (kart kodu, hizmet, birim, sipariş fiyatı, KDV); teklifi bekleyen sipariş girmez', async () => {
+    const { t, s } = await onayliSiparis();
+    // Hizmet kartı satılamaz (uç reddeder); kart türü yine de Logo satır türünü belirler, bu yüzden satır kartı doğrudan veride hizmete çevrilir.
+    const hizmetNo = await kartAc(true);
+    await o().sahip.sorgu('UPDATE siparisler_siparis_satiri SET malzeme_no = $2 WHERE siparis_id = $1 AND sira = (SELECT max(sira) FROM siparisler_siparis_satiri WHERE siparis_id = $1)', [s.id, hizmetNo]);
+    assert.deepEqual(await siparisSirasi(s.no), [], 'teklif sırası bekliyorken sipariş teklifi bekler');
+    await teklifiIsaretle(t.id);
+    const [sp] = await siparisSirasi(s.no);
+    assert.ok(sp);
+    const kodu = async (no: number): Promise<string> =>
+      (await o().sahip.tek<{ kod: string }>("SELECT 'SLG-DNM-' || lpad(sira_no::text, 5, '0') AS kod FROM malzeme_katalog_karti WHERE no = $1", [no]))!.kod;
+    assert.deepEqual({ teklifKayitNo: sp.teklifKayitNo, teklifsiz: sp.teklifsiz, musteriSiparisNo: sp.musteriSiparisNo }, {
+      teklifKayitNo: null, teklifsiz: { firmaId: musteriId, paraBirimi: 'TRY', kur: null, kdvOrani: '10.00' }, musteriSiparisNo: 'MS-TKS-TRY',
+    });
+    assert.deepEqual(sp.satirlar.map((x) => [x.teklifSatirRef, x.stokKodu, x.hizmet, x.miktar, x.birimFiyat]), [
+      [null, await kodu(mamulNo), false, '100.000', '10.0000'], [null, await kodu(hizmetNo), true, '10.000', '20.0000'],
+    ]);
+  });
+
+  test('4153: dövizli teklifsiz siparişte kur sipariş tarihi için Finans\'tan okunur; kur yoksa ya da ORAN_ESKIME_GUNU\'nden eskiyse sipariş gitmez, nedeni sırasına yazılır', async () => {
+    const { t, s } = await onayliSiparis('GBP');
+    await teklifiIsaretle(t.id);
+    assert.deepEqual(await siparisSirasi(s.no), []);
+    const sira = await o().sahip.tek<{ durum: string; hata: string }>("SELECT durum, hata FROM siparisler_logo_gonderim WHERE tur = 'siparis' AND siparis_id = $1", [s.id]);
+    assert.deepEqual(sira, { durum: 'hata', hata: kurYokIletisi('GBP', kaydir('2026-10-19')) });
+    await kurEkle('GBP', kaydir('2026-09-18'), 40, 41);
+    assert.deepEqual(await siparisSirasi(s.no), [], 'sipariş tarihinden 31 gün eski kurla gitmez');
+    await kurEkle('GBP', kaydir('2026-10-18'), 41.5, 42);
+    const [sp] = await siparisSirasi(s.no);
+    assert.deepEqual([sp?.teklifsiz?.paraBirimi, Number(sp?.teklifsiz?.kur)], ['GBP', 41.5]);
   });
 
   test('hata sonucu sırada kalır ve bekleyenlerin arkasına geçer; başka Logo kaydıyla gönderilmiş satıra ikinci kayıt yazılmaz', async () => {

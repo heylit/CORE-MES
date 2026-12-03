@@ -52,6 +52,7 @@ describe('uretim-emirleri kayıt anı (gerçek PostgreSQL)', () => {
     return emir.id;
   }
 
+  // saat-serbest: kayıt anı şimdiden dakika önce; yalnız sıra ve eskilik sınırı sınanır
   const once = (dk: number): string => new Date(Date.now() - dk * 60_000).toISOString();
   const ms = (an: string | Date | null): number => (an === null ? Number.NaN : new Date(an).getTime());
 
@@ -95,6 +96,7 @@ describe('uretim-emirleri kayıt anı (gerçek PostgreSQL)', () => {
     const eski = await reddi(vt().tx((db) => emirDuraklat(db, operator, emir, once(15))));
     assert.equal(eski.message, KAYIT_ANI_ESKI);
     assert.equal(eski.kod, 'DOGRULAMA');
+    // saat-serbest: kayıt anı şimdiden bir saat ileride; yalnız "ileri an" reddi sınanır
     const ileri = await reddi(vt().tx((db) => emirSayim(db, operator, emir, { tur: 'saglam', adet: 1 }, { an: new Date(Date.now() + 3_600_000).toISOString() })));
     assert.equal(ileri.message, KAYIT_ANI_ILERI);
     assert.equal(

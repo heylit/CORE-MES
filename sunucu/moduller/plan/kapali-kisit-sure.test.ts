@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { CanliyaAlmaGecmisiCevabi, CanliyaAlOnizlemesiCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { DURUM_ANAHTARI } from '../recete-rota/disari.ts';
 import { kapaliKisitlar } from './kurallar.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 3669: kayıtlı çalışmanın kapalı kısıtları sunucunun yazdığı süreye uyar (kokpit ile canlı aynı süre); canlıya alma kaydı kapalı listeyi taşır
 // ve önizleme yazmadan sıra denetimini söyler. Veriler uydurmadır.
@@ -24,8 +24,7 @@ describe('plan (gerçek PostgreSQL): kapalı kısıt sunucu süresine uyar (3669
      ON CONFLICT (anahtar) DO UPDATE SET deger = excluded.deger`, [`${DURUM_ANAHTARI}:planlama`, JSON.stringify({ kapali, kisitSurum: 2 })]));
   const tasi = async (emirId: number, p: PlanCevabi) => {
     const { makineA } = durum();
-    const bas = new Date(Date.now() + 2 * 86400_000);
-    bas.setUTCHours(6, 0, 0, 0);
+    const bas = ileriAn(2, 9);
     const k = await tamam<PlanCevabi>(c.planlama, 'POST', `/plan/is-emirleri/${String(emirId)}/tasi`, {
       taslak: p.taslak === null ? null : { id: p.taslak.id, surum: p.taslak.surum }, kaynak: { tur: 'makine', id: makineA }, baslangic: bas.toISOString(), planSurumu: p.surum,
     });

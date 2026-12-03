@@ -432,7 +432,7 @@ describe('ayarlar veritabanı yedeği (gerçek PostgreSQL, geçici dizin, sahte 
     assert.equal((await istek(yonetici, 'POST', `/yedekler/${encodeURIComponent('../etc-passwd')}/indirme-izni`)).statusCode, 400);
     assert.equal((await istek(yonetici, 'POST', '/yedekler/notlar.txt/indirme-izni')).statusCode, 400);
     assert.equal((await istek(yonetici, 'POST', `/yedekler/${baska}/indirme-izni`)).statusCode, 404);
-    assert.equal((await istek(yonetici, 'POST', `/yedekler/${yedekAdi(sunucuVt(), 'elle', new Date())}/indirme-izni`)).statusCode, 404);
+    assert.equal((await istek(yonetici, 'POST', `/yedekler/${yedekAdi(sunucuVt(), 'elle', new Date('2026-10-14T09:00:00Z'))}/indirme-izni`)).statusCode, 404);
   });
 
   test('her indirme kişisi ve yedek adıyla denetim kaydına düşer; izin tek kullanımlık, kişiye ve yedeğe bağlı, izinsiz indirme 403', async () => {
@@ -482,7 +482,7 @@ describe('ayarlar veritabanı yedeği (gerçek PostgreSQL, geçici dizin, sahte 
       assert.equal(liste.durum, 'dizin-yok', ad);
       assert.deepEqual(liste.yedekler, [], ad);
       assert.equal((await istek(yonetici, 'POST', '/yedekler/al')).statusCode, 422, ad);
-      assert.equal((await istek(yonetici, 'POST', `/yedekler/${yedekAdi(sunucuVt(), 'gece', new Date())}/indirme-izni`)).statusCode, 422, ad);
+      assert.equal((await istek(yonetici, 'POST', `/yedekler/${yedekAdi(sunucuVt(), 'gece', new Date('2026-10-14T09:00:00Z'))}/indirme-izni`)).statusCode, 422, ad);
       const sonuc = await vt().tx((db) => geceYedegiTuru(db, sessiz, yedekOrtami(deger ?? null), new Date('2026-10-14T09:00:00Z'), uyumlu));
       assert.equal(sonuc?.durum, 'bekliyor', ad);
     }
@@ -535,11 +535,11 @@ describe('ayarlar veritabanı yedeği (gerçek PostgreSQL, geçici dizin, sahte 
 
   test('pg_dump hata verirse yarım dosya silinir, ilk hata satırı listede görünür; sonraki başarılı yedek hatayı kaldırır', async () => {
     process.env['YEDEK_SAHTE_KIP'] = 'hata';
-    await assert.rejects(yedekAl(yedekOrtami(), dizin, 'elle', new Date(), undefined, uyumlu), /çıkış 1\): pg_dump: error: connection to server failed$/);
+    await assert.rejects(yedekAl(yedekOrtami(), dizin, 'elle', new Date('2026-10-14T09:00:00Z'), undefined, uyumlu), /çıkış 1\): pg_dump: error: connection to server failed$/);
     assert.deepEqual(await yedekDosyalari(), []);
     assert.match((await yedekleriListele(yedekOrtami())).sonHata?.ileti ?? '', /connection to server failed$/);
     delete process.env['YEDEK_SAHTE_KIP'];
-    await yedekAl(yedekOrtami(), dizin, 'elle', new Date(), undefined, uyumlu);
+    await yedekAl(yedekOrtami(), dizin, 'elle', new Date('2026-10-14T09:00:00Z'), undefined, uyumlu);
     assert.equal((await yedekleriListele(yedekOrtami())).sonHata, null);
   });
 
@@ -604,7 +604,7 @@ describe('ayarlar veritabanı yedeği (gerçek PostgreSQL, geçici dizin, sahte 
       assert.equal(liste.durum, 'anahtar-yok', String(deger));
       assert.equal((await istek(yonetici, 'POST', '/yedekler/al')).statusCode, 422, String(deger));
       const anahtarsiz: YedekOrtami = { ...yedekOrtami(), anahtar: yedekAnahtariCoz(deger) };
-      await assert.rejects(yedekAl(anahtarsiz, dizin, 'elle', new Date(), undefined, uyumlu), /TMIV2_YEDEK_ANAHTARI/);
+      await assert.rejects(yedekAl(anahtarsiz, dizin, 'elle', new Date('2026-10-14T09:00:00Z'), undefined, uyumlu), /TMIV2_YEDEK_ANAHTARI/);
       const sonuc = await vt().tx((db) => geceYedegiTuru(db, sessiz, anahtarsiz, new Date('2026-10-14T09:00:00Z'), uyumlu));
       assert.equal(sonuc?.durum, 'bekliyor', String(deger));
       assert.deepEqual(await yedekDosyalari(), [], String(deger));

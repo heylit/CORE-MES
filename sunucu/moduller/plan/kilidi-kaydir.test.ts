@@ -1,13 +1,13 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { CanliyaAlOnizlemesiCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 3669 dilim 2: öncülünden önce başlayan kilitli adım için sunucu kaydırma önerir; kaydırma yalnız sahibin açık taslağında ve kilitleme yetkisiyle
 // yazılır, kilitli kalır, "geri al" eski saate döner. Veriler uydurmadır.
 describe('plan (gerçek PostgreSQL): kilitli adımı öncülünün sonuna kaydır (3669)', () => {
   const { c, vt, istek, tamam, isEmirleriAc, yeniAdim, taslaktaOner, yer, durum } = planTestOrtami();
-  const gun = (n: number) => { const d = new Date(Date.now() + n * 86400_000); d.setUTCHours(6, 0, 0, 0); return d.toISOString(); };
+  const gun = (n: number) => ileriAn(n, 9).toISOString();
   const girdi = (p: PlanCevabi) => ({ id: p.taslak!.id, surum: p.taslak!.surum });
 
   // İki adımlı emir: ardıl (kilitli) 4. günde, öncül ise sonradan 5. güne çekilir (taşı sıraya aykırılığı reddeder; ihlal veritabanında kurulur).

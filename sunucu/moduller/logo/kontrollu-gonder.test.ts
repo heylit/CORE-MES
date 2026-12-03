@@ -20,6 +20,8 @@ import { tekKayitBelleginiSifirla, tekKayitOku, tekKayitYaz } from './tek-kayit.
 
 // 3626: sonucu bilinmeyen belgeyi önce Logo'da arayıp gönderme ve okumada tek kayıt. Köprü sahte, Logo'ya yazma yok; veri uydurmadır (ORN-).
 const PAROLA = 'dogru-parola-1';
+// saat-serbest: karar, okuma ve arama belleği gerçek saatle tutulur (dakikalık ömür); test o belleğin yaşına göre an verir.
+const simdi = (): Date => new Date();
 
 const bulgu = (o: Partial<LogoBelgeBulgusuHam>): LogoBelgeBulgusuHam => ({
   logoKayitNo: 1, no: 'ORN-1', belgeNo: null, tarih: null, cariKodu: null, cariAdi: null, projeKodu: null, projeAdi: null, aciklama: null, tutar: null,
@@ -142,14 +144,14 @@ describe('Logo\'da kontrol et ve gönder, sahte köprüyle (3626; gerçek Postgr
     assert.deepEqual([kontrol.karar, kontrol.logoKayitNo], ['yok', null], 'numarasını parça olarak içeren başka talep eşleşmez');
     assert.deepEqual([...new Set(kopru.istekler.map((i) => i.yol))], ['/api/Document/search']);
     assert.equal((await satir('talep', talepSayiId))?.niyet !== null, true, 'kontrol hiçbir şey yazmaz');
-    const r = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' }, new Date()));
+    const r = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' }, simdi()));
     assert.equal(r.sonuc, 'gonderime-alindi');
     const s = await satir('talep', talepSayiId);
     assert.equal(s?.niyet, null, 'eski niyet silinir: tur yeni niyet yazıp gönderir');
     assert.ok(s?.sonraki !== null && s.sonraki.getTime() <= Date.now(), 'sonraki deneme şimdi');
     assert.equal(s?.deneme, 1, 'deneme geçmişi kalır');
     assert.deepEqual(yazmaIstegi(), [], 'Logo\'ya yazma isteği yok');
-    const ikinci = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' }, new Date()));
+    const ikinci = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' }, simdi()));
     assert.equal(ikinci.sonuc, 'degisti', 'karar bir kez uygulanır');
   });
 
@@ -158,7 +160,7 @@ describe('Logo\'da kontrol et ve gönder, sahte köprüyle (3626; gerçek Postgr
     const kimlik = { belge: 'talep', no: talepSayiId, islem: 'gonder' as const };
     assert.equal((await logoKontrol(vt(), k(), yoneticiId, kimlik)).karar, 'yok');
     belgeler().push({ type: 'demand', logicalRef: 32, number: talepNo, arpCode: null });
-    const r = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, kimlik, new Date()));
+    const r = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, kimlik, simdi()));
     assert.equal(r.sonuc, 'degisti');
     assert.match(r.ileti, /bu arada belge çıktı.*gönderilmedi/);
     const s = await satir('talep', talepSayiId);
@@ -167,7 +169,7 @@ describe('Logo\'da kontrol et ve gönder, sahte köprüyle (3626; gerçek Postgr
     belgeler().length = 0;
     assert.equal((await logoKontrol(vt(), k(), yoneticiId, kimlik)).karar, 'yok');
     kopru.senaryo = 'yetkisiz';
-    const y = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, kimlik, new Date()));
+    const y = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, kimlik, simdi()));
     kopru.senaryo = 'basari';
     assert.equal(y.sonuc, 'degisti');
     assert.match(y.ileti, /yeniden sorulamadı/);
@@ -176,7 +178,7 @@ describe('Logo\'da kontrol et ve gönder, sahte köprüyle (3626; gerçek Postgr
     assert.equal((await logoKontrol(vt(), k(), yoneticiId, kimlik)).karar, 'yok');
     const askida = { ...k(), belgeAra: () => new Promise<never>(() => undefined) } as unknown as KopruIstemcisi;
     const t0 = Date.now();
-    const z = await vt().tx((db) => logoKontrolluGonder(db, askida, yoneticiId, kimlik, new Date(), 50));
+    const z = await vt().tx((db) => logoKontrolluGonder(db, askida, yoneticiId, kimlik, simdi(), 50));
     assert.ok(Date.now() - t0 < 2000);
     assert.equal(z.sonuc, 'degisti');
     assert.match(z.ileti, /Logo yanıt vermedi/);
@@ -187,7 +189,7 @@ describe('Logo\'da kontrol et ve gönder, sahte köprüyle (3626; gerçek Postgr
     await giden('talep', talepSayiId, 'reddedildi', { hata: `${SONUCU_BILINMIYOR} CORE'a yazılamadı.` });
     const kontrol = await logoKontrol(vt(), k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' });
     assert.equal(kontrol.karar, 'yok');
-    assert.equal((await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' }, new Date()))).sonuc, 'gonderime-alindi');
+    assert.equal((await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' }, simdi()))).sonuc, 'gonderime-alindi');
     assert.notEqual((await satir('talep', talepSayiId))?.sonraki, null);
     await vt().sorgu('DELETE FROM logo_giden');
     await giden('talep', talepSayiId, 'reddedildi', { hata: 'Logo reddetti: cari yok' });
@@ -202,7 +204,7 @@ describe('Logo\'da kontrol et ve gönder, sahte köprüyle (3626; gerçek Postgr
     const kontrol = await logoKontrol(vt(), k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' });
     assert.equal(kontrol.karar, 'yapilamadi');
     assert.match(kontrol.ileti, /Logo'da var \(kayıt 32\).*eşlenemediği/);
-    const r = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' }, new Date()));
+    const r = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'talep', no: talepSayiId, islem: 'gonder' }, simdi()));
     assert.equal(r.sonuc, 'degisti');
     const s = await satir('talep', talepSayiId);
     assert.deepEqual([s?.sonuc, s?.kayit], ['belirsiz', null]);
@@ -228,7 +230,7 @@ describe('Logo\'da kontrol et ve gönder, sahte köprüyle (3626; gerçek Postgr
     const bul = await logoKontrol(vt(), k(), yoneticiId, { belge: 'siparisler-teklifi', no: teklifSirasi, islem: 'gonder' });
     assert.deepEqual([bul.karar, bul.logoKayitNo], ['bulundu', '77']);
     const onceki = kopru.istekler.length;
-    const r = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'siparisler-teklifi', no: teklifSirasi, islem: 'gonder' }, new Date()));
+    const r = await vt().tx((db) => logoKontrolluGonder(db, k(), yoneticiId, { belge: 'siparisler-teklifi', no: teklifSirasi, islem: 'gonder' }, simdi()));
     assert.deepEqual([r.sonuc, r.logoKayitNo], ['eslendi', '77']);
     assert.equal(kopru.istekler.length, onceki, 'eşlemede köprüye hiç istek gitmez');
     assert.deepEqual(yazmaIstegi(), [], 'Logo\'ya ekleme isteği yok');
@@ -276,11 +278,11 @@ describe('Logo\'da kontrol et ve gönder, sahte köprüyle (3626; gerçek Postgr
   test('KG-8 karar yoksa, eskidiyse ya da arada satır değiştiyse uygulanmaz; başkasının kararı kullanılmaz', async () => {
     await giden('talep', talepSayiId, 'belirsiz');
     const kimlik = { belge: 'talep', no: talepSayiId, islem: 'gonder' as const };
-    const dene = (kisi: number, an = new Date()) => vt().tx((db) => logoKontrolluGonder(db, k(), kisi, kimlik, an));
+    const dene = (kisi: number, an = simdi()) => vt().tx((db) => logoKontrolluGonder(db, k(), kisi, kimlik, an));
     assert.equal((await dene(yoneticiId)).sonuc, 'degisti', 'önce kontrol gerekir');
     assert.equal((await logoKontrol(vt(), k(), yoneticiId, kimlik)).karar, 'yok');
     assert.equal((await dene(yoneticiId + 1)).sonuc, 'degisti', 'karar kontrolü isteyen kişinindir');
-    assert.equal((await dene(yoneticiId, new Date(Date.now() + 3 * 60_000))).sonuc, 'degisti', 'karar iki dakikada eskir');
+    assert.equal((await dene(yoneticiId, new Date(simdi().getTime() + 3 * 60_000))).sonuc, 'degisti', 'karar iki dakikada eskir');
     assert.equal((await logoKontrol(vt(), k(), yoneticiId, kimlik)).karar, 'yok');
     await vt().sorgu("UPDATE logo_giden SET son_sonuc = 'gonderildi', logo_kayit_no = '5', son_hata = NULL, niyet_zamani = NULL, sonraki_deneme = NULL WHERE belge_turu = 'talep'");
     const r = await dene(yoneticiId);
@@ -358,7 +360,7 @@ describe('Okumada tek kayıt, sahte köprüyle (3626; gerçek PostgreSQL)', () =
     const o = await tekKayitOku(vt(), k(), yoneticiId, 'malzeme-karti', 'orn-mlz-1');
     assert.deepEqual([o.sonuc], ['okundu']);
     assert.equal(await say('logo_malzeme_karti'), 0, 'okuma hiçbir şey yazmaz');
-    const y = await vt().tx((db) => tekKayitYaz(db, yoneticiId, 'malzeme-karti', 'orn-mlz-1', new Date()));
+    const y = await vt().tx((db) => tekKayitYaz(db, yoneticiId, 'malzeme-karti', 'orn-mlz-1', simdi()));
     assert.equal(y.sonuc, 'okundu');
     assert.match(y.ileti, /ORN-MLZ-1.*aynaya yeni eklendi/);
     const kayit = await vt().sorgu<{ kod: string; ad: string }>('SELECT kod, ad FROM logo_malzeme_karti');
@@ -367,7 +369,7 @@ describe('Okumada tek kayıt, sahte köprüyle (3626; gerçek PostgreSQL)', () =
     const yok = await tekKayitOku(vt(), k(), yoneticiId, 'malzeme-karti', 'ORN-MLZ-99');
     assert.equal(yok.sonuc, 'logoda-yok');
     assert.equal(await say('logo_malzeme_karti'), 1, 'Logo\'da yok diye aynadaki kopya silinmez');
-    assert.equal((await vt().tx((db) => tekKayitYaz(db, yoneticiId, 'malzeme-karti', 'ORN-MLZ-99', new Date()))).sonuc, 'okunamadi', 'okunmamış kayıt yazılmaz');
+    assert.equal((await vt().tx((db) => tekKayitYaz(db, yoneticiId, 'malzeme-karti', 'ORN-MLZ-99', simdi()))).sonuc, 'okunamadi', 'okunmamış kayıt yazılmaz');
     const gunluk = await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM logo_akis_gunlugu WHERE akis = 'malzeme-karti'");
     assert.equal(gunluk?.n, 1, 'yazılan okuma akış günlüğünde');
   });
@@ -382,7 +384,7 @@ describe('Okumada tek kayıt, sahte köprüyle (3626; gerçek PostgreSQL)', () =
     const o = await tekKayitOku(vt(), k(), yoneticiId, 'fatura', 'SP-ORN-1');
     assert.equal(o.sonuc, 'okundu');
     assert.equal(await say('logo_fatura'), 0);
-    const fy = await vt().tx((db) => tekKayitYaz(db, yoneticiId, 'fatura', 'SP-ORN-1', new Date()));
+    const fy = await vt().tx((db) => tekKayitYaz(db, yoneticiId, 'fatura', 'SP-ORN-1', simdi()));
     assert.equal(fy.sonuc, 'okundu');
     assert.match(fy.ileti, /1 fatura okundu; aynada 1 yeni/);
     assert.deepEqual((await vt().sorgu<{ fatura_no: string }>('SELECT fatura_no FROM logo_fatura')).map((f) => f.fatura_no), ['FT-ORN-1']);

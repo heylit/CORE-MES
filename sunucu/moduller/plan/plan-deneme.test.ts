@@ -8,7 +8,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { acilSiparisOnaylandi, menuSayaclari, plan as planServisi } from './servis.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { KISI_BASKA_ISTASYONDA, KISI_YETKINLIGI_YOK } from './kurallar.ts';
-import { planTestOrtami } from './plan-ortak.test.ts';
+import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 3616: istasyon ve makine ataması yetkinlik ister; bu test atamanın kuralını değil okuduğu sonucu sınar, atamayı doğrudan yazar.
 async function atamaYaz(db: { sorgu: (sql: string, p?: unknown[]) => Promise<unknown> }, tur: 'istasyon' | 'makine', hedefId: number | string, kisiId: number, yuzde: string): Promise<void> {
@@ -197,7 +197,7 @@ describe('plan (gerçek PostgreSQL): denemeler, sayaçlar ve sorgu sayısı', ()
     const [i1] = await isEmirleriAc([yeniAdim()]);
     let p = await taslaktaOner();
     const y = yer(p, i1!);
-    const gecmis = new Date(Date.now() - 2 * 24 * 3600_000).toISOString();
+    const gecmis = new Date('2026-01-05T10:00:00+03:00').toISOString();
     const r = await isEmriKomutu(p, i1!, 'tasi', { kaynak: y.kaynak, baslangic: gecmis });
     assert.equal(r.statusCode, 400, r.body);
     assert.match(r.body, /geçmişte olamaz/);
@@ -218,8 +218,7 @@ describe('plan (gerçek PostgreSQL): denemeler, sayaçlar ve sorgu sayısı', ()
   test('308 b: sıraya aykırı taşıma ve canlıya alma reddedilir; rota dışı elle makine uyarıyla tutulur (H3)', async () => {
     const [a1, a2] = await isEmirleriAc([yeniAdim(), yeniAdim()]);
     let p = await taslaktaOner();
-    const once = new Date(Date.parse(yer(p, a1!).baslangic) - 3600_000);
-    const r = await isEmriKomutu(p, a2!, 'tasi', { kaynak: { tur: 'makine', id: makineB }, baslangic: (once.getTime() > Date.now() ? once : new Date(Date.now() + 60_000)).toISOString() });
+    const r = await isEmriKomutu(p, a2!, 'tasi', { kaynak: { tur: 'makine', id: makineB }, baslangic: new Date(Date.parse(yer(p, a1!).bitis) - 60_000).toISOString() });
     assert.equal(r.statusCode, 409, r.body);
     assert.match(r.body, /sıraya aykırı/);
     // 3600: ileti adımın başlangıcını ve sınırı koyan öncülün bitişini söyler.
@@ -239,7 +238,7 @@ describe('plan (gerçek PostgreSQL): denemeler, sayaçlar ve sorgu sayısı', ()
     const canli = await planOku();
     const b = canli.yerlesimler.find((x) => x.isEmriId === b1) ?? canli.yerlesmemis.find((x) => x.isEmriId === b1)!;
     const yazildi = await tamam<{ taslak: number }>(c.planlama, 'POST', '/plan/kuyruklari-yaz', {
-      kuyruklar: [{ kaynak: { tur: 'makine', id: makineB }, baslangic: new Date(Date.now() + 3600_000).toISOString(), isler: [{ emirNo: b.emirNo, opNo: b.opNo, dondurulmus: false, elleKaynak: true }] }],
+      kuyruklar: [{ kaynak: { tur: 'makine', id: makineB }, baslangic: ileriAn(1, 8).toISOString(), isler: [{ emirNo: b.emirNo, opNo: b.opNo, dondurulmus: false, elleKaynak: true }] }],
     });
     const yb = yer(await planOku(yazildi.taslak), b1!);
     assert.deepEqual(yb.kaynak, { tur: 'makine', id: makineB }, 'motor elle seçilen rota dışı makineyi geri almaz');

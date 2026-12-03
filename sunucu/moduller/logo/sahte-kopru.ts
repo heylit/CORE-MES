@@ -16,7 +16,8 @@ import { MALZEME_FISI_UCU } from './kurallar.ts';
 // POST /api/PurchaseOrder/{no}/close {lineRefs}. Talep: POST /api/DemandFiche/AddRich (cevap fiche.lines); karşılama: POST /api/DemandFiche/peg,
 // GET ve DELETE /api/DemandFiche/peg/byOrder/{ref}. Kart güncelleme: POST /api/Material/UpdateRich, /api/{Purchase|Sales}Service/UpdateRich.
 // Satış (not 2.6, 2.7): GET /api/SalesOffer/customer/{cari} (yoksa 404), POST /api/SalesOffer/AddRich (cevapta satır yok; satırlar
-// GET /api/SalesOffer/{ref} ile okunur, biçimi VARSAYIM), POST /api/SalesOffer/{ref}/toOrder (cevap order.lines).
+// GET /api/SalesOffer/{ref} ile okunur, biçimi VARSAYIM), POST /api/SalesOffer/{ref}/toOrder (cevap order.lines),
+// 4153: POST /api/SalesOrder/AddRich (teklifsiz satış siparişi; cevap order.lines).
 // Okuma: GET /api/PurchaseOrder/receipts?since=, GET /api/Arp/list, GET /api/PurchaseOrder/{no}/invoices (yoksa 404); 2116 ve 2118: GET /api/Material/list, /api/Stock/totals, /api/Material/usage (3079), /api/Material/search (3080), /api/Arp/search, /api/Arp/card/{kod}; 3360: /api/Document/search?type=&q=&days= (days yok sayılır). Malzeme fişi: POST
 // /api/MaterialSlip/Add{Consumption|ProductionEntry|Scrap|WarehouseTransfer|CountSurplus|CountShortage}, DELETE /api/MaterialSlip/{tür}/{no}. Kartı kullanım dışı bırakma (2114b):
 // POST /api/Material/{ref}/deactivate ve /api/{Purchase|Sales}Service/{ref}/deactivate (gövde { code }). Hepsinin cevap biçimi VARSAYIM.
@@ -94,7 +95,9 @@ export interface SahteKopru {
   crmSecimi: boolean;
   satisTeklifleri: Map<string, { ref: number; satirlar: number[] }>;
   satisTeklifAcilan: Map<string, number>;
-  satisSiparisleri: Map<string, { ref: number; teklifRef: number; satirlar: number[]; govde: unknown }>;
+  satisSiparisleri: Map<string, { ref: number; teklifRef: number | null; satirlar: number[]; govde: unknown }>;
+  // 4153: eski yardımcı gibi teklifsiz satış siparişi ucunu tanımaz (404 Not found).
+  teklifsizUcuYok: boolean;
   // Okuma uçlarının verdiği listeler: mal kabul satırları ("zarf": { success, data }, aksi halde düz dizi), cari ve ambar listeleri,
   // sipariş no -> faturalar (olmayan sipariş 404). Malzeme fişleri: uç adı, fiş no, kayıt, gövde.
   malKabulSatirlari: Record<string, unknown>[];
@@ -147,8 +150,20 @@ export interface SahteKopru {
   projeUcuYok: boolean;
   // 4154: doluyken her GET yardımcının beklenmeyen hatası gibi 500 alır (Islemler.cs Isle; gövdede yalnız hata türü).
   okumaHataTuru: string | null;
+  // 4172: dilim dosyalarının sahte uçları (sahte-<ad>.ts kendi işleyicisini ekler). Yardımcıdaki gibi yerleşik yollardan sonra, 404'ten
+  // hemen önce sırayla denenir (var olan yolu gölgeleyemez); işleyici kendi yolu değilse false döner. DELETE hiçbir işleyiciye gelmez (yardımcı gibi 404).
+  ekUclar: SahteEkUc[];
   kapat(): Promise<void>;
 }
+
+export interface SahteEkIstek {
+  yontem: string;
+  yol: string;
+  sorgu: URLSearchParams;
+  govde: unknown;
+}
+
+export type SahteEkUc = (istek: SahteEkIstek, yanit: (durum: number, govde: unknown) => void) => boolean;
 
 function govdeOku(istek: IncomingMessage): Promise<unknown> {
   return new Promise((coz) => {
@@ -195,6 +210,7 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
     projeAcilan: new Map(),
     projeNesnesi: true,
     projeUcuYok: false,
+    ekUclar: [],
     okumaHataTuru: null,
     siparisAcilan: new Map(),
     iptaller: new Map(),
@@ -212,6 +228,7 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
     satisTeklifleri: new Map(),
     satisTeklifAcilan: new Map(),
     satisSiparisleri: new Map(),
+    teklifsizUcuYok: false,
     malKabulSatirlari: [],
     malKabulBicimi: 'dizi',
     malKabulSince: [],
@@ -669,6 +686,16 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
         basari(k.ref, { order: { logicalRef: k.ref, number: no, lines: satirCevabi(k.satirlar) } });
         return;
       }
+      if (istek.method === 'POST' && yol === '/api/SalesOrder/AddRich' && !kopru.teklifsizUcuYok) {
+        if (kopru.senaryo === 'dogrulama') { ret(); return; }
+        const no = typeof nesne['number'] === 'string' ? nesne['number'] : '';
+        const sayi = Array.isArray(nesne['lines']) ? nesne['lines'].length : 0;
+        const k = { ref: (sonRef += 1), teklifRef: null, satirlar: Array.from({ length: sayi }, () => (sonRef += 1)), govde };
+        kopru.satisSiparisleri.set(no, k);
+        if (kopru.senaryo === 'cevap-kayboldu') { istek.socket.destroy(); return; }
+        basari(k.ref, { order: { logicalRef: k.ref, number: no, lines: satirCevabi(k.satirlar) } });
+        return;
+      }
       const kartGuncelle = /^\/api\/(Material|PurchaseService|SalesService)\/UpdateRich$/.exec(yol);
       if (istek.method === 'POST' && kartGuncelle) {
         const malzeme = kartGuncelle[1] === 'Material';
@@ -697,6 +724,11 @@ export async function sahteKopruAc(secenek: { anahtar?: string; port?: number } 
       const hizmet = yol === '/api/PurchaseService/AddRich' || yol === '/api/SalesService/AddRich';
       const siparis = yol === '/api/PurchaseOrder/AddRich';
       if (istek.method !== 'POST' || (yol !== '/api/Material/AddRich' && !hizmet && !siparis)) {
+        // Yardımcı gibi: dilim yolları yerleşik yollardan sonra, 404'ten hemen önce denenir; DELETE hiçbir dilime gelmez.
+        if (istek.method !== 'DELETE') {
+          const ekIstek: SahteEkIstek = { yontem: istek.method ?? '', yol, sorgu: new URLSearchParams((istek.url ?? '').split('?')[1] ?? ''), govde };
+          if (kopru.ekUclar.some((uc) => uc(ekIstek, (d, g) => json(cevap, d, g)))) return;
+        }
         json(cevap, 404, { success: false, logicalRef: 0, error: 'Not found', validate: null });
         return;
       }

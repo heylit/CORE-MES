@@ -187,6 +187,7 @@ describe('sıfırdan başla örnek veriyle (gerçek PostgreSQL)', () => {
 
   test('kullanıcılar kalmasın: uçtan 200, yönetici, denetim izi ve göç kaydı kalır', async () => {
     const goc = await say('goc_kaydi');
+    // saat-serbest: sunucu yedeğin yalnız şimdiye göre yaşını sınar; gün ve saat sonuca girmez
     const ad = yedekAdi(String(process.env['TMIV2_PG_DATABASE']), 'elle', new Date());
     await writeFile(path.join(dizin, ad), 'yedek');
     const ist = await app.inject({

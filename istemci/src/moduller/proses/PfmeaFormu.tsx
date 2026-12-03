@@ -10,7 +10,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, UYARI_METNI, aksiyonVar, bosKural, listeKur, pfmeaUyarilari } from './pfmea.ts';
+import { AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, UYARI_METNI, aksiyonVar, bosKural, listeKur, olcutBul, pfmeaUyarilari, type PuanTuru } from './pfmea.ts';
 
 const AKSIYON_TURLERI = (Object.keys(AKSIYON_TURU) as PfmeaAksiyonTuru[]).map((t) => ({ deger: t, baslik: AKSIYON_TURU[t] }));
 const AKSIYON_DURUMLARI = (Object.keys(AKSIYON_DURUMU) as PfmeaAksiyonDurumu[]).map((t) => ({ deger: t, baslik: AKSIYON_DURUMU[t].metin }));
@@ -25,8 +25,10 @@ export async function pfmeaYaz(malzemeNo: number, govde: PfmeaKaydetGovdesi, ist
 const PUANLAR = Array.from({ length: 10 }, (_, i) => ({ deger: String(i + 1), baslik: String(i + 1) }));
 const PUAN_DEGERLERI = PUANLAR.map((p) => p.deger);
 
-// S/O/D puanı 1-10 düğmeleriyle (3966 a): tek dokunuşla seçilir, seçili puana yeniden basmak puanı boşaltır.
-function PuanSecici({ etiket, deger, hata, degistir }: { etiket: string; deger: string; hata: string | undefined; degistir: (x: string) => void }) {
+// S/O/D puanı 1-10 düğmeleriyle (3966 a): tek dokunuşla seçilir, seçili puana yeniden basmak puanı boşaltır. Seçili puanın ölçütü
+// altta tek satır görünür (4182): puan kişiden kişiye değişmesin.
+function PuanSecici({ etiket, tur, deger, hata, degistir }: { etiket: string; tur: PuanTuru; deger: string; hata: string | undefined; degistir: (x: string) => void }) {
+  const olcut = olcutBul(tur, deger === '' ? null : Number(deger));
   return (
     <fieldset className="tc-proses-pf-puan" aria-invalid={hata === undefined ? undefined : true}>
       <legend className="tc-proses-form-etiket">{etiket}</legend>
@@ -35,10 +37,17 @@ function PuanSecici({ etiket, deger, hata, degistir }: { etiket: string; deger: 
           <button key={p} type="button" aria-pressed={deger === p} aria-label={`${etiket}: ${p}`} onClick={() => { degistir(deger === p ? '' : p); }}>{p}</button>
         ))}
       </div>
+      {olcut !== null && (
+        <p className="tc-proses-pf-olcut" aria-live="polite"><b>{deger} · {olcut.metin}</b>{olcut.ornek !== '' && <span>{olcut.ornek}</span>}</p>
+      )}
       {hata !== undefined && <small className="tc-proses-form-hata" role="alert">{hata}</small>}
     </fieldset>
   );
 }
+
+const PUAN_TURU = {
+  siddet: 'siddet', olasilik: 'olasilik', tespitPuani: 'tespit', sonraSiddet: 'siddet', sonraOlasilik: 'olasilik', sonraTespit: 'tespit',
+} as const satisfies Record<string, PuanTuru>;
 
 interface Degerler {
   opNo: string; balonNo: string; nedenIsOgesiSira: string; islev: string; hataTuru: string; etki: string; siddet: string; neden: string; olasilik: string;
@@ -153,8 +162,8 @@ function usePfmeaFormu({ malzemeNo, veri, operasyonlar, satir, kapat, opNo }: Oz
   // Nedenin iş öğesi (adım 2 yapısı) zincirle aynı operasyondadır; operasyon değişince seçim düşer.
   const ogeSecenekleri = (pfmea?.isOgeleri ?? []).filter((o) => String(o.opNo) === d.opNo)
     .map((o) => ({ deger: String(o.sira), baslik: `${IS_OGESI_TURU[o.tur]} · ${o.ad}` }));
-  const puan = (ad: 'siddet' | 'olasilik' | 'tespitPuani' | 'sonraSiddet' | 'sonraOlasilik' | 'sonraTespit', etiket: string) => (
-    <PuanSecici etiket={etiket} deger={d[ad]} hata={form.hata(ad)} degistir={(x) => { form.degistir({ [ad]: x }); }} />
+  const puan = (ad: keyof typeof PUAN_TURU, etiket: string) => (
+    <PuanSecici etiket={etiket} tur={PUAN_TURU[ad]} deger={d[ad]} hata={form.hata(ad)} degistir={(x) => { form.degistir({ [ad]: x }); }} />
   );
   const sonraAcik = tamamVar(d);
   const sonraOncelik = sonraAcik ? eylemOnceligi(veri.apKurallari, sayi(d.sonraSiddet), sayi(d.sonraOlasilik), sayi(d.sonraTespit)) : null;

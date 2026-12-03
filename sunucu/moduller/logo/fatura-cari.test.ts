@@ -296,6 +296,6 @@ describe('Logo fatura ve cari hareket okuması (gerçek PostgreSQL, sahte köpr�
     assert.equal(faturaSayfasiniAyikla({ data: 'x', firm: 1, period: 1 }), null);
     assert.equal(cariHareketSayfasiniAyikla({ firm: 1, period: 1, data: [hareket(1, { debit: -5 }), hareket(2)] }), null, 'eksi tutarlı satır sayfayı okunmamış sayar');
     assert.equal(faturaCariBaslangicGunu(new Date('2026-11-24T10:00:00Z')), '2025-11-01');
-    assert.equal(faturaCariOkunmaliMi(null, new Date()), true);
+    assert.equal(faturaCariOkunmaliMi(null, new Date('2026-03-04T09:00:00Z')), true);
   });
 });

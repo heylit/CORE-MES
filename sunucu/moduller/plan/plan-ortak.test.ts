@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { KuyrukYazCevabi, MotorYerlesimiCevabi, PlanCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { tesisGunu } from '#paylasilan/zaman.ts';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import type { AdimGirdisi, KomutCevabi, RevizyonAyrintisi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -16,6 +16,13 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { PLANLAMA_ANAHTARI } from './disari.ts';
 
 export const PAROLA = 'dogru-parola-1';
+
+// Testin kurduğu an "şimdi + 1 saat" değil, ileriki bir tesis gününün belirli saatidir: gece yarısı ve vardiya sınırındaki koşuda an başka
+// güne ya da vardiyaya düşüyordu (4155). Gün en az 1'dir; bugüne bağlanan an akşam koşusunda geçmişte kalır.
+export function ileriAn(gun: number, saat: number): Date {
+  if (!Number.isInteger(gun) || gun < 1) throw new Error(`ileriAn: gün en az 1 olmalı (${String(gun)})`);
+  return new Date(tesisGunBasi(tesisGunu(Date.now() + 86_400_000 * gun)) + saat * 3_600_000);
+}
 
 interface Rol { id: number; ad: string }
 type Cerez = string;

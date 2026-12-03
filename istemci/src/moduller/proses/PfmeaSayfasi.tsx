@@ -16,7 +16,7 @@ import { ApTablosuFormu, PfmeaFormu, pfmeaYaz } from './PfmeaFormu.tsx';
 import { PfmeaMatrisi, pfmeaCsv } from './PfmeaSekmesi.tsx';
 import { PfmeaListesi } from './PfmeaListesi.tsx';
 import { PfmeaSonuc } from './PfmeaSonuc.tsx';
-import { IS_OGESI_TURU, listeKur, rotaAdimlari, yeniSira, type RotaAdimi } from './pfmea.ts';
+import { IS_OGESI_TURU, adimDurumlari, listeKur, rotaAdimlari, yeniSira, type AdimDurumu, type RotaAdimi } from './pfmea.ts';
 import { adrestekiParca } from './yollar.ts';
 import './proses.css';
 
@@ -225,6 +225,32 @@ function Rota({ adimlar, pfmea, yazabilir, yapi }: {
   );
 }
 
+/* ---------------- Adım şeridi (4182) ---------------- */
+
+// Hangi adımda ne eksik ilk bakışta görünsün: kutu eksiği söyler, tıklayınca o adımın bölümüne gider (7 yayın penceresini açar).
+const BOLUM: Record<number, string> = { 1: 'pf-b1', 2: 'pf-b2', 3: 'pf-b2', 4: 'pf-b3', 5: 'pf-b3', 6: 'pf-b3' };
+function AdimSeridi({ durumlar, sonuc }: { durumlar: readonly AdimDurumu[]; sonuc: () => void }) {
+  const git = (no: number) => {
+    const id = BOLUM[no];
+    if (id === undefined) { sonuc(); return; }
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  return (
+    <ol className="tc-proses-pf-serit" aria-label="AIAG-VDA adımları">
+      {durumlar.map((d) => (
+        <li key={d.no}>
+          <button type="button" className="tc-proses-pf-serit-adim" data-eksik={d.eksik === null ? undefined : ''} onClick={() => { git(d.no); }}
+            aria-label={`Adım ${String(d.no)} ${d.ad}: ${d.eksik ?? 'tamam'}`}>
+            <span className="tc-proses-pf-serit-no">{d.no}<Simge ad={d.eksik === null ? 'check' : 'alert'} /></span>
+            <b className="tc-proses-pf-serit-ad">{d.ad}</b>
+            <span className="tc-proses-pf-serit-durum" title={d.eksik ?? undefined}>{d.eksik ?? 'Tamam'}</span>
+          </button>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 /* ---------------- Sayfa ---------------- */
 
 type Pencere = { tur: 'planlama' } | { tur: 'yapi'; op: { opNo: number; ad: string } } | { tur: 'satir'; satir: PfmeaSatiri | null; opNo: number | null }
@@ -300,6 +326,7 @@ function PfmeaEkrani({ parca, veri }: { parca: ProsesParcaCevabi; veri: PfmeaCev
           <Simge ad="help" />Eylem önceliği tablosu boş: öncelik hesaplanmaz. Tabloyu yönetici "Öncelik tablosu" düğmesiyle girer.
         </p>
       )}
+      <AdimSeridi durumlar={adimDurumlari(pfmea, adimlar, veri.apKurallari.length > 0)} sonuc={() => { pencereYaz({ tur: 'yayin' }); }} />
       <section className="tc-proses-pf-bolum" aria-labelledby="pf-b1">
         <h3 id="pf-b1" className="tc-proses-pf-bolum-bas">1 · Planlama</h3>
         <Planlama pfmea={pfmea} yazabilir={yazabilir} ac={() => { pencereYaz({ tur: 'planlama' }); }} />

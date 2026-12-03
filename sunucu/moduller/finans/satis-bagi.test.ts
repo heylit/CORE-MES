@@ -59,7 +59,7 @@ describe('finans satış faturası bağı ve iade (gerçek PostgreSQL)', () => {
     return tek(
       `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani, iptal_nedeni)
        VALUES ($1, $2, $3, current_date, current_date + 30, 20, $4, $5, $6, $7) RETURNING id`,
-      [`SS-2026-${String(sayac).padStart(3, '0')}`, durum, firmaId, yoneticiId, onayli ? yoneticiId : null, onayli ? new Date().toISOString() : null,
+      [`SS-2026-${String(sayac).padStart(3, '0')}`, durum, firmaId, yoneticiId, onayli ? yoneticiId : null, onayli ? '2026-03-04T09:00:00Z' : null,
         durum === 'iptal' ? 'Deneme' : null]);
   };
 
