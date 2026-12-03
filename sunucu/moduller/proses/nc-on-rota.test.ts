@@ -153,6 +153,18 @@ describe('proses: NC programı kimliği ve ön rota bağı (gerçek PostgreSQL)'
     await tamam('proses', 'POST', kaydet, { surum: r.surum, ...onRota({ tanim: 'ORN flans', malzemeNo: parca, operasyonlar: araya }) });
   });
 
+  test('NC yalnız talaşlıda (4183-2): kaynak ya da kalite tipli operasyona program bağlanmaz; programlı talaşlı OP talaşlı olmayan tipe çevrilemez', async () => {
+    const tip = async (kod: string) => (await o().sahip.tek<{ id: number }>('SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = $1', [kod]))!.id;
+    const [trn, tig, skk] = [await tip('TRN'), await tip('TIG'), await tip('SKK')];
+    const ops = [op({ opNo: 10, sinif: 'torna', operasyonTipiId: trn }), op({ opNo: 20, sinif: 'diger', operasyonTipiId: tig }), op({ opNo: 30, sinif: 'olcum', operasyonTipiId: skk })];
+    const r = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/on-rotalar/ekle', onRota({ tanim: 'ORN kaynakli', operasyonlar: ops }));
+    await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8020', onRota: { onRotaId: r.id, opNo: 20 } }), 400, 'yalnız talaşlı');
+    await hata('proses', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8030', onRota: { onRotaId: r.id, opNo: 30 } }), 400, 'yalnız talaşlı');
+    await tamam('proses', 'POST', '/proses/nc-programlari/ekle', program({ programKimligi: 'O8010', onRota: { onRotaId: r.id, opNo: 10 } }));
+    const cevrik = ops.map((x) => (x.opNo === 10 ? op({ opNo: 10, sinif: 'diger', operasyonTipiId: tig }) : x));
+    await hata('proses', `/proses/on-rotalar/${String(r.id)}/kaydet`, { surum: r.surum, ...onRota({ tanim: 'ORN kaynakli', operasyonlar: cevrik }) }, 400, 'talaşlı olmayan');
+  });
+
   test('aktarılmış ön rotaya program bağlanmaz ve eklenmez (Test D1)', async () => {
     const r = await tamam<{ id: number }>('proses', 'POST', '/proses/on-rotalar/ekle', onRota({ tanim: 'ORN kapak', malzemeNo: parca }));
     const p = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/nc-programlari/ekle', program({ programKimligi: 'O7010', malzemeNo: parca }));

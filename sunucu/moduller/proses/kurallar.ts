@@ -157,7 +157,8 @@ export function ncOnayYeriReddi(p: { malzemeId: number | null; opNo: number | nu
 
 export interface OnRotaBagGirdisi {
   onRota: { durum: OnRotaDurumu; malzemeNo: number | null };
-  operasyon: { sinif: OnRotaSinifi } | null;
+  // tipGrubu: operasyon tipinin katalog grubu; tipsiz satırda null (onRotaNcGerekir).
+  operasyon: { sinif: OnRotaSinifi; tipGrubu: string | null } | null;
   programMalzemesi: number | null;
 }
 
@@ -167,6 +168,7 @@ export function onRotaBagReddi(g: OnRotaBagGirdisi): { red: string } | { malzeme
   if (g.onRota.durum === 'aktarildi') return { red: 'Rotaya aktarılmış ön rotaya program bağlanmaz; programı rotadaki operasyona bağlayın.' };
   if (g.operasyon === null) return { red: 'Bu operasyon ön rotada yok.' };
   if (g.operasyon.sinif === 'dis') return { red: 'Dış operasyonun (ısıl işlem, kaplama gibi) NC programı olmaz.' };
+  if (!onRotaNcGerekir(g.operasyon.sinif, g.operasyon.tipGrubu)) return { red: 'NC programı yalnız talaşlı imalat operasyonuna bağlanır (kaynak, montaj, kalite gibi işlerin programı olmaz).' };
   if (g.programMalzemesi !== null && g.onRota.malzemeNo !== null && g.programMalzemesi !== g.onRota.malzemeNo) {
     return { red: 'Program başka bir parçanın; ön rotanın parçasıyla aynı olmalı.' };
   }
@@ -177,14 +179,16 @@ export function onRotaBagReddi(g: OnRotaBagGirdisi): { red: string } | { malzeme
 // karta değişemez. Eski programın bağı da korunur (geçmişi gösterir).
 export function onRotaNcReddi(
   bagli: readonly { opNo: number; programKimligi: string | null; ad: string; malzemeId: number | null }[],
-  yeni: { malzemeNo: number | null; operasyonlar: readonly { opNo: number; sinif: OnRotaSinifi }[] },
+  yeni: { malzemeNo: number | null; operasyonlar: readonly { opNo: number; sinif: OnRotaSinifi; tipGrubu: string | null }[] },
 ): string | null {
-  const ops = new Map(yeni.operasyonlar.map((o) => [o.opNo, o.sinif]));
+  const ops = new Map(yeni.operasyonlar.map((o) => [o.opNo, o]));
   for (const p of bagli) {
     const ad = p.programKimligi ?? p.ad;
-    const sinif = ops.get(p.opNo);
-    if (sinif === undefined) return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); önce programı başka operasyona bağlayın.`;
+    const o = ops.get(p.opNo);
+    const sinif = o?.sinif;
+    if (o === undefined) return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); önce programı başka operasyona bağlayın.`;
     if (sinif === 'dis') return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); dış operasyona çevrilemez.`;
+    if (!onRotaNcGerekir(o.sinif, o.tipGrubu)) return `OP ${String(p.opNo)}'e bağlı NC programı var (${ad}); talaşlı olmayan operasyona çevrilemez.`;
     if (p.malzemeId !== null && yeni.malzemeNo !== p.malzemeId) return `NC programı ${ad} bu parçanın kartına bağlı; parça kartı değiştirilemez.`;
   }
   return null;
