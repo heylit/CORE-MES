@@ -6,13 +6,18 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Birleşme kuyruğu (4176): istek ana dala ancak kuyrukta, kendinden önce birleşecek her şeyin üstünde yeşil kalırsa girer;
+  # iki ayrı yeşil isteğin birlikte ana dalı kırması (4155 ile 4148) burada yakalanır. Kuyruk koşusu çekme isteği gibi
+  # daraltılır; tabanı kuyrukta önündeki commit'tir. Kuyruk birleştirme yöntemi Squash ya da Merge olmalı (aşağıda denetlenir).
+  merge_group:
   # Ana dalda ya da bir dalda elle yeniden koşu: boş commit ya da istek kapatıp açma gerekmez.
   workflow_dispatch:
 
 # Çekme isteğinde yeni gönderim eski koşuyu iptal eder. Ana dalda hiçbir koşu iptal edilmez: her commit kendi grubundadır,
 # hızlı işler (kapsam, tip, denetim ve göç damgası, lint) ve Windows (3018 a) her birleşmede koşar. Linux'taki ağır test işleri
 # (istemci, sunucu, ekran), koşu açılırken ana dal ilerlemişse atlanır (3045 a); ana dal gönderiminde kapsam daraltılmadığı için
-# son koşu ondan önceki atlanan birleşmelerin testlerini de koşar. Elle koşu iptal etmez.
+# son koşu ondan önceki atlanan birleşmelerin testlerini de koşar. Elle koşu ve kuyruk koşusu iptal etmez: kuyruk girdisi kendi
+# geçici dalındadır (gh-readonly-queue/...), grubu tektir; kuyruk yeniden kurulunca eski koşuyu GitHub kendisi bırakır.
 concurrency:
   group: kontrol-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -87,10 +92,24 @@ jobs:
             echo "Ana dal ilerlemiş ($uc); bu koşunun ağır test işleri atlanır."
             echo 'eski=true' >> "$GITHUB_OUTPUT"
           fi
+      # Kuyruk koşusunun tabanı HEAD^1'dir; bu yalnız Squash ve Merge yönteminde doğrudur (Rebase istekteki her commit'i ayrı
+      # yazar, HEAD^1 son commit'in öncesi olur ve fark eksik kalırdı). Yöntem yanlışsa koşu sessizce daralmaz, kırmızı biter.
+      - name: Kuyruk tabanı HEAD^1 mi
+        if: github.event_name == 'merge_group'
+        shell: bash
+        env:
+          KUYRUK_TABANI: ${{ github.event.merge_group.base_sha }}
+        run: |
+          ebeveyn=$(git rev-parse HEAD^1)
+          [ "$ebeveyn" = "$KUYRUK_TABANI" ] || {
+            echo "::error::Kuyruk commit'inin ilk ebeveyni ($ebeveyn) kuyruk tabanı ($KUYRUK_TABANI) değil. Kuyruk birleştirme yöntemi Squash ya da Merge olmalı."
+            exit 1
+          }
+      # Kuyruk koşusu araçlara çekme isteği olarak verilir: aynı daraltma, fark HEAD^1'e göre.
       - id: sec
         shell: bash
         env:
-          OLAY: ${{ github.event_name }}
+          OLAY: ${{ github.event_name == 'merge_group' && 'pull_request' || github.event_name }}
         run: |
           hepsi() { printf 'sunucu=true\nistemci=true\nekran=true\n' | tee -a "$GITHUB_OUTPUT"; exit 0; }
           # Ana dalda daraltılmaz: önceki birleşmenin ağır işleri atlanmış olabilir, testleri bu koşu taşır (2705 a, 3045 a).
@@ -122,7 +141,7 @@ jobs:
       - id: plan
         shell: bash
         env:
-          OLAY: ${{ github.event_name }}
+          OLAY: ${{ github.event_name == 'merge_group' && 'pull_request' || github.event_name }}
           SUNUCU: ${{ steps.sec.outputs.sunucu }}
           ISTEMCI: ${{ steps.sec.outputs.istemci }}
           EKRAN: ${{ steps.sec.outputs.ekran }}
@@ -203,6 +222,8 @@ jobs:
             const satir = `Bütün paketler: ${s.critical} kritik, ${s.high} yüksek, ${s.moderate} orta, ${s.low} düşük`;
             if (s.total > 0) console.log(`::warning::${satir}`); else console.log(satir);
             appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${satir}\n`);'
+      # Başlık, koruma ve ADR denetimleri yalnız çekme isteğinde koşar: kuyruğa giren istek onları kendi koşusunda geçmiştir ve
+      # kuyruk olayı istek gövdesini taşımaz.
       # Sürüm notundaki satır karta başlıktaki parantezle bağlanır (1565 b; kural araclar/paket.ts kartNoVarMi). Başlık olay
       # yükünden değil API'den okunur: başlık düzeltilince işi yeniden koşturmak yeter, yeni gönderim gerekmez.
       - name: Çekme isteği başlığında kart numarası
@@ -259,10 +280,11 @@ jobs:
       - name: ADR çapası değişti mi (uyarı)
         if: github.event_name == 'pull_request'
         run: node araclar/adr-denetimi.ts --capa HEAD^1
-      # Ana dala gönderimde de: istek eski tabanla yeşil kalmış olabilir. Birleştirme commit'inin ilk ebeveyni gönderimden
-      # önceki ana daldır; hem değişimin hem son göçün tabanı odur.
-      - name: Göç damgası ve var olan göç (ana dala gönderim)
-        if: github.event_name == 'push'
+      # Ana dala gönderimde ve kuyrukta da: istek eski tabanla yeşil kalmış olabilir. Birleştirme commit'inin ilk ebeveyni
+      # gönderimden önceki ana dal, kuyrukta önündeki commit'tir; hem değişimin hem son göçün tabanı odur. Kuyrukta bu adım,
+      # önünde göçlü bir istek varken eski damgalı göçü ana dala girmeden durdurur.
+      - name: Göç damgası ve var olan göç (ana dala gönderim, kuyruk)
+        if: github.event_name == 'push' || github.event_name == 'merge_group'
         run: node araclar/goc-damgasi.ts HEAD^1 HEAD^1
       - run: npm run lint:css
       - run: npm run derle:istemci
@@ -695,7 +717,7 @@ jobs:
       - name: Parçaların birleşimi plan, plan tam küme
         shell: bash
         env:
-          OLAY: ${{ github.event_name }}
+          OLAY: ${{ github.event_name == 'merge_group' && 'pull_request' || github.event_name }}
           MATRIS: ${{ needs.kapsam.outputs.windows_matris }}
         run: |
           set -euo pipefail
