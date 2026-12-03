@@ -7,8 +7,13 @@ test.describe('ortak dosyalar, kayda bağlı klasörler', () => {
     await ac('/ortak-dosyalar');
     await expect(page.getByRole('main').getByRole('heading', { name: 'Ortak Dosyalar' })).toBeVisible();
     await expect(page.getByLabel('Dosya ara')).toBeVisible();
-    if ((page.viewportSize()?.width ?? 0) <= 860) await page.getByRole('button', { name: 'Klasörler ve listeler', exact: true }).click();
-    await expect(page.getByLabel('Klasör ara')).toBeVisible();
+    // Ağaç dar ekranda, önizleme açıkken ve son açılan klasörde alan sütunu varken (4188) düğmeye döner; sayfa son klasörü hatırlar.
+    // Genişliğe değil düğmenin görünmesine bakılır, önceki testin bıraktığı klasörden bağımsız kalır.
+    const agacAc = page.getByRole('button', { name: 'Klasörler ve listeler', exact: true });
+    const klasorAra = page.getByLabel('Klasör ara');
+    await expect(agacAc.or(klasorAra).filter({ visible: true }).first()).toBeVisible();
+    if (await agacAc.isVisible()) await agacAc.click();
+    await expect(klasorAra).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     expect(ag.hatalar).toEqual([]);
