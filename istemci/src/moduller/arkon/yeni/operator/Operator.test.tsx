@@ -691,7 +691,10 @@ describe('3968 a: başlatmadan önce talimat tam sayfa ve "Okudum, anladım"', (
   it('talimat gerekmiyorsa Başlat tam sayfa açmaz; Talimatlar sekmesindeki "Tam sayfa" onaysız açılır', async () => {
     const { okundu } = kur('gerekmez');
     await ekran();
-    fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
+    // 4168: Başlat iş ve tesis okumaları bitene dek pasiftir; tek başına ya da ilk koşan test pasif düğmeye basıyordu.
+    const baslat = within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }) as HTMLButtonElement;
+    await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
+    fireEvent.click(baslat);
     expect(await screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: 'Talimat · UE-DENEME-97' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Refakat kartını okut' })).getAllByRole('button', { name: /Kapat|Vazgeç|İptal/ })[0]!);
