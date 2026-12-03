@@ -69,4 +69,10 @@ describe('eBOM madde listesi (4187 a)', () => {
     expect(y.baslikli).toBe(false);
     expect(y.satirlar[0]).toMatchObject({ kritiklik: '1', tur: 'Malzeme', maddeNo: '2', aciklama: 'ORN- ham malzeme', islemTuru: 'Üretim', islem: 'Freze' });
   });
+
+  it('yapıştır: tek hücresi sütun adına benzeyen veri satırı başlık sayılmaz (en az iki ad gerekir)', () => {
+    const y = yapistir('1\tOperasyon\t3\tORN- dış operasyon notu', [], anahtar);
+    expect(y.baslikli).toBe(false);
+    expect(y.satirlar.map((t) => [t.maddeNo, t.tur])).toEqual([['3', 'Operasyon']]);
+  });
 });

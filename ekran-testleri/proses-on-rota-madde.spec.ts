@@ -64,6 +64,8 @@ test('yapıştır, hücrede yaz, kaydet: hatalı satır eklenmez, Enter alt sat�
   const govde = (await istek).postDataJSON() as { maddeler: { maddeNo: number; standart: string | null; adet: number | null }[] };
   expect(govde.maddeler.map((m) => [m.maddeNo, m.standart, m.adet])).toEqual([[1, telefon ? null : 'ORN-STD-100', 1], [2, 'ORN-STD-210', 1]]);
   await expect(bolum.getByText(/kaydedilmemiş değişiklik var/)).toHaveCount(0);
+  // Kayıttan sonra liste sunucudan tazelenir; tazelenmezse ekran kayıt öncesi veriye döner.
+  await expect(bolum.getByText('ORN-STD-210')).toBeVisible();
 
   await page.reload();
   const yeni = page.getByRole('region', { name: /eBOM maddeleri$/ });

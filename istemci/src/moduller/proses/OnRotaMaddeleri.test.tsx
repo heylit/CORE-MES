@@ -74,8 +74,11 @@ describe('eBOM madde listesi (4187 a)', () => {
     expect((alt as HTMLTextAreaElement).value).toBe('Dış operasyon');
     fireEvent.keyDown(alt, { key: 'Tab' });
     expect(screen.getByRole('textbox', { name: 'Madde 2 İşlem' })).toBeTruthy();
+    // Esc vazgeçer: yazılan değer hücreye geçmez, değişiklik sayılmaz.
+    fireEvent.change(screen.getByRole('textbox', { name: 'Madde 2 İşlem' }), { target: { value: 'ORN- vazgeçilen' } });
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Madde 2 İşlem' }), { key: 'Escape' });
     expect(screen.queryByRole('textbox', { name: /^Madde 2/ })).toBeNull();
+    expect(hucre(2, 'İşlem').textContent).not.toContain('ORN- vazgeçilen');
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet (1 değişiklik)' }));
     await waitFor(() => { expect(govdeler).toHaveLength(1); });
     const g = govdeler[0] as { surum: number; maddeler: { maddeNo: number; islemTuru: string | null; adet: number | null; ayarDk: number | null }[] };
@@ -142,6 +145,21 @@ describe('eBOM madde listesi (4187 a)', () => {
     // Seçim kopyadan sonra da durur: madde 1 ve 2 silindi, 3 eklendi; Kaydet satır başına sayar.
     expect(screen.queryByRole('button', { name: /^Madde 2 / })).toBeNull();
     expect(screen.getByRole('button', { name: 'Kaydet (3 değişiklik)' })).toBeTruthy();
+  });
+
+  it('toplu işlem türü: seçilen iki maddenin işlem türü değişir, Kaydet iki değişiklik sayar', async () => {
+    sunucuKur();
+    cizdir(true);
+    const t = await tablo();
+    const kutular = within(t).getAllByRole('checkbox');
+    fireEvent.click(kutular[1]!);
+    fireEvent.click(kutular[2]!);
+    fireEvent.click(screen.getByRole('button', { name: 'İşlem türünü değiştir' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'İşlem türü' }), { target: { value: 'Markalama' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Uygula' }));
+    expect(hucre(1, 'İşlem türü').textContent).toBe('Markalama');
+    expect(hucre(2, 'İşlem türü').textContent).toBe('Markalama');
+    expect(screen.getByRole('button', { name: 'Kaydet (2 değişiklik)' })).toBeTruthy();
   });
 
   it('rotaya aktarılmış ön rotanın maddeleri yazana da salt okunur', async () => {
