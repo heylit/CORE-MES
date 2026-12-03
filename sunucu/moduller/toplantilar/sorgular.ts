@@ -452,8 +452,8 @@ export async function ilgilileriYaz(db: Db, toplantiId: number, liste: readonly 
   );
 }
 
-// 4184-3: Çizim Merkezi revizyonuna konmuş PDF işaretleri, yalnız kişinin görebildiği toplantılardan (kisiId null: toplantilar.oku,
-// hepsi; aksi düzenleyen ya da katılımcı). 3B raptiye (sayfasız) gelmez.
+// Çizim Merkezi revizyonuna konmuş PDF işaretleri, bütün toplantılardan; kişiye göre süzülmez, çizimi gören hepsini görür
+// (4184-3 karar b). 3B raptiye (sayfasız) gelmez.
 export interface CizimIsaretiSatiri { toplantiId: number; baslik: string; sayfa: number; isaret: unknown }
 export function cizimdekiToplantiIsaretleri(db: Db, revizyonId: number): Promise<CizimIsaretiSatiri[]> {
   return db.sorgu<CizimIsaretiSatiri>(
