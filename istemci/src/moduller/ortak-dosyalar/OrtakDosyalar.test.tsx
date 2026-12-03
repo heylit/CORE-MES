@@ -55,7 +55,10 @@ function sunucuKur(yonetici: boolean, duzey: Klasor['duzey']) {
       } satisfies YetkiCevabi);
     }
     if (yol === '/ortak-dosyalar/klasorler/1/gecmis') {
-      return json(200, { olaylar: [{ olay: 'klasor-acildi', kisiAd: 'Kişi A', zaman: '2026-11-01T08:00:00Z', dosyaAdi: null, surumSirasi: null }] } satisfies GecmisCevabi);
+      return json(200, { olaylar: [
+        { olay: 'bilgi-degisti', kisiAd: 'Kişi B', zaman: '2026-11-02T08:00:00Z', dosyaAdi: 'ORN-cizim.pdf', surumSirasi: null },
+        { olay: 'klasor-acildi', kisiAd: 'Kişi A', zaman: '2026-11-01T08:00:00Z', dosyaAdi: null, surumSirasi: null },
+      ] } satisfies GecmisCevabi);
     }
     if (yol === '/ortak-dosyalar/son-eklenenler') return json(200, { dosyalar: [DOSYA] });
     if (yol === '/ortak-dosyalar/klasorler/2/dosyalar/9/surumler') {
@@ -230,11 +233,12 @@ describe('Ortak Dosyalar ekranı', () => {
     });
   });
 
-  it('Geçmiş sekmesi olayları kişisiyle listeler', async () => {
+  it('Geçmiş sekmesi olayları kişisiyle listeler; belge bilgisi değişikliği de görünür (4189)', async () => {
     sunucuKur(false, 'gorur');
     ciz();
     fireEvent.click(await screen.findByRole('tab', { name: /Geçmiş/ }));
     expect(await screen.findByText(/Kişi A: Klasör açtı/)).toBeTruthy();
+    expect(screen.getByText(/Kişi B: Belge türünü ve bilgilerini değiştirdi ORN-cizim\.pdf/)).toBeTruthy();
   });
 
   describe('aynı dosya uyarısı (3468-1)', () => {

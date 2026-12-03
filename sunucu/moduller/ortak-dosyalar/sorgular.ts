@@ -192,7 +192,7 @@ export interface GecmisHam {
   surumSirasi: number | null;
 }
 
-// Geçmiş, modülün kendi kayıtlarındaki kişi ve zamandan kurulur (ayrı tarihçe tablosu yok, ADR 0008). Arşiv ve yetkide yalnız son
+// Geçmiş, modülün kendi kayıtlarındaki kişi ve zamandan kurulur (ayrı tarihçe tablosu yok, ADR 0008). Arşiv, yetki ve belge bilgisinde yalnız son
 // olay görünür; indirme ve önceki değişiklikler denetim kaydındadır, Geçmiş'e Aşama 2'de gelir (UYUM-BORCU).
 export function gecmisOku(db: Db, klasorId: number, sinir: number): Promise<GecmisHam[]> {
   return db.sorgu<GecmisHam>(
@@ -209,6 +209,8 @@ export function gecmisOku(db: Db, klasorId: number, sinir: number): Promise<Gecm
        SELECT 'arsivlendi', arsiv_kisi_id, arsiv_zamani, ad, NULL FROM ortak_dosyalar_dosya WHERE klasor_id = $1 AND arsiv_zamani IS NOT NULL
        UNION ALL
        SELECT 'geri-alindi', geri_alan_kisi_id, geri_alma_zamani, ad, NULL FROM ortak_dosyalar_dosya WHERE klasor_id = $1 AND geri_alma_zamani IS NOT NULL
+       UNION ALL
+       SELECT 'bilgi-degisti', bilgi_degistiren_kisi_id, bilgi_degisme_zamani, ad, NULL FROM ortak_dosyalar_dosya WHERE klasor_id = $1 AND bilgi_degisme_zamani IS NOT NULL
        UNION ALL
        -- Kalıcı silme defteri (3443): dosya silinse de satırı kalır; dört gözde istek ve sonucu ayrı olaydır.
        SELECT 'silme-istendi', isteyen_kisi_id, istek_zamani, dosya_adi, NULL FROM ortak_dosyalar_silme WHERE klasor_id = $1 AND dort_goz
@@ -514,7 +516,11 @@ export async function dosyaBilgisiYaz(db: Db, dosyaId: number, belgeTuruId: numb
   }
 }
 
-// Bilgi düzenlemesi dosyanın sürümünü koşullu artırır (surumluGuncelle kalıbı).
-export function dosyaSurumuKosullu(db: Db, dosyaId: number, surum: number): Promise<{ id: number } | null> {
-  return db.tek('UPDATE ortak_dosyalar_dosya SET surum = surum + 1 WHERE id = $1 AND surum = $2 AND NOT arsiv RETURNING id', [dosyaId, surum]);
+// Bilgi düzenlemesi dosyanın sürümünü koşullu artırır (surumluGuncelle kalıbı) ve son değişikliğin izini yazar (klasör geçmişi, 4189).
+export function dosyaSurumuKosullu(db: Db, dosyaId: number, surum: number, kisiId: number): Promise<{ id: number } | null> {
+  return db.tek(
+    `UPDATE ortak_dosyalar_dosya SET surum = surum + 1, bilgi_degistiren_kisi_id = $3, bilgi_degisme_zamani = now()
+      WHERE id = $1 AND surum = $2 AND NOT arsiv RETURNING id`,
+    [dosyaId, surum, kisiId],
+  );
 }

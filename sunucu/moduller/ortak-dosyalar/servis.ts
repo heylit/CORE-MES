@@ -292,7 +292,7 @@ export async function dosyaBilgisiDuzenle(
   const d = await dosyaIste(db, g, klasorId, dosyaId, 'ekler');
   if (d.arsiv) throw bulunamadi(ILETILER.dosyaYok);
   await surumluGuncelle({
-    guncelle: () => s.dosyaSurumuKosullu(db, d.id, surum),
+    guncelle: () => s.dosyaSurumuKosullu(db, d.id, surum, kullanici.id),
     varMi: async () => (await s.dosyaOku(db, klasorId, dosyaId)) !== null,
     bulunamadiIletisi: ILETILER.dosyaYok,
   });
