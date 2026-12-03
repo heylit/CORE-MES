@@ -97,6 +97,10 @@ export interface KopruIstemcisi {
   readonly hizmetVarMiYoluVar: boolean;
   // Bağlantı kontrolü: yalnız GET, ham durum ve gövde; ağ hatası yorumlanmış döner.
   kontrolOku(yol: string): Promise<{ durum: number; govde: unknown } | Exclude<KopruSonucu, { tur: 'basarili' }>>;
+  // 4172: dilim dosyalarının yolu kendisi verdiği okuma ve yazması; okuma `oku` ile aynı yorumlanır. Silme yolu yoktur (DELETE gönderilmez).
+  ekOku<T>(yol: string, ayikla: (govde: unknown) => T | null, bos?: T): Promise<OkumaSonucu<T>>;
+  // Yazma cevabı `yorumla` ile; ham gövde geri okuma ve satır numaraları içindir (ağ hatasında null).
+  ekYaz(yontem: 'POST' | 'PUT', yol: string, govde: unknown): Promise<{ sonuc: KopruSonucu; govde: unknown }>;
 }
 
 // Başarıda Logo satır kayıt numaraları satır sırasıyla (lineNo); okunamadıysa null.
@@ -195,7 +199,7 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
   const surumDurumu = secenek.yardimciSurumDurumu ?? ((): string | null => yardimciSurumu()?.durum ?? null);
 
   // Ağ hatası ham döner (ag): okuma onu okuma hatasına, yazma "sonucu bilinmiyor"a çevirir (4154).
-  const hamIstek = async (yontem: 'GET' | 'POST' | 'DELETE', yol: string, govde?: unknown): Promise<{ durum: number; govde: unknown } | { ag: { zamanAsimi: boolean; kod: string | null } }> => {
+  const hamIstek = async (yontem: 'GET' | 'POST' | 'PUT' | 'DELETE', yol: string, govde?: unknown): Promise<{ durum: number; govde: unknown } | { ag: { zamanAsimi: boolean; kod: string | null } }> => {
     try {
       const cevap = await cagir(`${ayar.adres}${yol}`, {
         method: yontem,
@@ -211,7 +215,7 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
       return { ag: agHatasi(hata) };
     }
   };
-  const istek = async (yontem: 'GET' | 'POST' | 'DELETE', yol: string, govde?: unknown): Promise<{ durum: number; govde: unknown } | KopruSonucu> => {
+  const istek = async (yontem: 'GET' | 'POST' | 'PUT' | 'DELETE', yol: string, govde?: unknown): Promise<{ durum: number; govde: unknown } | KopruSonucu> => {
     const c = await hamIstek(yontem, yol, govde);
     return 'ag' in c ? agHatasiniYorumla(c.ag) : c;
   };
@@ -419,6 +423,11 @@ export function kopruIstemcisiKur(ayar: LogoAyari, secenek: KopruSecenegi = {}):
     async kontrolOku(yol) {
       const c = await istek('GET', yol);
       return 'tur' in c ? (c.tur === 'basarili' ? { tur: 'belirsiz', ileti: 'Beklenmeyen cevap.' } : c) : c;
+    },
+    ekOku: (yol, ayikla, bos) => oku(yol, ayikla, bos),
+    async ekYaz(yontem, yol, govde) {
+      const c = await istek(yontem, yol, govde);
+      return { sonuc: yorumla(c), govde: 'tur' in c ? null : c.govde };
     },
   };
 }

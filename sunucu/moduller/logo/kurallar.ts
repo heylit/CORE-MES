@@ -1629,6 +1629,25 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
     aciklama: 'Müşteri-Tedarikçi\'de yeni firma açarken Logo carisi kod, ünvan ya da vergi numarasıyla aranır (Arp/search) ve seçilen cari forma doldurulur; zamanlanmış okuma yoktur, Logo\'ya yazılmaz.' },
   { anahtar: 'belge-arama', yon: 'logo-tmi', baslik: 'Belge araması (proje, sipariş, teklif, talep)', kaynak: 'bagli', ayarlar: ['logo.belge-aramasi'], belgeTurleri: [],
     aciklama: 'Beş listedeki "Logo\'da ara" Logo belgesini başlıkta ve satırda arar (Document/search, son 1 yıl, en çok 50); zamanlanmış okuma yoktur, Logo\'ya yazılmaz.' },
+  // 4172 (EK 1): dilimler geldikçe kaynak 'bagli' olur; satırın yeri dilimindir (her dilim yalnız kendi satırını değiştirir).
+  { anahtar: 'satis-siparisi-okuma', yon: 'logo-tmi', baslik: 'Satış siparişi okuması', kaynak: 'kodda-yok', ayarlar: ['logo.satis-siparisi-okumasi'], belgeTurleri: [],
+    aciklama: 'Logo\'daki satış siparişlerinin başlıkları, içeriği ve bir malzemeyi taşıyan açık siparişler okunur; Logo\'ya yazılmaz.' },
+  { anahtar: 'talep-okuma', yon: 'logo-tmi', baslik: 'Talep fişi okuması', kaynak: 'kodda-yok', ayarlar: ['logo.talep-okumasi'], belgeTurleri: [],
+    aciklama: 'Logo\'daki talep fişi numarayla bulunur ve başlıklar listelenir; sonucu bilinmeyen talep gönderimi bununla denetlenir.' },
+  { anahtar: 'talep-guncelleme', yon: 'tmi-logo', baslik: 'Talep fişi güncellemesi', kaynak: 'kodda-yok', ayarlar: ['logo.talep-guncelleme-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
+    aciklama: 'Logo\'ya gitmiş talebin değişikliği gönderilir; karşılanmış satır değişmez.' },
+  { anahtar: 'satis-degisiklik', yon: 'tmi-logo', baslik: 'Satış teklifi ve siparişi değişikliği', kaynak: 'kodda-yok', ayarlar: ['logo.satis-degisiklik-gonderimi', 'logo.satis-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
+    aciklama: 'Logo\'ya gitmiş teklif ya da siparişin değişikliği gönderilir; sevk ya da faturası olan satır değişmez, gönderim nedeniyle reddedilir.' },
+  { anahtar: 'satis-siparisi-iptal', yon: 'tmi-logo', baslik: 'Satış siparişi iptali', kaynak: 'kodda-yok', ayarlar: ['logo.satis-siparisi-iptal-gonderimi', 'logo.satis-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
+    aciklama: 'CORE\'da iptal edilen satış siparişi Logo\'da silinmeden iptal edilir ya da satırları kapatılır.' },
+  { anahtar: 'satin-alma-siparisi-okuma', yon: 'logo-tmi', baslik: 'Satın alma siparişi okuması', kaynak: 'kodda-yok', ayarlar: ['logo.satin-alma-siparisi-okumasi'], belgeTurleri: [],
+    aciklama: 'Logo\'daki satın alma siparişleri listelenir; cariye ve malzemeye göre geçmiş siparişler okunur.' },
+  { anahtar: 'siparis-onay', yon: 'tmi-logo', baslik: 'Satın alma siparişi onayı', kaynak: 'kodda-yok', ayarlar: ['logo.siparis-onay-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
+    aciklama: 'CORE\'da onaylanan satın alma siparişi Logo\'da da onaylı olur.' },
+  { anahtar: 'belge-icerigi', yon: 'logo-tmi', baslik: 'Belge içeriği (talep, irsaliye, fatura)', kaynak: 'kodda-yok', ayarlar: ['logo.belge-icerigi-okumasi'], belgeTurleri: [],
+    aciklama: 'Belge aramasında "İçeriği gör" belgenin başlık ve satırlarını okur; Logo\'ya yazılmaz.' },
+  { anahtar: 'malzeme-anlik', yon: 'logo-tmi', baslik: 'Malzeme birim ve stok okuması', kaynak: 'kodda-yok', ayarlar: ['logo.malzeme-anlik-okumasi'], belgeTurleri: [],
+    aciklama: 'Malzeme kartının "Logo\'da" bölümünde birim seti satırları ve ambar başına stok anlık okunur.' },
 ];
 
 export type LogoAkisDurumu = 'hazir' | 'kapali' | 'ayar-eksik' | 'baglanmadi' | 'kodda-yok';
