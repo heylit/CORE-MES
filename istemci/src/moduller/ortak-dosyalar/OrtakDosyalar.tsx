@@ -18,6 +18,9 @@ import { anahtarlar } from './anahtarlar.ts';
 import { Ayarlar } from './Ayarlar.tsx';
 import { HAZIR_LISTE_TANIMLARI, HazirListeGorunumu, HazirMenu } from './HazirListeler.tsx';
 import { TurEtiketi, onizlemeTuruAdla, useOnizlemeAdresi } from './Onizleme.tsx';
+import {
+  BOS_TASLAK, BilgiFormu, BilgiOzeti, BilgiPenceresi, bilgiSutunlari, eksikZorunlu, taslakGovdesi, useBelgeTurleri, type BilgiTaslagi,
+} from './BelgeBilgisi.tsx';
 import './ortak-dosyalar.css';
 
 export type Gorunum = 'klasorler' | 'son' | 'arsiv' | 'ayarlar' | 'hazir';
@@ -190,6 +193,8 @@ function DosyaPaneli({ dosya, klasorSutunu, duzey, kapat, yeniSurum, arsivle, yu
   const tur = onizlemeTuruAdla(dosya.ad);
   const { adres, hata } = useOnizlemeAdresi(`${dosyaYolu(dosya)}/surumler/${dosya.surumSirasi}/dosya`, dosya.ad, tur);
   const kutu = useRef<HTMLElement>(null);
+  const tanim = useBelgeTurleri();
+  const [bilgiAcik, bilgiAcikYaz] = useState(false);
   useEffect(() => {
     const k = kutu.current;
     if (k !== null && getComputedStyle(k).order !== '0') k.scrollIntoView?.({ block: 'start' });
@@ -212,9 +217,11 @@ function DosyaPaneli({ dosya, klasorSutunu, duzey, kapat, yeniSurum, arsivle, yu
           {tur === 'pdf' && adres !== null && <iframe title={dosya.ad} src={adres} />}
           {tur === 'resim' && adres !== null && <img src={adres} alt={dosya.ad} />}
         </div>
+        <BilgiOzeti dosya={dosya} tanim={tanim.data} duzenleyebilir={enAz(duzey, 'ekler')} duzenle={() => bilgiAcikYaz(true)} />
         <dl className="tc-od-bilgi-listesi">
           {bilgiler.map(([a, d]) => <div key={a}><dt>{a}</dt><dd>{d}</dd></div>)}
         </dl>
+        {bilgiAcik && <BilgiPenceresi dosya={dosya} yol={dosyaYolu(dosya)} kapat={() => bilgiAcikYaz(false)} />}
         <h3 className="tc-od-alt-baslik">Sürümler</h3>
         <SurumListesi dosya={dosya} />
         <div className="tc-od-arac">
@@ -228,6 +235,7 @@ function DosyaPaneli({ dosya, klasorSutunu, duzey, kapat, yeniSurum, arsivle, yu
 }
 
 const IZGARA = 'ortak-dosyalar-dosyalar';
+const TUR_GRUBU = [{ anahtar: 'belge-turu', baslik: 'Belge türü', yol: (d: OrtakDosya) => [d.belgeTuru?.ad ?? 'Türsüz'] }] as const;
 const SIRA_DEGERLERI = {
   surum: (d: OrtakDosya) => d.surumSirasi, boyut: (d: OrtakDosya) => d.boyut, tarih: (d: OrtakDosya) => d.zaman,
 };
@@ -252,12 +260,18 @@ function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, y
     onError: (h) => bildir('hata', hataIletisi(h, 'Arşive kaldırılamadı')),
   });
   const surumSec = (d: OrtakDosya) => { yeniSurum.current.dosya = d; yeniSurum.current.input?.click(); };
+  const tanim = useBelgeTurleri();
+  // 4179 a: belge türü süzgeci (araç satırı) ve türe göre gruplama (Görünüm menüsü); türsüz dosya "Türsüz" grubundadır.
+  const [turSuzgeci, turSuzgeciYaz] = useState('');
+  const turler = [...new Map(dosyalar.flatMap((d) => (d.belgeTuru === null ? [] : [[d.belgeTuru.id, d.belgeTuru.ad] as const]))).entries()];
+  const turluDosyalar = turSuzgeci === '' ? dosyalar : dosyalar.filter((d) => (turSuzgeci === 'yok' ? d.belgeTuru === null : String(d.belgeTuru?.id) === turSuzgeci));
   const sutunlar: Sutun<OrtakDosya>[] = [
     {
       anahtar: 'ad', baslik: 'Ad', kartTamSatir: true,
       hucre: (d) => <span className={`tc-od-ad${secili === d.id ? ' tc-od-secili' : ''}`}><TurEtiketi ad={d.ad} /><span title={d.ad}>{d.ad}</span></span>,
       csv: (d) => d.ad,
     },
+    ...bilgiSutunlari(tanim.data),
     ...(klasorSutunu ? [{ anahtar: 'klasor', baslik: 'Klasör', hucre: (d: OrtakDosya) => d.klasorYolu.join(' / ') }] : []),
     { anahtar: 'surum', baslik: 'Sürüm', mono: true, kartta: true, hucre: (d) => `s${d.surumSirasi}` },
     ...(musteriProje ? [
@@ -284,7 +298,7 @@ function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, y
       ),
     },
   ];
-  const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar, satirlar: dosyalar, siraDegeri: SIRA_DEGERLERI });
+  const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar, satirlar: turluDosyalar, siraDegeri: SIRA_DEGERLERI });
   const seciliDosya = dosyalar.find((d) => d.id === secili) ?? null;
   return (
     <div className="tc-od-dosya-kap">
@@ -295,7 +309,15 @@ function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, y
           bosMesaj={izgara.suzuluyor ? 'Sütun süzgeciyle eşleşen dosya yok.' : bosMesaj}
           bosEylem={izgara.suzuluyor ? <Dugme simge="x" onClick={izgara.suzgeciTemizle}>Süzgeci temizle</Dugme> : undefined}
           siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} izgara={izgara.izgara}
-          arac={{ gorunum: izgara.gorunum }}
+          arac={{
+            gorunum: { ...izgara.gorunum, gruplar: TUR_GRUBU },
+            ...(turler.length === 0 ? {} : {
+              suzgec: {
+                etiket: 'Belge türü', secili: turSuzgeci, sec: turSuzgeciYaz,
+                secenekler: [{ deger: '', baslik: 'Tüm türler' }, ...turler.map(([id, ad]) => ({ deger: String(id), baslik: ad })), { deger: 'yok', baslik: 'Türsüz' }],
+              },
+            }),
+          }}
         />
       </div>
       {seciliDosya !== null && (
@@ -313,11 +335,13 @@ function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, y
 }
 
 // Yüklemede müşteri ve proje (3443 a): yalnız dosya ilk kez yazılırken alınır; yeni sürüm dosyanın seçimini değiştirmez.
-interface Secim { firmaId: number | null; projeId: number | null }
+// 4179 a: belge türü ve alanları da yalnız dosya ilk açılırken yazılır; türsüz seçim gövdeye yazılmaz.
+interface Secim { firmaId: number | null; projeId: number | null; bilgi?: YukleGovdesi['bilgi'] }
 const SECIMSIZ: Secim = { firmaId: null, projeId: null };
 // Boş seçim gövdeye yazılmaz: kayda bağlı klasörde ve yeni sürümde gövde bugünküyle aynı kalır.
-const secimAlanlari = (s: Secim): Pick<YukleGovdesi, 'firmaId' | 'projeId'> => ({
+const secimAlanlari = (s: Secim): Pick<YukleGovdesi, 'firmaId' | 'projeId' | 'bilgi'> => ({
   ...(s.firmaId === null ? {} : { firmaId: s.firmaId }), ...(s.projeId === null ? {} : { projeId: s.projeId }),
+  ...(s.bilgi === undefined || s.bilgi.belgeTuruId === null ? {} : { bilgi: s.bilgi }),
 });
 
 // Seçilen her dosya yüklenir (özet, parça) ve klasöre bağlanır. Aynı ad yeni sürüm olur; ad, yeni sürümde mevcut dosyanın adıdır.
@@ -478,7 +502,11 @@ function YuklemePenceresi({ dosyalar, oneri, kayitli, kapat, yukle }: {
   const [musteri, musteriYaz] = useState<SeciliKayit | null>(null);
   const [proje, projeYaz] = useState<SeciliKayit | null>(null);
   const [temizlendi, temizlendiYaz] = useState(false);
-  const adGecersiz = tek !== null && ad.trim() === '';
+  const tanim = useBelgeTurleri();
+  const [taslak, taslakYaz] = useState<BilgiTaslagi>(BOS_TASLAK);
+  const eksik = tanim.data === undefined ? [] : eksikZorunlu(taslak, tanim.data);
+  const bilgi = tanim.data === undefined ? undefined : taslakGovdesi(taslak, tanim.data);
+  const adGecersiz = (tek !== null && ad.trim() === '') || eksik.length > 0;
   return (
     <Pencere
       acik kapat={kapat} baslik={`Dosya yükle · ${dosyalar.length} dosya`}
@@ -487,7 +515,7 @@ function YuklemePenceresi({ dosyalar, oneri, kayitli, kapat, yukle }: {
           <Dugme onClick={kapat}>Vazgeç</Dugme>
           <Dugme
             tur="birincil" simge="upload" disabled={adGecersiz}
-            onClick={() => yukle(tek === null ? null : ad.trim(), kayitli !== null ? SECIMSIZ : { firmaId: musteri?.id ?? null, projeId: proje?.id ?? null })}
+            onClick={() => yukle(tek === null ? null : ad.trim(), { ...(kayitli !== null ? SECIMSIZ : { firmaId: musteri?.id ?? null, projeId: proje?.id ?? null }), bilgi })}
           >
             Yükle
           </Dugme>
@@ -507,6 +535,9 @@ function YuklemePenceresi({ dosyalar, oneri, kayitli, kapat, yukle }: {
             <p className="tc-od-ipucu">Bu klasörde aynı adlı dosya varsa yeni sürüm olarak eklenir.</p>
           </>
         )}
+        {tanim.data !== undefined && <BilgiFormu taslak={taslak} degistir={taslakYaz} tanim={tanim.data} />}
+        {eksik.length > 0 && <p className="tc-od-ipucu" role="status">{`Zorunlu: ${eksik.join(', ')}`}</p>}
+        {tek === null && taslak.belgeTuruId !== null && <p className="tc-od-ipucu">Belge türü ve alanlar seçilen dosyaların hepsine yazılır.</p>}
         {kayitli !== null ? (
           <p className="tc-od-ipucu">
             {`Müşteri ve proje klasörün kaydından yazılır: ${[kayitli.firma?.ad, projeMetni(kayitli.proje)].filter(Boolean).join(' · ') || 'kayıt bulunamadı'}.`}
@@ -541,8 +572,8 @@ function DosyalarSekmesi({ klasorId, ara, sec, yeniKlasor }: { klasorId: number;
   if (q.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(q.error, 'Klasör okunamadı')} yenile={() => { void q.refetch(); }} />;
   const { klasor, altKlasorler, dosyalar, adOnerisi, kayitSecimi } = q.data;
   const kaynak = kaynakBaglantisi(klasor);
-  // Serbest klasörde her yüklemede pencere açılır (ad, müşteri, proje). Kayda bağlı klasörde seçim klasördendir: pencere yalnız
-  // tek dosyada ad önerisi için açılır, birden çok dosya doğrudan kendi adlarıyla yüklenir.
+  // Pencere serbest klasörde ve kayda bağlı klasörde tek dosyada açılır (belge türü 4179 a burada seçilir); kayda bağlı klasörde
+  // birden çok dosya pencere açmadan kendi adlarıyla yüklenir (3443 a, 2), türleri sonra dosya panelinden verilir.
   // Seçilen ve sürükle-bırakılan dosyalar (4096 a) aynı yoldan geçer.
   const geldi = (f: readonly File[]) => {
     if (f.length === 0) return;

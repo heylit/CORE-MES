@@ -1,12 +1,13 @@
 import { sistemAyariOku } from '../moduller/ayarlar/disari.ts';
-import { cizimdekiYerler, kaydaBagliBelgeler } from '../moduller/belge-merkezi/disari.ts';
-import { firmaAra, firmaOzetleri, tumFirmalar } from '../moduller/musteri-tedarikci/disari.ts';
+import { cizimdekiYerler, kaydaBagliBelgeler, kayitAramaKaynaklari as cizimAramasi } from '../moduller/belge-merkezi/disari.ts';
+import { kayitAramaKaynaklari as malzemeAramasi } from '../moduller/malzemeler/disari.ts';
+import { firmaAra, firmaOzetleri, kayitAramaKaynaklari as firmaAramasi, tumFirmalar } from '../moduller/musteri-tedarikci/disari.ts';
 import * as ortakDosyalar from '../moduller/ortak-dosyalar/disari.ts';
 import * as plan from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { ROTA_OKUMA_ISLEMLERI, talimatSurumuAdimlari as rotaTalimatSurumuAdimlari } from '../moduller/rota/disari.ts';
-import { siparisSatiriBelgeleri, siparisSatirlari } from '../moduller/satin-alma/disari.ts';
-import { siparisListesi, siparisSatiriOzetleri } from '../moduller/siparisler/disari.ts';
+import { kayitAramaKaynaklari as satinAlmaAramasi, siparisSatiriBelgeleri, siparisSatirlari } from '../moduller/satin-alma/disari.ts';
+import { kayitAramaKaynaklari as siparisAramasi, siparisListesi, siparisSatiriOzetleri } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
@@ -253,6 +254,9 @@ export function ortakDosyalarBaglari(): Bag[] {
     bag('üretim emri dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('uretim-emri', f()); }, () => uretimEmriSaglayicisi()),
     bag('üretim kaydı dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('uretim-kaydi', f()); }, () => uretimEmriSaglayicisi(URETIM_EMRI_KAYNAKLARI, 'uretim-kaydi')),
     bag('plan dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('plan', f()); }, () => uretimEmriSaglayicisi(URETIM_EMRI_KAYNAKLARI, 'plan')),
+    // 4179 a: dosya alanının kayıt bağı, genel aramanın aynı kaynaklarıyla kişinin kendi yetkisinde doğrulanır.
+    bag('kayıt arama kaynakları -> ortak dosyalar dosya alanı kayıt bağı', ortakDosyalar.kayitBagiKaynaklariKaydet,
+      () => [...malzemeAramasi, ...uretimEmirleri.kayitAramaKaynaklari, ...siparisAramasi, ...satinAlmaAramasi, ...firmaAramasi, ...cizimAramasi]),
     bag('satın alma siparişi dosyaları -> ortak dosyalar hazır liste', (f: () => ortakDosyalar.HazirSaglayici) => { ortakDosyalar.hazirSaglayiciKaydet('satin-alma-siparisi', f()); }, () => satinAlmaSaglayicisi()),
   ];
 }

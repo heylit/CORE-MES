@@ -11,10 +11,15 @@ import {
 import {
   arsivCevabi, arsivSorgusu, kaliciSilGovdesi, musteriSecimSorgusu, projeSecimSorgusu, secimCevabi, silmeCevabi, sonEklenenlerSorgusu,
 } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import {
+  belgeTuruDuzenleGovdesi, belgeTuruGovdesi, belgeTuruParametresi, belgeTurleriCevabi, bilgiAlaniDuzenleGovdesi, bilgiAlaniGovdesi, bilgiAlaniParametresi,
+  dosyaBilgiGovdesi, kayitSecimParametresi, kayitSecimSorgusu,
+} from '#paylasilan/sozlesme/ortak-dosyalar.ts';
+import { belgeTuruAc, belgeTuruDuzenle, belgeTurleriOku, bilgiAlaniAc, bilgiAlaniDuzenle, kayitSecimi } from './belge-turleri.ts';
 import { dortGozAcikMi, kaliciSil, silmeGeriCek, silmeIste, silmeOnayla, silmeReddet } from './kalici-silme.ts';
 import { musteriSecimi, projeSecimi } from './musteri-proje.ts';
 import {
-  arsiv, arsivDegistir, gecmis, indir, klasorAc, klasorDosyalari, klasorler, sonEklenenler, surumler, yetkiOku, yetkiYazKomutu, yukle,
+  arsiv, arsivDegistir, dosyaBilgisiDuzenle, gecmis, indir, klasorAc, klasorDosyalari, klasorler, sonEklenenler, surumler, yetkiOku, yetkiYazKomutu, yukle,
 } from './servis.ts';
 import { hazirKayit, hazirKayitlar } from './hazir-listeler.ts';
 import { ayniDosyaYerleri } from './ayni-dosya.ts';
@@ -184,5 +189,37 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/ortak-dosyalar/ayarlar/toplu/:topluIs/arsivden-cikar', yetki: YETKI_VER, parametre: topluIsParametresi, cevap: topluGeriAlCevabi,
     isle: ({ db, kullanici, parametre }) => topluArsiv(db, kullanici, parametre.topluIs, false),
+  }),
+  // 4179 a: belge türleri ve ayrıntı alanları. Tanımları sayfası olan herkes okur (yükleme formu ister); yalnız yönetici yazar (madde 2 a).
+  uc({
+    yontem: 'GET', yol: '/ortak-dosyalar/belge-turleri', yetki: SAYFA, cevap: belgeTurleriCevabi,
+    isle: ({ db }) => belgeTurleriOku(db),
+  }),
+  uc({
+    yontem: 'GET', yol: '/ortak-dosyalar/secim/kayit/:tur', yetki: SAYFA, parametre: kayitSecimParametresi, sorgu: kayitSecimSorgusu, cevap: secimCevabi,
+    isle: ({ db, kullanici, parametre, sorgu }) => kayitSecimi(db, kullanici, parametre.tur, sorgu.q),
+  }),
+  uc({
+    yontem: 'POST', yol: '/ortak-dosyalar/klasorler/:klasorId/dosyalar/:dosyaId/bilgi', yetki: SAYFA, parametre: dosyaParametresi,
+    govde: dosyaBilgiGovdesi, cevap: dosyaSemasi,
+    isle: ({ db, kullanici, parametre, govde }) => dosyaBilgisiDuzenle(db, kullanici, parametre.klasorId, parametre.dosyaId, govde.surum, govde.bilgi),
+  }),
+  uc({
+    yontem: 'POST', yol: '/ortak-dosyalar/ayarlar/belge-turleri', yetki: YETKI_VER, tekrarKorumali: true, govde: belgeTuruGovdesi, cevap: belgeTurleriCevabi,
+    isle: ({ db, govde }) => belgeTuruAc(db, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/ortak-dosyalar/ayarlar/belge-turleri/:turId/duzenle', yetki: YETKI_VER, parametre: belgeTuruParametresi,
+    govde: belgeTuruDuzenleGovdesi, cevap: belgeTurleriCevabi,
+    isle: ({ db, parametre, govde }) => belgeTuruDuzenle(db, parametre.turId, govde.surum, govde.tur),
+  }),
+  uc({
+    yontem: 'POST', yol: '/ortak-dosyalar/ayarlar/bilgi-alanlari', yetki: YETKI_VER, tekrarKorumali: true, govde: bilgiAlaniGovdesi, cevap: belgeTurleriCevabi,
+    isle: ({ db, govde }) => bilgiAlaniAc(db, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/ortak-dosyalar/ayarlar/bilgi-alanlari/:alanId/duzenle', yetki: YETKI_VER, parametre: bilgiAlaniParametresi,
+    govde: bilgiAlaniDuzenleGovdesi, cevap: belgeTurleriCevabi,
+    isle: ({ db, parametre, govde }) => bilgiAlaniDuzenle(db, parametre.alanId, govde.surum, govde.alan),
   }),
 ];

@@ -15,7 +15,7 @@ const klasor = (k: Partial<Klasor> & { id: number; ad: string }): Klasor => ({ u
 const ORTAK = klasor({ id: 1, ad: 'Ortak', ozelYetki: true });
 const dosya = (d: Partial<OrtakDosya> & { id: number; ad: string }): OrtakDosya => ({
   klasorId: 1, klasorYolu: ['Ortak'], surumSirasi: 1, boyut: 2000, yukleyenAd: 'ORN-Kisi 1', zaman: '2026-11-19T08:00:00Z', arsiv: true, surum: 3,
-  firma: null, proje: null, silmeIstegi: null, ...d,
+  firma: null, proje: null, silmeIstegi: null, belgeTuru: null, bilgiler: [], ...d,
 });
 const MUSTERI_A = { id: 7, kod: '', ad: 'ORN-Musteri A', aktif: true, ust: null };
 const MUSTERI_B = { id: 8, kod: '', ad: 'ORN-Musteri B', aktif: true, ust: null };
