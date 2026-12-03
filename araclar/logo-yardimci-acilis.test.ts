@@ -221,34 +221,28 @@ describe('4148 kabul: tetik zinciri (ayrık node -> PowerShell betiği)', { skip
   test('konsolsuz node süreci .ps1 betiğini ürünün açış biçimiyle açınca betik koşar', { timeout: 60_000 }, async () => {
     const kok = mkdtempSync(join(tmpdir(), 'tmiv2-4148-zincir-'));
     try {
-      // Ara süreç her biçimi sırayla dener, çocuğun çıkışını bekler (canlıda açılış adımı da doğrulamayı bekler) ve tanıya yazar.
+      // Ara süreç ürünün biçimiyle betiği açar, çocuğun çıkışını bekler (canlıda açılış adımı da doğrulamayı bekler), sonra
+      // tanıya "bitti" yazar. Test "bitti"yi bekler: klasör silinirken içine yazan süreç kalmaz (4190: Windows'ta ENOTEMPTY).
       const tani = join(kok, 'zincir-tani.txt');
+      const isaret = join(kok, 'urun.txt');
       const betik = join(kok, 'zincir.ps1');
-      writeFileSync(betik, `param($ad)\r\nAdd-Content -LiteralPath (Join-Path '${kok}' ($ad + '.txt')) -Value 'kostu'\r\nWrite-Output ('kostu ' + $ad)\r\n`);
+      writeFileSync(betik, `Add-Content -LiteralPath '${isaret}' -Value 'kostu'\r\n`);
       const { komut, argumanlar, ayrik } = baslatmaKomutu(betik);
-      const bicimler = [
-        { ad: 'urun', secenek: { detached: ayrik, stdio: 'ignore', windowsHide: true } },
-        { ad: 'miras', secenek: { detached: ayrik, stdio: 'inherit', windowsHide: true } },
-        { ad: 'pencereli', secenek: { detached: ayrik, stdio: 'ignore', windowsHide: false } },
-      ];
       const ara = [
         "const { spawn } = require('node:child_process'); const { appendFileSync } = require('node:fs');",
-        'const [k, a, bicimler, tani] = JSON.parse(process.argv[1]);',
-        '(async () => { for (const b of bicimler) { await new Promise((coz) => {',
-        '  const c = spawn(k, [...a, b.ad], b.secenek);',
-        "  c.once('error', (h) => { appendFileSync(tani, b.ad + ' acilamadi ' + h.message + '\\n'); coz(); });",
-        "  c.once('exit', (kod) => { appendFileSync(tani, b.ad + ' cikis ' + String(kod) + '\\n'); coz(); });",
-        '}); } })();',
+        'const [k, a, y, tani] = JSON.parse(process.argv[1]);',
+        "const c = spawn(k, a, { detached: y, stdio: 'ignore', windowsHide: true });",
+        "c.once('error', (h) => { appendFileSync(tani, 'acilamadi ' + h.message + '\\nbitti\\n'); });",
+        "c.once('exit', (kod) => { appendFileSync(tani, 'cikis ' + String(kod) + '\\nbitti\\n'); });",
       ].join('\n');
-      spawn(process.execPath, ['-e', ara, JSON.stringify([komut, argumanlar, bicimler, tani])], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
-      const urun = join(kok, 'urun.txt');
-      for (let i = 0; i < 300 && !existsSync(join(kok, 'pencereli.txt')) && !(existsSync(tani) && readFileSync(tani, 'utf8').includes('pencereli')); i += 1) {
-        await new Promise((c) => setTimeout(c, 100));
-      }
-      const sonuc = ['urun', 'miras', 'pencereli'].map((ad) => `${ad}: ${existsSync(join(kok, `${ad}.txt`)) ? 'kostu' : 'kosmadi'}`).join(', ');
-      assert.equal(existsSync(urun), true, `ayrık node altından ürünün biçimiyle açılan PowerShell betiği koşmadı (${sonuc}; ${existsSync(tani) ? readFileSync(tani, 'utf8') : 'tani yok'})`);
+      spawn(process.execPath, ['-e', ara, JSON.stringify([komut, argumanlar, ayrik, tani])], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      const taniMetni = () => (existsSync(tani) ? readFileSync(tani, 'utf8') : '');
+      for (let i = 0; i < 500 && !taniMetni().includes('bitti'); i += 1) await new Promise((c) => setTimeout(c, 100));
+      assert.match(taniMetni(), /bitti/, 'ara süreç 50 sn içinde bitmedi');
+      assert.equal(existsSync(isaret), true, `ayrık node altından ürünün biçimiyle açılan PowerShell betiği koşmadı (${taniMetni()})`);
     } finally {
-      rmSync(kok, { recursive: true, force: true });
+      // Windows'ta kapanan sürecin dosya tutamağı bir an kalabilir; silme birkaç kez denenir.
+      rmSync(kok, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 });
@@ -339,7 +333,7 @@ describe('4148 kabul: .ps1 betik ve eski özetli yardımcı, TMIV2_ORTAM=gelisti
       assert.equal(gunluk.includes(ANAHTAR), false);
     } finally {
       await fetch(`${adres}/api/kapat`, { method: 'POST', headers: { 'X-Api-Key': ANAHTAR } }).catch(() => undefined);
-      rmSync(kok, { recursive: true, force: true });
+      rmSync(kok, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     }
   });
 });
