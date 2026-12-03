@@ -8,7 +8,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { rotalar } from './rotalar.tsx';
 
-const json = (govde: unknown) => new Response(JSON.stringify(govde), { status: 200, headers: { 'content-type': 'application/json' } });
+const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
 // Kişi uydurmadır.
 const ACILIS: AcilisCevabi = {
   kullanici: { id: 7, ad: 'Deneme Alıcı' }, talepler: [], tedarikciler: [], firmaKartlari: [], katalog: [],
@@ -27,7 +27,9 @@ function ac(adres: string, islemler: string[]) {
   vi.stubGlobal('fetch', vi.fn(async (a: string) => {
     const yol = String(a).replace('/api', '');
     if (yol === '/oturum') return json({ kullanici: { id: 7, ad: 'Deneme Alıcı', islemler } });
-    return json(ACILIS);
+    if (yol.startsWith('/satin-alma-acilis')) return json(ACILIS);
+    // Testler yalnız sekmeyi ve adresi denetler; öteki uçlar (analiz, termin, kg fiyatı) yanlış biçimde veri alıp çökmesin, hata durumunu çizsin.
+    return json({ hata: 'yok' }, 404);
   }));
   // Uygulamada sayfa, kabuk oturumu yükledikten sonra açılır. Oturum ağdan gelirken önce fiyatsız sekme (merkez) çizilirse merkez
   // adresi kendi yoluna çevirir ve ?bolum= düşer; bu yalnız merkez dosyada daha önce bağlandıysa (eşzamanlı çizim) olur, test sırasına bağlanırdı.
