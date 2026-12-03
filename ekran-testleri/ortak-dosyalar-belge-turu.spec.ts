@@ -72,9 +72,26 @@ test.describe('ortak dosyalar, belge türü (4179 a)', () => {
       await expect(liste.getByRole('columnheader', { name: /^Tür/ })).toBeVisible();
       await expect(liste.getByRole('columnheader', { name: /^Revizyon/ })).toBeVisible();
     }
+    // 4188: geniş ekranda alan sütunları yana kaydırmadan sığar (ağaç düğmeye döner, Yükleyen/Boyut/Sürüm panelde kalır).
+    // Yüklemeden sonra açık kalan önizleme paneli de ağacı gizler; kural panelsiz, klasör yeniden açılarak ölçülür.
+    if ((page.viewportSize()?.width ?? 0) >= 1024) {
+      await ac('/ortak-dosyalar');
+      await klasorAc(page, ad);
+      await expect(page.getByText(RESIM).first()).toBeVisible();
+      await expect(page.locator('.tc-od-panel')).toHaveCount(0);
+      const kap = page.locator('.tc-od-dosya-liste .tc-tablo-kap');
+      await expect(page.getByRole('navigation', { name: 'Klasör ağacı' })).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Klasörler ve listeler', exact: true })).toBeVisible();
+      expect(await kap.evaluate((k) => k.scrollWidth - k.clientWidth)).toBeLessThanOrEqual(0);
+      await page.getByRole('button', { name: 'Klasörler ve listeler', exact: true }).click();
+      await expect(page.getByRole('navigation', { name: 'Klasör ağacı' })).toBeVisible();
+      await page.getByRole('button', { name: 'Klasörler ve listeler', exact: true }).click();
+    }
     const suzgec = page.getByRole('group', { name: 'Belge türü' });
     await suzgec.getByRole('button', { name: 'Türsüz' }).click();
     await expect(page.getByText(RESIM)).toHaveCount(0);
+    // 4188: süzgeç alan sütunlarını gizlese de yerleşim zıplamaz; ağaç düğmede kalır.
+    if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(page.getByRole('navigation', { name: 'Klasör ağacı' })).toBeHidden();
     await suzgec.getByRole('button', { name: 'Tüm türler' }).click();
     await expect(page.getByText(RESIM).first()).toBeVisible();
     await page.locator('.tc-od-dosya-liste').scrollIntoViewIfNeeded();

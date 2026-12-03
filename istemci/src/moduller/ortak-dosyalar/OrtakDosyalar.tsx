@@ -302,7 +302,8 @@ function DosyaTablosu({ dosyalar, klasorSutunu, musteriProje, duzey, bosMesaj, y
   const seciliDosya = dosyalar.find((d) => d.id === secili) ?? null;
   return (
     <div className="tc-od-dosya-kap">
-      <div className="tc-od-dosya-liste">
+      {/* 4188: klasörde alanı dolu dosya varsa geniş ekran düzeni (ağaç düğmede) tür süzgecinden bağımsız kalır; süzgeç değişince yerleşim zıplamaz. */}
+      <div className="tc-od-dosya-liste" data-alanli={dosyalar.some((d) => d.bilgiler.length > 0) || undefined}>
         <Tablo
           etiket="Dosyalar" kip="kayit" sutunlar={sutunlar} satirlar={izgara.satirlar} satirAnahtari={(d) => d.id}
           satirSec={(d) => seciliYaz((s) => (s === d.id ? null : d.id))}
