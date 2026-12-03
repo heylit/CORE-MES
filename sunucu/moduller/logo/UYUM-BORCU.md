@@ -115,3 +115,9 @@ Her madde: kural / istisna / nerede / nasıl uyumlanır. İşaretler: DOĞRULAND
 - KAPANDI: üç uç da malzemelerin Logo gönderimi ekranından çağrılıyor (`istemci/src/moduller/malzemeler/LogoGonderimi.tsx`, "Logo birim setleri" kartı):
   `GET /logo/birim-setleri` (liste ve bağlantı notu), `POST /logo/birim-setleri/ekle`, `POST /logo/birim-setleri/:kod/kaldir`. Birimin sahibi malzemeler (144 a).
 - [bağlama] 2961-D4 okumaları (malzeme hareketleri, son alış fiyatları) köprüde var, çağıran yok (kart 2962 a: okumalar eklenir). Kullanan ekran (Malzemeler kartı, satın alma teklif karşılaştırması) bağlamada kendi ucunu yazar; yetki o uçta verilir. Sütunlar gerçek Logo'da ölçülmedi (yardımcı `Sorgular.Dogrulanmadi`).
+
+## 4172 EK 1 dilim C (talep, satın alma siparişi, belge içeriği)
+- [bağlama] 4172-3 talep güncellemesi ve durumu (`talep-fisi.ts` `talepGuncelle`, `talepDurumuYaz`) köprüde var, çağıran yok (akış "bağlanmadı"):
+  satın alma talebi değişince Logo'daki talebi güncelleyecek tetik satın alma modülünündür. Talep listesi (`talepListesi`) de çağıransızdır.
+- [ölçüm] 4172-3 yardımcı alanları gerçek Logo'da ölçülmedi (`Sorgular.TalepDogrulanmadi`;
+  ölçüm adımları teslim FARK.md'sinde).

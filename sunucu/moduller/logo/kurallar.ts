@@ -1632,9 +1632,9 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
   // 4172 (EK 1): dilimler geldikçe kaynak 'bagli' olur; satırın yeri dilimindir (her dilim yalnız kendi satırını değiştirir).
   { anahtar: 'satis-siparisi-okuma', yon: 'logo-tmi', baslik: 'Satış siparişi okuması', kaynak: 'kodda-yok', ayarlar: ['logo.satis-siparisi-okumasi'], belgeTurleri: [],
     aciklama: 'Logo\'daki satış siparişlerinin başlıkları, içeriği ve bir malzemeyi taşıyan açık siparişler okunur; Logo\'ya yazılmaz.' },
-  { anahtar: 'talep-okuma', yon: 'logo-tmi', baslik: 'Talep fişi okuması', kaynak: 'kodda-yok', ayarlar: ['logo.talep-okumasi'], belgeTurleri: [],
-    aciklama: 'Logo\'daki talep fişi numarayla bulunur ve başlıklar listelenir; sonucu bilinmeyen talep gönderimi bununla denetlenir.' },
-  { anahtar: 'talep-guncelleme', yon: 'tmi-logo', baslik: 'Talep fişi güncellemesi', kaynak: 'kodda-yok', ayarlar: ['logo.talep-guncelleme-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
+  { anahtar: 'talep-okuma', yon: 'logo-tmi', baslik: 'Talep fişi okuması', kaynak: 'bagli', ayarlar: ['logo.talep-okumasi'], belgeTurleri: [],
+    aciklama: 'Logo\'daki talep fişi numarayla bulunur ve başlıklar listelenir. Sonucu bilinmeyen talep gönderiminden sonra talep Logo\'da aranır: aynı içerikteyse kaydı bağlanır, yoksa bir kez yeniden gönderilir; içeriği farklıysa ya da aranamazsa bağlanmaz, gönderilmez. Logo\'ya yazmaz.' },
+  { anahtar: 'talep-guncelleme', yon: 'tmi-logo', baslik: 'Talep fişi güncellemesi', kaynak: 'baglanmadi', ayarlar: ['logo.talep-guncelleme-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
     aciklama: 'Logo\'ya gitmiş talebin değişikliği gönderilir; karşılanmış satır değişmez.' },
   { anahtar: 'satis-degisiklik', yon: 'tmi-logo', baslik: 'Satış teklifi ve siparişi değişikliği', kaynak: 'kodda-yok', ayarlar: ['logo.satis-degisiklik-gonderimi', 'logo.satis-gonderimi'], ayarKosulu: 'hepsi', belgeTurleri: [],
     aciklama: 'Logo\'ya gitmiş teklif ya da siparişin değişikliği gönderilir; sevk ya da faturası olan satır değişmez, gönderim nedeniyle reddedilir.' },

@@ -14,6 +14,7 @@ import { sonBaglantiHatasi, yazmaAcikZamani, yazmaUyarisi } from './yardimci-bag
 import { OTURUM_ADIMI_ADI, OTURUM_DENEME_YOLU, oturumuDene } from './oturum-denemesi.ts';
 import { yardimciSurumu, yardimciSurumunuSor } from './yardimci-surumu.ts';
 import { yenilemeKaydiOku } from './yardimci-yenileme.ts';
+import { TALEP_FARKLI_ILETISI, talepOkumaAcik, talepVarMiOku, type TalepVarMi } from './talep-fisi.ts';
 import type { KopruIstemcisi, SatirliSonuc } from './kopru.ts';
 import {
   BELIRSIZ_BEKLEME_MS, ANAHTAR_REDDI_NE_YAPMALI, BEKLEYEN_ELLE_NE_YAPMALI, elleOneAlinabilirMi, SONUCU_BILINMIYOR, bekletmeGovdesi, denemeZamaniMi, durduMu, durduNeYapmali, GIDEN_NE_YAPMALI, gidenBelgeAdi, gidenIzlemeDurumu, kontrolEdilebilirMi, KONTROL_NE_YAPMALI, kartBekliyorMetni, logodaOlmayanKartlar, TALEP_HIZMET_ILETISI, eklemeGovdesi, kodCakismasiMetni, guncellemeEslemesi, HIZMET_ALANLARI, kapatmaGovdesi, karsilamaGovdesi, karsilamaKaydiBul, malzemeGuncellemeGovdesi, siparisGuncellemeGovdesi, talepGovdesi, satirEslemesi, siparisGovdesi, gecerliBirimSetleri, geriCekilmeMs, kopruBeklemesi, siparisDurumuAyardan, SIPARIS_DURUM_AYARI, hizmetGovdesi, HIZMET_AYARI, MALZEME_GONDERIM_AYARI, kartEylemi, kirp, KUYRUK_SINIRI,
@@ -731,6 +732,9 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
     projeId?: (t: T) => Promise<number | null>;
     // 3360-2 a: elle bağlanmış belgeden doğan iş gönderilmez; neden yazılır ve iş durur (kendiliğinden yeniden denenmez).
     elleEngeli?: (t: T) => Promise<string | null>;
+    // 4172-3: sonucu bilinmeyen istekten sonra Logo'da numarayla "var mı" (yalnız anahtar açıkken verilir): gövdeyle aynıysa eşlenir, yoksa yeniden
+    // gönderilir; aynı numarada başka içerik varsa ikisi de yapılmaz.
+    varMi?: (t: T, govde: Record<string, unknown>) => Promise<TalepVarMi>;
   },
 ): Promise<TurSonucu | KopruAdimi | null> {
   if (a.kuyruk.length === 0) return null;
@@ -757,7 +761,8 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
     kartBekleyenBelgeler.delete(kartKaydiAnahtari(a.belge, t.id));
     const r = projeliGovde(await a.govde(t), pj.kod);
     if ('hata' in r) return basarisiz('reddedildi', r.hata, undefined)(db);
-    if (eylem === 'gonder' && !taze) return basarisiz('reddedildi', SONUCU_BILINMIYOR, undefined)(db);
+    const varMi = eylem === 'gonder' && !taze ? a.varMi : undefined;
+    if (eylem === 'gonder' && !taze && varMi === undefined) return basarisiz('reddedildi', SONUCU_BILINMIYOR, undefined)(db);
     if (eylem === 'niyet-yaz') {
       // Saat bir kez okunur: belleğe yazılan değer kalıcı niyetle aynı olmazsa niyet sonraki turda taze sayılmaz.
       const niyet = o.saat();
@@ -767,6 +772,12 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
     }
     o.bellek.niyetler.delete(anahtar);
     return async (): Promise<Yazici<TurSonucu>> => {
+      if (varMi !== undefined) {
+        const v = await varMi(t, r.govde);
+        if (v.tur === 'var') return async (yazDb) => sonucla(await acmaSonucuYaz(yazDb, o, a.belge, t.id, g, t.satirlar, bildir, 'zaten-vardi', v.logicalRef, v.satirRefleri));
+        if (v.tur === 'okunamadi') return basarisiz('reddedildi', kirp(`${SONUCU_BILINMIYOR} Logo'da aranamadı: ${v.ileti}`), undefined);
+        if (v.tur === 'farkli') return basarisiz('reddedildi', kirp(`${TALEP_FARKLI_ILETISI} ${v.neden}`), undefined);
+      }
       const engel = a.onKosul ? await a.onKosul(t) : null;
       if (engel !== null) return basarisiz(engel.sonuc, engel.hata, engel.sonuc === 'reddedildi' ? null : undefined);
       o.bellek.acmaIstekleri.set(anahtar, o.saat());
@@ -787,7 +798,9 @@ async function niyetliAcmaTuru<T extends { id: number; satirlar: readonly { sati
 }
 
 async function talepTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): Promise<TurSonucu | KopruAdimi | null> {
+  const varMiAcik = await talepOkumaAcik(db);
   return niyetliAcmaTuru(db, o, {
+    ...(varMiAcik ? { varMi: (t: GonderilecekTalep, govde: Record<string, unknown>) => talepVarMiOku(kopru, t.no.trim(), govde) } : {}),
     belge: 'talep', kuyruk: await o.kaynak.talepGidecekler(db, KUYRUK_SINIRI),
     govde: async (t) => talepGovdesi(await logoKoduyla(db, t)),
     projeId: (t) => Promise.resolve(t.projeId ?? null),
