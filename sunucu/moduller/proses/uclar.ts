@@ -5,12 +5,13 @@ import {
   pfmeaYayinCevabi, pfmeaYayinlaCevabi, pfmeaYayinlaGovdesi, pfmeaYayinSorgusu,
 } from '#paylasilan/sozlesme/proses.ts';
 import {
-  onRotaAktarCevabi, onRotaAktarGovdesi, onRotaAktarimCevabi, onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaOnaylaGovdesi, onRotaParametresi, onRotaSecenekleriCevabi, onRotaYazmaCevabi,
+  onRotaAktarCevabi, onRotaAktarGovdesi, onRotaAktarimCevabi, onRotaCevabi, onRotaEkleGovdesi, onRotaKaydetGovdesi, onRotaListeCevabi, onRotaMaddeleriCevabi, onRotaMaddeleriKaydetGovdesi, onRotaOnaylaGovdesi, onRotaParametresi,
+  onRotaSecenekleriCevabi, onRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { parcaSopCevabi, parcaSopSorgusu } from '#paylasilan/sozlesme/proses-sop.ts';
 import { parcaSop } from './sop.ts';
 import { apKurallariKaydet, ncKutuphanesi, ncProgramEkle, ncProgramGetir, ncProgramKaydet, ncProgramOnayla, ncProgramOnRotaBagla, parcaDosyasi, pfmeaGetir, pfmeaKaydet, pfmeaPlanlamaKaydet, pfmeaYapiKaydet, pfmeaYayinGetir, pfmeaYayinla, prosesPanoHalkalari, prosesPanosu,
-  onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
+  onRotaAktar, onRotaAktarimOnizlemesi, onRotaEkle, onRotaGetir, onRotaKaydet, onRotaListesi, onRotaMaddeleriGetir, onRotaMaddeleriKaydet, onRotaOnayla, onRotaSecenekleri } from './servis.ts';
 
 export const uclar = [
   // Proses panosu (3923-1): kaydı ya da açık emri olan her parçanın rota, PFMEA ve NC özeti; yalnız okuma.
@@ -226,6 +227,25 @@ export const uclar = [
     govde: onRotaOnaylaGovdesi,
     cevap: onRotaYazmaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => onRotaOnayla(db, kullanici.id, parametre.id, govde.surum),
+  }),
+  // eBOM madde listesi (4187 a): ön rotayı okuyan okur, yazan yazar; ayrı yetki yoktur.
+  uc({
+    yontem: 'GET',
+    yol: '/proses/on-rotalar/:id/maddeler',
+    yetki: 'proses.oku',
+    parametre: onRotaParametresi,
+    cevap: onRotaMaddeleriCevabi,
+    isle: ({ db, parametre }) => onRotaMaddeleriGetir(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/proses/on-rotalar/:id/maddeler/kaydet',
+    yetki: 'proses.on-rota-yaz',
+    tekrarKorumali: true,
+    parametre: onRotaParametresi,
+    govde: onRotaMaddeleriKaydetGovdesi,
+    cevap: onRotaYazmaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => onRotaMaddeleriKaydet(db, kullanici.id, parametre.id, govde),
   }),
   // Rotaya aktarım (3958-6 b): ön rota yazan önizler ve aktarır; rota taslağını açma yetkisini (rota.taslak-ac) Reçete ve Rota ayrıca ister.
   uc({

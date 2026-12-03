@@ -8,6 +8,7 @@ export const anahtarlar = {
   // Ön rota (3958): liste ve ayrıntı aynı önekle tazelenir.
   onRotalar: () => ['proses', 'on-rota'] as const,
   onRota: (id: number) => ['proses', 'on-rota', id] as const,
+  onRotaMaddeleri: (id: number) => ['proses', 'on-rota', id, 'maddeler'] as const,
   onRotaSecenekleri: () => ['proses', 'on-rota-secenekleri'] as const,
   sop: (malzemeNo: number) => ['proses', 'sop', malzemeNo] as const,
   pfmea: (malzemeNo: number) => ['proses', 'pfmea', malzemeNo] as const,
