@@ -204,7 +204,8 @@ function ac(ekran: JSX.Element, adres = '/etiket-merkezi') {
   );
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+// Ekran son seçilen yazıcıyı ve ölçeği tarayıcıda hatırlar; bir testin seçimi rastgele sırada sonrakinin ilk açılışına taşınmasın (4173).
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); localStorage.clear(); });
 
 describe('EtiketMerkezi', () => {
   it('2223: gerçek boyut açılınca etiket mm ölçüsüyle çizilir; ekran ayarı ölçeği çarpar ve tarayıcıda kalır', async () => {
