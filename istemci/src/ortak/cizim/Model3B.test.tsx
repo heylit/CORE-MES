@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 // three yerine sayan sahte: her oluşturulan nesnenin bırakılıp bırakılmadığı izlenir.
@@ -55,7 +55,8 @@ const veri = {
   meshes: [{ p: new Float32Array(9), i: new Uint32Array(3) }, { p: new Float32Array(9), i: new Uint32Array(3) }],
 } as unknown as Parameters<typeof Model3B>[0]['data'];
 
-afterEach(() => { izler.birakilan.length = 0; izler.olusan.length = 0; izler.baglamKaybi = 0; izler.kesisim = []; izler.isinNoktasi.length = 0; });
+// Önceki testin modeli sayaçlar sıfırlanmadan kapanmalı; yoksa bıraktıkları sonraki testin sayacına düşer (sıra bağımlılığı).
+afterEach(() => { cleanup(); izler.birakilan.length = 0; izler.olusan.length = 0; izler.baglamKaybi = 0; izler.kesisim = []; izler.isinNoktasi.length = 0; });
 
 describe('Model3B kapanınca GPU belleğini bırakır (731)', () => {
   it.each([[false], [true]])('sade=%s: her geometri, malzeme ve denetim bırakılır; çizici ve bağlamı kapanır', async (sade) => {
