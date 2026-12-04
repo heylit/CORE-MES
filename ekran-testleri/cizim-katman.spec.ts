@@ -109,6 +109,17 @@ test('kalite balonları ve toplantı işaretleri salt okunur katmandır; açıl�
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 });
 
+// 4184-3b: telefonda piksel oranı 2-3'tür; tuval pikseli CSS pikselinden büyükken de balonun ekrandaki ölçüsü alt sınırda kalır.
+test.describe('yoğun ekran', () => {
+  test.use({ deviceScaleFactor: 2 });
+  test('kalite balonu piksel oranı 2 iken de okunur ölçüde çizilir', async ({ page }) => {
+    await yonlendir(page, 'yayinda');
+    await page.goto('/cizimler/belge/10');
+    await expect(page.getByRole('region', { name: 'Katmanlar' }).getByText('Kalite Merkezi ekranında düzenlenir')).toBeVisible();
+    await expect.poll(() => balonEni(page), { message: 'kalite balonu okunur ölçüde', timeout: 10_000 }).toBeGreaterThanOrEqual(21);
+  });
+});
+
 test('taslak revizyonda katman paneli yoktur ve katman istenmez', async ({ page }) => {
   const istekler = await yonlendir(page, 'taslak');
   await page.goto('/cizimler/belge/10');
