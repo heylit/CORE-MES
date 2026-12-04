@@ -42,15 +42,19 @@ const KATMANLAR = {
   izinler: { acar: [], disaVerir: false },
 };
 
-// Kalite balonunun çemberi isaret tuvalinde çizilir mi: balon 1 stüdyo (900, 700) -> PDF noktası (900/ölçek, 700/ölçek), ölçek
-// min(8, 4200/842); çemberin sağ kenarı (yarıçap 11) çevresindeki küçük alanda dolu piksel aranır. Başka işaret orada yoktur.
-async function balonCizildiMi(page: Page): Promise<boolean> {
+// Kalite balonu işaret tuvalinde çizilir mi, ekranda kaç CSS pikseli genişliktedir: balon 1 stüdyo (900, 700) -> PDF noktası
+// (900/ölçek, 700/ölçek), ölçek min(8, 4200/842). Balonun merkezinden geçen satırda dolu piksel dizisi ölçülür (orada başka işaret yok).
+async function balonEni(page: Page): Promise<number> {
   return page.locator('canvas.tc-cz-pdf-katman').nth(1).evaluate((t: HTMLCanvasElement) => {
-    const olcek = Math.min(8, 4200 / 842), px = t.width / 842;
-    const x = Math.round((900 / olcek + 11) * px), y = Math.round((700 / olcek) * px), r = Math.max(3, Math.round(2 * px));
-    const d = t.getContext('2d')?.getImageData(x - r, y - r, 2 * r + 1, 2 * r + 1).data ?? new Uint8ClampedArray();
-    for (let i = 3; i < d.length; i += 4) if ((d[i] ?? 0) > 0) return true;
-    return false;
+    const olcek = Math.min(8, 4200 / 842), px = t.width / 842, css = t.width / t.getBoundingClientRect().width;
+    const x = Math.round((900 / olcek) * px), y = Math.round((700 / olcek) * px), yari = Math.round(40 * css);
+    const d = t.getContext('2d')?.getImageData(x - yari, y, 2 * yari + 1, 1).data ?? new Uint8ClampedArray();
+    const dolu = (k: number): boolean => (d[k * 4 + 3] ?? 0) > 0;
+    if (!dolu(yari)) return 0;
+    let sol = yari, sag = yari;
+    while (sol > 0 && dolu(sol - 1)) sol -= 1;
+    while (sag < 2 * yari && dolu(sag + 1)) sag += 1;
+    return (sag - sol + 1) / css;
   });
 }
 
@@ -96,11 +100,12 @@ test('kalite balonları ve toplantı işaretleri salt okunur katmandır; açıl�
   const balon = panel.getByRole('button', { name: /^Kalite · Kontrol planı balonları (gizle|göster)$/ });
   const toplanti = panel.getByRole('button', { name: /^Toplantı · ORN-Haftalık üretim (gizle|göster)$/ });
   await expect(balon).toHaveAttribute('aria-pressed', 'true');
-  await expect.poll(() => balonCizildiMi(page), { message: 'kalite balonu PDF üstünde çizilir', timeout: 10_000 }).toBe(true);
+  // 4184-3b: balon her genişlikte ekranda okunur ölçüdedir (çapı en az 22 CSS pikseli; telefonda sayfa ~0,3 kat gösterilir).
+  await expect.poll(() => balonEni(page), { message: 'kalite balonu PDF üstünde okunur ölçüde çizilir', timeout: 10_000 }).toBeGreaterThanOrEqual(21);
   await panel.getByRole('button', { name: 'Yalnız Toplantı · ORN-Haftalık üretim' }).click();
   await expect(toplanti).toHaveAttribute('aria-pressed', 'true');
   await expect(balon).toHaveAttribute('aria-pressed', 'false');
-  await expect.poll(() => balonCizildiMi(page), { message: 'gizlenen kalite katmanının balonu çizilmez' }).toBe(false);
+  await expect.poll(() => balonEni(page), { message: 'gizlenen kalite katmanının balonu çizilmez' }).toBe(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 });
 

@@ -3,7 +3,7 @@ import type { PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { Dugme, DurumKutusu } from '../../../ortak/arayuz/index.ts';
 import type { KatmanOgesi, KaynakBalonu } from '#paylasilan/sozlesme/belge-merkezi-katman.ts';
 import { isaretleriCiz, ortuleriCiz } from '../../../ortak/cizim/isaret/katman.ts';
-import { balonOgeleri } from './balon.ts';
+import { balonlariCiz, balonYerleri } from './balon.ts';
 import { pdfAc, sayfaCiz } from './pdf.ts';
 
 const YAKINLIKLAR = [0.5, 0.75, 1, 1.5, 2, 3] as const;
@@ -56,9 +56,13 @@ export function PdfGoruntu({ veri, katmanOgeleri = [], balonlar = [] }: { veri: 
       // Öğe koordinatı sayfanın 1 ölçekli görünüm noktasıdır; tuvalin piksel ölçeği sayfa genişliğine bölünerek bulunur.
       const bir = s.getViewport({ scale: 1 });
       const olcek = t.width / bir.width;
-      const buSayfa = [...katmanOgeleri.filter((x) => x.sayfa === sayfa).map((x) => x.oge), ...balonOgeleri(balonlar, sayfa, bir.width, bir.height)];
+      const buSayfa = katmanOgeleri.filter((x) => x.sayfa === sayfa).map((x) => x.oge);
       ortuleriCiz(o, olcek, buSayfa.flatMap((x) => (x.tur === 'ortu' ? [x] : [])));
       isaretleriCiz(i, olcek, buSayfa.flatMap((x) => (x.tur === 'ortu' ? [] : [x])), null);
+      // Balonun ekrandaki alt ölçüsü CSS pikseliyledir: tuvalin ekran genişliği (--tuval-en, pdf.ts sayfaCiz) sayfa genişliğine bölünür.
+      const ekranEni = Number.parseFloat(t.style.getPropertyValue('--tuval-en'));
+      const ekranOlcegi = Number.isFinite(ekranEni) && ekranEni > 0 ? ekranEni / bir.width : olcek;
+      balonlariCiz(i, olcek, balonYerleri(balonlar, sayfa, bir.width, bir.height, ekranOlcegi));
     });
     return () => { iptal = true; };
   }, [belge, sayfa, cizildi, katmanOgeleri, balonlar]);
