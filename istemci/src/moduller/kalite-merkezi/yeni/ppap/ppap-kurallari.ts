@@ -44,3 +44,20 @@ export const dosyaBasligi = (d: { id: number; parcaKodu: string | null; parcaAdi
 
 // PSW "gönderildi" iken içerik gönderilen hâliyle kalır (sunucu PPAP-13); onaylanan ya da reddedilen dosya kapalıdır.
 export const icerikYazilir = (d: { kapali: boolean; pswDurumu: PpapPswDurumu }): boolean => !d.kapali && d.pswDurumu !== 'gonderildi';
+
+// 4206 D1a: öğe içeriğinin etiketleri. Tolerans yazılı metin; yoksa alt-üst sınırdan; ikisi de yoksa boş (uydurulmaz).
+export function sinirMetni(b: { tolerans: string | null; alt: string | null; ust: string | null }): string {
+  if (b.tolerans) return b.tolerans;
+  const sayi = (s: string | null) => (s === null ? null : Number(s).toLocaleString('tr-TR', { maximumFractionDigits: 6 }));
+  const alt = sayi(b.alt), ust = sayi(b.ust);
+  if (alt !== null && ust !== null) return `${alt} – ${ust}`;
+  if (alt !== null) return `≥ ${alt}`;
+  if (ust !== null) return `≤ ${ust}`;
+  return '—';
+}
+export const NUMUNE_KARARI: Readonly<Record<'onay' | 'ret' | 'sapma', { metin: string; ton: RozetTonu }>> = {
+  onay: { metin: 'Onaylandı', ton: 'tamam' }, ret: { metin: 'Reddedildi', ton: 'hata' }, sapma: { metin: 'Sapma onayı', ton: 'uyari' },
+};
+export const MSA_DURUMU: Readonly<Record<'yeterli' | 'sartli' | 'yetersiz', { metin: string; ton: RozetTonu }>> = {
+  yeterli: { metin: 'Yeterli', ton: 'tamam' }, sartli: { metin: 'Şartlı', ton: 'uyari' }, yetersiz: { metin: 'Yetersiz', ton: 'hata' },
+};
