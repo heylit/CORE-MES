@@ -161,8 +161,8 @@ export interface TeslimGirdisi {
 }
 
 // Hüküm yalnız sonuç satırının iki noktasından sonra ("Sonuc (kod): DUZELTME GEREK") ya da başlığın son " - "/" — "
-// ayracından sonra ("## Tur 2: df2d6ae1 - DUZELTME") başında okunur; "zorunlu duzeltme yok" gibi metin sayılmaz.
-const GERI_DONUS = /^\s*(?:TAMAM[ -]DE[GĞ][IİI]L|D[UÜ]ZELTME|[SŞ]ARTLI)/i;
+// ayracından sonra ("## Tur 2: df2d6ae1 - DUZELTME") başında okunur; "zorunlu duzeltme yok", "Duzeltme gerekmez" gibi metin sayılmaz.
+const GERI_DONUS = /^\s*(?:TAMAM[ -]DE[GĞ][IİI]L|D[UÜ]ZELTME(?![a-zçğıöşü]*\s+(?:yok|gerekmez|gerekmiyor|gerek\s+yok))|[SŞ]ARTLI)/i;
 export function geriDonusVar(defter: string): boolean {
   return defter.split('\n').some((s) => {
     if (/^\s*(?:[-*]\s*)?sonu[cç](?![a-z])[^:]*:/i.test(s)) return GERI_DONUS.test(s.slice(s.indexOf(':') + 1));

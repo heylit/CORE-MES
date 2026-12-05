@@ -185,6 +185,10 @@ test('geriDonusVar (4229): yalnız sonuç satırı ve başlık okunur; metin iç
   assert.ok(!geriDonusVar('Sonuc: TAMAM. Zorunlu duzeltme yok; 1 onerilen.'));
   assert.ok(!geriDonusVar('# 4210 Talimat ve hareket duzeltmesi — Arayuz bakisi\n## Duzeltme listesi\n'));
   assert.ok(geriDonusVar('# TUR 2 (0003 c8a86bd) - TAMAM DEGIL (1 madde)'));
+  assert.ok(!geriDonusVar('Sonuc: duzeltme gerekmez, TAMAM'));
+  assert.ok(!geriDonusVar('Sonuc: Duzeltme yok.'));
+  assert.ok(!geriDonusVar('## Sonuc - Duzeltmeye gerek yok'));
+  assert.ok(geriDonusVar('Sonuc: DUZELTME GEREK (yalniz tercih)'));
 });
 
 test('klasorOku: gerçek git deposunda taban gerisi, sha ve göç listesi okunur', () => {
