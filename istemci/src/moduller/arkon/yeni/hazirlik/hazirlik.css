@@ -516,6 +516,14 @@
 .tc-ay2-toplu-kutu input { inline-size: var(--b-5); block-size: var(--b-5); flex: none; }
 .tc-ay2-toplu-kutu small { display: block; color: var(--muted); }
 .tc-ay2-toplu-kutu[data-kapali] { color: var(--muted); }
+.tc-ay2-toplu-eksik { flex-direction: column; align-items: stretch; background: var(--panel2); border-radius: var(--yari-2); padding: var(--b-2); }
+.tc-ay2-toplu-eksik > label { display: flex; align-items: flex-start; gap: var(--b-2); }
+.tc-ay2-toplu-gerekce { flex-direction: column; }
+.tc-ay2-toplu-gerekce > span { color: var(--muted); }
+.tc-ay2-toplu-gerekce textarea {
+  inline-size: 100%; min-block-size: var(--dokunma); font: inherit; padding: var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel2); color: var(--ink);
+}
 .tc-ay2-toplu-not { margin: 0; font-size: var(--yazi-xs); }
 .tc-ay2-toplu-sayi { font-size: var(--yazi-xs); margin-inline-end: auto; }
 .tc-ay2-toplu-cubuk { inline-size: 100%; accent-color: var(--run); }

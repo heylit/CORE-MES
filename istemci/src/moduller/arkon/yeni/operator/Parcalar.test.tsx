@@ -199,6 +199,14 @@ describe('Aynı emrin iki adımı kuyrukta (639f)', () => {
     expect(makine.map((m) => m.querySelector('path')?.getAttribute('d'))).toEqual([SIMGELER.cpu, SIMGELER.alert]);
   });
 
+  it('4212: eksikle gönderilen paketin kartında "Eksikle gönderildi"; sonraki tam sürümde ve biten işte yok', () => {
+    const paketli = (id: string, op: string, state: string, history: unknown[]) => ({ ...adim(id, op, state), pkg: { id, rev: 'A', history } as never });
+    const ek = { v: 1, at: 1, by: 'ORN', eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN gerekçe' } };
+    const { container } = render(<IsKuyrugu isler={[paketli('tmi-ie-10', 'Op 10', 'queued', [ek]), paketli('tmi-ie-20', 'Op 20', 'queued', [ek, { v: 2, at: 2, by: 'ORN' }]), paketli('tmi-ie-30', 'Op 30', 'done', [ek])]}
+      aktif={0} sec={() => {}} siradaki={undefined} onde={null} kartlar={[]} kartla={null} />);
+    expect([...container.querySelectorAll('.tc-ay1-is')].map((k) => k.textContent?.includes('Eksikle gönderildi'))).toEqual([true, false, false]);
+  });
+
   it('639h: fazla sayan adımın kartında eksi bakiye; öteki adımda ve biten işte yok', () => {
     const eksili = (id: string, op: string, state: string, eksi: number) => ({ ...adim(id, op, state), pkg: { id, rev: 'A', tmi: { eksi } } as never });
     const { container } = render(<IsKuyrugu isler={[adim('tmi-ie-10', 'Op 10', 'running'), eksili('tmi-ie-20', 'Op 20', 'running', 2), eksili('tmi-ie-30', 'Op 30', 'done', 1)]}

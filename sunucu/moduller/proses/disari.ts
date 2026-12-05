@@ -1,6 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { NcDurumu } from '#paylasilan/sozlesme/proses.ts';
-import { parcaninProgramlari } from './sorgular.ts';
+import type { OnRotaDurumu } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { malzemeninSonOnRotasi, parcaninProgramlari } from './sorgular.ts';
 
 export interface NcProgramKunyesi { id: number; opNo: number; ad: string; surum: number; durum: NcDurumu; revizyonKodu: string | null }
 
@@ -22,3 +24,11 @@ export { parcaninNcSurumleri, type NcSurumKaydi } from './sorgular.ts';
 export { pfmeaYayinlari as parcaninPfmeaYayinlari, type YayinOzetKaydi as PfmeaYayinKaydi } from './sorgular.ts';
 // ECO kapısı (3908): Değişiklik Yönetimi kablolamada bağlar.
 export { prosesEcoKapisiKaydet, type ProsesEcoKapisi, type ProsesEcoKapisiGirdisi } from './servis.ts';
+
+// Projeler APQP kanıtı (4205-D5b): parça kartının en son ön rotası, sürüm ve durumuyla; tarih tesis günü (YYYY-AA-GG). Ön rotası yoksa null.
+// Yetki denetlemez, çağıran korur.
+const ON_ROTA_DURUM_ADI: Readonly<Record<OnRotaDurumu, string>> = { taslak: 'taslak', onayli: 'onaylı', aktarildi: 'rotaya aktarıldı' };
+export async function onRotaOzeti(db: Db, malzemeNo: number): Promise<{ revizyon: string; tarih: string } | null> {
+  const r = await malzemeninSonOnRotasi(db, malzemeNo);
+  return r === null ? null : { revizyon: `Sürüm ${String(r.surum)} (${ON_ROTA_DURUM_ADI[r.durum]})`, tarih: tesisGunu(new Date(r.guncelleme)) };
+}

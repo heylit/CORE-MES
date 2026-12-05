@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KmBalon, KmOlcum } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { cizimBalonu, cizimOlcumleri, numuneKuraliMetni, planGirdileri, satirBalonu, sonOlcumler, uretimEmriKimligi, yeniOlcumler } from './kurallar.ts';
+import { cizimBalonu, cizimOlcumleri, numuneKuraliMetni, planGirdileri, satirBalonu, sonOlcumler, studyoKipi, uretimEmriKimligi, yeniOlcumler } from './kurallar.ts';
 
 // Uydurma deneme verisi.
 const balon = (o: Partial<KmBalon> = {}): KmBalon => ({
@@ -92,5 +92,15 @@ describe('stüdyo kuralları', () => {
     expect(satirBalonu('z2')).toBeNull();
     expect(satirBalonu(undefined)).toBeNull();
     expect(satirBalonu('')).toBeNull();
+  });
+});
+
+describe('studyoKipi (4207 C)', () => {
+  it('Tablo yalnız parça seçiliyken ve adreste kip=tablo iken; parçasız ya da başka değerde Balonlama', () => {
+    expect(studyoKipi(7, 'tablo')).toBe('tablo');
+    expect(studyoKipi(7, null)).toBe('balon');
+    expect(studyoKipi(7, 'balon')).toBe('balon');
+    expect(studyoKipi(7, 'TABLO')).toBe('balon');
+    expect(studyoKipi(null, 'tablo')).toBe('balon');
   });
 });

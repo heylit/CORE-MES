@@ -45,9 +45,9 @@ async function bak(page: Page, ac: (yol: string) => Promise<void>): Promise<{ he
   await ac('/geometri?rev=8');
   await expect(page.getByText('9.000 mm³')).toBeVisible();
   const hesapla = await page.getByRole('button', { name: /Yeniden hesapla/ }).count();
-  // 3846 b: başlıktaki kısa yol sayfa.recete-rota ister (üç rolde de var); model satırı liste gelince bulunur.
-  await expect(page.getByRole('button', { name: 'Talimat Stüdyosu' })).toHaveCount(1);
-  const studyo = await page.getByRole('button', { name: 'Talimat Stüdyosu' }).count();
+  // 4210 A: başlıktaki kısa yol 3D Atölyesi > Talimat'a gider, rota okuma ister (üç rolde de var); model satırı liste gelince bulunur.
+  await expect(page.getByRole('link', { name: 'Talimat Stüdyosu' })).toHaveCount(1);
+  const studyo = await page.getByRole('link', { name: 'Talimat Stüdyosu' }).count();
   await ac('/geometri/yuzey?rev=8');
   await expect(page.getByText(/Yüz listesi/)).toBeVisible();
   const kaydet = await page.getByRole('button', { name: /^Kaydet/ }).count();

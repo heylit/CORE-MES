@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import type { TalimatlarCevabi } from '#paylasilan/sozlesme/rota.ts';
-import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, GitBaglantisi, Simge } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { useYetki } from '../../../../ortak/veri/yetki.ts';
 import { ASAMA_ADLARI, kontrolOzeti } from '../sartnameler/kurallar.ts';
 import { useTalimatlar } from '../sartnameler/veri.ts';
 import { Studyo } from '../sahne/Studyo.tsx';
@@ -12,6 +13,8 @@ import { TalimatPenceresi } from './TalimatDuzenleyici.tsx';
 // Rota adımının adım adım talimatı (989 a, 1193 a): panelde yayındaki sürümün özeti ve taslağın durumu; düzenleyici tam pencerede
 // (prototip Duzenleyici). Talimat önce taslakta yazılır, yayınlanınca yeni sürüm olur ve bundan sonra açılan emre geçer (1194 b).
 // 3846 b: yazabilen, yayında talimat yokken de stüdyoyu açar; okuyan izleyecek sahne olmadığı için düğmeyi görmez.
+// 4210 A: stüdyo 3D Atölyesi > Talimat'tadır; burada yalnız oraya bağlantı (düzenlenen revizyon adrese yazılır). 3D Atölyesi'ni
+// göremeyen (sayfa.geometri yok) stüdyoyu bugünkü gibi burada açar: sahne izlemesi kaybolmasın.
 
 type Talimat = TalimatlarCevabi['surumler'][number];
 
@@ -20,6 +23,7 @@ const tarih = (z: string): string => new Date(z).toLocaleString('tr-TR', { dateS
 export function AdimTalimati({ urunId, opNo, revizyonId }: { urunId: number; opNo: number | null; revizyonId: number | null }) {
   const talimat = useTalimatlar(urunId, opNo, revizyonId);
   const yazabilir = useRrYetkisi().talimatYaz;
+  const atolye = useYetki().var('sayfa.geometri');
   const [acik, setAcik] = useState(false);
   const [studyo, setStudyo] = useState(false);
   if (opNo === null) {
@@ -43,8 +47,13 @@ export function AdimTalimati({ urunId, opNo, revizyonId }: { urunId: number; opN
       {talimat.isSuccess && (yazabilir || son) && (
         <div className="tc-rr1-btnrow">
           {yazabilir && <Dugme tur="ikincil" simge="edit" onClick={() => { setAcik(true); }}>{taslak ? 'Taslağı düzenle' : son ? 'Talimatı düzenle' : 'Talimat yaz'}</Dugme>}
-          {(son || yazabilir) && <Dugme tur="ikincil" simge="cube" onClick={() => { setStudyo(true); }}>{yazabilir ? '3B adım stüdyosu' : '3B sahneyi izle'}</Dugme>}
+          {(son || yazabilir) && !atolye && <Dugme tur="ikincil" simge="cube" onClick={() => { setStudyo(true); }}>{yazabilir ? '3B adım stüdyosu' : '3B sahneyi izle'}</Dugme>}
         </div>
+      )}
+      {talimat.isSuccess && (yazabilir || son) && atolye && (
+        <GitBaglantisi to={`/geometri/talimat?${new URLSearchParams({ urun: String(urunId), op: String(opNo), ...(revizyonId === null ? {} : { revizyon: String(revizyonId) }) }).toString()}`}>
+          3D Atölyesi'nde aç
+        </GitBaglantisi>
       )}
       {studyo && (son || yazabilir) && <Studyo urunId={urunId} opNo={opNo} revizyonId={revizyonId} talimat={son} yazabilir={yazabilir} kapat={() => { setStudyo(false); }} />}
       {acik && talimat.data && (
