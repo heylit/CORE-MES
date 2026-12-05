@@ -4,7 +4,7 @@ import {
   planAcik,
   belgeBicimiHatasi, bitenIsBeklenen, onayEskidiMi, onayIcerigi, onayOzetiDamgala,
   arkonRoluBul, arkonRoluSec, ILETILER, durusNedenleriniCevir, hurdaNedenleriniCevir, icerikSurumu, kayitSutunlari, silmeCakisiyorMu, tesisKur, yazimCakisiyorMu, yazmaReddi, yerelPaketReddi, yeniSurum,
-  guvensizCizimleriAyikla, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
+  guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
   girenMetni, depoArdiliVar, depoOnerisi, hazirlikEksigi, isEmrindenTaslakPaket, paketTuru, TMI_PAKET_ALANLARI, paketParcasi, parcaSayimReddi, parcaOlayKarari, parcaYayini, butunPaketSablonu, PARCA_PLANDA_YOK, PARCA_OTEKI_CALISIYOR, PARCA_OTEKILER_BITMEDI, paketinEmri, paketIsEmri, PLANSIZ, planBaslatmaReddi, yayinDenetlenir, yayinKapali, yayinlanmamis, planDurumlari, plansizKaynak, planSiralayabilirMi, planSirasiReddi, planSirasiTasinacaklar, sablonPaket, siraOnaylari, siraOnayiniYaz, kisiAdlariniYaz, kisiKaynaklari, stokIstegiKarari, numuneTeslimGirdisi, numuneTesliminiKoru, tabanCoz, talimatAdimlari, tmiAlanlariniYaz, tmiBirlesikSurum, yansimaKarari,
   planYokDamgala, kendiSayimYenidenReddi, KENDI_SAYIM_YAS_SINIRI_MS, KENDI_YENIDEN_EMIRSIZ, KENDI_YENIDEN_ESKI, KENDI_YENIDEN_SONRADAN_SAYILDI, KENDI_YENIDEN_YALNIZ_RET, KENDI_YENIDEN_YALNIZ_SAYIM, yenidenDenemeReddi, YENIDEN_YALNIZ_HATALI, YENIDEN_SONRAKI_YAZILDI, yenidenIlkParcaAcik, ilkParcaOlculeri, ilkParcaSayimiAsildi, kararBekleyenAdet, periyodikNumuneler, periyodikRetAcik, KARAR_BEKLIYOR_ALANI, REFAKAT_KARTI_ALANI, uyariBirlestir, kayitGovdesi, yenidenIlkParcaTabani, yenidenKarariDamgala, ikinciKontrolEksik, okuyabilirMi, kayitReddi, iletiBasi, iletiKacirildi, yetkiMatrisi, arkonVardiyalari, arkonTatilleri, arkonAletleri,
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
@@ -172,6 +172,23 @@ test('okumada güvensiz çizim ayıklanır: hazır sonuç girdisi bütünüyle a
     id: 'p', derived: { b: { D: { svg: '<g class="x"></g>' } } }, notlar: [{ svg: '' }, { svg: '<path d="M0 0"/>' }], cizim: { svg: '' },
   });
   assert.deepEqual(kirli, once, 'saklanan gövde değişmez');
+});
+
+test('4214: liste kopyası hazır veriyi taşımaz; onsuz yazım kayıtlı hazır veriyi korur, anahtarı olan yazım (yayın) yenisini yazar', () => {
+  const tam = { id: 'p', not: 'n', derived: { a: { V: {} } } };
+  assert.deepEqual(hazirVeriyiAyikla(tam), { id: 'p', not: 'n' });
+  assert.deepEqual(tam, { id: 'p', not: 'n', derived: { a: { V: {} } } }, 'saklanan gövde değişmez');
+  const hazirsiz = { id: 'p' };
+  assert.equal(hazirVeriyiAyikla(hazirsiz), hazirsiz);
+  assert.equal(hazirVeriyiAyikla(null), null);
+  assert.deepEqual(hazirVeriyiKoru({ id: 'p', not: 'yeni' }, tam), { id: 'p', not: 'yeni', derived: { a: { V: {} } } });
+  const yayin = { id: 'p', derived: { b: { V: {} } } };
+  assert.equal(hazirVeriyiKoru(yayin, tam), yayin);
+  const bos = { id: 'p', derived: {} };
+  assert.equal(hazirVeriyiKoru(bos, tam), bos, 'boş hazır veri de bilerek gönderilmiştir');
+  const ilk = { id: 'p' };
+  assert.equal(hazirVeriyiKoru(ilk, null), ilk);
+  assert.equal(hazirVeriyiKoru(ilk, { id: 'p' }), ilk);
 });
 
 test('yeniden kuyruğa alma: yalnız "hatali" alınır; durum kaydı sonraki durum yazılmışsa alınmaz, sayım alınır', () => {

@@ -8,7 +8,7 @@ import { isiBirKezCalistir, modulIsleriniKesfet } from '#cekirdek/zamanlayici.ts
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { ArkonRolu, BelgeCevabi, BelgeYazCevabi } from '#paylasilan/sozlesme/arkon.ts';
+import type { ArkonRolu, BelgeCevabi, BelgelerCevabi, BelgeYazCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -914,6 +914,37 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       // Meşru küçük parçalar: iç başvuru, kaçışlı metin, grup içi metin.
       const kucuk = '<defs><clipPath id="cz-kirp"><rect x="0" y="0" width="10" height="10"/></clipPath></defs><use href="#cz-kirp"/><g clip-path="url(#cz-kirp)"><text x="1" y="2">A &amp; B &lt; C</text></g><title>Başlık</title>';
       assert.equal((await yaz('prep', 'draws', 'svg-ok-2', 0, { id: 'svg-ok-2', svg: kucuk })).govde.sonuc, 'yazildi');
+    });
+
+    test('4214: hazırsız liste paketin hazır çizim verisini taşımaz, tek okuma taşır; liste kopyasıyla yazım hazır veriyi silmez, yayın yenisini yazar', async () => {
+      const govde = paket('hazirsiz-1', gercekSvg);
+      const ilk = await yaz('prep', 'pkgs', 'hazirsiz-1', 0, govde);
+      assert.equal(ilk.govde.sonuc, 'yazildi', JSON.stringify(ilk.govde));
+      const liste = async (sorgu: string) => (await istek<BelgelerCevabi>(cerezler.operator, 'GET', `/arkon/belgeler/pkgs${sorgu}`)).govde.belgeler.find((b) => b.kimlik === 'hazirsiz-1');
+      const hafif = await liste('?hazirsiz=1');
+      assert.ok(hafif !== undefined && hafif.govde !== null && typeof hafif.govde === 'object');
+      assert.equal('derived' in (hafif.govde as object), false);
+      assert.deepEqual((await liste(''))?.govde, govde, 'sorgusuz liste (eski arayüz) değişmez');
+      assert.equal(hafif.surum, (await liste(''))?.surum, 'sürüm aynı: liste kopyası yazım tabanıdır');
+      assert.deepEqual((await oku('operator', 'pkgs', 'hazirsiz-1')).govde.belge?.govde, govde);
+      // Liste kopyasıyla düzenleme (hazır veri yok): kayıtlı hazır veri kalır.
+      const duzen = await yaz('prep', 'pkgs', 'hazirsiz-1', hafif.surum, { ...(hafif.govde as object), note: 'not' });
+      assert.equal(duzen.govde.sonuc, 'yazildi', JSON.stringify(duzen.govde));
+      assert.deepEqual((await oku('operator', 'pkgs', 'hazirsiz-1')).govde.belge?.govde, { ...govde, note: 'not' });
+      // Yayın hazır veriyi yeniden üretip gönderir: gelen yazılır.
+      const yeni = { 'yeni+imza': { kind: 'step', fa: 1, V: {} } };
+      const yayin = await yaz('prep', 'pkgs', 'hazirsiz-1', surum(duzen), { ...(hafif.govde as object), note: 'not', derived: yeni });
+      assert.equal(yayin.govde.sonuc, 'yazildi', JSON.stringify(yayin.govde));
+      assert.deepEqual((await oku('operator', 'pkgs', 'hazirsiz-1')).govde.belge?.govde, { ...govde, note: 'not', derived: yeni });
+    });
+
+    test('4214: hazırsız listenin temiz bulunması aynı sürümün tam belgesini çizim denetiminden muaf tutmaz', async () => {
+      const kotu = paket('hazirsiz-kotu', '<g onload="alert(1)"></g>');
+      await vt().tx((db) => sorgular.belgeYaz(db, 'pkgs', 'hazirsiz-kotu', kotu, 1, yoneticiId));
+      const hafif = (await istek<BelgelerCevabi>(cerezler.operator, 'GET', '/arkon/belgeler/pkgs?hazirsiz=1')).govde.belgeler.find((b) => b.kimlik === 'hazirsiz-kotu');
+      assert.equal('derived' in ((hafif?.govde ?? {}) as object), false);
+      const tam = (await oku('operator', 'pkgs', 'hazirsiz-kotu')).govde.belge?.govde as { derived?: Record<string, unknown> };
+      assert.deepEqual(tam.derived, {}, 'güvensiz hazır sonuç tam okumada yine atılır');
     });
 
     test('rapora kaçışsız giren alanlar sunucuda biçim denetimi görür: karakteristik id sayı, ölçüm itemId sayı, numune durumu izinli listeden', async () => {
