@@ -1,0 +1,78 @@
+import type { Db } from '#cekirdek/db.ts';
+import { ISO, KARAR_SATIRI, NULLU_ISO } from '../ortak/sorgular.ts';
+
+// 4218 dilim 1: üretim akışı listesinin bu modüldeki kaynakları (başlat/bitir, duraklat/durdur/devam, sayımlar, reddedilen komutlar).
+// Adlar (kişi, istasyon, makine, neden) sahibi modülden okunur; burada yalnız kimlikler.
+export type AkisKaynakTuru =
+  | 'baslat' | 'bitir' | 'duraklat' | 'durdur' | 'devam' | 'ayar'
+  | 'saglam' | 'hurda' | 'duzeltme' | 'kalite_onay' | 'kalite_red' | 'ret';
+
+export interface AkisKaynakSatiri {
+  id: string;
+  tur: AkisKaynakTuru;
+  emirId: number | null;
+  emirNo: string | null;
+  parcaNo: string | null;
+  parcaAd: string | null;
+  isEmriId: number | null;
+  opNo: number | null;
+  isEmriAd: string | null;
+  istasyonId: number | null;
+  makineId: number | null;
+  kisiId: number | null;
+  adet: number | null;
+  durusNedeniId: number | null;
+  hurdaNedeniId: number | null;
+  // Sayımın kaynağı (terminal, smartes, gecmis, elle) ya da reddin kaynağı (terminal, elle, smartes); eski satırda boş.
+  kaynak: string | null;
+  // Yalnız bitirmede: aynı adımda aynı kişinin bu bitişten önceki son başlatması.
+  baslangic: string | null;
+  zaman: string;
+  // Yalnız ret satırında.
+  retKodu: string | null;
+  retNedeni: string | null;
+  retModulu: string | null;
+  retYolu: string | null;
+}
+
+// Her kol kendi zaman dizininden en yeni `sinir` satırı verir; birleşimin en yeni `sinir` satırı kolların ilk satırları içindedir.
+// Eşit anda bitirme başlatmadan, sayım olaydan sonra sayılmaz: sıra yalnız ana göredir, eşitlikte kimlik ayırır.
+export function uretimAkisiKayitlari(db: Db, bas: string, sinir: number): Promise<AkisKaynakSatiri[]> {
+  return db.sorgu<AkisKaynakSatiri>(
+    `SELECT b.id, b.tur, e.id AS "emirId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd",
+            i.id AS "isEmriId", i.op_no AS "opNo", i.ad AS "isEmriAd", b.istasyon_id AS "istasyonId",
+            COALESCE(b.makine_id, i.makine_id) AS "makineId", b.kisi_id AS "kisiId", b.adet, b.durus_nedeni_id AS "durusNedeniId",
+            b.hurda_nedeni_id AS "hurdaNedeniId", b.kaynak, ${NULLU_ISO('b.baslangic')} AS baslangic, ${ISO('b.an')} AS zaman,
+            b.ret_kodu AS "retKodu", b.ret_nedeni AS "retNedeni", b.ret_modulu AS "retModulu", b.ret_yolu AS "retYolu"
+       FROM (
+         (SELECT 'k' || k.id AS id, k.olay AS tur, k.emir_id, k.is_emri_id, k.istasyon_id, NULL::int AS makine_id, k.kisi_id,
+                 k.saglam_adet AS adet, NULL::int AS durus_nedeni_id, NULL::int AS hurda_nedeni_id, NULL::text AS kaynak,
+                 CASE WHEN k.olay = 'bitir' THEN (SELECT max(b.zaman) FROM uretim_kaydi b
+                   WHERE b.olay = 'baslat' AND b.emir_id = k.emir_id AND b.is_emri_id IS NOT DISTINCT FROM k.is_emri_id
+                     AND b.kisi_id = k.kisi_id AND b.zaman <= k.zaman) END AS baslangic,
+                 k.zaman AS an, NULL::text AS ret_kodu, NULL::text AS ret_nedeni, NULL::text AS ret_modulu, NULL::text AS ret_yolu
+            FROM uretim_kaydi k WHERE k.zaman >= $1::timestamptz ORDER BY k.zaman DESC, k.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'o' || o.id, o.olay, o.emir_id, o.is_emri_id, o.istasyon_id, NULL, o.kisi_id, NULL, o.durus_nedeni_id, NULL, NULL, NULL,
+                 o.zaman, NULL, NULL, NULL, NULL
+            FROM uretim_olayi_gecerli o WHERE o.zaman >= $1::timestamptz ORDER BY o.zaman DESC, o.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 's' || s.id,
+                 CASE WHEN s.tur = 'hurda' THEN 'hurda' WHEN s.tur = 'red' THEN 'kalite_red' WHEN ${KARAR_SATIRI} THEN 'kalite_onay'
+                      WHEN s.duzeltme THEN 'duzeltme' ELSE 'saglam' END,
+                 s.emir_id, s.is_emri_id, s.istasyon_id, s.makine_id, s.kisi_id, s.adet, NULL, s.hurda_nedeni_id, s.kaynak, NULL,
+                 COALESCE(s.karar_zamani, s.zaman), NULL, NULL, NULL, NULL
+            FROM uretim_sayimi s WHERE s.tur IN ('saglam', 'hurda', 'red') AND COALESCE(s.karar_zamani, s.zaman) >= $1::timestamptz
+           ORDER BY COALESCE(s.karar_zamani, s.zaman) DESC, s.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'r' || r.id, 'ret', r.emir_id, r.is_emri_id, r.istasyon_id, r.makine_id, r.kisi_id, NULL, NULL, NULL, r.kaynak, NULL,
+                 r.zaman, r.kod, r.neden, r.modul, r.yol
+            FROM uretim_emirleri_ret_kaydi r WHERE r.zaman >= $1::timestamptz ORDER BY r.zaman DESC, r.id DESC LIMIT $2)
+       ) b
+       LEFT JOIN uretim_emri e ON e.id = b.emir_id
+       LEFT JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
+      ORDER BY b.an DESC, b.id DESC
+      LIMIT $2`,
+    [bas, sinir],
+  );
+}

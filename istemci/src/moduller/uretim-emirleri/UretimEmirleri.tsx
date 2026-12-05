@@ -12,10 +12,15 @@ import { ADIMLI_OKUMA_ISLEMLERI, durumGosterimi, parcaRevMetni, saglamSayisi, se
 import { SmartesEmirHucresi, useSmartesRozetleri } from './SmartesRozeti.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { beklemeNedeniKisa, beklemeSuresi } from './Bekletme.tsx';
+import { UretimAkisi } from './UretimAkisi.tsx';
 import './uretim-emirleri.css';
 
-type Gorunum = 'acik' | 'bitenler';
-const GORUNUMLER = [{ anahtar: 'acik', baslik: 'Açık emirler', simge: 'list' }, { anahtar: 'bitenler', baslik: 'Bitenler', simge: 'check' }] as const;
+type Gorunum = 'acik' | 'bitenler' | 'akis';
+// 4218 dilim 1: "Üretim akışı" bütün emirlerin girişleri ve reddedilen komutlarıdır (UretimAkisi.tsx).
+const GORUNUMLER = [
+  { anahtar: 'acik', baslik: 'Açık emirler', simge: 'list' }, { anahtar: 'bitenler', baslik: 'Bitenler', simge: 'check' },
+  { anahtar: 'akis', baslik: 'Üretim akışı', simge: 'route' },
+] as const;
 
 // Emrin şu an nerede olduğu (3039): çalışan adım, yoksa sıradaki açık adım; istasyon ve duruş nedeni yanında. Adım bilgisi yoksa çizgi.
 // Beklemedeki emirde (3050 a) önce bekletmenin nedeni ve bekleten kişi yazılır.
@@ -135,7 +140,8 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     if (adres.get('yeni') === '1' && acabilir) setYeni({ urun: adres.get('urun'), tur: adres.get('tur'), adet: adres.get('adet'), rota: adres.get('rota') });
     adresYaz((a) => { const y = new URLSearchParams(a); for (const k of ['yeni', 'urun', 'tur', 'adet', 'rota']) y.delete(k); return y; }, { replace: true });
   }, [adres, acabilir]);
-  const gorunum: Gorunum = adres.get('gorunum') === 'bitenler' ? 'bitenler' : 'acik';
+  const adresGorunumu = adres.get('gorunum');
+  const gorunum: Gorunum = adresGorunumu === 'bitenler' || adresGorunumu === 'akis' ? adresGorunumu : 'acik';
   const [durum, setDurum] = useState<EmirDurumu | ''>('');
   const [cip, setCip] = useState<AcikCip>('');
   const [sayfa, setSayfa] = useState(1);
@@ -145,7 +151,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
     setDurum('');
     setCip('');
     setSayfa(1);
-    adresYaz((a) => { const y = new URLSearchParams(a); if (g === 'bitenler') y.set('gorunum', g); else y.delete('gorunum'); return y; }, { replace: true });
+    adresYaz((a) => { const y = new URLSearchParams(a); if (g === 'acik') y.delete('gorunum'); else y.set('gorunum', g); return y; }, { replace: true });
   };
   // Açık emirler tek okumadır; çipler istemcide süzer (sayılar aynı listeden).
   const liste = useQuery({
@@ -236,9 +242,10 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       )}
     >
       <Sekmeler etiket="Liste" sekmeler={GORUNUMLER} secili={gorunum} sec={gorunumSec} />
-      <Yenile sorgu={sorgu} ad="Üretim emirleri" />
-      {sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
-      {sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
+      {gorunum === 'akis' && <UretimAkisi ara={araHam} />}
+      {gorunum !== 'akis' && <Yenile sorgu={sorgu} ad="Üretim emirleri" />}
+      {gorunum !== 'akis' && sorgu.isPending && <DurumKutusu durum="yukleniyor" />}
+      {gorunum !== 'akis' && sorgu.isError && !sorgu.data && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Emirler alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {gorunum === 'acik' && liste.data && (
         <>
           <Tablo etiket="Üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={acikSutunlari} satirlar={izgara.satirlar} satirAnahtari={(e) => e.id}

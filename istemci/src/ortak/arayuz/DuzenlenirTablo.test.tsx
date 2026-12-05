@@ -157,7 +157,9 @@ describe('ExcelYapistirPenceresi', () => {
   it('başlıktan eşler; seçim listesi dışı ve ekranın hatası olan satır eklenmez; hücreler tek tek uyarı vermez', () => {
     const ekle = kur('Nominal\tSınıf\n10\tSC önemli\nx\tCC\n30\tKK\n');
     expect(screen.getByRole('status').textContent).toBe('3 satır, 2 sütun tanındı (başlıktan) · 2 satır hatalı, eklenmez');
-    expect(screen.getByText(/Sınıf listede yok: KK/)).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Neden' })).toBeTruthy();
+    expect(screen.getByText('Sınıf listede yok: KK').className).toBe('tc-dt-neden');
+    expect(screen.getByText('Nominal: Sayı olmalı.').className).toBe('tc-dt-neden');
     expect(screen.queryAllByRole('alert')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /1 satırı ekle/ }));
     expect(ekle).toHaveBeenCalledWith([expect.objectContaining({ nominal: '10', sinif: 'SC' })]);
