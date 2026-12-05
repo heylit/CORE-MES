@@ -11,7 +11,7 @@ const satir = (id: number, ad: string, ek: Partial<GorevlerimSatiri> = {}): Gore
   id, kilometreTasiId: null, ad, aciklama: null, sorumluKisiId: null, sorumluAd: null, planBaslangic: '2026-11-01', planBitis: '2099-12-31',
   gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', oncekiGorevId: null, asama: null, yapanRolId: 1, yapanRolAd: 'ORN-Rol-Depo',
   kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null,
-  yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: 'malzeme', kanitZorunlu: false, kabulSon: null, adimToplam: 5, adimYapilan: 0, surum: 1,
+  yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: 'malzeme', kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 5, adimYapilan: 0, surum: 1,
   tur: 'rolume', projeId: 1, projeKod: 'ORN-PRJ-1', projeAd: 'ORN', izinler: { gorevi: false, kontrol: false } as unknown as GorevlerimSatiri['izinler'], kademe: null, ...ek,
 });
 

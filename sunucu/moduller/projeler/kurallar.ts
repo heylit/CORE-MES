@@ -545,9 +545,21 @@ export const TESLIMAT_TANIMLARI: readonly TeslimatTanimi[] = [
   { anahtar: 'ppap-18', faz: 4, ad: 'Parça sunum garantisi (PSW)', ppapOge: 18, kaynak: { tur: 'psw' } },
 ];
 
+// 4205 D2: APQP satırı = teslimat anahtarı; görev ve şablon kalemi yalnız bilinen satıra bağlanır, satırın tek açık görevi olur.
+export const APQP_SATIRI_YOK = 'Bilinmeyen APQP satırı.';
+export const APQP_SATIRI_GOREVLI = 'Bu APQP satırının açık bir görevi var.';
+export const APQP_BAGSIZ = 'Görev bir APQP satırına bağlı değil.';
+export const apqpTeslimatBilinir = (anahtar: string): boolean => TESLIMAT_TANIMLARI.some((t) => t.anahtar === anahtar);
+
+// Satıra bağlı görevin durumu: bitti ve (kontrolsüz ya da onaylı) ise iş bitmiştir; yoksa sürüyor.
+export interface SatirGorevi { durum: string; onaylandi: boolean; kontrolVar: boolean }
+export const satirGoreviBitti = (g: SatirGorevi): boolean => g.durum === 'bitti' && (g.onaylandi || !g.kontrolVar);
+
 export interface TeslimatGirdisi {
   siparisli: boolean;
   psw: string | null;
+  // 4205 D2: satıra bağlı açık görev (anahtar -> görev); elle kapanan satır görevden dolar.
+  gorevler?: ReadonlyMap<string, SatirGorevi>;
   // Parça başına halkalar; parça yoksa boş, okuma kapalıysa null (bilinmez).
   parcaHalkalari: readonly (readonly ParcaHalkasi[])[] | null;
   elle: ReadonlyMap<number, 'bekliyor' | 'tamam' | 'gerekmez'>;
@@ -584,11 +596,15 @@ export function teslimatlar(g: TeslimatGirdisi): TeslimatSonucu[] {
     if (t.kaynak.tur === 'proses') {
       const h = halkaTopla(g.parcaHalkalari, t.kaynak.halka);
       if (!h.kaynakYok) return { ...temel, durum: h.durum, ozet: h.ozet, yol: h.yol, yolAdi: h.yol === null ? null : t.kaynak.yolAdi };
-      return { ...temel, kaynak: 'elle', durum: elle ?? null };
+      return { ...temel, kaynak: 'elle', durum: elle ?? gorevdenDurum(g.gorevler?.get(t.anahtar)) };
     }
-    return { ...temel, durum: elle ?? null };
+    return { ...temel, durum: elle ?? gorevdenDurum(g.gorevler?.get(t.anahtar)) };
   });
 }
+
+// 4205 D2: elle kapanan satırda elle işaret yoksa durum görevden gelir: bitmiş (onaylı) görev tamam, süren görev bekliyor.
+// Kaynaklı satır (proses, proje, PSW) görevden dolmaz: görev bitse de kaynak tamam değilse satır tamam olmaz (PRJ-35).
+const gorevdenDurum = (g: SatirGorevi | undefined): TeslimatDurumu | null => (g === undefined ? null : satirGoreviBitti(g) ? 'tamam' : 'bekliyor');
 
 // PRJ-36: "Geç" yalnız fazın bütün teslimatları tamam ya da gerekmezken verilir; bilinmeyen (null) teslimat açık sayılır.
 export function acikTeslimatlar(liste: readonly TeslimatSonucu[], faz: number): TeslimatSonucu[] {

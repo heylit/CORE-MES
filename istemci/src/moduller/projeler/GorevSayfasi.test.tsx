@@ -15,7 +15,7 @@ const gorev = (ek: Partial<Gorev>): Gorev => ({
   planBaslangic: '2026-12-01', planBitis: '2099-12-03', gercekBaslangic: '2026-12-01', gercekBitis: null, ilerleme: 50, durum: 'suruyor',
   oncekiGorevId: null, asama: null, yapanRolId: null, yapanRolAd: null, kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: 2,
   kontrolRolAd: 'Kalite', yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null,
-  kanitZorunlu: false, kabulSon: null, adimToplam: 2, adimYapilan: 1, surum: 4, ...ek,
+  kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 2, adimYapilan: 1, surum: 4, ...ek,
 });
 const ayrinti = (g: Gorev, ek: Partial<GorevAyrintisiCevabi> = {}): GorevAyrintisiCevabi => ({
   gorev: g, proje: { id: 1, kod: 'PRJ.01', ad: 'Deneme projesi' },
@@ -179,5 +179,37 @@ describe('3458 görev sayfası', () => {
     ac();
     await screen.findByRole('list', { name: 'Yapılacaklar' });
     expect(screen.queryByRole('button', { name: 'Geri çevir' })).toBeNull();
+  });
+});
+
+describe('4205 D2 APQP belgesi', () => {
+  it('APQP satırına bağlı görevde belge no, revizyon ve risk notu yazılır; boşlar null gider; değişmeden kaydet kapalı', async () => {
+    const cagrilar = sunucuKur(ayrinti(gorev({ apqpTeslimat: 'ppap-6', kanitNo: 'ORN-BLG-1', kanitRev: null, riskNotu: null })));
+    ac();
+    const form = await screen.findByRole('form', { name: 'APQP belgesi' });
+    const kaydet = within(form).getByRole('button', { name: 'Belgeyi kaydet' });
+    expect((kaydet as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(form).getByLabelText(/Belge no/), { target: { value: ' ' } });
+    fireEvent.change(within(form).getByLabelText(/Revizyon/), { target: { value: 'C' } });
+    fireEvent.change(within(form).getByLabelText(/Risk ve kurtarma notu/), { target: { value: 'ORN- numune gecikiyor' } });
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(postlar(cagrilar)).toHaveLength(1); });
+    expect(postlar(cagrilar)[0]).toEqual({
+      yontem: 'POST', yol: '/projeler/gorevler/7/apqp-kanit', govde: { kanitNo: null, kanitRev: 'C', riskNotu: 'ORN- numune gecikiyor' },
+    });
+  });
+
+  it('içerik izni yoksa belge yalnız okunur; APQP bağı olmayan görevde belge alanı yok', async () => {
+    sunucuKur(ayrinti(gorev({ apqpTeslimat: 'ppap-6', kanitNo: 'ORN-BLG-1', kanitRev: 'B', riskNotu: 'ORN- risk' }),
+      { icerikIzinleri: { adimIsaretler: false, adimYazar: false, kanitEkler: false, notYazar: true } }));
+    ac();
+    const dl = await screen.findByLabelText('APQP belgesi');
+    expect(dl.textContent).toBe('Belge noORN-BLG-1 · Rev BRiskORN- risk');
+    expect(screen.queryByRole('button', { name: 'Belgeyi kaydet' })).toBeNull();
+    cleanup();
+    sunucuKur(ayrinti(gorev({})));
+    ac();
+    await screen.findByRole('list', { name: 'Yapılacaklar' });
+    expect(screen.queryByLabelText('APQP belgesi')).toBeNull();
   });
 });

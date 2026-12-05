@@ -369,6 +369,11 @@ export const gorevSemasi = z.object({
   kanitZorunlu: z.boolean(),
   // 4141: kişi bu güne kadar başlatmazsa görev rolün havuzuna düşer; süresiz görevde null.
   kabulSon: tarihSemasi.nullable(),
+  // 4205 D2: APQP takip satırına bağlı görevde satırın anahtarı; belge no, revizyon ve risk notu (sarı ışık) yapanın yazdığıdır.
+  apqpTeslimat: z.string().nullable(),
+  kanitNo: z.string().nullable(),
+  kanitRev: z.string().nullable(),
+  riskNotu: z.string().nullable(),
   adimToplam: z.number().int(),
   adimYapilan: z.number().int(),
   surum: surumSemasi,
@@ -470,10 +475,13 @@ export const adimEkleGovdesi = z.object({ ad: zorunluMetin(200, 'Adım adı zoru
 export const adimIsaretleGovdesi = z.object({ yapildi: z.boolean() });
 export const adimParametresi = gorevParametresi.extend({ adimId: z.coerce.number<number>().int().positive().max(2147483647) });
 export const notEkleGovdesi = z.object({ metin: zorunluMetin(2000, 'Not boş olamaz.') });
+// 4205 D2: APQP satırına bağlı görevin belge no ve revizyonu, risk notu (sarı ışık ve kurtarma). Boş bırakılan silinir.
+export const apqpKanitGovdesi = z.object({ kanitNo: istege(60), kanitRev: istege(20), riskNotu: istege(500) });
 export const kanitBaglaGovdesi = z.object({ ozet: z.string().regex(/^[0-9a-f]{64}$/), dosyaAdi: zorunluMetin(200, 'Dosya adı zorunlu.') });
 export const kanitParametresi = gorevParametresi.extend({ ozet: z.string().regex(/^[0-9a-f]{64}$/) });
 export type AdimEkleGovdesi = z.input<typeof adimEkleGovdesi>;
 export type AdimIsaretleGovdesi = z.input<typeof adimIsaretleGovdesi>;
+export type ApqpKanitVerisi = z.output<typeof apqpKanitGovdesi>;
 export type NotEkleGovdesi = z.input<typeof notEkleGovdesi>;
 export type KanitBaglaGovdesi = z.input<typeof kanitBaglaGovdesi>;
 export type GorevAdimi = z.output<typeof gorevAdimiSemasi>;
@@ -523,7 +531,11 @@ export const sablonKalemiGovdesi = z.object({
   // 3611-1: boş dizi hepsi demektir. Emir türü emrin türüne, operasyon tipi iş emrinin tipine bakar (yalnız iş emri düzeyindeki maddede etkilidir).
   emirTurleri: z.array(z.enum(EMIR_TURLERI)).max(EMIR_TURLERI.length).default([]),
   operasyonTipleri: z.array(z.number().int().positive()).max(50).default([]),
+  // 4205 D2: kalemden açılan görev bu APQP takip satırına bağlanır (teslimat anahtarı; bilinen anahtar sunucuda denetlenir).
+  apqpTeslimat: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Bilinmeyen APQP satırı.').nullish().transform((v) => v ?? null),
 })
+  // 4205 a: kalem ya hazırlık maddesine ya APQP satırına bağlanır, ikisine birden değil.
+  .refine((k) => k.apqpTeslimat === null || k.hazirlikMaddesi === null, { message: 'Kalem ya hazırlık maddesine ya APQP satırına bağlanır.', path: ['apqpTeslimat'] })
   // 4141 a: yapan ve kontrol edende rol ile o rolden kişi birlikte seçilebilir (kişinin rolde olduğu sunucuda denetlenir); yedek tek kalır.
   .refine((k) => tekYedek(k), TEK_YEDEK).refine(kabulRollu, KABUL_ROLLU).refine((k) => yedekKontrollu(k), YEDEK_KONTROLLU);
 const sablonAlanlari = {
@@ -556,12 +568,17 @@ export const sablonKalemiSemasi = z.object({
   kabulGun: z.number().int().nullable(),
   emirTurleri: z.array(z.enum(EMIR_TURLERI)),
   operasyonTipleri: z.array(z.number().int()),
+  apqpTeslimat: z.string().nullable(),
 });
 export const sablonSemasi = z.object({
   id: z.number().int(), ad: z.string(), varsayilan: z.boolean(), etkin: z.boolean(),
   kalemler: z.array(sablonKalemiSemasi), guncelleme: zamanSemasi.nullable(), surum: surumSemasi,
 });
-export const sablonListesiCevabi = z.object({ sablonlar: z.array(sablonSemasi) });
+// 4205 D2: kalemin bağlanabileceği APQP takip satırları (teslimat anahtarı, faz, ad); kaynak sunucudaki tanımdır.
+export const sablonListesiCevabi = z.object({
+  sablonlar: z.array(sablonSemasi),
+  apqpSatirlari: z.array(z.object({ anahtar: z.string(), faz: z.number().int(), ad: z.string() })),
+});
 // Proje açılış formu için: etkin şablonların adı ve ne kadar görev doğuracağı.
 export const sablonSecenekleriCevabi = z.object({
   sablonlar: z.array(z.object({ id: z.number().int(), ad: z.string(), varsayilan: z.boolean(), gorevSayisi: z.number().int(), hazirlikSayisi: z.number().int() })),
@@ -578,6 +595,7 @@ export const dagitimSatiriSemasi = z.object({
   yapanKisiId: z.number().int().nullable(), yapanRolId: z.number().int().nullable(),
   kontrolKisiId: z.number().int().nullable(), kontrolRolId: z.number().int().nullable(),
   planBaslangic: tarihSemasi, planBitis: tarihSemasi, kanitZorunlu: z.boolean(), adimlar: z.array(z.string()), kabulGun: z.number().int().nullable(),
+  apqpTeslimat: z.string().nullable(),
   // Hazırlık satırında projedeki açık emirlere göre kaç görev doğacağı; proje görevinde 1. Emir bilgisi okunamazsa null.
   dogacak: z.number().int().nullable(),
 });

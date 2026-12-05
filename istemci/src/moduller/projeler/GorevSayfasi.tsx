@@ -10,7 +10,7 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../belge-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GOREV_DURUM_TONU, GOREV_ISLEMI, atamaMetni, gorevDurumMetni, tarihMetni } from './gosterim.ts';
-import { useIslemVar, useIstekKimligi } from './komut.ts';
+import { bosIseNull, useIslemVar, useIstekKimligi } from './komut.ts';
 import { GorevIptalPenceresi } from './GorevIptalPenceresi.tsx';
 import { GorevFormu, Ilerleme } from './ProjeGorevleri.tsx';
 import './projeler.css';
@@ -32,7 +32,8 @@ type Istek =
   | { ad: 'adim-sil'; adimId: number }
   | { ad: 'not'; govde: NotEkleGovdesi }
   | { ad: 'kanit'; govde: KanitBaglaGovdesi }
-  | { ad: 'kanit-kaldir'; ozet: string };
+  | { ad: 'kanit-kaldir'; ozet: string }
+  | { ad: 'apqp-kanit'; govde: { kanitNo: string | null; kanitRev: string | null; riskNotu: string | null } };
 
 function istekYolu(gorevId: number, i: Istek): { yol: string; govde: unknown; korumali: boolean } {
   const kok = `/projeler/gorevler/${String(gorevId)}`;
@@ -43,6 +44,7 @@ function istekYolu(gorevId: number, i: Istek): { yol: string; govde: unknown; ko
     case 'not': return { yol: `${kok}/notlar`, govde: i.govde, korumali: true };
     case 'kanit': return { yol: `${kok}/kanitlar`, govde: i.govde, korumali: true };
     case 'kanit-kaldir': return { yol: `${kok}/kanitlar/${i.ozet}/kaldir`, govde: {}, korumali: false };
+    case 'apqp-kanit': return { yol: `${kok}/apqp-kanit`, govde: i.govde, korumali: true };
     case 'ustlen': case 'basla': case 'bitir': case 'onayla': case 'geri-gonder': case 'geri-cevir':
       return { yol: `${kok}/${i.ad}`, govde: i.govde, korumali: false };
   }
@@ -318,6 +320,10 @@ export function GorevSayfasi() {
               </div>
             )}
             {yuklemeHatasi !== null && <p className="tc-prj-hata" role="alert">{yuklemeHatasi}</p>}
+            {g.apqpTeslimat !== null && (
+              <ApqpBelgesi g={g} yazar={ic.kanitEkler} bekliyor={komut.isPending}
+                kaydet={(govde) => { komut.mutate({ ad: 'apqp-kanit', govde }); }} />
+            )}
           </Kart>
         </div>
         <div className="tc-prj-gorev-kol">
@@ -366,5 +372,36 @@ export function GorevSayfasi() {
         />
       )}
     </div>
+  );
+}
+
+// 4205 D2: APQP satırına bağlı görevde belge no, revizyon ve risk notu (satır sarı yanar, kurtarma notu). Görevi işleyebilen yazar.
+function ApqpBelgesi({ g, yazar, bekliyor, kaydet }: {
+  g: GorevAyrintisiCevabi['gorev']; yazar: boolean; bekliyor: boolean;
+  kaydet: (govde: { kanitNo: string | null; kanitRev: string | null; riskNotu: string | null }) => void;
+}) {
+  const [no, noYaz] = useState(g.kanitNo ?? '');
+  const [rev, revYaz] = useState(g.kanitRev ?? '');
+  const [risk, riskYaz] = useState(g.riskNotu ?? '');
+  const degisti = no !== (g.kanitNo ?? '') || rev !== (g.kanitRev ?? '') || risk !== (g.riskNotu ?? '');
+  if (!yazar) {
+    return (
+      <dl className="tc-prj-bilgi" aria-label="APQP belgesi">
+        <dt>Belge no</dt><dd>{g.kanitNo === null ? '—' : `${g.kanitNo}${g.kanitRev === null ? '' : ` · Rev ${g.kanitRev}`}`}</dd>
+        {g.riskNotu !== null && <><dt>Risk</dt><dd>{g.riskNotu}</dd></>}
+      </dl>
+    );
+  }
+  return (
+    <form className="tc-form tc-prj-apqp-belge" aria-label="APQP belgesi"
+      onSubmit={(o) => { o.preventDefault(); kaydet({ kanitNo: bosIseNull(no), kanitRev: bosIseNull(rev), riskNotu: bosIseNull(risk) }); }}>
+      <Girdi etiket="Belge no" value={no} maxLength={60} onChange={(e) => { noYaz(e.target.value); }} />
+      <Girdi etiket="Revizyon" value={rev} maxLength={20} onChange={(e) => { revYaz(e.target.value); }} />
+      <div className="tc-form-tam">
+        <CokSatir etiket="Risk ve kurtarma notu" rows={2} value={risk} maxLength={500} ipucu="Yazılırsa APQP satırı sarı yanar."
+          onChange={(e) => { riskYaz(e.target.value); }} />
+      </div>
+      <div className="tc-form-tam tc-prj-gorunum"><Dugme type="submit" disabled={!degisti} yukleniyor={bekliyor}>Belgeyi kaydet</Dugme></div>
+    </form>
   );
 }

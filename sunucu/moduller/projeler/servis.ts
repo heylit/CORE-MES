@@ -12,7 +12,7 @@ import type {
   BitisBaglaGovdesi, GeriCevirGovdesi, GeriGonderGovdesi, Gorev, GorevAyrintisiCevabi, GorevIptalGovdesi, GorevKomutuGovdesi, GorevlerimCevabi, GorevlerimSatiri, GorevOlayi,
   Sablon, SablonEkleVerisi, SablonGuncelleVerisi, SablonListesiCevabi, SablonSecenekleriCevabi, GorevEkleVerisi, GorevGuncelleVerisi, GuncelStatu, KilometreTasi, KilometreTasiGuncelleVerisi, Proje, ProjeDurumu, ProjeGuncelleVerisi,
   ProjeListesiSuzgeci, ProjeOlusturVerisi, ProjeSiparisEkleGovdesi, ProjeSiparisKalemleriCevabi, ProjeYonetimiCevabi, SiparistenProjeVerisi, Statu, StatuKaydi, StatuListesiCevabi, StatuTonu,
-  StatuYazVerisi, TopluGorevIptalCevabi, TopluGorevIptalGovdesi, AdimEkleGovdesi, AdimIsaretleGovdesi, NotEkleGovdesi, KanitBaglaGovdesi, GorevKaniti,
+  StatuYazVerisi, TopluGorevIptalCevabi, TopluGorevIptalGovdesi, AdimEkleGovdesi, AdimIsaretleGovdesi, ApqpKanitVerisi, NotEkleGovdesi, KanitBaglaGovdesi, GorevKaniti,
 } from '#paylasilan/sozlesme/projeler.ts';
 import { PROJE_KODU_BICIMI } from '#paylasilan/sozlesme/projeler.ts';
 import { siparisListesiSorgusu } from '#paylasilan/sozlesme/siparisler.ts';
@@ -31,6 +31,7 @@ import {
   cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
+  APQP_BAGSIZ, APQP_SATIRI_GOREVLI, APQP_SATIRI_YOK, TESLIMAT_TANIMLARI, apqpTeslimatBilinir,
 } from './kurallar.ts';
 import type { GorevAtamasi, Isleyen, SablonAtamasi } from './kurallar.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
@@ -296,6 +297,7 @@ export const YONETIM_KISITLARI = {
   projeler_gorev_sablon_kalemi_kontrol_kisi: { ileti: 'Şablonda seçilen kontrol eden kişi bulunamadı.', alan: 'kalemler' },
   projeler_gorev_sablon_kalemi_yedek_rol: { ileti: 'Şablonda seçilen yedek kontrol eden rol bulunamadı.', alan: 'kalemler' },
   projeler_gorev_sablon_kalemi_yedek_kisi: { ileti: 'Şablonda seçilen yedek kontrol eden kişi bulunamadı.', alan: 'kalemler' },
+  projeler_gorev_apqp_tekil: { ileti: APQP_SATIRI_GOREVLI, alan: 'apqpTeslimat' },
 } as const;
 
 const tonu = (t: string | null): StatuTonu | null => t as StatuTonu | null;
@@ -317,11 +319,12 @@ const gorevCevir = (g: GorevSatiri, a: Adlar): Gorev => ({
   yedekKontrolKisiId: g.yedek_kontrol_kisi_id, yedekKontrolKisiAd: ad(a.kisiler, g.yedek_kontrol_kisi_id),
   yedekKontrolRolId: g.yedek_kontrol_rol_id, yedekKontrolRolAd: ad(a.roller, g.yedek_kontrol_rol_id),
   onaylandi: g.onaylandi, hazirlikMaddesi: g.hazirlik_maddesi, kanitZorunlu: g.kanit_zorunlu, kabulSon: g.kabul_son,
+  apqpTeslimat: g.apqp_teslimat, kanitNo: g.kanit_no, kanitRev: g.kanit_rev, riskNotu: g.risk_notu,
   adimToplam: a.adimlar.get(g.id)?.toplam ?? 0, adimYapilan: a.adimlar.get(g.id)?.yapilan ?? 0, surum: g.surum,
 });
 const gorevKisileri = (g: GorevSatiri): number[] =>
   [g.sorumlu_kisi_id, g.kontrol_kisi_id, g.yedek_kontrol_kisi_id].filter((x): x is number => x !== null);
-async function rolAdlari(db: Db): Promise<Map<number, string>> {
+export async function rolAdlari(db: Db): Promise<Map<number, string>> {
   return new Map((await rolListesi(db)).map((r) => [r.id, r.ad]));
 }
 
@@ -789,6 +792,16 @@ export async function adimSil(db: Db, kullanici: Kullanici, gorevId: number, adi
   return gorevAyrintisi(db, kullanici, gorevId);
 }
 
+// 4205 D2: APQP satırına bağlı görevde belge no, revizyon ve risk notunu görevi işleyebilen yazar (adım işaretleme kuralı).
+export async function apqpKanitYaz(db: Db, kullanici: Kullanici, gorevId: number, govde: ApqpKanitVerisi): Promise<GorevAyrintisiCevabi> {
+  const { g, k } = await icerigeHazirla(db, kullanici, gorevId);
+  if (g.apqp_teslimat === null) throw dogrulama(APQP_BAGSIZ);
+  const ret = icerikReddi(atamasi(g), k);
+  if (ret !== null) throw reddet(ret);
+  await sorgular.gorevApqpKanitYaz(db, gorevId, govde, k.kisiId);
+  return gorevAyrintisi(db, kullanici, gorevId);
+}
+
 // Not yalnız eklenir; görevi gören ve görev işlemlerinden biri olan yazar, görev kapalı olsa da.
 export const NOT_YAZAMAZ = 'Bu göreve not yazamazsın.';
 export async function notEkle(db: Db, kullanici: Kullanici, gorevId: number, govde: NotEkleGovdesi): Promise<GorevAyrintisiCevabi> {
@@ -919,13 +932,17 @@ async function sablonlariCevir(db: Db, satirlar: readonly SablonSatiri[]): Promi
         oncekiSira: k.onceki_kalem_id === null ? null : sira.get(k.onceki_kalem_id) ?? null,
         hazirlikMaddesi: k.hazirlik_maddesi as Sablon['kalemler'][number]['hazirlikMaddesi'], kontrolKosulu: k.kontrol_kosulu,
         adimlar: k.adimlar, kanitZorunlu: k.kanit_zorunlu, kabulGun: k.kabul_gun, emirTurleri: k.emir_turleri as Sablon['kalemler'][number]['emirTurleri'], operasyonTipleri: k.operasyon_tipleri,
+        apqpTeslimat: k.apqp_teslimat,
       })),
     };
   });
 }
 
 export async function sablonListesi(db: Db): Promise<SablonListesiCevabi> {
-  return { sablonlar: await sablonlariCevir(db, await sorgular.sablonlar(db, false)) };
+  return {
+    sablonlar: await sablonlariCevir(db, await sorgular.sablonlar(db, false)),
+    apqpSatirlari: TESLIMAT_TANIMLARI.map((t) => ({ anahtar: t.anahtar, faz: t.faz, ad: t.ad })),
+  };
 }
 
 export async function sablonSecenekleri(db: Db): Promise<SablonSecenekleriCevabi> {
@@ -960,7 +977,13 @@ async function kalemleriYaz(db: Db, sablonId: number, kalemler: SablonEkleVerisi
   }
 }
 
+// 4205 D2: kalemin APQP satırı bilinen teslimat anahtarı olmalı.
+function apqpSatirlariDenetle(kalemler: readonly { apqpTeslimat: string | null }[]): void {
+  if (kalemler.some((k) => k.apqpTeslimat !== null && !apqpTeslimatBilinir(k.apqpTeslimat))) throw dogrulama(APQP_SATIRI_YOK, 'kalemler');
+}
+
 export async function sablonEkle(db: Db, kisiId: number, g: SablonEkleVerisi): Promise<SablonListesiCevabi> {
+  apqpSatirlariDenetle(g.kalemler);
   await rolKisiDenetle(db, g.kalemler, 'kalemler');
   if (g.varsayilan) await sorgular.varsayilaniBirak(db, null, kisiId);
   const id = await kisitKorumali(SABLON_KISITLARI, () => sorgular.sablonEkle(db, g, kisiId));
@@ -971,6 +994,7 @@ export async function sablonEkle(db: Db, kisiId: number, g: SablonEkleVerisi): P
 // Kalemler yeniden yazılır; şablonu önceden uygulanmış projeler etkilenmez (uygulanan hâl projede donmuştur).
 export async function sablonDuzenle(db: Db, kisiId: number, id: number, g: SablonGuncelleVerisi): Promise<SablonListesiCevabi> {
   if (!(await sorgular.sablonVarMi(db, id))) throw bulunamadi(SABLON_YOK);
+  apqpSatirlariDenetle(g.kalemler);
   await rolKisiDenetle(db, g.kalemler, 'kalemler');
   if (g.varsayilan) await sorgular.varsayilaniBirak(db, id, kisiId);
   await kisitKorumali(SABLON_KISITLARI, () => surumluGuncelle({
@@ -1026,6 +1050,7 @@ export async function sablonUygula(
       yedekKontrolKisiId: k.yedek_kontrol_kisi_id, yedekKontrolRolId: k.yedek_kontrol_rol_id,
       kanitZorunlu: k.kanit_zorunlu,
       kabulSon: kabulSonu({ yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id }, k.kabul_gun, bugun),
+      apqpTeslimat: k.apqp_teslimat,
     }, kisiId));
     await sorgular.adimlariEkle(db, id, k.adimlar);
     gorevIdleri.set(k.id, id);
@@ -1045,7 +1070,7 @@ const kalemDonmus = (k: SablonKalemiSatiri): Record<string, unknown> => ({
   yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id, kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id,
   yedekKontrolKisiId: k.yedek_kontrol_kisi_id, yedekKontrolRolId: k.yedek_kontrol_rol_id, oncekiKalemId: k.onceki_kalem_id,
   hazirlikMaddesi: k.hazirlik_maddesi, kontrolKosulu: k.kontrol_kosulu, adimlar: k.adimlar, kanitZorunlu: k.kanit_zorunlu, kabulGun: k.kabul_gun,
-  emirTurleri: k.emir_turleri, operasyonTipleri: k.operasyon_tipleri,
+  emirTurleri: k.emir_turleri, operasyonTipleri: k.operasyon_tipleri, apqpTeslimat: k.apqp_teslimat,
 });
 
 export async function secilenSablon(db: Db, sablonId: number): Promise<SablonSatiri> {

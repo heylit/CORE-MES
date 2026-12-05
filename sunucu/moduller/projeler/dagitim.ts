@@ -54,6 +54,7 @@ export async function dagitimOnizleme(db: Db, projeId: number, sablonId: number 
       hazirlikAd: madde === null ? null : hedefler?.maddeler.get(madde)?.ad ?? madde,
       yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id, kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id,
       planBaslangic: t.planBaslangic, planBitis: t.planBitis, kanitZorunlu: k.kanit_zorunlu, adimlar: k.adimlar, kabulGun: k.kabul_gun,
+      apqpTeslimat: k.apqp_teslimat,
       dogacak: madde === null ? 1 : hedefler === null ? null : await dogacakSayisi(db, madde, hedefler, k.adimlar.length > 0, { emirTurleri: k.emir_turleri, operasyonTipleri: k.operasyon_tipleri }),
     });
   }
