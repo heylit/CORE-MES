@@ -792,6 +792,24 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     }
   });
 
+  test('PRJ-49 bildirim (4205 D6): APQP satırına bağlı açık görev proje görevi kademesindedir (son gün geçince kırmızı satır bildirilir); biten görev çıkar', async () => {
+    const p = await apqpliProje();
+    const c = await gonder(yonetici, `/projeler/${p}/gorevler`, {
+      kilometreTasiId: null, aciklama: null, planBaslangic: '2026-01-02', planBitis: '2026-01-05', oncekiGorevId: null, asama: null, ad: 'ORN- MSA çalışması',
+      sorumluKisiId: planlamaId, yapanRolId: null, kontrolKisiId: null, kontrolRolId: null, yedekKontrolKisiId: null, yedekKontrolRolId: null, kanitZorunlu: false,
+      apqpTeslimat: 'ppap-8',
+    });
+    assert.equal(c.statusCode, 200, c.body);
+    const id = (await apqp(p)).teslimatlar.find((t) => t.anahtar === 'ppap-8')?.gorev?.id;
+    assert.ok(id !== undefined, 'satıra bağlı görev');
+    const kademe = async () => (await projeGoreviKademeKayitlari(vt())).find((k) => k.kayit === `${String(id)}:2026-01-05`);
+    const k = await kademe();
+    assert.ok(k, 'APQP görevi kademede');
+    assert.deepEqual([k.sonGun, k.yapanlar], ['2026-01-05', [planlamaId]]);
+    await vt().sorgu("UPDATE projeler_gorev SET durum = 'bitti', gercek_baslangic = '2026-01-02', gercek_bitis = '2026-01-05', ilerleme = 100 WHERE id = $1", [id]);
+    assert.equal(await kademe(), undefined, 'biten görev kademeden çıkar');
+  });
+
   test('PRJ-48 gerçek bağ (4205 D5): iki revizyonlu PFMEA yayınında kanıt en yeni revizyon ve onun yayın günüdür', async () => {
     if (!ortam) throw new Error('Test veritabanı yok');
     const p = await apqpliProje();

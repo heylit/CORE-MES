@@ -464,7 +464,8 @@ describe('APQP satırdan görev (4205 D3)', () => {
     ac();
     fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
-    expect(await screen.findByText('ORN-P-001 Yayın Rev 3 · 12.11.2026; ORN-P-002 Yayın Rev 1 · 20.11.2026')).toBeTruthy();
+    expect(await screen.findByText('ORN-P-001 Yayın Rev 3 · 12.11.2026')).toBeTruthy();
+    expect(screen.getByText('ORN-P-002 Yayın Rev 1 · 20.11.2026')).toBeTruthy();
     cleanup();
     sunucuKur(OKUR, apqp({ teslimatlar: [t('ppap-6', 3, 'PFMEA', null, { ppapOge: 6, otomatikKanit: [] })] }));
     ac();

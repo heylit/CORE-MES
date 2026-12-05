@@ -40,11 +40,16 @@ const gerekmezGerekcesi = (a: ApqpCevabi, t: Teslimat): string | null =>
 
 // Kanıt: kaynaklı satırda modülün özeti; görevli satırda belge no ve revizyon (görevin yapanı yazar).
 // 4205 D5: otomatik kanıtlı satırda kaynaktaki son yayın; birden çok parçada parça koduyla.
-function otomatikMetni(t: Teslimat): string | null {
+// Çok parçada her parçanın yayını ayrı satırdadır (Arayüz 4205 D5): satır içinde parça kodu ortadan kırılmaz.
+function otomatikSatirlari(t: Teslimat): string[] | null {
   const k = t.otomatikKanit;
   if (k === null) return null;
-  if (k.length === 0) return 'Yayın yok';
-  return k.map((y) => `${k.length > 1 ? `${y.parcaKodu} ` : ''}Yayın Rev ${y.revizyon} · ${tarihMetni(y.tarih)}`).join('; ');
+  if (k.length === 0) return ['Yayın yok'];
+  return k.map((y) => `${k.length > 1 ? `${y.parcaKodu} ` : ''}Yayın Rev ${y.revizyon} · ${tarihMetni(y.tarih)}`);
+}
+function otomatikMetni(t: Teslimat): string | null {
+  const s = otomatikSatirlari(t);
+  return s !== null && s.length === 1 ? (s[0] ?? null) : null;
 }
 function kanitMetni(t: Teslimat): string | null {
   const g = t.gorev;
@@ -240,7 +245,8 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
       anahtar: 'kanit', baslik: 'Kanıt / belge no', kes: true, kartTamSatir: true,
       hucre: (t) => (
         <span className="tc-prj-apqp-kanit">
-          <span>{kanitMetni(t) ?? '—'}</span>
+          {(kanitMetni(t) !== null || (otomatikSatirlari(t)?.length ?? 0) < 2) && <span>{kanitMetni(t) ?? '—'}</span>}
+          {(otomatikSatirlari(t)?.length ?? 0) > 1 && otomatikSatirlari(t)?.map((x) => <span key={x}>{x}</span>)}
           {t.durum === 'gerekmez' && gerekmezGerekcesi(apqp, t) !== null && <span className="tc-prj-soluk">{`N/A: ${gerekmezGerekcesi(apqp, t) ?? ''}`}</span>}
           {t.gorev?.riskNotu != null && <span className="tc-prj-apqp-risk">{`Risk: ${t.gorev.riskNotu}`}</span>}
         </span>
