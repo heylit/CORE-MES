@@ -89,3 +89,20 @@ export function adayResimler(db: Db): Promise<{ resimId: number; malzemeNo: numb
     `SELECT id AS "resimId", malzeme_no AS "malzemeNo", merkez_belge_id AS "merkezBelgeId", ozet FROM kalite_merkezi_resim WHERE aktif AND tur = 'resim' ORDER BY malzeme_no, id DESC LIMIT 2000`,
   );
 }
+
+// 4206 D1a: resmin balonlarından en az birini isteyen numuneler, yeniden eskiye (örnek parçalar öğesi). Balon sayısı numunenin istediği
+// balonlardan bu resimde olanlardır.
+export interface ResimNumunesi {
+  id: number; uretimEmriId: number; opNo: number; neden: string; balonSayisi: number; parcaSayisi: number | null; karar: 'onay' | 'ret' | 'sapma' | null; istendi: string;
+}
+export function resimNumuneleri(db: Db, resimId: number, sinir: number): Promise<ResimNumunesi[]> {
+  return db.sorgu(
+    `SELECT n.id::int AS id, n.uretim_emri_id AS "uretimEmriId", n.op_no AS "opNo", n.neden,
+        (SELECT count(*)::int FROM kalite_merkezi_balon b WHERE b.resim_id = $1 AND b.id = ANY(n.balonlar)) AS "balonSayisi",
+        n.parca_sayisi AS "parcaSayisi", k.karar, ${zamanMetni('n.istendi')} AS istendi
+       FROM kalite_merkezi_numune n LEFT JOIN kalite_merkezi_numune_karari k ON k.numune_id = n.id
+      WHERE EXISTS (SELECT 1 FROM kalite_merkezi_balon b WHERE b.resim_id = $1 AND b.id = ANY(n.balonlar))
+      ORDER BY n.istendi DESC, n.id DESC LIMIT $2`,
+    [resimId, sinir],
+  );
+}

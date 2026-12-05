@@ -1,4 +1,4 @@
-import { Dugme, Girdi, Rozet, SayiKarti, Simge, Tablo, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Girdi, Rozet, SayiKarti, Simge, Tablo, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
 import { IkiGorunum, KompaktListe } from './KompaktListe.tsx';
 import type { KategoriOzeti, TakimhaneOzeti, TakimSatiri } from '#paylasilan/sozlesme/takimhane.ts';
 import {
@@ -111,7 +111,7 @@ export function KritikListe({ takimlar, ac, en = 3, toplam, tumu }: {
     .sort((a, b) => a.toplam - b.toplam || a.kod.localeCompare(b.kod, 'tr'));
   const liste = hepsi.slice(0, en);
   const say = toplam ?? hepsi.length;
-  if (liste.length === 0) return <p className="tc-tkm-bos">Eşiğin altında kalem yok.</p>;
+  if (liste.length === 0) return <DurumKutusu durum="bos" mesaj="Eşiğin altında kalem yok." />;
   return (
     <>
     <ul className="tc-tkm-kritik">

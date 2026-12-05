@@ -102,6 +102,9 @@ describe('D7 düzeltme gövdesi', () => {
     assert.match(hata(icerik(), { satirlar: [{ ref: 7002, kapat: true }, { ref: 7004, kapat: true }], yeniSatirlar: [] }), /en az bir açık satır/);
     assert.match(hata(icerik(), { satirlar: [{ ref: 7002, miktar: '10.0', fiyat: '10' }], yeniSatirlar: [] }), /Değişiklik yok/);
     assert.match(hata(icerik(), { satirlar: [{ ref: 7002, miktar: '0' }], yeniSatirlar: [] }), /miktar/);
+    // 4232: geçersiz yeni değer okunan değerle karşılaştırılırken hata atmaz, doğrulama iletisine düşer.
+    for (const miktar of ['1,5', '', 'abc']) assert.match(hata(icerik(), { satirlar: [{ ref: 7002, miktar }], yeniSatirlar: [] }), /miktar sıfırdan büyük/, miktar);
+    assert.match(hata(icerik(), { satirlar: [{ ref: 7002, fiyat: '1,5' }], yeniSatirlar: [] }), /birim fiyat geçersiz/);
     assert.match(hata(icerik({ arpCode: null }), { ...bos, tarih: '2026-11-05' }), /cari kodu/);
     const satirlar = cevap()['lines'] as Record<string, unknown>[];
     assert.match(hata(icerik({ lines: [...satirlar, { logicalRef: 7005, type: 2, quantity: 1, closed: false }] }), { ...bos, tarih: '2026-11-05' }), /malzeme ve hizmet dışında/);

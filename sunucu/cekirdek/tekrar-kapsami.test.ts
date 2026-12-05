@@ -28,7 +28,6 @@ const KORUMASIZ_BORC: readonly string[] = [
   'POST /finans/duzenli-odemeler/:id/guncelle',
   'POST /finans/firmalar/:id/aktif',
   'POST /finans/firmalar/:id/pasif',
-  'POST /finans/genel-gider-oranlari/ekle',
   'POST /finans/hesaplar/:id/aktif',
   'POST /finans/hesaplar/:id/guncelle',
   'POST /finans/hesaplar/:id/pasif',
