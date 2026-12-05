@@ -14,6 +14,7 @@ import {
   DURUM_ADI, GEREK_ADI, KAYNAK_ADI, NEDEN_ADI, NEDENLER, PSW_ADI, PSW_DURUMLARI, SEVIYE_ACIKLAMASI, SEVIYE_VARSAYILAN, ayracGruplari, dosyaBasligi,
   icerikYazilir,
 } from './ppap-kurallari.ts';
+import { OgeIcerigi } from './OgeIcerigi.tsx';
 import { usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, type PpapKomutu } from './veri.ts';
 import './ppap.css';
 
@@ -106,6 +107,7 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
         {o.guncelleyenAd && <div><dt>Son işaret</dt><dd>{o.guncelleyenAd}{o.guncelleme ? ` · ${trd(o.guncelleme)}` : ''}</dd></div>}
       </dl>
       {o.yol && <Link className="km-ppap-kaynak" to={o.yol}>Kaynağı aç</Link>}
+      <OgeIcerigi dosyaId={c.dosya.id} oge={o.oge} />
       <p className="km-ppap-not">
         {kaynakli ? 'Durum kaynağından okunur; elle yalnız "gerekmez" işaretlenir.' : 'Bu öğenin sistemde kaynağı yok: kanıtı açıklamaya yazıp işaretleyin.'}
       </p>
