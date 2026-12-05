@@ -30,6 +30,12 @@ describe('Proses yeterliliği (3848-5)', () => {
     expect([s[2]!.durum, s[2]!.ppk]).toEqual(['sinir-yok', null]);
   });
 
+  it('sınıf sırası CC, KK, SC, IC, kritik; sınıfsız en sonda (4207)', () => {
+    const s = yeterlilikKur(resim([balon(1), balon(2, { kritik: true }), balon(3, { sinif: 'IC' }), balon(4, { sinif: 'SC' }), balon(5, { sinif: 'KK' }),
+      balon(6, { sinif: 'CC' })]), [], { ppkEnAz: null, enAzOlcum: 3 });
+    expect(s.map((x) => [x.no, x.sinif])).toEqual([[6, 'CC'], [5, 'KK'], [4, 'SC'], [3, 'IC'], [2, 'Kritik'], [1, null]]);
+  });
+
   it('durum sırası: veri yok, veri az, kontrol dışı, eşik yok, yeterli/yetersiz; ölçümü gelmeyen balon veri yok', () => {
     const r = resim([balon(1), balon(2)]);
     expect(yeterlilikKur(r, [olcum(1)], { ppkEnAz: 0.3, enAzOlcum: 3 }).map((x) => x.durum)).toEqual(['yetersiz', 'veri-yok']);

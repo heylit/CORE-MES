@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { SinifRozeti } from './SinifRozeti.tsx';
 import { CokSatir, Dugme, Girdi, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
@@ -21,7 +22,7 @@ const BASKI_SINIFI = 'km-st-kp-baskida';
 const OLCUM_YOK = 'Ölçüm tanımlı değil';
 
 const satirMetni = (l: readonly string[]): string => l.join('; ');
-const sinifRozeti = (s: KontrolSatiri) => (s.sinif === null ? '—' : <Rozet ton={s.sinif === 'SC' ? 'uyari' : 'hata'}>{s.sinif}</Rozet>);
+const sinifRozeti = (s: KontrolSatiri) => (s.sinif === null ? '—' : <SinifRozeti sinif={s.sinif} />);
 const ONCELIK_TONU: Record<PfmeaOnceligi, RozetTonu> = { yuksek: 'hata', orta: 'uyari', dusuk: 'tamam' };
 const zincirMetni = (s: PlanSatiri): string => s.zincirler.map((z) => `Z${String(z)}`).join(', ');
 

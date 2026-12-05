@@ -56,6 +56,24 @@ describe('Karakteristik matrisi (3848-1)', () => {
     });
   });
 
+  it('4207 madde 2: sınıf seçimi Excel sınıflarıdır (CC, KK, SC, IC; boş standart); özet sınıf başına sayar, KK hata, IC bilgi tonundadır', async () => {
+    const r = resim({ balonlar: [balon(1, 1, { sinif: 'KK' }), balon(2, 2, { sinif: 'IC' }), balon(3, 3, { sinif: 'KK' })] });
+    kmAc('resimler?parca=7', MUHENDIS, {}, secenek(r));
+    const p = await ac();
+    expect(within(p).getByText(/\(KK 2, IC 1\)/)).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Hepsi (3)' }));
+    await waitFor(() => { expect(within(p).getAllByText('KK').length).toBeGreaterThan(0); });
+    expect(within(p).getAllByText('KK')[0]?.closest('.tc-rozet')?.className).toMatch(/tc-rozet-hata/);
+    expect(within(p).getAllByText('IC')[0]?.closest('.tc-rozet')?.className).toMatch(/tc-rozet-bilgi/);
+    // Rozet kısaltmanın anlamını fareyle başlıkta, ekran okuyucuya gizli metinde verir.
+    const kk = within(p).getAllByText('KK')[0]!.closest('.tc-rozet')!;
+    expect([kk.parentElement?.getAttribute('title'), kk.textContent]).toEqual(['KK · müşteri kritik', 'KK · müşteri kritik']);
+    fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
+    const secim = within(p).getByLabelText('Balon 2 sınıfı') as HTMLSelectElement;
+    expect([...secim.options].map((o) => o.textContent)).toEqual(['—', 'CC · emniyet', 'KK · müşteri kritik', 'SC · önemli', 'IC · iç önemli']);
+    expect(secim.value).toBe('IC');
+  });
+
   it('başka sekmeye geçip dönünce kaydedilmemiş taslak yerinde kalır (4087-1)', async () => {
     const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
     const p = await ac();
