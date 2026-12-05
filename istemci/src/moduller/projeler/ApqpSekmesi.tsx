@@ -230,7 +230,7 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
     { anahtar: 'yuzde', baslik: 'Tamam', hucre: (t) => (t.gorev === null ? '—' : `%${String(t.gorev.ilerleme)}`) },
     { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <IsikRozeti t={t} gun={gun} /> },
     {
-      anahtar: 'kanit', baslik: 'Kanıt / belge no', kes: true,
+      anahtar: 'kanit', baslik: 'Kanıt / belge no', kes: true, kartTamSatir: true,
       hucre: (t) => (
         <span className="tc-prj-apqp-kanit">
           <span>{kanitMetni(t) ?? '—'}</span>

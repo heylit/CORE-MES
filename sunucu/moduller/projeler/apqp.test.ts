@@ -748,9 +748,10 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.deepEqual(g.map((x) => [x.ad, x.plan_baslangic, x.plan_bitis]), [['ORN- PPAP dosyası', '2027-03-11', '2027-03-13'], ['ORN- Seri üretim hazırlığı', '2027-03-20', '2027-03-21']]);
     // APQP'si olmayan projede SOP dayanağı termin gibi sayar (proje bitişi; yoksa başlangıç ya da bugün).
     const apqpsiz = await projeAc();
+    await vt().sorgu("UPDATE projeler_proje SET baslangic = '2027-01-04', bitis = '2027-05-31' WHERE id = $1", [apqpsiz]);
     const on2 = await oku(planlama, `/projeler/${apqpsiz}/dagitim?sablonId=${String(sb?.id)}`);
     assert.equal(on2.statusCode, 200, on2.body);
-    assert.equal(on2.json<DagitimCevabi>().satirlar.length, 2);
+    assert.deepEqual(on2.json<DagitimCevabi>().satirlar.map((x) => [x.planBaslangic, x.planBitis]), [['2027-05-26', '2027-05-28'], ['2027-05-21', '2027-05-22']]);
     // Bilinmeyen dayanak şemada ve veritabanında reddedilir.
     assert.equal((await gonder(yonetici, '/projeler/sablonlar', { ad: 'ORN- yanlış', varsayilan: false, etkin: true,
       kalemler: [{ ad: 'ORN- x', dayanak: 'teslim', gun: 0, sureGun: 1 }] })).statusCode, 400);

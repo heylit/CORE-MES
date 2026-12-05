@@ -40,6 +40,8 @@ const yerlestir = (e: Eksen, bas: string, bit: string = bas) => (el: HTMLElement
   el.style.setProperty('--sol', `${x(e, bas).toFixed(1)}px`);
   el.style.setProperty('--en', `${Math.max(e.en, x(e, bit) - x(e, bas) + e.en).toFixed(1)}px`);
 };
+// Etiketin ortası (px) verilir: yerleşim margin-left en/2 ve translateX(-50%) ile ortalar, --sol ortadan yarım gün geridedir.
+const ortala = (e: Eksen, orta: number) => (el: HTMLElement | null) => { el?.style.setProperty('--sol', `${(orta - e.en / 2).toFixed(1)}px`); };
 const doldur = (oran: number) => (el: HTMLElement | null) => { el?.style.setProperty('--oran', String(Math.min(1, Math.max(0, oran / 100)))); };
 const yuzde = (oran: number) => (el: HTMLElement | null) => { el?.style.setProperty('--oran', String(Math.min(1, Math.max(0, oran)))); };
 
@@ -269,6 +271,31 @@ function ilkIsaret(fazlar: GanttFazi[]): string | null {
 
 interface Ok { d: string; uc: string; kritik: boolean }
 
+// Eksen etiketinin yaklaşık yarı eni (px): yazı başına ~7 px, iki yanda dolgu. Ölçmeden yerleşir (çizimden önce bilinir).
+const yariEn = (metin: string): number => metin.length * 3.6 + 8;
+interface SopEtiketi { gun: string; metin: string; orta: number; yari: number }
+// Yakın SOP ve PPAP etiketleri tek etikette, bugüne yakın olanlar bugün etiketinde yazılır; etiketler üst üste binmez.
+function sopYerlesimi(isaretler: readonly Isaret[], e: Eksen, bugunOrta: number): { sopEtiketleri: SopEtiketi[]; bugunEki: string } {
+  const sirali = [...isaretler].sort((a, b) => a.gun.localeCompare(b.gun));
+  const gruplar: SopEtiketi[] = [];
+  for (const i of sirali) {
+    const metin = `${i.ad} ${kisa(i.gun)}`;
+    const orta = x(e, i.gun) + e.en / 2;
+    const son = gruplar.at(-1);
+    if (son !== undefined && orta - yariEn(metin) < son.orta + son.yari + 4) {
+      son.metin = `${son.metin} · ${metin}`;
+      son.yari = yariEn(son.metin);
+    } else {
+      gruplar.push({ gun: i.gun, metin, orta, yari: yariEn(metin) });
+    }
+  }
+  const bugune = gruplar.filter((g) => Math.abs(g.orta - bugunOrta) < g.yari + BUGUN_YAZISI + 4);
+  return {
+    sopEtiketleri: gruplar.filter((g) => !bugune.includes(g)),
+    bugunEki: bugune.map((g) => ` · ${g.metin}`).join(''),
+  };
+}
+
 function GanttGovdesi({ v, e, bugun, isaretler, kapali, ac, suzgec, kaydirici, ilkIsaret: erken }: {
   v: GanttFazi[]; e: Eksen; bugun: string; isaretler: readonly Isaret[]; kapali: ReadonlySet<string>; ac: (ad: string) => void; suzgec: Suzgec;
   kaydirici: MutableRefObject<HTMLDivElement | null>; ilkIsaret: string | null;
@@ -279,7 +306,20 @@ function GanttGovdesi({ v, e, bugun, isaretler, kapali, ac, suzgec, kaydirici, i
   const aylar = ayIsaretleri(e.bas, e.gun, e.en / 24).filter((a, i) => i > 0 || a.en >= AY_YAZISI);
   // Hafta yazısı yalnız haftalar arası yazıya yetiyorsa (Ay ölçeğinde yazılmaz) ve kutusu bugün etiketine değmiyorsa yazılır; çizgisi kalır.
   const bugunOrta = x(e, bugun) + e.en / 2;
-  const haftaYazilari = 7 * e.en < HAFTA_YAZISI ? [] : haftalar.filter((h) => x(e, h) + HAFTA_YAZISI <= bugunOrta - BUGUN_YAZISI || x(e, h) >= bugunOrta + BUGUN_YAZISI);
+  // 4205 D4: SOP/PPAP etiketleri bugün etiketinin satırında; birbirine yakınsa tek etikette birleşir, bugüne yakınsa bugün etiketine eklenir.
+  const { sopEtiketleri, bugunEki } = sopYerlesimi(isaretler, e, bugunOrta);
+  const bugunMetni = `Bugün ${kisa(bugun)}${bugunEki}`;
+  const bugunYari = Math.max(BUGUN_YAZISI, yariEn(bugunMetni));
+  // Arayüz tur 2: etiket eksenin içinde kalır; kenara yakın günde ortası içeri kayar (çizgi yerinde kalır).
+  const toplam = e.gun * e.en;
+  const icerde = (orta: number, yari: number): number => Math.min(Math.max(orta, yari), Math.max(yari, toplam - yari));
+  const bugunEtiketi = icerde(bugunOrta, bugunYari);
+  const sopIcerde = sopEtiketleri.map((t) => ({ ...t, orta: icerde(t.orta, t.yari) }));
+  const bos = (sol: number, sag: number) => sag <= bugunEtiketi - bugunYari || sol >= bugunEtiketi + bugunYari;
+  const haftaYazilari = 7 * e.en < HAFTA_YAZISI ? [] : haftalar.filter((h) => {
+    const sol = x(e, h), sag = sol + HAFTA_YAZISI;
+    return bos(sol, sag) && sopIcerde.every((t) => sag <= t.orta - t.yari || sol >= t.orta + t.yari);
+  });
   const icerik = useRef<HTMLDivElement | null>(null);
   const [oklar, oklarYaz] = useState<readonly Ok[]>([]);
   const kayan = useRef(false);
@@ -327,8 +367,8 @@ function GanttGovdesi({ v, e, bugun, isaretler, kapali, ac, suzgec, kaydirici, i
             <div className="tc-apqp-g-zaman" role="columnheader">
               {aylar.map((a) => <span key={a.tarih} className="tc-apqp-g-ay" ref={yerlestir(e, a.tarih)}>{AY_ADI[Number(a.tarih.slice(5, 7)) - 1]} {a.tarih.slice(0, 4)}</span>)}
               {haftaYazilari.map((h) => <span key={h} className="tc-apqp-g-hafta" ref={yerlestir(e, h)}>{kisa(h)}</span>)}
-              {isaretler.map((i) => <span key={i.ad} className="tc-apqp-g-sop-et" data-tur={i.ad} ref={yerlestir(e, i.gun)}>{`${i.ad} ${kisa(i.gun)}`}</span>)}
-              <span className="tc-apqp-g-bugun-et" ref={yerlestir(e, bugun)}>{`Bugün ${kisa(bugun)}`}</span>
+              {sopIcerde.map((t) => <span key={t.metin} className="tc-apqp-g-sop-et" ref={ortala(e, t.orta)}>{t.metin}</span>)}
+              <span className="tc-apqp-g-bugun-et" ref={ortala(e, bugunEtiketi)}>{bugunMetni}</span>
             </div>
           </div>
           {v.map((f) => {

@@ -155,11 +155,32 @@ describe('APQP Gantt (3976 a)', () => {
     expect(within(screen.getByRole('list', { name: 'Açıklama' })).getByText('SOP ve PPAP sunumu')).toBeTruthy();
     // Eksen mart ayını kapsar (görev kasımda bitse de).
     expect(within(tablo).getByText('Mart 2027')).toBeTruthy();
+    // Arayüz D4-2: bir gün arayla SOP ve PPAP tek etikette; bugüne yakın etiket bugün etiketine eklenir (üst üste binmez).
+    cleanup();
+    const yakin: ApqpCevabi = { ...APQP, apqp: APQP.apqp === null ? null : { ...APQP.apqp, sopTarihi: '2027-03-17', ppapSunumTarihi: '2027-03-16' } };
+    render(<ApqpGantt apqp={yakin} bugun="2026-11-30" yonetim={yonetim([gorev(1, 'Müşteri istekleri', 'Faz 1 · Planlama', '2026-11-09', '2026-11-10')])} />);
+    const t2 = screen.getByRole('table', { name: 'APQP zaman çizelgesi' });
+    expect(t2.querySelectorAll('.tc-apqp-g-sop-et')).toHaveLength(1);
+    expect(within(t2).getByText('PPAP 16.03 · SOP 17.03')).toBeTruthy();
+    cleanup();
+    const bugune: ApqpCevabi = { ...APQP, apqp: APQP.apqp === null ? null : { ...APQP.apqp, sopTarihi: '2026-12-01', ppapSunumTarihi: null } };
+    render(<ApqpGantt apqp={bugune} bugun="2026-11-30" yonetim={yonetim([gorev(1, 'Müşteri istekleri', 'Faz 1 · Planlama', '2026-11-09', '2026-11-10')])} />);
+    const t3 = screen.getByRole('table', { name: 'APQP zaman çizelgesi' });
+    expect(t3.querySelectorAll('.tc-apqp-g-sop-et')).toHaveLength(0);
+    expect(within(t3).getByText('Bugün 30.11 · SOP 01.12')).toBeTruthy();
     cleanup();
     render(<ApqpGantt apqp={APQP} bugun="2026-11-30" yonetim={yonetim([gorev(1, 'Müşteri istekleri', 'Faz 1 · Planlama', '2026-11-09', '2026-11-10')])} />);
     expect(screen.getByText('Plan bitiş')).toBeTruthy();
     expect(screen.queryByText('PPAP sunumu')).toBeNull();
     expect(screen.queryByText('SOP ve PPAP sunumu')).toBeNull();
+  });
+
+  it('Arayüz 4205 tur 2: eksenin başındaki bugün etiketi içeri kayar, soldan kesilmez', () => {
+    render(<ApqpGantt apqp={{ ...APQP, kapilar: [] }} bugun="2026-11-27" yonetim={yonetim([gorev(1, 'Müşteri istekleri', 'Faz 1 · Planlama', '2026-11-30', '2026-12-10')])} />);
+    const et = screen.getByRole('table', { name: 'APQP zaman çizelgesi' }).querySelector<HTMLElement>('.tc-apqp-g-bugun-et');
+    // Etiketin ortası en az yarı eni kadar içeride: --sol (ortanın yarım gün gerisi) sıfırdan büyük.
+    // Hafta ölçeğinde gün 9 px; bugün etiketinin yarı eni 48 px: orta >= 48, --sol >= 43,5.
+    expect(Number.parseFloat(et?.style.getPropertyValue('--sol') ?? '')).toBeGreaterThanOrEqual(43.5);
   });
 });
 

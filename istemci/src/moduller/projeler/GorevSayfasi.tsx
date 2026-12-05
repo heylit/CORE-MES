@@ -207,7 +207,19 @@ export function GorevSayfasi() {
         </div>
       )}
       {izin.bitirebilir && kanitEksik && <p className="tc-prj-soluk" role="note">Bu görev kanıt ister: bitirmeden önce fotoğraf ya da PDF ekle.</p>}
-      {izin.bitirebilir && belgeEksik && <p className="tc-prj-soluk" role="note">Bu görev bir APQP satırını kapatır: bitirmeden önce APQP belgesinin numarasını yaz.</p>}
+      {izin.bitirebilir && belgeEksik && (
+        <p className="tc-prj-soluk" role="note">
+          Bu görev bir APQP satırını kapatır: bitirmeden önce APQP belgesinin numarasını yaz.
+          {/* Arayüz 4205 D3-3: form nedenden uzakta (360'ta ~690 px); bağlantı forma kaydırır ve odaklar. */}
+          {ic.kanitEkler && (
+            <> <button type="button" className="tc-prj-baglanti" onClick={() => {
+              const el = document.querySelector<HTMLInputElement>(`input[name="${BELGE_NO_KIMLIGI}"]`);
+              el?.scrollIntoView({ block: 'center' });
+              el?.focus();
+            }}>Belge no yaz</button></>
+          )}
+        </p>
+      )}
       {g.durum === 'kontrolde' && !izin.onaylayabilir && (
         <p className="tc-prj-soluk">Kontrol edenin onayını bekliyor. İşi yapan kendi işini onaylayamaz.</p>
       )}
@@ -379,6 +391,7 @@ export function GorevSayfasi() {
 }
 
 // 4205 D2: APQP satırına bağlı görevde belge no, revizyon ve risk notu (satır sarı yanar, kurtarma notu). Görevi işleyebilen yazar.
+const BELGE_NO_KIMLIGI = 'apqp-belge-no';
 function ApqpBelgesi({ g, yazar, bekliyor, kaydet }: {
   g: GorevAyrintisiCevabi['gorev']; yazar: boolean; bekliyor: boolean;
   kaydet: (govde: { kanitNo: string | null; kanitRev: string | null; riskNotu: string | null }) => void;
@@ -398,7 +411,7 @@ function ApqpBelgesi({ g, yazar, bekliyor, kaydet }: {
   return (
     <form className="tc-form tc-prj-apqp-belge" aria-label="APQP belgesi"
       onSubmit={(o) => { o.preventDefault(); kaydet({ kanitNo: bosIseNull(no), kanitRev: bosIseNull(rev), riskNotu: bosIseNull(risk) }); }}>
-      <Girdi etiket="Belge no" value={no} maxLength={60} onChange={(e) => { noYaz(e.target.value); }} />
+      <Girdi name={BELGE_NO_KIMLIGI} etiket="Belge no" value={no} maxLength={60} onChange={(e) => { noYaz(e.target.value); }} />
       <Girdi etiket="Revizyon" value={rev} maxLength={20} onChange={(e) => { revYaz(e.target.value); }} />
       <div className="tc-form-tam">
         <CokSatir etiket="Risk ve kurtarma notu" rows={2} value={risk} maxLength={500} ipucu="Yazılırsa APQP satırı sarı yanar."

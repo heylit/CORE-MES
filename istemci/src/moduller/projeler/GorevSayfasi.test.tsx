@@ -205,6 +205,10 @@ describe('4205 D2 APQP belgesi', () => {
     const bitti = await screen.findByRole('button', { name: 'Bitti, kontrole gönder' });
     expect((bitti as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/bitirmeden önce APQP belgesinin numarasını yaz/)).toBeTruthy();
+    // Arayüz 4205 D3-3: nedendeki bağlantı belge no alanına odaklar.
+    Element.prototype.scrollIntoView = vi.fn();
+    fireEvent.click(screen.getByRole('button', { name: 'Belge no yaz' }));
+    expect(document.activeElement).toBe(screen.getByLabelText(/^Belge no/));
     cleanup();
     sunucuKur(ayrinti(gorev({ apqpTeslimat: 'ppap-6', kanitNo: 'ORN-BLG-1' })));
     ac();
