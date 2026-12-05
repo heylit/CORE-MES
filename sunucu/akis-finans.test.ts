@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { after, before, describe, mock, test } from 'node:test';
+import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from './cekirdek/test-vt.ts';
 import type { TestVeritabani } from './cekirdek/test-vt.ts';
@@ -12,7 +12,8 @@ import { uygulamaSecenekleri } from './uygulama-secenekleri.ts';
 
 // Uçtan uca finans akışları (4230): D1 satış faturası > tahsilat > belge kapanır, alacak ve gecikmiş tahsilat sıfıra iner; D2 kısmi
 // tahsilat belgeyi açık bırakır, kalan vadesiyle gecikmişte görünür, vadesi gelmemiş belge gecikmişe girmez; kalanı aşan dağıtım reddedilir.
-// Gerçek kablolama, göçün verdiği rollerle (muhasebe yazar, müdür okur). Saat sahte: an tesisin sabit bir günüdür, vade ona göre geçmiş
+// Gerçek kablolama, göçün verdiği rollerle (muhasebe yazar, müdür okur). Saat her testin içinde sahte (t.mock; before kancasında
+// sabitlemek CI'daki Node 24'te alt testleri iptal ettirdi): an tesisin sabit bir günüdür, vade ona göre geçmiş
 // ya da gelecek; koşu saatinden bağımsız. Veriler ORN- örnektir.
 // akis-modulleri: finans, musteri-tedarikci
 const PAROLA = 'dogru-parola-1';
@@ -82,7 +83,6 @@ describe('akış D (4230): fatura, tahsilat ve vade uçtan uca, gerçek PostgreS
   };
 
   before(async () => {
-    mock.timers.enable({ apis: ['Date'], now: AN });
     ortam = await testVeritabaniKur('akisfinans');
     app = await uygulamaKur(uygulamaSecenekleri(ortam.vt, ortam.ayar));
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yonetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -97,10 +97,10 @@ describe('akış D (4230): fatura, tahsilat ve vade uçtan uca, gerçek PostgreS
   after(async () => {
     await app?.close();
     await ortam?.kaldir();
-    mock.timers.reset();
   });
 
-  test('D1 fatura > tahsilat > bakiye sıfır: vadesi geçmiş satış faturası gecikmişte görünür; tam tahsilatla kapanır, alacak ve gecikmiş sıfıra iner, para hesaba girer', async () => {
+  test('D1 fatura > tahsilat > bakiye sıfır: vadesi geçmiş satış faturası gecikmişte görünür; tam tahsilatla kapanır, alacak ve gecikmiş sıfıra iner, para hesaba girer', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: AN });
     const f = await fatura(1000, GECMIS_VADE);
     assert.deepEqual([f.toplam, f.durum], ['1200.00', 'acik'], 'KDV dahil toplam');
     assert.deepEqual(await belge(f.id), ['acik', '1200.00', GECMIS_VADE]);
@@ -122,7 +122,8 @@ describe('akış D (4230): fatura, tahsilat ve vade uçtan uca, gerçek PostgreS
     assert.equal(await bakiye(), '1200.00', 'reddedilenler hesaba girmez');
   });
 
-  test('D2 kısmi ödeme ve vade: kısmi tahsilat belgeyi açık bırakır, kalan vadesiyle gecikmişte; vadesi gelmemiş belge gecikmişe girmez; kalanı aşan dağıtım reddedilir', async () => {
+  test('D2 kısmi ödeme ve vade: kısmi tahsilat belgeyi açık bırakır, kalan vadesiyle gecikmişte; vadesi gelmemiş belge gecikmişe girmez; kalanı aşan dağıtım reddedilir', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: AN });
     const once = await bakiye();
     const gecmis = await fatura(1000, GECMIS_VADE);
     const gelecek = await fatura(500, GELECEK_VADE);
