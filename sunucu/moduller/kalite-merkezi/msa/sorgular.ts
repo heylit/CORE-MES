@@ -48,3 +48,14 @@ export async function calismaKaldir(db: Db, id: number, surum: number, kisiId: n
   );
   return r !== null;
 }
+
+// 4205 (APQP kanıtı): parçanın etkin resimlerindeki etkin çalışma sayısı ve son güncelleme; çalışma yoksa null.
+export async function parcaMsaOzeti(db: Db, malzemeNo: number): Promise<{ calisma: number; son: string } | null> {
+  const r = await db.tek<{ calisma: number; son: string | null }>(
+    `SELECT count(*)::int AS calisma, ${zamanMetni('max(c.guncellendi)')} AS son
+       FROM kalite_merkezi_msa_calismasi c JOIN kalite_merkezi_resim r ON r.id = c.resim_id
+      WHERE r.malzeme_no = $1 AND r.aktif AND c.aktif`,
+    [malzemeNo],
+  );
+  return r === null || r.calisma === 0 || r.son === null ? null : { calisma: r.calisma, son: r.son };
+}
