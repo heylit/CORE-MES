@@ -5,6 +5,7 @@ import { Menu, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { sinifTonu } from './kontrol-plani.ts';
 import { pfmeaYaz } from './PfmeaFormu.tsx';
 import {
   AKSIYON_DURUMU, AKSIYON_TURU, AP, IS_OGESI_TURU, MATRIS_GRUPLARI, PUAN_ALANLARI, UYARI_METNI, grupDegistir, hucreYaz, listeKur, pfmeaSuz, pfmeaUyarilari,
@@ -179,7 +180,7 @@ export function PfmeaMatrisi({ parca, veri, pfmea, yazabilir, duzenle, ekle, sil
         {s.islev ?? <span className="tc-proses-pf-bos">—</span>}
         {s.balonNo !== null && (
           <small className="tc-proses-pf-ikincil">Karakteristik {s.balonNo}{b === null ? '' : ` · ${b.nominal}`}
-            {b?.sinif != null && <> <Rozet ton={b.sinif === 'CC' ? 'hata' : 'uyari'} gorunum="cizgi">{b.sinif}</Rozet></>}
+            {b?.sinif != null && <> <Rozet ton={sinifTonu(b.sinif)} gorunum="cizgi">{b.sinif}</Rozet></>}
           </small>
         )}
       </>

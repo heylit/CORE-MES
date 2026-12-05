@@ -149,7 +149,7 @@
 .km-np-eski { display: grid; gap: var(--b-2); }
 
 
-/* 3848-1 karakteristik matrisi: düzenleme seçimi "CC · kritik" sığacak genişlikte; baskı yalnız matrisi açık zeminde basar. */
+/* 3848-1 karakteristik matrisi: düzenleme seçimi "KK · müşteri kritik" sığacak genişlikte; baskı yalnız matrisi açık zeminde basar. */
 .km-st-matris-secim { min-inline-size: calc(var(--b-6) * 3); }
 .km-st-matris-baski { display: none; }
 @media print {

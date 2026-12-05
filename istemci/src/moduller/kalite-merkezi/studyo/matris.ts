@@ -51,6 +51,12 @@ export function matrisSuz(m: Matris, s: MatrisSuzgeci): MatrisSatiri[] {
 }
 
 // Düzenleme taslağı balon numarasıyla tutulur; kayıtlı hâlden farkı yoksa kaydetme kapalıdır.
+// 4207 madde 2: CC emniyet, KK müşteri kritik, SC önemli, IC iç önemli; boş standart.
+export const SINIF_LISTESI: readonly KmKarakteristikSinifi[] = ['CC', 'KK', 'SC', 'IC'];
+export const SINIF_BASLIKLARI: Readonly<Record<KmKarakteristikSinifi, string>> = { CC: 'emniyet', KK: 'müşteri kritik', SC: 'önemli', IC: 'iç önemli' };
+export const sinifBasligi = (s: string): string | null => (ozelSinifMi(s) ? SINIF_BASLIKLARI[s as KmKarakteristikSinifi] : null);
+export const ozelSinifMi = (s: string | null): boolean => s !== null && (SINIF_LISTESI as readonly string[]).includes(s);
+
 export interface KarakteristikTaslagi { no: number; sinif: KmKarakteristikSinifi | null; olusturanOperasyonId: number | null }
 export const taslakKur = (resim: KmResim): KarakteristikTaslagi[] =>
   [...resim.balonlar].sort((a, b) => a.no - b.no).map((b) => ({ no: b.no, sinif: b.sinif ?? null, olusturanOperasyonId: b.olusturanOperasyonId ?? null }));
