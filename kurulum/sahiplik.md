@@ -1,4 +1,4 @@
-Kavram sahipligi; kurulum/proje-talimati.md'nin parcasidir (ayni oncelik ve kilit). Sahiplik, sema ya da baska module dokunan iste okunur.
+Kavram sahipligi; COREMES-DEVIR kurulum/proje-talimati.md'nin parcasidir (ayni oncelik ve kilit). Sahiplik, sema ya da baska module dokunan iste okunur.
 
 SAHIPLIK (Asama 2 sahiplik kararlari OS1-OS10 dahil)
 Kavram, sahip modul, tablo ve zorunlu bag listesi `araclar/sahiplik.test.ts`'tedir; burada tabloya dokulemeyen notlar durur. Baglama (yabanci anahtar, kopyalarin kaldirilmasi) Asama 2'dedir; o zamana kadar veri yerinde kalir.
