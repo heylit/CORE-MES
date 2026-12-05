@@ -308,13 +308,15 @@ export const emrinStatusuzSarfi = async (db: Db, uretimEmriId: number, malzemeId
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_statu_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [uretimEmriId, malzemeId]))!;
 // Terminal hurdasının geri alınmamış fire çıkışları (en yenisi önce): hurda geri alınınca bunlar geri alınır. Fason fire'ı başka konumdadır.
-export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, malzemeId: number, konumId: number, aciklamaOnEki: string): Promise<{ id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }[]> =>
+// Yalnız aynı adımın (iş emri) çıkışları: başka adımın hurdası geri alınmaz (4231).
+export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, isEmriId: number | null, malzemeId: number, konumId: number, aciklamaOnEki: string): Promise<{ id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }[]> =>
   db.sorgu(
     `SELECT h.id, h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId", h.kaynak_statu_id AS "statuId",
             COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu" FROM stok_hareketi h
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = $3 AND starts_with(h.aciklama, $4)
+        AND h.is_emri_id IS NOT DISTINCT FROM $5
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-      ORDER BY h.id DESC`, [uretimEmriId, malzemeId, konumId, aciklamaOnEki]);
+      ORDER BY h.id DESC`, [uretimEmriId, malzemeId, konumId, aciklamaOnEki, isEmriId]);
 
 /* ---------------- Statülü malzemenin emre ayrılması (rezerve) ---------------- */
 
