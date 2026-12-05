@@ -229,23 +229,21 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     assert.deepEqual(izler.map((x) => [x.kod, x.kisi_id, x.yol]), [[ret.govde.kod, kisiId.get('mudur'), '/adimli-emirler/:id/kapat']]);
     assert.equal(await toplam(S.mm), mmAra, 'ret stoğa yazmaz');
 
-    // Bilinen kusur (4230 bulgusu, sabitlenmiş): elle sarf edilen emirde hurda sayımı sağlam sayımın aldığı mahsubu almaz ve girdiyi
-    // istasyonda ikinci kez arar; 2 hurda "2 eksik" diye reddedilir. Düzelince bu satır kırılır; hurda kabul edilir ve aşağıdaki hurda
-    // toplamı 2 olur (beklenen davranış: 8 sağlam + 2 hurda = sarf edilen 10).
+    // 4231 (2522 a): elle sarf edilen emirde hurda da sağlam gibi elle verilenden mahsup edilir; 8 sağlam + 2 hurda = sarf edilen 10.
     const pkg2 = `tmi-ie-${ie[1]}`;
     for (const [tur, satir] of [['events', { cid: 'a2-1-bas', pkgId: pkg2, state: 'running', machine: S.ist[1]?.kod, refakatPartisiId: kart }],
       ['counts', { cid: 'a2-1-say', pkgId: pkg2, kind: 'good', delta: SAGLAM, machine: S.ist[1]?.kod }]] as const) {
       assert.deepEqual(tamam(await terminal('operator', tur, satir)).reddedilen, [], satir.cid);
     }
     const hurdaReddi = tamam(await terminal('operator', 'counts', { cid: 'a2-1-hurda', pkgId: pkg2, kind: 'scrap', delta: ADET - SAGLAM, reason: S.hurdaKodu, machine: S.ist[1]?.kod })).reddedilen;
-    assert.deepEqual(hurdaReddi.map((x) => x.ileti), ['Önceki adımın parçası (HM-ORN-00001) bu istasyonda yetmiyor; 2 eksik. Parçayı bu istasyona teslim ettirin.']);
+    assert.deepEqual(hurdaReddi.map((x) => x.ileti), [], 'hurda kabul edilir');
     tamam(await yaz('kalite', `/kalite-merkezi/ilk-parca/${emir}/karar`, { karar: 'onay', isEmriId: ie[1] }));
     assert.deepEqual(tamam(await terminal('operator', 'events', { cid: 'a2-1-bit', pkgId: pkg2, state: 'done', machine: S.ist[1]?.kod })).reddedilen, [], 'a2-1-bit');
     const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
     assert.equal(em.durum, 'bitti');
     assert.deepEqual([...em.isEmirleri].sort((x, y) => x.sira - y.sira).map((x) => [x.opNo, x.durum, x.saglamAdet]), [[10, 'tamam', ADET], [20, 'tamam', SAGLAM]]);
     const hurda = await vt().tek<{ n: string }>("SELECT COALESCE(sum(adet), 0)::text AS n FROM uretim_sayimi WHERE emir_id = $1 AND tur = 'hurda'", [emir]);
-    assert.equal(Number(hurda?.n), 0, 'bilinen kusur: reddedilen hurda emre yazılmaz (düzelince ADET - SAGLAM)');
+    assert.equal(Number(hurda?.n), ADET - SAGLAM, 'hurda emre yazılır');
     assert.deepEqual(await mamulPartileri(emir), [SAGLAM], 'stoğa yalnız sağlam girer');
     assert.deepEqual([await toplam(S.hm), await toplam(S.mm)], [hmOnce - ADET, mmOnce + SAGLAM], 'hammadde sarf kadar düşer, mamul sağlam kadar artar');
   });
