@@ -1207,8 +1207,10 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
       uretimEmriId: g.uretimEmriId, isEmriId: g.isEmriId, kisiId: g.kisiId, konumId, malzemeId: p.malzemeId, aciklama: `${HURDA_ACIKLAMASI} · emir ${emir.emirNo} · OP ${String(bilgi.opNo)}`,
       kart: refakat, uyarilar,
     };
-    const miktar = birikimliMiktar(fark > 0n ? fark : -fark, onceki, p.miktar, p.bolen, p.oran);
-    if (miktar === 0n) continue;
+    const tam = birikimliMiktar(fark > 0n ? fark : -fark, onceki, p.miktar, p.bolen, p.oran);
+    // Geri almada da aynı aralığın mahsubu düşülür: mahsup edilen pay için fire çıkışı yazılmamıştır, geri verilecek hammadde yoktur.
+    const miktar = tam - await hurdaElleMahsubuOku(db, g, p, tam, onceki);
+    if (miktar <= 0n) continue;
     await korumali(async () => {
       if (fark > 0n) await hurdaHmDus(db, y, miktar, [...new Set(p.statuler)]);
       else await hurdaHmGeriAl(db, y, miktar);
@@ -1217,6 +1219,20 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   return { uyari: uyarilar.size === 0 ? null : [...uyarilar].join(' ') };
 }
 
+// 4231 (2522 a): emre elle sarf edilen hammadde zincirin dışındadır ve bir kez düşer; hurdaya giden parçanın payı da sağlam sayımdaki
+// gibi elle verilenden mahsup edilir. Elle verilen emrin sonuna sayılır: adımın bu sayımdan önceki sağlam ve hurda payı (taşınanın
+// birikimlisi) ihtiyacı aştığı kadar mahsup (tasinanMahsubu). Geri almada aynı aralığın mahsubu düşülür. Elle sarf yoksa 0; davranış değişmez.
+async function hurdaElleMahsubuOku(
+  db: Db, g: HurdaSayimiYansimasi, p: { malzemeId: number; miktar: string; bolen?: number; oran?: GelenOrani }, istenen: bigint, oncekiHurda: bigint,
+): Promise<bigint> {
+  if (g.isEmriId === null) return 0n;
+  const elle = binde((await sorgular.emrinStatusuzSarfi(db, g.uretimEmriId, p.malzemeId)).elle);
+  if (elle <= 0n) return 0n;
+  const ihtiyac = ihtiyacToplami(((await emirMalzemeIhtiyaci(db, g.uretimEmriId)) ?? []).map((m) => ({ malzemeId: m.malzemeNo, brut: m.brut }))).get(p.malzemeId) ?? null;
+  const saglam = await oncekiSayilan(db, g.uretimEmriId, g.isEmriId, 'saglam', 0n);
+  const oncekiTasinan = birikimliMiktar(saglam + oncekiHurda, 0n, p.miktar, p.bolen, p.oran);
+  return tasinanMahsubu({ istenen, elle, oncekiTasinan, ihtiyac });
+}
 async function hurdaHmDus(db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari: readonly (number | null)[]): Promise<void> {
   let kalan = miktar;
   for (const statuId of statuAdaylari) {
@@ -1239,7 +1255,7 @@ async function hurdaHmDus(db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari
   if (kalan > 0n) await eksikGirdiReddi(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, (statuAdaylari[0] ?? null) === null);
 }
 async function hurdaHmGeriAl(db: Db, y: UretimYazimi, miktar: bigint): Promise<void> {
-  await cikislariGeriAl(db, y, y.malzemeId, await sorgular.geriAlinmamisHurdaCikislari(db, y.uretimEmriId, y.malzemeId, y.konumId, HURDA_ACIKLAMASI), miktar, 'fire');
+  await cikislariGeriAl(db, y, y.malzemeId, await sorgular.geriAlinmamisHurdaCikislari(db, y.uretimEmriId, y.isEmriId ?? null, y.malzemeId, y.konumId, HURDA_ACIKLAMASI), miktar, 'fire');
 }
 
 // Operatöre uyarı (kart #1289): sayım bu adımda stoktan malzeme düşemeyecekse nedeni; düşebilecekse null. Adımlı ürün emrinde girdisi

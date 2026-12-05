@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimKalanIhtiyaci, baslatmaEksikleri, tasinanMahsubu } from './kurallar.ts';
-import { adimStatusuCozucusuKaydet, istasyonKonumuBul, uretimSayimiYansit } from './servis.ts';
+import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, uretimSayimiYansit } from './servis.ts';
 
 // 2522 a: elle sarf edilen taşınan statü zincirinin dışında kalır.
 // B-2501-3 (2493-10): adım başlarken açılan depo isteği emrin kalan ihtiyacıdır: kopyanın fire payı eklenir, emre verilmiş sarf düşülür.
@@ -112,6 +112,17 @@ describe('stok: adım başı depo isteğinin miktarı (gerçek PostgreSQL)', () 
     o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: e, isEmriId, istasyonId, kisiId: kisiler.get('operator')!, fark }));
   const hareketToplami = async (e: number, malzemeId: number, tur: string): Promise<number> => Number((await o().vt.tek<{ m: string }>(
     'SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND tur = $3', [e, malzemeId, tur]))!.m);
+  // Sayım satırı olaydan önce yazılır (uretim-emirleri); stok adımın önceki adedini oradan okur.
+  const sayici = async (e: number, istasyonId: number) => {
+    const operator = kisiler.get('operator')!;
+    const hurdaNedeni = (await o().sahip.tek<{ id: number }>('SELECT id FROM hurda_nedeni ORDER BY id LIMIT 1'))!.id;
+    return {
+      satir: (ie: number, tur: 'saglam' | 'hurda', adet: number) => o().sahip.sorgu(
+        'INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, is_emri_id) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)',
+        [e, operator, istasyonId, tur, adet, tur === 'hurda' ? hurdaNedeni : null, adet < 0, ie]),
+      hurda: (ie: number, fark: string) => o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: e, isEmriId: ie, istasyonId, kisiId: operator, hurdaNedeniId: hurdaNedeni, fark })),
+    };
+  };
   const statuBakiyesi = async (malzemeId: number, statuId: number): Promise<number> => Number((await o().vt.tek<{ m: string }>(
     'SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2', [malzemeId, statuId]))!.m);
   const kabulKonumu = async (): Promise<number> => (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
@@ -194,5 +205,131 @@ describe('stok: adım başı depo isteğinin miktarı (gerçek PostgreSQL)', () 
     assert.equal(await statuBakiyesi(hm, s10), 0, 'statüde eksi ya da artık kalmaz');
     const toplam = Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1', [hm]))!.m);
     assert.equal(toplam, 0, '10 kg kabul, 10 kg düştü');
+  });
+  // 4231: hurda da bir sayımdır; elle sarf edilen hammaddenin hurdaya giden payı istasyonda yeniden aranmaz (önceden "2 eksik" reddiydi).
+  test('4231 (2522 a): elle sarf edilen emirde 8 sağlam + 2 hurda kabul edilir, iki adımda da; hammadde bir kez düşer', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const e = await emir(ym, hm, a.makine, a.makine, 10, '0');
+    const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id);
+    await malKabul(hm, '10');
+    const sarf = await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm, konumId: await kabulKonumu(), miktar: '10', cikisNedeni: 'uretime_sarf', uretimEmriId: e });
+    assert.equal(sarf.durum, 200, JSON.stringify(sarf.govde));
+    const operator = kisiler.get('operator')!;
+    const hurdaNedeni = (await o().sahip.tek<{ id: number }>('SELECT id FROM hurda_nedeni ORDER BY id LIMIT 1'))!.id;
+    // Sayım satırı olaydan önce yazılır (uretim-emirleri); stok adımın önceki adedini oradan okur.
+    const satir = (ie: number, tur: 'saglam' | 'hurda', adet: number) => o().sahip.sorgu(
+      'INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, is_emri_id) VALUES ($1, $2, $3, $4, $5, $6, false, $7)',
+      [e, operator, a.id, tur, adet, tur === 'hurda' ? hurdaNedeni : null, ie]);
+    const hurda = (ie: number) => o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: e, isEmriId: ie, istasyonId: a.id, kisiId: operator, hurdaNedeniId: hurdaNedeni, fark: '2' }));
+    await satir(op10!, 'saglam', 8);
+    await sayim(e, op10!, a.id, '8');
+    await satir(op10!, 'hurda', 2);
+    await hurda(op10!);
+    await satir(op20!, 'saglam', 6);
+    await sayim(e, op20!, a.id, '6');
+    await satir(op20!, 'hurda', 2);
+    await hurda(op20!);
+    assert.equal(await hareketToplami(e, hm, 'cikis'), 10, 'yalnız elle sarf: hurda ve sağlam hammaddeyi yeniden düşmez');
+    const eksi = Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [hm]))!.n);
+    assert.equal(eksi, 0, 'eksi bakiye yok');
+  });
+
+  test('4231: statülü rotada da (OP 10 statüye çevirir) elle sarf edilen emrin hurdası kabul edilir; statüde eksi kalmaz', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const e = await emir(ym, hm, a.makine, a.makine, 10, '0');
+    const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id) as [number, number];
+    const s10 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('HM', 'OP 10', $1, '#2F6FDE', 'HM') RETURNING id", [`hurda-${randomBytes(4).toString('hex')}`]))!.id;
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? s10 : null));
+    await malKabul(hm, '10');
+    assert.equal((await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm, konumId: await kabulKonumu(), miktar: '10', cikisNedeni: 'uretime_sarf', uretimEmriId: e })).durum, 200);
+    const operator = kisiler.get('operator')!;
+    const hurdaNedeni = (await o().sahip.tek<{ id: number }>('SELECT id FROM hurda_nedeni ORDER BY id LIMIT 1'))!.id;
+    const satir = (ie: number, tur: 'saglam' | 'hurda', adet: number) => o().sahip.sorgu(
+      'INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, is_emri_id) VALUES ($1, $2, $3, $4, $5, $6, false, $7)',
+      [e, operator, a.id, tur, adet, tur === 'hurda' ? hurdaNedeni : null, ie]);
+    const hurda = (ie: number) => o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: e, isEmriId: ie, istasyonId: a.id, kisiId: operator, hurdaNedeniId: hurdaNedeni, fark: '2' }));
+    await satir(op10, 'saglam', 8);
+    await sayim(e, op10, a.id, '8');
+    await satir(op10, 'hurda', 2);
+    await hurda(op10);
+    await satir(op20, 'saglam', 6);
+    await sayim(e, op20, a.id, '6');
+    await satir(op20, 'hurda', 2);
+    await hurda(op20);
+    assert.equal(await hareketToplami(e, hm, 'cikis'), 10, 'yalnız elle sarf');
+    assert.equal(await statuBakiyesi(hm, s10), 0, 'statüde eksi ya da artık kalmaz');
+  });
+
+  test('4231: kısmi elle sarfta hurda payı elle verilenden karşılanır; toplam düşüm ihtiyacı aşmaz', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const e = await emir(ym, hm, a.makine, a.makine, 10, '0');
+    const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id) as [number, number];
+    await malKabul(hm, '10');
+    assert.equal((await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm, konumId: await kabulKonumu(), miktar: '4', cikisNedeni: 'uretime_sarf', uretimEmriId: e })).durum, 200);
+    await istasyonaTasi(hm, a.id, '6');
+    const operator = kisiler.get('operator')!;
+    const hurdaNedeni = (await o().sahip.tek<{ id: number }>('SELECT id FROM hurda_nedeni ORDER BY id LIMIT 1'))!.id;
+    await o().sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, is_emri_id) VALUES ($1, $2, $3, 'saglam', 8, false, $4)", [e, operator, a.id, op10]);
+    await sayim(e, op10, a.id, '8');
+    await o().sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme, is_emri_id) VALUES ($1, $2, $3, 'hurda', 2, $4, false, $5)", [e, operator, a.id, hurdaNedeni, op10]);
+    await o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: e, isEmriId: op10, istasyonId: a.id, kisiId: operator, hurdaNedeniId: hurdaNedeni, fark: '2' }));
+    // Statüsüz rotada hammadde son adımda düşer: 8 parçanın payından elle verilen mahsup edilir, kalan istasyondan.
+    await o().sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, is_emri_id) VALUES ($1, $2, $3, 'saglam', 8, false, $4)", [e, operator, a.id, op20]);
+    await sayim(e, op20, a.id, '8');
+    assert.equal(await hareketToplami(e, hm, 'cikis'), 10, '4 elle + 6 istasyondan; hurda ikinci kez düşmez, son adım eksik kalmaz');
+  });
+  // 4231 (Test bakışı): aynı adımda eşiği geçen art arda iki hurda; hurda birikimi mahsuba girmezse elle verilen iki kez sayılır.
+  test('4231: aynı adımda art arda iki hurda eşiği geçince hammadde ihtiyacı aşmaz', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const e = await emir(ym, hm, a.makine, a.makine, 10, '0');
+    const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id) as [number, number];
+    await malKabul(hm, '12');
+    assert.equal((await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm, konumId: await kabulKonumu(), miktar: '3', cikisNedeni: 'uretime_sarf', uretimEmriId: e })).durum, 200);
+    await istasyonaTasi(hm, a.id, '9');
+    const { satir, hurda } = await sayici(e, a.id);
+    await satir(op10, 'saglam', 6);
+    await sayim(e, op10, a.id, '6');
+    for (let n = 0; n < 2; n += 1) { await satir(op10, 'hurda', 1); await hurda(op10, '1'); }
+    await satir(op20, 'saglam', 6);
+    await sayim(e, op20, a.id, '6');
+    assert.equal(await hareketToplami(e, hm, 'cikis'), 10, '3 elle + 7 istasyondan; 11 değil');
+  });
+
+  // 4231 (Risk bakışı): mahsup edilen hurda geri alınınca istasyona hayali hammadde dönmez; başka adımın fire çıkışı geri alınmaz.
+  test('4231: mahsuplu hurdanın geri alınması istasyon bakiyesini değiştirmez ve başka adımın hurdasına dokunmaz', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const e = await emir(ym, hm, a.makine, a.makine, 10, '0');
+    const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id) as [number, number];
+    await malKabul(hm, '10');
+    assert.equal((await istek('yonetici', 'POST', '/stok/cikis', { malzemeId: hm, konumId: await kabulKonumu(), miktar: '2', cikisNedeni: 'uretime_sarf', uretimEmriId: e })).durum, 200);
+    await istasyonaTasi(hm, a.id, '8');
+    const konum = await o().vt.tx((db) => istasyonKonumuBul(db, a.id, 'istasyonId'));
+    const istasyonda = async (): Promise<number> => Number((await o().vt.tek<{ m: string }>(
+      'SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [hm, konum]))!.m);
+    const { satir, hurda } = await sayici(e, a.id);
+    await satir(op10, 'saglam', 4);
+    await sayim(e, op10, a.id, '4');
+    // 2 + 2 hurda istasyondan fire düşer; üçüncü 2 elle verilenden mahsup edilir (çıkış yok).
+    for (let n = 0; n < 3; n += 1) { await satir(op10, 'hurda', 2); await hurda(op10, '2'); }
+    await satir(op20, 'hurda', 1);
+    await hurda(op20, '1');
+    const once = await istasyonda();
+    assert.equal(once, 3, '8 - 4 (OP 10 fire) - 1 (OP 20 fire)');
+    await satir(op10, 'hurda', -2);
+    await hurda(op10, '-2');
+    assert.equal(await istasyonda(), once, 'mahsup edilen payın geri alınması hammadde geri vermez; OP 20 çıkışı yerinde');
+    await satir(op10, 'hurda', -2);
+    await hurda(op10, '-2');
+    assert.equal(await istasyonda(), once + 2, 'fire yazılmış hurdanın geri alınması kendi çıkışını geri verir');
+    const op20Geri = Number((await o().vt.tek<{ n: string }>(
+      `SELECT count(*)::text AS n FROM stok_hareketi g JOIN stok_hareketi h ON h.id = g.geri_alinan_id
+        WHERE h.uretim_emri_id = $1 AND h.is_emri_id = $2 AND h.cikis_nedeni = 'fire'`, [e, op20]))!.n);
+    assert.equal(op20Geri, 0, 'OP 10 hurdasının geri alınması OP 20 fire çıkışını geri almaz');
   });
 });
