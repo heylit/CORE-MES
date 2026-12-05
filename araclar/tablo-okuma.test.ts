@@ -37,6 +37,19 @@ test('kural m: kendi tablosu, sahibi belirsiz tablo, yorum, alt sorgu ve sorgula
   assert.equal(dosyaOkumalari('sunucu/moduller/stok/alt/sorgular.ts', okuyan, SAHIPLER).length, 1, 'alt klasördeki sorgular.ts de modülündür');
 });
 
+// Türkçe yorumdaki kesme işareti dizge açmaz: açsaydı arkasındaki kodu yutar, gerçek okuma kaçar ya da satırı kayardı.
+test('kural m: kesme işaretli satır ve blok yorumu dizge sayılmaz; arkasındaki okuma doğru satırla yakalanır; büyük harfli ad da', () => {
+  const icerik = [
+    "// veri sahibin disari.ts'inden alınır",
+    "export const a = (db) => db.sorgu('SELECT * FROM kisi');",
+    "/* bloktaki disari.ts'inden notu */",
+    "export const b = (db) => db.sorgu('SELECT * FROM ornek_kart');",
+    "export const c = (db) => db.sorgu('SELECT * FROM Kisi');",
+  ].join('\n');
+  assert.deepEqual(dosyaOkumalari('sunucu/moduller/stok/sorgular.ts', icerik, SAHIPLER).map((o) => [o.satir, o.tablo]),
+    [[2, 'kisi'], [4, 'ornek_kart'], [5, 'kisi']]);
+});
+
 test('istisna: dosya ve tablo çifti eşleşirse durdurmaz; listede olup artık okunmayan çift kalkan olarak bildirilir', () => {
   const okumalar = [
     { dosya: 'sunucu/moduller/stok/sorgular.ts', satir: 3, modul: 'stok', tablo: 'kisi', sahip: 'kisiler' },
