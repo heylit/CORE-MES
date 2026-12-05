@@ -3,7 +3,8 @@ import { after, before, describe, test } from 'node:test';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
-import { kisininIslemleri, matrisMetni, secimOku, yetkiMatrisiOku } from './yetki-matrisi-oku.ts';
+import { AYAR_TANIMLARI } from '#paylasilan/ayarlar.ts';
+import { DORT_GOZ_KURALLARI, dortGozAyarlariOku, kisininIslemleri, matrisMetni, secimOku, yetkiMatrisiOku } from './yetki-matrisi-oku.ts';
 import type { YetkiMatrisi } from './yetki-matrisi-oku.ts';
 
 // Komut, oturumun yetki hesabıyla (rollerin işlemleri + kişiye verilen ek işlemler - kişiden alınanlar, yönetici bayrağı hepsi) aynı sonucu
@@ -90,5 +91,86 @@ describe('yetki matrisi komutu (gerçek PostgreSQL)', () => {
     assert.equal(secimOku(['--islem']), null);
     assert.equal(secimOku(['--baska', 'x']), null);
     assert.equal(secimOku(['--rol', 'a', 'b']), null);
+    assert.deepEqual(secimOku(['--dort-goz']), { tur: 'dort-goz' });
+    assert.equal(secimOku(['--dort-goz', 'x']), null);
+  });
+});
+
+test('dört göz kuralları kayıtlı işlem ve açık-kapalı ayar anar', () => {
+  for (const k of DORT_GOZ_KURALLARI) {
+    for (const islem of [...k.acan, ...k.onaylayan]) assert.equal((ISLEMLER as readonly string[]).includes(islem), true, islem);
+    if (k.ayar !== null) assert.equal(AYAR_TANIMLARI[k.ayar].tur, 'boolean', k.ayar);
+    assert.equal(k.acan.length === 0, k.onaylayan.length === 0, `${k.ad}: iki taraf birlikte boş olur`);
+  }
+});
+
+// 4232 madde 3: rapor ayarın bugünkü değerini (kayıtlı ya da varsayılan) ve aynı işi hem açıp hem onaylayabilen kişiyi gösterir;
+// salt okunur transaction'da koşar. Örnek veri ORN- adlıdır.
+describe('dört göz raporu (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let metin = '';
+
+  before(async () => {
+    ortam = await testVeritabaniKur('dortgoz');
+    await ortam.vt.tx(async (tx) => {
+      const ekle = async (kullanici: string, ad: string, roller: string[], ek: string[], alinan: string[] = []): Promise<number> => {
+        const kisi = await tx.tek<{ id: number }>(
+          `INSERT INTO kisi (ad, kullanici_adi, parola_ozeti) VALUES ($1, $2, 'ozet') RETURNING id`, [ad, kullanici]);
+        if (kisi === null) throw new Error('kişi eklenemedi');
+        await tx.sorgu('INSERT INTO kisi_rolu (kisi_id, rol_id) SELECT $1, id FROM rol WHERE kod = ANY($2)', [kisi.id, roller]);
+        for (const islem of ek) await tx.sorgu('INSERT INTO kisi_islemi (kisi_id, islem, veren_id) VALUES ($1, $2, $1)', [kisi.id, islem]);
+        for (const islem of alinan) await tx.sorgu('INSERT INTO kisi_islem_kisiti (kisi_id, islem, alan_id) VALUES ($1, $2, $1)', [kisi.id, islem]);
+        return kisi.id;
+      };
+      const yon = await ekle('orn.yon', 'ORN-Yonetici', ['yonetici'], []);
+      await ekle('orn.sat', 'ORN-Satinalma', ['operator'], ['satin-alma.talep-ac', 'satin-alma.onayla']);
+      await ekle('orn.kis', 'ORN-Kisitli', ['operator'], ['satin-alma.talep-ac', 'satin-alma.onayla'], ['satin-alma.onayla']);
+      await ekle('orn.plan', 'ORN-Planci', ['operator'], ['plan.yaz', 'plan.canliya-al']);
+      const ayar = (anahtar: string, deger: unknown) =>
+        tx.sorgu('INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2::jsonb, $3)', [anahtar, JSON.stringify(deger), yon]);
+      await ayar('satin-alma.dort-goz', false);
+      await ayar('plan.dort-goz', true);
+      await ayar('rota.dort-goz', 'bozuk');
+    });
+    const { matris, ayarlar } = await ortam.vt.okumaTx(async (db) => ({ matris: await yetkiMatrisiOku(db), ayarlar: await dortGozAyarlariOku(db) }));
+    metin = matrisMetni(matris, { tur: 'dort-goz' }, ayarlar);
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  const bolum = (ad: string): string => metin.split('\n\n')[0]?.split('\n').reduce<string[][]>((acc, satir) => {
+    if (!satir.startsWith(' ')) acc.push([satir]); else acc[acc.length - 1]?.push(satir);
+    return acc;
+  }, []).find((b) => b[0]?.startsWith(`${ad}:`))?.join('\n') ?? '';
+
+  test('kapalı ayarda iki tarafı taşıyan kişi uyarıyla, kaynağıyla; kişiden alınan onay işlemi listeye girmez; yönetici ayrı işaretli', () => {
+    const satinAlma = bolum('Satın alma onayı');
+    assert.match(satinAlma, /satin-alma\.dort-goz kapalı \(ayarlanmış\)/);
+    assert.match(satinAlma, /iki tarafı taşıyan kişi \(2\): DİKKAT: bu kişiler kendi açtıklarını onaylayabilir/);
+    assert.match(satinAlma, /orn\.sat \(ORN-Satinalma\): açan ek işlem; onay ek işlem/);
+    assert.match(satinAlma, /orn\.yon \(ORN-Yonetici\): bayraklı yönetici rolü/);
+    assert.doesNotMatch(satinAlma, /orn\.kis/);
+  });
+
+  test('açık ayarda sunucu reddeder; kayıt yoksa varsayılan; açık-kapalı olmayan kayıt okunamadı; ayarı olmayan kural kodda açık', () => {
+    assert.match(bolum('Plan canlıya alma'), /plan\.dort-goz açık \(ayarlanmış\)[\s\S]*\(2\): sunucu aynı kişinin kendi açtığını onaylamasını reddeder[\s\S]*orn\.plan/);
+    assert.match(bolum('Malzeme kartı onayı'), /malzemeler\.dort-goz açık \(varsayılan\)/);
+    assert.match(bolum('Satın alma onayı'), /iki tarafı birlikte veren rol \(bayraklı yönetici hariç\): [^\n]*\bsatin_alma_muduru\b/);
+    assert.doesNotMatch(bolum('Satın alma onayı').split('\n')[2] ?? '', /\b(?:yonetici|operator)\b/, 'bayraklı rol ve tek taraflı rol girmez');
+    assert.match(bolum('Rota onayı'), /rota\.dort-goz okunamadı/);
+    assert.match(bolum('Sayım farkı'), /ayarı yok, kodda her zaman açık/);
+    assert.match(bolum('Ortak Dosyalar kalıcı silme'), /kapalı \(varsayılan\)\n {2}işlem çifti yok/);
+  });
+
+  test('özet kapalı ayarları, yönetici dışı açık kişiyi ve okunamayanı sayar', () => {
+    assert.match(metin, /# Kapalı dört göz ayarı: 4 \(satin-alma\.dort-goz siparisler\.iskonto-dort-goz siparisler\.termin-dort-goz ortak-dosyalar\.silme-dort-goz\)/);
+    assert.match(metin, /# Kapalı ayarda kendi açtığını onaylayabilen kişi \(bayraklı yönetici hariç\): 1/);
+    assert.match(metin, /# Okunamayan ayar: 1/);
+  });
+
+  test('okuma salt okunur transaction içinde koşar: aynı bağlamda yazma reddedilir', async () => {
+    await assert.rejects(ortam!.vt.okumaTx(async (db) => {
+      await dortGozAyarlariOku(db);
+      await db.sorgu(`UPDATE ayar SET deger = 'true'::jsonb WHERE anahtar = 'satin-alma.dort-goz'`);
+    }), /read-only|salt okunur/i);
   });
 });
