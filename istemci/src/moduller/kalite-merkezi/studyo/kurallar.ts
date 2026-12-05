@@ -133,3 +133,9 @@ export function satirBalonu(anahtar: string | undefined): number | null {
   const m = /^b?(\d+)(?:-\d+)?$/.exec(anahtar ?? '');
   return m ? Number(m[1]) : null;
 }
+
+// 4207 C: Resim ve modeller iki kiplidir. Tablo parçasız yoktur: parça seçili değilken adres ne derse desin Balonlama açılır
+// (başka görünümden parça geçişiyle gelindiğinde adreste henüz parça yoktur).
+export type StudyoKipi = 'balon' | 'tablo';
+export const studyoKipi = (malzemeNo: number | null, adrestekiKip: string | null): StudyoKipi =>
+  (malzemeNo !== null && adrestekiKip === 'tablo' ? 'tablo' : 'balon');
