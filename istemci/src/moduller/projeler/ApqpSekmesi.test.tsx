@@ -21,7 +21,7 @@ const PROJE: Proje = {
 };
 const YONETIM: ProjeYonetimiCevabi = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [], ilerleme: null, statuler: [], serbestStatu: false, gizliGorevVar: false };
 const t = (anahtar: string, faz: number, ad: string, durum: Teslimat['durum'], ek: Partial<Teslimat> = {}): Teslimat => ({
-  anahtar, faz, ad, ppapOge: null, kaynak: 'elle', durum, ozet: null, yol: null, yolAdi: null, gorev: null, ...ek,
+  anahtar, faz, ad, ppapOge: null, kaynak: 'elle', durum, ozet: null, yol: null, yolAdi: null, gorev: null, otomatikKanit: null, ...ek,
 });
 const apqp = (ek: Partial<ApqpCevabi> = {}): ApqpCevabi => ({
   apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: 'ORN- Kalite', acilis: '2026-11-29T09:00:00+03:00', sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: 4 },
@@ -444,4 +444,33 @@ describe('APQP satırdan görev (4205 D3)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Şablondan kur' }));
     expect((await screen.findByTestId('adres')).textContent).toBe('/projeler/1/gorev-dagit');
   });
+
+  it('4205 D5: PFMEA satırında kaynağın son yayını kanıt olarak yazar; çok parçada parça koduyla; yayın yoksa söyler', async () => {
+    const kayit = apqp({ teslimatlar: [
+      t('ppap-6', 3, 'PFMEA', null, { ppapOge: 6, otomatikKanit: [{ parcaKodu: 'ORN-P-001', revizyon: '3', tarih: '2026-11-12' }] }),
+      t('ppap-8', 3, 'MSA', null, { ppapOge: 8 }),
+    ] });
+    sunucuKur(OKUR, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
+    const tablo = await screen.findByRole('table', { name: 'Faz teslimatları' });
+    expect(within(within(tablo).getByText('PFMEA').closest('tr') ?? tablo).getByText('Yayın Rev 3 · 12.11.2026')).toBeTruthy();
+    expect(within(within(tablo).getByText('MSA').closest('tr') ?? tablo).queryByText(/Yayın/)).toBeNull();
+    cleanup();
+    sunucuKur(OKUR, apqp({ teslimatlar: [t('ppap-6', 3, 'PFMEA', null, { ppapOge: 6, otomatikKanit: [
+      { parcaKodu: 'ORN-P-001', revizyon: '3', tarih: '2026-11-12' }, { parcaKodu: 'ORN-P-002', revizyon: '1', tarih: '2026-11-20' },
+    ] })] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
+    expect(await screen.findByText('ORN-P-001 Yayın Rev 3 · 12.11.2026; ORN-P-002 Yayın Rev 1 · 20.11.2026')).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUR, apqp({ teslimatlar: [t('ppap-6', 3, 'PFMEA', null, { ppapOge: 6, otomatikKanit: [] })] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
+    expect(await screen.findByText('Yayın yok')).toBeTruthy();
+  });
 });
+

@@ -14,7 +14,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { apqpParcaCozucusuKaydet, apqpPpapCozucusuKaydet, projeGoreviKademeKayitlari } from './disari.ts';
+import { projelerBaglari } from '../../kablolama/projeler.ts';
+import { apqpParcaCozucusuKaydet, apqpPfmeaCozucusuKaydet, apqpPpapCozucusuKaydet, projeGoreviKademeKayitlari } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -136,7 +137,7 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     apqpParcaCozucusuKaydet(sahteDosya);
     await siparisHazirla();
   });
-  after(async () => { apqpParcaCozucusuKaydet(null); apqpPpapCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
+  after(async () => { apqpParcaCozucusuKaydet(null); apqpPpapCozucusuKaydet(null); apqpPfmeaCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
 
   test('PRJ-30 APQP açma: aktif projede bir kez, seviye 1-5; açılmamış projede kayıt null; kapanmış projede açılmaz; olmayan proje 404', async () => {
     const p = await projeAc();
@@ -320,7 +321,10 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.deepEqual(proses(kisitli).map((t) => t.durum), proses(tam).map((t) => t.durum));
     assert.ok(proses(kisitli).every((t) => t.ozet === null && t.yol === null && t.yolAdi === null));
     assert.ok(kisitli.parcalar.length > 0 && kisitli.parcalar.every((x) => x.parcaRevizyonu === null && x.rotaRevizyonu === null));
-    assert.deepEqual(kisitli.teslimatlar.filter((t) => t.kaynak !== 'proses'), tam.teslimatlar.filter((t) => t.kaynak !== 'proses'));
+    // 4205 D5: Proses'ten gelen otomatik kanıt (PFMEA yayını) da gizlenir; başka alan değişmez.
+    const kanitsiz = (a: ApqpCevabi) => a.teslimatlar.filter((t) => t.kaynak !== 'proses').map((t) => ({ ...t, otomatikKanit: t.anahtar === 'ppap-6' ? null : t.otomatikKanit }));
+    assert.equal(kisitli.teslimatlar.find((t) => t.anahtar === 'ppap-6')?.otomatikKanit, null);
+    assert.deepEqual(kisitli.teslimatlar.filter((t) => t.kaynak !== 'proses'), kanitsiz(tam));
   });
 
   test('3975-2 parçanın PPAP dosyası Kalite Merkezi çözücüsünden okunur; bağ yoksa ve Kalite okuması yoksa bilinmez (null)', async () => {
@@ -757,5 +761,57 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
       kalemler: [{ ad: 'ORN- x', dayanak: 'teslim', gun: 0, sureGun: 1 }] })).statusCode, 400);
     await assert.rejects(vt().sorgu("UPDATE projeler_gorev_sablon_kalemi SET dayanak = 'teslim' WHERE sablon_id = $1", [sb?.id]),
       /projeler_gorev_sablon_kalemi_dayanak/);
+  });
+
+  test('PRJ-48 otomatik kanıt (4205 D5): PFMEA satırı parçanın son PFMEA yayınını gösterir; bağ yoksa bilinmez, yayın yoksa boş; proses.oku olmayan görmez; durum değişmez', async () => {
+    const p = await apqpliProje();
+    const pfmea = async (cerez: string) => {
+      const c = await oku(cerez, `/projeler/${p}/apqp`);
+      assert.equal(c.statusCode, 200, c.body);
+      return c.json<ApqpCevabi>().teslimatlar.find((t) => t.anahtar === 'ppap-6');
+    };
+    apqpPfmeaCozucusuKaydet(null);
+    assert.equal((await pfmea(yonetici))?.otomatikKanit, null, 'bağ yokken bilinmez');
+    const istenen: number[] = [];
+    apqpPfmeaCozucusuKaydet(async (_db, no) => { istenen.push(no); return Promise.resolve(no % 2 === 0 ? { revizyon: '3', tarih: '2026-11-12' } : null); });
+    try {
+      const a = await apqp(p);
+      assert.ok(a.parcalar.length > 0);
+      const t = a.teslimatlar.find((x) => x.anahtar === 'ppap-6');
+      assert.deepEqual(t?.otomatikKanit, a.parcalar.filter((x) => x.no % 2 === 0).map((x) => ({ parcaKodu: x.kod, revizyon: '3', tarih: '2026-11-12' })));
+      assert.deepEqual(istenen, a.parcalar.map((x) => x.no));
+      assert.equal(t?.durum, null, 'kanıt durumu değiştirmez');
+      assert.ok(a.teslimatlar.filter((x) => x.anahtar !== 'ppap-6').every((x) => x.otomatikKanit === null), 'yalnız PFMEA satırı');
+      // Proses okuması olmayan (satın alma) kanıtı görmez; Proses mühendisi görür.
+      assert.equal((await pfmea(satinAlma))?.otomatikKanit, null);
+      assert.deepEqual((await pfmea(proses))?.otomatikKanit, t?.otomatikKanit);
+      apqpPfmeaCozucusuKaydet(async () => Promise.resolve(null));
+      assert.deepEqual((await pfmea(yonetici))?.otomatikKanit, [], 'yayın yok');
+    } finally {
+      apqpPfmeaCozucusuKaydet(null);
+    }
+  });
+
+  test('PRJ-48 gerçek bağ (4205 D5): iki revizyonlu PFMEA yayınında kanıt en yeni revizyon ve onun yayın günüdür', async () => {
+    if (!ortam) throw new Error('Test veritabanı yok');
+    const p = await apqpliProje();
+    const no = (await apqp(p)).parcalar[0]?.no;
+    assert.ok(no !== undefined, 'proje parçası var');
+    // Yayın defteri Proses'indir; iki revizyon sabit zamanla doğrudan yazılır (saat okunmaz).
+    await ortam.sahip.sorgu('INSERT INTO proses_pfmea (malzeme_id, olusturan_kisi_id, guncelleyen_kisi_id, surum) VALUES ($1, $2, $2, 2)', [no, yoneticiId]);
+    await ortam.sahip.sorgu(
+      `INSERT INTO proses_pfmea_yayin (malzeme_id, revizyon, pfmea_surum, yayinlayan_kisi_id, yayin, icerik)
+       VALUES ($1, 1, 1, $2, '2026-10-02T12:00:00Z', '{}'), ($1, 2, 2, $2, '2026-11-20T12:00:00Z', '{}')`,
+      [no, yoneticiId],
+    );
+    const pfmeaBagi = projelerBaglari().find((b) => b.ad === 'proses PFMEA yayını -> projeler APQP kanıtı');
+    assert.ok(pfmeaBagi && !pfmeaBagi.eksik, 'kablolamada PFMEA bağı var');
+    pfmeaBagi.kur();
+    try {
+      const t = (await apqp(p)).teslimatlar.find((x) => x.anahtar === 'ppap-6');
+      assert.deepEqual(t?.otomatikKanit?.find((k) => k.parcaKodu === `ORN-P-${String(no)}`), { parcaKodu: `ORN-P-${String(no)}`, revizyon: '2', tarih: '2026-11-20' });
+    } finally {
+      apqpPfmeaCozucusuKaydet(null);
+    }
   });
 });

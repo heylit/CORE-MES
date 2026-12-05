@@ -39,10 +39,17 @@ const gerekmezGerekcesi = (a: ApqpCevabi, t: Teslimat): string | null =>
   (t.ppapOge === null ? null : a.ogeler.find((o) => o.oge === t.ppapOge)?.aciklama ?? null);
 
 // Kanıt: kaynaklı satırda modülün özeti; görevli satırda belge no ve revizyon (görevin yapanı yazar).
+// 4205 D5: otomatik kanıtlı satırda kaynaktaki son yayın; birden çok parçada parça koduyla.
+function otomatikMetni(t: Teslimat): string | null {
+  const k = t.otomatikKanit;
+  if (k === null) return null;
+  if (k.length === 0) return 'Yayın yok';
+  return k.map((y) => `${k.length > 1 ? `${y.parcaKodu} ` : ''}Yayın Rev ${y.revizyon} · ${tarihMetni(y.tarih)}`).join('; ');
+}
 function kanitMetni(t: Teslimat): string | null {
   const g = t.gorev;
   const belge = g === null || g.kanitNo === null ? null : `${g.kanitNo}${g.kanitRev === null ? '' : ` · Rev ${g.kanitRev}`}`;
-  return [t.kaynak === 'elle' ? null : t.ozet, belge].filter((x): x is string => x !== null).join(' · ') || null;
+  return [t.kaynak === 'elle' ? null : t.ozet, otomatikMetni(t), belge].filter((x): x is string => x !== null).join(' · ') || null;
 }
 
 // Elle kapanan PPAP öğesi yalnız kaynağı olmayan öğededir; kaynaklı teslimatta yalnız "gerekmez" işaretlenir (seviye istemiyor).

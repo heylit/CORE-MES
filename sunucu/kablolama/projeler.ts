@@ -2,7 +2,7 @@ import { parcaninSonPpapDosyasi } from '../moduller/kalite-merkezi/disari.ts';
 import * as logo from '../moduller/logo/disari.ts';
 import { firmaOzeti } from '../moduller/musteri-tedarikci/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
-import { parcaDosyasi as prosesParcaDosyasi } from '../moduller/proses/disari.ts';
+import { parcaDosyasi as prosesParcaDosyasi, parcaninPfmeaYayinlari } from '../moduller/proses/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Bag } from './bag.ts';
@@ -29,6 +29,11 @@ export function projelerBaglari(): Bag[] {
     bag('proje emirleri -> projeler görev dağıtımı', projeler.hazirlikHedefCozucusuKaydet, uretimEmirleri.projeninHazirlikHedefleri),
     // 3845 dilim 2: APQP teslimatları parçanın proses halkalarından okunur.
     bag('proses parça dosyası -> projeler APQP teslimatları', projeler.apqpParcaCozucusuKaydet, prosesParcaDosyasi),
+    // 4205 D5: PFMEA satırının kanıtı parçanın son PFMEA yayınıdır (revizyon ve yayın günü).
+    bag('proses PFMEA yayını -> projeler APQP kanıtı', projeler.apqpPfmeaCozucusuKaydet, async (db: Db, no: number) => {
+      const y = (await parcaninPfmeaYayinlari(db, no))[0];
+      return y === undefined ? null : { revizyon: String(y.revizyon), tarih: y.yayin.slice(0, 10) };
+    }),
     // 3975-2: APQP sekmesi parçanın Kalite PPAP dosyasını gösterir.
     bag('kalite PPAP dosyası -> projeler APQP parçası', projeler.apqpPpapCozucusuKaydet, parcaninSonPpapDosyasi),
     bag('proje açıldı -> ortak dosyalar proje klasörü', projeler.projeAcildiDinle, (db: Db, o: { projeId: number; kisiId: number }) => projeEsitle(db, o.kisiId, o.projeId)),

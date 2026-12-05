@@ -30,6 +30,18 @@ export type ApqpPpapCozucusu = (db: Db, malzemeNo: number) => Promise<{ id: numb
 let ppapCozucusu: ApqpPpapCozucusu | null = null;
 export const apqpPpapCozucusuKaydet = (c: ApqpPpapCozucusu | null): void => { ppapCozucusu = c; };
 
+// 4205 D5: satırın otomatik kanıtı: parçanın kaynak modüldeki son yayını (revizyon, gün). Bağ kablolamada; bağ yoksa bilinmez (null).
+// Kanıt yalnız gösterilir; satırın durumunu değiştirmez (durum elle, görev ya da kaynak halkadan gelir).
+export interface ApqpYayin { revizyon: string; tarih: string }
+export type ApqpKanitCozucusu = (db: Db, malzemeNo: number) => Promise<ApqpYayin | null>;
+const kanitCozuculeri = new Map<string, ApqpKanitCozucusu>();
+const kanitKaydet = (anahtar: string) => (c: ApqpKanitCozucusu | null): void => {
+  if (c === null) kanitCozuculeri.delete(anahtar); else kanitCozuculeri.set(anahtar, c);
+};
+// Otomatik kanıtı Proses'ten gelen satırlar: proses.oku olmayan kanıtı görmez (prosesAyrintisiniGizle).
+const PROSES_KANITLARI: ReadonlySet<string> = new Set(['ppap-6']);
+export const apqpPfmeaCozucusuKaydet = kanitKaydet('ppap-6');
+
 async function parcaDosyalari(db: Db, projeId: number): Promise<{ siparisli: boolean; dosyalar: ApqpParcaDosyasi[] | null }> {
   const k = await projeSiparisKalemleri(db, projeId);
   const siparisli = k.siparisler.length > 0;
@@ -116,12 +128,21 @@ async function teslimatOku(db: Db, projeId: number, psw: string | null): Promise
       ppap: ppapCozucusu === null ? null : { dosya: await ppapCozucusu(db, d.malzeme.no) },
     });
   }
+  const otomatik = new Map<string, Teslimat['otomatikKanit']>();
+  for (const [anahtar, cozucu] of kanitCozuculeri) {
+    const liste: NonNullable<Teslimat['otomatikKanit']> = [];
+    for (const d of dosyalar ?? []) {
+      const y = await cozucu(db, d.malzeme.no);
+      if (y !== null) liste.push({ parcaKodu: d.malzeme.kod, ...y });
+    }
+    otomatik.set(anahtar, dosyalar === null ? null : liste);
+  }
   return {
     parcalar,
     teslimat: teslimatlar({
       siparisli, psw, parcaHalkalari: dosyalar === null ? null : dosyalar.map((d) => d.halkalar), elle,
       gorevler: new Map(gorevler.flatMap((g) => (g.apqp_teslimat === null ? [] : [[g.apqp_teslimat, satirGorevi(g)] as const]))),
-    }).map((t: TeslimatSonucu): Teslimat => ({ ...t, gorev: ozetler.get(t.anahtar) ?? null })),
+    }).map((t: TeslimatSonucu): Teslimat => ({ ...t, gorev: ozetler.get(t.anahtar) ?? null, otomatikKanit: otomatik.get(t.anahtar) ?? null })),
   };
 }
 
@@ -263,6 +284,9 @@ export function prosesAyrintisiniGizle(c: ApqpCevabi, prosesGorur: boolean): Apq
   return {
     ...c,
     parcalar: c.parcalar.map((p) => ({ ...p, parcaRevizyonu: null, rotaRevizyonu: null })),
-    teslimatlar: c.teslimatlar.map((t) => (t.kaynak === 'proses' ? { ...t, ozet: null, yol: null, yolAdi: null } : t)),
+    teslimatlar: c.teslimatlar.map((t) => {
+      const u = PROSES_KANITLARI.has(t.anahtar) ? { ...t, otomatikKanit: null } : t;
+      return u.kaynak === 'proses' ? { ...u, ozet: null, yol: null, yolAdi: null } : u;
+    }),
   };
 }

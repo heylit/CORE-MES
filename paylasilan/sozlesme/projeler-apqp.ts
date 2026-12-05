@@ -164,6 +164,8 @@ export const teslimatSemasi = z.object({
     kanitRev: z.string().nullable(),
     riskNotu: z.string().nullable(),
   }).nullable(),
+  // 4205 D5: kaynak modüldeki son yayın (parça başına); null bilinmez ya da satırın otomatik kaynağı yok, boş dizi yayın yok.
+  otomatikKanit: z.array(z.object({ parcaKodu: z.string(), revizyon: z.string(), tarih: tarihSemasi })).nullable(),
 });
 export const apqpParcasiSemasi = z.object({
   no: z.number().int(),
