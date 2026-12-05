@@ -3,12 +3,16 @@ import { fileURLToPath } from 'node:url';
 import { ayarOku, gocKimligiOku } from '#cekirdek/ayar.ts';
 import { gocBaglantisiAc } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
+import { AYAR_TANIMLARI } from '#paylasilan/ayarlar.ts';
+import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import { ISLEMLER } from '#paylasilan/islemler.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
 
-// Kullanım: npm run yetki-matrisi [-- --islem <işlem> | --kisi <kullanıcı adı> | --rol <rol kodu>]
+// Kullanım: npm run yetki-matrisi [-- --islem <işlem> | --kisi <kullanıcı adı> | --rol <rol kodu> | --dort-goz]
 // Bugünkü yetki matrisini çalışan veritabanından tek yerde gösterir: rol x işlem, kişinin rolleri ve kendisine verilen ek
 // işlemler (kart #1233) ve kendisinden alınan işlemler (kart 3166), bir işlemin kimde olduğu. Belge (`kurulum/yetki-matrisi.md`) yalnız rolleri taşır; kişiye verilen ek
-// ve alınan işlem yalnız veritabanındadır. Yalnız okur; bilgi makineden çıkmaz.
+// ve alınan işlem yalnız veritabanındadır. Yalnız okur; bilgi makineden çıkmaz. `--dort-goz` (4232): dört göz ayarlarının bugünkü değeri ve
+// aynı işi hem açıp hem onaylayabilen kişiler; ayar ya da yetki değiştirmez, okuma salt okunur transaction'dadır.
 
 export interface RolYetkisi {
   kod: string;
@@ -30,9 +34,10 @@ export interface YetkiMatrisi {
   kisiler: KisiYetkisi[];
 }
 
-export type Secim = { tur: 'hepsi' } | { tur: 'islem'; deger: string } | { tur: 'kisi'; deger: string } | { tur: 'rol'; deger: string };
+export type Secim =
+  | { tur: 'hepsi' } | { tur: 'islem'; deger: string } | { tur: 'kisi'; deger: string } | { tur: 'rol'; deger: string } | { tur: 'dort-goz' };
 
-const KULLANIM = 'Kullanım: npm run yetki-matrisi [-- --islem <işlem> | --kisi <kullanıcı adı> | --rol <rol kodu>]';
+const KULLANIM = 'Kullanım: npm run yetki-matrisi [-- --islem <işlem> | --kisi <kullanıcı adı> | --rol <rol kodu> | --dort-goz]';
 
 // Kapsam oturumla aynıdır (kisiler/sorgular.ts yetkiKaydiBul): pasif ya da girişsiz kişi kullanıcı değildir.
 export async function yetkiMatrisiOku(db: Db): Promise<YetkiMatrisi> {
@@ -70,6 +75,7 @@ export function kisininIslemleri(matris: YetkiMatrisi, kisi: KisiYetkisi): strin
 
 export function secimOku(argumanlar: readonly string[]): Secim | null {
   if (argumanlar.length === 0) return { tur: 'hepsi' };
+  if (argumanlar.length === 1 && argumanlar[0] === '--dort-goz') return { tur: 'dort-goz' };
   const [bayrak, deger, ...fazla] = argumanlar;
   if (deger === undefined || deger === '' || fazla.length > 0) return null;
   if (bayrak === '--islem') return { tur: 'islem', deger };
@@ -118,7 +124,113 @@ function islemMetni(matris: YetkiMatrisi, islem: string): string {
   ].join('\n');
 }
 
-export function matrisMetni(matris: YetkiMatrisi, secim: Secim): string {
+// Dört göz kuralları: işi açan ve onaylayan işlemler, sunucudaki denetimin okuduğu ayar. ayar null: kodda her zaman açık
+// (finans onay talebi finans/servis.ts onayKararVer, sayım farkı stok/kurallar.ts). Ortak Dosyalar silmesi klasör düzeyiyle
+// yürür (ADR 0030): işlem çifti yoktur, kişi listesi verilmez.
+export interface DortGozKurali {
+  ad: string;
+  ayar: AyarAnahtari | null;
+  acan: readonly Islem[];
+  onaylayan: readonly Islem[];
+}
+
+export const DORT_GOZ_KURALLARI: readonly DortGozKurali[] = [
+  { ad: 'Malzeme kartı onayı', ayar: 'malzemeler.dort-goz', acan: ['malzemeler.yaz'], onaylayan: ['malzemeler.onayla'] },
+  { ad: 'Rota onayı', ayar: 'rota.dort-goz', acan: ['rota.revizyon-yaz', 'rota.onaya-gonder'], onaylayan: ['rota.onayla'] },
+  { ad: 'Satın alma onayı', ayar: 'satin-alma.dort-goz', acan: ['satin-alma.talep-ac', 'satin-alma.yaz'], onaylayan: ['satin-alma.onayla'] },
+  { ad: 'Plan canlıya alma', ayar: 'plan.dort-goz', acan: ['plan.yaz'], onaylayan: ['plan.canliya-al'] },
+  { ad: 'Kadro talebi (İK)', ayar: 'ik.dort-goz', acan: ['ik.ise-alim-yaz'], onaylayan: ['ik.pozisyon-onay'] },
+  { ad: 'Teklif iskontosu', ayar: 'siparisler.iskonto-dort-goz', acan: ['siparisler.yaz'], onaylayan: ['siparisler.iskonto-onayla'] },
+  { ad: 'Teklif termini', ayar: 'siparisler.termin-dort-goz', acan: ['siparisler.yaz'], onaylayan: ['siparisler.termin-onayla'] },
+  { ad: 'Finans onay talebi', ayar: null, acan: ['finans.yaz'], onaylayan: ['finans.onay'] },
+  { ad: 'Sayım farkı', ayar: null, acan: ['stok.sayim'], onaylayan: ['stok.sayim-onayla'] },
+  { ad: 'Ortak Dosyalar kalıcı silme', ayar: 'ortak-dosyalar.silme-dort-goz', acan: [], onaylayan: [] },
+];
+
+// Kayıtlı değer yoksa tanımın varsayılanı; açık-kapalı olmayan kayıt "okunamadı" olur (sunucu o ayarda hata verir).
+export async function dortGozAyarlariOku(db: Db): Promise<Map<string, unknown>> {
+  const anahtarlar = DORT_GOZ_KURALLARI.flatMap((k) => (k.ayar === null ? [] : [k.ayar]));
+  const satirlar = await db.sorgu<{ anahtar: string; deger: unknown }>('SELECT anahtar, deger FROM ayar WHERE anahtar = ANY($1::text[])', [anahtarlar]);
+  return new Map(satirlar.map((s) => [s.anahtar, s.deger]));
+}
+
+type AyarDurumu = 'acik' | 'kapali' | 'okunamadi';
+
+function ayarDurumu(ayar: AyarAnahtari, kayitli: ReadonlyMap<string, unknown>): { durum: AyarDurumu; metin: string } {
+  const deger = kayitli.has(ayar) ? kayitli.get(ayar) : AYAR_TANIMLARI[ayar].varsayilan;
+  const kaynak = kayitli.has(ayar) ? 'ayarlanmış' : 'varsayılan';
+  if (typeof deger !== 'boolean') return { durum: 'okunamadi', metin: `okunamadı (kayıtlı değer açık-kapalı değil)` };
+  return { durum: deger ? 'acik' : 'kapali', metin: `${deger ? 'açık' : 'kapalı'} (${kaynak})` };
+}
+
+function tarafKaynagi(matris: YetkiMatrisi, kisi: KisiYetkisi, islemler: readonly string[]): string {
+  const roller = kisininRolleri(matris, kisi).filter((r) => islemler.some((i) => rolIslemleri(r).includes(i) && !kisitliMi(matris, kisi, i)));
+  if (roller.length > 0) return `rolden ${roller.map((r) => r.kod).join(' ')}`;
+  return 'ek işlem';
+}
+
+// Rol ataması sırasında görülmeyen çakışma: rolün kendisi işi hem açtırıp hem onaylatıyor. Bayraklı rol her işlemi verir;
+// her kuralda çıkacağı için listeye girmez, kişide ayrıca işaretlenir.
+const ikiTarafliRoller = (matris: YetkiMatrisi, kural: DortGozKurali): string[] => matris.roller
+  .filter((r) => !r.yonetici && kural.acan.some((i) => rolIslemleri(r).includes(i)) && kural.onaylayan.some((i) => rolIslemleri(r).includes(i)))
+  .map((r) => r.kod);
+
+export interface DortGozSatiri {
+  kural: DortGozKurali;
+  durum: AyarDurumu | 'kodda';
+  ayarMetni: string;
+  // İşi hem açan hem onaylayan işlemi taşıyan etkin kullanıcılar.
+  ikiTaraf: Array<{ kisi: KisiYetkisi; yonetici: boolean; acan: string; onay: string }>;
+}
+
+export function dortGozSatirlari(matris: YetkiMatrisi, kayitli: ReadonlyMap<string, unknown>): DortGozSatiri[] {
+  return DORT_GOZ_KURALLARI.map((kural) => {
+    const ayar = kural.ayar === null ? { durum: 'kodda' as const, metin: 'ayarı yok, kodda her zaman açık' } : ayarDurumu(kural.ayar, kayitli);
+    const ikiTaraf = kural.acan.length === 0 ? [] : matris.kisiler.flatMap((kisi) => {
+      const islemler = kisininIslemleri(matris, kisi);
+      if (!kural.acan.some((i) => islemler.includes(i)) || !kural.onaylayan.some((i) => islemler.includes(i))) return [];
+      const yonetici = kisininRolleri(matris, kisi).some((r) => r.yonetici);
+      return [{ kisi, yonetici, acan: tarafKaynagi(matris, kisi, kural.acan), onay: tarafKaynagi(matris, kisi, kural.onaylayan) }];
+    });
+    return { kural, durum: ayar.durum, ayarMetni: ayar.metin, ikiTaraf };
+  });
+}
+
+const SONUC_METNI: Record<DortGozSatiri['durum'], string> = {
+  acik: 'sunucu aynı kişinin kendi açtığını onaylamasını reddeder',
+  kodda: 'sunucu aynı kişinin kendi açtığını onaylamasını reddeder',
+  kapali: 'DİKKAT: bu kişiler kendi açtıklarını onaylayabilir',
+  okunamadi: 'ayar okunamadı; sunucu bu ayarda hata verir',
+};
+
+export function dortGozMetni(matris: YetkiMatrisi, kayitli: ReadonlyMap<string, unknown>): string {
+  const satirlar = dortGozSatirlari(matris, kayitli);
+  const bolumler = satirlar.map(({ kural, durum, ayarMetni, ikiTaraf }) => {
+    const baslik = `${kural.ad}: ${kural.ayar ?? '-'} ${ayarMetni}`;
+    if (kural.acan.length === 0) return `${baslik}
+  işlem çifti yok (klasör Yönetir düzeyiyle); kişi listesi bu raporda yok`;
+    return [
+      baslik,
+      `  açan: ${kural.acan.join(' ')} · onaylayan: ${kural.onaylayan.join(' ')}`,
+      `  iki tarafı birlikte veren rol (bayraklı yönetici hariç): ${liste(ikiTarafliRoller(matris, kural))}`,
+      `  iki tarafı taşıyan kişi (${String(ikiTaraf.length)})${ikiTaraf.length > 0 ? `: ${SONUC_METNI[durum]}` : ''}`,
+      ...ikiTaraf.map((t) => `    ${t.kisi.kullaniciAdi} (${t.kisi.ad}): ${t.yonetici ? 'bayraklı yönetici rolü' : `açan ${t.acan}; onay ${t.onay}`}`),
+    ].join('\n');
+  });
+  const kapali = satirlar.filter((s) => s.durum === 'kapali');
+  const acikta = new Set(kapali.flatMap((s) => s.ikiTaraf.filter((t) => !t.yonetici).map((t) => t.kisi.kullaniciAdi)));
+  return [
+    '# Dört göz (salt okuma; ayar ve yetki değişmez)',
+    ...bolumler,
+    '',
+    `# Kapalı dört göz ayarı: ${String(kapali.length)}${kapali.length > 0 ? ` (${kapali.map((s) => s.kural.ayar ?? '').join(' ')})` : ''}`,
+    `# Kapalı ayarda kendi açtığını onaylayabilen kişi (bayraklı yönetici hariç): ${String(acikta.size)}`,
+    `# Okunamayan ayar: ${String(satirlar.filter((s) => s.durum === 'okunamadi').length)}`,
+  ].join('\n');
+}
+
+export function matrisMetni(matris: YetkiMatrisi, secim: Secim, dortGozAyarlari: ReadonlyMap<string, unknown> = new Map()): string {
+  if (secim.tur === 'dort-goz') return dortGozMetni(matris, dortGozAyarlari);
   if (secim.tur === 'islem') return islemMetni(matris, secim.deger);
   if (secim.tur === 'rol') {
     const rol = matris.roller.find((r) => r.kod === secim.deger);
@@ -156,7 +268,12 @@ if (dogrudanKosuyor) {
   } else {
     const vt = gocBaglantisiAc({ ...ayarOku(), goc: gocKimligiOku() });
     try {
-      console.log(matrisMetni(await yetkiMatrisiOku(vt), secim));
+      // Tek tutarlı görüntü; yazma denemesini veritabanı reddeder (komut canlıda yönetici tarafından koşulur).
+      const { matris, ayarlar } = await vt.okumaTx(async (db) => ({
+        matris: await yetkiMatrisiOku(db),
+        ayarlar: secim.tur === 'dort-goz' ? await dortGozAyarlariOku(db) : new Map<string, unknown>(),
+      }));
+      console.log(matrisMetni(matris, secim, ayarlar));
     } catch (hata) {
       console.error(`Okunamadı: ${hata instanceof Error ? hata.message : String(hata)}`);
       process.exitCode = 1;
