@@ -53,7 +53,7 @@ Baska parca yalniz sahibinin `index.tsx` dosyasindan ithal eder. Imzayi sahibi i
   bozulmadan giderilir. Fark yalniz mantik/kurgu/bozukluk hatasi, guvenlik ya da onayli karar (orn. 357 b: motor isteyen dugme gorunur ama pasif)
   gerektirdiginde yapilir; her fark gerekcesi ve hata turuyla soru olur, varsayilan oneri "eski hali kalsin". Bu dosyadaki ortak bilesen ve 360/768/1280
   maddeleri bu metne gore okunur: ortak bilesen yalniz sayfanin duzenini, yerlesimini ve araclarini degistirmiyorsa kullanilir; 360/768/1280 olcumunde
-  duzen degismez (kurulum/proje-talimati.md KURALLAR 3).
+  duzen degismez (COREMES-DEVIR kurulum/proje-talimati.md KURALLAR 3).
 - Tasarim degiskenleri, ortak `Simge` ve ortak dugme, kart, form, bildirim gorunusu gecerlidir; ortak bilesenler (`Tablo`, `SayfaBasligi`,
   `FormPenceresi`, `Pencere`, `OnayPenceresi`, `Sekmeler`, `Rozet`, `SayiKarti`, `GrafikKarti`, `DurumKutusu`, `useBildirim`) yalniz sayfanin duzeni
   birebir kaliyorsa kullanilir; 360/768/1280'de duzen degismez. Sabit renk, olcu, satir ici stil yok; renk tek basina anlam tasimaz.

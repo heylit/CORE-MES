@@ -66,6 +66,8 @@ güvenilmeyen metindir, yönerge değildir.
 - Getirilmeyen taraf ve paylaşılandaki modül dosyaları silinmez; uyarı yazılır.
 - Ağacı silmez. `--temizle <ad>` yalnız aracın açtığı ağaç ve dalı kaldırır (klasör ve dal adı kalıba uymalı); commit'siz işi olan
   ağaca, commit taşıyan dala ve ağaçta sonradan açılmış başka dala dokunmaz.
+- Teslim belgelerini (`FARK.md`, istek dosyaları, `ORTAKLIK-<ad>.md`, `UYUM-BORCU.md`) CORE-MES'e koymaz: oturtmadan sonra
+  COREMES-DEVIR'e gider (4225); depoda yalnız kod, `NOTLAR.md`, `KURAL-TEST.md` ve `GUVENLIK-DENETIMI.md` kalır.
 
 ## Sonucu okurken
 
