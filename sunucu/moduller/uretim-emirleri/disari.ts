@@ -877,3 +877,6 @@ export { projeninHazirlikHedefleri } from './hazirlik-gorevi.ts';
 
 // Genel arama (Ctrl K, 1233): çekirdek bu listeyi ad kuralıyla bulur; yetkiyi çekirdek denetler, operatörü kaynak daraltır.
 export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [emirAramaKaynagi];
+
+// 4218: reddedilen üretim komutlarının izi; sunucunun kablolaması çekirdeğe verir.
+export { retKancasi } from './ret-kaydi.ts';
