@@ -1,0 +1,35 @@
+{
+ "$aciklama": "Kural m (4232) oncesi baska modulun tablosunu SQL'de okuyan yerler, dosya ve tablo ciftiyle. Yalniz azalir; yeni cift eklenmez, veri sahibinin disari.ts'inden alinir.",
+ "istisnalar": [
+  {
+   "dosya": "sunucu/moduller/arkon/sorgular.ts",
+   "tablo": "kisi",
+   "kart": "4232"
+  },
+  {
+   "dosya": "sunucu/moduller/recete-rota/sorgular.ts",
+   "tablo": "malzeme_katalog_karti",
+   "kart": "4232"
+  },
+  {
+   "dosya": "sunucu/moduller/stok/sorgular/sayim/sorgular.ts",
+   "tablo": "malzeme_katalog_karti",
+   "kart": "4232"
+  },
+  {
+   "dosya": "sunucu/moduller/takimhane/sorgular.ts",
+   "tablo": "malzeme_katalog_karti",
+   "kart": "4232"
+  },
+  {
+   "dosya": "sunucu/moduller/uretim-emirleri/sorgular/kartsiz-izin/sorgular.ts",
+   "tablo": "kisi",
+   "kart": "4232"
+  },
+  {
+   "dosya": "sunucu/moduller/uretim-emirleri/sorgular/kullanim/sorgular.ts",
+   "tablo": "durus_nedeni",
+   "kart": "4232"
+  }
+ ]
+}
