@@ -2,10 +2,11 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
+import { depoKaynaklari, komsuModuller } from './teslim-kontrolleri.ts';
 import { modulTestKomutlari } from './test-modul.ts';
 import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohumlari } from './teslim-sira.ts';
 
@@ -27,6 +28,11 @@ export interface VtSonuc {
   kisa?: boolean;
   // Çekme isteği koruma denetimi bu denemede koştuysa true (3932 a); eski sonuç dosyasında yoktur.
   koruma?: boolean;
+  // 4237: hızlı kipte rastgele sıra tekrarı yerelde koşmaz (CI'da koşar); tam kipte koşar. Eski sonuçta yoktur.
+  kip?: 'hizli' | 'tam';
+  // Denemenin başı ve sonu (ISO); yerel deneme süresi aşama ölçümüne girer (4237-3).
+  baslangic?: string;
+  bitis?: string;
 }
 
 export interface VtBulgu { duzey: 'kirmizi' | 'uyari'; etiket: string; mesaj: string }
@@ -39,6 +45,9 @@ export function sonucMetni(s: VtSonuc, ayrinti: readonly string[]): string {
     ...(s.dayanak?.length ? [`dayanak: ${s.dayanak.join(', ')}`] : []),
     ...(s.kisa ? ['kisa: evet'] : []),
     ...(s.koruma ? ['koruma: evet'] : []),
+    ...(s.kip ? [`kip: ${s.kip}`] : []),
+    ...(s.baslangic ? [`baslangic: ${s.baslangic}`] : []),
+    ...(s.bitis ? [`bitis: ${s.bitis}`] : []),
     `sonuc: ${s.gecti ? 'gecti' : 'kirmizi'}`,
     '-->',
     '',
@@ -62,6 +71,9 @@ export function sonucOku(metin: string): VtSonuc | null {
     ...(dayanak.length ? { dayanak } : {}),
     ...(alan('kisa') === 'evet' ? { kisa: true } : {}),
     ...(alan('koruma') === 'evet' ? { koruma: true } : {}),
+    ...(alan('kip') === 'hizli' || alan('kip') === 'tam' ? { kip: alan('kip') as 'hizli' | 'tam' } : {}),
+    ...(alan('baslangic') ? { baslangic: alan('baslangic') } : {}),
+    ...(alan('bitis') ? { bitis: alan('bitis') } : {}),
   };
 }
 
@@ -205,16 +217,19 @@ const NODE_TEST = ['node', '--import', './araclar/ortam-yukle-goc.ts', '--import
 // paylaşılan kendi testleri, araçta değişen dosyanın yanındaki test, değişen istemci CSS dosyalarında stylelint. Göçler ayrı adımda boş veritabanına uygulanır.
 // Kısa yolda modülün sunucu testleri koşmaz: veritabanı ister. İstemci kaynağına bakan sunucu testi olan modül kısa yola girmez (kisaYolKarari; 3221 a).
 const STYLELINT = 'node_modules/stylelint/bin/stylelint.mjs';
-export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => boolean, yalnizIstemci = false): TestAdimi[] {
+// 4237-1: değişen dosyayı ithal eden komşu modüllerin (komsuModuller, harita bağımlılığı) testleri de koşar; ad satırı
+// "test:modul <ad> (taraf) · komşu" olur ve teslim kontrolünün komşu test şartını karşılar.
+export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => boolean, yalnizIstemci = false, komsular: readonly string[] = []): TestAdimi[] {
   const adimlar: TestAdimi[] = [];
   const moduller = new Set<string>();
   for (const f of dosyalar) {
     const m = /^(?:sunucu\/moduller|istemci\/src\/moduller)\/([a-z][a-z0-9-]*)\//.exec(f);
     if (m?.[1]) moduller.add(m[1]);
   }
-  for (const ad of [...moduller].sort()) {
+  const komsu = [...new Set(komsular)].filter((m) => !moduller.has(m)).sort();
+  for (const [ad, ek] of [...[...moduller].sort().map((m) => [m, ''] as const), ...komsu.map((m) => [m, ' · komşu'] as const)]) {
     for (const k of modulTestKomutlari(ad)) {
-      if (varMi(k.klasor) && !(yalnizIstemci && k.taraf === 'sunucu')) adimlar.push({ ad: `test:modul ${ad} (${k.taraf})`, argv: k.komut === 'npx' ? k.argumanlar : [k.komut, ...k.argumanlar] });
+      if (varMi(k.klasor) && !(yalnizIstemci && k.taraf === 'sunucu')) adimlar.push({ ad: `test:modul ${ad} (${k.taraf})${ek}`, argv: k.komut === 'npx' ? k.argumanlar : [k.komut, ...k.argumanlar] });
     }
   }
   if (dosyalar.some((f) => f.startsWith('sunucu/cekirdek/'))) adimlar.push({ ad: 'çekirdek testleri', argv: [...NODE_TEST, 'sunucu/cekirdek/**/*.test.ts'] });
@@ -342,6 +357,8 @@ export interface VtGirdisi {
   yamalar: VtYamasi[];
   // Teslimin dayandığı, henüz ana dalda olmayabilecek teslimler; en alttaki önce (3046 a).
   dayanaklar?: { ad: string; klasor: string; yamalar: VtYamasi[] }[];
+  // 4237-1: true ise rastgele sıra tekrarı da koşar (--tam); varsayılan hızlı kip, sıra denetimi CI'da.
+  tam?: boolean;
 }
 
 // Yerel ayarsız küme kabuğun LANG'ından C olur; C'de lower('Ç') = 'Ç' kalır ve Türkçe harf tekilliği CI'dan (en_US.utf8) farklı
@@ -370,6 +387,8 @@ export function kararDosyalari(g: Pick<VtGirdisi, 'yamalar' | 'dayanaklar'>): st
 export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirlar: string[] }> {
   const satirlar: string[] = [];
   const yaz = (s: string): void => { satirlar.push(s); console.log(s); };
+  const baslangic = new Date().toISOString();
+  const kip: 'hizli' | 'tam' = g.tam ? 'tam' : 'hizli';
   const shalar = g.yamalar.map((y) => y.sha256);
   const dayanakShalari = (g.dayanaklar ?? []).flatMap((d) => d.yamalar.map((y) => y.sha256));
   const karar = kisaYolKarari(kararDosyalari(g), (modul) => istemciyeBakanSunucuTestleri(g.kok, g.dal, modul));
@@ -515,12 +534,16 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     };
     const tipBetigi = (JSON.parse(readFileSync(join(agac, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.tip ?? '';
     // Küme yalnız ekran testi için açıldıysa test planı kısa yoldaki gibi kalır: modülün sunucu testleri istemci değişikliğinde koşmaz.
-    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa)];
+    const komsular = komsuModuller(dosyalar, depoKaynaklari(agac)).map((k) => k.modul);
+    if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}`);
+    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa, komsular)];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     for (const adim of plan) kos(adim.ad, adim.argv);
 
     // 4156: düz sırada geçen testler iki kez daha rastgele sırayla; her koşu temiz test veritabanıyla (artık veri sayılmasın).
-    if (gecti) {
+    // 4237-1: yalnız tam kipte; hızlı kipte sıra denetimi CI'dadır.
+    if (gecti && !g.tam) yaz(`Rastgele sıra tekrarı yerelde koşmadı (hızlı kip); CI'da koşar. Yerelde istenirse: --tam`);
+    if (gecti && g.tam) {
       const bul = dosyaBulucu(agac);
       for (const tohum of siraTohumlari(process.env[SIRA_TOHUMU_DEGISKENI])) {
         const adimlar = plan.map((a) => karisikAdim(a, tohum, bul)).filter((a): a is NonNullable<typeof a> => a !== null);
@@ -559,11 +582,21 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (kumeAcik) pgKos('pg_ctl', ['-D', join(kume, 'veri'), '-m', 'immediate', '-w', 'stop']);
     rmSync(gecici, { recursive: true, force: true });
   }
-  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}) }, satirlar };
+  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}), kip, baslangic, bitis: new Date().toISOString() }, satirlar };
+}
+
+export const SURE_DOSYASI = 'VT-SURE.tsv';
+// Her denemenin süresi tek satır eklenir (VT-SONUC.md üzerine yazılır, süre geçmişi kaybolmasın): bitis, klasor, dakika, sonuc, kip.
+export function sureSatiri(klasor: string, s: VtSonuc): string | null {
+  if (!s.baslangic || !s.bitis) return null;
+  const dk = Math.round((Date.parse(s.bitis) - Date.parse(s.baslangic)) / 6_000) / 10;
+  return [s.bitis, basename(klasor), String(dk), s.gecti ? 'gecti' : 'kirmizi', s.kip ?? ''].join('\t');
 }
 
 export function sonucuKaydet(klasor: string, sonuc: VtSonuc, satirlar: readonly string[]): void {
   writeFileSync(join(klasor, SONUC_DOSYASI), sonucMetni(sonuc, ['```', ...satirlar, '```']));
+  const sure = sureSatiri(klasor, sonuc);
+  if (sure) writeFileSync(join(klasor, SURE_DOSYASI), `${sure}\n`, { flag: 'a' });
 }
 
 export function sonucuYukle(klasor: string): VtSonuc | null {
