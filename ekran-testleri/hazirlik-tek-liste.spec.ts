@@ -27,7 +27,7 @@ const tasma = (p: Page) => p.evaluate(() => document.documentElement.scrollWidth
 test.describe('3606-2 Hazırlık tek liste', () => {
   test.use({ hesap: 'ornek.yonetici' });
   test('tek liste açılır; görünüm düğmesi yok; emir tek satır, eksik madde sütununda; operasyonlar açılır; hücre paketi açar; süzgeçler sayılı; sayfa yatay taşmaz; yazma gitmez', async ({ page, ag, ac }, bilgi) => {
-    await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: ISLER.map((_, i) => ({ kimlik: paket(i).id, surum: 1, govde: paket(i) })) } }));
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: ISLER.map((_, i) => ({ kimlik: paket(i).id, surum: 1, govde: paket(i) })) } }));
     await page.route('**/api/adimli-emirler/hazirlik-ozeti*', (r) => r.fulfill({ json: { emirler: ISLER.map((_, i) => ({ emirId: 9800 + i, hazirlik: hazirlik(i) })) } }));
     await page.route('**/api/adimli-emirler/98*/hazirlik', (r) => { const i = Number(/adimli-emirler\/(\d+)\//.exec(r.request().url())?.[1]) - 9800; return r.fulfill({ json: hazirlik(i) }); });
     await ac('/arkon/hazirlik');

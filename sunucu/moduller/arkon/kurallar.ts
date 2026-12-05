@@ -961,10 +961,11 @@ export function hazirVeriyiAyikla(govde: unknown): unknown {
 }
 
 // Listeden alınan kopyayla yazılan pakette hazır veri yoktur; anahtar hiç yoksa kayıtlı hazır veri korunur. Yayın onu yeniden üretip
-// gönderir (anahtar var): o zaman gelen yazılır.
+// gönderir (anahtar var): o zaman gelen yazılır. Korunan hazır veri çizim denetiminden geçer: kayıtlı eski güvensiz girdi yazımla temizlenir.
 export function hazirVeriyiKoru(yeni: unknown, onceki: unknown): unknown {
   if (!kayitMi(yeni) || 'derived' in yeni || !kayitMi(onceki) || !('derived' in onceki)) return yeni;
-  return { ...yeni, derived: onceki['derived'] };
+  const temiz = guvensizCizimleriAyikla({ derived: onceki['derived'] });
+  return { ...yeni, derived: kayitMi(temiz) ? temiz['derived'] : undefined };
 }
 
 // Okumada çizim denetimi: yazım denetimi gelmeden saklanmış güvensiz svg istemciye gitmez. Hazır sonuç (`derived` girdisi) bütünüyle

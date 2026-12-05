@@ -189,6 +189,8 @@ test('4214: liste kopyası hazır veriyi taşımaz; onsuz yazım kayıtlı hazı
   const ilk = { id: 'p' };
   assert.equal(hazirVeriyiKoru(ilk, null), ilk);
   assert.equal(hazirVeriyiKoru(ilk, { id: 'p' }), ilk);
+  const kirli = { id: 'p', derived: { a: { D: { svg: '<g onload="x"></g>' } }, b: { V: {} } } };
+  assert.deepEqual(hazirVeriyiKoru({ id: 'p' }, kirli), { id: 'p', derived: { b: { V: {} } } }, 'korunan güvensiz girdi temizlenir');
 });
 
 test('yeniden kuyruğa alma: yalnız "hatali" alınır; durum kaydı sonraki durum yazılmışsa alınmaz, sayım alınır', () => {
