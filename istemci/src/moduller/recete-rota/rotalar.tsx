@@ -26,6 +26,11 @@ const sopTalimatYazici: TalimatYazici = (o) => <Suspense fallback={<DurumKutusu 
 function ParcaSopSayfasi() {
   return <SopSayfasi talimatYazici={sopTalimatYazici} />;
 }
+// 4210 A: 3D Atölyesi > Talimat; rota verisidir, menü maddesi 3D Atölyesi'ndedir (geometri ile aynı kat, ADR 0006).
+const TalimatCalismasi = lazy(async () => ({ default: (await import('./yeni/sahne/TalimatCalismasi.tsx')).TalimatCalismasi }));
+function TalimatSayfasi() {
+  return <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><TalimatCalismasi /></Suspense>;
+}
 function SartnamelereYonlen() {
   const { search } = useLocation();
   return <Navigate to={`/proses/sartnameler${search}`} replace />;
@@ -38,6 +43,7 @@ export const rotalar: ModulRotasi[] = [
   ...PLANLAMA_ANAHTARLARI.map((a) => ({ yol: `/recete-rota/${a}`, ekran: () => <Navigate to={a === 'plan' ? '/plan' : `/plan/${a}`} replace /> })),
   { yol: '/proses/sartnameler', ekran: SartnameSayfasi },
   { yol: SOP_YOLU, ekran: ParcaSopSayfasi },
+  { yol: '/geometri/talimat', ekran: TalimatSayfasi },
   { yol: '/recete-rota/sartnameler', ekran: SartnamelereYonlen },
   { yol: '/recete-rota/planlama-yeni', ekran: PlanlamayaYonlen },
   { yol: '/recete-rota/planlama-yeni/:gorunum', ekran: PlanlamayaYonlen },

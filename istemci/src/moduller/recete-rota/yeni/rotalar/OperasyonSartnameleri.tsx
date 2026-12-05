@@ -14,8 +14,9 @@ export function yururluktekiRevizyonId(c: Pick<UrunRevizyonlariCevabi, 'rotalar'
   return c.revizyonlar.find((r) => r.durum === 'yururlukte' && r.rotaId === standart.id)?.id ?? null;
 }
 
-export const useUrunRevizyonlari = (urunId: number) => useQuery({
+export const useUrunRevizyonlari = (urunId: number, acik = true) => useQuery({
   queryKey: ['recete-rota', 'yeni', 'urun-revizyonlari', urunId] as const,
+  enabled: acik,
   queryFn: () => api.get<UrunRevizyonlariCevabi>(`/rota/urunler/${String(urunId)}`),
 });
 

@@ -264,7 +264,7 @@ describe('3D Atölyesi', () => {
     expect(screen.queryByText(/Rev [AB]\b/)).toBeNull();
   });
 
-  it('3846 b: seçili parçada başlıktaki "Talimat Stüdyosu" parçanın rotasını Ürün ve Rotalar\'da açar; adresten açılan modelde de görünür', async () => {
+  it('4210 A: seçili parçada başlıktaki "Talimat Stüdyosu" parçanın talimat adımlarını 3D Atölyesi > Talimat\'ta açar (Ürün ve Rotalar\'a gitmez)', async () => {
     sunucuKur({
       'GET /oturum': oturum([...TUM_ISLEMLER, 'sayfa.recete-rota']),
       'GET /geometri/modeller': () => json(200, LISTE),
@@ -273,11 +273,11 @@ describe('3D Atölyesi', () => {
     });
     ac('/geometri?rev=41');
     const baslik = within(screen.getByRole('banner'));
-    fireEvent.click(await baslik.findByRole('button', { name: 'Talimat Stüdyosu' }));
-    await waitFor(() => { expect(adresIzi.son).toBe('/recete-rota/schema?urun=7'); });
+    // Sayfanın rotası Reçete ve Rota'nındır (bu testin rotalarında yok): bağlantının adresi denetlenir.
+    expect((await baslik.findByRole('link', { name: 'Talimat Stüdyosu' })).getAttribute('href')).toBe('/geometri/talimat?urun=7');
   });
 
-  it('3846 b: model seçilmeden ya da Reçete ve Rota sayfası yetkisi yoksa "Talimat Stüdyosu" görünmez', async () => {
+  it('4210 A: model seçilmeden ya da rota okuma yetkisi yoksa "Talimat Stüdyosu" görünmez', async () => {
     sunucuKur({
       'GET /geometri/modeller': () => json(200, LISTE),
       'GET /geometri/analizler/41': () => json(200, ANALIZ),
@@ -286,13 +286,13 @@ describe('3D Atölyesi', () => {
     ac();
     fireEvent.click(await screen.findByRole('button', { name: /MLZ-0007/ }));
     expect(await screen.findByText('Rev 03 · Model mil.step')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Talimat Stüdyosu' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Talimat Stüdyosu' })).toBeNull();
     cleanup();
     sessionStorage.clear();
     sunucuKur({ 'GET /oturum': oturum([...TUM_ISLEMLER, 'sayfa.recete-rota']), 'GET /geometri/modeller': () => json(200, LISTE) });
     ac();
     expect(await screen.findByText('MLZ-0007')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Talimat Stüdyosu' })).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Talimat Stüdyosu' })).toBeNull();
   });
 
   it('yeniden hesapla okunan sürümle ve istek kimliğiyle gider; kuyruğa alınınca durum değişir', async () => {
@@ -545,10 +545,12 @@ describe('3D Atölyesi', () => {
     expect(ikinci.some((i) => i.yol.startsWith('/geometri/ozellikler') || i.yol.startsWith('/geometri/montaj'))).toBe(false);
   });
 
-  it('2396: ikinci menü maddeleri çalışma listesiyle aynı sırada, hepsi sayfa.geometri; Süre kalibrasyonu ayrı grupta geometri.kalibrasyon', () => {
+  it('2396: ikinci menü maddeleri çalışma listesiyle aynı sırada, hepsi sayfa.geometri; Talimat (4210 A, Reçete ve Rota sayfası) sonda rota okuyana; Süre kalibrasyonu ayrı grupta', () => {
     const [calismalar, ayarlar] = GEOMETRI_IKINCI_MENU.gruplar;
     expect(ayarlar?.maddeler.map((m) => [m.yol, m.islem])).toEqual([['/geometri/kalibrasyon', 'geometri.kalibrasyon']]);
-    const maddeler = calismalar!.maddeler;
+    const talimat = calismalar!.maddeler.at(-1)!;
+    expect([talimat.yol, talimat.islem, talimat.veya]).toEqual(['/geometri/talimat', 'recete-rota.oku', ['sayfa.recete-rota', 'rota.talimat-yaz']]);
+    const maddeler = calismalar!.maddeler.slice(0, -1);
     expect(maddeler.map((m) => m.yol)).toEqual(CALISMA_ADLARI.map(calismaYolu));
     expect(maddeler.map((m) => m.baslik)).toEqual(CALISMA_ADLARI.map((a) => CALISMALAR[a].baslik));
     expect(new Set(maddeler.map((m) => m.islem))).toEqual(new Set(['sayfa.geometri']));
