@@ -126,6 +126,8 @@ describe('dört göz raporu (gerçek PostgreSQL)', () => {
       await ekle('orn.sat', 'ORN-Satinalma', ['operator'], ['satin-alma.talep-ac', 'satin-alma.onayla']);
       await ekle('orn.kis', 'ORN-Kisitli', ['operator'], ['satin-alma.talep-ac', 'satin-alma.onayla'], ['satin-alma.onayla']);
       await ekle('orn.plan', 'ORN-Planci', ['operator'], ['plan.yaz', 'plan.canliya-al']);
+      // depo rolü talep açmayı verir ama kişiden alınmış; açan taraf ek işlemle gelen satın alma yazmasıdır.
+      await ekle('orn.kay', 'ORN-Kaynak', ['depo'], ['satin-alma.yaz', 'satin-alma.onayla'], ['satin-alma.talep-ac']);
       const ayar = (anahtar: string, deger: unknown) =>
         tx.sorgu('INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, $2::jsonb, $3)', [anahtar, JSON.stringify(deger), yon]);
       await ayar('satin-alma.dort-goz', false);
@@ -145,10 +147,11 @@ describe('dört göz raporu (gerçek PostgreSQL)', () => {
   test('kapalı ayarda iki tarafı taşıyan kişi uyarıyla, kaynağıyla; kişiden alınan onay işlemi listeye girmez; yönetici ayrı işaretli', () => {
     const satinAlma = bolum('Satın alma onayı');
     assert.match(satinAlma, /satin-alma\.dort-goz kapalı \(ayarlanmış\)/);
-    assert.match(satinAlma, /iki tarafı taşıyan kişi \(2\): DİKKAT: bu kişiler kendi açtıklarını onaylayabilir/);
+    assert.match(satinAlma, /iki tarafı taşıyan kişi \(3\): DİKKAT: bu kişiler kendi açtıklarını onaylayabilir/);
     assert.match(satinAlma, /orn\.sat \(ORN-Satinalma\): açan ek işlem; onay ek işlem/);
     assert.match(satinAlma, /orn\.yon \(ORN-Yonetici\): bayraklı yönetici rolü/);
     assert.doesNotMatch(satinAlma, /orn\.kis/);
+    assert.match(satinAlma, /orn\.kay \(ORN-Kaynak\): açan ek işlem; onay ek işlem/, 'kişiden alınan işlemi veren rol kaynak sayılmaz');
   });
 
   test('açık ayarda sunucu reddeder; kayıt yoksa varsayılan; açık-kapalı olmayan kayıt okunamadı; ayarı olmayan kural kodda açık', () => {
@@ -163,7 +166,7 @@ describe('dört göz raporu (gerçek PostgreSQL)', () => {
 
   test('özet kapalı ayarları, yönetici dışı açık kişiyi ve okunamayanı sayar', () => {
     assert.match(metin, /# Kapalı dört göz ayarı: 4 \(satin-alma\.dort-goz siparisler\.iskonto-dort-goz siparisler\.termin-dort-goz ortak-dosyalar\.silme-dort-goz\)/);
-    assert.match(metin, /# Kapalı ayarda kendi açtığını onaylayabilen kişi \(bayraklı yönetici hariç\): 1/);
+    assert.match(metin, /# Kapalı ayarda kendi açtığını onaylayabilen kişi \(bayraklı yönetici hariç\): 2/);
     assert.match(metin, /# Okunamayan ayar: 1/);
   });
 

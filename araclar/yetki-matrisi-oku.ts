@@ -169,9 +169,10 @@ function tarafKaynagi(matris: YetkiMatrisi, kisi: KisiYetkisi, islemler: readonl
   return 'ek işlem';
 }
 
-// Rol ataması sırasında görülmeyen çakışma: rolün kendisi işi hem açtırıp hem onaylatıyor.
+// Rol ataması sırasında görülmeyen çakışma: rolün kendisi işi hem açtırıp hem onaylatıyor. Bayraklı rol her işlemi verir;
+// her kuralda çıkacağı için listeye girmez, kişide ayrıca işaretlenir.
 const ikiTarafliRoller = (matris: YetkiMatrisi, kural: DortGozKurali): string[] => matris.roller
-  .filter((r) => !r.yonetici && kural.acan.some((i) => r.islemler.includes(i)) && kural.onaylayan.some((i) => r.islemler.includes(i)))
+  .filter((r) => !r.yonetici && kural.acan.some((i) => rolIslemleri(r).includes(i)) && kural.onaylayan.some((i) => rolIslemleri(r).includes(i)))
   .map((r) => r.kod);
 
 export interface DortGozSatiri {
