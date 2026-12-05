@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { bol, ekranModulleri, onYuklemeyeUlasir, ekranSureleri, PARCA, planKur, secimHesapla, sureleriBirlestir, tumDosyalar } from './ci-plan.ts';
+import { akisModulleri, bol, ekranModulleri, onYuklemeyeUlasir, ekranSureleri, PARCA, planKur, secimHesapla, sureleriBirlestir, tumDosyalar } from './ci-plan.ts';
 import type { Etki } from './etki.ts';
 import { sureEkle } from './test-rapor-github.ts';
 
@@ -82,6 +82,21 @@ test('ci-plan: modül değişikliği etkilenen testleri, o modülün ve modüls�
     sunucu: ['sunucu/moduller/plan/b.test.ts'], istemci: [], windows: ['sunucu/moduller/plan/b.test.ts'],
     ekran: ['ekran-testleri/plan.spec.ts', 'ekran-testleri/sayfalar.spec.ts'],
   });
+});
+
+test('ci-plan (4230): akış testi bildirdiği sunucu modülü etkilenince koşar; başka modül ya da istemci tarafı onu seçmez', () => {
+  const akis = 'sunucu/akis-x.test.ts';
+  const tum = { ...TUM, sunucu: [...TUM.sunucu, akis] };
+  const icerik = new Map([...SUNUCU_ICERIK, [akis, "import x from 'y';\n// akis-modulleri: stok, satin-alma\n"]]);
+  const secim = (ad: string, taraf: 'sunucu' | 'istemci') => secimHesapla({
+    degisenler: [`${taraf}/moduller/${ad}/a.ts`], etki: etki({ moduller: [{ taraf, ad, nedenler: [] }] }), tum, ekranIcerikleri: ICERIK,
+    istemciModulleri: MODULLER, sunucuIcerikleri: icerik, onYuklemeDegisti: false,
+  }).sunucu;
+  assert.deepEqual(secim('satin-alma', 'sunucu'), [akis]);
+  assert.deepEqual(secim('plan', 'sunucu'), []);
+  assert.deepEqual(secim('stok', 'istemci'), []);
+  assert.deepEqual(akisModulleri('// akis-modulleri: a,  b ,\n'), ['a', 'b']);
+  assert.deepEqual(akisModulleri('// akis-modulleri a'), []);
 });
 
 test('ci-plan: göç bütün sunucu testlerini koşturur; içe aktarılmayan başka dosya (kural metni) onu adıyla anan testi seçer; kod dosyası adıyla seçmez', () => {
