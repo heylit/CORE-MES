@@ -203,6 +203,22 @@ describe('Ön rota sayfası (3958)', () => {
     expect(govdeler[1]).toMatchObject({ yol: '/proses/on-rotalar/11/kaydet', govde: { surum: 2, miktar: 6, ustId: 10, balonNo: 2, teminTipi: 'alim', operasyonlar: [] } });
   });
 
+  it('yazanda parça adı solda sabit; telefonda tablo kart olunca hücre yazılmaz, Kaydet yok ve Düzenle yönlendirilir (Arayüz bakışı)', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    sunucuKur();
+    const { unmount } = cizdir();
+    const tablo = await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    expect(within(tablo).getByRole('columnheader', { name: /^Parça/ }).className).toContain('tc-tablo-sabit-sol');
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeTruthy();
+    unmount();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 767px'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    cizdir();
+    await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    expect(screen.getByText('Telefonda parça alanları ayrıntıdaki Düzenle ile değiştirilir.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Kaydet/ })).toBeNull();
+    expect(screen.getByRole('button', { name: "Excel'e ver" })).toBeTruthy();
+  });
+
   it('operasyonu olan parça alıma çevrilemez; hata varken kayıt gitmez; okuyucuda hücre düğmesi yok', async () => {
     islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
     const govdeler = sunucuKur();

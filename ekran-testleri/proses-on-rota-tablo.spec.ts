@@ -33,6 +33,12 @@ test.describe('ön rota yazan', () => {
     const d = page.getByRole('dialog', { name: "Excel'den yapıştır" });
     await d.getByLabel("Excel'den kopyaladığınız satırlar").fill(`OP\tOperasyon tipi\tTanım\tAyar\tBirim\n10\t${tip.kod}\tORN kaba işleme\t30\t8\n20\tORN-YOK\tORN bilinmeyen\t\t`);
     await expect(d.getByRole('status')).toContainText('2 satır, 5 sütun tanındı (başlıktan) · 1 satır hatalı, eklenmez');
+    // Neden ayrı sütunda tam okunur (telefonda dahil): kesilmez, pencerenin içinde kalır (Arayüz bakışı D1).
+    const neden = d.locator('.tc-dt-neden');
+    await expect(neden).toHaveText('Operasyon tipi listede yok: ORN-YOK');
+    expect(await neden.evaluate((e) => e.scrollWidth <= e.clientWidth), 'neden kesik').toBe(true);
+    const kutu = await neden.boundingBox();
+    expect((kutu?.x ?? 0) + (kutu?.width ?? 0), 'neden ekran dışında').toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
     await d.getByRole('button', { name: '1 satırı ekle' }).click();
     await expect(d).toHaveCount(0);
     await expect(bolum.getByRole('button', { name: /^OP 20 / })).toHaveCount(0);
@@ -84,7 +90,11 @@ test.describe('ön rota yazan, üst tablo', () => {
     if (telefon) {
       // Kart kipinde ham malzeme sütunu gizlidir; düzenleme ayrıntıdan (operasyon tablosu) ve formdan.
       await expect(tablo.getByRole('button', { name: `${ad} Ham malzeme: ORN-C45` })).toHaveCount(0);
+      await expect(page.getByText('Telefonda parça alanları ayrıntıdaki Düzenle ile değiştirilir.')).toBeVisible();
+      await expect(page.getByRole('button', { name: /^Kaydet/ })).toHaveCount(0);
     } else {
+      // Parça adı solda sabit: hücreye girince tablo kaysa da satırın adı görünür (Arayüz bakışı D3).
+      await expect(tablo.locator('th.tc-tablo-sabit-sol').first()).toHaveText(/^Parça/);
       await tablo.getByRole('button', { name: `${ad} Ham malzeme: ORN-C45` }).click();
       await page.getByRole('textbox', { name: `${ad} Ham malzeme` }).fill('ORN-42CrMo4');
       await page.keyboard.press('Enter');

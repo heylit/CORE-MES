@@ -1,7 +1,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import type { OnRotaCevabi, OnRotaListeCevabi, OnRotaYazmaCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
-import { Dugme, useBildirim, useHucreDuzeni, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, useBildirim, useHucreDuzeni, useTelefon, type Sutun } from '../../ortak/arayuz/index.ts';
 import { dosyaIndir, sablonYaz } from '../../ortak/excel/kitap.ts';
 import type { ExcelTanimi } from '../../ortak/excel/kurallar.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
@@ -20,6 +20,7 @@ export function useParcaDuzeni({ tumu, satirlar, yazabilir, sutunlar }: {
 }): { sutunlar: Sutun<Satir>[]; cubuk: ReactNode; serit: (r: Satir) => 'hata' | null } {
   const istemci = useQueryClient();
   const bildirim = useBildirim();
+  const telefon = useTelefon();
   const [taslak, taslakYaz] = useState<ReadonlyMap<number, ParcaTaslagi>>(new Map());
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [excel, excelYaz] = useState(false);
@@ -81,7 +82,9 @@ export function useParcaDuzeni({ tumu, satirlar, yazabilir, sutunlar }: {
   };
 
   const durdur = (o: { stopPropagation: () => void }) => { o.stopPropagation(); };
-  const yeniSutunlar: Sutun<Satir>[] = !yazabilir ? [...sutunlar] : sutunlar.flatMap((s): Sutun<Satir>[] => {
+  // Parça adı solda sabit: yana kayan tabloda hangi satırın hücresine yazıldığı görünür kalır.
+  const yeniSutunlar: Sutun<Satir>[] = !yazabilir ? [...sutunlar] : sutunlar.flatMap((s, i): Sutun<Satir>[] => {
+    if (i === 0) return [{ ...s, sabit: s.sabit ?? 'sol' }];
     if (s.anahtar !== 'malzeme') return [s];
     // Satıra basmak ayrıntıyı açar; hücreye basmak yalnız hücreyi açar.
     return PARCA_SUTUNLARI.map((x): Sutun<Satir> => ({
@@ -96,14 +99,20 @@ export function useParcaDuzeni({ tumu, satirlar, yazabilir, sutunlar }: {
   const ilk = tumu.find((r) => hatalar.has(r.id));
   const cubuk = !yazabilir ? null : (
     <div className="tc-proses-or-cubuk">
-      <small>{degisenSayi > 0 ? `${String(degisenSayi)} parçada kaydedilmemiş değişiklik var` : 'Ham malzeme, ölçü, temin, miktar ve balon hücrede yazılır.'}</small>
+      <small>
+        {degisenSayi > 0 ? `${String(degisenSayi)} parçada kaydedilmemiş değişiklik var`
+          : telefon ? 'Telefonda parça alanları ayrıntıdaki Düzenle ile değiştirilir.' : 'Ham malzeme, ölçü, temin, miktar ve balon hücrede yazılır.'}
+      </small>
       {onayliDegisen > 0 && <p className="tc-proses-not">{`${String(onayliDegisen)} onaylı parça kaydedilince taslağa döner ve yeniden onay ister.`}</p>}
       <div className="tc-proses-nc-eylem">
         <Dugme simge="download" disabled={tumu.length === 0} yukleniyor={excel} onClick={() => { void excelVer(); }}>Excel'e ver</Dugme>
         {degisenSayi > 0 && <Dugme simge="x" onClick={() => { duzen.kapat(); taslakYaz(new Map()); }}>Değişiklikleri geri al</Dugme>}
-        <Dugme tur="birincil" simge="check" disabled={degisenSayi === 0} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
-          {degisenSayi > 0 ? `Kaydet (${String(degisenSayi)} parça)` : 'Kaydet'}
-        </Dugme>
+        {/* Telefonda tablo karttır, hücre yazılmaz; ekran daralmadan önce kalan değişiklik varsa Kaydet görünür kalır. */}
+        {(!telefon || degisenSayi > 0) && (
+          <Dugme tur="birincil" simge="check" disabled={degisenSayi === 0} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
+            {degisenSayi > 0 ? `Kaydet (${String(degisenSayi)} parça)` : 'Kaydet'}
+          </Dugme>
+        )}
       </div>
       {ilk !== undefined && (
         <p className="tc-proses-uyari" data-ton="hata" role="alert">{ilk.tanim} · {Object.values(hatalar.get(ilk.id) ?? {})[0]}</p>

@@ -116,6 +116,19 @@ describe('Ön rota operasyon sırası hücre içinde (4208)', () => {
     expect((govdeler[0]!.govde['operasyonlar'] as unknown[])[1]).toMatchObject({ opNo: 20, operasyonTipiId: 1, sinif: 'torna', ayarDk: 15, birimDk: 2.5 });
   });
 
+  it('yapıştırma penceresi hatanın nedenini ayrı sütunda tam yazar; yapıştırılmayan sütundaki hata da görünür (Arayüz bakışı)', async () => {
+    sunucuKur();
+    cizdir();
+    const giris = await screen.findByRole('button', { name: /Yeni operasyon:/ });
+    const metin = 'OP\tOperasyon tipi\tTakım notu\n20\tTRN\tORN uç notu\n30\tTRN\t\n';
+    fireEvent.paste(giris, { clipboardData: { getData: () => metin } });
+    const pencere = await screen.findByRole('dialog', { name: "Excel'den yapıştır" });
+    expect(within(pencere).getByText(/2 satır, 3 sütun tanındı \(başlıktan\) · 1 satır hatalı, eklenmez/)).toBeTruthy();
+    expect(within(pencere).getByRole('columnheader', { name: 'Neden' })).toBeTruthy();
+    expect(within(pencere).getByText(/Takım notu için takım durumu seçin\./).className).toBe('tc-dt-neden');
+    expect(within(pencere).getByRole('button', { name: '1 satırı ekle' })).toBeTruthy();
+  });
+
   it('satır silinince değişiklik sayılır ve kayıtta o operasyon yok', async () => {
     const govdeler = sunucuKur();
     cizdir();
