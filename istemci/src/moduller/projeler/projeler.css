@@ -340,6 +340,13 @@ button.tc-prj-pano-kart { cursor: pointer; }
 .tc-apqp-g-ornek-kapi { display: inline-block; width: 0.6rem; height: 0.6rem; transform: rotate(45deg); border: 2px solid var(--ink); }
 .tc-apqp-g-ornek-sart { display: inline-block; width: 0.6rem; height: 0.6rem; border: 2px solid var(--ink); border-radius: 50%; background: var(--hold); }
 .tc-apqp-g-ornek-bugun { display: inline-block; height: 0.8rem; border-left: 2px solid var(--stop); }
+/* 4205 D4: SOP ve PPAP sunum günü; bugün çizgisinden ayrılsın diye kesikli. */
+.tc-apqp-g-sop { top: 0; bottom: 0; margin-left: calc(var(--en) / 2); border-left: 2px dashed var(--run); z-index: 1; }
+.tc-apqp-g-sop-et {
+  top: calc(var(--b-5) + var(--b-1)); margin-left: calc(var(--en) / 2); transform: translateX(-50%); z-index: 2; padding: 0 var(--b-1);
+  border-radius: var(--yari-1); background: var(--bg); color: var(--run); border: var(--cizgi-ince) solid var(--run); font-weight: 700; white-space: nowrap;
+}
+.tc-apqp-g-ornek-sop { display: inline-block; height: 0.8rem; border-left: 2px dashed var(--run); }
 /* 4131: telefonda faz kartlı liste. */
 .tc-apqp-gl { display: grid; gap: var(--b-2); }
 .tc-apqp-gl-faz { border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel-solid); }

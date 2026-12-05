@@ -19,7 +19,12 @@ import { bosIseNull, useIslemVar, useIstekKimligi } from './komut.ts';
 import { APQP_SABLON_ADI, APQP_SABLONU, ORNEK_SABLON, ORNEK_SABLON_ADI, type OrnekSatir } from './ornek-sablon.ts';
 import './projeler.css';
 
-const DAYANAK_SECENEKLERI: Secenek[] = [{ deger: 'baslangic', baslik: 'Proje başlangıcından' }, { deger: 'termin', baslik: 'Proje bitişinden (termin)' }];
+// 4205 D4: SOP ve PPAP sunumu APQP künyesinden; tarih yoksa proje bitişinden sayılır.
+const DAYANAK_SECENEKLERI: Secenek[] = [
+  { deger: 'baslangic', baslik: 'Proje başlangıcından' }, { deger: 'termin', baslik: 'Proje bitişinden (termin)' },
+  { deger: 'sop', baslik: "APQP SOP'tan" }, { deger: 'ppap', baslik: 'APQP PPAP sunumundan' },
+];
+const DAYANAK_KISA: Readonly<Record<SablonDayanagi, string>> = { baslangic: 'Başlangıç', termin: 'Termin', sop: 'SOP', ppap: 'PPAP' };
 const KOSUL_SECENEKLERI: Secenek[] = [{ deger: 'her-zaman', baslik: 'Her zaman' }, { deger: 'yeni-revize', baslik: 'Yalnız yeni ya da revize olunca' }];
 // 3396 a: seçenekler sunucudaki madde listesidir (açık maddeler, özel dahil); liste okunamazsa kod adları. Dar ekranda kesilmesin diye
 // seçenekte kısa ad; tam ad alanın ipucundadır.
@@ -31,7 +36,7 @@ function useHazirlikSecenekleri(secili: readonly string[]): Secenek[] {
 }
 
 const baslangicMetni = (k: Pick<SablonKalemi, 'dayanak' | 'gun'>): string =>
-  `${k.dayanak === 'termin' ? 'Termin' : 'Başlangıç'} ${k.gun >= 0 ? '+' : '−'}${Math.abs(k.gun)} gün`;
+  `${DAYANAK_KISA[k.dayanak]} ${k.gun >= 0 ? '+' : '−'}${Math.abs(k.gun)} gün`;
 
 // 3494-1 a: hazırlık tek yerden yönetilir. Görevler > Şablonlar ekranında şablonlar ve matris sütunları birliktedir; sütunu
 // yöneten ama şablon yazamayan yalnız sütunları görür. Okuma ve yazma yetkileri değişmez, her bölüm kendi işlemini ister.

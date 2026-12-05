@@ -1042,11 +1042,12 @@ export async function sablonUygula(
     }];
   });
   const bugun = await sorgular.bugun(db);
+  const dayanaklar = { ...proje, ...(await sorgular.apqpTarihleri(db, projeId)) };
   const gorevIdleri = new Map<number, number>();
   const atamalar: { sorumluKisiId: number | null; yapanRolId: number | null }[] = [];
   for (const k of kalemler) {
     if (k.hazirlik_maddesi !== null) continue;
-    const t = sablonTarihleri({ dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun }, proje, bugun);
+    const t = sablonTarihleri({ dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun }, dayanaklar, bugun);
     const planBitis = k.planBitis ?? t.planBitis;
     const id = await kisitKorumali(YONETIM_KISITLARI, () => sorgular.gorevEkle(db, projeId, {
       kilometreTasiId: null, ad: k.ad, aciklama: k.aciklama,

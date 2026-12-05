@@ -347,10 +347,16 @@ const GUN_MS = 864e5;
 const tarihEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
 
 // Şablon kalemi tarihleri: dayanak proje başlangıcı ya da bitişi (termin); proje tarihi yoksa bugün. Başlangıç + gün, süre uçlar dahil.
+// 4205 D4: 'sop' APQP SOP tarihinden, 'ppap' PPAP sunumundan (yoksa SOP'tan) sayar; ikisi de yoksa termin gibi davranır.
 export function sablonTarihleri(
-  k: { dayanak: 'baslangic' | 'termin'; gun: number; sureGun: number }, proje: { baslangic: string | null; bitis: string | null }, bugun: string,
+  k: { dayanak: 'baslangic' | 'termin' | 'sop' | 'ppap'; gun: number; sureGun: number },
+  proje: { baslangic: string | null; bitis: string | null; sop?: string | null; ppap?: string | null }, bugun: string,
 ): { planBaslangic: string; planBitis: string } {
-  const temel = k.dayanak === 'termin' ? proje.bitis ?? proje.baslangic ?? bugun : proje.baslangic ?? bugun;
+  const termin = proje.bitis ?? proje.baslangic ?? bugun;
+  const temel = k.dayanak === 'baslangic' ? proje.baslangic ?? bugun
+    : k.dayanak === 'sop' ? proje.sop ?? termin
+      : k.dayanak === 'ppap' ? proje.ppap ?? proje.sop ?? termin
+        : termin;
   const planBaslangic = tarihEkle(temel, k.gun);
   return { planBaslangic, planBitis: tarihEkle(planBaslangic, k.sureGun - 1) };
 }

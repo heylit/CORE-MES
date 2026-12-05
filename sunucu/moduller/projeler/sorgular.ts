@@ -610,7 +610,7 @@ export async function sablonVarMi(db: Db, id: number): Promise<boolean> {
 }
 
 export interface SablonKalemiSatiri {
-  id: number; sablon_id: number; sira: number; ad: string; aciklama: string | null; asama: string | null; dayanak: 'baslangic' | 'termin'; gun: number;
+  id: number; sablon_id: number; sira: number; ad: string; aciklama: string | null; asama: string | null; dayanak: 'baslangic' | 'termin' | 'sop' | 'ppap'; gun: number;
   sure_gun: number; yapan_rol_id: number | null; yapan_kisi_id: number | null; kontrol_rol_id: number | null; kontrol_kisi_id: number | null;
   yedek_kontrol_rol_id: number | null; yedek_kontrol_kisi_id: number | null; onceki_kalem_id: number | null; hazirlik_maddesi: string | null;
   kontrol_kosulu: 'her-zaman' | 'yeni-revize'; adimlar: string[]; kanit_zorunlu: boolean; emir_turleri: string[]; operasyon_tipleri: number[];
@@ -1027,6 +1027,13 @@ const APQP_SECIMI = `SELECT proje_id, seviye, durdu, psw_durumu, acan_id, ${zama
 
 export function apqpGetir(db: Db, projeId: number): Promise<ApqpSatiri | null> {
   return db.tek<ApqpSatiri>(`${APQP_SECIMI} WHERE proje_id = $1`, [projeId]);
+}
+
+// 4205 D4: şablon tarihinin SOP/PPAP dayanağı; APQP yoksa ikisi de null.
+export async function apqpTarihleri(db: Db, projeId: number): Promise<{ sop: string | null; ppap: string | null }> {
+  const a = await db.tek<{ sop: string | null; ppap: string | null }>(
+    'SELECT sop_tarihi AS sop, ppap_sunum_tarihi AS ppap FROM projeler_apqp WHERE proje_id = $1', [projeId]);
+  return a ?? { sop: null, ppap: null };
 }
 
 export async function apqpEkle(db: Db, projeId: number, seviye: number, kisiId: number): Promise<boolean> {

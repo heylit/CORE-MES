@@ -6,7 +6,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
-import type { GorevAyrintisiCevabi, SablonListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
+import type { DagitimCevabi, GorevAyrintisiCevabi, SablonListesiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import type { ProsesHalkaDurumu } from '#paylasilan/sozlesme/proses.ts';
@@ -725,5 +725,36 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.equal((await gonder(planlama, `/projeler/gorevler/${gorevId}/apqp-kanit`, { kanitNo: 'ORN-PF-002', kanitRev: null, riskNotu: null })).statusCode, 200);
     await komut('bitir');
     assert.equal((await satir('ppap-6'))?.durum, 'tamam');
+  });
+
+  test('PRJ-47 SOP/PPAP dayanağı (4205 D4): şablon kalemi APQP SOP ya da PPAP sunumundan geriye sayar; tarih yoksa termin; kısıt yalnız dört değeri alır', async () => {
+    const p = await apqpliProje();
+    const s = await surum(p);
+    assert.equal((await gonder(planlama, `/projeler/${p}/apqp/kunye`, { sopTarihi: '2027-03-30', ppapSunumTarihi: '2027-03-16', ekip: [], surum: s })).statusCode, 200);
+    const c = await gonder(yonetici, '/projeler/sablonlar', { ad: 'ORN- SOP şablonu', varsayilan: false, etkin: true, kalemler: [
+      { ad: 'ORN- PPAP dosyası', dayanak: 'ppap', gun: -5, sureGun: 3, yapanKisiId: planlamaId },
+      { ad: 'ORN- Seri üretim hazırlığı', dayanak: 'sop', gun: -10, sureGun: 2, yapanKisiId: planlamaId },
+    ] });
+    assert.equal(c.statusCode, 200, c.body);
+    const sb = c.json<SablonListesiCevabi>().sablonlar.find((x) => x.ad === 'ORN- SOP şablonu');
+    assert.deepEqual(sb?.kalemler.map((k) => k.dayanak), ['ppap', 'sop']);
+    const on = await oku(planlama, `/projeler/${p}/dagitim?sablonId=${String(sb?.id)}`);
+    assert.equal(on.statusCode, 200, on.body);
+    assert.deepEqual(on.json<DagitimCevabi>().satirlar.map((x) => [x.ad, x.planBaslangic, x.planBitis]),
+      [['ORN- PPAP dosyası', '2027-03-11', '2027-03-13'], ['ORN- Seri üretim hazırlığı', '2027-03-20', '2027-03-21']]);
+    assert.equal((await gonder(planlama, `/projeler/${p}/dagit`, { sablonId: sb?.id })).statusCode, 200);
+    const g = await vt().sorgu<{ ad: string; plan_baslangic: string; plan_bitis: string }>(
+      'SELECT ad, plan_baslangic::text, plan_bitis::text FROM projeler_gorev WHERE proje_id = $1 ORDER BY plan_baslangic', [p]);
+    assert.deepEqual(g.map((x) => [x.ad, x.plan_baslangic, x.plan_bitis]), [['ORN- PPAP dosyası', '2027-03-11', '2027-03-13'], ['ORN- Seri üretim hazırlığı', '2027-03-20', '2027-03-21']]);
+    // APQP'si olmayan projede SOP dayanağı termin gibi sayar (proje bitişi; yoksa başlangıç ya da bugün).
+    const apqpsiz = await projeAc();
+    const on2 = await oku(planlama, `/projeler/${apqpsiz}/dagitim?sablonId=${String(sb?.id)}`);
+    assert.equal(on2.statusCode, 200, on2.body);
+    assert.equal(on2.json<DagitimCevabi>().satirlar.length, 2);
+    // Bilinmeyen dayanak şemada ve veritabanında reddedilir.
+    assert.equal((await gonder(yonetici, '/projeler/sablonlar', { ad: 'ORN- yanlış', varsayilan: false, etkin: true,
+      kalemler: [{ ad: 'ORN- x', dayanak: 'teslim', gun: 0, sureGun: 1 }] })).statusCode, 400);
+    await assert.rejects(vt().sorgu("UPDATE projeler_gorev_sablon_kalemi SET dayanak = 'teslim' WHERE sablon_id = $1", [sb?.id]),
+      /projeler_gorev_sablon_kalemi_dayanak/);
   });
 });

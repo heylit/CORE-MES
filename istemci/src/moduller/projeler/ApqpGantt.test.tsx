@@ -141,4 +141,25 @@ describe('APQP Gantt (3976 a)', () => {
     render(<ApqpGantt apqp={APQP} bugun="2026-11-30" yonetim={yonetim([gorev(5, 'MSA', 'Faz 4 · Doğrulama', '2026-12-10', '2026-12-20')])} />);
     expect((screen.getByRole('button', { name: 'Kritik (0)' }) as HTMLButtonElement).disabled).toBe(true);
   });
+
+  it('4205 D4: künyede SOP ve PPAP sunumu varsa sayılarda, eksende ve açıklamada görünür; eksen görevlerin ötesindeki SOP gününü kapsar', () => {
+    const apqp: ApqpCevabi = { ...APQP, apqp: APQP.apqp === null ? null : { ...APQP.apqp, sopTarihi: '2027-03-30', ppapSunumTarihi: '2027-03-16' } };
+    render(<ApqpGantt apqp={apqp} bugun="2026-11-30" yonetim={yonetim([
+      gorev(1, 'Müşteri istekleri', 'Faz 1 · Planlama', '2026-11-09', '2026-11-10'),
+    ])} />);
+    expect(screen.getByText('SOP').parentElement?.textContent).toBe('SOP30.03.2027');
+    expect(screen.getByText('PPAP sunumu').parentElement?.textContent).toBe('PPAP sunumu16.03.2027');
+    const tablo = screen.getByRole('table', { name: 'APQP zaman çizelgesi' });
+    expect(within(tablo).getByText('SOP 30.03')).toBeTruthy();
+    expect(within(tablo).getByText('PPAP 16.03')).toBeTruthy();
+    expect(within(screen.getByRole('list', { name: 'Açıklama' })).getByText('SOP ve PPAP sunumu')).toBeTruthy();
+    // Eksen mart ayını kapsar (görev kasımda bitse de).
+    expect(within(tablo).getByText('Mart 2027')).toBeTruthy();
+    cleanup();
+    render(<ApqpGantt apqp={APQP} bugun="2026-11-30" yonetim={yonetim([gorev(1, 'Müşteri istekleri', 'Faz 1 · Planlama', '2026-11-09', '2026-11-10')])} />);
+    expect(screen.getByText('Plan bitiş')).toBeTruthy();
+    expect(screen.queryByText('PPAP sunumu')).toBeNull();
+    expect(screen.queryByText('SOP ve PPAP sunumu')).toBeNull();
+  });
 });
+

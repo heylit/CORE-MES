@@ -45,9 +45,10 @@ export async function dagitimOnizleme(db: Db, projeId: number, sablonId: number 
   const hedefler = hedefCozucusu === null ? null : await hedefCozucusu(db, projeId);
   const bugun = await sorgular.bugun(db);
   const kalemler = secili === null ? [] : await sorgular.sablonKalemleri(db, [secili]);
+  const dayanaklar = { ...proje, ...(await sorgular.apqpTarihleri(db, projeId)) };
   const satirlar: DagitimSatiri[] = [];
   for (const k of kalemler) {
-    const t = sablonTarihleri({ dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun }, proje, bugun);
+    const t = sablonTarihleri({ dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun }, dayanaklar, bugun);
     const madde = k.hazirlik_maddesi;
     satirlar.push({
       kalemId: k.id, ad: k.ad, aciklama: k.aciklama, asama: k.asama, hazirlikMaddesi: madde,

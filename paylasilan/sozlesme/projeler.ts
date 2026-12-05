@@ -505,7 +505,8 @@ export const gorevlerimSatiri = gorevSemasi.extend({
 export const gorevlerimCevabi = z.object({ gorevler: z.array(gorevlerimSatiri) });
 
 // --- 3269: görev şablonu ---
-export const SABLON_DAYANAKLARI = ['baslangic', 'termin'] as const;
+// 4205 D4: 'sop' ve 'ppap' APQP künyesindeki tarihlerden sayar; tarih yoksa proje bitişine (termin) düşer.
+export const SABLON_DAYANAKLARI = ['baslangic', 'termin', 'sop', 'ppap'] as const;
 export const KONTROL_KOSULLARI = ['her-zaman', 'yeni-revize'] as const;
 export const SABLON_KALEMI_EN_COK = 100;
 export const SABLON_ADIM_EN_COK = 50;

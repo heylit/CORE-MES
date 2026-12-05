@@ -75,16 +75,19 @@ function Kapi({ e, kapi, ad, etiketli = false, sartNoktasi = etiketli, kimlik }:
   );
 }
 
-function Zemin({ e, haftalar, bugun }: { e: Eksen; haftalar: string[]; bugun: string }) {
+// 4205 D4: künyedeki SOP ve PPAP sunum günleri her satırda dikey çizgi, eksende etiket.
+interface Isaret { ad: 'SOP' | 'PPAP'; gun: string }
+function Zemin({ e, haftalar, bugun, isaretler }: { e: Eksen; haftalar: string[]; bugun: string; isaretler: readonly Isaret[] }) {
   return (
     <>
       {haftalar.map((h) => <span key={h} className="tc-apqp-g-izgara" ref={yerlestir(e, h)} aria-hidden />)}
+      {isaretler.map((i) => <span key={i.ad} className="tc-apqp-g-sop" data-tur={i.ad} ref={yerlestir(e, i.gun)} aria-hidden />)}
       <span className="tc-apqp-g-bugun" ref={yerlestir(e, bugun)} aria-hidden />
     </>
   );
 }
 
-function GorevSatiri({ g, e, haftalar, bugun }: { g: GanttGorevi; e: Eksen; haftalar: string[]; bugun: string }) {
+function GorevSatiri({ g, e, haftalar, bugun, isaretler }: { g: GanttGorevi; e: Eksen; haftalar: string[]; bugun: string; isaretler: readonly Isaret[] }) {
   const durum = gorevDurumu(g);
   // Geciken görevin gerçek çubuğu plan bitişinde durur; plan bitişinden bugüne kalan kısım taşmadır.
   const bit = g.gecikmeGun !== null && !g.baslamadi ? enBuyuk(g.cubuk.bas, enKucuk(g.plan.bit, bugun)) : g.cubuk.bit;
@@ -96,7 +99,7 @@ function GorevSatiri({ g, e, haftalar, bugun }: { g: GanttGorevi; e: Eksen; haft
         {g.sorumlu !== null && <small className="tc-prj-soluk">{g.sorumlu}</small>}
       </div>
       <div className="tc-apqp-g-zaman" role="cell">
-        <Zemin e={e} haftalar={haftalar} bugun={bugun} />
+        <Zemin e={e} haftalar={haftalar} bugun={bugun} isaretler={isaretler} />
         {g.kapi !== null
           ? <Kapi e={e} kapi={g.kapi} ad={g.ad} etiketli kimlik={g.id} />
           : (
@@ -124,8 +127,8 @@ function GorevSatiri({ g, e, haftalar, bugun }: { g: GanttGorevi; e: Eksen; haft
   );
 }
 
-function FazBasligi({ f, acik, ac, e, haftalar, bugun }: {
-  f: GanttFazi; acik: boolean; ac: () => void; e: Eksen; haftalar: string[]; bugun: string;
+function FazBasligi({ f, acik, ac, e, haftalar, bugun, isaretler }: {
+  f: GanttFazi; acik: boolean; ac: () => void; e: Eksen; haftalar: string[]; bugun: string; isaretler: readonly Isaret[];
 }) {
   const kapiSatiriYok = !f.gorevler.some((g) => g.kapi !== null);
   return (
@@ -139,7 +142,7 @@ function FazBasligi({ f, acik, ac, e, haftalar, bugun }: {
         )}
       </div>
       <div className="tc-apqp-g-zaman" role="cell">
-        <Zemin e={e} haftalar={haftalar} bugun={bugun} />
+        <Zemin e={e} haftalar={haftalar} bugun={bugun} isaretler={isaretler} />
         {f.cubuk !== null && <span className="tc-apqp-g-ozet" ref={yerlestir(e, f.cubuk.bas, f.cubuk.bit)} aria-hidden />}
         {/* 4025 B1: fazda kapı görevi satırı yoksa (görevsiz ya da hepsi iptal) kapı ve şartlar başlıkta etiketiyle çizilir. */}
         {f.kapi !== null && (
@@ -163,6 +166,10 @@ const telefonMu = (): boolean => typeof window !== 'undefined' && typeof window.
 
 export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim: ProjeYonetimiCevabi; bugun: string }) {
   const v = ganttVerisi(apqp, yonetim.gorevler, yonetim.kilometreTaslari, bugun);
+  const isaretler: Isaret[] = [
+    ...(apqp.apqp?.ppapSunumTarihi == null ? [] : [{ ad: 'PPAP' as const, gun: apqp.apqp.ppapSunumTarihi }]),
+    ...(apqp.apqp?.sopTarihi == null ? [] : [{ ad: 'SOP' as const, gun: apqp.apqp.sopTarihi }]),
+  ];
   const [kapali, kapaliYaz] = useState<ReadonlySet<string>>(() => new Set(telefonMu() ? v.fazlar.filter((f) => f.bitti).map((f) => f.ad) : []));
   const [olcek, olcekYaz] = useState<Olcek>('H');
   const [gunEni, gunEniYaz] = useState(GUN_ENI.H);
@@ -172,7 +179,8 @@ export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim:
   const kaydirici = useRef<HTMLDivElement | null>(null);
   const ac = (ad: string) => { kapaliYaz((k) => { const y = new Set(k); if (y.has(ad)) y.delete(ad); else y.add(ad); return y; }); };
   const faz = FAZ_ADLARI[v.siradakiFaz - 1] ?? '';
-  const aralik = v.aralik;
+  // Çizelge SOP ve PPAP gününü de kapsar: hedef gün görevlerin ötesindeyse çizgi eksende kalır.
+  const aralik = v.aralik === null ? null : isaretler.reduce((a, i) => ({ bas: enKucuk(a.bas, i.gun), bit: enBuyuk(a.bit, i.gun) }), v.aralik);
   const e: Eksen | null = aralik === null ? null : (() => {
     const bas = gunEkle(aralik.bas, -ON_PAY), bit = gunEkle(aralik.bit, ARKA_PAY);
     // Kısa projede eksen sağa doğru görünür alanı doldurur; ölçek değişmez.
@@ -212,6 +220,7 @@ export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim:
       <dl className="tc-apqp-g-sayilar">
         <div><dt>Faz</dt><dd>{`${String(v.siradakiFaz)} / ${String(FAZ_ADLARI.length)} · ${faz}`}</dd></div>
         <div><dt>Plan bitiş</dt><dd><span>{tarihMetni(v.planBitis)}</span></dd></div>
+        {isaretler.map((i) => <div key={i.ad}><dt>{i.ad === 'SOP' ? 'SOP' : 'PPAP sunumu'}</dt><dd><span>{tarihMetni(i.gun)}</span></dd></div>)}
         <div title="En büyük açık gecikme kadar kayar"><dt>Tahmini bitiş</dt>
           <dd className={v.enBuyukGecikme > 0 ? 'tc-prj-gec' : undefined}>{v.tahminiBitis === null ? '—' : <><span>{tarihMetni(v.tahminiBitis)}</span>{v.enBuyukGecikme > 0 && <> · <span>{`+${String(v.enBuyukGecikme)} g`}</span></>}</>}</dd></div>
         <div><dt>Geciken görev</dt><dd className={v.geciken > 0 ? 'tc-prj-gec' : undefined}>{String(v.geciken)}</dd></div>
@@ -232,7 +241,7 @@ export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim:
             </div>
             {dar
               ? <GanttListesi v={v} bugun={bugun} kapali={kapali} ac={ac} suzgec={suzgec} />
-              : <GanttGovdesi v={v.fazlar} e={e} bugun={bugun} kapali={kapali} ac={ac} suzgec={suzgec} kaydirici={kaydirici}
+              : <GanttGovdesi v={v.fazlar} e={e} bugun={bugun} isaretler={isaretler} kapali={kapali} ac={ac} suzgec={suzgec} kaydirici={kaydirici}
                   ilkIsaret={v.gorevSayisi === v.iptalSayisi ? ilkIsaret(v.fazlar) : null} />}
           </>
         )}
@@ -247,6 +256,7 @@ export function ApqpGantt({ apqp, yonetim, bugun }: { apqp: ApqpCevabi; yonetim:
         <li><span className="tc-apqp-g-ornek-kapi" />Kapı: yeşil geç, sarı şartlı, kırmızı dur, boş karar yok</li>
         <li><span className="tc-apqp-g-ornek-sart" />Şart son günü: turuncu açık, yeşil tamam, kırmızı gecikti</li>
         <li><span className="tc-apqp-g-ornek-bugun" />Bugün</li>
+        {isaretler.length > 0 && <li><span className="tc-apqp-g-ornek-sop" />SOP ve PPAP sunumu</li>}
       </ul>
     </Kart>
   );
@@ -259,8 +269,8 @@ function ilkIsaret(fazlar: GanttFazi[]): string | null {
 
 interface Ok { d: string; uc: string; kritik: boolean }
 
-function GanttGovdesi({ v, e, bugun, kapali, ac, suzgec, kaydirici, ilkIsaret: erken }: {
-  v: GanttFazi[]; e: Eksen; bugun: string; kapali: ReadonlySet<string>; ac: (ad: string) => void; suzgec: Suzgec;
+function GanttGovdesi({ v, e, bugun, isaretler, kapali, ac, suzgec, kaydirici, ilkIsaret: erken }: {
+  v: GanttFazi[]; e: Eksen; bugun: string; isaretler: readonly Isaret[]; kapali: ReadonlySet<string>; ac: (ad: string) => void; suzgec: Suzgec;
   kaydirici: MutableRefObject<HTMLDivElement | null>; ilkIsaret: string | null;
 }) {
   // Eksenin başındaki yarım hafta (beş günden kısa) yazılmaz; yazısı bir sonraki pazartesininkiyle çakışır.
@@ -317,6 +327,7 @@ function GanttGovdesi({ v, e, bugun, kapali, ac, suzgec, kaydirici, ilkIsaret: e
             <div className="tc-apqp-g-zaman" role="columnheader">
               {aylar.map((a) => <span key={a.tarih} className="tc-apqp-g-ay" ref={yerlestir(e, a.tarih)}>{AY_ADI[Number(a.tarih.slice(5, 7)) - 1]} {a.tarih.slice(0, 4)}</span>)}
               {haftaYazilari.map((h) => <span key={h} className="tc-apqp-g-hafta" ref={yerlestir(e, h)}>{kisa(h)}</span>)}
+              {isaretler.map((i) => <span key={i.ad} className="tc-apqp-g-sop-et" data-tur={i.ad} ref={yerlestir(e, i.gun)}>{`${i.ad} ${kisa(i.gun)}`}</span>)}
               <span className="tc-apqp-g-bugun-et" ref={yerlestir(e, bugun)}>{`Bugün ${kisa(bugun)}`}</span>
             </div>
           </div>
@@ -326,8 +337,8 @@ function GanttGovdesi({ v, e, bugun, kapali, ac, suzgec, kaydirici, ilkIsaret: e
             const acik = suzgec !== 'tumu' || !kapali.has(f.ad);
             return (
               <div key={f.ad} role="rowgroup">
-                <FazBasligi f={f} acik={acik} ac={() => { ac(f.ad); }} e={e} haftalar={haftalar} bugun={bugun} />
-                {acik && gorunen.map((g) => <GorevSatiri key={g.id} g={g} e={e} haftalar={haftalar} bugun={bugun} />)}
+                <FazBasligi f={f} acik={acik} ac={() => { ac(f.ad); }} e={e} haftalar={haftalar} bugun={bugun} isaretler={isaretler} />
+                {acik && gorunen.map((g) => <GorevSatiri key={g.id} g={g} e={e} haftalar={haftalar} bugun={bugun} isaretler={isaretler} />)}
                 {acik && f.gorevler.length === 0 && (
                   <div className="tc-apqp-g-satir" role="row"><div className="tc-apqp-g-ad tc-prj-soluk" role="cell">Bu fazda görev yok</div><div className="tc-apqp-g-zaman" role="cell" /></div>
                 )}

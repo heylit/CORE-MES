@@ -151,10 +151,16 @@ describe('3494-1 a: şablonlar ve matris sütunları tek ekranda', () => {
     expect(within(pencere).queryByLabelText(/APQP satırı/)).toBeNull();
     fireEvent.change(within(pencere).getByLabelText(/Kaç kez açılsın/), { target: { value: '' } });
     fireEvent.change(within(pencere).getByLabelText(/APQP satırı/), { target: { value: 'ppap-8' } });
+    // 4205 D4: başlangıç APQP SOP ya da PPAP sunumundan sayılabilir; örnek metin dayanağı adıyla yazar.
+    const dayanak = within(pencere).getByLabelText(/^Başlangıç/);
+    expect(within(dayanak).getAllByRole('option').map((o) => o.textContent)).toEqual(['Proje başlangıcından', 'Proje bitişinden (termin)', "APQP SOP'tan", 'APQP PPAP sunumundan']);
+    fireEvent.change(dayanak, { target: { value: 'sop' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Gün/), { target: { value: '-10' } });
+    expect(within(pencere).getByText('Örnek: SOP −10 gün')).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST' && c.yol === '/projeler/sablonlar')).toBe(true); });
     expect(cagrilar.find((c) => c.yol === '/projeler/sablonlar' && c.yontem === 'POST')?.govde).toMatchObject({
-      kalemler: [{ ad: 'PFMEA hazırla', hazirlikMaddesi: null, apqpTeslimat: 'ppap-8' }],
+      kalemler: [{ ad: 'PFMEA hazırla', hazirlikMaddesi: null, apqpTeslimat: 'ppap-8', dayanak: 'sop', gun: -10 }],
     });
   });
 
