@@ -81,12 +81,19 @@ describe('Yeni Arkon ekranı (iskelet)', () => {
 
   it('Üretim Terminali adresteki iş emri seçimini (?emir=&kart=) operatör ekranına bırakır ve adresten siler (çerçevedeki gibi)', async () => {
     sunucuKur(OPERATOR);
-    arkonAc('/uretim-terminali?emir=42&kart=7');
-    await bolum('Üretim Terminali');
+    // Operatör ekranı seçimi okuyunca pencereden siler; erken kurulursa test okumadan silinir. Seçim gönderildiği anda dinlenir.
     const w = window as unknown as { __tmiEmirSec?: number; __tmiKartSec?: number };
-    await waitFor(() => { expect(w.__tmiEmirSec).toBe(42); });
-    expect(w.__tmiKartSec).toBe(7);
-    delete w.__tmiEmirSec; delete w.__tmiKartSec;
+    const secilen: [number | undefined, number | undefined][] = [];
+    const dinle = () => { secilen.push([w.__tmiEmirSec, w.__tmiKartSec]); };
+    window.addEventListener('tmi-emir-sec', dinle);
+    try {
+      arkonAc('/uretim-terminali?emir=42&kart=7');
+      await bolum('Üretim Terminali');
+      await waitFor(() => { expect(secilen).toEqual([[42, 7]]); });
+    } finally {
+      window.removeEventListener('tmi-emir-sec', dinle);
+      delete w.__tmiEmirSec; delete w.__tmiKartSec;
+    }
   }, 20000);
 
   it('gizli kurulu Üretim Terminali başka sayfanın ?emir= seçimini almaz ve adresten silmez (Adım Durumu)', async () => {
