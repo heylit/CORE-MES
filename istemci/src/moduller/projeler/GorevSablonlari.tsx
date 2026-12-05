@@ -19,7 +19,12 @@ import { bosIseNull, useIslemVar, useIstekKimligi } from './komut.ts';
 import { APQP_SABLON_ADI, APQP_SABLONU, ORNEK_SABLON, ORNEK_SABLON_ADI, type OrnekSatir } from './ornek-sablon.ts';
 import './projeler.css';
 
-const DAYANAK_SECENEKLERI: Secenek[] = [{ deger: 'baslangic', baslik: 'Proje başlangıcından' }, { deger: 'termin', baslik: 'Proje bitişinden (termin)' }];
+// 4205 D4: SOP ve PPAP sunumu APQP künyesinden; tarih yoksa proje bitişinden sayılır.
+const DAYANAK_SECENEKLERI: Secenek[] = [
+  { deger: 'baslangic', baslik: 'Proje başlangıcından' }, { deger: 'termin', baslik: 'Proje bitişinden (termin)' },
+  { deger: 'sop', baslik: "APQP SOP'tan" }, { deger: 'ppap', baslik: 'APQP PPAP sunumundan' },
+];
+const DAYANAK_KISA: Readonly<Record<SablonDayanagi, string>> = { baslangic: 'Başlangıç', termin: 'Termin', sop: 'SOP', ppap: 'PPAP' };
 const KOSUL_SECENEKLERI: Secenek[] = [{ deger: 'her-zaman', baslik: 'Her zaman' }, { deger: 'yeni-revize', baslik: 'Yalnız yeni ya da revize olunca' }];
 // 3396 a: seçenekler sunucudaki madde listesidir (açık maddeler, özel dahil); liste okunamazsa kod adları. Dar ekranda kesilmesin diye
 // seçenekte kısa ad; tam ad alanın ipucundadır.
@@ -31,7 +36,7 @@ function useHazirlikSecenekleri(secili: readonly string[]): Secenek[] {
 }
 
 const baslangicMetni = (k: Pick<SablonKalemi, 'dayanak' | 'gun'>): string =>
-  `${k.dayanak === 'termin' ? 'Termin' : 'Başlangıç'} ${k.gun >= 0 ? '+' : '−'}${Math.abs(k.gun)} gün`;
+  `${DAYANAK_KISA[k.dayanak]} ${k.gun >= 0 ? '+' : '−'}${Math.abs(k.gun)} gün`;
 
 // 3494-1 a: hazırlık tek yerden yönetilir. Görevler > Şablonlar ekranında şablonlar ve matris sütunları birliktedir; sütunu
 // yöneten ama şablon yazamayan yalnız sütunları görür. Okuma ve yazma yetkileri değişmez, her bölüm kendi işlemini ister.
@@ -91,7 +96,7 @@ function SablonListesi() {
           operasyon başına açılan görev aşağıdaki matris sütunlarından birine bağlıdır.
         </p>
       </div>
-      {form !== null && <SablonFormu sablon={form === 'yeni' ? null : form} kapat={() => { formYaz(null); }} />}
+      {form !== null && <SablonFormu sablon={form === 'yeni' ? null : form} apqpSatirlari={l.data?.apqpSatirlari ?? []} kapat={() => { formYaz(null); }} />}
     </Kart>
   );
 }
@@ -100,6 +105,8 @@ function SablonListesi() {
 interface KalemTaslagi {
   anahtar: number; ad: string; aciklama: string; asama: string; dayanak: SablonDayanagi; gun: string; sureGun: string;
   yapan: RolKisi; kontrol: RolKisi; yedek: string; onceki: number | null; hazirlik: string; kosul: KontrolKosulu;
+  // 4205 D2: APQP takip satırı (teslimat anahtarı); boş: bağsız. Hazırlık maddesiyle birlikte seçilmez.
+  apqp: string;
   // 3458 dilim 2: yapılacaklar her satırda bir adım; görev dağıtılınca adımlarıyla ve kanıt kuralıyla açılır.
   adimlar: string; kanitZorunlu: boolean;
   // 4141: kabul süresi (gün), metin; boş süre yok demektir.
@@ -120,7 +127,7 @@ function taslaklar(sablon: Sablon | null, yeniAnahtar: () => number): KalemTasla
     kontrol: rolKisiDegeri(k.kontrolKisiId, k.kontrolRolId),
     yedek: atamaDegeri({ kisiId: k.yedekKontrolKisiId, rolId: k.yedekKontrolRolId }),
     onceki: k.oncekiSira === null ? null : anahtarlar[k.oncekiSira] ?? null,
-    hazirlik: k.hazirlikMaddesi ?? '', kosul: k.kontrolKosulu, adimlar: k.adimlar.join('\n'), kanitZorunlu: k.kanitZorunlu, kabulGun: k.kabulGun === null ? '' : String(k.kabulGun),
+    hazirlik: k.hazirlikMaddesi ?? '', apqp: k.apqpTeslimat ?? '', kosul: k.kontrolKosulu, adimlar: k.adimlar.join('\n'), kanitZorunlu: k.kanitZorunlu, kabulGun: k.kabulGun === null ? '' : String(k.kabulGun),
     emirTurleri: k.emirTurleri, operasyonTipleri: k.operasyonTipleri,
     adlar: {
       yapan: { rol: k.yapanRolAd, kisi: k.yapanKisiAd }, kontrol: { rol: k.kontrolRolAd, kisi: k.kontrolKisiAd },
@@ -142,6 +149,7 @@ function govdeKalemi(k: KalemTaslagi, sira: Map<number, number>, emirDuzeyi: boo
     yapanKisiId: y.kisiId, yapanRolId: y.rolId, kontrolKisiId: c.kisiId, kontrolRolId: c.rolId, yedekKontrolKisiId: yd.kisiId, yedekKontrolRolId: yd.rolId,
     oncekiSira: k.onceki === null ? null : sira.get(k.onceki) ?? null,
     hazirlikMaddesi: k.hazirlik === '' ? null : k.hazirlik as SablonKalemiGovdesi['hazirlikMaddesi'],
+    apqpTeslimat: k.hazirlik !== '' || k.apqp === '' ? null : k.apqp,
     kontrolKosulu: k.kosul, adimlar: adimSatirlari(k.adimlar), kanitZorunlu: k.kanitZorunlu, kabulGun: kabulGunCoz(k.yapan, k.kabulGun),
     // Madde seçilmemişse (proje başına görev) süzgeç anlamsızdır; boş gider.
     emirTurleri: k.hazirlik === '' ? [] : k.emirTurleri as SablonKalemiGovdesi['emirTurleri'],
@@ -150,7 +158,7 @@ function govdeKalemi(k: KalemTaslagi, sira: Map<number, number>, emirDuzeyi: boo
   };
 }
 
-function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => void }) {
+function SablonFormu({ sablon, apqpSatirlari, kapat }: { sablon: Sablon | null; apqpSatirlari: SablonListesiCevabi['apqpSatirlari']; kapat: () => void }) {
   const kimlik = useId();
   const istemci = useQueryClient();
   const istek = useIstekKimligi();
@@ -201,7 +209,7 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
     acikYaz((a) => new Set(a).add(anahtar));
     kalemlerYaz((l) => [...l, {
       anahtar, ad: '', aciklama: '', asama: '', dayanak: 'baslangic', gun: '0', sureGun: '1', yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, yedek: '',
-      onceki: null, hazirlik: '', kosul: 'her-zaman', adimlar: '', kanitZorunlu: false, kabulGun: '', emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
+      onceki: null, hazirlik: '', apqp: '', kosul: 'her-zaman', adimlar: '', kanitZorunlu: false, kabulGun: '', emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
     }]);
   };
   // Örnek yalnız boş yeni şablonu doldurur; açık olmayan madde proje başına satıra döner.
@@ -230,7 +238,7 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
     kalemlerYaz(satirlar.map((o, i) => ({
       anahtar: anahtarlar[i] ?? 0, ad: o.ad, aciklama: '', asama: o.asama, dayanak: o.dayanak, gun: String(o.gun), sureGun: String(o.sureGun),
       yapan: BOS_ROL_KISI, kontrol: BOS_ROL_KISI, yedek: '', onceki: o.onceki === null ? null : anahtarlar[o.onceki] ?? null,
-      hazirlik: o.madde !== null && acikMaddeler.has(o.madde) ? o.madde : '', kosul: 'her-zaman', adimlar: o.adimlar.join('\n'),
+      hazirlik: o.madde !== null && acikMaddeler.has(o.madde) ? o.madde : '', apqp: '', kosul: 'her-zaman', adimlar: o.adimlar.join('\n'),
       kanitZorunlu: o.kanitZorunlu, kabulGun: '', emirTurleri: [], operasyonTipleri: [], adlar: { yapan: BOS_ADLAR, kontrol: BOS_ADLAR, yedek: null },
     })));
   };
@@ -317,6 +325,14 @@ function SablonFormu({ sablon, kapat }: { sablon: Sablon | null; kapat: () => vo
                   <Dugme simge="plus" onClick={() => { yeniSutunYaz(k); }}>Yeni sütun</Dugme>
                 )}
               </div>
+              {k.hazirlik === '' && apqpSatirlari.length > 0 && (
+                <Secim
+                  etiket="APQP satırı" value={k.apqp} bosSecenek="Bağlı değil"
+                  ipucu="Görev bu satırı doldurur: sorumlu, hedef, gerçekleşen ve kanıt görevden okunur."
+                  secenekler={apqpSatirlari.map((a) => ({ deger: a.anahtar, baslik: `Faz ${String(a.faz)} · ${a.ad}` }))}
+                  onChange={(e) => { degistir(k.anahtar, { apqp: e.target.value }); }}
+                />
+              )}
               {k.hazirlik !== '' && (
                 <SuzgecAlanlari
                   deger={k} isEmriDuzeyi={maddeIsEmriDuzeyi(k.hazirlik)}

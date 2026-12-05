@@ -99,7 +99,7 @@ describe('3D Atölyesi > Talimat (4210 A)', () => {
     expect(adres.son).toBe('/geometri/talimat?urun=7');
     const s = await satirlar();
     await within(s[1]!).findByText('Sürüm 4');
-    expect(s.map((r) => r.textContent)).toEqual(['10Talaşlı işlemeTalimat yokyok3B stüdyo', '20MontajSürüm 4Taslak 52 adım · 3 parça3B stüdyo']);
+    expect(s.map((r) => r.textContent)).toEqual(['10Talaşlı işlemeTalimat yok3B sahne yok3B stüdyo', '20MontajSürüm 4Taslak 53B: 2 adım · 3 parça3B stüdyo']);
     expect(screen.getByText(/rota rev C/).textContent).toBe('ORN-MNT-104 · rota rev C (yürürlükte)');
     expect(yollar).toContain('/rota/revizyonlar/31');
     expect(yollar.filter((y) => y.includes('revizyonId'))).toEqual([]);

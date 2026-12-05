@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { gorevDurumuSemasi } from './projeler.ts';
 
 // APQP kaydı (3845 a, dilim 3): proje başına isteğe bağlı; PPAP seviyesi, faz kapısı kararları, PPAP öğe durumu ve PSW.
 // Yazma `projeler.apqp-yaz`, kapı kararı ve PSW `projeler.apqp-kapi` (3845 dilim 3 a); okuma projeyi gören herkese.
@@ -46,11 +47,12 @@ export const kunyeGovdesi = z.object({
 export const apqpAcGovdesi = z.object({ seviye: seviyeSemasi });
 export const seviyeGovdesi = z.object({ seviye: seviyeSemasi, ...beklenenSurum });
 export const pswGovdesi = z.object({ durum: z.enum(PSW_DURUMLARI).nullable(), ...beklenenSurum });
+// 4205 a: "gerekmez" (N/A) gerekçesiz yazılmaz; önceden gerekçesiz yazılmış öğe olduğu gibi kalır.
 export const ogeGovdesi = z.object({
   durum: z.enum(PPAP_OGE_DURUMLARI),
   aciklama: istegeMetin(500),
   ...beklenenSurum,
-});
+}).refine((g) => g.durum !== 'gerekmez' || g.aciklama !== null, { message: 'Uygulanmaz için gerekçe zorunlu.', path: ['aciklama'] });
 
 export const kapiSartiGovdesi = z.object({
   metin: zorunluMetin(300, 'Şart maddesi zorunlu.'),
@@ -147,6 +149,23 @@ export const teslimatSemasi = z.object({
   // Sahip sayfası ("Rotayı aç"); elle işaretlenen öğede null.
   yol: z.string().nullable(),
   yolAdi: z.string().nullable(),
+  // 4205 D2: satıra bağlı açık görev; satırın sorumlusu, hedefi, gerçekleşeni, yüzdesi ve belge no/rev'i buradan okunur. Görevsiz satırda null.
+  gorev: z.object({
+    id: z.number().int(),
+    ad: z.string(),
+    durum: gorevDurumuSemasi,
+    onaylandi: z.boolean(),
+    // Yapan kişi; role atanmış görevde rolün adı. İkisi de yoksa null.
+    yapanAd: z.string().nullable(),
+    planBitis: tarihSemasi,
+    gercekBitis: tarihSemasi.nullable(),
+    ilerleme: z.number().int(),
+    kanitNo: z.string().nullable(),
+    kanitRev: z.string().nullable(),
+    riskNotu: z.string().nullable(),
+  }).nullable(),
+  // 4205 D5: kaynak modüldeki son yayın (parça başına); null bilinmez ya da satırın otomatik kaynağı yok, boş dizi yayın yok.
+  otomatikKanit: z.array(z.object({ parcaKodu: z.string(), revizyon: z.string(), tarih: tarihSemasi })).nullable(),
 });
 export const apqpParcasiSemasi = z.object({
   no: z.number().int(),

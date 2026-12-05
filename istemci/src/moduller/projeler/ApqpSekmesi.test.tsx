@@ -1,17 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { Proje, ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import type { ApqpCevabi, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ProjeAyrinti } from './ProjeAyrinti.tsx';
-import { oncekiAcikSartlar } from './apqp-gorunum.ts';
+import { isik, oncekiAcikSartlar } from './apqp-gorunum.ts';
 
 const KALITE: Kullanici = { id: 4, ad: 'ORN- Kalite', islemler: ['sayfa.projeler', 'projeler.apqp-yaz', 'projeler.apqp-kapi'] };
 const PLANLAMA: Kullanici = { id: 3, ad: 'ORN- Planlama', islemler: ['sayfa.projeler', 'projeler.yaz', 'projeler.apqp-yaz'] };
+const YONETEN: Kullanici = { id: 5, ad: 'ORN- Yönetici', islemler: ['sayfa.projeler', 'projeler.gorev-yaz', 'projeler.hazirlik-dagit'] };
 const OKUR: Kullanici = { id: 2, ad: 'ORN- Okur', islemler: ['sayfa.projeler'] };
 
 const PROJE: Proje = {
@@ -20,7 +21,7 @@ const PROJE: Proje = {
 };
 const YONETIM: ProjeYonetimiCevabi = { statu: null, statuGecmisi: [], kilometreTaslari: [], gorevler: [], ilerleme: null, statuler: [], serbestStatu: false, gizliGorevVar: false };
 const t = (anahtar: string, faz: number, ad: string, durum: Teslimat['durum'], ek: Partial<Teslimat> = {}): Teslimat => ({
-  anahtar, faz, ad, ppapOge: null, kaynak: 'elle', durum, ozet: null, yol: null, yolAdi: null, ...ek,
+  anahtar, faz, ad, ppapOge: null, kaynak: 'elle', durum, ozet: null, yol: null, yolAdi: null, gorev: null, otomatikKanit: null, ...ek,
 });
 const apqp = (ek: Partial<ApqpCevabi> = {}): ApqpCevabi => ({
   apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: 'ORN- Kalite', acilis: '2026-11-29T09:00:00+03:00', sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: 4 },
@@ -53,26 +54,29 @@ function sunucuKur(kullanici: Kullanici, kayit: ApqpCevabi) {
     if (yontem === 'GET' && yol === '/projeler/1/yonetim') return json(200, YONETIM);
     if (yontem === 'GET' && yol === '/projeler/1/apqp') return json(200, kayit);
     if (yontem === 'GET' && yol === '/projeler/sorumlu-secenekleri') return json(200, { kisiler: [{ id: 7, ad: 'ORN- Proses' }] });
+    if (yontem === 'GET' && yol === '/projeler/rol-secenekleri') return json(200, { roller: [] });
+    if (yontem === 'POST' && yol === '/projeler/1/gorevler') return json(200, YONETIM);
     if (yontem === 'POST' && yol.startsWith('/projeler/1/apqp')) return json(200, kayit);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return cagrilar;
 }
 
+function Adres() { return <p data-testid="adres">{useLocation().pathname}</p>; }
 function ac() {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <MemoryRouter initialEntries={['/projeler/1']}>
       <QueryClientProvider client={istemci}>
         <BildirimSaglayici>
-          <Routes><Route path="/projeler/:id" element={<ProjeAyrinti />} /></Routes>
+          <Routes><Route path="/projeler/:id" element={<ProjeAyrinti />} /><Route path="*" element={<Adres />} /></Routes>
         </BildirimSaglayici>
       </QueryClientProvider>
     </MemoryRouter>,
   );
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('APQP sekmesi (3845 dilim 2)', () => {
   it('APQP açılmamış projede sekme yok; yazan "APQP aç" ile seviye seçmeden açamaz, seçince gider', async () => {
@@ -260,7 +264,6 @@ describe('APQP künyesi (4205 D1)', () => {
     const ekip = within(screen.getByRole('list', { name: 'APQP ekibi' })).getAllByRole('listitem');
     expect(ekip.map((l) => l.textContent)).toEqual(['PlanlamaORN- PlanlamaLider', 'KaliteORN- Kalite']);
     expect(screen.queryByRole('button', { name: 'Künyeyi düzenle' })).toBeNull();
-    vi.useRealTimers();
   });
 
   it('4205 D1 künye düzenleme: tarihler ve ekip baştan gider; ikinci lider seçilince ilki düşer; eksik satır gitmez', async () => {
@@ -307,3 +310,168 @@ describe('APQP künyesi (4205 D1)', () => {
     });
   });
 });
+
+type SatirGorevi = NonNullable<Teslimat['gorev']>;
+const gorev = (ek: Partial<SatirGorevi> = {}): SatirGorevi => ({
+  id: 31, ad: 'ORN- Müşteri onayı', durum: 'suruyor', onaylandi: false, yapanAd: 'ORN- Proses', planBitis: '2027-02-20',
+  gercekBitis: null, ilerleme: 60, kanitNo: null, kanitRev: null, riskNotu: null, ...ek,
+});
+
+describe('APQP satır ışığı (4205 D2)', () => {
+  const GUN = '2027-02-18';
+  it('ışık sırası: N/A, tamam, eksik kırmızı; görevsiz başlamadı; bitmiş görev kaynak beklerken sarı', () => {
+    expect(isik(t('a', 2, 'A', 'gerekmez', { gorev: gorev() }), GUN)).toBe('na');
+    expect(isik(t('a', 2, 'A', 'tamam'), GUN)).toBe('yesil');
+    expect(isik(t('a', 2, 'A', 'eksik', { gorev: gorev() }), GUN)).toBe('kirmizi');
+    expect(isik(t('a', 2, 'A', 'bekliyor'), GUN)).toBe('baslamadi');
+    expect(isik(t('a', 2, 'A', 'bekliyor', { gorev: gorev({ durum: 'bitti', ilerleme: 100 }) }), GUN)).toBe('sari');
+  });
+  it('hedef geçti kırmızı; risk notu sarı; hedefe 3 gün ve %50 altı sarı, 4 gün ya da %50 yeşil', () => {
+    const s = (g: Partial<SatirGorevi>) => isik(t('a', 2, 'A', 'bekliyor', { gorev: gorev(g) }), GUN);
+    expect(s({ planBitis: '2027-02-17' })).toBe('kirmizi');
+    expect(s({ planBitis: '2027-02-18', ilerleme: 90 })).toBe('yesil');
+    expect(s({ riskNotu: 'ORN- numune gecikiyor' })).toBe('sari');
+    expect(s({ planBitis: '2027-02-21', ilerleme: 49 })).toBe('sari');
+    expect(s({ planBitis: '2027-02-21', ilerleme: 50 })).toBe('yesil');
+    expect(s({ planBitis: '2027-02-22', ilerleme: 10 })).toBe('yesil');
+  });
+
+  it('satır görevin sorumlusunu, hedefini, yüzdesini, ışığını, belgesini ve riskini gösterir; görev bağlantısı açılır; faz ışıkları sayılır', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 1, 18, 9, 0));
+    const kayit = apqp({ teslimatlar: [
+      t('ppap-3', 2, 'Müşteri mühendislik onayı', 'bekliyor', { ppapOge: 3, gorev: gorev({ kanitNo: 'ORN-BLG-7', kanitRev: 'B', riskNotu: 'ORN- numune gecikiyor' }) }),
+      t('ppap-5', 2, 'Proses akış şeması', 'eksik', { ppapOge: 5, kaynak: 'proses', ozet: 'Rota yok', gorev: gorev({ id: 32, planBitis: '2027-02-10' }) }),
+      t('ppap-6', 2, 'Proses FMEA', null, { ppapOge: 6 }),
+    ] });
+    sunucuKur(OKUR, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 2' }));
+    const tablo = await screen.findByRole('table', { name: 'Faz teslimatları' });
+    const satir = within(within(tablo).getByText('Müşteri mühendislik onayı').closest('tr') ?? tablo);
+    expect(satir.getByText('ORN- Proses')).toBeTruthy();
+    expect(satir.getByText('20.02.2027')).toBeTruthy();
+    expect(satir.getByText('%60')).toBeTruthy();
+    expect(satir.getByText('Sarı')).toBeTruthy();
+    expect(satir.getByText('ORN-BLG-7 · Rev B')).toBeTruthy();
+    expect(satir.getByText('Risk: ORN- numune gecikiyor')).toBeTruthy();
+    expect(satir.getByRole('link', { name: 'Görevi aç' }).getAttribute('href')).toBe('/proje-gorevlerim/31');
+    const eksik = within(within(tablo).getByText('Proses akış şeması').closest('tr') ?? tablo);
+    expect(eksik.getByText('Kırmızı')).toBeTruthy();
+    expect(eksik.getByText('Rota yok')).toBeTruthy();
+    expect(within(within(tablo).getByText('Proses FMEA').closest('tr') ?? tablo).getByText('Başlamadı')).toBeTruthy();
+    expect(screen.getByLabelText('Faz ışıkları').textContent).toBe('1 kırmızı1 sarı1 başlamadı');
+  });
+
+  it('"Gerekmez" gerekçesiz gitmez; gerekçeyle gider ve satırda N/A gerekçesi görünür', async () => {
+    const kayit = apqp();
+    const cagrilar = sunucuKur(PLANLAMA, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 2' }));
+    fireEvent.change(await screen.findByLabelText('Müşteri mühendislik onayı durumu'), { target: { value: 'gerekmez' } });
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect(within(pencere).getByText('Neden uygulanmaz? Gerekçe zorunlu.')).toBeTruthy();
+    expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+    fireEvent.change(within(pencere).getByLabelText(/Gerekçe/), { target: { value: ' ORN- seviye istemiyor ' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect(cagrilar.find((c) => c.yontem === 'POST')).toEqual({
+      yontem: 'POST', yol: '/projeler/1/apqp/ogeler/3', govde: { durum: 'gerekmez', aciklama: 'ORN- seviye istemiyor', surum: 4 },
+    });
+  });
+
+  it('N/A satırında gerekçe görünür', async () => {
+    const kayit = apqp({ teslimatlar: [t('ppap-3', 2, 'Müşteri mühendislik onayı', 'gerekmez', { ppapOge: 3 })] });
+    kayit.ogeler = kayit.ogeler.map((o) => (o.oge === 3 ? { ...o, durum: 'gerekmez', aciklama: 'ORN- seviye istemiyor' } : o));
+    sunucuKur(OKUR, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 2' }));
+    expect(await screen.findByText('N/A: ORN- seviye istemiyor')).toBeTruthy();
+    expect(screen.getByText('Uygulanmaz')).toBeTruthy();
+  });
+});
+
+describe('APQP satırdan görev (4205 D3)', () => {
+  it('görev ekleyen görevsiz satırdan görev verir: ad, faz, hedef (PPAP sunumu) ve kanıt zorunlu önerilir; satır bağıyla gider', async () => {
+    const kayit = apqp({ teslimatlar: [
+      t('ppap-3', 2, 'Müşteri mühendislik onayı', null, { ppapOge: 3 }),
+      t('ppap-5', 2, 'Proses akış şeması', 'bekliyor', { ppapOge: 5, gorev: gorev() }),
+      t('ppap-1', 2, 'Tasarım kayıtları', 'tamam', { ppapOge: 1 }),
+    ] });
+    if (kayit.apqp === null) throw new Error('kayıt yok');
+    kayit.apqp = { ...kayit.apqp, sopTarihi: '2027-03-30', ppapSunumTarihi: '2027-03-16' };
+    const cagrilar = sunucuKur(YONETEN, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 2' }));
+    await screen.findByRole('table', { name: 'Faz teslimatları' });
+    // Görevi olan ve tamam satırda düğme yok.
+    expect(screen.getAllByRole('button', { name: /: görev ver$/ }).map((d) => d.getAttribute('aria-label'))).toEqual(['Müşteri mühendislik onayı: görev ver']);
+    fireEvent.click(screen.getByRole('button', { name: 'Müşteri mühendislik onayı: görev ver' }));
+    const pencere = await screen.findByRole('dialog', { name: /Görev ver: Müşteri mühendislik onayı/ });
+    expect((within(pencere).getByLabelText(/Görev adı/) as HTMLInputElement).value).toBe('Müşteri mühendislik onayı');
+    expect((within(pencere).getByLabelText(/^Faz/) as HTMLSelectElement).value).toBe('Faz 2 · Resim ve gereksinim');
+    expect((within(pencere).getByLabelText(/^Plan bitiş/) as HTMLInputElement).value).toBe('2027-03-16');
+    expect((within(pencere).getByLabelText('Bitirmek için kanıt zorunlu') as HTMLInputElement).checked).toBe(true);
+    await within(pencere).findAllByRole('option', { name: 'Kişi: ORN- Proses' });
+    fireEvent.change(within(pencere).getByLabelText(/^Yapan/), { target: { value: 'k:7' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Plan başlangıç/), { target: { value: '2027-03-01' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect(cagrilar.find((c) => c.yontem === 'POST')).toMatchObject({
+      yol: '/projeler/1/gorevler',
+      govde: { ad: 'Müşteri mühendislik onayı', apqpTeslimat: 'ppap-3', sorumluKisiId: 7, planBaslangic: '2027-03-01', planBitis: '2027-03-16', kanitZorunlu: true },
+    });
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('görev ekleme yetkisi olmayan "Görev ver" görmez; dağıtan "Şablondan kur" ile görev dağıtma ekranına gider', async () => {
+    sunucuKur(PLANLAMA, apqp());
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 2' }));
+    await screen.findByRole('table', { name: 'Faz teslimatları' });
+    expect(screen.queryByRole('button', { name: /görev ver/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Şablondan kur' })).toBeNull();
+    cleanup();
+    sunucuKur(YONETEN, apqp());
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Şablondan kur' }));
+    expect((await screen.findByTestId('adres')).textContent).toBe('/projeler/1/gorev-dagit');
+  });
+
+  it('4205 D5: PFMEA satırında kaynağın son yayını kanıt olarak yazar; çok parçada parça koduyla; yayın yoksa söyler', async () => {
+    const kayit = apqp({ teslimatlar: [
+      t('ppap-6', 3, 'PFMEA', null, { ppapOge: 6, otomatikKanit: [{ parcaKodu: 'ORN-P-001', revizyon: '3', tarih: '2026-11-12' }] }),
+      t('ppap-8', 3, 'MSA', null, { ppapOge: 8 }),
+    ] });
+    sunucuKur(OKUR, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
+    const tablo = await screen.findByRole('table', { name: 'Faz teslimatları' });
+    expect(within(within(tablo).getByText('PFMEA').closest('tr') ?? tablo).getByText('Yayın Rev 3 · 12.11.2026')).toBeTruthy();
+    expect(within(within(tablo).getByText('MSA').closest('tr') ?? tablo).queryByText(/Yayın/)).toBeNull();
+    cleanup();
+    sunucuKur(OKUR, apqp({ teslimatlar: [t('ppap-6', 3, 'PFMEA', null, { ppapOge: 6, otomatikKanit: [
+      { parcaKodu: 'ORN-P-001', revizyon: '3', tarih: '2026-11-12' }, { parcaKodu: 'ORN-P-002', revizyon: '1', tarih: '2026-11-20' },
+    ] })] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
+    expect(await screen.findByText('ORN-P-001 Yayın Rev 3 · 12.11.2026')).toBeTruthy();
+    expect(screen.getByText('ORN-P-002 Yayın Rev 1 · 20.11.2026')).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUR, apqp({ teslimatlar: [t('ppap-6', 3, 'PFMEA', null, { ppapOge: 6, otomatikKanit: [] })] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
+    expect(await screen.findByText('Yayın yok')).toBeTruthy();
+  });
+});
+

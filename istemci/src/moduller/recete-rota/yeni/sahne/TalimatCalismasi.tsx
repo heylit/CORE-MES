@@ -76,9 +76,10 @@ function SahneOzeti({ t, s }: { t: TalimatlarCevabi | undefined; s: TalimatSahne
   if (t === undefined || s === undefined) return <span className="tc-rr1-ipucu">…</span>;
   const yayinda = t.surumler[0]?.surum ?? null;
   const sahne = s.sahneler.find((x) => x.talimatSurum === yayinda) ?? null;
-  if (sahne === null) return <span className="tc-rr1-ipucu">yok</span>;
+  // Telefonda satır karta döner ve sütun başlığı görünmez: değer "3B" ile başlar (Arayüz bakışı 4210).
+  if (sahne === null) return <span className="tc-rr1-ipucu">3B sahne yok</span>;
   const parca = new Set(sahne.adimlar.flatMap((a) => a.hareket.parcalar)).size;
-  return <span>{`${String(sahne.adimlar.length)} adım · ${String(parca)} parça`}</span>;
+  return <span>{`3B: ${String(sahne.adimlar.length)} adım · ${String(parca)} parça`}</span>;
 }
 
 function Adimlar({ urunId, revizyonId, adresRevizyonu, opAc }: {
