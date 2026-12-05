@@ -1,5 +1,6 @@
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { DurumKutusu, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { SinifRozeti } from '../../studyo/SinifRozeti.tsx';
 import { YOK, iki, trd } from '../bicim.ts';
 import { grrDegeri, MSA_DURUMU, NUMUNE_KARARI, sinirMetni } from './ppap-kurallari.ts';
 import { usePpapOgeIcerigi } from './veri.ts';
@@ -18,7 +19,7 @@ const BALON_SUTUNLARI: Sutun<Balon>[] = [
   { anahtar: 'tur', baslik: 'Tür', hucre: (b) => b.tur ?? YOK },
   {
     anahtar: 'sinif', baslik: 'Sınıf', kirilmaz: true, csv: (b) => b.sinif ?? (b.kritik ? 'Kritik' : ''),
-    hucre: (b) => (b.sinif !== null ? <Rozet ton={b.sinif === 'SC' ? 'uyari' : 'hata'}>{b.sinif}</Rozet> : b.kritik ? <Rozet ton="hata">Kritik</Rozet> : YOK),
+    hucre: (b) => (b.sinif !== null ? <SinifRozeti sinif={b.sinif} /> : b.kritik ? <SinifRozeti sinif="Kritik" /> : YOK),
   },
 ];
 const MSA_SUTUNLARI: Sutun<Msa>[] = [

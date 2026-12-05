@@ -28,7 +28,7 @@ const ICERIK: Record<number, PpapIcerik> = {
   1: { tur: 'resim', resimId: 3, revizyon: 'B', balonlar: [
     { no: 1, nominal: 'Ø10', tolerans: null, alt: '9.95', ust: '10.05', tur: null, kritik: false, sinif: 'CC' },
     { no: 2, nominal: 'Ra 1,6', tolerans: null, alt: null, ust: '1.6', tur: 'Yüzey', kritik: true, sinif: null },
-    { no: 3, nominal: '45°', tolerans: '±0,5°', alt: null, ust: null, tur: null, kritik: false, sinif: null },
+    { no: 3, nominal: '45°', tolerans: '±0,5°', alt: null, ust: null, tur: null, kritik: false, sinif: 'IC' },
   ] },
   8: { tur: 'msa', calismalar: [
     { id: 21, balonNo: 1, olcu: 'Ø10', alet: 'ORN- mikrometre', yuzdeGrr: 12.5, yuzdeGrrTolerans: 8.25, ndc: 7, durum: 'yeterli', guncellendi: '2026-11-28T08:00:00.000Z' },
@@ -135,8 +135,11 @@ describe('PPAP dosyaları', () => {
     const balon = await screen.findByRole('table', { name: 'Balon listesi' });
     const satir = (t: HTMLElement) => within(t).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
     expect(satir(balon)).toEqual([
-      ['1', 'Ø10', '9,95 – 10,05', '—', 'CC'], ['2', 'Ra 1,6', '≤ 1,6', 'Yüzey', 'Kritik'], ['3', '45°', '±0,5°', '—', '—'],
+      ['1', 'Ø10', '9,95 – 10,05', '—', 'CC · emniyet'], ['2', 'Ra 1,6', '≤ 1,6', 'Yüzey', 'Kritik'], ['3', '45°', '±0,5°', '—', 'IC · iç önemli'],
     ]);
+    // 4207 sınıf rozeti: tonu ve anlamı Kalite Merkezi'nin geri kalanıyla aynı (IC bilgi tonu, başlıkta açıklama).
+    const ic = within(balon).getByText('IC').closest('.tc-rozet')!;
+    expect([ic.className.includes('tc-rozet-bilgi'), ic.parentElement?.getAttribute('title')]).toEqual([true, 'IC · iç önemli']);
     fireEvent.click(within(nav).getByText('Ölçüm sistemi analizi (MSA)'));
     const msa = await screen.findByRole('table', { name: 'MSA çalışmaları' });
     // %GRR toleransa göredir; toleransı olmayan çalışmada toplam değişkenliğe göre değer ve tabanı yazılır (başlık ikisini birden söylemez).
