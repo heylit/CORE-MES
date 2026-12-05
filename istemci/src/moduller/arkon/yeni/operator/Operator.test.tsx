@@ -1355,6 +1355,31 @@ describe('A1 Üretim Terminali uyarılar Bildirimler satırında (4152)', () => 
   }, 40000);
 });
 
+// 4215 b: numune planı seçilmemiş Kalite Merkezi paketinde terminal ilk parça dahil numune istemez; bağsız eski pakette sıklıktan türetme sürer.
+describe('A1 Üretim Terminali numune planı seçilmemiş iş (4215)', () => {
+  const bildirimler = () => Array.from(document.querySelectorAll('.tc-ay1-bp-bildirimler .tc-ay1-bp-bildirim')).map((b) => b.textContent ?? '');
+  const kur = (id: string, ek: Record<string, unknown>) => {
+    const pk = { ...PAKET, id, plan: [{ id: 1, nom: 'ORN-Ø10', freq: 'İlk parça' }, { id: 2, nom: 'ORN-L20', freq: 'İlk parça' }], ...ek };
+    const sonuc = { id: pk.id, no: pk.no, state: 'running', good: 1, scrap: 0, meas: {}, pins: [], at: Date.now() };
+    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }], results: [{ kimlik: pk.id, surum: 1, govde: sonuc }] } });
+    arkonAc('/uretim-terminali');
+  };
+  it('bağsız eski pakette ölçü sıklığı ilk parça numunesi ister (karşılaştırma)', async () => {
+    kur('pk-deneme-4215-eski', {});
+    await ekran();
+    await waitFor(() => { expect(bildirimler()).toContain('İlk parça · Zamanı geldi · 2 ölçü'); }, { timeout: 10000 });
+    expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('Kaliteye gönder');
+  }, 40000);
+  it('Kalite Merkezi paketinde plan seçilmemişse "Numune zamanı" ve ilk parça bildirimi yok', async () => {
+    kur('pk-deneme-4215-km', { malzemeNo: 7, samp: [], rules: { q: { firstPiece: true, who: 'quality' } } });
+    await ekran();
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')).not.toBeNull(); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 700));
+    expect(bildirimler().filter((m) => /^Numune zamanı|^İlk parça/.test(m))).toEqual([]);
+    expect(document.querySelector('.tc-ay1-simdi')?.textContent).not.toContain('Kaliteye gönder');
+  }, 40000);
+});
+
 describe('A1 Üretim Terminali CORE reddi bildirimi', () => {
   const RET = 'Bu işte Deneme Kişi de çalışıyor.';
   const reddet = (durum: string, tmiDurum?: string) => (tur: string, satirlar: Record<string, unknown>[]) => {
