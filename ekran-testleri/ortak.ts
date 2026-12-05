@@ -10,6 +10,17 @@ export type { Hesap };
 
 export const ADRES = 'http://127.0.0.1:4101';
 
+// Tarayıcının yazı boyu ayarı %130. Yazı tasarım değişkenleri rem olduğundan kök yazı boyu bütün yazıyı büyütür (4234);
+// değişkenleri tek tek ezmek kökü büyütmez ve kullanıcının gerçek ayarını taklit etmez.
+export const YAZI_130 = 'html { font-size: 130%; }';
+// Kullanıcı ayarı gibi ilk çizimden önce gelir: sonradan eklenen stil, düzeni ilk boyuta göre bırakabilir.
+export async function yazi130(page: Page): Promise<void> {
+  await page.addInitScript((css) => {
+    document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = css; document.head.append(st); });
+  }, YAZI_130);
+}
+
+
 // Sayfa açılırken biriken sorunlar: konsol hatası, 4xx/5xx API cevabı ve GET dışı API isteği.
 export interface Ag {
   hatalar: string[];

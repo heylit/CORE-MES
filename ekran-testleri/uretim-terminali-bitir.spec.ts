@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, yazi130 } from './ortak.ts';
 
 // 4160: telefonda ve dik tablette Bitir alttaki sabit eylem çubuğundadır; iş sürerken kaydırmadan görünür, üstünü başka öğe örtmez.
 // Bitir basılı tutulur; dokunuş işi bitirmez. Sayfada ikinci Bitir yoktur. Paket ORN- sentetik.
@@ -16,11 +16,7 @@ test.describe('dar ekranda Bitir alt çubukta (4160)', () => {
       await page.setViewportSize({ width: en, height: boy });
       await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
       if (buyuk) {
-        await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-          const st = document.createElement('style');
-          st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
-          document.head.appendChild(st);
-        }));
+        await yazi130(page);
       }
       // Her koşu kendi paketini alır: önceki koşunun başlattığı iş bu koşuyu etkilemez.
       const p = { ...paket, id: `${paket.id}-${bilgi.testId}-${String(bilgi.retry)}-${String(bilgi.repeatEachIndex)}-${String(test.info().workerIndex)}-${String(process.pid)}` };

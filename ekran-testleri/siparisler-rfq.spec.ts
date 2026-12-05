@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { request } from '@playwright/test';
 import type { APIRequestContext } from '@playwright/test';
-import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { ADRES, expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 import { oturumDosyasi } from './yollar.ts';
 
 // 3829 dilim 2a: Satış RFQ listesi, yeni RFQ formu ve kaydı 360, 768 ve 1280 genişlikte taşmadan çizilir.
@@ -249,11 +249,7 @@ test.describe('RFQ yetkisi olmayan (operatör)', () => {
 });
 
 test('Dilim 3: %130 yazıda değerlendirmedeki ve karar bekleyen kayıt yatay taşmaz, işlemler ekranda', async ({ page, ag, ac }) => {
-  await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-    const st = document.createElement('style');
-    st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
-    document.head.appendChild(st);
-  }));
+  await yazi130(page);
   const d = await rfqHazirla('degerlendirmede');
   test.skip(d === null, 'örnek veride müşteri firması yok');
   await ac(`/siparisler/rfq/${String(d?.id)}`);

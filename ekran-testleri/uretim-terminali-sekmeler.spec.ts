@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 3759 a: geniş düzende sağ bölmenin sekmeleri sütunu eşit paylaşır, simgeli ve kesilmez; teknik resim çubuğu beş araçtır (Balon ekle,
@@ -21,11 +21,7 @@ async function kur(page: Page, genislik: number, yukseklik: number, buyuk: boole
   await page.route('**/api/adimli-emirler/9905/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route('**/api/uretim-emirleri/9905', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
-  if (buyuk) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-    const st = document.createElement('style');
-    st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
-    document.head.appendChild(st);
-  }));
+  if (buyuk) await yazi130(page);
   await ac('/uretim-terminali');
   await expect(page.locator('.tc-ay1-genis .tc-ay1-sag > .tc-sekmeler')).toBeVisible({ timeout: 15_000 });
 }
