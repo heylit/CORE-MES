@@ -107,10 +107,72 @@ test.describe("yönetici", () => {
   });
 });
 
-// proses.oku var, rota.talimat-yaz yok (ornek.kalite): SOP okunur, talimata yazma bağlantısı çıkmaz.
+// 4209 A: talimat yazabilen SOP'ta yerinde yazar; sağ panel düzenleyiciye geçer, altında operasyonun şartnameleri okunur. Rota uçlarının
+// cevabı sahte veridir (paylasilan/sozlesme/rota.ts biçimi); örnek veride talimatlı rota yoktur. Yayın, taslak ve sürüm kuralı
+// rota uçlarınındır ve Reçete ve Rota'daki düzenleyiciyle aynıdır (sunucu testleri).
+const TALIMAT = {
+  surumler: [
+    {
+      surum: 2, metin: "", adimli: true, yazan: { id: 1, ad: "ORN Proses Müh." }, yazma: "2026-01-02T08:00:00Z", koken: null,
+      adimlar: [
+        { sira: 1, baslik: "Programı ve sıfır noktasını doğrula", metin: "Program adı iş emrindekiyle aynı olmalı.", asama: "uretim",
+          kontrol: { tur: "onay" }, zorunlu: true, medya: [], hedefSureDk: null },
+        { sira: 2, baslik: "İlk parçayı işle ve kritik ölçüyü ölç", metin: null, asama: "uretim",
+          kontrol: { tur: "olcum", ad: "Çap", birim: "mm", alt: 7.99, ust: 8.01 }, zorunlu: true, medya: [], hedefSureDk: null },
+      ],
+    },
+  ],
+  taslak: null,
+};
+const URUN = {
+  rotalar: [{ id: 4, standart: true }],
+  revizyonlar: [{ id: 31, rotaId: 4, durum: "yururlukte" }],
+};
+const SARTNAMELER = {
+  adimlar: [{
+    opNo: 10,
+    sartnameler: [{
+      sira: 1, sartname: { id: 9, kod: "ORN-SRT-04", ad: "Delik toleransı" }, degerler: { derinlik: 12 }, eksikler: [], kapsamUyumsuz: false,
+      yururlukte: { surumNo: 2, parametreler: [
+        { anahtar: "cap", ad: "Çap", tur: "metin", birim: null, adimdaDegisir: false, varsayilan: "8 H7" },
+        { anahtar: "derinlik", ad: "Derinlik", tur: "sayi", birim: "mm", adimdaDegisir: true, varsayilan: null },
+      ] },
+    }],
+  }],
+};
+
+test.describe("talimat yazan", () => {
+  test.use({ hesap: "ornek.yonetici" });
+  test("SOP'ta yerinde talimat: düzenleyici ve şartnameler panelde; Vazgeç okumaya döner; yatay taşma yok", async ({
+    page,
+    ag,
+    ac,
+  }, bilgi) => {
+    await page.route("**/api/proses/sop?*", (r) => r.fulfill({ json: CEVAP }));
+    await page.route("**/api/rota/urunler/1/talimatlar/10", (r) => r.fulfill({ json: TALIMAT }));
+    await page.route("**/api/rota/urunler/1", (r) => r.fulfill({ json: URUN }));
+    await page.route("**/api/rota/revizyonlar/31/sartnameler", (r) => r.fulfill({ json: SARTNAMELER }));
+    await ac("/proses/sop?malzemeNo=1&op=10");
+    const talimat = page.getByRole("region", { name: "Op 10 talimatı" });
+    await talimat.getByRole("button", { name: "Talimatı düzenle" }).click();
+    await expect(talimat.getByRole("button", { name: "Sürüm 3'i yayınla" })).toBeVisible();
+    await expect(page).toHaveURL(/\/proses\/sop\?malzemeNo=1&op=10$/);
+    const sartname = talimat.getByRole("region", { name: "Şartnameler" });
+    await expect(sartname.getByText("ORN-SRT-04 · Delik toleransı")).toBeVisible();
+    await expect(sartname.getByText("Çap: 8 H7 · Derinlik: 12 mm")).toBeVisible();
+    expect((await tasmaOlc(page)).belge, "yatay taşma").toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath("proses-sop-yerinde.png"), fullPage: true });
+    await talimat.getByRole("button", { name: "Vazgeç" }).click();
+    await expect(talimat.getByRole("button", { name: "Talimatı düzenle" })).toBeVisible();
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar, "Vazgeç yazmaz").toEqual([]);
+  });
+});
+
+// proses.oku var, rota.talimat-yaz yok (ornek.kalite): SOP okunur, talimatı düzenleme düğmesi çıkmaz.
 test.describe("talimat yazamayan", () => {
   test.use({ hesap: "ornek.kalite" });
-  test('SOP görünür, "Talimatı düzenle" bağlantısı yok', async ({
+  test('SOP görünür, "Talimatı düzenle" düğmesi yok', async ({
     page,
     ag,
     ac,
@@ -122,8 +184,9 @@ test.describe("talimat yazamayan", () => {
       talimat.getByText("Programı ve sıfır noktasını doğrula"),
     ).toBeVisible();
     await expect(
-      talimat.getByRole("link", { name: /Talimat(ı düzenle| yaz)/ }),
+      talimat.getByRole("button", { name: /Talimat(ı düzenle| yaz)/ }),
     ).toHaveCount(0);
+    await expect(talimat.getByRole("link")).toHaveCount(0);
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
   });

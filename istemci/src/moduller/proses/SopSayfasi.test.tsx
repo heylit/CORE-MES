@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ORNEK_SOP as cevap } from './sop-fikstur.ts';
-import { SopSayfasi } from './SopSayfasi.tsx';
+import { SopSayfasi, type TalimatYazici } from './SopSayfasi.tsx';
 
 const islemler = vi.hoisted(() => ({ liste: ['proses.oku'] as string[] }));
 vi.mock('../../ortak/veri/yetki.ts', async (asil) => ({
@@ -33,13 +33,18 @@ function Adres() {
   return <output aria-label="adres">{pathname + search}</output>;
 }
 
-function cizdir(adres = '/proses/sop') {
+// Talimat düzenleyicisini sayfayı kaydeden Reçete ve Rota verir (4209 A); burada yerine geçen sahte düzenleyici yalnız çağrıyı gösterir.
+const yazici: TalimatYazici = ({ malzemeNo, opNo, kapat }) => (
+  <div role="group" aria-label="düzenleyici">{`${String(malzemeNo)}/${String(opNo)}`}<button type="button" onClick={kapat}>Bitir</button></div>
+);
+
+function cizdir(adres = '/proses/sop', talimatYazici: TalimatYazici | null = yazici) {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <MemoryRouter initialEntries={[adres]}>
       <QueryClientProvider client={istemci}>
         <BildirimSaglayici>
-          <Routes><Route path="*" element={<><SopSayfasi /><Adres /></>} /></Routes>
+          <Routes><Route path="*" element={<><SopSayfasi talimatYazici={talimatYazici ?? undefined} /><Adres /></>} /></Routes>
         </BildirimSaglayici>
       </QueryClientProvider>
     </MemoryRouter>,
@@ -94,18 +99,41 @@ describe('Parça SOP sayfası (3957 1 b)', () => {
     expect(screen.getByRole('status', { name: 'adres' }).textContent).toBe('/proses/sop?malzemeNo=7');
   });
 
-  it('talimata geçiş yalnız talimat yazabilene: Reçete ve Rota ürünle açılır', async () => {
+  it('talimat yazamayan düzenleme düğmesini görmez; yazabilen talimatı SOP\'ta yerinde açar (4209 A), Reçete ve Rota\'ya gitmez', async () => {
     sunucuKur();
     cizdir('/proses/sop?malzemeNo=7&op=40');
     await screen.findByRole('list', { name: 'Operasyonlar' });
-    expect(within(ayrinti(40)).queryByRole('link')).toBeNull();
+    expect(within(ayrinti(40)).queryByRole('button', { name: /Talimat yaz|Talimatı düzenle/ })).toBeNull();
     cleanup();
     islemler.liste = ['proses.oku', 'rota.talimat-yaz'];
+    const yollar = sunucuKur();
     cizdir('/proses/sop?malzemeNo=7&op=40');
     await screen.findByRole('list', { name: 'Operasyonlar' });
-    expect(within(ayrinti(40)).getByRole('link', { name: 'Talimat yaz' }).getAttribute('href')).toBe('/recete-rota/schema?urun=7');
+    expect(within(ayrinti(40)).queryByRole('link')).toBeNull();
+    fireEvent.click(within(ayrinti(40)).getByRole('button', { name: 'Talimat yaz' }));
+    expect(within(ayrinti(40)).getByRole('group', { name: 'düzenleyici' }).textContent).toBe('7/40Bitir');
+    expect(within(ayrinti(40)).queryByText(/Operatöre gidecek talimat yok/)).toBeNull();
+    fireEvent.click(within(ayrinti(40)).getByRole('button', { name: 'Bitir' }));
+    expect(within(ayrinti(40)).getByRole('button', { name: 'Talimat yaz' })).toBeTruthy();
+    await vi.waitFor(() => { expect(yollar.filter((y) => y.startsWith('/proses/sop?'))).toHaveLength(2); });
     fireEvent.click(operasyonlar()[0]!);
-    expect(within(ayrinti(10)).getByRole('link', { name: 'Talimatı düzenle' }).getAttribute('href')).toBe('/recete-rota/schema?urun=7');
+    expect(within(ayrinti(10)).getByRole('button', { name: 'Talimatı düzenle' })).toBeTruthy();
+    fireEvent.click(operasyonlar()[1]!);
+    expect(within(ayrinti(20)).getByRole('button', { name: 'Talimatı düzenle' })).toBeTruthy();
+  });
+
+  it('başka operasyona geçince düzenleme kapanır; düzenleyici verilmeyen sayfada düğme yoktur', async () => {
+    islemler.liste = ['proses.oku', 'rota.talimat-yaz'];
+    sunucuKur();
+    cizdir('/proses/sop?malzemeNo=7&op=10');
+    await screen.findByRole('list', { name: 'Operasyonlar' });
+    fireEvent.click(within(ayrinti(10)).getByRole('button', { name: 'Talimatı düzenle' }));
+    fireEvent.click(operasyonlar()[2]!);
+    expect(within(ayrinti(30)).queryByRole('group', { name: 'düzenleyici' })).toBeNull();
+    cleanup();
+    cizdir('/proses/sop?malzemeNo=7&op=10', null);
+    await screen.findByRole('list', { name: 'Operasyonlar' });
+    expect(within(ayrinti(10)).queryByRole('button', { name: 'Talimatı düzenle' })).toBeNull();
   });
 
   it('fason operasyonda talimat yokluğu eksik sayılmaz', async () => {

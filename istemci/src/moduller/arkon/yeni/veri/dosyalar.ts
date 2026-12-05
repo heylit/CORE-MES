@@ -33,6 +33,35 @@ export function useCozulmus<T>(depo: Pick<ArkonDeposu, 'coz'>, deger: T | null |
   return cozulen && cozulen.anahtar === anahtar && deger !== null && deger !== undefined ? cozulen.deger : null;
 }
 
+// 4214: paket listesi hazır çizim verisi (`derived`) olmadan gelir. Açılan paketin hazır verisi tek belge okumasıyla alınır; okunana kadar
+// null döner, görüntüleyici modeli kendisi işlemeye başlamaz. Pakette zaten varsa (yayından hemen sonra) okunmaz. Okunamazsa (çevrimdışı,
+// silinmiş) hazır veri yok sayılır ve görüntüleyici dosyadan üretir. Anahtar, değer değişince çözümün yenilenmesi içindir.
+export interface HazirVeri { anahtar: string; derived: Record<string, unknown> | null }
+const hazirVeriOku = (b: unknown): Record<string, unknown> | null => {
+  const d = b && typeof b === 'object' ? (b as { derived?: unknown }).derived : null;
+  return d && typeof d === 'object' && !Array.isArray(d) ? d as Record<string, unknown> : null;
+};
+export function useHazirVeri(
+  depo: Pick<ArkonDeposu, 'DB'>, pkg: { id: string; version?: number | undefined; derived?: unknown } | null | undefined,
+): HazirVeri | null {
+  const elde = pkg ? hazirVeriOku(pkg) : null;
+  const anahtar = pkg ? pkg.id + ':' + String(pkg.version ?? 0) : '';
+  const [okunan, okunanYaz] = useState<{ anahtar: string; derived: Record<string, unknown> | null } | null>(null);
+  const okunacak = pkg && elde === null ? pkg.id : null;
+  useEffect(() => {
+    if (okunacak === null) return undefined;
+    let canli = true;
+    depo.DB.get('pkgs', okunacak).then(
+      (b) => { if (canli) okunanYaz({ anahtar, derived: hazirVeriOku(b) }); },
+      () => { if (canli) okunanYaz({ anahtar, derived: null }); },
+    );
+    return () => { canli = false; };
+  }, [depo, anahtar, okunacak]);
+  if (!pkg) return null;
+  if (elde !== null) return { anahtar: 'p:' + Object.keys(elde).join(','), derived: elde };
+  return okunan && okunan.anahtar === anahtar ? { anahtar: 'o:' + Object.keys(okunan.derived ?? {}).join(','), derived: okunan.derived } : null;
+}
+
 // ADR 0032: sunucunun hazırladığı PDF sayfa görüntüsü. Dosyanın blob özeti baytlardan bir kez hesaplanır; görüntü yoksa (henüz
 // hazırlanmadı, imza tutmadı, yetki ya da ağ yok) null döner ve görüntüleyici sayfayı bu cihazda çizer.
 const BLOB_OZETLERI = new WeakMap<Uint8Array, Promise<string>>();

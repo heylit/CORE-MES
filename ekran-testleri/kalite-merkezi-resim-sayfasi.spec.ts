@@ -39,7 +39,8 @@ test.describe('yönetici', () => {
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: 'Parça ve resimler kapat' }).click();
     await expect(oneri).toBeVisible();
-    // 4061 d: gruplar resmin altındaki çalışma alanında sekmedir; öneri paneli açık kalır.
+    // 4207 C: gruplar Tablo kipindeki çalışma alanında sekmedir.
+    await page.getByRole('button', { name: 'Tablo' }).click();
     const alan = page.getByRole('region', { name: 'Çalışma alanı' });
     await alan.getByRole('tab', { name: 'Gruplar', exact: true }).click();
     await expect(alan.getByRole('tabpanel', { name: 'Gruplar' }).getByLabel('Grup adı')).toHaveValue('Çaplar');

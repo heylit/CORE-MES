@@ -17,6 +17,7 @@ import { ornekMalzemeNo } from '../../malzemeler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { STUDYO_ILETILER } from '../kurallar.ts';
 import { GRR_K1, GRR_K2, GRR_K3, MSA_ILETILER, balonToleransi, grrHesapla, msaDurumu, msaGovdeReddi } from './kurallar.ts';
+import { msaOzeti } from '../disari.ts';
 import { resimMerkezdenEkle } from '../studyo.ts';
 
 // MSA / GRR çalışması (3848-4): resmin bir balonu için parça x operatör x tekrar ölçümü; sonuç okumada saf kuralla hesaplanır.
@@ -259,5 +260,27 @@ describe('MSA çalışması (gerçek PostgreSQL, gerçek giriş)', () => {
     const kal = await yaz(kalite, `/kalite-merkezi/msa/calismalar/${String(c1.id)}/kaldir`, { surum: c1.surum });
     assert.deepEqual([kal.statusCode, ileti(kal)], [400, MSA_ILETILER.resimEski]);
     assert.deepEqual((await liste(kalite, eskiId)).calismalar.map((x) => [x.id, x.surum]), [[c1.id, 1]], 'okunur, değişmez');
+  });
+
+  // 4205 (APQP kanıtı): projeler parçanın MSA özetini disari.ts'ten okur; yalnız etkin resmin etkin çalışması sayılır.
+  test('KM-MSA-7 msaOzeti: çalışmasız parça null; etkin çalışma sayısı ve son güncelleme; kaldırılan çalışma ve kaldırılan resim sayılmaz', async () => {
+    const mil = (await o().vt.tx((db) => ornekMalzemeNo(db, 'mil')))!;
+    const ozet = () => o().vt.tx((db) => msaOzeti(db, mil));
+    assert.equal(await ozet(), null);
+    const r = await o().vt.tx(async (db) => resimMerkezdenEkle(db, yonId, { malzemeNo: mil, merkezBelgeId: await belgeAc('MSA ozet resmi') }));
+    await o().sahip.sorgu('INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, 1, $2, $3, $4, $5)', [r.id, 'Ø10', '9.9', '10.1', yonId]);
+    const acilan: KmMsaCalismasi[] = [];
+    for (let i = 0; i < 3; i++) {
+      const c = await yaz(kalite, '/kalite-merkezi/msa/calismalar', govde(r.id));
+      assert.equal(c.statusCode, 200, c.body);
+      acilan.push((c.json() as { calisma: KmMsaCalismasi }).calisma);
+    }
+    await o().sahip.sorgu("UPDATE kalite_merkezi_msa_calismasi SET guncellendi = '2026-11-02T09:00:00Z' WHERE id = $1", [acilan[0]!.id]);
+    await o().sahip.sorgu("UPDATE kalite_merkezi_msa_calismasi SET guncellendi = '2026-11-05T09:00:00Z' WHERE id = $1", [acilan[1]!.id]);
+    await o().sahip.sorgu("UPDATE kalite_merkezi_msa_calismasi SET guncellendi = '2026-11-09T09:00:00Z', aktif = false WHERE id = $1", [acilan[2]!.id]);
+    const s = await ozet();
+    assert.deepEqual([s?.calisma, s === null ? null : new Date(s.son).toISOString()], [2, '2026-11-05T09:00:00.000Z']);
+    await o().sahip.sorgu('UPDATE kalite_merkezi_resim SET aktif = false WHERE id = $1', [r.id]);
+    assert.equal(await ozet(), null, 'kaldırılan resmin çalışması sayılmaz');
   });
 });

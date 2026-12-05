@@ -320,11 +320,17 @@ export interface BalonSatiri {
   id: number; resimId: number; malzemeNo: number; no: number; nominal: string; tolerans: string | null; alt: string | null; ust: string | null;
   alet: string | null; siklik: string | null; kritik: boolean; yontem: 'cmm' | 'elle' | null; olcuAletiGerekir: boolean; tur: string | null;
   sayfa: number | null; x: number | null; y: number | null; yaziKutusu: number[] | null; yer: [number, number] | null; yerKipi: 'yakin' | 'serit' | null;
-  yerKontrol: boolean; surum: number;
+  yerKontrol: boolean; ayrinti: BalonAyrintisi; surum: number;
+}
+export interface BalonAyrintisi {
+  detay: string | null; musteriKodu: string | null; tanim: string | null; birim: 'mm' | 'inc' | 'derece' | 'ra_um' | 'nm' | null; datum: string | null;
+  adet: number | null; olcumNotu: string | null;
 }
 const BALON_SUTUNLARI = `b.id, b.resim_id AS "resimId", r.malzeme_no AS "malzemeNo", b.no, b.nominal, b.tolerans, b.alt::text AS alt, b.ust::text AS ust,
   b.alet, b.siklik, b.kritik, b.yontem, b.olcu_aleti_gerekir AS "olcuAletiGerekir", b.tur, b.sayfa, b.x, b.y, b.yazi_kutusu AS "yaziKutusu",
-  CASE WHEN b.yer_x IS NULL THEN NULL ELSE ARRAY[b.yer_x, b.yer_y] END AS yer, b.yer_kipi AS "yerKipi", b.yer_kontrol AS "yerKontrol", b.surum`;
+  CASE WHEN b.yer_x IS NULL THEN NULL ELSE ARRAY[b.yer_x, b.yer_y] END AS yer, b.yer_kipi AS "yerKipi", b.yer_kontrol AS "yerKontrol",
+  json_build_object('detay', b.detay, 'musteriKodu', b.musteri_kodu, 'tanim', b.tanim, 'birim', b.birim, 'datum', b.datum, 'adet', b.adet,
+    'olcumNotu', b.olcum_notu) AS ayrinti, b.surum`;
 
 export function resimBalonlari(db: Db, resimIdler: readonly number[]): Promise<BalonSatiri[]> {
   return db.sorgu(
@@ -523,13 +529,31 @@ export async function balonGuncelle(db: Db, id: number, b: BalonYazimi, kisiId: 
   );
 }
 
+// 4207: ayrıntı, plan yazıldıktan sonra son numarayla yazılır (eklenen balonun kimliği yoktur); yalnız değişen balonun sürümü artar.
+export async function balonAyrintilariYaz(
+  db: Db, resimId: number, satirlar: readonly { no: number; ayrinti: BalonAyrintisi }[], kisiId: number,
+): Promise<void> {
+  if (satirlar.length === 0) return;
+  const s = <K extends keyof BalonAyrintisi>(k: K) => satirlar.map((x) => x.ayrinti[k]);
+  await db.sorgu(
+    `UPDATE kalite_merkezi_balon b SET detay = t.detay, musteri_kodu = t.mk, tanim = t.tanim, birim = t.birim, datum = t.datum, adet = t.adet,
+        olcum_notu = t.notu, surum = b.surum + 1, guncelleyen_id = $10, guncellendi = now()
+       FROM unnest($2::int[], $3::text[], $4::text[], $5::text[], $6::text[], $7::text[], $8::int[], $9::text[])
+         AS t(no, detay, mk, tanim, birim, datum, adet, notu)
+      WHERE b.resim_id = $1 AND b.aktif AND b.no = t.no
+        AND (b.detay, b.musteri_kodu, b.tanim, b.birim, b.datum, b.adet, b.olcum_notu)
+          IS DISTINCT FROM (t.detay, t.mk, t.tanim, t.birim, t.datum, t.adet, t.notu)`,
+    [resimId, satirlar.map((x) => x.no), s('detay'), s('musteriKodu'), s('tanim'), s('birim'), s('datum'), s('adet'), s('olcumNotu'), kisiId],
+  );
+}
+
 // 1995 a: eski revizyonun etkin balonları yeni resme olduğu gibi kopyalanır; yeri olan balon "yer kontrol bekliyor" işaretiyle gelir.
 export async function balonlariKopyala(db: Db, kaynakResimId: number, hedefResimId: number, kisiId: number): Promise<number> {
   const r = await db.sorgu<{ id: number }>(
     `INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, tolerans, alt, ust, alet, siklik, kritik, yontem, olcu_aleti_gerekir, tur, sayfa, x, y,
-        yazi_kutusu, yer_x, yer_y, yer_kipi, yer_kontrol, guncelleyen_id)
+        yazi_kutusu, yer_x, yer_y, yer_kipi, yer_kontrol, detay, musteri_kodu, tanim, birim, datum, adet, olcum_notu, guncelleyen_id)
      SELECT $2, no, nominal, tolerans, alt, ust, alet, siklik, kritik, yontem, olcu_aleti_gerekir, tur, sayfa, x, y,
-        yazi_kutusu, yer_x, yer_y, yer_kipi, (x IS NOT NULL OR yer_x IS NOT NULL), $3
+        yazi_kutusu, yer_x, yer_y, yer_kipi, (x IS NOT NULL OR yer_x IS NOT NULL), detay, musteri_kodu, tanim, birim, datum, adet, olcum_notu, $3
        FROM kalite_merkezi_balon WHERE resim_id = $1 AND aktif ORDER BY no RETURNING id`,
     [kaynakResimId, hedefResimId, kisiId],
   );
@@ -538,7 +562,8 @@ export async function balonlariKopyala(db: Db, kaynakResimId: number, hedefResim
 
 /* ---------------- karakteristik sınıfı ve oluşturan operasyon (3848-1) ---------------- */
 
-export interface KarakteristikSatiri { balonId: number; sinif: 'CC' | 'SC' | null; olusturanOperasyonId: number | null }
+export type KarakteristikSinifi = 'CC' | 'KK' | 'SC' | 'IC';
+export interface KarakteristikSatiri { balonId: number; sinif: KarakteristikSinifi | null; olusturanOperasyonId: number | null }
 
 export function balonKarakteristikleri(db: Db, balonIdleri: readonly number[]): Promise<KarakteristikSatiri[]> {
   if (balonIdleri.length === 0) return Promise.resolve([]);
@@ -560,7 +585,7 @@ export async function karakteristikSurumuArtir(db: Db, resimId: number, surum: n
 
 // Resmin bütün tanımı yazılır: etkin balonların eski tanımı silinir, dolu olanlar eklenir (kaldırılmış balonun tanımı yerinde kalır).
 export async function karakteristikleriYaz(
-  db: Db, resimId: number, satirlar: readonly { no: number; sinif: 'CC' | 'SC' | null; olusturanOperasyonId: number | null }[], kisiId: number,
+  db: Db, resimId: number, satirlar: readonly { no: number; sinif: KarakteristikSinifi | null; olusturanOperasyonId: number | null }[], kisiId: number,
 ): Promise<void> {
   await db.sorgu(
     `DELETE FROM kalite_merkezi_karakteristik k USING kalite_merkezi_balon b WHERE b.id = k.balon_id AND b.resim_id = $1 AND b.aktif`, [resimId],

@@ -7,9 +7,10 @@ import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { isEmirleriDegistiBildir } from './emir-olaylari.ts';
 import {
-  gecmisAdetIhlali, gecmisEmirIhlali, gecmisGeriAlIhlali, gecmisSiraIhlali, gecmisTarihIhlali, gecmisZamanlari, type GecmisAdimDurumu, type GecmisEmir,
+  gecmisAdetIhlali, gecmisEmirIhlali, gecmisGeriAlIhlali, gecmisSiraIhlali, gecmisSmartesIhlali, gecmisTarihIhlali, gecmisZamanlari, type GecmisAdimDurumu, type GecmisEmir,
 } from './gecmis-giris-kurallar.ts';
 import { siradakiIstasyonuYaz } from './is-emri-servis.ts';
+import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
 import { EMIR_YOK, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import * as s from './sorgular.ts';
@@ -44,6 +45,10 @@ export async function gecmisGir(db: Db, kullanici: Kullanici, id: number, girdi:
   const { emir, adimlar, durumlar } = await emirDurumu(db, e);
   const ihlal = gecmisEmirIhlali(emir, durumlar) ?? gecmisSiraIhlali(durumlar, girdi.adimlar.map((a) => a.opNo));
   if (ihlal !== null) throw cakisma(ihlal);
+  const girilenOplar = new Set(girdi.adimlar.map((a) => a.opNo));
+  const smartesAdimlari = await smartesSahibiAdimlar(db, adimlar.filter((a) => girilenOplar.has(a.opNo)));
+  const smartes = gecmisSmartesIhlali(girdi.adimlar.map((a) => a.opNo), new Set(adimlar.filter((a) => smartesAdimlari.has(a.id)).map((a) => a.opNo)));
+  if (smartes !== null) throw cakisma(smartes.ileti);
   const simdi = Date.parse(await s.anAl(db));
   const bugun = tesisGunu(simdi);
   const genelIhlal = gecmisTarihIhlali(bugun, girdi.baslama, girdi.bitis);

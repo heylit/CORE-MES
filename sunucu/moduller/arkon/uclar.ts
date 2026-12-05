@@ -1,7 +1,7 @@
 import { ikiliCevap, ikiliCevapYaDaBos, uc } from '#cekirdek/uc.ts';
 import {
   anomaliCevabi, anomaliIstatistikCevabi, eksikIslerCevabi, eksikIslerimCevabi, anomaliOlaylariCevabi, anomaliIstatistikSorgusu, operatorOzetiCevabi, operatorOzetiSorgusu, arkonBenCevabi, arkonKisilerCevabi, arkonMalzemelerCevabi, malzemeAramaSorgusu, belgeCevabi, belgeParametresi, belgeSilGovdesi, belgeYazCevabi, belgeYazGovdesi,
-  belgelerCevabi, depoParametresi, dosyaParametresi, dosyaParcasiCevabi, dosyaParcasiGovdesi,
+  belgelerCevabi, belgelerSorgusu, depoParametresi, dosyaParametresi, dosyaParcasiCevabi, dosyaParcasiGovdesi,
   eksikDosyaCevabi, eksikDosyaGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, makineDevralGovdesi, calismaDevralGovdesi,
   cihazBagiGovdesi, kayitParametresi, kayitSorgusu, kayitlarCevabi, islerimCevabi, makineAyrimlariCevabi, makineAyrimlariSorgusu, planSiralaCevabi, planSiraSurumuCevabi, arkonOzetiCevabi, planSiralaGovdesi, tamamCevabi, kendiSayimParametresi, yansimaParametresi, yansimaSorgusu, yansimaYenidenCevabi, yansimalarCevabi,
   kuyrukPlanaDonCevabi, kuyrukPlanaDonGovdesi, kuyrukSiralaCevabi, kuyrukSiralaGovdesi, sahaAtamasiCevabi, sahaAtamasiGovdesi, sahaAtamasiPlanaDonGovdesi,
@@ -89,8 +89,11 @@ export const uclar = [
     yol: '/arkon/belgeler/:depo',
     yetki: ARKON_SAYFASI,
     parametre: depoParametresi,
+    sorgu: belgelerSorgusu,
     cevap: belgelerCevabi,
-    isle: async ({ db, kullanici, parametre }) => ({ belgeler: await servis.belgeler(db, kullanici, parametre.depo) }),
+    isle: async ({ db, kullanici, parametre, sorgu }) => ({
+      belgeler: await servis.belgeler(db, kullanici, parametre.depo, { hazirsiz: sorgu.hazirsiz === '1' }),
+    }),
   }),
   uc({
     yontem: 'GET',

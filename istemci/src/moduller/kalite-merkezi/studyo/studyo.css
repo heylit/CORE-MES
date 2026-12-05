@@ -149,7 +149,7 @@
 .km-np-eski { display: grid; gap: var(--b-2); }
 
 
-/* 3848-1 karakteristik matrisi: düzenleme seçimi "CC · kritik" sığacak genişlikte; baskı yalnız matrisi açık zeminde basar. */
+/* 3848-1 karakteristik matrisi: düzenleme seçimi "KK · müşteri kritik" sığacak genişlikte; baskı yalnız matrisi açık zeminde basar. */
 .km-st-matris-secim { min-inline-size: calc(var(--b-6) * 3); }
 .km-st-matris-baski { display: none; }
 @media print {
@@ -209,25 +209,20 @@
 @media (min-width: 768px) { .km-st-kp-proses { grid-template-columns: 2fr 2fr 1fr 1fr; } }
 .km-st-kp-eksik { display: block; white-space: normal; margin-block-start: var(--b-1); }
 
-/* 4061 d: resmin altında tam genişlikte sekmeli çalışma alanı. Pay ayırıcıyla değişir (--km-st-is-payi, yüzde); tablo kendi içinde kayar,
-   resim yerinde kalır. Resimde seçili balonun satırı işaretlidir; balonlu tabloda satır resmi seçtiği için el imleci alır. */
-/* Sayfa ekrana sığar (1280x800 ve telefonda tablo kaydırmadan görünür); en kısa yükseklikte resim ve çalışma alanı birlikte kullanılabilir. */
-.km-st:has(> .km-st-is) { min-height: calc(var(--pencere-genis) + var(--b-6)); }
-.km-st:has(> .km-st-is) > .km-st-orta { flex: 1 1 0; }
-.km-st-ayirici {
-  flex: none; display: grid; place-items: center; block-size: var(--b-4); margin-block: calc(var(--b-1) * -1); cursor: row-resize;
-  touch-action: none; border-radius: var(--yari-2);
-}
-/* Görünen tutamaç ince. Dokunmatik ekranda ayırıcının kendisi var(--dokunma) yüksekliğindedir: komşu sekme ve resim şeridi
-   dokunma alanını örtmez (4061-3). Farede ince kalır. */
-@media (pointer: coarse) { .km-st-ayirici { block-size: var(--dokunma); margin-block: 0; } }
-.km-st-ayirici > span { inline-size: calc(var(--b-6) * 1.5); block-size: var(--b-1); border-radius: var(--yari-tam); background: var(--edge2); }
-.km-st-ayirici:hover > span, .km-st-ayirici:focus-visible > span { background: var(--muted); }
+/* 4207 C: iki kip. Balonlama kipinde resim, Tablo kipinde sekmeli çalışma alanı sayfanın tamamıdır; öteki gizli kalır (taslağı kaybolmaz).
+   Tablo kendi içinde kayar. Resimde seçili balonun satırı işaretlidir; balonlu tabloda satır resmi seçtiği için el imleci alır. */
+.km-st > [hidden] { display: none; }
+.km-st-kip { display: inline-flex; border-radius: var(--yari-2); }
+.km-st-kip > .tc-dugme:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
+.km-st-kip > .tc-dugme:last-child { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: calc(var(--cizgi-ince) * -1); }
+.km-st-kip > .tc-dugme.on { background: var(--ink); color: var(--panel-solid); border-color: var(--ink); }
+.km-st-is-ust { flex: none; display: flex; flex-wrap: wrap-reverse; align-items: end; justify-content: space-between; gap: var(--b-2); padding: var(--b-2) var(--b-2) 0; }
+.km-st-is-ust > [role="tablist"] { flex: 1 1 auto; min-width: 0; }
+.km-st-is-ust > .km-st-cubuk { margin-inline-start: auto; }
 .km-st-is {
-  flex: 0 0 var(--km-st-is-payi, 45%); display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+  flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
   border-radius: var(--yari-3); background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge);
 }
-.km-st-is > [role="tablist"] { flex: none; padding-inline: var(--b-2); }
 .km-st-is-panel {
   flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: var(--b-3); scrollbar-width: thin; scrollbar-color: var(--muted) transparent;
 }
@@ -245,7 +240,6 @@
 .km-st-is .tc-tablo-kap .tc-tablo tbody tr[data-balon-secili] > td { background: color-mix(in srgb, var(--hazard) 14%, var(--panel-solid)); }
 .km-st-is .tc-tablo-kap .tc-tablo tbody tr[data-balon-secili] > td:first-child { box-shadow: inset var(--b-1) 0 0 var(--hazard); }
 @media (max-width: 767px) {
-  .km-st:has(> .km-st-is) { min-height: var(--pencere-genis); }
   .km-st-is-panel { padding: var(--b-2); }
 }
 /* 4181 b: Proses > Kontrol planı sayfası (parça seçimi üstte, plan altta). */

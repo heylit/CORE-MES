@@ -205,6 +205,19 @@ describe('A1 Üretim Terminali', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 40000);
 
+  it('4212: genişte (1280) eksikle gönderilen iş "Sıradaki işler" şeridinde "Eksikle gönderildi" işaretiyle görünür', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 1000, configurable: true });
+    try {
+      const eksikli = { ...PAKET, id: 'pk-deneme-4212', no: 'IE-DENEME-4212', status: 'published', version: 1,
+        history: [{ v: 1, rev: 'A', at: 1, by: 'ORN', st: 'IST-1', eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN gerekçe' } }] };
+      sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: eksikli.id, surum: 1, govde: eksikli }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+      arkonAc('/uretim-terminali');
+      const serit = await screen.findByRole('region', { name: 'Sıradaki işler' }, { timeout: 10000 });
+      expect(await within(serit).findByText('Eksikle gönderildi', undefined, { timeout: 10000 })).toBeTruthy();
+    } finally { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); }
+  }, 40000);
+
   it('3338-6 a: Sıradaki işler şeridi başka işe yalnız bakar; resim ve adımlar önizlenir; geçiş "Bu işe geç" ile, yazma yok', async () => {
     const ikinci = { ...PAKET, id: 'pk-deneme-cark', no: 'IE-DENEME-3', part: 'Deneme ikinci parça' };
     const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }, { kimlik: ikinci.id, surum: 1, govde: ikinci }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
@@ -1352,6 +1365,31 @@ describe('A1 Üretim Terminali uyarılar Bildirimler satırında (4152)', () => 
     expect(document.querySelector('.tc-ay1-sahne .tc-bk-cip')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: '1 işlem reddedildi' }));
     expect(await screen.findByRole('dialog', { name: 'Bekleyen işlemlerim' })).toBeTruthy();
+  }, 40000);
+});
+
+// 4215 b: numune planı seçilmemiş Kalite Merkezi paketinde terminal ilk parça dahil numune istemez; bağsız eski pakette sıklıktan türetme sürer.
+describe('A1 Üretim Terminali numune planı seçilmemiş iş (4215)', () => {
+  const bildirimler = () => Array.from(document.querySelectorAll('.tc-ay1-bp-bildirimler .tc-ay1-bp-bildirim')).map((b) => b.textContent ?? '');
+  const kur = (id: string, ek: Record<string, unknown>) => {
+    const pk = { ...PAKET, id, plan: [{ id: 1, nom: 'ORN-Ø10', freq: 'İlk parça' }, { id: 2, nom: 'ORN-L20', freq: 'İlk parça' }], ...ek };
+    const sonuc = { id: pk.id, no: pk.no, state: 'running', good: 1, scrap: 0, meas: {}, pins: [], at: Date.now() };
+    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: pk.id, surum: 1, govde: pk }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }], results: [{ kimlik: pk.id, surum: 1, govde: sonuc }] } });
+    arkonAc('/uretim-terminali');
+  };
+  it('bağsız eski pakette ölçü sıklığı ilk parça numunesi ister (karşılaştırma)', async () => {
+    kur('pk-deneme-4215-eski', {});
+    await ekran();
+    await waitFor(() => { expect(bildirimler()).toContain('İlk parça · Zamanı geldi · 2 ölçü'); }, { timeout: 10000 });
+    expect(document.querySelector('.tc-ay1-simdi')?.textContent).toContain('Kaliteye gönder');
+  }, 40000);
+  it('Kalite Merkezi paketinde plan seçilmemişse "Numune zamanı" ve ilk parça bildirimi yok', async () => {
+    kur('pk-deneme-4215-km', { malzemeNo: 7, samp: [], rules: { q: { firstPiece: true, who: 'quality' } } });
+    await ekran();
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-simdi')).not.toBeNull(); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 700));
+    expect(bildirimler().filter((m) => /^Numune zamanı|^İlk parça/.test(m))).toEqual([]);
+    expect(document.querySelector('.tc-ay1-simdi')?.textContent).not.toContain('Kaliteye gönder');
   }, 40000);
 });
 

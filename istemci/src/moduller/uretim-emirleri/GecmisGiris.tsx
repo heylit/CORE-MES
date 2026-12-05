@@ -23,7 +23,8 @@ export function useGecmisGirisYazar(): boolean {
   return ((oturum.data?.islemler ?? []) as readonly string[]).includes(GECMIS_GIRIS_YETKISI);
 }
 
-// Bitmiş adımlardan sonraki ilk bekleyenden başlayan, fason ve istasyonsuz adımda duran, son adımı içermeyen ardışık adımlar.
+// Bitmiş adımlardan sonraki ilk bekleyenden başlayan, fason, istasyonsuz ve SmartES'in saydığı adımda duran (4219 D2), son adımı
+// içermeyen ardışık adımlar.
 export function girilebilirAdimlar(adimlar: readonly IsEmri[]): IsEmri[] {
   const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
   if (sirali.some((a) => a.dal != null)) return [];
@@ -31,10 +32,18 @@ export function girilebilirAdimlar(adimlar: readonly IsEmri[]): IsEmri[] {
   if (ilk < 0) return [];
   const sonuc: IsEmri[] = [];
   for (const a of sirali.slice(ilk, -1)) {
-    if (a.durum !== 'bekliyor' || a.kaynak?.tur === 'fason' || a.istasyon === null) break;
+    if (a.durum !== 'bekliyor' || a.kaynak?.tur === 'fason' || a.istasyon === null || a.smartesSahibi === true) break;
     sonuc.push(a);
   }
   return sonuc;
+}
+
+// 4219 D2: girilebilir adımları SmartES'in saydığı adım durdurduysa o adım (kişiye neden durduğu yazılır); yoksa null.
+export function smartesDurdugu(adimlar: readonly IsEmri[]): IsEmri | null {
+  const sirali = [...adimlar].sort((a, b) => a.sira - b.sira);
+  const adaylar = girilebilirAdimlar(adimlar);
+  const sonraki = adaylar.length === 0 ? sirali.find((a) => a.durum !== 'tamam') : sirali.find((a) => a.sira > (adaylar.at(-1)?.sira ?? 0));
+  return sonraki?.durum === 'bekliyor' && sonraki.smartesSahibi === true && sonraki !== sirali.at(-1) ? sonraki : null;
 }
 
 export function useGecmisGirisOgesi(emir: { durum: string; malzemeNo?: number | null } | undefined): MenuOgesi[] {
@@ -99,6 +108,7 @@ export function GecmisGirisPenceresi({ emirId, emirNo, adet }: { emirId: number;
   const komut = useGecmisKomutu(emirId, kapat);
   const emir = d.data?.emir;
   const adaylar = emir ? girilebilirAdimlar(emir.isEmirleri) : [];
+  const smartesAdimi = emir ? smartesDurdugu(emir.isEmirleri) : null;
   const sonIndeks = son === null ? -1 : adaylar.findIndex((a) => a.opNo === son);
   const secilen = sonIndeks < 0 ? [] : adaylar.slice(0, sonIndeks + 1);
   const oncekiSaglam = (() => {
@@ -163,7 +173,12 @@ export function GecmisGirisPenceresi({ emirId, emirNo, adet }: { emirId: number;
         {d.isError && <p className="tc-emir-hurda" role="alert">{hataIletisi(d.error, 'Adımlar alınamadı.')}</p>}
         {emir && adaylar.length === 0 && (
           <p className="tc-emir-hurda" role="alert">
-            Geçmiş girilebilecek adım yok: sıradaki adım fason, istasyonsuz, başlamış ya da son adım; ya da emir dallıdır.
+            Geçmiş girilebilecek adım yok: sıradaki adım fason, istasyonsuz, başlamış, SmartES'ten sayılıyor ya da son adım; ya da emir dallıdır.
+          </p>
+        )}
+        {smartesAdimi && (
+          <p className="tc-emir-not" role="status">
+            {`OP${String(smartesAdimi.opNo)} ${smartesAdimi.ad} sayımı SmartES'ten gelir; geçmiş giriş bu adımdan önce durur.`}
           </p>
         )}
         {adaylar.length > 0 && (

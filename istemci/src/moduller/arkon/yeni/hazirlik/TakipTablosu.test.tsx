@@ -41,6 +41,13 @@ const tablo = async () => {
 };
 
 describe('3111 Hazırlık takip tablosu', () => {
+  it('4212: son yayını eksikle giden paketin satırında "Eksikle gönderildi"; öteki pakette yok', async () => {
+    kur(YONETICI, 'EK', undefined, undefined, { history: [{ v: 1, rev: 'A', at: 2, by: 'ORN', eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN gerekçe' } }] });
+    const t = await tablo();
+    const satirlar = [...t.querySelectorAll('[data-satir^="p:"]')];
+    await waitFor(() => { expect(satirlar.map((r) => r.textContent?.includes('Eksikle gönderildi'))).toEqual([true, false]); }, { timeout: 10000 });
+  }, 40000);
+
   it('emrin adımları sırasıyla; paketsiz adım satır; ilerleme emir başında', async () => {
     kur(YONETICI, 'A');
     const t = await tablo();

@@ -54,7 +54,7 @@ export function KartlaBaslat({ is, kartlar, yetkili, kartla, kartsiz, kamera, ka
       {yetkili ? (
         <form onSubmit={(e) => { e.preventDefault(); if (gerekce.trim() !== '') kartsiz(gerekce.trim()); }}>
           <CokSatir etiket="Kartsız başlatma gerekçesi" maxLength={GEREKCE_AZAMI} value={gerekce} onChange={(e) => gerekceYaz(e.target.value)}
-            ipucu="Yalnız yetkili. Gerekçe kayda geçer, kart listesinde Gerekçeli görünür." />
+            ipucu="Gerekçe kayda geçer, kart listesinde Gerekçeli görünür." />
           <Dugme type="submit" tur="ikincil" simge="alert" disabled={gerekce.trim() === ''}>Kartsız başlat</Dugme>
         </form>
       ) : cagri !== null && izinle !== undefined

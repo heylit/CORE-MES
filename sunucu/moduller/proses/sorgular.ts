@@ -469,6 +469,12 @@ export function onRotalar(db: Db): Promise<OnRotaSatiri[]> {
   return db.sorgu<OnRotaSatiri>(`SELECT ${ON_ROTA_SUTUNLARI} FROM proses_on_rota ORDER BY guncelleme DESC, id DESC`);
 }
 
+// Parça kartının en son güncellenen ön rotası (4205-D5b APQP kanıtı): sürüm, durum ve son kayıt anı.
+export function malzemeninSonOnRotasi(db: Db, malzemeNo: number): Promise<{ surum: number; durum: OnRotaDurumu; guncelleme: string } | null> {
+  return db.tek<{ surum: number; durum: OnRotaDurumu; guncelleme: string }>(
+    `SELECT surum, durum, ${zamanMetni('guncelleme')} AS guncelleme FROM proses_on_rota WHERE malzeme_no = $1 ORDER BY guncelleme DESC, id DESC LIMIT 1`, [malzemeNo]);
+}
+
 export function onRotaTanimlari(db: Db, idler: readonly number[]): Promise<{ id: number; tanim: string }[]> {
   if (idler.length === 0) return Promise.resolve([]);
   return db.sorgu<{ id: number; tanim: string }>('SELECT id, tanim FROM proses_on_rota WHERE id = ANY($1::int[])', [idler]);

@@ -23,7 +23,7 @@ export const KULLANIM = [
   '          npm run teslim-denetle -- --grup <klasör> <klasör> ... [--taban-dal origin/main]',
 ].join('\n');
 
-// Bu yollara dokunan yama sade değildir ve grup turuna girmez (kurulum/birlestirici.md Grup; proje talimatı TESLIM, sade yama).
+// Bu yollara dokunan yama sade değildir ve grup turuna girmez (COREMES-DEVIR kurulum/birlestirici.md Grup; proje talimatı TESLIM, sade yama).
 export const ORTAK_NOKTALAR: readonly RegExp[] = [
   /^paylasilan\//, /^sunucu\/cekirdek\//, /^sunucu\/gocler\//, /^istemci\/src\/ortak\//, /^kurulum\//, /^araclar\//,
   /^\.claude\//, /^\.github\//, /^CLAUDE\.md$/, /^package(-lock)?\.json$/, /(^|\/)ayarlar\.ts$/, /^belgeler\/adr\//,
@@ -53,6 +53,8 @@ export interface Devir {
   komsuMuafSatirlari: string[];
   yetkiMuaf: boolean;
   onizlemeFarki: OnizlemeFarki | null;
+  // 4229: "Tuzak: <modül>: <ne, nerede, neden>" satırları; Birleştirici DEVIR modül haritasındaki "Bilinen tuzaklar"a taşır.
+  tuzakSatirlari: string[];
 }
 
 export type Duzey = 'kirmizi' | 'uyari';
@@ -112,6 +114,7 @@ export function devirOku(metin: string): Devir {
     komsuMuafSatirlari: metin.split('\n').filter((s) => /kom[sş]u test gerekmez\s*:/i.test(s)).map((s) => s.replace(/^[\s\S]*?gerekmez\s*:/i, '')),
     yetkiMuaf: /yetki d[uü][gğ]mesi de[gğ]i[sş]medi\s*:/i.test(metin),
     onizlemeFarki: onizlemeFarkiOku(metin),
+    tuzakSatirlari: metin.split('\n').filter((s) => /^\s*(?:[-*]\s*)?Tuzak\s*:\s*\S/i.test(s)).map((s) => s.trim()),
   };
 }
 
@@ -153,6 +156,20 @@ export interface TeslimGirdisi {
   ek?: { yamaTarihi: number | null; komsular: Komsu[]; vtModuller: string[]; yetkiKapilari: string[]; yetkisizTestler: string[] };
   // 4155: yamanın test dosyalarına eklediği, gerçek saatten iş anı türeten satırlar (saat-denetimi.ts). Verilmezse koşmaz.
   saat?: SaatIhlali[];
+  // 4229: klasördeki bakış defterlerinden (bakis-*.md) sonucu TAMAM DEĞİL olanların adları. Verilmezse koşmaz.
+  geriDonus?: string[];
+}
+
+// Hüküm yalnız sonuç satırının iki noktasından sonra ("Sonuc (kod): DUZELTME GEREK") ya da başlığın son " - "/" — "
+// ayracından sonra ("## Tur 2: df2d6ae1 - DUZELTME") başında okunur; "zorunlu duzeltme yok", "Duzeltme gerekmez" gibi metin sayılmaz.
+const GERI_DONUS = /^\s*(?:TAMAM[ -]DE[GĞ][IİI]L|D[UÜ]ZELTME(?![a-zçğıöşü]*\s+(?:yok|gerekmez|gerekmiyor|gerek\s+yok))|[SŞ]ARTLI)/i;
+export function geriDonusVar(defter: string): boolean {
+  return defter.split('\n').some((s) => {
+    if (/^\s*(?:[-*]\s*)?sonu[cç](?![a-z])[^:]*:/i.test(s)) return GERI_DONUS.test(s.slice(s.indexOf(':') + 1));
+    if (!/^\s*#/.test(s)) return false;
+    const parca = s.split(/\s[-—]\s/);
+    return parca.length > 1 && GERI_DONUS.test(parca[parca.length - 1] ?? '');
+  });
 }
 
 export function denetle(g: TeslimGirdisi): Bulgu[] {
@@ -212,6 +229,9 @@ export function denetle(g: TeslimGirdisi): Bulgu[] {
   for (const x of vtDenetle(g.vtSonuc, g.yamalar.map((y) => y.sha256), g.dayanak?.shalar ?? [])) b.push(x);
   if (g.ek) {
     for (const x of kontrolEt({ ...g.ek, dosyalar, testSatirlari: d.testSatirlari, komsuMuafSatirlari: d.komsuMuafSatirlari, yetkiMuaf: d.yetkiMuaf, onizlemeFarki: d.onizlemeFarki })) b.push(x);
+  }
+  if (g.geriDonus?.length && d.tuzakSatirlari.length === 0) {
+    k('tuzak', `bakış defterinde TAMAM DEĞİL var (${g.geriDonus.join(', ')}); DEVIR.md'ye nedeni "Tuzak: <modül>: <ne, nerede (dosya:satır), neden>" satırıyla yazılır`);
   }
   if (d.tamTest) u('tam-test', 'yerelde tam sunucu testi ya da kontrol koşulmuş görünüyor; talimat: yerelde modül ve bağımlıları, tam test CI\'da');
   return b;
@@ -349,6 +369,7 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
     klasor, devir, yamalar, tabanGeride: tabanGeride(kok, devir?.taban ?? null, dal), enBuyukGoc: enBuyukGoc(gocler), anaDaldakiGocler: gocler,
     vtSonuc: sonucuYukle(klasor),
     saat: yamaSaatIhlalleri(metinler, (y) => gitSatir(kok, ['show', `${dal}:${y}`])),
+    geriDonus: readdirSync(klasor).filter((a) => /^bakis-.*\.md$/.test(a) && geriDonusVar(readFileSync(join(klasor, a), 'utf8'))).sort(),
     ek: {
       // Bir yama bile tarihsizse ya da karardan sonra yazıldıysa geçiş sayılmaz.
       yamaTarihi: tarihler.some((t) => t === null) ? null : tarihler.length ? Math.max(...(tarihler as number[])) : null,

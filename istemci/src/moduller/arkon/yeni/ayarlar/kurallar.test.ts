@@ -105,5 +105,8 @@ describe('kuralFarki', () => {
     expect(kuralFarki(kayitli, { ...kayitli, fpRestart: true })).toBe(0);
     expect(kuralFarki(kayitli, { ...kayitli, fpRestart: false })).toBe(1);
     expect(kuralFarki(kayitli, { ...kayitli, idleLock: 0, approval: true })).toBe(2);
+    // 4212: eksikle kaydı yoksa kapalı sayılır
+    expect(kuralFarki(kayitli, { ...kayitli, eksikle: false })).toBe(0);
+    expect(kuralFarki(kayitli, { ...kayitli, eksikle: true })).toBe(1);
   });
 });

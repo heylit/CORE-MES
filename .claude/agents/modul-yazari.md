@@ -23,7 +23,7 @@ Bir modülde, tek iş yaparsın. Kendi worktree'nde ve kendi dalında çalışı
 Dışarıda yazılmış bir modülü depoya oturtursun. Girdi: teslimin yolu (zip ya da yama dizisi), uygulama notu, kart numarası; biri eksikse başlama.
 - Gelen modül esastır, olduğu gibi alınır ve depodaki aynı modülün yerine geçer. Yeniden tasarlama, yeniden yazma yok; ekrana dokunma.
 - Yalnız bağla (veri kaynağı, sayfa ve yetki kaydı, ikinci menü) ve derleme, sınır, lint, gerçek veritabanı testlerinde çıkan kırıkları düzelt; her düzeltmeyi türü ve nedeniyle raporla.
-- Depo kalıbına uymayan her yeri modülün `UYUM-BORCU.md` dosyasına yaz (kural, istisna, nerede, nasıl uyumlanır); düzeltmeye kalkma.
+- Depo kalıbına uymayan her yeri modülün uyum borcuna (COREMES-DEVIR `durum/uyum-borcu/<yol>/UYUM-BORCU.md`; depoya girmez) satır olarak bildir (kural, istisna, nerede, nasıl uyumlanır); düzeltmeye kalkma.
 - "Çalıştırılmadı" diye işaretlenmiş testleri koş. Kırmızı çıkan kural testini silme, zayıflatma; ana oturuma bildir.
 - Teslimdeki çekirdek ve başka modül isteklerini sen uygulama; ana oturum ayrı kartla girer. Eksikse dur ve bildir.
 - Kırmızı çizgiye (gerçek veri, dış servis, yeni paket) ya da çekirdek korumalarına (yetki, denetim kaydı, modül sınırı) aykırı bir şey görürsen alma; dur ve bildir.

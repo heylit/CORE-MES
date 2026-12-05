@@ -27,7 +27,7 @@ const tasma = (page: Page) => page.evaluate(() => document.documentElement.scrol
 test.describe('2079-1 b terminal hazırlık uyarısı', () => {
   test.use({ hesap: 'ornek.operator1' });
   test('durduran eksik tek satırda yazar, uyaran madde yazmaz; hazırlık listesi ve sekmesi yok; Başlat açık; sayfa yatay taşmaz', async ({ page, ag, ac }, bilgi) => {
-    await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
     await page.route('**/api/adimli-emirler/9901/hazirlik', (r) => r.fulfill({ json: hazirlik }));
     await page.route('**/api/uretim-emirleri/9901', (r) => r.fulfill({ json: { adimlar: [talimat(1, 'Bağlama aparatını hazırla', 'on_hazirlik')] } }));
     await ac('/uretim-terminali');
@@ -50,7 +50,7 @@ test.describe('terminal talimat sekmesi uzun listede', () => {
   const uzun = Array.from({ length: 14 }, (_, i) => talimat(i + 1, `Hazırlık maddesi ${String(i + 1)}`, i < 12 ? 'hazirlik' : 'uretim'));
   test('Talimatlar açıkken öteki sekmeler görünür; sekmeler arası geçilir; listenin sonu kaydırılarak okunur', async ({ page, ag, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'darda liste alt gezinmeden açılır; sağ sütun yalnız genişte');
-    await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
     await page.route('**/api/adimli-emirler/9901/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
     await page.route('**/api/uretim-emirleri/9901', (r) => r.fulfill({ json: { adimlar: uzun } }));
     await ac('/uretim-terminali');

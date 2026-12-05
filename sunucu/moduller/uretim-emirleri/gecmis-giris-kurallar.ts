@@ -17,6 +17,7 @@ export const GECMIS_TARIH_SIRASI = 'Başlama tarihi bitiş tarihinden sonra olam
 export const GECMIS_ADET_ASIMI = 'Adımın sağlam ve hurda toplamı önceki adımın sağlamını aşamaz.';
 export const GECMIS_HURDA_NEDENI = 'Hurda girilen adımda hurda nedeni seçilmelidir.';
 export const GECMIS_NEDEN_FAZLA = 'Hurda girilmeyen adımda hurda nedeni olmaz.';
+export const GECMIS_SMARTES = 'Bu adımın sayımı SmartES’ten gelir; geçmiş giriş yapılmaz. Adımı SmartES sayar ya da makine Geçiş ekranında terminale alınır.';
 export const GECMIS_GERI_YOK = 'Geri alınacak geçmiş giriş yok.';
 export const GECMIS_GERI_SONRAKI = 'Geçmiş girişten sonraki adımda üretim başlamış; giriş geri alınamaz.';
 
@@ -49,6 +50,13 @@ export function gecmisSiraIhlali(adimlar: readonly GecmisAdimDurumu[], girilenOp
     if (a.istasyonId === null) return GECMIS_ISTASYONSUZ;
   }
   return null;
+}
+
+// 4219 D2: sayım sahibi SmartES olan adım (anahtar açık, makinesi SmartES'te) geçmişle girilmez; SmartES aynı adımı sayarsa iki kayıt
+// çelişir ve onay "adım çalışmıyor" ile takılır. Hangi adımın SmartES'te olduğunu çağıran verir.
+export function gecmisSmartesIhlali(girilenOpNolar: readonly number[], smartesOpNolari: ReadonlySet<number>): { ileti: string; opNo: number } | null {
+  const opNo = girilenOpNolar.find((o) => smartesOpNolari.has(o));
+  return opNo === undefined ? null : { ileti: GECMIS_SMARTES, opNo };
 }
 
 const yilEkle = (tarih: string, yil: number): string => `${String(Number(tarih.slice(0, 4)) + yil).padStart(4, '0')}${tarih.slice(4)}`;

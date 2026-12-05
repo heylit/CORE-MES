@@ -29,7 +29,7 @@ export interface HazirlikGorevleriAcVerisi {
 }
 
 interface DonmusKalem {
-  ad: string; aciklama: string | null; asama: string | null; dayanak: 'baslangic' | 'termin'; gun: number; sureGun: number;
+  ad: string; aciklama: string | null; asama: string | null; dayanak: 'baslangic' | 'termin' | 'sop' | 'ppap'; gun: number; sureGun: number;
   yapanKisiId: number | null; yapanRolId: number | null; kontrolKisiId: number | null; kontrolRolId: number | null;
   yedekKontrolKisiId: number | null; yedekKontrolRolId: number | null; hazirlikMaddesi: string | null;
   // 3458 öncesi donan kalemde yoktur: adımsız ve kanıtsız sayılır.
@@ -100,7 +100,7 @@ export async function hazirlikGorevleriAc(
   const proje = await sorgular.projeGetir(db, v.projeId);
   if (proje === null) return bos;
   const bugun = await sorgular.bugun(db);
-  const dayanak = { baslangic: v.tarih.baslangic ?? proje.baslangic, bitis: v.tarih.bitis ?? proje.bitis };
+  const dayanak = { baslangic: v.tarih.baslangic ?? proje.baslangic, bitis: v.tarih.bitis ?? proje.bitis, ...(await sorgular.apqpTarihleri(db, v.projeId)) };
   const plan: HazirlikPlani[] = [];
   const denenen = new Set<string>();
   // 3642: "Bu emirde gerekmez" işaretli (emir, madde) görev doğurmaz; denemede de sayılmaz.

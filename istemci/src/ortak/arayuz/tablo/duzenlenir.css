@@ -1,0 +1,30 @@
+/* Hücre içinde düzenlenen tablo (DuzenlenirTablo.tsx): hücre düğmesi, girdi, değişiklik noktası, kilitli/kapalı hücre, yapıştırma penceresi. */
+.tc-dt-deger {
+  position: relative; display: block; width: 100%; min-height: var(--dokunma); margin: 0; padding: var(--b-1); border: var(--cizgi-ince) solid transparent; border-radius: var(--yari-1);
+  background: none; color: inherit; font: inherit; text-align: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+button.tc-dt-deger { cursor: text; }
+button.tc-dt-deger:hover { border-color: var(--edge2); }
+button.tc-dt-deger:focus-visible { outline: var(--cizgi-kalin) solid var(--hazard-ink); outline-offset: 0; }
+.tc-dt-deger[data-hata] { border-color: var(--stop); color: var(--stop); }
+.tc-dt-deger[data-kilitli] { display: flex; align-items: center; gap: var(--b-1); color: var(--muted); }
+.tc-dt-deger[data-kapali] { background: var(--panel2); color: var(--muted); }
+/* Kayıtlıdan farklı hücre: sağ üstte nokta. */
+.tc-dt-deger[data-degisti]::after {
+  content: ""; position: absolute; top: var(--b-1); right: var(--b-1); width: var(--b-2); height: var(--b-2); border-radius: var(--yari-tam); background: var(--hazard-ink);
+}
+.tc-dt-bos { color: var(--muted); }
+.tc-dt-girdi {
+  display: block; width: 100%; min-height: var(--dokunma); padding: var(--b-1); border: var(--cizgi-kalin) solid var(--hazard-ink); border-radius: var(--yari-1);
+  background: var(--panel); color: var(--ink); font: inherit; resize: vertical;
+}
+.tc-dt-girdi[aria-invalid] { border-color: var(--stop); }
+.tc-dt-hatali { color: var(--stop); }
+.tc-dt-neden { display: block; inline-size: min(var(--menu-genis), 50vw); white-space: normal; overflow-wrap: anywhere; color: var(--stop); }
+.tc-dt-hata { display: block; font-size: var(--yazi-xs); color: var(--stop); }
+.tc-dt-not[data-ton="uyari"] { color: var(--ink); }
+.tc-dt-not { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-dt-yapistir { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); padding: var(--b-5); min-width: 0; }
+@media (max-width: 767px) {
+  .tc-dt-yapistir { padding: var(--b-4); }
+}

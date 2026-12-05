@@ -1186,7 +1186,7 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     const onay = (await istek('POST', '/smartes/adet-onaylari/onayla', { idler: (await bekleyenler()).map((x) => x.id) })).json();
     assert.deepEqual(onay, { islenen: 2, hatalar: [] });
     assert.equal((await onayDurumu())[9102], 'onaylandi');
-    assert.deepEqual((await sayimlar()).map((x) => [x.adet, x.kaynak]).sort(), [[1, null], [2, 'smartes'], [7, 'smartes']]);
+    assert.deepEqual((await sayimlar()).map((x) => [x.adet, x.kaynak]).sort(), [[1, 'terminal'], [2, 'smartes'], [7, 'smartes']]);
 
     // 3760: bitirme de SmartES'ten gelir; terminalden adetli ya da adetsiz bitirme reddedilir.
     const bitir = (adet?: number) => vt().tx(async (db) => emirBitir(db, (await kullaniciYukle(db, yoneticiId))!, uretimEmriId, adet, undefined, ilk)).then(() => null, (h: Error) => h.message);

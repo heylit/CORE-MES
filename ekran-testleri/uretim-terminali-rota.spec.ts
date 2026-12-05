@@ -31,7 +31,7 @@ const TALIMATLAR = [
 ];
 
 async function kur(page: Page): Promise<void> {
-  await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [
     { kimlik: 'ekran-rota-99104', surum: 1, govde: paket('UE-ORN-50', 99104, 'Op 50 · Freze (CNC) 5 eksen', '') },
     { kimlik: 'ekran-rota-99105', surum: 1, govde: paket('UE-ORN-60', 99105, 'Op 60 · Delik delme', 'ORN-CNC-02') },
   ] } }));

@@ -183,6 +183,8 @@
 /* Ön rota (3958): ağaç girintisi seviye başına bir boşluk; ayrıntı künyesi ve makine seçimi. */
 .tc-proses-or-parca { display: inline-flex; flex-direction: column; gap: var(--b-1); overflow-wrap: anywhere; }
 .tc-proses-or-parca small { color: var(--muted); font-size: var(--yazi-xs); }
+/* Sabit parça sütunu kabın en çok %40'ı kadar: uzun ad kırılır, yandaki düzenlenen hücre sabit sütunun altında kalmaz (4208, Arayüz D5). */
+.tc-tablo-kap[data-kaydir] .tc-tablo-sabit-sol .tc-proses-or-parca { display: flex; max-inline-size: min(var(--tablo-sutun-encok), 40vw); white-space: normal; }
 .tc-proses-or-parca[data-seviye="1"] { padding-left: var(--b-3); }
 .tc-proses-or-parca[data-seviye="2"] { padding-left: var(--b-5); }
 .tc-proses-or-parca[data-seviye="3"] { padding-left: var(--b-6); }
@@ -418,3 +420,13 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
   .tc-proses-om-ipucu[data-genis] { display: none; }
   .tc-proses-om-ipucu[data-dar] { display: block; }
 }
+
+/* Ön rota operasyon sırası hücre içinde (4208): eBOM listesiyle aynı düzen; ad ve tanım sütunları okunur genişlikte. */
+.tc-proses-oo { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) :is(th, td)[data-sutun="tanim"] { min-width: calc(var(--b-6) * 6); }
+.tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) :is(:is(th, td)[data-sutun="tip"], :is(th, td)[data-sutun="istasyon"], :is(th, td)[data-sutun="standart"]) { min-width: calc(var(--b-6) * 4); }
+.tc-proses-or-cubuk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); min-width: 0; }
+.tc-proses-or-cubuk > small { color: var(--muted); }
+.tc-proses-or-cubuk > .tc-proses-uyari { flex-basis: 100%; }
+.tc-proses-or-hucre { display: block; min-width: calc(var(--b-6) * 3); }
+.tc-proses-or-cubuk > .tc-proses-not { flex-basis: 100%; margin: 0; }

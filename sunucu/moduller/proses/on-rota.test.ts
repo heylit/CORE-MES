@@ -10,6 +10,7 @@ import {
   onRotaAktarCevabi, onRotaAktarimCevabi, onRotaCevabi, onRotaListeCevabi, onRotaSecenekleriCevabi, type OnRotaEkleGovdesi, type OnRotaOperasyonGirdisi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { denetimYaz } from '../denetim/disari.ts';
+import { onRotaOzeti } from './disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
@@ -225,5 +226,21 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
     assert.deepEqual([t.durum, t.surum], ['aktarildi', a.surum]);
     assert.equal((await istek('proses', 'POST', `${yol}/kaydet`, { surum: a.surum, ...govde({ malzemeNo: parca }) })).durum, 400, 'aktarılan düzenlenmez');
     assert.equal((await istek('proses', 'POST', `${yol}/aktar`, { surum: a.surum })).durum, 400, 'ikinci kez aktarılmaz');
+  });
+
+  test('APQP özeti (4205-D5b): kartın en son ön rotası sürüm ve durumla, tarih tesis günü; ön rotası olmayan kart null', async () => {
+    const kart = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('or-ozet', 'mamul', 'ORN-OR-', 90, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'or-ozet', com: { ad: 'ORN özet parçası' } }), yoneticiId]))!.no;
+    assert.equal(await onRotaOzeti(o().vt, kart), null);
+    const { id } = await tamam<{ id: number }>('proses', 'POST', '/proses/on-rotalar/ekle', govde({ malzemeNo: kart }));
+    await o().sahip.sorgu("UPDATE proses_on_rota SET guncelleme = '2026-03-04T22:30:00Z' WHERE id = $1", [id]);
+    assert.deepEqual(await onRotaOzeti(o().vt, kart), { revizyon: 'Sürüm 1 (taslak)', tarih: '2026-03-05' });
+    // Aynı kartın daha yeni ön rotası esastır.
+    const ikinci = await tamam<{ id: number }>('proses', 'POST', '/proses/on-rotalar/ekle', govde({ malzemeNo: kart, tanim: 'ORN özet 2' }));
+    await tamam('proses', 'POST', `/proses/on-rotalar/${String(ikinci.id)}/kaydet`, { surum: 1, ...govde({ malzemeNo: kart, tanim: 'ORN özet 2' }) });
+    await o().sahip.sorgu("UPDATE proses_on_rota SET guncelleme = '2026-04-01T08:00:00Z' WHERE id = $1", [ikinci.id]);
+    assert.deepEqual(await onRotaOzeti(o().vt, kart), { revizyon: 'Sürüm 2 (taslak)', tarih: '2026-04-01' });
   });
 });

@@ -5,7 +5,8 @@ import { test } from 'node:test';
 
 // Kural metni her oturumda okunur; uzadıkça okunmaz olur. Araçla denetlenebilen kural metne değil araca yazılır.
 const KOK = join(import.meta.dirname, '..');
-const KURAL_METINLERI = ['CLAUDE.md', 'kurulum/proje-talimati.md', 'kurulum/birlestirici.md', 'kurulum/sahiplik.md'];
+// Süreç metinleri (proje talimatı, birleştirici) COREMES-DEVIR'dedir; sınırlarını orada durum-uret --denetle tutar (4225).
+const KURAL_METINLERI = ['CLAUDE.md', 'kurulum/sahiplik.md'];
 const SINIR_BAYT = 15_000;
 
 const oku = (yol: string): string => readFileSync(join(KOK, yol), 'utf8');

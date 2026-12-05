@@ -11,7 +11,7 @@ const satir = (id: number, ad: string, ek: Partial<GorevlerimSatiri> = {}): Gore
   id, kilometreTasiId: null, ad, aciklama: null, sorumluKisiId: null, sorumluAd: null, planBaslangic: '2026-11-01', planBitis: '2099-12-31',
   gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', oncekiGorevId: null, asama: null, yapanRolId: 1, yapanRolAd: 'ORN-Rol-Depo',
   kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null,
-  yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: 'malzeme', kanitZorunlu: false, kabulSon: null, adimToplam: 5, adimYapilan: 0, surum: 1,
+  yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: 'malzeme', kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 5, adimYapilan: 0, surum: 1,
   tur: 'rolume', projeId: 1, projeKod: 'ORN-PRJ-1', projeAd: 'ORN', izinler: { gorevi: false, kontrol: false } as unknown as GorevlerimSatiri['izinler'], kademe: null, ...ek,
 });
 
@@ -99,5 +99,23 @@ describe('Görevlerim emre göre gruplama (3611)', () => {
     ]);
     expect((await screen.findAllByText(/Kabul için son gün 05\.12\.2026/)).length).toBeGreaterThan(0);
     expect(screen.queryByText(/Kabul için son gün 06\.12\.2026/)).toBeNull();
+  });
+});
+
+describe('Görevlerim APQP riski (4205 D6)', () => {
+  it('APQP satırına bağlı açık görevde risk notu sarı işaretle görünür; notsuz, APQP dışı ve bitmiş görevde görünmez', async () => {
+    const apqp = { hazirlikMaddesi: null, adimToplam: 0, apqpTeslimat: 'ppap-6' } as const;
+    ac([
+      satir(1, 'ORN- PFMEA hazırla', { ...apqp, riskNotu: 'ORN- ölçü cihazı gecikiyor' }),
+      satir(2, 'ORN- Kontrol planı', { ...apqp, apqpTeslimat: 'ppap-7' }),
+      satir(3, 'ORN- Proje toplantısı', { hazirlikMaddesi: null, adimToplam: 0, riskNotu: 'ORN- APQP dışı not' }),
+      satir(4, 'ORN- MSA', { ...apqp, apqpTeslimat: 'ppap-8', durum: 'kontrolde', riskNotu: 'ORN- kontrolde not' }),
+    ]);
+    const hucre = (await screen.findByText('ORN- PFMEA hazırla')).closest('span') as HTMLElement;
+    expect(hucre.textContent).toContain('APQP riski');
+    expect(hucre.textContent).toContain('ORN- ölçü cihazı gecikiyor');
+    expect(screen.getAllByText('APQP riski')).toHaveLength(1);
+    expect(screen.getByText('ORN- Kontrol planı')).toBeTruthy();
+    expect(screen.queryByText(/ORN- APQP dışı not|ORN- kontrolde not/)).toBeNull();
   });
 });

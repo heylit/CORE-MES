@@ -4,7 +4,7 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { IkiliCevap } from '#cekirdek/uc.ts';
 import { KM_MERKEZ_BICIMLERI, kmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type {
-  KmBalon, KmBalonGirdisi, KmBalonGrubu, KmBalonYerKipi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmMerkezBelgesi, KmNumune, KmNumunePlani, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmResim, KmStudyoOzeti, KmStudyoParcaCevabi, KmIlkParcaKaynagiCevabi, KmNumunePlaniGecmisiCevabi, KmPfmeaCevabi, KmPfmeaKaynagi, KmKontrolPlaniYayinlaGovdesi,
+  KmBalon, KmBalonAyrintisiGirdisi, KmBalonGirdisi, KmBalonGrubu, KmBalonYerKipi, KmGruplarGovdesi, KmKarakteristiklerGovdesi, KmKontrolTablosuGovdesi, KmMerkezBelgesi, KmNumune, KmNumunePlani, KmNumuneIstegi, KmNumuneKarari, KmOlcum, KmOlcumKaynagi, KmOlcumVerisi, KmResim, KmStudyoOzeti, KmStudyoParcaCevabi, KmIlkParcaKaynagiCevabi, KmNumunePlaniGecmisiCevabi, KmPfmeaCevabi, KmPfmeaKaynagi, KmKontrolPlaniYayinlaGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   alinanRevizyonDosyasi, kaydaBagliBelgeler, kayitlaraBagliYayindakiBelgeler, revizyonKodlari, yayindakiBelgeDosyasi, yayindakiBelgeler,
@@ -44,7 +44,7 @@ function balonCevabi(b: sorgular.BalonSatiri, k: Karakteristikler): KmBalon {
     sinif: kar?.sinif ?? null, olusturanOperasyonId: kar?.olusturanOperasyonId ?? null, tepkiPlani: k.tepki.get(b.id) ?? null,
     id: b.id, no: b.no, nominal: b.nominal, tolerans: b.tolerans, alt: b.alt, ust: b.ust, alet: b.alet, siklik: b.siklik, kritik: b.kritik,
     yontem: b.yontem, olcuAletiGerekir: b.olcuAletiGerekir, tur: b.tur, sayfa: b.sayfa, x: b.x, y: b.y, yaziKutusu: b.yaziKutusu, yer: b.yer, yerKipi: b.yerKipi,
-    yerKontrol: b.yerKontrol, surum: b.surum,
+    yerKontrol: b.yerKontrol, ayrinti: b.ayrinti, surum: b.surum,
   };
 }
 
@@ -213,6 +213,11 @@ const balonYazimi = (b: KmBalonGirdisi): sorgular.BalonYazimi => ({
   yaziKutusu: b.yaziKutusu ?? null, yer: b.yer ?? null, yerKipi: b.yerKipi ?? null,
 });
 
+const ayrintiYazimi = (a: KmBalonAyrintisiGirdisi): sorgular.BalonAyrintisi => ({
+  detay: a.detay ?? null, musteriKodu: a.musteriKodu ?? null, tanim: a.tanim ?? null, birim: a.birim ?? null, datum: a.datum ?? null,
+  adet: a.adet ?? null, olcumNotu: a.olcumNotu ?? null,
+});
+
 // Kontrol planı resim başına bütün yazılır (603 a): resmin sürümü planın sürümüdür; önce o artırılır (satır kilitlenir), sonra
 // listede olmayan etkin balon kaldırılır, kimlikli güncellenir, kimliksiz eklenir. Numara tekilliği transaction sonunda denetlenir.
 export async function balonPlaniYaz(db: Db, kisiId: number, resimId: number, surum: number, girdiler: readonly KmBalonGirdisi[]): Promise<KmResim> {
@@ -231,6 +236,7 @@ export async function balonPlaniYaz(db: Db, kisiId: number, resimId: number, sur
     if (g.id === undefined) await sorgular.balonEkle(db, resimId, balonYazimi(g), kisiId);
     else await sorgular.balonGuncelle(db, g.id, balonYazimi(g), kisiId);
   }
+  await sorgular.balonAyrintilariYaz(db, resimId, girdiler.flatMap((g) => (g.ayrinti === undefined ? [] : [{ no: g.no, ayrinti: ayrintiYazimi(g.ayrinti) }])), kisiId);
   // Kaydedilen plan gözden geçirilmiştir: kopyadan kalan "yer kontrol bekliyor" işaretleri kalkar (1995 a).
   await sorgular.yerKontrolunuKaldir(db, resimId);
   return resimOku(db, resimId);
