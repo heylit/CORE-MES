@@ -13,6 +13,7 @@ import { OnRotaAktarPenceresi } from './OnRotaAktarPenceresi.tsx';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
 import { OnRotaMaddeleri } from './OnRotaMaddeleri.tsx';
 import { OnRotaOperasyonlari } from './OnRotaOperasyonlari.tsx';
+import { useParcaDuzeni } from './OnRotaParcalari.tsx';
 import { APARAT_ADI, DIS_TUR_ADI, makineOzeti, OLCUM_ADI, ON_ROTA_DURUM, SERTIFIKA_ADI, SINIF_ADI, sureOzeti, TAKIM_ADI, TEMIN_ADI } from './on-rota.ts';
 import { adrestekiParca } from './yollar.ts';
 import './proses.css';
@@ -164,6 +165,7 @@ export function OnRotaSayfasi() {
   }, [tumu, suzgec, arama]);
   const sec = (id: number | null) => { adresYaz(id === null ? {} : { id: String(id) }); };
   const say = (d: Suzgec) => (d === 'hepsi' ? tumu.length : tumu.filter((r) => r.durum === d).length);
+  const parca = useParcaDuzeni({ tumu, satirlar, yazabilir, sutunlar: SUTUNLAR });
   const secenekler: TabloSuzgeci[] = SUZGECLER.map((x) => ({ deger: x.deger, baslik: `${x.baslik} (${String(say(x.deger))})` }));
   const arac: TabloAraci<Satir> = {
     arama: { deger: arama, degistir: aramaYaz, etiket: 'Ön rota ara', yerTutucu: 'Parça, malzeme ya da makine' },
@@ -182,8 +184,9 @@ export function OnRotaSayfasi() {
                 <Ayrinti key={secili} id={secili} liste={tumu} yazabilir={yazabilir} kapat={() => { sec(null); }}
                   duzenle={(r) => { formYaz({ onRota: r, ustId: null }); }} altEkle={(ustId) => { formYaz({ onRota: null, ustId }); }} />
               )}
-              <Tablo etiket="Ön rota matrisi" kip="kayit" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(r) => r.id} arac={arac}
-                satirSec={(r) => { sec(r.id); }}
+              {parca.cubuk}
+              <Tablo etiket="Ön rota matrisi" kip="kayit" sutunlar={parca.sutunlar} satirlar={satirlar} satirAnahtari={(r) => r.id} arac={arac}
+                satirSec={(r) => { sec(r.id); }} serit={parca.serit}
                 bosMesaj={tumu.length === 0 ? 'Henüz ön rota yazılmadı.' : 'Bu süzgece uyan ön rota yok.'} />
               <p className="tc-proses-not">
                 Detay operasyon satırında bir kez girilir; torna, freze, dış operasyon, yeni aparat, takım ve NC sayıları ondan hesaplanır.

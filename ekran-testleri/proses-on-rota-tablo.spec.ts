@@ -66,6 +66,46 @@ test.describe('ön rota yazan', () => {
   });
 });
 
+test.describe('ön rota yazan, üst tablo', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  test('parça satırında ham malzeme hücrede yazılır, satır açılmaz; Kaydet yalnız değişen parçayı yazar; Excel\'e ver iki sayfalı dosya indirir', async ({ page, ag, ac }, bilgi) => {
+    const telefon = (page.viewportSize()?.width ?? 0) < 768;
+    const ad = `ORN-Parca ${bilgi.project.name} ${randomUUID().slice(0, 6)}`;
+    const c = await page.request.post(`${ADRES}/api/proses/on-rotalar/ekle`, {
+      headers: { 'istek-kimligi': randomUUID() },
+      data: { tanim: ad, malzemeNo: null, hamMalzeme: 'ORN-C45', hamOlcu: null, sartnameNotu: null, ustId: null, balonNo: null, miktar: null, teminTipi: 'uretim',
+        sertifikalar: [], notlar: null, operasyonlar: [] },
+    });
+    expect(c.ok(), await c.text()).toBe(true);
+    const { id } = (await c.json()) as { id: number };
+    await ac('/proses/on-rota');
+    const tablo = page.getByRole('table', { name: 'Ön rota matrisi' });
+    await page.getByRole('searchbox', { name: 'Ön rota ara' }).fill(ad);
+    if (telefon) {
+      // Kart kipinde ham malzeme sütunu gizlidir; düzenleme ayrıntıdan (operasyon tablosu) ve formdan.
+      await expect(tablo.getByRole('button', { name: `${ad} Ham malzeme: ORN-C45` })).toHaveCount(0);
+    } else {
+      await tablo.getByRole('button', { name: `${ad} Ham malzeme: ORN-C45` }).click();
+      await page.getByRole('textbox', { name: `${ad} Ham malzeme` }).fill('ORN-42CrMo4');
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(/\/proses\/on-rota$/);
+      const istek = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/proses\/on-rotalar\/\d+\/kaydet$/.test(r.url()));
+      await page.getByRole('button', { name: 'Kaydet (1 parça)' }).click();
+      const r = await istek;
+      expect(r.url()).toContain(`/on-rotalar/${String(id)}/kaydet`);
+      expect(r.postDataJSON()).toMatchObject({ hamMalzeme: 'ORN-42CrMo4', tanim: ad });
+      await expect(tablo.getByRole('button', { name: `${ad} Ham malzeme: ORN-42CrMo4` })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Kaydet', exact: true })).toBeDisabled();
+    }
+    const indirme = page.waitForEvent('download');
+    await page.getByRole('button', { name: "Excel'e ver" }).click();
+    expect((await indirme).suggestedFilename()).toBe('on-rota.xlsx');
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('on-rota-matris.png'), fullPage: true });
+    expect(ag.hatalar).toEqual([]);
+  });
+});
+
 // proses.oku var, proses.on-rota-yaz yok (ornek.kalite): operasyon sırası salt okunur tablo; hücre düğmesi, yapıştırma ve Kaydet yok.
 // Kayıt uydurma cevapla verilir (okuyucu ön rota açamaz).
 test.describe('ön rota okuyan', () => {

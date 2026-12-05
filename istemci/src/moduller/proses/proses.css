@@ -423,3 +423,8 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-oo { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
 .tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) :is(th, td)[data-sutun="tanim"] { min-width: calc(var(--b-6) * 6); }
 .tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) :is(:is(th, td)[data-sutun="tip"], :is(th, td)[data-sutun="istasyon"], :is(th, td)[data-sutun="standart"]) { min-width: calc(var(--b-6) * 4); }
+.tc-proses-or-cubuk { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); min-width: 0; }
+.tc-proses-or-cubuk > small { color: var(--muted); }
+.tc-proses-or-cubuk > .tc-proses-uyari { flex-basis: 100%; }
+.tc-proses-or-hucre { display: block; min-width: calc(var(--b-6) * 3); }
+.tc-proses-or-cubuk > .tc-proses-not { flex-basis: 100%; margin: 0; }

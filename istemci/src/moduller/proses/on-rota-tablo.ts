@@ -1,8 +1,10 @@
-import { ON_ROTA_APARATLARI, ON_ROTA_DIS_TURLERI, ON_ROTA_OLCUM_ALETLERI, ON_ROTA_TAKIMLARI, type OnRotaSinifi } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
-import type { OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import {
+  ON_ROTA_APARATLARI, ON_ROTA_DIS_TURLERI, ON_ROTA_OLCUM_ALETLERI, ON_ROTA_TAKIMLARI, ON_ROTA_TEMIN_TIPLERI, type OnRotaSinifi, type OnRotaTeminTipi,
+} from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
+import type { OnRotaKaydetGovdesi, OnRotaListeCevabi, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { sayiCoz, type DuzenSutunu } from '../../ortak/arayuz/index.ts';
-import { APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, tiptenDisTur, tiptenSinif } from './on-rota.ts';
-import { bosOp, dogrula, type Degerler, type OpSatiri } from './on-rota-taslak.ts';
+import { APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI, tiptenDisTur, tiptenSinif } from './on-rota.ts';
+import { bosOp, dogrula, govdeKur, ilkDegerler, ondalik, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
 
 // Ön rota operasyon tablosu hücre içinde (4208 A): sütunlar, hücre okuma/yazma ve 4183 kuralları (tip -> sınıf ve yer, talaşlı
 // olmayanda tezgâh ve takım kapalı). Form (OnRotaFormu) ile aynı taslağı yazar; kayıt gövdesi on-rota-taslak.ts'ten.
@@ -132,4 +134,54 @@ export function yapistirilanOp(r: Record<string, string>, opNo: number, s: Secen
     const v = r[sutun];
     return v === undefined || (v === '' && sutun === 'opNo') ? o : opYaz(o, sutun, v, s);
   }, bosOp(opNo));
+}
+
+// Üst tablo (parçalar) hücre içinde (4208 A): yalnız parçanın kendi alanları yazılır; sayılar operasyonlardan hesaplanır, parça kartı,
+// sertifika ve notlar formdadır. Değişen parçalar Kaydet'te tek tek bugünkü kaydet ucuyla, listede görülen sürümle yazılır.
+type Liste = OnRotaListeCevabi['onRotalar'][number];
+export type ParcaSutunu = 'hamMalzeme' | 'hamOlcu' | 'temin' | 'miktar' | 'balonNo';
+export interface ParcaTaslagi { hamMalzeme: string; hamOlcu: string; temin: OnRotaTeminTipi; miktar: string; balonNo: string }
+
+export const PARCA_SUTUNLARI: readonly (DuzenSutunu & { anahtar: ParcaSutunu })[] = [
+  { anahtar: 'hamMalzeme', baslik: 'Ham malzeme', esAdlar: ['Malzeme', 'Malzeme cinsi'] },
+  { anahtar: 'hamOlcu', baslik: 'Ham ölçü', esAdlar: ['Ölçü'] },
+  { anahtar: 'temin', baslik: 'Temin', tur: 'secim', esAdlar: ['Temin tipi'], secenekler: secenek(ON_ROTA_TEMIN_TIPLERI, TEMIN_ADI) },
+  { anahtar: 'miktar', baslik: 'Üst başına', tur: 'sayi', esAdlar: ['Miktar', 'Adet'] },
+  { anahtar: 'balonNo', baslik: 'Balon', tur: 'sayi', esAdlar: ['Balon no', 'Sıra no'] },
+];
+
+export function parcaTaslagi(r: Liste): ParcaTaslagi {
+  return { hamMalzeme: r.hamMalzeme ?? '', hamOlcu: r.hamOlcu ?? '', temin: r.teminTipi, miktar: ondalik(r.miktar), balonNo: r.balonNo === null ? '' : String(r.balonNo) };
+}
+
+export function parcaOku(t: ParcaTaslagi, sutun: string): string {
+  return sutun === 'temin' ? t.temin : (t[sutun as Exclude<ParcaSutunu, 'temin'>] ?? '');
+}
+
+export function parcaYaz(t: ParcaTaslagi, sutun: string, deger: string): ParcaTaslagi {
+  if (sutun === 'temin') return ON_ROTA_TEMIN_TIPLERI.includes(deger as OnRotaTeminTipi) ? { ...t, temin: deger as OnRotaTeminTipi } : t;
+  return PARCA_SUTUNLARI.some((s) => s.anahtar === sutun) ? { ...t, [sutun]: sutun === 'hamMalzeme' || sutun === 'hamOlcu' ? deger : deger.trim() } : t;
+}
+
+// Kök parçada miktar ve balon sorulmaz; aktarılmış parça donmuştur (formdaki gibi).
+export function parcaKapali(r: Liste, sutun: string): boolean {
+  if (r.durum === 'aktarildi') return true;
+  return (sutun === 'miktar' || sutun === 'balonNo') && r.ustId === null;
+}
+
+// Formun doğrulamasıyla aynı iletiler (dogrula): üst başına miktar, balon, alım parçasında operasyon.
+export function parcaHatalari(t: ParcaTaslagi, r: Liste): Partial<Record<ParcaSutunu, string>> {
+  const h: Partial<Record<ParcaSutunu, string>> = {};
+  if (r.ustId !== null && !(Number(t.miktar.replace(',', '.')) > 0)) h.miktar = 'Üst başına miktar sıfırdan büyük olmalı.';
+  if (r.ustId !== null && t.balonNo !== '' && !/^[0-9]{1,4}$/.test(t.balonNo)) h.balonNo = '1-9999 arası tam sayı.';
+  if (t.temin === 'alim' && r.ozet.operasyon > 0) h.temin = 'Alım parçasının operasyonu olmaz; önce operasyonları silin.';
+  return h;
+}
+
+// Parçanın bütün kaydı (operasyonlar dahil) ayrıntıdan; yalnız tablodaki alanlar taslaktan. Sürüm listede görülendir: arada başkası
+// kaydettiyse sunucu sürüm çakışmasıyla reddeder, o parça işaretli kalır.
+export function parcaGovdesi(d: OnRota, t: ParcaTaslagi, listeSurumu: number): OnRotaKaydetGovdesi {
+  const ilk = ilkDegerler(d, null);
+  const tipAdi = (id: string) => d.operasyonlar.find((o) => o.operasyonTipi !== null && String(o.operasyonTipi.id) === id)?.operasyonTipi?.ad ?? undefined;
+  return { surum: listeSurumu, ...govdeKur({ ...ilk, hamMalzeme: t.hamMalzeme, hamOlcu: t.hamOlcu, teminTipi: t.temin, miktar: t.miktar, balonNo: t.balonNo }, tipAdi) };
 }
