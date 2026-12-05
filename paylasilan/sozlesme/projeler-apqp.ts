@@ -13,6 +13,9 @@ export const PPAP_OGE_DURUMLARI = ['bekliyor', 'tamam', 'gerekmez'] as const;
 export const KAPI_SARTI_EN_COK = 50;
 // 4025: şart takip edilen iştir; açık ya da tamam. "Gecikti" saklanmaz: açık ve son günü bugünden önce olan şarttır.
 export const SART_DURUMLARI = ['acik', 'tamam'] as const;
+// 4205 D1: çapraz fonksiyonlu ekip (CFT) alanları; lider projede tektir.
+export const EKIP_ALANLARI = ['tasarim', 'uretim', 'planlama', 'kalite', 'satin-alma'] as const;
+export const EKIP_EN_COK = 30;
 
 const zorunluMetin = (azami: number, ileti: string) => z.string().trim().min(1, ileti).max(azami, `En çok ${azami} karakter.`);
 const istegeMetin = (azami: number) =>
@@ -30,6 +33,15 @@ export const apqpParametresi = z.object({ id: z.coerce.number<number>().int().po
 export const kapiParametresi = apqpParametresi.extend({ faz: fazSemasi });
 export const ogeParametresi = apqpParametresi.extend({ oge: ogeSemasi });
 export const sartParametresi = kapiParametresi.extend({ sira: z.coerce.number<number>().int().min(1).max(KAPI_SARTI_EN_COK) });
+
+// 4205 D1: künye baştan yazılır (tarihler ve bütün ekip). Aynı kişi aynı alanda iki kez olmaz; lider en çok bir (sunucuda da).
+export const ekipUyesiGovdesi = z.object({ alan: z.enum(EKIP_ALANLARI), kisiId: kimlik, lider: z.boolean().default(false) });
+export const kunyeGovdesi = z.object({
+  sopTarihi: tarihSemasi.nullable(),
+  ppapSunumTarihi: tarihSemasi.nullable(),
+  ekip: z.array(ekipUyesiGovdesi).max(EKIP_EN_COK, `Ekip en çok ${String(EKIP_EN_COK)} kişidir.`),
+  ...beklenenSurum,
+});
 
 export const apqpAcGovdesi = z.object({ seviye: seviyeSemasi });
 export const seviyeGovdesi = z.object({ seviye: seviyeSemasi, ...beklenenSurum });
@@ -114,6 +126,10 @@ export const apqpKaydiSemasi = z.object({
   gecilenFaz: z.number().int(),
   acanAd: z.string().nullable(),
   acilis: zamanSemasi,
+  // 4205 D1: girilmemiş tarih null.
+  sopTarihi: tarihSemasi.nullable(),
+  ppapSunumTarihi: tarihSemasi.nullable(),
+  ekip: z.array(z.object({ alan: z.enum(EKIP_ALANLARI), kisiId: z.number().int(), kisiAd: z.string().nullable(), lider: z.boolean() })),
   surum: surumSemasi,
 });
 // Teslimat (dilim 2): fazın kapısından önce bitmesi gereken iş. Kaynağı olan teslimat sahibinden okunur (proses halkası,
@@ -166,6 +182,8 @@ export type KapiKaydi = z.output<typeof kapiKaydiSemasi>;
 export type Teslimat = z.output<typeof teslimatSemasi>;
 export type TeslimatDurumu = (typeof TESLIMAT_DURUMLARI)[number];
 export type ApqpParcasi = z.output<typeof apqpParcasiSemasi>;
+export type EkipAlani = (typeof EKIP_ALANLARI)[number];
+export type KunyeVerisi = z.output<typeof kunyeGovdesi>;
 export type SartDurumu = (typeof SART_DURUMLARI)[number];
 export type KapiSarti = z.output<typeof kapiSartiSemasi>;
 export type SartKomutuCevabi = z.output<typeof sartKomutuCevabi>;

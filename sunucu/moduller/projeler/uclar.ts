@@ -21,12 +21,13 @@ import {
   adimEkle, adimIsaretle, adimSil, kanitBagla, kanitDosyasi, kanitKaldir, notEkle,
 } from './servis.ts';
 import {
-  apqpAcGovdesi, apqpCevabi, apqpParametresi, kapiKarariGovdesi, kapiParametresi, kapiYenidenAcGovdesi, ogeGovdesi, ogeParametresi, pswGovdesi,
+  apqpAcGovdesi, apqpCevabi, apqpParametresi, kapiKarariGovdesi, kapiParametresi, kapiYenidenAcGovdesi, kunyeGovdesi, ogeGovdesi, ogeParametresi, pswGovdesi,
   sartGeriAcGovdesi, sartKapatGovdesi, sartKomutuCevabi, sartlarimCevabi, sartParametresi, seviyeGovdesi,
 } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ApqpCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import {
-  apqpAc, apqpOku, ppapDosyasiniGizle, prosesAyrintisiniGizle, apqpSeviye, kapiKarariVer, kapiYenidenAc, ppapOgeYaz, pswYaz, sartDurumuDegistir, sartlarim,
+  apqpAc, apqpOku, ppapDosyasiniGizle, prosesAyrintisiniGizle, apqpSeviye, kapiKarariVer, kapiYenidenAc, kunyeYaz, ppapOgeYaz, pswYaz, sartDurumuDegistir,
+  sartlarim,
 } from './apqp-servis.ts';
 import { dagit, dagitilmamisProjeler, dagitimOnizleme } from './dagitim.ts';
 import { hazirlikGoreviAta } from './hazirlik-gorevleri.ts';
@@ -50,8 +51,10 @@ const GOREV_OKUMA = { biri: ['sayfa.projeler', 'projeler.oku', 'projeler.gorev-i
 // 3458: adım listesini görev yazan da değiştirir; not görev işlemlerinden biri olanındır. Kayıt düzeyi denetim serviste.
 const ADIM_LISTESI = { biri: ['projeler.gorev-isle', 'projeler.gorev-yaz'] } as const;
 const NOT_YAZMA = { biri: ['projeler.gorev-isle', 'projeler.gorev-kontrol', 'projeler.gorev-yaz'] } as const;
-// 3845 dilim 2: şartlı geçişte madde sorumlusu seçilir; kapı kararı veren (apqp-kapi) de seçiciyi görür.
-const ATAMA_SECICI = { biri: ['projeler.gorev-yaz', 'projeler.sablon-yaz', 'projeler.hazirlik-dagit', 'uretim-emirleri.hazirlik-ayar', 'projeler.apqp-kapi'] } as const;
+// 3845 dilim 2: şartlı geçişte madde sorumlusu seçilir; kapı kararı veren (apqp-kapi) de seçiciyi görür. 4205 D1: APQP künyesine ekip
+// yazan (apqp-yaz) da.
+const ATAMA_SECICI = { biri: ['projeler.gorev-yaz', 'projeler.sablon-yaz', 'projeler.hazirlik-dagit', 'uretim-emirleri.hazirlik-ayar', 'projeler.apqp-kapi',
+  'projeler.apqp-yaz'] } as const;
 const gorevKomutu = (
   yol: string, yetki: 'projeler.gorev-isle' | 'projeler.gorev-kontrol',
   is: typeof gorevUstlen,
@@ -495,6 +498,12 @@ export const uclar = [
     yontem: 'POST', yol: '/projeler/:id/apqp/seviye', yetki: 'projeler.apqp-yaz', tekrarKorumali: true,
     parametre: apqpParametresi, govde: seviyeGovdesi, cevap: apqpCevabi,
     isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(apqpSeviye(db, kullanici.id, parametre.id, govde), kullanici),
+  }),
+  // 4205 D1: künye (SOP, PPAP sunumu, CFT ekibi) APQP yazımıyla; yeni yetki yok.
+  uc({
+    yontem: 'POST', yol: '/projeler/:id/apqp/kunye', yetki: 'projeler.apqp-yaz', tekrarKorumali: true,
+    parametre: apqpParametresi, govde: kunyeGovdesi, cevap: apqpCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => apqpGorunumu(kunyeYaz(db, kullanici.id, parametre.id, govde), kullanici),
   }),
   uc({
     yontem: 'POST', yol: '/projeler/:id/apqp/ogeler/:oge', yetki: 'projeler.apqp-yaz', tekrarKorumali: true,

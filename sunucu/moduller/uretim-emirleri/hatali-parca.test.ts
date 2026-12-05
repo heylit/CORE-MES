@@ -432,4 +432,29 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
       await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2), ($1, $3), ($1, $4)', [op().id, b.ist, c.ist, d.ist]);
     }
   });
+
+  test('4219 D3: terminal sayımı kaynağını terminal, Kalite Merkezi kararı elle yazar; ilk parça kararının düzeltme satırı boş kalır; kısıt yalnız bilinen kaynağı alır', async () => {
+    const [a, b] = [await istasyon(), await istasyon()];
+    const { id } = await ikinciAdimda(10, [a.makine, b.makine]);
+    const kaynaklar = async (emirId: number) => (await o().sahip.sorgu<{ tur: string; adet: number; kaynak: string | null; karar: boolean }>(
+      'SELECT tur, adet, kaynak, karar_veren_kisi_id IS NOT NULL AS karar FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id', [emirId]));
+    assert.deepEqual((await kaynaklar(id)).map((x) => [x.tur, x.adet, x.kaynak, x.karar]), [
+      ['karar_bekliyor', 1, 'terminal', false], ['karar_bekliyor', -1, null, true], ['saglam', 1, null, true], ['saglam', 9, 'terminal', false],
+    ]);
+    const nedenId = (await o().sahip.tek<{ id: number }>("SELECT id FROM hurda_nedeni WHERE kod = 'HP-TK'"))!.id;
+    await tx((db) => emirSayim(db, op(), id, { tur: 'hurda', adet: 1, hurdaNedeniId: nedenId }));
+    assert.deepEqual((await kaynaklar(id)).slice(-1).map((x) => [x.tur, x.kaynak]), [['hurda', 'terminal']]);
+
+    const h = hataliCevabi.parse((await hatali(id, { hurdaNedeniKodu: 'HP-TK', adet: 1 })).govde);
+    await tx((db) => hataliKarariVer(db, yonetici, h.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+    assert.deepEqual((await kaynaklar(h.hedefEmir.id)).map((x) => [x.tur, x.adet, x.kaynak]), [['hurda', 1, 'elle']]);
+    // Terminal bitirmesi verilen adede eşitlerken yazdığı düzeltme satırı da terminal kaynaklıdır.
+    await tx((db) => emirBitir(db, op(), id, 3));
+    assert.deepEqual((await kaynaklar(id)).slice(-1).map((x) => [x.tur, x.adet, x.kaynak]), [['saglam', 3, 'terminal']]);
+
+    const yaz = (kaynak: string) => o().sahip.sorgu(
+      'INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, kaynak) VALUES ($1, $2, $3, \'saglam\', 1, true, $4)', [id, yoneticiId, a.ist, kaynak]);
+    await yaz('elle');
+    await assert.rejects(yaz('baska'), (h: unknown) => (h as { constraint?: string }).constraint === 'uretim_sayimi_kaynak_degeri');
+  });
 });

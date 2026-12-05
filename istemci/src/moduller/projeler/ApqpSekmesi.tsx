@@ -12,6 +12,7 @@ import {
   gecerliKapi, seritDurumu,
 } from './apqp-gorunum.ts';
 import { ApqpGantt } from './ApqpGantt.tsx';
+import { KunyeKarti } from './ApqpKunye.tsx';
 import { SartSatiri } from './SartSatiri.tsx';
 import { KapiPenceresi, KapiYenidenAc, useApqpKomutu } from './KapiPenceresi.tsx';
 import { bugun, tarihMetni } from './gosterim.ts';
@@ -157,6 +158,7 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
 
   return (
     <div className="tc-prj-icerik">
+      <KunyeKarti projeId={projeId} kayit={kayit} yazar={yazar} acik={acik} gun={gun} />
       <Kart baslik="APQP" simge="clipboard-check"
         sag={<span className="tc-prj-eylemler"><Rozet ton="bilgi">{`Seviye ${String(kayit.seviye)}`}</Rozet>{kayit.durdu && <Rozet ton="hata">APQP durdu</Rozet>}</span>}>
         <dl className="tc-prj-bilgi">

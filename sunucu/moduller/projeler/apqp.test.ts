@@ -529,4 +529,63 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
       /projeler_apqp_kapi_acik_sart_gecis/,
     );
   });
+  test('PRJ-44 künye (4205 D1): SOP, PPAP sunumu ve CFT ekibi baştan yazılır; tek lider, aynı alanda tekrar yok, yeni üye etkin; apqp-yaz ister; eski sürüm 409', async () => {
+    const p = await apqpliProje();
+    const bos = (await apqp(p)).apqp;
+    assert.equal(bos?.sopTarihi, null, 'girilmemiş tarih null');
+    assert.equal(bos?.ppapSunumTarihi, null);
+    assert.deepEqual(bos?.ekip, []);
+    const kunye = async (cerez: string, govde: Record<string, unknown>): Promise<LightMyRequestResponse> =>
+      gonder(cerez, `/projeler/${p}/apqp/kunye`, { sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: await surum(p), ...govde });
+
+    const ekip = [
+      { alan: 'kalite', kisiId: planlamaId, lider: false },
+      { alan: 'planlama', kisiId: planlamaId, lider: true },
+      { alan: 'uretim', kisiId: yoneticiId },
+    ];
+    const c = await kunye(planlama, { sopTarihi: '2027-03-30', ppapSunumTarihi: '2027-03-16', ekip });
+    assert.equal(c.statusCode, 200, c.body);
+    const a = c.json<ApqpCevabi>().apqp;
+    assert.equal(a?.sopTarihi, '2027-03-30');
+    assert.equal(a?.ppapSunumTarihi, '2027-03-16');
+    // Lider önce, sonra alan sırası (tasarım, üretim, planlama, kalite, satın alma); ad kişi kaydından okunur.
+    assert.deepEqual(a?.ekip.map((u) => [u.alan, u.kisiId, u.lider]), [['planlama', planlamaId, true], ['uretim', yoneticiId, false], ['kalite', planlamaId, false]]);
+    assert.ok(a?.ekip.every((u) => u.kisiAd !== null && u.kisiAd.startsWith('Deneme ')));
+
+    // Baştan yazılır: tek üyeli ekip öncekilerin yerine geçer, tarih silinebilir.
+    const iki = await kunye(planlama, { sopTarihi: '2027-04-01', ekip: [{ alan: 'tasarim', kisiId: yoneticiId, lider: true }] });
+    assert.equal(iki.statusCode, 200, iki.body);
+    assert.deepEqual(iki.json<ApqpCevabi>().apqp?.ekip.map((u) => u.alan), ['tasarim']);
+    assert.equal(iki.json<ApqpCevabi>().apqp?.ppapSunumTarihi, null);
+
+    // Kurallar: aynı kişi aynı alanda iki kez yok; en çok bir lider; bilinmeyen alan ve geçersiz tarih şemada düşer. Reddedilen yazma künyeyi değiştirmez.
+    const once = await apqp(p);
+    assert.equal((await kunye(planlama, { ekip: [{ alan: 'kalite', kisiId: yoneticiId }, { alan: 'kalite', kisiId: yoneticiId }] })).statusCode, 400);
+    assert.equal((await kunye(planlama, { ekip: [{ alan: 'kalite', kisiId: yoneticiId, lider: true }, { alan: 'uretim', kisiId: planlamaId, lider: true }] })).statusCode, 400);
+    assert.equal((await kunye(planlama, { ekip: [{ alan: 'muhasebe', kisiId: yoneticiId }] })).statusCode, 400);
+    assert.equal((await kunye(planlama, { sopTarihi: '2027-02-30' })).statusCode, 400);
+    assert.equal((await kunye(planlama, { ekip: [{ alan: 'kalite', kisiId: 999999 }] })).statusCode, 400, 'olmayan kişi etkin değil');
+    assert.deepEqual((await apqp(p)).apqp, once.apqp);
+
+    // Yeni eklenen üye etkin olmalı; ekipte kalan eski üye pasifleşse de künye yeniden kaydedilir.
+    const pasif = await girisYap(null, null);
+    assert.equal((await kunye(planlama, { ekip: [{ alan: 'kalite', kisiId: pasif.id }] })).statusCode, 200);
+    await ortam?.sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [pasif.id]);
+    assert.equal((await kunye(planlama, { sopTarihi: '2027-05-01', ekip: [{ alan: 'kalite', kisiId: pasif.id }] })).statusCode, 200);
+    assert.equal((await kunye(planlama, { ekip: [{ alan: 'kalite', kisiId: pasif.id }, { alan: 'uretim', kisiId: pasif.id }] })).statusCode, 200,
+      'aynı kişi başka alanda: kişi zaten ekipte');
+    const yeniPasif = await girisYap(null, null);
+    await ortam?.sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [yeniPasif.id]);
+    assert.equal((await kunye(planlama, { ekip: [{ alan: 'kalite', kisiId: yeniPasif.id }] })).statusCode, 400);
+
+    // Yetki: okuyan (satın alma) yazamaz; eski sürüm 409; veritabanı ikinci lideri reddeder.
+    assert.equal((await kunye(satinAlma, { sopTarihi: '2027-06-01' })).statusCode, 403);
+    assert.equal((await gonder(planlama, `/projeler/${p}/apqp/kunye`, { sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: 1 })).statusCode, 409);
+    await assert.rejects(vt().sorgu(
+      'INSERT INTO projeler_apqp_ekip (proje_id, alan, kisi_id, lider) VALUES ($1, $2, $3, true), ($1, $4, $3, true)', [p, 'uretim', yoneticiId, 'planlama'],
+    ), /projeler_apqp_ekip_tek_lider/);
+    // APQP'siz projede künye 404.
+    const apqpsiz = await projeAc();
+    assert.equal((await gonder(planlama, `/projeler/${apqpsiz}/apqp/kunye`, { sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: 1 })).statusCode, 404);
+  });
 });

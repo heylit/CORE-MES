@@ -38,6 +38,7 @@ import { isEmriTerminalSartnameleri } from './sartname-okuma.ts';
 import { listeParcaRevizyonlari } from './parca-revizyonu.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
+import { kartsizBaslatmaSorarakMi } from './terminal-kurallari.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import * as sorgular from './sorgular.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
@@ -116,6 +117,18 @@ async function adimMakineleri(db: Db, emirId: number, adim: IsEmriSatiri | null)
   const son = await sorgular.sonKapananMakineler(db, emirId, adim?.id ?? null);
   if (son.length > 0) return son;
   return adim?.makineId == null ? [] : [adim.makineId];
+}
+
+// 4219 D3: SmartES dışı sayımın yolu (Arkon terminali 'terminal'); kapsam yalnız o komutun çağrısıdır. SmartES kaynağı kapsamı varsa o geçerlidir.
+const sayimKanallari = new WeakMap<Db, 'terminal' | 'elle'>();
+export async function sayimKanaliyla<T>(db: Db, kanal: 'terminal' | 'elle', is: () => Promise<T>): Promise<T> {
+  if (sayimKanallari.has(db)) return is();
+  sayimKanallari.set(db, kanal);
+  try {
+    return await is();
+  } finally {
+    sayimKanallari.delete(db);
+  }
 }
 
 export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: () => Promise<T>): Promise<T> {
@@ -866,11 +879,13 @@ async function istasyonYetkinliginiDenetle(db: Db, kisiId: number, istasyonId: n
 }
 
 // 3337-2 a: kartsız gerekçe `uretim-emirleri.kartsiz-baslat` ister; kart ile gerekçe birlikte gelmez. Kartın kendisini stok denetler.
-export function baslatmaKartiniDenetle(kullanici: Kullanici, kart: BaslatmaKarti | undefined): BaslatmaKarti | undefined {
+// 4213 karar 4: Çalışma kurallarında kip "Sorarak geç" ise yetki aranmaz, gerekçe yine zorunludur.
+export async function baslatmaKartiniDenetle(db: Db, kullanici: Kullanici, kart: BaslatmaKarti | undefined): Promise<BaslatmaKarti | undefined> {
   if (kart === undefined) return undefined;
   // 3771 a: izinle başlatmada yetki izni verende aranmıştır; izin başlatma komutunda (izinliKart) denetlenir ve kullanılır.
   if (kart.izinId != null) { izinKartiDenetle(kart); return kart; }
-  const ihlal = kartsizBaslatmaIhlali(kart, islemVarMi(kullanici, KARTSIZ_BASLATMA_ISLEMI));
+  const yetkili = islemVarMi(kullanici, KARTSIZ_BASLATMA_ISLEMI) || (kart.gerekce !== null && await kartsizBaslatmaSorarakMi(db));
+  const ihlal = kartsizBaslatmaIhlali(kart, yetkili);
   if (ihlal === null) return kart;
   if (ihlal.tur === 'yetki') throw yetkiYok(ihlal.ileti);
   throw dogrulama(ihlal.ileti, 'gerekce');
@@ -1072,7 +1087,7 @@ async function saglamYaz(
 ): Promise<string | null> {
   const { isEmriId } = await sorgular.sayimEkle(db, {
     emirId: emir.id, kisiId, istasyonId, tur: kararBekliyor ? 'karar_bekliyor' : 'saglam', adet, hurdaNedeniId: null, duzeltme, an, refakatPartisiId, isEmriId: adimId, makineId,
-    kaynakKimligi: kayitKaynaklari.get(db) ?? null,
+    kaynakKimligi: kayitKaynaklari.get(db) ?? null, kaynak: sayimKanallari.get(db) ?? null,
   });
   return saglamSayimiBildir(db, {
     uretimEmriId: emir.id, isEmriId, istasyonId, kisiId, fark: adet, kaliteDurumu: kararBekliyor ? 'karar_bekliyor' : 'serbest', refakatPartisiId,
@@ -1156,7 +1171,7 @@ export async function emirSayim(
     if (hurdaNedeniId === null) throw dogrulama(HURDA_NEDENI_YOK, 'hurdaNedeniId');
     const { isEmriId } = await sorgular.sayimEkle(db, {
       emirId: id, kisiId, istasyonId, tur: 'hurda', adet: govde.adet, hurdaNedeniId, duzeltme: govde.adet < 0, an: await komutAni(db, id), refakatPartisiId, isEmriId: adimId, makineId,
-      kaynakKimligi: kayitKaynaklari.get(db) ?? null,
+      kaynakKimligi: kayitKaynaklari.get(db) ?? null, kaynak: sayimKanallari.get(db) ?? null,
     });
     uyari = await hurdaSayimiBildir(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId, hurdaNedeniId, fark: govde.adet, refakatPartisiId });
   }

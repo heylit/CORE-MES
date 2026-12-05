@@ -24,3 +24,5 @@ export type { AdimTablosuYuvasi, EklemeYuvasi, TabloSatiri } from './AdimTablosu
 export { MuayeneBelgeleri, useMuayeneBelgeleri } from './MuayeneBelgeleri.tsx';
 // 3968 a: Üretim Terminali ayarı (Arkon Ayarlar) ve terminalin başlatmadan önceki talimat onayı.
 export { TALIMAT_OKUNDU_MADDESI, TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from './talimat-onayi.ts';
+// 4213: Üretim Terminali başlatma ve bitirme kuralları (Arkon Ayarlar › Üretim çizer; terminal kartsız başlatma kipini okur).
+export { KARTSIZ_BASLATMA_AYARI, OTOMATIK_ISTEK_AYARI, kartsizSorarakMi, useTerminalKurallari, useTerminalKuraliYaz } from './terminal-kurallari.ts';

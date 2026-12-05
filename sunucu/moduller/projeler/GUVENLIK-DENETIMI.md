@@ -16,7 +16,7 @@
 | `POST /projeler/statu-ayari/guncelle` | `projeler.statu-ayar` | tek satır, sürüm denetimli | `PRJ-11 statü listesi: ...` | `yetki: ...` |
 | `GET /projeler/:id/yonetim` | `sayfa.projeler` ya da `projeler.oku` | statü, geçmiş, kilometre taşları, görevler, ilerleme; olmayan proje 404 | `PRJ-11 ...`, `PRJ-14 ...` | `yetki: ...` (operatör 403, girişsiz 401) |
 | `POST /projeler/:id/statu` | `projeler.statu-yaz` | PRJ-11 (listeden etkin statü ya da izinle elle yazı); kişi ve zaman sunucudan; geçmiş yalnız eklenir (tetikleyici); tekrar korumalı | `PRJ-11 statü: ...` | aynı test (400, 422), `yetki: ...` (kalite 403) |
-| `GET /projeler/sorumlu-secenekleri` | `projeler.gorev-yaz` | etkin kişilerin kimliği ve adı (Kişiler `disari.ts`) | proje ekranı testi | `yetki: ...` |
+| `GET /projeler/sorumlu-secenekleri` | `projeler.gorev-yaz`, `sablon-yaz`, `hazirlik-dagit`, `uretim-emirleri.hazirlik-ayar`, `apqp-kapi` ya da `apqp-yaz` (4205 D1 künye ekibi) | etkin kişilerin kimliği ve adı (Kişiler `disari.ts`) | proje ekranı testi | `yetki: ...` |
 | `POST /projeler/:id/kilometre-taslari` | `projeler.gorev-yaz` | PRJ-15 açık proje (kilitli okuma); tekrar korumalı | `PRJ-13 ...` | `PRJ-15 ...` |
 | `POST /projeler/kilometre-taslari/:tasId/guncelle` | `projeler.gorev-yaz` | sürüm; taban gövdede yok (tetikleyici `projeler_kilometre_tasi_taban_donuk`) | `PRJ-13 ...` | aynı test |
 | `POST /projeler/kilometre-taslari/:tasId/taban-yenile` | `projeler.gorev-yaz` | PRJ-13 gerekçe zorunlu, aynı tarih reddedilir, eski değer geçmişe; sürüm | `PRJ-13 ...` | aynı test |
@@ -39,5 +39,6 @@ Denetim kaydı: bütün yazmalar `uc()` üzerinden, tam gövdeyle.
 | `POST /projeler/:id/apqp/kapilar/:faz/sartlar/:sira/geri-ac` | aynı | aynı kişi kuralı; gerekçe zorunlu (400; hareket tablosunda kısıt); açık şart geri açılmaz (409) | `PRJ-40 ...` | `PRJ-40 ...` (gerekçesiz 400, satın alma 403) |
 | `GET /projeler/gorevlerim/sartlar` | Görevlerim işlemleri | yalnız kişinin sorumlu olduğu, aktif projede geçerli kapının açık şartları; proje kodu ve şart metni döner, başka proje alanı dönmez | `PRJ-41 ...` | `PRJ-41 ...` (girişsiz 401, başkasının şartı listede yok) |
 | `POST /projeler/:id/apqp/kapilar/:faz/karar` (ek) | `projeler.apqp-kapi` | önceki geçerli kapılarda açık şart varken geç/şartlı karar `acikSartlaGec` onayı ister (409 ONAY_GEREKLI); onaylı kayıt `acik_sartla_gecildi` taşır; dur kararı sormaz | `PRJ-42 ...` | `PRJ-42 ...` |
+| `POST /projeler/:id/apqp/kunye` (4205 D1) | `projeler.apqp-yaz` | sürüm denetimli (409); APQP'siz proje 404; aktif proje; ekip baştan yazılır: aynı kişi aynı alanda bir kez, en çok bir lider (400; `projeler_apqp_ekip_tek_lider`), yeni üye etkin kişi (400), ekipte kalan pasif üye düşürülmez; tekrar korumalı | `PRJ-44 ...` | `PRJ-44 ...` (satın alma 403, eski sürüm 409) |
 
 Şart satırının kendisi (metin, sorumlu, son gün, kapı) tetikleyiciyle değişmez ve silinmez; yalnız kapanış sütunları değişir (`projeler_apqp_kapi_sarti_degismez`). Kademeli uyarıda kayıt numarası proje kodu, kapı ve sıradır; şart metni e-postaya girmez.

@@ -488,6 +488,25 @@ export function oncekiAcikSartlar<S extends { durum: 'acik' | 'tamam' }>(
 export const GEC_ACIK_TESLIMAT = 'Fazın açık teslimatı var: "Geç" yalnız hepsi tamamken verilir; açık maddelerle şartlı geçin.';
 export const SORUMLU_ETKIN_DEGIL = 'Şart maddesinin sorumlusu etkin bir kişi olmalı.';
 
+// 4205 D1: künye ekibi. Aynı kişi aynı alanda bir kez; lider en çok bir. Yeni eklenen kişi etkin olmalı (ekipte kalan eski üye
+// sonradan pasifleşmiş olabilir; künye yeniden kaydedilebilsin diye o düşürülmez).
+export const EKIP_TEKRAR = 'Aynı kişi aynı alanda iki kez yazılamaz.';
+export const EKIP_TEK_LIDER = 'Ekipte en çok bir lider olur.';
+export const EKIP_KISI_ETKIN_DEGIL = 'Ekibe eklenen kişi etkin olmalı.';
+export function ekipReddi(
+  ekip: readonly { alan: string; kisiId: number; lider: boolean }[], eskiKisiler: ReadonlySet<number>, etkin: ReadonlySet<number>,
+): string | null {
+  const gorulen = new Set<string>();
+  for (const u of ekip) {
+    const anahtar = `${u.alan}:${String(u.kisiId)}`;
+    if (gorulen.has(anahtar)) return EKIP_TEKRAR;
+    gorulen.add(anahtar);
+  }
+  if (ekip.filter((u) => u.lider).length > 1) return EKIP_TEK_LIDER;
+  if (ekip.some((u) => !eskiKisiler.has(u.kisiId) && !etkin.has(u.kisiId))) return EKIP_KISI_ETKIN_DEGIL;
+  return null;
+}
+
 export type HalkaAnahtari = 'cizim' | 'rota' | 'nc' | 'takim' | 'baglama' | 'kurulum' | 'kontrol' | 'ilk-parca';
 export type HalkaDurumu = 'tamam' | 'eksik' | 'yok' | 'gerekmez' | 'kaynak-yok';
 export type TeslimatDurumu = 'tamam' | 'eksik' | 'bekliyor' | 'gerekmez';

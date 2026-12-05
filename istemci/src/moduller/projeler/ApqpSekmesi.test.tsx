@@ -23,7 +23,7 @@ const t = (anahtar: string, faz: number, ad: string, durum: Teslimat['durum'], e
   anahtar, faz, ad, ppapOge: null, kaynak: 'elle', durum, ozet: null, yol: null, yolAdi: null, ...ek,
 });
 const apqp = (ek: Partial<ApqpCevabi> = {}): ApqpCevabi => ({
-  apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: 'ORN- Kalite', acilis: '2026-11-29T09:00:00+03:00', surum: 4 },
+  apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: 'ORN- Kalite', acilis: '2026-11-29T09:00:00+03:00', sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: 4 },
   kapilar: [{
     id: 1, faz: 1, karar: 'gec', aciklama: null, kararVerenAd: 'ORN- Müdür', kararAn: '2026-11-29T10:00:00+03:00', sartlar: [], acikSartlaGecildi: false,
     yenidenAcanAd: null, yenidenAcmaGerekcesi: null, yenidenAcmaAn: null,
@@ -237,5 +237,73 @@ describe('oncekiAcikSartlar (4025 A6)', () => {
     expect(oncekiAcikSartlar(apqp({ kapilar: [yenidenAcilmis] }), 2)).toEqual([]);
     expect(oncekiAcikSartlar(apqp({ kapilar: [yenidenAcilmis, gecerli] }), 2).map((s) => [s.faz, s.sira])).toEqual([[1, 1], [1, 2]]);
     expect(oncekiAcikSartlar(apqp({ kapilar: [gecerli] }), 1)).toEqual([]);
+  });
+
+});
+
+describe('APQP künyesi (4205 D1)', () => {
+  it('4205 D1 künye: SOP, PPAP sunumu ve SOP\'a kalan gün görünür; ekip lider önde; okuyan düzenleyemez', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date(2027, 1, 18, 9, 0));
+    const kayit = apqp();
+    if (kayit.apqp === null) throw new Error('kayıt yok');
+    kayit.apqp = { ...kayit.apqp, sopTarihi: '2027-03-30', ppapSunumTarihi: '2027-03-16', ekip: [
+      { alan: 'planlama', kisiId: 3, kisiAd: 'ORN- Planlama', lider: true },
+      { alan: 'kalite', kisiId: 4, kisiAd: 'ORN- Kalite', lider: false },
+    ] };
+    sunucuKur(OKUR, kayit);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    expect(await screen.findByText('30.03.2027')).toBeTruthy();
+    expect(screen.getByText('16.03.2027')).toBeTruthy();
+    expect(screen.getByText('40 gün')).toBeTruthy();
+    const ekip = within(screen.getByRole('list', { name: 'APQP ekibi' })).getAllByRole('listitem');
+    expect(ekip.map((l) => l.textContent)).toEqual(['PlanlamaORN- PlanlamaLider', 'KaliteORN- Kalite']);
+    expect(screen.queryByRole('button', { name: 'Künyeyi düzenle' })).toBeNull();
+    vi.useRealTimers();
+  });
+
+  it('4205 D1 künye düzenleme: tarihler ve ekip baştan gider; ikinci lider seçilince ilki düşer; eksik satır gitmez', async () => {
+    const cagrilar = sunucuKur(PLANLAMA, apqp());
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    expect(await screen.findByText('Ekip yazılmamış.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Künyeyi düzenle' }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/Seri üretim \(SOP\)/), { target: { value: '2027-03-30' } });
+    fireEvent.change(within(pencere).getByLabelText(/PPAP sunumu/), { target: { value: '2027-04-02' } });
+    expect(within(pencere).getByText("PPAP sunumu SOP'tan sonra.")).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText(/PPAP sunumu/), { target: { value: '2027-03-16' } });
+    expect(within(pencere).queryByText("PPAP sunumu SOP'tan sonra.")).toBeNull();
+
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Üye ekle' }));
+    // Yeni satırın Alan seçicisi odak alır; boş satırla kayıtta hata görünür ve ilk boş seçici odaklanır.
+    const alan1 = within(within(pencere).getByRole('group', { name: 'Ekip üyesi 1' })).getByLabelText(/^Alan/);
+    expect(document.activeElement).toBe(alan1);
+    fireEvent.change(alan1, { target: { value: 'kalite' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect(within(pencere).getByRole('alert').textContent).toBe('Her ekip satırında alan ve kişi seçin.');
+    expect(document.activeElement).toBe(within(within(pencere).getByRole('group', { name: 'Ekip üyesi 1' })).getByLabelText(/^Kişi/));
+    expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(false);
+
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Üye ekle' }));
+    expect(document.activeElement).toBe(within(within(pencere).getByRole('group', { name: 'Ekip üyesi 2' })).getByLabelText(/^Alan/));
+    await within(pencere).findAllByRole('option', { name: 'ORN- Proses' });
+    const satir = (n: number) => within(within(pencere).getByRole('group', { name: `Ekip üyesi ${String(n)}` }));
+    fireEvent.change(satir(1).getByLabelText(/^Alan/), { target: { value: 'kalite' } });
+    fireEvent.change(satir(1).getByLabelText(/^Kişi/), { target: { value: '7' } });
+    fireEvent.click(satir(1).getByLabelText('Lider'));
+    fireEvent.change(satir(2).getByLabelText(/^Alan/), { target: { value: 'uretim' } });
+    fireEvent.change(satir(2).getByLabelText(/^Kişi/), { target: { value: '7' } });
+    fireEvent.click(satir(2).getByLabelText('Lider'));
+    expect((satir(1).getByLabelText('Lider') as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    expect(cagrilar.find((c) => c.yontem === 'POST')).toEqual({
+      yontem: 'POST', yol: '/projeler/1/apqp/kunye',
+      govde: { sopTarihi: '2027-03-30', ppapSunumTarihi: '2027-03-16', surum: 4, ekip: [
+        { alan: 'kalite', kisiId: 7, lider: false }, { alan: 'uretim', kisiId: 7, lider: true },
+      ] },
+    });
   });
 });
