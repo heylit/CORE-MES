@@ -14,7 +14,7 @@ import { baslamaDurumu, BASLAMA_DURUMLARI, type BaslamaDurumu, type HazirlikSati
 import { BeklemeCipi, Cip } from './denetimler.tsx';
 import { MADDE_SIRASI, hazirlikBeklenir, paketHazirligi } from './HazirlikTakibi.tsx';
 import {
-  PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, geriCekilebilir, takipSuzgeciOku, topluGeriCekilebilir, takipEmirleri,
+  PAKET_DURUMLARI, TAKIP_SUZGECLERI, calisiyorMu, eksikleGonderildi, geriCekilebilir, takipSuzgeciOku, topluGeriCekilebilir, takipEmirleri,
   type AdimDilimi, type TakipSatiri, type TakipSuzgeci,
 } from './kurallar.ts';
 import { kmDoldurulabilir, kmPlanBagsiz } from './km-cizim.ts';
@@ -376,6 +376,7 @@ export function TakipTablosu({
           <span className="tc-ay2-takip-cip-satir">
             <Cip ton={d.ton}>{d.l.replace('Paket: ', '')}</Cip>
             {p.dirty && p.status !== 'draft' ? <Cip ton="hold">Değişiklik var</Cip> : null}
+            {eksikleGonderildi(p) ? <Cip ton="hold">Eksikle gönderildi</Cip> : null}
             <PlanCipi paket={p} />
             {acikNot ? <Cip ton="hazard">{acikNot} not</Cip> : null}
           </span>

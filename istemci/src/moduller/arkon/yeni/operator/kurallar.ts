@@ -370,7 +370,9 @@ export interface OneriGirdisi {
 export function durusOnerileri(g: OneriGirdisi): { code: string; why: string }[] {
   const { o, D } = g;
   const cikti: { code: string; why: string }[] = [];
-  if ((o.pkg && o.pkg.plan.some((b) => (b.freq || 'İlk parça') === 'İlk parça' && !(o.meas || {})[b.id])) || D.due.length) cikti.push({ code: 'D-05', why: 'Bekleyen kalite kontrolü var' });
+  // 4215 b: bekleyen ilk parça ölçüsü ölçü sıklığından değil, terminalin uyguladığı numune planından okunur.
+  const ilkBekleyen = !!o.pkg && numunePlani(o.pkg).some((r) => r.when === 'first' && numuneOlculeri(o.pkg!, r).some((b) => !(o.meas || {})[b.id]));
+  if (ilkBekleyen || D.due.length) cikti.push({ code: 'D-05', why: 'Bekleyen kalite kontrolü var' });
   for (const t of g.takimlar) {
     const kalan = t.life - (o.good - ((o.toolsAt || {})[t.id] || 0));
     if (kalan < t.life * 0.12) cikti.push({ code: 'D-04', why: `${t.name} ömrü: ${Math.max(0, kalan)} parça kaldı` });

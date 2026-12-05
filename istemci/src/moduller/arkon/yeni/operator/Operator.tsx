@@ -106,7 +106,7 @@ import { kabulAdimiMi, kabulHesabi } from '../hazirlik/kabul-adimi.ts';
 import { KabulNotu, kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
 import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
-import { HAZIRLIK_MADDE_BILGISI, RotaAkisi, TALIMAT_OKUNDU_MADDESI } from '../../../uretim-emirleri/disari.ts';
+import { HAZIRLIK_MADDE_BILGISI, RotaAkisi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, useTerminalKurallari } from '../../../uretim-emirleri/disari.ts';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, RotaSeridi, adimCizgisiKimligi, rotaAkisiAdimlari, useEmrinAdimlari } from './EmrinAdimlari.tsx';
 import { lotEslesmesi } from './lot-eslesmesi.ts';
@@ -115,7 +115,7 @@ import { KartSecimi } from './KartSecimi.tsx';
 import { KARTSIZ_BASLATMA_ISLEMI, KartlaBaslat } from './KartlaBaslat.tsx';
 import { BitenSepet, SepetTupu, Sepetler } from './Sepetler.tsx';
 import { UzakMod } from './UzakMod.tsx';
-import { baytiVar, hazirPdfGoruntusu, useCozulmus } from '../veri/dosyalar.ts';
+import { baytiVar, hazirPdfGoruntusu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
 import { ikiliOku } from '../../baglanti.ts';
 import { SayiPaneli } from './SayiPaneli.tsx';
 import { MalzemeGostergesi, UretimGostergesi } from './YanGostergeler.tsx';
@@ -868,7 +868,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const aletler = ayarlar.olcuAletleri;
   // Paket listesi dosyasız gelir (kart #731): açık işin dosyaları ve hazır verisi burada baytlanır; gelene kadar resim boş açılır.
   const pkgAnahtari = o.pkg ? o.pkg.id + ':' + o.pkg.version : '';
-  const acikDosyalar = useCozulmus(depo, o.pkg && !telefon ? { files: o.pkg.files, derived: o.pkg.derived } : null, pkgAnahtari);
+  const acikHazir = useHazirVeri(depo, o.pkg && !telefon ? o.pkg : null);
+  const acikDosyalar = useCozulmus(depo, o.pkg && acikHazir ? { files: o.pkg.files, derived: acikHazir.derived } : null, pkgAnahtari + ':' + (acikHazir?.anahtar ?? ''));
   // ADR 0032: terminal sayfa görüntüsünü sunucudan hazır alır; yoksa kendisi çizer.
   const hazirGoruntu = useCallback((pdf: Uint8Array, sayfa: number, imza: string) => hazirPdfGoruntusu(depo, ikiliOku, pdf, sayfa, imza), [depo]);
   const resimKontrolu = useMemo((): TeknikResimKontrolu => (o.pkg ? {
@@ -884,7 +885,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   }), [o.pkg?.id, o.pkg?.version, acikDosyalar, o.meas, o.lastDecision, o.pins, o.no, odak, dueKey, RL, opIds.join(','), cizimEski, aletler]);
   // 790: önizlenen işin resmi salt okunurdur; ölçüm, not ve odak ekrandaki işindir.
   const bakPkgAnahtari = b && b.pkg ? b.pkg.id + ':' + b.pkg.version : '';
-  const bakDosyalar = useCozulmus(depo, b && b.pkg && !telefon ? { files: b.pkg.files, derived: b.pkg.derived } : null, bakPkgAnahtari);
+  const bakHazir = useHazirVeri(depo, b && b.pkg && !telefon ? b.pkg : null);
+  const bakDosyalar = useCozulmus(depo, b && b.pkg && bakHazir ? { files: b.pkg.files, derived: bakHazir.derived } : null, bakPkgAnahtari + ':' + (bakHazir?.anahtar ?? ''));
   const onizResimKontrolu = useMemo((): TeknikResimKontrolu | null => (!b ? null : b.pkg ? {
     anahtar: 'oniz:' + bakPkgAnahtari + (bakDosyalar ? '' : ':bekliyor'), dosyalar: bakDosyalar ? baytli(bakDosyalar.files) : [], anaResim: b.pkg.primary,
     hazirVeri: bakDosyalar?.derived ?? null, ayar: b.pkg.readCfg, balonlar: b.pkg.plan as TeknikResimKontrolu['balonlar'], balonlarYaz: () => undefined,
@@ -1272,7 +1274,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   const actRef = useRef(act);
   actRef.current = act;
-  const kartBaslatYetkili = (useOturum().data?.islemler ?? []).includes(KARTSIZ_BASLATMA_ISLEMI);
+  // 4213 karar 4: Çalışma kurallarında kartsız başlatma "Sorarak geç" ise operatör de gerekçeyle başlatır (son söz sunucunun).
+  const kartsizSorarak = kartsizSorarakMi(useTerminalKurallari().data);
+  const kartsizYetkisi = (useOturum().data?.islemler ?? []).includes(KARTSIZ_BASLATMA_ISLEMI);
+  const kartBaslatYetkili = kartsizSorarak || kartsizYetkisi;
   const kartlaBaslat = (alan: { kart: number } | { kartsizGerekce: string } | { kartsizIzinId: number }) => {
     const bekleyen = kartBekleyen.current;
     kartBekleyen.current = null;

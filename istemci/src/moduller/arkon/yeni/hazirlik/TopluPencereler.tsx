@@ -3,19 +3,21 @@ import { Dugme, Pencere, Simge } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import type { Plant, Policy } from '../cekirdek/tipler.ts';
 import {
-  KOPYA_ALANLARI, benzerAdaylar, benzerKopya, enIyiAday, gelecekler, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, icerikDolu,
+  KOPYA_ALANLARI, benzerAdaylar, benzerKopya, eksikAnahtari, enIyiAday, gelecekler, gerekceIster, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, icerikDolu,
   kopyaAcikMi, silinecekler, uyariAnahtari, varsayilanKopya, type AdayDerecesi, type GonderimHali, type KopyaAlani,
 } from './toplu.ts';
+import { GEREKCE_SINIRI } from './kurallar.ts';
 import type { Pkg } from './tipler.ts';
 
 // 3362: Üretim Hazırlık toplu gönderim ve benzer paketten doldurma pencereleri. Kurallar toplu.ts'te; yazma Hazirlik.tsx'te.
 const paketAdi = (p: Pkg) => `${p.no} · ${p.op || (p.tmi?.opNo !== undefined ? `Op ${String(p.tmi.opNo)}` : 'Operasyon girilmedi')}`;
 
-interface Grup { anahtar: 'terminal' | 'kalite' | 'uyari' | 'engel'; baslik: string; simge: SimgeAdi; ton: string }
+interface Grup { anahtar: 'terminal' | 'kalite' | 'uyari' | 'eksik' | 'engel'; baslik: string; simge: SimgeAdi; ton: string }
 const GRUPLAR: readonly Grup[] = [
   { anahtar: 'terminal', baslik: 'Gönderilecek', simge: 'check', ton: 'run' },
   { anahtar: 'kalite', baslik: 'Kaliteye onaya gidecek', simge: 'target', ton: 'done' },
   { anahtar: 'uyari', baslik: 'Onayınız gerekiyor', simge: 'alert', ton: 'hold' },
+  { anahtar: 'eksik', baslik: 'Eksikle gönderilebilir', simge: 'alert', ton: 'hold' },
   { anahtar: 'engel', baslik: 'Gönderilemez', simge: 'x', ton: 'stop' },
 ];
 
@@ -23,15 +25,17 @@ export interface GonderimIlerlemesi { n: number; toplam: number; metin: string }
 
 // Uyarısı olan paket "Onayınız gerekiyor" grubunda her uyarısı ayrı kutuyla durur (Risk K1); işaretlenince sayılar canlı değişir.
 export function TopluGonderPenceresi({ paketler, tesis, kurallar, ilerleme, kapat, gonder, durdur }: {
-  paketler: readonly Pkg[] | null; tesis: Plant; kurallar: Pick<Policy, 'approval'>; ilerleme: GonderimIlerlemesi | null;
-  kapat: () => void; gonder: (l: readonly Pkg[], onaylar: ReadonlySet<string>) => void; durdur: () => void;
+  paketler: readonly Pkg[] | null; tesis: Plant; kurallar: Pick<Policy, 'approval' | 'eksikle'>; ilerleme: GonderimIlerlemesi | null;
+  kapat: () => void; gonder: (l: readonly Pkg[], onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string>) => void; durdur: () => void;
 }) {
   const [onaylar, onaylarYaz] = useState<ReadonlySet<string>>(() => new Set());
+  const [gerekceler, gerekcelerYaz] = useState<ReadonlyMap<string, string>>(() => new Map());
   const satirlar = useMemo(() => (paketler ?? []).map((p) => ({ p, h: gonderimHali(p, tesis, kurallar) })), [paketler, tesis, kurallar]);
-  const sayilar = gonderimSayilari(satirlar, onaylar);
-  const grubu = (h: GonderimHali): Grup['anahtar'] => (h.tur === 'engel' || h.tur === 'bekliyor' ? 'engel' : h.uyarilar.length ? 'uyari' : h.tur);
+  const sayilar = gonderimSayilari(satirlar, onaylar, gerekceler);
+  const grubu = (h: GonderimHali): Grup['anahtar'] => (h.tur === 'engel' || h.tur === 'bekliyor' ? 'engel' : gerekceIster(h) ? 'eksik' : h.uyarilar.length ? 'uyari' : h.tur);
   const isaretle = (k: string, on: boolean) => onaylarYaz((o) => { const y = new Set(o); if (on) y.add(k); else y.delete(k); return y; });
-  const kapan = () => { onaylarYaz(new Set()); kapat(); };
+  const gerekceYaz = (id: string, g: string) => gerekcelerYaz((o) => new Map(o).set(id, g));
+  const kapan = () => { onaylarYaz(new Set()); gerekcelerYaz(new Map()); kapat(); };
   const toplam = sayilar.terminal + sayilar.kalite;
   if (ilerleme) {
     return (
@@ -50,10 +54,10 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, ilerleme, kapa
       alt={(
         <>
           <span className="tc-ay2-soluk tc-ay2-toplu-sayi" aria-live="polite">
-            {sayilar.terminal} iş terminale{sayilar.kalite ? `, ${String(sayilar.kalite)} iş kaliteye` : ''}
+            {sayilar.terminal} iş terminale{sayilar.eksikle ? `, ${String(sayilar.eksikle)}'i eksikle` : ''}{sayilar.kalite ? `, ${String(sayilar.kalite)} iş kaliteye` : ''}
           </span>
           <Dugme tur="ikincil" onClick={kapan}>Vazgeç</Dugme>
-          <Dugme tur="birincil" simge="next" disabled={toplam === 0} onClick={() => { const o = onaylar; onaylarYaz(new Set()); gonder(satirlar.filter((x) => gidecekMi(x.p.id, x.h, o)).map((x) => x.p), o); }}>
+          <Dugme tur="birincil" simge="next" disabled={toplam === 0} onClick={() => { const o = onaylar, gr = gerekceler; onaylarYaz(new Set()); gerekcelerYaz(new Map()); gonder(satirlar.filter((x) => gidecekMi(x.p.id, x.h, o, gr)).map((x) => x.p), o, gr); }}>
             {gonderDugmesi(sayilar)}
           </Dugme>
         </>
@@ -66,7 +70,33 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, ilerleme, kapa
           return (
             <section key={g.anahtar} className="tc-ay2-toplu-grup" aria-label={g.baslik}>
               <h3 data-ton={g.ton}><Simge ad={g.simge} boyut="k" />{g.baslik}<b>{l.length}</b></h3>
-              {g.anahtar === 'uyari' ? (
+              {g.anahtar === 'eksik' ? (
+                l.map(({ p, h }) => {
+                  const k = eksikAnahtari(p.id);
+                  const uyarilar = h.tur === 'terminal' ? h.uyarilar : [];
+                  return (
+                    <div key={k} className="tc-ay2-toplu-kutu tc-ay2-toplu-eksik">
+                      <label>
+                        <input type="checkbox" checked={onaylar.has(k)} onChange={(o) => isaretle(k, o.target.checked)} />
+                        <span><b>{paketAdi(p)}</b><small>Eksik: {(h.tur === 'terminal' ? h.eksik ?? [] : []).join(' · ')}</small></span>
+                      </label>
+                      <label className="tc-ay2-toplu-gerekce">
+                        <span>Gerekçe (zorunlu, kayda geçer)</span>
+                        <textarea maxLength={GEREKCE_SINIRI} value={gerekceler.get(p.id) ?? ''} onChange={(o) => gerekceYaz(p.id, o.target.value)} />
+                      </label>
+                      {uyarilar.map((u) => {
+                        const uk = uyariAnahtari(p.id, u.tur);
+                        return (
+                          <label key={uk}>
+                            <input type="checkbox" checked={onaylar.has(uk)} onChange={(o) => isaretle(uk, o.target.checked)} />
+                            <span><b>{u.tur === 'planYok' ? 'Kontrol planı yok' : u.tur === 'kmBagsiz' ? 'Kalite Merkezi\'ne bağlı değil' : 'Canlı planda değil'}</b><small>{u.neden}</small></span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  );
+                })
+              ) : g.anahtar === 'uyari' ? (
                 l.flatMap(({ p, h }) => (h.tur === 'terminal' || h.tur === 'kalite' ? h.uyarilar : []).map((u) => {
                   const k = uyariAnahtari(p.id, u.tur);
                   return (
@@ -84,7 +114,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, ilerleme, kapa
                   {l.map(({ p, h }) => (
                     <li key={p.id}>
                       {paketAdi(p)}
-                      {h.tur === 'engel' || h.tur === 'bekliyor' ? ` · ${h.neden}` : h.tur === 'kalite' ? ' · onaylanınca terminale gönderilebilir' : p.status !== 'draft' ? ' · değişiklik var, yeni sürüm gider' : ''}
+                      {h.tur === 'engel' || h.tur === 'bekliyor' ? ` · ${h.neden}` : h.tur === 'kalite' ? ` · onaylanınca terminale gönderilebilir${h.eksik?.length ? ` · eksik: ${h.eksik.join(', ')}` : ''}` : p.status !== 'draft' ? ' · değişiklik var, yeni sürüm gider' : ''}
                     </li>
                   ))}
                 </ul>
@@ -92,6 +122,7 @@ export function TopluGonderPenceresi({ paketler, tesis, kurallar, ilerleme, kapa
             </section>
           );
         })}
+        {satirlar.some((x) => gerekceIster(x.h)) ? <p className="tc-ay2-soluk tc-ay2-toplu-not">Eksikle gönderilen iş terminalde &quot;Eksikle gönderildi&quot; işaretiyle görünür; gerekçe, kişi ve saat yayın geçmişine yazılır.</p> : null}
         <p className="tc-ay2-soluk tc-ay2-toplu-not">Hazırlıkta &quot;Durur&quot; görünen iş terminale gider ama eksik madde tamamlanmadan başlatılamaz.</p>
       </div>
     </Pencere>

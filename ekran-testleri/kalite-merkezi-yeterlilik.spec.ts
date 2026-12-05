@@ -47,7 +47,7 @@ async function sahte(page: Page): Promise<void> {
   await page.route('**/api/kalite-merkezi/yeterlilik?*', (r) => r.fulfill({ json: YETERLILIK }));
 }
 
-// 4061 d: tablolar resmin altındaki çalışma alanının sekmeleridir (üç genişlikte aynı yol).
+// 4207 C: tablolar Tablo kipindeki çalışma alanının sekmeleridir (üç genişlikte aynı yol; sayfa kip=tablo ile açılır).
 async function isSekmesi(page: Page, ad: string): Promise<Locator> {
   const alan = page.getByRole('region', { name: 'Çalışma alanı' });
   await alan.getByRole('tab', { name: ad, exact: true }).click();
@@ -59,7 +59,7 @@ async function isSekmesi(page: Page, ad: string): Promise<Locator> {
 test.use({ hesap: 'ornek.yonetici' });
 test('Proses yeterliliği tablosu açılır; yatay taşma yok; kesilen başlık yok; yazma yok', async ({ page, ag, ac }, bilgi) => {
   await sahte(page);
-  await ac('/kalite-merkezi/resimler?parca=900001');
+  await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
   const p = await isSekmesi(page, 'Cp / Cpk');
   await expect(p.getByText(/Eşik: Ppk en az 1,67\. En az 25 ölçüm\./)).toBeVisible();
   await expect(p.getByText('Sınır yok').first()).toBeVisible();

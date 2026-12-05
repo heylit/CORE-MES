@@ -71,6 +71,22 @@ describe('A6 Ayarlar', () => {
     }, { timeout: 10000 });
   }, 30000);
 
+  it('4212: "Gönderilemez işi gerekçeyle gönderme" anahtarı kapalı gelir; açıp kaydedince kv/policy eksikle yazılır', async () => {
+    const istekler = sunucuKur(YONETICI);
+    window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim'));
+    arkonAc('/arkon/ayarlar');
+    const b = await bolum();
+    await altSekmeler(b);
+    const anahtar = await within(b).findByRole('switch', { name: 'Gönderilemez işi gerekçeyle gönderme' });
+    expect(anahtar.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(anahtar);
+    const cubuk = within(b).getByRole('region', { name: 'Kaydedilmemiş kurallar' });
+    expect(cubuk.textContent).toContain('1 değişiklik kaydedilmedi');
+    fireEvent.click(within(cubuk).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/belgeler/kv/policy/yaz')).toBe(true); }, { timeout: 10000 });
+    expect((istekler.find((i) => i.yol === '/arkon/belgeler/kv/policy/yaz')?.govde as { govde: { v: { eksikle?: boolean } } }).govde.v.eksikle).toBe(true);
+  }, 30000);
+
   // 3968 a: Üretim Terminali ayarı "Talimat okundu" maddesinin açık/kapalısıdır; varsayılan kapalı, yazan hazırlık ayarı yetkisidir.
   it('Üretim › Üretim Terminali: talimat onayı anahtarı kapalı gelir, açınca madde açık yazılır; yetkisizde kilitli', async () => {
     sunucuKur(YONETICI);

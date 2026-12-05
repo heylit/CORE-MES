@@ -10,7 +10,7 @@ import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle } from '../belge-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { GOREV_DURUM_TONU, GOREV_ISLEMI, atamaMetni, gorevDurumMetni, tarihMetni } from './gosterim.ts';
-import { useIslemVar, useIstekKimligi } from './komut.ts';
+import { bosIseNull, useIslemVar, useIstekKimligi } from './komut.ts';
 import { GorevIptalPenceresi } from './GorevIptalPenceresi.tsx';
 import { GorevFormu, Ilerleme } from './ProjeGorevleri.tsx';
 import './projeler.css';
@@ -32,7 +32,8 @@ type Istek =
   | { ad: 'adim-sil'; adimId: number }
   | { ad: 'not'; govde: NotEkleGovdesi }
   | { ad: 'kanit'; govde: KanitBaglaGovdesi }
-  | { ad: 'kanit-kaldir'; ozet: string };
+  | { ad: 'kanit-kaldir'; ozet: string }
+  | { ad: 'apqp-kanit'; govde: { kanitNo: string | null; kanitRev: string | null; riskNotu: string | null } };
 
 function istekYolu(gorevId: number, i: Istek): { yol: string; govde: unknown; korumali: boolean } {
   const kok = `/projeler/gorevler/${String(gorevId)}`;
@@ -43,6 +44,7 @@ function istekYolu(gorevId: number, i: Istek): { yol: string; govde: unknown; ko
     case 'not': return { yol: `${kok}/notlar`, govde: i.govde, korumali: true };
     case 'kanit': return { yol: `${kok}/kanitlar`, govde: i.govde, korumali: true };
     case 'kanit-kaldir': return { yol: `${kok}/kanitlar/${i.ozet}/kaldir`, govde: {}, korumali: false };
+    case 'apqp-kanit': return { yol: `${kok}/apqp-kanit`, govde: i.govde, korumali: true };
     case 'ustlen': case 'basla': case 'bitir': case 'onayla': case 'geri-gonder': case 'geri-cevir':
       return { yol: `${kok}/${i.ad}`, govde: i.govde, korumali: false };
   }
@@ -123,6 +125,8 @@ export function GorevSayfasi() {
   const surum = { surum: g.surum };
   const acikAdimlar = adimlar.filter((x) => !x.yapildi);
   const kanitEksik = g.kanitZorunlu && kanitlar.length === 0;
+  // 4205 D3: APQP satırına bağlı görev belge numarası yazılmadan bitmez (sunucu da reddeder).
+  const belgeEksik = g.apqpTeslimat !== null && g.kanitNo === null;
   const iptalAcik = yazar && g.durum !== 'bitti' && g.durum !== 'iptal';
   const bitir = () => { if (acikAdimlar.length > 0) bittiSorYaz(true); else komut.mutate({ ad: 'bitir', govde: surum }); };
   const geriGonder = () => {
@@ -191,7 +195,7 @@ export function GorevSayfasi() {
           {izin.ustlenebilir && <Dugme tur="birincil" simge="user-plus" yukleniyor={komut.isPending} onClick={() => { komut.mutate({ ad: 'ustlen', govde: surum }); }}>Üstlen</Dugme>}
           {izin.baslayabilir && <Dugme simge="play" yukleniyor={komut.isPending} onClick={() => { komut.mutate({ ad: 'basla', govde: surum }); }}>Başla</Dugme>}
           {izin.bitirebilir && (
-            <Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} disabled={kanitEksik} onClick={bitir}>
+            <Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} disabled={kanitEksik || belgeEksik} onClick={bitir}>
               {g.kontrolKisiAd !== null || g.kontrolRolAd !== null ? 'Bitti, kontrole gönder' : 'Bitti'}
             </Dugme>
           )}
@@ -203,6 +207,19 @@ export function GorevSayfasi() {
         </div>
       )}
       {izin.bitirebilir && kanitEksik && <p className="tc-prj-soluk" role="note">Bu görev kanıt ister: bitirmeden önce fotoğraf ya da PDF ekle.</p>}
+      {izin.bitirebilir && belgeEksik && (
+        <p className="tc-prj-soluk" role="note">
+          Bu görev bir APQP satırını kapatır: bitirmeden önce APQP belgesinin numarasını yaz.
+          {/* Arayüz 4205 D3-3: form nedenden uzakta (360'ta ~690 px); bağlantı forma kaydırır ve odaklar. */}
+          {ic.kanitEkler && (
+            <> <button type="button" className="tc-prj-baglanti" onClick={() => {
+              const el = document.querySelector<HTMLInputElement>(`input[name="${BELGE_NO_KIMLIGI}"]`);
+              el?.scrollIntoView({ block: 'center' });
+              el?.focus();
+            }}>Belge no yaz</button></>
+          )}
+        </p>
+      )}
       {g.durum === 'kontrolde' && !izin.onaylayabilir && (
         <p className="tc-prj-soluk">Kontrol edenin onayını bekliyor. İşi yapan kendi işini onaylayamaz.</p>
       )}
@@ -318,6 +335,10 @@ export function GorevSayfasi() {
               </div>
             )}
             {yuklemeHatasi !== null && <p className="tc-prj-hata" role="alert">{yuklemeHatasi}</p>}
+            {g.apqpTeslimat !== null && (
+              <ApqpBelgesi g={g} yazar={ic.kanitEkler} bekliyor={komut.isPending}
+                kaydet={(govde) => { komut.mutate({ ad: 'apqp-kanit', govde }); }} />
+            )}
           </Kart>
         </div>
         <div className="tc-prj-gorev-kol">
@@ -366,5 +387,37 @@ export function GorevSayfasi() {
         />
       )}
     </div>
+  );
+}
+
+// 4205 D2: APQP satırına bağlı görevde belge no, revizyon ve risk notu (satır sarı yanar, kurtarma notu). Görevi işleyebilen yazar.
+const BELGE_NO_KIMLIGI = 'apqp-belge-no';
+function ApqpBelgesi({ g, yazar, bekliyor, kaydet }: {
+  g: GorevAyrintisiCevabi['gorev']; yazar: boolean; bekliyor: boolean;
+  kaydet: (govde: { kanitNo: string | null; kanitRev: string | null; riskNotu: string | null }) => void;
+}) {
+  const [no, noYaz] = useState(g.kanitNo ?? '');
+  const [rev, revYaz] = useState(g.kanitRev ?? '');
+  const [risk, riskYaz] = useState(g.riskNotu ?? '');
+  const degisti = no !== (g.kanitNo ?? '') || rev !== (g.kanitRev ?? '') || risk !== (g.riskNotu ?? '');
+  if (!yazar) {
+    return (
+      <dl className="tc-prj-bilgi" aria-label="APQP belgesi">
+        <dt>Belge no</dt><dd>{g.kanitNo === null ? '—' : `${g.kanitNo}${g.kanitRev === null ? '' : ` · Rev ${g.kanitRev}`}`}</dd>
+        {g.riskNotu !== null && <><dt>Risk</dt><dd>{g.riskNotu}</dd></>}
+      </dl>
+    );
+  }
+  return (
+    <form className="tc-form tc-prj-apqp-belge" aria-label="APQP belgesi"
+      onSubmit={(o) => { o.preventDefault(); kaydet({ kanitNo: bosIseNull(no), kanitRev: bosIseNull(rev), riskNotu: bosIseNull(risk) }); }}>
+      <Girdi name={BELGE_NO_KIMLIGI} etiket="Belge no" value={no} maxLength={60} onChange={(e) => { noYaz(e.target.value); }} />
+      <Girdi etiket="Revizyon" value={rev} maxLength={20} onChange={(e) => { revYaz(e.target.value); }} />
+      <div className="tc-form-tam">
+        <CokSatir etiket="Risk ve kurtarma notu" rows={2} value={risk} maxLength={500} ipucu="Yazılırsa APQP satırı sarı yanar."
+          onChange={(e) => { riskYaz(e.target.value); }} />
+      </div>
+      <div className="tc-form-tam tc-prj-gorunum"><Dugme type="submit" disabled={!degisti} yukleniyor={bekliyor}>Belgeyi kaydet</Dugme></div>
+    </form>
   );
 }

@@ -3,7 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { AdimliEmirAyrintisi, EmirAyrintiCevabi, GecmisGirisCevabi, IsEmri, IzlemeEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Menu, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
-import { girilebilirAdimlar } from './GecmisGiris.tsx';
+import { girilebilirAdimlar, smartesDurdugu } from './GecmisGiris.tsx';
 import { YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 3455-1: geçmiş üretim girişi emir sayfasında. Veriler uydurmadır.
@@ -57,6 +57,30 @@ describe('3455-1 geçmiş üretim girişi', () => {
     expect(girilebilirAdimlar([adim(10), adim(20, { kaynak: { tur: 'fason', id: 1, kod: null, ad: 'F' } }), adim(30)]).map((a) => a.opNo)).toEqual([10]);
     expect(girilebilirAdimlar([adim(10, { durum: 'calisiyor' }), adim(20)])).toEqual([]);
     expect(girilebilirAdimlar([adim(10, { dal: { ad: 'K1', malzeme: { id: 1, kod: 'A', ad: 'A' }, kaynakOpNo: 10 } }), adim(20)])).toEqual([]);
+  });
+
+  it('4219 D2: SmartES\'in saydığı adımda durur, durduğu adım yazılır; ilk adım SmartES\'teyse aday yok', async () => {
+    const ikinci = [adim(10), adim(20, { smartesSahibi: true }), adim(30)];
+    expect(girilebilirAdimlar(ikinci).map((a) => a.opNo)).toEqual([10]);
+    expect(smartesDurdugu(ikinci)?.opNo).toBe(20);
+    expect(smartesDurdugu(UC)).toBeNull();
+    const ilk = [adim(10, { smartesSahibi: true }), adim(20), adim(30)];
+    expect(girilebilirAdimlar(ilk)).toEqual([]);
+    expect(smartesDurdugu(ilk)?.opNo).toBe(10);
+    // SmartES'teki son adım: liste son adımda zaten durur, SmartES notu çıkmaz.
+    expect(smartesDurdugu([adim(10), adim(20), adim(30, { smartesSahibi: true })])).toBeNull();
+    sunucuKur(YONETICI, yollar(ikinci));
+    ac(ekran, '/uretim-emirleri/3?islem=gecmis-giris');
+    const pencere = await screen.findByRole('dialog');
+    expect(await within(pencere).findByText(/OP20 Adım 20 sayımı SmartES'ten gelir/)).toBeTruthy();
+    const secim = await within(pencere).findByLabelText('Hangi adıma kadar bitti?');
+    expect([...(secim as HTMLSelectElement).options].map((o) => o.value)).toEqual(['', '10']);
+    cleanup();
+    sunucuKur(YONETICI, yollar(ilk));
+    ac(ekran, '/uretim-emirleri/3?islem=gecmis-giris');
+    const bos = await screen.findByRole('dialog');
+    expect(await within(bos).findByText(/OP10 Adım 10 sayımı SmartES'ten gelir/)).toBeTruthy();
+    expect(within(bos).queryByLabelText('Hangi adıma kadar bitti?')).toBeNull();
   });
 
   it('yetkisi olmayan menüde görmez', async () => {

@@ -84,6 +84,9 @@ export const ILETILER = {
   tmiIstasyonu: 'Bu paketin istasyonu CORE planından değişir.',
   onaysizYayin: 'Paket kalite onayı olmadan terminale gönderilemez.',
   onayEskidi: 'Onaydan sonra paketin içeriği değişti: yeniden kaliteye onaya gönderin.',
+  eksikleKapali: 'Eksikle gönderme Sistem Ayarları\'nda kapalı: eksikleri tamamlayıp gönderin.',
+  eksikleGerekce: 'Eksikle gönderirken gerekçe ve aşılan maddeler yazılmalı.',
+  eksikleIzi: 'Eksikle gönderim kaydı değiştirilemez ve silinemez.',
   stokIstegi: 'Bu malzeme isteği stokta açıldı; durumu Stok Merkezi\'nden değişir.',
   stokMalzemesi: 'Malzeme kartını seçin.',
   stokMiktari: 'Miktarı sıfırdan büyük bir sayı olarak girin.',
@@ -952,6 +955,22 @@ function svgAlanlari(govde: unknown): BicimHatasi | null {
   return null;
 }
 
+// 4214: paketin hazır çizim verisi (`derived`: modelden üretilen resim, PDF okuması) paket başına yüzlerce KB'dır; liste her okumada
+// bütün paketleri taşıyınca sunucu saniyelerce meşgul kalıyordu. Liste onsuz gider, paketi açan ekran tek belgeyi okur.
+export function hazirVeriyiAyikla(govde: unknown): unknown {
+  if (!kayitMi(govde) || !('derived' in govde)) return govde;
+  const { derived: _derived, ...kalan } = govde;
+  return kalan;
+}
+
+// Listeden alınan kopyayla yazılan pakette hazır veri yoktur; anahtar hiç yoksa kayıtlı hazır veri korunur. Yayın onu yeniden üretip
+// gönderir (anahtar var): o zaman gelen yazılır. Korunan hazır veri çizim denetiminden geçer: kayıtlı eski güvensiz girdi yazımla temizlenir.
+export function hazirVeriyiKoru(yeni: unknown, onceki: unknown): unknown {
+  if (!kayitMi(yeni) || 'derived' in yeni || !kayitMi(onceki) || !('derived' in onceki)) return yeni;
+  const temiz = guvensizCizimleriAyikla({ derived: onceki['derived'] });
+  return { ...yeni, derived: kayitMi(temiz) ? temiz['derived'] : undefined };
+}
+
 // Okumada çizim denetimi: yazım denetimi gelmeden saklanmış güvensiz svg istemciye gitmez. Hazır sonuç (`derived` girdisi) bütünüyle
 // atılır, çünkü tablet girdisi eksik modeli dosyadan yeniden üretir; girdinin svg'sini boşaltmak üretimi atlatır (model-3b.ts processModel
 // hazır sonucu `D` doluysa kullanır). Başka yerdeki svg boş metin olur. Değişiklik yoksa aynı gövde döner.
@@ -1222,6 +1241,42 @@ export function alanYetkisiReddi(
   return onayZorunlu && alanOku(onay, 'ok') !== true ? 'onaysizYayin' : null;
 }
 
+// 4212 (kullanıcı kararı): istemcinin durdurduğu ama işi bozmayan eksiklerle (resim, iş emri bilgisi, toplama, montaj ve boya listesi) gönderim,
+// yayın geçmişinde `eksikle` ({ m: aşılan maddeler, g: gerekçe }) taşıyan yeni satırla olur. Yeni satır yalnız ayar açıkken, yalnız yayın
+// rolleriyle ve dolu gerekçeyle yazılır. Yeni satır: önceki belgede aynı (v, at) satırı yok ya da onun `eksikle` alanı farklı. İstasyon, rota,
+// adım ve kalite onayı kilitleri (yayinEksigi, alanYetkisiReddi) bu satırdan bağımsız denetlenir; ayar onları açmaz.
+export function eksikleReddi(depo: ArkonDeposu, govde: unknown, onceki: unknown, rol: ArkonRolu, acik: boolean): 'eksikleKapali' | 'alanYetkisi' | 'eksikleGerekce' | 'eksikleIzi' | null {
+  if (depo !== 'pkgs') return null;
+  const gecmis = alanOku(govde, 'history');
+  if (!Array.isArray(gecmis)) return null;
+  const eskiler = alanOku(onceki, 'history');
+  const eskiListe = Array.isArray(eskiler) ? eskiler : [];
+  // Kayıtlı eksikle izi değişmez ve silinmez; satırın bütünüyle düşmesi serbesttir (istemci geçmişi son 60 satırda tutar).
+  const ayniAn = (a: unknown, b: unknown): boolean => kanonik(alanOku(a, 'v')) === kanonik(alanOku(b, 'v')) && kanonik(alanOku(a, 'at')) === kanonik(alanOku(b, 'at'));
+  const izBozuldu = eskiListe.some((eski) => {
+    const e = alanOku(eski, 'eksikle');
+    if (e === undefined || e === null) return false;
+    const yeni = gecmis.find((x) => ayniAn(x, eski));
+    return yeni !== undefined && kanonik(alanOku(yeni, 'eksikle')) !== kanonik(e);
+  });
+  if (izBozuldu) return 'eksikleIzi';
+  const yeniler = gecmis.filter((satir) => {
+    const e = alanOku(satir, 'eksikle');
+    if (e === undefined || e === null) return false;
+    const eski = eskiListe.find((x) => kanonik(alanOku(x, 'v')) === kanonik(alanOku(satir, 'v')) && kanonik(alanOku(x, 'at')) === kanonik(alanOku(satir, 'at')));
+    return eski === undefined || kanonik(alanOku(eski, 'eksikle')) !== kanonik(e);
+  });
+  if (yeniler.length === 0) return null;
+  if (!acik) return 'eksikleKapali';
+  if (!YAYIN_ROLLERI.includes(rol)) return 'alanYetkisi';
+  const gecerli = (e: unknown): boolean => {
+    const g = alanOku(e, 'g'), m = alanOku(e, 'm');
+    return typeof g === 'string' && g.trim() !== '' && g.length <= 500
+      && Array.isArray(m) && m.length > 0 && m.length <= 20 && m.every((x) => typeof x === 'string' && x.trim() !== '' && x.length <= 200);
+  };
+  return yeniler.every((s) => gecerli(alanOku(s, 'eksikle'))) ? null : 'eksikleGerekce';
+}
+
 // Kart Arkon 33 (kullanıcı kararı): onay, onaylanan içeriğe bağlıdır. İçerik plan, adımlar, dosyalar ve uyarılardır; durum, sürüm ve zaman
 // alanları girmez (yayın bunları zaten değiştirir). Ekranın onay denetimi (hazirlik.ts apOk) istemcinin `updatedAt` saatine dayanır, sunucuya
 // ulaşmaz; onay anında içeriğin özeti onaya yazılır ve yayın anında özet tutmazsa yayın durur.
@@ -1283,6 +1338,8 @@ export const ARIZA_ACIKLAMASI = (baslik: string): string => (baslik === '' ? 'Ba
 
 // Çalışma kuralı (kv/policy, `{ v: Policy }`): kalite onayı zorunlu mu. Kayıt yoksa Arkon varsayılanı (POLICY0) kapalıdır.
 export const onayZorunluMu = (politika: unknown): boolean => alanOku(alanOku(politika, 'v'), 'approval') === true;
+// 4212: eksikle gönderme ayarı (Çalışma kuralları), varsayılan kapalı.
+export const eksikleAcikMi = (politika: unknown): boolean => alanOku(alanOku(politika, 'v'), 'eksikle') === true;
 
 // Belgelerdeki kişi alanları (arkon/shared/model.ts). Yol sözdizimi: `a.b` iç içe alan; `dizi[k1,k2]` dizi öğesi, öğeler önceki belgedeki aynı
 // kimlik alanlı öğeyle eşlenir (`dizi[]`: dizinle); `*` nesne anahtarı; `@` ardından tetikleyici kardeş alanlar. Kişi alanı kendi değeri ya da
@@ -2333,11 +2390,14 @@ export function planYokDamgala(depo: ArkonDeposu, govde: unknown, onceki: unknow
     ...govde,
     history: gecmis.map((satir) => {
       if (!kayitMi(satir)) return satir;
-      const { planYokAt: _istemci, ...oz } = satir;
-      if (satir['planYok'] !== true) return _istemci === undefined ? satir : oz;
+      const { planYokAt: _istemci, eksikleAt: _istemciEksik, ...oz } = satir;
       const eski = eskiListe.find((e) => ayniSatir(e, satir));
+      // 4212: eksikle gönderimin anı da sunucudan; aynı satırın kayıtlı anı korunur.
+      const eksikAni = alanOku(eski, 'eksikleAt');
+      const eksik = satir['eksikle'] === undefined || satir['eksikle'] === null ? {} : { eksikleAt: typeof eksikAni === 'number' ? eksikAni : simdi };
+      if (satir['planYok'] !== true) return _istemci === undefined && _istemciEksik === undefined && !('eksikleAt' in eksik) ? satir : { ...oz, ...eksik };
       const kayitli = alanOku(eski, 'planYok') === true ? alanOku(eski, 'planYokAt') : undefined;
-      return { ...oz, planYokAt: typeof kayitli === 'number' ? kayitli : simdi };
+      return { ...oz, ...eksik, planYokAt: typeof kayitli === 'number' ? kayitli : simdi };
     }),
   };
 }

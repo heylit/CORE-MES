@@ -359,6 +359,8 @@ describe('A3 sayfaları', () => {
     arkonAc('/arkon/planlama');
     const b = await bolum('Plan Kuyruğu');
     const bos = await within(b).findByRole('region', { name: 'Şerit S2' }, { timeout: 10000 });
+    // 4221: şeritler paketlerden önce çizilir; dosyanın ilk testinde (soğuk yükleme) paketler gelmeden S1 de boş görünüyordu.
+    await within(b).findByText('E-1', { exact: false }, { timeout: 10000 });
     expect(bos.querySelector('.tc-ay3-serit-bas > b')?.textContent).toBe('S2');
     expect(within(bos).getByText('İş yok').classList.contains('tc-ay3-serit-bos')).toBe(true);
     const dolu = within(b).getByRole('region', { name: 'Şerit S1' });

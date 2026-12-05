@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import type {
   GeometriAnalizCevabi, GeometriDurumu, GeometriGuncelRevizyonCevabi, GeometriHamCevabi, GeometriModelListeCevabi, GeometriModelSatiri, GeometriOzellik,
   GeometriOzellikCevabi, HamStokOnerisi,
@@ -8,7 +8,7 @@ import type {
 import { DurumKutusu, Dugme, Girdi, Kart, Rozet, SayfaBasligi, Sayfalama, Secim, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, ApiHatasi, hataIletisi, OTURUM_BITTI } from '../../ortak/veri/api.ts';
 import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
-import { Yetkili } from '../../ortak/veri/yetki.ts';
+import { useYetki, Yetkili } from '../../ortak/veri/yetki.ts';
 import { KucukResimKutusu, useKucukResimler } from '../belge-merkezi/disari.ts';
 import { yerlesikKaliteYogunlugu } from '../malzemeler/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -569,22 +569,18 @@ function ModelAyrintisi({ satir, revizyonId, yonlendir, calisma }: {
   );
 }
 
-// 3846 b: seçili parçanın rotası Ürün ve Rotalar'da açılır; Talimat Stüdyosu orada adımın Belgeler bölümünden açılır (yayında
-// talimatı olmayan adımda da). Düğme Reçete ve Rota sayfasını görebilene çıkar; stüdyoda yazma yine rota.talimat-yaz ister.
-const URUN_VE_ROTALAR = '/recete-rota/schema';
+// 4210 A: seçili parçanın talimat adımları 3D Atölyesi > Talimat'ta açılır; stüdyo orada tam pencere açılır (3846 b'deki Ürün ve
+// Rotalar'a yönlendirme kalktı). Düğme Talimat maddesini görebilene çıkar; stüdyoda yazma yine rota.talimat-yaz ister.
+const TALIMAT_YOLU = '/geometri/talimat';
+const TALIMAT_GORUR = ['recete-rota.oku', 'sayfa.recete-rota', 'rota.talimat-yaz'] as const;
 function StudyoKisayolu({ satir }: { satir: GeometriModelSatiri }) {
-  const git = useNavigate();
-  const { bildir } = useBildirim();
+  const gorur = useYetki().herhangi(...TALIMAT_GORUR);
+  if (!gorur) return null;
   return (
-    <Yetkili islem="sayfa.recete-rota">
-      <Dugme tur="ikincil" simge="cube" title={`${satir.malzemeKodu} rotasını Ürün ve Rotalar'da açar`}
-        onClick={() => {
-          bildir('bilgi', `${satir.malzemeKodu} rotası açıldı. Adımı seçin; Talimat Stüdyosu adımın Belgeler bölümündedir.`);
-          void git(`${URUN_VE_ROTALAR}?urun=${String(satir.malzemeNo)}`);
-        }}>
-        Talimat Stüdyosu
-      </Dugme>
-    </Yetkili>
+    <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`${TALIMAT_YOLU}?urun=${String(satir.malzemeNo)}`}
+      title={`${satir.malzemeKodu} talimat adımlarını açar`}>
+      <Simge ad="cube" />Talimat Stüdyosu
+    </Link>
   );
 }
 

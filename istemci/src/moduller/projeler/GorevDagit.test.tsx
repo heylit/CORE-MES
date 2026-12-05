@@ -14,7 +14,7 @@ const PLANLAMA: Kullanici = { id: 3, ad: 'Deneme Planlama', islemler: ['sayfa.pr
 const satir = (ek: Partial<DagitimSatiri>): DagitimSatiri => ({
   kalemId: 1, ad: 'Başlangıç toplantısı', aciklama: null, asama: null, hazirlikMaddesi: null, hazirlikAd: null,
   yapanKisiId: null, yapanRolId: 5, kontrolKisiId: null, kontrolRolId: null, planBaslangic: '2026-12-01', planBitis: '2026-12-02',
-  kanitZorunlu: false, kabulGun: null, adimlar: [], dogacak: 1, ...ek,
+  kanitZorunlu: false, kabulGun: null, adimlar: [], dogacak: 1, apqpTeslimat: null, ...ek,
 });
 const cevap = (ek: Partial<DagitimCevabi> = {}): DagitimCevabi => ({
   proje: { id: 4, kod: 'ORN-PRJ-1', ad: 'Deneme projesi', aktif: true },

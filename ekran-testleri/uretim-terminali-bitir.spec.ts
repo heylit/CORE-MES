@@ -24,7 +24,7 @@ test.describe('dar ekranda Bitir alt çubukta (4160)', () => {
       }
       // Her koşu kendi paketini alır: önceki koşunun başlattığı iş bu koşuyu etkilemez.
       const p = { ...paket, id: `${paket.id}-${bilgi.testId}-${String(bilgi.retry)}-${String(bilgi.repeatEachIndex)}-${String(test.info().workerIndex)}-${String(process.pid)}` };
-      await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [{ kimlik: p.id, surum: 1, govde: p }] } }));
+      await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: p.id, surum: 1, govde: p }] } }));
       await ac('/uretim-terminali');
       const cubuk = page.getByRole('group', { name: 'İş eylemleri' });
       await expect(cubuk.getByRole('button', { name: /Bitir/ })).toBeDisabled();
