@@ -5,7 +5,7 @@ import type { GeometriModelSatiri } from '#paylasilan/sozlesme/geometri.ts';
 import type { SahneAdimi, TalimatlarCevabi, TaslakSahnesi } from '#paylasilan/sozlesme/rota.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, OnayPenceresi, Pencere, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { dosyaYukle, MontajOynatici as Sahne3B, type SahneDenetimi } from '../../../belge-merkezi/disari.ts';
+import { dosyaYukle, girisVektoru, MontajOynatici as Sahne3B, type ParcaTasima, type SahneDenetimi } from '../../../belge-merkezi/disari.ts';
 import { AdimDuzenleyici } from '../sartnameler/AdimDuzenleyici.tsx';
 import { adimEksikleri, AZAMI_ADIM_MEDYASI, girdiyeCevir, taslagaCevir, type AdimTaslagi } from '../sartnameler/kurallar.ts';
 import { useSablon, useTalimatKomutu, useTalimatlar } from '../sartnameler/veri.ts';
@@ -362,6 +362,24 @@ function StudyoGovdesi({
       : taslakSurum === null ? (yayindaki === null ? 'yayında talimat yok, ilk taslak burada yazılır' : `taslak yok, yayındaki ${String(yayindaki)}. sürümden`) : `taslak${kayitAni === null ? '' : ` ${saat(kayitAni)}`}`,
     kirli ? 'kaydedilmemiş değişiklik var' : null,
   ].filter(Boolean).join(' · ');
+  // 4210: 3B hareket düzenlenemiyorsa nedeni tek satırda (yetki, model, tek parça, adım); telefon nedeni tc-sh-dar satırındadır.
+  const duzenNedeni = !yazabilir ? 'Yalnız izleme: talimat yazma yetkiniz yok.'
+    : modeller.length === 0 ? null
+      : modelId !== null && parcaSayisi === 1 ? 'Modelde tek parça var: parça parça hareket için montaj modeli (çok gövdeli STEP) gerekir.'
+        : taslakAdimlari.length === 0 ? 'Talimatta adım yok: önce Metin ve kontrol sekmesinde adım ekleyin.' : null;
+  const parcasiz = hareket.parcalar.length === 0;
+  // 4210: "Parça parça"da tek seçili parçanın giriş noktası sahnede ok tutamacıyla sürüklenir; bırakınca X/Y/Z alanlarıyla aynı kayda yazılır.
+  const tekSecili = adimSecili.length === 1 && adimSecili[0] !== undefined && hareket.parcalar.includes(adimSecili[0]) ? adimSecili[0] : null;
+  const sinirla = (mm: number) => Math.round(Math.max(-SAHNE_SINIRI.mesafeMm, Math.min(SAHNE_SINIRI.mesafeMm, mm)) * 10) / 10;
+  const tasima: ParcaTasima | null = !yazabilir || !kipParca || tekSecili === null ? null : {
+    parca: tekSecili,
+    giris: girisVektoru(hareket, tekSecili),
+    birak: ([x, y, z]) => {
+      const yeni = (['x', 'y', 'z'] as const).reduce((a, e, i) => kaymaYaz(a, aktif, [tekSecili], e, sinirla([x, y, z][i] ?? 0)), adimlar);
+      degistir(yeni);
+      eksenIletiYaz({ tamam: true, ileti: `${parcaAdlari([tekSecili])}: giriş noktası X ${mmYazi(sinirla(x))} · Y ${mmYazi(sinirla(y))} · Z ${mmYazi(sinirla(z))} mm.` });
+    },
+  };
   return (
     <div className={yazabilir ? 'tc-sh-studyo' : 'tc-sh-studyo tc-sh-salt'}>
       <div className="tc-sh-ust">
@@ -449,6 +467,7 @@ function StudyoGovdesi({
 
       <div className="tc-sh-govde" role="tabpanel" id="tc-sh-bolum-3b" aria-labelledby="tc-sh-sekme-3b" hidden={sekme !== '3b'}>
         <div className="tc-sh-sol">
+          {duzenNedeni !== null && <p className="tc-sh-not tc-sh-neden" role="note">{duzenNedeni}</p>}
           <div className="tc-sh-kutu">
             {modelId === null ? <div className="tc-sh-sahne"><DurumKutusu durum="bos" mesaj="Model seçilince sahne açılır." /></div>
               : dosya.isPending ? <div className="tc-sh-sahne"><DurumKutusu durum="yukleniyor" mesaj="Model indiriliyor" /></div>
@@ -457,7 +476,7 @@ function StudyoGovdesi({
                     <Suspense fallback={<div className="tc-sh-sahne"><DurumKutusu durum="yukleniyor" /></div>}>
                       <Sahne3B veri={dosya.data} bicim={modeller.find((m) => m.revizyonId === modelId)?.dosyaTuru ?? 'step'} adimlar={adimlar} aktifSira={aktif} oynuyor={oynuyor} hayalet={hayalet} baslangic={yeniden}
                         secili={adimSecili.length > 0 ? adimSecili : hareket.parcalar} etiket={`Adım ${String(adimNo + 1)} hareketi`} patlatma={patlatma / 100}
-                        parcaTikla={yazabilir ? parcaTiklandi : undefined}
+                        parcaTikla={yazabilir ? parcaTiklandi : undefined} tasima={tasima}
                         kutularAlici={(k) => { kutular.current = k; parcaSayisiYaz(k.length); }}
                         denetimAlici={(d) => { denetim.current = d; tuvalVarYaz(d !== null); }} />
                     </Suspense>
@@ -474,7 +493,9 @@ function StudyoGovdesi({
                   onChange={(e) => { patlatmaYaz(Number(e.target.value)); }} />
                 <span className="tc-sh-not">Yalnız görünüm, kaydedilmez</span>
               </label>
-              <span className="tc-sh-not tc-sh-duzen">Sürükle: döndür · tekerlek: yakınlaş · tıkla: adımda olmayan parçayı adıma ekle, adımdakini seç</span>
+              <span className="tc-sh-not tc-sh-duzen">{tasima === null
+                ? 'Sürükle: döndür · tekerlek: yakınlaş · tıkla: adımda olmayan parçayı adıma ekle, adımdakini seç'
+                : 'Oku tutup sürükle: parçanın giriş noktası · boş yeri sürükle: döndür · tekerlek: yakınlaş'}</span>
             </div>
             {yazabilir && (
               <form className="tc-sh-duzen tc-sh-komut" onSubmit={komutUygula} aria-label="Komut">
@@ -543,6 +564,7 @@ function StudyoGovdesi({
           {beklenen.has(aktif) && hareket.parcalar.length < (beklenen.get(aktif) ?? 0) && (
             <p className="tc-sh-not" role="status">{`Şablon bu adım için ${String(beklenen.get(aktif))} parça bekliyor; şimdi ${String(hareket.parcalar.length)} seçili.`}</p>
           )}
+          {parcasiz && <p className="tc-sh-not tc-sh-uyari" role="status">Hareket için önce bu adıma parça ekleyin: listeden kutuyu işaretleyin ya da sahnede parçaya tıklayın.</p>}
           <div className="tc-sh-kip" role="group" aria-label="Hareket türü">
             <button type="button" aria-pressed={!kipParca} onClick={() => { kipSec(false); }}>Hepsi tek yönden</button>
             <button type="button" aria-pressed={kipParca} onClick={() => { kipSec(true); }}>Parça parça</button>
@@ -561,7 +583,7 @@ function StudyoGovdesi({
                 ))}
               </div>
               <p className={eksenIleti?.tamam === false ? 'tc-sh-hata' : 'tc-sh-not'} role="status">{eksenIleti?.ileti ?? ''}</p>
-              <span className="tc-sh-not">Yazılan değer seçili bütün parçalara gider; "karışık" alana dokunulmazsa korunur. Parça yerinden bu noktaya gelir.</span>
+              <span className="tc-sh-not">Yazılan değer seçili bütün parçalara gider; "karışık" alana dokunulmazsa korunur. Parça yerinden bu noktaya gelir. Tek parça seçiliyken sahnedeki okla da sürüklenir.</span>
             </div>
           )}
           {!kipParca && (<>
@@ -569,20 +591,20 @@ function StudyoGovdesi({
             <span>Giriş yönü</span>
             <div className="tc-sh-yonler">
               {SAHNE_YONLERI.map((y) => (
-                <button key={y} type="button" aria-pressed={hareket.yon === y} onClick={() => { yaz({ yon: y }); }}>{y}</button>
+                <button key={y} type="button" aria-pressed={hareket.yon === y} disabled={parcasiz} onClick={() => { yaz({ yon: y }); }}>{y}</button>
               ))}
             </div>
           </div>
           <label className="tc-sh-alan">
             <span>Mesafe <b>{`${String(Math.round(hareket.mesafeMm))} mm`}</b></span>
             <input type="range" min={0} max={Math.min(SAHNE_SINIRI.mesafeMm, 500)} step={5} value={hareket.mesafeMm} aria-valuetext={`${String(Math.round(hareket.mesafeMm))} mm`}
-              onChange={(e) => { yaz({ mesafeMm: Number(e.target.value) }); }} />
+              disabled={parcasiz} onChange={(e) => { yaz({ mesafeMm: Number(e.target.value) }); }} />
           </label>
           </>)}
           <label className="tc-sh-alan">
             <span>Süre <b>{`${sayi(hareket.sureSn)} sn`}</b></span>
             <input type="range" min={SAHNE_SINIRI.sureSnAlt} max={6} step={0.1} value={hareket.sureSn} aria-valuetext={`${sayi(hareket.sureSn)} sn`}
-              onChange={(e) => { yaz({ sureSn: Number(e.target.value) }); }} />
+              disabled={parcasiz} onChange={(e) => { yaz({ sureSn: Number(e.target.value) }); }} />
           </label>
           <IsaretKutusu etiket="Parçalar sırayla girsin (cıvata 1-2-3-4)" checked={hareket.sirali} disabled={hareket.parcalar.length < 2}
             onChange={(e) => { yaz({ sirali: e.target.checked }); }} />

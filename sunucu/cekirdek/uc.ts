@@ -8,7 +8,7 @@ import { semayaGoreGizle } from '#paylasilan/gizli.ts';
 import { islemMi, veriIslemiMi } from '#paylasilan/islemler.ts';
 import type { Islem, VeriIslemi } from '#paylasilan/islemler.ts';
 import { cerezBasligi, cerezOku } from './cerez.ts';
-import { girdiHatasiSayma, vtHataIzi, vtSureDoldu, vtUlasilamadi } from './db.ts';
+import { girdiHatasiSayma, kisitIhlali, vtHataIzi, vtSureDoldu, vtUlasilamadi } from './db.ts';
 import type { Db, Veritabani } from './db.ts';
 import { turkceIleti } from './dogrulama-iletisi.ts';
 import { gunlukKur } from './gunluk.ts';
@@ -346,6 +346,28 @@ export interface DenetimGirdisi {
 
 export type Denetle = (db: Db, girdi: DenetimGirdisi) => Promise<void>;
 
+// Reddedilen yazma komutu (4218 madde 2 a). Komutun transaction'ı geri alındığı için ret ayrı transaction'da yazılır.
+// Gövde ve parametre sözleşmede gizli işaretli alanı maskelenmiş gelir; reddedilen değeri saklayıp saklamamak yazanındır.
+export interface RetGirdisi {
+  kisiId: number | null;
+  modul?: string;
+  yontem: Exclude<Yontem, 'GET'>;
+  yol: string;
+  parametre: unknown;
+  govde: unknown;
+  kod: KaydedilenRetKodu;
+  ileti: string;
+  alan: string | null;
+}
+
+// İş kuralı ve kapsam retleri. Oturum, sınır, doluluk ve sunucu hataları komutun reddi değildir; onay isteyen cevap
+// (ONAY_GEREKLI) kişiye sorudur, ret sayılmaz.
+export const KAYDEDILEN_RET_KODLARI = ['DOGRULAMA', 'YETKI_YOK', 'BULUNAMADI', 'CAKISMA', 'BAGIMLI_KAYIT', 'GECERSIZ'] as const;
+export type KaydedilenRetKodu = (typeof KAYDEDILEN_RET_KODLARI)[number];
+const kaydedilenRetMi = (kod: string): kod is KaydedilenRetKodu => (KAYDEDILEN_RET_KODLARI as readonly string[]).includes(kod);
+
+export type RetYaz = (db: Db, girdi: RetGirdisi) => Promise<void>;
+
 export interface KayitSecenegi {
   vt: Veritabani;
   kimlik: Kimlik;
@@ -355,6 +377,8 @@ export interface KayitSecenegi {
   tekrar?: TekrarDeposu;
   // Uçların ait olduğu modül; denetim kaydına yazılır.
   modul?: string;
+  // Verilirse işleyicinin reddettiği yazma komutu, komut geri alındıktan sonra ayrı transaction'da yazılır.
+  retYaz?: RetYaz;
   // Çerez her istekte Secure konur. Canlıda HTTPS'i ters vekil bitirir; sunucuya gelen istek düz HTTP görünür ama tarayıcı
   // HTTPS'tedir, çerez şifresiz kapıya hiç gitmemelidir.
   guvenliCerez?: boolean;
@@ -532,7 +556,7 @@ function sakliCevabiCoz(sakli: SakliCevap, istek: TekrarIstegi, ad: string): { c
 const kayitlilar = new WeakMap<FastifyInstance, Set<string>>();
 
 export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek: KayitSecenegi): void {
-  const { vt, kimlik, denetle, tekrar, modul, guvenliCerez = false } = secenek;
+  const { vt, kimlik, denetle, tekrar, modul, retYaz, guvenliCerez = false } = secenek;
   const gorulen = kayitlilar.get(app) ?? new Set<string>();
   kayitlilar.set(app, gorulen);
 
@@ -717,10 +741,36 @@ export function uclariKaydet(app: FastifyInstance, uclar: readonly Uc[], secenek
         };
         const yaz = (): Promise<{ cevap: unknown } | { ret: UygulamaHatasi }> =>
           (tanim.kilitlenmedeYinele ? kilitlenmedeYinele(vt, calistir) : vt.tx(calistir));
-        const bitti = yazma ? await yaz() : tanim.txDisi ? await calistir(dogrudan) : await vt.okumaTx(calistir);
+        // Ret kaydı yazılamasa da kişi asıl reddi görür: kayıt hatası cevabı değiştirmez, günlüğe düşer. Veritabanı kısıtının
+        // reddi cevapta hata yöneticisinde çevrilir; kayda aynı çeviriyle girer.
+        const reddiYaz = async (hata: unknown): Promise<void> => {
+          if (retYaz === undefined || tanim.yontem === 'GET') return;
+          const ret = hata instanceof UygulamaHatasi ? hata : kisitIhlali(hata)?.hata ?? null;
+          if (ret === null || !kaydedilenRetMi(ret.kod)) return;
+          const girdi: RetGirdisi = {
+            kisiId: kullanici?.id ?? null, yontem: tanim.yontem, yol: tanim.yol, kod: ret.kod, ileti: ret.message, alan: ret.alan ?? null,
+            parametre: semayaGoreGizle(tanim.parametre, parametre), govde: semayaGoreGizle(tanim.govde, govde),
+            ...(modul === undefined ? {} : { modul }),
+          };
+          try {
+            await vt.tx((db) => retYaz(db, girdi));
+          } catch (kayitHatasi) {
+            gunluk.uyar('Ret kaydı yazılamadı', kayitHatasi);
+          }
+        };
+        let bitti: { cevap: unknown } | { ret: UygulamaHatasi };
+        try {
+          bitti = yazma ? await yaz() : tanim.txDisi ? await calistir(dogrudan) : await vt.okumaTx(calistir);
+        } catch (hata) {
+          await reddiYaz(hata);
+          throw hata;
+        }
 
         if (cerezler.length > 0) void yanit.header('set-cookie', cerezler);
-        if ('ret' in bitti) throw bitti.ret;
+        if ('ret' in bitti) {
+          await reddiYaz(bitti.ret);
+          throw bitti.ret;
+        }
         const sonuc = bitti.cevap;
         if (silme && kullanici !== null) silmeSay(kullanici.id);
         // Okuma hacmi (4119 eki 5): kişinin başarılı okuması sayılır; dosya ayrıca indirme olarak sayılır (aşağıda).

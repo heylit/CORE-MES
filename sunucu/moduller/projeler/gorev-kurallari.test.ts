@@ -72,4 +72,14 @@ describe('3269 görev kuralları (saf)', () => {
     assert.deepEqual(sablonTarihleri({ dayanak: 'termin', gun: 0, sureGun: 2 }, { baslangic: null, bitis: null }, '2026-11-15'),
       { planBaslangic: '2026-11-15', planBitis: '2026-11-16' });
   });
+
+  test('4205 D4 şablon tarihleri SOP ve PPAP sunumundan geriye; PPAP yoksa SOP, ikisi de yoksa termin', () => {
+    const p = { baslangic: '2027-01-04', bitis: '2027-05-31', sop: '2027-03-30', ppap: '2027-03-16' };
+    assert.deepEqual(sablonTarihleri({ dayanak: 'sop', gun: -10, sureGun: 3 }, p, '2026-11-15'), { planBaslangic: '2027-03-20', planBitis: '2027-03-22' });
+    assert.deepEqual(sablonTarihleri({ dayanak: 'ppap', gun: -5, sureGun: 1 }, p, '2026-11-15'), { planBaslangic: '2027-03-11', planBitis: '2027-03-11' });
+    assert.deepEqual(sablonTarihleri({ dayanak: 'ppap', gun: 0, sureGun: 1 }, { ...p, ppap: null }, '2026-11-15'), { planBaslangic: '2027-03-30', planBitis: '2027-03-30' });
+    assert.deepEqual(sablonTarihleri({ dayanak: 'sop', gun: 0, sureGun: 1 }, { ...p, sop: null }, '2026-11-15'), { planBaslangic: '2027-05-31', planBitis: '2027-05-31' });
+    assert.deepEqual(sablonTarihleri({ dayanak: 'ppap', gun: 0, sureGun: 1 }, { baslangic: '2027-01-04', bitis: null }, '2026-11-15'),
+      { planBaslangic: '2027-01-04', planBitis: '2027-01-04' }, 'APQP yok, bitiş yok: başlangıç');
+  });
 });

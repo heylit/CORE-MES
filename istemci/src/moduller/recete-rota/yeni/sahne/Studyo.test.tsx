@@ -12,9 +12,18 @@ vi.mock('../../../belge-merkezi/goruntu/montaj/Sahne3B.tsx', async () => {
     { en: [0, 0, 0], ust: [100, 100, 20] }, { en: [40, 40, 20], ust: [60, 60, 60] }, { en: [95, 45, 5], ust: [100, 55, 15] },
   ];
   return {
-    default: ({ parcaTikla, kutularAlici, secili, patlatma = 0 }: { parcaTikla?: (p: number) => void; kutularAlici?: (k: unknown[]) => void; secili: readonly number[]; patlatma?: number }) => {
+    default: ({ parcaTikla, kutularAlici, secili, patlatma = 0, tasima = null }: {
+      parcaTikla?: (p: number) => void; kutularAlici?: (k: unknown[]) => void; secili: readonly number[]; patlatma?: number;
+      tasima?: { parca: number; giris: [number, number, number]; birak: (k: [number, number, number]) => void } | null;
+    }) => {
       useEffect(() => { kutularAlici?.(KUTULAR); }, [kutularAlici]);
-      return <div data-patlatma={patlatma}>{KUTULAR.map((_, i) => <button key={i} type="button" disabled={!parcaTikla} aria-pressed={secili.includes(i)} onClick={() => parcaTikla?.(i)}>{`Sahnede parça ${String(i + 1)}`}</button>)}</div>;
+      return (
+        <div data-patlatma={patlatma}>
+          {KUTULAR.map((_, i) => <button key={i} type="button" disabled={!parcaTikla} aria-pressed={secili.includes(i)} onClick={() => parcaTikla?.(i)}>{`Sahnede parça ${String(i + 1)}`}</button>)}
+          {/* 4210: ok tutamacı; sürükleme yerine bırakılan nokta doğrudan verilir. */}
+          {tasima && <button type="button" onClick={() => { tasima.birak([10.04, -5, 2900]); }}>{`Tutamaç: parça ${String(tasima.parca + 1)} giriş ${tasima.giris.join(' ')}`}</button>}
+        </div>
+      );
     },
   };
 });
@@ -446,11 +455,42 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     expect(within(panel).queryByRole('button', { name: /3B/ })).toBeNull();
   });
 
+  it('4210: parçasız adımda yön, mesafe ve süre kapalı, yapılacak iş yazılır; parça eklenince açılır', async () => {
+    kur(YAZAN);
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('button', { name: /^ADIM 2/ }));
+    const ileti = 'Hareket için önce bu adıma parça ekleyin: listeden kutuyu işaretleyin ya da sahnede parçaya tıklayın.';
+    expect(within(pencere).getByText(ileti)).toBeTruthy();
+    expect((within(pencere).getByRole('button', { name: '+Z' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(pencere).getAllByRole('slider').filter((r) => (r as HTMLInputElement).disabled)).toHaveLength(2);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sahnede parça 3' }));
+    expect(within(pencere).queryByText(ileti)).toBeNull();
+    expect((within(pencere).getByRole('button', { name: '+Z' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('4210: parça parçada tek seçili parçanın ok tutamacı sahneye gider; bırakılan nokta sınırlanıp X/Y/Z kaydına yazılır', async () => {
+    const yazilan = kur(YAZAN);
+    const pencere = await studyoAc('3B adım stüdyosu');
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Sahnede parça 3' }));
+    expect(within(pencere).queryByRole('button', { name: /^Tutamaç/ })).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Parça parça' }));
+    const tutamac = within(pencere).getByRole('button', { name: /^Tutamaç/ });
+    expect(tutamac.textContent).toBe('Tutamaç: parça 3 giriş 0 0 80');
+    fireEvent.click(tutamac);
+    expect(within(pencere).getByText('Parça 3: giriş noktası X 10 · Y -5 · Z 2000 mm.')).toBeTruthy();
+    expect((within(pencere).getByRole('textbox', { name: 'X mm' }) as HTMLInputElement).value).toBe('10');
+    expect(within(pencere).getByRole('button', { name: /^Tutamaç/ }).textContent).toBe('Tutamaç: parça 3 giriş 10 -5 2000');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Taslağı kaydet' }));
+    await waitFor(() => { expect(yazilan).toHaveLength(1); });
+    expect(sahnesi(yazilan[0])).toMatchObject({ adimlar: [{ sira: 1, hareket: { parcalar: [1, 2], kaymalar: [{ parca: 2, x: 10, y: -5, z: 2000 }] } }] });
+  });
+
   it('talimat yazma yetkisi olmayan sahneyi yalnız izler: düzenleme paneli ve kayıt yok', async () => {
     kur({ ...OKUYAN, islemler: [...OKUYAN.islemler, 'geometri.oku'] });
     const pencere = await studyoAc('3B sahneyi izle');
     await within(pencere).findByRole('list', { name: 'Talimat adımları' });
     expect(pencere.querySelector('.tc-sh-salt')).not.toBeNull();
+    expect(within(pencere).getByRole('note').textContent).toBe('Yalnız izleme: talimat yazma yetkiniz yok.');
     expect(within(pencere).queryByText(/Sahne telefonda yalnız izlenir/)).toBeNull();
     expect((await within(pencere).findByRole('button', { name: 'Sahnede parça 1' }) as HTMLButtonElement).disabled).toBe(true);
   });

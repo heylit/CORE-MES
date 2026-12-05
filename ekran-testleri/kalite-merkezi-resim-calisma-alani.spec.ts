@@ -1,8 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// 4061 d: Resim ve modeller'de çizim üstte, altta tam genişlikte sekmeli çalışma alanı. Resimde balona basınca açık tablodaki satırı
-// işaretlenir; tablo satırına basınca resimde balon seçilir. Ayırıcı payı değiştirir. Sekme değişince taslak kaybolmaz (4087-1). Üç genişlikte yatay taşma yok, yazma yok.
+// 4207 C: Resim ve modeller iki kiplidir. Balonlama kipinde çizim sayfanın tamamı, Tablo kipinde sekmeli çalışma alanı tam ekrandır;
+// bölünmüş düzen ve ayırıcı yoktur. Resimde seçilen balonun satırı tabloda işaretlenir; tablo satırına basınca balon seçilir ve
+// Balonlama kipine dönülünce resimde seçili görünür. Kip ve sekme değişince taslak kaybolmaz (4087-1). Üç genişlikte yatay taşma yok, yazma yok.
 // Cevap sahte veridir (kontrol planı ekran testiyle aynı biçim; örnek veride balonlu resim yoktur).
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj 2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj 3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 200 100]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
 const balon = (no: number, o: Record<string, unknown> = {}) => ({
@@ -39,72 +40,93 @@ async function sahte(page: Page): Promise<void> {
 }
 
 test.use({ hesap: 'ornek.yonetici' });
-test('çizim üstte, sekmeli çalışma alanı altta; balon ile tablo satırı iki yönde bağlı; ayırıcı payı değiştirir', async ({ page, ag, ac }, bilgi) => {
+test('iki kip: Balonlama resmi, Tablo çalışma alanını tam ekran gösterir; balon ile tablo satırı iki yönde bağlı; taslak kaybolmaz', async ({ page, ag, ac }, bilgi) => {
   await sahte(page);
   await ac('/kalite-merkezi/resimler?parca=900001');
-  const resim = page.locator('section.km-st-orta');
+  // Kip bölümü dıştaki "Teknik resim" bölgesidir (görüntüleyicinin kendi bölgesi içindedir; ilk eşleşen dıştakidir).
+  const resim = page.getByRole('region', { name: 'Teknik resim', includeHidden: true }).first();
   const alan = page.getByRole('region', { name: 'Çalışma alanı' });
-  await expect(alan).toBeVisible();
-  await expect(alan.getByRole('tab')).toHaveText(['Kontrol planı', 'Karakteristik matrisi', 'Gruplar', 'Numune', 'MSA / GRR', 'Cp / Cpk']);
-  await expect(alan.getByRole('tab', { name: 'Kontrol planı' })).toHaveAttribute('aria-selected', 'true');
-  const ust = await resim.boundingBox();
-  const alt = await alan.boundingBox();
-  expect(ust && alt ? alt.y >= ust.y + ust.height - 1 : false, 'çalışma alanı resmin altında').toBe(true);
-  expect(alt && ust ? Math.abs(alt.width - ust.width) <= 2 : false, 'çalışma alanı resimle aynı genişlikte').toBe(true);
-  // Sayfa ekrana sığar: çalışma alanının alt kenarı görünür alanda.
   const boy = page.viewportSize()?.height ?? 0;
-  expect(alt ? alt.y + alt.height <= boy + 1 : false, 'çalışma alanı ekrana sığar').toBe(true);
-  const panel = alan.getByRole('tabpanel', { name: 'Kontrol planı' });
-  await expect(panel.getByText('ORN- tezgâhı durdur, son 50 parçayı ayır, kaliteye haber ver').first()).toBeVisible();
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-  await page.screenshot({ path: bilgi.outputPath('calisma-alani-kp.png') });
-
-  // Balon -> satır: resimde 2 numaralı balon seçilince kontrol planında satırı işaretlenir.
+  // Balonlama kipi: resim sayfanın tamamı, çalışma alanı ve ayırıcı yok.
+  await expect(page.getByRole('button', { name: 'Balonlama' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(resim).toBeVisible();
+  await expect(alan).toBeHidden();
+  await expect(page.getByRole('separator')).toHaveCount(0);
+  const rk = await resim.boundingBox();
+  expect(rk ? rk.y + rk.height <= boy + 1 : false, 'resim ekrana sığar').toBe(true);
+  expect(rk ? rk.height >= boy * 0.6 : false, 'resim sayfanın çoğunu kaplar').toBe(true);
   const balon2 = resim.getByRole('button', { name: /^Kontrol 2 / });
   await expect(balon2).toBeVisible({ timeout: 20_000 });
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (Balonlama)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('kip-balonlama.png') });
+
+  // Balon -> satır: resimde 2 numaralı balon seçilir, Tablo kipinde kontrol planında satırı işaretlidir.
   await balon2.click();
+  await page.getByRole('button', { name: 'Tablo' }).click();
+  await expect(alan).toBeVisible();
+  await expect(resim).toBeHidden();
+  await expect(page).toHaveURL(/kip=tabl/);
+  await expect(alan.getByRole('tab')).toHaveText(['Kontrol planı', 'Karakteristik matrisi', 'Gruplar', 'Numune', 'MSA / GRR', 'Cp / Cpk']);
+  await expect(alan.getByRole('tab', { name: 'Kontrol planı' })).toHaveAttribute('aria-selected', 'true');
+  const ak = await alan.boundingBox();
+  expect(ak ? ak.y + ak.height <= boy + 1 : false, 'çalışma alanı ekrana sığar').toBe(true);
+  expect(ak ? ak.height >= boy * 0.6 : false, 'çalışma alanı sayfanın çoğunu kaplar').toBe(true);
+  const panel = alan.getByRole('tabpanel', { name: 'Kontrol planı' });
+  await expect(panel.getByText('ORN- tezgâhı durdur, son 50 parçayı ayır, kaliteye haber ver').first()).toBeVisible();
   await expect(panel.locator('tbody tr[data-balon-secili]')).toHaveCount(1);
   await expect(panel.locator('tbody tr[data-balon-secili]')).toHaveAttribute('data-satir', /^b2-/);
   // Arayüz bakışı: işaretli satır açık zeminde okunur (zemin koyu değil).
   const zemin = await panel.locator('tbody tr[data-balon-secili] > td').first().evaluate((e) => getComputedStyle(e).backgroundColor);
   const [r, g, b] = (zemin.match(/\d+/g) ?? ['0', '0', '0']).map(Number);
   expect(((r ?? 0) + (g ?? 0) + (b ?? 0)) / 3, 'işaretli satır zemini açık').toBeGreaterThan(180);
-  await page.screenshot({ path: bilgi.outputPath('calisma-alani-balon.png') });
-  // Klavye: balona odaklanıp Enter da satırı işaretler.
-  await resim.getByRole('button', { name: /^Kontrol 3 / }).focus();
-  await page.keyboard.press('Enter');
-  await expect(panel.locator('tbody tr[data-balon-secili]')).toHaveAttribute('data-satir', /^b3-/);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (Tablo)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('kip-tablo.png') });
 
-  // Satır -> balon: matristeki 1 numaralı satıra basınca resimde balon 1 seçilir (matris açılışta özel karakteristikleri gösterir: 1 ve 2).
+  // Satır -> balon: matristeki 1 numaralı satıra basınca balon 1 seçilir; Balonlama kipinde resimde seçili görünür.
   await alan.getByRole('tab', { name: 'Karakteristik matrisi' }).click();
   const matris = alan.getByRole('tabpanel', { name: 'Karakteristik matrisi' });
-  // Klavyeyle seçilen balon 3 özel değil: "Hepsi" süzgecinde satırı işaretli görünür.
+  // Seçilen balon 3 özel değil: "Hepsi" süzgecinde satırı işaretli görünür.
   await matris.getByRole('button', { name: /^Hepsi/ }).click();
+  await matris.locator('tbody tr[data-satir="3"] td').first().click();
   await expect(matris.locator('tbody tr[data-satir="3"][data-balon-secili]')).toHaveCount(1);
   await matris.locator('tbody tr[data-satir="1"] td').first().click();
-  await expect(resim.locator('.tc-ay5-balon.tc-ay5-secili')).toHaveCount(1);
-  await expect(resim.getByRole('button', { name: /^Kontrol 1 / })).toHaveClass(/tc-ay5-secili/);
   await expect(matris.locator('tbody tr[data-balon-secili]')).toHaveAttribute('data-satir', '1');
   expect((await tasmaOlc(page)).belge, 'yatay taşma (matris)').toBeLessThanOrEqual(0);
-  await page.screenshot({ path: bilgi.outputPath('calisma-alani-matris.png') });
 
-  // 4087-1: kaydedilmemiş matris taslağı başka sekmeye geçip dönünce yerinde kalır (sekme paneli kapanmaz, gizlenir).
+  // 4087-1: kaydedilmemiş matris taslağı sekme ve kip değişince yerinde kalır (panel kapanmaz, gizlenir).
   await matris.getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }).click();
   await matris.getByLabel('Balon 3 sınıfı').selectOption('SC');
   await alan.getByRole('tab', { name: 'Kontrol planı' }).click();
   await expect(panel).toBeVisible();
+  await page.getByRole('button', { name: 'Balonlama' }).click();
+  await expect(resim).toBeVisible();
+  await expect(resim.locator('.tc-ay5-balon.tc-ay5-secili')).toHaveCount(1);
+  await expect(resim.getByRole('button', { name: /^Kontrol 1 / })).toHaveClass(/tc-ay5-secili/);
+  // Klavye: balona odaklanıp Enter seçimi değiştirir; Tablo kipinde satırı işaretlidir.
+  await resim.getByRole('button', { name: /^Kontrol 3 / }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Tablo' }).click();
+  await expect(panel.locator('tbody tr[data-balon-secili]')).toHaveAttribute('data-satir', /^b3-/);
   await alan.getByRole('tab', { name: 'Karakteristik matrisi' }).click();
   await expect(matris.getByLabel('Balon 3 sınıfı')).toHaveValue('SC');
   await expect(matris.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
 
-  // Ayırıcı: ok tuşu çalışma alanını büyütür.
-  const once = (await alan.boundingBox())?.height ?? 0;
-  const ayirici = page.getByRole('separator', { name: 'Resim ve çalışma alanı arasındaki pay' });
-  await ayirici.focus();
-  await page.keyboard.press('ArrowUp');
-  await page.keyboard.press('ArrowUp');
-  await expect.poll(async () => (await alan.boundingBox())?.height ?? 0, 'pay büyür').toBeGreaterThan(once + 10);
+  // Arayüz 2 bakışı: klavyeyle kip değişince odak gizlenen bölümde kalmaz, yeni şeritteki aynı düğmeye geçer.
+  await page.getByRole('button', { name: 'Balonlama' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(resim).toBeVisible();
+  await expect(resim.getByRole('button', { name: 'Balonlama' })).toBeFocused();
+  await resim.getByRole('button', { name: 'Tablo' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(alan.getByRole('button', { name: 'Tablo' })).toBeFocused();
+
+  // Tablo kipinde Parça düğmesi Balonlama kipine geçip çekmeceyi açar.
+  await page.getByRole('button', { name: 'Parça', exact: true }).click();
+  await expect(page.getByRole('complementary', { name: 'Parça ve resimler' })).toBeVisible();
+  await expect(alan).toBeHidden();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Tablo' }).click();
 
   for (const ad of ['Gruplar', 'Numune', 'MSA / GRR', 'Cp / Cpk']) {
     await alan.getByRole('tab', { name: ad, exact: true }).click();
@@ -115,21 +137,11 @@ test('çizim üstte, sekmeli çalışma alanı altta; balon ile tablo satırı i
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
 });
 
-// 4061-3: dokunmatik ekranda ayırıcının gerçek dokunma alanı (komşular örtmeden) en az 44 piksel; noktadan öğe taraması ile ölçülür.
-test.describe('dokunmatik', () => {
-  test.use({ hasTouch: true });
-  test('ayırıcı dokunma alanı 44 piksel', async ({ page, ac }) => {
-    await sahte(page);
-    await ac('/kalite-merkezi/resimler?parca=900001');
-    const ayirici = page.getByRole('separator', { name: 'Resim ve çalışma alanı arasındaki pay' });
-    await expect(ayirici).toBeVisible();
-    const yukseklik = await ayirici.evaluate((e) => {
-      const k = e.getBoundingClientRect();
-      const x = k.left + k.width / 2;
-      let n = 0;
-      for (let y = k.top - 30; y <= k.bottom + 30; y += 1) if (e.contains(document.elementFromPoint(x, y))) n += 1;
-      return n;
-    });
-    expect(yukseklik, 'ayırıcıya düşen dikey piksel').toBeGreaterThanOrEqual(44);
-  });
+// 4207 C: kip adreste kalır; yenilenince Tablo kipi açılır.
+test('kip=tablo adresiyle Tablo kipi açılır', async ({ page, ac }) => {
+  await sahte(page);
+  await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+  await expect(page.getByRole('region', { name: 'Çalışma alanı' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Teknik resim', includeHidden: true }).first()).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Tablo' })).toHaveAttribute('aria-pressed', 'true');
 });

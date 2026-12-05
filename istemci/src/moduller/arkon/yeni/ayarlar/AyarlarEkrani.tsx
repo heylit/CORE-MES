@@ -19,6 +19,7 @@ import {
   kuralFarki, type AyarSekmesi, type GunlukSatiri,
 } from './kurallar.ts';
 import { TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from '../../../uretim-emirleri/disari.ts';
+import { TerminalKurallari } from './TerminalKurallari.tsx';
 import './ayarlar.css';
 
 // Ayarlar (giris-ayarlar-spc.ts SettingsApp): sunucuya bağlı Arkon'un bugün gösterdiği kartlar. Tesis, kişiler, yetkiler, vardiyalar ve
@@ -82,6 +83,7 @@ export function AyarlarEkrani() {
             {yetkiVar('adm.shifts') && <AyarKarti ust="Çalışma düzeni" baslik="Vardiyalar ve molalar"><VardiyaListesi /></AyarKarti>}
             {yetkiVar('adm.reasons') && <AyarKarti ust="Kurallar" baslik="Çalışma kuralları"><KuralDuzenleyici /></AyarKarti>}
             <AyarKarti ust="Üretim Terminali" baslik="Talimat onayı"><TalimatOnayi /></AyarKarti>
+            <AyarKarti ust="Üretim Terminali" baslik="Başlatma ve bitirme kuralları"><TerminalKurallari /></AyarKarti>
             {gorunur.nedenOkur && (
               <>
                 <AyarKarti ust="Duruşlar" baslik="Duruş nedenleri · planlı / plansız" genis><DurusNedenleri /></AyarKarti>
@@ -350,6 +352,11 @@ function KuralDuzenleyici() {
         etiket="Terminale göndermede kalite onayı"
         aciklama="Hazırlık paketi önce kaliteye onaya gönderir; kalite onaylamadan terminale gönderilmez. Onaydan sonra değişiklik olursa yeniden onay gerekir."
         acik={p.approval} degistir={(v) => S('approval', v)}
+      />
+      <Anahtar
+        etiket="Gönderilemez işi gerekçeyle gönderme"
+        aciklama="Açıkken yönetici, planlama ve hazırlık eksik teknik resim, iş emri bilgisi, toplama, montaj ve boya listesiyle işi gerekçe yazarak gönderir. İstasyon, rota, adım ve kalite kilidi aşılmaz. Gerekçe yayın geçmişine yazılır."
+        acik={p.eksikle === true} degistir={(v) => S('eksikle', v)}
       />
       <Anahtar
         etiket="Değişiklikte ara onay sor"

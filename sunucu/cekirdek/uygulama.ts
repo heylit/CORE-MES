@@ -20,7 +20,7 @@ import { surecGunlugunuKur, varsayilanGunlukDizini, type GunlukYazici } from './
 import { surecOlayGunlugunuKur } from './olay-gunlugu.ts';
 import type { TekrarDeposu } from './tekrar.ts';
 import { uclariKaydet } from './uc.ts';
-import type { Denetle, Kimlik, Uc } from './uc.ts';
+import type { Denetle, Kimlik, RetYaz, Uc } from './uc.ts';
 
 export interface UygulamaSecenegi {
   vt: Veritabani;
@@ -28,9 +28,16 @@ export interface UygulamaSecenegi {
   kimlik?: Kimlik;
   denetle?: Denetle;
   tekrar?: TekrarDeposu;
+  // Reddedilen yazma komutunun izi (4218): yalnız listedeki modüllerin uçlarına bağlanır, öteki modülün reddi yazılmaz.
+  retKancasi?: RetKancasi;
   // Uçları kaydedilmeyen modüller. Sunucunun gerçek kablolaması `KAPALI_MODULLER`'i verir; verilmezse liste boştur ki kapalı
   // modülün kendi testleri uçlarıyla koşsun.
   kapaliModuller?: readonly string[];
+}
+
+export interface RetKancasi {
+  moduller: readonly string[];
+  yaz: RetYaz;
 }
 
 // İstemci sunucuya aynı makinedeki önizleme vekilinden (4101) gelir. Yalnız ondan gelen X-Forwarded-For ve X-Forwarded-Proto
@@ -219,7 +226,7 @@ export async function uygulamaKur(secenek: UygulamaSecenegi, gunlukDizini?: stri
       throw new Error(`Uygulama eksik seçenekle kurulamaz (ortam: ${secenek.ayar.ortam}); verilmeyen: ${eksik.join(', ')}`);
     }
   }
-  const { vt, ayar, kimlik = async () => null, denetle, tekrar } = secenek;
+  const { vt, ayar, kimlik = async () => null, denetle, tekrar, retKancasi } = secenek;
   const guvenilen = ayar.vekilAdresi === undefined ? GUVENILEN_VEKIL : [...GUVENILEN_VEKIL, ayar.vekilAdresi];
   // İstek başına tek satır: Fastify'ın "incoming request" ve "request completed" satırları kapalıdır, yerine "Uç süresi"
   // satırı (istek-olcumu.ts) yazılır. Beklenmeyen hata hata yöneticisinde ayrıca yazılır.
@@ -237,6 +244,7 @@ export async function uygulamaKur(secenek: UygulamaSecenegi, gunlukDizini?: stri
     if (kapali.includes(modul)) continue;
     uclariKaydet(app, uclar, {
       vt, kimlik, modul, guvenliCerez: ayar.ortam === 'canli', ...(denetle ? { denetle } : {}), ...(tekrar ? { tekrar } : {}),
+      ...(retKancasi?.moduller.includes(modul) === true ? { retYaz: retKancasi.yaz } : {}),
     });
   }
   // Genel arama çekirdeğindir: modüllerin `disari.ts` kaynaklarını toplar, kapalı modülünkiler dışarıda kalır.

@@ -15,7 +15,7 @@ test.describe('3895 a Hazırlık Kalite Merkezi parça okuması', () => {
   test('planlamacı parçanın planını 200 ile okur; "okuma yetkin yok" yazılmaz; başka Kalite Merkezi ucu istenmez; yazma gitmez', async ({ page, ag, ac }) => {
     const km: string[] = [];
     page.on('request', (r) => { const yol = new URL(r.url()).pathname; if (yol.startsWith('/api/kalite-merkezi/')) km.push(yol); });
-    await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }] } }));
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }] } }));
     const parca = page.waitForResponse((c) => new URL(c.url()).pathname === `/api/kalite-merkezi/studyo/parcalar/${String(PAKET.malzemeNo)}`, { timeout: 20_000 });
     await ac('/arkon/hazirlik');
     await page.getByRole('table', { name: 'Hazırlık listesi' }).getByRole('button', { name: /^Op 10/ }).click();

@@ -1,7 +1,7 @@
 import { gonderimUyarisi, istasyonsuzMu, rotaEksigi, ISTASYONSUZ_GONDERIM } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import type { Plant, Policy } from '../cekirdek/tipler.ts';
 import { kmDolduruldu } from './km-cizim.ts';
-import { isTuru, kmBagsizUyarisiGerekir, onayBekliyor, onayGerekir, paketDenetimi, planYokUyarisiGerekir } from './kurallar.ts';
+import { asilacakEksikler, gerekceGecerli, isTuru, kmBagsizUyarisiGerekir, onayBekliyor, onayGerekir, paketDenetimi, planYokUyarisiGerekir } from './kurallar.ts';
 import type { Pkg, Result } from './tipler.ts';
 
 // 3362-1: takip tablosundan toplu terminale gönderme. Her paket tek paketteki "Terminale gönder" kapılarından aynı sırayla geçer
@@ -17,39 +17,47 @@ export interface GonderimUyarisiSatiri { tur: GonderimUyariTuru; neden: string }
 export type GonderimHali =
   | { tur: 'engel'; neden: string }
   | { tur: 'bekliyor'; neden: string }
-  | { tur: 'terminal' | 'kalite'; uyarilar: GonderimUyarisiSatiri[] };
+  | { tur: 'terminal' | 'kalite'; uyarilar: GonderimUyarisiSatiri[]; eksik?: string[] };
 
 export const KM_BAGSIZ_NEDENI = 'Ölçüler Kalite Merkezi balonlarına bağlı değil: operatör numune gönderince numune Kalite Merkezi\'ne açılmaz, kalitenin listesinde görünmez. Resmi planı Kalite Merkezi\'nden alın.';
 export const PLAN_YOK_NEDENI = 'Kontrol planı olmayan iş yalnız onaylanırsa gider; onay kayda geçer.';
 
-export function gonderimHali(p: Pkg, tesis: Plant, kurallar: Pick<Policy, 'approval'>): GonderimHali {
-  if (paketDenetimi(p, tesis).some((x) => !x.ok && !x.soft)) {
+// 4212: "eksikle" ayarı açıkken yalnız aşılabilir eksikleri olan paket engel değildir; eksikleri hâlde taşınır, terminale gidecekse gerekçe ister.
+export function gonderimHali(p: Pkg, tesis: Plant, kurallar: Pick<Policy, 'approval' | 'eksikle'>): GonderimHali {
+  const v = paketDenetimi(p, tesis);
+  const asilacak = kurallar.eksikle === true ? asilacakEksikler(v) : null;
+  if (asilacak === null && v.some((x) => !x.ok && !x.soft)) {
     const rota = rotaEksigi(p);
     return { tur: 'engel', neden: istasyonsuzMu(p) ? ISTASYONSUZ_GONDERIM : rota ?? 'Paket eksik: Bilgiler, Kontrol planı ya da Adımlar sekmesine bakın.' };
   }
+  const eksik = asilacak === null ? {} : { eksik: asilacak };
   const uyarilar: GonderimUyarisiSatiri[] = planYokUyarisiGerekir(p) ? [{ tur: 'planYok', neden: PLAN_YOK_NEDENI }] : [];
   if (kmBagsizUyarisiGerekir(p)) uyarilar.push({ tur: 'kmBagsiz', neden: KM_BAGSIZ_NEDENI });
   if (onayGerekir(p, kurallar)) {
     if (onayBekliyor(p)) return { tur: 'bekliyor', neden: 'Kalite onayı bekleniyor.' };
-    return { tur: 'kalite', uyarilar };
+    return { tur: 'kalite', uyarilar, ...eksik };
   }
   const plan = gonderimUyarisi(p);
   if (plan) uyarilar.push({ tur: 'planDisi', neden: `${plan.neden} İşaretlenmezse gönderilmez.` });
-  return { tur: 'terminal', uyarilar };
+  return { tur: 'terminal', uyarilar, ...eksik };
 }
+// Terminale eksikle gidecek iş gerekçe ister; kaliteye gidecek iş gerekçeyi terminale gönderilirken verir.
+export const gerekceIster = (h: GonderimHali): boolean => h.tur === 'terminal' && (h.eksik?.length ?? 0) > 0;
 
 // Uyarı kutusunun anahtarı paket ve uyarı türüdür: aynı paketin iki uyarısı ayrı onaylanır.
 export const uyariAnahtari = (id: string, tur: GonderimUyariTuru): string => `${id}:${tur}`;
 // Paket ancak bütün uyarıları işaretliyse gider; kaliteye gidecek iş hiçbir kutuyla doğrudan terminale geçmez (Risk K1).
-export function gidecekMi(id: string, h: GonderimHali, onaylar: ReadonlySet<string>): boolean {
+export function gidecekMi(id: string, h: GonderimHali, onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string> = new Map()): boolean {
   if (h.tur !== 'terminal' && h.tur !== 'kalite') return false;
+  if (gerekceIster(h) && !(onaylar.has(eksikAnahtari(id)) && gerekceGecerli(gerekceler.get(id) ?? ''))) return false;
   return h.uyarilar.every((u) => onaylar.has(uyariAnahtari(id, u.tur)));
 }
-export interface GonderimSayilari { terminal: number; kalite: number }
-export function gonderimSayilari(l: readonly { p: Pick<Pkg, 'id'>; h: GonderimHali }[], onaylar: ReadonlySet<string>): GonderimSayilari {
-  let terminal = 0, kalite = 0;
-  for (const { p, h } of l) if (gidecekMi(p.id, h, onaylar)) { if (h.tur === 'kalite') kalite++; else terminal++; }
-  return { terminal, kalite };
+export const eksikAnahtari = (id: string): string => `${id}:eksik`;
+export interface GonderimSayilari { terminal: number; kalite: number; eksikle?: number }
+export function gonderimSayilari(l: readonly { p: Pick<Pkg, 'id'>; h: GonderimHali }[], onaylar: ReadonlySet<string>, gerekceler: ReadonlyMap<string, string> = new Map()): GonderimSayilari {
+  let terminal = 0, kalite = 0, eksikle = 0;
+  for (const { p, h } of l) if (gidecekMi(p.id, h, onaylar, gerekceler)) { if (h.tur === 'kalite') kalite++; else { terminal++; if (gerekceIster(h)) eksikle++; } }
+  return { terminal, kalite, ...(eksikle ? { eksikle } : {}) };
 }
 export function gonderDugmesi(s: GonderimSayilari): string {
   const t = s.terminal ? `${String(s.terminal)} işi gönder` : '';

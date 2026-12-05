@@ -150,7 +150,8 @@ export async function hataliKarariVer(
   if (istasyonId == null) throw cakisma(ISTASYONSUZ_ADIM);
   const an = await s.anAl(db);
   const kisiId = kullanici.id;
-  const sayim = { emirId: hedef.id, kisiId, istasyonId, adet: kayit.adet, duzeltme: false, an, refakatPartisiId: null, isEmriId: kalite.id };
+  // 4219 D3: karar Kalite Merkezi'nde kişinin girdiğidir: sayım 'elle' kaynaklıdır.
+  const sayim = { emirId: hedef.id, kisiId, istasyonId, adet: kayit.adet, duzeltme: false, an, refakatPartisiId: null, isEmriId: kalite.id, kaynak: 'elle' as const };
   await s.isEmriBaslat(db, kalite.id, an);
   let uyari: string | null = null;
   if (saglamGecer) {

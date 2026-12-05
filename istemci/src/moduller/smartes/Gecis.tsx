@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { GecisCevabi, GecisDegistirCevabi, GecisDegistirGovdesi, HareketYenidenDeneCevabi, SmartesUretimKaynagi } from '#paylasilan/sozlesme/smartes.ts';
 import { Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -21,6 +22,17 @@ const HAREKET_ADI: Record<string, string> = {
 };
 const anahtar = (s: Satir): string => (s.tur === 'istasyon' ? `i${s.istasyon.istasyonId}` : `m${s.makine.id}`);
 const saat = (z: string): string => zamanMetni(z);
+
+// 4219 D1: sayımı gerçekte kim yazar. "SmartES: sayım aktarımı" kapalıyken SmartES seçili makinede de sayım terminaldedir
+// (sunucu terminali engellemez, SmartES aktarmaz).
+export const sayimSahibi = (etkin: SmartesUretimKaynagi, aktarimAcik: boolean): { kaynak: SmartesUretimKaynagi; aktarimKapali: boolean } => ({
+  kaynak: aktarimAcik ? etkin : 'terminal', aktarimKapali: etkin === 'smartes' && !aktarimAcik,
+});
+
+function SahipHucresi({ etkin, aktarimAcik }: { etkin: SmartesUretimKaynagi; aktarimAcik: boolean }) {
+  const s = sayimSahibi(etkin, aktarimAcik);
+  return <span className="tc-gecis-kaynak"><KaynakRozeti kaynak={s.kaynak} />{s.aktarimKapali && <span className="tc-sm-not">aktarım kapalı</span>}</span>;
+}
 
 function KaynakRozeti({ kaynak }: { kaynak: SmartesUretimKaynagi }) {
   return <Rozet ton={kaynak === 'smartes' ? 'bilgi' : 'pasif'}>{KAYNAK_ADI[kaynak]}</Rozet>;
@@ -116,6 +128,14 @@ export function Gecis() {
       )),
       csv: (s) => KAYNAK_ADI[s.tur === 'istasyon' ? s.istasyon.kaynak : s.makine.etkin],
     },
+    {
+      anahtar: 'sahip', baslik: 'Etkin sayım sahibi', kartta: true, kartTamSatir: true,
+      hucre: (s) => <SahipHucresi etkin={s.tur === 'istasyon' ? s.istasyon.kaynak : s.makine.etkin} aktarimAcik={veri.data?.aktarimAcik ?? false} />,
+      csv: (s) => {
+        const k = sayimSahibi(s.tur === 'istasyon' ? s.istasyon.kaynak : s.makine.etkin, veri.data?.aktarimAcik ?? false);
+        return `${KAYNAK_ADI[k.kaynak]}${k.aktarimKapali ? ' (aktarım kapalı)' : ''}`;
+      },
+    },
     { anahtar: 'gecerli', baslik: 'Geçerli', kirilmaz: true, hucre: (s) => zamanMetni(s.tur === 'istasyon' ? s.istasyon.gecerlilik : s.makine.gecerlilik) },
     {
       anahtar: 'hareket', baslik: 'Son hareket',
@@ -160,7 +180,16 @@ export function Gecis() {
           {veri.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(veri.error, 'Geçiş tablosu alınamadı')} yenile={() => { void veri.refetch(); }} />}
           {d && (
             <>
-              {!d.aktarimAcik && <p className="tc-sga-bant" role="note">“SmartES: sayım aktarımı” ayarı kapalı: kaynak seçimi kaydedilir ama SmartES’ten hiçbir şey aktarılmaz, terminal düğmeleri açık kalır.</p>}
+              {!d.aktarimAcik && (
+                <p className="tc-sga-bant" role="note">
+                  {/* Bant esnek satırdır: metin ve bağlantı tek çocukta durur, bağlantı metnin altında tam genişlikte kırılır. */}
+                  <span>
+                    “SmartES: sayım aktarımı” ayarı kapalı: kaynak seçimi kaydedilir ama SmartES’ten hiçbir şey aktarılmaz, terminal düğmeleri açık kalır;
+                    etkin sayım sahibi her makinede Terminal’dir. Ayar kendiliğinden açılmaz.
+                    {yazabilir && <><br /><Link className="tc-sg-baglanti" to="/ayarlar?sekme=baglanti">Aktarımı aç (Sistem Ayarları › Bağlantılar › SmartES)</Link></>}
+                  </span>
+                </p>
+              )}
               <ul className="tc-gecis-ozet">
                 <li><span className="tc-sm-not">SmartES’ten üreten makine</span><strong>{d.smartesMakine}</strong></li>
                 <li>

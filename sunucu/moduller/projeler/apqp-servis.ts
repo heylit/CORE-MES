@@ -1,17 +1,17 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, onayGerekli, yetkiYok } from '#cekirdek/hata.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
-import type { ApqpCevabi, KapiKarariVerisi, KapiSarti, OgeVerisi, PswDurumu, SartKomutuCevabi, SartlarimCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import type { ApqpCevabi, KapiKarariVerisi, KapiSarti, KunyeVerisi, OgeVerisi, Teslimat, PswDurumu, SartKomutuCevabi, SartlarimCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { PPAP_OGE_SAYISI } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import {
-  ACIK_SART_ONAY, APQP_VAR, APQP_YOK, GEC_ACIK_TESLIMAT, PROJE_YOK, SART_YOK, SORUMLU_ETKIN_DEGIL, acikTeslimatlar, gecilenFaz, kapiKarariReddi,
+  ACIK_SART_ONAY, APQP_VAR, APQP_YOK, GEC_ACIK_TESLIMAT, ekipReddi, PROJE_YOK, SART_YOK, SORUMLU_ETKIN_DEGIL, acikTeslimatlar, gecilenFaz, kapiKarariReddi,
   kapiYenidenAcmaReddi, oncekiAcikSartlar, sartDurumReddi, sartYetkilisiMi, teslimatlar,
 } from './kurallar.ts';
-import type { GecerliKapi, ParcaHalkasi, TeslimatSonucu } from './kurallar.ts';
-import { projeKilitle, projeSiparisKalemleri } from './servis.ts';
+import type { GecerliKapi, ParcaHalkasi, SatirGorevi, TeslimatSonucu } from './kurallar.ts';
+import { projeKilitle, projeSiparisKalemleri, rolAdlari } from './servis.ts';
 import * as sorgular from './sorgular.ts';
-import type { KapiSartiSatiri, KapiSatiri } from './sorgular.ts';
+import type { GorevSatiri, KapiSartiSatiri, KapiSatiri } from './sorgular.ts';
 
 // 3845 dilim 2: parçanın proses halkaları Proses'ten okunur; bağ kablolamadadır (projeler -> proses -> üretim emirleri -> projeler
 // döngüsü olmasın diye). Bağ yoksa teslimatların kaynaklı olanları bilinmez (null) gösterilir.
@@ -29,6 +29,18 @@ export const apqpParcaCozucusuKaydet = (c: ApqpParcaCozucusu | null): void => { 
 export type ApqpPpapCozucusu = (db: Db, malzemeNo: number) => Promise<{ id: number; revizyon: string | null; pswDurumu: PswDurumu } | null>;
 let ppapCozucusu: ApqpPpapCozucusu | null = null;
 export const apqpPpapCozucusuKaydet = (c: ApqpPpapCozucusu | null): void => { ppapCozucusu = c; };
+
+// 4205 D5: satırın otomatik kanıtı: parçanın kaynak modüldeki son yayını (revizyon, gün). Bağ kablolamada; bağ yoksa bilinmez (null).
+// Kanıt yalnız gösterilir; satırın durumunu değiştirmez (durum elle, görev ya da kaynak halkadan gelir).
+export interface ApqpYayin { revizyon: string; tarih: string }
+export type ApqpKanitCozucusu = (db: Db, malzemeNo: number) => Promise<ApqpYayin | null>;
+const kanitCozuculeri = new Map<string, ApqpKanitCozucusu>();
+const kanitKaydet = (anahtar: string) => (c: ApqpKanitCozucusu | null): void => {
+  if (c === null) kanitCozuculeri.delete(anahtar); else kanitCozuculeri.set(anahtar, c);
+};
+// Otomatik kanıtı Proses'ten gelen satırlar: proses.oku olmayan kanıtı görmez (prosesAyrintisiniGizle).
+const PROSES_KANITLARI: ReadonlySet<string> = new Set(['ppap-6']);
+export const apqpPfmeaCozucusuKaydet = kanitKaydet('ppap-6');
 
 async function parcaDosyalari(db: Db, projeId: number): Promise<{ siparisli: boolean; dosyalar: ApqpParcaDosyasi[] | null }> {
   const k = await projeSiparisKalemleri(db, projeId);
@@ -52,8 +64,9 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
   }
   const { parcalar, teslimat } = await teslimatOku(db, projeId, a.psw_durumu);
   const [kapilar, sartlar, ogeler] = [await sorgular.kapilar(db, projeId), await sorgular.kapiSartlari(db, projeId), await sorgular.ppapOgeleri(db, projeId)];
+  const ekip = await sorgular.apqpEkibi(db, projeId);
   const adlar = await kisiAdlari(db, [
-    a.acan_id, ...kapilar.flatMap((k) => [k.karar_veren_id, ...(k.yeniden_acan_id === null ? [] : [k.yeniden_acan_id])]),
+    a.acan_id, ...ekip.map((u) => u.kisi_id), ...kapilar.flatMap((k) => [k.karar_veren_id, ...(k.yeniden_acan_id === null ? [] : [k.yeniden_acan_id])]),
     ...sartlar.flatMap((s) => [s.sorumlu_id, ...(s.kapatan_id === null ? [] : [s.kapatan_id])]), ...ogeler.map((o) => o.guncelleyen_id),
   ]);
   const ad = (id: number | null): string | null => (id === null ? null : adlar.get(id) ?? null);
@@ -61,7 +74,8 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
   return {
     apqp: {
       seviye: a.seviye, durdu: a.durdu, pswDurumu: a.psw_durumu as PswDurumu | null, gecilenFaz: gecilenFaz(gecerliKapilar(kapilar)),
-      acanAd: ad(a.acan_id), acilis: a.acilis, surum: a.surum,
+      acanAd: ad(a.acan_id), acilis: a.acilis, sopTarihi: a.sop_tarihi, ppapSunumTarihi: a.ppap_sunum_tarihi,
+      ekip: ekip.map((u) => ({ alan: u.alan, kisiId: u.kisi_id, kisiAd: ad(u.kisi_id), lider: u.lider })), surum: a.surum,
     },
     kapilar: kapilar.map((k) => ({
       id: k.id, faz: k.faz, karar: k.karar, aciklama: k.aciklama, kararVerenAd: ad(k.karar_veren_id), kararAn: k.karar_an,
@@ -87,8 +101,25 @@ const sartGorunumu = (s: KapiSartiSatiri, ad: (id: number | null) => string | nu
   durum: s.durum, kapatanAd: ad(s.kapatan_id), kapanisAn: s.kapanis_an, kapanisAciklama: s.kapanis_aciklama,
 });
 
-async function teslimatOku(db: Db, projeId: number, psw: string | null): Promise<{ parcalar: ApqpCevabi['parcalar']; teslimat: TeslimatSonucu[] }> {
+const kontrolVar = (g: GorevSatiri): boolean => g.kontrol_kisi_id !== null || g.kontrol_rol_id !== null;
+const satirGorevi = (g: GorevSatiri): SatirGorevi => ({ durum: g.durum, onaylandi: g.onaylandi, kontrolVar: kontrolVar(g), belgeVar: g.kanit_no !== null });
+
+// 4205 D2: satıra bağlı görevin özeti; yapan kişi yoksa rolün adı.
+async function gorevOzetleri(db: Db, gorevler: readonly GorevSatiri[]): Promise<Map<string, Teslimat['gorev']>> {
+  if (gorevler.length === 0) return new Map();
+  const kisiler = await kisiAdlari(db, gorevler.flatMap((g) => (g.sorumlu_kisi_id === null ? [] : [g.sorumlu_kisi_id])));
+  const roller = gorevler.some((g) => g.sorumlu_kisi_id === null && g.yapan_rol_id !== null) ? await rolAdlari(db) : new Map<number, string>();
+  return new Map(gorevler.flatMap((g) => (g.apqp_teslimat === null ? [] : [[g.apqp_teslimat, {
+    id: g.id, ad: g.ad, durum: g.durum as NonNullable<Teslimat['gorev']>['durum'], onaylandi: g.onaylandi,
+    yapanAd: (g.sorumlu_kisi_id === null ? null : kisiler.get(g.sorumlu_kisi_id)) ?? (g.yapan_rol_id === null ? null : roller.get(g.yapan_rol_id)) ?? null,
+    planBitis: g.plan_bitis, gercekBitis: g.gercek_bitis, ilerleme: g.ilerleme, kanitNo: g.kanit_no, kanitRev: g.kanit_rev, riskNotu: g.risk_notu,
+  }] as const])));
+}
+
+async function teslimatOku(db: Db, projeId: number, psw: string | null): Promise<{ parcalar: ApqpCevabi['parcalar']; teslimat: Teslimat[] }> {
   const { siparisli, dosyalar } = await parcaDosyalari(db, projeId);
+  const gorevler = await sorgular.apqpGorevleri(db, projeId);
+  const ozetler = await gorevOzetleri(db, gorevler);
   const elle = new Map((await sorgular.ppapOgeleri(db, projeId)).map((o) => [o.oge, o.durum]));
   const parcalar: ApqpCevabi['parcalar'] = [];
   for (const d of dosyalar ?? []) {
@@ -97,9 +128,21 @@ async function teslimatOku(db: Db, projeId: number, psw: string | null): Promise
       ppap: ppapCozucusu === null ? null : { dosya: await ppapCozucusu(db, d.malzeme.no) },
     });
   }
+  const otomatik = new Map<string, Teslimat['otomatikKanit']>();
+  for (const [anahtar, cozucu] of kanitCozuculeri) {
+    const liste: NonNullable<Teslimat['otomatikKanit']> = [];
+    for (const d of dosyalar ?? []) {
+      const y = await cozucu(db, d.malzeme.no);
+      if (y !== null) liste.push({ parcaKodu: d.malzeme.kod, ...y });
+    }
+    otomatik.set(anahtar, dosyalar === null ? null : liste);
+  }
   return {
     parcalar,
-    teslimat: teslimatlar({ siparisli, psw, parcaHalkalari: dosyalar === null ? null : dosyalar.map((d) => d.halkalar), elle }),
+    teslimat: teslimatlar({
+      siparisli, psw, parcaHalkalari: dosyalar === null ? null : dosyalar.map((d) => d.halkalar), elle,
+      gorevler: new Map(gorevler.flatMap((g) => (g.apqp_teslimat === null ? [] : [[g.apqp_teslimat, satirGorevi(g)] as const]))),
+    }).map((t: TeslimatSonucu): Teslimat => ({ ...t, gorev: ozetler.get(t.anahtar) ?? null, otomatikKanit: otomatik.get(t.anahtar) ?? null })),
   };
 }
 
@@ -144,6 +187,19 @@ export async function pswYaz(db: Db, kisiId: number, projeId: number, g: { durum
 export async function ppapOgeYaz(db: Db, kisiId: number, projeId: number, oge: number, g: OgeVerisi): Promise<ApqpCevabi> {
   await surumIlerlet(db, kisiId, projeId, g.surum);
   await sorgular.ppapOgeYaz(db, projeId, oge, g, kisiId);
+  return apqpOku(db, projeId);
+}
+
+// 4205 D1: künye (SOP, PPAP sunum tarihi, CFT) baştan yazılır; kapı ve durdurma künyeyi kilitlemez.
+export async function kunyeYaz(db: Db, kisiId: number, projeId: number, g: KunyeVerisi): Promise<ApqpCevabi> {
+  await surumIlerlet(db, kisiId, projeId, g.surum);
+  const eski = new Set((await sorgular.apqpEkibi(db, projeId)).map((u) => u.kisi_id));
+  const yeniKisiVar = g.ekip.some((u) => !eski.has(u.kisiId));
+  const etkin = yeniKisiVar ? new Set((await kisiSecenekleri(db)).map((k) => k.id)) : new Set<number>();
+  const ret = ekipReddi(g.ekip, eski, etkin);
+  if (ret !== null) throw dogrulama(ret, 'ekip');
+  await sorgular.kunyeTarihleriYaz(db, projeId, g.sopTarihi, g.ppapSunumTarihi);
+  await sorgular.apqpEkibiYaz(db, projeId, g.ekip);
   return apqpOku(db, projeId);
 }
 
@@ -228,6 +284,9 @@ export function prosesAyrintisiniGizle(c: ApqpCevabi, prosesGorur: boolean): Apq
   return {
     ...c,
     parcalar: c.parcalar.map((p) => ({ ...p, parcaRevizyonu: null, rotaRevizyonu: null })),
-    teslimatlar: c.teslimatlar.map((t) => (t.kaynak === 'proses' ? { ...t, ozet: null, yol: null, yolAdi: null } : t)),
+    teslimatlar: c.teslimatlar.map((t) => {
+      const u = PROSES_KANITLARI.has(t.anahtar) ? { ...t, otomatikKanit: null } : t;
+      return u.kaynak === 'proses' ? { ...u, ozet: null, yol: null, yolAdi: null } : u;
+    }),
   };
 }

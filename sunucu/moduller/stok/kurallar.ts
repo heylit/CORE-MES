@@ -1534,6 +1534,13 @@ export function baslatmaKartiEngeli(g: {
   return g.kart.uretimEmriId === g.uretimEmriId || g.yakinEmirler.includes(g.kart.uretimEmriId) ? null : BASLATMA_KARTI_BASKA;
 }
 
+// Karar 110 b, 4213 B10: başlatmada eksik girdi uyarısı. İstek açılmayan eksik (Çalışma kurallarında otomatik istek kapalı) için
+// elle istenmesi söylenir; sayım kuralı (3340) her durumda aynıdır.
+export function baslatmaEksikUyarisi(adlar: readonly string[], istekAcilmayanVar: boolean): string {
+  const ek = istekAcilmayanVar ? ' Otomatik istek kapalı; gerekirse "Malzeme iste" ile isteyin.' : '';
+  return `Malzeme eksik: ${adlar.join(', ')}. İş başladı; malzeme istasyona gelmeden sayım yazılmaz.${ek}`;
+}
+
 export const KARTSIZ_TESLIM = 'Lot etiketiyle emre teslim edilmez. Malzemeyi sepete alın, "Refakat kartına dönüştür" deyin ve kartla teslim edin.';
 export const KARTSIZ_ALMA = 'Bu lotun bu emre refakat kartı yok; depo kartı açsın.';
 // Emre giden malzeme kartla gider (615-2 a, 633 b, 3337): tek kural, iki soru.

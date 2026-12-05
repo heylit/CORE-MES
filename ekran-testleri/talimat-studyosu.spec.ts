@@ -37,7 +37,9 @@ async function studyoyuAc(page: Page, ac: (yol: string) => Promise<void>) {
   // Adıma tıklamak adımın panelini açar; talimat Belgeler sekmesindedir.
   await kutu.click();
   await sema.getByRole('tab', { name: /^Belgeler/ }).click();
-  await sema.getByRole('button', { name: '3B adım stüdyosu' }).click();
+  // 4210 A: stüdyo 3D Atölyesi > Talimat'ta açılır; Reçete ve Rota'da yalnız bağlantı vardır (adımın OP'si adresle gider).
+  await sema.getByRole('link', { name: "3D Atölyesi'nde aç" }).click();
+  await expect(page).toHaveURL(/\/geometri\/talimat\?urun=\d+&op=10/);
   const pencere = page.getByRole('dialog');
   await expect(pencere.getByRole('tablist', { name: 'Stüdyo bölümleri' })).toBeVisible({ timeout: 15_000 });
   return pencere;
