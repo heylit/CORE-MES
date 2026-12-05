@@ -90,7 +90,7 @@ const sartGorunumu = (s: KapiSartiSatiri, ad: (id: number | null) => string | nu
 });
 
 const kontrolVar = (g: GorevSatiri): boolean => g.kontrol_kisi_id !== null || g.kontrol_rol_id !== null;
-const satirGorevi = (g: GorevSatiri): SatirGorevi => ({ durum: g.durum, onaylandi: g.onaylandi, kontrolVar: kontrolVar(g) });
+const satirGorevi = (g: GorevSatiri): SatirGorevi => ({ durum: g.durum, onaylandi: g.onaylandi, kontrolVar: kontrolVar(g), belgeVar: g.kanit_no !== null });
 
 // 4205 D2: satıra bağlı görevin özeti; yapan kişi yoksa rolün adı.
 async function gorevOzetleri(db: Db, gorevler: readonly GorevSatiri[]): Promise<Map<string, Teslimat['gorev']>> {

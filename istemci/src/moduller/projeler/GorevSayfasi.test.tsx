@@ -199,6 +199,19 @@ describe('4205 D2 APQP belgesi', () => {
     });
   });
 
+  it('4205 D3: APQP görevi belge no yazılmadan bitmez: Bitti kapalı ve nedeni yazar; belgeliyken açık', async () => {
+    sunucuKur(ayrinti(gorev({ apqpTeslimat: 'ppap-6', kanitNo: null })));
+    ac();
+    const bitti = await screen.findByRole('button', { name: 'Bitti, kontrole gönder' });
+    expect((bitti as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/bitirmeden önce APQP belgesinin numarasını yaz/)).toBeTruthy();
+    cleanup();
+    sunucuKur(ayrinti(gorev({ apqpTeslimat: 'ppap-6', kanitNo: 'ORN-BLG-1' })));
+    ac();
+    expect(((await screen.findByRole('button', { name: 'Bitti, kontrole gönder' })) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(/APQP belgesinin numarasını yaz/)).toBeNull();
+  });
+
   it('içerik izni yoksa belge yalnız okunur; APQP bağı olmayan görevde belge alanı yok', async () => {
     sunucuKur(ayrinti(gorev({ apqpTeslimat: 'ppap-6', kanitNo: 'ORN-BLG-1', kanitRev: 'B', riskNotu: 'ORN- risk' }),
       { icerikIzinleri: { adimIsaretler: false, adimYazar: false, kanitEkler: false, notYazar: true } }));

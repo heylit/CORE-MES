@@ -125,6 +125,8 @@ export function GorevSayfasi() {
   const surum = { surum: g.surum };
   const acikAdimlar = adimlar.filter((x) => !x.yapildi);
   const kanitEksik = g.kanitZorunlu && kanitlar.length === 0;
+  // 4205 D3: APQP satırına bağlı görev belge numarası yazılmadan bitmez (sunucu da reddeder).
+  const belgeEksik = g.apqpTeslimat !== null && g.kanitNo === null;
   const iptalAcik = yazar && g.durum !== 'bitti' && g.durum !== 'iptal';
   const bitir = () => { if (acikAdimlar.length > 0) bittiSorYaz(true); else komut.mutate({ ad: 'bitir', govde: surum }); };
   const geriGonder = () => {
@@ -193,7 +195,7 @@ export function GorevSayfasi() {
           {izin.ustlenebilir && <Dugme tur="birincil" simge="user-plus" yukleniyor={komut.isPending} onClick={() => { komut.mutate({ ad: 'ustlen', govde: surum }); }}>Üstlen</Dugme>}
           {izin.baslayabilir && <Dugme simge="play" yukleniyor={komut.isPending} onClick={() => { komut.mutate({ ad: 'basla', govde: surum }); }}>Başla</Dugme>}
           {izin.bitirebilir && (
-            <Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} disabled={kanitEksik} onClick={bitir}>
+            <Dugme tur="birincil" simge="check" yukleniyor={komut.isPending} disabled={kanitEksik || belgeEksik} onClick={bitir}>
               {g.kontrolKisiAd !== null || g.kontrolRolAd !== null ? 'Bitti, kontrole gönder' : 'Bitti'}
             </Dugme>
           )}
@@ -205,6 +207,7 @@ export function GorevSayfasi() {
         </div>
       )}
       {izin.bitirebilir && kanitEksik && <p className="tc-prj-soluk" role="note">Bu görev kanıt ister: bitirmeden önce fotoğraf ya da PDF ekle.</p>}
+      {izin.bitirebilir && belgeEksik && <p className="tc-prj-soluk" role="note">Bu görev bir APQP satırını kapatır: bitirmeden önce APQP belgesinin numarasını yaz.</p>}
       {g.durum === 'kontrolde' && !izin.onaylayabilir && (
         <p className="tc-prj-soluk">Kontrol edenin onayını bekliyor. İşi yapan kendi işini onaylayamaz.</p>
       )}

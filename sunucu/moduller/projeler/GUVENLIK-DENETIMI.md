@@ -20,7 +20,7 @@
 | `POST /projeler/:id/kilometre-taslari` | `projeler.gorev-yaz` | PRJ-15 açık proje (kilitli okuma); tekrar korumalı | `PRJ-13 ...` | `PRJ-15 ...` |
 | `POST /projeler/kilometre-taslari/:tasId/guncelle` | `projeler.gorev-yaz` | sürüm; taban gövdede yok (tetikleyici `projeler_kilometre_tasi_taban_donuk`) | `PRJ-13 ...` | aynı test |
 | `POST /projeler/kilometre-taslari/:tasId/taban-yenile` | `projeler.gorev-yaz` | PRJ-13 gerekçe zorunlu, aynı tarih reddedilir, eski değer geçmişe; sürüm | `PRJ-13 ...` | aynı test |
-| `POST /projeler/:id/gorevler` | `projeler.gorev-yaz` | PRJ-12, PRJ-15; kilometre taşı ve önceki görev aynı projeden (bileşik yabancı anahtar); tekrar korumalı | `PRJ-12 ...`, `tekrar koruması: ...` | `PRJ-12 ...`, `PRJ-15 ...` |
+| `POST /projeler/:id/gorevler` | `projeler.gorev-yaz` | PRJ-12, PRJ-15; kilometre taşı ve önceki görev aynı projeden (bileşik yabancı anahtar); 4205 D3 isteğe bağlı APQP satırı: bilinen satır ve APQP'si açık proje (400), satırın ikinci etkin görevi 409 (`projeler_gorev_apqp_tekil`); tekrar korumalı | `PRJ-12 ...`, `PRJ-46 ...`, `tekrar koruması: ...` | `PRJ-12 ...`, `PRJ-15 ...`, `PRJ-46 ...` (satın alma 403) |
 | `POST /projeler/gorevler/:gorevId/guncelle` | `projeler.gorev-yaz` | PRJ-12 (bitti: gerçek bitiş ve %100; önceki zinciri döngüsüz), PRJ-15, sürüm | `PRJ-12 ...` | aynı test (409, 422) |
 
 Bütçe alanı (PRJ-09) bütün okuma ve yazma uçlarında alan düzeyinde `finans.maliyet-oku` ile denetlenir: işlemi olmayana alan hiç gitmez, gövdesindeki bütçe yok sayılır, var olan değer kalır (`PRJ-09 bütçe gizliliği: ...`). `disari.ts` `projeGetir` bütçeyi de verir ve yetki denetlemez; tutarı gösteren çağıran uç `finans.maliyet-oku` ister.

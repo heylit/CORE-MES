@@ -306,6 +306,7 @@ const gorevPlanAlanlari = {
   // 3458: kanıtı zorunlu görev kanıtsız bitmez. Verilmezse eklemede kapalı, düzenlemede olduğu gibi kalır.
   kanitZorunlu: z.boolean().optional(),
 };
+const APQP_TESLIMAT_ANAHTARI = z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Bilinmeyen APQP satırı.');
 const planSirasi = (g: { planBaslangic: string; planBitis: string }) => g.planBitis >= g.planBaslangic;
 const PLAN_SIRASI = { message: 'Plan bitişi başlangıçtan önce olamaz.', path: ['planBitis'] };
 // 4141: kabul süresi 1-30 gün; boş süre yok demektir.
@@ -323,7 +324,9 @@ const tekYapan = (g: { sorumluKisiId: number | null; yapanRolId: number | null }
 const tekKontrol = (g: Kontrol) => g.kontrolKisiId === null || g.kontrolRolId === null;
 const tekYedek = (g: Yedek) => g.yedekKontrolKisiId === null || g.yedekKontrolRolId === null;
 const yedekKontrollu = (g: Yedek) => (g.yedekKontrolKisiId === null && g.yedekKontrolRolId === null) || g.kontrolKisiId !== null || g.kontrolRolId !== null;
-export const gorevEkleGovdesi = z.object(gorevPlanAlanlari).refine(planSirasi, PLAN_SIRASI)
+// 4205 D3: APQP sekmesinden verilen görev satıra bağlı açılır; sonradan düzenlemede bağ değişmez.
+export const gorevEkleGovdesi = z.object({ ...gorevPlanAlanlari, apqpTeslimat: APQP_TESLIMAT_ANAHTARI.nullish().transform((v) => v ?? null) })
+  .refine(planSirasi, PLAN_SIRASI)
   .refine(tekYapan, TEK_YAPAN).refine(tekKontrol, TEK_KONTROL).refine(tekYedek, TEK_YEDEK).refine(yedekKontrollu, YEDEK_KONTROLLU);
 export const gorevGuncelleGovdesi = z
   .object({
@@ -532,7 +535,7 @@ export const sablonKalemiGovdesi = z.object({
   emirTurleri: z.array(z.enum(EMIR_TURLERI)).max(EMIR_TURLERI.length).default([]),
   operasyonTipleri: z.array(z.number().int().positive()).max(50).default([]),
   // 4205 D2: kalemden açılan görev bu APQP takip satırına bağlanır (teslimat anahtarı; bilinen anahtar sunucuda denetlenir).
-  apqpTeslimat: z.string().regex(/^[a-z][a-z0-9-]{0,39}$/, 'Bilinmeyen APQP satırı.').nullish().transform((v) => v ?? null),
+  apqpTeslimat: APQP_TESLIMAT_ANAHTARI.nullish().transform((v) => v ?? null),
 })
   // 4205 a: kalem ya hazırlık maddesine ya APQP satırına bağlanır, ikisine birden değil.
   .refine((k) => k.apqpTeslimat === null || k.hazirlikMaddesi === null, { message: 'Kalem ya hazırlık maddesine ya APQP satırına bağlanır.', path: ['apqpTeslimat'] })

@@ -390,6 +390,10 @@ export function adimIlerlemesi(toplam: number, yapilan: number, elle: number): n
 
 // Bitirme kanıt ister mi: zorunlu görevde en az bir kanıt bağlı olmalı (görev kilitliyken sayılır).
 export const kanitReddi = (zorunlu: boolean, kanitSayisi: number): string | null => (zorunlu && kanitSayisi === 0 ? KANIT_GEREKLI : null);
+// 4205 D3 (KURGU 7.2, Risk D2-1): APQP satırına bağlı görev belge numarası yazılmadan bitmez; satır belgesiz kapanmaz.
+export const APQP_BELGE_GEREKLI = 'APQP belgesinin numarası yazılmadan görev bitmez.';
+export const apqpBelgeReddi = (g: { apqp_teslimat: string | null; kanit_no: string | null }): string | null =>
+  (g.apqp_teslimat !== null && g.kanit_no === null ? APQP_BELGE_GEREKLI : null);
 
 // 3611: hazırlık kaleminin bir emirde nereye görev açacağı. İş emri düzeyindeki madde, kalemin kendi adımı yoksa ve iş emri sayısı adım
 // sınırını aşmıyorsa emir başına TEK görev olur ve iş emirleri onun adımıdır; aksi hâlde (adımlı kalem, çok iş emri) eski biçim sürer:
@@ -552,8 +556,9 @@ export const APQP_BAGSIZ = 'Görev bir APQP satırına bağlı değil.';
 export const apqpTeslimatBilinir = (anahtar: string): boolean => TESLIMAT_TANIMLARI.some((t) => t.anahtar === anahtar);
 
 // Satıra bağlı görevin durumu: bitti ve (kontrolsüz ya da onaylı) ise iş bitmiştir; yoksa sürüyor.
-export interface SatirGorevi { durum: string; onaylandi: boolean; kontrolVar: boolean }
-export const satirGoreviBitti = (g: SatirGorevi): boolean => g.durum === 'bitti' && (g.onaylandi || !g.kontrolVar);
+// 4205 D3 (Risk D2-1): satırı görev kapatır yalnız iş bitip (kontrol varsa onaylanıp) belge no yazılmışsa; belgesiz biten görev satırı açık bırakır.
+export interface SatirGorevi { durum: string; onaylandi: boolean; kontrolVar: boolean; belgeVar: boolean }
+export const satirGoreviBitti = (g: SatirGorevi): boolean => g.durum === 'bitti' && (g.onaylandi || !g.kontrolVar) && g.belgeVar;
 
 export interface TeslimatGirdisi {
   siparisli: boolean;
@@ -602,7 +607,7 @@ export function teslimatlar(g: TeslimatGirdisi): TeslimatSonucu[] {
   });
 }
 
-// 4205 D2: elle kapanan satırda elle işaret yoksa durum görevden gelir: bitmiş (onaylı) görev tamam, süren görev bekliyor.
+// 4205 D2: elle kapanan satırda elle işaret yoksa durum görevden gelir: bitmiş (onaylı, belgeli) görev tamam, gerisi bekliyor.
 // Kaynaklı satır (proses, proje, PSW) görevden dolmaz: görev bitse de kaynak tamam değilse satır tamam olmaz (PRJ-35).
 const gorevdenDurum = (g: SatirGorevi | undefined): TeslimatDurumu | null => (g === undefined ? null : satirGoreviBitti(g) ? 'tamam' : 'bekliyor');
 

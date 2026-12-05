@@ -1,6 +1,6 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { ApqpCevabi, PpapOgeDurumu, PswDurumu, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
@@ -17,6 +17,7 @@ import { SartSatiri } from './SartSatiri.tsx';
 import { KapiPenceresi, KapiYenidenAc, useApqpKomutu } from './KapiPenceresi.tsx';
 import { bugun, tarihMetni } from './gosterim.ts';
 import { useIslemVar } from './komut.ts';
+import { GorevFormu } from './ProjeGorevleri.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 
 export function useApqp(projeId: number, etkin = true) {
@@ -169,8 +170,34 @@ function PswSecimi({ projeId, apqp, acik }: { projeId: number; apqp: ApqpCevabi;
   );
 }
 
+// 4205 D3: görevi olmayan satırdan görev verilir (proje görevi ekleme yetkisiyle); pencere proje yönetimindeki görev formudur.
+// Hedef önerisi PPAP sunumu, yoksa SOP (VARSAYIM; fazdan geriye gün dayanağı D4'te).
+function GorevVer({ projeId, kayit, t, kapat }: { projeId: number; kayit: NonNullable<ApqpCevabi['apqp']>; t: Teslimat; kapat: () => void }) {
+  const yonetim = useQuery({
+    queryKey: anahtarlar.yonetim(projeId),
+    queryFn: () => api.get<ProjeYonetimiCevabi>(`/projeler/${String(projeId)}/yonetim`),
+  });
+  if (!yonetim.data) {
+    return (
+      <Pencere acik kapat={kapat} baslik={`Görev ver: ${t.ad}`}>
+        {yonetim.isError
+          ? <DurumKutusu durum="hata" mesaj={hataIletisi(yonetim.error, 'Görevler alınamadı')} yenile={() => { void yonetim.refetch(); }} />
+          : <DurumKutusu durum="yukleniyor" />}
+      </Pencere>
+    );
+  }
+  return (
+    <GorevFormu projeId={projeId} yonetim={yonetim.data} gorev={null} kapat={kapat}
+      apqp={{ teslimat: t.anahtar, ad: t.ad, faz: t.faz, hedef: kayit.ppapSunumTarihi ?? kayit.sopTarihi ?? '' }} />
+  );
+}
+
 export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: ApqpCevabi; acik: boolean }) {
   const yazar = useIslemVar(APQP_YAZ);
+  const gorevVerir = useIslemVar('projeler.gorev-yaz');
+  const dagitir = useIslemVar('projeler.hazirlik-dagit');
+  const yonlendir = useNavigate();
+  const [verilen, verYaz] = useState<Teslimat | null>(null);
   const kapici = useIslemVar(APQP_KAPI);
   const benimId = useOturum().data?.id ?? null;
   const gun = bugun();
@@ -216,6 +243,9 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
       anahtar: 'eylem', baslik: '', hucre: (t) => (
         <span className="tc-prj-eylemler tc-prj-apqp-eylem">
           {t.gorev !== null && <Link to={`/proje-gorevlerim/${String(t.gorev.id)}`}>Görevi aç</Link>}
+          {t.gorev === null && gorevVerir && acik && t.durum !== 'tamam' && t.durum !== 'gerekmez' && (
+            <Dugme simge="plus" aria-label={`${t.ad}: görev ver`} onClick={() => { verYaz(t); }}>Görev ver</Dugme>
+          )}
           {t.yol !== null && t.yolAdi !== null && <Link to={t.yol}>{t.yolAdi}</Link>}
           {yazar && t.ppapOge !== null && t.kaynak !== 'psw' && <OgeSecimi projeId={projeId} apqp={apqp} t={t} acik={acik} />}
         </span>
@@ -257,7 +287,8 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
         </span>
       </div>
 
-      <Kart baslik={`Faz ${String(faz)}: ${FAZ_ADLARI[faz - 1] ?? ''}`} simge="list">
+      <Kart baslik={`Faz ${String(faz)}: ${FAZ_ADLARI[faz - 1] ?? ''}`} simge="list"
+        sag={dagitir && acik ? <Dugme simge="users" onClick={() => { void yonlendir(`/projeler/${String(projeId)}/gorev-dagit`); }}>Şablondan kur</Dugme> : undefined}>
         {fazTeslimatlari.length > 0 && (
           <p className="tc-prj-apqp-isiklar" aria-label="Faz ışıkları">
             {(['kirmizi', 'sari', 'yesil', 'baslamadi', 'na'] as const).filter((i) => (isiklar[i] ?? 0) > 0)
@@ -297,6 +328,7 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
           )}
       </Kart>
 
+      {verilen !== null && <GorevVer projeId={projeId} kayit={kayit} t={verilen} kapat={() => { verYaz(null); }} />}
       {pencere === 'karar' && <KapiPenceresi projeId={projeId} apqp={apqp} faz={faz} kapat={() => { pencereYaz(null); }} />}
       {pencere === 'yeniden' && <KapiYenidenAc projeId={projeId} apqp={apqp} faz={faz} kapat={() => { pencereYaz(null); }} />}
     </div>

@@ -654,6 +654,8 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
         const r = await gonder(planlama, `/projeler/gorevler/${id}/${ad}`, { surum: a.json<GorevAyrintisiCevabi>().gorev.surum });
         assert.equal(r.statusCode, 200, r.body);
       };
+      // 4205 D3: APQP görevi belge no yazılmadan bitmez (PRJ-46); rota görevinin belgesi de yazılır.
+      assert.equal((await gonder(planlama, `/projeler/gorevler/${rotaGorevi}/apqp-kanit`, { kanitNo: 'ORN-RT-001' })).statusCode, 200);
       for (const id of [gorevId, rotaGorevi]) { await komut(id, 'basla'); await komut(id, 'bitir'); }
       assert.equal((await satir('ppap-6'))?.durum, 'tamam');
       assert.equal((await satir('ppap-5'))?.durum, 'eksik', 'kaynak eksik: görev bitse de tamam değil');
@@ -673,5 +675,55 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     } finally {
       halkaDurumu = 'tamam';
     }
+  });
+
+  test('PRJ-46 satırdan görev (4205 D3): proje görevi ekleme yetkisiyle satıra bağlı görev açılır; bilinmeyen satır ve APQP\'siz proje 400, satırın ikinci görevi 409; belgesiz biten görev satırı kapatmaz', async () => {
+    const p = await apqpliProje();
+    const plan = { kilometreTasiId: null, aciklama: null, planBaslangic: '2027-01-04', planBitis: '2027-01-15', oncekiGorevId: null, asama: 'Faz 3 · Proses tasarımı',
+      sorumluKisiId: planlamaId, yapanRolId: null, kontrolKisiId: null, kontrolRolId: null, yedekKontrolKisiId: null, yedekKontrolRolId: null, kanitZorunlu: false };
+    const ver = (cerez: string, proje: number, ek: Record<string, unknown>): Promise<LightMyRequestResponse> =>
+      gonder(cerez, `/projeler/${proje}/gorevler`, { ...plan, ad: 'ORN- PFMEA hazırla', ...ek });
+    const satir = async (anahtar: string) => (await apqp(p)).teslimatlar.find((t) => t.anahtar === anahtar);
+
+    assert.equal((await ver(satinAlma, p, { apqpTeslimat: 'ppap-6' })).statusCode, 403, 'görev ekleme yetkisi yok');
+    assert.equal((await ver(yonetici, p, { apqpTeslimat: 'olmayan-satir' })).statusCode, 400);
+    assert.equal((await ver(yonetici, p, { apqpTeslimat: 'Buyuk Harf' })).statusCode, 400, 'şema');
+    const apqpsiz = await projeAc();
+    assert.equal((await ver(yonetici, apqpsiz, { apqpTeslimat: 'ppap-6' })).statusCode, 400, 'APQP açılmamış proje');
+    assert.equal((await satir('ppap-6'))?.gorev, null, 'reddedilen yazma görev açmaz');
+
+    const c = await ver(yonetici, p, { apqpTeslimat: 'ppap-6' });
+    assert.equal(c.statusCode, 200, c.body);
+    const pf = await satir('ppap-6');
+    assert.equal(pf?.gorev?.ad, 'ORN- PFMEA hazırla');
+    assert.equal(pf?.gorev?.planBitis, '2027-01-15');
+    assert.equal(pf?.durum, 'bekliyor');
+    assert.equal((await ver(yonetici, p, { ad: 'ORN- ikinci', apqpTeslimat: 'ppap-6' })).statusCode, 409, 'satırın ikinci etkin görevi');
+    // Bağsız görev eskisi gibi açılır (alan verilmez).
+    assert.equal((await ver(yonetici, p, { ad: 'ORN- bağsız' })).statusCode, 200);
+
+    // Risk D2-1: görev belgesiz biterse satır açık kalır; belge no yazılınca tamam.
+    const gorevId = pf?.gorev?.id ?? 0;
+    const komut = async (ad: string): Promise<void> => {
+      const a = await oku(planlama, `/projeler/gorevler/${gorevId}/ayrinti`);
+      const r = await gonder(planlama, `/projeler/gorevler/${gorevId}/${ad}`, { surum: a.json<GorevAyrintisiCevabi>().gorev.surum });
+      assert.equal(r.statusCode, 200, r.body);
+    };
+    const komutKodu = async (ad: string): Promise<number> => {
+      const a = await oku(planlama, `/projeler/gorevler/${gorevId}/ayrinti`);
+      return (await gonder(planlama, `/projeler/gorevler/${gorevId}/${ad}`, { surum: a.json<GorevAyrintisiCevabi>().gorev.surum })).statusCode;
+    };
+    await komut('basla');
+    assert.equal(await komutKodu('bitir'), 400, 'belge no yokken bitmez');
+    assert.equal((await satir('ppap-6'))?.gorev?.durum, 'suruyor');
+    // Düzenlemeyle bitirmek de aynı kapıdan geçer.
+    const a = (await oku(yonetici, `/projeler/gorevler/${gorevId}/ayrinti`)).json<GorevAyrintisiCevabi>().gorev;
+    const duzen = await gonder(yonetici, `/projeler/gorevler/${gorevId}/guncelle`, {
+      ...plan, ad: a.ad, gercekBaslangic: '2027-01-04', gercekBitis: '2027-01-10', ilerleme: 100, durum: 'bitti', surum: a.surum,
+    });
+    assert.equal(duzen.statusCode, 400, duzen.body);
+    assert.equal((await gonder(planlama, `/projeler/gorevler/${gorevId}/apqp-kanit`, { kanitNo: 'ORN-PF-002', kanitRev: null, riskNotu: null })).statusCode, 200);
+    await komut('bitir');
+    assert.equal((await satir('ppap-6'))?.durum, 'tamam');
   });
 });

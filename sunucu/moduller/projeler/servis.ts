@@ -31,7 +31,7 @@ import {
   cevirReddi, gorevAtamasiCoz, gorevIzinleri, kabulSonu, rolKisiReddi, gorevlerimTuru, iptalReddi, kendiGoreviMi, kontrolluMu, kontroldeAtamaReddi, kontrolReddi, sablonTarihleri, ustlenReddi,
   ADIM_EN_COK, ADIM_ISARETLI_SILINMEZ, HAZIRLIK_ADIMI_SILINMEZ, ADIM_SINIRI, ADIM_YOK, KANIT_AZAMI_BAYT, KANIT_TURLERI, KANIT_YOK, adimIlerlemesi, adimListesiReddi,
   icerikReddi, kanitKaydi, kanitReddi, enGecTermin, siparisCikarReddi, siparisEkleReddi,
-  APQP_BAGSIZ, APQP_SATIRI_GOREVLI, APQP_SATIRI_YOK, TESLIMAT_TANIMLARI, apqpTeslimatBilinir,
+  APQP_BAGSIZ, APQP_SATIRI_GOREVLI, APQP_SATIRI_YOK, TESLIMAT_TANIMLARI, apqpBelgeReddi, apqpTeslimatBilinir,
 } from './kurallar.ts';
 import type { GorevAtamasi, Isleyen, SablonAtamasi } from './kurallar.ts';
 import { kademeBildirimleriniKapat } from './hazirlik-kademe.ts';
@@ -454,6 +454,8 @@ export async function tabanYenile(
 export async function gorevEkle(db: Db, kullanici: Kullanici, projeId: number, g: GorevEkleVerisi): Promise<ProjeYonetimiCevabi> {
   const kisiId = kullanici.id;
   await projeKilitle(db, projeId, true);
+  // 4205 D3: APQP satırına bağlı görev yalnız APQP'si açık projede ve bilinen satıra verilir; satırın ikinci etkin görevi 409 (dizin).
+  if (g.apqpTeslimat !== null && (!apqpTeslimatBilinir(g.apqpTeslimat) || !(await sorgular.apqpVarMi(db, projeId)))) throw dogrulama(APQP_SATIRI_YOK, 'apqpTeslimat');
   const id = await kisitKorumali(YONETIM_KISITLARI, () => sorgular.gorevEkle(db, projeId, g, kisiId));
   await atamaBildir(db, projeId, [{ sorumluKisiId: g.sorumluKisiId, yapanRolId: g.yapanRolId }], kisiId, id);
   return projeYonetimi(db, kullanici, projeId);
@@ -489,6 +491,8 @@ export async function gorevDuzenle(db: Db, kullanici: Kullanici, id: number, g: 
     const zorunlu = mevcut.kanit_zorunlu || g.kanitZorunlu === true;
     const kanitRet = kanitReddi(zorunlu, (await kanitTutamagi.bagliDosyalar(db, kanitKaydi(id))).length);
     if (kanitRet !== null) throw dogrulama(kanitRet, 'durum');
+    const belgeRet = apqpBelgeReddi(mevcut);
+    if (belgeRet !== null) throw dogrulama(belgeRet, 'durum');
     await sorgular.acikAdimlariIsaretle(db, id, kisiId);
   }
   const sayi = (await sorgular.adimSayilari(db, [id])).get(id) ?? { toplam: 0, yapilan: 0 };
@@ -592,6 +596,8 @@ export async function gorevBitir(db: Db, kullanici: Kullanici, gorevId: number, 
   // 3458: görev kilitliyken kanıt sayılır (kaldırma yarışı kapalı); açık adımlar bitirenin adına işaretlenir (Risk K1).
   const kanitRet = kanitReddi(mevcut.kanit_zorunlu, (await kanitTutamagi.bagliDosyalar(db, kanitKaydi(gorevId))).length);
   if (kanitRet !== null) throw dogrulama(kanitRet);
+  const belgeRet = apqpBelgeReddi(mevcut);
+  if (belgeRet !== null) throw dogrulama(belgeRet);
   await sorgular.acikAdimlariIsaretle(db, gorevId, k.kisiId);
   const adimli = ((await sorgular.adimSayilari(db, [gorevId])).get(gorevId)?.toplam ?? 0) > 0;
   await akisYaz(db, gorevId, () => sorgular.gorevBitir(db, gorevId, sonuc.durum, k.kisiId, g.surum, adimli ? 100 : null));
