@@ -32,6 +32,7 @@ const ICERIK: Record<number, PpapIcerik> = {
   ] },
   8: { tur: 'msa', calismalar: [
     { id: 21, balonNo: 1, olcu: 'Ø10', alet: 'ORN- mikrometre', yuzdeGrr: 12.5, yuzdeGrrTolerans: 8.25, ndc: 7, durum: 'yeterli', guncellendi: '2026-11-28T08:00:00.000Z' },
+    { id: 23, balonNo: 2, olcu: 'Ra 1,6', alet: 'ORN- profilometre', yuzdeGrr: 21.4, yuzdeGrrTolerans: null, ndc: 4, durum: 'sartli', guncellendi: '2026-11-28T09:00:00.000Z' },
     { id: 22, balonNo: 4, olcu: null, alet: null, yuzdeGrr: null, yuzdeGrrTolerans: null, ndc: null, durum: null, guncellendi: '2026-11-29T08:00:00.000Z' },
   ] },
   14: { tur: 'numune', numuneler: [
@@ -138,11 +139,15 @@ describe('PPAP dosyaları', () => {
     ]);
     fireEvent.click(within(nav).getByText('Ölçüm sistemi analizi (MSA)'));
     const msa = await screen.findByRole('table', { name: 'MSA çalışmaları' });
+    // %GRR toleransa göredir; toleransı olmayan çalışmada toplam değişkenliğe göre değer ve tabanı yazılır (başlık ikisini birden söylemez).
+    expect(within(msa).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toContain('%GRR');
     expect(satir(msa)).toEqual([
-      ['1', 'Ø10', 'ORN- mikrometre', '8,25', '7', 'Yeterli', '28.11.2026'], ['4', 'Balon kaldırıldı', '—', '—', '—', 'Değerlendirilmedi', '29.11.2026'],
+      ['1', 'Ø10', 'ORN- mikrometre', '8,25 tolerans', '7', 'Yeterli', '28.11.2026'],
+      ['2', 'Ra 1,6', 'ORN- profilometre', '21,40 toplam', '4', 'Şartlı', '28.11.2026'], ['4', 'Balon kaldırıldı', '—', '—', '—', 'Değerlendirilmedi', '29.11.2026'],
     ]);
     fireEvent.click(within(nav).getByText('ORN- öğe 14'));
     const numune = await screen.findByRole('table', { name: 'Numuneler' });
+    expect(within(numune).getAllByRole('columnheader').map((h) => h.textContent?.trim())).toContain('Ölçüm sayısı');
     expect(satir(numune)).toEqual([
       ['ORN-UE-0042', '10', 'İlk parça', '3', '5', 'Onaylandı', '27.11.2026'], ['—', '20', 'Periyodik', '1', '—', 'Kararsız', '26.11.2026'],
     ]);

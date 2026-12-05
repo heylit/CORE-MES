@@ -361,6 +361,12 @@ describe('PPAP dosyası (akış)', () => {
     if (ondort.tur === 'numune') {
       assert.deepEqual(ondort.numuneler.map((n) => [n.id, n.emirNo, n.opNo, n.neden, n.balonSayisi, n.parcaSayisi, n.karar]), [[n1, no, 10, 'ORN ilk parça', 2, 5, 'onay']]);
     }
+    // En yeni istenen numune önce: daha eski tarihli ikinci numune listenin sonuna düşer (sıra id'den değil istenme zamanından).
+    const n2 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_numune (uretim_emri_id, op_no, balonlar, kritik, neden, parca_sayisi, isteyen_id, istendi) VALUES ($1, 10, $2, false, 'ORN eski periyodik', 5, $3, now() - interval '2 days') RETURNING id::int AS id",
+      [emir, [balonlar[0]!.id], yonId]))!.id;
+    const sirali = await icerik(14);
+    assert.deepEqual(sirali.tur === 'numune' ? sirali.numuneler.map((n) => n.id) : [], [n1, n2], 'yeni istenen önce');
     assert.deepEqual(await icerik(3), { tur: 'yok' });
     assert.equal((await oku(null, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/1/icerik`)).statusCode, 401);
     // kalite-merkezi.oku taşımayan rol (yalnız sayfa izni) içeriği okuyamaz.

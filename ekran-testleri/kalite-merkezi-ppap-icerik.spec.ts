@@ -28,6 +28,7 @@ const ICERIK: Record<number, unknown> = {
   ] },
   8: { tur: 'msa', calismalar: [
     { id: 21, balonNo: 1, olcu: 'Ø10', alet: 'ORN- mikrometre 0-25', yuzdeGrr: 12.5, yuzdeGrrTolerans: 8.25, ndc: 7, durum: 'yeterli', guncellendi: '2026-11-28T08:00:00.000Z' },
+    { id: 23, balonNo: 3, olcu: '45°', alet: 'ORN- açı ölçer', yuzdeGrr: 21.4, yuzdeGrrTolerans: null, ndc: 4, durum: 'sartli', guncellendi: '2026-11-28T09:00:00.000Z' },
     { id: 22, balonNo: 4, olcu: null, alet: null, yuzdeGrr: null, yuzdeGrrTolerans: null, ndc: null, durum: null, guncellendi: '2026-11-29T08:00:00.000Z' },
   ] },
   14: { tur: 'numune', numuneler: [
@@ -68,6 +69,9 @@ test('PPAP öğe ayrıntısında balon listesi, MSA ve numuneler tablo olarak g�
   const msa = page.getByRole('table', { name: 'MSA çalışmaları' });
   await expect(msa.getByText('Değerlendirilmedi')).toBeVisible();
   await expect(msa.getByText('Balon kaldırıldı')).toBeVisible();
+  // %GRR tabanı satırda yazılır: toleranslı çalışma "tolerans", toleranssız "toplam".
+  await expect(msa.getByRole('row', { name: /Ø10/ })).toContainText('8,25 tolerans');
+  await expect(msa.getByRole('row', { name: /45°/ })).toContainText('21,40 toplam');
   expect((await tasmaOlc(page)).belge, 'yatay taşma (MSA)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-msa.png'), fullPage: true });
   await sec('Örnek parçalar');

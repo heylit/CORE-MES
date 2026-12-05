@@ -1,7 +1,7 @@
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { DurumKutusu, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { YOK, iki, trd } from '../bicim.ts';
-import { MSA_DURUMU, NUMUNE_KARARI, sinirMetni } from './ppap-kurallari.ts';
+import { grrDegeri, MSA_DURUMU, NUMUNE_KARARI, sinirMetni } from './ppap-kurallari.ts';
 import { usePpapOgeIcerigi } from './veri.ts';
 
 // 4206 D1a: PPAP öğesinin ayrıntısında o adımın gerçek verisi (1 balon listesi, 8 MSA, 14 numuneler). Öteki öğeler sonraki dilimlerde.
@@ -25,7 +25,11 @@ const MSA_SUTUNLARI: Sutun<Msa>[] = [
   { anahtar: 'balon', baslik: 'Balon', kirilmaz: true, mono: true, hucre: (c) => String(c.balonNo) },
   { anahtar: 'olcu', baslik: 'Ölçü', hucre: (c) => c.olcu ?? 'Balon kaldırıldı', kartta: true },
   { anahtar: 'alet', baslik: 'Alet', hucre: (c) => c.alet ?? YOK },
-  { anahtar: 'grr', baslik: '%GRR (tolerans)', hizala: 'sag', kirilmaz: true, hucre: (c) => iki(c.yuzdeGrrTolerans ?? c.yuzdeGrr), kartta: true },
+  {
+    anahtar: 'grr', baslik: '%GRR', hizala: 'sag', kirilmaz: true, kartta: true,
+    csv: (c) => { const g = grrDegeri(c); return g === null ? '' : `${iki(g.deger)} (${g.taban})`; },
+    hucre: (c) => { const g = grrDegeri(c); return g === null ? YOK : <>{iki(g.deger)} <small className="km-ppap-grr-taban">{g.taban}</small></>; },
+  },
   { anahtar: 'ndc', baslik: 'ndc', hizala: 'sag', kirilmaz: true, hucre: (c) => (c.ndc === null ? YOK : String(c.ndc)) },
   {
     anahtar: 'durum', baslik: 'Karar', kirilmaz: true, csv: (c) => (c.durum === null ? '' : MSA_DURUMU[c.durum].metin),
@@ -37,7 +41,7 @@ const NUMUNE_SUTUNLARI: Sutun<Numune>[] = [
   { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, mono: true, hucre: (n) => n.emirNo ?? YOK },
   { anahtar: 'op', baslik: 'Op', kirilmaz: true, hucre: (n) => String(n.opNo) },
   { anahtar: 'neden', baslik: 'Neden', hucre: (n) => n.neden, kartta: true },
-  { anahtar: 'balon', baslik: 'Ölçü', hizala: 'sag', kirilmaz: true, hucre: (n) => String(n.balonSayisi) },
+  { anahtar: 'balon', baslik: 'Ölçüm sayısı', hizala: 'sag', kirilmaz: true, hucre: (n) => String(n.balonSayisi) },
   { anahtar: 'parca', baslik: 'Parça', hizala: 'sag', kirilmaz: true, hucre: (n) => (n.parcaSayisi === null ? YOK : String(n.parcaSayisi)) },
   {
     anahtar: 'karar', baslik: 'Karar', kirilmaz: true, csv: (n) => (n.karar === null ? 'Kararsız' : NUMUNE_KARARI[n.karar].metin),

@@ -61,3 +61,9 @@ export const NUMUNE_KARARI: Readonly<Record<'onay' | 'ret' | 'sapma', { metin: s
 export const MSA_DURUMU: Readonly<Record<'yeterli' | 'sartli' | 'yetersiz', { metin: string; ton: RozetTonu }>> = {
   yeterli: { metin: 'Yeterli', ton: 'tamam' }, sartli: { metin: 'Şartlı', ton: 'uyari' }, yetersiz: { metin: 'Yetersiz', ton: 'hata' },
 };
+
+// %GRR tolerans tabanlıdır; çalışmada tolerans yoksa toplam değişkenlik tabanlı değer gösterilir ve hangisi olduğu yazılır.
+export function grrDegeri(c: { yuzdeGrr: number | null; yuzdeGrrTolerans: number | null }): { deger: number; taban: 'tolerans' | 'toplam' } | null {
+  if (c.yuzdeGrrTolerans !== null) return { deger: c.yuzdeGrrTolerans, taban: 'tolerans' };
+  return c.yuzdeGrr === null ? null : { deger: c.yuzdeGrr, taban: 'toplam' };
+}
