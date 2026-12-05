@@ -6,10 +6,12 @@ import { degerMetni } from '../sartnameler/kurallar.ts';
 import { useRevizyonSartnameleri } from '../sartnameler/veri.ts';
 import './rotalar.css';
 
-// Ürünün standart rotasının yürürlükteki revizyonu: SOP ve emir bu revizyondan kurulur (rota sorgusu yururluktekiRevizyonId ile aynı seçim).
+// Ürünün standart rotasının yürürlükteki revizyonu: SOP ve emir bu revizyondan kurulur (sunucu rota/sorgular.ts yururluktekiRevizyonId
+// yalnız standart rotaya bakar). Standart rota yoksa revizyon da yoktur; başka rotanın revizyonu seçilmez.
 export function yururluktekiRevizyonId(c: Pick<UrunRevizyonlariCevabi, 'rotalar' | 'revizyonlar'>): number | null {
   const standart = c.rotalar.find((r) => r.standart);
-  return c.revizyonlar.find((r) => r.durum === 'yururlukte' && (standart === undefined || r.rotaId === standart.id))?.id ?? null;
+  if (standart === undefined) return null;
+  return c.revizyonlar.find((r) => r.durum === 'yururlukte' && r.rotaId === standart.id)?.id ?? null;
 }
 
 export const useUrunRevizyonlari = (urunId: number) => useQuery({
@@ -28,6 +30,7 @@ export function OperasyonSartnameleri({ urunId, opNo }: { urunId: number; opNo: 
     <section className="tc-rr1-op-sartname" aria-label="Şartnameler">
       <h4>Şartnameler</h4>
       {hata !== null && <p className="tc-rr1-hata" role="alert">{hataIletisi(hata, 'Operasyonun şartnameleri okunamadı.')}</p>}
+      {urun.isSuccess && revizyonId === null && <p className="tc-rr1-ipucu">Standart rotanın yürürlükte revizyonu yok; şartname gösterilmez.</p>}
       {okuma.isSuccess && satirlar.length === 0 && <p className="tc-rr1-ipucu">Bu operasyona bağlı şartname yok.</p>}
       {satirlar.length > 0 && (
         <ul className="tc-rr1-sartnameler">
