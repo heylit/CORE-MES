@@ -51,7 +51,7 @@
 /* 898 a: Taleplerim sayfası, ön talepler, ilerleme */
 /* 4086: ön talepler tablodur; seçim kutusunun etiketi yalnız ekran okuyucu içindir, görünür ad satırdadır. */
 .sa-ot-tablo .tc-isaret > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.sa-ot-tablo { min-width: 0; }
+.sa-ot-tablo { min-width: 0; container-type: inline-size; }
 .sa-ot-tarih, .sa-ot-hesap, .sa-ot-gonderildi { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
 .sa-ot-gonderildi > .tc-rozet { flex: none; }
 .sa-ot-eylem { display: flex; flex-wrap: nowrap; gap: var(--b-2); justify-content: flex-end; }
@@ -303,6 +303,10 @@
 .sa-secili-malzeme dt { color: var(--muted); font-size: var(--yazi-s); }
 .sa-secili-malzeme dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .sa-ot-bagli { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+/* 4216 A: plan satırının emir kırılımı; açılan satırın altında, dar ekranda yana kayar. */
+.sa-ot-kirilim { position: sticky; left: var(--dokunma); display: grid; gap: var(--b-2); max-inline-size: calc(100cqi - var(--dokunma) - var(--b-3)); padding: var(--b-2) 0; min-width: 0; white-space: normal; }
+.sa-ot-kirilim-liste { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.sa-ot-kirilim-liste > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); overflow-wrap: anywhere; }
 /* 3695: alternatif kabulü iki seçenekli radyo grubu; her seçenek 44 px etiket. */
 .sa-kabul-kip { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--b-2); border: 0; margin: 0; padding: 0; min-width: 0; }
 .sa-kabul-kip > legend { grid-column: 1 / -1; padding: 0 0 var(--b-1); font-weight: 600; }
