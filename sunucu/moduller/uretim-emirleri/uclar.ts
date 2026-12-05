@@ -13,7 +13,7 @@ import {
   arsivOnizlemeCevabi, arsiveAlCevabi, arsiveAlGovdesi, emirKapatGovdesi, kapanisCevabi, kapanisGeriAcGovdesi, kapanisListeCevabi, kapanislarSorgusu, kapanisMuafGovdesi, kapanisOnayGovdesi, kapanisRetGovdesi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hazirlikOneriUygulaCevabi, hazirlikOneriUygulaGovdesi, hazirlikSablonTuruParametresi, hazirlikSablonuCevabi, hazirlikSablonuOzelCevabi, hazirlikSablonuOzelParametresi, hazirlikSablonuOzelYazGovdesi, hazirlikSablonuYazCevabi, hazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { ADIM_DURUMU_OKUMA_ISLEMLERI } from './kurallar.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
 import { adimDurumu, adimDurumuTerminal, adimMatrisi, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
 import { aramaUclari } from './arama/uclar.ts';
@@ -26,6 +26,9 @@ import { gecmisGeriAlGovdesi, gecmisGirisCevabi, gecmisGirisGovdesi, muayeneBelg
 import { siparisAcilisiCevabi, siparisAcilisiGovdesi, siparisAcilisiParametresi, siparisAcilisiSonucu } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { bolmeCozuculeri, siparisAcilisiDurumu, siparisAcilisiYap } from './siparis-acilisi.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import type { Db } from '#cekirdek/db.ts';
+import { terminalKuraliGovdesi, terminalKuraliParametresi, terminalKuraliSatiri, terminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { terminalKuraliniDegistir, terminalKurallari } from './terminal-kurallari.ts';
 import * as isEmri from './is-emri-servis.ts';
 import { emirleriTopluGuncelle } from './toplu-guncelle.ts';
 import { ARSIV_YETKISI, arsiveAl, arsivOnizleme } from './arsiv.ts';
@@ -45,8 +48,8 @@ import {
 
 const ADIMLI_OKUMA = { biri: ADIMLI_OKUMA_ISLEMLERI } as const;
 // 3337-2 a: devralma işi başlatırsa terminal yolu sayılır: kart ya da yetkili gerekçesi aranır.
-const devralKarti = (kullanici: Kullanici, g: { refakatPartisiId?: number; kartsizGerekce?: string }) =>
-  baslatmaKartiniDenetle(kullanici, { refakatPartisiId: g.refakatPartisiId ?? null, gerekce: g.kartsizGerekce ?? null });
+const devralKarti = (db: Db, kullanici: Kullanici, g: { refakatPartisiId?: number; kartsizGerekce?: string }) =>
+  baslatmaKartiniDenetle(db, kullanici, { refakatPartisiId: g.refakatPartisiId ?? null, gerekce: g.kartsizGerekce ?? null });
 // 288 a: ana sayfa sayılarını planı gören de okur; emir listesi ve ayrıntısı ADIMLI_OKUMA'da kalır.
 const ADIMLI_OZET_OKUMA = { biri: [...ADIMLI_OKUMA_ISLEMLERI, 'plan.oku'] } as const;
 // Katılımları ve emrin ayrıntısını terminaldeki kişi de listeyi okuyan da görür.
@@ -167,7 +170,7 @@ const emirUclari = [
     parametre: emirParametresi,
     govde: makineDevralGovdesi,
     cevap: emirCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => makineDevral(db, kullanici.id, parametre.id, govde.kullanimId, undefined, devralKarti(kullanici, govde)),
+    isle: async ({ db, kullanici, parametre, govde }) => makineDevral(db, kullanici.id, parametre.id, govde.kullanimId, undefined, await devralKarti(db, kullanici, govde)),
   }),
   uc({
     yontem: 'POST',
@@ -1111,7 +1114,7 @@ const adimKomutUclari = [
     parametre: isEmriParametresi,
     govde: makineDevralGovdesi,
     cevap: emirCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => makineDevral(db, kullanici.id, parametre.id, govde.kullanimId, parametre.isEmriId, devralKarti(kullanici, govde)),
+    isle: async ({ db, kullanici, parametre, govde }) => makineDevral(db, kullanici.id, parametre.id, govde.kullanimId, parametre.isEmriId, await devralKarti(db, kullanici, govde)),
   }),
   uc({
     yontem: 'POST',
@@ -1339,6 +1342,21 @@ const disIslemEmriUclari = [
   }),
 ];
 
+// 4213: Üretim Terminali başlatma ve bitirme kuralları. Terminal kipi bilmek için okur (ADR 0007 md 4: oturum ucu değil; terminal,
+// kipi yazan ve emir hazırlığını okuyan); yazma yönetici ve üretim müdüründe (karar 3).
+const terminalKuraliUclari = [
+  uc({
+    yontem: 'GET', yol: '/uretim-emirleri/terminal-kurallari', yetki: { biri: ['terminal.uret', TERMINAL_KURALI_ISLEMI, ...ADIMLI_OKUMA_ISLEMLERI] },
+    cevap: terminalKurallariCevabi, isle: ({ db, kullanici }) => terminalKurallari(db, kullanici),
+  }),
+  uc({
+    yontem: 'POST', yol: '/uretim-emirleri/terminal-kurallari/:anahtar/degistir', yetki: TERMINAL_KURALI_ISLEMI, tekrarKorumali: true, parametre: terminalKuraliParametresi,
+    govde: terminalKuraliGovdesi, cevap: terminalKuraliSatiri,
+    isle: ({ db, kullanici, parametre, govde }) => terminalKuraliniDegistir(db, kullanici, parametre.anahtar, govde.deger, govde.beklenen),
+  }),
+];
+
 export const uclar = [
   ...aramaUclari, ...emirUclari, ...adimliUclar, ...katilimUclari, ...adimKomutUclari, ...hataliUclari, ...kapanisUclari, ...disIslemEmriUclari,
+  ...terminalKuraliUclari,
 ];

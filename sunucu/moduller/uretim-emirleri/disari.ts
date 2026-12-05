@@ -77,15 +77,16 @@ export const emirAyar = (db: Db, kullanici: Kullanici, id: number, an?: string, 
   servis.kayitAniyla(db, an, () => servis.emirAyar(db, uretenKisi(kullanici), id, isEmriId));
 // Makine seçimi isteğe bağlı: verilmezse iş emrinin makinesi kullanılır. Makine doluysa CAKISMA, ayrıntısı `MakineDoluAyrintisi`.
 // Sıra dışı başlatma (önceki adım bitmeden, devir adedi gelmeden) reddedilmez, uyarı döner (626 a).
-// kart (3337-2 a): terminal yolu okutulan kartı ya da kartsız gerekçeyi verir; gerekçe `uretim-emirleri.kartsiz-baslat` ister.
+// kart (3337-2 a): terminal yolu okutulan kartı ya da kartsız gerekçeyi verir; gerekçe `uretim-emirleri.kartsiz-baslat` ister
+// (4213: kip "Sorarak geç" ise istemez).
 export const emirBaslat = (
   db: Db, kullanici: Kullanici, id: number, makineIdleri?: readonly number[], an?: string, isEmriId?: number, kart?: BaslatmaKarti,
 ): Promise<{ emir: Emir; uyari: string | null }> =>
-  servis.kayitAniyla(db, an, () => servis.emirBaslat(db, uretenKisi(kullanici), id, makineIdleri, isEmriId, servis.baslatmaKartiniDenetle(kullanici, kart)));
+  servis.kayitAniyla(db, an, async () => servis.emirBaslat(db, uretenKisi(kullanici), id, makineIdleri, isEmriId, await servis.baslatmaKartiniDenetle(db, kullanici, kart)));
 export const makineDevral = (
   db: Db, kullanici: Kullanici, id: number, kullanimId: number, an?: string, isEmriId?: number, kart?: BaslatmaKarti,
 ): Promise<{ emir: Emir }> =>
-  servis.kayitAniyla(db, an, () => servis.makineDevral(db, uretenKisi(kullanici), id, kullanimId, isEmriId, servis.baslatmaKartiniDenetle(kullanici, kart)));
+  servis.kayitAniyla(db, an, async () => servis.makineDevral(db, uretenKisi(kullanici), id, kullanimId, isEmriId, await servis.baslatmaKartiniDenetle(db, kullanici, kart)));
 // Adet verilirse sayım ona eşitlenir: başkasının sayımını düşürmesin diye kişi işe katılmış ya da düzeltme işlemli olmalı (185 a).
 // Akışlı ya da bekleyen adım önceki adım bitmeden bitmez (CAKISMA, 649 a); eksi bakiyeyle bitiş uyarı döner (654 a).
 // İlk parça kararı bekleyen parça varken adım bitmez (CAKISMA, 2521 b).
