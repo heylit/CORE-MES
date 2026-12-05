@@ -38,7 +38,9 @@ async function apqpProjesi(page: Page): Promise<number> {
   const p = await yaz<{ id: number }>(page.request, '/projeler', {
     kod: `ORN_AP.${randomUUID().slice(0, 6).toUpperCase()}`, ad: 'ORN APQP projesi', siparisId: s.id, baslangic: tarih(-42), bitis: tarih(30), sablonId: null,
   });
-  await yaz(page.request, `/projeler/${String(p.id)}/apqp/ac`, { seviye: 3 });
+  const a = await yaz<{ apqp: { surum: number } }>(page.request, `/projeler/${String(p.id)}/apqp/ac`, { seviye: 3 });
+  // 4205 D4: SOP ve PPAP sunumu bir gün arayla: eksen etiketleri birleşir, binmez.
+  await yaz(page.request, `/projeler/${String(p.id)}/apqp/kunye`, { sopTarihi: tarih(20), ppapSunumTarihi: tarih(19), ekip: [], surum: a.apqp.surum });
   const ben = kisiId('ornek.yonetici');
   const idler: number[] = [];
   for (const [asama, ad, bas, bit, durum, onceki] of GOREVLER) {
@@ -98,8 +100,12 @@ test.describe('yönetici', () => {
         await page.getByRole('button', { name: olcek, exact: true }).click();
         expect(await tasmaOlc(page), olcek).toMatchObject({ belge: 0 });
         // Eksen yazıları birbirine ve bugün etiketine binmez (görünen kutular kesişmez).
-        const kutular = await tablo.locator('.tc-apqp-g-hafta, .tc-apqp-g-bugun-et').evaluateAll((l) => l.map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.right] as const).sort((a, b) => a[0] - b[0]));
+        const kutular = await tablo.locator('.tc-apqp-g-hafta, .tc-apqp-g-bugun-et, .tc-apqp-g-sop-et').evaluateAll((l) => l.map((el) => el.getBoundingClientRect()).map((r) => [r.left, r.right] as const).sort((a, b) => a[0] - b[0]));
         expect(kutular.filter((k, i) => i > 0 && k[0] < (kutular[i - 1]?.[1] ?? 0) - 1), `${olcek}: çakışan eksen yazısı`).toEqual([]);
+        // Arayüz 4205 tur 2: eksen etiketleri zaman alanının içinde kalır (kenara yakın günde kesilmez).
+        const alan = await tablo.locator('.tc-apqp-g-eksen .tc-apqp-g-zaman').evaluate((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right] as const; });
+        const etiketler = await tablo.locator('.tc-apqp-g-bugun-et, .tc-apqp-g-sop-et').evaluateAll((l) => l.map((el) => { const r = el.getBoundingClientRect(); return [r.left, r.right] as const; }));
+        expect(etiketler.filter(([sol, sag]) => sol < alan[0] - 1 || sag > alan[1] + 1), `${olcek}: kesilen etiket`).toEqual([]);
       }
     }
     // Arayüz ölçüsü: %130 yazıda da taşmaz.

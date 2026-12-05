@@ -1,15 +1,15 @@
 import { useId, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import type { ApqpCevabi, PpapOgeDurumu, PswDurumu, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import type { ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
-import { AsamaSeridi, Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { AsamaSeridi, CokSatir, Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  APQP_KAPI, APQP_YAZ, FAZ_ADLARI, KARAR_METNI, KARAR_TONU, KAYNAK_METNI, OGE_METNI, PSW_METNI, PSW_TONU, TESLIMAT_METNI, TESLIMAT_TONU, acikMi,
-  gecerliKapi, seritDurumu,
+  APQP_KAPI, APQP_YAZ, FAZ_ADLARI, ISIK_METNI, ISIK_TONU, KARAR_METNI, KARAR_TONU, OGE_METNI, PSW_METNI, PSW_TONU, TESLIMAT_METNI, acikMi,
+  gecerliKapi, isik, seritDurumu, type Isik,
 } from './apqp-gorunum.ts';
 import { ApqpGantt } from './ApqpGantt.tsx';
 import { KunyeKarti } from './ApqpKunye.tsx';
@@ -17,25 +17,91 @@ import { SartSatiri } from './SartSatiri.tsx';
 import { KapiPenceresi, KapiYenidenAc, useApqpKomutu } from './KapiPenceresi.tsx';
 import { bugun, tarihMetni } from './gosterim.ts';
 import { useIslemVar } from './komut.ts';
+import { GorevFormu } from './ProjeGorevleri.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 
 export function useApqp(projeId: number, etkin = true) {
   return useQuery({ queryKey: anahtarlar.apqp(projeId), queryFn: () => api.get<ApqpCevabi>(`/projeler/${String(projeId)}/apqp`), enabled: etkin });
 }
 
-const TeslimatDurumRozeti = ({ t }: { t: Teslimat }) => (t.durum === null ? <span className="tc-prj-soluk">—</span> : <Rozet ton={TESLIMAT_TONU[t.durum]}>{TESLIMAT_METNI[t.durum]}</Rozet>);
+// 4205 D2: satırın ışığı metniyle (renk tek başına anlam taşımaz); teslimat durumu yanında soluk yazılır.
+const IsikRozeti = ({ t, gun }: { t: Teslimat; gun: string }) => {
+  const i = isik(t, gun);
+  return (
+    <span className="tc-prj-apqp-isik">
+      <Rozet ton={ISIK_TONU[i]}>{ISIK_METNI[i]}</Rozet>
+      {t.durum !== null && i !== 'na' && <span className="tc-prj-soluk">{TESLIMAT_METNI[t.durum]}</span>}
+    </span>
+  );
+};
 
-// Elle kapanan PPAP öğesi yalnız kaynağı olmayan öğededir; kaynaklı teslimatta yalnız "gerekmez" işaretlenir (seviye istemiyorsa).
+const gerekmezGerekcesi = (a: ApqpCevabi, t: Teslimat): string | null =>
+  (t.ppapOge === null ? null : a.ogeler.find((o) => o.oge === t.ppapOge)?.aciklama ?? null);
+
+// Kanıt: kaynaklı satırda modülün özeti; görevli satırda belge no ve revizyon (görevin yapanı yazar).
+// 4205 D5: otomatik kanıtlı satırda kaynaktaki son yayın; birden çok parçada parça koduyla.
+// Çok parçada her parçanın yayını ayrı satırdadır (Arayüz 4205 D5): satır içinde parça kodu ortadan kırılmaz.
+function otomatikSatirlari(t: Teslimat): string[] | null {
+  const k = t.otomatikKanit;
+  if (k === null) return null;
+  if (k.length === 0) return ['Yayın yok'];
+  return k.map((y) => `${k.length > 1 ? `${y.parcaKodu} ` : ''}Yayın Rev ${y.revizyon} · ${tarihMetni(y.tarih)}`);
+}
+function otomatikMetni(t: Teslimat): string | null {
+  const s = otomatikSatirlari(t);
+  return s !== null && s.length === 1 ? (s[0] ?? null) : null;
+}
+function kanitMetni(t: Teslimat): string | null {
+  const g = t.gorev;
+  const belge = g === null || g.kanitNo === null ? null : `${g.kanitNo}${g.kanitRev === null ? '' : ` · Rev ${g.kanitRev}`}`;
+  return [t.kaynak === 'elle' ? null : t.ozet, otomatikMetni(t), belge].filter((x): x is string => x !== null).join(' · ') || null;
+}
+
+// Elle kapanan PPAP öğesi yalnız kaynağı olmayan öğededir; kaynaklı teslimatta yalnız "gerekmez" işaretlenir (seviye istemiyor).
+// 4205 a: "Gerekmez" (N/A) gerekçeyle yazılır; gerekçe penceresi açılır, satırda gerekçe görünür.
 function OgeSecimi({ projeId, apqp, t, acik }: { projeId: number; apqp: ApqpCevabi; t: Teslimat; acik: boolean }) {
-  const komut = useApqpKomutu<unknown>(projeId, `/ogeler/${String(t.ppapOge)}`, () => undefined);
+  const kimlik = useId();
+  const [gerekce, gerekceYaz] = useState<string | null>(null);
+  const [hata, hataYaz] = useState<string | null>(null);
+  const komut = useApqpKomutu<unknown>(projeId, `/ogeler/${String(t.ppapOge)}`, () => { gerekceYaz(null); });
   const elle = apqp.ogeler.find((o) => o.oge === t.ppapOge)?.durum ?? '';
   const secenekler = (t.kaynak === 'elle' ? (['bekliyor', 'tamam', 'gerekmez'] as const) : (['bekliyor', 'gerekmez'] as const))
     .map((d) => ({ deger: d, baslik: OGE_METNI[d] }));
+  const surum = apqp.apqp?.surum ?? 1;
+  const ilet = (o: FormEvent) => {
+    o.preventDefault();
+    if ((gerekce ?? '').trim() === '') { hataYaz('Neden uygulanmaz? Gerekçe zorunlu.'); return; }
+    komut.mutate({ durum: 'gerekmez', aciklama: (gerekce ?? '').trim(), surum });
+  };
   return (
     <span className="tc-prj-apqp-oge">
       <Secim etiket={`${t.ad} durumu`} value={elle} bosSecenek="İşaretsiz" secenekler={secenekler} disabled={!acik || komut.isPending}
-        onChange={(e) => { if (e.target.value !== '') komut.mutate({ durum: e.target.value as PpapOgeDurumu, surum: apqp.apqp?.surum ?? 1 }); }} />
-      {komut.isError && <span className="tc-prj-hata" role="alert">{hataIletisi(komut.error, 'Kaydedilemedi')}</span>}
+        onChange={(e) => {
+          const d = e.target.value as PpapOgeDurumu | '';
+          if (d === 'gerekmez') { gerekceYaz(''); hataYaz(null); return; }
+          if (d !== '') komut.mutate({ durum: d, surum });
+        }} />
+      {komut.isError && gerekce === null && <span className="tc-prj-hata" role="alert">{hataIletisi(komut.error, 'Kaydedilemedi')}</span>}
+      {gerekce !== null && (
+        <Pencere
+          acik kapat={() => { gerekceYaz(null); }} baslik={`${t.ad}: uygulanmaz`}
+          alt={(
+            <>
+              <Dugme onClick={() => { gerekceYaz(null); }} disabled={komut.isPending}>Vazgeç</Dugme>
+              <Dugme tur="birincil" type="submit" form={kimlik} yukleniyor={komut.isPending}>Kaydet</Dugme>
+            </>
+          )}
+        >
+          <form id={kimlik} className="tc-form" onSubmit={ilet} noValidate>
+            <div className="tc-form-tam">
+              <CokSatir etiket="Gerekçe" required value={gerekce} maxLength={500} hata={hata ?? undefined}
+                ipucu="Örnek: tasarım sorumluluğu müşteride; seviye bu öğeyi istemiyor."
+                onChange={(e) => { gerekceYaz(e.target.value); hataYaz(null); }} />
+            </div>
+            {komut.isError && <p className="tc-form-tam tc-prj-hata" role="alert">{hataIletisi(komut.error, 'Kaydedilemedi')}</p>}
+          </form>
+        </Pencere>
+      )}
     </span>
   );
 }
@@ -116,8 +182,34 @@ function PswSecimi({ projeId, apqp, acik }: { projeId: number; apqp: ApqpCevabi;
   );
 }
 
+// 4205 D3: görevi olmayan satırdan görev verilir (proje görevi ekleme yetkisiyle); pencere proje yönetimindeki görev formudur.
+// Hedef önerisi PPAP sunumu, yoksa SOP (VARSAYIM; fazdan geriye gün dayanağı D4'te).
+function GorevVer({ projeId, kayit, t, kapat }: { projeId: number; kayit: NonNullable<ApqpCevabi['apqp']>; t: Teslimat; kapat: () => void }) {
+  const yonetim = useQuery({
+    queryKey: anahtarlar.yonetim(projeId),
+    queryFn: () => api.get<ProjeYonetimiCevabi>(`/projeler/${String(projeId)}/yonetim`),
+  });
+  if (!yonetim.data) {
+    return (
+      <Pencere acik kapat={kapat} baslik={`Görev ver: ${t.ad}`}>
+        {yonetim.isError
+          ? <DurumKutusu durum="hata" mesaj={hataIletisi(yonetim.error, 'Görevler alınamadı')} yenile={() => { void yonetim.refetch(); }} />
+          : <DurumKutusu durum="yukleniyor" />}
+      </Pencere>
+    );
+  }
+  return (
+    <GorevFormu projeId={projeId} yonetim={yonetim.data} gorev={null} kapat={kapat}
+      apqp={{ teslimat: t.anahtar, ad: t.ad, faz: t.faz, hedef: kayit.ppapSunumTarihi ?? kayit.sopTarihi ?? '' }} />
+  );
+}
+
 export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: ApqpCevabi; acik: boolean }) {
   const yazar = useIslemVar(APQP_YAZ);
+  const gorevVerir = useIslemVar('projeler.gorev-yaz');
+  const dagitir = useIslemVar('projeler.hazirlik-dagit');
+  const yonlendir = useNavigate();
+  const [verilen, verYaz] = useState<Teslimat | null>(null);
   const kapici = useIslemVar(APQP_KAPI);
   const benimId = useOturum().data?.id ?? null;
   const gun = bugun();
@@ -137,18 +229,36 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
     return k === null ? null : `${KARAR_METNI[k.karar]} · ${tarihMetni(k.kararAn.slice(0, 10))}`;
   });
   const parca = apqp.parcalar[0];
+  const isiklar = fazTeslimatlari.reduce<Partial<Record<Isik, number>>>((m, t) => { const i = isik(t, gun); m[i] = (m[i] ?? 0) + 1; return m; }, {});
 
   const sutunlar: Sutun<Teslimat>[] = [
     {
-      anahtar: 'ad', baslik: 'Teslimat', kartTamSatir: true,
+      anahtar: 'ad', baslik: 'Aktivite / çıktı', kartTamSatir: true,
       hucre: (t) => <span className="tc-prj-apqp-teslimat">{t.ppapOge !== null && <span className="tc-prj-soluk">{`PPAP ${String(t.ppapOge)}`}</span>}<span>{t.ad}</span></span>,
     },
-    { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <TeslimatDurumRozeti t={t} /> },
-    { anahtar: 'nereden', baslik: 'Nereden', hucre: (t) => KAYNAK_METNI[t.kaynak] },
-    { anahtar: 'ozet', baslik: 'Ayrıntı', hucre: (t) => t.ozet ?? '—', kes: true },
+    { anahtar: 'sorumlu', baslik: 'Sorumlu', hucre: (t) => t.gorev?.yapanAd ?? '—' },
+    { anahtar: 'hedef', baslik: 'Hedef', hucre: (t) => (t.gorev === null ? '—' : tarihMetni(t.gorev.planBitis)) },
+    { anahtar: 'gercek', baslik: 'Gerçekleşen', hucre: (t) => (t.gorev === null ? '—' : tarihMetni(t.gorev.gercekBitis)) },
+    { anahtar: 'yuzde', baslik: 'Tamam', hucre: (t) => (t.gorev === null ? '—' : `%${String(t.gorev.ilerleme)}`) },
+    { anahtar: 'durum', baslik: 'Durum', hucre: (t) => <IsikRozeti t={t} gun={gun} /> },
+    {
+      anahtar: 'kanit', baslik: 'Kanıt / belge no', kes: true, kartTamSatir: true,
+      hucre: (t) => (
+        <span className="tc-prj-apqp-kanit">
+          {(kanitMetni(t) !== null || (otomatikSatirlari(t)?.length ?? 0) < 2) && <span>{kanitMetni(t) ?? '—'}</span>}
+          {(otomatikSatirlari(t)?.length ?? 0) > 1 && otomatikSatirlari(t)?.map((x) => <span key={x}>{x}</span>)}
+          {t.durum === 'gerekmez' && gerekmezGerekcesi(apqp, t) !== null && <span className="tc-prj-soluk">{`N/A: ${gerekmezGerekcesi(apqp, t) ?? ''}`}</span>}
+          {t.gorev?.riskNotu != null && <span className="tc-prj-apqp-risk">{`Risk: ${t.gorev.riskNotu}`}</span>}
+        </span>
+      ),
+    },
     {
       anahtar: 'eylem', baslik: '', hucre: (t) => (
         <span className="tc-prj-eylemler tc-prj-apqp-eylem">
+          {t.gorev !== null && <Link to={`/proje-gorevlerim/${String(t.gorev.id)}`}>Görevi aç</Link>}
+          {t.gorev === null && gorevVerir && acik && t.durum !== 'tamam' && t.durum !== 'gerekmez' && (
+            <Dugme simge="plus" aria-label={`${t.ad}: görev ver`} onClick={() => { verYaz(t); }}>Görev ver</Dugme>
+          )}
           {t.yol !== null && t.yolAdi !== null && <Link to={t.yol}>{t.yolAdi}</Link>}
           {yazar && t.ppapOge !== null && t.kaynak !== 'psw' && <OgeSecimi projeId={projeId} apqp={apqp} t={t} acik={acik} />}
         </span>
@@ -190,7 +300,14 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
         </span>
       </div>
 
-      <Kart baslik={`Faz ${String(faz)}: ${FAZ_ADLARI[faz - 1] ?? ''}`} simge="list">
+      <Kart baslik={`Faz ${String(faz)}: ${FAZ_ADLARI[faz - 1] ?? ''}`} simge="list"
+        sag={dagitir && acik ? <Dugme simge="users" onClick={() => { void yonlendir(`/projeler/${String(projeId)}/gorev-dagit`); }}>Şablondan kur</Dugme> : undefined}>
+        {fazTeslimatlari.length > 0 && (
+          <p className="tc-prj-apqp-isiklar" aria-label="Faz ışıkları">
+            {(['kirmizi', 'sari', 'yesil', 'baslamadi', 'na'] as const).filter((i) => (isiklar[i] ?? 0) > 0)
+              .map((i) => <Rozet key={i} ton={ISIK_TONU[i]}>{`${String(isiklar[i] ?? 0)} ${ISIK_METNI[i].toLocaleLowerCase('tr')}`}</Rozet>)}
+          </p>
+        )}
         <Tablo etiket="Faz teslimatları" sutunlar={sutunlar} satirlar={fazTeslimatlari} satirAnahtari={(t) => t.anahtar}
           bosMesaj="Bu fazın teslimatı yok; kapı kararıyla kapanır." />
       </Kart>
@@ -224,6 +341,7 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
           )}
       </Kart>
 
+      {verilen !== null && <GorevVer projeId={projeId} kayit={kayit} t={verilen} kapat={() => { verYaz(null); }} />}
       {pencere === 'karar' && <KapiPenceresi projeId={projeId} apqp={apqp} faz={faz} kapat={() => { pencereYaz(null); }} />}
       {pencere === 'yeniden' && <KapiYenidenAc projeId={projeId} apqp={apqp} faz={faz} kapat={() => { pencereYaz(null); }} />}
     </div>

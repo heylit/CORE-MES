@@ -9,7 +9,7 @@ import {
   statuListesiCevabi, statuYazGovdesi, tabanYenileGovdesi,
   geriCevirGovdesi, geriGonderGovdesi, gorevAyrintisiCevabi, gorevIptalGovdesi, gorevKomutuGovdesi, gorevlerimCevabi, topluGorevIptalCevabi, topluGorevIptalGovdesi, rolSecenekleriCevabi, sablondanEkleGovdesi, sablonEkleGovdesi,
   sablonGuncelleGovdesi, sablonListesiCevabi, sablonSecenekleriCevabi,
-  adimEkleGovdesi, adimIsaretleGovdesi, adimParametresi, kanitBaglaGovdesi, kanitParametresi, notEkleGovdesi,
+  adimEkleGovdesi, adimIsaretleGovdesi, adimParametresi, apqpKanitGovdesi, kanitBaglaGovdesi, kanitParametresi, notEkleGovdesi,
   dagitCevabi, dagitGovdesi, dagitilmamisCevabi, dagitimCevabi, dagitimSorgusu,
 } from '#paylasilan/sozlesme/projeler.ts';
 import {
@@ -18,7 +18,7 @@ import {
   statuListesi, statuYaz, tabanYenile,
   gorevAyrintisi, gorevBasla, gorevGorunurOlmali, gorevBitir, gorevGeriCevir, gorevGeriGonder, gorevIptal, gorevleriIptalEt, gorevlerim, gorevOnayla, gorevUstlen, rolSecenekleri, sablonDuzenle,
   sablonEkle, sablonListesi, sablonSecenekleri,
-  adimEkle, adimIsaretle, adimSil, kanitBagla, kanitDosyasi, kanitKaldir, notEkle,
+  adimEkle, adimIsaretle, adimSil, apqpKanitYaz, kanitBagla, kanitDosyasi, kanitKaldir, notEkle,
 } from './servis.ts';
 import {
   apqpAcGovdesi, apqpCevabi, apqpParametresi, kapiKarariGovdesi, kapiParametresi, kapiYenidenAcGovdesi, kunyeGovdesi, ogeGovdesi, ogeParametresi, pswGovdesi,
@@ -223,6 +223,12 @@ export const uclar = [
     yontem: 'POST', yol: '/projeler/gorevler/:gorevId/adimlar/:adimId/isaretle', yetki: 'projeler.gorev-isle',
     parametre: adimParametresi, govde: adimIsaretleGovdesi, cevap: gorevAyrintisiCevabi,
     isle: ({ db, kullanici, parametre, govde }) => adimIsaretle(db, kullanici, parametre.gorevId, parametre.adimId, govde),
+  }),
+  // 4205 D2: APQP satırına bağlı görevde belge no, revizyon ve risk notu; görevi işleyebilen yazar (kayıt düzeyi serviste).
+  uc({
+    yontem: 'POST', yol: '/projeler/gorevler/:gorevId/apqp-kanit', yetki: 'projeler.gorev-isle', tekrarKorumali: true,
+    parametre: gorevParametresi, govde: apqpKanitGovdesi, cevap: gorevAyrintisiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => apqpKanitYaz(db, kullanici, parametre.gorevId, govde),
   }),
   uc({
     yontem: 'POST', yol: '/projeler/gorevler/:gorevId/adimlar/:adimId/sil', yetki: ADIM_LISTESI,

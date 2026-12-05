@@ -60,6 +60,11 @@ const TUR_METNI: Record<GorevlerimTuru, string> = {
 const SIRA: Record<GorevlerimTuru, number> = { kontrolumde: 0, bana: 1, rolume: 2, yaptim: 3 };
 
 // 3269 a: kişinin bütün açık proje görevleri tek listede. Projeyi okuyamayan kişi de kendi görevini ve projenin kodunu görür.
+// 4205 D6: APQP satırına bağlı açık görevde yapanın yazdığı risk notu listede sarı işaretle görünür (satır ışığı sarı).
+function apqpRiski(g: GorevlerimSatiri): boolean {
+  return g.apqpTeslimat !== null && g.riskNotu !== null && (g.durum === 'yapilacak' || g.durum === 'suruyor' || g.durum === 'bekliyor');
+}
+
 export function ProjeGorevlerim() {
   const [suzgec, suzgecYaz] = useState<Suzgec>('hepsi');
   const [emreGore, emreGoreYaz] = useState(grupTercihi);
@@ -91,7 +96,7 @@ export function ProjeGorevlerim() {
   const sade = grupluMu && hepsi.some((g) => hazirlikEmriNo(g) !== null);
   const sutunlar: Sutun<GorevlerimSatiri>[] = [
     { anahtar: 'ad', baslik: 'Görev', hucre: (g) => (
-      <span>{g.ad}{sade && hazirlikEmriNo(g) === null && <span className="tc-prj-soluk"> · {g.projeKod ?? 'Toplantı'}</span>}<span className="tc-prj-soluk"> · {TUR_METNI[g.tur]}</span>{g.kabulSon !== null && g.durum === 'yapilacak' && <> <Rozet ton="uyari">Kabul için son gün {tarihMetni(g.kabulSon)}</Rozet></>}</span>
+      <span>{g.ad}{sade && hazirlikEmriNo(g) === null && <span className="tc-prj-soluk"> · {g.projeKod ?? 'Toplantı'}</span>}<span className="tc-prj-soluk"> · {TUR_METNI[g.tur]}</span>{g.kabulSon !== null && g.durum === 'yapilacak' && <> <Rozet ton="uyari">Kabul için son gün {tarihMetni(g.kabulSon)}</Rozet></>}{apqpRiski(g) && <> <Rozet ton="uyari">APQP riski</Rozet><span className="tc-prj-soluk"> {g.riskNotu}</span></>}</span>
     ), csv: (g) => g.ad },
     // Emre göre gruplu hazırlık listesinde proje başlıkta, yapan ve kontrol tek sütundadır: dar ekranda kart kısalır.
     ...(sade ? [] : [{ anahtar: 'proje', baslik: 'Proje', mono: true, kirilmaz: true, hucre: (g: GorevlerimSatiri) => (g.projeId === null ? <span className="tc-prj-soluk">Toplantı</span> : <Link to={`/projeler/${String(g.projeId)}`}>{g.projeKod}</Link>), csv: (g: GorevlerimSatiri) => g.projeKod ?? 'Toplantı' } satisfies Sutun<GorevlerimSatiri>]),

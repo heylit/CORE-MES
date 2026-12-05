@@ -45,15 +45,17 @@ export async function dagitimOnizleme(db: Db, projeId: number, sablonId: number 
   const hedefler = hedefCozucusu === null ? null : await hedefCozucusu(db, projeId);
   const bugun = await sorgular.bugun(db);
   const kalemler = secili === null ? [] : await sorgular.sablonKalemleri(db, [secili]);
+  const dayanaklar = { ...proje, ...(await sorgular.apqpTarihleri(db, projeId)) };
   const satirlar: DagitimSatiri[] = [];
   for (const k of kalemler) {
-    const t = sablonTarihleri({ dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun }, proje, bugun);
+    const t = sablonTarihleri({ dayanak: k.dayanak, gun: k.gun, sureGun: k.sure_gun }, dayanaklar, bugun);
     const madde = k.hazirlik_maddesi;
     satirlar.push({
       kalemId: k.id, ad: k.ad, aciklama: k.aciklama, asama: k.asama, hazirlikMaddesi: madde,
       hazirlikAd: madde === null ? null : hedefler?.maddeler.get(madde)?.ad ?? madde,
       yapanKisiId: k.yapan_kisi_id, yapanRolId: k.yapan_rol_id, kontrolKisiId: k.kontrol_kisi_id, kontrolRolId: k.kontrol_rol_id,
       planBaslangic: t.planBaslangic, planBitis: t.planBitis, kanitZorunlu: k.kanit_zorunlu, adimlar: k.adimlar, kabulGun: k.kabul_gun,
+      apqpTeslimat: k.apqp_teslimat,
       dogacak: madde === null ? 1 : hedefler === null ? null : await dogacakSayisi(db, madde, hedefler, k.adimlar.length > 0, { emirTurleri: k.emir_turleri, operasyonTipleri: k.operasyon_tipleri }),
     });
   }

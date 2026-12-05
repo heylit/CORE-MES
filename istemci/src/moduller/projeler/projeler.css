@@ -340,6 +340,13 @@ button.tc-prj-pano-kart { cursor: pointer; }
 .tc-apqp-g-ornek-kapi { display: inline-block; width: 0.6rem; height: 0.6rem; transform: rotate(45deg); border: 2px solid var(--ink); }
 .tc-apqp-g-ornek-sart { display: inline-block; width: 0.6rem; height: 0.6rem; border: 2px solid var(--ink); border-radius: 50%; background: var(--hold); }
 .tc-apqp-g-ornek-bugun { display: inline-block; height: 0.8rem; border-left: 2px solid var(--stop); }
+/* 4205 D4: SOP ve PPAP sunum günü; bugün çizgisinden ayrılsın diye kesikli. */
+.tc-apqp-g-sop { top: 0; bottom: 0; margin-left: calc(var(--en) / 2); border-left: 2px dashed var(--run); z-index: 1; }
+.tc-apqp-g-sop-et {
+  bottom: var(--b-1); margin-left: calc(var(--en) / 2); transform: translateX(-50%); z-index: 2; padding: 0 var(--b-1);
+  border-radius: var(--yari-1); background: var(--bg); color: var(--run); border: var(--cizgi-ince) solid var(--run); font-weight: 700; white-space: nowrap;
+}
+.tc-apqp-g-ornek-sop { display: inline-block; height: 0.8rem; border-left: 2px dashed var(--run); }
 /* 4131: telefonda faz kartlı liste. */
 .tc-apqp-gl { display: grid; gap: var(--b-2); }
 .tc-apqp-gl-faz { border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel-solid); }
@@ -414,3 +421,11 @@ button.tc-prj-pano-kart { cursor: pointer; }
 .tc-prj-apqp-ekip-satir { display: grid; gap: var(--b-2) var(--b-3); grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); }
 .tc-prj-apqp-ekip-satir > :nth-child(-n + 2) { grid-column: 1 / -1; }
 .tc-prj-bilgi .tc-prj-apqp-tarih { white-space: nowrap; overflow-wrap: normal; }
+/* 4205 D2: APQP satır ışığı, kanıt ve risk */
+.tc-prj-apqp-isik { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-prj-apqp-kanit { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; overflow-wrap: break-word; }
+.tc-prj-apqp-risk { color: var(--hold); }
+.tc-prj-apqp-isiklar { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0 0 var(--b-3); }
+.tc-prj-apqp-belge { margin-block-start: var(--b-3); padding-block-start: var(--b-3); border-block-start: var(--cizgi-ince) solid var(--edge); }
+/* 4205 D3 (Arayüz 3): nedenin içindeki "Belge no yaz" bağlantı görünümlü düğmedir; forma kaydırır. */
+.tc-prj-baglanti { padding: 0; border: 0; background: none; color: var(--ink); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }

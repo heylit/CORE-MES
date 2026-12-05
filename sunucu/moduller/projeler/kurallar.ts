@@ -347,10 +347,16 @@ const GUN_MS = 864e5;
 const tarihEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${tarih}T00:00:00Z`) + gun * GUN_MS).toISOString().slice(0, 10);
 
 // Şablon kalemi tarihleri: dayanak proje başlangıcı ya da bitişi (termin); proje tarihi yoksa bugün. Başlangıç + gün, süre uçlar dahil.
+// 4205 D4: 'sop' APQP SOP tarihinden, 'ppap' PPAP sunumundan (yoksa SOP'tan) sayar; ikisi de yoksa termin gibi davranır.
 export function sablonTarihleri(
-  k: { dayanak: 'baslangic' | 'termin'; gun: number; sureGun: number }, proje: { baslangic: string | null; bitis: string | null }, bugun: string,
+  k: { dayanak: 'baslangic' | 'termin' | 'sop' | 'ppap'; gun: number; sureGun: number },
+  proje: { baslangic: string | null; bitis: string | null; sop?: string | null; ppap?: string | null }, bugun: string,
 ): { planBaslangic: string; planBitis: string } {
-  const temel = k.dayanak === 'termin' ? proje.bitis ?? proje.baslangic ?? bugun : proje.baslangic ?? bugun;
+  const termin = proje.bitis ?? proje.baslangic ?? bugun;
+  const temel = k.dayanak === 'baslangic' ? proje.baslangic ?? bugun
+    : k.dayanak === 'sop' ? proje.sop ?? termin
+      : k.dayanak === 'ppap' ? proje.ppap ?? proje.sop ?? termin
+        : termin;
   const planBaslangic = tarihEkle(temel, k.gun);
   return { planBaslangic, planBitis: tarihEkle(planBaslangic, k.sureGun - 1) };
 }
@@ -390,6 +396,10 @@ export function adimIlerlemesi(toplam: number, yapilan: number, elle: number): n
 
 // Bitirme kanıt ister mi: zorunlu görevde en az bir kanıt bağlı olmalı (görev kilitliyken sayılır).
 export const kanitReddi = (zorunlu: boolean, kanitSayisi: number): string | null => (zorunlu && kanitSayisi === 0 ? KANIT_GEREKLI : null);
+// 4205 D3 (KURGU 7.2, Risk D2-1): APQP satırına bağlı görev belge numarası yazılmadan bitmez; satır belgesiz kapanmaz.
+export const APQP_BELGE_GEREKLI = 'APQP belgesinin numarası yazılmadan görev bitmez.';
+export const apqpBelgeReddi = (g: { apqp_teslimat: string | null; kanit_no: string | null }): string | null =>
+  (g.apqp_teslimat !== null && g.kanit_no === null ? APQP_BELGE_GEREKLI : null);
 
 // 3611: hazırlık kaleminin bir emirde nereye görev açacağı. İş emri düzeyindeki madde, kalemin kendi adımı yoksa ve iş emri sayısı adım
 // sınırını aşmıyorsa emir başına TEK görev olur ve iş emirleri onun adımıdır; aksi hâlde (adımlı kalem, çok iş emri) eski biçim sürer:
@@ -545,9 +555,22 @@ export const TESLIMAT_TANIMLARI: readonly TeslimatTanimi[] = [
   { anahtar: 'ppap-18', faz: 4, ad: 'Parça sunum garantisi (PSW)', ppapOge: 18, kaynak: { tur: 'psw' } },
 ];
 
+// 4205 D2: APQP satırı = teslimat anahtarı; görev ve şablon kalemi yalnız bilinen satıra bağlanır, satırın tek açık görevi olur.
+export const APQP_SATIRI_YOK = 'Bilinmeyen APQP satırı.';
+export const APQP_SATIRI_GOREVLI = 'Bu APQP satırının açık bir görevi var.';
+export const APQP_BAGSIZ = 'Görev bir APQP satırına bağlı değil.';
+export const apqpTeslimatBilinir = (anahtar: string): boolean => TESLIMAT_TANIMLARI.some((t) => t.anahtar === anahtar);
+
+// Satıra bağlı görevin durumu: bitti ve (kontrolsüz ya da onaylı) ise iş bitmiştir; yoksa sürüyor.
+// 4205 D3 (Risk D2-1): satırı görev kapatır yalnız iş bitip (kontrol varsa onaylanıp) belge no yazılmışsa; belgesiz biten görev satırı açık bırakır.
+export interface SatirGorevi { durum: string; onaylandi: boolean; kontrolVar: boolean; belgeVar: boolean }
+export const satirGoreviBitti = (g: SatirGorevi): boolean => g.durum === 'bitti' && (g.onaylandi || !g.kontrolVar) && g.belgeVar;
+
 export interface TeslimatGirdisi {
   siparisli: boolean;
   psw: string | null;
+  // 4205 D2: satıra bağlı açık görev (anahtar -> görev); elle kapanan satır görevden dolar.
+  gorevler?: ReadonlyMap<string, SatirGorevi>;
   // Parça başına halkalar; parça yoksa boş, okuma kapalıysa null (bilinmez).
   parcaHalkalari: readonly (readonly ParcaHalkasi[])[] | null;
   elle: ReadonlyMap<number, 'bekliyor' | 'tamam' | 'gerekmez'>;
@@ -584,11 +607,15 @@ export function teslimatlar(g: TeslimatGirdisi): TeslimatSonucu[] {
     if (t.kaynak.tur === 'proses') {
       const h = halkaTopla(g.parcaHalkalari, t.kaynak.halka);
       if (!h.kaynakYok) return { ...temel, durum: h.durum, ozet: h.ozet, yol: h.yol, yolAdi: h.yol === null ? null : t.kaynak.yolAdi };
-      return { ...temel, kaynak: 'elle', durum: elle ?? null };
+      return { ...temel, kaynak: 'elle', durum: elle ?? gorevdenDurum(g.gorevler?.get(t.anahtar)) };
     }
-    return { ...temel, durum: elle ?? null };
+    return { ...temel, durum: elle ?? gorevdenDurum(g.gorevler?.get(t.anahtar)) };
   });
 }
+
+// 4205 D2: elle kapanan satırda elle işaret yoksa durum görevden gelir: bitmiş (onaylı, belgeli) görev tamam, gerisi bekliyor.
+// Kaynaklı satır (proses, proje, PSW) görevden dolmaz: görev bitse de kaynak tamam değilse satır tamam olmaz (PRJ-35).
+const gorevdenDurum = (g: SatirGorevi | undefined): TeslimatDurumu | null => (g === undefined ? null : satirGoreviBitti(g) ? 'tamam' : 'bekliyor');
 
 // PRJ-36: "Geç" yalnız fazın bütün teslimatları tamam ya da gerekmezken verilir; bilinmeyen (null) teslimat açık sayılır.
 export function acikTeslimatlar(liste: readonly TeslimatSonucu[], faz: number): TeslimatSonucu[] {

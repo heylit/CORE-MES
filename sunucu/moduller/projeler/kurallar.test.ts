@@ -9,7 +9,7 @@ import {
 import {
   APQP_DURDU, DUR_ACIKLAMA, GECISTE_SART_YOK, KAPI_KARARI_YOK, KAPI_VERILMIS, ONCEKI_KAPI_GECILMEDI, SARTLI_ACIKLAMA, SARTLI_SART, SONRAKI_KAPI_GECERLI,
   gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi, acikTeslimatlar, teslimatlar, oncekiAcikSartlar, sartDurumReddi, sartYetkilisiMi,
-  SART_ACIK, SART_KAPALI, EKIP_KISI_ETKIN_DEGIL, EKIP_TEK_LIDER, EKIP_TEKRAR, ekipReddi,
+  SART_ACIK, SART_KAPALI, EKIP_KISI_ETKIN_DEGIL, EKIP_TEK_LIDER, EKIP_TEKRAR, ekipReddi, APQP_BELGE_GEREKLI, apqpBelgeReddi, satirGoreviBitti,
 } from './kurallar.ts';
 import type { HalkaDurumu, ParcaHalkasi } from './kurallar.ts';
 
@@ -286,5 +286,17 @@ describe('4141-2 kabul süresi', () => {
     assert.equal(ekipReddi([{ alan: 'kalite', kisiId: 1, lider: true }, { alan: 'uretim', kisiId: 2, lider: true }], new Set(), etkin), EKIP_TEK_LIDER);
     assert.equal(ekipReddi([{ alan: 'kalite', kisiId: 9, lider: false }], new Set(), etkin), EKIP_KISI_ETKIN_DEGIL);
     assert.equal(ekipReddi([{ alan: 'kalite', kisiId: 9, lider: false }], new Set([9]), etkin), null);
+  });
+
+  test('4205 D3 APQP görevi: belge no yazılmadan bitmez; satırı yalnız bitmiş, onaylı (kontrol varsa) ve belgeli görev kapatır', () => {
+    assert.equal(apqpBelgeReddi({ apqp_teslimat: 'ppap-6', kanit_no: null }), APQP_BELGE_GEREKLI);
+    assert.equal(apqpBelgeReddi({ apqp_teslimat: 'ppap-6', kanit_no: 'ORN-1' }), null);
+    assert.equal(apqpBelgeReddi({ apqp_teslimat: null, kanit_no: null }), null, 'bağsız görev');
+    const g = { durum: 'bitti', onaylandi: false, kontrolVar: false, belgeVar: true };
+    assert.equal(satirGoreviBitti(g), true);
+    assert.equal(satirGoreviBitti({ ...g, belgeVar: false }), false);
+    assert.equal(satirGoreviBitti({ ...g, kontrolVar: true }), false, 'onay bekliyor');
+    assert.equal(satirGoreviBitti({ ...g, kontrolVar: true, onaylandi: true }), true);
+    assert.equal(satirGoreviBitti({ ...g, durum: 'kontrolde' }), false);
   });
 });
