@@ -418,3 +418,8 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
   .tc-proses-om-ipucu[data-genis] { display: none; }
   .tc-proses-om-ipucu[data-dar] { display: block; }
 }
+
+/* Ön rota operasyon sırası hücre içinde (4208): eBOM listesiyle aynı düzen; ad ve tanım sütunları okunur genişlikte. */
+.tc-proses-oo { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+.tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) :is(th, td)[data-sutun="tanim"] { min-width: calc(var(--b-6) * 6); }
+.tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) :is(:is(th, td)[data-sutun="tip"], :is(th, td)[data-sutun="istasyon"], :is(th, td)[data-sutun="standart"]) { min-width: calc(var(--b-6) * 4); }
