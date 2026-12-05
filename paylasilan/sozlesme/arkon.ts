@@ -44,6 +44,8 @@ export const arkonBenCevabi = z.object({ kisi: arkonKisiSemasi });
 export const arkonKisilerCevabi = z.object({ kisiler: z.array(arkonKisiSemasi) });
 
 export const depoParametresi = z.object({ depo: arkonDeposu });
+// 4214: yeni ekran paket listesini hazır çizim verisi (`derived`) olmadan ister; açılan paketin hazır verisi tek belge okumasıyla gelir.
+export const belgelerSorgusu = z.object({ hazirsiz: z.literal('1').optional() });
 export const belgeParametresi = z.object({ depo: arkonDeposu, kimlik: belgeKimligi });
 // 798: terminalin ortak kalite formu numunenin ölçüsünü yazar; üretim emri ve numune istekten çözülür, istemciden alınmaz.
 export const numuneParametresi = z.object({ kimlik: belgeKimligi });

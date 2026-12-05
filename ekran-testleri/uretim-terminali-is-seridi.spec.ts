@@ -16,7 +16,7 @@ const paket = (veri: Veri) => ({
 });
 
 async function kur(page: Page, veri: Veri): Promise<void> {
-  await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [{ kimlik: 'ekran-serit-99300', surum: 1, govde: paket(veri) }] } }));
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: 'ekran-serit-99300', surum: 1, govde: paket(veri) }] } }));
   await page.route('**/api/adimli-emirler/9904/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9904, adimlar: [
     { isEmriId: 99300, opNo: 60, ad: 'Tornalama', statu: 'baslayabilir', elle: false, yuzde: 0, nedenler: [], tedarik: [] },
   ] } }));

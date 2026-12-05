@@ -45,6 +45,12 @@ export function arkonKisisi(d: Deneme): ArkonKisi {
   };
 }
 
+const hazirsizGovde = (g: unknown): unknown => {
+  if (g === null || typeof g !== 'object' || !('derived' in g)) return g;
+  const { derived: _derived, ...kalan } = g as Record<string, unknown>;
+  return kalan;
+};
+
 export function sunucuKur(d: Deneme, s: SahteSunucu = {}): Istek[] {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
@@ -59,7 +65,9 @@ export function sunucuKur(d: Deneme, s: SahteSunucu = {}): Istek[] {
     const belge = /^\/arkon\/belgeler\/([^/]+)(?:\/([^/]+))?$/.exec(yol);
     if (yontem === 'GET' && belge) {
       const liste = s.belgeler?.[belge[1] ?? ''] ?? [];
-      if (belge[2] === undefined) return json(200, { belgeler: liste });
+      // 4214: sunucu gibi, hazırsız liste paketin hazır çizim verisini (`derived`) taşımaz; tek belge okuması taşır.
+      const hazirsiz = belge[1] === 'pkgs' && url.searchParams.get('hazirsiz') === '1';
+      if (belge[2] === undefined) return json(200, { belgeler: hazirsiz ? liste.map((b) => ({ ...b, govde: hazirsizGovde(b.govde) })) : liste });
       const b = liste.find((x) => x.kimlik === decodeURIComponent(belge[2] ?? ''));
       return json(200, { belge: b ? { surum: b.surum, govde: b.govde } : null });
     }

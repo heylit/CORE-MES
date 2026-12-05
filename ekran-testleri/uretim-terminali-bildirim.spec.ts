@@ -20,7 +20,7 @@ const talimat = (id: number, ad: string, asama: string) => ({
 });
 
 async function kur(page: Page): Promise<void> {
-  await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [paket, paket2, paket3].map((p) => ({ kimlik: p.id, surum: 1, govde: p })) } }));
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [paket, paket2, paket3].map((p) => ({ kimlik: p.id, surum: 1, govde: p })) } }));
   await page.route('**/api/adimli-emirler/9904/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9904, adimlar: [
     adim(99100, 10, 'Testere kesim', 'bitti'), adim(99200, 20, 'Torna', 'bitti'), adim(99300, 30, 'Freze (CNC)', 'baslayabilir'), adim(99400, 40, 'Çapak alma', 'onceki'),
   ] } }));
