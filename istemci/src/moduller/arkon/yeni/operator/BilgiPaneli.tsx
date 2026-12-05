@@ -9,6 +9,7 @@ import { KucukResimKutusu, useKucukResimler } from '../../../belge-merkezi/disar
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
 import { IsAlanlari, type TerminalUyarisi } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
+import { eksikleGonderildi } from '../hazirlik/kurallar.ts';
 import './bilgi-paneli.css';
 
 // 3883 A3 (kullanıcı onayı 29.11): terminalin üstü tek panel, dört satır: Bildirimler, Sıradaki işler, Rota, Proje bilgileri. Her satırda
@@ -146,6 +147,8 @@ function Siradakiler({ isler, ekranda, bakilan, siradakiMi, sec, onizleme, durum
           <span className="tc-ay1-bp-is-alt">
             {i === ekranda ? <span className="tc-ay1-bp-is-durum" data-ekranda="">{durum}</span>
               : <span className="tc-ay1-bp-is-durum" data-durum={durumRengi(x.state)}>{IS_DURUMLARI[x.state as IsDurumu]?.etiket ?? x.state}</span>}
+            {/* 4212: genişte operatör işi bu şeritte görür; eksikle gönderim işareti burada da durur. */}
+            {x.state !== 'done' && eksikleGonderildi(x.pkg) ? <span className="tc-ay1-cip" data-durum="ayar"><i aria-hidden="true" />Eksikle gönderildi</span> : null}
             {r && r.adimlar.length > 0 ? <RotaNoktalari adimlar={r.adimlar} isEmriId={isEmriKimligi(x)} /> : null}
             <small title={`${x.no} · ${x.op}`}><span className="tc-ay1-mono">{x.no}</span>{x.op ? ` · ${x.op}` : ''}</small>
           </span>

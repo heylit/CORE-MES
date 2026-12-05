@@ -16,12 +16,12 @@ const paket = (id: string, no: string, opNo: number, isEmriId: number, ek: Parti
   due: '', priority: 'normal', material: '', note: '', files: [], primary: 'r.pdf', plan: PLAN, steps: [{ id: 's1', t: 'Bağla', d: '', r: false }],
   status: 'draft', version: 0, dirty: true, createdAt: 1, updatedAt: 2, by: 'ORN', malzemeNo: 7, tmi: { emirId: 7, isEmriId, opNo }, ...ek,
 } as Pkg);
-function kur(d: Deneme, paketler: Pkg[], belgeler: { kimlik: string; surum: number; govde: unknown }[] = []) {
+function kur(d: Deneme, paketler: Pkg[], belgeler: { kimlik: string; surum: number; govde: unknown }[] = [], kv: { kimlik: string; surum: number; govde: unknown }[] = []) {
   belgeler.push(...paketler.map((p) => ({ kimlik: p.id, surum: 1, govde: p as unknown })));
   const istekler = sunucuKur(d, {
     belgeler: {
       pkgs: belgeler,
-      kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }],
+      kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, ...kv],
     },
     uclar: { 'GET /adimli-emirler/hazirlik-ozeti': { emirler: [] } },
   });
@@ -73,6 +73,30 @@ describe('3362-1 toplu terminale gönder', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Vazgeç' }));
     await new Promise((r) => { setTimeout(r, 300); });
     expect(yazim(istekler, a.id)).toEqual([]);
+  }, 40000);
+});
+
+describe('4212 toplu eksikle gönder', () => {
+  it('ayar açıkken resimsiz iş "Eksikle gönderilebilir" grubunda; kutu ve gerekçe olmadan sayılmaz; istasyonsuz iş gönderilemez kalır', async () => {
+    const a = paket('tmi-ie-E1', 'ORN-UE-E', 10, 41, { primary: null });
+    const b = paket('tmi-ie-E2', 'ORN-UE-E', 20, 42, { primary: null, machine: '' });
+    const istekler = kur(YONETICI, [a, b], [], [{ kimlik: 'policy', surum: 1, govde: { v: { eksikle: true } } }]);
+    const t = await tablo();
+    fireEvent.click(within(t).getByRole('checkbox', { name: 'ORN-UE-E işlerinin hepsini seç' }));
+    fireEvent.click(screen.getByRole('button', { name: '2 işi gönder' }));
+    const p = await screen.findByRole('dialog', { name: 'Terminale gönder · 2 iş seçildi' });
+    expect(within(p).getByRole('region', { name: 'Gönderilemez' }).textContent).toContain('Op 20');
+    const grup = within(p).getByRole('region', { name: 'Eksikle gönderilebilir' });
+    expect(grup.textContent).toContain('Ana teknik resim seçildi');
+    expect(within(p).getByRole('button', { name: 'Gönderilecek iş yok' }).hasAttribute('disabled')).toBe(true);
+    fireEvent.click(within(grup).getByRole('checkbox'));
+    expect(within(p).getByRole('button', { name: 'Gönderilecek iş yok' })).toBeTruthy();
+    fireEvent.change(within(grup).getByRole('textbox'), { target: { value: 'ORN gerekçe' } });
+    fireEvent.click(within(p).getByRole('button', { name: '1 işi gönder' }));
+    await waitFor(() => {
+      expect(yazim(istekler, a.id).find((x) => x.status === 'published')?.history?.at(-1)).toMatchObject({ eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN gerekçe' } });
+    }, { timeout: 10000 });
+    expect(yazim(istekler, b.id)).toEqual([]);
   }, 40000);
 });
 

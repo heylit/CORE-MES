@@ -354,6 +354,11 @@ function KuralDuzenleyici() {
         acik={p.approval} degistir={(v) => S('approval', v)}
       />
       <Anahtar
+        etiket="Gönderilemez işi gerekçeyle gönderme"
+        aciklama="Açıkken yönetici, planlama ve hazırlık eksik teknik resim, iş emri bilgisi, toplama, montaj ve boya listesiyle işi gerekçe yazarak gönderir. İstasyon, rota, adım ve kalite kilidi aşılmaz. Gerekçe yayın geçmişine yazılır."
+        acik={p.eksikle === true} degistir={(v) => S('eksikle', v)}
+      />
+      <Anahtar
         etiket="Değişiklikte ara onay sor"
         aciklama="Çalışmış işte son numune reddedilir, revizyon, istasyon, makine ya da paket içeriği (kontrol planı, adımlar, dokümanlar, süreler) değişirse Hazırlık yeniden başlatmada ilk parça onayı istenip istenmeyeceğine karar verir."
         acik={p.fpRestart !== false} degistir={(v) => S('fpRestart', v)}

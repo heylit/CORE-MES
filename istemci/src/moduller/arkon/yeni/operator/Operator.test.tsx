@@ -205,6 +205,19 @@ describe('A1 Üretim Terminali', () => {
     expect(yazmalar(istekler)).toEqual([]);
   }, 40000);
 
+  it('4212: genişte (1280) eksikle gönderilen iş "Sıradaki işler" şeridinde "Eksikle gönderildi" işaretiyle görünür', async () => {
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 1000, configurable: true });
+    try {
+      const eksikli = { ...PAKET, id: 'pk-deneme-4212', no: 'IE-DENEME-4212', status: 'published', version: 1,
+        history: [{ v: 1, rev: 'A', at: 1, by: 'ORN', st: 'IST-1', eksikle: { m: ['Ana teknik resim seçildi'], g: 'ORN gerekçe' } }] };
+      sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: eksikli.id, surum: 1, govde: eksikli }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+      arkonAc('/uretim-terminali');
+      const serit = await screen.findByRole('region', { name: 'Sıradaki işler' }, { timeout: 10000 });
+      expect(await within(serit).findByText('Eksikle gönderildi', undefined, { timeout: 10000 })).toBeTruthy();
+    } finally { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); }
+  }, 40000);
+
   it('3338-6 a: Sıradaki işler şeridi başka işe yalnız bakar; resim ve adımlar önizlenir; geçiş "Bu işe geç" ile, yazma yok', async () => {
     const ikinci = { ...PAKET, id: 'pk-deneme-cark', no: 'IE-DENEME-3', part: 'Deneme ikinci parça' };
     const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }, { kimlik: ikinci.id, surum: 1, govde: ikinci }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
