@@ -92,7 +92,9 @@ export const makineDevral = (
 export const emirBitir = (
   db: Db, kullanici: Kullanici, id: number, saglamAdet?: number, an?: string, isEmriId?: number,
 ): Promise<{ emir: Emir; uyari: string | null }> =>
-  servis.kayitAniyla(db, an, () => servis.emirBitir(db, uretenKisi(kullanici), id, saglamAdet, null, islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId));
+  servis.sayimKanaliyla(db, 'terminal', () => servis.kayitAniyla(db, an, () => servis.emirBitir(
+    db, uretenKisi(kullanici), id, saglamAdet, null, islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId,
+  )));
 // kararBekliyor: ilk parça kararı beklenirken sayılan parça sağlama katılmaz (131 b); türü çağıran seçer.
 // Eksi sayım (düzeltme) işe katılmamış kişide düzeltme işlemi ister (185 a). Adıma girenden fazla sayım reddedilmez, uyarı döner (647 a).
 // ilkParca (744 a): adımın ilk parça isteyip istemediği; çağıran rota seçiminden ve iş türünden bilir (verilmezse emir başına, 327 a).
@@ -100,10 +102,10 @@ export type { IlkParcaGereksinimi } from './servis.ts';
 export const emirSayim = (
   db: Db, kullanici: Kullanici, id: number, govde: SayimKaydi,
   secenek?: { kararBekliyor?: boolean; an?: string; isEmriId?: number; ilkParca?: servis.IlkParcaGereksinimi },
-): Promise<{ emir: Emir; uyari: string | null }> => servis.kayitAniyla(db, secenek?.an, () => servis.emirSayim(
+): Promise<{ emir: Emir; uyari: string | null }> => servis.sayimKanaliyla(db, 'terminal', () => servis.kayitAniyla(db, secenek?.an, () => servis.emirSayim(
   db, uretenKisi(kullanici), id, govde,
   { kararBekliyor: secenek?.kararBekliyor, duzeltebilir: islemVarMi(kullanici, SAYIM_DUZELTME_ISLEMI), isEmriId: secenek?.isEmriId, ilkParca: secenek?.ilkParca },
-));
+)));
 // 3173 (ADR 0013 eki): onaylanan SmartES sayımı terminal sayımıyla aynı komuttan geçer (ilk parça, aşım, stok bildirimi aynı);
 // satır "SmartES" kaynağını ve onay kaydının kimliğini taşır, aynı onay ikinci kez yazılamaz (kısıt). Terminal yetkisi istemez: onay
 // yetkisini çağıran (smartes) denetler; kişi onaylayandır. Adım çalışmıyorsa komutun reddi aynen döner.
