@@ -22,7 +22,7 @@ import type { ResimNotu, TeknikResimKontrolu } from '../cizim/index.tsx';
 import type { ArkonEkranOzellikleri } from '../sayfalar.ts';
 import { useArkon, useArkonDurumu, useCakismaUyarisi, useIleti } from '../veri/baglam.ts';
 import type { ArkonDeposu, Ileti } from '../veri/depo.ts';
-import { baytiVar, dosyaBoyu, useCozulmus } from '../veri/dosyalar.ts';
+import { baytiVar, dosyaBoyu, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
 import { Bolmeli, Cip } from './denetimler.tsx';
 import { IstasyonDuzenleyici, TurSecici } from './IstasyonDuzenleyici.tsx';
 import { BaglantiDurumu } from '../ortak/BaglantiDurumu.tsx';
@@ -687,8 +687,9 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   const res = p ? sonuclar[p.id] : undefined;
   const hzSecili = p ? paketHazirligi(hz.harita, p) : null;
   // Paket listesi dosyasız gelir (kart #731): seçili paketin dosyaları burada baytlanır; dosya eklenip çıkınca yeniden.
-  const dosyaAnahtari = p ? p.id + ':' + p.files.map((f) => f.name + '#' + dosyaBoyu(f)).join(',') + ':' + Object.keys(p.derived ?? {}).join(',') : '';
-  const acikDosyalar = useCozulmus(depo, p ? { files: p.files, derived: p.derived } : null, dosyaAnahtari);
+  const seciliHazir = useHazirVeri(depo, p);
+  const dosyaAnahtari = p ? p.id + ':' + p.files.map((f) => f.name + '#' + dosyaBoyu(f)).join(',') + ':' + (seciliHazir?.anahtar ?? '') : '';
+  const acikDosyalar = useCozulmus(depo, p && seciliHazir ? { files: p.files, derived: seciliHazir.derived } : null, dosyaAnahtari);
   const kontrol = useMemo((): TeknikResimKontrolu | null => (p && p.primary ? {
     anahtar: p.id + ':' + p.primary + ':' + p.files.length + (acikDosyalar ? '' : ':bekliyor'), dosyalar: acikDosyalar ? baytli(acikDosyalar.files) : [], anaResim: p.primary,
     hazirVeri: acikDosyalar?.derived ?? null, ayar: p.readCfg, balonlar: p.plan as TeknikResimKontrolu['balonlar'],

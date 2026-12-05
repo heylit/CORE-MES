@@ -165,7 +165,8 @@ export async function cevir(istemci: Istemci, g: IstekGirdisi, cikis?: () => voi
   if (ilk === 'doc' && ikinci !== undefined) {
     const depo = yolParcasi(ikinci);
     if (ucuncu === undefined && g.yontem === 'GET') {
-      const { belgeler } = await istemci.get<BelgelerCevabi>(`/arkon/belgeler/${depo}`);
+      const hazirsiz = g.sorgu.get('hazirsiz') === '1' ? '?hazirsiz=1' : '';
+      const { belgeler } = await istemci.get<BelgelerCevabi>(`/arkon/belgeler/${depo}${hazirsiz}`);
       return tamam(belgeler.map((b) => ({ id: b.kimlik, u: b.surum, d: b.govde })));
     }
     if (ucuncu === undefined) return ret(404, 'Bilinmeyen istek');
