@@ -153,6 +153,7 @@ export function PlanSirasi({ c, m, kartlar, suzgecli, zaman, taslak, yazabilir, 
       {secim.size > 0 && yazabilir && (
         <div className="tc-pyq-ps-secim" role="toolbar" aria-label="Seçilenler">
           <b>{secimOzeti(satirlar, secim)}</b>
+          <div className="tc-pyq-ps-secim-dugmeler">
           <span className="tc-pyq-ps-menu-yer">
             <button type="button" className="tc-pyq-kucuk" data-ps-yerlestir="" aria-expanded={menu === 'yerlestir'} disabled={!yerlestir || seciliPlansiz.length === 0 || mesgul}
               title={seciliPlansiz.length === 0 ? 'Seçimde planda yeri olmayan emir yok' : `${String(seciliPlansiz.length)} plansız emir yerleşir`} onClick={() => { setMenu(menu === 'yerlestir' ? null : 'yerlestir'); }}>
@@ -183,6 +184,7 @@ export function PlanSirasi({ c, m, kartlar, suzgecli, zaman, taslak, yazabilir, 
           <button type="button" className="tc-pyq-kucuk" data-ps-basa="" disabled={!tasinabilir} title={siraNedeni ?? undefined}
             onClick={() => { uygulaSira(basaAl(sk, m.isler, new Set(kartSecimi)), `${String(kartSecimi.length)} sipariş sırada başa geçer.`); }}>Sırada başa al</button>
           <button type="button" className="tc-pyq-kucuk" onClick={() => { setMenu(null); secimYaz(new Set()); }}>Seçimi bırak</button>
+          </div>
         </div>
       )}
       {(durum.tur === 'hesap' || durum.tur === 'etki' || durum.tur === 'hata') && (
@@ -223,7 +225,7 @@ export function PlanSirasi({ c, m, kartlar, suzgecli, zaman, taslak, yazabilir, 
                 )}
               </span>
               <span role="cell">
-                {yazabilir && <input type="checkbox" className="tc-pyq-ps-kutu" checked={secili} disabled={kartSecili} aria-label={`${s.no} seç`} onChange={() => { secKapa(s.anahtar); }} />}
+                {yazabilir && <label className="tc-pyq-ps-kutu-yer"><input type="checkbox" className="tc-pyq-ps-kutu" checked={secili} disabled={kartSecili} aria-label={`${s.no} seç`} onChange={() => { secKapa(s.anahtar); }} /></label>}
               </span>
               <span role="cell" className="tc-pyq-ps-no">
                 {siraNo?.kart === s.kart && !s.alt ? (

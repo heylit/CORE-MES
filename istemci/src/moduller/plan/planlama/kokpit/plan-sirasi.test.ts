@@ -46,6 +46,18 @@ describe('plan sırası: dizilim', () => {
 });
 
 describe('plan sırası: taşıma komutu', () => {
+  // Test1 4211-1: plansız emir sıraya girerse motor onu her şeyin önüne alırdı; sunucu yalnız çalışmada olmayanı düşürür.
+  it('kartın plansız emri ne elle sıraya ne dizilecekler listesine girer (kart taşıma, başa alma)', () => {
+    const F1 = emir('F1'), E1 = emir('E1', { durum: 'plansiz', bitis: null });
+    const K = [kart('C1', [C1], null), kart('sp:3', [F1, E1], 'ORN-SP-3')];
+    const I = { 'C1.10': isi('C1.10', 8), 'F1.10': isi('F1.10', 12) };
+    const l = siraliKartlar(K, I, []);
+    expect(kartTasi(l, I, 'sp:3', 0)).toEqual({ sira: ['F1'], isler: ['C1', 'F1'] });
+    const b = basaAl(l, I, new Set(['sp:3']));
+    expect(b?.sira).toEqual(['F1']);
+    expect(b?.isler).not.toContain('E1');
+  });
+
   it('kart öne alınınca hedefe kadar olanlar elle sıraya girer; aradakiler yeniden dizilir', () => {
     // [C1, sp:1, sp:2] -> sp:2 başa: elle sırada yalnız sp:2; dizilecekler sp:2, C1, sp:1 emirleri.
     expect(kartTasi(sk(), ISLER, 'sp:2', 0)).toEqual({ sira: ['B1'], isler: ['C1', 'A2', 'A1', 'B1'] });

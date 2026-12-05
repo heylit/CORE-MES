@@ -194,8 +194,3 @@ export function secimOzeti(satirlar: readonly SiraSatiri[], secim: ReadonlySet<s
   const sp = l.filter((s) => !s.alt && s.tur === 'siparis').length, emir = l.filter((s) => (s.alt ? !kartSecili.has(s.kart) : s.tur === 'emir')).length;
   return `${String(sp + emir)} seçili: ${[sp > 0 ? `${String(sp)} sipariş` : '', emir > 0 ? `${String(emir)} emir` : ''].filter(Boolean).join(', ')}`;
 }
-// Görünmeyen satırın (süzgeç, plan yenilendi) seçimi düşer.
-export const secimiDaralt = (satirlar: readonly SiraSatiri[], secim: ReadonlySet<string>): Set<string> => {
-  const var_ = new Set(satirlar.map((s) => s.anahtar));
-  return new Set([...secim].filter((a) => var_.has(a)));
-};

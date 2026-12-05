@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import vm from 'node:vm';
 import { taslakKomutu, type TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { motorKodu } from './plan-motoru.ts';
-import { catismalar, digerDegisiklikleri, imza, komutAdi, komutAnahtarlari, siraFarki, siraUygula } from './taslak-kurallar.ts';
+import { catismalar, digerDegisiklikleri, imza, komutAdi, komutAnahtarlari, secimeGore, siraFarki, siraUygula } from './taslak-kurallar.ts';
 
 // 4211 (karar 1 A, 2 a): elle plan sırası. Taslak komutu w.sira'yı yazar; motor sıradaki emri kuraldan önce dağıtır. Veriler uydurmadır.
 const k = { kim: 'ORN-Planlamaci', sayfa: 'Kokpit', t: 1, kilitYetkisi: true };
@@ -71,23 +71,38 @@ describe('4211: sıra çatışması', () => {
     assert.deepEqual(siraFarki([], []), []);
   });
 
-  test('komutun anahtarları tabandaki sıraya göre yeri değişen emirlerdir', () => {
+  test('komutun anahtarları bütün sıra ve tabandaki sıraya göre yeri değişen emirlerdir', () => {
     const taban = imza(calisma({ w: { sira: ['S1', 'S2'] } }));
-    assert.deepEqual(komutAnahtarlari(sira(['S2', 'S1'], ['S1', 'S2']), taban), ['emir:S1', 'emir:S2']);
-    assert.deepEqual(komutAnahtarlari(sira(['S1', 'S2', 'S3'], ['S3']), taban), ['emir:S3']);
+    assert.deepEqual(komutAnahtarlari(sira(['S2', 'S1'], ['S1', 'S2']), taban), ['sira', 'emir:S1', 'emir:S2']);
+    assert.deepEqual(komutAnahtarlari(sira(['S1', 'S2', 'S3'], ['S3']), taban), ['sira', 'emir:S3']);
   });
 
-  test('başkası sırayı değiştirdiyse yeri değişen emirle çatışır, ilgisiz emirle çatışmaz', () => {
-    const taban = imza(calisma());
-    const simdi = imza(calisma({ w: { dondurma: 4, mat: 'uyari', sira: ['S2'] } }));
-    assert.deepEqual([...digerDegisiklikleri(taban, simdi).emir], ['S2']);
-    assert.deepEqual(catismalar(taban, simdi, [{ komut: sira(['S2', 'S1'], ['S1', 'S2']), ne: 'sıra' }]).map((c) => c.anahtar), ['emir:S2']);
-    assert.deepEqual(catismalar(taban, simdi, [{ komut: sira(['S1'], ['S1']), ne: 'sıra' }]), []);
+  // Risk 4211-1: sıra tek kayıttır, komut bütün listeyi yazar. Ayrık iki değişiklik de çatışır; yoksa başkasınınki sessizce ezilirdi.
+  test('başkasının ayrık sıra değişikliği de sıra komutuyla çatışır; onunki seçilirse komut düşer, benimki seçilirse kalır', () => {
+    const w = (l: string[]) => calisma({ w: { dondurma: 4, mat: 'uyari', sira: l } });
+    const taban = imza(w(['A', 'B', 'C', 'D'])), simdi = imza(w(['B', 'A', 'C', 'D', 'E']));
+    const d = digerDegisiklikleri(taban, simdi);
+    assert.equal(d.sira, true);
+    assert.deepEqual([...d.emir], []);
+    const l = [{ komut: sira(['A', 'B', 'D', 'C'], ['C', 'D']), ne: 'sıra' }];
+    assert.deepEqual(catismalar(taban, simdi, l).map((c) => [c.anahtar, c.ad]), [['sira', 'Plan sırası']]);
+    assert.equal(secimeGore(taban, simdi, l, {}), null);
+    assert.deepEqual(secimeGore(taban, simdi, l, { sira: 'onun' }), []);
+    assert.deepEqual(secimeGore(taban, simdi, l, { sira: 'benim' })?.map((x) => x.ne), ['sıra']);
+  });
+
+  test('başkası sırayı değiştirmediyse sıra komutu çatışmaz; başkasının sırası başka emir komutuyla çatışmaz', () => {
+    const taban = imza(calisma({ w: { dondurma: 4, mat: 'uyari', sira: ['S1'] } }));
+    assert.deepEqual(catismalar(taban, taban, [{ komut: sira(['S2', 'S1'], ['S1', 'S2']), ne: 'sıra' }]), []);
+    const simdi = imza(calisma({ w: { dondurma: 4, mat: 'uyari', sira: ['S2', 'S1'] } }));
+    assert.deepEqual(catismalar(taban, simdi, [{ komut: { tur: 'yon', emirId: 'S2', yon: 'geri' }, ne: 'yön' }]), []);
   });
 
   test('sıra alanından önce açılmış taslağın imzası boş sayılır', () => {
     const { sira: _, ...eski } = imza(calisma());
-    assert.deepEqual([...digerDegisiklikleri(eski, imza(calisma())).emir], []);
+    const d = digerDegisiklikleri(eski, imza(calisma()));
+    assert.equal(d.sira, false);
+    assert.equal(d.bos, true);
   });
 });
 
@@ -155,6 +170,20 @@ describe('4211: motor elle sırayı kesin uygular', () => {
       D: { meta: { baslangic: '2026-01-05' }, vardiyalar: [], calismaGunleri: {}, tatiller: [], urunler: [], malzemeler: [], tezgahlar: [], personel: [], ayarlar: {}, siparisler: [{ id: 'S1', urun: 'U', adet: 1 }] },
     });
     assert.deepEqual({ ...st.sira }, { S2: 0, S1: 2 });
+  });
+
+  // Risk 4211-2: emir kimliği nesne prototipinin bir adı olsa da yeri yalnız elle sıradan gelir; sırasız iş yine dağıtılır.
+  test('prototip adlı emir kimliği: sırasızken de dağıtılır; elle sıraya kendi adıyla girer', () => {
+    const m = motor();
+    const adli: Kayit[] = EMIRLER.map((e, i) => ({ ...e, id: ['constructor', 'toString', e.id][i] }));
+    const p = m.schedule(durum(m, adli, { sira: {} }), 'yeni', null);
+    for (const job of ['constructor', 'toString', 'S3']) assert.ok(Number.isFinite(ilk(p, job)), job);
+    const st = m.stKur({
+      w: { famK: 0.3, mat: 'uyari', dondurma: 4, sira: ['__proto__', 'toString'] }, param: { tampon: false, tamponZ: 0, acilPay: 0 },
+      down: [], ekMesai: [], locks: {}, gercek: {}, kapali: [],
+      D: { meta: { baslangic: '2026-01-05' }, vardiyalar: [], calismaGunleri: {}, tatiller: [], urunler: [], malzemeler: [], tezgahlar: [], personel: [], ayarlar: {}, siparisler: [] },
+    });
+    assert.deepEqual(Object.entries(st.sira ?? {}), [['__proto__', 0], ['toString', 1]]);
   });
 
   // 4194 ile kesişim: rotadaki fason (2 gün) ardından kaynağında muayene payı (3 gün) sıra ve geri yönde de sayılır. Muayene payı sunucu

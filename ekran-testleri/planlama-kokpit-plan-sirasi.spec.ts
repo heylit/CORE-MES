@@ -115,6 +115,36 @@ for (const buyukYazi of [false, true]) {
     await tasma();
     await cek('1-liste');
 
+    // Arayüz 4211 D1-D3: seçim kutusunun basılan alanı dokunma ölçüsünde; seçim çubuğu liste kayarken görünür kalır; menüler ekrandan taşmaz.
+    const kutu = liste.getByRole('checkbox', { name: 'ORN-EM-104 seç' });
+    const kutuYeri = (await kutu.locator('xpath=..').boundingBox())!;
+    expect(Math.min(kutuYeri.width, kutuYeri.height)).toBeGreaterThanOrEqual(44);
+    await kutu.click();
+    const cubuk = liste.getByRole('toolbar', { name: 'Seçilenler' });
+    await expect(cubuk).toContainText('1 seçili');
+    const ekran = page.viewportSize()!;
+    await kutu.scrollIntoViewIfNeeded();
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(200);
+    const cb = (await cubuk.boundingBox())!;
+    expect(cb.y).toBeGreaterThanOrEqual(0);
+    expect(cb.y + cb.height).toBeLessThanOrEqual(ekran.height);
+    for (const ad of ['Yön', 'Yerleştir']) {
+      await cubuk.getByRole('button', { name: ad }).click();
+      const menu = cubuk.getByRole('menu').first();
+      await expect(menu).toBeVisible();
+      const mb = (await menu.boundingBox())!;
+      expect(mb.x).toBeGreaterThanOrEqual(0);
+      expect(mb.x + mb.width).toBeLessThanOrEqual(ekran.width);
+      if (ad === 'Yön') await cek('1b-yon-menusu');
+      await cubuk.getByRole('button', { name: ad }).click();
+    }
+    await tasma();
+    await cubuk.getByRole('button', { name: 'Seçimi bırak' }).click();
+    await expect(cubuk).toHaveCount(0);
+    await page.mouse.wheel(0, -400);
+    await page.waitForTimeout(200);
+
     const s3 = liste.locator('[data-ps-satir="k:S3"]');
     if (proje === 'g360') {
       // Telefonda tutamak yerine ↑ ↓ vardır; dokunma hedefi en az 44 px.
@@ -135,6 +165,8 @@ for (const buyukYazi of [false, true]) {
     const etki = liste.getByRole('region', { name: 'Sıranın etkisi' });
     await expect(etki).toBeVisible();
     expect(s.dizme).toBe(0);
+    // Arayüz 4211 D4: etki düğmeleri dokunma ölçüsünde.
+    for (const ad of ['Uygula', 'Vazgeç']) expect((await etki.getByRole('button', { name: ad }).boundingBox())!.height).toBeGreaterThanOrEqual(44);
     await etki.scrollIntoViewIfNeeded();
     await tasma();
     await cek('2-etki');

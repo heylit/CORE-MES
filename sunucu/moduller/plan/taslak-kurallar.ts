@@ -30,7 +30,8 @@ export interface TaslakImzasi {
   adimBekle?: Record<string, string>;
   // 3488 c: elle bölme (çalışmanın elleBol'u); aynı kural.
   elleBol?: Record<string, string>;
-  // 4211: elle plan sırası (w.sira), emir başına sıradaki yeri; yeri değişen emir çatışır. Eski imzada yoksa boş sayılır.
+  // 4211: elle plan sırası (w.sira), emir başına sıradaki yeri. Sıra tek kayıttır: başkasının herhangi bir sıra değişikliği sıra komutuyla
+  // çatışır (Risk 4211-1; ayrık iki değişiklik yoksa sessizce ezilirdi). Eski imzada yoksa boş sayılır.
   sira?: Record<string, string>;
 }
 // İmzaya giren plan ayarı alanları: Kokpit'in yazdığı çalışma ayarları ve kapalı kısıtlar (taslakAyarlari ile aynı küme).
@@ -61,6 +62,7 @@ export const elleSira = (w: unknown): string[] => {
   return [...new Set(l.filter((x): x is string => typeof x === 'string' && x !== ''))];
 };
 const siraImzasi = (w: Nesne): Record<string, string> => Object.fromEntries(elleSira(w).map((id, i) => [id, String(i)]));
+const imzaSirasi = (x: Record<string, string> | undefined): string[] => Object.entries(x ?? {}).sort((a, b) => Number(a[1]) - Number(b[1])).map(([id]) => id);
 // Sırası değişen emirler: iki sıra arasında yeri farklı olan ya da yalnız birinde bulunan.
 export function siraFarki(a: readonly string[], b: readonly string[]): string[] {
   const ya = new Map(a.map((id, i) => [id, i])), yb = new Map(b.map((id, i) => [id, i]));
@@ -127,8 +129,8 @@ export function komutAnahtarlari(k: SatirKomutu, taban: TaslakImzasi): string[] 
     }
     case 'plana-al': return [`emir:${k.emirId}`, `tezgah:${k.tezgah}`, ...(k.adimlar ?? []).map((a) => `tezgah:${a.tezgah}`)];
     case 'yon': return [`emir:${k.emirId}`];
-    // Sırada yeri değişen her emir; taban sırası imzadan okunur.
-    case 'sira': return siraFarki(Object.entries(taban.sira ?? {}).sort((x, y) => Number(x[1]) - Number(y[1])).map(([id]) => id), k.sira).map((id) => `emir:${id}`);
+    // Bütün sıra ('sira') ve sırada yeri değişen her emir; taban sırası imzadan okunur.
+    case 'sira': return ['sira', ...siraFarki(imzaSirasi(taban.sira), k.sira).map((id) => `emir:${id}`)];
     case 'adim-uzadi': case 'adim-uzadi-sil': case 'adim-bekler': case 'adim-bekler-sil': return [`emir:${emirOf(k.isId)}`];
     case 'elle-bol': return [`emir:${emirOf(k.isId)}`, ...[...new Set(k.paylar.map((p) => p.tezgah))].map((t) => `tezgah:${t}`)];
     case 'elle-bol-sil': return [`emir:${emirOf(k.isId)}`];
@@ -141,10 +143,10 @@ export function komutAnahtarlari(k: SatirKomutu, taban: TaslakImzasi): string[] 
 }
 
 // Başkasının taslak açıldığından beri değiştirdikleri: yeri ya da kilidi değişen işlerin emirleri ve eski ile yeni tezgâhları, yönü değişen
-// emirler; plan ayarı
+// emirler, elle sıra değiştiyse sira; plan ayarı
 // değiştiyse '*'. Kendi taslağı ortak çalışmaya yazılmadığı için bu fark yalnız başkasınındır.
 export function digerDegisiklikleri(taban: TaslakImzasi, simdi: TaslakImzasi): {
-  emir: Set<string>; tezgah: Set<string>; kisi: Set<string>; hepsi: boolean; bos: boolean; kapasiteBilinmez: boolean; mesaiBilinmez: boolean;
+  emir: Set<string>; tezgah: Set<string>; kisi: Set<string>; sira: boolean; hepsi: boolean; bos: boolean; kapasiteBilinmez: boolean; mesaiBilinmez: boolean;
 } {
   const emir = new Set<string>(), tezgah = new Set<string>(), kisi = new Set<string>();
   for (const [a, b] of [[taban.yer, simdi.yer], [taban.kilit, simdi.kilit]] as const) {
@@ -162,8 +164,7 @@ export function digerDegisiklikleri(taban: TaslakImzasi, simdi: TaslakImzasi): {
   for (const id of new Set([...Object.keys(tb), ...Object.keys(sb)])) if (tb[id] !== sb[id]) emir.add(emirOf(id));
   const tl = taban.elleBol ?? {}, sl = simdi.elleBol ?? {};
   for (const id of new Set([...Object.keys(tl), ...Object.keys(sl)])) if (tl[id] !== sl[id]) emir.add(emirOf(id));
-  const ts = taban.sira ?? {}, ss = simdi.sira ?? {};
-  for (const id of new Set([...Object.keys(ts), ...Object.keys(ss)])) if (ts[id] !== ss[id]) emir.add(id);
+  const sira = siraFarki(imzaSirasi(taban.sira), imzaSirasi(simdi.sira)).length > 0;
   // Başkasının değiştirdiği kapasite o tezgâhı, eksenin kayması bütün planı etkiler (saatler başka güne düşer; Risk 2a S2).
   const tk = taban.kapasite, sk = simdi.kapasite ?? {};
   if (tk !== undefined) for (const m of new Set([...Object.keys(tk), ...Object.keys(sk)])) if (tk[m] !== sk[m]) tezgah.add(m);
@@ -176,7 +177,7 @@ export function digerDegisiklikleri(taban: TaslakImzasi, simdi: TaslakImzasi): {
   fark(taban.mesaiKisi, simdi.mesaiKisi, kisi);
   const hepsi = taban.ayar !== simdi.ayar || (taban.eksen !== undefined && taban.eksen !== (simdi.eksen ?? null));
   return {
-    emir, tezgah, kisi, hepsi, bos: !hepsi && emir.size === 0 && tezgah.size === 0 && kisi.size === 0,
+    emir, tezgah, kisi, sira, hepsi, bos: !hepsi && !sira && emir.size === 0 && tezgah.size === 0 && kisi.size === 0,
     kapasiteBilinmez: tk === undefined, mesaiBilinmez: taban.mesai === undefined,
   };
 }
@@ -209,13 +210,13 @@ function yazmaNesi(y: AraYazma): { ne: string; ayrinti: string } {
   const x = y.defter.find((r) => !r.bekleyenId.startsWith(VERI_YENILEMESI_ONEKI) && !tarafsizMi(r.bekleyenId)) ?? y.iz ?? null;
   return x === null ? { ne: 'Plan kaydedildi', ayrinti: '' } : { ne: x.ne, ayrinti: kisaAyrinti(x.ayrinti) };
 }
-const bosFark = (): Diger => ({ emir: new Set(), tezgah: new Set(), kisi: new Set(), hepsi: false, bos: true, kapasiteBilinmez: false, mesaiBilinmez: false });
+const bosFark = (): Diger => ({ emir: new Set(), tezgah: new Set(), kisi: new Set(), sira: false, hepsi: false, bos: true, kapasiteBilinmez: false, mesaiBilinmez: false });
 const hepsiFarki = (t: Diger): Diger => ({ ...bosFark(), hepsi: true, bos: false, kapasiteBilinmez: t.kapasiteBilinmez, mesaiBilinmez: t.mesaiBilinmez });
 // Yazmanın farkı, taban ile şimdi arasında hâlâ duran farkla kesişir (geri alınan değişiklik sorulmaz); plan ayarı ayrı kaynaktır.
 function kesisim(y: Diger, t: Diger): Diger {
   const kes = (a: Set<string>, b: Set<string>) => new Set([...a].filter((x) => b.has(x)));
-  const emir = kes(y.emir, t.emir), tezgah = kes(y.tezgah, t.tezgah), kisi = kes(y.kisi, t.kisi);
-  return { emir, tezgah, kisi, hepsi: false, bos: emir.size === 0 && tezgah.size === 0 && kisi.size === 0, kapasiteBilinmez: t.kapasiteBilinmez, mesaiBilinmez: t.mesaiBilinmez };
+  const emir = kes(y.emir, t.emir), tezgah = kes(y.tezgah, t.tezgah), kisi = kes(y.kisi, t.kisi), sira = y.sira && t.sira;
+  return { emir, tezgah, kisi, sira, hepsi: false, bos: !sira && emir.size === 0 && tezgah.size === 0 && kisi.size === 0, kapasiteBilinmez: t.kapasiteBilinmez, mesaiBilinmez: t.mesaiBilinmez };
 }
 
 // yazmalar null: taban ile şimdi arasındaki yazmalar bilinmiyor; bütün fark başkasınınki sayılır (3733'ten önceki davranış).
@@ -230,7 +231,7 @@ export function araDegisiklikleri(taban: TaslakImzasi, simdi: TaslakImzasi, yazm
   }
   if (yazmalar === null) {
     if (ayarDegisti) l.push({ kaynak: { sinif: 'ayar', kim: 'Başkası', zaman: null, ne: 'Plan ayarı değişti', ayrinti: '' }, d: hepsiFarki(t) });
-    const d = { ...t, hepsi: false, bos: t.emir.size === 0 && t.tezgah.size === 0 && t.kisi.size === 0 };
+    const d = { ...t, hepsi: false, bos: !t.sira && t.emir.size === 0 && t.tezgah.size === 0 && t.kisi.size === 0 };
     if (!d.bos || d.kapasiteBilinmez || d.mesaiBilinmez) l.push({ kaynak: { sinif: 'diger', kim: 'Başkası', zaman: null, ne: 'Plan değişti', ayrinti: '' }, d });
     return l;
   }
@@ -261,7 +262,7 @@ export function araDegisiklikleri(taban: TaslakImzasi, simdi: TaslakImzasi, yazm
   return l;
 }
 
-const anahtarAdi = (a: string): string => (a === '*' ? 'Plan ayarı ya da bütün plan' : a.startsWith('emir:') ? `${a.slice(5)} emri`
+const anahtarAdi = (a: string): string => (a === '*' ? 'Plan ayarı ya da bütün plan' : a === 'sira' ? 'Plan sırası' : a.startsWith('emir:') ? `${a.slice(5)} emri`
   : a.startsWith('kisi:') ? `${a.slice(5)} numaralı operatör` : `${a.slice(7)} tezgâhı`);
 
 // Komutun çatıştığı anahtarlar: '*' komutu başkasının herhangi bir değişikliğiyle, başkasının ayar değişikliği her komutla, öteki komut
@@ -273,7 +274,7 @@ function catisanAnahtarlar(d: Diger, komut: SatirKomutu, taban: TaslakImzasi): s
   if (d.bos) return [];
   if (ak.length === 0) return [];
   if (d.hepsi || ak.includes('*')) return ['*'];
-  return ak.filter((a) => (a.startsWith('emir:') && d.emir.has(a.slice(5))) || (a.startsWith('tezgah:') && d.tezgah.has(a.slice(7)))
+  return ak.filter((a) => (a === 'sira' && d.sira) || (a.startsWith('emir:') && d.emir.has(a.slice(5))) || (a.startsWith('tezgah:') && d.tezgah.has(a.slice(7)))
     || (a.startsWith('kisi:') && d.kisi.has(a.slice(5))));
 }
 const kaynakliAnahtarlar = (ara: readonly AraDegisiklik[], komut: SatirKomutu, taban: TaslakImzasi): { a: string; k: TaslakCatismaKaynagi }[] =>

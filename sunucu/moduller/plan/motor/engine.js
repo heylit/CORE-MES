@@ -820,7 +820,7 @@ function prio(r,cx,ctx,opt){
   if(opt.boostOps&&opt.boostOps[r.id])v+=1e5;
   /* 4211 kesin elle sıra: sıradaki emir kuraldan, öne almadan ve gürültüden bağımsız olarak listede olmayandan ve kendinden sonrakinden önce
      gelir. Taban kuralın, boost'un ve en çok 5000 sıranın toplamından büyüktür. */
-  if(st.sira&&st.sira[j.id]!=null)v+=SIRA_TABAN-st.sira[j.id]*SIRA_ADIMI;
+  if(st.sira&&Object.hasOwn(st.sira,j.id))v+=SIRA_TABAN-st.sira[j.id]*SIRA_ADIMI;
   return v;
 }
 function rng(seed){let a=seed>>>0||1;const u=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};

@@ -3,7 +3,12 @@
 .tc-pyq-ps-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); padding: var(--b-2) var(--b-3) 0; }
 .tc-pyq-ps-ust h3 { display: inline-flex; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-s); }
 .tc-pyq-ps-ust small { flex: 1 1 18rem; min-width: 0; color: var(--muted); font-size: var(--yazi-xs); }
-.tc-pyq-ps-secim { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0 var(--b-3); padding: var(--b-2) var(--b-3); border-radius: var(--yari-1); background: var(--secili-zemin); color: var(--secili-yazi); }
+/* Seçim çubuğu liste kayarken üstte kalır (Arayüz 4211 D3); menüler çubuğa göre konumlanır. */
+.tc-pyq-ps-secim {
+  position: sticky; top: 0; z-index: var(--z-ust); display: flex; align-items: center; gap: var(--b-2); margin: 0 var(--b-3); padding: var(--b-2) var(--b-3);
+  border-radius: var(--yari-1); background: var(--secili-zemin); color: var(--secili-yazi); box-shadow: var(--shadow);
+}
+.tc-pyq-ps-secim-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .tc-pyq-ps-secim > b { margin-right: var(--b-2); font-size: var(--yazi-s); }
 .tc-pyq-ps-secim .tc-pyq-kucuk { background: var(--panel-solid); color: var(--ink); }
 .tc-pyq-ps-menu-yer { position: relative; display: inline-flex; }
@@ -32,12 +37,13 @@
 .tc-pyq-ps-etki dd[data-yon="iyi"] { color: var(--d-iyi); }
 .tc-pyq-ps-etki dd[data-yon="kotu"] { color: var(--d-gec); }
 .tc-pyq-ps-etki .tc-pyq-ayar-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
+.tc-pyq-ps-etki .tc-pyq-ayar-dugmeler .tc-dugme { min-height: var(--dokunma); }
 .tc-pyq-ps-etki .tc-pyq-not { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pyq-ps-ipucu { margin: 0 var(--b-3); color: var(--muted); font-size: var(--yazi-xs); }
 .tc-pyq-ps-liste { display: flex; flex-direction: column; max-height: var(--ekran-boy-50); overflow: auto; border-top: var(--cizgi-ince) solid var(--edge2); }
 .tc-pyq-ps-bas, .tc-pyq-ps-satir {
   display: grid; align-items: center; gap: var(--b-2); padding: var(--b-1) var(--b-3);
-  grid-template-columns: var(--dokunma) var(--b-5) minmax(0, 4.5rem) minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 9rem) minmax(0, 0.9fr) auto;
+  grid-template-columns: var(--dokunma) var(--dokunma) minmax(0, 4.5rem) minmax(0, 1.6fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 9rem) minmax(0, 0.9fr) auto;
 }
 .tc-pyq-ps-bas { position: sticky; top: 0; z-index: var(--z-katman); background: var(--panel-solid); color: var(--muted); font-size: var(--yazi-xs); font-weight: 700; letter-spacing: var(--harf-aralik-06); text-transform: uppercase; border-bottom: var(--cizgi-ince) solid var(--edge2); }
 .tc-pyq-ps-satir { position: relative; border-bottom: var(--cizgi-ince) solid var(--edge); box-shadow: inset var(--kayma) 0 0 transparent; font-variant-numeric: tabular-nums; }
@@ -57,6 +63,8 @@
 .tc-pyq-ps-tut { display: inline-flex; align-items: center; justify-content: center; width: var(--dokunma); height: var(--dokunma); border: 0; border-radius: var(--yari-1); background: transparent; color: var(--muted); cursor: grab; }
 .tc-pyq-ps-tut:hover, .tc-pyq-ps-tut:focus-visible { background: var(--panel2); color: var(--ink); }
 .tc-pyq-ps-tut:active { cursor: grabbing; }
+/* Görünen kutu küçük, basılan alan dokunma ölçüsünde (Arayüz 4211 D2). */
+.tc-pyq-ps-kutu-yer { display: inline-flex; align-items: center; justify-content: center; min-width: var(--dokunma); min-height: var(--dokunma); cursor: pointer; }
 .tc-pyq-ps-kutu { width: var(--b-4); height: var(--b-4); margin: 0; accent-color: var(--ink); cursor: pointer; }
 .tc-pyq-ps-no { display: inline-flex; align-items: center; gap: var(--b-1); font-family: var(--font-mono); font-weight: 700; }
 .tc-pyq-ps-no input { width: 100%; min-height: var(--dokunma); padding: 0 var(--b-1); border: var(--cizgi-ince) solid var(--edge2); border-radius: var(--yari-1); font: inherit; }
@@ -73,7 +81,7 @@
 .tc-pyq-ps-satir > [data-ad] { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Orta genişlikte (tablet, dar ana bölme) Plan bitiş sütunu düşer: tarih tek satırda kalır, Durum sığar. */
 @container (max-width: 900px) {
-  .tc-pyq-ps-bas, .tc-pyq-ps-satir { grid-template-columns: var(--dokunma) var(--b-5) minmax(0, 3rem) minmax(0, 1fr) 7rem 8rem 6rem auto; }
+  .tc-pyq-ps-bas, .tc-pyq-ps-satir { grid-template-columns: var(--dokunma) var(--dokunma) minmax(0, 3rem) minmax(0, 1fr) 7rem 8rem 6rem auto; }
   .tc-pyq-ps-satir > [data-ad] { font-size: var(--yazi-s); }
   .tc-pyq-ps-satir[data-alt] .tc-pyq-ps-ad { padding-left: var(--b-2); }
   .tc-pyq-ps-gizle { display: none; }
@@ -81,7 +89,7 @@
 @media (pointer: fine) and (min-width: 768px) { .tc-pyq-ps-oklar { display: none; } }
 @media (max-width: 767px) {
   .tc-pyq-ps-bas { display: none; }
-  .tc-pyq-ps-satir { grid-template-columns: var(--b-5) minmax(0, 3.5rem) minmax(0, 1fr) auto; row-gap: var(--b-1); padding: var(--b-2) var(--b-3); }
+  .tc-pyq-ps-satir { grid-template-columns: var(--dokunma) minmax(0, 3rem) minmax(0, 1fr) auto; row-gap: var(--b-1); padding: var(--b-2) var(--b-3); }
   .tc-pyq-ps-tut-hucre { display: none; }
   .tc-pyq-ps-satir > :nth-child(2) { grid-row: 1; grid-column: 1; }
   .tc-pyq-ps-satir > .tc-pyq-ps-no { grid-row: 1; grid-column: 2; }
@@ -94,4 +102,11 @@
   .tc-pyq-ps-satir > [data-ad]::before { content: attr(data-ad) " "; color: var(--muted); font-size: var(--yazi-xs); }
   .tc-pyq-ps-satir[data-alt] .tc-pyq-ps-ad { padding-left: var(--b-2); }
   .tc-pyq-ps-ust small { flex-basis: 100%; }
+  /* Telefonda çubuk tek satır: özet solda, düğmeler yatay kayar; menüler çubuğun eninde açılır, ekrandan taşmaz (Arayüz 4211 D1, D3). */
+  .tc-pyq-ps-secim > b { flex: 0 1 30%; margin-right: 0; font-size: var(--yazi-xs); }
+  .tc-pyq-ps-secim-dugmeler { flex: 1 1 0; flex-wrap: nowrap; overflow-x: auto; }
+  .tc-pyq-ps-secim-dugmeler > * { flex: 0 0 auto; }
+  .tc-pyq-ps-menu-yer { position: static; }
+  .tc-pyq-ps-menu { left: var(--b-2); right: var(--b-2); min-width: 0; }
+  .tc-pyq-ps-menu small { white-space: normal; }
 }
