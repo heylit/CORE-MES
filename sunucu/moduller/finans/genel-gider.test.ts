@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -29,11 +30,13 @@ describe('finans genel gider oranı (gerçek PostgreSQL)', () => {
   const cerez = new Map<string, string>();
   const vt = (): TestVeritabani['vt'] => { if (!ortam) throw new Error('Test veritabanı açılamadı.'); return ortam.vt; };
 
-  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
-    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: { cookie: cerez.get(kim) ?? '' }, ...(govde === undefined ? {} : { payload: govde as object }) });
+  async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown, istekKimligi?: string): Promise<Cevap<T>> {
+    const headers = { cookie: cerez.get(kim) ?? '', ...(istekKimligi === undefined ? {} : { 'istek-kimligi': istekKimligi }) };
+    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers, ...(govde === undefined ? {} : { payload: govde as object }) });
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
   }
-  const ekle = (kim: string, govde: unknown) => istek<{ id: number }>(kim, 'POST', '/finans/genel-gider-oranlari/ekle', govde);
+  const ekle = (kim: string, govde: unknown, istekKimligi: string | null = randomUUID()) =>
+    istek<{ id: number }>(kim, 'POST', '/finans/genel-gider-oranlari/ekle', govde, istekKimligi ?? undefined);
   const liste = (kim: string) => istek<{ satirlar: Satir[]; toplam: number | null }>(kim, 'GET', '/finans/genel-gider-oranlari');
   const hata = async (sql: string, p: unknown[] = []): Promise<string | null> => {
     try { await vt().sorgu(sql, p); return null; } catch (h) { return (h as { constraint?: string }).constraint ?? String((h as Error).message); }
@@ -104,5 +107,21 @@ describe('finans genel gider oranı (gerçek PostgreSQL)', () => {
     assert.equal(l.toplam, 3);
     assert.deepEqual(l.satirlar.map((s) => [s.gecerlilikBaslangic, s.saatBasi, s.amortismanDahil, s.aciklama]),
       [['2026-01-01', '1.0000', true, null], ['2026-02-01', '416.6667', true, null], ['2026-02-01', '500.0000', false, 'Düzeltme']]);
+  });
+
+  // 4232-2: tablo yalnız eklenir ve aynı güne ikinci satırı kabul eder; ağ kopup yinelenen kayıt silinemeyen ikinci satır bırakırdı.
+  test('tekrar: aynı istek kimliğiyle yinelenen ekleme ikinci satır açmaz, ilk cevabı döner; kimliksiz ekleme reddedilir', async () => {
+    const say = async () => (await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM finans_genel_gider_orani'))?.n;
+    const once = await say();
+    const govde = { gecerlilikBaslangic: '2026-03-01', aylikGenelGider: 100000, aylikMakineSaati: 500, amortismanDahil: true };
+    assert.equal((await ekle('yonetim', govde, null)).durum, 400);
+    assert.equal(await say(), once);
+    const kimlik = randomUUID();
+    const ilk = await ekle('yonetim', govde, kimlik);
+    const ikinci = await ekle('yonetim', govde, kimlik);
+    assert.equal(ilk.durum, 200);
+    assert.equal(ikinci.durum, 200);
+    assert.deepEqual(ikinci.govde, ilk.govde);
+    assert.equal(await say(), (once ?? 0) + 1);
   });
 });

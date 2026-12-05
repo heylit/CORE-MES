@@ -1,0 +1,80 @@
+name: akis-gunluk
+
+# Uçtan uca akış testleri (4230) günde bir kez ana dalın üstünde koşar: birleşme olmayan günde de modüller arası kırılma görünür.
+# Çekme isteğinde bu testler kontrol iş akışında, bildirdikleri modüllere dokunulunca koşar (araclar/ci-plan.ts, akis-modulleri).
+on:
+  schedule:
+    # Her gün 03:17 UTC (tesis saatiyle 06:17): iş günü başlamadan sonuç hazırdır. Testler saate bağlı değildir.
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TMIV2_ORTAM: test
+  TMIV2_PORT: 4100
+  TMIV2_PG_HOST: 127.0.0.1
+  TMIV2_PG_PORT: 5432
+  TMIV2_PG_USER: tmiv2_uygulama
+  TMIV2_PG_PASSWORD: tmiv2-uygulama
+  TMIV2_PG_GOC_USER: tmiv2_goc
+  TMIV2_PG_GOC_PASSWORD: tmiv2-goc
+  TMIV2_PG_DATABASE: tmiv2
+  TMIV2_PG_TEST_DATABASE: tmiv2_test
+  TMIV2_PG_BAGLANTI_SURE_MS: 5000
+  TMIV2_PG_SORGU_SURE_MS: 10000
+  TMIV2_PG_OKUMA_SURE_MS: 5000
+  TMIV2_PG_HAVUZ: 10
+  TMIV2_PG_KILIT_SURE_MS: 5000
+  TMIV2_PG_BOS_TX_SURE_MS: 30000
+
+jobs:
+  akis:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: tmiv2_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - id: node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - id: paketler
+        uses: actions/cache@v4
+        with:
+          path: |
+            node_modules
+            !node_modules/.cache
+            !node_modules/.vite
+          key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
+      - if: steps.paketler.outputs.cache-hit != 'true'
+        run: npm ci
+      - name: Veritabanı kullanıcılarını aç
+        env:
+          PGPASSWORD: postgres
+        run: |
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
+            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+      # Kök dizindeki bütün akış testleri (akis-sagligi, akis-senaryolari ve sonrakiler); liste dosyası test:sunucu'nun girdisidir.
+      - name: Akış testleri
+        run: |
+          ls sunucu/akis-*.test.ts > "$RUNNER_TEMP/akis.txt"
+          cat "$RUNNER_TEMP/akis.txt"
+          TMIV2_TEST_DOSYALARI="$RUNNER_TEMP/akis.txt" npm run test:sunucu

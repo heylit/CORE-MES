@@ -89,6 +89,10 @@ describe('Kontrol planı PFMEA bağı (3970 a)', () => {
     // Balon 1 CC ve tepkisi var: eksik değil. Tepkisi kalkınca orta AP'li olsa da CC olduğu için eksik olur.
     const tepkisiz = resim({ balonlar: resim().balonlar.map((b) => ({ ...b, tepkiPlani: null })) });
     expect(pfmeaPlaniKur(kontrolPlaniKur(tepkisiz, rota, planlar), [], pfmea)[0]?.eksik).toBe('Tepki planı yok');
+    // 4207 madde 2: KK ve IC de özel sınıftır; sınıfsız kritik balonun "Kritik" yazısı özel sınıf sayılmaz.
+    const sinifli = (sinif: string | null, kritik = false) => resim({ balonlar: resim().balonlar.map((b) => (b.no === 1 ? { ...b, sinif: sinif as 'CC' | null, kritik, tepkiPlani: null } : b)) });
+    for (const sinif of ['KK', 'IC']) expect(pfmeaPlaniKur(kontrolPlaniKur(sinifli(sinif), rota, planlar), [], pfmea)[0]?.eksik, sinif).toBe('Tepki planı yok');
+    expect(pfmeaPlaniKur(kontrolPlaniKur(sinifli(null, true), rota, planlar), [], pfmea)[0]?.eksik).toBeNull();
   });
 
   it('proses satırı zincir numarasıyla bağlanır; riskli zincirde numune ve tepki istenir; PFMEA\'da olmayan zincir işaretlenir', () => {

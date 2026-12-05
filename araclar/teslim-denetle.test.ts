@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import {
-  argumanOku, ayriTurNedeni, dayanakZinciri, denetle, devirOku, grupla, kilitIcinde, klasorOku, suslu, yamaDosyalari, yamaSirasi,
+  argumanOku, ayriTurNedeni, dayanakZinciri, denetle, devirOku, geriDonusVar, grupla, kilitIcinde, klasorOku, suslu, yamaDosyalari, yamaSirasi,
 } from './teslim-denetle.ts';
 import type { Devir, TeslimGirdisi } from './teslim-denetle.ts';
 import { sonucMetni } from './teslim-vt.ts';
@@ -23,7 +23,7 @@ const yama = (...yollar: string[]) => yollar.map((y) => `diff --git a/${y} b/${y
 function devir(ek: Partial<Devir> = {}): Devir {
   return {
     taban: 'abc1234', shalar: [SHA], kilit: ['sunucu/moduller/stok/'], baslikVar: true, ustune: null, sade: true, onaySatiri: false,
-    taramaSatiri: true, testSatiri: true, tamTest: false, testSatirlari: [], komsuMuafSatirlari: [], yetkiMuaf: false, onizlemeFarki: null, ...ek,
+    taramaSatiri: true, testSatiri: true, tamTest: false, testSatirlari: [], komsuMuafSatirlari: [], yetkiMuaf: false, onizlemeFarki: null, tuzakSatirlari: [], ...ek,
   };
 }
 
@@ -168,6 +168,29 @@ test('argumanOku: tek klasör, grup ve taban dalı; yanlış kullanım reddedili
   assert.throws(() => argumanOku(['--bilinmeyen', 'a']));
 });
 
+test('tuzak (4229): bakış defterinde TAMAM DEĞİL varsa DEVIR.md\'de Tuzak satırı yoksa kırmızı; varsa ya da geri dönüş yoksa geçer', () => {
+  assert.deepEqual(etiketler(girdi({ geriDonus: ['bakis-test.md'] })), ['kirmizi:tuzak']);
+  assert.deepEqual(etiketler(girdi({ geriDonus: ['bakis-test.md'], devir: devir({ tuzakSatirlari: ['Tuzak: stok: ORN'] }) })), []);
+  assert.deepEqual(etiketler(girdi({ geriDonus: [] })), []);
+  assert.deepEqual(devirOku('a\n- Tuzak: stok: servis.ts:12 bos liste null\nTuzak:\nmetinde tuzak: yok\n').tuzakSatirlari, ['- Tuzak: stok: servis.ts:12 bos liste null']);
+});
+
+test('geriDonusVar (4229): yalnız sonuç satırı ve başlık okunur; metin içindeki söz sayılmaz', () => {
+  assert.ok(geriDonusVar('# Test 4227\nSonuc: DUZELTME (1 hata).\n'));
+  assert.ok(geriDonusVar('Sonuc (kod): DUZELTME GEREK (2 orta)'));
+  assert.ok(geriDonusVar('## Tur 1\n- Sonuc: SARTLI (madde 1)'));
+  assert.ok(geriDonusVar('## Tur 2: df2d6ae1 (05.12) - DUZELTME (madde 1 kismen)'));
+  assert.ok(geriDonusVar('Sonuç: TAMAM DEĞİL'));
+  assert.ok(!geriDonusVar('Sonuc: TAMAM\nNot: ucuncu TAMAM DEGIL de dorduncu yama yok.\n'));
+  assert.ok(!geriDonusVar('Sonuc: TAMAM. Zorunlu duzeltme yok; 1 onerilen.'));
+  assert.ok(!geriDonusVar('# 4210 Talimat ve hareket duzeltmesi — Arayuz bakisi\n## Duzeltme listesi\n'));
+  assert.ok(geriDonusVar('# TUR 2 (0003 c8a86bd) - TAMAM DEGIL (1 madde)'));
+  assert.ok(!geriDonusVar('Sonuc: duzeltme gerekmez, TAMAM'));
+  assert.ok(!geriDonusVar('Sonuc: Duzeltme yok.'));
+  assert.ok(!geriDonusVar('## Sonuc - Duzeltmeye gerek yok'));
+  assert.ok(geriDonusVar('Sonuc: DUZELTME GEREK (yalniz tercih)'));
+});
+
 test('klasorOku: gerçek git deposunda taban gerisi, sha ve göç listesi okunur', () => {
   const kok = realpathSync.native(mkdtempSync(join(tmpdir(), 'core-teslim-denetle-')));
   try {
@@ -193,6 +216,9 @@ test('klasorOku: gerçek git deposunda taban gerisi, sha ve göç listesi okunur
     assert.deepEqual(g.vtSonuc, { pg: 18, yamalar: [sha], gecti: true, koruma: true });
     assert.equal(g.enBuyukGoc, '20261106099600');
     assert.deepEqual(etiketler(g), ['uyari:taban-geride']);
+    writeFileSync(join(klasor, 'bakis-risk.md'), '# Risk\nSonuc: TAMAM\n');
+    writeFileSync(join(klasor, 'bakis-test.md'), '# Test\nSonuc: TAMAM DEGIL\n');
+    assert.deepEqual(etiketler(klasorOku(kok, klasor, 'main')), ['uyari:taban-geride', 'kirmizi:tuzak']);
   } finally {
     rmSync(kok, { recursive: true, force: true });
   }

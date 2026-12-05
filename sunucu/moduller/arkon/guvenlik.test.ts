@@ -994,6 +994,72 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.deepEqual(tam.derived, {}, 'güvensiz hazır sonuç tam okumada yine atılır');
     });
 
+    test('4232-4: hazır veri ayrı tabloda, gövdede işaret; okuma, liste ve çakışma cevabı eskisiyle aynı; liste kopyasıyla yazım satırlara dokunmaz', async () => {
+      const govde = paket('hv-1', gercekSvg);
+      const ilk = await yaz('prep', 'pkgs', 'hv-1', 0, govde);
+      assert.equal(ilk.govde.sonuc, 'yazildi', JSON.stringify(ilk.govde));
+      const saklanan = await vt().tek<{ derived: unknown }>("SELECT govde->'derived' AS derived FROM arkon_belge WHERE depo = 'pkgs' AND kimlik = 'hv-1'");
+      assert.deepEqual(saklanan?.derived, { $hazir: 'hv-1', s: surum(ilk) });
+      const satirlar = async () => vt().sorgu<{ anahtar: string; xmin: string }>("SELECT anahtar, xmin::text AS xmin FROM arkon_hazir_veri WHERE kimlik = 'hv-1' ORDER BY anahtar");
+      const ilkSatirlar = await satirlar();
+      assert.deepEqual(ilkSatirlar.map((s) => s.anahtar), Object.keys(govde.derived));
+      assert.deepEqual((await oku('operator', 'pkgs', 'hv-1')).govde.belge?.govde, govde);
+      const liste = async (sorgu: string) => (await istek<BelgelerCevabi>(cerezler.operator, 'GET', `/arkon/belgeler/pkgs${sorgu}`)).govde.belgeler.find((b) => b.kimlik === 'hv-1');
+      assert.deepEqual((await liste(''))?.govde, govde, 'sorgusuz liste hazır veriyi satırlardan doldurur');
+      const hafif = await liste('?hazirsiz=1');
+      assert.equal('derived' in ((hafif?.govde ?? {}) as object), false, 'hafif listeye işaret de gitmez');
+      // Liste kopyasıyla yazım: satırlar yeniden yazılmaz (aynı satır sürümü), okuma hazır veriyi korur.
+      const duzen = await yaz('prep', 'pkgs', 'hv-1', hafif?.surum ?? 0, { ...(hafif?.govde as object), note: 'not' });
+      assert.equal(duzen.govde.sonuc, 'yazildi', JSON.stringify(duzen.govde));
+      assert.deepEqual(await satirlar(), ilkSatirlar);
+      assert.deepEqual((await oku('operator', 'pkgs', 'hv-1')).govde.belge?.govde, { ...govde, note: 'not' });
+      // Eski tabanla yazım çakışır; çakışma cevabındaki güncel belge hazır veriyi taşır (istemcinin üç yollu birleştirme tabanı).
+      const cakisan = await yaz('prep', 'pkgs', 'hv-1', surum(ilk), { ...govde, note: 'eski' });
+      assert.equal(cakisan.govde.sonuc, 'cakisma');
+      assert.deepEqual(cakisan.govde.sonuc === 'cakisma' ? cakisan.govde.guncel.govde : null, { ...govde, note: 'not' });
+      // Yayın yeni hazır veriyi gönderir: satırlar yenilenir. Boş hazır veri satırları siler.
+      const yeni = { 'yeni+imza': { kind: 'step', fa: 1, V: {} } };
+      const yayin = await yaz('prep', 'pkgs', 'hv-1', surum(duzen), { ...govde, note: 'not', derived: yeni });
+      assert.equal(yayin.govde.sonuc, 'yazildi', JSON.stringify(yayin.govde));
+      assert.deepEqual((await satirlar()).map((s) => s.anahtar), ['yeni+imza']);
+      assert.deepEqual((await oku('operator', 'pkgs', 'hv-1')).govde.belge?.govde, { ...govde, note: 'not', derived: yeni });
+      const bos = await yaz('prep', 'pkgs', 'hv-1', surum(yayin), { ...govde, note: 'not', derived: {} });
+      assert.equal(bos.govde.sonuc, 'yazildi', JSON.stringify(bos.govde));
+      assert.deepEqual(await satirlar(), []);
+      assert.deepEqual((await oku('operator', 'pkgs', 'hv-1')).govde.belge?.govde, { ...govde, note: 'not', derived: {} });
+    });
+
+    test('4232-4: istemcinin gönderdiği işaret başka paketin hazır verisini kopyalatmaz; paket silinince satırları gider', async () => {
+      assert.equal((await yaz('prep', 'pkgs', 'hv-kaynak', 0, paket('hv-kaynak', gercekSvg))).govde.sonuc, 'yazildi');
+      const sahte = await yaz('prep', 'pkgs', 'hv-sahte', 0, { id: 'hv-sahte', machine: 'X', plan: [], derived: { $hazir: 'hv-kaynak', s: 1 } });
+      assert.equal(sahte.govde.sonuc, 'yazildi', JSON.stringify(sahte.govde));
+      assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM arkon_hazir_veri WHERE kimlik = 'hv-sahte'"))?.n, 0);
+      assert.equal('derived' in ((await oku('operator', 'pkgs', 'hv-sahte')).govde.belge?.govde as object), false);
+      await vt().tx((db) => sorgular.belgeSil(db, 'pkgs', 'hv-kaynak'));
+      assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM arkon_hazir_veri WHERE kimlik = 'hv-kaynak'"))?.n, 0);
+    });
+
+    test('4232-4: şablondan gelen işaret ilk yazımda şablonun satırlarını kopyalar; yalnız hazır veride anılan dosyanın paketi bulunur', async () => {
+      const blob = { $blob: 'a'.repeat(64), t: 'f32', n: 20000 };
+      const sablon = { id: 'hv-sablon', machine: 'X', plan: [], derived: { 'model+imza': { kind: 'STEP', fa: 2, V: { meshes: [{ p: blob }] } } } };
+      const s = await yaz('prep', 'pkgs', 'hv-sablon', 0, sablon);
+      assert.equal(s.govde.sonuc, 'yazildi', JSON.stringify(s.govde));
+      assert.deepEqual(await vt().tx((db) => sorgular.dosyayiAnanBelgeler(db, 'a'.repeat(64))), [{ depo: 'pkgs', kimlik: 'hv-sablon' }]);
+      // Taslak gövdesi şablonun işaretini taşır (kurallar.ts isEmrindenTaslakPaket şablon alanlarını kopyalar); sunucu yazımı satırları kopyalar.
+      await vt().tx(async (db) => {
+        await sorgular.belgeYaz(db, 'pkgs', 'hv-taslak', { id: 'hv-taslak', derived: { $hazir: 'hv-taslak', s: 1 } }, 1, yoneticiId);
+        await sorgular.hazirVeriYaz(db, 'hv-taslak', { tur: 'kopyala', kaynak: 'hv-sablon' });
+      });
+      assert.deepEqual((await oku('operator', 'pkgs', 'hv-taslak')).govde.belge?.govde, { id: 'hv-taslak', derived: sablon.derived });
+    });
+
+    test('4232-4: hazır veri satırındaki güvensiz çizim okumada atılır', async () => {
+      assert.equal((await yaz('prep', 'pkgs', 'hv-kotu', 0, paket('hv-kotu', gercekSvg))).govde.sonuc, 'yazildi');
+      await vt().sorgu("UPDATE arkon_hazir_veri SET govde = jsonb_set(govde, '{D,svg}', to_jsonb('<g onload=\"alert(1)\"></g>'::text)) WHERE kimlik = 'hv-kotu'");
+      const tam = (await oku('operator', 'pkgs', 'hv-kotu')).govde.belge?.govde as { derived?: Record<string, unknown> };
+      assert.deepEqual(tam.derived, {});
+    });
+
     test('rapora kaçışsız giren alanlar sunucuda biçim denetimi görür: karakteristik id sayı, ölçüm itemId sayı, numune durumu izinli listeden', async () => {
       const kotuId = ['1<img src=x onerror=alert(1)>', '"><script>1</script>', 'x', 1.5, null, true];
       for (const id of kotuId) {

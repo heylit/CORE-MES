@@ -2,6 +2,7 @@ import type {
   KmKontrolAsamasi, KmKontrolTablosuGovdesi, KmNumuneKurali, KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmProsesKarakteristigi, KmResim,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
+import { ozelSinifMi } from './matris.ts';
 import { olceniOku, OLCENLER, ZAMANLAR } from './numune-plani.ts';
 
 // 3848-3 kontrol planı tablosu (AIAG biçimi): satır balon (karakteristik). Kontrol eden operasyon grup atamasıdır (3693), oluşturan
@@ -92,7 +93,7 @@ export function pfmeaPlaniKur(satirlar: readonly KontrolSatiri[], proses: readon
   const zincirler = pfmea?.zincirler ?? [];
   const urun = satirlar.map((s, i): PlanSatiri => {
     const z = zincirler.filter((x) => x.balonNo === s.no);
-    const riskli = z.length > 0 && (z.some((x) => x.oncelik === 'yuksek') || s.sinif === 'CC' || s.sinif === 'SC');
+    const riskli = z.length > 0 && (z.some((x) => x.oncelik === 'yuksek') || ozelSinifMi(s.sinif));
     return {
       anahtar: `b${String(s.no)}-${String(i)}`, cesit: 'urun', urun: s, proses: null, zincir: null,
       pfmeaYontemi: yontemMetni(z), oncelik: enYuksek(z), zincirler: z.map((x) => x.zincirNo), pfmeadaYok: false,

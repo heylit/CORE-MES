@@ -51,3 +51,5 @@
 .km-ppap-kaynak { font-weight: 600; }
 .km-ppap-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
 .km-ppap-form { display: grid; gap: var(--b-2); }
+.km-ppap-icerik { min-width: 0; }
+.km-ppap-grr-taban { color: var(--muted); font-size: var(--yazi-xs); }
