@@ -3,6 +3,7 @@ import type { RozetTonu } from '../../../ortak/arayuz/index.ts';
 import type { KmYeterlilikBalonu, KmYeterlilikEsikleri } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import { istatistik } from '../yeni/spc.ts';
 import { toleransMetni } from './kontrol-plani.ts';
+import { SINIF_LISTESI } from './matris.ts';
 
 // 3848-5 proses yeterliliği tablosu: balon başına emirlerde girilen sayısal ölçümler, SPC ekranının I-MR kuralıyla (kısa dönem sigma MR/1,128:
 // Cp, Cpk; örnek standart sapma: Pp, Ppk). Tek taraflı sınırda Cp ve Pp yoktur, Cpk ve Ppk var olan tarafa göredir. Durum Ppk'ya
@@ -24,7 +25,7 @@ const sayi = (v: string | number | null | undefined): number | null => {
   const x = typeof v === 'number' ? v : Number(String(v).replace(',', '.'));
   return Number.isFinite(x) ? x : null;
 };
-const SINIF_SIRASI: Record<string, number> = { CC: 0, SC: 1, Kritik: 2 };
+const SINIF_SIRASI: Record<string, number> = Object.fromEntries([...SINIF_LISTESI, 'Kritik'].map((s, i) => [s, i]));
 
 function endeks(ort: number, sigma: number | undefined, alt: number | null, ust: number | null): { c: number | null; k: number | null } {
   if (!sigma || sigma <= 0) return { c: null, k: null };

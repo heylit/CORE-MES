@@ -6,8 +6,9 @@ import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
-  karakteristikGovdesi, matrisKur, matrisSuz, sorunlu, taslakDegisti, taslakKur, type KarakteristikTaslagi, type MatrisHucresi, type MatrisSatiri, type MatrisSuzgeci,
+  karakteristikGovdesi, matrisKur, SINIF_BASLIKLARI, SINIF_LISTESI, matrisSuz, sorunlu, taslakDegisti, taslakKur, type KarakteristikTaslagi, type MatrisHucresi, type MatrisSatiri, type MatrisSuzgeci,
 } from './matris.ts';
+import { SinifRozeti } from './SinifRozeti.tsx';
 import { useKarakteristikleriYaz } from './veri.ts';
 
 // Karakteristik matrisi (3848-1, APQP alt aracı): hangi operasyon hangi ölçüyü oluşturur, hangisi kontrol eder. Kontrol eden operasyon
@@ -18,7 +19,7 @@ const HUCRE: Record<Exclude<MatrisHucresi, null>, { metin: string; ton: 'bilgi' 
   kontrol: { metin: 'Kontrol', ton: 'bilgi' },
   ikisi: { metin: 'Oluşturur + kontrol', ton: 'tamam' },
 };
-const SINIF_SECENEKLERI = [{ deger: '', baslik: '—' }, { deger: 'CC', baslik: 'CC · kritik' }, { deger: 'SC', baslik: 'SC · önemli' }];
+const SINIF_SECENEKLERI = [{ deger: '', baslik: '—' }, ...SINIF_LISTESI.map((s) => ({ deger: s, baslik: `${s} · ${SINIF_BASLIKLARI[s]}` }))];
 
 const BASKI_SINIFI = 'km-st-matris-baskida';
 
@@ -40,7 +41,7 @@ function durumRozetleri(s: MatrisSatiri): ReactNode {
 const durumMetni = (s: MatrisSatiri): string => [s.kontrolsuz ? 'Kontrol yok' : null, s.olusturanRotadaYok ? 'Oluşturan op rotada yok' : null].filter(Boolean).join(', ');
 
 function sinifRozeti(s: MatrisSatiri) {
-  if (s.sinif !== null) return <Rozet ton={s.sinif === 'CC' ? 'hata' : 'uyari'}>{s.sinif}</Rozet>;
+  if (s.sinif !== null) return <SinifRozeti sinif={s.sinif} />;
   return s.kritik ? <Rozet ton="hata">Kritik</Rozet> : '—';
 }
 
@@ -116,7 +117,7 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
       <div className="km-st-cmm">
         <p className="km-st-soluk">
           {resim.ad}{resim.revizyon ? ` · Rev ${resim.revizyon}` : ''} · {String(matris.satirlar.length)} karakteristik · {String(matris.ozelSayisi)} özel
-          {ozelSinif.length ? ` (CC ${String(ozelSinif.filter((s) => s.sinif === 'CC').length)}, SC ${String(ozelSinif.filter((s) => s.sinif === 'SC').length)})` : ''} · {String(rota.length)} op.
+          {ozelSinif.length ? ` (${SINIF_LISTESI.flatMap((k) => { const n = ozelSinif.filter((s) => s.sinif === k).length; return n ? [`${k} ${String(n)}`] : []; }).join(', ')})` : ''} · {String(rota.length)} op.
           {' '}Kontrol, balon grubunun operasyon atamasıdır (Gruplar panelinde değişir).
         </p>
         {!matris.atamaVar && matris.satirlar.length > 0 ? (
