@@ -39,7 +39,7 @@ Gelen modül esastır; tasarımını tartışma. Şunlara bak:
 4. Veritabanı testleri burada, gerçek PostgreSQL'de koşuldu mu?
 5. Gerçek veri, dış servis çağrısı, yeni paket var mı?
 6. `FARK.md`'de yazmayan değişiklik var mı (teslim ile depodaki sürümün farkını kendin çıkar)?
-7. `UYUM-BORCU.md` eksik mi; kullanıma açmadan önce kapanması gereken yetki açıkları ayrı başlıkta mı? Her bulguyu sınıfla:
+7. Modülün uyum borcu (COREMES-DEVIR `durum/uyum-borcu/`) eksik mi; kullanıma açmadan önce kapanması gereken yetki açıkları ayrı başlıkta mı? Her bulguyu sınıfla:
    çekirdek koruması (birleşmeden önce), kullanıma açmadan önce, uyum borcu. Düzeltme önerisi sunucuda olur, ekranda değil.
 Ayrıca oturtma sırasında yapılan her düzeltme yalnız kırık gidermek için mi, yeniden yazım var mı?
 
