@@ -43,6 +43,8 @@ test.describe('talimat yazan', () => {
     const tablo = page.getByRole('table', { name: 'Rota adımları' });
     await expect(tablo.locator('tbody').getByRole('row')).toHaveCount(3);
     await expect(tablo.getByRole('row', { name: /Montaj/ }).getByText('Sürüm 4')).toBeVisible();
+    // Telefonda satır kart olur, sütun başlığı görünmez: 3B değeri kendi etiketini taşır.
+    await expect(tablo.getByRole('row', { name: /Montaj/ }).getByText('3B sahne yok')).toBeVisible();
     await expect(tablo.getByRole('button', { name: '3B stüdyo' })).toHaveCount(3);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('geometri-talimat.png'), fullPage: true });
