@@ -10,7 +10,7 @@ import {
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
   cagriBildirimi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
-import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala } from './kurallar.ts';
+import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
 import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
 import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -172,6 +172,20 @@ test('okumada güvensiz çizim ayıklanır: hazır sonuç girdisi bütünüyle a
     id: 'p', derived: { b: { D: { svg: '<g class="x"></g>' } } }, notlar: [{ svg: '' }, { svg: '<path d="M0 0"/>' }], cizim: { svg: '' },
   });
   assert.deepEqual(kirli, once, 'saklanan gövde değişmez');
+});
+
+test('4232-4: hazır veri bölünür (yaz, koru, kopyala, sil), istemcinin işareti atılır, okuma işareti satırlarla doldurur', () => {
+  const derived = { 'm+i': { kind: 'STEP', D: { svg: '<svg/>' } } };
+  assert.deepEqual(hazirVeriyiBol({ id: 'p', derived }, 'p', 5), { govde: { id: 'p', derived: { $hazir: 'p', s: 5 } }, islem: { tur: 'yaz', derived } });
+  assert.deepEqual(hazirVeriyiBol({ id: 'p', derived: { $hazir: 'p', s: 5 } }, 'p', 9).islem, { tur: 'koru' });
+  assert.deepEqual(hazirVeriyiBol({ id: 't', derived: { $hazir: 'sablon', s: 3 } }, 't', 9), { govde: { id: 't', derived: { $hazir: 't', s: 9 } }, islem: { tur: 'kopyala', kaynak: 'sablon' } });
+  assert.deepEqual(hazirVeriyiBol({ id: 'p' }, 'p', 9), { govde: { id: 'p' }, islem: { tur: 'sil' } });
+  assert.deepEqual(hazirVeriyiBol({ id: 'p', derived: {} }, 'p', 9).islem, { tur: 'yaz', derived: {} });
+  assert.equal(hazirIsaretKaynagi({ derived: { $hazir: 'p', baska: 1 } }), null, 'işaretin yanında başka anahtar varsa gerçek hazır veridir');
+  assert.deepEqual(gelenIsaretiAt({ id: 'p', derived: { $hazir: 'x' } }), { id: 'p' });
+  assert.deepEqual(gelenIsaretiAt({ id: 'p', derived }), { id: 'p', derived });
+  assert.deepEqual(hazirVeriyiDoldur({ id: 'p', derived: { $hazir: 'p', s: 5 } }, new Map([['p', derived]])), { id: 'p', derived });
+  assert.deepEqual(hazirVeriyiDoldur({ id: 'p', derived: { $hazir: 'p', s: 5 } }, new Map()), { id: 'p', derived: {} });
 });
 
 test('4214: liste kopyası hazır veriyi taşımaz; onsuz yazım kayıtlı hazır veriyi korur, anahtarı olan yazım (yayın) yenisini yazar', () => {
