@@ -1,4 +1,4 @@
-import { vi } from 'vitest';
+import { afterEach, vi } from 'vitest';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { YENI_EKRAN_ISLEMI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { KaliciEkranlar } from '../../../ortak/rota/kalici.tsx';
 import { rotalar } from '../rotalar.tsx';
 import { SAYFA_DISI, sayfaAdresi, sekmeMaddeleri } from './sayfalar.ts';
+import { depoModulu } from './veri/depo.ts';
 
 // Yeni Arkon ekranının ekran testleri için ortak kurulum (A0 ve parçalar kullanır). TMI uçları sahte fetch'le cevaplanır;
 // belgeler `belgeler` ile, kayıtlar `kayitlar` ile verilir. Kişi adları uydurmadır.
@@ -51,7 +52,24 @@ const hazirsizGovde = (g: unknown): unknown => {
   return kalan;
 };
 
+// 4221: veri katmanı (arkon/web store.ts) bir test dosyasındaki testler arasında aynı modüldür. Bellek kipindeki gönderim kuyruğu sonraki
+// teste kalınca önceki testin gönderilemeyen yazımı (sahte fetch kalkınca kuyruğa düşen) sonraki testin sahte sunucusuna gidiyordu;
+// testler sıraya bağlı kırılıyordu. Sahte sunucu kuran her testten sonra kuyruk boşaltılır.
+// Cihaz belleği belgeyi kimlik ve sürümle tanır (store.ts memo): iki test aynı kimliği aynı sürümle başka gövdeyle verince sonraki test
+// öncekinin gövdesini görüyordu. Sahte sunucu her testte sürümleri ayrı bir aralığa kaydırır; testin verdiği sürümlerin sırası korunur.
+const SURUM_ARALIGI = 1_000_000;
+let denemeNo = 0;
+let depoKullanildi = false;
+afterEach(async () => {
+  if (!depoKullanildi) return;
+  depoKullanildi = false;
+  const { local } = (await depoModulu()) as unknown as { local: { clear(s: string): Promise<unknown> } };
+  await local.clear('outbox');
+});
+
 export function sunucuKur(d: Deneme, s: SahteSunucu = {}): Istek[] {
+  depoKullanildi = true;
+  const kayma = ++denemeNo * SURUM_ARALIGI;
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const url = new URL(adres, 'http://tmi.yerel');
@@ -67,11 +85,11 @@ export function sunucuKur(d: Deneme, s: SahteSunucu = {}): Istek[] {
       const liste = s.belgeler?.[belge[1] ?? ''] ?? [];
       // 4214: sunucu gibi, hazırsız liste paketin hazır çizim verisini (`derived`) taşımaz; tek belge okuması taşır.
       const hazirsiz = belge[1] === 'pkgs' && url.searchParams.get('hazirsiz') === '1';
-      if (belge[2] === undefined) return json(200, { belgeler: hazirsiz ? liste.map((b) => ({ ...b, govde: hazirsizGovde(b.govde) })) : liste });
+      if (belge[2] === undefined) return json(200, { belgeler: liste.map((b) => ({ ...b, surum: b.surum + kayma, govde: hazirsiz ? hazirsizGovde(b.govde) : b.govde })) });
       const b = liste.find((x) => x.kimlik === decodeURIComponent(belge[2] ?? ''));
-      return json(200, { belge: b ? { surum: b.surum, govde: b.govde } : null });
+      return json(200, { belge: b ? { surum: b.surum + kayma, govde: b.govde } : null });
     }
-    if (yontem === 'POST' && /^\/arkon\/belgeler\/[^/]+\/[^/]+\/yaz$/.test(yol)) return json(200, { sonuc: 'yazildi', surum: 1 });
+    if (yontem === 'POST' && /^\/arkon\/belgeler\/[^/]+\/[^/]+\/yaz$/.test(yol)) return json(200, { sonuc: 'yazildi', surum: 1 + kayma });
     const kayit = /^\/arkon\/kayitlar\/([^/]+)$/.exec(yol);
     if (yontem === 'GET' && kayit) return json(200, { satirlar: s.kayitlar?.[kayit[1] ?? ''] ?? [] });
     const ekle = /^\/arkon\/kayitlar\/([^/]+)\/ekle$/.exec(yol);
