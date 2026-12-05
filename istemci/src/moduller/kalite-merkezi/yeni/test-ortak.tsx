@@ -159,8 +159,13 @@ export async function kmCekmece(ad: keyof typeof CEKMECE_ADI): Promise<HTMLEleme
     return screen.getByRole('complementary', { name: CEKMECE_ADI[ad] });
   });
 }
-// Resim ve modeller'in alt çalışma alanında sekmeyi açar (4061 d), sekme panelini döner.
+// Resim ve modeller'in çalışma alanında sekmeyi açar, sekme panelini döner. Balonlama kipindeyse önce Tablo kipine geçer (4207 C).
 export async function kmIsSekmesi(ad: string): Promise<HTMLElement> {
+  // Düğme resim yüklenince yeniden çizilir; tıklama ve arama aynı denemede yapılır.
+  await waitFor(() => {
+    if (!screen.queryByRole('region', { name: 'Çalışma alanı' })) fireEvent.click(screen.getByRole('button', { name: 'Tablo' }));
+    screen.getByRole('region', { name: 'Çalışma alanı' });
+  });
   const alan = await screen.findByRole('region', { name: 'Çalışma alanı' });
   return waitFor(() => {
     const sekme = within(alan).getByRole('tab', { name: ad });

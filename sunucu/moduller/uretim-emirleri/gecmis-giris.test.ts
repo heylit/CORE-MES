@@ -18,7 +18,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { aralikAdetleri, emirBaslat, emirBitir, hurdaSayimDinle, saglamSayimDinle, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
-  GECMIS_ADET_ASIMI, GECMIS_FASON, GECMIS_GERI_SONRAKI, GECMIS_HURDA_NEDENI, GECMIS_SIRA, GECMIS_SON_ADIM, GECMIS_TARIH_ILERI,
+  GECMIS_ADET_ASIMI, GECMIS_FASON, GECMIS_SMARTES, GECMIS_GERI_SONRAKI, GECMIS_HURDA_NEDENI, GECMIS_SIRA, GECMIS_SON_ADIM, GECMIS_TARIH_ILERI,
 } from './gecmis-giris-kurallar.ts';
 import { ozetGetir } from './sorgular/kullanim/sorgular.ts';
 import { kisininGunlukIsEmirleriGetir, kisininHurdalariGetir, kisininIsEmirleriGetir } from './sorgular/sureler/sorgular.ts';
@@ -264,6 +264,36 @@ describe('3455-1 geçmiş adım girişi (gerçek PostgreSQL)', () => {
     const sonra = await ayrinti(id);
     assert.equal(sonra.surum, e.surum);
     assert.ok(sonra.isEmirleri.every((a) => a.durum === 'bekliyor'));
+  });
+
+  test('4219 D2: sayımı SmartES\'ten gelen adıma geçmiş giriş reddedilir, ayrıntı adımı işaretler; anahtar kapalıyken ya da makine terminale alınınca girilir', async () => {
+    const { id, istasyonlar } = await emirAc();
+    const [ist10, ist20] = istasyonlar as [number, number];
+    const aktarim = async (acik: boolean) => assert.equal((await istek('yonetici', 'POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger: acik })).durum, 200);
+    const kaynak = (ist: number, k: 'terminal' | 'smartes') =>
+      o().sahip.sorgu('UPDATE istasyon SET sayim_kaynagi = $1, sayim_kaynagi_gecerlilik = now() WHERE id = $2', [k, ist]);
+    try {
+      await kaynak(ist20, 'smartes');
+      const kapali = await ayrinti(id);
+      assert.deepEqual(kapali.isEmirleri.map((a) => a.smartesSahibi), [false, false, false], 'anahtar kapalıyken sahip terminaldir');
+      await aktarim(true);
+      const e = await ayrinti(id);
+      assert.deepEqual(e.isEmirleri.map((a) => [a.opNo, a.smartesSahibi]), [[10, false], [20, true], [30, false]]);
+      const r = await gir(id, girisGovdesi(e.surum));
+      assert.deepEqual([r.durum, r.govde.mesaj], [409, GECMIS_SMARTES]);
+      assert.equal((await ayrinti(id)).surum, e.surum, 'ret emri değiştirmez');
+      await kaynak(ist10, 'smartes');
+      const ilk = await gir(id, girisGovdesi(e.surum, { adimlar: [girisGovdesi(e.surum).adimlar[0]] }));
+      assert.equal(ilk.govde.mesaj, GECMIS_SMARTES, 'yalnız ilk adım girilse de o adım SmartES\'te');
+      await kaynak(ist10, 'terminal');
+      await kaynak(ist20, 'terminal');
+      const t = await ayrinti(id);
+      assert.ok(t.isEmirleri.every((a) => a.smartesSahibi === false));
+      assert.equal((await gir(id, girisGovdesi(t.surum))).durum, 200, 'makine terminale alınınca girilir');
+    } finally {
+      await aktarim(false);
+      for (const ist of istasyonlar) await kaynak(ist, 'terminal');
+    }
   });
 
   test('geri alma: son girilen adım bekler, sayım netlenir, rozet kalkar; sonraki adım başladıysa geri alınmaz', async () => {

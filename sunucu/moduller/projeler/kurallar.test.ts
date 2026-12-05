@@ -9,7 +9,7 @@ import {
 import {
   APQP_DURDU, DUR_ACIKLAMA, GECISTE_SART_YOK, KAPI_KARARI_YOK, KAPI_VERILMIS, ONCEKI_KAPI_GECILMEDI, SARTLI_ACIKLAMA, SARTLI_SART, SONRAKI_KAPI_GECERLI,
   gecilenFaz, kapiKarariReddi, kapiYenidenAcmaReddi, acikTeslimatlar, teslimatlar, oncekiAcikSartlar, sartDurumReddi, sartYetkilisiMi,
-  SART_ACIK, SART_KAPALI,
+  SART_ACIK, SART_KAPALI, EKIP_KISI_ETKIN_DEGIL, EKIP_TEK_LIDER, EKIP_TEKRAR, ekipReddi, APQP_BELGE_GEREKLI, apqpBelgeReddi, satirGoreviBitti,
 } from './kurallar.ts';
 import type { HalkaDurumu, ParcaHalkasi } from './kurallar.ts';
 
@@ -276,5 +276,27 @@ describe('4141-2 kabul süresi', () => {
     assert.equal(kabulSonu({ yapanKisiId: 7, yapanRolId: null }, 3, '2026-12-02'), null, 'rolsüz kişide düşeceği havuz yok');
     assert.equal(kabulSonu({ yapanKisiId: null, yapanRolId: 3 }, 3, '2026-12-02'), null, 'rol havuzundaki görevde süre yok');
     assert.equal(kabulSonu({ yapanKisiId: 7, yapanRolId: 3 }, null, '2026-12-02'), null, 'boş süre: süre yok');
+  });
+
+  test('4205 D1 ekipReddi: aynı alanda aynı kişi bir kez, en çok bir lider, yeni üye etkin; ekipte kalan pasif üye geçer', () => {
+    const etkin = new Set([1, 2]);
+    assert.equal(ekipReddi([], new Set(), etkin), null);
+    assert.equal(ekipReddi([{ alan: 'kalite', kisiId: 1, lider: true }, { alan: 'uretim', kisiId: 1, lider: false }], new Set(), etkin), null);
+    assert.equal(ekipReddi([{ alan: 'kalite', kisiId: 1, lider: false }, { alan: 'kalite', kisiId: 1, lider: false }], new Set(), etkin), EKIP_TEKRAR);
+    assert.equal(ekipReddi([{ alan: 'kalite', kisiId: 1, lider: true }, { alan: 'uretim', kisiId: 2, lider: true }], new Set(), etkin), EKIP_TEK_LIDER);
+    assert.equal(ekipReddi([{ alan: 'kalite', kisiId: 9, lider: false }], new Set(), etkin), EKIP_KISI_ETKIN_DEGIL);
+    assert.equal(ekipReddi([{ alan: 'kalite', kisiId: 9, lider: false }], new Set([9]), etkin), null);
+  });
+
+  test('4205 D3 APQP görevi: belge no yazılmadan bitmez; satırı yalnız bitmiş, onaylı (kontrol varsa) ve belgeli görev kapatır', () => {
+    assert.equal(apqpBelgeReddi({ apqp_teslimat: 'ppap-6', kanit_no: null }), APQP_BELGE_GEREKLI);
+    assert.equal(apqpBelgeReddi({ apqp_teslimat: 'ppap-6', kanit_no: 'ORN-1' }), null);
+    assert.equal(apqpBelgeReddi({ apqp_teslimat: null, kanit_no: null }), null, 'bağsız görev');
+    const g = { durum: 'bitti', onaylandi: false, kontrolVar: false, belgeVar: true };
+    assert.equal(satirGoreviBitti(g), true);
+    assert.equal(satirGoreviBitti({ ...g, belgeVar: false }), false);
+    assert.equal(satirGoreviBitti({ ...g, kontrolVar: true }), false, 'onay bekliyor');
+    assert.equal(satirGoreviBitti({ ...g, kontrolVar: true, onaylandi: true }), true);
+    assert.equal(satirGoreviBitti({ ...g, durum: 'kontrolde' }), false);
   });
 });

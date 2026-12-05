@@ -146,6 +146,9 @@ describe('Arkon sözleşmesi -> CORE uçları', () => {
       'POST /arkon/belgeler/results/r1/sil': { tamam: true },
     });
     expect((await cevapla(istemci, istek('GET', '/doc/pkgs'))).govde).toEqual([{ id: 'a', u: 5, d: { id: 'a' } }]);
+    // 4214: yeni ekranın hazırsız liste isteği sunucuya geçer.
+    await cevapla(istemci, istek('GET', '/doc/pkgs', 'hazirsiz=1&c=cihaz-1'));
+    expect(cagrilar.at(-1)?.yol).toBe('/arkon/belgeler/pkgs?hazirsiz=1');
     expect((await cevapla(istemci, istek('GET', '/doc/pkgs/p%201'))).durum).toBe(404);
     const yazildi = await cevapla(istemci, istek('PUT', '/doc/results/r1', 'base=0&c=cihaz-1', JSON.stringify({ id: 'r1' })));
     expect(yazildi.govde).toEqual({ ok: true, u: 10 });

@@ -45,6 +45,8 @@ export const SAYIM_DUZELTME_ISLEMI = 'uretim-emirleri.sayim-duzelt' satisfies Is
 
 // 3337-2 a: iş adımı refakat kartı okutularak başlar; kartsız başlatmayı yalnız bu işlemi olan kişi gerekçeyle yapar.
 export const KARTSIZ_BASLATMA_ISLEMI = 'uretim-emirleri.kartsiz-baslat' satisfies Islem;
+// 4213 karar 3: Üretim Terminali başlatma ve bitirme kurallarının kipini değiştirmek (yönetici ve üretim müdürü).
+export const TERMINAL_KURALI_ISLEMI = 'uretim-emirleri.terminal-kural' satisfies Islem;
 export const KARTSIZ_GEREKCE_AZAMI = 500;
 export const KARTSIZ_YETKI_YOK = 'Refakat kartı okutulmadan iş başlatmak yetkili kişinin işidir. Kartı okutun ya da yetkiliye başlattırın.';
 export const KARTLA_GEREKCE_BIRDEN = 'Kart okutulduysa gerekçe yazılmaz.';

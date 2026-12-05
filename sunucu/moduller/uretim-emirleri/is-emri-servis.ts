@@ -49,6 +49,7 @@ import * as s from './sorgular.ts';
 import { rotaBekliyorIhlali } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
+import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
 import type { AdimDugumu, AdimUretimBilgisi } from './disari.ts';
 import type { AltPartiSatiri, FasonHareketiSatiri, IsEmriSatiri, IsEmriYazisi, UstEmirSatiri } from './sorgular.ts';
 
@@ -743,6 +744,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   const eski = e.arsiv ? await s.arsivSatiri(db, id) : null;
   const eksikler = await adimEksikHaritasi(db, id, kendi);
   const gecmis = await gecmisRozetleri(db, id);
+  const smartesAdimlari = await smartesSahibiAdimlar(db, kendi.filter((i) => i.durum === 'bekliyor' && !fasonMu(i)));
   const dalOf = (isEmriId: number): IsEmri['dal'] => {
     const d = dugumler.get(isEmriId);
     if (d === undefined) return null;
@@ -788,6 +790,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
       kararBekliyor: kararlar.get(i.id) ?? 0,
       dal: dalOf(i.id),
       eksikAltParcalar: eksikAltParcalar(i),
+      smartesSahibi: smartesAdimlari.has(i.id),
       gecmisGiris: gecmis.get(i.id) ?? null,
     };
   });

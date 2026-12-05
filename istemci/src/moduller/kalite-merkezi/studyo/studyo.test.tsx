@@ -99,56 +99,79 @@ describe('Resim ve modeller stüdyosu (597 a)', () => {
     expect(within(sol).queryByRole('button', { name: 'Eski revizyondan planı kopyala' })).toBeNull();
   });
 
-  it('4061 d: resmin altında tam genişlikte sekmeli çalışma alanı; Parça çekmecesi kapat düğmesi ve Esc ile kapanır', async () => {
+  it('4207 C: iki kip; açılışta Balonlama (resim tam), Tablo kipinde sekmeli çalışma alanı tam; bölünmüş düzen ve ayırıcı yok', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
-    const parca = await screen.findByRole('button', { name: 'Parça' });
-    expect(parca.getAttribute('aria-pressed')).toBe('false');
-    expect(screen.queryByRole('complementary')).toBeNull();
+    const balon = await screen.findByRole('button', { name: 'Balonlama' });
+    expect(balon.getAttribute('aria-pressed')).toBe('true');
+    expect(await screen.findByRole('region', { name: 'Teknik resim' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Çalışma alanı' })).toBeNull();
+    expect(screen.queryByRole('separator')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tablo' }));
     const alan = await screen.findByRole('region', { name: 'Çalışma alanı' });
+    expect(screen.queryByRole('region', { name: 'Teknik resim' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Tablo' }).getAttribute('aria-pressed')).toBe('true');
     await waitFor(() => {
       expect(within(alan).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Kontrol planı', 'Karakteristik matrisi', 'Gruplar', 'Numune', 'MSA / GRR', 'Cp / Cpk']);
     });
-    // Resimde açılışta kontrol planı seçilidir; gruplar ve numune artık çekmece değil, sekmedir.
+    // Resimde açılışta kontrol planı seçilidir; gruplar ve numune çekmece değil, sekmedir.
     expect(within(alan).getByRole('tab', { name: 'Kontrol planı' }).getAttribute('aria-selected')).toBe('true');
-    expect(screen.queryByRole('button', { name: 'Gruplar' })).toBeNull();
     expect(screen.queryByRole('dialog')).toBeNull();
     const gruplar = await kmIsSekmesi('Gruplar');
     expect(within(gruplar).getAllByText('Balon grupları').length).toBeGreaterThan(0);
-    const sol = await kmCekmece('Parça');
+    fireEvent.click(screen.getByRole('button', { name: 'Balonlama' }));
+    expect(await screen.findByRole('region', { name: 'Teknik resim' })).toBeTruthy();
+    // Kip değişince açılmış sekme kaybolmaz.
+    expect(within(await kmIsSekmesi('Gruplar')).getAllByText('Balon grupları').length).toBeGreaterThan(0);
+  });
+
+  it('4207 C: kip adreste kalır; Tablo kipinde Parça düğmesi Balonlama kipine geçip çekmeceyi açar; çekmece kapat ve Esc ile kapanır', async () => {
+    kmAc('resimler?parca=7&kip=tablo', MUAYENECI, {}, SECENEK);
+    expect(await screen.findByRole('region', { name: 'Çalışma alanı' })).toBeTruthy();
+    const parca = screen.getByRole('button', { name: 'Parça' });
+    expect(parca.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(parca);
+    const sol = await screen.findByRole('complementary', { name: 'Parça ve resimler' });
+    expect(screen.queryByRole('region', { name: 'Çalışma alanı' })).toBeNull();
     fireEvent.click(within(sol).getByRole('button', { name: 'Parça ve resimler kapat' }));
     expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
     await kmCekmece('Parça');
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
-    // Model seçilince resim sekmeleri düşer; Gruplar ve Numune kalır, seçili sekme (Gruplar) korunur.
+  });
+
+  it('4207 C: kip değişince odak yeni görünen şeritteki aynı kip düğmesine geçer (gizlenen bölümde kalmaz)', async () => {
+    kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
+    await screen.findByRole('region', { name: 'Teknik resim' });
+    const tablo = screen.getByRole('button', { name: 'Tablo' });
+    tablo.focus();
+    fireEvent.click(tablo);
+    const alan = await screen.findByRole('region', { name: 'Çalışma alanı' });
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Tablo');
+      expect(alan.contains(document.activeElement)).toBe(true);
+    });
+    const balon = within(alan).getByRole('button', { name: 'Balonlama' });
+    balon.focus();
+    fireEvent.click(balon);
+    const resim = await screen.findByRole('region', { name: 'Teknik resim' });
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute('aria-label')).toBe('Balonlama');
+      expect(resim.contains(document.activeElement)).toBe(true);
+    });
+  });
+
+  it('4061 d: model seçilince resim sekmeleri düşer; adresteki resim sekmesi modelde geçersizdir, Numune açılır', async () => {
+    kmAc('resimler?parca=7&is=kp', MUAYENECI, {}, SECENEK);
+    await kmIsSekmesi('Kontrol planı');
+    const kp = within(screen.getByRole('region', { name: 'Çalışma alanı' })).getByRole('tab', { name: 'Kontrol planı' });
+    expect(kp.getAttribute('aria-selected')).toBe('true');
     fireEvent.click(await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme model/ }));
     expect(screen.queryByRole('complementary', { name: 'Parça ve resimler' })).toBeNull();
+    await kmIsSekmesi('Numune');
+    const alan = screen.getByRole('region', { name: 'Çalışma alanı' });
     await waitFor(() => { expect(within(alan).getAllByRole('tab').map((t) => t.textContent?.trim())).toEqual(['Gruplar', 'Numune']); });
-    expect(within(alan).getByRole('tab', { name: 'Gruplar' }).getAttribute('aria-selected')).toBe('true');
+    expect(within(alan).getByRole('tab', { name: 'Numune' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.queryByRole('button', { name: /Yan panelleri|Sol paneli/ })).toBeNull();
-  });
-
-  it('4061 d: adresteki resim sekmesi modelde geçersizdir, Numune açılır', async () => {
-    kmAc('resimler?parca=7&is=kp', MUAYENECI, {}, SECENEK);
-    const alan = await screen.findByRole('region', { name: 'Çalışma alanı' });
-    await waitFor(() => { expect(within(alan).getByRole('tab', { name: 'Kontrol planı' }).getAttribute('aria-selected')).toBe('true'); });
-    fireEvent.click(await within(await kmCekmece('Parça')).findByRole('button', { name: /Deneme model/ }));
-    await waitFor(() => { expect(within(alan).getByRole('tab', { name: 'Numune' }).getAttribute('aria-selected')).toBe('true'); });
-    expect(within(alan).queryByRole('tab', { name: 'Kontrol planı' })).toBeNull();
-  });
-
-  it('4061 d: ayırıcı çalışma alanının payını ok tuşlarıyla sınırlar içinde değiştirir', async () => {
-    kmAc('resimler?parca=7', MUAYENECI, {}, SECENEK);
-    const ayirici = await screen.findByRole('separator', { name: 'Resim ve çalışma alanı arasındaki pay' });
-    expect(ayirici.getAttribute('aria-valuenow')).toBe('45');
-    fireEvent.keyDown(ayirici, { key: 'ArrowUp' });
-    expect(ayirici.getAttribute('aria-valuenow')).toBe('50');
-    fireEvent.keyDown(ayirici, { key: 'End' });
-    expect(ayirici.getAttribute('aria-valuenow')).toBe('20');
-    fireEvent.keyDown(ayirici, { key: 'ArrowDown' });
-    expect(ayirici.getAttribute('aria-valuenow')).toBe('20');
-    fireEvent.keyDown(ayirici, { key: 'Home' });
-    expect(ayirici.getAttribute('aria-valuenow')).toBe('75');
   });
 
   it('3907 a: parça seçilmemişse Parça çekmecesi açık gelir', async () => {

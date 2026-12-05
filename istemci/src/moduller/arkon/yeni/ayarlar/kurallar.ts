@@ -101,6 +101,6 @@ export function gunlukSuz<S extends GunlukSatiri>(satirlar: readonly S[], alan: 
 // Kayıtlı kurallardan farklı ayar sayısı (kayıt çubuğu). Ara onay kaydı yoksa açık sayılır (ekran da öyle gösterir).
 export function kuralFarki(kayitli: Policy, yeni: Policy): number {
   const anahtarlar = new Set([...Object.keys(kayitli), ...Object.keys(yeni)] as (keyof Policy)[]);
-  const deger = (p: Policy, k: keyof Policy) => (k === 'fpRestart' ? p.fpRestart !== false : p[k]);
+  const deger = (p: Policy, k: keyof Policy) => (k === 'fpRestart' ? p.fpRestart !== false : k === 'eksikle' ? p.eksikle === true : p[k]);
   return [...anahtarlar].filter((k) => deger(kayitli, k) !== deger(yeni, k)).length;
 }

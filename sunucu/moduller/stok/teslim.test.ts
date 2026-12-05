@@ -9,7 +9,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { sayimGovdesi, terminalKurallariCevabi, type TerminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { teslimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { gelecekSepetCevabi, istasyonSepetleriCevabi, isMalzemeleriCevabi, kodCozCevabi, lotBekleyenKartlarCevabi, refakatIziCevabi, refakatLotaBaglaCevabi, refakatKartSatirlariCevabi, refakatPartileriCevabi, refakatPartisiCevabi, refakatPartisiKartiCevabi, sepetTeslimEtCevabi, istasyonSepetiCevabi, istekMalzemeleriCevabi, malzemeIstegiCevabi, malzemeYerleriCevabi, kisiKoduCevabi, okutarakAlCevabi, okutCozCevabi, teslimCevabi, teslimKutusuCevabi, toplamaAyrintiCevabi, yerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
 import type { SepetTeslimEtCevabi, IsMalzemeleriCevabi, IstasyonSepetiCevabi, KodCozCevabi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi, IstekMalzemeleriCevabi, MalzemeIstegiCevabi, MalzemeYerleriCevabi, OkutarakAlCevabi, OkutCozCevabi, TeslimCevabi, TeslimKutusuCevabi, ToplamaAyrintiCevabi, UretimHazirligiCevabi, YerdekiStokCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -3542,5 +3542,81 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await teslim()).durum, 200);
     assert.equal((await teslim(true)).durum, 200);
     assert.deepEqual((await lotsuzKartlar()).map((x) => x.id), [k.id]);
+  });
+
+  // 4213: Çalışma kurallarının Üretim Terminali satırları. Kipi yönetici ve üretim müdürü değiştirir (karar 3); "Sorarak geç"te operatör
+  // kartsız başlatmayı gerekçeyle yapar (karar 4); otomatik istek kapalıyken başlatma istek açmaz (B10). Varsayılan bugünkü davranıştır.
+  test('4213: terminal kuralları; kartsız başlatma "Sorarak geç" ve otomatik malzeme isteği kapalı', async () => {
+    const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`T4213-${sira}`]))!.id;
+    let m = 0;
+    const makine = async () => (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`T4213M-${sira}-${++m}`, 'Tezgah', a.id]))!.id;
+    if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
+    if (!kisiler.has('uretim_muduru_4213')) await kisiEkle('uretim_muduru_4213', 'uretim_muduru');
+    if (!kisiler.has('operator')) await kisiEkle('operator', 'operator');
+    const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
+    const ac = async () => (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
+      projeId: denemeProjeId, malzemeNo: mm, adet: 2, teslim: null, kaynakRotaRevizyonId: await revizyon(mm), isEmirleri: [{
+        sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tip, kaynak: { tur: 'makine', id: await makine() }, ayarSuresiDk: '10', birimSureDk: '1',
+        terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [{ malzemeNo: hm, miktar: '1' }],
+      }],
+    }))).uretimEmriId;
+    const baslat = (kim: string, e: number, kart: { refakatPartisiId: number | null; gerekce: string | null } | undefined) =>
+      uretim<Hata>(kim, (db, k) => emirBaslat(db, k, e, undefined, undefined, undefined, kart) as unknown as Promise<Hata>);
+    const kurallar = async (kim: string) => {
+      const c = await istek<TerminalKurallariCevabi>(kim, 'GET', '/uretim-emirleri/terminal-kurallari');
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return terminalKurallariCevabi.parse(c.govde);
+    };
+    const deger = (c: TerminalKurallariCevabi, anahtar: string) => c.ayarlar.find((x) => x.ayar.anahtar === anahtar)?.ayar.deger;
+    const KARTSIZ = 'uretim-emirleri.terminal-kartsiz-baslatma';
+    const OTOMATIK = 'uretim-emirleri.terminal-otomatik-malzeme-istegi';
+    const yaz = (kim: string, anahtar: string, d: boolean | string, beklenen: boolean | string) =>
+      istek<Hata>(kim, 'POST', `/uretim-emirleri/terminal-kurallari/${anahtar}/degistir`, { deger: d, beklenen });
+
+    const ilk = await kurallar('operator');
+    assert.deepEqual([deger(ilk, KARTSIZ), deger(ilk, OTOMATIK), ilk.yazabilir], ['durdur', true, false], 'varsayılan bugünkü davranış; operatör yalnız okur');
+    assert.equal((await yaz('operator', KARTSIZ, 'sor', 'durdur')).durum, 403, 'operatör kipi değiştiremez');
+    assert.equal((await kurallar('uretim_muduru_4213')).yazabilir, true);
+    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'gevset', 'durdur')).durum, 400, 'listede olmayan kip yazılmaz');
+    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'uyar')).durum, 409, 'ekranın gördüğü değer eskiyse yazılmaz');
+    const genel = await istek<Hata>('uretim_muduru_4213', 'POST', `/ayarlar/${KARTSIZ}/degistir`, { deger: 'sor', beklenen: 'durdur' });
+    assert.ok(genel.durum === 403 || genel.durum === 409 || genel.durum === 404, `genel ayar ucu yazmaz: ${String(genel.durum)}`);
+
+    await malKabul(hm, '1');
+    try {
+      const e1 = await ac();
+      const durdur = await baslat('operator', e1, { refakatPartisiId: null, gerekce: 'Kart basılamadı' });
+      assert.equal(durdur.durum, 403, 'Durdur kipinde operatör gerekçeyle başlatamaz');
+      const sor = await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'durdur');
+      assert.equal(sor.durum, 200, JSON.stringify(sor.govde));
+      assert.equal(deger(await kurallar('operator'), KARTSIZ), 'sor');
+      assert.equal((await baslat('operator', e1, { refakatPartisiId: null, gerekce: null })).durum, 409, 'Sorarak geçte de kartsız ve gerekçesiz başlamaz');
+      assert.equal((await baslat('operator', e1, { refakatPartisiId: null, gerekce: '   ' })).durum, 400, 'gerekçe boş olamaz');
+      const gecti = await baslat('operator', e1, { refakatPartisiId: null, gerekce: 'Kart basılamadı' });
+      assert.equal(gecti.durum, 200, JSON.stringify(gecti.govde));
+      const iz = await o().sahip.sorgu<{ kart: number | null; gerekce: string | null }>(
+        'SELECT refakat_partisi_id AS kart, gerekce FROM stok_refakat_baslatma WHERE uretim_emri_id = $1', [e1]);
+      assert.deepEqual(iz, [{ kart: null, gerekce: 'Kart basılamadı' }], 'gerekçe iz bırakır');
+      const istekSayisi = async (e: number) => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [e]))!.n;
+      assert.equal(await istekSayisi(e1), 1, 'otomatik istek açıkken eksik girdiye istek açılır');
+
+      assert.equal((await yaz('uretim_muduru_4213', OTOMATIK, false, true)).durum, 200);
+      const e2 = await ac();
+      const hazirlik = await istek<UretimHazirligiCevabi>('operator', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: e2, istasyonId: a.id });
+      assert.equal(hazirlik.durum, 200, JSON.stringify(hazirlik.govde));
+      assert.deepEqual([hazirlik.govde.hazir, hazirlik.govde.eksikler.map((x) => x.istek)], [false, [null]], 'kapalıyken eksik döner, istek açılmaz');
+      const b2 = await baslat('operator', e2, { refakatPartisiId: null, gerekce: 'Kart basılamadı' });
+      assert.equal(b2.durum, 200, JSON.stringify(b2.govde));
+      assert.match((b2.govde as unknown as { uyari: string | null }).uyari ?? '', /^Malzeme eksik: .*İş başladı; malzeme istasyona gelmeden sayım yazılmaz\. Otomatik istek kapalı;/, 'uyarı istek açılmadığını söyler');
+      assert.equal(await istekSayisi(e2), 0, 'kapalıyken başlatma istek açmaz');
+      const sayim = await uretim('operator', (db, k) => emirSayim(db, k, e2, { tur: 'saglam', adet: 1 }));
+      assert.equal(sayim.durum, 400, 'malzeme gelmeden sayım kuralı (3340) değişmez');
+    } finally {
+      const son = await kurallar('uretim_muduru_4213');
+      if (deger(son, KARTSIZ) !== 'durdur') await yaz('uretim_muduru_4213', KARTSIZ, 'durdur', deger(son, KARTSIZ) as string);
+      if (deger(son, OTOMATIK) !== true) await yaz('uretim_muduru_4213', OTOMATIK, true, false);
+    }
   });
 });

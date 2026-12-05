@@ -68,8 +68,10 @@ describe('kalite terminali sekmeleri', () => {
   it('ilk parça numunesi kuyruğa yönlendirir; onay iş emri adımıyla Kalite Merkezi ucuna gider (2196-1 a)', async () => {
     const { yazmalar } = sunucu(KM_ONAY, { ilk: [ilk] });
     const { soyle } = ac([{ id: 'n1', pkgId: 'p', no: 'IE-2', part: 'D', machine: 'TOR', at: 1, status: 'waiting', results: {}, kaliteIstasyonu: 'KAL', numuneTeslimAlindi: { at: 1, kisi: 'K', yol: 'okutma' }, ilkParca: true }]);
-    const not = await screen.findByRole('note');
-    expect(not.textContent).toContain('İlk parça kararı karar kuyruğunda');
+    // Not önce "Kalite Merkezi'nde" çizilir; kuyruk yetkisi oturumdan gelince "karar kuyruğunda" olur (sıra bağımlı yarış).
+    await screen.findByRole('note');
+    await waitFor(() => expect(screen.getByRole('note').textContent).toContain('İlk parça kararı karar kuyruğunda'));
+    const not = screen.getByRole('note');
     fireEvent.click(within(not).getByRole('button', { name: 'Kuyruğu aç' }));
     await screen.findByText('E-1 · OP20 · ilk parça');
     expect(screen.getByRole('tab', { name: /Karar kuyruğu · 1/ }).getAttribute('aria-selected')).toBe('true');

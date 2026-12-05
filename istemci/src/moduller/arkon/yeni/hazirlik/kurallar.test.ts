@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, KM_BAGSIZ_PLAN_KISA, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_TURLERI, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
 import { takimKullanimi } from './TakimKarti.tsx';
@@ -153,5 +153,38 @@ describe('3717 Kalite Merkezi bağı', () => {
     expect(satir(paket([olcu()]))).toMatchObject({ ok: false, soft: true, d: KM_BAGSIZ_PLAN_KISA });
     expect(satir(paket([olcu({ kmBalon: 71 })]))).toBeUndefined();
     expect(satir(paket([]))).toBeUndefined();
+  });
+});
+
+describe('4212 eksikle gönderim', () => {
+  const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] } as unknown as Parameters<typeof paketDenetimi>[1];
+  const paket = (ek: Partial<Pkg>): Pkg => ({
+    id: 'p1', no: 'IE-1', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme', rev: 'A', op: 'Op 10', machine: 'IST-1', target: 5, cycle: 1, due: '',
+    priority: 'normal', material: '', note: '', files: [{ kind: 'pdf', name: 'a.pdf' }], primary: 'a.pdf', plan: [], steps: [{ id: 's', t: 'Bağla', d: '', r: true }],
+    status: 'draft', version: 0, dirty: true, createdAt: 1, updatedAt: 1, by: 'Deneme', ...ek,
+  }) as Pkg;
+  const asilacak = (p: Pkg) => asilacakEksikler(paketDenetimi(p, TESIS));
+
+  it('aşılabilir: resim, iş emri bilgisi, toplama, montaj ve boya listesi; aşılamaz: istasyon, adım, seri no şablonu, muayene planı', () => {
+    expect(asilacak(paket({}))).toBeNull();
+    expect(asilacak(paket({ primary: null }))).toEqual(['Ana teknik resim seçildi']);
+    expect(asilacak(paket({ primary: null, target: 0 }))).toEqual(['İş emri bilgileri tam', 'Ana teknik resim seçildi']);
+    expect(asilacak(paket({ opType: 'depo', st: { depo: { items: [] } } }))).toEqual(['Toplama listesi']);
+    expect(asilacak(paket({ opType: 'montaj', st: { montaj: { bom: [] } } }))).toEqual(['Montaj parça listesi']);
+    expect(asilacak(paket({ primary: null, machine: '' }))).toBeNull();
+    expect(asilacak(paket({ primary: null, steps: [] }))).toBeNull();
+    expect(asilacak(paket({ opType: 'mark', st: { mark: { fmt: 'ORN-' } } }))).toBeNull();
+    expect(asilacak(paket({ opType: 'kalite' }))).toBeNull();
+  });
+
+  it('gerekçe boş ya da sınırı aşarsa geçersiz; rozet yalnız son yayın satırı eksikleyse', () => {
+    expect(gerekceGecerli('  ')).toBe(false);
+    expect(gerekceGecerli('x'.repeat(501))).toBe(false);
+    expect(gerekceGecerli('ORN gerekçe')).toBe(true);
+    const ek = { v: 1, rev: 'A', at: 1, by: 'D', eksikle: { m: ['x'], g: 'y' } };
+    expect(eksikleGonderildi(paket({ history: [ek] }))).toBe(true);
+    expect(eksikleGonderildi(paket({ history: [ek, { v: 2, rev: 'A', at: 2, by: 'D' }] }))).toBe(false);
+    expect(eksikleGonderildi(paket({}))).toBe(false);
+    expect(eksikleGonderildi(undefined)).toBe(false);
   });
 });

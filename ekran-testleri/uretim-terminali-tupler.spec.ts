@@ -13,7 +13,7 @@ const paket = (isEmriId: number, op: string) => ({
 });
 
 async function kur(page: Page, malzemeli: boolean): Promise<void> {
-  await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [
     { kimlik: 'ekran-tup-99200', surum: 1, govde: paket(99200, 'Op 10 · Tornalama') },
   ] } }));
   await page.route('**/api/adimli-emirler/9903/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9903, adimlar: [

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as TusOlayi, type PointerEvent as IsaretOlayi, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as TusOlayi, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { KmParcaKaynagi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import type { KmMerkezBelgesi, KmNumune, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
@@ -10,7 +10,7 @@ import { useParcaKaynaklari } from '../yeni/parcalar/kaynak.ts';
 import { MalzemeSecici } from '../yeni/parcalar/MalzemeSecici.tsx';
 import type { EkranOzellikleri, KmSayaci } from '../yeni/sekmeler.ts';
 import { Resim, useKaliteFormu, type OlcumYazici } from './KaliteFormu.tsx';
-import { NUMUNE_DURUMU, planGirdileri, satirBalonu, uretimEmriKimligi } from './kurallar.ts';
+import { NUMUNE_DURUMU, planGirdileri, satirBalonu, studyoKipi, uretimEmriKimligi, type StudyoKipi } from './kurallar.ts';
 import { NumunePlani } from './NumunePlani.tsx';
 import { CmmPlani } from './CmmPlani.tsx';
 import { CmmYukle } from './CmmYukle.tsx';
@@ -25,9 +25,10 @@ import { OkumaAyarlari, useOkumaAyari } from './OkumaAyarlari.tsx';
 import { useBalonPlaniYaz, useEmirNumuneleri, useMerkezdenEsitle, useOlcumYaz, usePlanKopyala, useResimAl, useResimKaldir, useStudyoParcasi } from './veri.ts';
 import './studyo.css';
 
-// Resim ve modeller (597 a): üstte Arkon'la ortak teknik resim görüntüleyicisi (616 b), altında tam genişlikte sekmeli çalışma alanı
-// (4061 d): Gruplar, Numune, Karakteristik matrisi, Kontrol planı, MSA / GRR, Cp / Cpk. Resimde balon seçilince açık tablodaki satırı
-// işaretlenir; tablo satırına basılınca resimde balonu seçilir. Parça, resimler ve üretim emri resmin üstüne açılan çekmecededir; CMM ve
+// Resim ve modeller (597 a): iki kip (4207 C). Balonlama kipinde Arkon'la ortak teknik resim görüntüleyicisi (616 b) sayfanın tamamıdır;
+// Tablo kipinde sekmeli çalışma alanı tam ekrandır: Kontrol planı, Karakteristik matrisi, Gruplar, Numune, MSA / GRR, Cp / Cpk. Balon koymak
+// büyük resim, satır doldurmak geniş tablo ister; ikisi aynı anda yarım kalmasın diye bölünmüş düzen ve ayırıcı yoktur. Kip adreste kalır.
+// Resimde balon seçilince tablodaki satırı işaretlenir; tablo satırına basılınca resimde balonu seçilir. Parça, resimler ve üretim emri resmin üstüne açılan çekmecededir; CMM ve
 // Okuma ayarları "Daha" menüsündedir. Kontrol planını onay yetkisi olan düzenler ve kaydeder; seçili emre ölçüm yazma yetkisiyle yazılır (603 a).
 type Cekmece = 'parca';
 type IsSekmesi = 'gruplar' | 'numune' | 'matris' | 'kp' | 'msa' | 'cpk';
@@ -35,9 +36,6 @@ const IS_SEKMELERI: readonly IsSekmesi[] = ['gruplar', 'numune', 'matris', 'kp',
 const RESIM_SEKMELERI: readonly IsSekmesi[] = ['matris', 'kp', 'msa', 'cpk'];
 // Satırı balona bağlı tablolar: matris ve Cp/Cpk balon numarasıyla, kontrol planı "b<no>-<sıra>" anahtarıyla satırlanır.
 const BALONLU_SEKMELER: readonly IsSekmesi[] = ['matris', 'kp', 'cpk'];
-// Çalışma alanının sayfadaki payı (yüzde); ayırıcı sürüklenerek ya da ok tuşuyla bu aralıkta değişir.
-const IS_PAYI = { en: 20, varsayilan: 45, son: 75, adim: 5 } as const;
-const isPayiSinirla = (p: number): number => Math.min(IS_PAYI.son, Math.max(IS_PAYI.en, Math.round(p)));
 const ETKILESIMLI = 'a, button, input, select, textarea, label, [role="button"]';
 // Gömülü tabloların kapatma düğmesi yoktur; sekme değişince kapanırlar.
 const bosKapat = (): void => undefined;
@@ -68,10 +66,30 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const [secimAnahtari, secimAnahtariYaz] = useState(0);
   // Parça seçilmemişse Parça çekmecesi açık gelir: seçim oradadır.
   const [cekmece, cekmeceYaz] = useState<Cekmece | null>(malzemeNo === null ? 'parca' : null);
-  const cekmeceDegistir = (c: Cekmece) => { cekmeceYaz((a) => (a === c ? null : c)); };
+  // Parça seçilmeden tablo yoktur; Balonlama kipi açılır.
+  const kip = studyoKipi(malzemeNo, adres.get('kip'));
   // Resimde seçili balon (satırı işaretlenir) ve tablodan resme gönderilen odak (numara değişince görüntüleyici balonu seçer).
   const [seciliBalon, seciliBalonYaz] = useState<number | null>(null);
   const [odak, odakYaz] = useState<{ id: number; n: number } | null>(null);
+  // Tablodan Balonlama kipine geçince seçili balon resimde seçilir ve görünür alana gelir.
+  // Kip düğmesinin kendi bölümü gizlenir: odak düğmedeyse (ya da kaybolmuşsa) yeni görünen şeritteki aynı düğmeye taşınır.
+  const kipOdagi = useRef<StudyoKipi | null>(null);
+  const kipSec = (k: StudyoKipi) => {
+    if (k === kip) return;
+    const etkin = document.activeElement;
+    kipOdagi.current = etkin === null || etkin === document.body || etkin.closest('[data-kip-dugme]') !== null ? k : null;
+    const y = new URLSearchParams(adres);
+    if (k === 'tablo') { y.set('kip', 'tablo'); cekmeceYaz(null); } else y.delete('kip');
+    adresYaz(y, { replace: true });
+    if (k === 'balon' && seciliBalon !== null) odakYaz((o) => ({ id: seciliBalon, n: (o?.n ?? 0) + 1 }));
+  };
+  useEffect(() => {
+    if (kipOdagi.current !== kip) return;
+    kipOdagi.current = null;
+    [...document.querySelectorAll<HTMLElement>(`[data-kip-dugme="${kip}"]`)].find((d) => d.closest('[hidden]') === null)?.focus();
+  }, [kip]);
+  // Parça çekmecesi resmin üstündedir: Tablo kipinde açılınca Balonlama kipine geçilir.
+  const cekmeceDegistir = (c: Cekmece) => { if (kip === 'tablo') { kipSec('balon'); cekmeceYaz(c); return; } cekmeceYaz((a) => (a === c ? null : c)); };
   // Çekmece araç şeridinin altından başlar; şerit dar ekranda iki üç satıra sarabilir, yüksekliği ölçülür (görüntüleyici geç yüklenir).
   const resimRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -292,32 +310,6 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     if (no !== undefined) seciliBalonYaz((a) => (a === Number(no) ? null : Number(no)));
   };
 
-  // Ayırıcı: resim ile çalışma alanı arasındaki pay sürüklenerek ya da ok tuşlarıyla değişir; tutamaçta tutulur (yeniden çizim yok).
-  const sayfaRef = useRef<HTMLDivElement>(null);
-  const [isPayi, isPayiYaz] = useState<number>(IS_PAYI.varsayilan);
-  const payiUygula = (p: number) => { sayfaRef.current?.style.setProperty('--km-st-is-payi', `${String(p)}%`); };
-  const ayiriciSurukle = (e: IsaretOlayi<HTMLDivElement>) => {
-    const k = sayfaRef.current;
-    if (!k) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    const ust = k.getBoundingClientRect();
-    let son = isPayi;
-    const hareket = (h: PointerEvent) => { son = isPayiSinirla(((ust.bottom - h.clientY) / ust.height) * 100); payiUygula(son); };
-    const birak = () => {
-      window.removeEventListener('pointermove', hareket); window.removeEventListener('pointerup', birak); window.removeEventListener('pointercancel', birak);
-      isPayiYaz(son);
-    };
-    window.addEventListener('pointermove', hareket); window.addEventListener('pointerup', birak); window.addEventListener('pointercancel', birak);
-  };
-  const ayiriciTus = (e: TusOlayi<HTMLDivElement>) => {
-    const fark = e.key === 'ArrowUp' ? IS_PAYI.adim : e.key === 'ArrowDown' ? -IS_PAYI.adim : 0;
-    const yeni = e.key === 'Home' ? IS_PAYI.son : e.key === 'End' ? IS_PAYI.en : isPayiSinirla(isPayi + fark);
-    if (fark === 0 && e.key !== 'Home' && e.key !== 'End') return;
-    e.preventDefault();
-    payiUygula(yeni);
-    isPayiYaz(yeni);
-  };
-
   const dahaOgeleri: MenuOgesi[] = [
     ...(resim && uretimEmriId !== null && yetki.yaz ? [{
       anahtar: 'cmm-yukle', baslik: 'CMM sonucu yükle', simge: 'upload' as const, pasif: taslak !== null, pasifNedeni: 'Önce kontrol planını kaydedin.',
@@ -327,8 +319,17 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     { anahtar: 'okuma', baslik: okumaAcik ? 'Okuma ayarlarını kapat' : 'Okuma ayarları', simge: 'gear', sec: () => { okumaAcikYaz((a) => !a); } },
     ...(ustEylem ? [{ anahtar: 'atolye', baslik: atolye ? 'Atölye modunu kapat' : 'Atölye modu', simge: 'tool' as const, sec: ustEylem.atolyeDegistir }] : []),
   ];
+  const kipDugmeleri = malzemeNo === null ? null : (
+    <div className="km-st-kip" role="group" aria-label="Görünüm">
+      <Dugme tur="ikincil" simge="file" className={kip === 'balon' ? 'on' : undefined} aria-pressed={kip === 'balon'} title="Balonlama" aria-label="Balonlama" data-kip-dugme="balon"
+        onClick={() => { kipSec('balon'); }}><span className="km-st-yazi">Balonlama</span></Dugme>
+      <Dugme tur="ikincil" simge="grid" className={kip === 'tablo' ? 'on' : undefined} aria-pressed={kip === 'tablo'} title="Tablo" aria-label="Tablo" data-kip-dugme="tablo"
+        onClick={() => { kipSec('tablo'); }}><span className="km-st-yazi">Tablo</span></Dugme>
+    </div>
+  );
   const cubukDugmeleri = (
     <>
+      {kipDugmeleri}
       {cekmeceDugmesi('parca', 'box', 'Parça')}
       {ustEylem?.yeni ? <Menu etiket="Yeni kayıt" simge="plus" ogeler={ustEylem.yeni} /> : null}
       <Menu etiket="Daha fazla" simge="more" ogeler={dahaOgeleri} />
@@ -342,16 +343,16 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   );
 
   return (
-    <div ref={sayfaRef} className="km-st">
-      <section className="km-st-orta" aria-label="Teknik resim">
-        {taslak !== null ? (
-          <div className="km-st-taslak" role="status">
-            <Simge ad="edit" boyut="k" />
-            <span>Kontrol planında kaydedilmemiş değişiklik · {String(taslak.length)} nokta</span>
-            <Dugme tur="ikincil" simge="x" disabled={planYaz.isPending} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
-            <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme>
-          </div>
-        ) : null}
+    <div className="km-st" data-kip={kip}>
+      {taslak !== null ? (
+        <div className="km-st-taslak" role="status">
+          <Simge ad="edit" boyut="k" />
+          <span>Kontrol planında kaydedilmemiş değişiklik · {String(taslak.length)} nokta</span>
+          <Dugme tur="ikincil" simge="x" disabled={planYaz.isPending} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme>
+        </div>
+      ) : null}
+      <section className="km-st-orta" aria-label="Teknik resim" hidden={kip === 'tablo'}>
         <div ref={resimRef} className="km-st-resim" onKeyDownCapture={balonTusu}>
           {resim ? (
             <Resim ekAraclar={cubukDugmeleri} resim={resim} yerYaz={planDuzenler && taslak === null} okuma={okuma.okuma} kontrol={{
@@ -421,11 +422,11 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
 
       {malzemeNo !== null ? (
         <>
-          <div className="km-st-ayirici" role="separator" aria-orientation="horizontal" aria-label="Resim ve çalışma alanı arasındaki pay" tabIndex={0}
-            aria-valuemin={IS_PAYI.en} aria-valuemax={IS_PAYI.son} aria-valuenow={isPayi} aria-valuetext={`Çalışma alanı yüzde ${String(isPayi)}`}
-            onPointerDown={ayiriciSurukle} onKeyDown={ayiriciTus}><span /></div>
-          <section ref={isRef} className="km-st-is" aria-label="Çalışma alanı">
-            <Sekmeler etiket="Çalışma alanı" kimlik="km-st-is" sekmeler={isSekmeleri} secili={isSekme} sec={isSec} />
+          <section ref={isRef} className="km-st-is" aria-label="Çalışma alanı" hidden={kip === 'balon'}>
+            <div className="km-st-is-ust">
+              <Sekmeler etiket="Çalışma alanı" kimlik="km-st-is" sekmeler={isSekmeleri} secili={isSekme} sec={isSec} />
+              <div className="km-st-cubuk" role="toolbar" aria-label="Tablo araçları">{cubukDugmeleri}</div>
+            </div>
             {/* Satıra basmak resimde balonu seçer; aynı iş klavyede satırdaki ilk düğmeyle ya da balon numarasıyla resimden yapılır. */}
             {acikPaneller.map((k) => (
             <div key={k} role="tabpanel" id={panelKimligi('km-st-is', k)} aria-labelledby={sekmeKimligi('km-st-is', k)} className="km-st-is-panel" hidden={k !== isSekme}

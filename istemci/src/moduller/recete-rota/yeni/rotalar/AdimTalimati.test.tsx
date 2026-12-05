@@ -95,4 +95,20 @@ describe('Rota adımının talimatı: taslak ve yayın (1193 a, 1194 b)', () => 
     await within(okuyan).findByText('Talimat · yayında sürüm 2');
     expect(within(okuyan).queryByRole('button', { name: /Talimatı düzenle|Taslağı düzenle/ })).toBeNull();
   });
+
+  it('4210 A: 3D Atölyesi\'ni görebilen stüdyoyu orada açar (bağlantı adımın OP\'si ve revizyonuyla); göremeyen burada açar', async () => {
+    kur({ ...YAZAN, islemler: [...YAZAN.islemler, 'sayfa.geometri'] });
+    const panel = await adimAc();
+    fireEvent.click(within(panel).getByRole('tab', { name: /^Belgeler/ }));
+    const bag = await within(panel).findByRole('link', { name: "3D Atölyesi'nde aç" });
+    expect(bag.getAttribute('href')).toBe('/geometri/talimat?urun=11&op=10&revizyon=71');
+    expect(within(panel).queryByRole('button', { name: '3B adım stüdyosu' })).toBeNull();
+    cleanup();
+
+    kur(YAZAN);
+    const yerinde = await adimAc();
+    fireEvent.click(within(yerinde).getByRole('tab', { name: /^Belgeler/ }));
+    expect(await within(yerinde).findByRole('button', { name: '3B adım stüdyosu' })).toBeTruthy();
+    expect(within(yerinde).queryByRole('link', { name: "3D Atölyesi'nde aç" })).toBeNull();
+  });
 });
