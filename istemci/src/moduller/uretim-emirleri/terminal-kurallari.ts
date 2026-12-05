@@ -1,0 +1,39 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { TerminalKuraliAyari, TerminalKuraliSatiri, TerminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { useBildirim } from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+
+// 4213: Üretim Terminali başlatma ve bitirme kuralları. Arkon Ayarlar › Üretim satırları çizer, terminal kipi okur; okuma ve yazma burada.
+const ANAHTAR = ['uretim-emirleri', 'terminal-kurallari'] as const;
+export const KARTSIZ_BASLATMA_AYARI = 'uretim-emirleri.terminal-kartsiz-baslatma' satisfies TerminalKuraliAyari;
+export const OTOMATIK_ISTEK_AYARI = 'uretim-emirleri.terminal-otomatik-malzeme-istegi' satisfies TerminalKuraliAyari;
+
+export function useTerminalKurallari(etkin = true) {
+  return useQuery({ queryKey: ANAHTAR, queryFn: () => api.get<TerminalKurallariCevabi>('/uretim-emirleri/terminal-kurallari'), enabled: etkin, staleTime: 60_000 });
+}
+
+// Sunucuda hata ya da kayıt yoksa terminal bugünkü davranışla (Durdur) kalır: kip kendiliğinden gevşemez.
+export function kartsizSorarakMi(c: TerminalKurallariCevabi | undefined): boolean {
+  return c?.ayarlar.find((x) => x.ayar.anahtar === KARTSIZ_BASLATMA_AYARI)?.ayar.deger === 'sor';
+}
+
+export function useTerminalKuraliYaz() {
+  const { bildir } = useBildirim();
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: ({ satir, deger }: { satir: TerminalKuraliSatiri; deger: boolean | string }) => {
+      const beklenen = satir.ayar.deger;
+      if (beklenen === null) throw new Error('Ayarın saklanan değeri okunamadı; sayfayı yenileyin.');
+      return api.post<TerminalKuraliSatiri>(`/uretim-emirleri/terminal-kurallari/${satir.ayar.anahtar}/degistir`, { deger, beklenen }, { istekKimligi: yeniIstekKimligi() });
+    },
+    onSuccess: async () => {
+      bildir('tamam', 'Terminal kuralı kaydedildi.');
+      await istemci.invalidateQueries({ queryKey: ANAHTAR });
+    },
+    onError: async (h) => {
+      bildir('hata', hataIletisi(h, 'Kural kaydedilemedi.'));
+      await istemci.invalidateQueries({ queryKey: ANAHTAR });
+    },
+  });
+}

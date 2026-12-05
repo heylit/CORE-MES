@@ -8,6 +8,7 @@ import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { TALIMAT_ASAMALARI } from './talimat-asamasi.ts';
 import { TOPLU_EN_COK_KALEM } from './adim-matrisi-kurali.ts';
 import { KOD_DESENI as NEDEN_KODU } from './durus-nedenleri.ts';
+import { ayarSemasi } from './ayarlar.ts';
 import { EMIR_TURLERI, EMIR_TURU_ADLARI } from './emir-turleri.ts';
 import { bagliDosyaSemasi } from './dosya.ts';
 
@@ -1694,3 +1695,15 @@ export const hazirlikSablonuOzelCevabi = z.object({
   farklar: z.array(z.object({ madde: hazirlikMaddeKodu, gerekli: z.boolean(), kisiAdi: z.string().nullable(), an: z.string(), gerekce: z.string().nullable() })),
 });
 export type HazirlikSablonuOzelCevabi = z.infer<typeof hazirlikSablonuOzelCevabi>;
+
+// 4213: Üretim Terminali başlatma ve bitirme kuralları (Arkon Ayarlar › Üretim). Okuma oturumla (terminal kipini bilir), yazma
+// `uretim-emirleri.terminal-kural` ile (yönetici, üretim müdürü). Değer ayarlar modülünün kaydıdır; `beklenen` ekranın gördüğü değerdir.
+export const TERMINAL_KURALI_AYARLARI = ['uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-otomatik-malzeme-istegi'] as const;
+export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
+export const terminalKuraliParametresi = z.object({ anahtar: z.enum(TERMINAL_KURALI_AYARLARI) });
+const terminalKuraliDegeri = z.union([z.boolean(), z.string().max(40)]);
+export const terminalKuraliGovdesi = z.object({ deger: terminalKuraliDegeri, beklenen: terminalKuraliDegeri });
+export const terminalKuraliSatiri = z.object({ ayar: ayarSemasi, guncelleyen: z.string().nullable(), zaman: zamanSemasi.nullable() });
+export const terminalKurallariCevabi = z.object({ ayarlar: z.array(terminalKuraliSatiri), yazabilir: z.boolean() });
+export type TerminalKuraliSatiri = z.output<typeof terminalKuraliSatiri>;
+export type TerminalKurallariCevabi = z.output<typeof terminalKurallariCevabi>;

@@ -106,7 +106,7 @@ import { kabulAdimiMi, kabulHesabi } from '../hazirlik/kabul-adimi.ts';
 import { KabulNotu, kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
 import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
-import { HAZIRLIK_MADDE_BILGISI, RotaAkisi, TALIMAT_OKUNDU_MADDESI } from '../../../uretim-emirleri/disari.ts';
+import { HAZIRLIK_MADDE_BILGISI, RotaAkisi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, useTerminalKurallari } from '../../../uretim-emirleri/disari.ts';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, RotaSeridi, adimCizgisiKimligi, rotaAkisiAdimlari, useEmrinAdimlari } from './EmrinAdimlari.tsx';
 import { lotEslesmesi } from './lot-eslesmesi.ts';
@@ -1272,7 +1272,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   const actRef = useRef(act);
   actRef.current = act;
-  const kartBaslatYetkili = (useOturum().data?.islemler ?? []).includes(KARTSIZ_BASLATMA_ISLEMI);
+  // 4213 karar 4: Çalışma kurallarında kartsız başlatma "Sorarak geç" ise operatör de gerekçeyle başlatır (son söz sunucunun).
+  const kartsizSorarak = kartsizSorarakMi(useTerminalKurallari().data);
+  const kartsizYetkisi = (useOturum().data?.islemler ?? []).includes(KARTSIZ_BASLATMA_ISLEMI);
+  const kartBaslatYetkili = kartsizSorarak || kartsizYetkisi;
   const kartlaBaslat = (alan: { kart: number } | { kartsizGerekce: string } | { kartsizIzinId: number }) => {
     const bekleyen = kartBekleyen.current;
     kartBekleyen.current = null;
