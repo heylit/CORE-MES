@@ -345,11 +345,13 @@ export interface GorevSatiri {
   asama: string | null; yapan_rol_id: number | null; kontrol_kisi_id: number | null; kontrol_rol_id: number | null;
   yedek_kontrol_kisi_id: number | null; yedek_kontrol_rol_id: number | null; onaylandi: boolean; hazirlik_maddesi: string | null;
   kanit_zorunlu: boolean; olusturan_id: number; kabul_son: string | null;
+  apqp_teslimat: string | null; kanit_no: string | null; kanit_rev: string | null; risk_notu: string | null;
 }
 const GOREV_SUTUNLARI = [
   'id', 'proje_id', 'kilometre_tasi_id', 'ad', 'aciklama', 'sorumlu_kisi_id', 'plan_baslangic', 'plan_bitis', 'gercek_baslangic', 'gercek_bitis',
   'ilerleme', 'durum', 'onceki_gorev_id', 'surum', 'asama', 'yapan_rol_id', 'kontrol_kisi_id', 'kontrol_rol_id', 'yedek_kontrol_kisi_id',
   'yedek_kontrol_rol_id', 'onaylandi', 'hazirlik_maddesi', 'kanit_zorunlu', 'olusturan_id', 'kabul_son',
+  'apqp_teslimat', 'kanit_no', 'kanit_rev', 'risk_notu',
 ] as const;
 const GOREV_ALANLARI = GOREV_SUTUNLARI.join(', ');
 const GOREV_SECIMI = `SELECT ${GOREV_ALANLARI} FROM projeler_gorev`;
@@ -385,17 +387,19 @@ export interface GorevAlanlari {
   ustlenilenRolId?: number | null | undefined;
   // 4141: kişi bu güne kadar başlatmazsa görev üstlenilen rolün havuzuna düşer (yalnız ustlenilenRolId ile).
   kabulSon?: string | null | undefined;
+  // 4205 D2: APQP takip satırına bağlı görev (teslimat anahtarı); verilmezse bağsız.
+  apqpTeslimat?: string | null | undefined;
 }
 
 export async function gorevEkle(db: Db, projeId: number, g: GorevAlanlari, kisiId: number): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO projeler_gorev (proje_id, kilometre_tasi_id, ad, aciklama, sorumlu_kisi_id, plan_baslangic, plan_bitis, onceki_gorev_id, olusturan_id,
                                  asama, yapan_rol_id, kontrol_kisi_id, kontrol_rol_id, yedek_kontrol_kisi_id, yedek_kontrol_rol_id, kanit_zorunlu,
-                                 ustlenilen_rol_id, kabul_son)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING id`,
+                                 ustlenilen_rol_id, kabul_son, apqp_teslimat)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
     [projeId, g.kilometreTasiId, g.ad, g.aciklama, g.sorumluKisiId, g.planBaslangic, g.planBitis, g.oncekiGorevId, kisiId,
       g.asama, g.yapanRolId, g.kontrolKisiId, g.kontrolRolId, g.yedekKontrolKisiId, g.yedekKontrolRolId, g.kanitZorunlu ?? false,
-      g.ustlenilenRolId ?? null, g.kabulSon ?? null],
+      g.ustlenilenRolId ?? null, g.kabulSon ?? null, g.apqpTeslimat ?? null],
   );
   if (satir === null) throw new Error('Görev eklenemedi');
   return satir.id;
@@ -606,18 +610,18 @@ export async function sablonVarMi(db: Db, id: number): Promise<boolean> {
 }
 
 export interface SablonKalemiSatiri {
-  id: number; sablon_id: number; sira: number; ad: string; aciklama: string | null; asama: string | null; dayanak: 'baslangic' | 'termin'; gun: number;
+  id: number; sablon_id: number; sira: number; ad: string; aciklama: string | null; asama: string | null; dayanak: 'baslangic' | 'termin' | 'sop' | 'ppap'; gun: number;
   sure_gun: number; yapan_rol_id: number | null; yapan_kisi_id: number | null; kontrol_rol_id: number | null; kontrol_kisi_id: number | null;
   yedek_kontrol_rol_id: number | null; yedek_kontrol_kisi_id: number | null; onceki_kalem_id: number | null; hazirlik_maddesi: string | null;
   kontrol_kosulu: 'her-zaman' | 'yeni-revize'; adimlar: string[]; kanit_zorunlu: boolean; emir_turleri: string[]; operasyon_tipleri: number[];
-  kabul_gun: number | null;
+  kabul_gun: number | null; apqp_teslimat: string | null;
 }
 export function sablonKalemleri(db: Db, sablonIdleri: readonly number[]): Promise<SablonKalemiSatiri[]> {
   if (sablonIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<SablonKalemiSatiri>(
     `SELECT id, sablon_id, sira, ad, aciklama, asama, dayanak, gun, sure_gun, yapan_rol_id, yapan_kisi_id, kontrol_rol_id, kontrol_kisi_id,
             yedek_kontrol_rol_id, yedek_kontrol_kisi_id, onceki_kalem_id, hazirlik_maddesi, kontrol_kosulu, adimlar, kanit_zorunlu, emir_turleri, operasyon_tipleri,
-            kabul_gun
+            kabul_gun, apqp_teslimat
        FROM projeler_gorev_sablon_kalemi WHERE sablon_id = ANY($1::int[]) ORDER BY sablon_id, sira, id`,
     [sablonIdleri],
   );
@@ -654,16 +658,17 @@ export interface KalemAlanlari {
   ad: string; aciklama: string | null; asama: string | null; dayanak: string; gun: number; sureGun: number; yapanRolId: number | null;
   yapanKisiId: number | null; kontrolRolId: number | null; kontrolKisiId: number | null; yedekKontrolRolId: number | null;
   yedekKontrolKisiId: number | null; hazirlikMaddesi: string | null; kontrolKosulu: string; adimlar: readonly string[]; kanitZorunlu: boolean;
-  emirTurleri: readonly string[]; operasyonTipleri: readonly number[]; kabulGun: number | null;
+  emirTurleri: readonly string[]; operasyonTipleri: readonly number[]; kabulGun: number | null; apqpTeslimat: string | null;
 }
 export async function sablonKalemiEkle(db: Db, sablonId: number, sira: number, k: KalemAlanlari, oncekiId: number | null): Promise<number> {
   const s = await db.tek<{ id: number }>(
     `INSERT INTO projeler_gorev_sablon_kalemi (sablon_id, sira, ad, aciklama, asama, dayanak, gun, sure_gun, yapan_rol_id, yapan_kisi_id, kontrol_rol_id,
                                                kontrol_kisi_id, yedek_kontrol_rol_id, yedek_kontrol_kisi_id, onceki_kalem_id, hazirlik_maddesi, kontrol_kosulu,
-                                               adimlar, kanit_zorunlu, emir_turleri, operasyon_tipleri, kabul_gun)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::text[], $19, $20::text[], $21::int[], $22) RETURNING id`,
+                                               adimlar, kanit_zorunlu, emir_turleri, operasyon_tipleri, kabul_gun, apqp_teslimat)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::text[], $19, $20::text[], $21::int[], $22, $23) RETURNING id`,
     [sablonId, sira, k.ad, k.aciklama, k.asama, k.dayanak, k.gun, k.sureGun, k.yapanRolId, k.yapanKisiId, k.kontrolRolId, k.kontrolKisiId,
-      k.yedekKontrolRolId, k.yedekKontrolKisiId, oncekiId, k.hazirlikMaddesi, k.kontrolKosulu, k.adimlar, k.kanitZorunlu, k.emirTurleri, k.operasyonTipleri, k.kabulGun],
+      k.yedekKontrolRolId, k.yedekKontrolKisiId, oncekiId, k.hazirlikMaddesi, k.kontrolKosulu, k.adimlar, k.kanitZorunlu, k.emirTurleri, k.operasyonTipleri, k.kabulGun,
+      k.apqpTeslimat],
   );
   if (s === null) throw new Error('Şablon kalemi eklenemedi');
   return s.id;
@@ -1024,6 +1029,13 @@ export function apqpGetir(db: Db, projeId: number): Promise<ApqpSatiri | null> {
   return db.tek<ApqpSatiri>(`${APQP_SECIMI} WHERE proje_id = $1`, [projeId]);
 }
 
+// 4205 D4: şablon tarihinin SOP/PPAP dayanağı; APQP yoksa ikisi de null.
+export async function apqpTarihleri(db: Db, projeId: number): Promise<{ sop: string | null; ppap: string | null }> {
+  const a = await db.tek<{ sop: string | null; ppap: string | null }>(
+    'SELECT sop_tarihi AS sop, ppap_sunum_tarihi AS ppap FROM projeler_apqp WHERE proje_id = $1', [projeId]);
+  return a ?? { sop: null, ppap: null };
+}
+
 export async function apqpEkle(db: Db, projeId: number, seviye: number, kisiId: number): Promise<boolean> {
   const satir = await db.tek<{ proje_id: number }>(
     'INSERT INTO projeler_apqp (proje_id, seviye, acan_id) VALUES ($1, $2, $3) ON CONFLICT (proje_id) DO NOTHING RETURNING proje_id',
@@ -1073,6 +1085,22 @@ export async function apqpEkibiYaz(db: Db, projeId: number, ekip: readonly { ala
     `INSERT INTO projeler_apqp_ekip (proje_id, alan, kisi_id, lider)
      SELECT $1, u.alan, u.kisi_id, u.lider FROM unnest($2::text[], $3::int[], $4::boolean[]) AS u(alan, kisi_id, lider)`,
     [projeId, ekip.map((u) => u.alan), ekip.map((u) => u.kisiId), ekip.map((u) => u.lider)],
+  );
+}
+
+// 4205 D2: projenin APQP satırına bağlı açık görevleri (iptal edilmiş görev satırdan düşer).
+export function apqpGorevleri(db: Db, projeId: number): Promise<GorevSatiri[]> {
+  return db.sorgu<GorevSatiri>(`${GOREV_SECIMI} WHERE proje_id = $1 AND apqp_teslimat IS NOT NULL AND durum <> 'iptal' ORDER BY id`, [projeId]);
+}
+
+// 4205 D2: belge no, revizyon ve risk notu görevin işleyicisince yazılır (görev satırı kilitliyken); görevin sürümü artar.
+export async function gorevApqpKanitYaz(
+  db: Db, id: number, g: { kanitNo: string | null; kanitRev: string | null; riskNotu: string | null }, kisiId: number,
+): Promise<void> {
+  await db.sorgu(
+    `UPDATE projeler_gorev SET kanit_no = $2, kanit_rev = $3, risk_notu = $4, guncelleyen_id = $5, guncelleme = now(), surum = surum + 1
+      WHERE id = $1`,
+    [id, g.kanitNo, g.kanitRev, g.riskNotu, kisiId],
   );
 }
 

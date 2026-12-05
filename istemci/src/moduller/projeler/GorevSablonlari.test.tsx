@@ -24,6 +24,7 @@ const TALIMAT_OZETI = {
   operasyonTipi: { id: 3, kod: 'CNC', ad: 'CNC işleme' }, emreGelir: true,
 } satisfies TalimatSablonlariCevabi['sablonlar'][number];
 const TALIMAT_ADIMI = { sira: 1, baslik: 'Aparatı hazırla', metin: null, kontrol: { tur: 'yok' as const }, zorunlu: false, medya: [], asama: 'on_hazirlik' as const, hedefSureDk: null };
+const APQP_SATIRLARI = [{ anahtar: 'ppap-6', faz: 3, ad: 'PFMEA' }, { anahtar: 'ppap-8', faz: 3, ad: 'Ölçüm sistemi analizi (MSA)' }];
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yontem: string; yol: string; govde: unknown }
 
@@ -37,13 +38,13 @@ function kur(islemler: Kullanici['islemler'], duzen: { tipler?: number; sablonla
     const yontem = ayar?.method ?? 'GET';
     cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
-    if (yontem === 'GET' && yol === '/projeler/sablonlar/liste') return json(200, { sablonlar: duzen.sablonlar ?? [] } satisfies SablonListesiCevabi);
+    if (yontem === 'GET' && yol === '/projeler/sablonlar/liste') return json(200, { sablonlar: duzen.sablonlar ?? [], apqpSatirlari: APQP_SATIRLARI } satisfies SablonListesiCevabi);
     if (yontem === 'GET' && yol === '/projeler/sorumlu-secenekleri') return json(200, { kisiler: [] });
     if (yontem === 'GET' && yol === '/projeler/rol-secenekleri') return json(200, { roller: [] });
     if (yontem === 'GET' && yol === '/rota/talimat-sablonlari') return json(200, { sablonlar: [TALIMAT_OZETI] });
     if (yontem === 'GET' && yol === '/rota/talimat-sablonlari/5') return json(200, { sablon: { ...TALIMAT_OZETI, adimlar: [TALIMAT_ADIMI] } });
     if (yontem === 'GET' && yol === '/operasyon-tipleri') return duzen.tipler === 403 ? json(403, { kod: 'YETKISIZ', mesaj: 'Yetkin yok.' }) : json(200, { operasyonTipleri: [{ id: 3, ad: 'CNC işleme', aktif: true }, { id: 4, ad: 'Tesviye', aktif: true }] });
-    if (yontem === 'POST' && yol === '/projeler/sablonlar') return json(200, { sablonlar: [] } satisfies SablonListesiCevabi);
+    if (yontem === 'POST' && yol === '/projeler/sablonlar') return json(200, { sablonlar: [], apqpSatirlari: APQP_SATIRLARI } satisfies SablonListesiCevabi);
     if (yontem === 'GET' && yol === '/hazirlik-maddeleri') return json(200, { yazabilir, maddeler } satisfies HazirlikMaddeleriCevabi);
     if (yontem === 'POST' && yol === '/hazirlik-maddeleri/ozel-ekle') {
       maddeler = [...ILK, madde('ozel-a', 'Fikstür hazırlığı', { sira: 25, sistem: false, sahip: 'Hazırlık görevi' })];
@@ -135,12 +136,40 @@ describe('3494-1 a: şablonlar ve matris sütunları tek ekranda', () => {
     expect(within(ikinci).queryByText(/Hangi operasyonlarda/)).toBeNull();
   });
 
+  it('4205 D2: kalem APQP satırına bağlanır; hazırlık sütunu seçilince APQP seçimi kalkar ve gitmez', async () => {
+    const cagrilar = kur(['projeler.sablon-yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: /Şablon ekle/ }));
+    const pencere = await screen.findByRole('dialog');
+    fireEvent.change(within(pencere).getByLabelText(/Şablon adı/), { target: { value: 'ORN APQP şablonu' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: /Görev ekle/ }));
+    fireEvent.change(within(pencere).getByLabelText(/Görev adı/), { target: { value: 'PFMEA hazırla' } });
+    const apqp = await within(pencere).findByLabelText(/APQP satırı/);
+    expect(within(apqp).getAllByRole('option').map((o) => o.textContent)).toEqual(['Bağlı değil', 'Faz 3 · PFMEA', 'Faz 3 · Ölçüm sistemi analizi (MSA)']);
+    fireEvent.change(apqp, { target: { value: 'ppap-6' } });
+    await waitFor(() => { expect((within(pencere).getByLabelText(/Kaç kez açılsın/) as HTMLSelectElement).options.length).toBeGreaterThan(1); });
+    fireEvent.change(within(pencere).getByLabelText(/Kaç kez açılsın/), { target: { value: 'cnc' } });
+    expect(within(pencere).queryByLabelText(/APQP satırı/)).toBeNull();
+    fireEvent.change(within(pencere).getByLabelText(/Kaç kez açılsın/), { target: { value: '' } });
+    fireEvent.change(within(pencere).getByLabelText(/APQP satırı/), { target: { value: 'ppap-8' } });
+    // 4205 D4: başlangıç APQP SOP ya da PPAP sunumundan sayılabilir; örnek metin dayanağı adıyla yazar.
+    const dayanak = within(pencere).getByLabelText(/^Başlangıç/);
+    expect(within(dayanak).getAllByRole('option').map((o) => o.textContent)).toEqual(['Proje başlangıcından', 'Proje bitişinden (termin)', "APQP SOP'tan", 'APQP PPAP sunumundan']);
+    fireEvent.change(dayanak, { target: { value: 'sop' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Gün/), { target: { value: '-10' } });
+    expect(within(pencere).getByText('Örnek: SOP −10 gün')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST' && c.yol === '/projeler/sablonlar')).toBe(true); });
+    expect(cagrilar.find((c) => c.yol === '/projeler/sablonlar' && c.yontem === 'POST')?.govde).toMatchObject({
+      kalemler: [{ ad: 'PFMEA hazırla', hazirlikMaddesi: null, apqpTeslimat: 'ppap-8', dayanak: 'sop', gun: -10 }],
+    });
+  });
+
   // 3611-1 Arayüz Y1-Y4: yetkisizlikte kayıtlı seçim görünür ve kaldırılabilir; rozet eksenleri adıyla yazar; emir düzeyindeki maddede gizli seçim kaydedilmez.
   it('operasyon listesi 403 verince kayıtlı seçim kutu olarak görünür, kaldırılır; rozet eksenli; madde emir düzeyine dönünce gizli seçim gitmez', async () => {
     const kalem = {
       id: 1, ad: 'CNC programı', aciklama: null, asama: null, dayanak: 'baslangic' as const, gun: 0, sureGun: 2, yapanKisiId: null, yapanKisiAd: null, yapanRolId: null, yapanRolAd: null,
       kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null,
-      oncekiSira: null, hazirlikMaddesi: 'cnc' as const, kontrolKosulu: 'her-zaman' as const, adimlar: [], kanitZorunlu: false, kabulGun: null, emirTurleri: ['fai' as const], operasyonTipleri: [9],
+      oncekiSira: null, hazirlikMaddesi: 'cnc' as const, kontrolKosulu: 'her-zaman' as const, adimlar: [], kanitZorunlu: false, kabulGun: null, emirTurleri: ['fai' as const], operasyonTipleri: [9], apqpTeslimat: null,
     };
     const cagrilar = kur(['projeler.sablon-yaz'], { tipler: 403, sablonlar: [{ id: 1, ad: 'ORN-Şablon', varsayilan: false, etkin: true, guncelleme: null, surum: 1, kalemler: [kalem] }] });
     fireEvent.click(await screen.findByText('ORN-Şablon'));

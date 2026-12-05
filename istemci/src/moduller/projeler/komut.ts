@@ -31,6 +31,8 @@ export function useYonetimKomutu<D>(
       istemci.setQueryData(anahtarlar.yonetim(projeId), cevap);
       await istemci.invalidateQueries({ queryKey: ['projeler', 'liste'] });
       await istemci.invalidateQueries({ queryKey: anahtarlar.ayrinti(projeId) });
+      // 4205 D2/D3: APQP satırları görevden okunur; görev yazılınca açık APQP sekmesi yenilenir.
+      await istemci.invalidateQueries({ queryKey: anahtarlar.apqp(projeId) });
       bitti();
     },
     onError: kimlik.hataSonrasi,

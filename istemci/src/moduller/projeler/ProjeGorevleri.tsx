@@ -228,26 +228,31 @@ const FAZ_SECENEKLERI = [
 export const asamaKipi = (asama: string | null): string =>
   asama === null || asama === '' ? '' : FAZ_SECENEKLERI.some((s) => s.deger === asama && s.deger !== BASKA_ASAMA) ? asama : BASKA_ASAMA;
 
-export function GorevFormu({ projeId, yonetim, gorev, kapat }: {
-  projeId: number; yonetim: ProjeYonetimiCevabi; gorev: Gorev | null; kapat: () => void;
+// 4205 D3: APQP satırından verilen yeni görev. Ad, faz ve hedef satırdan önerilir; kanıt zorunlu açık gelir; satır bağı sonradan değişmez.
+export interface ApqpSatirOnerisi { teslimat: string; ad: string; faz: number; hedef: string }
+
+export function GorevFormu({ projeId, yonetim, gorev, kapat, apqp = null }: {
+  projeId: number; yonetim: ProjeYonetimiCevabi; gorev: Gorev | null; kapat: () => void; apqp?: ApqpSatirOnerisi | null;
 }) {
   const kimlik = useId();
-  const [ad, adYaz] = useState(gorev?.ad ?? '');
+  const satir = gorev === null ? apqp : null;
+  const satirAsamasi = satir === null ? null : `Faz ${String(satir.faz)} · ${FAZ_ADLARI[satir.faz - 1] ?? ''}`;
+  const [ad, adYaz] = useState(gorev?.ad ?? satir?.ad ?? '');
   const [tasId, tasYaz] = useState(gorev?.kilometreTasiId == null ? '' : String(gorev.kilometreTasiId));
   const [yapan, yapanYaz] = useState(gorev === null ? '' : atamaDegeri({ kisiId: gorev.sorumluKisiId, rolId: gorev.yapanRolId }));
   const [kontrol, kontrolYaz] = useState(gorev === null ? '' : atamaDegeri({ kisiId: gorev.kontrolKisiId, rolId: gorev.kontrolRolId }));
   const [yedek, yedekYaz] = useState(gorev === null ? '' : atamaDegeri({ kisiId: gorev.yedekKontrolKisiId, rolId: gorev.yedekKontrolRolId }));
-  const [asama, asamaYaz] = useState(gorev?.asama ?? '');
-  const [fazKipi, fazKipiYaz] = useState(() => asamaKipi(gorev?.asama ?? null));
+  const [asama, asamaYaz] = useState(gorev?.asama ?? satirAsamasi ?? '');
+  const [fazKipi, fazKipiYaz] = useState(() => asamaKipi(gorev?.asama ?? satirAsamasi));
   const [planBaslangic, planBaslangicYaz] = useState(gorev?.planBaslangic ?? '');
-  const [planBitis, planBitisYaz] = useState(gorev?.planBitis ?? '');
+  const [planBitis, planBitisYaz] = useState(gorev?.planBitis ?? satir?.hedef ?? '');
   const [oncekiId, oncekiYaz] = useState(gorev?.oncekiGorevId == null ? '' : String(gorev.oncekiGorevId));
   const [aciklama, aciklamaYaz] = useState(gorev?.aciklama ?? '');
   const [gercekBaslangic, gercekBaslangicYaz] = useState(gorev?.gercekBaslangic ?? '');
   const [gercekBitis, gercekBitisYaz] = useState(gorev?.gercekBitis ?? '');
   const [ilerleme, ilerlemeYaz] = useState(gorev === null ? '0' : String(gorev.ilerleme));
   const [durum, durumYaz] = useState<GorevDurumu>(gorev?.durum ?? 'yapilacak');
-  const [kanitZorunlu, kanitZorunluYaz] = useState(gorev?.kanitZorunlu ?? false);
+  const [kanitZorunlu, kanitZorunluYaz] = useState(gorev?.kanitZorunlu ?? satir !== null);
   // Sunucu da reddeder (409): kontrolde bekleyen görevin kontrol edeni iş bittikten sonra seçilmez.
   const kontrolKilitli = gorev?.durum === 'kontrolde';
   const atamalar = useAtamaSecenekleri();
@@ -284,7 +289,7 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat }: {
       yedekKontrolRolId: yd.rolId,
       kanitZorunlu,
     };
-    komut.mutate(gorev === null ? plan satisfies GorevEkleGovdesi : {
+    komut.mutate(gorev === null ? (satir === null ? plan : { ...plan, apqpTeslimat: satir.teslimat }) satisfies GorevEkleGovdesi : {
       ...plan,
       gercekBaslangic: gercekBaslangic === '' ? null : gercekBaslangic,
       gercekBitis: gercekBitis === '' ? null : gercekBitis,
@@ -299,7 +304,7 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat }: {
       acik
       kapat={kapat}
       tur="yan"
-      baslik={gorev === null ? 'Yeni görev' : `Görev: ${gorev.ad}`}
+      baslik={gorev !== null ? `Görev: ${gorev.ad}` : satir !== null ? `Görev ver: ${satir.ad}` : 'Yeni görev'}
       alt={(
         <>
           <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>

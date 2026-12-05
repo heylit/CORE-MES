@@ -53,3 +53,25 @@ export function oncekiAcikSartlar(a: ApqpCevabi, faz: number): (KapiSarti & { fa
     .filter((k) => k.yenidenAcmaAn === null && k.faz < faz)
     .flatMap((k) => k.sartlar.filter((s) => s.durum === 'acik').map((s) => ({ ...s, faz: k.faz })));
 }
+
+// 4205 D2: satırın ışığı hesaplanır, saklanmaz (KURGU 4205 bölüm 3). Sıra: N/A, tamam, kırmızı, sarı, yeşil, başlamadı.
+// Kırmızı: kaynak eksik ya da hedef geçti ve iş bitmedi. Sarı: risk notu var ya da hedefe 3 gün ya da daha az kaldı ve %50 altı.
+// Görevi bitmiş ama kaynağı tamam olmayan satır sarıdır. Yeşil: tamam ya da görev plana uygun. Başlamadı: görevi yok.
+export type Isik = 'yesil' | 'sari' | 'kirmizi' | 'na' | 'baslamadi';
+export const ISIK_ESIK_GUN = 3;
+export const ISIK_ESIK_YUZDE = 50;
+export function isik(t: Teslimat, bugun: string): Isik {
+  if (t.durum === 'gerekmez') return 'na';
+  if (t.durum === 'tamam') return 'yesil';
+  if (t.durum === 'eksik') return 'kirmizi';
+  const g = t.gorev;
+  if (g === null) return 'baslamadi';
+  // Görev bitti ama satır tamam değil: kaynak modül (proses, PSW) bekliyor; satır yeşil olmaz (4205 a).
+  if (g.durum === 'bitti') return 'sari';
+  if (g.planBitis < bugun) return 'kirmizi';
+  if (g.riskNotu !== null) return 'sari';
+  const kalan = Math.round((Date.parse(`${g.planBitis}T00:00:00Z`) - Date.parse(`${bugun}T00:00:00Z`)) / 864e5);
+  return kalan <= ISIK_ESIK_GUN && g.ilerleme < ISIK_ESIK_YUZDE ? 'sari' : 'yesil';
+}
+export const ISIK_METNI: Readonly<Record<Isik, string>> = { yesil: 'Yeşil', sari: 'Sarı', kirmizi: 'Kırmızı', na: 'Uygulanmaz', baslamadi: 'Başlamadı' };
+export const ISIK_TONU: Readonly<Record<Isik, RozetTonu>> = { yesil: 'tamam', sari: 'uyari', kirmizi: 'hata', na: 'pasif', baslamadi: 'pasif' };

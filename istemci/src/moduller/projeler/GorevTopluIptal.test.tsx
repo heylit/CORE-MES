@@ -19,7 +19,7 @@ const gorev = (id: number, ad: string, durum: Gorev['durum'], ek: Partial<Gorev>
   id, kilometreTasiId: null, ad, aciklama: null, sorumluKisiId: null, sorumluAd: null, planBaslangic: '2026-10-01', planBitis: '2026-10-10',
   gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum, oncekiGorevId: null, asama: null, yapanRolId: null, yapanRolAd: null, kontrolKisiId: null,
   kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null,
-  onaylandi: false, hazirlikMaddesi: null, kanitZorunlu: false, kabulSon: null, adimToplam: 0, adimYapilan: 0, surum: 1, ...ek,
+  onaylandi: false, hazirlikMaddesi: null, kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 0, adimYapilan: 0, surum: 1, ...ek,
 });
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
