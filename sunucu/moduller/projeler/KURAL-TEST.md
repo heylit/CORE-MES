@@ -41,3 +41,4 @@
 | PRJ-36 "Geç" yalnız fazın teslimatları tamam ya da gerekmezken; bilinmeyen açık sayılır; şart sorumlusu etkin kişi | `kurallar.test.ts` `PRJ-36 ...`, `apqp.test.ts` `PRJ-36 ...` |
 | PRJ-37 "Geç" ve "Şartlı geç" Kilometre taşlarındaki "Kapı N" ya da "Kapı N · ..." adlı açık taşı kapatır; "Dur" kapatmaz | `apqp.test.ts` `PRJ-37 ...` |
 | Yetki: proses.oku olmayan APQP okuyanı teslimat durumunu görür; proses özeti, bağlantısı ve parça revizyonları null | `apqp.test.ts` `PRJ-35 proses okuması ...` |
+| PRJ-44 (4205 D1) APQP künyesi: SOP ve PPAP sunum tarihi (boş olabilir), çapraz fonksiyonlu ekip baştan yazılır; aynı kişi aynı alanda bir kez, en çok bir lider (`projeler_apqp_ekip_tek_lider`), yeni üye etkin kişi; ekipte kalan pasif üye düşürülmez | `kurallar.test.ts` `4205 D1 ekipReddi ...`, `apqp.test.ts` `PRJ-44 ...` |

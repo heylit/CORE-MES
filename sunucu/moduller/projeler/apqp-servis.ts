@@ -1,11 +1,11 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, onayGerekli, yetkiYok } from '#cekirdek/hata.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
-import type { ApqpCevabi, KapiKarariVerisi, KapiSarti, OgeVerisi, PswDurumu, SartKomutuCevabi, SartlarimCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import type { ApqpCevabi, KapiKarariVerisi, KapiSarti, KunyeVerisi, OgeVerisi, PswDurumu, SartKomutuCevabi, SartlarimCevabi } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { PPAP_OGE_SAYISI } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import {
-  ACIK_SART_ONAY, APQP_VAR, APQP_YOK, GEC_ACIK_TESLIMAT, PROJE_YOK, SART_YOK, SORUMLU_ETKIN_DEGIL, acikTeslimatlar, gecilenFaz, kapiKarariReddi,
+  ACIK_SART_ONAY, APQP_VAR, APQP_YOK, GEC_ACIK_TESLIMAT, ekipReddi, PROJE_YOK, SART_YOK, SORUMLU_ETKIN_DEGIL, acikTeslimatlar, gecilenFaz, kapiKarariReddi,
   kapiYenidenAcmaReddi, oncekiAcikSartlar, sartDurumReddi, sartYetkilisiMi, teslimatlar,
 } from './kurallar.ts';
 import type { GecerliKapi, ParcaHalkasi, TeslimatSonucu } from './kurallar.ts';
@@ -52,8 +52,9 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
   }
   const { parcalar, teslimat } = await teslimatOku(db, projeId, a.psw_durumu);
   const [kapilar, sartlar, ogeler] = [await sorgular.kapilar(db, projeId), await sorgular.kapiSartlari(db, projeId), await sorgular.ppapOgeleri(db, projeId)];
+  const ekip = await sorgular.apqpEkibi(db, projeId);
   const adlar = await kisiAdlari(db, [
-    a.acan_id, ...kapilar.flatMap((k) => [k.karar_veren_id, ...(k.yeniden_acan_id === null ? [] : [k.yeniden_acan_id])]),
+    a.acan_id, ...ekip.map((u) => u.kisi_id), ...kapilar.flatMap((k) => [k.karar_veren_id, ...(k.yeniden_acan_id === null ? [] : [k.yeniden_acan_id])]),
     ...sartlar.flatMap((s) => [s.sorumlu_id, ...(s.kapatan_id === null ? [] : [s.kapatan_id])]), ...ogeler.map((o) => o.guncelleyen_id),
   ]);
   const ad = (id: number | null): string | null => (id === null ? null : adlar.get(id) ?? null);
@@ -61,7 +62,8 @@ export async function apqpOku(db: Db, projeId: number): Promise<ApqpCevabi> {
   return {
     apqp: {
       seviye: a.seviye, durdu: a.durdu, pswDurumu: a.psw_durumu as PswDurumu | null, gecilenFaz: gecilenFaz(gecerliKapilar(kapilar)),
-      acanAd: ad(a.acan_id), acilis: a.acilis, surum: a.surum,
+      acanAd: ad(a.acan_id), acilis: a.acilis, sopTarihi: a.sop_tarihi, ppapSunumTarihi: a.ppap_sunum_tarihi,
+      ekip: ekip.map((u) => ({ alan: u.alan, kisiId: u.kisi_id, kisiAd: ad(u.kisi_id), lider: u.lider })), surum: a.surum,
     },
     kapilar: kapilar.map((k) => ({
       id: k.id, faz: k.faz, karar: k.karar, aciklama: k.aciklama, kararVerenAd: ad(k.karar_veren_id), kararAn: k.karar_an,
@@ -144,6 +146,19 @@ export async function pswYaz(db: Db, kisiId: number, projeId: number, g: { durum
 export async function ppapOgeYaz(db: Db, kisiId: number, projeId: number, oge: number, g: OgeVerisi): Promise<ApqpCevabi> {
   await surumIlerlet(db, kisiId, projeId, g.surum);
   await sorgular.ppapOgeYaz(db, projeId, oge, g, kisiId);
+  return apqpOku(db, projeId);
+}
+
+// 4205 D1: künye (SOP, PPAP sunum tarihi, CFT) baştan yazılır; kapı ve durdurma künyeyi kilitlemez.
+export async function kunyeYaz(db: Db, kisiId: number, projeId: number, g: KunyeVerisi): Promise<ApqpCevabi> {
+  await surumIlerlet(db, kisiId, projeId, g.surum);
+  const eski = new Set((await sorgular.apqpEkibi(db, projeId)).map((u) => u.kisi_id));
+  const yeniKisiVar = g.ekip.some((u) => !eski.has(u.kisiId));
+  const etkin = yeniKisiVar ? new Set((await kisiSecenekleri(db)).map((k) => k.id)) : new Set<number>();
+  const ret = ekipReddi(g.ekip, eski, etkin);
+  if (ret !== null) throw dogrulama(ret, 'ekip');
+  await sorgular.kunyeTarihleriYaz(db, projeId, g.sopTarihi, g.ppapSunumTarihi);
+  await sorgular.apqpEkibiYaz(db, projeId, g.ekip);
   return apqpOku(db, projeId);
 }
 
