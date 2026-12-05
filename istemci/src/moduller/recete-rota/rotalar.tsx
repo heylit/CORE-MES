@@ -6,6 +6,7 @@ import { PLANLAMA_ANAHTARLARI } from './planlama-menusu.ts';
 import { ReceteRotaYeni } from './yeni/ReceteRotaYeni.tsx';
 import { SEKMELER, YONLENENLER } from './yeni/sekmeler.ts';
 import { EmirAyrintiSayfasi, UretimEmirleriSayfasi } from './UretimEmirleriSayfasi.tsx';
+import { SOP_YOLU, SopSayfasi, type TalimatYazici } from '../proses/disari.ts';
 
 // Reçete ve Rota maddeleri yeni ekranı açar (541, 527 1 a; eski çerçeve 805 ile kalktı). Planlama plan modülünün sayfasıdır (658 b):
 // eski planlama adresleri ve deneme ekranının adresi oraya yönlenir (kayıtlı bağlantılar kırılmasın).
@@ -19,6 +20,12 @@ const ProsesSartnameleri = lazy(async () => ({ default: (await import('./yeni/sa
 function SartnameSayfasi() {
   return <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><ProsesSartnameleri /></Suspense>;
 }
+// 4209 A: Parça SOP'si Proses'in sayfasıdır; talimat orada yerinde yazılır. Düzenleyici ve şartnameler rota verisidir, buradan verilir.
+const SopTalimati = lazy(async () => ({ default: (await import('./yeni/rotalar/SopTalimati.tsx')).SopTalimati }));
+const sopTalimatYazici: TalimatYazici = (o) => <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><SopTalimati {...o} /></Suspense>;
+function ParcaSopSayfasi() {
+  return <SopSayfasi talimatYazici={sopTalimatYazici} />;
+}
 function SartnamelereYonlen() {
   const { search } = useLocation();
   return <Navigate to={`/proses/sartnameler${search}`} replace />;
@@ -30,6 +37,7 @@ export const rotalar: ModulRotasi[] = [
   ...Object.entries(YONLENENLER).map(([a, hedef]) => ({ yol: `/recete-rota/${a}`, ekran: () => <Navigate to={hedef} replace /> })),
   ...PLANLAMA_ANAHTARLARI.map((a) => ({ yol: `/recete-rota/${a}`, ekran: () => <Navigate to={a === 'plan' ? '/plan' : `/plan/${a}`} replace /> })),
   { yol: '/proses/sartnameler', ekran: SartnameSayfasi },
+  { yol: SOP_YOLU, ekran: ParcaSopSayfasi },
   { yol: '/recete-rota/sartnameler', ekran: SartnamelereYonlen },
   { yol: '/recete-rota/planlama-yeni', ekran: PlanlamayaYonlen },
   { yol: '/recete-rota/planlama-yeni/:gorunum', ekran: PlanlamayaYonlen },
