@@ -278,12 +278,16 @@ export const siradakiOlcen = (r: Pick<NumuneKurali, 'who'>, k: number): Olcen =>
   const w = r.who && r.who.length ? r.who : (['q'] as Olcen[]);
   return w[((k % w.length) + w.length) % w.length]!;
 };
-// Paketin numune planı. Eski paketlerde ölçü başına sıklıktan ve "kim ölçer" kuralından türetilir.
-export function numunePlani(p: Pick<Pkg, 'samp' | 'plan' | 'rules'> | null | undefined): NumuneKurali[] {
+export const NUMUNE_PLANINDA_YOK = 'Numune planında yok';
+// Paketin numune planı. Eski bağsız paketlerde ölçü başına sıklıktan ve "kim ölçer" kuralından türetilir.
+// 4215 b: Kalite Merkezi'ne bağlı pakette balonun varsayılan sıklığı ("İlk parça") seçilmiş plan değildir; numune planı seçilmemişse
+// terminal ilk parça dahil hiç numune istemez, ilk parça kararı Kalite Merkezi'nde beklenir. Boşaltılmış plandaki ölçü de kurala dönmez.
+export function numunePlani(p: Pick<Pkg, 'samp' | 'plan' | 'rules' | 'malzemeNo'> | null | undefined): NumuneKurali[] {
   if (!p) return [];
   if (p.samp && p.samp.length) return p.samp as NumuneKurali[];
+  if (typeof p.malzemeNo === 'number') return [];
   const R = isKurallari(p), who: Olcen[] = [R.q.who === 'operator' ? 'op' : 'q'], g: Record<string, number[]> = {};
-  (p.plan || []).forEach((b) => { const f = b.freq || 'İlk parça'; (g[f] = g[f] || []).push(b.id); });
+  (p.plan || []).forEach((b) => { const f = b.freq || 'İlk parça'; if (f !== NUMUNE_PLANINDA_YOK) (g[f] = g[f] || []).push(b.id); });
   return Object.keys(g).map((f, i): NumuneKurali => {
     const n = siklikAdedi(f), r = { id: 'lg' + i, who, items: g[f]! };
     if (f === 'İlk parça') return { ...r, when: 'first', gate: R.q.firstPiece };
@@ -328,7 +332,7 @@ export function numunePlaniYaz(p: Pick<Pkg, 'plan'>, rs: readonly NumuneKurali[]
   const plan = p.plan.map((b) => {
     const ls = rs.filter((r) => numuneOlculeri({ plan: [b] }, r).length)
       .map((r) => numuneEtiketi(r) + ' · ' + (r.who || ['q']).map((w) => OLCENLER[w].l).join('→'));
-    return { ...b, freq: ls.length ? ls.join(' + ') : 'Numune planında yok' };
+    return { ...b, freq: ls.length ? ls.join(' + ') : NUMUNE_PLANINDA_YOK };
   });
   return { samp: rs.map((r) => ({ ...r })), plan };
 }
