@@ -58,6 +58,15 @@ describe('4215 numune planı seçilmemiş operasyon', () => {
     expect(oneriler(o, BOS).map((x) => x.code)).toContain('D-05');
   });
 
+  it('D-05 yalnız ölçülmemiş ilk parça ölçüsünde: ara numune kuralı ve ölçülmüş ilk parça öneri açmaz', () => {
+    const araNumune = kmPaketi({ samp: [{ id: 'r1', when: 'every', n: 50, who: ['op'], items: 'all' }] });
+    expect(oneriler(is(araNumune), BOS).map((x) => x.code)).not.toContain('D-05');
+    const ilk = kmPaketi({ samp: [{ id: 'r1', when: 'first', who: ['q'], items: 'all', gate: true }] });
+    const olculmus = is(ilk, { meas: { 1: { v: 20, ok: true }, 2: { v: 12, ok: true } } as never });
+    expect(oneriler(olculmus, BOS).map((x) => x.code)).not.toContain('D-05');
+    expect(oneriler(is(ilk, { meas: { 1: { v: 20, ok: true } } as never }), BOS).map((x) => x.code)).toContain('D-05');
+  });
+
   it('eski bağsız pakette ölçü sıklığından türetme sürer (Kalite Merkezi bağı yok)', () => {
     const p = paket({ plan: PLAN.map((b, i) => ({ ...b, freq: i ? 'Her 5 parça' : 'İlk parça' })) });
     expect(numunePlani(p).map((r) => r.when)).toEqual(['first', 'every']);
