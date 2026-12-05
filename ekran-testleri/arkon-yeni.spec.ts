@@ -74,7 +74,7 @@ test.describe('A2 Hazırlık', () => {
       plan: [{ id: 1, nom: '20', tol: '0.1', min: 19.9, max: 20.1, tool: 'Kumpas', freq: 'İlk parça' }], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
       status: 'draft', version: 0, dirty: true, createdAt: 1, updatedAt: 2, by: 'Ekran',
     };
-    await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
     await page.route('**/api/arkon/belgeler/pkgs/*/yaz', (r) => r.fulfill({ json: { sonuc: 'yazildi', surum: 2 } }));
     await ac('/arkon/hazirlik');
     // Liste satırına basınca düzenleyici açılır (dar ekranda listenin yerine).
@@ -116,7 +116,7 @@ test.describe('A1 Operatör', () => {
       plan: [{ id: 1, nom: '20', tol: '0.1', min: 19.9, max: 20.1, tool: 'Kumpas', freq: 'İlk parça' }], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
       status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
     };
-    await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: paket.id, surum: 1, govde: paket }] } }));
     await ac(`/arkon/onizle/${paket.id}`);
     await expect(page.getByText('IE-EKRAN-1').first()).toBeVisible();
     await expect(page.getByRole('group', { name: 'İş durumu' })).toHaveCount(0);
@@ -154,7 +154,7 @@ test.describe('A1 Operatör', () => {
     });
     const ac900 = async (page: Page, ac: (yol: string) => Promise<void>, n: number, boy = { width: page.viewportSize()?.width ?? 1280, height: 900 }) => {
       await page.setViewportSize(boy);
-      await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: Array.from({ length: n }, (_, i) => ({ kimlik: paket(i).id, surum: 1, govde: paket(i) })) } }));
+      await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: Array.from({ length: n }, (_, i) => ({ kimlik: paket(i).id, surum: 1, govde: paket(i) })) } }));
       await ac('/uretim-terminali');
       await expect(page.locator('.tc-ay1-istasyon, .tc-ay1-yer').first()).toBeVisible();
       await expect(page.getByRole('region', { name: 'İş ve makine çarkı' })).toHaveCount(0);
@@ -383,7 +383,7 @@ test.describe('A1 Operatör', () => {
             const tur = `${hesap}-${String(boy.width)}x${String(boy.height)}-${String(Date.now())}`;
             await page.setViewportSize(boy);
             await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
-            await page.route('**/api/arkon/belgeler/pkgs', (r) => r.fulfill({ json: { belgeler: [0, 1, 2].map((i) => {
+            await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [0, 1, 2].map((i) => {
               const p = { ...paket(i), id: `ekran-3353-${tur}-${String(i)}`, target: 100 };
               return { kimlik: p.id, surum: 1, govde: p };
             }) } }));

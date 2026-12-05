@@ -952,6 +952,22 @@ function svgAlanlari(govde: unknown): BicimHatasi | null {
   return null;
 }
 
+// 4214: paketin hazır çizim verisi (`derived`: modelden üretilen resim, PDF okuması) paket başına yüzlerce KB'dır; liste her okumada
+// bütün paketleri taşıyınca sunucu saniyelerce meşgul kalıyordu. Liste onsuz gider, paketi açan ekran tek belgeyi okur.
+export function hazirVeriyiAyikla(govde: unknown): unknown {
+  if (!kayitMi(govde) || !('derived' in govde)) return govde;
+  const { derived: _derived, ...kalan } = govde;
+  return kalan;
+}
+
+// Listeden alınan kopyayla yazılan pakette hazır veri yoktur; anahtar hiç yoksa kayıtlı hazır veri korunur. Yayın onu yeniden üretip
+// gönderir (anahtar var): o zaman gelen yazılır. Korunan hazır veri çizim denetiminden geçer: kayıtlı eski güvensiz girdi yazımla temizlenir.
+export function hazirVeriyiKoru(yeni: unknown, onceki: unknown): unknown {
+  if (!kayitMi(yeni) || 'derived' in yeni || !kayitMi(onceki) || !('derived' in onceki)) return yeni;
+  const temiz = guvensizCizimleriAyikla({ derived: onceki['derived'] });
+  return { ...yeni, derived: kayitMi(temiz) ? temiz['derived'] : undefined };
+}
+
 // Okumada çizim denetimi: yazım denetimi gelmeden saklanmış güvensiz svg istemciye gitmez. Hazır sonuç (`derived` girdisi) bütünüyle
 // atılır, çünkü tablet girdisi eksik modeli dosyadan yeniden üretir; girdinin svg'sini boşaltmak üretimi atlatır (model-3b.ts processModel
 // hazır sonucu `D` doluysa kullanır). Başka yerdeki svg boş metin olur. Değişiklik yoksa aynı gövde döner.
