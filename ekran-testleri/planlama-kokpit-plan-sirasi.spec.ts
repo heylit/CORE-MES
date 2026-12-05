@@ -1,0 +1,150 @@
+import type { Page, Route } from '@playwright/test';
+import { expect, tasmaOlc, test } from './ortak.ts';
+import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
+
+// Kart 4211: Kokpit Emirler görünümünde Plan sırası listesi. Sipariş satırı ve altındaki emirler sıra numarasıyla gelir; ↑ ↓ (telefonda),
+// tutamakta ok tuşu ve sürükle-bırak (geniş ekranda) elle sıra komutunu taslağa yazar, etkisi Uygula'dan önce görünür, Uygula planı dizer.
+// Çalışma, kaynak ve taslak ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz. Sayfa hiçbir adımda yatay taşmaz.
+test.use({ hesap: 'ornek.yonetici' });
+
+type Is = { job: string; m: string; S: number; C: number };
+type Komut = { tur: string } & Record<string, unknown>;
+// S1 ve S2 aynı siparişin iki kalemi; S3 tek başına; S4 plana alınmamıştır.
+const ILK: Record<string, Is> = {
+  'S1.a1': { job: 'S1', m: 'M1', S: 8, C: 16 }, 'S2.a1': { job: 'S2', m: 'M2', S: 10, C: 18 }, 'S3.a1': { job: 'S3', m: 'M1', S: 16, C: 22 },
+};
+const calisma = (ops: Record<string, Is>, w: Record<string, unknown>) => ({
+  surum: 2, dataVer: 3, w: { dondurma: 4, ...w }, locks: {}, down: [], ekMesai: [],
+  D: {
+    meta: { baslangic: '2026-10-19' },
+    siparisler: [
+      { id: 'S1', urun: 'U1', adet: 8, termin: '2026-10-21 17:00' }, { id: 'S2', urun: 'U1', adet: 8, termin: '2026-10-21 17:00' },
+      { id: 'S3', urun: 'U1', adet: 6, termin: '2026-10-20 12:00' }, { id: 'S4', urun: 'U1', adet: 4, termin: '2026-10-28 17:00' },
+    ],
+    urunler: [{ id: 'U1', ad: 'ORN-Deneme burc', rota: [{ k: 'a1', ad: 'Torna', tezgahlar: [{ id: 'M1', cevrim: 60 }, { id: 'M2', cevrim: 60 }] }] }],
+    tezgahlar: [{ id: 'M1', kod: 'ORN-T1', ad: 'Deneme torna 1' }, { id: 'M2', kod: 'ORN-T2', ad: 'Deneme torna 2' }],
+    vardiyalar: [{ id: '1', bas: '08:00', bit: '16:00', molalar: [] }, { id: '2', bas: '16:00', bit: '00:00', molalar: [] }],
+    calismaGunleri: { pzt: ['1', '2'], sal: ['1', '2'], car: ['1', '2'], per: ['1', '2'], cum: ['1', '2'], cmt: ['1'], paz: [] },
+  },
+  plan: { dataVer: 3, ops, warn: [], ozet: { wT: 0, T: 0, late: 0 }, J: { S1: { C: 16, T: 0 }, S2: { C: 18, T: 0 }, S3: { C: 22, T: 0 } } },
+});
+const json = (r: Route, v: unknown) => r.fulfill({ json: v });
+const EMIRLER = [['S1', 'ORN-EM-101'], ['S2', 'ORN-EM-102'], ['S3', 'ORN-EM-103'], ['S4', 'ORN-EM-104']] as const;
+const kaynak = (): DurumCevabi => {
+  const a = { siparis: '901', no: 'ORN-SP-101', musteri: 'ORN-Musteri A' };
+  return durumCevabi.parse({
+    items: [], units: [], opdefs: [], wcs: [], stations: [], machines: [], people: [], routes: {}, routeRevs: [], fasonFirms: [],
+    cal: { shifts: [{ id: '1', name: 'Örnek Gündüz', start: '08:00', end: '16:00', breaks: [], netDakika: 480 }], holidays: [] },
+    emirler: {
+      orders: EMIRLER.map(([id, no], i) => ({
+        id, kayitNo: i + 1, no, itemId: '1', qty: 1, start: null, due: null, priority: 3, note: null, rev: null,
+        parcaRev: null, parcaRevId: null, status: 'serbest', created: 0, doneAt: null, tur: 'seri', parentId: null, kol: null, birlestigiId: null, surum: 1,
+      })),
+      opStatus: {}, opProg: {}, opYer: {},
+    },
+    adimAdetleri: {}, maliyet: { yazabilir: true, malzeme: {}, istasyon: {}, kisi: {} }, statuses: [], moves: [], malzemeKesildi: false,
+    calisanAdimlar: [], settings: { rule: 'oncelik', dir: 'ileri', buffer: 2, freezeDays: 2, peopleLimit: false, planDrafts: false },
+    planCanli: { planSurumu: 1, sonCanliyaAlma: null, kuyruklar: [], planlanacak: [], adetler: {}, yersizBolmeler: [] },
+    siparisBaglari: { S1: { ...a, kalem: 1 }, S2: { ...a, kalem: 2 } },
+  });
+};
+
+// Taslak uydurmadır: sira komutu w.sira'ya yazar; dizme sıradakileri plan başına çeker (S3 elle önde ise S1 ve S2'den önce başlar).
+async function sunucu(page: Page) {
+  const s = { komutlar: [] as Komut[], satirlar: [] as { komut: Komut; ne: string; t: number; hata: null }[], surum: 0, dizme: 0 };
+  const sira = (): string[] | null => {
+    let l: string[] | null = null;
+    for (const { komut: k } of s.satirlar) if (k.tur === 'sira') l = (k['sira'] as string[]).length === 0 ? null : k['sira'] as string[];
+    return l;
+  };
+  const ops = (): Record<string, Is> => {
+    const l = sira();
+    if (l?.[0] !== 'S3') return ILK;
+    return { 'S3.a1': { job: 'S3', m: 'M1', S: 8, C: 14 }, 'S1.a1': { job: 'S1', m: 'M1', S: 14, C: 22 }, 'S2.a1': { job: 'S2', m: 'M2', S: 10, C: 18 } };
+  };
+  const gorunum = () => calisma(ops(), sira() === null ? {} : { sira: sira() });
+  const cevap = () => (s.satirlar.length === 0 ? { taslak: null, calisma: gorunum(), surum: 1 } : { taslak: { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: gorunum(), surum: 1 });
+  await page.route('**/api/plan/planlama-kaynagi', (r) => json(r, kaynak()));
+  await page.route('**/api/plan/planlama-calismasi/duzenleyen', (r) => json(r, { kisiId: null, kisi: null, zaman: null, surum: null }));
+  await page.route('**/api/plan/planlama-calismasi/gonderme-onizlemesi', (r) => json(r, { kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [] }));
+  await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: calisma(ILK, {}), surum: 1 }));
+  await page.route('**/api/plan/taslagim', (r) => json(r, cevap()));
+  await page.route('**/api/plan/taslagim/komut', (r) => {
+    const k = (r.request().postDataJSON() as { komut: Komut }).komut;
+    s.komutlar.push(k); s.satirlar.push({ komut: k, ne: k.tur === 'sira' ? 'Plan sırası değişti' : k.tur, t: 0, hata: null }); s.surum += 1;
+    return json(r, cevap());
+  });
+  await page.route('**/api/plan/taslagim/diz', (r) => { s.dizme += 1; s.satirlar.push({ komut: { tur: 'diz', isler: ['*'] }, ne: 'Plan yeniden dizildi', t: 0, hata: null }); s.surum += 1; return json(r, cevap()); });
+  await page.route('**/api/plan/taslagim/degerlendirme', (r) => json(r, { is: '00000000-0000-4000-8000-000000004211' }));
+  await page.route('**/api/plan/planlama-degerlendirmesi/*', (r) => json(r, {
+    durum: 'bitti', cevap: { calismaSurumu: 1, dataVer: 3, baslangic: '2026-10-19', simdi: 7, maliyetGorunur: false, sonuc: { tur: 'plan-uygula', plan: gorunum().plan } },
+  }));
+  return s;
+}
+
+for (const buyukYazi of [false, true]) {
+  test(`Kokpit 4211: Plan sırası listesi; ↑ ↓, ok tuşu ve sürükle-bırak elle sıra yazar, etkisi Uygula'dan önce görünür${buyukYazi ? ' (büyük yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
+    const proje = bilgi.project.name;
+    if (buyukYazi && proje !== 'g360') return;
+    test.setTimeout(90_000);
+    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    const s = await sunucu(page);
+    await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+    await ac('/plan/kokpit');
+    const kokpit = page.locator('.tc-pyq');
+    await expect(kokpit).toBeVisible({ timeout: 20_000 });
+    const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+    if (await karsilama.isVisible()) await karsilama.click();
+    const ad = `${proje}${buyukYazi ? '-yazi130' : ''}`;
+    const cek = async (adim: string) => { await page.waitForTimeout(500); await page.screenshot({ path: `/tmp/tmiv2-ekran/4211-${adim}-${ad}.png`, fullPage: adim === '1-liste' }); };
+    const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
+
+    await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Emirler' }).click();
+    const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
+    await expect(liste).toBeVisible();
+    // Sipariş satırı ve iki emri, tek başına emir, plansız emir; plansız emrin sırası yoktur.
+    const satirlar = liste.locator('[data-ps-satir]');
+    await expect(satirlar).toHaveCount(5);
+    await expect(liste.locator('[data-ps-satir="k:sp:901"] .tc-pyq-ps-no')).toHaveText('1');
+    await expect(liste.locator('[data-ps-satir="e:S2"] .tc-pyq-ps-no')).toHaveText('1.2');
+    await expect(liste.locator('[data-ps-satir="k:S3"] .tc-pyq-ps-no')).toHaveText('2');
+    await expect(liste.locator('[data-ps-satir="k:S4"] .tc-pyq-ps-no')).toHaveText('—');
+    // Yön seçimi her satırdadır.
+    await expect(liste.getByRole('combobox', { name: 'ORN-SP-101 yönü' })).toBeVisible();
+    await liste.scrollIntoViewIfNeeded();
+    await tasma();
+    await cek('1-liste');
+
+    const s3 = liste.locator('[data-ps-satir="k:S3"]');
+    if (proje === 'g360') {
+      // Telefonda tutamak yerine ↑ ↓ vardır; dokunma hedefi en az 44 px.
+      const yukari = s3.getByRole('button', { name: 'ORN-EM-103 bir sıra yukarı' });
+      await expect(yukari).toBeVisible();
+      expect((await yukari.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await yukari.click();
+    } else if (proje === 'g768') {
+      // Tutamakta yukarı ok bir sıra öne alır.
+      await s3.getByRole('button', { name: 'ORN-EM-103 sırasını değiştir (yukarı ve aşağı ok)' }).press('ArrowUp');
+    } else {
+      // Sürükle-bırak: tutamak sipariş satırının üst yarısına bırakılır; bırakmadan önce yeni yer yazılır.
+      const tut = s3.getByRole('button', { name: 'ORN-EM-103 sırasını değiştir (yukarı ve aşağı ok)' });
+      await tut.dragTo(liste.locator('[data-ps-satir="k:sp:901"]'), { targetPosition: { x: 40, y: 4 } });
+    }
+    // Komut dizmeden yazılır (yalnız hedefe kadarki önek elle sıraya girer); etki Uygula'dan önce görünür.
+    await expect.poll(() => s.komutlar).toEqual([{ tur: 'sira', sira: ['S3'], isler: ['S1', 'S2', 'S3'] }]);
+    const etki = liste.getByRole('region', { name: 'Sıranın etkisi' });
+    await expect(etki).toBeVisible();
+    expect(s.dizme).toBe(0);
+    await etki.scrollIntoViewIfNeeded();
+    await tasma();
+    await cek('2-etki');
+    await etki.getByRole('button', { name: 'Uygula' }).click();
+    await expect.poll(() => s.dizme).toBe(1);
+    await expect(liste.locator('[data-ps-satir="k:S3"] .tc-pyq-ps-no')).toHaveText('1');
+    await expect(liste.locator('[data-ps-satir="k:S3"] .tc-pyq-ps-elle')).toBeVisible();
+    await expect(liste.locator('[data-ps-satir="k:sp:901"] .tc-pyq-ps-no')).toHaveText('2');
+    await tasma();
+    await cek('3-uygulandi');
+    expect(ag.hatalar).toEqual([]);
+  });
+}

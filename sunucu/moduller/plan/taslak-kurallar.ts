@@ -30,6 +30,8 @@ export interface TaslakImzasi {
   adimBekle?: Record<string, string>;
   // 3488 c: elle bölme (çalışmanın elleBol'u); aynı kural.
   elleBol?: Record<string, string>;
+  // 4211: elle plan sırası (w.sira), emir başına sıradaki yeri; yeri değişen emir çatışır. Eski imzada yoksa boş sayılır.
+  sira?: Record<string, string>;
 }
 // İmzaya giren plan ayarı alanları: Kokpit'in yazdığı çalışma ayarları ve kapalı kısıtlar (taslakAyarlari ile aynı küme).
 const W_ALANLARI = ['dondurma', 'mat', 'yon'] as const;
@@ -50,7 +52,19 @@ export function imza(c: unknown): TaslakImzasi {
   const ayar = JSON.stringify([[...W_ALANLARI.map((k) => w[k] ?? null), ...(typeof w.gerideTasinir === 'boolean' ? [w.gerideTasinir] : [])], PARAM_ALANLARI.map((k) => param[k] ?? null), Array.isArray(d.kapali) ? [...d.kapali].map(String).sort() : [], ...(nesne(d.kisitKipi) ? [d.kisitKipi.aparat ?? null, d.kisitKipi.olcu ?? null, d.kisitKipi.takim ?? null] : [])]);
   const yon = Object.fromEntries(Object.entries(nesne(w.yonEmir) ? w.yonEmir : {}).filter(([, v]) => v === 'ileri' || v === 'geri').map(([id, v]) => [id, String(v)]));
   const D = nesne(d.D) ? d.D : {}, meta = nesne(D.meta) ? D.meta : {};
-  return { yer, kilit, ayar, yon, kapasite: kapasiteImzasi(d), eksen: typeof meta.baslangic === 'string' ? meta.baslangic : null, ...mesaiImzasi(d), adimEk: adimEkImzasi(w), adimBekle: adimBekleImzasi(w), elleBol: elleBolImzasi(d) };
+  return { yer, kilit, ayar, yon, kapasite: kapasiteImzasi(d), eksen: typeof meta.baslangic === 'string' ? meta.baslangic : null, ...mesaiImzasi(d), adimEk: adimEkImzasi(w), adimBekle: adimBekleImzasi(w), elleBol: elleBolImzasi(d), sira: siraImzasi(w) };
+}
+
+// Elle plan sırası (4211): w.sira, emir kimlikleri baştan sona; geçersiz satır ve tekrar okunmaz.
+export const elleSira = (w: unknown): string[] => {
+  const l = nesne(w) && Array.isArray(w.sira) ? w.sira : [];
+  return [...new Set(l.filter((x): x is string => typeof x === 'string' && x !== ''))];
+};
+const siraImzasi = (w: Nesne): Record<string, string> => Object.fromEntries(elleSira(w).map((id, i) => [id, String(i)]));
+// Sırası değişen emirler: iki sıra arasında yeri farklı olan ya da yalnız birinde bulunan.
+export function siraFarki(a: readonly string[], b: readonly string[]): string[] {
+  const ya = new Map(a.map((id, i) => [id, i])), yb = new Map(b.map((id, i) => [id, i]));
+  return [...new Set([...a, ...b])].filter((id) => ya.get(id) !== yb.get(id));
 }
 
 // Adıma bildirilen ek süre: geçerli satır sayı taşıyan ekSaat ve bitis0'dır; anahtarlar sıralı yazılır.
@@ -113,6 +127,8 @@ export function komutAnahtarlari(k: SatirKomutu, taban: TaslakImzasi): string[] 
     }
     case 'plana-al': return [`emir:${k.emirId}`, `tezgah:${k.tezgah}`, ...(k.adimlar ?? []).map((a) => `tezgah:${a.tezgah}`)];
     case 'yon': return [`emir:${k.emirId}`];
+    // Sırada yeri değişen her emir; taban sırası imzadan okunur.
+    case 'sira': return siraFarki(Object.entries(taban.sira ?? {}).sort((x, y) => Number(x[1]) - Number(y[1])).map(([id]) => id), k.sira).map((id) => `emir:${id}`);
     case 'adim-uzadi': case 'adim-uzadi-sil': case 'adim-bekler': case 'adim-bekler-sil': return [`emir:${emirOf(k.isId)}`];
     case 'elle-bol': return [`emir:${emirOf(k.isId)}`, ...[...new Set(k.paylar.map((p) => p.tezgah))].map((t) => `tezgah:${t}`)];
     case 'elle-bol-sil': return [`emir:${emirOf(k.isId)}`];
@@ -146,6 +162,8 @@ export function digerDegisiklikleri(taban: TaslakImzasi, simdi: TaslakImzasi): {
   for (const id of new Set([...Object.keys(tb), ...Object.keys(sb)])) if (tb[id] !== sb[id]) emir.add(emirOf(id));
   const tl = taban.elleBol ?? {}, sl = simdi.elleBol ?? {};
   for (const id of new Set([...Object.keys(tl), ...Object.keys(sl)])) if (tl[id] !== sl[id]) emir.add(emirOf(id));
+  const ts = taban.sira ?? {}, ss = simdi.sira ?? {};
+  for (const id of new Set([...Object.keys(ts), ...Object.keys(ss)])) if (ts[id] !== ss[id]) emir.add(id);
   // Başkasının değiştirdiği kapasite o tezgâhı, eksenin kayması bütün planı etkiler (saatler başka güne düşer; Risk 2a S2).
   const tk = taban.kapasite, sk = simdi.kapasite ?? {};
   if (tk !== undefined) for (const m of new Set([...Object.keys(tk), ...Object.keys(sk)])) if (tk[m] !== sk[m]) tezgah.add(m);
@@ -346,6 +364,27 @@ export function yonUygula(deger: unknown, emirId: string, yon: 'plan' | 'ileri' 
   const ad = (y: string) => (y === 'plan' ? 'planınki' : y === 'geri' ? 'teslimden geriye' : 'ileriye');
   return { deger: isle(deger, yeni, { ne: 'Emrin yönü değişti', ayrinti: `${emirId}: ${ad(simdi)} → ${ad(yon)}`, isler: [emirId], geri }, k), degisti: true };
 }
+
+// Elle plan sırası (4211, karar 2 a kesin): w.sira yeni listeyle değişir; boş liste alanı kaldırır. Çalışmada olmayan emir (bitti ya da
+// kalktı) sıradan düşer, komut yine uygulanır: taslak oynatılırken biten bir emir bütün sırayı bozmasın. Dizme yalnız isler'i (yeri değişen
+// ve aradaki emirler) yeniden dizer; öteki işler yerinde kalır. Geri al eski listeyi getirir.
+export function siraUygula(deger: unknown, sira: readonly string[], isler: readonly string[], k: KomutKisisi): KomutSonucu {
+  if (!nesne(deger)) return { hata: { tur: 'cakisma', ileti: 'Çalışma kaydı okunamadı; sayfayı yenileyin.' } };
+  if (!nesne(deger.plan)) return { hata: { tur: 'cakisma', ileti: 'Henüz plan yok; önce planı kurun.' } };
+  const D = nesne(deger.D) ? deger.D : {};
+  const var_ = new Set(Array.isArray(D.siparisler) ? D.siparisler.flatMap((s) => (nesne(s) ? [String(s.id)] : [])) : []);
+  const w = nesne(deger.w) ? deger.w : {};
+  const eski = elleSira(w), yeniSira = [...new Set(sira)].filter((id) => var_.has(id));
+  const dizilecek = [...new Set(isler)].filter((id) => var_.has(id));
+  if (dizilecek.length === 0 || siraFarki(eski, yeniSira).length === 0) return { deger, degisti: false };
+  const yeni = kopya(deger);
+  const { sira: _, ...kalan } = w;
+  yeni.w = yeniSira.length === 0 ? kalan : { ...kalan, sira: yeniSira };
+  const geri: GeriYama[] = [w.sira === undefined ? { yol: ['w'], id: 'sira' } : { yol: ['w'], id: 'sira', once: w.sira }];
+  return { deger: isle(deger, yeni, { ne: 'Plan sırası değişti', ayrinti: siraAdi(yeniSira, dizilecek), isler: dizilecek, geri }, k), degisti: true };
+}
+const siraAdi = (sira: readonly string[], isler: readonly string[]): string => (sira.length === 0 ? 'Elle sıra kaldırıldı'
+  : `${String(sira.length)} emir elle sırada; ${isler.length === 1 ? `${isler[0]!} yeniden dizilecek` : `${String(isler.length)} emir yeniden dizilecek`}`);
 
 // Yeniden planlama isteği (3335-2): veri değişmez; istek bekleyen değişiklik olarak yazılır, dizme o emirlerin işlerini yeniden dizer
 // ('*': bütün plan). Planda yeri olmayan emirlere her dizmede yer bulunur. Emirler çalışmada olmalı; plan kurulmuş olmalı.
@@ -784,6 +823,7 @@ export function komutAdi(k: SatirKomutu): string {
     case 'tasi': return `${k.isId} → ${k.tezgah}`;
     case 'plana-al': return `${k.emirId} plana alındı (${k.tezgah})`;
     case 'yon': return `${k.emirId} yönü: ${k.yon === 'plan' ? 'planınki' : k.yon === 'geri' ? 'teslimden geriye' : 'ileriye'}`;
+    case 'sira': return siraAdi(k.sira, k.isler);
     case 'yeniden-planla': return yenidenPlanlaAdi([...new Set(k.isler)], k.kilitKaldir === true, k.baslamisDiz === true);
     case 'ayar': return k.ayrinti === '' ? 'Plan ayarı' : `Plan ayarı: ${k.ayrinti}`;
     case 'durus': return `${k.tezgah} ${k.neden === 'bakım' ? 'bakım' : 'arıza'}: ${saatYazisi(k.bas)} → ${saatYazisi(k.bit)}`;
@@ -813,6 +853,7 @@ export function komutUygula(deger: unknown, k: TaslakKomutu, kisi: KomutKisisi, 
     case 'plana-al': { const { tur: _, ...g } = k; return planaAl(deger, g, kisi, h.planaAlma); }
     case 'ayar': return ayarUygula(deger, k.ayar, k.ayrinti, kisi);
     case 'yon': return yonUygula(deger, k.emirId, k.yon, kisi);
+    case 'sira': return siraUygula(deger, k.sira, k.isler, kisi);
     case 'yeniden-planla': return yenidenPlanlaUygula(deger, k.isler, kisi, k.kilitKaldir === true, k.baslamisDiz === true);
     case 'durus': return durusUygula(deger, k, kisi);
     case 'durus-sil': return durusSilUygula(deger, k, kisi);

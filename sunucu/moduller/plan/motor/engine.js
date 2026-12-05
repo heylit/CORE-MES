@@ -122,6 +122,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [tedSapma]
     @property {any} [ogren]
     @property {any} [boost]
+    @property {Record<string, number>} [sira]
     @property {any} [tlAmac]
     @property {any} [merkezHaftalari]
     @property {any} [insanliIstasyonlar]
@@ -797,6 +798,7 @@ function kilitZincirleri(cx,ctx,kilitler,opt,base){
   }
   ctx.eksikli=false;
 }
+const SIRA_TABAN=1e12,SIRA_ADIMI=1e8;
 /** @param {any} [r] @param {Derleme} [cx] @param {any} [ctx] @param {any} [opt] */
 function prio(r,cx,ctx,opt){
   const st=cx.st,w=st.w,j=cx.jobs[r.job],p=Math.max(.25,r.su+r.run),pw=isAgirligi(j);let v;
@@ -816,6 +818,9 @@ function prio(r,cx,ctx,opt){
   if(opt.noise)v*=Math.exp(opt.noise*ctx.rnd.n());
   if(st.boost[j.id])v+=1e6;
   if(opt.boostOps&&opt.boostOps[r.id])v+=1e5;
+  /* 4211 kesin elle sıra: sıradaki emir kuraldan, öne almadan ve gürültüden bağımsız olarak listede olmayandan ve kendinden sonrakinden önce
+     gelir. Taban kuralın, boost'un ve en çok 5000 sıranın toplamından büyüktür. */
+  if(st.sira&&st.sira[j.id]!=null)v+=SIRA_TABAN-st.sira[j.id]*SIRA_ADIMI;
   return v;
 }
 function rng(seed){let a=seed>>>0||1;const u=()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};
