@@ -183,3 +183,6 @@
   .tc-tc-tablo td:nth-child(n + 3) { grid-column: 2; }
   .tc-tc-eylem { text-align: start; }
 }
+
+/* 4210 hareket: düzenleme kapalıysa nedeni, parçasız adımda yapılacak iş; ikisi de sade yazı, uyarı vurgusu kenar çizgisinde. */
+.tc-sh-neden, .tc-sh-uyari { padding-inline-start: var(--b-2); border-inline-start: var(--cizgi-kalin) solid var(--hazard); color: var(--ink); }
