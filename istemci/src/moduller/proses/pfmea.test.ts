@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { PfmeaAksiyonu, PfmeaSatiri, ProsesOperasyonu } from '#paylasilan/sozlesme/proses.ts';
 import { adimDurumlari, grupDegistir, kontrolPlaniAdaylari, listeKur, olcutBul, pfmeaSuz, pfmeaUyarilari, sayac, yayinKapisi } from './pfmea.ts';
+import { sinifTonu } from './kontrol-plani.ts';
 
 const satir = (sira: number, ek: Partial<PfmeaSatiri> = {}): PfmeaSatiri => ({
   sira, zincirNo: sira, opNo: 10, islev: null, hataTuru: `Hata ${String(sira)}`, etki: null, siddet: null, neden: null, olasilik: null, onleme: null, tespit: null,
@@ -106,5 +107,11 @@ describe('PFMEA rehberli ekran yardımcıları (4182)', () => {
     expect([...grupDegistir(new Set(['yapi', 'risk']), 'risk')]).toEqual(['yapi']);
     expect([...grupDegistir(new Set(['yapi']), 'risk')]).toEqual(['yapi', 'risk']);
     expect([...grupDegistir(new Set(['yapi']), 'yapi')]).toEqual(['yapi']);
+  });
+});
+
+describe('Karakteristik sınıf tonu (4207 madde 2)', () => {
+  it('CC, KK ve sınıfsız kritik hata; SC uyarı; IC bilgi; Kalite Merkezi de bunu kullanır', () => {
+    expect(['CC', 'KK', 'SC', 'IC', 'Kritik'].map(sinifTonu)).toEqual(['hata', 'hata', 'uyari', 'bilgi', 'hata']);
   });
 });
