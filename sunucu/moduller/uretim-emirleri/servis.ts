@@ -118,6 +118,18 @@ async function adimMakineleri(db: Db, emirId: number, adim: IsEmriSatiri | null)
   return adim?.makineId == null ? [] : [adim.makineId];
 }
 
+// 4219 D3: SmartES dışı sayımın yolu (Arkon terminali 'terminal'); kapsam yalnız o komutun çağrısıdır. SmartES kaynağı kapsamı varsa o geçerlidir.
+const sayimKanallari = new WeakMap<Db, 'terminal' | 'elle'>();
+export async function sayimKanaliyla<T>(db: Db, kanal: 'terminal' | 'elle', is: () => Promise<T>): Promise<T> {
+  if (sayimKanallari.has(db)) return is();
+  sayimKanallari.set(db, kanal);
+  try {
+    return await is();
+  } finally {
+    sayimKanallari.delete(db);
+  }
+}
+
 export async function smartesKaynagiyla<T>(db: Db, kaynakKimligi: number, is: () => Promise<T>): Promise<T> {
   if (kayitKaynaklari.has(db)) throw new Error('Sayım kaynağı kapsamı iç içe açılamaz.');
   kayitKaynaklari.set(db, kaynakKimligi);
@@ -1072,7 +1084,7 @@ async function saglamYaz(
 ): Promise<string | null> {
   const { isEmriId } = await sorgular.sayimEkle(db, {
     emirId: emir.id, kisiId, istasyonId, tur: kararBekliyor ? 'karar_bekliyor' : 'saglam', adet, hurdaNedeniId: null, duzeltme, an, refakatPartisiId, isEmriId: adimId, makineId,
-    kaynakKimligi: kayitKaynaklari.get(db) ?? null,
+    kaynakKimligi: kayitKaynaklari.get(db) ?? null, kaynak: sayimKanallari.get(db) ?? null,
   });
   return saglamSayimiBildir(db, {
     uretimEmriId: emir.id, isEmriId, istasyonId, kisiId, fark: adet, kaliteDurumu: kararBekliyor ? 'karar_bekliyor' : 'serbest', refakatPartisiId,
@@ -1156,7 +1168,7 @@ export async function emirSayim(
     if (hurdaNedeniId === null) throw dogrulama(HURDA_NEDENI_YOK, 'hurdaNedeniId');
     const { isEmriId } = await sorgular.sayimEkle(db, {
       emirId: id, kisiId, istasyonId, tur: 'hurda', adet: govde.adet, hurdaNedeniId, duzeltme: govde.adet < 0, an: await komutAni(db, id), refakatPartisiId, isEmriId: adimId, makineId,
-      kaynakKimligi: kayitKaynaklari.get(db) ?? null,
+      kaynakKimligi: kayitKaynaklari.get(db) ?? null, kaynak: sayimKanallari.get(db) ?? null,
     });
     uyari = await hurdaSayimiBildir(db, { uretimEmriId: id, isEmriId, istasyonId, kisiId, hurdaNedeniId, fark: govde.adet, refakatPartisiId });
   }
