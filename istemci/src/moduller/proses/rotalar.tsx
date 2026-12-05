@@ -6,8 +6,7 @@ import { ParcaDosyasi } from './ParcaDosyasi.tsx';
 import { PfmeaSayfasi } from './PfmeaSayfasi.tsx';
 import { PfmeaYazdir } from './PfmeaYazdir.tsx';
 import { ProsesPanosu } from './ProsesPanosu.tsx';
-import { SopSayfasi } from './SopSayfasi.tsx';
-import { NC_YOLU, ON_ROTA_YOLU, PANO_YOLU, PARCA_DOSYASI_YOLU, PFMEA_YAZDIR_YOLU, PFMEA_YOLU, SOP_YOLU } from './yollar.ts';
+import { NC_YOLU, ON_ROTA_YOLU, PANO_YOLU, PARCA_DOSYASI_YOLU, PFMEA_YAZDIR_YOLU, PFMEA_YOLU } from './yollar.ts';
 
 // Parça dosyası 3923-1'e kadar kökteydi: parçalı eski adres (yer imi) parça dosyasına düşer, parçasız kök panoyu açar.
 function Kok() {
@@ -15,6 +14,7 @@ function Kok() {
   return new URLSearchParams(search).has('malzemeNo') ? <Navigate to={`${PARCA_DOSYASI_YOLU}${search}`} replace /> : <ProsesPanosu />;
 }
 
+// Parça SOP'si (SOP_YOLU) Reçete ve Rota'nın rotalarındadır: talimat düzenleyicisini o verir (4209 A).
 export const rotalar: ModulRotasi[] = [
   { yol: PANO_YOLU, ekran: Kok },
   { yol: PARCA_DOSYASI_YOLU, ekran: ParcaDosyasi },
@@ -22,5 +22,4 @@ export const rotalar: ModulRotasi[] = [
   { yol: PFMEA_YAZDIR_YOLU, ekran: PfmeaYazdir },
   { yol: NC_YOLU, ekran: NcSayfasi },
   { yol: ON_ROTA_YOLU, ekran: OnRotaSayfasi },
-  { yol: SOP_YOLU, ekran: SopSayfasi },
 ];
