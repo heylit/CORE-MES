@@ -183,6 +183,8 @@
 /* Ön rota (3958): ağaç girintisi seviye başına bir boşluk; ayrıntı künyesi ve makine seçimi. */
 .tc-proses-or-parca { display: inline-flex; flex-direction: column; gap: var(--b-1); overflow-wrap: anywhere; }
 .tc-proses-or-parca small { color: var(--muted); font-size: var(--yazi-xs); }
+/* Sabit parça sütunu kabın en çok %40'ı kadar: uzun ad kırılır, yandaki düzenlenen hücre sabit sütunun altında kalmaz (4208, Arayüz D5). */
+.tc-tablo-kap[data-kaydir] .tc-tablo-sabit-sol .tc-proses-or-parca { display: flex; max-inline-size: min(var(--tablo-sutun-encok), 40vw); white-space: normal; }
 .tc-proses-or-parca[data-seviye="1"] { padding-left: var(--b-3); }
 .tc-proses-or-parca[data-seviye="2"] { padding-left: var(--b-5); }
 .tc-proses-or-parca[data-seviye="3"] { padding-left: var(--b-6); }

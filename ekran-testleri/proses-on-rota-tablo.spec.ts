@@ -76,7 +76,7 @@ test.describe('ön rota yazan, üst tablo', () => {
   test.use({ hesap: 'ornek.yonetici' });
   test('parça satırında ham malzeme hücrede yazılır, satır açılmaz; Kaydet yalnız değişen parçayı yazar; Excel\'e ver iki sayfalı dosya indirir', async ({ page, ag, ac }, bilgi) => {
     const telefon = (page.viewportSize()?.width ?? 0) < 768;
-    const ad = `ORN-Parca ${bilgi.project.name} ${randomUUID().slice(0, 6)}`;
+    const ad = `ORN-Parca uzun adli ornek on rota parcasi govde ${bilgi.project.name} ${randomUUID().slice(0, 6)}`;
     const c = await page.request.post(`${ADRES}/api/proses/on-rotalar/ekle`, {
       headers: { 'istek-kimligi': randomUUID() },
       data: { tanim: ad, malzemeNo: null, hamMalzeme: 'ORN-C45', hamOlcu: null, sartnameNotu: null, ustId: null, balonNo: null, miktar: null, teminTipi: 'uretim',
@@ -96,7 +96,12 @@ test.describe('ön rota yazan, üst tablo', () => {
       // Parça adı solda sabit: hücreye girince tablo kaysa da satırın adı görünür (Arayüz bakışı D3).
       await expect(tablo.locator('th.tc-tablo-sabit-sol').first()).toHaveText(/^Parça/);
       await tablo.getByRole('button', { name: `${ad} Ham malzeme: ORN-C45` }).click();
-      await page.getByRole('textbox', { name: `${ad} Ham malzeme` }).fill('ORN-42CrMo4');
+      // Uzun ad sabit sütunda kırılır; düzenlenen giriş sabit sütunun altında kalmaz (Arayüz D5).
+      const giris = page.getByRole('textbox', { name: `${ad} Ham malzeme` });
+      const sabit = await tablo.locator('td.tc-tablo-sabit-sol', { hasText: ad }).boundingBox();
+      const kutu = await giris.boundingBox();
+      expect((kutu?.x ?? 0) + 1, 'giriş sabit sütunun altında').toBeGreaterThanOrEqual((sabit?.x ?? 0) + (sabit?.width ?? 0));
+      await giris.fill('ORN-42CrMo4');
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/proses\/on-rota$/);
       const istek = page.waitForRequest((r) => r.method() === 'POST' && /\/api\/proses\/on-rotalar\/\d+\/kaydet$/.test(r.url()));
