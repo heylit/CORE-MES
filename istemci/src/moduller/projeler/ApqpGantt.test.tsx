@@ -14,7 +14,7 @@ const gorev = (id: number, ad: string, asama: string, planBaslangic: string, pla
   yedekKontrolRolId: null, yedekKontrolRolAd: null, ...ek,
 } as Gorev);
 const APQP: ApqpCevabi = {
-  apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: null, acilis: '2026-11-09T08:00:00Z', surum: 1 },
+  apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: null, acilis: '2026-11-09T08:00:00Z', sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: 1 },
   kapilar: [{
     id: 1, faz: 1, karar: 'sartli', aciklama: null, kararVerenAd: null, kararAn: '2026-11-13T10:00:00Z',
     sartlar: [{ sira: 1, metin: 'ORN- şart', sorumluKisiId: 1, sorumluAd: null, sonGun: '2026-12-04', durum: 'acik', kapatanAd: null, kapanisAn: null, kapanisAciklama: null }],

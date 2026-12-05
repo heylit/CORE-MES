@@ -402,3 +402,15 @@ button.tc-prj-pano-kart { cursor: pointer; }
 .tc-prj-sip-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-prj-sip-no { font-weight: 600; font-variant-numeric: tabular-nums; }
 .tc-prj-sip-ekle { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--b-2); align-items: end; }
+/* 4205 D1: APQP künyesi ve ekip */
+.tc-prj-apqp-ekip { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: var(--b-3) 0 0; padding: 0; list-style: none; }
+.tc-prj-apqp-ekip li { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); padding: var(--b-1) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); overflow-wrap: anywhere; }
+.tc-prj-apqp-lider { color: var(--done); font-weight: 700; }
+.tc-prj-apqp-uyari-metin { color: var(--hold); }
+.tc-prj-apqp-ekip-form { display: grid; gap: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); padding: var(--b-3); margin: 0; }
+.tc-prj-apqp-ekip-form legend { padding: 0 var(--b-1); font-weight: 700; }
+.tc-prj-apqp-ekip-form > .tc-dugme { justify-self: start; }
+/* Her genişlikte aynı: Alan ve Kişi tam satır (uzun ad kırpılmaz), altta Lider ve Sil; ekrandaki sıra DOM sırasıyla aynı. */
+.tc-prj-apqp-ekip-satir { display: grid; gap: var(--b-2) var(--b-3); grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); }
+.tc-prj-apqp-ekip-satir > :nth-child(-n + 2) { grid-column: 1 / -1; }
+.tc-prj-bilgi .tc-prj-apqp-tarih { white-space: nowrap; overflow-wrap: normal; }

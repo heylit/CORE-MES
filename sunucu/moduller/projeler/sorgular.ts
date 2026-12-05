@@ -1015,8 +1015,10 @@ export function hazirlikGoreviniGerekmezKapat(db: Db, id: number, kisiId: number
 // --- 3845 dilim 3: APQP kaydı ---
 export interface ApqpSatiri {
   proje_id: number; seviye: number; durdu: boolean; psw_durumu: string | null; acan_id: number; acilis: string; surum: number;
+  sop_tarihi: string | null; ppap_sunum_tarihi: string | null;
 }
-const APQP_SECIMI = `SELECT proje_id, seviye, durdu, psw_durumu, acan_id, ${zamanMetni('acilis')} AS acilis, surum FROM projeler_apqp`;
+const APQP_SECIMI = `SELECT proje_id, seviye, durdu, psw_durumu, acan_id, ${zamanMetni('acilis')} AS acilis, surum, sop_tarihi, ppap_sunum_tarihi
+  FROM projeler_apqp`;
 
 export function apqpGetir(db: Db, projeId: number): Promise<ApqpSatiri | null> {
   return db.tek<ApqpSatiri>(`${APQP_SECIMI} WHERE proje_id = $1`, [projeId]);
@@ -1049,6 +1051,29 @@ export function apqpPswYaz(db: Db, projeId: number, durum: string | null, surum:
 // Sürümü az önce artırılmış (satırı kilitli) kayıtta çağrılır; sürümü yeniden artırmaz.
 export async function apqpDurumYaz(db: Db, projeId: number, durdu: boolean): Promise<void> {
   await db.sorgu('UPDATE projeler_apqp SET durdu = $2 WHERE proje_id = $1', [projeId, durdu]);
+}
+
+// 4205 D1: künye. Sürümü az önce artırılmış (satırı kilitli) kayıtta çağrılır.
+export async function kunyeTarihleriYaz(db: Db, projeId: number, sop: string | null, ppap: string | null): Promise<void> {
+  await db.sorgu('UPDATE projeler_apqp SET sop_tarihi = $2, ppap_sunum_tarihi = $3 WHERE proje_id = $1', [projeId, sop, ppap]);
+}
+
+export interface EkipSatiri { alan: 'tasarim' | 'uretim' | 'planlama' | 'kalite' | 'satin-alma'; kisi_id: number; lider: boolean }
+const EKIP_SIRASI = "array_position(ARRAY['tasarim', 'uretim', 'planlama', 'kalite', 'satin-alma'], alan)";
+export function apqpEkibi(db: Db, projeId: number): Promise<EkipSatiri[]> {
+  return db.sorgu<EkipSatiri>(
+    `SELECT alan, kisi_id, lider FROM projeler_apqp_ekip WHERE proje_id = $1 ORDER BY lider DESC, ${EKIP_SIRASI}, kisi_id`, [projeId],
+  );
+}
+
+export async function apqpEkibiYaz(db: Db, projeId: number, ekip: readonly { alan: string; kisiId: number; lider: boolean }[]): Promise<void> {
+  await db.sorgu('DELETE FROM projeler_apqp_ekip WHERE proje_id = $1', [projeId]);
+  if (ekip.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO projeler_apqp_ekip (proje_id, alan, kisi_id, lider)
+     SELECT $1, u.alan, u.kisi_id, u.lider FROM unnest($2::text[], $3::int[], $4::boolean[]) AS u(alan, kisi_id, lider)`,
+    [projeId, ekip.map((u) => u.alan), ekip.map((u) => u.kisiId), ekip.map((u) => u.lider)],
+  );
 }
 
 export async function apqpVarMi(db: Db, projeId: number): Promise<boolean> {

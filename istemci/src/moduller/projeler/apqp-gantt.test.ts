@@ -14,7 +14,7 @@ const gorev = (id: number, ad: string, asama: string | null, planBaslangic: stri
 } as Gorev);
 
 const apqp = (ek: Partial<ApqpCevabi> = {}): ApqpCevabi => ({
-  apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: null, acilis: '2026-11-09T08:00:00Z', surum: 1 },
+  apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 1, acanAd: null, acilis: '2026-11-09T08:00:00Z', sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: 1 },
   kapilar: [], ogeler: [], parcalar: [], teslimatlar: [], acikKapiTaslari: [], ...ek,
 });
 
@@ -105,7 +105,7 @@ describe('APQP Gantt sınırları (3976, Test2 N2-N3)', () => {
   });
 
   it('faz ilerlemesi plan gününe göre ağırlıklı; son kapı geçilince sıradaki faz 5 kalır', () => {
-    const v = ganttVerisi(apqp({ apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 5, acanAd: null, acilis: '2026-11-09T08:00:00Z', surum: 1 } }), [
+    const v = ganttVerisi(apqp({ apqp: { seviye: 3, durdu: false, pswDurumu: null, gecilenFaz: 5, acanAd: null, acilis: '2026-11-09T08:00:00Z', sopTarihi: null, ppapSunumTarihi: null, ekip: [], surum: 1 } }), [
       gorev(1, 'Uzun', 'Faz 1 · Planlama', '2026-11-01', '2026-11-09', { ilerleme: 50 }), // 9 gün
       gorev(2, 'Kısa', 'Faz 1 · Planlama', '2026-11-01', '2026-11-01', { durum: 'bitti' }), // 1 gün
     ], [], BUGUN);
