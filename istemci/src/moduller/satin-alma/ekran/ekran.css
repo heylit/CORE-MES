@@ -196,5 +196,5 @@
   .sa-ekran-talepler .tc-tablo-kap[data-kaydir] .tc-tablo-kes { max-inline-size: calc(var(--menu-genis) - var(--b-6) - var(--dokunma)); }
 }
 /* 3798: Talepler ve Siparişler satırı açılınca kalem alt tablosu; üstte sıradaki iş. */
-.sa-ekran-ayrinti { display: grid; gap: var(--b-2); padding-block: var(--b-2); min-width: 0; }
+.sa-ekran-ayrinti { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); padding-block: var(--b-2); min-width: 0; }
 .sa-ekran-ayrinti-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); color: var(--muted); }

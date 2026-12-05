@@ -9,7 +9,7 @@ import type { KmGirisKarari, KmTedarikciDurumu } from '#paylasilan/sozlesme/kali
 import type { KmOnayliListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import type {
   AcilisCevabi, AlternatifIzniYazimi, KabulSiniri, KabulZarfiCevabi, KalemZarflariCevabi, AyarlarKaydi as Ayarlar, Ayarlar as AyarlarCikisi, Talep as TalepCikisi, TalepKaydi as Talep, ButceKullanimiCevabi, DegerlendirmeCevabi, DisOperasyonAyrintisiCevabi, KartAyrintilariCevabi, KartAyrintisi, DisOperasyonlarCevabi, FasonSureleriCevabi, SiparisBelgeleriCevabi, SiparisBelgesi, SiparisBelgesiYazimi, AyarlarKaydetYazimi, HizliAcYazimi, TalebimiDuzenleYazimi, TalebimGuncellemeYazimi, KatalogKaydetYazimi, KatalogKaydi, MalzemeSecenekleriCevabi, SatinAlmaOzetiCevabi, SiparisCikisi, SiparisFaturalariCevabi, SiparisFaturasiYazimi, SiparisKalemiDegistirYazimi, SiparisKapatYazimi, SiparisLogoBekletYazimi, TeslimYontemiYazimi, OdemePlaniYazimi, SiparisTakibiCevabi, TalepDurumu, TalepKaydetYazimi, TalepTuru,
-  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, ProjeSecenekleriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
+  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
   STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
@@ -56,7 +56,7 @@ import {
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { kalemTerminEmriTuret, satisBagReddi } from './kurallar.ts';
+import { SIPARIS_GRUBU_ILETILERI, kalemTerminEmriTuret, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni } from './siparis-kurallar.ts';
@@ -175,6 +175,7 @@ async function talepleriYalinKur(db: Db, satirlar: s.TalepSatiri[]): Promise<Tal
       };
     });
     return {
+      id: x.id, grup: x.grupId === null || x.grupNo === null ? null : { id: x.grupId, no: x.grupNo },
       teklifId: x.teklifId, no: x.no, siparisNo: x.siparisNo, siparisTarihi: x.siparisTarihi, beklenenTeslim: x.beklenenTeslim, vadeBaslangici: x.vadeBaslangici,
       teslimYeri: x.teslimYeri, tedarikciNotu: x.tedarikciNotu, icNot: x.icNot,
       degisiklikNo: x.degisiklikNo, kdvOrani: x.kdvOrani === null ? null : sade(x.kdvOrani),
@@ -3772,4 +3773,49 @@ export async function idariTalepSatinAlmalari(db: Db, idariIdler: readonly numbe
   const tekil = [...new Set(idariIdler)];
   if (tekil.length === 0) return new Map();
   return new Map((await s.idariTalepSatinAlmalari(db, tekil)).map((r) => [r.idariTalepId, { talepId: r.talepId, no: r.no, durum: r.durum }]));
+}
+
+// 4217-2 D2: sipariş grubu. Üye siparişin satırı, teslimi ve finans bağı değişmez; yalnız `grup_id` yazılır. Siparişte sürüm sütunu yok:
+// adaylar satır kilidiyle okunur ve koşullar kilitten sonraki hâle bakar.
+async function siparisGrubuKur(db: Db, id: string): Promise<SiparisGrubu> {
+  const g = await s.siparisGrubuOku(db, id);
+  if (g === null) throw bulunamadi(SIPARIS_GRUBU_ILETILERI.grupYok);
+  const uyeler = await s.siparisGrubuUyeleriOku(db, id);
+  const hareketler = await s.siparisGrubuHareketleriOku(db, id);
+  const tedarikciAdi = await s.siparisGrubuTedarikciAdi(db, id);
+  const kisiler = await kisiAdlari(db, [g.olusturanKisiId, ...hareketler.map((h) => h.kisiId)]);
+  return {
+    id: g.id, no: g.no, firmaId: g.firmaId, tedarikciAdi, paraBirimi: g.paraBirimi as SiparisGrubu['paraBirimi'], projeId: g.projeId, durum: g.durum,
+    logoDurumu: g.logoDurumu, olusturanKisiId: g.olusturanKisiId, olusturanAdi: kisiler.get(g.olusturanKisiId) ?? null, olusturma: g.olusturma,
+    uyeler, hareketler: hareketler.map((h) => ({ ...h, kisiAdi: kisiler.get(h.kisiId) ?? null })),
+  };
+}
+export async function siparisGrubuOku(db: Db, id: string): Promise<SiparisGrubu> {
+  return siparisGrubuKur(db, id);
+}
+export async function siparisGrubuBirlestir(db: Db, k: Kullanici, g: SiparisGrubuBirlestirYazimi): Promise<SiparisGrubu> {
+  const adaylar = await s.siparisleriGrupAdayiOlarakKilitle(db, g.siparisIdleri);
+  const red = siparisGrubuReddi(adaylar, g.siparisIdleri.length, await sistemAyariOku(db, 'logo.satin-alma-gonderimi'));
+  if (red !== null) throw gecersiz(red);
+  const ilk = adaylar[0]!;
+  const no = await belgeNo(db, 'satin-alma.siparis-no', async (x) => (await s.siparisNoVarMi(db, x)) || (await s.siparisGrubuNoVarMi(db, x)));
+  await kisitKorumali({}, () => s.siparisGrubuEkle(db, { id: g.id, no, firmaId: ilk.firmaId!, paraBirimi: ilk.paraBirimi, projeId: ilk.projeId, kisiId: k.id }),
+    { CAKISMA: SIPARIS_GRUBU_ILETILERI.numaraVar });
+  if ((await s.siparisleriGrubaBagla(db, g.id, g.siparisIdleri)) !== g.siparisIdleri.length) throw cakisma(SIPARIS_GRUBU_ILETILERI.grupta('Sipariş'));
+  const adlari = adaylar.map((a) => a.no ?? a.siparisNo);
+  await s.siparisGrubuHareketiEkle(db, g.id, randomUUID(), `Siparişler gruplandı: ${adlari.join(', ')}`, k.id);
+  for (const a of adaylar) await s.hareketEkle(db, a.talepId, randomUUID(), `Sipariş ${a.no ?? a.siparisNo} ${no} grubuna alındı.`, k.id);
+  return siparisGrubuKur(db, g.id);
+}
+export async function siparisGrubuAyir(db: Db, k: Kullanici, id: string, g: SiparisGrubuAyirYazimi): Promise<SiparisGrubu> {
+  const grup = await s.siparisGrubuOku(db, id, true);
+  if (grup === null) throw bulunamadi(SIPARIS_GRUBU_ILETILERI.grupYok);
+  const red = siparisGrubuAyirmaReddi(grup);
+  if (red !== null) throw gecersiz(red);
+  const uyeler = await s.siparisGrubuUyeleriOku(db, id);
+  await s.siparisleriGruptanCikar(db, id);
+  await s.siparisGrubuIptalEt(db, id);
+  await s.siparisGrubuHareketiEkle(db, id, randomUUID(), `Grup ayrıldı: ${uyeler.map((u) => u.no ?? u.siparisNo).join(', ')}${g.not === '' ? '' : ` (${g.not})`}`, k.id);
+  for (const u of uyeler) await s.hareketEkle(db, u.talepId, randomUUID(), `Sipariş ${u.no ?? u.siparisNo} ${grup.no} grubundan ayrıldı.`, k.id);
+  return siparisGrubuKur(db, id);
 }

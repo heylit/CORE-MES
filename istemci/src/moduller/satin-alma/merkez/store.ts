@@ -7,7 +7,7 @@
 import type { AppUser, ExportFile, LogEntry, MalzemeSecenegi, Material, SiparisFaturasi, PurchaseRequest, RequestStatus, Settings, Supplier } from "./tipler.ts";
 import type { KalemZarflariCevabi, SiparisBelgesi, SiparisBelgesiYazimi, TeklifEki, TeklifEkiYazimi, TeklifIstekFormuCevabi } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { SiparisIrsaliyesi, SonParti } from "#paylasilan/sozlesme/stok.ts";
-import type { OdemePlaniSatiri, SiparisTakibiCevabi, SiparisDegistirGovdesi, SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { OdemePlaniSatiri, SiparisGrubu, SiparisTakibiCevabi, SiparisDegistirGovdesi, SiparisVerGovdesi } from "#paylasilan/sozlesme/satin-alma.ts";
 import { DEFAULT_SETTINGS } from "./constants.ts";
 import { clone, uid } from "./util.ts";
 import { transport } from "./tasiyici.ts";
@@ -196,6 +196,12 @@ export interface Backend {
   /** #205 S2 b: Logo'daki siparişin kalanı gerekçeyle kapatılır; sunucu hareket yazar. Başarısızsa ileti gösterilir, false döner. */
   siparisKapat(talepId: string, teklifId: string, gerekce: string): Promise<boolean>;
   siparisLogoBeklet(talepId: string, teklifId: string, istek: 'beklet' | 'serbest'): Promise<boolean>;
+  /** 4217-2: seçilen siparişler tek grupta toplanır (kimlik istemcide üretilir); kaynaklar sunucudan yeniden okunur. Başarısızsa ileti gösterilir, null döner. */
+  siparisGrubuBirlestir(siparisIdleri: readonly number[]): Promise<{ id: string; no: string } | null>;
+  /** 4217-2: grup ayrılır (üyeler serbest kalır, grup iptal olur); kaynaklar yeniden okunur. Başarısızsa ileti gösterilir, false döner. */
+  siparisGrubuAyir(grupId: string): Promise<boolean>;
+  /** 4217-2: grubun üyeleri ve geçmişi. Başarısızsa ileti gösterilir, null döner. */
+  siparisGrubu(grupId: string): Promise<SiparisGrubu | null>;
   /** 2413 a: iptal edilen talep gerekçeyle iptal öncesi durumuna döner; elle durum değiştirmenin tek yolu budur. Sunucu dönüşü
    * genel kayıt kurallarından geçirir ve hareket yazar. turetildi: önceki durum kayıtlı değildi, veriden bulundu. Başarısızsa ileti gösterilir, null döner. */
   iptaliGeriAl(talepId: string, gerekce: string): Promise<{ durum: RequestStatus; turetildi: boolean } | null>;
