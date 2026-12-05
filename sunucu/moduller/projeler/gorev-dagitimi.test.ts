@@ -167,6 +167,27 @@ describe('3458 dilim 2 Görevleri dağıt (gerçek PostgreSQL, gerçek giriş)',
     assert.ok((zil?.n ?? 0) >= 1, 'atanan kişiye bildirim');
   });
 
+  test('4205 D4: hazırlık kalemi SOP dayanağıyla APQP SOP tarihinden sayar (emrin tarihinden değil)', async () => {
+    const p = await projeAc();
+    await vt().sorgu("INSERT INTO projeler_apqp (proje_id, seviye, acan_id, sop_tarihi, ppap_sunum_tarihi) VALUES ($1, 3, $2, '2027-03-30', NULL)", [p, yonetici.id]);
+    const c = await gonder(yonetici, '/projeler/sablonlar', { ad: 'ORN SOP hazırlık', varsayilan: false, etkin: true, kalemler: [
+      { ad: 'Seri CNC programı', dayanak: 'sop', gun: -5, sureGun: 2, yapanRolId: rolId('kalite'), hazirlikMaddesi: 'cnc', adimlar: ['Program yaz'] },
+      { ad: 'PPAP hazırlığı', dayanak: 'ppap', gun: -1, sureGun: 1, yapanRolId: rolId('kalite') },
+    ] });
+    assert.equal(c.statusCode, 200, c.body);
+    const sb = c.json<SablonListesiCevabi>().sablonlar.find((x) => x.ad === 'ORN SOP hazırlık');
+    assert.equal((await gonder(planlama, `/projeler/${String(p)}/dagit`, { sablonId: sb?.id })).statusCode, 200);
+    const r = await vt().tx((db) => hazirlikGorevleriAc(db, yonetici.id, {
+      projeId: p, sablonId: null, hedefler: [{ emriId: EMIR + 40, emirNo: 'ORN-UE-40', isEmirleri: [] }],
+      maddeler: new Map([['cnc', { ad: 'CNC kurulumu', isEmriDuzeyi: true }]]), tarih: { baslangic: '2027-01-10', bitis: '2027-02-10' },
+    }));
+    assert.equal(r.eklenen, 1);
+    const g = await vt().sorgu<{ ad: string; plan_baslangic: string; plan_bitis: string }>(
+      'SELECT ad, plan_baslangic::text, plan_bitis::text FROM projeler_gorev WHERE proje_id = $1 ORDER BY ad', [p]);
+    // PPAP tarihi yok: PPAP dayanağı SOP'tan sayar.
+    assert.deepEqual(g.map((x) => [x.ad, x.plan_baslangic, x.plan_bitis]), [['PPAP hazırlığı', '2027-03-29', '2027-03-29'], ['Seri CNC programı · ORN-UE-40', '2027-03-25', '2027-03-26']]);
+  });
+
   test('sonra gelen emirde hazırlık görevi dağıtılan hâliyle doğar; dağıtılmamış şablon hazırlık ekranından açılmaz (Risk K2)', async () => {
     const yeniEmir = { emriId: EMIR + 1, emirNo: 'ORN-UE-2', isEmirleri: [] };
     const r = await vt().tx((db) => hazirlikGorevleriAc(db, yonetici.id, {

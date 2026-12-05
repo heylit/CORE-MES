@@ -278,12 +278,16 @@ export const siradakiOlcen = (r: Pick<NumuneKurali, 'who'>, k: number): Olcen =>
   const w = r.who && r.who.length ? r.who : (['q'] as Olcen[]);
   return w[((k % w.length) + w.length) % w.length]!;
 };
-// Paketin numune planı. Eski paketlerde ölçü başına sıklıktan ve "kim ölçer" kuralından türetilir.
-export function numunePlani(p: Pick<Pkg, 'samp' | 'plan' | 'rules'> | null | undefined): NumuneKurali[] {
+export const NUMUNE_PLANINDA_YOK = 'Numune planında yok';
+// Paketin numune planı. Eski bağsız paketlerde ölçü başına sıklıktan ve "kim ölçer" kuralından türetilir.
+// 4215 b: Kalite Merkezi'ne bağlı pakette balonun varsayılan sıklığı ("İlk parça") seçilmiş plan değildir; numune planı seçilmemişse
+// terminal ilk parça dahil hiç numune istemez, ilk parça kararı Kalite Merkezi'nde beklenir. Boşaltılmış plandaki ölçü de kurala dönmez.
+export function numunePlani(p: Pick<Pkg, 'samp' | 'plan' | 'rules' | 'malzemeNo'> | null | undefined): NumuneKurali[] {
   if (!p) return [];
   if (p.samp && p.samp.length) return p.samp as NumuneKurali[];
+  if (typeof p.malzemeNo === 'number') return [];
   const R = isKurallari(p), who: Olcen[] = [R.q.who === 'operator' ? 'op' : 'q'], g: Record<string, number[]> = {};
-  (p.plan || []).forEach((b) => { const f = b.freq || 'İlk parça'; (g[f] = g[f] || []).push(b.id); });
+  (p.plan || []).forEach((b) => { const f = b.freq || 'İlk parça'; if (f !== NUMUNE_PLANINDA_YOK) (g[f] = g[f] || []).push(b.id); });
   return Object.keys(g).map((f, i): NumuneKurali => {
     const n = siklikAdedi(f), r = { id: 'lg' + i, who, items: g[f]! };
     if (f === 'İlk parça') return { ...r, when: 'first', gate: R.q.firstPiece };
@@ -328,19 +332,20 @@ export function numunePlaniYaz(p: Pick<Pkg, 'plan'>, rs: readonly NumuneKurali[]
   const plan = p.plan.map((b) => {
     const ls = rs.filter((r) => numuneOlculeri({ plan: [b] }, r).length)
       .map((r) => numuneEtiketi(r) + ' · ' + (r.who || ['q']).map((w) => OLCENLER[w].l).join('→'));
-    return { ...b, freq: ls.length ? ls.join(' + ') : 'Numune planında yok' };
+    return { ...b, freq: ls.length ? ls.join(' + ') : NUMUNE_PLANINDA_YOK };
   });
   return { samp: rs.map((r) => ({ ...r })), plan };
 }
 
 /* ── yayın öncesi kontrol ── */
-export interface Denetim { k: string; ok: boolean; l: string; d: string; soft?: boolean }
+// 4212: `asilir` eksik, ayar açıkken gerekçeyle aşılabilir (işi tezgahta göstermeyen ya da stok/kalite kaydını bozan eksik aşılmaz).
+export interface Denetim { k: string; ok: boolean; l: string; d: string; soft?: boolean; asilir?: boolean }
 export function istasyonDenetimi(p: Pick<Pkg, 'st' | 'opType' | 'id' | 'target' | 'partNo' | 'part' | 'no' | 'rev'>): Denetim[] {
   const t = isTuru(p), c = istasyonAyari(p);
-  if (t === 'depo') return [{ k: 'st', ok: (c.items || []).length > 0 && c.items.every((i) => !!i.code && i.qty > 0), l: 'Toplama listesi', d: (c.items || []).length + ' kalem · her kalemde kod ve miktar' }];
+  if (t === 'depo') return [{ k: 'st', asilir: true, ok: (c.items || []).length > 0 && c.items.every((i) => !!i.code && i.qty > 0), l: 'Toplama listesi', d: (c.items || []).length + ' kalem · her kalemde kod ve miktar' }];
   if (t === 'mark') return [{ k: 'st', ok: /\{SEQ(:\d+)?\}/i.test(c.fmt || ''), l: 'Seri numarası şablonu', d: c.fmt ? seriNo(c.fmt, c.start, p) : 'Şablonda {SEQ} olmalı' }];
-  if (t === 'boya') return [{ k: 'st', ok: !!c.ral && c.dftMax > c.dftMin && c.cureMin > 0, l: 'Boya parametreleri', d: 'RAL ' + c.ral + ' · ' + c.dftMin + '–' + c.dftMax + ' µm · ' + c.cureT + '°C ' + c.cureMin + ' dk' }];
-  if (t === 'montaj') return [{ k: 'st', ok: (c.bom || []).length > 0, l: 'Montaj parça listesi', d: (c.bom || []).length + ' parça · ' + (c.torque || []).length + ' tork' }];
+  if (t === 'boya') return [{ k: 'st', asilir: true, ok: !!c.ral && c.dftMax > c.dftMin && c.cureMin > 0, l: 'Boya parametreleri', d: 'RAL ' + c.ral + ' · ' + c.dftMin + '–' + c.dftMax + ' µm · ' + c.cureT + '°C ' + c.cureMin + ' dk' }];
+  if (t === 'montaj') return [{ k: 'st', asilir: true, ok: (c.bom || []).length > 0, l: 'Montaj parça listesi', d: (c.bom || []).length + ' parça · ' + (c.torque || []).length + ' tork' }];
   if (t === 'tesviye') return [{ k: 'st', ok: (c.checks || []).length > 0, l: 'Kontrol listesi', d: (c.checks || []).length + ' kontrol', soft: true }];
   if (t === 'kalite') return [{ k: 'st', ok: c.n > 0 && c.lot >= c.n, l: 'Numune planı', d: 'Lot ' + c.lot + ' · numune ' + c.n + ' · Ac ' + c.ac }];
   return [];
@@ -359,9 +364,9 @@ export function paketDenetimi(p: Pkg, tesis: Plant): Denetim[] {
   return istasyonDenetimi(p).concat([
     { k: 'info', ok: !istasyonsuzMu(p), l: 'İstasyon seçildi', d: istasyonsuzMu(p) ? ISTASYONSUZ_GONDERIM : istasyonBul(tesis, p.machine).name || p.machine },
     ...(rota ? [{ k: 'info', ok: false, l: 'Rotada girdi seçildi', d: rota + ' · Reçete ve Rota\'da tamamlayın' }] : []),
-    { k: 'info', ok: !!(p.no && p.part && p.rev && p.op && p.target > 0), l: 'İş emri bilgileri tam', d: 'No, parça adı, revizyon, operasyon ve hedef adet' },
+    { k: 'info', asilir: true, ok: !!(p.no && p.part && p.rev && p.op && p.target > 0), l: 'İş emri bilgileri tam', d: 'No, parça adı, revizyon, operasyon ve hedef adet' },
     {
-      k: 'docs', ok: !!p.primary, l: 'Ana teknik resim seçildi',
+      k: 'docs', asilir: true, ok: !!p.primary, l: 'Ana teknik resim seçildi',
       d: pdf ? pdf.name : mdl ? mdl.name + ' (modelden resim)' : turlu ? 'İsteğe bağlı · bu iş türünde resim şart değil' : 'PDF veya 3B model ekle', soft: turlu,
     },
     { k: 'docs', ok: !!mdl, l: '3B model eklendi', d: mdl ? mdl.name : 'İsteğe bağlı · STEP önerilir', soft: true },
@@ -375,6 +380,20 @@ export function paketDenetimi(p: Pkg, tesis: Plant): Denetim[] {
     { k: 'steps', ok: p.steps.length > 0, l: 'Operasyon adımları', d: p.steps.length ? p.steps.length + ' adım · ' + p.steps.filter((s) => s.r).length + ' zorunlu' : 'En az bir adım' },
   ]);
 }
+
+// 4212: durduran eksikler. Hepsi aşılabilirse adları döner (eksikle gönderilebilir); biri bile aşılamazsa ya da eksik yoksa null.
+export const durduranlar = (v: readonly Denetim[]): Denetim[] => v.filter((x) => !x.ok && !x.soft);
+export function asilacakEksikler(v: readonly Denetim[]): string[] | null {
+  const d = durduranlar(v);
+  return d.length > 0 && d.every((x) => x.asilir === true) ? d.map((x) => x.l) : null;
+}
+// 4212: işin terminaldeki sürümü eksikle gönderildiyse (son yayın satırında `eksikle` var) rozet gösterilir; yeni tam sürüm rozeti kaldırır.
+export const eksikleGonderildi = (p: Pick<Pkg, 'history'> | undefined): boolean => {
+  const h = p?.history;
+  return !!h && h.length > 0 && !!h[h.length - 1]!.eksikle;
+};
+export const GEREKCE_SINIRI = 500;
+export const gerekceGecerli = (g: string): boolean => g.trim() !== '' && g.length <= GEREKCE_SINIRI;
 
 /* ── istasyon panellerinin hesapları ── */
 // Toplama: kalem tamam (toplanan >= miktar) ya da eksik bildirildi.

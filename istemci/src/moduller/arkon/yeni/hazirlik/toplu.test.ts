@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Plant } from '../cekirdek/tipler.ts';
 import {
-  benzerAdaylar, benzerKopya, gelecekler, kopyaAcikMi, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, silinecekler, topluGonderilebilir,
+  benzerAdaylar, benzerKopya, eksikAnahtari, gelecekler, gerekceIster, kopyaAcikMi, gidecekMi, gonderDugmesi, gonderimHali, gonderimSayilari, silinecekler, topluGonderilebilir,
   uyariAnahtari, varsayilanKopya, type KopyaAlani,
 } from './toplu.ts';
 import type { Pkg } from './tipler.ts';
@@ -33,6 +33,26 @@ describe('3362-1 toplu gönderim kapıları', () => {
     expect(gonderimHali(disi, TESIS, ONAYSIZ)).toMatchObject({ tur: 'terminal', uyarilar: [{ tur: 'planDisi' }] });
     expect(gonderimHali(paket({ plan: [] }), TESIS, ONAYLI)).toMatchObject({ tur: 'kalite', uyarilar: [{ tur: 'planYok' }] });
     expect(gonderimHali(paket({ apReq: { at: 5, by: 'ORN' } }), TESIS, ONAYLI)).toMatchObject({ tur: 'bekliyor' });
+  });
+
+  it('4212: ayar açıkken yalnız aşılabilir eksikli paket engel değildir; terminale gerekçeyle, kaliteye gerekçesiz gider; aşılamaz eksik engel kalır', () => {
+    const ACIK = { approval: false, eksikle: true }, ACIK_ONAYLI = { approval: true, eksikle: true };
+    const resimsiz = paket({ id: 'r', primary: null });
+    expect(gonderimHali(resimsiz, TESIS, ONAYSIZ).tur).toBe('engel');
+    expect(gonderimHali(resimsiz, TESIS, ACIK)).toEqual({ tur: 'terminal', uyarilar: [], eksik: ['Ana teknik resim seçildi'] });
+    expect(gonderimHali(resimsiz, TESIS, ACIK_ONAYLI)).toEqual({ tur: 'kalite', uyarilar: [], eksik: ['Ana teknik resim seçildi'] });
+    expect(gonderimHali(paket({ primary: null, machine: '' }), TESIS, ACIK)).toMatchObject({ tur: 'engel', neden: expect.stringContaining('İstasyon seçilmedi') });
+    expect(gonderimHali(paket({ primary: null, steps: [] }), TESIS, ACIK).tur).toBe('engel');
+    expect(gonderimHali(paket(), TESIS, ACIK)).toEqual({ tur: 'terminal', uyarilar: [] });
+    const h = gonderimHali(resimsiz, TESIS, ACIK);
+    expect(gerekceIster(h)).toBe(true);
+    expect(gidecekMi('r', h, new Set())).toBe(false);
+    expect(gidecekMi('r', h, new Set([eksikAnahtari('r')]))).toBe(false);
+    expect(gidecekMi('r', h, new Set([eksikAnahtari('r')]), new Map([['r', '   ']]))).toBe(false);
+    expect(gidecekMi('r', h, new Set(), new Map([['r', 'ORN gerekçe']]))).toBe(false);
+    expect(gidecekMi('r', h, new Set([eksikAnahtari('r')]), new Map([['r', 'ORN gerekçe']]))).toBe(true);
+    expect(gonderimSayilari([{ p: resimsiz, h }], new Set([eksikAnahtari('r')]), new Map([['r', 'ORN gerekçe']]))).toEqual({ terminal: 1, kalite: 0, eksikle: 1 });
+    expect(gerekceIster(gonderimHali(resimsiz, TESIS, ACIK_ONAYLI))).toBe(false);
   });
 
   it('3717: planın hiçbir ölçüsü Kalite Merkezi balonuna bağlı değilse ayrı uyarı ister; kısmen bağlı ya da boş plan istemez', () => {

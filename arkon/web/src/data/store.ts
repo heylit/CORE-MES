@@ -383,7 +383,7 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
       } catch (e: any) {
         if (e.status !== 409 || !e.body || !e.body.cur) throw e;
         const cur = e.body.cur, rd = await belgeCoz(s, cur.d), remote = s === 'kv' ? rd.v : rd;
-        const { doc: merged, cakisan } = merge3(t ? t.doc : undefined, v, remote);
+        const { doc: merged, cakisan } = merge3(hazirVeriTabani(t ? t.doc : undefined, remote), v, remote);
         tabanYaz(s, id, cur.u, remote, cur.d); v = merged;
         await L.put(s, merged, s === 'kv' ? id : undefined).catch(() => {});
         deliver({ type: '$merged', store: s, id });
@@ -407,13 +407,18 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
       throw e;
     }
   }
+  // 4214: liste kopyasında hazır veri (`derived`) yoktur. Taban onsuzsa sunucudaki hazır veri taban sayılır: yayının yeni hazır verisi
+  // çakışma birleştirmesinde kaybolmaz, değiştirmeyen yazım da onu silmez.
+  const hazirVeriEksik = (yerel: any, kablo: any): boolean => !!(kablo && typeof kablo === 'object' && 'derived' in kablo && !(yerel && typeof yerel === 'object' && 'derived' in yerel));
+  const hazirVeriTabani = (taban: any, uzak: any): any => (hazirVeriEksik(taban, uzak) && taban && typeof taban === 'object' ? Object.assign({}, taban, { derived: uzak.derived }) : taban);
   async function aynadanHepsi(s: string): Promise<Doc[]> { const out: Doc[] = []; for (const v of await L.all(s)) out.push(await aynaCoz(s, v)); return out; }
   const DB = {
     async all(s: string): Promise<Doc[]> {
       if (okunmaz(s)) return [];
       if (!remoteOk(s)) return aynadanHepsi(s);
       try {
-        const rows = await api('GET', '/doc/' + s), m = memo[s] = memo[s] || {}, out: Doc[] = [], seen = new Set<Key>();
+        // 4214: yeni ekran (tembel kip) paket listesini hazır çizim verisi olmadan alır; açılan paket `get` ile tam okunur.
+        const rows = await api('GET', '/doc/' + s + (tembel && s === 'pkgs' ? '?hazirsiz=1' : '')), m = memo[s] = memo[s] || {}, out: Doc[] = [], seen = new Set<Key>();
         for (const r of rows) {
           seen.add(r.id);
           if (!(m[r.id] && m[r.id].u === r.u)) { const d = await belgeCoz(s, r.d); tabanYaz(s, r.id, r.u, s === 'kv' ? d.v : d, r.d); L.put(s, m[r.id].doc, s === 'kv' ? r.id : undefined).catch(() => {}); }
@@ -434,7 +439,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
         const r = await api('GET', '/doc/' + s + '/' + encodeURIComponent(k));
         if (r === undefined || r === null) return undefined;
         const m = memo[s] = memo[s] || {};
-        if (!(m[k] && m[k].u === r.u)) { const d = await belgeCoz(s, r.d); tabanYaz(s, k, r.u, s === 'kv' ? d.v : d, r.d); L.put(s, m[k].doc, s === 'kv' ? k : undefined).catch(() => {}); }
+        // Aynı sürümün hazır verisiz liste kopyası bellekteyse tam belge yine çözülür (4214).
+        if (!(m[k] && m[k].u === r.u) || hazirVeriEksik(m[k].doc, r.d)) { const d = await belgeCoz(s, r.d); tabanYaz(s, k, r.u, s === 'kv' ? d.v : d, r.d); L.put(s, m[k].doc, s === 'kv' ? k : undefined).catch(() => {}); }
         return m[k].doc;
       } catch (e: any) { if (e.offline) return aynaCoz(s, await L.get(s, k)); throw e; }
     },

@@ -6,7 +6,7 @@ import type { Gorunum3B } from '../../../../ortak/cizim/model.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { sayi } from '../cekirdek/bicim.ts';
 import { useArkon, useSimdi } from '../veri/baglam.ts';
-import { baytiVar, useCozulmus } from '../veri/dosyalar.ts';
+import { baytiVar, useCozulmus, useHazirVeri } from '../veri/dosyalar.ts';
 import { Cubuk } from '../hazirlik/index.tsx';
 import { tonDurumu } from './kurallar.ts';
 import { durumAdi, durumRengi } from './Parcalar.tsx';
@@ -103,7 +103,8 @@ function UzakModel({ pkg }: { pkg: Is['pkg'] }) {
   const [gorunum, gorunumYaz] = useState<{ data: Gorunum3B; fa: number } | null>(null);
   const dosya0 = pkg ? modelDosyasi(pkg.files, pkg.primary) : null;
   // Paket dosyasız gelir (kart #731): model dosyası ve hazır veri burada baytlanır.
-  const cozuk = useCozulmus(depo, pkg && dosya0 ? { dosya: dosya0, derived: pkg.derived } : null, pkg && dosya0 ? pkg.id + ':' + pkg.version + ':' + dosya0.name : '');
+  const hazir = useHazirVeri(depo, pkg && dosya0 ? pkg : null);
+  const cozuk = useCozulmus(depo, pkg && dosya0 && hazir ? { dosya: dosya0, derived: hazir.derived } : null, pkg && dosya0 ? pkg.id + ':' + pkg.version + ':' + dosya0.name + ':' + (hazir?.anahtar ?? '') : '');
   const bayt = cozuk && baytiVar(cozuk.dosya.bytes) ? cozuk.dosya.bytes : null;
   useEffect(() => {
     let canli = true;

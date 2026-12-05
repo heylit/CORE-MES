@@ -20,7 +20,7 @@ const gorev = (ek: Partial<Gorev>): Gorev => ({
   planBaslangic: '2026-12-01', planBitis: '2099-12-03', gercekBaslangic: '2026-12-01', gercekBitis: null, ilerleme: 50, durum: 'kontrolde',
   oncekiGorevId: null, asama: 'Mühendislik', yapanRolId: null, yapanRolAd: null, kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: 2,
   kontrolRolAd: 'Kalite', yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null, yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null,
-  kanitZorunlu: false, kabulSon: null, adimToplam: 0, adimYapilan: 0, surum: 4, ...ek,
+  kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null, riskNotu: null, adimToplam: 0, adimYapilan: 0, surum: 4, ...ek,
 });
 const IZIN = { ustlenebilir: false, baslayabilir: false, bitirebilir: false, onaylayabilir: true, geriCevirebilir: false };
 const satir = (ek: Partial<GorevlerimSatiri>): GorevlerimSatiri => ({
@@ -55,14 +55,14 @@ function sunucuKur(kullanici: Kullanici) {
     if (yontem === 'POST' && yol === '/projeler/gorevler/7/onayla') return json(200, ayrinti(gorev({ durum: 'bitti', onaylandi: true, surum: 5 })));
     if (yontem === 'POST' && yol === '/projeler/gorevler/7/iptal') return json(200, ayrinti(gorev({ durum: 'iptal', surum: 5 })));
     if (yontem === 'POST' && yol === '/projeler/gorevler/7/geri-gonder') return json(200, ayrinti(gorev({ durum: 'suruyor', surum: 5 })));
-    if (yontem === 'GET' && yol === '/projeler/sablonlar/liste') return json(200, { sablonlar: [] } satisfies SablonListesiCevabi);
+    if (yontem === 'GET' && yol === '/projeler/sablonlar/liste') return json(200, { sablonlar: [], apqpSatirlari: [] } satisfies SablonListesiCevabi);
     if (yontem === 'GET' && yol === '/projeler/sorumlu-secenekleri') return json(200, { kisiler: [{ id: 9, ad: 'Deneme Yapan' }, { id: 10, ad: 'Deneme Kaliteci' }] });
     if (yontem === 'GET' && yol === '/projeler/rol-secenekleri') return json(200, { roller: [{ id: 2, ad: 'Kalite', kisiler: [10] }] });
     if (yontem === 'GET' && yol === '/hazirlik-maddeleri') {
       const m = (kod: string, ad: string, acik: boolean) => ({ kod, ad, kisa: ad, sira: 10, acik, sistem: true, durduran: false, sahip: 'Deneme', isEmriDuzeyi: true, surum: 1 });
       return json(200, { yazabilir: false, maddeler: [m('cnc', 'CNC kurulumu', true), m('malzeme', 'Malzeme', true), m('cizim', 'Çizim revizyonu', false)] });
     }
-    if (yontem === 'POST' && yol === '/projeler/sablonlar') return json(200, { sablonlar: [] } satisfies SablonListesiCevabi);
+    if (yontem === 'POST' && yol === '/projeler/sablonlar') return json(200, { sablonlar: [], apqpSatirlari: [] } satisfies SablonListesiCevabi);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return cagrilar;

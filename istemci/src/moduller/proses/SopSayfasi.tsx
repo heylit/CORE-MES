@@ -1,16 +1,13 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import type { ParcaSopCevabi, SopKaynagi, SopOperasyonu } from '#paylasilan/sozlesme/proses-sop.ts';
-import { DurumKutusu, Dugme, Kart, MalzemeSecici, Rozet, Simge, type RozetTonu, type SeciliKayit } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, Kart, MalzemeSecici, Rozet, type RozetTonu, type SeciliKayit } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { adrestekiParca } from './yollar.ts';
 import './sop.css';
-
-// Talimat Reçete ve Rota'da da düzenlenir (3957-2); ürün adresle seçilir (3846 b).
-const talimatAdresi = (no: number): string => `/recete-rota/schema?urun=${String(no)}`;
 
 const KAYNAK: Record<SopKaynagi, string> = {
   varsayilan: 'Varsayılan SOP',
@@ -53,21 +50,37 @@ function Operasyon({ o, secili, sec }: { o: SopOperasyonu; secili: boolean; sec:
   );
 }
 
-function Ayrinti({ o, malzemeNo, geri }: { o: SopOperasyonu; malzemeNo: number; geri: () => void }) {
-  const duzenler = useYetki().herhangi('rota.talimat-yaz');
+// 4209 A: talimat yazabilen sağ paneli yerinde düzenlemeye geçirir. Düzenleyici rota tarafının bileşenidir ve sayfayı kaydeden Reçete
+// ve Rota verir (ADR 0006: Proses alt kattadır, üst kattakini ithal etmez). Reçete ve Rota'daki düzenleme de kalır (3957-2).
+// Düzenleme bitince SOP yeniden okunur: sürüm ve kaynak sunucudan gelir.
+export type TalimatYazici = (o: { malzemeNo: number; opNo: number; kapat: () => void }) => ReactNode;
+
+function Ayrinti({ o, malzemeNo, geri, yazici }: { o: SopOperasyonu; malzemeNo: number; geri: () => void; yazici: TalimatYazici | undefined }) {
+  const duzenler = useYetki().herhangi('rota.talimat-yaz') && yazici !== undefined;
+  const [duzenleniyor, duzenleniyorYaz] = useState(false);
+  const istemci = useQueryClient();
+  const bitti = () => { duzenleniyorYaz(false); void istemci.invalidateQueries({ queryKey: anahtarlar.sop(malzemeNo) }); };
   return (
     <section className="tc-sop-ayrinti" aria-label={`Op ${String(o.opNo)} talimatı`}>
       <Dugme simge="back" className="tc-sop-geri" onClick={geri}>Operasyonlar</Dugme>
       <div className="tc-sop-ayrinti-bas">
         <h3>Op {o.opNo} · {o.ad}</h3>
         <TalimatRozeti o={o} />
-        {o.taslak !== null && <Rozet ton="uyari" gorunum="cizgi">Taslak v{o.taslak.surum}</Rozet>}
-        {duzenler && (
-          <Link className="tc-dugme tc-dugme-birincil tc-dugme-normal tc-sop-duzenle" to={talimatAdresi(malzemeNo)}>
-            <Simge ad="edit" />{o.talimat === null ? 'Talimat yaz' : 'Talimatı düzenle'}
-          </Link>
+        {o.taslak !== null && <Rozet ton="uyari" gorunum="cizgi">{duzenleniyor ? `Taslak v${String(o.taslak.surum)} düzenleniyor` : `Taslak v${String(o.taslak.surum)}`}</Rozet>}
+        {duzenler && !duzenleniyor && (
+          <Dugme tur="birincil" simge="edit" className="tc-sop-duzenle" onClick={() => { duzenleniyorYaz(true); }}>
+            {o.talimat === null && o.taslak === null ? 'Talimat yaz' : 'Talimatı düzenle'}
+          </Dugme>
         )}
       </div>
+      {duzenleniyor && yazici !== undefined ? yazici({ malzemeNo, opNo: o.opNo, kapat: bitti }) : <TalimatOku o={o} />}
+    </section>
+  );
+}
+
+function TalimatOku({ o }: { o: SopOperasyonu }) {
+  return (
+    <>
       <p className="tc-sop-kunye">{o.operasyonTipi.ad} · {kaynakMetni(o)}</p>
       {o.kaynak === 'sablon' && <p className="tc-sop-not">Bu operasyonun kendi talimatı yok; emre varsayılan SOP'un adımları kopyalanır.</p>}
       {o.adimlar.length === 0
@@ -92,11 +105,11 @@ function Ayrinti({ o, malzemeNo, geri }: { o: SopOperasyonu; malzemeNo: number; 
             })}
           </ol>
         )}
-    </section>
+    </>
   );
 }
 
-function Sop({ veri, op, opSec }: { veri: ParcaSopCevabi; op: number | null; opSec: (op: number | null) => void }) {
+function Sop({ veri, op, opSec, yazici }: { veri: ParcaSopCevabi; op: number | null; opSec: (op: number | null) => void; yazici: TalimatYazici | undefined }) {
   if (veri.rota === null) return <DurumKutusu durum="bos" mesaj="Parçanın yürürlükte rotası yok; SOP rotanın operasyonlarından kurulur." />;
   const secili = veri.operasyonlar.find((o) => o.opNo === op) ?? veri.operasyonlar[0];
   if (secili === undefined) return <DurumKutusu durum="bos" mesaj="Yürürlükteki rotada operasyon yok." />;
@@ -112,7 +125,7 @@ function Sop({ veri, op, opSec }: { veri: ParcaSopCevabi; op: number | null; opS
         <ul className="tc-sop-liste" aria-label="Operasyonlar">
           {veri.operasyonlar.map((o) => <Operasyon key={o.opNo} o={o} secili={o.opNo === secili.opNo} sec={() => { opSec(o.opNo); }} />)}
         </ul>
-        <Ayrinti o={secili} malzemeNo={veri.malzeme.no} geri={() => { opSec(null); }} />
+        <Ayrinti key={secili.opNo} o={secili} malzemeNo={veri.malzeme.no} geri={() => { opSec(null); }} yazici={yazici} />
       </div>
     </>
   );
@@ -120,7 +133,7 @@ function Sop({ veri, op, opSec }: { veri: ParcaSopCevabi; op: number | null; opS
 
 // Parça SOP'si (3957 1 b): solda yürürlükteki rotanın operasyonları, sağda seçili operasyonun operatöre gidecek talimat adımları.
 // Telefonda önce liste; operasyona dokununca talimat açılır, "Operasyonlar" listeye döner. Seçim adreste durur (?malzemeNo=&op=).
-export function SopSayfasi() {
+export function SopSayfasi({ talimatYazici }: { talimatYazici?: TalimatYazici }) {
   const [arama, aramaYaz] = useSearchParams();
   const no = adrestekiParca(arama.get('malzemeNo'));
   const op = adrestekiParca(arama.get('op'));
@@ -150,7 +163,7 @@ export function SopSayfasi() {
         {no === null ? <DurumKutusu durum="bos" mesaj="SOP'yi görmek için parça seçin." />
           : sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
           : sorgu.isError ? <DurumKutusu durum="hata" hata={sorgu.error} yenile={() => { void sorgu.refetch(); }} />
-          : <Sop veri={sorgu.data} op={op} opSec={opSec} />}
+          : <Sop veri={sorgu.data} op={op} opSec={opSec} yazici={talimatYazici} />}
       </div>
     </Kart>
   );

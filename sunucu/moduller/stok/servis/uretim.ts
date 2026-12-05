@@ -13,6 +13,7 @@ import type {
 } from '#paylasilan/sozlesme/stok.ts';
 import type { StatulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { istasyonGetir, istasyondakiKisiler, kisininIzinliIsMerkezleri } from '../../istasyonlar/disari.ts';
+import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import { bildirimGonder, bildirimKapat } from '../../bildirim/disari.ts';
 import { kisiAdlari, kisilerinIslemleri, rollerdekiKisiler, rollerVeBayraklari } from '../../kisiler/disari.ts';
 import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
@@ -24,7 +25,7 @@ import {
   binde, bindenMetin, cikisOnerisi, stoklanirMi, partiSec, ihtiyacToplami, kalanSarf, tamamlamaEngeli, ISTEK_GECIS_KAYNAKLARI, istekGecisEngeli, istekAcilisDurumu, sayimArtisPlani, sayimAzalisPlani,
   istekliTeslimEngeli, istekListeEngeli, teslimAlimMiktariEngeli, istenenFazlaNotu, teslimAlmaEngeli, teslimKapanisEngeli, kaynaklardanAl, uretimAdimPlani, dalliAdimPlani, birikimliMiktar,
   kalanAdimAdedi, tasimaKaynagi, type TasimaKaynagi, gelenOrani, oranliAdet, type GelenOrani, type ReceteGirdisi, type UretimAdimPlani, baslatmaEksikleri, adimKalanIhtiyaci, tasinanMahsubu, adetMiktari, type BaslatmaEksigi,
-  rezerveSiniri, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, KARTSIZ_ALMA, KARTSIZ_TESLIM, baslatmaKartiEngeli,
+  rezerveSiniri, enKotuKalite, girdiSec, eksikGirdiEngeli, gkkBekleyenDonusEngeli, geriCevirmeKaliteleri, teslimBolmesi, elleSarfMahsubu, araCevirmeMahsubu, sarfKapanisEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, KARTSIZ_ALMA, KARTSIZ_TESLIM, baslatmaKartiEngeli, baslatmaEksikUyarisi,
   sahipsizStatuluHesapla, refakatEtiketi,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
@@ -288,6 +289,8 @@ async function eksikIstekleriAc(
   const eksikler = await baslatmaGirdiEksikleri(db, emir.id, isEmriId, istasyonId, emir.adet);
   const kartlar = await malzemeOzetleri(db, eksikler.map((e) => e.malzemeId));
   const istasyonKonumu = await sorgular.istasyonKonumu(db, istasyonId);
+  // 4213 B10: Çalışma kurallarında otomatik istek kapalıysa eksik yalnız döner, istek açılmaz (açık istek varsa gösterilir).
+  const otomatik = eksikler.length > 0 && (await sistemAyariOku(db, 'uretim-emirleri.terminal-otomatik-malzeme-istegi')) !== false;
   const sonuc: UretimHazirligiCevabi['eksikler'] = [];
   for (const e of eksikler) {
     const yerler = await girdiYerleri(db, e.malzemeId, istasyonKonumu, emir.id);
@@ -295,7 +298,7 @@ async function eksikIstekleriAc(
     const onceki = await sorgular.istekleriKoktan(db, kok);
     let istek = onceki.find((x) => ISTEK_GECIS_KAYNAKLARI.teslim.includes(x.durum)) ?? null;
     // Önceki istek kapandı (teslim, iptal) ama girdi hâlâ eksik: adım bitene kadar yeni istek açılır.
-    if (istek === null) {
+    if (istek === null && otomatik) {
       const kaynakKimligi = `${kok}${onceki.length + 1}`;
       const miktar = bindenMetin(e.istenecek);
       const yerMetni = yerler.length === 0 ? 'stokta yok' : yerler.slice(0, 3).map((y) => `${y.konum} (${y.miktar})`).join(', ');
@@ -487,7 +490,8 @@ baslatmaDenetle(async (db, o) => {
   const eksikler = await eksikIstekleriAc(db, o.kisiId, emir, o.isEmriId, o.istasyonId, 'Malzeme eksikken üretim başladı');
   if (eksikler.length === 0) return null;
   const adlar = eksikler.map((e) => `${e.kod ?? e.ad ?? `#${e.malzemeId}`}${e.istek === null ? '' : ` (istek ${e.istek.no})`}`);
-  return { uyari: `Malzeme eksik: ${adlar.join(', ')}. İş başladı; malzeme istasyona gelmeden sayım yazılmaz.` };
+  const kapali = (await sistemAyariOku(db, 'uretim-emirleri.terminal-otomatik-malzeme-istegi')) === false;
+  return { uyari: baslatmaEksikUyarisi(adlar, kapali && eksikler.some((e) => e.istek === null)) };
 });
 
 // 3337-2 a: kartla ya da gerekçeyle ilk başlatma iz bırakır (kart listesinde "Sahada" ve "Gerekçeli"). Kart birleştiyse etkin kartı sayılır.

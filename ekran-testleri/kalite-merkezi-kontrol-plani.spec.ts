@@ -43,7 +43,7 @@ async function sahte(page: Page, pfmea: unknown = { pfmea: null, bagli: false },
   await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: PDF, contentType: 'application/pdf' }));
 }
 
-// 4061 d: tablolar resmin altındaki çalışma alanının sekmeleridir (üç genişlikte aynı yol).
+// 4207 C: tablolar Tablo kipindeki çalışma alanının sekmeleridir (üç genişlikte aynı yol; sayfa kip=tablo ile açılır).
 async function isSekmesi(page: Page, ad: string): Promise<Locator> {
   const alan = page.getByRole('region', { name: 'Çalışma alanı' });
   await alan.getByRole('tab', { name: ad, exact: true }).click();
@@ -56,7 +56,7 @@ test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
   test('kontrol planı açılır: aşama, sütunlar, tepki planı; yatay taşma yok; düzenleme penceresi kaydetmeden kapanır', async ({ page, ag, ac }, bilgi) => {
     await sahte(page);
-    await ac('/kalite-merkezi/resimler?parca=900001');
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
     const p = await isSekmesi(page, 'Kontrol planı');
     await expect(p.getByText(/Aşama: Ön seri/)).toBeVisible();
     await expect(p.getByText('ORN- tezgâhı durdur, son 50 parçayı ayır, kaliteye haber ver').first()).toBeVisible();
@@ -90,7 +90,7 @@ test.describe('yönetici', () => {
 
   test('3970 a: PFMEA bağlı plan: yöntem ve zincir sütunu, proses satırı, eksik satırı; proses satırı düzenlemesi taşmaz', async ({ page, ag, ac }, bilgi) => {
     await sahte(page, PFMEA, { ...PARCA, resimler: [{ ...RESIM, prosesKarakteristikleri: PROSES }] });
-    await ac('/kalite-merkezi/resimler?parca=900001');
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
     const p = await isSekmesi(page, 'Kontrol planı');
     await expect(p.getByText(/PFMEA Rev 2 ile bağlı · 1 eksik/)).toBeVisible();
     await expect(p.getByText('Önleme: ORN- takım ömrü sayacı · Tespit: ORN- ilk parça ölçümü').first()).toBeVisible();

@@ -87,6 +87,8 @@
 
 /* 4152 E: kartın alt satırı işin durumu, rota noktaları, emir ve operasyon; satır boyu değişmez. Ekrandaki emrin öteki adımları kesikli çerçeveli. */
 .tc-ay1-bp-is-alt { display: flex; align-items: center; gap: var(--b-2); min-width: 0; white-space: nowrap; }
+/* 4212: eksikle işareti daralmaz; önce emir ve operasyon yazısı kısalır. */
+.tc-ay1-bp-is-alt > .tc-ay1-cip { flex: none; }
 .tc-ay1-bp-is-alt > small { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-ay1-bp-is-durum {
   --c: var(--idle);
