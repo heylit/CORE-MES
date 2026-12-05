@@ -2762,6 +2762,8 @@ test('Kokpit Gantt: kayınca çubuk işaretleri ad sütununun altında kalır, e
   const tahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
   const isaret = tahta.locator('[data-gelen-is]').first();
   await expect(isaret).toBeVisible();
+  // Plan sırası listesi tahtanın üstündedir; tekerlek ve elementFromPoint yalnız görünen alanda çalışır, tahta görünüme alınır.
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   // İşaretin ortası ad sütununun sağ kenarının biraz soluna gelecek kadar kaydırılır; o noktada en üstte ad sütunu vardır.
   const ust = await tahta.evaluate((k, id) => {
     const el = k.querySelector<HTMLElement>(`[data-gelen-is="${id}"]`), bas = k.querySelector<HTMLElement>('.tc-pyq-satir:not(.tc-pyq-eksen) > .tc-pyq-bas');
@@ -2945,6 +2947,8 @@ test('Kokpit 3551 E: sipariş, emir ve adım kademeleri; aralık görünüme sı
   const tahta = bolum.locator('.tc-pyq-tahta');
   await expect(yol.locator('[aria-current="page"]')).toHaveText('Tüm plan');
   // Ay: Ctrl+tekerlekle uzaklaşılır (sade düzende ölçek düğmesi yok).
+  // Plan sırası listesi tahtanın üstündedir; tekerlek ve elementFromPoint yalnız görünen alanda çalışır, tahta görünüme alınır.
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   const k = await tahta.boundingBox();
   if (!k) throw new Error('tahta yok');
   await page.mouse.move(k.x + k.width * 0.7, k.y + 60);
@@ -3037,6 +3041,8 @@ test('Kokpit 3570: sol tablo kesilmeden okunur (büyük yazıda da); emir kademe
   await tasma();
   await cek('1-tablo');
   // Ay'a uzaklaş, siparişe in: Hafta'da emir satırları tek satır boyunda (adımların şerit sayısıyla uzamaz).
+  // Plan sırası listesi tahtanın üstündedir; tekerlek ve elementFromPoint yalnız görünen alanda çalışır, tahta görünüme alınır.
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   const k = await tahta.boundingBox();
   if (!k) throw new Error('tahta yok');
   await page.mouse.move(k.x + k.width * 0.7, k.y + 60);
