@@ -318,7 +318,7 @@ describe('PPAP dosyası (akış)', () => {
   });
 
   // 4206 D1a: öğe ayrıntısında o adımın gerçek verisi; yalnız dosyanın resmine ait kayıtlar gelir.
-  test('PPAP-14 öğe içeriği: 1 balon listesi (sınıfıyla), 8 MSA çalışmaları, 14 numuneler (emir no); başka resmin kaydı gelmez; öteki öğe yok; okur okur, oturumsuz 401, yok dosya 404', async () => {
+  test('PPAP-14 öğe içeriği: 1 balon listesi (sınıfıyla), 8 MSA çalışmaları, 14 numuneler (emir no); başka resmin kaydı gelmez; öteki öğe yok; okur okur, oku izni olmayan 403, oturumsuz 401, yok dosya 404', async () => {
     const resimId = await resimAc('PPAP icerik resmi', 2);
     const baska = await resimAc('PPAP baska resim', 1);
     const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
@@ -363,6 +363,10 @@ describe('PPAP dosyası (akış)', () => {
     }
     assert.deepEqual(await icerik(3), { tur: 'yok' });
     assert.equal((await oku(null, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/1/icerik`)).statusCode, 401);
+    // kalite-merkezi.oku taşımayan rol (yalnız sayfa izni) içeriği okuyamaz.
+    await ozelRol('ppap_okumasiz', ['sayfa.kalite-merkezi']);
+    const okumasiz = await girisYap('ppap-okumasiz', 'ppap_okumasiz');
+    for (const n of [1, 8, 14]) assert.equal((await oku(okumasiz, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/${String(n)}/icerik`)).statusCode, 403, `öğe ${String(n)}`);
     assert.equal((await oku(okur, '/kalite-merkezi/ppap/999999/ogeler/1/icerik')).statusCode, 404);
     assert.equal((await oku(okur, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/19/icerik`)).statusCode, 400);
   });
