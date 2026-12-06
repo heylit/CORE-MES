@@ -16,8 +16,11 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleIlkParcaCozucusu, emirBaslat, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON, ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI } from './elle-hareket-kurallar.ts';
-import { KAPSAM_DISI, KAYIT_ANI_ESKI } from './kurallar.ts';
+import {
+  DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON,
+  ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI,
+} from './elle-hareket-kurallar.ts';
+import { KAPANIS_KILITLI, KAPSAM_DISI, KAYIT_ANI_ESKI } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -118,6 +121,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     await kisiEkle('planlama', 'planlama_proje');
     await kisiEkle('operator', 'operator');
     await kisiEkle('kapsamli', 'planlama_proje');
+    await kisiEkle('uretimmuduru', 'uretim_muduru');
     firma = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('GG-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
@@ -298,5 +302,103 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const a1 = (await ayrinti(id)).isEmirleri[0]!.id;
     assert.equal((await gir(id, govde(a1))).durum, 200);
     await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_elle_hareket SET saglam_adet = 1 WHERE uretim_emri_id = $1', [id]));
+  });
+
+  // 4248 E1b: satırdaki Düzelt (sayım satırı, yeni adet, zorunlu neden).
+  type Sayim = { id: number; tur: string; adet: number; duzeltme: boolean; kaynak: string | null; kisi: number; neden: number | null };
+  const sayimlar = (isEmriId: number): Promise<Sayim[]> => o().sahip.sorgu<Sayim>(
+    'SELECT id, tur, adet, duzeltme, kaynak, kisi_id AS kisi, hurda_nedeni_id AS neden FROM uretim_sayimi WHERE is_emri_id = $1 ORDER BY id', [isEmriId]);
+  const duzelt = (id: number, g: unknown, ad = 'planlama') =>
+    istek<{ hareketId?: number; mesaj?: string; alan?: string }>(ad, 'POST', `/adimli-emirler/${id}/elle-duzeltme`, g);
+  const saglamAdedi = async (id: number, isEmriId: number): Promise<number | null> =>
+    (await ayrinti(id)).isEmirleri.find((a) => a.id === isEmriId)?.saglamAdet ?? null;
+  const kopya = async (sayimId: number, adet: number, duzeltme: boolean, kaynak: string): Promise<number> => (await o().sahip.tek<{ id: number }>(
+    `INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id, kaynak)
+     SELECT emir_id, kisi_id, istasyon_id, 'saglam', $2, $3, now(), is_emri_id, $4 FROM uretim_sayimi WHERE id = $1 RETURNING id`,
+    [sayimId, adet, duzeltme, kaynak]))!.id;
+  const elleAdimi = async (adet = 100) => {
+    const { id } = await emirAc();
+    const [a1, a2] = (await ayrinti(id)).isEmirleri;
+    assert.equal((await gir(id, govde(a1!.id, { saglam: adet }))).durum, 200);
+    const satirlar = await sayimlar(a1!.id);
+    return { id, a1: a1!.id, a2: a2!.id, saglam: satirlar.find((x) => x.tur === 'saglam')!, hurda: satirlar.find((x) => x.tur === 'hurda')! };
+  };
+
+  test('düzelt: sağlam satırı yeni adetle; fark düzeltme sayımı, bitmiş adımın sağlamı, ikinci düzeltme etkin adetten; defter', async () => {
+    const { id, a1, saglam } = await elleAdimi();
+    const r = await duzelt(id, { sayimId: saglam.id, adet: 90, hurdaNedeniId: null, neden: 'ORN- sayım hatası' });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.equal(await saglamAdedi(id, a1), 90);
+    const op = kim('operator').id;
+    assert.deepEqual((await sayimlar(a1)).filter((x) => x.duzeltme).map(({ tur, adet, kaynak, kisi }) => ({ tur, adet, kaynak, kisi })),
+      [{ tur: 'saglam', adet: -10, kaynak: 'elle', kisi: op }], 'fark operatörün düzeltme sayımıdır');
+    assert.equal((await duzelt(id, { sayimId: saglam.id, adet: 95, hurdaNedeniId: null, neden: 'ORN- yeniden sayıldı' })).durum, 200);
+    assert.equal(await saglamAdedi(id, a1), 95, 'ikinci düzeltme ilkinin adedinden farkı yazar');
+    assert.deepEqual((await sayimlar(a1)).filter((x) => x.id > saglam.id).map((x) => [x.adet, x.duzeltme]), [[-10, true], [5, false]], 'artı fark olağan sayımdır');
+    const d = await o().sahip.sorgu<{ tur: string; sayim: number | null; saglam: number; neden: string; giren: number }>(
+      `SELECT tur, duzeltilen_sayim_id AS sayim, saglam_adet AS saglam, neden, giren_id AS giren FROM uretim_emirleri_elle_hareket
+        WHERE uretim_emri_id = $1 AND tur = 'duzeltme' ORDER BY id`, [id]);
+    assert.deepEqual(d, [
+      { tur: 'duzeltme', sayim: saglam.id, saglam: 90, neden: 'ORN- sayım hatası', giren: kim('planlama').id },
+      { tur: 'duzeltme', sayim: saglam.id, saglam: 95, neden: 'ORN- yeniden sayıldı', giren: kim('planlama').id },
+    ]);
+    const tekrar = await duzelt(id, { sayimId: saglam.id, adet: 95, hurdaNedeniId: null, neden: 'ORN- aynı' });
+    assert.deepEqual([tekrar.durum, tekrar.govde.mesaj], [400, DUZELT_DEGISIKLIK_YOK]);
+    const nedensiz = await duzelt(id, { sayimId: saglam.id, adet: 94, hurdaNedeniId: null, neden: '  ' });
+    assert.equal(nedensiz.durum, 400, 'düzeltme nedeni zorunlu');
+  });
+
+  test('düzelt: hurda nedeni değişirse etkin nedenle eksi, yeni nedenle artı iki satır; neden aynıysa tek fark', async () => {
+    const { id, a1, hurda } = await elleAdimi();
+    const yeni = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('GG-CPK', 'Deneme çapak', 902) RETURNING id"))!.id;
+    const r = await duzelt(id, { sayimId: hurda.id, adet: 3, hurdaNedeniId: yeni, neden: 'ORN- neden yanlış' });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    const sonraki = (await sayimlar(a1)).filter((x) => x.id > hurda.id && x.tur === 'hurda');
+    assert.deepEqual(sonraki.map(({ adet, neden }) => ({ adet, neden })), [{ adet: -2, neden: nedenId }, { adet: 3, neden: yeni }]);
+    assert.equal((await duzelt(id, { sayimId: hurda.id, adet: 1, hurdaNedeniId: null, neden: 'ORN- bir tane' })).durum, 200);
+    const son = (await sayimlar(a1)).filter((x) => x.tur === 'hurda').at(-1);
+    assert.deepEqual([son?.adet, son?.neden], [-2, yeni], 'neden verilmezse etkin neden (son düzeltmeninki) kalır');
+  });
+
+  test('düzelt yetkisi: üretim ekleme yoksa 403; terminal sayımı sayım düzeltme ister (planlama 403, üretim müdürü yazar)', async () => {
+    const { id, saglam } = await elleAdimi();
+    const red = await duzelt(id, { sayimId: saglam.id, adet: 90, hurdaNedeniId: null, neden: 'ORN-' }, 'operator');
+    assert.equal(red.durum, 403);
+    const terminal = await kopya(saglam.id, 4, false, 'terminal');
+    const t1 = await duzelt(id, { sayimId: terminal, adet: 3, hurdaNedeniId: null, neden: 'ORN-' });
+    assert.deepEqual([t1.durum, t1.govde.mesaj], [403, DUZELT_YETKI]);
+    const t2 = await duzelt(id, { sayimId: terminal, adet: 3, hurdaNedeniId: null, neden: 'ORN- müdür' }, 'uretimmuduru');
+    assert.equal(t2.durum, 200, JSON.stringify(t2.govde));
+    const bilgi = await istek<{ adet: number; engel: string | null }>('planlama', 'GET', `/adimli-emirler/elle-duzeltme/${String(terminal)}`);
+    assert.deepEqual([bilgi.durum, bilgi.govde.adet, bilgi.govde.engel], [200, 3, DUZELT_YETKI], 'bilgi etkin adedi ve engeli söyler');
+  });
+
+  test('düzelt reddi: geçmiş giriş ve düzeltme satırı, kapanışı tamam emir, sonraki adımın işlediği, eksiye inen; hiçbiri adımı değiştirmez', async () => {
+    const { id, a1, a2, saglam } = await elleAdimi();
+    // Sonraki adımın girişi önce: elle girişin saati emrin son olayından sonra olmalı (eklenen satırlar şimdiki anla yazılır).
+    assert.equal((await gir(id, govde(a2, { baslangic: once(8), bitis: once(7), saglam: 98, hurda: 2 }))).durum, 200);
+    const ekle = (adet: number, duzeltme: boolean, kaynak: string) => kopya(saglam.id, adet, duzeltme, kaynak);
+    const gecmis = await duzelt(id, { sayimId: await ekle(1, false, 'gecmis'), adet: 0, hurdaNedeniId: null, neden: 'ORN-' });
+    assert.deepEqual([gecmis.durum, gecmis.govde.mesaj], [409, DUZELT_GECMIS]);
+    const dz = await duzelt(id, { sayimId: await ekle(-1, true, 'elle'), adet: 0, hurdaNedeniId: null, neden: 'ORN-' });
+    assert.deepEqual([dz.durum, dz.govde.mesaj], [409, DUZELT_DUZELTME]);
+    const oncesi = await saglamAdedi(id, a1);
+    // Sonraki adım 100 parça işledi (98 sağlam, 2 hurda): önceki adım 90'a inemez.
+    const sonraki = await duzelt(id, { sayimId: saglam.id, adet: 90, hurdaNedeniId: null, neden: 'ORN-' });
+    assert.deepEqual([sonraki.durum, sonraki.govde.mesaj], [409, DUZELT_SONRAKI]);
+    assert.equal(await saglamAdedi(id, a1), oncesi);
+    // Adım toplamı eksiye inemez: başka bir eksi düzeltme varken asıl satır sıfıra inerse.
+    const eksiAdim = await elleAdimi(5);
+    await kopya(eksiAdim.saglam.id, 1, false, 'terminal');
+    await kopya(eksiAdim.saglam.id, -6, true, 'terminal');
+    const eksi = await duzelt(eksiAdim.id, { sayimId: eksiAdim.saglam.id, adet: 0, hurdaNedeniId: null, neden: 'ORN-' });
+    assert.deepEqual([eksi.durum, eksi.govde.mesaj], [409, DUZELT_EKSI]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_kapanis (uretim_emri_id, durum, eski, tamamlanma) VALUES ($1, 'tamam', true, now())
+       ON CONFLICT (uretim_emri_id) DO UPDATE SET durum = 'tamam', eski = true, tamamlanma = now()`, [id]);
+    const kapanis = await duzelt(id, { sayimId: saglam.id, adet: 99, hurdaNedeniId: null, neden: 'ORN-' });
+    assert.deepEqual([kapanis.durum, kapanis.govde.mesaj], [409, KAPANIS_KILITLI]);
+    const defter = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emirleri_elle_hareket WHERE uretim_emri_id = ANY($1::int[]) AND tur = 'duzeltme'", [[id, eksiAdim.id]]);
+    assert.equal(defter?.n, 0);
   });
 });

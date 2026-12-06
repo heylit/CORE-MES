@@ -40,3 +40,44 @@ export function elleAdimIhlali(a: { durum: 'bekliyor' | 'calisiyor' | 'tamam'; f
   if (a.durum === 'tamam') return ELLE_BITMIS_ADIM;
   return null;
 }
+
+// E1b: satırdaki Düzelt. Yalnız terminal ya da elle yazılmış sağlam/hurda sayımı düzeltilir; başka yolun kendi geri alması vardır
+// (SmartES kendi kaydında, Kalite Merkezi kararında, Geçmiş giriş Geri al'da: düzeltmeden sonra Geri al eski adedi ters yazardı).
+export const DUZELT_SAYIM_YOK = 'Düzeltilecek sayım bulunamadı.';
+export const DUZELT_TUR = 'Yalnız sağlam ve hurda sayımı düzeltilir.';
+export const DUZELT_DUZELTME = 'Düzeltme ve kalite kararı satırı düzeltilmez; asıl sayım satırını düzeltin.';
+export const DUZELT_KALITE = 'Hatalı parça kararıyla yazılan sayım Kalite Merkezi\'nde düzeltilir.';
+export const DUZELT_SMARTES = 'SmartES sayımı SmartES üzerinden düzeltilir.';
+export const DUZELT_GECMIS = 'Geçmiş girişle yazılan sayım, Geçmiş girişin Geri al\'ıyla düzeltilir.';
+export const DUZELT_KAYNAKSIZ = 'Kaynağı ya da adımı bilinmeyen eski sayım burada düzeltilmez.';
+export const DUZELT_EMIR = 'İptal edilmiş ya da arşivdeki emrin sayımı düzeltilmez.';
+export const DUZELT_YETKI = 'Terminal sayımını düzeltmek için sayım düzeltme yetkisi gerekir.';
+export const DUZELT_DEGISIKLIK_YOK = 'Adet ve hurda nedeni aynı; değişiklik yok.';
+export const DUZELT_SONRAKI = 'Sonraki adım bu adetten fazlasını işledi; önce onu düzeltin.';
+export const DUZELT_EKSI = 'Adımın toplamı eksiye inemez.';
+
+export interface DuzeltilecekSayimOzeti {
+  tur: string; duzeltme: boolean; kaynak: string | null; kaliteAdimi: boolean; isEmriId: number | null;
+}
+
+export function elleDuzeltmeIhlali(s: DuzeltilecekSayimOzeti, emir: { durum: string; arsiv: boolean }): string | null {
+  if (s.tur !== 'saglam' && s.tur !== 'hurda') return DUZELT_TUR;
+  if (s.duzeltme) return DUZELT_DUZELTME;
+  if (s.kaliteAdimi) return DUZELT_KALITE;
+  if (s.kaynak === 'smartes') return DUZELT_SMARTES;
+  if (s.kaynak === 'gecmis') return DUZELT_GECMIS;
+  if ((s.kaynak !== 'terminal' && s.kaynak !== 'elle') || s.isEmriId === null) return DUZELT_KAYNAKSIZ;
+  if (emir.durum === 'iptal' || emir.arsiv) return DUZELT_EMIR;
+  return null;
+}
+
+// Elle yazılan sayımı üretim ekleyen düzeltir; terminal sayımı bugün olduğu gibi sayım düzeltme yetkisi ister (yetki genişlemez).
+export function elleDuzeltmeYetkiIhlali(kaynak: string | null, sayimDuzeltebilir: boolean): string | null {
+  return kaynak === 'terminal' && !sayimDuzeltebilir ? DUZELT_YETKI : null;
+}
+
+// Sonraki adımın işlediği girenini aşmamalı: düzeltmeden önce de aşan adım (eski veri) düzeltmeyle daha çok aşmadıkça engel değildir.
+export function sonrakiAsimIhlali(once: ReadonlyMap<number, number>, sonra: ReadonlyMap<number, number>): string | null {
+  for (const [id, asim] of sonra) if (asim > (once.get(id) ?? 0)) return DUZELT_SONRAKI;
+  return null;
+}

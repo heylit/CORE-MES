@@ -1,16 +1,22 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
+import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { ElleHareketGirdisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
+import type { ElleDuzeltmeBilgisi, ElleDuzeltmeGirdisi, ElleHareketGirdisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyondakiMakineler } from '../istasyonlar/disari.ts';
 import { kisiSecenekleri } from '../kisiler/disari.ts';
-import { ELLE_OPERATOR, elleAdetIhlali, elleAdimIhlali, elleZamanIhlali } from './elle-hareket-kurallar.ts';
-import { EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK } from './kurallar.ts';
-import { adimliListe } from './is-emri-servis.ts';
+import {
+  DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_SAYIM_YOK, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali, elleAdimIhlali, elleDuzeltmeIhlali,
+  elleDuzeltmeYetkiIhlali, elleZamanIhlali, sonrakiAsimIhlali,
+} from './elle-hareket-kurallar.ts';
+import { adimTuketimi, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI } from './kurallar.ts';
+import { adimaGiren, adimliListe } from './is-emri-servis.ts';
+import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import * as servis from './servis.ts';
 import * as s from './sorgular.ts';
-import { hareketEkle } from './sorgular/elle-hareket/sorgular.ts';
+import { duzeltilecekSayim, hareketEkle, sayimSonDuzeltmesi, type DuzeltilecekSayim } from './sorgular/elle-hareket/sorgular.ts';
+import type { IsEmriSatiri } from './sorgular.ts';
 
 // 4248 E1 (madde 4 a): web'den saatle üretim girişi. Terminal komutlarından geçer: adım operatörle başlangıç anında başlar, bitiş anında
 // hurda ve sağlam sayılır, adım biter. Süre, OEE, stok, sonraki adıma geçiş ve son adımın emri bitirmesi olağan yoldandır; sayım
@@ -82,4 +88,97 @@ export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenek
   const operatorler = (await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad }));
   const hurdaNedenleri = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).map((n) => ({ id: n.id, ad: n.ad }));
   return { emirler, operatorler, hurdaNedenleri };
+}
+
+// E1b: satırdaki Düzelt. Düzeltilen sayım satırıdır; fark, satırın kişisi, istasyonu, makinesi ve refakat partisiyle düzeltme sayımı
+// olarak yazılır (sayım silinmez). Bitmiş adımda kapanış adedi kalite kararı sonrası yolla (bitmisSaglamaEkle) güncellenir; stok olayı
+// fark kadardır. Hurda nedeni değişirse eski nedenle eksi, yeni nedenle artı iki satır yazılır. Sonraki adım yeni girenden fazlasını
+// işlemişse ya da adım toplamı eksiye inerse düzeltme geri alınır (yazıp denetler; işlem bütün olarak düşer).
+async function duzeltmeBaglami(db: Db, kullanici: Kullanici, sayimId: number, kilit: boolean) {
+  const sayim = await duzeltilecekSayim(db, sayimId);
+  if (sayim === null) throw bulunamadi(DUZELT_SAYIM_YOK);
+  const e = await s.ustEmirBul(db, sayim.emirId, kilit);
+  if (e === null) throw bulunamadi(EMIR_YOK);
+  const kapanis = await s.kapanisBul(db, sayim.emirId);
+  const engel = elleDuzeltmeIhlali(sayim, e) ?? (kapanis?.durum === 'tamam' ? KAPANIS_KILITLI : null);
+  const yetki = elleDuzeltmeYetkiIhlali(sayim.kaynak, islemVarMi(kullanici, 'uretim-emirleri.sayim-duzelt'));
+  const son = await sayimSonDuzeltmesi(db, sayim.id);
+  const etkin = son ?? { adet: sayim.adet, hurdaNedeniId: sayim.hurdaNedeniId };
+  return { sayim, engel, yetki, etkin };
+}
+
+export async function elleDuzeltmeBilgisi(db: Db, kullanici: Kullanici, sayimId: number): Promise<ElleDuzeltmeBilgisi> {
+  const { sayim, engel, yetki, etkin } = await duzeltmeBaglami(db, kullanici, sayimId, false);
+  const hurdaNedenleri = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).map((n) => ({ id: n.id, ad: n.ad }));
+  return {
+    sayimId: sayim.id, emirId: sayim.emirId, tur: sayim.tur === 'hurda' ? 'hurda' : 'saglam', adet: etkin.adet, hurdaNedeniId: etkin.hurdaNedeniId,
+    engel: engel ?? yetki, hurdaNedenleri,
+  };
+}
+
+// Adım başına sonraki adımların girenini aşan işlenmiş adet (aşmıyorsa 0); girensiz (ilk, bağımsız) adım yok sayılır.
+async function girenAsimlari(db: Db, emirId: number, hepsi: readonly IsEmriSatiri[]): Promise<Map<number, number>> {
+  const sayac = new Map((await s.adimSayaclariGetir(db, hepsi.map((a) => a.id))).map((x) => [x.isEmriId, x]));
+  const asim = new Map<number, number>();
+  for (const a of hepsi) {
+    const giren = await adimaGiren(db, emirId, hepsi, a);
+    if (giren !== null) asim.set(a.id, Math.max(0, adimTuketimi(sayac.get(a.id)) - giren));
+  }
+  return asim;
+}
+
+async function duzeltmeYaz(db: Db, sayim: DuzeltilecekSayim, tur: 'saglam' | 'hurda', adet: number, hurdaNedeniId: number | null, an: string): Promise<string | null> {
+  const isEmriId = sayim.isEmriId;
+  await s.sayimEkle(db, {
+    // Terminaldeki gibi yalnız eksi fark düzeltme satırıdır (hurdada şema kuralı: düzeltme = eksi); artı fark olağan sayım gibi durur.
+    emirId: sayim.emirId, kisiId: sayim.kisiId, istasyonId: sayim.istasyonId, tur, adet, hurdaNedeniId, duzeltme: adet < 0, an,
+    refakatPartisiId: sayim.refakatPartisiId, isEmriId, makineId: sayim.makineId, kaynak: 'elle',
+  });
+  const olay = { uretimEmriId: sayim.emirId, isEmriId, istasyonId: sayim.istasyonId, kisiId: sayim.kisiId, refakatPartisiId: sayim.refakatPartisiId };
+  if (tur === 'hurda') return hurdaNedeniId === null ? null : hurdaSayimiBildir(db, { ...olay, hurdaNedeniId, fark: adet });
+  await s.bitmisSaglamaEkle(db, sayim.emirId, isEmriId, adet);
+  // Düzeltilebilen sağlam satır kalite kararsız olağan sayımdır (karar ve hatalı parça satırı kapsam dışı): stokta serbest yazılmıştı.
+  return saglamSayimiBildir(db, { ...olay, fark: adet, kaliteDurumu: 'serbest' });
+}
+
+export async function elleDuzelt(db: Db, kullanici: Kullanici, id: number, g: ElleDuzeltmeGirdisi): Promise<{ hareketId: number; uyari: string | null }> {
+  const { sayim, engel, yetki, etkin } = await duzeltmeBaglami(db, kullanici, g.sayimId, true);
+  if (sayim.emirId !== id) throw bulunamadi(DUZELT_SAYIM_YOK);
+  if (yetki !== null) throw yetkiYok(yetki);
+  if (engel !== null) throw cakisma(engel);
+  const isEmriId = sayim.isEmriId;
+  if (isEmriId === null) throw cakisma(DUZELT_KAYNAKSIZ);
+  await servis.kapsaminda(db, kullanici.id, sayim.istasyonId);
+  const tur = sayim.tur === 'hurda' ? 'hurda' : 'saglam';
+  const yeniNeden = tur === 'hurda' && g.adet > 0 ? (g.hurdaNedeniId ?? etkin.hurdaNedeniId) : null;
+  if (tur === 'hurda' && g.adet > 0 && yeniNeden === null) throw dogrulama(ELLE_HURDA_NEDENI, 'hurdaNedeniId');
+  if (yeniNeden !== null && yeniNeden !== etkin.hurdaNedeniId) {
+    const n = hurdaNedeniIhlali(await hurdaNedeniGetir(db, yeniNeden));
+    if (n !== null) throw dogrulama(n, 'hurdaNedeniId');
+  }
+  const nedenDegisti = tur === 'hurda' && g.adet > 0 && etkin.adet > 0 && yeniNeden !== etkin.hurdaNedeniId;
+  if (g.adet === etkin.adet && !nedenDegisti) throw dogrulama(DUZELT_DEGISIKLIK_YOK, 'adet');
+  const hepsi = await s.isEmirleriGetir(db, [id]);
+  const once = await girenAsimlari(db, id, hepsi);
+  const an = await s.anAl(db);
+  const uyarilar: (string | null)[] = [];
+  if (nedenDegisti) {
+    // Ters yazılan, satırın etkin nedenidir (son düzeltmeninki); yenisi verilen nedenle.
+    uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', -etkin.adet, etkin.hurdaNedeniId, an));
+    uyarilar.push(await duzeltmeYaz(db, sayim, 'hurda', g.adet, yeniNeden, an));
+  } else {
+    uyarilar.push(await duzeltmeYaz(db, sayim, tur, g.adet - etkin.adet, tur === 'hurda' ? (yeniNeden ?? etkin.hurdaNedeniId) : null, an));
+  }
+  const [toplam] = await s.adimSayaclariGetir(db, [isEmriId]);
+  if ((toplam?.saglam ?? 0) < 0 || (toplam?.hurda ?? 0) < 0) throw cakisma(DUZELT_EKSI);
+  const sonra = await girenAsimlari(db, id, await s.isEmirleriGetir(db, [id]));
+  const asim = sonrakiAsimIhlali(once, sonra);
+  if (asim !== null) throw cakisma(asim);
+  const hareketId = await hareketEkle(db, {
+    uretimEmriId: id, isEmriId, tur: 'duzeltme', baslangic: null, bitis: null,
+    saglamAdet: tur === 'saglam' ? g.adet : 0, hurdaAdet: tur === 'hurda' ? g.adet : 0, hurdaNedeniId: yeniNeden,
+    operatorId: sayim.kisiId, makineId: sayim.makineId, neden: g.neden, duzeltilenId: null, duzeltilenSayimId: sayim.id, girenId: kullanici.id,
+  });
+  const dolu = uyarilar.filter((u): u is string => u !== null);
+  return { hareketId, uyari: dolu.length === 0 ? null : dolu.join(' ') };
 }

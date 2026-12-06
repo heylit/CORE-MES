@@ -3,7 +3,8 @@ import { zamanSemasi } from '../zaman.ts';
 
 // 4248 E1: Üretim akışında web'den saatle üretim girişi ve girişin nedenle düzeltilmesi (madde 3 a, 4 a).
 // Giriş terminal komutlarından geçer: adım başlangıç anında başlar, bitiş anında hurda sayılır ve sağlam adetle biter. Süre ve son adım
-// olağandır; terminalde açık adıma giriş reddedilir. Düzeltme (yeni adetler, zorunlu neden) ayrı dilimdir (E1b).
+// olağandır; terminalde açık adıma giriş reddedilir.
+// E1b: satırdaki Düzelt bir sayım satırının (terminal ya da elle) adedini nedenle değiştirir; fark düzeltme sayımı olarak yazılır.
 
 const TAM_SAYI_UST = 2147483647;
 const KIMLIK = z.number().int().positive().max(TAM_SAYI_UST);
@@ -37,7 +38,30 @@ export const elleHareketSecenekleriCevabi = z.object({
   hurdaNedenleri: z.array(adli),
 });
 
+// Düzeltilen sayım satırının yeni adedi (satırın türünde: sağlam ya da hurda). Hurda satırında neden verilmezse satırın etkin nedeni kalır.
+export const elleDuzeltmeGovdesi = z.object({
+  sayimId: KIMLIK,
+  adet: ADET,
+  hurdaNedeniId: KIMLIK.nullable(),
+  neden: z.string().trim().min(1, 'Düzeltme nedeni zorunlu.').max(ELLE_NEDEN_EN_COK),
+}).strict();
+export const elleDuzeltmeParametresi = z.object({ sayimId: z.coerce.number().pipe(KIMLIK) });
+
+// Düzelt basılınca satırın etkin adedi (önceki düzeltmelerden sonra) ve düzeltilip düzeltilemeyeceği; engel varsa nedeni.
+export const elleDuzeltmeBilgisiCevabi = z.object({
+  sayimId: KIMLIK,
+  emirId: KIMLIK,
+  tur: z.enum(['saglam', 'hurda']),
+  adet: z.number().int(),
+  hurdaNedeniId: KIMLIK.nullable(),
+  engel: z.string().nullable(),
+  hurdaNedenleri: z.array(adli),
+});
+
 export type ElleHareketSecenekleri = z.output<typeof elleHareketSecenekleriCevabi>;
 export type ElleHareketGirdisi = z.output<typeof elleHareketGovdesi>;
 export type ElleHareketGovdesi = z.input<typeof elleHareketGovdesi>;
 export type ElleHareketCevabi = z.output<typeof elleHareketCevabi>;
+export type ElleDuzeltmeGirdisi = z.output<typeof elleDuzeltmeGovdesi>;
+export type ElleDuzeltmeGovdesi = z.input<typeof elleDuzeltmeGovdesi>;
+export type ElleDuzeltmeBilgisi = z.output<typeof elleDuzeltmeBilgisiCevabi>;
