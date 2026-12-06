@@ -32,6 +32,7 @@ import * as yeterlilik from './yeterlilik/servis.ts';
 import {
   ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapIcerikCevabi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
   ppapEkGovdesi, ppapEkKaldirGovdesi, ppapEkParametresi, ppapPswGovdesi, ppapSecimGovdesi, ppapSeviyeGovdesi,
+  ppapPaketCevabi, ppapPaketEkParametresi, ppapPaketGovdesi, ppapPaketListesiCevabi, ppapPaketParametresi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import * as ppap from './ppap/servis.ts';
 
@@ -765,6 +766,41 @@ export const uclar: Uc[] = [
     parametre: ppapEkParametresi,
     cevap: ikiliCevap,
     isle: ({ db, parametre }) => ppap.ekOku(db, parametre.id, parametre.oge, parametre.ozet),
+  }),
+  // 4206 D3a: paket (donmuş sürüm) hazırlama ve okuma.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/:id/paketler',
+    yetki: 'kalite-merkezi.oku',
+    parametre: ppapDosyaParametresi,
+    cevap: ppapPaketListesiCevabi,
+    isle: ({ db, parametre }) => ppap.paketListesi(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/paketler',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    parametre: ppapDosyaParametresi,
+    govde: ppapPaketGovdesi,
+    cevap: ppapPaketListesiCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => ppap.paketHazirla(db, kullanici, parametre.id, govde.surum, denetimEki),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/:id/paketler/:no',
+    yetki: 'kalite-merkezi.oku',
+    parametre: ppapPaketParametresi,
+    cevap: ppapPaketCevabi,
+    isle: ({ db, parametre }) => ppap.paketOku(db, parametre.id, parametre.no),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/:id/paketler/:no/ekler/:oge/:ozet',
+    yetki: 'kalite-merkezi.oku',
+    parametre: ppapPaketEkParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => ppap.paketEkOku(db, parametre.id, parametre.no, parametre.oge, parametre.ozet),
   }),
   uc({
     yontem: 'POST',
