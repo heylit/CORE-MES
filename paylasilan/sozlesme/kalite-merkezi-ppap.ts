@@ -3,6 +3,7 @@ import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { KM_MSA_DURUMLARI } from './kalite-merkezi-msa.ts';
+import { durumSemasi as kalibrasyonDurumu } from './kalibrasyon.ts';
 import { kmPfmeaZinciri } from './kalite-merkezi-studyo.ts';
 import { kmYeterlilikBalonu, kmYeterlilikEsikleri } from './kalite-merkezi-yeterlilik.ts';
 
@@ -198,7 +199,14 @@ const ppapAkisAdimi = z.object({
   olusan: z.number().int().nullable(),
   kontrolEdilen: z.number().int().nullable(),
 });
-const ppapAletSatiri = z.object({ alet: z.string(), balonlar: z.array(z.number().int()) });
+// 4206 D2b: balondaki alet metni Kalibrasyondaki aletle eşlenir (salt okuma): alet no ya da tek aletin adı -> o aletin durumu ve vadesi;
+// tür adı ya da birden çok aletin adı -> kullanımdaki alet sayısı ve geçerli olanlar (geçerli + yaklaşan); eşleşmezse 'yok'.
+export const ppapAletKalibrasyonu = z.discriminatedUnion('eslesme', [
+  z.object({ eslesme: z.literal('alet'), no: z.string(), durum: kalibrasyonDurumu, vade: z.string().nullable() }),
+  z.object({ eslesme: z.literal('tur'), toplam: z.number().int(), gecerli: z.number().int() }),
+  z.object({ eslesme: z.literal('yok') }),
+]);
+const ppapAletSatiri = z.object({ alet: z.string(), balonlar: z.array(z.number().int()), kalibrasyon: ppapAletKalibrasyonu });
 const ppapHalkaOzeti = z.object({ durum: z.string(), ozet: z.string().nullable() });
 const ppapEkSatiri = z.object({ ozet: z.string(), ad: z.string(), boyut: z.number().int(), tur: z.string(), ekleyenAd: z.string().nullable(), zaman: zamanSemasi });
 export const ppapIcerikCevabi = z.object({
@@ -233,6 +241,7 @@ export const ppapIcerikCevabi = z.object({
   ]),
 });
 
+export type PpapAletKalibrasyonu = z.infer<typeof ppapAletKalibrasyonu>;
 export type PpapNedeni = (typeof PPAP_NEDENLERI)[number];
 export type PpapPswDurumu = (typeof PPAP_PSW_DURUMLARI)[number];
 export type PpapElleDurumu = (typeof PPAP_ELLE_DURUMLARI)[number];
