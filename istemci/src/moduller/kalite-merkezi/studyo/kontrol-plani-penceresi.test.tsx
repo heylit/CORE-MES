@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { BildirimSaglayici } from '../../../ortak/arayuz/Bildirim.tsx';
+import { KontrolPlani } from './KontrolPlani.tsx';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
 
@@ -114,6 +117,43 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText(/^Balon alanları kaydedildi; aşama, tepki ve proses satırları kaydedilemedi/)).toBeTruthy();
     expect(within(p).getByRole('button', { name: 'Kaydet' })).toBeTruthy();
+  });
+
+  it('4207 dilim 4: hatalı hücreler Kaydet yanında görünür satırda adlarıyla yazılır; karakteristiği boş proses satırı hatadır', async () => {
+    kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    hucreYaz(p, 'Balon 2 Alt sınır', '10.5');
+    hucreYaz(p, 'Balon 1 Nominal', '');
+    const durum = () => within(p).getAllByRole('status').map((x) => x.textContent ?? '').find((x) => x.includes('hücre hatalı')) ?? '';
+    expect(durum()).toBe('2 hücre hatalı: Balon 1 Nominal, Balon 2 Üst sınır. Düzeltince Kaydet açılır.');
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    hucreYaz(p, 'Balon 2 Alt sınır', '9.95');
+    hucreYaz(p, 'Balon 1 Nominal', 'Ø10');
+    expect(durum()).toBe('');
+    fireEvent.click(within(p).getByRole('button', { name: 'Proses satırı ekle' }));
+    expect(durum()).toBe('1 hücre hatalı: Proses satırı 1 Karakteristik. Düzeltince Kaydet açılır.');
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('4207 dilim 4: kilit nedeni verilince Planı düzenle kapalı ve neden görünür; verilmezse açık', async () => {
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ pfmea: null, bagli: false }), { status: 200 }))));
+    const ciz = (kilitNedeni: string | null) => render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BildirimSaglayici>
+          <KontrolPlani acik gomulu kapat={() => undefined} resim={resim()} rota={[]} planlar={[]} duzenler kilitNedeni={kilitNedeni} />
+        </BildirimSaglayici>
+      </QueryClientProvider>,
+    );
+    const neden = 'Balonlama kipinde kaydedilmemiş değişiklik var; önce onu kaydedin ya da vazgeçin.';
+    ciz(neden);
+    expect((screen.getByRole('button', { name: 'Planı düzenle' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByRole('status').some((x) => x.textContent === neden)).toBe(true);
+    cleanup();
+    ciz(null);
+    expect((screen.getByRole('button', { name: 'Planı düzenle' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByText(neden)).toBeNull();
+    vi.unstubAllGlobals();
   });
 
   it('eski revizyonda düzenleme yok', async () => {

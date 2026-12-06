@@ -9,7 +9,7 @@ import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
-  ASAMALAR, ONCELIK_ADI, asamaAdi, balonGirdileri, balonlarDegisti, kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiHatali, kontrolTaslagiKur,
+  ASAMALAR, ONCELIK_ADI, asamaAdi, balonGirdileri, balonlarDegisti, kontrolGovdesi, kontrolPlaniKur, hataOzeti, kontrolTaslagiDegisti, kontrolTaslagiHatali, kontrolTaslagiKur,
   pfmeaPlaniKur, pfmeaSirasi, tepkiSirasi, planOpNo,
   type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri,
 } from './kontrol-plani.ts';
@@ -181,8 +181,9 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
     });
   };
   const alt = taslak !== null
-    ? <><Dugme tur="ikincil" simge="x" disabled={yaziyor} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
-      <Dugme simge="check" disabled={!degisen || hatali || yaziyor} title={hatali ? 'Kırmızı hücreleri düzeltin.' : undefined} onClick={() => { void kaydet(); }}>Kaydet</Dugme></>
+    ? <><p className="km-st-kp-hata" role="status">{hatali ? hataOzeti(taslak) : null}</p>
+      <Dugme tur="ikincil" simge="x" disabled={yaziyor} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
+      <Dugme simge="check" disabled={!degisen || hatali || yaziyor} onClick={() => { void kaydet(); }}>Kaydet</Dugme></>
     : <><Dugme tur="ikincil" simge="printer" onClick={yazdir}>Yazdır</Dugme>
       <Dugme tur="ikincil" simge="download" disabled={resim.balonlar.length === 0} onClick={() => { void excelVer(); }}>Excel'e ver</Dugme>
       {duzenlenebilir ? <Dugme simge="edit" disabled={yayinla.isPending || kilitNedeni !== null} title={kilitNedeni ?? undefined}
@@ -200,7 +201,7 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
   const baslik = `${resim.ad}${resim.revizyon ? ` · Rev ${resim.revizyon}` : ''}`;
 
   return (
-    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Kontrol planı" alt={alt}>
+    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Kontrol planı" alt={alt} yapiskan={taslak !== null}>
       <div className="km-st-cmm km-st-kp">
         <p className="km-st-soluk">
           {baslik} · {String(satirlar.length)} karakteristik · Aşama: {asamaAdi(resim.kontrolAsamasi)}.

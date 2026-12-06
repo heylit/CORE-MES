@@ -165,6 +165,10 @@ test.describe('yönetici ızgara', () => {
     await hucreYaz(p, 'Balon 3 Alt sınır', '2');
     await expect(p.getByText('Üst sınır alttan küçük.').first()).toBeVisible();
     await expect(p.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    // Kaydet kapalıyken neden düğmelerin yanında görünür; uzun ızgarada alt çubuk yapışık, Kaydet ekranda kalır.
+    await expect(page.getByText('1 hücre hatalı: Balon 3 Üst sınır. Düzeltince Kaydet açılır.')).toBeVisible();
+    const kaydetKutusu = await p.getByRole('button', { name: 'Kaydet' }).boundingBox();
+    expect((kaydetKutusu?.y ?? Infinity) + (kaydetKutusu?.height ?? 0), 'Kaydet ekranda').toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma (ızgara)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-izgara.png'), fullPage: true });
     await hucreYaz(p, 'Balon 3 Alt sınır', '');

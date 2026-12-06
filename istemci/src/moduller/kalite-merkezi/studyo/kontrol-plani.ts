@@ -256,14 +256,40 @@ export const balonlarDegisti = (resim: KmResim, t: KontrolTaslagi): boolean =>
   resim.balonlar.some((b) => { const k = balonTaslagiKur(b); const y = t.balonlar[b.no]; return y !== undefined && (Object.keys(k) as BalonAlani[]).some((a) => k[a].trim() !== y[a].trim()); });
 export const balonTaslagiHatali = (t: KontrolTaslagi): boolean => Object.values(t.balonlar).some((b) => Object.keys(balonHatalari(b)).length > 0);
 
-// Proses satırının hücre sınırları sözleşmeyle aynı (kmProsesKarakteristigi); karakteristiği boş satır bugünkü gibi gönderilmez.
+// Proses satırının hücre sınırları sözleşmeyle aynı (kmProsesKarakteristigi). Karakteristiği boş satır gönderilemez: sessizce düşmesin diye
+// hücre hatasıdır (satır kaldırılır ya da doldurulur).
 const PROSES_SINIRI: Readonly<Partial<Record<keyof ProsesTaslagi, number>>> = { karakteristik: 120, spesifikasyon: 120, olcum: 120, numune: 60, siklik: 60, tepki: 300 };
 export function prosesHatalari(p: ProsesTaslagi): Partial<Record<keyof ProsesTaslagi, string>> {
   const h: Partial<Record<keyof ProsesTaslagi, string>> = {};
   for (const [a, n] of Object.entries(PROSES_SINIRI) as [keyof ProsesTaslagi, number][]) {
     if (String(p[a]).trim().length > n) h[a] = `En çok ${String(n)} karakter.`;
   }
+  if (p.karakteristik.trim() === '') h.karakteristik = 'Karakteristik zorunlu; satırı doldurun ya da kaldırın.';
   return h;
+}
+
+// Kaydet kapalıyken nedeni görünür satırda söylenir (hatalı hücre yatay kaydırmada görünmeyebilir); adlar ızgaradaki hücre adlarıyla aynı.
+const BALON_ALAN_ADI: Readonly<Record<BalonAlani, string>> = {
+  nominal: 'Nominal', tolerans: 'Tolerans', alt: 'Alt sınır', ust: 'Üst sınır', tur: 'Tip', tanim: 'Tanım', detay: 'Sayfa / detay', musteriKodu: 'Müşteri kodu',
+  birim: 'Birim', datum: 'Datum', adet: 'Adet', alet: 'Ölçüm ekipmanı', siklik: 'Sıklık', olcumNotu: 'Ölçüm notu',
+};
+const PROSES_ALAN_ADI: Readonly<Partial<Record<keyof ProsesTaslagi, string>>> = {
+  karakteristik: 'Karakteristik', spesifikasyon: 'Spesifikasyon', olcum: 'Ölçüm', numune: 'Numune', siklik: 'Sıklık', tepki: 'Tepki planı',
+};
+export function hataliHucreler(t: KontrolTaslagi): string[] {
+  const nolar = Object.keys(t.balonlar).map(Number).sort((a, b) => a - b);
+  const balon = nolar.flatMap((no) => {
+    const h = Object.keys(balonHatalari(t.balonlar[no]!)) as BalonAlani[];
+    return [...h.map((a) => `Balon ${String(no)} ${BALON_ALAN_ADI[a]}`), ...((t.tepkiler[no] ?? '').trim().length > 300 ? [`Balon ${String(no)} Tepki planı`] : [])];
+  });
+  const proses = t.proses.flatMap((p, i) => (Object.keys(prosesHatalari(p)) as (keyof ProsesTaslagi)[]).map((a) => `Proses satırı ${String(i + 1)} ${PROSES_ALAN_ADI[a] ?? a}`));
+  return [...balon, ...proses];
+}
+export function hataOzeti(t: KontrolTaslagi): string | null {
+  const h = hataliHucreler(t);
+  if (h.length === 0) return null;
+  const ilk = h.slice(0, 4).join(', ');
+  return `${String(h.length)} hücre hatalı: ${ilk}${h.length > 4 ? ` ve ${String(h.length - 4)} hücre daha` : ''}. Düzeltince Kaydet açılır.`;
 }
 export const kontrolTaslagiHatali = (t: KontrolTaslagi): boolean => balonTaslagiHatali(t)
   || t.proses.some((p) => Object.keys(prosesHatalari(p)).length > 0) || Object.values(t.tepkiler).some((x) => x.trim().length > 300);
