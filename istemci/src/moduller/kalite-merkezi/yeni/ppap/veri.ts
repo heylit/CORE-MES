@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu,
+  PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu, PpapSecimGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -51,5 +51,17 @@ export function usePpapKomutu() {
     },
     onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.dosya(c.dosya.id), c); },
     onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.kok }); },
+  });
+}
+
+// 4206 D1b: pakete girecek kaynak seçimi (7 yayın, 9 numuneler). Cevap öğenin yeni içeriğidir; dosyanın sürümü artar, dosya yeniden okunur.
+export function usePpapSecimi(id: number, oge: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (govde: PpapSecimGovdesi) => tekrarKorumaliGonder((d) => api.post<PpapIcerikCevabi>(
+      `/kalite-merkezi/ppap/${String(id)}/ogeler/${String(oge)}/secim`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
+    onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.icerik(id, oge), c); },
+    onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.dosya(id) }); void istemci.invalidateQueries({ queryKey: ppapAnahtari.liste }); },
   });
 }

@@ -39,8 +39,14 @@ const kanitKaydet = (anahtar: string) => (c: ApqpKanitCozucusu | null): void => 
   if (c === null) kanitCozuculeri.delete(anahtar); else kanitCozuculeri.set(anahtar, c);
 };
 // Otomatik kanıtı Proses'ten gelen satırlar: proses.oku olmayan kanıtı görmez (prosesAyrintisiniGizle).
-const PROSES_KANITLARI: ReadonlySet<string> = new Set(['ppap-6']);
+// 4205 D5b: ön rota (EBOM) kanıtı ayrı satır açmaz, proses akışı satırında (ppap-5) durur; kapı hazırlığı değişmez.
+const PROSES_KANITLARI: ReadonlySet<string> = new Set(['ppap-5', 'ppap-6']);
+// Kalite Merkezi'nden gelenler: kalite-merkezi.oku olmayan görmez (ppapDosyasiniGizle).
+const KALITE_KANITLARI: ReadonlySet<string> = new Set(['ppap-7', 'ppap-8']);
 export const apqpPfmeaCozucusuKaydet = kanitKaydet('ppap-6');
+export const apqpOnRotaCozucusuKaydet = kanitKaydet('ppap-5');
+export const apqpKontrolPlaniCozucusuKaydet = kanitKaydet('ppap-7');
+export const apqpMsaCozucusuKaydet = kanitKaydet('ppap-8');
 
 async function parcaDosyalari(db: Db, projeId: number): Promise<{ siparisli: boolean; dosyalar: ApqpParcaDosyasi[] | null }> {
   const k = await projeSiparisKalemleri(db, projeId);
@@ -273,9 +279,14 @@ export async function sartlarim(db: Db, kisiId: number): Promise<SartlarimCevabi
   };
 }
 
-// Kalite Merkezi'ni okuyamayan PPAP dosyasını görmez: bilinmez (null), dosya yok değil.
+// Kalite Merkezi'ni okuyamayan PPAP dosyasını ve Kalite'den gelen kanıtı (kontrol planı, MSA) görmez: bilinmez (null), yok değil.
 export function ppapDosyasiniGizle(c: ApqpCevabi, kaliteGorur: boolean): ApqpCevabi {
-  return kaliteGorur ? c : { ...c, parcalar: c.parcalar.map((p) => ({ ...p, ppap: null })) };
+  if (kaliteGorur) return c;
+  return {
+    ...c,
+    parcalar: c.parcalar.map((p) => ({ ...p, ppap: null })),
+    teslimatlar: c.teslimatlar.map((t) => (KALITE_KANITLARI.has(t.anahtar) ? { ...t, otomatikKanit: null } : t)),
+  };
 }
 
 // Proses okuma yetkisi olmayan teslimatın durumunu görür; özet, bağlantı ve parça revizyonları gizlenir (veri yok değil, yetki yok: null).
