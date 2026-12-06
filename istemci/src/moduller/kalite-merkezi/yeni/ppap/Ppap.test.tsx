@@ -333,8 +333,8 @@ describe('PPAP dosyaları', () => {
       ac(OKUYAN);
       fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 10'));
       const t = await screen.findByRole('table', { name: 'Malzeme partileri' });
-      const sayi = within(t).getByText('2 belge');
-      expect(sayi.getAttribute('title')).toBe('Dosyayı stok okuma izni olan açar');
+      // Açıklama ipucunda değil görünür yazıda (dokunmatikte de okunur).
+      expect(within(t).getByText(/^2 belge/).textContent).toBe('2 belge (stok izni gerekir)');
       expect(within(t).queryByRole('link')).toBeNull();
       expect(within(t).queryByText(/ORN- sertifika/)).toBeNull();
     } finally {

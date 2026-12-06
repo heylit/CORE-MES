@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
@@ -352,8 +354,8 @@ test('PPAP 10 sertifika dosyası: stok okuyamayan yalnız belge sayısını gör
   if (await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
   await page.getByRole('navigation', { name: 'PPAP öğeleri' }).getByText('Malzeme ve performans test kayıtları', { exact: true }).click();
   const malzeme = page.getByRole('table', { name: 'Malzeme partileri' });
-  await expect(malzeme.getByText('2 belge', { exact: true })).toBeVisible();
-  await expect(malzeme.getByText('2 belge', { exact: true })).toHaveAttribute('title', 'Dosyayı stok okuma izni olan açar');
+  await expect(malzeme.getByText('(stok izni gerekir)', { exact: true })).toBeVisible();
+  await expect(malzeme.getByText(/^2 belge/).first()).toHaveText('2 belge (stok izni gerekir)');
   await expect(malzeme.getByRole('link')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 });
@@ -478,4 +480,51 @@ test.describe('PPAP paket şeridi dar ekran büyük yazı', () => {
     await page.screenshot({ path: test.info().outputPath('paket-seridi-360-130.png') });
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   });
+});
+
+// 4206 D3c-2: son paketin PDF'i tarayıcıda gerçekten üretilir (paket içeriği sahte), dosya şeridiyle yüklenir ve özet son pakete yazılır;
+// sonra "PDF indir" gelir. İç kopya yalnız indirilir. Şerit dar ekranda taşmaz.
+test('PPAP paket PDF: PDF üret yükler ve son pakete yazar, PDF indir gelir; iç kopya iner; taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await sahte(page);
+  const paketler: { no: number; hazirlayanAd: string | null; hazirlama: string; pdfOzeti: string | null }[] = [
+    { no: 1, hazirlayanAd: 'ORN- Deneme Mühendis', hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null },
+  ];
+  const pdfYazmalari: unknown[] = [];
+  const yuk: { veri: Buffer | null } = { veri: null };
+  await page.route('**/api/kalite-merkezi/ppap/7/paketler', (r) => r.fulfill({ json: { paketler } }));
+  await page.route('**/api/kalite-merkezi/ppap/7/paketler/1', (r) => r.fulfill({ json: { paket: paketler[0], icerik: { bicim: 1, dosya: DOSYA, ogeler: ICERIK } } }));
+  await page.route(/\/api\/kalite-merkezi\/ppap\/7\/paketler\/1\/ekler\//, (r) => r.fulfill({ body: Buffer.from('ORN bozuk'), contentType: 'application/pdf' }));
+  await page.route('**/api/dosyalar/eksikler', (r) => r.fulfill({ json: { eksikler: (r.request().postDataJSON() as { ozetler: string[] }).ozetler } }));
+  await page.route(/\/api\/dosyalar\/[0-9a-f]{64}\/parca$/, (r) => {
+    yuk.veri = Buffer.from((r.request().postDataJSON() as { veri: string }).veri, 'base64');
+    return r.fulfill({ json: { tamam: true } });
+  });
+  await page.route('**/api/kalite-merkezi/ppap/7/paketler/1/pdf', (r) => {
+    if (r.request().method() === 'GET') return r.fulfill({ body: yuk.veri ?? Buffer.from(''), contentType: 'application/pdf' });
+    pdfYazmalari.push(r.request().postDataJSON());
+    paketler[0] = { ...paketler[0]!, pdfOzeti: (r.request().postDataJSON() as { ozet: string }).ozet };
+    return r.fulfill({ json: { paketler } });
+  });
+  await ac('/kalite-merkezi/ppap');
+  await page.getByText('PPAP-7').first().click();
+  const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
+  await serit.getByRole('button', { name: 'PDF üret' }).click();
+  await expect(serit.getByRole('button', { name: 'PDF indir' })).toBeVisible({ timeout: 30_000 });
+  await expect(serit.getByRole('button', { name: 'PDF üret' })).toHaveCount(0);
+  expect(pdfYazmalari).toHaveLength(1);
+  const ozet = (pdfYazmalari[0] as { ozet: string }).ozet;
+  expect(ozet).toMatch(/^[0-9a-f]{64}$/);
+  expect(yuk.veri?.subarray(0, 5).toString()).toBe('%PDF-');
+  expect(createHash('sha256').update(yuk.veri!).digest('hex')).toBe(ozet);
+  const [indirme] = await Promise.all([page.waitForEvent('download'), serit.getByRole('button', { name: 'PDF indir' }).click()]);
+  expect(indirme.suggestedFilename()).toBe('PPAP-7 P1.pdf');
+  const [ic] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), serit.getByRole('button', { name: 'İç kopya' }).click()]);
+  // Ortak pdfIndir blob adresini hemen bıraktığı için başsız tarayıcı adı bazen 'download' verir (siparisler-formu.spec.ts ile aynı); içerik ölçülür.
+  expect(ic.suggestedFilename()).toMatch(/^(PPAP-7 P1 iç kopya\.pdf|download)$/);
+  const icYol = await ic.path();
+  expect(icYol && readFileSync(icYol).subarray(0, 5).toString(), 'iç kopya PDF').toBe('%PDF-');
+  expect(pdfYazmalari, 'iç kopya sunucuya yazılmaz').toHaveLength(1);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (paket PDF)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('paket-pdf.png') });
+  expect(ag.hatalar).toEqual([]);
 });

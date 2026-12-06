@@ -6,17 +6,21 @@ import type {
 import {
   CokSatir, DurumKutusu, Dugme, Pencere, Rozet, SayfaBasligi, Secim, Tablo, useBildirim, useTelefon, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
-import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
+import { dosyaYukle, ikiliOku } from '../../../../ortak/veri/dosya-aktarimi.ts';
+import { useOturum } from '../../../../ortak/veri/oturum.ts';
+import { pdfDosyaAdi, pdfIndir } from '../../../../ortak/pdf/index.ts';
 import { trd, zamanKisa } from '../bicim.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT } from '../tipler.ts';
 import {
   DURUM_ADI, GEREK_ADI, NEDEN_ADI, NEDENLER, PSW_ADI, PSW_DURUMLARI, SEVIYE_ACIKLAMASI, SEVIYE_VARSAYILAN, ayracGruplari, dosyaBasligi,
-  icerikYazilir, ogeKaynakMetni,
+  icerikYazilir, ogeKaynakMetni, ppapPdfIzni,
 } from './ppap-kurallari.ts';
+import { ppapPdf } from './pdf.ts';
 import { EK_OGELERI, ICERIKLI_OGELER, OgeIcerigi } from './OgeIcerigi.tsx';
 import {
-  usePaketHazirla, usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, usePpapPaketleri, type PpapKomutu,
+  paketOku, ppapPaketYolu, usePaketHazirla, usePaketPdfYaz, usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, usePpapPaketleri, type PpapKomutu,
 } from './veri.ts';
 import './ppap.css';
 
@@ -163,6 +167,7 @@ function PaketSeridi({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean
             {liste.length > 1 && <span className="km-ppap-etiket">{`${String(liste.length)} paket`}</span>}
           </span>
         ) : <span className="km-ppap-etiket">{paketler.isPending ? 'Yükleniyor' : 'Henüz paket yok'}</span>}
+      {son && <PaketPdfi d={d} no={son.no} pdfVar={son.pdfOzeti !== null} hazirlama={son.hazirlama} hazirlayanAd={son.hazirlayanAd} yazar={yazar} />}
       {/* Paket kalıcıdır (silinemez): düğmenin yanında ne yapacağı yazılır; istek sürerken düğme kapalı ve "Hazırlanıyor…" der. */}
       {yazar && (
         <span className="km-ppap-paket-hazirla">
@@ -172,6 +177,51 @@ function PaketSeridi({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean
         </span>
       )}
     </section>
+  );
+}
+
+// 4206 D3c: son paketin PDF'i. Üretmek yazana (yazılabilir dosyada, PDF yokken), indirmek ve iç kopya okura; ikisi de PDF süzülmemiş
+// içerik taşıdığı için stok ve değişiklik okuma izni ister (sunucu da aynısını denetler). İç kopya sunucuya yazılmaz.
+function PaketPdfi({ d, no, pdfVar, hazirlama, hazirlayanAd, yazar }: {
+  d: PpapDosyaCevabi['dosya']; no: number; pdfVar: boolean; hazirlama: string; hazirlayanAd: string | null; yazar: boolean;
+}) {
+  const izin = ppapPdfIzni(useOturum().data?.islemler ?? []);
+  const yaz = usePaketPdfYaz(d.id);
+  const { bildir } = useBildirim();
+  const [is, isYaz] = useState<'uret' | 'ic' | 'indir' | null>(null);
+  const ad = `PPAP-${String(d.id)} P${String(no)}`;
+  const uret = async (icKopya: boolean): Promise<Uint8Array> => {
+    const p = await paketOku(d.id, no);
+    return ppapPdf({
+      dosyaId: d.id, paketNo: no, hazirlama, hazirlayanAd, icerik: p.icerik, icKopya,
+      ek: (oge, ozet) => ikiliOku(`${ppapPaketYolu(d.id, no)}/ekler/${String(oge)}/${ozet}`),
+    });
+  };
+  const calis = async (tur: 'uret' | 'ic' | 'indir'): Promise<void> => {
+    isYaz(tur);
+    try {
+      if (tur === 'indir') pdfIndir(await ikiliOku(`${ppapPaketYolu(d.id, no)}/pdf`), pdfDosyaAdi(ad));
+      else if (tur === 'ic') pdfIndir(await uret(true), pdfDosyaAdi(`${ad} iç kopya`));
+      else {
+        const veri = await uret(false);
+        const ozet = await dosyaYukle(veri, () => undefined);
+        await yaz.mutateAsync({ no, govde: { ozet } });
+        bildir('tamam', `P${String(no)} PDF'i üretildi`);
+      }
+    } catch (e) {
+      bildir('hata', e instanceof ApiHatasi && e.durum === 409 ? 'Bu paketin PDF\'i bu arada üretildi; liste yenilendi.' : hataIletisi(e, 'PDF hazırlanamadı.'));
+    } finally {
+      isYaz(null);
+    }
+  };
+  if (!izin) return <span className="km-ppap-not">{pdfVar ? `P${String(no)} PDF'i var; ` : ''}PDF için stok ve değişiklik okuma izni gerekir</span>;
+  return (
+    <span className="km-ppap-paket-pdf">
+      {pdfVar
+        ? <Dugme simge="download" disabled={is !== null} yukleniyor={is === 'indir'} onClick={() => void calis('indir')}>PDF indir</Dugme>
+        : yazar && <Dugme simge="file" disabled={is !== null} yukleniyor={is === 'uret'} onClick={() => void calis('uret')}>{is === 'uret' ? 'PDF üretiliyor…' : 'PDF üret'}</Dugme>}
+      <Dugme simge="download" disabled={is !== null} yukleniyor={is === 'ic'} onClick={() => void calis('ic')}>İç kopya</Dugme>
+    </span>
   );
 }
 

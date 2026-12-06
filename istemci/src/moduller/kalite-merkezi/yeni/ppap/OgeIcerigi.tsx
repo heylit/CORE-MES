@@ -25,7 +25,7 @@ type Balon = Extract<PpapIcerik, { tur: 'resim' }>['balonlar'][number];
 type Msa = Extract<PpapIcerik, { tur: 'msa' }>['calismalar'][number];
 type Numune = Extract<PpapIcerik, { tur: 'numune' }>['numuneler'][number];
 
-const BALON_SUTUNLARI: Sutun<Balon>[] = [
+export const BALON_SUTUNLARI: Sutun<Balon>[] = [
   { anahtar: 'no', baslik: 'Balon', kirilmaz: true, mono: true, hucre: (b) => String(b.no) },
   { anahtar: 'nominal', baslik: 'Ölçü', hucre: (b) => b.nominal, kartta: true },
   { anahtar: 'sinir', baslik: 'Tolerans', kirilmaz: true, hucre: (b) => sinirMetni(b), kartta: true },
@@ -35,7 +35,7 @@ const BALON_SUTUNLARI: Sutun<Balon>[] = [
     hucre: (b) => (b.sinif !== null ? <SinifRozeti sinif={b.sinif} /> : b.kritik ? <SinifRozeti sinif="Kritik" /> : YOK),
   },
 ];
-const MSA_SUTUNLARI: Sutun<Msa>[] = [
+export const MSA_SUTUNLARI: Sutun<Msa>[] = [
   { anahtar: 'balon', baslik: 'Balon', kirilmaz: true, mono: true, hucre: (c) => String(c.balonNo) },
   { anahtar: 'olcu', baslik: 'Ölçü', hucre: (c) => c.olcu ?? 'Balon kaldırıldı', kartta: true },
   { anahtar: 'alet', baslik: 'Alet', hucre: (c) => c.alet ?? YOK },
@@ -51,7 +51,7 @@ const MSA_SUTUNLARI: Sutun<Msa>[] = [
   },
   { anahtar: 'tarih', baslik: 'Güncelleme', kirilmaz: true, hucre: (c) => trd(c.guncellendi) },
 ];
-const NUMUNE_SUTUNLARI: Sutun<Numune>[] = [
+export const NUMUNE_SUTUNLARI: Sutun<Numune>[] = [
   { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, mono: true, hucre: (n) => n.emirNo ?? YOK },
   { anahtar: 'op', baslik: 'Op', kirilmaz: true, hucre: (n) => String(n.opNo) },
   { anahtar: 'neden', baslik: 'Neden', hucre: (n) => n.neden, kartta: true },
@@ -70,9 +70,9 @@ type Degisiklik = NonNullable<Extract<PpapIcerik, { tur: 'degisiklik' }>['kayitl
 // 4206 D2b-2b: öğe 2 değişiklik kayıtları; durum ve sınıf adları Değişiklik Yönetimi'nin paylaşılan sabitlerinden.
 const degisiklikDurumu = (d: Degisiklik): string =>
   (d.tur === 'emir' ? (EMIR_DURUM_ADLARI as Readonly<Record<string, string>>)[d.durum] : (TALEP_DURUM_ADLARI as Readonly<Record<string, string>>)[d.durum]) ?? d.durum;
-const DEGISIKLIK_SUTUNLARI: Sutun<Degisiklik>[] = [
+export const DEGISIKLIK_SUTUNLARI: Sutun<Degisiklik>[] = [
   { anahtar: 'no', baslik: 'No', kirilmaz: true, mono: true, hucre: (d) => d.no },
-  { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, kartta: true, hucre: (d) => (d.tur === 'emir' ? 'Emir (ECO)' : 'Talep (ECR)') },
+  { anahtar: 'tur', baslik: 'Tür', kartta: true, hucre: (d) => (d.tur === 'emir' ? 'Emir (ECO)' : 'Talep (ECR)') },
   { anahtar: 'baslik', baslik: 'Başlık', kartta: true, kartTamSatir: true, hucre: (d) => d.baslik },
   {
     anahtar: 'sinif', baslik: 'Sınıf', kirilmaz: true, kartta: true, csv: (d) => d.sinif ?? '',
@@ -85,7 +85,7 @@ const DEGISIKLIK_SUTUNLARI: Sutun<Degisiklik>[] = [
 type Zincir = NonNullable<Extract<PpapIcerik, { tur: 'pfmea' }>['pfmea']>['zincirler'][number];
 type Alet = Extract<PpapIcerik, { tur: 'aparat' }>['aletler'][number];
 const sayi = (n: number | null): string => (n === null ? YOK : String(n));
-const AKIS_SUTUNLARI: Sutun<Adim>[] = [
+export const AKIS_SUTUNLARI: Sutun<Adim>[] = [
   { anahtar: 'op', baslik: 'Op', kirilmaz: true, mono: true, hucre: (a) => String(a.opNo) },
   { anahtar: 'ad', baslik: 'Operasyon', hucre: (a) => a.ad, kartta: true },
   {
@@ -96,7 +96,7 @@ const AKIS_SUTUNLARI: Sutun<Adim>[] = [
   { anahtar: 'kontrol', baslik: 'Kontrol ettiği', hizala: 'sag', kirilmaz: true, hucre: (a) => sayi(a.kontrolEdilen) },
 ];
 const AP_TONU: Record<NonNullable<Zincir['oncelik']>, RozetTonu> = { yuksek: 'hata', orta: 'uyari', dusuk: 'tamam' };
-const PFMEA_SUTUNLARI: Sutun<Zincir>[] = [
+export const PFMEA_SUTUNLARI: Sutun<Zincir>[] = [
   { anahtar: 'no', baslik: 'Zincir', kirilmaz: true, mono: true, hucre: (z) => `Z${String(z.zincirNo)}` },
   { anahtar: 'op', baslik: 'Op', kirilmaz: true, hucre: (z) => sayi(z.opNo) },
   { anahtar: 'balon', baslik: 'Balon', kirilmaz: true, hucre: (z) => sayi(z.balonNo) },
@@ -110,7 +110,7 @@ const PFMEA_SUTUNLARI: Sutun<Zincir>[] = [
     hucre: (z) => (z.oncelik === null ? YOK : <Rozet ton={AP_TONU[z.oncelik]}>{ONCELIK_ADI[z.oncelik]}</Rozet>),
   },
 ];
-const ALET_SUTUNLARI: Sutun<Alet>[] = [
+export const ALET_SUTUNLARI: Sutun<Alet>[] = [
   { anahtar: 'alet', baslik: 'Ölçü aleti', hucre: (a) => a.alet },
   { anahtar: 'sayi', baslik: 'Balon sayısı', hizala: 'sag', kirilmaz: true, hucre: (a) => String(a.balonlar.length), kartta: true },
   { anahtar: 'balonlar', baslik: 'Balonlar', hucre: (a) => a.balonlar.join(', '), kartta: true },
@@ -169,7 +169,7 @@ function PfmeaIcerigi({ i }: { i: IcerikOf<'pfmea'> }) {
 const BAGLAMA_DURUMU: Readonly<Record<string, string>> = {
   tamam: 'Aparat tanımlı', eksik: 'Aparatı eksik program var', gerekmez: 'Aparat gerekmez', yok: 'NC programı yok', 'kaynak-yok': 'Proseste kayıt yok', bilinmiyor: 'Bilinmiyor (okunamadı)',
 };
-const baglamaMetni = (b: { durum: string; ozet: string | null }): string => b.ozet ?? BAGLAMA_DURUMU[b.durum] ?? 'Bilinmiyor';
+export const baglamaMetni = (b: { durum: string; ozet: string | null }): string => b.ozet ?? BAGLAMA_DURUMU[b.durum] ?? 'Bilinmiyor';
 
 function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
   if (i.balonSayisi === 0) return <p className="km-ppap-not">Bu resimde balon yok.</p>;
@@ -187,7 +187,7 @@ function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
 type MalzemeSatiri = Extract<PpapIcerik, { tur: 'malzeme' }>['satirlar'][number];
 // Sarf veritabanında "3.000" metnidir; Türkçe okurda üç bin okunur. Sayı tr-TR biçimiyle, kartın birimiyle yazılır.
 const sarfMetni = (m: MalzemeSatiri): string => [ondalik(Number(m.miktar)), m.birim].filter((x) => x !== null).join(' ');
-const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
+export const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
   { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, mono: true, hucre: (m) => m.emirNo ?? YOK },
   { anahtar: 'malzeme', baslik: 'Malzeme', kartTamSatir: true, hucre: (m) => [m.malzemeKodu, m.malzemeAdi].filter((x) => x !== null).join(' · ') || YOK },
   { anahtar: 'lot', baslik: 'Lot', kirilmaz: true, mono: true, kartta: true, hucre: (m) => m.lotNo ?? YOK },
@@ -195,13 +195,17 @@ const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
   { anahtar: 'dokum', baslik: 'Döküm no', kirilmaz: true, kartta: true, hucre: (m) => m.dokumNo ?? YOK },
   { anahtar: 'sertifika', baslik: 'Sertifika no', kirilmaz: true, kartta: true, hucre: (m) => m.sertifikaNo ?? YOK },
   { anahtar: 'miktar', baslik: 'Sarf', hizala: 'sag', kirilmaz: true, kartta: true, hucre: sarfMetni },
-  { anahtar: 'belge', baslik: 'Sertifika dosyası', kartta: true, kartTamSatir: true, hucre: (m) => <SertifikaDosyalari m={m} /> },
+  {
+    anahtar: 'belge', baslik: 'Sertifika dosyası', kartta: true, kartTamSatir: true, hucre: (m) => <SertifikaDosyalari m={m} />,
+    csv: (m) => (m.belgeSayisi === 0 ? '' : m.belgeler === undefined ? `${String(m.belgeSayisi)} belge` : m.belgeler.map((b) => (b.revKodu === null ? b.ad : `${b.ad} (Rev ${b.revKodu})`)).join('; ')),
+  },
 ];
 // 4206 D2b-2c: dosya Stok'un parti belge ucundan yeni sekmede iner (yayındaki revizyon). Stok okuma izni olmayana sunucu adları
 // göndermez; yalnız sayı yazılır.
 function SertifikaDosyalari({ m }: { m: MalzemeSatiri }) {
   if (m.belgeSayisi === 0) return YOK;
-  if (m.belgeler === undefined) return <span title="Dosyayı stok okuma izni olan açar">{`${String(m.belgeSayisi)} belge`}</span>;
+  // Açıklama dokunmatikte de okunsun diye ipucunda değil, yazının yanında (Arayüz D2b-2c).
+  if (m.belgeler === undefined) return <span>{`${String(m.belgeSayisi)} belge `}<span className="km-st-soluk">(stok izni gerekir)</span></span>;
   return (
     <span className="km-ppap-belgeler">
       {m.belgeler.map((b) => (
@@ -328,7 +332,7 @@ function BoyutsalIcerik({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'boyutsal'
   );
 }
 
-const YETERLILIK_SUTUNLARI: Sutun<YeterlilikSatiri>[] = [
+export const YETERLILIK_SUTUNLARI: Sutun<YeterlilikSatiri>[] = [
   { anahtar: 'no', baslik: 'Balon', kirilmaz: true, mono: true, hucre: (s) => String(s.no) },
   { anahtar: 'olcu', baslik: 'Ölçü', hucre: (s) => s.olcu, kartta: true },
   { anahtar: 'sinif', baslik: 'Sınıf', kirilmaz: true, csv: (s) => s.sinif ?? '', hucre: (s) => (s.sinif === null ? YOK : <SinifRozeti sinif={s.sinif} />) },
