@@ -10,6 +10,7 @@ import { useEmirKisa } from '../ortak/emir-no.ts';
 import { KisaNo } from './KisaNo.tsx';
 import { gecikmeKuyrugu } from './gecikme-kuyrugu.ts';
 import './gantt-d1.css';
+import './gantt-d3.css';
 import type { Derleme } from '../motor/kurallar.ts';
 import type { IsTasiOnizlemesi } from '../motor/atolye/gonder.ts';
 import {
@@ -17,7 +18,7 @@ import {
   type AdimBagi, type KokpitEmri, type KokpitIsi, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
 import {
-  bitenAdim, emirAraligi, etiketAlani, etiketYeri, gorunenSatirSayisi, kademe, kumele, kumeYazisi, okKumesi, okunurGenislik, siparisCubukYazisi, siparisOzeti, ufukCizgisi, ufukYazisi,
+  bitenAdim, emirAraligi, etiketAlani, etiketYeri, gorunenSatirSayisi, kademe, KUME_BOSLUK, KUME_DAR, kumeYazisi, okKumesi, okunurGenislik, siparisCubukYazisi, siparisOzeti, tekSeritYerlesim, istasyonBasligi, istasyonGruplari, type IstasyonSatiri, ufukCizgisi, ufukYazisi,
   type EtiketYeri, type Kademe, type SatirBoyu, type SiparisGrubu, type SiparisOzeti,
   HUCRE_ROZET_EN, hucreAdi, hucreKipi, tezgahGunleri,
 } from './yogunluk.ts';
@@ -263,6 +264,8 @@ export function Tahta(o: TahtaOzellikleri) {
   const [ustteki, setUstteki] = useState<string | null>(null);
   // 3681: tabloda payları açılmış bölünmüş adımlar.
   const [acikPay, setAcikPay] = useState<ReadonlySet<string>>(new Set());
+  // 4233 D3: boş tezgâhları açılmış istasyon grupları.
+  const [bosAcik, setBosAcik] = useState<ReadonlySet<string>>(new Set());
   // Son tıklanan pay: seçili adımın paylarından yalnız bu dolu çerçeve alır, kardeşleri kesik çerçeve alır (3681).
   const [tiklananPay, setTiklananPay] = useState<string | null>(null);
   const [etki, setEtki] = useState<Etki | null>(null);
@@ -305,7 +308,7 @@ export function Tahta(o: TahtaOzellikleri) {
     return kume ? adimBaglari(m.emirler.filter((e) => kume.has(e.id)), m.isler) : [];
   }, [yanan, once, olcek, m, okKipi, odakIs, secEmir, gorunenSatir, kad]);
   // Kısa işin çizim genişliği ve şeridi; satırın şerit sayısı. Fason satırı (sınırsız kapasite) şeride açılmaz.
-  // sag: aynı şeritte sağdaki işe (yoksa tahtanın sonuna) kadar boş yer; çubuk yazısı içine sığmazsa orada durur (T5).
+  // sag: aynı şeritte sağdaki işe (yoksa tahtanın sonuna) kadar boş yer; eksiyse sağdaki iş çubuğun üstüne biner (yazı alanı, T5).
   const yerlesim = useMemo(() => {
     const is = new Map<string, { en: number; serit: number; sag: number }>(), satir = new Map<string, number>();
     // T3: kümedeki işin kimliği küme kimliğine (ilk işin kimliği) gider; kümenin yeri ve şeridi kumeler'dedir.
@@ -316,24 +319,27 @@ export function Tahta(o: TahtaOzellikleri) {
     for (const x of Object.values(m.isler)) { const k = goz === 'T' ? satirKimligi(x) : x.job; gruplar.set(k, [...(gruplar.get(k) ?? []), x]); }
     for (const [k, l] of gruplar) {
       const yer = (x: KokpitIsi) => once?.[x.id] ?? x;
-      const sonlar: number[] = [], sonIs: (string | undefined)[] = [];
-      // Okunur genişlikte kısa iş genişler (3365 a); Hafta ve üstünde gerçek boyundadır ve dar komşular kümelenir (açık ağaç emrinin adımları kendi satırındadır).
-      const birimler = okunur || acikAgac?.has(k) ? l.map((x) => { const { S, C } = yer(x), gercek = (C - S) * px; return { idler: [x.id], sol: (S - m.bas) * px, en: okunur && gercek < KISA_IS ? OKUNUR_EN : gercek }; })
-        : kumele(l.map((x) => { const { S, C } = yer(x); return { id: x.id, sol: (S - m.bas) * px, en: (C - S) * px }; }));
-      const sag = (id: string): { sag: number } | undefined => is.get(id) ?? kumeler.get(id);
-      for (const b of birimler) {
-        const { sol, en } = b, id = b.idler[0] ?? '';
-        let i = goz === 'T' && fasonlar.has(k) ? 0 : sonlar.findIndex((s) => s <= sol + 0.5);
-        if (i < 0) { if (sonlar.length < EN_COK_SERIT) { sonlar.push(0); i = sonlar.length - 1; } else i = sonlar.indexOf(Math.min(...sonlar)); }
-        const once0 = sonIs[i], onceki = once0 === undefined ? undefined : sag(once0);
-        if (onceki) onceki.sag = sol - (sonlar[i] ?? 0);
-        sonlar[i] = Math.max(sonlar[i] ?? 0, sol + en); sonIs[i] = id;
-        if (b.idler.length > 1) {
-          for (const y of b.idler) kumeOf.set(y, id);
-          kumeler.set(id, { idler: b.idler, S: m.bas + sol / px, C: m.bas + (sol + en) / px, en, serit: i, sag: alanEni - (sol + en) });
-        } else is.set(id, { en, serit: i, sag: alanEni - (sol + en) });
+      const girdi = l.map((x) => { const { S, C } = yer(x); return { id: x.id, sol: (S - m.bas) * px, en: (C - S) * px }; });
+      // Açık ağaç emrinin adımları kendi satırındadır: kümelenmez, kısa adım okunur genişliğe açılır.
+      if (acikAgac?.has(k)) {
+        for (const x of girdi) { const en = okunur && x.en < KISA_IS ? OKUNUR_EN : x.en; is.set(x.id, { en, serit: 0, sag: alanEni - (x.sol + en) }); }
+        satir.set(k, 1);
+        continue;
       }
-      satir.set(k, Math.max(1, sonlar.length));
+      // 4233 D3: tek şerit (3365 a değişti). Gün ve 3 gün'de kısa iş yer varsa okunur genişliğe açılır; yer yoksa 3 gün'de kısa komşularla
+      // "N iş" kümesi olur (basınca o saatte Gün açılır), Gün'de gerçek eninde kalır (en yakın ölçekte iş tek tek seçilip taşınır).
+      // Hafta ve üstünde dar komşular "N iş" kümesidir.
+      const y = tekSeritYerlesim(girdi, okunur
+        ? { kisa: KISA_IS, genis: OKUNUR_EN, bosluk: KUME_BOSLUK, alanEni, seritAc: !(goz === 'T' && fasonlar.has(k)), enCokSerit: EN_COK_SERIT, kume: olcek !== 'G' }
+        : { kisa: KUME_DAR, genis: 0, bosluk: KUME_BOSLUK, alanEni, seritAc: !(goz === 'T' && fasonlar.has(k)), enCokSerit: EN_COK_SERIT, kume: true });
+      for (const b of y.birimler) {
+        const id = b.idler[0] ?? '';
+        if (b.idler.length > 1) {
+          for (const z of b.idler) kumeOf.set(z, id);
+          kumeler.set(id, { idler: b.idler, S: m.bas + b.sol / px, C: m.bas + (b.sol + b.en) / px, en: b.en, serit: b.serit, sag: b.sag });
+        } else is.set(id, { en: b.en, serit: b.serit, sag: b.sag });
+      }
+      satir.set(k, y.serit);
     }
     return { is, satir, kumeOf, kumeler };
   }, [m, goz, olcek, px, once, fasonlar, o.agac?.acik, isi]);
@@ -420,7 +426,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const kayit = yeniAnahtar ? { anahtar: olcuAnahtari, m, satirlar: new Set<string>() } : once;
     olculen.current = kayit;
     const yeniSatirlar = (sec: string): HTMLElement[] => [...k.querySelectorAll<HTMLElement>(sec)].filter((x) => !kayit.satirlar.has(x.dataset['satir'] ?? ''));
-    const yeni = yeniSatirlar('.tc-pyq-satir[data-satir]:not([data-agac-adim], [data-agac-ara], [data-agac-not])'), yeniAdim = yeniSatirlar('.tc-pyq-satir[data-satir][data-agac-adim]');
+    const yeni = yeniSatirlar('.tc-pyq-satir[data-satir]:not([data-agac-adim], [data-agac-ara], [data-agac-not], [data-grup])'), yeniAdim = yeniSatirlar('.tc-pyq-satir[data-satir][data-agac-adim]');
     const baslik = yeniAnahtar ? [...k.querySelectorAll<HTMLElement>('.tc-pyq-satir.tc-pyq-eksen')] : [];
     if (yeni.length === 0 && yeniAdim.length === 0 && baslik.length === 0) return;
     // Tahta baştan dizilecekse (ilk açılış, sütun kümesi, kademe ya da satır boyu değişince) satırlar ölçüm süresince gizlenir:
@@ -1034,10 +1040,18 @@ export function Tahta(o: TahtaOzellikleri) {
 
   const tezgahKodu = new Map(m.tezgahlar.map((t) => [t.id, t.kod]));
   // emirKaydi: emir ve adım satırının emri; adimSira: adım satırının rotadaki sırası; ara: açık emrin adım sütun başlığı (3533).
-  type Satir = { kimlik: string; bas: string; alt: string; isler: KokpitIsi[]; durum?: string; tam?: string; termin?: number | null; durus?: string; agacEmir?: string; acik?: boolean; adim?: true; ozet?: [number, number]; notlar?: readonly string[]; emirKaydi?: KokpitEmri; adimSira?: number; paylar?: readonly KokpitIsi[]; payAlt?: true; ara?: true; siparis?: SiparisGrubu; spOzet?: SiparisOzeti; emirCubugu?: true };
+  type Satir = { kimlik: string; bas: string; alt: string; isler: KokpitIsi[]; durum?: string; tam?: string; termin?: number | null; durus?: string; agacEmir?: string; acik?: boolean; adim?: true; ozet?: [number, number]; notlar?: readonly string[]; emirKaydi?: KokpitEmri; adimSira?: number; paylar?: readonly KokpitIsi[]; payAlt?: true; ara?: true; grup?: Extract<IstasyonSatiri, { tur: 'baslik' }>; siparis?: SiparisGrubu; spOzet?: SiparisOzeti; emirCubugu?: true };
   const agac = goz !== 'T' ? o.agac ?? null : null;
   const satirlar0: Satir[] = goz === 'T'
-    ? m.tezgahlar.map((t) => ({ kimlik: t.id, bas: t.kod, alt: t.ad, ...(suAndakiDurus(m, t.id) ? { durus: durusYazisi(suAndakiDurus(m, t.id)!, zaman) } : {}), isler: Object.values(m.isler).filter((x) => satirKimligi(x) === t.id) }))
+    ? (() => {
+      const l = m.tezgahlar.map((t): Satir => ({ kimlik: t.id, bas: t.kod, alt: t.ad, ...(suAndakiDurus(m, t.id) ? { durus: durusYazisi(suAndakiDurus(m, t.id)!, zaman) } : {}), isler: Object.values(m.isler).filter((x) => satirKimligi(x) === t.id) }));
+      const satir = new Map(l.map((r) => [r.kimlik, r]));
+      return istasyonGruplari(m.tezgahlar.map((t) => ({ id: t.id, grup: t.grupAdi ?? null, fason: t.fason, bos: (satir.get(t.id)?.isler.length ?? 0) === 0 })), bosAcik).map((x): Satir => {
+        if (x.tur === 'tezgah') return satir.get(x.id)!;
+        const y = x.idler.flatMap((id) => (yuk.has(id) ? [yuk.get(id)!.yuzde] : []));
+        return { kimlik: `grup:${x.ad}`, bas: x.ad, alt: istasyonBasligi(x, y.length ? Math.round(y.reduce((a, b) => a + b, 0) / y.length) : null), isler: [], grup: x };
+      });
+    })()
     : kad === 'siparis' ? (o.siparisler ?? []).map((g): Satir => {
       const oz = siparisOzeti(g.emirler, m.isler);
       return { kimlik: `sp:${g.kok}`, bas: g.no, alt: siparisCubukYazisi(g.emirler.length, oz), tam: g.no, termin: g.termin, isler: [], durum: oz.durum, siparis: g, spOzet: oz };
@@ -1063,7 +1077,7 @@ export function Tahta(o: TahtaOzellikleri) {
   const hucreSirasi = hucreGunleri ? satirlar.filter((r) => hucreGunleri.has(r.kimlik)).map((r) => r.kimlik) : [];
   const hucreDurakAnahtari = hucreGunleri ? hucreDurak(hucreSirasi) : null;
   // Tek çubuklu satır (sipariş ve emir kademesi, adım, özet, ara başlık, gün hücreleri) adımların şerit sayısıyla uzamaz.
-  const tekSeritli = (r: Satir): boolean => Boolean(r.adim || r.ozet || r.ara || r.siparis || r.emirCubugu || hucreGunleri?.has(r.kimlik));
+  const tekSeritli = (r: Satir): boolean => Boolean(r.adim || r.ozet || r.ara || r.grup || r.siparis || r.emirCubugu || hucreGunleri?.has(r.kimlik));
   const plansiz = agac !== null ? [] : emirler.filter((e) => e.durum === 'plansiz');
   const cubuklar = once ? [] : malzemeCubuklari(o.malzeme, { simdi: m.simdi, bas: m.bas, emirler }, zaman);
   const tasinanIs = tasinan ? m.isler[tasinan.id] : undefined;
@@ -1338,6 +1352,16 @@ export function Tahta(o: TahtaOzellikleri) {
     cubugaKaydir(x.id);
   };
   const satirNo = new Map(satirlar.map((r, i) => [r.kimlik, i]));
+  // 4233 D3: istasyon başlığı; boş tezgâhı varsa basınca açılır ya da katlanır. Tablo kipinde tek hücre bütün sütunları kaplar.
+  const grupBasligi = (r: Satir): ReactNode => {
+    const g = r.grup!;
+    const ic = g.bos > 0
+      ? <button type="button" className="tc-pyq-grup-ac" aria-expanded={g.acik} aria-label={`${g.ad} · ${r.alt} · ${String(g.bos)} boş tezgâhı ${g.acik ? 'gizle' : 'göster'}`} title={`${g.ad} · ${r.alt} · ${String(g.bos)} boş tezgâhı ${g.acik ? 'gizle' : 'göster'}`} onClick={() => { setBosAcik((o) => { const y = new Set(o); if (y.has(g.ad)) y.delete(g.ad); else y.add(g.ad); return y; }); }}><Simge ad="chev-right" boyut="k" /><b>{g.ad}</b><small>{r.alt}</small></button>
+      : <span className="tc-pyq-grup-ac" title={`${g.ad} · ${r.alt}`}><b>{g.ad}</b><small>{r.alt}</small></span>;
+    return tabloKipi
+      ? <div className="tc-pyq-tablo-satir tc-pyq-grup-satir" role="row" id={satirNo.has(r.kimlik) ? `${tabloKimligi}-${String(satirNo.get(r.kimlik))}` : undefined}><div className="tc-pyq-h" role="cell" aria-colspan={kolonlar.length}>{ic}</div></div>
+      : ic;
+  };
   const tabloSatiri = (r: Satir): ReactNode => {
     if (!tablo) return null;
     const emirSatiri = goz === 'S' && r.emirKaydi !== undefined && !r.adim && !r.ara && !r.notlar;
@@ -1431,13 +1455,13 @@ export function Tahta(o: TahtaOzellikleri) {
           <div
             className="tc-pyq-satir" key={r.kimlik} data-satir={r.kimlik} data-d={r.durum} data-seritli={!tekSeritli(r) && (yerlesim.satir.get(r.kimlik) ?? 1) > 1 ? '' : undefined}
             data-pay-satir={r.payAlt ? r.isler[0]?.id : undefined} data-birles-aday={r.payAlt && birlesAdaylari.has(r.isler[0]?.id ?? '') ? '' : undefined} data-birles-hedef={r.payAlt && r.isler[0] !== undefined && (birles?.hedef ?? birlesOnay?.hedef) === r.isler[0].id ? '' : undefined}
-            data-agac-adim={r.adim ? '' : undefined} data-agac-not={r.notlar ? '' : undefined} data-agac-ara={r.ara ? '' : undefined}
+            data-agac-adim={r.adim ? '' : undefined} data-agac-not={r.notlar ? '' : undefined} data-agac-ara={r.ara ? '' : undefined} data-grup={r.grup ? r.grup.ad : undefined}
             data-secili={tabloKipi && goz === 'S' && r.emirKaydi !== undefined && !r.adim && !r.ara && !r.notlar && secEmir === r.kimlik ? '' : undefined}
             ref={(el) => { el?.style.setProperty('--seritler', String(tekSeritli(r) ? 1 : yerlesim.satir.get(r.kimlik) ?? 1)); }}
             data-aday={adaySatirlari ? (adaySatirlari.has(r.kimlik) ? 'evet' : 'hayir') : undefined}
           >
             <div className="tc-pyq-bas" data-tablo={tabloKipi ? '' : undefined} data-durus={r.durus ? '' : undefined} title={tabloKipi || r.notlar ? undefined : `${r.tam ?? r.bas} · ${r.durus ?? r.alt}${yuk.get(r.kimlik)?.yazi ?? ''}`}>
-              {tabloKipi ? tabloSatiri(r) : (
+              {r.grup ? grupBasligi(r) : tabloKipi ? tabloSatiri(r) : (
               <>
               {r.agacEmir !== undefined && agac
                 ? <button type="button" className="tc-pyq-agac-ac" data-agac={r.agacEmir} aria-expanded={r.acik} title={`${r.tam ?? r.bas} · ${r.acik ? 'adımları gizle' : 'adımları göster'}`} onClick={() => { agac.ac(r.agacEmir!); }}><Simge ad="chev-right" boyut="k" /><b>{r.bas}</b><small>{r.alt}</small></button>
