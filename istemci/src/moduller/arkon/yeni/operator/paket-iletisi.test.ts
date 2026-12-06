@@ -65,4 +65,7 @@ describe('4214 D2c terminal listesi', () => {
     expect(liste.map((x) => x.pkg?.id).sort()).toEqual(['b', 'c']);
     expect(paketleriBirlestir([], [pk('a', 'ORN-M1'), pk('c', 'ORN-M2')], {}, 'ORN-IST', null, null, null).map((x) => x.pkg?.id).sort()).toEqual(['a', 'c']);
   });
+  it('Test 2: Planlama ön izlemesinde başka makinenin sıradaki işi de görünür (önizlenen paket süzülmez)', () => {
+    expect(paketleriBirlestir([], [pk('a', 'ORN-M1'), pk('c', 'ORN-M2')], {}, 'ORN-IST', 'a', null, 'ORN-M2').map((x) => x.pkg?.id)).toEqual(['a']);
+  });
 });
