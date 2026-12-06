@@ -10,6 +10,7 @@ export const ELLE_ZAMAN_ESKI = 'Elle giriş en çok 31 gün öncesine yapılır;
 export const ELLE_SURE_UZUN = 'Bir giriş en çok 7 gün sürebilir; daha uzun işi parçalara bölün.';
 export const ELLE_HURDA_NEDENI = 'Hurda girilen satırda hurda nedeni seçilmelidir.';
 export const ELLE_NEDEN_FAZLA = 'Hurda girilmeyen satırda hurda nedeni olmaz.';
+export const ELLE_OPERATOR = 'Operatör bulunamadı ya da pasif.';
 export const ELLE_BOS = 'Sağlam ya da hurda adedi girin.';
 
 const GUN_MS = 24 * 60 * 60 * 1000;

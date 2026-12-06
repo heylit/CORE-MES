@@ -307,7 +307,13 @@ export function UretimAkisi({ ara }: { ara: string }) {
   };
   const durdur = (o: { stopPropagation: () => void }) => { o.stopPropagation(); };
   const taslakVar = taslaklar.length > 0;
-  const sutunlar: readonly Sutun<UretimAkisiSatiri>[] = !taslakVar ? SUTUNLAR : SUTUNLAR.map((x): Sutun<UretimAkisiSatiri> => {
+  // Taslak varken giriş sütunları Sonuç'tan hemen sonra gelir: geniş ekranda yazılacak hücreler kaydırmadan görünür (Arayüz bakışı).
+  const sutunSirasi = !taslakVar ? SUTUNLAR : [
+    ...SUTUNLAR.filter((x) => x.anahtar === 'zaman' || x.anahtar === 'durum'),
+    ...duzenSutunlari.flatMap((d) => SUTUNLAR.filter((x) => x.anahtar === d.anahtar)),
+    ...SUTUNLAR.filter((x) => x.anahtar !== 'zaman' && x.anahtar !== 'durum' && !duzenSutunlari.some((d) => d.anahtar === x.anahtar)),
+  ];
+  const sutunlar: readonly Sutun<UretimAkisiSatiri>[] = !taslakVar ? SUTUNLAR : sutunSirasi.map((x): Sutun<UretimAkisiSatiri> => {
     if (x.anahtar === 'zaman') return { ...x, hucre: (r) => (taslakBul(r.id) ? <Rozet ton="bilgi">Yeni</Rozet> : x.hucre(r)) };
     if (x.anahtar === 'durum') {
       return { ...x, hucre: (r) => {
@@ -334,6 +340,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
         <small role="status">{taslaklar.length} taslak{hataSayisi > 0 ? ` · ${String(hataSayisi)} eksik` : ''}</small>
         <Dugme simge="plus" aria-label="Bir satır daha" disabled={kaydediliyor} onClick={() => { ekle(); }} />
         <Dugme simge="x" disabled={kaydediliyor} onClick={vazgec}>Vazgeç</Dugme>
+        <span className="tc-ua-kir" aria-hidden="true" />
         <Dugme tur="birincil" simge="check" disabled={kaydediliyor} onClick={() => { void kaydet(); }}>Kaydet ({taslaklar.length})</Dugme>
       </div>
     );
@@ -363,6 +370,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
         <>
           {veri.kesildi && <p className="tc-ua-not" role="status">Bu aralıkta çok kayıt var; en yeni kayıtlar listeleniyor. Aralığı daraltın.</p>}
           {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
+          {taslakVar && <p className="tc-ua-not tc-ua-taslak-not" role="note">Kaydedilen giriş adımı bitirir ve sonradan değiştirilemez; adetleri kaydetmeden önce denetleyin.</p>}
           <div className="tc-ua-liste">
             <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={sutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
               serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
