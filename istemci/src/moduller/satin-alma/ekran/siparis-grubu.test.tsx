@@ -182,7 +182,10 @@ describe('4217-2: grup kartı ve Ayır', () => {
     expect(metin).toMatch(/Grup toplamı: .*240/);
     fireEvent.click(within(kart).getByRole('button', { name: 'Yazdır / PDF' }));
     expect(yazdir).toHaveBeenCalledTimes(1);
-    expect(String(yazdir.mock.calls[0]?.[0])).toContain('ORN-GR-1');
+    const belge = String(yazdir.mock.calls[0]?.[0]);
+    expect(belge).toContain('<pre class="sa-sg-belge">');
+    expect(belge).toContain('Konu: Sipariş grubu ORN-GR-1 (2 sipariş)');
+    expect(belge).toContain('Grup toplamı');
     cleanup();
     ciz(['satin-alma.oku']);
     satiriAc();

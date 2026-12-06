@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { grupSiparisMetni, poText, siparisMetniGovdesi } from './docs.ts';
+import { grupSiparisBelgesi, grupSiparisMetni, poText, siparisMetniGovdesi } from './docs.ts';
 import { ONAYLI } from './onayli.ts';
 import { S } from './store.ts';
 import { ORNEK_LISTE } from '../tedarikciler/ornek.ts';
@@ -91,5 +91,16 @@ describe('4217 D3: grup sipariş metni', () => {
     expect(m).toContain('Sipariş SA-b (talep ST-b)');
     expect(m).toContain('Sipariş ayrıntısı okunamadı.');
     expect(m).toMatch(/Grup toplamı: .*20/);
+  });
+  it('yazdırma belgesi kullanıcı girdisini kaçışlar (başlık, kalem adı, yetkili); ham etiket çıkmaz', () => {
+    const r = talep('a', 1, 10);
+    S.requests = { a: { ...r, title: '<b>ORN</b>', items: [{ ...r.items[0]!, name: '<i>ORN kalem</i>' }] } as PurchaseRequest, b: talep('b', 2, 5) };
+    S.suppliers = { fa: { id: 'fa', name: 'Deneme Tedarikçi', contact: '<script>x</script>' } as never };
+    const h = grupSiparisBelgesi(grup);
+    expect(h).toContain('&lt;b&gt;ORN&lt;/b&gt;');
+    expect(h).toContain('&lt;i&gt;ORN kalem&lt;/i&gt;');
+    expect(h).toContain('&lt;script&gt;');
+    expect(h).not.toMatch(/<b>|<i>|<script>/);
+    expect(h.startsWith('<div class="doc"><pre class="sa-sg-belge">')).toBe(true);
   });
 });
