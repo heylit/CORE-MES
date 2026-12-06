@@ -220,7 +220,7 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
           onClick={() => { seciliYaz(secili.size === sira.length ? new Set() : new Set(sira)); sonSecilenYaz(null); }}>
           {secili.size === sira.length && sira.length > 0 ? 'Seçimi kaldır' : 'Hepsini seç'}
         </Dugme>
-        <span className="km-st-soluk">Ctrl+V: Excel satırları balon numarasıyla eşlenir. Shift ile aralık seçilir.</span>
+        <span className="km-st-soluk">Ctrl+V: Excel satırları balon numarasıyla eşlenir. Shift ile aralık seçilir. Tip: listeden seçilir ya da serbest yazılır.</span>
       </div>
       {yapistirildi !== null && <p className="km-st-kp-oneri" role="status">{yapistirildi}</p>}
       <TopluDoldur sutunlar={TOPLU_SUTUNLAR} secili={secili.size} devreDisi={yaziyor} yaz={topluUygula}

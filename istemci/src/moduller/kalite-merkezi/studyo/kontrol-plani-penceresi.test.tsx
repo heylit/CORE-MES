@@ -314,6 +314,8 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     } });
     const p = await ac();
     fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    // Liste olduğu hücrede ok yok; üst ipucu söyler.
+    expect(within(p).getByText(/Tip: listeden seçilir ya da serbest yazılır\./)).toBeTruthy();
     // Hücre: liste önerileri, küçük harfle yazılan "çap" listedeki adla yazılır.
     fireEvent.click(within(p).getByRole('button', { name: /^Balon 1 Tip:/ }));
     const g = within(p).getByLabelText('Balon 1 Tip');
