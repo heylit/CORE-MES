@@ -382,28 +382,45 @@ export async function siparisNoYaz(db: Db, belgeNo: number, siparisNo: string): 
   await db.sorgu('INSERT INTO logo_siparis_no (belge_no, siparis_no) VALUES ($1, $2) ON CONFLICT (belge_no) DO UPDATE SET siparis_no = EXCLUDED.siparis_no', [belgeNo, siparisNo]);
 }
 
+// 4247 (Risk b): grup fişinin numarası grup sonucuyla aynı işlemde yazılır; aynı numara tekrarında değişmez, başka numara hatadır
+// (bir grup kimliği Logo'da tek fişe karşılık gelir).
+export async function grupSiparisNoYaz(db: Db, belgeNo: number, siparisNo: string): Promise<void> {
+  const r = await db.tek<{ no: string }>(
+    `WITH ek AS (INSERT INTO logo_siparis_grubu_no (belge_no, siparis_no) VALUES ($1, $2) ON CONFLICT (belge_no) DO NOTHING RETURNING siparis_no)
+     SELECT siparis_no AS no FROM ek UNION ALL SELECT siparis_no FROM logo_siparis_grubu_no WHERE belge_no = $1 AND NOT EXISTS (SELECT 1 FROM ek)`,
+    [belgeNo, siparisNo]);
+  if (r !== null && r.no !== siparisNo) throw new Error(`Sipariş grubu ${String(belgeNo)} Logo'da ${r.no} numarasıyla kayıtlı; ${siparisNo} yazılmadı.`);
+}
+
+// Fatura okunacak numaralar: Logo'ya gitmiş tek siparişler ve (4247) Logo'ya gitmiş, fişi iptal edilmemiş sipariş grupları. Grup fişinin
+// iptali logo_giden'den okunur (Logo modülü satın alma tablolarını okumaz; Risk a).
+const FATURA_NOLARI = `
+  SELECT n.siparis_no, n.belge_no, 0 AS tur
+    FROM logo_giden g JOIN logo_siparis_no n ON n.belge_no = g.belge_no
+   WHERE g.belge_turu = 'siparis' AND g.islem = 'gonder' AND g.son_sonuc IN ('gonderildi', 'zaten-vardi') AND g.logo_kayit_no IS NOT NULL
+  UNION ALL
+  SELECT n.siparis_no, n.belge_no, 1 AS tur
+    FROM logo_giden g JOIN logo_siparis_grubu_no n ON n.belge_no = g.belge_no
+   WHERE g.belge_turu = 'siparis-grubu' AND g.islem = 'gonder' AND g.son_sonuc IN ('gonderildi', 'zaten-vardi') AND g.logo_kayit_no IS NOT NULL
+     AND NOT EXISTS (SELECT 1 FROM logo_giden i WHERE i.belge_turu = 'siparis-grubu-iptal' AND i.belge_no = g.belge_no
+                       AND i.son_sonuc IN ('gonderildi', 'zaten-vardi'))`;
+
 // Logo'da açılmış siparişlerden okuması en eski olan (hiç okunmayan önce); `eskiden` öncesinde okunmuş ya da hiç okunmamış olanlar.
 export function faturaSiparisleri(db: Db, eskiden: Date, sinir: number): Promise<{ siparisNo: string }[]> {
   return db.sorgu<{ siparisNo: string }>(
     `SELECT n.siparis_no AS "siparisNo"
-     FROM logo_giden g
-     JOIN logo_siparis_no n ON n.belge_no = g.belge_no
+     FROM (${FATURA_NOLARI}) n
      LEFT JOIN logo_fatura_okuma o ON o.siparis_no = n.siparis_no
-     WHERE g.belge_turu = 'siparis' AND g.islem = 'gonder' AND g.son_sonuc IN ('gonderildi', 'zaten-vardi') AND g.logo_kayit_no IS NOT NULL
-       AND (o.son_okuma IS NULL OR o.son_okuma <= $1)
-     ORDER BY o.son_okuma NULLS FIRST, n.belge_no
+     WHERE o.son_okuma IS NULL OR o.son_okuma <= $1
+     ORDER BY o.son_okuma NULLS FIRST, n.tur, n.belge_no
      LIMIT $2`,
     [eskiden, sinir],
   );
 }
 
-// 3626: tek siparişin faturası yeniden okunurken yalnız Logo'ya giden CORE siparişi okunur (toplu okumayla aynı sipariş kümesi).
+// 3626: tek siparişin faturası yeniden okunurken yalnız Logo'ya giden CORE siparişi ya da sipariş grubu okunur (toplu okumayla aynı küme).
 export async function faturaSiparisiVarMi(db: Db, siparisNo: string): Promise<boolean> {
-  return (await db.tek<{ x: number }>(
-    `SELECT 1 AS x FROM logo_giden g JOIN logo_siparis_no n ON n.belge_no = g.belge_no
-      WHERE g.belge_turu = 'siparis' AND g.islem = 'gonder' AND g.son_sonuc IN ('gonderildi', 'zaten-vardi') AND g.logo_kayit_no IS NOT NULL AND n.siparis_no = $1`,
-    [siparisNo],
-  )) !== null;
+  return (await db.tek<{ x: number }>(`SELECT 1 AS x FROM (${FATURA_NOLARI}) n WHERE n.siparis_no = $1`, [siparisNo])) !== null;
 }
 
 // 3472 b: kopya silinmez; Logo'da iptal edilen fatura yeniden okumada ham kaydındaki "cancelled" ile işaretlenir.

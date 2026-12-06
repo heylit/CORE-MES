@@ -690,8 +690,8 @@ async function siparisAcmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemc
       const yaz = await siparisGonder(o, kopru, sip, g, r.govde, cariKodu ?? '', belge, bildir);
       return async (yazDb) => {
         const sonuc = await yaz(yazDb);
-        // Fatura okuması siparişi numarasıyla arar; numara Logo'da açılan siparişin yanına yazılır (grubun numarası grubun kaynağındadır).
-        if (!grup && (sonuc === 'gonderildi' || sonuc === 'zaten-vardi')) await s.siparisNoYaz(yazDb, sip.id, sip.no.trim());
+        // Fatura okuması siparişi numarasıyla arar; numara Logo'da açılan siparişin ya da grup fişinin (4247) yanına yazılır.
+        if (sonuc === 'gonderildi' || sonuc === 'zaten-vardi') await (grup ? s.grupSiparisNoYaz : s.siparisNoYaz)(yazDb, sip.id, sip.no.trim());
         return { tur: grup ? 'grup-gonderim' : 'gonderim', no: sip.id, sonuc };
       };
     };

@@ -26,7 +26,7 @@ import {
 import type { MalzemeFisiKaynagi, MalzemeFisiTurOrtami, StokFisDegisikligi, StokFisKaynaklari, TurOrtami, TurSonucu } from './servis.ts';
 import type { MalzemeFisiTuru } from '#paylasilan/sozlesme/stok.ts';
 import type { FisTuru } from './sorgular.ts';
-import { siparisFaturaNolari } from './sorgular.ts';
+import { faturaSiparisiVarMi, siparisFaturaNolari } from './sorgular.ts';
 
 const PAROLA = 'dogru-parola-1';
 const TEST_ISTEK_SURESI_MS = 5000;
@@ -141,10 +141,10 @@ describe('Logo okuma akışları ve malzeme fişi, sahte köprüyle (gerçek Pos
     kopru = await sahteKopruAc();
     fisler.clear();
     simdi += 24 * 3600_000;
-    for (const t of ['logo_mal_kabul_satiri', 'logo_mal_kabul_imleci', 'logo_cari', 'logo_ambar', 'logo_liste_okuma', 'logo_fatura', 'logo_fatura_okuma', 'logo_siparis_no', 'logo_malzeme_fisi_giden']) {
+    for (const t of ['logo_mal_kabul_satiri', 'logo_mal_kabul_imleci', 'logo_cari', 'logo_ambar', 'logo_liste_okuma', 'logo_fatura', 'logo_fatura_okuma', 'logo_siparis_no', 'logo_siparis_grubu_no', 'logo_malzeme_fisi_giden']) {
       await vt().sorgu(`DELETE FROM ${t}`);
     }
-    await vt().sorgu("DELETE FROM logo_giden WHERE belge_turu = 'siparis'");
+    await vt().sorgu("DELETE FROM logo_giden WHERE belge_turu IN ('siparis', 'siparis-grubu', 'siparis-grubu-iptal')");
     for (const a of ['logo.mal-kabul-okumasi', 'logo.liste-okumasi', 'logo.fatura-okumasi', 'logo.malzeme-fisi-gonderimi']) await ayar(a, false);
     for (const [a, d] of [['sarf', 'otomatik'], ['uretim-girisi', 'otomatik'], ['fire', 'kapali'], ['sayim-fazlasi', 'kapali'], ['sayim-eksigi', 'kapali'], ['ambar', 'kapali']]) {
       await ayar(`logo.malzeme-fisi-${a}`, d!);
@@ -334,6 +334,31 @@ describe('Logo okuma akışları ve malzeme fişi, sahte köprüyle (gerçek Pos
     assert.deepEqual([nolar.iptal.get('SP-DEN-1'), nolar.gecerli.get('SP-DEN-1')?.length], [['FT-1'], 1]);
     assert.ok(kopru.istekler.every((i) => i.yontem === 'GET'));
     assert.equal(await sayi('logo_giden'), toplam + 2, 'okuma giden kutusunu değiştirmez');
+  });
+
+  test('4247 fatura: Logo\'ya gitmiş grup fişi grup no ile okunur; aynı kimlikli tek sipariş ayrı okunur; fişi iptal edilmiş grup okunmaz', async () => {
+    await ayar('logo.fatura-okumasi', true);
+    const gonderildi = (tur: string, no: number, kayit: string) => vt().sorgu(
+      `INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, son_deneme, son_sonuc, logo_kayit_no) VALUES ($1, $2, 1, now(), 'gonderildi', $3)`, [tur, no, kayit]);
+    await gonderildi('siparis', 5, '505');
+    await vt().sorgu("INSERT INTO logo_siparis_no (belge_no, siparis_no) VALUES (5, 'SP-DEN-5')");
+    await gonderildi('siparis-grubu', 5, '605');
+    await vt().sorgu("INSERT INTO logo_siparis_grubu_no (belge_no, siparis_no) VALUES (5, 'SP-DEN-G5')");
+    await gonderildi('siparis-grubu', 6, '606');
+    await vt().sorgu("INSERT INTO logo_siparis_grubu_no (belge_no, siparis_no) VALUES (6, 'SP-DEN-G6')");
+    await gonderildi('siparis-grubu-iptal', 6, '606');
+    // İptali kesin reddedilen grup Logo'da açıktır: okunmaya devam eder.
+    await gonderildi('siparis-grubu', 7, '607');
+    await vt().sorgu("INSERT INTO logo_siparis_grubu_no (belge_no, siparis_no) VALUES (7, 'SP-DEN-G7')");
+    await vt().sorgu(`INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, son_deneme, son_sonuc, son_hata) VALUES ('siparis-grubu-iptal', 7, 1, now(), 'reddedildi', 'ORN ret')`);
+    for (const no of ['SP-DEN-5', 'SP-DEN-G5', 'SP-DEN-G6', 'SP-DEN-G7']) kopru.faturalar.set(no, [{ logicalRef: 700 + no.length, number: `FT-${no}` }]);
+    const bellek = yeniSurecBellegi();
+    assert.deepEqual(await faturaTuru(vt(), ortami(bellek)), { tur: 'okuma', akis: 'fatura', sonuc: 'okundu', sayi: 3 });
+    assert.deepEqual(kopru.istekler.map((i) => i.yol), ['/api/PurchaseOrder/SP-DEN-5/invoices', '/api/PurchaseOrder/SP-DEN-G5/invoices', '/api/PurchaseOrder/SP-DEN-G7/invoices']);
+    const nolar = await vt().tx((db) => siparisFaturaNolari(db, ['SP-DEN-5', 'SP-DEN-G5', 'SP-DEN-G6']));
+    assert.deepEqual([nolar.gecerli.get('SP-DEN-5'), nolar.gecerli.get('SP-DEN-G5'), nolar.gecerli.get('SP-DEN-G6')], [['FT-SP-DEN-5'], ['FT-SP-DEN-G5'], undefined]);
+    // 3626 tek kayıt okuması aynı kümeyi kabul eder.
+    assert.deepEqual(await vt().tx(async (db) => [await faturaSiparisiVarMi(db, 'SP-DEN-G5'), await faturaSiparisiVarMi(db, 'SP-DEN-G6'), await faturaSiparisiVarMi(db, 'SP-DEN-5')]), [true, false, true]);
   });
 
   test('LOGO-O12 fatura: 401\'de tur ilk istekte durur, iş düşmez, bekleme dolmadan yinelenmez', async () => {
