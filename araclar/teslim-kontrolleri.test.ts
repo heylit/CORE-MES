@@ -63,13 +63,13 @@ test('ithalCoz: göreli, #paylasilan, #cekirdek ve uzantısız yol; paket ithali
   assert.equal(ithalCoz('sunucu/moduller/a/x.ts', 'react', var_), null);
 });
 
-test('D1 kontrol: komşu modülün testi yoksa kırmızı; DEVIR satırı, VT-SONUC ya da gerekçe kapatır; olumsuz satır sayılmaz', () => {
+test('D1 kontrol (4243): komşu modülün testi yoksa uyarı (CI koşar), kapı değil; DEVIR satırı, VT-SONUC ya da gerekçe kapatır; olumsuz satır sayılmaz', () => {
   const komsular = [{ modul: 'stok', neden: 'stok/Depo.tsx -> atolye/disari.ts' }];
-  assert.deepEqual(etiketler(girdi({ komsular })), ['kirmizi:komsu-test']);
+  assert.deepEqual(etiketler(girdi({ komsular })), ['uyari:komsu-test']);
   assert.deepEqual(etiketler(girdi({ komsular, testSatirlari: ['- npm run test:modul -- stok: pass 409 fail 0'] })), []);
   assert.deepEqual(etiketler(girdi({ komsular, vtModuller: ['stok'] })), []);
   assert.deepEqual(etiketler(girdi({ komsular, komsuMuafSatirlari: [' stok yalniz tipi okur'] })), ['uyari:komsu-test']);
-  assert.deepEqual(etiketler(girdi({ komsular, testSatirlari: ['- npm run test:modul -- stok calistirilmadi'] })), ['kirmizi:komsu-test']);
+  assert.deepEqual(etiketler(girdi({ komsular, testSatirlari: ['- npm run test:modul -- stok calistirilmadi'] })), ['uyari:komsu-test']);
   // "stok-sayim" adı "stok" sayılmaz.
   assert.equal(modulKosuldu('stok', ['npm run test:modul -- stok-sayim: pass 3 fail 0'], []), false);
   // Yalnız yeşil sonuç yazan satır koşu sayılır.
@@ -157,8 +157,8 @@ test('D3 kontrol: yalnız arayüz dosyasında; satır yoksa, sınıfsızsa ya da
   assert.deepEqual(etiketler(girdi({ dosyalar: ['sunucu/moduller/stok/servis.ts', 'istemci/src/moduller/stok/Liste.test.tsx'] })), []);
 });
 
-test('geçiş: karardan önce yazılmış yamada üç madde de uyarıya iner; tarihsiz yama geçiş sayılmaz', () => {
+test('geçiş: karardan önce yazılmış yamada iki kapı da uyarıya iner; tarihsiz yama geçiş sayılmaz; komşu her zaman uyarı (4243)', () => {
   const hepsi = { dosyalar: ['istemci/src/moduller/stok/Liste.tsx'], komsular: [{ modul: 'plan', neden: 'x' }], yetkiKapilari: ['istemci/src/moduller/stok/Liste.tsx'] };
   assert.deepEqual(etiketler(girdi({ ...hepsi, yamaTarihi: ONCE })), ['uyari:komsu-test', 'uyari:yetkisiz-test', 'uyari:onizleme-farki']);
-  assert.deepEqual(etiketler(girdi({ ...hepsi, yamaTarihi: null })), ['kirmizi:komsu-test', 'kirmizi:yetkisiz-test', 'kirmizi:onizleme-farki']);
+  assert.deepEqual(etiketler(girdi({ ...hepsi, yamaTarihi: null })), ['uyari:komsu-test', 'kirmizi:yetkisiz-test', 'kirmizi:onizleme-farki']);
 });
