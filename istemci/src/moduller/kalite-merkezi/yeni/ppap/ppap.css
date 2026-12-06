@@ -62,3 +62,4 @@
 }
 /* 4206 D2c: ek ekleme satırı (düğme ve yükleme oranı). */
 .km-ppap-ek-ekle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.km-ppap-kalibrasyon { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }

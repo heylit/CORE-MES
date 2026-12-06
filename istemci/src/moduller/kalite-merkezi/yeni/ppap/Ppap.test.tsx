@@ -62,7 +62,11 @@ const ICERIK: Record<number, PpapIcerik> = {
   6: { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: null, zincirler: [
     { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- aşınma', onleme: null, tespit: 'ORN- ilk parça', oncelik: 'yuksek' },
   ] } },
-  16: { tur: 'aparat', aletler: [{ alet: 'ORN- kumpas', balonlar: [2, 3] }], aletsiz: [1], balonSayisi: 3, baglama: null },
+  16: { tur: 'aparat', aletler: [
+    { alet: 'ORN- kumpas', balonlar: [2, 3], kalibrasyon: { eslesme: 'tur', toplam: 3, gecerli: 2 } },
+    { alet: 'ORN-M-7', balonlar: [4], kalibrasyon: { eslesme: 'alet', no: 'ORN-M-7', durum: 'gecmis', vade: '2026-11-30' } },
+    { alet: 'ORN- mastar', balonlar: [5], kalibrasyon: { eslesme: 'yok' } },
+  ], aletsiz: [1], balonSayisi: 5, baglama: null },
   // 4206 D2c: ek öğesi 3'te bir kanıt dosyası.
   3: { tur: 'ek', kapali: false, ekler: [
     { ozet: 'a'.repeat(64), ad: 'ORN- musteri onayi.pdf', boyut: 2048, tur: 'pdf', ekleyenAd: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' },
@@ -211,7 +215,10 @@ describe('PPAP dosyaları', () => {
     expect(satir(pfmea)).toEqual([['Z1', '10', '1', 'ORN- çap büyük', '8', 'ORN- aşınma', '—', 'ORN- ilk parça', 'Yüksek']]);
     fireEvent.click(within(nav).getByText('ORN- öğe 16'));
     const alet = await screen.findByRole('table', { name: 'Ölçü aletleri' });
-    expect(satir(alet)).toEqual([['ORN- kumpas', '2', '2, 3']]);
+    // 4206 D2b: Kalibrasyon karşılığı: türde kaç alet geçerli; tek alette durum, no ve vade; eşleşmeyen "Kayıtlı alet değil".
+    expect(satir(alet)).toEqual([
+      ['ORN- kumpas', '2', '2, 3', '2/3 alet geçerli'], ['ORN-M-7', '1', '4', 'Kalibrasyonu geçmişORN-M-7 · vade 30.11.2026'], ['ORN- mastar', '1', '5', 'Kayıtlı alet değil'],
+    ]);
     expect(screen.getByText('Aleti yazılmamış: 1 balon (no 1)')).toBeTruthy();
     expect(screen.getByText('Proses bağlama bilgisi yok.')).toBeTruthy();
     expect(icerikIstekleri).toEqual([1, 5, 6, 16]);

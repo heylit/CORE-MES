@@ -17,7 +17,7 @@ import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from '../studyo.ts';
 import {
-  PPAP_ILETILER, aitOlmayanVar, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, ppapEkKaydi, pswden, resimden,
+  PPAP_ILETILER, aitOlmayanVar, aletKalibrasyonu, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, ppapEkKaydi, pswden, resimden,
   secimReddi, yazmaReddi,
 } from './kurallar.ts';
 import { parcaninSonPpapDosyasi, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet } from './servis.ts';
@@ -60,6 +60,19 @@ describe('PPAP kuralları (saf)', () => {
       { gerek: 'sakla', durum: 'tamam' }, { gerek: 'musteri', durum: 'tamam' },
     ]), { gonderilecek: 3, hazir: 1 });
   });
+  test('PPAP-19 kural (4206 D2b): balon aleti önce alet no, sonra tek alet adı/türü; birden çoksa sayım; kullanım dışı grupta sayılmaz; eşleşmezse yok', () => {
+    const a = (no: string, tur: string, durum: 'gecerli' | 'yaklasan' | 'gecmis' | 'kayit-yok' | 'kullanim-disi', ad: string | null = null) => ({ no, tur, ad, durum, vade: durum === 'kayit-yok' ? null : '2027-01-10' });
+    const liste = [a('K-1', 'Kumpas', 'gecerli'), a('K-2', 'Kumpas', 'yaklasan'), a('K-3', 'Kumpas', 'gecmis'), a('K-4', 'Kumpas', 'kullanim-disi'),
+      a('M-1', 'Mikrometre', 'gecmis', 'ORN- iç mikrometre'), a('İ-1', 'Komparatör', 'kayit-yok')];
+    assert.deepEqual(aletKalibrasyonu(' k-4 ', liste), { eslesme: 'alet', no: 'K-4', durum: 'kullanim-disi', vade: '2027-01-10' }, 'no ile kullanım dışı da kendisi');
+    assert.deepEqual(aletKalibrasyonu('kumpas', liste), { eslesme: 'tur', toplam: 3, gecerli: 2 });
+    assert.deepEqual(aletKalibrasyonu('ORN- İÇ MİKROMETRE', liste), { eslesme: 'alet', no: 'M-1', durum: 'gecmis', vade: '2027-01-10' }, 'ad ile tek alet');
+    assert.deepEqual(aletKalibrasyonu('mikrometre', liste), { eslesme: 'alet', no: 'M-1', durum: 'gecmis', vade: '2027-01-10' }, 'türde tek alet');
+    assert.deepEqual(aletKalibrasyonu('i-1', liste), { eslesme: 'alet', no: 'İ-1', durum: 'kayit-yok', vade: null }, 'Türkçe büyük harf: i -> İ');
+    assert.deepEqual(aletKalibrasyonu('Tampon mastar', liste), { eslesme: 'yok' });
+    assert.deepEqual(aletKalibrasyonu('Kumpas', [a('K-4', 'Kumpas', 'kullanim-disi')]), { eslesme: 'yok' }, 'yalnız kullanım dışı türde alet yok sayılır');
+  });
+
   test('PPAP-5 elle işaret: kaynaklı öğeye tamam yazılmaz; müşteri gereği yalnız seviye 4', () => {
     assert.equal(ogeYazmaReddi(8, 3, { durum: 'tamam', musteriGeregi: null }), 'kaynakliTamam');
     assert.equal(ogeYazmaReddi(8, 3, { durum: 'gerekmez', musteriGeregi: null }), null);
@@ -536,8 +549,33 @@ describe('PPAP dosyası (akış)', () => {
       assert.deepEqual(await icerik(5), { tur: 'akis', bagli: false, rotaRevizyonu: null, adimlar: [] });
       assert.deepEqual(await icerik(6), { tur: 'pfmea', bagli: false, pfmea: null });
       assert.deepEqual(await icerik(16), {
-        tur: 'aparat', aletler: [{ alet: 'ORN- kumpas', balonlar: [2] }, { alet: 'ORN- mikrometre', balonlar: [1] }], aletsiz: [3], balonSayisi: 3, baglama: null,
+        tur: 'aparat', aletler: [
+          { alet: 'ORN- kumpas', balonlar: [2], kalibrasyon: { eslesme: 'yok' } }, { alet: 'ORN- mikrometre', balonlar: [1], kalibrasyon: { eslesme: 'yok' } },
+        ], aletsiz: [3], balonSayisi: 3, baglama: null,
       });
+      // 4206 D2b: Kalibrasyonda alet no 'ORN- MİKROMETRE' (Türkçe büyük harf; kaydı yok) ve 'ORN- kumpas' türünde üç alet: geçerli, geçmiş,
+      // kullanım dışı (sayılmaz). Tarihler veritabanının gününe göredir (durum Kalibrasyonun hesabı).
+      const turAc = async (ad: string) => (await o().sahip.tek<{ id: number }>('INSERT INTO olcu_aleti_turu (ad) VALUES ($1) RETURNING id', [ad]))!.id;
+      const kumpas = await turAc('ORN- kumpas');
+      const baska = await turAc('ORN- PPAP başka tür');
+      const kisi = (await o().sahip.tek<{ id: number }>('SELECT min(id) AS id FROM kisi'))!.id;
+      const alet = async (no: string, gunOnce: number | null, disi = false, tur = kumpas) => {
+        const a = (await o().sahip.tek<{ id: number }>(
+          'INSERT INTO olcu_aleti (no, tur_id, periyot_gun, kullanim_disi, kullanim_disi_nedeni) VALUES ($1, $2, 365, $3, $4) RETURNING id',
+          [no, tur, disi, disi ? 'ORN- kırık' : null]))!.id;
+        if (gunOnce !== null) {
+          await o().sahip.sorgu("INSERT INTO kalibrasyon_kaydi (alet_id, tarih, kisi_id, sonuc) VALUES ($1, current_date - $2::int, $3, 'uygun')", [a, gunOnce, kisi]);
+        }
+      };
+      await alet('ORN- MİKROMETRE', null, false, baska);
+      await alet('ORN-PK-1', 0);
+      await alet('ORN-PK-2', 800);
+      await alet('ORN-PK-3', 0, true);
+      const on6 = await icerik(16);
+      assert.deepEqual(on6.tur === 'aparat' ? on6.aletler.map((a) => [a.alet, a.kalibrasyon]) : null, [
+        ['ORN- kumpas', { eslesme: 'tur', toplam: 2, gecerli: 1 }],
+        ['ORN- mikrometre', { eslesme: 'alet', no: 'ORN- MİKROMETRE', durum: 'kayit-yok', vade: null }],
+      ]);
 
       const istenen: number[] = [];
       ppapProsesCozucusuKaydet(async (_db, malzemeNo) => {
