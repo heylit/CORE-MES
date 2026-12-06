@@ -971,6 +971,44 @@ export function hazirVeriyiKoru(yeni: unknown, onceki: unknown): unknown {
   return { ...yeni, derived: kayitMi(temiz) ? temiz['derived'] : undefined };
 }
 
+// 4232-4: paketin hazır verisi `arkon_hazir_veri` tablosunda anahtar başına bir satırdır; her yazım yüzlerce KB'ı yeniden yazmasın,
+// sunucunun paket okumaları çizimleri taşımasın. Gövdede yerine işaret kalır: { $hazir: satırların paketi, s: satırların yazıldığı sürüm }.
+// İşaret şablondan taslağa kopyalanır; `s` taslağın içerik sürümünü şablonun hazır verisiyle birlikte değiştirir. İstemciye giden okuma
+// işareti satırlarla doldurur (`hazirVeriyiDoldur`).
+export const HAZIR_ISARETI = '$hazir';
+
+export function hazirIsaretKaynagi(govde: unknown): string | null {
+  const d = kayitMi(govde) ? govde['derived'] : undefined;
+  if (!kayitMi(d) || typeof d[HAZIR_ISARETI] !== 'string') return null;
+  return Object.keys(d).every((a) => a === HAZIR_ISARETI || a === 's') ? d[HAZIR_ISARETI] : null;
+}
+
+export type HazirVeriIslemi =
+  | { tur: 'koru' } | { tur: 'sil' } | { tur: 'yaz'; derived: Record<string, unknown> } | { tur: 'kopyala'; kaynak: string };
+
+// Saklanacak gövde ve satırlara yapılacak iş. Kendi işareti olan gövde satırlara dokunmaz (hafif kopyayla yazım); başka paketin işareti
+// (şablondan gelen taslak) o paketin satırlarını kopyalar; açık hazır veri satırlara yazılır; hazır verisiz paketin satırları silinir.
+export function hazirVeriyiBol(govde: unknown, kimlik: string, surum: number): { govde: unknown; islem: HazirVeriIslemi } {
+  if (!kayitMi(govde) || !kayitMi(govde['derived'])) return { govde, islem: { tur: 'sil' } };
+  const kaynak = hazirIsaretKaynagi(govde);
+  if (kaynak === kimlik) return { govde, islem: { tur: 'koru' } };
+  const saklanan = { ...govde, derived: { [HAZIR_ISARETI]: kimlik, s: surum } };
+  if (kaynak !== null) return { govde: saklanan, islem: { tur: 'kopyala', kaynak } };
+  const derived = Object.fromEntries(Object.entries(govde['derived']).filter(([, v]) => v !== undefined));
+  return { govde: saklanan, islem: { tur: 'yaz', derived } };
+}
+
+// İstemcinin gönderdiği işaret sayılmaz (başka paketin hazır verisini kopyalatmasın): hazır veri hiç gelmemiş gibi kayıtlı olan korunur.
+export function gelenIsaretiAt(govde: unknown): unknown {
+  return hazirIsaretKaynagi(govde) === null ? govde : hazirVeriyiAyikla(govde);
+}
+
+export function hazirVeriyiDoldur(govde: unknown, satirlar: ReadonlyMap<string, Record<string, unknown>>): unknown {
+  const kaynak = hazirIsaretKaynagi(govde);
+  if (kaynak === null || !kayitMi(govde)) return govde;
+  return { ...govde, derived: satirlar.get(kaynak) ?? {} };
+}
+
 // Okumada çizim denetimi: yazım denetimi gelmeden saklanmış güvensiz svg istemciye gitmez. Hazır sonuç (`derived` girdisi) bütünüyle
 // atılır, çünkü tablet girdisi eksik modeli dosyadan yeniden üretir; girdinin svg'sini boşaltmak üretimi atlatır (model-3b.ts processModel
 // hazır sonucu `D` doluysa kullanır). Başka yerdeki svg boş metin olur. Değişiklik yoksa aynı gövde döner.

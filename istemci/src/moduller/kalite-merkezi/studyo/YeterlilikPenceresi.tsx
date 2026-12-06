@@ -1,4 +1,5 @@
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { SinifRozeti } from './SinifRozeti.tsx';
 import { DurumKutusu, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { IsCercevesi } from './IsCercevesi.tsx';
 import { sayiYaz } from './msa.ts';
@@ -6,7 +7,7 @@ import { useYeterlilik } from './veri.ts';
 import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from './yeterlilik.ts';
 
 // 3848-5 proses yeterliliği (Cp/Cpk) tablosu: salt okuma. Ölçümler emirlerde girilenlerdir; tabloda yazma yok.
-const sinifRozeti = (s: YeterlilikSatiri) => (s.sinif === null ? '—' : <Rozet ton={s.sinif === 'CC' ? 'hata' : 'uyari'}>{s.sinif}</Rozet>);
+const sinifRozeti = (s: YeterlilikSatiri) => (s.sinif === null ? '—' : <SinifRozeti sinif={s.sinif} />);
 const durumRozeti = (s: YeterlilikSatiri) => <Rozet ton={DURUMLAR[s.durum].ton}>{DURUMLAR[s.durum].ad}</Rozet>;
 const olcumSayisi = (s: YeterlilikSatiri) => `${String(s.n)}${s.kirpildi ? ' (son)' : ''} · ${String(s.emirSayisi)} emir`;
 

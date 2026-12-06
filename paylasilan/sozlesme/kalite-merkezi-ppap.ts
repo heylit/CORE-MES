@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
+import { KM_MSA_DURUMLARI } from './kalite-merkezi-msa.ts';
 
 // PPAP dosyası (3975; 1 b Klasör, 2 a parça ve revizyon başına Kalite Merkezi'nde). Dosya bir resmin (parça revizyonunun) sunumudur.
 // Okuma `kalite-merkezi.oku`; dosya açma, seviye ve öğe işareti `kalite-merkezi.yaz`; PSW durumu `kalite-merkezi.onayla`.
@@ -106,6 +107,51 @@ export const ppapAdayCevabi = z.object({
   })),
 });
 
+// 4206 D1a: öğe ayrıntısında o adımın gerçek verisi (Kalite Merkezi'nin kendi kayıtları). Veri bu dilimde yalnız 1 (balonlu resim),
+// 8 (MSA) ve 14 (örnek parçalar) için gelir; öteki öğeler `yok` döner (sonraki dilimler).
+export const PPAP_ICERIKLI_OGELER = { 1: 'resim', 8: 'msa', 14: 'numune' } as const;
+const ppapBalonSatiri = z.object({
+  no: z.number().int(),
+  nominal: z.string(),
+  tolerans: z.string().nullable(),
+  alt: z.string().nullable(),
+  ust: z.string().nullable(),
+  tur: z.string().nullable(),
+  kritik: z.boolean(),
+  sinif: z.string().nullable(),
+});
+const ppapMsaSatiri = z.object({
+  id: z.number().int(),
+  balonNo: z.number().int(),
+  // Balon bu revizyonda kaldırıldıysa null.
+  olcu: z.string().nullable(),
+  alet: z.string().nullable(),
+  // Sonuç okumada hesaplanır; tablo eksikse null.
+  yuzdeGrr: z.number().nullable(),
+  yuzdeGrrTolerans: z.number().nullable(),
+  ndc: z.number().int().nullable(),
+  durum: z.enum(KM_MSA_DURUMLARI).nullable(),
+  guncellendi: zamanSemasi,
+});
+const ppapNumuneSatiri = z.object({
+  id: z.number().int(),
+  emirNo: z.string().nullable(),
+  opNo: z.number().int(),
+  neden: z.string(),
+  balonSayisi: z.number().int(),
+  parcaSayisi: z.number().int().nullable(),
+  karar: z.enum(['onay', 'ret', 'sapma']).nullable(),
+  istendi: zamanSemasi,
+});
+export const ppapIcerikCevabi = z.object({
+  icerik: z.discriminatedUnion('tur', [
+    z.object({ tur: z.literal('resim'), resimId: z.number().int(), revizyon: z.string().nullable(), balonlar: z.array(ppapBalonSatiri) }),
+    z.object({ tur: z.literal('msa'), calismalar: z.array(ppapMsaSatiri) }),
+    z.object({ tur: z.literal('numune'), numuneler: z.array(ppapNumuneSatiri) }),
+    z.object({ tur: z.literal('yok') }),
+  ]),
+});
+
 export type PpapNedeni = (typeof PPAP_NEDENLERI)[number];
 export type PpapPswDurumu = (typeof PPAP_PSW_DURUMLARI)[number];
 export type PpapElleDurumu = (typeof PPAP_ELLE_DURUMLARI)[number];
@@ -120,3 +166,5 @@ export type PpapDosyaCevabi = z.output<typeof ppapDosyaCevabi>;
 export type PpapAdayCevabi = z.output<typeof ppapAdayCevabi>;
 export type PpapAcGovdesi = z.input<typeof ppapAcGovdesi>;
 export type PpapOgeGovdesi = z.input<typeof ppapOgeGovdesi>;
+export type PpapIcerikCevabi = z.output<typeof ppapIcerikCevabi>;
+export type PpapIcerik = PpapIcerikCevabi['icerik'];

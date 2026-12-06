@@ -168,6 +168,9 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     }
     const b1 = (await ortam.sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 1', [resim]))!.id;
     await ortam.sahip.sorgu("INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, guncelleyen_id) VALUES ($1, 'CC', $2)", [b1, yonId]);
+    // 4207: Excel sınıfları (KK, IC) da PFMEA balon listesinde okunur; sözlesme daralırsa PF-3 kırılır.
+    const b2 = (await ortam.sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 2', [resim]))!.id;
+    await ortam.sahip.sorgu("INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, guncelleyen_id) VALUES ($1, 'KK', $2)", [b2, yonId]);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -175,7 +178,7 @@ describe('PFMEA (gerçek PostgreSQL, gerçek giriş)', () => {
     const d = await oku('planlama');
     assert.equal(d.pfmea, null);
     assert.deepEqual([d.apVarsayilan, d.apKurallari.length], [true, 100], 'ayar boşken el kitabı varsayılanı (3923 a)');
-    assert.deepEqual(d.balonlar.map((b) => [b.no, b.sinif]), [[1, 'CC'], [2, null]]);
+    assert.deepEqual(d.balonlar.map((b) => [b.no, b.sinif]), [[1, 'CC'], [2, 'KK']]);
     assert.equal((await istek('operator', 'GET', `/proses/pfmea?malzemeNo=${String(parca)}`)).durum, 403);
     assert.equal((await istek(null, 'GET', `/proses/pfmea?malzemeNo=${String(parca)}`)).durum, 401);
     assert.equal((await istek('yonetici', 'GET', '/proses/pfmea?malzemeNo=999999')).durum, 404);

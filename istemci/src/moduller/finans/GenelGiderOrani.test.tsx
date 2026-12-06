@@ -80,9 +80,12 @@ describe('Genel gider oranı (206 a)', () => {
     expect(screen.queryByRole('note')).toBeNull();
     fireEvent.submit(screen.getByRole('form', { name: 'Genel gider oranı gir' }));
     await vi.waitFor(() => expect(istekler.some((i) => i.yol === '/finans/genel-gider-oranlari/ekle')).toBe(true));
-    expect(istekler.find((i) => i.yol === '/finans/genel-gider-oranlari/ekle')?.govde).toEqual({
+    const kayit = istekler.find((i) => i.yol === '/finans/genel-gider-oranlari/ekle');
+    expect(kayit?.govde).toEqual({
       gecerlilikBaslangic: '2026-11-01', aylikGenelGider: 250000.5, aylikMakineSaati: 600, amortismanDahil: true, aciklama: '',
     });
+    // Sunucuda tekrar korumalı uç (4232-2): kimliksiz kayıt reddedilir.
+    expect(kayit?.kimlik).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('2594 b: belgelerden öneri bileşenleri, bilinmeyen bileşen, eksik, oranı bilinmeyen, eşlenmemiş, baskın belge ve dışarıda kalanlar; toplam bilinmiyorsa kayıt kapalı', async () => {

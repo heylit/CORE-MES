@@ -168,6 +168,37 @@ describe('TMI taşıyıcısı', () => {
     }
   });
 
+  it('2414 a: birleştir seçilen kimliklerle gider ve kaynaklar yeniden okunur; ayır son sürümle gider; red null ve false döner', async () => {
+    const json = (d: number, g: unknown) => new Response(JSON.stringify(g), { status: d, headers: { 'content-type': 'application/json' } });
+    const KAYNAK = '00000000-0000-4000-8000-000000000002';
+    const BIRLESIK: Talep = { ...TALEP, id: '00000000-0000-4000-8000-000000000003', no: 'ST-2026-003', durum: 'taslak', teklifler: [], teklifIstekleri: [], karar: null,
+      kaynaklar: [{ talepId: TALEP.id, no: TALEP.no, talepEdenAdi: null, kalemIdleri: [K1], ihtiyacTarihi: null, birim: null, uretimEmriNo: null }], surum: 1 };
+    const cagrilar: string[] = [];
+    const fetchSahte = vi.fn(async (url: string) => {
+      cagrilar.push(url);
+      if (url.endsWith('/satin-alma-acilis')) return json(500, { hata: { kod: 'HATA', ileti: 'yüklenemedi' } });
+      return json(200, BIRLESIK);
+    });
+    vi.stubGlobal('fetch', fetchSahte);
+    try {
+      expect(await backend.talepleriBirlestir([TALEP.id, KAYNAK])).toEqual({ id: BIRLESIK.id, no: 'ST-2026-003' });
+      const [url, istek] = fetchSahte.mock.calls[0] as unknown as [string, RequestInit];
+      expect(url).toBe('/api/satin-alma-talepleri/birlestir');
+      expect(JSON.parse(String(istek.body))).toEqual({ id: expect.any(String), talepIdleri: [TALEP.id, KAYNAK] });
+      expect(cagrilar.some((u) => u.endsWith('/satin-alma-acilis'))).toBe(true);
+      expect(S.requests[BIRLESIK.id]?.kaynaklar).toEqual([{ id: TALEP.id, no: TALEP.no, kalemIdleri: [K1] }]);
+      expect(await backend.talepAyir(BIRLESIK.id)).toBe(true);
+      const [url2, istek2] = fetchSahte.mock.calls.find((c) => String((c as unknown as [string])[0]).endsWith('/ayir')) as unknown as [string, RequestInit];
+      expect(url2).toBe(`/api/satin-alma-talepleri/${BIRLESIK.id}/ayir`);
+      expect(JSON.parse(String(istek2.body))).toEqual({ surum: 1 });
+      fetchSahte.mockImplementation(async () => json(422, { hata: { kod: 'GECERSIZ', ileti: 'Talebin teklifi ya da kararı var.' } }));
+      expect(await backend.talepleriBirlestir([TALEP.id, KAYNAK])).toBeNull();
+      expect(await backend.talepAyir(BIRLESIK.id)).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('D6 b: sipariş faturaları siparişin anahtarıyla okunur; bağ istek kimliğiyle gider, ağ kopunca aynı kimlikle yinelenir; sunucu reddederse null döner', async () => {
     const LISTE = { faturalar: [{ id: 7, belgeNo: 'DN-1', belgeTarihi: '2026-10-09', aciklama: null, bagli: true, baskaSipariste: false }], uyarilar: [] };
     const cevap = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });

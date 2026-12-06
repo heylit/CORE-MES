@@ -2,12 +2,13 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
-  PpapAdayCevabi, PpapDosyaCevabi, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPswDurumu, ppapAcGovdesi, ppapOgeGovdesi,
+  PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPswDurumu, ppapAcGovdesi, ppapOgeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { PPAP_OGE_SAYISI } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import type { z } from 'zod';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { eskiRevizyonlar } from '../kurallar.ts';
 import { resimCalismalari } from '../msa/servis.ts';
 import * as studyoSorgulari from '../sorgular.ts';
@@ -90,6 +91,36 @@ export async function dosyaOku(db: Db, id: number): Promise<PpapDosyaCevabi> {
     dosya: { ...ozet!, aciklama: d.aciklama, acanAd: kisiler.get(d.acanId) ?? null, surum: d.surum, kapali: kapaliMi(d.pswDurumu), ...hazirlik(ogeler) },
     ogeler,
   };
+}
+
+// 4206 D1a: öğe ayrıntısındaki gerçek veri. Dosyanın resmi (parça revizyonu) esastır; MSA ve numune o resmin balonlarıdır.
+const NUMUNE_SINIRI = 200;
+export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ icerik: PpapIcerik }> {
+  const d = await sorgular.dosya(db, id);
+  if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
+  const tur = (PPAP_ICERIKLI_OGELER as Partial<Record<number, PpapIcerik['tur']>>)[oge] ?? 'yok';
+  if (tur === 'resim') {
+    const balonlar = await studyoSorgulari.resimBalonlari(db, [d.resimId]);
+    const sinif = new Map((await studyoSorgulari.balonKarakteristikleri(db, balonlar.map((b) => b.id))).map((k) => [k.balonId, k.sinif]));
+    const [ozet] = await ozetler(db, [d]);
+    return { icerik: {
+      tur, resimId: d.resimId, revizyon: ozet?.revizyon ?? null,
+      balonlar: balonlar.map((b) => ({ no: b.no, nominal: b.nominal, tolerans: b.tolerans, alt: b.alt, ust: b.ust, tur: b.tur, kritik: b.kritik, sinif: sinif.get(b.id) ?? null })),
+    } };
+  }
+  if (tur === 'msa') {
+    const m = await resimCalismalari(db, d.resimId);
+    return { icerik: { tur, calismalar: m.calismalar.map((c) => ({
+      id: c.id, balonNo: c.balonNo, olcu: c.olcu, alet: c.alet, yuzdeGrr: c.sonuc?.yuzdeGrr ?? null, yuzdeGrrTolerans: c.sonuc?.yuzdeGrrTolerans ?? null,
+      ndc: c.sonuc?.ndc ?? null, durum: c.durum, guncellendi: c.guncellendi,
+    })) } };
+  }
+  if (tur === 'numune') {
+    const n = await sorgular.resimNumuneleri(db, d.resimId, NUMUNE_SINIRI);
+    const nolar = await emirNolari(db, [...new Set(n.map((x) => x.uretimEmriId))]);
+    return { icerik: { tur, numuneler: n.map(({ uretimEmriId, ...x }) => ({ ...x, emirNo: nolar.get(uretimEmriId) ?? null })) } };
+  }
+  return { icerik: { tur: 'yok' } };
 }
 
 export async function adaylar(db: Db): Promise<PpapAdayCevabi> {

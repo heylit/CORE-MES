@@ -24,6 +24,7 @@ import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 // 3282 1d: kişinin taslağı uçtan uca (gerçek PostgreSQL). İki planlayıcı aynı ortak çalışmada; biri taslağını uygularken öteki etkilenmez,
 // çatışan ayar seçim ister. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
+const KURULUM_SORGU_SINIRI_MS = 60_000;
 const receteRotaKaydiEkle = (db: Db, deger: unknown, kisiId: number) => db.sorgu(
   `INSERT INTO recete_rota_kayit (anahtar, bicim, deger, surum, guncelleyen_kisi_id) VALUES ($1, 'json', $2::jsonb, nextval('recete_rota_surum'), $3)`,
   [DURUM_ANAHTARI, JSON.stringify(deger), kisiId]);
@@ -47,10 +48,16 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
     assert.equal(c.statusCode, 200);
     return String(c.headers['set-cookie']).split(';')[0] ?? '';
   }
+  // 4222: kurulum yazıları ölçülen davranış değildir. Windows CI'da eşzamanlı göç yükünde kişi eklemesi oturumun 10 sn'lik sorgu
+  // sınırını aşıp bütün TS testlerini iptal ettirdi; kurulum transaction'ı daha geniş sınırla koşar, testlerin kendi istekleri değişmez.
+  const kurulumTx = <T>(is: (db: Db) => Promise<T>): Promise<T> => vt().tx(async (db) => {
+    await db.sorgu(`SET LOCAL statement_timeout = ${String(KURULUM_SORGU_SINIRI_MS)}`);
+    return is(db);
+  });
   async function islemliKisi(kullaniciAdi: string, islemler: string[]): Promise<string> {
-    const rol = await vt().tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`test_${kullaniciAdi}`]);
-    for (const islem of islemler) await vt().sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol?.id, islem]);
-    await vt().tx(async (db) => {
+    await kurulumTx(async (db) => {
+      const rol = await db.tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`test_${kullaniciAdi}`]);
+      for (const islem of islemler) await db.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol?.id, islem]);
       const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
       const kisi = await rolAta(db, yoneticiId, yeni, rol?.id ?? 0);
       for (const r of kisi.roller) if (r.id !== rol?.id) await rolAl(db, yoneticiId, yeni, r.id);
@@ -69,8 +76,8 @@ describe('kişinin taslağı (gerçek PostgreSQL)', () => {
   before(async () => {
     ortam = await testVeritabaniKur('plan_taslagi');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
-    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yonetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
-    await ortam.vt.tx(async (db) => {
+    yoneticiId = await kurulumTx((db) => yoneticiOlustur(db, { ad: 'Deneme Yonetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    await kurulumTx(async (db) => {
       await receteRotaKaydiEkle(db, { version: 7, savedAt: 9, items: [], opdefs: [], machines: [], routes: {}, orders: [] }, yoneticiId);
       await sorgular.planlamaKaydiEkle(db, { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: calisma, kisiId: yoneticiId });
     });

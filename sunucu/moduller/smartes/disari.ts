@@ -1,4 +1,5 @@
 import { smartesAyariOku } from './ayar.ts';
+import { ONAY_ILETILERI } from './kurallar.ts';
 
 // SmartES hesapları (kart 3174): CORE'un makine OEE'sini kablolama bağlar (OEE modülü aynı kattadır).
 export { coreOeeCozucusuKaydet } from './servis.ts';
@@ -14,3 +15,5 @@ export { smartesMakineDegerleri } from './servis.ts';
 // Tanı (4128): makinenin son ham okumaları (bellekte) ve sayaç örnekleri; yalnız okur.
 export { smartesHamOrnekleri, smartesSayacOrnekleri } from './servis.ts';
 export type { HamMakineOrnegi } from './kurallar.ts';
+// 4219 D4: SmartES'in "kaynak değişti" reddi Üretim akışı listesinde sahip etiketine çevrilir (akış modülü neden metnini tanır).
+export const KAYNAK_DEGISTI_ILETISI: string = ONAY_ILETILERI.kaynakDegisti;

@@ -20,4 +20,5 @@ export const anahtarlar = {
   muayeneBelgeleri: (id: number, isEmriId: number) => ['uretim-emirleri', 'muayene-belgeleri', id, isEmriId] as const,
   kapanislar: (asama: KapanisAsamasi | '', ara: string, sayfa: number) => ['uretim-emirleri', 'kapanislar', asama, ara, sayfa] as const,
   kapanis: (id: number) => ['uretim-emirleri', 'kapanis', id] as const,
+  uretimAkisi: (sorgu: string) => ['uretim-emirleri', 'uretim-akisi', sorgu] as const,
 };
