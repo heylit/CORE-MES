@@ -622,7 +622,7 @@ describe('Kokpit', () => {
     arac('Ayarlar');
     // Araçlar yalnız görünüm ve ayar taşır; tüm planın yönü Plan menüsündedir (3365-4, 3504 b), iki menüde planlama durmaz.
     const adi = (x: Element): string => (x.textContent ?? '').slice(0, (x.textContent ?? '').length - (x.querySelector('small')?.textContent?.length ?? 0));
-    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar']);
+    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Dünle karşılaştır', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar']);
     // Sorun turu şimdilik kapalıdır: üst şeritte düğmesi yoktur.
     expect(screen.queryByRole('button', { name: 'Sorunları sırayla çöz' })).toBeNull();
     fireEvent.click(arac('Duruş ve mesai'));

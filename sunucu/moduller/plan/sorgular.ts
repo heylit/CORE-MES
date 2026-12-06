@@ -723,3 +723,10 @@ export async function taslakKomutlariYaz(db: Db, g: { kisiId: number; beklenenSu
 export async function taslakSil(db: Db, kisiId: number, beklenenSurum: number): Promise<boolean> {
   return (await db.tek<{ kisi_id: number }>('DELETE FROM plan_taslagi WHERE kisi_id = $1 AND surum = $2 RETURNING kisi_id', [kisiId, beklenenSurum])) !== null;
 }
+
+/* ---------------- 4236 K4: dünle karşılaştır ---------------- */
+
+// Onaylı plan geçmişinin ilk satırının anı (kimlik sırası zaman sırasıdır; zaman sütununda dizin yok). Geçmiş boşsa null.
+export async function canliGecmisiBasi(db: Db): Promise<Date | null> {
+  return (await db.tek<{ zaman: Date }>('SELECT zaman FROM plan_canli_gecmisi ORDER BY id LIMIT 1'))?.zaman ?? null;
+}

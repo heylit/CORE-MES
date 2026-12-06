@@ -1,0 +1,10 @@
+/* 4236 K4: "Dünle karşılaştır" paneli; tahtanın üstünde. Yalnız tasarım değişkenleri. */
+.tc-pyq-dunle {
+  display: grid; gap: var(--b-2); padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-2);
+  background: var(--panel-solid);
+}
+.tc-pyq-dunle-bas { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-pyq-dunle-bas > h2 { margin: 0; font-size: var(--yazi-m); }
+.tc-pyq-dunle-bas > label { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-s); }
+.tc-pyq-dunle-bas > .tc-pyq-dunle-kapat { margin-left: auto; }
+.tc-pyq-dunle-ozet { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
