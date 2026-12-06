@@ -7,7 +7,7 @@ import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohuml
 import type { KarisikAdim } from './teslim-sira.ts';
 import { testPlani } from './teslim-vt.ts';
 
-// CI'daki sıra denetimi (4237 ek, 06.12 kullanıcı kartı a): çekme isteğinde değişen yerin testleri tohumlu rastgele sırayla
+// CI'daki sıra denetimi (4237 ek, 06.12 kullanıcı kartı a; 4241 GitHub onayı denemesi): çekme isteğinde değişen yerin testleri tohumlu rastgele sırayla
 // koşar. Yerel `--vt` hızlı kipte bu tekrarı atlar; denetim burada, birleşmeden önce olur. Plan teslimdekiyle aynı fonksiyondur
 // (teslim-vt.ts testPlani), komşu modül eklenmez: komşunun testi CI'da etki grafiğiyle zaten düz sırada koşar.
 export function ciSiraAdimlari(dosyalar: readonly string[], varMi: (yol: string) => boolean, tohum: number, bul: (desen: string) => string[]): KarisikAdim[] {
