@@ -378,6 +378,18 @@ describe('arkon (gerçek PostgreSQL)', () => {
     await istek(yonetici, 'POST', `/kisi-is-merkezleri/${operatorId}/belirle`, { isMerkeziIdleri: [] });
   });
 
+  test('4214 D2b: canlı plan sürümü değişince her cihazın bir sonraki okuması tek bir istasyonsuz paket kaydı iletisi alır', async () => {
+    const PLAN = { type: '$db', store: 'pkgs', id: '', plan: true };
+    const oku = async (kaynak: string, son?: number) => (await istek<IletilerCevabi>(yonetici, 'GET', `/arkon/iletiler?kaynak=${kaynak}${son === undefined ? '' : `&son=${son}`}`)).govde;
+    const a = await oku('d2b-a');
+    assert.deepEqual((await oku('d2b-a', a.son)).iletiler, [], 'plan değişmeden ileti yok');
+    await vt().sorgu('UPDATE plan_durumu SET surum = surum + 1');
+    assert.deepEqual((await oku('d2b-a', a.son)).iletiler, [PLAN], 'sürüm değişince bir kez');
+    assert.deepEqual((await oku('d2b-a', a.son)).iletiler, [], 'aynı cihaz ikinci kez almaz');
+    const b = await oku('d2b-b');
+    assert.deepEqual((await oku('d2b-b', b.son)).iletiler, [], 'ilk kez görülen cihaz eski değişikliği almaz');
+  });
+
   test('ileti yoklaması (118 a): denetim kısa süre önbellekten geçer; rol alınınca yoklama da yazma da hemen 403', async () => {
     const id = await girisliKisiEkle('yoklama1', 'gecici_arkon');
     const cerez = await girisCerezi('yoklama1');
