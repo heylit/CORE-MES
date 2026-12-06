@@ -1,5 +1,5 @@
 import { vadeIndirimCarpani } from "#paylasilan/sozlesme/finansman.ts";
-import type { SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
+import type { SiparisGrubuOzeti, SiparisLogo } from "#paylasilan/sozlesme/satin-alma.ts";
 import type { Approval, ApprovalLimit, Currency, ExcessLine, PurchaseRequest, Quality, Quote, RequestItem, Settings, Supplier, Weights } from "./tipler.ts";
 import { COMMITTED, CRIT, OPEN, stLabel, type CritKey } from "./constants.ts";
 import { memo, S, settings } from "./store.ts";
@@ -494,6 +494,7 @@ export interface OrderInfo {
   qid: string; q: Quote; supplierId: string; items: RequestItem[];
   orderNo: string; poNo: string; orderDate: string; expectedDate: string; deliveredDate: string; quality: Quality | ""; gkkBekleyen: number; excess: ExcessLine[];
   logo: SiparisLogo | null;
+  siparisId: number | null; grup: SiparisGrubuOzeti | null;
 }
 /** Görünen sipariş numarası: TMI numarası, varsa yanında Logo / tedarikçi numarası (kart #544). */
 export function siparisEtiketi(o: { orderNo?: string; poNo?: string }): string {
@@ -509,12 +510,12 @@ export function awardOrders(r: PurchaseRequest): OrderInfo[] {
     return Object.entries(by).flatMap(([qid, items]) => {
       const q = (r.quotes ?? []).find((x) => x.id === qid);
       const o = a.orders?.[qid] ?? {};
-      return q ? [{ qid, q, supplierId: q.supplierId, items, orderNo: o.orderNo ?? "", poNo: o.poNo ?? "", orderDate: o.orderDate ?? "", expectedDate: o.expectedDate ?? "", deliveredDate: o.deliveredDate ?? "", quality: o.quality ?? "", gkkBekleyen: o.gkkBekleyen ?? 0, excess: o.excess ?? [], logo: o.logo ?? null }] : [];
+      return q ? [{ qid, q, supplierId: q.supplierId, items, orderNo: o.orderNo ?? "", poNo: o.poNo ?? "", orderDate: o.orderDate ?? "", expectedDate: o.expectedDate ?? "", deliveredDate: o.deliveredDate ?? "", quality: o.quality ?? "", gkkBekleyen: o.gkkBekleyen ?? 0, excess: o.excess ?? [], logo: o.logo ?? null, siparisId: o.siparisId ?? null, grup: o.grup ?? null }] : [];
     });
   }
   const q = (r.quotes ?? []).find((x) => x.id === a.quoteId);
   if (!q) return [];
-  return [{ qid: q.id, q, supplierId: q.supplierId, items: (r.items ?? []).filter((it) => isNum(q.prices?.[it.id])), orderNo: a.orderNo ?? "", poNo: a.poNo ?? "", orderDate: a.orderDate ?? "", expectedDate: a.expectedDate ?? "", deliveredDate: a.deliveredDate ?? "", quality: a.quality ?? "", gkkBekleyen: a.gkkBekleyen ?? 0, excess: a.excess ?? [], logo: a.logo ?? null }];
+  return [{ qid: q.id, q, supplierId: q.supplierId, items: (r.items ?? []).filter((it) => isNum(q.prices?.[it.id])), orderNo: a.orderNo ?? "", poNo: a.poNo ?? "", orderDate: a.orderDate ?? "", expectedDate: a.expectedDate ?? "", deliveredDate: a.deliveredDate ?? "", quality: a.quality ?? "", gkkBekleyen: a.gkkBekleyen ?? 0, excess: a.excess ?? [], logo: a.logo ?? null, siparisId: a.siparisId ?? null, grup: a.grup ?? null }];
 }
 export function orderDue(o: { q: Quote; expectedDate: string; orderDate: string }): string {
   const ld = parseNum(o.q.leadDays);
@@ -706,6 +707,8 @@ export interface SiparisSatiri {
   tek: { gelen: number; miktar: number; birim: string } | null;
   /** Termini geçmiş, teslimi bitmemiş siparişte geciken gün; değilse null. */
   gecikme: number | null; buHafta: boolean; logo: SiparisLogo | null;
+  /** 4217-2: grup birleştirme kuralının ekran aynası için siparişin kendi alanları (sunucu karar verir). */
+  siparisId: number | null; grup: SiparisGrubuOzeti | null; paraBirimi: string; projeId: number | null; teslimVar: boolean;
 }
 /** Verilmiş her sipariş bir satır. Geciken ve "bu hafta" tanımları iş kutusuyla aynıdır (2425): bitmemiş teslim, termin bugünden önce
  * ya da bugün ile bugün+6 arasında; beklenen teslim yoksa sipariş tarihi + teklif termini. */
@@ -725,6 +728,8 @@ export function siparisListesi(bugun: string = todayStr()): SiparisSatiri[] {
       kalemAdlari: o.items.map((it) => it.name).join(', '),
       tek: tekHat?.qty !== undefined ? { gelen: teslim ? tekHat.qty : tekHat.received ?? 0, miktar: tekHat.qty, birim: tekHat.unit ?? "" } : null,
       gecikme, buHafta: !teslim && !!termin && termin >= bugun && dayDiff(bugun, termin) <= 6, logo: o.logo,
+      siparisId: o.siparisId, grup: o.grup, paraBirimi: o.q.currency, projeId: r.projeId ?? null,
+      teslimVar: teslim !== "" || hatlar.some((l) => (l.received ?? 0) !== 0),
     };
   }));
 }

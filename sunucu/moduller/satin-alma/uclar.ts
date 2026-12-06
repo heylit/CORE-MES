@@ -5,6 +5,7 @@ import {
   kabulZarfiCevabi, kalemZarflariCevabi, kabulZarfiParametresi,
   acilisCevabi, disOperasyonlarCevabi, disOperasyonAyrintisiCevabi, disOperasyonParametresi, fasonSureleriCevabi, fasonSureleriSorgusu, ayarlarKaydetGovdesi, onayKisileriCevabi, hizliAcGovdesi, talebimiDuzenleGovdesi, talebimGuncellemeGovdesi, alternatifIzniGovdesi, talebimSemasi, taleplerimCevabi, taleplerimSorgusu, ayarlarSemasi, firmaParametresi, firmaSecenekleriCevabi, firmaSecenekleriSorgusu, katalogKaydetGovdesi, malzemeSecenekleriCevabi, malzemeSecenekleriSorgusu, katalogSemasi, katalogSilGovdesi, talepGovdesi, acikEmirlerCevabi, projeSecenekleriCevabi, onTalepleriCevabi, onTalepYoksayGovdesi, onTalepGeriAlGovdesi,
   iptaliGeriAlCevabi, iptaliGeriAlGovdesi, talepAyirGovdesi, parcaliOnayaGonderGovdesi, parcaliOnayaGonderCevabi, talepBirlestirGovdesi, satinAlmaOzetiCevabi, degerlendirmeCevabi, kartAyrintilariCevabi, stokYokIstekleriCevabi, odemePlaniGovdesi, siparisTakibiCevabi, siparisBelgeleriCevabi, siparisBelgesiGovdesi, siparisBelgesiParametresi, siparisSatiriParametresi, siparisFaturalariCevabi, siparisFaturalariSorgusu, siparisFaturasiGovdesi, siparisKalemiDegistirGovdesi, siparisKapatGovdesi, siparisLogoBekletGovdesi, teslimYontemiGovdesi, talepKaydetGovdesi, talepParametresi, talepSemasi, talepSilGovdesi, tamamCevabi, tedarikciKaydetGovdesi, tedarikciSemasi,
+  siparisGrubuAyirGovdesi, siparisGrubuBirlestirGovdesi, siparisGrubuParametresi, siparisGrubuSemasi,
   tedarikTerminiKaydetGovdesi, tedarikTerminiKaydetCevabi, tedarikTerminleriCevabi, siparisVerGovdesi, siparisOnerisiKararGovdesi, siparisDegistirGovdesi, siparisOnerisiGeriAlGovdesi,
   butceKullanimiCevabi, butceKullanimiSorgusu, kgFiyatiEkleGovdesi, kgFiyatiIptalGovdesi, kgFiyatiParametresi, kgFiyatiGecmisiCevabi, kgFiyatiGecmisiSorgusu, kgFiyatlariCevabi, malzemeKgFiyatlariCevabi, malzemeKgFiyatlariSorgusu,
   faturaEslemesiCevabi, faturaEslemesiKaydetGovdesi, faturaEslemesiParametresi, onayliListeCevabi,
@@ -142,6 +143,19 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/satin-alma-talepleri/:id/ayir', yetki: 'satin-alma.yaz', parametre: talepParametresi, govde: talepAyirGovdesi, cevap: talepSemasi,
     isle: ({ db, kullanici, parametre, govde }) => servis.talepAyir(db, kullanici, parametre.id, govde),
+  }),
+  // 4217-2 D2: siparişleri tek üst belgede (grup) toplamak ve ayırmak sipariş vermekle aynı işlemdir. Kimlik istemcide üretilir (çift basış aynı grubu iki kez açmaz).
+  uc({
+    yontem: 'POST', yol: '/satin-alma-siparis-gruplari', yetki: 'satin-alma.yaz', govde: siparisGrubuBirlestirGovdesi, cevap: siparisGrubuSemasi,
+    isle: ({ db, kullanici, govde }) => servis.siparisGrubuBirlestir(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/satin-alma-siparis-gruplari/:id/ayir', yetki: 'satin-alma.yaz', parametre: siparisGrubuParametresi, govde: siparisGrubuAyirGovdesi,
+    cevap: siparisGrubuSemasi, isle: ({ db, kullanici, parametre, govde }) => servis.siparisGrubuAyir(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET', yol: '/satin-alma-siparis-gruplari/:id', yetki: { biri: ['satin-alma.oku', 'satin-alma.yaz'] }, parametre: siparisGrubuParametresi,
+    cevap: siparisGrubuSemasi, isle: ({ db, parametre }) => servis.siparisGrubuOku(db, parametre.id),
   }),
   // 3590 (P1, S1): seçilen kalemler onaya, kalanlar yeni talebe; tek komut, tek işlem. Ayırma yeni talep açtığı için tekrar korumalı.
   uc({
