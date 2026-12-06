@@ -12,3 +12,7 @@ export function makineHaritasi(ogeler: readonly PfmeaIsOgesi[]): Map<number, str
   }
   return new Map([...op].map(([no, adlar]) => [no, adlar.join(', ')]));
 }
+
+// 4207 madde 2: karakteristik sınıf tonu PFMEA ve Kalite Merkezi'nde tektir (Kalite Merkezi buradan alır; katman yönü proses -> kalite değil).
+// SC önemli, IC iç önemli; CC, KK ve sınıfsız kritik ("Kritik") hata tonundadır.
+export const sinifTonu = (s: string): 'hata' | 'uyari' | 'bilgi' => (s === 'SC' ? 'uyari' : s === 'IC' ? 'bilgi' : 'hata');

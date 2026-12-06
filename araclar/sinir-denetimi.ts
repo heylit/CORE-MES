@@ -732,6 +732,20 @@ if (dogrudanKosuyor) {
   console.log(`Saat denetimi (kural l): ${saat.dosyaSayisi} test dosyası, ${yeni.length} ihlal, ${borclu} borçta.`);
   if (yeni.length > 0) process.exitCode = 1;
 
+  // Kural m (4232): başka modülün tablosunu SQL'de okuma; eski okumalar tablo-okuma-istisna.json'da dosya ve tablo çiftiyle durur.
+  try {
+    const { ISTISNA_DOSYASI, depoOkumalari, istisnalariOku, istisnayaGore, okumaSatiri } = await import('./tablo-okuma.ts');
+    const okuma = await depoOkumalari(kok);
+    const m = istisnayaGore(okuma.okumalar, istisnalariOku(kok));
+    for (const o of m.yeni) console.error(okumaSatiri(o));
+    if (m.kalkan.length) console.log(`Tablo okuma istisnası kalktı (${ISTISNA_DOSYASI} düşürülebilir): ${m.kalkan.map((i) => `${i.dosya} ${i.tablo}`).join(', ')}`);
+    console.log(`Tablo okuma denetimi (kural m): ${String(okuma.dosyaSayisi)} sorgu dosyası, ${String(m.yeni.length)} ihlal, ${String(m.istisnada)} istisnada.`);
+    if (m.yeni.length > 0) process.exitCode = 1;
+  } catch (hata) {
+    console.error(`Tablo okuma denetimi (kural m) koşamadı: ${hata instanceof Error ? hata.message : String(hata)}`);
+    process.exitCode = 1;
+  }
+
   try {
     argumanlariDogrula(process.argv.slice(2));
     const modul = modulSec(process.argv);

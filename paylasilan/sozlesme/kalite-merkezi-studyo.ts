@@ -12,8 +12,10 @@ export const kmStudyoNumuneParametresi = z.object({ numuneId: kimlik });
 export const kmStudyoBalonParametresi = z.object({ balonId: kimlik });
 
 export const KM_RESIM_TURLERI = ['resim', 'model'] as const;
-// 3848-1: özel karakteristik sınıfı; CC müşterinin kritik (güvenlik, mevzuat), SC önemli (uyum, işlev) karakteristiğidir.
-export const KM_KARAKTERISTIK_SINIFLARI = ['CC', 'SC'] as const;
+// Özel karakteristik sınıfı: CC emniyet/mevzuat, KK müşterinin kritik karakteristiği, SC önemli (uyum, işlev), IC iç önemli;
+// boş = standart (4207 madde 2).
+export const KM_KARAKTERISTIK_SINIFLARI = ['CC', 'KK', 'SC', 'IC'] as const;
+export const KM_OLCU_BIRIMLERI = ['mm', 'inc', 'derece', 'ra_um', 'nm'] as const;
 export const KM_BALON_YONTEMLERI = ['cmm', 'elle'] as const;
 // 3848-3: kontrol planı aşaması; ön seri güvenli devreye almadır (artırılmış sıklık).
 export const KM_KONTROL_ASAMALARI = ['prototip', 'on_seri', 'seri'] as const;
@@ -26,6 +28,17 @@ export const KM_NUMUNE_DURUMLARI = ['bekliyor', 'olculuyor', 'onay', 'ret', 'sap
 
 // Sayısal alanlar metin döner (numeric): yuvarlama ekranda olmaz, değer olduğu gibi gelir.
 const sayiMetni = z.string().regex(/^-?\d+(\.\d+)?$/);
+
+// Balonlama listesinin bilgi alanları (4207): ölçüm ve uygunluk hesabını değiştirmez; adet yalnız bilgidir.
+export const kmBalonAyrintisi = z.object({
+  detay: z.string().nullable(),
+  musteriKodu: z.string().nullable(),
+  tanim: z.string().nullable(),
+  birim: z.enum(KM_OLCU_BIRIMLERI).nullable(),
+  datum: z.string().nullable(),
+  adet: z.number().int().nullable(),
+  olcumNotu: z.string().nullable(),
+});
 
 export const kmBalon = z.object({
   id: z.number().int(),
@@ -55,6 +68,8 @@ export const kmBalon = z.object({
   olusturanOperasyonId: z.number().int().nullable().optional(),
   // 3848-3: kontrol planının tepki planı (uygunsuzlukta ne yapılır). Sunucu hep gönderir (isteğe bağlılık yukarıdaki gibi).
   tepkiPlani: z.string().nullable().optional(),
+  // 4207: sunucu hep gönderir (isteğe bağlılık yukarıdaki gibi).
+  ayrinti: kmBalonAyrintisi.optional(),
   surum: z.number().int().positive(),
 });
 
@@ -185,6 +200,16 @@ const sonlu = z.number().finite();
 // Balon yeri resmin içindedir: eksi ve aşırı büyük değer yoktur (veritabanı kısıtıyla aynı).
 const sayfaKonumu = z.number().finite().min(0).max(1000000);
 export const kmBalonYeri = z.tuple([sayfaKonumu, sayfaKonumu]);
+// Sınırlar veritabanı kısıtıyla aynı.
+export const kmBalonAyrintisiGirdisi = z.object({
+  detay: kisaMetin(40),
+  musteriKodu: kisaMetin(20),
+  tanim: kisaMetin(120),
+  birim: z.enum(KM_OLCU_BIRIMLERI).nullish(),
+  datum: kisaMetin(40),
+  adet: z.number().int().min(1).max(999).nullish(),
+  olcumNotu: kisaMetin(300),
+});
 export const kmBalonGirdisi = z.object({
   id: kimlik.optional(),
   no: z.number().int().positive().max(9999),
@@ -204,6 +229,8 @@ export const kmBalonGirdisi = z.object({
   yaziKutusu: z.array(sonlu).length(5).nullish(),
   yer: kmBalonYeri.nullish(),
   yerKipi: z.enum(KM_BALON_YER_KIPLERI).nullish(),
+  // Verilmezse balonun var olan ayrıntısı korunur (ayrıntıyı bilmeyen yazıcılar silmesin); verilirse bütün olarak yazılır.
+  ayrinti: kmBalonAyrintisiGirdisi.optional(),
 });
 // Grup planı resim başına bütün yazılır (balon planı gibi); sürüm gruplarSurum'dur, kontrol planının sürümünü artırmaz. Grup kimliği verilirse
 // güncellenir, verilmezse eklenir; listede olmayan grup silinir ve atamaları kalkar. Atama gruba adıyla bağlanır (yeni grubun kimliği yoktur).
@@ -365,6 +392,9 @@ export type KmMerkezBelgeleriCevabi = z.output<typeof kmMerkezBelgeleriCevabi>;
 export type KmBalonGirdisi = z.output<typeof kmBalonGirdisi>;
 export type KmBalonlarGovdesi = z.input<typeof kmBalonlarGovdesi>;
 export type KmBalonGrubu = z.output<typeof kmBalonGrubu>;
+export type KmBalonAyrintisi = z.output<typeof kmBalonAyrintisi>;
+export type KmBalonAyrintisiGirdisi = z.output<typeof kmBalonAyrintisiGirdisi>;
+export type KmOlcuBirimi = (typeof KM_OLCU_BIRIMLERI)[number];
 export type KmGruplarGovdesi = z.input<typeof kmGruplarGovdesi>;
 export type KmBalonYeriGovdesi = z.input<typeof kmBalonYeriGovdesi>;
 export type KmBalonYerKipi = (typeof KM_BALON_YER_KIPLERI)[number];
