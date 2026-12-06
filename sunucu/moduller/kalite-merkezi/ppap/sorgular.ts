@@ -214,3 +214,15 @@ export function paketler(db: Db, dosyaId: number): Promise<PaketSatiri[]> {
 export function paket(db: Db, dosyaId: number, no: number): Promise<(PaketSatiri & { icerik: Record<string, unknown> }) | null> {
   return db.tek(`SELECT ${PAKET}, icerik FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1 AND paket_no = $2`, [dosyaId, no]);
 }
+
+// 4206 D3c: PDF özeti bir kez yazılır (tetikleyici de yalnız boşken izin verir); dolu ise satır dönmez, çağıran 409 verir.
+export async function paketPdfYaz(db: Db, dosyaId: number, no: number, ozet: string, kisiId: number): Promise<boolean> {
+  const r = await db.tek(
+    `UPDATE kalite_merkezi_ppap_paketi SET pdf_ozeti = $3, pdf_ureten_id = $4, pdf_uretildi = now()
+      WHERE dosya_id = $1 AND paket_no = $2 AND pdf_ozeti IS NULL RETURNING paket_no`, [dosyaId, no, ozet, kisiId]);
+  return r !== null;
+}
+export async function sonPaketNo(db: Db, dosyaId: number): Promise<number | null> {
+  const r = await db.tek<{ no: number | null }>('SELECT max(paket_no) AS no FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1', [dosyaId]);
+  return r?.no ?? null;
+}

@@ -32,7 +32,7 @@ import * as yeterlilik from './yeterlilik/servis.ts';
 import {
   ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapIcerikCevabi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
   ppapEkGovdesi, ppapEkKaldirGovdesi, ppapEkParametresi, ppapPswGovdesi, ppapSecimGovdesi, ppapSeviyeGovdesi,
-  ppapPaketCevabi, ppapPaketEkParametresi, ppapPaketGovdesi, ppapPaketListesiCevabi, ppapPaketParametresi,
+  ppapPaketCevabi, ppapPaketEkParametresi, ppapPaketGovdesi, ppapPaketPdfGovdesi, ppapPaketListesiCevabi, ppapPaketParametresi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import * as ppap from './ppap/servis.ts';
 
@@ -801,6 +801,25 @@ export const uclar: Uc[] = [
     parametre: ppapPaketEkParametresi,
     cevap: ikiliCevap,
     isle: ({ db, parametre }) => ppap.paketEkOku(db, parametre.id, parametre.no, parametre.oge, parametre.ozet),
+  }),
+  // 4206 D3c: paketin PDF'i (istemcide üretilir; özet bir kez yazılır).
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/paketler/:no/pdf',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    parametre: ppapPaketParametresi,
+    govde: ppapPaketPdfGovdesi,
+    cevap: ppapPaketListesiCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => ppap.paketPdfYaz(db, kullanici, parametre.id, parametre.no, govde.ozet, denetimEki),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/:id/paketler/:no/pdf',
+    yetki: 'kalite-merkezi.oku',
+    parametre: ppapPaketParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, kullanici, parametre }) => ppap.paketPdfOku(db, kullanici, parametre.id, parametre.no),
   }),
   uc({
     yontem: 'POST',

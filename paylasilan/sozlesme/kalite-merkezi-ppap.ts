@@ -288,6 +288,8 @@ export const PPAP_PAKET_BICIMI = 1;
 export const ppapPaketParametresi = ppapDosyaParametresi.extend({ no: kimlik });
 export const ppapPaketEkParametresi = ppapPaketParametresi.extend({ oge: ppapOgeParametresi.shape.oge, ozet: dosyaOzeti });
 export const ppapPaketGovdesi = z.object({ ...beklenenSurum });
+// 4206 D3c: paketin PDF'i istemcide üretilir, dosya modülüne yüklenir; sunucu özeti bir kez pakete yazar.
+export const ppapPaketPdfGovdesi = z.object({ ozet: dosyaOzeti });
 const ppapPaketOzeti = z.object({
   no: z.number().int(), hazirlayanAd: z.string().nullable(), hazirlama: zamanSemasi, pdfOzeti: z.string().nullable(),
 });
@@ -297,3 +299,4 @@ export type PpapPaketOzeti = z.output<typeof ppapPaketOzeti>;
 export type PpapPaketListesiCevabi = z.output<typeof ppapPaketListesiCevabi>;
 export type PpapPaketCevabi = z.output<typeof ppapPaketCevabi>;
 export type PpapPaketGovdesi = z.input<typeof ppapPaketGovdesi>;
+export type PpapPaketPdfGovdesi = z.input<typeof ppapPaketPdfGovdesi>;

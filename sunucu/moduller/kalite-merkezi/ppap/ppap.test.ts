@@ -1111,4 +1111,95 @@ describe('PPAP dosyası (akış)', () => {
     ppapDegisiklikCozucusuKaydet(null);
     assert.deepEqual(await icerik(dyOkur), { tur: 'degisiklik', bagli: false, toplam: 0, kayitlar: [] });
   });
+
+  test('PPAP-25 paket PDF (4206 D3c-1): yalnız son pakete, yazılabilir dosyada bir kez; eşzamanlı ikinciden biri 409; yalnız PDF türü ve kendi yüklediği; üretme ve indirme stok ve değişiklik okuma ister; ek kaldırma ve sahipsiz temizlik PDF bağına dokunmaz', async () => {
+    await ozelRol('ppap_pdf_yazar', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'kalite-merkezi.yaz', 'sayfa.stok', 'degisiklik-yonetimi.talep-ac']);
+    await ozelRol('ppap_pdf_okur', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'sayfa.stok', 'degisiklik-yonetimi.talep-ac']);
+    await ozelRol('ppap_stok_yazar', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'kalite-merkezi.yaz', 'sayfa.stok']);
+    const pdfYazar = await girisYap('ppap-pdf-yazar', 'ppap_pdf_yazar');
+    const pdfOkur = await girisYap('ppap-pdf-okur', 'ppap_pdf_okur');
+    const stokYazar = await girisYap('ppap-stok-yazar', 'ppap_stok_yazar');
+    const resimId = await resimAc('PPAP D3c resmi', 1);
+    const d = (await yaz(pdfYazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+    const id = d.dosya.id;
+    const yol = `/kalite-merkezi/ppap/${String(id)}/paketler`;
+    const surum = async () => (await dosyaOku(okur, id)).dosya.surum;
+    const hazirla = async () => { const r = await yaz(pdfYazar, yol, { surum: await surum() }); assert.equal(r.statusCode, 200, r.body); };
+    const yukle = async (cerez: string, icerik: Buffer): Promise<string> => {
+      const ozet = createHash('sha256').update(icerik).digest('hex');
+      const r = await yaz(cerez, `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+      assert.equal(r.statusCode, 200, r.body);
+      return ozet;
+    };
+    const pdfYaz = (cerez: string | null, no: number, ozet: string) => yaz(cerez, `${yol}/${String(no)}/pdf`, { ozet });
+    const pdfAl = (cerez: string | null, no: number) => oku(cerez, `${yol}/${String(no)}/pdf`);
+    await hazirla();
+    const pdf1 = Buffer.from('%PDF-1.4\n% ORN- PPAP P1\n%%EOF\n');
+    const o1 = await yukle(pdfYazar, pdf1);
+
+    // Yetki: oturumsuz 401, yalnız oku 403 (uç), KM yazan ama değişiklik okuyamayan 403 (süzülmemiş içerik).
+    assert.equal((await pdfYaz(null, 1, o1)).statusCode, 401);
+    assert.equal((await pdfYaz(okur, 1, o1)).statusCode, 403);
+    const stoksuz = await pdfYaz(stokYazar, 1, o1);
+    assert.deepEqual([stoksuz.statusCode, ileti(stoksuz)], [403, PPAP_ILETILER.pdfOkumaIzni]);
+    assert.equal((await pdfYaz(yazar, 1, o1)).statusCode, 403);
+    // Tür ve yükleyen: PNG 400, yüklenmemiş özet 400, başkasının yüklediği özet 400; paket ya da dosya yok 404.
+    const png = await yukle(pdfYazar, Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ffbf1e0005fe02fe0def46b80000000049454e44ae426082', 'hex'));
+    assert.equal((await pdfYaz(pdfYazar, 1, png)).statusCode, 400);
+    assert.equal((await pdfYaz(pdfYazar, 1, 'a'.repeat(64))).statusCode, 400);
+    const baskasi = await yukle(stokYazar, Buffer.from('%PDF-1.4\n% ORN- baskasi\n%%EOF\n'));
+    assert.equal((await pdfYaz(pdfYazar, 1, baskasi)).statusCode, 400);
+    assert.equal((await pdfYaz(pdfYazar, 9, o1)).statusCode, 404);
+    assert.equal((await yaz(pdfYazar, '/kalite-merkezi/ppap/999999/paketler/1/pdf', { ozet: o1 })).statusCode, 404);
+    // PDF yokken indirme 404; reddedilenler bağ ve özet bırakmaz.
+    assert.deepEqual([(await pdfAl(pdfOkur, 1)).statusCode, ileti(await pdfAl(pdfOkur, 1))], [404, PPAP_ILETILER.pdfYok]);
+    const bagSayisi = async (no: number) => (await o().sahip.tek<{ n: number }>(
+      "SELECT count(*)::int AS n FROM dosya_bagi WHERE modul = 'kalite-merkezi' AND kayit = $1", [`ppap-paket-pdf/${String(id)}/${String(no)}`]))!.n;
+    assert.equal(await bagSayisi(1), 0);
+
+    // Son paket değilse 400; son pakete eşzamanlı iki yazmadan biri 200 öteki 409; üçüncü 409; kazananın özeti kalır, tek bağ.
+    await hazirla();
+    const eski = await pdfYaz(pdfYazar, 1, o1);
+    assert.deepEqual([eski.statusCode, ileti(eski)], [400, PPAP_ILETILER.sonPaketDegil]);
+    const pdf2 = Buffer.from('%PDF-1.4\n% ORN- PPAP P2 b\n%%EOF\n');
+    const o2 = await yukle(pdfYazar, pdf2);
+    const ikisi = await Promise.all([pdfYaz(pdfYazar, 2, o1), pdfYaz(pdfYazar, 2, o2)]);
+    assert.deepEqual(ikisi.map((r) => r.statusCode).sort(), [200, 409], ikisi.map((r) => r.body).join(' | '));
+    const kazanan = ikisi[0]!.statusCode === 200 ? o1 : o2;
+    const ucuncu = await pdfYaz(pdfYazar, 2, kazanan === o1 ? o2 : o1);
+    assert.deepEqual([ucuncu.statusCode, ileti(ucuncu)], [409, PPAP_ILETILER.pdfVar]);
+    assert.equal(await bagSayisi(2), 1);
+    const liste = ((await oku(okur, yol)).json() as PpapPaketListesiCevabi).paketler;
+    assert.deepEqual(liste.map((p) => [p.no, p.pdfOzeti]), [[2, kazanan], [1, null]]);
+    const satir = await o().sahip.tek<{ k: number | null; z: boolean }>(
+      'SELECT pdf_ureten_id AS k, pdf_uretildi IS NOT NULL AS z FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1 AND paket_no = 2', [id]);
+    assert.equal(satir?.z, true);
+    assert.ok(satir?.k !== null);
+
+    // İndirme: stok ve değişiklik okuyan 200 aynı bayt; yalnız KM okuru ve değişiklik okuyamayan 403.
+    const ind = await pdfAl(pdfOkur, 2);
+    assert.equal(ind.statusCode, 200, ind.body);
+    assert.deepEqual(ind.rawPayload, kazanan === o1 ? pdf1 : pdf2);
+    assert.equal((await pdfAl(okur, 2)).statusCode, 403);
+    assert.equal((await pdfAl(stokYazar, 2)).statusCode, 403);
+    assert.equal((await pdfAl(null, 2)).statusCode, 401);
+
+    // Aynı özet öğe 3'e ek olarak bağlanıp kaldırılır, sahipsiz temizlik koşar: PDF bağı yerinde, iner.
+    const ekYolu = `/kalite-merkezi/ppap/${String(id)}/ogeler/3/ekler`;
+    assert.equal((await yaz(pdfYazar, ekYolu, { ozet: kazanan, ad: 'ORN- ek.pdf', surum: await surum() })).statusCode, 200);
+    assert.equal((await yaz(pdfYazar, `${ekYolu}/${kazanan}/kaldir`, { surum: await surum() })).statusCode, 200);
+    await o().sahip.sorgu("UPDATE dosya SET bagsiz_zaman = now() - interval '8 days' WHERE ozet = $1", [kazanan]);
+    const temizlik = (await modulIsleriniKesfet()).find((i) => i.ad === 'dosya-temizlik');
+    assert.ok(temizlik, 'dosya-temizlik işi bulunamadı');
+    assert.equal(await isiBirKezCalistir(o().vt, temizlik), 'tamam');
+    assert.equal((await pdfAl(pdfOkur, 2)).statusCode, 200, 'PDF bağı ek kaldırma ve temizlikten sonra da iner');
+
+    // Gönderilen dosyada son pakete de PDF yazılmaz (yanlış PDF düzeltilemezdi).
+    await hazirla();
+    const o3 = await yukle(pdfYazar, Buffer.from('%PDF-1.4\n% ORN- PPAP P3\n%%EOF\n'));
+    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: await surum() })).statusCode, 200);
+    const gonderildi = await pdfYaz(pdfYazar, 3, o3);
+    assert.deepEqual([gonderildi.statusCode, ileti(gonderildi)], [400, PPAP_ILETILER.gonderildi]);
+    assert.equal(await bagSayisi(3), 0);
+  });
 });
