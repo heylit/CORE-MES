@@ -86,3 +86,61 @@ export function uretimAkisiStokKayitlari(db: Db, bas: string, sinir: number): Pr
     [bas, sinir],
   );
 }
+
+// ---- 4248 G5: adım düzeyinde Giren/Nereden/Nereye ---------------------------------------------------------------------------
+// Adımın üretime sarfı (geri alınmamış): malzeme başına net miktar ve son düşüldüğü konum.
+export function adimSarflari(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeId: number; miktar: string; sonKonumId: number }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT h.is_emri_id AS "isEmriId", h.malzeme_id AS "malzemeId", sum(h.miktar)::text AS miktar,
+            (array_agg(h.kaynak_konum_id ORDER BY h.zaman DESC, h.id DESC))[1] AS "sonKonumId"
+       FROM stok_hareketi h
+      WHERE h.is_emri_id = ANY($1::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf'
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      GROUP BY h.is_emri_id, h.malzeme_id`,
+    [[...new Set(isEmriIdleri)]],
+  );
+}
+// Adımın çıktısı için akıştan gönderilen son teslim (kapanmış ya da yolda); hareketi geri alınmışsa geriAlindi.
+export function adimAkisTeslimleri(db: Db, isEmriIdleri: readonly number[]): Promise<{
+  isEmriId: number; teslimId: number; durum: string; hedefKonumId: number; hareketId: number | null; geriAlindi: boolean;
+}[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT DISTINCT ON (z.kaynak_is_emri_id) z.kaynak_is_emri_id AS "isEmriId", t.id AS "teslimId", t.durum, t.hedef_konum_id AS "hedefKonumId",
+            t.hareket_id::int AS "hareketId", EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = t.hareket_id) AS "geriAlindi"
+       FROM stok_uretim_akisi_teslimi z JOIN stok_teslim t ON t.id = z.teslim_id
+      WHERE z.kaynak_is_emri_id = ANY($1::int[]) AND t.durum IN ('yolda', 'teslim')
+      ORDER BY z.kaynak_is_emri_id, t.gonderim DESC, t.id DESC`,
+    [[...new Set(isEmriIdleri)]],
+  );
+}
+// Emrin istasyona açtığı son malzeme isteği (iptal edilmemiş), emir + istasyon + malzeme başına.
+export function emirIstasyonIstekleri(db: Db, emirIdleri: readonly number[]): Promise<{
+  id: number; uretimEmriId: number; istasyonId: number; malzemeId: number; durum: string; kaynakIstasyonId: number | null;
+}[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT DISTINCT ON (i.uretim_emri_id, i.istasyon_id, i.malzeme_id) i.id, i.uretim_emri_id AS "uretimEmriId", i.istasyon_id AS "istasyonId",
+            i.malzeme_id AS "malzemeId", i.durum, i.kaynak_istasyon_id AS "kaynakIstasyonId"
+       FROM stok_malzeme_istegi i
+      WHERE i.uretim_emri_id = ANY($1::int[]) AND i.durum <> 'iptal'
+      ORDER BY i.uretim_emri_id, i.istasyon_id, i.malzeme_id, i.acilis DESC, i.id DESC`,
+    [[...new Set(emirIdleri)]],
+  );
+}
+// Konumların adı ve türü (aktif ya da pasif).
+export function akisKonumlari(db: Db, idler: readonly number[]): Promise<StokAkisKonumu[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT k.id, k.kod, k.ad, k.tur, k.istasyon_id AS "istasyonId" FROM stok_konum k WHERE k.id = ANY($1::int[])`,
+    [[...new Set(idler)]],
+  );
+}
+// Akıştan teslim gidebilecek iç yerler: aktif istasyon ve ara alan konumları (istasyon önce, kod sırasıyla).
+export function akisHedefKonumlari(db: Db): Promise<StokAkisKonumu[]> {
+  return db.sorgu(
+    `SELECT k.id, k.kod, k.ad, k.tur, k.istasyon_id AS "istasyonId" FROM stok_konum k
+      WHERE k.aktif AND k.tur IN ('istasyon', 'ara_alan') ORDER BY (k.tur = 'istasyon') DESC, k.kod, k.id`,
+  );
+}

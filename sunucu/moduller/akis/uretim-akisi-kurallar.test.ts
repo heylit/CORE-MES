@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { akisiSuz, akisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, stokAkisSatiri, sureDakika } from './uretim-akisi-kurallar.ts';
-import type { AkisKaynagi, StokAkisKaynagi } from './uretim-akisi-kurallar.ts';
+import { adimYerleri, akisiSuz, akisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, stokAkisSatiri, sureDakika } from './uretim-akisi-kurallar.ts';
+import type { AdimYerGirdisi, AkisKaynagi, StokAkisKaynagi } from './uretim-akisi-kurallar.ts';
 
 const ILETILER = { smartes: 'ORN-smartes-uretir', terminal: 'ORN-kaynak-degisti' };
 const kaynak = (ek: Partial<AkisKaynagi>): AkisKaynagi => ({
@@ -100,4 +100,25 @@ test('4248 G2: istek ve teslim Malzeme satırıdır; red sorunlu, iptal geri al�
   const tred = stokAkisSatiri(stok({ tur: 'teslim_kapandi', durum: 'red', neden: 'ORN hasarlı' }));
   assert.deepEqual([tred.islem, tred.sonuc, tred.neden], ['Teslim reddedildi', 'reddedildi', 'ORN hasarlı']);
   assert.equal(stokAkisSatiri(stok({ tur: 'teslim_kapandi', durum: 'iptal' })).sonuc, 'geri_alindi');
+});
+
+test('4248 G5: üretim satırında Nereden açık isteğin kaynağı, yoksa durduğu konum (adımın istasyonu rota); Nereye teslimin hedefi', () => {
+  const satir = akisSatiri(kaynak({}), ILETILER);
+  const istKonum = { id: 20, kod: 'IST-4', ad: 'ORN-İst', tur: 'istasyon', istasyonId: 4 };
+  const sonraki = { id: 21, kod: 'IST-6', ad: 'ORN-İst 2', tur: 'istasyon', istasyonId: 6 };
+  const o: AdimYerGirdisi = {
+    giren: { malzemeId: 7, ad: 'ORN-HM', miktar: '2', birim: 'adet' }, nereden: istKonum, neredenIstek: null, nereye: istKonum, nereyeTeslim: null, istasyonKonumId: 20,
+  };
+  const yalin = adimYerleri(satir, o, 5, 6);
+  assert.deepEqual([yalin.giren?.malzemeId, yalin.cikan, yalin.nereden?.konumId, yalin.nereden?.rota, yalin.nereden?.islem], [7, 5, 20, true, null]);
+  assert.deepEqual([yalin.nereye?.konumId, yalin.nereye?.rota, yalin.nereye?.islem], [20, false, null]);
+  const istendi = adimYerleri(satir, { ...o, neredenIstek: { id: 8, durum: 'istendi', kaynakIstasyon: null } }, 5, 6);
+  assert.deepEqual([istendi.nereden?.tur, istendi.nereden?.ad, istendi.nereden?.islem], ['depo', 'Depo', { tur: 'istek', id: 8, durum: 'istendi' }]);
+  const baskadan = adimYerleri(satir, { ...o, neredenIstek: { id: 9, durum: 'alindi', kaynakIstasyon: { id: 6, ad: 'ORN-İst 2' } } }, 5, 6);
+  assert.deepEqual([baskadan.nereden?.tur, baskadan.nereden?.istasyonId, baskadan.nereden?.islem?.durum], ['istasyon', 6, 'alindi']);
+  const teslim = adimYerleri(satir, { ...o, nereye: sonraki, nereyeTeslim: { id: 11, durum: 'yolda' } }, 5, 6);
+  assert.deepEqual([teslim.nereye?.konumId, teslim.nereye?.rota, teslim.nereye?.islem], [21, true, { tur: 'teslim', id: 11, durum: 'yolda' }]);
+  assert.equal(adimYerleri(satir, { ...o, nereye: sonraki, nereyeTeslim: { id: 11, durum: 'alindi' } }, 5, null).nereye?.rota, false, 'son adımda rota yok');
+  const bos = adimYerleri(satir, { giren: null, nereden: null, neredenIstek: null, nereye: null, nereyeTeslim: null, istasyonKonumId: null }, null, null);
+  assert.deepEqual([bos.giren, bos.nereden, bos.cikan, bos.nereye], [null, null, null, null]);
 });

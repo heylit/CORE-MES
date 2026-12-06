@@ -205,6 +205,33 @@ export function stokAkisSatiri(k: StokAkisKaynagi): UretimAkisiSatiri {
   };
 }
 
+// ---- 4248 G5: üretim satırında adımın Giren/Nereden/Çıkan/Nereye hücreleri (adım düzeyinde, varsayım 1) ----------------------------
+export interface AdimYerGirdisi {
+  giren: { malzemeId: number; ad: string; miktar: string | null; birim: string | null } | null;
+  nereden: StokAkisKonumGirdisi | null;
+  neredenIstek: { id: number; durum: 'istendi' | 'alindi'; kaynakIstasyon: AdliKimlik | null } | null;
+  nereye: StokAkisKonumGirdisi | null;
+  nereyeTeslim: { id: number; durum: 'yolda' | 'alindi' } | null;
+  istasyonKonumId: number | null;
+}
+// Açık istek varsa Nereden isteğin kaynağıdır (seçilen yer ve hali); yoksa girdinin düşüldüğü ya da durduğu konum. Rota yeri adımın
+// kendi istasyonudur (R gelene kadar). Nereye teslim varsa hedefi (rota: sonraki adımın istasyonu), yoksa çıktının durduğu istasyon.
+export function adimYerleri(
+  s: UretimAkisiSatiri, o: AdimYerGirdisi, cikan: number | null, rotaIstasyonId: number | null,
+): UretimAkisiSatiri {
+  const istek = o.neredenIstek;
+  const durdugu = konumYeri(o.nereden);
+  const nereden = istek !== null
+    ? { ...(istasyonYeri(istek.kaynakIstasyon) ?? DEPO_YERI), islem: { tur: 'istek' as const, id: istek.id, durum: istek.durum } }
+    : durdugu === null ? null : { ...durdugu, rota: o.nereden?.id === o.istasyonKonumId };
+  const teslim = o.nereyeTeslim;
+  const hedef = konumYeri(o.nereye);
+  const nereye = hedef === null || teslim === null ? hedef : {
+    ...hedef, rota: rotaIstasyonId !== null && hedef.istasyonId === rotaIstasyonId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum },
+  };
+  return { ...s, giren: o.giren, nereden, cikan, nereye };
+}
+
 export const sorunluMu = (s: { sonuc: UretimAkisiSonucu }): boolean => SORUNLU_SONUCLAR.includes(s.sonuc);
 
 export interface AkisSuzgeci {

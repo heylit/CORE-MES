@@ -511,5 +511,5 @@ export const kartHareketleri = (db: Db, malzemeId: number, sinir = 30) => servis
 export const takimTopluYaz = (db: Db, kullanici: Kullanici, g: Parameters<typeof servis.takimTopluYaz>[2]) => servis.takimTopluYaz(db, kullanici, g);
 export type { IadeDurumu } from './kurallar.ts';
 // 4248 G2: üretim akışı listesinin Malzeme ve Stok satırları (akış modülü birleştirir).
-export { stokAkisKayitlari } from './uretim-akisi.ts';
-export type { StokAkisKonumu, StokAkisSatiri, StokAkisTuru } from './uretim-akisi.ts';
+export { adimGirdisi, adimNeredenYerleri, adimYerOzetleri, akisHedefKonumlari, istasyonKonumuOku, stokAkisKayitlari } from './uretim-akisi.ts';
+export type { AdimAnahtari, AdimGirdisi, AdimYerOzeti, StokAkisKonumu, StokAkisSatiri, StokAkisTuru, StokAkisYeri } from './uretim-akisi.ts';

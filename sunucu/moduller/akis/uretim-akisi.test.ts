@@ -16,6 +16,7 @@ import { uretimAkisi } from './uretim-akisi.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { adimNeredenYerleri } from '../stok/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiKayitlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
@@ -151,9 +152,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
 
   test('UA-G5-1: yer listesi ucu listeyle aynı yetkide; yön ve adım şemadan geçer', async () => {
     assert.equal((await istek('operator', 'GET', '/akis/uretim-akisi/yerler?isEmriId=1&yon=nereden')).durum, 403);
-    const c = await istek<{ yerler: unknown[] }>('planlama_proje', 'GET', '/akis/uretim-akisi/yerler?isEmriId=1&yon=nereye');
-    assert.equal(c.durum, 200);
-    assert.ok(Array.isArray(c.govde.yerler));
+    assert.equal((await istek('planlama_proje', 'GET', '/akis/uretim-akisi/yerler?isEmriId=987654&yon=nereye')).durum, 404);
     assert.equal((await istek('planlama_proje', 'GET', '/akis/uretim-akisi/yerler?isEmriId=1&yon=yukari')).durum, 400);
     assert.equal((await istek('planlama_proje', 'GET', '/akis/uretim-akisi/yerler?isEmriId=0&yon=nereden')).durum, 400);
   });
@@ -213,6 +212,81 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.equal(sonra.asamalar.malzeme.toplam, 2);
     // Kaynak süzgeci (terminal/elle/SmartES) stok satırını almaz: stok satırının kaynağı yoktur.
     assert.equal((await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&kaynak=terminal&asama=malzeme`)).satirlar.length, 0);
+  });
+
+  test('UA-G5-2: üretim satırı adımın Nereye yerini ve Çıkan adedini taşır; yer listesinde rota hedefi sonraki adımın istasyonudur', async () => {
+    const [mA, mB] = [await makineKur(), await makineKur()];
+    const e = await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyonId, projeId,
+      isEmirleri: [adim(1, { tur: 'makine', id: mA }), adim(2, { tur: 'makine', id: mB })],
+    }));
+    const [op10, op20] = [e.isEmriIdleri[0]!, e.isEmriIdleri[1]!];
+    const istasyonu = async (m: number) => (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [m]))!.id;
+    const [istA, istB] = [await istasyonu(mA), await istasyonu(mB)];
+    const konumu = async (ist: number) => (await o().sahip.tek<{ id: number }>('SELECT id FROM stok_konum WHERE istasyon_id = $1', [ist]))?.id;
+    assert.equal((await terminal(e.uretimEmriId, 'baslat')).durum, 200);
+    assert.equal((await terminal(e.uretimEmriId, 'sayim', { tur: 'saglam', adet: 4 })).durum, 200);
+    await o().vt.tx((db) => kararliSayimiSonuclandir(db, yoneticiId, e.uretimEmriId, 'onay'));
+    const kA = await konumu(istA);
+    assert.ok(kA !== undefined, 'sayım istasyonun konumunu açar');
+    // Doğrudan eklenen istasyonun konumu ilk işinde açılır; B henüz iş görmedi.
+    await o().sahip.sorgu(
+      `INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) SELECT depo_id, 'IST-' || $1, 'istasyon', 'Deneme B', $1::int FROM stok_konum WHERE id = $2`, [istB, kA]);
+    const kB = (await konumu(istB))!;
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [e.uretimEmriId]))!.no;
+    const satir = async () => (await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&asama=uretim`)).satirlar.find((x) => x.islem === 'Başlatıldı')!;
+    const once = await satir();
+    assert.equal(once.adim?.id, op10);
+    assert.equal(once.cikan, 4);
+    assert.deepEqual([once.nereye?.konumId, once.nereye?.rota, once.nereye?.islem], [kA, false, null], 'teslim yokken çıktı istasyonda durur');
+    // Rota hedefi önde: sonraki adımın istasyonu; adımın kendi istasyonu listede yok.
+    const yerler = await istek<{ yerler: { konumId: number | null; istasyonId: number | null; rota: boolean }[] }>(
+      'planlama_proje', 'GET', `/akis/uretim-akisi/yerler?isEmriId=${String(op10)}&yon=nereye`);
+    assert.equal(yerler.durum, 200, JSON.stringify(yerler.govde));
+    assert.deepEqual([yerler.govde.yerler[0]?.konumId, yerler.govde.yerler[0]?.rota], [kB, true]);
+    assert.ok(!yerler.govde.yerler.some((y) => y.konumId === kA));
+    assert.equal(yerler.govde.yerler.filter((y) => y.rota).length, 1);
+    // Son adımın rota hedefi yoktur (varsayım 4).
+    const son = await istek<{ yerler: { rota: boolean }[] }>('planlama_proje', 'GET', `/akis/uretim-akisi/yerler?isEmriId=${String(op20)}&yon=nereye`);
+    assert.ok(son.govde.yerler.every((y) => !y.rota));
+    // Akıştan gönderilen teslim: Nereye teslimin hedefi, hali ve kimliğiyle; rota hedefiyse rota.
+    const teslimId = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, uretim_emri_id, is_emri_id, gonderen_kisi_id)
+       VALUES ($1, $1, $2, 4, $3, $4, $5, $6, $7) RETURNING id`, [`T-UAG5-${String(op10)}`, urunNo, kA, kB, e.uretimEmriId, op10, yoneticiId]))!.id;
+    await o().sahip.sorgu(
+      `INSERT INTO stok_uretim_akisi_teslimi (teslim_id, uretim_emri_id, kaynak_is_emri_id, rota_disi, gerekce, kisi_id) VALUES ($1, $2, $3, false, NULL, $4)`,
+      [teslimId, e.uretimEmriId, op10, yoneticiId]);
+    const sonra = await satir();
+    assert.deepEqual([sonra.nereye?.konumId, sonra.nereye?.rota, sonra.nereye?.islem], [kB, true, { tur: 'teslim', id: teslimId, durum: 'yolda' }]);
+    // İptal edilen teslimin izi sayılmaz: çıktı yeniden istasyonda görünür.
+    await o().sahip.sorgu("UPDATE stok_teslim SET durum = 'iptal', kapanis = now() WHERE id = $1", [teslimId]);
+    assert.equal((await satir()).nereye?.konumId, kA);
+  });
+
+  test('UA-G5-3: Nereden listesi girdinin bulunduğu yerlerdir; adımın istasyonu önce, depo, sonra öteki istasyon; yalnız kalite bekleyen yer pasif', async () => {
+    const { id, isEmriId, makineId } = await tekAdimliEmir();
+    // Girdisi tanımsız adımda liste boştur (Boş veri yolu); ekran "Girdi tanımlı değil" der.
+    const bos = await istek<{ yerler: unknown[] }>('planlama_proje', 'GET', `/akis/uretim-akisi/yerler?isEmriId=${String(isEmriId)}&yon=nereden`);
+    assert.equal(bos.durum, 200);
+    assert.deepEqual(bos.govde.yerler, []);
+    const ist = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [makineId]))!.id;
+    const baska = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [await makineKur()]))!.id;
+    const depo = (await o().sahip.tek<{ id: number }>("INSERT INTO stok_depo (kod, ad) VALUES ($1, 'Deneme depo') RETURNING id", [`UAD${String(id)}`]))!.id;
+    const konum = async (kod: string, tur: string, istasyonId: number | null) => (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) VALUES ($1, $2, $3, $2, $4) RETURNING id', [depo, kod, tur, istasyonId]))!.id;
+    const [kIst, kZemin, kBaska] = [await konum(`UA-I-${String(id)}`, 'istasyon', ist), await konum(`UA-Z-${String(id)}`, 'depo_zemini', null), await konum(`UA-B-${String(id)}`, 'istasyon', baska)];
+    const kart = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'hammadde', 'UA-DNM-', $2, 'aktif', $3, $4, $4) RETURNING no`,
+      [`ua-hm-${String(id)}`, 200 + id, JSON.stringify({ id: `ua-hm-${String(id)}`, com: { ad: 'Deneme hammadde' } }), yoneticiId]))!.no;
+    const bakiye = (k: number, kalite: string, miktar: string) => o().sahip.sorgu(
+      'INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, $4, now())', [kart, k, kalite, miktar]);
+    await bakiye(kBaska, 'serbest', '1');
+    await bakiye(kZemin, 'serbest', '3');
+    await bakiye(kIst, 'karar_bekliyor', '2');
+    const yerler = await o().vt.tx((db) => adimNeredenYerleri(db, { isEmriId, uretimEmriId: id, istasyonId: ist }, { malzemeId: kart, statuId: null }));
+    assert.deepEqual(yerler.map((y) => [y.konum.id, y.serbest === null ? null : Number(y.serbest), y.pasif]),
+      [[kIst, null, 'Kalite kararı bekliyor'], [kZemin, 3, null], [kBaska, 1, null]]);
   });
 
   test('UA-2b: çalışma satırının başlangıcı aynı adımda bitirenin kendi başlatmasıdır; sonra başlatan başkası sayılmaz', async () => {
