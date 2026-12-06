@@ -83,6 +83,13 @@ test('4248 G2: stok hareketi Stok satırıdır; işlem adı türden, geri alına
   const giris = stokAkisSatiri(stok({ durum: 'giris', girisKaynagi: 'uretim', miktar: '4.000', kaynak: null }));
   assert.deepEqual([giris.islem, giris.cikan, giris.nereden], ['Üretim girişi', 4, null]);
   assert.equal(stokAkisSatiri(stok({ durum: 'giris', girisKaynagi: 'uretim', miktar: '1.500' })).cikan, null);
+  // Çıkan yalnız üretimden giriştir: mal kabul ve başlangıç girişi tam sayı da olsa Çıkan'a yazılmaz (Test bakışı 1).
+  const kabul = stokAkisSatiri(stok({ durum: 'giris', girisKaynagi: 'mal_kabul', miktar: '4.000', kaynak: null }));
+  assert.deepEqual([kabul.islem, kabul.cikan], ['Giriş', null]);
+  assert.equal(stokAkisSatiri(stok({ durum: 'giris', girisKaynagi: null, miktar: '4' })).cikan, null);
+  // Depo zemini depo sayılır; adı yoksa kod yazılır.
+  const zemin = stokAkisSatiri(stok({ kaynak: { id: 23, kod: 'Z-01', ad: null, tur: 'depo_zemini', istasyonId: null } }));
+  assert.deepEqual([zemin.nereden?.tur, zemin.nereden?.ad], ['depo', 'Z-01']);
 });
 
 test('4248 G2: istek ve teslim Malzeme satırıdır; red sorunlu, iptal geri alındı, bırakılan teslim "Taşındı"', () => {
