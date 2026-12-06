@@ -230,7 +230,12 @@ export const siparisDegisikligiSemasi = z.object({
   zaman: z.string(),
 });
 export type SiparisDegisikligi = z.output<typeof siparisDegisikligiSemasi>;
+// 4217-2 D2: siparişin bağlı olduğu grup (üst belge); grupsuz siparişte boş. Eski okuyucu alanı bilmeden derlenir, bu yüzden isteğe bağlıdır.
+export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string() });
 export const siparisCikisSemasi = siparisSemasi.extend({
+  // Sipariş kaydının sayı kimliği (grup birleştirme siparişi bununla gösterir); sunucu yazar.
+  id: z.number().int().optional(),
+  grup: siparisGrubuOzetiSemasi.nullable().optional(),
   // TMI'nin verdiği sipariş numarası (Sistem ayarlarındaki numara kuralı; kart #544); `siparisNo` Logo / tedarikçi numarasıdır. Sunucu yazar.
   no: z.string().nullable(),
   satirlar: z.array(siparisSatiriSemasi),
@@ -246,6 +251,41 @@ export const siparisCikisSemasi = siparisSemasi.extend({
   kdvOrani: z.string().nullable().optional(),
   degisiklikler: z.array(siparisDegisikligiSemasi).optional(),
 });
+
+// 4217-2 D2: aynı tedarikçinin, aynı para birimi ve projedeki siparişleri tek üst belgede (grup) toplanır; üye sipariş, satırları, teslimi ve finans bağı
+// değişmez. Kimlik istemcide üretilir. Siparişler `satin_alma_siparis.id` ile gösterilir; 2..20, tekil.
+export const SIPARIS_GRUBU_EN_AZ = 2;
+export const SIPARIS_GRUBU_EN_COK = 20;
+export const SIPARIS_GRUBU_DURUMLARI = ['acik', 'iptal'] as const;
+export const siparisGrubuBirlestirGovdesi = z.object({
+  id: uuid,
+  siparisIdleri: z.array(z.number().int().positive().max(2147483647)).min(SIPARIS_GRUBU_EN_AZ, 'En az iki sipariş seçin.').max(SIPARIS_GRUBU_EN_COK)
+    .refine((l) => new Set(l).size === l.length, 'Aynı sipariş iki kez seçilemez.'),
+});
+export const siparisGrubuParametresi = z.object({ id: uuid });
+export const siparisGrubuAyirGovdesi = z.object({ not: z.string().trim().max(500).prefault('') });
+export const siparisGrubuSemasi = z.object({
+  id: uuid,
+  no: z.string(),
+  firmaId: firmaKimligi,
+  tedarikciAdi: z.string().nullable(),
+  paraBirimi: z.enum(PARA_BIRIMLERI),
+  projeId: z.number().int().nullable(),
+  durum: z.enum(SIPARIS_GRUBU_DURUMLARI),
+  // Grubun Logo'daki durumu; grup Logo'ya gönderilmediyse boş. Gönderilmiş grup yalnız Logo iptal akışıyla ayrılır.
+  logoDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(),
+  olusturanKisiId: kisiKimligi,
+  olusturanAdi: z.string().nullable(),
+  olusturma: zamanSemasi,
+  uyeler: z.array(z.object({
+    siparisId: z.number().int(), talepId: uuid, talepNo: z.string(), no: z.string().nullable(), siparisNo: z.string(),
+  })),
+  hareketler: z.array(z.object({ id: uuid, zaman: zamanSemasi, kisiId: kisiKimligi, kisiAdi: z.string().nullable(), metin: z.string() })),
+});
+export type SiparisGrubu = z.output<typeof siparisGrubuSemasi>;
+export type SiparisGrubuOzeti = z.output<typeof siparisGrubuOzetiSemasi>;
+export type SiparisGrubuBirlestirYazimi = z.output<typeof siparisGrubuBirlestirGovdesi>;
+export type SiparisGrubuAyirYazimi = z.output<typeof siparisGrubuAyirGovdesi>;
 
 export const kararSemasi = z.object({
   mod: z.enum(KARAR_MODLARI),
@@ -1168,6 +1208,9 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/talebimi-duzenle': { govde: z.input<typeof talebimiDuzenleGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/:id/guncelleme-ac': { govde: z.input<typeof talebimGuncellemeGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/:id/iptali-geri-al': { govde: z.input<typeof iptaliGeriAlGovdesi>; cevap: IptaliGeriAlCevabi };
+  'POST /satin-alma-siparis-gruplari': { govde: z.input<typeof siparisGrubuBirlestirGovdesi>; cevap: SiparisGrubu };
+  'POST /satin-alma-siparis-gruplari/:id/ayir': { govde: z.input<typeof siparisGrubuAyirGovdesi>; cevap: SiparisGrubu };
+  'GET /satin-alma-siparis-gruplari/:id': { cevap: SiparisGrubu };
   'POST /satin-alma-talepleri/birlestir': { govde: z.input<typeof talepBirlestirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/ayir': { govde: z.input<typeof talepAyirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/sil': { govde: z.input<typeof talepSilGovdesi>; cevap: { tamam: true } };

@@ -1,5 +1,5 @@
 // Satın alma kuralları: saf fonksiyonlar ve sabitler; veritabanı ve saat yok.
-import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, teklifIstekFormuIcerigi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
+import { KUR_KILIDI, ONCELIKLER, PARA_BIRIMLERI, SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK, teklifIstekFormuIcerigi, type TeklifIstekFormuIcerigi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { ACIK_EMIR_DURUMLARI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 import type { KmTedarikciDurumu } from '#paylasilan/sozlesme/kalite-merkezi.ts';
@@ -2349,4 +2349,54 @@ const BOS_ISTEK_FORMU: TeklifIstekFormuIcerigi = { baslik: 'TEKLİF İSTEME FORM
 export function istekFormuIcerigi(ham: unknown): TeklifIstekFormuIcerigi {
   const c = teklifIstekFormuIcerigi.safeParse(ham);
   return c.success ? c.data : BOS_ISTEK_FORMU;
+}
+
+// 4217-2 D2: sipariş grubu. Gruplanacak siparişler aynı tedarikçinin, aynı para birimi ve projesindedir (hepsi projesiz de olabilir); hiçbiri
+// Logo'ya hiç gönderilmemiş (kayıt numarası yok ve gönderim hiç denenmemiş: yalnız `bekliyor` serbesttir, gruptaki sipariş kuyruktan çıkar), teslim almamış, iptal ya da kapalı değil ve başka grupta değildir.
+export const SIPARIS_GRUBU_ILETILERI = {
+  yok: 'Seçilen siparişlerden biri bulunamadı.',
+  azCok: (en: number, cok: number) => `Grup için ${String(en)} ile ${String(cok)} arasında sipariş seçilir.`,
+  grupta: (no: string) => `${no} siparişi zaten bir grupta; önce o gruptan ayrılmalı.`,
+  logoGonderimiAcik: 'Siparişlerin Logo\'ya gönderimi açıkken sipariş gruplanamaz: grubun Logo fişi henüz yok, gruptaki sipariş Logo\'ya hiç gitmezdi. Önce Logo gönderimi kapatılmalı.',
+  denendi: (no: string) => `${no} siparişinin Logo gönderimi denenmiş (Logo'da açılmış olabilir); gruplanamaz.`,
+  logoda: (no: string) => `${no} siparişi Logo'ya gönderilmiş; gruplanamaz.`,
+  teslimli: (no: string) => `${no} siparişinde teslim alınmış mal var; gruplanamaz.`,
+  kapali: (no: string) => `${no} siparişi iptal edilmiş ya da kapatılmış; gruplanamaz.`,
+  tedarikci: 'Siparişler aynı tedarikçinin olmalı.',
+  paraBirimi: 'Siparişler aynı para biriminde olmalı.',
+  proje: 'Siparişler aynı projenin olmalı (ya da hiçbiri projeye bağlı olmamalı).',
+  grupYok: 'Sipariş grubu bulunamadı.',
+  grupIptal: 'Bu grup zaten ayrılmış.',
+  logoGrubu: 'Logo\'ya gönderilmiş grup buradan ayrılamaz; Logo iptal akışıyla kaldırılır.',
+  numaraVar: 'Bu grup kimliği ya da numarası zaten kullanılıyor.',
+} as const;
+export interface SiparisGrubuAdayi {
+  no: string | null; siparisNo: string; grupId: string | null; firmaId: number | null; paraBirimi: string; projeId: number | null; talepDurumu: string;
+  logoKayitNo: string | null; logoDurumu: string | null; logoDenendi: boolean; kapatildi: boolean; teslimVar: boolean;
+}
+const adayAdi = (a: Pick<SiparisGrubuAdayi, 'no' | 'siparisNo'>): string => a.no ?? (a.siparisNo === '' ? 'Sipariş' : a.siparisNo);
+/** Seçilen siparişler grup kurabilir mi: null evet, değilse ilk bulunan neden. `istenen` seçilen sayıdır (okunamayan sipariş "yok" sayılır).
+ *  Grubun tek Logo fişi gelene kadar (D2b) Logo sipariş gönderimi açıkken grup kurulmaz. */
+export function siparisGrubuReddi(adaylar: readonly SiparisGrubuAdayi[], istenen: number, logoGonderimiAcik: boolean): string | null {
+  if (istenen < SIPARIS_GRUBU_EN_AZ || istenen > SIPARIS_GRUBU_EN_COK) return SIPARIS_GRUBU_ILETILERI.azCok(SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK);
+  if (logoGonderimiAcik) return SIPARIS_GRUBU_ILETILERI.logoGonderimiAcik;
+  if (adaylar.length !== istenen) return SIPARIS_GRUBU_ILETILERI.yok;
+  for (const a of adaylar) {
+    if (a.grupId !== null) return SIPARIS_GRUBU_ILETILERI.grupta(adayAdi(a));
+    if (a.logoKayitNo !== null || a.logoDurumu === 'gonderildi') return SIPARIS_GRUBU_ILETILERI.logoda(adayAdi(a));
+    if (a.logoDenendi || a.logoDurumu === 'hata') return SIPARIS_GRUBU_ILETILERI.denendi(adayAdi(a));
+    if (a.teslimVar) return SIPARIS_GRUBU_ILETILERI.teslimli(adayAdi(a));
+    if (a.talepDurumu === 'iptal' || a.kapatildi) return SIPARIS_GRUBU_ILETILERI.kapali(adayAdi(a));
+  }
+  const ilk = adaylar[0]!;
+  if (ilk.firmaId === null || adaylar.some((a) => a.firmaId !== ilk.firmaId)) return SIPARIS_GRUBU_ILETILERI.tedarikci;
+  if (adaylar.some((a) => a.paraBirimi !== ilk.paraBirimi)) return SIPARIS_GRUBU_ILETILERI.paraBirimi;
+  if (adaylar.some((a) => a.projeId !== ilk.projeId)) return SIPARIS_GRUBU_ILETILERI.proje;
+  return null;
+}
+/** Grup ayrılabilir mi: null evet. Logo'ya gönderilmiş (kayıt numarası ya da kuyrukta) grup yalnız Logo iptal akışıyla kalkar. */
+export function siparisGrubuAyirmaReddi(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null; logoKayitNo: string | null }): string | null {
+  if (g.durum === 'iptal') return SIPARIS_GRUBU_ILETILERI.grupIptal;
+  if (g.logoDurumu !== null || g.logoKayitNo !== null) return SIPARIS_GRUBU_ILETILERI.logoGrubu;
+  return null;
 }

@@ -4,13 +4,17 @@ import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
 import { LogoBelgeAramasi, KilitliSutunNotu, LOGO_DURUM_ADI, LOGO_DURUM_TONU, Rozet, SayfaBasligi, SayiKarti, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../ortak/veri/liste-durumu.ts';
 import { useYetki } from '../../../ortak/veri/yetki.ts';
+import { GRUP_LOGO_NOTU, siparisGrubuNedeni } from '../merkez/siparis-grubu.ts';
+import { backend } from '../merkez/store.ts';
 import { siparisListesi, siparisEtiketi, type SiparisSatiri } from '../merkez/calc.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku, type LogoOzetiOkumasi } from '../merkez/logo-ozeti.ts';
-import { go } from '../merkez/ui.ts';
+import { go, toast } from '../merkez/ui.ts';
 import { CizimSayisi } from './KalemOzeti.tsx';
 import { SiparisKalemleri } from './SatirAyrintisi.tsx';
+import { SiparisGrubuKarti } from './SiparisGrubuKarti.tsx';
 import { fiyatKilitli, fmtDate, money, norm, todayStr } from '../merkez/util.ts';
 import { useSaIzgara } from './izgara.tsx';
+import './siparis-grubu.css';
 
 // Siparişler (2430): tedarikçiye verilen her sipariş bir satır; satıra basınca talebin Sipariş adımı açılır, geri tuşu buraya döner.
 // Veri merkezin açılış verisidir (ayrı uç yok); tanımlar iş kutusuyla aynı (2425).
@@ -85,6 +89,11 @@ export function Siparisler() {
   const bugun = todayStr();
   const hepsi = siparisListesi(bugun);
   const yetki = useYetki();
+  // 4217-2: grup kurmak sipariş vermekle aynı işlemdir (satin-alma.yaz); seçim kutuları ve düğme yalnız yazana görünür.
+  const yazar = yetki.var('satin-alma.yaz');
+  const [grupluyor, grupluyorYaz] = useState(false);
+  // Seçim ortak tablonun içindedir; başarılı gruplamadan sonra tablo yeniden kurulup seçim sıfırlanır.
+  const [tabloSurumu, tabloSurumuYaz] = useState(0);
   const nolar = [...new Set(hepsi.filter((s) => s.logo !== null && s.orderNo !== '').map((s) => s.orderNo))].sort();
   const ozetler = useQuery({
     queryKey: ['satin-alma', 'logo-ozeti', nolar],
@@ -125,6 +134,7 @@ export function Siparisler() {
       anahtar: 'no', baslik: 'Sipariş', mono: true, sirala: true, sabit: 'sol', csv: (s) => siparisEtiketi(s),
       hucre: (s) => (s.poNo ? <span className="sa-ekran-govde sa-sp-kod"><span>{s.orderNo || '–'}</span><small>{s.poNo}</small></span> : <span className="sa-sp-nowrap">{s.orderNo || '–'}</span>),
     },
+    { anahtar: 'grup', baslik: 'Grup', kirilmaz: true, kartta: false, hucre: (s) => (s.grup ? <Rozet ton="bilgi">{s.grup.no}</Rozet> : '–'), csv: (s) => s.grup?.no ?? '' },
     { anahtar: 'ted', baslik: 'Tedarikçi', sirala: true, kes: true, kartta: true, hucre: (s) => <b>{s.tedarikci}</b>, csv: (s) => s.tedarikci },
     {
       anahtar: 'talep', baslik: 'Talep', kes: true, hucre: (s) => <span className="sa-ekran-govde"><span>{s.talepAdi}</span><small className="sa-sp-nowrap">{s.talepNo}
@@ -174,6 +184,20 @@ export function Siparisler() {
     },
   });
   const gorunen = izgara.suz(liste);
+  const grupla = (secilenler: readonly SiparisSatiri[]) => {
+    const neden = siparisGrubuNedeni(secilenler);
+    if (neden !== null) { toast(neden); return; }
+    if (grupluyor) return;
+    grupluyorYaz(true);
+    void backend.siparisGrubuBirlestir(secilenler.flatMap((s) => (s.siparisId === null ? [] : [s.siparisId]))).then((g) => {
+      grupluyorYaz(false);
+      if (g === null) return;
+      tabloSurumuYaz((n) => n + 1);
+      toast(`${g.no} siparişi grubu açıldı. ${GRUP_LOGO_NOTU}`);
+    });
+  };
+  // Düğme her zaman görünür: gruplanmayan seçimde istek gitmez, neden bildirim olarak söylenir (ortak toplu çubukta pasif durum yok).
+  const toplu = yazar ? { eylemler: [{ anahtar: 'grupla', baslik: 'Grupla', simge: 'layers' as const, ton: 'birincil' as const, yap: grupla }], buyukSecim: true } : undefined;
 
   return (
     <div className="sa-ekran sa-ekran-siparisler">
@@ -201,9 +225,14 @@ export function Siparisler() {
           const n = acik.filter(f).length;
           return sayim === 'rozet' ? { anahtar: k, baslik: l, sayi: n } : { anahtar: k, baslik: sayim === 'duz' && n > 0 ? `${l} · ${n}` : l };
         })} />
-      <Tablo kip="kaydir" izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
+      <Tablo key={tabloSurumu} {...(toplu ? { toplu } : {})} kip="kaydir" izgara={izgara.izgara} etiket="Siparişler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(s) => s.anahtar}
         satirSec={(s) => { go('request', s.talepId, 'order'); }}
-        ayrinti={(s) => <SiparisKalemleri talepId={s.talepId} anahtar={s.anahtar} />}
+        ayrinti={(s) => (
+          <>
+            {s.grup && <SiparisGrubuKarti grupId={s.grup.id} yazar={yazar} />}
+            <SiparisKalemleri talepId={s.talepId} anahtar={s.anahtar} />
+          </>
+        )}
         siralama={siralama} siralamaDegistir={siralamaYaz}
         bosMesaj={hepsi.length === 0 ? 'Henüz verilmiş sipariş yok.' : 'Bu süzgece uyan sipariş yok.'}
         arac={{

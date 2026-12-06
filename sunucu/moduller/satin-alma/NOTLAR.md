@@ -26,3 +26,5 @@
 - Fiyat kapısı (3401-1 a): fiyat görür = fiyat-oku, yaz ya da onayla; yalnız oku (planlama) tam görür ama fiyatsız. Kapı `fiyatsizGorunum` ve uç yetkisidir; istemci kilidi yalnız çizim içindir.
 - Fiyatsız kişi kaydederken eski ve gelen gövde aynı süzgeçten geçip kıyaslanır; fiyat alanları (teklif, karar, senaryo, limit) sunucuda eski değerde kalır, istemci göndermez.
 - `finans.maliyet-oku` yalnız kg fiyatını açar; talaş satış fiyatı yalnız ona gelir, satın alma rolleri null görür.
+- Sipariş grubu (4217-2): yalnız üst belge; üye siparişin satır, teslim ve finans bağı değişmez. Grubun tek Logo fişi (D2b) yokken: Logo sipariş gönderimi (`logo.satin-alma-gonderimi`) açıkken grup kurulmaz; gönderimi denenmiş (hata) sipariş gruplanmaz, yalnız hiç denenmemiş `bekliyor` gruplanır ve kuyruktan çıkar, Ayır ile geri girer. `logo_giden` niyet izini satın alma okuyamaz (Logo tablosu); o boşluk D2b'de kapanır.
+- Grup numarası sipariş numarası serisinden alınır (sipariş ve grup numarası birlikte tekil, Logo fiş sınırı 16).
