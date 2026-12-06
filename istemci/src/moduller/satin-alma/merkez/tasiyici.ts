@@ -120,6 +120,8 @@ export function talepEkrana(t: Talep): PurchaseRequest {
     projeId: t.proje?.id ?? null,
     ...(t.guncellemeGrubu ? { guncellemeGrubu: t.guncellemeGrubu.map((x) => ({ id: x.id, no: x.no, status: DURUM_T[x.durum], kok: x.kok })) } : {}),
     ...(t.ayrilma ? { ayrilma: t.ayrilma } : {}),
+    ...(t.birlesme ? { birlesme: { id: t.birlesme.talepId, no: t.birlesme.no, status: DURUM_T[t.birlesme.durum] } } : {}),
+    ...(t.kaynaklar?.length ? { kaynaklar: t.kaynaklar.map((x) => ({ id: x.talepId, no: x.no, kalemIdleri: x.kalemIdleri })) } : {}),
     weights: t.agirliklar === null ? null : { cost: t.agirliklar.maliyet, lead: t.agirliklar.termin, supplier: t.agirliklar.tedarikci, warranty: t.agirliklar.garanti },
     items: t.kalemler.map((i) => {
       const bag = t.kalemBaglari?.find((b) => b.kalemId === i.id);
@@ -532,6 +534,36 @@ const backend: Backend = {
       } catch (h) {
         await hata(h);
         return null;
+      }
+    });
+  },
+  talepleriBirlestir(idler) {
+    return (async () => {
+      try {
+        const id = yeniIstekKimligi();
+        const t = await uc.post('/satin-alma-talepleri/birlestir', { govde: { id, talepIdleri: [...idler] }, ...sure });
+        applyLocal('requests', t.id, talepEkrana(t));
+        // Kaynak talepler sunucuda birleşti (sürümleri ve kalemleri değişti); ekran sunucunun hâline döner.
+        try { await yukle(); } catch { scheduleRender(); }
+        return { id: t.id, no: t.no };
+      } catch (h) {
+        await hata(h);
+        return null;
+      }
+    })();
+  },
+  talepAyir(id) {
+    return sirayla(id, async () => {
+      const sun = talepSunucu.get(id);
+      if (sun === undefined) return false;
+      try {
+        const t = await uc.post('/satin-alma-talepleri/:id/ayir', { parametre: { id }, govde: { surum: sun.surum }, ...sure });
+        applyLocal('requests', id, talepEkrana(t));
+        try { await yukle(); } catch { scheduleRender(); }
+        return true;
+      } catch (h) {
+        await hata(h);
+        return false;
       }
     });
   },

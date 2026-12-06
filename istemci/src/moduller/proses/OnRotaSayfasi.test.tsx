@@ -54,18 +54,21 @@ const AKTARIM = {
 };
 const ONAYLI: OnRotaCevabi = { onRota: { ...AYRINTI.onRota, durum: 'onayli', surum: 3, malzeme: { id: 5, kod: 'ORN-P-005', ad: null } } };
 
-function sunucuKur(ayrinti: OnRotaCevabi = AYRINTI, aktarim: typeof AKTARIM = AKTARIM) {
+function sunucuKur(ayrinti: OnRotaCevabi = AYRINTI, aktarim: typeof AKTARIM = AKTARIM, liste: OnRotaListeCevabi = LISTE, reddedilen: readonly number[] = []) {
   const govdeler: { yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const yol = adres.replace('/api', '');
     if (istek?.method === 'POST') {
       govdeler.push({ yol, govde: JSON.parse(String(istek.body)) });
+      if (reddedilen.some((id) => yol === `/proses/on-rotalar/${String(id)}/kaydet`)) return json(409, { kod: 'SURUM_CAKISMASI', mesaj: 'Kayıt arada değişti; sayfayı yenileyin.' });
       return json(200, yol.endsWith('/aktar') ? { id: 10, surum: 4, revizyonId: 50, rotaId: 5 } : { id: 10, surum: 3 });
     }
     if (yol === '/proses/on-rotalar/10/aktarim') return json(200, aktarim);
     if (yol === '/proses/on-rotalar/10/maddeler') return json(200, { id: 10, surum: ayrinti.onRota.surum, durum: ayrinti.onRota.durum, maddeler: [] });
-    if (yol === '/proses/on-rotalar') return json(200, LISTE);
+    if (yol === '/proses/on-rotalar') return json(200, liste);
+    if (yol === '/proses/on-rota-secenekleri') return json(200, { istasyonlar: [{ id: 1, kod: 'ORN-TRN', ad: 'Torna' }], makineler: [{ id: 3, kod: 'ORN-T1', ad: 'ORN T1', istasyonId: 1 }], operasyonTipleri: [] });
     if (yol === '/proses/on-rotalar/10') return json(200, ayrinti);
+    if (yol === '/proses/on-rotalar/11') return json(200, { onRota: { ...LISTE.onRotalar[1], operasyonlar: [] } });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
   return govdeler;
@@ -104,16 +107,16 @@ describe('Ön rota sayfası (3958)', () => {
     expect(within(tablo).queryByText('ORN gövde')).toBeNull();
   });
 
-  it('satır ayrıntıyı adresle açar: operasyon sırası, dış operasyon rozeti; yazarda onay sürümle gider', async () => {
+  it('satır ayrıntıyı adresle açar: yazarda operasyon sırası hücre içinde düzenlenir (4208); onay sürümle gider', async () => {
     islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
     const govdeler = sunucuKur();
     cizdir();
     fireEvent.click(within(await screen.findByRole('table', { name: 'Ön rota matrisi' })).getByText('ORN gövde'));
     const ayrinti = await screen.findByRole('region', { name: 'ORN gövde ön rotası' });
     expect(screen.getByRole('status', { name: 'adres' }).textContent).toBe('/proses/on-rota?id=10');
-    const ops = within(ayrinti).getByRole('table', { name: 'Operasyon sırası' });
-    expect(within(ops).getByText('Kaba torna')).toBeTruthy();
-    expect(within(ops).getByText('Sertleştirme · Isıl işlem')).toBeTruthy();
+    const ops = await within(ayrinti).findByRole('table', { name: 'Operasyon sırası' });
+    expect(within(ops).getByRole('button', { name: 'OP 10 Tanım: Kaba torna' })).toBeTruthy();
+    expect(within(ops).getByRole('button', { name: 'OP 30 Dış işlem türü: Isıl işlem' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Yeni ön rota' })).toBeTruthy();
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Onayla' }));
     fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Onayla' }));
@@ -152,6 +155,11 @@ describe('Ön rota sayfası (3958)', () => {
     const okuyucu = await screen.findByRole('region', { name: 'ORN gövde ön rotası' });
     expect(within(okuyucu).getByText('Onaylı')).toBeTruthy();
     expect(within(okuyucu).queryByRole('button', { name: 'Rotaya aktar' })).toBeNull();
+    // Okuyucuda operasyon sırası salt okunur tablo: hücre düğmesi ve Kaydet yok.
+    const ops = within(okuyucu).getByRole('table', { name: 'Operasyon sırası' });
+    expect(within(ops).getByText('Sertleştirme · Isıl işlem')).toBeTruthy();
+    expect(within(ops).queryByRole('button')).toBeNull();
+    expect(within(okuyucu).queryByRole('button', { name: /^Kaydet/ })).toBeNull();
     cleanup();
     islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
     sunucuKur({ onRota: { ...ONAYLI.onRota, teminTipi: 'alim', operasyonlar: [] } });
@@ -172,5 +180,100 @@ describe('Ön rota sayfası (3958)', () => {
     expect((dugme as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(dugme);
     expect(govdeler).toEqual([]);
+  });
+
+  it('yazan üst tabloda hücre yazar (4208): satır açılmaz, değişen parçalar listedeki sürümle ayrı ayrı kaydedilir', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    const govdeler = sunucuKur();
+    cizdir();
+    const tablo = await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'ORN gövde Ham malzeme: ORN-C45' }));
+    const g = screen.getByRole('textbox', { name: 'ORN gövde Ham malzeme' });
+    fireEvent.change(g, { target: { value: 'ORN-42CrMo4' } });
+    fireEvent.keyDown(g, { key: 'Enter' });
+    expect(screen.getByRole('status', { name: 'adres' }).textContent).toBe('/proses/on-rota');
+    expect(within(tablo).queryByRole('button', { name: /^ORN gövde Üst başına/ })).toBeNull();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'ORN pim Üst başına: 4' }));
+    const m = screen.getByRole('textbox', { name: 'ORN pim Üst başına' });
+    fireEvent.change(m, { target: { value: '6' } });
+    fireEvent.keyDown(m, { key: 'Enter' });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (2 parça)' }));
+    await vi.waitFor(() => { expect(govdeler).toHaveLength(2); });
+    expect(govdeler[0]).toMatchObject({ yol: '/proses/on-rotalar/10/kaydet', govde: { surum: 2, hamMalzeme: 'ORN-42CrMo4', teminTipi: 'uretim', operasyonlar: [{ opNo: 10 }, { opNo: 30 }] } });
+    expect(govdeler[1]).toMatchObject({ yol: '/proses/on-rotalar/11/kaydet', govde: { surum: 2, miktar: 6, ustId: 10, balonNo: 2, teminTipi: 'alim', operasyonlar: [] } });
+  });
+
+  it('yazanda parça adı solda sabit; telefonda tablo kart olunca hücre yazılmaz, Kaydet yok ve Düzenle yönlendirilir (Arayüz bakışı)', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    sunucuKur();
+    const { unmount } = cizdir();
+    const tablo = await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    expect(within(tablo).getByRole('columnheader', { name: /^Parça/ }).className).toContain('tc-tablo-sabit-sol');
+    expect(screen.getByRole('button', { name: 'Kaydet' })).toBeTruthy();
+    unmount();
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('max-width: 767px'), media: q, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    cizdir();
+    await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    expect(screen.getByText('Telefonda parça alanları ayrıntıdaki Düzenle ile değiştirilir.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Kaydet/ })).toBeNull();
+    expect(screen.getByRole('button', { name: "Excel'e ver" })).toBeTruthy();
+  });
+
+  it('operasyonu olan parça alıma çevrilemez; hata varken kayıt gitmez; okuyucuda hücre düğmesi yok', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    const govdeler = sunucuKur();
+    cizdir();
+    const tablo = await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'ORN gövde Temin: Üretim' }));
+    const t = screen.getByRole('combobox', { name: 'ORN gövde Temin' });
+    fireEvent.change(t, { target: { value: 'Alım' } });
+    fireEvent.keyDown(t, { key: 'Enter' });
+    expect(screen.getByRole('alert').textContent).toContain('Alım parçasının operasyonu olmaz');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (1 parça)' }));
+    expect(govdeler).toEqual([]);
+    cleanup();
+    islemler.liste = ['proses.oku'];
+    sunucuKur();
+    cizdir();
+    const okunan = await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    expect(within(okunan).queryByRole('button', { name: /Ham malzeme:/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: "Excel'e ver" })).toBeNull();
+  });
+
+  it('aktarılmış parçanın üst tablo hücreleri ve operasyon sırası yazana da kapalı (4208, Test2 bakışı)', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    const aktarilmis = { onRotalar: [{ ...LISTE.onRotalar[0]!, durum: 'aktarildi' as const }, LISTE.onRotalar[1]!] };
+    sunucuKur({ onRota: { ...AYRINTI.onRota, durum: 'aktarildi' } }, AKTARIM, aktarilmis);
+    cizdir('/proses/on-rota?id=10');
+    const tablo = await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    expect(within(tablo).queryByRole('button', { name: /^ORN gövde (Ham malzeme|Temin):/ })).toBeNull();
+    expect(within(tablo).getByRole('button', { name: 'ORN pim Üst başına: 4' })).toBeTruthy();
+    const ayrinti = await screen.findByRole('region', { name: 'ORN gövde ön rotası' });
+    const ops = within(ayrinti).getByRole('table', { name: 'Operasyon sırası' });
+    expect(within(ops).getByText('Kaba torna')).toBeTruthy();
+    expect(within(ops).queryByRole('button')).toBeNull();
+    expect(within(ayrinti).queryByRole('button', { name: /^Kaydet|Excel'den yapıştır|Yeni operasyon:/ })).toBeNull();
+  });
+
+  it('kısmi kayıt: biri sürüm çakışmasıyla reddedilirse öbürü yazılır, reddedilen taslakta kalır; onaylı parça uyarısı', async () => {
+    islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
+    const govdeler = sunucuKur(AYRINTI, AKTARIM, LISTE, [11]);
+    cizdir();
+    const tablo = await screen.findByRole('table', { name: 'Ön rota matrisi' });
+    const yaz = (ad: string, alan: string, deger: string) => {
+      fireEvent.click(within(tablo).getByRole('button', { name: new RegExp(`^${ad} ${alan}:`) }));
+      const g = screen.getByRole('textbox', { name: `${ad} ${alan}` });
+      fireEvent.change(g, { target: { value: deger } });
+      fireEvent.keyDown(g, { key: 'Enter' });
+    };
+    yaz('ORN gövde', 'Ham ölçü', 'Ø70x130');
+    expect(screen.queryByText(/onaylı parça kaydedilince/)).toBeNull();
+    yaz('ORN pim', 'Üst başına', '6');
+    expect(screen.getByText('1 onaylı parça kaydedilince taslağa döner ve yeniden onay ister.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (2 parça)' }));
+    expect(await screen.findByText('1 parça kaydedildi; kaydedilemeyen: ORN pim: Kayıt arada değişti; sayfayı yenileyin.')).toBeTruthy();
+    expect(govdeler.map((g) => g.yol)).toEqual(['/proses/on-rotalar/10/kaydet', '/proses/on-rotalar/11/kaydet']);
+    expect(within(tablo).getByRole('button', { name: 'ORN pim Üst başına: 6, değişti' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Kaydet (1 parça)' })).toBeTruthy();
   });
 });

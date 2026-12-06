@@ -61,6 +61,7 @@ import { Tur, type TurDurumu } from './Tur.tsx';
 import { Yol } from './Yol.tsx';
 import { eksikPlanlanacaklar, yenidenPlanlanacaklar } from './yol.ts';
 import { BastanKur } from './BastanKur.tsx';
+import { PlanSirasi } from './PlanSirasi.tsx';
 import { BastanKurSonucu } from './BastanKurSonucu.tsx';
 import { ilkSecim, kilitIhlaliAyir, type BastanKurKapsami } from './bastan-kur.ts';
 import { KilitIhlali } from './KilitIhlali.tsx';
@@ -287,7 +288,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 3793-2: son bırakılan işin istenen saati; Kokpit onu yerinde kalan işin arkasına aldıysa bilgi satırı çıkar (bu taşıma son değişiklikken).
   const [sonTasima, setSonTasima] = useState<SonTasima | null>(null);
   const [kilitIhlaliKapali, setKilitIhlaliKapali] = useState(false);
-  const [bastanKur, setBastanKur] = useState<{ kapsam: BastanKurKapsami; secili: string[] } | null>(null);
+  const [bastanKur, setBastanKur] = useState<{ kapsam: BastanKurKapsami; secili: string[]; seciliEmir?: string[] } | null>(null);
+  // 4211: plan sırası listesinde işaretlenen sipariş ve emir satırları ("k:<kart>", "e:<emir>"); seçim çubuğunun eylemleri bunlara gider.
+  const [listeSecimi, setListeSecimi] = useState<ReadonlySet<string>>(() => new Set());
   // Görünüm ve ölçek seçenekleri bir düğmenin ardındadır (3414); tahta dışı bir görünüm seçiliyken açık durur.
   const [gorunumAcik, setGorunumAcik] = useState(false);
   useEffect(() => { onayIstegiAl(); if (onayIstendi.current) setOnayAcik(true); }, [setOnayAcik]);
@@ -387,6 +390,22 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     return tamam;
   }, [taslak, yazabilir, salt, planlaIletisi]);
   const planlaIste = useCallback((t: PlanlaIstegi['tur']) => { setPlanla((p) => ({ n: (p?.n ?? 0) + 1, tur: t })); }, []);
+  // 4211: seçilen plansız emirleri verilen yönle yerleştir. Yönü farklı emre önce yön komutu yazılır (dizmesiz), sonra yerleştirme isteği; Geri
+  // yalnız terminli emre verilir. Yerleştirme yazılamazsa yön komutları taslakta kalır ve kişiye söylenir (Geri al ile alınır).
+  const secilenleriYerlestir = useCallback(async (emirler: readonly string[], y: 'ileri' | 'geri'): Promise<void> => {
+    if (!taslak || !yazabilir || salt) return;
+    const l = emirler.map((id) => emir.get(id)).filter((e): e is KokpitEmri => e !== undefined && (y === 'ileri' || e.termin !== null));
+    if (l.length === 0) { bildir('bilgi', 'Termini olmayan emir geriye yerleştirilemez.'); return; }
+    const etkin = (id: string): 'ileri' | 'geri' => { const v = emirYonu(c, id); return v === 'plan' ? planYonu(c) : v; };
+    for (const e of l) {
+      if (etkin(e.id) === y) continue;
+      if (!(await taslak.yaz({ tur: 'yon', emirId: e.id, yon: planYonu(c) === y ? 'plan' : y }, false))) return;
+    }
+    const atlanan = emirler.length - l.length;
+    if (!(await yenidenPlanla(l.map((e) => e.id), `${String(l.length)} emir ${y === 'geri' ? 'teslimden geriye' : 'ileriye'} yerleştirildi${atlanan > 0 ? `; termini olmayan ${String(atlanan)} emir yerleşmedi` : ''}.`))) {
+      bildir('hata', 'Emirler yerleştirilemedi; yazılan yön değişiklikleri taslakta kaldı. Geri al ile alabilirsiniz.');
+    }
+  }, [taslak, yazabilir, salt, emir, c, bildir, yenidenPlanla]);
 
   // Tahtadan bırakılan iş: önce sunucu önizlemesi. Geçersiz yer yazılmaz; emri terminden sonraya atan taşıma onay ister.
   // Önceki taşıma yazılırken gelen taşıma reddedilmez, sıraya girer (3365); aynı işin sıradaki taşıması sonuncusuyla değişir (art arda ok tuşu
@@ -1273,6 +1292,13 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               <Matris m={m} cx={cx} duzen={duzen} duzenSec={setDuzen} emirler={gorunen} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} gecSuz={() => { setSuz('gec'); }} />
             </section>
           ) : ldGorunum === 'emir' ? (
+            <>
+            <PlanSirasi
+              c={c} m={m} kartlar={listeKartlari} suzgecli={listeKartlari.length !== kartlar.length || ara.trim() !== '' || suz !== null || ufukSuz} zaman={zaman}
+              taslak={taslak} yazabilir={yazabilir && !tur && !salt} mesgul={mesgul} secim={listeSecimi} secimYaz={setListeSecimi} bildir={(i) => { bildir('bilgi', i); }}
+              yerlestir={c.plan === null ? null : (l, y) => { void secilenleriYerlestir(l, y); }}
+              bastanKur={c.plan === null ? null : (kartKokleri, emirIdleri) => { setBastanKur({ kapsam: 'secili', secili: [...kartKokleri], seciliEmir: [...emirIdleri] }); }}
+            />
             <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Emirler">
               {sonucCubugu}
               <TabloAraci tablo={tablo} />
@@ -1287,6 +1313,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               />
               <Liste m={m} cx={cx} goz="S" emirler={emirSirali} sira={tablo.sira} secEmir={secEmir} secIs={secIs} zaman={zaman} sec={sec} sorunBildir={null} emirNotu={emirNotu} yanan={tur ? null : gelenYanan?.k ?? null} {...gelenListe} />
             </section>
+            </>
           ) : ldGorunum === 'tezgah' ? (
             <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Tezgâhlar">{listeTahtasiYap(true)}</section>
           ) : (
@@ -1404,7 +1431,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
         <BastanKur
           m={m} kartlar={kartlar} planYok={c.plan === null} kilitYetkisi={yetki.islemVar('plan.kilitle')}
           baslamisYetkisi={yetki.islemVar('plan.baslamis-diz')} gercek={(c['gercek'] ?? null) as Record<string, unknown> | null}
-          ilkKapsam={bastanKur.kapsam} ilkSecili={bastanKur.secili}
+          ilkKapsam={bastanKur.kapsam} ilkSecili={bastanKur.secili} ilkSeciliEmir={bastanKur.seciliEmir}
           vazgec={() => { setBastanKur(null); }}
           onayla={(x) => {
             setBastanKur(null);

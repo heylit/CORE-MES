@@ -4,6 +4,7 @@
 // Renk ve ölçüler tasarım değişkenlerinden okunur.
 import { forwardRef, useEffect, useImperativeHandle, useRef } from 'react';
 import type { Harita as HaritaVerisi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { pikselOku } from '../../ortak/tasarim/olcu.ts';
 
 export type Konum = [boylam: number, enlem: number];
 export interface HaritaKolu { sigdir(noktalar: Konum[]): void; yakinlastir(katsayi: number): void; ortala(boylam: number, enlem: number, olcek?: number): void }
@@ -54,7 +55,7 @@ interface Palet {
 }
 function paletOku(oge: HTMLElement): Palet {
   const stil = getComputedStyle(oge), d = (ad: string) => stil.getPropertyValue(ad).trim();
-  const px = (ad: string, yedek: number) => Number.parseFloat(d(ad)) || yedek;
+  const px = (ad: string, yedek: number) => pikselOku(stil, ad, yedek);
   return {
     zemin: d('--bg2'), kentsel: d('--hi'), sanayi: d('--edge'), yesil: d('--run'), su: d('--done'), havalimani: d('--grid'),
     araSokak: d('--edge2'), yol: d('--faint'), kenar: d('--bg'), yazi: d('--muted'), hale: d('--bg2'), vurgu: d('--stop'), nokta: d('--hazard-ink'),

@@ -195,14 +195,26 @@ export function ExcelYapistirPenceresi<T>({ ilk, sutunlar, donustur, hatalar, sa
   satirlar.forEach((t, i) => { const l = listeDisi.get(i); if (l) hata.set(satirAnahtari(t), { ...hata.get(satirAnahtari(t)), ...l }); });
   const gecerli = satirlar.filter((t) => !hata.has(satirAnahtari(t)));
   const hataliSayi = satirlar.length - gecerli.length;
-  const SUT: Sutun<T>[] = sutunlar.filter((s) => esleme?.sutunlar.includes(s.anahtar)).map((s) => ({
+  const gorunen: Sutun<T>[] = sutunlar.filter((s) => esleme?.sutunlar.includes(s.anahtar)).map((s) => ({
     anahtar: s.anahtar, baslik: s.baslik, kes: s.tur === 'uzun',
     hucre: (t) => {
-      const e = hata.get(satirAnahtari(t))?.[s.anahtar];
       const v = hucreMetni(s, oku(t, s.anahtar)) || '—';
-      return e === undefined ? v : <span className="tc-dt-hatali">{v} · {e}</span>;
+      return hata.get(satirAnahtari(t))?.[s.anahtar] === undefined ? v : <span className="tc-dt-hatali">{v}</span>;
     },
   }));
+  // Neden ayrı sütunda ve kırılarak tam görünür: telefonda dar hücrede kesilmez, yapıştırılmayan sütundaki hata da (ör. takım notu) satırda okunur.
+  const neden: Sutun<T> = {
+    anahtar: 'tc-dt-neden', baslik: 'Neden',
+    hucre: (t) => {
+      const l = Object.entries(hata.get(satirAnahtari(t)) ?? {}).flatMap(([a, e]) => {
+        if (e === undefined) return [];
+        const b = sutunlar.find((s) => s.anahtar === a)?.baslik;
+        return [b === undefined || e.startsWith(b) ? e : `${b}: ${e}`];
+      });
+      return l.length === 0 ? '' : <span className="tc-dt-neden">{l.join(' ')}</span>;
+    },
+  };
+  const SUT: Sutun<T>[] = hataliSayi === 0 ? gorunen : [...gorunen.slice(0, 1), neden, ...gorunen.slice(1)];
   return (
     <Pencere acik kapat={kapat} tur="tam" baslik="Excel'den yapıştır"
       alt={(

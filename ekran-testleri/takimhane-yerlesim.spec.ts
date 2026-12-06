@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
-import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { ADRES, expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 import { oturumDosyasi } from './yollar.ts';
 
 // 4090 Yerleşim (karar a, seçenek 1): kişide ve tezgâhta duran takımlar alan kartlarında; karttan Teslim al iade penceresini açar.
@@ -76,7 +76,7 @@ test('yerleşimde kişideki takım kartında görünür; süzgeç ve Teslim al �
   expect(await tasan()).toBe(0);
   if (genislik < 768) {
     // Telefonda %130 yazı: satır yine kartın içinde kalır.
-    await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+    await page.addStyleTag({ content: YAZI_130 });
     expect(await tasan()).toBe(0);
     await page.evaluate(() => { document.documentElement.style.fontSize = ''; });
   }

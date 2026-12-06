@@ -132,7 +132,9 @@ export function useYerlestirme(m: KokpitModeli, e: KokpitEmri, surum: number | n
   }, [calisir, e.id, surum, ilkSaat]);
 
   const sistemIlk = sistem !== null && sistem !== 'okunamadi' ? sistem.tezgah : null;
-  const anahtar = JSON.stringify([e.id, secili, sec, sistemIlk, ilkSaat]);
+  // İlk adımın boş yerleri sistemin seçtiği tezgâha bağlı değildir: sistem seçimi sonradan gelince liste yeniden sorulup bir an
+  // boşalmasın diye anahtara yalnız sonraki adımlarda girer.
+  const anahtar = JSON.stringify([e.id, secili, sec, secili === ilk?.id ? null : sistemIlk, ilkSaat]);
   useEffect(() => {
     if (!calisir || secili === null || !ilk) { setYerler(null); return undefined; }
     const ilkMi = secili === ilk.id;

@@ -3,6 +3,9 @@ import {
   emirAkisiCevabi, emirListesiCevabi, emirListesiSorgusu, emirParametresi, kartAkisiCevabi, kartOzetleriCevabi, kartOzetleriSorgusu, kartParametresi,
   siparisAkisiCevabi, siparisAsamalariCevabi, siparisAsamalariSorgusu, siparisParametresi,
 } from '#paylasilan/sozlesme/akis.ts';
+import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { uretimAkisiCevabi, uretimAkisiSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { uretimAkisi } from './uretim-akisi.ts';
 import { emirAkisiOku, emirListesi, kartAkisiOku, kartOzetleri, siparisAkisiOku, siparisAsamalari } from './servis.ts';
 
 // Modül yalnız okur: uçlar sayfa işlemiyle açılır, yazma ucu yoktur. Refakat kartı uçlarını kartın akışını gören dar işlem de açar
@@ -11,6 +14,8 @@ const OKUMA = { biri: ['sayfa.akis'] } as const;
 const KART_OKUMA = { biri: ['sayfa.akis', 'akis.kart-oku'] } as const;
 // 3429-1: siparişin akışı siparişi okuyanındır (Siparişler ayrıntısı ve listesi); fiyat taşımaz.
 const SIPARIS_OKUMA = 'siparisler.oku';
+// 4218 dilim 1: Üretim Emirleri'ndeki "Üretim akışı" listesi; emirlerin son olaylarını okuyanla aynı yetki (veri kapsamı yok).
+const URETIM_AKISI_OKUMA = { biri: ADIMLI_OKUMA_ISLEMLERI } as const;
 
 export const uclar = [
   uc({
@@ -63,5 +68,13 @@ export const uclar = [
     sorgu: siparisAsamalariSorgusu,
     cevap: siparisAsamalariCevabi,
     isle: ({ db, sorgu }) => siparisAsamalari(db, sorgu.idler),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/akis/uretim-akisi',
+    yetki: URETIM_AKISI_OKUMA,
+    sorgu: uretimAkisiSorgusu,
+    cevap: uretimAkisiCevabi,
+    isle: ({ db, sorgu }) => uretimAkisi(db, sorgu),
   }),
 ];
