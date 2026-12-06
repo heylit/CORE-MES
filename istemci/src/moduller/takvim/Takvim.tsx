@@ -3,7 +3,8 @@ import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { TakvimCevabi, TakvimGecikenCevabi, TakvimKaydi, TakvimKaynagi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Sekmeler, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, OzetSeridi, Pencere, Rozet, SayiKarti, Sekmeler, Simge, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import type { Siralama } from '../../ortak/veri/liste-durumu.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -46,24 +47,19 @@ function KalanRozeti({ kayit, bugun }: { kayit: TakvimKaydi; bugun: string }) {
 
 function Ozet({ kayitlar, bugun, secili, sec }: { kayitlar: TakvimKaydi[]; bugun: string; secili: OzetSuzgeci | null; sec: (s: OzetSuzgeci | null) => void }) {
   const say = (s: OzetSuzgeci) => kayitlar.filter((k) => ozeteUyar(k, s, bugun)).length;
-  const kartlar: { s: OzetSuzgeci; baslik: string; alt: string; ton?: 'hata' | 'uyari' }[] = [
-    { s: 'gec', baslik: 'Geciken', alt: 'Tarihi geçmiş, kapanmamış', ton: 'hata' },
-    { s: 'bugun', baslik: 'Bugün', alt: tarihMetni(bugun), ton: 'uyari' },
-    { s: 'hafta', baslik: '7 gün içinde', alt: 'Bugün dahil' },
-    { s: 'ay', baslik: '30 gün içinde', alt: 'Açık kayıtlar' },
+  const kartlar: { s: OzetSuzgeci; baslik: string; alt: string; simge: SimgeAdi; ton?: 'hata' | 'uyari' }[] = [
+    { s: 'gec', baslik: 'Geciken', alt: 'Tarihi geçmiş, kapanmamış', simge: 'alert', ton: 'hata' },
+    { s: 'bugun', baslik: 'Bugün', alt: tarihMetni(bugun), simge: 'clock', ton: 'uyari' },
+    { s: 'hafta', baslik: '7 gün içinde', alt: 'Bugün dahil', simge: 'calendar' },
+    { s: 'ay', baslik: '30 gün içinde', alt: 'Açık kayıtlar', simge: 'flag' },
   ];
   return (
-    <div className="tc-takvim-ozet" role="group" aria-label="Özet">
-      {kartlar.map((k) => {
-        const n = say(k.s);
-        return (
-          <button key={k.s} type="button" className="tc-takvim-ozet-kart" data-ton={n > 0 ? k.ton : undefined} aria-pressed={secili === k.s}
-            onClick={() => sec(secili === k.s ? null : k.s)}>
-            <small>{k.baslik}</small><b>{n.toLocaleString('tr-TR')}</b><small>{k.alt}</small>
-          </button>
-        );
-      })}
-    </div>
+    <OzetSeridi>
+      {kartlar.map((k) => (
+        <SayiKarti key={k.s} baslik={k.baslik} simge={k.simge} sayi={say(k.s)} altMetin={k.alt} ton={k.ton}
+          secili={secili === k.s} sec={() => sec(secili === k.s ? null : k.s)} />
+      ))}
+    </OzetSeridi>
   );
 }
 

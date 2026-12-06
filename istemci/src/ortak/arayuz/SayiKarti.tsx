@@ -27,10 +27,13 @@ interface Ozellikler {
   // Ton yalnız sayı sıfırdan büyükken görünür: "0 düşük stok" uyarı rengi taşımaz.
   ton?: SayiTonu;
   hata?: boolean;
+  // Verilirse kart süzgeç düğmesidir (yol ile birlikte verilmez): basınca seçilir, yeniden basınca kalkar.
+  sec?: () => void;
+  secili?: boolean;
 }
 
 // Ana sayfa panosunun sayı kartı. Veri modülündür; kart yalnız gösterir.
-export function SayiKarti({ baslik, simge, sayi, metin, altMetin, yol, ton = 'bilgi', hata = false }: Ozellikler) {
+export function SayiKarti({ baslik, simge, sayi, metin, altMetin, yol, ton = 'bilgi', hata = false, sec, secili = false }: Ozellikler) {
   const yukleniyor = !hata && metin === undefined && sayi === undefined;
   // Yalnız gelmiş sıfır "iş yok"tur; yükleniyor, veri yok ve hata gizlenmez.
   useSifirBildir(!hata && metin === undefined && sayi === 0);
@@ -71,5 +74,6 @@ export function SayiKarti({ baslik, simge, sayi, metin, altMetin, yol, ton = 'bi
     'data-ton': !hata && typeof sayi === 'number' && sayi > 0 ? ton : undefined,
     'aria-busy': yukleniyor || undefined,
   };
+  if (sec !== undefined) return <button type="button" {...ortak} aria-pressed={secili} onClick={sec}>{icerik}</button>;
   return yol === undefined ? <div {...ortak}>{icerik}</div> : <Link to={yol} {...ortak}>{icerik}</Link>;
 }
