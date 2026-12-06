@@ -661,6 +661,27 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     assert.ok(hareketler.some((h) => /Logo'ya kendiliğinden gönderilmedi, Logo'da kontrol edilmeli/.test(h.metin)));
   });
 
+  test('4217 D2b-2 (Risk R1, uç): ayırma sürerken ve iptal reddedilmişken mal kabul üye satırına teslim yazmaz (422); geri alındıktan sonra yazar', async () => {
+    const { g, sayi, satirlar } = await logodakiGrup();
+    await ortam!.sahip.sorgu(`INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'KRN-SG', 'karantina' FROM stok_depo
+      WHERE kod = 'ANA' AND NOT EXISTS (SELECT 1 FROM stok_konum WHERE tur = 'karantina' AND aktif)`);
+    const kabul = () => istek(c.yonetici, 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: MALZEME, miktar: '1', siparisSatirId: satirlar[0] }] });
+    const teslimSayisi = async () => (await ortam!.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM satin_alma_teslim WHERE siparis_satiri_id = $1', [satirlar[0]]))!.n;
+    tamam<SiparisGrubu>(await ayir(g.id));
+    const bekliyor = await kabul();
+    assert.equal(bekliyor.statusCode, 422, bekliyor.body);
+    assert.match(bekliyor.body, /ayrılıyor \(Logo fişi iptal ediliyor\); teslim iptal sonucundan sonra alınır/);
+    await vt().tx((db) => siparisGrubuLogoIptalSonucu(db, sayi, { hata: 'ORN fiş kapalı' }, true));
+    assert.equal((await grupDurumu(g.id))!.iptal, 'hata');
+    const hata = await kabul();
+    assert.equal(hata.statusCode, 422, hata.body);
+    assert.match(hata.body, /ayrılıyor \(Logo fişi iptal ediliyor\)/);
+    assert.equal(await teslimSayisi(), 0);
+    tamam<SiparisGrubu>(await geriAl(c.sa, g.id));
+    tamam(await kabul());
+    assert.equal(await teslimSayisi(), 1, 'geri alındıktan sonra teslim yazılır');
+  });
+
   test('4217 D2b-2: Logo kaydı olmayan "hata" grubu izsizse (kesin ret) ayrılır, izliyse (niyet ya da belirsiz deneme) ayrılmaz', async () => {
     const kur = async () => {
       const x = await siparisli(); const y = await siparisli();
