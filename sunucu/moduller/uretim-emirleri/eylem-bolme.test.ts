@@ -168,14 +168,14 @@ describe('üretim emri eylemleri göçü var olan veritabanında (gerçek Postgr
       const satir = await vt.sorgu<{ islem: string }>('SELECT islem FROM rol_islemi WHERE rol_id = $1 AND islem LIKE $2 ORDER BY islem', [rol_id, 'uretim-emirleri.%']);
       for (const e of [ESKI, ...YENI]) assert.equal(satir.some((x) => x.islem === e), true, `rol ${rol_id}: ${e}`);
     }
-    // Sonraki göçler sekiz eylemden türeyen yeni eylemi de kopyalar (adim-yaz -> uretim-ekle, 4248); bu ölçüm yalnız bölünmenin sekizine bakar.
-    const bolunen = new Set([ESKI, ...YENI]);
+    // Sonraki göç adim-yaz'dan uretim-ekle'yi türetir (4248); yalnız o dışlanır, bölünmenin fazladan kopyaladığı eylem yine yakalanır.
+    const sonraki = E('uretim-ekle');
     const ekler = (await vt.sorgu<{ islem: string; veren_id: number }>('SELECT islem, veren_id FROM kisi_islemi WHERE kisi_id = $1 ORDER BY islem', [ekli.id]))
-      .filter((e) => bolunen.has(e.islem));
+      .filter((e) => e.islem !== sonraki);
     assert.deepEqual(ekler.map((e) => e.islem), [ESKI, ...YENI].sort());
     assert.equal(ekler.every((e) => e.veren_id === veren.id), true, 'veren korunur');
     const alinan = (await vt.sorgu<{ islem: string }>('SELECT islem FROM kisi_islem_kisiti WHERE kisi_id = $1 ORDER BY islem', [kisitli.id]))
-      .filter((e) => bolunen.has(e.islem));
+      .filter((e) => e.islem !== sonraki);
     assert.deepEqual(alinan.map((e) => e.islem), [ESKI, ...YENI].sort(), 'alınan yetki bölünmeyle geri gelmez');
     const kisiIslemleri = async (tablo: string, id: number) =>
       (await vt.sorgu<{ islem: string }>(`SELECT islem FROM ${tablo} WHERE kisi_id = $1`, [id])).map((e) => e.islem);

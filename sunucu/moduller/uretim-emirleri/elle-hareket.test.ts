@@ -17,7 +17,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleIlkParcaCozucusu, emirBaslat, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON, ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI } from './elle-hareket-kurallar.ts';
-import { KAYIT_ANI_ESKI } from './kurallar.ts';
+import { KAPSAM_DISI, KAYIT_ANI_ESKI } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -85,13 +85,13 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     terminGun: kaynak?.tur === 'fason' ? 5 : null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
   });
   // Üç makine adımı; fasonlu verilirse ikinci adım fasondur.
-  async function emirAc(adet = 120, fasonlu = false): Promise<{ id: number; istasyonlar: number[] }> {
+  async function emirAc(adet = 120, fasonlu = false): Promise<{ id: number; istasyonlar: number[]; makineler: number[] }> {
     const yerler = [await makine(), await makine(), await makine()];
     const kaynaklar: IsEmriGirdisi['kaynak'][] = yerler.map((y, i) => (fasonlu && i === 1 ? { tur: 'fason', id: firma } : { tur: 'makine', id: y.makine }));
     const r = await tx((db) => uretimEmriAc(db, kim('planlama'), {
       malzemeNo: urunNo, adet, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: kaynaklar.map((k, i) => adim(i + 1, k)), projeId: null, emirTuru: 'stok',
     }));
-    return { id: r.uretimEmriId, istasyonlar: yerler.map((y) => y.istasyon) };
+    return { id: r.uretimEmriId, istasyonlar: yerler.map((y) => y.istasyon), makineler: yerler.map((y) => y.makine) };
   }
   async function ayrinti(id: number): Promise<AdimliEmirAyrintisi> {
     const c = await istek('yonetici', 'GET', `/adimli-emirler/${id}`);
@@ -117,6 +117,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     await girisYap('yonetici');
     await kisiEkle('planlama', 'planlama_proje');
     await kisiEkle('operator', 'operator');
+    await kisiEkle('kapsamli', 'planlama_proje');
     firma = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fasoncu', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('GG-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
@@ -175,6 +176,23 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal(a2?.durum, 'bekliyor');
   });
 
+  test('makine: seçilen makine adımda kullanılır, sayıma ve deftere yazılır; seçilmezse atanmış makine, defterde boş', async () => {
+    const { id, istasyonlar, makineler } = await emirAc();
+    const [a1, a2] = (await ayrinti(id)).isEmirleri;
+    const ikinci = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`GGMK-2-${id}`, 'Tezgah 2', istasyonlar[0]]))!.id;
+    assert.equal((await gir(id, govde(a1!.id, { makineId: ikinci }))).durum, 200);
+    const sec = await o().sahip.sorgu<{ sayim: number | null }>('SELECT makine_id AS sayim FROM uretim_sayimi WHERE emir_id = $1 ORDER BY id', [id]);
+    assert.deepEqual(sec.map((x) => x.sayim), [ikinci, ikinci], 'hurda ve sağlam seçilen makinede sayılır');
+    const d1 = await o().sahip.tek<{ makine: number | null }>('SELECT makine_id AS makine FROM uretim_emirleri_elle_hareket WHERE is_emri_id = $1', [a1!.id]);
+    assert.equal(d1?.makine, ikinci);
+    assert.equal((await gir(id, govde(a2!.id, { baslangic: once(8), bitis: once(7) }))).durum, 200);
+    const atanan = makineler[1];
+    const s2 = await o().sahip.sorgu<{ makine: number | null }>('SELECT makine_id AS makine FROM uretim_sayimi WHERE is_emri_id = $1', [a2!.id]);
+    assert.deepEqual(s2.map((x) => x.makine), [atanan, atanan], 'seçilmezse adımın makinesi');
+    const d2 = await o().sahip.tek<{ makine: number | null }>('SELECT makine_id AS makine FROM uretim_emirleri_elle_hareket WHERE is_emri_id = $1', [a2!.id]);
+    assert.equal(d2?.makine, null);
+  });
+
   test('son adım dahil: üç adım sırayla girilince emir biter', async () => {
     const { id } = await emirAc();
     const adimlar = (await ayrinti(id)).isEmirleri;
@@ -188,7 +206,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal(await defterSayisi(id), 3);
   });
 
-  test('ret: terminalde açık adım, bitmiş adım, fason, ileri saat, nedensiz hurda, önceki olaydan eski başlangıç, pasif operatör; hiçbiri emri değiştirmez', async () => {
+  test('ret: terminalde açık adım, bitmiş adım, fason, ileri saat, nedensiz hurda, önceki olaydan eski başlangıç, pasif operatör, pasif hurda nedeni, kapsam dışı giren; hiçbiri emri değiştirmez', async () => {
     const acik = await emirAc();
     const acikAdim = (await ayrinti(acik.id)).isEmirleri[0]!.id;
     await tx((db) => emirBaslat(db, kim('operator'), acik.id, undefined, undefined, acikAdim));
@@ -216,6 +234,16 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const pasif = await o().sahip.tek<{ id: number }>("INSERT INTO kisi (ad, aktif) VALUES ('Deneme Pasif', false) RETURNING id");
     const r7 = await gir(id, govde(a2!.id, { baslangic: once(6), bitis: once(5), operatorId: pasif!.id }));
     assert.deepEqual([r7.durum, r7.govde.mesaj, r7.govde.alan], [400, ELLE_OPERATOR, 'operatorId'], 'pasif kişi üretmiş gibi girilmez');
+    const pasifNeden = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira, aktif) VALUES ('GG-PSF', 'Deneme pasif neden', 901, false) RETURNING id"))!.id;
+    const r8 = await gir(id, govde(a2!.id, { baslangic: once(6), bitis: once(5), hurdaNedeniId: pasifNeden }));
+    assert.deepEqual([r8.durum, r8.govde.alan], [400, 'hurdaNedeniId'], 'pasif hurda nedeniyle girilmez');
+    // Girenin kapsamı: operatör kapsamda olsa da kısıtlı giren yalnız kendi iş merkezlerine girer.
+    const baskaMerkez = (await o().sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('GGM-KAPSAM', 'Deneme başka merkez') RETURNING id"))!.id;
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kim('kapsamli').id, baskaMerkez]);
+    // Deneme istasyonları herkese yetkinlik verir; yetkinlik de kapsamı genişlettiği için kısıtlı girenden alınır.
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1', [kim('kapsamli').id]);
+    const r9 = await gir(id, govde(a2!.id, { baslangic: once(6), bitis: once(5) }), 'kapsamli');
+    assert.deepEqual([r9.durum, r9.govde.mesaj], [403, KAPSAM_DISI], 'kapsam dışı giren 403 alır');
     const sonra = await ayrinti(id);
     assert.equal(sonra.surum, once1.surum);
     assert.deepEqual(sonra.isEmirleri.map((a) => a.durum), once1.isEmirleri.map((a) => a.durum));
@@ -256,6 +284,13 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.ok(op30?.makineId !== null && op30?.makineler.some((m) => m.id === op30.makineId), 'atanmış makine istasyonun makineleri arasında');
     assert.ok(c.govde.operatorler.some((k) => k.id === kim('operator').id));
     assert.ok(c.govde.hurdaNedenleri.some((n) => n.id === nedenId));
+    // Açık olmayan emir (taslak ya da adımı bekleyen bitmiş emir) girilebilir adımı olsa da listelenmez.
+    const taslak = await emirAc();
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'taslak' WHERE id = $1", [taslak.id]);
+    const kapali = await emirAc();
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 0 WHERE id = $1", [kapali.id]);
+    const c2 = await istek<{ emirler: { id: number }[] }>('planlama', 'GET', '/adimli-emirler/elle-hareket/secenekler');
+    assert.deepEqual(c2.govde.emirler.filter((x) => x.id === kapali.id || x.id === taslak.id), []);
   });
 
   test('defter yalnız eklenir: satır değiştirilemez', async () => {
