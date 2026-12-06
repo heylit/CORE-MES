@@ -58,7 +58,7 @@ export function dosyaBicimi(ad: string, bas: string): DosyaBicimi {
 
 /* ── Balon yerleşimi: üst üste binmeyi önler, boş yere kaydırır, ölçüye kılavuz çizgi çeker ── */
 export interface Balon {
-  id: number; x: number; y: number; ar?: YaziKutusu; l?: string; nom: string; tol?: string; min: number; max: number; tool?: string; gauge?: boolean;
+  id: number; x: number; y: number; ar?: YaziKutusu; l?: string; nom: string; tol?: string; min: number | null; max: number | null; tool?: string; gauge?: boolean;
   m?: 'cmm' | 'man'; freq?: string; crit?: boolean; not?: string;
   // Elle konan balon yeri (sabit) ve tek balon için istenen yerleşim (894 a); yoksa balon dizimi kendisi seçer.
   yer?: [number, number] | null; yerKipi?: 'yakin' | 'serit' | null;
@@ -159,6 +159,17 @@ export type OlcumYontemi = 'cmm' | 'man';
 export const yontem = (b: Pick<Balon, 'm' | 'tool'>): OlcumYontemi => b.m || (b.tool === 'CMM' ? 'cmm' : 'man');
 export const YONTEM_ADI: Readonly<Record<OlcumYontemi, string>> = { cmm: 'CMM', man: 'Elle' };
 
+// Tek taraflı sınır (4207 3b): boş taraf sınırsızdır ("en az 7", "en çok 1,6"); iki taraf da boşsa balon mastardır (gauge).
+export const sinirda = (b: Pick<Balon, 'min' | 'max'>, v: number): boolean => (b.min === null || v >= b.min - 1e-9) && (b.max === null || v <= b.max + 1e-9);
+export const sinirYazisi = (b: Pick<Balon, 'min' | 'max'>): string =>
+  b.min !== null && b.max !== null ? `${String(b.min)} – ${String(b.max)}` : b.min !== null ? `≥ ${String(b.min)}` : b.max !== null ? `≤ ${String(b.max)}` : '';
+// Çubukta gösterilecek iki uç: tek taraflıda boş uç sınırın kendi büyüklüğü kadar öteye konur (en az 1); çizim içindir, karar sinirda'dadır.
+export function cubukUclari(b: Pick<Balon, 'min' | 'max'>): [number, number] {
+  if (b.min !== null && b.max !== null) return [b.min, b.max];
+  if (b.max !== null) return [b.max - (Math.abs(b.max) || 1), b.max];
+  if (b.min !== null) return [b.min, b.min + (Math.abs(b.min) || 1)];
+  return [0, 1];
+}
 export interface Olcum { v: number | string; ok: boolean; at: number; edge?: boolean; gid?: string; gno?: string }
 export type OlcumKarari =
   | { tur: 'kaydet'; v: number | string; ok: boolean }
@@ -169,20 +180,28 @@ export function olcumDegerlendir(b: Pick<Balon, 'gauge' | 'min' | 'max'>, girdi:
   if (b.gauge) { const ok = zorla === 'ok'; return { tur: 'kaydet', v: ok ? 'Geçer' : 'Geçmez', ok }; }
   const v = deger != null ? deger : parseFloat(String(girdi).replace(',', '.'));
   if (isNaN(v)) return { tur: 'yok' };
-  const ok = v >= b.min - 1e-9 && v <= b.max + 1e-9;
+  const ok = sinirda(b, v);
   if (!ok && deger == null) {
-    const alts = [10, 0.1, 100, 0.01, 1000, 0.001].map((f) => +(v * f).toFixed(4)).filter((x) => x >= b.min - 1e-9 && x <= b.max + 1e-9);
+    const alts = [10, 0.1, 100, 0.01, 1000, 0.001].map((f) => +(v * f).toFixed(4)).filter((x) => sinirda(b, x));
     if (alts.length) return { tur: 'oneri', v, alt: alts[0]! };
   }
   return { tur: 'kaydet', v, ok };
 }
 // 3B resmin önerileri yazı kutusu taşımaz (yazı katmanı yoktur).
 export type Oneri = Omit<OlcuOnerisi, 'ar'> & { ar?: YaziKutusu | undefined };
+// Ayrıştırıcı (cekirdek/tol.ts, eski haliyle kalır) "1,6 MAX" ve "7 MIN" ölçüsünü "≤ 1,6 (üst sınır)" yazısıyla ve uydurma bir karşı uçla
+// (0 ya da çok büyük sayı) verir; balonda karşı uç boştur ve sınırsızdır (4207 3b).
+export function tekTarafliSinir(tol: string | undefined, min: number | null, max: number | null): { min: number | null; max: number | null } {
+  if (tol?.endsWith('(üst sınır)')) return { min: null, max };
+  if (tol?.endsWith('(alt sınır)')) return { min, max: null };
+  return { min, max };
+}
 // Seçilen öneriler kontrol noktası olur; numaralar sonuncudan devam eder.
 export function onerileriEkle(bal: readonly Balon[], oneriler: readonly Oneri[]): Balon[] {
   const base = bal.reduce((a, x) => Math.max(a, x.id), 0);
   return [...bal, ...oneriler.filter((p) => p.on).map((p, i): Balon => ({
-    id: base + i + 1, x: p.x, y: p.y, ar: p.ar, l: p.l, nom: p.nom, tol: p.tol, min: p.min, max: p.max, tool: p.tool, gauge: p.gauge, m: p.tool === 'CMM' ? 'cmm' : 'man',
+    id: base + i + 1, x: p.x, y: p.y, ar: p.ar, l: p.l, nom: p.nom, tol: p.tol, ...tekTarafliSinir(p.tol, p.min, p.max), tool: p.tool, gauge: p.gauge,
+    m: p.tool === 'CMM' ? 'cmm' : 'man',
   }))];
 }
 // Nokta silinince kalanlar 1'den yeniden numaralanır, ölçümler yeni numarasıyla kalır.
@@ -199,7 +218,7 @@ export function balonlariCikar<O>(bal: readonly Balon[], olcum: Readonly<Record<
 export function noktaAlanlari(metin: string, etiket: string, cls: string) {
   const p = AKTol.parse(metin, { cls });
   if (!p) return null;
-  return { nom: p.nomText, tol: p.tolText, min: p.min, max: p.max, tool: p.tool, gauge: p.gauge, l: etiket || p.label || olcuTuruAdi(p) };
+  return { nom: p.nomText, tol: p.tolText, ...tekTarafliSinir(p.tolText, p.min, p.max), tool: p.tool, gauge: p.gauge, l: etiket || p.label || olcuTuruAdi(p) };
 }
 // Serbest balon (3693): resimde ölçü yazısı olmayan kontrol; sınırı yoktur, sonucu yalnız Geçer ya da Geçmez'dir (mastar gibi).
 export function serbestAlanlari(metin: string, etiket: string) {
@@ -222,13 +241,14 @@ const raporHucresi = (c: unknown): string => (typeof c === 'string' ? formulKoru
 export function olcumRaporu(bal: readonly Balon[], olcum: Readonly<Record<number, Olcum>>, zaman: (t: number) => string): string {
   const rows: unknown[][] = [OLCUM_RAPORU_BASLIKLARI, ...bal.map((x) => {
     const r = olcum[x.id];
-    return [x.id, x.l, x.nom, x.tol, x.min, x.max, x.tool, YONTEM_ADI[yontem(x)], r ? r.v : '', r ? (r.ok ? 'UYGUN' : 'RED') : 'ÖLÇÜLMEDİ', r ? zaman(r.at) : ''];
+    return [x.id, x.l, x.nom, x.tol, x.min ?? '', x.max ?? '', x.tool, YONTEM_ADI[yontem(x)], r ? r.v : '', r ? (r.ok ? 'UYGUN' : 'RED') : 'ÖLÇÜLMEDİ', r ? zaman(r.at) : ''];
   })];
   return String.fromCharCode(0xfeff) + rows.map((r) => r.map((c) => '"' + raporHucresi(c).replace(/"/g, '""') + '"').join(';')).join('\r\n');
 }
 // Tolerans çubuğu: sınırlar çubuğun yüzde 15 ve 85'inde, işaret ölçülen değerde.
 export function toleransKonumu(b: Pick<Balon, 'gauge' | 'min' | 'max'>, v: number): number {
-  const span = !b.gauge ? (b.max - b.min || 1e-6) : 1, lo = b.min - span * 0.2 / 0.7, hi = b.max + span * 0.2 / 0.7;
+  const [alt, ust] = cubukUclari(b);
+  const span = !b.gauge ? (ust - alt || 1e-6) : 1, lo = alt - span * 0.2 / 0.7, hi = ust + span * 0.2 / 0.7;
   return Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
 }
 

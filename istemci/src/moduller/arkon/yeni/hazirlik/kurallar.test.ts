@@ -31,6 +31,7 @@ describe('A2 istasyon paneli hesapları', () => {
     expect(torkUygun({ nm: 25, tol: 2 }, null)).toBe(false);
     expect(olcuUygun({ min: 9.9, max: 10.1 }, 10.1)).toBe(true);
     expect(olcuUygun({ min: 9.9, max: 10.1 }, 9.89)).toBe(false);
+    expect([olcuUygun({ min: null, max: 1.6 }, 1.6), olcuUygun({ min: null, max: 1.6 }, 1.61), olcuUygun({ min: 7, max: null }, 1e6), olcuUygun({ min: 7, max: null }, 6.99)]).toEqual([true, false, true, false]);
     expect(olcumYontemi({ tool: 'CMM' })).toBe('cmm');
     expect(olcumYontemi({ tool: 'CMM', m: 'man' })).toBe('man');
     expect(olcumYontemi({ tool: 'Kumpas' })).toBe('man');

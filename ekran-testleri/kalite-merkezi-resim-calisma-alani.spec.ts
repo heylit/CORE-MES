@@ -145,3 +145,27 @@ test('kip=tablo adresiyle Tablo kipi açılır', async ({ page, ac }) => {
   await expect(page.getByRole('region', { name: 'Teknik resim', includeHidden: true }).first()).toBeHidden();
   await expect(page.getByRole('button', { name: 'Tablo' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+// 4207 3b: yalnız üst sınırı olan balon (Ra 1,6, ust 1.6) mastar değildir: seçilince tolerans çubuğu görünür, Geçer/Geçmez düğmesi yoktur;
+// alt uç boş kalır. İki tarafı boş balon (2) mastar kalır.
+test('tek taraflı sınır: yalnız üstü olan balon sayısal, alt uç boş; iki tarafı boş balon mastar', async ({ page, ag, ac }, bilgi) => {
+  await sahte(page);
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  const resim = page.getByRole('region', { name: 'Teknik resim', includeHidden: true }).first();
+  const balon3 = resim.getByRole('button', { name: /^Kontrol 3 / });
+  await expect(balon3).toBeVisible({ timeout: 20_000 });
+  await balon3.click();
+  const panel = page.locator('.tc-ay5-tolcubugu');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.tc-ay5-ust-sinir')).toHaveText('1.6');
+  await expect(panel.locator('.tc-ay5-alt-sinir')).toHaveText('');
+  await expect(panel).toHaveAttribute('data-tek', 'ust');
+  await expect(page.getByRole('button', { name: 'Geçmez' })).toHaveCount(0);
+  await page.screenshot({ path: bilgi.outputPath('tek-tarafli-balon.png') });
+  await page.getByRole('dialog', { name: 'Kontrol 3' }).getByRole('button', { name: 'Kapat' }).click();
+  await resim.getByRole('button', { name: /^Kontrol 2 / }).click();
+  await expect(page.getByRole('dialog', { name: 'Kontrol 2' })).toBeVisible();
+  await expect(page.locator('.tc-ay5-tolcubugu')).toHaveCount(0);
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'yazma yok').toEqual([]);
+});

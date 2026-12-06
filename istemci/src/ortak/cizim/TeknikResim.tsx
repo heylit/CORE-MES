@@ -13,7 +13,7 @@ import {
   ayarDuzelt, ayarImzasi, balonCogalt, balonlariCikar, balonYazisi, dosyaBicimi, duzenlemeMetni, enYakinYazi, gdtdenCevir, GDT_SEMBOLLERI, gdtYazimi,
   gdtYazimiMetni, gdtyeCevir, gecmisGeri, serbestAlanlari, gecmisIleri, gecmisKaydet, GORUNUS_ANAHTARLARI, KONTROL_SIKLIKLARI, modelAdiMi, noktaAlanlari, numaraDegistir,
   numaralariUygula, numaraSirasi, ocrGerekir, OLCU_ALETLERI, OLCU_TURLERI, olcuTuru, olcuTuruSec, olcuYazimi, olcuYazimiMetni, olcumDegerlendir,
-  olcumRaporu, onerileriEkle, SIRA_YOLU_ADI, TOL_KIPI_ADI, tolKipiSec, toleransKonumu, yeniOneriler, yontem, YONTEM_ADI,
+  olcumRaporu, onerileriEkle, SIRA_YOLU_ADI, sinirYazisi, TOL_KIPI_ADI, tolKipiSec, toleransKonumu, yeniOneriler, yontem, YONTEM_ADI,
   type Balon, type CalismaDosyasi, type Gecmis, type NumaraYolu, type Oneri, type Olcum, type OlcumYontemi, type OkumaAyari, type SiraYolu, type TolKipi,
 } from './kurallar.ts';
 import { dosyaOzeti, modelIsle, type Gorunum3B, type ModelKaydi } from './model.ts';
@@ -1095,7 +1095,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
                     <input key={x.nom + '|' + (x.tol ?? '')} className="tc-alan-kutu tc-ay5-mono" defaultValue={duzenlemeMetni(x)} aria-label={'Balon ' + x.id + ' ölçü'}
                       onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); satirYaz(x, e.currentTarget.value); } if (e.key === 'Escape') e.currentTarget.value = duzenlemeMetni(x); }}
                       onBlur={(e) => satirYaz(x, e.currentTarget.value)} />
-                    <small>{x.tol} · {x.min} – {x.max} · {x.tool} · {YONTEM_ADI[yontem(x)]}{x.crit ? ' · KRİTİK' : ''}</small>
+                    <small>{x.tol} · {sinirYazisi(x)} · {x.tool} · {YONTEM_ADI[yontem(x)]}{x.crit ? ' · KRİTİK' : ''}</small>
                   </span>
                   {sonuc}
                 </div>
@@ -1141,7 +1141,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           </h3>
           <div className="tc-ay5-nom">{b.nom}<small>{b.tol}</small></div>
           {!b.gauge && (
-            <div className="tc-ay5-tolcubugu" aria-hidden="true">
+            <div className="tc-ay5-tolcubugu" aria-hidden="true" data-tek={b.min === null ? 'ust' : b.max === null ? 'alt' : undefined}>
               <div className="tc-ay5-bant" />
               <span className="tc-ay5-sinir tc-ay5-alt-sinir">{b.min}</span><span className="tc-ay5-sinir tc-ay5-ust-sinir">{b.max}</span>
               {tolKonumu != null && <i className="tc-ay5-imlec" ref={degiskenler({ '--konum': tolKonumu + '%' })} />}
