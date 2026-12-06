@@ -53,12 +53,14 @@ describe('Karakteristik matrisi (3848-1)', () => {
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     hucreYaz(p, 'Balon 2 Sınıf', 'SC');
     hucreYaz(p, 'Balon 3 Oluşturan operasyon', 'Op 20');
+    // Boşaltılan sınıf Standart'tır: gövdede null gider, boş metin değil.
+    hucreYaz(p, 'Balon 1 Sınıf', '');
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => {
       expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/karakteristikler')?.govde).toEqual({
         surum: 3, planSurum: 1,
         karakteristikler: [
-          { no: 1, sinif: 'CC', olusturanOperasyonId: 101 }, { no: 2, sinif: 'SC', olusturanOperasyonId: null }, { no: 3, sinif: null, olusturanOperasyonId: 102 },
+          { no: 1, sinif: null, olusturanOperasyonId: 101 }, { no: 2, sinif: 'SC', olusturanOperasyonId: null }, { no: 3, sinif: null, olusturanOperasyonId: 102 },
         ],
       });
     });
@@ -87,6 +89,20 @@ describe('Karakteristik matrisi (3848-1)', () => {
     hucreYaz(p, 'Balon 3 Oluşturan operasyon', '');
     expect(within(p).getAllByRole('status').some((x) => (x.textContent ?? '').includes('hücre hatalı'))).toBe(false);
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('rotadan kalkmış kayıtlı op değişmeden kalırsa kayıt açıktır; aynı hücreye rotada olmayan yeni op yazılınca hata', async () => {
+    const r = resim({ balonlar: [balon(1, 1, { olusturanOperasyonId: 999 }), balon(2, 2), balon(3, 3)] });
+    const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(r));
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
+    hucreYaz(p, 'Balon 2 Sınıf', 'SC');
+    expect(within(p).queryAllByRole('status').some((x) => (x.textContent ?? '').includes('hücre hatalı'))).toBe(false);
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+    hucreYaz(p, 'Balon 1 Oluşturan operasyon', 'Op 99');
+    expect(within(p).getAllByRole('status').some((x) => x.textContent === '1 hücre hatalı: Balon 1 Oluşturan operasyon. Düzeltince Kaydet açılır.')).toBe(true);
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(s.yazmalar).toHaveLength(0);
   });
 
   it('başka sekmeye geçip dönünce kaydedilmemiş taslak yerinde kalır (4087-1)', async () => {
