@@ -30,6 +30,7 @@ import {
   sahipsizStatuluHesapla, refakatEtiketi,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
+import { akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { uretimGirisi } from './giris.ts';
@@ -610,6 +611,7 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     if (fazla) aciklama = (aciklama === null ? fazla : `${aciklama} · ${fazla}`).slice(0, 200);
     uretimEmriId ??= istek.uretimEmriId;
   }
+  const akis = g.akis === undefined ? null : await akisTeslimiDenetle(db, { isEmriId: Number(g.akis.isEmriId), gerekce: g.akis.gerekce ?? null }, { uretimEmriId, malzemeId, statuId, hedef });
   // 3337: emre giden lotlu hammadde kartsız gitmez; kart sepette "Refakat kartına dönüştür" ile açılır ve okutulur. Emirsiz istasyon
   // stoğu serbest kalır; iş o stokla da kart okutmadan başlamaz (başlatma denetimi).
   const kartsiz = refakat === null && kartGerekir({
@@ -630,6 +632,8 @@ export async function teslimGonder(db: Db, k: Kullanici, g: TeslimGonderGovdesi,
     });
   });
   if (id === null) return teslimOku(db, (await sorgular.teslimKaynaktan(db, kaynakKimligi))!.id);
+  // İz teslimle aynı işlemdedir (Risk c): teslim yazılıp iz yazılamazsa ikisi birlikte geri döner.
+  if (akis !== null) await akisTeslimIziYaz(db, { teslimId: id, ...akis, kisiId: k.id });
   if (birak) {
     const t = (await sorgular.teslimBul(db, id, true))!;
     await teslimiKapat(db, k.id, t, bindenMetin(binde(t.miktar)), t.surum, 'miktar');
@@ -707,6 +711,28 @@ async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kayn
     acilanKartlar.push(...(c.acilanKartlar ?? []));
   }
   return { teslim: teslimler[0]!, ekTeslimler: teslimler.slice(1), ...(acilanKartlar.length > 0 ? { acilanKartlar } : {}) };
+}
+// 4248 G5 (Risk a, i): akıştan teslim edilen parça adımın çıktısıdır: sonraki adımın taşıdığı parça (562 taşıma çözümü, statüsüyle), son
+// adımda emrin ürünü. Rota hedefi sonraki adımın istasyonudur (fason ve son adımda yok); karşılaştırma gerçek hedefle (depo rafı yerine
+// düşülen kabul alanı) yapılır. Rota içinde gerekçe yazılmaz (iz kısıtı), rota dışında zorunludur.
+async function akisTeslimiDenetle(
+  db: Db, akis: { isEmriId: number; gerekce: string | null }, t: { uretimEmriId: number | null; malzemeId: number; statuId: number | null; hedef: number },
+): Promise<{ uretimEmriId: number; kaynakIsEmriId: number; rotaDisi: boolean; gerekce: string | null }> {
+  const adim = await isEmriOzeti(db, akis.isEmriId);
+  if (adim === null || t.uretimEmriId === null || adim.uretimEmriId !== t.uretimEmriId) throw dogrulama('Adım bu emrin değil.', 'akis.isEmriId');
+  const emir = await uretimEmriOzeti(db, t.uretimEmriId);
+  if (emir?.malzemeNo == null) throw dogrulama('Emrin ürünü yok; akıştan teslim edilemez.', 'akis.isEmriId');
+  const adimlar = [...(await adimliEmirAyrintisi(db, t.uretimEmriId)).isEmirleri].sort((a, b) => a.sira - b.sira);
+  const sonraki = adimlar[adimlar.findIndex((a) => a.id === adim.id) + 1];
+  const sonrakiBilgi = sonraki === undefined ? null : await adimBilgisi(db, sonraki.id);
+  const beklenen = sonrakiBilgi === null ? [{ malzemeId: emir.malzemeNo, statuId: null }] : await tasinanGirdileri(db, emir.malzemeNo, sonrakiBilgi, t.uretimEmriId);
+  if (!beklenen.some((p) => p.malzemeId === t.malzemeId && p.statuId === t.statuId)) throw dogrulama('Gönderilen parça bu adımın çıktısı değil.', 'akis.isEmriId');
+  const fason = sonraki !== undefined && (sonraki.kaynak?.tur === 'fason' || sonraki.fasonFirmasiz === true);
+  const rotaIstasyonId = sonraki === undefined || fason ? null : sonraki.istasyon?.id ?? null;
+  const hedefIstasyonId = (await sorgular.teslimUclari(db, [t.hedef]))[0]?.istasyonId ?? null;
+  const rotaDisi = rotaIstasyonId === null || hedefIstasyonId !== rotaIstasyonId;
+  if (rotaDisi && akis.gerekce === null) throw dogrulama('Rota dışı yere gönderiyorsunuz; gerekçe yazın.', 'akis.gerekce');
+  return { uretimEmriId: t.uretimEmriId, kaynakIsEmriId: adim.id, rotaDisi, gerekce: rotaDisi ? akis.gerekce : null };
 }
 const birakmaNotu = (elden: boolean): string => (elden ? 'Elden teslim, alıcı kodu okutuldu' : 'Bırakıldı, alan onayı yok');
 async function teslimAlaniDenetle(db: Db, k: Kullanici, t: TeslimHam): Promise<void> {
