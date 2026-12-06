@@ -1,0 +1,61 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Dugme, OnayPenceresi, Rozet, Simge } from '../../../ortak/arayuz/index.ts';
+import { GRUP_LOGO_NOTU, grupAyirmaNedeni } from '../merkez/siparis-grubu.ts';
+import { grupSiparisBelgesi, grupSiparisMetni, printDoc } from '../merkez/docs.ts';
+import { backend } from '../merkez/store.ts';
+import { copyText, toast } from '../merkez/ui.ts';
+import './siparis-grubu.css';
+
+// 4217-2 D3: sipariş grubunun üyeleri, geçmişi ve "Ayır". Üye siparişin kendisi (satır, teslim, finans) değişmez; grup yalnız üst belgedir.
+export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: boolean }) {
+  const istemci = useQueryClient();
+  const anahtar = ['satin-alma', 'siparis-grubu', grupId];
+  const grup = useQuery({ queryKey: anahtar, queryFn: () => backend.siparisGrubu(grupId) });
+  const [onayAcik, onayYaz] = useState(false);
+  const [sunuluyor, sunuluyorYaz] = useState(false);
+  const g = grup.data;
+  if (!g) return <p className="sa-sg-not" role="status">{grup.isError ? 'Grup okunamadı.' : 'Grup okunuyor.'}</p>;
+  const neden = grupAyirmaNedeni(g);
+  const ayir = () => {
+    sunuluyorYaz(true);
+    void backend.siparisGrubuAyir(g.id).then((tamam) => {
+      sunuluyorYaz(false);
+      onayYaz(false);
+      if (!tamam) return;
+      void istemci.invalidateQueries({ queryKey: anahtar });
+      toast(`${g.no} grubu ayrıldı; siparişler tek başına sürer.`);
+    });
+  };
+  return (
+    <div className="sa-sg" role="region" aria-label={`Sipariş grubu ${g.no}`}>
+      <span className="sa-sg-baslik">
+        <Simge ad="layers" />
+        <b>{g.no}</b>
+        <Rozet ton={g.durum === 'acik' ? 'bilgi' : 'pasif'}>{g.durum === 'acik' ? 'Grup' : 'Ayrıldı'}</Rozet>
+        <small>{[g.tedarikciAdi, g.paraBirimi].filter(Boolean).join(' · ')}</small>
+      </span>
+      <ul className="sa-sg-uyeler" aria-label="Grubun siparişleri">
+        {g.uyeler.map((u) => <li key={u.siparisId}><span className="sa-sg-no">{u.no ?? u.siparisNo}</span><small>{u.talepNo}</small></li>)}
+      </ul>
+      {g.durum === 'acik' && <small className="sa-sg-not sa-sg-logo">{GRUP_LOGO_NOTU}</small>}
+      <ul className="sa-sg-gecmis" aria-label="Grup geçmişi">
+        {g.hareketler.map((h) => <li key={h.id}><small>{h.metin}{h.kisiAdi ? ` (${h.kisiAdi})` : ''}</small></li>)}
+      </ul>
+      {yazar && (
+        <>
+          {/* 4217 D3: tedarikçiye tek metin; fiyat taşır, yalnız siparişi yazabilene (fiyat gören satın alma) görünür. */}
+          <span className="sa-sg-belge-dugmeleri">
+            <Dugme simge="file" onClick={() => { void copyText(grupSiparisMetni(g)); }}>Grup sipariş metnini kopyala</Dugme>
+            <Dugme simge="printer" onClick={() => { printDoc(grupSiparisBelgesi(g)); }}>Yazdır / PDF</Dugme>
+          </span>
+          {neden !== null && <small id={`sa-sg-neden-${g.id}`} className="sa-sg-not">{neden}</small>}
+          <Dugme simge="rotate" disabled={neden !== null} {...(neden !== null ? { title: neden, 'aria-describedby': `sa-sg-neden-${g.id}` } : {})} onClick={() => { onayYaz(true); }}>Ayır</Dugme>
+          <OnayPenceresi acik={onayAcik} baslik={`${g.no} grubu ayrılsın mı`} onayMetni="Ayır" tehlikeli yukleniyor={sunuluyor} onayla={ayir} vazgec={() => { onayYaz(false); }}>
+            <p>Siparişler ({g.uyeler.map((u) => u.no ?? u.siparisNo).join(', ')}) gruptan çıkar ve tek başına sürer; {g.no} iptal edilir.</p>
+          </OnayPenceresi>
+        </>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,16 @@
+.tc-tablo-cipler { display: flex; flex-wrap: wrap; gap: var(--b-2); min-width: 0; }
+/* 4133: süzgeç çipleri küçük ve kenarsız; seçili çip koyu dolgulu. Tablo üstü tek satırda kalsın, göz tabloya gitsin. */
+.tc-tablo-cipler > .tc-dugme { min-block-size: var(--dugme-boy); padding-block: 0; padding-inline: var(--b-3); font-size: var(--yazi-s); border-color: transparent; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+/* Kontrast temada zemin farkı yetmez; seçili olmayan çip kenarını geri alır. */
+[data-kontrast] .tc-tablo-cipler > .tc-dugme { border-color: var(--edge2); }
+.tc-tablo-cipler > .tc-dugme:hover { background: color-mix(in srgb, var(--ink) 11%, transparent); }
+.tc-tablo-cipler > .tc-dugme[aria-pressed="true"] { border-color: var(--ink); background: var(--ink); color: var(--panel-solid); }
+.tc-tablo-cipler > .tc-dugme[aria-pressed="true"] .tc-simge { color: var(--panel-solid); }
+/* Telefon: çipler alt alta dizilip listeyi ekranın altına itiyordu; tek satırda yana kayar. */
+@media (max-width: 767px) {
+  .tc-tablo-cipler {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+    padding-inline-end: var(--b-6); mask-image: linear-gradient(to left, transparent, var(--ink) var(--b-6));
+  }
+  .tc-tablo-cipler > * { flex: none; }
+}

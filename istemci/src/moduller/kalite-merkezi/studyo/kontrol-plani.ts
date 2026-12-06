@@ -20,7 +20,7 @@ export interface KontrolSatiri {
 const sayiMetni = (v: string | number | null): string | null => (v === null ? null : String(v));
 
 // Tolerans yazılı metin; yoksa alt-üst sınırdan kurulur; ikisi de yoksa boş (uydurulmaz).
-export function toleransMetni(b: KmResim['balonlar'][number]): string {
+export function toleransMetni(b: Pick<KmResim['balonlar'][number], 'tolerans' | 'alt' | 'ust'>): string {
   if (b.tolerans) return b.tolerans;
   const alt = sayiMetni(b.alt), ust = sayiMetni(b.ust);
   if (alt !== null && ust !== null) return `${alt} – ${ust}`;

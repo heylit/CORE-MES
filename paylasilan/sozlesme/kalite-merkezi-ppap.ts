@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { zamanSemasi } from '../zaman.ts';
 import { KM_MSA_DURUMLARI } from './kalite-merkezi-msa.ts';
+import { kmYeterlilikBalonu, kmYeterlilikEsikleri } from './kalite-merkezi-yeterlilik.ts';
 
 // PPAP dosyası (3975; 1 b Klasör, 2 a parça ve revizyon başına Kalite Merkezi'nde). Dosya bir resmin (parça revizyonunun) sunumudur.
 // Okuma `kalite-merkezi.oku`; dosya açma, seviye ve öğe işareti `kalite-merkezi.yaz`; PSW durumu `kalite-merkezi.onayla`.
@@ -107,9 +108,17 @@ export const ppapAdayCevabi = z.object({
   })),
 });
 
-// 4206 D1a: öğe ayrıntısında o adımın gerçek verisi (Kalite Merkezi'nin kendi kayıtları). Veri bu dilimde yalnız 1 (balonlu resim),
-// 8 (MSA) ve 14 (örnek parçalar) için gelir; öteki öğeler `yok` döner (sonraki dilimler).
-export const PPAP_ICERIKLI_OGELER = { 1: 'resim', 8: 'msa', 14: 'numune' } as const;
+// 4206 D1a, D1b: öğe ayrıntısında o adımın gerçek verisi (Kalite Merkezi'nin kendi kayıtları): 1 balonlu resim, 7 kontrol planı yayını,
+// 8 MSA, 9 boyutsal sonuçlar, 11 ilk proses çalışmaları (Cpk), 14 örnek parçalar; öteki öğeler `yok` döner (sonraki dilimler).
+export const PPAP_ICERIKLI_OGELER = { 1: 'resim', 7: 'kontrol-plani', 8: 'msa', 9: 'boyutsal', 11: 'yeterlilik', 14: 'numune' } as const;
+// 4206 D1b: pakete girecek kaynak seçimi; 7'de tam bir yayın revizyonu, 9'da bir ya da birkaç numune (en çok 50).
+export const PPAP_SECIMLI_OGELER = [7, 9] as const;
+export const PPAP_NUMUNE_SECIM_SINIRI = 50;
+export const ppapSecimGovdesi = z.object({
+  kayitlar: z.array(z.number().int().positive().max(Number.MAX_SAFE_INTEGER)).min(1, 'En az bir kayıt seçin.')
+    .max(PPAP_NUMUNE_SECIM_SINIRI, `En çok ${String(PPAP_NUMUNE_SECIM_SINIRI)} kayıt seçilir.`),
+  ...beklenenSurum,
+});
 const ppapBalonSatiri = z.object({
   no: z.number().int(),
   nominal: z.string(),
@@ -143,9 +152,39 @@ const ppapNumuneSatiri = z.object({
   karar: z.enum(['onay', 'ret', 'sapma']).nullable(),
   istendi: zamanSemasi,
 });
+const ppapYayinSatiri = z.object({
+  revizyon: z.number().int(),
+  resimId: z.number().int(),
+  cizimRevizyonu: z.string().nullable(),
+  asama: z.string().nullable(),
+  yayin: zamanSemasi,
+});
+// Seçim yoksa null: okumada ve pakette son yayın kullanılır.
+const ppapSecimBilgisi = z.object({ secenAd: z.string().nullable(), secildi: zamanSemasi });
+const ppapOlcumSatiri = z.object({
+  numuneId: z.number().int(),
+  balonNo: z.number().int().nullable(),
+  nominal: z.string().nullable(),
+  tolerans: z.string().nullable(),
+  alt: z.string().nullable(),
+  ust: z.string().nullable(),
+  deger: z.string().nullable(),
+  nitel: z.enum(['gecer', 'gecmez']).nullable(),
+  uygun: z.boolean(),
+  zaman: zamanSemasi,
+});
 export const ppapIcerikCevabi = z.object({
   icerik: z.discriminatedUnion('tur', [
     z.object({ tur: z.literal('resim'), resimId: z.number().int(), revizyon: z.string().nullable(), balonlar: z.array(ppapBalonSatiri) }),
+    z.object({
+      tur: z.literal('kontrol-plani'), yayinlar: z.array(ppapYayinSatiri), seciliRevizyon: z.number().int().nullable(), secim: ppapSecimBilgisi.nullable(),
+      kapali: z.boolean(),
+    }),
+    z.object({
+      tur: z.literal('boyutsal'), numuneler: z.array(ppapNumuneSatiri), secili: z.array(z.number().int()), secim: ppapSecimBilgisi.nullable(),
+      olcumler: z.array(ppapOlcumSatiri), kapali: z.boolean(),
+    }),
+    z.object({ tur: z.literal('yeterlilik'), balonlar: z.array(ppapBalonSatiri), olcumler: z.array(kmYeterlilikBalonu), esikler: kmYeterlilikEsikleri }),
     z.object({ tur: z.literal('msa'), calismalar: z.array(ppapMsaSatiri) }),
     z.object({ tur: z.literal('numune'), numuneler: z.array(ppapNumuneSatiri) }),
     z.object({ tur: z.literal('yok') }),
@@ -168,3 +207,4 @@ export type PpapAcGovdesi = z.input<typeof ppapAcGovdesi>;
 export type PpapOgeGovdesi = z.input<typeof ppapOgeGovdesi>;
 export type PpapIcerikCevabi = z.output<typeof ppapIcerikCevabi>;
 export type PpapIcerik = PpapIcerikCevabi['icerik'];
+export type PpapSecimGovdesi = z.input<typeof ppapSecimGovdesi>;

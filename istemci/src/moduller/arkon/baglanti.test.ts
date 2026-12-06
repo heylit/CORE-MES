@@ -170,6 +170,14 @@ describe('Arkon sözleşmesi -> CORE uçları', () => {
     return -1;
   };
 
+  it('4214 ortak çizim: hazır veri sorusu anahtar listesiyle sunucuya gider, kayıtlar aynen döner', async () => {
+    let giden: unknown = null;
+    const { istemci } = istemciKur({ 'POST /arkon/hazir-veri/bul': (g: unknown) => { giden = g; return { kayitlar: { 'a+i': { kind: 'STEP' } } }; } });
+    const c = await cevapla(istemci, istek('POST', '/hazir-veri/bul', '', JSON.stringify({ anahtarlar: ['a+i', 'b'] })));
+    expect(giden).toEqual({ anahtarlar: ['a+i', 'b'] });
+    expect(c.govde).toEqual({ kayitlar: { 'a+i': { kind: 'STEP' } } });
+  });
+
   it('dosya: içerik parça parça base64 gider, okunan içerik aynen döner', async () => {
     const veri = new Uint8Array(PARCA * 2 + 10).map((_, i) => i % 251);
     const parcalar: string[] = [];

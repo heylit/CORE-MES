@@ -1,0 +1,20 @@
+/* Renk --ilerleme-renk ile verilir: ton onu seçer, modül kendi sınıfıyla (program rengi gibi) ezebilir. */
+.tc-ilerleme { --ilerleme-renk: var(--run); --ilerleme-boy: var(--b-2); position: relative; display: block; min-inline-size: 0; }
+.tc-ilerleme[data-boy="ince"] { --ilerleme-boy: var(--b-1); }
+.tc-ilerleme[data-ton="tamam"] { --ilerleme-renk: var(--done); }
+.tc-ilerleme[data-ton="uyari"] { --ilerleme-renk: var(--hold); }
+.tc-ilerleme[data-ton="hata"] { --ilerleme-renk: var(--stop); }
+.tc-ilerleme[data-ton="soluk"] { --ilerleme-renk: var(--muted); }
+
+.tc-ilerleme > progress {
+  display: block; inline-size: 100%; block-size: var(--ilerleme-boy); appearance: none; border: 0;
+  border-radius: var(--yari-tam); overflow: hidden; background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ilerleme-renk);
+}
+.tc-ilerleme > progress::-webkit-progress-bar { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.tc-ilerleme > progress::-webkit-progress-value { border-radius: var(--yari-tam); background: var(--ilerleme-renk); }
+.tc-ilerleme > progress::-moz-progress-bar { border-radius: var(--yari-tam); background: var(--ilerleme-renk); }
+/* Kontrast temada iz zemini panelden ayrılmaz; ize kenar çizilir. */
+[data-kontrast] .tc-ilerleme > progress { box-shadow: inset 0 0 0 var(--cizgi-ince) var(--edge2); }
+
+.tc-ilerleme-hedef { position: absolute; inset-block: calc(var(--kayma) * -1); inset-inline: 0; inline-size: 100%; block-size: calc(100% + var(--kayma) * 2); overflow: visible; pointer-events: none; }
+.tc-ilerleme-hedef line { stroke: var(--ink); stroke-width: var(--pay-ince); stroke-linecap: round; }
