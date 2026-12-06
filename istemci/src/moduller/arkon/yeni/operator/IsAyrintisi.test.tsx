@@ -21,17 +21,20 @@ const is = (no: string, state: Is['state'], emirId: number, ek: Partial<Is> = {}
   pkg: { id: `pk-${no}`, no, part: `ORN parça ${no}`, partNo: 'ORN-PRC-2', rev: 'A', proje: 'ORN-PRJ-07', op: 'Op 20', tmi: { emirId, isEmriId: emirId * 10 } },
   ...ek,
 } as unknown as Is);
-const ISLER = [is('UE-ORN-50', 'running', 9904), is('UE-ORN-51', 'queued', 9905), is('UE-ORN-52', 'queued', 9906, { urgent: true }), is('UE-ORN-47', 'done', 9907)];
+// Biten iş bilerek açık işlerin arasında: tablo onu sona taşımazsa sıra testi kırmızı olur.
+const ISLER = [is('UE-ORN-50', 'running', 9904), is('UE-ORN-47', 'done', 9907), is('UE-ORN-51', 'queued', 9905), is('UE-ORN-52', 'queued', 9906, { urgent: true })];
 const EKRAN_ROTASI: AdimDurumuTerminalCevabi = { emirId: 9904, adimlar: [adim(1, 10, 'Testere', 'bitti'), adim(2, 20, 'Freze', 'uretimde'), adim(3, 30, 'Delik', 'onceki')] };
 
-function ciz(ek: { onizleme?: boolean; benim?: number } = {}) {
+function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim' } = {}) {
   const olan: string[] = [];
-  const liste = Array.from({ length: ek.benim ?? 0 }, (_, i) => ({ emirId: 9800 + i, isEmriId: 1, istasyon: 'ORN-T1', mc: null, no: `UE-ORN-8${String(i)}`, op: 'Op 10' }));
+  const liste = Array.from({ length: ek.benim ?? 0 }, (_, i) => ({
+    emirId: 9800 + i, isEmriId: 1, istasyon: i === 0 ? 'ORN-TORNA-1' : 'ORN-T1', istasyonAd: 'ORN istasyon', mc: null, makineAd: null, emirNo: `UE-ORN-8${String(i)}`, opNo: 10,
+  }));
   render(
     <IsAyrintisi istasyon="ORN-TORNA-1" isler={ISLER} ekranda={0} siradaki="pk-UE-ORN-51" rota={{ emirId: 9904, v: EKRAN_ROTASI }}
-      yer={(i) => ({ istasyon: 'ORN-TORNA-1', makine: i === 2 ? null : 'ORN-CNC-01', makineAd: null })}
+      yer={(i) => ({ istasyon: 'ORN-TORNA-1', makine: i === 3 ? null : 'ORN-CNC-01', makineAd: null })}
       gec={(i) => olan.push(`gec:${String(i)}`)} kapat={() => olan.push('kapat')} onizleme={ek.onizleme ?? false}
-      benim={{ liste: liste as never, ortam: { istasyon: 'ORN-TORNA-1', ekrandaki: null, gecilebilir: [] }, gec: () => olan.push('benim'), suzgec: 'istasyon', suzgecYaz: () => olan.push('suzgec') }} />,
+      benim={{ liste: liste as never, ortam: { istasyon: 'ORN-TORNA-1', ekrandaki: null, gecilebilir: [] }, gec: (s) => olan.push(`benim:${s.emirNo}`), suzgec: ek.suzgec ?? 'istasyon', suzgecYaz: () => olan.push('suzgec') }} />,
   );
   return olan;
 }
@@ -72,7 +75,7 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     expect(screen.getByRole('status').textContent).toContain('UE-ORN-51');
     expect(olan).toEqual([]);
     fireEvent.click(gec);
-    expect(olan).toEqual(['kapat', 'gec:1']);
+    expect(olan).toEqual(['kapat', 'gec:2']);
   });
 
   it('önizlemede geçiş düğmesi yoktur', () => {
@@ -86,5 +89,12 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     cleanup();
     ciz();
     expect(screen.queryByRole('tab', { name: /Benim işlerim/ })).toBeNull();
+  });
+
+  it('Benim işlerim süzgecinde bu istasyondaki işe dokunmak pencereyi kapatıp o işe geçer; geçiş düğmesi yoktur', () => {
+    const olan = ciz({ benim: 2, suzgec: 'benim' });
+    expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /UE-ORN-80/ }));
+    expect(olan).toEqual(['kapat', 'benim:UE-ORN-80']);
   });
 });
