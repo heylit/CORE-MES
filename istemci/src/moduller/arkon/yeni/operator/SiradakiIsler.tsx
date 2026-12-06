@@ -72,9 +72,11 @@ function SiraOnizleme({ don, gec, sayac }: { don: () => void; gec: () => void; s
 
 // 3338-6 a: terminalin en üstünde istasyonun işleri boydan boya, elle kayar. Ekrandaki iş ortaya gelir ve sarı çerçevelidir.
 // Karta dokunmak yalnız bakar (önizleme); geçiş "Bu işe geç" ile ve bugünkü geçiş sorusuyla olur. Biten işler soluk durur.
-export function SiradakiIsler({ isler, ekranda, bakilan, siradakiMi, yer, sec, onizleme }: {
+export function SiradakiIsler({ isler, ekranda, bakilan, siradakiMi, yer, sec, onizleme, ac = null }: {
   isler: readonly Is[]; ekranda: number; bakilan: number; siradakiMi: (i: number) => boolean; yer: (i: number) => IsYeriBilgisi | null;
   sec: (i: number) => void; onizleme: { don: () => void; gec: () => void } | null;
+  // 4240 D1: şeridin başlığı İş ayrıntısı penceresini İşler sekmesinde açar.
+  ac?: (() => void) | null;
 }) {
   const ol = useRef<HTMLOListElement>(null);
   const odak = bakilan >= 0 ? bakilan : ekranda;
@@ -106,7 +108,12 @@ export function SiradakiIsler({ isler, ekranda, bakilan, siradakiMi, yer, sec, o
   const acik = isler.filter((x) => !x.empty && x.state !== 'done').length;
   return (
     <section className="tc-ay1-sira" aria-label="Sıradaki işler" data-eylem={onizleme ? '' : undefined}>
-      {onizleme ? <SiraOnizleme don={onizleme.don} gec={onizleme.gec} sayac={{ acik, sira: `${String(ekranda + 1)}/${String(isler.length)}` }} /> : (
+      {onizleme ? <SiraOnizleme don={onizleme.don} gec={onizleme.gec} sayac={{ acik, sira: `${String(ekranda + 1)}/${String(isler.length)}` }} /> : ac ? (
+        <button type="button" className="tc-ay1-sira-ust" onClick={ac} aria-label={`Sıradaki işler · ${String(acik)} iş · iş tablosunu aç`}>
+          <Simge ad="list" boyut="k" /><b>Sıradaki işler</b>
+          <small className="tc-ay1-mono">{acik} iş · {ekranda + 1}/{isler.length}</small>
+        </button>
+      ) : (
         <span className="tc-ay1-sira-ust">
           <Simge ad="list" boyut="k" /><b>Sıradaki işler</b>
           <small className="tc-ay1-mono">{acik} iş · {ekranda + 1}/{isler.length}</small>
