@@ -14,7 +14,7 @@ import { bitenler, derle, girdiKur, planOku, plandanBitenler, saatYaz } from '..
 import { useAn } from '../motor/saat.ts';
 import { SeritYuvasi } from '../motor/ust/yuva.ts';
 import { girdiSaati, girdidenSaat } from '../ic/veri/kurallar.ts';
-import { emirKuyrugu, useEmirNo } from '../ortak/emir-no.ts';
+import { EmirKisaSaglayici, emirKisaltici, useEmirNo } from '../ortak/emir-no.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import { AdimSorunu } from './AdimSorunu.tsx';
 import { ElleBol, type BolOnizlemeIstegi } from './ElleBol.tsx';
@@ -347,6 +347,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const bag = o.depo.durum?.siparisBaglari ?? null;
   const kokBul = useMemo(() => kokCozucu(m.emirler), [m.emirler]);
   const kartlar = useMemo(() => siraKartlari(m, bag), [m, bag]);
+  // 4233 D1: dar yerlerde emir ve sipariş no tek kısaltmayla; aynı kısaltmaya düşen iki numara ayrılana kadar uzar.
+  const emirKisa = useMemo(() => emirKisaltici([...m.emirler.map((e) => e.no), ...kartlar.flatMap((k) => (k.siparis?.no ? [k.siparis.no] : []))]), [m.emirler, kartlar]);
   const odakKarti = eOdak.siparis === null ? null : kartlar.find((k) => k.kok === eOdak.siparis) ?? null;
   const odakKumesi = useMemo(() => (eOdak.emir !== null ? new Set([eOdak.emir]) : odakKarti ? new Set(odakKarti.emirler.map((e) => e.id)) : null), [eOdak.emir, odakKarti]);
   const gorunen = useMemo(() => m.emirler.filter((e) => (odakKumesi === null || odakKumesi.has(e.id)) && (suz === null || e.durum === suz) && (!ufukSuz || ufkaSigmaz(e)) && (aramaUyar(e, m, ara) || siparisAramasi(e.id, bag, ara))), [m, suz, ufukSuz, ara, bag, odakKumesi]);
@@ -551,7 +553,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     setEOdak((o) => ({ siparis: o.siparis ?? kartAnahtari(id, bag, kokBul), emir: id })); inisSigdir({ S, C }); sec(id, null);
   }, [inisSigdir, sec, bag, kokBul]);
   const odakEmri = eOdak.emir === null ? null : m.emirler.find((e) => e.id === eOdak.emir) ?? null;
-  const spAdi = odakKarti ? odakKarti.siparis?.no ?? emirKuyrugu(odakKarti.emirler[0]?.no ?? odakKarti.kok) : null;
+  const spAdi = odakKarti ? odakKarti.siparis?.no ?? emirKisa(odakKarti.emirler[0]?.no ?? odakKarti.kok) : null;
   const eKademe = eOdak.emir !== null ? 'adim' as const : eOdak.siparis !== null ? 'emir' as const : null;
   const tumPlan = (): void => {
     const kok = eOdak.siparis;
@@ -576,7 +578,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
             ? <b aria-current="page" tabIndex={-1}>{spAdi}</b>
             : <button type="button" className="tc-pyq-ok" title="Siparişin emirlerine çık" onClick={sipariseDon}>{spAdi}</button>}</li>
         )}
-        {odakEmri && <li><span aria-hidden="true">›</span><b aria-current="page" tabIndex={-1}>{emirKuyrugu(odakEmri.no)}</b></li>}
+        {odakEmri && <li><span aria-hidden="true">›</span><b aria-current="page" tabIndex={-1}>{emirKisa(odakEmri.no)}</b></li>}
       </ol>
       <small className="tc-pyq-yolizi-kademe" role="status">{KADEME_YAZISI[eKademe ?? kademe(olcek)]}</small>
     </nav>
@@ -1139,6 +1141,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     );
   };
   return (
+    <EmirKisaSaglayici value={emirKisa}>
     <div className="tc-pyq" data-bol-onizleme={salt ? '' : undefined} data-satir-boyu={satirBoyu} data-goz={goz} data-duzen={klasik ? 'klasik' : 'liste'} data-sayfa={onayAcik ? 'onay' : undefined} ref={kok}>
       {!onayAcik && !klasik && (
         <div className="tc-pyq-ust tc-pyq-ust-sade">
@@ -1446,5 +1449,6 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
         onayla={() => { const x = onay; setOnay(null); if (x) void yaz(x.aday, x.yonGeri === true).then((tamam) => { if (tamam && x.turda) turKarar(true); }); }}
       >{onay?.ileti}</OnayPenceresi>
     </div>
+    </EmirKisaSaglayici>
   );
 }
