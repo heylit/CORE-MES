@@ -2369,7 +2369,14 @@ export const SIPARIS_GRUBU_ILETILERI = {
   grupIptal: 'Bu grup zaten ayrılmış.',
   logoGrubu: 'Logo\'ya gönderilmiş grup buradan ayrılamaz; Logo iptal akışıyla kaldırılır.',
   numaraVar: 'Bu grup kimliği ya da numarası zaten kullanılıyor.',
+  uyeDegismez: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubunda; talep iptal edilmeden ya da sipariş kaldırılmadan önce grup ayrılmalı.`,
 } as const;
+
+/** 4217 D4: faturanın satır eşlemesi sayılır mı. Satırın siparişi belgenin siparişi ya da o siparişin AÇIK grubundaki bir üyedir. Anahtar
+ *  `talepId:teklifId`; `grupUyeleri` açık grup yoksa boştur. Eşleme oranı, okuma ve kayıt bu tek tanımı kullanır. */
+export function eslemeSayilirMi(satirSiparisi: string, belgeSiparisi: string, grupUyeleri: ReadonlySet<string>): boolean {
+  return satirSiparisi === belgeSiparisi || grupUyeleri.has(satirSiparisi);
+}
 export interface SiparisGrubuAdayi {
   no: string | null; siparisNo: string; grupId: string | null; firmaId: number | null; paraBirimi: string; projeId: number | null; talepDurumu: string;
   logoKayitNo: string | null; logoDurumu: string | null; logoDenendi: boolean; kapatildi: boolean; teslimVar: boolean;
