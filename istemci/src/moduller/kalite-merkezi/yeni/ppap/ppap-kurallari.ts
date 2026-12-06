@@ -96,13 +96,14 @@ export const KALIBRASYON_DURUMU: Readonly<Record<KalibrasyonDurumu, { metin: str
   gecerli: { metin: 'Geçerli', ton: 'tamam' }, yaklasan: { metin: 'Vadesi yaklaşıyor', ton: 'uyari' }, gecmis: { metin: 'Kalibrasyonu geçmiş', ton: 'hata' },
   'kayit-yok': { metin: 'Kalibrasyon kaydı yok', ton: 'bilgi' }, 'kullanim-disi': { metin: 'Kullanım dışı', ton: 'pasif' },
 };
-export function kalibrasyonOzeti(k: PpapAletKalibrasyonu): { metin: string; ton: RozetTonu; ek: string | null } {
-  if (k.eslesme === 'yok') return { metin: 'Kayıtlı alet değil', ton: 'pasif', ek: null };
+// no ve vade ayrı döner: dar ekranda vade tek satırda kalsın, no ile bölünmesin.
+export function kalibrasyonOzeti(k: PpapAletKalibrasyonu): { metin: string; ton: RozetTonu; no: string | null; vade: string | null } {
+  if (k.eslesme === 'yok') return { metin: 'Kayıtlı alet değil', ton: 'pasif', no: null, vade: null };
   if (k.eslesme === 'tur') {
     const ton: RozetTonu = k.gecerli === k.toplam ? 'tamam' : k.gecerli === 0 ? 'hata' : 'uyari';
-    return { metin: `${String(k.gecerli)}/${String(k.toplam)} alet geçerli`, ton, ek: null };
+    return { metin: `${String(k.gecerli)}/${String(k.toplam)} alet geçerli`, ton, no: null, vade: null };
   }
   const d = KALIBRASYON_DURUMU[k.durum];
   const vade = k.durum === 'kullanim-disi' || k.vade === null ? null : k.vade.split('-').reverse().join('.');
-  return { metin: d.metin, ton: d.ton, ek: vade === null ? k.no : `${k.no} · vade ${vade}` };
+  return { metin: d.metin, ton: d.ton, no: k.no, vade };
 }

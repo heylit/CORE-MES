@@ -98,10 +98,10 @@ const ALET_SUTUNLARI: Sutun<Alet>[] = [
   { anahtar: 'balonlar', baslik: 'Balonlar', hucre: (a) => a.balonlar.join(', '), kartta: true },
   {
     anahtar: 'kalibrasyon', baslik: 'Kalibrasyon', kartta: true,
-    csv: (a) => { const k = kalibrasyonOzeti(a.kalibrasyon); return k.ek === null ? k.metin : `${k.metin} (${k.ek})`; },
+    csv: (a) => { const k = kalibrasyonOzeti(a.kalibrasyon); return k.no === null ? k.metin : `${k.metin} (${k.no}${k.vade === null ? '' : ` · vade ${k.vade}`})`; },
     hucre: (a) => {
       const k = kalibrasyonOzeti(a.kalibrasyon);
-      return <span className="km-ppap-kalibrasyon"><Rozet ton={k.ton}>{k.metin}</Rozet>{k.ek !== null && <span className="km-st-soluk">{k.ek}</span>}</span>;
+      return <span className="km-ppap-kalibrasyon"><Rozet ton={k.ton}>{k.metin}</Rozet>{k.no !== null && <span className="km-st-soluk">{k.no}</span>}{k.vade !== null && <span className="km-st-soluk km-ppap-vade">vade {k.vade}</span>}</span>;
     },
   },
 ];
