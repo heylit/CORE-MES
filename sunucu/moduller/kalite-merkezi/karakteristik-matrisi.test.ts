@@ -16,9 +16,10 @@ import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { yururlukteOperasyonlar } from '../rota/disari.ts';
 import { STUDYO_ILETILER, karakteristikPlaniReddi } from './kurallar.ts';
+import { balonAyrintilariYaz, balonlariKopyala } from './sorgular.ts';
 import { resimMerkezdenEkle } from './studyo.ts';
 
-// Karakteristik matrisi (3848-1): balonun sınıfı (CC/SC) ve oluşturan operasyonu resim başına bütün yazılır; kontrol eden operasyon grup atamasıdır.
+// Karakteristik matrisi (3848-1, 4207): balonun sınıfı (CC/KK/SC/IC) ve oluşturan operasyonu resim başına bütün yazılır; kontrol eden operasyon grup atamasıdır.
 const PAROLA = 'dogru-parola-1';
 
 async function zincir(modul: string): Promise<OrnekVeriTanimi[]> {
@@ -178,5 +179,58 @@ describe('Karakteristik matrisi (gerçek PostgreSQL, gerçek giriş)', () => {
     const b2 = (await o().sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 2', [r0.id]))!.id;
     await assert.rejects(o().sahip.sorgu('INSERT INTO kalite_merkezi_karakteristik (balon_id, guncelleyen_id) VALUES ($1, $2)', [b2, yonId]));
     await assert.rejects(o().sahip.sorgu("INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, guncelleyen_id) VALUES ($1, 'XX', $2)", [b2, yonId]));
+  });
+
+  // 4207 dilim 3: Excel balonlama listesinin bilgi alanları plan yazımıyla gelir; verilmeyen ayrıntı korunur, kopya taşır.
+  test('KM-S47 balon ayrıntısı yazılır, verilmeyince korunur, revizyon kopyasına geçer; sınır dışı 400 ve veritabanı kısıtı; KK ve IC sınıfları', async () => {
+    const r0 = await resimAc('Ayrinti resmi');
+    assert.deepEqual(r0.balonlar.map((b) => b.ayrinti), [null, null].map(() => ({ detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null })));
+    const ayrinti = { detay: 'ORN-DETAY A', musteriKodu: 'ORN-K1', tanim: 'Dis cap', birim: 'mm', datum: 'A', adet: 4, olcumNotu: 'Uc noktadan' };
+    const girdi = (r: KmResim, ek: (no: number) => object) => r.balonlar.map((b) => ({ id: b.id, no: b.no, nominal: b.nominal, alt: b.alt, ust: b.ust, kritik: b.kritik, olcuAletiGerekir: b.olcuAletiGerekir, ...ek(b.no) }));
+    const planYol = `/kalite-merkezi/studyo/resimler/${String(r0.id)}/balonlar`;
+    const c1 = await yaz(kalite, planYol, { surum: r0.surum, balonlar: girdi(r0, (no) => (no === 1 ? { ayrinti } : {})) });
+    assert.equal(c1.statusCode, 200, c1.body);
+    const r1 = await resimOku(r0.id);
+    assert.deepEqual(r1.balonlar[0]!.ayrinti, ayrinti);
+    assert.equal(r1.balonlar[0]!.surum, r0.balonlar[0]!.surum + 1, 'ayrıntısı değişen balonun sürümü artar');
+    assert.equal(r1.balonlar[1]!.surum, r0.balonlar[1]!.surum, 'değişmeyen balonun sürümü artmaz');
+    // Ayrıntıyı bilmeyen yazıcı (ayrinti alanı yok) var olanı silmez; boş metin null olur.
+    const c2 = await yaz(kalite, planYol, { surum: r1.surum, balonlar: girdi(r1, (no) => (no === 2 ? { ayrinti: { detay: '  ', adet: null } } : {})) });
+    assert.equal(c2.statusCode, 200, c2.body);
+    const r2 = await resimOku(r0.id);
+    assert.deepEqual(r2.balonlar[0]!.ayrinti, ayrinti, 'verilmeyen ayrıntı korunur');
+    assert.equal(r2.balonlar[1]!.ayrinti!.detay, null);
+    for (const kotu of [{ adet: 0 }, { adet: 1000 }, { birim: 'cm' }, { detay: 'x'.repeat(41) }, { musteriKodu: 'x'.repeat(21) }, { tanim: 'x'.repeat(121) }, { olcumNotu: 'x'.repeat(301) }]) {
+      const r = await yaz(kalite, planYol, { surum: r2.surum, balonlar: girdi(r2, (no) => (no === 1 ? { ayrinti: kotu } : {})) });
+      assert.equal(r.statusCode, 400, JSON.stringify(kotu));
+    }
+    assert.equal((await resimOku(r0.id)).surum, r2.surum, 'red sürümü artırmaz');
+    const b1 = r2.balonlar[0]!.id;
+    for (const sql of ["UPDATE kalite_merkezi_balon SET adet = 0 WHERE id = $1", "UPDATE kalite_merkezi_balon SET birim = 'cm' WHERE id = $1",
+      "UPDATE kalite_merkezi_balon SET detay = ' ' WHERE id = $1", "UPDATE kalite_merkezi_balon SET olcum_notu = repeat('x', 301) WHERE id = $1"]) {
+      await assert.rejects(o().sahip.sorgu(sql, [b1]), sql);
+    }
+    // Revizyon kopyası ayrıntıyı taşır.
+    const hedef = await resimAc('Ayrinti hedef');
+    await o().sahip.sorgu('DELETE FROM kalite_merkezi_balon WHERE resim_id = $1', [hedef.id]);
+    await o().vt.tx((db) => balonlariKopyala(db, r0.id, hedef.id, yonId));
+    assert.deepEqual((await resimOku(hedef.id)).balonlar.map((b) => b.ayrinti), r2.balonlar.map((b) => b.ayrinti));
+    // Excel sınıfları (4207 madde 2) matristen yazılır.
+    const m = await yaz(kalite, yol(r0.id), { surum: r2.karakteristikSurum!, planSurum: r2.surum, karakteristikler: [{ no: 1, sinif: 'KK', olusturanOperasyonId: null }, { no: 2, sinif: 'IC', olusturanOperasyonId: null }] });
+    assert.equal(m.statusCode, 200, m.body);
+    assert.deepEqual(tanim((m.json() as { resim: KmResim }).resim), [[1, 'KK', null], [2, 'IC', null]]);
+  });
+
+  // Kaldırılan balon aynı numarayı yeni etkin balonla paylaşabilir (tekillik yalnız etkinlerde); ayrıntı yalnız etkin balona yazılır.
+  test('KM-S48 ayrıntı yazımı aynı numaralı kaldırılmış balona dokunmaz', async () => {
+    const r0 = await resimAc('Ayrinti kaldirilan');
+    const eski = (await o().sahip.tek<{ id: number; surum: number }>(
+      `INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, aktif, guncelleyen_id) VALUES ($1, 1, 'ORN-ESKI', '1', '2', false, $2) RETURNING id, surum`,
+      [r0.id, yonId]))!;
+    const ayrinti = { detay: 'ORN-YENI', musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    await o().vt.tx((db) => balonAyrintilariYaz(db, r0.id, [{ no: 1, ayrinti }], yonId));
+    const sonra = (await o().sahip.tek<{ detay: string | null; surum: number }>('SELECT detay, surum FROM kalite_merkezi_balon WHERE id = $1', [eski.id]))!;
+    assert.deepEqual(sonra, { detay: null, surum: eski.surum }, 'kaldırılmış balon değişmez');
+    assert.equal((await resimOku(r0.id)).balonlar.find((b) => b.no === 1)!.ayrinti!.detay, 'ORN-YENI');
   });
 });

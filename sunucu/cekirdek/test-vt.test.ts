@@ -272,7 +272,9 @@ describe('test şemasını göç sonrası duruma döndürme (gerçek PostgreSQL)
     assert.equal(olcer.sonuc.enCok < ISLEM_KILIT_SINIRI, true, JSON.stringify(olcer.sonuc));
   });
 
-  test('göç uygulanmış tam şemanın silinmesinde hiçbir transaction sınırdan çok kilit tutmaz; şema bütünüyle gider', { timeout: 120_000 }, async () => {
+  // Süre yalnız takılmayı yakalar: tam şemanın kurulumu ve kümeler hâlinde silinmesi Windows CI'da eşzamanlı dosyaların temizlik
+  // sırasını da bekler; olağan koşu ~55 sn, yükte 120 sn'yi aştı. Kilit ölçüsü süreden bağımsızdır.
+  test('göç uygulanmış tam şemanın silinmesinde hiçbir transaction sınırdan çok kilit tutmaz; şema bütünüyle gider', { timeout: 600_000 }, async () => {
     const silinecek = await testVeritabaniKur('silme');
     const olcer = kilitOlcer();
     // Yarıda kalırsa şema artık olarak kalır; sonraki açılış siler.

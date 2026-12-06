@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { APIRequestContext, Page } from '@playwright/test';
-import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { ADRES, expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 import { oturumDosyasi } from './yollar.ts';
 
 // 4131 b: APQP Gantt planı ve gerçeği ayrı çizer, geciken görevin taşmasını, önceki görev oklarını ve kritik zinciri gösterir;
@@ -109,7 +109,7 @@ test.describe('yönetici', () => {
       }
     }
     // Arayüz ölçüsü: %130 yazıda da taşmaz.
-    await page.addStyleTag({ content: 'html { font-size: 130%; }' });
+    await page.addStyleTag({ content: YAZI_130 });
     expect(await tasmaOlc(page), '%130 yazı').toMatchObject({ belge: 0 });
     expect(ag.yazmalar, 'Gantt salt okunur').toEqual([]);
     expect(ag.hatalar).toEqual([]);

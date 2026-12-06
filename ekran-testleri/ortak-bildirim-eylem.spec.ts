@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 3943: eylemli bildirimde (ileti + "Etiketlere git" + kapat) metin sütunu ezilmez; telefonda pencere açıkken (bildirim daralır) ve
@@ -20,11 +20,7 @@ async function bildirimKoy(page: Page, pencere: boolean): Promise<void> {
 for (const buyuk of [false, true]) {
   for (const pencere of [false, true]) {
     test(`eylemli bildirimde metin ezilmez${buyuk ? ' (%130 yazı)' : ''}${pencere ? ', pencere açıkken' : ''}`, async ({ page, ac }) => {
-      if (buyuk) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-        const st = document.createElement('style');
-        st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; } html { font-size: 130%; }';
-        document.head.appendChild(st);
-      }));
+      if (buyuk) await yazi130(page);
       await ac('/');
       await bildirimKoy(page, pencere);
       const o = await page.locator('.tc-bildirim').evaluate((b) => {

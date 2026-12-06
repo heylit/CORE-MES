@@ -198,3 +198,9 @@
 /* 3798: Talepler ve Siparişler satırı açılınca kalem alt tablosu; üstte sıradaki iş. */
 .sa-ekran-ayrinti { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); padding-block: var(--b-2); min-width: 0; }
 .sa-ekran-ayrinti-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); color: var(--muted); }
+
+/* 2414 a: birleşik talep şeridi; dar ekranda Ayır alt satıra iner */
+.sa-ekran-birlesik { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-3); min-width: 0; padding: var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
+.sa-ekran-birlesik > .sa-ekran-govde { flex: 1 1 var(--ikinci-sutun); min-width: 0; }
+.sa-ekran-birlesik small { overflow-wrap: anywhere; }

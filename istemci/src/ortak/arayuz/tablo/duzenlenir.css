@@ -20,6 +20,7 @@ button.tc-dt-deger:focus-visible { outline: var(--cizgi-kalin) solid var(--hazar
 }
 .tc-dt-girdi[aria-invalid] { border-color: var(--stop); }
 .tc-dt-hatali { color: var(--stop); }
+.tc-dt-neden { display: block; inline-size: min(var(--menu-genis), 50vw); white-space: normal; overflow-wrap: anywhere; color: var(--stop); }
 .tc-dt-hata { display: block; font-size: var(--yazi-xs); color: var(--stop); }
 .tc-dt-not[data-ton="uyari"] { color: var(--ink); }
 .tc-dt-not { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }

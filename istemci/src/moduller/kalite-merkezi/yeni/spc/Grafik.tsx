@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Chart, ChartConfiguration } from 'chart.js';
+import { pikselOku } from '../../../../ortak/tasarim/olcu.ts';
 import './grafik.css';
 
 // Kalite grafikleri uygulamadaki gibi Chart.js ile çizilir; seçenekler uygulamanın grafikleriyle aynıdır.
@@ -52,7 +53,7 @@ function useGrafik(anahtar: string, kur: Kurucu) {
       const stil = (ad: string) => s.getPropertyValue(ad).trim();
       const yapi = kurucu.current((r) => stil(DEGISKEN[r]), stil);
       ChartSinifi.defaults.font.family = stil('--font-ana') || ChartSinifi.defaults.font.family;
-      ChartSinifi.defaults.font.size = Number.parseFloat(stil('--yazi-xs')) || ChartSinifi.defaults.font.size;
+      ChartSinifi.defaults.font.size = pikselOku(s, '--yazi-xs', ChartSinifi.defaults.font.size ?? 12);
       ChartSinifi.defaults.color = stil('--muted');
       ChartSinifi.defaults.borderColor = stil('--edge');
       grafik = new ChartSinifi(c, yapi);

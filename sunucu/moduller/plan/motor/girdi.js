@@ -940,6 +940,11 @@ function stKur(S, ek = [], gevset = true) {
   /* 3282 1c: emir başına yön çalışmanın ağırlığında durur (w.yonEmir); sipariş listesi sunucudan yeniden kurulsa da kaybolmaz */
   const yonEmir = S.w && S.w.yonEmir && typeof S.w.yonEmir === 'object' ? S.w.yonEmir : {};
   for (const s of D.siparisler) if (yonEmir[s.id] === 'geri' || yonEmir[s.id] === 'ileri') s.yon = yonEmir[s.id];
+  /* 4211 (karar 2 a): planlamacının elle verdiği plan sırası (w.sira: emir kimlikleri baştan sona). Motor sıradaki yeri dağıtımda kuralın
+     önüne koyar (engine prio); listede olmayan emir kuralla arkadan gelir. Bitmiş ya da kalkmış emrin satırı etkisizdir. */
+  // Prototipsiz harita ve hasOwn: emir kimliği 'constructor' ya da '__proto__' olsa da yer yalnız elle sıradan gelir.
+  st.sira = Object.create(null);
+  if (S.w && Array.isArray(S.w.sira)) S.w.sira.forEach((id, i) => { if (typeof id === 'string' && !Object.hasOwn(st.sira, id)) st.sira[id] = i; });
   /* 3335-3b: adıma bildirilen ek süre de çalışmanın ağırlığında durur (w.adimEk: işlem -> { ekSaat, bitis0 }). Başlamamış adımda koşu
      süresine eklenir (derleme), çalışan adımda hedef bitiştir (kalanBitis). */
   /* 3414-6 a: planlamacının durdurup kalanını taşıdığı süren adım (w.durdurulan: işlem -> 1). Gerçekleşen yeri plana sabit girmez; kalan adet

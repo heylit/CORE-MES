@@ -294,7 +294,7 @@ export const pfmeaIcerigi = z.object({
   kapsam: z.string().nullable(), baslangic: tarihSemasi.nullable(), hedefTarih: tarihSemasi.nullable(),
   ekip: z.array(pfmeaEkipUyesi), isOgeleri: z.array(pfmeaIsOgesi), islevler: z.array(pfmeaIslev),
 });
-const pfmeaBalonu = z.object({ no: z.number().int(), nominal: z.string(), sinif: z.enum(['CC', 'SC']).nullable(), kritik: z.boolean() });
+const pfmeaBalonu = z.object({ no: z.number().int(), nominal: z.string(), sinif: z.enum(['CC', 'KK', 'SC', 'IC']).nullable(), kritik: z.boolean() });
 export const pfmeaYayinOzeti = z.object({ revizyon: z.number().int(), pfmeaSurum: z.number().int(), yayin: zamanSemasi, yayinlayan: z.string().nullable() });
 export const pfmeaCevabi = z.object({
   // Kayıt yoksa null (PFMEA başlatılmamış). Yayınlar yeniden eskiye.

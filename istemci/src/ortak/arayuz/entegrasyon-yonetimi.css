@@ -19,7 +19,8 @@
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-5); min-width: 0;
   padding: var(--b-3) var(--b-4); border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel);
 }
-.tc-ey-serit-baglanti .tc-ey-altbaslik { flex: none; }
+/* Dar ekranda başlık şeridi aşmaz: rozet alt satıra iner, uzun ad sarar. */
+.tc-ey-serit-baglanti .tc-ey-altbaslik { flex: 0 1 auto; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
 .tc-ey-oge { font-size: var(--yazi-s); color: var(--muted); overflow-wrap: anywhere; }
 .tc-ey-serit-sag { margin-left: auto; }
 .tc-ey-serit-tam { flex-basis: 100%; }

@@ -304,6 +304,10 @@ export interface PurchaseRequest {
   guncellemeGrubu?: { id: string; no: string; status: RequestStatus; kok: boolean }[];
   /** 3590: talebin ayrıldığı talep ve ondan ayrılanlar (kararın bir kısmı onaya gidince kalan kalemler); sunucu yazar. */
   ayrilma?: { ayrildigi: { id: string; no: string } | null; ayrilanlar: { id: string; no: string; kalemSayisi: number }[] };
+  /** 2414 a: bu talep başka bir talepte birleştirildiyse o birleşik talep; sunucu yazar, yalnız okunur. */
+  birlesme?: { id: string; no: string; status: RequestStatus } | null;
+  /** 2414 a: birleşik talebin kaynak talepleri (boş ya da yok: birleşik değil); sunucu yazar, yalnız okunur. */
+  kaynaklar?: { id: string; no: string; kalemIdleri: string[] }[];
   weights?: Weights | null;
   items: RequestItem[];
   rfqs: Rfq[];

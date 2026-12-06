@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
 import type { EmirTakimListesi } from '../paylasilan/sozlesme/takimhane.ts';
-import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
+import { ADRES, expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 
 // 4090-5 Hazırla: emrin takım listesi raftan hangi gözden toplanır, "Hazırlandı" işareti, sonra tezgâha tek tuşla gönderim.
 // Örnek veride iki açık emir var; üç genişlik paralel koşar. Bu yüzden görünüm (üç genişlik) sahte emirle (ORN-, sunucuya yazmadan) sınanır;
@@ -44,7 +44,7 @@ test('Hazırla görünümü: toplama gözü, Hazırlandı, tezgâha gönder ve g
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await kirilmaz();
     if (genislik < 768) {
-      await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
+      await page.addStyleTag({ content: YAZI_130 });
       expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
       await kirilmaz();
       await page.evaluate(() => { document.documentElement.style.fontSize = ''; });

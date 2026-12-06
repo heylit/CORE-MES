@@ -192,7 +192,7 @@ export const paraUclari = [
   // Genel gider oranı maliyet tanımıdır: birim maliyetlerle aynı yetkiler (okuma finans.maliyet-oku, yazma finans.oran-yaz).
   uc({ yontem: 'GET', yol: '/finans/genel-gider-oranlari', yetki: 'finans.maliyet-oku', sorgu: finansListeSorgusu, cevap: genelGiderOraniListesiCevabi,
     isle: ({ db, sorgu }) => servis.listele(db, 'genelGider', sorgu) }),
-  uc({ yontem: 'POST', yol: '/finans/genel-gider-oranlari/ekle', yetki: 'finans.oran-yaz', govde: genelGiderOraniEkleGovdesi, cevap: anahtarCevap,
+  uc({ yontem: 'POST', yol: '/finans/genel-gider-oranlari/ekle', yetki: 'finans.oran-yaz', tekrarKorumali: true, govde: genelGiderOraniEkleGovdesi, cevap: anahtarCevap,
     isle: ({ db, kullanici, govde }) => servis.genelGiderOraniEkle(db, kullanici, govde) }),
   // 2594 b: belgelerden bileşenli öneri ve kayıt; tutarlar sunucuda hesaplanır.
   uc({ yontem: 'GET', yol: '/finans/genel-gider-oranlari/oneri', yetki: 'finans.maliyet-oku', sorgu: genelGiderOnerisiSorgusu, cevap: genelGiderOnerisiCevabi,

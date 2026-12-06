@@ -1,14 +1,16 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, tabloCsvSatirlari, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
+import { useOturum } from '../../../ortak/veri/oturum.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { durumEtiketi } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
 import { grupMetni } from '../merkez/guncelleme-grubu.ts';
-import { S, V, settings } from '../merkez/store.ts';
+import { S, V, backend, settings } from '../merkez/store.ts';
+import { birlestirmeNedeni, talepBirlesmeRedi } from '../merkez/birlestirme.ts';
 import type { PurchaseRequest, RequestStatus } from '../merkez/tipler.ts';
-import { go } from '../merkez/ui.ts';
+import { go, toast } from '../merkez/ui.ts';
 import { dayDiff, fiyatKilitli, fmtDate, money, norm, todayStr } from '../merkez/util.ts';
 import { isSatirlari } from '../merkez/is-tablosu.ts';
 import { TalepKalemleri } from './SatirAyrintisi.tsx';
@@ -102,6 +104,11 @@ export function Talepler() {
     const y = new URLSearchParams(adres); y.delete('durum'); adresYaz(y, { replace: true });
   }, [adres, adresYaz]);
 
+  // 2414 a: birleştirme satin-alma.yaz işlemidir; seçim kutuları ve düğme yalnız yazana görünür.
+  const yazar = (useOturum().data?.islemler ?? []).includes('satin-alma.yaz');
+  const [birlesiyor, birlesiyorYaz] = useState(false);
+  // Seçim ortak tablonun içindedir; başarılı birleştirmeden sonra tablo yeniden kurulup seçim sıfırlanır.
+  const [tabloSurumu, tabloSurumuYaz] = useState(0);
   const hepsi = Object.values(S.requests);
   const liste = filteredRequests();
   const bugun = todayStr();
@@ -110,7 +117,9 @@ export function Talepler() {
   const kilit = fiyatKilitli();
   const isler = new Map(isSatirlari().map((s) => [s.r.id, s]));
   const tumSutunlar: Sutun<PurchaseRequest>[] = [
-    { anahtar: 'no', baslik: 'No', hucre: (r) => r.no, mono: true, kirilmaz: true, sirala: true, sabit: 'sol' },
+    {
+      anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sirala: true, sabit: 'sol', csv: (r) => r.no, hucre: (r) => r.no,
+    },
     {
       anahtar: 'title', baslik: 'Talep', sirala: true, kes: true, kartta: true,
       hucre: (r) => (
@@ -136,6 +145,11 @@ export function Talepler() {
     },
     { anahtar: 'created', baslik: 'Talep tarihi', kirilmaz: true, sirala: true, hucre: (r) => <TalepTarihi r={r} bugun={bugun} />, csv: (r) => gelisGunu(r) },
     { anahtar: 'need', baslik: 'İstenen termin', kirilmaz: true, sirala: true, kartta: true, hucre: (r) => ihtiyac(r, bugun), csv: (r) => r.needDate || '' },
+    ...(yazar ? [{
+      anahtar: 'birlesir', baslik: 'Birleşir mi', kirilmaz: true, kartta: false,
+      hucre: (r: PurchaseRequest) => { const red = talepBirlesmeRedi(r); return red === null ? 'Evet' : <span title={red.uzun}>Hayır: {red.kisa}</span>; },
+      csv: (r: PurchaseRequest) => { const red = talepBirlesmeRedi(r); return red === null ? 'Evet' : `Hayır: ${red.kisa}`; },
+    }] : []),
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu çizilmez; üstte tek kilit notu durur.
   // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); No sütunu solda yapışık kalır, telefonda kart yoktur.
@@ -152,6 +166,20 @@ export function Talepler() {
     }),
   });
   const gorunen = izgara.suz(liste);
+  const birlestir = (secilenler: readonly PurchaseRequest[]) => {
+    const neden = birlestirmeNedeni(secilenler);
+    if (neden !== null) { toast(neden); return; }
+    if (birlesiyor) return;
+    birlesiyorYaz(true);
+    void backend.talepleriBirlestir(secilenler.map((r) => r.id)).then((c) => {
+      birlesiyorYaz(false);
+      if (c === null) return;
+      tabloSurumuYaz((n) => n + 1);
+      toast(`${c.no} birleşik talebi açıldı.`);
+    });
+  };
+  // Düğme her zaman görünür: birleşmeyen seçimde istek gitmez, neden bildirim olarak söylenir (ortak toplu çubukta pasif durum yok).
+  const toplu = yazar ? { eylemler: [{ anahtar: 'birlestir', baslik: 'Birleştir', simge: 'layers' as const, ton: 'birincil' as const, yap: birlestir }], buyukSecim: true } : undefined;
   return (
     <div className="sa-ekran sa-ekran-talepler">
       <SayfaBasligi
@@ -173,6 +201,7 @@ export function Talepler() {
         ? <p className="sa-ekran-not">Akış panosu: her durumun talepleri sütununda. Liste için sağ üstteki menü.</p>
         : (
           <Tablo
+            key={tabloSurumu} {...(toplu ? { toplu } : {})}
             kip="kaydir" izgara={izgara.izgara} etiket="Talepler" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(r) => r.id}
             satirSec={(r) => { go('request', r.id, 'items'); }}
             ayrinti={(r) => <TalepKalemleri r={r} is={isler.get(r.id)} />}
