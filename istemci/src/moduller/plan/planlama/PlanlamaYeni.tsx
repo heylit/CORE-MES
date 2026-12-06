@@ -192,7 +192,7 @@ function PlanlamaEkrani() {
                 <Suspense fallback={null}>
                   <PlanSeridi
                     depo={durum.depo} calisma={calisma} komut={yazici} yetki={yetki} git={gec} yenile={yazTazele}
-                    olcek={olcek} olcekSec={olcekSec} kaydir={kaydir} secim={secim} sec={sec} alt={alt} altSec={altSec} gorunum={gorunum}
+                    olcek={olcek} olcekSec={olcekSec} kaydir={kaydir} secim={secim} sec={sec} alt={alt} altSec={altSec} gorunum={kapAdi}
                     yuva={gorunum === 'kokpit' ? yuvaBaglari : null}
                   />
                 </Suspense>

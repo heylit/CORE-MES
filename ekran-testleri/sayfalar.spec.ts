@@ -125,7 +125,7 @@ for (const s of SAYFALAR) {
 }
 
 // Planlama rolü maliyet görmez (200 a; B-2495-4): maliyet görünümleri ikinci menüde yoktur, adresle açılınca yetki iletisi çıkar.
-const MALIYET_GORUNUMLERI = ['/plan/maliyet', '/plan/giderler', '/plan/denge'] as const;
+const MALIYET_GORUNUMLERI = ['/plan/maliyetler', '/plan/maliyet', '/plan/giderler', '/plan/denge'] as const;
 test.describe('planlama rolünde maliyet görünümleri (ornek.planlama)', () => {
   test.use({ hesap: 'ornek.planlama' });
 

@@ -10,28 +10,26 @@ import type { PlanlamaYetkisi } from './yetki.ts';
 // Bileşenler parçalara iner (PARCA-SOZLESMESI.md); parçalar bu dosyaya dokunmaz, bileşen adları sözleşmededir.
 export const KOK = '/plan';
 
-const PLANLAMA_GRUBU = ONERILEN_IKINCI_MENU.gruplar[0].maddeler;
-// Planlama ayarları (3561) Veri grubunda durur ama planın çalışmasını ve taslağını kullandığı için bu iskeletin görünümüdür.
-const AYARLAR_MADDESI = ONERILEN_IKINCI_MENU.gruplar[1].maddeler.find((m) => m.anahtar === 'ayarlar');
-if (AYARLAR_MADDESI === undefined) throw new Error('Planlama ikinci menüsünde Planlama ayarları maddesi yok (paylasilan/sayfalar/plan.ts).');
-type MenuGorunumu = (typeof PLANLAMA_GRUBU)[number]['anahtar'] | 'ayarlar';
+type MenuMaddesi = (typeof ONERILEN_IKINCI_MENU.gruplar)[number]['maddeler'][number];
+// Planlama iskeletinin dışında kendi rotası olan raporlar (plan/rotalar.tsx); öteki her madde iskeletin görünümüdür.
+const AYRI_SAYFALAR: readonly string[] = ['veri-sagligi', 'plan-sagligi', 'analiz'] satisfies readonly MenuMaddesi['anahtar'][];
+type MenuGorunumu = Exclude<MenuMaddesi['anahtar'], 'veri-sagligi' | 'plan-sagligi' | 'analiz'>;
+const MADDELER: readonly MenuMaddesi[] = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly MenuMaddesi[] => g.maddeler);
+const GORUNUM_MADDELERI = MADDELER.filter((m): m is Extract<MenuMaddesi, { anahtar: MenuGorunumu }> => !AYRI_SAYFALAR.includes(m.anahtar));
 // Bölümlü sayfalar (3038 Kapasite, 4246): menüde tek madde, bölümler sayfanın sekmeleridir ve adresin sorgusundadır (`kapasite?bolum=mesaiplan`).
 // Bölüm anahtarları eski sayfaların anahtarıdır: eski adresler (`/plan/mesaiplan`) ve `git('mesaiplan')` aynı bölümü açar. İlk bölüm sayfanın
 // açılışıdır, adresi sorgusuzdur. Bölüm anahtarı menü anahtarıyla aynı olamaz: eski adres bölüme yönlenir, menü maddesi de bölümü bulur.
+// Bölümler menü verisindedir (paylasilan/sayfalar/plan.ts `bolumler`): genel arama sekmeyi oradan bulur.
 export interface BolumTanimi { readonly anahtar: string; readonly baslik: string; readonly simge: SimgeAdi }
-export const BOLUMLU_SAYFALAR = {
-  kapasite: [
-    { anahtar: 'ufuk', baslik: 'Yük haritası', simge: 'gauge' },
-    { anahtar: 'mesaiplan', baslik: 'Ek mesai', simge: 'clock' },
-    { anahtar: 'fasonplan', baslik: 'Fason', simge: 'truck' },
-    { anahtar: 'yillik', baslik: 'Yıllık plan', simge: 'chart' },
-  ],
-} as const satisfies Partial<Record<MenuGorunumu, readonly [BolumTanimi, ...BolumTanimi[]]>>;
-export type BolumluSayfa = keyof typeof BOLUMLU_SAYFALAR;
+type BolumluMadde = Extract<MenuMaddesi, { bolumler: readonly unknown[] }>;
+export type BolumluSayfa = BolumluMadde['anahtar'];
+export const BOLUMLU_SAYFALAR = Object.fromEntries(
+  MADDELER.flatMap((m) => ('bolumler' in m ? [[m.anahtar, m.bolumler]] : [])),
+) as { readonly [S in BolumluSayfa]: Extract<BolumluMadde, { anahtar: S }>['bolumler'] };
 export type SayfaninBolumu<S extends BolumluSayfa> = (typeof BOLUMLU_SAYFALAR)[S][number]['anahtar'];
 export type SayfaBolumu = SayfaninBolumu<BolumluSayfa>;
 const BOLUM_SAYFASI: ReadonlyMap<string, BolumluSayfa> = new Map(
-  (Object.keys(BOLUMLU_SAYFALAR) as BolumluSayfa[]).flatMap((s) => BOLUMLU_SAYFALAR[s].map((b): [string, BolumluSayfa] => [b.anahtar, s])),
+  (Object.keys(BOLUMLU_SAYFALAR) as BolumluSayfa[]).flatMap((s) => (BOLUMLU_SAYFALAR[s] as readonly BolumTanimi[]).map((b): [string, BolumluSayfa] => [b.anahtar, s])),
 );
 export const bolumMu = (x: string | undefined | null): x is SayfaBolumu => x != null && BOLUM_SAYFASI.has(x);
 export const bolumluSayfaMi = (g: string): g is BolumluSayfa => Object.hasOwn(BOLUMLU_SAYFALAR, g);
@@ -127,21 +125,14 @@ const BILESENLER: Record<MenuGorunumu, Pick<GorunumKaydi, 'parca' | 'bilesen'>> 
   plan: { parca: 'P1', bilesen: parca(() => import('./motor/index.tsx'), 'PlanlamaMotoru') },
   veri: { parca: 'P1', bilesen: parca(() => import('./ic/veri/Sayfa.tsx'), 'VeriSayfasi') },
   kokpit: { parca: 'P7', bilesen: parca(() => import('./kokpit/index.tsx'), 'Kokpit') },
-  ysiparis: { parca: 'P2', bilesen: parca(() => import('./siparis/index.tsx'), 'Siparisler') },
-  terminler: { parca: 'P2', bilesen: parca(() => import('./siparis/index.tsx'), 'Terminler') },
-  denge: { parca: 'P2', bilesen: parca(() => import('./siparis/index.tsx'), 'TerminVeKar') },
-  maliyet: { parca: 'P3', bilesen: parca(() => import('./maliyet/index.tsx'), 'Maliyetler') },
-  giderler: { parca: 'P3', bilesen: parca(() => import('./maliyet/index.tsx'), 'GenelGider') },
+  siparisler: { parca: 'P2', bilesen: parca(() => import('./bolumlu-sayfalar.tsx'), 'SiparislerSayfasi') },
+  malzeme: { parca: 'P4', bilesen: parca(() => import('./bolumlu-sayfalar.tsx'), 'MalzemeSayfasi') },
   kapasite: { parca: 'P5', bilesen: parca(() => import('./ufuk/index.tsx'), 'Kapasite') },
-  malzplan: { parca: 'P4', bilesen: parca(() => import('./malzeme/index.tsx'), 'MalzemePlani') },
-  sevkiyat: { parca: 'P6', bilesen: parca(() => import('./sevkiyat/index.tsx'), 'Sevkiyat') },
+  maliyetler: { parca: 'P3', bilesen: parca(() => import('./bolumlu-sayfalar.tsx'), 'MaliyetSayfasi') },
   ayarlar: { parca: 'P8', bilesen: parca(() => import('./ayarlar/Sayfa.tsx'), 'PlanlamaAyarlari') },
 };
 
-export const GORUNUM_KAYITLARI: readonly GorunumKaydi[] = [
-  ...PLANLAMA_GRUBU.map((m) => ({ anahtar: m.anahtar, baslik: m.baslik, simge: m.simge, ...BILESENLER[m.anahtar] })),
-  { anahtar: 'ayarlar', baslik: AYARLAR_MADDESI.baslik, simge: AYARLAR_MADDESI.simge, ...BILESENLER.ayarlar },
-];
+export const GORUNUM_KAYITLARI: readonly GorunumKaydi[] = GORUNUM_MADDELERI.map((m) => ({ anahtar: m.anahtar, baslik: m.baslik, simge: m.simge, ...BILESENLER[m.anahtar] }));
 
 export function gorunumOku(parca: string | undefined): PlanlamaGorunumu | null {
   if (bolumMu(parca)) return parca;
