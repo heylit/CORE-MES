@@ -11,7 +11,7 @@ import { EslemeBaglantisi, eslemeyeUygun } from './EslemeBaglantisi.tsx';
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum, headers: { 'content-type': 'application/json' } });
 // Adlar ve tutarlar uydurmadır.
 const CEVAP: FaturaEslemesiCevabi = {
-  belgeId: 7, belgeNo: 'DNM-2642', firmaAdi: 'Deneme Tedarik', belgeTutari: '132.00', paraBirimi: 'TRY', siparisParaBirimi: 'TRY', surum: 0,
+  belgeId: 7, belgeNo: 'DNM-2642', firmaAdi: 'Deneme Tedarik', belgeTutari: '132.00', paraBirimi: 'TRY', siparisParaBirimi: 'TRY', surum: 0, grup: null,
   satirlar: [
     { siparisSatiriId: 1, kalemAdi: 'Deneme stoklu', miktar: '10', birim: 'adet', siparisTutari: '100.00', yol: 'stok', tutar: null, baskaBelgelerden: null, siparisNo: null },
     { siparisSatiriId: 2, kalemAdi: 'Deneme hizmet', miktar: '4', birim: 'saat', siparisTutari: '20.00', yol: 'genel_gider', tutar: null, baskaBelgelerden: '25.00', siparisNo: null },
@@ -67,16 +67,18 @@ describe('2642 b, 2675: fatura eşlemesi ekranı (Finans)', () => {
   });
 
   it('4217 D4: grup faturasında Sipariş sütunu ve grup oranı notu; grupsuzda yok', async () => {
-    const grup = { ...CEVAP, satirlar: [{ ...CEVAP.satirlar[0]!, siparisNo: 'ORN-SP-1' }, { ...CEVAP.satirlar[1]!, siparisNo: 'ORN-SP-2' }] };
+    const grup = { ...CEVAP, grup: { no: 'ORN-GR-1', siparisSayisi: 2 }, satirlar: [{ ...CEVAP.satirlar[0]!, siparisNo: 'ORN-SP-1' }, { ...CEVAP.satirlar[1]!, siparisNo: 'ORN-SP-2' }] };
     ac(['finans.oku', 'finans.yaz'], () => json(200, grup));
     expect(await screen.findByText(/Eşlenmemiş kalan: 132,00 ₺ \(grubun toplam oranıyla sayılır\)/)).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Sipariş' })).toBeTruthy();
+    expect(screen.getByText(/Grup ORN-GR-1 · 2 sipariş · Fatura tutarı/)).toBeTruthy();
     expect(screen.getByText('ORN-SP-1')).toBeTruthy();
     expect(screen.getByText('ORN-SP-2')).toBeTruthy();
     cleanup();
     ac(['finans.oku', 'finans.yaz']);
     expect(await screen.findByText(/Eşlenmemiş kalan: 132,00 ₺ \(sipariş oranıyla sayılır\)/)).toBeTruthy();
     expect(screen.queryByRole('columnheader', { name: 'Sipariş' })).toBeNull();
+    expect(screen.queryByText(/Grup ORN-GR-1/)).toBeNull();
   });
 
   it('yazar: kalan uyarısı, aşımda Kaydet kapalı, mükerrer eşleme notu; kayıt tam listeyi sürümle gönderir', async () => {

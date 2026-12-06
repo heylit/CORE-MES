@@ -3657,7 +3657,7 @@ const anahtardanSiparis = (a: string): { talepId: string; teklifId: string } => 
 
 // 4217 D4: belgenin sipariş kümesi. Sipariş açık bir gruptaysa grubun üyeleri (sıra sipariş kimliği), değilse yalnız kendisi; `uyeler` boş
 // küme grup yok demektir (eslemeSayilirMi). `nolar` yalnız gruptaki siparişlerde doludur (eşleme ekranının sipariş başlığı).
-interface SiparisKumesi { anahtarlar: string[]; uyeler: ReadonlySet<string>; nolar: ReadonlyMap<string, string> }
+interface SiparisKumesi { anahtarlar: string[]; uyeler: ReadonlySet<string>; nolar: ReadonlyMap<string, string>; grupNo: string | null }
 async function belgeSiparisKumeleri(db: Db, belgeler: readonly { talepId: string; teklifId: string }[]): Promise<Map<string, SiparisKumesi>> {
   const satirlar = await s.acikGrupUyeleri(db, belgeler);
   const kumeler = new Map<string, SiparisKumesi>();
@@ -3666,8 +3666,8 @@ async function belgeSiparisKumeleri(db: Db, belgeler: readonly { talepId: string
     const uyeler = satirlar.filter((x) => siparisAnahtari(x) === a);
     const anahtarlar = uyeler.map((x) => `${x.uyeTalepId}:${x.uyeTeklifId}`);
     kumeler.set(a, uyeler.length === 0
-      ? { anahtarlar: [a], uyeler: new Set(), nolar: new Map() }
-      : { anahtarlar, uyeler: new Set(anahtarlar), nolar: new Map(uyeler.map((x) => [`${x.uyeTalepId}:${x.uyeTeklifId}`, x.uyeNo])) });
+      ? { anahtarlar: [a], uyeler: new Set(), nolar: new Map(), grupNo: null }
+      : { anahtarlar, uyeler: new Set(anahtarlar), nolar: new Map(uyeler.map((x) => [`${x.uyeTalepId}:${x.uyeTeklifId}`, x.uyeNo])), grupNo: uyeler[0]!.grupNo });
   }
   return kumeler;
 }
@@ -3705,6 +3705,7 @@ export async function belgeOranlariHesapla(db: Db, belgeler: readonly EslemeBelg
 
 export interface FaturaEslemesiOkuma {
   belgeId: number; belgeNo: string | null; firmaAdi: string | null; belgeTutari: string; paraBirimi: string; siparisParaBirimi: string | null; surum: number;
+  grup: { no: string; siparisSayisi: number } | null;
   satirlar: { siparisSatiriId: number; kalemAdi: string; miktar: string; birim: string; siparisTutari: string; yol: SatirYolu; tutar: string | null; baskaBelgelerden: string | null; siparisNo: string | null }[];
   bayat: { siparisSatiriId: number; tutar: string }[];
   eslenmemisKalan: string; oran: number | null; esleme: EslemeDurumu;
@@ -3734,6 +3735,7 @@ export async function faturaEslemesiOku(db: Db, b: EslemeBelgesi): Promise<Fatur
   const firmaAdi = b.firmaId === null || b.firmaId === undefined ? null : ((await firmaAdlari(db, [b.firmaId])).get(b.firmaId) ?? null);
   return {
     belgeId: b.belgeId, belgeNo: b.belgeNo ?? null, firmaAdi, belgeTutari: b.kdvHaricTutar, paraBirimi: b.paraBirimi, siparisParaBirimi: p?.paraBirimi ?? null, surum: eslemeSurumu(tum),
+    grup: kume.grupNo === null ? null : { no: kume.grupNo, siparisSayisi: kume.anahtarlar.length },
     satirlar: satirlar.map((r) => ({
       siparisSatiriId: r.satirId, kalemAdi: r.kalemAdi, miktar: r.miktar, birim: r.birim, siparisTutari: (Math.round(Number(r.mal) * 100) / 100).toFixed(2), yol: r.yol,
       tutar: sayilan.find((e) => e.siparisSatiriId === r.satirId)?.tutar ?? null, baskaBelgelerden: baska.get(r.satirId) ?? null,

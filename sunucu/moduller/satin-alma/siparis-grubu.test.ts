@@ -350,6 +350,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     assert.deepEqual(grup.satirlar.map((r) => r.yol), ['stok', 'stok', 'stok', 'genel_gider']);
     assert.deepEqual(new Set(grup.satirlar.map((r) => r.siparisNo)).size, 2, 'satır siparişin numarasını taşır');
     assert.ok(grup.satirlar.every((r) => r.siparisNo !== null));
+    assert.deepEqual([tek.grup, grup.grup], [null, { no: g.no, siparisSayisi: 2 }]);
     // Yalnız x'in 100 TL'lik stok satırı eşlendi. Grup: mal 240, genel gider 20 (y hizmet), masraf 12. Kalan oran
     // (20 + 12 x 20 / 240) / (140 + 12) = 21 / 152 = 0.138158; belge oranı (0 + 152 x 0.138158) / 252 = 0.083333. Grupsuz bu 0 olurdu.
     const kismi = tamam<FaturaEslemesiCevabi>(await esleYaz(belge, 0, [{ siparisSatiriId: xs[0]!, tutar: '100' }]));

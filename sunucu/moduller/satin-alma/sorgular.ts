@@ -2647,10 +2647,10 @@ export function siparisGrubuUyeleriOku(db: Db, grupId: string): Promise<SiparisG
   );
 }
 // 4217 D4: verilen siparişlerin AÇIK grubundaki üyeler (kendisi dahil, sıra sipariş kimliği). Grupta olmayan sipariş satır döndürmez.
-export interface GrupUyeSatiri { talepId: string; teklifId: string; uyeTalepId: string; uyeTeklifId: string; uyeNo: string }
+export interface GrupUyeSatiri { talepId: string; teklifId: string; grupNo: string; uyeTalepId: string; uyeTeklifId: string; uyeNo: string }
 export function acikGrupUyeleri(db: Db, siparisler: readonly { talepId: string; teklifId: string }[]): Promise<GrupUyeSatiri[]> {
   return db.sorgu<GrupUyeSatiri>(
-    `SELECT p.talep_id AS "talepId", p.teklif_id AS "teklifId", u.talep_id AS "uyeTalepId", u.teklif_id AS "uyeTeklifId",
+    `SELECT p.talep_id AS "talepId", p.teklif_id AS "teklifId", g.no AS "grupNo", u.talep_id AS "uyeTalepId", u.teklif_id AS "uyeTeklifId",
             coalesce(u.no, u.siparis_no) AS "uyeNo"
        FROM satin_alma_siparis p
        JOIN satin_alma_siparis_grubu g ON g.id = p.grup_id AND g.durum = 'acik'

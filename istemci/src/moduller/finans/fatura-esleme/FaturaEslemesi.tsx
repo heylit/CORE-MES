@@ -165,7 +165,7 @@ function EslemeIcerigi() {
       : <p><Simge ad="check" /> Faturanın tamamı eşlendi.</p>;
   return (
     <div className="tc-fy-icerik">
-      <SayfaBasligi baslik={`Fatura eşlemesi${d.belgeNo ? `: ${d.belgeNo}` : ''}`} simge="file" alt={`${d.firmaAdi ? `${d.firmaAdi} · ` : ''}Fatura tutarı (KDV hariç): ${para(d.belgeTutari, d.paraBirimi)} · Genel gider payı: ${yuzde(d.oran)}`}
+      <SayfaBasligi baslik={`Fatura eşlemesi${d.belgeNo ? `: ${d.belgeNo}` : ''}`} simge="file" alt={`${d.firmaAdi ? `${d.firmaAdi} · ` : ''}${d.grup ? `Grup ${d.grup.no} · ${String(d.grup.siparisSayisi)} sipariş · ` : ''}Fatura tutarı (KDV hariç): ${para(d.belgeTutari, d.paraBirimi)} · Genel gider payı: ${yuzde(d.oran)}`}
         {...(yazar ? { birincil: { etiket: 'Kaydet', simge: 'check' as const, yap: () => kaydet.mutate(), pasif: asim || gecersiz || !degisti, yukleniyor: kaydet.isPending } } : {})} />
       {donusDugmesi}
       {kalanMetni}
