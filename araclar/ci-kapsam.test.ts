@@ -117,6 +117,17 @@ test('kontrol.yml: ağır işlerin parçaları plandan; Windows birleşimi plana
   assert.match(butun, /sunucu\/cekirdek\/\*\*\/\*\.test\.ts' 'sunucu\/moduller\/stok\/\*\*\/\*\.test\.ts'\n {12}'sunucu\/moduller\/uretim-emirleri\/\*\*\/\*\.test\.ts' 'sunucu\/moduller\/plan\/\*\*\/\*\.test\.ts'\)/, 'aynı desenler');
 });
 
+test('kontrol.yml: sıra denetimi yalnız çekme isteğinde, iki tohumla, temiz veritabanıyla; toplayıcı bekler (4237)', () => {
+  const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
+  const blok = isBlogu(is, 'sira');
+  assert.match(blok, /\n {4}if: \(github\.event_name == 'pull_request' \|\| github\.event_name == 'merge_group'\) && /, 'ana dalda koşmaz');
+  assert.match(blok, /git diff --name-only --no-renames HEAD\^1 HEAD/);
+  assert.match(blok, /for kosu in 1 2; do/);
+  assert.match(blok, /DROP DATABASE IF EXISTS \$TMIV2_PG_TEST_DATABASE WITH \(FORCE\)/);
+  assert.match(blok, /TMIV2_TESLIM_SIRA_TOHUMU=\$tohum node araclar\/ci-sira\.ts < "\$RUNNER_TEMP\/degisenler\.txt"/);
+  assert.match(isBlogu(is, 'kontrol'), /\n {4}needs: \[[^\]]*\bsira\b[^\]]*\]\n/, 'toplayıcı sıra işini bekler');
+});
+
 test('kontrol.yml: Windows tam kümesinin desenleri plan aracıyla aynı', async () => {
   const { WINDOWS_DESENLERI } = await import('./ci-plan.ts');
   const butun = isBlogu(readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n'), 'windows-butunluk');

@@ -10,10 +10,6 @@
 .tc-profil-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 9)), 1fr)); gap: var(--b-3); align-items: start; }
 .tc-profil-buyuk { margin: 0 0 var(--b-2); display: flex; align-items: baseline; gap: var(--b-2); color: var(--muted); }
 .tc-profil-buyuk strong { color: var(--ink); font-size: var(--yazi-2xl); line-height: 1; }
-.tc-profil-satirlar { margin: 0; display: grid; gap: var(--b-1); }
-.tc-profil-satir { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--b-2); }
-.tc-profil-satir dt { color: var(--muted); }
-.tc-profil-satir dd { margin: 0; overflow-wrap: anywhere; }
 .tc-profil-bos { margin: 0; color: var(--muted); }
 .tc-profil-soluk { color: var(--muted); font-size: var(--yazi-s); }
 .tc-profil-eylemler { display: flex; flex-wrap: wrap; gap: var(--b-2); margin-top: var(--b-3); padding-top: var(--b-3); border-top: 1px solid var(--edge); }
