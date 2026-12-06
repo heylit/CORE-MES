@@ -118,15 +118,21 @@ function PfmeaIcerigi({ i }: { i: IcerikOf<'pfmea'> }) {
   );
 }
 
+// Bağlama halkasının özeti yoksa ham durum kodu değil okunur etiket yazılır.
+const BAGLAMA_DURUMU: Readonly<Record<string, string>> = {
+  tamam: 'Aparat tanımlı', eksik: 'Aparatı eksik program var', yok: 'NC programı yok', 'kaynak-yok': 'Proseste kayıt yok', bilinmiyor: 'Bilinmiyor (okunamadı)',
+};
+const baglamaMetni = (b: { durum: string; ozet: string | null }): string => b.ozet ?? BAGLAMA_DURUMU[b.durum] ?? 'Bilinmiyor';
+
 function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
   if (i.balonSayisi === 0) return <p className="km-ppap-not">Bu resimde balon yok.</p>;
   return (
     <>
       <h4 className="km-ppap-alt-baslik">Ölçü aletleri (balonlardan)</h4>
       <Tablo<Alet> etiket="Ölçü aletleri" sutunlar={ALET_SUTUNLARI} satirlar={i.aletler} satirAnahtari={(a) => a.alet} bosMesaj="Hiçbir balona ölçü aleti yazılmamış." />
-      {i.aletsiz.length > 0 && <p className="km-ppap-not">Aleti yazılmamış balon: {String(i.aletsiz.length)} ({i.aletsiz.join(', ')})</p>}
+      {i.aletsiz.length > 0 && <p className="km-ppap-not">Aleti yazılmamış: {String(i.aletsiz.length)} balon (no {i.aletsiz.join(', ')})</p>}
       <h4 className="km-ppap-alt-baslik">Bağlama aparatı</h4>
-      <p className="km-ppap-not">{i.baglama === null ? 'Proses bağlama bilgisi yok.' : (i.baglama.ozet ?? i.baglama.durum)}</p>
+      <p className="km-ppap-not">{i.baglama === null ? 'Proses bağlama bilgisi yok.' : baglamaMetni(i.baglama)}</p>
     </>
   );
 }

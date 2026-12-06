@@ -205,9 +205,56 @@ describe('PPAP dosyaları', () => {
     fireEvent.click(within(nav).getByText('ORN- öğe 16'));
     const alet = await screen.findByRole('table', { name: 'Ölçü aletleri' });
     expect(satir(alet)).toEqual([['ORN- kumpas', '2', '2, 3']]);
-    expect(screen.getByText('Aleti yazılmamış balon: 1 (1)')).toBeTruthy();
+    expect(screen.getByText('Aleti yazılmamış: 1 balon (no 1)')).toBeTruthy();
     expect(screen.getByText('Proses bağlama bilgisi yok.')).toBeTruthy();
     expect(icerikIstekleri).toEqual([1, 5, 6, 16]);
+  });
+
+  test('4206 D2a 16 bağlama özeti yoksa durum etiketi yazılır (ham kod değil)', async () => {
+    const eski = ICERIK[16];
+    ICERIK[16] = { tur: 'aparat', aletler: [], aletsiz: [1], balonSayisi: 1, baglama: { durum: 'bilinmiyor', ozet: null } };
+    try {
+      ac(OKUYAN);
+      const nav = await klasoruAc();
+      fireEvent.click(within(nav).getByText('ORN- öğe 16'));
+      expect(await screen.findByText('Bilinmiyor (okunamadı)')).toBeTruthy();
+      expect(screen.queryByText('bilinmiyor')).toBeNull();
+    } finally {
+      ICERIK[16] = eski!;
+    }
+  });
+
+  test('4206 D2a boş ve bağlı değil yolları: proses bağlı değil, yürürlükte rota yok, PFMEA bağlı değil, PFMEA yok, yayındaki PFMEA revizyonu, balonsuz resim', async () => {
+    const eski = { 5: ICERIK[5], 6: ICERIK[6], 16: ICERIK[16] };
+    const tur = async (icerik: Record<5 | 6 | 16, PpapIcerik>, beklenen: Record<5 | 6 | 16, string>) => {
+      Object.assign(ICERIK, icerik);
+      ac(OKUYAN);
+      const nav = await klasoruAc();
+      for (const n of [5, 6, 16] as const) {
+        fireEvent.click(within(nav).getByText(`ORN- öğe ${String(n)}`));
+        expect(await screen.findByText(beklenen[n])).toBeTruthy();
+      }
+      cleanup(); vi.unstubAllGlobals();
+    };
+    try {
+      await tur({
+        5: { tur: 'akis', bagli: false, rotaRevizyonu: null, adimlar: [] },
+        6: { tur: 'pfmea', bagli: false, pfmea: null },
+        16: { tur: 'aparat', aletler: [], aletsiz: [], balonSayisi: 0, baglama: null },
+      }, { 5: 'Proses bağlı değil; rota okunamıyor.', 6: 'PFMEA bağlı değil; zincirler okunamıyor.', 16: 'Bu resimde balon yok.' });
+      await tur({
+        5: { tur: 'akis', bagli: true, rotaRevizyonu: null, adimlar: [] },
+        6: { tur: 'pfmea', bagli: true, pfmea: null },
+        16: eski[16]!,
+      }, { 5: 'Yürürlükte rota yok.', 6: "Bu parçanın PFMEA'sı yok.", 16: 'Proses bağlama bilgisi yok.' });
+      await tur({
+        5: eski[5]!,
+        6: { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: 2, zincirler: [] } },
+        16: eski[16]!,
+      }, { 5: 'Rota Rev B · 2 operasyon', 6: 'Yayında Rev 2 · 0 zincir', 16: 'Proses bağlama bilgisi yok.' });
+    } finally {
+      Object.assign(ICERIK, eski);
+    }
   });
 
   test('4206 D1b 7 yayınlar (pakete girecek, daha yeni yayın uyarısı, Pakete al sürümle yazar); 9 numune seçimi ve seçilenin ölçümleri (uygunsuz işaretli); 11 Cp/Cpk/Ppk ve durum', async () => {

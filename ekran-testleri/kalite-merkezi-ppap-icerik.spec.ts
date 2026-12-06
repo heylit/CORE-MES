@@ -232,7 +232,7 @@ test('PPAP 5, 6, 16: rota adımları, PFMEA zincirleri ve ölçü aletleri tablo
   await sec('Kontrol aparatları');
   const alet = page.getByRole('table', { name: 'Ölçü aletleri' });
   await expect(alet.getByText('ORN- mikrometre 0-25')).toBeVisible();
-  await expect(page.getByText('Aleti yazılmamış balon: 1 (2)')).toBeVisible();
+  await expect(page.getByText('Aleti yazılmamış: 1 balon (no 2)')).toBeVisible();
   await expect(page.getByText('ORN- 2 bağlama aparatı tanımlı')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma (aparat)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-aparat.png'), fullPage: true });
