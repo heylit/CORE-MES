@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KokpitEmri } from './kurallar.ts';
-import { ETIKET_HARF, ETIKET_PAYI, KUME_BOSLUK, KUME_DAR, YOGUN_SATIR, etiketEni, kumele, kumeYazisi, okunurGenislik, satirBoyuCoz, etiketYeri, bitenAdim, emirAraligi, gecKumele, gunCizelgesi, hucreAdi, hucreOzeti, hucreKipi, acikDilimler, acikYazisi, saatMetni, tarihMetni, tezgahGunleri, pencereAdimi, pencereDegeri, gecOzeti, pencereSonu, pencereYazisi, seritOzeti, gunlukDoluluk, inisGorunumu, pencereBasi, pencereOlcegi, seritSaati, seritX, kademe, siparisCubukYazisi, siparisGruplari, siparisOzeti, gorunenSatirSayisi, okKumesi, ufkaSigmayanSayisi, ufkaSigmaz, ufukCizgisi, ufukYazisi } from './yogunluk.ts';
+import { ETIKET_HARF, ETIKET_PAYI, KUME_BOSLUK, TERMIN_PAYI, etiketAlani, KUME_DAR, YOGUN_SATIR, etiketEni, kumele, kumeYazisi, okunurGenislik, satirBoyuCoz, etiketYeri, bitenAdim, emirAraligi, gecKumele, gunCizelgesi, hucreAdi, hucreOzeti, hucreKipi, acikDilimler, acikYazisi, saatMetni, tarihMetni, tezgahGunleri, pencereAdimi, pencereDegeri, gecOzeti, pencereSonu, pencereYazisi, seritOzeti, gunlukDoluluk, inisGorunumu, pencereBasi, pencereOlcegi, seritSaati, seritX, kademe, siparisCubukYazisi, siparisGruplari, siparisOzeti, gorunenSatirSayisi, okKumesi, ufkaSigmayanSayisi, ufkaSigmaz, ufukCizgisi, ufukYazisi } from './yogunluk.ts';
 
 // Uydurma örnek (ORN-). Saatler planın saat ekseninde.
 const zaman = (t: number): string => `${String(Math.floor(t / 24) + 1).padStart(2, '0')}.12.2026 ${String(t % 24).padStart(2, '0')}:00`;
@@ -30,11 +30,23 @@ describe('yoğunluk T5: çubuk yazısı', () => {
     expect(tam).toBe(11 * ETIKET_HARF + ETIKET_PAYI);
     expect(etiketEni('')).toBe(0);
   });
-  it('sığarsa içinde', () => { expect(etiketYeri(tam, 0, 'A12', 'ORN-Mil')).toBe('ic'); });
-  it('sığmazsa sağda yer varsa dışında', () => { expect(etiketYeri(tam - 1, tam, 'A12', 'ORN-Mil')).toBe('dis'); });
-  it('dışarıda da yer yoksa yalnız kod (kod sığarsa)', () => { expect(etiketYeri(etiketEni('A12'), tam - 1, 'A12', 'ORN-Mil')).toBe('kod'); });
-  it('kod da sığmazsa yazısız; yazı kesilmez', () => { expect(etiketYeri(etiketEni('A12') - 1, 0, 'A12', 'ORN-Mil')).toBe('yok'); });
-  it('ek yazı yoksa yalnız kod ölçülür', () => { expect(etiketYeri(etiketEni('A12'), 0, 'A12', '')).toBe('ic'); });
+  it('sığarsa içinde', () => { expect(etiketYeri(tam, 'A12', 'ORN-Mil')).toBe('ic'); });
+  it('sığmazsa yalnız kod; dışarı yazılmaz', () => { expect(etiketYeri(tam - 1, 'A12', 'ORN-Mil')).toBe('kod'); });
+  it('kod da sığmazsa kodun başı (üç harf sığarsa)', () => { expect(etiketYeri(etiketEni('A123') - 1, 'A123', 'ORN-Mil')).toBe('bas'); expect(etiketYeri(etiketEni('…12-038'.slice(0, 3)), '…12-038', '')).toBe('bas'); });
+  it('üç harf de sığmazsa yazısız', () => { expect(etiketYeri(etiketEni('A1'), 'A123', '')).toBe('yok'); expect(etiketYeri(100, '', 'ORN-Mil-uzun-ad-cok-uzun')).toBe('yok'); });
+  it('ek yazı yoksa yalnız kod ölçülür', () => { expect(etiketYeri(etiketEni('A12'), 'A12', '')).toBe('ic'); });
+  it('alan: sağdaki iş üstüne binerse yalnız görünen kısım; termin yoksa ya da dışındaysa bütün çubuk', () => {
+    expect(etiketAlani(100, 20, null, 'A12')).toEqual({ sol: 0, en: 100 });
+    expect(etiketAlani(100, -30, null, 'A12')).toEqual({ sol: 0, en: 70 });
+    expect(etiketAlani(100, 0, 120, 'A12')).toEqual({ sol: 0, en: 100 });
+    expect(etiketAlani(100, 0, -5, 'A12')).toEqual({ sol: 0, en: 100 });
+  });
+  it('alan: termin çubuğu keserse kod solda sığıyorsa sol, sığmıyor ve sağ genişse sağ (yazı çizgiye binmez)', () => {
+    const kod = etiketEni('A12');
+    expect(etiketAlani(200, 0, kod + TERMIN_PAYI, 'A12')).toEqual({ sol: 0, en: kod });
+    expect(etiketAlani(200, 0, 20, 'A12')).toEqual({ sol: 20 + TERMIN_PAYI, en: 200 - 20 - TERMIN_PAYI });
+    expect(etiketAlani(40, 0, 25, 'A12')).toEqual({ sol: 0, en: 25 - TERMIN_PAYI });
+  });
 });
 
 describe('yoğunluk T6: oklar', () => {
