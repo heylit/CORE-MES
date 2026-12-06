@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canlidanAyri, dunBuSaat, dunleFarki, dunleGruplari, enGec, girdiAni, hayaletYerleri, hazirAnEtiketi, hazirAnlar, kaymaMetni, yerelGirdi } from './dunle.ts';
+import { canlidanAyri, dunBuSaat, dunleFarki, dunleGruplari, enGec, girdiAni, hayaletKisaAdi, hayaletYerleri, hazirAnEtiketi, hazirAnlar, kaymaMetni, yerelGirdi } from './dunle.ts';
 import type { KokpitIsi, KokpitModeli } from './kurallar.ts';
 
 // 4236 K4: seçim kutusu ile sunucu anı arasındaki çeviri tesis saatiyledir (Europe/Istanbul, UTC+3); an sabit verilir.
@@ -105,5 +105,13 @@ describe('dünle karşılaştır farkı', () => {
     expect(hazirAnEtiketi('dunAksam', Date.parse('2026-12-06T14:00:00Z'))).toBe('Dün akşam 17:00');
     expect(hazirAnlar(simdi, [], null)).toEqual({});
     expect(hazirAnlar(Date.parse('2026-12-07T03:00:00Z'), v, null).buSabah).toBeUndefined();
+  });
+
+  it('hayaletin kısa yazısı seçilen ana göre; elle seçilen anda tesis saatiyle tarih', () => {
+    const ms = Date.parse('2026-12-06T19:30:00Z');
+    expect(hayaletKisaAdi('dunAksam', ms)).toBe('dünkü yer');
+    expect(hayaletKisaAdi('buSabah', ms)).toBe('sabahki yer');
+    expect(hayaletKisaAdi('sonCanli', ms)).toBe('önceki yer');
+    expect(hayaletKisaAdi('sec', ms)).toBe('06.12 22:30 yeri');
   });
 });

@@ -192,6 +192,14 @@ export function hazirAnEtiketi(x: Exclude<HazirAn, 'sec'>, ms: number): string {
   const saat = tesisSaati(ms).slice(11);
   return x === 'dunAksam' && saat === '00:00' ? `Dün gece ${saat}` : `${HAZIR_AN_ADI[x]} ${saat}`;
 }
+// D4: tahtadaki hayaletin kısa yazısı seçilen ana göre (Arayüz D4 1): "dünkü yer", "sabahki yer", "önceki yer"; elle seçilen anda tarih.
+export function hayaletKisaAdi(x: HazirAn, ms: number): string {
+  if (x === 'dunAksam') return 'dünkü yer';
+  if (x === 'buSabah') return 'sabahki yer';
+  if (x === 'sonCanli') return 'önceki yer';
+  const t = tesisSaati(ms);
+  return `${t.slice(8, 10)}.${t.slice(5, 7)} ${t.slice(11, 16)} yeri`;
+}
 const dk = (s: string): number | null => { const m = /^(\d{1,2}):(\d{2})$/.exec(s); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 // Dün akşam: dünün en geç biten vardiyasının sonu (gece yarısını aşan vardiyada gece yarısı). Bu sabah: bugünün en erken vardiya başı (şimdiden
 // sonraysa yok). Son canlıya almadan önce: bilinen son canlıya almanın bir dakika öncesi. Takvim yoksa dün akşam ve bu sabah yoktur

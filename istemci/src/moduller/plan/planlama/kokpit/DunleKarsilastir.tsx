@@ -8,7 +8,7 @@ import { vardiyalar } from '../ic/veri/kurallar.ts';
 import { saatOku } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import {
-  dunBuSaat, dunleFarki, dunleGruplari, enGec, girdiAni, HAZIR_AN_ADI, hazirAnEtiketi, hazirAnlar, hayaletYerleri, kaymaMetni, saatFarki, yerelGirdi,
+  dunBuSaat, dunleFarki, dunleGruplari, enGec, girdiAni, HAZIR_AN_ADI, hazirAnEtiketi, hazirAnlar, hayaletKisaAdi, hayaletYerleri, kaymaMetni, saatFarki, yerelGirdi,
   type DunleGrubu, type DunleIsi, type DunleSatiri, type DunleYeri, type HazirAn,
 } from './dunle.ts';
 import type { KokpitModeli } from './kurallar.ts';
@@ -29,7 +29,7 @@ function tahtadaGoster(isId: string): void {
 }
 
 // D4: tahtadaki eski yer hayaletleri (seçilen andaki onaylı yerler) ve başlıkları.
-export interface DunleHayaleti { yer: Record<string, DunleYeri>; ad: string }
+export interface DunleHayaleti { yer: Record<string, DunleYeri>; ad: string; kisa: string }
 
 export interface DunleOzellikleri {
   kapat: () => void;
@@ -69,9 +69,9 @@ export function DunleKarsilastir({ kapat, hayaletKoy, c, m, goster }: DunleOzell
     if (!hayaletKoy) return undefined;
     if (okuma.tur !== 'tamam' || !okuma.cevap.kayitVar) { hayaletKoy(null); return undefined; }
     const f = dunleFarki(okuma.cevap, m, (iso) => saatOku(c.D, tesisSaati(Date.parse(iso))));
-    hayaletKoy({ yer: hayaletYerleri(f), ad: `${tarihSaatMetni(okuma.cevap.an)} itibarıyla onaylı yeri` });
+    hayaletKoy({ yer: hayaletYerleri(f), ad: `${tarihSaatMetni(okuma.cevap.an)} itibarıyla onaylı yeri`, kisa: hayaletKisaAdi(secim, Date.parse(okuma.cevap.an)) });
     return () => { hayaletKoy(null); };
-  }, [hayaletKoy, okuma, m, c.D]);
+  }, [hayaletKoy, okuma, m, c.D, secim]);
   const secenekler = (['dunAksam', 'buSabah', 'sonCanli'] as const).filter((x) => hazir[x] !== undefined);
   return (
     <section className="tc-pyq-dunle" aria-label="Dünle karşılaştır" data-dunle="">

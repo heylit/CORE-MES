@@ -946,7 +946,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // 4236 K4 D4: güncelleme ve bölme önizlemesi yokken "Dünle karşılaştır"ın seçilen andaki onaylı yerleri hayalettir.
   const dunHayalet = bolOn === null && eskiYer === null && dunAcik ? dunEski : null;
   const eskiYerGoster = bolOn === null ? eskiYer ?? dunHayalet?.yer ?? null : bolOn.kayanEski;
-  const gelenOz = tur ? {} : { gelen, gelenBas, eskiYer: eskiYerGoster, eskiYerAdi: dunHayalet?.ad ?? null, bolOnizleme: bolOn }, gelenListe = tur ? {} : { gelen, eskiYer: eskiYerGoster, eskiYerAdi: dunHayalet?.ad ?? null };
+  const gelenOz = tur ? {} : { gelen, gelenBas, eskiYer: eskiYerGoster, eskiYerAdi: dunHayalet?.ad ?? null, eskiYerKisa: dunHayalet?.kisa ?? null, bolOnizleme: bolOn }, gelenListe = tur ? {} : { gelen, eskiYer: eskiYerGoster, eskiYerAdi: dunHayalet?.ad ?? null, eskiYerKisa: dunHayalet?.kisa ?? null };
   // Okların açıklaması tahtada ok olabilecekken görünür: seçili iş (Seçili iş) ya da seçili sipariş veya iş (Seçili sipariş).
   // T6: kalabalık tahtada "Oklar: seçili sipariş" yalnız seçili emri çizer; menü açıklaması bunu söyler (klasik tahta: Tezgâh ya da Sipariş gözü).
   const okYogun = gorunenSatirSayisi(goz === 'T' ? 'T' : 'S', m.tezgahlar.length, emirSirali, null) > YOGUN_SATIR;
