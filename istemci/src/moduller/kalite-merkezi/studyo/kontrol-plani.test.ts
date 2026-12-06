@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, hataOzeti, kontrolTaslagiHatali, prosesHatalari,
-  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, balonSiddetleri, siddetUyarisi, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, type PlanSatiri,
+  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, balonSiddetleri, siddetUyarisi, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, aralikSec, topluYaz, type PlanSatiri,
 } from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
@@ -292,5 +292,31 @@ describe('4207-7a: Excel\'den panoyla yapıştırma', () => {
 describe('4207-7a boş hücre', () => {
   it('yapıştırılan boş hücre alanı değiştirmez (başlıksız satırda olmayan sütunlar boş gelir)', () => {
     expect(yapistirilanBalon({ no: '2', tanim: '', alt: '5', nominal: '  ' }, 0).alanlar).toEqual({ alt: '5' });
+  });
+});
+
+describe('4207-7b: çoklu seçim ve toplu doldurma', () => {
+  it('Shiftsiz tek satır açılıp kapanır; Shift ile son seçilenle arası son seçilenin durumunu alır (görünen sırayla)', () => {
+    const sira = [3, 1, 4, 2, 5];
+    let s = aralikSec(sira, new Set(), null, 1, false);
+    expect([...s]).toEqual([1]);
+    s = aralikSec(sira, s, 1, 5, true);
+    expect([...s].sort()).toEqual([1, 2, 4, 5]);
+    s = aralikSec(sira, s, 5, 4, false);
+    expect([...s].sort()).toEqual([1, 2, 5]);
+    // Son seçilen (4) kapalıyken Shift aralığı (4 ile 1 arası: 1, 4) kapatır; aralık dışı (2, 5) kalır.
+    s = aralikSec(sira, s, 4, 1, true);
+    expect([...s].sort()).toEqual([2, 5]);
+    // Son seçilen listede yoksa Shift tek satır gibi davranır.
+    expect([...aralikSec(sira, new Set([3]), 99, 2, true)].sort()).toEqual([2, 3]);
+  });
+  it('seçilenlere tek alan yazılır; tepki ayrı alana; resimde olmayan numara atlanır; öteki alanlar ve balonlar değişmez', () => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const t = kontrolTaslagiKur(resim({ balonlar: [balon(1, { ayrinti, siklik: 'Her parça' }), balon(2, { ayrinti }), balon(3, { ayrinti })] }));
+    const u = topluYaz(t, [1, 3, 9], 'alet', 'Mikrometre');
+    expect([u.balonlar[1]?.alet, u.balonlar[2]?.alet, u.balonlar[3]?.alet, u.balonlar[1]?.siklik]).toEqual(['Mikrometre', '', 'Mikrometre', 'Her parça']);
+    expect(Object.keys(u.balonlar)).toEqual(['1', '2', '3']);
+    const v = topluYaz(t, [2], 'tepki', 'ORN- ayır');
+    expect([v.tepkiler[2], v.balonlar[2]]).toEqual(['ORN- ayır', t.balonlar[2]]);
   });
 });

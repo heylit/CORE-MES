@@ -317,6 +317,74 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(screen.queryByRole('dialog', { name: "Excel'den yapıştır" })).toBeNull();
   });
 
+  it('4207-7b seçilen balonlara toplu yazılır (Shift ile aralık); seçim yokken çubuk yok; Kaydet bütün balonları gönderir', async () => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const r = resim({ balonlar: [balon(1, 1, { sinif: 'CC', alet: 'ORN- kumpas', tepkiPlani: TEPKI, ayrinti }), balon(2, 2, { ayrinti }), balon(3, 3, { ayrinti })] });
+    const sira: { uc: string; govde: unknown }[] = [];
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem, yol, govde) => {
+      if (yontem !== 'POST') return null;
+      sira.push({ uc: yol.split('/').pop() ?? '', govde });
+      if (yol.endsWith('/balonlar')) return new Response(JSON.stringify({ resim: { ...r, surum: 4 } }), { status: 200 });
+      return null;
+    } });
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    expect(within(p).queryByRole('group', { name: 'Seçilenlere yaz' })).toBeNull();
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 1 seç' }));
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 3 seç' }), { shiftKey: true });
+    const cubuk = within(p).getByRole('group', { name: 'Seçilenlere yaz' });
+    expect(within(cubuk).getByText('3 satır seçili')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 2 seç' }));
+    expect(within(cubuk).getByText('2 satır seçili')).toBeTruthy();
+    fireEvent.change(within(cubuk).getByLabelText('Sütun'), { target: { value: 'alet' } });
+    fireEvent.change(within(cubuk).getByLabelText('Değer'), { target: { value: 'Mikrometre' } });
+    fireEvent.click(within(cubuk).getByRole('button', { name: 'Seçilenlere yaz' }));
+    expect(await within(p).findByText('2 balonda Ölçüm ekipmanı yazıldı: Mikrometre. Kaydet ile yazılır.')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(sira.map((x) => x.uc)).toEqual(['balonlar']); });
+    expect((sira[0]?.govde as { balonlar: { no: number; alet: string | null }[] }).balonlar.map((b) => [b.no, b.alet])).toEqual([[1, 'Mikrometre'], [2, null], [3, 'Mikrometre']]);
+  });
+
+  it('4207-7b Hepsini seç / Seçimi kaldır yer değiştirir; çubuktaki Seçimi kaldır seçimi boşaltır; sınıf ve op sütunları toplu yazılmaz', async () => {
+    kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    const kutular = () => within(p).getAllByRole('checkbox', { name: /^Balon \d+ seç$/ }).map((k) => (k as HTMLInputElement).checked);
+    fireEvent.click(within(p).getByRole('button', { name: 'Hepsini seç' }));
+    expect(kutular().every(Boolean)).toBe(true);
+    const cubuk = within(p).getByRole('group', { name: 'Seçilenlere yaz' });
+    expect(within(cubuk).getByText(`${String(kutular().length)} satır seçili`)).toBeTruthy();
+    // Kilitli sütunlar (Balon, Sınıf, Oluşturan op, Kontrol eden op) Karakteristik matrisi ve Gruplar'da değişir; toplu listede yok.
+    const sutunlar = [...(within(cubuk).getByLabelText('Sütun') as HTMLSelectElement).options].map((o) => o.textContent);
+    for (const kilitli of ['Balon', 'Sınıf', 'Oluşturan op', 'Kontrol eden op']) expect(sutunlar).not.toContain(kilitli);
+    expect(sutunlar).toContain('Ölçüm ekipmanı');
+    // Hepsi seçiliyken araç düğmesi seçimi kaldırır.
+    const arac = within(p).getByRole('group', { name: 'Tablo işlemleri' });
+    fireEvent.click(within(arac).getByRole('button', { name: 'Seçimi kaldır' }));
+    expect(kutular().some(Boolean)).toBe(false);
+    expect(within(arac).getByRole('button', { name: 'Hepsini seç' })).toBeTruthy();
+    expect(within(p).queryByRole('group', { name: 'Seçilenlere yaz' })).toBeNull();
+    // Çubuktaki Seçimi kaldır da boşaltır.
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 2 seç' }));
+    fireEvent.click(within(within(p).getByRole('group', { name: 'Seçilenlere yaz' })).getByRole('button', { name: 'Seçimi kaldır' }));
+    expect(kutular().some(Boolean)).toBe(false);
+    expect(within(p).queryByRole('group', { name: 'Seçilenlere yaz' })).toBeNull();
+  });
+
+  it('4207-7b kayıt sürerken satır kutusu, Hepsini seç ve Seçilenlere yaz kapalı', async () => {
+    const r = resim();
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem) => (yontem === 'POST' ? new Response(new ReadableStream({ start() { /* açık kalır */ } }), { status: 200, headers: { 'content-type': 'application/json' } }) : null) });
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 1 seç' }));
+    hucreYaz(p, 'Balon 2 Tanım', 'ORN- değişti');
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect((within(p).getByRole('checkbox', { name: 'Balon 2 seç' }) as HTMLInputElement).disabled).toBe(true); });
+    expect((within(p).getByRole('button', { name: 'Hepsini seç' }) as HTMLButtonElement).disabled).toBe(true);
+    const cubuk = within(p).getByRole('group', { name: 'Seçilenlere yaz' });
+    expect((within(cubuk).getByRole('button', { name: 'Seçilenlere yaz' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('eski revizyonda düzenleme yok', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ eski: true })));
     const p = await ac();
