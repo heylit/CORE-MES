@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { useEmirKisa } from '../ortak/emir-no.ts';
+import { KisaNo } from './KisaNo.tsx';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { BASLIK_ADI, GELEN_SIMGESI, gelenSirasi, type Degisiklik, type Gelenler } from './degisiklikler.ts';
 import type { CanliYer } from './Tahta.tsx';
@@ -76,7 +77,7 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
         {simge(l)}
         <span className="tc-pyq-kart">
           <span className="tc-pyq-kart-ust">
-            <b title={e.no}>{emirKuyrugu(e.no)}</b>
+            <b title={e.no}><KisaNo no={e.no} /></b>
             <span className="tc-pyq-kart-sag"><FarkRozeti f={farkOlustur(e)} kisa />{(() => { const i = ilerleme(e, m.isler); return i ? <Halka i={i} kucuk /> : null; })()}</span>
           </span>
           <span className="tc-pyq-kart-alt">

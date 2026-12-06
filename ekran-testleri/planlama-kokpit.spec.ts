@@ -3300,12 +3300,13 @@ test('Kokpit 3618: Emir sütunu uzun emir numarasını taşır, yer yoksa ortada
   };
   let bolum = await ac2();
   if (g === 'g360') { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); return; }
-  // Numara metni: parçalardan biri gizli ya da ilk parça kendi eninden dar gösteriliyorsa kısalmıştır; son parça ("26-11-030") kutunun içinde
-  // görünmelidir.
+  // Numara metni (4233 D1 KisaNo): ön ek ya da ara parça kendi eninden dar gösteriliyorsa kısalmıştır; kuyruk (ayırt eden kısaltma, burada
+  // "11-030") ön ekten sonra gelir, tutulan parçaları (ilk ve son) kutunun içinde kesilmeden görünmelidir.
   const olc = (id: string) => bolum.locator(`button[data-agac="${id}"] b.tc-pyq-emir-no`).evaluate((b) => {
-    const p = [...b.children] as HTMLElement[], son = p[p.length - 1], ilk = p[0];
-    const gizli = p.some((x) => getComputedStyle(x).display === 'none');
-    return { metin: b.textContent ?? '', kisaldi: gizli || (ilk !== undefined && ilk.scrollWidth > ilk.clientWidth + 1), kuyrukGorunur: son !== undefined && son.getBoundingClientRect().right <= b.getBoundingClientRect().right + 1 && son.getBoundingClientRect().width > 0, sonYazi: son?.textContent ?? '' };
+    const p = [...b.querySelectorAll<HTMLElement>('.tc-kno > span')], tut = p.filter((x) => x.dataset['kno'] === 'tut'), r = b.getBoundingClientRect();
+    const kisaldi = p.some((x) => x.dataset['kno'] !== 'tut' && (getComputedStyle(x).display === 'none' || x.scrollWidth > x.clientWidth + 1));
+    const kuyrukGorunur = tut.length > 0 && tut.every((x) => { const q = x.getBoundingClientRect(); return q.width > 0 && q.left >= r.left - 1 && q.right <= r.right + 1 && x.scrollWidth <= x.clientWidth + 1; });
+    return { metin: b.textContent ?? '', kisaldi, kuyrukGorunur, sonYazi: p.filter((x) => x.dataset['kno'] !== 'bas').map((x) => x.textContent ?? '').join('') };
   });
   // Emir sütunu açılınca yanındaki sütunlar Gantt'ın ya da ayracın altına girmemeli: her hücre bölme satırının sağ kenarında biter (kırpılmaz),
   // ortasındaki nokta hücrenin kendisine aittir (başka öğe örtmüyor) ve tarih ile süre yazısı kesik değildir (adım satırlarının Durum ve Süre yazısı da ölçülür, 3660: sütun o kadar açılır, bölme de en dar sütun toplamının altına inmez). Emir satırında ve açılan emrin adım satırlarında ölçülür.
@@ -3320,7 +3321,7 @@ test('Kokpit 3618: Emir sütunu uzun emir numarasını taşır, yer yoksa ortada
       const o = await olc(id);
       expect(o.metin).toBe(NO[id]);
       expect(o.kuyrukGorunur, `${id} kuyruk`).toBe(true);
-      if (id !== 'S3') expect(o.sonYazi, `${id} son parça`).toBe(NO[id]!.split('-').slice(-3).join('-'));
+      if (id !== 'S3') expect(o.sonYazi, `${id} son parça`).toBe(NO[id]!.split('-').slice(-2).join('-'));
       if (tamNo && id !== 'S2') expect(o.kisaldi, `${id} kısaldı`).toBe(false);
     }
     await bolum.locator('button[data-agac="S1"]').click();
@@ -3979,6 +3980,67 @@ test('Kokpit 4233 D1: gecikme kuyruğu ve rozeti; tek kısaltma; çubuk yazısı
     return gorunur && getComputedStyle(b).display === 'none';
   });
   expect(bas).toBe(true);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('2-ay');
+  expect(ag.hatalar).toEqual([]);
+});
+
+// 4233 D1 (Arayüz tur 3): büyük yazıda (%130) da emir no ayırt eden parçalarını kaybetmez. S1 ve S4 kısaltmada çakışır ("…00002-26-10-031",
+// "…00007-26-10-031"): tabloda, Ay çubuğunda ve telefon kartında ilk ve son parça ("00002-", "031") tam görünür; yer yoksa ortadaki parçalar
+// ve ön ek "…" ile kısalır. Emir numaraları uydurmadır (ORN-).
+test('Kokpit 4233 D1 b: büyük yazıda emir no ayırt eden parçaları korur; tablo, Ay çubuğu, telefon kartı; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  await taslakSunucusu(page);
+  const no = (i: number) => (i === 4 ? 'MM-ORN-00007-26-10-031' : `MM-ORN-00002-26-10-03${String(i)}`);
+  await page.route('**/api/plan/planlama-kaynagi', (r) => json(r, kaynakCevabi({ emirler: { orders: [1, 2, 3, 4].map((i) => ({ id: `S${String(i)}`, no: no(i) })) } })));
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  await yazi130(page);
+  const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/4233-d1b-${ad}-${bilgi.project.name}.png` }); };
+  // Kutudaki her kısaltmanın tutulan parçaları kutunun içinde tam görünür; dönen değer görünen tutulan parçaların yazısıdır.
+  const tutulan = (kap: Locator, sec: string) => kap.evaluate((k, s) => [...k.querySelectorAll<HTMLElement>(s)].filter((b) => getComputedStyle(b).display !== 'none' && b.getBoundingClientRect().width > 0).map((b) => {
+    const r = b.getBoundingClientRect();
+    return [...b.querySelectorAll<HTMLElement>('[data-kno="tut"]')].map((t) => { const q = t.getBoundingClientRect(); return q.left >= r.left - 0.5 && q.right <= r.right + 0.5 && t.scrollWidth <= t.clientWidth + 1 ? t.textContent : `KESIK:${t.textContent ?? ''}`; }).join('');
+  }), sec);
+  const bolum = kokpit.getByRole('region', { name: 'Emirler' });
+  if (bilgi.project.name === 'g360') {
+    const kart = (i: number) => bolum.locator(`li[data-liste-satir="S${String(i)}"] .tc-pyq-kart-ust > b`);
+    expect(await tutulan(kart(1).locator('xpath=..'), ':scope > b')).toEqual(['00002-031']);
+    expect(await tutulan(kart(4).locator('xpath=..'), ':scope > b')).toEqual(['00007-031']);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await cek('0-telefon');
+    expect(ag.hatalar).toEqual([]);
+    return;
+  }
+  const tahta = bolum.locator('.tc-pyq-tahta');
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
+  const hucre = (i: number) => tahta.locator(`.tc-pyq-satir[data-satir="S${String(i)}"] .tc-pyq-agac-ac`);
+  const s1 = await tutulan(hucre(1), 'b.tc-pyq-emir-no'), s4 = await tutulan(hucre(4), 'b.tc-pyq-emir-no');
+  expect(s1).toEqual(['00002-031']);
+  expect(s4).toEqual(['00007-031']);
+  // Sütun daha da daralınca önce ön ek, sonra ortadaki parça kısalır; ilk ve son parça kesilmez.
+  const dar = hucre(1).locator('b.tc-pyq-emir-no');
+  await dar.evaluate((b) => { b.style.maxWidth = '6em'; });
+  expect(await tutulan(hucre(1), 'b.tc-pyq-emir-no')).toEqual(['00002-031']);
+  expect(await dar.locator('[data-kno="orta"]').evaluate((o) => o.scrollWidth > o.clientWidth + 1)).toBe(true);
+  await dar.evaluate((b) => { b.style.maxWidth = ''; });
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('1-tablo');
+  // Ay: sol tablodaki sipariş satırı ve tam yazılı ya da yalnız kodlu çubuklarda tutulan parçalar kesilmez.
+  const k = await tahta.boundingBox();
+  if (!k) throw new Error('tahta yok');
+  await page.mouse.move(k.x + k.width * 0.7, k.y + 60);
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 8 && (await tahta.getAttribute('data-olcek')) !== 'A'; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(150); }
+  await page.keyboard.up('Control');
+  await expect(tahta).toHaveAttribute('data-olcek', 'A');
+  const ay = await tutulan(tahta, '.tc-pyq-bas b:has(> .tc-kno), .tc-pyq-is[data-kademe]:is([data-etiket="ic"], [data-etiket="kod"]) > b');
+  expect(ay).toContain('00002-031');
+  expect(ay).toContain('00007-031');
+  for (const x of ay) expect(x).not.toContain('KESIK');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await cek('2-ay');
   expect(ag.hatalar).toEqual([]);

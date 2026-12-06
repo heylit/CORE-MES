@@ -6,7 +6,8 @@ import { hizaCizgileri, hizaNoktalari, hizalaYakala, type HizaCizgisi, type Yaka
 import { bolunemezNedeni } from './ElleBol.tsx';
 import { AdimPanosu } from './AdimPanosu.tsx';
 import { tahminCumlesi, tasimaTahmini, type AdimSayimi } from './pano.ts';
-import { emirNoParcalari, useEmirKisa } from '../ortak/emir-no.ts';
+import { useEmirKisa } from '../ortak/emir-no.ts';
+import { KisaNo } from './KisaNo.tsx';
 import { gecikmeKuyrugu } from './gecikme-kuyrugu.ts';
 import './gantt-d1.css';
 import type { Derleme } from '../motor/kurallar.ts';
@@ -198,11 +199,9 @@ const BOS_KUME: ReadonlySet<string> = new Set();
 // işler ve emir numaraları (3531).
 interface Etki { anahtar: string; gecerli: boolean; ileti: string | null; kayan: Record<string, number>; yeni: Record<string, { S: number; C: number }>; geciken: { isler: ReadonlySet<string>; emirler: readonly { no: string; termin: number }[] } }
 
-// Yer daralınca emir no kademeli kısalır (kokpit.css .tc-pyq-emir-no): önce ortak ön ek "…" ile, sonra sıra parçası gider; ayırt eden son
-// üç parça ("26-11-030") en sona kalır. Tam numara düğmenin ipucundadır.
+// Tablodaki emir no: yer varsa tam, daralınca ön ek, sonra ara parçalar gider; ayırt eden parçalar kalır (KisaNo). Tam no ipucundadır.
 function EmirNo({ no }: { no: string }): ReactNode {
-  const [bas, kuyruk] = emirNoParcalari(no), i = kuyruk.indexOf('-') + 1;
-  return <b className="tc-pyq-emir-no">{kuyruk === '' ? <span>{no}</span> : <><span>{bas}</span><span>{kuyruk.slice(0, i)}</span><span>{kuyruk.slice(i)}</span></>}</b>;
+  return <b className="tc-pyq-emir-no"><KisaNo no={no} tam /></b>;
 }
 export function Tahta(o: TahtaOzellikleri) {
   const emirKuyrugu = useEmirKisa();
@@ -1143,7 +1142,7 @@ export function Tahta(o: TahtaOzellikleri) {
       >
         {x.kilitli && <Simge ad="lock" boyut="k" />}
         {x.pay && <span className="tc-pyq-pay-simge" data-pay-simge="">{bolOn?.taslak.has(x.id) ? <MakasSimgesi /> : <Simge ad="layers" boyut="k" />}</span>}
-        <b>{kod}</b>
+        <b>{goz === 'T' ? <KisaNo no={e?.no ?? x.job} /> : kod}</b>
         <span>{ek}</span>
         {bolOn?.taslak.has(x.id) && <small className="tc-pyq-taslak-rozet" data-taslak-rozet="">taslak</small>}
         {(x.basladi || x.pay?.sayilan !== undefined) && <i className="tc-pyq-ilerleme" data-pay-ilerleme={x.pay?.sayilan !== undefined ? '' : undefined} ref={(el) => { el?.style.setProperty('--oran', String(Math.min(1, Math.max(0, x.pay?.sayilan !== undefined ? x.pay.sayilan / Math.max(1, x.pay.adet) : (m.simdi - S) / Math.max(0.01, C - S))))); }} />}
@@ -1181,7 +1180,7 @@ export function Tahta(o: TahtaOzellikleri) {
           ref={(el) => { yerYaz(el, x, w); el?.style.setProperty('--serit', '0'); etiketAlaniYaz(el, alan); }}
           onClick={() => { if (!tasinan) o.kademeIn?.(tur, id, aralik.S, aralik.C); }}
         >
-          <b>{kod}</b><span>{ek}</span>
+          <b><KisaNo no={g ? g.no : e?.no ?? r.kimlik} /></b><span>{ek}</span>
           {sayim && sayim.biten > 0 && <i className="tc-pyq-ilerleme" ref={(el) => { el?.style.setProperty('--oran', String(sayim.biten / sayim.toplam)); }} />}
         </button>
       </Fragment>
@@ -1192,8 +1191,8 @@ export function Tahta(o: TahtaOzellikleri) {
     if (!g || !oz) return null;
     switch (id) {
       case 'emir': return o.kademeIn && oz.aralik
-        ? <button type="button" className="tc-pyq-agac-ac" data-siparis={g.kok} aria-label={`Sipariş ${g.no}: emirlerine in`} title={`Sipariş ${g.no} · ${r.alt} · emirlerine iner`} onClick={() => { if (oz.aralik) o.kademeIn?.('siparis', g.kok, oz.aralik.S, oz.aralik.C); }}><Simge ad="zin" boyut="k" /><b>{emirKuyrugu(g.no)}</b></button>
-        : <b title={g.no}>{emirKuyrugu(g.no)}</b>;
+        ? <button type="button" className="tc-pyq-agac-ac" data-siparis={g.kok} aria-label={`Sipariş ${g.no}: emirlerine in`} title={`Sipariş ${g.no} · ${r.alt} · emirlerine iner`} onClick={() => { if (oz.aralik) o.kademeIn?.('siparis', g.kok, oz.aralik.S, oz.aralik.C); }}><Simge ad="zin" boyut="k" /><b><KisaNo no={g.no} /></b></button>
+        : <b title={g.no}><KisaNo no={g.no} /></b>;
       case 'urun': return <span title={r.alt}>{r.alt}</span>;
       case 'adet': { const t = g.emirler.reduce((a, e) => a + e.adet, 0); return <span className="tc-pyq-h-veri" title="Emirlerin toplam adedi">{t}</span>; }
       case 'termin': return g.termin === null ? <Bos ad="Termin yok" /> : <span className="tc-pyq-h-veri" title={`En erken termin ${zaman(g.termin)}`}>{tarihSaat(zaman, g.termin)}</span>;
