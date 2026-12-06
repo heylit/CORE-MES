@@ -203,6 +203,35 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(within(await ac()).queryByRole('button', { name: "Excel'den al" })).toBeNull();
   });
 
+  it('4207 dilim 6b: sıklığı boş sınıflı balon için taslak öneri şeridi; düğme yalnız boş sıklığı doldurur, yalnız balon planı Kaydet ile gider', async () => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const r = resim({ balonlar: [balon(1, 1, { sinif: 'CC', alet: 'ORN- kumpas', tepkiPlani: TEPKI, ayrinti }), balon(2, 2, { sinif: 'SC', siklik: 'Her 5', ayrinti }), balon(3, 3, { ayrinti })] });
+    const sira: { uc: string; govde: unknown }[] = [];
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem, yol, govde) => {
+      if (yontem !== 'POST') return null;
+      sira.push({ uc: yol.split('/').pop() ?? '', govde });
+      if (yol.endsWith('/balonlar')) return new Response(JSON.stringify({ resim: { ...r, surum: 4 } }), { status: 200 });
+      if (yol.endsWith('/kontrol-tablosu')) return new Response(JSON.stringify({ resim: { ...r, surum: 4, kontrolTablosuSurum: 6 } }), { status: 200 });
+      return null;
+    } });
+    const p = await ac();
+    expect(within(p).queryByRole('button', { name: 'Sınıfa göre sıklık öner' })).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    const serit = within(p).getByText(/1 sınıflı balonun sıklığı boş\. Taslak öneri tablosu/);
+    expect(serit.textContent).toContain('kalite rehberi gelince değişir');
+    fireEvent.click(within(p).getByRole('button', { name: 'Sınıfa göre sıklık öner' }));
+    expect(within(p).getAllByRole('button', { name: /^Balon 1 Sıklık: Her parça, değişti/ }).length).toBeGreaterThan(0);
+    expect(within(p).getAllByRole('button', { name: /^Balon 2 Sıklık: Her 5/ }).length).toBeGreaterThan(0);
+    expect(within(p).queryByRole('button', { name: 'Sınıfa göre sıklık öner' })).toBeNull();
+    // Doldurulan hücre ekran dışında kalabilir: ne yazıldığı durum satırında kalır.
+    expect(within(p).getAllByRole('status').some((x) => x.textContent === '1 balonun sıklığı dolduruldu: Balon 1 Her parça. Kaydet ile yazılır.')).toBe(true);
+    expect(sira).toHaveLength(0);
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(sira.map((x) => x.uc)).toEqual(['balonlar']); });
+    const g = (sira[0]?.govde as { balonlar: { no: number; siklik: string | null }[] }).balonlar.map((b) => [b.no, b.siklik]);
+    expect(g).toEqual([[1, 'Her parça'], [2, 'Her 5'], [3, null]]);
+  });
+
   it('eski revizyonda düzenleme yok', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ eski: true })));
     const p = await ac();
