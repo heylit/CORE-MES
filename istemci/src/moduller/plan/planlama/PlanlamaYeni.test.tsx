@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { MALIYET_ANAHTARLARI, ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
@@ -13,6 +13,13 @@ interface Madde { anahtar: string; baslik: string; islem: string; bolumler?: rea
 const TUM_MADDELER = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly Madde[] => g.maddeler);
 const kap = () => document.querySelector('[data-gorunum]');
 
+// Sekmeli sayfaların bölümleri aynı parçadan yüklenir (Siparişler ve Termin riski siparis/index'ten). Bir test bittiğinde parça hâlâ
+// yükleniyorsa sonraki testin aynı parçayı istemesi test koşucusunda (vitest modül yükleyicisi) yarım modül döndürebilir; tarayıcıda olmaz.
+// Parçalar testlerden önce bir kez yüklenir.
+beforeAll(async () => {
+  await Promise.all([import('./bolumlu-sayfalar.tsx'), import('./siparis/index.tsx'), import('./sevkiyat/index.tsx'), import('./malzeme/index.tsx'),
+    import('./maliyet/index.tsx'), import('./ufuk/index.tsx')]);
+}, 30000);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('PlanlamaYeni', () => {
