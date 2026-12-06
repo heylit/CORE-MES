@@ -212,8 +212,9 @@ export function kontrolEt(g: KontrolGirdisi): KontrolBulgusu[] {
 
   for (const k of g.komsular) {
     if (modulKosuldu(k.modul, g.testSatirlari, g.vtModuller)) continue;
+    // 4243: komşunun testi kapı değildir; PR'da CI ithal grafiğiyle etkilenen testleri koşar. Uyarı bakışa bilgi verir.
     if (muafMi(k.modul, g.komsuMuafSatirlari)) b.push({ duzey: 'uyari', etiket: 'komsu-test', mesaj: `${k.modul} testi koşulmadı, DEVIR.md'de gerekçesi var (${k.neden})` });
-    else kirmizi('komsu-test', `${k.modul} modülü değişen dosyayı ithal ediyor (${k.neden}); "npm run test:modul -- ${k.modul}" koşulup sonucu DEVIR.md'ye yazılmalı ya da "Komşu test gerekmez: ${k.modul} <neden>" satırı`);
+    else b.push({ duzey: 'uyari', etiket: 'komsu-test', mesaj: `${k.modul} modülü değişen dosyayı ithal ediyor (${k.neden}); testi PR'da CI'da koşar (yerelde: npm run test:modul -- ${k.modul})` });
   }
 
   if (g.yetkiKapilari.length && !g.yetkisizTestler.length) {

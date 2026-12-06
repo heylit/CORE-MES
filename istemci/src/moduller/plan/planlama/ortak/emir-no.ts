@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { createContext, useContext, useMemo } from 'react';
 
 // İş emri no (Reçete ve Rota kaydı orders[].no). Çalışmadaki sipariş kimliği emrin iç kimliğidir (girdi.betik); kullanıcı emri
 // numarasıyla tanır, ekranlar tam no gösterir (2693 a). Parça soneki (/2) korunur; numarası bilinmeyen kimlik olduğu gibi yazılır.
@@ -48,3 +48,30 @@ export function emirNoParcalari(no: string): [string, string] {
   const kuyruk = p.slice(-4).join('-');
   return [no.slice(0, no.length - kuyruk.length), kuyruk];
 }
+
+// Kokpit'in dar yerlerinde (çubuk, telefon listesi, Ay, sipariş satırı) emir ve sipariş no tek kısaltmayla yazılır: sondan iki parça
+// ("…12-038"). Numara dışarıdan gelir (Reçete ve Rota kaydı, sipariş); son sıranın ay ya da sipariş başına sıfırlanıp sıfırlanmadığı
+// bilinmez. Ekrandaki iki farklı numara aynı kısaltmaya düşerse ikisi de ayrılana kadar birer parça uzar ("…00002-26-12-038").
+export type EmirKisaltma = (no: string) => string;
+export function emirKisaltici(nolar: Iterable<string>): EmirKisaltma {
+  const parca = new Map<string, number>(), uzunluk = (n: string) => n.split('-').length;
+  let kalan = [...new Set(nolar)].filter((n) => uzunluk(n) > 2);
+  for (const n of kalan) parca.set(n, 2);
+  while (kalan.length > 0) {
+    const grup = new Map<string, string[]>();
+    for (const n of kalan) { const t = n.split('-').slice(-(parca.get(n) ?? 2)).join('-'); grup.set(t, [...(grup.get(t) ?? []), n]); }
+    kalan = [...grup.values()].filter((l) => l.length > 1).flat().filter((n) => {
+      const k = (parca.get(n) ?? 2) + 1;
+      parca.set(n, k);
+      return k < uzunluk(n);
+    });
+  }
+  return (no) => {
+    const k = parca.get(no);
+    if (k === undefined) return emirKuyrugu(no);
+    return k >= uzunluk(no) ? no : `…${no.split('-').slice(-k).join('-')}`;
+  };
+}
+const EmirKisaBaglami = createContext<EmirKisaltma>(emirKuyrugu);
+export const EmirKisaSaglayici = EmirKisaBaglami.Provider;
+export const useEmirKisa = (): EmirKisaltma => useContext(EmirKisaBaglami);
