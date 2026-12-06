@@ -3,11 +3,7 @@
 .tc-od-bas { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-3); align-items: center; }
 .tc-od-bas h1 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-xl); }
 .tc-od-bas h1 .tc-simge { color: var(--hazard-ink); }
-.tc-od-ara {
-  display: flex; align-items: center; gap: var(--b-2); margin-left: auto; min-height: var(--alan-boy); padding: 0 var(--b-3);
-  border: 1px solid var(--edge2); border-radius: var(--yari-1); background: var(--panel); color: var(--muted);
-}
-.tc-od-ara input { flex: 1; min-width: 0; border: 0; outline: none; background: none; color: var(--ink); font: inherit; }
+.tc-od-ara { margin-left: auto; }
 
 /* 4096 a: ağaç dar ve sabit genişlikte; dosya listesi kalan genişliği alır, geniş ekranda satır kipinde kalır. */
 .tc-od-izgara { display: grid; grid-template-columns: var(--acilir-encok) minmax(0, 1fr); gap: var(--b-3); align-items: start; }

@@ -1,0 +1,14 @@
+.tc-aramakutusu {
+  display: flex; align-items: center; gap: var(--b-2); min-width: 0; min-height: var(--alan-boy); padding: 0 var(--b-1) 0 var(--b-3);
+  border: 1px solid var(--edge2); border-radius: var(--yari-1); background: var(--panel); color: var(--muted);
+}
+.tc-aramakutusu:focus-within { border-color: var(--hazard-ink); color: var(--ink); }
+.tc-aramakutusu input { flex: 1; min-width: 0; min-height: calc(var(--alan-boy) - 2px); border: 0; outline: none; background: none; color: var(--ink); font: inherit; }
+/* Tarayıcının kendi silme işareti gizlenir: tek ve dokunma ölçüsünde düğme bizimdir. */
+.tc-aramakutusu input::-webkit-search-cancel-button { display: none; }
+.tc-aramakutusu-temizle {
+  flex: none; display: grid; place-items: center; inline-size: var(--isaret-boy); block-size: var(--isaret-boy); padding: 0;
+  border: 0; border-radius: var(--yari-1); background: none; color: var(--muted); cursor: pointer;
+}
+.tc-aramakutusu-temizle:hover { background: var(--panel2); color: var(--ink); }
+.tc-aramakutusu-temizle:focus-visible { outline: 2px solid var(--hazard-ink); outline-offset: -2px; }
