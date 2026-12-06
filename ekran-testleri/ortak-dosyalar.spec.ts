@@ -22,6 +22,25 @@ test.describe('ortak dosyalar, kayda bağlı klasörler', () => {
     expect(ag.yazmalar).toEqual([]);
   });
 
+  // 4230 Arayüz bakışı: modülün liste düğmesi kuralı temizle düğmesini kutuya yaymıştı; yazınca metin görünür kalır,
+  // temizle dokunma ölçüsünü aşmaz ve basınca odak kutuya döner.
+  test('Hazır listeler araması: yazınca kutu görünür, temizle küçük kalır, odak kutuya döner', async ({ page, ag, ac }) => {
+    await ac('/ortak-dosyalar/hazir/uretim-emri');
+    const kutu = page.getByRole('searchbox', { name: 'Emir no ya da malzeme' });
+    await kutu.fill('ORN');
+    const temizle = page.getByRole('button', { name: 'Aramayı temizle' });
+    await expect(temizle).toBeVisible();
+    const kutuKutusu = await kutu.boundingBox();
+    const temizleKutusu = await temizle.boundingBox();
+    expect(kutuKutusu?.width ?? 0, 'kutu genişliği').toBeGreaterThan(40);
+    expect(temizleKutusu?.width ?? 99, 'temizle genişliği').toBeLessThanOrEqual(44);
+    await temizle.click();
+    await expect(kutu).toHaveValue('');
+    await expect(kutu).toBeFocused();
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar).toEqual([]);
+  });
+
   test('Ayarlar: ikinci menüde, kartları görünür, dosya araması yok, sayfa yatay taşmaz', async ({ page, ag, ac }) => {
     await ac('/ortak-dosyalar/ayarlar');
     await expect(page.getByRole('navigation', { name: /Ortak Dosyalar menüsü/ }).locator('[aria-current="page"]')).toHaveText(/Ayarlar/);

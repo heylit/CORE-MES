@@ -19,6 +19,7 @@ describe('AramaKutusu', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Aramayı temizle' }));
     expect((kutu as HTMLInputElement).value).toBe('');
     expect(screen.queryByRole('button', { name: 'Aramayı temizle' })).toBeNull();
+    expect(document.activeElement).toBe(kutu);
   });
 
   it('Esc doluyken yalnız kutuyu boşaltır ve üste geçmez; boşken üste geçer (pencere kapanabilsin)', () => {
