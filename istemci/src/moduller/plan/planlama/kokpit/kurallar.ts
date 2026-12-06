@@ -266,6 +266,20 @@ export const yukYuzdesi = (y: GunYuku): number | null => (y.acik > 0 ? Math.roun
 export const MATRIS_GUNU = 14;
 // Bundan kısa bekleme sıra sayılmaz (açık saat): vardiya arası ve taşıma payı bekleme diye gösterilmez.
 export const BEKLEME_ESIGI = 4;
+// 4233 D2: açılışta tahtanın başlayacağı an. Şimdi herhangi bir tezgâhın açık saatindeyse şimdi; değilse 7 gün içinde ilk açılan
+// vardiyanın başı (gece ya da pazar açılan kişi boş kapalı zamanı görmez); açık saat bilinmiyorsa şimdi.
+export function acilisAni(acik: Readonly<Record<string, readonly (readonly [number, number])[]>>, simdi: number): number {
+  let ilk = Infinity;
+  for (const W of Object.values(acik)) {
+    for (const [a, b] of W) {
+      if (b <= simdi) continue;
+      if (a <= simdi) return simdi;
+      if (a < ilk) ilk = a;
+      break;
+    }
+  }
+  return ilk <= simdi + 24 * 7 ? ilk : simdi;
+}
 export const acikSure = (W: readonly (readonly [number, number])[] | undefined, a: number, b: number): number => {
   if (b <= a) return 0;
   if (!W) return b - a;
