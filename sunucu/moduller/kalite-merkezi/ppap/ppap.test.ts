@@ -633,10 +633,10 @@ describe('PPAP dosyası (akış)', () => {
     assert.deepEqual(await icerik(), { tur: 'malzeme', numuneSayisi: 0, emirSayisi: 0, satirlar: [], partisizSarf: 0 }, 'öğe 9 seçimi yoksa boş');
     // Uydurma kartlar ve emirler (ORN-).
     await o().sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-PPM-', 0) ON CONFLICT (onek) DO NOTHING");
-    const kart = async (sira: number, tur: string, ad: string) => (await o().sahip.tek<{ no: number }>(
+    const kart = async (sira: number, tur: string, ad: string, birim?: string) => (await o().sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
-       VALUES ($1, $2, 'ORN-PPM-', $3, 'aktif', $4, $5, $5) RETURNING no`, [`orn-ppm-${String(sira)}`, tur, sira, JSON.stringify({ id: `orn-ppm-${String(sira)}`, com: { ad } }), yonId]))!.no;
-    const ham = await kart(1, 'hammadde', 'ORN- çubuk');
+       VALUES ($1, $2, 'ORN-PPM-', $3, 'aktif', $4, $5, $5) RETURNING no`, [`orn-ppm-${String(sira)}`, tur, sira, JSON.stringify({ id: `orn-ppm-${String(sira)}`, com: { ad, ...(birim === undefined ? {} : { birim }) } }), yonId]))!.no;
+    const ham = await kart(1, 'hammadde', 'ORN- çubuk', 'kg');
     const sarf = await kart(2, 'sarf', 'ORN- yağ');
     const emirAc = async (n: number) => {
       const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`ORNPM${String(n)}`, 'ORN merkez']);
@@ -680,8 +680,8 @@ describe('PPAP dosyası (akış)', () => {
       assert.deepEqual([on.numuneSayisi, on.emirSayisi, on.partisizSarf], [3, 2, 0]);
       const nolar = await emirNolari(o().vt, [e1, e2]);
       const emirNo = new Map([[nolar.get(e1), 'a'], [nolar.get(e2), 'b']]);
-      assert.deepEqual(on.satirlar.map((x) => [emirNo.get(x.emirNo ?? ''), x.malzemeAdi, x.lotNo !== null, x.tedarikciPartiNo, x.dokumNo, x.sertifikaNo, Number(x.miktar)]), [
-        ['a', 'ORN- çubuk', true, null, 'ORN-D-A', 'ORN-S-A', 3], ['a', 'ORN- yağ', true, null, null, null, 1], ['b', 'ORN- çubuk', true, 'ORN-T-B', null, null, 2],
+      assert.deepEqual(on.satirlar.map((x) => [emirNo.get(x.emirNo ?? ''), x.malzemeAdi, x.lotNo !== null, x.tedarikciPartiNo, x.dokumNo, x.sertifikaNo, Number(x.miktar), x.birim]), [
+        ['a', 'ORN- çubuk', true, null, 'ORN-D-A', 'ORN-S-A', 3, 'kg'], ['a', 'ORN- yağ', true, null, null, null, 1, null], ['b', 'ORN- çubuk', true, 'ORN-T-B', null, null, 2, 'kg'],
       ], 'e1 iki numuneyle bir kez; e2 B 2 (geri alınan A 1 yok); seçilmeyen e3 yok');
     }
     const yetkisiz = await oku(null, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/10/icerik`);

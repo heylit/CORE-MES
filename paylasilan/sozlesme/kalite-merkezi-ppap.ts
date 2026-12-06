@@ -212,6 +212,7 @@ const ppapHalkaOzeti = z.object({ durum: z.string(), ozet: z.string().nullable()
 const ppapMalzemeSatiri = z.object({
   emirNo: z.string().nullable(), malzemeKodu: z.string().nullable(), malzemeAdi: z.string().nullable(), lotNo: z.string().nullable(),
   tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), sertifikaNo: z.string().nullable(), miktar: z.string(),
+  birim: z.string().nullable(),
 });
 const ppapEkSatiri = z.object({ ozet: z.string(), ad: z.string(), boyut: z.number().int(), tur: z.string(), ekleyenAd: z.string().nullable(), zaman: zamanSemasi });
 export const ppapIcerikCevabi = z.object({

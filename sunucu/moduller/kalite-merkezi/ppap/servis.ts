@@ -205,6 +205,7 @@ export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ ice
       satirlar: partili.map((p) => ({
         emirNo: nolar.get(p.emirId) ?? null, malzemeKodu: kartlar.get(p.malzemeId)?.kod ?? null, malzemeAdi: kartlar.get(p.malzemeId)?.ad ?? null,
         lotNo: p.lotNo, tedarikciPartiNo: p.tedarikciPartiNo, dokumNo: p.dokumNo, sertifikaNo: kimlik.get(p.partiId)?.sertifikaNo ?? null, miktar: p.miktar,
+        birim: kartlar.get(p.malzemeId)?.birim ?? null,
       })),
     } };
   }
