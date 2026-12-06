@@ -8,8 +8,8 @@ import { vardiyalar } from '../ic/veri/kurallar.ts';
 import { saatOku } from '../motor/kurallar.ts';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import {
-  dunBuSaat, dunleFarki, dunleGruplari, enGec, girdiAni, HAZIR_AN_ADI, hazirAnEtiketi, hazirAnlar, kaymaMetni, saatFarki, yerelGirdi,
-  type DunleGrubu, type DunleIsi, type DunleSatiri, type HazirAn,
+  dunBuSaat, dunleFarki, dunleGruplari, enGec, girdiAni, HAZIR_AN_ADI, hazirAnEtiketi, hazirAnlar, hayaletYerleri, kaymaMetni, saatFarki, yerelGirdi,
+  type DunleGrubu, type DunleIsi, type DunleSatiri, type DunleYeri, type HazirAn,
 } from './dunle.ts';
 import type { KokpitModeli } from './kurallar.ts';
 import './dunle.css';
@@ -28,8 +28,13 @@ function tahtadaGoster(isId: string): void {
   });
 }
 
+// D4: tahtadaki eski yer hayaletleri (seçilen andaki onaylı yerler) ve başlıkları.
+export interface DunleHayaleti { yer: Record<string, DunleYeri>; ad: string }
+
 export interface DunleOzellikleri {
   kapat: () => void;
+  // Hayaletler Kokpit'in tahtasına verilir; panel kapanınca ya da kayıt yokken null.
+  hayaletKoy?: (h: DunleHayaleti | null) => void;
   c: PlanlamaCalismasi;
   m: KokpitModeli;
   // Tahtayı işe kaydırır ve seçer (Kokpit'in "göster" yolu); telefonda iş listede açılır.
@@ -38,7 +43,7 @@ export interface DunleOzellikleri {
 
 // 4236 K4: seçilen andaki onaylı plan ile tahtadaki planın karşılaştırması. Yalnız okur; planı değiştirmez. Açılışta dün akşam (takvim
 // yoksa dün bu saat) seçilidir. Solda özet, sağda gruplar (ilk grup açık, ötekiler katlı; fazlası panelin içinde kayar).
-export function DunleKarsilastir({ kapat, c, m, goster }: DunleOzellikleri) {
+export function DunleKarsilastir({ kapat, hayaletKoy, c, m, goster }: DunleOzellikleri) {
   const [simdi] = useState(() => Date.now());
   const vardiya = useMemo(() => vardiyalar(c.D), [c.D]);
   const [sonCanli, setSonCanli] = useState<number | null>(null);
@@ -60,6 +65,13 @@ export function DunleKarsilastir({ kapat, c, m, goster }: DunleOzellikleri) {
     );
     return () => { gecerli = false; };
   }, [an]);
+  useEffect(() => {
+    if (!hayaletKoy) return undefined;
+    if (okuma.tur !== 'tamam' || !okuma.cevap.kayitVar) { hayaletKoy(null); return undefined; }
+    const f = dunleFarki(okuma.cevap, m, (iso) => saatOku(c.D, tesisSaati(Date.parse(iso))));
+    hayaletKoy({ yer: hayaletYerleri(f), ad: `${tarihSaatMetni(okuma.cevap.an)} itibarıyla onaylı yeri` });
+    return () => { hayaletKoy(null); };
+  }, [hayaletKoy, okuma, m, c.D]);
   const secenekler = (['dunAksam', 'buSabah', 'sonCanli'] as const).filter((x) => hazir[x] !== undefined);
   return (
     <section className="tc-pyq-dunle" aria-label="Dünle karşılaştır" data-dunle="">

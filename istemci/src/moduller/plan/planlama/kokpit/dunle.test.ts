@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canlidanAyri, dunBuSaat, dunleFarki, dunleGruplari, enGec, girdiAni, hazirAnEtiketi, hazirAnlar, kaymaMetni, yerelGirdi } from './dunle.ts';
+import { canlidanAyri, dunBuSaat, dunleFarki, dunleGruplari, enGec, girdiAni, hayaletYerleri, hazirAnEtiketi, hazirAnlar, kaymaMetni, yerelGirdi } from './dunle.ts';
 import type { KokpitIsi, KokpitModeli } from './kurallar.ts';
 
 // 4236 K4: seçim kutusu ile sunucu anı arasındaki çeviri tesis saatiyledir (Europe/Istanbul, UTC+3); an sabit verilir.
@@ -71,6 +71,8 @@ describe('dünle karşılaştır farkı', () => {
     expect(kaymaMetni(f.enCok!, String)).toBe('+3,5 sa');
     expect(canlidanAyri(e2)).toBe(true);
     expect(canlidanAyri(f.enCok!)).toBe(false);
+    // D4: hayalet yalnız yeri değişen işte, seçilen andaki yerinde (yeni ve çıkan işte yok).
+    expect(hayaletYerleri(f)).toEqual({ 'E1.10': { m: '1', S: 10, C: 11.5 }, 'E2.10': { m: '1', S: 8, C: 9 } });
   });
 
   it('gruplar: canlıya alma satırlarıyla, canlıya alınmamış kayma defterle, bağlanamayan ayrı', () => {

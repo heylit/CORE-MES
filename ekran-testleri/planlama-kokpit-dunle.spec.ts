@@ -118,14 +118,14 @@ for (const buyukYazi of [false, true]) {
   });
 }
 
-// D3: fark, özet, gruplar ve Göster. Plan saati 0 = 19.10 00:00 (tesis); S1 yerinde, S2 dün ORN-T1'de 8-16 idi, bugün ORN-T2'de 10-18
+// D3: fark, özet, gruplar ve Göster. Plan saati 0 = 19.10 00:00 (tesis); S1 yerinde, S2 dün ORN-T1'de 34-42 idi (hayaleti açılan pencerede, boş yerde), bugün ORN-T2'de 10-18
 // (canlıya alındı, taşıma satırıyla); S3 dün yoktu (yeni). Termini kaçan yok.
 const iso = (h: number) => new Date(Date.parse('2026-10-19T00:00:00+03:00') + h * 3600_000).toISOString();
 const yer = (m: number, S: number, C: number) => ({ kaynak: { tur: 'makine' as const, id: m }, baslangic: iso(S), bitis: iso(C) });
 const FARK: Partial<DunkuPlanCevabi> = {
   isler: [
     { k: 'S1.a1', anahtar: 'ORN-EM-101|10', isEmriId: 1, uretimEmriId: 1, once: yer(1, 8, 16), canli: yer(1, 8, 16) },
-    { k: 'S2.a1', anahtar: 'ORN-EM-102|10', isEmriId: 2, uretimEmriId: 2, once: yer(1, 8, 16), canli: yer(2, 10, 18) },
+    { k: 'S2.a1', anahtar: 'ORN-EM-102|10', isEmriId: 2, uretimEmriId: 2, once: yer(1, 34, 42), canli: yer(2, 10, 18) },
     { k: 'S3.a1', anahtar: 'ORN-EM-103|10', isEmriId: 3, uretimEmriId: 3, once: null, canli: yer(1, 16, 22) },
   ],
   canliyaAlmalar: [{
@@ -154,7 +154,7 @@ for (const buyukYazi of [false, true]) {
     const panel = kokpit.getByRole('region', { name: 'Dünle karşılaştır' });
 
     await expect(panel.locator('[data-dunle-kayan]')).toHaveText('1 iş yer değiştirdi');
-    await expect(panel.getByRole('status')).toContainText('En çok +2 sa (ORN-EM-102) · 1 yeni iş');
+    await expect(panel.getByRole('status')).toContainText('En çok −24 sa (ORN-EM-102) · 1 yeni iş');
     await expect(panel.getByRole('status')).toContainText('1 iş yerinde kaldı');
     const grup = panel.locator('[data-dunle-grup="canli"]');
     await expect(grup).toHaveAttribute('open', '');
@@ -162,7 +162,7 @@ for (const buyukYazi of [false, true]) {
     await expect(grup.locator('summary')).toContainText('ORN Planlamaci');
     await expect(grup.locator('summary')).toContainText('2 iş');
     await expect(grup).toContainText('Elle taşıma: ORN-EM-102 ORN-T2 tezgahina tasindi');
-    await expect(grup).toContainText('ORN-EM-102 ORN-T1 → ORN-T2 +2 sa');
+    await expect(grup).toContainText('ORN-EM-102 ORN-T1 → ORN-T2 −24 sa');
     await expect(grup).toContainText('ORN-EM-103 yeni');
     await expect(panel.locator('[data-dunle-grup="bekleyen"]')).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -185,6 +185,22 @@ for (const buyukYazi of [false, true]) {
       await page.setViewportSize({ width: 1280, height: 800 });
     }
 
+    // D4: tahtada yeri değişen işin seçilen andaki onaylı yeri kesik hayalettir; yerinde kalan ve yeni işte hayalet yok.
+    if (proje !== 'g360') {
+      const hayalet = kokpit.locator('[data-eski-is="S2.a1"]');
+      await expect(hayalet).toHaveCount(1);
+      await expect(hayalet).toHaveAttribute('title', /itibarıyla onaylı yeri/);
+      await expect(kokpit.locator('[data-eski-is="S1.a1"], [data-eski-is="S3.a1"]')).toHaveCount(0);
+      // Tezgâhlar gözünde hayalet eski tezgâhın (ORN-T1) satırında görünür.
+      await kokpit.getByRole('button', { name: 'Tezgâhlar' }).first().click();
+      const tHayalet = kokpit.locator('[data-eski-is="S2.a1"]');
+      await tHayalet.scrollIntoViewIfNeeded();
+      await expect(tHayalet).toBeVisible();
+      await expect(tHayalet).toContainText('eski');
+      await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k4-d4-hayalet-${ad}.png` });
+      await kokpit.getByRole('button', { name: 'Emirler' }).first().click();
+    }
+
     await grup.getByRole('button', { name: 'Göster: ORN-EM-102' }).first().click();
     if (proje !== 'g360') {
       const is = kokpit.locator('.tc-pyq-is[data-is="S2.a1"]');
@@ -193,5 +209,8 @@ for (const buyukYazi of [false, true]) {
       await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k4-d3-goster-${ad}.png` });
     }
     await expect(panel).toBeAttached();
+    // Panel kapanınca hayalet kalkar.
+    await panel.getByRole('button', { name: 'Kapat' }).click();
+    await expect(kokpit.locator('[data-eski-is]')).toHaveCount(0);
   });
 }

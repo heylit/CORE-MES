@@ -33,7 +33,7 @@ import { Engeller } from './Engeller.tsx';
 import { engelOzeti, engeller } from './engeller.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 import { DegisiklikOzeti, Degisiklikler } from './Degisiklikler.tsx';
-import { DunleKarsilastir } from './DunleKarsilastir.tsx';
+import { DunleKarsilastir, type DunleHayaleti } from './DunleKarsilastir.tsx';
 import { useSatirEtkisi } from './satir-etkisi.ts';
 import { bekleyenDegisiklikleri, degisiklikler, gelenEmirleri, gelenler, gerideEmirleri, gorunumdeBekleyenler, guncellemeEtkisi, type Degisiklik } from './degisiklikler.ts';
 import { onayIstegiAl, onayIstegiVar } from './istek.ts';
@@ -232,6 +232,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const [onceAcik, setOnceAcik] = useState(false);
   // 4236 K4: seçilen andaki onaylı planla karşılaştırma paneli; onaylı planı okuyabilene.
   const [dunAcik, setDunAcik] = useState(false);
+  const [dunEski, setDunEski] = useState<DunleHayaleti | null>(null);
   const dunOkur = yetki.islemVar('plan.oku') || yetki.islemVar('plan.yaz');
   const [goster, setGoster] = useState<string | null>(null);
   const [tur, setTur] = useState<TurDurumu | null>(null);
@@ -942,8 +943,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // planda olmayan kartta tahta solmaz: yerleştirirken dolu yerler olduğu gibi görünür.
   const yanan = useMemo(() => { const k = !vurgu || kart === null ? undefined : kartlar.find((x) => x.kok === kart); return k && k.yerlesen > 0 ? new Set(k.emirler.map((e) => e.id)) : null; }, [vurgu, kart, kartlar]);
   const yananTahta = gelenYanan?.k ?? yanan;
-  const eskiYerGoster = bolOn === null ? eskiYer : bolOn.kayanEski;
-  const gelenOz = tur ? {} : { gelen, gelenBas, eskiYer: eskiYerGoster, bolOnizleme: bolOn }, gelenListe = tur ? {} : { gelen, eskiYer: eskiYerGoster };
+  // 4236 K4 D4: güncelleme ve bölme önizlemesi yokken "Dünle karşılaştır"ın seçilen andaki onaylı yerleri hayalettir.
+  const dunHayalet = bolOn === null && eskiYer === null && dunAcik ? dunEski : null;
+  const eskiYerGoster = bolOn === null ? eskiYer ?? dunHayalet?.yer ?? null : bolOn.kayanEski;
+  const gelenOz = tur ? {} : { gelen, gelenBas, eskiYer: eskiYerGoster, eskiYerAdi: dunHayalet?.ad ?? null, bolOnizleme: bolOn }, gelenListe = tur ? {} : { gelen, eskiYer: eskiYerGoster, eskiYerAdi: dunHayalet?.ad ?? null };
   // Okların açıklaması tahtada ok olabilecekken görünür: seçili iş (Seçili iş) ya da seçili sipariş veya iş (Seçili sipariş).
   // T6: kalabalık tahtada "Oklar: seçili sipariş" yalnız seçili emri çizer; menü açıklaması bunu söyler (klasik tahta: Tezgâh ya da Sipariş gözü).
   const okYogun = gorunenSatirSayisi(goz === 'T' ? 'T' : 'S', m.tezgahlar.length, emirSirali, null) > YOGUN_SATIR;
@@ -1311,7 +1314,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       {bolOn !== null && !onayAcik && bolIstegi !== null && (
         <BolOnayi o={bolOn} bekle={taslak?.mesgul === true} duzenle={bolIstegi.vazgec} vazgec={bolIstegi.vazgec} uygula={bolIstegi.uygula} />
       )}
-      {dunAcik && !onayAcik && <DunleKarsilastir kapat={() => { setDunAcik(false); }} c={c} m={m} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
+      {dunAcik && !onayAcik && <DunleKarsilastir kapat={() => { setDunAcik(false); }} hayaletKoy={setDunEski} c={c} m={m} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
       {onayAcik ? (
         <Suspense fallback={<DurumKutusu durum="yukleniyor" />}>
           <KokpitOnay o={o} c={c} p={p} taslakYazildi={onayTaslaktan} kapat={() => { setOnayTaslaktan(false); setOnayAcik(false); }} />

@@ -101,6 +101,10 @@ export function dunleFarki(
   return { isler, degisen, sayi, enCok, terminKacti };
 }
 
+// D4: tahtada hayaleti çizilecek işler (yalnız yeri değişen; yeni işin eski yeri, çıkan işin çubuğu yoktur), adım kimliğiyle.
+export const hayaletYerleri = (f: Pick<DunleFarki, 'degisen'>): Record<string, DunleYeri> =>
+  Object.fromEntries(f.degisen.flatMap((x) => (x.tur === 'kaydi' && x.once ? [[x.k, { ...x.once }]] : [])));
+
 // Tahtadaki yer bugünkü onaylı plandan ayrıysa iş henüz canlıya alınmamış bir değişiklikle kaymıştır.
 export const canlidanAyri = (x: DunleIsi): boolean =>
   x.simdi === null ? x.canli !== null : x.canli === null || farkli(x.simdi, x.canli);

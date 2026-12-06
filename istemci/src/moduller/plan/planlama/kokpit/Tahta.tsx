@@ -109,6 +109,8 @@ export interface TahtaOzellikleri {
   gelenBas?: ((isId: string) => void) | null;
   // "Planı güncelle"den hemen önceki iş yerleri (3532, Risk R2): verilince iş yeni yerinde çizilir, eski yeri kesik hayalettir, çubukta kayma yazar.
   eskiYer?: Readonly<Record<string, CanliYer>> | null;
+  // 4236 K4: hayaletin başlığı; "Dünle karşılaştır" seçilen andaki onaylı yeri verir. Verilmezse güncellemeden önceki yer.
+  eskiYerAdi?: string | null;
   // 3792: Planda böl önizlemesi: bölmenin payları taslak çubuğu, bölünen adımın eski yeri satırın alt şeridinde taramalı "eski yer" olur.
   bolOnizleme?: BolOnizlemesi | null;
   // 3533: sol bölme sütunlu tablodur (Emirler gözünde agac ile, Tezgâhlar gözünde tek başına). Verilmezse bugünkü iki satırlık yazı.
@@ -1438,7 +1440,7 @@ export function Tahta(o: TahtaOzellikleri) {
       return [(
         <span
           className="tc-pyq-hayalet tc-pyq-eski" key={`eski-${x.id}`} data-eski-is={x.id} data-vurgu={ustteki === x.id || secIs === x.id ? '' : undefined}
-          title={`${no} · güncellemeden önceki yeri ${zaman(y.S)}`} ref={(el) => { yerYaz(el, (y.S - m.bas) * px, Math.max((y.C - y.S) * px, OKUNUR_EN)); }}
+          title={`${no} · ${o.eskiYerAdi ?? 'güncellemeden önceki yeri'} ${zaman(y.S)}`} ref={(el) => { yerYaz(el, (y.S - m.bas) * px, Math.max((y.C - y.S) * px, OKUNUR_EN)); }}
         >{no} eski</span>
       )];
     });
