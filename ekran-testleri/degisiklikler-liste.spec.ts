@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import type { Page } from '@playwright/test';
-import { expect, test } from './ortak.ts';
+import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 3908: Değişiklikler tek liste ve yan panel. Gerçek bileşenler gerçek sunucuda açılır; örnek veride değişiklik kaydı olmadığından
 // yalnız bu ekranın okuma uçları (GET) sabit ORN- cevapla beslenir, yazma ucu çağrılmaz. TMIV2_EKRAN_GORUNTU verilirse çekim oraya yazılır.
@@ -150,7 +150,7 @@ test('ECO "Ne değişiyor" markalama tanımı satırı sürüm seçtirir; dar ek
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
   if (page.viewportSize()!.width === 360) {
     // %130 yazı: Arayüz bulgusu tam bu ölçüdeydi (ad sütunu ~15 px).
-    await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }' });
+    await page.addStyleTag({ content: YAZI_130 });
     const ad130 = await yeni.getByRole('cell', { name: 'Markalama OP50 (Rev B)', exact: true }).boundingBox();
     expect(ad130?.width ?? 0, 'ad sütunu %130 yazıda da en az iki kelime genişliğinde').toBeGreaterThanOrEqual(120);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa %130 yazıda yatay taşmaz').toBeLessThanOrEqual(0);

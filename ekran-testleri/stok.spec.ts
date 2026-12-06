@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, YAZI_130 } from './ortak.ts';
 
 // Kaynak: kayit/stok/ozellikler.md:71 (Durum ve teslim paneli sekmeleri kesilmez).
 test.use({ hesap: 'ornek.depo' });
@@ -132,7 +132,7 @@ test('Bana gelen: uzun konum adlı malzeme satırı ve alma düğmesi yana taşm
   const genislik = page.viewportSize()?.width ?? 0;
   // Yazı %130 büyütülünce de (Test 3939 ölçümü) satır sığar.
   for (const buyuk of [false, true]) {
-    if (buyuk) await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }' });
+    if (buyuk) await page.addStyleTag({ content: YAZI_130 });
     for (const [ad, l] of [['satır', satir], ['alma düğmesi', al], ['Eksik rozeti', rozet]] as const) {
       const k = await l.boundingBox();
       expect(k, `${ad} çizilmedi`).not.toBeNull();
@@ -181,7 +181,7 @@ test.describe('dokunmatik', () => {
     } }));
     await page.route('**/api/stok/teslim-kutusu/is-malzemeleri*', (r) => r.fulfill({ json: { isler: [] } }));
     await ac('/stok');
-    await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }' });
+    await page.addStyleTag({ content: YAZI_130 });
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('tmi:malzeme-teslim-ac', { detail: { istasyonId: 2, uretimEmriId: 70, malzemeId: 902 } })));
     const panel = page.getByRole('dialog', { name: 'Bana gelen' });
     await expect(panel.getByRole('button', { name: 'Elden teslim için kodumu göster' })).toBeVisible();
