@@ -15,6 +15,7 @@ import './gantt-k1.css';
 import { isPlanGercegi, planGercekYazisi } from './plan-gercek.ts';
 import { GELEN_YERI, HZ_SAYILI, hazirlikRozetEni, isHazirligi, rozetYazisi, useHazirlik } from './hazirlik.ts';
 import './gantt-k2.css';
+import './gantt-k3.css';
 import type { Derleme } from '../motor/kurallar.ts';
 import type { IsTasiOnizlemesi } from '../motor/atolye/gonder.ts';
 import {
@@ -47,6 +48,7 @@ import {
 
 export type TahtaGozu = 'T' | 'S';
 import { MakasSimgesi } from './BolOnayi.tsx';
+import { kisitYazisi, tezgahKisitlari, type KisitYazisi, type TezgahKisiti } from './kisit.ts';
 import { gunIsaretleri, saatAdimi as eksenSaatAdimi, saatIsaretleri } from '../../../../ortak/gantt/eksen.ts';
 import { bolOkYolu, type BolOnizlemesi } from './bol-onizleme.ts';
 export interface CanliYer { m: string; S: number; C: number }
@@ -1019,6 +1021,17 @@ export function Tahta(o: TahtaOzellikleri) {
   );
 
   // T7: Ay'da satırlar emir ve tezgâh satırıdır, işler gün boyu ince çubuklar; yük hücreleri yalnız Yıl'da kalır.
+  // 4236 K3: sürüklenen işin tezgâh satırlarındaki neden (Tezgâh gözü); sürükleme başında bir kez, iş ve plan değişince yeniden.
+  const kisitlar = useMemo(() => {
+    const x = tasinan ? m.isler[tasinan.id] : undefined;
+    if (goz !== 'T' || !x || tasinan?.fis !== undefined) return null;
+    const l = tezgahKisitlari(m, cx, emir.get(x.job), x, m.tezgahlar.map((t) => t.id));
+    const kod = new Map(m.tezgahlar.map((t) => [t.id, t.kod]));
+    const y = new Map<string, TezgahKisiti & KisitYazisi>();
+    for (const [t, k] of l) y.set(t, { ...k, ...kisitYazisi(k, zaman, (id) => kod.get(id) ?? id, (j) => { const e = emir.get(j); return e ? emirKuyrugu(e.no) : j; }) });
+    return y;
+    // Sürükleme sürerken yalnız iş, plan ve göz değişince yeniden hesaplanır.
+  }, [goz, tasinan?.id, tasinan?.fis, m, cx, emir, zaman, emirKuyrugu]);
   if (isi) {
     const adim = 7, isler = Object.values(m.isler);
     const hucreler = gunler.filter((g) => g % adim === 0);
@@ -1096,6 +1109,17 @@ export function Tahta(o: TahtaOzellikleri) {
   const cubuklar = once ? [] : malzemeCubuklari(o.malzeme, { simdi: m.simdi, bas: m.bas, emirler }, zaman);
   const tasinanIs = tasinan ? m.isler[tasinan.id] : undefined;
   const oneriIsi = oneri ? m.isler[oneri.isId] : undefined;
+  const kisitEtiketi = (t: string): ReactNode => {
+    const k = kisitlar?.get(t);
+    if (!k) return null;
+    return (
+      <span className="tc-pyq-kisit" data-kisit={k.tur} data-kisit-tezgah={t} title={k.uzun} aria-label={k.uzun}>
+        <Simge ad={k.tur === 'degil' ? 'x' : k.tur === 'uyari' ? 'alert' : 'check'} boyut="k" />
+        <span className="tc-pyq-kisit-tam" aria-hidden="true">{k.kisa}</span><span className="tc-pyq-kisit-dar" aria-hidden="true">{k.dar}</span>
+      </span>
+    );
+  };
+  const hedefKisiti = hedef && hedef.gecerli && etkiNe?.gecerli !== false ? kisitlar?.get(hedef.satir) ?? null : null;
   const adaySatirlari = goz !== 'T' ? null : tasinan?.fis !== undefined ? new Set(fisAdaylari(tasinan.fis)) : tasinanIs ? new Set(adaylar(tasinanIs)) : yerlestirme ? new Set(yerlestirme.tezgahlar) : null;
   const secili = secEmir ? emir.get(secEmir) : undefined;
 
@@ -1357,9 +1381,9 @@ export function Tahta(o: TahtaOzellikleri) {
             {sorunBildir && !fason
               ? <button type="button" className="tc-pyq-sorun" data-sorun-bildir={r.kimlik} aria-label={`${r.bas} için sorun bildir`} title={`${kunye} · sorun bildir: arıza ya da bakım`} onClick={() => { sorunBildir(r.kimlik); }}><b>{r.bas}<Simge ad="wrench" boyut="k" /></b></button>
               : <b title={kunye}>{r.bas}</b>}
-            <span className="tc-pyq-durum tc-pyq-durum-nokta" data-durum={d ?? 'yok'} title={kunye}><i aria-hidden="true" />{pg
+            {kisitlar?.has(r.kimlik) ? kisitEtiketi(r.kimlik) : <span className="tc-pyq-durum tc-pyq-durum-nokta" data-durum={d ?? 'yok'} title={kunye}><i aria-hidden="true" />{pg
               ? <><span className="tc-gizli-etiket">{`${SU_AN_ADI[d!]}: `}</span><b className="tc-pyq-pg-sayi">{`${String(pg.sayilan)}/${String(pg.adet)}`}</b><small className="tc-pyq-pg-rozet" data-plan-gercek={pg.durum} data-pg-tezgah={r.kimlik}>{pg.durum === 'geride' ? `${String(pg.fark)} geride` : pg.durum === 'onde' ? `${String(-pg.fark)} önde` : 'planında'}</small></>
-              : fason ? 'Dış atölye' : SU_AN_ADI[d!]}</span>
+              : fason ? 'Dış atölye' : SU_AN_ADI[d!]}</span>}
           </span>
           {gelen?.satirlar.get(r.kimlik) && (
             <button
@@ -1500,7 +1524,7 @@ export function Tahta(o: TahtaOzellikleri) {
             data-agac-adim={r.adim ? '' : undefined} data-agac-not={r.notlar ? '' : undefined} data-agac-ara={r.ara ? '' : undefined} data-grup={r.grup ? r.grup.ad : undefined}
             data-secili={tabloKipi && goz === 'S' && r.emirKaydi !== undefined && !r.adim && !r.ara && !r.notlar && secEmir === r.kimlik ? '' : undefined}
             ref={(el) => { el?.style.setProperty('--seritler', String(tekSeritli(r) ? 1 : yerlesim.satir.get(r.kimlik) ?? 1)); }}
-            data-aday={adaySatirlari ? (adaySatirlari.has(r.kimlik) ? 'evet' : 'hayir') : undefined}
+            data-aday={adaySatirlari ? (adaySatirlari.has(r.kimlik) ? 'evet' : 'hayir') : undefined} data-kisit={kisitlar?.get(r.kimlik)?.tur}
           >
             <div className="tc-pyq-bas" data-tablo={tabloKipi ? '' : undefined} data-durus={r.durus ? '' : undefined} title={tabloKipi || r.notlar ? undefined : `${r.tam ?? r.bas} · ${r.durus ?? r.alt}${yuk.get(r.kimlik)?.yazi ?? ''}`}>
               {r.grup ? grupBasligi(r) : tabloKipi ? tabloSatiri(r) : (
@@ -1508,8 +1532,8 @@ export function Tahta(o: TahtaOzellikleri) {
               {r.agacEmir !== undefined && agac
                 ? <button type="button" className="tc-pyq-agac-ac" data-agac={r.agacEmir} aria-expanded={r.acik} title={`${r.tam ?? r.bas} · ${r.acik ? 'adımları gizle' : 'adımları göster'}`} onClick={() => { agac.ac(r.agacEmir!); }}><Simge ad="chev-right" boyut="k" /><b>{r.bas}</b><small>{r.alt}</small></button>
                 : sorunBildir && !fasonlar.has(r.kimlik)
-                ? <button type="button" className="tc-pyq-sorun" data-sorun-bildir={r.kimlik} aria-label={`${r.bas} için sorun bildir`} title={`${r.bas} · sorun bildir: arıza ya da bakım`} onClick={() => { sorunBildir(r.kimlik); }}><b>{r.bas}<Simge ad="wrench" boyut="k" /></b><small>{r.durus ?? r.alt}</small></button>
-                : <><b>{r.bas}</b><small>{r.durus ?? r.alt}</small></>}
+                ? <button type="button" className="tc-pyq-sorun" data-sorun-bildir={r.kimlik} aria-label={`${r.bas} için sorun bildir`} title={`${r.bas} · sorun bildir: arıza ya da bakım`} onClick={() => { sorunBildir(r.kimlik); }}><b>{r.bas}<Simge ad="wrench" boyut="k" /></b><small>{kisitEtiketi(r.kimlik) ?? r.durus ?? r.alt}</small></button>
+                : <><b>{r.bas}</b><small>{kisitEtiketi(r.kimlik) ?? r.durus ?? r.alt}</small></>}
               {goz === 'T' && gelen?.satirlar.get(r.kimlik) && (
                 <button
                   type="button" className="tc-pyq-gelen tc-pyq-gelen-satir" data-gelen-satir={r.kimlik} data-tur="saha" aria-expanded={balon?.id === r.kimlik}
@@ -1563,12 +1587,13 @@ export function Tahta(o: TahtaOzellikleri) {
               })}
               {tasinan?.fis !== undefined && hedef?.satir === r.kimlik && (
                 <span className="tc-pyq-hayalet" data-gecersiz={hedef.gecerli ? undefined : ''} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, FIS_SAATI * px); }}>
-                  {hedef.gecerli ? `${zaman(hedef.S).slice(6)} · planla` : 'buraya olmaz'}
+                  {hedef.gecerli ? `${zaman(hedef.S).slice(6)} · planla` : <><span>buraya olmaz</span><small className="tc-pyq-hayalet-neden">Bu adımı yapmaz</small></>}
                 </span>
               )}
               {tasinanIs && hedef?.satir === r.kimlik && (
                 <span className="tc-pyq-hayalet" data-gecersiz={hedef.gecerli && etkiNe?.gecerli !== false ? undefined : ''} title={etkiNe?.gecerli === false ? etkiNe.ileti ?? undefined : undefined} ref={(el) => { yerYaz(el, (hedef.S - m.bas) * px, Math.max((tasinanIs.C - tasinanIs.S) * px, OKUNUR_EN)); }}>
                   <span>{!hedef.gecerli || etkiNe?.gecerli === false ? 'buraya olmaz' : `${zaman(hedef.S).slice(6)} · ${hedef.S === tasinanIs.S ? 'yerinde' : `${hedef.S > tasinanIs.S ? '+' : '−'}${sureYaz(hedef.S - tasinanIs.S)}`}${etkiNe && Object.keys(etkiNe.kayan).length > 0 ? ` · ${String(Object.keys(etkiNe.kayan).length)} iş kayar` : ''}`}</span>
+                  {!hedef.gecerli ? <small className="tc-pyq-hayalet-neden">Bu adımı yapmaz</small> : etkiNe?.gecerli === false && etkiNe.ileti ? <small className="tc-pyq-hayalet-neden">{etkiNe.ileti}</small> : null}
                 </span>
               )}
             </div>
@@ -1696,7 +1721,7 @@ export function Tahta(o: TahtaOzellikleri) {
           {birlesSonucu ? `Birleştir: ${birlesSonucu.hata ?? birlesSonucu.cumle} · bırakın` : `${BIRLES_BOS} · ${birles.suruk ? 'boş yere bırakmak taşımaz' : 'kardeş paya tıklayın'}`} · Esc vazgeçer
         </p>
       )}
-      {tasinan && !onay && !(birles && birles.hedef !== null) && <p className="tc-pyq-ipucu" role="status">{birles ? 'Kardeş payın üstüne bırakın: birleşir · başka yere ' : ''}{tasinan.suruk ? (birles ? 'bırakın: iş taşınır' : 'Bırakın: iş taşınır') : (birles ? 'bırakmak için tıklayın ya da Space' : 'Bırakmak için tıklayın ya da Space')}{grupKaydir && coklu.size > 1 && coklu.has(tasinan.id) ? ` · seçili ${String(coklu.size)} iş aynı süre kayar` : ''}{etkiNe?.gecerli === false && etkiNe.ileti ? ` · ${etkiNe.ileti}` : ''}{etkiNe?.gecerli !== false ? etkiCumlesi(etkiNe, zaman, m.simdi) : ''}{hiza.filter((c) => c.hizali).map((c) => ` · Hizalı: ${c.ad} ${zaman(c.saat).slice(-5)}`).join('')} · Esc vazgeçer</p>}
+      {tasinan && !onay && !(birles && birles.hedef !== null) && <p className="tc-pyq-ipucu" role="status">{birles ? 'Kardeş payın üstüne bırakın: birleşir · başka yere ' : ''}{tasinan.suruk ? (birles ? 'bırakın: iş taşınır' : 'Bırakın: iş taşınır') : (birles ? 'bırakmak için tıklayın ya da Space' : 'Bırakmak için tıklayın ya da Space')}{grupKaydir && coklu.size > 1 && coklu.has(tasinan.id) ? ` · seçili ${String(coklu.size)} iş aynı süre kayar` : ''}{etkiNe?.gecerli === false && etkiNe.ileti ? ` · ${etkiNe.ileti}` : ''}{etkiNe?.gecerli !== false ? etkiCumlesi(etkiNe, zaman, m.simdi) : ''}{hedefKisiti ? <span data-kisit-ipucu={hedef!.satir}>{` · ${m.tezgahlar.find((t) => t.id === hedef!.satir)?.kod ?? hedef!.satir}: ${hedefKisiti.uzun}`}</span> : null}{hiza.filter((c) => c.hizali).map((c) => ` · Hizalı: ${c.ad} ${zaman(c.saat).slice(-5)}`).join('')} · Esc vazgeçer</p>}
       {once && <p className="tc-pyq-ipucu" role="status">Onaylı plan gösteriliyor · işlerin üzerinde sizin değişikliğinizle ne kadar kaydığı yazar</p>}
     </div>
   );
