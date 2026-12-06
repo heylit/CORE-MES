@@ -369,7 +369,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       aria-label={`${String(sayimGeride.adet)} adet geride, ${String(sayimGeride.isler.length)} süren iş sayımda plana göre geride`}
       title={`${String(sayimGeride.adet)} adet geride · ${String(sayimGeride.isler.length)} iş: süren işlerden sayılan adedi standart süreye göre geride kalanlar; basınca yalnız onların emirleri görünür`}
       onClick={() => { setGerideSuz(!gerideSuz); }}
-    ><Simge ad="gauge" boyut="k" /><b>{sayimGeride.adet}</b><span>{`adet geride · ${String(sayimGeride.isler.length)} iş`}</span></button>
+    ><Simge ad="gauge" boyut="k" /><b>{sayimGeride.adet}</b><small className="tc-pyq-ok-kisa" aria-hidden="true">geride</small><span>{`adet geride · ${String(sayimGeride.isler.length)} iş`}</span></button>
   ) : null;
   const hazirlikTanimi = `${String(hazirliksiz.isler.length)} iş hazırlıksız: başlatmayı durduran hazırlık maddesi (CNC kurulumu, çizim, terminale gönderim) eksik ve önümüzdeki ${String(HAZIRLIK_UFKU)} açık saatte başlayacak; basınca yalnız bu işlerin emirleri görünür`;
   const hazirlikRozeti = hazirliksiz.isler.length > 0 || hazirlikSuz ? (
@@ -377,7 +377,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       type="button" className="tc-pyq-ok tc-pyq-hazirlik-rozet" aria-pressed={hazirlikSuz} data-hazirlik-rozet="" disabled={tur !== null || onayAcik}
       aria-label={hazirlikTanimi} title={hazirlikTanimi}
       onClick={() => { setHazirlikSuz(!hazirlikSuz); }}
-    ><Simge ad="x" boyut="k" /><b>{hazirliksiz.isler.length}</b><span>iş hazırlıksız</span></button>
+    ><Simge ad="x" boyut="k" /><b>{hazirliksiz.isler.length}</b><small className="tc-pyq-ok-kisa" aria-hidden="true">hazırlıksız</small><span>iş hazırlıksız</span></button>
   ) : null;
   const gorunenKume = useMemo(() => new Set(gorunen.map((e) => e.id)), [gorunen]);
   // 3533: Emirler gözünün tablosu. Sıralama yalnız görünümü değiştirir; plan sırasına ve önceliğe yazılmaz (Risk B2).
