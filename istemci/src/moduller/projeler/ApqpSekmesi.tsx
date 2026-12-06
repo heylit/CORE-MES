@@ -40,12 +40,20 @@ const gerekmezGerekcesi = (a: ApqpCevabi, t: Teslimat): string | null =>
 
 // Kanıt: kaynaklı satırda modülün özeti; görevli satırda belge no ve revizyon (görevin yapanı yazar).
 // 4205 D5: otomatik kanıtlı satırda kaynaktaki son yayın; birden çok parçada parça koduyla.
+// 4205 D5b: kanıtın satıra göre yazılışı. MSA'da revizyon yerine çalışma sayısı, ön rotada sürüm ve durum gelir.
+const KANIT_TURU: Readonly<Record<string, { onek: string; yok: string }>> = {
+  'ppap-5': { onek: 'Ön rota ', yok: 'Ön rota yok' },
+  'ppap-6': { onek: 'Yayın Rev ', yok: 'Yayın yok' },
+  'ppap-7': { onek: 'Yayın Rev ', yok: 'Yayın yok' },
+  'ppap-8': { onek: 'MSA ', yok: 'MSA çalışması yok' },
+};
 // Çok parçada her parçanın yayını ayrı satırdadır (Arayüz 4205 D5): satır içinde parça kodu ortadan kırılmaz.
 function otomatikSatirlari(t: Teslimat): string[] | null {
   const k = t.otomatikKanit;
   if (k === null) return null;
-  if (k.length === 0) return ['Yayın yok'];
-  return k.map((y) => `${k.length > 1 ? `${y.parcaKodu} ` : ''}Yayın Rev ${y.revizyon} · ${tarihMetni(y.tarih)}`);
+  const tur = KANIT_TURU[t.anahtar] ?? KANIT_TURU['ppap-6']!;
+  if (k.length === 0) return [tur.yok];
+  return k.map((y) => `${k.length > 1 ? `${y.parcaKodu} ` : ''}${tur.onek}${y.revizyon} · ${tarihMetni(y.tarih)}`);
 }
 function otomatikMetni(t: Teslimat): string | null {
   const s = otomatikSatirlari(t);
