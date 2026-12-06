@@ -121,6 +121,11 @@ const calismaKur = (d: Durum) => ({ ...calisma(d.ops, d.locks), w: d.w, down: d.
 // 3669: Canlıya al ve Onaya gönder, sunucunun gönderme önizlemesi sıra denetimini bitirene kadar kapalıdır. Bu senaryolar sunucuyu taklit eder
 // (çalışma sürümü gerçek kayıtta yok), gerçek uç 409 verirdi; temiz sonuç (ihlal yok) burada verilir.
 const temizOnizleme = (page: Page) => page.route('**/api/plan/planlama-calismasi/gonderme-onizlemesi', (r) => json(r, { kapali: [], kilitYetkisi: true, oneri: null, oneriNedeni: null, ihlaller: [] }));
+// 4233 D1: varsayılan tablo dardır (Emir, Fark, İlerleme). Eski sütun düzenine bakan testler kişinin saklı seçimini önceden yazar
+// (saklı seçim önceliklidir): genişte bütün sütunlar, tablette Emir, Termin, Fark, İlerleme. Kişi sonra değiştirirse yeniden yazılmaz.
+const eskiSutunlar = (page: Page, proje: string) => page.addInitScript((s) => {
+  if (localStorage.getItem('coremes.kokpit-tablo') === null) localStorage.setItem('coremes.kokpit-tablo', JSON.stringify({ sutunlar: s, en: null }));
+}, proje === 'g1280' ? ['emir', 'urun', 'adet', 'termin', 'bitis', 'fark', 'ilerleme', 'tezgah'] : ['emir', 'termin', 'fark', 'ilerleme']);
 const gorunumAc = (kokpit: Locator) => kokpit.locator('.tc-pyq-gorunum-dugme').dispatchEvent('click');
 async function arac(kokpit: Locator, ad: string) {
   await kokpit.getByRole('button', { name: 'Araçlar' }).click();
@@ -2471,6 +2476,7 @@ test('Kokpit 3488: yerleşmeyen adım elle yerleştirilir ve kilitlenir; Planda 
 // Kart 3493 b: Kokpit emir satırlı Gantt ile açılır. Her satır bir emir, çubukları aynı satırda; emir açılınca adımları alt satır olur.
 // Tahta kendi içinde değil sayfayla kayar. Tezgâhlar ve Siparişler ayrı görünümdür. Telefonda tahta yerine emir listesi.
 test('Kokpit 3493 b: emir satırlı Gantt; emir açılır kapanır, adımlar alt satırda; tahta sayfayla kayar; Tezgâhlar ve Siparişler ayrı görünüm; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  await eskiSutunlar(page, bilgi.project.name);
   await taslakSunucusu(page, (d) => calismaKur(d));
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit');
@@ -2973,7 +2979,7 @@ test('Kokpit 3551 E: sipariş, emir ve adım kademeleri; aralık görünüme sı
     const r = t.getBoundingClientRect(), bas = t.querySelector('.tc-pyq-bas')?.getBoundingClientRect().right ?? r.left;
     return [...t.querySelectorAll(s)].every((x) => { const q = x.getBoundingClientRect(); return q.right > bas && q.left < r.right; });
   }, sec);
-  await siparisler.filter({ hasText: 'ORN-SP-101' }).dispatchEvent('click');
+  await siparisler.filter({ hasText: 'SP-101' }).dispatchEvent('click');
   await expect(yol.locator('[aria-current="page"]')).toHaveText('ORN-SP-101');
   await expect(yol.locator('[aria-current="page"]')).toBeFocused();
   await expect(tahta.locator('[data-kademe="emir"]')).toHaveCount(2);
@@ -2999,6 +3005,7 @@ test('Kokpit 3551 E: sipariş, emir ve adım kademeleri; aralık görünüme sı
 
 // 3570: sol tablo içeriğe göre açılır; yazı büyüse de emir no, adet ve tarihler kesilmez, Fark en çok iki satır; Hafta'da emir satırı tek satır boyundadır.
 test('Kokpit 3570: sol tablo kesilmeden okunur (büyük yazıda da); emir kademesinde satır tek satır boyunda; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  await eskiSutunlar(page, bilgi.project.name);
   await taslakSunucusu(page);
   await page.route('**/api/plan/planlama-kaynagi', async (r) => {
     const a = { siparis: '901', no: 'ORN-SP-101', musteri: 'Deneme Müşteri A' };
@@ -3053,7 +3060,7 @@ test('Kokpit 3570: sol tablo kesilmeden okunur (büyük yazıda da); emir kademe
   await page.keyboard.down('Control');
   for (let i = 0; i < 8 && (await tahta.getAttribute('data-olcek')) !== 'A'; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(150); }
   await page.keyboard.up('Control');
-  await tahta.locator('[data-kademe="siparis"]').filter({ hasText: 'ORN-SP-101' }).dispatchEvent('click');
+  await tahta.locator('[data-kademe="siparis"]').filter({ hasText: 'SP-101' }).dispatchEvent('click');
   await expect(tahta.locator('[data-kademe="emir"]')).toHaveCount(2);
   for (const s of await tahta.locator('[data-kademe="emir"]').all()) {
     const satir = s.locator('xpath=ancestor::*[@data-satir][1]');
