@@ -93,3 +93,19 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 /* Kart kipinde dolgu kartın kendisine verilir; köşeyi izler (Arayüz ön bakışı 4240-D3). */
 .tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) { background: color-mix(in srgb, var(--ink) 5%, var(--panel)); }
 .tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) > td { background: none; }
+
+/* 4240 D5: Bildirimler sekmesi; tablo altında Bilgiler'in öteki parçaları (bant, kart, etiket, çipler) aynı aralıkla. */
+.tc-ay1-bs { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-ay1-bs-metin { overflow-wrap: anywhere; }
+.tc-ay1-bs-ek:empty { display: none; }
+/* Tür ve Eylem içeriği kadar; kalan yer bildirimin. */
+@media (min-width: 768px) {
+  .tc-ay1-bs .tc-tablo :is(th, td):is([data-sutun="tur"], [data-sutun="eylem"]) { width: 1%; }
+}
+/* Telefonda tablo karttır (İşler ve Rota gibi): bildirim sütunu dar ekrana sığmayacak genişlik ister, tablo karta döner. */
+@media (max-width: 767px) {
+  .tc-ay1-bs .tc-tablo-kap:not([data-kip="kart"]) td[data-sutun="bildirim"] { min-width: calc(var(--b-6) * 10); }
+  /* Dört sekme 360'ta sığsın: simge düşer (yazı ve sayı kalır), dolgu azalır; büyük yazıda şerit bugünkü gibi kayar. */
+  .tc-ay1-ia .tc-sekme > svg { display: none; }
+  .tc-ay1-ia .tc-sekme { padding-inline: var(--b-1); }
+}
