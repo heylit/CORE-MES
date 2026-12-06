@@ -17,8 +17,8 @@ import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from '../studyo.ts';
 import {
-  PPAP_ILETILER, aitOlmayanVar, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden, resimden, secimReddi,
-  yazmaReddi,
+  PPAP_ILETILER, aitOlmayanVar, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, ppapEkKaydi, pswden, resimden,
+  secimReddi, yazmaReddi,
 } from './kurallar.ts';
 import { parcaninSonPpapDosyasi, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet } from './servis.ts';
 
@@ -67,6 +67,12 @@ describe('PPAP kuralları (saf)', () => {
     assert.equal(ogeYazmaReddi(3, 3, { durum: null, musteriGeregi: 'gonder' }), 'musteriGeregiSeviye4');
     assert.equal(ogeYazmaReddi(3, 4, { durum: null, musteriGeregi: 'gonder' }), null);
     assert.equal(ogeYazmaReddi(6, 3, { durum: 'tamam', musteriGeregi: null }), 'kaynakliTamam', 'PFMEA kaynaklıdır');
+    // 4206 D2c: ek öğesi (3, 4, 12, 13, 15, 17) gerekçesiz "gerekmez" olmaz; kaynaklı öğe ve ek dışı elle öğe (2) eskisi gibi.
+    for (const n of [3, 4, 12, 13, 15, 17]) assert.equal(ogeYazmaReddi(n, 3, { durum: 'gerekmez', musteriGeregi: null, aciklama: ' ' }), 'gerekceZorunlu', `öğe ${String(n)}`);
+    assert.equal(ogeYazmaReddi(3, 3, { durum: 'gerekmez', musteriGeregi: null, aciklama: 'ORN- gerekçe' }), null);
+    assert.equal(ogeYazmaReddi(3, 3, { durum: 'tamam', musteriGeregi: null, aciklama: null }), null, 'tamam gerekçe istemez');
+    assert.equal(ogeYazmaReddi(2, 3, { durum: 'gerekmez', musteriGeregi: null }), null);
+    assert.equal(ogeYazmaReddi(8, 3, { durum: 'gerekmez', musteriGeregi: null }), null);
   });
   test('PPAP-12 PFMEA son yayından okunur; yayın yoksa bekliyor; okuma bağlı değilse bilinmez', () => {
     assert.equal(ogeKaynagi(6).tur, 'pfmea');
@@ -268,7 +274,7 @@ describe('PPAP dosyası (akış)', () => {
         [['proses', 'tamam'], ['proses', 'eksik'], ['proses', 'bekliyor'], ['elle', null]]);
       assert.equal(oge(d, 5).yol, '/proses/ORN');
       const id = d.dosya.id;
-      const sonuclar = await Promise.all([3, 4].map((n) => yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/${String(n)}`, { durum: 'gerekmez', musteriGeregi: null, surum: 1 })));
+      const sonuclar = await Promise.all([3, 4].map((n) => yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/${String(n)}`, { durum: 'gerekmez', musteriGeregi: null, aciklama: 'ORN- müşteri istemiyor', surum: 1 })));
       assert.deepEqual(sonuclar.map((x) => x.statusCode).sort(), [200, 409]);
       assert.equal((await dosyaOku(okur, id)).dosya.surum, 2);
     } finally {
@@ -294,7 +300,7 @@ describe('PPAP dosyası (akış)', () => {
     const e2 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'tamam', musteriGeregi: null, surum: 3 });
     assert.equal(e2.statusCode, 200, e2.body);
     assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'sartli', surum: 4 })).statusCode, 200);
-    const e3 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'gerekmez', musteriGeregi: null, surum: 5 });
+    const e3 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'gerekmez', musteriGeregi: null, aciklama: 'ORN- müşteri istemiyor', surum: 5 });
     assert.equal(e3.statusCode, 200, e3.body);
   });
 
@@ -373,7 +379,7 @@ describe('PPAP dosyası (akış)', () => {
       [emir, [balonlar[0]!.id], yonId]))!.id;
     const sirali = await icerik(14);
     assert.deepEqual(sirali.tur === 'numune' ? sirali.numuneler.map((n) => n.id) : [], [n1, n2], 'yeni istenen önce');
-    assert.deepEqual(await icerik(3), { tur: 'yok' });
+    assert.deepEqual(await icerik(2), { tur: 'yok' });
     assert.equal((await oku(null, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/1/icerik`)).statusCode, 401);
     // kalite-merkezi.oku taşımayan rol (yalnız sayfa izni) içeriği okuyamaz.
     await ozelRol('ppap_okumasiz', ['sayfa.kalite-merkezi']);
@@ -571,5 +577,104 @@ describe('PPAP dosyası (akış)', () => {
       ppapProsesCozucusuKaydet(bosHalka);
       pfmeaKaynagiCozucusuKaydet(null);
     }
+  });
+  test('PPAP-18 ekler (4206 D2c): ek öğesine dosya eklenir, okunur, kaldırılır; sürüm artar; genel KM dosya uçları PPAP ekine ulaşamaz; aynı özet iki öğede; gerekmez gerekçe ister; gönderilen dosyada 400; okur ekleyemez, oku izni olmayan indiremez', async () => {
+    const resimId = await resimAc('PPAP ek resmi', 1);
+    const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+    const id = d.dosya.id;
+    const ekYolu = (n: number) => `/kalite-merkezi/ppap/${String(id)}/ogeler/${String(n)}/ekler`;
+    const surum = async () => (await dosyaOku(okur, id)).dosya.surum;
+    const yukle = async (cerez: string, icerik: Buffer): Promise<string> => {
+      const ozet = createHash('sha256').update(icerik).digest('hex');
+      const r = await yaz(cerez, `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+      assert.equal(r.statusCode, 200, r.body);
+      return ozet;
+    };
+    const pdf = Buffer.from('%PDF-1.4\n% ORN- musteri onayi\n%%EOF\n');
+    const ozet = await yukle(yazar, pdf);
+
+    // Yetki ve öğe: okur eklemez, oturumsuz 401, kaynaklı öğe (7) ve ek dışı elle öğe (2) 400; reddedilen sürümü artırmaz.
+    assert.equal((await yaz(okur, ekYolu(3), { ozet, ad: 'onay.pdf', surum: 1 })).statusCode, 403);
+    assert.equal((await yaz(null, ekYolu(3), { ozet, ad: 'onay.pdf', surum: 1 })).statusCode, 401);
+    for (const n of [7, 2]) {
+      const r = await yaz(yazar, ekYolu(n), { ozet, ad: 'onay.pdf', surum: 1 });
+      assert.deepEqual([r.statusCode, ileti(r)], [400, PPAP_ILETILER.ekOgesiDegil], `öğe ${String(n)}`);
+    }
+    assert.equal(await surum(), 1);
+
+    const eklendi = await yaz(yazar, ekYolu(3), { ozet, ad: 'onay.pdf', surum: 1 });
+    assert.equal(eklendi.statusCode, 200, eklendi.body);
+    const uc = (eklendi.json() as PpapIcerikCevabi).icerik;
+    assert.equal(uc.tur, 'ek');
+    if (uc.tur === 'ek') assert.deepEqual(uc.ekler.map((e) => [e.ozet, e.ad, e.boyut, e.tur, e.ekleyenAd]), [[ozet, 'onay.pdf', pdf.length, 'pdf', 'Deneme ppap-yazar']]);
+    assert.equal(await surum(), 2, 'ek eklemek dosya sürümünü artırır');
+    // İki oturum aynı sürümle: biri 200 öteki 409.
+    const ikinci = await yukle(yazar, Buffer.from('%PDF-1.4\n% ORN- ikinci\n%%EOF\n'));
+    const ikisi = await Promise.all([3, 4].map((n) => yaz(yazar, ekYolu(n), { ozet: ikinci, ad: 'ikinci.pdf', surum: 2 })));
+    assert.deepEqual(ikisi.map((x) => x.statusCode).sort(), [200, 409]);
+    const s3 = await surum();
+    // Aynı özet öğe 4'e de bağlanır; 3'ten kaldırılınca 4'te yerinde kalır, içerik silinmez.
+    assert.equal((await yaz(yazar, ekYolu(4), { ozet, ad: 'onay-kopya.pdf', surum: s3 })).statusCode, 200);
+    const kaldir = await yaz(yazar, `${ekYolu(3)}/${ozet}/kaldir`, { surum: s3 + 1 });
+    assert.equal(kaldir.statusCode, 200, kaldir.body);
+    const ucSonra = (kaldir.json() as PpapIcerikCevabi).icerik;
+    const ucKazandi = ikisi[0]!.statusCode === 200;
+    assert.deepEqual(ucSonra.tur === 'ek' ? ucSonra.ekler.map((e) => e.ozet) : null, ucKazandi ? [ikinci] : []);
+    assert.equal((await oku(okur, `${ekYolu(3)}/${ozet}`)).statusCode, 404, 'kaldırılan bağ okunmaz');
+    const dort = await oku(okur, `${ekYolu(4)}/${ozet}`);
+    assert.equal(dort.statusCode, 200, dort.body);
+    assert.deepEqual(dort.rawPayload, pdf);
+    const yokKaldir = await yaz(yazar, `${ekYolu(3)}/${ozet}/kaldir`, { surum: s3 + 2 });
+    assert.deepEqual([yokKaldir.statusCode, ileti(yokKaldir)], [404, PPAP_ILETILER.ekYok]);
+    assert.equal(await surum(), s3 + 2, 'bulunamayan ek kaldırması sürümü artırmaz');
+    // Bağlama ve kaldırma denetim kaydına dosya bilgisiyle düşer (genel KM dosya uçlarıyla aynı _ek satırı).
+    const denetim = await o().sahip.sorgu<{ yol: string; ek: unknown }>(
+      "SELECT yol, govde->'_ek' AS ek FROM denetim_kaydi WHERE yol LIKE '/kalite-merkezi/ppap/:id/ogeler/:oge/ekler%' AND parametre->>'id' = $1 AND parametre->>'oge' = '3' AND govde ? '_ek' ORDER BY id",
+      [String(id)]);
+    assert.deepEqual(denetim.map((d) => [d.yol.split('/').pop(), d.ek]), [
+      ['ekler', [{ islem: 'bagla', ozet, ad: 'onay.pdf', boyut: pdf.length, tur: 'pdf' }]],
+      ...(ucKazandi ? [['ekler', [{ islem: 'bagla', ozet: ikinci, ad: 'ikinci.pdf', boyut: 29, tur: 'pdf' }]]] : []),
+      ['kaldir', [{ islem: 'kaldir', ozet, ad: 'onay.pdf', boyut: pdf.length, tur: 'pdf' }]],
+    ]);
+
+    // Genel KM dosya uçları PPAP ek anahtarına ('/' içerir) ulaşamaz: bağla, sil ve oku 400; ek yerinde kalır.
+    // Anahtar kuraldan alınır: biçimi değişirse (ör. '/' yerine '-') genel uçlar ulaşır ve bu blok kırmızı olur.
+    const anahtar = encodeURIComponent(ppapEkKaydi(id, 4));
+    assert.equal((await yaz(yazar, `/kalite-merkezi/dosyalar/${anahtar}/bagla`, { ozet: ikinci, ad: 'x.pdf' })).statusCode, 400);
+    assert.equal((await yaz(yazar, `/kalite-merkezi/dosyalar/${anahtar}/sil`, {})).statusCode, 400);
+    assert.equal((await oku(okur, `/kalite-merkezi/dosyalar/${anahtar}`)).statusCode, 400);
+    assert.equal((await oku(okur, `${ekYolu(4)}/${ozet}`)).statusCode, 200, 'genel uç denemelerinden sonra ek yerinde');
+
+    // Başka dosyanın öğesiyle indirme 404; oku izni olmayan 403; oturumsuz 401; yok dosya 404.
+    const baskaResim = await resimAc('PPAP ek baska', 1);
+    const baska = ((await yaz(yazar, '/kalite-merkezi/ppap', { resimId: baskaResim, neden: 'yeni-parca' })).json() as PpapDosyaCevabi).dosya.id;
+    assert.equal((await oku(okur, `/kalite-merkezi/ppap/${String(baska)}/ogeler/4/ekler/${ozet}`)).statusCode, 404);
+    assert.equal((await oku(okur, `/kalite-merkezi/ppap/999999/ogeler/4/ekler/${ozet}`)).statusCode, 404);
+    assert.equal((await oku(null, `${ekYolu(4)}/${ozet}`)).statusCode, 401);
+    await ozelRol('ppap_okumasiz_d2c', ['sayfa.kalite-merkezi']);
+    const okumasiz = await girisYap('ppap-okumasiz-d2c', 'ppap_okumasiz_d2c');
+    assert.equal((await oku(okumasiz, `${ekYolu(4)}/${ozet}`)).statusCode, 403);
+
+    // İçeriği kendisi göndermemiş kişi özetle bağlayamaz (dosya modülünün yükleyen denetimi).
+    const kaliteninki = await yukle(kalite, Buffer.from('%PDF-1.4\n% ORN- kalitenin\n%%EOF\n'));
+    const yabanci = await yaz(yazar, ekYolu(12), { ozet: kaliteninki, ad: 'lab.pdf', surum: await surum() });
+    assert.ok([400, 403, 404].includes(yabanci.statusCode), yabanci.body);
+
+    // Gerekmez: gerekçesiz 400, gerekçeli 200.
+    const g0 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/13`, { durum: 'gerekmez', musteriGeregi: null, surum: await surum() });
+    assert.deepEqual([g0.statusCode, ileti(g0)], [400, PPAP_ILETILER.gerekceZorunlu]);
+    const g1 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/13`, { durum: 'gerekmez', musteriGeregi: null, aciklama: 'ORN- müşteri istemiyor', surum: await surum() });
+    assert.equal(g1.statusCode, 200, g1.body);
+    assert.equal(oge(g1.json() as PpapDosyaCevabi, 13).aciklama, 'ORN- müşteri istemiyor');
+
+    // Gönderilen dosyada ek eklenmez, kaldırılmaz; içerik kapali der.
+    const s = await surum();
+    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: s })).statusCode, 200);
+    const gEk = await yaz(yazar, ekYolu(15), { ozet, ad: 'usta.pdf', surum: s + 1 });
+    assert.deepEqual([gEk.statusCode, ileti(gEk)], [400, PPAP_ILETILER.gonderildi]);
+    const gKal = await yaz(yazar, `${ekYolu(4)}/${ozet}/kaldir`, { surum: s + 1 });
+    assert.deepEqual([gKal.statusCode, ileti(gKal)], [400, PPAP_ILETILER.gonderildi]);
+    const kapali = (await oku(okur, `/kalite-merkezi/ppap/${String(id)}/ogeler/4/icerik`)).json() as PpapIcerikCevabi;
+    assert.deepEqual(kapali.icerik.tur === 'ek' ? [kapali.icerik.kapali, kapali.icerik.ekler.length] : null, [true, ucKazandi ? 1 : 2]);
   });
 });

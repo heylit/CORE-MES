@@ -14,7 +14,7 @@ import {
   DURUM_ADI, GEREK_ADI, NEDEN_ADI, NEDENLER, PSW_ADI, PSW_DURUMLARI, SEVIYE_ACIKLAMASI, SEVIYE_VARSAYILAN, ayracGruplari, dosyaBasligi,
   icerikYazilir, ogeKaynakMetni,
 } from './ppap-kurallari.ts';
-import { ICERIKLI_OGELER, OgeIcerigi } from './OgeIcerigi.tsx';
+import { EK_OGELERI, ICERIKLI_OGELER, OgeIcerigi } from './OgeIcerigi.tsx';
 import { usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, type PpapKomutu } from './veri.ts';
 import './ppap.css';
 
@@ -85,7 +85,10 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
   const [gerek, gerekYaz] = useState<PpapMusteriGeregi | ''>(o.musteriGeregi ?? '');
   const [aciklama, aciklamaYaz] = useState(o.aciklama ?? '');
   const kaynakli = o.kaynak !== 'elle';
-  const kaynakMetni = ogeKaynakMetni(o.kaynak, ICERIKLI_OGELER.has(o.oge));
+  const ekOgesi = EK_OGELERI.has(o.oge);
+  const kaynakMetni = ogeKaynakMetni(o.kaynak, ICERIKLI_OGELER.has(o.oge), ekOgesi);
+  // 4206 D2c: ek öğesinde "gerekmez" gerekçe ister; sunucu da reddeder, burada Kaydet kapanır ve nedeni yazılır.
+  const gerekceEksik = ekOgesi && durum === 'gerekmez' && aciklama.trim() === '';
   const durumSecenekleri = kaynakli
     ? [{ deger: '', baslik: 'Kaynaktan oku' }, { deger: 'gerekmez', baslik: 'Gerekmez' }]
     : [{ deger: '', baslik: 'İşaretsiz' }, { deger: 'bekliyor', baslik: 'Bekliyor' }, { deger: 'tamam', baslik: 'Tamam' }, { deger: 'gerekmez', baslik: 'Gerekmez' }];
@@ -108,6 +111,7 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
         {o.guncelleyenAd && <div><dt>Son işaret</dt><dd>{o.guncelleyenAd}{o.guncelleme ? ` · ${trd(o.guncelleme)}` : ''}</dd></div>}
       </dl>
       {o.yol && <Link className="km-ppap-kaynak" to={o.yol}>Kaynağı aç</Link>}
+      {ekOgesi && o.elleDurum === 'gerekmez' && !o.aciklama && <p className="km-ppap-uyari" role="status">Gerekçe yazılmamış: bu öğe gerekçesiz "gerekmez" işaretli.</p>}
       <OgeIcerigi dosyaId={c.dosya.id} oge={o.oge} surum={c.dosya.surum} yazilir={yazilir} />
       <p className="km-ppap-not">
         {kaynakMetni.not}
@@ -120,7 +124,8 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
               value={gerek} onChange={(e) => gerekYaz(e.target.value as PpapMusteriGeregi | '')} />
           )}
           <CokSatir etiket="Açıklama ve kanıt" value={aciklama} maxLength={500} onChange={(e) => aciklamaYaz(e.target.value)} />
-          <div><Dugme tur="birincil" simge="check" disabled={!degisti || mesgul} yukleniyor={mesgul} onClick={kaydet}>Kaydet</Dugme></div>
+          {gerekceEksik && <p className="km-ppap-uyari" role="status">"Gerekmez" için gerekçe yazın: müşteri neden istemiyor ya da neden uygulanmıyor.</p>}
+          <div><Dugme tur="birincil" simge="check" disabled={!degisti || mesgul || gerekceEksik} yukleniyor={mesgul} onClick={kaydet}>Kaydet</Dugme></div>
         </div>
       )}
     </section>

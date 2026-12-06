@@ -238,6 +238,8 @@
 }
 .km-st-kp-hata { flex: 1 1 calc(var(--b-6) * 6); margin: 0; color: var(--stop); font-size: var(--yazi-s); font-weight: 700; }
 .km-st-kp-hata:empty { display: none; }
+/* 4207 dilim 6b: sınıfa göre sıklık önerisi şeridi (metin ve uygula düğmesi). */
+.km-st-kp-oneri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 @media (max-width: 767px) {
   .km-st-is-alt[data-yapiskan] { inset-block-end: calc(var(--b-2) * -1); margin-inline: calc(var(--b-2) * -1); padding: var(--b-2); }
 }

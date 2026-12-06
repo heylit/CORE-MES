@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu, PpapSecimGovdesi,
+  PpapEkGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -60,6 +61,21 @@ export function usePpapSecimi(id: number, oge: number) {
   return useMutation({
     mutationFn: (govde: PpapSecimGovdesi) => tekrarKorumaliGonder((d) => api.post<PpapIcerikCevabi>(
       `/kalite-merkezi/ppap/${String(id)}/ogeler/${String(oge)}/secim`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
+    onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.icerik(id, oge), c); },
+    onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.dosya(id) }); void istemci.invalidateQueries({ queryKey: ppapAnahtari.liste }); },
+  });
+}
+
+// 4206 D2c: ek öğesinin kanıt dosyaları. İçerik önce ortak dosya şeridiyle yüklenir, bağ bu komutla kurulur; cevap öğenin yeni içeriğidir.
+export type PpapEkKomutu = { tur: 'ekle'; govde: PpapEkGovdesi } | { tur: 'kaldir'; ozet: string; surum: number };
+export const ppapEkYolu = (id: number, oge: number, ozet?: string): string =>
+  `/kalite-merkezi/ppap/${String(id)}/ogeler/${String(oge)}/ekler${ozet === undefined ? '' : `/${ozet}`}`;
+export function usePpapEki(id: number, oge: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (k: PpapEkKomutu) => tekrarKorumaliGonder((d) => api.post<PpapIcerikCevabi>(
+      k.tur === 'ekle' ? ppapEkYolu(id, oge) : `${ppapEkYolu(id, oge, k.ozet)}/kaldir`, k.tur === 'ekle' ? k.govde : { surum: k.surum },
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
     onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.icerik(id, oge), c); },
     onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.dosya(id) }); void istemci.invalidateQueries({ queryKey: ppapAnahtari.liste }); },
