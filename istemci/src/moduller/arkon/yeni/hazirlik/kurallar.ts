@@ -521,3 +521,7 @@ export const geriCekilebilir = (p: Pick<Pkg, 'status'>): boolean => p.status !==
 export const calisiyorMu = (r: Pick<Result, 'state'> | null | undefined): boolean => !!r && r.state !== 'queued' && r.state !== 'done';
 // Toplu geri çekme yalnız yayındaki ve başlamamış işte: başlamış iş fark edilmeden operatörün elinden alınmasın, tek tek çekilir.
 export const topluGeriCekilebilir = (p: Pick<Pkg, 'status'>, r: Pick<Result, 'state'> | null | undefined): boolean => p.status === 'published' && !calisiyorMu(r) && r?.state !== 'done';
+// 4214 ortak çizim: başka paketin yayınında hazırlanmış kayıt yeniden işlenmeden kullanılır; ana modelin resmi (D) gerekiyorsa resimsiz
+// kayıt (o pakette model ikincildi) kullanılmaz.
+export const ortakKaydiKullanilir = (kayit: unknown, resimGerekli: boolean): boolean =>
+  kayit !== null && typeof kayit === 'object' && !Array.isArray(kayit) && (!resimGerekli || (kayit as { D?: unknown }).D != null);

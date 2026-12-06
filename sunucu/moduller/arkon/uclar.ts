@@ -2,7 +2,7 @@ import { ikiliCevap, ikiliCevapYaDaBos, uc } from '#cekirdek/uc.ts';
 import {
   anomaliCevabi, anomaliIstatistikCevabi, eksikIslerCevabi, eksikIslerimCevabi, anomaliOlaylariCevabi, anomaliIstatistikSorgusu, operatorOzetiCevabi, operatorOzetiSorgusu, arkonBenCevabi, arkonKisilerCevabi, arkonMalzemelerCevabi, malzemeAramaSorgusu, belgeCevabi, belgeParametresi, belgeSilGovdesi, belgeYazCevabi, belgeYazGovdesi,
   belgelerCevabi, belgelerSorgusu, depoParametresi, dosyaParametresi, dosyaParcasiCevabi, dosyaParcasiGovdesi,
-  eksikDosyaCevabi, eksikDosyaGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, makineDevralGovdesi, calismaDevralGovdesi,
+  eksikDosyaCevabi, eksikDosyaGovdesi, hazirVeriBulCevabi, hazirVeriBulGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, makineDevralGovdesi, calismaDevralGovdesi,
   cihazBagiGovdesi, kayitParametresi, kayitSorgusu, kayitlarCevabi, islerimCevabi, makineAyrimlariCevabi, makineAyrimlariSorgusu, planSiralaCevabi, planSiraSurumuCevabi, arkonOzetiCevabi, planSiralaGovdesi, tamamCevabi, kendiSayimParametresi, yansimaParametresi, yansimaSorgusu, yansimaYenidenCevabi, yansimalarCevabi,
   kuyrukPlanaDonCevabi, kuyrukPlanaDonGovdesi, kuyrukSiralaCevabi, kuyrukSiralaGovdesi, sahaAtamasiCevabi, sahaAtamasiGovdesi, sahaAtamasiPlanaDonGovdesi,
   hazirlikMaddeleriCevabi, hazirlikMaddeleriSorgusu, hazirlikMaddesiEkleGovdesi, hazirlikMaddesiIsaretleGovdesi, hazirlikMaddesiParametresi,
@@ -188,6 +188,16 @@ export const uclar = [
     govde: eksikDosyaGovdesi,
     cevap: eksikDosyaCevabi,
     isle: async ({ db, kullanici, govde }) => ({ eksikler: await servis.eksikDosyalar(db, kullanici, govde.ozetler) }),
+  }),
+  // Okumadır; anahtar listesi sorguya sığmadığı için gövdeyle gelir (eksik dosya sorusu gibi).
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/hazir-veri/bul',
+    yetki: ARKON_SAYFASI,
+    denetim: 'govdesiz',
+    govde: hazirVeriBulGovdesi,
+    cevap: hazirVeriBulCevabi,
+    isle: async ({ db, kullanici, govde }) => ({ kayitlar: await servis.hazirVeriBul(db, kullanici, govde.anahtarlar) }),
   }),
   uc({
     yontem: 'POST',

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_TURLERI, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
 import { takimKullanimi } from './TakimKarti.tsx';
@@ -186,5 +186,15 @@ describe('4212 eksikle gönderim', () => {
     expect(eksikleGonderildi(paket({ history: [ek, { v: 2, rev: 'A', at: 2, by: 'D' }] }))).toBe(false);
     expect(eksikleGonderildi(paket({}))).toBe(false);
     expect(eksikleGonderildi(undefined)).toBe(false);
+  });
+});
+
+describe('4214 ortak çizim kaydı', () => {
+  it('kayıt nesne olmalı; resim gerekiyorsa D olmalı', () => {
+    expect(ortakKaydiKullanilir({ V: {} }, false)).toBe(true);
+    expect(ortakKaydiKullanilir({ V: {} }, true)).toBe(false);
+    expect(ortakKaydiKullanilir({ V: {}, D: { svg: '' } }, true)).toBe(true);
+    expect(ortakKaydiKullanilir(undefined, false)).toBe(false);
+    expect(ortakKaydiKullanilir([], false)).toBe(false);
   });
 });

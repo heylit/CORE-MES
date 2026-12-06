@@ -89,6 +89,15 @@ export async function hazirVeriYaz(db: Db, kimlik: string, islem: HazirVeriIslem
   }
 }
 
+export async function hazirVeriAnahtarla(db: Db, anahtarlar: readonly string[]): Promise<Map<string, unknown>> {
+  if (anahtarlar.length === 0) return new Map();
+  const satirlar = await db.sorgu<{ anahtar: string; govde: unknown }>(
+    `SELECT DISTINCT ON (anahtar) anahtar, govde FROM arkon_hazir_veri WHERE depo = 'pkgs' AND anahtar = ANY($1::text[]) ORDER BY anahtar, kimlik`,
+    [[...new Set(anahtarlar)]],
+  );
+  return new Map(satirlar.map((s) => [s.anahtar, s.govde]));
+}
+
 export async function hazirVerileri(db: Db, kimlikler: readonly string[]): Promise<Map<string, Record<string, unknown>>> {
   if (kimlikler.length === 0) return new Map();
   const satirlar = await db.sorgu<{ kimlik: string; derived: Record<string, unknown> }>(

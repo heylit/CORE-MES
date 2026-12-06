@@ -1053,6 +1053,19 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
       assert.deepEqual((await oku('operator', 'pkgs', 'hv-taslak')).govde.belge?.govde, { id: 'hv-taslak', derived: sablon.derived });
     });
 
+    test('4214 ortak çizim: hazır veri anahtarla bulunur (hangi paketten olursa); bulunmayan ve güvensiz çizimli kayıt dönmez', async () => {
+      const g = paket('oc-1', gercekSvg);
+      assert.equal((await yaz('prep', 'pkgs', 'oc-1', 0, g)).govde.sonuc, 'yazildi');
+      const kotu = { id: 'oc-2', machine: 'X', plan: [], derived: { 'kotu+imza': { kind: 'step', fa: 2, V: {}, D: { svg: gercekSvg, w: 1, h: 1, balloons: [] } } } };
+      assert.equal((await yaz('prep', 'pkgs', 'oc-2', 0, kotu)).govde.sonuc, 'yazildi');
+      await vt().sorgu(`UPDATE arkon_hazir_veri SET govde = jsonb_set(govde, '{D,svg}', to_jsonb('<g onload="alert(1)"></g>'::text)) WHERE kimlik = 'oc-2'`);
+      const bul = (rol: ArkonRolu, anahtarlar: string[]) => istek<{ kayitlar: Record<string, unknown> }>(cerezler[rol], 'POST', '/arkon/hazir-veri/bul', { anahtarlar });
+      const c = await bul('operator', ['ozet+imza', 'kotu+imza', 'yok+imza']);
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual(c.govde.kayitlar, { 'ozet+imza': g.derived['ozet+imza'] });
+      assert.equal((await bul('operator', Array.from({ length: 21 }, (_, i) => `a${i}`))).durum, 400, 'en çok 20 anahtar');
+    });
+
     test('4232-4: hazır veri satırındaki güvensiz çizim okumada atılır', async () => {
       assert.equal((await yaz('prep', 'pkgs', 'hv-kotu', 0, paket('hv-kotu', gercekSvg))).govde.sonuc, 'yazildi');
       await vt().sorgu("UPDATE arkon_hazir_veri SET govde = jsonb_set(govde, '{D,svg}', to_jsonb('<g onload=\"alert(1)\"></g>'::text)) WHERE kimlik = 'hv-kotu'");
