@@ -76,6 +76,12 @@ const ICERIK: Record<number, unknown> = {
     { alet: 'ORN- mikrometre 0-25', balonlar: [1], kalibrasyon: { eslesme: 'alet', no: 'ORN-MK-0025', durum: 'yaklasan', vade: '2026-12-20' } },
     { alet: 'ORN- kumpas', balonlar: [4, 5], kalibrasyon: { eslesme: 'tur', toplam: 4, gecerli: 3 } },
   ], aletsiz: [2], balonSayisi: 5, baglama: { durum: 'tamam', ozet: 'ORN- 2 bağlama aparatı tanımlı' } },
+  // 4206 D2b-2b: 2 değişiklik kayıtları; uzun başlık dar ekranda taşma denetimi.
+  2: { tur: 'degisiklik', bagli: true, toplam: 51, kayitlar: [
+    { tur: 'emir', no: 'ECO-0041', baslik: 'ORN- Ø45 yatak yerinin toleransı h6 yerine g6, yüzey pürüzlülüğü Ra 0,8 ve ilk parça onayı', sinif: 'D2', durum: 'uygulamada', acilis: '2026-11-10T08:00:00.000Z', kapanis: null },
+    { tur: 'emir', no: 'ECO-0038', baslik: 'ORN- pah ölçüsü', sinif: 'P2', durum: 'kapandi', acilis: '2026-10-02T08:00:00.000Z', kapanis: '2026-10-20' },
+    { tur: 'talep', no: 'ECR-0102', baslik: 'ORN- kaplama kalınlığı', sinif: null, durum: 'analizde', acilis: '2026-12-01T09:00:00.000Z', kapanis: null },
+  ] },
   // 4206 D2b-2a: 10 malzeme partileri (öğe 9 numunelerinin emirleri); uzun malzeme adı dar ekranda taşma denetimi.
   10: { tur: 'malzeme', numuneSayisi: 3, emirSayisi: 2, partisizSarf: 1, satirlar: [
     { emirNo: 'UE-000041', malzemeKodu: 'ORN-HM-0012', malzemeAdi: 'ORN- 42CrMo4 soğuk çekme yuvarlak çubuk Ø45', lotNo: 'LT-000107', tedarikciPartiNo: null, dokumNo: 'ORN-D-7781', sertifikaNo: 'ORN-3.1-5520', miktar: '3.000', birim: 'kg',
@@ -152,8 +158,8 @@ test('PPAP öğe ayrıntısında balon listesi, MSA ve numuneler tablo olarak g�
   await expect(numune.getByText('Kararsız')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma (numuneler)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-numune.png'), fullPage: true });
-  await sec('ORN- öğe 2');
-  await expect(page.getByRole('heading', { name: '2. ORN- öğe 2' })).toBeVisible();
+  await sec('ORN- öğe 18');
+  await expect(page.getByRole('heading', { name: '18. ORN- öğe 18' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Öğenin verisi' })).toHaveCount(0);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
@@ -303,6 +309,37 @@ test('PPAP 5, 6, 10, 16: rota adımları, PFMEA zincirleri, malzeme partileri ve
   await page.screenshot({ path: bilgi.outputPath('ppap-aparat.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
+});
+
+// 4206 D2b-2b: öğe 2 değişiklik kayıtları tablo; sınır notu; değişiklik okuyamayana yalnız toplam. Üç genişlikte taşma yok.
+test('PPAP 2 değişiklik kayıtları: tablo, durum adı, sınır notu; okuyamayana yalnız toplam; taşma yok', async ({ page, ac }, bilgi) => {
+  await sahte(page);
+  await ac('/kalite-merkezi/ppap');
+  await page.getByText('PPAP-7').first().click();
+  const sec = async () => {
+    if (await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
+    await page.getByRole('navigation', { name: 'PPAP öğeleri' }).getByText('ORN- öğe 2', { exact: true }).click();
+  };
+  await sec();
+  const t = page.getByRole('table', { name: 'Değişiklik kayıtları' });
+  await expect(t.getByText('ECO-0041')).toBeVisible();
+  await expect(t.getByText('Uygulama ve FAI')).toBeVisible();
+  await expect(t.getByText('Etki analizi')).toBeVisible();
+  await expect(t.getByText('20.10.2026')).toBeVisible();
+  await expect(page.getByText(/Son 3 gösteriliyor \(toplam 51\)\./)).toBeVisible();
+  expect(await t.getByText(/^ORN- Ø45 yatak yerinin/).evaluate((e) => {
+    const tasan: string[] = [];
+    for (let x = e.parentElement; x !== null && x !== document.body; x = x.parentElement) if (x.scrollWidth > x.clientWidth + 1) tasan.push(`${x.tagName}.${x.className}`);
+    return tasan;
+  }), 'uzun başlık kabını kaydırmaz').toEqual([]);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (değişiklik)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('ppap-degisiklik.png'), fullPage: true });
+  await page.route(/\/api\/kalite-merkezi\/ppap\/7\/ogeler\/2\/icerik$/, (r) => r.fulfill({ json: { icerik: { tur: 'degisiklik', bagli: true, toplam: 51 } } }));
+  await page.reload();
+  await page.getByText('PPAP-7').first().click();
+  await sec();
+  await expect(page.getByText('51 değişiklik kaydı; ayrıntıyı değişiklik okuma izni olan görür.')).toBeVisible();
+  await expect(page.getByRole('table', { name: 'Değişiklik kayıtları' })).toHaveCount(0);
 });
 
 // 4206 D2b-2c: stok okuma izni olmayana sunucu belge adı göndermez; ekranda yalnız sayı, bağlantı yok.

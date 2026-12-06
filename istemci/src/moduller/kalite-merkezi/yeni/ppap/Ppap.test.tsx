@@ -72,6 +72,11 @@ const ICERIK: Record<number, PpapIcerik> = {
     { alet: 'ORN-M-7', balonlar: [4], kalibrasyon: { eslesme: 'alet', no: 'ORN-M-7', durum: 'gecmis', vade: '2026-11-30' } },
     { alet: 'ORN- mastar', balonlar: [5], kalibrasyon: { eslesme: 'yok' } },
   ], aletsiz: [1], balonSayisi: 5, baglama: null },
+  // 4206 D2b-2b: öğe 2 değişiklik kayıtları (emir ve açık talep).
+  2: { tur: 'degisiklik', bagli: true, toplam: 3, kayitlar: [
+    { tur: 'emir', no: 'ECO-0007', baslik: 'ORN- delik çapı', sinif: 'D2', durum: 'kapandi', acilis: '2026-11-10T08:00:00.000Z', kapanis: '2026-11-20' },
+    { tur: 'talep', no: 'ECR-0012', baslik: 'ORN- yüzey işlemi', sinif: null, durum: 'gonderildi', acilis: '2026-12-01T09:00:00.000Z', kapanis: null },
+  ] },
   // 4206 D2c: ek öğesi 3'te bir kanıt dosyası.
   3: { tur: 'ek', kapali: false, ekler: [
     { ozet: 'a'.repeat(64), ad: 'ORN- musteri onayi.pdf', boyut: 2048, tur: 'pdf', ekleyenAd: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' },
@@ -262,8 +267,8 @@ describe('PPAP dosyaları', () => {
     expect(satir(numune)).toEqual([
       ['ORN-UE-0042', '10', 'İlk parça', '3', '5', 'Onaylandı', '27.11.2026'], ['—', '20', 'Periyodik', '1', '—', 'Kararsız', '26.11.2026'],
     ]);
-    fireEvent.click(within(nav).getByText('ORN- öğe 2'));
-    await screen.findByRole('heading', { name: '2. ORN- öğe 2' });
+    fireEvent.click(within(nav).getByText('ORN- öğe 18'));
+    await screen.findByRole('heading', { name: '18. ORN- öğe 18' });
     expect(screen.queryByRole('region', { name: 'Öğenin verisi' })).toBeNull();
     expect(icerikIstekleri).toEqual([1, 8, 14]);
   });
@@ -334,6 +339,43 @@ describe('PPAP dosyaları', () => {
       expect(within(t).queryByText(/ORN- sertifika/)).toBeNull();
     } finally {
       ICERIK[10] = eski;
+    }
+  });
+
+  test('4206 D2b-2b öğe 2: değişiklik kayıtları tablo (tür, sınıf, durum adı, tarihler) ve sınır notu; yalnız toplam, kayıt yok, bağlı değil yolları', async () => {
+    const eski = ICERIK[2]!;
+    const ac2 = async () => { ac(OKUYAN); fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 2')); };
+    await ac2();
+    const t = await screen.findByRole('table', { name: 'Değişiklik kayıtları' });
+    const satir = within(t).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
+    expect(satir).toEqual([
+      ['ECO-0007', 'Emir (ECO)', 'ORN- delik çapı', 'D2', 'Kapandı', '10.11.2026', '20.11.2026'],
+      ['ECR-0012', 'Talep (ECR)', 'ORN- yüzey işlemi', '—', 'Gönderildi', '01.12.2026', '—'],
+    ]);
+    expect(within(t).getByText('D2').getAttribute('title')).toBe('D2 Tasarım, Class II');
+    expect(screen.getByText(/Son 2 gösteriliyor \(toplam 3\)\./)).toBeTruthy();
+    const durumlar: [PpapIcerik, string][] = [
+      [{ tur: 'degisiklik', bagli: true, toplam: 3 }, '3 değişiklik kaydı; ayrıntıyı değişiklik okuma izni olan görür.'],
+      [{ tur: 'degisiklik', bagli: true, toplam: 0, kayitlar: [] }, 'Bu parçaya bağlı değişiklik kaydı yok.'],
+      [{ tur: 'degisiklik', bagli: true, toplam: 0 }, 'Bu parçaya bağlı değişiklik kaydı yok.'],
+      [{ tur: 'degisiklik', bagli: false, toplam: 0, kayitlar: [] }, 'Değişiklik kaynağı bağlı değil; kayıtlar okunamıyor.'],
+    ];
+    try {
+      for (const [icerik, metin] of durumlar) {
+        cleanup(); vi.unstubAllGlobals();
+        ICERIK[2] = icerik;
+        await ac2();
+        expect(await screen.findByText(metin)).toBeTruthy();
+        expect(screen.queryByRole('table', { name: 'Değişiklik kayıtları' })).toBeNull();
+      }
+      // Liste tamsa sınır notu yok.
+      cleanup(); vi.unstubAllGlobals();
+      ICERIK[2] = { ...eski, toplam: 2 } as PpapIcerik;
+      await ac2();
+      await screen.findByRole('table', { name: 'Değişiklik kayıtları' });
+      expect(screen.queryByText(/gösteriliyor/)).toBeNull();
+    } finally {
+      ICERIK[2] = eski;
     }
   });
 
