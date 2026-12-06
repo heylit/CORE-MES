@@ -9,7 +9,7 @@ import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { PLANLAMA_ISLEMI } from '../planlama-menusu.ts';
 import {
-  ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, gorunumAcik, eskiEkranAdresi, gorunumAdresi, gorunumOku, kapasiteBolumuMu, kapasiteBolumuOku, menuGorunumu, PlanSeridi,
+  ACILIS, ACILIS_OLCEGI, KOK, altEkranAdresi, BOS_SECIM, GORUNUM_KAYITLARI, gorunumAcik, eskiEkranAdresi, gorunumAdresi, gorunumOku, bolumMu, bolumluSayfaMi, bolumOku, menuGorunumu, PlanSeridi,
   OlayAcBaglami, OlayPenceresi, TAHTA, type DonemOlcegi, type PlanlamaAltEkrani, type PlanlamaGorunumu, type PlanlamaOlcegi, type PlanlamaSecimi, type PlanOlayTuru,
 } from './gorunumler.ts';
 import { CalismaYazici } from './kayit.ts';
@@ -148,12 +148,12 @@ function PlanlamaEkrani() {
   if (durum.tur === 'yukleniyor' || yetki === null) return <div className="tc-py-durum"><DurumKutusu durum="yukleniyor" /></div>;
 
   if (gorunum === null) return <Navigate to={KOK} replace />;
-  // Eski Ek mesai, Fason, Ufuk ve Yıllık plan adresleri Kapasite'nin bölümüdür (3038).
-  if (kapasiteBolumuMu(parca)) return <Navigate to={gorunumAdresi(parca)} replace />;
+  // Eski sayfa adresleri bölümlü sayfanın bölümüne yönlenir (Kapasite 3038, 4246).
+  if (bolumMu(parca)) return <Navigate to={gorunumAdresi(parca)} replace />;
   const kayitlar = GORUNUM_KAYITLARI.filter((k) => gorunumAcik(k.anahtar, yetki));
   const etkin = kayitlar.find((k) => k.anahtar === menuGorunumu(gorunum));
-  // Kapta görünümün kendi adı durur; Kapasite'de açık bölümün adı (eski sayfa testleri ve stilleri bölüm adını okur).
-  const kapAdi = gorunum === 'kapasite' ? kapasiteBolumuOku(sorgu) : gorunum;
+  // Kapta görünümün kendi adı durur; bölümlü sayfada açık bölümün adı (eski sayfa testleri ve stilleri bölüm adını okur).
+  const kapAdi = bolumluSayfaMi(gorunum) ? bolumOku(gorunum, sorgu) : gorunum;
   const gec = (g: PlanlamaGorunumu): void => { void git(gorunumAdresi(g)); };
   // Motor'un eski iç ekranları (3308-2 a): Veri ve Geçmiş, Veri sayfasına gider; Bugünün kararları ve Nasıl hesaplandı kalktı, Motor açılır.
   const eski = gorunum === 'plan' ? eskiEkranAdresi(sorgu) : null;
