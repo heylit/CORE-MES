@@ -73,6 +73,11 @@ const ICERIK: Record<number, unknown> = {
   16: { tur: 'aparat', aletler: [
     { alet: 'ORN- açı ölçer', balonlar: [3] }, { alet: 'ORN- mikrometre 0-25', balonlar: [1] },
   ], aletsiz: [2], balonSayisi: 3, baglama: { durum: 'tamam', ozet: 'ORN- 2 bağlama aparatı tanımlı' } },
+  // 4206 D2c: ek öğesi 3'te iki kanıt dosyası (biri uzun adlı: dar ekranda taşma denetimi).
+  3: { tur: 'ek', kapali: false, ekler: [
+    { ozet: 'a'.repeat(64), ad: 'ORN- müşteri mühendislik onayı rev B imzalı tarama dosyası.pdf', boyut: 248_000, tur: 'pdf', ekleyenAd: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' },
+    { ozet: 'b'.repeat(64), ad: 'ORN- onay e-postasi.png', boyut: 1_400_000, tur: 'png', ekleyenAd: 'Deneme Kalite', zaman: '2026-12-02T08:00:00.000Z' },
+  ] },
   14: { tur: 'numune', numuneler: [
     { id: 31, emirNo: 'ORN-UE-0042', opNo: 10, neden: 'İlk parça', balonSayisi: 3, parcaSayisi: 5, karar: 'onay', istendi: '2026-11-27T08:00:00.000Z' },
     { id: 32, emirNo: null, opNo: 20, neden: 'Periyodik kontrol', balonSayisi: 1, parcaSayisi: null, karar: null, istendi: '2026-11-26T08:00:00.000Z' },
@@ -122,8 +127,8 @@ test('PPAP öğe ayrıntısında balon listesi, MSA ve numuneler tablo olarak g�
   await expect(numune.getByText('Kararsız')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma (numuneler)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-numune.png'), fullPage: true });
-  await sec('ORN- öğe 3');
-  await expect(page.getByRole('heading', { name: '3. ORN- öğe 3' })).toBeVisible();
+  await sec('ORN- öğe 2');
+  await expect(page.getByRole('heading', { name: '2. ORN- öğe 2' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Öğenin verisi' })).toHaveCount(0);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
@@ -238,4 +243,56 @@ test('PPAP 5, 6, 16: rota adımları, PFMEA zincirleri ve ölçü aletleri tablo
   await page.screenshot({ path: bilgi.outputPath('ppap-aparat.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
+});
+
+// 4206 D2c: ek öğesinde kanıt dosyaları listelenir, indirilir; yazan önce dosya şeridiyle yükler, sonra sürümle bağlar; kaldırır.
+// "Gerekmez" gerekçesiz kaydedilmez. Bağ ve kaldırma yazmaları sahte cevapla döner; taşma yok.
+test('PPAP ek öğesi: ekler, indirme, ekleme ve kaldırma sürümle; gerekmez gerekçe ister; taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await sahte(page);
+  const ekYazmalari: { yol: string; govde: unknown }[] = [];
+  await page.route('**/api/dosyalar/eksikler', (r) => r.fulfill({ json: { eksikler: [] } }));
+  await page.route(/\/api\/kalite-merkezi\/ppap\/7\/ogeler\/3\/ekler(\/[0-9a-f]{64}(\/kaldir)?)?$/, (r) => {
+    const yol = new URL(r.request().url()).pathname;
+    if (r.request().method() === 'GET') return r.fulfill({ body: Buffer.from('%PDF-1.4 ORN'), contentType: 'application/pdf' });
+    ekYazmalari.push({ yol, govde: r.request().postDataJSON() as unknown });
+    return r.fulfill({ json: { icerik: ICERIK[3] } });
+  });
+  await ac('/kalite-merkezi/ppap');
+  await page.getByText('PPAP-7').first().click();
+  const nav = page.getByRole('navigation', { name: 'PPAP öğeleri' });
+  const genis = (page.viewportSize()?.width ?? 0) >= 768;
+  const sec = async (ad: string) => {
+    if (!genis && await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
+    await nav.getByText(ad, { exact: true }).click();
+  };
+  await sec('ORN- öğe 3');
+  const ekler = page.getByRole('table', { name: 'Ekler' });
+  await expect(ekler.getByRole('button', { name: 'ORN- onay e-postasi.png', exact: true })).toBeVisible();
+  await expect(ekler.getByText('1,3 MB')).toBeVisible();
+  await expect(page.getByText('Ek dosya (durum elle)')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (ekler)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('ppap-ekler.png'), fullPage: true });
+  // İndirilen dosya ekin adını taşır. (Bu Linux kabında Chromium ASCII dışı adı "download" diye önerir; ad ASCII seçildi.)
+  const indirme = page.waitForEvent('download');
+  await ekler.getByRole('button', { name: 'ORN- onay e-postasi.png', exact: true }).click();
+  expect((await indirme).suggestedFilename()).toBe('ORN- onay e-postasi.png');
+
+  await page.getByLabel('Ek dosya seç').setInputFiles({ name: 'ORN- lab.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 ORN lab') });
+  await expect.poll(() => ekYazmalari.length).toBe(1);
+  const bag = ekYazmalari[0]!;
+  expect(bag.yol).toBe('/api/kalite-merkezi/ppap/7/ogeler/3/ekler');
+  expect(bag.govde).toMatchObject({ ad: 'ORN- lab.pdf', surum: 4 });
+  await ekler.getByRole('button', { name: 'ORN- onay e-postasi.png ekini kaldır' }).click();
+  await expect.poll(() => ekYazmalari.length).toBe(2);
+  expect(ekYazmalari[1]).toEqual({ yol: `/api/kalite-merkezi/ppap/7/ogeler/3/ekler/${'b'.repeat(64)}/kaldir`, govde: { surum: 4 } });
+
+  // Gerekmez: gerekçesiz Kaydet kapalı, nedeni yazılı; gerekçe yazılınca açılır.
+  await page.getByLabel('İşaret').selectOption('gerekmez');
+  await expect(page.getByRole('status').filter({ hasText: '"Gerekmez" için gerekçe yazın' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+  await page.screenshot({ path: bilgi.outputPath('ppap-ek-gerekce.png'), fullPage: true });
+  await page.getByLabel('Açıklama ve kanıt').fill('ORN- müşteri istemiyor');
+  await expect(page.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar.filter((y) => !y.includes('/ekler') && !y.endsWith('/dosyalar/eksikler')), 'başka yazma yok').toEqual([]);
 });

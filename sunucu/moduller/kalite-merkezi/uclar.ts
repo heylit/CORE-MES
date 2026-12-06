@@ -31,7 +31,7 @@ import { kmYeterlilikCevabi, kmYeterlilikSorgusu } from '#paylasilan/sozlesme/ka
 import * as yeterlilik from './yeterlilik/servis.ts';
 import {
   ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapIcerikCevabi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
-  ppapPswGovdesi, ppapSecimGovdesi, ppapSeviyeGovdesi,
+  ppapEkGovdesi, ppapEkKaldirGovdesi, ppapEkParametresi, ppapPswGovdesi, ppapSecimGovdesi, ppapSeviyeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import * as ppap from './ppap/servis.ts';
 
@@ -735,6 +735,36 @@ export const uclar: Uc[] = [
     govde: ppapSecimGovdesi,
     cevap: ppapIcerikCevabi,
     isle: ({ db, kullanici, parametre, govde }) => ppap.secimYaz(db, kullanici.id, parametre.id, parametre.oge, govde),
+  }),
+  // 4206 D2c: ek öğelerinin kanıt dosyaları. İçerik önce çekirdek dosya şeridiyle yüklenir; bağ yalnız bu uçtan kurulur ve kaldırılır.
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/ogeler/:oge/ekler',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    parametre: ppapOgeParametresi,
+    govde: ppapEkGovdesi,
+    cevap: ppapIcerikCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => ppap.ekBagla(db, kullanici, parametre.id, parametre.oge, govde, denetimEki),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/ogeler/:oge/ekler/:ozet/kaldir',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    parametre: ppapEkParametresi,
+    govde: ppapEkKaldirGovdesi,
+    cevap: ppapIcerikCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) =>
+      ppap.ekKaldir(db, kullanici.id, parametre.id, parametre.oge, parametre.ozet, govde.surum, denetimEki),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/:id/ogeler/:oge/ekler/:ozet',
+    yetki: 'kalite-merkezi.oku',
+    parametre: ppapEkParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => ppap.ekOku(db, parametre.id, parametre.oge, parametre.ozet),
   }),
   uc({
     yontem: 'POST',
