@@ -270,6 +270,10 @@ test.describe('yönetici sıklık önerisi', () => {
     await expect(p.getByRole('button', { name: /^Balon 1 Sıklık: Her parça, değişti/ }).first()).toBeVisible();
     await expect(p.getByRole('button', { name: /^Balon 2 Sıklık: Her 20 parça/ }).first()).toBeVisible();
     await expect(serit).toHaveCount(0);
+    // Hücre ekran dışında olabilir; ne yazıldığı görünür durum satırında (Arayüz bakışı 6b tur 1).
+    const onay = p.getByRole('status').filter({ hasText: 'balonun sıklığı dolduruldu' });
+    await expect(onay).toHaveText('1 balonun sıklığı dolduruldu: Balon 1 Her parça. Kaydet ile yazılır.');
+    await expect(onay).toBeInViewport();
     await p.getByRole('button', { name: /^Balon 1 Sıklık: Her parça, değişti/ }).first().scrollIntoViewIfNeeded();
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-siklik-onerildi.png'), fullPage: true });
     await p.getByRole('button', { name: 'Kaydet' }).click();

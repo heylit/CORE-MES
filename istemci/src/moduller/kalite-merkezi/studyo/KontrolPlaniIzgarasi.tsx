@@ -141,7 +141,10 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
   ];
 
   const oneriler = siklikOnerileri(taslak, new Map(resim.balonlar.map((x) => [x.no, x.sinif ?? null])));
+  // Doldurulan hücre ekran dışında kalabilir: ne yazıldığı Kaydet ya da Vazgeç'e kadar durum satırında söylenir (ızgara düzenleme bitince kapanır).
+  const [onerilen, onerilenYaz] = useState<string | null>(null);
   const oneriUygula = () => {
+    onerilenYaz(`${String(oneriler.size)} balonun sıklığı dolduruldu: ${[...oneriler].map(([no, v]) => `Balon ${String(no)} ${v}`).join(', ')}. Kaydet ile yazılır.`);
     taslakYaz((t) => (t === null ? t : {
       ...t, balonlar: Object.fromEntries(Object.entries(t.balonlar).map(([no, b]) => [no, { ...b, siklik: oneriler.get(Number(no)) ?? b.siklik }])),
     }));
@@ -159,6 +162,7 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
           <Dugme tur="ikincil" simge="check" disabled={yaziyor} onClick={oneriUygula}>Sınıfa göre sıklık öner</Dugme>
         </div>
       )}
+      {onerilen !== null && oneriler.size === 0 && <p className="km-st-kp-oneri" role="status">{onerilen}</p>}
       <Tablo etiket="Balonlama listesi" kip="kayit" sutunlar={balonTablosu} satirlar={balonlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
       <h3 className="km-st-kp-alt-baslik">Proses karakteristikleri</h3>
       {taslak.proses.length === 0 ? <p className="km-st-soluk">Proses karakteristiği yok. Takım ömrü, fırın sıcaklığı gibi balonsuz parametreler burada yazılır.</p> : (

@@ -223,6 +223,8 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(within(p).getAllByRole('button', { name: /^Balon 1 Sıklık: Her parça, değişti/ }).length).toBeGreaterThan(0);
     expect(within(p).getAllByRole('button', { name: /^Balon 2 Sıklık: Her 5/ }).length).toBeGreaterThan(0);
     expect(within(p).queryByRole('button', { name: 'Sınıfa göre sıklık öner' })).toBeNull();
+    // Doldurulan hücre ekran dışında kalabilir: ne yazıldığı durum satırında kalır.
+    expect(within(p).getAllByRole('status').some((x) => x.textContent === '1 balonun sıklığı dolduruldu: Balon 1 Her parça. Kaydet ile yazılır.')).toBe(true);
     expect(sira).toHaveLength(0);
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(sira.map((x) => x.uc)).toEqual(['balonlar']); });
