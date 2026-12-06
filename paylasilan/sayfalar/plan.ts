@@ -39,12 +39,14 @@ export const PLAN_IKINCI_MENU = {
         { anahtar: 'denge', baslik: 'Termin ve kâr', yol: '/plan/maliyetler?bolum=denge', simge: 'gauge' },
       ] },
     ] },
-    // Planlama sayfasının görünümü değil, ayrı sayfalar: salt okunur raporlar (782, 1478, 2151). Plan verisi (3308) ve Ayarlar (3561; motor
-    // ayarları 811 onun bölümüdür) iskeletin görünümüdür (planlama/gorunumler.ts).
+    // Raporlar Planlama iskeletinin görünümü değil, kendi rotası olan salt okunur sayfadır (782, 1478, 2151; plan/raporlar); eski rapor
+    // adresleri sekmesine yönlenir. Plan verisi (3308) ve Ayarlar (3561; motor ayarları 811 onun bölümüdür) iskeletin görünümüdür.
     { baslik: 'Veri ve raporlar', maddeler: [
-      { anahtar: 'veri-sagligi', baslik: 'Veri sağlığı', yol: '/plan/veri-sagligi', simge: 'alert', islem: 'plan.planlama-oku' },
-      { anahtar: 'plan-sagligi', baslik: 'Plan sağlığı', yol: '/plan/plan-sagligi', simge: 'gauge', islem: 'plan.planlama-oku' },
-      { anahtar: 'analiz', baslik: 'Planlama analizi', yol: '/plan/analiz', simge: 'chart', islem: 'plan.planlama-oku' },
+      { anahtar: 'raporlar', baslik: 'Raporlar', yol: '/plan/raporlar', simge: 'chart', islem: 'plan.planlama-oku', bolumler: [
+        { anahtar: 'veri-sagligi', baslik: 'Veri sağlığı', yol: '/plan/raporlar', simge: 'alert' },
+        { anahtar: 'plan-sagligi', baslik: 'Plan sağlığı', yol: '/plan/raporlar?bolum=plan-sagligi', simge: 'gauge' },
+        { anahtar: 'analiz', baslik: 'Planlama analizi', yol: '/plan/raporlar?bolum=analiz', simge: 'chart' },
+      ] },
       { anahtar: 'veri', baslik: 'Plan verisi', yol: '/plan/veri', simge: 'layers', islem: 'plan.planlama-oku' },
       { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/plan/ayarlar', simge: 'gear', islem: 'plan.planlama-oku' },
     ] },
