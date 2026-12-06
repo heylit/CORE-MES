@@ -1,6 +1,7 @@
 import type {
   PpapElleDurumu, PpapGeregi, PpapKaynagi, PpapMusteriGeregi, PpapOgeDurumu, PpapPswDurumu,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { PPAP_EK_OGELERI } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 
 // PPAP dosyası kuralları (3975). Saf: veritabanı ve saat yok.
 
@@ -19,6 +20,9 @@ export const PPAP_ILETILER = {
   yinelenenSecim: 'Aynı kayıt iki kez seçilemez.',
   yayinParcayaAitDegil: 'Seçilen kontrol planı yayını bu dosyanın parçasına ait değil.',
   numuneResmeAitDegil: 'Seçilen numunelerden en az biri bu dosyanın resmine ait değil.',
+  ekOgesiDegil: 'Ek dosya yalnız 3, 4, 12, 13, 15 ve 17. öğelere eklenir; öteki öğeler kaynağından okunur.',
+  gerekceZorunlu: '"Gerekmez" işaretinde gerekçe yazın (müşteri neden istemiyor, ya da neden uygulanmıyor).',
+  ekYok: 'Bu öğede böyle bir ek yok.',
 } as const;
 
 // Seviye gereği (AIAG PPAP 4. baskı sunum ve saklama tablosu; Accurate Products'ın yayımladığı kopyasıyla karşılaştırıldı, kitabın
@@ -129,12 +133,20 @@ export function hazirlik(ogeler: readonly { gerek: PpapGeregi; durum: PpapOgeDur
 
 // Elle işaret kuralı: kaynaklı öğeye elle "tamam" ya da "bekliyor" yazılmaz (yanıltır); yalnız "gerekmez" ya da işaret kaldırma.
 // Müşteri gereği yalnız seviye 4'te.
-export function ogeYazmaReddi(oge: number, seviye: number, g: { durum: PpapElleDurumu | null; musteriGeregi: PpapMusteriGeregi | null }):
-  keyof typeof PPAP_ILETILER | null {
+export function ogeYazmaReddi(
+  oge: number, seviye: number, g: { durum: PpapElleDurumu | null; musteriGeregi: PpapMusteriGeregi | null; aciklama?: string | null | undefined },
+): keyof typeof PPAP_ILETILER | null {
   if (g.musteriGeregi !== null && seviye !== 4) return 'musteriGeregiSeviye4';
+  // 4206 D2c: ek öğesi kanıtsız "gerekmez" olmaz; kanıt ek dosyası ya da yazılı gerekçedir.
+  if (g.durum === 'gerekmez' && ekOgesiMi(oge) && (g.aciklama ?? '').trim() === '') return 'gerekceZorunlu';
   if (ogeKaynagi(oge).tur !== 'elle' && ogeKaynagi(oge).tur !== 'proses' && (g.durum === 'tamam' || g.durum === 'bekliyor')) return 'kaynakliTamam';
   return null;
 }
+
+export const ekOgesiMi = (oge: number): boolean => (PPAP_EK_OGELERI as readonly number[]).includes(oge);
+// Ek dosyanın bağlandığı kayıt anahtarı. '/' Kalite Merkezi'nin genel dosya kimliği biçiminde (KM_KIMLIK_BICIMI) yoktur: genel
+// /kalite-merkezi/dosyalar uçları bu anahtara ulaşamaz, PPAP eki yalnız kendi uçlarından (dosya kilidi ve sürümle) yazılır.
+export const ppapEkKaydi = (dosyaId: number, oge: number): string => `ppap/${String(dosyaId)}/${String(oge)}`;
 
 // 4206 D1b: pakete girecek kaynak seçimi. Öğe 7'de tam bir yayın, 9'da bir ya da birkaç numune; aynı kayıt iki kez yok.
 export function secimReddi(oge: number, kayitlar: readonly number[]): 'secimOgesiDegil' | 'yayinTek' | 'yinelenenSecim' | null {
