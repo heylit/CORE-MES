@@ -387,6 +387,22 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     tamam(await kaydet(c.sa, { ...govde(x.t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
   });
 
+  test('4217 D4 (Risk 5): açık gruptaki sipariş karardan kaldırılamaz; ayrılmış grubun eski üyesi tek sipariş gibi (eşleme grupsuz, iptal geçer)', async () => {
+    const x = await siparisli(); const y = await siparisli();
+    const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+    const kaldir = await kaydet(c.sa, { ...govde(x.t), karar: { ...x.t.karar!, siparisler: [] } });
+    assert.equal(kaldir.statusCode, 422, kaldir.body);
+    assert.match(kaldir.body, new RegExp(`${g.no} grubunda; talep iptal edilmeden ya da sipariş kaldırılmadan önce grup ayrılmalı`));
+    assert.equal((await ortam!.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM satin_alma_siparis WHERE id = $1', [x.id]))!.n, 1);
+    // Grup iptal edilmiş ama üyeler henüz boşalmamış hal (ör. ayırma yarıda): kapalı grup üyeyi bağlamaz.
+    await ortam!.sahip.sorgu("UPDATE satin_alma_siparis_grubu SET durum = 'iptal' WHERE id = $1", [g.id]);
+    const belge = await belgeAc(x, '120');
+    const okunan = tamam<FaturaEslemesiCevabi>(await esleOku(belge));
+    assert.equal(okunan.grup, null);
+    assert.ok(okunan.satirlar.every((r) => r.siparisNo === null));
+    tamam(await kaydet(c.sa, { ...govde(x.t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+  });
+
   test('4217 D4 (Risk 3): eşleme kaydı grubu paylaşımlı kilitler; Ayır kilidi tutarken bekler, sonra üye satırını 422 ile reddeder', async () => {
     const x = await siparisli(); const y = await siparisli();
     const xs = await satirlari(x); const ys = await satirlari(y);

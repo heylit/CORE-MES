@@ -165,9 +165,10 @@ function EslemeIcerigi() {
       : <p><Simge ad="check" /> Faturanın tamamı eşlendi.</p>;
   return (
     <div className="tc-fy-icerik">
-      <SayfaBasligi baslik={`Fatura eşlemesi${d.belgeNo ? `: ${d.belgeNo}` : ''}`} simge="file" alt={`${d.firmaAdi ? `${d.firmaAdi} · ` : ''}${d.grup ? `Grup ${d.grup.no} · ${String(d.grup.siparisSayisi)} sipariş · ` : ''}Fatura tutarı (KDV hariç): ${para(d.belgeTutari, d.paraBirimi)} · Genel gider payı: ${yuzde(d.oran)}`}
+      <SayfaBasligi baslik={`Fatura eşlemesi${d.belgeNo ? `: ${d.belgeNo}` : ''}`} simge="file" alt={`${d.firmaAdi ? `${d.firmaAdi} · ` : ''}Fatura tutarı (KDV hariç): ${para(d.belgeTutari, d.paraBirimi)} · Genel gider payı: ${yuzde(d.oran)}`}
         {...(yazar ? { birincil: { etiket: 'Kaydet', simge: 'check' as const, yap: () => kaydet.mutate(), pasif: asim || gecersiz || !degisti, yukleniyor: kaydet.isPending } } : {})} />
       {donusDugmesi}
+      {d.grup && <p><Simge ad="layers" /> Grup {d.grup.no} · {d.grup.siparisSayisi} sipariş: satırlar grubun bütün siparişlerinden gelir.</p>}
       {kalanMetni}
       {gecersiz && <p role="alert" id={GECERSIZ_ID}><Simge ad="alert" /> Geçersiz tutar var: sıfırdan büyük, en çok iki ondalık; binlik ayıracı nokta, ondalık virgül.</p>}
       {d.bayat.length > 0 && <p><Simge ad="alert" /> {d.bayat.length} eski eşleme faturanın şimdiki siparişinde değil; sayılmıyor, kaydedince kalkar.</p>}

@@ -71,7 +71,9 @@ describe('2642 b, 2675: fatura eşlemesi ekranı (Finans)', () => {
     ac(['finans.oku', 'finans.yaz'], () => json(200, grup));
     expect(await screen.findByText(/Eşlenmemiş kalan: 132,00 ₺ \(grubun toplam oranıyla sayılır\)/)).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: 'Sipariş' })).toBeTruthy();
-    expect(screen.getByText(/Grup ORN-GR-1 · 2 sipariş · Fatura tutarı/)).toBeTruthy();
+    expect(screen.getByText(/Grup ORN-GR-1 · 2 sipariş: satırlar grubun bütün siparişlerinden gelir/)).toBeTruthy();
+    // Arayüz bakışı (orta 1): grup bilgisi alt başlığı uzatmaz; 768'de tutar ve genel gider payı kesilmez.
+    expect(screen.queryByText(/Grup ORN-GR-1 · 2 sipariş · Fatura tutarı/)).toBeNull();
     expect(screen.getByText('ORN-SP-1')).toBeTruthy();
     expect(screen.getByText('ORN-SP-2')).toBeTruthy();
     cleanup();
