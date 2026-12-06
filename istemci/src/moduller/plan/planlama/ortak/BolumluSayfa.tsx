@@ -19,7 +19,7 @@ export function BolumluSayfa<S extends Sayfa>({ sayfa, etiket, bolumler, o, sini
   const bolum = bolumOku(sayfa, sorgu);
   const Bolum: ComponentType<PlanlamaEkranOzellikleri> = bolumler[bolum];
   return (
-    <div className={sinif} data-bolum={bolum}>
+    <div className={sinif ? `tc-py-bolumlu ${sinif}` : 'tc-py-bolumlu'} data-bolum={bolum}>
       <Sekmeler<SayfaninBolumu<S>> etiket={etiket} secili={bolum} sec={(b) => { o.git(b); }}
         sekmeler={BOLUMLU_SAYFALAR[sayfa].map(({ anahtar, baslik, simge }) => ({ anahtar: anahtar as SayfaninBolumu<S>, baslik, simge }))} />
       <Suspense fallback={<DurumKutusu durum="yukleniyor" />}>

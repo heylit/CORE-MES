@@ -28,9 +28,10 @@ test.describe('iskelet', () => {
 test.describe('düzen', () => {
   test('sade sayfa görünüm alanının kenarından içeride, sayfa yatay taşmaz', async ({ page, ac }) => {
     await ac('/plan/sevkiyat');
-    const kok = page.locator('[data-gorunum="sevkiyat"] .tc-py-gorunum > .tc-pyv');
+    // Sevk takvimi Siparişler'in sekmesidir (4246): sayfa sekme kabuğunun içindedir, pay görünüm alanından ölçülür.
+    const kok = page.locator('[data-gorunum="sevkiyat"] .tc-py-gorunum .tc-pyv').first();
     await expect(kok).toBeVisible();
-    const pay = await kok.evaluate((e) => e.getBoundingClientRect().left - (e.parentElement?.getBoundingClientRect().left ?? 0));
+    const pay = await kok.evaluate((e) => e.getBoundingClientRect().left - (e.closest('.tc-py-gorunum')?.getBoundingClientRect().left ?? 0));
     const genis = page.viewportSize()?.width ?? 0;
     expect(pay).toBe(genis < 768 ? 16 : 24);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
