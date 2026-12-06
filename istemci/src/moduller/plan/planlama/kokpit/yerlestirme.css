@@ -208,3 +208,10 @@
   .tc-pyq-optablo tr.tc-pyq-malzeme > td[data-ad="Süre"] { display: none; }
   .tc-pyq-optablo tr.tc-pyq-malzeme > td[data-ad="Termin"] { grid-column: 1 / -1; }
 }
+/* 4236 K3: yerin uyarısı (taşımayı durdurmaz) ve katlı "Uygun olmayan" bölümü; emir ve tezgâh numarası bölünmez. */
+.tc-pyq-yerler li small.tc-pyq-yer-uyari { display: flex; align-items: flex-start; gap: var(--b-1); color: var(--d-risk); font-weight: 600; }
+.tc-pyq-yer-uyari > svg { flex: none; margin-top: var(--pay-ince); }
+.tc-pyq-uygun-olmayan > summary { cursor: pointer; min-height: var(--dokunma); display: flex; align-items: center; color: var(--muted); font-weight: 700; font-size: var(--yazi-s); }
+.tc-pyq-uygun-olmayan > p { display: flex; align-items: flex-start; gap: var(--b-2); margin: 0; padding: var(--b-2) var(--b-3); color: var(--muted); font-size: var(--yazi-s); }
+.tc-pyq-uygun-olmayan > p > span { display: grid; min-width: 0; }
+.tc-pyq-uygun-olmayan small { font-size: var(--yazi-xs); }

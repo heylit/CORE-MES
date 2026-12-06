@@ -4407,3 +4407,150 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await expect(rozet).toHaveCount(0);
   await expect(kokpit.locator('[data-hazirlik], [data-hz], [data-hz-kart]')).toHaveCount(0);
 });
+
+// 4236 K3: sürüklerken tezgâh satırında neden. S1.a2 (Freze) yalnız F-01 (M2) ve F-02 (M3) aday; T-01 (M1) "bu adımı yapmaz". Uydurma veri:
+// aparat ORN-APR-07 tek adet, S2.a1 (F-01, Pzt 16-24) ve S1.a2 ister; kişi p1 yalnız M1 ve M3'ü çalıştırır. Saat Pzt 19.10 11:00, S1.a1 16:00'da
+// biter: F-02'de ilk boş Pzt 16:00 ama aparat S2.a1'de (uyarı); F-01'de ilk boş Sal 08:00, operatör yok (uyarı). Neden durum yazısının yerine
+// gelir, satır boyu değişmez. Geçersiz satırda "buraya olmaz" hayaleti nedeni ikinci satırda yazar; alt satır hedef tezgâhın uzun nedenini yazar.
+// Taşınacak yerler listesinde uyarı satırı (uyarısızlar önce) ve katlı "Uygun olmayan" bölümü vardır.
+const k3Kur = (d: Durum) => {
+  const c = calismaKur({ ...d, ops: { ...d.ops, 'S2.a1': { job: 'S2', m: 'M2', S: 16, C: 24 } } });
+  // Kişi kısıtı açık (kisitSurum 2, kapalı liste boş): yoksa eski çalışma sayılır ve kişi kısıtı kapalıdır, uyarı çıkmaz.
+  return {
+    ...c, kapali: [], kisitSurum: 2,
+    D: {
+      ...c.D,
+      personel: [{ id: 'p1', ad: 'ORN Kişi', gruplar: [], makineler: ['M1', 'M3'] }],
+      ikincilKaynaklar: [{ id: 'k7', kart: 'APR-07', kod: 'ORN-APR-07', ad: 'ORN aparat', istasyon: null, adet: 1, tur: 'aparat' }],
+      opKaynak: { 'S1.a2': [{ kart: 'APR-07', adet: 1 }], 'S2.a1': [{ kart: 'APR-07', adet: 1 }] },
+    },
+  };
+};
+
+test('Kokpit 4236 K3: sürüklerken satırda neden ve ilk boş yer, satır boyu sabit, buraya olmaz nedeni, alt satır; taşınacak yerlerde uyarı ve uygun olmayan; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  await temizOnizleme(page);
+  const t = await taslakSunucusu(page, k3Kur);
+  await page.route('**/api/plan/planlama-calismasi/is-tasi-onizlemesi?*', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const id = q.get('isId') ?? '', S = Number(q.get('baslangic')), x = t.gorunum().ops[id];
+    return json(r, { calismaSurumu: t.s.surum, gecerli: true, ileti: null, isler: x ? [{ isId: id, tezgah: q.get('tezgah'), S, C: S + (x.C - x.S), eskiTezgah: x.m, eskiS: x.S, tur: 'tasinan' }] : [] });
+  });
+  await page.clock.setSystemTime(new Date('2026-10-19T11:00:00+03:00'));
+  await ac('/plan/kokpit?duzen=klasik');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const cek = async (ad: string) => { await page.waitForTimeout(500); await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k3-${ad}-${bilgi.project.name}.png` }); };
+  const tasma = async () => { expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); };
+  // Taşınacak yerler (bütün genişliklerde; telefonda tek taşıma yolu).
+  await kokpit.getByRole('region', { name: 'Siparişler, sırasıyla' }).locator('[data-kart="S1"]').click();
+  const bolum = kokpit.getByRole('region', { name: 'Emirler ve operasyonlar' });
+  await bolum.locator('[data-adim="S1.a2"]').click();
+  const yerler = bolum.getByRole('group', { name: 'Freze için taşınacak yerler' });
+  await expect(yerler.locator('[data-tasi-tezgah]')).toHaveCount(2);
+  await expect(yerler.locator('[data-yer-uyari="M3"]')).toHaveText('Aparat ORN-APR-07 o saatte başka işte (F-01, S2); plan yeniden çözülünce iş kayabilir.');
+  await expect(yerler.locator('[data-yer-uyari="M2"]')).toHaveText('Bu tezgâhı çalıştıran kişi tanımlı değil (Kişiler); plan yeniden çözülünce iş kayabilir.');
+  const olmayan = yerler.locator('[data-uygun-olmayan]');
+  await expect(olmayan.locator('summary')).toHaveText('Uygun olmayan 1 tezgâh');
+  await expect(olmayan.locator('p')).toBeHidden();
+  await olmayan.locator('summary').click();
+  await expect(olmayan.locator('p')).toContainText('T-01');
+  await expect(olmayan.locator('p')).toContainText('Bu adımı yapmaz: rotada bu tezgâhlar aday değil.');
+  await tasma();
+  await cek('0-yerler');
+  if (bilgi.project.name === 'g360') {
+    await yazi130(page);
+    await tasma();
+    await expect(yerler.locator('[data-yer-uyari="M3"]')).toBeVisible();
+    await cek('1-yerler-yazi130');
+    expect(ag.hatalar).toEqual([]);
+    return;
+  }
+  await gorunumAc(kokpit);
+  await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâh' }).click();
+  await kokpit.getByRole('group', { name: 'Ölçek' }).first().getByRole('button', { name: '3 gün', exact: true }).click();
+  const tahta = kokpit.getByRole('region', { name: 'Tezgâhlar' }).locator('.tc-pyq-tahta');
+  const cubuk = tahta.locator('[data-is="S1.a2"]');
+  const goster = async () => { await cubuk.evaluate((el) => { el.scrollIntoView({ block: 'center', inline: 'center' }); }); await expect(cubuk).toBeVisible(); };
+  await goster();
+  const satir = (id: string) => tahta.locator(`.tc-pyq-satir[data-satir="${id}"]`);
+  // Satırların tahtanın içindeki yeri ve boyu (sayfa kayması ayrı ölçülmez; sürükleme tahtayı kaydırmaz).
+  const olc = () => tahta.evaluate((el) => { const u = el.getBoundingClientRect().top - el.scrollTop; return [...el.querySelectorAll<HTMLElement>('.tc-pyq-satir[data-satir]')].map((s) => { const r = s.getBoundingClientRect(); return `${s.dataset.satir ?? ''}:${String(Math.round(r.top - u))}:${String(Math.round(r.height))}`; }).join(' '); });
+  const dene = async (yazi: boolean, tablolu = false, genis = false) => {
+    const once = await olc();
+    const c = (await cubuk.boundingBox())!;
+    const y = c.y + c.height / 2, x0 = c.x + 6;
+    await page.mouse.move(x0, y);
+    await page.mouse.down();
+    await page.mouse.move(x0 - 40, y, { steps: 5 });
+    const neden = (id: string) => tahta.locator(`[data-kisit-tezgah="${id}"]`);
+    await expect(neden('M1')).toHaveAttribute('data-kisit', 'degil');
+    await expect(neden('M2')).toHaveAttribute('data-kisit', 'uyari');
+    await expect(neden('M3')).toHaveAttribute('data-kisit', 'uyari');
+    await expect(satir('M3')).toHaveAttribute('data-kisit', 'uyari');
+    await expect(neden('M1').locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar')).toHaveText('bu adımı yapmaz');
+    await expect(neden('M2').locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar')).toHaveText(genis ? 'ilk boş Sal 08:00 · operatör yok' : '08:00 · kişi');
+    await expect(neden('M3').locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar')).toHaveText(genis ? 'ilk boş Pzt 16:00 · aparat başka işte' : '16:00 · aparat');
+    await expect(neden('M3').locator(genis ? '.tc-pyq-kisit-dar' : '.tc-pyq-kisit-tam')).toBeHidden();
+    await expect(neden('M3')).toHaveAttribute('aria-label', 'İlk boş yer Pzt 16:00 (en erken). Aparat ORN-APR-07 o saatte başka işte (F-01, S2); plan yeniden çözülünce iş kayabilir.');
+    // Tabloda neden Yük sütununun yerini de alır ve kesilmez; bırakınca Yük geri gelir.
+    if (tablolu) {
+      await expect(satir('M3').locator('.tc-pyq-h[data-sutun]:not([data-sutun="tezgah"])').first()).toBeHidden();
+      for (const id of ['M2', 'M3']) expect(await neden(id).locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${id} nedeni kesilmedi`).toBe(true);
+    }
+    // Satır boyu ve yeri sürüklemeden önceki gibi (tahta imlecin altında kaymaz).
+    expect(await olc()).toBe(once);
+    // Aday olmayan satırın başı saydam değil (okunur kontrast); yalnız şeritteki işler soluk.
+    expect(await satir('M1').evaluate((el) => [getComputedStyle(el).opacity, getComputedStyle(el.querySelector('.tc-pyq-bas')!).opacity].join())).toBe('1,1');
+    if (!yazi) await cek(genis ? '6-tablo-genis' : tablolu ? '4-tablo-surukle' : '1-surukle');
+    if (yazi) await cek('5-tablo-yazi130');
+    // Geçersiz satır: "buraya olmaz" ve neden.
+    const r1 = (await satir('M1').boundingBox())!;
+    await page.mouse.move(x0 - 40, r1.y + r1.height / 2, { steps: 5 });
+    const hayalet = satir('M1').locator('.tc-pyq-hayalet[data-gecersiz]');
+    await expect(hayalet).toContainText('buraya olmaz');
+    await expect(hayalet.locator('.tc-pyq-hayalet-neden')).toHaveText('Bu adımı yapmaz');
+    if (!yazi) await cek('2-buraya-olmaz');
+    // Uyarılı satır: alt satır uzun nedeni yazar.
+    const r3 = (await satir('M3').boundingBox())!;
+    await page.mouse.move(x0 - 40, r3.y + r3.height / 2, { steps: 5 });
+    await expect(kokpit.locator('[data-kisit-ipucu="M3"]')).toContainText('F-02: İlk boş yer Pzt 16:00 (en erken). Aparat ORN-APR-07 o saatte başka işte');
+    // Bırakma ipucu "Taşınıyor" kartının altına girmez.
+    const pano = page.locator('.tc-pyq-pano[data-kip="surukle"]');
+    if (await pano.isVisible()) {
+      const ip = (await kokpit.locator('.tc-pyq-ipucu[role="status"]').filter({ has: page.locator('[data-kisit-ipucu]') }).boundingBox())!, pk = (await pano.boundingBox())!;
+      expect(ip.x + ip.width <= pk.x || ip.y + ip.height <= pk.y, 'ipucu kartın altında kalmadı').toBe(true);
+    }
+    await tasma();
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    await expect(tahta.locator('.tc-pyq-kisit')).toHaveCount(0);
+    if (tablolu) await expect(satir('M3').locator('.tc-pyq-h[data-sutun]:not([data-sutun="tezgah"])').first()).toBeVisible();
+  };
+  await dene(false);
+  // Tablolu Tezgâhlar görünümü (varsayılan düzen): neden künyede durum yazısının yerinde; sonra %130 yazıyla yeniden.
+  const tabloluDene = async (yazi: boolean) => {
+    await page.goto('/plan/kokpit');
+    await expect(kokpit).toBeVisible({ timeout: 20_000 });
+    const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+    if (await karsilama.isVisible()) await karsilama.click();
+    await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+    await kokpit.getByRole('group', { name: 'Ölçek' }).first().getByRole('button', { name: '3 gün', exact: true }).click();
+    await expect(tahta.locator('.tc-pyq-tezgah-kunye').first()).toBeVisible();
+    await goster();
+    await dene(yazi, true);
+  };
+  await tabloluDene(false);
+  if (bilgi.project.name === 'g1280') {
+    // Genişletilmiş tezgâh başında tam yazı (ayraç ok tuşuyla); çift tık doğal ene döndürür.
+    const ayrac = kokpit.getByRole('region', { name: 'Tezgâhlar' }).getByRole('separator', { name: 'Tablo genişliği' });
+    for (let i = 0; i < 12 && ((await satir('M3').locator('.tc-pyq-bas').boundingBox())?.width ?? 0) < 300; i += 1) { await ayrac.focus(); await page.keyboard.press('ArrowRight'); }
+    await goster();
+    await dene(false, true, true);
+    await ayrac.dblclick();
+  }
+  await yazi130(page);
+  await tabloluDene(true);
+  await cek('3-yazi130');
+  expect(t.tasinan()).toEqual([]);
+  expect(ag.hatalar).toEqual([]);
+});
