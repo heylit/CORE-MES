@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4206 D1a: PPAP dosyasında öğe seçilince o adımın gerçek verisi (1 balon listesi, 8 MSA, 14 numuneler) ayrıntıda tablo olarak görünür.
 // Üç genişlikte yatay taşma yok, yazma yok. Cevap sahte veridir (ORN-).
@@ -241,7 +241,8 @@ test('PPAP 5, 6, 16: rota adımları, PFMEA zincirleri ve ölçü aletleri tablo
   await expect(alet.getByText('ORN- mikrometre 0-25')).toBeVisible();
   // 4206 D2b: Kalibrasyon sütunu (sahte cevap; eşleme kuralı sunucu testinde PPAP-17/19).
   await expect(alet.getByText('Vadesi yaklaşıyor')).toBeVisible();
-  await expect(alet.getByText('ORN-MK-0025 · vade 20.12.2026')).toBeVisible();
+  await expect(alet.getByText('ORN-MK-0025', { exact: true })).toBeVisible();
+  await expect(alet.getByText('vade 20.12.2026', { exact: true })).toBeVisible();
   await expect(alet.getByText('3/4 alet geçerli')).toBeVisible();
   await expect(alet.getByText('Kayıtlı alet değil')).toBeVisible();
   await expect(page.getByText('Aleti yazılmamış: 1 balon (no 2)')).toBeVisible();
@@ -250,6 +251,27 @@ test('PPAP 5, 6, 16: rota adımları, PFMEA zincirleri ve ölçü aletleri tablo
   await page.screenshot({ path: bilgi.outputPath('ppap-aparat.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
+});
+
+// 4206 D2b: 360 %130'da kalibrasyon rozeti metni kutusundan taşmaz, vade tarihi tek satırda kalır.
+test.describe('PPAP 16 dar ekran büyük yazı', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+  test('kalibrasyon rozeti taşmaz, vade bölünmez', async ({ page, ac }) => {
+    await sahte(page);
+    await yazi130(page);
+    await ac('/kalite-merkezi/ppap');
+    await page.getByText('PPAP-7').first().click();
+    if (await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
+    await page.getByRole('navigation', { name: 'PPAP öğeleri' }).getByText('Kontrol aparatları', { exact: true }).click();
+    const rozet = page.locator('.km-ppap-kalibrasyon .tc-rozet', { hasText: 'Vadesi yaklaşıyor' });
+    await expect(rozet).toBeVisible();
+    const olcu = await rozet.evaluate((e) => ({ s: e.scrollWidth, c: e.clientWidth }));
+    expect(olcu.s, 'rozet metni taşıyor').toBeLessThanOrEqual(olcu.c);
+    const vade = page.locator('.km-ppap-vade', { hasText: 'vade 20.12.2026' });
+    const kutu = await vade.boundingBox();
+    const satir = await vade.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+    expect(kutu?.height ?? 0, 'vade tek satır').toBeLessThan(satir * 1.5);
+  });
 });
 
 // 4206 D2c: ek öğesinde kanıt dosyaları listelenir, indirilir; yazan önce dosya şeridiyle yükler, sonra sürümle bağlar; kaldırır.

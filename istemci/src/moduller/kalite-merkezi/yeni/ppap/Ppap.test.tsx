@@ -217,7 +217,7 @@ describe('PPAP dosyaları', () => {
     const alet = await screen.findByRole('table', { name: 'Ölçü aletleri' });
     // 4206 D2b: Kalibrasyon karşılığı: türde kaç alet geçerli; tek alette durum, no ve vade; eşleşmeyen "Kayıtlı alet değil".
     expect(satir(alet)).toEqual([
-      ['ORN- kumpas', '2', '2, 3', '2/3 alet geçerli'], ['ORN-M-7', '1', '4', 'Kalibrasyonu geçmişORN-M-7 · vade 30.11.2026'], ['ORN- mastar', '1', '5', 'Kayıtlı alet değil'],
+      ['ORN- kumpas', '2', '2, 3', '2/3 alet geçerli'], ['ORN-M-7', '1', '4', 'Kalibrasyonu geçmişORN-M-7vade 30.11.2026'], ['ORN- mastar', '1', '5', 'Kayıtlı alet değil'],
     ]);
     expect(screen.getByText('Aleti yazılmamış: 1 balon (no 1)')).toBeTruthy();
     expect(screen.getByText('Proses bağlama bilgisi yok.')).toBeTruthy();
