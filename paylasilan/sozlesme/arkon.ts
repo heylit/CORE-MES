@@ -133,6 +133,11 @@ export const kayitSorgusu = z.object({
 export const kayitlarCevabi = z.object({ satirlar: z.array(kayitSatiri), kesildi: z.boolean().optional(), okumaAni: z.number().int().optional() });
 
 export const eksikDosyaGovdesi = z.object({ ozetler: z.array(ozet).max(1000) });
+// 4214 ortak çizim: yayın, terminalin aradığı hazır veri anahtarlarını (dosya özeti + okuma ayarı) sorar; bulunan kayıt yeniden işlenmez.
+export const AZAMI_HAZIR_ANAHTARI = 20;
+export const hazirVeriBulGovdesi = z.object({ anahtarlar: z.array(z.string().min(1).max(300)).max(AZAMI_HAZIR_ANAHTARI) });
+export const hazirVeriBulCevabi = z.object({ kayitlar: z.record(z.string(), z.unknown()) });
+export type HazirVeriBulCevabi = z.infer<typeof hazirVeriBulCevabi>;
 export const eksikDosyaCevabi = z.object({ eksikler: z.array(z.string()) });
 export const dosyaParametresi = z.object({ ozet });
 export const dosyaParcasiGovdesi = z.object({
