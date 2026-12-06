@@ -106,6 +106,26 @@ describe('A2 Hazırlık ekranı', () => {
     expect(satir?.textContent).toMatch(/Terminalde/);
   }, 40000);
 
+  it('4244 E1 (Test 1): kaliteye onaya gönderim de paket listesi okumasını beklemez', async () => {
+    const P = kopya('tmi-ue-34', 'IE-DENEME-34');
+    const istekler = sunucuKur(YONETICI, sunucu([{ kimlik: 'policy', surum: 1, govde: { v: { approval: true } } }], P));
+    arkonAc('/arkon/hazirlik');
+    const d = await ekran();
+    let tut = false;
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, ayar?: RequestInit) => {
+      const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
+      if (tut && (ayar?.method ?? 'GET') === 'GET' && yol === '/arkon/belgeler/pkgs') return new Promise<Response>(() => {});
+      return asil(adres, ayar);
+    }));
+    fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
+    const gonder = await within(d).findByRole('button', { name: 'Kaliteye onaya gönder' });
+    tut = true;
+    fireEvent.click(gonder);
+    expect(await screen.findByText(/Kaliteye onaya gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => { expect(ileti(istekler, 'pkg-approval')).toBe(true); }, { timeout: 10000 });
+  }, 40000);
+
   it('4244 E1 (Arayüz notu): yayından önce başlayıp geç dönen eski liste okuması yerinde güncellemeyi ezmez', async () => {
     const P = kopya('tmi-ue-33', 'IE-DENEME-33');
     sunucuKur(YONETICI, sunucu([], P));
