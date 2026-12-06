@@ -626,7 +626,7 @@ jobs:
   # denensin diye sunucu testlerinden bir parça (çekirdek ve en riskli üç modül) koşar. Bütün sunucu testleri koşmaz: süre
   # Linux işlerinin toplamını aşar. Atlanan ya da yapılacak diye bırakılan test kırmızıdır, çünkü Windows'a özgü yol sessizce
   # atlanırsa iş yine yeşil görünür. PostgreSQL çalıştırıcı imajında kuruludur, hizmeti kapalı gelir; ağdan bir şey indirilmez.
-  # Tek makinede sunucu testleri 20-31 dk sürüyordu; dosyalar en çok dört makineye bölünür (3018 a). Bölme plandan gelir
+  # Tek makinede sunucu testleri 20-31 dk sürüyordu; dosyalar en çok altı makineye bölünür (3018 a, 4243). Bölme plandan gelir
   # (araclar/ci-plan.ts, Windows'ta ölçülen süreyle): her dosya tek parçaya düşer, birleşimi `windows-butunluk` denetler.
   windows:
     needs: kapsam
@@ -755,7 +755,7 @@ jobs:
           path: sure-windows-${{ matrix.parca }}.json
           if-no-files-found: ignore
           retention-days: 3
-      # Liste yalnız testler yeşil bittiyse yüklenir: `windows-butunluk` dört listeyi de bulursa dört parça da yeşildir.
+      # Liste yalnız testler yeşil bittiyse yüklenir: `windows-butunluk` bütün listeleri bulursa bütün parçalar yeşildir.
       - name: Parçanın koştuğu dosya listesi
         uses: actions/upload-artifact@v4
         with:
@@ -885,7 +885,7 @@ jobs:
             and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
 
   # Windows dahil bütün işleri yeşil biten ana dal commit'i etiketlenir (2964). Dört Windows parçasının yeşili matris sonucuna
-  # bırakılmaz: `windows-butunluk` dört parçanın da yeşil bitince yüklediği listeyi arar ve birleşimini tam kümeyle karşılaştırır: canlı ve güncelleme paketi yalnız etiketli
+  # bırakılmaz: `windows-butunluk` bütün parçalar yeşil bitince yüklediği listeyi arar ve birleşimini tam kümeyle karşılaştırır: canlı ve güncelleme paketi yalnız etiketli
   # commit'ten çıkar. Etiket commit başına ayrıdır ve hiç taşınmaz, zorla gönderme gerekmez; var olan etiket yeniden yazılmaz.
   # İptal edilen ya da kırmızı koşuda iş atlanır, etiket konmaz. Son yeşil (belgeler/ci/kapsam.md):
   # git fetch --tags && git describe --tags --abbrev=0 --first-parent --match 'windows-yesil/*' origin/main
