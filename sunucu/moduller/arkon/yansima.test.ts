@@ -1986,6 +1986,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
 
   type Paket = Record<string, unknown>;
   const ieKimligi = (id: number) => `tmi-ie-${id}`;
+  const sonPaketIletisi = async (kimlik: string) => (await ortam!.sahip.tek<{ govde: Record<string, unknown> }>("SELECT govde FROM arkon_ileti WHERE govde->>'type' = '$db' AND govde->>'store' = 'pkgs' AND govde->>'id' = $1 ORDER BY id DESC LIMIT 1", [kimlik]))?.govde ?? null;
   const isEmriIdleri = async (emirId: number): Promise<number[]> =>
     ((await adimliEmir(emirId)) as { emir: { isEmirleri: { id: number; sira: number }[] } }).emir.isEmirleri.sort((a, b) => a.sira - b.sira).map((i) => i.id);
   const paketler = async (cerez = yonetici): Promise<Map<string, { surum: number; govde: Paket }>> => {
@@ -2397,12 +2398,15 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const kod = `YMS${(sayac += 1)}`;
     const hedef = (await ortam!.sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [kod, 'Tezgah', r.ilkId]))!.id;
     await yayinla(ieKimligi(ie1!));
+    assert.deepEqual((await sonPaketIletisi(ieKimligi(ie1!)))?.['st'], [r.ilk], '4214 D2a: paket yazımı iletisi istasyonu taşır');
     const once = ieOlay(ie1!, 'running', { machine: r.ilk });
     const ret = await ekle(operator, 'events', once);
     assert.equal(ret.durum, 400, JSON.stringify(ret.govde));
     assert.match(JSON.stringify(ret.govde), /Plan canlıya alınmadı/);
     const ver = await istek(yonetici, 'POST', '/arkon/saha-atamasi/ver', { isEmriId: ie1, tur: 'makine', hedef: kod, neden: 'ariza', kaynak: 'y1' });
     assert.equal(ver.durum, 200, JSON.stringify(ver.govde));
+    // 4214 D2a: ileti işin ve hedefin istasyonunu taşır (terminal yalnız kendine değen iletide okur); hedef aynı istasyonda.
+    assert.deepEqual((await sonPaketIletisi(ieKimligi(ie1!)))?.['st'], [r.ilk]);
     const plan = tmiPlani((await paketler()).get(ieKimligi(ie1!))?.govde) as { saha?: { hedef: string } } | null;
     assert.equal(plan?.saha?.hedef, kod);
     const satir = ieOlay(ie1!, 'running', { machine: r.ilk });
@@ -2524,6 +2528,24 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const ok2 = await istek(op2, 'POST', '/arkon/makine-devral', { emirId: k2.r.emirId, kullanimId: red2.makineDolu.doluOlan.kullanimId, cid: kayitli.cid });
     assert.equal(ok2.durum, 200, JSON.stringify(ok2.govde));
     assert.deepEqual((await izler(k2.r.emirId)).map((x) => [x.eylem, x.gerekce]), [['devral', gerekce]], 'gerekçe devralmayı doğuran kayıttan');
+  });
+
+  test('4214 D2a: başka istasyona saha atamasının iletisi işin ve hedefin istasyonunu taşır', async () => {
+    const r = await rotaliEmirKur({ plansiz: true });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const iki = [r.ilk, r.ikinci].sort();
+    const kod = `YMD${(sayac += 1)}`;
+    await ortam!.sahip.sorgu('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3)', [kod, 'Tezgah', r.ikinciId]);
+    await yayinla(ieKimligi(ie1!));
+    const ver = await istek(yonetici, 'POST', '/arkon/saha-atamasi/ver', { isEmriId: ie1, tur: 'makine', hedef: kod, neden: 'ariza', onay: true, kaynak: 'y1' });
+    assert.equal(ver.durum, 200, JSON.stringify(ver.govde));
+    assert.deepEqual((await sonPaketIletisi(ieKimligi(ie1!)))?.['st'], iki, 'saha ataması: işin ve hedefin istasyonu');
+    // Yeniden atama: önceki yer (ikinci istasyondaki makine) de haber alır; hedef işin kendi istasyonunda.
+    const kod2 = `YMD${(sayac += 1)}`;
+    await ortam!.sahip.sorgu('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3)', [kod2, 'Tezgah', r.ilkId]);
+    const ver2 = await istek(yonetici, 'POST', '/arkon/saha-atamasi/ver', { isEmriId: ie1, tur: 'makine', hedef: kod2, neden: 'ariza', onay: true, kaynak: 'y1' });
+    assert.equal(ver2.durum, 200, JSON.stringify(ver2.govde));
+    assert.deepEqual((await sonPaketIletisi(ieKimligi(ie1!)))?.['st'], iki, 'yeniden atama: işin, önceki yerin ve hedefin istasyonu');
   });
 
   // A4: Arkon Planlama'daki sıralama plan taslağına gider; canlı ve operatör müdür canlıya alana dek eski sırada kalır.
@@ -2706,6 +2728,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const hazirlikci = await kisiKur(`kq${(sayac += 1)}`, ['arkon.hazirlik', 'sayfa.arkon', 'arkon.kuyruk-sirala']);
     const c = await istek(hazirlikci, 'POST', '/arkon/kuyruk-sira/sirala', { istasyon: r.ilk, onceki: [ieKimligi(ie1!), ieKimligi(ie3!)], yeni: [ieKimligi(ie3!), ieKimligi(ie1!)], kaynak: 'y1' });
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    for (const ie of [ie1!, ie3!]) assert.deepEqual((await sonPaketIletisi(ieKimligi(ie)))?.['st'], [r.ilk], '4214 D2a: kuyruk iletisi istasyonu taşır');
     const ikinciMakine = (await makinesi(ie2!)).id;
     await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE id = $1', [ie3, ikinciMakine]);
     await canliyaYerlestir(ie3!, { makine: ikinciMakine }, 200);

@@ -31,7 +31,8 @@ test.describe('2079-1 b terminal hazırlık uyarısı', () => {
     await page.route('**/api/adimli-emirler/9901/hazirlik', (r) => r.fulfill({ json: hazirlik }));
     await page.route('**/api/uretim-emirleri/9901', (r) => r.fulfill({ json: { adimlar: [talimat(1, 'Bağlama aparatını hazırla', 'on_hazirlik')] } }));
     await ac('/uretim-terminali');
-    await expect(page.getByText('Başlatılamaz · eksik: CNC kurulumu', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
+    // 4213-2: CNC kurulumu kipi varsayılanı Direkt geç; yalnız CNC eksikken satır uyarıdır (Durdur'da "Başlatılamaz", kural-gecisi-terminal.test.tsx).
+    await expect(page.getByText('Eksik: CNC kurulumu · başlatma engellenmez', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/Makine durumu/)).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Hazırlık' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Hazırlık listesi:/ })).toHaveCount(0);

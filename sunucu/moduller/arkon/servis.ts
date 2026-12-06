@@ -75,6 +75,7 @@ import {
 } from './kurallar.ts';
 import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
 import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, PaketYayini, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
+import { paketKayitIletisi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 export const SURUM = '26';
@@ -966,7 +967,7 @@ export async function belgeYaz(
   if (hazir !== null) govde = hazir.govde;
   await sorgular.belgeYaz(db, depo, kimlik, govde, surum, kullanici.id);
   if (hazir !== null) await sorgular.hazirVeriYaz(db, kimlik, hazir.islem);
-  await sorgular.iletiEkle(db, g.kaynak, { type: '$db', store: depo, id: kimlik });
+  await sorgular.iletiEkle(db, g.kaynak, depo === 'pkgs' ? paketKayitIletisi(kimlik, [paketMakinesi(govde), paketMakinesi(guncel?.govde), paketMakinesi(tmiKaynagi)]) : { type: '$db', store: depo, id: kimlik });
   await arizayiMakineyeYansit(db, kullanici, depo, kimlik, govde, guncel?.govde);
   await gunlugeYaz(db, kullanici, g.kaynak, gunlukSatirlari(depo, kimlik, guncel?.govde, govde, mevcut !== null, false));
   return { sonuc: 'yazildi', surum };
@@ -1138,7 +1139,7 @@ export async function belgeSil(
   if (silmeCakisiyorMu(mevcut, tabanCoz(g.taban, onceki, okunan?.govde) ?? g.taban)) throw eskiSurum();
   if (depo === 'logi' && stokaBagliMi(onceki?.govde)) throw yetkiYok(ILETILER.stokIstegi);
   await sorgular.belgeSil(db, depo, kimlik);
-  await sorgular.iletiEkle(db, g.kaynak, { type: '$db', store: depo, id: kimlik, del: true });
+  await sorgular.iletiEkle(db, g.kaynak, depo === 'pkgs' ? paketKayitIletisi(kimlik, [paketMakinesi(onceki?.govde)], true) : { type: '$db', store: depo, id: kimlik, del: true });
   if (mevcut !== null) await gunlugeYaz(db, kullanici, g.kaynak, gunlukSatirlari(depo, kimlik, onceki?.govde, undefined, true, true));
 }
 
@@ -1637,7 +1638,7 @@ export async function kuyrukSirasiYaz(db: Db, kullanici: Kullanici, g: KuyrukSir
     const p = paketParcasi(k)!;
     return { isEmriId: p.isEmriId, parcaNo: p.no ?? 0 };
   }), surum, kullanici.id);
-  for (const kimlik of g.yeni) await sorgular.iletiEkle(db, g.kaynak, { type: '$db', store: 'pkgs', id: kimlik });
+  for (const kimlik of g.yeni) await sorgular.iletiEkle(db, g.kaynak, paketKayitIletisi(kimlik, [istasyon.kod]));
   await gunlugeYaz(db, kullanici, g.kaynak, [{ area: 'plan', action: 'kuyruk sırası', target: istasyon.kod, detail: `${g.yeni.length} iş` }]);
   return { surum };
 }
@@ -1649,7 +1650,7 @@ export async function kuyrukPlanaDon(db: Db, kullanici: Kullanici, g: { istasyon
   const silinen = await sorgular.kuyrukSirasiSil(db, istasyon.id);
   if (silinen.length === 0) throw cakisma(KUYRUK_ILETILERI.bos);
   for (const s of silinen) {
-    await sorgular.iletiEkle(db, g.kaynak, { type: '$db', store: 'pkgs', id: s.parcaNo === 0 ? isEmriPaketKimligi(s.isEmriId) : parcaPaketKimligi(s.isEmriId, s.parcaNo) });
+    await sorgular.iletiEkle(db, g.kaynak, paketKayitIletisi(s.parcaNo === 0 ? isEmriPaketKimligi(s.isEmriId) : parcaPaketKimligi(s.isEmriId, s.parcaNo), [istasyon.kod]));
   }
   await gunlugeYaz(db, kullanici, g.kaynak, [{ area: 'plan', action: 'kuyruk plan sırasına döndü', target: istasyon.kod, detail: `${silinen.length} iş` }]);
   return { silinen: silinen.length };
@@ -1677,12 +1678,18 @@ export async function sahaAtamasiVer(db: Db, kullanici: Kullanici, g: SahaAtamas
   const durum = await eskiYeriBirak(db, kullanici, ie.id, parcaNo, simdiki);
   const geri = g.tur === ie.kaynak.tur && hedefId === ie.kaynak.id;
   await sorgular.sahaAtamasiEkle(db, ie.id, parcaNo, kullanici.id, geri ? null : { tur: g.tur, id: hedefId, neden: g.neden, aciklama: g.aciklama ?? null });
-  await sorgular.iletiEkle(db, g.kaynak, { type: '$db', store: 'pkgs', id: sahaPaketi(ie.id, parcaNo) });
+  await sorgular.iletiEkle(db, g.kaynak, paketKayitIletisi(sahaPaketi(ie.id, parcaNo), [istasyon.kod, await sahaIstasyonKodu(db, simdiki), await sahaIstasyonKodu(db, { tur: g.tur, id: hedefId })]));
   const hedef = await sahaHedefAdi(db, g.tur, hedefId);
   await gunlugeYaz(db, kullanici, g.kaynak, [{ area: 'plan', action: geri ? 'saha ataması kalktı' : 'saha ataması', target: sahaHedefi(ie, parcaNo), detail: `${hedef}${durum === 'duraklatildi' ? ' · duraklatıldı' : ''}` }]);
   return { duraklatildi: durum === 'duraklatildi' };
 }
 
+// Atamanın yerinin istasyonu: makinede makinenin istasyonu; kişide iş istasyonundan çıkmaz (null, çağıran işin istasyonunu ayrıca koyar).
+async function sahaIstasyonKodu(db: Db, yer: { tur: string; id: number }): Promise<string | null> {
+  if (yer.tur !== 'makine') return null;
+  const istasyonId = (await makineGetir(db, yer.id))?.istasyonId ?? null;
+  return istasyonId === null ? null : (await istasyonGetir(db, istasyonId))?.kod ?? null;
+}
 const sahaPaketi = (isEmriId: number, parcaNo: number): string => (parcaNo === 0 ? isEmriPaketKimligi(isEmriId) : parcaPaketKimligi(isEmriId, parcaNo));
 const sahaHedefi = (ie: { emirNo: string; opNo: number }, parcaNo: number): string => `${ie.emirNo} OP${ie.opNo}${parcaNo === 0 ? '' : ` parça ${parcaNo}`}`;
 // Bütün iş duraklatılır; parçada yalnız parçanın makinesindeki çalışma kapanır (kişi parçasında çalışma kişinindir, dokunulmaz).
@@ -1693,13 +1700,13 @@ async function eskiYeriBirak(db: Db, kullanici: Kullanici, isEmriId: number, par
 
 // "Plana dön": atama kalkar, iş iş emrinin (planın) yerine döner. Çalışan iş duraklatılır; ataması olmayan iş CAKISMA.
 export async function sahaAtamasiPlanaDon(db: Db, kullanici: Kullanici, g: { isEmriId: number; parcaNo?: number | undefined; kaynak: string }): Promise<SahaAtamasiCevabi> {
-  const { ie, parcaNo } = await atanacakIs(db, kullanici, g.isEmriId, g.parcaNo);
+  const { ie, istasyon, parcaNo } = await atanacakIs(db, kullanici, g.isEmriId, g.parcaNo);
   await sorgular.sahaAtamasiKilitle(db, ie.id);
   const once = (await sorgular.sahaAtamalari(db, [ie.id])).find((a) => a.parcaNo === parcaNo);
   if (once === undefined) throw cakisma(SAHA_ATAMASI_ILETILERI.yok);
   const durum = await eskiYeriBirak(db, kullanici, ie.id, parcaNo, once);
   await sorgular.sahaAtamasiEkle(db, ie.id, parcaNo, kullanici.id, null);
-  await sorgular.iletiEkle(db, g.kaynak, { type: '$db', store: 'pkgs', id: sahaPaketi(ie.id, parcaNo) });
+  await sorgular.iletiEkle(db, g.kaynak, paketKayitIletisi(sahaPaketi(ie.id, parcaNo), [istasyon.kod, await sahaIstasyonKodu(db, once)]));
   await gunlugeYaz(db, kullanici, g.kaynak, [{ area: 'plan', action: 'saha ataması kalktı', target: sahaHedefi(ie, parcaNo), detail: durum === 'duraklatildi' ? 'duraklatıldı' : '' }]);
   return { duraklatildi: durum === 'duraklatildi' };
 }

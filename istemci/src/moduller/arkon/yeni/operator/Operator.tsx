@@ -76,7 +76,7 @@ import {
   sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, tmiIlkParcaGerekli,
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
-  isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, GIZLI_SAAT_MS, sahaDevriIletisi,
+  isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimGorevi, numuneBildirimi,
 } from './kurallar.ts';
 import {
@@ -388,7 +388,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       }
     })();
     if (pv) return;
-    return depo.Bus.on((m) => {
+    let kayitBekleyen: ReturnType<typeof setTimeout> | null = null;
+    const birak = depo.Bus.on((m) => {
+      if (kayitBekleyen === null && kayitIletisiYenilemeIster(m, MACHINE, pkgsRef.current)) {
+        kayitBekleyen = setTimeout(() => { kayitBekleyen = null; void loadRef.current().catch(() => undefined); }, KAYIT_ILETISI_BEKLEME_MS);
+      }
       if (m.type === 'pkg' && !paketIletisiYenilemeIster(m['machine'], m['id'], MACHINE, pkgsRef.current)) {
         bip('call');
         say(`${String(m['machine'])} için iş terminale gönderildi · bu makine değil`, 'layers', 'idle');
@@ -406,6 +410,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       const ds = durumIletisi(m, MACHINE);
       if (ds) onTmiDurumRef.current(ds);
     });
+    return () => { birak(); if (kayitBekleyen !== null) clearTimeout(kayitBekleyen); };
   }, []); // eslint olmayan bağımlılık: abonelik ekran ömrünce bir kez kurulur
 
   // Makine devralındı: TMI'deki hâl gelir, ekran ona eşitlenir; eşitleme yeni durum kaydı yazmaz.

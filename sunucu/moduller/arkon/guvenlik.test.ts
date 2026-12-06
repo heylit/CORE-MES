@@ -234,6 +234,16 @@ describe('arkon güvenlik (gerçek PostgreSQL)', () => {
     draws: ['admin', 'plan', 'prep'],
   };
 
+  test('4214 D2a: paket iletisi taşınan paketin eski ve yeni istasyonunu, silinenin eski istasyonunu taşır', async () => {
+    const son = async (k: string) => (await vt().tek<{ govde: Record<string, unknown> }>("SELECT govde FROM arkon_ileti WHERE govde->>'store' = 'pkgs' AND govde->>'id' = $1 ORDER BY id DESC LIMIT 1", [k]))?.govde;
+    const y1 = await yaz('admin', 'pkgs', 'd2a-1', null, { id: 'd2a-1', machine: 'ORN-B', plan: [] });
+    assert.deepEqual((await son('d2a-1'))?.['st'], ['ORN-B']);
+    const y2 = await yaz('admin', 'pkgs', 'd2a-1', surum(y1), { id: 'd2a-1', machine: 'ORN-A', plan: [] });
+    assert.deepEqual((await son('d2a-1'))?.['st'], ['ORN-A', 'ORN-B'], 'taşınan paket: eski ve yeni istasyon');
+    assert.equal((await sil('admin', 'pkgs', 'd2a-1', surum(y2))).durum, 200);
+    assert.deepEqual(await son('d2a-1'), { type: '$db', store: 'pkgs', id: 'd2a-1', del: true, st: ['ORN-A'] }, 'silinen paket: eski istasyon');
+  });
+
   test('depo okuması rol başınadır: okuyamayan rol liste ve tek belgede 403 alır, belge dönmez (B-005)', async () => {
     for (const [depo, izinli] of Object.entries(OKUR)) {
       const kimlik = `oku-${depo}`;
