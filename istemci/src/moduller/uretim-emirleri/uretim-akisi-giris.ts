@@ -3,9 +3,9 @@ import type { ElleHareketGovdesi } from '#paylasilan/sozlesme/elle-hareket.ts';
 // 4248 E1 (madde 1, 4 a): Üretim akışı tablosunda "Üretim ekle" taslak satırının saf kuralları. Ekran UretimAkisi.tsx'te; asıl denetim
 // sunucudadır (terminal komutları), burada yalnız eksik ve okunamayan hücre işaretlenir.
 
-export type GirisAlani = 'emir' | 'adim' | 'ureten' | 'baslangic' | 'bitis' | 'saglam' | 'hurda' | 'neden';
+export type GirisAlani = 'emir' | 'adim' | 'makine' | 'ureten' | 'baslangic' | 'bitis' | 'saglam' | 'hurda' | 'neden';
 export type GirisTaslagi = Record<GirisAlani, string>;
-export const BOS_TASLAK: GirisTaslagi = { emir: '', adim: '', ureten: '', baslangic: '', bitis: '', saglam: '', hurda: '', neden: '' };
+export const BOS_TASLAK: GirisTaslagi = { emir: '', adim: '', makine: '', ureten: '', baslangic: '', bitis: '', saglam: '', hurda: '', neden: '' };
 
 export const adimBasligi = (a: { opNo: number; ad: string }): string => `OP ${String(a.opNo)} ${a.ad}`;
 
@@ -58,7 +58,7 @@ export function taslakGovdesi(d: GirisTaslagi, simdi: Date): { emirId: number; g
     govde: {
       isEmriId: Number(d.adim), baslangic: zamanCoz(d.baslangic, simdi)!, bitis: zamanCoz(d.bitis, simdi)!,
       saglam: Number(d.saglam === '' ? '0' : d.saglam), hurda, hurdaNedeniId: hurda > 0 ? Number(d.neden) : null,
-      operatorId: Number(d.ureten), makineId: null, not: null,
+      operatorId: Number(d.ureten), makineId: d.makine === '' ? null : Number(d.makine), not: null,
     },
   };
 }

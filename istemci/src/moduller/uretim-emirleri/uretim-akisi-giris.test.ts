@@ -32,6 +32,7 @@ describe('Üretim akışı elle giriş taslağı (4248 E1)', () => {
       govde: { isEmriId: 21, baslangic: yerel(11, 6, 8, 0), bitis: yerel(11, 6, 10, 0), saglam: 40, hurda: 0, hurdaNedeniId: null, operatorId: 3, makineId: null, not: null },
     });
     expect(taslakGovdesi({ ...dolu, hurda: '2' }, SIMDI)?.govde.hurdaNedeniId).toBe(5);
+    expect(taslakGovdesi({ ...dolu, makine: '9' }, SIMDI)?.govde.makineId).toBe(9);
     expect(taslakGovdesi({ ...dolu, ureten: '' }, SIMDI)).toBeNull();
   });
 });
