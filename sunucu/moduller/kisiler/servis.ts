@@ -13,7 +13,7 @@ import { KISI_SECIM_SAYFA_BOYU } from '#paylasilan/sozlesme/kisiler.ts';
 import type { EksikBilgiOzetiCevabi, KisiEkIslemleriCevabi, KisiTopluKaydetCevabi, KisiTopluKaydetGirdisi, KisiOzeti, KisiSecimCevabi, RolIslemleriCevabi, RolOzeti } from '#paylasilan/sozlesme/kisiler.ts';
 import {
   DEVREDILMEZ_ISLEMLER, ILETILER, korumaliMi, almaReddi, atamaReddi, ekIslemReddi, kisitReddi, bayrakliKisiReddi, hesapAcmaReddi, islemDegistirmeReddi, islemleriBirlestir, kisiAlanlariniDuzelt, kullaniciAdiHatasi, kullaniciAdiniDuzelt,
-  girisYontemi, oturumKapatmaReddi, parolaBaskasiReddi, parolaHatasi, pasifeAlmaReddi, pinHatasi, pinVermeReddi,
+  girisYontemi, hesapGirisYolu, oturumKapatmaReddi, parolaBaskasiReddi, parolaHatasi, pasifeAlmaReddi, pinHatasi, pinVermeReddi,
   cikisliAktiflikReddi, cikisPasifiReddi, icHesapReddi, sinirliHesapReddi, sinirliRolReddi, ozlukDuzenlemeReddi, ozlukItmeReddi, bosKullaniciAdi, ikRolVerebilirMi, kullaniciAdiKoku, rastgelePin,
 } from './kurallar.ts';
 import type { KisiAlanlari, Ret } from './kurallar.ts';
@@ -500,14 +500,18 @@ export async function cikisiGelenleriPasifeAl(db: Db): Promise<{ pasif: number[]
   return sonuc;
 }
 
+// 4245 a: parola verilmeyen bayraksız hesapta geçici PIN sunucuda üretilir ve yalnız bu cevapla bir kez döner (İK yolu gibi);
+// kişi ilk girişte kendi PIN'ini belirler. Parola rastgeledir ve kimseye verilmez.
+export interface AcilanHesap { kisi: KisiOzeti; geciciPin: string | null }
+
 export async function hesapAc(
   db: Db,
   aktorId: number,
   kisiId: number,
-  girdi: { kullaniciAdi: string; parola: string; rolId: number },
+  girdi: { kullaniciAdi: string; parola?: string | undefined; rolId: number },
   bayrakGorur = true,
   beklenen: number | null = null,
-): Promise<KisiOzeti> {
+): Promise<AcilanHesap> {
   await surumDenetle(db, kisiId, beklenen);
   const rol = await kisiVeRol(db, kisiId, girdi.rolId);
   const [hedef] = await kisiSatirlari(db, kisiId);
@@ -521,9 +525,16 @@ export async function hesapAc(
   const kullaniciAdi = kullaniciAdiniDuzelt(girdi.kullaniciAdi);
   const adHatasi = kullaniciAdiHatasi(kullaniciAdi);
   if (adHatasi !== null) throw dogrulama(adHatasi, 'kullaniciAdi');
-  const parolaSorunu = parolaHatasi(girdi.parola);
-  if (parolaSorunu !== null) throw dogrulama(parolaSorunu, 'parola');
-  const ozet = await parolaOzetle(girdi.parola);
+  const yol = hesapGirisYolu({ rolBayrakli: rol.yonetici, parolaVar: girdi.parola !== undefined });
+  if (yol === 'parola-gerekli') throw dogrulama(ILETILER.bayrakliParola, 'parola');
+  let parola = girdi.parola;
+  if (parola === undefined) {
+    parola = randomBytes(24).toString('base64url');
+  } else {
+    const parolaSorunu = parolaHatasi(parola);
+    if (parolaSorunu !== null) throw dogrulama(parolaSorunu, 'parola');
+  }
+  const ozet = await parolaOzetle(parola);
   try {
     if (!(await hesapYaz(db, kisiId, kullaniciAdi, ozet))) throw cakisma(ILETILER.girisVar);
   } catch (hata) {
@@ -533,7 +544,15 @@ export async function hesapAc(
   }
   // Rol, hesapla aynı transaction'da yazılır: rolsüz giriş hesabı kalıcı olamaz (ertelenmiş kısıt commit'te denetler).
   await rolEkle(db, kisiId, girdi.rolId);
-  return kisiyiGetir(db, kisiId, bayrakGorur);
+  const geciciPin = yol === 'gecici-pin' ? await geciciPinYaz(db, kisiId) : null;
+  return { kisi: await kisiyiGetir(db, kisiId, bayrakGorur), geciciPin };
+}
+
+// Geçici PIN yalnız özetiyle yazılır (pin_belirlenecek): kişi onunla oturum açamaz, ilk girişte kendi PIN'ini belirler.
+async function geciciPinYaz(db: Db, kisiId: number): Promise<string> {
+  const pin = rastgelePin(() => randomInt(10));
+  if (!(await pinYaz(db, kisiId, await parolaOzetle(pin), true))) throw gecersiz(ILETILER.girisYok);
+  return pin;
 }
 
 // 1925 a: İK'nın yeni personele açtığı hesap. Kullanıcı adı addan kurulur (doluysa sonuna sayı), giriş PIN'ledir: geçici PIN sistemce
@@ -555,7 +574,6 @@ export async function ikHesabiAc(db: Db, kisiId: number, rolId: number): Promise
   if (!ikRolVerebilirMi(rol)) throw yetkiYok(ILETILER.ikRolVeremez);
   const kok = kullaniciAdiKoku(hedef.ad) || `kisi${kisiId}`;
   const kullaniciAdi = bosKullaniciAdi(kok, await kokluKullaniciAdlari(db, kok));
-  const pin = rastgelePin(() => randomInt(10));
   try {
     if (!(await hesapYaz(db, kisiId, kullaniciAdi, await parolaOzetle(randomBytes(24).toString('base64url'))))) throw cakisma(ILETILER.girisVar);
   } catch (hata) {
@@ -564,8 +582,7 @@ export async function ikHesabiAc(db: Db, kisiId: number, rolId: number): Promise
     throw hata;
   }
   await rolEkle(db, kisiId, rolId);
-  if (!(await pinYaz(db, kisiId, await parolaOzetle(pin), true))) throw gecersiz(ILETILER.girisYok);
-  return { kullaniciAdi, pin };
+  return { kullaniciAdi, pin: await geciciPinYaz(db, kisiId) };
 }
 
 function yeniParolaDenetle(yeniParola: string): void {

@@ -7,6 +7,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { KisiOzeti, PersonelCevabi, RollerCevabi } from '#paylasilan/sozlesme/kisiler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { anahtarlar } from './anahtarlar.ts';
 import { Personel } from './Personel.tsx';
 
 const OKUYUCU: Kullanici = { id: 2, ad: 'Deneme Okuyucu', islemler: ['kisiler.oku', 'sayfa.personel'] };
@@ -50,13 +51,14 @@ function sunucuKur(kullanici: Kullanici, kisiler: KisiOzeti[], komut?: (yol: str
   return istekler;
 }
 
-function ac() {
+function ac(): QueryClient {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={istemci}>
       <MemoryRouter><BildirimSaglayici><Personel /></BildirimSaglayici></MemoryRouter>
     </QueryClientProvider>,
   );
+  return istemci;
 }
 
 const komutlar = (istekler: Istek[]) => istekler.filter((i) => i.govde !== undefined);
@@ -211,10 +213,10 @@ describe('Personel: kişi, hesap ve parola işlemleri', () => {
     expect(komutlar(istekler)[0]?.yol).toBe('/kisiler/12/pasife-al');
   });
 
-  it('hesap açma: yalnız girişsiz kişide ve kisiler.rol-yonet ile; kullanıcı adı, parola ve rol gider', async () => {
-    const acilmis = { ...MEHMET, girisVar: true, roller: [{ id: 2, ad: 'Operatör', yonetici: false }] };
-    const istekler = sunucuKur(TAM, [AYSE, MEHMET], () => json(200, acilmis));
-    ac();
+  it('hesap açma: yalnız girişsiz kişide ve kisiler.rol-yonet ile; parola sorulmaz, geçici PIN bir kez gösterilir, listeye girmez (4245 a)', async () => {
+    const acilmis = { ...MEHMET, girisVar: true, pinVar: true, kullaniciAdi: 'mehmet.d', roller: [{ id: 2, ad: 'Operatör', yonetici: false }] };
+    const istekler = sunucuKur(TAM, [AYSE, MEHMET], () => json(200, { ...acilmis, geciciPin: '482915' }));
+    const istemci = ac();
     await screen.findByText('Ayşe Deneme');
     expect(dugme('Ayşe Deneme hesap aç')).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: 'Mehmet Deneme hesap aç' }));
@@ -224,24 +226,54 @@ describe('Personel: kişi, hesap ve parola işlemleri', () => {
     const secim = await screen.findByLabelText(etiketli('Rol'));
     await within(secim).findByRole('option', { name: 'Operatör' });
     expect((screen.getByRole('button', { name: 'Hesabı aç' }) as HTMLButtonElement).disabled).toBe(true);
+    // Rol seçilmeden PIN notu yok: bayraklı rol seçilirse yanlış olurdu.
+    expect(screen.queryByText(/Parola yazmanız gerekmez/)).toBeNull();
 
     expect((screen.getByLabelText(etiketli('Kullanıcı adı')) as HTMLInputElement).value).toBe('mehmet.deneme');
     yaz('Kullanıcı adı', 'mehmet.d');
+    fireEvent.change(secim, { target: { value: '2' } });
+    expect(screen.queryByLabelText(etiketli('İlk parola'))).toBeNull();
+    expect(screen.getByText(/Parola yazmanız gerekmez/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Hesabı aç' }));
+
+    const sonuc = await screen.findByRole('dialog', { name: 'Hesap açıldı: Mehmet Deneme' });
+    expect(within(sonuc).getByText('482 915')).toBeTruthy();
+    expect(within(sonuc).getByText('mehmet.d')).toBeTruthy();
+    expect(komutlar(istekler)).toEqual([
+      { yol: '/kisiler/11/hesap-ac', govde: { kullaniciAdi: 'mehmet.d', rolId: 2, surum: 1 } },
+    ]);
+    await waitFor(() => expect(dugme('Mehmet Deneme hesap aç')).toBeNull());
+    // PIN liste önbelleğine yazılmaz; yalnız sonuç penceresinin yerel durumunda kalır.
+    expect(JSON.stringify(istemci.getQueryData(anahtarlar.kisiler))).not.toMatch(/geciciPin|482915/);
+    fireEvent.click(within(sonuc).getByRole('button', { name: 'Tamam' }));
+    await waitFor(() => expect(screen.queryByText('482 915')).toBeNull());
+  });
+
+  it('hesap açma: tüm yetkileri veren rolde parola ve tekrarı istenir, gider; PIN gösterilmez', async () => {
+    const acilmis = { ...MEHMET, girisVar: true, kullaniciAdi: 'mehmet.d', roller: [{ id: 3, ad: 'Yönetici', yonetici: true }] };
+    const istekler = sunucuKur(TAM, [AYSE, MEHMET], () => json(200, { ...acilmis, geciciPin: null }));
+    ac();
+    fireEvent.click(await screen.findByRole('button', { name: 'Mehmet Deneme hesap aç' }));
+    await screen.findByRole('dialog', { name: 'Hesap aç: Mehmet Deneme' });
+    const secim = await screen.findByLabelText(etiketli('Rol'));
+    await within(secim).findByRole('option', { name: 'Yönetici' });
+    yaz('Kullanıcı adı', 'mehmet.d');
+    fireEvent.change(secim, { target: { value: '3' } });
+    expect(screen.queryByText(/Parola yazmanız gerekmez/)).toBeNull();
+    expect((screen.getByRole('button', { name: 'Hesabı aç' }) as HTMLButtonElement).disabled).toBe(true);
     yaz('İlk parola', 'gizli-parola-1');
     yaz('Parola tekrarı', 'gizli-parola-2');
-    fireEvent.change(secim, { target: { value: '2' } });
     // Tekrar tutmazsa düğme kapalı kalır ve alan uyarır.
     expect((screen.getByRole('button', { name: 'Hesabı aç' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText('Parolalar aynı değil.')).toBeTruthy();
     yaz('Parola tekrarı', 'gizli-parola-1');
-    fireEvent.change(secim, { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Hesabı aç' }));
 
     expect(await screen.findByText('Hesap açıldı.')).toBeTruthy();
     expect(komutlar(istekler)).toEqual([
-      { yol: '/kisiler/11/hesap-ac', govde: { kullaniciAdi: 'mehmet.d', parola: 'gizli-parola-1', rolId: 2, surum: 1 } },
+      { yol: '/kisiler/11/hesap-ac', govde: { kullaniciAdi: 'mehmet.d', rolId: 3, surum: 1, parola: 'gizli-parola-1' } },
     ]);
-    await waitFor(() => expect(dugme('Mehmet Deneme hesap aç')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('başkasının parolası: kisiler.parola-degistir ile, eski parola sorulmadan; girişsiz kişide düğme yok', async () => {
