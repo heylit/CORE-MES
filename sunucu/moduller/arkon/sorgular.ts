@@ -92,7 +92,11 @@ export async function hazirVeriYaz(db: Db, kimlik: string, islem: HazirVeriIslem
 export async function hazirVeriAnahtarla(db: Db, anahtarlar: readonly string[]): Promise<Map<string, unknown>> {
   if (anahtarlar.length === 0) return new Map();
   const satirlar = await db.sorgu<{ anahtar: string; govde: unknown }>(
-    `SELECT DISTINCT ON (anahtar) anahtar, govde FROM arkon_hazir_veri WHERE depo = 'pkgs' AND anahtar = ANY($1::text[]) ORDER BY anahtar, kimlik`,
+    // Yalnız yayındaki paketin kaydı (taslağın yarım işi başka pakete yayılmaz); birden çok yayında en yeni yazılan.
+    `SELECT DISTINCT ON (h.anahtar) h.anahtar, h.govde FROM arkon_hazir_veri h
+       JOIN arkon_belge b ON b.depo = h.depo AND b.kimlik = h.kimlik
+      WHERE h.depo = 'pkgs' AND h.anahtar = ANY($1::text[]) AND b.govde->>'status' <> 'draft'
+      ORDER BY h.anahtar, b.degisti DESC, h.kimlik`,
     [[...new Set(anahtarlar)]],
   );
   return new Map(satirlar.map((s) => [s.anahtar, s.govde]));

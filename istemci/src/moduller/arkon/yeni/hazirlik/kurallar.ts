@@ -522,6 +522,12 @@ export const calisiyorMu = (r: Pick<Result, 'state'> | null | undefined): boolea
 // Toplu geri çekme yalnız yayındaki ve başlamamış işte: başlamış iş fark edilmeden operatörün elinden alınmasın, tek tek çekilir.
 export const topluGeriCekilebilir = (p: Pick<Pkg, 'status'>, r: Pick<Result, 'state'> | null | undefined): boolean => p.status === 'published' && !calisiyorMu(r) && r?.state !== 'done';
 // 4214 ortak çizim: başka paketin yayınında hazırlanmış kayıt yeniden işlenmeden kullanılır; ana modelin resmi (D) gerekiyorsa resimsiz
-// kayıt (o pakette model ikincildi) kullanılmaz.
+// kayıt (o pakette model ikincildi) kullanılmaz. Anahtar yalnız dosya ve ayardan türer; işleyici (modelIsle, pdfHazirla) çıktısı değişince
+// bu sürüm artırılır ki eski işleyicinin kaydı aynı dosya için yeniden kullanılmasın (Risk 4214-oc 1).
+export const HAZIR_ISLEYICI_SURUMU = 1;
+// Sunucu ucu tek çağrıda en çok bu kadar anahtar alır (paylasilan/sozlesme/arkon.ts AZAMI_HAZIR_ANAHTARI; istemci zod'suz ithal edemez).
+export const HAZIR_ANAHTAR_PARCASI = 20;
+const nesneMi = (x: unknown): x is Record<string, unknown> => x !== null && typeof x === 'object' && !Array.isArray(x);
+export const isleyiciDamgala = (kayit: unknown): unknown => (nesneMi(kayit) ? { ...kayit, iv: HAZIR_ISLEYICI_SURUMU } : kayit);
 export const ortakKaydiKullanilir = (kayit: unknown, resimGerekli: boolean): boolean =>
-  kayit !== null && typeof kayit === 'object' && !Array.isArray(kayit) && (!resimGerekli || (kayit as { D?: unknown }).D != null);
+  nesneMi(kayit) && kayit['iv'] === HAZIR_ISLEYICI_SURUMU && (!resimGerekli || kayit['D'] != null);

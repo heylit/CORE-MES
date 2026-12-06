@@ -897,6 +897,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
     assert.equal((await istek(okuyucu, 'GET', '/arkon/tmi-yansimalari')).durum, 200);
     assert.equal((await istek(okuyucu, 'GET', '/arkon/ben')).durum, 403);
     assert.equal((await istek(okuyucu, 'GET', '/arkon/ozet')).durum, 403, 'sayfa.arkon var, Arkon rolü yok');
+    assert.equal((await istek(okuyucu, 'POST', '/arkon/hazir-veri/bul', { anahtarlar: ['x+imza'] })).durum, 403, '4214: hazır veri araması pkgs okuyan Arkon rolü ister');
     const once = await vt().tek<{ n: number }>('SELECT count(*)::int AS n FROM arkon_belge');
     const yaz = await istek(okuyucu, 'POST', '/arkon/belgeler/results/yansima-1/yaz', { taban: null, govde: { id: 'yansima-1' }, kaynak: 'c9' });
     assert.equal(yaz.durum, 403);
@@ -906,6 +907,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
     // Karşı örnek: aynı kişiye Arkon rol işlemi eklenince Arkon rolünü o işlemden alır.
     await vt().sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'arkon.operator')", [rol.id]);
     assert.equal((await istek<ArkonBenCevabi>(okuyucu, 'GET', '/arkon/ben')).durum, 200);
+    assert.equal((await istek(okuyucu, 'POST', '/arkon/hazir-veri/bul', { anahtarlar: ['x+imza'] })).durum, 200);
   });
 
   // Uç tanımında yetki 'oturum'dur; Arkon rolünü servis denetler. Her ucun kendi denetimi ayrı ayrı ölçülür.

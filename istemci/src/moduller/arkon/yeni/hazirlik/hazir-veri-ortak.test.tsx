@@ -5,6 +5,7 @@ import { ayarDuzelt, ayarImzasi, MODEL_ANAHTARLARI } from '../../../../ortak/ciz
 import { pdfKaydiAnahtari } from '../../../../ortak/cizim/pdf-hazir.ts';
 import { arkonAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import type { Pkg } from './tipler.ts';
+import { HAZIR_ISLEYICI_SURUMU as iv } from './kurallar.ts';
 
 // 4214 ortak çizim: yayın, terminalin aradığı anahtarla (dosya özeti + okuma ayarı) sunucuya sorar; aynı dosya ve ayarın kaydı başka
 // paketin yayınında hazırlandıysa yeniden işlenmez. Ana modelin resmi gerekiyorsa resimsiz kayıt kullanılmaz. Paket ve bayt uydurmadır.
@@ -29,11 +30,16 @@ const paket = (id: string, files: unknown[], primary: string) => ({
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 const yayini = (l: Istek[], id: string) => l.filter((i) => i.yol === `/arkon/belgeler/pkgs/${id}/yaz`).map((i) => (i.govde as { govde: Pkg }).govde).find((p) => p.status === 'published');
 
-async function yayinla(p: ReturnType<typeof paket>, kayitlar: Record<string, unknown>): Promise<{ istekler: Istek[]; yayin: Pkg }> {
+async function yayinla(p: ReturnType<typeof paket>, kayitlar: Record<string, unknown> | 'hata'): Promise<{ istekler: Istek[]; yayin: Pkg }> {
   const istekler = sunucuKur(YONETICI, {
     belgeler: { pkgs: [{ kimlik: p.id, surum: 1, govde: p }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] },
-    uclar: { 'POST /arkon/hazir-veri/bul': { kayitlar } },
+    uclar: kayitlar === 'hata' ? {} : { 'POST /arkon/hazir-veri/bul': { kayitlar } },
   });
+  if (kayitlar === 'hata') {
+    const sahte = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, ayar?: RequestInit) => (String(adres).includes('/hazir-veri/bul')
+      ? new Response(JSON.stringify({ kod: 'SUNUCU_HATASI' }), { status: 500 }) : sahte(adres, ayar)));
+  }
   arkonAc('/arkon/hazirlik');
   const d = await screen.findByRole('region', { name: 'İş paketi' }, { timeout: 10000 });
   fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
@@ -47,7 +53,7 @@ describe('Hazırlık yayını ortak hazır veri (4214)', () => {
     const cfg = ayarDuzelt(undefined);
     const pdfA = pdfKaydiAnahtari(await dosyaOzeti(new Uint8Array(PDF)), 1, cfg);
     const modelA = (await dosyaOzeti(new Uint8Array(STEP))) + ayarImzasi(cfg, MODEL_ANAHTARLARI);
-    const kayitlar = { [pdfA]: { w: 4, h: 2, png: {} }, [modelA]: { kind: 'STEP', fa: 1, V: { ortak: true }, D: { svg: '<g></g>', w: 2, h: 2, balloons: [] } } };
+    const kayitlar = { [pdfA]: { w: 4, h: 2, png: {}, iv }, [modelA]: { kind: 'STEP', fa: 1, V: { ortak: true }, D: { svg: '<g></g>', w: 2, h: 2, balloons: [] }, iv } };
     const p = paket('tmi-ue-17', [{ kind: 'pdf', name: 'a.pdf', size: PDF.length, bytes: ta(PDF) }, { kind: 'model', name: 'a.step', size: STEP.length, bytes: ta(STEP) }], 'a.step');
     const { istekler, yayin } = await yayinla(p, kayitlar);
     expect(istekler.find((i) => i.yol === '/arkon/hazir-veri/bul')?.govde).toEqual({ anahtarlar: [pdfA, modelA] });
@@ -60,9 +66,32 @@ describe('Hazırlık yayını ortak hazır veri (4214)', () => {
     const cfg = ayarDuzelt(undefined);
     const modelA = (await dosyaOzeti(new Uint8Array(STEP))) + ayarImzasi(cfg, MODEL_ANAHTARLARI);
     const p = paket('tmi-ue-18', [{ kind: 'pdf', name: 'b.pdf', size: PDF.length, bytes: ta(PDF) }, { kind: 'model', name: 'b.step', size: STEP.length, bytes: ta(STEP) }], 'b.step');
-    const { yayin } = await yayinla(p, { [modelA]: { kind: 'STEP', fa: 1, V: { ortak: true } } });
+    const { yayin } = await yayinla(p, { [modelA]: { kind: 'STEP', fa: 1, V: { ortak: true }, iv } });
     expect(cizim.pdf).toHaveBeenCalledTimes(1);
     expect(cizim.model).toHaveBeenCalledTimes(1);
     expect((yayin.derived as Record<string, { V?: unknown }>)[modelA]?.V).toEqual({ islendi: true });
+  }, 40000);
+
+  it('Risk 1: işleyici sürümü olmayan (eski) kayıt kullanılmaz; yeni işlenen kayıt sürümle damgalanır', async () => {
+    const cfg = ayarDuzelt(undefined);
+    const modelA = (await dosyaOzeti(new Uint8Array(STEP))) + ayarImzasi(cfg, MODEL_ANAHTARLARI);
+    const p = paket('tmi-ue-19', [{ kind: 'model', name: 'c.step', size: STEP.length, bytes: ta(STEP) }], 'c.step');
+    const { yayin } = await yayinla(p, { [modelA]: { kind: 'STEP', fa: 1, V: { eski: true }, D: { svg: '<g></g>', w: 1, h: 1, balloons: [] } } });
+    expect(cizim.model).toHaveBeenCalledTimes(1);
+    expect((yayin.derived as Record<string, { V?: unknown; iv?: unknown }>)[modelA]).toMatchObject({ V: { islendi: true }, iv });
+  }, 40000);
+
+  it('sunucu araması hata verirse (500) yayın durmaz, dosyalar bugünkü gibi işlenir', async () => {
+    const p = paket('tmi-ue-21', [{ kind: 'pdf', name: 'e.pdf', size: PDF.length, bytes: ta(PDF) }, { kind: 'model', name: 'e.step', size: STEP.length, bytes: ta(STEP) }], 'e.step');
+    await yayinla(p, 'hata');
+    expect(cizim.pdf).toHaveBeenCalledTimes(1);
+    expect(cizim.model).toHaveBeenCalledTimes(1);
+  }, 40000);
+
+  it('Risk 3: 20 anahtardan fazlası parça parça sorulur', async () => {
+    const dosyalar = [...Array.from({ length: 20 }, (_, i) => ({ kind: 'pdf', name: `p${String(i)}.pdf`, size: PDF.length + 1, bytes: ta([...PDF, i]) })),
+      { kind: 'model', name: 'd.step', size: STEP.length, bytes: ta(STEP) }];
+    const { istekler } = await yayinla(paket('tmi-ue-20', dosyalar, 'd.step'), {});
+    expect(istekler.filter((x) => x.yol === '/arkon/hazir-veri/bul').map((x) => (x.govde as { anahtarlar: string[] }).anahtarlar.length)).toEqual([20, 1]);
   }, 40000);
 });
