@@ -23,10 +23,7 @@
 .tc-dhb-program-alt b { color: var(--ink); }
 .tc-dhb-program-puan { display: flex; align-items: baseline; gap: var(--b-2); }
 .tc-dhb-buyuk { font-size: var(--yazi-2xl); font-weight: 800; font-variant-numeric: tabular-nums; }
-.tc-dhb-cubuk { inline-size: 100%; block-size: var(--b-2); accent-color: var(--tc-dh-pc, var(--run)); display: block; }
-.tc-dhb-cubuk-kap { position: relative; display: block; }
-/* Hedef işareti (%85): prototipte çubuğun üstünde ince dikey çizgi. */
-.tc-dhb-hedef { position: absolute; inset-block: calc(var(--kayma) * -1); inset-inline-start: 85%; inline-size: var(--pay-ince); border-radius: var(--yari-1); background: var(--muted); }
+.tc-dhb-program .tc-ilerleme { --ilerleme-renk: var(--tc-dh-pc); }
 
 .tc-dhb-izgara { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-4); align-items: start; }
 .tc-dhb-yan { display: flex; flex-direction: column; gap: var(--b-4); min-width: 0; }
@@ -75,7 +72,7 @@
 }
 .tc-dhb-hizli button small { color: var(--muted); }
 .tc-dhb-dugmeler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-top: var(--b-2); }
-.tc-dhb .tc-kart > p + p, .tc-dhb-cubuk + p { margin-top: var(--b-2); }
+.tc-dhb .tc-kart > p + p, .tc-dhb .tc-ilerleme + p { margin-top: var(--b-2); }
 
 @media (min-width: 861px) {
   .tc-dhb-programlar { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-3); }
