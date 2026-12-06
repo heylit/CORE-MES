@@ -1,6 +1,8 @@
-/* Çoklu seçim ve toplu işlem çubuğu (kart 2092, karar 2081-24). */
+/* Çoklu seçim ve toplu işlem çubuğu (kart 2092, karar 2081-24). Çubuğun alt boşluğu yapışık uzaklığı kadardır: sayfa sonunda
+   çubuk son satırın üstüne kaymaz (4224). */
 .tc-tablo .tc-tablo-sec { width: var(--dokunma); padding-right: 0; }
-.tc-tablo-sec input { width: var(--b-5); height: var(--b-5); accent-color: var(--hazard); cursor: pointer; }
+/* Tarayıcının kutuya verdiği dış boşluk sıfır: telefonda 44 px kutu 44 px hücreye tam sığar, başlıktaki "Tümünü seç" kırpılmaz (4224). */
+.tc-tablo-sec input { width: var(--b-5); height: var(--b-5); margin: 0; accent-color: var(--hazard); cursor: pointer; }
 @media (max-width: 767px) {
   .tc-tablo-kap[data-buyuk-secim] .tc-tablo-sec input { width: var(--dokunma); height: var(--dokunma); }
 }
@@ -8,7 +10,7 @@
 [data-kip="kart"] .tc-tablo td.tc-tablo-sec { width: auto; }
 .tc-tablo-toplu {
   position: sticky; bottom: var(--b-3); z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2);
-  margin-top: var(--b-3); padding: var(--b-2) var(--b-3); border-radius: var(--yari-2);
+  margin-top: var(--b-3); margin-bottom: var(--b-3); padding: var(--b-2) var(--b-3); border-radius: var(--yari-2);
   background: var(--panel-solid); border: 1px solid var(--edge2); box-shadow: var(--shadow);
 }
 .tc-tablo-toplu-sayi { font-weight: 700; margin-right: auto; }
@@ -17,5 +19,5 @@
 }
 @keyframes tc-tablo-toplu-gir { from { opacity: 0; transform: translateY(var(--b-2)); } }
 @media (max-width: 767px) {
-  .tc-tablo-toplu { bottom: calc(var(--alt-cubuk) + var(--b-3)); }
+  .tc-tablo-toplu { bottom: calc(var(--alt-cubuk) + var(--b-3)); margin-bottom: calc(var(--alt-cubuk) + var(--b-3)); }
 }
