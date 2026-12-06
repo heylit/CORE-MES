@@ -9,7 +9,7 @@ import type { Is } from './tipler.ts';
 
 // 4240 D3: İş ayrıntısı penceresinin Rota sekmesi. Seçilen işin emrinin bütün adımları tabloda, salt okunur. Satır yalnız OP, adım,
 // durum ve ilerlemedir (3338-2 a: elle işareti ve tedarik notu terminale gelmez); durumun nedenleri bugünkü gibi ipucundadır.
-// İstasyon, makine ve adet bugünkü uçta yok (D4).
+// D4: adımın istasyonu, makinesi (fasonda yalnız "Fason", firma terminale gelmez) ve sağlam/hedef adedi. Değer yoksa "—"; sıfır uydurulmaz.
 type RotaCevabi = AdimDurumuTerminalCevabi;
 type Adim = RotaCevabi['adimlar'][number];
 
@@ -29,6 +29,10 @@ export interface RotaSekmesiBilgisi {
 const cubukTonu = (t: string): IlerlemeTonu => (t === 'tamam' || t === 'bilgi' ? 'calisiyor' : t === 'uyari' ? 'uyari' : t === 'hata' ? 'hata' : 'soluk');
 // "Op 40 · Delik delme" -> "Op 40": seçicide yalnız işlem numarası.
 const opKisa = (op: string): string => op.split(' · ')[0] ?? op;
+const YOK = '—';
+// Hedefi bilinmeyen (0 ya da eski cevap) adımda adet yazılmaz.
+const adetMetni = (a: Adim): string => (a.hedef === undefined || a.hedef === 0 ? YOK : `${String(a.yapilan ?? 0)} / ${String(a.hedef)}`);
+const makineMetni = (a: Adim): string => (a.fason ? 'Fason' : a.makine ?? YOK);
 
 export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
   const { isler, ekranda, secili, sec, rotasi, ekranHatasi } = bilgi;
@@ -83,6 +87,10 @@ export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
           </span>
         ),
       },
+      { anahtar: 'istasyon', baslik: 'İstasyon', hucre: (a) => a.istasyon ?? YOK },
+      // Kod tireden bölünmesin (Arayüz ön bakışı 4240-D4); "Fason" makine adı sanılmasın diye soluk.
+      { anahtar: 'makine', baslik: 'Makine', kirilmaz: true, hucre: (a) => (a.fason ? <span className="tc-ay1-rs-fason">{makineMetni(a)}</span> : makineMetni(a)) },
+      { anahtar: 'adet', baslik: 'Adet', mono: true, kirilmaz: true, hizala: 'sag', hucre: (a) => adetMetni(a) },
       {
         anahtar: 'durum', baslik: 'Durum', hucre: (a) => {
           const g = ADIM_STATUSU[a.statu];
