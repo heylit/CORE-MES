@@ -378,6 +378,37 @@ describe('arkon (gerçek PostgreSQL)', () => {
     await istek(yonetici, 'POST', `/kisi-is-merkezleri/${operatorId}/belirle`, { isMerkeziIdleri: [] });
   });
 
+  test('4214 D2b: canlı plan sürümü değişince her cihazın bir sonraki okuması tek bir istasyonsuz paket kaydı iletisi alır', async () => {
+    const PLAN = { type: '$db', store: 'pkgs', id: '', plan: true };
+    const oku = async (kaynak: string, son?: number) => (await istek<IletilerCevabi>(yonetici, 'GET', `/arkon/iletiler?kaynak=${kaynak}${son === undefined ? '' : `&son=${son}`}`)).govde;
+    const a = await oku('d2b-a');
+    assert.deepEqual((await oku('d2b-a', a.son)).iletiler, [], 'plan değişmeden ileti yok');
+    await vt().sorgu('UPDATE plan_durumu SET surum = surum + 1');
+    assert.deepEqual((await oku('d2b-a', a.son)).iletiler, [PLAN], 'sürüm değişince bir kez');
+    assert.deepEqual((await oku('d2b-a', a.son)).iletiler, [], 'aynı cihaz ikinci kez almaz');
+    const b = await oku('d2b-b');
+    assert.deepEqual((await oku('d2b-b', b.son)).iletiler, [], 'ilk kez görülen cihaz eski değişikliği almaz');
+  });
+
+  test('4214 D2b (Test 1): plan sürümü değiştiği okumada paket kaydı iletisi de varsa cevap ikisini birlikte taşır', async () => {
+    const PLAN = { type: '$db', store: 'pkgs', id: '', plan: true };
+    const oku = async (son?: number) => (await istek<IletilerCevabi>(yonetici, 'GET', `/arkon/iletiler?kaynak=d2b-c${son === undefined ? '' : `&son=${son}`}`)).govde;
+    const t = await istasyonKur();
+    const emir = await emirYaz({ parcaNo: 'DENEME-D2B', parcaAd: 'Deneme parçası', adet: 5, istasyonId: t.istasyonId, projeId });
+    assert.equal(emir.durum, 200, JSON.stringify(emir.govde));
+    const kimlik = `tmi-ue-${emir.govde.emir.id}`;
+    const taslak = (await istek<BelgelerCevabi>(yonetici, 'GET', '/arkon/belgeler/pkgs')).govde.belgeler.find((b) => b.kimlik === kimlik)?.govde as Record<string, unknown> | undefined;
+    assert.ok(taslak);
+    const a = await oku();
+    await vt().sorgu('UPDATE plan_durumu SET surum = surum + 1');
+    const y = await istek<BelgeYazCevabi>(yonetici, 'POST', `/arkon/belgeler/pkgs/${kimlik}/yaz`, { taban: null, govde: { ...taslak, status: 'published', steps: [{ id: 's1' }] }, kaynak: 'd2b-yazan' });
+    assert.equal(y.durum, 200, JSON.stringify(y.govde));
+    const iletiler = (await oku(a.son)).iletiler as Array<Record<string, unknown>>;
+    assert.equal(iletiler.filter((m) => m['plan'] === true).length, 1, JSON.stringify(iletiler));
+    assert.ok(iletiler.some((m) => m['store'] === 'pkgs' && m['id'] === kimlik), 'paket kaydı iletisi');
+    assert.deepEqual(iletiler.at(-1), PLAN, 'plan iletisi sonda');
+  });
+
   test('ileti yoklaması (118 a): denetim kısa süre önbellekten geçer; rol alınınca yoklama da yazma da hemen 403', async () => {
     const id = await girisliKisiEkle('yoklama1', 'gecici_arkon');
     const cerez = await girisCerezi('yoklama1');
