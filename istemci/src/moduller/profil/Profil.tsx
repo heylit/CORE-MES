@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { ProfilCevabi } from '#paylasilan/sozlesme/profil.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
-import { AcKapa, DurumKutusu, Dugme, Kart, ParolaPenceresi, PinPenceresi, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
+import { AcKapa, BilgiListesi, DurumKutusu, Dugme, Kart, ParolaPenceresi, PinPenceresi, Rozet, Simge, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { miniPanoDestekli } from '../../ortak/arayuz/MiniPano.tsx';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -25,16 +25,6 @@ const IK_MESAILERIM = '/ik-islemlerim/mesailerim';
 const URETIM_TERMINALI = '/uretim-terminali';
 
 const IZIN_TONU: Record<string, RozetTonu> = { Beklemede: 'uyari', Onaylandı: 'tamam', Reddedildi: 'hata', İptal: 'pasif' };
-
-function Satirlar({ satirlar }: { satirlar: readonly [string, ReactNode][] }) {
-  return (
-    <dl className="tc-profil-satirlar">
-      {satirlar.map(([ad, deger]) => (
-        <div key={ad} className="tc-profil-satir"><dt>{ad}</dt><dd>{deger ?? BOS}</dd></div>
-      ))}
-    </dl>
-  );
-}
 
 function Bos({ children }: { children: ReactNode }) {
   return <p className="tc-profil-bos">{children}</p>;
@@ -66,7 +56,7 @@ function IzinKarti({ veri }: { veri: ProfilCevabi }) {
       {i === null ? <Bos>İK kaydınız bağlanınca izin bakiyeniz burada görünür.</Bos> : (
         <>
           <p className="tc-profil-buyuk"><strong className="mono">{sayiMetni(i.kalanGun)}</strong> <span>gün kaldı</span></p>
-          <Satirlar satirlar={[
+          <BilgiListesi satirlar={[
             ['Hak edilen', sayiMetni(i.hakGun)],
             ['Kullanılan', sayiMetni(i.kullanilanGun)],
             ['Onay bekleyen', sayiMetni(i.bekleyenGun)],
@@ -141,7 +131,7 @@ function BilgiKarti({ veri }: { veri: ProfilCevabi }) {
   return (
     <Kart baslik="Kişisel bilgilerim" baslikEki={<span className="tc-profil-soluk">İK'nın girdiği</span>}>
       {p === null ? <Bos>Personel kaydınız henüz hesabınıza bağlı değil. İK'ya bildirin.</Bos> : (
-        <Satirlar satirlar={[
+        <BilgiListesi satirlar={[
           ['Ad soyad', p.ad],
           ['Sicil no', p.sicilNo],
           ['Görev', p.pozisyon ?? veri.kisi.gorev],
@@ -161,7 +151,7 @@ function IletisimKarti({ veri }: { veri: ProfilCevabi }) {
   const acil = [p.acilKisi, p.acilYakinlik ? `(${p.acilYakinlik})` : null, p.acilTelefon].filter(Boolean).join(' ');
   return (
     <Kart baslik="İletişim bilgilerim">
-      <Satirlar satirlar={[['Telefon', p.telefon], ['E-posta', p.eposta], ['Adres', p.adres], ['Acil durumda', acil || null]]} />
+      <BilgiListesi satirlar={[['Telefon', p.telefon], ['E-posta', p.eposta], ['Adres', p.adres], ['Acil durumda', acil || null]]} />
       <div className="tc-profil-eylemler"><Bag to={IK_BENIM} simge="edit">Güncelle</Bag></div>
     </Kart>
   );
@@ -171,7 +161,7 @@ function HesapKarti() {
   const [pencere, pencereYaz] = useState<'parola' | 'pin' | 'saat' | 'oturumlar' | null>(null);
   return (
     <Kart baslik="Hesap ve güvenlik">
-      <Satirlar satirlar={[['Parola', '••••••••'], ['PIN', 'Terminal girişi için; ilk PIN\'i yöneticiniz verir, sonra kendiniz değiştirirsiniz']]} />
+      <BilgiListesi satirlar={[['Parola', '••••••••'], ['PIN', 'Terminal girişi için; ilk PIN\'i yöneticiniz verir, sonra kendiniz değiştirirsiniz']]} />
       <div className="tc-profil-eylemler">
         <Dugme simge="lock" onClick={() => pencereYaz('parola')}>Parolamı değiştir</Dugme>
         <Dugme simge="lock" onClick={() => pencereYaz('pin')}>PIN'imi değiştir</Dugme>
