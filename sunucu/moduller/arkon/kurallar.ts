@@ -2035,6 +2035,13 @@ export function paketIstasyonuReddi(paketMakinesi: unknown, emirIstasyonu: strin
 export const paketMakinesi = (govde: unknown): unknown =>
   (typeof govde === 'object' && govde !== null ? (govde as Record<string, unknown>)['machine'] : undefined);
 
+// 4214 D2a: paket kaydı iletisi ilgili istasyonları taşır; terminal yalnız kendi istasyonuna değen iletide listeyi yeniden okur (atölyedeki
+// her tablet her Hazırlık değişikliğinde bütün paketleri çekmesin). İstasyon bilinmiyorsa `st` konmaz: terminal okur (güvenli taraf).
+export function paketKayitIletisi(kimlik: string, istasyonlar: readonly unknown[], silindi = false): Record<string, unknown> {
+  const st = [...new Set(istasyonlar.filter((x): x is string => typeof x === 'string' && x !== ''))].sort();
+  return { type: '$db', store: 'pkgs', id: kimlik, ...(silindi ? { del: true } : {}), ...(st.length > 0 ? { st } : {}) };
+}
+
 export function yansimaKarari(tur: ArkonKayitTuru, satir: Readonly<Record<string, unknown>>): YansimaKarari {
   const emirId = paketEmri(satir['pkgId']);
   const isEmriId = paketIsEmri(satir['pkgId']);

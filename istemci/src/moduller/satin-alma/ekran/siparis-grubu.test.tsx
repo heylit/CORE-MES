@@ -9,6 +9,7 @@ import '../../../ortak/arayuz/index.ts';
 import type { PurchaseRequest, Quote } from '../merkez/tipler.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, backend, bump } from '../merkez/store.ts';
+import * as docs from '../merkez/docs.ts';
 import { bildirimYoluKur } from '../merkez/ui.ts';
 import { Siparisler } from './Siparisler.tsx';
 
@@ -200,5 +201,32 @@ describe('4217-2: grup kartı ve Ayır', () => {
     expect((within(kart).getByRole('button', { name: 'Yeniden ayır' }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(within(kart).getByRole('button', { name: 'Ayırmayı geri al' }));
     expect(geriAl).toHaveBeenCalledWith(grupOzeti.id);
+  });
+
+  it('4217 D3: yazan grup metnini kopyalar ve yazdırır (iki üye, grup toplamı); okuyan düğmeleri görmez', async () => {
+    const pano = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: pano }, configurable: true });
+    const yazdir = vi.spyOn(docs, 'printDoc').mockImplementation(() => undefined);
+    ciz(['satin-alma.yaz']);
+    const kart = await ac();
+    fireEvent.click(within(kart).getByRole('button', { name: 'Grup sipariş metnini kopyala' }));
+    await vi.waitFor(() => expect(pano).toHaveBeenCalledTimes(1));
+    const metin = String(pano.mock.calls[0]?.[0]);
+    expect(metin.split('\n')[0]).toBe('Konu: Sipariş grubu ORN-GR-1 (2 sipariş)');
+    expect(metin).toContain('Sipariş ORN-SP-21 (talep ST-g1)');
+    expect(metin).toContain('Sipariş ORN-SP-22 (talep ST-g2)');
+    expect(metin).toMatch(/Grup toplamı: .*240/);
+    fireEvent.click(within(kart).getByRole('button', { name: 'Yazdır / PDF' }));
+    expect(yazdir).toHaveBeenCalledTimes(1);
+    const belge = String(yazdir.mock.calls[0]?.[0]);
+    expect(belge).toContain('<pre class="sa-sg-belge">');
+    expect(belge).toContain('Konu: Sipariş grubu ORN-GR-1 (2 sipariş)');
+    expect(belge).toContain('Grup toplamı');
+    cleanup();
+    ciz(['satin-alma.oku']);
+    satiriAc();
+    await screen.findByRole('region', { name: 'Sipariş grubu ORN-GR-1' });
+    expect(screen.queryByRole('button', { name: 'Grup sipariş metnini kopyala' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
   });
 });

@@ -473,5 +473,31 @@ describe('APQP satırdan görev (4205 D3)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
     expect(await screen.findByText('Yayın yok')).toBeTruthy();
   });
+
+  it('4205 D5b: ön rota, kontrol planı ve MSA kanıtı satırına göre yazılır; yokluk satırın diliyle', async () => {
+    sunucuKur(OKUR, apqp({ teslimatlar: [
+      t('ppap-5', 3, 'Proses akış şeması (rota)', null, { ppapOge: 5, otomatikKanit: [{ parcaKodu: 'ORN-P-001', revizyon: 'Sürüm 2 (onaylı)', tarih: '2026-11-03' }] }),
+      t('ppap-7', 3, 'Kontrol planı', null, { ppapOge: 7, otomatikKanit: [{ parcaKodu: 'ORN-P-001', revizyon: '4', tarih: '2026-11-05' }] }),
+      t('ppap-8', 3, 'MSA', null, { ppapOge: 8, otomatikKanit: [{ parcaKodu: 'ORN-P-001', revizyon: '2 çalışma', tarih: '2026-11-07' }] }),
+    ] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
+    const tablo = await screen.findByRole('table', { name: 'Faz teslimatları' });
+    const satir = (ad: string) => within(within(tablo).getByText(ad).closest('tr') ?? tablo);
+    expect(satir('Proses akış şeması (rota)').getByText(/Ön rota Sürüm 2 \(onaylı\) · 03\.11\.2026/)).toBeTruthy();
+    expect(satir('Kontrol planı').getByText(/Yayın Rev 4 · 05\.11\.2026/)).toBeTruthy();
+    expect(satir('MSA').getByText(/MSA 2 çalışma · 07\.11\.2026/)).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUR, apqp({ teslimatlar: [
+      t('ppap-5', 3, 'Proses akış şeması (rota)', null, { ppapOge: 5, otomatikKanit: [] }),
+      t('ppap-8', 3, 'MSA', null, { ppapOge: 8, otomatikKanit: [] }),
+    ] }));
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 3' }));
+    expect(await screen.findByText(/Ön rota yok/)).toBeTruthy();
+    expect(screen.getByText(/MSA çalışması yok/)).toBeTruthy();
+  });
 });
 

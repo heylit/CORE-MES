@@ -35,6 +35,34 @@ const ICERIK: Record<number, PpapIcerik> = {
     { id: 23, balonNo: 2, olcu: 'Ra 1,6', alet: 'ORN- profilometre', yuzdeGrr: 21.4, yuzdeGrrTolerans: null, ndc: 4, durum: 'sartli', guncellendi: '2026-11-28T09:00:00.000Z' },
     { id: 22, balonNo: 4, olcu: null, alet: null, yuzdeGrr: null, yuzdeGrrTolerans: null, ndc: null, durum: null, guncellendi: '2026-11-29T08:00:00.000Z' },
   ] },
+  // 4206 D1b: 7 yayınlar (seçili Rev 2, daha yeni Rev 3), 9 numuneler ve seçili numunenin ölçümleri, 11 yeterlilik.
+  7: { tur: 'kontrol-plani', kapali: false, seciliRevizyon: 2, secim: { secenAd: 'Deneme Mühendis', secildi: '2026-12-01T08:00:00.000Z' }, yayinlar: [
+    { revizyon: 3, resimId: 3, cizimRevizyonu: 'B', asama: 'seri', yayin: '2026-12-02T08:00:00.000Z' },
+    { revizyon: 2, resimId: 3, cizimRevizyonu: 'B', asama: 'on_seri', yayin: '2026-11-20T08:00:00.000Z' },
+  ] },
+  9: { tur: 'boyutsal', kapali: false, secili: [31], secim: { secenAd: 'Deneme Mühendis', secildi: '2026-12-01T08:00:00.000Z' }, numuneler: [
+    { id: 31, emirNo: 'ORN-UE-0042', opNo: 10, neden: 'İlk parça', balonSayisi: 2, parcaSayisi: 5, karar: 'onay', istendi: '2026-11-27T08:00:00.000Z' },
+    { id: 32, emirNo: null, opNo: 20, neden: 'Periyodik', balonSayisi: 1, parcaSayisi: null, karar: null, istendi: '2026-11-26T08:00:00.000Z' },
+  ], olcumler: [
+    { numuneId: 31, balonNo: 1, nominal: 'Ø10', tolerans: null, alt: '9.95', ust: '10.05', deger: '10.02', nitel: null, uygun: true, zaman: '2026-11-27T09:00:00.000Z' },
+    { numuneId: 31, balonNo: 2, nominal: 'Ra 1,6', tolerans: null, alt: null, ust: '1.6', deger: '1.8', nitel: null, uygun: false, zaman: '2026-11-27T09:00:00.000Z' },
+  ] },
+  11: { tur: 'yeterlilik', esikler: { ppkEnAz: 1.33, enAzOlcum: 3 }, balonlar: [
+    { no: 1, nominal: 'Ø10', tolerans: null, alt: '9.9', ust: '10.1', tur: null, kritik: false, sinif: null },
+    { no: 2, nominal: 'Ra 1,6', tolerans: null, alt: null, ust: null, tur: null, kritik: false, sinif: null },
+  ], olcumler: [
+    { no: 1, degerler: [10, 10.01, 9.99, 10, 10.01], emirSayisi: 2, ilk: '2026-11-20T08:00:00.000Z', son: '2026-11-27T08:00:00.000Z', kirpildi: false },
+    { no: 2, degerler: [], emirSayisi: 0, ilk: null, son: null, kirpildi: false },
+  ] },
+  // 4206 D2a: 5 rota adımları, 6 PFMEA taslağı, 16 ölçü aletleri ve bağlama.
+  5: { tur: 'akis', bagli: true, rotaRevizyonu: 'B', adimlar: [
+    { opNo: 10, ad: 'ORN- torna', fason: false, tezgah: 'ORN-T1', olusan: 2, kontrolEdilen: null },
+    { opNo: 20, ad: 'ORN- kaplama', fason: true, tezgah: null, olusan: null, kontrolEdilen: 1 },
+  ] },
+  6: { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: null, zincirler: [
+    { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- aşınma', onleme: null, tespit: 'ORN- ilk parça', oncelik: 'yuksek' },
+  ] } },
+  16: { tur: 'aparat', aletler: [{ alet: 'ORN- kumpas', balonlar: [2, 3] }], aletsiz: [1], balonSayisi: 3, baglama: null },
   14: { tur: 'numune', numuneler: [
     { id: 31, emirNo: 'ORN-UE-0042', opNo: 10, neden: 'İlk parça', balonSayisi: 3, parcaSayisi: 5, karar: 'onay', istendi: '2026-11-27T08:00:00.000Z' },
     { id: 32, emirNo: null, opNo: 20, neden: 'Periyodik', balonSayisi: 1, parcaSayisi: null, karar: null, istendi: '2026-11-26T08:00:00.000Z' },
@@ -50,6 +78,8 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
     if (yontem === 'GET' && icerik) { icerikIstekleri.push(Number(icerik[1])); return json({ icerik: ICERIK[Number(icerik[1])] ?? { tur: 'yok' } }); }
     if (yontem === 'GET') return yol === '/kalite-merkezi/ppap' ? json({ dosyalar: [{ ...dosya.dosya }] }) : yol === '/kalite-merkezi/ppap/7' ? json(dosya) : null;
     yazmalar.push({ yol, govde });
+    const secim = /^\/kalite-merkezi\/ppap\/7\/ogeler\/(\d+)\/secim$/.exec(yol);
+    if (secim) return json({ icerik: ICERIK[Number(secim[1])] });
     return json(dosya);
   } });
   return { ...s, yazmalar, icerikIstekleri };
@@ -158,5 +188,119 @@ describe('PPAP dosyaları', () => {
     await screen.findByRole('heading', { name: '3. ORN- öğe 3' });
     expect(screen.queryByRole('region', { name: 'Öğenin verisi' })).toBeNull();
     expect(icerikIstekleri).toEqual([1, 8, 14]);
+  });
+
+  test('4206 D2a 5 proses akışı (fason rozeti, sayılar), 6 PFMEA taslağı (AP rozeti), 16 ölçü aletleri, aletsiz balonlar ve bağlama bilgisi yok', async () => {
+    const { icerikIstekleri } = ac(OKUYAN);
+    const nav = await klasoruAc();
+    const satir = (t: HTMLElement) => within(t).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
+    fireEvent.click(within(nav).getByText('ORN- öğe 5'));
+    const akis = await screen.findByRole('table', { name: 'Proses akışı' });
+    expect(screen.getByText('Rota Rev B · 2 operasyon')).toBeTruthy();
+    expect(satir(akis)).toEqual([['10', 'ORN- torna', 'ORN-T1', '2', '—'], ['20', 'ORN- kaplama', 'Fason', '—', '1']]);
+    fireEvent.click(within(nav).getByText('ORN- öğe 6'));
+    const pfmea = await screen.findByRole('table', { name: 'PFMEA zincirleri' });
+    expect(screen.getByText('Taslak')).toBeTruthy();
+    expect(satir(pfmea)).toEqual([['Z1', '10', '1', 'ORN- çap büyük', '8', 'ORN- aşınma', '—', 'ORN- ilk parça', 'Yüksek']]);
+    fireEvent.click(within(nav).getByText('ORN- öğe 16'));
+    const alet = await screen.findByRole('table', { name: 'Ölçü aletleri' });
+    expect(satir(alet)).toEqual([['ORN- kumpas', '2', '2, 3']]);
+    expect(screen.getByText('Aleti yazılmamış: 1 balon (no 1)')).toBeTruthy();
+    expect(screen.getByText('Proses bağlama bilgisi yok.')).toBeTruthy();
+    expect(icerikIstekleri).toEqual([1, 5, 6, 16]);
+  });
+
+  test('4206 D2a 16 bağlama özeti yoksa durum etiketi yazılır (ham kod değil)', async () => {
+    const eski = ICERIK[16];
+    ICERIK[16] = { tur: 'aparat', aletler: [], aletsiz: [1], balonSayisi: 1, baglama: { durum: 'bilinmiyor', ozet: null } };
+    try {
+      ac(OKUYAN);
+      const nav = await klasoruAc();
+      fireEvent.click(within(nav).getByText('ORN- öğe 16'));
+      expect(await screen.findByText('Bilinmiyor (okunamadı)')).toBeTruthy();
+      expect(screen.queryByText('bilinmiyor')).toBeNull();
+    } finally {
+      ICERIK[16] = eski!;
+    }
+  });
+
+  test('4206 D2a boş ve bağlı değil yolları: proses bağlı değil, yürürlükte rota yok, PFMEA bağlı değil, PFMEA yok, yayındaki PFMEA revizyonu, balonsuz resim', async () => {
+    const eski = { 5: ICERIK[5], 6: ICERIK[6], 16: ICERIK[16] };
+    const tur = async (icerik: Record<5 | 6 | 16, PpapIcerik>, beklenen: Record<5 | 6 | 16, string>) => {
+      Object.assign(ICERIK, icerik);
+      ac(OKUYAN);
+      const nav = await klasoruAc();
+      for (const n of [5, 6, 16] as const) {
+        fireEvent.click(within(nav).getByText(`ORN- öğe ${String(n)}`));
+        expect(await screen.findByText(beklenen[n])).toBeTruthy();
+      }
+      cleanup(); vi.unstubAllGlobals();
+    };
+    try {
+      await tur({
+        5: { tur: 'akis', bagli: false, rotaRevizyonu: null, adimlar: [] },
+        6: { tur: 'pfmea', bagli: false, pfmea: null },
+        16: { tur: 'aparat', aletler: [], aletsiz: [], balonSayisi: 0, baglama: null },
+      }, { 5: 'Proses bağlı değil; rota okunamıyor.', 6: 'PFMEA bağlı değil; zincirler okunamıyor.', 16: 'Bu resimde balon yok.' });
+      await tur({
+        5: { tur: 'akis', bagli: true, rotaRevizyonu: null, adimlar: [] },
+        6: { tur: 'pfmea', bagli: true, pfmea: null },
+        16: eski[16]!,
+      }, { 5: 'Yürürlükte rota yok.', 6: "Bu parçanın PFMEA'sı yok.", 16: 'Proses bağlama bilgisi yok.' });
+      await tur({
+        5: eski[5]!,
+        6: { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: 2, zincirler: [] } },
+        16: eski[16]!,
+      }, { 5: 'Rota Rev B · 2 operasyon', 6: 'Yayında Rev 2 · 0 zincir', 16: 'Proses bağlama bilgisi yok.' });
+    } finally {
+      Object.assign(ICERIK, eski);
+    }
+  });
+
+  test('4206 D1b 7 yayınlar (pakete girecek, daha yeni yayın uyarısı, Pakete al sürümle yazar); 9 numune seçimi ve seçilenin ölçümleri (uygunsuz işaretli); 11 Cp/Cpk/Ppk ve durum', async () => {
+    const { yazmalar } = ac(MUHENDIS);
+    const nav = await klasoruAc();
+    const satir = (t: HTMLElement) => within(t).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
+    fireEvent.click(within(nav).getByText('ORN- öğe 7'));
+    const yayin = await screen.findByRole('table', { name: 'Kontrol planı yayınları' });
+    expect(satir(yayin)).toEqual([['Rev 3', 'B', 'Seri', '02.12.2026', 'Pakete al'], ['Rev 2', 'B', 'Ön seri', '20.11.2026', 'Pakete girecek']]);
+    expect(screen.getByRole('status').textContent).toContain('Daha yeni yayın var (Rev 3)');
+    fireEvent.click(within(yayin).getByRole('button', { name: 'Pakete al' }));
+    await waitFor(() => { expect(yazmalar).toEqual([{ yol: '/kalite-merkezi/ppap/7/ogeler/7/secim', govde: { kayitlar: [3], surum: 4 } }]); });
+
+    fireEvent.click(within(nav).getByText('ORN- öğe 9'));
+    const numune = await screen.findByRole('table', { name: 'Numuneler' });
+    // Durumu elle verilen ama verisi gösterilen öğe "kaynağı yok" demez.
+    expect(screen.getByText('Sistem verisi (durum elle)')).toBeTruthy();
+    expect(screen.getByText('Veri sistemden gösterilir; durumu inceleyip elle işaretleyin.')).toBeTruthy();
+    expect(screen.queryByText(/sistemde kaynağı yok/)).toBeNull();
+    const kaydet = screen.getByRole('button', { name: 'Seçimi kaydet' });
+    expect(kaydet).toHaveProperty('disabled', true);
+    const olcum = screen.getByRole('table', { name: 'Boyutsal sonuçlar' });
+    expect(satir(olcum)).toEqual([
+      ['ORN-UE-0042', '1', 'Ø10', '9,95 – 10,05', '10,02', 'Uygun'], ['ORN-UE-0042', '2', 'Ra 1,6', '≤ 1,6', '1,8', 'Uygun değil'],
+    ]);
+    fireEvent.click(within(numune).getByLabelText('Numune 32 op 20 pakete al'));
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(yazmalar[1]).toEqual({ yol: '/kalite-merkezi/ppap/7/ogeler/9/secim', govde: { kayitlar: [31, 32], surum: 4 } }); });
+
+    fireEvent.click(within(nav).getByText('ORN- öğe 11'));
+    const yt = await screen.findByRole('table', { name: 'İlk proses çalışmaları' });
+    const [bir, iki_] = satir(yt);
+    expect([bir?.[0], bir?.[4], iki_?.[0], iki_?.[4], iki_?.[8]]).toEqual(['1', '5', '2', '0', 'Sınır yok']);
+    expect(bir?.[6]).toMatch(/^\d+,\d\d$/);
+  });
+
+  test('4206 D1b okuyan seçim yapamaz: Pakete al ve işaret kutusu yok, seçili numune rozetle', async () => {
+    ac(OKUYAN);
+    const nav = await klasoruAc();
+    fireEvent.click(within(nav).getByText('ORN- öğe 7'));
+    const yayin = await screen.findByRole('table', { name: 'Kontrol planı yayınları' });
+    expect(within(yayin).queryByRole('button', { name: 'Pakete al' })).toBeNull();
+    fireEvent.click(within(nav).getByText('ORN- öğe 9'));
+    const numune = await screen.findByRole('table', { name: 'Numuneler' });
+    expect(within(numune).queryAllByRole('checkbox')).toEqual([]);
+    expect(within(numune).getByText('Seçili')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Seçimi kaydet' })).toBeNull();
   });
 });

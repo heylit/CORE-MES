@@ -31,7 +31,7 @@ import { kmYeterlilikCevabi, kmYeterlilikSorgusu } from '#paylasilan/sozlesme/ka
 import * as yeterlilik from './yeterlilik/servis.ts';
 import {
   ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapIcerikCevabi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
-  ppapPswGovdesi, ppapSeviyeGovdesi,
+  ppapPswGovdesi, ppapSecimGovdesi, ppapSeviyeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import * as ppap from './ppap/servis.ts';
 
@@ -724,6 +724,17 @@ export const uclar: Uc[] = [
     govde: ppapOgeGovdesi,
     cevap: ppapDosyaCevabi,
     isle: ({ db, kullanici, parametre, govde }) => ppap.ogeYaz(db, kullanici.id, parametre.id, parametre.oge, govde),
+  }),
+  // 4206 D1b: pakete girecek kaynak (7 yayın, 9 numuneler); seçim dosyanın içeriğidir, öğe işareti gibi yazılır.
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/ogeler/:oge/secim',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    parametre: ppapOgeParametresi,
+    govde: ppapSecimGovdesi,
+    cevap: ppapIcerikCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ppap.secimYaz(db, kullanici.id, parametre.id, parametre.oge, govde),
   }),
   uc({
     yontem: 'POST',

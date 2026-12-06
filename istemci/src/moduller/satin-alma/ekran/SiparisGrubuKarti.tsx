@@ -2,8 +2,9 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Dugme, LOGO_DURUM_ADI, LOGO_DURUM_TONU, OnayPenceresi, Rozet, Simge } from '../../../ortak/arayuz/index.ts';
 import { GRUP_LOGO_DURDU_NOTU, GRUP_LOGO_NOTU, grupAyirmaNedeni, logodaMi } from '../merkez/siparis-grubu.ts';
+import { grupSiparisBelgesi, grupSiparisMetni, printDoc } from '../merkez/docs.ts';
 import { backend } from '../merkez/store.ts';
-import { toast } from '../merkez/ui.ts';
+import { copyText, toast } from '../merkez/ui.ts';
 import './siparis-grubu.css';
 
 // 4217-2 D3: sipariş grubunun üyeleri, geçmişi ve "Ayır". Üye siparişin kendisi (satır, teslim, finans) değişmez; grup yalnız üst belgedir.
@@ -64,6 +65,11 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
       </ul>
       {yazar && (
         <>
+          {/* 4217 D3: tedarikçiye tek metin; fiyat taşır, yalnız siparişi yazabilene (fiyat gören satın alma) görünür. */}
+          <span className="sa-sg-belge-dugmeleri">
+            <Dugme simge="file" onClick={() => { void copyText(grupSiparisMetni(g)); }}>Grup sipariş metnini kopyala</Dugme>
+            <Dugme simge="printer" onClick={() => { printDoc(grupSiparisBelgesi(g)); }}>Yazdır / PDF</Dugme>
+          </span>
           {neden !== null && <small id={`sa-sg-neden-${g.id}`} className="sa-sg-not">{neden}</small>}
           <Dugme simge="rotate" disabled={neden !== null} {...(neden !== null ? { title: neden, 'aria-describedby': `sa-sg-neden-${g.id}` } : {})} onClick={() => { onayYaz(true); }}>{iptalHatasi ? 'Yeniden ayır' : 'Ayır'}</Dugme>
           {iptalHatasi && <Dugme simge="back" disabled={sunuluyor} onClick={geriAl}>Ayırmayı geri al</Dugme>}
