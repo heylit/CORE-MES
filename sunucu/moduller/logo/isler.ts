@@ -80,7 +80,7 @@ function beklemeyeCevir(sonuc: TurSonucu): IsBekliyor | undefined {
       return isBekliyor(sonuc.ileti);
     case 'proje': case 'proje-niyet':
       return undefined;
-    case 'bos': case 'gonderim': case 'guncelleme': case 'pasif': case 'pasif-niyet': case 'iptal': case 'kapatma': case 'bekletme': case 'karsilama': case 'liste':
+    case 'bos': case 'gonderim': case 'grup-gonderim': case 'guncelleme': case 'pasif': case 'pasif-niyet': case 'iptal': case 'kapatma': case 'bekletme': case 'karsilama': case 'liste':
     case 'malzeme-fisi-niyet': case 'malzeme-fisi': case 'irsaliye-niyet': case 'irsaliye': case 'niyet': case 'okuma': case 'siparisler-siparisi-niyet':
     case 'siparisler-siparisi': case 'siparisler-teklifi-niyet': case 'siparisler-teklifi': case 'talep-niyet':
     case 'talep': case 'dis-duzeltme':
