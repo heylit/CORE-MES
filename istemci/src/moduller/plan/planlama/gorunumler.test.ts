@@ -42,7 +42,10 @@ describe('bölümlü sayfalar (3038, 4246)', () => {
       const ilk = BOLUMLU_SAYFALAR[s][0].anahtar;
       expect(bolumOku(s, new URLSearchParams())).toBe(ilk);
       expect(bolumOku(s, new URLSearchParams({ bolum: 'yok-boyle-bolum' }))).toBe(ilk);
+      // Başka sayfanın bölümü bu sayfada açılmaz.
+      for (const o of SAYFALAR.filter((x) => x !== s)) expect(bolumOku(s, new URLSearchParams({ bolum: BOLUMLU_SAYFALAR[o][1]?.anahtar ?? BOLUMLU_SAYFALAR[o][0].anahtar }))).toBe(ilk);
     }
+    expect(SAYFALAR.length).toBeGreaterThan(1);
     expect(bolumMu('kokpit')).toBe(false);
     expect(bolumMu(null)).toBe(false);
     expect(menuGorunumu('kokpit')).toBe('kokpit');
