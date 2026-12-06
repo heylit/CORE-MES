@@ -58,7 +58,8 @@ export const sinifBasligi = (s: string): string | null => (ozelSinifMi(s) ? SINI
 export const ozelSinifMi = (s: string | null): boolean => s !== null && (SINIF_LISTESI as readonly string[]).includes(s);
 
 // Sınıf hücreye yazıldığı gibi tutulur (listede olmayan değer hücre hatasıdır); geçersiz op NaN olur ve hata verir.
-export interface KarakteristikTaslagi { no: number; sinif: string | null; olusturanOperasyonId: number | null }
+// olusturanYazi: rotada bulunamayan elle yazım (kimlik NaN); hücre onu gösterir, gövdeye girmez.
+export interface KarakteristikTaslagi { no: number; sinif: string | null; olusturanOperasyonId: number | null; olusturanYazi?: string }
 export const taslakKur = (resim: KmResim): KarakteristikTaslagi[] =>
   [...resim.balonlar].sort((a, b) => a.no - b.no).map((b) => ({ no: b.no, sinif: b.sinif ?? null, olusturanOperasyonId: b.olusturanOperasyonId ?? null }));
 export const taslakDegisti = (resim: KmResim, t: readonly KarakteristikTaslagi[]): boolean => JSON.stringify(taslakKur(resim)) !== JSON.stringify(t);

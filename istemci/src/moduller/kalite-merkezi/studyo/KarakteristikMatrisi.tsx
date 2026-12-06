@@ -86,11 +86,15 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
     const no = /^(?:op\s*)?(\d+)$/i.exec(v)?.[1];
     return rota.find((o) => no !== undefined && o.opNo === Number(no))?.operasyonId ?? Number.NaN;
   };
+  const opYaz = ({ olusturanYazi: _eski, ...x }: KarakteristikTaslagi, v: string): KarakteristikTaslagi => {
+    const id = v === '' ? null : opCoz(v);
+    return id !== null && Number.isNaN(id) ? { ...x, olusturanOperasyonId: id, olusturanYazi: v } : { ...x, olusturanOperasyonId: id };
+  };
   const balonAdi = (no: number) => `${String(no)} · ${resim.balonlar.find((x) => x.no === no)?.nominal ?? ''}`;
   const taslakOku = (t: KarakteristikTaslagi, sutun: string): string => {
     if (sutun === 'no') return balonAdi(t.no);
     if (sutun === 'sinif') return t.sinif ?? '';
-    return t.olusturanOperasyonId === null ? '' : Number.isNaN(t.olusturanOperasyonId) ? '?' : String(t.olusturanOperasyonId);
+    return t.olusturanOperasyonId === null ? '' : Number.isNaN(t.olusturanOperasyonId) ? (t.olusturanYazi ?? '') : String(t.olusturanOperasyonId);
   };
   const kayitli = useMemo(() => taslakKur(resim), [resim]);
   const rotaIdleri = useMemo(() => new Set(rota.map((o) => o.operasyonId)), [rota]);
@@ -104,12 +108,12 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
     yaz: (anahtar, sutun, deger) => {
       const v = deger.trim();
       degistir(Number(anahtar), (x) => (sutun === 'sinif' ? { ...x, sinif: v === '' ? null : v }
-        : { ...x, olusturanOperasyonId: v === '' ? null : opCoz(v) }));
+        : opYaz(x, v)));
     },
   });
   const taslakSutunlari: Sutun<KarakteristikTaslagi>[] = duzenSutunlari.map((x): Sutun<KarakteristikTaslagi> => ({
     anahtar: x.anahtar, baslik: x.baslik, csv: false, sabit: x.anahtar === 'no' ? 'sol' : undefined, kirilmaz: x.anahtar === 'no' ? true : undefined,
-    kartta: x.anahtar === 'no' ? undefined : true,
+    kartta: x.anahtar === 'no' ? undefined : true, kartTamSatir: x.anahtar === 'no' ? undefined : true,
     hucre: (t) => duzen.hucre(t, x, { hata: x.anahtar === 'no' ? undefined : hatalar.get(t.no)?.[x.anahtar as 'sinif' | 'olusturan'], degisti: degisenler.get(String(t.no))?.has(x.anahtar) ?? false }),
   }));
 

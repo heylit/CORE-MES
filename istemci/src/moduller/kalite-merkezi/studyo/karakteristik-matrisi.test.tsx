@@ -100,6 +100,8 @@ describe('Karakteristik matrisi (3848-1)', () => {
     expect(within(p).queryAllByRole('status').some((x) => (x.textContent ?? '').includes('hücre hatalı'))).toBe(false);
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
     hucreYaz(p, 'Balon 1 Oluşturan operasyon', 'Op 99');
+    // Bulunamayan yazım hücrede olduğu gibi kalır (soru işareti değil), düzeltmek için görülür.
+    expect(hucreDegeri(p, 'Balon 1 Oluşturan operasyon')).toMatch(/: Op 99/);
     expect(within(p).getAllByRole('status').some((x) => x.textContent === '1 hücre hatalı: Balon 1 Oluşturan operasyon. Düzeltince Kaydet açılır.')).toBe(true);
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     expect(s.yazmalar).toHaveLength(0);
