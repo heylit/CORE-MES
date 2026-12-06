@@ -590,7 +590,15 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     const kuyruk = await vt().tx((db) => logoyaGidecekKarsilamalar(db, 10000));
     assert.equal(kuyrukOnce.some((q) => satirlar.includes(q.siparisSatirId)), false);
     assert.equal(kuyruk.find((q) => q.siparisSatirId === satirlar[0])?.siparisKayitNo, kayitNo, 'grup satırının karşılaması grubun fişiyle');
+    // Test bakışı: x'in faturası grupken y'nin satırına da eşlenir; ayırma tamamlanınca y'deki eşleme kaldırılmış yazılır, istek sırasında kalır.
+    const ySatiri = ((await bagSurek([y.id]))[0] as { id: number }).id;
+    const belge = await belgeAc(x, '200');
+    tamam(await esleYaz(belge, 0, [{ siparisSatiriId: satirlar[0]!, tutar: '50' }, { siparisSatiriId: ySatiri, tutar: '50' }]));
+    const etkinEsleme = async () => (await ortam!.sahip.sorgu<{ s: number }>(
+      'SELECT siparis_satiri_id AS s FROM satin_alma_fatura_eslemesi WHERE belge_id = $1 AND kaldirilma IS NULL ORDER BY id', [belge])).map((r) => r.s);
+    assert.deepEqual(await etkinEsleme(), [satirlar[0], ySatiri]);
     const istendi = tamam<SiparisGrubu>(await ayir(g.id, 'ORN yanlış gruplama'));
+    assert.deepEqual(await etkinEsleme(), [satirlar[0], ySatiri], 'istek eşlemeye dokunmaz');
     assert.deepEqual([istendi.durum, istendi.logoIptalDurumu], ['acik', 'bekliyor']);
     assert.match(istendi.hareketler.at(-1)!.metin, /Ayırma istendi; Logo fişi iptal ediliyor \(ORN yanlış gruplama\)/);
     assert.equal((await grupDurumu(g.id))!.kisi, kisi['satinalma']);
@@ -608,6 +616,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     await vt().tx((db) => siparisGrubuLogoIptalSonucu(db, sayi, { tamam: true }, false));
     const son = (await grupDurumu(g.id))!;
     assert.deepEqual([son.durum, son.iptal], ['iptal', 'gonderildi']);
+    assert.deepEqual(await etkinEsleme(), [satirlar[0]], 'başarıda y satırındaki eşleme kaldırılır');
     // Risk R5: üyeler kuyruğa zamansız ve hatasız girer; satırların grup fişindeki numaraları ve karşılamaları boşalır.
     assert.deepEqual((await uyeLogo([x.id, y.id])).map((u) => [u.grup, u.d, u.z, u.h]), [[null, 'bekliyor', null, null], [null, 'bekliyor', null, null]]);
     assert.ok((await karsilamalar(satirlar)).every((r) => r.ref === null && r.d === null && r.s === null));
