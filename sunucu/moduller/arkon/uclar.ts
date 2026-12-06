@@ -194,7 +194,6 @@ export const uclar = [
     yontem: 'POST',
     yol: '/arkon/hazir-veri/bul',
     yetki: ARKON_SAYFASI,
-    denetim: 'govdesiz',
     govde: hazirVeriBulGovdesi,
     cevap: hazirVeriBulCevabi,
     isle: async ({ db, kullanici, govde }) => ({ kayitlar: await servis.hazirVeriBul(db, kullanici, govde.anahtarlar) }),
