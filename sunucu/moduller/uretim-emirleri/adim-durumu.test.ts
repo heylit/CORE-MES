@@ -185,6 +185,26 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
     }
   });
 
+  test('4240 D4: terminal adımın istasyonunu, makinesini ve sağlam/hedef adedini okur; fasonda makine ve firma gitmez', async () => {
+    const m = await makineKur();
+    const firma = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN Fasoncu D4', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
+    const fason: IsEmriGirdisi = { ...adim(2, m), kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 2 };
+    const r = await o().vt.tx((db) => uretimEmriAc(db, kim('planlama_proje'), {
+      malzemeNo: urunNo, adet: 4, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: [adim(1, m), fason], projeId,
+    }));
+    const t = await istek<AdimDurumuTerminalCevabi>('operator', 'GET', `/adimli-emirler/${r.uretimEmriId}/adim-durumu/terminal`);
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    const terminal = adimDurumuTerminalCevabi.parse(t.govde);
+    assert.deepEqual(terminal.adimlar.map((a) => [a.opNo, a.istasyon, a.makine, a.fason, a.yapilan, a.hedef]), [
+      [10, `Deneme ${sayac}`, 'Tezgah', false, 0, 4],
+      [20, null, null, true, 0, 4],
+      // Fason dönüşünün otomatik kontrol adımı: yeri atanmamış, "—" yazılır.
+      [25, null, null, false, 0, 4],
+    ]);
+    assert.equal(JSON.stringify(t.govde).includes('ORN Fasoncu D4'), false, 'fason firmasının adı terminale gitmez');
+  });
+
   test('2893-2 b: elle onay durduran maddede gerekçeyle başlatmayı açar; sürüm değişince düşer; kaldırınca yeniden eksik', async () => {
     const { id, ie } = await ac();
     const [ie1 = 0] = ie;

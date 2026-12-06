@@ -1589,6 +1589,13 @@ export const adimDurumuTerminalCevabi = z.object({
     isEmriId: KIMLIK, opNo: z.number().int(), ad: z.string(), statu: adimStatusu, elle: z.boolean(), yuzde: yuzdeSemasi,
     nedenler: z.array(z.string()),
     tedarik: z.array(adimTedarikSemasi),
+    // 4240 D4: adımın yeri ve adedi (İş ayrıntısı Rota sekmesi). Fason adımda firma adı gitmez (terminalde tedarikçi yok), yalnız fason işareti.
+    // İsteğe bağlı: alanı bilmeyen eski cevap ve sahte veri geçerli kalır; ekran yoksa "—" yazar.
+    istasyon: z.string().nullable().optional(),
+    makine: z.string().nullable().optional(),
+    fason: z.boolean().optional(),
+    hedef: z.number().int().nonnegative().optional(),
+    yapilan: z.number().int().nonnegative().optional(),
   })),
   // 3050 a: emir beklemedeyse nedenin adı; terminal adım başlatmayı ve devamı kapatır. İsteğe bağlı: eski istemci verisi geçerli kalır.
   bekletme: z.string().nullable().optional(),

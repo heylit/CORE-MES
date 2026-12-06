@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Dugme, FiltreCipleri, Pencere, Rozet, Sekmeler, Simge, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { IslerimSatiri, IsimOrtami } from '../../../../../../arkon/web/src/data/islerim.ts';
@@ -65,6 +65,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
     ...dolu.filter((x) => x.is.state === 'done').map((x) => ({ ...x, sira: null })),
   ];
   const secilen = satirlar.find((s) => siraAnahtari(s.is) === secili) ?? null;
+  const nedenKimligi = useId();
   const gecilir = !onizleme && secilen !== null && secilen.i !== ekranda;
   const suzgecVar = seritGerekir(benim.liste, benim.ortam);
   const suzgec: ListeSuzgeci = suzgecVar ? benim.suzgec : 'istasyon';
@@ -129,10 +130,17 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
   );
   const islerAlt = sekme !== 'isler' || suzgec === 'benim' || onizleme ? null : (
     <>
-      <span className="tc-ay1-ia-alt-yazi" role="status">
-        {secilen ? <><Simge ad="check" boyut="k" /><span>Seçili: <b className="tc-ay1-mono">{secilen.is.no}</b>{secilen.is.op ? ` · ${secilen.is.op}` : ''}{secilen.i === ekranda ? ' · zaten ekranda' : ''}</span></> : <span>Bir iş seç</span>}
+      {/* Telefonda yazı yalnız düğme kapalıyken nedenini söyler ("Bir iş seç", "zaten ekranda"); seçili iş satırda işaretlidir (Arayüz bakışı 4240-D3). */}
+      <span className="tc-ay1-ia-alt-yazi" id={nedenKimligi} role="status" data-neden={!secilen || secilen.i === ekranda || undefined}>
+        {secilen ? (
+          <>
+            <Simge ad="check" boyut="k" />
+            <span className="tc-ay1-ia-alt-uzun">Seçili: <b className="tc-ay1-mono">{secilen.is.no}</b>{secilen.is.op ? ` · ${secilen.is.op}` : ''}{secilen.i === ekranda ? ' · zaten ekranda' : ''}</span>
+            {secilen.i === ekranda ? <span className="tc-ay1-ia-alt-kisa">Zaten ekranda</span> : null}
+          </>
+        ) : <span>Bir iş seç</span>}
       </span>
-      <Dugme tur="birincil" simge="next" disabled={!gecilir} onClick={() => { if (secilen && gecilir) { kapat(); gec(secilen.i); } }}>Bu işe geç</Dugme>
+      <Dugme tur="birincil" simge="next" aria-describedby={nedenKimligi} disabled={!gecilir} onClick={() => { if (secilen && gecilir) { kapat(); gec(secilen.i); } }}>Bu işe geç</Dugme>
     </>
   );
 
