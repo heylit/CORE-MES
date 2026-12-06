@@ -64,7 +64,7 @@ export { fasonTamamlandiYansit } from './fason-giris.ts';
 // 3975-1: PPAP dosyası proses parça dosyasının halkalarını (rota, kontrol planı, ilk parça, bağlama) okur; Proses bu modülü ithal ettiği
 // için çözücü kablolamada bağlanır. Yetki denetlemez.
 export {
-  parcaninSonPpapDosyasi, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet, type PpapPfmeaCozucusu, type PpapProsesCozucusu,
+  parcaninSonPpapDosyasi, ppapDegisiklikCozucusuKaydet, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet, type PpapDegisiklikCozucusu, type PpapPfmeaCozucusu, type PpapProsesCozucusu,
 } from './ppap/servis.ts';
 // 3970 a: kontrol planının PFMEA sütununun okuyucusu proses modülündedir; kablolama bağlar (doğrudan ithal döngü olur). Yetki denetlemez.
 export { pfmeaKaynagiCozucusuKaydet as pfmeaKaynagiCozucusu } from './studyo.ts';

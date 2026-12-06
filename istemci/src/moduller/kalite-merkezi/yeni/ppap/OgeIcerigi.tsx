@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { KmKontrolAsamasi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { EMIR_DURUM_ADLARI, SINIF_ADLARI, TALEP_DURUM_ADLARI } from '#paylasilan/sozlesme/degisiklik-yonetimi-sabitleri.ts';
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Simge, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -16,7 +17,7 @@ import { ppapEkYolu, usePpapEki, usePpapOgeIcerigi, usePpapSecimi } from './veri
 // 6 PFMEA, 16 ölçü aletleri ve bağlama (Proses'ten bağlı çözücülerle okunur; bağlı değilse söylenir).
 // D2c: elle öğelerin (3, 4, 12, 13, 15, 17) kanıt dosyaları eklenir, indirilir, kaldırılır.
 // D2b-2a: 10 malzeme partileri (öğe 9'da seçilen numunelerin emirlerine sarf; Stok'tan salt okuma).
-export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
 // Sözleşmedeki PPAP_EK_OGELERI ile aynı (istemci sözleşmeden değer ithal etmez).
 export const EK_OGELERI: ReadonlySet<number> = new Set([3, 4, 12, 13, 15, 17]);
 
@@ -65,6 +66,22 @@ const NUMUNE_SUTUNLARI: Sutun<Numune>[] = [
 ];
 
 type Adim = Extract<PpapIcerik, { tur: 'akis' }>['adimlar'][number];
+type Degisiklik = NonNullable<Extract<PpapIcerik, { tur: 'degisiklik' }>['kayitlar']>[number];
+// 4206 D2b-2b: öğe 2 değişiklik kayıtları; durum ve sınıf adları Değişiklik Yönetimi'nin paylaşılan sabitlerinden.
+const degisiklikDurumu = (d: Degisiklik): string =>
+  (d.tur === 'emir' ? (EMIR_DURUM_ADLARI as Readonly<Record<string, string>>)[d.durum] : (TALEP_DURUM_ADLARI as Readonly<Record<string, string>>)[d.durum]) ?? d.durum;
+const DEGISIKLIK_SUTUNLARI: Sutun<Degisiklik>[] = [
+  { anahtar: 'no', baslik: 'No', kirilmaz: true, mono: true, hucre: (d) => d.no },
+  { anahtar: 'tur', baslik: 'Tür', kirilmaz: true, kartta: true, hucre: (d) => (d.tur === 'emir' ? 'Emir (ECO)' : 'Talep (ECR)') },
+  { anahtar: 'baslik', baslik: 'Başlık', kartta: true, kartTamSatir: true, hucre: (d) => d.baslik },
+  {
+    anahtar: 'sinif', baslik: 'Sınıf', kirilmaz: true, kartta: true, csv: (d) => d.sinif ?? '',
+    hucre: (d) => (d.sinif === null ? YOK : <span title={(SINIF_ADLARI as Readonly<Record<string, string>>)[d.sinif]}>{d.sinif}</span>),
+  },
+  { anahtar: 'durum', baslik: 'Durum', kartta: true, hucre: degisiklikDurumu },
+  { anahtar: 'acilis', baslik: 'Açılış', kirilmaz: true, kartta: true, hucre: (d) => trd(d.acilis) },
+  { anahtar: 'kapanis', baslik: 'Kapanış', kirilmaz: true, kartta: true, hucre: (d) => trd(d.kapanis) },
+];
 type Zincir = NonNullable<Extract<PpapIcerik, { tur: 'pfmea' }>['pfmea']>['zincirler'][number];
 type Alet = Extract<PpapIcerik, { tur: 'aparat' }>['aletler'][number];
 const sayi = (n: number | null): string => (n === null ? YOK : String(n));
@@ -106,6 +123,23 @@ const ALET_SUTUNLARI: Sutun<Alet>[] = [
     },
   },
 ];
+
+function DegisiklikIcerigi({ i }: { i: IcerikOf<'degisiklik'> }) {
+  if (!i.bagli) return <p className="km-ppap-not">Değişiklik kaynağı bağlı değil; kayıtlar okunamıyor.</p>;
+  if (i.toplam === 0) return <p className="km-ppap-not">Bu parçaya bağlı değişiklik kaydı yok.</p>;
+  if (i.kayitlar === undefined) {
+    return <p className="km-ppap-not">{`${String(i.toplam)} değişiklik kaydı; ayrıntıyı değişiklik okuma izni olan görür.`}</p>;
+  }
+  return (
+    <>
+      <p className="km-ppap-not">
+        Parça kartına bağlı değişiklikler: emirler her durumda, talepler açıkken.
+        {i.toplam > i.kayitlar.length && ` Son ${String(i.kayitlar.length)} gösteriliyor (toplam ${String(i.toplam)}).`}
+      </p>
+      <Tablo<Degisiklik> etiket="Değişiklik kayıtları" sutunlar={DEGISIKLIK_SUTUNLARI} satirlar={i.kayitlar} satirAnahtari={(d) => d.no} />
+    </>
+  );
+}
 
 function AkisIcerigi({ i }: { i: IcerikOf<'akis'> }) {
   if (!i.bagli) return <p className="km-ppap-not">Proses bağlı değil; rota okunamıyor.</p>;
@@ -394,6 +428,7 @@ export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; 
           satirAnahtari={(s) => s.no} bosMesaj="Bu resimde balon yok." />
       )}
       {i.tur === 'yeterlilik' && i.balonlar.length > 0 && <p className="km-ppap-not">Özel sınıflı balonlar (CC, KK, SC, İç önemli) önce, sonra balon sırası.</p>}
+      {i.tur === 'degisiklik' && <DegisiklikIcerigi i={i} />}
       {i.tur === 'akis' && <AkisIcerigi i={i} />}
       {i.tur === 'pfmea' && <PfmeaIcerigi i={i} />}
       {i.tur === 'aparat' && <AparatIcerigi i={i} />}

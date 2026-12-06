@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
-import { zamanSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { KM_MSA_DURUMLARI } from './kalite-merkezi-msa.ts';
 import { durumSemasi as kalibrasyonDurumu } from './kalibrasyon.ts';
@@ -115,7 +115,7 @@ export const ppapAdayCevabi = z.object({
 // 8 MSA, 9 boyutsal sonuçlar, 11 ilk proses çalışmaları (Cpk), 14 örnek parçalar. D2a: 5 proses akışı (rota), 6 PFMEA ve 16 kontrol
 // aparatları (balonların ölçü aletleri + bağlama halkası) Kalite Merkezi'ne bağlı çözücülerden; öteki öğeler `yok` döner (sonraki dilimler).
 export const PPAP_ICERIKLI_OGELER = {
-  1: 'resim', 3: 'ek', 4: 'ek', 5: 'akis', 6: 'pfmea', 7: 'kontrol-plani', 8: 'msa', 9: 'boyutsal', 10: 'malzeme', 11: 'yeterlilik', 12: 'ek', 13: 'ek',
+  1: 'resim', 2: 'degisiklik', 3: 'ek', 4: 'ek', 5: 'akis', 6: 'pfmea', 7: 'kontrol-plani', 8: 'msa', 9: 'boyutsal', 10: 'malzeme', 11: 'yeterlilik', 12: 'ek', 13: 'ek',
   14: 'numune', 15: 'ek', 16: 'aparat', 17: 'ek',
 } as const;
 // 4206 D2c: sistemde kaynağı olmayan öğelerin kanıtı ek dosyadır (müşteri onayı, DFMEA, laboratuvar belgesi, görünüş raporu, usta numune,
@@ -218,6 +218,13 @@ const ppapMalzemeSatiri = z.object({
   belgeler: z.array(z.object({ belgeId: z.number().int(), ad: z.string(), revKodu: z.string().nullable() })).optional(),
 });
 export const PPAP_PARTI_BELGE_SINIRI = 20;
+// 4206 D2b-2b: öğe 2, parçanın (malzeme kartının) değişiklik kayıtları: emir her durumda, talep yalnız açıkken. Değişiklik okuma izni
+// olmayana kayıtlar dönmez, yalnız toplam. Liste en çok 50 (en yeni önce); toplam aynı kümenin sayısı.
+const ppapDegisiklikSatiri = z.object({
+  tur: z.enum(['emir', 'talep']), no: z.string(), baslik: z.string(), sinif: z.string().nullable(), durum: z.string(), acilis: zamanSemasi,
+  kapanis: tarihSemasi.nullable(),
+});
+export const PPAP_DEGISIKLIK_SINIRI = 50;
 const ppapEkSatiri = z.object({ ozet: z.string(), ad: z.string(), boyut: z.number().int(), tur: z.string(), ekleyenAd: z.string().nullable(), zaman: zamanSemasi });
 export const ppapIcerikCevabi = z.object({
   icerik: z.discriminatedUnion('tur', [
@@ -249,6 +256,8 @@ export const ppapIcerikCevabi = z.object({
     z.object({ tur: z.literal('ek'), ekler: z.array(ppapEkSatiri), kapali: z.boolean() }),
     // numuneSayisi: öğe 9'da seçili numune; partisizSarf: partisi olmayan net sarf satırı (listede yok, sayısı söylenir).
     z.object({ tur: z.literal('malzeme'), numuneSayisi: z.number().int(), emirSayisi: z.number().int(), satirlar: z.array(ppapMalzemeSatiri), partisizSarf: z.number().int() }),
+    // bagli false: değişiklik çözücüsü bağlı değil.
+    z.object({ tur: z.literal('degisiklik'), bagli: z.boolean(), toplam: z.number().int(), kayitlar: z.array(ppapDegisiklikSatiri).optional() }),
     z.object({ tur: z.literal('yok') }),
   ]),
 });

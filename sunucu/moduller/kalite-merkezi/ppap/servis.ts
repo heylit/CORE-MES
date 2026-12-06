@@ -5,7 +5,9 @@ import type {
   PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPaketCevabi, PpapPaketListesiCevabi, PpapPswDurumu,
   ppapAcGovdesi, ppapEkGovdesi, ppapOgeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, PPAP_PAKET_BICIMI, PPAP_PARTI_BELGE_SINIRI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, PPAP_PAKET_BICIMI, PPAP_DEGISIKLIK_SINIRI, PPAP_PARTI_BELGE_SINIRI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
+import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
 import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { KM_YETERLILIK_OLCUM_SINIRI } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
@@ -44,6 +46,13 @@ export const ppapProsesCozucusuKaydet = (c: PpapProsesCozucusu | null): void => 
 export type PpapPfmeaCozucusu = (db: Db, malzemeNo: number) => Promise<readonly { revizyon: number }[]>;
 let pfmeaCozucusu: PpapPfmeaCozucusu | null = null;
 export const ppapPfmeaCozucusuKaydet = (c: PpapPfmeaCozucusu | null): void => { pfmeaCozucusu = c; };
+
+// 4206 D2b-2b: parçanın değişiklik kayıtları Değişiklik Yönetimi'nden çözücüyle gelir (doğrudan ithal döngü kurar: DY -> satın alma -> KM).
+export type PpapDegisiklikCozucusu = (db: Db, malzemeNo: number, sinir: number) => Promise<{
+  toplam: number; kayitlar: readonly { tur: 'emir' | 'talep'; no: string; baslik: string; sinif: string | null; durum: string; acilis: string; kapanis: string | null }[];
+}>;
+let degisiklikCozucusu: PpapDegisiklikCozucusu | null = null;
+export const ppapDegisiklikCozucusuKaydet = (c: PpapDegisiklikCozucusu | null): void => { degisiklikCozucusu = c; };
 
 const ret = (anahtar: keyof typeof PPAP_ILETILER, alan?: string) => dogrulama(PPAP_ILETILER[anahtar], alan);
 const KISITLAR = { kalite_merkezi_ppap_dosyasi_acik_tek: { ileti: PPAP_ILETILER.acikDosyaVar, alan: 'resimId' } } as const;
@@ -135,6 +144,11 @@ export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ ice
       tur, bagli: true, rotaRevizyonu: p.rota?.revizyon ?? null,
       adimlar: (p.operasyonlar ?? []).map((a) => ({ opNo: a.opNo, ad: a.ad, fason: a.fason, tezgah: a.tezgah, olusan: a.olusan, kontrolEdilen: a.kontrolEdilen })),
     } };
+  }
+  if (tur === 'degisiklik') {
+    if (degisiklikCozucusu === null) return { icerik: { tur, bagli: false, toplam: 0, kayitlar: [] } };
+    const { toplam, kayitlar } = await degisiklikCozucusu(db, d.malzemeNo, PPAP_DEGISIKLIK_SINIRI);
+    return { icerik: { tur, bagli: true, toplam, kayitlar: [...kayitlar] } };
   }
   if (tur === 'pfmea') {
     const { pfmea, bagli } = await parcaPfmeasi(db, d.malzemeNo);
@@ -360,31 +374,38 @@ export async function ekOku(db: Db, id: number, oge: number, ozet: string): Prom
 // yazmaları kilitle sıralı, başka modülün verisi işlem sırasında değişirse paket o anki karışık durumu taşır; yeni paket düzeltir.
 // İçerik okuma ucunun çıktısıdır (7 seçili ya da son yayın, 9 numuneler ve ölçümleri, 10 çözülmüş partiler, 11 ham ölçüm, 16 kalibrasyon,
 // ekler). Her ek paket anahtarına da bağlanır: öğeden kaldırılsa da içeriği silinmez.
-// 4206 D2b-2c (Risk plan 19.1): sertifika belge adları yalnız Stok'un parti belge ucunu okuyabilene (stok/uclar.ts OKUMA ile aynı liste).
-// Öteki okur yalnız sayıyı görür. Paket tam dondurur; süzme okurken, okuyana göre yapılır.
+// Okuyanın göremeyeceği başka modül verisi tek noktada düşer; canlı okuma da paket okuma da bundan geçer (Risk 19.1 ve 20).
+// Öğe 10: sertifika belge adları yalnız Stok'un parti belge ucunu okuyabilene (stok/uclar.ts OKUMA ile aynı liste); öteki sayıyı görür.
+// Öğe 2: değişiklik kayıtları yalnız Değişiklik Yönetimi okuma işlemlerinden biri olana (degisiklik-yonetimi/uclar.ts OKUMA ile aynı
+// paylaşılan liste); öteki toplamı görür. Paket tam dondurur; süzme okurken, okuyana göre. Paket içeriği gevşektir (eski biçim,
+// bilinmeyen alan): yalnız beklenen biçimdeki parça süzülür, öteki olduğu gibi döner.
 const STOK_BELGE_OKUMA = ['sayfa.stok', ...STOK_ISLEMLERI] as const;
-const stokBelgeOkurMu = (k: Kullanici): boolean => STOK_BELGE_OKUMA.some((i) => islemVarMi(k, i));
-function belgeleriSuz(icerik: PpapIcerik): PpapIcerik {
-  if (icerik.tur !== 'malzeme') return icerik;
-  return { ...icerik, satirlar: icerik.satirlar.map(({ belgeler: _b, ...x }) => x) };
+const okurMu = (k: Kullanici, islemler: readonly Islem[]): boolean => islemler.some((i) => islemVarMi(k, i));
+function icerigiSuz(k: Kullanici, icerik: unknown): unknown {
+  if (typeof icerik !== 'object' || icerik === null) return icerik;
+  const x = icerik as Record<string, unknown>;
+  if (x['tur'] === 'malzeme' && Array.isArray(x['satirlar']) && !okurMu(k, STOK_BELGE_OKUMA)) {
+    return { ...x, satirlar: (x['satirlar'] as unknown[]).map((s) => {
+      if (typeof s !== 'object' || s === null) return s;
+      const { belgeler: _b, ...geri } = s as Record<string, unknown>;
+      return geri;
+    }) };
+  }
+  if (x['tur'] === 'degisiklik' && !okurMu(k, DEGISIKLIK_YONETIMI_ISLEMLERI)) {
+    const { kayitlar: _k, ...geri } = x;
+    return geri;
+  }
+  return icerik;
 }
 export async function ogeIcerigiOku(db: Db, kullanici: Kullanici, id: number, oge: number): Promise<{ icerik: PpapIcerik }> {
   const { icerik } = await ogeIcerigi(db, id, oge);
-  return { icerik: stokBelgeOkurMu(kullanici) ? icerik : belgeleriSuz(icerik) };
+  return { icerik: icerigiSuz(kullanici, icerik) as PpapIcerik };
 }
-// Paket içeriği gevşektir (eski biçim, bilinmeyen alan): yalnız beklenen biçimdeki öğe 10 satırlarından belgeler düşer, öteki olduğu gibi.
-function paketBelgeleriniSuz(icerik: unknown): unknown {
+function paketiSuz(k: Kullanici, icerik: unknown): unknown {
   if (typeof icerik !== 'object' || icerik === null) return icerik;
   const ogeler = (icerik as { ogeler?: unknown }).ogeler;
-  if (typeof ogeler !== 'object' || ogeler === null) return icerik;
-  const on = (ogeler as Record<string, unknown>)['10'];
-  if (typeof on !== 'object' || on === null || !Array.isArray((on as { satirlar?: unknown }).satirlar)) return icerik;
-  const satirlar = ((on as { satirlar: unknown[] }).satirlar).map((x) => {
-    if (typeof x !== 'object' || x === null) return x;
-    const { belgeler: _b, ...geri } = x as Record<string, unknown>;
-    return geri;
-  });
-  return { ...icerik, ogeler: { ...ogeler, '10': { ...on, satirlar } } };
+  if (typeof ogeler !== 'object' || ogeler === null || Array.isArray(ogeler)) return icerik;
+  return { ...icerik, ogeler: Object.fromEntries(Object.entries(ogeler).map(([oge, i]) => [oge, icerigiSuz(k, i)])) };
 }
 
 export async function paketHazirla(db: Db, kullanici: Kullanici, id: number, surum: number, denetimEki: DenetimEki): Promise<PpapPaketListesiCevabi> {
@@ -420,7 +441,7 @@ export async function paketOku(db: Db, kullanici: Kullanici, id: number, no: num
   const p = await sorgular.paket(db, id, no);
   if (p === null) throw bulunamadi(PPAP_ILETILER.paketYok);
   const [ozet] = await paketOzetleri(db, [p]);
-  return { paket: ozet!, icerik: (stokBelgeOkurMu(kullanici) ? p.icerik : paketBelgeleriniSuz(p.icerik)) as typeof p.icerik };
+  return { paket: ozet!, icerik: paketiSuz(kullanici, p.icerik) as typeof p.icerik };
 }
 
 // Paketin eki yalnız paket anahtarından akar; öğedeki bugünkü bağ aranmaz.

@@ -22,7 +22,7 @@ import {
   PPAP_ILETILER, aitOlmayanVar, aletKalibrasyonu, halkadan, sarfAyir, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, ppapEkKaydi, ppapPaketEkKaydi, pswden, resimden,
   secimReddi, yazmaReddi,
 } from './kurallar.ts';
-import { parcaninSonPpapDosyasi, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet } from './servis.ts';
+import { parcaninSonPpapDosyasi, ppapDegisiklikCozucusuKaydet, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet } from './servis.ts';
 
 // PPAP dosyası (3975-1): seviye öğenin gereğini belirler, durum kaynağından okunur, elle işaret yalnız kaynağı olmayan öğeyi kapatır.
 const PAROLA = 'dogru-parola-1';
@@ -203,7 +203,7 @@ describe('PPAP dosyası (akış)', () => {
     // Kablolamanın bağladığı gerçek proses okuması yerine boş halka: proses öğeleri bilinmez (null) kalır, sayılar kararlı.
     ppapProsesCozucusuKaydet(bosHalka);
   });
-  after(async () => { ppapProsesCozucusuKaydet(null); ppapPfmeaCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
+  after(async () => { ppapProsesCozucusuKaydet(null); ppapPfmeaCozucusuKaydet(null); ppapDegisiklikCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
 
   test('PPAP-6 dosya açılır (varsayılan seviye 3), resim ve MSA kaynaktan okunur; aynı resme ikinci açık dosya 409; okur yazamaz, oturumsuz 401', async () => {
     const resimId = await resimAc('PPAP resmi', 3);
@@ -400,7 +400,7 @@ describe('PPAP dosyası (akış)', () => {
       [emir, [balonlar[0]!.id], yonId]))!.id;
     const sirali = await icerik(14);
     assert.deepEqual(sirali.tur === 'numune' ? sirali.numuneler.map((n) => n.id) : [], [n1, n2], 'yeni istenen önce');
-    assert.deepEqual(await icerik(2), { tur: 'yok' });
+    assert.deepEqual(await icerik(18), { tur: 'yok' });
     assert.equal((await oku(null, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/1/icerik`)).statusCode, 401);
     // kalite-merkezi.oku taşımayan rol (yalnız sayfa izni) içeriği okuyamaz.
     await ozelRol('ppap_okumasiz', ['sayfa.kalite-merkezi']);
@@ -935,7 +935,7 @@ describe('PPAP dosyası (akış)', () => {
     const ilk = (await oku(okur, `${yol}/1`)).json() as PpapPaketCevabi;
     const ogeler = ilk.icerik['ogeler'] as Record<string, PpapIcerikCevabi['icerik']>;
     assert.equal(ilk.icerik['bicim'], 1);
-    assert.deepEqual(Object.keys(ogeler).map(Number).sort((a, b) => a - b), [1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+    assert.deepEqual(Object.keys(ogeler).map(Number).sort((a, b) => a - b), [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
     assert.equal((ilk.icerik['dosya'] as PpapDosyaCevabi).dosya.id, id);
     const ek3 = ogeler['3'];
     assert.deepEqual(ek3?.tur === 'ek' ? ek3.ekler.map((e) => e.ozet) : null, [ozet]);
@@ -1041,5 +1041,69 @@ describe('PPAP dosyası (akış)', () => {
     assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: sg })).statusCode, 200);
     const g = await yaz(yazar, yol, { surum: sg + 1 });
     assert.deepEqual([g.statusCode, ileti(g)], [400, PPAP_ILETILER.gonderildi]);
+  });
+  test('PPAP-24 değişiklik kayıtları (4206 D2b-2b): öğe 2 parçanın emir ve açık taleplerini taşır; değişiklik okuyamayan yalnız toplamı görür (canlı ve pakette); paket tam dondurur; eski biçim paket okunur; çözücü yoksa bağlı değil', async () => {
+    await ozelRol('ppap_dy_okur', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'degisiklik-yonetimi.talep-ac']);
+    const dyOkur = await girisYap('ppap-dy-okur', 'ppap_dy_okur');
+    const resimId = await resimAc('PPAP D2b-2b resmi', 1);
+    const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+    const yol = `/kalite-merkezi/ppap/${String(d.dosya.id)}`;
+    const icerik = async (cerez: string) => {
+      const r = await oku(cerez, `${yol}/ogeler/2/icerik`);
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as PpapIcerikCevabi).icerik as Record<string, unknown>;
+    };
+    assert.deepEqual(await icerik(dyOkur), { tur: 'degisiklik', bagli: true, toplam: 0, kayitlar: [] }, 'kayıt yoksa boş');
+    // Uydurma değişiklik kayıtları (ORN-): parçaya bir emir ve bir açık talep, başka parçaya bir emir.
+    const mil = (await o().vt.tx((db) => ornekMalzemeNo(db, 'mil')))!;
+    const emir = async (baslik: string, malzeme: number) => {
+      const e = (await o().sahip.tek<{ id: number; no: string }>(
+        "INSERT INTO degisiklik_yonetimi_emir (baslik, sinif, aciliyet, koordinator_kisi_id) VALUES ($1, 'P2', 'normal', $2) RETURNING id, no", [baslik, yonId]))!;
+      await o().sahip.sorgu('INSERT INTO degisiklik_yonetimi_emir_kalemi (emir_id, malzeme_id, sira) VALUES ($1, $2, 1)', [e.id, malzeme]);
+      return e.no;
+    };
+    const e1 = await emir('ORN- delik çapı', flans);
+    await emir('ORN- başka parça', mil);
+    const t = (await o().sahip.tek<{ id: number; no: string }>(
+      "INSERT INTO degisiklik_yonetimi_talep (baslik, aciliyet, acan_kisi_id) VALUES ('ORN- yüzey işlemi', 'normal', $1) RETURNING id, no", [yonId]))!;
+    await o().sahip.sorgu('INSERT INTO degisiklik_yonetimi_talep_kalemi (talep_id, malzeme_id, sira) VALUES ($1, $2, 1)', [t.id, flans]);
+    type Kayit = { tur: string; no: string; baslik: string; durum: string; kapanis: string | null };
+    const ozet = (l: unknown) => (l as Kayit[]).map((x) => [x.tur, x.no, x.baslik, x.durum, x.kapanis]);
+    const tam = [['emir', e1, 'ORN- delik çapı', 'acik', null], ['talep', t.no, 'ORN- yüzey işlemi', 'gonderildi', null]];
+    const canliTam = await icerik(dyOkur);
+    assert.deepEqual([canliTam['bagli'], canliTam['toplam'], ozet(canliTam['kayitlar'])], [true, 2, tam], 'değişiklik okuyan kayıtları görür; başka parçanınki yok');
+    assert.deepEqual(ozet((await icerik(yonetici))['kayitlar']), tam);
+    assert.deepEqual(await icerik(okur), { tur: 'degisiklik', bagli: true, toplam: 2 }, 'değişiklik okuyamayan yalnız toplamı görür');
+    assert.doesNotMatch((await oku(yazar, `${yol}/ogeler/2/icerik`)).body, /ORN- delik|ORN- yüzey/);
+    // Paket tam saklar; okurken okuyana göre süzülür.
+    const h = await yaz(yazar, `${yol}/paketler`, { surum: (await dosyaOku(yazar, d.dosya.id)).dosya.surum });
+    assert.equal(h.statusCode, 200, h.body);
+    const sakli = (await o().sahip.tek<{ icerik: { ogeler: Record<string, Record<string, unknown>> } }>('SELECT icerik FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1 AND paket_no = 1', [d.dosya.id]))!;
+    assert.deepEqual(ozet(sakli.icerik.ogeler['2']!['kayitlar']), tam, 'paket kayıtları tam saklar');
+    const paket = async (cerez: string, no: number) => {
+      const r = await oku(cerez, `${yol}/paketler/${String(no)}`);
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as { icerik: { ogeler?: Record<string, Record<string, unknown>> } }).icerik;
+    };
+    assert.deepEqual(ozet((await paket(dyOkur, 1)).ogeler!['2']!['kayitlar']), tam);
+    assert.deepEqual((await paket(okur, 1)).ogeler!['2'], { tur: 'degisiklik', bagli: true, toplam: 2 });
+    // Öğe 10 süzmesi aynı noktadan: stok okuyamayan pakette de belge adı görmez (öğe 10 boş olsa da biçim korunur).
+    assert.equal((await paket(okur, 1)).ogeler!['10']!['tur'], 'malzeme');
+    // Eski biçim (öğe 2'siz, bozuk öğe 2, dizi öğeler) paketler 200 ve olduğu gibi.
+    const kisi = (await o().sahip.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'ppap-yazar'"))!.id;
+    const eskiler = [
+      { bicim: 1, ogeler: { 10: { tur: 'yok' } } },
+      { bicim: 1, ogeler: { 2: { tur: 'degisiklik' } } },
+      { bicim: 1, ogeler: { 2: null, 3: 'x' } },
+      { bicim: 1, ogeler: [1, 2] },
+    ];
+    for (const [i, eski] of eskiler.entries()) {
+      await o().sahip.sorgu('INSERT INTO kalite_merkezi_ppap_paketi (dosya_id, paket_no, icerik, hazirlayan_id) VALUES ($1, $2, $3, $4)', [d.dosya.id, 70 + i, JSON.stringify(eski), kisi]);
+      const g = await paket(okur, 70 + i);
+      assert.deepEqual(g, i === 1 ? { bicim: 1, ogeler: { 2: { tur: 'degisiklik' } } } : eski);
+    }
+    // Çözücü bağlı değilse öğe bağlı değil der (kayıt uydurulmaz).
+    ppapDegisiklikCozucusuKaydet(null);
+    assert.deepEqual(await icerik(dyOkur), { tur: 'degisiklik', bagli: false, toplam: 0, kayitlar: [] });
   });
 });
