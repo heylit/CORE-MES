@@ -1,0 +1,25 @@
+/* 4233 D1: gecikme kuyruğu ve dar çubukta ilk karakter. Yalnız tasarım değişkenleri. */
+
+/* Terminden plan bitişine kırmızı tarama, sonunda "+N gün". Çubuğun geç kalan parçasının üstüne yarı saydam biner; basılmaz,
+   basış altındaki çubuğa geçer. Rozet çubuğun sağındadır; çubuk yazısı dışarı çıkmadığından rozetle çakışmaz. */
+.tc-pyq-gecikme {
+  position: absolute; top: var(--b-1); bottom: var(--b-1); left: var(--x); width: var(--w); z-index: 1;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--d-gec) 22%, transparent) 0 var(--b-1), transparent var(--b-1) var(--b-2));
+  border-bottom: var(--cizgi) solid var(--d-gec); pointer-events: none;
+}
+.tc-pyq-gecikme > b {
+  position: absolute; left: 100%; bottom: 0; margin-left: var(--b-1); padding: 0 var(--b-1);
+  border-radius: var(--yari-1); background: var(--d-gec); color: var(--panel-solid);
+  font-family: var(--font-mono); font-size: var(--yazi-xs); line-height: 1.4; white-space: nowrap;
+}
+
+/* Yazı sığmayan dar çubuk boş kutu değildir: kodun başı görünür (kesik), tamamı ipucundadır. Yazı alanı çubuğun görünen kısmıdır: termin
+   çizgisi çubuğu kesiyorsa çizginin bir yanı, sağdaki iş üstüne biniyorsa ona kadar (Tahta.tsx etiketAlaniYaz). */
+.tc-pyq-tahta .tc-pyq-is[data-etiket-sol] { padding-left: calc(var(--b-2) + var(--etiket-sol)); }
+.tc-pyq-tahta .tc-pyq-is[data-etiket="bas"] > b { display: block; flex: 0 1 auto; min-width: 0; max-width: calc(var(--etiket-en) - var(--b-2)); overflow: hidden; text-overflow: clip; }
+
+/* Tezgâh hücresi iki satır: kod, altında durum noktası ve kısa durum yazısı (renk tek başına anlam taşımaz; dokunmatikte ipucu yok). */
+.tc-pyq-tezgah-kunye { display: flex; flex-direction: column; justify-content: center; min-width: 0; line-height: 1.2; }
+.tc-pyq-tezgah-kunye > b, .tc-pyq-tezgah-kunye > .tc-pyq-sorun { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tc-pyq-tezgah-kunye > .tc-pyq-sorun { flex: 0 0 auto; align-self: stretch; margin: 0; padding: 0; }
+.tc-pyq-tezgah-kunye > .tc-pyq-durum { color: var(--muted); }

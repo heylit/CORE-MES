@@ -15,7 +15,8 @@ export type Is = 'sunucu' | 'istemci' | 'ekran' | 'windows';
 export const ISLER: readonly Is[] = ['sunucu', 'istemci', 'ekran', 'windows'];
 
 // Parça sayısı üst sınırdır: seçilen dosya azsa parça sayısı dosya sayısına iner.
-export const PARCA: Readonly<Record<Is, number>> = { sunucu: 8, istemci: 3, ekran: 6, windows: 4 };
+// Windows 4 parçada CI'ın en uzun işiydi (ortanca 16-18 dk, ölçü 06.12; 4243).
+export const PARCA: Readonly<Record<Is, number>> = { sunucu: 8, istemci: 3, ekran: 6, windows: 6 };
 
 // Windows'ta koşan sunucu testleri (çekirdek ve en riskli üç modül, 3018 a).
 export const WINDOWS_DESENLERI = ['sunucu/cekirdek/**/*.test.ts', 'sunucu/moduller/stok/**/*.test.ts',

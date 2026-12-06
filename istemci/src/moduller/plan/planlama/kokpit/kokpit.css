@@ -356,15 +356,8 @@
 /* 3531: önizlemede yeni bitişi emrin terminini aşan iş. */
 .tc-pyq-is[data-gecikir] { outline-color: var(--stop); }
 .tc-pyq-is:focus-visible { outline: var(--cizgi) solid var(--ink); outline-offset: var(--pay-ince); }
-/* Gantt dilim 1 (T5): yazı çubuğa sığmazsa sağındaki boş yerde, o da yoksa yalnız kod ya da yazısız; yazı kesilmez, tam metin ipucundadır. */
-.tc-pyq-is-etiket {
-  position: absolute; top: var(--b-1); bottom: var(--b-1); left: calc(var(--x) + var(--b-1)); display: flex; align-items: center; gap: var(--b-1);
-  color: var(--ink); font-size: var(--yazi-xs); white-space: nowrap; pointer-events: none;
-}
-.tc-pyq-is-etiket b { font-family: var(--font-mono); }
-.tc-pyq-is[data-etiket="dis"] > b, .tc-pyq-is[data-etiket="dis"] > span, .tc-pyq-is[data-etiket="yok"] > b, .tc-pyq-is[data-etiket="yok"] > span, .tc-pyq-is[data-etiket="kod"] > span { display: none; }
-.tc-pyq-is-etiket span { color: var(--muted); }
-.tc-pyq-satir[data-seritli] .tc-pyq-is-etiket { top: calc(var(--b-1) + var(--serit, 0) * var(--satir)); bottom: auto; height: calc(var(--satir) - var(--b-1) * 2); }
+/* Gantt dilim 1 (T5, 4233 D1): yazı yalnız çubuğun içinde; sığmazsa yalnız kod, o da sığmazsa kodun başı (gantt-d1.css), çok darsa yazısız. Tam metin ipucundadır. */
+.tc-pyq-is[data-etiket="yok"] > b, .tc-pyq-is[data-etiket="yok"] > span, .tc-pyq-is[data-etiket="kod"] > span, .tc-pyq-is[data-etiket="bas"] > span { display: none; }
 /* Dilim 2 (T3): dar yan yana işlerin kümesi; taralı zeminle tek işten ayrılır. */
 .tc-pyq-kume { background: repeating-linear-gradient(90deg, var(--panel-solid) 0 var(--b-1), var(--panel2) var(--b-1) var(--b-2)); }
 /* T4: Sıkı satır (dokunmatikte kapalı); tablo dairesi küçülür, yazısı ipucundadır. */
@@ -1041,10 +1034,6 @@
    ölçü kabında (.tc-pyq-olcu) kap kapalıdır ki sütun tam numara eninde ölçülsün. */
 .tc-pyq-agac-ac b.tc-pyq-emir-no { display: flex; min-width: 0; overflow: hidden; container-type: inline-size; text-overflow: clip; }
 .tc-pyq-olcu .tc-pyq-agac-ac b.tc-pyq-emir-no { container-type: normal; }
-.tc-pyq-emir-no > span { flex: none; }
-.tc-pyq-emir-no > span:first-child:not(:nth-last-child(-n+2)) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-@container (max-width: 22ch) { .tc-pyq-emir-no > span:first-child:not(:nth-last-child(-n+2)) { display: none; } }
-@container (max-width: 15ch) { .tc-pyq-emir-no > span:nth-last-child(2) { display: none; } }
 .tc-pyq-agac-ac:hover b { color: var(--ink); text-decoration: underline; }
 .tc-pyq-agac-ac:focus-visible { outline: var(--cizgi) solid var(--run); outline-offset: calc(var(--cizgi) * -1); }
 .tc-pyq-satir[data-agac-adim] { background: var(--panel2); }
