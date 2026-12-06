@@ -330,7 +330,14 @@ test.describe('yönetici Excel\'den yapıştır', () => {
     await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
     const p = await isSekmesi(page, 'Kontrol planı');
     await p.getByRole('button', { name: 'Planı düzenle' }).click();
-    await p.getByRole('button', { name: "Excel'den yapıştır" }).click();
+    // Tablo işlemleri tek düğme satırında (Arayüz bakışı 7a): geniş ekranda öneri ve yapıştır aynı satırda.
+    const arac = p.getByRole('group', { name: 'Tablo işlemleri' });
+    if ((page.viewportSize()?.width ?? 0) >= 768) {
+      const a = await arac.getByRole('button', { name: 'Sınıfa göre sıklık öner' }).boundingBox();
+      const b = await arac.getByRole('button', { name: "Excel'den yapıştır" }).boundingBox();
+      expect(a !== null && b !== null && Math.abs(a.y - b.y) < 2, 'öneri ve yapıştır aynı satırda').toBe(true);
+    }
+    await arac.getByRole('button', { name: "Excel'den yapıştır" }).click();
     const pencere = page.getByRole('dialog', { name: "Excel'den yapıştır" });
     await pencere.getByLabel("Excel'den kopyaladığınız satırlar").fill([
       'Balon No\tTeknik Resim Tanımı\tAlt Limit\tÖlçüm Ekipmanı',
@@ -343,8 +350,9 @@ test.describe('yönetici Excel\'den yapıştır', () => {
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-yapistir.png'), fullPage: true });
     await pencere.getByRole('button', { name: '1 satırı ekle' }).click();
     await expect(pencere).toBeHidden();
-    await expect(p.getByText("1 balon Excel'den yapıştırıldı: Balon 3. Kaydet ile yazılır.")).toBeVisible();
-    await expect(p.getByRole('button', { name: /^Balon 3 Tanım: ORN- yüzey pürüzlülüğü.*değişti/ }).first()).toBeAttached();
+    await expect(p.getByText("1 balon Excel'den yapıştırıldı: Balon 3 (Tanım, Ölçüm ekipmanı). Kaydet ile yazılır.")).toBeVisible();
+    // Eklenen satırın ilk yapıştırılan hücresi görünür alana gelir (tablo kıvrımın altında olabilir).
+    await expect(p.getByRole('button', { name: /^Balon 3 Tanım: ORN- yüzey pürüzlülüğü.*değişti/ }).filter({ visible: true }).first()).toBeInViewport();
     expect((await tasmaOlc(page)).belge, 'yatay taşma (ızgara)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-yapistirildi.png'), fullPage: true });
     expect(ag.hatalar).toEqual([]);

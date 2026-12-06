@@ -340,7 +340,8 @@ export function yapistirilanBalon(r: Record<string, string>, sira: number): Yapi
   const noMetni = (r['no'] ?? '').trim();
   const no = /^\d{1,6}$/.test(noMetni) ? Number(noMetni) : null;
   const alanlar: Partial<Record<YapistirmaAlani, string>> = {};
-  for (const [a, v] of Object.entries(r)) if (a !== 'no') alanlar[a as YapistirmaAlani] = v;
+  // Boş hücre alanı değiştirmez: başlıksız yapıştırmada satırda olmayan sütunlar da boş gelir; silmek hücreden ya da toplu yazmadan yapılır.
+  for (const [a, v] of Object.entries(r)) if (a !== 'no' && v.trim() !== '') alanlar[a as YapistirmaAlani] = v;
   return { k: String(sira), no, noMetni, alanlar };
 }
 export function yapistirmaHatalari(satirlar: readonly YapistirilanBalon[], t: KontrolTaslagi): Map<string, Partial<Record<string, string>>> {

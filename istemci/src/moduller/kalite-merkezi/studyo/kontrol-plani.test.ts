@@ -288,3 +288,9 @@ describe('4207-7a: Excel\'den panoyla yapıştırma', () => {
     expect(yapistirmaHatalari([yapistirilanBalon({ no: '2', tepki: 'x'.repeat(301) }, 0)], t2).get('0')).toEqual({ tepki: 'En çok 300 karakter.' });
   });
 });
+
+describe('4207-7a boş hücre', () => {
+  it('yapıştırılan boş hücre alanı değiştirmez (başlıksız satırda olmayan sütunlar boş gelir)', () => {
+    expect(yapistirilanBalon({ no: '2', tanim: '', alt: '5', nominal: '  ' }, 0).alanlar).toEqual({ alt: '5' });
+  });
+});

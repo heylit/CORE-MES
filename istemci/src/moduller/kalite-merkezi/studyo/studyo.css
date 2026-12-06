@@ -241,7 +241,7 @@
 /* 4207 dilim 6b: sınıfa göre sıklık önerisi şeridi (metin ve uygula düğmesi). */
 .km-st-kp-oneri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
 .km-st-sinif-uyari { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
-.km-st-kp-yapistir { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.km-st-kp-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
 @media (max-width: 767px) {
   .km-st-is-alt[data-yapiskan] { inset-block-end: calc(var(--b-2) * -1); margin-inline: calc(var(--b-2) * -1); padding: var(--b-2); }
 }

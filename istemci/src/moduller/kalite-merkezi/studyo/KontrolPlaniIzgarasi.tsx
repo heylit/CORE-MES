@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react';
 import type { KmPfmeaKaynagi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { degisenHucreler, Dugme, ExcelYapistirPenceresi, Tablo, useHucreDuzeni, type DuzenSutunu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { KONTROL_SIKLIKLARI, OLCU_ALETLERI } from '../../../ortak/cizim/kurallar.ts';
@@ -159,6 +159,15 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
   // 4207-7a: Excel'den panoyla yapıştırma. Düğme ya da tablo üstünde Ctrl+V (açık hücre girdisi kendi yapıştırmasını alır).
   const [yapistirilan, yapistirilanYaz] = useState<string | null>(null);
   const [yapistirildi, yapistirildiYaz] = useState<string | null>(null);
+  // Eklenen ilk satırın ilk yapıştırılan hücresi görünür alana getirilir (tablo kıvrımın altında ya da sütun yatay kaymada olabilir).
+  const tabloKabi = useRef<HTMLDivElement>(null);
+  const [odak, odakYaz] = useState<{ no: number; baslik: string } | null>(null);
+  useEffect(() => {
+    if (odak === null) return;
+    const hucre = [...(tabloKabi.current?.querySelectorAll('[aria-label]') ?? [])].find((e) => e.getAttribute('aria-label')?.startsWith(`Balon ${String(odak.no)} ${odak.baslik}:`) === true);
+    hucre?.scrollIntoView?.({ block: 'center', inline: 'center' });
+    odakYaz(null);
+  }, [odak]);
   const panodan = (o: ClipboardEvent<HTMLDivElement>) => {
     if (yaziyor || (o.target instanceof HTMLElement && o.target.closest('input, textarea, select') !== null)) return;
     const m = o.clipboardData.getData('text/plain');
@@ -174,18 +183,17 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
         Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Kilitli sütunlar Karakteristik matrisi ve Gruplar sekmesinde değişir.
       </p>
       {oneriler.size > 0 && (
-        <div className="km-st-kp-oneri" role="status">
-          <span>{oneriler.size} sınıflı balonun sıklığı boş. Taslak öneri tablosu ({tablo}); kalite rehberi gelince değişir.</span>
-          <Dugme tur="ikincil" simge="check" disabled={yaziyor} onClick={oneriUygula}>Sınıfa göre sıklık öner</Dugme>
-        </div>
+        <p className="km-st-kp-oneri" role="status">{oneriler.size} sınıflı balonun sıklığı boş. Taslak öneri tablosu ({tablo}); kalite rehberi gelince değişir.</p>
       )}
       {onerilen !== null && oneriler.size === 0 && <p className="km-st-kp-oneri" role="status">{onerilen}</p>}
-      <div className="km-st-kp-yapistir">
+      {/* 4207-7a Arayüz bakışı: tablo işlemleri tek düğme satırında, ipucu tek kısa satır (tablo kıvrımın üstünde kalsın). */}
+      <div className="km-st-kp-arac" role="group" aria-label="Tablo işlemleri">
+        {oneriler.size > 0 && <Dugme tur="ikincil" simge="check" disabled={yaziyor} onClick={oneriUygula}>Sınıfa göre sıklık öner</Dugme>}
         <Dugme tur="ikincil" simge="upload" disabled={yaziyor || balonlar.length === 0} onClick={() => { balonDuzeni.kapat(); yapistirilanYaz(''); }}>Excel'den yapıştır</Dugme>
-        <span className="km-st-soluk">Excel'de satırları kopyalayıp burada Ctrl+V; balon numarasıyla eşlenir.</span>
+        <span className="km-st-soluk">Ctrl+V: Excel satırları balon numarasıyla eşlenir.</span>
       </div>
       {yapistirildi !== null && <p className="km-st-kp-oneri" role="status">{yapistirildi}</p>}
-      <div onPaste={panodan}>
+      <div onPaste={panodan} ref={tabloKabi}>
         <Tablo etiket="Balonlama listesi" kip="kayit" sutunlar={balonTablosu} satirlar={balonlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
       </div>
       {yapistirilan !== null && (
@@ -195,7 +203,11 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
           kapat={() => { yapistirilanYaz(null); }}
           ekle={(satirlar) => {
             taslakYaz((t) => (t === null ? t : yapistirmayiUygula(t, satirlar)));
-            yapistirildiYaz(`${String(satirlar.length)} balon Excel'den yapıştırıldı: ${satirlar.map((y) => `Balon ${y.noMetni}`).join(', ')}. Kaydet ile yazılır.`);
+            const alanlar = [...new Set(satirlar.flatMap((y) => Object.keys(y.alanlar)))];
+            const adlar = alanlar.map((a) => BALON_SUTUNLARI.find((x) => x.anahtar === a)?.baslik ?? a);
+            yapistirildiYaz(`${String(satirlar.length)} balon Excel'den yapıştırıldı: ${satirlar.map((y) => `Balon ${y.noMetni}`).join(', ')} (${adlar.join(', ')}). Kaydet ile yazılır.`);
+            const ilk = satirlar[0];
+            if (ilk !== undefined && ilk.no !== null && adlar[0] !== undefined) odakYaz({ no: ilk.no, baslik: adlar[0] });
             yapistirilanYaz(null);
           }} />
       )}
