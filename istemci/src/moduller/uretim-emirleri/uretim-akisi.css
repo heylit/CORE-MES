@@ -12,3 +12,7 @@
 @media (max-width: 767px) {
   .tc-tablo-cipler.tc-ua-cipler { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; mask-image: none; }
 }
+/* 4248 E2: görünüm seçimi süzgeç satırının sonunda; grup başlığında toplamlar ikincil renkte. */
+.tc-ua-gorunum { flex: none; margin-inline-start: auto; }
+.tc-ua-grup { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-3); }
+.tc-ua-grup-toplam { color: var(--muted); font-weight: normal; font-variant-numeric: tabular-nums; }

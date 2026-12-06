@@ -76,3 +76,38 @@ test('Üretim akışı: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya g
   expect((cip?.x ?? 0) + (cip?.width ?? 0), 'sorunlu çip ekranda').toBeLessThanOrEqual(genislik);
   await sayfaTasmaz(page);
 });
+
+// 4248 E2: aynı tablonun iki görünümü. "Emre göre" emir > operasyon başlıklarıyla gruplar; emirde Biten = son operasyonun sağlamı,
+// reddedilen satırın adedi toplanmaz; seçim sayfa yenilenince kalır; sayfa taşmaz.
+test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kalır', async ({ page, ac }) => {
+  const satirlar = [
+    ...SATIRLAR,
+    { ...BOS, id: 'k4', zaman: '2026-12-05T06:30:00Z', asama: 'uretim', islem: 'Çalışma', sonuc: 'yazildi', emir: { id: 7, no: 'ORN-UE-7' },
+      parca: { no: 'ORN-PRC-1', ad: 'ORN Flanş' }, adim: { id: 2, opNo: 10, ad: 'ORN Kesim' }, saglam: 15, hurda: 2 },
+    { ...BOS, id: 'r5', zaman: '2026-12-05T06:20:00Z', asama: 'uretim', islem: 'Sağlam sayım', sonuc: 'reddedildi', emir: { id: 7, no: 'ORN-UE-7' },
+      adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, saglam: 9, hurda: 4 },
+  ];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as typeof SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const saat = page.getByRole('button', { name: 'Saat sırası' });
+  const emre = page.getByRole('button', { name: 'Emre göre' });
+  await expect(saat).toHaveAttribute('aria-pressed', 'true');
+  await expect(tablo.getByText('Biten 12 · Hurda 3')).toHaveCount(0);
+
+  await emre.click();
+  await expect(emre).toHaveAttribute('aria-pressed', 'true');
+  await expect(tablo.getByText('Biten 12 · Hurda 3')).toBeVisible();
+  await expect(tablo.getByText('Sağlam 12 · Hurda 1')).toBeVisible();
+  await expect(tablo.getByText('Sağlam 15 · Hurda 2')).toBeVisible();
+  // Emirsiz kayıt da kaybolmaz, sonda kendi başlığıyla durur.
+  await expect(tablo.getByText('Emirsiz', { exact: true })).toBeVisible();
+  await sayfaTasmaz(page);
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-emre-gore.png'), fullPage: true });
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Emre göre' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Saat sırası' }).click();
+  await expect(tablo.getByText('Biten 12 · Hurda 3')).toHaveCount(0);
+  await sayfaTasmaz(page);
+});
