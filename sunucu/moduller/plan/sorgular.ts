@@ -730,3 +730,49 @@ export async function taslakSil(db: Db, kisiId: number, beklenenSurum: number): 
 export async function canliGecmisiBasi(db: Db): Promise<Date | null> {
   return (await db.tek<{ zaman: Date }>('SELECT zaman FROM plan_canli_gecmisi ORDER BY id LIMIT 1'))?.zaman ?? null;
 }
+
+// Onaylı plandaki bir yerin ham hâli (geçmiş satırı ya da bugünkü satır). Zaman metinleri veritabanının biçimiyle gelir: aynı işlemdeki iki an
+// aynı metni verir (canlıya almanın kapanma anı ile geçmiş satırının zamanı eşlenir).
+export interface CanliHamYer { makineId: number | null; kisiId: number | null; baslangic: string; bitis: string; yazma: string }
+// islem: silme (canlıya almada satır silinip yeniden yazılır) ya da degisme (yerinde güncelleme; yazma anı değişmez).
+export interface CanliGecmisSatiri { isEmriId: number; zaman: string; islem: 'silme' | 'degisme'; yer: CanliHamYer }
+const HAM_YER = (t: string) => `(${t}.satir ->> 'makine_id')::int AS "makineId", (${t}.satir ->> 'kisi_id')::int AS "kisiId",
+  to_json((${t}.satir ->> 'baslangic')::timestamptz) #>> '{}' AS baslangic, to_json((${t}.satir ->> 'bitis')::timestamptz) #>> '{}' AS bitis,
+  to_json((${t}.satir ->> 'yazma')::timestamptz) #>> '{}' AS yazma`;
+
+// Verilen işlerin seçilen andan sonraki geçmiş satırları (yerleşim; parça satırı zarfın içindedir), iş ve kimlik sırasıyla. İş başına
+// (is_emri_id, id) dizininden okunur; zaman sütununda dizin yoktur.
+export async function canliGecmisiSonra(db: Db, isEmriIdleri: readonly number[], an: string): Promise<CanliGecmisSatiri[]> {
+  if (isEmriIdleri.length === 0) return [];
+  const r = await db.sorgu<{ isEmriId: number; zaman: string; islem: 'silme' | 'degisme' } & CanliHamYer>(
+    `SELECT g.is_emri_id AS "isEmriId", to_json(g.zaman) #>> '{}' AS zaman, g.islem, ${HAM_YER('g')}
+       FROM plan_canli_gecmisi g
+      WHERE g.is_emri_id = ANY($1::int[]) AND g.tablo = 'yerlesim' AND g.zaman > $2::timestamptz
+      ORDER BY g.is_emri_id, g.id`,
+    [[...isEmriIdleri], an],
+  );
+  return r.map(({ isEmriId, zaman, islem, ...yer }) => ({ isEmriId, zaman, islem, yer }));
+}
+
+// Bugünkü onaylı yerleşim, yazıldığı anla.
+export async function canliHamYerleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, CanliHamYer>> {
+  if (isEmriIdleri.length === 0) return new Map();
+  const r = await db.sorgu<{ isEmriId: number } & CanliHamYer>(
+    `SELECT is_emri_id AS "isEmriId", makine_id AS "makineId", kisi_id AS "kisiId", to_json(baslangic) #>> '{}' AS baslangic,
+            to_json(bitis) #>> '{}' AS bitis, to_json(yazma) #>> '{}' AS yazma
+       FROM plan_yerlesimi WHERE is_emri_id = ANY($1::int[])`,
+    [[...isEmriIdleri]],
+  );
+  return new Map(r.map(({ isEmriId, ...y }) => [isEmriId, y]));
+}
+
+// Seçilen andan sonra canlıya alınan taslaklar, alındıkları sırayla.
+export interface CanliyaAlinan { senaryoId: number; ad: string; kisiId: number; zaman: string }
+export const canliyaAlinanlarSonra = (db: Db, an: string): Promise<CanliyaAlinan[]> =>
+  db.sorgu(`SELECT id AS "senaryoId", ad, kapatan_kisi_id AS "kisiId", to_json(kapanma) #>> '{}' AS zaman
+              FROM plan_senaryosu WHERE durum = 'canliya_alindi' AND kapanma > $1::timestamptz ORDER BY kapanma, id`, [an]);
+
+// Seçilen andan sonraki değişiklik defteri satırları (en çok `sinir`), zaman sırasıyla.
+export const defterSonra = (db: Db, an: string, sinir: number): Promise<DefterOkumasi[]> =>
+  db.sorgu(`SELECT id::int AS id, olay, bekleyen_id AS "bekleyenId", ne, ayrinti, isler, gerekce, kisi_id AS "kisiId", zaman
+              FROM plan_degisiklik_defteri WHERE zaman > $1::timestamptz ORDER BY id LIMIT $2`, [an, sinir]);
