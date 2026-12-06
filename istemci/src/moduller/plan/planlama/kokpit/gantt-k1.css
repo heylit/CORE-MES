@@ -1,0 +1,38 @@
+/* 4236 K1: plan ve gerçek. Dolgu sayılan adettir; plana göre geride ise kırmızı, önde ya da planında ise süren rengi. Çubuğu kesen
+   "Şimdi" çizgisi olması gereken yerdir: dolgu çizgiden önce bitiyorsa iş geride. */
+.tc-pyq-ilerleme[data-plan-gercek] { height: calc(var(--kayma) * 2); }
+.tc-pyq-ilerleme[data-plan-gercek="geride"] { background: var(--d-gec); }
+/* Olması gereken adedin yeri: çubuğun altında ince dikey işaret; sayım sıfırken de görünür (en geride iş sessiz kalmaz). */
+.tc-pyq-plan-isaret {
+  position: absolute; bottom: 0; left: calc(var(--plan, 0) * 100%); width: var(--cizgi); height: calc(var(--kayma) * 5);
+  transform: translateX(-50%); background: var(--ink); pointer-events: none;
+}
+.tc-pyq-plan-isaret[data-plan-gercek="geride"] { background: var(--d-gec); }
+/* Bu hızla tahmini bitiş: planlanan bitişten sonra çubuğun alt kenarında kesik çizgi (saat çubuğun yazısında); sonraki işin
+   yazısını örtmez, yalnız alt kenarına biner: onu iteceğini gösterir. */
+.tc-pyq-tahmin {
+  position: absolute; z-index: 2; top: calc(var(--b-1) + var(--serit, 0) * var(--satir) + var(--satir) - var(--b-1) * 2 - var(--kayma) * 2); height: calc(var(--kayma) * 2); left: var(--x); width: var(--w);
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, var(--d-gec) 0 var(--b-1), transparent var(--b-1) var(--b-2));
+}
+.tc-pyq-satir:not([data-seritli]) .tc-pyq-tahmin { top: auto; bottom: var(--b-1); }
+/* Tezgâh künyesi: çalışan tezgâhta durum yazısı yerine "18/50" ve fark rozeti (satır boyu değişmez). */
+.tc-pyq-tezgah-kunye > .tc-pyq-durum { min-width: 0; white-space: nowrap; overflow: hidden; }
+.tc-pyq-pg-sayi { font-family: var(--font-mono); font-weight: inherit; color: var(--ink); }
+.tc-pyq-pg-rozet {
+  margin-left: var(--b-1); padding: 0 var(--pay-ince); border-radius: var(--yari-1); white-space: nowrap;
+  font-size: var(--yazi-xs); background: var(--panel2); color: var(--muted);
+}
+.tc-pyq-pg-rozet[data-plan-gercek="geride"] { background: color-mix(in oklab, var(--d-gec) 14%, transparent); color: var(--d-gec); }
+.tc-pyq-pg-rozet[data-plan-gercek="onde"] { background: color-mix(in oklab, var(--d-sur) 14%, transparent); color: var(--d-sur); }
+/* Üst rozet: geride süren işler; basınca yalnız onların emirleri. Yazısı 768 ve üstünde görünür (sade üst çubuk 1439 altında
+   düğme yazılarını gizler; bu rozetin sayısı yazısız anlam taşımaz), telefonda simge ve sayı, tam yazı ipucunda. */
+.tc-pyq-geride-rozet[data-geride] b { color: var(--d-gec); }
+@media (min-width: 768px) {
+  .tc-pyq-ust-sade > .tc-pyq-ok.tc-pyq-geride-rozet > span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+}
+/* Telefon listesi: tezgâh başlığı tek satırda kod, altta sayım; sayım bölünmez. */
+.tc-pyq-liste h3:has(> i[data-plan-gercek]) { flex-wrap: wrap; }
+.tc-pyq-liste h3:has(> i[data-plan-gercek]) > small { flex-basis: auto; }
+.tc-pyq-liste h3:has(> i[data-plan-gercek]) > b, .tc-pyq-liste h3 > i[data-plan-gercek] { white-space: nowrap; }
+.tc-pyq-liste h3 > i[data-plan-gercek="geride"] { color: var(--d-gec); }

@@ -62,7 +62,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
   const kod = (id: string): string => m.tezgahlar.find((t) => t.id === id)?.kod ?? id;
   // 3681: adımın sayımı durum okumasında yoksa ama paylar sayım taşıyorsa ilerleme pay sayılanlarının toplamından gelir ("sayım yok" ile "sayılan 5" aynı panoda çelişmesin).
   const payToplam = adimPaylari(m, adimId).reduce<number | null>((t, y) => (y.pay?.sayilan === undefined && y.sayilan === undefined ? t : (t ?? 0) + (y.pay?.sayilan ?? y.sayilan ?? 0)), null);
-  const il = ilerlemeOzeti(x, e.adet, sayim ?? (payToplam !== null ? { say: payToplam, bitti: false } : undefined), m.simdi), komsu = komsuOzeti(m, e, x.id);
+  const il = ilerlemeOzeti(x, e.adet, sayim ?? (payToplam !== null ? { say: payToplam, bitti: false } : x.std?.n !== undefined ? { say: x.std.n, bitti: false } : undefined), m.simdi, x.pay ? undefined : { pencere: m.acik[x.m], zaman }), komsu = komsuOzeti(m, e, x.id);
   const secenek = tezgahSecenekleri(m, e, x);
   const ihlal = surukle ? hedef.neden ?? hedef.tahmin.ihlal : null;
   const adi = e.adimlar.find((a) => a.id === x.id)?.ad ?? x.ad;

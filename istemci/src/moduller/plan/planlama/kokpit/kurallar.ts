@@ -26,6 +26,24 @@ export interface KokpitIsi {
   pay?: PlanPayi; adim?: string;
   // Bölünmemiş, başlamış adımda sayılmış adet.
   sayilan?: number;
+  // 4236 K1: süren adımın adedi ve standart parça süresi (açık saat); olması gereken adet bundan.
+  std?: StandartSure;
+}
+// 4236 K1: A adımın adedi; birim bir parçanın standart süresi (saat): sunucunun kalan süresi / kalan adet, motorun süren işin bitişini
+// kurduğu aynı süre (verim dahil; parça sayılmadıysa ayar da içindedir). Kalan adet yoksa null. n: sunucunun sağlam sayımı.
+export interface StandartSure { A: number; birim: number | null; n?: number }
+export function standartSureler(c: { gercek?: unknown }): Map<string, StandartSure> {
+  const y = new Map<string, StandartSure>();
+  const g = c.gercek;
+  if (typeof g !== 'object' || g === null) return y;
+  for (const [id, v] of Object.entries(g as Record<string, unknown>)) {
+    if (typeof v !== 'object' || v === null) continue;
+    const { A, n, kalan } = v as Record<string, unknown>;
+    if (typeof A !== 'number' || !(A > 0)) continue;
+    const kalanAdet = typeof n === 'number' ? A - n : A;
+    y.set(id, { A, birim: kalanAdet > 0 && typeof kalan === 'number' && kalan > 0 ? kalan / kalanAdet : null, ...(typeof n === 'number' ? { n } : {}) });
+  }
+  return y;
 }
 // Payın bağlı olduğu adımın kimliği; bölünmemiş işte işin kendisi.
 export const adimKimligi = (x: Pick<KokpitIsi, 'id' | 'adim'>): string => x.adim ?? x.id;
@@ -123,6 +141,7 @@ export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme
   const siparis = new Map(c.D.siparisler.map((s) => [s.id, s]));
   const isler: Record<string, KokpitIsi> = {};
   const bekleyen = durdurmaBekleyenler(c);
+  const std = standartSureler(c as { gercek?: unknown });
   const emirler: KokpitEmri[] = [];
   const digerPaylar = new Map<string, [string, NonNullable<OkunanPlan>['ops'][string]][]>();
   for (const [id, x] of Object.entries(p?.ops ?? {})) if (x.pay && x.pay.no > 1 && id.includes('~')) { const k = id.split('~')[0]!; digerPaylar.set(k, [...(digerPaylar.get(k) ?? []), [id, x]]); }
@@ -134,13 +153,13 @@ export function modelKur(c: PlanlamaCalismasi, p: OkunanPlan | null, cx: Derleme
       const x = p?.ops[a.id];
       if (!x || !Number.isFinite(x.S) || !Number.isFinite(x.C)) return;
       yerlesen++;
-      isler[a.id] = { id: a.id, job: j.id, ad: a.ad, m: x.m, S: x.S, C: x.C, basladi: x.act, fason: x.fas || fasonMu(x.m), kilitli: !!c.locks[a.id], sira, ...(x.bitti ? { bitti: true } : {}), ...(bekleyen.has(a.id) ? { durdurmaBekliyor: true } : {}), ...(x.ufukDisi ? { ufukDisi: x.ufukDisi } : {}), ...(x.pay ? { pay: x.pay } : {}), ...(x.sayilan !== undefined ? { sayilan: x.sayilan } : {}) };
+      isler[a.id] = { id: a.id, job: j.id, ad: a.ad, m: x.m, S: x.S, C: x.C, basladi: x.act, fason: x.fas || fasonMu(x.m), kilitli: !!c.locks[a.id], sira, ...(x.bitti ? { bitti: true } : {}), ...(bekleyen.has(a.id) ? { durdurmaBekliyor: true } : {}), ...(x.ufukDisi ? { ufukDisi: x.ufukDisi } : {}), ...(x.pay ? { pay: x.pay } : {}), ...(x.sayilan !== undefined ? { sayilan: x.sayilan } : {}), ...(x.act && !x.bitti && std.get(a.id) ? { std: std.get(a.id)! } : {}) };
       ufukEksik += x.ufukDisi ?? 0;
       bitis = bitis === null ? x.C : Math.max(bitis, x.C);
       enSon = Math.max(enSon, x.C);
       for (const [pid, y] of digerPaylar.get(a.id) ?? []) {
         if (!Number.isFinite(y.S) || !Number.isFinite(y.C)) continue;
-        isler[pid] = { id: pid, adim: a.id, job: j.id, ad: a.ad, m: y.m, S: y.S, C: y.C, basladi: y.act, fason: y.fas || fasonMu(y.m), kilitli: !!c.locks[a.id], sira, ...(y.bitti ? { bitti: true } : {}), ...(y.ufukDisi ? { ufukDisi: y.ufukDisi } : {}), pay: y.pay! };
+        isler[pid] = { id: pid, adim: a.id, job: j.id, ad: a.ad, m: y.m, S: y.S, C: y.C, basladi: y.act, fason: y.fas || fasonMu(y.m), kilitli: !!c.locks[a.id], sira, ...(y.bitti ? { bitti: true } : {}), ...(y.ufukDisi ? { ufukDisi: y.ufukDisi } : {}), pay: y.pay!, ...(y.act && !y.bitti && std.get(a.id) ? { std: { A: y.pay!.adet, birim: std.get(a.id)!.birim } } : {}) };
         ufukEksik += y.ufukDisi ?? 0;
         bitis = Math.max(bitis, y.C);
         enSon = Math.max(enSon, y.C);
@@ -247,7 +266,7 @@ export const yukYuzdesi = (y: GunYuku): number | null => (y.acik > 0 ? Math.roun
 export const MATRIS_GUNU = 14;
 // Bundan kısa bekleme sıra sayılmaz (açık saat): vardiya arası ve taşıma payı bekleme diye gösterilmez.
 export const BEKLEME_ESIGI = 4;
-const acikSure = (W: readonly (readonly [number, number])[] | undefined, a: number, b: number): number => {
+export const acikSure = (W: readonly (readonly [number, number])[] | undefined, a: number, b: number): number => {
   if (b <= a) return 0;
   if (!W) return b - a;
   let s = 0;

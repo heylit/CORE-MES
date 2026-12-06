@@ -3,12 +3,14 @@ import { Simge } from '../../../../ortak/arayuz/index.ts';
 import { useEmirKisa } from '../ortak/emir-no.ts';
 import { KisaNo } from './KisaNo.tsx';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
+import { isPlanGercegi, planGercekYazisi } from './plan-gercek.ts';
+import type { AdimSayimi } from './pano.ts';
 import { BASLIK_ADI, GELEN_SIMGESI, gelenSirasi, type Degisiklik, type Gelenler } from './degisiklikler.ts';
 import type { CanliYer } from './Tahta.tsx';
 import type { Derleme } from '../motor/kurallar.ts';
 import { Bos, FarkRozeti, Halka } from './Tablo.tsx';
 import { SU_AN_ADI, farkOlustur, ilerleme, siralaGecikme, suAn, tarihSaat, type Siralama } from './tablo.ts';
-import { aralikYuku, bagimlilik, bugunBasi, adimPaylari, durumYazisi, payIlerlemeYazisi, payYazisi, sureYaz, durusYazisi, ekMesaiYazisi, matrisSirasi, satirKimligi, suAndakiDurus, yukYuzdesi, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
+import { adimKimligi, aralikYuku, bagimlilik, bugunBasi, adimPaylari, durumYazisi, payIlerlemeYazisi, payYazisi, sureYaz, durusYazisi, ekMesaiYazisi, matrisSirasi, satirKimligi, suAndakiDurus, yukYuzdesi, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 
 // Telefonda tahtanın yerini tutan liste. Tezgâh gözü: önce plana alınacak emirler, sonra tezgâh tezgâh sıradaki işler (ilk üçü, gerisi
 // düğmeyle); Sipariş gözü: emirler, geç olan üstte. Satıra dokununca ayrıntı alttan açılır.
@@ -33,9 +35,12 @@ export interface ListeOzellikleri {
   eskiYer?: Readonly<Record<string, CanliYer>> | null;
   // 3533: Emirler gözünün sıralaması (tablo başındaki seçici; telefonda da aynı). Plan sırası bugünkü matris sırasıdır; yalnız görünümü değiştirir.
   sira?: Siralama;
+  // 4236 K1: adımların canlı sayımı; süren işte sayılan adet ve plana göre fark yazılır.
+  adimSayim?: Readonly<Record<string, AdimSayimi>> | null;
 }
 
-export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan = null, sorunBildir = null, emirNotu = null, gelen = null, eskiYer = null, sira = 'plan' }: ListeOzellikleri) {
+export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan = null, sorunBildir = null, emirNotu = null, gelen = null, eskiYer = null, sira = 'plan', adimSayim = null }: ListeOzellikleri) {
+  const pgYazi = (x: KokpitIsi): string | null => { const g = isPlanGercegi(m, x, adimSayim?.[adimKimligi(x)]); return g ? planGercekYazisi(g) : null; };
   const emirKuyrugu = useEmirKisa();
   const isaret = (job: string) => ({ 'data-yanan': yanan?.has(job) ? '' : undefined, 'data-sonuk': yanan && !yanan.has(job) ? '' : undefined });
   const [acik, setAcik] = useState<ReadonlySet<string>>(new Set());
@@ -65,9 +70,11 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
     return m.tezgahlar.map((t) => {
       const isler = gorunen.filter((x) => satirKimligi(x) === t.id).sort((a, b) => a.S - b.S);
       const yuzde = t.fason ? null : yukYuzdesi(aralikYuku(cx, hepsi, t.id, bugunBasi(m), bugunBasi(m) + 7 * 24));
-      return { t, isler, yuzde, durum: suAn(hepsi, t.id, suAndakiDurus(m, t.id) !== null) };
+      const durum = suAn(hepsi, t.id, suAndakiDurus(m, t.id) !== null);
+      const suren = durum === 'calisiyor' ? hepsi.find((x) => x.m === t.id && x.basladi && x.bitti !== true) : undefined;
+      return { t, isler, yuzde, durum, pg: suren ? isPlanGercegi(m, suren, adimSayim?.[adimKimligi(suren)]) : null };
     }).filter((g) => g.isler.length > 0);
-  }, [m, cx, emir]);
+  }, [m, cx, emir, adimSayim]);
 
   const emirSatiri = (e: KokpitEmri) => {
     const l = emirGelenleri(e);
@@ -105,7 +112,7 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
           type="button" data-d={e?.durum ?? 'iyi'} aria-current={secIs === x.id} {...isaret(x.job)} data-gelen={l.length > 0 ? '' : undefined}
           onClick={() => { sec(x.job, x.id); setCumle(l.length > 0 ? x.id : null); }}
         >
-          {simge(l)}<b>{emirKuyrugu(e?.no ?? x.job)}</b><span>{e ? `${e.urun} · ` : ''}{x.ad}{x.pay && <i data-liste-pay={x.id}>{` · ${payYazisi(x) ?? ''}`}</i>}</span><small>{zaman(x.S).slice(6)}{payIlerlemeYazisi(x) === null ? '' : ` · sayılan ${payIlerlemeYazisi(x) ?? ''}`}{e && e.durum !== 'iyi' ? ` · ${e.gecikme !== null && e.gecikme > 0.01 ? kisaGecikme(e.gecikme) : durumYazisi(e)}` : ''}{bag ? ` · ${bag}` : ''}{kayma(x) && <em data-kayma="">{kayma(x)}</em>}</small>
+          {simge(l)}<b>{emirKuyrugu(e?.no ?? x.job)}</b><span>{e ? `${e.urun} · ` : ''}{x.ad}{x.pay && <i data-liste-pay={x.id}>{` · ${payYazisi(x) ?? ''}`}</i>}</span><small>{zaman(x.S).slice(6)}{payIlerlemeYazisi(x) === null ? (pgYazi(x) === null ? '' : ` · ${pgYazi(x) ?? ''}`) : ` · sayılan ${payIlerlemeYazisi(x) ?? ''}`}{e && e.durum !== 'iyi' ? ` · ${e.gecikme !== null && e.gecikme > 0.01 ? kisaGecikme(e.gecikme) : durumYazisi(e)}` : ''}{bag ? ` · ${bag}` : ''}{kayma(x) && <em data-kayma="">{kayma(x)}</em>}</small>
         </button>
         {cumleSatiri(x.id, l)}
       </li>
@@ -129,11 +136,11 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
           <ul>{plansiz.map(emirSatiri)}</ul>
         </section>
       )}
-      {gruplar.map(({ t, isler, yuzde, durum }) => {
+      {gruplar.map(({ t, isler, yuzde, durum, pg }) => {
         const tum = acik.has(t.id) || isler.some((x) => x.id === secIs);
         return (
           <section key={t.id}>
-            <h3><b>{t.kod}</b><small>{t.ad}</small>{m.mesai?.[t.id]?.length ? <i className="tc-pyq-mesai-isaret" title={ekMesaiYazisi(m.mesai[t.id]!, zaman)}>+ ek mesai</i> : null}<i data-su-an={durum}>{SU_AN_ADI[durum]}</i>{suAndakiDurus(m, t.id) ? <i data-durus>{durusYazisi(suAndakiDurus(m, t.id)!, zaman)}</i> : null}{yuzde !== null && <i title="Önümüzdeki 7 günde planlı saat / açık saat">%{yuzde}</i>}{sorunBildir && !t.fason && <button type="button" className="tc-pyq-simge-dugme" data-sorun-bildir={t.id} aria-label={`${t.kod} için sorun bildir`} title="Sorun bildir: arıza ya da bakım" onClick={() => { sorunBildir(t.id); }}><Simge ad="wrench" boyut="k" /></button>}</h3>
+            <h3><b>{t.kod}</b><small>{t.ad}</small>{m.mesai?.[t.id]?.length ? <i className="tc-pyq-mesai-isaret" title={ekMesaiYazisi(m.mesai[t.id]!, zaman)}>+ ek mesai</i> : null}<i data-su-an={durum} data-plan-gercek={pg?.durum}>{pg ? <><span className="tc-gizli-etiket">{`${SU_AN_ADI[durum]}: `}</span>{planGercekYazisi(pg)}</> : SU_AN_ADI[durum]}</i>{suAndakiDurus(m, t.id) ? <i data-durus>{durusYazisi(suAndakiDurus(m, t.id)!, zaman)}</i> : null}{yuzde !== null && <i title="Önümüzdeki 7 günde planlı saat / açık saat">%{yuzde}</i>}{sorunBildir && !t.fason && <button type="button" className="tc-pyq-simge-dugme" data-sorun-bildir={t.id} aria-label={`${t.kod} için sorun bildir`} title="Sorun bildir: arıza ya da bakım" onClick={() => { sorunBildir(t.id); }}><Simge ad="wrench" boyut="k" /></button>}</h3>
             <ul>
               {(tum ? isler : isler.slice(0, ILK)).map(isSatiri)}
               {isler.length > ILK && (
