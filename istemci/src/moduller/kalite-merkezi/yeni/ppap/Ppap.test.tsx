@@ -54,6 +54,15 @@ const ICERIK: Record<number, PpapIcerik> = {
     { no: 1, degerler: [10, 10.01, 9.99, 10, 10.01], emirSayisi: 2, ilk: '2026-11-20T08:00:00.000Z', son: '2026-11-27T08:00:00.000Z', kirpildi: false },
     { no: 2, degerler: [], emirSayisi: 0, ilk: null, son: null, kirpildi: false },
   ] },
+  // 4206 D2a: 5 rota adımları, 6 PFMEA taslağı, 16 ölçü aletleri ve bağlama.
+  5: { tur: 'akis', bagli: true, rotaRevizyonu: 'B', adimlar: [
+    { opNo: 10, ad: 'ORN- torna', fason: false, tezgah: 'ORN-T1', olusan: 2, kontrolEdilen: null },
+    { opNo: 20, ad: 'ORN- kaplama', fason: true, tezgah: null, olusan: null, kontrolEdilen: 1 },
+  ] },
+  6: { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: null, zincirler: [
+    { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- aşınma', onleme: null, tespit: 'ORN- ilk parça', oncelik: 'yuksek' },
+  ] } },
+  16: { tur: 'aparat', aletler: [{ alet: 'ORN- kumpas', balonlar: [2, 3] }], aletsiz: [1], balonSayisi: 3, baglama: null },
   14: { tur: 'numune', numuneler: [
     { id: 31, emirNo: 'ORN-UE-0042', opNo: 10, neden: 'İlk parça', balonSayisi: 3, parcaSayisi: 5, karar: 'onay', istendi: '2026-11-27T08:00:00.000Z' },
     { id: 32, emirNo: null, opNo: 20, neden: 'Periyodik', balonSayisi: 1, parcaSayisi: null, karar: null, istendi: '2026-11-26T08:00:00.000Z' },
@@ -179,6 +188,26 @@ describe('PPAP dosyaları', () => {
     await screen.findByRole('heading', { name: '3. ORN- öğe 3' });
     expect(screen.queryByRole('region', { name: 'Öğenin verisi' })).toBeNull();
     expect(icerikIstekleri).toEqual([1, 8, 14]);
+  });
+
+  test('4206 D2a 5 proses akışı (fason rozeti, sayılar), 6 PFMEA taslağı (AP rozeti), 16 ölçü aletleri, aletsiz balonlar ve bağlama bilgisi yok', async () => {
+    const { icerikIstekleri } = ac(OKUYAN);
+    const nav = await klasoruAc();
+    const satir = (t: HTMLElement) => within(t).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
+    fireEvent.click(within(nav).getByText('ORN- öğe 5'));
+    const akis = await screen.findByRole('table', { name: 'Proses akışı' });
+    expect(screen.getByText('Rota Rev B · 2 operasyon')).toBeTruthy();
+    expect(satir(akis)).toEqual([['10', 'ORN- torna', 'ORN-T1', '2', '—'], ['20', 'ORN- kaplama', 'Fason', '—', '1']]);
+    fireEvent.click(within(nav).getByText('ORN- öğe 6'));
+    const pfmea = await screen.findByRole('table', { name: 'PFMEA zincirleri' });
+    expect(screen.getByText('Taslak')).toBeTruthy();
+    expect(satir(pfmea)).toEqual([['Z1', '10', '1', 'ORN- çap büyük', '8', 'ORN- aşınma', '—', 'ORN- ilk parça', 'Yüksek']]);
+    fireEvent.click(within(nav).getByText('ORN- öğe 16'));
+    const alet = await screen.findByRole('table', { name: 'Ölçü aletleri' });
+    expect(satir(alet)).toEqual([['ORN- kumpas', '2', '2, 3']]);
+    expect(screen.getByText('Aleti yazılmamış balon: 1 (1)')).toBeTruthy();
+    expect(screen.getByText('Proses bağlama bilgisi yok.')).toBeTruthy();
+    expect(icerikIstekleri).toEqual([1, 5, 6, 16]);
   });
 
   test('4206 D1b 7 yayınlar (pakete girecek, daha yeni yayın uyarısı, Pakete al sürümle yazar); 9 numune seçimi ve seçilenin ölçümleri (uygunsuz işaretli); 11 Cp/Cpk/Ppk ve durum', async () => {

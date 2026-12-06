@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { KmKontrolAsamasi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { asamaAdi } from '../../studyo/kontrol-plani.ts';
+import { ONCELIK_ADI, asamaAdi } from '../../studyo/kontrol-plani.ts';
 import { SinifRozeti } from '../../studyo/SinifRozeti.tsx';
 import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from '../../studyo/yeterlilik.ts';
 import { YOK, iki, trd } from '../bicim.ts';
@@ -11,8 +11,9 @@ import { grrDegeri, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } fro
 import { usePpapOgeIcerigi, usePpapSecimi } from './veri.ts';
 
 // 4206 D1a, D1b: PPAP öğesinin ayrıntısında o adımın gerçek verisi: 1 balon listesi, 7 kontrol planı yayınları (pakete girecek yayın seçilir),
-// 8 MSA, 9 boyutsal sonuçlar (pakete girecek numuneler seçilir), 11 ilk proses çalışmaları (Cpk), 14 numuneler.
-export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 7, 8, 9, 11, 14]);
+// 8 MSA, 9 boyutsal sonuçlar (pakete girecek numuneler seçilir), 11 ilk proses çalışmaları (Cpk), 14 numuneler. D2a: 5 proses akışı,
+// 6 PFMEA, 16 ölçü aletleri ve bağlama (Proses'ten bağlı çözücülerle okunur; bağlı değilse söylenir).
+export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 5, 6, 7, 8, 9, 11, 14, 16]);
 
 type Balon = Extract<PpapIcerik, { tur: 'resim' }>['balonlar'][number];
 type Msa = Extract<PpapIcerik, { tur: 'msa' }>['calismalar'][number];
@@ -57,6 +58,78 @@ const NUMUNE_SUTUNLARI: Sutun<Numune>[] = [
   },
   { anahtar: 'tarih', baslik: 'İstendi', kirilmaz: true, hucre: (n) => trd(n.istendi) },
 ];
+
+type Adim = Extract<PpapIcerik, { tur: 'akis' }>['adimlar'][number];
+type Zincir = NonNullable<Extract<PpapIcerik, { tur: 'pfmea' }>['pfmea']>['zincirler'][number];
+type Alet = Extract<PpapIcerik, { tur: 'aparat' }>['aletler'][number];
+const sayi = (n: number | null): string => (n === null ? YOK : String(n));
+const AKIS_SUTUNLARI: Sutun<Adim>[] = [
+  { anahtar: 'op', baslik: 'Op', kirilmaz: true, mono: true, hucre: (a) => String(a.opNo) },
+  { anahtar: 'ad', baslik: 'Operasyon', hucre: (a) => a.ad, kartta: true },
+  {
+    anahtar: 'yer', baslik: 'Yer', kirilmaz: true, kartta: true, csv: (a) => (a.fason ? 'Fason' : (a.tezgah ?? '')),
+    hucre: (a) => (a.fason ? <Rozet ton="bilgi" gorunum="cizgi">Fason</Rozet> : (a.tezgah ?? YOK)),
+  },
+  { anahtar: 'olusan', baslik: 'Oluşturduğu karakteristik', hizala: 'sag', kirilmaz: true, hucre: (a) => sayi(a.olusan) },
+  { anahtar: 'kontrol', baslik: 'Kontrol ettiği', hizala: 'sag', kirilmaz: true, hucre: (a) => sayi(a.kontrolEdilen) },
+];
+const AP_TONU: Record<NonNullable<Zincir['oncelik']>, RozetTonu> = { yuksek: 'hata', orta: 'uyari', dusuk: 'tamam' };
+const PFMEA_SUTUNLARI: Sutun<Zincir>[] = [
+  { anahtar: 'no', baslik: 'Zincir', kirilmaz: true, mono: true, hucre: (z) => `Z${String(z.zincirNo)}` },
+  { anahtar: 'op', baslik: 'Op', kirilmaz: true, hucre: (z) => sayi(z.opNo) },
+  { anahtar: 'balon', baslik: 'Balon', kirilmaz: true, hucre: (z) => sayi(z.balonNo) },
+  { anahtar: 'hata', baslik: 'Hata türü', hucre: (z) => z.hataTuru, kartta: true },
+  { anahtar: 'siddet', baslik: 'S', hizala: 'sag', kirilmaz: true, hucre: (z) => sayi(z.siddet), kartta: true },
+  { anahtar: 'neden', baslik: 'Neden', hucre: (z) => z.neden ?? YOK },
+  { anahtar: 'onleme', baslik: 'Önleme', hucre: (z) => z.onleme ?? YOK },
+  { anahtar: 'tespit', baslik: 'Tespit', hucre: (z) => z.tespit ?? YOK },
+  {
+    anahtar: 'ap', baslik: 'AP', kirilmaz: true, kartta: true, csv: (z) => (z.oncelik === null ? '' : ONCELIK_ADI[z.oncelik]),
+    hucre: (z) => (z.oncelik === null ? YOK : <Rozet ton={AP_TONU[z.oncelik]}>{ONCELIK_ADI[z.oncelik]}</Rozet>),
+  },
+];
+const ALET_SUTUNLARI: Sutun<Alet>[] = [
+  { anahtar: 'alet', baslik: 'Ölçü aleti', hucre: (a) => a.alet },
+  { anahtar: 'sayi', baslik: 'Balon sayısı', hizala: 'sag', kirilmaz: true, hucre: (a) => String(a.balonlar.length), kartta: true },
+  { anahtar: 'balonlar', baslik: 'Balonlar', hucre: (a) => a.balonlar.join(', '), kartta: true },
+];
+
+function AkisIcerigi({ i }: { i: IcerikOf<'akis'> }) {
+  if (!i.bagli) return <p className="km-ppap-not">Proses bağlı değil; rota okunamıyor.</p>;
+  if (i.rotaRevizyonu === null) return <p className="km-ppap-not">Yürürlükte rota yok.</p>;
+  return (
+    <>
+      <p className="km-ppap-not">Rota Rev {i.rotaRevizyonu} · {String(i.adimlar.length)} operasyon</p>
+      <Tablo<Adim> etiket="Proses akışı" sutunlar={AKIS_SUTUNLARI} satirlar={i.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Rotada operasyon yok." />
+    </>
+  );
+}
+
+function PfmeaIcerigi({ i }: { i: IcerikOf<'pfmea'> }) {
+  if (!i.bagli) return <p className="km-ppap-not">PFMEA bağlı değil; zincirler okunamıyor.</p>;
+  if (i.pfmea === null) return <p className="km-ppap-not">Bu parçanın PFMEA'sı yok.</p>;
+  return (
+    <>
+      <p className="km-ppap-not">
+        {i.pfmea.yayinliRevizyon === null ? <Rozet ton="uyari" gorunum="cizgi">Taslak</Rozet> : `Yayında Rev ${String(i.pfmea.yayinliRevizyon)}`} · {String(i.pfmea.zincirler.length)} zincir
+      </p>
+      <Tablo<Zincir> etiket="PFMEA zincirleri" sutunlar={PFMEA_SUTUNLARI} satirlar={i.pfmea.zincirler} satirAnahtari={(z) => z.zincirNo} bosMesaj="PFMEA'da zincir yok." />
+    </>
+  );
+}
+
+function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
+  if (i.balonSayisi === 0) return <p className="km-ppap-not">Bu resimde balon yok.</p>;
+  return (
+    <>
+      <h4 className="km-ppap-alt-baslik">Ölçü aletleri (balonlardan)</h4>
+      <Tablo<Alet> etiket="Ölçü aletleri" sutunlar={ALET_SUTUNLARI} satirlar={i.aletler} satirAnahtari={(a) => a.alet} bosMesaj="Hiçbir balona ölçü aleti yazılmamış." />
+      {i.aletsiz.length > 0 && <p className="km-ppap-not">Aleti yazılmamış balon: {String(i.aletsiz.length)} ({i.aletsiz.join(', ')})</p>}
+      <h4 className="km-ppap-alt-baslik">Bağlama aparatı</h4>
+      <p className="km-ppap-not">{i.baglama === null ? 'Proses bağlama bilgisi yok.' : (i.baglama.ozet ?? i.baglama.durum)}</p>
+    </>
+  );
+}
 
 type Yayin = Extract<PpapIcerik, { tur: 'kontrol-plani' }>['yayinlar'][number];
 type Olcum = Extract<PpapIcerik, { tur: 'boyutsal' }>['olcumler'][number];
@@ -196,6 +269,9 @@ export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; 
           satirAnahtari={(s) => s.no} bosMesaj="Bu resimde balon yok." />
       )}
       {i.tur === 'yeterlilik' && i.balonlar.length > 0 && <p className="km-ppap-not">Özel sınıflı balonlar (CC, KK, SC, İç önemli) önce, sonra balon sırası.</p>}
+      {i.tur === 'akis' && <AkisIcerigi i={i} />}
+      {i.tur === 'pfmea' && <PfmeaIcerigi i={i} />}
+      {i.tur === 'aparat' && <AparatIcerigi i={i} />}
       {i.tur === 'numune' && (
         <Tablo<Numune> etiket="Numuneler" sutunlar={NUMUNE_SUTUNLARI} satirlar={i.numuneler} satirAnahtari={(n) => n.id}
           bosMesaj="Bu resmin balonları için istenmiş numune yok." />
