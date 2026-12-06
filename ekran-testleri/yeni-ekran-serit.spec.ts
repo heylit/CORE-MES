@@ -25,7 +25,8 @@ for (const yol of YENI_EKRANLAR) {
 test('Planlama ekranında kabuğun Planlama şeridi durur, seçili madde görünümdür', async ({ page, ac }) => {
   await ac('/plan/terminler');
   const menu = page.getByRole('navigation', { name: 'Planlama menüsü' });
-  await expect(menu.locator('[aria-current="page"]')).toHaveText(/^Terminler/);
+  // 4246: eski Terminler sayfası Malzeme maddesinin sekmesidir.
+  await expect(menu.locator('[aria-current="page"]')).toHaveText(/^Malzeme/);
   await expect(page.locator('.tc-ikinci')).toHaveCount(1);
 });
 

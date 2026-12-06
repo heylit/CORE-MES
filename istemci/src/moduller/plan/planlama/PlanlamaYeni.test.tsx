@@ -7,6 +7,9 @@ import { CALISMA_KAYDI, KAPISIZ, MALIYETSIZ, PLANLAMASIZ, YONETICI, ac, sunucuKu
 
 // Testler yer tutucu metnine bağlı değildir: görünüm kabın `data-gorunum`'undan, şerit sekmelerden okunur (parça teslim edilince değişmezler).
 const MENU = ONERILEN_IKINCI_MENU.gruplar[0].maddeler;
+// Ayrı rotalı raporlar dışındaki her madde iskeletin görünümüdür (4246).
+const RAPORLAR: readonly string[] = ['veri-sagligi', 'plan-sagligi', 'analiz'];
+const TUM_MADDELER = ONERILEN_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler);
 const kap = () => document.querySelector('[data-gorunum]');
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -17,7 +20,7 @@ describe('PlanlamaYeni', () => {
     ac('/plan/plan');
     await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('plan'); }, { timeout: 10000 });
     expect(screen.getByTestId('adres').textContent).toBe('/plan/plan');
-    expect(GORUNUM_KAYITLARI.map((k) => k.baslik)).toEqual([...MENU.map((m) => m.baslik), 'Planlama ayarları']);
+    expect(GORUNUM_KAYITLARI.map((k) => k.baslik)).toEqual(TUM_MADDELER.filter((m) => !RAPORLAR.includes(m.anahtar)).map((m) => m.baslik));
     expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
     expect(istekler).toEqual(expect.arrayContaining(['GET /recete-rota/ben', 'GET /recete-rota/kayitlar', 'GET /plan/planlama-kaynagi', 'GET /plan/senaryolar']));
   }, 20000);
@@ -60,6 +63,24 @@ describe('PlanlamaYeni', () => {
     expect(screen.getAllByRole('toolbar', { name: 'Plan çubuğu' })).toHaveLength(1);
   }, 20000);
 
+  it('4246: Siparişler, Malzeme ve Maliyet sekmeli maddedir; eski adres yeni sekmesini açar, sekme adresi değiştirir', async () => {
+    for (const eski of ['ysiparis', 'sevkiyat', 'malzplan', 'terminler', 'maliyet', 'giderler', 'denge']) expect(MENU.map((m) => m.anahtar as string)).not.toContain(eski);
+    sunucuKur(YONETICI);
+    ac('/plan/terminler');
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/malzeme'); }, { timeout: 10000 });
+    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('terminler'); }, { timeout: 10000 });
+    const sekmeler = await screen.findByRole('tablist', { name: 'Malzeme bölümleri' }, { timeout: 10000 });
+    expect(within(sekmeler).getByRole('tab', { name: /Malzeme ve fason terminleri/ }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(within(sekmeler).getByRole('tab', { name: /İhtiyaç ve satın alma/ }));
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/malzeme'); }, { timeout: 10000 });
+    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('malzplan'); }, { timeout: 10000 });
+    cleanup(); vi.unstubAllGlobals();
+    sunucuKur(YONETICI);
+    ac('/plan/giderler');
+    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('giderler'); }, { timeout: 10000 });
+    expect(await screen.findByRole('tablist', { name: 'Maliyet bölümleri' }, { timeout: 10000 })).toBeTruthy();
+  }, 30000);
+
   it('3038: Kapasite tek menü maddesidir; eski Ek mesai, Fason, Ufuk ve Yıllık plan adresleri onun bölümünü açar, bölüm sekmeyle değişir', async () => {
     expect(MENU.map((m) => m.anahtar)).toContain('kapasite');
     for (const eski of ['mesaiplan', 'fasonplan', 'ufuk', 'yillik']) expect(MENU.map((m) => m.anahtar as string)).not.toContain(eski);
@@ -84,7 +105,11 @@ describe('PlanlamaYeni', () => {
     sunucuKur(MALIYETSIZ);
     ac('/plan/maliyet');
     expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', {}, { timeout: 10000 })).toBeTruthy();
-    for (const a of MALIYET_ANAHTARLARI) expect(MENU.find((m) => m.anahtar === a)?.islem).toBe('finans.maliyet-oku');
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/maliyetler'); }, { timeout: 10000 });
+    // Maliyet maddesi ve sekmeleri (4246) maliyet okuması ister.
+    for (const a of MALIYET_ANAHTARLARI) {
+      expect(TUM_MADDELER.find((m) => m.anahtar === a || ('bolumler' in m && m.bolumler.some((b) => b.anahtar === a)))?.islem).toBe('finans.maliyet-oku');
+    }
   }, 20000);
 
   it('planlama okuması olmayan kişi ekranı açamaz ve hiçbir planlama ucunu sormaz', async () => {

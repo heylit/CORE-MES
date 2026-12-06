@@ -94,7 +94,7 @@ describe('yeni ekranda kabuğun ikinci menü şeridi (soru 315 a)', () => {
     expect(serit('Reçete ve Rota')).toBeNull();
     const menu = serit('Planlama');
     expect(menu).not.toBeNull();
-    expect(within(menu as HTMLElement).getByRole('link', { name: /^Veri$/ }).getAttribute('aria-current')).toBe('page');
+    expect(within(menu as HTMLElement).getByRole('link', { name: /^Plan verisi$/ }).getAttribute('aria-current')).toBe('page');
     // Adı ve adresi benzeyen komşu sayfa seçili sayılmaz.
     expect(within(menu as HTMLElement).getByRole('link', { name: /^Veri sağlığı/ }).getAttribute('aria-current')).toBeNull();
   });
