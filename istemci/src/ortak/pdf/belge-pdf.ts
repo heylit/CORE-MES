@@ -93,10 +93,17 @@ class Kagit {
     this.y = boyut[1] - KENAR - ust;
   }
 
+  // Bölümlü belgede devam sayfasının üstüne bölüm adı yazılır ("<ad> (devam)"); okur hangi bölümde olduğunu kaybetmez.
+  devamBasligi: string | null = null;
   yeniSayfa(): void {
     this.sayfa = this.belge.addPage(this.boyut);
     this.sayfalar.push(this.sayfa);
     this.y = this.boyut[1] - KENAR - this.ust;
+    if (this.devamBasligi !== null) {
+      const m = satirlaraBol(`${this.devamBasligi} (devam)`, this.kalin, BOYUT.altBaslik, this.g)[0] ?? '';
+      this.yaz(m, KENAR, BOYUT.altBaslik, this.kalin, SOLUK);
+      this.y -= BOYUT.altBaslik * SATIR + 4;
+    }
   }
   // Altta sayfa numarası için yer bırakılır.
   yer(yukseklik: number): boolean {
@@ -275,10 +282,11 @@ function yeniBelge(baslik: string): Promise<PDFDocument> {
 }
 
 // Modelin gövdesini yeni sayfalardan başlayarak çizer; kâğıt başlığı ve sayfa numarası sonra, bütün sayfalar bilinince çizilir.
-function govdeCiz(belge: PDFDocument, normal: PDFFont, kalin: PDFFont, model: BelgeModeli, kagitBasligi: KagitBasligi | null, baslikCiz: boolean): Kagit {
+function govdeCiz(belge: PDFDocument, normal: PDFFont, kalin: PDFFont, model: BelgeModeli, kagitBasligi: KagitBasligi | null, baslikCiz: boolean, bolumlu = false): Kagit {
   const boyut: [number, number] = model.yon === 'yatay' ? [A4[1], A4[0]] : A4;
   const ust = kagitBasligi ? kagitBasligiYuksekligi(kagitBasligi, kalin, boyut[0] - 2 * KENAR) + 10 : 0;
   const k = new Kagit(belge, normal, kalin, boyut, ust);
+  if (bolumlu) k.devamBasligi = model.baslik;
 
   if (baslikCiz) k.paragraf(model.baslik, BOYUT.baslik, kalin);
   if (model.altBaslik) k.paragraf(model.altBaslik, BOYUT.altBaslik, normal, SOLUK);
@@ -308,6 +316,19 @@ function govdeCiz(belge: PDFDocument, normal: PDFFont, kalin: PDFFont, model: Be
 }
 
 interface Damga { kagit: Kagit | null; kagitBasligi: KagitBasligi | null }
+
+// Dış PDF sayfası döndürülmüş (/Rotate) ya da MediaBox'ı sıfırdan başlamayan olabilir (taranmış, tedarikçi belgesi). Yazı okurun gördüğü
+// sayfaya göre konur: görünen (sol alt kökenli) nokta kullanıcı uzayına çevrilir, yazı sayfanın dönüşü kadar döndürülür.
+interface Gorunum { g: number; h: number; aci: number; yer: (vx: number, vy: number) => { x: number; y: number } }
+function gorunum(s: PDFPage): Gorunum {
+  const { x, y, width: w, height: h } = s.getMediaBox();
+  const aci = ((s.getRotation().angle % 360) + 360) % 360;
+  if (aci === 90) return { g: h, h: w, aci, yer: (vx, vy) => ({ x: x + w - vy, y: y + vx }) };
+  if (aci === 180) return { g: w, h, aci, yer: (vx, vy) => ({ x: x + w - vx, y: y + h - vy }) };
+  if (aci === 270) return { g: h, h: w, aci, yer: (vx, vy) => ({ x: x + vy, y: y + h - vx }) };
+  return { g: w, h, aci: 0, yer: (vx, vy) => ({ x: x + vx, y: y + vy }) };
+}
+
 // Bütün sayfalar çizildikten sonra: kâğıt başlığı, "Sayfa n / N", alt bilgi ve filigran. Dış PDF sayfasına (kagit null) yalnız numara ve filigran.
 function damgala(sayfalar: readonly { sayfa: PDFPage; damga: Damga }[], normal: PDFFont, logo: PDFImage | null, altBilgi: string | null, filigran: string | null): void {
   const toplam = sayfalar.length;
@@ -315,18 +336,18 @@ function damgala(sayfalar: readonly { sayfa: PDFPage; damga: Damga }[], normal: 
     const sag = `Sayfa ${String(i + 1)} / ${String(toplam)}`;
     const k = damga.kagit;
     if (k && damga.kagitBasligi) kagitBasligiCiz(k, s, damga.kagitBasligi, logo, sag);
-    const alt = k ? KENAR - BOYUT.kucuk : BOYUT.kucuk;
-    s.drawText(sag, { x: s.getWidth() - (k ? KENAR : BOYUT.kucuk * 2) - normal.widthOfTextAtSize(sag, BOYUT.kucuk), y: alt, size: BOYUT.kucuk, font: normal, color: SOLUK });
-    if (k && altBilgi) s.drawText(temizle(altBilgi, normal).replace(/\n/g, ' '), { x: KENAR, y: alt, size: BOYUT.kucuk, font: normal, color: SOLUK });
+    const v = gorunum(s);
+    const yazi = (metin: string, vx: number, vy: number, boy: number, ek: { renk?: typeof SOLUK; saydam?: number; aci?: number } = {}) => {
+      s.drawText(metin, { ...v.yer(vx, vy), size: boy, font: normal, color: ek.renk ?? SOLUK, opacity: ek.saydam ?? 1, rotate: degrees(v.aci + (ek.aci ?? 0)) });
+    };
+    yazi(sag, v.g - KENAR - normal.widthOfTextAtSize(sag, BOYUT.kucuk), KENAR - BOYUT.kucuk, BOYUT.kucuk);
+    if (k && altBilgi) yazi(temizle(altBilgi, normal).replace(/\n/g, ' '), KENAR, KENAR - BOYUT.kucuk, BOYUT.kucuk);
     if (filigran) {
-      const boy = Math.min(s.getWidth(), s.getHeight()) / 8;
+      const boy = Math.min(v.g, v.h) / 8;
       const metin = temizle(filigran, normal);
       const g = normal.widthOfTextAtSize(metin, boy);
-      const aci = Math.atan2(s.getHeight(), s.getWidth());
-      s.drawText(metin, {
-        x: s.getWidth() / 2 - (g / 2) * Math.cos(aci), y: s.getHeight() / 2 - (g / 2) * Math.sin(aci),
-        size: boy, font: normal, color: SOLUK, opacity: 0.18, rotate: degrees((aci * 180) / Math.PI),
-      });
+      const aci = Math.atan2(v.h, v.g);
+      yazi(metin, v.g / 2 - (g / 2) * Math.cos(aci), v.h / 2 - (g / 2) * Math.sin(aci), boy, { saydam: 0.18, aci: (aci * 180) / Math.PI });
     }
   });
 }
@@ -400,15 +421,17 @@ export async function bolumluBelgePdf(b: BolumluBelge, yaziTipleri?: YaziTipleri
   for (const p of b.parcalar) {
     const ilk = sayfalar.length;
     if (p.tur === 'belge') {
-      const k = govdeCiz(belge, normal, kalin, p.model, kagitBasligi, true);
+      const k = govdeCiz(belge, normal, kalin, p.model, kagitBasligi, true, true);
       for (const sayfa of k.sayfalar) sayfalar.push({ sayfa, damga: { kagit: k, kagitBasligi } });
     } else if (p.tur === 'pdf') {
       const kaynak = await disPdfAc(p);
       const kopyalar = await belge.copyPages(kaynak, kaynak.getPageIndices());
       for (const sayfa of kopyalar) sayfalar.push({ sayfa: belge.addPage(sayfa), damga: { kagit: null, kagitBasligi: null } });
     } else {
-      const k = govdeCiz(belge, normal, kalin, { baslik: p.baslik, bolumler: [] }, kagitBasligi, true);
+      // Yatay resim yatay kâğıda konur: dikey sayfada küçük kalmasın.
       const resim = await logoGom(belge, p.resim);
+      const yon = resim !== null && resim.width > resim.height ? 'yatay' : 'dikey';
+      const k = govdeCiz(belge, normal, kalin, { baslik: p.baslik, yon, bolumler: [] }, kagitBasligi, true);
       const alan = { g: k.g, h: k.y - KENAR - BOYUT.kucuk * 2 };
       if (resim === null) k.paragraf('Resim okunamadı.', BOYUT.metin, normal, SOLUK);
       else {

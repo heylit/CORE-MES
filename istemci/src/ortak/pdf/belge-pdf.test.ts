@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, StandardFonts, decodePDFRawStream } from 'pdf-lib';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, StandardFonts, decodePDFRawStream, degrees } from 'pdf-lib';
 import { EklenemeyenPdf, belgePdf, bolumluBelgePdf, pdfDosyaAdi, satirlaraBol, type BelgeModeli } from './index.ts';
 
 // Testte yerleşik Helvetica ölçülür (test dosya okumaz); Türkçe harfli gömülü TTF basımı DEVIR'de pdftoppm ile doğrulandı.
@@ -184,6 +184,75 @@ describe('ortak PDF parçası (3902-3)', () => {
       const dene = (veri: Uint8Array) => bolumluBelgePdf({ baslik: 'ORN', parcalar: [{ tur: 'pdf', yerImi: '15 Ek: ORN', veri }] }, 'yerlesik');
       await expect(dene(sifreli)).rejects.toThrow(new EklenemeyenPdf('15 Ek: ORN', 'sifreli'));
       await expect(dene(new Uint8Array([1, 2, 3]))).rejects.toThrow('15 Ek: ORN: PDF okunamadı.');
+    });
+
+    // Test 4206-D3b bulguları: kâğıt başlıklı tek belgede gövde başlığı yok; bölümlü belgede parça başlığı ve devam sayfasında
+    // "(devam)"; dış PDF sayfasında alt bilgi yok; okunamayan resimde not.
+    it('başlık, devam, alt bilgi ve okunamayan resim', async () => {
+      const y = await yaziTipi();
+      const hex = (t: string): string => y.encodeText(t).toString().slice(1, -1);
+      const tek = await PDFDocument.load(await belgePdf({ baslik: 'ORN Govde Basligi', kagitBasligi, bolumler: [{ tur: 'paragraf', metin: 'x' }] }, 'yerlesik'));
+      expect(metinler(tek, 0).includes(hex('ORN Govde Basligi')), 'kâğıt başlığı varken gövde başlığı çizilmez').toBe(false);
+      const uzun = MODEL.bolumler[3]!;
+      const pdf = await PDFDocument.load(await bolumluBelgePdf({
+        baslik: 'ORN', kagitBasligi, altBilgi: 'ORN Alt Bilgi',
+        parcalar: [
+          { tur: 'belge', yerImi: '7', model: { baslik: 'ORN Kontrol Plani', bolumler: [uzun] } },
+          { tur: 'pdf', yerImi: 'Ek', veri: await disPdf(1) },
+          { tur: 'resim', yerImi: 'R', baslik: 'ORN Resim', resim: { tur: 'jpg', veri: new Uint8Array([1, 2, 3]) } },
+        ],
+      }, 'yerlesik'));
+      const n = pdf.getPageCount();
+      const devamSayisi = n - 3;
+      expect(devamSayisi, 'uzun tablo devam sayfası açar').toBeGreaterThan(0);
+      expect(metinler(pdf, 0).includes(hex('ORN Kontrol Plani'))).toBe(true);
+      expect(metinler(pdf, 0).includes(hex('ORN Kontrol Plani (devam)'))).toBe(false);
+      for (let i = 1; i <= devamSayisi; i += 1) expect(metinler(pdf, i).includes(hex('ORN Kontrol Plani (devam)')), `${String(i + 1)}. sayfa devam`).toBe(true);
+      expect(metinler(pdf, 0).includes(hex('ORN Alt Bilgi'))).toBe(true);
+      expect(metinler(pdf, n - 2).includes(hex('ORN Alt Bilgi')), 'dış PDF sayfasında alt bilgi yok').toBe(false);
+      expect(metinler(pdf, n - 1).includes(hex('Resim okunamad')), 'okunamayan resim notu').toBe(true);
+    });
+
+    // Arayüz 4206-D3b bulgu 1: döndürülmüş (/Rotate 90) ve MediaBox'ı sıfırdan başlamayan dış sayfada numara okurun gördüğü sağ altta ve
+    // sayfa yönünde; filigran sayfanın içinde. Yazı matrisi (Tm) okunur: döndürme açısı ve kullanıcı uzayındaki konum.
+    it('döndürülmüş ve kaydırılmış dış sayfada numara görünen sağ altta, sayfa yönünde', async () => {
+      const d = await PDFDocument.create();
+      d.addPage([300, 400]).setRotation(degrees(90));
+      const k = d.addPage([300, 400]);
+      k.setMediaBox(100, 200, 300, 400);
+      const pdf = await PDFDocument.load(await bolumluBelgePdf({ baslik: 'ORN', filigran: 'IC KOPYA', parcalar: [{ tur: 'pdf', yerImi: 'Ek', veri: await d.save() }] }, 'yerlesik'));
+      const y = await yaziTipi();
+      const tm = (sayfa: number, metin: string): number[] => {
+        const m = metinler(pdf, sayfa);
+        const i = m.indexOf(y.encodeText(metin).toString());
+        const once = m.slice(0, i).match(/([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) Tm\s*$/);
+        expect(once, `${metin} Tm`).not.toBeNull();
+        return once!.slice(1).map(Number);
+      };
+      // /Rotate 90 (saat yönü): görünen sağ alt kullanıcı uzayında sağ üsttür; yazı 90° döner.
+      const [a, b, , , e, f] = tm(0, 'Sayfa 1 / 2');
+      expect([Math.round(a!), Math.round(b!)]).toEqual([0, 1]);
+      expect(e!).toBeGreaterThan(300 - 40);
+      expect(f!).toBeGreaterThan(400 - 80);
+      // Kaydırılmış MediaBox (100, 200): numara kutunun içinde, sağ altta; filigran kutunun ortasından geçer.
+      const [, , , , e2, f2] = tm(1, 'Sayfa 2 / 2');
+      expect(e2!).toBeGreaterThan(100 + 300 - 80);
+      expect(e2!).toBeLessThan(100 + 300);
+      expect(f2!).toBeGreaterThan(200);
+      expect(f2!).toBeLessThan(200 + 40);
+      const [, , , , e3, f3] = tm(1, 'IC KOPYA');
+      expect(e3!).toBeGreaterThan(100);
+      expect(f3!).toBeGreaterThan(200);
+    });
+
+    it('yatay resim yatay kâğıda konur', async () => {
+      // 2x1 PNG (yatay).
+      const yatayPng = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR42mNkYPj/n4GBgYEBAA4AAf9Kx4TQAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0));
+      const pdf = await PDFDocument.load(await bolumluBelgePdf({ baslik: 'ORN', parcalar: [
+        { tur: 'resim', yerImi: 'Y', baslik: 'Y', resim: { tur: 'png', veri: yatayPng } },
+        { tur: 'resim', yerImi: 'D', baslik: 'D', resim: { tur: 'png', veri: png } },
+      ] }, 'yerlesik'));
+      expect(pdf.getPages().map((p) => [Math.round(p.getWidth()), Math.round(p.getHeight())].join('x'))).toEqual(['842x595', '595x842']);
     });
   });
 });
