@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 import type { PpapOgesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { pdfOgeKipi, ppapPdf, ppapPdfModeli, yerImiSayfalari, type PpapPdfGirdisi } from './pdf.ts';
+import { eksikOgeSayisi, logoBelgesi, pdfOgeKipi, ppapPdf, ppapPdfModeli, yerImiSayfalari, type PpapPdfGirdisi } from './pdf.ts';
 
 // 4206 D3c-2: PPAP paket PDF'i. Model yapısı (parçalar, içindekiler, EKSİK, iç kopya, seviye 5) ve üretilen PDF'in yer imleri ve
 // sayfa numaraları ölçülür. Veri uydurmadır (ORN-); yerleşik yazı tipi (testte dosya okunmaz).
@@ -83,7 +83,8 @@ describe('PPAP paket PDF (4206 D3c-2)', () => {
     expect(satirlar[3]).toEqual(['4', 'ORN- öğe 4', 'Sakla', 'Atölyede saklanır, istenince gösterilir', '—']);
     expect(satirlar[12]).toEqual(['13', 'ORN- öğe 13', 'Gönder', 'Gerekmez: ORN- müşteri görünüş istemiyor', '—']);
     const psw = parca('PSW');
-    expect(psw.tur === 'belge' && psw.model.imzalar).toEqual(['Hazırlayan', 'Onaylayan', 'Müşteri']);
+    expect(psw.tur === 'belge' && psw.model.imzalar).toEqual(['Hazırlayan\nAd, unvan:\nTarih:', 'Onaylayan\nAd, unvan:\nTarih:', 'Müşteri\nAd, unvan:\nTarih:']);
+    expect(m.kagitBasligi?.logo).toBeNull();
   });
 
   it('iç kopya filigranlı ve saklanan öğeleri de alır; seviye 5 yalnız kapak, içindekiler ve PSW', async () => {
@@ -123,5 +124,19 @@ describe('PPAP paket PDF (4206 D3c-2)', () => {
     expect(t[3]![4]).toBe('—');
     const pdf = await PDFDocument.load(veri);
     expect(pdf.getPageCount()).toBeGreaterThanOrEqual(onay + 2);
+  });
+  it('kurum logosu: PNG ve JPEG veri adresi gömülür, WebP ve bozuk adres boş kutu; eksik öğe sayısı müşteri kopyasındaki EKSİK sayfalarıdır', async () => {
+    expect(logoBelgesi('data:image/png;base64,AAEC')).toEqual({ tur: 'png', veri: new Uint8Array([0, 1, 2]) });
+    expect(logoBelgesi('data:image/jpeg;base64,AAEC')?.tur).toBe('jpg');
+    expect(logoBelgesi('data:image/webp;base64,AAEC')).toBeNull();
+    expect(logoBelgesi('data:image/png;base64,A')).toBeNull();
+    expect(logoBelgesi(null)).toBeNull();
+    const logo = { tur: 'png' as const, veri: new Uint8Array([0, 1, 2]) };
+    expect((await ppapPdfModeli(girdi({ logo }))).kagitBasligi?.logo).toBe(logo);
+    const g = girdi();
+    const m = await ppapPdfModeli(g);
+    expect(eksikOgeSayisi(g.icerik)).toBe(m.parcalar.filter((p) => p.tur === 'belge' && p.model.baslik?.endsWith(': EKSİK')).length);
+    expect(eksikOgeSayisi(g.icerik)).toBeGreaterThan(0);
+    expect(eksikOgeSayisi({})).toBeNull();
   });
 });

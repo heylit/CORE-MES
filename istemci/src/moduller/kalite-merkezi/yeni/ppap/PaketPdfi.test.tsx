@@ -4,11 +4,13 @@ import type { PpapDosyaCevabi, PpapOgesi, PpapPaketOzeti } from '#paylasilan/soz
 import { MUHENDIS, kmAc, type TestKullanicisi } from '../test-ortak.tsx';
 import type * as DosyaAktarimi from '../../../../ortak/veri/dosya-aktarimi.ts';
 import type * as OrtakPdf from '../../../../ortak/pdf/index.ts';
+import type * as PpapPdfModulu from './pdf.ts';
 
 // 4206 D3c-2: paket şeridinde son paketin PDF'i. Üretmek yazana (yazılabilir dosyada, PDF yokken), indirmek ve iç kopya okura; ikisi de
 // stok ve değişiklik okuma izni ister. PDF üreticisi ve dosya yükleme sahtedir (PDF içeriği pdf.test.ts'te ölçülür). Veri uydurmadır.
 const uretilen = vi.hoisted(() => ({ cagrilar: [] as { icKopya: boolean; icerik: unknown }[], indirilen: [] as string[] }));
-vi.mock('./pdf.ts', () => ({
+vi.mock('./pdf.ts', async (asil) => ({
+  ...(await asil<typeof PpapPdfModulu>()),
   ppapPdf: (g: { icKopya: boolean; icerik: unknown }) => { uretilen.cagrilar.push({ icKopya: g.icKopya, icerik: g.icerik }); return Promise.resolve(new Uint8Array([37, 80, 68, 70])); },
 }));
 vi.mock('../../../../ortak/veri/dosya-aktarimi.ts', async (asil) => ({
@@ -68,10 +70,15 @@ const serit = async () => {
 };
 
 describe('PPAP paket PDF düğmeleri (4206 D3c-2)', () => {
-  test('yazan üretir: paketi okur, müşteri kopyası üretilir, yüklenir, özet son pakete yazılır; sonra PDF indir görünür, üret kalkar', async () => {
+  test('yazan üretir: önce bir kez saklanır uyarısı ve eksik öğe sayısı, onayla müşteri kopyası üretilir, yüklenir, özet son pakete yazılır; sonra PDF indir', async () => {
     const { yazmalar, okunan } = ac(PDF_YAZAN, null);
     const s = await serit();
     fireEvent.click(within(s).getByRole('button', { name: 'PDF üret' }));
+    const onay = await within(s).findByRole('group', { name: 'PDF onayı' });
+    expect(onay.textContent).toContain("P2 PDF'i pakete bir kez saklanır, sonra yeniden üretilmez. 17 öğe EKSİK sayfası olarak girer.");
+    expect(yazmalar).toEqual([]);
+    expect(uretilen.cagrilar).toEqual([]);
+    fireEvent.click(within(onay).getByRole('button', { name: 'Üret ve sakla' }));
     await waitFor(() => expect(yazmalar).toEqual([{ yol: '/kalite-merkezi/ppap/7/paketler/2/pdf', govde: { ozet: 'c'.repeat(64) } }]));
     expect(okunan).toEqual(['/kalite-merkezi/ppap/7/paketler/2']);
     expect(uretilen.cagrilar.map((c) => c.icKopya)).toEqual([false]);
@@ -85,16 +92,31 @@ describe('PPAP paket PDF düğmeleri (4206 D3c-2)', () => {
     const { yazmalar } = ac(PDF_YAZAN, null, { cakisma: true });
     const s = await serit();
     fireEvent.click(within(s).getByRole('button', { name: 'PDF üret' }));
+    fireEvent.click(await within(s).findByRole('button', { name: 'Üret ve sakla' }));
     expect(await screen.findByText("Bu paketin PDF'i bu arada üretildi; liste yenilendi.")).toBeTruthy();
     expect(yazmalar).toHaveLength(1);
     expect((within(s).getByRole('button', { name: 'PDF üret' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  test('vazgeçen üretmez: uyarı kapanır, PDF üret geri gelir, yazma yok; eksik yoksa sayı söylenmez', async () => {
+    const tam = dosya();
+    tam.ogeler = tam.ogeler.map((o) => ({ ...o, durum: 'tamam' as const }));
+    const { yazmalar } = ac(PDF_YAZAN, null, { d: tam });
+    const s = await serit();
+    fireEvent.click(within(s).getByRole('button', { name: 'PDF üret' }));
+    const onay = await within(s).findByRole('group', { name: 'PDF onayı' });
+    expect(onay.textContent).not.toContain('EKSİK');
+    fireEvent.click(within(onay).getByRole('button', { name: 'Vazgeç' }));
+    expect(await within(s).findByRole('button', { name: 'PDF üret' })).toBeTruthy();
+    expect(yazmalar).toEqual([]);
+    expect(uretilen.cagrilar).toEqual([]);
   });
 
   test('okur PDF üretemez; iç kopya filigranlı üretilir ve yalnız indirilir (sunucuya yazılmaz)', async () => {
     const { yazmalar } = ac(PDF_OKUR, null);
     const s = await serit();
     expect(within(s).queryByRole('button', { name: 'PDF üret' })).toBeNull();
-    fireEvent.click(within(s).getByRole('button', { name: 'İç kopya' }));
+    fireEvent.click(within(s).getByRole('button', { name: 'İç kopya (müşteriye verilmez)' }));
     await waitFor(() => expect(uretilen.indirilen).toEqual(['PPAP-7 P2 iç kopya.pdf']));
     expect(uretilen.cagrilar.map((c) => c.icKopya)).toEqual([true]);
     expect(yazmalar).toEqual([]);
@@ -114,6 +136,6 @@ describe('PPAP paket PDF düğmeleri (4206 D3c-2)', () => {
     ac(PDF_YAZAN, null, { d: dosya('gonderildi') });
     const s = await serit();
     expect(within(s).queryByRole('button', { name: 'PDF üret' })).toBeNull();
-    expect(within(s).getByRole('button', { name: 'İç kopya' })).toBeTruthy();
+    expect(within(s).getByRole('button', { name: 'İç kopya (müşteriye verilmez)' })).toBeTruthy();
   });
 });

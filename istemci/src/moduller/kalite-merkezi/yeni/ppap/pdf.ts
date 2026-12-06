@@ -1,7 +1,9 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString } from 'pdf-lib';
 import type { PpapDosyaCevabi, PpapIcerik, PpapOgesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { csvHucresi, type Sutun } from '../../../../ortak/arayuz/index.ts';
-import { EklenemeyenPdf, bolumluBelgePdf, type BelgeBolumu, type BelgeParcasi, type BolumluBelge, type YaziTipleri } from '../../../../ortak/pdf/index.ts';
+import {
+  EklenemeyenPdf, bolumluBelgePdf, type BelgeBolumu, type BelgeLogosu, type BelgeParcasi, type BolumluBelge, type YaziTipleri,
+} from '../../../../ortak/pdf/index.ts';
 import { asamaAdi } from '../../studyo/kontrol-plani.ts';
 import type { KmKontrolAsamasi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { yeterlilikKur } from '../../studyo/yeterlilik.ts';
@@ -26,11 +28,30 @@ export interface PpapPdfGirdisi {
   hazirlayanAd: string | null;
   icerik: PpapPaketIcerigi;
   icKopya: boolean;
+  // Kurum logosu (Sistem Ayarları); yoksa ortak başlık boş logo kutusu çizer.
+  logo?: BelgeLogosu | null;
   // Paket ekinin baytları (paket anahtarından); okunamazsa hata atar, yerine not yazılır.
   ek: (oge: number, ozet: string) => Promise<Uint8Array>;
 }
 
 const PSW_OGESI = 18;
+
+// Kurum logosu veri adresinden (data:image/...;base64): yalnız PNG ve JPEG gömülür; WebP ya da bozuk adres null.
+export function logoBelgesi(adres: string | null | undefined): BelgeLogosu | null {
+  const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/]+={0,2})$/.exec(adres ?? '');
+  if (m === null) return null;
+  try {
+    return { tur: m[1] === 'png' ? 'png' : 'jpg', veri: Uint8Array.from(atob(m[2]!), (c) => c.charCodeAt(0)) };
+  } catch {
+    return null;
+  }
+}
+
+// Müşteri kopyasında EKSİK sayfası olacak öğe sayısı (PDF üretmeden önce kullanıcıya söylenir); içerik okunamazsa null.
+export function eksikOgeSayisi(icerik: PpapPaketIcerigi): number | null {
+  const c = paketDosyasi(icerik);
+  return c === null ? null : c.ogeler.filter((o) => o.oge !== PSW_OGESI && pdfOgeKipi(o, false) === 'eksik').length;
+}
 export type PdfOgeKipi = 'icerik' | 'eksik' | 'gerekmez' | 'sakla' | 'musteri';
 // Öğe PDF'te nasıl yer alır: gerekmez her kopyada gerekçesiyle içindekilerde; sakla ve belirlenmemiş (seviye 4) müşteri kopyasına
 // girmez; giren öğe tamam değilse EKSİK sayfası olur (PPAP-4 hazırlık sayacıyla aynı kural: tamam ve gerekmez hazırdır).
@@ -182,7 +203,7 @@ export async function ppapPdfModeli(g: PpapPdfGirdisi, sayfalar: ReadonlyMap<str
     { tur: 'belge', yerImi: 'PSW', model: {
       baslik: 'Parça sunum garantisi (PSW)', bilgiler: [...bilgiler, { etiket: 'PSW durumu', deger: PSW_ADI[d.pswDurumu]?.metin ?? metin(d.pswDurumu) }],
       bolumler: [not('Firma beyanı: bu paketteki ölçüm ve test sonuçları müşteri çizimi ve şartnamesine göre üretilen numune parçalara aittir.')],
-      imzalar: ['Hazırlayan', 'Onaylayan', 'Müşteri'],
+      imzalar: ['Hazırlayan', 'Onaylayan', 'Müşteri'].map((ad) => `${ad}\nAd, unvan:\nTarih:`),
     } },
   ];
   for (const o of ogeler) {
@@ -222,7 +243,7 @@ export async function ppapPdfModeli(g: PpapPdfGirdisi, sayfalar: ReadonlyMap<str
   }
   return {
     baslik: `PPAP Paketi ${kimlik}`,
-    kagitBasligi: { logo: null, ad: 'PPAP Paketi', kimlik: [{ etiket: 'Paket', deger: kimlik }, { etiket: 'Parça', deger: `${parca} · Rev ${metin(d.revizyon)}` }] },
+    kagitBasligi: { logo: g.logo ?? null, ad: 'PPAP Paketi', kimlik: [{ etiket: 'Paket', deger: kimlik }, { etiket: 'Parça', deger: `${parca} · Rev ${metin(d.revizyon)}` }] },
     altBilgi: `${kimlik} · ${zamanKisa(g.hazirlama)}`,
     filigran: g.icKopya ? 'İÇ KOPYA' : null,
     parcalar,
