@@ -1,11 +1,12 @@
-import { useEffect, useRef } from 'react';
-import { DurumKutusu, Dugme, Menu, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
+import { useEffect, useRef, useState } from 'react';
+import { DurumKutusu, Dugme, Menu, OnayPenceresi, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { budgetUse, durumEtiketi } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
-import { S, V } from '../merkez/store.ts';
+import { S, V, backend } from '../merkez/store.ts';
+import { ayirmaNedeni } from '../merkez/birlestirme.ts';
 import type { PurchaseRequest } from '../merkez/tipler.ts';
-import { AYRINTI, eylemCalistir, go } from '../merkez/ui.ts';
+import { AYRINTI, eylemCalistir, go, toast } from '../merkez/ui.ts';
 import { dayDiff, fmtDate, money, pct, todayStr } from '../merkez/util.ts';
 import { grupMetni } from '../merkez/guncelleme-grubu.ts';
 import {
@@ -73,6 +74,41 @@ function Bilgiler({ r }: { r: PurchaseRequest }) {
   );
 }
 
+// 2414 a: birleşik talepte kaynaklar ve "Ayır"; kaynak talepte birleşik talebe işaret. Ayırma teklif ve karar yokken sunucuda da açıktır.
+function BirlesikSerit({ r, yazar }: { r: PurchaseRequest; yazar: boolean }) {
+  const [onayAcik, onayYaz] = useState(false);
+  const [sunuluyor, sunuluyorYaz] = useState(false);
+  const kaynaklar = r.kaynaklar ?? [];
+  if (kaynaklar.length === 0) {
+    return r.birlesme ? <p className="sa-ekran-adim-ozet" role="status">Bu talep {r.birlesme.no} talebine birleştirildi; değişiklik birleşik talepte yapılır.</p> : null;
+  }
+  const neden = ayirmaNedeni(r);
+  const ayir = () => {
+    sunuluyorYaz(true);
+    void backend.talepAyir(r.id).then((tamam) => {
+      sunuluyorYaz(false);
+      onayYaz(false);
+      if (tamam) toast(`${r.no} ayrıldı; kaynak talepler kalemleriyle geri döndü.`);
+    });
+  };
+  return (
+    <div className="sa-ekran-birlesik" role="region" aria-label="Birleşik talep">
+      <Simge ad="layers" />
+      <span className="sa-ekran-govde">
+        <b>Birleşik talep {r.no} <Rozet ton={durumTonu(r, todayStr())}>{durumEtiketi(r)}</Rozet></b>
+        <small>Kaynak talepler: {kaynaklar.map((k) => k.no).join(', ')}</small>
+        {neden !== null && yazar && <small id="sa-ayir-neden">{neden}</small>}
+      </span>
+      {yazar && (
+        <Dugme simge="rotate" disabled={neden !== null} {...(neden !== null ? { title: neden, 'aria-describedby': 'sa-ayir-neden' } : {})} onClick={() => { onayYaz(true); }}>Ayır</Dugme>
+      )}
+      <OnayPenceresi acik={onayAcik} baslik={`${r.no} ayrılsın mı`} onayMetni="Ayır" tehlikeli yukleniyor={sunuluyor} onayla={ayir} vazgec={() => { onayYaz(false); }}>
+        <p>Bütün kaynak talepler ({kaynaklar.map((k) => k.no).join(', ')}) kalemleriyle geri döner; {r.no} iptal edilir.</p>
+      </OnayPenceresi>
+    </div>
+  );
+}
+
 export function TalepAyrinti() {
   // 3442-2: talebin çizimi her adımda görünür; yazan ekler. Kanca erken dönüşten önce.
   const yazar = (useOturum().data?.islemler ?? []).includes('satin-alma.yaz');
@@ -128,6 +164,7 @@ export function TalepAyrinti() {
         {...(bant ? {} : { eylemler, ...(ana ? { birincil: { etiket: ana[1], yap: () => { calistir(ana); } } } : {}) })}
       />
       <Bilgiler r={r} />
+      <BirlesikSerit r={r} yazar={yazar} />
       {sec !== 'items' && <MalzemeSeridi r={r} />}
       {bant && (
         <div className={`sa-ekran-simdi${n.cls ? ` sa-ekran-simdi-${n.cls}` : ''}`} role="status">
