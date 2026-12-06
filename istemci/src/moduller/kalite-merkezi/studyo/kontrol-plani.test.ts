@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, hataOzeti, kontrolTaslagiHatali, prosesHatalari,
-  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, balonSiddetleri, siddetUyarisi, type PlanSatiri,
+  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, balonSiddetleri, siddetUyarisi, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, type PlanSatiri,
 } from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
@@ -257,5 +257,40 @@ describe('4207-7c: sınıf ile PFMEA şiddeti tutarlılığı (kaynaksız taslak
     expect(siddetUyarisi('SC', 4)).toEqual({ tam: 'PFMEA şiddeti 4: SC için 5-8 beklenir', kisa: 'Şiddet 4 · 5-8 beklenir' });
     expect([siddetUyarisi('CC', 9), siddetUyarisi('KK', 10), siddetUyarisi('SC', 5), siddetUyarisi('SC', 8), siddetUyarisi(null, 8), siddetUyarisi('IC', 3), siddetUyarisi('CC', undefined)])
       .toEqual([null, null, null, null, null, null, null]);
+  });
+});
+
+describe('4207-7a: Excel\'den panoyla yapıştırma', () => {
+  const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+  const r = () => resim({ balonlar: [balon(1, { ayrinti, siklik: 'Her parça' }), balon(2, { ayrinti })] });
+  it('satır balon numarasıyla eşlenir; yalnız yapıştırılan alanlar yazılır, tepki ayrı tutulur', () => {
+    const t = kontrolTaslagiKur(r());
+    const y = [yapistirilanBalon({ no: '2', tanim: 'ORN- delik', alt: '9,95', tepki: 'ORN- ayır' }, 0), yapistirilanBalon({ no: '1', nominal: 'Ø11' }, 1)];
+    expect(yapistirmaHatalari(y, t).size).toBe(0);
+    const u = yapistirmayiUygula(t, y);
+    expect([u.balonlar[2]?.tanim, u.balonlar[2]?.alt, u.balonlar[2]?.nominal, u.tepkiler[2]]).toEqual(['ORN- delik', '9,95', 'Ø20', 'ORN- ayır']);
+    expect([u.balonlar[1]?.nominal, u.balonlar[1]?.siklik, u.tepkiler[1]]).toEqual(['Ø11', 'Her parça', t.tepkiler[1]]);
+  });
+  it('hatalı satırlar: numarasız, tam sayı değil, resimde yok, iki kez, alan hatası yalnız yapıştırılan alanda; geçerli satır etkilenmez', () => {
+    const t = { ...kontrolTaslagiKur(r()), balonlar: { ...kontrolTaslagiKur(r()).balonlar } };
+    const t2 = { ...t, balonlar: { ...t.balonlar, 1: { ...t.balonlar[1]!, ust: 'x' } } };
+    const y = [
+      yapistirilanBalon({ no: '', nominal: 'Ø5' }, 0), yapistirilanBalon({ no: '1a' }, 1), yapistirilanBalon({ no: '9', nominal: 'Ø9' }, 2),
+      yapistirilanBalon({ no: '2', alt: '10.2', ust: '10.1' }, 3), yapistirilanBalon({ no: '1', tanim: 'ORN' }, 4), yapistirilanBalon({ no: '1', tepki: 'x'.repeat(301) }, 5),
+    ];
+    const h = yapistirmaHatalari(y, t2);
+    expect(Object.fromEntries(h)).toEqual({
+      0: { no: 'Balon numarası yok.' }, 1: { no: 'Balon numarası tam sayı olmalı: 1a' }, 2: { no: 'Resimde 9 numaralı balon yok.' },
+      3: { ust: 'Üst sınır alttan küçük.' }, 4: { no: 'Balon 1 iki kez yapıştırıldı.' }, 5: { no: 'Balon 1 iki kez yapıştırıldı.' },
+    });
+    // Taslaktaki eski hata (balon 1 üst 'x') yapıştırılmayan alanda olduğu için yapıştırma satırını hatalı yapmaz.
+    expect(yapistirmaHatalari([yapistirilanBalon({ no: '1', tanim: 'ORN' }, 0)], t2).size).toBe(0);
+    expect(yapistirmaHatalari([yapistirilanBalon({ no: '2', tepki: 'x'.repeat(301) }, 0)], t2).get('0')).toEqual({ tepki: 'En çok 300 karakter.' });
+  });
+});
+
+describe('4207-7a boş hücre', () => {
+  it('yapıştırılan boş hücre alanı değiştirmez (başlıksız satırda olmayan sütunlar boş gelir)', () => {
+    expect(yapistirilanBalon({ no: '2', tanim: '', alt: '5', nominal: '  ' }, 0).alanlar).toEqual({ alt: '5' });
   });
 });
