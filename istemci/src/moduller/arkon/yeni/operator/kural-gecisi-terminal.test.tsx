@@ -103,7 +103,7 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
   // Ret -> pencere -> onay: CORE'un "Sorarak geç" reddi pencereyi açar; onay gövdesi reddedilen kaydın kimliği, engellerin kuralları ve
   // kırpılmış gerekçedir. Vazgeç'te işin başlatılmadığı söylenir.
   const RET_METNI = 'Üretim Hazırlık bu işi ORN-TEZGAH-5 için verdi; iş yalnız orada başlar ve sürer.';
-  async function retliBaslat(onayCevabi: () => Response): Promise<{ onaylar: unknown[]; cid: () => string }> {
+  async function retliBaslat(onayCevabi: () => Response, kartla = false): Promise<{ onaylar: unknown[]; cid: () => string }> {
     const onaylar: unknown[] = [];
     let cid = '';
     kur({ 'uretim-emirleri.terminal-kartsiz-baslatma': 'sor' }, (a, istek) => {
@@ -127,8 +127,13 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     await waitFor(() => { expect(baslat.disabled).toBe(false); }, { timeout: 10000 });
     fireEvent.click(baslat);
     const k = await screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 });
-    fireEvent.change(within(k).getByLabelText(/Kartsız başlatma gerekçesi/), { target: { value: 'ORN kart basılamadı' } });
-    fireEvent.click(await within(k).findByRole('button', { name: /Kartsız başlat/ }));
+    if (kartla) {
+      fireEvent.change(within(k).getByPlaceholderText(/RP 120/), { target: { value: 'RP:5' } });
+      fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
+    } else {
+      fireEvent.change(within(k).getByLabelText(/Kartsız başlatma gerekçesi/), { target: { value: 'ORN kart basılamadı' } });
+      fireEvent.click(await within(k).findByRole('button', { name: /Kartsız başlat/ }));
+    }
     return { onaylar, cid: () => cid };
   }
 
@@ -142,8 +147,8 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     await waitFor(() => { expect(screen.queryByRole('dialog', { name: /Bu iş şu kurallara takıldı/ })).toBeNull(); }, { timeout: 10000 });
   }, 40000);
 
-  it('Vazgeç onay göndermez, işin başlatılmadığını söyler', async () => {
-    const { onaylar } = await retliBaslat(() => new Response(JSON.stringify({ tamam: true }), { status: 200 }));
+  it.each([['kartsız', false], ['kartla', true]])('Vazgeç onay göndermez, işin başlatılmadığını söyler; iş Sırada kalır (%s başlatma)', async (_ad, kartla) => {
+    const { onaylar } = await retliBaslat(() => new Response(JSON.stringify({ tamam: true }), { status: 200 }), kartla);
     const p = await screen.findByRole('dialog', { name: /Bu iş şu kurallara takıldı/ }, { timeout: 15000 });
     fireEvent.click(within(p).getByRole('button', { name: /Vazgeç/ }));
     expect(await screen.findByText(/İşiniz başlatılmadı/, undefined, { timeout: 10000 })).toBeTruthy();
@@ -152,6 +157,7 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     const durum = within(screen.getByRole('group', { name: 'İş durumu' }));
     expect(await durum.findByRole('button', { name: /Başlat/ }, { timeout: 10000 })).toBeTruthy();
     expect(document.body.textContent).toMatch(/Sırada/);
+    await new Promise((r) => setTimeout(r, 2500));
     expect(document.body.textContent).not.toMatch(/Çalışıyor|Üretim başladı/);
   }, 40000);
 });
