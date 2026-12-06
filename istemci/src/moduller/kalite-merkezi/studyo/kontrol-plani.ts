@@ -293,3 +293,84 @@ export function hataOzeti(t: KontrolTaslagi): string | null {
 }
 export const kontrolTaslagiHatali = (t: KontrolTaslagi): boolean => balonTaslagiHatali(t)
   || t.proses.some((p) => Object.keys(prosesHatalari(p)).length > 0) || Object.values(t.tepkiler).some((x) => x.trim().length > 300);
+
+// 4207 dilim 6b (kullanıcı kararı 06.12 13:10Z, Soru Merkezi 2 kartı "c Taslak tabloyla yazılsın"): sınıfa göre kontrol sıklığı önerisi.
+// KAYNAKSIZ TASLAK: değerler bir kalite rehberinden alınmadı; kullanıcının Excel rehberi gelince bu tablo değişir. Öneri kendiliğinden
+// yazılmaz: kullanıcı düğmeyle taslağa alır, yalnız sıklığı boş ve sınıfı tablodaki balona.
+export const SINIF_SIKLIK_ONERISI: Readonly<Record<string, string>> = {
+  CC: 'Her parça', KK: 'Her parça', SC: 'İlk parça + her 10', IC: 'İlk parça + her 25',
+};
+export function siklikOnerileri(t: KontrolTaslagi, siniflar: ReadonlyMap<number, string | null>): Map<number, string> {
+  const sonuc = new Map<number, string>();
+  for (const [no, b] of Object.entries(t.balonlar)) {
+    const oneri = SINIF_SIKLIK_ONERISI[siniflar.get(Number(no)) ?? ''];
+    if (oneri !== undefined && b.siklik.trim() === '') sonuc.set(Number(no), oneri);
+  }
+  return sonuc;
+}
+
+// 4250 / 4207-7c: sınıf ile PFMEA şiddeti tutarlılığı. Balona bağlı zincirlerin en yüksek şiddetine bakılır; şiddet yoksa uyarı yok.
+// KAYNAKSIZ TASLAK (6b kararı gibi): eşikler bir rehberden alınmadı; kullanıcının Excel kritiklik rehberi gelince değişir. Uyarı kaydı durdurmaz.
+export const SIDDET_ESIKLERI = { emniyet: 9, onemli: 5 } as const;
+export function balonSiddetleri(pfmea: KmPfmeaKaynagi | null): Map<number, number> {
+  const sonuc = new Map<number, number>();
+  for (const z of pfmea?.zincirler ?? []) {
+    if (z.balonNo === null || z.siddet === null) continue;
+    sonuc.set(z.balonNo, Math.max(sonuc.get(z.balonNo) ?? 0, z.siddet));
+  }
+  return sonuc;
+}
+export interface SiddetUyarisiMetni { tam: string; kisa: string }
+export function siddetUyarisi(sinif: string | null, siddet: number | undefined): SiddetUyarisiMetni | null {
+  if (siddet === undefined) return null;
+  const s = `PFMEA şiddeti ${String(siddet)}`;
+  const k = `Şiddet ${String(siddet)}`;
+  const emniyet = sinif === 'CC' || sinif === 'KK';
+  if (siddet >= SIDDET_ESIKLERI.emniyet && !emniyet) return { tam: `${s}: CC ya da KK beklenir`, kisa: `${k} · CC/KK beklenir` };
+  if (emniyet && siddet < SIDDET_ESIKLERI.emniyet) return { tam: `${s}: ${sinif ?? ''} için 9-10 beklenir`, kisa: `${k} · 9-10 beklenir` };
+  if (sinif === 'SC' && siddet < SIDDET_ESIKLERI.onemli) return { tam: `${s}: SC için 5-8 beklenir`, kisa: `${k} · 5-8 beklenir` };
+  return null;
+}
+
+// 4250 / 4207-7a: Excel'den panoyla yapıştırma. Satır balon numarasıyla resimdeki balona eşlenir; yalnız yapıştırılan sütunlar yazılır,
+// öteki alanlar taslakta kalır. Balonu olmayan, resimde bulunmayan ya da iki kez gelen satır hatalıdır ve eklenmez.
+export type YapistirmaAlani = BalonAlani | 'tepki';
+export interface YapistirilanBalon { k: string; no: number | null; noMetni: string; alanlar: Partial<Record<YapistirmaAlani, string>> }
+export function yapistirilanBalon(r: Record<string, string>, sira: number): YapistirilanBalon {
+  const noMetni = (r['no'] ?? '').trim();
+  const no = /^\d{1,6}$/.test(noMetni) ? Number(noMetni) : null;
+  const alanlar: Partial<Record<YapistirmaAlani, string>> = {};
+  // Boş hücre alanı değiştirmez: başlıksız yapıştırmada satırda olmayan sütunlar da boş gelir; silmek hücreden ya da toplu yazmadan yapılır.
+  for (const [a, v] of Object.entries(r)) if (a !== 'no' && v.trim() !== '') alanlar[a as YapistirmaAlani] = v;
+  return { k: String(sira), no, noMetni, alanlar };
+}
+export function yapistirmaHatalari(satirlar: readonly YapistirilanBalon[], t: KontrolTaslagi): Map<string, Partial<Record<string, string>>> {
+  const sonuc = new Map<string, Partial<Record<string, string>>>();
+  const sayi = new Map<number, number>();
+  for (const s of satirlar) if (s.no !== null) sayi.set(s.no, (sayi.get(s.no) ?? 0) + 1);
+  for (const s of satirlar) {
+    const b = s.no === null ? undefined : t.balonlar[s.no];
+    if (s.no === null) { sonuc.set(s.k, { no: s.noMetni === '' ? 'Balon numarası yok.' : `Balon numarası tam sayı olmalı: ${s.noMetni}` }); continue; }
+    if (b === undefined) { sonuc.set(s.k, { no: `Resimde ${String(s.no)} numaralı balon yok.` }); continue; }
+    if ((sayi.get(s.no) ?? 0) > 1) { sonuc.set(s.k, { no: `Balon ${String(s.no)} iki kez yapıştırıldı.` }); continue; }
+    const { tepki, ...alanlar } = s.alanlar;
+    const h: Partial<Record<string, string>> = {};
+    const bh = balonHatalari({ ...b, ...alanlar });
+    for (const a of Object.keys(alanlar) as BalonAlani[]) if (bh[a] !== undefined) h[a] = bh[a];
+    if (tepki !== undefined && tepki.trim().length > 300) h['tepki'] = 'En çok 300 karakter.';
+    if (Object.keys(h).length > 0) sonuc.set(s.k, h);
+  }
+  return sonuc;
+}
+export function yapistirmayiUygula(t: KontrolTaslagi, satirlar: readonly YapistirilanBalon[]): KontrolTaslagi {
+  const balonlar = { ...t.balonlar };
+  const tepkiler = { ...t.tepkiler };
+  for (const s of satirlar) {
+    const b = s.no === null ? undefined : balonlar[s.no];
+    if (s.no === null || b === undefined) continue;
+    const { tepki, ...alanlar } = s.alanlar;
+    balonlar[s.no] = { ...b, ...alanlar };
+    if (tepki !== undefined) tepkiler[s.no] = tepki;
+  }
+  return { ...t, balonlar, tepkiler };
+}

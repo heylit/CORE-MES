@@ -44,6 +44,7 @@ export const ILETILER = {
   kendiPin: 'Kendinize PIN veremezsiniz; başka bir yetkili vermeli.',
   kendiRol: 'Kendinize rol atayamazsınız; başka bir yetkili atamalı.',
   bayrakliPin: 'Tüm yetkileri veren role sahip kişi parolayla girer; PIN verilmez.',
+  bayrakliParola: 'Tüm yetkileri veren rol parolayla girer; ilk parolayı yazın.',
   bayrakliKendiPin: 'Hesabınız parolayla girer; PIN kullanılmaz.',
   pinYok: 'Hesabınızda PIN yok; ilk PIN yöneticinizden gelir.',
   ayniPin: 'Yeni PIN eskisiyle aynı olamaz.',
@@ -132,6 +133,13 @@ export function pinHatasi(pin: string): string | null {
 // Bayraklı kişi her zaman parolayla girer (ADR 0012); ötekiler PIN verildiyse yalnız PIN'le, verilmediyse parolayla.
 export function girisYontemi(girdi: { bayrakli: boolean; pinVar: boolean }): 'parola' | 'pin' {
   return !girdi.bayrakli && girdi.pinVar ? 'pin' : 'parola';
+}
+
+// 4245 a: Kişiler'den açılan hesap, parola verilmezse geçici PIN'le açılır (İK yolu 1925 a ile aynı); bayraklı rol PIN'le
+// giremediği için (ADR 0012) parolası açanın yazdığıdır. Parola verilen bayraksız hesap eski parolalı yoldur (örnek veri, yük testi).
+export function hesapGirisYolu(girdi: { rolBayrakli: boolean; parolaVar: boolean }): 'parola' | 'gecici-pin' | 'parola-gerekli' {
+  if (girdi.parolaVar) return 'parola';
+  return girdi.rolBayrakli ? 'parola-gerekli' : 'gecici-pin';
 }
 
 // Geçici PIN'i veren kişi onunla giremez (kişi ilk girişte kendi PIN'ini belirler); kendine verirse bu ayrım kalmaz.

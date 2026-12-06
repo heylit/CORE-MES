@@ -41,14 +41,14 @@ const sira = (kok: HTMLElement): string[] => [...kok.querySelectorAll<HTMLElemen
 const kayitli = (): { sutunlar: string[] | null; en: number | null } | null => { const h = localStorage.getItem(AYAR_ANAHTARI); return h === null ? null : JSON.parse(h) as { sutunlar: string[] | null; en: number | null }; };
 
 describe('Kokpit sol tablo (3533)', () => {
-  it('Emirler gözünde sol bölme sütunludur: başlıklar, emir hücresi açma düğmesi, fark rozeti ve tamamlanma dairesi', () => {
+  it('Emirler gözünde sol bölme sütunludur: varsayılan dar tablo (4233 D1) Emir, Fark, İlerleme; emir hücresi açma düğmesi, fark rozeti ve tamamlanma dairesi', () => {
     const bolum = ac();
     expect(within(bolum).getByRole('table', { name: 'Emirler' })).toBeTruthy();
-    expect(basliklar(bolum)).toEqual(['Emir', 'Ürün', 'Adet', 'Termin', 'Plan bitiş', 'Fark', 'İlerleme']);
+    expect(basliklar(bolum)).toEqual(['Emir', 'Fark', 'İlerleme']);
     const ilk = bolum.querySelector<HTMLButtonElement>('button[data-agac]')!;
     expect(ilk.getAttribute('aria-label')).toMatch(/adımlarını aç$/);
     const satir = ilk.closest<HTMLElement>('[role="row"]')!;
-    expect(satir.querySelectorAll('[role="cell"]').length).toBe(7);
+    expect(satir.querySelectorAll('[role="cell"]').length).toBe(3);
     expect(bolum.querySelector('.tc-pyq-fark[data-ton]')).not.toBeNull();
     const halka = bolum.querySelector('.tc-pyq-tablo-satir svg.tc-pyq-halka');
     expect(halka?.getAttribute('aria-label')).toMatch(/^\d+\/\d+ adım bitti$/);
@@ -95,16 +95,17 @@ describe('Kokpit sol tablo (3533)', () => {
     fireEvent.click(dugme);
     const menu = within(bolum).getByRole('group', { name: 'Sütunlar' });
     expect((within(menu).getByRole('checkbox', { name: /Emir/ }) as HTMLInputElement).disabled).toBe(true);
-    fireEvent.click(within(menu).getByRole('checkbox', { name: /Ürün/ }));
-    fireEvent.click(within(menu).getByRole('checkbox', { name: /Adet/ }));
-    expect(basliklar(bolum)).toEqual(['Emir', 'Termin', 'Plan bitiş', 'Fark', 'İlerleme']);
-    expect(kayitli()).toEqual({ sutunlar: ['emir', 'termin', 'bitis', 'fark', 'ilerleme'], en: null });
+    fireEvent.click(within(menu).getByRole('checkbox', { name: /Termin/ }));
+    fireEvent.click(within(menu).getByRole('checkbox', { name: /Plan bitiş/ }));
+    fireEvent.click(within(menu).getByRole('checkbox', { name: /Fark/ }));
+    expect(basliklar(bolum)).toEqual(['Emir', 'Termin', 'Plan bitiş', 'İlerleme']);
+    expect(kayitli()).toEqual({ sutunlar: ['emir', 'termin', 'bitis', 'ilerleme'], en: null });
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(within(bolum).queryByRole('group', { name: 'Sütunlar' })).toBeNull();
     expect(document.activeElement).toBe(dugme);
     fireEvent.click(dugme);
     fireEvent.click(within(bolum).getByRole('button', { name: /varsayılana döndür/ }));
-    expect(basliklar(bolum)).toHaveLength(7);
+    expect(basliklar(bolum)).toEqual(['Emir', 'Fark', 'İlerleme']);
     expect(localStorage.getItem(AYAR_ANAHTARI)).toBeNull();
   });
 
@@ -128,7 +129,8 @@ describe('Kokpit sol tablo (3533)', () => {
     expect(tahta.style.getPropertyValue('--bas-en')).toMatch(/^min\(\d+px, 65cqw\)$/);
   });
 
-  it('açık emrin adımları aynı tabloda: sütun başlığı ve Adım, Tezgâh, Başlangıç, Süre, Durum hücreleri', () => {
+  it('açık emrin adımları aynı tabloda: sütun başlığı ve Adım, Tezgâh, Başlangıç, Süre, Durum hücreleri (bütün sütunlar açıkken)', () => {
+    localStorage.setItem(AYAR_ANAHTARI, JSON.stringify({ sutunlar: ['emir', 'urun', 'adet', 'termin', 'bitis', 'fark', 'ilerleme'], en: null }));
     const bolum = ac();
     const ac1 = [...bolum.querySelectorAll<HTMLButtonElement>('button[data-agac]')].find((b) => b.closest('[data-satir]')!.querySelectorAll('[data-is]').length > 0)!;
     const id = ac1.getAttribute('data-agac')!;
@@ -150,18 +152,20 @@ describe('Kokpit sol tablo (3533)', () => {
     expect(satir.hasAttribute('data-secili')).toBe(false);
   });
 
-  it('Tezgâhlar gözü aynı tablo dilidir: Tezgâh, Ad, Yük, Şu an; Sıralama ve Sütunlar yoktur (V7)', () => {
+  it('Tezgâhlar gözü aynı tablo dilidir: Tezgâh ve Yük (4233 D1; ad ve şu an kodun ipucunda, durum noktası kodun önünde); Sıralama ve Sütunlar yoktur (V7)', () => {
     ac();
     fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Tezgâhlar' }));
     const bolum = screen.getByRole('region', { name: 'Tezgâhlar' });
     expect(within(bolum).getByRole('table', { name: 'Tezgâhlar' })).toBeTruthy();
-    expect(basliklar(bolum)).toEqual(['Tezgâh', 'Ad', 'Yük', 'Şu an']);
+    expect(basliklar(bolum)).toEqual(['Tezgâh', 'Yük']);
     expect(within(bolum).queryByRole('combobox', { name: 'Sıralama' })).toBeNull();
     expect(within(bolum).queryByRole('button', { name: /Sütunlar/ })).toBeNull();
     const satir = bolum.querySelector<HTMLElement>('.tc-pyq-tablo-satir[role="row"]:not(:has([role="columnheader"]))')!;
     const hucre = [...satir.querySelectorAll('[role="cell"]')].map((x) => x.textContent ?? '');
-    expect(hucre).toHaveLength(4);
-    expect(hucre[3]).toMatch(/Çalışıyor|Duruş|Boşta|Dış atölye/);
+    expect(hucre).toHaveLength(2);
+    expect(hucre[0]).toMatch(/Çalışıyor|Duruş|Boşta|Dış atölye/);
+    const kod = satir.querySelector<HTMLElement>('[role="cell"] b[title], [role="cell"] button[title]')!;
+    expect(kod.getAttribute('title')).toMatch(/ · (Çalışıyor|Duruş|Boşta|Dış atölye)/);
   });
 
   it('telefon kartı: emir no, fark rozeti ve küçük tamamlanma dairesi, altta ürün, adet ve termin', () => {

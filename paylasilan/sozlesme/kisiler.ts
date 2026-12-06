@@ -110,16 +110,20 @@ export const kisiTopluKaydetCevabi = z.object({ eklenen: z.number().int().min(0)
 export const hesapGovdesi = z.object({
   ...beklenenSurum,
   kullaniciAdi: z.string().max(80),
-  parola: gizli(z.string().max(200)),
+  // Yalnız tüm yetkileri veren rolde (parolayla girer, ADR 0012); öteki rollerde verilmez, geçici PIN sunucuda üretilir.
+  parola: gizli(z.string().max(200)).optional(),
   rolId: KIMLIK,
 });
+// geciciPin: sunucunun ürettiği geçici PIN, yalnız bu cevapta bir kez; parolalı hesapta null.
+export const hesapAcCevabi = kisiSemasi.extend({ geciciPin: z.string().nullable() });
 
 // Sınırlı hesap aç ya da uzat: bitiş en çok 90 gün sonrası (2158-5 a), sorumlu aktif iç hesap.
 export const sinirliHesapGovdesi = z.object({ ...beklenenSurum, bitis: tarihSemasi, sorumluId: KIMLIK });
 
 export const parolaGovdesi = z.object({ ...beklenenSurum, yeniParola: gizli(z.string().max(200)) });
-// Verilen PIN geçicidir: kişi ilk girişte kendi PIN'ini belirler.
-export const pinVerGovdesi = z.object({ ...beklenenSurum, pin: gizli(z.string().max(20)) });
+// Geçici PIN sunucuda üretilir (4245 a) ve yalnız bu cevapla bir kez döner; kişi ilk girişte kendi PIN'ini belirler.
+export const pinVerGovdesi = z.object({ ...beklenenSurum }).strict();
+export const pinVerCevabi = z.object({ pin: z.string() });
 export const tamamCevabi = z.object({ tamam: z.literal(true) });
 
 export type RolOzeti = z.output<typeof rolSemasi>;
@@ -140,6 +144,8 @@ export type SurumGovdesi = z.input<typeof surumGovdesi>;
 export type HesapGovdesi = z.input<typeof hesapGovdesi>;
 export type ParolaGovdesi = z.input<typeof parolaGovdesi>;
 export type PinVerGovdesi = z.input<typeof pinVerGovdesi>;
+export type PinVerCevabi = z.output<typeof pinVerCevabi>;
+export type HesapAcCevabi = z.output<typeof hesapAcCevabi>;
 export type SinirliHesapGovdesi = z.input<typeof sinirliHesapGovdesi>;
 export type KisiTopluSatiri = z.input<typeof kisiTopluSatiri>;
 export type KisiTopluKaydetGirdisi = z.output<typeof kisiTopluKaydetGovdesi>;

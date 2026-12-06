@@ -62,7 +62,19 @@ const ICERIK: Record<number, PpapIcerik> = {
   6: { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: null, zincirler: [
     { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- aşınma', onleme: null, tespit: 'ORN- ilk parça', oncelik: 'yuksek' },
   ] } },
-  16: { tur: 'aparat', aletler: [{ alet: 'ORN- kumpas', balonlar: [2, 3] }], aletsiz: [1], balonSayisi: 3, baglama: null },
+  10: { tur: 'malzeme', numuneSayisi: 2, emirSayisi: 1, partisizSarf: 1, satirlar: [
+    { emirNo: 'UE-000009', malzemeKodu: 'ORN-HM-1', malzemeAdi: 'ORN- çubuk', lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', sertifikaNo: 'ORN-S-1', miktar: '3.000', birim: 'kg' },
+    { emirNo: 'UE-000009', malzemeKodu: null, malzemeAdi: null, lotNo: 'LT-2', tedarikciPartiNo: 'ORN-T-2', dokumNo: null, sertifikaNo: null, miktar: '1.250', birim: null },
+  ] },
+  16: { tur: 'aparat', aletler: [
+    { alet: 'ORN- kumpas', balonlar: [2, 3], kalibrasyon: { eslesme: 'tur', toplam: 3, gecerli: 2 } },
+    { alet: 'ORN-M-7', balonlar: [4], kalibrasyon: { eslesme: 'alet', no: 'ORN-M-7', durum: 'gecmis', vade: '2026-11-30' } },
+    { alet: 'ORN- mastar', balonlar: [5], kalibrasyon: { eslesme: 'yok' } },
+  ], aletsiz: [1], balonSayisi: 5, baglama: null },
+  // 4206 D2c: ek öğesi 3'te bir kanıt dosyası.
+  3: { tur: 'ek', kapali: false, ekler: [
+    { ozet: 'a'.repeat(64), ad: 'ORN- musteri onayi.pdf', boyut: 2048, tur: 'pdf', ekleyenAd: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' },
+  ] },
   14: { tur: 'numune', numuneler: [
     { id: 31, emirNo: 'ORN-UE-0042', opNo: 10, neden: 'İlk parça', balonSayisi: 3, parcaSayisi: 5, karar: 'onay', istendi: '2026-11-27T08:00:00.000Z' },
     { id: 32, emirNo: null, opNo: 20, neden: 'Periyodik', balonSayisi: 1, parcaSayisi: null, karar: null, istendi: '2026-11-26T08:00:00.000Z' },
@@ -73,6 +85,8 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const icerikIstekleri: number[] = [];
   const s = kmAc(gorunum, k, {}, { uc: (yontem, yol, govde) => {
+    // 4206 D2c: ek içeriği ortak dosya şeridiyle gider; içerik sunucuda var sayılır (eksik yok).
+    if (yol === '/dosyalar/eksikler') { yazmalar.push({ yol, govde }); return json({ eksikler: [] }); }
     if (!yol.startsWith('/kalite-merkezi/ppap')) return null;
     const icerik = /^\/kalite-merkezi\/ppap\/7\/ogeler\/(\d+)\/icerik$/.exec(yol);
     if (yontem === 'GET' && icerik) { icerikIstekleri.push(Number(icerik[1])); return json({ icerik: ICERIK[Number(icerik[1])] ?? { tur: 'yok' } }); }
@@ -80,6 +94,7 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
     yazmalar.push({ yol, govde });
     const secim = /^\/kalite-merkezi\/ppap\/7\/ogeler\/(\d+)\/secim$/.exec(yol);
     if (secim) return json({ icerik: ICERIK[Number(secim[1])] });
+    if (/\/ogeler\/\d+\/ekler/.test(yol)) return json({ icerik: ICERIK[3] });
     return json(dosya);
   } });
   return { ...s, yazmalar, icerikIstekleri };
@@ -184,8 +199,8 @@ describe('PPAP dosyaları', () => {
     expect(satir(numune)).toEqual([
       ['ORN-UE-0042', '10', 'İlk parça', '3', '5', 'Onaylandı', '27.11.2026'], ['—', '20', 'Periyodik', '1', '—', 'Kararsız', '26.11.2026'],
     ]);
-    fireEvent.click(within(nav).getByText('ORN- öğe 3'));
-    await screen.findByRole('heading', { name: '3. ORN- öğe 3' });
+    fireEvent.click(within(nav).getByText('ORN- öğe 2'));
+    await screen.findByRole('heading', { name: '2. ORN- öğe 2' });
     expect(screen.queryByRole('region', { name: 'Öğenin verisi' })).toBeNull();
     expect(icerikIstekleri).toEqual([1, 8, 14]);
   });
@@ -204,10 +219,38 @@ describe('PPAP dosyaları', () => {
     expect(satir(pfmea)).toEqual([['Z1', '10', '1', 'ORN- çap büyük', '8', 'ORN- aşınma', '—', 'ORN- ilk parça', 'Yüksek']]);
     fireEvent.click(within(nav).getByText('ORN- öğe 16'));
     const alet = await screen.findByRole('table', { name: 'Ölçü aletleri' });
-    expect(satir(alet)).toEqual([['ORN- kumpas', '2', '2, 3']]);
+    // 4206 D2b: Kalibrasyon karşılığı: türde kaç alet geçerli; tek alette durum, no ve vade; eşleşmeyen "Kayıtlı alet değil".
+    expect(satir(alet)).toEqual([
+      ['ORN- kumpas', '2', '2, 3', '2/3 alet geçerli'], ['ORN-M-7', '1', '4', 'Kalibrasyonu geçmişORN-M-7vade 30.11.2026'], ['ORN- mastar', '1', '5', 'Kayıtlı alet değil'],
+    ]);
     expect(screen.getByText('Aleti yazılmamış: 1 balon (no 1)')).toBeTruthy();
     expect(screen.getByText('Proses bağlama bilgisi yok.')).toBeTruthy();
     expect(icerikIstekleri).toEqual([1, 5, 6, 16]);
+  });
+
+  test("4206 D2b-2a öğe 10: numunelerin emirlerine sarf edilen partiler tablo; kaynak notu ve partisiz sayısı; numune yoksa öğe 9'a yönlendirir", async () => {
+    ac(OKUYAN);
+    const nav = await klasoruAc();
+    fireEvent.click(within(nav).getByText('ORN- öğe 10'));
+    const t = await screen.findByRole('table', { name: 'Malzeme partileri' });
+    const satir = (x: HTMLElement) => within(x).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
+    expect(satir(t)).toEqual([
+      ['UE-000009', 'ORN-HM-1 · ORN- çubuk', 'LT-1', '—', 'ORN-D-1', 'ORN-S-1', '3 kg'],
+      ['UE-000009', '—', 'LT-2', 'ORN-T-2', '—', '—', '1,25'],
+    ]);
+    expect(screen.getByText('Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. 2 numune, 1 emir.')).toBeTruthy();
+    expect(screen.getByText('Partisi olmayan sarf: 1 satır (listede yok).')).toBeTruthy();
+    cleanup(); vi.unstubAllGlobals();
+    const eski = ICERIK[10]!;
+    ICERIK[10] = { tur: 'malzeme', numuneSayisi: 0, emirSayisi: 0, partisizSarf: 0, satirlar: [] };
+    try {
+      ac(OKUYAN);
+      fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 10'));
+      expect(await screen.findByText("Pakete girecek numune yok; önce öğe 9'da numune seçin.")).toBeTruthy();
+      expect(screen.queryByRole('table', { name: 'Malzeme partileri' })).toBeNull();
+    } finally {
+      ICERIK[10] = eski;
+    }
   });
 
   test('4206 D2a 16 bağlama özeti yoksa durum etiketi yazılır (ham kod değil)', async () => {
@@ -219,6 +262,11 @@ describe('PPAP dosyaları', () => {
       fireEvent.click(within(nav).getByText('ORN- öğe 16'));
       expect(await screen.findByText('Bilinmiyor (okunamadı)')).toBeTruthy();
       expect(screen.queryByText('bilinmiyor')).toBeNull();
+      cleanup(); vi.unstubAllGlobals();
+      ICERIK[16] = { tur: 'aparat', aletler: [], aletsiz: [1], balonSayisi: 1, baglama: { durum: 'gerekmez', ozet: null } };
+      ac(OKUYAN);
+      fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 16'));
+      expect(await screen.findByText('Aparat gerekmez')).toBeTruthy();
     } finally {
       ICERIK[16] = eski!;
     }
@@ -255,6 +303,69 @@ describe('PPAP dosyaları', () => {
     } finally {
       Object.assign(ICERIK, eski);
     }
+  });
+
+  test('4206 D2c ek öğesi: ekler listelenir; yazan ek ekler (önce dosya şeridi, sonra sürümle bağ) ve kaldırır; okuyan yalnız görür', async () => {
+    const { yazmalar } = ac(MUHENDIS);
+    const nav = await klasoruAc();
+    fireEvent.click(within(nav).getByText('ORN- öğe 3'));
+    const tablo = await screen.findByRole('table', { name: 'Ekler' });
+    expect(within(tablo).getByRole('button', { name: 'ORN- musteri onayi.pdf' })).toBeTruthy();
+    expect(within(tablo).getByText('2 KB')).toBeTruthy();
+    expect(screen.getByText('Ek dosya (durum elle)')).toBeTruthy();
+    fireEvent.click(within(tablo).getByRole('button', { name: 'ORN- musteri onayi.pdf ekini kaldır' }));
+    await waitFor(() => { expect(yazmalar.map((y) => y.yol)).toContain(`/kalite-merkezi/ppap/7/ogeler/3/ekler/${'a'.repeat(64)}/kaldir`); });
+    expect(yazmalar.find((y) => y.yol.endsWith('/kaldir'))?.govde).toEqual({ surum: 4 });
+    const baytlar = new TextEncoder().encode('%PDF-1.4 ORN');
+    const dosya = new File([baytlar], 'ORN- lab.pdf', { type: 'application/pdf' });
+    // jsdom'un File'ında arrayBuffer yok; tarayıcıdaki gibi baytları verir.
+    Object.defineProperty(dosya, 'arrayBuffer', { value: () => Promise.resolve(baytlar.buffer) });
+    fireEvent.change(screen.getByLabelText('Ek dosya seç'), { target: { files: [dosya] } });
+    await waitFor(() => { expect(yazmalar.some((y) => y.yol === '/kalite-merkezi/ppap/7/ogeler/3/ekler')).toBe(true); });
+    const bag = yazmalar.find((y) => y.yol === '/kalite-merkezi/ppap/7/ogeler/3/ekler')!.govde as { ozet: string; ad: string; surum: number };
+    expect([bag.ad, bag.surum, /^[0-9a-f]{64}$/.test(bag.ozet)]).toEqual(['ORN- lab.pdf', 4, true]);
+    expect(yazmalar.findIndex((y) => y.yol === '/dosyalar/eksikler')).toBeLessThan(yazmalar.findIndex((y) => y.yol.endsWith('/ekler')));
+    cleanup(); vi.unstubAllGlobals();
+    ac(OKUYAN);
+    const nav2 = await klasoruAc();
+    fireEvent.click(within(nav2).getByText('ORN- öğe 3'));
+    const t2 = await screen.findByRole('table', { name: 'Ekler' });
+    expect(within(t2).queryByRole('button', { name: /kaldır/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Ek ekle' })).toBeNull();
+  });
+
+  test('4206 D2c kapalı dosyada yazan da ek ekleyemez, kaldıramaz; neden yazılır, indirme kalır', async () => {
+    const eski = ICERIK[3]!;
+    Object.assign(ICERIK, { 3: { ...eski, kapali: true } });
+    try {
+      ac(MUHENDIS);
+      const nav = await klasoruAc();
+      fireEvent.click(within(nav).getByText('ORN- öğe 3'));
+      const tablo = await screen.findByRole('table', { name: 'Ekler' });
+      expect(screen.getByText('Gönderilen ya da kapanan dosyada ek eklenmez, kaldırılmaz.')).toBeTruthy();
+      expect(within(tablo).getByRole('button', { name: 'ORN- musteri onayi.pdf' })).toBeTruthy();
+      expect(within(tablo).queryByRole('button', { name: /kaldır/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ek ekle' })).toBeNull();
+      expect(screen.queryByLabelText('Ek dosya seç')).toBeNull();
+    } finally {
+      Object.assign(ICERIK, { 3: eski });
+    }
+  });
+
+  test('4206 D2c ek öğesinde "gerekmez" gerekçesiz kaydedilmez; gerekçe yazılınca Kaydet açılır; gerekçesiz eski işaret uyarılır', async () => {
+    const d: PpapDosyaCevabi = { ...DOSYA, ogeler: DOSYA.ogeler.map((x) => (x.oge === 13 ? { ...x, elleDurum: 'gerekmez', durum: 'gerekmez' } : x)) };
+    ac(MUHENDIS, d);
+    const nav = await klasoruAc();
+    fireEvent.click(within(nav).getByText('ORN- öğe 13'));
+    expect(await screen.findByText(/Gerekçe yazılmamış/)).toBeTruthy();
+    fireEvent.click(within(nav).getByText('ORN- öğe 4'));
+    await screen.findByRole('heading', { name: '4. ORN- öğe 4' });
+    fireEvent.change(screen.getByLabelText('İşaret'), { target: { value: 'gerekmez' } });
+    expect(screen.getAllByRole('status').some((x) => (x.textContent ?? '').startsWith('"Gerekmez" için gerekçe yazın'))).toBe(true);
+    const kaydet = () => screen.getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+    expect(kaydet().disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText('Açıklama ve kanıt'), { target: { value: 'ORN- müşteri istemiyor' } });
+    expect(kaydet().disabled).toBe(false);
   });
 
   test('4206 D1b 7 yayınlar (pakete girecek, daha yeni yayın uyarısı, Pakete al sürümle yazar); 9 numune seçimi ve seçilenin ölçümleri (uygunsuz işaretli); 11 Cp/Cpk/Ppk ve durum', async () => {

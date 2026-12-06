@@ -19,6 +19,7 @@ import { sahteKopruAc } from './sahte-kopru.ts';
 import { sahteTalepFisiKur } from './sahte-talep-fisi.ts';
 import { baglantiHatasiniTemizle, sonBaglantiHatasi } from './yardimci-baglanti.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
+import { coreSiparisiLogodaMi } from './sorgular.ts';
 import { gidenIzleme, gidenYenidenGonder, malzemeEslemesiYaz, malzemeTuru, satinAlmaTuru, yeniSurecBellegi } from './servis.ts';
 import type {
   LogoyaBekletmeGidecekSiparis, LogoyaGidecekKarsilama, LogoyaGidecekSiparis, LogoyaGuncellemeGidecekSiparis, LogoyaGuncellemeGidecekMalzeme, SatinAlmaKaynagi, SatirBaglari,
@@ -41,6 +42,8 @@ interface SahteKaynak extends SatinAlmaKaynagi {
   iptaller: Map<number, { no: string; logoKayitNo: string } & Durum>;
   talepler: Map<number, GonderilecekTalep & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null }>;
   karsilamalar: Map<number, LogoyaGidecekKarsilama & Durum & { ref: string | null }>;
+  gruplar: Map<number, LogoyaGidecekSiparis & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null }>;
+  grupIptaller: Map<number, { no: string; logoKayitNo: string; kesin: boolean | null } & Durum>;
   reddet: boolean;
 }
 
@@ -59,6 +62,8 @@ function sahteKaynak(): SahteKaynak {
     iptaller: new Map(),
     talepler: new Map(),
     karsilamalar: new Map(),
+    gruplar: new Map(),
+    grupIptaller: new Map(),
     reddet: false,
     async gidecekler(_db: Db, sinir: number) {
       return [...k.siparisler.values()].filter((s) => s.kayitNo === null).slice(0, sinir);
@@ -117,6 +122,28 @@ function sahteKaynak(): SahteKaynak {
       const x = k.karsilamalar.get(id);
       durumYaz(x, sonuc);
       if (x && 'karsilamaRef' in sonuc) x.ref = sonuc.karsilamaRef;
+    },
+    async grupGidecekler(_db: Db, sinir: number) {
+      return [...k.gruplar.values()].filter((g) => g.kayitNo === null).slice(0, sinir);
+    },
+    async grupSonucu(_db: Db, id: number, sonuc: SiparisLogoSonucu) {
+      const g = k.gruplar.get(id);
+      if (!g) throw gecersiz('Grup yok.');
+      if ('hata' in sonuc) { g.hata = sonuc.hata; return; }
+      g.kayitNo = sonuc.kayitNo;
+      g.satirRefleri = sonuc.satirlar;
+      g.hata = null;
+    },
+    // Satın alma kuralı: kuyrukta yalnız 'bekliyor'; kesin ret 'hata' olur (yinelenmez), öteki başarısızlık kuyrukta kalır.
+    async grupIptalGidecekler(_db: Db, sinir: number) {
+      return [...k.grupIptaller.entries()].filter(([, x]) => x.durum === 'bekliyor').slice(0, sinir).map(([id, x]) => ({ id, no: x.no, logoKayitNo: x.logoKayitNo, durum: 'bekliyor' }));
+    },
+    async grupIptalSonucu(_db: Db, id: number, sonuc: Tamam, kesin: boolean) {
+      const x = k.grupIptaller.get(id);
+      if (!x) throw gecersiz('Grup yok.');
+      x.kesin = 'hata' in sonuc ? kesin : null;
+      if ('hata' in sonuc) { if (kesin) { x.durum = 'hata'; x.hata = sonuc.hata; } return; }
+      x.durum = 'gonderildi'; x.hata = null;
     },
   };
   return k;
@@ -245,6 +272,120 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'bos' }, 'gönderilen sipariş kuyruktan çıkar');
     // Fatura okuması siparişi numarasıyla arar: numara Logo'da açılırken yazılır.
     assert.equal((await vt().tek<{ siparis_no: string }>('SELECT siparis_no FROM logo_siparis_no WHERE belge_no = $1', [s.id]))?.siparis_no, s.no);
+  });
+
+  test('4217 D2b: sipariş grubu tek fiş gider (numara grubun numarası, satırlar üyelerin satırları); fiş Logo\'da varsa ikinci açma yok', async () => {
+    // Grup kimliği sipariş kimliğiyle çakışsa da iki ayrı belgedir: bellek anahtarı ve logo_giden satırı türle ayrılır.
+    const tek = siparisEkle();
+    kaynak.siparisler.delete(tek.id);
+    const grup: LogoyaGidecekSiparis = {
+      id: tek.id, no: 'SP-2026-G01', tarih: '2026-10-12', firmaId, paraBirimi: 'TRY', kur: null, iskontoYuzdesi: '0', termin: null, durum: 'bekliyor',
+      satirlar: [
+        { satirId: 70001, stokKodu: 'HM-DEN-00001', hizmet: false, miktar: '3', birim: 'kg', birimFiyat: '10' },
+        { satirId: 70002, stokKodu: 'HM-DEN-00002', hizmet: false, miktar: '1', birim: 'adet', birimFiyat: '7' },
+        { satirId: 70011, stokKodu: 'HM-DEN-00003', hizmet: false, miktar: '4', birim: 'kg', birimFiyat: '2.5' },
+      ],
+    };
+    kaynak.gruplar.set(grup.id, { ...grup, kayitNo: null, satirRefleri: null, hata: null });
+    const bellek = yeniSurecBellegi();
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: grup.id });
+    assert.equal((await giden('siparis-grubu', grup.id))?.niyet, true);
+    assert.equal(await giden('siparis', grup.id), null, 'tek sipariş belgesine iz düşmez');
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: grup.id, sonuc: 'gonderildi' });
+    assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), [
+      'GET /api/PurchaseOrder/find/SP-2026-G01', 'GET /api/Arp/find/C-DENEME-01', 'POST /api/PurchaseOrder/AddRich',
+    ]);
+    assert.deepEqual(kopru.istekler[2]?.govde, {
+      number: 'SP-2026-G01', date: '12.10.2026', arpCode: 'C-DENEME-01', orderStatus: 4,
+      lines: [
+        { type: 0, masterCode: 'HM-DEN-00001', quantity: 3, price: 10, unitCode: 'KG', vatRate: 20 },
+        { type: 0, masterCode: 'HM-DEN-00002', quantity: 1, price: 7, unitCode: 'ADET', vatRate: 20 },
+        { type: 0, masterCode: 'HM-DEN-00003', quantity: 4, price: 2.5, unitCode: 'KG', vatRate: 20 },
+      ],
+    });
+    const logo = kopru.siparisler.get('SP-2026-G01')!;
+    const k = kaynak.gruplar.get(grup.id)!;
+    assert.equal(k.kayitNo, String(logo.ref));
+    assert.deepEqual(k.satirRefleri, grup.satirlar.map((x, i) => ({ satirId: x.satirId, logoSatirRef: String(logo.satirlar[i]) })));
+    const g = await giden('siparis-grubu', grup.id);
+    assert.equal(g?.son_sonuc, 'gonderildi');
+    assert.equal(g?.logo_kayit_no, String(logo.ref));
+    assert.equal(await coreSiparisiLogodaMi(vt(), 'ORN-BASKA-NO', logo.ref), true, 'grubun fişi Logo kaydıyla CORE MES siparişidir (D7 dış düzeltme reddi)');
+    assert.equal(await vt().tek('SELECT 1 FROM logo_siparis_no WHERE belge_no = $1', [grup.id]), null, 'grubun numarası satın almadadır');
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'bos' });
+
+    // Sonuç yazılamadan kalan grup yeniden denenince fiş numarayla bulunur: ikinci AddRich yok.
+    const ikinci: LogoyaGidecekSiparis = { ...grup, id: grup.id + 1000, no: 'SP-2026-G02' };
+    kopru.siparisler.set('SP-2026-G02', { ref: 777, satirlar: [801, 802, 803] });
+    kaynak.gruplar.set(ikinci.id, { ...ikinci, kayitNo: null, satirRefleri: null, hata: null });
+    await tur(ortami(bellek));
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: ikinci.id, sonuc: 'zaten-vardi' });
+    assert.equal(ekleIstekleri(), 1);
+    assert.equal(kaynak.gruplar.get(ikinci.id)?.kayitNo, '777');
+    assert.deepEqual(kaynak.gruplar.get(ikinci.id)?.satirRefleri?.map((x) => x.logoSatirRef), ['801', '802', '803']);
+  });
+
+  test('4217 D2b: aynı kimlikli sipariş belirsiz kalınca grubun gönderimi beklemez (süreç belleğinde ayrı anahtar)', async () => {
+    const s = siparisEkle();
+    kopru.senaryo = 'gec-islenen';
+    kopru.gecikmeMs = 50;
+    const bellek = yeniSurecBellegi();
+    await tur(ortami(bellek, ZAMAN_ASIMI_SURESI_MS));
+    assert.deepEqual(await tur(ortami(bellek, ZAMAN_ASIMI_SURESI_MS)), { tur: 'gonderim', no: s.id, sonuc: 'belirsiz' });
+    await bekle(100);
+    kopru.senaryo = 'basari';
+    const grup: LogoyaGidecekSiparis = { ...s, no: 'SP-2026-G09' };
+    kaynak.gruplar.set(s.id, { ...grup, kayitNo: null, satirRefleri: null, hata: null });
+    simdi += 60_000;
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id }, 'sipariş beklerken grup niyet yazar');
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: s.id, sonuc: 'gonderildi' });
+    assert.equal(kopru.siparisAcilan.get('SP-2026-G09'), 1);
+  });
+
+  test('4217 D2b-2: grubun fişi iptal edilir (önce karşılama, sonra iptal; numara grup no); yineleme zararsız; kesin ret ile belirsiz sonuç ayrılır', async () => {
+    const no = 'SP-2026-G21';
+    kopru.siparisler.set(no, { ref: 921, satirlar: [922, 923] });
+    kaynak.grupIptaller.set(21, { no, logoKayitNo: '921', durum: 'bekliyor', hata: null, kesin: null });
+    const once = kopru.istekler.length;
+    assert.deepEqual(await tur(ortami()), { tur: 'grup-iptal', no: 21, sonuc: 'gonderildi' });
+    assert.deepEqual(kopru.istekler.slice(once).map((i) => `${i.yontem} ${i.yol}`), [
+      'DELETE /api/DemandFiche/peg/byOrder/921', `POST /api/PurchaseOrder/${no}/cancel`,
+    ]);
+    assert.equal(kaynak.grupIptaller.get(21)?.durum, 'gonderildi');
+    assert.equal((await giden('siparis-grubu-iptal', 21))?.son_sonuc, 'gonderildi');
+    assert.equal(await giden('siparis-iptal', 21), null, 'tek siparişin iptal izine düşmez');
+    // Risk R4: aynı fişin ikinci iptali zararsız (yardımcı iptal edilmiş fişte başarı döner; VARSAYIM tek siparişteki gibi).
+    kaynak.grupIptaller.get(21)!.durum = 'bekliyor';
+    assert.deepEqual(await tur(ortami()), { tur: 'grup-iptal', no: 21, sonuc: 'gonderildi' });
+    assert.equal(kopru.iptaller.get(no), 2);
+    // Kesin ret: satın alma 'hata' yazar ve istek kuyruktan çıkar.
+    kopru.siparisler.set('SP-2026-G22', { ref: 931, satirlar: [932] });
+    kopru.senaryo = 'dogrulama';
+    kaynak.grupIptaller.set(22, { no: 'SP-2026-G22', logoKayitNo: '931', durum: 'bekliyor', hata: null, kesin: null });
+    assert.deepEqual(await tur(ortami()), { tur: 'grup-iptal', no: 22, sonuc: 'reddedildi' });
+    assert.equal(kaynak.grupIptaller.get(22)?.kesin, true);
+    assert.equal(kaynak.grupIptaller.get(22)?.durum, 'hata');
+    assert.match(kaynak.grupIptaller.get(22)?.hata ?? '', /İptal: Logo reddetti: Irsaliye bagli/);
+    // Kişi yeniden ayırınca (satın alma 'bekliyor') duran iz kendiliğinden açılır ve gider.
+    kopru.senaryo = 'basari';
+    kaynak.grupIptaller.get(22)!.durum = 'bekliyor';
+    simdi += 60_000;
+    assert.deepEqual(await tur(ortami()), { tur: 'grup-iptal', no: 22, sonuc: 'gonderildi' });
+    kopru.siparisler.set('SP-2026-G23', { ref: 941, satirlar: [942] });
+    // Ulaşılamayan yardımcı (kapalı kapı) kesin ret değildir: istek kuyrukta kalır.
+    kaynak.grupIptaller.set(23, { no: 'SP-2026-G23', logoKayitNo: '941', durum: 'bekliyor', hata: null, kesin: null });
+    const r = await tur({ ...ortami(), kopru: kopruIstemcisiKur({ adres: 'http://127.0.0.1:1', anahtar: kopru.anahtar }, { sureMs: ZAMAN_ASIMI_SURESI_MS }) });
+    assert.equal((r as { tur: string }).tur, 'grup-iptal');
+    assert.ok(!['gonderildi', 'reddedildi'].includes((r as { sonuc: string }).sonuc), JSON.stringify(r));
+    assert.equal(kaynak.grupIptaller.get(23)?.kesin, false);
+    assert.equal(kaynak.grupIptaller.get(23)?.durum, 'bekliyor');
+  });
+
+  test('4217 D2b: grup kaynağı verilmezse (eski kablolama) grup turu atlanır, tek siparişler etkilenmez', async () => {
+    const s = siparisEkle();
+    const { grupGidecekler: _g, grupSonucu: _s, ...eski } = kaynak;
+    const o = { ...ortami(), kaynak: eski as SatinAlmaKaynagi };
+    assert.deepEqual(await tur(o), { tur: 'niyet', no: s.id });
   });
 
   test('LGS-9 kalkan: Logo\'da aynı numaralı sipariş varsa yenisi açılmaz; satırları okunup bağlanır ("zaten-vardi")', async () => {

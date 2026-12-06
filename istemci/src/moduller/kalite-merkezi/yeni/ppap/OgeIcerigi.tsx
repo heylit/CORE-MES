@@ -1,19 +1,24 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { KmKontrolAsamasi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { DosyaHatasi, dosyaYukle, ikiliOku, kaydet } from '../../../../ortak/veri/dosya-aktarimi.ts';
 import { ONCELIK_ADI, asamaAdi } from '../../studyo/kontrol-plani.ts';
 import { SinifRozeti } from '../../studyo/SinifRozeti.tsx';
 import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from '../../studyo/yeterlilik.ts';
-import { YOK, iki, trd } from '../bicim.ts';
-import { grrDegeri, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
-import { usePpapOgeIcerigi, usePpapSecimi } from './veri.ts';
+import { YOK, iki, ondalik, trd } from '../bicim.ts';
+import { boyutMetni, grrDegeri, kalibrasyonOzeti, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
+import { ppapEkYolu, usePpapEki, usePpapOgeIcerigi, usePpapSecimi } from './veri.ts';
 
 // 4206 D1a, D1b: PPAP öğesinin ayrıntısında o adımın gerçek verisi: 1 balon listesi, 7 kontrol planı yayınları (pakete girecek yayın seçilir),
 // 8 MSA, 9 boyutsal sonuçlar (pakete girecek numuneler seçilir), 11 ilk proses çalışmaları (Cpk), 14 numuneler. D2a: 5 proses akışı,
 // 6 PFMEA, 16 ölçü aletleri ve bağlama (Proses'ten bağlı çözücülerle okunur; bağlı değilse söylenir).
-export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 5, 6, 7, 8, 9, 11, 14, 16]);
+// D2c: elle öğelerin (3, 4, 12, 13, 15, 17) kanıt dosyaları eklenir, indirilir, kaldırılır.
+// D2b-2a: 10 malzeme partileri (öğe 9'da seçilen numunelerin emirlerine sarf; Stok'tan salt okuma).
+export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+// Sözleşmedeki PPAP_EK_OGELERI ile aynı (istemci sözleşmeden değer ithal etmez).
+export const EK_OGELERI: ReadonlySet<number> = new Set([3, 4, 12, 13, 15, 17]);
 
 type Balon = Extract<PpapIcerik, { tur: 'resim' }>['balonlar'][number];
 type Msa = Extract<PpapIcerik, { tur: 'msa' }>['calismalar'][number];
@@ -92,6 +97,14 @@ const ALET_SUTUNLARI: Sutun<Alet>[] = [
   { anahtar: 'alet', baslik: 'Ölçü aleti', hucre: (a) => a.alet },
   { anahtar: 'sayi', baslik: 'Balon sayısı', hizala: 'sag', kirilmaz: true, hucre: (a) => String(a.balonlar.length), kartta: true },
   { anahtar: 'balonlar', baslik: 'Balonlar', hucre: (a) => a.balonlar.join(', '), kartta: true },
+  {
+    anahtar: 'kalibrasyon', baslik: 'Kalibrasyon', kartta: true,
+    csv: (a) => { const k = kalibrasyonOzeti(a.kalibrasyon); return k.no === null ? k.metin : `${k.metin} (${k.no}${k.vade === null ? '' : ` · vade ${k.vade}`})`; },
+    hucre: (a) => {
+      const k = kalibrasyonOzeti(a.kalibrasyon);
+      return <span className="km-ppap-kalibrasyon"><Rozet ton={k.ton}>{k.metin}</Rozet>{k.no !== null && <span className="km-st-soluk">{k.no}</span>}{k.vade !== null && <span className="km-st-soluk">vade <span className="km-ppap-vade">{k.vade}</span></span>}</span>;
+    },
+  },
 ];
 
 function AkisIcerigi({ i }: { i: IcerikOf<'akis'> }) {
@@ -120,7 +133,7 @@ function PfmeaIcerigi({ i }: { i: IcerikOf<'pfmea'> }) {
 
 // Bağlama halkasının özeti yoksa ham durum kodu değil okunur etiket yazılır.
 const BAGLAMA_DURUMU: Readonly<Record<string, string>> = {
-  tamam: 'Aparat tanımlı', eksik: 'Aparatı eksik program var', yok: 'NC programı yok', 'kaynak-yok': 'Proseste kayıt yok', bilinmiyor: 'Bilinmiyor (okunamadı)',
+  tamam: 'Aparat tanımlı', eksik: 'Aparatı eksik program var', gerekmez: 'Aparat gerekmez', yok: 'NC programı yok', 'kaynak-yok': 'Proseste kayıt yok', bilinmiyor: 'Bilinmiyor (okunamadı)',
 };
 const baglamaMetni = (b: { durum: string; ozet: string | null }): string => b.ozet ?? BAGLAMA_DURUMU[b.durum] ?? 'Bilinmiyor';
 
@@ -133,6 +146,34 @@ function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
       {i.aletsiz.length > 0 && <p className="km-ppap-not">Aleti yazılmamış: {String(i.aletsiz.length)} balon (no {i.aletsiz.join(', ')})</p>}
       <h4 className="km-ppap-alt-baslik">Bağlama aparatı</h4>
       <p className="km-ppap-not">{i.baglama === null ? 'Proses bağlama bilgisi yok.' : baglamaMetni(i.baglama)}</p>
+    </>
+  );
+}
+
+type MalzemeSatiri = Extract<PpapIcerik, { tur: 'malzeme' }>['satirlar'][number];
+// Sarf veritabanında "3.000" metnidir; Türkçe okurda üç bin okunur. Sayı tr-TR biçimiyle, kartın birimiyle yazılır.
+const sarfMetni = (m: MalzemeSatiri): string => [ondalik(Number(m.miktar)), m.birim].filter((x) => x !== null).join(' ');
+const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
+  { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, mono: true, hucre: (m) => m.emirNo ?? YOK },
+  { anahtar: 'malzeme', baslik: 'Malzeme', kartTamSatir: true, hucre: (m) => [m.malzemeKodu, m.malzemeAdi].filter((x) => x !== null).join(' · ') || YOK },
+  { anahtar: 'lot', baslik: 'Lot', kirilmaz: true, mono: true, kartta: true, hucre: (m) => m.lotNo ?? YOK },
+  { anahtar: 'tedarikci', baslik: 'Tedarikçi parti', kartta: true, hucre: (m) => m.tedarikciPartiNo ?? YOK },
+  { anahtar: 'dokum', baslik: 'Döküm no', kirilmaz: true, kartta: true, hucre: (m) => m.dokumNo ?? YOK },
+  { anahtar: 'sertifika', baslik: 'Sertifika no', kirilmaz: true, kartta: true, hucre: (m) => m.sertifikaNo ?? YOK },
+  { anahtar: 'miktar', baslik: 'Sarf', hizala: 'sag', kirilmaz: true, kartta: true, hucre: sarfMetni },
+];
+
+// Öğe 10 (4206 D2b-2a): kaynak öğe 9'da pakete giren numunelerin emirleridir; ayrı seçim yok.
+function MalzemeIcerigi({ i }: { i: IcerikOf<'malzeme'> }) {
+  if (i.numuneSayisi === 0) return <p className="km-ppap-not">Pakete girecek numune yok; önce öğe 9'da numune seçin.</p>;
+  return (
+    <>
+      <p className="km-ppap-not">Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. {String(i.numuneSayisi)} numune, {String(i.emirSayisi)} emir.</p>
+      <div className="km-ppap-malzeme">
+        <Tablo<MalzemeSatiri> etiket="Malzeme partileri" sutunlar={MALZEME_SUTUNLARI} satirlar={i.satirlar} satirAnahtari={(m) => `${m.emirNo ?? ''}|${m.lotNo ?? ''}|${m.malzemeKodu ?? ''}`}
+          bosMesaj="Numunelerin emirlerine malzeme sarfı yok." />
+      </div>
+      {i.partisizSarf > 0 && <p className="km-ppap-not">Partisi olmayan sarf: {String(i.partisizSarf)} satır (listede yok).</p>}
     </>
   );
 }
@@ -252,6 +293,68 @@ const YETERLILIK_SUTUNLARI: Sutun<YeterlilikSatiri>[] = [
   },
 ];
 
+type Ek = IcerikOf<'ek'>['ekler'][number];
+const EK_MIME: Readonly<Record<string, string>> = { pdf: 'application/pdf', png: 'image/png', jpeg: 'image/jpeg', jpg: 'image/jpeg' };
+
+function EkIcerigi({ i, dosyaId, oge, surum, yazilir }: { i: IcerikOf<'ek'>; dosyaId: number; oge: number; surum: number; yazilir: boolean }) {
+  const m = usePpapEki(dosyaId, oge);
+  const { bildir } = useBildirim();
+  const secici = useRef<HTMLInputElement>(null);
+  const [yukleniyor, yukleniyorYaz] = useState<number | null>(null);
+  const mesgul = m.isPending || yukleniyor !== null;
+  const ekle = async (dosya: File): Promise<void> => {
+    yukleniyorYaz(0);
+    try {
+      const ozet = await dosyaYukle(new Uint8Array(await dosya.arrayBuffer()), (oran) => { yukleniyorYaz(oran); });
+      await m.mutateAsync({ tur: 'ekle', govde: { ozet, ad: dosya.name || 'ek.pdf', surum } });
+      bildir('tamam', `Ek eklendi: ${dosya.name}`);
+    } catch (e) {
+      bildir('hata', e instanceof DosyaHatasi ? e.message : hataIletisi(e, 'Ek eklenemedi.'));
+    } finally {
+      yukleniyorYaz(null);
+    }
+  };
+  const kaldir = async (e: Ek): Promise<void> => {
+    try {
+      await m.mutateAsync({ tur: 'kaldir', ozet: e.ozet, surum });
+      bildir('tamam', `Ek kaldırıldı: ${e.ad}`);
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'Ek kaldırılamadı.'));
+    }
+  };
+  const indir = async (e: Ek): Promise<void> => {
+    try {
+      kaydet(await ikiliOku(ppapEkYolu(dosyaId, oge, e.ozet)), e.ad, EK_MIME[e.tur] ?? 'application/octet-stream');
+    } catch (h) {
+      bildir('hata', hataIletisi(h, 'Ek indirilemedi.'));
+    }
+  };
+  const sutunlar: Sutun<Ek>[] = [
+    { anahtar: 'ad', baslik: 'Dosya', kartTamSatir: true, csv: (e) => e.ad, hucre: (e) => <Dugme simge="download" onClick={() => void indir(e)}>{e.ad}</Dugme> },
+    { anahtar: 'boyut', baslik: 'Boyut', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (e) => boyutMetni(e.boyut) },
+    { anahtar: 'ekleyen', baslik: 'Ekleyen', kartta: true, hucre: (e) => e.ekleyenAd ?? YOK },
+    { anahtar: 'zaman', baslik: 'Tarih', kirilmaz: true, hucre: (e) => trd(e.zaman) },
+    ...(yazilir ? [{
+      anahtar: 'kaldir', baslik: '', csv: false, kirilmaz: true, kartta: true,
+      hucre: (e: Ek) => <Dugme simge="trash" disabled={mesgul} aria-label={`${e.ad} ekini kaldır`} onClick={() => void kaldir(e)}>Kaldır</Dugme>,
+    } satisfies Sutun<Ek>] : []),
+  ];
+  return (
+    <>
+      {i.kapali && <p className="km-ppap-not">Gönderilen ya da kapanan dosyada ek eklenmez, kaldırılmaz.</p>}
+      {yazilir && (
+        <div className="km-ppap-ek-ekle">
+          <input ref={secici} type="file" hidden accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" aria-label="Ek dosya seç"
+            onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void ekle(f); }} />
+          <Dugme simge="upload" disabled={mesgul} yukleniyor={yukleniyor !== null} onClick={() => secici.current?.click()}>Ek ekle</Dugme>
+          {yukleniyor !== null && <span className="km-ppap-not" role="status">Yükleniyor %{Math.round(yukleniyor * 100)}</span>}
+        </div>
+      )}
+      <Tablo<Ek> etiket="Ekler" sutunlar={sutunlar} satirlar={i.ekler} satirAnahtari={(e) => e.ozet} bosMesaj="Bu öğede ek yok." />
+    </>
+  );
+}
+
 export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; oge: number; surum: number; yazilir: boolean }) {
   const sorgu = usePpapOgeIcerigi(dosyaId, oge, ICERIKLI_OGELER.has(oge));
   if (!ICERIKLI_OGELER.has(oge)) return null;
@@ -278,6 +381,8 @@ export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; 
       {i.tur === 'akis' && <AkisIcerigi i={i} />}
       {i.tur === 'pfmea' && <PfmeaIcerigi i={i} />}
       {i.tur === 'aparat' && <AparatIcerigi i={i} />}
+      {i.tur === 'malzeme' && <MalzemeIcerigi i={i} />}
+      {i.tur === 'ek' && <EkIcerigi i={i} dosyaId={dosyaId} oge={oge} surum={surum} yazilir={yazilir && !i.kapali} />}
       {i.tur === 'numune' && (
         <Tablo<Numune> etiket="Numuneler" sutunlar={NUMUNE_SUTUNLARI} satirlar={i.numuneler} satirAnahtari={(n) => n.id}
           bosMesaj="Bu resmin balonları için istenmiş numune yok." />

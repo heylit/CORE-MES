@@ -1,6 +1,8 @@
+import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type {
-  PpapElleDurumu, PpapGeregi, PpapKaynagi, PpapMusteriGeregi, PpapOgeDurumu, PpapPswDurumu,
+  PpapAletKalibrasyonu, PpapElleDurumu, PpapGeregi, PpapKaynagi, PpapMusteriGeregi, PpapOgeDurumu, PpapPswDurumu,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { PPAP_EK_OGELERI } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 
 // PPAP dosyası kuralları (3975). Saf: veritabanı ve saat yok.
 
@@ -19,6 +21,9 @@ export const PPAP_ILETILER = {
   yinelenenSecim: 'Aynı kayıt iki kez seçilemez.',
   yayinParcayaAitDegil: 'Seçilen kontrol planı yayını bu dosyanın parçasına ait değil.',
   numuneResmeAitDegil: 'Seçilen numunelerden en az biri bu dosyanın resmine ait değil.',
+  ekOgesiDegil: 'Ek dosya yalnız 3, 4, 12, 13, 15 ve 17. öğelere eklenir; öteki öğeler kaynağından okunur.',
+  gerekceZorunlu: '"Gerekmez" işaretinde gerekçe yazın (müşteri neden istemiyor, ya da neden uygulanmıyor).',
+  ekYok: 'Bu öğede böyle bir ek yok.',
 } as const;
 
 // Seviye gereği (AIAG PPAP 4. baskı sunum ve saklama tablosu; Accurate Products'ın yayımladığı kopyasıyla karşılaştırıldı, kitabın
@@ -129,12 +134,20 @@ export function hazirlik(ogeler: readonly { gerek: PpapGeregi; durum: PpapOgeDur
 
 // Elle işaret kuralı: kaynaklı öğeye elle "tamam" ya da "bekliyor" yazılmaz (yanıltır); yalnız "gerekmez" ya da işaret kaldırma.
 // Müşteri gereği yalnız seviye 4'te.
-export function ogeYazmaReddi(oge: number, seviye: number, g: { durum: PpapElleDurumu | null; musteriGeregi: PpapMusteriGeregi | null }):
-  keyof typeof PPAP_ILETILER | null {
+export function ogeYazmaReddi(
+  oge: number, seviye: number, g: { durum: PpapElleDurumu | null; musteriGeregi: PpapMusteriGeregi | null; aciklama?: string | null | undefined },
+): keyof typeof PPAP_ILETILER | null {
   if (g.musteriGeregi !== null && seviye !== 4) return 'musteriGeregiSeviye4';
+  // 4206 D2c: ek öğesi kanıtsız "gerekmez" olmaz; kanıt ek dosyası ya da yazılı gerekçedir.
+  if (g.durum === 'gerekmez' && ekOgesiMi(oge) && (g.aciklama ?? '').trim() === '') return 'gerekceZorunlu';
   if (ogeKaynagi(oge).tur !== 'elle' && ogeKaynagi(oge).tur !== 'proses' && (g.durum === 'tamam' || g.durum === 'bekliyor')) return 'kaynakliTamam';
   return null;
 }
+
+export const ekOgesiMi = (oge: number): boolean => (PPAP_EK_OGELERI as readonly number[]).includes(oge);
+// Ek dosyanın bağlandığı kayıt anahtarı. '/' Kalite Merkezi'nin genel dosya kimliği biçiminde (KM_KIMLIK_BICIMI) yoktur: genel
+// /kalite-merkezi/dosyalar uçları bu anahtara ulaşamaz, PPAP eki yalnız kendi uçlarından (dosya kilidi ve sürümle) yazılır.
+export const ppapEkKaydi = (dosyaId: number, oge: number): string => `ppap/${String(dosyaId)}/${String(oge)}`;
 
 // 4206 D1b: pakete girecek kaynak seçimi. Öğe 7'de tam bir yayın, 9'da bir ya da birkaç numune; aynı kayıt iki kez yok.
 export function secimReddi(oge: number, kayitlar: readonly number[]): 'secimOgesiDegil' | 'yayinTek' | 'yinelenenSecim' | null {
@@ -147,3 +160,24 @@ export const aitOlmayanVar = (secilen: readonly number[], ait: readonly number[]
   const a = new Set(ait);
   return secilen.some((k) => !a.has(k));
 };
+
+// 4206 D2b: balon aleti Kalibrasyondaki aletle eşlenir. Önce alet no; değilse ad ya da tür adıyla eşleşen kullanımdaki aletler: tek aletse
+// onun durumu, birden çoksa sayısı ve geçerli (geçerli + yaklaşan) olanlar. Büyük/küçük harf Türkçe kuralıyla yok sayılır.
+export interface KalibrasyonAleti { no: string; tur: string; ad: string | null; durum: AletDurumu; vade: string | null }
+const anahtar = (s: string): string => s.trim().toLocaleUpperCase('tr');
+export function aletKalibrasyonu(alet: string, aletler: readonly KalibrasyonAleti[]): PpapAletKalibrasyonu {
+  const a = anahtar(alet);
+  const tek = (x: KalibrasyonAleti): PpapAletKalibrasyonu => ({ eslesme: 'alet', no: x.no, durum: x.durum, vade: x.vade });
+  const noIle = aletler.find((x) => anahtar(x.no) === a);
+  if (noIle !== undefined) return tek(noIle);
+  const grup = aletler.filter((x) => x.durum !== 'kullanim-disi' && (anahtar(x.ad ?? '') === a || anahtar(x.tur) === a));
+  if (grup.length === 0) return { eslesme: 'yok' };
+  if (grup.length === 1) return tek(grup[0]!);
+  return { eslesme: 'tur', toplam: grup.length, gecerli: grup.filter((x) => x.durum === 'gecerli' || x.durum === 'yaklasan').length };
+}
+
+// 4206 D2b-2a: öğe 10 satırları partili sarflardır; partisi olmayan net sarf (eski veri) listeye girmez, sayılır.
+export function sarfAyir<T extends { partiId: number | null }>(sarflar: readonly T[]): { partili: (T & { partiId: number })[]; partisiz: number } {
+  const partili = sarflar.filter((p): p is T & { partiId: number } => p.partiId !== null);
+  return { partili, partisiz: sarflar.length - partili.length };
+}

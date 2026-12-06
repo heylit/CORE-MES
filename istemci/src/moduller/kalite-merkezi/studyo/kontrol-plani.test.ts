@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
-  balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, kontrolTaslagiHatali, prosesHatalari,
-  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, tepkiSirasi, type PlanSatiri,
+  balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, hataOzeti, kontrolTaslagiHatali, prosesHatalari,
+  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, balonSiddetleri, siddetUyarisi, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, type PlanSatiri,
 } from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
@@ -215,5 +215,82 @@ describe('Kontrol planı ızgarası balon alanları (4207 dilim 4)', () => {
     expect(kontrolTaslagiHatali({ ...t, balonlar: { ...t.balonlar, 2: { ...t.balonlar[2]!, nominal: '' } } })).toBe(true);
     expect(kontrolTaslagiHatali({ ...t, tepkiler: { ...t.tepkiler, 1: 'a'.repeat(301) } })).toBe(true);
     expect(prosesHatalari(prosesTaslagi({ karakteristik: 'a'.repeat(121) }, 1))).toHaveProperty('karakteristik');
+  });
+  // Test önerisi (4207-4 tur 2): özet ilk dört hücreyi adıyla, kalanı sayıyla yazar; 300'ü aşan tepki planı özete girer.
+  it('hata özeti: ilk dört hücre adıyla ve "ve N hücre daha"; uzun tepki planı hücre olarak sayılır', () => {
+    const t = kontrolTaslagiKur(r());
+    const b = (no: number, x: Record<string, string>) => ({ ...t.balonlar[no]!, ...x });
+    const hatali = { ...t, balonlar: { 1: b(1, { nominal: '', alt: 'x', adet: '0' }), 2: b(2, { nominal: '', ust: 'y' }) }, tepkiler: { ...t.tepkiler, 2: 'a'.repeat(301) } };
+    expect(hataOzeti(hatali)).toBe('6 hücre hatalı: Balon 1 Nominal, Balon 1 Alt sınır, Balon 1 Adet, Balon 2 Nominal ve 2 hücre daha. Düzeltince Kaydet açılır.');
+    expect(hataOzeti({ ...t, tepkiler: { ...t.tepkiler, 1: 'a'.repeat(301) } })).toBe('1 hücre hatalı: Balon 1 Tepki planı. Düzeltince Kaydet açılır.');
+    expect(hataOzeti(t)).toBeNull();
+  });
+});
+
+describe('4207 dilim 6b: sınıfa göre sıklık önerisi (kaynaksız taslak tablo)', () => {
+  it('yalnız sıklığı boş ve sınıfı tablodaki balona öneri verir; dolu sıklığa ve sınıfsıza dokunmaz', () => {
+    const r = resim({ balonlar: [balon(1), balon(2), balon(3), balon(4), balon(5, { siklik: 'Her 5' }), balon(6)] });
+    const t = kontrolTaslagiKur(r);
+    const siniflar = new Map<number, string | null>([[1, 'CC'], [2, 'KK'], [3, 'SC'], [4, 'IC'], [5, 'CC'], [6, null]]);
+    expect([...siklikOnerileri(t, siniflar)]).toEqual([[1, 'Her parça'], [2, 'Her parça'], [3, 'İlk parça + her 10'], [4, 'İlk parça + her 25']]);
+    const yazili = { ...t, balonlar: { ...t.balonlar, 1: { ...t.balonlar[1]!, siklik: '  ' } } };
+    expect(siklikOnerileri(yazili, siniflar).get(1)).toBe('Her parça');
+    expect(siklikOnerileri(t, new Map([[1, 'XX']])).size).toBe(0);
+  });
+});
+
+describe('4207-7c: sınıf ile PFMEA şiddeti tutarlılığı (kaynaksız taslak eşikler)', () => {
+  const z = (zincirNo: number, balonNo: number | null, siddet: number | null): KmPfmeaZinciri => ({
+    zincirNo, opNo: 10, balonNo, hataTuru: 'ORN', etki: null, siddet, neden: null, onleme: null, tespit: null, oncelik: null,
+  });
+  it('balonun en yüksek şiddeti alınır; balonsuz ya da şiddetsiz zincir sayılmaz; PFMEA yoksa boş', () => {
+    const p: KmPfmeaKaynagi = { surum: 1, yayinliRevizyon: null, zincirler: [z(1, 1, 6), z(2, 1, 9), z(3, null, 10), z(4, 2, null), z(5, 3, 4)] };
+    expect([...balonSiddetleri(p)]).toEqual([[1, 9], [3, 4]]);
+    expect(balonSiddetleri(null).size).toBe(0);
+  });
+  it('eşikler: 9 ve üstü CC/KK ister; CC/KK 9 altı uyarır; SC 5 altı uyarır; tutarlı ya da şiddetsiz uyarı yok; kısa metin beklenen aralığı söyler', () => {
+    expect(siddetUyarisi(null, 9)).toEqual({ tam: 'PFMEA şiddeti 9: CC ya da KK beklenir', kisa: 'Şiddet 9 · CC/KK beklenir' });
+    expect(siddetUyarisi('SC', 10)?.tam).toBe('PFMEA şiddeti 10: CC ya da KK beklenir');
+    expect(siddetUyarisi('IC', 9)?.tam).toBe('PFMEA şiddeti 9: CC ya da KK beklenir');
+    expect(siddetUyarisi('CC', 8)).toEqual({ tam: 'PFMEA şiddeti 8: CC için 9-10 beklenir', kisa: 'Şiddet 8 · 9-10 beklenir' });
+    expect(siddetUyarisi('KK', 2)?.tam).toBe('PFMEA şiddeti 2: KK için 9-10 beklenir');
+    expect(siddetUyarisi('SC', 4)).toEqual({ tam: 'PFMEA şiddeti 4: SC için 5-8 beklenir', kisa: 'Şiddet 4 · 5-8 beklenir' });
+    expect([siddetUyarisi('CC', 9), siddetUyarisi('KK', 10), siddetUyarisi('SC', 5), siddetUyarisi('SC', 8), siddetUyarisi(null, 8), siddetUyarisi('IC', 3), siddetUyarisi('CC', undefined)])
+      .toEqual([null, null, null, null, null, null, null]);
+  });
+});
+
+describe('4207-7a: Excel\'den panoyla yapıştırma', () => {
+  const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+  const r = () => resim({ balonlar: [balon(1, { ayrinti, siklik: 'Her parça' }), balon(2, { ayrinti })] });
+  it('satır balon numarasıyla eşlenir; yalnız yapıştırılan alanlar yazılır, tepki ayrı tutulur', () => {
+    const t = kontrolTaslagiKur(r());
+    const y = [yapistirilanBalon({ no: '2', tanim: 'ORN- delik', alt: '9,95', tepki: 'ORN- ayır' }, 0), yapistirilanBalon({ no: '1', nominal: 'Ø11' }, 1)];
+    expect(yapistirmaHatalari(y, t).size).toBe(0);
+    const u = yapistirmayiUygula(t, y);
+    expect([u.balonlar[2]?.tanim, u.balonlar[2]?.alt, u.balonlar[2]?.nominal, u.tepkiler[2]]).toEqual(['ORN- delik', '9,95', 'Ø20', 'ORN- ayır']);
+    expect([u.balonlar[1]?.nominal, u.balonlar[1]?.siklik, u.tepkiler[1]]).toEqual(['Ø11', 'Her parça', t.tepkiler[1]]);
+  });
+  it('hatalı satırlar: numarasız, tam sayı değil, resimde yok, iki kez, alan hatası yalnız yapıştırılan alanda; geçerli satır etkilenmez', () => {
+    const t = { ...kontrolTaslagiKur(r()), balonlar: { ...kontrolTaslagiKur(r()).balonlar } };
+    const t2 = { ...t, balonlar: { ...t.balonlar, 1: { ...t.balonlar[1]!, ust: 'x' } } };
+    const y = [
+      yapistirilanBalon({ no: '', nominal: 'Ø5' }, 0), yapistirilanBalon({ no: '1a' }, 1), yapistirilanBalon({ no: '9', nominal: 'Ø9' }, 2),
+      yapistirilanBalon({ no: '2', alt: '10.2', ust: '10.1' }, 3), yapistirilanBalon({ no: '1', tanim: 'ORN' }, 4), yapistirilanBalon({ no: '1', tepki: 'x'.repeat(301) }, 5),
+    ];
+    const h = yapistirmaHatalari(y, t2);
+    expect(Object.fromEntries(h)).toEqual({
+      0: { no: 'Balon numarası yok.' }, 1: { no: 'Balon numarası tam sayı olmalı: 1a' }, 2: { no: 'Resimde 9 numaralı balon yok.' },
+      3: { ust: 'Üst sınır alttan küçük.' }, 4: { no: 'Balon 1 iki kez yapıştırıldı.' }, 5: { no: 'Balon 1 iki kez yapıştırıldı.' },
+    });
+    // Taslaktaki eski hata (balon 1 üst 'x') yapıştırılmayan alanda olduğu için yapıştırma satırını hatalı yapmaz.
+    expect(yapistirmaHatalari([yapistirilanBalon({ no: '1', tanim: 'ORN' }, 0)], t2).size).toBe(0);
+    expect(yapistirmaHatalari([yapistirilanBalon({ no: '2', tepki: 'x'.repeat(301) }, 0)], t2).get('0')).toEqual({ tepki: 'En çok 300 karakter.' });
+  });
+});
+
+describe('4207-7a boş hücre', () => {
+  it('yapıştırılan boş hücre alanı değiştirmez (başlıksız satırda olmayan sütunlar boş gelir)', () => {
+    expect(yapistirilanBalon({ no: '2', tanim: '', alt: '5', nominal: '  ' }, 0).alanlar).toEqual({ alt: '5' });
   });
 });
