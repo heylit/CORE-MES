@@ -80,6 +80,23 @@ describe('Kontrol planı Excel\'den al (4207 dilim 5)', () => {
     expect(t.balonlar[2]).toMatchObject({ alt: '', ust: '1.6' });
   });
 
+  it('önizlemede uzunluk sınırı: 301 karakterli tepki planı ve 121 karakterli tanım satırı hatalıdır, gidecek satır olmaz; sınırda geçer', () => {
+    const r = resim();
+    const { plan } = oku(r, [{ 'Balon No': 1, 'Tepki Planı': 'x'.repeat(301) }, { 'Balon No': 2, 'Teknik Resim Tanımı': 'y'.repeat(121) }]);
+    expect(plan.map((p) => p.islem)).toEqual(['hata', 'hata']);
+    expect(plan[0]?.hatalar.join()).toMatch(/Tepki Planı/);
+    expect(plan[1]?.hatalar.join()).toMatch(/Teknik Resim Tanımı/);
+    expect(gidecek(plan)).toHaveLength(0);
+    const sinir = oku(r, [{ 'Balon No': 1, 'Tepki Planı': 'x'.repeat(300) }, { 'Balon No': 2, 'Teknik Resim Tanımı': 'y'.repeat(120) }]).plan;
+    expect(sinir.map((p) => p.islem)).toEqual(['guncelle', 'guncelle']);
+  });
+
+  it('resimde olmayan balon taslağa yazılmaz: YazimReddi', () => {
+    const r = resim();
+    const yok = { ...gidecek(oku(r, [{ 'Balon No': 1, Datum: 'B' }]).plan)[0]!, kod: '9' };
+    expect(() => excelTaslagi(r, [yok])).toThrow(/Balon 9 resimde yok/);
+  });
+
   it('balon kuralı (alt > üst, adet) ihlalinde istek gitmez: YazimReddi', () => {
     const r = resim();
     expect(() => excelTaslagi(r, gidecek(oku(r, [{ 'Balon No': 1, 'Alt Limit': 11 }]).plan))).toThrow(YazimReddi);

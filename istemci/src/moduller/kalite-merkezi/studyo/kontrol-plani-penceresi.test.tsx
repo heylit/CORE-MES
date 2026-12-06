@@ -139,7 +139,7 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('4207 dilim 4: kilit nedeni verilince Planı düzenle kapalı ve neden görünür; verilmezse açık', async () => {
+  it('4207 dilim 4-5: kilit nedeni verilince Planı düzenle ve Excel\'den al kapalı, neden görünür; verilmezse açık; balonsuz resimde Excel\'den al kapalı', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ pfmea: null, bagli: false }), { status: 200 }))));
     const ciz = (kilitNedeni: string | null) => render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -151,11 +151,25 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     const neden = 'Balonlama kipinde kaydedilmemiş değişiklik var; önce onu kaydedin ya da vazgeçin.';
     ciz(neden);
     expect((screen.getByRole('button', { name: 'Planı düzenle' }) as HTMLButtonElement).disabled).toBe(true);
+    // 4207 dilim 5: Excel'den al da aynı nedenle kapalı, neden düğmenin title'ında.
+    const al = screen.getByRole('button', { name: "Excel'den al" }) as HTMLButtonElement;
+    expect([al.disabled, al.title]).toEqual([true, neden]);
     expect(screen.getAllByRole('status').some((x) => x.textContent === neden)).toBe(true);
     cleanup();
     ciz(null);
     expect((screen.getByRole('button', { name: 'Planı düzenle' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByText(neden)).toBeNull();
+    expect((screen.getByRole('button', { name: "Excel'den al" }) as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+    // Balonsuz resimde alınacak satır yok: Excel'den al kapalı.
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BildirimSaglayici>
+          <KontrolPlani acik gomulu kapat={() => undefined} resim={resim({ balonlar: [], gruplar: [] })} rota={[]} planlar={[]} duzenler kilitNedeni={null} />
+        </BildirimSaglayici>
+      </QueryClientProvider>,
+    );
+    expect((screen.getByRole('button', { name: "Excel'den al" }) as HTMLButtonElement).disabled).toBe(true);
     vi.unstubAllGlobals();
   });
 
