@@ -1,0 +1,249 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { uretimAkisiCevabi, uretimAkisiSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { UretimAkisiCevabi } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { uretimAkisi } from './uretim-akisi.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiKayitlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
+
+const PAROLA = 'dogru-parola-1';
+interface Cevap<T = unknown> { durum: number; govde: T }
+
+// Kart #1338: emir yolculuğu kaynak modüllerin gerçek kayıtlarından kurulur; uç yalnız sayfa işlemiyle okunur.
+describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yoneticiId = 0;
+  const cerezler = new Map<string, string>();
+  const kullanicilar = new Map<string, Kullanici>();
+  let tipId = 0;
+  let urunNo = 0;
+  let projeId = 0;
+  let revizyonId = 0;
+  let sayac = 0;
+
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+
+  async function istek<T = unknown>(ad: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
+    const basliklar: Record<string, string> = { cookie: cerezler.get(ad) ?? '' };
+    if (yontem === 'POST') basliklar[ISTEK_KIMLIGI_BASLIGI] = randomUUID();
+    const c = await app.inject({ method: yontem, url: `/api${yol}`, headers: basliklar, ...(govde === undefined ? {} : { payload: govde as object }) });
+    return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
+  }
+
+  async function giris(kullaniciAdi: string): Promise<void> {
+    const c = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    assert.equal(c.statusCode, 200);
+    cerezler.set(kullaniciAdi, String(c.headers['set-cookie']).split(';')[0] ?? '');
+  }
+
+  async function kisiEkle(kullaniciAdi: string, rolKodu: string): Promise<void> {
+    const rol = await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
+    const yoneticiRolu = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+    if (!rol || !yoneticiRolu) throw new Error('rol yok');
+    const k = await o().vt.tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+      await rolAta(db, yoneticiId, yeni, rol.id);
+      await rolAl(db, yoneticiId, yeni, yoneticiRolu.id);
+      return kullaniciYukle(db, yeni);
+    });
+    if (k === null) throw new Error('kullanıcı yüklenemedi');
+    kullanicilar.set(kullaniciAdi, k);
+    await giris(kullaniciAdi);
+  }
+
+  async function makineKur(): Promise<number> {
+    sayac += 1;
+    const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`UAM${sayac}`, 'Deneme Merkezi']);
+    const ist = await o().sahip.tek<{ id: number }>('INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ($1, $2, $3) RETURNING id', [`UAI${sayac}`, `Deneme İstasyonu ${sayac}`, im?.id]);
+    // UE20: iş başlatan test kişileri bu istasyonda yetkindir.
+    await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi', [ist?.id]);
+    const m = await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`UAK${sayac}`, 'Tezgah', ist?.id]);
+    if (!m) throw new Error('makine kurulamadı');
+    return m.id;
+  }
+
+  const adim = (sira: number, kaynak: IsEmriGirdisi['kaynak']): IsEmriGirdisi => ({
+    sira, opNo: sira * 10, ad: `Adım ${sira}`, operasyonTipiId: tipId, kaynak,
+    ayarSuresiDk: kaynak?.tur === 'fason' ? null : '10', birimSureDk: kaynak?.tur === 'fason' ? null : '1',
+    terminGun: kaynak?.tur === 'fason' ? 5 : null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+  });
+  // Terminal komutlarının HTTP ucu yok (238 H3): terminal onları Arkon üzerinden uretim-emirleri/disari.ts ile yapar.
+  const terminal = async (id: number, yol: string, govde?: unknown): Promise<Cevap<{ mesaj?: string }>> => {
+    const k = kullanicilar.get('operator')!;
+    const komut = yol.replace(/^\//, '');
+    try {
+      await o().vt.tx((db) => {
+        if (komut === 'baslat') return emirBaslat(db, k, id);
+        if (komut === 'bitir') return emirBitir(db, k, id, (govde as { saglamAdet?: number } | undefined)?.saglamAdet);
+        if (komut === 'sayim') return emirSayim(db, k, id, sayimGovdesi.parse(govde));
+        throw new Error(`bilinmeyen komut ${yol}`);
+      });
+      return { durum: 200, govde: {} };
+    } catch (h) {
+      if (h instanceof UygulamaHatasi) return { durum: h.durum, govde: h.govde() };
+      throw h;
+    }
+  };
+
+  before(async () => {
+    ortam = await testVeritabaniKur('akis_uretim_akisi');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu, retKancasi });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    await giris('yonetici');
+    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo']] as const) await kisiEkle(ad, rol);
+    tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('UA-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
+    // 3809: GKK tipi aktifken fasonun arkasına istasyonsuz otomatik GKK adımı girer; yolculuk testi rotadaki adımlara bakar.
+    await ortam.sahip.sorgu("UPDATE istasyonlar_operasyon_tipi SET aktif = false WHERE kod = 'GKK'");
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('UA-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    urunNo = (await ortam.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('ua-dnm-1', 'mamul', 'UA-DNM-', 1, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'ua-dnm-1', com: { ad: 'Deneme mamul' } }), yoneticiId],
+    ))!.no;
+    projeId = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UAKIS.1', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
+    // Emrin kaynak revizyonu gerçek bir satırdır; iptal durumu açık ve yürürlükteki revizyonların tekil dizinine girmez.
+    revizyonId = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id",
+      [urunNo, yoneticiId]))!.id;
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  async function tekAdimliEmir(): Promise<{ id: number; isEmriId: number; makineId: number }> {
+    const makineId = await makineKur();
+    const e = await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyonId, projeId, isEmirleri: [adim(1, { tur: 'makine', id: makineId })],
+    }));
+    return { id: e.uretimEmriId, isEmriId: e.isEmriIdleri[0]!, makineId };
+  }
+  const akis = async (ad: string, sorgu = ''): Promise<UretimAkisiCevabi> => {
+    const c = await istek(ad, 'GET', `/akis/uretim-akisi${sorgu}`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return uretimAkisiCevabi.parse(c.govde);
+  };
+  const retEkle = (neden: string, kaynak: string, emirId: number | null, saatOnce = 0) => o().sahip.sorgu(
+    `INSERT INTO uretim_emirleri_ret_kaydi (zaman, kisi_id, modul, yontem, yol, kod, neden, kaynak, emir_id)
+     VALUES (now() - make_interval(hours => $5), $1, 'uretim-emirleri', 'POST', '/adimli-emirler/:id/adim-durumu/terminal', 'CAKISMA', $2, $3, $4)`,
+    [yoneticiId, neden, kaynak, emirId, saatOnce]);
+
+  test('UA-1: yalnız emirleri okuyan görür; operatör 403', async () => {
+    assert.equal((await istek('operator', 'GET', '/akis/uretim-akisi')).durum, 403);
+    assert.equal((await istek('planlama_proje', 'GET', '/akis/uretim-akisi')).durum, 200);
+  });
+
+  test('UA-2: başlat, sayım, kalite onayı ve bitiş satır olur; çalışma satırı başlangıç, bitiş ve süre taşır', async () => {
+    const { id } = await tekAdimliEmir();
+    assert.equal((await terminal(id, 'baslat')).durum, 200);
+    assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 4 })).durum, 200);
+    await o().vt.tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay'));
+    assert.equal((await terminal(id, 'bitir', {})).durum, 200);
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const c = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}`);
+    const islemler = c.satirlar.map((s) => s.islem);
+    assert.ok(islemler.includes('Başlatıldı') && islemler.includes('Çalışma') && islemler.includes('Kalite onayı'), islemler.join(', '));
+    assert.ok(c.satirlar.every((s) => s.emir?.id === id && s.sonuc === 'yazildi' && s.sahip === null));
+    const calisma = c.satirlar.find((s) => s.islem === 'Çalışma')!;
+    assert.ok(calisma.baslangic !== null && calisma.bitis !== null && calisma.sureDk !== null && calisma.sureDk >= 0);
+    assert.equal(calisma.adim?.opNo, 10);
+    assert.equal(calisma.ureten?.ad, 'Deneme operator');
+    assert.equal(c.satirlar.find((s) => s.islem === 'Kalite onayı')?.asama, 'kalite');
+    assert.equal(c.asamalar.uretim.toplam + c.asamalar.kalite.toplam, c.toplam);
+  });
+
+  test('UA-2b: çalışma satırının başlangıcı aynı adımda bitirenin kendi başlatmasıdır; sonra başlatan başkası sayılmaz', async () => {
+    const { id, isEmriId } = await tekAdimliEmir();
+    const ist = (await o().sahip.tek<{ id: number }>('SELECT i.istasyon_id AS id FROM makine i JOIN uretim_emirleri_is_emri e ON e.makine_id = i.id WHERE e.id = $1', [isEmriId]))!.id;
+    const op = kullanicilar.get('operator')!.id;
+    const depo = kullanicilar.get('depo')!.id;
+    const ekle = (kisi: number, olay: 'baslat' | 'bitir', dkOnce: number) => o().sahip.sorgu(
+      `INSERT INTO uretim_kaydi (emir_id, is_emri_id, kisi_id, istasyon_id, olay, saglam_adet, zaman)
+       VALUES ($1, $2, $3, $4, $5, $6, now() - make_interval(mins => $7))`,
+      [id, isEmriId, kisi, ist, olay, olay === 'bitir' ? 1 : null, dkOnce]);
+    await ekle(op, 'baslat', 90);
+    await ekle(depo, 'baslat', 30);
+    await ekle(op, 'bitir', 10);
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const calisma = (await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}`)).satirlar.find((s) => s.islem === 'Çalışma')!;
+    assert.equal(calisma.sureDk, 80, 'operatörün kendi 90 dk önceki başlatması; 30 dk önceki başkasınınki değil');
+  });
+
+  test('UA-6: kaynak sınırı en yeni kayıtları tutar; sınır dolunca kesildi', async () => {
+    const { id } = await tekAdimliEmir();
+    for (const saat of [3, 2, 1]) await retEkle(`Sınır ${saat}.`, 'elle', id, saat);
+    const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '4 hours') #>> '{}' AS bas"))!.bas;
+    const iki = await o().vt.tx((db) => uretimAkisiKayitlari(db, bas, 2));
+    assert.equal(iki.length, 2);
+    assert.ok(Date.parse(iki[0]!.zaman) >= Date.parse(iki[1]!.zaman), 'en yeni önce');
+    assert.ok(Date.parse(iki[1]!.zaman) > Date.parse(bas) + 3 * 3_600_000 - 60_000, 'en eski (3 saat önceki) ret dışarıda');
+    const sorgu = uretimAkisiSorgusu.parse({});
+    assert.equal((await o().vt.tx((db) => uretimAkisi(db, sorgu, 2))).kesildi, true);
+    assert.equal((await o().vt.tx((db) => uretimAkisi(db, sorgu))).kesildi, false);
+  });
+
+  test('UA-3: reddedilen komut geri alınsa da "Reddedildi" satırıdır; yalnız sorunlu süzgeci yalnız retleri verir', async () => {
+    const r = await istek('yonetici', 'POST', '/adimli-emirler/987654/kapat', { surum: 1 });
+    assert.equal(r.durum, 404);
+    const c = await akis('yonetici', '?sorunlu=1');
+    assert.ok(c.satirlar.length >= 1);
+    assert.ok(c.satirlar.every((s) => s.sonuc === 'reddedildi'));
+    const kapat = c.satirlar.find((s) => s.islem === 'Emri kapatma');
+    assert.equal(kapat?.asama, 'kapanis');
+    assert.equal(kapat?.kaynak, 'elle');
+    assert.equal(kapat?.emir, null, 'olmayan emir adlandırılmaz');
+    assert.ok(c.asamalar.kapanis.sorunlu >= 1);
+  });
+
+  test('UA-4 (4219 D4): sahiplik reddi sahibiyle etiketlenir; öteki ret sahipsiz', async () => {
+    const { id } = await tekAdimliEmir();
+    await retEkle(SMARTES_URETIMI, 'terminal', id);
+    await retEkle(KAYNAK_DEGISTI_ILETISI, 'smartes', id);
+    await retEkle('Adım başlamadan bitirilemez.', 'elle', id);
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const c = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}`);
+    const sahipler = new Map(c.satirlar.map((s) => [s.neden, s.sahip]));
+    assert.equal(sahipler.get(SMARTES_URETIMI), 'smartes');
+    assert.equal(sahipler.get(KAYNAK_DEGISTI_ILETISI), 'terminal');
+    assert.equal(sahipler.get('Adım başlamadan bitirilemez.'), null);
+    const terminalden = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&kaynak=terminal`);
+    assert.deepEqual(terminalden.satirlar.map((s) => s.neden), [SMARTES_URETIMI]);
+  });
+
+  test('UA-5: pencere dışındaki satır 24 saatte görünmez, 7 günde görünür; aşama süzgeci sayıları değiştirmez; sayfalar', async () => {
+    const { id } = await tekAdimliEmir();
+    await retEkle('Eski ret.', 'elle', id, 48);
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const ara = `ara=${encodeURIComponent(emirNo)}`;
+    assert.equal((await akis('yonetici', `?${ara}`)).satirlar.length, 0);
+    const hafta = await akis('yonetici', `?${ara}&aralik=7g`);
+    assert.deepEqual(hafta.satirlar.map((s) => s.neden), ['Eski ret.']);
+    const emirAsamasi = await akis('yonetici', `?${ara}&aralik=7g&asama=kapanis`);
+    assert.equal(emirAsamasi.satirlar.length, 0);
+    assert.deepEqual(emirAsamasi.asamalar, hafta.asamalar);
+    const tum = await akis('yonetici', '?aralik=7g&sayfaBoyu=1');
+    assert.equal(tum.satirlar.length, 1);
+    assert.ok(tum.toplam !== null && tum.toplam > 1);
+    const ikinci = await akis('yonetici', '?aralik=7g&sayfaBoyu=1&sayfa=2');
+    assert.notEqual(ikinci.satirlar[0]?.id, tum.satirlar[0]?.id);
+    assert.ok(Date.parse(tum.satirlar[0]!.zaman) >= Date.parse(ikinci.satirlar[0]!.zaman), 'en yeni önce');
+    assert.equal(tum.kesildi, false);
+    assert.equal((await istek('yonetici', 'GET', '/akis/uretim-akisi?aralik=1y')).durum, 400);
+  });
+});

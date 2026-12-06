@@ -114,6 +114,13 @@ describe('Logo irsaliye kuralları', () => {
       assert.equal(e.ozet, 'Sipariş SP-2026-001 · 1 satırda fark');
     });
 
+    test('4232: eksi miktar işaretiyle karşılaştırılır; yazım farkı (-1.50, -1.5) eşit, işaret farkı eşit değil', () => {
+      assert.equal(irsaliyeEslesmesi(alis([satir]), kaynak('-1.50', '-1.5')).durum, 'eslesti');
+      const e = irsaliyeEslesmesi(alis([satir]), kaynak('1.5', '-1.5'));
+      assert.equal(e.durum, 'fark');
+      assert.equal(e.satirlar[0]?.neden, 'Logo net -1.5, CORE teslim 1.5');
+    });
+
     test('birim farklıysa çevrim yapılmaz, fark gösterilir', () => {
       const e = irsaliyeEslesmesi(alis([{ ...satir, birim: 'KG' }]), kaynak('30', '30'));
       assert.equal(e.durum, 'fark');

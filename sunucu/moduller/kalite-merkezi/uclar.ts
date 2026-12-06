@@ -30,7 +30,7 @@ import * as msa from './msa/servis.ts';
 import { kmYeterlilikCevabi, kmYeterlilikSorgusu } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import * as yeterlilik from './yeterlilik/servis.ts';
 import {
-  ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
+  ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapIcerikCevabi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
   ppapPswGovdesi, ppapSeviyeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import * as ppap from './ppap/servis.ts';
@@ -686,6 +686,15 @@ export const uclar: Uc[] = [
     parametre: ppapDosyaParametresi,
     cevap: ppapDosyaCevabi,
     isle: ({ db, parametre }) => ppap.dosyaOku(db, parametre.id),
+  }),
+  // 4206 D1a: öğe ayrıntısında o adımın gerçek verisi; dosyayı okuyan okur.
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/:id/ogeler/:oge/icerik',
+    yetki: 'kalite-merkezi.oku',
+    parametre: ppapOgeParametresi,
+    cevap: ppapIcerikCevabi,
+    isle: ({ db, parametre }) => ppap.ogeIcerigi(db, parametre.id, parametre.oge),
   }),
   uc({
     yontem: 'POST',
