@@ -293,3 +293,18 @@ export function hataOzeti(t: KontrolTaslagi): string | null {
 }
 export const kontrolTaslagiHatali = (t: KontrolTaslagi): boolean => balonTaslagiHatali(t)
   || t.proses.some((p) => Object.keys(prosesHatalari(p)).length > 0) || Object.values(t.tepkiler).some((x) => x.trim().length > 300);
+
+// 4207 dilim 6b (kullanıcı kararı 06.12 13:10Z, Soru Merkezi 2 kartı "c Taslak tabloyla yazılsın"): sınıfa göre kontrol sıklığı önerisi.
+// KAYNAKSIZ TASLAK: değerler bir kalite rehberinden alınmadı; kullanıcının Excel rehberi gelince bu tablo değişir. Öneri kendiliğinden
+// yazılmaz: kullanıcı düğmeyle taslağa alır, yalnız sıklığı boş ve sınıfı tablodaki balona.
+export const SINIF_SIKLIK_ONERISI: Readonly<Record<string, string>> = {
+  CC: 'Her parça', KK: 'Her parça', SC: 'İlk parça + her 10', IC: 'İlk parça + her 25',
+};
+export function siklikOnerileri(t: KontrolTaslagi, siniflar: ReadonlyMap<number, string | null>): Map<number, string> {
+  const sonuc = new Map<number, string>();
+  for (const [no, b] of Object.entries(t.balonlar)) {
+    const oneri = SINIF_SIKLIK_ONERISI[siniflar.get(Number(no)) ?? ''];
+    if (oneri !== undefined && b.siklik.trim() === '') sonuc.set(Number(no), oneri);
+  }
+  return sonuc;
+}

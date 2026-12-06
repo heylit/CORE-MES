@@ -242,3 +242,44 @@ test.describe('yönetici Excel\'den al', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 4207 dilim 6b (kullanıcı kararı c, 06.12): sınıfa göre sıklık önerisi kaynaksız taslak tablodur; şerit bunu yazar, düğme yalnız
+// sıklığı boş sınıflı balonu (örnek veride balon 1, CC) doldurur, dolu sıklık (balon 2, SC) ve sınıfsız balon (3) değişmez.
+test.describe('yönetici sıklık önerisi', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  test('4207 dilim 6b: şerit taslak tabloyu söyler; öneri yalnız boş sıklığı doldurur ve Kaydet ile gider', async ({ page, ag, ac }, bilgi) => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const resim = { ...RESIM, balonlar: RESIM.balonlar.map((b) => ({ ...b, ayrinti })) };
+    await sahte(page, { pfmea: null, bagli: false }, { ...PARCA, resimler: [resim] });
+    const yazilan: { uc: string; govde: unknown }[] = [];
+    await page.route('**/api/kalite-merkezi/studyo/resimler/1/balonlar', (r) => {
+      yazilan.push({ uc: 'balonlar', govde: r.request().postDataJSON() as unknown });
+      return r.fulfill({ json: { resim: { ...resim, surum: 4 } } });
+    });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    await expect(p.getByRole('button', { name: 'Sınıfa göre sıklık öner' })).toHaveCount(0);
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    const serit = p.getByRole('status').filter({ hasText: 'sınıflı balonun sıklığı boş' });
+    await expect(serit).toContainText('1 sınıflı balonun sıklığı boş. Taslak öneri tablosu');
+    await expect(serit).toContainText('kalite rehberi gelince değişir');
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (öneri şeridi)').toBeLessThanOrEqual(0);
+    await serit.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-siklik-onerisi.png'), fullPage: true });
+    await p.getByRole('button', { name: 'Sınıfa göre sıklık öner' }).click();
+    await expect(p.getByRole('button', { name: /^Balon 1 Sıklık: Her parça, değişti/ }).first()).toBeVisible();
+    await expect(p.getByRole('button', { name: /^Balon 2 Sıklık: Her 20 parça/ }).first()).toBeVisible();
+    await expect(serit).toHaveCount(0);
+    // Hücre ekran dışında olabilir; ne yazıldığı görünür durum satırında (Arayüz bakışı 6b tur 1).
+    const onay = p.getByRole('status').filter({ hasText: 'balonun sıklığı dolduruldu' });
+    await expect(onay).toHaveText('1 balonun sıklığı dolduruldu: Balon 1 Her parça. Kaydet ile yazılır.');
+    await expect(onay).toBeInViewport();
+    await p.getByRole('button', { name: /^Balon 1 Sıklık: Her parça, değişti/ }).first().scrollIntoViewIfNeeded();
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-siklik-onerildi.png'), fullPage: true });
+    await p.getByRole('button', { name: 'Kaydet' }).click();
+    await expect.poll(() => yazilan.map((y) => y.uc)).toEqual(['balonlar']);
+    const g = (yazilan[0]?.govde as { balonlar: { no: number; siklik: string | null }[] }).balonlar.map((b) => [b.no, b.siklik]);
+    expect(g).toEqual([[1, 'Her parça'], [2, 'Her 20 parça'], [3, null]]);
+    expect(ag.hatalar).toEqual([]);
+  });
+});
