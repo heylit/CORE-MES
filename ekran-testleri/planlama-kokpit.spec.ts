@@ -4127,3 +4127,84 @@ test('Kokpit 4233 D3: tek şerit; 3 gün kümesi Gün\'de tek tek iş; istasyon 
   await cek('3-gun');
   expect(ag.hatalar).toEqual([]);
 });
+
+// 4236 K1: süren işte plan ve gerçek. Dolgu sayılan/adet; olması gereken adedin yerinde işaret; fark eşiği max(2, adedin %5'i); bu hızla plandan
+// geç bitecekse çubuk sonunda kesik kuyruk ve yazıda tahmini saat; Tezgâhlar künyesinde "18/50" ve rozet; üst çubukta "N adet geride · M iş"
+// rozeti basınca yalnız o emirleri gösterir. Saat sabittir (Pzt 19.10 11:00); sayım sunucunun çalışma kaydındaki gibi uydurmadır (gercek).
+// S1.a1 (T-01): 08:00'den beri 18/50, birim 0,1 sa: 3 açık saatte 30 olmalıydı, 12 geride; bu hızla 16:20, planda 14:12.
+// S2.a1 (F-01): 09:00'dan beri 18/60: 20 olmalıydı, fark 2 eşiğin (3) altında, planında.
+test('Kokpit 4236 K1: süren işte sayım dolgusu, plan işareti, geride rozeti ve süzgeci, bu hızla kuyruğu; telefonda sayım; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const ops: Record<string, Is & { act?: 1; pin?: 1 }> = { ...ILK, 'S1.a1': { job: 'S1', m: 'M1', S: 8, C: 14.2, act: 1, pin: 1 }, 'S2.a1': { job: 'S2', m: 'M2', S: 9, C: 15.2, act: 1, pin: 1 } };
+  const gercek = {
+    'S1.a1': { m: 'M1', S: 8, kalan: 3.2, sayim: 11, n: 18, A: 50, sunucu: 1, planC: 16 },
+    'S2.a1': { m: 'M2', S: 9, kalan: 4.2, sayim: 11, n: 18, A: 60, sunucu: 1, planC: 15 },
+  };
+  await taslakSunucusu(page, (d) => ({ ...calismaKur({ ...d, ops }), gercek }));
+  await page.clock.setSystemTime(new Date('2026-10-19T11:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k1-${ad}-${bilgi.project.name}.png` }); };
+  const rozet = kokpit.locator('.tc-pyq-geride-rozet');
+  await expect(rozet).toBeVisible();
+  await expect(rozet).toHaveAccessibleName('12 adet geride, 1 süren iş sayımda plana göre geride');
+  if (bilgi.project.name === 'g360') {
+    await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+    const baslik = kokpit.locator('h3 [data-plan-gercek]');
+    await expect(baslik).toHaveCount(2);
+    await expect(baslik.filter({ hasText: '18/50' })).toHaveText('Çalışıyor: 18/50 · 12 geride');
+    await expect(baslik.filter({ hasText: '18/60' })).toHaveText('Çalışıyor: 18/60 · planında');
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await cek('0-telefon');
+    expect(ag.hatalar).toEqual([]);
+    return;
+  }
+  await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+  const olcek = kokpit.getByRole('group', { name: 'Ölçek' }).first();
+  await olcek.getByRole('button', { name: 'Gün', exact: true }).click();
+  const tez = kokpit.getByRole('region', { name: 'Tezgâhlar' });
+  const tahta = tez.locator('.tc-pyq-tahta');
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
+  const cubuk = (id: string) => tahta.locator(`[data-is="${id}"]`);
+  const deger = (l: Locator, ad: string) => l.evaluate((e, a) => (e as HTMLElement).style.getPropertyValue(a), ad);
+  // Dolgu sayımdan (18/50), zamandan değil ((11-8)/(14,2-8) olurdu); işaret olması gereken adette (30/50).
+  await expect(cubuk('S1.a1').locator('.tc-pyq-ilerleme')).toHaveAttribute('data-plan-gercek', 'geride');
+  expect(Number(await deger(cubuk('S1.a1').locator('.tc-pyq-ilerleme'), '--oran'))).toBeCloseTo(0.36, 2);
+  expect(Number(await deger(cubuk('S1.a1').locator('.tc-pyq-plan-isaret'), '--plan'))).toBeCloseTo(0.6, 2);
+  await expect(cubuk('S1.a1')).toContainText('18/50 · bu hızla 16:20');
+  await expect(cubuk('S2.a1').locator('.tc-pyq-ilerleme')).toHaveAttribute('data-plan-gercek', 'planinda');
+  await expect(cubuk('S2.a1')).toContainText('18/60');
+  // Bu hızla kuyruğu: çubuğun sonundan tahmini bitişe.
+  const kuyruk = tahta.locator('[data-tahmin="S1.a1"]');
+  await expect(kuyruk).toBeAttached();
+  const yer = await tahta.evaluate((t) => {
+    const c = t.querySelector<HTMLElement>('[data-is="S1.a1"]')?.getBoundingClientRect(), k = t.querySelector<HTMLElement>('[data-tahmin="S1.a1"]')?.getBoundingClientRect();
+    return c && k ? { bas: k.left - c.right, en: k.width } : null;
+  });
+  expect(yer).not.toBeNull();
+  expect(Math.abs(yer!.bas)).toBeLessThan(2);
+  expect(yer!.en).toBeGreaterThan(10);
+  // Künye: sayım ve rozet; durum yazısı ekran okuyucuya gizli metin.
+  const kunye = (m: string) => tez.locator(`.tc-pyq-pg-rozet[data-pg-tezgah="${m}"]`);
+  await expect(kunye('M1')).toHaveText('12 geride');
+  await expect(kunye('M1')).toHaveAttribute('data-plan-gercek', 'geride');
+  await expect(kunye('M2')).toHaveText('planında');
+  await expect(kunye('M1').locator('xpath=..')).toContainText('Çalışıyor: 18/50');
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('1-tezgahlar');
+  // Rozet süzgeci: Emirler gözünde yalnız sayımda geride işin emri (S1) kalır; yeniden basınca hepsi.
+  await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Emirler' }).click();
+  const emirTahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S2"]')).toHaveCount(1);
+  await rozet.click();
+  await expect(rozet).toHaveAttribute('aria-pressed', 'true');
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S1"]')).toHaveCount(1);
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S2"], .tc-pyq-satir[data-satir="S3"]')).toHaveCount(0);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('2-suzgec');
+  await rozet.click();
+  await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S2"]')).toHaveCount(1);
+  expect(ag.hatalar).toEqual([]);
+});
