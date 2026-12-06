@@ -16,6 +16,7 @@ import { isPlanGercegi, planGercekYazisi } from './plan-gercek.ts';
 import type { Derleme } from '../motor/kurallar.ts';
 import type { IsTasiOnizlemesi } from '../motor/atolye/gonder.ts';
 import {
+  acilisAni,
   BIRLES_BOS, SAAT_ENI, YAKIN_EN_AZ, adimBaglari, adimKimligi, bagAdimda, bugunBasi, adimPaylari, agacAdimBasligi, aralikYuku, durumYazisi, DURDURMA_BEKLIYOR, durusYazisi, ekMesaiYazisi, okUcu, okYolu, payAdi, payBirlesmesi, payIlerlemeYazisi, payNedeni, payYazisi, payYonleri, planliDurusYazisi, satirKimligi, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, uzakMi, yukSinifi, yukYuzdesi,
   type AdimBagi, type KokpitEmri, type KokpitIsi, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
@@ -882,7 +883,10 @@ export function Tahta(o: TahtaOzellikleri) {
   // Açılışta şimdi görünür; istenen iş görünüme gelir.
   useEffect(() => {
     const k = kap.current; if (!k || typeof k.scrollTo !== 'function') return;
-    k.scrollTo({ left: Math.max(0, ((odak ?? m.simdi) - m.bas) * px - ODAK_PAYI) });
+    // 4233 D2: şimdi kapalı saatteyse ilk açık vardiyanın başı; ilk vardiya şimdiyle aynı ekranın sol yarısına sığıyorsa (ya da en bilinmiyorsa) şimdi.
+    // Pay tek kuraldır: hedefin ODAK_PAYI piksel solu; tahta planın başından önceye kaymaz.
+    const acilis = acilisAni(m.acik, m.simdi), hedef = odak ?? ((acilis - m.simdi) * px < (k.clientWidth || Infinity) / 2 ? m.simdi : acilis);
+    k.scrollTo({ left: Math.max(0, (hedef - m.bas) * px - ODAK_PAYI) });
     // Ölçek değişince şimdiye (ya da istenen güne) dönülür; plan yenilenince kaydırma korunur.
   }, [px, odak]);
   useEffect(() => {

@@ -3076,7 +3076,8 @@ test('Kokpit 3570: sol tablo kesilmeden okunur (büyük yazıda da); emir kademe
 test('Kokpit 3551 F: genel bakış şeridi bütün planı gösterir; pencere klavyeyle ve basarak tahtayı kaydırır, Shift ile genişler; kapanır; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await taslakSunucusu(page);
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
-  await page.addInitScript(() => { try { localStorage.removeItem('coremes.kokpit-genel-bakis'); } catch { /* yok */ } });
+  // 4233 D2: şerit varsayılan katlıdır; bu test açık şeridi ölçer (kişinin "açık" seçimi kurulur).
+  await page.addInitScript(() => { try { localStorage.setItem('coremes.kokpit-genel-bakis', 'acik'); } catch { /* yok */ } });
   await ac('/plan/kokpit');
   const kokpit = page.locator('.tc-pyq');
   await expect(kokpit).toBeVisible({ timeout: 20_000 });
@@ -4206,5 +4207,58 @@ test('Kokpit 4236 K1: süren işte sayım dolgusu, plan işareti, geride rozeti 
   await cek('2-suzgec');
   await rozet.click();
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="S2"]')).toHaveCount(1);
+  expect(ag.hatalar).toEqual([]);
+});
+
+// 4233 D2: açılış yeri, Plan sırası listesi ve Genel bakış katlı. Saat cumartesi 20:00 (pazar kapalı, vardiya pazartesi 08:00'de açılır):
+// Gün ölçeğinde tahta pazartesi 08:00'in biraz soluna kayar, "Şimdi" çizgisi ad sütununun altında kalır. Plan sırası ve Genel bakış katlı gelir; başlık sayıyı yazar,
+// basınca açılır, seçim saklanır (yeniden yüklemede açık).
+test('Kokpit 4233 D2: kapalı saatte açılış ilk vardiyaya; Plan sırası ve Genel bakış katlı, açılır ve saklanır; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  await taslakSunucusu(page);
+  await page.clock.setSystemTime(new Date('2026-10-24T20:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/4233-d2-${ad}-${bilgi.project.name}.png` }); };
+  const sira = kokpit.getByRole('region', { name: 'Plan sırası' });
+  const ac2 = sira.locator('button.tc-pyq-ps-ac');
+  await expect(ac2).toHaveAttribute('aria-expanded', 'false');
+  await expect(ac2).toContainText('4 emir');
+  await expect(sira.getByRole('table', { name: 'Plan sırası' })).toHaveCount(0);
+  if (bilgi.project.name !== 'g360') await expect(kokpit.locator('.tc-pyq-genel-ac')).toHaveAttribute('aria-expanded', 'false');
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('1-katli');
+  await ac2.click();
+  await expect(ac2).toHaveAttribute('aria-expanded', 'true');
+  await expect(sira.getByRole('table', { name: 'Plan sırası' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('2-acik');
+  await page.reload();
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  await expect(kokpit.getByRole('region', { name: 'Plan sırası' }).locator('button.tc-pyq-ps-ac')).toHaveAttribute('aria-expanded', 'true');
+  if (bilgi.project.name === 'g360') { expect(ag.hatalar).toEqual([]); return; }
+  // Gün: tahta pazartesi 08:00'in ODAK_PAYI kadar solundan başlar; "Şimdi" (cumartesi 20:00) ad sütununun altında kalır.
+  await kokpit.getByRole('region', { name: 'Plan sırası' }).locator('button.tc-pyq-ps-ac').click();
+  const olcek = kokpit.getByRole('group', { name: 'Ölçek' }).first();
+  await olcek.getByRole('button', { name: 'Gün', exact: true }).click();
+  const tahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
+  await expect(tahta).toHaveAttribute('data-olcek', 'G');
+  await page.waitForTimeout(300);
+  const yer = await tahta.evaluate((t) => {
+    const ad = t.querySelector<HTMLElement>('.tc-pyq-satir:not(.tc-pyq-eksen) .tc-pyq-bas')?.getBoundingClientRect();
+    const simdi = t.querySelector<HTMLElement>('.tc-pyq-simdi')?.getBoundingClientRect();
+    const gun = [...t.querySelectorAll<HTMLElement>('.tc-pyq-eksen .tc-pyq-gun')].find((s) => (s.textContent ?? '').includes('26.10'))?.getBoundingClientRect();
+    const sekiz = gun ? [...t.querySelectorAll<HTMLElement>('.tc-pyq-eksen .tc-pyq-saat')].map((s) => ({ s, r: s.getBoundingClientRect() })).find((x) => x.s.textContent?.trim() === '08' && x.r.left >= gun.left)?.r : undefined;
+    return ad && simdi && sekiz && gun ? { simdi: simdi.left - ad.right, sekiz: sekiz.left + sekiz.width / 2 - ad.right, gun: gun.left - ad.right } : null;
+  });
+  expect(yer).not.toBeNull();
+  expect(yer!.simdi).toBeLessThan(0);
+  // ODAK_PAYI (80 px) kadar sol pay.
+  expect(Math.abs(yer!.sekiz - 80)).toBeLessThan(4);
+  expect(yer!.gun).toBeLessThan(yer!.sekiz);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('3-acilis-gun');
   expect(ag.hatalar).toEqual([]);
 });

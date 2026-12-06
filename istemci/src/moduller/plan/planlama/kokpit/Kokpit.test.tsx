@@ -753,7 +753,11 @@ describe('Kokpit', () => {
     try {
       ac();
       const ac_ = (): HTMLElement => screen.getByRole('button', { name: 'Genel bakış' });
+      // 4233 D2: genel bakış varsayılan katlıdır; basınca açılır ve seçim saklanır.
+      expect(ac_().getAttribute('aria-expanded')).toBe('false');
+      fireEvent.click(ac_());
       expect(ac_().getAttribute('aria-expanded')).toBe('true');
+      expect(localStorage.getItem('coremes.kokpit-genel-bakis')).toBe('acik');
       expect(document.querySelectorAll('.tc-pyq-genel-gun').length).toBeGreaterThan(0);
       const pencere = await screen.findByRole('slider', { name: 'Görünen aralık' });
       // Arayüz 3b Z1, Z2: işaretlerin anlamı görünür; şerit adlı grup, özeti ekran okuyucuya; kaydırıcının talimatı açıklamada.

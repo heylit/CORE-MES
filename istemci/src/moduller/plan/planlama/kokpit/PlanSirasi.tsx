@@ -12,6 +12,8 @@ import type { TaslakYazici } from './taslak.ts';
 import type { SiraKarti } from './yerlestirme.ts';
 import './plan-sirasi.css';
 
+const SIRA_ANAHTARI = 'coremes.kokpit-plan-sirasi';
+
 // Plan sırası listesi (4211, karar 1 A, 2 a): Kokpit'in Emirler görünümünde sipariş ve emir satırları. Her satır ayrı seçilir (seçim çubuğu:
 // Yerleştir, Baştan kur, Yön, Sırada başa al); her satırın yönü görünür; sıra tutamakla sürüklenir, klavyede ve telefonda ↑ ↓ ya da sıra no ile
 // değişir. Sıra kesindir (termin ve öncelik kuralının önüne geçer); taslağa yazılır, etkisi Uygula'dan önce yazar, Geri al ile döner.
@@ -46,6 +48,7 @@ export function PlanSirasi({ c, m, kartlar, suzgecli, zaman, taslak, yazabilir, 
   const elle = useMemo(() => elleSira(c), [c]);
   const sk = useMemo(() => siraliKartlar(kartlar, m.isler, elle), [kartlar, m.isler, elle]);
   const satirlar = useMemo(() => siraSatirlari(sk, m.isler), [sk, m.isler]);
+  const emirSayisi = useMemo(() => new Set(satirlar.flatMap((x) => x.emirler.map((e) => e.id))).size, [satirlar]);
   const P = useMemo(() => sk.filter((s) => s.planli), [sk]);
   const { durum, dene, uygula, vazgec } = useEtki({ c, taslak, sonuc: () => undefined });
   const [ipucu, setIpucu] = useState('');
@@ -54,10 +57,14 @@ export function PlanSirasi({ c, m, kartlar, suzgecli, zaman, taslak, yazabilir, 
   const [menu, setMenu] = useState<'yerlestir' | 'yon' | null>(null);
   const [siraNo, setSiraNo] = useState<{ kart: string; deger: string } | null>(null);
   const yaziyor = useRef(false);
+  // 4233 D2: liste varsayılan katlıdır (Gantt'a yer kalır); kişinin son seçimi saklanır. Seçim ya da etki sürerken açık kalır.
+  const [acik0, setAcik0] = useState<boolean>(() => { try { return localStorage.getItem(SIRA_ANAHTARI) === 'acik'; } catch { return false; } });
+  const acSec = (a: boolean): void => { setAcik0(a); try { localStorage.setItem(SIRA_ANAHTARI, a ? 'acik' : 'kapali'); } catch { /* saklanamazsa yalnız bu oturumda */ } };
   const etkide = durum.tur === 'hesap' || durum.tur === 'etki';
   const siraKapali = !yazabilir || taslak === null || mesgul || etkide || c.plan === null;
   const siraNedeni = c.plan === null ? 'Henüz plan yok; önce planı kurun.' : suzgecli ? 'Sırayı değiştirmek için süzgeci ve aramayı kaldırın.' : null;
   const tasinabilir = !siraKapali && !suzgecli;
+  const acik = acik0 || secim.size > 0 || etkide;
 
   const uygulaSira = (x: SiraIstegi | null, yazi: string): void => {
     if (x === null || !tasinabilir) return;
@@ -144,12 +151,17 @@ export function PlanSirasi({ c, m, kartlar, suzgecli, zaman, taslak, yazabilir, 
   return (
     <section className="tc-pyq-ps" aria-label="Plan sırası">
       <header className="tc-pyq-ps-ust">
-        <h3><Simge ad="list" boyut="k" />Plan sırası</h3>
-        <small>{siraNedeni ?? (yazabilir ? 'Tutamakla sürükleyin ya da ↑ ↓. Elle sıra termin ve öncelikten önce gelir; taslağa girer, Geri al ile döner.' : 'Planı yalnız yazabilen kişi değiştirir.')}</small>
-        {yazabilir && elle.length > 0 && (
+        <h3>
+          <button type="button" className="tc-pyq-ps-ac" aria-expanded={acik} aria-controls={acik ? 'tc-pyq-ps-icerik' : undefined} disabled={acik && !acik0} onClick={() => { acSec(!acik0); }}>
+            <Simge ad="chev-right" boyut="k" /><Simge ad="list" boyut="k" />Plan sırası<small>{`${String(emirSayisi)} emir${elle.length > 0 ? ` · ${String(elle.length)} elle` : ''}`}</small>
+          </button>
+        </h3>
+        {acik && <small>{siraNedeni ?? (yazabilir ? 'Tutamakla sürükleyin ya da ↑ ↓. Elle sıra termin ve öncelikten önce gelir; taslağa girer, Geri al ile döner.' : 'Planı yalnız yazabilen kişi değiştirir.')}</small>}
+        {acik && yazabilir && elle.length > 0 && (
           <button type="button" className="tc-pyq-kucuk" disabled={!tasinabilir} onClick={() => { uygulaSira(elleSirayiKaldir(sk, m.isler), 'Elle sıra kalkar; emirler kuralla dizilir.'); }}>Elle sırayı kaldır</button>
         )}
       </header>
+      {acik && (<div className="tc-pyq-ps-icerik" id="tc-pyq-ps-icerik">
       {secim.size > 0 && yazabilir && (
         <div className="tc-pyq-ps-secim" role="toolbar" aria-label="Seçilenler">
           <b>{secimOzeti(satirlar, secim)}</b>
@@ -272,6 +284,7 @@ export function PlanSirasi({ c, m, kartlar, suzgecli, zaman, taslak, yazabilir, 
           );
         })}
       </div>
+      </div>)}
     </section>
   );
 }

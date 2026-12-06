@@ -88,6 +88,8 @@ for (const buyukYazi of [false, true]) {
     if (buyukYazi && proje !== 'g360') return;
     test.setTimeout(90_000);
     if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    // 4233 D2: liste varsayılan katlıdır; bu test açık listeyi ölçer (kişinin "açık" seçimi kurulur).
+    await page.addInitScript(() => { try { if (localStorage.getItem('coremes.kokpit-plan-sirasi') === null) localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik'); } catch { /* yok */ } });
     const s = await sunucu(page);
     await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
     await ac('/plan/kokpit');

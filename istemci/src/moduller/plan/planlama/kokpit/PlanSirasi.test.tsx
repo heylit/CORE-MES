@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PlanlamaCalismasi } from '../tipler.ts';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
@@ -16,7 +16,9 @@ const ISLER = { 'C1.10': isi('C1.10', 8), 'A2.10': isi('A2.10', 12), 'B1.10': is
 const calisma = (w: Record<string, unknown> = {}, plan: unknown = { ozet: { wT: 30, late: 1, n: 4 }, dataVer: 1 }) =>
   ({ w: { yon: 'ileri', ...w }, plan, dataVer: 1 }) as unknown as PlanlamaCalismasi;
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+// 4233 D2: liste varsayılan katlıdır; davranış testleri kişinin "açık" seçimiyle başlar (katlama ayrı testte).
+beforeEach(() => { localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik'); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.removeItem('coremes.kokpit-plan-sirasi'); });
 
 function kur(ek: Partial<PlanSirasiOzellikleri> = {}, c = calisma()) {
   const { t, yazilan } = sahteTaslak(1, { wT: 20, late: 0, n: 4 });
@@ -31,6 +33,23 @@ function kur(ek: Partial<PlanSirasiOzellikleri> = {}, c = calisma()) {
 const satir = (anahtar: string): HTMLElement => document.querySelector(`[data-ps-satir="${anahtar}"]`)!;
 
 describe('PlanSirasi (4211)', () => {
+  it('4233 D2: varsayılan katlı; başlık emir sayısını yazar, basınca açılır ve seçim saklanır; seçim varken katlanmaz', () => {
+    localStorage.removeItem('coremes.kokpit-plan-sirasi');
+    const { r, o } = kur();
+    const dugme = screen.getByRole('button', { name: /Plan sırası/ });
+    expect(dugme.getAttribute('aria-expanded')).toBe('false');
+    expect(dugme.textContent).toMatch(/\d+ emir/);
+    expect(document.querySelector('[data-ps-satir]')).toBeNull();
+    fireEvent.click(dugme);
+    expect(dugme.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelectorAll('[data-ps-satir]').length).toBeGreaterThan(0);
+    expect(localStorage.getItem('coremes.kokpit-plan-sirasi')).toBe('acik');
+    fireEvent.click(dugme);
+    expect(localStorage.getItem('coremes.kokpit-plan-sirasi')).toBe('kapali');
+    r.rerender(<PlanSirasi {...o} secim={new Set(['k:C1'])} />);
+    expect(screen.getByRole('button', { name: /Plan sırası/ }).getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelectorAll('[data-ps-satir]').length).toBeGreaterThan(0);
+  });
   it('satırlar plandaki sırayla; çok emirli siparişin emirleri altında; plansızın sırası yok', () => {
     kur();
     const satirlar = [...document.querySelectorAll('[data-ps-satir]')].map((x) => [x.getAttribute('data-ps-satir'), x.querySelector('.tc-pyq-ps-no')?.textContent]);
