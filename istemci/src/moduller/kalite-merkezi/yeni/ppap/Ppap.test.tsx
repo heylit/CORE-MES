@@ -63,8 +63,8 @@ const ICERIK: Record<number, PpapIcerik> = {
     { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- aşınma', onleme: null, tespit: 'ORN- ilk parça', oncelik: 'yuksek' },
   ] } },
   10: { tur: 'malzeme', numuneSayisi: 2, emirSayisi: 1, partisizSarf: 1, satirlar: [
-    { emirNo: 'UE-000009', malzemeKodu: 'ORN-HM-1', malzemeAdi: 'ORN- çubuk', lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', sertifikaNo: 'ORN-S-1', miktar: '3.000' },
-    { emirNo: 'UE-000009', malzemeKodu: null, malzemeAdi: null, lotNo: 'LT-2', tedarikciPartiNo: 'ORN-T-2', dokumNo: null, sertifikaNo: null, miktar: '1.000' },
+    { emirNo: 'UE-000009', malzemeKodu: 'ORN-HM-1', malzemeAdi: 'ORN- çubuk', lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', sertifikaNo: 'ORN-S-1', miktar: '3.000', birim: 'kg' },
+    { emirNo: 'UE-000009', malzemeKodu: null, malzemeAdi: null, lotNo: 'LT-2', tedarikciPartiNo: 'ORN-T-2', dokumNo: null, sertifikaNo: null, miktar: '1.250', birim: null },
   ] },
   16: { tur: 'aparat', aletler: [
     { alet: 'ORN- kumpas', balonlar: [2, 3], kalibrasyon: { eslesme: 'tur', toplam: 3, gecerli: 2 } },
@@ -235,8 +235,8 @@ describe('PPAP dosyaları', () => {
     const t = await screen.findByRole('table', { name: 'Malzeme partileri' });
     const satir = (x: HTMLElement) => within(x).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
     expect(satir(t)).toEqual([
-      ['UE-000009', 'ORN-HM-1 · ORN- çubuk', 'LT-1', '—', 'ORN-D-1', 'ORN-S-1', '3.000'],
-      ['UE-000009', '—', 'LT-2', 'ORN-T-2', '—', '—', '1.000'],
+      ['UE-000009', 'ORN-HM-1 · ORN- çubuk', 'LT-1', '—', 'ORN-D-1', 'ORN-S-1', '3 kg'],
+      ['UE-000009', '—', 'LT-2', 'ORN-T-2', '—', '—', '1,25'],
     ]);
     expect(screen.getByText('Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. 2 numune, 1 emir.')).toBeTruthy();
     expect(screen.getByText('Partisi olmayan sarf: 1 satır (listede yok).')).toBeTruthy();

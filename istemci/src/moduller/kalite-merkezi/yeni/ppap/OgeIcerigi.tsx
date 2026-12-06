@@ -7,7 +7,7 @@ import { DosyaHatasi, dosyaYukle, ikiliOku, kaydet } from '../../../../ortak/ver
 import { ONCELIK_ADI, asamaAdi } from '../../studyo/kontrol-plani.ts';
 import { SinifRozeti } from '../../studyo/SinifRozeti.tsx';
 import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from '../../studyo/yeterlilik.ts';
-import { YOK, iki, trd } from '../bicim.ts';
+import { YOK, iki, ondalik, trd } from '../bicim.ts';
 import { boyutMetni, grrDegeri, kalibrasyonOzeti, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
 import { ppapEkYolu, usePpapEki, usePpapOgeIcerigi, usePpapSecimi } from './veri.ts';
 
@@ -102,7 +102,7 @@ const ALET_SUTUNLARI: Sutun<Alet>[] = [
     csv: (a) => { const k = kalibrasyonOzeti(a.kalibrasyon); return k.no === null ? k.metin : `${k.metin} (${k.no}${k.vade === null ? '' : ` · vade ${k.vade}`})`; },
     hucre: (a) => {
       const k = kalibrasyonOzeti(a.kalibrasyon);
-      return <span className="km-ppap-kalibrasyon"><Rozet ton={k.ton}>{k.metin}</Rozet>{k.no !== null && <span className="km-st-soluk">{k.no}</span>}{k.vade !== null && <span className="km-st-soluk km-ppap-vade">vade {k.vade}</span>}</span>;
+      return <span className="km-ppap-kalibrasyon"><Rozet ton={k.ton}>{k.metin}</Rozet>{k.no !== null && <span className="km-st-soluk">{k.no}</span>}{k.vade !== null && <span className="km-st-soluk">vade <span className="km-ppap-vade">{k.vade}</span></span>}</span>;
     },
   },
 ];
@@ -151,6 +151,8 @@ function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
 }
 
 type MalzemeSatiri = Extract<PpapIcerik, { tur: 'malzeme' }>['satirlar'][number];
+// Sarf veritabanında "3.000" metnidir; Türkçe okurda üç bin okunur. Sayı tr-TR biçimiyle, kartın birimiyle yazılır.
+const sarfMetni = (m: MalzemeSatiri): string => [ondalik(Number(m.miktar)), m.birim].filter((x) => x !== null).join(' ');
 const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
   { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, mono: true, hucre: (m) => m.emirNo ?? YOK },
   { anahtar: 'malzeme', baslik: 'Malzeme', kartTamSatir: true, hucre: (m) => [m.malzemeKodu, m.malzemeAdi].filter((x) => x !== null).join(' · ') || YOK },
@@ -158,7 +160,7 @@ const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
   { anahtar: 'tedarikci', baslik: 'Tedarikçi parti', kartta: true, hucre: (m) => m.tedarikciPartiNo ?? YOK },
   { anahtar: 'dokum', baslik: 'Döküm no', kirilmaz: true, kartta: true, hucre: (m) => m.dokumNo ?? YOK },
   { anahtar: 'sertifika', baslik: 'Sertifika no', kirilmaz: true, kartta: true, hucre: (m) => m.sertifikaNo ?? YOK },
-  { anahtar: 'miktar', baslik: 'Sarf', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (m) => m.miktar },
+  { anahtar: 'miktar', baslik: 'Sarf', hizala: 'sag', kirilmaz: true, kartta: true, hucre: sarfMetni },
 ];
 
 // Öğe 10 (4206 D2b-2a): kaynak öğe 9'da pakete giren numunelerin emirleridir; ayrı seçim yok.
@@ -167,8 +169,10 @@ function MalzemeIcerigi({ i }: { i: IcerikOf<'malzeme'> }) {
   return (
     <>
       <p className="km-ppap-not">Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. {String(i.numuneSayisi)} numune, {String(i.emirSayisi)} emir.</p>
-      <Tablo<MalzemeSatiri> etiket="Malzeme partileri" sutunlar={MALZEME_SUTUNLARI} satirlar={i.satirlar} satirAnahtari={(m) => `${m.emirNo ?? ''}|${m.lotNo ?? ''}|${m.malzemeKodu ?? ''}`}
-        bosMesaj="Numunelerin emirlerine malzeme sarfı yok." />
+      <div className="km-ppap-malzeme">
+        <Tablo<MalzemeSatiri> etiket="Malzeme partileri" sutunlar={MALZEME_SUTUNLARI} satirlar={i.satirlar} satirAnahtari={(m) => `${m.emirNo ?? ''}|${m.lotNo ?? ''}|${m.malzemeKodu ?? ''}`}
+          bosMesaj="Numunelerin emirlerine malzeme sarfı yok." />
+      </div>
       {i.partisizSarf > 0 && <p className="km-ppap-not">Partisi olmayan sarf: {String(i.partisizSarf)} satır (listede yok).</p>}
     </>
   );
