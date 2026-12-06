@@ -1,7 +1,7 @@
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
+// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; D3: Rota satırı Rota sekmesini açar (D4: adımın yeri ve adedi); İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
 // "Bu işe geç" ile değişir. Paketler ve rota tarayıcıda uydurulur (ORN- sentetik); sayfa ve pencere yatay taşmaz.
 const paket = (no: string, isEmriId: number, op: string, part: string) => ({
   id: `ekran-ia-${String(isEmriId)}`, no, opType: 'cnc', st: {}, partNo: `ORN-PRC-${String(isEmriId % 10)}`, part, proje: 'ORN-PRJ-07', rev: 'B', op,
@@ -9,8 +9,11 @@ const paket = (no: string, isEmriId: number, op: string, part: string) => ({
   plan: [], steps: [], tmi: { emirId: 9902, isEmriId, opNo: 50 },
   status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
 });
+// D4: adımın yeri ve adedi; son adım fason (firma adı gelmez).
+const yerler = [['ORN-TESTERE', 'ORN-TS-01'], ['ORN-TORNA-1', 'ORN-CNC-01'], ['ORN-TORNA-1', 'ORN-CNC-01'], [null, null]] as const;
 const adimlar = ['Testere kesim', 'Tornalama', 'Freze (CNC) 5 eksen', 'Delik delme'].map((ad, i) => ({
   isEmriId: 99200 + i, opNo: (i + 1) * 10, ad, statu: i < 2 ? 'bitti' : 'onceki', elle: false, yuzde: i < 2 ? 100 : 0, nedenler: [], tedarik: [],
+  istasyon: yerler[i]![0], makine: yerler[i]![1], fason: i === 3, hedef: i < 2 ? 60 : 58, yapilan: i === 0 ? 60 : i === 1 ? 58 : 0,
 }));
 
 async function kur(page: Page): Promise<void> {
@@ -44,6 +47,11 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await expect(satir('UE-ORN-62')).toBeVisible();
     const gec = pencere.getByRole('button', { name: 'Bu işe geç' });
     await expect(gec).toBeDisabled();
+    // D4: kapalı düğmenin nedeni her genişlikte görünür (telefonda da) ve düğmeye bağlıdır.
+    const neden = pencere.locator('.tc-pencere-alt [role="status"]');
+    await expect(neden).toBeVisible();
+    await expect(neden).toContainText('Bir iş seç');
+    expect(await gec.getAttribute('aria-describedby')).toBe(await neden.getAttribute('id'));
     // Ekrandaki olmayan işi seç: ekrandaki iş değişmez, düğme açılır.
     const ekrandaki = (await satir('UE-ORN-61').textContent())?.includes('Ekranda') ? 'UE-ORN-61' : 'UE-ORN-62';
     const hedef = ekrandaki === 'UE-ORN-61' ? 'UE-ORN-62' : 'UE-ORN-61';
@@ -51,6 +59,9 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await expect(satir(hedef).locator('[data-ia-secili]')).toHaveCount(1);
     await expect(satir(ekrandaki)).toContainText('Ekranda');
     await expect(gec).toBeEnabled();
+    // Seçilebilir iş seçiliyken telefonda yazı düşer (iş satırda işaretli); genişte "Seçili: …" kalır.
+    if (bilgi.project.name === 'g360') await expect(neden).toBeHidden();
+    else await expect(neden).toContainText(hedef);
     expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
     const govdeTasma = await pencere.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth);
     expect(govdeTasma).toBeLessThanOrEqual(0);
@@ -64,13 +75,14 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
-  test('Aktif iş: ekrandaki işin formu açılır, taşmaz; alt düğmeler dokunma ölçüsünde ve pencereyi kapatır (4240 D2)', async ({ page, ag, ac }, bilgi) => {
+  test('Aktif iş: ekrandaki işin formu açılır, taşmaz; alt düğmeler dokunma ölçüsünde; Rotayı gör sekmeye geçer, Teknik resim pencereyi kapatır (4240 D2, D3)', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
     const proje = page.getByRole('button', { name: 'Proje bilgileri · aktif işin ayrıntısını aç' });
     const sira = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
     await expect(proje.or(sira).first()).toBeVisible({ timeout: 15_000 });
     // Genişte üst panelin Proje bilgileri başlığı açar; telefonda panel yoktur, pencere içi sekmeyle gelinir.
+    if (bilgi.project.name === 'g1280') await expect(proje).toBeVisible();
     if (await proje.isVisible()) await proje.click();
     else { await sira.click(); await page.getByRole('tab', { name: /Aktif iş/ }).click(); }
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
@@ -86,8 +98,51 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     }
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/aktif-is-${bilgi.project.name}.png` });
+    // D3: Rotayı gör pencereyi kapatmaz, Rota sekmesine geçer; Teknik resim pencereyi kapatıp terminalin resmini açar.
     await pencere.getByRole('button', { name: 'Rotayı gör' }).click();
+    await expect(pencere.getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
+    await pencere.getByRole('tab', { name: /Aktif iş/ }).click();
+    await pencere.getByRole('button', { name: 'Teknik resim' }).click();
     await expect(pencere).toBeHidden();
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test('Rota: emrin adımları tabloda, ekrandaki adım işaretli; başka iş seçilince onun adımı "Bu adım" olur; taşmaz (4240 D3)', async ({ page, ag, ac }, bilgi) => {
+    await kur(page);
+    await ac('/uretim-terminali');
+    const rotaBas = page.getByRole('button', { name: 'Rota · adım tablosunu aç' });
+    const sira = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    await expect(rotaBas.or(sira).first()).toBeVisible({ timeout: 15_000 });
+    // Genişte üst panelin Rota başlığı açar; telefonda sekmeyle gelinir (alt gezinmenin Adımlar görünümü değişmez).
+    // Genişte (1280) panel vardır; başlık düğmesi yoksa yedek yola düşülmez, test kırmızı olur.
+    if (bilgi.project.name === 'g1280') await expect(rotaBas).toBeVisible();
+    if (await rotaBas.isVisible()) await rotaBas.click();
+    else { await sira.click(); await page.getByRole('tab', { name: /Rota/ }).click(); }
+    const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
+    await expect(pencere.getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
+    const satir = (ad: string) => pencere.locator('tr', { hasText: ad });
+    await expect(satir('Testere kesim')).toBeVisible();
+    await expect(satir('Delik delme')).toBeVisible();
+    await expect(pencere.getByText('2/4 adım tamamlandı')).toBeVisible();
+    // D4: makine ve sağlam/hedef her genişlikte; fasonda yalnız "Fason"; istasyon tablette gizli.
+    await expect(satir('Tornalama')).toContainText('ORN-CNC-01');
+    await expect(satir('Tornalama')).toContainText('58 / 60');
+    await expect(satir('Delik delme')).toContainText('Fason');
+    const istasyon = satir('Testere kesim').locator('td[data-sutun="istasyon"]');
+    if (bilgi.project.name === 'g768') await expect(istasyon).toBeHidden();
+    else await expect(istasyon).toContainText('ORN-TESTERE');
+    const ekrandaAdim = (await satir('Delik delme').textContent())?.includes('Ekranda') ? 'Delik delme' : 'Freze (CNC) 5 eksen';
+    const oteki = ekrandaAdim === 'Delik delme' ? 'Freze (CNC) 5 eksen' : 'Delik delme';
+    await expect(satir(ekrandaAdim)).toContainText('Ekranda');
+    const secici = pencere.getByRole('combobox', { name: 'Rotası gösterilen iş' });
+    const secenekler = await secici.locator('option').allTextContents();
+    await secici.selectOption({ label: secenekler.find((o) => !o.endsWith('ekranda'))! });
+    await expect(satir(oteki)).toContainText('Bu adım');
+    await expect(satir(ekrandaAdim)).toContainText('Ekranda');
+    expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
+    expect(await pencere.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+    if (klasor) await page.screenshot({ path: `${klasor}/rota-${bilgi.project.name}.png` });
     expect(ag.hatalar).toEqual([]);
   });
 });

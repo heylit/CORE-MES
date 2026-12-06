@@ -35,11 +35,11 @@ const ISLER = [
 ];
 const EKRAN_ROTASI: AdimDurumuTerminalCevabi = { emirId: 9904, adimlar: [adim(99300, 30, 'Freze', 'baslayabilir'), adim(99400, 40, 'Freze 2', 'onceki')] };
 
-function ciz(ek: { bakilan?: number; hata?: boolean; uyarilar?: TerminalUyarisi[]; projeAc?: () => void; is?: Is } = {}) {
+function ciz(ek: { bakilan?: number; hata?: boolean; uyarilar?: TerminalUyarisi[]; projeAc?: () => void; is?: Is; rotaAc?: (i: number) => void } = {}) {
   return render(
     <BilgiPaneli uyarilar={ek.uyarilar ?? []} bilgiAc={() => undefined} isler={ISLER} ekranda={0} bakilan={ek.bakilan ?? -1} siradakiMi={(i) => i === 1}
       sec={() => undefined} onizleme={ek.bakilan !== undefined ? { don: () => undefined, gec: () => undefined } : null}
-      rota={{ v: ek.hata ? null : EKRAN_ROTASI, hata: ek.hata ?? false, ac: () => undefined }} durum={<span className="tc-ay1-kd">Başlamadı</span>} is={ek.is ?? ISLER[0]!} projeAc={ek.projeAc ?? null} />,
+      rota={{ v: ek.hata ? null : EKRAN_ROTASI, hata: ek.hata ?? false, ac: ek.rotaAc ?? (() => undefined) }} durum={<span className="tc-ay1-kd">Başlamadı</span>} is={ek.is ?? ISLER[0]!} projeAc={ek.projeAc ?? null} />,
   );
 }
 
@@ -78,5 +78,16 @@ describe('üst panel: işler ve seçili işin rotası (4152 E)', () => {
     cleanup();
     ciz({ projeAc: () => acilan.push('bos'), is: { ...ISLER[0]!, empty: true } as Is });
     expect(screen.queryByRole('button', { name: 'Proje bilgileri · aktif işin ayrıntısını aç' })).toBeNull();
+  });
+
+  it('Rota başlığı ve adımı İş ayrıntısı Rota sekmesini satırda gösterilen işle açar (4240 D3)', () => {
+    const acilan: number[] = [];
+    ciz({ bakilan: 2, rotaAc: (i) => acilan.push(i) });
+    fireEvent.click(screen.getByRole('button', { name: 'Rota · adım tablosunu aç' }));
+    expect(acilan).toEqual([2]);
+    cleanup();
+    ciz({ rotaAc: (i) => acilan.push(i) });
+    fireEvent.click(within(screen.getByRole('region', { name: 'Rota' })).getAllByRole('listitem')[0]!.querySelector('button')!);
+    expect(acilan).toEqual([2, 0]);
   });
 });
