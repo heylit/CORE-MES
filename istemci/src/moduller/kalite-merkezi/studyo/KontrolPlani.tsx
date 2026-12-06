@@ -4,7 +4,9 @@ import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozle
 import { SinifRozeti } from './SinifRozeti.tsx';
 import { Dugme, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { KontrolPlaniIzgarasi } from './KontrolPlaniIzgarasi.tsx';
-import { kontrolPlaniExcelVer } from './kontrol-plani-excel.ts';
+import { excelTaslagi, kontrolPlaniAlimi, kontrolPlaniExcelVer } from './kontrol-plani-excel.ts';
+import { ExcelPenceresi } from '../../../ortak/excel/ExcelPenceresi.tsx';
+import { YazimReddi, type PlanSatiri as ExcelSatiri } from '../../../ortak/excel/kurallar.ts';
 import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
@@ -81,33 +83,40 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
   const yazdir = () => { document.body.classList.add(BASKI_SINIFI); window.print(); };
 
   // Balon alanları balon planıyla (resmin sürümü), aşama, tepki ve proses satırları kontrol tablosuyla yazılır; iki sürüm ayrıdır. Önce balonlar:
-  // kontrol tablosu dönen resmin plan sürümüyle gider. İkincisi kalmazsa balonlar kaydedilmiş kalır, taslakta yalnız kalan değişiklik durur.
+  // kontrol tablosu dönen resmin plan sürümüyle gider. İkincisi kalmazsa balonlar kaydedilmiş kalır (YazimReddi iletisi bunu söyler).
+  const taslagiYaz = async (t: KontrolTaslagi): Promise<void> => {
+    const balonVar = balonlarDegisti(resim, t);
+    let r = resim;
+    if (balonVar) r = (await balonYaz.mutateAsync({ resim, balonlar: balonGirdileri(resim, t.balonlar) })).resim;
+    if (kontrolTaslagiDegisti(resim, t)) {
+      try {
+        await yaz.mutateAsync({ resim: r, govde: kontrolGovdesi(r, t) });
+      } catch (h) {
+        if (!balonVar) throw h;
+        throw new YazimReddi(`Balon alanları kaydedildi; aşama, tepki ve proses satırları kaydedilemedi. ${hataIletisi(h, '')}`.trim());
+      }
+    }
+  };
   const kaydet = async () => {
     if (taslak === null) return;
-    const balonVar = balonlarDegisti(resim, taslak);
-    const kontrolVar = kontrolTaslagiDegisti(resim, taslak);
     kaydediliyorYaz(true);
     try {
-      let r = resim;
-      if (balonVar) {
-        try {
-          r = (await balonYaz.mutateAsync({ resim, balonlar: balonGirdileri(resim, taslak.balonlar) })).resim;
-        } catch (h) { bildir('hata', hataIletisi(h, 'Kontrol planı kaydedilemedi.')); return; }
-      }
-      if (kontrolVar) {
-        try {
-          await yaz.mutateAsync({ resim: r, govde: kontrolGovdesi(r, taslak) });
-        } catch (h) {
-          bildir('hata', balonVar ? `Balon alanları kaydedildi; aşama, tepki ve proses satırları kaydedilemedi. ${hataIletisi(h, '')}`.trim()
-            : hataIletisi(h, 'Kontrol planı kaydedilemedi.'));
-          return;
-        }
-      }
+      await taslagiYaz(taslak);
       taslakYaz(null);
       bildir('tamam', 'Kontrol planı kaydedildi.');
+    } catch (h) {
+      bildir('hata', h instanceof YazimReddi ? h.message : hataIletisi(h, 'Kontrol planı kaydedilemedi.'));
     } finally {
       kaydediliyorYaz(false);
     }
+  };
+  // 4207 dilim 5: Excel'den al ortak toplu Excel penceresiyle; onaylanan satırlar kayıtlı plandan kurulan taslağa işlenip aynı iki uçla yazılır.
+  const [excelAcik, excelAcikYaz] = useState(false);
+  // Kontrol tablosu yazılınca sayfa bu bileşeni yeni sürümle yeniden kurar (anahtar), pencere de kapanır; sonuç bildirimle söylenir.
+  const excelYaz = async (gidecek: readonly ExcelSatiri[]) => {
+    await taslagiYaz(excelTaslagi(resim, gidecek));
+    bildir('tamam', `Kontrol planı Excel'den alındı: ${String(gidecek.length)} balon güncellendi.`);
+    return { eklenen: 0, guncellenen: gidecek.length };
   };
 
   const pfmeaVar = pfmea !== null;
@@ -186,6 +195,8 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
       <Dugme simge="check" disabled={!degisen || hatali || yaziyor} onClick={() => { void kaydet(); }}>Kaydet</Dugme></>
     : <><Dugme tur="ikincil" simge="printer" onClick={yazdir}>Yazdır</Dugme>
       <Dugme tur="ikincil" simge="download" disabled={resim.balonlar.length === 0} onClick={() => { void excelVer(); }}>Excel'e ver</Dugme>
+      {duzenlenebilir ? <Dugme tur="ikincil" simge="upload" disabled={resim.balonlar.length === 0 || yayinla.isPending || kilitNedeni !== null} title={kilitNedeni ?? undefined}
+        onClick={() => { excelAcikYaz(true); }}>Excel'den al</Dugme> : null}
       {duzenlenebilir ? <Dugme simge="edit" disabled={yayinla.isPending || kilitNedeni !== null} title={kilitNedeni ?? undefined}
         onClick={() => { taslakYaz(kontrolTaslagiKur(resim)); }}>Planı düzenle</Dugme> : null}
       {yayinlanabilir ? <Dugme tur="birincil" simge="lock" disabled={yayinla.isPending} onClick={() => { yayinOnayiYaz(true); }}>Yayınla</Dugme> : null}</>;
@@ -227,6 +238,7 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
         onayla={yayinYap} vazgec={() => { yayinOnayiYaz(false); }}>
         <p>Bugünkü plan yeni bir revizyon olarak yayınlanır. Yayınlanan revizyon değiştirilemez ve silinmez.</p>
       </OnayPenceresi>
+      {excelAcik ? <ExcelPenceresi kapat={() => { excelAcikYaz(false); }} tanim={kontrolPlaniAlimi(resim, satirlar)} yaz={excelYaz} /> : null}
       {createPortal(
         <div className="km-st-kp-baski" aria-hidden="true">
           <h1>Kontrol planı · {baslik} · {asamaAdi(resim.kontrolAsamasi)}</h1>

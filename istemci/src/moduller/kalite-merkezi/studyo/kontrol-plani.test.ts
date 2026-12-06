@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
-  balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, kontrolTaslagiHatali, prosesHatalari,
+  balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, hataOzeti, kontrolTaslagiHatali, prosesHatalari,
   kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, tepkiSirasi, type PlanSatiri,
 } from './kontrol-plani.ts';
 
@@ -215,5 +215,14 @@ describe('Kontrol planı ızgarası balon alanları (4207 dilim 4)', () => {
     expect(kontrolTaslagiHatali({ ...t, balonlar: { ...t.balonlar, 2: { ...t.balonlar[2]!, nominal: '' } } })).toBe(true);
     expect(kontrolTaslagiHatali({ ...t, tepkiler: { ...t.tepkiler, 1: 'a'.repeat(301) } })).toBe(true);
     expect(prosesHatalari(prosesTaslagi({ karakteristik: 'a'.repeat(121) }, 1))).toHaveProperty('karakteristik');
+  });
+  // Test önerisi (4207-4 tur 2): özet ilk dört hücreyi adıyla, kalanı sayıyla yazar; 300'ü aşan tepki planı özete girer.
+  it('hata özeti: ilk dört hücre adıyla ve "ve N hücre daha"; uzun tepki planı hücre olarak sayılır', () => {
+    const t = kontrolTaslagiKur(r());
+    const b = (no: number, x: Record<string, string>) => ({ ...t.balonlar[no]!, ...x });
+    const hatali = { ...t, balonlar: { 1: b(1, { nominal: '', alt: 'x', adet: '0' }), 2: b(2, { nominal: '', ust: 'y' }) }, tepkiler: { ...t.tepkiler, 2: 'a'.repeat(301) } };
+    expect(hataOzeti(hatali)).toBe('6 hücre hatalı: Balon 1 Nominal, Balon 1 Alt sınır, Balon 1 Adet, Balon 2 Nominal ve 2 hücre daha. Düzeltince Kaydet açılır.');
+    expect(hataOzeti({ ...t, tepkiler: { ...t.tepkiler, 1: 'a'.repeat(301) } })).toBe('1 hücre hatalı: Balon 1 Tepki planı. Düzeltince Kaydet açılır.');
+    expect(hataOzeti(t)).toBeNull();
   });
 });
