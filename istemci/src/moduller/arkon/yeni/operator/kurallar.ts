@@ -110,6 +110,17 @@ export function paketIletisiYenilemeIster(makine: unknown, kimlik: unknown, ista
   return bilinen[String(kimlik)]?.machine === istasyon;
 }
 
+// 4214 D2a: sunucunun paket kaydı iletisi ($db, pkgs) Hazırlık'ın kuyruk sırasını ve saha atamasını taşır. Liste yalnız iletinin istasyonları
+// (st) bu istasyonu içeriyorsa, paket şu an bu istasyondaysa ya da iletide istasyon yoksa (bilinmiyor) yeniden okunur.
+export function kayitIletisiYenilemeIster(m: Readonly<Record<string, unknown>>, istasyon: string, bilinen: Readonly<Record<string, { machine?: string } | undefined>>): boolean {
+  if (m['type'] !== '$db' || m['store'] !== 'pkgs') return false;
+  const st = m['st'];
+  if (!Array.isArray(st) || st.length === 0 || st.includes(istasyon)) return true;
+  return bilinen[String(m['id'])]?.machine === istasyon;
+}
+// Ard arda gelen kayıt iletileri (kuyruk sırası her iş için bir ileti yayar) tek okumada birleşir.
+export const KAYIT_ILETISI_BEKLEME_MS = 300;
+
 // Kalıcı terminal gizliyken saatin aralığı: saniyelik çizim durur; saate bağlı uyarı (kontrol zamanı, uzak kip) en çok bu kadar gecikir.
 export const GIZLI_SAAT_MS = 5000;
 
