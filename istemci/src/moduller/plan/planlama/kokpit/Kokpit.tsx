@@ -1391,7 +1391,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           />
           {seciliKart && (
             <EmirAdimlari
-              firma={firma} plan={p}
+              firma={firma} plan={p} cx={cx}
               key={seciliKart.kok} m={m} kart={seciliKart} zaman={zaman} uygula={tur ? null : hamleUygula} surum={surum} adimAc={adimAc}
               hedef={setYerHedefi} taslakVar={taslakVar} yon={{ c, taslak, yazabilir: yazabilir && !salt }} vurgu={secIs} neden={tahtasiz(goz)}
               secIs={tasinacak} tasi={yazabilir && !tur && !salt ? tasiDene : null} birak={birak}

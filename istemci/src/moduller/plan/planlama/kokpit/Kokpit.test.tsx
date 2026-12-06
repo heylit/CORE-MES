@@ -249,9 +249,16 @@ describe('Kokpit', () => {
     expect(screen.getAllByRole('button', { name: /Canlıya al/ }).map((b) => cubuk.contains(b))).toEqual([true]);
     fireEvent.click(geri);
     await waitFor(() => { expect(within(cubuk).getByText('1 değişiklik · canlıya alınmadı')).toBeTruthy(); });
-    // Geri alınca kalan taslak yeniden dizilir: önce iki geri-al, sonra taslağın görünümünde değerlendirme.
-    await waitFor(() => { expect(post.mock.calls.length).toBeGreaterThanOrEqual(3); });
-    expect(post.mock.calls.slice(0, 3).map((c) => [c[0], c[1]])).toEqual([
+    // Geri alınca kalan taslak yeniden dizilir: önce iki geri-al, sonra taslağın görünümünde değerlendirme. Yalnız ilk geri-al'dan sonraki
+    // geri-al ve değerlendirme sayılır: rastgele sırada önceki testten kalan gecikmeli yazma (komut ve onun dizmesi) araya girebilir.
+    const akis = (): unknown[][] => {
+      const l = post.mock.calls.map((c) => [c[0], c[1]]), i = l.findIndex((c) => c[0] === '/plan/taslagim/geri-al');
+      if (i < 0) return [];
+      const geri = l.slice(i).filter((c) => c[0] === '/plan/taslagim/geri-al'), j = l.findIndex((c, k) => k > i && c[0] === '/plan/taslagim/geri-al');
+      return [...geri, ...(j < 0 ? [] : l.slice(j + 1).filter((c) => c[0] === '/plan/taslagim/degerlendirme'))];
+    };
+    await waitFor(() => { expect(akis().length).toBeGreaterThanOrEqual(3); });
+    expect(akis().slice(0, 3)).toEqual([
       ['/plan/taslagim/geri-al', { taslakSurumu: 13 }], ['/plan/taslagim/geri-al', { taslakSurumu: 12 }],
       ['/plan/taslagim/degerlendirme', { taslakSurumu: 11, istek: { tur: 'plan-uygula', isler: ['*'] } }],
     ]);
