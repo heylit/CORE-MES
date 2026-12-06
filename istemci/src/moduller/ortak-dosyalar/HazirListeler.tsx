@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { URETIM_EMRI_YAZMA_ISLEMLERI, type Islem } from '#paylasilan/islemler.ts';
 import type { HazirDosya, HazirDosyalarCevabi, HazirKaynak, HazirKayitlarCevabi, HazirListe } from '#paylasilan/sozlesme/ortak-dosyalar.ts';
 import type { ADIMLI_OKUMA_ISLEMLERI as SUNUCUDAKI_LISTE } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { Dugme, DurumKutusu, Kart, Rozet, Simge } from '../../ortak/arayuz/index.ts';
+import { AramaKutusu, Dugme, DurumKutusu, Kart, Rozet, Simge } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
@@ -195,10 +195,7 @@ export function HazirListeGorunumu({ liste, anahtar }: { liste: HazirListe; anah
     <div className="tc-od-hazir-kap">
     <div className={`tc-od-hazir${anahtar === null ? '' : ' tc-od-hazir-secili'}`}>
       <div className="tc-od-hazir-liste">
-        <label className="tc-od-ara">
-          <Simge ad="search" boyut="k" />
-          <input type="search" placeholder={t.ara} aria-label={t.ara} value={ara} onChange={(o) => araYaz(o.target.value)} />
-        </label>
+        <AramaKutusu className="tc-od-ara" etiket={t.ara} deger={ara} degistir={araYaz} />
         {anahtar !== null && (
           <Link className="tc-od-kayda-git tc-od-listeye-don" to={`/ortak-dosyalar/hazir/${liste}`}><Simge ad="chev-left" boyut="k" />Listeye dön</Link>
         )}

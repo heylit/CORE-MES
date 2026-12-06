@@ -8,7 +8,7 @@ import type {
 import type { AyniDosyaYeri } from '#paylasilan/sozlesme/dosya.ts';
 import { AyniDosyaPenceresi, DosyaHatasi, ayniDosyaYerleri, dosyaYukle, sha256 } from '../belge-merkezi/disari.ts';
 import {
-  Dugme, DurumKutusu, Girdi, Kart, KayitSecici, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun,
+  AramaKutusu, Dugme, DurumKutusu, Girdi, Kart, KayitSecici, Pencere, Rozet, Sekmeler, Simge, Tablo, useBildirim, useIzgaraListesi, type SeciliKayit, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -979,10 +979,7 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
       <div className="tc-od-bas">
         <h1><Simge ad="file" />Ortak Dosyalar</h1>
         {gorunum !== 'ayarlar' && gorunum !== 'hazir' && (
-          <label className="tc-od-ara">
-            <Simge ad="search" boyut="k" />
-            <input type="search" placeholder="Dosya ara" aria-label="Dosya ara" value={ara} onChange={(o) => araYaz(o.target.value)} />
-          </label>
+          <AramaKutusu className="tc-od-ara" etiket="Dosya ara" deger={ara} degistir={araYaz} />
         )}
       </div>
       {gorunum === 'ayarlar' ? govde : (
@@ -992,10 +989,7 @@ export function OrtakDosyalar({ gorunum, liste = null }: { gorunum: Gorunum; lis
             baslik="Klasörler" simge="layers"
             sag={yonetici ? <Dugme simge="plus" title="Üst düzeyde klasör aç" aria-label="Üst düzeyde klasör aç" onClick={() => pencereYaz({ ust: null })} /> : undefined}
           >
-            <label className="tc-od-ara tc-od-agac-ara">
-              <Simge ad="search" boyut="k" />
-              <input type="search" placeholder="Klasör ara (müşteri, sipariş no, proje)" aria-label="Klasör ara" value={agacAra} onChange={(o) => agacAraYaz(o.target.value)} />
-            </label>
+            <AramaKutusu className="tc-od-ara tc-od-agac-ara" etiket="Klasör ara" yerTutucu="Müşteri, sipariş no, proje" deger={agacAra} degistir={agacAraYaz} />
             <Agac klasorler={agacSuz(klasorler, agacAra)} aranan={agacAra.trim() !== ''} secili={gorunum === 'klasorler' ? seciliKlasor?.id ?? null : null} sec={sec} />
           </Kart>
           <HazirMenu secili={gorunum === 'hazir' ? liste : null} />
