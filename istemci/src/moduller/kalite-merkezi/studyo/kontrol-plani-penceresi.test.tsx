@@ -4,6 +4,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BildirimSaglayici } from '../../../ortak/arayuz/Bildirim.tsx';
 import { KontrolPlani } from './KontrolPlani.tsx';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { sablonYaz } from '../../../ortak/excel/kitap.ts';
+import { kontrolPlaniExcel } from './kontrol-plani-excel.ts';
+import { kontrolPlaniKur } from './kontrol-plani.ts';
 import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
 
 // Uydurma deneme verisi: iki balon; 1 CC, Op 10 kontrol eder, tepki planı HTML biçimli kullanıcı metni; 2 atanmamış ve ölçümsüz.
@@ -136,7 +139,7 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
-  it('4207 dilim 4: kilit nedeni verilince Planı düzenle kapalı ve neden görünür; verilmezse açık', async () => {
+  it('4207 dilim 4-5: kilit nedeni verilince Planı düzenle ve Excel\'den al kapalı, neden görünür; verilmezse açık; balonsuz resimde Excel\'den al kapalı', async () => {
     vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ pfmea: null, bagli: false }), { status: 200 }))));
     const ciz = (kilitNedeni: string | null) => render(
       <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
@@ -148,12 +151,56 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     const neden = 'Balonlama kipinde kaydedilmemiş değişiklik var; önce onu kaydedin ya da vazgeçin.';
     ciz(neden);
     expect((screen.getByRole('button', { name: 'Planı düzenle' }) as HTMLButtonElement).disabled).toBe(true);
+    // 4207 dilim 5: Excel'den al da aynı nedenle kapalı, neden düğmenin title'ında.
+    const al = screen.getByRole('button', { name: "Excel'den al" }) as HTMLButtonElement;
+    expect([al.disabled, al.title]).toEqual([true, neden]);
     expect(screen.getAllByRole('status').some((x) => x.textContent === neden)).toBe(true);
     cleanup();
     ciz(null);
     expect((screen.getByRole('button', { name: 'Planı düzenle' }) as HTMLButtonElement).disabled).toBe(false);
     expect(screen.queryByText(neden)).toBeNull();
+    expect((screen.getByRole('button', { name: "Excel'den al" }) as HTMLButtonElement).disabled).toBe(false);
+    cleanup();
+    // Balonsuz resimde alınacak satır yok: Excel'den al kapalı.
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <BildirimSaglayici>
+          <KontrolPlani acik gomulu kapat={() => undefined} resim={resim({ balonlar: [], gruplar: [] })} rota={[]} planlar={[]} duzenler kilitNedeni={null} />
+        </BildirimSaglayici>
+      </QueryClientProvider>,
+    );
+    expect((screen.getByRole('button', { name: "Excel'den al" }) as HTMLButtonElement).disabled).toBe(true);
     vi.unstubAllGlobals();
+  });
+
+  it('4207 dilim 5: Excel\'den al; değişen balon önizlemede görünür, Hepsini yaz aynı iki uçla gider; okuyucuda düğme yok', async () => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const r = resim({ balonlar: [balon(1, 1, { sinif: 'CC', alet: 'ORN- kumpas', tepkiPlani: TEPKI, ayrinti }), balon(2, 2, { ayrinti })] });
+    // Kullanıcının Excel'de düzelttiği dosya: balon 2'ye tanım, ölçüm ekipmanı ve tepki yazılmış.
+    const duzeltilmis = { ...r, balonlar: [r.balonlar[0]!, { ...r.balonlar[1]!, alet: 'Mikrometre', tepkiPlani: 'ORN- ayır', ayrinti: { ...ayrinti, tanim: 'ORN- delik' } }] };
+    const icerik = await sablonYaz(kontrolPlaniExcel(duzeltilmis, kontrolPlaniKur(duzeltilmis, [], [])), { dolu: true });
+    const sira: { uc: string; govde: unknown }[] = [];
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem, yol, govde) => {
+      if (yontem !== 'POST') return null;
+      sira.push({ uc: yol.split('/').pop() ?? '', govde });
+      if (yol.endsWith('/balonlar')) return new Response(JSON.stringify({ resim: { ...r, surum: 4 } }), { status: 200 });
+      if (yol.endsWith('/kontrol-tablosu')) return new Response(JSON.stringify({ resim: { ...r, surum: 4, kontrolTablosuSurum: 6 } }), { status: 200 });
+      return null;
+    } });
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: "Excel'den al" }));
+    const pencere = await screen.findByRole('dialog', { name: /Kontrol planı: Excel ile toplu giriş/ });
+    fireEvent.change(within(pencere).getByLabelText('Excel dosyası'), { target: { files: [new File([icerik], 'kontrol-plani-1-rev-B.xlsx')] } });
+    expect(await within(pencere).findByText('Teknik Resim Tanımı: (boş) → ORN- delik')).toBeTruthy();
+    expect(within(pencere).getByText('Ölçüm Ekipmanı: (boş) → Mikrometre')).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: /Hepsini yaz \(1 satır\)/ }));
+    await waitFor(() => { expect(sira.map((x) => x.uc)).toEqual(['balonlar', 'kontrol-tablosu']); });
+    expect((sira[0]?.govde as { balonlar: { no: number; alet: string | null; ayrinti: unknown }[] }).balonlar[1]).toMatchObject({ no: 2, alet: 'Mikrometre', ayrinti: { ...ayrinti, tanim: 'ORN- delik' } });
+    expect(sira[1]?.govde).toEqual({ surum: 5, planSurum: 4, asama: 'prototip', tepkiler: [{ no: 1, tepki: TEPKI }, { no: 2, tepki: 'ORN- ayır' }] });
+    expect(await screen.findByText("Kontrol planı Excel'den alındı: 1 balon güncellendi.")).toBeTruthy();
+    cleanup();
+    kmAc('resimler?parca=7', MUAYENECI, {}, secenek(r));
+    expect(within(await ac()).queryByRole('button', { name: "Excel'den al" })).toBeNull();
   });
 
   it('eski revizyonda düzenleme yok', async () => {
