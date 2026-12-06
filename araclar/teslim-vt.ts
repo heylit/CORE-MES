@@ -52,7 +52,7 @@ export function sonucMetni(s: VtSonuc, ayrinti: readonly string[]): string {
     ...(s.baslangic ? [`baslangic: ${s.baslangic}`] : []),
     ...(s.bitis ? [`bitis: ${s.bitis}`] : []),
     ...(s.taban ? [`taban: ${s.taban}`] : []),
-    ...(s.ozet && Object.keys(s.ozet).length ? [`ozet: ${Object.entries(s.ozet).sort(([a], [b]) => a.localeCompare(b)).map(([f, b]) => `${f}=${b}`).join(' ')}`] : []),
+    ...(s.ozet && Object.keys(s.ozet).length ? [`ozet: ${Object.entries(s.ozet).sort(([a], [b]) => a.localeCompare(b)).map(([f, b]) => `${ozetAdi(f)}=${b}`).join(' ')}`] : []),
     `sonuc: ${s.gecti ? 'gecti' : 'kirmizi'}`,
     '-->',
     '',
@@ -80,13 +80,37 @@ export function sonucOku(metin: string): VtSonuc | null {
     ...(alan('baslangic') ? { baslangic: alan('baslangic') } : {}),
     ...(alan('bitis') ? { bitis: alan('bitis') } : {}),
     ...(alan('taban') ? { taban: alan('taban') } : {}),
-    ...(alan('ozet') ? { ozet: Object.fromEntries(alan('ozet').split(/\s+/).map((x) => [x.slice(0, x.lastIndexOf('=')), x.slice(x.lastIndexOf('=') + 1)])) } : {}),
+    ...(alan('ozet') ? { ozet: Object.fromEntries(alan('ozet').split(/\s+/).map((x) => [decodeURIComponent(x.slice(0, x.lastIndexOf('='))), x.slice(x.lastIndexOf('=') + 1)])) } : {}),
   };
 }
 
 // 4237-2: bakış turundan sonra yalnız önceki yeşil denemeden beri değişen dosyalar denenir. Önceki deneme yeşil değilse,
 // tabanı farklıysa (ana dal birleştirildi) ya da özeti yoksa tam plan koşar (null). Yamanın artık dokunmadığı dosya da
 // değişmiş sayılır: içeriği tabana döndü.
+// Özet satırı boşlukla bölünür: yoldaki boşluk ve yüzde işareti kodlanır (okurken decodeURIComponent).
+const ozetAdi = (f: string): string => f.replaceAll('%', '%25').replaceAll(' ', '%20').replaceAll('=', '%3D');
+
+// Artımlı turda yalnız değişen yer koşar; teslim kontrolü ise modül ve komşu testlerini VT-SONUC.md'deki "GEÇTİ test:modul"
+// satırlarından okur. Önceki yeşil turda geçen ve bu turda koşmayan modül adımları "· önceki tur" ekiyle taşınır; bu turda
+// koşan (sonucu ne olursa olsun) taşınmaz. Önceki tur da taşınmış satır içerebilir: ek bir kez yazılır.
+const MODUL_SATIRI = /^GEÇTİ\s+test:modul ([a-z0-9-]+) \((sunucu|istemci)\)/;
+export function oncekiTurSatirlari(oncekiMetin: string | null, buTur: readonly string[]): string[] {
+  if (!oncekiMetin) return [];
+  const anahtar = (s: string): string | null => {
+    const m = /^\S+\s+test:modul ([a-z0-9-]+) \((sunucu|istemci)\)/.exec(s);
+    return m ? `${m[1] ?? ''} ${m[2] ?? ''}` : null;
+  };
+  const kosan = new Set(buTur.map(anahtar).filter((a): a is string => a !== null));
+  const sonuc: string[] = [];
+  for (const s of oncekiMetin.split('\n')) {
+    const a = MODUL_SATIRI.test(s) ? anahtar(s) : null;
+    if (!a || kosan.has(a)) continue;
+    kosan.add(a);
+    sonuc.push(s.endsWith(' · önceki tur') ? s : `${s} · önceki tur`);
+  }
+  return sonuc;
+}
+
 export function artimliDosyalar(onceki: VtSonuc | null, taban: string, ozet: Readonly<Record<string, string>>): string[] | null {
   if (!onceki?.gecti || onceki.taban !== taban || !onceki.ozet) return null;
   const eski = onceki.ozet;
@@ -443,6 +467,8 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   let ekranTarayicisi: string | null = null;
   let ozet: Record<string, string> = {};
   let tabanKaydi = '';
+  let oncekiMetin: string | null = null;
+  let artimli: string[] | null = null;
   try {
     // Klon, git worktree değildir: ana ağacın .env'i bulunmaz ve deneme yazarın veritabanına bağlanamaz.
     const tabanSha = execFileSync('git', ['rev-parse', `${g.dal}^{commit}`], { cwd: g.kok, encoding: 'utf8' }).trim();
@@ -478,7 +504,9 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     const tumDosyalar = [...new Set([...dayanakDosyalari, ...g.yamalar.flatMap((y) => y.dosyalar)])];
     ozet = dosyaOzeti(agac, tumDosyalar);
     tabanKaydi = tabanSha;
-    const artimli = g.tam ? null : artimliDosyalar(sonucuYukle(g.klasor), tabanSha, ozet);
+    const oncekiYol = join(g.klasor, SONUC_DOSYASI);
+    oncekiMetin = existsSync(oncekiYol) ? readFileSync(oncekiYol, 'utf8') : null;
+    artimli = g.tam ? null : artimliDosyalar(oncekiMetin ? sonucOku(oncekiMetin) : null, tabanSha, ozet);
     if (artimli) yaz(`Artımlı deneme: önceki yeşil denemeden beri değişen ${String(artimli.length)} dosya${artimli.length ? `: ${artimli.slice(0, 8).join(', ')}${artimli.length > 8 ? ' …' : ''}` : ''}. Tam plan: --tam`);
     const dosyalar = artimli ?? tumDosyalar;
 
@@ -610,6 +638,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
         for (const adim of ekranAdimlari(ekranDosyalari)) if (gecti) kos(adim.ad, adim.argv, ekranOrtami(ortam, ekranGecici, ekranTarayicisi));
       }
     }
+    if (artimli && gecti) oncekiTurSatirlari(oncekiMetin, satirlar).forEach(yaz);
   } catch (hata) {
     gecti = false;
     yaz(`KIRMIZI deneme kurulamadı: ${hata instanceof Error ? hata.message : String(hata)}`);

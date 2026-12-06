@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
-  anaDalYamaKimlikleri, artimliDosyalar, dayanakDurumu, dosyaOzeti, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
+  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -64,6 +65,36 @@ test('sonuc (4237-1): kip ve süre başlıkta okunur; süre satırı dakikayla, 
   assert.deepEqual(sonucOku(sonucMetni(s, [])), s);
   assert.equal(sureSatiri('/x/4300-1', s), '2026-12-05T10:12:30.000Z\t4300-1\t12.5\tgecti\thizli');
   assert.equal(sureSatiri('/x/4300-1', { pg: 18, yamalar: [], gecti: false }), null);
+});
+
+test('oncekiTurSatirlari (4237-2): artımlı turda koşmayan modülün önceki GEÇTİ satırı taşınır; teslim kontrolü onu koşmuş sayar', () => {
+  const onceki = [
+    '```',
+    'GEÇTİ   test:modul stok (sunucu)',
+    'GEÇTİ   test:modul stok (istemci)',
+    'GEÇTİ   test:modul plan (sunucu) · komşu',
+    'GEÇTİ   test:modul kalite (sunucu) · önceki tur',
+    'KIRMIZI test:modul finans (sunucu)',
+    'GEÇTİ   çekirdek testleri',
+    '```',
+  ].join('\n');
+  const buTur = ['Artımlı deneme: önceki yeşil denemeden beri değişen 1 dosya', 'GEÇTİ   test:modul stok (sunucu)'];
+  const tasinan = oncekiTurSatirlari(onceki, buTur);
+  assert.deepEqual(tasinan, [
+    'GEÇTİ   test:modul stok (istemci) · önceki tur',
+    'GEÇTİ   test:modul plan (sunucu) · komşu · önceki tur',
+    'GEÇTİ   test:modul kalite (sunucu) · önceki tur',
+  ], 'bu turda koşan taraf taşınmaz, kırmızı ve modül dışı satır taşınmaz, ek bir kez');
+  assert.deepEqual(oncekiTurSatirlari(onceki, ['KIRMIZI test:modul stok (istemci)']).map((x) => x.slice(0, 30)).filter((x) => x.includes('stok')), ['GEÇTİ   test:modul stok (sunuc'], 'bu turda kırmızı koşan taraf da taşınmaz');
+  const metin = [...buTur, ...tasinan].join('\n');
+  assert.deepEqual(vtModulleri(metin).sort(), ['kalite', 'plan', 'stok'], 'değişmeyen modül ve komşu teslim kontrolünde koşmuş sayılır');
+  assert.deepEqual(oncekiTurSatirlari(null, buTur), []);
+});
+
+test('sonucMetni/sonucOku (4237-2): özetteki boşluklu ve = içeren yol bozulmaz', () => {
+  const ozet = { 'istemci/src/a b.ts': 'abc', 'x=y.ts': 'def', 'yuzde%.ts': '-' };
+  const s = sonucOku(sonucMetni({ pg: 18, yamalar: [], gecti: true, taban: 't', ozet }, []));
+  assert.deepEqual(s?.ozet, ozet);
 });
 
 test('artimliDosyalar (4237-2): önceki yeşil ve aynı tabanda yalnız blob kimliği değişen, eklenen ya da yamadan çıkan dosya', () => {
