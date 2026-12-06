@@ -616,6 +616,8 @@ export const siparisLogoOzeti = z.object({
   faturalar: z.array(z.string()).nullable(),
   // 3472 b: Logo'da iptal edilmiş fatura numaraları ("faturalar"a girmez; ekranda "iptal" rozetiyle).
   iptalFaturalar: z.array(z.string()),
+  // 4247: sipariş Logo'ya grubun fişiyle gittiyse grup no (irsaliye ve fatura o fişten okunur); değilse boş.
+  grupFisi: z.string().nullable(),
 });
 export type SiparisLogoOzeti = z.output<typeof siparisLogoOzeti>;
 

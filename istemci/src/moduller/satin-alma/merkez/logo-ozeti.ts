@@ -37,11 +37,12 @@ export function irsaliyeOzeti(o: SiparisLogoOzeti, okuma: LogoOzetiOkumasi): { m
   return { metin: [bas, ...ekler].join(" · "), fark: o.farkliKalem > 0 };
 }
 
-// Fatura numarası okunmadıysa (okuma kapalı ya da sipariş henüz okunmadı) "Fatura yok" yazılmaz.
+// Fatura numarası okunmadıysa (okuma kapalı ya da sipariş henüz okunmadı) "Fatura yok" yazılmaz. 4247 a: grup fişinin faturası bütün üyelerde
+// aynı numarayla "Grup faturası" diye yazılır.
 export function faturaOzeti(o: SiparisLogoOzeti): string | null {
   if (!o.logoda || o.faturalar === null) return null;
   if (o.faturalar.length === 0) return "Fatura yok";
-  return `Fatura ${o.faturalar[0]}${o.faturalar.length > 1 ? ` +${o.faturalar.length - 1}` : ""}`;
+  return `${o.grupFisi ? "Grup faturası" : "Fatura"} ${o.faturalar[0]}${o.faturalar.length > 1 ? ` +${o.faturalar.length - 1}` : ""}`;
 }
 
 // 3472 b: Logo'da iptal edilmiş fatura ayrı rozetle yazılır; sipariş onunla faturalandı sayılmaz.
