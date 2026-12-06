@@ -682,6 +682,8 @@ export interface Status { mode: 'server' | 'local'; base: string | null; online:
     async operatorOzeti(donem: OzetDonemi, kisiId?: number | null): Promise<OperatorOzeti> { return api('GET', '/operator-ozeti?donem=' + donem + (kisiId ? '&kisiId=' + kisiId : '')); },
     /** 393 d: emrin istasyonundaki makinelerin ayrımı (başlatmayı reddettirecek olanlar); sunucunun başlatma denetimiyle aynı kural */
     async makineAyrimlari(emirId: number): Promise<MakineAyrimlari | undefined> { return api('GET', '/makine-ayrimlari?emirId=' + emirId); },
+    // 4214 ortak çizim: başka paketin yayınında hazırlanmış hazır veri (anahtar dosya özeti + okuma ayarı). Bulunamayan anahtar cevapta yoktur.
+    async hazirVeriBul(anahtarlar: string[]): Promise<Record<string, unknown>> { const r = await api('POST', '/hazir-veri/bul', { anahtarlar }); return (r && r.kayitlar) ? belgeCoz('pkgs', r.kayitlar) : {}; },
     /** 2125-1 b: kişinin çalışan işleri, makine başına (çarkın İşlerim şeridi) */
     async islerim(): Promise<IslerimSatiri[]> { const c = await api('GET', '/islerim'); return (c && c.isler) || []; },
     /** refakat kartları (kart #156): istasyonun sıradaki işlerinin emirlerine ait açık kartlar, istasyonda satırı olup olmadığıyla */

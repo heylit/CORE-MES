@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { SIPARIS_GRUBU_ILETILERI, siparisGrubuAyirmaReddi, siparisGrubuReddi, type SiparisGrubuAdayi } from './kurallar.ts';
+import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, siparisGrubuAyirmaReddi, siparisGrubuReddi, type SiparisGrubuAdayi } from './kurallar.ts';
 
 // 4217-2 D2: sipariş grubu koşulları saf kuraldır; veritabanı testi akışı ayrıca sınar.
 const aday = (ek: Partial<SiparisGrubuAdayi> = {}): SiparisGrubuAdayi => ({
@@ -50,5 +50,14 @@ describe('siparisGrubuAyirmaReddi', () => {
     assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: 'bekliyor', logoKayitNo: null }), SIPARIS_GRUBU_ILETILERI.logoGrubu);
     assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: 'gonderildi', logoKayitNo: 'L1' }), SIPARIS_GRUBU_ILETILERI.logoGrubu);
     assert.equal(siparisGrubuAyirmaReddi({ durum: 'iptal', logoDurumu: null, logoKayitNo: null }), SIPARIS_GRUBU_ILETILERI.grupIptal);
+  });
+});
+
+describe('4217 D4: eslemeSayilirMi', () => {
+  test('belgenin kendi siparişi her zaman; grup üyesi yalnız açık grup kümesindeyken; başka sipariş hiç', () => {
+    assert.equal(eslemeSayilirMi('t1:q1', 't1:q1', new Set()), true);
+    assert.equal(eslemeSayilirMi('t2:q2', 't1:q1', new Set()), false, 'grup yok');
+    assert.equal(eslemeSayilirMi('t2:q2', 't1:q1', new Set(['t1:q1', 't2:q2'])), true, 'açık grup üyesi');
+    assert.equal(eslemeSayilirMi('t3:q3', 't1:q1', new Set(['t1:q1', 't2:q2'])), false, 'grup dışı');
   });
 });

@@ -1,0 +1,156 @@
+import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import type { KmPfmeaKaynagi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { degisenHucreler, Dugme, Tablo, useHucreDuzeni, type DuzenSutunu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { KONTROL_SIKLIKLARI, OLCU_ALETLERI } from '../../../ortak/cizim/kurallar.ts';
+import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
+import {
+  BIRIMLER, balonHatalari, kontrolTaslagiKur, prosesHatalari, prosesTaslagi, prosesZincirleri,
+  type BalonAlani, type BalonTaslagi, type KontrolSatiri, type KontrolTaslagi, type ProsesTaslagi,
+} from './kontrol-plani.ts';
+
+// 4207 dilim 4: kontrol planının düzenleme kipi. Balonun Excel alanları, tepki planı ve proses satırları hücre içinde yazılır (ortak hücre
+// düzeni, dilim 1); hepsi tek taslaktadır, kaydı KontrolPlani yapar. Sınıf, oluşturan ve kontrol eden op başka sekmelerin işidir: kilitli.
+interface BalonSatiri { no: number; k: KontrolSatiri; t: BalonTaslagi; tepki: string }
+
+const secim = (l: readonly string[]) => l.map((x) => ({ deger: x, baslik: x }));
+const BALON_SUTUNLARI: readonly DuzenSutunu[] = [
+  { anahtar: 'no', baslik: 'Balon', kilitli: true },
+  { anahtar: 'sinif', baslik: 'Sınıf', kilitli: true },
+  { anahtar: 'tanim', baslik: 'Tanım', esAdlar: ['Teknik Resim Tanımı'] },
+  { anahtar: 'detay', baslik: 'Sayfa / detay', esAdlar: ['Detay'] },
+  { anahtar: 'tur', baslik: 'Tip' },
+  { anahtar: 'nominal', baslik: 'Nominal' },
+  { anahtar: 'tolerans', baslik: 'Tolerans' },
+  { anahtar: 'alt', baslik: 'Alt sınır', tur: 'sayi', esAdlar: ['Alt Limit', 'LSL'] },
+  { anahtar: 'ust', baslik: 'Üst sınır', tur: 'sayi', esAdlar: ['Üst Limit', 'USL'] },
+  { anahtar: 'birim', baslik: 'Birim', tur: 'secim', secenekler: BIRIMLER.map((b) => ({ deger: b.deger, baslik: b.ad })) },
+  { anahtar: 'datum', baslik: 'Datum' },
+  { anahtar: 'adet', baslik: 'Adet', tur: 'sayi' },
+  { anahtar: 'musteriKodu', baslik: 'Müşteri kodu', esAdlar: ['Müşteri Kritik Kodu'] },
+  { anahtar: 'alet', baslik: 'Ölçüm ekipmanı', tur: 'secim', secenekler: secim(OLCU_ALETLERI), esAdlar: ['Alet'] },
+  { anahtar: 'siklik', baslik: 'Sıklık', tur: 'secim', secenekler: secim(KONTROL_SIKLIKLARI), esAdlar: ['Kontrol Şartı'] },
+  { anahtar: 'olcumNotu', baslik: 'Ölçüm notu', tur: 'uzun' },
+  { anahtar: 'tepki', baslik: 'Tepki planı', tur: 'uzun' },
+  { anahtar: 'olusturan', baslik: 'Oluşturan op', kilitli: true },
+  { anahtar: 'kontrol', baslik: 'Kontrol eden op', kilitli: true },
+];
+
+function balonOku(s: BalonSatiri, sutun: string): string {
+  if (sutun === 'no') return String(s.no);
+  if (sutun === 'sinif') return s.k.sinif ?? '';
+  if (sutun === 'olusturan') return s.k.olusturan ?? '';
+  if (sutun === 'kontrol') return s.k.kontrolEden.join('; ');
+  if (sutun === 'tepki') return s.tepki;
+  return s.t[sutun as BalonAlani];
+}
+
+const PROSES_ALANLARI = ['opNo', 'karakteristik', 'zincirNo', 'spesifikasyon', 'olcum', 'numune', 'siklik', 'tepki'] as const;
+const prosesOku = (p: ProsesTaslagi, sutun: string): string => p[sutun as (typeof PROSES_ALANLARI)[number]];
+
+export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, taslakYaz, yaziyor }: {
+  resim: KmResim; rota: readonly RotaOperasyonu[]; pfmea: KmPfmeaKaynagi | null; satirlar: readonly KontrolSatiri[];
+  taslak: KontrolTaslagi; taslakYaz: Dispatch<SetStateAction<KontrolTaslagi | null>>; yaziyor: boolean;
+}) {
+  const kayitli = useMemo(() => kontrolTaslagiKur(resim), [resim]);
+  const satirKur = (t: KontrolTaslagi) => satirlar.flatMap((k): BalonSatiri[] => {
+    const b = t.balonlar[k.no];
+    return b === undefined ? [] : [{ no: k.no, k, t: b, tepki: t.tepkiler[k.no] ?? '' }];
+  });
+  const balonlar = satirKur(taslak);
+  const balonDegisen = degisenHucreler(balonlar, satirKur(kayitli), (s) => String(s.no), BALON_SUTUNLARI.map((s) => s.anahtar), balonOku);
+  const balonHata = new Map(balonlar.map((s) => [s.no, { ...balonHatalari(s.t), ...(s.tepki.trim().length > 300 ? { tepki: 'En çok 300 karakter.' } : {}) }]));
+  const balonYaz = (anahtar: string, sutun: string, deger: string) => {
+    const no = Number(anahtar);
+    taslakYaz((t) => {
+      if (t === null) return t;
+      if (sutun === 'tepki') return { ...t, tepkiler: { ...t.tepkiler, [no]: deger } };
+      const b = t.balonlar[no];
+      return b === undefined ? t : { ...t, balonlar: { ...t.balonlar, [no]: { ...b, [sutun]: deger } } };
+    });
+  };
+  const balonDuzeni = useHucreDuzeni<BalonSatiri>({
+    satirlar: balonlar, sutunlar: BALON_SUTUNLARI, satirAnahtari: (s) => String(s.no), oku: balonOku, yaz: balonYaz,
+    yazabilir: !yaziyor, etiket: (s) => `Balon ${String(s.no)}`,
+  });
+  const balonTablosu: Sutun<BalonSatiri>[] = BALON_SUTUNLARI.map((x): Sutun<BalonSatiri> => ({
+    anahtar: x.anahtar, baslik: x.baslik, csv: false, sabit: x.anahtar === 'no' ? 'sol' : undefined, kirilmaz: x.anahtar === 'no' ? true : undefined,
+    kartta: x.anahtar === 'no' ? undefined : true, kartTamSatir: x.tur === 'uzun' ? true : undefined, hizala: x.tur === 'sayi' ? 'sag' : undefined,
+    hucre: (s) => balonDuzeni.hucre(s, x, { hata: balonHata.get(s.no)?.[x.anahtar as BalonAlani], degisti: balonDegisen.get(String(s.no))?.has(x.anahtar) ?? false }),
+  }));
+
+  const zincirler = prosesZincirleri(pfmea);
+  const zincirSecenekleri = [
+    ...zincirler.map((z) => ({ deger: String(z.zincirNo), baslik: `Z${String(z.zincirNo)} · ${z.neden ?? z.hataTuru}` })),
+    ...[...new Set(taslak.proses.map((p) => p.zincirNo))].filter((z) => z !== '' && !zincirler.some((x) => String(x.zincirNo) === z))
+      .map((z) => ({ deger: z, baslik: `Z${z} · PFMEA'da yok` })),
+  ];
+  const prosesSutunlari: DuzenSutunu[] = [
+    { anahtar: 'opNo', baslik: 'Operasyon', tur: 'secim', secenekler: rota.map((o) => ({ deger: String(o.opNo), baslik: operasyonMetni(o) })) },
+    { anahtar: 'karakteristik', baslik: 'Karakteristik' },
+    ...(zincirSecenekleri.length > 0 ? [{ anahtar: 'zincirNo', baslik: 'PFMEA zinciri', tur: 'secim' as const, secenekler: zincirSecenekleri }] : []),
+    { anahtar: 'spesifikasyon', baslik: 'Spesifikasyon' },
+    { anahtar: 'olcum', baslik: 'Ölçüm' },
+    { anahtar: 'numune', baslik: 'Numune' },
+    { anahtar: 'siklik', baslik: 'Sıklık' },
+    { anahtar: 'tepki', baslik: 'Tepki planı', tur: 'uzun' },
+  ];
+  const prosesDegisen = degisenHucreler(taslak.proses, kayitli.proses, (p) => String(p.anahtar), PROSES_ALANLARI, prosesOku);
+  const prosesYaz = (anahtar: string, alan: string, v: string) => {
+    taslakYaz((t) => {
+      if (t === null) return t;
+      return {
+        ...t, proses: t.proses.map((p) => {
+          if (String(p.anahtar) !== anahtar) return p;
+          const yeni = { ...p, [alan]: v };
+          // Zincir seçilince boş ad ve operasyon zincirin nedeninden ve operasyonundan dolar; yazılmış değer ezilmez.
+          const z = alan === 'zincirNo' ? zincirler.find((x) => String(x.zincirNo) === v) : undefined;
+          if (z && yeni.karakteristik.trim() === '' && z.neden) yeni.karakteristik = z.neden.slice(0, 120);
+          if (z?.opNo != null && rota.some((o) => o.opNo === z.opNo)) yeni.opNo = String(z.opNo);
+          return yeni;
+        }),
+      };
+    });
+  };
+  const prosesDuzeni = useHucreDuzeni<ProsesTaslagi>({
+    satirlar: taslak.proses, sutunlar: prosesSutunlari, satirAnahtari: (p) => String(p.anahtar), oku: prosesOku, yaz: prosesYaz,
+    yazabilir: !yaziyor, etiket: (p) => `Proses satırı ${String(taslak.proses.indexOf(p) + 1)}`,
+  });
+  // Yeni satır çizildikten sonra karakteristik hücresi açılır (hücre düzeni satırı ancak listede görünce açar).
+  const [acilacak, acilacakYaz] = useState<string | null>(null);
+  useEffect(() => {
+    if (acilacak !== null && taslak.proses.some((p) => String(p.anahtar) === acilacak)) { prosesDuzeni.ac(acilacak, 'karakteristik'); acilacakYaz(null); }
+  }, [acilacak, taslak.proses, prosesDuzeni]);
+  const prosesEkle = () => {
+    const anahtar = Math.max(0, ...taslak.proses.map((p) => p.anahtar)) + 1;
+    taslakYaz((t) => (t === null ? t : { ...t, proses: [...t.proses, prosesTaslagi({ opNo: rota[0]?.opNo }, anahtar)] }));
+    acilacakYaz(String(anahtar));
+  };
+  const prosesTablosu: Sutun<ProsesTaslagi>[] = [
+    ...prosesSutunlari.map((x): Sutun<ProsesTaslagi> => ({
+      anahtar: x.anahtar, baslik: x.baslik, csv: false, sabit: x.anahtar === 'opNo' ? 'sol' : undefined, kartTamSatir: x.tur === 'uzun' ? true : undefined,
+      kartta: x.anahtar === 'opNo' ? undefined : true,
+      hucre: (p) => prosesDuzeni.hucre(p, x, { hata: prosesHatalari(p)[x.anahtar as keyof ProsesTaslagi], degisti: prosesDegisen.get(String(p.anahtar))?.has(x.anahtar) ?? false }),
+    })),
+    {
+      anahtar: 'eylem', baslik: '', csv: false, kirilmaz: true, kartta: true, sabit: 'sag',
+      hucre: (p) => (
+        <Dugme tur="ikincil" simge="trash" disabled={yaziyor} aria-label={`Proses satırı ${String(taslak.proses.indexOf(p) + 1)} kaldır`}
+          onClick={() => { prosesDuzeni.kapat(); taslakYaz((t) => (t === null ? t : { ...t, proses: t.proses.filter((x) => x.anahtar !== p.anahtar) })); }} />
+      ),
+    },
+  ];
+
+  return (
+    <>
+      <p className="km-st-soluk">
+        Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Kilitli sütunlar Karakteristik matrisi ve Gruplar sekmesinde değişir.
+      </p>
+      <Tablo etiket="Balonlama listesi" kip="kayit" sutunlar={balonTablosu} satirlar={balonlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
+      <h3 className="km-st-kp-alt-baslik">Proses karakteristikleri</h3>
+      {taslak.proses.length === 0 ? <p className="km-st-soluk">Proses karakteristiği yok. Takım ömrü, fırın sıcaklığı gibi balonsuz parametreler burada yazılır.</p> : (
+        <Tablo etiket="Proses karakteristikleri" kip="kayit" sutunlar={prosesTablosu} satirlar={taslak.proses} satirAnahtari={(p) => p.anahtar} />
+      )}
+      <div><Dugme tur="ikincil" simge="plus" disabled={yaziyor || rota.length === 0} onClick={prosesEkle}>Proses satırı ekle</Dugme></div>
+    </>
+  );
+}

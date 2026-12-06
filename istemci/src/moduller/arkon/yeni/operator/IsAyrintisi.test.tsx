@@ -10,6 +10,8 @@ vi.mock('../../../../ortak/veri/api.ts', async (asil) => ({
   api: { get: vi.fn(() => Promise.resolve({ emirId: 9905, adimlar: [adim(99510, 10, 'Testere', 'bitti'), adim(99520, 20, 'Torna', 'onceki')] })) },
 }));
 
+vi.mock('../../baglanti.ts', async (asil) => ({ ...(await asil<Record<string, unknown>>()), useIsMalzemeDurumu: () => ({ durum: null, istasyonId: null }) }));
+
 afterEach(cleanup);
 
 type Adim = AdimDurumuTerminalCevabi['adimlar'][number];
@@ -25,7 +27,7 @@ const is = (no: string, state: Is['state'], emirId: number, ek: Partial<Is> = {}
 const ISLER = [is('UE-ORN-50', 'running', 9904), is('UE-ORN-47', 'done', 9907), is('UE-ORN-51', 'queued', 9905), is('UE-ORN-52', 'queued', 9906, { urgent: true })];
 const EKRAN_ROTASI: AdimDurumuTerminalCevabi = { emirId: 9904, adimlar: [adim(1, 10, 'Testere', 'bitti'), adim(2, 20, 'Freze', 'uretimde'), adim(3, 30, 'Delik', 'onceki')] };
 
-function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim' } = {}) {
+function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim'; sekme?: 'aktif' | 'isler' } = {}) {
   const olan: string[] = [];
   const liste = Array.from({ length: ek.benim ?? 0 }, (_, i) => ({
     emirId: 9800 + i, isEmriId: 1, istasyon: i === 0 ? 'ORN-TORNA-1' : 'ORN-T1', istasyonAd: 'ORN istasyon', mc: null, makineAd: null, emirNo: `UE-ORN-8${String(i)}`, opNo: 10,
@@ -34,6 +36,11 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
     <IsAyrintisi istasyon="ORN-TORNA-1" isler={ISLER} ekranda={0} siradaki="pk-UE-ORN-51" rota={{ emirId: 9904, v: EKRAN_ROTASI }}
       yer={(i) => ({ istasyon: 'ORN-TORNA-1', makine: i === 3 ? null : 'ORN-CNC-01', makineAd: null })}
       gec={(i) => olan.push(`gec:${String(i)}`)} kapat={() => olan.push('kapat')} onizleme={ek.onizleme ?? false}
+      sekme={ek.sekme ?? 'isler'} sekmeYaz={(x) => olan.push(`sekme:${x}`)}
+      aktif={{
+        bilgi: { is: ISLER[0]!, durum: null, adim: { sira: 2, toplam: 3 }, yer: { istasyon: 'ORN-TORNA-1', makine: 'ORN-CNC-01', makineAd: null }, operator: 'ORN Operatör', hatali: 2, sonCevrim: null, ilk: { acik: false, sayilan: 0 }, since: null, simdi: 0 },
+        resim: () => olan.push('resim'), talimat: () => olan.push('talimat'), rotaAc: () => olan.push('rota'),
+      }}
       benim={{ liste: liste as never, ortam: { istasyon: 'ORN-TORNA-1', ekrandaki: null, gecilebilir: [] }, gec: (s) => olan.push(`benim:${s.emirNo}`), suzgec: ek.suzgec ?? 'istasyon', suzgecYaz: () => olan.push('suzgec') }} />,
   );
   return olan;
@@ -85,10 +92,10 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
 
   it('kişinin başka çalışan işi varken Bu istasyon / Benim işlerim süzgeci görünür, yoksa görünmez', () => {
     ciz({ benim: 2 });
-    expect(screen.getByRole('tab', { name: /Benim işlerim/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Benim işlerim/ })).toBeTruthy();
     cleanup();
     ciz();
-    expect(screen.queryByRole('tab', { name: /Benim işlerim/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Benim işlerim/ })).toBeNull();
   });
 
   it('Benim işlerim süzgecinde bu istasyondaki işe dokunmak pencereyi kapatıp o işe geçer; geçiş düğmesi yoktur', () => {
@@ -96,5 +103,24 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /UE-ORN-80/ }));
     expect(olan).toEqual(['kapat', 'benim:UE-ORN-80']);
+  });
+
+  it('Aktif iş sekmesi ekrandaki işin formunu gösterir; alt düğmeler pencereyi kapatıp kendi yerini açar; geçiş düğmesi yoktur (4240 D2)', () => {
+    const olan = ciz({ sekme: 'aktif' });
+    expect(screen.getByRole('region', { name: 'Kimlik' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
+    expect(screen.queryByRole('table')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Teknik resim' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Talimatlar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Rotayı gör' }));
+    expect(olan).toEqual(['kapat', 'resim', 'kapat', 'talimat', 'kapat', 'rota']);
+    fireEvent.click(screen.getByRole('tab', { name: /İşler/ }));
+    expect(olan.at(-1)).toBe('sekme:isler');
+  });
+
+  it('İşler sekmesinde form yok, tablo var', () => {
+    ciz();
+    expect(screen.queryByRole('region', { name: 'Kimlik' })).toBeNull();
+    expect(screen.getByRole('table')).toBeTruthy();
   });
 });

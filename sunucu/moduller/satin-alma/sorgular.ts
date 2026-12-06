@@ -2646,6 +2646,43 @@ export function siparisGrubuUyeleriOku(db: Db, grupId: string): Promise<SiparisG
     [grupId],
   );
 }
+// 4217 D4: verilen siparişlerin AÇIK grubundaki üyeler (kendisi dahil, sıra sipariş kimliği). Grupta olmayan sipariş satır döndürmez.
+export interface GrupUyeSatiri { talepId: string; teklifId: string; grupNo: string; uyeTalepId: string; uyeTeklifId: string; uyeNo: string }
+export function acikGrupUyeleri(db: Db, siparisler: readonly { talepId: string; teklifId: string }[]): Promise<GrupUyeSatiri[]> {
+  return db.sorgu<GrupUyeSatiri>(
+    `SELECT p.talep_id AS "talepId", p.teklif_id AS "teklifId", g.no AS "grupNo", u.talep_id AS "uyeTalepId", u.teklif_id AS "uyeTeklifId",
+            coalesce(u.no, u.siparis_no) AS "uyeNo"
+       FROM satin_alma_siparis p
+       JOIN satin_alma_siparis_grubu g ON g.id = p.grup_id AND g.durum = 'acik'
+       JOIN satin_alma_siparis u ON u.grup_id = g.id
+      WHERE (p.talep_id, p.teklif_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))
+      ORDER BY p.talep_id, p.teklif_id, u.id`,
+    [siparisler.map((x) => x.talepId), siparisler.map((x) => x.teklifId)],
+  );
+}
+// 4217 D4 (Risk 3): eşleme kaydı, belgenin siparişinin grubunu paylaşımlı kilitler; Ayır (FOR UPDATE) bitene kadar bekler ya da bekletir.
+// Sıra belge -> grup -> eşleme satırıdır; Ayır belge kilidi almaz.
+export async function siparisGrubunuPaylasimliKilitle(db: Db, siparis: { talepId: string; teklifId: string }): Promise<void> {
+  await db.sorgu(
+    `SELECT g.id FROM satin_alma_siparis p JOIN satin_alma_siparis_grubu g ON g.id = p.grup_id
+      WHERE p.talep_id = $1 AND p.teklif_id = $2 FOR SHARE OF g`, [siparis.talepId, siparis.teklifId]);
+}
+// 4217 D4 (Risk 2): grup ayrılırken üye siparişlerin satırlarındaki etkin eşlemeler; belgenin siparişi Finans'tan ayrıca okunur.
+export function grupUyeSatirEslemeleri(db: Db, grupId: string): Promise<{ id: number; belgeId: number; talepId: string; teklifId: string }[]> {
+  return db.sorgu<{ id: number; belgeId: number; talepId: string; teklifId: string }>(
+    `SELECT e.id, e.belge_id AS "belgeId", s.talep_id AS "talepId", s.teklif_id AS "teklifId"
+       FROM satin_alma_fatura_eslemesi e
+       JOIN satin_alma_siparis_satiri s ON s.id = e.siparis_satiri_id
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+      WHERE p.grup_id = $1 AND e.kaldirilma IS NULL ORDER BY e.id`, [grupId]);
+}
+// 4217 D4 (Risk 5): talebin açık gruptaki siparişleri; sipariş satırları paylaşımlı kilitlenir (grup kurma FOR UPDATE ile sıraya girer).
+export function talebinGruptakiSiparisleri(db: Db, talepId: string): Promise<{ teklifId: string; no: string; grupNo: string }[]> {
+  return db.sorgu<{ teklifId: string; no: string; grupNo: string }>(
+    `SELECT p.teklif_id AS "teklifId", coalesce(p.no, p.siparis_no) AS no, g.no AS "grupNo"
+       FROM satin_alma_siparis p JOIN satin_alma_siparis_grubu g ON g.id = p.grup_id AND g.durum = 'acik'
+      WHERE p.talep_id = $1 ORDER BY p.id FOR SHARE OF p`, [talepId]);
+}
 export interface SiparisGrubuHareketi { id: string; zaman: string; kisiId: number; metin: string }
 export function siparisGrubuHareketleriOku(db: Db, grupId: string): Promise<SiparisGrubuHareketi[]> {
   return db.sorgu<SiparisGrubuHareketi>(

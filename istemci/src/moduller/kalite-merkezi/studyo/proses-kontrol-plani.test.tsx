@@ -90,14 +90,16 @@ describe('Proses kontrol planı (4181 b)', () => {
     islemler.liste = ['proses.oku', 'kalite-merkezi.oku', 'kalite-merkezi.onayla'];
     const s = sunucuKur();
     ac();
-    fireEvent.click(await screen.findByRole('button', { name: 'Aşama ve tepki planını düzenle' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Planı düzenle' }));
     // 4181-2: düzenleme kipindeki tepki tablosu da planla aynı PFMEA sırasında (2, 1, 3).
     await waitFor(() => {
-      expect(screen.getAllByLabelText(/^Balon \d+ tepki planı$/).map((e) => e.getAttribute('aria-label'))).toEqual(
-        ['Balon 2 tepki planı', 'Balon 1 tepki planı', 'Balon 3 tepki planı'],
+      expect(screen.getAllByRole('button', { name: /^Balon \d+ Tepki planı:/ }).map((e) => /^Balon \d+/.exec(e.getAttribute('aria-label') ?? '')?.[0])).toEqual(
+        ['Balon 2', 'Balon 1', 'Balon 3'],
       );
     });
-    fireEvent.change(screen.getByLabelText('Balon 2 tepki planı'), { target: { value: 'ORN- ayır' } });
+    fireEvent.click(screen.getByRole('button', { name: /^Balon 2 Tepki planı:/ }));
+    fireEvent.change(screen.getByLabelText('Balon 2 Tepki planı'), { target: { value: 'ORN- ayır' } });
+    fireEvent.blur(screen.getByLabelText('Balon 2 Tepki planı'));
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => {
       expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kontrol-tablosu')?.govde).toEqual({
@@ -111,7 +113,7 @@ describe('Proses kontrol planı (4181 b)', () => {
     sunucuKur();
     ac();
     await screen.findByRole('table', { name: 'Kontrol planı' });
-    expect(screen.queryByRole('button', { name: 'Aşama ve tepki planını düzenle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Planı düzenle' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Yayınla' })).toBeNull();
   });
 
@@ -180,9 +182,9 @@ describe('Proses kontrol planı (4181 b)', () => {
     expect(metin.indexOf('2 · ORN-2')).toBeLessThan(metin.indexOf('3 · ORN-3'));
     expect(within(tablo).queryByRole('columnheader', { name: 'Operasyon' })).toBeNull();
     expect(within(tablo).queryByRole('columnheader', { name: 'Makine' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Aşama ve tepki planını düzenle' }));
-    expect(screen.getAllByLabelText(/^Balon \d+ tepki planı$/).map((e) => e.getAttribute('aria-label'))).toEqual(
-      ['Balon 1 tepki planı', 'Balon 2 tepki planı', 'Balon 3 tepki planı'],
+    fireEvent.click(screen.getByRole('button', { name: 'Planı düzenle' }));
+    expect(screen.getAllByRole('button', { name: /^Balon \d+ Tepki planı:/ }).map((e) => /^Balon \d+/.exec(e.getAttribute('aria-label') ?? '')?.[0])).toEqual(
+      ['Balon 1', 'Balon 2', 'Balon 3'],
     );
   });
 });

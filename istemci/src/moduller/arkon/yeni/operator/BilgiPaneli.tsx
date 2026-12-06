@@ -212,18 +212,21 @@ function Rota({ x, v, hata, isEmriId, ekrandaIsEmriId, durum, tezgahta, ac }: {
 }
 
 // Proje bilgileri terminalin önceki iş şeridiyle aynı alanlardır (IsAlanlari): değer kesilmez, sığmazsa küçülür, dokununca tam açılır.
-function Proje({ is }: { is: Is }) {
+function Proje({ is, ac }: { is: Is; ac: (() => void) | null }) {
   return (
-    <Satir ad="Proje bilgileri" simge="clipboard-check" sinif="tc-ay1-bp-proje" gezinme={<span className="tc-ay1-bp-gez" />}>
+    <Satir ad="Proje bilgileri" simge="clipboard-check" sinif="tc-ay1-bp-proje" gezinme={<span className="tc-ay1-bp-gez" />}
+      {...(ac && !is.empty ? { basAc: ac, basEtiketi: 'Proje bilgileri · aktif işin ayrıntısını aç' } : {})}>
       <IsAlanlari is={is} baslik />
     </Satir>
   );
 }
 
-export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, isler, ekranda, bakilan, siradakiMi, sec, onizleme, rota, durum, is }: {
+export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null, isler, ekranda, bakilan, siradakiMi, sec, onizleme, rota, durum, is }: {
   uyarilar: readonly TerminalUyarisi[]; bilgiAc: () => void;
   // 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini İşler sekmesinde açar.
   isleriAc?: (() => void) | null;
+  // 4240 D2: Proje bilgileri başlığı aynı pencereyi Aktif iş sekmesinde açar.
+  projeAc?: (() => void) | null;
   isler: readonly Is[]; ekranda: number; bakilan: number; siradakiMi: (i: number) => boolean; sec: (i: number) => void; onizleme: { don: () => void; gec: () => void } | null;
   rota: { v: AdimDurumuTerminalCevabi | null; hata: boolean; ac: () => void };
   // Ekrandaki işin durumu ve geçen süresi (AnlikDurum); büyük durum şeridinin yerine kartta ve rotadaki adımında çizilir.
@@ -242,7 +245,7 @@ export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, isler, ekranda
       <Siradakiler isler={isler} ekranda={ekranda} bakilan={bakilan} siradakiMi={siradakiMi} sec={sec} onizleme={onizleme} durum={durum} rotasi={rotasi} ac={isleriAc} />
       <Rota x={x} v={rotasi(emirKimligi(x ?? undefined)) ?? (emirKimligi(x ?? undefined) === null ? null : undefined)} hata={seciliEkranda && rota.hata}
         isEmriId={isEmriKimligi(x ?? undefined)} ekrandaIsEmriId={isEmriKimligi(ekrandaki)} durum={durum} tezgahta={tezgahta} ac={rota.ac} />
-      <Proje is={is} />
+      <Proje is={is} ac={projeAc} />
     </section>
   );
 }
