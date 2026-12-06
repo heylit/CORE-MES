@@ -302,6 +302,49 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(screen.queryByRole('dialog', { name: "Excel'den yapıştır" })).toBeNull();
   });
 
+  it('4207-7d Tip hücresi listeden önerir (yazılan adla eşlenir); listede olmayan tip hücrede, yapıştırmada ve toplu yazmada serbest kalır', async () => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const r = resim({ balonlar: [balon(1, 1, { ayrinti }), balon(2, 2, { ayrinti }), balon(3, 3, { tur: 'ORN- eski tip', ayrinti })] });
+    const sira: { uc: string; govde: unknown }[] = [];
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem, yol, govde) => {
+      if (yontem !== 'POST') return null;
+      sira.push({ uc: yol.split('/').pop() ?? '', govde });
+      if (yol.endsWith('/balonlar')) return new Response(JSON.stringify({ resim: { ...r, surum: 4 } }), { status: 200 });
+      return null;
+    } });
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    // Liste olduğu hücrede ok yok; üst ipucu söyler.
+    expect(within(p).getByText(/Tip: listeden seçilir ya da serbest yazılır\./)).toBeTruthy();
+    // Hücre: liste önerileri, küçük harfle yazılan "çap" listedeki adla yazılır.
+    fireEvent.click(within(p).getByRole('button', { name: /^Balon 1 Tip:/ }));
+    const g = within(p).getByLabelText('Balon 1 Tip');
+    const liste = document.getElementById(g.getAttribute('list') ?? '');
+    expect([...(liste?.querySelectorAll('option') ?? [])].map((o) => o.getAttribute('value'))).toEqual(
+      ['Çap', 'Uzunluk', 'Radyus', 'Açı', 'Diş', 'Pah', 'Yüzey pürüzlülüğü', 'Geometrik tolerans', 'Görsel']);
+    fireEvent.change(g, { target: { value: 'çap' } });
+    fireEvent.blur(g);
+    expect(within(p).getByRole('button', { name: /^Balon 1 Tip: Çap, değişti/ })).toBeTruthy();
+    // Yapıştırma: listede olmayan tip hata değildir.
+    fireEvent.click(within(p).getByRole('button', { name: "Excel'den yapıştır" }));
+    const pencere = await screen.findByRole('dialog', { name: "Excel'den yapıştır" });
+    fireEvent.change(within(pencere).getByLabelText("Excel'den kopyaladığınız satırlar"), { target: { value: 'Balon No\tTip\n2\tDüzlemsellik' } });
+    expect(await within(pencere).findByText(/1 satır, 2 sütun tanındı \(başlıktan\)/)).toBeTruthy();
+    expect(within(pencere).queryByText(/listede yok/)).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: '1 satırı ekle' }));
+    expect(await within(p).findByText("1 balon Excel'den yapıştırıldı: Balon 2 (Tip). Kaydet ile yazılır.")).toBeTruthy();
+    // Toplu yazmada Tip değeri serbest metin alanıdır (liste kutusu değil).
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 3 seç' }));
+    const cubuk = within(p).getByRole('group', { name: 'Seçilenlere yaz' });
+    fireEvent.change(within(cubuk).getByLabelText('Sütun'), { target: { value: 'tur' } });
+    expect(within(cubuk).getByLabelText('Değer').tagName).toBe('INPUT');
+    fireEvent.click(within(cubuk).getByRole('button', { name: 'Seçimi kaldır' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(sira.map((x) => x.uc)).toEqual(['balonlar']); });
+    // Eski listede olmayan tip olduğu gibi kalır.
+    expect((sira[0]?.govde as { balonlar: { tur: string | null }[] }).balonlar.map((b) => b.tur)).toEqual(['Çap', 'Düzlemsellik', 'ORN- eski tip']);
+  });
+
   it('4207-7a tabloda Ctrl+V pencereyi yapıştırılan metinle açar; açık hücre girdisinde yapıştırma hücreye gider', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
     const p = await ac();

@@ -5,7 +5,7 @@ import { KONTROL_SIKLIKLARI, OLCU_ALETLERI } from '../../../ortak/cizim/kurallar
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import { TopluDoldur } from './TopluDoldur.tsx';
 import {
-  BIRIMLER, SINIF_SIKLIK_ONERISI, balonHatalari, kontrolTaslagiKur, prosesHatalari, prosesTaslagi, prosesZincirleri, siklikOnerileri,
+  BIRIMLER, KARAKTERISTIK_TIPLERI, SINIF_SIKLIK_ONERISI, balonHatalari, kontrolTaslagiKur, prosesHatalari, prosesTaslagi, prosesZincirleri, siklikOnerileri,
   aralikSec, topluYaz, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, type YapistirilanBalon, type YapistirmaAlani, type BalonAlani, type BalonTaslagi, type KontrolSatiri, type KontrolTaslagi, type ProsesTaslagi,
 } from './kontrol-plani.ts';
 
@@ -19,7 +19,7 @@ const BALON_SUTUNLARI: readonly DuzenSutunu[] = [
   { anahtar: 'sinif', baslik: 'Sınıf', kilitli: true },
   { anahtar: 'tanim', baslik: 'Tanım', esAdlar: ['Teknik Resim Tanımı'] },
   { anahtar: 'detay', baslik: 'Sayfa / detay', esAdlar: ['Detay'] },
-  { anahtar: 'tur', baslik: 'Tip' },
+  { anahtar: 'tur', baslik: 'Tip', tur: 'secim', secenekler: secim(KARAKTERISTIK_TIPLERI) },
   { anahtar: 'nominal', baslik: 'Nominal' },
   { anahtar: 'tolerans', baslik: 'Tolerans' },
   { anahtar: 'alt', baslik: 'Alt sınır', tur: 'sayi', esAdlar: ['Alt Limit', 'LSL'] },
@@ -38,8 +38,11 @@ const BALON_SUTUNLARI: readonly DuzenSutunu[] = [
 
 // 4207-7a: yapıştırmada balon numarası satırı resimdeki balona bağlar (ızgarada kilitli); sınıf ve op sütunları yapıştırılmaz.
 // Başlıksız yapıştırmada sıra: Balon, Tanım, Sayfa / detay, Tip, Nominal, ... (Excel'e ver dosyasının sırası).
+// 4207-7d: Tip listesi yalnız öneridir; yapıştırma ve toplu yazmada listede olmayan tip reddedilmez (serbest metin).
+const serbestTip = (s: DuzenSutunu): DuzenSutunu => (s.anahtar === 'tur' ? { anahtar: s.anahtar, baslik: s.baslik } : s);
 const YAPISTIRMA_SUTUNLARI: readonly DuzenSutunu[] = BALON_SUTUNLARI.filter((s) => s.anahtar === 'no' || !s.kilitli)
-  .map((s) => (s.anahtar === 'no' ? { ...s, kilitli: false, esAdlar: ['Balon No', 'No'] } : s));
+  .map((s) => (s.anahtar === 'no' ? { ...s, kilitli: false, esAdlar: ['Balon No', 'No'] } : serbestTip(s)));
+const TOPLU_SUTUNLAR: readonly DuzenSutunu[] = BALON_SUTUNLARI.filter((x) => !x.kilitli).map(serbestTip);
 const yapistirmaOku = (y: YapistirilanBalon, sutun: string): string => (sutun === 'no' ? y.noMetni : y.alanlar[sutun as BalonAlani] ?? '');
 
 function balonOku(s: BalonSatiri, sutun: string): string {
@@ -85,7 +88,6 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
   const [topluSonuc, topluSonucYaz] = useState<string | null>(null);
   const sira = balonlar.map((b) => b.no);
   const sec = (no: number, shift: boolean) => { seciliYaz((x) => aralikSec(sira, x, sonSecilen, no, shift)); sonSecilenYaz(no); };
-  const topluSutunlar = BALON_SUTUNLARI.filter((x) => !x.kilitli);
   // Yapıştırılan ya da toplu yazılan ilk hücre görünür alana getirilir (tablo kıvrımın altında ya da sütun yatay kaymada olabilir).
   const tabloKabi = useRef<HTMLDivElement>(null);
   const [odak, odakYaz] = useState<{ no: number; baslik: string } | null>(null);
@@ -218,10 +220,10 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
           onClick={() => { seciliYaz(secili.size === sira.length ? new Set() : new Set(sira)); sonSecilenYaz(null); }}>
           {secili.size === sira.length && sira.length > 0 ? 'Seçimi kaldır' : 'Hepsini seç'}
         </Dugme>
-        <span className="km-st-soluk">Ctrl+V: Excel satırları balon numarasıyla eşlenir. Shift ile aralık seçilir.</span>
+        <span className="km-st-soluk">Ctrl+V: Excel satırları balon numarasıyla eşlenir. Shift ile aralık seçilir. Tip: listeden seçilir ya da serbest yazılır.</span>
       </div>
       {yapistirildi !== null && <p className="km-st-kp-oneri" role="status">{yapistirildi}</p>}
-      <TopluDoldur sutunlar={topluSutunlar} secili={secili.size} devreDisi={yaziyor} yaz={topluUygula}
+      <TopluDoldur sutunlar={TOPLU_SUTUNLAR} secili={secili.size} devreDisi={yaziyor} yaz={topluUygula}
         temizle={() => { seciliYaz(new Set()); sonSecilenYaz(null); }} />
       {topluSonuc !== null && <p className="km-st-kp-oneri" role="status">{topluSonuc}</p>}
       <div onPaste={panodan} ref={tabloKabi}>

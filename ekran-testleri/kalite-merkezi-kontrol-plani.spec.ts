@@ -404,4 +404,26 @@ test.describe('yönetici Excel\'den yapıştır', () => {
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar.filter((y) => y.includes('balonlar') || y.includes('kontrol-tablosu')), 'Kaydet basılmadı').toEqual([]);
   });
+
+  test('4207-7d: Tip hücresi listeden önerir, yazılan ad listedekine çevrilir; listede olmayan eski tip kalır', async ({ page, ag, ac }, bilgi) => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const resim = { ...RESIM, balonlar: RESIM.balonlar.map((b) => ({ ...b, ayrinti })) };
+    await sahte(page, { pfmea: null, bagli: false }, { ...PARCA, resimler: [resim] });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    await p.getByRole('button', { name: /^Balon 1 Tip:/ }).click();
+    const g = p.getByLabel('Balon 1 Tip', { exact: true });
+    const secenekler = await g.evaluate((e) => [...((e as HTMLInputElement).list?.options ?? [])].map((o) => o.value));
+    expect(secenekler).toEqual(['Çap', 'Uzunluk', 'Radyus', 'Açı', 'Diş', 'Pah', 'Yüzey pürüzlülüğü', 'Geometrik tolerans', 'Görsel']);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-tip-acik.png'), fullPage: true });
+    await g.press('Escape');
+    await hucreYaz(p, 'Balon 1 Tip', 'geometrik tolerans');
+    await expect(p.getByRole('button', { name: /^Balon 1 Tip: Geometrik tolerans, değişti/ }).first()).toBeAttached();
+    await expect(p.getByRole('button', { name: /^Balon 3 Tip: Yüzey/ }).first()).toBeAttached();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (tip)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-tip-yazildi.png'), fullPage: true });
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar.filter((y) => y.includes('balonlar') || y.includes('kontrol-tablosu')), 'Kaydet basılmadı').toEqual([]);
+  });
 });

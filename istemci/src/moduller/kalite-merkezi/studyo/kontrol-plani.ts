@@ -3,6 +3,7 @@ import type {
   KmBalon, KmBalonlarGovdesi, KmKontrolAsamasi, KmKontrolTablosuGovdesi, KmNumuneKurali, KmNumunePlani, KmPfmeaKaynagi,
   KmPfmeaZinciri, KmProsesKarakteristigi, KmResim,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { OLCU_TURU_ADI } from '../../../ortak/cizim/okuma.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import { ozelSinifMi } from './matris.ts';
 import { olceniOku, OLCENLER, ZAMANLAR } from './numune-plani.ts';
@@ -12,6 +13,9 @@ import { olceniOku, OLCENLER, ZAMANLAR } from './numune-plani.ts';
 export const ASAMALAR: readonly { deger: KmKontrolAsamasi; ad: string }[] = [
   { deger: 'prototip', ad: 'Prototip' }, { deger: 'on_seri', ad: 'Ön seri' }, { deger: 'seri', ad: 'Seri' },
 ];
+// 4250 / 4207-7d: Tip hücresinin öneri listesi (taslak; Excel'deki liste gelince değişir). Çizimden okunan balon tipi aynı
+// adla yazıldığı için liste okuma adlarıyla başlar; listede olmayan tip (GD&T adı, eski değer) serbest kalır.
+export const KARAKTERISTIK_TIPLERI: readonly string[] = [...new Set([...Object.values(OLCU_TURU_ADI), 'Geometrik tolerans', 'Görsel'])];
 export const asamaAdi = (a: KmKontrolAsamasi | null | undefined): string => ASAMALAR.find((x) => x.deger === a)?.ad ?? 'Aşama seçilmedi';
 
 export interface KontrolSatiri {

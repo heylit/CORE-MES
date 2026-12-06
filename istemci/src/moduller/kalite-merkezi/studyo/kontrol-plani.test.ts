@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { OLCU_TURU_ADI } from '../../../ortak/cizim/okuma.ts';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, hataOzeti, kontrolTaslagiHatali, prosesHatalari,
-  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, balonSiddetleri, siddetUyarisi, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, aralikSec, topluYaz, type PlanSatiri,
+  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, balonSiddetleri, siddetUyarisi, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, aralikSec, topluYaz, KARAKTERISTIK_TIPLERI, type PlanSatiri,
 } from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
@@ -318,5 +319,13 @@ describe('4207-7b: çoklu seçim ve toplu doldurma', () => {
     expect(Object.keys(u.balonlar)).toEqual(['1', '2', '3']);
     const v = topluYaz(t, [2], 'tepki', 'ORN- ayır');
     expect([v.tepkiler[2], v.balonlar[2]]).toEqual(['ORN- ayır', t.balonlar[2]]);
+  });
+});
+
+describe('4250 / 4207-7d Tip listesi', () => {
+  it('çizimden okunan her tip adı listede; ek olarak geometrik tolerans ve görsel; tekrar yok', () => {
+    for (const ad of Object.values(OLCU_TURU_ADI)) expect(KARAKTERISTIK_TIPLERI).toContain(ad);
+    expect(KARAKTERISTIK_TIPLERI.slice(-2)).toEqual(['Geometrik tolerans', 'Görsel']);
+    expect(new Set(KARAKTERISTIK_TIPLERI).size).toBe(KARAKTERISTIK_TIPLERI.length);
   });
 });
