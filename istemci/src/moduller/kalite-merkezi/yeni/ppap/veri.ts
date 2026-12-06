@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
-  PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu,
+  PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -11,6 +11,7 @@ export const ppapAnahtari = {
   liste: ['kalite-merkezi', 'ppap', 'liste'] as const,
   adaylar: ['kalite-merkezi', 'ppap', 'adaylar'] as const,
   dosya: (id: number) => ['kalite-merkezi', 'ppap', 'dosya', id] as const,
+  icerik: (id: number, oge: number) => ['kalite-merkezi', 'ppap', 'icerik', id, oge] as const,
 };
 
 export const usePpapListesi = () => useQuery({ queryKey: ppapAnahtari.liste, queryFn: () => api.get<PpapListeCevabi>('/kalite-merkezi/ppap') });
@@ -18,6 +19,13 @@ export const usePpapAdaylari = (etkin: boolean) =>
   useQuery({ queryKey: ppapAnahtari.adaylar, queryFn: () => api.get<PpapAdayCevabi>('/kalite-merkezi/ppap/adaylar'), enabled: etkin });
 export const usePpapDosyasi = (id: number | null) => useQuery({
   queryKey: ppapAnahtari.dosya(id ?? 0), queryFn: () => api.get<PpapDosyaCevabi>(`/kalite-merkezi/ppap/${String(id)}`), enabled: id !== null,
+});
+
+// 4206 D1a: öğe ayrıntısında o adımın gerçek verisi; yalnız içeriği olan öğede istenir.
+export const usePpapOgeIcerigi = (id: number, oge: number, etkin: boolean) => useQuery({
+  queryKey: ppapAnahtari.icerik(id, oge),
+  queryFn: () => api.get<PpapIcerikCevabi>(`/kalite-merkezi/ppap/${String(id)}/ogeler/${String(oge)}/icerik`),
+  enabled: etkin,
 });
 
 export type PpapKomutu =

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { GecisCevabi, GecisDegistirCevabi, GecisDegistirGovdesi, HareketYenidenDeneCevabi, SmartesUretimKaynagi } from '#paylasilan/sozlesme/smartes.ts';
-import { Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Bant, Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -82,14 +82,14 @@ function DegistirPaneli({ satir, kapat }: { satir: Satir; kapat: () => void }) {
           ipucu="Geçerlilik uyguladığınız andır; o andan önce başlamış SmartES kaydı bu seçimle yeniden işlenmez." />
         {secilen !== ilk && onizleme.isPending && <DurumKutusu durum="yukleniyor" />}
         {c && (
-          <p className="tc-sga-bant" role="status">
+          <Bant ton="uyari">
             {c.etkilenen.length === 0 ? 'Etkin kaynağı değişen makine yok.' : (
               `Etkilenen: ${c.etkilenen.map((e) => `${e.kod} (${KAYNAK_ADI[e.once]} → ${KAYNAK_ADI[e.sonra]}${e.calisanIs === null ? '' : `, çalışan iş ${e.calisanIs}`})`).join(', ')}.`
               + (c.etkilenen.some((e) => e.sonra === 'terminal') ? ' Terminal’e alınan makinede SmartES aktarımı durur; önceki SmartES kayıtları yeniden işlenmez.' : '')
               + (c.etkilenen.some((e) => e.sonra === 'smartes') ? ' SmartES’e alınan makinede terminalin başlat, sayım, hurda ve duruş düğmeleri kapanır.' : '')
               + (c.bekleyenOnay > 0 ? ` Bekleyen ${c.bekleyenOnay} onay kuyrukta kalır.` : '')
             )}
-          </p>
+          </Bant>
         )}
       </div>
     </Pencere>
@@ -181,14 +181,13 @@ export function Gecis() {
           {d && (
             <>
               {!d.aktarimAcik && (
-                <p className="tc-sga-bant" role="note">
-                  {/* Bant esnek satırdır: metin ve bağlantı tek çocukta durur, bağlantı metnin altında tam genişlikte kırılır. */}
-                  <span>
-                    “SmartES: sayım aktarımı” ayarı kapalı: kaynak seçimi kaydedilir ama SmartES’ten hiçbir şey aktarılmaz, terminal düğmeleri açık kalır;
-                    etkin sayım sahibi her makinede Terminal’dir. Ayar kendiliğinden açılmaz.
-                    {yazabilir && <><br /><Link className="tc-sg-baglanti" to="/ayarlar?sekme=baglanti">Aktarımı aç (Sistem Ayarları › Bağlantılar › SmartES)</Link></>}
-                  </span>
-                </p>
+                <Bant
+                  ton="uyari" rol="note"
+                  eylem={yazabilir ? <Link className="tc-sg-baglanti" to="/ayarlar?sekme=baglanti">Aktarımı aç (Sistem Ayarları › Bağlantılar › SmartES)</Link> : undefined}
+                >
+                  “SmartES: sayım aktarımı” ayarı kapalı: kaynak seçimi kaydedilir ama SmartES’ten hiçbir şey aktarılmaz, terminal düğmeleri açık kalır;
+                  etkin sayım sahibi her makinede Terminal’dir. Ayar kendiliğinden açılmaz.
+                </Bant>
               )}
               <ul className="tc-gecis-ozet">
                 <li><span className="tc-sm-not">SmartES’ten üreten makine</span><strong>{d.smartesMakine}</strong></li>

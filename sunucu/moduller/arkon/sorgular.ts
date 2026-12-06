@@ -3,7 +3,7 @@ import { islemKilidiAl, islemKilidiDene } from '#cekirdek/kilit.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { AnomaliOlayTuru, ArkonDeposu, ArkonKayitTuru } from '#paylasilan/sozlesme/arkon.ts';
-import type { IletiAraligi, KayitSutunlari, KonumKimlikleri } from './kurallar.ts';
+import type { HazirVeriIslemi, IletiAraligi, KayitSutunlari, KonumKimlikleri } from './kurallar.ts';
 
 export interface BelgeSatiri {
   kimlik: string;
@@ -70,6 +70,39 @@ export async function belgeYaz(
   );
   return sonuc.length > 0;
 }
+
+// 4232-4: paketin hazır verisi (kurallar.ts hazirVeriyiBol). Satırlar paket satırından sonra yazılır (yabancı anahtar).
+export async function hazirVeriYaz(db: Db, kimlik: string, islem: HazirVeriIslemi): Promise<void> {
+  if (islem.tur === 'koru') return;
+  await db.sorgu(`DELETE FROM arkon_hazir_veri WHERE depo = 'pkgs' AND kimlik = $1`, [kimlik]);
+  if (islem.tur === 'kopyala') {
+    await db.sorgu(
+      `INSERT INTO arkon_hazir_veri (kimlik, anahtar, govde) SELECT $1, anahtar, govde FROM arkon_hazir_veri WHERE depo = 'pkgs' AND kimlik = $2`,
+      [kimlik, islem.kaynak],
+    );
+  }
+  if (islem.tur === 'yaz') {
+    await db.sorgu(
+      'INSERT INTO arkon_hazir_veri (kimlik, anahtar, govde) SELECT $1, s.anahtar, s.govde FROM jsonb_each($2::jsonb) AS s(anahtar, govde)',
+      [kimlik, JSON.stringify(islem.derived)],
+    );
+  }
+}
+
+export async function hazirVerileri(db: Db, kimlikler: readonly string[]): Promise<Map<string, Record<string, unknown>>> {
+  if (kimlikler.length === 0) return new Map();
+  const satirlar = await db.sorgu<{ kimlik: string; derived: Record<string, unknown> }>(
+    `SELECT kimlik, jsonb_object_agg(anahtar, govde) AS derived FROM arkon_hazir_veri WHERE depo = 'pkgs' AND kimlik = ANY($1::text[]) GROUP BY kimlik`,
+    [[...new Set(kimlikler)]],
+  );
+  return new Map(satirlar.map((s) => [s.kimlik, s.derived]));
+}
+
+// Geri dönüş (4232-4, göç 3 geri alınırken): hazır veri satırları paket gövdesine geri yazılır; ardından sunucu kodu geri alınır.
+export const HAZIR_VERI_GERI_DONUS_SQL = `UPDATE arkon_belge b
+   SET govde = jsonb_set(b.govde, '{derived}', COALESCE(
+     (SELECT jsonb_object_agg(h.anahtar, h.govde) FROM arkon_hazir_veri h WHERE h.depo = 'pkgs' AND h.kimlik = b.govde->'derived'->>'$hazir'), '{}'::jsonb))
+ WHERE b.depo = 'pkgs' AND jsonb_typeof(b.govde->'derived') = 'object' AND b.govde->'derived' ? '$hazir'`;
 
 export async function belgeSil(db: Db, depo: ArkonDeposu, kimlik: string): Promise<void> {
   await db.sorgu('DELETE FROM arkon_belge WHERE depo = $1 AND kimlik = $2', [depo, kimlik]);
@@ -252,10 +285,13 @@ export function paketKonumlariNoIle(db: Db, no: string): Promise<{ machine: stri
   return db.sorgu(PAKET_KONUMLARI_NO_SQL, [no]);
 }
 
-// Arkon büyük ikili veriyi belgede her derinlikte { "$blob": özet } diye anar (arkon/web/src/data/store.ts `toWire`).
+// Arkon büyük ikili veriyi belgede her derinlikte { "$blob": özet } diye anar (arkon/web/src/data/store.ts `toWire`). 3B ağı yalnız
+// paketin hazır verisinde anılır: hazır veri tablosu da aranır.
 export function dosyayiAnanBelgeler(db: Db, ozet: string): Promise<{ depo: ArkonDeposu; kimlik: string }[]> {
   return db.sorgu(
-    `SELECT depo, kimlik FROM arkon_belge WHERE jsonb_path_exists(govde, '$.** ? (@."$blob" == $ozet)', jsonb_build_object('ozet', $1::text))`,
+    `SELECT depo, kimlik FROM arkon_belge WHERE jsonb_path_exists(govde, '$.** ? (@."$blob" == $ozet)', jsonb_build_object('ozet', $1::text))
+     UNION
+     SELECT depo, kimlik FROM arkon_hazir_veri WHERE jsonb_path_exists(govde, '$.** ? (@."$blob" == $ozet)', jsonb_build_object('ozet', $1::text))`,
     [ozet]);
 }
 

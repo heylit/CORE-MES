@@ -24,6 +24,8 @@ export interface BastanKurOzellikleri {
   gercek: Readonly<Record<string, unknown>> | null;
   ilkKapsam: BastanKurKapsami;
   ilkSecili: readonly string[];
+  // 4211: kartı seçilmeden tek tek seçilen emirler (plan sırası listesinin seçiminden); çok emirli kartın emirleri listede ayrı işaretlenir.
+  ilkSeciliEmir?: readonly string[];
   vazgec: () => void;
   onayla: (o: BastanKurOnayi) => void;
 }
@@ -31,9 +33,10 @@ export interface BastanKurOzellikleri {
 const BASLAMIS_SATIRI_EN_COK = 5;
 const KAPSAM_ADI: Record<BastanKurKapsami, string> = { tum: 'Bütün plan', geride: 'Geride kalanlar', secili: 'Seçili siparişler' };
 
-export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, gercek, ilkKapsam, ilkSecili, vazgec, onayla }: BastanKurOzellikleri) {
+export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, gercek, ilkKapsam, ilkSecili, ilkSeciliEmir = [], vazgec, onayla }: BastanKurOzellikleri) {
   const [kapsam, setKapsam] = useState<BastanKurKapsami>(ilkKapsam);
   const [secili, setSecili] = useState<readonly string[]>(ilkSecili);
+  const [seciliEmir, setSeciliEmir] = useState<readonly string[]>(ilkSeciliEmir);
   const [ara, setAra] = useState('');
   const [kilitDiz, setKilitDiz] = useState(kilitYetkisi);
   const [baslamisDiz, setBaslamisDiz] = useState(false);
@@ -41,19 +44,21 @@ export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, 
   const kimlik = useId();
   const geride = useMemo(() => gerideKartlari(m, kartlar), [m, kartlar]);
   const baslamisAcik = baslamisDiz && baslamisYetkisi;
-  const istek: BastanKurIstegi = { kapsam, secili, kilitDiz: kilitDiz && kilitYetkisi, baslamisDiz: baslamisAcik };
-  const o = useMemo(() => bastanKurOzeti(m, kartlar, istek), [m, kartlar, kapsam, secili, kilitDiz, kilitYetkisi, baslamisAcik]);
-  const neden = bastanKurNedeni(planYok, kapsam, o);
-  const sayi: Record<BastanKurKapsami, number> = { tum: kartlar.length, geride: geride.length, secili: secili.length };
+  const istek: BastanKurIstegi = { kapsam, secili, seciliEmir, kilitDiz: kilitDiz && kilitYetkisi, baslamisDiz: baslamisAcik };
+  const o = useMemo(() => bastanKurOzeti(m, kartlar, istek), [m, kartlar, kapsam, secili, seciliEmir, kilitDiz, kilitYetkisi, baslamisAcik]);
+  const neden = bastanKurNedeni(planYok, kapsam, o, seciliEmir.length);
+  const tekEmirKartlari = new Set(kartlar.filter((k) => !secili.includes(k.kok) && k.emirler.some((e) => seciliEmir.includes(e.id))).map((k) => k.kok));
+  const sayi: Record<BastanKurKapsami, number> = { tum: kartlar.length, geride: geride.length, secili: secili.length + tekEmirKartlari.size };
   const bulunan = useMemo(() => kartAra(kartlar, ara), [kartlar, ara]);
   const gorunen = bulunan.slice(0, BASTAN_KUR_SATIRI_EN_COK);
   const gorunenKokler = new Set(gorunen.map((k) => k.kok));
-  const listedeOlmayan = secili.filter((k) => !gorunenKokler.has(k)).length;
+  const listedeOlmayan = [...secili, ...tekEmirKartlari].filter((k) => !gorunenKokler.has(k)).length;
   const secKapa = (kok: string): void => { setSecili((l) => (l.includes(kok) ? l.filter((x) => x !== kok) : [...l, kok])); };
+  const emirKapa = (id: string): void => { setSeciliEmir((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id])); };
   const kilitNotu = o.kilitli === 0 ? 'Seçili kapsamda kilitli iş yok.'
     : !kilitYetkisi ? 'Kilitleri kaldırmak plan kilitleme yetkisi ister; kilitli işler yerinde kalır.'
     : kilitDiz ? `Onayda ${String(o.kalkacakKilit)} elle kilit kalkar; Geri al ile döner.` : `${String(o.kilitli)} kilitli iş yerinde kalır.`;
-  const ileti = `${kapsam === 'tum' ? 'Plan' : kapsam === 'geride' ? `Geride kalan ${String(o.siparis)} sipariş` : `${String(o.siparis)} sipariş`} baştan kuruldu${o.kalkacakKilit > 0 ? `; ${String(o.kalkacakKilit)} kilit kalktı` : ''}${baslamisAcik && o.baslamis > 0 ? `; ${String(o.baslamis)} başlamış işin kalanı dizildi` : ''}.`;
+  const ileti = `${kapsam === 'tum' ? 'Plan' : kapsam === 'geride' ? `Geride kalan ${String(o.siparis)} sipariş` : o.emir > 0 ? [o.siparis > 0 ? `${String(o.siparis)} sipariş` : '', `${String(o.emir)} emir`].filter(Boolean).join(', ') : `${String(o.siparis)} sipariş`} baştan kuruldu${o.kalkacakKilit > 0 ? `; ${String(o.kalkacakKilit)} kilit kalktı` : ''}${baslamisAcik && o.baslamis > 0 ? `; ${String(o.baslamis)} başlamış işin kalanı dizildi` : ''}.`;
   const baslamisIsleri = useMemo(() => (baslamisAcik ? baslamisListesi(m, kartlar, istek, gercek) : []), [m, kartlar, kapsam, secili, kilitDiz, kilitYetkisi, baslamisAcik, gercek]);
   const onayla_ = (): void => { onayla({ isler: o.isler, kilitKaldir: o.kalkacakKilit > 0, baslamisDiz: baslamisAcik && o.baslamis > 0, ileti }); };
   // Başlamış iş dahilse onay ikinci pencerede alınır (Arayüz Y7 a): düğme "Devam" der.
@@ -69,7 +74,7 @@ export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, 
         <div className="tc-pyq-bk-alt">
           {neden !== null && <p className="tc-pyq-bk-neden" role="status">{neden}</p>}
           <Dugme onClick={vazgec} data-ilk-odak>Vazgeç</Dugme>
-          <Dugme tur="birincil" simge="rotate" disabled={neden !== null} onClick={() => { if (ikinciOnay) setOnayAcik(true); else onayla_(); }}>{bastanKurDugmesi(kapsam, o.siparis, ikinciOnay)}</Dugme>
+          <Dugme tur="birincil" simge="rotate" disabled={neden !== null} onClick={() => { if (ikinciOnay) setOnayAcik(true); else onayla_(); }}>{bastanKurDugmesi(kapsam, o.siparis, ikinciOnay, o.emir)}</Dugme>
         </div>
       )}
     >
@@ -108,6 +113,19 @@ export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, 
                         {k.durum === 'gec' && <span data-gec="">Geç</span>}
                       </span>
                     </label>
+                    {k.emirler.length > 1 && (
+                      <ul className="tc-pyq-bk-emirler" aria-label={`${kartAdi(k)} emirleri`}>
+                        {k.emirler.map((e) => (
+                          <li key={e.id}>
+                            <label>
+                              <input type="checkbox" checked={on || seciliEmir.includes(e.id)} disabled={on} onChange={() => { emirKapa(e.id); }} />
+                              <span className="tc-pyq-bk-no">{e.no}</span>
+                              <span className="tc-pyq-bk-urun">{e.durum === 'plansiz' ? 'Plansız' : e.urun}</span>
+                            </label>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
                   </li>
                 );
               })}
@@ -117,7 +135,7 @@ export function BastanKur({ m, kartlar, planYok, kilitYetkisi, baslamisYetkisi, 
             {listedeOlmayan > 0 && (
               <p className="tc-pyq-bk-not">
                 Listede görünmeyen {String(listedeOlmayan)} seçili sipariş var.{' '}
-                <button type="button" className="tc-pyq-bk-baglanti" onClick={() => { setSecili((l) => l.filter((k) => gorunenKokler.has(k))); }}>Görünmeyenleri çıkar</button>
+                <button type="button" className="tc-pyq-bk-baglanti" onClick={() => { setSecili((l) => l.filter((k) => gorunenKokler.has(k))); setSeciliEmir((l) => l.filter((id) => kartlar.some((k) => gorunenKokler.has(k.kok) && k.emirler.some((e) => e.id === id)))); }}>Görünmeyenleri çıkar</button>
               </p>
             )}
           </div>

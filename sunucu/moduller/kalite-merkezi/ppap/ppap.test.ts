@@ -8,11 +8,12 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import type { PpapAdayCevabi, PpapDosyaCevabi, PpapListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../../malzemeler/disari.ts';
+import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { resimMerkezdenEkle } from '../studyo.ts';
 import {
@@ -314,5 +315,65 @@ describe('PPAP dosyası (akış)', () => {
     } finally {
       ppapPfmeaCozucusuKaydet(null);
     }
+  });
+
+  // 4206 D1a: öğe ayrıntısında o adımın gerçek verisi; yalnız dosyanın resmine ait kayıtlar gelir.
+  test('PPAP-14 öğe içeriği: 1 balon listesi (sınıfıyla), 8 MSA çalışmaları, 14 numuneler (emir no); başka resmin kaydı gelmez; öteki öğe yok; okur okur, oku izni olmayan 403, oturumsuz 401, yok dosya 404', async () => {
+    const resimId = await resimAc('PPAP icerik resmi', 2);
+    const baska = await resimAc('PPAP baska resim', 1);
+    const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+    const icerik = async (oge: number, cerez: string | null = okur) => {
+      const r = await oku(cerez, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/${String(oge)}/icerik`);
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as PpapIcerikCevabi).icerik;
+    };
+    const balonlar = await o().sahip.sorgu<{ id: number; no: number }>('SELECT id, no FROM kalite_merkezi_balon WHERE resim_id = $1 ORDER BY no', [resimId]);
+    const baskaBalon = (await o().sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1', [baska]))!.id;
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_karakteristik (balon_id, sinif, guncelleyen_id) VALUES ($1, 'CC', $2)", [balonlar[1]!.id, yonId]);
+    const bir = await icerik(1);
+    assert.equal(bir.tur, 'resim');
+    if (bir.tur === 'resim') {
+      assert.equal(bir.resimId, resimId);
+      assert.deepEqual(bir.balonlar.map((b) => [b.no, b.nominal, b.alt, b.ust, b.sinif]), [[1, 'Ø10', '9.9', '10.1', null], [2, 'Ø20', '9.9', '10.1', 'CC']]);
+    }
+    assert.deepEqual(await icerik(8), { tur: 'msa', calismalar: [] });
+    const olcum = [[[10.0, 10.1], [10.0, 10.1]], [[10.2, 10.2], [10.1, 10.2]]];
+    for (const r of [resimId, baska]) {
+      const c = await yaz(kalite, '/kalite-merkezi/msa/calismalar', { resimId: r, balonNo: 1, alet: 'ORN- kumpas', parcaSayisi: 2, tekrarSayisi: 2, operatorler: ['A', 'B'], olcumler: olcum, surum: null });
+      assert.equal(c.statusCode, 200, c.body);
+    }
+    const sekiz = await icerik(8);
+    assert.equal(sekiz.tur, 'msa');
+    if (sekiz.tur === 'msa') {
+      assert.deepEqual(sekiz.calismalar.map((c) => [c.balonNo, c.olcu, c.alet]), [[1, 'Ø10', 'ORN- kumpas']], 'yalnız dosyanın resmi');
+      assert.equal(typeof sekiz.calismalar[0]?.yuzdeGrr, 'number');
+    }
+    const emir = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emri ORDER BY id LIMIT 1'))!.id;
+    const numune = (balon: number[], neden: string) => o().sahip.tek<{ id: number }>(
+      'INSERT INTO kalite_merkezi_numune (uretim_emri_id, op_no, balonlar, kritik, neden, parca_sayisi, isteyen_id) VALUES ($1, 10, $2, false, $3, 5, $4) RETURNING id::int AS id',
+      [emir, balon, neden, yonId]);
+    const n1 = (await numune([balonlar[0]!.id, balonlar[1]!.id, baskaBalon], 'ORN ilk parça'))!.id;
+    await numune([baskaBalon], 'ORN başka');
+    await o().sahip.sorgu("INSERT INTO kalite_merkezi_numune_karari (numune_id, karar, kisi_id) VALUES ($1, 'onay', $2)", [n1, yonId]);
+    const no = (await o().vt.tx((db) => emirNolari(db, [emir]))).get(emir) ?? null;
+    const ondort = await icerik(14);
+    assert.equal(ondort.tur, 'numune');
+    if (ondort.tur === 'numune') {
+      assert.deepEqual(ondort.numuneler.map((n) => [n.id, n.emirNo, n.opNo, n.neden, n.balonSayisi, n.parcaSayisi, n.karar]), [[n1, no, 10, 'ORN ilk parça', 2, 5, 'onay']]);
+    }
+    // En yeni istenen numune önce: daha eski tarihli ikinci numune listenin sonuna düşer (sıra id'den değil istenme zamanından).
+    const n2 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_numune (uretim_emri_id, op_no, balonlar, kritik, neden, parca_sayisi, isteyen_id, istendi) VALUES ($1, 10, $2, false, 'ORN eski periyodik', 5, $3, now() - interval '2 days') RETURNING id::int AS id",
+      [emir, [balonlar[0]!.id], yonId]))!.id;
+    const sirali = await icerik(14);
+    assert.deepEqual(sirali.tur === 'numune' ? sirali.numuneler.map((n) => n.id) : [], [n1, n2], 'yeni istenen önce');
+    assert.deepEqual(await icerik(3), { tur: 'yok' });
+    assert.equal((await oku(null, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/1/icerik`)).statusCode, 401);
+    // kalite-merkezi.oku taşımayan rol (yalnız sayfa izni) içeriği okuyamaz.
+    await ozelRol('ppap_okumasiz', ['sayfa.kalite-merkezi']);
+    const okumasiz = await girisYap('ppap-okumasiz', 'ppap_okumasiz');
+    for (const n of [1, 8, 14]) assert.equal((await oku(okumasiz, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/${String(n)}/icerik`)).statusCode, 403, `öğe ${String(n)}`);
+    assert.equal((await oku(okur, '/kalite-merkezi/ppap/999999/ogeler/1/icerik')).statusCode, 404);
+    assert.equal((await oku(okur, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/19/icerik`)).statusCode, 400);
   });
 });

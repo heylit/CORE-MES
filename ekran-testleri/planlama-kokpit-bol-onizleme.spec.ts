@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // Kart 3792: Planda böl > Etkisini gör, bölünmüş planı tahtada taslak olarak gösterir (altta onay çubuğu, üstte tek şerit); Vazgeç komutu geri alır ve
 // girilen adetler panelde durur, Uygula dizmeyi taslağa yazar, canlı plan yazılmaz. 1280 ve 768: işin sağ tık menüsünden Planda böl. 360: telefonda tahta
@@ -67,7 +67,7 @@ for (const buyuk of [false, true]) test(`Kokpit 3792${buyuk ? ' (%130 yazı)' : 
   test.skip(buyuk && !telefon, 'büyük yazı yalnız 360');
   const ilk: Bolme = telefon ? [{ adet: 20, m: 'M1' }, { adet: 20, m: 'M2' }] : null;
   const s = await sunucu(page, ilk);
-  if (buyuk) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+  if (buyuk) await yazi130(page);
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
   await ac('/plan/kokpit');
   const kokpit = page.locator('.tc-pyq');

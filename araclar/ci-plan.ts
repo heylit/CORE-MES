@@ -107,6 +107,17 @@ export function anilanTestler(degisenler: readonly string[], icerikler: Readonly
   return sirala([...tarayanlar, ...[...icerikler].filter(([, metin]) => [...izler].some((iz) => metin.includes(iz))).map(([d]) => d)]);
 }
 
+// Uçtan uca akış testi (4230) modülleri HTTP uçlarıyla, kablolama üzerinden kullanır; ithal grafiği bu bağı görmez. Test kullandığı
+// sunucu modüllerini dosyada `// akis-modulleri: stok, satin-alma` satırıyla bildirir; biri etkilenince test koşar.
+export function akisModulleri(metin: string): string[] {
+  const m = /^\/\/ akis-modulleri: (.+)$/m.exec(metin);
+  return m?.[1] === undefined ? [] : m[1].split(',').map((x) => x.trim()).filter((x) => x !== '');
+}
+export function akisTestleri(etki: Etki, icerikler: ReadonlyMap<string, string>): string[] {
+  const etkilenen = new Set(etki.moduller.filter((m) => m.taraf === 'sunucu').map((m) => m.ad));
+  return [...icerikler].filter(([, metin]) => akisModulleri(metin).some((ad) => etkilenen.has(ad))).map(([d]) => d);
+}
+
 // Etki grafiğin bilmediği bir değişiklik bulursa (paket, yapılandırma, arkon) her şey koşar. Ekran: değişen ekran testi,
 // etkilenen modülün sayfasını açan test ve modüle bağlanamayan test koşar; istemcide modül dışındaki üretim dosyası
 // etkilendiyse (kabuk, giriş) bütün ekran testleri koşar.
@@ -117,7 +128,7 @@ export function secimHesapla(g: SecimGirdisi): Secim {
   const tumu = new Set(g.tum.sunucu);
   // Göç bütün şemayı değiştirir; şema çapında denetleyen testler (kısıt listesi gibi) göçü adıyla anmaz.
   const gocVar = g.degisenler.some((d) => d.startsWith('sunucu/gocler/'));
-  const sunucu = gocVar || g.onYuklemeDegisti ? g.tum.sunucu : sirala([...g.etki.nodeTestleri, ...anilanTestler(g.degisenler, g.sunucuIcerikleri)].filter((d) => tumu.has(d)));
+  const sunucu = gocVar || g.onYuklemeDegisti ? g.tum.sunucu : sirala([...new Set([...g.etki.nodeTestleri, ...anilanTestler(g.degisenler, g.sunucuIcerikleri), ...akisTestleri(g.etki, g.sunucuIcerikleri)])].filter((d) => tumu.has(d)));
   const istemciTumu = new Set(g.tum.istemci);
   const istemci = g.etki.vitestTestleri.filter((d) => istemciTumu.has(d));
   const windowsTumu = new Set(g.tum.windows);

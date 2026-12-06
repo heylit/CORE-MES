@@ -1,9 +1,8 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './ortak.ts';
+import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 3978: ortak kayıt seçicinin listesi pencerenin alt düğmelerine (Vazgeç, Kaydet) binmez ve ezilmez. Toplantı formunda Konu=Firma;
 // düğmeler listeden sonra da tıklanabilir kalır (merkezlerindeki öğe düğmenin kendisidir). %130 yazı boyunda da.
-const YAZI_130 = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }';
 
 async function olc(page: Page) {
   await page.getByRole('button', { name: 'Toplantı ekle' }).click();

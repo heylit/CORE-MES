@@ -131,3 +131,39 @@ describe('BastanKur penceresi (3600)', () => {
     expect(onayla).toHaveBeenCalledWith({ isler: ['*'], kilitKaldir: true, baslamisDiz: true, ileti: 'Plan baştan kuruldu; 1 kilit kalktı; 1 başlamış işin kalanı dizildi.' });
   });
 });
+
+describe('BastanKur: emir tek başına seçilir (4211)', () => {
+  // Çok emirli sipariş kartı: ORN-SP-1 altında 1 ve 2 numaralı emirler; 3 ayrı kart.
+  function cizSiparis(ek: Partial<BastanKurOzellikleri> = {}) {
+    const emirler = ['1', '2', '3'].map(emir);
+    const isler: Record<string, KokpitIsi> = Object.fromEntries(emirler.map((e, i) => [`${e.id}.10`, is(`${e.id}.10`, 20 + i)]));
+    const sp = { kok: 'sp:1', siparis: { no: 'ORN-SP-1', musteri: null }, emirler: emirler.slice(0, 2), termin: 40, adim: 2, yerlesen: 2, durum: 'iyi' } as SiraKarti;
+    const onayla = vi.fn();
+    render(<BastanKur m={{ simdi: 10, emirler, isler }} kartlar={[sp, kart(emirler[2]!)]} planYok={false} kilitYetkisi baslamisYetkisi={false} gercek={null} ilkKapsam="secili" ilkSecili={[]} vazgec={vi.fn()} onayla={onayla} {...ek} />);
+    return { onayla, pencere: screen.getByRole('dialog', { name: 'Planı baştan kur' }) };
+  }
+
+  it('listeden gelen emir işaretli açılır; yalnız o emir dizilir, kardeşi yerinde kalır', () => {
+    const { pencere, onayla } = cizSiparis({ ilkSeciliEmir: ['2'] });
+    const emirKutusu = within(pencere).getByRole('checkbox', { name: /ORN-UE-2/ }) as HTMLInputElement;
+    expect(emirKutusu.checked).toBe(true);
+    expect((within(pencere).getByRole('checkbox', { name: /ORN-UE-1/ }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Baştan kur: 1 emir' }));
+    expect(onayla).toHaveBeenCalledWith({ isler: ['2'], kilitKaldir: false, baslamisDiz: false, ileti: '1 emir baştan kuruldu.' });
+  });
+
+  it('sipariş işaretlenince emirleri işaretli ve pasif olur; bütün emirleri dizilir', () => {
+    const { pencere, onayla } = cizSiparis({ ilkSeciliEmir: ['2'] });
+    fireEvent.click(within(pencere).getByRole('checkbox', { name: /ORN-SP-1/ }));
+    const birinci = within(pencere).getByRole('checkbox', { name: /ORN-UE-1/ }) as HTMLInputElement;
+    expect(birinci.checked && birinci.disabled).toBe(true);
+    fireEvent.click(within(pencere).getByRole('button', { name: '1 siparişi baştan kur' }));
+    expect(onayla).toHaveBeenCalledWith({ isler: ['1', '2'], kilitKaldir: false, baslamisDiz: false, ileti: '1 sipariş baştan kuruldu.' });
+  });
+
+  it('sipariş ve başka kartın emri birlikte: düğme ikisini sayar', () => {
+    const { pencere, onayla } = cizSiparis({ ilkSecili: ['3'], ilkSeciliEmir: ['1'] });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Baştan kur: 1 sipariş, 1 emir' }));
+    expect(onayla).toHaveBeenCalledWith({ isler: ['3', '1'], kilitKaldir: false, baslamisDiz: false, ileti: '1 sipariş, 1 emir baştan kuruldu.' });
+  });
+});
