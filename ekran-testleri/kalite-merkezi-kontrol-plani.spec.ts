@@ -283,3 +283,38 @@ test.describe('yönetici sıklık önerisi', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 4207-7c: sınıf PFMEA şiddetiyle uyuşmazsa uyarı. Balon 1 CC ama en yüksek şiddet 8; balon 3 sınıfsız ama şiddet 9.
+// Kontrol planında sınıfın yanında kısa rozet ("Şiddet 8"), tam metin başlıkta; karakteristik matrisinin düzenlemesinde şiddet sütunu
+// taslaktaki sınıfla anında değişir. Uyarı kaydı durdurmaz. Taşma yok.
+test.describe('yönetici şiddet uyarısı', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  test('4207-7c: kontrol planında kısa rozet; matris düzenlemesinde sınıf değişince uyarı kalkar', async ({ page, ag, ac }, bilgi) => {
+    const pfmea = { ...PFMEA, pfmea: { ...PFMEA.pfmea, zincirler: [...PFMEA.pfmea.zincirler,
+      { zincirNo: 5, opNo: 10, balonNo: 3, hataTuru: 'ORN- yüzey çizik', etki: null, siddet: 9, neden: null, onleme: null, tespit: null, oncelik: 'orta' }] } };
+    await sahte(page, pfmea);
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    const cc = p.getByTitle('PFMEA şiddeti 8: CC için 9-10 beklenir').first();
+    await expect(cc).toBeVisible();
+    await expect(cc).toHaveText(/^Şiddet 8 · 9-10 beklenir/);
+    await expect(p.getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').first()).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (kontrol planı)').toBeLessThanOrEqual(0);
+    expect(await kesilenBasliklar(page)).toEqual([]);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-siddet.png'), fullPage: true });
+    const m = await isSekmesi(page, 'Karakteristik matrisi');
+    await m.getByRole('button', { name: /^Hepsi/ }).click();
+    await expect(m.getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').first()).toBeVisible();
+    await page.screenshot({ path: bilgi.outputPath('matris-siddet-okuma.png'), fullPage: true });
+    await m.getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }).click();
+    const uyari = m.getByText('PFMEA şiddeti 9: CC ya da KK beklenir', { exact: true });
+    await expect(uyari.first()).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (matris düzenleme)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('matris-siddet-duzenle.png'), fullPage: true });
+    await hucreYaz(m, 'Balon 3 Sınıf', 'CC');
+    await expect(uyari).toHaveCount(0);
+    await page.screenshot({ path: bilgi.outputPath('matris-siddet-degisti.png'), fullPage: true });
+    await expect(m.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+    expect(ag.hatalar).toEqual([]);
+  });
+});
