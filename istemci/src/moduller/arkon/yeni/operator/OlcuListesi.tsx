@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { Dugme, DurumKutusu, Girdi, Rozet, Simge } from '../../../../ortak/arayuz/index.ts';
 import { ALET_ZORUNLU_ILETISI, aletSecimAnahtari, olcumAletDamgasi, seciliAlet, type OlcumAleti } from '../../../../ortak/cizim/cekirdek/olcum-aleti.ts';
-import { olcumDegerlendir } from '../../../../ortak/cizim/kurallar.ts';
+import { olcumDegerlendir, sinirYazisi } from '../../../../ortak/cizim/kurallar.ts';
 import { yerel } from '../cekirdek/yerel.ts';
 import { olcuSatirlari } from './kurallar.ts';
 import type { Meas, PlanItem } from './tipler.ts';
@@ -49,7 +49,7 @@ export function OlcuListesi(p: OlcuListesiOzellikleri) {
   );
 }
 
-const olcuAlti = (b: PlanItem): string => [b.tol, b.gauge ? null : `${b.min} – ${b.max}`, b.tool, b.crit ? 'KRİTİK' : null].filter(Boolean).join(' · ');
+const olcuAlti = (b: PlanItem): string => [b.tol, b.gauge ? null : sinirYazisi(b), b.tool, b.crit ? 'KRİTİK' : null].filter(Boolean).join(' · ');
 
 function OlcuGirisi({ b, operator, olcumler, aletler, saltOkunur, yaz, bildir, kapat }: OlcuListesiOzellikleri & { b: PlanItem; operator: boolean; kapat: () => void }) {
   const [deger, degerYaz] = useState('');
