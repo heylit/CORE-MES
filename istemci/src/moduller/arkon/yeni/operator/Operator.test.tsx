@@ -330,15 +330,17 @@ describe('A1 Üretim Terminali', () => {
   // 4214 D2c (karar 06.12 11:08Z "a"): makineye bağlı cihazda başka makinenin sıradaki işi gizlidir; makinesi boş ve kendi makinesinin işi görünür.
   it('4214 D2c: makineye bağlı cihaz başka makinenin sıradaki işini göstermez', async () => {
     const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
-    const pk = (id: string, mc: string) => ({ kimlik: id, surum: 1, govde: { ...PAKET, id, no: id.toUpperCase(), mc } });
+    // Panel ekrandaki işin yanındaki iki işi çizer; başka makinenin işi sırada ikinci durur ki süzülmezse ekranda görünsün (Test 1).
+    const pk = (id: string, mc: string, seq: number) => ({ kimlik: id, surum: 1, govde: { ...PAKET, id, no: id.toUpperCase(), mc, seq } });
     window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
     window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
-    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [pk('ie-baska', 'MK-1'), pk('ie-benim', 'MK-2'), pk('ie-bos', '')], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] } });
+    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [pk('ie-baska', 'MK-1', 2), pk('ie-benim', 'MK-2', 1), pk('ie-bos', '', 3)], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] } });
     arkonAc('/uretim-terminali');
     await ekran();
     expect(await screen.findAllByText(/IE-BENIM/, undefined, { timeout: 10000 })).not.toHaveLength(0);
     expect(screen.queryAllByText(/IE-BOS/)).not.toHaveLength(0);
     expect(screen.queryAllByText(/IE-BASKA/)).toHaveLength(0);
+    expect(screen.getByText('1/2')).toBeTruthy();
   }, 40000);
 
   // 3392 a, D2c sonrası: paketin makinesi boş ama canlı planın makinesi başka (sunucu ayrımı) ise iş görünür ve başlatmada plan farkı sorulur.
