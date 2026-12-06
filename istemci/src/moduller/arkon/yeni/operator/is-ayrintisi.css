@@ -1,0 +1,35 @@
+/* 4240 D1: İş ayrıntısı penceresi. Ortak pencere, sekme ve tablo; burada yalnız seçili satırın vurgusu ve dar genişlikte sütun azaltma. */
+.tc-ay1-ia { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-ay1-ia > .tc-sekmeler { max-width: 100%; }
+.tc-ay1-ia-ipucu { display: flex; align-items: center; gap: var(--b-2); margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-ay1-ia-no { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-ay1-ia-no .tc-ay1-etiket { white-space: nowrap; }
+.tc-ay1-ia-iki { display: flex; flex-direction: column; gap: var(--b-1); }
+.tc-ay1-ia-iki small { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-ay1-ia-op-alt { display: none; }
+.tc-ay1-ia-adet { display: inline-flex; flex-direction: column; gap: var(--b-1); min-width: calc(var(--b-6) * 3); }
+.tc-ay1-ia-adet progress { inline-size: 100%; block-size: var(--b-1); accent-color: var(--run); }
+.tc-ay1-ia-uyari { color: var(--hold); font-weight: 700; }
+.tc-ay1-ia-yok { color: var(--faint); }
+
+/* Seçili satır: işaret hücrededir (data-ia-secili); satırın tamamı sarı zemin ve solda çizgi alır. Renk tek başına değil: alt çubuk "Seçili" yazar. */
+.tc-ay1-ia .tc-tablo tr:has([data-ia-secili]) > td { background: color-mix(in srgb, var(--hazard) 16%, transparent); }
+.tc-ay1-ia .tc-tablo tr:has([data-ia-secili]) > td:first-child { box-shadow: inset var(--b-1) 0 0 var(--hazard); }
+.tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has([data-ia-secili]) { border-color: var(--hazard); background: color-mix(in srgb, var(--hazard) 16%, var(--panel)); }
+.tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has([data-ia-secili]) > td { background: none; box-shadow: none; }
+
+.tc-pencere-alt .tc-ay1-ia-alt-yazi { display: inline-flex; align-items: center; gap: var(--b-2); margin-inline-end: auto; min-width: 0; }
+
+/* Tablet: az kullanılan sütunlar düşer, işlem adı parçanın altına iner; termin ve makine kalır (Arayüz ön bakışı 4240). */
+@media (max-width: 1000px) and (min-width: 768px) {
+  .tc-ay1-ia .tc-tablo :is(th, td):is([data-sutun="sira"], [data-sutun="op"], [data-sutun="proje"], [data-sutun="hazirlik"], [data-sutun="rota"]) { display: none; }
+  .tc-ay1-ia .tc-ay1-ia-op-alt { display: block; }
+  .tc-ay1-ia .tc-tablo :is(th, td) { padding-inline: var(--b-2); }
+}
+/* Telefon: pencere tam ekrandır; ipucu ve seçili yazısı düşer, tek düğme kalır. */
+@media (max-width: 767px) {
+  .tc-ay1-ia-ipucu, .tc-pencere-alt .tc-ay1-ia-alt-yazi { display: none; }
+}
+
+/* Şerit başlığı düğme olduğunda (dar düzen) görünüşü bugünkü başlıktır; yalnız dokunma alanı ve imleç eklenir. */
+button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; background: none; color: inherit; font-family: inherit; line-height: inherit; cursor: pointer; text-align: inherit; }
