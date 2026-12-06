@@ -2,7 +2,7 @@ import { globSync } from 'node:fs';
 
 // Sıra bağımlılığı denemesi (4156, 02.12 kullanıcı kararı): teslim `--vt` denemesinde değişen yerin testleri düz sırada
 // geçtikten sonra iki kez daha rastgele sırayla koşar. Bir test başka testin bıraktığı veriye ya da sıraya dayanıyorsa
-// CI'da parça ve eşzamanlılık değişince kırılıyordu; burada teslimde görünür. Yalnız teslimde koşar, CI'da koşmaz.
+// CI'da parça ve eşzamanlılık değişince kırılıyordu; burada teslimde görünür. Teslimde `--tam` ile, CI'da çekme isteğinde koşar (araclar/ci-sira.ts, 4237).
 // Vitest dosya ve test sırasını karıştırır (--sequence.shuffle, tohumlu). Node test koşucusu verilen dosya listesini kendisi
 // sıralar (argv sırası uygulanmaz); bu yüzden her dosya ayrı `node --test <dosya>` çağrısıyla, karışık sırayla koşar. Aynı
 // veritabanını paylaşan dosyalar birbirinin ardından gelir; dosya içi test sırası Node'da karışmaz (seçenek yok).

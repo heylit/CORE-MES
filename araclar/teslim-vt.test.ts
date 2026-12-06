@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 import {
-  anaDalYamaKimlikleri, dayanakDurumu, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
+  anaDalYamaKimlikleri, dayanakDurumu, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -50,6 +50,20 @@ test('testPlani: modül iki tarafı, çekirdek, paylaşılan ve aracın yanında
     'test:modul stok (sunucu)', 'test:modul stok (istemci)', 'çekirdek testleri', 'paylaşılan testleri', 'araclar/teslim-vt.test.ts',
   ]);
   assert.deepEqual(testPlani(['sunucu/gocler/20261108120000_x.sql'], () => true), []);
+});
+
+test('testPlani (4237-1): ithal eden komşu modülün testleri de koşar, adı "· komşu"; değişen modül tekrar eklenmez', () => {
+  const var_ = new Set(['sunucu/moduller/stok', 'sunucu/moduller/uretim', 'istemci/src/moduller/uretim']);
+  const plan = testPlani(['sunucu/moduller/stok/disari.ts'], (y) => var_.has(y), false, ['uretim', 'stok', 'uretim']);
+  assert.deepEqual(plan.map((a) => a.ad), ['test:modul stok (sunucu)', 'test:modul uretim (sunucu) · komşu', 'test:modul uretim (istemci) · komşu']);
+  assert.deepEqual(testPlani(['sunucu/moduller/stok/disari.ts'], (y) => var_.has(y), true, ['uretim']).map((a) => a.ad), ['test:modul uretim (istemci) · komşu']);
+});
+
+test('sonuc (4237-1): kip ve süre başlıkta okunur; süre satırı dakikayla, süresiz sonuçta satır yok', () => {
+  const s = { pg: 18, yamalar: [SHA], gecti: true, kip: 'hizli' as const, baslangic: '2026-12-05T10:00:00.000Z', bitis: '2026-12-05T10:12:30.000Z' };
+  assert.deepEqual(sonucOku(sonucMetni(s, [])), s);
+  assert.equal(sureSatiri('/x/4300-1', s), '2026-12-05T10:12:30.000Z\t4300-1\t12.5\tgecti\thizli');
+  assert.equal(sureSatiri('/x/4300-1', { pg: 18, yamalar: [], gecti: false }), null);
 });
 
 test('tipProjeleri: package.json tip betiğindeki altı proje okunur (3864)', () => {

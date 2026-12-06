@@ -19,7 +19,7 @@ import type { SaatIhlali } from './saat-denetimi.ts';
 
 export const KULLANIM = [
   'Kullanım: npm run teslim-denetle -- <yama klasörü> [--taban-dal origin/main]',
-  '          npm run teslim-denetle -- --vt <yama klasörü> [--taban-dal origin/main]',
+  '          npm run teslim-denetle -- --vt [--tam] <yama klasörü> [--taban-dal origin/main]   (--tam: rastgele sıra tekrarı da)',
   '          npm run teslim-denetle -- --grup <klasör> <klasör> ... [--taban-dal origin/main]',
 ].join('\n');
 
@@ -381,16 +381,17 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
   };
 }
 
-export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; klasorler: string[]; dal: string } {
+export function argumanOku(a: readonly string[]): { grup: boolean; vt: boolean; tam: boolean; klasorler: string[]; dal: string } {
   const dalYeri = a.indexOf('--taban-dal');
   const dal = dalYeri >= 0 ? a[dalYeri + 1] : 'origin/main';
   if (!dal || dal.startsWith('--')) throw new Error(KULLANIM);
-  const kalan = a.filter((x, i) => x !== '--grup' && x !== '--vt' && (dalYeri < 0 || (i !== dalYeri && i !== dalYeri + 1)));
+  const kalan = a.filter((x, i) => x !== '--grup' && x !== '--vt' && x !== '--tam' && (dalYeri < 0 || (i !== dalYeri && i !== dalYeri + 1)));
   if (kalan.length === 0 || kalan.some((x) => x.startsWith('--'))) throw new Error(KULLANIM);
   const grup = a.includes('--grup');
   const vt = a.includes('--vt');
-  if ((grup && vt) || (!grup && kalan.length > 1)) throw new Error(KULLANIM);
-  return { grup, vt, klasorler: kalan, dal };
+  const tam = a.includes('--tam');
+  if ((grup && vt) || (!grup && kalan.length > 1) || (tam && !vt)) throw new Error(KULLANIM);
+  return { grup, vt, tam, klasorler: kalan, dal };
 }
 
 async function calistir(): Promise<number> {
@@ -414,7 +415,7 @@ async function calistir(): Promise<number> {
       console.error(zincir.hata);
       return 1;
     }
-    const { sonuc, satirlar } = await vtDenemesi({ kok, klasor, dal: secenek.dal, yamalar: g.yamalar, dayanaklar: zincir.zincir });
+    const { sonuc, satirlar } = await vtDenemesi({ kok, klasor, dal: secenek.dal, yamalar: g.yamalar, dayanaklar: zincir.zincir, tam: secenek.tam });
     sonucuKaydet(klasor, sonuc, satirlar);
     console.log(`teslim-denetle --vt ${basename(klasor)}: ${sonuc.gecti ? 'GEÇTİ' : 'KIRMIZI'} (PostgreSQL ${sonuc.pg === null ? '?' : String(sonuc.pg)}), sonuç ${join(basename(klasor), 'VT-SONUC.md')}`);
     return sonuc.gecti ? 0 : 1;

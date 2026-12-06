@@ -158,9 +158,11 @@ test('grupla: üstüne kurulan teslim dayandığı grupta ya da sonrasında; day
 });
 
 test('argumanOku: tek klasör, grup ve taban dalı; yanlış kullanım reddedilir', () => {
-  assert.deepEqual(argumanOku(['d']), { grup: false, vt: false, klasorler: ['d'], dal: 'origin/main' });
-  assert.deepEqual(argumanOku(['--grup', 'a', 'b', '--taban-dal', 'main']), { grup: true, vt: false, klasorler: ['a', 'b'], dal: 'main' });
-  assert.deepEqual(argumanOku(['--vt', 'd']), { grup: false, vt: true, klasorler: ['d'], dal: 'origin/main' });
+  assert.deepEqual(argumanOku(['d']), { grup: false, vt: false, tam: false, klasorler: ['d'], dal: 'origin/main' });
+  assert.deepEqual(argumanOku(['--grup', 'a', 'b', '--taban-dal', 'main']), { grup: true, vt: false, tam: false, klasorler: ['a', 'b'], dal: 'main' });
+  assert.deepEqual(argumanOku(['--vt', 'd']), { grup: false, vt: true, tam: false, klasorler: ['d'], dal: 'origin/main' });
+  assert.deepEqual(argumanOku(['--vt', '--tam', 'd']), { grup: false, vt: true, tam: true, klasorler: ['d'], dal: 'origin/main' });
+  assert.throws(() => argumanOku(['--tam', 'd']));
   assert.throws(() => argumanOku(['--vt', 'a', 'b']));
   assert.throws(() => argumanOku(['--vt', '--grup', 'a']));
   assert.throws(() => argumanOku([]));
