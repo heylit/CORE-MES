@@ -179,16 +179,17 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
 
 // 4248 E1 (madde 3 a): "Üretim ekle" yalnız uretim-emirleri.uretim-ekle işlemiyle görünür. Kalite akışı okur, giriş düğmesi yoktur;
 // adım yazabilen planlama girer.
-test.describe('Üretim akışı: Üretim ekle yetkisi', () => {
-  for (const [hesap, gorur] of [['ornek.kalite', false], ['ornek.planlama', true]] as const) {
-    test.describe(hesap, () => {
-      test.use({ hesap });
-      test(`${hesap} için Üretim ekle ${gorur ? 'görünür' : 'görünmez'}`, async ({ page, ac }) => {
-        await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
-        await ac('/uretim-emirleri?gorunum=akis');
-        await expect(page.getByRole('table', { name: 'Üretim akışı' })).toBeVisible();
-        await expect(page.getByRole('button', { name: 'Üretim ekle' })).toHaveCount(gorur ? 1 : 0);
-      });
-    });
-  }
+const uretimEkleGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Promise<unknown> }, gorur: boolean): Promise<void> => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  await expect(page.getByRole('table', { name: 'Üretim akışı' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Üretim ekle' })).toHaveCount(gorur ? 1 : 0);
+};
+test.describe('Üretim akışı yetkisiz: kalite', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('ornek.kalite için Üretim ekle görünmez', async ({ page, ac }) => { await uretimEkleGorunur({ page, ac }, false); });
+});
+test.describe('Üretim akışı yetkili: planlama', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('ornek.planlama için Üretim ekle görünür', async ({ page, ac }) => { await uretimEkleGorunur({ page, ac }, true); });
 });
