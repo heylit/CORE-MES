@@ -2177,8 +2177,10 @@ export async function talepIsEmirleriOku(db: Db, talepId: string): Promise<numbe
 }
 
 // D7: numarası ya da Logo kayıt numarası CORE MES siparişine ait mi (Logo'daki sipariş düzeltmesi bunu düzeltmez, G3).
+// 4217 D2b: sipariş grubunun fişi de CORE MES'indir (grup numarası ya da Logo kaydı); Logo'da dışarıdan düzeltilmez.
 export async function coreSiparisiMi(db: Db, no: string, logoKayitNo: string): Promise<boolean> {
-  return (await db.tek('SELECT 1 FROM satin_alma_siparis WHERE no = $1 OR logo_kayit_no = $2 LIMIT 1', [no, logoKayitNo])) !== null;
+  return (await db.tek(`SELECT 1 WHERE EXISTS (SELECT 1 FROM satin_alma_siparis WHERE no = $1 OR logo_kayit_no = $2)
+      OR EXISTS (SELECT 1 FROM satin_alma_siparis_grubu WHERE no = $1 OR logo_kayit_no = $2)`, [no, logoKayitNo])) !== null;
 }
 
 // 3279 a: onaylı listenin "Son 12 ay" sütunu. Firma başına son 12 ayda (tesis günü dahil) verilen sipariş; iptal talep sayılmaz.

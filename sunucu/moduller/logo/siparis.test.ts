@@ -277,7 +277,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: grup.id });
     assert.equal((await giden('siparis-grubu', grup.id))?.niyet, true);
     assert.equal(await giden('siparis', grup.id), null, 'tek sipariş belgesine iz düşmez');
-    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: grup.id, sonuc: 'gonderildi' });
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: grup.id, sonuc: 'gonderildi' });
     assert.deepEqual(kopru.istekler.map((i) => `${i.yontem} ${i.yol}`), [
       'GET /api/PurchaseOrder/find/SP-2026-G01', 'GET /api/Arp/find/C-DENEME-01', 'POST /api/PurchaseOrder/AddRich',
     ]);
@@ -304,7 +304,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     kopru.siparisler.set('SP-2026-G02', { ref: 777, satirlar: [801, 802, 803] });
     kaynak.gruplar.set(ikinci.id, { ...ikinci, kayitNo: null, satirRefleri: null, hata: null });
     await tur(ortami(bellek));
-    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: ikinci.id, sonuc: 'zaten-vardi' });
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: ikinci.id, sonuc: 'zaten-vardi' });
     assert.equal(ekleIstekleri(), 1);
     assert.equal(kaynak.gruplar.get(ikinci.id)?.kayitNo, '777');
     assert.deepEqual(kaynak.gruplar.get(ikinci.id)?.satirRefleri?.map((x) => x.logoSatirRef), ['801', '802', '803']);
@@ -323,7 +323,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     kaynak.gruplar.set(s.id, { ...grup, kayitNo: null, satirRefleri: null, hata: null });
     simdi += 60_000;
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id }, 'sipariş beklerken grup niyet yazar');
-    assert.deepEqual(await tur(ortami(bellek)), { tur: 'gonderim', no: s.id, sonuc: 'gonderildi' });
+    assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: s.id, sonuc: 'gonderildi' });
     assert.equal(kopru.siparisAcilan.get('SP-2026-G09'), 1);
   });
 

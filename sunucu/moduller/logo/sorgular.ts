@@ -896,7 +896,7 @@ export async function disDuzeltmeSonucu(
 // Logo kuyruğunun bildiği CORE MES siparişi: gönderilmiş sipariş belgesinin kaydı ya da fatura okumasının sipariş numarası.
 export async function coreSiparisiLogodaMi(db: Db, no: string, logoKayitNo: number): Promise<boolean> {
   return (await db.tek(
-    `SELECT 1 WHERE EXISTS (SELECT 1 FROM logo_giden WHERE belge_turu = 'siparis' AND logo_kayit_no = $2)
+    `SELECT 1 WHERE EXISTS (SELECT 1 FROM logo_giden WHERE belge_turu IN ('siparis', 'siparis-grubu') AND logo_kayit_no = $2)
         OR EXISTS (SELECT 1 FROM logo_siparis_no WHERE siparis_no = $1)`,
     [no, String(logoKayitNo)],
   )) !== null;

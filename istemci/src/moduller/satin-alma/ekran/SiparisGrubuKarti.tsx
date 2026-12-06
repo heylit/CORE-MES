@@ -41,7 +41,7 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
         {g.uyeler.map((u) => <li key={u.siparisId}><span className="sa-sg-no">{u.no ?? u.siparisNo}</span><small>{u.talepNo}</small></li>)}
       </ul>
       {g.durum === 'acik' && <small className="sa-sg-not sa-sg-logo">{GRUP_LOGO_NOTU}</small>}
-      {g.logoDurumu === 'hata' && g.logoHata && <small className="sa-sg-not" role="status"><Simge ad="alert" /> Logo: {g.logoHata}</small>}
+      {g.logoDurumu === 'hata' && g.logoHata && <small className="sa-sg-not sa-sg-logo sa-sg-hata" role="status"><Simge ad="alert" /> Logo: {g.logoHata}</small>}
       <ul className="sa-sg-gecmis" aria-label="Grup geçmişi">
         {g.hareketler.map((h) => <li key={h.id}><small>{h.metin}{h.kisiAdi ? ` (${h.kisiAdi})` : ''}</small></li>)}
       </ul>

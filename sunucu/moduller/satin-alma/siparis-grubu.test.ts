@@ -12,7 +12,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
-import { logoyaGidecekSiparisGruplari, logoyaGidecekSiparisler, siparisGrubuLogoSonucu, siparisLogoSonucu } from './disari.ts';
+import { coreSiparisiMi, logoyaGidecekSiparisGruplari, logoyaGidecekSiparisler, siparisGrubuLogoSonucu, siparisLogoSonucu } from './disari.ts';
 import * as servis from './servis.ts';
 
 // 4217-2 D2: sipariş grubu (birleştir, koşul retleri, ayır, hareket, CHECK, Logo kuyruğu, yetki).
@@ -241,6 +241,9 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     assert.equal((await vt().tx((db) => logoyaGidecekSiparisGruplari(db, 10000))).some((q) => q.no === g.no), false, 'gönderilen grup kuyrukta değil');
     // Logo'daki grup ayrılamaz (D2b-2).
     assert.equal((await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g.id}/ayir`, {})).statusCode, 422);
+    // Grubun fişi CORE MES'indir: Logo'da "dış sipariş" düzeltmesine açılmaz (numara ya da kayıt no ile).
+    assert.equal(await vt().tx((db) => coreSiparisiMi(db, g.no, 0)), true);
+    assert.equal(await vt().tx((db) => coreSiparisiMi(db, 'ORN-YOK-1', 0)), false);
   });
 
   test('4217 D2b (Risk 10): Logo\'daki grubun üyesinde Logo içeriği değişmez; kapatma, bekletme ve iptal reddedilir', async () => {

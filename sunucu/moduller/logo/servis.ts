@@ -138,6 +138,8 @@ export type TurSonucu =
   | { tur: 'liste'; sonuc: 'okundu' | OkumaBasarisizligi['tur'] }
   | { tur: 'niyet'; no: number }
   | { tur: 'gonderim'; no: number; sonuc: GidenSonucu }
+  // 4217 D2b: grubun fişi; no grubun sayı kimliğidir (sipariş kimliğiyle karışmasın diye ayrı tür, günlük nedeni 'siparis-grubu' satırından).
+  | { tur: 'grup-gonderim'; no: number; sonuc: GidenSonucu }
   | { tur: 'satin-alma-kapali' }
   | { tur: 'guncelleme' | 'pasif' | 'kapatma' | 'bekletme' | 'iptal' | 'karsilama'; no: number; sonuc: GidenSonucu }
   | { tur: 'pasif-niyet'; no: number }
@@ -671,7 +673,7 @@ async function siparisAcmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemc
     kartBekleyenBelgeler.delete(kartKaydiAnahtari(belge, sip.id));
     const cariKodu = (await firmaOzeti(db, sip.firmaId))?.logoCariKodu ?? null;
     const r = projeliGovde(siparisGovdesi(await logoKoduyla(db, sip), { cariKodu, kdv, hizmetKdv, durum }), pj.kod);
-    if ('hata' in r) return { tur: 'gonderim', no: sip.id, sonuc: await basarisizAcma(db, o, belge, sip.id, g, bildir, 'reddedildi', r.hata, undefined) };
+    if ('hata' in r) return { tur: grup ? 'grup-gonderim' : 'gonderim', no: sip.id, sonuc: await basarisizAcma(db, o, belge, sip.id, g, bildir, 'reddedildi', r.hata, undefined) };
     if (eylem === 'niyet-yaz') {
       // Saat bir kez okunur: belleğe yazılan değer kalıcı niyetle aynı olmazsa niyet sonraki turda taze sayılmaz.
       const niyet = o.saat();
@@ -686,7 +688,7 @@ async function siparisAcmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemc
         const sonuc = await yaz(yazDb);
         // Fatura okuması siparişi numarasıyla arar; numara Logo'da açılan siparişin yanına yazılır (grubun numarası grubun kaynağındadır).
         if (!grup && (sonuc === 'gonderildi' || sonuc === 'zaten-vardi')) await s.siparisNoYaz(yazDb, sip.id, sip.no.trim());
-        return { tur: 'gonderim', no: sip.id, sonuc };
+        return { tur: grup ? 'grup-gonderim' : 'gonderim', no: sip.id, sonuc };
       };
     };
   }
