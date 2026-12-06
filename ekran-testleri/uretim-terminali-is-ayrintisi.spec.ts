@@ -1,7 +1,7 @@
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
+// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
 // "Bu işe geç" ile değişir. Paketler ve rota tarayıcıda uydurulur (ORN- sentetik); sayfa ve pencere yatay taşmaz.
 const paket = (no: string, isEmriId: number, op: string, part: string) => ({
   id: `ekran-ia-${String(isEmriId)}`, no, opType: 'cnc', st: {}, partNo: `ORN-PRC-${String(isEmriId % 10)}`, part, proje: 'ORN-PRJ-07', rev: 'B', op,
@@ -61,6 +61,33 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await ac1.click();
     await expect(satir(hedef)).toContainText('Ekranda');
     await expect(satir(ekrandaki)).not.toContainText('Ekranda');
+    expect(ag.hatalar).toEqual([]);
+  });
+
+  test('Aktif iş: ekrandaki işin formu açılır, taşmaz; alt düğmeler dokunma ölçüsünde ve pencereyi kapatır (4240 D2)', async ({ page, ag, ac }, bilgi) => {
+    await kur(page);
+    await ac('/uretim-terminali');
+    const proje = page.getByRole('button', { name: 'Proje bilgileri · aktif işin ayrıntısını aç' });
+    const sira = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    await expect(proje.or(sira).first()).toBeVisible({ timeout: 15_000 });
+    // Genişte üst panelin Proje bilgileri başlığı açar; telefonda panel yoktur, pencere içi sekmeyle gelinir.
+    if (await proje.isVisible()) await proje.click();
+    else { await sira.click(); await page.getByRole('tab', { name: /Aktif iş/ }).click(); }
+    const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
+    const kimlik = pencere.getByRole('region', { name: 'Kimlik' });
+    await expect(kimlik).toBeVisible();
+    await expect(kimlik).toContainText(/UE-ORN-6[12]/);
+    await expect(pencere.getByRole('region', { name: 'Süre ve zaman' })).toContainText('30 sn');
+    expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
+    expect(await pencere.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
+    for (const ad of ['Teknik resim', 'Talimatlar', 'Rotayı gör']) {
+      const kutu = await pencere.getByRole('button', { name: ad }).boundingBox();
+      expect(kutu!.height).toBeGreaterThanOrEqual(44);
+    }
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+    if (klasor) await page.screenshot({ path: `${klasor}/aktif-is-${bilgi.project.name}.png` });
+    await pencere.getByRole('button', { name: 'Rotayı gör' }).click();
+    await expect(pencere).toBeHidden();
     expect(ag.hatalar).toEqual([]);
   });
 });

@@ -71,6 +71,7 @@ export interface ArkonDeposu {
     anomaliIstatistigi(donem: AnomaliDonemi, tarih: string): Promise<AnomaliIstatistigi>;
     operatorOzeti(donem: OzetDonemi, kisiId?: number | null): Promise<OperatorOzeti>;
     makineAyrimlari(emirId: number): Promise<MakineAyrimlari | undefined>;
+    hazirVeriBul(anahtarlar: string[]): Promise<Record<string, unknown>>;
     islerim(): Promise<IslerimSatiri[]>;
     refakatKartlari(istasyon: string, emirler: readonly number[]): Promise<RefakatKarti[]>;
     cagriEkiplerim(): Promise<CagriEkiplerim>;
