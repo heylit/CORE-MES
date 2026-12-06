@@ -222,3 +222,8 @@ export { FIYAT_GOREN_ISLEMLER } from './kurallar.ts';
 // 3405-1 a: kademeli uyarı kaynakları (onay bekleyen, siparişi verilmeyen, cevapsız teklif, teslim); bağ kablolamadadır.
 export { satinAlmaKademeOkuyucusu } from './servis.ts';
 export type { SatinAlmaKademeKaynagi } from './servis.ts';
+// 4217 D2b: sipariş grubunun tek Logo fişi (kuyruk ve sonuç; yalnız logo modülü çağırır) ve grup kurarken Logo giden izi (kablolama).
+export { logoyaGidecekSiparisGruplari, siparisGrubuLogoSonucu } from './servis.ts';
+// 4217 D2b-2: Logo'daki grubun ayrılması (fiş iptali kuyruğu ve sonucu; yalnız logo modülü çağırır).
+export { logoyaIptalGidecekSiparisGruplari, siparisGrubuLogoIptalSonucu } from './servis.ts';
+export const siparisLogoIzCozucusu = (cozucu: servis.SiparisLogoIzCozucusu): void => servis.siparisLogoIzCozucusuKaydet(cozucu);

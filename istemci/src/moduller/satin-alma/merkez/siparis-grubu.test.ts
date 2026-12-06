@@ -37,9 +37,13 @@ describe('siparisGrubuNedeni (sunucu kuralının aynası)', () => {
 });
 
 describe('grupAyirmaNedeni', () => {
-  it("Logo'ya gitmemiş açık grup ayrılır; gönderilmiş ve ayrılmış grup ayrılmaz", () => {
+  it("4217 D2b-2: açık grup Logo durumundan bağımsız ayrılmaya açılır (karar sunucuda); ayırma sürerken ve ayrılmış grupta kapalı", () => {
     expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: null })).toBeNull();
-    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'bekliyor' })).toContain('Logo iptal akışıyla');
+    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'bekliyor' })).toBeNull();
+    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'gonderildi', logoIptalDurumu: null })).toBeNull();
+    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'gonderildi', logoIptalDurumu: 'hata' })).toBeNull();
+    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'gonderildi', logoIptalDurumu: 'bekliyor' })).toContain('Ayırma sürüyor');
+    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'hata' })).toBeNull();
     expect(grupAyirmaNedeni({ durum: 'iptal', logoDurumu: null })).toBe('Bu grup zaten ayrılmış.');
   });
 });
