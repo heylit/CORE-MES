@@ -82,6 +82,30 @@ describe('A2 Hazırlık ekranı', () => {
     expect(yayin?.readCfg).toMatchObject({ mesh: expect.any(String), ex: expect.any(Object) });
   }, 40000);
 
+  it('4244 E1: gönderimden sonra paket listesi okunurken beklenmez; sonuç hemen söylenir, liste yerinde güncellenir', async () => {
+    const P = kopya('tmi-ue-32', 'IE-DENEME-32');
+    const istekler = sunucuKur(YONETICI, sunucu([], P));
+    arkonAc('/arkon/hazirlik');
+    const d = await ekran();
+    // Gönder tıklandıktan sonra paket listesi okuması hiç dönmez: gönderen ekran onu bekliyorsa sonuç söylenmez.
+    let tut = false;
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, ayar?: RequestInit) => {
+      const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
+      if (tut && (ayar?.method ?? 'GET') === 'GET' && yol === '/arkon/belgeler/pkgs') return new Promise<Response>(() => {});
+      return asil(adres, ayar);
+    }));
+    fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
+    const gonder = await within(d).findByRole('button', { name: 'Terminale gönder' });
+    tut = true;
+    fireEvent.click(gonder);
+    expect(await screen.findByText(/IE-DENEME-32 · Rev A operatöre gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(ileti(istekler, 'pkg')).toBe(true);
+    // Liste okuması dönmeden tablo satırı yeni durumu gösterir (yerinde güncelleme).
+    const satir = document.querySelector('tr[data-satir="p:tmi-ue-32"]');
+    expect(satir?.textContent).toMatch(/Terminalde/);
+  }, 40000);
+
   it('3820: geniş ekranda paket sağdan çekmecede açılır; tablo erişilmez (inert), Esc kapatır ve tablo geri gelir', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width: 1024px'), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false }));
     sunucuKur(YONETICI, sunucu());
