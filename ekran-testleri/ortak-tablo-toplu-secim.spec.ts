@@ -43,15 +43,24 @@ test('büyük seçimde "Tümünü seç" kutusu hücresinde tam; toplu çubuk son
   const cubuk = page.getByRole('toolbar', { name: 'Talepler: toplu işlem' });
   await expect(cubuk).toBeVisible();
   // Sayfa sonuna inilince son satır çubuğun üstünde görünür kalır.
-  // Tablonun bütün kaydırma kapları (tablo kabı, sayfa alanı, belge) sonuna kaydırılır.
-  await tablo.evaluate((t) => {
-    for (let e: Element | null = t; e !== null; e = e.parentElement) if (e.scrollHeight > e.clientHeight) e.scrollTop = e.scrollHeight;
+  // Tablonun bütün kaydırma kapları (tablo kabı, sayfa alanı, belge) sonuna kaydırılır; kaydırma bitene kadar beklenir.
+  const sonaKaydir = () => tablo.evaluate((t) => {
+    let kaydi = false;
+    for (let e: Element | null = t; e !== null; e = e.parentElement) {
+      if (e.scrollHeight > e.clientHeight + 1) { e.scrollTop = e.scrollHeight; kaydi ||= e !== t.closest('.tc-tablo-kap'); }
+    }
     window.scrollTo(0, document.documentElement.scrollHeight);
+    return kaydi || document.documentElement.scrollHeight > window.innerHeight;
   });
-  await page.waitForTimeout(800);
-  const son = tablo.locator('tbody tr').last();
-  const [s, c] = [await son.boundingBox(), await cubuk.boundingBox()];
-  expect((s?.y ?? 0) + (s?.height ?? 0), 'son satır toplu çubuğun altında').toBeLessThanOrEqual((c?.y ?? 0) + 1);
+  const sayfaKayar = await sonaKaydir();
+  const ortme = async () => {
+    await sonaKaydir();
+    const [s, c] = await Promise.all([tablo.locator('tbody tr').last().boundingBox(), cubuk.boundingBox()]);
+    return (s?.y ?? 0) + (s?.height ?? 0) - (c?.y ?? 0);
+  };
+  await expect.poll(ortme, { message: 'son satır toplu çubuğun altında' }).toBeLessThanOrEqual(1);
+  // Telefonda sayfa alanı kayar (çubuğun alt boşluğu burada ölçülür); geniş ekranda tablo kendi kabında kayar.
+  if ((page.viewportSize()?.width ?? 0) < 768) expect(sayfaKayar, 'telefonda sayfa kaymıyor; ölçüm boş').toBe(true);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('toplu-secim.png') });
   expect(ag.hatalar).toEqual([]);
