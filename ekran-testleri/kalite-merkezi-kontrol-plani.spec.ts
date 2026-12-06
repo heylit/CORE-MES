@@ -318,3 +318,36 @@ test.describe('yönetici şiddet uyarısı', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 4207-7a: Excel'den panoyla yapıştırma. Başlıklı satırlar balon numarasıyla eşlenir; resimde olmayan balon hatalı satırdır, eklenmez.
+// Eklenen alanlar taslakta değişti işaretli; pencere ve ızgara taşmaz. Kaydet'e basılmaz (yazma yok).
+test.describe('yönetici Excel\'den yapıştır', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  test('4207-7a: yapıştırılan satırlar önizlenir, hatalı satır eklenmez, geçerli satır taslağa girer', async ({ page, ag, ac }, bilgi) => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const resim = { ...RESIM, balonlar: RESIM.balonlar.map((b) => ({ ...b, ayrinti })) };
+    await sahte(page, { pfmea: null, bagli: false }, { ...PARCA, resimler: [resim] });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    await p.getByRole('button', { name: "Excel'den yapıştır" }).click();
+    const pencere = page.getByRole('dialog', { name: "Excel'den yapıştır" });
+    await pencere.getByLabel("Excel'den kopyaladığınız satırlar").fill([
+      'Balon No\tTeknik Resim Tanımı\tAlt Limit\tÖlçüm Ekipmanı',
+      '3\tORN- yüzey pürüzlülüğü, uzun açıklama metni dar ekranda kırılır\t\tPürüzlülük ölçer',
+      '9\tORN- yok\t\t',
+    ].join('\n'));
+    await expect(pencere.getByText(/2 satır, 4 sütun tanındı \(başlıktan\) · 1 satır hatalı, eklenmez/)).toBeVisible();
+    await expect(pencere.getByText(/Resimde 9 numaralı balon yok/)).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (yapıştırma penceresi)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-yapistir.png'), fullPage: true });
+    await pencere.getByRole('button', { name: '1 satırı ekle' }).click();
+    await expect(pencere).toBeHidden();
+    await expect(p.getByText("1 balon Excel'den yapıştırıldı: Balon 3. Kaydet ile yazılır.")).toBeVisible();
+    await expect(p.getByRole('button', { name: /^Balon 3 Tanım: ORN- yüzey pürüzlülüğü.*değişti/ }).first()).toBeAttached();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (ızgara)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-yapistirildi.png'), fullPage: true });
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar.filter((y) => y.includes('balonlar') || y.includes('kontrol-tablosu')), 'Kaydet basılmadı').toEqual([]);
+  });
+});

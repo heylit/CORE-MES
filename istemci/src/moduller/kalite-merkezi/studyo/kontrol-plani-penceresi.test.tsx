@@ -232,6 +232,49 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(g).toEqual([[1, 'Her parça'], [2, 'Her 5'], [3, null]]);
   });
 
+  it('4207-7a Excel\'den yapıştır: başlıklı satırlar balon numarasıyla eşlenir, hatalı satır eklenmez; taslağa girer, Kaydet ile gider; tabloda Ctrl+V pencereyi açar', async () => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const r = resim({ balonlar: [balon(1, 1, { sinif: 'CC', alet: 'ORN- kumpas', tepkiPlani: TEPKI, ayrinti }), balon(2, 2, { ayrinti })] });
+    const sira: { uc: string; govde: unknown }[] = [];
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem, yol, govde) => {
+      if (yontem !== 'POST') return null;
+      sira.push({ uc: yol.split('/').pop() ?? '', govde });
+      if (yol.endsWith('/balonlar')) return new Response(JSON.stringify({ resim: { ...r, surum: 4 } }), { status: 200 });
+      if (yol.endsWith('/kontrol-tablosu')) return new Response(JSON.stringify({ resim: { ...r, surum: 4, kontrolTablosuSurum: 6 } }), { status: 200 });
+      return null;
+    } });
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    fireEvent.click(within(p).getByRole('button', { name: "Excel'den yapıştır" }));
+    const pencere = await screen.findByRole('dialog', { name: "Excel'den yapıştır" });
+    const tsv = ['Balon No\tTeknik Resim Tanımı\tAlt Limit\tTepki planı', '2\tORN- delik\t9,95\tORN- ayır', '7\tORN- yok\t\t', '1\t\tabc\t'].join('\n');
+    fireEvent.change(within(pencere).getByLabelText("Excel'den kopyaladığınız satırlar"), { target: { value: tsv } });
+    expect(await within(pencere).findByText(/3 satır, 4 sütun tanındı \(başlıktan\) · 2 satır hatalı, eklenmez/)).toBeTruthy();
+    expect(within(pencere).getByText(/Resimde 7 numaralı balon yok/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: '1 satırı ekle' }));
+    expect(await within(p).findByText("1 balon Excel'den yapıştırıldı: Balon 2. Kaydet ile yazılır.")).toBeTruthy();
+    expect(within(p).getByRole('button', { name: /^Balon 2 Tanım: ORN- delik, değişti/ })).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(sira.map((x) => x.uc)).toEqual(['balonlar', 'kontrol-tablosu']); });
+    expect((sira[0]?.govde as { balonlar: { no: number; alt: string | null; ayrinti: unknown }[] }).balonlar[1]).toMatchObject({ no: 2, alt: '9,95', ayrinti: { ...ayrinti, tanim: 'ORN- delik' } });
+    expect((sira[1]?.govde as { tepkiler: unknown }).tepkiler).toEqual([{ no: 1, tepki: TEPKI }, { no: 2, tepki: 'ORN- ayır' }]);
+  });
+
+  it('4207-7a tabloda Ctrl+V pencereyi yapıştırılan metinle açar; açık hücre girdisinde yapıştırma hücreye gider', async () => {
+    kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    const tablo = within(p).getByRole('table', { name: 'Balonlama listesi' });
+    fireEvent.paste(tablo, { clipboardData: { getData: () => '2\tORN- delik' } });
+    const pencere = await screen.findByRole('dialog', { name: "Excel'den yapıştır" });
+    expect((within(pencere).getByLabelText("Excel'den kopyaladığınız satırlar") as HTMLTextAreaElement).value).toBe('2\tORN- delik');
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: "Excel'den yapıştır" })).toBeNull(); });
+    fireEvent.click(within(p).getByRole('button', { name: /^Balon 2 Tanım:/ }));
+    fireEvent.paste(within(p).getByLabelText('Balon 2 Tanım'), { clipboardData: { getData: () => 'ORN- metin' } });
+    expect(screen.queryByRole('dialog', { name: "Excel'den yapıştır" })).toBeNull();
+  });
+
   it('eski revizyonda düzenleme yok', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ eski: true })));
     const p = await ac();
