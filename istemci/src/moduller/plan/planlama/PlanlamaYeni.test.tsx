@@ -8,8 +8,9 @@ import { CALISMA_KAYDI, KAPISIZ, MALIYETSIZ, PLANLAMASIZ, YONETICI, ac, sunucuKu
 // Testler yer tutucu metnine bağlı değildir: görünüm kabın `data-gorunum`'undan, şerit sekmelerden okunur (parça teslim edilince değişmezler).
 const MENU = ONERILEN_IKINCI_MENU.gruplar[0].maddeler;
 // Ayrı rotalı raporlar dışındaki her madde iskeletin görünümüdür (4246).
-const RAPORLAR: readonly string[] = ['veri-sagligi', 'plan-sagligi', 'analiz'];
-const TUM_MADDELER = ONERILEN_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler);
+const RAPORLAR: readonly string[] = ['raporlar'];
+interface Madde { anahtar: string; baslik: string; islem: string; bolumler?: readonly { anahtar: string }[] }
+const TUM_MADDELER = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly Madde[] => g.maddeler);
 const kap = () => document.querySelector('[data-gorunum]');
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -108,7 +109,7 @@ describe('PlanlamaYeni', () => {
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/maliyetler'); }, { timeout: 10000 });
     // Maliyet maddesi ve sekmeleri (4246) maliyet okuması ister.
     for (const a of MALIYET_ANAHTARLARI) {
-      expect(TUM_MADDELER.find((m) => m.anahtar === a || ('bolumler' in m && m.bolumler.some((b) => b.anahtar === a)))?.islem).toBe('finans.maliyet-oku');
+      expect(TUM_MADDELER.find((m) => m.anahtar === a || m.bolumler?.some((b) => b.anahtar === a) === true)?.islem).toBe('finans.maliyet-oku');
     }
   }, 20000);
 

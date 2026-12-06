@@ -73,7 +73,8 @@ const SAYFALAR: Sayfa[] = [
   { modul: 'malzemeler', yol: '/logo-gecisi', hesap: 'ornek.planlama', baslik: 'Logo geçişi' },
   ...ISTASYONLAR_BOLUMLERI.map((yol): Sayfa => ({ modul: 'istasyonlar', yol, hesap: 'ornek.planlama', baslik: 'İstasyonlar' })),
   ...VARDIYA_BOLUMLERI.map(([yol, baslik]): Sayfa => ({ modul: 'vardiya', yol, hesap: 'ornek.planlama', baslik })),
-  ...PLAN_VERI_SAYFALARI.flatMap(([yol, baslik]): Sayfa[] => (['ornek.yonetici', 'ornek.planlama'] as const).map((hesap) => ({ modul: 'plan', yol, hesap, baslik }))),
+  // 4246: üç rapor Raporlar'ın sekmesidir; eski adres oraya yönlenir.
+  ...PLAN_VERI_SAYFALARI.flatMap(([yol, baslik]): Sayfa[] => (['ornek.yonetici', 'ornek.planlama'] as const).map((hesap) => ({ modul: 'plan', yol, varis: /^\/plan\/raporlar$/, hesap, baslik }))),
   { modul: 'plan', yol: '/plan/ayarlar', hesap: 'ornek.yonetici', baslik: 'Planlama ayarları' },
 ];
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
-import { BOLUMLU_SAYFALAR, GORUNUM_KAYITLARI, bolumMu, bolumOku, bolumluSayfaMi, gorunumAdresi, gorunumOku, menuGorunumu, type BolumluSayfa } from './gorunumler.ts';
+import { BOLUMLU_SAYFALAR, GORUNUM_KAYITLARI, bolumMu, bolumOku, bolumluSayfaMi, gorunumAdresi, gorunumOku, menuGorunumu, type BolumluSayfa, type SayfaBolumu } from './gorunumler.ts';
 
 const SAYFALAR = Object.keys(BOLUMLU_SAYFALAR) as BolumluSayfa[];
 
@@ -28,10 +28,12 @@ describe('bölümlü sayfalar (3038, 4246)', () => {
   });
 
   it('menü verisindeki sekme yolu (genel arama onu açar) sekmenin adresidir; ilk sekmenin yolu maddenin yoludur', () => {
-    for (const m of ONERILEN_IKINCI_MENU.gruplar.flatMap((g) => g.maddeler)) {
-      if (!('bolumler' in m)) continue;
-      expect(m.bolumler[0].yol).toBe(m.yol);
-      for (const b of m.bolumler) expect(b.yol).toBe(gorunumAdresi(b.anahtar));
+    const maddeler = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly { anahtar: string; yol: string; bolumler?: readonly { anahtar: string; yol: string }[] }[] => g.maddeler);
+    for (const s of SAYFALAR) {
+      const m = maddeler.find((x) => x.anahtar === s);
+      const liste = m?.bolumler ?? [];
+      expect(liste[0]?.yol).toBe(m?.yol);
+      for (const b of liste) expect(b.yol).toBe(gorunumAdresi(b.anahtar as SayfaBolumu));
     }
   });
 
