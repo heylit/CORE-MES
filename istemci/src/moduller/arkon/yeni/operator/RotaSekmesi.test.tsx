@@ -67,8 +67,9 @@ describe('İş ayrıntısı · Rota (4240 D3)', () => {
     ciz({ secili: 2 }, { 9907: ROTA_70, 9908: null });
     expect(screen.getByText('Rota adımları okunamadı')).toBeTruthy();
     cleanup();
-    ciz({ ekranHatasi: true }, { 9907: null, 9908: ROTA_71 });
+    ciz({ ekranHatasi: true }, { 9907: undefined, 9908: ROTA_71 });
     expect(screen.getByText('Rota adımları okunamadı')).toBeTruthy();
+    expect(screen.queryByText('Rota okunuyor')).toBeNull();
     cleanup();
     ciz({ secili: 2 }, { 9907: ROTA_70, 9908: { emirId: 9908, adimlar: [] } });
     expect(screen.getByText('Bu işin rota adımı yok')).toBeTruthy();
