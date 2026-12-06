@@ -23,7 +23,7 @@
   padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3);
 }
 .km-ppap-paket-son { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; flex: 1 1 auto; }
-.km-ppap-paket .tc-dugme { margin-inline-start: auto; }
+.km-ppap-paket-hazirla { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-2); min-width: 0; margin-inline-start: auto; }
 .km-ppap-klasor { display: grid; gap: var(--b-3); grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 768px) {
   .km-ppap-klasor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }

@@ -159,11 +159,18 @@ function PaketSeridi({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean
           <span className="km-ppap-paket-son">
             <Rozet ton="bilgi">{`P${String(son.no)}`}</Rozet>
             <span>{zamanKisa(son.hazirlama)}</span>
-            <span>{son.hazirlayanAd ?? '—'}</span>
+            <span>{`hazırlayan: ${son.hazirlayanAd ?? '—'}`}</span>
             {liste.length > 1 && <span className="km-ppap-etiket">{`${String(liste.length)} paket`}</span>}
           </span>
         ) : <span className="km-ppap-etiket">{paketler.isPending ? 'Yükleniyor' : 'Henüz paket yok'}</span>}
-      {yazar && <Dugme simge="box" disabled={hazirla.isPending} onClick={() => void yap()}>Paketi hazırla</Dugme>}
+      {/* Paket kalıcıdır (silinemez): düğmenin yanında ne yapacağı yazılır; istek sürerken düğme kapalı ve "Hazırlanıyor…" der. */}
+      {yazar && (
+        <span className="km-ppap-paket-hazirla">
+          <span className="km-ppap-not" id={`ppap-paket-ipucu-${String(d.id)}`}>{`Geçerli içeriği P${String((son?.no ?? 0) + 1)} olarak dondurur; silinemez.`}</span>
+          <Dugme simge="box" yukleniyor={hazirla.isPending} disabled={hazirla.isPending} aria-describedby={`ppap-paket-ipucu-${String(d.id)}`}
+            onClick={() => void yap()}>{hazirla.isPending ? 'Hazırlanıyor…' : 'Paketi hazırla'}</Dugme>
+        </span>
+      )}
     </section>
   );
 }

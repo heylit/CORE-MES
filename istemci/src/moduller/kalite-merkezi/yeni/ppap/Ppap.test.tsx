@@ -115,11 +115,14 @@ describe('PPAP dosyaları', () => {
     await klasoruAc();
     const serit = screen.getByRole('region', { name: 'Gönderim paketleri' });
     expect(await within(serit).findByText('Henüz paket yok')).toBeTruthy();
+    // Paket kalıcıdır: düğmenin yanında ne yapacağı yazılır (bir sonraki numara).
+    expect(within(serit).getByText('Geçerli içeriği P1 olarak dondurur; silinemez.')).toBeTruthy();
     fireEvent.click(within(serit).getByRole('button', { name: 'Paketi hazırla' }));
     await waitFor(() => expect(yazmalar).toContainEqual({ yol: '/kalite-merkezi/ppap/7/paketler', govde: { surum: 4 } }));
     expect(await within(serit).findByText('P1')).toBeTruthy();
     expect(within(serit).getByText('06.12.2026 11:05')).toBeTruthy();
-    expect(within(serit).getByText('Deneme Mühendis')).toBeTruthy();
+    expect(within(serit).getByText('hazırlayan: Deneme Mühendis')).toBeTruthy();
+    expect(within(serit).getByText('Geçerli içeriği P2 olarak dondurur; silinemez.')).toBeTruthy();
     expect(await screen.findByText('P1 hazırlandı')).toBeTruthy();
     fireEvent.click(within(serit).getByRole('button', { name: 'Paketi hazırla' }));
     expect(await within(serit).findByText('P2')).toBeTruthy();
@@ -130,7 +133,7 @@ describe('PPAP dosyaları', () => {
     await klasoruAc();
     const s2 = screen.getByRole('region', { name: 'Gönderim paketleri' });
     expect(await within(s2).findByText('P3')).toBeTruthy();
-    expect(within(s2).getByText('—')).toBeTruthy();
+    expect(within(s2).getByText('hazırlayan: —')).toBeTruthy();
     expect(within(s2).queryByRole('button', { name: 'Paketi hazırla' })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     ac(OKUYAN);
