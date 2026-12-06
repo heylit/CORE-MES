@@ -20,6 +20,7 @@ const DOSYA = {
     if (n === 5) return oge(5, { ad: 'Proses akış şeması', kaynak: 'proses', durum: 'tamam', ozet: 'Rota Rev B' });
     if (n === 6) return oge(6, { ad: 'PFMEA', kaynak: 'pfmea', durum: 'bekliyor', ozet: 'Yayın yok' });
     if (n === 16) return oge(16, { ad: 'Kontrol aparatları', kaynak: 'proses' });
+    if (n === 10) return oge(10, { ad: 'Malzeme ve performans test kayıtları' });
     if (n === 7) return oge(7, { ad: 'Kontrol planı' });
     if (n === 9) return oge(9, { ad: 'Boyutsal sonuçlar' });
     if (n === 11) return oge(11, { ad: 'İlk proses çalışmaları (Cpk)' });
@@ -75,6 +76,11 @@ const ICERIK: Record<number, unknown> = {
     { alet: 'ORN- mikrometre 0-25', balonlar: [1], kalibrasyon: { eslesme: 'alet', no: 'ORN-MK-0025', durum: 'yaklasan', vade: '2026-12-20' } },
     { alet: 'ORN- kumpas', balonlar: [4, 5], kalibrasyon: { eslesme: 'tur', toplam: 4, gecerli: 3 } },
   ], aletsiz: [2], balonSayisi: 5, baglama: { durum: 'tamam', ozet: 'ORN- 2 bağlama aparatı tanımlı' } },
+  // 4206 D2b-2a: 10 malzeme partileri (öğe 9 numunelerinin emirleri); uzun malzeme adı dar ekranda taşma denetimi.
+  10: { tur: 'malzeme', numuneSayisi: 3, emirSayisi: 2, partisizSarf: 1, satirlar: [
+    { emirNo: 'UE-000041', malzemeKodu: 'ORN-HM-0012', malzemeAdi: 'ORN- 42CrMo4 soğuk çekme yuvarlak çubuk Ø45', lotNo: 'LT-000107', tedarikciPartiNo: null, dokumNo: 'ORN-D-7781', sertifikaNo: 'ORN-3.1-5520', miktar: '3.000', birim: 'kg' },
+    { emirNo: 'UE-000042', malzemeKodu: 'ORN-HM-0012', malzemeAdi: 'ORN- 42CrMo4 soğuk çekme yuvarlak çubuk Ø45', lotNo: 'LT-000108', tedarikciPartiNo: 'ORN-T-B', dokumNo: null, sertifikaNo: null, miktar: '2.000', birim: 'kg' },
+  ] },
   // 4206 D2c: ek öğesi 3'te iki kanıt dosyası (biri uzun adlı: dar ekranda taşma denetimi).
   3: { tur: 'ek', kapali: false, ekler: [
     { ozet: 'a'.repeat(64), ad: 'ORN- müşteri mühendislik onayı rev B imzalı tarama dosyası.pdf', boyut: 248_000, tur: 'pdf', ekleyenAd: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' },
@@ -211,7 +217,7 @@ test('PPAP 7 ve 9: gönderilen dosyada seçim düğmesi ve işaret kutusu yok', 
 });
 
 // 4206 D2a: 5 proses akışı, 6 PFMEA, 16 ölçü aletleri ve bağlama; okuma, yazma yok.
-test('PPAP 5, 6, 16: rota adımları, PFMEA zincirleri ve ölçü aletleri tablo olarak görünür; taşma yok, yazma yok', async ({ page, ag, ac }, bilgi) => {
+test('PPAP 5, 6, 10, 16: rota adımları, PFMEA zincirleri, malzeme partileri ve ölçü aletleri tablo olarak görünür; taşma yok, yazma yok', async ({ page, ag, ac }, bilgi) => {
   await sahte(page);
   await ac('/kalite-merkezi/ppap');
   await page.getByText('PPAP-7').first().click();
@@ -236,6 +242,23 @@ test('PPAP 5, 6, 16: rota adımları, PFMEA zincirleri ve ölçü aletleri tablo
   await expect(page.getByText('Taslak', { exact: true })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma (PFMEA)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-pfmea.png'), fullPage: true });
+  await sec('Malzeme ve performans test kayıtları');
+  const malzeme = page.getByRole('table', { name: 'Malzeme partileri' });
+  await expect(malzeme.getByText('ORN-3.1-5520')).toBeVisible();
+  // Sarf tr-TR biçimi ve birimiyle: "3.000" üç bin okunurdu.
+  await expect(malzeme.getByText('3 kg', { exact: true })).toBeVisible();
+  await expect(malzeme.getByText('3.000')).toHaveCount(0);
+  // Kart kipinde kısa alanlar iki sütun: yer varsa emir ile lot, tedarikçi partisi ile döküm aynı satırda; malzeme tam satır.
+  const ilk = malzeme.getByRole('row').nth(1);
+  if (await page.locator('.km-ppap-malzeme [data-kip="kart"]').count() > 0 && ((await ilk.boundingBox())?.width ?? 0) >= 480) {
+    const y = async (b: string) => Math.round((await ilk.locator(`td[data-baslik="${b}"]`).boundingBox())?.y ?? -1);
+    expect(await y('Lot'), 'emir ve lot yan yana').toBe(await y('Emir'));
+    expect(await y('Döküm no'), 'tedarikçi partisi ve döküm yan yana').toBe(await y('Tedarikçi parti'));
+  }
+  await expect(page.getByText('Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. 3 numune, 2 emir.')).toBeVisible();
+  await expect(page.getByText('Partisi olmayan sarf: 1 satır (listede yok).')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (malzeme)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('ppap-malzeme.png'), fullPage: true });
   await sec('Kontrol aparatları');
   const alet = page.getByRole('table', { name: 'Ölçü aletleri' });
   await expect(alet.getByText('ORN- mikrometre 0-25')).toBeVisible();
@@ -267,7 +290,7 @@ test.describe('PPAP 16 dar ekran büyük yazı', () => {
     await expect(rozet).toBeVisible();
     const olcu = await rozet.evaluate((e) => ({ s: e.scrollWidth, c: e.clientWidth }));
     expect(olcu.s, 'rozet metni taşıyor').toBeLessThanOrEqual(olcu.c);
-    const vade = page.locator('.km-ppap-vade', { hasText: 'vade 20.12.2026' });
+    const vade = page.locator('.km-ppap-vade', { hasText: '20.12.2026' });
     const kutu = await vade.boundingBox();
     const satir = await vade.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
     expect(kutu?.height ?? 0, 'vade tek satır').toBeLessThan(satir * 1.5);
