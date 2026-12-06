@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { Dugme, Kart, Rozet } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, Ilerleme, Kart, Rozet } from '../../../../ortak/arayuz/index.ts';
 import { useDenetim } from '../baglam.tsx';
 import { PROGRAMLAR, PROGRAM_SIRASI, eyGrade } from '../icerik/programlar.ts';
 import { bugunListesi, type BugunGrubu, type BugunMaddesi } from '../kurallar/bugun.ts';
@@ -16,6 +16,8 @@ import { useOrnegeGec } from '../ornek-firma.tsx';
 import { SADE_IPUCU, useSadeGorunum } from '../yardim/index.tsx';
 import { baslarkenAdimlari, denetimSonrasi, selamlama } from './hesaplar.ts';
 import './bugun.css';
+
+const HEDEF = { deger: 85, etiket: 'hedef %85' };
 
 const GRUPLAR: readonly [BugunGrubu, string, string][] = [['gec', 'Gecikmiş', 'kotu'], ['hafta', 'Bu hafta', 'uyari'], ['yakin', 'Önümüzdeki 30 gün', 'soluk']];
 
@@ -100,10 +102,7 @@ export function Bugun() {
                 <span className="tc-dhb-buyuk">{puanYazisi({ program: k }, r.pct)}</span>
                 <small className="tc-dhy-ton-soluk">{r.pct == null ? 'henüz ölçülmedi' : ey ? `puan · ${eyGrade(r.pct) ? `${eyGrade(r.pct)} seviyesi` : 'eşik altı'}` : 'hazırlık puanı'}</small>
               </span>
-              <span className="tc-dhb-cubuk-kap">
-                <progress className="tc-dhb-cubuk" max={100} value={r.pct ?? 0} aria-label={`${P.s} hazırlık puanı`} />
-                <span className="tc-dhb-hedef" title="Hedef %85" />
-              </span>
+              <Ilerleme deger={r.pct ?? null} en={100} etiket={`${P.s} hazırlık puanı`} hedef={HEDEF} ince />
               <span className="tc-dhb-program-alt">
                 <span>{na ? `${na.type || 'Denetim'} · ${tarihMetni(na.date)}` : 'Denetim tarihi yok'}</span>
                 {dd != null && dd >= 0 && <b>{`${String(dd)} gün`}</b>}
@@ -212,7 +211,7 @@ export function Bugun() {
 
           {!d.ekran.onbHide && sirada && (
             <Kart baslik="Başlarken" sag={<span className="tc-dhy-ton-soluk">{`${String(tamam)}/${String(adimlar.length)}`}</span>}>
-              <progress className="tc-dhb-cubuk" max={adimlar.length} value={tamam} aria-label="Başlarken ilerlemesi" />
+              <Ilerleme deger={tamam} en={adimlar.length} etiket="Başlarken ilerlemesi" />
               <p><b>Sıradaki:</b> {sirada.t}</p>
               <div className="tc-dhb-dugmeler">
                 {yaz && <Dugme tur="birincil" onClick={adimiAc}>Başla</Dugme>}

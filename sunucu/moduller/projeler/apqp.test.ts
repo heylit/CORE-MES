@@ -15,7 +15,10 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { projelerBaglari } from '../../kablolama/projeler.ts';
-import { apqpParcaCozucusuKaydet, apqpPfmeaCozucusuKaydet, apqpPpapCozucusuKaydet, projeGoreviKademeKayitlari } from './disari.ts';
+import {
+  apqpKontrolPlaniCozucusuKaydet, apqpMsaCozucusuKaydet, apqpOnRotaCozucusuKaydet, apqpParcaCozucusuKaydet, apqpPfmeaCozucusuKaydet, apqpPpapCozucusuKaydet,
+  projeGoreviKademeKayitlari,
+} from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -137,7 +140,10 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     apqpParcaCozucusuKaydet(sahteDosya);
     await siparisHazirla();
   });
-  after(async () => { apqpParcaCozucusuKaydet(null); apqpPpapCozucusuKaydet(null); apqpPfmeaCozucusuKaydet(null); await app?.close(); await ortam?.kaldir(); });
+  after(async () => {
+    apqpParcaCozucusuKaydet(null); apqpPpapCozucusuKaydet(null); apqpPfmeaCozucusuKaydet(null);
+    apqpOnRotaCozucusuKaydet(null); apqpKontrolPlaniCozucusuKaydet(null); apqpMsaCozucusuKaydet(null);
+    await app?.close(); await ortam?.kaldir(); });
 
   test('PRJ-30 APQP açma: aktif projede bir kez, seviye 1-5; açılmamış projede kayıt null; kapanmış projede açılmaz; olmayan proje 404', async () => {
     const p = await projeAc();
@@ -322,9 +328,11 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     assert.ok(proses(kisitli).every((t) => t.ozet === null && t.yol === null && t.yolAdi === null));
     assert.ok(kisitli.parcalar.length > 0 && kisitli.parcalar.every((x) => x.parcaRevizyonu === null && x.rotaRevizyonu === null));
     // 4205 D5: Proses'ten gelen otomatik kanıt (PFMEA yayını) da gizlenir; başka alan değişmez.
-    const kanitsiz = (a: ApqpCevabi) => a.teslimatlar.filter((t) => t.kaynak !== 'proses').map((t) => ({ ...t, otomatikKanit: t.anahtar === 'ppap-6' ? null : t.otomatikKanit }));
+    // 4205 D5b: Kalite'den gelen MSA kanıtı Kalite okumasına bağlıdır (PRJ-50); burada karşılaştırma dışı.
+    const kanitsiz = (a: ApqpCevabi) => a.teslimatlar.filter((t) => t.kaynak !== 'proses')
+      .map((t) => ({ ...t, otomatikKanit: t.anahtar === 'ppap-6' || t.anahtar === 'ppap-8' ? null : t.otomatikKanit }));
     assert.equal(kisitli.teslimatlar.find((t) => t.anahtar === 'ppap-6')?.otomatikKanit, null);
-    assert.deepEqual(kisitli.teslimatlar.filter((t) => t.kaynak !== 'proses'), kanitsiz(tam));
+    assert.deepEqual(kanitsiz(kisitli), kanitsiz(tam));
   });
 
   test('3975-2 parçanın PPAP dosyası Kalite Merkezi çözücüsünden okunur; bağ yoksa ve Kalite okuması yoksa bilinmez (null)', async () => {
@@ -770,7 +778,8 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
       assert.equal(c.statusCode, 200, c.body);
       return c.json<ApqpCevabi>().teslimatlar.find((t) => t.anahtar === 'ppap-6');
     };
-    apqpPfmeaCozucusuKaydet(null);
+    // Modül koşusunda kablolama öteki kanıt bağlarını da kurmuş olabilir: "yalnız PFMEA satırı" onlarsız ölçülür (4205 D5b PRJ-50).
+    for (const k of [apqpPfmeaCozucusuKaydet, apqpOnRotaCozucusuKaydet, apqpKontrolPlaniCozucusuKaydet, apqpMsaCozucusuKaydet]) k(null);
     assert.equal((await pfmea(yonetici))?.otomatikKanit, null, 'bağ yokken bilinmez');
     const istenen: number[] = [];
     apqpPfmeaCozucusuKaydet(async (_db, no) => { istenen.push(no); return Promise.resolve(no % 2 === 0 ? { revizyon: '3', tarih: '2026-11-12' } : null); });
@@ -789,6 +798,101 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
       assert.deepEqual((await pfmea(yonetici))?.otomatikKanit, [], 'yayın yok');
     } finally {
       apqpPfmeaCozucusuKaydet(null);
+    }
+  });
+
+  test('PRJ-50 otomatik kanıt (4205 D5b): ön rota proses akışı, kontrol planı ve MSA satırında; Proses kanıtı proses.oku, Kalite kanıtı kalite-merkezi.oku ister; durum değişmez', async () => {
+    const p = await apqpliProje();
+    const kanit = (a: ApqpCevabi, anahtar: string) => a.teslimatlar.find((t) => t.anahtar === anahtar)?.otomatikKanit;
+    const cevap = async (cerez: string) => {
+      const c = await oku(cerez, `/projeler/${p}/apqp`);
+      assert.equal(c.statusCode, 200, c.body);
+      return c.json<ApqpCevabi>();
+    };
+    for (const k of [apqpOnRotaCozucusuKaydet, apqpKontrolPlaniCozucusuKaydet, apqpMsaCozucusuKaydet]) k(null);
+    const once = await apqp(p);
+    assert.deepEqual(['ppap-5', 'ppap-7', 'ppap-8'].map((x) => kanit(once, x)), [null, null, null], 'bağ yokken bilinmez');
+    const yayin = (revizyon: string, tarih: string) => async () => Promise.resolve({ revizyon, tarih });
+    apqpOnRotaCozucusuKaydet(yayin('Sürüm 2 (onaylı)', '2026-11-03'));
+    apqpKontrolPlaniCozucusuKaydet(yayin('4', '2026-11-05'));
+    apqpMsaCozucusuKaydet(yayin('2 çalışma', '2026-11-07'));
+    try {
+      const a = await apqp(p);
+      const kod = a.parcalar[0]?.kod ?? '';
+      assert.deepEqual(['ppap-5', 'ppap-7', 'ppap-8'].map((x) => kanit(a, x)?.[0]), [
+        { parcaKodu: kod, revizyon: 'Sürüm 2 (onaylı)', tarih: '2026-11-03' }, { parcaKodu: kod, revizyon: '4', tarih: '2026-11-05' },
+        { parcaKodu: kod, revizyon: '2 çalışma', tarih: '2026-11-07' },
+      ]);
+      assert.deepEqual(a.teslimatlar.map((t) => t.durum), once.teslimatlar.map((t) => t.durum), 'kanıt durumu değiştirmez');
+      const s = await cevap(satinAlma);
+      assert.deepEqual(['ppap-5', 'ppap-7', 'ppap-8'].map((x) => kanit(s, x)), [null, null, null], 'iki okuması da olmayan görmez');
+      const pr = await cevap(proses);
+      assert.deepEqual(kanit(pr, 'ppap-5'), kanit(a, 'ppap-5'), 'Proses mühendisi ön rotayı görür');
+      const ayiranRol = async (var_: string, yok: string): Promise<string | null> => (await vt().tek<{ kod: string }>(
+        `SELECT r.kod FROM rol r WHERE r.kod <> 'yonetici'
+           AND EXISTS (SELECT 1 FROM rol_islemi i WHERE i.rol_id = r.id AND i.islem IN ('sayfa.projeler', 'projeler.oku'))
+           AND EXISTS (SELECT 1 FROM rol_islemi i WHERE i.rol_id = r.id AND i.islem = $1)
+           AND NOT EXISTS (SELECT 1 FROM rol_islemi i WHERE i.rol_id = r.id AND i.islem = $2)
+         ORDER BY r.kod LIMIT 1`, [var_, yok],
+      ))?.kod ?? null;
+      const yalnizProses = await ayiranRol('proses.oku', 'kalite-merkezi.oku');
+      const yalnizKalite = await ayiranRol('kalite-merkezi.oku', 'proses.oku');
+      assert.ok(yalnizProses !== null || yalnizKalite !== null, 'Proses ve Kalite okumasını ayıran bir rol bulunmalı');
+      if (yalnizProses !== null) {
+        const c = await cevap((await girisYap(yalnizProses, yoneticiId)).cerez);
+        assert.deepEqual([kanit(c, 'ppap-5'), kanit(c, 'ppap-7'), kanit(c, 'ppap-8')], [kanit(a, 'ppap-5'), null, null], `${yalnizProses}: yalnız Proses kanıtı`);
+      }
+      if (yalnizKalite !== null) {
+        const c = await cevap((await girisYap(yalnizKalite, yoneticiId)).cerez);
+        assert.deepEqual([kanit(c, 'ppap-5'), kanit(c, 'ppap-7'), kanit(c, 'ppap-8')], [null, kanit(a, 'ppap-7'), kanit(a, 'ppap-8')], `${yalnizKalite}: yalnız Kalite kanıtı`);
+      }
+    } finally {
+      for (const k of [apqpOnRotaCozucusuKaydet, apqpKontrolPlaniCozucusuKaydet, apqpMsaCozucusuKaydet]) k(null);
+    }
+  });
+
+  test('PRJ-50 gerçek bağ (4205 D5b): kontrol planında en yeni revizyon, MSA\'da etkin çalışma sayısı ve son gün, ön rotada en son güncellenen sürüm', async () => {
+    if (!ortam) throw new Error('Test veritabanı yok');
+    const p = await apqpliProje();
+    const no = (await apqp(p)).parcalar[0]?.no;
+    assert.ok(no !== undefined, 'proje parçası var');
+    // Kaynak tablolar Kalite Merkezi'nin ve Proses'indir; satırlar sabit zamanla doğrudan yazılır (saat okunmaz).
+    const db = ortam.sahip;
+    const ozet = 'd5b'.padEnd(64, '0');
+    await db.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2) ON CONFLICT DO NOTHING", [ozet, yoneticiId]);
+    const belge = await db.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN- resim', 'teknik-resim', $1) RETURNING id", [yoneticiId]);
+    const resim = await db.tek<{ id: number }>(
+      `INSERT INTO kalite_merkezi_resim (malzeme_no, tur, merkez_belge_id, ozet, ad, ekleyen_id, guncelleyen_id)
+       VALUES ($1, 'resim', $2, $3, 'ORN- resim', $4, $4) RETURNING id`, [no, belge?.id, ozet, yoneticiId]);
+    await db.sorgu(
+      `INSERT INTO kalite_merkezi_kontrol_plani_yayin (malzeme_no, revizyon, resim_id, kontrol_tablosu_surum, yayinlayan_kisi_id, yayin, icerik)
+       VALUES ($1, 1, $2, 1, $3, '2026-10-02T12:00:00Z', '{}'), ($1, 2, $2, 2, $3, '2026-11-20T12:00:00Z', '{}')`, [no, resim?.id, yoneticiId]);
+    const msa = `INSERT INTO kalite_merkezi_msa_calismasi (resim_id, balon_no, parca_sayisi, tekrar_sayisi, operatorler, olcumler, aktif, ekleyen_id, guncelleyen_id, guncellendi)
+       VALUES ($1, $2, 2, 2, '["A","B"]', '[[],[]]', $3, $4, $4, $5)`;
+    await db.sorgu(msa, [resim?.id, 1, true, yoneticiId, '2026-11-08T12:00:00Z']);
+    await db.sorgu(msa, [resim?.id, 2, true, yoneticiId, '2026-11-15T12:00:00Z']);
+    await db.sorgu(msa, [resim?.id, 3, false, yoneticiId, '2026-11-30T12:00:00Z']);
+    const rota = `INSERT INTO proses_on_rota (tanim, malzeme_no, durum, onaylayan_kisi_id, onay, surum, olusturan_kisi_id, guncelleyen_kisi_id, guncelleme)
+       VALUES ('ORN- ön rota', $1, $2, $3, $4, $5, $6, $6, $7)`;
+    await db.sorgu(rota, [no, 'onayli', yoneticiId, '2026-10-10T12:00:00Z', 3, yoneticiId, '2026-10-10T12:00:00Z']);
+    await db.sorgu(rota, [no, 'taslak', null, null, 1, yoneticiId, '2026-11-12T12:00:00Z']);
+    const baglar = projelerBaglari();
+    const kur = (ad: string) => {
+      const b = baglar.find((x) => x.ad === ad);
+      assert.ok(b && !b.eksik, `kablolamada bağ var: ${ad}`);
+      b.kur();
+    };
+    kur('kalite kontrol planı yayını -> projeler APQP kanıtı');
+    kur('kalite MSA özeti -> projeler APQP kanıtı');
+    kur('proses ön rota özeti -> projeler APQP kanıtı');
+    try {
+      const a = await apqp(p);
+      const kanit = (x: string) => a.teslimatlar.find((t) => t.anahtar === x)?.otomatikKanit?.find((k) => k.parcaKodu === `ORN-P-${String(no)}`);
+      assert.deepEqual(kanit('ppap-7'), { parcaKodu: `ORN-P-${String(no)}`, revizyon: '2', tarih: '2026-11-20' });
+      assert.deepEqual(kanit('ppap-8'), { parcaKodu: `ORN-P-${String(no)}`, revizyon: '2 çalışma', tarih: '2026-11-15' });
+      assert.deepEqual(kanit('ppap-5'), { parcaKodu: `ORN-P-${String(no)}`, revizyon: 'Sürüm 1 (taslak)', tarih: '2026-11-12' });
+    } finally {
+      for (const k of [apqpOnRotaCozucusuKaydet, apqpKontrolPlaniCozucusuKaydet, apqpMsaCozucusuKaydet]) k(null);
     }
   });
 

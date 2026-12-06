@@ -2492,6 +2492,15 @@ const depodaOlanlar = (db: Db, ozetler: readonly string[]): Promise<string[]> =>
 const depodaMi = async (db: Db, ozet: string): Promise<boolean> => (await depodaOlanlar(db, [ozet])).length > 0;
 const depoBayti = async (db: Db): Promise<number> => (await depoDolulugu(db)) + (await sorgular.acikParcaBayti(db));
 
+// 4214 ortak çizim: anahtar dosya içeriğinin özeti ve okuma ayarından türer; aynı anahtarın kaydı hangi pakette olursa olsun aynıdır.
+// Kayıt okumadaki gibi çizim denetiminden geçer: güvensiz girdi dönmez, yayın onu yeniden işler.
+export async function hazirVeriBul(db: Db, kullanici: Kullanici, anahtarlar: readonly string[]): Promise<Record<string, unknown>> {
+  await okuyabilir(db, kullanici, 'pkgs');
+  const bulunan = await sorgular.hazirVeriAnahtarla(db, anahtarlar);
+  // Ayıklama aynı biçimi döner; güvensiz girdi `derived` içinden bütünüyle silinir.
+  return (guvensizCizimleriAyikla({ derived: Object.fromEntries(bulunan) }) as { derived: Record<string, unknown> }).derived;
+}
+
 export async function eksikDosyalar(db: Db, kullanici: Kullanici, ozetler: readonly string[]): Promise<string[]> {
   await rolGerekli(db, kullanici);
   const olan = new Set(await depodaOlanlar(db, ozetler));
