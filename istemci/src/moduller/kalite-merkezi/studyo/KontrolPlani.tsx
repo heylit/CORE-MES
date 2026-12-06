@@ -2,16 +2,18 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { SinifRozeti } from './SinifRozeti.tsx';
-import { CokSatir, Dugme, Girdi, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { KontrolPlaniIzgarasi } from './KontrolPlaniIzgarasi.tsx';
+import { kontrolPlaniExcelVer } from './kontrol-plani-excel.ts';
 import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
-  ASAMALAR, ONCELIK_ADI, asamaAdi, kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, tepkiSirasi, planOpNo, prosesTaslagi,
-  prosesZincirleri,
-  type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri, type ProsesTaslagi,
+  ASAMALAR, ONCELIK_ADI, asamaAdi, balonGirdileri, balonlarDegisti, kontrolGovdesi, kontrolPlaniKur, hataOzeti, kontrolTaslagiDegisti, kontrolTaslagiHatali, kontrolTaslagiKur,
+  pfmeaPlaniKur, pfmeaSirasi, tepkiSirasi, planOpNo,
+  type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri,
 } from './kontrol-plani.ts';
-import { useKontrolPlaniniYayinla, useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
+import { useBalonPlaniYaz, useKontrolPlaniniYayinla, useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
 import { tarihSaatMetni } from '../../../ortak/veri/zaman-metni.ts';
 import './studyo.css';
 
@@ -49,12 +51,16 @@ const tepkiMetni = (s: PlanSatiri): string | null => s.urun?.tepki ?? s.proses?.
 
 // 4181 b: Proses sayfası aynı planı PFMEA sırasıyla (sira="pfmea") ve PFMEA yapısındaki makineyle (makineler: op no -> ad) gösterir;
 // yazma ve yayın aynı uçlarla buradan yapılır, kayıt Kalite Merkezi'nde kalır.
-export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar, duzenler, sira = 'balon', makineler }: {
+// kilitNedeni: resimde kaydedilmemiş balon planı varken ızgara açılmaz (iki taslak aynı balonları yazmasın).
+export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar, duzenler, sira = 'balon', makineler, kilitNedeni = null }: {
   acik: boolean; kapat: () => void; gomulu?: boolean; resim: KmResim; rota: readonly RotaOperasyonu[]; planlar: readonly KmNumunePlani[]; duzenler: boolean;
-  sira?: 'balon' | 'pfmea'; makineler?: ReadonlyMap<number, string>;
+  sira?: 'balon' | 'pfmea'; makineler?: ReadonlyMap<number, string>; kilitNedeni?: string | null;
 }) {
   const { bildir } = useBildirim();
   const yaz = useKontrolTablosunuYaz();
+  const balonYaz = useBalonPlaniYaz(resim.malzemeNo);
+  const [kaydediliyor, kaydediliyorYaz] = useState(false);
+  const yaziyor = kaydediliyor || yaz.isPending || balonYaz.isPending;
   const yayinla = useKontrolPlaniniYayinla();
   const satirlar = useMemo(() => kontrolPlaniKur(resim, rota, planlar), [resim, rota, planlar]);
   const pfmeaSorgusu = useParcaPfmeasi(resim.malzemeNo);
@@ -74,12 +80,34 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
   }, []);
   const yazdir = () => { document.body.classList.add(BASKI_SINIFI); window.print(); };
 
-  const kaydet = () => {
+  // Balon alanları balon planıyla (resmin sürümü), aşama, tepki ve proses satırları kontrol tablosuyla yazılır; iki sürüm ayrıdır. Önce balonlar:
+  // kontrol tablosu dönen resmin plan sürümüyle gider. İkincisi kalmazsa balonlar kaydedilmiş kalır, taslakta yalnız kalan değişiklik durur.
+  const kaydet = async () => {
     if (taslak === null) return;
-    yaz.mutate({ resim, govde: kontrolGovdesi(resim, taslak) }, {
-      onSuccess: () => { taslakYaz(null); bildir('tamam', 'Kontrol planı kaydedildi.'); },
-      onError: (h) => { bildir('hata', hataIletisi(h, 'Kontrol planı kaydedilemedi.')); },
-    });
+    const balonVar = balonlarDegisti(resim, taslak);
+    const kontrolVar = kontrolTaslagiDegisti(resim, taslak);
+    kaydediliyorYaz(true);
+    try {
+      let r = resim;
+      if (balonVar) {
+        try {
+          r = (await balonYaz.mutateAsync({ resim, balonlar: balonGirdileri(resim, taslak.balonlar) })).resim;
+        } catch (h) { bildir('hata', hataIletisi(h, 'Kontrol planı kaydedilemedi.')); return; }
+      }
+      if (kontrolVar) {
+        try {
+          await yaz.mutateAsync({ resim: r, govde: kontrolGovdesi(r, taslak) });
+        } catch (h) {
+          bildir('hata', balonVar ? `Balon alanları kaydedildi; aşama, tepki ve proses satırları kaydedilemedi. ${hataIletisi(h, '')}`.trim()
+            : hataIletisi(h, 'Kontrol planı kaydedilemedi.'));
+          return;
+        }
+      }
+      taslakYaz(null);
+      bildir('tamam', 'Kontrol planı kaydedildi.');
+    } finally {
+      kaydediliyorYaz(false);
+    }
   };
 
   const pfmeaVar = pfmea !== null;
@@ -136,43 +164,8 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
       ),
     },
   ];
-  const taslakSutunlari: Sutun<KontrolSatiri>[] = [
-    { anahtar: 'no', baslik: 'Karakteristik', hucre: (s) => `${String(s.no)} · ${s.olcu}` },
-    {
-      anahtar: 'tepki', baslik: 'Tepki planı', kartTamSatir: true, csv: false,
-      hucre: (s) => (
-        <textarea className="tc-alan-kutu tc-alan-cok km-st-kp-tepki" rows={4} maxLength={300} aria-label={`Balon ${String(s.no)} tepki planı`}
-          disabled={yaz.isPending} value={taslak?.tepkiler[s.no] ?? ''}
-          onChange={(e) => { const v = e.target.value; taslakYaz((t) => (t === null ? t : { ...t, tepkiler: { ...t.tepkiler, [s.no]: v } })); }} />
-      ),
-    },
-  ];
-
-  const zincirSecenekleri = prosesZincirleri(pfmea).map((z) => ({ deger: String(z.zincirNo), baslik: `Z${String(z.zincirNo)} · ${z.neden ?? z.hataTuru}` }));
-  const opSecenekleri = rota.map((o) => ({ deger: String(o.opNo), baslik: operasyonMetni(o) }));
-  const prosesDegistir = (anahtar: number, alan: keyof Omit<ProsesTaslagi, 'anahtar'>, v: string) => {
-    taslakYaz((t) => {
-      if (t === null) return t;
-      return {
-        ...t, proses: t.proses.map((p) => {
-          if (p.anahtar !== anahtar) return p;
-          const yeni = { ...p, [alan]: v };
-          // Zincir seçilince boş ad ve operasyon zincirin nedeninden ve operasyonundan dolar; yazılmış değer ezilmez.
-          const z = alan === 'zincirNo' ? prosesZincirleri(pfmea).find((x) => String(x.zincirNo) === v) : undefined;
-          if (z && yeni.karakteristik.trim() === '' && z.neden) yeni.karakteristik = z.neden.slice(0, 120);
-          if (z?.opNo != null && rota.some((o) => o.opNo === z.opNo)) yeni.opNo = String(z.opNo);
-          return yeni;
-        }),
-      };
-    });
-  };
-  const prosesEkle = () => {
-    taslakYaz((t) => (t === null ? t : {
-      ...t, proses: [...t.proses, prosesTaslagi({ opNo: rota[0]?.opNo }, Math.max(0, ...t.proses.map((p) => p.anahtar)) + 1)],
-    }));
-  };
-  const prosesKaldir = (anahtar: number) => { taslakYaz((t) => (t === null ? t : { ...t, proses: t.proses.filter((p) => p.anahtar !== anahtar) })); };
-  const degisen = taslak !== null && kontrolTaslagiDegisti(resim, taslak);
+  const degisen = taslak !== null && (kontrolTaslagiDegisti(resim, taslak) || balonlarDegisti(resim, taslak));
+  const hatali = taslak !== null && kontrolTaslagiHatali(taslak);
   // 3998-4: yayın donmuş revizyondur; değişmemiş plan yeniden yayınlanmaz.
   const yayin = resim.kontrolPlaniYayini ?? null;
   const yayinlanabilir = duzenlenebilir && resim.balonlar.length > 0 && yayin?.guncel !== true;
@@ -188,10 +181,13 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
     });
   };
   const alt = taslak !== null
-    ? <><Dugme tur="ikincil" simge="x" disabled={yaz.isPending} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
-      <Dugme simge="check" disabled={!degisen || yaz.isPending} onClick={kaydet}>Kaydet</Dugme></>
+    ? <><p className="km-st-kp-hata" role="status">{hatali ? hataOzeti(taslak) : null}</p>
+      <Dugme tur="ikincil" simge="x" disabled={yaziyor} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
+      <Dugme simge="check" disabled={!degisen || hatali || yaziyor} onClick={() => { void kaydet(); }}>Kaydet</Dugme></>
     : <><Dugme tur="ikincil" simge="printer" onClick={yazdir}>Yazdır</Dugme>
-      {duzenlenebilir ? <Dugme simge="edit" disabled={yayinla.isPending} onClick={() => { taslakYaz(kontrolTaslagiKur(resim)); }}>Aşama ve tepki planını düzenle</Dugme> : null}
+      <Dugme tur="ikincil" simge="download" disabled={resim.balonlar.length === 0} onClick={() => { void excelVer(); }}>Excel'e ver</Dugme>
+      {duzenlenebilir ? <Dugme simge="edit" disabled={yayinla.isPending || kilitNedeni !== null} title={kilitNedeni ?? undefined}
+        onClick={() => { taslakYaz(kontrolTaslagiKur(resim)); }}>Planı düzenle</Dugme> : null}
       {yayinlanabilir ? <Dugme tur="birincil" simge="lock" disabled={yayinla.isPending} onClick={() => { yayinOnayiYaz(true); }}>Yayınla</Dugme> : null}</>;
   const pfmeaDurumu = pfmeaSorgusu.isPending ? 'PFMEA okunuyor.'
     : pfmeaSorgusu.isError ? 'PFMEA okunamadı; plan PFMEA bağı olmadan gösteriliyor.'
@@ -199,10 +195,13 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
         : pfmea === null ? 'Bu parçanın PFMEA’sı yok.'
           : `PFMEA ${pfmea.yayinliRevizyon === null ? 'taslağı' : `Rev ${String(pfmea.yayinliRevizyon)}`} ile bağlı · ${eksikSayisi === 0 ? 'eksik yok' : `${String(eksikSayisi)} eksik`}. Kontrol yöntemi PFMEA’nın önleme ve tespitinden okunur.`;
   const baskiBasliklari = sutunlar.map((c) => c.baslik);
+  const excelVer = async () => {
+    try { await kontrolPlaniExcelVer(resim, satirlar); } catch (h) { bildir('hata', hataIletisi(h, 'Excel dosyası hazırlanamadı.')); }
+  };
   const baslik = `${resim.ad}${resim.revizyon ? ` · Rev ${resim.revizyon}` : ''}`;
 
   return (
-    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Kontrol planı" alt={alt}>
+    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Kontrol planı" alt={alt} yapiskan={taslak !== null}>
       <div className="km-st-cmm km-st-kp">
         <p className="km-st-soluk">
           {baslik} · {String(satirlar.length)} karakteristik · Aşama: {asamaAdi(resim.kontrolAsamasi)}.
@@ -211,38 +210,13 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
         <p className="km-st-soluk" role="status">{pfmeaDurumu}</p>
         <p className="km-st-soluk">{yayinDurumu}{yayin !== null && !yayin.guncel ? <> <Rozet ton="uyari">Yayınlanmamış değişiklik</Rozet></> : null}</p>
         {resim.eski ? <p className="km-st-soluk">Eski revizyon salt okunur; güncel revizyonda düzenlenir.</p> : null}
+        {duzenlenebilir && taslak === null && kilitNedeni !== null ? <p className="km-st-soluk" role="status">{kilitNedeni}</p> : null}
         {taslak !== null ? (
           <>
-            <Secim etiket="Aşama" bosSecenek="Aşama seçilmedi" disabled={yaz.isPending} value={taslak.asama ?? ''}
+            <Secim etiket="Aşama" bosSecenek="Aşama seçilmedi" disabled={yaziyor} value={taslak.asama ?? ''}
               secenekler={ASAMALAR.map((a) => ({ deger: a.deger, baslik: a.ad }))}
               onChange={(e) => { const v = e.target.value; taslakYaz((t) => (t === null ? t : { ...t, asama: v === '' ? null : v as KmKontrolAsamasi })); }} />
-            <Tablo etiket="Tepki planı" kip="kayit" sutunlar={taslakSutunlari} satirlar={tepkiSatirlari} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
-            <h3 className="km-st-kp-alt-baslik">Proses karakteristikleri</h3>
-            {taslak.proses.length === 0 ? <p className="km-st-soluk">Proses karakteristiği yok. Takım ömrü, fırın sıcaklığı gibi balonsuz parametreler burada yazılır.</p> : null}
-            {taslak.proses.map((p, i) => {
-              const ad = `Proses satırı ${String(i + 1)}`;
-              const alan = (a: keyof Omit<ProsesTaslagi, 'anahtar'>) => ({
-                value: p[a], disabled: yaz.isPending, onChange: (e: { target: { value: string } }) => { prosesDegistir(p.anahtar, a, e.target.value); },
-              });
-              return (
-                <fieldset key={p.anahtar} className="km-st-kp-proses" aria-label={ad}>
-                  <legend>{ad}</legend>
-                  <div className="km-st-kp-tam"><Secim etiket="Operasyon" secenekler={opSecenekleri} {...alan('opNo')} /></div>
-                  <div className="km-st-kp-tam"><Girdi etiket="Karakteristik" maxLength={120} {...alan('karakteristik')} /></div>
-                  {zincirSecenekleri.length > 0 || p.zincirNo !== '' ? (
-                    <div className="km-st-kp-tam"><Secim etiket="PFMEA zinciri" bosSecenek="Bağsız" {...alan('zincirNo')}
-                      secenekler={zincirSecenekleri.some((z) => z.deger === p.zincirNo) || p.zincirNo === '' ? zincirSecenekleri : [...zincirSecenekleri, { deger: p.zincirNo, baslik: `Z${p.zincirNo} · PFMEA'da yok` }]} /></div>
-                  ) : null}
-                  <Girdi etiket="Spesifikasyon" maxLength={120} {...alan('spesifikasyon')} />
-                  <Girdi etiket="Ölçüm" maxLength={120} {...alan('olcum')} />
-                  <Girdi etiket="Numune" maxLength={60} {...alan('numune')} />
-                  <Girdi etiket="Sıklık" maxLength={60} {...alan('siklik')} />
-                  <CokSatir etiket="Tepki planı" maxLength={300} {...alan('tepki')} />
-                  <Dugme tur="ikincil" simge="trash" disabled={yaz.isPending} aria-label={`${ad} kaldır`} onClick={() => { prosesKaldir(p.anahtar); }}>Kaldır</Dugme>
-                </fieldset>
-              );
-            })}
-            <div><Dugme tur="ikincil" simge="plus" disabled={yaz.isPending || rota.length === 0} onClick={prosesEkle}>Proses satırı ekle</Dugme></div>
+            <KontrolPlaniIzgarasi resim={resim} rota={rota} pfmea={pfmea} satirlar={tepkiSatirlari} taslak={taslak} taslakYaz={taslakYaz} yaziyor={yaziyor} />
           </>
         ) : (
           <Tablo etiket="Kontrol planı" kip="kayit" sutunlar={sutunlar} satirlar={plan} satirAnahtari={(s) => s.anahtar} bosMesaj="Resimde balon yok."
