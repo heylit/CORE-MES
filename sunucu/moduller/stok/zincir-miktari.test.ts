@@ -131,8 +131,13 @@ describe('stok: emrin statü zincirindeki miktarı (gerçek PostgreSQL)', () => 
     assert.equal(sarf.durum, 200, JSON.stringify(sarf.govde));
     assert.deepEqual([await miktar(emirlerinZincirdekiMiktari, e, hm), await miktar(emirlerinNetSarfi, e, hm)], [0, 4]);
     await istasyonaTasi(hm, a.id, '6');
+    // 4235: sayım satırı olaydan önce yazılır (uretim-emirleri); elle verilenin havuz payı oradan okunur.
+    const satir = (ie: number) => o().sahip.sorgu(
+      "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, is_emri_id) VALUES ($1, $2, $3, 'saglam', 10, false, $4)", [e, kisiler.get('operator'), a.id, ie]);
+    await satir(op10!);
     await sayim(e, op10!, a.id, '10');
     assert.deepEqual([await miktar(emirlerinZincirdekiMiktari, e, hm), await miktar(emirlerinNetSarfi, e, hm)], [6, 4], 'OP 10 sonrası: verilen 10');
+    await satir(op20!);
     await sayim(e, op20!, a.id, '10');
     assert.deepEqual([await miktar(emirlerinZincirdekiMiktari, e, hm), await miktar(emirlerinNetSarfi, e, hm)], [0, 10], 'son adım sonrası: verilen yine 10');
   });
