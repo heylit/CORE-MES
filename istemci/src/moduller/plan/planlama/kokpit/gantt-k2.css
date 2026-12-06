@@ -27,3 +27,7 @@
 .tc-pyq-hz-liste > li[data-hz="durduran"] > svg { color: var(--d-gec); }
 .tc-pyq-hz-liste > li[data-hz="uyaran"] > svg { color: var(--d-risk); }
 .tc-pyq-hz-liste small { display: block; color: var(--muted); }
+
+/* Telefonda tam yazı gizli; sayının yanında kısa ad ("hazırlıksız") durur, simge ve sayı tek başına kalmaz. Geniş ekranda tam yazı var, kısa ad yok. */
+.tc-pyq-hazirlik-rozet > .tc-pyq-ok-kisa { font-size: inherit; color: inherit; }
+@media (min-width: 768px) { .tc-pyq-hazirlik-rozet > .tc-pyq-ok-kisa { display: none; } }

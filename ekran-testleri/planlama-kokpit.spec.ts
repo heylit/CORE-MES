@@ -4081,6 +4081,14 @@ test('Kokpit 4233 D3: tek şerit; 3 gün kümesi Gün\'de tek tek iş; istasyon 
   // İstasyon başlıkları: torna önce, freze sonra; F-02 (işsiz) katlı, düğme açar ve katlar.
   await expect(tahta.locator('.tc-pyq-satir[data-grup]')).toHaveCount(2);
   await expect(tahta.locator('.tc-pyq-satir[data-grup] .tc-pyq-grup-ac > b')).toHaveText(['Deneme torna', 'Deneme freze']);
+  // Başlık iki satırdır: ad üstte, sayı ve ortalama yük altta; ikisi de kesilmez.
+  const baslikYeri = await tahta.locator('.tc-pyq-satir[data-grup] .tc-pyq-grup-ac').evaluateAll((l) => l.map((g) => {
+    const b = g.querySelector('b')!, k = g.querySelector('small')!, br = b.getBoundingClientRect(), kr = k.getBoundingClientRect();
+    // Kesik: yazı kendi kutusundan ya da başlığın görünen alanından (düğme ve Tezgâh sütunu) taşar.
+    const sinir = Math.min(g.getBoundingClientRect().right, g.closest('.tc-pyq-bas')?.getBoundingClientRect().right ?? Infinity);
+    return { altta: kr.top >= br.bottom - 1, kesik: [b, k].some((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > sinir + 1), solda: Math.abs(kr.left - br.left) < 1 };
+  }));
+  expect(baslikYeri).toEqual([{ altta: true, kesik: false, solda: true }, { altta: true, kesik: false, solda: true }]);
   const ac2 = tahta.locator('.tc-pyq-satir[data-grup="Deneme freze"] button.tc-pyq-grup-ac');
   await expect(ac2).toHaveAttribute('aria-expanded', 'false');
   await expect(ac2).toHaveAccessibleName(/1 boş tezgâhı göster$/);
@@ -4157,6 +4165,8 @@ test('Kokpit 4236 K1: süren işte sayım dolgusu, plan işareti, geride rozeti 
     await expect(baslik).toHaveCount(2);
     await expect(baslik.filter({ hasText: '18/50' })).toHaveText('Çalışıyor: 18/50 · 12 geride');
     await expect(baslik.filter({ hasText: '18/60' })).toHaveText('Çalışıyor: 18/60 · planında');
+    await expect(rozet.locator('.tc-pyq-ok-kisa')).toBeVisible();
+    await expect(rozet.locator('.tc-pyq-ok-kisa')).toHaveText('geride');
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek('0-telefon');
     expect(ag.hatalar).toEqual([]);
@@ -4193,6 +4203,15 @@ test('Kokpit 4236 K1: süren işte sayım dolgusu, plan işareti, geride rozeti 
   await expect(kunye('M1')).toHaveAttribute('data-plan-gercek', 'geride');
   await expect(kunye('M2')).toHaveText('planında');
   await expect(kunye('M1').locator('xpath=..')).toContainText('Çalışıyor: 18/50');
+  // Çubuk görünür alanın solunda başlasa da yazının başı Tezgâh sütununun altında kalmaz (tahta "Şimdi"den önce 80 px'e açılır).
+  await expect(rozet.locator('.tc-pyq-ok-kisa')).toBeHidden();
+  const yazi = await tahta.evaluate((t) => {
+    const c = t.querySelector<HTMLElement>('[data-is="S1.a1"]')!, bas = c.closest('.tc-pyq-satir')!.querySelector<HTMLElement>('.tc-pyq-bas')!.getBoundingClientRect();
+    const ilk = c.querySelector<HTMLElement>(':scope > b')!.getBoundingClientRect();
+    return { solda: c.getBoundingClientRect().left < bas.right - 4, gorunur: ilk.left >= bas.right - 1 };
+  });
+  expect(yazi).toEqual({ solda: true, gorunur: true });
+  await expect(cubuk('S1.a1').locator(':scope > span')).toContainText('18/50');
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await cek('1-tezgahlar');
   // Rozet süzgeci: Emirler gözünde yalnız sayımda geride işin emri (S1) kalır; yeniden basınca hepsi.
@@ -4291,7 +4310,11 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/4236-k2-${ad}-${bilgi.project.name}.png` }); };
   const rozet = kokpit.locator('.tc-pyq-hazirlik-rozet');
   await expect(rozet).toBeVisible();
-  await expect(rozet).toHaveText('1iş hazırlıksız');
+  await expect(rozet.locator('b')).toHaveText('1');
+  const telefon = bilgi.project.name === 'g360';
+  await expect(rozet.locator(telefon ? '.tc-pyq-ok-kisa' : ':scope > span')).toBeVisible();
+  await expect(rozet.locator(telefon ? '.tc-pyq-ok-kisa' : ':scope > span')).toHaveText(telefon ? 'hazırlıksız' : 'iş hazırlıksız');
+  if (!telefon) await expect(rozet.locator('.tc-pyq-ok-kisa')).toBeHidden();
   expect(await rozet.getAttribute('aria-label')).toMatch(/^1 iş hazırlıksız: başlatmayı durduran hazırlık maddesi .* önümüzdeki 24 açık saatte başlayacak/);
   const yazi = async () => { await yazi130(page); expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0); await expect(rozet).toBeVisible(); };
   if (bilgi.project.name === 'g360') {

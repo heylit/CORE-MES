@@ -36,3 +36,12 @@
 .tc-pyq-liste h3:has(> i[data-plan-gercek]) > small { flex-basis: auto; }
 .tc-pyq-liste h3:has(> i[data-plan-gercek]) > b, .tc-pyq-liste h3 > i[data-plan-gercek] { white-space: nowrap; }
 .tc-pyq-liste h3 > i[data-plan-gercek="geride"] { color: var(--d-gec); }
+
+/* Görünür alanın solunda başlayan çubukta yazı gizli baş kadar içeriden başlar (sayım ve yazı Tezgâh sütununun altında kalmaz). */
+/* Pay çubuğun eninden büyük olamaz (çubuk büyümez; tümü gizliyse çubuk görünmez kalır). */
+.tc-pyq-tahta .tc-pyq-is { --gizli-bas: clamp(0px, var(--tahta-sol, 0px) - var(--x, 0px), max(0px, var(--w, 0px) - var(--b-4))); padding-left: calc(var(--b-2) + var(--gizli-bas)); }
+.tc-pyq-tahta .tc-pyq-is[data-etiket-sol] { padding-left: calc(var(--b-2) + max(var(--etiket-sol), var(--gizli-bas))); }
+
+/* Telefonda tam yazı gizli; sayının yanında kısa ad ("geride") durur, simge ve sayı tek başına kalmaz. Geniş ekranda tam yazı var, kısa ad yok. */
+.tc-pyq-geride-rozet > .tc-pyq-ok-kisa { font-size: inherit; color: inherit; }
+@media (min-width: 768px) { .tc-pyq-geride-rozet > .tc-pyq-ok-kisa { display: none; } }

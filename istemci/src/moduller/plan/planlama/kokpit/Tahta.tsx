@@ -862,6 +862,11 @@ export function Tahta(o: TahtaOzellikleri) {
   // Görünen aralık: kaydırma sol kenarı bas saatidir (yapışık ad sütunu hariç; açılıştaki kaydırmayla aynı hesap).
   const pencereDeposu = o.pencereDeposu ?? null;
   const bildirSira = useRef(0);
+  // Çubuk yazısı görünür alanın solunda kalmasın: kaydırılan miktar tahtaya yazılır, CSS çubuğun gizli başı kadar yazıyı içeri alır.
+  const kaydirildi = useCallback((): void => {
+    const k = kap.current; if (!k) return;
+    k.style.setProperty('--tahta-sol', `${String(Math.round(k.scrollLeft))}px`);
+  }, []);
   const pencereyiBildir = useCallback((): void => {
     const k = kap.current; if (!k || !pencereDeposu) return;
     cancelAnimationFrame(bildirSira.current);
@@ -1018,7 +1023,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const adim = 7, isler = Object.values(m.isler);
     const hucreler = gunler.filter((g) => g % adim === 0);
     return (
-      <div className="tc-pyq-tahta" data-olcek={olcek} ref={kap} onScroll={pencereyiBildir}>
+      <div className="tc-pyq-tahta" data-olcek={olcek} ref={kap} onScroll={() => { kaydirildi(); pencereyiBildir(); }}>
         <div className="tc-pyq-ic" ref={(el) => { el?.style.setProperty('--en', `${String(en)}px`); }}>
           {eksen}
           {m.tezgahlar.map((t) => (
@@ -1452,7 +1457,7 @@ export function Tahta(o: TahtaOzellikleri) {
 
   return (
     <div
-      className="tc-pyq-tahta" data-olcek={olcek} data-tasima={tasinan ? '' : undefined} data-birlesme={birles ? '' : undefined} ref={kap} onScroll={pencereyiBildir}
+      className="tc-pyq-tahta" data-olcek={olcek} data-tasima={tasinan ? '' : undefined} data-birlesme={birles ? '' : undefined} ref={kap} onScroll={() => { kaydirildi(); pencereyiBildir(); }}
       onPointerMove={izle} onClickCapture={(ev) => {
         if (birlesBirakti.current) { birlesBirakti.current = false; ev.preventDefault(); ev.stopPropagation(); return; }
         // Klavyeyle (Space, çift tık) tutulan pay tıklanan kardeşe bırakılır.
