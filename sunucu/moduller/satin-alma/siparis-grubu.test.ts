@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { AcilisCevabi, MalzemeSecenekleriCevabi, SiparisGrubu, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { AcilisCevabi, FaturaEslemesiCevabi, MalzemeSecenekleriCevabi, SiparisGrubu, Talep, TalepGovdesi, Tedarikci } from '#paylasilan/sozlesme/satin-alma.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -13,6 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { logoyaGidecekSiparisler } from './disari.ts';
+import * as servis from './servis.ts';
 
 // 4217-2 D2: sipariş grubu (birleştir, koşul retleri, ayır, hareket, CHECK, Logo kuyruğu, yetki).
 const PAROLA = 'dogru-parola-1';
@@ -304,5 +305,113 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     assert.equal((await istek(c.talep, 'GET', `/satin-alma-siparis-gruplari/${g.id}`)).statusCode, 403);
     assert.equal((await istek(c.mudur, 'GET', `/satin-alma-siparis-gruplari/${g.id}`)).statusCode, 200);
     assert.equal(await grupOf(x.id), g.id);
+  });
+
+  // 4217 D4: grup faturası. Belge bir üye siparişe bağlıdır; grup açıkken bütün üyelerin satırları eşlenir ve sayılır.
+  const satirlari = async (x: { t: Talep }): Promise<number[]> => (await ortam!.sahip.sorgu<{ id: number }>(
+    'SELECT id FROM satin_alma_siparis_satiri WHERE talep_id = $1 ORDER BY id', [x.t.id])).map((r) => r.id);
+  const teklifOf = async (x: { t: Talep }): Promise<string> =>
+    (await ortam!.sahip.tek<{ t: string }>('SELECT teklif_id AS t FROM satin_alma_siparis WHERE talep_id = $1', [x.t.id]))!.t;
+  const belgeAc = async (x: { t: Talep }, tutar: string): Promise<number> => (await ortam!.sahip.tek<{ id: number }>(
+    `INSERT INTO finans_belge (yon, tur, kategori, firma_id, belge_tarihi, vade, para_birimi, kur, tutar, kdv_orani, satin_alma_talep_id, satin_alma_teklif_id, olusturan_id)
+     VALUES ('gider', 'fatura', 'mal_alimi', $1, '2026-11-25', '2026-12-25', 'TRY', 1, $2, 0, $3, $4, $5) RETURNING id`, [firmaA, tutar, x.t.id, await teklifOf(x), yoneticiId]))!.id;
+  const esleOku = (belgeId: number, kim = c.yonetici) => istek(kim, 'GET', `/satin-alma-fatura-eslemeleri/${belgeId}`);
+  const esleYaz = (belgeId: number, surum: number, satirlar: { siparisSatiriId: number; tutar: string }[]) =>
+    istek(c.yonetici, 'POST', `/satin-alma-fatura-eslemeleri/${belgeId}/kaydet`, { surum, satirlar });
+  // B'nin ikinci kalemi hizmet kartına bağlanır (genel gider yolu), B'nin nakliyesi 12 TL ve hariç: grup oranı iki siparişin toplamından gelir.
+  async function hizmetliIkili(): Promise<{ x: Awaited<ReturnType<typeof siparisli>>; y: Awaited<ReturnType<typeof siparisli>>; xs: number[]; ys: number[] }> {
+    const x = await siparisli(); const y = await siparisli();
+    const hizmet = await (async () => {
+      const kimlik = 'sa-hz-4217';
+      tamam(await istek(c.yonetici, 'POST', `/malzeme-katalogu-kartlari/${kimlik}/kaydet`, {
+        kayit: { id: kimlik, tur: 'hizmet', com: { kod: 'HZ-SAT-04217', ad: 'ORN hizmet', birim: 'saat' }, g: { kat: 'fason', yon: 'Alınan', cesit: 'Talaşlı imalat' }, onay: { durum: 'aktif' } },
+        ozet: { benzersiz_anahtar: null, mukerrer_gerekcesi: null }, surum: null,
+      }));
+      const no = (await ortam!.sahip.tek<{ no: number }>('SELECT no FROM malzeme_katalog_karti WHERE kimlik = $1', [kimlik]))!.no;
+      return tamam<{ id: string }>(await istek(c.sa, 'POST', '/satin-alma-katalogu/kaydet', { id: randomUUID(), malzemeNo: no, ozellik: '', notlar: '', takmaAdlari: [], surum: null })).id;
+    })();
+    const ys = await satirlari(y);
+    await ortam!.sahip.sorgu(
+      'UPDATE satin_alma_talep_kalemi SET katalog_id = $2 WHERE (talep_id, id) = (SELECT talep_id, kalem_id FROM satin_alma_siparis_satiri WHERE id = $1)', [ys[1], hizmet]);
+    await ortam!.sahip.sorgu('UPDATE satin_alma_teklif SET nakliye = 12, nakliye_dahil = false WHERE talep_id = $1 AND id = $2', [y.t.id, await teklifOf(y)]);
+    return { x, y, xs: await satirlari(x), ys };
+  }
+
+  test('4217 D4: grup faturası bütün üye satırlarını gösterir ve kaydeder; kalan grup toplamının oranıyla; grup yokken üye satırı 422', async () => {
+    const { x, y, xs, ys } = await hizmetliIkili();
+    const belge = await belgeAc(x, '252');
+    // Grup yokken yalnız x'in satırları; y'nin satırı başka sipariş (422).
+    const tek = tamam<FaturaEslemesiCevabi>(await esleOku(belge));
+    assert.deepEqual(tek.satirlar.map((r) => [r.siparisSatiriId, r.siparisNo]), [[xs[0], null], [xs[1], null]]);
+    assert.equal((await esleYaz(belge, 0, [{ siparisSatiriId: ys[0]!, tutar: '50' }])).statusCode, 422);
+    const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+    const grup = tamam<FaturaEslemesiCevabi>(await esleOku(belge));
+    assert.deepEqual(grup.satirlar.map((r) => r.siparisSatiriId), [...xs, ...ys]);
+    assert.deepEqual(grup.satirlar.map((r) => r.yol), ['stok', 'stok', 'stok', 'genel_gider']);
+    assert.deepEqual(new Set(grup.satirlar.map((r) => r.siparisNo)).size, 2, 'satır siparişin numarasını taşır');
+    assert.ok(grup.satirlar.every((r) => r.siparisNo !== null));
+    // Yalnız x'in 100 TL'lik stok satırı eşlendi. Grup: mal 240, genel gider 20 (y hizmet), masraf 12. Kalan oran
+    // (20 + 12 x 20 / 240) / (140 + 12) = 21 / 152 = 0.138158; belge oranı (0 + 152 x 0.138158) / 252 = 0.083333. Grupsuz bu 0 olurdu.
+    const kismi = tamam<FaturaEslemesiCevabi>(await esleYaz(belge, 0, [{ siparisSatiriId: xs[0]!, tutar: '100' }]));
+    assert.deepEqual([kismi.esleme, kismi.oran, kismi.eslenmemisKalan], ['kismi', 0.083333, '152.00']);
+    // Üye y'nin hizmet satırı da kaydedilir ve sayılır; eşlenmemiş kalan 252 - 120.
+    const iki = tamam<FaturaEslemesiCevabi>(await esleYaz(belge, 1, [{ siparisSatiriId: xs[0]!, tutar: '100' }, { siparisSatiriId: ys[1]!, tutar: '20' }]));
+    assert.deepEqual(iki.satirlar.filter((r) => r.tutar !== null).map((r) => [r.siparisSatiriId, r.tutar]), [[xs[0], '100.00'], [ys[1], '20.00']]);
+    assert.equal(iki.eslenmemisKalan, '132.00');
+    assert.deepEqual([...(await vt().tx((db) => servis.belgeGenelGiderOranlari(db, [belge])))].map(([, o]) => o.esleme), ['kismi']);
+    // Ayır: belgenin siparişi x; y satırındaki eşleme kaldırılmış yazılır, x'inki kalır.
+    tamam(await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g.id}/ayir`, {}));
+    const etkin = async () => (await ortam!.sahip.sorgu<{ s: number }>(
+      'SELECT siparis_satiri_id AS s FROM satin_alma_fatura_eslemesi WHERE belge_id = $1 AND kaldirilma IS NULL ORDER BY id', [belge])).map((r) => r.s);
+    assert.deepEqual(await etkin(), [xs[0]]);
+    const ayrik = tamam<FaturaEslemesiCevabi>(await esleOku(belge));
+    assert.deepEqual([ayrik.satirlar.length, ayrik.bayat.length], [2, 0]);
+    // Aynı siparişler yeniden gruplanınca eski eşleme dirilmez.
+    tamam(await birlestir(c.sa, [x.id, y.id]));
+    const yeniden = tamam<FaturaEslemesiCevabi>(await esleOku(belge));
+    assert.equal(yeniden.satirlar.find((r) => r.siparisSatiriId === ys[1])!.tutar, null);
+    assert.deepEqual(await etkin(), [xs[0]]);
+    // Yetki değişmez: talep eden okuyamaz.
+    assert.equal((await esleOku(belge, c.talep)).statusCode, 403);
+  });
+
+  test('4217 D4: açık gruptaki siparişin talebi iptal edilemez; grup ayrılınca edilir', async () => {
+    const x = await siparisli(); const y = await siparisli();
+    const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+    const ret = await kaydet(c.sa, { ...govde(x.t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' });
+    assert.equal(ret.statusCode, 422, ret.body);
+    assert.match(ret.body, new RegExp(`${g.no} grubunda`));
+    assert.equal((await ortam!.sahip.tek<{ d: string }>('SELECT durum AS d FROM satin_alma_talep WHERE id = $1', [x.t.id]))!.d, 'siparis_verildi');
+    tamam(await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g.id}/ayir`, {}));
+    tamam(await kaydet(c.sa, { ...govde(x.t), durum: 'iptal', iptalNedeni: 'ORN vazgeçildi' }));
+  });
+
+  test('4217 D4 (Risk 3): eşleme kaydı grubu paylaşımlı kilitler; Ayır kilidi tutarken bekler, sonra üye satırını 422 ile reddeder', async () => {
+    const x = await siparisli(); const y = await siparisli();
+    const xs = await satirlari(x); const ys = await satirlari(y);
+    const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+    const belge = await belgeAc(x, '240');
+    let sonuc: Cevap | undefined;
+    await ortam!.sahip.tx(async (db) => {
+      await db.sorgu('SELECT id FROM satin_alma_siparis_grubu WHERE id = $1 FOR UPDATE', [g.id]);
+      const istekSozu = esleYaz(belge, 0, [{ siparisSatiriId: xs[0]!, tutar: '100' }, { siparisSatiriId: ys[0]!, tutar: '100' }]).then((r) => { sonuc = r; });
+      // Kayıt grup kilidinde bekleyene kadar (pg_locks'ta verilmemiş kilit) yoklanır; saat değil, kilit durumu ölçülür.
+      let bekledi = false;
+      for (let i = 0; i < 2000 && !bekledi && sonuc === undefined; i++) {
+        const b = await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND locktype IN ('tuple', 'transactionid')");
+        bekledi = (b?.n ?? 0) > 0;
+        if (!bekledi) await new Promise((r) => setTimeout(r, 5));
+      }
+      assert.ok(bekledi, 'kayıt grup kilidinde bekler');
+      assert.equal(sonuc, undefined);
+      // Ayır'ın yaptığı: üyeler boşalır, grup iptal.
+      await db.sorgu('UPDATE satin_alma_siparis SET grup_id = NULL WHERE grup_id = $1', [g.id]);
+      await db.sorgu("UPDATE satin_alma_siparis_grubu SET durum = 'iptal' WHERE id = $1", [g.id]);
+      void istekSozu;
+    });
+    for (let i = 0; i < 2000 && sonuc === undefined; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(sonuc !== undefined, 'kilit kalkınca kayıt biter');
+    assert.equal(sonuc.statusCode, 422, sonuc.body);
+    assert.equal((await ortam!.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM satin_alma_fatura_eslemesi WHERE belge_id = $1', [belge]))!.n, 0);
   });
 });

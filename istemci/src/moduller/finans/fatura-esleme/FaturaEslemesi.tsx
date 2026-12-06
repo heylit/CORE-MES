@@ -148,7 +148,10 @@ function EslemeIcerigi() {
     const toplam = kurus(r.baskaBelgelerden ?? '0') + (bu === null ? 0 : kurus(bu));
     return toplam > kurus(r.siparisTutari) && r.baskaBelgelerden !== null;
   };
+  // 4217 D4: grup faturasında satırlar bütün üye siparişlerden gelir; hangi siparişin olduğu ilk sütunda.
+  const grupta = d.satirlar.some((r) => r.siparisNo !== null);
   const sutunlar: Sutun<Satir>[] = [
+    ...(grupta ? [{ anahtar: 'siparisNo', baslik: 'Sipariş', kirilmaz: true, hucre: (r: Satir) => r.siparisNo ?? '', csv: (r: Satir) => r.siparisNo ?? '' }] : []),
     { anahtar: 'kalem', baslik: 'Kalem', hucre: (r) => <span>{r.kalemAdi}<small> · {Number(r.miktar).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {r.birim}</small></span>, csv: (r) => r.kalemAdi },
     { anahtar: 'siparis', baslik: 'Sipariş tutarı', hizala: 'sag', kirilmaz: true, hucre: (r) => para(r.siparisTutari, d.siparisParaBirimi ?? d.paraBirimi), csv: (r) => r.siparisTutari },
     { anahtar: 'yol', baslik: 'Maliyet yolu', kirilmaz: true, hucre: (r) => <Rozet ton={YOL[r.yol].ton}>{YOL[r.yol].ad}</Rozet>, csv: (r) => YOL[r.yol].ad },
@@ -158,7 +161,7 @@ function EslemeIcerigi() {
   ];
   const kalanMetni = asim
     ? <p role="alert"><Simge ad="alert" /> Eşlenen toplam fatura tutarını {para(-kalan / 100, d.paraBirimi)} aşıyor.</p>
-    : kalan > 0 ? <p><Simge ad="alert" /> Eşlenmemiş kalan: {para(kalan / 100, d.paraBirimi)} (sipariş oranıyla sayılır)</p>
+    : kalan > 0 ? <p><Simge ad="alert" /> Eşlenmemiş kalan: {para(kalan / 100, d.paraBirimi)} ({grupta ? 'grubun toplam oranıyla' : 'sipariş oranıyla'} sayılır)</p>
       : <p><Simge ad="check" /> Faturanın tamamı eşlendi.</p>;
   return (
     <div className="tc-fy-icerik">
