@@ -17,7 +17,8 @@ import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { resimMerkezdenEkle } from '../studyo.ts';
 import {
-  PPAP_ILETILER, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden, resimden, yazmaReddi,
+  PPAP_ILETILER, aitOlmayanVar, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden, resimden, secimReddi,
+  yazmaReddi,
 } from './kurallar.ts';
 import { parcaninSonPpapDosyasi, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet } from './servis.ts';
 
@@ -73,6 +74,11 @@ describe('PPAP kuralları (saf)', () => {
     assert.deepEqual(pfmeadan([], 7), { durum: 'bekliyor', ozet: 'Yayınlanmış PFMEA yok', yol: '/proses/pfmea?malzemeNo=7' });
     assert.deepEqual(pfmeadan([{ revizyon: 1 }, { revizyon: 3 }, { revizyon: 2 }], 7), { durum: 'tamam', ozet: 'Yayın 3', yol: '/proses/pfmea?malzemeNo=7' });
     assert.deepEqual([2, 11, 14].map((n) => ogeKaynagi(n).tur), ['elle', 'elle', 'elle']);
+  });
+  test('PPAP-15a seçim kuralı (4206 D1b): yalnız 7 ve 9; 7de tam bir yayın; aynı kayıt iki kez yok; ait olmayan kayıt yakalanır', () => {
+    assert.deepEqual([secimReddi(8, [1]), secimReddi(7, [1, 2]), secimReddi(9, [3, 3]), secimReddi(7, [1]), secimReddi(9, [1, 2])],
+      ['secimOgesiDegil', 'yayinTek', 'yinelenenSecim', null, null]);
+    assert.deepEqual([aitOlmayanVar([1, 2], [1, 2]), aitOlmayanVar([1, 2], [1]), aitOlmayanVar([5], [])], [false, true, true]);
   });
   test('PPAP-13 gönderilen dosyanın içeriği yazılmaz; kapalı dosyada hiçbir şey yazılmaz', () => {
     assert.deepEqual(['hazirlaniyor', 'gonderildi', 'sartli', 'onaylandi', 'ret'].map((p) => yazmaReddi(p as 'ret')),
@@ -375,5 +381,134 @@ describe('PPAP dosyası (akış)', () => {
     for (const n of [1, 8, 14]) assert.equal((await oku(okumasiz, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/${String(n)}/icerik`)).statusCode, 403, `öğe ${String(n)}`);
     assert.equal((await oku(okur, '/kalite-merkezi/ppap/999999/ogeler/1/icerik')).statusCode, 404);
     assert.equal((await oku(okur, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/19/icerik`)).statusCode, 400);
+  });
+
+  test('PPAP-15 seçim (4206 D1b): 7de yayın, 9da numuneler; dosya sürümü artar; başka parçanın yayını ve başka resmin numunesi 400; iki oturum aynı sürümle: biri 200 öteki 409; okur 403, oturumsuz 401; gönderilen dosyada 400', async () => {
+    const resimId = await resimAc('PPAP secim resmi', 2);
+    const baska = await resimAc('PPAP secim baska', 1);
+    const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+    const yol = (oge: number) => `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/${String(oge)}/secim`;
+    const yayin = (malzeme: number, rev: number, resim: number, asama: string) => o().sahip.sorgu(
+      'INSERT INTO kalite_merkezi_kontrol_plani_yayin (malzeme_no, revizyon, resim_id, kontrol_tablosu_surum, yayinlayan_kisi_id, icerik) VALUES ($1, $2, $3, 1, $4, $5)',
+      [malzeme, rev, resim, yonId, JSON.stringify({ asama, balonlar: [] })]);
+    const ustRev = (await o().sahip.tek<{ n: number }>('SELECT coalesce(max(revizyon), 0)::int AS n FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1', [flans]))!.n;
+    await yayin(flans, ustRev + 1, resimId, 'prototip');
+    await yayin(flans, ustRev + 2, resimId, 'seri');
+    const yabanci = 2_000_000_001;
+    await yayin(yabanci, 1, baska, 'seri');
+    const surum = async () => (await dosyaOku(okur, d.dosya.id)).dosya.surum;
+
+    assert.equal((await yaz(okur, yol(7), { kayitlar: [ustRev + 1], surum: 1 })).statusCode, 403);
+    assert.equal((await yaz(null, yol(7), { kayitlar: [ustRev + 1], surum: 1 })).statusCode, 401);
+    const iki = await yaz(yazar, yol(7), { kayitlar: [ustRev + 1, ustRev + 2], surum: 1 });
+    assert.deepEqual([iki.statusCode, ileti(iki)], [400, PPAP_ILETILER.yayinTek]);
+    assert.equal((await yaz(yazar, yol(9), { kayitlar: [], surum: 1 })).statusCode, 400, 'boş seçim');
+    assert.equal((await yaz(yazar, yol(9), { kayitlar: Array.from({ length: 51 }, (_, i) => i + 1), surum: 1 })).statusCode, 400, 'en çok 50');
+    const sekiz = await yaz(yazar, yol(8), { kayitlar: [1], surum: 1 });
+    assert.deepEqual([sekiz.statusCode, ileti(sekiz)], [400, PPAP_ILETILER.secimOgesiDegil]);
+    // Yabancı parçanın yayını (aynı revizyon numarası başka parçada) reddedilir; sürüm değişmez.
+    const yabanciRev = await yaz(yazar, yol(7), { kayitlar: [ustRev + 3], surum: 1 });
+    assert.deepEqual([yabanciRev.statusCode, ileti(yabanciRev)], [400, PPAP_ILETILER.yayinParcayaAitDegil]);
+    assert.equal(await surum(), 1, 'reddedilen seçim sürümü artırmaz');
+
+    const secildi = await yaz(yazar, yol(7), { kayitlar: [ustRev + 1], surum: 1 });
+    assert.equal(secildi.statusCode, 200, secildi.body);
+    const yedi = (secildi.json() as PpapIcerikCevabi).icerik;
+    assert.equal(yedi.tur, 'kontrol-plani');
+    if (yedi.tur === 'kontrol-plani') assert.deepEqual([yedi.seciliRevizyon, yedi.secim?.secenAd, yedi.yayinlar[0]?.revizyon], [ustRev + 1, 'Deneme ppap-yazar', ustRev + 2]);
+    assert.equal(await surum(), 2);
+
+    // İki oturum aynı sürümle: biri yazar, öteki 409 alır (sürüm kilidi önce).
+    const [a, b] = await Promise.all([yaz(yazar, yol(7), { kayitlar: [ustRev + 2], surum: 2 }), yaz(kalite, yol(7), { kayitlar: [ustRev + 1], surum: 2 })]);
+    assert.deepEqual([a.statusCode, b.statusCode].sort(), [200, 409], `${a.body} ${b.body}`);
+    assert.equal(await surum(), 3);
+    const eski = await yaz(yazar, yol(7), { kayitlar: [ustRev + 1], surum: 2 });
+    assert.deepEqual([eski.statusCode, ileti(eski)], [409, PPAP_ILETILER.surumDegisti]);
+
+    const emir = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emri ORDER BY id LIMIT 1'))!.id;
+    const balon = (await o().sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1 AND no = 1', [resimId]))!.id;
+    const baskaBalon = (await o().sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1', [baska]))!.id;
+    const numune = async (b: number) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_numune (uretim_emri_id, op_no, balonlar, kritik, neden, isteyen_id) VALUES ($1, 10, $2, false, 'ORN secim', $3) RETURNING id::int AS id",
+      [emir, [b], yonId]))!.id;
+    const n1 = await numune(balon), n2 = await numune(balon), yad = await numune(baskaBalon);
+    const yabanciNumune = await yaz(yazar, yol(9), { kayitlar: [n1, yad], surum: 3 });
+    assert.deepEqual([yabanciNumune.statusCode, ileti(yabanciNumune)], [400, PPAP_ILETILER.numuneResmeAitDegil]);
+    const ayni = await yaz(yazar, yol(9), { kayitlar: [n1, n1], surum: 3 });
+    assert.deepEqual([ayni.statusCode, ileti(ayni)], [400, PPAP_ILETILER.yinelenenSecim]);
+    const dokuz = await yaz(yazar, yol(9), { kayitlar: [n1, n2], surum: 3 });
+    assert.equal(dokuz.statusCode, 200, dokuz.body);
+    const geri = await yaz(yazar, yol(9), { kayitlar: [n2], surum: 4 });
+    assert.equal(geri.statusCode, 200, geri.body);
+    const g9 = (geri.json() as PpapIcerikCevabi).icerik;
+    assert.deepEqual(g9.tur === 'boyutsal' ? g9.secili : null, [n2], 'seçim bütün yazılır: eski satır kalkar');
+    assert.equal(await surum(), 5);
+
+    const g = await yaz(kalite, `/kalite-merkezi/ppap/${String(d.dosya.id)}/psw`, { durum: 'gonderildi', surum: 5 });
+    assert.equal(g.statusCode, 200, g.body);
+    const gonderildi = await yaz(yazar, yol(9), { kayitlar: [n1], surum: 6 });
+    assert.deepEqual([gonderildi.statusCode, ileti(gonderildi)], [400, PPAP_ILETILER.gonderildi]);
+    const kapali = (await (await oku(okur, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/9/icerik`)).json() as PpapIcerikCevabi).icerik;
+    assert.equal(kapali.tur === 'boyutsal' ? kapali.kapali : null, true);
+  });
+
+  test('PPAP-16 içerik (4206 D1b): 7 yayınlar ve seçimsiz son yayın; yeni revizyon seçimi değiştirmez; 9 seçili numunelerin balon başına son ölçümü (uygunsuz işaretli); 11 balonlar, ölçümler ve eşikler; boş veri', async () => {
+    const resimId = await resimAc('PPAP icerik2 resmi', 2);
+    const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+    const icerik = async (oge: number) => {
+      const r = await oku(okur, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/${String(oge)}/icerik`);
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as PpapIcerikCevabi).icerik;
+    };
+    const bos9 = await icerik(9);
+    assert.deepEqual(bos9.tur === 'boyutsal' ? [bos9.numuneler, bos9.secili, bos9.olcumler, bos9.secim, bos9.kapali] : null, [[], [], [], null, false]);
+    const on1 = await icerik(11);
+    assert.equal(on1.tur, 'yeterlilik');
+    if (on1.tur === 'yeterlilik') {
+      assert.deepEqual(on1.balonlar.map((b) => b.no), [1, 2]);
+      assert.deepEqual(on1.olcumler.map((x) => [x.no, x.degerler]), [[1, []], [2, []]], 'ölçüm yok: balon boş diziyle');
+      assert.ok('ppkEnAz' in on1.esikler && 'enAzOlcum' in on1.esikler);
+    }
+
+    const ustRev = (await o().sahip.tek<{ n: number }>('SELECT coalesce(max(revizyon), 0)::int AS n FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1', [flans]))!.n;
+    const yedi0 = await icerik(7);
+    assert.equal(yedi0.tur === 'kontrol-plani' ? yedi0.seciliRevizyon : 'x', null, 'seçim yoksa saklanmaz');
+    await o().sahip.sorgu(
+      'INSERT INTO kalite_merkezi_kontrol_plani_yayin (malzeme_no, revizyon, resim_id, kontrol_tablosu_surum, yayinlayan_kisi_id, icerik) VALUES ($1, $2, $3, 1, $4, $5)',
+      [flans, ustRev + 1, resimId, yonId, JSON.stringify({ asama: 'seri', balonlar: [] })]);
+    const sec = await yaz(yazar, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/7/secim`, { kayitlar: [ustRev + 1], surum: 1 });
+    assert.equal(sec.statusCode, 200, sec.body);
+    await o().sahip.sorgu(
+      'INSERT INTO kalite_merkezi_kontrol_plani_yayin (malzeme_no, revizyon, resim_id, kontrol_tablosu_surum, yayinlayan_kisi_id, icerik) VALUES ($1, $2, $3, 2, $4, $5)',
+      [flans, ustRev + 2, resimId, yonId, JSON.stringify({ asama: null, balonlar: [] })]);
+    const yedi = await icerik(7);
+    assert.equal(yedi.tur, 'kontrol-plani');
+    if (yedi.tur === 'kontrol-plani') {
+      assert.equal(yedi.seciliRevizyon, ustRev + 1, 'yeni yayın seçimi değiştirmez');
+      assert.deepEqual(yedi.yayinlar.slice(0, 2).map((y) => [y.revizyon, y.asama, y.resimId]), [[ustRev + 2, null, resimId], [ustRev + 1, 'seri', resimId]]);
+    }
+
+    const emir = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emri ORDER BY id LIMIT 1'))!.id;
+    const balonlar = await o().sahip.sorgu<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1 ORDER BY no', [resimId]);
+    const n1 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_numune (uretim_emri_id, op_no, balonlar, kritik, neden, isteyen_id) VALUES ($1, 10, $2, false, 'ORN boyutsal', $3) RETURNING id::int AS id",
+      [emir, balonlar.map((b) => b.id), yonId]))!.id;
+    const olc = (balon: number, deger: string, uygun: boolean, once: string) => o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_olcum (balon_id, uretim_emri_id, numune_id, deger, uygun, kaynak, kisi_id, zaman) VALUES ($1, $2, $3, $4, $5, 'kalite', $6, now() - $7::interval)`,
+      [balon, emir, n1, deger, uygun, yonId, once]);
+    await olc(balonlar[0]!.id, '10.3', false, '2 hours');
+    await olc(balonlar[0]!.id, '10.05', true, '1 hour');
+    await olc(balonlar[1]!.id, '10.2', false, '1 hour');
+    const s9 = await yaz(yazar, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/9/secim`, { kayitlar: [n1], surum: 2 });
+    assert.equal(s9.statusCode, 200, s9.body);
+    const dokuz = await icerik(9);
+    assert.equal(dokuz.tur, 'boyutsal');
+    if (dokuz.tur === 'boyutsal') {
+      assert.deepEqual(dokuz.secili, [n1]);
+      assert.deepEqual(dokuz.olcumler.map((x) => [x.numuneId, x.balonNo, x.nominal, x.alt, x.ust, x.deger, x.uygun]),
+        [[n1, 1, 'Ø10', '9.9', '10.1', '10.05', true], [n1, 2, 'Ø20', '9.9', '10.1', '10.2', false]], 'balon başına son ölçüm; uygunsuz işaretli');
+    }
+    const on1b = await icerik(11);
+    assert.deepEqual(on1b.tur === 'yeterlilik' ? on1b.olcumler.map((x) => [x.no, x.degerler]) : null, [[1, [10.3, 10.05]], [2, [10.2]]]);
   });
 });

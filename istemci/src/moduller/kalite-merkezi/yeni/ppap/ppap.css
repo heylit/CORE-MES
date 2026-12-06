@@ -53,3 +53,9 @@
 .km-ppap-form { display: grid; gap: var(--b-2); }
 .km-ppap-icerik { min-width: 0; }
 .km-ppap-grr-taban { color: var(--muted); font-size: var(--yazi-xs); }
+/* 4206 D1b: seçimin kaydet şeridi ve yeni yayın uyarısı. */
+.km-ppap-secim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.km-ppap-uyari {
+  margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); border: var(--cizgi-ince) solid var(--hazard); background: var(--panel2);
+  font-size: var(--yazi-s);
+}

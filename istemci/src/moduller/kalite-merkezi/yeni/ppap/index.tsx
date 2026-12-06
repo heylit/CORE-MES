@@ -107,7 +107,7 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
         {o.guncelleyenAd && <div><dt>Son işaret</dt><dd>{o.guncelleyenAd}{o.guncelleme ? ` · ${trd(o.guncelleme)}` : ''}</dd></div>}
       </dl>
       {o.yol && <Link className="km-ppap-kaynak" to={o.yol}>Kaynağı aç</Link>}
-      <OgeIcerigi dosyaId={c.dosya.id} oge={o.oge} />
+      <OgeIcerigi dosyaId={c.dosya.id} oge={o.oge} surum={c.dosya.surum} yazilir={yazilir} />
       <p className="km-ppap-not">
         {kaynakli ? 'Durum kaynağından okunur; elle yalnız "gerekmez" işaretlenir.' : 'Bu öğenin sistemde kaynağı yok: kanıtı açıklamaya yazıp işaretleyin.'}
       </p>

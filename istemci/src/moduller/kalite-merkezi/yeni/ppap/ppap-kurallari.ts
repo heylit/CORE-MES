@@ -67,3 +67,9 @@ export function grrDegeri(c: { yuzdeGrr: number | null; yuzdeGrrTolerans: number
   if (c.yuzdeGrrTolerans !== null) return { deger: c.yuzdeGrrTolerans, taban: 'tolerans' };
   return c.yuzdeGrr === null ? null : { deger: c.yuzdeGrr, taban: 'toplam' };
 }
+
+// 4206 D1b: boyutsal sonuçta ölçülen: sayı Türkçe ondalıkla, nitel sonuç adıyla.
+export function olcumSonucMetni(o: { deger: string | null; nitel: 'gecer' | 'gecmez' | null }): string {
+  if (o.deger !== null) return Number(o.deger).toLocaleString('tr-TR', { maximumFractionDigits: 6 });
+  return o.nitel === 'gecer' ? 'Geçer' : o.nitel === 'gecmez' ? 'Geçmez' : '—';
+}
