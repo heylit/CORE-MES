@@ -27,3 +27,11 @@
 /* "Buraya olmaz" hayaletinde neden ikinci satırdır. */
 .tc-pyq-hayalet[data-gecersiz] { flex-wrap: wrap; align-content: center; column-gap: var(--b-1); }
 .tc-pyq-hayalet-neden { flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+
+/* Aday olmayan satır sürüklerken bütünüyle saydam olmaz: baş ve neden okunur kalır (kontrast), yalnız şeritteki işler soluklaşır. */
+.tc-pyq-satir[data-aday="hayir"][data-kisit] { opacity: 1; }
+.tc-pyq-satir[data-aday="hayir"][data-kisit] > .tc-pyq-bas { color: var(--muted); }
+.tc-pyq-satir[data-aday="hayir"][data-kisit] > .tc-pyq-alan > :not(.tc-pyq-hayalet) { opacity: var(--saydam-45); }
+
+/* Bırakma ipucu sağ alttaki "Taşınıyor" kartının altına girmez. */
+.tc-pyq-tahta[data-tasima] .tc-pyq-ipucu[role="status"] { max-width: calc(100% - min(var(--kuyruk-genis), 100vw - var(--b-6)) - var(--b-6)); }

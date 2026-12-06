@@ -81,20 +81,20 @@ export function tezgahKisitlari(m: KokpitModeli, cx: Derleme | null, e: KokpitEm
 }
 
 export interface KisitYazisi { kisa: string; dar: string; uzun: string; uyariCumlesi: string | null }
-// kisa: satırdaki etiket (tezgâh başı en az 280px); dar: daha dar başta (bugünkü saatte gün adı yok, uyarı tek sözcük); uzun: ipucu ve alt satır;
+// kisa: satırdaki etiket (tezgâh başı en az 280px); dar: daha dar başta (yalnız saat, uyarı en çok 6 harflik tek sözcük; gün uzun yazıda); uzun: ipucu ve alt satır;
 // uyariCumlesi: yalnız uyarı cümlesi (taşınacak yerler listesi, yerin saati orada yazılı).
-export function kisitYazisi(k: TezgahKisiti, zaman: (t: number) => string, simdi: number, tz: (id: string) => string, emirNo: (job: string) => string): KisitYazisi {
+export function kisitYazisi(k: TezgahKisiti, zaman: (t: number) => string, tz: (id: string) => string, emirNo: (job: string) => string): KisitYazisi {
   if (k.tur === 'degil') return { kisa: 'bu adımı yapmaz', dar: 'bu adımı yapmaz', uzun: 'Bu adımı yapmaz: rotada bu tezgâh aday değil.', uyariCumlesi: null };
-  const saat = zaman(k.ilkBos!).slice(6), bugun = zaman(k.ilkBos!).slice(0, 5) === zaman(simdi).slice(0, 5);
+  const saat = zaman(k.ilkBos!).slice(6);
   const kaynakAdi = k.uyari?.tur === 'kaynak' ? (k.uyari.takim ? 'özel takım' : 'aparat') : '';
   const ek = k.uyari === null ? (k.enErken ? 'en erken' : '') : k.uyari.tur === 'kaynak' ? `${kaynakAdi} ${k.uyari.tezgah === null ? 'kullanılamaz' : 'başka işte'}` : 'operatör yok';
-  const darEk = k.uyari === null ? (k.enErken ? 'en erken' : '') : k.uyari.tur === 'kaynak' ? kaynakAdi : 'operatör';
+  const darEk = k.uyari === null ? (k.enErken ? 'en erken' : '') : k.uyari.tur === 'kaynak' ? (k.uyari.takim ? 'takım' : 'aparat') : 'kişi';
   const neden = k.uyari === null ? ''
     : k.uyari.tur === 'kaynak' ? ` ${kaynakAdi.charAt(0).toLocaleUpperCase('tr')}${kaynakAdi.slice(1)} ${k.uyari.kaynak} o saatte ${k.uyari.tezgah !== null && k.uyari.job !== null ? `başka işte (${tz(k.uyari.tezgah)}, ${emirNo(k.uyari.job)})` : `kullanılamaz (${k.uyari.kesinti ?? 'kesinti'})`}; plan yeniden çözülünce iş kayabilir.`
       : ' Bu tezgâhı çalıştıran kişi tanımlı değil (Kişiler); plan yeniden çözülünce iş kayabilir.';
   return {
     kisa: `ilk boş ${saat}${ek ? ` · ${ek}` : ''}`,
-    dar: `${bugun ? saat.slice(-5) : saat}${darEk ? ` · ${darEk}` : ''}`,
+    dar: `${saat.slice(-5)}${darEk ? ` · ${darEk}` : ''}`,
     uzun: `İlk boş yer ${saat}${k.enErken ? ' (en erken)' : ''}.${neden}`,
     uyariCumlesi: neden ? neden.trim() : null,
   };

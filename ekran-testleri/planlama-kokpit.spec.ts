@@ -4488,17 +4488,19 @@ test('Kokpit 4236 K3: sürüklerken satırda neden ve ilk boş yer, satır boyu 
     await expect(neden('M3')).toHaveAttribute('data-kisit', 'uyari');
     await expect(satir('M3')).toHaveAttribute('data-kisit', 'uyari');
     await expect(neden('M1').locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar')).toHaveText('bu adımı yapmaz');
-    await expect(neden('M2').locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar')).toHaveText(genis ? 'ilk boş Sal 08:00 · operatör yok' : 'Sal 08:00 · operatör');
+    await expect(neden('M2').locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar')).toHaveText(genis ? 'ilk boş Sal 08:00 · operatör yok' : '08:00 · kişi');
     await expect(neden('M3').locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar')).toHaveText(genis ? 'ilk boş Pzt 16:00 · aparat başka işte' : '16:00 · aparat');
     await expect(neden('M3').locator(genis ? '.tc-pyq-kisit-dar' : '.tc-pyq-kisit-tam')).toBeHidden();
     await expect(neden('M3')).toHaveAttribute('aria-label', 'İlk boş yer Pzt 16:00 (en erken). Aparat ORN-APR-07 o saatte başka işte (F-01, S2); plan yeniden çözülünce iş kayabilir.');
     // Tabloda neden Yük sütununun yerini de alır ve kesilmez; bırakınca Yük geri gelir.
     if (tablolu) {
       await expect(satir('M3').locator('.tc-pyq-h[data-sutun]:not([data-sutun="tezgah"])').first()).toBeHidden();
-      expect(await neden('M3').locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), 'neden kesilmedi').toBe(true);
+      for (const id of ['M2', 'M3']) expect(await neden(id).locator(genis ? '.tc-pyq-kisit-tam' : '.tc-pyq-kisit-dar').evaluate((el) => el.scrollWidth <= el.clientWidth + 1), `${id} nedeni kesilmedi`).toBe(true);
     }
     // Satır boyu ve yeri sürüklemeden önceki gibi (tahta imlecin altında kaymaz).
     expect(await olc()).toBe(once);
+    // Aday olmayan satırın başı saydam değil (okunur kontrast); yalnız şeritteki işler soluk.
+    expect(await satir('M1').evaluate((el) => [getComputedStyle(el).opacity, getComputedStyle(el.querySelector('.tc-pyq-bas')!).opacity].join())).toBe('1,1');
     if (!yazi) await cek(genis ? '6-tablo-genis' : tablolu ? '4-tablo-surukle' : '1-surukle');
     if (yazi) await cek('5-tablo-yazi130');
     // Geçersiz satır: "buraya olmaz" ve neden.
@@ -4512,6 +4514,12 @@ test('Kokpit 4236 K3: sürüklerken satırda neden ve ilk boş yer, satır boyu 
     const r3 = (await satir('M3').boundingBox())!;
     await page.mouse.move(x0 - 40, r3.y + r3.height / 2, { steps: 5 });
     await expect(kokpit.locator('[data-kisit-ipucu="M3"]')).toContainText('F-02: İlk boş yer Pzt 16:00 (en erken). Aparat ORN-APR-07 o saatte başka işte');
+    // Bırakma ipucu "Taşınıyor" kartının altına girmez.
+    const pano = page.locator('.tc-pyq-pano[data-kip="surukle"]');
+    if (await pano.isVisible()) {
+      const ip = (await kokpit.locator('.tc-pyq-ipucu[role="status"]').filter({ has: page.locator('[data-kisit-ipucu]') }).boundingBox())!, pk = (await pano.boundingBox())!;
+      expect(ip.x + ip.width <= pk.x || ip.y + ip.height <= pk.y, 'ipucu kartın altında kalmadı').toBe(true);
+    }
     await tasma();
     await page.keyboard.press('Escape');
     await page.mouse.up();

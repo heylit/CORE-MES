@@ -1028,7 +1028,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const l = tezgahKisitlari(m, cx, emir.get(x.job), x, m.tezgahlar.map((t) => t.id));
     const kod = new Map(m.tezgahlar.map((t) => [t.id, t.kod]));
     const y = new Map<string, TezgahKisiti & KisitYazisi>();
-    for (const [t, k] of l) y.set(t, { ...k, ...kisitYazisi(k, zaman, m.simdi, (id) => kod.get(id) ?? id, (j) => { const e = emir.get(j); return e ? emirKuyrugu(e.no) : j; }) });
+    for (const [t, k] of l) y.set(t, { ...k, ...kisitYazisi(k, zaman, (id) => kod.get(id) ?? id, (j) => { const e = emir.get(j); return e ? emirKuyrugu(e.no) : j; }) });
     return y;
     // Sürükleme sürerken yalnız iş, plan ve göz değişince yeniden hesaplanır.
   }, [goz, tasinan?.id, tasinan?.fis, m, cx, emir, zaman, emirKuyrugu]);

@@ -27,7 +27,7 @@ const derleme = (v: Veri = {}): Derleme => ({
   M: Object.fromEntries(TEZ.map((id) => [id, { id, grup: id.startsWith('F') ? 'FREZE' : 'TORNA' }])),
 }) as unknown as Derleme;
 const zaman = (t: number): string => `${String(7 + Math.floor(t / 24)).padStart(2, '0')}.12 ${['Pzt', 'Sal', 'Çar'][Math.floor(t / 24)] ?? 'Per'} ${String(Math.floor(t % 24)).padStart(2, '0')}:${String(Math.round((t % 1) * 60)).padStart(2, '0')}`;
-const yaz = (k: Parameters<typeof kisitYazisi>[0]) => kisitYazisi(k, zaman, 11 + 1 / 3, (id) => `ORN-${id}`, (j) => `000${j}`);
+const yaz = (k: Parameters<typeof kisitYazisi>[0]) => kisitYazisi(k, zaman, (id) => `ORN-${id}`, (j) => `000${j}`);
 const APARAT = { id: 'k7', kart: 'APR-07', kod: 'ORN-APR-07', istasyon: null, adet: 1, tur: 'aparat' };
 
 describe('4236 K3 kısıt nedenleri', () => {
@@ -77,15 +77,15 @@ describe('4236 K3 kısıt nedenleri', () => {
     expect(k.get('F1')?.tur).toBe('uygun');
     expect(k.get('F4')).toMatchObject({ tur: 'uyari', uyari: { tur: 'operator' } });
     expect(yaz(k.get('F4')!).kisa).toBe('ilk boş Pzt 18:00 · operatör yok');
-    expect(yaz(k.get('F4')!).dar).toBe('18:00 · operatör');
+    expect(yaz(k.get('F4')!).dar).toBe('18:00 · kişi');
     expect(tezgahKisitlari(model(), derleme({ personel, opOran: { F4: 0 } }), emir, tasinan, TEZ).get('F4')?.tur).toBe('uygun');
     expect(tezgahKisitlari(model(), derleme(), emir, tasinan, TEZ).get('F4')?.tur).toBe('uygun');
     expect(tezgahKisitlari(model(), derleme({ personel: [{ id: 'p1', gruplar: ['FREZE'] }] }), emir, tasinan, TEZ).get('F4')?.tur).toBe('uygun');
   });
-  it('fason satırı neden almaz; ertesi günün yerinde gün adı dar yazıda da kalır', () => {
+  it('fason satırı neden almaz; dar yazı yalnız saat, gün adı kısa ve uzun yazıda', () => {
     const k = tezgahKisitlari(model(), null, emir, tasinan, ['@ORN-FASON', 'F2']);
     expect(k.has('@ORN-FASON')).toBe(false);
     const sal = { tur: 'uygun' as const, ilkBos: 32, enErken: false, uyari: null };
-    expect(yaz(sal)).toEqual({ kisa: 'ilk boş Sal 08:00', dar: 'Sal 08:00', uzun: 'İlk boş yer Sal 08:00.', uyariCumlesi: null });
+    expect(yaz(sal)).toEqual({ kisa: 'ilk boş Sal 08:00', dar: '08:00', uzun: 'İlk boş yer Sal 08:00.', uyariCumlesi: null });
   });
 });

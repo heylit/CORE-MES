@@ -449,7 +449,7 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
     const l = tezgahKisitlari(m, cx, e, tasinanIs, m.tezgahlar.map((t) => t.id));
     const uyari = new Map<string, string>();
     for (const [t, k] of l) {
-      const u = k.tur === 'uyari' ? kisitYazisi(k, zaman, m.simdi, (id) => kod.get(id) ?? id, (j) => m.emirler.find((x) => x.id === j)?.no ?? j).uyariCumlesi : null;
+      const u = k.tur === 'uyari' ? kisitYazisi(k, zaman, (id) => kod.get(id) ?? id, (j) => m.emirler.find((x) => x.id === j)?.no ?? j).uyariCumlesi : null;
       if (u) uyari.set(t, u);
     }
     return { uyari, degil: [...l].filter(([, k]) => k.tur === 'degil').map(([t]) => t) };
