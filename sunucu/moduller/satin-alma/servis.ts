@@ -3890,7 +3890,7 @@ async function siparisGrubuKur(db: Db, id: string): Promise<SiparisGrubu> {
   const kisiler = await kisiAdlari(db, [g.olusturanKisiId, ...hareketler.map((h) => h.kisiId)]);
   return {
     id: g.id, no: g.no, firmaId: g.firmaId, tedarikciAdi, paraBirimi: g.paraBirimi as SiparisGrubu['paraBirimi'], projeId: g.projeId, durum: g.durum,
-    logoDurumu: g.logoDurumu, olusturanKisiId: g.olusturanKisiId, olusturanAdi: kisiler.get(g.olusturanKisiId) ?? null, olusturma: g.olusturma,
+    logoDurumu: g.logoDurumu, logoKayitNo: g.logoKayitNo, logoHata: g.logoHata, olusturanKisiId: g.olusturanKisiId, olusturanAdi: kisiler.get(g.olusturanKisiId) ?? null, olusturma: g.olusturma,
     uyeler, hareketler: hareketler.map((h) => ({ ...h, kisiAdi: kisiler.get(h.kisiId) ?? null })),
   };
 }

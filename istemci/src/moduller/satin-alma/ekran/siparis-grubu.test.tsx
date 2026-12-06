@@ -32,7 +32,7 @@ function siparisli(id: string, no: string, siparisId: number, firma: string, ek:
   } as unknown as PurchaseRequest;
 }
 const grupOzeti: SiparisGrubu = {
-  id: '00000000-0000-4000-8000-0000000000g1', no: 'ORN-GR-1', firmaId: 1, tedarikciAdi: 'ORN Tedarikçi A', paraBirimi: 'TRY', projeId: null, durum: 'acik', logoDurumu: null,
+  id: '00000000-0000-4000-8000-0000000000g1', no: 'ORN-GR-1', firmaId: 1, tedarikciAdi: 'ORN Tedarikçi A', paraBirimi: 'TRY', projeId: null, durum: 'acik', logoDurumu: null, logoKayitNo: null, logoHata: null,
   olusturanKisiId: 1, olusturanAdi: 'ORN Kişi', olusturma: '2026-12-05T10:00:00.000+03:00',
   uyeler: [{ siparisId: 21, talepId: 'g1', talepNo: 'ST-g1', no: 'ORN-SP-21', siparisNo: '' }, { siparisId: 22, talepId: 'g2', talepNo: 'ST-g2', no: 'ORN-SP-22', siparisNo: '' }],
   hareketler: [{ id: '00000000-0000-4000-8000-0000000000h1', zaman: '2026-12-05T10:00:00.000+03:00', kisiId: 1, kisiAdi: 'ORN Kişi', metin: 'Siparişler gruplandı: ORN-SP-21, ORN-SP-22' }],
@@ -141,7 +141,7 @@ describe('4217-2: grup kartı ve Ayır', () => {
     expect(within(kart).getByText('ORN-SP-21')).toBeTruthy();
     expect(within(kart).getByText('ORN-SP-22')).toBeTruthy();
     expect(within(kart).getByText(/Siparişler gruplandı/)).toBeTruthy();
-    expect(within(kart).getByText(/Logo'ya tek başına gitmez; grubun Logo fişi sonraki sürümde/)).toBeTruthy();
+    expect(within(kart).getByText(/Logo'ya tek başına gitmez; grup kendi numarasıyla tek fiş olarak gider/)).toBeTruthy();
     fireEvent.click(within(kart).getByRole('button', { name: 'Ayır' }));
     fireEvent.click(screen.getByRole('button', { name: 'Vazgeç' }));
     expect(ayir).not.toHaveBeenCalled();
@@ -152,13 +152,14 @@ describe('4217-2: grup kartı ve Ayır', () => {
   });
 
   it("Logo'ya gönderilmiş grupta Ayır pasif ve nedeni söyler; yazma yetkisi yoksa düğme yok", async () => {
-    vi.spyOn(backend, 'siparisGrubu').mockResolvedValue({ ...grupOzeti, logoDurumu: 'gonderildi' });
+    vi.spyOn(backend, 'siparisGrubu').mockResolvedValue({ ...grupOzeti, logoDurumu: 'gonderildi', logoKayitNo: '9001' });
     ciz(['satin-alma.yaz']);
     satiriAc();
     const kart = await screen.findByRole('region', { name: 'Sipariş grubu ORN-GR-1' });
     const d = within(kart).getByRole('button', { name: 'Ayır' }) as HTMLButtonElement;
     expect(d.disabled).toBe(true);
-    expect(d.title).toContain('Logo iptal akışıyla');
+    expect(d.title).toContain('gönderimi denenmiş grup ayrılamaz');
+    expect(within(kart).getByText("Logo'da")).toBeTruthy();
     cleanup();
     ciz(['satin-alma.oku']);
     satiriAc();

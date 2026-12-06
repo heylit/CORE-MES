@@ -2627,12 +2627,12 @@ export async function siparisleriGruptanCikar(db: Db, grupId: string): Promise<n
 }
 export interface SiparisGrubuSatiri {
   id: string; sayiId: number; no: string; firmaId: number; paraBirimi: string; projeId: number | null; durum: 'acik' | 'iptal';
-  logoDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoKayitNo: string | null; olusturanKisiId: number; olusturma: string;
+  logoDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoKayitNo: string | null; logoHata: string | null; olusturanKisiId: number; olusturma: string;
 }
 export function siparisGrubuOku(db: Db, id: string, kilitle = false): Promise<SiparisGrubuSatiri | null> {
   return db.tek<SiparisGrubuSatiri>(
     `SELECT id, sayi_id AS "sayiId", no, firma_id AS "firmaId", para_birimi AS "paraBirimi", proje_id AS "projeId", durum, logo_gonderim_durumu AS "logoDurumu",
-        logo_kayit_no AS "logoKayitNo", olusturan_kisi_id AS "olusturanKisiId", ${ISO('olusturma')} AS olusturma
+        logo_kayit_no AS "logoKayitNo", logo_hata AS "logoHata", olusturan_kisi_id AS "olusturanKisiId", ${ISO('olusturma')} AS olusturma
        FROM satin_alma_siparis_grubu WHERE id = $1${kilitle ? ' FOR UPDATE' : ''}`,
     [id],
   );
