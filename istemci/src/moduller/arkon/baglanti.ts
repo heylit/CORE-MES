@@ -2,7 +2,7 @@
 // adresine gider, bu katman onları TMI'nin /api/arkon uçlarına çevirir. Oturum TMI'nindir (çerez); Arkon'a ayrı giriş yoktur.
 import type {
   AnomaliCevabi, AnomaliIstatistikCevabi, AnomaliOlaylariCevabi, EksikIslerCevabi, EksikIslerimCevabi, OperatorOzetiCevabi, ArkonBenCevabi, ArkonKisi, ArkonKisilerCevabi, ArkonMalzemelerCevabi, BelgeCevabi, BelgeYazCevabi, BelgelerCevabi,
-  CalismaDevralRedAyrintisi, EksikDosyaCevabi, IletilerCevabi, IslerimCevabi, KayitEkleCevabi, KayitlarCevabi, MakineAyrimlariCevabi, MakineDoluRedAyrintisi, MerkezBelgelerCevabi, MerkezEkleCevabi, MerkezKontrolCevabi,
+  CalismaDevralRedAyrintisi, EksikDosyaCevabi, HazirVeriBulCevabi, IletilerCevabi, IslerimCevabi, KayitEkleCevabi, KayitlarCevabi, MakineAyrimlariCevabi, MakineDoluRedAyrintisi, MerkezBelgelerCevabi, MerkezEkleCevabi, MerkezKontrolCevabi,
   RefakatKartlariCevabi, YansimaYenidenCevabi,
 } from '#paylasilan/sozlesme/arkon.ts';
 import type { CagriEkiplerimCevabi } from '#paylasilan/sozlesme/bildirim.ts';
@@ -194,6 +194,10 @@ export async function cevir(istemci: Istemci, g: IstekGirdisi, cikis?: () => voi
   if (ilk === 'blob' && ikinci === 'missing') {
     const ozetler = govdeyiOku(g.govde);
     return tamam((await istemci.post<EksikDosyaCevabi>('/arkon/dosyalar/eksikler', { ozetler })).eksikler);
+  }
+  if (ilk === 'hazir-veri' && ikinci === 'bul' && g.yontem === 'POST') {
+    const govde = govdeyiOku(g.govde) as { anahtarlar?: unknown } | null;
+    return tamam(await istemci.post<HazirVeriBulCevabi>('/arkon/hazir-veri/bul', { anahtarlar: govde?.anahtarlar ?? [] }));
   }
   if (ilk === 'blob' && ikinci !== undefined && g.yontem === 'PUT') {
     // Gövde Arkon çerçevesinin Uint8Array'idir (başka pencere): instanceof değil isView sınanır.
