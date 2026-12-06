@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import type { KmKontrolAsamasi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Simge, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
 import { DosyaHatasi, dosyaYukle, ikiliOku, kaydet } from '../../../../ortak/veri/dosya-aktarimi.ts';
 import { ONCELIK_ADI, asamaAdi } from '../../studyo/kontrol-plani.ts';
@@ -161,7 +161,23 @@ const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
   { anahtar: 'dokum', baslik: 'Döküm no', kirilmaz: true, kartta: true, hucre: (m) => m.dokumNo ?? YOK },
   { anahtar: 'sertifika', baslik: 'Sertifika no', kirilmaz: true, kartta: true, hucre: (m) => m.sertifikaNo ?? YOK },
   { anahtar: 'miktar', baslik: 'Sarf', hizala: 'sag', kirilmaz: true, kartta: true, hucre: sarfMetni },
+  { anahtar: 'belge', baslik: 'Sertifika dosyası', kartta: true, kartTamSatir: true, hucre: (m) => <SertifikaDosyalari m={m} /> },
 ];
+// 4206 D2b-2c: dosya Stok'un parti belge ucundan yeni sekmede iner (yayındaki revizyon). Stok okuma izni olmayana sunucu adları
+// göndermez; yalnız sayı yazılır.
+function SertifikaDosyalari({ m }: { m: MalzemeSatiri }) {
+  if (m.belgeSayisi === 0) return YOK;
+  if (m.belgeler === undefined) return <span title="Dosyayı stok okuma izni olan açar">{`${String(m.belgeSayisi)} belge`}</span>;
+  return (
+    <span className="km-ppap-belgeler">
+      {m.belgeler.map((b) => (
+        <a key={b.belgeId} href={`/api/stok/partiler/${String(m.partiId)}/belgeler/${String(b.belgeId)}`} target="_blank" rel="noopener" className="tc-km-baglanti">
+          <Simge ad="file" /><span>{b.revKodu === null ? b.ad : `${b.ad} (Rev ${b.revKodu})`}</span>
+        </a>
+      ))}
+    </span>
+  );
+}
 
 // Öğe 10 (4206 D2b-2a): kaynak öğe 9'da pakete giren numunelerin emirleridir; ayrı seçim yok.
 function MalzemeIcerigi({ i }: { i: IcerikOf<'malzeme'> }) {
@@ -170,7 +186,7 @@ function MalzemeIcerigi({ i }: { i: IcerikOf<'malzeme'> }) {
     <>
       <p className="km-ppap-not">Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. {String(i.numuneSayisi)} numune, {String(i.emirSayisi)} emir.</p>
       <div className="km-ppap-malzeme">
-        <Tablo<MalzemeSatiri> etiket="Malzeme partileri" sutunlar={MALZEME_SUTUNLARI} satirlar={i.satirlar} satirAnahtari={(m) => `${m.emirNo ?? ''}|${m.lotNo ?? ''}|${m.malzemeKodu ?? ''}`}
+        <Tablo<MalzemeSatiri> etiket="Malzeme partileri" sutunlar={MALZEME_SUTUNLARI} satirlar={i.satirlar} satirAnahtari={(m) => `${m.emirNo ?? ''}|${String(m.partiId)}`}
           bosMesaj="Numunelerin emirlerine malzeme sarfı yok." />
       </div>
       {i.partisizSarf > 0 && <p className="km-ppap-not">Partisi olmayan sarf: {String(i.partisizSarf)} satır (listede yok).</p>}

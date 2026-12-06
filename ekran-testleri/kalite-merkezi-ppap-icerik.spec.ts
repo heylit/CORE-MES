@@ -78,8 +78,9 @@ const ICERIK: Record<number, unknown> = {
   ], aletsiz: [2], balonSayisi: 5, baglama: { durum: 'tamam', ozet: 'ORN- 2 bağlama aparatı tanımlı' } },
   // 4206 D2b-2a: 10 malzeme partileri (öğe 9 numunelerinin emirleri); uzun malzeme adı dar ekranda taşma denetimi.
   10: { tur: 'malzeme', numuneSayisi: 3, emirSayisi: 2, partisizSarf: 1, satirlar: [
-    { emirNo: 'UE-000041', malzemeKodu: 'ORN-HM-0012', malzemeAdi: 'ORN- 42CrMo4 soğuk çekme yuvarlak çubuk Ø45', lotNo: 'LT-000107', tedarikciPartiNo: null, dokumNo: 'ORN-D-7781', sertifikaNo: 'ORN-3.1-5520', miktar: '3.000', birim: 'kg' },
-    { emirNo: 'UE-000042', malzemeKodu: 'ORN-HM-0012', malzemeAdi: 'ORN- 42CrMo4 soğuk çekme yuvarlak çubuk Ø45', lotNo: 'LT-000108', tedarikciPartiNo: 'ORN-T-B', dokumNo: null, sertifikaNo: null, miktar: '2.000', birim: 'kg' },
+    { emirNo: 'UE-000041', malzemeKodu: 'ORN-HM-0012', malzemeAdi: 'ORN- 42CrMo4 soğuk çekme yuvarlak çubuk Ø45', lotNo: 'LT-000107', tedarikciPartiNo: null, dokumNo: 'ORN-D-7781', sertifikaNo: 'ORN-3.1-5520', miktar: '3.000', birim: 'kg',
+      partiId: 107, belgeSayisi: 2, belgeler: [{ belgeId: 51, ad: 'ORN- Malzeme sertifikası EN 10204 3.1 döküm ORN-D-7781.pdf', revKodu: 'B' }, { belgeId: 52, ad: 'ORN- Kimyasal analiz.pdf', revKodu: null }] },
+    { emirNo: 'UE-000042', malzemeKodu: 'ORN-HM-0012', malzemeAdi: 'ORN- 42CrMo4 soğuk çekme yuvarlak çubuk Ø45', lotNo: 'LT-000108', tedarikciPartiNo: 'ORN-T-B', dokumNo: null, sertifikaNo: null, miktar: '2.000', birim: 'kg', partiId: 108, belgeSayisi: 0, belgeler: [] },
   ] },
   // 4206 D2c: ek öğesi 3'te iki kanıt dosyası (biri uzun adlı: dar ekranda taşma denetimi).
   3: { tur: 'ek', kapali: false, ekler: [
@@ -273,6 +274,18 @@ test('PPAP 5, 6, 10, 16: rota adımları, PFMEA zincirleri, malzeme partileri ve
   }
   await expect(page.getByText('Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. 3 numune, 2 emir.')).toBeVisible();
   await expect(page.getByText('Partisi olmayan sarf: 1 satır (listede yok).')).toBeVisible();
+  // 4206 D2b-2c: sertifika dosyası Stok'un parti belge ucundan yeni sekmede; uzun ad hücresinden taşmaz.
+  const sertifika = malzeme.getByRole('link', { name: 'ORN- Malzeme sertifikası EN 10204 3.1 döküm ORN-D-7781.pdf (Rev B)' });
+  await expect(sertifika).toBeVisible();
+  await expect(sertifika).toHaveAttribute('href', '/api/stok/partiler/107/belgeler/51');
+  await expect(sertifika).toHaveAttribute('target', '_blank');
+  await expect(malzeme.getByRole('link', { name: 'ORN- Kimyasal analiz.pdf' })).toHaveAttribute('href', '/api/stok/partiler/107/belgeler/52');
+  // Uzun ad satır kırar: bağlantıdan sayfa gövdesine kadar hiçbir kutu yatay kaymaz (tablo kabı dahil).
+  expect(await sertifika.evaluate((a) => {
+    const tasan: string[] = [];
+    for (let e = a.parentElement; e !== null && e !== document.body; e = e.parentElement) if (e.scrollWidth > e.clientWidth + 1) tasan.push(`${e.tagName}.${e.className}`);
+    return tasan;
+  }), 'sertifika bağlantısı kabını kaydırmaz').toEqual([]);
   expect((await tasmaOlc(page)).belge, 'yatay taşma (malzeme)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-malzeme.png'), fullPage: true });
   await sec('Kontrol aparatları');
@@ -290,6 +303,22 @@ test('PPAP 5, 6, 10, 16: rota adımları, PFMEA zincirleri, malzeme partileri ve
   await page.screenshot({ path: bilgi.outputPath('ppap-aparat.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
+});
+
+// 4206 D2b-2c: stok okuma izni olmayana sunucu belge adı göndermez; ekranda yalnız sayı, bağlantı yok.
+test('PPAP 10 sertifika dosyası: stok okuyamayan yalnız belge sayısını görür', async ({ page, ac }) => {
+  await sahte(page);
+  const on = ICERIK[10] as { satirlar: Record<string, unknown>[] };
+  await page.route(/\/api\/kalite-merkezi\/ppap\/7\/ogeler\/10\/icerik$/, (r) => r.fulfill({ json: { icerik: { ...on, satirlar: on.satirlar.map(({ belgeler: _b, ...x }) => x) } } }));
+  await ac('/kalite-merkezi/ppap');
+  await page.getByText('PPAP-7').first().click();
+  if (await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
+  await page.getByRole('navigation', { name: 'PPAP öğeleri' }).getByText('Malzeme ve performans test kayıtları', { exact: true }).click();
+  const malzeme = page.getByRole('table', { name: 'Malzeme partileri' });
+  await expect(malzeme.getByText('2 belge', { exact: true })).toBeVisible();
+  await expect(malzeme.getByText('2 belge', { exact: true })).toHaveAttribute('title', 'Dosyayı stok okuma izni olan açar');
+  await expect(malzeme.getByRole('link')).toHaveCount(0);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
 });
 
 // 4206 D2b: 360 %130'da kalibrasyon rozeti metni kutusundan taşmaz, vade tarihi tek satırda kalır.
