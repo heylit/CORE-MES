@@ -1,8 +1,8 @@
-import { parcaninSonPpapDosyasi } from '../moduller/kalite-merkezi/disari.ts';
+import { msaOzeti, parcaninKontrolPlaniSurumleri, parcaninSonPpapDosyasi } from '../moduller/kalite-merkezi/disari.ts';
 import * as logo from '../moduller/logo/disari.ts';
 import { firmaOzeti } from '../moduller/musteri-tedarikci/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
-import { parcaDosyasi as prosesParcaDosyasi, parcaninPfmeaYayinlari } from '../moduller/proses/disari.ts';
+import { onRotaOzeti, parcaDosyasi as prosesParcaDosyasi, parcaninPfmeaYayinlari } from '../moduller/proses/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Bag } from './bag.ts';
@@ -34,6 +34,18 @@ export function projelerBaglari(): Bag[] {
       const y = (await parcaninPfmeaYayinlari(db, no))[0];
       return y === undefined ? null : { revizyon: String(y.revizyon), tarih: y.yayin.slice(0, 10) };
     }),
+    // 4205 D5b: kontrol planı satırının kanıtı parçanın son kontrol planı yayınıdır (en büyük revizyon önce gelir).
+    bag('kalite kontrol planı yayını -> projeler APQP kanıtı', projeler.apqpKontrolPlaniCozucusuKaydet, async (db: Db, no: number) => {
+      const y = (await parcaninKontrolPlaniSurumleri(db, no)).surumler[0];
+      return y === undefined ? null : { revizyon: String(y.revizyon), tarih: y.yayin.slice(0, 10) };
+    }),
+    // MSA satırının kanıtı parçanın etkin MSA çalışma sayısı ve son güncelleme günüdür (MSA'nın revizyonu yoktur; metin sayıyı taşır).
+    bag('kalite MSA özeti -> projeler APQP kanıtı', projeler.apqpMsaCozucusuKaydet, async (db: Db, no: number) => {
+      const m = await msaOzeti(db, no);
+      return m === null ? null : { revizyon: `${String(m.calisma)} çalışma`, tarih: m.son.slice(0, 10) };
+    }),
+    // Proses akışı satırının ön rota (EBOM) kanıtı: parçanın en son ön rotası, sürüm ve durumuyla.
+    bag('proses ön rota özeti -> projeler APQP kanıtı', projeler.apqpOnRotaCozucusuKaydet, onRotaOzeti),
     // 3975-2: APQP sekmesi parçanın Kalite PPAP dosyasını gösterir.
     bag('kalite PPAP dosyası -> projeler APQP parçası', projeler.apqpPpapCozucusuKaydet, parcaninSonPpapDosyasi),
     bag('proje açıldı -> ortak dosyalar proje klasörü', projeler.projeAcildiDinle, (db: Db, o: { projeId: number; kisiId: number }) => projeEsitle(db, o.kisiId, o.projeId)),
