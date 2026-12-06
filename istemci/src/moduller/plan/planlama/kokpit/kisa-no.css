@@ -1,0 +1,5 @@
+/* 4233 D1: kısaltılmış emir no. Önce ön ek, sonra ara parçalar daralır; ayırt eden ilk ve son parça daralmaz. */
+.tc-kno { display: inline-flex; max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; vertical-align: bottom; }
+.tc-kno > span { flex: none; }
+.tc-kno > [data-kno="bas"] { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tc-kno > [data-kno="orta"] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Simge } from '../../../../ortak/arayuz/index.ts';
-import { emirKuyrugu } from '../ortak/emir-no.ts';
+import { useEmirKisa } from '../ortak/emir-no.ts';
+import { KisaNo } from './KisaNo.tsx';
+import { kisaGecikme } from './gecikme-kuyrugu.ts';
 import { BASLIK_ADI, GELEN_SIMGESI, gelenSirasi, type Degisiklik, type Gelenler } from './degisiklikler.ts';
 import type { CanliYer } from './Tahta.tsx';
 import type { Derleme } from '../motor/kurallar.ts';
@@ -34,6 +36,7 @@ export interface ListeOzellikleri {
 }
 
 export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan = null, sorunBildir = null, emirNotu = null, gelen = null, eskiYer = null, sira = 'plan' }: ListeOzellikleri) {
+  const emirKuyrugu = useEmirKisa();
   const isaret = (job: string) => ({ 'data-yanan': yanan?.has(job) ? '' : undefined, 'data-sonuk': yanan && !yanan.has(job) ? '' : undefined });
   const [acik, setAcik] = useState<ReadonlySet<string>>(new Set());
   const [cumle, setCumle] = useState<string | null>(null);
@@ -74,8 +77,8 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
         {simge(l)}
         <span className="tc-pyq-kart">
           <span className="tc-pyq-kart-ust">
-            <b>{e.no}</b>
-            <span className="tc-pyq-kart-sag"><FarkRozeti f={farkOlustur(e)} />{(() => { const i = ilerleme(e, m.isler); return i ? <Halka i={i} kucuk /> : null; })()}</span>
+            <b title={e.no}><KisaNo no={e.no} /></b>
+            <span className="tc-pyq-kart-sag"><FarkRozeti f={farkOlustur(e)} kisa />{(() => { const i = ilerleme(e, m.isler); return i ? <Halka i={i} kucuk /> : null; })()}</span>
           </span>
           <span className="tc-pyq-kart-alt">
             <span title={e.urun}>{e.urun}</span>
@@ -102,7 +105,7 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
           type="button" data-d={e?.durum ?? 'iyi'} aria-current={secIs === x.id} {...isaret(x.job)} data-gelen={l.length > 0 ? '' : undefined}
           onClick={() => { sec(x.job, x.id); setCumle(l.length > 0 ? x.id : null); }}
         >
-          {simge(l)}<b>{emirKuyrugu(e?.no ?? x.job)}</b><span>{e ? `${e.urun} · ` : ''}{x.ad}{x.pay && <i data-liste-pay={x.id}>{` · ${payYazisi(x) ?? ''}`}</i>}</span><small>{zaman(x.S).slice(6)}{payIlerlemeYazisi(x) === null ? '' : ` · sayılan ${payIlerlemeYazisi(x) ?? ''}`}{e && e.durum !== 'iyi' ? ` · ${durumYazisi(e)}` : ''}{bag ? ` · ${bag}` : ''}{kayma(x) && <em data-kayma="">{kayma(x)}</em>}</small>
+          {simge(l)}<b>{emirKuyrugu(e?.no ?? x.job)}</b><span>{e ? `${e.urun} · ` : ''}{x.ad}{x.pay && <i data-liste-pay={x.id}>{` · ${payYazisi(x) ?? ''}`}</i>}</span><small>{zaman(x.S).slice(6)}{payIlerlemeYazisi(x) === null ? '' : ` · sayılan ${payIlerlemeYazisi(x) ?? ''}`}{e && e.durum !== 'iyi' ? ` · ${e.gecikme !== null && e.gecikme > 0.01 ? kisaGecikme(e.gecikme) : durumYazisi(e)}` : ''}{bag ? ` · ${bag}` : ''}{kayma(x) && <em data-kayma="">{kayma(x)}</em>}</small>
         </button>
         {cumleSatiri(x.id, l)}
       </li>

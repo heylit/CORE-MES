@@ -10,8 +10,28 @@ import { testPlani } from './teslim-vt.ts';
 // CI'daki sıra denetimi (4237 ek, 06.12 kullanıcı kartı a): çekme isteğinde değişen yerin testleri tohumlu rastgele sırayla
 // koşar. Yerel `--vt` hızlı kipte bu tekrarı atlar; denetim burada, birleşmeden önce olur. Plan teslimdekiyle aynı fonksiyondur
 // (teslim-vt.ts testPlani), komşu modül eklenmez: komşunun testi CI'da etki grafiğiyle zaten düz sırada koşar.
-export function ciSiraAdimlari(dosyalar: readonly string[], varMi: (yol: string) => boolean, tohum: number, bul: (desen: string) => string[]): KarisikAdim[] {
-  return testPlani(dosyalar, varMi).map((a) => karisikAdim(a, tohum, bul)).filter((a): a is KarisikAdim => a !== null);
+// 4243-4: yalnız istemci (ve ekran testi) değişen farkta modülün sunucu testleri koşmaz. Sunucu testi dosya başına ayrı süreçte
+// koşar; istemcisi değişen plan modülü 207 sunucu dosyasını iki kez sırayla koşturup işi 30 dk sınırına düşürüyordu (#3031).
+// Sıra denetimi bir yoklamadır: koşu başına en çok SIRA_DOSYA_SINIRI Node dosyası, tohumun karıştırdığı sıranın başından;
+// iki koşu iki tohumla farklı dosyalar seçer. Düz sıradaki tam etki kümesi sunucu-test işinde koşar.
+export const SIRA_DOSYA_SINIRI = 80;
+
+export const yalnizIstemciMi = (dosyalar: readonly string[]): boolean =>
+  dosyalar.length > 0 && dosyalar.every((f) => f.startsWith('istemci/') || f.startsWith('ekran-testleri/'));
+
+export function ciSiraAdimlari(dosyalar: readonly string[], varMi: (yol: string) => boolean, tohum: number, bul: (desen: string) => string[], sinir = SIRA_DOSYA_SINIRI): KarisikAdim[] {
+  let kalan = sinir;
+  const adimlar: KarisikAdim[] = [];
+  for (const a of testPlani(dosyalar, varMi, yalnizIstemciMi(dosyalar))) {
+    const k = karisikAdim(a, tohum, bul);
+    if (k === null) continue;
+    if (!a.argv.includes('--test')) { adimlar.push(k); continue; }
+    if (kalan <= 0) continue;
+    const secilen = k.cagrilar.slice(0, kalan);
+    kalan -= secilen.length;
+    adimlar.push(secilen.length < k.cagrilar.length ? { ad: `${k.ad} · ${String(k.cagrilar.length)} dosyadan ${String(secilen.length)}`, cagrilar: secilen } : k);
+  }
+  return adimlar;
 }
 
 const dogrudanKosuyor = process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url);

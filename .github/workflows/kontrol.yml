@@ -464,11 +464,16 @@ jobs:
   # Sıra bağımlılığı denetimi (4237 ek, 06.12 kullanıcı kartı a): çekme isteğinde değişen yerin testleri iki kez tohumlu
   # rastgele sırayla, her koşu temiz test veritabanıyla (araclar/ci-sira.ts). Yerel `--vt` hızlı kipte bu tekrarı atlar.
   # Ana dalda koşmaz: daraltılacak fark yoktur; düz sıradaki tam küme ana dal koşusundadır.
+  # İki tohumlu koşu ayrı makinede, aynı anda (4243-4): sırayla ikisi büyük trende 30 dk sınırını aşıyordu (#3031).
   sira:
     needs: kapsam
     if: (github.event_name == 'pull_request' || github.event_name == 'merge_group') && (needs.kapsam.outputs.sunucu == 'true' || needs.kapsam.outputs.istemci == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        kosu: [1, 2]
     services:
       postgres:
         image: postgres:18
@@ -517,15 +522,13 @@ jobs:
         run: |
           degisenler=$(git diff --name-only --no-renames HEAD^1 HEAD)
           printf '%s\n' "$degisenler" > "$RUNNER_TEMP/degisenler.txt"
-          for kosu in 1 2; do
-            psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
-              -c "DROP DATABASE IF EXISTS $TMIV2_PG_TEST_DATABASE WITH (FORCE)" -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
-            psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
-              -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
-            tohum=$(( (RANDOM << 15) | RANDOM ))
-            echo "Koşu $kosu, tohum $tohum"
-            TMIV2_TESLIM_SIRA_TOHUMU=$tohum node araclar/ci-sira.ts < "$RUNNER_TEMP/degisenler.txt"
-          done
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
+            -c "DROP DATABASE IF EXISTS $TMIV2_PG_TEST_DATABASE WITH (FORCE)" -c "CREATE DATABASE $TMIV2_PG_TEST_DATABASE"
+          psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d "$TMIV2_PG_TEST_DATABASE" \
+            -v goc_parola="$TMIV2_PG_GOC_PASSWORD" -v uygulama_parola="$TMIV2_PG_PASSWORD" -f araclar/vt/kurulum.sql
+          tohum=$(( (RANDOM << 15) | RANDOM ))
+          echo "Koşu ${{ matrix.kosu }}, tohum $tohum"
+          TMIV2_TESLIM_SIRA_TOHUMU=$tohum node araclar/ci-sira.ts < "$RUNNER_TEMP/degisenler.txt"
 
   # Ekran ve davranış testleri (ekran-testleri/): öncelikli modüllerin sayfaları 360, 768 ve 1280 genişlikte, örnek veriyle.
   # Tarayıcı ağdan indirilmez: çalıştırıcı imajında kurulu Google Chrome kullanılır.
@@ -626,7 +629,7 @@ jobs:
   # denensin diye sunucu testlerinden bir parça (çekirdek ve en riskli üç modül) koşar. Bütün sunucu testleri koşmaz: süre
   # Linux işlerinin toplamını aşar. Atlanan ya da yapılacak diye bırakılan test kırmızıdır, çünkü Windows'a özgü yol sessizce
   # atlanırsa iş yine yeşil görünür. PostgreSQL çalıştırıcı imajında kuruludur, hizmeti kapalı gelir; ağdan bir şey indirilmez.
-  # Tek makinede sunucu testleri 20-31 dk sürüyordu; dosyalar en çok dört makineye bölünür (3018 a). Bölme plandan gelir
+  # Tek makinede sunucu testleri 20-31 dk sürüyordu; dosyalar en çok altı makineye bölünür (3018 a, 4243). Bölme plandan gelir
   # (araclar/ci-plan.ts, Windows'ta ölçülen süreyle): her dosya tek parçaya düşer, birleşimi `windows-butunluk` denetler.
   windows:
     needs: kapsam
@@ -755,7 +758,7 @@ jobs:
           path: sure-windows-${{ matrix.parca }}.json
           if-no-files-found: ignore
           retention-days: 3
-      # Liste yalnız testler yeşil bittiyse yüklenir: `windows-butunluk` dört listeyi de bulursa dört parça da yeşildir.
+      # Liste yalnız testler yeşil bittiyse yüklenir: `windows-butunluk` bütün listeleri bulursa bütün parçalar yeşildir.
       - name: Parçanın koştuğu dosya listesi
         uses: actions/upload-artifact@v4
         with:
@@ -885,7 +888,7 @@ jobs:
             and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
 
   # Windows dahil bütün işleri yeşil biten ana dal commit'i etiketlenir (2964). Dört Windows parçasının yeşili matris sonucuna
-  # bırakılmaz: `windows-butunluk` dört parçanın da yeşil bitince yüklediği listeyi arar ve birleşimini tam kümeyle karşılaştırır: canlı ve güncelleme paketi yalnız etiketli
+  # bırakılmaz: `windows-butunluk` bütün parçalar yeşil bitince yüklediği listeyi arar ve birleşimini tam kümeyle karşılaştırır: canlı ve güncelleme paketi yalnız etiketli
   # commit'ten çıkar. Etiket commit başına ayrıdır ve hiç taşınmaz, zorla gönderme gerekmez; var olan etiket yeniden yazılmaz.
   # İptal edilen ya da kırmızı koşuda iş atlanır, etiket konmaz. Son yeşil (belgeler/ci/kapsam.md):
   # git fetch --tags && git describe --tags --abbrev=0 --first-parent --match 'windows-yesil/*' origin/main

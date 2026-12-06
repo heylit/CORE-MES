@@ -257,3 +257,6 @@
 /* 4181 b: Proses > Kontrol planı sayfası (parça seçimi üstte, plan altta). */
 .km-st-pkp { display: flex; flex-direction: column; gap: var(--b-4); min-inline-size: 0; }
 .km-st-pkp-secim { max-inline-size: calc(var(--b-6) * 12); }
+/* 4207 dilim 6a: matris düzenlemesinde Kaydet kapalıyken neden düğmelerin solunda görünür. */
+.km-st-matris-hata { flex: 1 1 calc(var(--b-6) * 6); margin: 0; color: var(--stop); font-size: var(--yazi-s); font-weight: 700; }
+.km-st-matris-hata:empty { display: none; }
