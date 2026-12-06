@@ -95,6 +95,8 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   const ortak = {
     id: k.id, zaman: k.zaman, emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
     kaynak: kaynakTuru(k.kaynak),
+    // 4248 G5: Giren/Nereden/Çıkan/Nereye adım düzeyinde sonraki dilimde dolar.
+    giren: null, nereden: null, cikan: null, nereye: null,
   };
   if (k.ret !== null) {
     const { islem, asama } = retIslemi(k.ret);

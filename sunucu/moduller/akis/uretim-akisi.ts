@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
-import type { UretimAkisiCevabi, UretimAkisiSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { UretimAkisiCevabi, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_KAYNAK_SINIRI, URETIM_AKISI_SAYFA_BOYU } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonAdlari, makineler } from '../istasyonlar/disari.ts';
@@ -56,4 +56,9 @@ export async function uretimAkisi(db: Db, sorgu: UretimAkisiSorgusu, sinir = URE
     sayfaBoyu: { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU },
   });
   return { ...liste, asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir };
+}
+
+// 4248 G5 iskelet: yer listesi D3'te stok ve rota yerlerinden dolar; şimdilik boştur.
+export function uretimAkisiYerleri(_db: Db, _sorgu: UretimAkisiYerleriSorgusu): Promise<UretimAkisiYerleriCevabi> {
+  return Promise.resolve({ yerler: [] });
 }

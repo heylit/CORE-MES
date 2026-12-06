@@ -149,6 +149,15 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.equal((await istek('planlama_proje', 'GET', '/akis/uretim-akisi')).durum, 200);
   });
 
+  test('UA-G5-1: yer listesi ucu listeyle aynı yetkide; yön ve adım şemadan geçer', async () => {
+    assert.equal((await istek('operator', 'GET', '/akis/uretim-akisi/yerler?isEmriId=1&yon=nereden')).durum, 403);
+    const c = await istek<{ yerler: unknown[] }>('planlama_proje', 'GET', '/akis/uretim-akisi/yerler?isEmriId=1&yon=nereye');
+    assert.equal(c.durum, 200);
+    assert.ok(Array.isArray(c.govde.yerler));
+    assert.equal((await istek('planlama_proje', 'GET', '/akis/uretim-akisi/yerler?isEmriId=1&yon=yukari')).durum, 400);
+    assert.equal((await istek('planlama_proje', 'GET', '/akis/uretim-akisi/yerler?isEmriId=0&yon=nereden')).durum, 400);
+  });
+
   test('UA-2: başlat, sayım, kalite onayı ve bitiş satır olur; çalışma satırı başlangıç, bitiş ve süre taşır', async () => {
     const { id } = await tekAdimliEmir();
     assert.equal((await terminal(id, 'baslat')).durum, 200);
