@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { SinifRozeti } from './SinifRozeti.tsx';
+import { SiddetUyarisi, SinifRozeti } from './SinifRozeti.tsx';
 import { Dugme, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { KontrolPlaniIzgarasi } from './KontrolPlaniIzgarasi.tsx';
 import { excelTaslagi, kontrolPlaniAlimi, kontrolPlaniExcelVer } from './kontrol-plani-excel.ts';
@@ -12,7 +12,7 @@ import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
   ASAMALAR, ONCELIK_ADI, asamaAdi, balonGirdileri, balonlarDegisti, kontrolGovdesi, kontrolPlaniKur, hataOzeti, kontrolTaslagiDegisti, kontrolTaslagiHatali, kontrolTaslagiKur,
-  pfmeaPlaniKur, pfmeaSirasi, tepkiSirasi, planOpNo,
+  pfmeaPlaniKur, pfmeaSirasi, tepkiSirasi, planOpNo, balonSiddetleri, siddetUyarisi,
   type KontrolSatiri, type KontrolTaslagi, type PfmeaOnceligi, type PlanSatiri,
 } from './kontrol-plani.ts';
 import { useBalonPlaniYaz, useKontrolPlaniniYayinla, useKontrolTablosunuYaz, useParcaPfmeasi } from './veri.ts';
@@ -120,6 +120,7 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
   };
 
   const pfmeaVar = pfmea !== null;
+  const siddetler = balonSiddetleri(pfmea);
   const toleransi = (s: PlanSatiri): string => (s.urun ? s.urun.tolerans : s.proses?.spesifikasyon ?? '');
   const olusturani = (s: PlanSatiri): string | null => (s.urun ? s.urun.olusturan : opMetni(rota, s.proses?.opNo ?? s.zincir?.opNo ?? null));
   const sutunlar: Sutun<PlanSatiri>[] = [
@@ -135,7 +136,15 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
       anahtar: 'makine', baslik: 'Makine', kartta: true, csv: (s: PlanSatiri) => { const o = planOpNo(s, pfmea); return o === null ? '' : makineler.get(o) ?? ''; },
       hucre: (s: PlanSatiri) => { const o = planOpNo(s, pfmea); return (o === null ? undefined : makineler.get(o)) ?? '—'; },
     }] : []),
-    { anahtar: 'sinif', baslik: 'Sınıf', kartta: true, hucre: (s) => (s.urun ? sinifRozeti(s.urun) : '—'), csv: (s) => s.urun?.sinif ?? '' },
+    {
+      anahtar: 'sinif', baslik: 'Sınıf', kartta: true, csv: (s) => s.urun?.sinif ?? '',
+      hucre: (s) => {
+        if (!s.urun) return '—';
+        const siddet = siddetler.get(s.urun.no);
+        const uyari = siddetUyarisi(s.urun.sinif, siddet);
+        return <>{sinifRozeti(s.urun)}{uyari === null || siddet === undefined ? null : <> <SiddetUyarisi siddet={siddet} uyari={uyari} /></>}</>;
+      },
+    },
     ...(pfmeaVar ? [{
       anahtar: 'pfmea', baslik: 'Kontrol yöntemi (PFMEA)', kartta: true, kartTamSatir: true, csv: (s: PlanSatiri) => s.pfmeaYontemi ?? '',
       hucre: (s: PlanSatiri) => <span className="km-st-kp-uzun km-st-kp-genis">{s.pfmeaYontemi ?? '—'}</span>,

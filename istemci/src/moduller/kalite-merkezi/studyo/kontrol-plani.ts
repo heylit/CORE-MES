@@ -308,3 +308,24 @@ export function siklikOnerileri(t: KontrolTaslagi, siniflar: ReadonlyMap<number,
   }
   return sonuc;
 }
+
+// 4250 / 4207-7c: sınıf ile PFMEA şiddeti tutarlılığı. Balona bağlı zincirlerin en yüksek şiddetine bakılır; şiddet yoksa uyarı yok.
+// KAYNAKSIZ TASLAK (6b kararı gibi): eşikler bir rehberden alınmadı; kullanıcının Excel kritiklik rehberi gelince değişir. Uyarı kaydı durdurmaz.
+export const SIDDET_ESIKLERI = { emniyet: 9, onemli: 5 } as const;
+export function balonSiddetleri(pfmea: KmPfmeaKaynagi | null): Map<number, number> {
+  const sonuc = new Map<number, number>();
+  for (const z of pfmea?.zincirler ?? []) {
+    if (z.balonNo === null || z.siddet === null) continue;
+    sonuc.set(z.balonNo, Math.max(sonuc.get(z.balonNo) ?? 0, z.siddet));
+  }
+  return sonuc;
+}
+export function siddetUyarisi(sinif: string | null, siddet: number | undefined): string | null {
+  if (siddet === undefined) return null;
+  const s = `PFMEA şiddeti ${String(siddet)}`;
+  const emniyet = sinif === 'CC' || sinif === 'KK';
+  if (siddet >= SIDDET_ESIKLERI.emniyet && !emniyet) return `${s}: CC ya da KK beklenir`;
+  if (emniyet && siddet < SIDDET_ESIKLERI.emniyet) return `${s}: ${sinif ?? ''} için 9-10 beklenir`;
+  if (sinif === 'SC' && siddet < SIDDET_ESIKLERI.onemli) return `${s}: SC için 5-8 beklenir`;
+  return null;
+}

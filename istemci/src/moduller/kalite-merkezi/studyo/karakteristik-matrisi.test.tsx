@@ -121,6 +121,33 @@ describe('Karakteristik matrisi (3848-1)', () => {
     expect(s.yazmalar.filter((y) => y.yol.endsWith('/karakteristikler'))).toHaveLength(0);
   });
 
+  it('4207-7c sınıf PFMEA şiddetiyle uyuşmazsa uyarı: okumada sınıfın yanında; düzenlemede şiddet sütunu taslak sınıfla anında değişir', async () => {
+    const z = (zincirNo: number, balonNo: number, siddet: number) => ({
+      zincirNo, opNo: 10, balonNo, hataTuru: 'ORN- hata', etki: null, siddet, neden: null, onleme: null, tespit: null, oncelik: null,
+    });
+    const s = secenek(resim());
+    // Balon 1 CC ama en yüksek şiddet 7; balon 2 sınıfsız ve şiddet 9; balon 3 şiddet yok.
+    s.studyo = { ...s.studyo, pfmea: { 7: { bagli: true, pfmea: { surum: 1, yayinliRevizyon: 1, zincirler: [z(1, 1, 7), z(2, 1, 5), z(3, 2, 9)] } } } };
+    kmAc('resimler?parca=7', MUHENDIS, {}, s);
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Hepsi (3)' }));
+    // Okumada sınıfın yanında kısa rozet; tam metin başlıkta.
+    expect(await within(p).findByTitle('PFMEA şiddeti 7: CC için 9-10 beklenir')).toBeTruthy();
+    expect(within(p).getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').textContent).toMatch(/^Şiddet 9/);
+    expect(within(p).queryByTitle(/PFMEA şiddeti 5/)).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
+    expect(within(p).getByRole('columnheader', { name: 'PFMEA şiddeti' })).toBeTruthy();
+    const uyarilar = () => within(p).queryAllByText(/^PFMEA şiddeti \d+:/).map((e) => e.textContent);
+    expect(uyarilar()).toEqual(['PFMEA şiddeti 7: CC için 9-10 beklenir', 'PFMEA şiddeti 9: CC ya da KK beklenir']);
+    hucreYaz(p, 'Balon 2 Sınıf', 'KK');
+    await waitFor(() => { expect(uyarilar()).toEqual(['PFMEA şiddeti 7: CC için 9-10 beklenir']); });
+    hucreYaz(p, 'Balon 1 Sınıf', 'SC');
+    await waitFor(() => { expect(uyarilar()).toEqual([]); });
+    // Uyarı kaydı durdurmaz: değişiklik varken Kaydet açık.
+    hucreYaz(p, 'Balon 1 Sınıf', 'IC');
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('grup ataması yoksa kontrol bilinmez notu çıkar; eski revizyonda düzenleme yok', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ eski: true, gruplar: [] })));
     const p = await ac();

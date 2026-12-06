@@ -267,6 +267,21 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(within(p).getAllByText(/Proses satırı yok$/).length).toBeGreaterThan(0);
   });
 
+  it('4207-7c sınıf PFMEA şiddetiyle uyuşmazsa sınıf hücresinde uyarı; tutarlı balonda uyarı yok', async () => {
+    const z = { opNo: 10, etki: null, neden: null, onleme: null, tespit: null, oncelik: null } as const;
+    const s = secenek(resim());
+    // Balon 1 CC ve şiddet 6 (uyarı); balon 2 sınıfsız ve şiddet 4 (uyarı yok).
+    s.studyo = { ...s.studyo, pfmea: { 7: { bagli: true, pfmea: { surum: 1, yayinliRevizyon: 2, zincirler: [
+      { ...z, zincirNo: 1, balonNo: 1, hataTuru: 'ORN- çap büyük', siddet: 6 },
+      { ...z, zincirNo: 2, balonNo: 2, hataTuru: 'ORN- boy kısa', siddet: 4 },
+    ] } } } };
+    kmAc('resimler?parca=7', MUAYENECI, {}, s);
+    const p = await ac();
+    expect((await within(p).findAllByTitle('PFMEA şiddeti 6: CC için 9-10 beklenir')).length).toBeGreaterThan(0);
+    expect(within(p).getAllByTitle('PFMEA şiddeti 6: CC için 9-10 beklenir')[0]?.textContent).toMatch(/^Şiddet 6/);
+    expect(within(p).queryByTitle(/PFMEA şiddeti 4/)).toBeNull();
+  });
+
   it('3970 a: proses satırı eklenir, zincir seçilince ad dolar; gövde bütün listeyi taşır', async () => {
     const r = resim({ prosesKarakteristikleri: [] });
     const s = secenek(r);

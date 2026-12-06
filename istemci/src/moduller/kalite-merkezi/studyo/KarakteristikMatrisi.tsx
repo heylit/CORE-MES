@@ -8,8 +8,9 @@ import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
   karakteristikGovdesi, karakteristikHatalari, matrisKur, SINIF_BASLIKLARI, SINIF_LISTESI, matrisSuz, sorunlu, taslakDegisti, taslakKur, type KarakteristikTaslagi, type MatrisHucresi, type MatrisSatiri, type MatrisSuzgeci,
 } from './matris.ts';
-import { SinifRozeti } from './SinifRozeti.tsx';
-import { useKarakteristikleriYaz } from './veri.ts';
+import { SiddetUyarisi, SinifRozeti } from './SinifRozeti.tsx';
+import { balonSiddetleri, siddetUyarisi } from './kontrol-plani.ts';
+import { useKarakteristikleriYaz, useParcaPfmeasi } from './veri.ts';
 
 // Karakteristik matrisi (3848-1, APQP alt aracı): hangi operasyon hangi ölçüyü oluşturur, hangisi kontrol eder. Kontrol eden operasyon
 // grup atamasından okunur (grup panelinde değişir); sınıf (CC/SC) ve oluşturan operasyon burada, kalite onayı olan yazar. Geniş ekranda
@@ -33,6 +34,8 @@ function sinifRozeti(s: MatrisSatiri) {
   if (s.sinif !== null) return <SinifRozeti sinif={s.sinif} />;
   return s.kritik ? <Rozet ton="hata">Kritik</Rozet> : '—';
 }
+// 4207-7c: sınıf PFMEA şiddetiyle uyuşmazsa uyarı (kaydı durdurmaz); düzenlemede şiddet sütunu taslaktaki sınıfla anında değişir.
+const siddetRozeti = (siddet: number | undefined, uyari: string | null) => (uyari === null || siddet === undefined ? null : <SiddetUyarisi siddet={siddet} uyari={uyari} />);
 
 export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota, duzenler }: {
   acik: boolean; kapat: () => void; gomulu?: boolean; resim: KmResim; rota: readonly RotaOperasyonu[]; duzenler: boolean;
@@ -40,6 +43,8 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
   const { bildir } = useBildirim();
   const yaz = useKarakteristikleriYaz();
   const matris = useMemo(() => matrisKur(resim, rota), [resim, rota]);
+  const pfmea = useParcaPfmeasi(resim.malzemeNo).data?.pfmea ?? null;
+  const siddetler = useMemo(() => balonSiddetleri(pfmea), [pfmea]);
   const [suzgec, suzgecYaz] = useState<MatrisSuzgeci>(() => (matris.eksikSayisi > 0 ? 'eksik' : matris.ozelSayisi > 0 ? 'ozel' : 'hepsi'));
   // Yazdır yalnız matrisi basar: gövdeye açık zeminli düz tablo konur, öteki her şey baskıda gizlenir.
   useEffect(() => {
@@ -71,7 +76,10 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
   const sutunlar: Sutun<MatrisSatiri>[] = [
     { anahtar: 'no', baslik: 'Karakteristik', sabit: 'sol', hucre: (s) => `${String(s.no)} · ${s.nominal}${s.tolerans ? ` ${s.tolerans}` : ''}`, kartTamSatir: true },
     { anahtar: 'durum', baslik: 'Durum', hucre: durumRozetleri, csv: durumMetni },
-    { anahtar: 'sinif', baslik: 'Sınıf', kartta: true, hucre: sinifRozeti, csv: (s) => s.sinif ?? (s.kritik ? 'Kritik' : '') },
+    {
+      anahtar: 'sinif', baslik: 'Sınıf', kartta: true, csv: (s) => s.sinif ?? (s.kritik ? 'Kritik' : ''),
+      hucre: (s) => { const n = siddetler.get(s.no); const u = siddetUyarisi(s.sinif, n); return <>{sinifRozeti(s)}{u === null ? null : <> {siddetRozeti(n, u)}</>}</>; },
+    },
     ...opSutunlari,
   ];
   // 4207 dilim 6a: sınıf ve oluşturan op hücre içinde yazılır (ortak hücre düzeni; Enter, Tab, Esc dilim 4 ile aynı).
@@ -116,6 +124,12 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
     kartta: x.anahtar === 'no' ? undefined : true, kartTamSatir: x.anahtar === 'no' ? undefined : true,
     hucre: (t) => duzen.hucre(t, x, { hata: x.anahtar === 'no' ? undefined : hatalar.get(t.no)?.[x.anahtar as 'sinif' | 'olusturan'], degisti: degisenler.get(String(t.no))?.has(x.anahtar) ?? false }),
   }));
+  if (siddetler.size > 0) {
+    taslakSutunlari.splice(2, 0, {
+      anahtar: 'siddet', baslik: 'PFMEA şiddeti', csv: false, kartta: true, kartTamSatir: true,
+      hucre: (t) => { const s = siddetler.get(t.no); const u = siddetUyarisi(t.sinif, s); return s === undefined ? '—' : u === null ? String(s) : <>{String(s)} <Rozet ton="uyari">{u}</Rozet></>; },
+    });
+  }
 
   const degisen = taslak !== null && taslakDegisti(resim, taslak);
   const alt = taslak !== null
