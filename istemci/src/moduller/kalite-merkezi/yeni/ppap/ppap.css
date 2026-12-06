@@ -44,6 +44,7 @@
 .km-ppap-ad { flex: 1 1 calc(var(--b-6) * 3); min-width: 0; overflow-wrap: break-word; hyphens: auto; }
 .km-ppap-ayrinti-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .km-ppap-ayrinti-bas h3 { margin: 0; font-size: var(--yazi-l); }
+.km-ppap-alt-baslik { margin: var(--b-3) 0 var(--b-1); font-size: var(--yazi-m); }
 .km-ppap-kunye { display: grid; gap: var(--b-1); margin: 0; }
 .km-ppap-kunye > div { display: grid; grid-template-columns: minmax(0, 8em) minmax(0, 1fr); gap: var(--b-2); }
 .km-ppap-kunye dt { color: var(--muted); }
@@ -53,3 +54,9 @@
 .km-ppap-form { display: grid; gap: var(--b-2); }
 .km-ppap-icerik { min-width: 0; }
 .km-ppap-grr-taban { color: var(--muted); font-size: var(--yazi-xs); }
+/* 4206 D1b: seçimin kaydet şeridi ve yeni yayın uyarısı. */
+.km-ppap-secim { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.km-ppap-uyari {
+  margin: 0; padding: var(--b-2) var(--b-3); border-radius: var(--yari-2); border: var(--cizgi-ince) solid var(--hazard); background: var(--panel2);
+  font-size: var(--yazi-s);
+}

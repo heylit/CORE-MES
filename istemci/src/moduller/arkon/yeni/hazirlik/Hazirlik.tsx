@@ -43,7 +43,7 @@ import { KuralSekmesi } from './KuralSekmesi.tsx';
 import { asilacakEksikler, depoDoldurma,
   IS_TURLERI, isKurallari, SIKLIKLAR, TMI_KILIT, VARSAYILAN_AYARLAR, isTuru, numunePlani, numunePlaniYaz,
   olcumYontemi, onayBekliyor, onayGerekir, onayReddedildi, onayli, kmBagsizUyarisiGerekir, paketDenetimi, planYokUyarisiGerekir, tmiIsEmri, yeniKimlik,
-  beklemeEki, planDisiEki, geriCekilebilir, takipSuzgeciOku, topluGeriCekilebilir, type TakipSuzgeci,
+  beklemeEki, planDisiEki, geriCekilebilir, HAZIR_ANAHTAR_PARCASI, isleyiciDamgala, ortakKaydiKullanilir, takipSuzgeciOku, topluGeriCekilebilir, type TakipSuzgeci,
 } from './kurallar.ts';
 import { HazirlikListesi } from '../operator/HazirlikListesi.tsx';
 import { EkHazirlikMaddeleri } from './EkHazirlikMaddeleri.tsx';
@@ -102,20 +102,34 @@ const oturum = {
 const tonBildirimi = (ton: Ton): BildirimTonu => (ton === 'stop' ? 'hata' : ton === 'run' ? 'tamam' : 'bilgi');
 // 3B model ve PDF sayfası yayında bir kez işlenir, sonuç pakete konur (eski hazirlik.ts yayını; PDF 731): terminal geometri çekirdeğini
 // yüklemez, sayfayı yeniden okumaz. Anahtar terminalin aradığıyla aynıdır (model.ts, pdf-hazir.ts). Okunamayan dosya atlanır.
+// 4214 ortak çizim: aynı dosya ve ayarın kaydı başka bir paketin yayınında hazırlandıysa sunucudan alınır, yeniden işlenmez.
 async function hazirVeri(depo: ArkonDeposu, n: Pkg): Promise<Record<string, unknown>> {
   const [m, k, pd] = await Promise.all([
     import('../../../../ortak/cizim/model.ts'), import('../../../../ortak/cizim/kurallar.ts'), import('../../../../ortak/cizim/pdf-hazir.ts'),
   ]);
   const cfg = k.ayarDuzelt(n.readCfg), imza = k.ayarImzasi(cfg, k.MODEL_ANAHTARLARI), hazir: Record<string, unknown> = {};
-  for (const f of await depo.coz(n.files.filter((x) => x.kind === 'pdf'))) {
-    // Görüntüleyici paketi ilk sayfadan açar.
-    if (baytiVar(f.bytes)) Object.assign(hazir, await pd.pdfHazirla(f.bytes, 1, cfg));
+  const pdfler = (await depo.coz(n.files.filter((x) => x.kind === 'pdf'))).filter((f) => baytiVar(f.bytes));
+  const modeller = (await depo.coz(n.files.filter((x) => x.kind === 'model'))).filter((f) => baytiVar(f.bytes));
+  // Görüntüleyici paketi ilk sayfadan açar.
+  const pdfAnahtari = async (f: PkgFile) => pd.pdfKaydiAnahtari(await m.dosyaOzeti(f.bytes as Uint8Array), 1, cfg);
+  const modelAnahtari = async (f: PkgFile) => (await m.dosyaOzeti(f.bytes as Uint8Array)) + imza;
+  const anahtarlar = [...await Promise.all(pdfler.map(pdfAnahtari)), ...await Promise.all(modeller.map(modelAnahtari))];
+  // Uç tek çağrıda en çok HAZIR_ANAHTAR_PARCASI anahtar alır; fazlası parça parça sorulur (yoksa 400 alır, hepsi işlenirdi).
+  const ortak: Record<string, unknown> = {};
+  for (let i = 0; i < anahtarlar.length; i += HAZIR_ANAHTAR_PARCASI) {
+    Object.assign(ortak, await depo.Server.hazirVeriBul(anahtarlar.slice(i, i + HAZIR_ANAHTAR_PARCASI)).catch(() => ({})));
   }
-  for (const f of await depo.coz(n.files.filter((x) => x.kind === 'model'))) {
-    if (!baytiVar(f.bytes)) continue;
+  for (const f of pdfler) {
+    const a = await pdfAnahtari(f);
+    if (ortakKaydiKullanilir(ortak[a], false)) hazir[a] = ortak[a];
+    else for (const [ka, kayit] of Object.entries(await pd.pdfHazirla(f.bytes as Uint8Array, 1, cfg))) hazir[ka] = isleyiciDamgala(kayit);
+  }
+  for (const f of modeller) {
+    const ana = n.primary === f.name, a = await modelAnahtari(f);
+    if (ortakKaydiKullanilir(ortak[a], ana)) { hazir[a] = ortak[a]; continue; }
     try {
-      const ana = n.primary === f.name, rec = await m.modelIsle(depo, f.bytes, f.name, () => undefined, { need: ana ? 'draw' : '3d', cfg });
-      hazir[(await m.dosyaOzeti(f.bytes)) + imza] = { kind: rec.kind, fa: rec.fa, V: rec.V, ...(ana && rec.D ? { D: rec.D } : {}) };
+      const rec = await m.modelIsle(depo, f.bytes as Uint8Array, f.name, () => undefined, { need: ana ? 'draw' : '3d', cfg });
+      hazir[a] = isleyiciDamgala({ kind: rec.kind, fa: rec.fa, V: rec.V, ...(ana && rec.D ? { D: rec.D } : {}) });
     } catch (e) { console.warn(e); }
   }
   return hazir;

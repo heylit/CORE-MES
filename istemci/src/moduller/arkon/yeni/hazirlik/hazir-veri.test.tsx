@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { arkonAc, sunucuKur, YONETICI, type Istek } from '../test-ortak.tsx';
 import type { Pkg } from './tipler.ts';
+import { HAZIR_ISLEYICI_SURUMU as iv } from './kurallar.ts';
 
 // Kart #731 A2: Hazırlık yayında PDF sayfasının okumasını pakete koyar; terminal sayfayı yeniden okumaz. Okuma ortak çizimdedir
 // (pdf-hazir.test.ts); burada yalnız yayının onu çağırıp sonucu pakete koyduğu sınanır. Paket uydurmadır, bayt sentetiktir.
@@ -30,7 +31,7 @@ describe('Hazırlık yayını PDF hazır verisi (731 A2)', () => {
     fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
     await waitFor(() => { expect(paketYazimi(istekler).some((p) => p.status === 'published')).toBe(true); }, { timeout: 10000 });
     const yayin = paketYazimi(istekler).find((p) => p.status === 'published')!;
-    expect(yayin.derived).toEqual({ 'pdf:sahte#1': { w: 4, h: 2, png: {} } });
+    expect(yayin.derived).toEqual({ 'pdf:sahte#1': { w: 4, h: 2, png: {}, iv } });
     expect(pdf.hazirla).toHaveBeenCalledWith(new Uint8Array(BAYT), 1, yayin.readCfg);
   }, 40000);
 });

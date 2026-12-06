@@ -10,3 +10,5 @@
 .sa-sg small { overflow-wrap: anywhere; }
 .sa-sg-logo { flex: 1 1 100%; }
 .sa-sg-hata { display: flex; align-items: flex-start; gap: var(--b-1); }
+.sa-sg-belge-dugmeleri { display: inline-flex; flex-wrap: wrap; gap: var(--b-2); }
+.sa-sg-belge { white-space: pre-wrap; overflow-wrap: anywhere; font-family: inherit; margin: 0; }

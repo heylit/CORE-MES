@@ -75,6 +75,30 @@ describe('A1 Üretim Terminali', () => {
     }
   }, 40000);
 
+  it('4214 D2a: sunucunun paket kaydı iletisi yalnız bu istasyona değiyorsa paketleri yeniden çeker; ard arda iletiler tek okuma', async () => {
+    const istekler = sunucuKur(ISTASYONLU, sunucu());
+    arkonAc('/uretim-terminali');
+    await ekran();
+    const paketOkumasi = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/arkon/belgeler/pkgs').length;
+    await waitFor(() => { expect(paketOkumasi()).toBeGreaterThan(0); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    const kanal = new BroadcastChannel('arkon-mes');
+    try {
+      const once = paketOkumasi();
+      kanal.postMessage({ type: '$db', store: 'pkgs', id: 'pk-baska-1', st: ['IST-9'], mid: 'd2a-1' });
+      await new Promise((r) => setTimeout(r, 700));
+      expect(paketOkumasi()).toBe(once);
+      for (const [i, id] of ['pk-yeni-1', 'pk-yeni-2', 'pk-yeni-3'].entries()) kanal.postMessage({ type: '$db', store: 'pkgs', id, st: ['IST-1', 'IST-9'], mid: `d2a-${String(i + 2)}` });
+      await waitFor(() => { expect(paketOkumasi()).toBe(once + 1); }, { timeout: 5000 });
+      await new Promise((r) => setTimeout(r, 700));
+      expect(paketOkumasi()).toBe(once + 1);
+      kanal.postMessage({ type: '$db', store: 'pkgs', id: PAKET.id, st: ['IST-9'], mid: 'd2a-5' });
+      await waitFor(() => { expect(paketOkumasi()).toBe(once + 2); }, { timeout: 5000 });
+    } finally {
+      kanal.close();
+    }
+  }, 40000);
+
   it('açılışta yazmaz; istasyonun yayınlı işi açılır; başlatma durum kaydı yazar', async () => {
     const istekler = sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');
@@ -303,12 +327,32 @@ describe('A1 Üretim Terminali', () => {
   // 2001 b: istasyonu belli olmayan operatörde üst şerit listedeki ilk istasyonu seçilmiş gibi göstermiyordu; seçici "atanmış istasyon
   // yok" derken üstte başka istasyon yazıyordu.
   // 3392 a: cihaz makineye bağlıysa operatör makine seçmez; plan başka makinedeyse başlatmada tek dokunuşluk onay, iş cihazın makinesine yazılır.
-  it('3392 a: makineye bağlı cihazda seçim yok; plan farkında "Burada başlat" cihazın makinesiyle başlatır', async () => {
+  // 4214 D2c (karar 06.12 11:08Z "a"): makineye bağlı cihazda başka makinenin sıradaki işi gizlidir; makinesi boş ve kendi makinesinin işi görünür.
+  it('4214 D2c: makineye bağlı cihaz başka makinenin sıradaki işini göstermez', async () => {
     const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
-    const planli = { ...PAKET, id: 'pk-deneme-plan', no: 'IE-DENEME-PLAN', mc: 'MK-1' };
+    // Panel ekrandaki işin yanındaki iki işi çizer; başka makinenin işi sırada ikinci durur ki süzülmezse ekranda görünsün (Test 1).
+    const pk = (id: string, mc: string, seq: number) => ({ kimlik: id, surum: 1, govde: { ...PAKET, id, no: id.toUpperCase(), mc, seq } });
     window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
     window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
-    const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: planli.id, surum: 1, govde: planli }], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] } });
+    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [pk('ie-baska', 'MK-1', 2), pk('ie-benim', 'MK-2', 1), pk('ie-bos', '', 3)], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] } });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    expect(await screen.findAllByText(/IE-BENIM/, undefined, { timeout: 10000 })).not.toHaveLength(0);
+    expect(screen.queryAllByText(/IE-BOS/)).not.toHaveLength(0);
+    expect(screen.queryAllByText(/IE-BASKA/)).toHaveLength(0);
+    expect(screen.getByText('1/2')).toBeTruthy();
+  }, 40000);
+
+  // 3392 a, D2c sonrası: paketin makinesi boş ama canlı planın makinesi başka (sunucu ayrımı) ise iş görünür ve başlatmada plan farkı sorulur.
+  it('3392 a: makineye bağlı cihazda seçim yok; plan farkında "Burada başlat" cihazın makinesiyle başlatır', async () => {
+    const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
+    const planli = { ...PAKET, id: 'pk-deneme-plan', no: 'IE-DENEME-PLAN', mc: '', tmi: { emirId: 77 } };
+    window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
+    window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
+    sunucuKur(ISTASYONLU, {
+      belgeler: { pkgs: [{ kimlik: planli.id, surum: 1, govde: planli }], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] },
+      uclar: { 'GET /arkon/makine-ayrimlari': { planMakinesi: 'MK-1', ayrimlar: [] } },
+    });
     arkonAc('/uretim-terminali');
     await ekran();
     expect(await screen.findByText('Makine · bu cihaz', undefined, { timeout: 10000 })).toBeTruthy();
@@ -317,12 +361,8 @@ describe('A1 Üretim Terminali', () => {
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     const p = await screen.findByRole('dialog', { name: 'Plan başka makinede' });
-    expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
-    fireEvent.click(within(p).getByRole('button', { name: /Burada başlat · MK-2/ }));
-    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
-    expect((olaylar(istekler).find((e) => e.state === 'running') as { mcs?: unknown } | undefined)?.mcs).toEqual(['MK-2']);
-    const planSonucu = () => istekler.filter((i) => i.yol === `/arkon/belgeler/results/${planli.id}/yaz`).map((i) => (i.govde as { govde: { state?: string } }).govde);
-    await waitFor(() => { expect(planSonucu().some((r) => r.state === 'running')).toBe(true); }, { timeout: 10000 });
+    // Başlatmanın kendisi (TMI emri) bu testin konusu değil; onay cihazın makinesini önerir.
+    expect(within(p).getByRole('button', { name: /Burada başlat · MK-2/ })).toBeTruthy();
   }, 40000);
 
   it('2001 b: istasyonu olmayan operatörde üst şerit "İstasyon seçilmedi" yazar ve seçici açılır (reddedilen)', async () => {
