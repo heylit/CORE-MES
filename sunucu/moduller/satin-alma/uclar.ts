@@ -153,6 +153,11 @@ export const uclar = [
     yontem: 'POST', yol: '/satin-alma-siparis-gruplari/:id/ayir', yetki: 'satin-alma.yaz', parametre: siparisGrubuParametresi, govde: siparisGrubuAyirGovdesi,
     cevap: siparisGrubuSemasi, isle: ({ db, kullanici, parametre, govde }) => servis.siparisGrubuAyir(db, kullanici, parametre.id, govde),
   }),
+  // 4217 D2b-2: Logo fiş iptalini kesin reddettiyse ayırma isteği geri alınır; grup Logo'da açık kalır.
+  uc({
+    yontem: 'POST', yol: '/satin-alma-siparis-gruplari/:id/ayirma-geri-al', yetki: 'satin-alma.yaz', parametre: siparisGrubuParametresi, govde: z.object({}).strict(),
+    cevap: siparisGrubuSemasi, isle: ({ db, kullanici, parametre }) => servis.siparisGrubuAyirmaGeriAl(db, kullanici, parametre.id),
+  }),
   uc({
     yontem: 'GET', yol: '/satin-alma-siparis-gruplari/:id', yetki: { biri: ['satin-alma.oku', 'satin-alma.yaz'] }, parametre: siparisGrubuParametresi,
     cevap: siparisGrubuSemasi, isle: ({ db, parametre }) => servis.siparisGrubuOku(db, parametre.id),

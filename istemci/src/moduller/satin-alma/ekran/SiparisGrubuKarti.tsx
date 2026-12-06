@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Dugme, LOGO_DURUM_ADI, LOGO_DURUM_TONU, OnayPenceresi, Rozet, Simge } from '../../../ortak/arayuz/index.ts';
-import { GRUP_LOGO_DURDU_NOTU, GRUP_LOGO_NOTU, grupAyirmaNedeni } from '../merkez/siparis-grubu.ts';
+import { GRUP_LOGO_DURDU_NOTU, GRUP_LOGO_NOTU, grupAyirmaNedeni, logodaMi } from '../merkez/siparis-grubu.ts';
 import { backend } from '../merkez/store.ts';
 import { toast } from '../merkez/ui.ts';
 import './siparis-grubu.css';
@@ -18,6 +18,10 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
   const neden = grupAyirmaNedeni(g);
   // 4217 D2b: grubun Logo durumu öteki belgelerin ortak Logo rozetiyle (sırada, Logo'da, durdu).
   const logo = g.logoDurumu === null ? null : ({ bekliyor: 'sirada', gonderildi: 'logoda', hata: 'durdu' } as const)[g.logoDurumu];
+  // 4217 D2b-2: Logo'daki grup iki aşamada ayrılır; istek sonrası grup "Ayrılıyor" görünür, iptal sonucu gelince ayrılır.
+  const logoda = logodaMi(g);
+  const ayriliyor = g.durum === 'acik' && g.logoIptalDurumu === 'bekliyor';
+  const iptalHatasi = g.durum === 'acik' && g.logoIptalDurumu === 'hata';
   const ayir = () => {
     sunuluyorYaz(true);
     void backend.siparisGrubuAyir(g.id).then((tamam) => {
@@ -25,7 +29,16 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
       onayYaz(false);
       if (!tamam) return;
       void istemci.invalidateQueries({ queryKey: anahtar });
-      toast(`${g.no} grubu ayrıldı; siparişler tek başına sürer.`);
+      toast(logoda ? `${g.no} grubunun Logo fişi iptal ediliyor; iptal tamamlanınca siparişler tek başına sürer.` : `${g.no} grubu ayrıldı; siparişler tek başına sürer.`);
+    });
+  };
+  const geriAl = () => {
+    sunuluyorYaz(true);
+    void backend.siparisGrubuAyirmaGeriAl(g.id).then((tamam) => {
+      sunuluyorYaz(false);
+      if (!tamam) return;
+      void istemci.invalidateQueries({ queryKey: anahtar });
+      toast(`${g.no} grubunun ayrılması geri alındı; grup Logo'da açık kalır.`);
     });
   };
   return (
@@ -35,6 +48,8 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
         <b>{g.no}</b>
         <Rozet ton={g.durum === 'acik' ? 'bilgi' : 'pasif'}>{g.durum === 'acik' ? 'Grup' : 'Ayrıldı'}</Rozet>
         {logo && <Rozet ton={LOGO_DURUM_TONU[logo]} {...(g.logoKayitNo ? { title: `Logo kayıt ${g.logoKayitNo}` } : {})}>{LOGO_DURUM_ADI[logo]}</Rozet>}
+        {ayriliyor && <Rozet ton="uyari">Ayrılıyor</Rozet>}
+        {iptalHatasi && <Rozet ton="hata">İptal reddedildi</Rozet>}
         {g.logoKayitNo && <small className="sa-sg-no">Logo kayıt {g.logoKayitNo}</small>}
         <small>{[g.tedarikciAdi, g.paraBirimi].filter(Boolean).join(' · ')}</small>
       </span>
@@ -43,15 +58,19 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
       </ul>
       {g.durum === 'acik' && <small className="sa-sg-not sa-sg-logo">{GRUP_LOGO_NOTU}</small>}
       {g.logoDurumu === 'hata' && g.logoHata && <small className="sa-sg-not sa-sg-logo sa-sg-hata" role="status"><Simge ad="alert" /> Logo: {g.logoHata} {GRUP_LOGO_DURDU_NOTU}</small>}
+      {iptalHatasi && g.logoIptalHata && <small className="sa-sg-not sa-sg-logo sa-sg-hata" role="status"><Simge ad="alert" /> Logo fiş iptali: {g.logoIptalHata}</small>}
       <ul className="sa-sg-gecmis" aria-label="Grup geçmişi">
         {g.hareketler.map((h) => <li key={h.id}><small>{h.metin}{h.kisiAdi ? ` (${h.kisiAdi})` : ''}</small></li>)}
       </ul>
       {yazar && (
         <>
           {neden !== null && <small id={`sa-sg-neden-${g.id}`} className="sa-sg-not">{neden}</small>}
-          <Dugme simge="rotate" disabled={neden !== null} {...(neden !== null ? { title: neden, 'aria-describedby': `sa-sg-neden-${g.id}` } : {})} onClick={() => { onayYaz(true); }}>Ayır</Dugme>
+          <Dugme simge="rotate" disabled={neden !== null} {...(neden !== null ? { title: neden, 'aria-describedby': `sa-sg-neden-${g.id}` } : {})} onClick={() => { onayYaz(true); }}>{iptalHatasi ? 'Yeniden ayır' : 'Ayır'}</Dugme>
+          {iptalHatasi && <Dugme simge="back" disabled={sunuluyor} onClick={geriAl}>Ayırmayı geri al</Dugme>}
           <OnayPenceresi acik={onayAcik} baslik={`${g.no} grubu ayrılsın mı`} onayMetni="Ayır" tehlikeli yukleniyor={sunuluyor} onayla={ayir} vazgec={() => { onayYaz(false); }}>
-            <p>Siparişler ({g.uyeler.map((u) => u.no ?? u.siparisNo).join(', ')}) gruptan çıkar ve tek başına sürer; {g.no} iptal edilir.</p>
+            {logoda
+              ? <p>Logo'daki {g.no} fişi iptal edilir; iptal tamamlanınca siparişler ({g.uyeler.map((u) => u.no ?? u.siparisNo).join(', ')}) gruptan çıkar ve Logo'ya tek başına gider.</p>
+              : <p>Siparişler ({g.uyeler.map((u) => u.no ?? u.siparisNo).join(', ')}) gruptan çıkar ve tek başına sürer; {g.no} iptal edilir.</p>}
           </OnayPenceresi>
         </>
       )}

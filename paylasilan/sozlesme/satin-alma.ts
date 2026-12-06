@@ -276,6 +276,9 @@ export const siparisGrubuSemasi = z.object({
   logoDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(),
   logoKayitNo: z.string().nullable(),
   logoHata: z.string().nullable(),
+  // 4217 D2b-2: Logo'daki grubun ayrılması (fiş iptali) sürüyor ('bekliyor') ya da Logo reddetti ('hata'); tamamlanınca grup 'iptal'.
+  logoIptalDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(),
+  logoIptalHata: z.string().nullable(),
   olusturanKisiId: kisiKimligi,
   olusturanAdi: z.string().nullable(),
   olusturma: zamanSemasi,
@@ -1212,6 +1215,7 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/iptali-geri-al': { govde: z.input<typeof iptaliGeriAlGovdesi>; cevap: IptaliGeriAlCevabi };
   'POST /satin-alma-siparis-gruplari': { govde: z.input<typeof siparisGrubuBirlestirGovdesi>; cevap: SiparisGrubu };
   'POST /satin-alma-siparis-gruplari/:id/ayir': { govde: z.input<typeof siparisGrubuAyirGovdesi>; cevap: SiparisGrubu };
+  'POST /satin-alma-siparis-gruplari/:id/ayirma-geri-al': { govde: Record<string, never>; cevap: SiparisGrubu };
   'GET /satin-alma-siparis-gruplari/:id': { cevap: SiparisGrubu };
   'POST /satin-alma-talepleri/birlestir': { govde: z.input<typeof talepBirlestirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/ayir': { govde: z.input<typeof talepAyirGovdesi>; cevap: Talep };

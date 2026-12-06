@@ -6,7 +6,7 @@ import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import type { IsBekliyor, IsTanimi } from '#cekirdek/zamanlayici.ts';
 import { logoyaGuncellemeGidecekMalzemeler, logoyaPasifGidecekMalzemeler, malzemeLogoGuncellemeSonucu, malzemeLogoPasifSonucu } from '../malzemeler/disari.ts';
 import {
-  karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisGruplari, siparisGrubuLogoSonucu, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaIptalGidecekSiparisler,
+  karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisGruplari, logoyaIptalGidecekSiparisGruplari, siparisGrubuLogoIptalSonucu, siparisGrubuLogoSonucu, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaIptalGidecekSiparisler,
   logoyaBekletmeGidecekSiparisler, logoyaKapatmaGidecekSiparisler, siparisLogoBekletmeSonucu, siparisLogoGuncellemeSonucu, siparisLogoIptalSonucu, siparisLogoKapatmaSonucu, siparisLogoSonucu, talepLogoSonucu,
   talepLogoyaGonderilmeyecek,
 } from '../satin-alma/disari.ts';
@@ -236,6 +236,8 @@ export const isler = [
     karsilamaSonucu: karsilamaLogoSonucu,
     grupGidecekler: logoyaGidecekSiparisGruplari,
     grupSonucu: siparisGrubuLogoSonucu,
+    grupIptalGidecekler: logoyaIptalGidecekSiparisGruplari,
+    grupIptalSonucu: siparisGrubuLogoIptalSonucu,
   }),
   satisIsi({
     teklifGidecekler: logoyaGidecekSatisTeklifleri,
