@@ -13,18 +13,83 @@ export const ufukYazisi = (zaman: (t: number) => string, ufukSonu: number): stri
 export const ufkaSigmaz = (e: Pick<KokpitEmri, 'ufukEksik'>): boolean => (e.ufukEksik ?? 0) > 0;
 export const ufkaSigmayanSayisi = (emirler: readonly Pick<KokpitEmri, 'ufukEksik'>[]): number => emirler.filter(ufkaSigmaz).length;
 
-// T5: çubuk yazısı sığarsa içinde; sığmazsa sağdaki boş yer yetiyorsa dışında; o da yoksa yalnız emir kodu içeride (kod sığarsa); yoksa yazısız.
-// Yazı kesilmez (üç nokta yok); tam metin her durumda ipucunda ve ekran okuyucu adındadır.
-export type EtiketYeri = 'ic' | 'dis' | 'kod' | 'yok';
+// T5 (4233 D1): çubuk yazısı yalnız çubuğun görünen içindedir; dışarı yazılmaz (dış yazı kutuyu boş bırakıyor, panel kenarında kesiliyor,
+// termin çizgisine biniyordu). Dört durum: ic (tam yazı), kod (yalnız kod), bas (kodun başı, kesik), yok (kutu kodun üç harfine de dar).
+// Tam metin her durumda ipucunda ve ekran okuyucu adındadır.
+export type EtiketYeri = 'ic' | 'kod' | 'bas' | 'yok';
 // Yazı genişliği ölçülmez, tahmin edilir (tahta yazısı 12 px; harf başına üst sınır ve çubuğun iç payı). Tahmin cömerttir: sığmayan yazı içeride kesilmesin.
-export const ETIKET_HARF = 7, ETIKET_PAYI = 16;
+export const ETIKET_HARF = 7, ETIKET_PAYI = 16, BAS_HARF = 3;
 export const etiketEni = (yazi: string): number => (yazi.length === 0 ? 0 : yazi.length * ETIKET_HARF + ETIKET_PAYI);
-export function etiketYeri(cubukEni: number, sagBosluk: number, kod: string, ek: string): EtiketYeri {
-  const tam = etiketEni(ek ? `${kod} ${ek}` : kod);
-  if (tam <= cubukEni) return 'ic';
-  if (tam <= sagBosluk) return 'dis';
-  return kod && etiketEni(kod) <= cubukEni ? 'kod' : 'yok';
+export function etiketYeri(alanEni: number, kod: string, ek: string): EtiketYeri {
+  if (etiketEni(ek ? `${kod} ${ek}` : kod) <= alanEni) return 'ic';
+  if (!kod) return 'yok';
+  if (etiketEni(kod) <= alanEni) return 'kod';
+  return etiketEni(kod.slice(0, BAS_HARF)) <= alanEni ? 'bas' : 'yok';
 }
+// Yazının çubuktaki alanı (çubuğun sol kenarından px). Sağdaki iş çubuğun üstüne biniyorsa (sagBosluk eksi) yalnız görünen kısım;
+// termin çizgisi çubuğu kesiyorsa çizginin bir yanı: kod solda sığıyorsa ya da sol geniş ise sol (sağı gecikme taramasıdır), değilse sağ.
+export const TERMIN_PAYI = 8;
+export function etiketAlani(cubukEni: number, sagBosluk: number, terminX: number | null, kod: string): { sol: number; en: number } {
+  const gorunen = Math.max(0, cubukEni + Math.min(0, sagBosluk));
+  if (terminX === null || terminX <= 0 || terminX >= gorunen) return { sol: 0, en: gorunen };
+  const solEn = Math.max(0, terminX - TERMIN_PAYI), sagSol = Math.min(gorunen, terminX + TERMIN_PAYI), sagEn = gorunen - sagSol;
+  return etiketEni(kod) <= solEn || solEn >= sagEn ? { sol: 0, en: solEn } : { sol: sagSol, en: sagEn };
+}
+
+// 4233 D3 (3365 a değişti, 05.12 21:50Z): satır tek şerittir. Kısa iş yalnız yanında yer varsa okunur genişliğe açılır (yer kadar);
+// yer yoksa yan yana kısa işler "N iş" kümesi olur. Genişleme şerit açmaz; yalnız aynı anda gerçekten süren işler (paralel pay)
+// birbirini örtmesin diye alt şeride iner (seritAc kapalıysa, fason satırında, üst üste çizilir).
+// kisa: bu enden dar iş kısadır; genis: kısa işin açılacağı en (0: açılmaz); bosluk: iki kısa iş arası bundan azsa kümelenir;
+// kume kapalıysa (Gün ve 3 gün: iş tek tek seçilip taşınır) yer bulamayan kısa iş gerçek eninde kalır.
+export interface SeritGirdisi { id: string; sol: number; en: number }
+export interface SeritBirimi { idler: string[]; sol: number; en: number; serit: number; sag: number }
+export interface SeritKurali { kisa: number; genis: number; bosluk: number; alanEni: number; seritAc: boolean; enCokSerit: number; kume: boolean }
+export function tekSeritYerlesim(l: readonly SeritGirdisi[], k: SeritKurali): { birimler: SeritBirimi[]; serit: number } {
+  const sirali = [...l].sort((a, b) => a.sol - b.sol || a.id.localeCompare(b.id));
+  // 1. Gerçek örtüşme şeridi: iş, gerçek bitişi kendi başlangıcından önce kalan ilk şeride iner.
+  const sonlar: number[] = [], seritler: SeritGirdisi[][] = [];
+  for (const x of sirali) {
+    let i = k.seritAc ? sonlar.findIndex((s) => s <= x.sol + 0.5) : 0;
+    if (i < 0) { if (sonlar.length < k.enCokSerit) { sonlar.push(-Infinity); seritler.push([]); i = sonlar.length - 1; } else i = sonlar.indexOf(Math.min(...sonlar)); }
+    if (sonlar.length === 0) { sonlar.push(-Infinity); seritler.push([]); }
+    sonlar[i] = Math.max(sonlar[i] ?? -Infinity, x.sol + x.en); seritler[i]!.push(x);
+  }
+  // 2. Şerit içinde birimler: art arda kısa işler birbirine okunur genişlik kadar (ya da bosluk kadar) yakınsa küme.
+  const birimler: SeritBirimi[] = [];
+  seritler.forEach((s, serit) => {
+    const grup: { idler: string[]; sol: number; son: number; kisa: boolean }[] = [];
+    for (const x of s) {
+      const son = grup.at(-1), kisa = x.en < k.kisa;
+      const sonIs = son ? son.son : -Infinity;
+      if (k.kume && son && son.kisa && kisa && x.sol < Math.max(sonIs + k.bosluk, son.sol + (son.idler.length === 1 ? k.genis : 0))) {
+        son.idler.push(x.id); son.son = Math.max(son.son, x.sol + x.en);
+      } else grup.push({ idler: [x.id], sol: x.sol, son: x.sol + x.en, kisa });
+    }
+    grup.forEach((g, i) => {
+      const sonraki = grup[i + 1]?.sol ?? k.alanEni, gercek = g.son - g.sol;
+      const en = g.kisa || g.idler.length > 1 ? Math.max(gercek, Math.min(k.genis, sonraki - g.sol)) : gercek;
+      birimler.push({ idler: g.idler, sol: g.sol, en, serit, sag: sonraki - (g.sol + en) });
+    });
+  });
+  return { birimler, serit: Math.max(1, seritler.length) };
+}
+
+// 4233 D3: Tezgâhlar gözünde istasyon grubu başlıkları (Torna, Freze...). İşi olmayan tezgâh grubunda katlıdır; başlıktaki
+// "N boş" ile açılır. Hiç grup bilgisi yoksa liste olduğu gibi kalır (başlık ve katlama yok). Grupsuz tezgâhlar "Diğer", fason "Dış atölye".
+export type IstasyonSatiri = { tur: 'baslik'; ad: string; sayi: number; bos: number; acik: boolean; idler: string[] } | { tur: 'tezgah'; id: string };
+export const GRUPSUZ = 'Diğer', DIS_ATOLYE = 'Dış atölye';
+export function istasyonGruplari(l: readonly { id: string; grup: string | null; fason: boolean; bos: boolean }[], acik: ReadonlySet<string>): IstasyonSatiri[] {
+  if (!l.some((t) => t.grup !== null)) return l.map((t) => ({ tur: 'tezgah', id: t.id }));
+  const gruplar = new Map<string, typeof l[number][]>();
+  for (const t of l) { const g = t.fason ? DIS_ATOLYE : t.grup ?? GRUPSUZ; gruplar.set(g, [...(gruplar.get(g) ?? []), t]); }
+  const sira = [...gruplar.keys()].sort((a, b) => Number(a === DIS_ATOLYE) - Number(b === DIS_ATOLYE) || Number(a === GRUPSUZ) - Number(b === GRUPSUZ));
+  return sira.flatMap((ad): IstasyonSatiri[] => {
+    const t = gruplar.get(ad)!, bos = t.filter((x) => x.bos).length, ac = acik.has(ad);
+    return [{ tur: 'baslik', ad, sayi: t.length, bos, acik: ac, idler: t.map((x) => x.id) }, ...t.filter((x) => ac || !x.bos).map((x): IstasyonSatiri => ({ tur: 'tezgah', id: x.id }))];
+  });
+}
+export const istasyonBasligi = (b: { sayi: number; bos: number }, yuk: number | null): string =>
+  `${String(b.sayi)} tezgâh${b.bos > 0 ? ` · ${String(b.bos)} boş` : ''}${yuk === null ? '' : ` · ort. yük %${String(yuk)}`}`;
 
 // T6: yoğunlukta (görünen satır 50'den çok) "Oklar: seçili sipariş" kipi yalnız seçili emrin (yoksa odaktaki işin emrinin) bağlarını çizer;
 // bütün siparişin okları yüzlerce satırda örgü olur.

@@ -8,8 +8,10 @@ import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, type ppapSecimGovdesi } from '#p
 import { KM_YETERLILIK_OLCUM_SINIRI } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import type { z } from 'zod';
+import { aletlerVeKayitlari } from '../../kalibrasyon/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
+import { emrinPartileri, partiKimlikleri } from '../../stok/disari.ts';
 import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { resimCalismalari } from '../msa/servis.ts';
 import * as yeterlilikSorgulari from '../yeterlilik/sorgular.ts';
@@ -17,7 +19,7 @@ import * as studyoSorgulari from '../sorgular.ts';
 import { gosterilenRevizyonlar, parcaninEskiResimleri, parcaPfmeasi } from '../studyo.ts';
 import {
   PPAP_ILETILER, PPAP_OGE_ADLARI, aitOlmayanVar, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden,
-  ekOgesiMi, ppapEkKaydi, resimden, secimReddi, yazmaReddi, type KaynakSonucu,
+  aletKalibrasyonu, ekOgesiMi, ppapEkKaydi, resimden, sarfAyir, secimReddi, yazmaReddi, type KaynakSonucu,
 } from './kurallar.ts';
 import { KM_DOSYA_SINIRI, KM_MODULU, eskiRevizyonlar } from '../kurallar.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
@@ -154,8 +156,11 @@ export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ ice
       else aletler.set(a, [...(aletler.get(a) ?? []), b.no]);
     }
     const h = (await halkalar(db, d.malzemeNo))?.get('baglama') ?? null;
+    const kalibrasyon = aletler.size === 0 ? [] : await aletlerVeKayitlari(db, 0);
     return { icerik: {
-      tur, aletler: [...aletler].map(([alet, nolar]) => ({ alet, balonlar: nolar })).sort((x, y) => x.alet.localeCompare(y.alet, 'tr')),
+      tur,
+      aletler: [...aletler].map(([alet, nolar]) => ({ alet, balonlar: nolar, kalibrasyon: aletKalibrasyonu(alet, kalibrasyon) }))
+        .sort((x, y) => x.alet.localeCompare(y.alet, 'tr')),
       aletsiz, balonSayisi: balonlar.length, baglama: h === null ? null : { durum: h.durum, ozet: h.ozet },
     } };
   }
@@ -183,6 +188,25 @@ export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ ice
     return { icerik: {
       tur, kapali, numuneler: n.map(({ uretimEmriId, ...x }) => ({ ...x, emirNo: nolar.get(uretimEmriId) ?? null })), secili,
       secim: await secimBilgisi(db, secim), olcumler: await sorgular.numuneOlcumleri(db, d.resimId, secili),
+    } };
+  }
+  if (tur === 'malzeme') {
+    // Kaynak öğe 9'un seçimidir; ayrı seçim yok. Emir tekilleşir; partisiz sarf listeye girmez, sayılır.
+    const secili = (await sorgular.secimler(db, id, 9)).map((x) => x.numuneId).filter((x) => x !== null);
+    const emirler = await sorgular.numuneEmirleri(db, d.resimId, secili);
+    const nolar = await emirNolari(db, emirler);
+    const sarflar: (Awaited<ReturnType<typeof emrinPartileri>>[number] & { emirId: number })[] = [];
+    for (const e of emirler) for (const p of await emrinPartileri(db, e)) sarflar.push({ ...p, emirId: e });
+    const { partili, partisiz } = sarfAyir(sarflar);
+    const kimlik = await partiKimlikleri(db, partili.map((p) => p.partiId));
+    const kartlar = await malzemeOzetleri(db, partili.map((p) => p.malzemeId));
+    return { icerik: {
+      tur, numuneSayisi: secili.length, emirSayisi: emirler.length, partisizSarf: partisiz,
+      satirlar: partili.map((p) => ({
+        emirNo: nolar.get(p.emirId) ?? null, malzemeKodu: kartlar.get(p.malzemeId)?.kod ?? null, malzemeAdi: kartlar.get(p.malzemeId)?.ad ?? null,
+        lotNo: p.lotNo, tedarikciPartiNo: p.tedarikciPartiNo, dokumNo: p.dokumNo, sertifikaNo: kimlik.get(p.partiId)?.sertifikaNo ?? null, miktar: p.miktar,
+        birim: kartlar.get(p.malzemeId)?.birim ?? null,
+      })),
     } };
   }
   if (tur === 'yeterlilik') {
