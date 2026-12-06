@@ -1,0 +1,66 @@
+import { expect, test } from './ortak.ts';
+import type { Page } from '@playwright/test';
+
+// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
+// "Bu işe geç" ile değişir. Paketler ve rota tarayıcıda uydurulur (ORN- sentetik); sayfa ve pencere yatay taşmaz.
+const paket = (no: string, isEmriId: number, op: string, part: string) => ({
+  id: `ekran-ia-${String(isEmriId)}`, no, opType: 'cnc', st: {}, partNo: `ORN-PRC-${String(isEmriId % 10)}`, part, proje: 'ORN-PRJ-07', rev: 'B', op,
+  machine: 'ORN-TORNA-1', mc: 'ORN-CNC-01', target: 60, cycle: 30, due: '2026-12-11', priority: 'normal', material: '', note: '', files: [], primary: null,
+  plan: [], steps: [], tmi: { emirId: 9902, isEmriId, opNo: 50 },
+  status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
+});
+const adimlar = ['Testere kesim', 'Tornalama', 'Freze (CNC) 5 eksen', 'Delik delme'].map((ad, i) => ({
+  isEmriId: 99200 + i, opNo: (i + 1) * 10, ad, statu: i < 2 ? 'bitti' : 'onceki', elle: false, yuzde: i < 2 ? 100 : 0, nedenler: [], tedarik: [],
+}));
+
+async function kur(page: Page): Promise<void> {
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [
+    { kimlik: 'ekran-ia-99202', surum: 1, govde: paket('UE-ORN-61', 99202, 'Op 30 · Freze (CNC) 5 eksen', 'ORN gövde') },
+    { kimlik: 'ekran-ia-99203', surum: 1, govde: paket('UE-ORN-62', 99203, 'Op 40 · Delik delme', 'ORN kapak') },
+  ] } }));
+  await page.route('**/api/adimli-emirler/9902/adim-durumu/terminal', (r) => r.fulfill({ json: { emirId: 9902, adimlar } }));
+  await page.route('**/api/adimli-emirler/9902/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
+  await page.route('**/api/uretim-emirleri/9902', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
+  await page.route('**/api/uretim-emirleri/9902/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
+}
+
+const yatayTasma = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+
+test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
+  test.use({ hesap: 'ornek.operator1' });
+  test('Sıradaki işler başlığı tabloyu açar; satır yalnız seçer; Bu işe geç ekrandaki işi değiştirir', async ({ page, ag, ac }, bilgi) => {
+    await kur(page);
+    await ac('/uretim-terminali');
+    const ac1 = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    await expect(ac1).toBeVisible({ timeout: 15_000 });
+    const kutu = await ac1.boundingBox();
+    expect(kutu!.height).toBeGreaterThanOrEqual(44);
+    await ac1.click();
+    const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
+    await expect(pencere).toBeVisible();
+    const satir = (no: string) => pencere.locator('tr', { hasText: no });
+    await expect(satir('UE-ORN-61')).toBeVisible();
+    await expect(satir('UE-ORN-62')).toBeVisible();
+    const gec = pencere.getByRole('button', { name: 'Bu işe geç' });
+    await expect(gec).toBeDisabled();
+    // Ekrandaki olmayan işi seç: ekrandaki iş değişmez, düğme açılır.
+    const ekrandaki = (await satir('UE-ORN-61').textContent())?.includes('Ekranda') ? 'UE-ORN-61' : 'UE-ORN-62';
+    const hedef = ekrandaki === 'UE-ORN-61' ? 'UE-ORN-62' : 'UE-ORN-61';
+    await satir(hedef).click();
+    await expect(satir(hedef).locator('[data-ia-secili]')).toHaveCount(1);
+    await expect(satir(ekrandaki)).toContainText('Ekranda');
+    await expect(gec).toBeEnabled();
+    expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
+    const govdeTasma = await pencere.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth);
+    expect(govdeTasma).toBeLessThanOrEqual(0);
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+    if (klasor) await page.screenshot({ path: `${klasor}/is-ayrintisi-${bilgi.project.name}.png` });
+    await gec.click();
+    await expect(pencere).toBeHidden();
+    await ac1.click();
+    await expect(satir(hedef)).toContainText('Ekranda');
+    await expect(satir(ekrandaki)).not.toContainText('Ekranda');
+    expect(ag.hatalar).toEqual([]);
+  });
+});
