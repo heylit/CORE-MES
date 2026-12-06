@@ -1,4 +1,6 @@
-import { Rozet } from '../../../ortak/arayuz/index.ts';
+import type { ReactNode } from 'react';
+import { Rozet, Simge } from '../../../ortak/arayuz/index.ts';
+import type { SiddetUyarisiMetni } from './kontrol-plani.ts';
 import { sinifTonu } from '../../proses/disari.ts';
 import { sinifBasligi } from './matris.ts';
 
@@ -12,11 +14,13 @@ export function SinifRozeti({ sinif, gorunum }: { sinif: string; gorunum?: 'dolu
   );
 }
 
-// 4207-7c: sınıf PFMEA şiddetiyle uyuşmazsa sınıfın yanında kısa uyarı ("Şiddet 8"); tam metin başlıkta ve ekran okuyucuda.
-export function SiddetUyarisi({ siddet, uyari }: { siddet: number; uyari: string }) {
+// 4207-7c: sınıf PFMEA şiddetiyle uyuşmazsa sınıfın yanında uyarı: simge + kısa metin ("Şiddet 8 · 9-10 beklenir"), dokunmatikte de okunur;
+// tam metin başlıkta ve ekran okuyucuda. Sınıf ve uyarı aynı hücrede aralıklı durur.
+export function SiddetUyarisi({ uyari }: { uyari: SiddetUyarisiMetni }) {
   return (
-    <span title={uyari}>
-      <Rozet ton="uyari">{`Şiddet ${String(siddet)}`}<span className="tc-gizli-etiket"> · {uyari}</span></Rozet>
+    <span title={uyari.tam}>
+      <Rozet ton="uyari" gorunum="cizgi"><Simge ad="alert" boyut="k" />{uyari.kisa}<span className="tc-gizli-etiket"> · {uyari.tam}</span></Rozet>
     </span>
   );
 }
+export const SinifVeUyari = ({ children }: { children: ReactNode }) => <span className="km-st-sinif-uyari">{children}</span>;

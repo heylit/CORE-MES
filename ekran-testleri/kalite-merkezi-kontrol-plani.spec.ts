@@ -297,13 +297,15 @@ test.describe('yönetici şiddet uyarısı', () => {
     const p = await isSekmesi(page, 'Kontrol planı');
     const cc = p.getByTitle('PFMEA şiddeti 8: CC için 9-10 beklenir').first();
     await expect(cc).toBeVisible();
-    await expect(cc).toHaveText(/^Şiddet 8/);
+    await expect(cc).toHaveText(/^Şiddet 8 · 9-10 beklenir/);
     await expect(p.getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').first()).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma (kontrol planı)').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-siddet.png'), fullPage: true });
     const m = await isSekmesi(page, 'Karakteristik matrisi');
     await m.getByRole('button', { name: /^Hepsi/ }).click();
+    await expect(m.getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').first()).toBeVisible();
+    await page.screenshot({ path: bilgi.outputPath('matris-siddet-okuma.png'), fullPage: true });
     await m.getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }).click();
     const uyari = m.getByText('PFMEA şiddeti 9: CC ya da KK beklenir', { exact: true });
     await expect(uyari.first()).toBeVisible();
@@ -311,6 +313,7 @@ test.describe('yönetici şiddet uyarısı', () => {
     await page.screenshot({ path: bilgi.outputPath('matris-siddet-duzenle.png'), fullPage: true });
     await hucreYaz(m, 'Balon 3 Sınıf', 'CC');
     await expect(uyari).toHaveCount(0);
+    await page.screenshot({ path: bilgi.outputPath('matris-siddet-degisti.png'), fullPage: true });
     await expect(m.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
     expect(ag.hatalar).toEqual([]);
   });

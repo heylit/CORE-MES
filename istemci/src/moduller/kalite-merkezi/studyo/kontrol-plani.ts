@@ -320,12 +320,14 @@ export function balonSiddetleri(pfmea: KmPfmeaKaynagi | null): Map<number, numbe
   }
   return sonuc;
 }
-export function siddetUyarisi(sinif: string | null, siddet: number | undefined): string | null {
+export interface SiddetUyarisiMetni { tam: string; kisa: string }
+export function siddetUyarisi(sinif: string | null, siddet: number | undefined): SiddetUyarisiMetni | null {
   if (siddet === undefined) return null;
   const s = `PFMEA şiddeti ${String(siddet)}`;
+  const k = `Şiddet ${String(siddet)}`;
   const emniyet = sinif === 'CC' || sinif === 'KK';
-  if (siddet >= SIDDET_ESIKLERI.emniyet && !emniyet) return `${s}: CC ya da KK beklenir`;
-  if (emniyet && siddet < SIDDET_ESIKLERI.emniyet) return `${s}: ${sinif ?? ''} için 9-10 beklenir`;
-  if (sinif === 'SC' && siddet < SIDDET_ESIKLERI.onemli) return `${s}: SC için 5-8 beklenir`;
+  if (siddet >= SIDDET_ESIKLERI.emniyet && !emniyet) return { tam: `${s}: CC ya da KK beklenir`, kisa: `${k} · CC/KK beklenir` };
+  if (emniyet && siddet < SIDDET_ESIKLERI.emniyet) return { tam: `${s}: ${sinif ?? ''} için 9-10 beklenir`, kisa: `${k} · 9-10 beklenir` };
+  if (sinif === 'SC' && siddet < SIDDET_ESIKLERI.onemli) return { tam: `${s}: SC için 5-8 beklenir`, kisa: `${k} · 5-8 beklenir` };
   return null;
 }

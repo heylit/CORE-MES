@@ -278,7 +278,7 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, s);
     const p = await ac();
     expect((await within(p).findAllByTitle('PFMEA şiddeti 6: CC için 9-10 beklenir')).length).toBeGreaterThan(0);
-    expect(within(p).getAllByTitle('PFMEA şiddeti 6: CC için 9-10 beklenir')[0]?.textContent).toMatch(/^Şiddet 6/);
+    expect(within(p).getAllByTitle('PFMEA şiddeti 6: CC için 9-10 beklenir')[0]?.textContent).toMatch(/^Şiddet 6 · 9-10 beklenir/);
     expect(within(p).queryByTitle(/PFMEA şiddeti 4/)).toBeNull();
   });
 

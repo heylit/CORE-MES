@@ -133,7 +133,7 @@ describe('Karakteristik matrisi (3848-1)', () => {
     fireEvent.click(within(p).getByRole('button', { name: 'Hepsi (3)' }));
     // Okumada sınıfın yanında kısa rozet; tam metin başlıkta.
     expect(await within(p).findByTitle('PFMEA şiddeti 7: CC için 9-10 beklenir')).toBeTruthy();
-    expect(within(p).getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').textContent).toMatch(/^Şiddet 9/);
+    expect(within(p).getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').textContent).toMatch(/^Şiddet 9 · CC\/KK beklenir/);
     expect(within(p).queryByTitle(/PFMEA şiddeti 5/)).toBeNull();
     fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
     expect(within(p).getByRole('columnheader', { name: 'PFMEA şiddeti' })).toBeTruthy();

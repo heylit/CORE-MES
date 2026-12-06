@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmKontrolAsamasi, KmNumunePlani, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { SiddetUyarisi, SinifRozeti } from './SinifRozeti.tsx';
+import { SiddetUyarisi, SinifRozeti, SinifVeUyari } from './SinifRozeti.tsx';
 import { Dugme, OnayPenceresi, Rozet, Secim, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { KontrolPlaniIzgarasi } from './KontrolPlaniIzgarasi.tsx';
 import { excelTaslagi, kontrolPlaniAlimi, kontrolPlaniExcelVer } from './kontrol-plani-excel.ts';
@@ -140,9 +140,8 @@ export function KontrolPlani({ acik, kapat, gomulu = false, resim, rota, planlar
       anahtar: 'sinif', baslik: 'Sınıf', kartta: true, csv: (s) => s.urun?.sinif ?? '',
       hucre: (s) => {
         if (!s.urun) return '—';
-        const siddet = siddetler.get(s.urun.no);
-        const uyari = siddetUyarisi(s.urun.sinif, siddet);
-        return <>{sinifRozeti(s.urun)}{uyari === null || siddet === undefined ? null : <> <SiddetUyarisi siddet={siddet} uyari={uyari} /></>}</>;
+        const uyari = siddetUyarisi(s.urun.sinif, siddetler.get(s.urun.no));
+        return uyari === null ? sinifRozeti(s.urun) : <SinifVeUyari>{sinifRozeti(s.urun)}<SiddetUyarisi uyari={uyari} /></SinifVeUyari>;
       },
     },
     ...(pfmeaVar ? [{

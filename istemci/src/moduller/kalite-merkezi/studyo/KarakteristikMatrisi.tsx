@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { degisenHucreler, Dugme, Rozet, Tablo, useBildirim, useHucreDuzeni, type DuzenSutunu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { degisenHucreler, Dugme, Rozet, Simge, Tablo, useBildirim, useHucreDuzeni, type DuzenSutunu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
   karakteristikGovdesi, karakteristikHatalari, matrisKur, SINIF_BASLIKLARI, SINIF_LISTESI, matrisSuz, sorunlu, taslakDegisti, taslakKur, type KarakteristikTaslagi, type MatrisHucresi, type MatrisSatiri, type MatrisSuzgeci,
 } from './matris.ts';
-import { SiddetUyarisi, SinifRozeti } from './SinifRozeti.tsx';
+import { SiddetUyarisi, SinifRozeti, SinifVeUyari } from './SinifRozeti.tsx';
 import { balonSiddetleri, siddetUyarisi } from './kontrol-plani.ts';
 import { useKarakteristikleriYaz, useParcaPfmeasi } from './veri.ts';
 
@@ -34,8 +34,6 @@ function sinifRozeti(s: MatrisSatiri) {
   if (s.sinif !== null) return <SinifRozeti sinif={s.sinif} />;
   return s.kritik ? <Rozet ton="hata">Kritik</Rozet> : '—';
 }
-// 4207-7c: sınıf PFMEA şiddetiyle uyuşmazsa uyarı (kaydı durdurmaz); düzenlemede şiddet sütunu taslaktaki sınıfla anında değişir.
-const siddetRozeti = (siddet: number | undefined, uyari: string | null) => (uyari === null || siddet === undefined ? null : <SiddetUyarisi siddet={siddet} uyari={uyari} />);
 
 export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota, duzenler }: {
   acik: boolean; kapat: () => void; gomulu?: boolean; resim: KmResim; rota: readonly RotaOperasyonu[]; duzenler: boolean;
@@ -78,7 +76,7 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
     { anahtar: 'durum', baslik: 'Durum', hucre: durumRozetleri, csv: durumMetni },
     {
       anahtar: 'sinif', baslik: 'Sınıf', kartta: true, csv: (s) => s.sinif ?? (s.kritik ? 'Kritik' : ''),
-      hucre: (s) => { const n = siddetler.get(s.no); const u = siddetUyarisi(s.sinif, n); return <>{sinifRozeti(s)}{u === null ? null : <> {siddetRozeti(n, u)}</>}</>; },
+      hucre: (s) => { const u = siddetUyarisi(s.sinif, siddetler.get(s.no)); return u === null ? sinifRozeti(s) : <SinifVeUyari>{sinifRozeti(s)}<SiddetUyarisi uyari={u} /></SinifVeUyari>; },
     },
     ...opSutunlari,
   ];
@@ -127,7 +125,7 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
   if (siddetler.size > 0) {
     taslakSutunlari.splice(2, 0, {
       anahtar: 'siddet', baslik: 'PFMEA şiddeti', csv: false, kartta: true, kartTamSatir: true,
-      hucre: (t) => { const s = siddetler.get(t.no); const u = siddetUyarisi(t.sinif, s); return s === undefined ? '—' : u === null ? String(s) : <>{String(s)} <Rozet ton="uyari">{u}</Rozet></>; },
+      hucre: (t) => { const s = siddetler.get(t.no); const u = siddetUyarisi(t.sinif, s); return s === undefined ? '—' : u === null ? String(s) : <SinifVeUyari>{String(s)}<Rozet ton="uyari" gorunum="cizgi"><Simge ad="alert" boyut="k" />{u.tam}</Rozet></SinifVeUyari>; },
     });
   }
 

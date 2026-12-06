@@ -248,13 +248,13 @@ describe('4207-7c: sınıf ile PFMEA şiddeti tutarlılığı (kaynaksız taslak
     expect([...balonSiddetleri(p)]).toEqual([[1, 9], [3, 4]]);
     expect(balonSiddetleri(null).size).toBe(0);
   });
-  it('eşikler: 9 ve üstü CC/KK ister; CC/KK 9 altı uyarır; SC 5 altı uyarır; tutarlı ya da şiddetsiz uyarı yok', () => {
-    expect(siddetUyarisi(null, 9)).toBe('PFMEA şiddeti 9: CC ya da KK beklenir');
-    expect(siddetUyarisi('SC', 10)).toBe('PFMEA şiddeti 10: CC ya da KK beklenir');
-    expect(siddetUyarisi('IC', 9)).toBe('PFMEA şiddeti 9: CC ya da KK beklenir');
-    expect(siddetUyarisi('CC', 8)).toBe('PFMEA şiddeti 8: CC için 9-10 beklenir');
-    expect(siddetUyarisi('KK', 2)).toBe('PFMEA şiddeti 2: KK için 9-10 beklenir');
-    expect(siddetUyarisi('SC', 4)).toBe('PFMEA şiddeti 4: SC için 5-8 beklenir');
+  it('eşikler: 9 ve üstü CC/KK ister; CC/KK 9 altı uyarır; SC 5 altı uyarır; tutarlı ya da şiddetsiz uyarı yok; kısa metin beklenen aralığı söyler', () => {
+    expect(siddetUyarisi(null, 9)).toEqual({ tam: 'PFMEA şiddeti 9: CC ya da KK beklenir', kisa: 'Şiddet 9 · CC/KK beklenir' });
+    expect(siddetUyarisi('SC', 10)?.tam).toBe('PFMEA şiddeti 10: CC ya da KK beklenir');
+    expect(siddetUyarisi('IC', 9)?.tam).toBe('PFMEA şiddeti 9: CC ya da KK beklenir');
+    expect(siddetUyarisi('CC', 8)).toEqual({ tam: 'PFMEA şiddeti 8: CC için 9-10 beklenir', kisa: 'Şiddet 8 · 9-10 beklenir' });
+    expect(siddetUyarisi('KK', 2)?.tam).toBe('PFMEA şiddeti 2: KK için 9-10 beklenir');
+    expect(siddetUyarisi('SC', 4)).toEqual({ tam: 'PFMEA şiddeti 4: SC için 5-8 beklenir', kisa: 'Şiddet 4 · 5-8 beklenir' });
     expect([siddetUyarisi('CC', 9), siddetUyarisi('KK', 10), siddetUyarisi('SC', 5), siddetUyarisi('SC', 8), siddetUyarisi(null, 8), siddetUyarisi('IC', 3), siddetUyarisi('CC', undefined)])
       .toEqual([null, null, null, null, null, null, null]);
   });
