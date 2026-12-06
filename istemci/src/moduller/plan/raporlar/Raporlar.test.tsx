@@ -37,8 +37,12 @@ describe('Raporlar (4246)', () => {
     expect(screen.getByRole('heading', { name: 'PS' })).toBeTruthy();
     fireEvent.click(within(sekmeler).getByRole('tab', { name: /Veri sağlığı/ }));
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/raporlar?x=1'); });
+    expect(screen.getByRole('heading', { name: 'VS' })).toBeTruthy();
     fireEvent.click(within(sekmeler).getByRole('tab', { name: /Planlama analizi/ }));
     await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/raporlar?x=1&bolum=analiz'); });
+    // Her sekme kendi raporunu açar (4246-D2 Test bulgusu); yerine geçenler adını başlık çizer.
+    expect(screen.getByRole('heading', { name: 'PA' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'PS' })).toBeNull();
   });
 
   it('bilinmeyen sekme ilk rapordur', () => {
