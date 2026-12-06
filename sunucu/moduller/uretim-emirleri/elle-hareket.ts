@@ -1,11 +1,12 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { ElleHareketGirdisi } from '#paylasilan/sozlesme/elle-hareket.ts';
-import { hurdaNedeniGetir } from '../durus-nedenleri/disari.ts';
-import { kisiAdlari } from '../kisiler/disari.ts';
+import type { ElleHareketGirdisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
+import { hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
+import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { elleAdetIhlali, elleAdimIhlali, elleZamanIhlali } from './elle-hareket-kurallar.ts';
 import { EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK } from './kurallar.ts';
+import { adimliListe } from './is-emri-servis.ts';
 import * as servis from './servis.ts';
 import * as s from './sorgular.ts';
 import { hareketEkle } from './sorgular/elle-hareket/sorgular.ts';
@@ -59,4 +60,20 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
   });
   const dolu = uyarilar.filter((u): u is string => u !== null);
   return { hareketId, uyari: dolu.length === 0 ? null : dolu.join(' ') };
+}
+
+// Açık (planlı ya da başlamış) emirler kişinin kapsamındaki açık liste kuralıyla; girilebilir adımı olmayan emir listede yoktur.
+export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenekleri> {
+  const acik = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
+  const adimlar = await s.isEmirleriGetir(db, acik.map((e) => e.id));
+  const emirler = acik.flatMap((e) => {
+    const girilebilir = adimlar
+      .filter((a) => a.uretimEmriId === e.id && elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null)
+      .sort((a, b) => a.sira - b.sira)
+      .map((a) => ({ id: a.id, opNo: a.opNo, ad: a.ad }));
+    return girilebilir.length === 0 ? [] : [{ id: e.id, no: e.emirNo, parca: e.urun.ad, adimlar: girilebilir }];
+  });
+  const operatorler = (await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad }));
+  const hurdaNedenleri = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).map((n) => ({ id: n.id, ad: n.ad }));
+  return { emirler, operatorler, hurdaNedenleri };
 }

@@ -236,6 +236,23 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal((await gir(id, govde(a1))).durum, 200);
   });
 
+  test('seçenekler: giriş yetkisiyle açık emir ve yalnız girilebilir adımları, etkin kişiler ve hurda nedenleri; yetkisize 403', async () => {
+    const { id } = await emirAc(120, true);
+    const adimlar = (await ayrinti(id)).isEmirleri;
+    const a1 = adimlar.find((a) => a.opNo === 10);
+    const a3 = adimlar.find((a) => a.opNo === 30);
+    assert.equal((await gir(id, govde(a1!.id))).durum, 200);
+    const red = await istek('operator', 'GET', '/adimli-emirler/elle-hareket/secenekler');
+    assert.equal(red.durum, 403);
+    const c = await istek<{ emirler: { id: number; adimlar: { id: number }[] }[]; operatorler: { id: number }[]; hurdaNedenleri: { id: number }[] }>(
+      'planlama', 'GET', '/adimli-emirler/elle-hareket/secenekler');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const e = c.govde.emirler.find((x) => x.id === id);
+    assert.deepEqual(e?.adimlar.map((a) => a.id), [a3!.id], 'biten adım, fason adım ve istasyonsuz (kaynaksız) adım listelenmez');
+    assert.ok(c.govde.operatorler.some((k) => k.id === kim('operator').id));
+    assert.ok(c.govde.hurdaNedenleri.some((n) => n.id === nedenId));
+  });
+
   test('defter yalnız eklenir: satır değiştirilemez', async () => {
     const { id } = await emirAc();
     const a1 = (await ayrinti(id)).isEmirleri[0]!.id;

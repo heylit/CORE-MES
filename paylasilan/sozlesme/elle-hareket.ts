@@ -24,6 +24,19 @@ export const elleHareketGovdesi = z.object({
 
 export const elleHareketCevabi = z.object({ hareketId: z.number().int(), uyari: z.string().nullable() });
 
+// Tablodaki taslak satırın seçenekleri, giriş yetkisiyle tek okumada: açık emirler ve yalnız elle girilebilir adımları (başlamamış,
+// istasyonlu, fason olmayan), etkin kişiler (üreten) ve etkin hurda nedenleri. Kişi ve neden listesi için ayrı okuma yetkisi istenmez.
+const adli = z.object({ id: KIMLIK, ad: z.string() });
+export const elleHareketSecenekleriCevabi = z.object({
+  emirler: z.array(z.object({
+    id: KIMLIK, no: z.string(), parca: z.string().nullable(),
+    adimlar: z.array(z.object({ id: KIMLIK, opNo: z.number().int(), ad: z.string() })),
+  })),
+  operatorler: z.array(adli),
+  hurdaNedenleri: z.array(adli),
+});
+
+export type ElleHareketSecenekleri = z.output<typeof elleHareketSecenekleriCevabi>;
 export type ElleHareketGirdisi = z.output<typeof elleHareketGovdesi>;
 export type ElleHareketGovdesi = z.input<typeof elleHareketGovdesi>;
 export type ElleHareketCevabi = z.output<typeof elleHareketCevabi>;
