@@ -106,7 +106,10 @@ describe('P1 Bugün prototip düzeni', () => {
   it('program kartlarında %85 hedef işareti ve program rengi var', async () => {
     sahteSunucu();
     await baglamlaAc(<Bugun />, 'home');
-    expect((await screen.findAllByRole('progressbar', { name: /hazırlık puanı, hedef %85$/u })).length).toBe(3);
+    const cubuklar = await screen.findAllByRole('progressbar', { name: /hazırlık puanı, hedef %85$/u });
+    expect(cubuklar.length).toBe(3);
+    // Boş profilde puan ölçülmemiştir: sıfır okunmaz.
+    expect(cubuklar.map((c) => c.getAttribute('aria-valuetext'))).toEqual(['Ölçülmedi', 'Ölçülmedi', 'Ölçülmedi']);
     expect(document.querySelectorAll('.tc-dhb-program.tc-dhp-renk-iso9001, .tc-dhb-program.tc-dhp-renk-as9100, .tc-dhb-program.tc-dhp-renk-eydep')).toHaveLength(3);
   });
 });
