@@ -17,6 +17,9 @@ export {
   adimNotlari, atlananAdimlar, talimatAtlamaEkle, type TalimatAtlamaSatiri, talimatAtlamalari,
 } from './sorgular/adim/sorgular.ts';
 export {
+  type KuralGecisiEylemi, type KuralGecisiKipi, type KuralGecisiYazisi, kuralGecisiEkle, type KuralGecisiSatiri, kuralGecisleriGetir,
+} from './sorgular/kural-gecisi/sorgular.ts';
+export {
   type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle,
   type DugumSatiri, dugumleriGetir, emrinPatlatmasi, emirNoVarMi, emirIdleri, kolSayisi, planaAlYaz, adetYaz, type AltPartiSatiri, altPartilerGetir,
   kontrolListesiGetir, ustIptalYaz, birlesenPartiyiKapat, kolKatildi, adetEkle, birlesmePlaniYaz, emirSurumunuArtir, surumArtir, type BirlesenKolSatiri,

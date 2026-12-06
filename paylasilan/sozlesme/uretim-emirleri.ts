@@ -113,9 +113,26 @@ export const makineDoluAyrintisi = z.object({
   kisi: z.object({ id: KIMLIK, ad: z.string() }),
   baslama: z.string(),
 });
+// 4213-2: kipli sunucu engelleri. Kip Durdur iken bugünkü 409 döner; Sorarak geç'te gerekçesiz başlatma 409 ve `kuralGecisi`
+// ayrıntısıyla döner (bütün sorulan engeller tek listede), terminal gerekçeyle onaylar; Direkt geç'te sorulmadan geçer. Gerekçe kartsız
+// başlatma gerekçesinden ayrıdır; biri ötekinin yerine geçmez.
+export const KURAL_GECISI_KURALLARI = ['makine-ayrimi', 'atama-disi', 'cnc-kurulumu'] as const;
+export type KuralGecisiKurali = (typeof KURAL_GECISI_KURALLARI)[number];
+export const KURAL_GECISI_GEREKCE_EN_AZ = 10;
+export const KURAL_GECISI_GEREKCE_EN_COK = 500;
+export const kuralGecisiGerekcesi = z.string().max(KURAL_GECISI_GEREKCE_EN_COK)
+  .refine((g) => g.trim().length >= KURAL_GECISI_GEREKCE_EN_AZ, `Gerekçe en az ${KURAL_GECISI_GEREKCE_EN_AZ} karakter olmalı.`);
+export const kuralGecisiSemasi = z.object({
+  kurallar: z.array(z.enum(KURAL_GECISI_KURALLARI)).min(1).max(KURAL_GECISI_KURALLARI.length),
+  gerekce: kuralGecisiGerekcesi,
+}).strict();
+export type KuralGecisi = z.output<typeof kuralGecisiSemasi>;
+export const kuralGecisiEngeli = z.object({ kural: z.enum(KURAL_GECISI_KURALLARI), metin: z.string() });
+export const kuralGecisiAyrintisi = z.object({ kuralGecisi: z.array(kuralGecisiEngeli).min(1) });
+export type KuralGecisiEngeli = z.output<typeof kuralGecisiEngeli>;
 // 3337-2 a: devralma işi başlatıyorsa okutulan refakat kartı ya da yetkilinin kartsız gerekçesi (en çok 500 karakter).
 export const baslatmaKartiAlanlari = { refakatPartisiId: KIMLIK.optional(), kartsizGerekce: z.string().max(500).optional() };
-export const makineDevralGovdesi = z.object({ kullanimId: KIMLIK, ...baslatmaKartiAlanlari }).strict();
+export const makineDevralGovdesi = z.object({ kullanimId: KIMLIK, ...baslatmaKartiAlanlari, kuralGecisi: kuralGecisiSemasi.optional() }).strict();
 // 1979 (2003 c): çalışan adıma planda payı olan makine eklenir.
 export const makineEkleGovdesi = z.object({ makineId: KIMLIK }).strict();
 // Adımın plandaki payları: kaynak makine ya da kişi; sayilan kişinin bu adımda saydığı (sağlam ve karar bekleyen),
@@ -1701,7 +1718,10 @@ export type HazirlikSablonuOzelCevabi = z.infer<typeof hazirlikSablonuOzelCevabi
 
 // 4213: Üretim Terminali başlatma ve bitirme kuralları (Arkon Ayarlar › Üretim). Okuma oturumla (terminal kipini bilir), yazma
 // `uretim-emirleri.terminal-kural` ile (yönetici, üretim müdürü). Değer ayarlar modülünün kaydıdır; `beklenen` ekranın gördüğü değerdir.
-export const TERMINAL_KURALI_AYARLARI = ['uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-otomatik-malzeme-istegi'] as const;
+export const TERMINAL_KURALI_AYARLARI = [
+  'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi',
+  'uretim-emirleri.terminal-cnc-kurulumu', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
+] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
 export const terminalKuraliParametresi = z.object({ anahtar: z.enum(TERMINAL_KURALI_AYARLARI) });
 const terminalKuraliDegeri = z.union([z.boolean(), z.string().max(40)]);
@@ -1710,3 +1730,4 @@ export const terminalKuraliSatiri = z.object({ ayar: ayarSemasi, guncelleyen: z.
 export const terminalKurallariCevabi = z.object({ ayarlar: z.array(terminalKuraliSatiri), yazabilir: z.boolean() });
 export type TerminalKuraliSatiri = z.output<typeof terminalKuraliSatiri>;
 export type TerminalKurallariCevabi = z.output<typeof terminalKurallariCevabi>;
+

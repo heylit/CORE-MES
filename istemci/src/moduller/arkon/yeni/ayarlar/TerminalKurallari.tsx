@@ -17,8 +17,8 @@ export function TerminalKurallari() {
   const degistir = (satir: TerminalKuraliSatiri, deger: boolean | string) => { yaz.mutate({ satir, deger }); };
   return (
     <div className="tc-ay6-liste">
-      {ayarlar.map((s) => <KuralSatiri key={s.ayar.anahtar} satir={s} kilitli={kilitli} degistir={degistir} />)}
       {yazabilir ? null : <p className="tc-ay6-kilit"><Simge ad="lock" boyut="k" />Değiştirmek için terminal kuralı yetkisi gerekir (yönetici, üretim müdürü).</p>}
+      {ayarlar.map((s) => <KuralSatiri key={s.ayar.anahtar} satir={s} kilitli={kilitli} yetkisiz={!yazabilir} degistir={degistir} />)}
       <details className="tc-tk-kilitli">
         <summary><Simge ad="lock" boyut="k" />Değişmeyen engeller ({String(KILITLI_TERMINAL_KURALLARI.length)})</summary>
         <ul>
@@ -29,7 +29,9 @@ export function TerminalKurallari() {
   );
 }
 
-function KuralSatiri({ satir, kilitli, degistir }: { satir: TerminalKuraliSatiri; kilitli: boolean; degistir: (s: TerminalKuraliSatiri, d: boolean | string) => void }) {
+function KuralSatiri({ satir, kilitli, yetkisiz, degistir }: {
+  satir: TerminalKuraliSatiri; kilitli: boolean; yetkisiz: boolean; degistir: (s: TerminalKuraliSatiri, d: boolean | string) => void;
+}) {
   const { ayar } = satir;
   const son = satir.zaman === null ? null : `Son değiştiren: ${satir.guncelleyen ?? 'bilinmiyor'} · ${gunAySaat(Date.parse(satir.zaman))}`;
   const kisa = ayar.baslik.replace(/^Üretim Terminali: /, '');
@@ -40,6 +42,7 @@ function KuralSatiri({ satir, kilitli, degistir }: { satir: TerminalKuraliSatiri
         <b>{baslik}</b>
         <small>{ayar.aciklama}</small>
         {son && <small>{son}</small>}
+        {yetkisiz && ayar.tur === 'secim' && <small>Şu an: {ayar.secenekler.find((o) => o.deger === ayar.deger)?.etiket ?? 'bilinmiyor'}</small>}
       </div>
       {ayar.tur === 'boolean' && <AcKapa etiket={baslik} acik={ayar.deger === true} degistir={(v) => { degistir(satir, v); }} disabled={kilitli} />}
       {ayar.tur === 'secim' && (

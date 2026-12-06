@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { kmOlcumGovdesi } from './kalite-merkezi-studyo.ts';
-import { makineDoluAyrintisi } from './uretim-emirleri.ts';
+import { kuralGecisiEngeli, kuralGecisiSemasi, makineDoluAyrintisi } from './uretim-emirleri.ts';
 
 // Arkon MES, TMI içinde değiştirilmeden çalışır; kendi sunucu sözleşmesini istemcideki bağlantı katmanı bu uçlara çevirir.
 // Belge gövdeleri Arkon'un biçimidir ve TMI'de yorumlanmaz: olduğu gibi saklanır, olduğu gibi döner.
@@ -86,6 +86,10 @@ export const kayitEkleGovdesi = z.object({ satirlar: z.array(kayitSatiri).min(1)
 // "<kişi> <iş> başlattı, önce durdurulmalı" diye sorar; onay `makineDevralGovdesi` ile gelir. Aynı işin kendi makinesinde başlaması devralınamaz,
 // bu alan o ret için dolmaz.
 export const makineDoluRedAyrintisi = z.object({ devralEmirId: z.number().int().positive(), doluOlan: makineDoluAyrintisi });
+// 4213-2: "Sorarak geç" engeli; eylem pencerenin düğmesidir (başlat ya da devam et).
+export const kuralGecisiRedAyrintisi = z.object({
+  emirId: z.number().int().positive(), eylem: z.enum(['baslat', 'devam']), engeller: z.array(kuralGecisiEngeli).min(1),
+});
 // ARK-5 b: makineli istasyonda aynı iş başkasının açık çalışmasıyla sürerken reddedilen başlatma. Ekran "<adlar> çalışıyor, devralınsın mı?"
 // diye sorar; onay `calismaDevralGovdesi` ile gelir. İş durmaz; ötekilerin çalışması duraklatılmış olarak kapanır.
 export const calismaDevralRedAyrintisi = z.object({
@@ -97,6 +101,8 @@ export const kayitEkleCevabi = z.object({
   // tmiDurum: reddedilen durum kaydında işin TMI'deki hâli (Arkon durumu); ekran kendi gösterdiğini buna eşitler.
   reddedilen: z.array(z.object({
     cid: z.string(), ileti: z.string(), makineDolu: makineDoluRedAyrintisi.optional(), calismaDevral: calismaDevralRedAyrintisi.optional(),
+    // 4213-2: "Sorarak geç" kipli engeller; terminal gerekçe penceresini açar, gerekçeyle yeni başlatma kaydı yazar.
+    kuralGecisi: kuralGecisiRedAyrintisi.optional(),
     tmiDurum: z.enum(['running', 'paused', 'stopped', 'queued', 'done']).optional(),
   })),
   // TMI'nin yazdığı ama kullanıcıya söylenmesi gereken kayıtlar (insanlı istasyonda başkası da çalışıyor).
@@ -104,6 +110,11 @@ export const kayitEkleCevabi = z.object({
 });
 // cid: devralmayı doğuran reddedilmiş başlatma kaydı; devralma yazılınca o yansıma satırı çözülmüş sayılır.
 // durdurulanEmirId: makineyi tutan iş (`doluOlan.emir.id`); verilirse onun yeni hâli de istasyonun tabletlerine iletilir.
+// 4213-2: "Sorarak geç" engeline takılan başlatmanın gerekçeyle onayı. cid reddedilen başlatma kaydıdır; komut o kaydın makine ve kart
+// seçimiyle yeniden yürür, yazılınca yansıma çözülmüş sayılır. Gerekçe kartsız başlatma gerekçesinden ayrıdır.
+export const kuralGecisiOnayGovdesi = z.object({
+  emirId: z.number().int().positive(), cid: z.string().min(1).max(200), kuralGecisi: kuralGecisiSemasi,
+}).strict();
 export const makineDevralGovdesi = z.object({
   emirId: z.number().int().positive(), kullanimId: z.number().int().positive(), cid: z.string().min(1).max(200).optional(),
   durdurulanEmirId: z.number().int().positive().optional(),
@@ -111,6 +122,8 @@ export const makineDevralGovdesi = z.object({
   refakatPartisiId: z.number().int().positive().max(2147483647).optional(), kartsizGerekce: z.string().max(500).optional(),
   // 3771 a: yetkilinin telefondan verdiği kartsız başlatma izni.
   kartsizIzinId: z.number().int().positive().max(2147483647).optional(),
+  // 4213-2: "Sorarak geç" kipli engelin gerekçesi (kartsız gerekçeden ayrı).
+  kuralGecisi: kuralGecisiSemasi.optional(),
 }).strict();
 // cid: devralmayı doğuran reddedilmiş başlatma kaydı; devralma yazılınca o yansıma satırı çözülmüş sayılır.
 export const calismaDevralGovdesi = z.object({
@@ -228,8 +241,10 @@ export type YansimaSorgusu = z.input<typeof yansimaSorgusu>;
 export type YansimaSatiri = z.output<typeof yansimaSatiri>;
 export type YansimalarCevabi = z.output<typeof yansimalarCevabi>;
 export type MakineDoluRedAyrintisi = z.output<typeof makineDoluRedAyrintisi>;
+export type KuralGecisiRedAyrintisi = z.output<typeof kuralGecisiRedAyrintisi>;
 export type KayitEkleCevabi = z.output<typeof kayitEkleCevabi>;
 export type MakineDevralGovdesi = z.input<typeof makineDevralGovdesi>;
+export type KuralGecisiOnayGovdesi = z.input<typeof kuralGecisiOnayGovdesi>;
 export type CalismaDevralRedAyrintisi = z.output<typeof calismaDevralRedAyrintisi>;
 export type CalismaDevralGovdesi = z.input<typeof calismaDevralGovdesi>;
 export type YansimaYenidenCevabi = z.output<typeof yansimaYenidenCevabi>;

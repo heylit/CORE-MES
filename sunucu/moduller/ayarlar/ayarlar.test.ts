@@ -256,7 +256,8 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     const bayrakli = Object.entries(AYAR_TANIMLARI).flatMap(([a, t]) => ('degistirenEkran' in t ? [a] : []));
     assert.deepEqual([...bayrakli].sort(), [
       'atolye.raf-kodlama', 'guvenlik.engel-mesai-disi', 'guvenlik.mesai-muaf-roller', 'guvenlik.mesai-penceresi', 'logo.satin-alma-irsaliyesi', 'logo.sevk-irsaliyesi',
-      'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
+      'uretim-emirleri.terminal-atama-disi', 'uretim-emirleri.terminal-cnc-kurulumu', 'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-makine-ayrimi',
+      'uretim-emirleri.terminal-otomatik-malzeme-istegi',
     ]);
     // 4213: Üretim Terminali kuralları yalnız Arkon Ayarlar › Üretim'den (uretim-emirleri.terminal-kural) yazılır.
     const terminal = await degistir('sor', yonetici, 'uretim-emirleri.terminal-kartsiz-baslatma');

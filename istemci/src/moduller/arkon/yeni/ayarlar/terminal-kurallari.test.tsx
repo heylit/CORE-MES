@@ -64,6 +64,7 @@ describe('4213 Üretim Terminali kuralları', () => {
     const yazilan = sahteSunucu(false);
     const k = await kart();
     expect(await within(k).findByText(/terminal kuralı yetkisi gerekir/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(within(k).getByText('Şu an: Durdur')).toBeTruthy();
     const sor = within(k).getByRole('button', { name: 'Sorarak geç' });
     expect(sor.hasAttribute('disabled')).toBe(true);
     expect(within(k).getByRole('switch', { name: 'Başlatırken eksik malzeme için otomatik istek' }).hasAttribute('disabled')).toBe(true);
