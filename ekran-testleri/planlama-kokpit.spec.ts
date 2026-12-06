@@ -2644,9 +2644,12 @@ test('Kokpit 3533: sol bölme sütunlu tablo; Sıralama, Sütunlar ve ayraç; ad
     // Tezgâhlar gözü: aynı tablo dili, Sıralama ve Sütunlar yok.
     await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
     const tez = kokpit.getByRole('region', { name: 'Tezgâhlar' });
-    // 4233 D1: Tezgâh ve Yük; ad ve şu an kodun ipucunda, durum kodun önünde nokta.
+    // 4233 D1: Tezgâh ve Yük; kodun altında durum noktası ve kısa durum yazısı (renk tek başına değil), ad ipucunda.
     await expect(tez.getByRole('columnheader')).toHaveText(['Tezgâh', 'Yük']);
-    await expect(tez.locator('.tc-pyq-satir[data-satir="M1"] [title*="Deneme torna"]')).toHaveCount(1);
+    await expect(tez.locator('.tc-pyq-satir[data-satir="M1"] b[title*="Deneme torna"], .tc-pyq-satir[data-satir="M1"] button[title*="Deneme torna"]')).toHaveCount(1);
+    const durumYazisi = tez.locator('.tc-pyq-satir[data-satir="M1"] .tc-pyq-tezgah-kunye > .tc-pyq-durum');
+    await expect(durumYazisi).toHaveText(/^(Çalışıyor|Boşta|Duruş|Dış atölye)$/);
+    expect(await durumYazisi.evaluate((d) => { const r = d.getBoundingClientRect(), k = d.parentElement?.firstElementChild?.getBoundingClientRect(); return r.width > 0 && k !== undefined && r.top >= k.bottom - 1; })).toBe(true);
     await expect(tez.getByRole('combobox', { name: 'Sıralama' })).toHaveCount(0);
     await expect(tez.locator('.tc-pyq-satir[data-satir="M1"] .tc-pyq-yuk')).toContainText('%');
     await expect(tez.locator('.tc-pyq-satir[data-satir="M1"] .tc-pyq-durum')).toBeVisible();
@@ -3878,11 +3881,12 @@ for (const buyukYazi of [false, true]) {
 }
 
 // 4233 D1: geç emirde terminden plan bitişine kırmızı kuyruk ve "+N" rozeti (S1: termin 20.10 21:00, plan bitişi 21.10 17:00, 20 sa geç);
-// zamanında emirde kuyruk yok. Tek kısaltma: emir no sondan kısalır (…10-031), tamamı ipucunda; Ay'da yazısı sığmayan çubuk boş kutu
-// değildir. Telefonda kart emir no'yu sondan kısaltır, fark kısa yazılır. Emir numaraları uydurmadır (ORN-).
-test('Kokpit 4233 D1: gecikme kuyruğu ve rozeti; tek kısaltma; dar çubukta kodun başı; telefonda kısa no; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+// zamanında emirde kuyruk yok. Tek kısaltma: emir no sondan kısalır (…10-032), tamamı ipucunda; iki emir aynı kısaltmaya düşerse (S1 ve S4,
+// "…10-031") ikisi de ayrılana kadar uzar. Çubuk yazısı yalnız çubuğun içindedir: dışarı yazılmaz, termin çizgisine binmez; sığmazsa kodun
+// başı görünür. Telefonda kart emir no'yu aynı kuralla kısaltır, fark kısa yazılır. Emir numaraları uydurmadır (ORN-).
+test('Kokpit 4233 D1: gecikme kuyruğu ve rozeti; tek kısaltma; çubuk yazısı içeride ve termine binmez; telefonda kısa no; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   await taslakSunucusu(page);
-  const no = (i: number) => `MM-ORN-00002-26-10-03${String(i)}`;
+  const no = (i: number) => (i === 4 ? 'MM-ORN-00007-26-10-031' : `MM-ORN-00002-26-10-03${String(i)}`);
   const sp = { siparis: '901', no: 'MM-ORN-00009-26-10-001', musteri: 'Deneme Müşteri A' };
   await page.route('**/api/plan/planlama-kaynagi', (r) => json(r, kaynakCevabi({ emirler: { orders: [1, 2, 3, 4].map((i) => ({ id: `S${String(i)}`, no: no(i) })) }, siparisBaglari: { S1: { ...sp, kalem: 1 }, S2: { ...sp, kalem: 2 } } })));
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
@@ -3895,8 +3899,9 @@ test('Kokpit 4233 D1: gecikme kuyruğu ve rozeti; tek kısaltma; dar çubukta ko
   const bolum = kokpit.getByRole('region', { name: 'Emirler' });
   if (bilgi.project.name === 'g360') {
     const kart = bolum.locator('li[data-liste-satir="S1"]');
-    await expect(kart.locator('.tc-pyq-kart-ust > b')).toHaveText('…10-031');
+    await expect(kart.locator('.tc-pyq-kart-ust > b')).toHaveText('…00002-26-10-031');
     await expect(kart.locator('.tc-pyq-kart-ust > b')).toHaveAttribute('title', no(1));
+    await expect(bolum.locator('li[data-liste-satir="S2"] .tc-pyq-kart-ust > b')).toHaveText('…10-032');
     await expect(kart.locator('.tc-pyq-fark[data-ton="gec"]')).toHaveAttribute('data-kisa', '');
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await cek('0-telefon');
@@ -3919,6 +3924,27 @@ test('Kokpit 4233 D1: gecikme kuyruğu ve rozeti; tek kısaltma; dar çubukta ko
   expect(Math.abs(yer!.bas)).toBeLessThan(3);
   expect(Math.abs(yer!.son)).toBeLessThan(3);
   expect(yer!.rozet).toBeGreaterThanOrEqual(0);
+  // Termini olan satırda görünen çubuk yazısı termin işaretine (çizgi ve elmas) binmez; çubuk dışına yazı yoktur.
+  const terminCakismasi = () => tahta.evaluate((t) => {
+    const l: string[] = [];
+    for (const satir of t.querySelectorAll<HTMLElement>('.tc-pyq-satir')) {
+      const te = satir.querySelector<HTMLElement>('.tc-pyq-satir-termin'), tr = te?.getBoundingClientRect();
+      if (!te || !tr) continue;
+      // Elmas döndürülmüş karedir: köşegeni kenarın √2 katı.
+      const x = tr.left + tr.width / 2, elmas = Math.max(tr.width, (parseFloat(getComputedStyle(te, '::before').width) || 0) * Math.SQRT2) / 2;
+      for (const c of satir.querySelectorAll<HTMLElement>('.tc-pyq-is')) {
+        for (const y of c.querySelectorAll<HTMLElement>(':scope > b, :scope > span')) {
+          const r = y.getBoundingClientRect(), cr = c.getBoundingClientRect();
+          if (getComputedStyle(y).display === 'none' || r.width === 0) continue;
+          const sag = Math.min(r.right, cr.right), solY = Math.max(r.left, cr.left);
+          if (sag > x - elmas && solY < x + elmas && sag - solY > 0) l.push(`${c.dataset['is'] ?? c.dataset['kademeId'] ?? c.dataset['kume'] ?? '?'} ${y.tagName} ${String(Math.round(solY))}-${String(Math.round(sag))} termin ${String(Math.round(x))}±${String(Math.round(elmas))}`);
+        }
+      }
+    }
+    return l;
+  });
+  expect(await terminCakismasi()).toEqual([]);
+  await expect(tahta.locator('.tc-pyq-is-etiket')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await cek('1-kuyruk');
   // Ay: emir çubuğu kodu sondan kısalır; yazısı sığmayan çubukta kodun başı görünür (boş kutu yok).
@@ -3931,15 +3957,21 @@ test('Kokpit 4233 D1: gecikme kuyruğu ve rozeti; tek kısaltma; dar çubukta ko
   await expect(tahta).toHaveAttribute('data-olcek', 'A');
   const kodlar = await tahta.locator('[data-kademe] > b').allTextContents();
   expect(kodlar).toContain('…10-001');
-  for (const x of kodlar) expect(x).toMatch(/^…\d\d-\d+$/);
-  // Bu veride yazısı hiç sığmayan çubuk çıkmayabilir: ilk çubuk o duruma alınır (yalnız biçim kuralı ölçülür, çizim kararı etiketYeri testinde).
-  const bos = await tahta.evaluate((t) => {
+  for (const x of kodlar) expect(x).toMatch(/^…(\d{5}-\d\d-)?\d\d-\d+$/);
+  expect(await terminCakismasi()).toEqual([]);
+  await expect(tahta.locator('.tc-pyq-is-etiket')).toHaveCount(0);
+  // Bu veride yazısı hiç sığmayan çubuk çıkmayabilir: ilk çubuk o duruma alınır (yalnız biçim kuralı ölçülür, çizim kararı etiketYeri testinde):
+  // "bas"ta kodun başı alan içinde kesik görünür, "yok"ta kutu yazısızdır.
+  const bas = await tahta.evaluate((t) => {
     const c = t.querySelector<HTMLElement>('.tc-pyq-is[data-kademe]'), b = c?.querySelector<HTMLElement>(':scope > b');
     if (!c || !b) return null;
+    c.setAttribute('data-etiket', 'bas');
+    c.style.setProperty('--etiket-en', '30px');
+    const r = b.getBoundingClientRect(), gorunur = getComputedStyle(b).display !== 'none' && r.width > 0 && r.width <= 30;
     c.setAttribute('data-etiket', 'yok');
-    return getComputedStyle(b).display !== 'none' && b.getBoundingClientRect().width > 0;
+    return gorunur && getComputedStyle(b).display === 'none';
   });
-  expect(bos).toBe(true);
+  expect(bas).toBe(true);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await cek('2-ay');
   expect(ag.hatalar).toEqual([]);

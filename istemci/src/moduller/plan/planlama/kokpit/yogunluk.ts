@@ -13,17 +13,27 @@ export const ufukYazisi = (zaman: (t: number) => string, ufukSonu: number): stri
 export const ufkaSigmaz = (e: Pick<KokpitEmri, 'ufukEksik'>): boolean => (e.ufukEksik ?? 0) > 0;
 export const ufkaSigmayanSayisi = (emirler: readonly Pick<KokpitEmri, 'ufukEksik'>[]): number => emirler.filter(ufkaSigmaz).length;
 
-// T5: çubuk yazısı sığarsa içinde; sığmazsa sağdaki boş yer yetiyorsa dışında; o da yoksa yalnız emir kodu içeride (kod sığarsa); yoksa yazısız.
-// Yazı kesilmez (üç nokta yok); tam metin her durumda ipucunda ve ekran okuyucu adındadır.
-export type EtiketYeri = 'ic' | 'dis' | 'kod' | 'yok';
+// T5 (4233 D1): çubuk yazısı yalnız çubuğun görünen içindedir; dışarı yazılmaz (dış yazı kutuyu boş bırakıyor, panel kenarında kesiliyor,
+// termin çizgisine biniyordu). Dört durum: ic (tam yazı), kod (yalnız kod), bas (kodun başı, kesik), yok (kutu kodun üç harfine de dar).
+// Tam metin her durumda ipucunda ve ekran okuyucu adındadır.
+export type EtiketYeri = 'ic' | 'kod' | 'bas' | 'yok';
 // Yazı genişliği ölçülmez, tahmin edilir (tahta yazısı 12 px; harf başına üst sınır ve çubuğun iç payı). Tahmin cömerttir: sığmayan yazı içeride kesilmesin.
-export const ETIKET_HARF = 7, ETIKET_PAYI = 16;
+export const ETIKET_HARF = 7, ETIKET_PAYI = 16, BAS_HARF = 3;
 export const etiketEni = (yazi: string): number => (yazi.length === 0 ? 0 : yazi.length * ETIKET_HARF + ETIKET_PAYI);
-export function etiketYeri(cubukEni: number, sagBosluk: number, kod: string, ek: string): EtiketYeri {
-  const tam = etiketEni(ek ? `${kod} ${ek}` : kod);
-  if (tam <= cubukEni) return 'ic';
-  if (tam <= sagBosluk) return 'dis';
-  return kod && etiketEni(kod) <= cubukEni ? 'kod' : 'yok';
+export function etiketYeri(alanEni: number, kod: string, ek: string): EtiketYeri {
+  if (etiketEni(ek ? `${kod} ${ek}` : kod) <= alanEni) return 'ic';
+  if (!kod) return 'yok';
+  if (etiketEni(kod) <= alanEni) return 'kod';
+  return etiketEni(kod.slice(0, BAS_HARF)) <= alanEni ? 'bas' : 'yok';
+}
+// Yazının çubuktaki alanı (çubuğun sol kenarından px). Sağdaki iş çubuğun üstüne biniyorsa (sagBosluk eksi) yalnız görünen kısım;
+// termin çizgisi çubuğu kesiyorsa çizginin bir yanı: kod solda sığıyorsa ya da sol geniş ise sol (sağı gecikme taramasıdır), değilse sağ.
+export const TERMIN_PAYI = 8;
+export function etiketAlani(cubukEni: number, sagBosluk: number, terminX: number | null, kod: string): { sol: number; en: number } {
+  const gorunen = Math.max(0, cubukEni + Math.min(0, sagBosluk));
+  if (terminX === null || terminX <= 0 || terminX >= gorunen) return { sol: 0, en: gorunen };
+  const solEn = Math.max(0, terminX - TERMIN_PAYI), sagSol = Math.min(gorunen, terminX + TERMIN_PAYI), sagEn = gorunen - sagSol;
+  return etiketEni(kod) <= solEn || solEn >= sagEn ? { sol: 0, en: solEn } : { sol: sagSol, en: sagEn };
 }
 
 // T6: yoğunlukta (görünen satır 50'den çok) "Oklar: seçili sipariş" kipi yalnız seçili emrin (yoksa odaktaki işin emrinin) bağlarını çizer;

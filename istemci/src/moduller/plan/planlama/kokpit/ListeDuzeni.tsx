@@ -9,7 +9,7 @@ import { adimYeri, type SiraKarti } from './yerlestirme.ts';
 import type { YerlestirmeHedefi } from './Yerlestirme.tsx';
 import { kartSonucu, listeSirasi } from './yol.ts';
 import { kisaGecikme } from './gecikme-kuyrugu.ts';
-import { emirKuyrugu } from '../ortak/emir-no.ts';
+import { useEmirKisa } from '../ortak/emir-no.ts';
 
 // Liste ortada düzeni (3414 b): tek sipariş tablosu. Satırda siparişin durumu ve tek düğme durur; satır açılınca o siparişin sonucu
 // (bitiş, termin, geçse neden), adımları ve tezgâhlardaki yeri görünür. Bütün tezgâhlar istenince açılır.
@@ -75,6 +75,7 @@ const durumYazisi = (k: SiraKarti): string => {
 };
 
 export function ListeDuzeni({ m, p, kartlar, acik, ac, zaman, mesgul, planla, yenidenPlanla, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, tahta, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: ListeDuzeniOzellikleri) {
+  const emirKuyrugu = useEmirKisa();
   // Elle yerleştirilen adım (3488 a); satır kapanınca ya da başka iş seçilince düşer.
   const [elle, setElle] = useState<string | null>(null);
   useEffect(() => { setElle(null); }, [acik]);
