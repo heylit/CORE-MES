@@ -76,6 +76,12 @@ describe('Logo: satın alma siparişi özeti ucu (gerçek PostgreSQL)', () => {
     await grup('SP-G-A', 'iptal', 'GA-1');
     const b = (await grup('SP-G-B', 'acik', 'GB-1'))!.id;
     await s.sorgu("UPDATE satin_alma_siparis SET grup_id = $1 WHERE no IN ('SP-2026-911', 'SP-2026-912')", [b]);
+    // SP-2026-913: açık ama Logo'ya henüz gitmemiş grupta; Logo'daki fişi kendi numarasıyla (eski tek gönderim) okunur.
+    await siparis(6, 'SP-2026-913', [['ORN kalem 8', '9201', []]]);
+    const c = (await s.tek<{ id: string }>(
+      `INSERT INTO satin_alma_siparis_grubu (id, no, firma_id, para_birimi, durum, olusturan_kisi_id, logo_gonderim_durumu)
+       VALUES ($1, 'SP-G-C', $2, 'TRY', 'acik', $3, 'bekliyor') RETURNING id`, [randomUUID(), firma, yoneticiId]))!.id;
+    await s.sorgu("UPDATE satin_alma_siparis SET grup_id = $1 WHERE no = 'SP-2026-913'", [c]);
   };
   // Logo aynası: 9001'e 29 adet (irsaliye 1), 9002'ye 30 adet (irsaliye 1) ve 2 adet iade (irsaliye 2). Sayılmayanlar: iptal irsaliye 3,
   // Logo'da silinmiş (logoda_yok) irsaliye 4, alış/iade dışı türdeki (8) irsaliye 5; dönem 2'deki aynı logical_ref'li alış başlığı (5)
@@ -109,7 +115,7 @@ describe('Logo: satın alma siparişi özeti ucu (gerçek PostgreSQL)', () => {
       await s.sorgu(`INSERT INTO logo_irsaliye_satiri (firma, donem, logical_ref, irsaliye_ref, sira, miktar, birim, siparis_satir_ref, siparis_no)
         VALUES (1, 1, $1, $2, 1, $3, 'ADET', 9101, $4)`, [ref, irs, miktar, no]);
     }
-    for (const [no, f] of [['SP-G-B', 'ORN-F-GB'], ['SP-G-A', 'ORN-F-GA']]) {
+    for (const [no, f] of [['SP-G-B', 'ORN-F-GB'], ['SP-G-A', 'ORN-F-GA'], ['SP-G-C', 'ORN-F-GC'], ['SP-2026-913', 'ORN-F-913']]) {
       await s.sorgu('INSERT INTO logo_fatura_okuma (siparis_no, son_okuma, sayi) VALUES ($1, now(), 1)', [no]);
       await s.sorgu("INSERT INTO logo_fatura (siparis_no, anahtar, fatura_no, ham) VALUES ($1, '1', $2, '{}')", [no, f]);
     }
@@ -142,6 +148,9 @@ describe('Logo: satın alma siparişi özeti ucu (gerçek PostgreSQL)', () => {
     assert.deepEqual([a!.grupFisi, a!.faturalar, a!.irsaliyeler.map((x) => x.kayitNo), a!.kalemler.map((k) => [k.durum, k.logoMiktari])],
       ['SP-G-B', ['ORN-F-GB'], [6], [['ayni', '5']]]);
     assert.deepEqual([b!.grupFisi, b!.faturalar, b!.kalemler.map((k) => k.durum)], ['SP-G-B', ['ORN-F-GB'], ['bekliyor']]);
+    // Gruba alınmış ama grup Logo'ya gitmemiş: üye kendi numarasıyla okunur.
+    const bekleyen = (await oku('SP-2026-913')).json<SiparisLogoOzetiCevabi>().siparisler[0]!;
+    assert.deepEqual([bekleyen.grupFisi, bekleyen.faturalar], [null, ['ORN-F-913']]);
     // Grup iptal edilmiş ama üyeler henüz boşalmamış (ayırma yarıda): kapalı grubun fişi üyeye bağlanmaz.
     await o().sahip.sorgu("UPDATE satin_alma_siparis_grubu SET durum = 'iptal' WHERE no = 'SP-G-B'");
     const yarida = (await oku('SP-2026-911')).json<SiparisLogoOzetiCevabi>().siparisler[0]!;

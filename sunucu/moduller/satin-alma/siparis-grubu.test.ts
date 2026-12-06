@@ -233,6 +233,9 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     // 4247 a: talep okuması grubun Logo durumunu üyenin satırına taşır (üye tek başına gitmez).
     const uyeGrubu = async () => tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((q) => q.id === y.t.id)!.karar!.siparisler[0]!;
     assert.deepEqual((await uyeGrubu()).grup?.logo, { durum: 'hata', kayitNo: null, hata: 'ORN ulaşılamadı' });
+    // Logo'ya hiç girmemiş grupta (gönderim kapalıyken kurulan) durum yoktur.
+    await ortam!.sahip.sorgu('UPDATE satin_alma_siparis_grubu SET logo_gonderim_durumu = NULL, logo_hata = NULL, logo_gonderim_zamani = NULL WHERE id = $1', [g.id]);
+    assert.equal((await uyeGrubu()).grup?.logo, null);
     await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar }));
     await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar }));
     const grup = (await ortam!.sahip.tek<{ k: string; d: string }>('SELECT logo_kayit_no AS k, logo_gonderim_durumu AS d FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!;
