@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import type { KmKarakteristikSinifi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { Dugme, Rozet, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
+import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { degisenHucreler, Dugme, Rozet, Tablo, useBildirim, useHucreDuzeni, type DuzenSutunu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { IsCercevesi } from './IsCercevesi.tsx';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
-  karakteristikGovdesi, matrisKur, SINIF_BASLIKLARI, SINIF_LISTESI, matrisSuz, sorunlu, taslakDegisti, taslakKur, type KarakteristikTaslagi, type MatrisHucresi, type MatrisSatiri, type MatrisSuzgeci,
+  karakteristikGovdesi, karakteristikHatalari, matrisKur, SINIF_BASLIKLARI, SINIF_LISTESI, matrisSuz, sorunlu, taslakDegisti, taslakKur, type KarakteristikTaslagi, type MatrisHucresi, type MatrisSatiri, type MatrisSuzgeci,
 } from './matris.ts';
 import { SinifRozeti } from './SinifRozeti.tsx';
 import { useKarakteristikleriYaz } from './veri.ts';
@@ -19,20 +19,9 @@ const HUCRE: Record<Exclude<MatrisHucresi, null>, { metin: string; ton: 'bilgi' 
   kontrol: { metin: 'Kontrol', ton: 'bilgi' },
   ikisi: { metin: 'Oluşturur + kontrol', ton: 'tamam' },
 };
-const SINIF_SECENEKLERI = [{ deger: '', baslik: '—' }, ...SINIF_LISTESI.map((s) => ({ deger: s, baslik: `${s} · ${SINIF_BASLIKLARI[s]}` }))];
+const SINIF_SECENEKLERI = SINIF_LISTESI.map((x) => ({ deger: x, baslik: `${x} · ${SINIF_BASLIKLARI[x]}` }));
 
 const BASKI_SINIFI = 'km-st-matris-baskida';
-
-// Satır başlığı tablo sütununda durduğu için seçimin görünür etiketi yoktur; ekran okuyucu adı aria-label'dan alır.
-function SatirSecimi({ ad, deger, secenekler, degistir, kapali }: {
-  ad: string; deger: string; secenekler: readonly { deger: string; baslik: string }[]; degistir: (v: string) => void; kapali: boolean;
-}) {
-  return (
-    <select className="tc-alan-kutu km-st-matris-secim" aria-label={ad} value={deger} disabled={kapali} onChange={(e) => { degistir(e.target.value); }}>
-      {secenekler.map((o) => <option key={o.deger} value={o.deger}>{o.baslik}</option>)}
-    </select>
-  );
-}
 
 function durumRozetleri(s: MatrisSatiri): ReactNode {
   if (!sorunlu(s)) return null;
@@ -85,30 +74,50 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
     { anahtar: 'sinif', baslik: 'Sınıf', kartta: true, hucre: sinifRozeti, csv: (s) => s.sinif ?? (s.kritik ? 'Kritik' : '') },
     ...opSutunlari,
   ];
-  const taslakSutunlari: Sutun<KarakteristikTaslagi>[] = [
-    { anahtar: 'no', baslik: 'Balon', hucre: (t) => { const b = resim.balonlar.find((x) => x.no === t.no); return `${String(t.no)} · ${b?.nominal ?? ''}`; } },
-    {
-      anahtar: 'sinif', baslik: 'Sınıf', kartTamSatir: true, csv: false,
-      hucre: (t) => (
-        <SatirSecimi ad={`Balon ${String(t.no)} sınıfı`} deger={t.sinif ?? ''} secenekler={SINIF_SECENEKLERI} kapali={yaz.isPending}
-          degistir={(v) => { degistir(t.no, (x) => ({ ...x, sinif: v === '' ? null : v as KmKarakteristikSinifi })); }} />
-      ),
-    },
-    {
-      anahtar: 'olusturan', baslik: 'Oluşturan operasyon', kartTamSatir: true, csv: false,
-      hucre: (t) => (
-        <SatirSecimi ad={`Balon ${String(t.no)} oluşturan operasyon`} kapali={yaz.isPending}
-          deger={t.olusturanOperasyonId === null ? '' : String(t.olusturanOperasyonId)}
-          secenekler={[{ deger: '', baslik: '—' }, ...rota.map((o) => ({ deger: String(o.operasyonId), baslik: operasyonMetni(o) }))]}
-          degistir={(v) => { degistir(t.no, (x) => ({ ...x, olusturanOperasyonId: v === '' ? null : Number(v) })); }} />
-      ),
-    },
+  // 4207 dilim 6a: sınıf ve oluşturan op hücre içinde yazılır (ortak hücre düzeni; Enter, Tab, Esc dilim 4 ile aynı).
+  const duzenSutunlari: readonly DuzenSutunu[] = [
+    { anahtar: 'no', baslik: 'Balon', kilitli: true },
+    { anahtar: 'sinif', baslik: 'Sınıf', tur: 'secim', secenekler: SINIF_SECENEKLERI },
+    { anahtar: 'olusturan', baslik: 'Oluşturan operasyon', tur: 'secim', secenekler: rota.map((o) => ({ deger: String(o.operasyonId), baslik: operasyonMetni(o) })) },
   ];
+  // Listeden seçilen değer operasyon kimliğidir; elle "Op 20" ya da "20" yazılırsa rotadaki OP numarasıyla bulunur. Bulunamazsa NaN (hücre hatası).
+  const opCoz = (v: string): number => {
+    if (/^\d+$/.test(v) && rota.some((o) => o.operasyonId === Number(v))) return Number(v);
+    const no = /^(?:op\s*)?(\d+)$/i.exec(v)?.[1];
+    return rota.find((o) => no !== undefined && o.opNo === Number(no))?.operasyonId ?? Number.NaN;
+  };
+  const balonAdi = (no: number) => `${String(no)} · ${resim.balonlar.find((x) => x.no === no)?.nominal ?? ''}`;
+  const taslakOku = (t: KarakteristikTaslagi, sutun: string): string => {
+    if (sutun === 'no') return balonAdi(t.no);
+    if (sutun === 'sinif') return t.sinif ?? '';
+    return t.olusturanOperasyonId === null ? '' : Number.isNaN(t.olusturanOperasyonId) ? '?' : String(t.olusturanOperasyonId);
+  };
+  const kayitli = useMemo(() => taslakKur(resim), [resim]);
+  const rotaIdleri = useMemo(() => new Set(rota.map((o) => o.operasyonId)), [rota]);
+  const kayitliOp = new Map(kayitli.map((k) => [k.no, k.olusturanOperasyonId]));
+  const hatalar = new Map((taslak ?? []).map((t) => [t.no, karakteristikHatalari(t, rotaIdleri, kayitliOp.get(t.no) ?? null)]));
+  const hataliHucre = [...hatalar].flatMap(([no, h]) => [...(h.sinif ? [`Balon ${String(no)} Sınıf`] : []), ...(h.olusturan ? [`Balon ${String(no)} Oluşturan operasyon`] : [])]);
+  const degisenler = degisenHucreler(taslak ?? [], kayitli, (t) => String(t.no), ['sinif', 'olusturan'], taslakOku);
+  const duzen = useHucreDuzeni<KarakteristikTaslagi>({
+    satirlar: taslak ?? [], sutunlar: duzenSutunlari, satirAnahtari: (t) => String(t.no), oku: taslakOku, yazabilir: !yaz.isPending,
+    etiket: (t) => `Balon ${String(t.no)}`,
+    yaz: (anahtar, sutun, deger) => {
+      const v = deger.trim();
+      degistir(Number(anahtar), (x) => (sutun === 'sinif' ? { ...x, sinif: v === '' ? null : v }
+        : { ...x, olusturanOperasyonId: v === '' ? null : opCoz(v) }));
+    },
+  });
+  const taslakSutunlari: Sutun<KarakteristikTaslagi>[] = duzenSutunlari.map((x): Sutun<KarakteristikTaslagi> => ({
+    anahtar: x.anahtar, baslik: x.baslik, csv: false, sabit: x.anahtar === 'no' ? 'sol' : undefined, kirilmaz: x.anahtar === 'no' ? true : undefined,
+    kartta: x.anahtar === 'no' ? undefined : true,
+    hucre: (t) => duzen.hucre(t, x, { hata: x.anahtar === 'no' ? undefined : hatalar.get(t.no)?.[x.anahtar as 'sinif' | 'olusturan'], degisti: degisenler.get(String(t.no))?.has(x.anahtar) ?? false }),
+  }));
 
   const degisen = taslak !== null && taslakDegisti(resim, taslak);
   const alt = taslak !== null
-    ? <><Dugme tur="ikincil" simge="x" disabled={yaz.isPending} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
-      <Dugme simge="check" disabled={!degisen || yaz.isPending} onClick={kaydet}>Kaydet</Dugme></>
+    ? <><p className="km-st-matris-hata" role="status">{hataliHucre.length ? `${String(hataliHucre.length)} hücre hatalı: ${hataliHucre.slice(0, 4).join(', ')}${hataliHucre.length > 4 ? ` ve ${String(hataliHucre.length - 4)} hücre daha` : ''}. Düzeltince Kaydet açılır.` : null}</p>
+      <Dugme tur="ikincil" simge="x" disabled={yaz.isPending} onClick={() => { taslakYaz(null); }}>Vazgeç</Dugme>
+      <Dugme simge="check" disabled={!degisen || hataliHucre.length > 0 || yaz.isPending} onClick={kaydet}>Kaydet</Dugme></>
     : <><Dugme tur="ikincil" simge="printer" onClick={yazdir}>Yazdır</Dugme>
       {duzenlenebilir ? <Dugme simge="edit" disabled={resim.balonlar.length === 0} onClick={() => { taslakYaz(taslakKur(resim)); }}>Sınıf ve oluşturanı düzenle</Dugme> : null}</>;
 
@@ -125,7 +134,7 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
         ) : null}
         {resim.eski ? <p className="km-st-soluk">Eski revizyon salt okunur; güncel revizyonda düzenlenir.</p> : null}
         {taslak !== null ? (
-          <Tablo etiket="Karakteristik sınıfı ve oluşturan operasyon" sutunlar={taslakSutunlari} satirlar={taslak} satirAnahtari={(t) => t.no} bosMesaj="Resimde balon yok." />
+          <Tablo etiket="Karakteristik sınıfı ve oluşturan operasyon" kip="kayit" sutunlar={taslakSutunlari} satirlar={taslak} satirAnahtari={(t) => t.no} bosMesaj="Resimde balon yok." />
         ) : (
           <Tablo etiket="Karakteristik matrisi" kip="kayit" sutunlar={sutunlar} satirlar={matrisSuz(matris, suzgec)} satirAnahtari={(s) => s.no}
             bosMesaj={matris.satirlar.length === 0 ? 'Resimde balon yok.' : suzgec === 'eksik' ? 'Eksik yok: özel karakteristiklerin hepsi kontrol ediliyor.' : 'Özel karakteristik yok.'}

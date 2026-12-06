@@ -57,12 +57,24 @@ export const SINIF_BASLIKLARI: Readonly<Record<KmKarakteristikSinifi, string>> =
 export const sinifBasligi = (s: string): string | null => (ozelSinifMi(s) ? SINIF_BASLIKLARI[s as KmKarakteristikSinifi] : null);
 export const ozelSinifMi = (s: string | null): boolean => s !== null && (SINIF_LISTESI as readonly string[]).includes(s);
 
-export interface KarakteristikTaslagi { no: number; sinif: KmKarakteristikSinifi | null; olusturanOperasyonId: number | null }
+// Sınıf hücreye yazıldığı gibi tutulur (listede olmayan değer hücre hatasıdır); geçersiz op NaN olur ve hata verir.
+export interface KarakteristikTaslagi { no: number; sinif: string | null; olusturanOperasyonId: number | null }
 export const taslakKur = (resim: KmResim): KarakteristikTaslagi[] =>
   [...resim.balonlar].sort((a, b) => a.no - b.no).map((b) => ({ no: b.no, sinif: b.sinif ?? null, olusturanOperasyonId: b.olusturanOperasyonId ?? null }));
 export const taslakDegisti = (resim: KmResim, t: readonly KarakteristikTaslagi[]): boolean => JSON.stringify(taslakKur(resim)) !== JSON.stringify(t);
 
 // Gövde yalnız dolu satırları taşır: listede olmayanın tanımı sunucuda kalkar.
 export const karakteristikGovdesi = (surum: number, planSurum: number, t: readonly KarakteristikTaslagi[]): KmKarakteristiklerGovdesi => ({
-  surum, planSurum, karakteristikler: t.filter((x) => x.sinif !== null || x.olusturanOperasyonId !== null),
+  surum, planSurum, karakteristikler: t.filter((x) => x.sinif !== null || x.olusturanOperasyonId !== null)
+    .map((x) => ({ no: x.no, sinif: x.sinif as KmKarakteristikSinifi | null, olusturanOperasyonId: x.olusturanOperasyonId })),
 });
+
+// 4207 dilim 6a: hücre içi düzenlemede listede olmayan değer yazılabilir (ortak hücre düzeni); kayıttan önce hücre hatası olur.
+export interface KarakteristikHatasi { sinif?: string; olusturan?: string }
+export function karakteristikHatalari(t: KarakteristikTaslagi, rotaIdleri: ReadonlySet<number>, kayitliOp: number | null): KarakteristikHatasi {
+  const h: KarakteristikHatasi = {};
+  if (t.sinif !== null && !ozelSinifMi(t.sinif)) h.sinif = 'Listeden seçin (CC, KK, SC, IC) ya da boş bırakın.';
+  // Rotadan kalkmış ama kayıtlı oluşturan op değişmeden kalabilir (matris "Rotada yok" der); yeni yazılan rotada olmalı.
+  if (t.olusturanOperasyonId !== null && t.olusturanOperasyonId !== kayitliOp && !rotaIdleri.has(t.olusturanOperasyonId)) h.olusturan = 'Rotadaki bir operasyonu seçin.';
+  return h;
+}

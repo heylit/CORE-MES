@@ -8,6 +8,14 @@ const balon = (id: number, no: number, o: Partial<KmResim['balonlar'][number]> =
   id, no, nominal: `Ø${String(no)}0`, tolerans: null, alt: '9.9', ust: '10.1', alet: null, siklik: null, kritik: false, yontem: null, olcuAletiGerekir: false,
   tur: null, sayfa: 1, x: 10, y: 20, yaziKutusu: null, yer: null, yerKipi: null, yerKontrol: false, surum: 1, sinif: null, olusturanOperasyonId: null, ...o,
 });
+// Hücre içi düzenleme (4207 dilim 6a): hücreye bas, yaz, alandan çık.
+function hucreYaz(p: HTMLElement, ad: string, deger: string) {
+  fireEvent.click(within(p).getByRole('button', { name: new RegExp(`^${ad}:`) }));
+  const g = within(p).getByLabelText(ad);
+  fireEvent.change(g, { target: { value: deger } });
+  fireEvent.blur(g);
+}
+const hucreDegeri = (p: HTMLElement, ad: string): string => within(p).getByRole('button', { name: new RegExp(`^${ad}:`) }).getAttribute('aria-label') ?? '';
 const resim = (o: Partial<KmResim> = {}): KmResim => ({
   id: 1, malzemeNo: 7, tur: 'resim', merkezBelgeId: 11, ozet: 'a'.repeat(64), ad: 'Deneme resim', revizyon: 'B', aktif: true, surum: 1,
   eklendi: '2026-10-20T08:00:00.000Z', gruplarSurum: 4, karakteristikSurum: 3,
@@ -43,8 +51,8 @@ describe('Karakteristik matrisi (3848-1)', () => {
     const p = await ac();
     fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.change(within(p).getByLabelText('Balon 2 sınıfı'), { target: { value: 'SC' } });
-    fireEvent.change(within(p).getByLabelText('Balon 3 oluşturan operasyon'), { target: { value: '102' } });
+    hucreYaz(p, 'Balon 2 Sınıf', 'SC');
+    hucreYaz(p, 'Balon 3 Oluşturan operasyon', 'Op 20');
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => {
       expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/karakteristikler')?.govde).toEqual({
@@ -69,19 +77,26 @@ describe('Karakteristik matrisi (3848-1)', () => {
     const kk = within(p).getAllByText('KK')[0]!.closest('.tc-rozet')!;
     expect([kk.parentElement?.getAttribute('title'), kk.textContent]).toEqual(['KK · müşteri kritik', 'KK · müşteri kritik']);
     fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
-    const secim = within(p).getByLabelText('Balon 2 sınıfı') as HTMLSelectElement;
-    expect([...secim.options].map((o) => o.textContent)).toEqual(['—', 'CC · emniyet', 'KK · müşteri kritik', 'SC · önemli', 'IC · iç önemli']);
-    expect(secim.value).toBe('IC');
+    expect(hucreDegeri(p, 'Balon 2 Sınıf')).toMatch(/IC · iç önemli/);
+    // Listede olmayan sınıf ve rotada olmayan op hücre hatasıdır; neden Kaydet yanında yazılır, Kaydet kapalı.
+    hucreYaz(p, 'Balon 2 Sınıf', 'XX');
+    hucreYaz(p, 'Balon 3 Oluşturan operasyon', 'Op 99');
+    expect(within(p).getAllByRole('status').some((x) => x.textContent === '2 hücre hatalı: Balon 2 Sınıf, Balon 3 Oluşturan operasyon. Düzeltince Kaydet açılır.')).toBe(true);
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    hucreYaz(p, 'Balon 2 Sınıf', 'KK');
+    hucreYaz(p, 'Balon 3 Oluşturan operasyon', '');
+    expect(within(p).getAllByRole('status').some((x) => (x.textContent ?? '').includes('hücre hatalı'))).toBe(false);
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('başka sekmeye geçip dönünce kaydedilmemiş taslak yerinde kalır (4087-1)', async () => {
     const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
     const p = await ac();
     fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
-    fireEvent.change(within(p).getByLabelText('Balon 2 sınıfı'), { target: { value: 'SC' } });
+    hucreYaz(p, 'Balon 2 Sınıf', 'SC');
     await kmIsSekmesi('Kontrol planı');
     const geri = await ac();
-    expect((within(geri).getByLabelText('Balon 2 sınıfı') as HTMLSelectElement).value).toBe('SC');
+    expect(hucreDegeri(geri, 'Balon 2 Sınıf')).toMatch(/SC · önemli/);
     expect((within(geri).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
     expect(s.yazmalar.filter((y) => y.yol.endsWith('/karakteristikler'))).toHaveLength(0);
   });
