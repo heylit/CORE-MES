@@ -137,7 +137,7 @@ const baytli = (l: readonly NonNullable<Is['pkg']>['files'][number][]): TeknikRe
 // Üretim Terminali (operator.ts App) ve "Operatör gözüyle" önizleme. Davranış eski ekranın aynısıdır; farklar DEVIR'dedir.
 // Açılışta kayıt yazılmaz: sonuç ve durum kaydı yalnız operatörün ya da makinenin değiştirdiği işte gider. Önizlemede yazma düğmesi yoktur.
 
-type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'bilgi' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'adimlar' | 'talimattam' | 'ayrinti';
+type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'bilgi' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti';
 type Gorunum = EkranSekmesi['id'];
 interface UyariGosterimi { list: Uyari[]; title?: string; then?: () => void }
 interface Okutma { baslik: string; ipucu?: string; okundu: (kod: string) => void }
@@ -1523,9 +1523,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     : pv || tmiEmirId(o.pkg) === null ? <p className="tc-ay1-soluk">Bu işin rota adımı yok.</p>
       : <EmrinAdimlari v={emrinAdimlari} hata={emrinAdimHatasi} isEmriId={tmiIsEmriId(o.pkg)} />;
   // 3126: rota şeridine dokununca Adımlar görünümü açılır ve liste ekrandaki işin adımına gelir.
-  const rotaAc = () => {
-    // 3883 A3: genişte Adımlar sekmesi yok; rota satırına dokununca adımlar pencerede açılır.
-    if (dar) mvYaz('steps'); else ovYaz('adimlar');
+  // 4240 D3: genişte rota satırı ve şeridi İş ayrıntısı penceresini Rota sekmesinde açar (i: rotası gösterilecek iş; yoksa ekrandaki).
+  // Dar düzende Adımlar görünümü kalır.
+  const rotaAc = (i?: number) => {
+    if (!dar) { rotaIsiYaz(i ?? ai); ayrintiSekmesiYaz('rota'); ovYaz('ayrinti'); return; }
+    mvYaz('steps');
     const id = tmiIsEmriId(o.pkg);
     if (id !== null) window.setTimeout(() => document.getElementById(adimCizgisiKimligi(id))?.scrollIntoView({ block: 'nearest' }), 0);
   };
@@ -1620,9 +1622,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Adım listesi okunamazsa (ya da işin önizlemesinde) aynı yerde durum şeridi; okuma hatası iş kartındaki küçük şeritte yazar.
   // Adımı olmayan işte (CORE dışı paket, adımlar gelmeden önce) rota çizilemez; durum yerinde kalsın diye durum şeridi çizilir.
   const rotaAkisi = b || emrinAdimHatasi || !emrinAdimlari || emrinAdimlari.adimlar.length === 0 ? null : (
-    <RotaAkisi adimlar={rotaAkisiAdimlari(emrinAdimlari, tmiIsEmriId(o.pkg))} ac={rotaAc} canli={<AnlikDurum oz={oz} since={since} uyari={uyariVar} />} />
+    <RotaAkisi adimlar={rotaAkisiAdimlari(emrinAdimlari, tmiIsEmriId(o.pkg))} ac={() => rotaAc()} canli={<AnlikDurum oz={oz} since={since} uyari={uyariVar} />} />
   );
-  const rotaSeridi = b || rotaAkisi ? null : <RotaSeridi v={emrinAdimlari} hata={emrinAdimHatasi} isEmriId={tmiIsEmriId(o.pkg)} ac={rotaAc} />;
+  const rotaSeridi = b || rotaAkisi ? null : <RotaSeridi v={emrinAdimlari} hata={emrinAdimHatasi} isEmriId={tmiIsEmriId(o.pkg)} ac={() => rotaAc()} />;
   // 3583: durum bölgesi hep vardır; iş yokken de aynı yerde "İş yok" yazar, kip ve yükseklik işin varlığına bağlı değildir.
   const ustDurum = rotaAkisi ?? <DurumSeridi oz={oz} is={o} since={since} uyari={uyariVar && !o.empty ? () => ovYaz('bilgi') : null} />;
   const bkPencere = <BekleyenPenceresi acik={bkAcik} kapat={() => bkAcikYaz(false)} liste={bekleyen.liste} kopuk={bekleyen.kopuk} coz={bekleyenCoz} />;
@@ -1723,6 +1725,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 3550 D: Benim işlerim ayrı pencere değil, tek iş listesinin süzgecidir; düğme listeyi o süzgeçle açar (geniş: İşler sekmesi, telefon: İşler görünümü).
   const [suzgec, suzgecYaz] = useState<ListeSuzgeci>('istasyon');
   const [ayrintiSekmesi, ayrintiSekmesiYaz] = useState<AyrintiSekmesi>('isler');
+  const [rotaIsi, rotaIsiYaz] = useState(0);
   const benimIslerim = <BenimIslerimDugmesi liste={islerimListesi} ortam={islerimOrtami} ac={() => { suzgecYaz('benim'); if (dar) mvYaz('queue'); else ovYaz('isler'); }} />;
   const islerimGec = (sat: { emirId: number; isEmriId: number | null }) => {
     const i = isler.findIndex((x) => tmiEmirId(x.pkg) === sat.emirId && (sat.isEmriId === null || tmiIsEmriId(x.pkg) === sat.isEmriId));
@@ -1837,7 +1840,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         </Pencere>
       ) : null}
       {ov === 'toplu' && toplu ? <Pencere acik kapat={() => ovYaz(null)} baslik="Toplu giriş">{toplu}</Pencere> : null}
-      {ov === 'adimlar' ? <Pencere acik kapat={() => ovYaz(null)} baslik="Emrin adımları">{adimlar}</Pencere> : null}
       {ov === 'talimattam' ? (
         <TalimatTamSayfa baslik={`Talimat · ${o.no}`} alt={o.pkg?.part || null}
           onay={talimatBekleyen.current ? { onayla: talimatOnayla } : null} kapat={() => { talimatBekleyen.current = null; ovYaz(null); }}>
@@ -1854,8 +1856,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               is: o, durum: <AnlikDurum oz={oz} since={since} uyari={false} sureYoksaYazma />, adim: adimSirasi, yer: isYeri(ai), operator: ME || null,
               hatali: hataliSayisi, sonCevrim: cevrim.son(), ilk, since, simdi: Date.now(),
             },
-            resim: () => { if (dar) mvYaz('draw'); tabYaz('draw'); }, talimat: tamSayfaAc, rotaAc,
-          }} />
+            resim: () => { if (dar) mvYaz('draw'); tabYaz('draw'); }, talimat: tamSayfaAc,
+          }}
+          rotaIsi={{ secili: rotaIsi < isler.length ? rotaIsi : ai, sec: rotaIsiYaz, ekranHatasi: emrinAdimHatasi }} />
       ) : null}
       {ov === 'isler' ? (
         <Pencere acik kapat={() => ovYaz(null)} baslik="İş emirleri">
