@@ -298,6 +298,24 @@ describe('PPAP dosyaları', () => {
     expect(screen.queryByRole('button', { name: 'Ek ekle' })).toBeNull();
   });
 
+  test('4206 D2c kapalı dosyada yazan da ek ekleyemez, kaldıramaz; neden yazılır, indirme kalır', async () => {
+    const eski = ICERIK[3]!;
+    Object.assign(ICERIK, { 3: { ...eski, kapali: true } });
+    try {
+      ac(MUHENDIS);
+      const nav = await klasoruAc();
+      fireEvent.click(within(nav).getByText('ORN- öğe 3'));
+      const tablo = await screen.findByRole('table', { name: 'Ekler' });
+      expect(screen.getByText('Gönderilen ya da kapanan dosyada ek eklenmez, kaldırılmaz.')).toBeTruthy();
+      expect(within(tablo).getByRole('button', { name: 'ORN- musteri onayi.pdf' })).toBeTruthy();
+      expect(within(tablo).queryByRole('button', { name: /kaldır/ })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Ek ekle' })).toBeNull();
+      expect(screen.queryByLabelText('Ek dosya seç')).toBeNull();
+    } finally {
+      Object.assign(ICERIK, { 3: eski });
+    }
+  });
+
   test('4206 D2c ek öğesinde "gerekmez" gerekçesiz kaydedilmez; gerekçe yazılınca Kaydet açılır; gerekçesiz eski işaret uyarılır', async () => {
     const d: PpapDosyaCevabi = { ...DOSYA, ogeler: DOSYA.ogeler.map((x) => (x.oge === 13 ? { ...x, elleDurum: 'gerekmez', durum: 'gerekmez' } : x)) };
     ac(MUHENDIS, d);

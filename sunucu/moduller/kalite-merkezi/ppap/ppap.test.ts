@@ -627,6 +627,15 @@ describe('PPAP dosyası (akış)', () => {
     const yokKaldir = await yaz(yazar, `${ekYolu(3)}/${ozet}/kaldir`, { surum: s3 + 2 });
     assert.deepEqual([yokKaldir.statusCode, ileti(yokKaldir)], [404, PPAP_ILETILER.ekYok]);
     assert.equal(await surum(), s3 + 2, 'bulunamayan ek kaldırması sürümü artırmaz');
+    // Bağlama ve kaldırma denetim kaydına dosya bilgisiyle düşer (genel KM dosya uçlarıyla aynı _ek satırı).
+    const denetim = await o().sahip.sorgu<{ yol: string; ek: unknown }>(
+      "SELECT yol, govde->'_ek' AS ek FROM denetim_kaydi WHERE yol LIKE '/kalite-merkezi/ppap/:id/ogeler/:oge/ekler%' AND parametre->>'id' = $1 AND parametre->>'oge' = '3' AND govde ? '_ek' ORDER BY id",
+      [String(id)]);
+    assert.deepEqual(denetim.map((d) => [d.yol.split('/').pop(), d.ek]), [
+      ['ekler', [{ islem: 'bagla', ozet, ad: 'onay.pdf', boyut: pdf.length, tur: 'pdf' }]],
+      ...(ucKazandi ? [['ekler', [{ islem: 'bagla', ozet: ikinci, ad: 'ikinci.pdf', boyut: 29, tur: 'pdf' }]]] : []),
+      ['kaldir', [{ islem: 'kaldir', ozet, ad: 'onay.pdf', boyut: pdf.length, tur: 'pdf' }]],
+    ]);
 
     // Genel KM dosya uçları PPAP ek anahtarına ('/' içerir) ulaşamaz: bağla, sil ve oku 400; ek yerinde kalır.
     // Anahtar kuraldan alınır: biçimi değişirse (ör. '/' yerine '-') genel uçlar ulaşır ve bu blok kırmızı olur.
