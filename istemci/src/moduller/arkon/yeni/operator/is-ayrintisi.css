@@ -19,16 +19,20 @@
 .tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has([data-ia-secili]) > td { background: none; box-shadow: none; }
 
 .tc-pencere-alt .tc-ay1-ia-alt-yazi { display: inline-flex; align-items: center; gap: var(--b-2); margin-inline-end: auto; min-width: 0; }
+.tc-ay1-ia-alt-kisa { display: none; white-space: nowrap; }
 
 /* Tablet: az kullanılan sütunlar düşer, işlem adı parçanın altına iner; termin ve makine kalır (Arayüz ön bakışı 4240). */
 @media (max-width: 1000px) and (min-width: 768px) {
   .tc-ay1-ia .tc-tablo :is(th, td):is([data-sutun="sira"], [data-sutun="op"], [data-sutun="proje"], [data-sutun="hazirlik"], [data-sutun="rota"]) { display: none; }
   .tc-ay1-ia .tc-ay1-ia-op-alt { display: block; }
+  .tc-ay1-rs .tc-tablo :is(th, td):is([data-sutun="istasyon"], [data-sutun="ilerleme"]) { display: none; }
   .tc-ay1-ia .tc-tablo :is(th, td) { padding-inline: var(--b-2); }
 }
-/* Telefon: pencere tam ekrandır; ipucu ve seçili yazısı düşer, tek düğme kalır. */
+/* Telefon: pencere tam ekrandır; ipucu ve seçili yazısı düşer, tek düğme kalır. Düğme kapalıyken nedeni kalır. */
 @media (max-width: 767px) {
-  .tc-ay1-ia-ipucu, .tc-pencere-alt .tc-ay1-ia-alt-yazi { display: none; }
+  .tc-ay1-ia-ipucu, .tc-pencere-alt .tc-ay1-ia-alt-yazi:not([data-neden]), .tc-ay1-ia-alt-uzun { display: none; }
+  .tc-ay1-ia-alt-kisa { display: inline; }
+  .tc-pencere-alt .tc-ay1-ia-alt-yazi[data-neden] { flex: 0 0 auto; }
 }
 
 /* Şerit başlığı düğme olduğunda (dar düzen) görünüşü bugünkü başlıktır; yalnız dokunma alanı ve imleç eklenir. */
@@ -83,6 +87,7 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 .tc-ay1-rs-ilerleme .tc-ilerleme { flex: 1 1 auto; min-width: calc(var(--b-6) * 2); }
 /* Kart kipinde (telefon) OP sütunu düşer, OP adımın önünde yazar. */
 .tc-ay1-rs-op-kart { display: none; color: var(--muted); }
+.tc-ay1-rs-fason { color: var(--muted); font-style: italic; }
 .tc-ay1-ia [data-kip="kart"] .tc-ay1-rs-op-kart { display: inline; }
 .tc-ay1-ia .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) > td { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 /* Kart kipinde dolgu kartın kendisine verilir; köşeyi izler (Arayüz ön bakışı 4240-D3). */
