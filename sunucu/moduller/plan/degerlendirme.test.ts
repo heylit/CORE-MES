@@ -1290,13 +1290,24 @@ describe('planlama değerlendirmesi ucu (gerçek PostgreSQL)', () => {
     assert.equal(k?.surum, surum);
     assert.deepEqual(k?.deger, JSON.parse(JSON.stringify(deger)));
   });
-  test('PD-16: aynı kişinin önceki değerlendirmesi bitmeden gelen ikincisi 429 alır; başka kişi etkilenmez', async () => {
+  // 4223: önceki iş elle açık tutulur. Üç eşzamanlı istekte ilkinin hesabı ötekiler gelmeden bitebiliyordu (Windows CI'da üçü de 200).
+  test('PD-16: aynı kişinin önceki değerlendirmesi bitmeden gelen ikincisi 429 alır; başka kişi etkilenmez; bitince yeniden başlar', async () => {
     const surum = await calismaYaz(planli());
-    const istekler = await Promise.all([1, 2, 3].map(() => iste(tam, surum, { tur: 'plan-secenekleri' })));
-    const kodlar = istekler.map((x) => x.statusCode).sort();
-    assert.ok(kodlar.includes(200) && kodlar.includes(429), kodlar.join(','));
-    assert.ok(istekler.filter((x) => x.statusCode === 429).every((x) => x.body.includes('sürüyor')));
-    assert.equal((await iste(planlamaci, surum, { tur: 'plan-secenekleri' })).statusCode, 200);
+    const yonetici: Kullanici = { id: yoneticiId, ad: 'Deneme Yonetici', islemler: [...ISLEMLER] };
+    let birak: (z: null) => void = () => undefined;
+    const acik = () => new Promise<null>((coz) => { birak = coz; });
+    const { is } = await vt().tx((db) => degerlendirmeBaslat(db, yonetici, { surum, istek: { tur: 'plan-secenekleri' } }, Date.now(), acik));
+    try {
+      const ikinci = await baslat(tam, { surum, istek: { tur: 'plan-secenekleri' } });
+      assert.equal(ikinci.statusCode, 429, ikinci.body);
+      assert.ok(ikinci.body.includes('sürüyor'), ikinci.body);
+      assert.equal((await iste(planlamaci, surum, { tur: 'plan-secenekleri' })).statusCode, 200);
+    } finally {
+      birak(null);
+      await new Promise((coz) => setImmediate(coz));
+    }
+    assert.notEqual(degerlendirmeDurumu(yoneticiId, is).durum, 'suruyor');
+    assert.equal((await iste(tam, surum, { tur: 'plan-secenekleri' })).statusCode, 200);
   });
   test('PD-17: sonucu yalnız başlatan, bir kez okur; başkasına 404; okuma transaction açmaz; hesaptaki ret kod ve iletiyle döner; okunmayan sonuç 5 dk sonra silinir', async () => {
     const surum = await calismaYaz(planli());

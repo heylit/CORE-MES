@@ -48,7 +48,8 @@ describe('Planlanamayan emirler (2779, 4109 B)', () => {
     const get = ac(PLANCI);
     const bolum = await screen.findByRole('region', { name: 'Planlanamayan emirler' });
     expect(screen.getByRole('heading', { name: 'Veri sağlığı' })).toBeTruthy();
-    expect(get).toHaveBeenCalledWith('/plan/planlanabilirlik');
+    // Bölüm, isteği atan efekt koşmadan çizilir; yüklü CI'da efekt sonraki tura kalır.
+    await waitFor(() => { expect(get).toHaveBeenCalledWith('/plan/planlanabilirlik'); });
     const ozet = await within(bolum).findByRole('group', { name: 'Neden türüne göre' });
     expect(within(ozet).getAllByRole('button').map((k) => k.textContent)).toEqual(expect.arrayContaining([expect.stringContaining('Ufukta yer yok')]));
     expect(within(ozet).queryByText('Önceki adımı bekliyor')).toBeNull();

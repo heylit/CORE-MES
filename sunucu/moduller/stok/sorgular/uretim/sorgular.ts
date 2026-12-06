@@ -307,6 +307,18 @@ export const emrinStatusuzSarfi = async (db: Db, uretimEmriId: number, malzemeId
        FROM stok_hareketi h
       WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_statu_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)`, [uretimEmriId, malzemeId]))!;
+// 4235: emrin bir malzemesinin statüler arası net akışı (hareketten; sayım sırasından bağımsız). Statü değiştiren transfer kaynak ve hedef
+// statü başına; geri alınmamış üretime sarf ve fire çıkışı kaynak statü başına. elle: iş emirsiz statüsüz üretime sarf (emrinStatusuzSarfi
+// ile aynı tanım). Fire ve sarf iş emri kimliğine bakılmadan sayılır: 19.10 öncesi sayım fire çıkışlarında iş emri yoktur.
+export const emrinHavuzAkisi = (db: Db, uretimEmriId: number, malzemeId: number): Promise<{ tur: 'transfer' | 'cikis'; kaynakStatuId: number | null; hedefStatuId: number | null; elle: boolean; miktar: string }[]> =>
+  db.sorgu(
+    `SELECT h.tur, h.kaynak_statu_id AS "kaynakStatuId", CASE WHEN h.tur = 'transfer' THEN h.hedef_statu_id END AS "hedefStatuId",
+            (h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf' AND h.is_emri_id IS NULL AND h.kaynak_statu_id IS NULL) AS elle, sum(h.miktar)::text AS miktar
+       FROM stok_hareketi h
+      WHERE h.uretim_emri_id = $1 AND h.malzeme_id = $2
+        AND ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)
+          OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))
+      GROUP BY 1, 2, 3, 4`, [uretimEmriId, malzemeId]);
 // Terminal hurdasının geri alınmamış fire çıkışları (en yenisi önce): hurda geri alınınca bunlar geri alınır. Fason fire'ı başka konumdadır.
 // Yalnız aynı adımın (iş emri) çıkışları: başka adımın hurdası geri alınmaz (4231).
 export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, isEmriId: number | null, malzemeId: number, konumId: number, aciklamaOnEki: string): Promise<{ id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }[]> =>

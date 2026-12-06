@@ -1,4 +1,4 @@
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 
 // 4180: "Logo'da ara" penceresinde belge içeriği telefonda uzar; "Sonuçlara dön" kaydırınca da görünür kalır ve toplamlar hizalı
 // sarılır. Cevaplar yönlendirilir (Logo'ya istek yok); veriler uydurmadır (ORN-).
@@ -24,7 +24,7 @@ const ARAMA = {
   }],
 };
 
-for (const [ad, ek] of [['', ''], [' %130 yazı', ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px;--yazi-xl:31.2px}']] as const) {
+for (const [ad, ek] of [['', ''], [' %130 yazı', YAZI_130]] as const) {
   test(`uzun belge${ad}: telefonda "Sonuçlara dön" kaydırınca görünür; toplamlar her genişlikte hizalı`, async ({ page, ag, ac }) => {
     const telefon = (page.viewportSize()?.width ?? 1280) < 768;
     await page.route('**/api/logo/belge-arama-durumu', (r) => r.fulfill({ json: { acik: true, neden: null } }));

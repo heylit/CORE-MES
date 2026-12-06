@@ -621,6 +621,38 @@ describe('Planlama menüsünde Taleplerim sayfası (12.10.2026)', () => {
     ]]);
   });
 
+  it('4216 A: plan satırı açılınca emir kırılımı görünür; talebe çevirince her emir ve parti kendi kalemi (miktar, termin, emir bağı)', async () => {
+    onListe = { onTalepler: [{
+      ...PLAN_TALEBI, miktar: 145, gerekenTarih: '2026-12-22', emirler: ['ORN-UE-0412', 'ORN-UE-0412/2', 'ORN-UE-0412/3'],
+      dagilim: [
+        { emirId: 41, emirNo: 'ORN-UE-0412', miktar: 40, gerekenTarih: '2026-12-22' },
+        { emirId: 42, emirNo: 'ORN-UE-0412/2', miktar: 40.5, gerekenTarih: '2026-12-23' },
+        { emirId: 43, emirNo: 'ORN-UE-0412/3', miktar: 60, gerekenTarih: '2026-12-28' },
+      ],
+    } as OnTalep], yoksayilanlar: [] };
+    const cagrilar = sunucuKur();
+    sar(<TaleplerimSayfasi />);
+    await screen.findByText(/Eksik 10/);
+    fireEvent.click(screen.getByRole('button', { name: /^Aç:/ }));
+    const kirilim = within(await screen.findByRole('list', { name: 'HM-00007 emir kırılımı' }));
+    expect(kirilim.getAllByRole('listitem').map((r) => r.textContent)).toEqual([
+      'ORN-UE-0412 40 adet 22.12.2026', 'ORN-UE-0412/2 40,5 adet 23.12.2026', 'ORN-UE-0412/3 60 adet 28.12.2026',
+    ]);
+    expect(screen.getByText(/4,5 adet emre bağlanmadan tek kalem açılır/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Talebe çevir' }));
+    expect((screen.getByLabelText('İstenen tarih') as HTMLInputElement).value).toBe('2026-12-22');
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi gönder' }));
+    await screen.findByText('ST-2026-042 açıldı; satın almaya düştü.');
+    const g = cagrilar.find((c) => c.yol === '/satin-alma-talepleri/hizli-ac')!.govde as Record<string, unknown>;
+    const kalem = (miktar: string, ek: Record<string, unknown>) => ({ malzemeNo: 7, ad: '', birim: '', miktar, aciklama: '', uygulananMalzemeNo: null, isEmriId: null, ...ek });
+    expect([g.uretimEmriId, g.kalemler]).toEqual([null, [
+      kalem('40', { uretimEmriId: 41 }),
+      kalem('40.5', { ihtiyacTarihi: '2026-12-23', uretimEmriId: 42 }),
+      kalem('60', { ihtiyacTarihi: '2026-12-28', uretimEmriId: 43 }),
+      kalem('4.5', {}),
+    ]]);
+  });
+
   it('3429-3 F3: satış siparişi kalemi siparişiyle görünür, yoksayılmaz; talebe çevirince kart, miktar ve sipariş kalemiyle gider', async () => {
     onListe = { onTalepler: [SATIS_TALEBI], yoksayilanlar: [] };
     const cagrilar = sunucuKur();

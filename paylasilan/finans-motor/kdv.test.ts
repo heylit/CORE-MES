@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { belgeToplami, kdvDahildenNet, kdvKurus, kdvTutari, kurusBol } from './kdv.ts';
+import { belgeToplami, kdvDahildenNet, kdvKurus, kdvTutari, kurusaCevir, kurusBol, olcekli } from './kdv.ts';
 
 describe('tek KDV kuralı (3674)', () => {
   test('KDV netten kuruşa yarım yukarı yuvarlanır', () => {
@@ -11,6 +11,13 @@ describe('tek KDV kuralı (3674)', () => {
     assert.equal(kdvTutari('33.33', '10'), '3.33');
     assert.equal(kdvTutari('1234567.89', '18'), '222222.22');
     assert.equal(kdvKurus(5n, 10), 1n);
+  });
+
+  test('ölçekleme metinle tek kez yuvarlar: kayan nokta çift yuvarlaması ve eksi yarım hatası yok (4232)', () => {
+    assert.equal(olcekli('1.0049999', 2), 100n);
+    assert.equal(olcekli('-1.235', 2), -124n);
+    assert.equal(kurusaCevir('1.0049999'), 100n);
+    assert.equal(kdvTutari('100.00', '17.9949999'), '17.99');
   });
 
   test('tevkifat KDV tutarından, toplam net + KDV - tevkifattır', () => {

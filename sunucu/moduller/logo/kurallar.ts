@@ -4,6 +4,7 @@ import type { FisGonderimSekli, LogoFisBilgisi, LogoFisDurumu, MalzemeFisiTuru }
 import type { LogoBelgeAramaTuru, LogoRozetDurumu, LogoRozetTuru } from '#paylasilan/sozlesme/logo.ts';
 import { LISANS_DOLU_BASLIGI, LISANS_DOLU_ILETISI, lisansDoluMetniMi, lisansDoluMu } from '#paylasilan/logo-baglanti-metni.ts';
 import type { EntegrasyonGunlukSatiri } from '#paylasilan/sozlesme/entegrasyon.ts';
+import { olcekle, olcekliMetin } from '#paylasilan/ondalik.ts';
 import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 
 // Logo bağlantısı kuralları (kart #207). Saf: saat ve ağ dışarıdan gelir.
@@ -584,19 +585,9 @@ const ONDALIK = /^\d+(\.\d+)?$/;
 const OLCEK = 4;
 const OLCEK_CARPANI = 10n ** BigInt(OLCEK);
 
-function olcekli(d: string): bigint {
-  const [tam = '0', kesir = ''] = d.split('.');
-  // Dört basamaktan fazlası yarım yukarı yuvarlanır.
-  const k = kesir.padEnd(OLCEK + 1, '0');
-  const taban = BigInt(tam) * OLCEK_CARPANI + BigInt(k.slice(0, OLCEK));
-  return Number(k[OLCEK]) >= 5 ? taban + 1n : taban;
-}
-
-function metne(o: bigint): string {
-  const tam = o / OLCEK_CARPANI;
-  const kesir = (o % OLCEK_CARPANI).toString().padStart(OLCEK, '0').replace(/0+$/, '');
-  return kesir === '' ? tam.toString() : `${tam}.${kesir}`;
-}
+// Ölçekleme ve yarım yuvarlama ortak işlevdedir (paylasilan/ondalik.ts); işaretli metni de doğru okur. Logo'ya giden metinde sondaki sıfırlar atılır.
+const olcekli = (d: string): bigint => olcekle(d, OLCEK);
+const metne = (o: bigint): string => olcekliMetin(o, OLCEK).replace(/\.?0+$/, '');
 
 // Satır iskontosu Logo'da ayrı etiket değil (DISCPER code 14, not 2.3): birim fiyata yedirilir. Kayan nokta yok; dört ondalık, yarım yukarı.
 export function iskontoluFiyat(fiyat: string, iskontoYuzdesi: string): string | null {
@@ -1907,7 +1898,7 @@ export interface DisSiparisOzeti {
 }
 
 const ACIKLAMA_EN_COK = 250;
-const ayniOndalik = (a: string | null, b: string): boolean => a !== null && ONDALIK.test(a) && olcekli(a) === olcekli(b);
+const ayniOndalik = (a: string | null, b: string): boolean => a !== null && ONDALIK.test(a) && ONDALIK.test(b) && olcekli(a) === olcekli(b);
 
 // Düzeltme gövdesi: başlık ve okunan satırlar okumadan gelir (G2: kayıt numarası istemciden alınmaz), değişen alan üstüne yazılır.
 // Cari ve döviz okunduğu gibi gider (yardımcı değişikliği reddeder); durum gönderilmez (2967 a). Okunan açık satırların hepsi geri gider:
@@ -2374,8 +2365,7 @@ export interface IrsaliyeEslesmesi {
 const IRSALIYE_ONDALIK = /^-?\d+(\.\d+)?$/;
 const ondalikEsit = (a: string | null, b: string | null): boolean => {
   if (a === null || b === null || !IRSALIYE_ONDALIK.test(a) || !IRSALIYE_ONDALIK.test(b)) return false;
-  const deger = (d: string): bigint => (d.startsWith('-') ? -olcekli(d.slice(1)) : olcekli(d));
-  return deger(a) === deger(b);
+  return olcekli(a) === olcekli(b);
 };
 const birimAnahtari = (b: string): string => b.trim().toLocaleLowerCase('tr-TR');
 const sadeMiktar = (d: string): string => (d.includes('.') ? d.replace(/0+$/, '').replace(/\.$/, '') : d);
@@ -2453,8 +2443,6 @@ export interface SiparisOzeti {
   iptalFaturalar: string[];
 }
 const ALIS_IADE = 6;
-const isaretliOlcekli = (d: string): bigint => (d.startsWith('-') ? -olcekli(d.slice(1)) : olcekli(d));
-const isaretliMetin = (o: bigint): string => (o < 0n ? `-${metne(-o)}` : metne(o));
 
 export function siparisLogoOzetleri(
   nolar: readonly string[], kalemler: readonly OzetKalemi[], irsaliyeSatirlari: readonly OzetIrsaliyeSatiri[],
@@ -2473,13 +2461,13 @@ export function siparisLogoOzetleri(
       if (ls.length === 0 && !pencerede) return { ...temel, logoMiktari: null, logoBirimi: null, durum: 'okunmadi', fark: null };
       if (okunamayan || !IRSALIYE_ONDALIK.test(k.teslim)) return { ...temel, logoMiktari: null, logoBirimi: null, durum: 'okunmadi', fark: null };
       const logoBirimi = ls.find((x) => x.birim !== null)?.birim ?? null;
-      const net = ls.reduce((t, x) => t + (x.tur === ALIS_IADE ? -1n : 1n) * isaretliOlcekli(x.miktar!), 0n);
-      const logoMiktari = isaretliMetin(net);
+      const net = ls.reduce((t, x) => t + (x.tur === ALIS_IADE ? -1n : 1n) * olcekli(x.miktar!), 0n);
+      const logoMiktari = metne(net);
       if (ls.some((x) => x.birim === null || birimAnahtari(x.birim) !== birimAnahtari(k.birim))) {
         return { ...temel, logoMiktari, logoBirimi, durum: 'birim', fark: null };
       }
-      const fark = net - isaretliOlcekli(k.teslim);
-      if (fark !== 0n) return { ...temel, logoMiktari, logoBirimi, durum: 'fark', fark: isaretliMetin(fark) };
+      const fark = net - olcekli(k.teslim);
+      if (fark !== 0n) return { ...temel, logoMiktari, logoBirimi, durum: 'fark', fark: metne(fark) };
       return { ...temel, logoMiktari, logoBirimi, durum: net === 0n ? 'bekliyor' : 'ayni', fark: null };
     });
     const irsaliyeler = [...new Map(satirlar.map((x) => [`${x.firma}-${x.donem}-${x.irsaliyeRef}`, {

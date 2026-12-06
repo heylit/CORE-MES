@@ -9,6 +9,7 @@ test.use({ hesap: 'ornek.yonetici' });
 // /atolye/depo (4031): raf başlığı kabı daralmıyordu.
 // /ik/hesaplamalar (4032): hesap kutusu geniş tabloyla genişliyordu (1280'de de).
 // /smartes/hazirlik (4033): açıklamadaki uzun servis adı bölünmüyordu.
+// /logo, /smartes (4238): bağlantı şeridinin başlığı (ad ve durum rozeti) daralmıyordu.
 // Her sayfa, ölçmeden önce içeriğin çizildiğini gösteren seçiciyle gelir.
 const SAYFALAR: [string, string][] = [
   ['/kalibrasyon', '.tc-kart-ust'],
@@ -18,6 +19,8 @@ const SAYFALAR: [string, string][] = [
   ['/atolye/depo', '.tc-atolye-depo-ust'],
   ['/ik/hesaplamalar', '.tc-ikb-tablo-kap'],
   ['/smartes/hazirlik', '.tc-hazirlik-akis'],
+  ['/logo', '.tc-ey-serit-baglanti'],
+  ['/smartes', '.tc-ey-serit-baglanti'],
 ];
 
 for (const [yol, hazir] of SAYFALAR) {

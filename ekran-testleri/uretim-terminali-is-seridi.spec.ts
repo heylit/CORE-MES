@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, yazi130 } from './ortak.ts';
 import type { Locator, Page } from '@playwright/test';
 
 // Geniş düzende proje bilgileri satırında (3883 A3; önceki iş şeridi) uzun değer kesilmez: yazı kendiliğinden küçülür, iki satıra iner; yine sığmazsa şerit ikinci sıraya
@@ -29,11 +29,7 @@ async function seritAc(page: Page, genislik: number, veri: Veri, buyuk: boolean,
   await page.setViewportSize({ width: genislik, height: 800 });
   await kur(page, veri);
   // Yazı boyu kullanıcı ayarından sayfa açılırken gelir; ölçüm ondan sonra yapılır.
-  if (buyuk) await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-    const st = document.createElement('style');
-    st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
-    document.head.appendChild(st);
-  }));
+  if (buyuk) await yazi130(page);
   await ac('/uretim-terminali');
   const serit = page.getByRole('region', { name: 'Proje bilgileri' }).locator('.tc-ay1-is-alanlari');
   await expect(serit).toContainText('Tornalama', { timeout: 15_000 });
