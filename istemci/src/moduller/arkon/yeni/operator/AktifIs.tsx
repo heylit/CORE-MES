@@ -115,7 +115,7 @@ export function AktifIs({ bilgi }: { bilgi: AktifIsBilgisi }) {
         <div className="tc-ay1-ai-kimlik">
           <div className="tc-ay1-ai-durum">{durum}<span className="tc-ay1-etiket tc-ay1-tcark-ekranda">Ekranda</span></div>
           <h3 className="tc-ay1-ai-baslik">{is.op || is.no}</h3>
-          <p className="tc-ay1-ai-alt tc-ay1-mono">{[is.part, pkg?.partNo, pkg?.rev ? `Rev ${pkg.rev}` : null, `Emir ${is.no}`].filter(Boolean).join(' · ')}</p>
+          <p className="tc-ay1-ai-alt tc-ay1-mono">{[is.part, pkg?.partNo, pkg?.rev ? `Rev\u00a0${pkg.rev}` : null, `Emir\u00a0${is.no}`].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="tc-ay1-ai-sayac">
           <span className="tc-ay1-ust-yazi">İyi / hedef</span>

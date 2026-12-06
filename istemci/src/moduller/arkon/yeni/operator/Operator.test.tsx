@@ -962,11 +962,11 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/adimli-emirler/8/adim-durumu/terminal') ? adimCevabi() : asil(adres, istek)));
   };
 
-  it('üst panelde rota: bu adım işaretli; adıma dokununca adımlar açılır', async () => {
+  it('üst panelde rota: bu adım işaretli; adıma dokununca İş ayrıntısı Rota sekmesi açılır', async () => {
     kur(() => new Response(JSON.stringify(ADIMLAR), { status: 200 }));
     arkonAc('/uretim-terminali');
     await ekran();
-    // 3883 A3: rota üst paneldeki satırdır; bu adım ortada, komşusu yanında. Dokununca adımlar pencerede açılır.
+    // 3883 A3: rota üst paneldeki satırdır; bu adım ortada, komşusu yanında. 4240 D3: dokununca adımlar İş ayrıntısı penceresinin Rota sekmesinde açılır.
     const rota = await screen.findByRole('region', { name: 'Rota' }, { timeout: 10000 });
     await waitFor(() => { expect(within(rota).getAllByRole('listitem')).toHaveLength(2); }, { timeout: 10000 });
     const kartlar = within(rota).getAllByRole('listitem');
@@ -987,7 +987,9 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: kaydir });
     try {
       fireEvent.click(within(kartlar[0]!).getByRole('button'));
-      expect(await screen.findByRole('region', { name: 'Emrin adımları' })).toBeTruthy();
+      const pencere = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+      expect(within(pencere).getByRole('tab', { name: /Rota/ }).getAttribute('aria-selected')).toBe('true');
+      expect(within(pencere).getAllByRole('row').length).toBeGreaterThan(2);
       await waitFor(() => { expect(kaydir).toHaveBeenCalled(); });
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
