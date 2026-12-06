@@ -116,17 +116,25 @@ test('4248 G5: üretim satırında Nereden açık isteğin kaynağı, yoksa durd
   const o: AdimYerGirdisi = {
     giren: { malzemeId: 7, ad: 'ORN-HM', miktar: '2', birim: 'adet' }, nereden: istKonum, neredenIstek: null, nereye: istKonum, nereyeTeslim: null, istasyonKonumId: 20,
   };
-  const yalin = adimYerleri(satir, o, 5, 6);
+  const R = { girisKonumId: 20, nereyeKonumId: 21 };
+  const yalin = adimYerleri(satir, o, 5, R);
   assert.deepEqual([yalin.giren?.malzemeId, yalin.cikan, yalin.nereden?.konumId, yalin.nereden?.rota, yalin.nereden?.islem], [7, 5, 20, true, null]);
   assert.deepEqual([yalin.nereye?.konumId, yalin.nereye?.rota, yalin.nereye?.islem], [20, false, null]);
-  const istendi = adimYerleri(satir, { ...o, neredenIstek: { id: 8, durum: 'istendi', kaynakIstasyon: null } }, 5, 6);
+  const istendi = adimYerleri(satir, { ...o, neredenIstek: { id: 8, durum: 'istendi', kaynakIstasyon: null } }, 5, R);
   assert.deepEqual([istendi.nereden?.tur, istendi.nereden?.ad, istendi.nereden?.islem], ['depo', 'Depo', { tur: 'istek', id: 8, durum: 'istendi' }]);
-  const baskadan = adimYerleri(satir, { ...o, neredenIstek: { id: 9, durum: 'alindi', kaynakIstasyon: { id: 6, ad: 'ORN-İst 2' } } }, 5, 6);
+  const baskadan = adimYerleri(satir, { ...o, neredenIstek: { id: 9, durum: 'alindi', kaynakIstasyon: { id: 6, ad: 'ORN-İst 2' } } }, 5, R);
   assert.deepEqual([baskadan.nereden?.tur, baskadan.nereden?.istasyonId, baskadan.nereden?.islem?.durum], ['istasyon', 6, 'alindi']);
-  const teslim = adimYerleri(satir, { ...o, nereye: sonraki, nereyeTeslim: { id: 11, durum: 'yolda' } }, 5, 6);
+  const teslim = adimYerleri(satir, { ...o, nereye: sonraki, nereyeTeslim: { id: 11, durum: 'yolda' } }, 5, R);
   assert.deepEqual([teslim.nereye?.konumId, teslim.nereye?.rota, teslim.nereye?.islem], [21, true, { tur: 'teslim', id: 11, durum: 'yolda' }]);
-  assert.equal(adimYerleri(satir, { ...o, nereye: sonraki, nereyeTeslim: { id: 11, durum: 'alindi' } }, 5, null).nereye?.rota, false, 'son adımda rota yok');
-  const bos = adimYerleri(satir, { giren: null, nereden: null, neredenIstek: null, nereye: null, nereyeTeslim: null, istasyonKonumId: null }, null, null);
+  assert.equal(adimYerleri(satir, { ...o, nereye: sonraki, nereyeTeslim: { id: 11, durum: 'alindi' } }, 5, { girisKonumId: 20, nereyeKonumId: null }).nereye?.rota, false, 'son adımda rota yok');
+  // 4248 R: rota işareti konuma göre; giriş yeri ara alansa istasyondaki girdi rota dışı, çıkış yeri varsa sonraki istasyon rota dışı.
+  const araAlan = { id: 30, kod: 'ARA-1', ad: 'ORN-Ara', tur: 'ara_alan', istasyonId: null };
+  const R2 = { girisKonumId: 30, nereyeKonumId: 30 };
+  assert.equal(adimYerleri(satir, o, 5, R2).nereden?.rota, false, 'istasyon giriş yeri değil');
+  assert.equal(adimYerleri(satir, { ...o, nereden: araAlan }, 5, R2).nereden?.rota, true, 'giriş yeri rota');
+  assert.equal(adimYerleri(satir, { ...o, nereye: sonraki, nereyeTeslim: { id: 11, durum: 'yolda' } }, 5, R2).nereye?.rota, false, 'çıkış yeri varken sonraki istasyon rota dışı');
+  assert.equal(adimYerleri(satir, { ...o, nereye: araAlan, nereyeTeslim: { id: 11, durum: 'yolda' } }, 5, R2).nereye?.rota, true, 'çıkış yeri rota');
+  const bos = adimYerleri(satir, { giren: null, nereden: null, neredenIstek: null, nereye: null, nereyeTeslim: null, istasyonKonumId: null }, null, { girisKonumId: null, nereyeKonumId: null });
   assert.deepEqual([bos.giren, bos.nereden, bos.cikan, bos.nereye], [null, null, null, null]);
 });
 
