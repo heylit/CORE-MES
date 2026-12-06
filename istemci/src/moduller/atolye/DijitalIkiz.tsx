@@ -3,6 +3,7 @@ import type { PointerEvent } from 'react';
 import type { YerlesimCevabi } from '#paylasilan/sozlesme/atolye.ts';
 import type { Emir } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DurumKutusu, Dugme } from '../../ortak/arayuz/index.ts';
+import { pikselOku } from '../../ortak/tasarim/olcu.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import {
   calismaOrani, canliAni, cerceveKur, etiketleriYerlestir, ekranda, gecisler, gecmisAni, gunBasi, ikizKaydi, ikizPlani, isabet, nesneKutusu, saatDakika,
@@ -36,7 +37,7 @@ interface Palet {
 function paletOku(el: Element): Palet {
   const stil = getComputedStyle(el);
   const tablo = new Map(RENKLER.map((ad) => [ad, stil.getPropertyValue(ad).trim() || 'gray']));
-  const boy = Number.parseFloat(stil.getPropertyValue('--yazi-xs')) || 12;
+  const boy = pikselOku(stil, '--yazi-xs', 12);
   return { renk: (ad) => tablo.get(ad) ?? 'gray', yazi: stil.getPropertyValue('--font-mono').trim() || 'monospace', yaziBoy: boy };
 }
 

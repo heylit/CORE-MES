@@ -1689,23 +1689,35 @@ export function kartKopyalariToplu(db: Db, talepIdleri: readonly string[]): Prom
       WHERE ss.talep_id = ANY($1::uuid[]) ORDER BY ss.id`, [talepIdleri]);
 }
 // 898 a, Dal 2: planın malzeme eksiği. Plan canlıya alınınca tam liste yazılır; listede olmayan satır silinir, aynı satır yeniden yazılmaz.
-export interface PlanIhtiyaciSatiri { malzemeNo: number; miktar: string; gerekenTarih: string; emirler: string[]; stokBilinmiyor: boolean }
-export async function planIhtiyaclariYaz(db: Db, l: readonly { malzemeNo: number; miktar: number; gerekenTarih: string; emirler: readonly string[]; stokBilinmiyor: boolean }[]): Promise<void> {
+// 4216 A: dagilim eksiğin emir kırılımıdır (plan yazar); eski satırda boştur.
+export interface PlanEmirPayi { emirId: number; emirNo: string; miktar: number; gerekenTarih: string }
+export interface PlanIhtiyaciSatiri {
+  malzemeNo: number; miktar: string; gerekenTarih: string; emirler: string[]; dagilim: PlanEmirPayi[]; stokBilinmiyor: boolean;
+}
+export interface PlanIhtiyaciYazimi {
+  malzemeNo: number; miktar: number; gerekenTarih: string; emirler: readonly string[]; dagilim?: readonly PlanEmirPayi[]; stokBilinmiyor: boolean;
+}
+export async function planIhtiyaclariYaz(db: Db, l: readonly PlanIhtiyaciYazimi[]): Promise<void> {
   const nolar = l.map((x) => x.malzemeNo);
   await db.sorgu('DELETE FROM satin_alma_plan_ihtiyaci WHERE malzeme_no <> ALL($1::int[])', [nolar]);
   if (l.length === 0) return;
   await db.sorgu(
-    `INSERT INTO satin_alma_plan_ihtiyaci AS p (malzeme_no, miktar, gereken_tarih, emirler, stok_bilinmiyor)
-     SELECT n, m, g, ARRAY(SELECT jsonb_array_elements_text(e)), b FROM unnest($1::int[], $2::numeric[], $3::date[], $4::jsonb[], $5::bool[]) AS x(n, m, g, e, b)
+    `INSERT INTO satin_alma_plan_ihtiyaci AS p (malzeme_no, miktar, gereken_tarih, emirler, dagilim, stok_bilinmiyor)
+     SELECT n, m, g, ARRAY(SELECT jsonb_array_elements_text(e)), d, b
+       FROM unnest($1::int[], $2::numeric[], $3::date[], $4::jsonb[], $5::jsonb[], $6::bool[]) AS x(n, m, g, e, d, b)
      ON CONFLICT (malzeme_no) DO UPDATE SET miktar = EXCLUDED.miktar, gereken_tarih = EXCLUDED.gereken_tarih, emirler = EXCLUDED.emirler,
-       stok_bilinmiyor = EXCLUDED.stok_bilinmiyor, zaman = now()
-     WHERE (p.miktar, p.gereken_tarih, p.emirler, p.stok_bilinmiyor) IS DISTINCT FROM (EXCLUDED.miktar, EXCLUDED.gereken_tarih, EXCLUDED.emirler, EXCLUDED.stok_bilinmiyor)`,
-    [nolar, l.map((x) => x.miktar), l.map((x) => x.gerekenTarih), l.map((x) => JSON.stringify(x.emirler)), l.map((x) => x.stokBilinmiyor)],
+       dagilim = EXCLUDED.dagilim, stok_bilinmiyor = EXCLUDED.stok_bilinmiyor, zaman = now()
+     WHERE (p.miktar, p.gereken_tarih, p.emirler, p.dagilim, p.stok_bilinmiyor)
+       IS DISTINCT FROM (EXCLUDED.miktar, EXCLUDED.gereken_tarih, EXCLUDED.emirler, EXCLUDED.dagilim, EXCLUDED.stok_bilinmiyor)`,
+    [nolar, l.map((x) => x.miktar), l.map((x) => x.gerekenTarih), l.map((x) => JSON.stringify(x.emirler)),
+      l.map((x) => JSON.stringify((x.dagilim ?? []).map((d) => ({ emirId: d.emirId, emirNo: d.emirNo, miktar: d.miktar, gerekenTarih: d.gerekenTarih })))),
+      l.map((x) => x.stokBilinmiyor)],
   );
 }
 export function planIhtiyaclariOku(db: Db): Promise<PlanIhtiyaciSatiri[]> {
   return db.sorgu<PlanIhtiyaciSatiri>(
-    `SELECT malzeme_no AS "malzemeNo", miktar::text AS miktar, to_char(gereken_tarih, 'YYYY-MM-DD') AS "gerekenTarih", emirler, stok_bilinmiyor AS "stokBilinmiyor"
+    `SELECT malzeme_no AS "malzemeNo", miktar::text AS miktar, to_char(gereken_tarih, 'YYYY-MM-DD') AS "gerekenTarih", emirler, dagilim,
+            stok_bilinmiyor AS "stokBilinmiyor"
        FROM satin_alma_plan_ihtiyaci ORDER BY gereken_tarih, malzeme_no`,
   );
 }
@@ -1722,6 +1734,42 @@ export function acikTalepMiktarlari(db: Db, malzemeNolar: readonly number[]): Pr
        FROM satin_alma_talep_kalemi k JOIN sayilan t ON t.id = k.talep_id JOIN satin_alma_katalog c ON c.id = k.katalog_id
       WHERE c.malzeme_no = ANY($1::int[]) AND k.miktar IS NOT NULL AND k.satis_siparis_satiri_id IS NULL
       GROUP BY c.malzeme_no, k.birim`,
+    [[...malzemeNolar]],
+  );
+}
+// 4216 A: açık talep ve siparişin üretim emrine bağlı kısmı (KALEM_EMRI), malzeme, birim ve emir başına; plan ön talebi bu kısmı önce
+// kendi emrinin payından düşer. Süzgeç acikTalepMiktarlari ve malzemeGelisleriOku ile aynıdır.
+export interface EmirBagliMiktar { malzemeNo: number; birim: string; emirId: number; miktar: string }
+export function emreBagliTalepMiktarlari(db: Db, malzemeNolar: readonly number[]): Promise<EmirBagliMiktar[]> {
+  if (malzemeNolar.length === 0) return Promise.resolve([]);
+  return db.sorgu<EmirBagliMiktar>(
+    `WITH sayilan AS (
+       SELECT DISTINCT ON (coalesce(guncellenen_talep_id, id)) id FROM satin_alma_talep
+        WHERE durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')
+        ORDER BY coalesce(guncellenen_talep_id, id), olusturma DESC, id DESC)
+     SELECT c.malzeme_no AS "malzemeNo", k.birim, ${KALEM_EMRI} AS "emirId", sum(k.miktar)::text AS miktar
+       FROM satin_alma_talep_kalemi k JOIN sayilan s ON s.id = k.talep_id JOIN satin_alma_talep t ON t.id = k.talep_id
+       JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+      WHERE c.malzeme_no = ANY($1::int[]) AND k.miktar IS NOT NULL AND k.satis_siparis_satiri_id IS NULL AND ${KALEM_EMRI} IS NOT NULL
+      GROUP BY c.malzeme_no, k.birim, ${KALEM_EMRI}`,
+    [[...malzemeNolar]],
+  );
+}
+export function emreBagliSiparisMiktarlari(db: Db, malzemeNolar: readonly number[]): Promise<EmirBagliMiktar[]> {
+  if (malzemeNolar.length === 0) return Promise.resolve([]);
+  return db.sorgu<EmirBagliMiktar>(
+    `SELECT ${ALTERNATIF_KARTI('s')} AS "malzemeNo", s.birim, ${KALEM_EMRI} AS "emirId", sum(s.miktar - coalesce(m.toplam, 0))::text AS miktar
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       JOIN satin_alma_katalog c ON c.id = k.katalog_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+       LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true
+      WHERE ${ALTERNATIF_KARTI('s')} = ANY($1::int[]) AND t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL AND coalesce(m.toplam, 0) < s.miktar
+        AND k.satis_siparis_satiri_id IS NULL AND ${KALEM_EMRI} IS NOT NULL
+      GROUP BY ${ALTERNATIF_KARTI('s')}, s.birim, ${KALEM_EMRI}`,
     [[...malzemeNolar]],
   );
 }

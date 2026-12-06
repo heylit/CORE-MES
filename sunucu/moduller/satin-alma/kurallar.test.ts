@@ -10,7 +10,7 @@ import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kural
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
 import { kalemTerminEmriTuret } from './kurallar.ts';
 import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts';
-import { fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planOnTalepAdaylari, satisBagReddi, uygulananKartReddi } from './kurallar.ts';
+import { fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planDagilimi, planOnTalepAdaylari, satisBagReddi, uygulananKartReddi } from './kurallar.ts';
 import { onayKademesiReddi, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi } from './kurallar.ts';
 import { basamakEsigiReddi, fiyatsizGorunum } from './kurallar.ts';
 import { KUR_KILIDI, tedarikciyeGidenAyrinti, kalemAyrintisiniKoru, kilittenSonraOnayliMi, kurKilidiIsi, kurKilidiReddi } from './kurallar.ts';
@@ -596,6 +596,34 @@ test('898 a Dal 2: plan ön talebi eksikten aynı birimdeki açık sipariş ve t
     [1, 2.75, 6.75, { eksik: 10, siparis: 2.25, talep: 1, yoksayilan: 4 }],
     [3, 5.5, 5.5, { eksik: 5.5, siparis: 0, talep: 0, yoksayilan: 0 }],
   ]);
+});
+
+test('4216 A: plan ön talebinin düşümü emir kırılımına dağılır; emre bağlı önce kendi emrinden, bağsız en erkenden, yoksayılan en geçten', () => {
+  const pay = (emirId: number, miktar: number, gerekenTarih: string) => ({ emirId, emirNo: `E-${String(emirId)}`, miktar, gerekenTarih });
+  // E-1 60, E-2 40, E-3 50, E-4 30 = 180. Bağsız 20 en erkenden (E-1), E-3'e bağlı 10 kendi emrinden, yoksayılan 5 en geçten (E-4).
+  const d = [pay(1, 60, '2026-12-22'), pay(2, 40, '2026-12-23'), pay(3, 50, '2026-12-24'), pay(4, 30, '2026-12-28')];
+  assert.deepEqual(planDagilimi(d, 180, 30, new Map([[3, 10]]), 5, 145).map((x) => [x.emirId, x.miktar]), [[1, 40], [2, 40], [3, 40], [4, 25]]);
+  // Bağlı miktar emrin payını aşarsa artanı en erkenden düşer; payı biten emir kırılımdan çıkar.
+  assert.deepEqual(planDagilimi(d, 180, 70, new Map([[2, 70]]), 0, 110).map((x) => [x.emirId, x.miktar]), [[1, 30], [3, 50], [4, 30]]);
+  // Kırılım dışı pay (sınırı aşan emirler) önce yoksayılır, sonra en geç emirden.
+  assert.deepEqual(planDagilimi([pay(1, 10, '2026-12-22')], 15, 0, new Map(), 7, 8).map((x) => [x.emirId, x.miktar]), [[1, 8]]);
+  assert.deepEqual(planDagilimi([], 10, 0, new Map(), 0, 10), []);
+  // Düşüm kırılımı aşarsa bütün paylar düşer; kalan miktar emirsiz kalemdir.
+  assert.deepEqual(planDagilimi([pay(1, 6, '2026-12-22'), pay(2, 4, '2026-12-23')], 15, 12, new Map(), 0, 3), []);
+  // Kırılım dışı pay yoksaymayı önce üstlenir; artanı en geç emirden düşer.
+  assert.deepEqual(planDagilimi([pay(1, 6, '2026-12-22'), pay(2, 4, '2026-12-23')], 15, 0, new Map(), 7, 8).map((x) => [x.emirId, x.miktar]), [[1, 6], [2, 2]]);
+  // Plan payları dört haneye yuvarlanır (3 x 0,3333 = 0,9999); yuvarlama artığı son paya eklenir, toplam miktara eşittir.
+  const ucte = [pay(1, 0.3333, '2026-12-22'), pay(2, 0.3333, '2026-12-23'), pay(3, 0.3333, '2026-12-24')];
+  assert.deepEqual(planDagilimi(ucte, 1, 0, new Map(), 0, 1).map((x) => x.miktar), [0.3333, 0.3333, 0.3334]);
+  const l = planOnTalepAdaylari({
+    ihtiyaclar: [{ malzemeNo: 1, miktar: '180', gerekenTarih: '2026-12-22', emirler: ['E-1', 'E-2', 'E-3', 'E-4'], dagilim: d, stokBilinmiyor: false }],
+    birimler: new Map([[1, 'kg']]),
+    siparisler: [{ malzemeNo: 1, birim: 'kg', miktar: '20' }],
+    talepler: [{ malzemeNo: 1, birim: 'kg', miktar: '10' }, { malzemeNo: 1, birim: 'adet', miktar: '99' }],
+    emreBagli: [{ malzemeNo: 1, birim: 'kg', emirId: 3, miktar: '10' }, { malzemeNo: 1, birim: 'adet', emirId: 4, miktar: '99' }],
+    yoksaylar: new Map(),
+  });
+  assert.deepEqual(l.map((x) => [x.miktar, x.dagilim.map((p) => [p.emirId, p.miktar])]), [[150, [[1, 40], [2, 40], [3, 40], [4, 30]]]]);
 });
 
 test('1839: üç yollu eşleşme; teslim ve tutar farkı uyarıdır, rakam taşımaz; okunamayan fatura tutarı karşılaştırılmaz', () => {

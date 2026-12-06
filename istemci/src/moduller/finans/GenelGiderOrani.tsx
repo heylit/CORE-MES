@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { z } from 'zod';
 import type { genelGiderOraniListesiCevabi } from '#paylasilan/sozlesme/finans.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useKorumaliKomut } from '../../ortak/veri/korumali-komut.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { GenelGiderOnerisi } from './GenelGiderOnerisi.tsx';
 import './finans.css';
@@ -103,11 +104,12 @@ function OranFormu({ bugun }: { bugun: string }) {
   const bos = { gun: bugun, gider: '', saat: '', amortisman: '', aciklama: '' };
   const [f, setF] = useState(bos);
   const sayi = (v: string): number => Number(v.replace(',', '.'));
-  const yaz = useMutation({
-    mutationFn: () => api.post('/finans/genel-gider-oranlari/ekle', {
+  // Tablo yalnız eklenir: yeniden gönderim aynı kimliği taşır, silinemeyen ikinci satır açılmaz.
+  const yaz = useKorumaliKomut<void>({
+    gonder: (_g, deneme) => api.post('/finans/genel-gider-oranlari/ekle', {
       gecerlilikBaslangic: f.gun, aylikGenelGider: sayi(f.gider), aylikMakineSaati: sayi(f.saat),
       amortismanDahil: f.amortisman === 'dahil', aciklama: f.aciklama,
-    }),
+    }, deneme),
     onSuccess: async () => { setF(bos); bildir('tamam', 'Genel gider oranı kaydedildi.'); await istemci.invalidateQueries({ queryKey: ANAHTAR }); },
     onError: (h) => bildir('hata', hataIletisi(h, 'Genel gider oranı kaydedilemedi.')),
   });

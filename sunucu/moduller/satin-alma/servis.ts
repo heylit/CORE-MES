@@ -1149,6 +1149,7 @@ async function planOnTalepleri(db: Db) {
     birimler: new Map(nolar.map((n) => [n, kartlar.get(n)?.birim ?? null])),
     siparisler: await s.malzemeGelisleriOku(db, nolar),
     talepler: await s.acikTalepMiktarlari(db, nolar),
+    emreBagli: [...(await s.emreBagliSiparisMiktarlari(db, nolar)), ...(await s.emreBagliTalepMiktarlari(db, nolar))],
     yoksaylar: new Map(yoksaylar.map((y) => [y.malzemeNo, y.miktar])),
   });
   return {
@@ -1159,7 +1160,7 @@ async function planOnTalepleri(db: Db) {
       if (!k) return [];
       return [{
         kaynak: 'plan' as const, malzeme: { no: a.malzemeNo, kod: k.kod, ad: k.ad ?? '' }, miktar: a.miktar, birim: k.birim ?? '',
-        gerekenTarih: a.gerekenTarih, emirler: a.emirler, stokBilinmiyor: a.stokBilinmiyor, hesap: a.hesap,
+        gerekenTarih: a.gerekenTarih, emirler: a.emirler, dagilim: a.dagilim, stokBilinmiyor: a.stokBilinmiyor, hesap: a.hesap,
       }];
     }),
   };
@@ -1168,7 +1169,9 @@ async function planOnTalepleri(db: Db) {
 // fiyat ve tedarikçi yok. Yetki denetlemez; çağıran satın alma ya da açık sipariş okumasını denetler.
 export async function emrinSatinAlmaDurumlari(db: Db, uretimEmriId: number, emirNo: string): Promise<Map<number, EmirSatinAlmaDurumu>> {
   const kalemler = await s.emirTedarikDurumlariOku(db, [uretimEmriId], []);
-  const onTalep = (await planOnTalepleri(db)).adaylar.filter((a) => a.emirler.includes(emirNo)).map((a) => a.malzemeNo);
+  // 4216 A: kırılımı olan satırda emrin payı kalmadıysa (açık talep ya da sipariş karşıladı) emir ön talepte sayılmaz.
+  const onTalep = (await planOnTalepleri(db)).adaylar
+    .filter((a) => (a.dagilim.length > 0 ? a.dagilim.some((d) => d.emirId === uretimEmriId) : a.emirler.includes(emirNo))).map((a) => a.malzemeNo);
   return emirSatinAlmaDurumlari(kalemler.filter((k) => k.uretimEmriId === uretimEmriId), onTalep);
 }
 // Yalnız açık fason adım ya da gösterilen plan ihtiyacı yoksayılır. Fasonda ikinci kez yoksaymak ilk kararı bozmaz; planda karar o anki
@@ -3357,9 +3360,7 @@ export async function tedarikTerminleri(db: Db, malzemeNolar: readonly number[])
 // Plan "olması gereken" tarihi tam liste olarak bildirir; listede olmayanın gereken tarihi boşalır, termin kalır. Bilinmeyen
 // malzeme ya da aynı malzemenin iki kez gelmesi çağıranın hatasıdır, yazılmaz.
 // 898 a, 902 a: plan canlıya alınınca malzeme eksiği tam liste olarak yazılır. Bilinmeyen malzeme reddedilir (plan katalogda olanı yollar).
-export async function planIhtiyaclariniYaz(
-  db: Db, l: readonly { malzemeNo: number; miktar: number; gerekenTarih: string; emirler: readonly string[]; stokBilinmiyor: boolean }[],
-): Promise<void> {
+export async function planIhtiyaclariniYaz(db: Db, l: readonly s.PlanIhtiyaciYazimi[]): Promise<void> {
   const nolar = l.map((i) => i.malzemeNo);
   if (new Set(nolar).size !== nolar.length) throw gecersiz(ILETILER.planIhtiyaciTekrar);
   const kartlar = await malzemeOzetleri(db, nolar);

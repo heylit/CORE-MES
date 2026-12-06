@@ -134,7 +134,7 @@ C) Tarayıcı (Playwright, gerçek kabuk ve sunucu): tam kipte kurulum, firma, s
 | Uç | İşlem | Kural | İzinli test | Reddeden test |
 |---|---|---|---|---|
 | GET /finans/genel-gider-oranlari | finans.maliyet-oku | oran maliyet bilgisidir; finans.oku açmaz | genel-gider: "yetki:" (okuyan 200) | aynı test (oturumsuz 401, finans.oku 403) |
-| POST /finans/genel-gider-oranlari/ekle | finans.oran-yaz | yalnız ekleme; kişi ve zaman sunucudan; gider >= 0, saat > 0, iki ondalık, amortisman alanı zorunlu | genel-gider: "yetki:" (yonetim 200) | aynı test (finans.maliyet-oku ve finans.yaz 403); "doğrulama:" (400); para B-012 |
+| POST /finans/genel-gider-oranlari/ekle | finans.oran-yaz | yalnız ekleme; tekrar korumalı (istek kimliği zorunlu, yinelenen istek ikinci satır açmaz; 4232-2); kişi ve zaman sunucudan; gider >= 0, saat > 0, iki ondalık, amortisman alanı zorunlu | genel-gider: "yetki:" (yonetim 200), "tekrar:" | aynı test (finans.maliyet-oku ve finans.yaz 403); "doğrulama:" (400); "tekrar:" (kimliksiz 400); para B-012 |
 
 Tekrar koruması yok: aynı isteğin ikinci kez işlenmesi aynı değerli ikinci satır bırakır ve sonucu değiştirmez (faiz kalıbı).
 `genelGiderOrani` yetki denetlemez; çağıran modülün ucu denetler (proje maliyet: finans.maliyet-oku).

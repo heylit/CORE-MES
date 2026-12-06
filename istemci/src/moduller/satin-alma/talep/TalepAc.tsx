@@ -71,6 +71,18 @@ const ontalepKalemi = (o: OnTalep): KalemTaslagi => (o.kaynak === 'siparis'
     kaynak: `${o.emirNo} · Op ${o.opNo}`, termin: o.gerekenTarih ?? '', emirId: String(o.uretimEmriId), emirNo: o.emirNo,
   });
 
+// 4216 A: plan ihtiyacı emir kırılımı taşıyorsa her emir ve parti kendi kalemidir (miktar, termin, emir bağı); kırılımın dışında kalan pay
+// emirsiz tek kalemdir. Kırılımı olmayan (eski) satır bugünkü gibi tek kalem açılır.
+const ontalepKalemleri = (o: OnTalep): KalemTaslagi[] => {
+  if (o.kaynak !== 'plan' || (o.dagilim ?? []).length === 0) return [ontalepKalemi(o)];
+  const l = o.dagilim ?? [];
+  const kalemler = l.map((d) => ({
+    ...ontalepKalemi(o), miktar: String(d.miktar).replace('.', ','), kaynak: d.emirNo, termin: d.gerekenTarih, emirId: String(d.emirId), emirNo: d.emirNo,
+  }));
+  const disarida = Math.round((o.miktar - l.reduce((t, d) => t + d.miktar, 0)) * 10_000) / 10_000;
+  return disarida > 0 ? [...kalemler, { ...ontalepKalemi(o), miktar: String(disarida).replace('.', ',') }] : kalemler;
+};
+
 // 3437-2: sınır yalnız kartlı malzeme kaleminde gider; düzenlemede sınırı gösterilen kalem her zaman gönderir (null: sınır kaldırıldı).
 const kabulAlani = (tur: TalepTuru, k: KalemTaslagi): { kabul?: KabulSiniri | null } =>
   (tur !== 'malzeme' ? {} : k.mevcut !== null ? (k.zarfNo === null ? {} : { kabul: k.kabul }) : k.kart === null || k.kabul === null ? {} : { kabul: k.kabul });
@@ -399,7 +411,7 @@ export function TalepAc({ taslak = null, taslakEmri = null, taslakBitti, duzenle
     if (taslak === null || taslak.length === 0) return;
     const emirler = [...new Set(taslak.map((o) => (o.kaynak === 'fason' ? o.uretimEmriId : null)))];
     turYaz(taslak.every((o) => o.kaynak !== 'fason') ? 'malzeme' : 'hizmet');
-    kalemlerYaz(taslak.map(ontalepKalemi));
+    kalemlerYaz(taslak.flatMap(ontalepKalemleri));
     tarihYaz(taslak.flatMap((o) => (o.gerekenTarih === null ? [] : [o.gerekenTarih])).sort()[0] ?? '');
     emirIdYaz(emirler.length === 1 && emirler[0] !== null ? String(emirler[0]) : '');
     hataYaz(null);

@@ -33,6 +33,14 @@ describe('3384 a: sipariş Logo özeti', () => {
     assert.deepEqual(o.irsaliyeler.map((x) => x.iade), [false, false, true]);
   });
 
+  test('4232: eksi miktarlı irsaliye satırı işaretiyle toplanır; fark ve Logo miktarı eksi kalır', () => {
+    const o = ozet(
+      [kalem(1, '901', { teslim: '0' }), kalem(2, '902', { teslim: '2.5' })],
+      [irs(10, '901', '-2.5'), irs(11, '902', '5'), irs(12, '902', '-2.5')],
+    );
+    assert.deepEqual(o.kalemler.map((k) => [k.durum, k.logoMiktari, k.fark]), [['fark', '-2.5', '-2.5'], ['ayni', '2.5', null]]);
+  });
+
   test("pencereden eski siparişte irsaliyesi okunmamış kalem 'okunmadi' (sıfır uydurulmaz); penceredekinde Logo sıfırdır", () => {
     const eski = ozet([kalem(1, '901', { siparisTarihi: '2026-05-01', teslim: '120' })], []);
     assert.deepEqual(eski.kalemler.map((k) => [k.durum, k.logoMiktari]), [['okunmadi', null]]);

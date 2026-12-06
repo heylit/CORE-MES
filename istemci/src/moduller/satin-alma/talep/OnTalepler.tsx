@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from 'react';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FasonOnTalep, OnTalep, OnTalepleriCevabi, PlanOnTalep, SiparisOnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Kart, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, useIzgaraListesi, useTelefon, type SiraDegeri, type Sutun } from '../../../ortak/arayuz/index.ts';
@@ -99,8 +99,8 @@ function kartDuzeni<S>(sutunlar: readonly Sutun<S>[]): readonly Sutun<S>[] {
   return sec ? [geri[0]!, { ...sec, sabit: undefined, kartta: true }, ...geri.slice(1)] : geri;
 }
 
-function OnTalepTablosu<S extends OnTalep>({ tablo, etiket, sutunlar, satirlar, bos }: {
-  tablo: string; etiket: string; sutunlar: readonly Sutun<S>[]; satirlar: readonly S[]; bos: string;
+function OnTalepTablosu<S extends OnTalep>({ tablo, etiket, sutunlar, satirlar, bos, ayrinti }: {
+  tablo: string; etiket: string; sutunlar: readonly Sutun<S>[]; satirlar: readonly S[]; bos: string; ayrinti?: (o: S) => ReactNode;
 }) {
   const dar = useSyncExternalStore(darAbone, darMi, () => false);
   const telefon = useTelefon();
@@ -109,7 +109,8 @@ function OnTalepTablosu<S extends OnTalep>({ tablo, etiket, sutunlar, satirlar, 
   return (
     <div className="sa-ot-tablo">
       <Tablo etiket={etiket} kip="kayit" izgara={izgara.izgara} sutunlar={gorunen} satirlar={izgara.satirlar}
-        satirAnahtari={anahtar} siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} bosMesaj={bos} arac={{ gorunum: izgara.gorunum }} />
+        satirAnahtari={anahtar} siralama={izgara.siralama} siralamaDegistir={izgara.siralamaDegistir} bosMesaj={bos} arac={{ gorunum: izgara.gorunum }}
+        {...(ayrinti ? { ayrinti } : {})} />
     </div>
   );
 }
@@ -164,6 +165,28 @@ function planSutunlari(o: Ortak, yoksay: (x: PlanOnTalep) => void, talepler: rea
     eylemSutunu((x) => o.cevir(x), yoksay),
   ];
 }
+// 4216 A: plan satırı açılınca kalanın emir ve parti kırılımı; "Talebe çevir" her satırı ayrı kalem açar. Kırılımı olmayan (eski) satırda ok yoktur.
+function EmirKirilimi({ x }: { x: PlanOnTalep }) {
+  const l = x.dagilim ?? [];
+  const disarida = Math.round((x.miktar - l.reduce((t, d) => t + d.miktar, 0)) * 10_000) / 10_000;
+  return (
+    <div className="sa-ot-kirilim">
+      <ul className="sa-ot-kirilim-liste" aria-label={`${x.malzeme.kod} emir kırılımı`}>
+        {l.map((d) => (
+          <li key={d.emirId}>
+            <span className="sa-talep-no">{d.emirNo}</span> <span>{sayi(d.miktar)} {x.birim}</span> <span className="sa-talep-not">{gunYaz(d.gerekenTarih)}</span>
+          </li>
+        ))}
+      </ul>
+      <p className="sa-talep-not">
+        Talebe çevirince her emir ayrı kalem olur (miktar, termin ve emir bağıyla). Açık sipariş ve talep önce bağlı olduğu emirden, bağsız olanı en erken gereken emirden düşülür.
+        {disarida > 0 ? ` ${sayi(disarida)} ${x.birim} emre bağlanmadan tek kalem açılır.` : ''}
+      </p>
+    </div>
+  );
+}
+const planAyrintisi = (x: PlanOnTalep): ReactNode => ((x.dagilim ?? []).length === 0 ? null : <EmirKirilimi x={x} />);
+
 const hesapMetni = (x: PlanOnTalep) => {
   const h = x.hesap;
   return `Eksik ${sayi(h.eksik)}${h.siparis > 0 ? ` − açık sipariş ${sayi(h.siparis)}` : ''}${h.talep > 0 ? ` − açık talep ${sayi(h.talep)}` : ''}`
@@ -251,7 +274,7 @@ export function OnTalepler({ cevir, talepler = [], talepteGit = () => undefined 
               <h3 className="sa-ot-grup"><Simge ad="wrench" boyut="k" /> Rotadaki fason adımlar <span className="sa-talep-not">siparişi ve talebi olmayan; siparişsiz gönderilmiş adım da burada</span></h3>
               <OnTalepTablosu tablo="taleplerim-on-fason" etiket="Rotadaki fason adımlar" sutunlar={fasonSutunlari(ortak, ac)} satirlar={fasonlar} bos="Bekleyen fason ön talep yok." />
               <h3 className="sa-ot-grup"><Simge ad="box" boyut="k" /> Plan ihtiyacı <span className="sa-talep-not">canlı planın stokla, açık sipariş ve taleple karşılanmayan malzemesi</span></h3>
-              <OnTalepTablosu tablo="taleplerim-on-plan" etiket="Plan ihtiyacı" sutunlar={planSutunlari(ortak, ac, talepler, talepteGit)} satirlar={planlar} bos="Canlı planda karşılanmayan malzeme yok." />
+              <OnTalepTablosu tablo="taleplerim-on-plan" etiket="Plan ihtiyacı" sutunlar={planSutunlari(ortak, ac, talepler, talepteGit)} satirlar={planlar} bos="Canlı planda karşılanmayan malzeme yok." ayrinti={planAyrintisi} />
               <h3 className="sa-ot-grup"><Simge ad="file" boyut="k" /> Satış siparişi kalemleri <span className="sa-talep-not">onaylı siparişte "Satın al" yolundaki, talebi açılmamış; yoksayılmaz, sipariş tarafında değişir</span></h3>
               <OnTalepTablosu tablo="taleplerim-on-satis" etiket="Satış siparişi kalemleri" sutunlar={satisSutunlari(ortak)} satirlar={satislar} bos="Talebi bekleyen satış siparişi kalemi yok." />
               {secilenler.length > 1 && (

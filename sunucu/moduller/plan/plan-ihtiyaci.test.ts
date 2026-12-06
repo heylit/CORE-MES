@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { MrpIhtiyaciCevabi, PlanCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { canliPlanIhtiyaclari, planIhtiyaclariniBildir } from './plan-ihtiyaci.ts';
-import { acilacakUrunler, planIhtiyaclari, type IhtiyacGirdisi } from './plan-ihtiyaci-kurallar.ts';
+import { acilacakUrunler, EN_COK_EMIR, planIhtiyaclari, type IhtiyacGirdisi } from './plan-ihtiyaci-kurallar.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 
 // Kart 898 a (Dal 2): canlı planın malzeme eksiği satın almanın plan ön talebine gider. Veriler uydurmadır.
@@ -28,7 +28,10 @@ describe('plan: malzeme ihtiyacı kuralı', () => {
   test('stok en erken tüketime düşer; eksik toplanır, gereken gün ilk karşılanamayan tüketimdir', () => {
     // E-2 (T0) 5 ister, stok 4: 1 eksik T0'da; E-1 (T0+2) 8 ister, hepsi eksik. Yarı mamul satın almaya gitmez.
     assert.deepEqual(planIhtiyaclari(temel), [
-      { malzemeNo: 10, miktar: 9, gerekenTarih: '2026-11-02', emirler: ['E-2', 'E-1'], stokBilinmiyor: false },
+      {
+        malzemeNo: 10, miktar: 9, gerekenTarih: '2026-11-02', emirler: ['E-2', 'E-1'], stokBilinmiyor: false,
+        dagilim: [{ emirId: 2, emirNo: 'E-2', miktar: 1, gerekenTarih: '2026-11-02' }, { emirId: 1, emirNo: 'E-1', miktar: 8, gerekenTarih: '2026-11-04' }],
+      },
     ]);
   });
 
@@ -37,6 +40,25 @@ describe('plan: malzeme ihtiyacı kuralı', () => {
     const sarfli = planIhtiyaclari({ ...temel, sarflar: [{ emirId: 2, malzemeId: 10, miktar: '5' }] });
     assert.deepEqual(sarfli.map((x) => [x.miktar, x.gerekenTarih, x.emirler]), [[4, '2026-11-04', ['E-1']]]);
     assert.deepEqual(planIhtiyaclari({ ...temel, serbest: new Map() }).map((x) => [x.miktar, x.stokBilinmiyor]), [[13, true]]);
+  });
+
+  test('4216 A: eksik emir başına kırılır; stok en erken emri karşılar, kırılım toplamı eksiğe eşittir', () => {
+    const sarfli = planIhtiyaclari({ ...temel, sarflar: [{ emirId: 1, malzemeId: 10, miktar: '3' }] });
+    assert.deepEqual(sarfli.map((x) => [x.miktar, x.dagilim.map((d) => [d.emirNo, d.miktar])]), [[6, [['E-2', 1], ['E-1', 5]]]]);
+    const yeter = planIhtiyaclari({ ...temel, serbest: new Map([[10, '5']]) });
+    assert.deepEqual(yeter.map((x) => [x.miktar, x.dagilim.map((d) => [d.emirNo, d.miktar, d.gerekenTarih])]), [[8, [['E-1', 8, '2026-11-04']]]]);
+    for (const x of planIhtiyaclari({ ...temel, serbest: new Map() })) assert.equal(x.dagilim.reduce((t, d) => t + d.miktar, 0), x.miktar);
+  });
+
+  test('4216 A: kırılım en çok EN_COK_EMIR emirdir; sınırı aşan emirin payı kırılımda yoktur, miktar tamdır', () => {
+    const emirler = Array.from({ length: EN_COK_EMIR + 1 }, (_, i) => ({ id: i + 1, no: `E-${String(i + 1).padStart(3, '0')}` }));
+    const l = planIhtiyaclari({
+      ...temel, emirler, serbest: new Map(), sarflar: [],
+      ihtiyaclar: new Map(emirler.map((e) => [e.id, [{ malzemeNo: 10, opNo: 10, brut: '1' }]])),
+      baslangiclar: new Map(emirler.map((e) => [`${String(e.id)}:10`, T0 + e.id * 60_000])),
+    });
+    assert.deepEqual(l.map((x) => [x.miktar, x.emirler.length, x.dagilim.length, x.dagilim.reduce((t, d) => t + d.miktar, 0), x.dagilim.at(-1)?.emirNo]),
+      [[EN_COK_EMIR + 1, EN_COK_EMIR, EN_COK_EMIR, EN_COK_EMIR, `E-${String(EN_COK_EMIR)}`]]);
   });
 
   test('canlıda yeri olmayan adımın malzemesi ve ürünsüz emir ihtiyaç vermez', () => {
@@ -61,7 +83,10 @@ describe('plan: malzeme ihtiyacı, yarı mamul açılımı (1542 a)', () => {
   test('yarı mamul kendi stoğuyla netlenir, kalanı hammaddeye açılır; açılan ihtiyaç tüketen adımın günüyle gelir', () => {
     assert.deepEqual([...acilacakUrunler(g)], [[20, 3]]);
     assert.deepEqual(planIhtiyaclari(g), [
-      { malzemeNo: 10, miktar: 7, gerekenTarih: '2026-11-02', emirler: ['E-1'], stokBilinmiyor: false },
+      {
+        malzemeNo: 10, miktar: 7, gerekenTarih: '2026-11-02', emirler: ['E-1'], stokBilinmiyor: false,
+        dagilim: [{ emirId: 1, emirNo: 'E-1', miktar: 7, gerekenTarih: '2026-11-02' }],
+      },
     ], 'doğrudan 1 + açılan 3 x 2; satın alınmayan alt yarı mamul listeye girmez');
   });
 
