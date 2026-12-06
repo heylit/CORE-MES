@@ -2729,7 +2729,8 @@ export async function siparisGrubuLogoyaIsaretle(db: Db, grupId: string): Promis
 }
 // Kuyrukta bekleyip hiç denenmemiş grup ayrılınca grubun kuyruğu düşer; üyeler kendi durumlarıyla kuyruğa döner.
 export async function siparisGrubuLogoKuyrugunuBirak(db: Db, grupId: string): Promise<void> {
-  await db.sorgu("UPDATE satin_alma_siparis_grubu SET logo_gonderim_durumu = NULL WHERE id = $1 AND logo_gonderim_durumu = 'bekliyor' AND logo_kayit_no IS NULL", [grupId]);
+  await db.sorgu(`UPDATE satin_alma_siparis_grubu SET logo_gonderim_durumu = NULL, logo_hata = NULL, logo_gonderim_zamani = NULL
+    WHERE id = $1 AND logo_gonderim_durumu IN ('bekliyor', 'hata') AND logo_kayit_no IS NULL`, [grupId]);
 }
 // Hata yalnız kuyruktaki gruba yazılır.
 export async function siparisGrubuLogoHatasiYaz(db: Db, sayiId: number, hata: string): Promise<void> {

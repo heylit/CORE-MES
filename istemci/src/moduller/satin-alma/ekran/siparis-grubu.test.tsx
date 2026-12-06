@@ -151,6 +151,16 @@ describe('4217-2: grup kartı ve Ayır', () => {
     await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
+  it('4217 D2b-1 sürüm 2: durmuş grupta ileti ve ne yapılacağı yazar; Ayır etkin (iz kararı sunucuda); kayıt no yok', async () => {
+    vi.spyOn(backend, 'siparisGrubu').mockResolvedValue({ ...grupOzeti, logoDurumu: 'hata', logoHata: 'ORN cari yok' });
+    ciz(['satin-alma.yaz']);
+    satiriAc();
+    const kart = await screen.findByRole('region', { name: 'Sipariş grubu ORN-GR-1' });
+    expect(within(kart).getByRole('status').textContent).toContain('Logo: ORN cari yok Gönderim kendiliğinden yeniden denenir');
+    expect((within(kart).getByRole('button', { name: 'Ayır' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(within(kart).queryByText(/^Logo kayıt/)).toBeNull();
+  });
+
   it("Logo'ya gönderilmiş grupta Ayır pasif ve nedeni söyler; yazma yetkisi yoksa düğme yok", async () => {
     vi.spyOn(backend, 'siparisGrubu').mockResolvedValue({ ...grupOzeti, logoDurumu: 'gonderildi', logoKayitNo: '9001' });
     ciz(['satin-alma.yaz']);
@@ -158,8 +168,9 @@ describe('4217-2: grup kartı ve Ayır', () => {
     const kart = await screen.findByRole('region', { name: 'Sipariş grubu ORN-GR-1' });
     const d = within(kart).getByRole('button', { name: 'Ayır' }) as HTMLButtonElement;
     expect(d.disabled).toBe(true);
-    expect(d.title).toContain('gönderimi denenmiş grup ayrılamaz');
+    expect(d.title).toBe("Logo'ya gönderilmiş grup ayrılamaz.");
     expect(within(kart).getByText("Logo'da")).toBeTruthy();
+    expect(within(kart).getByText('Logo kayıt 9001'), 'kayıt no dokunmatikte de görünür yazı').toBeTruthy();
     cleanup();
     ciz(['satin-alma.oku']);
     satiriAc();

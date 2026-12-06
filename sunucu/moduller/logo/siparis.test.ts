@@ -19,6 +19,7 @@ import { sahteKopruAc } from './sahte-kopru.ts';
 import { sahteTalepFisiKur } from './sahte-talep-fisi.ts';
 import { baglantiHatasiniTemizle, sonBaglantiHatasi } from './yardimci-baglanti.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
+import { coreSiparisiLogodaMi } from './sorgular.ts';
 import { gidenIzleme, gidenYenidenGonder, malzemeEslemesiYaz, malzemeTuru, satinAlmaTuru, yeniSurecBellegi } from './servis.ts';
 import type {
   LogoyaBekletmeGidecekSiparis, LogoyaGidecekKarsilama, LogoyaGidecekSiparis, LogoyaGuncellemeGidecekSiparis, LogoyaGuncellemeGidecekMalzeme, SatinAlmaKaynagi, SatirBaglari,
@@ -296,6 +297,7 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     const g = await giden('siparis-grubu', grup.id);
     assert.equal(g?.son_sonuc, 'gonderildi');
     assert.equal(g?.logo_kayit_no, String(logo.ref));
+    assert.equal(await coreSiparisiLogodaMi(vt(), 'ORN-BASKA-NO', logo.ref), true, 'grubun fişi Logo kaydıyla CORE MES siparişidir (D7 dış düzeltme reddi)');
     assert.equal(await vt().tek('SELECT 1 FROM logo_siparis_no WHERE belge_no = $1', [grup.id]), null, 'grubun numarası satın almadadır');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'bos' });
 

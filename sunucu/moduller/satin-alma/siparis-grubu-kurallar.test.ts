@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, siparisGrubuAyirmaReddi, siparisGrubuReddi, type SiparisGrubuAdayi } from './kurallar.ts';
+import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, siparisGrubuAyirmaReddi, grupBasligiDegisenler, siparisGrubuReddi, type SiparisGrubuAdayi } from './kurallar.ts';
 
 // 4217-2 D2: sipariş grubu koşulları saf kuraldır; veritabanı testi akışı ayrıca sınar.
 const aday = (ek: Partial<SiparisGrubuAdayi> = {}): SiparisGrubuAdayi => ({
@@ -48,13 +48,28 @@ describe('siparisGrubuReddi', () => {
 });
 
 describe('siparisGrubuAyirmaReddi', () => {
-  test('Logo\'ya gitmemiş açık grup serbesttir; Logo\'da kaydı ya da kuyruğu olan ve iptal grup reddedilir', () => {
+  test('Logo\'ya gitmemiş ve izsiz duran açık grup serbesttir; Logo kaydı, gönderilmiş ya da giden izi olan ve iptal grup reddedilir', () => {
     assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: null, logoKayitNo: null }), null);
     assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: 'bekliyor', logoKayitNo: null }), null, '4217 D2b: kuyrukta denenmemiş grup ayrılır');
     assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: 'bekliyor', logoKayitNo: null }, true), SIPARIS_GRUBU_ILETILERI.logoGrubu, 'giden izi var');
-    assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: 'hata', logoKayitNo: null }), SIPARIS_GRUBU_ILETILERI.logoGrubu);
+    assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: 'hata', logoKayitNo: null }), null, '4217 D2b-1 Risk 2: izsiz duran grup ayrılır');
+    assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: 'hata', logoKayitNo: null }, true), SIPARIS_GRUBU_ILETILERI.logoGrubu, 'izli duran grup');
     assert.equal(siparisGrubuAyirmaReddi({ durum: 'acik', logoDurumu: 'gonderildi', logoKayitNo: 'L1' }), SIPARIS_GRUBU_ILETILERI.logoGrubu);
     assert.equal(siparisGrubuAyirmaReddi({ durum: 'iptal', logoDurumu: null, logoKayitNo: null }), SIPARIS_GRUBU_ILETILERI.grupIptal);
+  });
+});
+
+describe('4217 D2b-1 (Risk 1): grupBasligiDegisenler', () => {
+  const t = (q: Record<string, unknown>, sabit: { paraBirimi: string; kur: string }[] = []) => ({ kalemler: [], teklifler: [{ id: 'q1', firmaId: 1, paraBirimi: 'USD', kur: '30', iskontoYuzdesi: '0', fiyatlar: [], ...q }], karar: { sabitKurlar: sabit } }) as never;
+  test('firma, para birimi, etkin kur ve iskonto değişeni bulur; ondalık yazımı ve sabit kur varken teklif kuru fark değildir', () => {
+    assert.deepEqual(grupBasligiDegisenler(t({}), t({ firmaId: 2 }), ['q1']), ['q1']);
+    assert.deepEqual(grupBasligiDegisenler(t({}), t({ paraBirimi: 'EUR' }), ['q1']), ['q1']);
+    assert.deepEqual(grupBasligiDegisenler(t({}), t({ kur: '31' }), ['q1']), ['q1']);
+    assert.deepEqual(grupBasligiDegisenler(t({}), t({ iskontoYuzdesi: '5' }), ['q1']), ['q1']);
+    assert.deepEqual(grupBasligiDegisenler(t({}), t({ iskontoYuzdesi: '0.00', kur: '30.0' }), ['q1']), []);
+    assert.deepEqual(grupBasligiDegisenler(t({}, [{ paraBirimi: 'USD', kur: '32' }]), t({ kur: '31' }, [{ paraBirimi: 'USD', kur: '32' }]), ['q1']), [], 'etkin kur sabit kur');
+    assert.deepEqual(grupBasligiDegisenler(t({}, [{ paraBirimi: 'USD', kur: '32' }]), t({}, [{ paraBirimi: 'USD', kur: '33' }]), ['q1']), ['q1'], 'sabit kur değişti');
+    assert.deepEqual(grupBasligiDegisenler(t({ paraBirimi: 'TRY', kur: '1' }), t({ paraBirimi: 'TRY', kur: '2' }), ['q1']), [], "TRY'de kur yok");
   });
 });
 

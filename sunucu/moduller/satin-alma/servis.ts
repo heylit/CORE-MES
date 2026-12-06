@@ -56,7 +56,7 @@ import {
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, grupBaslikFarki, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
+import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni } from './siparis-kurallar.ts';
@@ -1518,8 +1518,13 @@ export async function talepKaydet(db: Db, k: Kullanici, id: string, g: TalepKayd
     const gruptaki = (await s.talebinGruptakiSiparisleri(db, id)).find((x) => yazilacak.durum === 'iptal' || silinen.includes(x.teklifId));
     if (gruptaki !== undefined) throw gecersiz(SIPARIS_GRUBU_ILETILERI.uyeDegismez(gruptaki.no, gruptaki.grupNo));
   }
+  // 4217 D2b-1 (Risk 1): açık gruptaki siparişin fiş başlığı (firma, para birimi, kur, iskonto) Logo durumundan bağımsız değişmez.
+  const gruptakiler = await s.talebinGruptakiSiparisleri(db, id);
+  const basligiDegisen = grupBasligiDegisenler(eski, yazilacak, gruptakiler.map((x) => x.teklifId));
+  const basligiDegisenUye = gruptakiler.find((x) => basligiDegisen.includes(x.teklifId));
+  if (basligiDegisenUye !== undefined) throw gecersiz(SIPARIS_GRUBU_ILETILERI.uyeBaslik(basligiDegisenUye.no, basligiDegisenUye.grupNo));
   // 4217 D2b (Risk 10): Logo'ya grupla gitmiş siparişin Logo içeriği değişmez (düzenleme grup düzeyinde sonraki iş).
-  const grupLogodaki = (await s.talebinGruptakiSiparisleri(db, id)).filter((x) => x.grupLogoda);
+  const grupLogodaki = gruptakiler.filter((x) => x.grupLogoda);
   if (grupLogodaki.length > 0) {
     const degisen = logoIcerigiDegisenler(eski, yazilacak, grupLogodaki.map((x) => x.teklifId));
     const logodaki = grupLogodaki.find((x) => degisen.includes(x.teklifId));

@@ -37,11 +37,11 @@ describe('siparisGrubuNedeni (sunucu kuralının aynası)', () => {
 });
 
 describe('grupAyirmaNedeni', () => {
-  it("Logo'ya gitmemiş ya da kuyrukta bekleyen açık grup ayrılır; gönderilmiş, denenmiş ve ayrılmış grup ayrılmaz", () => {
+  it("Logo'ya gitmemiş, kuyrukta bekleyen ya da durmuş açık grup ayrılır (iz kararı sunucuda); gönderilmiş ve ayrılmış grup ayrılmaz", () => {
     expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: null })).toBeNull();
     expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'bekliyor' })).toBeNull();
-    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'gonderildi' })).toContain('gönderimi denenmiş grup ayrılamaz');
-    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'hata' })).toContain('gönderimi denenmiş grup ayrılamaz');
+    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'gonderildi' })).toBe("Logo'ya gönderilmiş grup ayrılamaz.");
+    expect(grupAyirmaNedeni({ durum: 'acik', logoDurumu: 'hata' })).toBeNull();
     expect(grupAyirmaNedeni({ durum: 'iptal', logoDurumu: null })).toBe('Bu grup zaten ayrılmış.');
   });
 });

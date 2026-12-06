@@ -5,6 +5,7 @@ import type { SiparisSatiri } from './calc.ts';
 export const SIPARIS_GRUBU_EN_AZ = 2;
 export const SIPARIS_GRUBU_EN_COK = 20;
 // Grup kartında ve gruplama bildiriminde (4217 D2b): Logo'ya grup kendi numarasıyla tek fiş olarak gider.
+export const GRUP_LOGO_DURDU_NOTU = 'Gönderim kendiliğinden yeniden denenir; sorun sürerse grubu ayırıp siparişleri tek başına gönderin.';
 export const GRUP_LOGO_NOTU = "Gruptaki siparişler Logo'ya tek başına gitmez; grup kendi numarasıyla tek fiş olarak gider.";
 
 const ad = (s: Pick<SiparisSatiri, 'orderNo' | 'poNo'>): string => s.orderNo || s.poNo || 'Sipariş';
@@ -37,7 +38,7 @@ export function siparisGrubuNedeni(secilen: readonly SiparisSatiri[]): string | 
 /** Grup ayrılabilir mi: null evet. Logo'ya gönderilmiş ya da gönderimi denenmiş grup ayrılmaz (Logo'daki grubun iptali ayrı dilim). */
 export function grupAyirmaNedeni(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null }): string | null {
   if (g.durum === 'iptal') return 'Bu grup zaten ayrılmış.';
-  // Kuyrukta bekleyen grup ayrılabilir; gönderimi başlamışsa sunucu reddeder (karar sunucuda).
-  if (g.logoDurumu === 'gonderildi' || g.logoDurumu === 'hata') return "Logo'ya gönderilmiş ya da gönderimi denenmiş grup ayrılamaz.";
+  // Kuyrukta bekleyen ya da durmuş grup ayrılabilir; Logo'ya giden izi varsa sunucu reddeder (karar sunucuda, Risk 2).
+  if (g.logoDurumu === 'gonderildi') return "Logo'ya gönderilmiş grup ayrılamaz.";
   return null;
 }

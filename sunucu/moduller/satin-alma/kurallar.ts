@@ -993,6 +993,18 @@ const logodaMi = (x: LogoSiparisi) => (x.logo?.kayitNo ?? null) !== null;
 export function logoIcerigiDegisenler(eski: LogoKiyas, yeni: LogoKiyas, teklifIdler: readonly string[]): string[] {
   return teklifIdler.filter((t) => logoIcerigi(eski, t) !== logoIcerigi(yeni, t));
 }
+// Grubun tek fişinin başlığı: firma, para birimi, etkin kur (sabit kur yoksa teklif kuru; TRY'de yok) ve iskonto. Gönderim sorgusuyla aynı alanlar.
+function grupFisBasligi(t: LogoKiyas, teklifId: string): string {
+  const q = t.teklifler.find((x) => x.id === teklifId);
+  if (q === undefined) return 'yok';
+  const kur = q.paraBirimi === 'TRY' ? null : (t.karar?.sabitKurlar.find((x) => x.paraBirimi === q.paraBirimi)?.kur ?? q.kur);
+  return JSON.stringify([q.firmaId, q.paraBirimi, sadeOndalik(kur), sadeOndalik(q.iskontoYuzdesi)]);
+}
+/** 4217 D2b-1 (Risk 1): açık gruptaki siparişlerden fiş başlığı değişenler. Grup kurulurken bu alanlar eşit istenir; sonradan değişirse
+ *  fiş yanlış başlıkla gider ya da Logo'daki fiş CORE'dan ayrışır. Logo durumundan bağımsızdır. */
+export function grupBasligiDegisenler(eski: LogoKiyas, yeni: LogoKiyas, teklifIdler: readonly string[]): string[] {
+  return teklifIdler.filter((t) => grupFisBasligi(eski, t) !== grupFisBasligi(yeni, t));
+}
 const irsaliyeliMi = (x: LogoSiparisi) => x.satirlar.some((r) => r.teslimAlinan !== null && ondalikKiyas(r.teslimAlinan, '0') > 0);
 // Kalanı kapatılmış sipariş irsaliyeli gibi kilitlidir: Logo'da kapanmış satır düzenlenmez.
 const kilitliMi = (x: LogoSiparisi) => irsaliyeliMi(x) || (x.logo?.kapatmaDurumu ?? null) !== null;
@@ -2375,6 +2387,7 @@ export const SIPARIS_GRUBU_ILETILERI = {
   grupIptal: 'Bu grup zaten ayrılmış.',
   logoGrubu: 'Logo\'ya gönderilmiş grup buradan ayrılamaz; Logo iptal akışıyla kaldırılır.',
   numaraVar: 'Bu grup kimliği ya da numarası zaten kullanılıyor.',
+  uyeBaslik: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubunda; tedarikçi, para birimi, kur ve iskonto grup ayrılmadan değişmez.`,
   uyeLogoda: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubuyla Logo'ya gönderildi; düzenleme, kapatma ve bekletme grup düzeyinde yapılır (henüz yok).`,
   uyeDegismez: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubunda; talep iptal edilmeden ya da sipariş kaldırılmadan önce grup ayrılmalı.`,
 } as const;
@@ -2417,10 +2430,11 @@ export function grupBaslikFarki(uyeler: readonly { kur: string | null; iskontoYu
   const ilk = uyeler[0];
   return ilk !== undefined && uyeler.some((u) => !ondalikEsit(u.kur, ilk.kur) || !ondalikEsit(u.iskontoYuzdesi, ilk.iskontoYuzdesi));
 }
-/** Grup ayrılabilir mi: null evet. Logo'ya gönderilmiş, gönderimi denenmiş (hata) ya da giden izi olan grup yalnız Logo iptal akışıyla
- *  kalkar (D2b-2). Kuyrukta bekleyip hiç denenmemiş grup ayrılır; üyeler tek başına kuyruğa döner. */
+/** Grup ayrılabilir mi: null evet. Logo kaydı olan, gönderilmiş ya da giden izi (niyet, deneme) olan grup yalnız Logo iptal akışıyla
+ *  kalkar (D2b-2). İzsiz grup Logo'ya hiç gitmemiştir (kuyrukta bekleyen ya da gönderim öncesi savunmayla "hata"): ayrılır, üyeler
+ *  tek başına kuyruğa döner (Risk 2). */
 export function siparisGrubuAyirmaReddi(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null; logoKayitNo: string | null }, logoIzi = false): string | null {
   if (g.durum === 'iptal') return SIPARIS_GRUBU_ILETILERI.grupIptal;
-  if (g.logoKayitNo !== null || g.logoDurumu === 'gonderildi' || g.logoDurumu === 'hata' || logoIzi) return SIPARIS_GRUBU_ILETILERI.logoGrubu;
+  if (g.logoKayitNo !== null || g.logoDurumu === 'gonderildi' || logoIzi) return SIPARIS_GRUBU_ILETILERI.logoGrubu;
   return null;
 }
