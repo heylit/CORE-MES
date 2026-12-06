@@ -988,6 +988,23 @@ type LogoSiparisi = {
   satirlar: readonly { miktar?: string; teslimAlinan: string | null }[];
 };
 const logodaMi = (x: LogoSiparisi) => (x.logo?.kayitNo ?? null) !== null;
+/** 4217 D2b: verilen siparişlerden Logo içeriği (kalem, miktar, fiyat, başlık) değişenler. Gruptaki siparişin kendi Logo kaydı yoktur
+ *  (kayıt grubun fişidir); logoGuncellenecekSiparisler onu görmez, grup Logo'dayken değişiklik bununla yakalanır. */
+export function logoIcerigiDegisenler(eski: LogoKiyas, yeni: LogoKiyas, teklifIdler: readonly string[]): string[] {
+  return teklifIdler.filter((t) => logoIcerigi(eski, t) !== logoIcerigi(yeni, t));
+}
+// Grubun tek fişinin başlığı: firma, para birimi, etkin kur (sabit kur yoksa teklif kuru; TRY'de yok) ve iskonto. Gönderim sorgusuyla aynı alanlar.
+function grupFisBasligi(t: LogoKiyas, teklifId: string): string {
+  const q = t.teklifler.find((x) => x.id === teklifId);
+  if (q === undefined) return 'yok';
+  const kur = q.paraBirimi === 'TRY' ? null : (t.karar?.sabitKurlar.find((x) => x.paraBirimi === q.paraBirimi)?.kur ?? q.kur);
+  return JSON.stringify([q.firmaId, q.paraBirimi, sadeOndalik(kur), sadeOndalik(q.iskontoYuzdesi)]);
+}
+/** 4217 D2b-1 (Risk 1): açık gruptaki siparişlerden fiş başlığı değişenler. Grup kurulurken bu alanlar eşit istenir; sonradan değişirse
+ *  fiş yanlış başlıkla gider ya da Logo'daki fiş CORE'dan ayrışır. Logo durumundan bağımsızdır. */
+export function grupBasligiDegisenler(eski: LogoKiyas, yeni: LogoKiyas, teklifIdler: readonly string[]): string[] {
+  return teklifIdler.filter((t) => grupFisBasligi(eski, t) !== grupFisBasligi(yeni, t));
+}
 const irsaliyeliMi = (x: LogoSiparisi) => x.satirlar.some((r) => r.teslimAlinan !== null && ondalikKiyas(r.teslimAlinan, '0') > 0);
 // Kalanı kapatılmış sipariş irsaliyeli gibi kilitlidir: Logo'da kapanmış satır düzenlenmez.
 const kilitliMi = (x: LogoSiparisi) => irsaliyeliMi(x) || (x.logo?.kapatmaDurumu ?? null) !== null;
@@ -2357,7 +2374,8 @@ export const SIPARIS_GRUBU_ILETILERI = {
   yok: 'Seçilen siparişlerden biri bulunamadı.',
   azCok: (en: number, cok: number) => `Grup için ${String(en)} ile ${String(cok)} arasında sipariş seçilir.`,
   grupta: (no: string) => `${no} siparişi zaten bir grupta; önce o gruptan ayrılmalı.`,
-  logoGonderimiAcik: 'Siparişlerin Logo\'ya gönderimi açıkken sipariş gruplanamaz: grubun Logo fişi henüz yok, gruptaki sipariş Logo\'ya hiç gitmezdi. Önce Logo gönderimi kapatılmalı.',
+  logoIzi: (no: string) => `${no} siparişinin Logo gönderimi başlamış; gruplanamaz.`,
+  kurIskonto: 'Siparişlerin kuru ve iskontosu aynı olmalı: grup Logo\'ya tek fiş olarak gider.',
   denendi: (no: string) => `${no} siparişinin Logo gönderimi denenmiş (Logo'da açılmış olabilir); gruplanamaz.`,
   logoda: (no: string) => `${no} siparişi Logo'ya gönderilmiş; gruplanamaz.`,
   teslimli: (no: string) => `${no} siparişinde teslim alınmış mal var; gruplanamaz.`,
@@ -2369,6 +2387,13 @@ export const SIPARIS_GRUBU_ILETILERI = {
   grupIptal: 'Bu grup zaten ayrılmış.',
   logoGrubu: 'Logo\'ya gönderilmiş grup buradan ayrılamaz; Logo iptal akışıyla kaldırılır.',
   numaraVar: 'Bu grup kimliği ya da numarası zaten kullanılıyor.',
+  uyeBaslik: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubunda; tedarikçi, para birimi, kur ve iskonto grup ayrılmadan değişmez.`,
+  uyeLogoda: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubuyla Logo'ya gönderildi; düzenleme, kapatma ve bekletme grup düzeyinde yapılır (henüz yok).`,
+  ayirmaSuruyor: (grupNo: string) => `${grupNo} grubunun ayrılması sürüyor: Logo fişinin iptali bekleniyor.`,
+  ayirmaTeslim: (grupNo: string) => `${grupNo} grubundaki siparişlere teslim alınmış; Logo'daki grup ayrılamaz (siparişler tek başına giderse teslim alınan mal Logo'da ikinci kez açık kalır).`,
+  ayirmaGeriAlinamaz: 'Ayırma yalnız Logo iptali reddettiyse geri alınır.',
+  uyeAyriliyor: (no: string, grupNo: string) => `${no} siparişinin grubu ${grupNo} ayrılıyor (Logo fişi iptal ediliyor); teslim iptal sonucundan sonra alınır.`,
+  ayrilanTeslimli: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubundan ayrıldı; teslim alınmış mal olduğu için Logo'ya kendiliğinden gönderilmedi, Logo'da kontrol edilmeli.`,
   uyeDegismez: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubunda; talep iptal edilmeden ya da sipariş kaldırılmadan önce grup ayrılmalı.`,
 } as const;
 
@@ -2380,18 +2405,20 @@ export function eslemeSayilirMi(satirSiparisi: string, belgeSiparisi: string, gr
 export interface SiparisGrubuAdayi {
   no: string | null; siparisNo: string; grupId: string | null; firmaId: number | null; paraBirimi: string; projeId: number | null; talepDurumu: string;
   logoKayitNo: string | null; logoDurumu: string | null; logoDenendi: boolean; kapatildi: boolean; teslimVar: boolean;
+  // 4217 D2b: başlıkta tek değer giden alanlar ve Logo giden izi (niyet ya da deneme; gönderim başlamış demektir).
+  kur: string | null; iskontoYuzdesi: string; logoIzi: boolean;
 }
 const adayAdi = (a: Pick<SiparisGrubuAdayi, 'no' | 'siparisNo'>): string => a.no ?? (a.siparisNo === '' ? 'Sipariş' : a.siparisNo);
 /** Seçilen siparişler grup kurabilir mi: null evet, değilse ilk bulunan neden. `istenen` seçilen sayıdır (okunamayan sipariş "yok" sayılır).
- *  Grubun tek Logo fişi gelene kadar (D2b) Logo sipariş gönderimi açıkken grup kurulmaz. */
-export function siparisGrubuReddi(adaylar: readonly SiparisGrubuAdayi[], istenen: number, logoGonderimiAcik: boolean): string | null {
+ *  4217 D2b: grup Logo'ya tek fiş gider; Logo gönderimi açıkken de kurulur, ama gönderimi başlamış (giden izi olan) sipariş gruplanmaz. */
+export function siparisGrubuReddi(adaylar: readonly SiparisGrubuAdayi[], istenen: number): string | null {
   if (istenen < SIPARIS_GRUBU_EN_AZ || istenen > SIPARIS_GRUBU_EN_COK) return SIPARIS_GRUBU_ILETILERI.azCok(SIPARIS_GRUBU_EN_AZ, SIPARIS_GRUBU_EN_COK);
-  if (logoGonderimiAcik) return SIPARIS_GRUBU_ILETILERI.logoGonderimiAcik;
   if (adaylar.length !== istenen) return SIPARIS_GRUBU_ILETILERI.yok;
   for (const a of adaylar) {
     if (a.grupId !== null) return SIPARIS_GRUBU_ILETILERI.grupta(adayAdi(a));
     if (a.logoKayitNo !== null || a.logoDurumu === 'gonderildi') return SIPARIS_GRUBU_ILETILERI.logoda(adayAdi(a));
     if (a.logoDenendi || a.logoDurumu === 'hata') return SIPARIS_GRUBU_ILETILERI.denendi(adayAdi(a));
+    if (a.logoIzi) return SIPARIS_GRUBU_ILETILERI.logoIzi(adayAdi(a));
     if (a.teslimVar) return SIPARIS_GRUBU_ILETILERI.teslimli(adayAdi(a));
     if (a.talepDurumu === 'iptal' || a.kapatildi) return SIPARIS_GRUBU_ILETILERI.kapali(adayAdi(a));
   }
@@ -2399,11 +2426,27 @@ export function siparisGrubuReddi(adaylar: readonly SiparisGrubuAdayi[], istenen
   if (ilk.firmaId === null || adaylar.some((a) => a.firmaId !== ilk.firmaId)) return SIPARIS_GRUBU_ILETILERI.tedarikci;
   if (adaylar.some((a) => a.paraBirimi !== ilk.paraBirimi)) return SIPARIS_GRUBU_ILETILERI.paraBirimi;
   if (adaylar.some((a) => a.projeId !== ilk.projeId)) return SIPARIS_GRUBU_ILETILERI.proje;
+  if (adaylar.some((a) => !ondalikEsit(a.kur, ilk.kur) || !ondalikEsit(a.iskontoYuzdesi, ilk.iskontoYuzdesi))) return SIPARIS_GRUBU_ILETILERI.kurIskonto;
   return null;
 }
-/** Grup ayrılabilir mi: null evet. Logo'ya gönderilmiş (kayıt numarası ya da kuyrukta) grup yalnız Logo iptal akışıyla kalkar. */
-export function siparisGrubuAyirmaReddi(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null; logoKayitNo: string | null }): string | null {
+const ondalikEsit = (a: string | null, b: string | null): boolean => (a === null || b === null ? a === b : Number(a) === Number(b));
+/** 4217 D2b: grubun tek fişinin başlık alanları üyelerde aynı mı (kur, iskonto); gönderimde savunma olarak yeniden bakılır. */
+export function grupBaslikFarki(uyeler: readonly { kur: string | null; iskontoYuzdesi: string }[]): boolean {
+  const ilk = uyeler[0];
+  return ilk !== undefined && uyeler.some((u) => !ondalikEsit(u.kur, ilk.kur) || !ondalikEsit(u.iskontoYuzdesi, ilk.iskontoYuzdesi));
+}
+/** Grup ayrılabilir mi: null evet. Logo kaydı olan, gönderilmiş ya da giden izi (niyet, deneme) olan grup yalnız Logo iptal akışıyla
+ *  kalkar (D2b-2). İzsiz grup Logo'ya hiç gitmemiştir (kuyrukta bekleyen ya da gönderim öncesi savunmayla "hata"): ayrılır, üyeler
+ *  tek başına kuyruğa döner (Risk 2). */
+export function siparisGrubuAyirmaReddi(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null; logoKayitNo: string | null }, logoIzi = false): string | null {
   if (g.durum === 'iptal') return SIPARIS_GRUBU_ILETILERI.grupIptal;
-  if (g.logoDurumu !== null || g.logoKayitNo !== null) return SIPARIS_GRUBU_ILETILERI.logoGrubu;
+  if (g.logoKayitNo !== null || g.logoDurumu === 'gonderildi' || logoIzi) return SIPARIS_GRUBU_ILETILERI.logoGrubu;
+  return null;
+}
+// 4217 D2b-2 (Risk R1): Logo'daki grubun ayırma isteği. Sürerken ikinci istek yok; üyede teslim varsa ayrılmaz.
+export function logodakiGrupAyirmaReddi(g: { durum: 'acik' | 'iptal'; logoIptalDurumu: string | null; no: string }, teslimVar: boolean): string | null {
+  if (g.durum === 'iptal') return SIPARIS_GRUBU_ILETILERI.grupIptal;
+  if (g.logoIptalDurumu === 'bekliyor') return SIPARIS_GRUBU_ILETILERI.ayirmaSuruyor(g.no);
+  if (teslimVar) return SIPARIS_GRUBU_ILETILERI.ayirmaTeslim(g.no);
   return null;
 }

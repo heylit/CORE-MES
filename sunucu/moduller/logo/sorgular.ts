@@ -12,7 +12,7 @@ import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAn
 export type FisTuru = LogoFisTuru;
 export const GIDEN_BELGELERI = [
   'malzeme', 'hizmet', 'malzeme-guncelleme', 'siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-bekletme', 'siparis-iptal', 'talep', 'karsilama',
-  'satis-teklifi', 'satis-siparisi', 'siparisler-teklifi', 'siparisler-siparisi', 'proje',
+  'satis-teklifi', 'satis-siparisi', 'siparisler-teklifi', 'siparisler-siparisi', 'proje', 'siparis-grubu', 'siparis-grubu-iptal',
 ] as const;
 // İrsaliye (3694): mal kabul ve sevk için tek giden kutusu; belge no kaynak modülün kayıt kimliğidir.
 export { IRSALIYE_GIDEN_TURLERI };
@@ -896,7 +896,7 @@ export async function disDuzeltmeSonucu(
 // Logo kuyruğunun bildiği CORE MES siparişi: gönderilmiş sipariş belgesinin kaydı ya da fatura okumasının sipariş numarası.
 export async function coreSiparisiLogodaMi(db: Db, no: string, logoKayitNo: number): Promise<boolean> {
   return (await db.tek(
-    `SELECT 1 WHERE EXISTS (SELECT 1 FROM logo_giden WHERE belge_turu = 'siparis' AND logo_kayit_no = $2)
+    `SELECT 1 WHERE EXISTS (SELECT 1 FROM logo_giden WHERE belge_turu IN ('siparis', 'siparis-grubu') AND logo_kayit_no = $2)
         OR EXISTS (SELECT 1 FROM logo_siparis_no WHERE siparis_no = $1)`,
     [no, String(logoKayitNo)],
   )) !== null;
