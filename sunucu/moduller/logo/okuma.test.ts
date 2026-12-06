@@ -336,7 +336,7 @@ describe('Logo okuma akışları ve malzeme fişi, sahte köprüyle (gerçek Pos
     assert.equal(await sayi('logo_giden'), toplam + 2, 'okuma giden kutusunu değiştirmez');
   });
 
-  test('4247 fatura: Logo\'ya gitmiş grup fişi grup no ile okunur; aynı kimlikli tek sipariş ayrı okunur; fişi iptal edilmiş grup okunmaz', async () => {
+  test('4247 fatura: Logo\'ya gitmiş grup fişi grup no ile okunur; aynı kimlikli tek sipariş ayrı okunur; fişi iptal edilmiş grup okunmaz; tek siparişler önce', async () => {
     await ayar('logo.fatura-okumasi', true);
     const gonderildi = (tur: string, no: number, kayit: string) => vt().sorgu(
       `INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, son_deneme, son_sonuc, logo_kayit_no) VALUES ($1, $2, 1, now(), 'gonderildi', $3)`, [tur, no, kayit]);
@@ -347,18 +347,22 @@ describe('Logo okuma akışları ve malzeme fişi, sahte köprüyle (gerçek Pos
     await gonderildi('siparis-grubu', 6, '606');
     await vt().sorgu("INSERT INTO logo_siparis_grubu_no (belge_no, siparis_no) VALUES (6, 'SP-DEN-G6')");
     await gonderildi('siparis-grubu-iptal', 6, '606');
-    // İptali kesin reddedilen grup Logo'da açıktır: okunmaya devam eder.
-    await gonderildi('siparis-grubu', 7, '607');
-    await vt().sorgu("INSERT INTO logo_siparis_grubu_no (belge_no, siparis_no) VALUES (7, 'SP-DEN-G7')");
-    await vt().sorgu(`INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, son_deneme, son_sonuc, son_hata) VALUES ('siparis-grubu-iptal', 7, 1, now(), 'reddedildi', 'ORN ret')`);
-    for (const no of ['SP-DEN-5', 'SP-DEN-G5', 'SP-DEN-G6', 'SP-DEN-G7']) kopru.faturalar.set(no, [{ logicalRef: 700 + no.length, number: `FT-${no}` }]);
+    // İptali yinelemede "zaten iptal" dönen grup da okunmaz.
+    await gonderildi('siparis-grubu', 8, '608');
+    await vt().sorgu("INSERT INTO logo_siparis_grubu_no (belge_no, siparis_no) VALUES (8, 'SP-DEN-G8')");
+    await vt().sorgu(`INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, son_deneme, son_sonuc, logo_kayit_no) VALUES ('siparis-grubu-iptal', 8, 1, now(), 'zaten-vardi', '608')`);
+    // İptali kesin reddedilen grup Logo'da açıktır: okunmaya devam eder. Kimliği tek siparişten küçük: sıra yine tek siparişler önce.
+    await gonderildi('siparis-grubu', 3, '603');
+    await vt().sorgu("INSERT INTO logo_siparis_grubu_no (belge_no, siparis_no) VALUES (3, 'SP-DEN-G3')");
+    await vt().sorgu(`INSERT INTO logo_giden (belge_turu, belge_no, deneme_sayisi, son_deneme, son_sonuc, son_hata) VALUES ('siparis-grubu-iptal', 3, 1, now(), 'reddedildi', 'ORN ret')`);
+    for (const no of ['SP-DEN-5', 'SP-DEN-G5', 'SP-DEN-G6', 'SP-DEN-G8', 'SP-DEN-G3']) kopru.faturalar.set(no, [{ logicalRef: 700 + no.length, number: `FT-${no}` }]);
     const bellek = yeniSurecBellegi();
     assert.deepEqual(await faturaTuru(vt(), ortami(bellek)), { tur: 'okuma', akis: 'fatura', sonuc: 'okundu', sayi: 3 });
-    assert.deepEqual(kopru.istekler.map((i) => i.yol), ['/api/PurchaseOrder/SP-DEN-5/invoices', '/api/PurchaseOrder/SP-DEN-G5/invoices', '/api/PurchaseOrder/SP-DEN-G7/invoices']);
+    assert.deepEqual(kopru.istekler.map((i) => i.yol), ['/api/PurchaseOrder/SP-DEN-5/invoices', '/api/PurchaseOrder/SP-DEN-G3/invoices', '/api/PurchaseOrder/SP-DEN-G5/invoices']);
     const nolar = await vt().tx((db) => siparisFaturaNolari(db, ['SP-DEN-5', 'SP-DEN-G5', 'SP-DEN-G6']));
     assert.deepEqual([nolar.gecerli.get('SP-DEN-5'), nolar.gecerli.get('SP-DEN-G5'), nolar.gecerli.get('SP-DEN-G6')], [['FT-SP-DEN-5'], ['FT-SP-DEN-G5'], undefined]);
     // 3626 tek kayıt okuması aynı kümeyi kabul eder.
-    assert.deepEqual(await vt().tx(async (db) => [await faturaSiparisiVarMi(db, 'SP-DEN-G5'), await faturaSiparisiVarMi(db, 'SP-DEN-G6'), await faturaSiparisiVarMi(db, 'SP-DEN-5')]), [true, false, true]);
+    assert.deepEqual(await vt().tx(async (db) => [await faturaSiparisiVarMi(db, 'SP-DEN-G5'), await faturaSiparisiVarMi(db, 'SP-DEN-G6'), await faturaSiparisiVarMi(db, 'SP-DEN-G8'), await faturaSiparisiVarMi(db, 'SP-DEN-5')]), [true, false, false, true]);
   });
 
   test('LOGO-O12 fatura: 401\'de tur ilk istekte durur, iş düşmez, bekleme dolmadan yinelenmez', async () => {

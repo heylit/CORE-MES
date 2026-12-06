@@ -393,7 +393,8 @@ export async function grupSiparisNoYaz(db: Db, belgeNo: number, siparisNo: strin
 }
 
 // Fatura okunacak numaralar: Logo'ya gitmiş tek siparişler ve (4247) Logo'ya gitmiş, fişi iptal edilmemiş sipariş grupları. Grup fişinin
-// iptali logo_giden'den okunur (Logo modülü satın alma tablolarını okumaz; Risk a).
+// iptali logo_giden'den okunur (Logo modülü satın alma tablolarını okumaz; Risk a). Grup kolunda kayıt no ayrıca sorulmaz: başarılı sonuç
+// kayıt no'suz yazılamaz (CHECK logo_giden_butun).
 const FATURA_NOLARI = `
   SELECT n.siparis_no, n.belge_no, 0 AS tur
     FROM logo_giden g JOIN logo_siparis_no n ON n.belge_no = g.belge_no
@@ -401,7 +402,7 @@ const FATURA_NOLARI = `
   UNION ALL
   SELECT n.siparis_no, n.belge_no, 1 AS tur
     FROM logo_giden g JOIN logo_siparis_grubu_no n ON n.belge_no = g.belge_no
-   WHERE g.belge_turu = 'siparis-grubu' AND g.islem = 'gonder' AND g.son_sonuc IN ('gonderildi', 'zaten-vardi') AND g.logo_kayit_no IS NOT NULL
+   WHERE g.belge_turu = 'siparis-grubu' AND g.islem = 'gonder' AND g.son_sonuc IN ('gonderildi', 'zaten-vardi')
      AND NOT EXISTS (SELECT 1 FROM logo_giden i WHERE i.belge_turu = 'siparis-grubu-iptal' AND i.belge_no = g.belge_no
                        AND i.son_sonuc IN ('gonderildi', 'zaten-vardi'))`;
 
