@@ -1260,6 +1260,39 @@ export function elleSarfMahsubu(g: { istenen: bigint; elle: bigint; net: bigint;
   return m <= 0n ? 0n : m < g.istenen ? m : g.istenen;
 }
 
+// 4235 (2522 a): doğrusal rotada elle verilen taşınan zincirin dışındadır ve emrin sonuna sayılır; mahsup sayım adedinden kurulan konumla
+// değil havuzun gerçek hareketinden hesaplanır, sayım sırası sonucu değiştirmez. Havuz taşınanın bulunduğu statüdür (null: statüsüz hammadde).
+// kota: havuza gerçekte giren (statüsüzde ihtiyaç eksi elle verilen); cekilen: havuzdan elle dışı net çekiş; elleGecen: havuza mahsupla geçen
+// (statüsüzde elle verilen); sayilanOnce: havuzdan çeken sayımların bu sayımdan önceki payı (geri almada geri alınan pay dahil).
+// İleri: önce kota (al), sonra elle verilen (mahsup), artan gerçek stoktan (fazla; yalnız fiziksel eksik reddedilir). Döner: mahsup.
+// Geri: tersi; önce fazla, sonra mahsup, sonra al geri verilir. Döner: geri verilmeyecek (mahsup edilmiş) pay.
+export interface HavuzAkisi { tur: 'transfer' | 'cikis'; kaynakStatuId: number | null; hedefStatuId: number | null; elle: boolean; miktar: bigint }
+const sifirdan = (x: bigint): bigint => (x > 0n ? x : 0n);
+const enAzi = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+// ust: havuzu besleyen adımın kaynak havuzu (statüsüz havuzda yok); ondan gelen ve ona geri dönen giren sayılır, öteki yönler çekilen.
+export function havuzAkisi(akis: readonly HavuzAkisi[], havuz: number | null, ust?: number | null): { giren: bigint; cekilen: bigint; elle: bigint } {
+  let giren = 0n, cekilen = 0n, elle = 0n;
+  const ustten = (s: number | null) => ust !== undefined && s === ust;
+  for (const a of akis) {
+    if (a.tur === 'cikis') {
+      if (a.elle) elle += a.miktar;
+      else if (a.kaynakStatuId === havuz) cekilen += a.miktar;
+      continue;
+    }
+    if (a.hedefStatuId === havuz) { if (ustten(a.kaynakStatuId)) giren += a.miktar; else cekilen -= a.miktar; }
+    if (a.kaynakStatuId === havuz) { if (ustten(a.hedefStatuId)) giren -= a.miktar; else cekilen += a.miktar; }
+  }
+  return { giren, cekilen, elle };
+}
+export function havuzPayi(g: { q: bigint; kota: bigint; cekilen: bigint; elleGecen: bigint; sayilanOnce: bigint }): bigint {
+  const al = enAzi(g.q, sifirdan(g.kota - g.cekilen));
+  return enAzi(g.q - al, sifirdan(g.elleGecen - sifirdan(g.sayilanOnce - g.cekilen)));
+}
+export function havuzGeriPayi(g: { q: bigint; kota: bigint; cekilen: bigint; sayilanOnce: bigint }): bigint {
+  const fazla = enAzi(g.q, sifirdan(g.cekilen - g.kota));
+  return enAzi(g.q - fazla, sifirdan(g.sayilanOnce - g.cekilen));
+}
+
 // Bulunan kaynaklardan sırayla istenen kadar alınır; yetmezse bulunan kadarı (eksik tamamlamada görünür).
 export function kaynaklardanAl<T extends { serbest: string }>(kaynaklar: readonly T[], istenen: bigint): (T & { miktar: bigint })[] {
   const alinan: (T & { miktar: bigint })[] = [];
