@@ -17,6 +17,9 @@
 FARK.md merge=union
 GUVENLIK-DENETIMI.md merge=union
 UYUM-BORCU.md merge=union
+# Ortak arayuz disari dosyasi yalniz export satiriyla buyur ve 48 saatte 11 PR'da degisti (4243): iki dalin ekledigi satirlar
+# catismadan ikisi de kalir. Ayni satiri iki dal degistirirse ikisi de yazilir; cift export tip denetiminde kirmizi verir.
+istemci/src/ortak/arayuz/index.ts merge=union
 
 # Test robotu canli paketine girmez (ADR 0019): paket `git archive` ile cikar.
 ekran-testleri/benzetim/ export-ignore

@@ -1,4 +1,4 @@
-import { emirKuyrugu } from '../ortak/emir-no.ts';
+import { useEmirKisa } from '../ortak/emir-no.ts';
 import type { KokpitEmri } from './kurallar.ts';
 import { miktarYaz, type EmirMalzemeleri, type MalzemeSatiri } from './malzeme.ts';
 
@@ -49,6 +49,7 @@ export interface MalzemeSeridiOzellikleri {
 }
 
 export function MalzemeSeridi({ cubuklar, bas, px, zaman, secEmir, sec, yanan, uyar }: MalzemeSeridiOzellikleri) {
+  const emirKuyrugu = useEmirKisa();
   if (cubuklar.length === 0) return null;
   const sonlar: number[] = [];
   const yerler = cubuklar.map((c) => {
