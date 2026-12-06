@@ -1,0 +1,33 @@
+/* 4236 K2: hazırlık rozeti. Yalnız tasarım değişkenleri. Durduran eksik çarpı, yalnız uyarı ünlem simgesiyle ayrılır (renk tek başına
+   anlam taşımaz); tam yazı çubuğun ipucunda ve kartta. Rozet görünen çubuğun sonundadır; çubuk yazısının alanı onun kadar daralır. */
+.tc-pyq-tahta .tc-pyq-is > .tc-pyq-hz {
+  position: absolute; top: var(--b-1); left: var(--hz-x); width: calc(var(--hz-en) - var(--b-1)); z-index: 2;
+  display: inline-flex; align-items: center; justify-content: center; gap: 1px;
+  border-radius: var(--yari-1); font-style: normal; font-size: var(--yazi-xs); font-weight: 700; line-height: 1.4;
+  color: var(--panel-solid); background: var(--d-gec); pointer-events: none;
+}
+.tc-pyq-tahta .tc-pyq-is > .tc-pyq-hz[data-hz="uyaran"] { background: var(--d-risk); }
+.tc-pyq-tahta .tc-pyq-is > .tc-pyq-hz > small { font-size: inherit; }
+
+/* Üst rozet: hazırlıksız işler süzgeci. Yazısı 768 ve üstünde görünür, telefonda simge ve sayı (tam tanım ipucunda ve etikette). */
+.tc-pyq-hazirlik-rozet b { color: var(--d-gec); }
+@media (min-width: 768px) {
+  .tc-pyq-ust-sade > .tc-pyq-ok.tc-pyq-hazirlik-rozet > span { position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+}
+
+/* Kart ve telefon listesi: eksik maddeler. Çip tek satırdır (büyük yazıda da bölünmez). */
+.tc-pyq-hz-cip {
+  display: inline-flex; align-items: center; gap: var(--b-1); padding: 0 var(--b-1); border-radius: var(--yari-1); white-space: nowrap;
+  font-size: var(--yazi-xs); font-weight: 600;
+  background: color-mix(in oklab, var(--d-gec) 14%, transparent); color: var(--d-gec);
+}
+.tc-pyq-hz-cip[data-hz="uyaran"] { background: color-mix(in oklab, var(--d-risk) 16%, transparent); color: var(--d-risk); }
+.tc-pyq-hz-liste { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-pyq-hz-liste > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--b-1); align-items: start; }
+.tc-pyq-hz-liste > li[data-hz="durduran"] > svg { color: var(--d-gec); }
+.tc-pyq-hz-liste > li[data-hz="uyaran"] > svg { color: var(--d-risk); }
+.tc-pyq-hz-liste small { display: block; color: var(--muted); }
+
+/* Telefonda tam yazı gizli; sayının yanında kısa ad ("hazırlıksız") durur, simge ve sayı tek başına kalmaz. Geniş ekranda tam yazı var, kısa ad yok. */
+.tc-pyq-hazirlik-rozet > .tc-pyq-ok-kisa { font-size: inherit; color: inherit; }
+@media (min-width: 768px) { .tc-pyq-hazirlik-rozet > .tc-pyq-ok-kisa { display: none; } }

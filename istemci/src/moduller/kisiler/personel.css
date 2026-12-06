@@ -24,3 +24,4 @@
 .tc-personel-alt { color: var(--muted); font-size: var(--yazi-xs); }
 /* Yalnız okuyan kişide satırın işlemi yoktur; kart kipinde boş "İşlem" satırı çizilmez. */
 [data-kip="kart"] td:has(> .tc-personel-satir-islem:empty) { display: none; }
+.tc-personel-pin { font-family: var(--font-mono); font-size: var(--yazi-xl); letter-spacing: var(--harf-aralik-14); }

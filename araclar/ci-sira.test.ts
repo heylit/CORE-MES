@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ciSiraAdimlari } from './ci-sira.ts';
+import { ciSiraAdimlari, yalnizIstemciMi } from './ci-sira.ts';
 
 const bul = (desen: string): string[] => (desen.startsWith('sunucu/moduller/stok/') ? ['sunucu/moduller/stok/a.test.ts', 'sunucu/moduller/stok/b.test.ts', 'sunucu/moduller/stok/c.test.ts'] : []);
 
@@ -19,4 +19,18 @@ test('ciSiraAdimlari (4237): değişen modülün iki tarafı karışık sırayla
 
 test('ciSiraAdimlari: modül ve test dışı değişiklikte adım yok', () => {
   assert.deepEqual(ciSiraAdimlari(['belgeler/a.md', 'istemci/src/ortak/x.css'], () => true, 1, bul), []);
+});
+
+test('ciSiraAdimlari (4243-4): yalnız istemci değişince sunucu testi yok; Node dosyası sınırı tohumun sırasından', () => {
+  const istemci = ['istemci/src/moduller/stok/Stok.tsx', 'ekran-testleri/stok.spec.ts'];
+  assert.equal(yalnizIstemciMi(istemci), true);
+  assert.equal(yalnizIstemciMi([...istemci, 'sunucu/moduller/stok/kurallar.ts']), false);
+  assert.equal(yalnizIstemciMi([]), false);
+  assert.deepEqual(ciSiraAdimlari(istemci, () => true, 7, bul).map((a) => a.ad), ['test:modul stok (istemci) · rastgele sıra (tohum 7)']);
+  const tam = ciSiraAdimlari(['sunucu/moduller/stok/kurallar.ts'], () => true, 7, bul);
+  const kesik = ciSiraAdimlari(['sunucu/moduller/stok/kurallar.ts'], () => true, 7, bul, 2);
+  assert.equal(kesik[0]?.cagrilar.length, 2);
+  assert.deepEqual(kesik[0]?.cagrilar, tam[0]?.cagrilar.slice(0, 2), 'sınır karışık sıranın başını alır');
+  assert.match(kesik[0]?.ad ?? '', /3 dosyadan 2$/);
+  assert.equal(ciSiraAdimlari(['sunucu/moduller/stok/kurallar.ts'], () => true, 7, bul, 0).length, 1, 'istemci adımı sınırdan etkilenmez');
 });

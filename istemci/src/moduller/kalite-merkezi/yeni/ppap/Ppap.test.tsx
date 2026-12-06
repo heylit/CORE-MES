@@ -62,7 +62,15 @@ const ICERIK: Record<number, PpapIcerik> = {
   6: { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: null, zincirler: [
     { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- aşınma', onleme: null, tespit: 'ORN- ilk parça', oncelik: 'yuksek' },
   ] } },
-  16: { tur: 'aparat', aletler: [{ alet: 'ORN- kumpas', balonlar: [2, 3] }], aletsiz: [1], balonSayisi: 3, baglama: null },
+  10: { tur: 'malzeme', numuneSayisi: 2, emirSayisi: 1, partisizSarf: 1, satirlar: [
+    { emirNo: 'UE-000009', malzemeKodu: 'ORN-HM-1', malzemeAdi: 'ORN- çubuk', lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', sertifikaNo: 'ORN-S-1', miktar: '3.000', birim: 'kg' },
+    { emirNo: 'UE-000009', malzemeKodu: null, malzemeAdi: null, lotNo: 'LT-2', tedarikciPartiNo: 'ORN-T-2', dokumNo: null, sertifikaNo: null, miktar: '1.250', birim: null },
+  ] },
+  16: { tur: 'aparat', aletler: [
+    { alet: 'ORN- kumpas', balonlar: [2, 3], kalibrasyon: { eslesme: 'tur', toplam: 3, gecerli: 2 } },
+    { alet: 'ORN-M-7', balonlar: [4], kalibrasyon: { eslesme: 'alet', no: 'ORN-M-7', durum: 'gecmis', vade: '2026-11-30' } },
+    { alet: 'ORN- mastar', balonlar: [5], kalibrasyon: { eslesme: 'yok' } },
+  ], aletsiz: [1], balonSayisi: 5, baglama: null },
   // 4206 D2c: ek öğesi 3'te bir kanıt dosyası.
   3: { tur: 'ek', kapali: false, ekler: [
     { ozet: 'a'.repeat(64), ad: 'ORN- musteri onayi.pdf', boyut: 2048, tur: 'pdf', ekleyenAd: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' },
@@ -211,10 +219,38 @@ describe('PPAP dosyaları', () => {
     expect(satir(pfmea)).toEqual([['Z1', '10', '1', 'ORN- çap büyük', '8', 'ORN- aşınma', '—', 'ORN- ilk parça', 'Yüksek']]);
     fireEvent.click(within(nav).getByText('ORN- öğe 16'));
     const alet = await screen.findByRole('table', { name: 'Ölçü aletleri' });
-    expect(satir(alet)).toEqual([['ORN- kumpas', '2', '2, 3']]);
+    // 4206 D2b: Kalibrasyon karşılığı: türde kaç alet geçerli; tek alette durum, no ve vade; eşleşmeyen "Kayıtlı alet değil".
+    expect(satir(alet)).toEqual([
+      ['ORN- kumpas', '2', '2, 3', '2/3 alet geçerli'], ['ORN-M-7', '1', '4', 'Kalibrasyonu geçmişORN-M-7vade 30.11.2026'], ['ORN- mastar', '1', '5', 'Kayıtlı alet değil'],
+    ]);
     expect(screen.getByText('Aleti yazılmamış: 1 balon (no 1)')).toBeTruthy();
     expect(screen.getByText('Proses bağlama bilgisi yok.')).toBeTruthy();
     expect(icerikIstekleri).toEqual([1, 5, 6, 16]);
+  });
+
+  test("4206 D2b-2a öğe 10: numunelerin emirlerine sarf edilen partiler tablo; kaynak notu ve partisiz sayısı; numune yoksa öğe 9'a yönlendirir", async () => {
+    ac(OKUYAN);
+    const nav = await klasoruAc();
+    fireEvent.click(within(nav).getByText('ORN- öğe 10'));
+    const t = await screen.findByRole('table', { name: 'Malzeme partileri' });
+    const satir = (x: HTMLElement) => within(x).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
+    expect(satir(t)).toEqual([
+      ['UE-000009', 'ORN-HM-1 · ORN- çubuk', 'LT-1', '—', 'ORN-D-1', 'ORN-S-1', '3 kg'],
+      ['UE-000009', '—', 'LT-2', 'ORN-T-2', '—', '—', '1,25'],
+    ]);
+    expect(screen.getByText('Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. 2 numune, 1 emir.')).toBeTruthy();
+    expect(screen.getByText('Partisi olmayan sarf: 1 satır (listede yok).')).toBeTruthy();
+    cleanup(); vi.unstubAllGlobals();
+    const eski = ICERIK[10]!;
+    ICERIK[10] = { tur: 'malzeme', numuneSayisi: 0, emirSayisi: 0, partisizSarf: 0, satirlar: [] };
+    try {
+      ac(OKUYAN);
+      fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 10'));
+      expect(await screen.findByText("Pakete girecek numune yok; önce öğe 9'da numune seçin.")).toBeTruthy();
+      expect(screen.queryByRole('table', { name: 'Malzeme partileri' })).toBeNull();
+    } finally {
+      ICERIK[10] = eski;
+    }
   });
 
   test('4206 D2a 16 bağlama özeti yoksa durum etiketi yazılır (ham kod değil)', async () => {

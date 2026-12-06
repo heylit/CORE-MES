@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
 import {
-  AYAR_ANAHTARI, DAR_SUTUNLAR, EN_ENAZ, adimDurumu, ayarCoz, bolmeEni, bolmeSinirla, farkEnAz, farkKisaParcalari, farkOlustur, ilerleme, ilerlemeYazisi, olcumBirlestir, olcuSablonu, sablon, siralaGecikme, siralaPlan, sutunlariDuzenle, suAn, tarihSaat,
+  AYAR_ANAHTARI, EN_ENAZ, adimDurumu, ayarCoz, bolmeEni, bolmeSinirla, farkEnAz, farkKisaParcalari, farkOlustur, ilerleme, ilerlemeYazisi, olcumBirlestir, olcuSablonu, sablon, siralaGecikme, siralaPlan, sutunlariDuzenle, suAn, tarihSaat,
   varsayilanSutunlar,
 } from './tablo.ts';
 import { olcuAdaylari } from './Tablo.tsx';
@@ -14,10 +14,8 @@ const emir = (id: string, ek: Partial<KokpitEmri> = {}, adim = 2): KokpitEmri =>
 });
 
 describe('tablo: sütunlar ve bölme (3533)', () => {
-  it('geniş ekranda hepsi, dar ekranda Emir, Termin, Fark ve Tamamlanma dairesi (Arayüz Z1)', () => {
-    expect(varsayilanSutunlar(false)).toEqual(['emir', 'urun', 'adet', 'termin', 'bitis', 'fark', 'ilerleme']);
-    expect(varsayilanSutunlar(true)).toEqual(['emir', 'termin', 'fark', 'ilerleme']);
-    expect(DAR_SUTUNLAR).toContain('ilerleme');
+  it('varsayılan dar tablo: Emir, Fark ve Tamamlanma dairesi, her genişlikte (4233 D1)', () => {
+    expect(varsayilanSutunlar()).toEqual(['emir', 'fark', 'ilerleme']);
   });
   it('Emir sütunu hep açıktır ve sıra tanım sırasıdır', () => {
     expect(sutunlariDuzenle(['fark', 'urun'])).toEqual(['emir', 'urun', 'fark']);

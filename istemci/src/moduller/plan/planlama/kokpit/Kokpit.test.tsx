@@ -58,6 +58,11 @@ function Yuvali({ children, dis = null }: { children: ReactNode; dis?: BekleyenD
     </SeritYuvasi.Provider>
   );
 }
+// 4233 D3: 3 gün ve üstünde yanında yer olmayan kısa işler "N iş" kümesi olur; tek işi sürükleme ve taşıma Gün'de yapılır (küme basınca
+// Gün açılır). Tek işin çubuğuna bakan testler Gün'e geçer.
+function gunOlcegi(): void {
+  fireEvent.click(within(screen.getByRole('group', { name: 'Ölçek' })).getByRole('button', { name: 'Gün' }));
+}
 function ac(oz: Partial<PlanlamaEkranOzellikleri> = {}, yaz = true, dis: BekleyenDegisiklik | null = null) {
   const sec = vi.fn();
   const git = vi.fn();
@@ -748,7 +753,11 @@ describe('Kokpit', () => {
     try {
       ac();
       const ac_ = (): HTMLElement => screen.getByRole('button', { name: 'Genel bakış' });
+      // 4233 D2: genel bakış varsayılan katlıdır; basınca açılır ve seçim saklanır.
+      expect(ac_().getAttribute('aria-expanded')).toBe('false');
+      fireEvent.click(ac_());
       expect(ac_().getAttribute('aria-expanded')).toBe('true');
+      expect(localStorage.getItem('coremes.kokpit-genel-bakis')).toBe('acik');
       expect(document.querySelectorAll('.tc-pyq-genel-gun').length).toBeGreaterThan(0);
       const pencere = await screen.findByRole('slider', { name: 'Görünen aralık' });
       // Arayüz 3b Z1, Z2: işaretlerin anlamı görünür; şerit adlı grup, özeti ekran okuyucuya; kaydırıcının talimatı açıklamada.
@@ -1614,12 +1623,12 @@ describe('Kokpit', () => {
     expect(screen.queryByText(/Önceki taşıma yazılıyor/)).toBeNull();
   });
 
-  it('kısa iş okunur genişlikte çizilir; çakışan iki kısa iş iki şeride açılır; fason satırı şeritlenmez (3365)', () => {
+  it('4233 D3 (3365 a değişti): kısa iş yalnız yanında yer varsa okunur genişliğe açılır; yer yoksa gerçek eninde kalır; satır tek şerit; fason satırı şeritlenmez', () => {
     const c = ornekCalisma();
     type Op = { S: number; C: number; m: string; Su: number; lot1: number };
     const plan = c.plan as unknown as { ops: Record<string, Op> };
     const ops = structuredClone(plan.ops);
-    // 3.20, 3.10'un hemen ardından aynı tezgâhta: gerçek genişlikte yan yana, okunur genişlikte üst üste biner.
+    // 3.20, 3.10'un hemen ardından aynı tezgâhta: 3.10'un yanında yer yok, gerçek eninde kalır; önceden okunur genişliğe açılıp ikinci şeride inerdi.
     const a = ops['3.10']!, b = ops['3.20']!;
     Object.assign(b, { m: a.m, S: a.C, C: a.C + (b.C - b.S), Su: a.C, lot1: a.C });
     // Fason satırında iki kısa iş üst üste: fason satırı şeritlenmez.
@@ -1627,16 +1636,25 @@ describe('Kokpit', () => {
     Object.assign(f, { C: f.S + 0.5 });
     Object.assign(g, { m: f.m, S: f.S + 0.5, C: f.S + 1, Su: f.S + 0.5, lot1: f.S + 1 });
     ac({ calisma: { ...c, plan: { ...c.plan, ops } } as typeof c });
+    // 3 gün: 3.10'un yanında yer yok, ikisi tek "N iş" kümesidir (tek çubukları yoktur).
+    const kume = [...document.querySelectorAll<HTMLElement>('.tc-pyq-tahta [data-kume]')].find((k) => (k.getAttribute('aria-label') ?? '').startsWith('2 iş'));
+    expect(kume).toBeDefined();
+    expect(document.querySelector('.tc-pyq-tahta [data-is="3.10"]')).toBeNull();
+    gunOlcegi();
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
     const en = (id: string) => parseFloat(is(id).style.getPropertyValue('--w'));
     const serit = (id: string) => is(id).style.getPropertyValue('--serit');
-    expect(is('3.10').hasAttribute('data-kisa')).toBe(true);
-    expect(en('3.10')).toBeGreaterThanOrEqual(64);
-    expect(is('3.10').style.getPropertyValue('--gercek')).toMatch(/px$/);
-    expect(new Set([serit('3.10'), serit('3.20')])).toEqual(new Set(['0', '1']));
+    const sol = (id: string) => parseFloat(is(id).style.getPropertyValue('--x'));
+    expect(is('3.10').hasAttribute('data-kisa')).toBe(false);
+    expect(sol('3.10') + en('3.10')).toBeLessThanOrEqual(sol('3.20') + 0.1);
+    expect([serit('3.10'), serit('3.20')]).toEqual(['0', '0']);
     const satir = is('3.10').closest<HTMLElement>('[data-satir]')!;
-    expect(satir.hasAttribute('data-seritli')).toBe(true);
-    expect(satir.style.getPropertyValue('--seritler')).toBe('2');
+    expect(satir.hasAttribute('data-seritli')).toBe(false);
+    expect(satir.style.getPropertyValue('--seritler')).toBe('1');
+    // Yanında yer olan kısa iş okunur genişlikte; gerçek süresi dolu kısımdır.
+    const genis = [...document.querySelectorAll<HTMLElement>('.tc-pyq-tahta [data-is][data-kisa]')];
+    expect(genis.length).toBeGreaterThan(0);
+    for (const x of genis) { expect(parseFloat(x.style.getPropertyValue('--w'))).toBeGreaterThanOrEqual(64); expect(x.style.getPropertyValue('--gercek')).toMatch(/px$/); }
     expect([serit('2.30'), serit('2.40')]).toEqual(['0', '0']);
     expect(is('2.30').closest('[data-satir]')?.hasAttribute('data-seritli')).toBe(false);
   });
@@ -1666,6 +1684,7 @@ describe('Kokpit', () => {
     Object.assign(b, { m: a.m, S: a.C + 1, C: a.C + 1 + (b.C - b.S), Su: a.C + 1, lot1: a.C + 1 });
     // 3808: adım seçili olduğundan küçük kart açıktır; sürükleme başlayınca kapanır (sürükleme panosu yerini alır) ve vazgeçince geri gelmez.
     ac({ calisma: { ...c, plan: { ...c.plan, ops } } as typeof c, secim: { ...BOS_SECIM, siparis: '3', adim: '3.10' } });
+    gunOlcegi();
     const is = (id: string) => document.querySelector<HTMLElement>(`.tc-pyq-tahta [data-is="${id}"]`)!;
     const tasinanId = '3.10', komsu = '3.20';
     expect(document.querySelector('.tc-pyq-pano[data-kip="kart"]')).not.toBeNull();
@@ -1844,6 +1863,7 @@ describe('Kokpit', () => {
       </Yuvali></BildirimSaglayici></MemoryRouter>
     );
     const r = render(ciz(ops));
+    gunOlcegi();
     const oz = vi.spyOn(gonder, 'isTasiOnizle').mockImplementation((g) => Promise.resolve({
       calismaSurumu: 1, gecerli: true, ileti: null,
       isler: [{ isId: g.isId, tezgah: g.tezgah, S: g.baslangic, C: g.baslangic + 1, eskiTezgah: g.tezgah, eskiS: 0, tur: 'tasinan' as const }],
@@ -2726,14 +2746,15 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
     const ilk = emirler[0]!;
     const id = ilk.getAttribute('data-agac')!;
     const satir = ilk.closest<HTMLElement>('[data-satir]')!;
-    const once = satir.querySelectorAll('[data-is]').length;
+    // Emir satırında adım çubukları ya da (3 gün, yer yoksa) "N iş" kümesi; açınca adımlar alt satıra iner.
+    const once = satir.querySelectorAll('[data-is], [data-kume]').length;
     expect(once).toBeGreaterThan(0);
     fireEvent.click(ilk);
     expect(ilk.getAttribute('aria-expanded')).toBe('true');
     const adimlar = [...bolum.querySelectorAll<HTMLElement>(`[data-agac-adim][data-satir^="${id}>"]`)];
     expect(adimlar.length).toBeGreaterThan(0);
     expect(adimlar[0]!.querySelector('.tc-pyq-bas b')?.textContent).toMatch(/^1\. /);
-    expect(satir.querySelectorAll('[data-is]').length).toBe(0);
+    expect(satir.querySelectorAll('[data-is], [data-kume]').length).toBe(0);
     expect(satir.querySelector(`[data-ozet="${id}"]`)).not.toBeNull();
     fireEvent.click(ilk);
     expect(bolum.querySelectorAll('[data-agac-adim]').length).toBe(0);
