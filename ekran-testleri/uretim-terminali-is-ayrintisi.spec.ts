@@ -127,9 +127,11 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     // Telefonda tablo karttır ve dört sekme şeritte görünür (sayılı Bildirimler ekranın içinde).
     if (bilgi.project.name === 'g360') {
       await expect(pencere.locator('.tc-ay1-bs [data-kip="kart"]')).toHaveCount(1);
+      // Eylemi olmayan bildirimde kartta "Eylem —" satırı çizilmez (Arayüz bakışı 4240-D5 madde 1).
+      await expect(not.locator('td[data-sutun="eylem"]')).toBeHidden();
       const sekme = await pencere.getByRole('tab', { name: /Bildirimler/ }).boundingBox();
       expect(sekme!.x + sekme!.width).toBeLessThanOrEqual(360);
-    }
+    } else await expect(not.locator('td[data-sutun="eylem"]')).toHaveText('—');
     expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
     expect(await pencere.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();

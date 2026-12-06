@@ -98,6 +98,9 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 .tc-ay1-bs { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-ay1-bs-metin { overflow-wrap: anywhere; }
 .tc-ay1-bs-ek:empty { display: none; }
+/* Kartta eylemsiz bildirimde "Eylem —" satırı yer kaplamasın; tabloda sütun hizası için "—" kalır. */
+.tc-ay1-bs [data-kip="kart"] .tc-tablo td[data-sutun="eylem"]:has(> .tc-ay1-ia-yok) { display: none; }
+.tc-ay1-bs [data-kip="kart"] .tc-tablo td:has(+ td[data-sutun="eylem"] > .tc-ay1-ia-yok) { border-bottom: 0; }
 /* Tür ve Eylem içeriği kadar; kalan yer bildirimin. */
 @media (min-width: 768px) {
   .tc-ay1-bs .tc-tablo :is(th, td):is([data-sutun="tur"], [data-sutun="eylem"]) { width: 1%; }
