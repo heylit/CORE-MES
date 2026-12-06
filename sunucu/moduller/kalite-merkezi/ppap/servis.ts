@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
   PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPaketCevabi, PpapPaketListesiCevabi, PpapPswDurumu,
@@ -23,7 +23,7 @@ import * as studyoSorgulari from '../sorgular.ts';
 import { gosterilenRevizyonlar, parcaninEskiResimleri, parcaPfmeasi } from '../studyo.ts';
 import {
   PPAP_ILETILER, PPAP_OGE_ADLARI, aitOlmayanVar, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden,
-  aletKalibrasyonu, ekOgesiMi, ppapEkKaydi, ppapPaketEkKaydi, resimden, sarfAyir, secimReddi, yazmaReddi, type KaynakSonucu,
+  aletKalibrasyonu, ekOgesiMi, ppapEkKaydi, ppapPaketEkKaydi, ppapPaketPdfKaydi, resimden, sarfAyir, secimReddi, yazmaReddi, type KaynakSonucu,
 } from './kurallar.ts';
 import { KM_DOSYA_SINIRI, KM_MODULU, eskiRevizyonlar } from '../kurallar.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
@@ -450,5 +450,40 @@ export async function paketEkOku(db: Db, id: number, no: number, oge: number, oz
   if ((await sorgular.paket(db, id, no)) === null) throw bulunamadi(PPAP_ILETILER.paketYok);
   const akis = await dosyaTutamak.dosyaAkisi(db, ppapPaketEkKaydi(id, no, oge), ozet);
   if (akis === null) throw bulunamadi(PPAP_ILETILER.ekYok);
+  return akis;
+}
+
+// 4206 D3c: paketin PDF'i. PDF süzülmemiş içerikten üretilir (öğe 10 belge adları, öğe 2 kayıtları): üretmek, yazmak ve indirmek
+// stok belge okuma ve değişiklik okuma izinlerinin ikisini de ister (Risk 21.1 a); öteki yalnız "PDF var"ı listede görür.
+// Yazma yalnız dosya yazılabilirken ve yalnız son pakete (21.1 b): gönderilen dosyada yanlış PDF düzeltilemezdi. Özet bir kez yazılır;
+// ikinci yazma 409 ve işlem geri alınır (bağ da), yüklenen içerik sahipsiz kalıp temizlenir.
+const PDF_SINIRI = { turler: ['pdf'] as const, azamiBayt: KM_DOSYA_SINIRI.azamiBayt };
+function pdfOkurMu(k: Kullanici): void {
+  if (!okurMu(k, STOK_BELGE_OKUMA) || !okurMu(k, DEGISIKLIK_YONETIMI_ISLEMLERI)) throw yetkiYok(PPAP_ILETILER.pdfOkumaIzni);
+}
+
+export async function paketPdfYaz(db: Db, kullanici: Kullanici, id: number, no: number, ozet: string, denetimEki: DenetimEki): Promise<PpapPaketListesiCevabi> {
+  pdfOkurMu(kullanici);
+  const d = await sorgular.dosyaKilitle(db, id);
+  if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
+  const red = yazmaReddi(d.pswDurumu);
+  if (red !== null) throw ret(red);
+  const p = await sorgular.paket(db, id, no);
+  if (p === null) throw bulunamadi(PPAP_ILETILER.paketYok);
+  if (p.pdfOzeti !== null) throw cakisma(PPAP_ILETILER.pdfVar);
+  if ((await sorgular.sonPaketNo(db, id)) !== no) throw ret('sonPaketDegil');
+  const bag = await dosyaTutamak.dosyaBagla(db, kullanici, { ozet, kayit: ppapPaketPdfKaydi(id, no), ad: `PPAP-${String(id)} P${String(no)}.pdf`, belgeTuru: null }, PDF_SINIRI);
+  if (!(await sorgular.paketPdfYaz(db, id, no, ozet, kullanici.id))) throw cakisma(PPAP_ILETILER.pdfVar);
+  denetimEki([denetimSatiri('bagla', bag)]);
+  return paketListesi(db, id);
+}
+
+export async function paketPdfOku(db: Db, kullanici: Kullanici, id: number, no: number): Promise<IkiliCevap> {
+  pdfOkurMu(kullanici);
+  const p = await sorgular.paket(db, id, no);
+  if (p === null) throw bulunamadi(PPAP_ILETILER.paketYok);
+  if (p.pdfOzeti === null) throw bulunamadi(PPAP_ILETILER.pdfYok);
+  const akis = await dosyaTutamak.dosyaAkisi(db, ppapPaketPdfKaydi(id, no), p.pdfOzeti);
+  if (akis === null) throw bulunamadi(PPAP_ILETILER.pdfYok);
   return akis;
 }

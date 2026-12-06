@@ -25,6 +25,10 @@ export const PPAP_ILETILER = {
   gerekceZorunlu: '"Gerekmez" işaretinde gerekçe yazın (müşteri neden istemiyor, ya da neden uygulanmıyor).',
   ekYok: 'Bu öğede böyle bir ek yok.',
   paketYok: 'PPAP paketi bulunamadı.',
+  pdfVar: 'Bu paketin PDF\'i zaten üretildi; PDF bir kez yazılır. Düzeltme için yeni paket hazırlayın.',
+  pdfYok: 'Bu paketin PDF\'i henüz üretilmedi.',
+  sonPaketDegil: 'PDF yalnız son paket için üretilir.',
+  pdfOkumaIzni: 'PPAP PDF\'i stok belgelerini ve değişiklik kayıtlarını süzmeden taşır; stok ve değişiklik okuma izni gerekir.',
 } as const;
 
 // Seviye gereği (AIAG PPAP 4. baskı sunum ve saklama tablosu; Accurate Products'ın yayımladığı kopyasıyla karşılaştırıldı, kitabın
@@ -152,6 +156,8 @@ export const ppapEkKaydi = (dosyaId: number, oge: number): string => `ppap/${Str
 // 4206 D3a: paketin eki ayrı kayda bağlanır; öğeden kaldırılan ekin içeriği sahipsiz temizlikte silinmez, paket hep kendi ekini verir.
 // '/' içerdiği için genel KM dosya uçları bu anahtara da ulaşamaz.
 export const ppapPaketEkKaydi = (dosyaId: number, paketNo: number, oge: number): string => `ppap-paket/${String(dosyaId)}/${String(paketNo)}/${String(oge)}`;
+// 4206 D3c: paketin PDF'i kendi kaydına bağlanır; bu bağı koparan yol yoktur (sahipsiz temizlik silmez).
+export const ppapPaketPdfKaydi = (dosyaId: number, paketNo: number): string => `ppap-paket-pdf/${String(dosyaId)}/${String(paketNo)}`;
 
 // 4206 D1b: pakete girecek kaynak seçimi. Öğe 7'de tam bir yayın, 9'da bir ya da birkaç numune; aynı kayıt iki kez yok.
 export function secimReddi(oge: number, kayitlar: readonly number[]): 'secimOgesiDegil' | 'yayinTek' | 'yinelenenSecim' | null {
