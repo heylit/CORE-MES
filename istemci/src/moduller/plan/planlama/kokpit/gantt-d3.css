@@ -13,3 +13,11 @@ button.tc-pyq-grup-ac { cursor: pointer; }
 .tc-pyq-grup-ac[aria-expanded="true"] .tc-simge { transform: rotate(90deg); }
 .tc-pyq-grup-ac:focus-visible { outline: var(--cizgi) solid var(--ink); outline-offset: var(--pay-ince); }
 @media (pointer: coarse) { button.tc-pyq-grup-ac { min-height: var(--dokunma); } }
+
+/* Başlık iki satır: istasyon adı üstte, tezgâh sayısı, boş ve ortalama yük altta; dar sütunda alt satır kaydırılır, ort. yük kesilmez. */
+.tc-pyq-satir[data-grup] { --satir: max(var(--dokunma-yogun), calc(var(--yazi-xs) * 2.8)); }
+.tc-pyq-grup-ac { display: inline-grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; justify-items: start; column-gap: var(--b-1); line-height: 1.2; text-align: start; }
+.tc-pyq-grup-ac > .tc-simge { grid-row: 1 / span 2; }
+.tc-pyq-grup-ac > b, .tc-pyq-grup-ac > small { grid-column: 2; }
+.tc-pyq-grup-ac > small { white-space: normal; overflow-wrap: anywhere; text-overflow: clip; }
+span.tc-pyq-grup-ac > b, span.tc-pyq-grup-ac > small { grid-column: 1 / -1; }
