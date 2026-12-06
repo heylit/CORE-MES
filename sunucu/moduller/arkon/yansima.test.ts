@@ -2427,6 +2427,12 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const ver = await istek(yonetici, 'POST', '/arkon/saha-atamasi/ver', { isEmriId: ie1, tur: 'makine', hedef: kod, neden: 'ariza', onay: true, kaynak: 'y1' });
     assert.equal(ver.durum, 200, JSON.stringify(ver.govde));
     assert.deepEqual((await sonPaketIletisi(ieKimligi(ie1!)))?.['st'], iki, 'saha ataması: işin ve hedefin istasyonu');
+    // Yeniden atama: önceki yer (ikinci istasyondaki makine) de haber alır; hedef işin kendi istasyonunda.
+    const kod2 = `YMD${(sayac += 1)}`;
+    await ortam!.sahip.sorgu('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3)', [kod2, 'Tezgah', r.ilkId]);
+    const ver2 = await istek(yonetici, 'POST', '/arkon/saha-atamasi/ver', { isEmriId: ie1, tur: 'makine', hedef: kod2, neden: 'ariza', onay: true, kaynak: 'y1' });
+    assert.equal(ver2.durum, 200, JSON.stringify(ver2.govde));
+    assert.deepEqual((await sonPaketIletisi(ieKimligi(ie1!)))?.['st'], iki, 'yeniden atama: işin, önceki yerin ve hedefin istasyonu');
   });
 
   // A4: Arkon Planlama'daki sıralama plan taslağına gider; canlı ve operatör müdür canlıya alana dek eski sırada kalır.
