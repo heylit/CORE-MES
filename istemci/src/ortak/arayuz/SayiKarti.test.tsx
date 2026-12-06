@@ -89,4 +89,16 @@ describe('SayiKarti', () => {
     expect(document.querySelector('.tc-sayi-tire')?.getAttribute('aria-hidden')).toBe('true');
     expect(document.querySelector('.tc-sayi-deger')?.hasAttribute('data-sayisal')).toBe(false);
   });
+
+  it('sec verilince süzgeç düğmesidir: basınca çağırır, seçili durumu aria-pressed ile söyler', () => {
+    let basildi = 0;
+    const { rerender } = ciz({ sec: () => { basildi += 1; }, secili: false });
+    const dugme = screen.getByRole('button', { name: /Düşük stok/ });
+    expect(dugme.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.queryByRole('link')).toBeNull();
+    fireEvent.click(dugme);
+    expect(basildi).toBe(1);
+    rerender(<MemoryRouter><SayiKarti baslik="Düşük stok" simge="box" sayi={4} sec={() => undefined} secili /></MemoryRouter>);
+    expect(screen.getByRole('button', { name: /Düşük stok/ }).getAttribute('aria-pressed')).toBe('true');
+  });
 });
