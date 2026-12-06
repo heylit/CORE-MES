@@ -14,6 +14,11 @@ export const PPAP_ILETILER = {
   musteriGeregiSeviye4: 'Müşterinin öğe gereği yalnız seviye 4 dosyada yazılır.',
   kaynakliTamam: 'Bu öğenin durumu kaynağından okunur; elle yalnız "gerekmez" işaretlenir.',
   surumDegisti: 'Dosya siz açtıktan sonra değişti. Yeniden açıp tekrar deneyin.',
+  secimOgesiDegil: 'Seçim yalnız 7 (kontrol planı) ve 9 (boyutsal sonuçlar) öğesinde yapılır.',
+  yayinTek: 'Kontrol planı öğesinde tam bir yayın seçilir.',
+  yinelenenSecim: 'Aynı kayıt iki kez seçilemez.',
+  yayinParcayaAitDegil: 'Seçilen kontrol planı yayını bu dosyanın parçasına ait değil.',
+  numuneResmeAitDegil: 'Seçilen numunelerden en az biri bu dosyanın resmine ait değil.',
 } as const;
 
 // Seviye gereği (AIAG PPAP 4. baskı sunum ve saklama tablosu; Accurate Products'ın yayımladığı kopyasıyla karşılaştırıldı, kitabın
@@ -130,3 +135,15 @@ export function ogeYazmaReddi(oge: number, seviye: number, g: { durum: PpapElleD
   if (ogeKaynagi(oge).tur !== 'elle' && ogeKaynagi(oge).tur !== 'proses' && (g.durum === 'tamam' || g.durum === 'bekliyor')) return 'kaynakliTamam';
   return null;
 }
+
+// 4206 D1b: pakete girecek kaynak seçimi. Öğe 7'de tam bir yayın, 9'da bir ya da birkaç numune; aynı kayıt iki kez yok.
+export function secimReddi(oge: number, kayitlar: readonly number[]): 'secimOgesiDegil' | 'yayinTek' | 'yinelenenSecim' | null {
+  if (oge !== 7 && oge !== 9) return 'secimOgesiDegil';
+  if (oge === 7 && kayitlar.length !== 1) return 'yayinTek';
+  return new Set(kayitlar).size === kayitlar.length ? null : 'yinelenenSecim';
+}
+// Seçilenlerin hepsi dosyanın parçasına (7) ya da resmine (9) ait olmalı; sorgunun döndürdüğü ait kayıtlarla karşılaştırılır.
+export const aitOlmayanVar = (secilen: readonly number[], ait: readonly number[]): boolean => {
+  const a = new Set(ait);
+  return secilen.some((k) => !a.has(k));
+};

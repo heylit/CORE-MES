@@ -1640,9 +1640,13 @@ export const ESLEME_DURUMLARI = ['yok', 'kismi', 'tam'] as const;
 export const faturaEslemesiParametresi = z.object({ belgeId: z.coerce.number<number>().int().positive().max(2147483647) });
 export const faturaEslemesiCevabi = z.object({
   belgeId: z.number().int(), belgeNo: z.string().nullable(), firmaAdi: z.string().nullable(), belgeTutari: ondalikMetinSemasi, paraBirimi: z.string(), siparisParaBirimi: z.string().nullable(), surum: z.number().int().min(0),
+  // 4217 D4: belgenin siparişi açık bir gruptaysa grup (no, sipariş sayısı); değilse null.
+  grup: z.object({ no: z.string(), siparisSayisi: z.number().int().min(1) }).nullable(),
   satirlar: z.array(z.object({
     siparisSatiriId: z.number().int(), kalemAdi: z.string(), miktar: ondalikMetinSemasi, birim: z.string(), siparisTutari: ondalikMetinSemasi,
     yol: z.enum(SATIR_YOLLARI), tutar: ondalikMetinSemasi.nullable(), baskaBelgelerden: ondalikMetinSemasi.nullable(),
+    // 4217 D4: belgenin siparişi bir gruptaysa satırın siparişi (grup faturası bütün üyeleri gösterir); grupta değilse null.
+    siparisNo: z.string().nullable(),
   })),
   bayat: z.array(z.object({ siparisSatiriId: z.number().int(), tutar: ondalikMetinSemasi })),
   eslenmemisKalan: ondalikMetinSemasi, oran: z.number().min(0).max(1).nullable(), esleme: z.enum(ESLEME_DURUMLARI),

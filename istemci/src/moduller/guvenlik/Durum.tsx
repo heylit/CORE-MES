@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { Alarm, AlarmListeCevabi, AyarDenetimiCevabi, KorumaCevabi, OzetCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
-import { DurumKutusu, Simge } from '../../ortak/arayuz/index.ts';
+import { AcilirBolum, DurumKutusu, Simge } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -213,10 +213,9 @@ export function GuvenlikDurum() {
           ))}
         </nav>
         {ayrinti !== null && (
-          <details className="tc-guvenlik-katli">
-            <summary>Teknik ayrıntılar</summary>
+          <AcilirBolum baslik="Teknik ayrıntılar">
             <TeknikAyrintilar ayrinti={ayrinti} saglikli={saglik.saglikli === true} />
-          </details>
+          </AcilirBolum>
         )}
       </Bolum>
 
