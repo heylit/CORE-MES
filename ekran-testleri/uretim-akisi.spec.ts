@@ -114,3 +114,63 @@ test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kal
   await expect(tablo.getByText('Biten 12 · Hurda 3')).toHaveCount(0);
   await sayfaTasmaz(page);
 });
+
+// 4248 E1: "Üretim ekle" tabloya düzenlenir taslak satırı koyar; hücreler Tab ile gezilir, tek Kaydet sunucuya satır başına bir komut
+// gönderir. Reddedilen taslak sunucunun iletisiyle tabloda kalır. Telefonda taslak varken yalnız taslak kartı görünür (giriş kipi).
+const SECENEKLER = {
+  emirler: [{ id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama' }] }],
+  operatorler: [{ id: 2, ad: 'ORN Operatör' }],
+  hurdaNedenleri: [{ id: 5, ad: 'ORN Çapak' }],
+};
+
+test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler, Kaydet komutu; ret satırda kalır', async ({ page, ac }) => {
+  await page.clock.setSystemTime(new Date('2026-12-06T15:00:00+03:00'));
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  const govdeler: unknown[] = [];
+  let ret = false;
+  await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => {
+    govdeler.push(r.request().postDataJSON());
+    return ret
+      ? r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN bu adım terminalde açık' } })
+      : r.fulfill({ json: { hareketId: 1, uyari: null } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const telefon = page.viewportSize()!.width < 768;
+
+  const doldur = async () => {
+    await page.getByRole('button', { name: 'Üretim ekle' }).click();
+    // Yeni satırın ilk hücresi açılıp odak alınca yazılır.
+    await expect(page.locator('.tc-tablo input:focus')).toHaveCount(1);
+    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Tab'], ['2', 'Tab'], ['ORN Çapak', 'Enter']] as const) {
+      await page.keyboard.type(deger);
+      await page.keyboard.press(tus);
+    }
+  };
+  await doldur();
+  await expect(tablo.getByText('Taslak', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 taslak', { exact: true })).toBeVisible();
+  // Giriş kipi: telefonda yalnız taslak kartı; geniş ekranda kayıtlar taslağın altında kalır.
+  await expect(tablo.getByText('ORN bu emir SmartES üretimidir')).toHaveCount(telefon ? 0 : 1);
+  await sayfaTasmaz(page);
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-ekle.png'), fullPage: true });
+
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 üretim girişi yazıldı.')).toBeVisible();
+  const beklenen = await page.evaluate(() => [new Date(2026, 11, 5, 8, 0).toISOString(), new Date(2026, 11, 5, 10, 30).toISOString()]);
+  expect(govdeler).toEqual([{
+    isEmriId: 31, baslangic: beklenen[0], bitis: beklenen[1], saglam: 40, hurda: 2, hurdaNedeniId: 5, operatorId: 2, makineId: null, not: null,
+  }]);
+  await expect(tablo.getByText('Taslak', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Üretim ekle' })).toBeVisible();
+
+  ret = true;
+  await doldur();
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(tablo.getByText('Yazılmadı', { exact: true })).toBeVisible();
+  await expect(tablo.getByText('ORN bu adım terminalde açık')).toBeVisible();
+  await sayfaTasmaz(page);
+  await page.getByRole('button', { name: 'Vazgeç' }).click();
+  await expect(tablo.getByText('Yazılmadı', { exact: true })).toHaveCount(0);
+});

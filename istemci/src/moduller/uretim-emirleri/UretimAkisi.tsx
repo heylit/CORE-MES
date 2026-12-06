@@ -1,25 +1,36 @@
-import { useState, type ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import type { ElleHareketCevabi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import type { UretimAkisiCevabi, UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
   SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI,
   type UretimAkisiAraligi, type UretimAkisiAsamasi, type UretimAkisiKaynagi, type UretimAkisiSahibi, type UretimAkisiSonucu,
 } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
-import { DurumKutusu, Dugme, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, Yenile, type RozetTonu, type Sutun, type TabloGrubu } from '../../ortak/arayuz/index.ts';
+import {
+  DurumKutusu, Dugme, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useBildirim, useHucreDuzeni, useTelefon,
+  type DuzenSutunu, type RozetTonu, type Sutun, type TabloGrubu,
+} from '../../ortak/arayuz/index.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
+import { BOS_TASLAK, adimBasligi, taslakGovdesi, taslakHatalari, type GirisAlani, type GirisTaslagi } from './uretim-akisi-giris.ts';
 import './uretim-akisi.css';
 
 // 4218 dilim 1 (karar madde 1 A): üretimin bütün girişleri ve reddedilen komutları tek listede. Liste sunucuda süzülür ve
 // sayfalanır; satıra basınca sağda ayrıntı açılır. Düzeltme bugünkü pencerelerden yapılır, burada yalnız okunur.
 // 4248 E2: aynı tablonun iki görünümü, "Saat sırası" ve "Emre göre" (emir > operasyon > kayıt, toplamlı); seçim tarayıcıda kalır.
+// 4248 E1: "Üretim ekle" tabloya düzenlenir taslak satırı koyar (ortak hücre düzeni, tek Kaydet); kayıt terminal komutlarından geçer.
+// Telefonda taslak varken giriş kipi: yalnız taslak kartları, alanları kartta açık.
 
 const YOK = '—';
 const IZGARA = 'uretim-akisi';
+
+interface Taslak { anahtar: string; d: GirisTaslagi; sunucu: string | null }
+const TASLAK_ONEKI = 'taslak-';
 
 const SONUC: Readonly<Record<UretimAkisiSonucu, { ad: string; ton: RozetTonu }>> = {
   yazildi: { ad: 'Yazıldı', ton: 'tamam' },
@@ -111,6 +122,14 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const [sayfa, setSayfa] = useState(1);
   const [secili, setSecili] = useState<UretimAkisiSatiri | null>(null);
   const [emreGore, setEmreGore] = useCihazTercihi('uretim-akisi-emre-gore');
+  const girebilir = useYetki().var('uretim-emirleri.uretim-ekle');
+  const telefon = useTelefon();
+  const bildirim = useBildirim();
+  const istemci = useQueryClient();
+  const [taslaklar, setTaslaklar] = useState<readonly Taslak[]>([]);
+  const [sayac, setSayac] = useState(1);
+  const [acilacak, setAcilacak] = useState<{ anahtar: string; sutun: GirisAlani } | null>(null);
+  const [kaydediliyor, setKaydediliyor] = useState(false);
   const q = new URLSearchParams({ sayfa: String(sayfa), aralik, sorunlu: yalnizSorunlu ? '1' : '0' });
   if (asama !== '') q.set('asama', asama);
   if (kaynak !== '') q.set('kaynak', kaynak);
@@ -124,6 +143,104 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const veri = sorgu.data;
   const toplam = veri === undefined ? 0 : URETIM_AKISI_ASAMALARI.reduce((t, a) => t + veri.asamalar[a].toplam, 0);
   const sorunluToplam = veri === undefined ? 0 : URETIM_AKISI_ASAMALARI.reduce((t, a) => t + veri.asamalar[a].sorunlu, 0);
+
+  // Seçenekler yalnız taslak varken okunur (giriş yetkisiyle tek okuma).
+  const secenek = useQuery({
+    queryKey: [...anahtarlar.hepsi, 'uretim-akisi', 'elle-hareket-secenekleri'] as const,
+    queryFn: () => api.get<ElleHareketSecenekleri>('/adimli-emirler/elle-hareket/secenekler'),
+    enabled: girebilir && taslaklar.length > 0,
+  });
+  const sec = secenek.data;
+  const emirBul = (id: string) => sec?.emirler.find((e) => String(e.id) === id);
+  const adimSecenekleri = (emirId: string) => (emirBul(emirId)?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: adimBasligi(a) }));
+  const duzenSutunlari: readonly DuzenSutunu[] = [
+    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
+    // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
+    { anahtar: 'adim', baslik: 'Adım', tur: 'secim', secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
+    { anahtar: 'ureten', baslik: 'Üreten', tur: 'secim', secenekler: (sec?.operatorler ?? []).map((k) => ({ deger: String(k.id), baslik: k.ad })) },
+    { anahtar: 'baslangic', baslik: 'Başlangıç' },
+    { anahtar: 'bitis', baslik: 'Bitiş' },
+    { anahtar: 'saglam', baslik: 'Sağlam', tur: 'sayi' },
+    { anahtar: 'hurda', baslik: 'Hurda', tur: 'sayi' },
+    { anahtar: 'neden', baslik: 'Hurda nedeni', tur: 'secim', secenekler: (sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad })) },
+  ];
+  const taslakBul = (id: string) => taslaklar.find((t) => t.anahtar === id);
+  // Taslak, tablonun kendi satır tipinde çizilir; düzenlenir hücreler taslaktan okunur.
+  const taslakSatiri = (t: Taslak): UretimAkisiSatiri => {
+    const e = emirBul(t.d.emir);
+    const a = e?.adimlar.find((x) => String(x.id) === t.d.adim) ?? null;
+    return {
+      id: t.anahtar, zaman: new Date().toISOString(), asama: 'uretim', islem: 'Üretim girişi', sonuc: 'bekliyor', kaynak: 'elle', sahip: null,
+      emir: e === undefined ? null : { id: e.id, no: e.no }, parca: null, adim: a, makine: null, istasyon: null, ureten: null,
+      baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, neden: null,
+    };
+  };
+  const taslakSatirlari = taslaklar.map(taslakSatiri);
+  const simdi = new Date();
+  const hatalar = (t: Taslak) => taslakHatalari(t.d, simdi);
+  const duzen = useHucreDuzeni<UretimAkisiSatiri>({
+    satirlar: taslakSatirlari, sutunlar: duzenSutunlari, satirAnahtari: (r) => r.id, yazabilir: !kaydediliyor,
+    etiket: () => 'Yeni üretim',
+    oku: (r, a) => taslakBul(r.id)?.d[a as GirisAlani] ?? '',
+    yaz: (k, a, v) => {
+      setTaslaklar((l) => l.map((t) => {
+        if (t.anahtar !== k) return t;
+        const d = { ...t.d, [a]: v };
+        if (a === 'emir') d.adim = '';
+        // Aynı başlıklı adım başka emirde de varsa seçim satırın emrine çevrilir.
+        if (a === 'adim' && v !== '' && !adimSecenekleri(d.emir).some((x) => x.deger === v)) {
+          const baslik = duzenSutunlari[1]?.secenekler?.find((x) => x.deger === v)?.baslik ?? v;
+          d.adim = adimSecenekleri(d.emir).find((x) => x.baslik === baslik)?.deger ?? '';
+        }
+        if (a === 'hurda' && Number(v === '' ? '0' : v) === 0) d.neden = '';
+        return { ...t, d, sunucu: null };
+      }));
+    },
+  });
+  useEffect(() => {
+    if (acilacak === null) return;
+    duzen.ac(acilacak.anahtar, acilacak.sutun);
+    setAcilacak(null);
+  });
+  const ekle = (on: Partial<GirisTaslagi> = {}) => {
+    const anahtar = `${TASLAK_ONEKI}${String(sayac)}`;
+    setSayac((n) => n + 1);
+    setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, ...on }, sunucu: null }, ...l]);
+    setAcilacak({ anahtar, sutun: on.emir === undefined ? 'emir' : on.adim === undefined ? 'adim' : 'ureten' });
+  };
+  const vazgec = () => { duzen.kapat(); setTaslaklar([]); };
+  const hataSayisi = taslaklar.reduce((n, t) => n + Object.keys(hatalar(t)).length, 0);
+  // Taslaklar sırayla gönderilir; reddedilen taslak sunucunun iletisiyle kalır, yazılanlar listeden çıkar.
+  const kaydet = async () => {
+    if (hataSayisi > 0) { bildirim.bildir('hata', `${String(hataSayisi)} hücre eksik; işaretli hücreleri doldurun.`); return; }
+    duzen.kapat();
+    setKaydediliyor(true);
+    let yazilan = 0;
+    try {
+      for (const t of taslaklar) {
+        const g = taslakGovdesi(t.d, new Date());
+        if (g === null) continue;
+        try {
+          const c = await api.post<ElleHareketCevabi>(`/adimli-emirler/${String(g.emirId)}/elle-hareket`, g.govde);
+          yazilan += 1;
+          setTaslaklar((l) => l.filter((x) => x.anahtar !== t.anahtar));
+          if (c.uyari !== null) bildirim.bildir('bilgi', c.uyari);
+        } catch (h) {
+          const ileti = hataIletisi(h, 'Üretim girişi yazılamadı.');
+          setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti } : x)));
+          bildirim.bildir('hata', ileti);
+          break;
+        }
+      }
+    } finally {
+      setKaydediliyor(false);
+      if (yazilan > 0) {
+        bildirim.bildir('tamam', `${String(yazilan)} üretim girişi yazıldı.`);
+        await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
+      }
+    }
+  };
+  const girisKipi = telefon && taslaklar.length > 0;
 
   // Aşama çipleri: satırı olan aşamalar ve seçili aşama; sorunlu sayısı varsa çip onu gösterir.
   const cipler = veri && (
@@ -142,9 +259,19 @@ export function UretimAkisi({ ara }: { ara: string }) {
     </div>
   );
   const satirlar = veri === undefined ? [] : emreGore ? emreGoreSirala(veri.satirlar) : veri.satirlar;
+  const kayitlar = satirlar;
+  const gosterilen = girisKipi ? taslakSatirlari : [...taslakSatirlari, ...kayitlar];
   // Toplamlar listelenen satırlardandır (süzgeç ve sayfa); başlıktaki kayıt sayısı ortak sayının yerine kendi rozetindedir.
-  const grup: TabloGrubu<UretimAkisiSatiri> | undefined = !emreGore ? undefined : {
-    yol: grupYolu,
+  const grup: TabloGrubu<UretimAkisiSatiri> | undefined = !emreGore || girisKipi ? undefined : {
+    yol: (s) => (s.id.startsWith(TASLAK_ONEKI) ? [] : grupYolu(s)),
+    // Operasyon başlığındaki "+" o emrin taslağını açar; adım hâlâ girilebilirse o da seçili gelir.
+    on: (yol, l) => {
+      const ilk = l[0];
+      if (!girebilir || yol.length !== 2 || ilk?.emir == null) return null;
+      const emir = String(ilk.emir.id);
+      const adim = ilk.adim === null ? undefined : String(ilk.adim.id);
+      return <Dugme simge="plus" aria-label={`${yol[0]} ${yol[1]} üretim ekle`} onClick={(o) => { o.stopPropagation(); ekle({ emir, adim }); }} />;
+    },
     baslik: (yol) => {
       const t = grupToplami(satirlar, yol);
       const kayit = <Rozet ton="pasif">{t.kayit} kayıt</Rozet>;
@@ -163,6 +290,37 @@ export function UretimAkisi({ ara }: { ara: string }) {
       return <span className="tc-ua-grup">{yol[1]}<span className="tc-ua-grup-toplam">Sağlam {t.saglam} · Hurda {t.hurda}</span>{kayit}</span>;
     },
   };
+  const durdur = (o: { stopPropagation: () => void }) => { o.stopPropagation(); };
+  const taslakVar = taslaklar.length > 0;
+  const sutunlar: readonly Sutun<UretimAkisiSatiri>[] = !taslakVar ? SUTUNLAR : SUTUNLAR.map((x): Sutun<UretimAkisiSatiri> => {
+    if (x.anahtar === 'zaman') return { ...x, hucre: (r) => (taslakBul(r.id) ? <Rozet ton="bilgi">Yeni</Rozet> : x.hucre(r)) };
+    if (x.anahtar === 'durum') {
+      return { ...x, hucre: (r) => {
+        const t = taslakBul(r.id);
+        if (t === undefined) return x.hucre(r);
+        if (t.sunucu === null) return <Rozet ton="pasif">Taslak</Rozet>;
+        return <span className="tc-ua-taslak-ret"><Rozet ton="hata">Yazılmadı</Rozet><small>{t.sunucu}</small></span>;
+      } };
+    }
+    const d = duzenSutunlari.find((y) => y.anahtar === x.anahtar);
+    if (d === undefined) return x;
+    return { ...x, bossaGizle: false, kartta: girisKipi ? true : x.kartta, hucre: (r) => {
+      const t = taslakBul(r.id);
+      if (t === undefined) return x.hucre(r);
+      const satirSutunu = d.anahtar === 'adim' ? { ...d, secenekler: adimSecenekleri(t.d.emir) } : d;
+      return <span className="tc-ua-hucre" onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}</span>;
+    } };
+  });
+  const girisDugmeleri = !girebilir ? null : !taslakVar
+    ? <Dugme tur="birincil" simge="plus" onClick={() => { ekle(); }}>Üretim ekle</Dugme>
+    : (
+      <div className="tc-ua-taslak">
+        <small role="status">{taslaklar.length} taslak{hataSayisi > 0 ? ` · ${String(hataSayisi)} eksik` : ''}</small>
+        <Dugme simge="plus" aria-label="Bir satır daha" disabled={kaydediliyor} onClick={() => { ekle(); }} />
+        <Dugme simge="x" disabled={kaydediliyor} onClick={vazgec}>Vazgeç</Dugme>
+        <Dugme tur="birincil" simge="check" disabled={kaydediliyor} onClick={() => { void kaydet(); }}>Kaydet ({taslaklar.length})</Dugme>
+      </div>
+    );
   const gorunumler = (
     <div className="tc-tablo-cipler tc-ua-gorunum" role="group" aria-label="Görünüm">
       <Dugme aria-pressed={!emreGore} simge="clock" onClick={() => { setEmreGore(false); }}>Saat sırası</Dugme>
@@ -190,11 +348,11 @@ export function UretimAkisi({ ara }: { ara: string }) {
           {veri.kesildi && <p className="tc-ua-not" role="status">Bu aralıkta çok kayıt var; en yeni kayıtlar listeleniyor. Aralığı daraltın.</p>}
           {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
           <div className="tc-ua-liste">
-            <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.id} grup={grup}
-              serit={(s) => (sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
-              izgara={{ anahtar: IZGARA }} arac={{ sol: cipler, gorunum: { anahtar: IZGARA }, csv: { ad: 'uretim-akisi' } }}
-              satirSec={setSecili} bosMesaj={yalnizSorunlu ? 'Bu aralıkta sorunlu kayıt yok' : 'Bu aralıkta kayıt yok'} mesgul={sorgu.isPlaceholderData}
-              sayfalama={{ sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam ?? 0, degistir: setSayfa, etiket: 'Üretim akışı sayfaları' }} />
+            <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={sutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
+              serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
+              izgara={{ anahtar: IZGARA }} arac={{ sol: girisKipi ? null : cipler, sag: girisDugmeleri, gorunum: { anahtar: IZGARA }, csv: { ad: 'uretim-akisi', satirlar: kayitlar } }}
+              satirSec={(s) => { if (taslakBul(s.id) === undefined) setSecili(s); }} bosMesaj={yalnizSorunlu ? 'Bu aralıkta sorunlu kayıt yok' : 'Bu aralıkta kayıt yok'} mesgul={sorgu.isPlaceholderData}
+              sayfalama={girisKipi ? undefined : { sayfa: veri.sayfa, sayfaBoyu: veri.sayfaBoyu, toplam: veri.toplam ?? 0, degistir: setSayfa, etiket: 'Üretim akışı sayfaları' }} />
           </div>
         </>
       )}

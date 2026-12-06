@@ -20,8 +20,8 @@ import { aramaUclari } from './arama/uclar.ts';
 import { kartsizIzinAcikCevabi, kartsizIzinAcikSorgusu, kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { kartsizIzinAcik, kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
 import { gecmisGeriAl, gecmisGir } from './gecmis-giris.ts';
-import { elleHareketGir } from './elle-hareket.ts';
-import { elleHareketCevabi, elleHareketGovdesi } from '#paylasilan/sozlesme/elle-hareket.ts';
+import { elleHareketGir, elleHareketSecenekleri } from './elle-hareket.ts';
+import { elleHareketCevabi, elleHareketGovdesi, elleHareketSecenekleriCevabi } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { parcaRevizyonlari, parcaRevizyonuSec } from './parca-revizyonu.ts';
 import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { gecmisGeriAlGovdesi, gecmisGirisCevabi, gecmisGirisGovdesi, muayeneBelgeBaglaGovdesi, muayeneBelgeParametresi, muayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -923,6 +923,13 @@ const adimliUclar = [
     },
   }),
   // 4248 E1 (madde 3-4 a): Üretim akışında saatle üretim girişi; terminal komutlarından geçer, adım-yaz rollerinde.
+  uc({
+    yontem: 'GET',
+    yol: '/adimli-emirler/elle-hareket/secenekler',
+    yetki: 'uretim-emirleri.uretim-ekle',
+    cevap: elleHareketSecenekleriCevabi,
+    isle: ({ db }) => elleHareketSecenekleri(db),
+  }),
   uc({
     yontem: 'POST',
     yol: '/adimli-emirler/:id/elle-hareket',
