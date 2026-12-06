@@ -6,14 +6,17 @@ import {
   SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI,
   type UretimAkisiAraligi, type UretimAkisiAsamasi, type UretimAkisiKaynagi, type UretimAkisiSahibi, type UretimAkisiSonucu,
 } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
-import { DurumKutusu, Dugme, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, Yenile, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, Yenile, type RozetTonu, type Sutun, type TabloGrubu } from '../../ortak/arayuz/index.ts';
+import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
+import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 import './uretim-akisi.css';
 
 // 4218 dilim 1 (karar madde 1 A): üretimin bütün girişleri ve reddedilen komutları tek listede. Liste sunucuda süzülür ve
 // sayfalanır; satıra basınca sağda ayrıntı açılır. Düzeltme bugünkü pencerelerden yapılır, burada yalnız okunur.
+// 4248 E2: aynı tablonun iki görünümü, "Saat sırası" ve "Emre göre" (emir > operasyon > kayıt, toplamlı); seçim tarayıcıda kalır.
 
 const YOK = '—';
 const IZGARA = 'uretim-akisi';
@@ -107,6 +110,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const [yalnizSorunlu, setYalnizSorunlu] = useState(false);
   const [sayfa, setSayfa] = useState(1);
   const [secili, setSecili] = useState<UretimAkisiSatiri | null>(null);
+  const [emreGore, setEmreGore] = useCihazTercihi('uretim-akisi-emre-gore');
   const q = new URLSearchParams({ sayfa: String(sayfa), aralik, sorunlu: yalnizSorunlu ? '1' : '0' });
   if (asama !== '') q.set('asama', asama);
   if (kaynak !== '') q.set('kaynak', kaynak);
@@ -137,12 +141,36 @@ export function UretimAkisi({ ara }: { ara: string }) {
       })}
     </div>
   );
+  const satirlar = veri === undefined ? [] : emreGore ? emreGoreSirala(veri.satirlar) : veri.satirlar;
+  const grup: TabloGrubu<UretimAkisiSatiri> | undefined = !emreGore ? undefined : {
+    yol: grupYolu,
+    baslik: (yol) => {
+      const t = grupToplami(satirlar, yol);
+      if (yol.length === 1) {
+        const parca = satirlar.find((s) => s.emir?.no === yol[0] && s.parca !== null)?.parca;
+        return (
+          <span className="tc-ua-grup">
+            <strong>{yol[0]}</strong>{parca ? <span>{parca.ad}</span> : null}
+            <span className="tc-ua-grup-toplam">Biten {t.biten ?? YOK} · Hurda {t.hurda}</span>
+          </span>
+        );
+      }
+      return <span className="tc-ua-grup">{yol[1]}<span className="tc-ua-grup-toplam">Sağlam {t.saglam} · Hurda {t.hurda}</span></span>;
+    },
+  };
+  const gorunumler = (
+    <div className="tc-tablo-cipler tc-ua-gorunum" role="group" aria-label="Görünüm">
+      <Dugme aria-pressed={!emreGore} simge="clock" onClick={() => { setEmreGore(false); }}>Saat sırası</Dugme>
+      <Dugme aria-pressed={emreGore} simge="layers" onClick={() => { setEmreGore(true); }}>Emre göre</Dugme>
+    </div>
+  );
   const suzgecler = (
     <div className="tc-ua-suzgec">
       <Secim etiket="Zaman" value={aralik} secenekler={ARALIKLAR} onChange={(o) => { ilkSayfa(setAralik)(o.target.value as UretimAkisiAraligi); }} />
       <Secim etiket="Kaynak" value={kaynak} bosSecenek="Tümü" secenekler={(Object.keys(KAYNAK) as UretimAkisiKaynagi[]).map((k) => ({ deger: k, baslik: KAYNAK[k].ad }))}
         onChange={(o) => { ilkSayfa(setKaynak)(o.target.value as UretimAkisiKaynagi | ''); }} />
       <IsaretKutusu etiket={`Yalnız sorunlu${veri ? ` (${sorunluToplam})` : ''}`} checked={yalnizSorunlu} onChange={(o) => { ilkSayfa(setYalnizSorunlu)(o.target.checked); }} />
+      {gorunumler}
     </div>
   );
 
@@ -156,7 +184,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
         <>
           {veri.kesildi && <p className="tc-ua-not" role="status">Bu aralıkta çok kayıt var; en yeni kayıtlar listeleniyor. Aralığı daraltın.</p>}
           <div className="tc-ua-liste">
-            <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={SUTUNLAR} satirlar={veri.satirlar} satirAnahtari={(s) => s.id}
+            <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.id} grup={grup}
               serit={(s) => (sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
               izgara={{ anahtar: IZGARA }} arac={{ sol: cipler, gorunum: { anahtar: IZGARA }, csv: { ad: 'uretim-akisi' } }}
               satirSec={setSecili} bosMesaj={yalnizSorunlu ? 'Bu aralıkta sorunlu kayıt yok' : 'Bu aralıkta kayıt yok'} mesgul={sorgu.isPlaceholderData}
