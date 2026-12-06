@@ -15,7 +15,6 @@
 
 .tc-guvenlik-suzgec { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
 .tc-guvenlik-cipler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
-.tc-guvenlik-cip[aria-pressed='true'] { border-color: var(--ink); }
 .tc-guvenlik-kaynak { overflow-wrap: anywhere; }
 
 /* Alarm ayrıntısı: dar ekranda tek sütun, genişte etiket ve değer yan yana. */
@@ -110,11 +109,10 @@
   border: 1px solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--ink); font: inherit; text-align: start; cursor: pointer;
 }
 .tc-guvenlik-baglar button:hover { background: var(--panel2); }
-.tc-guvenlik-baglar button:focus-visible, .tc-guvenlik-bag:focus-visible, .tc-guvenlik-katli > summary:focus-visible { outline: 2px solid var(--grafik); outline-offset: 2px; }
+.tc-guvenlik-baglar button:focus-visible, .tc-guvenlik-bag:focus-visible { outline: 2px solid var(--grafik); outline-offset: 2px; }
 .tc-guvenlik-baglar button > span { display: flex; flex-direction: column; flex: 1; min-inline-size: 0; }
 .tc-guvenlik-baglar .tc-simge { flex: none; color: var(--muted); }
 .tc-guvenlik-bag { border: 0; padding: 0; background: none; color: var(--ink); font: inherit; text-decoration: underline; cursor: pointer; }
-.tc-guvenlik-katli > summary { cursor: pointer; min-block-size: var(--b-6); display: flex; align-items: center; font-weight: 700; color: var(--muted); }
 
 /* Bağlantı izleme (3313): üstte üç kart, altında liste; dar ekranda kartlar alt alta. */
 .tc-izleme-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }

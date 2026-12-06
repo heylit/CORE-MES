@@ -1,0 +1,15 @@
+/* Şerit sayfanın üstündedir, asıl içerik ilk ekranda kalmalı: kartlar ana sayfa kartından kısadır (simge küçük, sayı orta boy).
+   Eşikler pencere genişliğidir: 1024 altında simge kalkar ve dört kart tek satıra sığar; 479 altında ikişer. */
+.tc-ozet-seridi { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 4)), 1fr)); gap: var(--b-3); min-width: 0; }
+.tc-ozet-seridi .tc-sayi-karti { align-items: flex-start; gap: var(--b-3); min-height: 0; padding: var(--b-3) var(--b-4); }
+.tc-ozet-seridi .tc-sayi-simge { width: var(--b-6); height: var(--b-6); }
+.tc-ozet-seridi .tc-sayi-govde { flex-basis: calc(var(--b-6) * 3); min-width: min(100%, calc(var(--b-6) * 3)); }
+.tc-ozet-seridi .tc-sayi-deger[data-sayisal] { font-size: calc(var(--sayi-dev) * 0.6); }
+/* Sayı rengi yalnız uyarı ve tehlikede: düz sayı seçili kartın renginden ayrı okunsun. */
+.tc-ozet-seridi .tc-sayi-karti[data-ton="bilgi"] .tc-sayi-deger { color: var(--ink); }
+@media (max-width: 1023px) { .tc-ozet-seridi .tc-sayi-simge { display: none; } }
+@media (max-width: 479px) {
+  .tc-ozet-seridi { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
+  .tc-ozet-seridi .tc-sayi-karti { align-items: flex-start; align-content: flex-start; min-height: var(--dokunma); }
+  .tc-ozet-seridi .tc-sayi-deger[data-sayisal] { font-size: calc(var(--sayi-dev) * 0.8); }
+}

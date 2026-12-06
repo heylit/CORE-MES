@@ -1,12 +1,19 @@
+import { useState } from 'react';
+import type { KmKontrolAsamasi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { PpapIcerik } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { DurumKutusu, Rozet, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, IsaretKutusu, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { hataIletisi } from '../../../../ortak/veri/api.ts';
+import { ONCELIK_ADI, asamaAdi } from '../../studyo/kontrol-plani.ts';
 import { SinifRozeti } from '../../studyo/SinifRozeti.tsx';
+import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from '../../studyo/yeterlilik.ts';
 import { YOK, iki, trd } from '../bicim.ts';
-import { grrDegeri, MSA_DURUMU, NUMUNE_KARARI, sinirMetni } from './ppap-kurallari.ts';
-import { usePpapOgeIcerigi } from './veri.ts';
+import { grrDegeri, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
+import { usePpapOgeIcerigi, usePpapSecimi } from './veri.ts';
 
-// 4206 D1a: PPAP öğesinin ayrıntısında o adımın gerçek verisi (1 balon listesi, 8 MSA, 14 numuneler). Öteki öğeler sonraki dilimlerde.
-export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 8, 14]);
+// 4206 D1a, D1b: PPAP öğesinin ayrıntısında o adımın gerçek verisi: 1 balon listesi, 7 kontrol planı yayınları (pakete girecek yayın seçilir),
+// 8 MSA, 9 boyutsal sonuçlar (pakete girecek numuneler seçilir), 11 ilk proses çalışmaları (Cpk), 14 numuneler. D2a: 5 proses akışı,
+// 6 PFMEA, 16 ölçü aletleri ve bağlama (Proses'ten bağlı çözücülerle okunur; bağlı değilse söylenir).
+export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 5, 6, 7, 8, 9, 11, 14, 16]);
 
 type Balon = Extract<PpapIcerik, { tur: 'resim' }>['balonlar'][number];
 type Msa = Extract<PpapIcerik, { tur: 'msa' }>['calismalar'][number];
@@ -52,7 +59,200 @@ const NUMUNE_SUTUNLARI: Sutun<Numune>[] = [
   { anahtar: 'tarih', baslik: 'İstendi', kirilmaz: true, hucre: (n) => trd(n.istendi) },
 ];
 
-export function OgeIcerigi({ dosyaId, oge }: { dosyaId: number; oge: number }) {
+type Adim = Extract<PpapIcerik, { tur: 'akis' }>['adimlar'][number];
+type Zincir = NonNullable<Extract<PpapIcerik, { tur: 'pfmea' }>['pfmea']>['zincirler'][number];
+type Alet = Extract<PpapIcerik, { tur: 'aparat' }>['aletler'][number];
+const sayi = (n: number | null): string => (n === null ? YOK : String(n));
+const AKIS_SUTUNLARI: Sutun<Adim>[] = [
+  { anahtar: 'op', baslik: 'Op', kirilmaz: true, mono: true, hucre: (a) => String(a.opNo) },
+  { anahtar: 'ad', baslik: 'Operasyon', hucre: (a) => a.ad, kartta: true },
+  {
+    anahtar: 'yer', baslik: 'Yer', kirilmaz: true, kartta: true, csv: (a) => (a.fason ? 'Fason' : (a.tezgah ?? '')),
+    hucre: (a) => (a.fason ? <Rozet ton="bilgi" gorunum="cizgi">Fason</Rozet> : (a.tezgah ?? YOK)),
+  },
+  { anahtar: 'olusan', baslik: 'Oluşturduğu karakteristik', hizala: 'sag', kirilmaz: true, hucre: (a) => sayi(a.olusan) },
+  { anahtar: 'kontrol', baslik: 'Kontrol ettiği', hizala: 'sag', kirilmaz: true, hucre: (a) => sayi(a.kontrolEdilen) },
+];
+const AP_TONU: Record<NonNullable<Zincir['oncelik']>, RozetTonu> = { yuksek: 'hata', orta: 'uyari', dusuk: 'tamam' };
+const PFMEA_SUTUNLARI: Sutun<Zincir>[] = [
+  { anahtar: 'no', baslik: 'Zincir', kirilmaz: true, mono: true, hucre: (z) => `Z${String(z.zincirNo)}` },
+  { anahtar: 'op', baslik: 'Op', kirilmaz: true, hucre: (z) => sayi(z.opNo) },
+  { anahtar: 'balon', baslik: 'Balon', kirilmaz: true, hucre: (z) => sayi(z.balonNo) },
+  { anahtar: 'hata', baslik: 'Hata türü', hucre: (z) => z.hataTuru, kartta: true },
+  { anahtar: 'siddet', baslik: 'S', hizala: 'sag', kirilmaz: true, hucre: (z) => sayi(z.siddet), kartta: true },
+  { anahtar: 'neden', baslik: 'Neden', hucre: (z) => z.neden ?? YOK },
+  { anahtar: 'onleme', baslik: 'Önleme', hucre: (z) => z.onleme ?? YOK },
+  { anahtar: 'tespit', baslik: 'Tespit', hucre: (z) => z.tespit ?? YOK },
+  {
+    anahtar: 'ap', baslik: 'AP', kirilmaz: true, kartta: true, csv: (z) => (z.oncelik === null ? '' : ONCELIK_ADI[z.oncelik]),
+    hucre: (z) => (z.oncelik === null ? YOK : <Rozet ton={AP_TONU[z.oncelik]}>{ONCELIK_ADI[z.oncelik]}</Rozet>),
+  },
+];
+const ALET_SUTUNLARI: Sutun<Alet>[] = [
+  { anahtar: 'alet', baslik: 'Ölçü aleti', hucre: (a) => a.alet },
+  { anahtar: 'sayi', baslik: 'Balon sayısı', hizala: 'sag', kirilmaz: true, hucre: (a) => String(a.balonlar.length), kartta: true },
+  { anahtar: 'balonlar', baslik: 'Balonlar', hucre: (a) => a.balonlar.join(', '), kartta: true },
+];
+
+function AkisIcerigi({ i }: { i: IcerikOf<'akis'> }) {
+  if (!i.bagli) return <p className="km-ppap-not">Proses bağlı değil; rota okunamıyor.</p>;
+  if (i.rotaRevizyonu === null) return <p className="km-ppap-not">Yürürlükte rota yok.</p>;
+  return (
+    <>
+      <p className="km-ppap-not">Rota Rev {i.rotaRevizyonu} · {String(i.adimlar.length)} operasyon</p>
+      <Tablo<Adim> etiket="Proses akışı" sutunlar={AKIS_SUTUNLARI} satirlar={i.adimlar} satirAnahtari={(a) => a.opNo} bosMesaj="Rotada operasyon yok." />
+    </>
+  );
+}
+
+function PfmeaIcerigi({ i }: { i: IcerikOf<'pfmea'> }) {
+  if (!i.bagli) return <p className="km-ppap-not">PFMEA bağlı değil; zincirler okunamıyor.</p>;
+  if (i.pfmea === null) return <p className="km-ppap-not">Bu parçanın PFMEA'sı yok.</p>;
+  return (
+    <>
+      <p className="km-ppap-not">
+        {i.pfmea.yayinliRevizyon === null ? <Rozet ton="uyari" gorunum="cizgi">Taslak</Rozet> : `Yayında Rev ${String(i.pfmea.yayinliRevizyon)}`} · {String(i.pfmea.zincirler.length)} zincir
+      </p>
+      <Tablo<Zincir> etiket="PFMEA zincirleri" sutunlar={PFMEA_SUTUNLARI} satirlar={i.pfmea.zincirler} satirAnahtari={(z) => z.zincirNo} bosMesaj="PFMEA'da zincir yok." />
+    </>
+  );
+}
+
+// Bağlama halkasının özeti yoksa ham durum kodu değil okunur etiket yazılır.
+const BAGLAMA_DURUMU: Readonly<Record<string, string>> = {
+  tamam: 'Aparat tanımlı', eksik: 'Aparatı eksik program var', yok: 'NC programı yok', 'kaynak-yok': 'Proseste kayıt yok', bilinmiyor: 'Bilinmiyor (okunamadı)',
+};
+const baglamaMetni = (b: { durum: string; ozet: string | null }): string => b.ozet ?? BAGLAMA_DURUMU[b.durum] ?? 'Bilinmiyor';
+
+function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
+  if (i.balonSayisi === 0) return <p className="km-ppap-not">Bu resimde balon yok.</p>;
+  return (
+    <>
+      <h4 className="km-ppap-alt-baslik">Ölçü aletleri (balonlardan)</h4>
+      <Tablo<Alet> etiket="Ölçü aletleri" sutunlar={ALET_SUTUNLARI} satirlar={i.aletler} satirAnahtari={(a) => a.alet} bosMesaj="Hiçbir balona ölçü aleti yazılmamış." />
+      {i.aletsiz.length > 0 && <p className="km-ppap-not">Aleti yazılmamış: {String(i.aletsiz.length)} balon (no {i.aletsiz.join(', ')})</p>}
+      <h4 className="km-ppap-alt-baslik">Bağlama aparatı</h4>
+      <p className="km-ppap-not">{i.baglama === null ? 'Proses bağlama bilgisi yok.' : baglamaMetni(i.baglama)}</p>
+    </>
+  );
+}
+
+type Yayin = Extract<PpapIcerik, { tur: 'kontrol-plani' }>['yayinlar'][number];
+type Olcum = Extract<PpapIcerik, { tur: 'boyutsal' }>['olcumler'][number];
+type IcerikOf<T extends PpapIcerik['tur']> = Extract<PpapIcerik, { tur: T }>;
+
+const secenMetni = (s: { secenAd: string | null; secildi: string } | null): string | null => (s === null ? null : `Seçen ${s.secenAd ?? YOK} · ${trd(s.secildi)}`);
+
+function useSecimYaz(dosyaId: number, oge: number) {
+  const m = usePpapSecimi(dosyaId, oge);
+  const { bildir } = useBildirim();
+  const yaz = async (kayitlar: number[], surum: number): Promise<void> => {
+    try {
+      await m.mutateAsync({ kayitlar, surum });
+      bildir('tamam', 'Pakete girecek seçim kaydedildi');
+    } catch (e) {
+      bildir('hata', hataIletisi(e, 'Seçim kaydedilemedi.'));
+    }
+  };
+  return { yaz, mesgul: m.isPending };
+}
+
+// Öğe 7: seçim yoksa son yayın pakete girer (saklanmaz); seçimden sonra yayınlanan revizyon seçimi değiştirmez, uyarıyla gösterilir.
+function KontrolPlaniIcerigi({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'kontrol-plani'>; dosyaId: number; surum: number; yazilir: boolean }) {
+  const { yaz, mesgul } = useSecimYaz(dosyaId, 7);
+  const son = i.yayinlar[0]?.revizyon ?? null;
+  const pakette = i.seciliRevizyon ?? son;
+  const sutunlar: Sutun<Yayin>[] = [
+    { anahtar: 'rev', baslik: 'Yayın', kirilmaz: true, mono: true, hucre: (y) => `Rev ${String(y.revizyon)}` },
+    { anahtar: 'cizim', baslik: 'Çizim rev', kirilmaz: true, hucre: (y) => y.cizimRevizyonu ?? YOK },
+    { anahtar: 'asama', baslik: 'Aşama', hucre: (y) => asamaAdi(y.asama as KmKontrolAsamasi | null), kartta: true },
+    { anahtar: 'tarih', baslik: 'Yayın tarihi', kirilmaz: true, hucre: (y) => trd(y.yayin) },
+    {
+      anahtar: 'paket', baslik: 'Pakette', kirilmaz: true, kartta: true, csv: (y) => (y.revizyon === pakette ? 'Pakete girecek' : ''),
+      hucre: (y) => (y.revizyon !== pakette
+        ? (yazilir ? <Dugme simge="check" disabled={mesgul} onClick={() => void yaz([y.revizyon], surum)}>Pakete al</Dugme> : '')
+        : i.seciliRevizyon === null ? <Rozet ton="bilgi" gorunum="cizgi">Son yayın (seçilmedi)</Rozet> : <Rozet ton="tamam">Pakete girecek</Rozet>),
+    },
+  ];
+  return (
+    <>
+      {i.seciliRevizyon !== null && son !== null && son > i.seciliRevizyon && (
+        <p className="km-ppap-uyari" role="status">Daha yeni yayın var (Rev {son}). Pakete girecek yayın değişmedi; gerekiyorsa yeni yayını alın.</p>
+      )}
+      {i.kapali && <p className="km-ppap-not">Gönderilen ya da kapanan dosyada seçim değişmez.</p>}
+      <Tablo<Yayin> etiket="Kontrol planı yayınları" sutunlar={sutunlar} satirlar={i.yayinlar} satirAnahtari={(y) => y.revizyon}
+        serit={(y) => (y.revizyon === pakette ? 'tamam' : null)} bosMesaj="Yayınlanmış kontrol planı yok." />
+      {secenMetni(i.secim) && <p className="km-ppap-not">{secenMetni(i.secim)}</p>}
+    </>
+  );
+}
+
+// Öğe 9: numuneler seçilir; seçililerin balon başına son ölçümü, uygunsuz satır işaretli (öğe durumu değişmez; elle işaret ayrıdır).
+function BoyutsalIcerik({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'boyutsal'>; dosyaId: number; surum: number; yazilir: boolean }) {
+  const { yaz, mesgul } = useSecimYaz(dosyaId, 9);
+  const [secim, secimYaz] = useState<ReadonlySet<number>>(() => new Set(i.secili));
+  const degisti = secim.size !== i.secili.length || i.secili.some((n) => !secim.has(n));
+  const emir = new Map(i.numuneler.map((n) => [n.id, n.emirNo]));
+  const degistir = (id: number, acik: boolean) => secimYaz((s) => { const y = new Set(s); if (acik) y.add(id); else y.delete(id); return y; });
+  const numuneSutunlari: Sutun<Numune>[] = [
+    {
+      anahtar: 'sec', baslik: 'Pakette', kirilmaz: true, csv: (n) => (i.secili.includes(n.id) ? 'Seçili' : ''),
+      hucre: (n) => (yazilir
+        ? <IsaretKutusu etiket="Pakete al" checked={secim.has(n.id)} onChange={(e) => degistir(n.id, e.target.checked)} aria-label={`Numune ${n.emirNo ?? String(n.id)} op ${String(n.opNo)} pakete al`} />
+        : i.secili.includes(n.id) ? <Rozet ton="tamam">Seçili</Rozet> : ''),
+    },
+    ...NUMUNE_SUTUNLARI.filter((x) => x.anahtar !== 'balon' && x.anahtar !== 'parca'),
+  ];
+  const olcumSutunlari: Sutun<Olcum>[] = [
+    { anahtar: 'numune', baslik: 'Numune', kirilmaz: true, mono: true, hucre: (o) => emir.get(o.numuneId) ?? `#${String(o.numuneId)}` },
+    { anahtar: 'balon', baslik: 'Balon', kirilmaz: true, mono: true, hucre: (o) => (o.balonNo === null ? YOK : String(o.balonNo)) },
+    { anahtar: 'nominal', baslik: 'Ölçü', hucre: (o) => o.nominal ?? YOK, kartta: true },
+    { anahtar: 'sinir', baslik: 'Tolerans', kirilmaz: true, hucre: (o) => sinirMetni(o) },
+    { anahtar: 'olculen', baslik: 'Ölçülen', hizala: 'sag', kirilmaz: true, mono: true, hucre: (o) => olcumSonucMetni(o), kartta: true },
+    {
+      anahtar: 'sonuc', baslik: 'Sonuç', kirilmaz: true, kartta: true, csv: (o) => (o.uygun ? 'Uygun' : 'Uygun değil'),
+      hucre: (o) => (o.uygun ? <Rozet ton="tamam">Uygun</Rozet> : <Rozet ton="hata">Uygun değil</Rozet>),
+    },
+  ];
+  return (
+    <>
+      {i.kapali && <p className="km-ppap-not">Gönderilen ya da kapanan dosyada seçim değişmez.</p>}
+      <h4 className="km-ppap-alt-baslik">Numuneler: pakete girecekleri işaretleyin</h4>
+      <Tablo<Numune> etiket="Numuneler" sutunlar={numuneSutunlari} satirlar={i.numuneler} satirAnahtari={(n) => n.id}
+        serit={(n) => (i.secili.includes(n.id) ? 'tamam' : null)} bosMesaj="Bu resmin balonları için istenmiş numune yok." />
+      {yazilir && i.numuneler.length > 0 && (
+        <div className="km-ppap-secim">
+          <span className="km-ppap-not">{secim.size} numune seçili</span>
+          <Dugme tur="birincil" simge="check" disabled={!degisti || secim.size === 0 || mesgul} yukleniyor={mesgul}
+            onClick={() => void yaz([...secim], surum)}>Seçimi kaydet</Dugme>
+        </div>
+      )}
+      {secenMetni(i.secim) && <p className="km-ppap-not">{secenMetni(i.secim)}</p>}
+      <h4 className="km-ppap-alt-baslik">Seçili numunelerin ölçümleri</h4>
+      {i.secili.length === 0
+        ? <p className="km-ppap-not">Pakete girecek numune seçilmedi.</p>
+        : <Tablo<Olcum> etiket="Boyutsal sonuçlar" sutunlar={olcumSutunlari} satirlar={i.olcumler} satirAnahtari={(o) => `${String(o.numuneId)}-${String(o.balonNo)}`}
+            serit={(o) => (o.uygun ? null : 'hata')} bosMesaj="Seçili numunelerde ölçüm yok." />}
+    </>
+  );
+}
+
+const YETERLILIK_SUTUNLARI: Sutun<YeterlilikSatiri>[] = [
+  { anahtar: 'no', baslik: 'Balon', kirilmaz: true, mono: true, hucre: (s) => String(s.no) },
+  { anahtar: 'olcu', baslik: 'Ölçü', hucre: (s) => s.olcu, kartta: true },
+  { anahtar: 'sinif', baslik: 'Sınıf', kirilmaz: true, csv: (s) => s.sinif ?? '', hucre: (s) => (s.sinif === null ? YOK : <SinifRozeti sinif={s.sinif} />) },
+  { anahtar: 'tolerans', baslik: 'Tolerans', kirilmaz: true, hucre: (s) => s.tolerans || YOK },
+  { anahtar: 'n', baslik: 'n', hizala: 'sag', kirilmaz: true, hucre: (s) => `${String(s.n)}${s.kirpildi ? ' (son)' : ''}` },
+  { anahtar: 'cp', baslik: 'Cp', hizala: 'sag', kirilmaz: true, hucre: (s) => endeksMetni(s.cp) },
+  { anahtar: 'cpk', baslik: 'Cpk', hizala: 'sag', kirilmaz: true, hucre: (s) => endeksMetni(s.cpk), kartta: true },
+  { anahtar: 'ppk', baslik: 'Ppk', hizala: 'sag', kirilmaz: true, hucre: (s) => endeksMetni(s.ppk), kartta: true },
+  {
+    anahtar: 'durum', baslik: 'Durum', kirilmaz: true, kartta: true, csv: (s) => DURUMLAR[s.durum].ad,
+    hucre: (s) => <Rozet ton={DURUMLAR[s.durum].ton}>{DURUMLAR[s.durum].ad}</Rozet>,
+  },
+];
+
+export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; oge: number; surum: number; yazilir: boolean }) {
   const sorgu = usePpapOgeIcerigi(dosyaId, oge, ICERIKLI_OGELER.has(oge));
   if (!ICERIKLI_OGELER.has(oge)) return null;
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" />;
@@ -68,6 +268,16 @@ export function OgeIcerigi({ dosyaId, oge }: { dosyaId: number; oge: number }) {
         <Tablo<Msa> etiket="MSA çalışmaları" sutunlar={MSA_SUTUNLARI} satirlar={i.calismalar} satirAnahtari={(c) => c.id}
           bosMesaj="Bu resimde MSA çalışması yok." />
       )}
+      {i.tur === 'kontrol-plani' && <KontrolPlaniIcerigi i={i} dosyaId={dosyaId} surum={surum} yazilir={yazilir && !i.kapali} />}
+      {i.tur === 'boyutsal' && <BoyutsalIcerik key={i.secili.join(',')} i={i} dosyaId={dosyaId} surum={surum} yazilir={yazilir && !i.kapali} />}
+      {i.tur === 'yeterlilik' && (
+        <Tablo<YeterlilikSatiri> etiket="İlk proses çalışmaları" sutunlar={YETERLILIK_SUTUNLARI} satirlar={yeterlilikKur({ balonlar: i.balonlar }, i.olcumler, i.esikler)}
+          satirAnahtari={(s) => s.no} bosMesaj="Bu resimde balon yok." />
+      )}
+      {i.tur === 'yeterlilik' && i.balonlar.length > 0 && <p className="km-ppap-not">Özel sınıflı balonlar (CC, KK, SC, İç önemli) önce, sonra balon sırası.</p>}
+      {i.tur === 'akis' && <AkisIcerigi i={i} />}
+      {i.tur === 'pfmea' && <PfmeaIcerigi i={i} />}
+      {i.tur === 'aparat' && <AparatIcerigi i={i} />}
       {i.tur === 'numune' && (
         <Tablo<Numune> etiket="Numuneler" sutunlar={NUMUNE_SUTUNLARI} satirlar={i.numuneler} satirAnahtari={(n) => n.id}
           bosMesaj="Bu resmin balonları için istenmiş numune yok." />

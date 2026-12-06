@@ -2,10 +2,11 @@ import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { chmodSync, chownSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
+import { depoKaynaklari, komsuModuller } from './teslim-kontrolleri.ts';
 import { modulTestKomutlari } from './test-modul.ts';
 import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohumlari } from './teslim-sira.ts';
 
@@ -27,6 +28,14 @@ export interface VtSonuc {
   kisa?: boolean;
   // Çekme isteği koruma denetimi bu denemede koştuysa true (3932 a); eski sonuç dosyasında yoktur.
   koruma?: boolean;
+  // 4237: hızlı kipte rastgele sıra tekrarı yerelde koşmaz (CI'da koşar); tam kipte koşar. Eski sonuçta yoktur.
+  kip?: 'hizli' | 'tam';
+  // Denemenin başı ve sonu (ISO); yerel deneme süresi aşama ölçümüne girer (4237-3).
+  baslangic?: string;
+  bitis?: string;
+  // 4237-2: denemenin tabanı ve değişen her dosyanın uygulanmış ağaçtaki blob'u (silinen "-"); sonraki tur yalnız farkı dener.
+  taban?: string;
+  ozet?: Record<string, string>;
 }
 
 export interface VtBulgu { duzey: 'kirmizi' | 'uyari'; etiket: string; mesaj: string }
@@ -39,6 +48,11 @@ export function sonucMetni(s: VtSonuc, ayrinti: readonly string[]): string {
     ...(s.dayanak?.length ? [`dayanak: ${s.dayanak.join(', ')}`] : []),
     ...(s.kisa ? ['kisa: evet'] : []),
     ...(s.koruma ? ['koruma: evet'] : []),
+    ...(s.kip ? [`kip: ${s.kip}`] : []),
+    ...(s.baslangic ? [`baslangic: ${s.baslangic}`] : []),
+    ...(s.bitis ? [`bitis: ${s.bitis}`] : []),
+    ...(s.taban ? [`taban: ${s.taban}`] : []),
+    ...(s.ozet && Object.keys(s.ozet).length ? [`ozet: ${Object.entries(s.ozet).sort(([a], [b]) => a.localeCompare(b)).map(([f, b]) => `${ozetAdi(f)}=${b}`).join(' ')}`] : []),
     `sonuc: ${s.gecti ? 'gecti' : 'kirmizi'}`,
     '-->',
     '',
@@ -62,7 +76,57 @@ export function sonucOku(metin: string): VtSonuc | null {
     ...(dayanak.length ? { dayanak } : {}),
     ...(alan('kisa') === 'evet' ? { kisa: true } : {}),
     ...(alan('koruma') === 'evet' ? { koruma: true } : {}),
+    ...(alan('kip') === 'hizli' || alan('kip') === 'tam' ? { kip: alan('kip') as 'hizli' | 'tam' } : {}),
+    ...(alan('baslangic') ? { baslangic: alan('baslangic') } : {}),
+    ...(alan('bitis') ? { bitis: alan('bitis') } : {}),
+    ...(alan('taban') ? { taban: alan('taban') } : {}),
+    ...(alan('ozet') ? { ozet: Object.fromEntries(alan('ozet').split(/\s+/).map((x) => [decodeURIComponent(x.slice(0, x.lastIndexOf('='))), x.slice(x.lastIndexOf('=') + 1)])) } : {}),
   };
+}
+
+// 4237-2: bakış turundan sonra yalnız önceki yeşil denemeden beri değişen dosyalar denenir. Önceki deneme yeşil değilse,
+// tabanı farklıysa (ana dal birleştirildi) ya da özeti yoksa tam plan koşar (null). Yamanın artık dokunmadığı dosya da
+// değişmiş sayılır: içeriği tabana döndü.
+// Özet satırı boşlukla bölünür: yoldaki boşluk ve yüzde işareti kodlanır (okurken decodeURIComponent).
+const ozetAdi = (f: string): string => f.replaceAll('%', '%25').replaceAll(' ', '%20').replaceAll('=', '%3D');
+
+// Artımlı turda yalnız değişen yer koşar; teslim kontrolü ise modül ve komşu testlerini VT-SONUC.md'deki "GEÇTİ test:modul"
+// satırlarından okur. Önceki yeşil turda geçen ve bu turda koşmayan modül adımları "· önceki tur" ekiyle taşınır; bu turda
+// koşan (sonucu ne olursa olsun) taşınmaz. Önceki tur da taşınmış satır içerebilir: ek bir kez yazılır.
+const MODUL_SATIRI = /^GEÇTİ\s+test:modul ([a-z0-9-]+) \((sunucu|istemci)\)/;
+export function oncekiTurSatirlari(oncekiMetin: string | null, buTur: readonly string[]): string[] {
+  if (!oncekiMetin) return [];
+  const anahtar = (s: string): string | null => {
+    const m = /^\S+\s+test:modul ([a-z0-9-]+) \((sunucu|istemci)\)/.exec(s);
+    return m ? `${m[1] ?? ''} ${m[2] ?? ''}` : null;
+  };
+  const kosan = new Set(buTur.map(anahtar).filter((a): a is string => a !== null));
+  const sonuc: string[] = [];
+  for (const s of oncekiMetin.split('\n')) {
+    const a = MODUL_SATIRI.test(s) ? anahtar(s) : null;
+    if (!a || kosan.has(a)) continue;
+    kosan.add(a);
+    sonuc.push(s.endsWith(' · önceki tur') ? s : `${s} · önceki tur`);
+  }
+  return sonuc;
+}
+
+export function artimliDosyalar(onceki: VtSonuc | null, taban: string, ozet: Readonly<Record<string, string>>): string[] | null {
+  if (!onceki?.gecti || onceki.taban !== taban || !onceki.ozet) return null;
+  const eski = onceki.ozet;
+  return [...new Set([...Object.keys(ozet), ...Object.keys(eski)])].filter((f) => eski[f] !== ozet[f]).sort();
+}
+
+// Uygulanmış ağaçta dosyanın blob kimliği; ağaçta yoksa (silinmiş) "-".
+export function dosyaOzeti(agac: string, dosyalar: readonly string[]): Record<string, string> {
+  const ozet: Record<string, string> = Object.fromEntries(dosyalar.map((f) => [f, '-']));
+  if (dosyalar.length === 0) return ozet;
+  const r = spawnSync('git', ['-c', 'core.quotePath=false', 'ls-tree', 'HEAD', '--', ...dosyalar], { cwd: agac, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+  for (const s of (r.stdout ?? '').split('\n')) {
+    const m = /^\d+ blob ([0-9a-f]+)\t(.+)$/.exec(s);
+    if (m?.[1] && m[2]) ozet[m[2]] = m[1];
+  }
+  return ozet;
 }
 
 // Yalnız istemci kaynağı değişen teslimde veritabanına dokunan bir şey yoktur: küme ve göç adımı atlanır, testler koşar (3221 a).
@@ -205,16 +269,19 @@ const NODE_TEST = ['node', '--import', './araclar/ortam-yukle-goc.ts', '--import
 // paylaşılan kendi testleri, araçta değişen dosyanın yanındaki test, değişen istemci CSS dosyalarında stylelint. Göçler ayrı adımda boş veritabanına uygulanır.
 // Kısa yolda modülün sunucu testleri koşmaz: veritabanı ister. İstemci kaynağına bakan sunucu testi olan modül kısa yola girmez (kisaYolKarari; 3221 a).
 const STYLELINT = 'node_modules/stylelint/bin/stylelint.mjs';
-export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => boolean, yalnizIstemci = false): TestAdimi[] {
+// 4237-1: değişen dosyayı ithal eden komşu modüllerin (komsuModuller, harita bağımlılığı) testleri de koşar; ad satırı
+// "test:modul <ad> (taraf) · komşu" olur ve teslim kontrolünün komşu test şartını karşılar.
+export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => boolean, yalnizIstemci = false, komsular: readonly string[] = []): TestAdimi[] {
   const adimlar: TestAdimi[] = [];
   const moduller = new Set<string>();
   for (const f of dosyalar) {
     const m = /^(?:sunucu\/moduller|istemci\/src\/moduller)\/([a-z][a-z0-9-]*)\//.exec(f);
     if (m?.[1]) moduller.add(m[1]);
   }
-  for (const ad of [...moduller].sort()) {
+  const komsu = [...new Set(komsular)].filter((m) => !moduller.has(m)).sort();
+  for (const [ad, ek] of [...[...moduller].sort().map((m) => [m, ''] as const), ...komsu.map((m) => [m, ' · komşu'] as const)]) {
     for (const k of modulTestKomutlari(ad)) {
-      if (varMi(k.klasor) && !(yalnizIstemci && k.taraf === 'sunucu')) adimlar.push({ ad: `test:modul ${ad} (${k.taraf})`, argv: k.komut === 'npx' ? k.argumanlar : [k.komut, ...k.argumanlar] });
+      if (varMi(k.klasor) && !(yalnizIstemci && k.taraf === 'sunucu')) adimlar.push({ ad: `test:modul ${ad} (${k.taraf})${ek}`, argv: k.komut === 'npx' ? k.argumanlar : [k.komut, ...k.argumanlar] });
     }
   }
   if (dosyalar.some((f) => f.startsWith('sunucu/cekirdek/'))) adimlar.push({ ad: 'çekirdek testleri', argv: [...NODE_TEST, 'sunucu/cekirdek/**/*.test.ts'] });
@@ -342,6 +409,8 @@ export interface VtGirdisi {
   yamalar: VtYamasi[];
   // Teslimin dayandığı, henüz ana dalda olmayabilecek teslimler; en alttaki önce (3046 a).
   dayanaklar?: { ad: string; klasor: string; yamalar: VtYamasi[] }[];
+  // 4237-1: true ise rastgele sıra tekrarı da koşar (--tam); varsayılan hızlı kip, sıra denetimi CI'da.
+  tam?: boolean;
 }
 
 // Yerel ayarsız küme kabuğun LANG'ından C olur; C'de lower('Ç') = 'Ç' kalır ve Türkçe harf tekilliği CI'dan (en_US.utf8) farklı
@@ -370,6 +439,8 @@ export function kararDosyalari(g: Pick<VtGirdisi, 'yamalar' | 'dayanaklar'>): st
 export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirlar: string[] }> {
   const satirlar: string[] = [];
   const yaz = (s: string): void => { satirlar.push(s); console.log(s); };
+  const baslangic = new Date().toISOString();
+  const kip: 'hizli' | 'tam' = g.tam ? 'tam' : 'hizli';
   const shalar = g.yamalar.map((y) => y.sha256);
   const dayanakShalari = (g.dayanaklar ?? []).flatMap((d) => d.yamalar.map((y) => y.sha256));
   const karar = kisaYolKarari(kararDosyalari(g), (modul) => istemciyeBakanSunucuTestleri(g.kok, g.dal, modul));
@@ -394,6 +465,10 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
   let korumaKostu = false;
   let ekranDosyalari: string[] = [];
   let ekranTarayicisi: string | null = null;
+  let ozet: Record<string, string> = {};
+  let tabanKaydi = '';
+  let oncekiMetin: string | null = null;
+  let artimli: string[] | null = null;
   try {
     // Klon, git worktree değildir: ana ağacın .env'i bulunmaz ve deneme yazarın veritabanına bağlanamaz.
     const tabanSha = execFileSync('git', ['rev-parse', `${g.dal}^{commit}`], { cwd: g.kok, encoding: 'utf8' }).trim();
@@ -426,7 +501,14 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     }
     yaz(`Yama ${g.dal} (${tabanSha.slice(0, 7)}) üstüne uygulandı.`);
     // Birleşik ağaç denenir: dayanılan teslimin değişen yerlerinin testleri de koşar.
-    const dosyalar = [...new Set([...dayanakDosyalari, ...g.yamalar.flatMap((y) => y.dosyalar)])];
+    const tumDosyalar = [...new Set([...dayanakDosyalari, ...g.yamalar.flatMap((y) => y.dosyalar)])];
+    ozet = dosyaOzeti(agac, tumDosyalar);
+    tabanKaydi = tabanSha;
+    const oncekiYol = join(g.klasor, SONUC_DOSYASI);
+    oncekiMetin = existsSync(oncekiYol) ? readFileSync(oncekiYol, 'utf8') : null;
+    artimli = g.tam ? null : artimliDosyalar(oncekiMetin ? sonucOku(oncekiMetin) : null, tabanSha, ozet);
+    if (artimli) yaz(`Artımlı deneme: önceki yeşil denemeden beri değişen ${String(artimli.length)} dosya${artimli.length ? `: ${artimli.slice(0, 8).join(', ')}${artimli.length > 8 ? ' …' : ''}` : ''}. Tam plan: --tam`);
+    const dosyalar = artimli ?? tumDosyalar;
 
     const koruma = korumaDenetimiKos(agac, tabanSha, gecici, devirMetni(g.klasor), denemeOrtami(0));
     korumaKostu = true;
@@ -464,7 +546,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     yaz(kisa
       ? `--vt atlandı: yalnız ${KISA_YOL_KOKU.replace(/\/$/, '')} (küme, göç denemesi ve sunucu testleri koşmaz, değişen modülün istemci testleri koşar; 3221 a)`
       : `PostgreSQL ${String(pg.ana)} (${pg.bin})${pg.ana === HEDEF_PG ? '' : `; hedef ${String(HEDEF_PG)} değil, uyarı`}`);
-    if (dosyalar.some((f) => /^package(-lock)?\.json$/.test(f))) yaz('UYARI paket dosyası değişti; deneme ana ağacın node_modules klasörüyle koştu.');
+    if (tumDosyalar.some((f) => /^package(-lock)?\.json$/.test(f))) yaz('UYARI paket dosyası değişti; deneme ana ağacın node_modules klasörüyle koştu.');
     symlinkSync(join(g.kok, 'node_modules'), join(agac, 'node_modules'), 'junction');
     writeFileSync(join(agac, VT_ISTEMCI_YAPILANDIRMASI), istemciSarmalayicisi([agac, realpathSync(join(g.kok, 'node_modules'))]));
 
@@ -515,12 +597,16 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     };
     const tipBetigi = (JSON.parse(readFileSync(join(agac, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.tip ?? '';
     // Küme yalnız ekran testi için açıldıysa test planı kısa yoldaki gibi kalır: modülün sunucu testleri istemci değişikliğinde koşmaz.
-    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa)];
+    const komsular = komsuModuller(dosyalar, depoKaynaklari(agac)).map((k) => k.modul);
+    if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}`);
+    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa, komsular)];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     for (const adim of plan) kos(adim.ad, adim.argv);
 
     // 4156: düz sırada geçen testler iki kez daha rastgele sırayla; her koşu temiz test veritabanıyla (artık veri sayılmasın).
-    if (gecti) {
+    // 4237-1: yalnız tam kipte; hızlı kipte sıra denetimi CI'dadır.
+    if (gecti && !g.tam) yaz(`Rastgele sıra tekrarı yerelde koşmadı (hızlı kip); CI'da koşar. Yerelde istenirse: --tam`);
+    if (gecti && g.tam) {
       const bul = dosyaBulucu(agac);
       for (const tohum of siraTohumlari(process.env[SIRA_TOHUMU_DEGISKENI])) {
         const adimlar = plan.map((a) => karisikAdim(a, tohum, bul)).filter((a): a is NonNullable<typeof a> => a !== null);
@@ -552,6 +638,7 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
         for (const adim of ekranAdimlari(ekranDosyalari)) if (gecti) kos(adim.ad, adim.argv, ekranOrtami(ortam, ekranGecici, ekranTarayicisi));
       }
     }
+    if (artimli && gecti) oncekiTurSatirlari(oncekiMetin, satirlar).forEach(yaz);
   } catch (hata) {
     gecti = false;
     yaz(`KIRMIZI deneme kurulamadı: ${hata instanceof Error ? hata.message : String(hata)}`);
@@ -559,11 +646,21 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     if (kumeAcik) pgKos('pg_ctl', ['-D', join(kume, 'veri'), '-m', 'immediate', '-w', 'stop']);
     rmSync(gecici, { recursive: true, force: true });
   }
-  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}) }, satirlar };
+  return { sonuc: { pg: pg.ana, yamalar: shalar, gecti, ...(dayanakShalari.length ? { dayanak: dayanakShalari } : {}), ...(kisa ? { kisa: true } : {}), ...(korumaKostu ? { koruma: true } : {}), kip, baslangic, bitis: new Date().toISOString(), ...(tabanKaydi ? { taban: tabanKaydi, ozet } : {}) }, satirlar };
+}
+
+export const SURE_DOSYASI = 'VT-SURE.tsv';
+// Her denemenin süresi tek satır eklenir (VT-SONUC.md üzerine yazılır, süre geçmişi kaybolmasın): bitis, klasor, dakika, sonuc, kip.
+export function sureSatiri(klasor: string, s: VtSonuc): string | null {
+  if (!s.baslangic || !s.bitis) return null;
+  const dk = Math.round((Date.parse(s.bitis) - Date.parse(s.baslangic)) / 6_000) / 10;
+  return [s.bitis, basename(klasor), String(dk), s.gecti ? 'gecti' : 'kirmizi', s.kip ?? ''].join('\t');
 }
 
 export function sonucuKaydet(klasor: string, sonuc: VtSonuc, satirlar: readonly string[]): void {
   writeFileSync(join(klasor, SONUC_DOSYASI), sonucMetni(sonuc, ['```', ...satirlar, '```']));
+  const sure = sureSatiri(klasor, sonuc);
+  if (sure) writeFileSync(join(klasor, SURE_DOSYASI), `${sure}\n`, { flag: 'a' });
 }
 
 export function sonucuYukle(klasor: string): VtSonuc | null {

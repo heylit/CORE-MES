@@ -15,17 +15,6 @@
 .tc-takvim-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); max-width: 80ch; }
 .tc-takvim-nokta { inline-size: var(--b-2); block-size: var(--b-2); border-radius: var(--yari-tam); background: var(--k, var(--faint)); flex: none; }
 
-.tc-takvim-ozet { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--b-6) * 5)), 1fr)); gap: var(--b-2); }
-.tc-takvim-ozet-kart {
-  display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); padding: var(--b-2) var(--b-3); font: inherit; text-align: left; cursor: pointer;
-  border: 1px solid var(--edge); border-radius: var(--yari-1); background: var(--panel2); color: var(--ink);
-}
-.tc-takvim-ozet-kart small { color: var(--muted); font-size: var(--yazi-xs); }
-.tc-takvim-ozet-kart b { font-size: var(--yazi-xl); font-variant-numeric: tabular-nums; }
-.tc-takvim-ozet-kart[data-ton='hata'] b { color: var(--stop); }
-.tc-takvim-ozet-kart[data-ton='uyari'] b { color: var(--hold); }
-.tc-takvim-ozet-kart[aria-pressed='true'] { border-color: var(--edge2); background: var(--hi); }
-
 .tc-takvim-kaynaklar { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
 .tc-takvim-cip {
   display: inline-flex; align-items: center; gap: var(--b-2); min-block-size: var(--b-6); padding: 0 var(--b-3); font: inherit; font-size: var(--yazi-s); cursor: pointer;
@@ -102,8 +91,7 @@
 .tc-takvim-ayrinti dd { margin: 0; overflow-wrap: anywhere; }
 
 @media (max-width: 767px) {
-  /* Telefonda özet iki sütun, kaynaklar tek satırda kayar: takvim ilk ekranda görünür (TKV-4). */
-  .tc-takvim-ozet { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Telefonda kaynaklar tek satırda kayar: takvim ilk ekranda görünür (TKV-4). */
   .tc-takvim-kaynaklar { flex-wrap: nowrap; overflow-x: auto; padding-bottom: var(--b-1); }
   .tc-takvim-cip { flex: none; }
   /* Telefonda ay ızgarası yalnız renkli nokta gösterir; ayrıntı gün haftasında ya da gündemde okunur. */

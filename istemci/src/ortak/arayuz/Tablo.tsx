@@ -7,6 +7,7 @@ import { sonrakiSiralama, type Siralama } from '../veri/liste-durumu.ts';
 import { Girdi } from './Alan.tsx';
 import { Dugme } from './Dugme.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
+import { FiltreCipleri, type FiltreCipi } from './FiltreCipleri.tsx';
 import type { RozetTonu } from './Rozet.tsx';
 import { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
 import { Simge } from './Simge.tsx';
@@ -48,11 +49,7 @@ export interface Sutun<S> {
   suzgecsiz?: boolean;
 }
 
-export interface TabloSuzgeci {
-  deger: string;
-  baslik: string;
-  simge?: SimgeAdi;
-}
+export type TabloSuzgeci = FiltreCipi;
 
 // Araç çubuğu yalnız denetimleri çizer; arama ve süzme ekranın işidir (istemcide ya da sunucuda).
 export interface TabloAraci<S> {
@@ -306,13 +303,7 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
         </div>
       )}
       {suzgec && suzgec.secenekler.length > 0 && (
-        <div className="tc-tablo-cipler" role="group" aria-label={suzgec.etiket}>
-          {suzgec.secenekler.map((c) => (
-            <Dugme key={c.deger} simge={c.simge} aria-pressed={c.deger === suzgec.secili} onClick={() => { suzgec.sec(c.deger); }}>
-              {c.baslik}
-            </Dugme>
-          ))}
-        </div>
+        <FiltreCipleri etiket={suzgec.etiket} secenekler={suzgec.secenekler} secili={suzgec.secili} sec={suzgec.sec} />
       )}
       {(csv || sag || gorunum) && (
         <div className="tc-tablo-arac-sag">

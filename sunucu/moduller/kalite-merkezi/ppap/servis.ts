@@ -4,25 +4,32 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
   PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPswDurumu, ppapAcGovdesi, ppapOgeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { KM_YETERLILIK_OLCUM_SINIRI } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
+import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import type { z } from 'zod';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { eskiRevizyonlar } from '../kurallar.ts';
 import { resimCalismalari } from '../msa/servis.ts';
+import * as yeterlilikSorgulari from '../yeterlilik/sorgular.ts';
 import * as studyoSorgulari from '../sorgular.ts';
-import { gosterilenRevizyonlar, parcaninEskiResimleri } from '../studyo.ts';
+import { gosterilenRevizyonlar, parcaninEskiResimleri, parcaPfmeasi } from '../studyo.ts';
 import {
-  PPAP_ILETILER, PPAP_OGE_ADLARI, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden, resimden,
-  yazmaReddi, type KaynakSonucu,
+  PPAP_ILETILER, PPAP_OGE_ADLARI, aitOlmayanVar, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden,
+  resimden, secimReddi, yazmaReddi, type KaynakSonucu,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 // Proses parça dosyasının halkaları (rota, kontrol planı, ilk parça, bağlama). Proses Kalite Merkezi'ni ithal ettiği için çözücüyle
 // bağlanır (kablolama). Bağlanmamışsa halkalar bilinmez (null) ve öğeler elle işarete düşmez, durum null kalır.
+// 4206 D2a: aynı çözücünün rota revizyonu ve operasyonları 5. öğenin (proses akışı) içeriğidir; çözücü Proses parça dosyasının kendisidir.
 export interface PpapProsesHalkasi { anahtar: string; durum: string; ozet: string | null; yol: string | null }
-export type PpapProsesCozucusu = (db: Db, malzemeNo: number) => Promise<{ halkalar: readonly PpapProsesHalkasi[] }>;
+export interface PpapProsesAdimi { opNo: number; ad: string; fason: boolean; tezgah: string | null; olusan: number | null; kontrolEdilen: number | null }
+export type PpapProsesCozucusu = (db: Db, malzemeNo: number) => Promise<{
+  halkalar: readonly PpapProsesHalkasi[]; rota?: { revizyon: string } | null; operasyonlar?: readonly PpapProsesAdimi[];
+}>;
 let prosesCozucusu: PpapProsesCozucusu | null = null;
 export const ppapProsesCozucusuKaydet = (c: PpapProsesCozucusu | null): void => { prosesCozucusu = c; };
 
@@ -93,6 +100,17 @@ export async function dosyaOku(db: Db, id: number): Promise<PpapDosyaCevabi> {
   };
 }
 
+async function balonSatirlari(db: Db, resimId: number) {
+  const balonlar = await studyoSorgulari.resimBalonlari(db, [resimId]);
+  const sinif = new Map((await studyoSorgulari.balonKarakteristikleri(db, balonlar.map((b) => b.id))).map((k) => [k.balonId, k.sinif]));
+  return balonlar.map((b) => ({ no: b.no, nominal: b.nominal, tolerans: b.tolerans, alt: b.alt, ust: b.ust, tur: b.tur, kritik: b.kritik, sinif: sinif.get(b.id) ?? null }));
+}
+async function secimBilgisi(db: Db, secim: readonly sorgular.SecimSatiri[]): Promise<{ secenAd: string | null; secildi: string } | null> {
+  const ilk = secim[0];
+  if (ilk === undefined) return null;
+  return { secenAd: (await kisiAdlari(db, [ilk.secenId])).get(ilk.secenId) ?? null, secildi: ilk.secildi };
+}
+
 // 4206 D1a: öğe ayrıntısındaki gerçek veri. Dosyanın resmi (parça revizyonu) esastır; MSA ve numune o resmin balonlarıdır.
 const NUMUNE_SINIRI = 200;
 export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ icerik: PpapIcerik }> {
@@ -100,12 +118,71 @@ export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ ice
   if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
   const tur = (PPAP_ICERIKLI_OGELER as Partial<Record<number, PpapIcerik['tur']>>)[oge] ?? 'yok';
   if (tur === 'resim') {
-    const balonlar = await studyoSorgulari.resimBalonlari(db, [d.resimId]);
-    const sinif = new Map((await studyoSorgulari.balonKarakteristikleri(db, balonlar.map((b) => b.id))).map((k) => [k.balonId, k.sinif]));
     const [ozet] = await ozetler(db, [d]);
+    return { icerik: { tur, resimId: d.resimId, revizyon: ozet?.revizyon ?? null, balonlar: await balonSatirlari(db, d.resimId) } };
+  }
+  if (tur === 'akis') {
+    if (prosesCozucusu === null) return { icerik: { tur, bagli: false, rotaRevizyonu: null, adimlar: [] } };
+    const p = await prosesCozucusu(db, d.malzemeNo);
     return { icerik: {
-      tur, resimId: d.resimId, revizyon: ozet?.revizyon ?? null,
-      balonlar: balonlar.map((b) => ({ no: b.no, nominal: b.nominal, tolerans: b.tolerans, alt: b.alt, ust: b.ust, tur: b.tur, kritik: b.kritik, sinif: sinif.get(b.id) ?? null })),
+      tur, bagli: true, rotaRevizyonu: p.rota?.revizyon ?? null,
+      adimlar: (p.operasyonlar ?? []).map((a) => ({ opNo: a.opNo, ad: a.ad, fason: a.fason, tezgah: a.tezgah, olusan: a.olusan, kontrolEdilen: a.kontrolEdilen })),
+    } };
+  }
+  if (tur === 'pfmea') {
+    const { pfmea, bagli } = await parcaPfmeasi(db, d.malzemeNo);
+    return { icerik: { tur, bagli, pfmea: pfmea === null ? null : { yayinliRevizyon: pfmea.yayinliRevizyon, zincirler: pfmea.zincirler } } };
+  }
+  if (tur === 'aparat') {
+    const balonlar = await studyoSorgulari.resimBalonlari(db, [d.resimId]);
+    const aletler = new Map<string, number[]>();
+    const aletsiz: number[] = [];
+    for (const b of [...balonlar].sort((x, y) => x.no - y.no)) {
+      const a = b.alet?.trim() ?? '';
+      if (a === '') aletsiz.push(b.no);
+      else aletler.set(a, [...(aletler.get(a) ?? []), b.no]);
+    }
+    const h = (await halkalar(db, d.malzemeNo))?.get('baglama') ?? null;
+    return { icerik: {
+      tur, aletler: [...aletler].map(([alet, nolar]) => ({ alet, balonlar: nolar })).sort((x, y) => x.alet.localeCompare(y.alet, 'tr')),
+      aletsiz, balonSayisi: balonlar.length, baglama: h === null ? null : { durum: h.durum, ozet: h.ozet },
+    } };
+  }
+  // Seçim gönderilen ya da kapalı dosyada yazılmaz (PPAP-13); ekran seçimi kapalı gösterir.
+  const kapali = yazmaReddi(d.pswDurumu) !== null;
+  if (tur === 'kontrol-plani') {
+    const yayinlar = await sorgular.parcaYayinlari(db, d.malzemeNo);
+    const resimler: studyoSorgulari.ResimSatiri[] = [];
+    for (const r of new Set(yayinlar.map((y) => y.resimId))) {
+      const x = await studyoSorgulari.resim(db, r);
+      if (x !== null) resimler.push(x);
+    }
+    const revler = await gosterilenRevizyonlar(db, resimler);
+    const secim = await sorgular.secimler(db, id, 7);
+    return { icerik: {
+      tur, kapali, yayinlar: yayinlar.map((y) => ({ ...y, cizimRevizyonu: revler.get(y.resimId) ?? null })),
+      seciliRevizyon: secim[0]?.yayinRevizyon ?? null, secim: await secimBilgisi(db, secim),
+    } };
+  }
+  if (tur === 'boyutsal') {
+    const n = await sorgular.resimNumuneleri(db, d.resimId, NUMUNE_SINIRI);
+    const nolar = await emirNolari(db, [...new Set(n.map((x) => x.uretimEmriId))]);
+    const secim = await sorgular.secimler(db, id, 9);
+    const secili = secim.map((x) => x.numuneId).filter((x) => x !== null);
+    return { icerik: {
+      tur, kapali, numuneler: n.map(({ uretimEmriId, ...x }) => ({ ...x, emirNo: nolar.get(uretimEmriId) ?? null })), secili,
+      secim: await secimBilgisi(db, secim), olcumler: await sorgular.numuneOlcumleri(db, d.resimId, secili),
+    } };
+  }
+  if (tur === 'yeterlilik') {
+    const satirlar = await yeterlilikSorgulari.resimOlcumleri(db, d.resimId, KM_YETERLILIK_OLCUM_SINIRI);
+    return { icerik: {
+      tur, balonlar: await balonSatirlari(db, d.resimId),
+      olcumler: satirlar.map((x) => ({ no: x.no, degerler: x.degerler, emirSayisi: x.emirSayisi, ilk: x.ilk, son: x.son, kirpildi: x.toplam > x.degerler.length })),
+      esikler: {
+        ppkEnAz: await sistemAyariOku(db, 'kalite-merkezi.yeterlilik-ppk-en-az'),
+        enAzOlcum: await sistemAyariOku(db, 'kalite-merkezi.yeterlilik-en-az-olcum'),
+      },
     } };
   }
   if (tur === 'msa') {
@@ -176,4 +253,19 @@ export async function ogeYaz(db: Db, kisiId: number, id: number, oge: number, g:
   await sorgular.ogeYaz(db, id, oge, { durum: g.durum, musteriGeregi: g.musteriGeregi, aciklama: g.aciklama }, kisiId);
   if (!(await sorgular.dosyaGuncelle(db, id, g.surum, {}, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
   return dosyaOku(db, id);
+}
+
+// 4206 D1b: pakete girecek kaynak seçimi. Dosya sürümü önce artırılır (satır kilitli, eşzamanlı ikinci yazma 409), sonra öğenin satırları
+// bütün yazılır. Yayın dosyanın parçasının, numune dosyanın resminin olmalı.
+export async function secimYaz(
+  db: Db, kisiId: number, id: number, oge: number, g: z.output<typeof ppapSecimGovdesi>,
+): Promise<{ icerik: PpapIcerik }> {
+  const red = secimReddi(oge, g.kayitlar);
+  if (red !== null) throw ret(red, 'kayitlar');
+  const d = await yazilabilir(db, id, g.surum, true);
+  if (!(await sorgular.dosyaGuncelle(db, id, g.surum, {}, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
+  const ait = oge === 7 ? await sorgular.parcaninYayinlari(db, d.malzemeNo, g.kayitlar) : await sorgular.resmeAitNumuneler(db, d.resimId, g.kayitlar);
+  if (aitOlmayanVar(g.kayitlar, ait)) throw ret(oge === 7 ? 'yayinParcayaAitDegil' : 'numuneResmeAitDegil', 'kayitlar');
+  await sorgular.secimYaz(db, id, oge === 7 ? 7 : 9, d.malzemeNo, g.kayitlar, kisiId);
+  return ogeIcerigi(db, id, oge);
 }

@@ -85,7 +85,7 @@ const emirKimligi = (x: Is | undefined): number | null => (x ? tmiEmirId(x.pkg) 
 
 // 4152 E (kullanıcı onayı 02.12): sıradaki işlerin ve seçili işin rotası. Ekrandaki emrin rotası terminalden gelir; satırda görünen öteki
 // işlerin emirleri aynı uçtan (adim-durumu/terminal) bir kez okunur ve oturum boyunca tutulur. Okunamayan emirde kart noktasız kalır.
-function useEmirRotalari(emirler: readonly (number | null)[], ekran: { emirId: number | null; v: RotaCevabi | null }): (emirId: number | null) => RotaCevabi | null | undefined {
+export function useEmirRotalari(emirler: readonly (number | null)[], ekran: { emirId: number | null; v: RotaCevabi | null }): (emirId: number | null) => RotaCevabi | null | undefined {
   const onbellek = useRef(new Map<number, RotaCevabi | null>());
   const yolda = useRef(new Set<number>());
   const [, surumYaz] = useState(0);
@@ -115,9 +115,9 @@ function RotaNoktalari({ adimlar, isEmriId }: { adimlar: readonly RotaAdimi[]; i
   );
 }
 
-function Siradakiler({ isler, ekranda, bakilan, siradakiMi, sec, onizleme, durum, rotasi }: {
+function Siradakiler({ isler, ekranda, bakilan, siradakiMi, sec, onizleme, durum, rotasi, ac }: {
   isler: readonly Is[]; ekranda: number; bakilan: number; siradakiMi: (i: number) => boolean; sec: (i: number) => void; onizleme: { don: () => void; gec: () => void } | null;
-  durum: ReactNode; rotasi: (emirId: number | null) => RotaCevabi | null | undefined;
+  durum: ReactNode; rotasi: (emirId: number | null) => RotaCevabi | null | undefined; ac: (() => void) | null;
 }) {
   const resimler = useKucukResimler('malzemeler', isler.map((x) => x.pkg?.malzemeNo).filter((n): n is number => typeof n === 'number'));
   const odak = bakilan >= 0 ? bakilan : ekranda;
@@ -160,7 +160,8 @@ function Siradakiler({ isler, ekranda, bakilan, siradakiMi, sec, onizleme, durum
   };
   return (
     // Sıra sayacı (3714 b) başlığın altındadır; önizlemede kısa "Önizleme" ibaresi de orada görünür.
-    <Satir ad="Sıradaki işler" simge="list" sayi={dolu ? isler.length : 0} sayiEtiketi="iş" sinif="tc-ay1-bp-isler" bos={!dolu} alt={dolu ? <><small className="tc-ay1-mono">{ekranda + 1}/{isler.length}</small>{onizleme ? <small className="tc-ay1-bp-onizleme-yazi">Önizleme</small> : null}</> : null} gezinme={onizleme ? (
+    <Satir ad="Sıradaki işler" simge="list" sayi={dolu ? isler.length : 0} sayiEtiketi="iş" sinif="tc-ay1-bp-isler" bos={!dolu}
+      {...(ac ? { basAc: ac, basEtiketi: 'Sıradaki işler · iş tablosunu aç' } : {})} alt={dolu ? <><small className="tc-ay1-mono">{ekranda + 1}/{isler.length}</small>{onizleme ? <small className="tc-ay1-bp-onizleme-yazi">Önizleme</small> : null}</> : null} gezinme={onizleme ? (
       <span className="tc-ay1-bp-gez tc-ay1-bp-onizleme" role="group" aria-label="Önizleme · ekrandaki iş değişmez">
         <Dugme simge="back" onClick={onizleme.don} aria-label="Ekrandakine dön" title="Ekrandakine dön" />
         <Dugme tur="birincil" simge="next" onClick={onizleme.gec}>Bu işe geç</Dugme>
@@ -211,16 +212,21 @@ function Rota({ x, v, hata, isEmriId, ekrandaIsEmriId, durum, tezgahta, ac }: {
 }
 
 // Proje bilgileri terminalin önceki iş şeridiyle aynı alanlardır (IsAlanlari): değer kesilmez, sığmazsa küçülür, dokununca tam açılır.
-function Proje({ is }: { is: Is }) {
+function Proje({ is, ac }: { is: Is; ac: (() => void) | null }) {
   return (
-    <Satir ad="Proje bilgileri" simge="clipboard-check" sinif="tc-ay1-bp-proje" gezinme={<span className="tc-ay1-bp-gez" />}>
+    <Satir ad="Proje bilgileri" simge="clipboard-check" sinif="tc-ay1-bp-proje" gezinme={<span className="tc-ay1-bp-gez" />}
+      {...(ac && !is.empty ? { basAc: ac, basEtiketi: 'Proje bilgileri · aktif işin ayrıntısını aç' } : {})}>
       <IsAlanlari is={is} baslik />
     </Satir>
   );
 }
 
-export function BilgiPaneli({ uyarilar, bilgiAc, isler, ekranda, bakilan, siradakiMi, sec, onizleme, rota, durum, is }: {
+export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null, isler, ekranda, bakilan, siradakiMi, sec, onizleme, rota, durum, is }: {
   uyarilar: readonly TerminalUyarisi[]; bilgiAc: () => void;
+  // 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini İşler sekmesinde açar.
+  isleriAc?: (() => void) | null;
+  // 4240 D2: Proje bilgileri başlığı aynı pencereyi Aktif iş sekmesinde açar.
+  projeAc?: (() => void) | null;
   isler: readonly Is[]; ekranda: number; bakilan: number; siradakiMi: (i: number) => boolean; sec: (i: number) => void; onizleme: { don: () => void; gec: () => void } | null;
   rota: { v: AdimDurumuTerminalCevabi | null; hata: boolean; ac: () => void };
   // Ekrandaki işin durumu ve geçen süresi (AnlikDurum); büyük durum şeridinin yerine kartta ve rotadaki adımında çizilir.
@@ -236,10 +242,10 @@ export function BilgiPaneli({ uyarilar, bilgiAc, isler, ekranda, bakilan, sirada
   return (
     <section className="tc-ay1-bp" aria-label="Aktif iş emri" data-bos={is.empty || undefined}>
       <Bildirimler uyarilar={uyarilar} ac={bilgiAc} />
-      <Siradakiler isler={isler} ekranda={ekranda} bakilan={bakilan} siradakiMi={siradakiMi} sec={sec} onizleme={onizleme} durum={durum} rotasi={rotasi} />
+      <Siradakiler isler={isler} ekranda={ekranda} bakilan={bakilan} siradakiMi={siradakiMi} sec={sec} onizleme={onizleme} durum={durum} rotasi={rotasi} ac={isleriAc} />
       <Rota x={x} v={rotasi(emirKimligi(x ?? undefined)) ?? (emirKimligi(x ?? undefined) === null ? null : undefined)} hata={seciliEkranda && rota.hata}
         isEmriId={isEmriKimligi(x ?? undefined)} ekrandaIsEmriId={isEmriKimligi(ekrandaki)} durum={durum} tezgahta={tezgahta} ac={rota.ac} />
-      <Proje is={is} />
+      <Proje is={is} ac={projeAc} />
     </section>
   );
 }

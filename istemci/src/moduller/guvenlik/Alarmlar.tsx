@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type { Alarm, AlarmGorunumu, AlarmKapatGovdesi, AlarmListeCevabi, AlarmOnaylaGovdesi, KurallarCevabi } from '#paylasilan/sozlesme/guvenlik.ts';
-import { CokSatir, Dugme, DurumKutusu, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import { CokSatir, Dugme, DurumKutusu, FiltreCipleri, Pencere, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -31,13 +31,8 @@ export function GuvenlikAlarmlar() {
   });
   return (
     <div className="tc-guvenlik">
-      <div className="tc-guvenlik-cipler" role="group" aria-label="Alarm görünümü">
-        {GORUNUMLER.map((g) => (
-          <Dugme key={g} className="tc-guvenlik-cip" aria-pressed={g === gorunum} onClick={() => { gorunumYaz(g); sayfaYaz(1); }}>
-            {GORUNUM_ADI[g]}
-          </Dugme>
-        ))}
-      </div>
+      <FiltreCipleri etiket="Alarm görünümü" secenekler={GORUNUMLER.map((g) => ({ deger: g, baslik: GORUNUM_ADI[g] }))} secili={gorunum}
+        sec={(g) => { gorunumYaz(g); sayfaYaz(1); }} />
       {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
         : sorgu.isError ? <DurumKutusu durum="hata" yenile={() => { void sorgu.refetch(); }} />
           : (

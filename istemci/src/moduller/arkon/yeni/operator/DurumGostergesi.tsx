@@ -49,10 +49,11 @@ export function DurumSeridi({ oz, is, since, uyari }: { oz: DurumOzeti; is: Is; 
 }
 
 // Durum, süre ve uyarı tek satırda; rotada bu adımın kartında ve başlığında çizilir.
-export function AnlikDurum({ oz, since, uyari }: { oz: DurumOzeti; since: number | null; uyari: boolean }) {
+// sureYoksaYazma: süre bilinmezken tire yazılmaz (İş ayrıntısı formu, 4240 D2); şerit ve kart tireyi korur.
+export function AnlikDurum({ oz, since, uyari, sureYoksaYazma = false }: { oz: DurumOzeti; since: number | null; uyari: boolean; sureYoksaYazma?: boolean }) {
   return (
     <span className="tc-ay1-kd" data-durum={oz.durum}>
-      <Simge ad={oz.simge} boyut="k" /><b>{oz.kelime}</b>{oz.kelime === 'İş yok' ? null : <GecenSure since={since} />}
+      <Simge ad={oz.simge} boyut="k" /><b>{oz.kelime}</b>{oz.kelime === 'İş yok' || (sureYoksaYazma && since === null) ? null : <GecenSure since={since} />}
       {uyari ? <em className="tc-ay1-ds-unlem" title="Uyarı var"><Simge ad="alert" boyut="k" /></em> : null}
     </span>
   );

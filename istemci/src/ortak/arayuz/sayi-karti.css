@@ -8,8 +8,13 @@
 }
 .tc-sayi-karti[data-ton="uyari"] { --c: var(--hold); }
 .tc-sayi-karti[data-ton="hata"] { --c: var(--stop); }
-a.tc-sayi-karti:hover { border-color: var(--edge2); }
-a.tc-sayi-karti:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+a.tc-sayi-karti:hover, button.tc-sayi-karti:hover { border-color: var(--edge2); }
+a.tc-sayi-karti:focus-visible, button.tc-sayi-karti:focus-visible { outline: 2px solid var(--c); outline-offset: 2px; }
+button.tc-sayi-karti { inline-size: 100%; font: inherit; text-align: left; cursor: pointer; }
+/* Odak halkası seçili çerçeveden ayrılır: çerçeve kartın tonunda, halka yazı renginde ve dışarıda. */
+button.tc-sayi-karti:focus-visible { outline-color: var(--ink); outline-offset: 3px; }
+/* Seçili süzgeç kartı: kenar kartın tonunda kalınlaşır, zemin hafif tonlanır. */
+.tc-sayi-karti[aria-pressed="true"] { border-color: var(--c); box-shadow: inset 0 0 0 1px var(--c), var(--shadow); background: color-mix(in srgb, var(--c) 8%, var(--panel)); }
 .tc-sayi-simge {
   flex: none; display: grid; place-items: center; width: var(--dokunma); height: var(--dokunma);
   border-radius: var(--yari-2); color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent);

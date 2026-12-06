@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { poText, siparisMetniGovdesi } from './docs.ts';
+import { grupSiparisBelgesi, grupSiparisMetni, poText, siparisMetniGovdesi } from './docs.ts';
 import { ONAYLI } from './onayli.ts';
 import { S } from './store.ts';
 import { ORNEK_LISTE } from '../tedarikciler/ornek.ts';
@@ -56,5 +56,51 @@ describe('Sipariş metni', () => {
       ONAYLI.veri = onceki;
       S.materials = malzemeler;
     }
+  });
+});
+
+describe('4217 D3: grup sipariş metni', () => {
+  const talep = (id: string, siparisId: number, fiyat: number, ek: Partial<Quote> = {}): PurchaseRequest => ({
+    id, no: `ST-${id}`, title: `Deneme ${id}`, items: [{ id: `${id}k`, name: `Deneme kalem ${id}`, qty: 2, unit: 'adet' }],
+    quotes: [{ ...q, id: `q${id}`, supplierId: 'fa', prices: { [`${id}k`]: fiyat }, ...ek }],
+    award: { mode: 'single', quoteId: `q${id}`, orderNo: `SA-${id}`, siparisId, lines: [] },
+  }) as unknown as PurchaseRequest;
+  const grup = { no: 'GR-1', uyeler: [
+    { siparisId: 1, talepId: 'a', talepNo: 'ST-a', no: 'SA-a', siparisNo: '' },
+    { siparisId: 2, talepId: 'b', talepNo: 'ST-b', no: 'SA-b', siparisNo: '' },
+  ] };
+  it('üyeler sırayla, ara toplamlı; grup toplamı üyelerin toplamı; ödeme aynıysa bir kez sonda', () => {
+    S.requests = { a: talep('a', 1, 10), b: talep('b', 2, 5) };
+    S.suppliers = { fa: { id: 'fa', name: 'Deneme Tedarikçi', contact: 'Deneme Yetkili' } as never };
+    const m = grupSiparisMetni(grup);
+    expect(m.split('\n')[0]).toBe('Konu: Sipariş grubu GR-1 (2 sipariş)');
+    expect(m).toContain('Sayın Deneme Yetkili,');
+    expect(m.indexOf('Sipariş SA-a')).toBeLessThan(m.indexOf('Sipariş SA-b'));
+    expect(m.match(/Ara toplam: /g)).toHaveLength(2);
+    expect(m).toMatch(/Grup toplamı: .*30/);
+    expect(m.match(/Ödeme: /g)).toHaveLength(1);
+    expect(m.lastIndexOf('Ödeme: ')).toBeGreaterThan(m.indexOf('Grup toplamı'));
+  });
+  it('ödeme koşulu farklıysa her siparişin altında yazılır; okunamayan üye adıyla yazılır, toplama katılmaz', () => {
+    S.requests = { a: talep('a', 1, 10), b: talep('b', 2, 5, { payDays: 60 }) };
+    let m = grupSiparisMetni(grup);
+    expect(m.match(/Ödeme: /g)).toHaveLength(2);
+    expect(m.lastIndexOf('Ödeme: ')).toBeLessThan(m.indexOf('Grup toplamı'));
+    S.requests = { a: talep('a', 1, 10) };
+    m = grupSiparisMetni(grup);
+    expect(m).toContain('Sipariş SA-b (talep ST-b)');
+    expect(m).toContain('Sipariş ayrıntısı okunamadı.');
+    expect(m).toMatch(/Grup toplamı: .*20/);
+  });
+  it('yazdırma belgesi kullanıcı girdisini kaçışlar (başlık, kalem adı, yetkili); ham etiket çıkmaz', () => {
+    const r = talep('a', 1, 10);
+    S.requests = { a: { ...r, title: '<b>ORN</b>', items: [{ ...r.items[0]!, name: '<i>ORN kalem</i>' }] } as PurchaseRequest, b: talep('b', 2, 5) };
+    S.suppliers = { fa: { id: 'fa', name: 'Deneme Tedarikçi', contact: '<script>x</script>' } as never };
+    const h = grupSiparisBelgesi(grup);
+    expect(h).toContain('&lt;b&gt;ORN&lt;/b&gt;');
+    expect(h).toContain('&lt;i&gt;ORN kalem&lt;/i&gt;');
+    expect(h).toContain('&lt;script&gt;');
+    expect(h).not.toMatch(/<b>|<i>|<script>/);
+    expect(h.startsWith('<div class="doc"><pre class="sa-sg-belge">')).toBe(true);
   });
 });
