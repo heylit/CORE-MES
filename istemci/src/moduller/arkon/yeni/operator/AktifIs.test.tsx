@@ -51,6 +51,8 @@ describe('Aktif iş formu (4240 D2)', () => {
     expect(deger('Makine')).toBe('ORN-CNC-01 · ORN Freze');
     expect(deger('Plan sırası')).toBe('2. sıra · ORN-CNC-01');
     expect(deger('Hazırlık')).toMatch(/^\d+\/4$/);
+    expect(deger('İlk parça')).toBe('Açık değil');
+    expect(deger('Açık not')).toBe('Yok');
     expect(screen.getByText('ORN bağlama notu')).toBeTruthy();
     expect((screen.getByLabelText('UE-ORN-50 ilerlemesi') as HTMLProgressElement).value).toBe(48);
   });
@@ -86,5 +88,18 @@ describe('Aktif iş formu (4240 D2)', () => {
     ciz({ is: { no: 'Atanmış iş yok', part: '', op: '', empty: true, state: 'queued', target: 0, good: 0, scrap: 0, cycle: 0, due: '' } as unknown as Is });
     expect(screen.getByText('Ekranda iş yok')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Kimlik' })).toBeNull();
+  });
+
+  it('açık not yalnız açık pinleri sayar; ilk parçası TMI kararında olan iş bunu söyler', () => {
+    const pins = [{ id: 'p1', by: 'ORN', at: 1, status: 'open' }, { id: 'p2', by: 'ORN', at: 2, status: 'open' }, { id: 'p3', by: 'ORN', at: 3, status: 'done' }];
+    ciz({ is: is({ pins } as Partial<Is>), ilk: { acik: false, sayilan: 0, tmi: true } });
+    expect(deger('Açık not')).toBe('2 not');
+    expect(deger('İlk parça')).toBe('TMI kararı bekleniyor');
+  });
+
+  it('çevrim 120 saniyeden azsa saniye, 120 ve üstünde dakika yazılır', () => {
+    ciz({ is: is({ cycle: 119 }), sonCevrim: 120_000 });
+    expect(deger('Çevrim (plan)')).toBe('119 sn');
+    expect(deger('Son çevrim')).toBe('2 dk');
   });
 });
