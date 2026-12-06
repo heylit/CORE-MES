@@ -77,7 +77,7 @@ import {
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
   isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
-  bildirimGorevi, numuneBildirimi,
+  bildirimGorevi, numuneBildirimi, pencereBildirimleri,
 } from './kurallar.ts';
 import {
   BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, numuneBildirimleri, NumuneSeridi, PlanBandi,
@@ -1710,13 +1710,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       : smartesSayimi(o) ? [{ anahtar: 'smartes', simge: 'laptop' as const, metin: SMARTES_SAYIM_ILETISI, ton: 'sirada' as const }] : []),
     ...(kabulNotu ? [{ anahtar: 'kabul', simge: kabulNotu.uyari ? 'alert' as const : 'check' as const, metin: kabulNotu.metin, ton: kabulNotu.uyari ? 'ayar' as const : 'sirada' as const }] : []),
   ];
-  // 4240 D5: Bildirimler sekmesinin tablosu. Planlı duruş ve vardiya notu kendi bandında (geç ve kapat eylemleriyle) yazar, tabloda
-  // tekrarlanmaz. Emir bekletmesi görev olarak bildirildiyse de satırı tabloda vardır (bugünkü Bilgiler gibi).
-  const penceredeYazan = new Set(['plan', 'devir']);
-  const pencereBildirimleri: TerminalUyarisi[] = [
-    ...(bekletme && !uyarilar.some((u) => u.anahtar === 'beklet') ? [{ anahtar: 'beklet', simge: 'pause' as const, metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' as const }] : []),
-    ...(dar ? uyarilar : genisBildirimler).filter((u) => !penceredeYazan.has(u.anahtar)),
-  ];
+  // 4240 D5: Bildirimler sekmesinin tablosu (kural pencereBildirimleri'nde).
+  const bildirimSatirlari = pencereBildirimleri(dar ? uyarilar : genisBildirimler,
+    bekletme ? { anahtar: 'beklet', simge: 'pause', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' } : null);
   const bildirimEki = (
     <>
       {bantlar}
@@ -1877,7 +1873,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             resim: () => { if (dar) mvYaz('draw'); tabYaz('draw'); }, talimat: tamSayfaAc,
           }}
           rotaIsi={{ secili: rotaIsi < isler.length ? rotaIsi : ai, sec: rotaIsiYaz, ekranHatasi: emrinAdimHatasi }}
-          bildirim={{ satirlar: pencereBildirimleri, ek: bildirimEki, ekSayisi: bilgiSayisi - uyarilar.length + (planliDurus || handover ? 1 : 0) }} />
+          bildirim={{ satirlar: bildirimSatirlari, ek: bildirimEki, ekSayisi: bilgiSayisi - uyarilar.length + (planliDurus || handover ? 1 : 0) }} />
       ) : null}
       {ov === 'isler' ? (
         <Pencere acik kapat={() => ovYaz(null)} baslik="İş emirleri">

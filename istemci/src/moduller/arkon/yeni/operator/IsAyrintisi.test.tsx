@@ -42,7 +42,7 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
         resim: () => olan.push('resim'), talimat: () => olan.push('talimat'),
       }}
       rotaIsi={{ secili: ek.rotaIsi ?? 0, sec: (i) => olan.push(`rotaSec:${String(i)}`), ekranHatasi: ek.rotaHatasi ?? false }}
-      bildirim={{ satirlar: [{ anahtar: 'hz', simge: 'x', metin: 'ORN eksik', ton: 'durdu', ac: () => olan.push('hz') }, { anahtar: 'not', simge: 'alert', metin: 'ORN not', ton: 'ayar' }], ek: null, ekSayisi: 0 }}
+      bildirim={{ satirlar: [{ anahtar: 'hz', simge: 'x', metin: 'ORN eksik', ton: 'durdu', ac: () => olan.push('hz') }, { anahtar: 'not', simge: 'alert', metin: 'ORN not', ton: 'ayar' }], ek: null, ekSayisi: 3 }}
       benim={{ liste: liste as never, ortam: { istasyon: 'ORN-TORNA-1', ekrandaki: null, gecilebilir: [] }, gec: (s) => olan.push(`benim:${s.emirNo}`), suzgec: ek.suzgec ?? 'istasyon', suzgecYaz: () => olan.push('suzgec') }} />,
   );
   return olan;
@@ -130,7 +130,8 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
 
   it('Bildirimler sekmesi sayıyla görünür; bildirim tablosu açılır, geçiş düğmesi yok (4240 D5)', () => {
     const olan = ciz({ sekme: 'bildirim' });
-    expect(screen.getByRole('tab', { name: /Bildirimler/ }).textContent).toContain('2');
+    // Sayı yalnız tablo satırlarıdır; altındaki bant ve kartlar (ekSayisi 3) sayılmaz (Test bakışı 4240-D5 madde 3).
+    expect(screen.getByRole('tab', { name: /Bildirimler/ }).textContent).toBe('Bildirimler2 (2)');
     expect(screen.getByRole('table', { name: 'İşin bildirimleri' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'ORN eksik · aç' }));

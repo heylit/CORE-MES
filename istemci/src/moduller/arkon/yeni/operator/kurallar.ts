@@ -691,5 +691,12 @@ export function uzakKendiligindenAcilir(d: { onizleme: boolean; rol: string | nu
 // üstteki Bildirimler satırında görünür. Eylemli görev ve istasyonun boş hâli Şimdi'de kalır.
 export const bildirimGorevi = (g: { quiet?: boolean; act?: unknown; key?: string } | null | undefined): boolean =>
   !!g && g.quiet === true && !g.act && typeof g.key === 'string';
+// 4240 D5: İş ayrıntısı Bildirimler sekmesinin satırları. Planlı duruş ve vardiya notu kendi bandında (geç ve kapat eylemleriyle) yazar,
+// tabloda tekrarlanmaz. Emir bekletmesi görev olarak bildirildiyse de "Bekleme" satırı tabloda bir kez vardır (bugünkü Bilgiler gibi).
+const PENCEREDE_YAZAN = new Set(['plan', 'devir']);
+export function pencereBildirimleri<T extends { anahtar: string }>(liste: readonly T[], bekletmeSatiri: T | null): T[] {
+  const bekletmeVar = liste.some((u) => u.anahtar === 'beklet');
+  return [...(bekletmeSatiri && !bekletmeVar ? [bekletmeSatiri] : []), ...liste.filter((u) => !PENCEREDE_YAZAN.has(u.anahtar))];
+}
 export const numuneBildirimi = (o: { pendingReq?: unknown; pendingItems?: readonly unknown[] | null }): string | null =>
   o.pendingReq ? `Numune kalitede · ${String((o.pendingItems ?? []).length)} ölçü` : null;

@@ -31,6 +31,8 @@ describe('İş ayrıntısı · Bildirimler (4240 D5)', () => {
     expect(within(satir('ORN iş notu')).getByText('Uyarı')).toBeTruthy();
     expect(within(satir('ORN bilgi')).getByText('Bilgi')).toBeTruthy();
     expect(satir('eksik: ORN').querySelector('[data-ton="hata"]')).not.toBeNull();
+    expect(satir('ORN neden').querySelector('[data-ton="uyari"]')).not.toBeNull();
+    expect(satir('ORN iş notu').querySelector('[data-ton="uyari"]')).not.toBeNull();
     expect(satir('ORN bilgi').querySelector('[data-ton]')).toBeNull();
     // Simge de türden gelir: saat simgeli bildirim "Bekleme" değilse saatle çizilmez (Arayüz ön bakışı 4240-D5 madde 3).
     const simge = (metin: string) => satir(metin).querySelector('td[data-sutun="tur"] path')?.getAttribute('d');
