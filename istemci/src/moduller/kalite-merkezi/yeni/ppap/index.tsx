@@ -11,10 +11,10 @@ import { trd } from '../bicim.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT } from '../tipler.ts';
 import {
-  DURUM_ADI, GEREK_ADI, KAYNAK_ADI, NEDEN_ADI, NEDENLER, PSW_ADI, PSW_DURUMLARI, SEVIYE_ACIKLAMASI, SEVIYE_VARSAYILAN, ayracGruplari, dosyaBasligi,
-  icerikYazilir,
+  DURUM_ADI, GEREK_ADI, NEDEN_ADI, NEDENLER, PSW_ADI, PSW_DURUMLARI, SEVIYE_ACIKLAMASI, SEVIYE_VARSAYILAN, ayracGruplari, dosyaBasligi,
+  icerikYazilir, ogeKaynakMetni,
 } from './ppap-kurallari.ts';
-import { OgeIcerigi } from './OgeIcerigi.tsx';
+import { ICERIKLI_OGELER, OgeIcerigi } from './OgeIcerigi.tsx';
 import { usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, type PpapKomutu } from './veri.ts';
 import './ppap.css';
 
@@ -85,6 +85,7 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
   const [gerek, gerekYaz] = useState<PpapMusteriGeregi | ''>(o.musteriGeregi ?? '');
   const [aciklama, aciklamaYaz] = useState(o.aciklama ?? '');
   const kaynakli = o.kaynak !== 'elle';
+  const kaynakMetni = ogeKaynakMetni(o.kaynak, ICERIKLI_OGELER.has(o.oge));
   const durumSecenekleri = kaynakli
     ? [{ deger: '', baslik: 'Kaynaktan oku' }, { deger: 'gerekmez', baslik: 'Gerekmez' }]
     : [{ deger: '', baslik: 'İşaretsiz' }, { deger: 'bekliyor', baslik: 'Bekliyor' }, { deger: 'tamam', baslik: 'Tamam' }, { deger: 'gerekmez', baslik: 'Gerekmez' }];
@@ -101,7 +102,7 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
         <Rozet ton={o.gerek === 'gonder' ? 'bilgi' : 'pasif'} gorunum={o.gerek === 'musteri' ? 'cizgi' : 'dolu'}>{GEREK_ADI[o.gerek]}</Rozet>
       </header>
       <dl className="km-ppap-kunye">
-        <div><dt>Kaynak</dt><dd>{KAYNAK_ADI[o.kaynak]}</dd></div>
+        <div><dt>Kaynak</dt><dd>{kaynakMetni.kaynak}</dd></div>
         <div><dt>Durum</dt><dd>{durumRozeti(o)}</dd></div>
         <div><dt>Özet</dt><dd>{o.ozet ?? '—'}</dd></div>
         {o.guncelleyenAd && <div><dt>Son işaret</dt><dd>{o.guncelleyenAd}{o.guncelleme ? ` · ${trd(o.guncelleme)}` : ''}</dd></div>}
@@ -109,7 +110,7 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
       {o.yol && <Link className="km-ppap-kaynak" to={o.yol}>Kaynağı aç</Link>}
       <OgeIcerigi dosyaId={c.dosya.id} oge={o.oge} surum={c.dosya.surum} yazilir={yazilir} />
       <p className="km-ppap-not">
-        {kaynakli ? 'Durum kaynağından okunur; elle yalnız "gerekmez" işaretlenir.' : 'Bu öğenin sistemde kaynağı yok: kanıtı açıklamaya yazıp işaretleyin.'}
+        {kaynakMetni.not}
       </p>
       {yazilir && (
         <div className="km-ppap-form">

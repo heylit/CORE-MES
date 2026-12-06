@@ -395,7 +395,7 @@ describe('PPAP dosyası (akış)', () => {
     await yayin(flans, ustRev + 1, resimId, 'prototip');
     await yayin(flans, ustRev + 2, resimId, 'seri');
     const yabanci = 2_000_000_001;
-    await yayin(yabanci, 1, baska, 'seri');
+    await yayin(yabanci, ustRev + 3, baska, 'seri');
     const surum = async () => (await dosyaOku(okur, d.dosya.id)).dosya.surum;
 
     assert.equal((await yaz(okur, yol(7), { kayitlar: [ustRev + 1], surum: 1 })).statusCode, 403);
@@ -499,6 +499,10 @@ describe('PPAP dosyası (akış)', () => {
     await olc(balonlar[0]!.id, '10.3', false, '2 hours');
     await olc(balonlar[0]!.id, '10.05', true, '1 hour');
     await olc(balonlar[1]!.id, '10.2', false, '1 hour');
+    // Aynı numunenin başka resmin balonundaki ölçümü bu dosyanın boyutsal sonucuna girmez.
+    const baskaResim = await resimAc('PPAP icerik2 baska', 1);
+    const baskaBalon = (await o().sahip.tek<{ id: number }>('SELECT id FROM kalite_merkezi_balon WHERE resim_id = $1 ORDER BY no LIMIT 1', [baskaResim]))!.id;
+    await olc(baskaBalon, '10.0', true, '30 minutes');
     const s9 = await yaz(yazar, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/9/secim`, { kayitlar: [n1], surum: 2 });
     assert.equal(s9.statusCode, 200, s9.body);
     const dokuz = await icerik(9);

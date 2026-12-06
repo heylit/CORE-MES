@@ -194,6 +194,10 @@ describe('PPAP dosyaları', () => {
 
     fireEvent.click(within(nav).getByText('ORN- öğe 9'));
     const numune = await screen.findByRole('table', { name: 'Numuneler' });
+    // Durumu elle verilen ama verisi gösterilen öğe "kaynağı yok" demez.
+    expect(screen.getByText('Sistem verisi (durum elle)')).toBeTruthy();
+    expect(screen.getByText('Veri sistemden gösterilir; durumu inceleyip elle işaretleyin.')).toBeTruthy();
+    expect(screen.queryByText(/sistemde kaynağı yok/)).toBeNull();
     const kaydet = screen.getByRole('button', { name: 'Seçimi kaydet' });
     expect(kaydet).toHaveProperty('disabled', true);
     const olcum = screen.getByRole('table', { name: 'Boyutsal sonuçlar' });

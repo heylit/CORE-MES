@@ -141,6 +141,9 @@ test('PPAP 7, 9, 11: yayın ve numune seçimi sürümle yazılır, ölçümler v
 
   await sec('Boyutsal sonuçlar');
   const olcum = page.getByRole('table', { name: 'Boyutsal sonuçlar' });
+  // Durumu elle verilen ama verisi gösterilen öğe "kaynağı yok" demez.
+  await expect(page.getByText('Veri sistemden gösterilir; durumu inceleyip elle işaretleyin.')).toBeVisible();
+  await expect(page.getByText(/sistemde kaynağı yok/)).toHaveCount(0);
   await expect(olcum.getByText('Uygun değil')).toBeVisible();
   await expect(olcum.getByText('Geçer')).toBeVisible();
   await page.getByRole('table', { name: 'Numuneler' }).getByLabel('Numune ORN-UE-0043 op 20 pakete al').check();

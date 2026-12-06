@@ -138,6 +138,7 @@ function BoyutsalIcerik({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'boyutsal'
   return (
     <>
       {i.kapali && <p className="km-ppap-not">Gönderilen ya da kapanan dosyada seçim değişmez.</p>}
+      <h4 className="km-ppap-alt-baslik">Numuneler: pakete girecekleri işaretleyin</h4>
       <Tablo<Numune> etiket="Numuneler" sutunlar={numuneSutunlari} satirlar={i.numuneler} satirAnahtari={(n) => n.id}
         serit={(n) => (i.secili.includes(n.id) ? 'tamam' : null)} bosMesaj="Bu resmin balonları için istenmiş numune yok." />
       {yazilir && i.numuneler.length > 0 && (
@@ -148,6 +149,7 @@ function BoyutsalIcerik({ i, dosyaId, surum, yazilir }: { i: IcerikOf<'boyutsal'
         </div>
       )}
       {secenMetni(i.secim) && <p className="km-ppap-not">{secenMetni(i.secim)}</p>}
+      <h4 className="km-ppap-alt-baslik">Seçili numunelerin ölçümleri</h4>
       {i.secili.length === 0
         ? <p className="km-ppap-not">Pakete girecek numune seçilmedi.</p>
         : <Tablo<Olcum> etiket="Boyutsal sonuçlar" sutunlar={olcumSutunlari} satirlar={i.olcumler} satirAnahtari={(o) => `${String(o.numuneId)}-${String(o.balonNo)}`}
@@ -193,6 +195,7 @@ export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; 
         <Tablo<YeterlilikSatiri> etiket="İlk proses çalışmaları" sutunlar={YETERLILIK_SUTUNLARI} satirlar={yeterlilikKur({ balonlar: i.balonlar }, i.olcumler, i.esikler)}
           satirAnahtari={(s) => s.no} bosMesaj="Bu resimde balon yok." />
       )}
+      {i.tur === 'yeterlilik' && i.balonlar.length > 0 && <p className="km-ppap-not">Özel sınıflı balonlar (CC, KK, SC, İç önemli) önce, sonra balon sırası.</p>}
       {i.tur === 'numune' && (
         <Tablo<Numune> etiket="Numuneler" sutunlar={NUMUNE_SUTUNLARI} satirlar={i.numuneler} satirAnahtari={(n) => n.id}
           bosMesaj="Bu resmin balonları için istenmiş numune yok." />

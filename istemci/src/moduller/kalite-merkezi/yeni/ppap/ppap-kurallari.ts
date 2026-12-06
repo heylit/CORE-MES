@@ -73,3 +73,11 @@ export function olcumSonucMetni(o: { deger: string | null; nitel: 'gecer' | 'gec
   if (o.deger !== null) return Number(o.deger).toLocaleString('tr-TR', { maximumFractionDigits: 6 });
   return o.nitel === 'gecer' ? 'Geçer' : o.nitel === 'gecmez' ? 'Geçmez' : '—';
 }
+
+// Durumu elle işaretlenen ama verisi ayrıntıda gösterilen öğe (7, 9, 11 kaynaksız): "kaynağı yok" demek yanıltır; veri sistemdendir,
+// yalnız durum elle verilir.
+export function ogeKaynakMetni(kaynak: PpapKaynagi, veriGosterilir: boolean): { kaynak: string; not: string } {
+  if (kaynak !== 'elle') return { kaynak: KAYNAK_ADI[kaynak], not: 'Durum kaynağından okunur; elle yalnız "gerekmez" işaretlenir.' };
+  if (veriGosterilir) return { kaynak: 'Sistem verisi (durum elle)', not: 'Veri sistemden gösterilir; durumu inceleyip elle işaretleyin.' };
+  return { kaynak: KAYNAK_ADI.elle, not: 'Bu öğenin sistemde kaynağı yok: kanıtı açıklamaya yazıp işaretleyin.' };
+}
