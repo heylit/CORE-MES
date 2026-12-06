@@ -48,7 +48,7 @@ export function SiparisListesi({ c, p, cizelgede }: ListeOzellikleri) {
     { anahtar: 'durum', baslik: 'Durum', hucre: (s) => { const d = siparisDurumu(J, s.id, s.iptal === true); return d ? <Rozet ton={d.ton}>{d.ad}</Rozet> : '—'; } },
     islem((s) => (
       <>
-        {p && s.iptal !== true && <KucukDugme ad="Çizelgede göster" simge="gantt" yap={() => { cizelgede(s.id); }} />}
+        {p && s.iptal !== true && <KucukDugme ad="Kokpit'te göster" simge="target" yap={() => { cizelgede(s.id); }} />}
         <SahipDugmesi ad="Sil" simge="trash" />
       </>
     )),
