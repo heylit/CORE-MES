@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import type { AZAMI_HAZIRLIK_EMRI as SINIR, HazirlikCevabi, HazirlikMaddesi, HazirlikOzetiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { api } from '../../../../ortak/veri/api.ts';
-import { HAZIRLIK_MADDE_BILGISI } from '../../../uretim-emirleri/disari.ts';
+import { HAZIRLIK_MADDELERI } from './hazirlik-maddeleri.ts';
 import { acikSure, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 
 // 4236 K2: başlamamış işin hazırlığı. Kaynak Üretim Hazırlık listesinin okuduğu uçtur (emir ayrıntısındaki hazırlıkla aynı); burada
@@ -37,7 +37,7 @@ export function uretimEmriKimligi(job: string): number | null {
 export function hazirlikRozeti(h: HazirlikCevabi | undefined): HazirlikRozeti | null {
   if (!h) return null;
   const eksikler = h.maddeler.filter((x) => x.durum === 'eksik').map((x): HazirlikEksigi => {
-    const b = HAZIRLIK_MADDE_BILGISI[x.madde];
+    const b = HAZIRLIK_MADDELERI[x.madde];
     return { madde: x.madde, ad: b.ad, sahip: b.sahip, durdurur: !b.uyarir, git: b.git };
   }).sort((a, b) => Number(b.durdurur) - Number(a.durdurur));
   if (eksikler.length === 0) return null;
