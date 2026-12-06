@@ -361,7 +361,9 @@ test.describe('yönetici Excel\'den yapıştır', () => {
 
   test('4207-7b: Shift ile aralık seçilir, seçilenlere tek sütun yazılır; çubuk dar ekranda taşmaz', async ({ page, ag, ac }, bilgi) => {
     const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
-    const resim = { ...RESIM, balonlar: RESIM.balonlar.map((b) => ({ ...b, ayrinti })) };
+    // Uzun liste (40 balon): çubuk kaydırınca üstte kalır, yazılan ilk hücre görünür alana gelir (Arayüz bakışı).
+    const cok = Array.from({ length: 37 }, (_, i) => balon(i + 4, { nominal: `Ø${String(i + 4)}` }));
+    const resim = { ...RESIM, balonlar: [...RESIM.balonlar, ...cok].map((b) => ({ ...b, ayrinti })) };
     await sahte(page, { pfmea: null, bagli: false }, { ...PARCA, resimler: [resim] });
     await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
     const p = await isSekmesi(page, 'Kontrol planı');
@@ -388,8 +390,13 @@ test.describe('yönetici Excel\'den yapıştır', () => {
     expect(await cubuk.getByLabel('Değer').evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().width >= 120), 'Değer alanı dar değil').toBe(true);
     expect((await tasmaOlc(page)).belge, 'yatay taşma (toplu çubuk)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-toplu-secili.png'), fullPage: true });
+    // ≥768'de çubuk kayan panelin üstüne yapışır; dar ekranda yapışmaz (birkaç satıra kırılır, listeyi kapatırdı).
+    await p.getByRole('checkbox', { name: 'Balon 40 seç' }).scrollIntoViewIfNeeded();
+    if ((page.viewportSize()?.width ?? 0) >= 768) await expect(cubuk, 'çubuk listenin sonunda da görünür').toBeInViewport();
+    else await expect(cubuk, 'dar ekranda çubuk yapışmaz').not.toBeInViewport();
     await cubuk.getByRole('button', { name: 'Seçilenlere yaz' }).click();
     await expect(p.getByText('2 balonda Ölçüm ekipmanı yazıldı: Komparatör. Kaydet ile yazılır.')).toBeVisible();
+    await expect(p.getByRole('button', { name: /^Balon 1 Ölçüm ekipmanı: Komparatör.*değişti/ }).filter({ visible: true }).first(), 'yazılan ilk hücre görünür').toBeInViewport();
     await expect(p.getByRole('button', { name: /^Balon 3 Ölçüm ekipmanı: Komparatör.*değişti/ }).first()).toBeAttached();
     await expect(p.getByRole('button', { name: /^Balon 2 Ölçüm ekipmanı: Komparatör/ })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma (yazıldı)').toBeLessThanOrEqual(0);

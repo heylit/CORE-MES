@@ -86,12 +86,23 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
   const sira = balonlar.map((b) => b.no);
   const sec = (no: number, shift: boolean) => { seciliYaz((x) => aralikSec(sira, x, sonSecilen, no, shift)); sonSecilenYaz(no); };
   const topluSutunlar = BALON_SUTUNLARI.filter((x) => !x.kilitli);
+  // Yapıştırılan ya da toplu yazılan ilk hücre görünür alana getirilir (tablo kıvrımın altında ya da sütun yatay kaymada olabilir).
+  const tabloKabi = useRef<HTMLDivElement>(null);
+  const [odak, odakYaz] = useState<{ no: number; baslik: string } | null>(null);
+  useEffect(() => {
+    if (odak === null) return;
+    const hucre = [...(tabloKabi.current?.querySelectorAll('[aria-label]') ?? [])].find((e) => e.getAttribute('aria-label')?.startsWith(`Balon ${String(odak.no)} ${odak.baslik}:`) === true);
+    hucre?.scrollIntoView?.({ block: 'center', inline: 'center' });
+    odakYaz(null);
+  }, [odak]);
   const topluUygula = (sutun: DuzenSutunu, deger: string) => {
     const nolar = sira.filter((n) => secili.has(n));
     balonDuzeni.kapat();
     taslakYaz((t) => (t === null ? t : topluYaz(t, nolar, sutun.anahtar as YapistirmaAlani, deger)));
     const metin = deger === '' ? 'boşaltıldı' : `yazıldı: ${hucreMetni(sutun, deger)}`;
     topluSonucYaz(`${String(nolar.length)} balonda ${sutun.baslik} ${metin}. Kaydet ile yazılır.`);
+    // Değişen sütun yatay kaymada ya da kıvrımın altında olabilir: ilk seçili balonun hücresi görünür alana gelir (7a yapıştırmasıyla aynı).
+    if (nolar[0] !== undefined) odakYaz({ no: nolar[0], baslik: sutun.baslik });
   };
   const secimSutunu: Sutun<BalonSatiri> = {
     anahtar: 'sec', baslik: 'Seç', csv: false, kirilmaz: true, kartta: true,
@@ -181,15 +192,6 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
   // 4207-7a: Excel'den panoyla yapıştırma. Düğme ya da tablo üstünde Ctrl+V (açık hücre girdisi kendi yapıştırmasını alır).
   const [yapistirilan, yapistirilanYaz] = useState<string | null>(null);
   const [yapistirildi, yapistirildiYaz] = useState<string | null>(null);
-  // Eklenen ilk satırın ilk yapıştırılan hücresi görünür alana getirilir (tablo kıvrımın altında ya da sütun yatay kaymada olabilir).
-  const tabloKabi = useRef<HTMLDivElement>(null);
-  const [odak, odakYaz] = useState<{ no: number; baslik: string } | null>(null);
-  useEffect(() => {
-    if (odak === null) return;
-    const hucre = [...(tabloKabi.current?.querySelectorAll('[aria-label]') ?? [])].find((e) => e.getAttribute('aria-label')?.startsWith(`Balon ${String(odak.no)} ${odak.baslik}:`) === true);
-    hucre?.scrollIntoView?.({ block: 'center', inline: 'center' });
-    odakYaz(null);
-  }, [odak]);
   const panodan = (o: ClipboardEvent<HTMLDivElement>) => {
     if (yaziyor || (o.target instanceof HTMLElement && o.target.closest('input, textarea, select') !== null)) return;
     const m = o.clipboardData.getData('text/plain');
