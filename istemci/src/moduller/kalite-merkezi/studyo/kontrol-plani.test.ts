@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, hataOzeti, kontrolTaslagiHatali, prosesHatalari,
-  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, tepkiSirasi, type PlanSatiri,
+  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, type PlanSatiri,
 } from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
@@ -224,5 +224,17 @@ describe('Kontrol planı ızgarası balon alanları (4207 dilim 4)', () => {
     expect(hataOzeti(hatali)).toBe('6 hücre hatalı: Balon 1 Nominal, Balon 1 Alt sınır, Balon 1 Adet, Balon 2 Nominal ve 2 hücre daha. Düzeltince Kaydet açılır.');
     expect(hataOzeti({ ...t, tepkiler: { ...t.tepkiler, 1: 'a'.repeat(301) } })).toBe('1 hücre hatalı: Balon 1 Tepki planı. Düzeltince Kaydet açılır.');
     expect(hataOzeti(t)).toBeNull();
+  });
+});
+
+describe('4207 dilim 6b: sınıfa göre sıklık önerisi (kaynaksız taslak tablo)', () => {
+  it('yalnız sıklığı boş ve sınıfı tablodaki balona öneri verir; dolu sıklığa ve sınıfsıza dokunmaz', () => {
+    const r = resim({ balonlar: [balon(1), balon(2), balon(3), balon(4), balon(5, { siklik: 'Her 5' }), balon(6)] });
+    const t = kontrolTaslagiKur(r);
+    const siniflar = new Map<number, string | null>([[1, 'CC'], [2, 'KK'], [3, 'SC'], [4, 'IC'], [5, 'CC'], [6, null]]);
+    expect([...siklikOnerileri(t, siniflar)]).toEqual([[1, 'Her parça'], [2, 'Her parça'], [3, 'İlk parça + her 10'], [4, 'İlk parça + her 25']]);
+    const yazili = { ...t, balonlar: { ...t.balonlar, 1: { ...t.balonlar[1]!, siklik: '  ' } } };
+    expect(siklikOnerileri(yazili, siniflar).get(1)).toBe('Her parça');
+    expect(siklikOnerileri(t, new Map([[1, 'XX']])).size).toBe(0);
   });
 });
