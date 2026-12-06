@@ -99,7 +99,7 @@ import { Ozetim, ozetimGorunur } from './Ozetim.tsx';
 import { EylemCubugu } from './EylemCubugu.tsx';
 import { BenimIslerimDugmesi, useIslerim } from './BenimIslerim.tsx';
 import { IsListesi, type ListeSuzgeci } from './IsListesi.tsx';
-import { IsAyrintisi } from './IsAyrintisi.tsx';
+import { IsAyrintisi, type AyrintiSekmesi } from './IsAyrintisi.tsx';
 import { bagliMakine, cihaziBagla, cihazKimligi, planFarki } from './cihaz-bagi.ts';
 import { GUVENCE_EYLEMLERI, KartIstePenceresi, useKisiGuvencesi, type GuvenceEylemi } from './KisiGuvencesi.tsx';
 import { YerSecimi } from './YerSecimi.tsx';
@@ -1722,6 +1722,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const islerimOrtami = { istasyon: MACHINE, ekrandaki: ekrandakiTmi === null ? null : { emirId: ekrandakiTmi, isEmriId: tmiIsEmriId(o.pkg) }, gecilebilir: [] };
   // 3550 D: Benim işlerim ayrı pencere değil, tek iş listesinin süzgecidir; düğme listeyi o süzgeçle açar (geniş: İşler sekmesi, telefon: İşler görünümü).
   const [suzgec, suzgecYaz] = useState<ListeSuzgeci>('istasyon');
+  const [ayrintiSekmesi, ayrintiSekmesiYaz] = useState<AyrintiSekmesi>('isler');
   const benimIslerim = <BenimIslerimDugmesi liste={islerimListesi} ortam={islerimOrtami} ac={() => { suzgecYaz('benim'); if (dar) mvYaz('queue'); else ovYaz('isler'); }} />;
   const islerimGec = (sat: { emirId: number; isEmriId: number | null }) => {
     const i = isler.findIndex((x) => tmiEmirId(x.pkg) === sat.emirId && (sat.isEmriId === null || tmiIsEmriId(x.pkg) === sat.isEmriId));
@@ -1741,8 +1742,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     return { istasyon: (x?.pkg && x.pkg.machine) || MACHINE, makine: mc || null, makineAd: mc ? makineBul(tesis, mc)?.name || null : null };
   };
   const kartYeri = (i: number): IsYeriBilgisi => { const y = isYeri(i); return y.istasyon === MACHINE ? { ...y, istasyon: '' } : y; };
-  // 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar; pencere İşler sekmesinde "Bu istasyon" süzgeciyle başlar.
-  const isleriAc = () => { suzgecYaz('istasyon'); ovYaz('ayrinti'); };
+  // 4240: satır başlıkları İş ayrıntısı penceresini kendi sekmesinde açar. Sıradaki işler -> İşler ("Bu istasyon" süzgeciyle, D1),
+  // Proje bilgileri -> Aktif iş (D2).
+  const isleriAc = () => { suzgecYaz('istasyon'); ayrintiSekmesiYaz('isler'); ovYaz('ayrinti'); };
+  const aktifAc = () => { ayrintiSekmesiYaz('aktif'); ovYaz('ayrinti'); };
+  const adimSirasi = (() => {
+    const id = tmiIsEmriId(o.pkg);
+    const k = id === null || !emrinAdimlari ? -1 : emrinAdimlari.adimlar.findIndex((a) => a.isEmriId === id);
+    return k < 0 || !emrinAdimlari ? null : { sira: k + 1, toplam: emrinAdimlari.adimlar.length };
+  })();
   // 3583: sıra şeridi hep vardır (iş yokken ve tek işte de); sayfa şeridin gelip gitmesiyle oynamaz. İşler düğmesi şerit olmayan durumun düğmesidir.
   const siraSeridiVar = isler.some((x) => !x.empty) && (!dar || isler.length >= 2);
   const siraSeridi = (
@@ -1839,7 +1847,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {ov === 'ayrinti' ? (
         <IsAyrintisi istasyon={MACHINE || '—'} isler={isler} ekranda={ai} siradaki={siradakiAnahtar} yer={isYeri} rota={{ emirId: tmiEmirId(o.pkg), v: emrinAdimlari }}
           gec={(i) => isSec(i)} kapat={() => ovYaz(null)} onizleme={pv}
-          benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec, suzgec, suzgecYaz }} />
+          benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec, suzgec, suzgecYaz }}
+          sekme={ayrintiSekmesi} sekmeYaz={ayrintiSekmesiYaz}
+          aktif={{
+            bilgi: {
+              is: o, durum: <AnlikDurum oz={oz} since={since} uyari={false} sureYoksaYazma />, adim: adimSirasi, yer: isYeri(ai), operator: ME || null,
+              hatali: hataliSayisi, sonCevrim: cevrim.son(), ilk, since, simdi: Date.now(),
+            },
+            resim: () => { if (dar) mvYaz('draw'); tabYaz('draw'); }, talimat: tamSayfaAc, rotaAc,
+          }} />
       ) : null}
       {ov === 'isler' ? (
         <Pencere acik kapat={() => ovYaz(null)} baslik="İş emirleri">
@@ -2072,7 +2088,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {/* 3883 A3: üstte tek panel (Bildirimler, Sıradaki işler, Rota, Proje bilgileri). 4152 E: büyük durum şeridi yok; durum ekrandaki işin kartında ve rotadaki adımındadır. */}
       <BilgiPaneli uyarilar={genisBildirimler} bilgiAc={bilgiAc} isleriAc={isleriAc} isler={isler} ekranda={ai} bakilan={b ? bi : -1} sec={(i) => bakYaz(i)}
         siradakiMi={(i) => siraAnahtari(isler[i]!) === siradakiAnahtar} onizleme={b ? { don: () => bakilanYaz(null), gec: () => isSec(bi) } : null}
-        rota={{ v: emrinAdimlari, hata: emrinAdimHatasi, ac: rotaAc }} durum={<AnlikDurum oz={oz} since={since} uyari={false} />} is={o} />
+        rota={{ v: emrinAdimlari, hata: emrinAdimHatasi, ac: rotaAc }} durum={<AnlikDurum oz={oz} since={since} uyari={false} />} is={o} projeAc={aktifAc} />
       {/* 791 b: iki sütun (üretim, ayrıntı). Sütunlar ekran yüksekliğine sığar, taşan sütun kendi içinde kayar. */}
       <div className="tc-ay1-izgara">
         <div className="tc-ay1-orta tc-ay1-sutun">

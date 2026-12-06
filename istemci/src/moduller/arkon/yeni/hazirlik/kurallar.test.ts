@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, onaySayisiIletisi, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_TURLERI, onaySayisiIletisi, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
 import { takimKullanimi } from './TakimKarti.tsx';
@@ -198,5 +198,22 @@ describe('4214 onay sayısı iletisi', () => {
     expect(onaySayisiIletisi({ type: '$merged', store: 'results' })).toBe(false);
     expect(onaySayisiIletisi({ type: '$db', store: 'results' })).toBe(false);
     expect(onaySayisiIletisi({ type: 'pkg', store: 'pkgs' })).toBe(false);
+  });
+});
+
+describe('4214 ortak çizim kaydı', () => {
+  const iv = HAZIR_ISLEYICI_SURUMU;
+  it('kayıt nesne olmalı; resim gerekiyorsa D olmalı', () => {
+    expect(ortakKaydiKullanilir({ V: {}, iv }, false)).toBe(true);
+    expect(ortakKaydiKullanilir({ V: {}, iv }, true)).toBe(false);
+    expect(ortakKaydiKullanilir({ V: {}, D: { svg: '' }, iv }, true)).toBe(true);
+    expect(ortakKaydiKullanilir(undefined, false)).toBe(false);
+    expect(ortakKaydiKullanilir([], false)).toBe(false);
+  });
+  it('Risk 1: başka işleyici sürümünün ya da sürümsüz (eski) kaydı kullanılmaz; damga sürümü yazar', () => {
+    expect(ortakKaydiKullanilir({ V: {} }, false)).toBe(false);
+    expect(ortakKaydiKullanilir({ V: {}, iv: iv + 1 }, false)).toBe(false);
+    expect(ortakKaydiKullanilir(isleyiciDamgala({ V: {} }), false)).toBe(true);
+    expect(isleyiciDamgala(null)).toBe(null);
   });
 });

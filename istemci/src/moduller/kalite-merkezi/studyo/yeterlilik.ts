@@ -44,7 +44,9 @@ export function yeterlilikDurumu(s: { alt: number | null; ust: number | null; n:
 }
 
 // Özel karakteristik (CC, SC, kritik) önce, sonra balon numarası.
-export function yeterlilikKur(resim: KmResim, olcumler: readonly KmYeterlilikBalonu[], e: KmYeterlilikEsikleri): YeterlilikSatiri[] {
+// PPAP 11 (4206 D1b) aynı hesabı dosyanın balon satırlarıyla kullanır; yalnız bu alanlar okunur.
+export type YeterlilikBalonu = Pick<KmResim['balonlar'][number], 'no' | 'nominal' | 'tolerans' | 'alt' | 'ust' | 'kritik'> & { sinif?: string | null };
+export function yeterlilikKur(resim: { balonlar: readonly YeterlilikBalonu[] }, olcumler: readonly KmYeterlilikBalonu[], e: KmYeterlilikEsikleri): YeterlilikSatiri[] {
   const veri = new Map(olcumler.map((o) => [o.no, o]));
   return resim.balonlar.map((b): YeterlilikSatiri => {
     const o = veri.get(b.no);
