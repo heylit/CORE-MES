@@ -1,16 +1,20 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { ADRES, test, yazi130 } from './ortak.ts';
 import type { Hesap } from './ortak.ts';
+import { CALISMA_KLASORU } from './yollar.ts';
 
-// Teslim resmi (4243): bakış için dal kurmadan beş ölçüde resim. Yazar teslimde bir komutla çeker, Arayüz resimden bakar.
-// Yalnız ortam değişkeni verilince test doğar; CI'da ve olağan ekran koşusunda hiç test yoktur.
-//   TMIV2_RESIM_YOLLAR=/kokpit,/plan TMIV2_RESIM_KLASOR=/mnt/project-files/<kart>/resim \
-//     npx playwright test -c ekran-testleri resim.spec.ts --project g1280
-// İsteğe bağlı TMIV2_RESIM_HESAP (varsayılan ornek.yonetici): role göre sade ekranı o rolün gözüyle çekmek için.
-const yollar = (process.env['TMIV2_RESIM_YOLLAR'] ?? '').split(',').map((y) => y.trim()).filter((y) => y.startsWith('/'));
-const klasor = process.env['TMIV2_RESIM_KLASOR']?.trim() ?? '';
-const hesap = (process.env['TMIV2_RESIM_HESAP']?.trim() || 'ornek.yonetici') as Hesap;
+// Teslim resmi (4243): bakış için dal kurmadan beş ölçüde resim. Yazar teslimde çeker, Arayüz resimden bakar.
+// İstek ortam değişkeniyle değil dosyayla gelir: `.env` varken süreç ortamındaki TMIV2_ değişkeni sunucuyu "Ortam çelişkisi"
+// ile durdurur (araclar/ortam.ts). Dosya yoksa test doğmaz; CI'da ve olağan ekran koşusunda hiç test yoktur. Koşu dosyayı siler.
+//   echo '{"yollar":["/kokpit"],"klasor":"/mnt/project-files/<kart>/resim"}' > /tmp/tmiv2-ekran/resim.json
+//   npx playwright test -c ekran-testleri resim.spec.ts --project g1280
+// İsteğe bağlı "hesap" (varsayılan ornek.yonetici): role göre sade ekranı o rolün gözüyle çekmek için.
+const ISTEK = join(CALISMA_KLASORU, 'resim.json');
+const istek = existsSync(ISTEK) ? JSON.parse(readFileSync(ISTEK, 'utf8')) as { yollar?: unknown; klasor?: unknown; hesap?: unknown } : {};
+const yollar = Array.isArray(istek.yollar) ? istek.yollar.filter((y): y is string => typeof y === 'string' && y.startsWith('/')) : [];
+const klasor = typeof istek.klasor === 'string' ? istek.klasor : '';
+const hesap = (typeof istek.hesap === 'string' ? istek.hesap : 'ornek.yonetici') as Hesap;
 
 // Arayüz rol kartındaki ölçüler: 1280x1000, 1280x800, 768, 360 ve 360 %130 yazı.
 const OLCULER = [
@@ -26,10 +30,14 @@ const dosyaAdi = (yol: string): string => yol.replace(/^\/+/, '').replace(/[^a-z
 test.use({ hesap });
 
 test.describe('teslim resmi', () => {
+  test.describe.configure({ mode: 'serial' });
+  test.afterAll(() => { rmSync(ISTEK, { force: true }); });
+
   for (const yol of yollar) {
     test(`${yol} beş ölçüde`, async ({ page, ac }, bilgi) => {
       // Ölçüleri test kendisi kurar; tek projede koşması yeter.
-      test.skip(klasor === '' || bilgi.project.name !== 'g1280', 'TMIV2_RESIM_KLASOR yok ya da g1280 dışı proje');
+      test.skip(klasor === '' || bilgi.project.name !== 'g1280', 'resim.json klasör vermedi ya da g1280 dışı proje');
+      test.setTimeout(120_000);
       mkdirSync(klasor, { recursive: true });
       for (const o of OLCULER.filter((x) => !x.yazi)) {
         await page.setViewportSize({ width: o.width, height: o.height });
