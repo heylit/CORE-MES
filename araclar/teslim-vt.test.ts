@@ -5,8 +5,9 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
+import { vtModulleri } from './teslim-kontrolleri.ts';
 import {
-  anaDalYamaKimlikleri, dayanakDurumu, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
+  anaDalYamaKimlikleri, artimliDosyalar, oncekiTurSatirlari, dayanakDurumu, dosyaOzeti, denemeOrtami, initdbArgumanlari, istemciSarmalayicisi, pgBinBul, sarmalayiciyaYonelt, sonucMetni, sonucOku, sureSatiri, testPlani, tipPlani, tipProjeleri, istemciyeBakanSunucuTestleri, kararDosyalari, kisaYolKarari, veritabanisizMi, VT_ISTEMCI_YAPILANDIRMASI, vtDenetle, yamaKimlikleri,
 } from './teslim-vt.ts';
 
 const SHA = 'a'.repeat(64);
@@ -64,6 +65,63 @@ test('sonuc (4237-1): kip ve süre başlıkta okunur; süre satırı dakikayla, 
   assert.deepEqual(sonucOku(sonucMetni(s, [])), s);
   assert.equal(sureSatiri('/x/4300-1', s), '2026-12-05T10:12:30.000Z\t4300-1\t12.5\tgecti\thizli');
   assert.equal(sureSatiri('/x/4300-1', { pg: 18, yamalar: [], gecti: false }), null);
+});
+
+test('oncekiTurSatirlari (4237-2): artımlı turda koşmayan modülün önceki GEÇTİ satırı taşınır; teslim kontrolü onu koşmuş sayar', () => {
+  const onceki = [
+    '```',
+    'GEÇTİ   test:modul stok (sunucu)',
+    'GEÇTİ   test:modul stok (istemci)',
+    'GEÇTİ   test:modul plan (sunucu) · komşu',
+    'GEÇTİ   test:modul kalite (sunucu) · önceki tur',
+    'KIRMIZI test:modul finans (sunucu)',
+    'GEÇTİ   çekirdek testleri',
+    '```',
+  ].join('\n');
+  const buTur = ['Artımlı deneme: önceki yeşil denemeden beri değişen 1 dosya', 'GEÇTİ   test:modul stok (sunucu)'];
+  const tasinan = oncekiTurSatirlari(onceki, buTur);
+  assert.deepEqual(tasinan, [
+    'GEÇTİ   test:modul stok (istemci) · önceki tur',
+    'GEÇTİ   test:modul plan (sunucu) · komşu · önceki tur',
+    'GEÇTİ   test:modul kalite (sunucu) · önceki tur',
+  ], 'bu turda koşan taraf taşınmaz, kırmızı ve modül dışı satır taşınmaz, ek bir kez');
+  assert.deepEqual(oncekiTurSatirlari(onceki, ['KIRMIZI test:modul stok (istemci)']).map((x) => x.slice(0, 30)).filter((x) => x.includes('stok')), ['GEÇTİ   test:modul stok (sunuc'], 'bu turda kırmızı koşan taraf da taşınmaz');
+  const metin = [...buTur, ...tasinan].join('\n');
+  assert.deepEqual(vtModulleri(metin).sort(), ['kalite', 'plan', 'stok'], 'değişmeyen modül ve komşu teslim kontrolünde koşmuş sayılır');
+  assert.deepEqual(oncekiTurSatirlari(null, buTur), []);
+});
+
+test('sonucMetni/sonucOku (4237-2): özetteki boşluklu ve = içeren yol bozulmaz', () => {
+  const ozet = { 'istemci/src/a b.ts': 'abc', 'x=y.ts': 'def', 'yuzde%.ts': '-' };
+  const s = sonucOku(sonucMetni({ pg: 18, yamalar: [], gecti: true, taban: 't', ozet }, []));
+  assert.deepEqual(s?.ozet, ozet);
+});
+
+test('artimliDosyalar (4237-2): önceki yeşil ve aynı tabanda yalnız blob kimliği değişen, eklenen ya da yamadan çıkan dosya', () => {
+  const onceki = { pg: 18, yamalar: [SHA], gecti: true, taban: 'abc', ozet: { 'a.ts': '1', 'b.ts': '2', 'c.ts': '3' } };
+  assert.deepEqual(artimliDosyalar(onceki, 'abc', { 'a.ts': '1', 'b.ts': '9', 'd.ts': '4' }), ['b.ts', 'c.ts', 'd.ts']);
+  assert.deepEqual(artimliDosyalar(onceki, 'abc', { 'a.ts': '1', 'b.ts': '2', 'c.ts': '3' }), []);
+  assert.equal(artimliDosyalar({ ...onceki, gecti: false }, 'abc', {}), null);
+  assert.equal(artimliDosyalar(onceki, 'baska', {}), null);
+  assert.equal(artimliDosyalar({ pg: 18, yamalar: [], gecti: true }, 'abc', {}), null);
+  assert.equal(artimliDosyalar(null, 'abc', {}), null);
+  const s = { ...onceki, kip: 'hizli' as const };
+  assert.deepEqual(sonucOku(sonucMetni(s, [])), s);
+});
+
+test('dosyaOzeti (4237-2): ağaçtaki blob, silinen dosya "-"', () => {
+  const kok = mkdtempSync(join(tmpdir(), 'tmiv2-ozet-'));
+  try {
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@example.invalid', ...a], { cwd: kok, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    writeFileSync(join(kok, 'a.ts'), 'a\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a');
+    const blob = git('rev-parse', 'HEAD:a.ts');
+    assert.deepEqual(dosyaOzeti(kok, ['a.ts', 'yok.ts']), { 'a.ts': blob, 'yok.ts': '-' });
+  } finally {
+    rmSync(kok, { recursive: true, force: true });
+  }
 });
 
 test('tipProjeleri: package.json tip betiğindeki altı proje okunur (3864)', () => {
