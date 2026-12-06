@@ -188,7 +188,8 @@ html.tc-ay-tv .tc-ay3-pano-ozet .tc-ay3-ozet-kutu b { font-size: var(--yazi-2xl)
    iş merkezi süzgeci ayrı çipler. */
 .tc-ay3-serit-bas { display: grid; gap: var(--pay-ince); min-width: 0; }
 .tc-ay3-serit-bas > b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tc-ay3-serit-bas > small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* İş merkezi notu büyük yazıda iki satıra sarar; daha uzunu kesilir, tamamı title'da. */
+.tc-ay3-serit-bas > small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
 .tc-ay3-serit-bos { display: grid; place-items: center; min-block-size: var(--dokunma-ana); border: var(--cizgi-ince) dashed var(--edge); border-radius: var(--yari-2); }
 .tc-ay3-kuyruk-arac .tc-ay3-secmeli { gap: var(--b-2); padding: 0; border: 0; background: none; }
 .tc-ay3-kuyruk-arac .tc-ay3-secmeli button { border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-tam); background: var(--panel); white-space: nowrap; }

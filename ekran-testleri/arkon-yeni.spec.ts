@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { HESAPLAR, type Hesap } from './hesaplar.ts';
-import { ADRES, expect, test } from './ortak.ts';
+import { ADRES, expect, test, yazi130 } from './ortak.ts';
 
 // Üretim Hazırlık TS ekranı (Soru 271 c). Ölçüt bugünkü çerçevedir: her sayfanın testi parçasıyla gelir ve eski ekranda bugün
 // çalışan davranışı yeni yolda sınar. İskelet yalnız kabuğu sınar; bölümlerin içine bakmaz.
@@ -490,6 +490,17 @@ test.describe('A3 Pano ve kuyruk · yetki', () => {
     await expect(page).toHaveURL(/\/arkon\/planlama$/);
     await expect(page.getByRole('region', { name: 'Plan Kuyruğu' }).getByRole('button', { name: /Planlı duruşlar/ })).toBeVisible();
   });
+});
+
+// 4238: şerit başındaki iş merkezi notu tek satırda kesiliyordu; büyük yazıda iki satıra sarar.
+test('4238: Plan Kuyruğu şerit başındaki iş merkezi notu %130 yazıda kesilmez', async ({ page, ag, ac }) => {
+  await yazi130(page);
+  await ac('/arkon/planlama');
+  const notlar = page.getByRole('region', { name: 'Plan Kuyruğu' }).locator('.tc-ay3-serit-bas > small');
+  await expect(notlar.first()).toBeVisible();
+  const kesik = await notlar.evaluateAll((es) => es.filter((e) => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+  expect(kesik).toEqual([]);
+  expect(ag.hatalar).toEqual([]);
 });
 
 // Kuyruk'un ayrı ekranı yok: /kuyruk ve /kuyruk/eski yer imleri Üretim Hazırlık > Plan Kuyruğu'na gider. Ana menüde Kuyruk satırı yoktur;
