@@ -75,6 +75,30 @@ describe('A1 Üretim Terminali', () => {
     }
   }, 40000);
 
+  it('4214 D2a: sunucunun paket kaydı iletisi yalnız bu istasyona değiyorsa paketleri yeniden çeker; ard arda iletiler tek okuma', async () => {
+    const istekler = sunucuKur(ISTASYONLU, sunucu());
+    arkonAc('/uretim-terminali');
+    await ekran();
+    const paketOkumasi = () => istekler.filter((i) => i.yontem === 'GET' && i.yol === '/arkon/belgeler/pkgs').length;
+    await waitFor(() => { expect(paketOkumasi()).toBeGreaterThan(0); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    const kanal = new BroadcastChannel('arkon-mes');
+    try {
+      const once = paketOkumasi();
+      kanal.postMessage({ type: '$db', store: 'pkgs', id: 'pk-baska-1', st: ['IST-9'], mid: 'd2a-1' });
+      await new Promise((r) => setTimeout(r, 700));
+      expect(paketOkumasi()).toBe(once);
+      for (const [i, id] of ['pk-yeni-1', 'pk-yeni-2', 'pk-yeni-3'].entries()) kanal.postMessage({ type: '$db', store: 'pkgs', id, st: ['IST-1', 'IST-9'], mid: `d2a-${String(i + 2)}` });
+      await waitFor(() => { expect(paketOkumasi()).toBe(once + 1); }, { timeout: 5000 });
+      await new Promise((r) => setTimeout(r, 700));
+      expect(paketOkumasi()).toBe(once + 1);
+      kanal.postMessage({ type: '$db', store: 'pkgs', id: PAKET.id, st: ['IST-9'], mid: 'd2a-5' });
+      await waitFor(() => { expect(paketOkumasi()).toBe(once + 2); }, { timeout: 5000 });
+    } finally {
+      kanal.close();
+    }
+  }, 40000);
+
   it('açılışta yazmaz; istasyonun yayınlı işi açılır; başlatma durum kaydı yazar', async () => {
     const istekler = sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');

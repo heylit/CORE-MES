@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paketIletisiYenilemeIster } from './kurallar.ts';
+import { kayitIletisiYenilemeIster, paketIletisiYenilemeIster } from './kurallar.ts';
 
 // 3777: başka istasyonun paket iletisinde terminal bütün paketleri yeniden çekmez; paket önceden bu istasyonunsa çeker.
 describe('paket iletisinde liste yenileme', () => {
@@ -20,5 +20,25 @@ describe('paket iletisinde liste yenileme', () => {
 
   it('makinesi olmayan ileti eskisi gibi listeyi yeniler', () => {
     expect(paketIletisiYenilemeIster(undefined, 'tmi-ie-9', 'ORN-M1', bilinen)).toBe(true);
+  });
+});
+
+// 4214 D2a: sunucunun paket kaydı iletisi ($db pkgs) istasyonlarını taşır; terminal yalnız kendine değen iletide okur.
+describe('paket kaydı iletisinde liste yenileme', () => {
+  const bilinen = { 'tmi-ie-1': { machine: 'ORN-M1' } };
+  const ileti = (ek: Record<string, unknown>) => ({ type: '$db', store: 'pkgs', id: 'tmi-ie-9', ...ek });
+
+  it('istasyonları bu istasyonu içeren ileti okur, içermeyen okumaz', () => {
+    expect(kayitIletisiYenilemeIster(ileti({ st: ['ORN-M1', 'ORN-M2'] }), 'ORN-M1', bilinen)).toBe(true);
+    expect(kayitIletisiYenilemeIster(ileti({ st: ['ORN-M2'] }), 'ORN-M1', bilinen)).toBe(false);
+  });
+  it('istasyonu bilinmeyen ileti ve şu an burada olan paketin iletisi okur', () => {
+    expect(kayitIletisiYenilemeIster(ileti({}), 'ORN-M1', bilinen)).toBe(true);
+    expect(kayitIletisiYenilemeIster(ileti({ st: [] }), 'ORN-M1', bilinen)).toBe(true);
+    expect(kayitIletisiYenilemeIster(ileti({ id: 'tmi-ie-1', st: ['ORN-M3'] }), 'ORN-M1', bilinen)).toBe(true);
+  });
+  it('başka depo ya da başka tür okumaz', () => {
+    expect(kayitIletisiYenilemeIster({ type: '$db', store: 'results', id: 'x' }, 'ORN-M1', bilinen)).toBe(false);
+    expect(kayitIletisiYenilemeIster({ type: 'pkg', store: 'pkgs', id: 'x' }, 'ORN-M1', bilinen)).toBe(false);
   });
 });

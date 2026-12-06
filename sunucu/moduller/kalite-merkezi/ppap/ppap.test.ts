@@ -15,7 +15,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../../malzemeler/disari.ts';
 import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
-import { resimMerkezdenEkle } from '../studyo.ts';
+import { pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from '../studyo.ts';
 import {
   PPAP_ILETILER, aitOlmayanVar, halkadan, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden, resimden, secimReddi,
   yazmaReddi,
@@ -514,5 +514,62 @@ describe('PPAP dosyası (akış)', () => {
     }
     const on1b = await icerik(11);
     assert.deepEqual(on1b.tur === 'yeterlilik' ? on1b.olcumler.map((x) => [x.no, x.degerler]) : null, [[1, [10.3, 10.05]], [2, [10.2]]]);
+  });
+  test('PPAP-17 içerik (4206 D2a): 5 rota adımları, 6 PFMEA zincirleri (yayın ya da taslak), 16 ölçü aletleri ve bağlama; bağlı değil / kayıt yok ayrı söylenir; okur okur, oku izni olmayan 403', async () => {
+    const resimId = await resimAc('PPAP D2a resmi', 3);
+    await o().sahip.sorgu("UPDATE kalite_merkezi_balon SET alet = CASE no WHEN 1 THEN 'ORN- mikrometre' WHEN 2 THEN 'ORN- kumpas' ELSE '  ' END WHERE resim_id = $1", [resimId]);
+    const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
+    const icerik = async (n: number, cerez = okur) => {
+      const r = await oku(cerez, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/${String(n)}/icerik`);
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as PpapIcerikCevabi).icerik;
+    };
+    try {
+      ppapProsesCozucusuKaydet(null);
+      pfmeaKaynagiCozucusuKaydet(null);
+      assert.deepEqual(await icerik(5), { tur: 'akis', bagli: false, rotaRevizyonu: null, adimlar: [] });
+      assert.deepEqual(await icerik(6), { tur: 'pfmea', bagli: false, pfmea: null });
+      assert.deepEqual(await icerik(16), {
+        tur: 'aparat', aletler: [{ alet: 'ORN- kumpas', balonlar: [2] }, { alet: 'ORN- mikrometre', balonlar: [1] }], aletsiz: [3], balonSayisi: 3, baglama: null,
+      });
+
+      const istenen: number[] = [];
+      ppapProsesCozucusuKaydet(async (_db, malzemeNo) => {
+        istenen.push(malzemeNo);
+        return {
+          halkalar: [{ anahtar: 'baglama', durum: 'tamam', ozet: 'ORN- 2 aparat', yol: null }], rota: { revizyon: 'B' },
+          operasyonlar: [
+            { opNo: 10, ad: 'ORN- torna', fason: false, tezgah: 'ORN-T1', olusan: 2, kontrolEdilen: null },
+            { opNo: 20, ad: 'ORN- kaplama', fason: true, tezgah: null, olusan: null, kontrolEdilen: 1 },
+          ],
+        };
+      });
+      const akis = await icerik(5);
+      assert.deepEqual(akis, { tur: 'akis', bagli: true, rotaRevizyonu: 'B', adimlar: [
+        { opNo: 10, ad: 'ORN- torna', fason: false, tezgah: 'ORN-T1', olusan: 2, kontrolEdilen: null },
+        { opNo: 20, ad: 'ORN- kaplama', fason: true, tezgah: null, olusan: null, kontrolEdilen: 1 },
+      ] });
+      assert.deepEqual(istenen, [flans], 'dosyanın parçası sorulur');
+      const aparat = await icerik(16);
+      assert.deepEqual(aparat.tur === 'aparat' ? aparat.baglama : undefined, { durum: 'tamam', ozet: 'ORN- 2 aparat' });
+      ppapProsesCozucusuKaydet(async () => ({ halkalar: [], rota: null, operasyonlar: [] }));
+      assert.deepEqual(await icerik(5), { tur: 'akis', bagli: true, rotaRevizyonu: null, adimlar: [] });
+
+      pfmeaKaynagiCozucusuKaydet(async () => null);
+      assert.deepEqual(await icerik(6), { tur: 'pfmea', bagli: true, pfmea: null });
+      const zincir = { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- aşınma', onleme: null, tespit: 'ORN- ilk parça', oncelik: 'yuksek' as const };
+      pfmeaKaynagiCozucusuKaydet(async () => ({ surum: 3, yayinliRevizyon: null, zincirler: [zincir] }));
+      assert.deepEqual(await icerik(6), { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: null, zincirler: [zincir] } });
+      pfmeaKaynagiCozucusuKaydet(async () => ({ surum: 4, yayinliRevizyon: 2, zincirler: [zincir] }));
+      const yayinli = await icerik(6);
+      assert.equal(yayinli.tur === 'pfmea' ? yayinli.pfmea?.yayinliRevizyon : undefined, 2);
+
+      await ozelRol('ppap_okumasiz_d2a', ['sayfa.kalite-merkezi']);
+      const okumasiz = await girisYap('ppap-okumasiz-d2a', 'ppap_okumasiz_d2a');
+      for (const n of [5, 6, 16]) assert.equal((await oku(okumasiz, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/${String(n)}/icerik`)).statusCode, 403, `öğe ${String(n)}`);
+    } finally {
+      ppapProsesCozucusuKaydet(bosHalka);
+      pfmeaKaynagiCozucusuKaydet(null);
+    }
   });
 });
