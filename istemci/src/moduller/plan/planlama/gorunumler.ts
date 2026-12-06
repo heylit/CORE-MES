@@ -11,9 +11,9 @@ import type { PlanlamaYetkisi } from './yetki.ts';
 export const KOK = '/plan';
 
 type MenuMaddesi = (typeof ONERILEN_IKINCI_MENU.gruplar)[number]['maddeler'][number];
-// Planlama iskeletinin dışında kendi rotası olan raporlar (plan/rotalar.tsx); öteki her madde iskeletin görünümüdür.
-const AYRI_SAYFALAR: readonly string[] = ['veri-sagligi', 'plan-sagligi', 'analiz'] satisfies readonly MenuMaddesi['anahtar'][];
-type MenuGorunumu = Exclude<MenuMaddesi['anahtar'], 'veri-sagligi' | 'plan-sagligi' | 'analiz'>;
+// Planlama iskeletinin dışında kendi rotası olan Raporlar (plan/raporlar); öteki her madde iskeletin görünümüdür.
+const AYRI_SAYFALAR: readonly string[] = ['raporlar'] satisfies readonly MenuMaddesi['anahtar'][];
+type MenuGorunumu = Exclude<MenuMaddesi['anahtar'], 'raporlar'>;
 const MADDELER: readonly MenuMaddesi[] = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly MenuMaddesi[] => g.maddeler);
 const GORUNUM_MADDELERI = MADDELER.filter((m): m is Extract<MenuMaddesi, { anahtar: MenuGorunumu }> => !AYRI_SAYFALAR.includes(m.anahtar));
 // Bölümlü sayfalar (3038 Kapasite, 4246): menüde tek madde, bölümler sayfanın sekmeleridir ve adresin sorgusundadır (`kapasite?bolum=mesaiplan`).
@@ -21,10 +21,10 @@ const GORUNUM_MADDELERI = MADDELER.filter((m): m is Extract<MenuMaddesi, { anaht
 // açılışıdır, adresi sorgusuzdur. Bölüm anahtarı menü anahtarıyla aynı olamaz: eski adres bölüme yönlenir, menü maddesi de bölümü bulur.
 // Bölümler menü verisindedir (paylasilan/sayfalar/plan.ts `bolumler`): genel arama sekmeyi oradan bulur.
 export interface BolumTanimi { readonly anahtar: string; readonly baslik: string; readonly simge: SimgeAdi }
-type BolumluMadde = Extract<MenuMaddesi, { bolumler: readonly unknown[] }>;
+type BolumluMadde = Extract<MenuMaddesi, { anahtar: MenuGorunumu; bolumler: readonly unknown[] }>;
 export type BolumluSayfa = BolumluMadde['anahtar'];
 export const BOLUMLU_SAYFALAR = Object.fromEntries(
-  MADDELER.flatMap((m) => ('bolumler' in m ? [[m.anahtar, m.bolumler]] : [])),
+  GORUNUM_MADDELERI.flatMap((m) => ('bolumler' in m ? [[m.anahtar, m.bolumler]] : [])),
 ) as { readonly [S in BolumluSayfa]: Extract<BolumluMadde, { anahtar: S }>['bolumler'] };
 export type SayfaninBolumu<S extends BolumluSayfa> = (typeof BOLUMLU_SAYFALAR)[S][number]['anahtar'];
 export type SayfaBolumu = SayfaninBolumu<BolumluSayfa>;
