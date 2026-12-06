@@ -1,5 +1,5 @@
 import type { Page, Route } from '@playwright/test';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // Kart 3751: Kokpit'te bölünmüş adımın payları birleşir. 1280 ve 768: Emirler görünümünde pay kardeşinin (çubuğu ya da sol listedeki satırı)
 // üstüne bırakılır, sağ tık menüsünde "Şununla birleştir" vardır; bırakınca ya da seçince onay çubuğu açılır, Esc vazgeçer, Uygula taslağa yazar.
@@ -75,7 +75,7 @@ for (const buyukYazi of [false, true]) {
     // 3912: geniş görünümde üç birleştirme yolu ve 11 ekran görüntüsü tek testte; boşta 15-17 sn sürer, CI'da sekiz eşzamanlı koşuda
     // 45 sn'lik genel sınırı aşabiliyordu. Sınır bu testte uzar; adımlar ve beklenenler değişmez.
     test.setTimeout(120_000);
-    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    if (buyukYazi) await yazi130(page);
     const s = await sunucu(page);
     await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
     await ac('/plan/kokpit');
@@ -273,7 +273,7 @@ for (const buyukYazi of [false, true]) {
   test(`Kokpit 3808: telefonda alt sayfa 3 satırla başlar, seçili satırı örtmez; Ayrıntı ile genişler (Birleştir, Bölmeyi yönet); dokunma hedefleri 44 px${buyukYazi ? ' (büyük yazı)' : ''}`, async ({ page, ac, ag }, bilgi) => {
     const proje = bilgi.project.name;
     if (proje !== 'g360') return;
-    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    if (buyukYazi) await yazi130(page);
     await sunucu(page);
     await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
     await ac('/plan/kokpit');

@@ -479,6 +479,10 @@ export const taslakKomutu = z.discriminatedUnion('tur', [
   planaAlGovdesi.omit({ calismaSurumu: true }).extend({ tur: z.literal('plana-al') }).strict(),
   z.object({ tur: z.literal('ayar'), ayar: taslakAyarlari, ayrinti: z.string().trim().max(500) }).strict(),
   z.object({ tur: z.literal('yon'), emirId: taslakKimlik, yon: z.enum(['plan', 'ileri', 'geri']) }).strict(),
+  // 4211 (karar 1 A, 2 a): planlamacının elle verdiği plan sırası. sira emir kimlikleridir, baştan sona; listede olan emir listede olmayandan ve
+  // kendisinden sonra gelenden önce dağıtılır (kesin sıra; termin ve öncelik kuralının önüne geçer). Boş liste elle sırayı kaldırır. isler
+  // sırası değişen ve aradaki emirlerdir; dizme yalnız onları yeniden dizer, öteki işler yerinde kalır.
+  z.object({ tur: z.literal('sira'), sira: z.array(taslakKimlik).max(5000).refine((l) => new Set(l).size === l.length, { message: 'Sırada aynı emir iki kez var.' }), isler: z.array(taslakKimlik).min(1).max(5000) }).strict(),
   // 3335-2: kişinin yeniden planlama isteği. isler emir kimlikleridir; tek başına '*' bütün plandır. Veri değişmez, dizme işleri yeniden dizer.
   // baslamisDiz (3600): başlamış işlerin kalanı da dizilir; yalnız plan.baslamis-diz taşıyan yazabilir (komut yazılırken ve Uygula'da denetlenir).
   // kilitKaldir (3600): istenen emirlerin başlamamış işlerindeki elle kilitler kalkar ve dizme geçici (denge) kilidi tutmaz; Geri al kilitleri getirir.

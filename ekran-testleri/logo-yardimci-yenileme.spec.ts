@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test, YAZI_130 } from './ortak.ts';
 
 // 4148: yardımcının son kendiliğinden yenilenmesi Logo yönetiminin bağlantı şeridinde ve Bağlantı izleme'nin Logo kartında görünür
 // (zaman, sonuç, neden). Kayıt güncelleme klasöründedir; burada cevaplar yönlendirilir, veriler uydurmadır.
@@ -60,7 +60,7 @@ test('Bağlantı izleme: uzun değişken adlı neden %130 yazıda kartın dış�
   });
   await ac('/guvenlik/baglantilar');
   // Yazı değişkenleri px'tir; %130 yazı bunları büyütür (kayit-secici-yon.spec.ts ile aynı).
-  await page.addStyleTag({ content: ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }' });
+  await page.addStyleTag({ content: YAZI_130 });
   const kart = page.getByRole('region', { name: 'Logo yardımcısı' });
   const satir = kart.locator('[data-yenileme]');
   await expect(satir).toContainText('TMIV2_LOGO_YARDIMCI_KURULUM');

@@ -1,6 +1,6 @@
 import type { Locator, Page, Route } from '@playwright/test';
 import { AxeBuilder } from '@axe-core/playwright';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 
 // Kart 3151: Kokpit (Planlama > Kokpit). Genişlik projeden gelir (360, 768, 1280). Çalışma okuması ve sunucu komutları ağ katmanında uydurma
@@ -2762,6 +2762,8 @@ test('Kokpit Gantt: kayınca çubuk işaretleri ad sütununun altında kalır, e
   const tahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
   const isaret = tahta.locator('[data-gelen-is]').first();
   await expect(isaret).toBeVisible();
+  // Plan sırası listesi tahtanın üstündedir; tekerlek ve elementFromPoint yalnız görünen alanda çalışır, tahta görünüme alınır.
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   // İşaretin ortası ad sütununun sağ kenarının biraz soluna gelecek kadar kaydırılır; o noktada en üstte ad sütunu vardır.
   const ust = await tahta.evaluate((k, id) => {
     const el = k.querySelector<HTMLElement>(`[data-gelen-is="${id}"]`), bas = k.querySelector<HTMLElement>('.tc-pyq-satir:not(.tc-pyq-eksen) > .tc-pyq-bas');
@@ -2945,6 +2947,8 @@ test('Kokpit 3551 E: sipariş, emir ve adım kademeleri; aralık görünüme sı
   const tahta = bolum.locator('.tc-pyq-tahta');
   await expect(yol.locator('[aria-current="page"]')).toHaveText('Tüm plan');
   // Ay: Ctrl+tekerlekle uzaklaşılır (sade düzende ölçek düğmesi yok).
+  // Plan sırası listesi tahtanın üstündedir; tekerlek ve elementFromPoint yalnız görünen alanda çalışır, tahta görünüme alınır.
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   const k = await tahta.boundingBox();
   if (!k) throw new Error('tahta yok');
   await page.mouse.move(k.x + k.width * 0.7, k.y + 60);
@@ -3037,6 +3041,8 @@ test('Kokpit 3570: sol tablo kesilmeden okunur (büyük yazıda da); emir kademe
   await tasma();
   await cek('1-tablo');
   // Ay'a uzaklaş, siparişe in: Hafta'da emir satırları tek satır boyunda (adımların şerit sayısıyla uzamaz).
+  // Plan sırası listesi tahtanın üstündedir; tekerlek ve elementFromPoint yalnız görünen alanda çalışır, tahta görünüme alınır.
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   const k = await tahta.boundingBox();
   if (!k) throw new Error('tahta yok');
   await page.mouse.move(k.x + k.width * 0.7, k.y + 60);
@@ -3353,7 +3359,7 @@ for (const buyukYazi of [false, true]) {
   test(`Kokpit 3808: seçili adımın kartı çubuğun satırını örtmez, en çok 2 satırla kesişir, 3 satırdır; ipucu, Esc / boş tık kuralı, Ayrıntı kenarı, sürükleme${buyukYazi ? ' (%130 yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
     const proje: string = bilgi.project.name;
     if (buyukYazi && proje !== 'g1280') return;
-    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    if (buyukYazi) await yazi130(page);
     const t = await taslakSunucusu(page);
     await page.route('**/api/plan/planlama-calismasi/is-tasi-onizlemesi?*', (r) => {
       const q = new URL(r.request().url()).searchParams;
@@ -3630,7 +3636,7 @@ for (const buyukYazi of [false, true]) {
   test(`Kokpit 3529: üst çubuk satır sayısı, Canlıya al yalnız değişiklik varken birincil, sıfır Engeller yer kaplamaz${buyukYazi ? ' (büyük yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
     const proje: string = bilgi.project.name;
     if (buyukYazi && proje !== 'g360') return;
-    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    if (buyukYazi) await yazi130(page);
     const t = await taslakSunucusu(page);
     await temizOnizleme(page);
     await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
@@ -3741,7 +3747,7 @@ for (const buyukYazi of [false, true]) {
   test(`Kokpit 4140: Görünüm seçimi taşmaz, gün yazısı kayınca okunur, Şimdi etiketi saate binmez${buyukYazi ? ' (büyük yazı)' : ''}`, async ({ page, ac, ag }, bilgi) => {
     const proje: string = bilgi.project.name;
     if (buyukYazi && proje !== 'g360') return;
-    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    if (buyukYazi) await yazi130(page);
     await taslakSunucusu(page);
     await temizOnizleme(page);
     await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
@@ -3825,7 +3831,7 @@ for (const buyukYazi of [false, true]) {
   test(`Kokpit 3746: değişiklik özetinin Aç düğmesi kırpılmaz${buyukYazi ? ' (büyük yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
     const proje: string = bilgi.project.name;
     if (buyukYazi && proje !== 'g360') return;
-    if (buyukYazi) await page.addInitScript(() => { document.addEventListener('DOMContentLoaded', () => { const st = document.createElement('style'); st.textContent = ':root{--yazi-xs:15.6px;--yazi-s:18.2px;--yazi-m:20.8px;--yazi-l:23.4px}'; document.head.append(st); }); });
+    if (buyukYazi) await yazi130(page);
     await page.route('**/api/plan/planlama-calismasi', (r) => json(r, { calisma: { ...calisma({ ...ILK }, {}), dataVer: 4 }, surum: 1 }));
     await page.route('**/api/plan/surum', (r) => json(r, {
       planSurumu: 3, sonCanliyaAlma: { zaman: '2026-10-19T05:00:00Z', kisi: 'ORN-Mudur' },
