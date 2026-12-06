@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
+import { kisitIhlali } from '#cekirdek/db.ts';
 import { modulOrnekVerileriniKesfet, ornekVeriYukle } from '#cekirdek/ornek-veri.ts';
 import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -916,6 +917,12 @@ describe('PPAP dosyası (akış)', () => {
     // Öteki alt tabloların bağı önce kaldırılır: hatayı paket FK'sı versin.
     await o().sahip.sorgu('DELETE FROM kalite_merkezi_ppap_ogesi WHERE dosya_id = $1', [id]);
     await hata('DELETE FROM kalite_merkezi_ppap_dosyasi WHERE id = $1', /kalite_merkezi_ppap_paketi_dosya/);
+    // RESTRICT anahtarı (cekirdek/kisit-restrict.test.ts listesi): sınır katmanında 500 değil 409 BAGIMLI_KAYIT olur.
+    const ihlal = kisitIhlali(await o().sahip.sorgu('DELETE FROM kalite_merkezi_ppap_dosyasi WHERE id = $1', [id]).catch((h: unknown) => h));
+    assert.equal(ihlal?.hata.kod, 'BAGIMLI_KAYIT');
+    assert.equal(ihlal?.hata.durum, 409);
+    assert.equal(ihlal?.iz.kisit, 'kalite_merkezi_ppap_paketi_dosya');
+    assert.ok(['23503', '23001'].includes(String(ihlal?.iz.pgKodu)));
 
     // Gönderilen dosyada paket hazırlanmaz.
     const sg = await surum();
