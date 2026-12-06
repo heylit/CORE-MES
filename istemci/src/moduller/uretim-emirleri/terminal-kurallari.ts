@@ -18,6 +18,15 @@ export function kartsizSorarakMi(c: TerminalKurallariCevabi | undefined): boolea
   return c?.ayarlar.find((x) => x.ayar.anahtar === KARTSIZ_BASLATMA_AYARI)?.ayar.deger === 'sor';
 }
 
+// 4213-2: kipli sunucu engellerinin kipi. Okunamazsa Durdur: terminal engeli bugünkü gibi önceden gösterir, son söz sunucunun.
+export const MAKINE_AYRIMI_AYARI = 'uretim-emirleri.terminal-makine-ayrimi' satisfies TerminalKuraliAyari;
+export const CNC_KURULUMU_AYARI = 'uretim-emirleri.terminal-cnc-kurulumu' satisfies TerminalKuraliAyari;
+export type TerminalKipi = 'durdur' | 'sor' | 'gec';
+export function terminalKipi(c: TerminalKurallariCevabi | undefined, anahtar: TerminalKuraliAyari): TerminalKipi {
+  const d = c?.ayarlar.find((x) => x.ayar.anahtar === anahtar)?.ayar.deger;
+  return d === 'sor' || d === 'gec' ? d : 'durdur';
+}
+
 export function useTerminalKuraliYaz() {
   const { bildir } = useBildirim();
   const istemci = useQueryClient();

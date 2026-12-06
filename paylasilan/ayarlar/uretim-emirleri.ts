@@ -1,6 +1,7 @@
 import type { AyarTanimi } from '../ayar-tanimi.ts';
 
 const TERMINAL_KURALLARI_EKRANI = 'Arkon › Ayarlar › Üretim › Üretim Terminali';
+const GECIS_KIPLERI = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'sor', etiket: 'Sorarak geç' }, { deger: 'gec', etiket: 'Direkt geç' }];
 
 export const URETIM_EMIRLERI_AYARLARI = {
   'uretim-emirleri.emir-no': {
@@ -37,6 +38,36 @@ export const URETIM_EMIRLERI_AYARLARI = {
     secenekler: [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'sor', etiket: 'Sorarak geç' }],
     baslik: 'Üretim Terminali: refakat kartı okutmadan başlatma',
     aciklama: 'Durdur: kart okutulmadan iş başlamaz; yalnız kartsız başlatma yetkisi olan kişi gerekçeyle başlatır ya da telefondan izin verir. Sorarak geç: operatör de gerekçe yazarak başlatır; gerekçe, kişi ve an kart listesinde "Gerekçeli" olarak kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  // 4213-2 (karar 4213 madde 1 ve 5, teyit kartı 06.12 a; Direkt geç kullanıcının ek isteği): sunucunun denetlediği üç engel. Sorarak geç'te
+  // operatör gerekçe yazar; Direkt geç'te sorulmadan geçer. Her geçiş iş geçmişine kişi, an ve aşılan engelle yazılır. Varsayılan Direkt geç
+  // (kullanıcı 06.12): ayar satırı olmayan her kurulumda, canlı dahil, güncellemeyle bu engeller gerekçesiz aşılır; Durdur seçilebilir.
+  'uretim-emirleri.terminal-makine-ayrimi': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: makine bu saatte başka işe ayrılmış',
+    aciklama: 'Durdur: planda o makine başka işe ayrılmışken iş o makinede başlamaz ve sürmez. Sorarak geç: operatör gerekçe yazarak başlatır. Direkt geç: sorulmadan başlar. Geçiş, kişi, an ve ayrım iş geçmişinde kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-atama-disi': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: iş başka kişiye ya da makineye atanmış',
+    aciklama: 'Durdur: Üretim Hazırlık\'ın verdiği yer dışında iş başlamaz ve sürmez. Sorarak geç: operatör gerekçe yazarak başlatır. Direkt geç: sorulmadan başlar. Geçiş, kişi, an ve atama iş geçmişinde kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-cnc-kurulumu': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: CNC kurulumu eksik',
+    aciklama: 'Yalnız CNC kurulumu eksikken. Durdur: iş başlamaz (müdür emirde muaf tutabilir). Sorarak geç: operatör gerekçe yazarak başlatır. Direkt geç: sorulmadan başlar. Çizim, yayın ve elle "hazır değil" işareti hiçbir kipte geçilmez. Geçiş iş geçmişinde kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   'uretim-emirleri.terminal-otomatik-malzeme-istegi': {
