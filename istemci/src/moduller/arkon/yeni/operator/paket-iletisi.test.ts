@@ -53,6 +53,7 @@ describe('4214 D2c makinenin işi', () => {
     expect(makineninIsiMi(saha('ORN-M2'), 'ORN-M2')).toBe(true);
     expect(makineninIsiMi(saha('ORN-M2'), 'ORN-M1')).toBe(false);
     expect(makineninIsiMi(saha('ORN-K', 'kisi'), 'ORN-M1')).toBe(true);
+    expect(makineninIsiMi(saha('ORN-K', 'kisi'), 'ORN-M2')).toBe(true);
   });
 });
 
