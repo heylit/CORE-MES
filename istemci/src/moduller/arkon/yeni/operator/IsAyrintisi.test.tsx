@@ -1,0 +1,90 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { IsAyrintisi, rotaOzeti } from './IsAyrintisi.tsx';
+import type { Is } from './tipler.ts';
+
+// 4240 D1: İş ayrıntısı penceresi, İşler sekmesi. Öteki emirlerin rotası terminal ucundan okunur (burada sahte); adlar uydurmadır (ORN-).
+vi.mock('../../../../ortak/veri/api.ts', async (asil) => ({
+  ...(await asil<Record<string, unknown>>()),
+  api: { get: vi.fn(() => Promise.resolve({ emirId: 9905, adimlar: [adim(99510, 10, 'Testere', 'bitti'), adim(99520, 20, 'Torna', 'onceki')] })) },
+}));
+
+afterEach(cleanup);
+
+type Adim = AdimDurumuTerminalCevabi['adimlar'][number];
+function adim(isEmriId: number, opNo: number, ad: string, statu: Adim['statu']): Adim {
+  return { isEmriId, opNo, ad, statu, elle: false, yuzde: statu === 'bitti' ? 100 : 0, nedenler: [], tedarik: [] };
+}
+const is = (no: string, state: Is['state'], emirId: number, ek: Partial<Is> = {}): Is => ({
+  no, part: `ORN parça ${no}`, op: 'Op 20 · Torna', state, due: '2026-12-11', target: 60, good: 12, scrap: 0, pins: [],
+  pkg: { id: `pk-${no}`, no, part: `ORN parça ${no}`, partNo: 'ORN-PRC-2', rev: 'A', proje: 'ORN-PRJ-07', op: 'Op 20', tmi: { emirId, isEmriId: emirId * 10 } },
+  ...ek,
+} as unknown as Is);
+const ISLER = [is('UE-ORN-50', 'running', 9904), is('UE-ORN-51', 'queued', 9905), is('UE-ORN-52', 'queued', 9906, { urgent: true }), is('UE-ORN-47', 'done', 9907)];
+const EKRAN_ROTASI: AdimDurumuTerminalCevabi = { emirId: 9904, adimlar: [adim(1, 10, 'Testere', 'bitti'), adim(2, 20, 'Freze', 'uretimde'), adim(3, 30, 'Delik', 'onceki')] };
+
+function ciz(ek: { onizleme?: boolean; benim?: number } = {}) {
+  const olan: string[] = [];
+  const liste = Array.from({ length: ek.benim ?? 0 }, (_, i) => ({ emirId: 9800 + i, isEmriId: 1, istasyon: 'ORN-T1', mc: null, no: `UE-ORN-8${String(i)}`, op: 'Op 10' }));
+  render(
+    <IsAyrintisi istasyon="ORN-TORNA-1" isler={ISLER} ekranda={0} siradaki="pk-UE-ORN-51" rota={{ emirId: 9904, v: EKRAN_ROTASI }}
+      yer={(i) => ({ istasyon: 'ORN-TORNA-1', makine: i === 2 ? null : 'ORN-CNC-01', makineAd: null })}
+      gec={(i) => olan.push(`gec:${String(i)}`)} kapat={() => olan.push('kapat')} onizleme={ek.onizleme ?? false}
+      benim={{ liste: liste as never, ortam: { istasyon: 'ORN-TORNA-1', ekrandaki: null, gecilebilir: [] }, gec: () => olan.push('benim'), suzgec: 'istasyon', suzgecYaz: () => olan.push('suzgec') }} />,
+  );
+  return olan;
+}
+const satir = (no: string) => screen.getAllByText(no).map((e) => e.closest('tr')).find((t) => t !== null)!;
+
+describe('İş ayrıntısı · İşler (4240 D1)', () => {
+  it('başlık istasyonu yazar; açık işler sırayla, biten iş en altta ayrı grupta; ekranda, sıradaki ve acil etiketli', () => {
+    ciz();
+    expect(screen.getByRole('dialog', { name: 'İş ayrıntısı · ORN-TORNA-1' })).toBeTruthy();
+    const satirlar = screen.getAllByRole('row').map((r) => r.textContent ?? '');
+    const sira = ['UE-ORN-50', 'UE-ORN-51', 'UE-ORN-52', 'Biten işler', 'UE-ORN-47'].map((m) => satirlar.findIndex((t) => t.includes(m)));
+    expect(sira.every((x, i) => x >= 0 && (i === 0 || x > sira[i - 1]!))).toBe(true);
+    expect(satir('UE-ORN-50').textContent).toContain('Ekranda');
+    expect(satir('UE-ORN-51').textContent).toContain('Sıradaki');
+    expect(satir('UE-ORN-52').textContent).toContain('Acil');
+    expect(within(satir('UE-ORN-52')).getByText('Seçilmedi')).toBeTruthy();
+    expect(within(satir('UE-ORN-51')).getByText('12 / 60')).toBeTruthy();
+    expect(within(satir('UE-ORN-51')).getByText('11.12.2026')).toBeTruthy();
+  });
+
+  it('ekrandaki işin rotası terminalin okuduğundan, öteki işinki uçtan; okunmamış rota boş kalır', async () => {
+    ciz();
+    expect(within(satir('UE-ORN-50')).getByText('1/3')).toBeTruthy();
+    await waitFor(() => { expect(within(satir('UE-ORN-51')).getByText('1/2')).toBeTruthy(); });
+    expect(rotaOzeti(undefined)).toBeNull();
+    expect(rotaOzeti({ emirId: 1, adimlar: [] })).toBeNull();
+  });
+
+  it('satıra dokunmak yalnız seçer; ekrandaki iş seçiliyken geçiş kapalı; Bu işe geç pencereyi kapatıp o işe geçer', () => {
+    const olan = ciz();
+    const gec = screen.getByRole('button', { name: 'Bu işe geç' }) as HTMLButtonElement;
+    expect(gec.disabled).toBe(true);
+    fireEvent.click(satir('UE-ORN-50'));
+    expect(gec.disabled).toBe(true);
+    expect(olan).toEqual([]);
+    fireEvent.click(satir('UE-ORN-51'));
+    expect(satir('UE-ORN-51').querySelector('[data-ia-secili]')).not.toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('UE-ORN-51');
+    expect(olan).toEqual([]);
+    fireEvent.click(gec);
+    expect(olan).toEqual(['kapat', 'gec:1']);
+  });
+
+  it('önizlemede geçiş düğmesi yoktur', () => {
+    ciz({ onizleme: true });
+    expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
+  });
+
+  it('kişinin başka çalışan işi varken Bu istasyon / Benim işlerim süzgeci görünür, yoksa görünmez', () => {
+    ciz({ benim: 2 });
+    expect(screen.getByRole('tab', { name: /Benim işlerim/ })).toBeTruthy();
+    cleanup();
+    ciz();
+    expect(screen.queryByRole('tab', { name: /Benim işlerim/ })).toBeNull();
+  });
+});

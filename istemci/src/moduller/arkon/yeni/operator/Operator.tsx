@@ -99,6 +99,7 @@ import { Ozetim, ozetimGorunur } from './Ozetim.tsx';
 import { EylemCubugu } from './EylemCubugu.tsx';
 import { BenimIslerimDugmesi, useIslerim } from './BenimIslerim.tsx';
 import { IsListesi, type ListeSuzgeci } from './IsListesi.tsx';
+import { IsAyrintisi } from './IsAyrintisi.tsx';
 import { bagliMakine, cihaziBagla, cihazKimligi, planFarki } from './cihaz-bagi.ts';
 import { GUVENCE_EYLEMLERI, KartIstePenceresi, useKisiGuvencesi, type GuvenceEylemi } from './KisiGuvencesi.tsx';
 import { YerSecimi } from './YerSecimi.tsx';
@@ -136,7 +137,7 @@ const baytli = (l: readonly NonNullable<Is['pkg']>['files'][number][]): TeknikRe
 // Üretim Terminali (operator.ts App) ve "Operatör gözüyle" önizleme. Davranış eski ekranın aynısıdır; farklar DEVIR'dedir.
 // Açılışta kayıt yazılmaz: sonuç ve durum kaydı yalnız operatörün ya da makinenin değiştirdiği işte gider. Önizlemede yazma düğmesi yoktur.
 
-type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'bilgi' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'adimlar' | 'talimattam';
+type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'bilgi' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'adimlar' | 'talimattam' | 'ayrinti';
 type Gorunum = EkranSekmesi['id'];
 interface UyariGosterimi { list: Uyari[]; title?: string; then?: () => void }
 interface Okutma { baslik: string; ipucu?: string; okundu: (kod: string) => void }
@@ -1740,11 +1741,13 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     return { istasyon: (x?.pkg && x.pkg.machine) || MACHINE, makine: mc || null, makineAd: mc ? makineBul(tesis, mc)?.name || null : null };
   };
   const kartYeri = (i: number): IsYeriBilgisi => { const y = isYeri(i); return y.istasyon === MACHINE ? { ...y, istasyon: '' } : y; };
+  // 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar; pencere İşler sekmesinde "Bu istasyon" süzgeciyle başlar.
+  const isleriAc = () => { suzgecYaz('istasyon'); ovYaz('ayrinti'); };
   // 3583: sıra şeridi hep vardır (iş yokken ve tek işte de); sayfa şeridin gelip gitmesiyle oynamaz. İşler düğmesi şerit olmayan durumun düğmesidir.
   const siraSeridiVar = isler.some((x) => !x.empty) && (!dar || isler.length >= 2);
   const siraSeridi = (
     <SiradakiIsler isler={isler} ekranda={ai} bakilan={b ? bi : -1} siradakiMi={(i) => siraAnahtari(isler[i]!) === siradakiAnahtar} yer={kartYeri}
-      sec={(i) => bakYaz(i)} onizleme={b ? { don: () => bakilanYaz(null), gec: () => isSec(bi) } : null} />
+      sec={(i) => bakYaz(i)} onizleme={b ? { don: () => bakilanYaz(null), gec: () => isSec(bi) } : null} ac={isleriAc} />
   );
   // 3392 a: istasyon yönetimi olan kişi cihazı iki adımda bağlar; bağ cihazda saklanır, izi sunucuya yazılır (madde 11). İz yazılamazsa
   // bağ yine geçerlidir (ağ yokken kurulan tablet); kişiye söylenir.
@@ -1832,6 +1835,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           onay={talimatBekleyen.current ? { onayla: talimatOnayla } : null} kapat={() => { talimatBekleyen.current = null; ovYaz(null); }}>
           <TalimatListesi key={'tam:' + siraAnahtari(o)} t={tl} durum={o.state} kapali={!uretir} adimlar={o.pkg && o.pkg.steps} isEmriId={tmiIsEmriId(o.pkg)} onizleme={pv} hepsiAcik />
         </TalimatTamSayfa>
+      ) : null}
+      {ov === 'ayrinti' ? (
+        <IsAyrintisi istasyon={MACHINE || '—'} isler={isler} ekranda={ai} siradaki={siradakiAnahtar} yer={isYeri} rota={{ emirId: tmiEmirId(o.pkg), v: emrinAdimlari }}
+          gec={(i) => isSec(i)} kapat={() => ovYaz(null)} onizleme={pv}
+          benim={{ liste: islerimListesi, ortam: islerimOrtami, gec: islerimGec, suzgec, suzgecYaz }} />
       ) : null}
       {ov === 'isler' ? (
         <Pencere acik kapat={() => ovYaz(null)} baslik="İş emirleri">
@@ -2062,7 +2070,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {depoSekmeleri}
       {depoIsi ?? <>
       {/* 3883 A3: üstte tek panel (Bildirimler, Sıradaki işler, Rota, Proje bilgileri). 4152 E: büyük durum şeridi yok; durum ekrandaki işin kartında ve rotadaki adımındadır. */}
-      <BilgiPaneli uyarilar={genisBildirimler} bilgiAc={bilgiAc} isler={isler} ekranda={ai} bakilan={b ? bi : -1} sec={(i) => bakYaz(i)}
+      <BilgiPaneli uyarilar={genisBildirimler} bilgiAc={bilgiAc} isleriAc={isleriAc} isler={isler} ekranda={ai} bakilan={b ? bi : -1} sec={(i) => bakYaz(i)}
         siradakiMi={(i) => siraAnahtari(isler[i]!) === siradakiAnahtar} onizleme={b ? { don: () => bakilanYaz(null), gec: () => isSec(bi) } : null}
         rota={{ v: emrinAdimlari, hata: emrinAdimHatasi, ac: rotaAc }} durum={<AnlikDurum oz={oz} since={since} uyari={false} />} is={o} />
       {/* 791 b: iki sütun (üretim, ayrıntı). Sütunlar ekran yüksekliğine sığar, taşan sütun kendi içinde kayar. */}
