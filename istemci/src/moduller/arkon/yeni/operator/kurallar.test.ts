@@ -6,7 +6,7 @@ import {
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
   isBasladiMi, basladiIletisi, sahaDevriIletisi,
-  numuneBildirimi, bildirimGorevi,
+  numuneBildirimi, bildirimGorevi, pencereBildirimleri,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -328,5 +328,19 @@ describe('4051: bilgi görevi üstteki Bildirimler satırında', () => {
     expect(bildirimGorevi({ quiet: true, act: 'prepnext', key: 'prep' })).toBe(false);
     expect(bildirimGorevi({ act: null, key: 'beklet' })).toBe(false);
     expect(bildirimGorevi(null)).toBe(false);
+  });
+});
+
+describe('İş ayrıntısı Bildirimler satırları (4240 D5)', () => {
+  const u = (anahtar: string) => ({ anahtar });
+  const BEKLET = { anahtar: 'beklet' };
+  it('emir bekletmesi listede yoksa başa "Bekleme" satırı olarak eklenir; varsa ikinci kez eklenmez', () => {
+    expect(pencereBildirimleri([u('hz'), u('not')], BEKLET).map((x) => x.anahtar)).toEqual(['beklet', 'hz', 'not']);
+    const liste = [u('hz'), u('beklet')];
+    expect(pencereBildirimleri(liste, BEKLET)).toEqual([u('hz'), u('beklet')]);
+    expect(pencereBildirimleri([u('hz')], null).map((x) => x.anahtar)).toEqual(['hz']);
+  });
+  it('planlı duruş ve vardiya notu tabloda tekrarlanmaz (kendi bantlarında yazar); ötekiler sırasıyla kalır', () => {
+    expect(pencereBildirimleri([u('plan'), u('hz'), u('devir'), u('saha'), u('gorev:pend')], null).map((x) => x.anahtar)).toEqual(['hz', 'saha', 'gorev:pend']);
   });
 });
