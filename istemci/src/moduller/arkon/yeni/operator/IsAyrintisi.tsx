@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Dugme, Pencere, Rozet, Sekmeler, Simge, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { Dugme, FiltreCipleri, Pencere, Rozet, Sekmeler, Simge, Tablo, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { AdimDurumuTerminalCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { IslerimSatiri, IsimOrtami } from '../../../../../../arkon/web/src/data/islerim.ts';
 import { siraAnahtari } from '../../../../../../arkon/web/src/data/is-gecisi.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
+import { AktifIs, type AktifIsBilgisi } from './AktifIs.tsx';
 import { BenimIslerim, seritGerekir } from './BenimIslerim.tsx';
 import { HAZIRLIK_MADDELERI, hazirlikSayisi } from './kurallar.ts';
 import type { IsYeriBilgisi } from './Parcalar.tsx';
@@ -13,10 +14,11 @@ import type { ListeSuzgeci } from './IsListesi.tsx';
 import { useEmirRotalari } from './BilgiPaneli.tsx';
 import './is-ayrintisi.css';
 
-// 4240 a (kullanıcı kartı 06.12, D1): terminalin satır başlıkları tek "İş ayrıntısı" penceresini açar. D1'de yalnız İşler sekmesi
-// vardır: istasyonun işleri tabloda, satıra dokunmak yalnız seçer; ekrandaki iş yalnız "Bu işe geç" ile ve bugünkü geçiş kuralıyla
-// (çalışan iş varsa soru) değişir. Pencere başka hiçbir şey yazmaz. Öteki sekmeler (Aktif iş, Rota, Bildirimler) sonraki dilimlerdir.
+// 4240 a (kullanıcı kartı 06.12): terminalin satır başlıkları tek "İş ayrıntısı" penceresini kendi sekmesinde açar. Aktif iş (D2)
+// ekrandaki işin salt okunur formudur. İşler (D1): istasyonun işleri tabloda, satıra dokunmak yalnız seçer; ekrandaki iş yalnız
+// "Bu işe geç" ile ve bugünkü geçiş kuralıyla (çalışan iş varsa soru) değişir. Pencere hiçbir şey yazmaz.
 type RotaCevabi = AdimDurumuTerminalCevabi;
+export type AyrintiSekmesi = 'aktif' | 'isler';
 
 interface Satir { is: Is; i: number; sira: number | null }
 
@@ -32,8 +34,12 @@ const yok = <span className="tc-ay1-ia-yok" aria-label="Yok">—</span>;
 export const rotaOzeti = (r: RotaCevabi | null | undefined): string | null =>
   r && r.adimlar.length ? `${String(r.adimlar.filter((a) => a.statu === 'bitti').length)}/${String(r.adimlar.length)}` : null;
 
-export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim }: {
+export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif }: {
   istasyon: string;
+  sekme: AyrintiSekmesi;
+  sekmeYaz: (s: AyrintiSekmesi) => void;
+  // Aktif iş formunun verisi ve alt çubuğun bugünkü pencereleri (teknik resim, talimatlar, rota); pencere önce kapanır.
+  aktif: { bilgi: AktifIsBilgisi; resim: () => void; talimat: () => void; rotaAc: () => void };
   isler: readonly Is[];
   ekranda: number;
   siradaki: string | undefined;
@@ -110,7 +116,15 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
     { anahtar: 'rota', baslik: 'Rota', mono: true, kartta: false, hucre: (s) => rotaOzeti(rotasi(tmiEmirId(s.is.pkg))) ?? yok },
   ];
 
-  const alt = suzgec === 'benim' || onizleme ? null : (
+  const git = (f: () => void) => () => { kapat(); f(); };
+  const aktifAlt = aktif.bilgi.is.empty ? null : (
+    <>
+      <Dugme tur="ikincil" simge="ruler" onClick={git(aktif.resim)}>Teknik resim</Dugme>
+      <Dugme tur="ikincil" simge="flag" onClick={git(aktif.talimat)}>Talimatlar</Dugme>
+      <Dugme tur="ikincil" simge="route" onClick={git(aktif.rotaAc)}>Rotayı gör</Dugme>
+    </>
+  );
+  const islerAlt = suzgec === 'benim' || onizleme ? null : (
     <>
       <span className="tc-ay1-ia-alt-yazi" role="status">
         {secilen ? <><Simge ad="check" boyut="k" /><span>Seçili: <b className="tc-ay1-mono">{secilen.is.no}</b>{secilen.is.op ? ` · ${secilen.is.op}` : ''}{secilen.i === ekranda ? ' · ekranda' : ''}</span></> : <span>Bir iş seç</span>}
@@ -120,13 +134,17 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
   );
 
   return (
-    <Pencere acik kapat={kapat} baslik={`İş ayrıntısı · ${istasyon}`} tur="yan" alt={alt}>
-      <div className="tc-ay1-ia">
-        {suzgecVar ? (
-          <Sekmeler etiket="İş listesi süzgeci" secili={suzgec} sec={benim.suzgecYaz}
-            sekmeler={[{ anahtar: 'istasyon', baslik: 'Bu istasyon', simge: 'list', sayi: acik }, { anahtar: 'benim', baslik: 'Benim işlerim', simge: 'layers', sayi: benim.liste.length }]} />
+    <Pencere acik kapat={kapat} baslik={`İş ayrıntısı · ${istasyon}`} tur="yan" alt={sekme === 'aktif' ? aktifAlt : islerAlt}>
+      <div className="tc-ay1-ia" data-sekme={sekme}>
+        <Sekmeler etiket="İş ayrıntısı bölümü" secili={sekme} sec={sekmeYaz}
+          sekmeler={[{ anahtar: 'aktif', baslik: 'Aktif iş', simge: 'clipboard-check' }, { anahtar: 'isler', baslik: 'İşler', simge: 'list', sayi: acik }]} />
+        {sekme === 'aktif' ? <AktifIs bilgi={aktif.bilgi} /> : null}
+        {sekme === 'isler' && suzgecVar ? (
+          // İkinci düzey sekme değil süzgeç çipi (Arayüz ön bakışı 4240-D2): üst sekmeyle karışmaz, 360'ta kesilmez.
+          <FiltreCipleri etiket="İş listesi süzgeci" secili={suzgec} sec={benim.suzgecYaz}
+            secenekler={[{ deger: 'istasyon', baslik: `Bu istasyon · ${String(acik)}`, simge: 'list' }, { deger: 'benim', baslik: `Benim işlerim · ${String(benim.liste.length)}`, simge: 'layers' }]} />
         ) : null}
-        {suzgec === 'benim' ? <BenimIslerim liste={benim.liste} ortam={benim.ortam} gec={(s) => { kapat(); benim.gec(s); }} /> : (
+        {sekme !== 'isler' ? null : suzgec === 'benim' ? <BenimIslerim liste={benim.liste} ortam={benim.ortam} gec={(s) => { kapat(); benim.gec(s); }} /> : (
           <>
             {onizleme ? null : <p className="tc-ay1-ia-ipucu"><Simge ad="eye" boyut="k" />Satıra dokun, seç; ekrandaki iş yalnız “Bu işe geç” ile değişir.</p>}
             <Tablo<Satir>
