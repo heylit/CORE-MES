@@ -245,6 +245,30 @@ describe('ortak PDF parçası (3902-3)', () => {
       expect(f3!).toBeGreaterThan(200);
     });
 
+    // Test 4206-D3b tur 2: 180 ve -90 (= 270) döndürmede de numara görünen sağ altta ve okur yönünde.
+    it('180 ve -90 döndürülmüş dış sayfada numara görünen sağ altta', async () => {
+      const d = await PDFDocument.create();
+      d.addPage([300, 400]).setRotation(degrees(180));
+      d.addPage([300, 400]).setRotation(degrees(-90));
+      const pdf = await PDFDocument.load(await bolumluBelgePdf({ baslik: 'ORN', parcalar: [{ tur: 'pdf', yerImi: 'Ek', veri: await d.save() }] }, 'yerlesik'));
+      const y = await yaziTipi();
+      const tm = (sayfa: number, metin: string): number[] => {
+        const m = metinler(pdf, sayfa);
+        const once = m.slice(0, m.indexOf(y.encodeText(metin).toString())).match(/([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) ([-\d.]+) Tm\s*$/);
+        return once!.slice(1).map(Number);
+      };
+      // 180: görünen sağ alt kullanıcı uzayında sol üst; yazı ters (a = -1).
+      const [a1, b1, , , e1, f1] = tm(0, 'Sayfa 1 / 2');
+      expect([Math.round(a1!) + 0, Math.round(b1!) + 0]).toEqual([-1, 0]);
+      expect(e1!).toBeLessThan(80);
+      expect(f1!).toBeGreaterThan(400 - 40);
+      // -90 (270): görünen sağ alt kullanıcı uzayında sol alt; yazı -90° (b = -1).
+      const [a2, b2, , , e2, f2] = tm(1, 'Sayfa 2 / 2');
+      expect([Math.round(a2!) + 0, Math.round(b2!) + 0]).toEqual([0, -1]);
+      expect(e2!).toBeLessThan(40);
+      expect(f2!).toBeLessThan(80);
+    });
+
     it('yatay resim yatay kâğıda konur', async () => {
       // 2x1 PNG (yatay).
       const yatayPng = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAYAAAD0In+KAAAAEUlEQVR42mNkYPj/n4GBgYEBAA4AAf9Kx4TQAAAAAElFTkSuQmCC'), (c) => c.charCodeAt(0));
