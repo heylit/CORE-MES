@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4052 a (3742 A, 3986 a yerine): sayı panelinin altında dört kutu (Elde, Gelecek, Üretilen, Teslim edilecek); Gelecek ve Teslim edilecek
@@ -148,11 +148,7 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     test(`1280x${String(yukseklik)} %130 yazıda sıradaki iş kartı satırları kesilmez`, async ({ page, ac }, bilgi) => {
       test.skip(bilgi.project.name !== 'g1280', 'geniş düzen');
       await page.setViewportSize({ width: 1280, height: yukseklik });
-      await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-        const st = document.createElement('style');
-        st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
-        document.head.appendChild(st);
-      }));
+      await yazi130(page);
       await kur(page, true);
       await ac('/uretim-terminali');
       // 3883 A3: sıradaki iş bilgi panelinin bir satırıdır; kart resim, ad ve Rev, emir ve op, etiket taşır.
@@ -185,11 +181,7 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
         if (hesap === 'ornek.yonetici') await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
         // %130 yazı kullanıcı ayarı gibi ilk çizimden önce gelir; sonradan eklenen stil düzeni ilk boyuta göre bırakabilir.
         if (buyuk) {
-          await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-            const st = document.createElement('style');
-            st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
-            document.head.appendChild(st);
-          }));
+          await yazi130(page);
         }
         await kur(page, true);
         await ac('/uretim-terminali');
@@ -210,11 +202,7 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
 
   // 4052 a: %130 yazıda da panel ve kutu yazıları kutusunda kalır; her düzende (1280, 768, 360).
   test('%130 yazıda kutu adları, sayılar ve düğmeler okunur, taşmaz', async ({ page, ac }) => {
-    await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-      const st = document.createElement('style');
-      st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
-      document.head.appendChild(st);
-    }));
+    await yazi130(page);
     await kur(page, true);
     await ac('/uretim-terminali');
     await olc(page);

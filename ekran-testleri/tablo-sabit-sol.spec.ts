@@ -1,9 +1,8 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 4015: kayan tabloda yapışık sol sütun, sona kaydırılınca son sütundaki eylem düğmesini örtmez: kimlik ve son sütun kaba birlikte
 // sığmazsa kimlik satırla akar. 360 px'te %100 ve %130 yazı, 277 px (360 x %130 yakınlaştırma), 768 ve 1280.
 // Örnek veride fason iş yok: Dış operasyonlar okuma ucu sabit, uydurma cevapla beslenir; yazma ucu çağrılmaz.
-const YAZI_130 = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; }';
 const cevap = (govde: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(govde) });
 const satir = (isEmriId: number, emirNo: string) => ({
   isEmriId, uretimEmriId: 10 + isEmriId, emirNo, urun: 'ORN Deneme flanş uzun ürün adı', opNo: 30, adim: 'Kaplama', firmaId: 3, firmaAdi: 'ORN Deneme Kaplama',

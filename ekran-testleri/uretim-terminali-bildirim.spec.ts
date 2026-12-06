@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, yazi130 } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
 // 4152: genişte sayacın çevresindeki uyarılar (numune planı "İlk parça · Sırası gelmedi", talimat eksiği, bekleyen ya da reddedilen
@@ -45,11 +45,7 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
       test.skip(bilgi.project.name !== 'g1280', 'pencere boyu testin kendisinde');
       await page.setViewportSize({ width: en, height: boy });
       if (buyuk) {
-        await page.addInitScript(() => document.addEventListener('DOMContentLoaded', () => {
-          const st = document.createElement('style');
-          st.textContent = ':root { --yazi-xs: 15.6px; --yazi-s: 18.2px; --yazi-m: 20.8px; --yazi-l: 23.4px; --yazi-xl: 31.2px; }';
-          document.head.appendChild(st);
-        }));
+        await yazi130(page);
       }
       await kur(page);
       await ac('/uretim-terminali');

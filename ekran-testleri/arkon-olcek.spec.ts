@@ -1,4 +1,4 @@
-import { expect, test } from './ortak.ts';
+import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 3944 (3934 b): Arkon ekranı ölçeklenmez; yazı tasarım değişkenlerinin boyutundadır.
 // 3935 a: telefonda pano özet kutuları tek şeritte yana kayar, tablo ilk ekrana yaklaşır; bant rozeti kesilmez.
@@ -126,10 +126,7 @@ test('Hazırlık 360 px büyük yazıda Sütunlar düğmesi tam görünür', asy
   await ac('/arkon/hazirlik');
   const ozet = page.locator('.tc-ay2-takip-sutunlar > summary');
   await expect(ozet).toBeVisible({ timeout: 20_000 });
-  await page.evaluate(() => {
-    const k = document.documentElement.style;
-    for (const [ad, px] of [['--yazi-xs', 12], ['--yazi-s', 14], ['--yazi-m', 16], ['--yazi-l', 18]] as const) k.setProperty(ad, `${String(px * 1.3)}px`);
-  });
+  await page.addStyleTag({ content: YAZI_130 });
   const icerik = page.locator('.tc-kabuk-icerik');
   await expect.poll(() => icerik.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0);
   const k = await ozet.boundingBox();
