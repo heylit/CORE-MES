@@ -148,7 +148,10 @@ function EslemeIcerigi() {
     const toplam = kurus(r.baskaBelgelerden ?? '0') + (bu === null ? 0 : kurus(bu));
     return toplam > kurus(r.siparisTutari) && r.baskaBelgelerden !== null;
   };
+  // 4217 D4: grup faturasında satırlar bütün üye siparişlerden gelir; hangi siparişin olduğu ilk sütunda.
+  const grupta = d.satirlar.some((r) => r.siparisNo !== null);
   const sutunlar: Sutun<Satir>[] = [
+    ...(grupta ? [{ anahtar: 'siparisNo', baslik: 'Sipariş', kirilmaz: true, hucre: (r: Satir) => r.siparisNo ?? '', csv: (r: Satir) => r.siparisNo ?? '' }] : []),
     { anahtar: 'kalem', baslik: 'Kalem', hucre: (r) => <span>{r.kalemAdi}<small> · {Number(r.miktar).toLocaleString('tr-TR', { maximumFractionDigits: 3 })} {r.birim}</small></span>, csv: (r) => r.kalemAdi },
     { anahtar: 'siparis', baslik: 'Sipariş tutarı', hizala: 'sag', kirilmaz: true, hucre: (r) => para(r.siparisTutari, d.siparisParaBirimi ?? d.paraBirimi), csv: (r) => r.siparisTutari },
     { anahtar: 'yol', baslik: 'Maliyet yolu', kirilmaz: true, hucre: (r) => <Rozet ton={YOL[r.yol].ton}>{YOL[r.yol].ad}</Rozet>, csv: (r) => YOL[r.yol].ad },
@@ -158,13 +161,14 @@ function EslemeIcerigi() {
   ];
   const kalanMetni = asim
     ? <p role="alert"><Simge ad="alert" /> Eşlenen toplam fatura tutarını {para(-kalan / 100, d.paraBirimi)} aşıyor.</p>
-    : kalan > 0 ? <p><Simge ad="alert" /> Eşlenmemiş kalan: {para(kalan / 100, d.paraBirimi)} (sipariş oranıyla sayılır)</p>
+    : kalan > 0 ? <p><Simge ad="alert" /> Eşlenmemiş kalan: {para(kalan / 100, d.paraBirimi)} ({grupta ? 'grubun toplam oranıyla' : 'sipariş oranıyla'} sayılır)</p>
       : <p><Simge ad="check" /> Faturanın tamamı eşlendi.</p>;
   return (
     <div className="tc-fy-icerik">
       <SayfaBasligi baslik={`Fatura eşlemesi${d.belgeNo ? `: ${d.belgeNo}` : ''}`} simge="file" alt={`${d.firmaAdi ? `${d.firmaAdi} · ` : ''}Fatura tutarı (KDV hariç): ${para(d.belgeTutari, d.paraBirimi)} · Genel gider payı: ${yuzde(d.oran)}`}
         {...(yazar ? { birincil: { etiket: 'Kaydet', simge: 'check' as const, yap: () => kaydet.mutate(), pasif: asim || gecersiz || !degisti, yukleniyor: kaydet.isPending } } : {})} />
       {donusDugmesi}
+      {d.grup && <p><Simge ad="layers" /> Grup {d.grup.no} · {d.grup.siparisSayisi} sipariş: satırlar grubun bütün siparişlerinden gelir.</p>}
       {kalanMetni}
       {gecersiz && <p role="alert" id={GECERSIZ_ID}><Simge ad="alert" /> Geçersiz tutar var: sıfırdan büyük, en çok iki ondalık; binlik ayıracı nokta, ondalık virgül.</p>}
       {d.bayat.length > 0 && <p><Simge ad="alert" /> {d.bayat.length} eski eşleme faturanın şimdiki siparişinde değil; sayılmıyor, kaydedince kalkar.</p>}
