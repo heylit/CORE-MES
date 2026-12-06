@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu, PpapSecimGovdesi,
-  PpapEkGovdesi, PpapPaketGovdesi, PpapPaketListesiCevabi,
+  PpapEkGovdesi, PpapPaketCevabi, PpapPaketGovdesi, PpapPaketListesiCevabi, PpapPaketPdfGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -96,5 +96,19 @@ export function usePaketHazirla(id: number) {
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
     onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.paketler(id), c); },
     onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.dosya(id) }); },
+  });
+}
+
+// 4206 D3c: paketin PDF'i istemcide üretilir; içerik önce ortak dosya şeridiyle yüklenir, özet bu komutla pakete bir kez yazılır.
+export const ppapPaketYolu = (id: number, no: number): string => `/kalite-merkezi/ppap/${String(id)}/paketler/${String(no)}`;
+export const paketOku = (id: number, no: number): Promise<PpapPaketCevabi> => api.get<PpapPaketCevabi>(ppapPaketYolu(id, no));
+export function usePaketPdfYaz(id: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: ({ no, govde }: { no: number; govde: PpapPaketPdfGovdesi }) => tekrarKorumaliGonder((d) => api.post<PpapPaketListesiCevabi>(
+      `${ppapPaketYolu(id, no)}/pdf`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
+    onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.paketler(id), c); },
+    onError: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.paketler(id) }); },
   });
 }

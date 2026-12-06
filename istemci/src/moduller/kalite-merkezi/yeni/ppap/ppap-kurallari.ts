@@ -1,3 +1,5 @@
+import type { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
+import type { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
 import type { RozetTonu } from '../../../../ortak/arayuz/Rozet.tsx';
 import type { Durum as KalibrasyonDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type {
@@ -107,3 +109,19 @@ export function kalibrasyonOzeti(k: PpapAletKalibrasyonu): { metin: string; ton:
   const vade = k.durum === 'kullanim-disi' || k.vade === null ? null : k.vade.split('-').reverse().join('.');
   return { metin: d.metin, ton: d.ton, no: k.no, vade };
 }
+
+// 4206 D3c: PPAP PDF'i öğe 10 belge adlarını ve öğe 2 değişiklik kayıtlarını süzmeden taşır; üretme ve indirme sunucudaki gibi stok belge
+// okuması (stok sayfası ya da bir stok işlemi) VE bir değişiklik yönetimi işlemi ister. Listeler sözleşmeden değer olarak ithal edilmez;
+// eksik işlem tip denetiminde yakalanır.
+const STOK_OKUMA = ['sayfa.stok', 'stok.giris', 'stok.cikis', 'stok.transfer', 'stok.sayim', 'stok.konum-yaz', 'stok.raf-yaz', 'stok.harita-yaz', 'stok.malzeme-ayari', 'stok.geri-al', 'stok.toplama', 'stok.statu-degistir', 'stok.eksi-onayla', 'stok.skt-onayla'] as const;
+const DY_OKUMA = [
+  'degisiklik-yonetimi.talep-ac', 'degisiklik-yonetimi.siniflandir', 'degisiklik-yonetimi.ccb-karar', 'degisiklik-yonetimi.musteri-onayi',
+  'degisiklik-yonetimi.emir-ac', 'degisiklik-yonetimi.revizyon-hazirla', 'degisiklik-yonetimi.yayinla', 'degisiklik-yonetimi.karar-ver',
+  'degisiklik-yonetimi.mrb-karar', 'degisiklik-yonetimi.fai-onayla', 'degisiklik-yonetimi.kapat',
+  'degisiklik-yonetimi.ecn-teyit-uretim', 'degisiklik-yonetimi.ecn-teyit-kalite', 'degisiklik-yonetimi.ecn-teyit-takimhane',
+  'degisiklik-yonetimi.ecn-teyit-satin-alma', 'degisiklik-yonetimi.ecn-teyit-depo', 'degisiklik-yonetimi.konfigurasyon-kilitle',
+] as const;
+const stokTam: [Exclude<(typeof STOK_ISLEMLERI)[number], (typeof STOK_OKUMA)[number]>] extends [never] ? true : never = true;
+const dyTam: [Exclude<(typeof DEGISIKLIK_YONETIMI_ISLEMLERI)[number], (typeof DY_OKUMA)[number]>] extends [never] ? true : never = true;
+export const ppapPdfIzni = (islemler: readonly string[]): boolean =>
+  stokTam && dyTam && islemler.some((i) => (STOK_OKUMA as readonly string[]).includes(i)) && islemler.some((i) => (DY_OKUMA as readonly string[]).includes(i));
