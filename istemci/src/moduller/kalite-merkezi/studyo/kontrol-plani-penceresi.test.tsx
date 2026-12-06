@@ -317,6 +317,34 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(screen.queryByRole('dialog', { name: "Excel'den yapıştır" })).toBeNull();
   });
 
+  it('4207-7b seçilen balonlara toplu yazılır (Shift ile aralık); seçim yokken çubuk yok; Kaydet bütün balonları gönderir', async () => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const r = resim({ balonlar: [balon(1, 1, { sinif: 'CC', alet: 'ORN- kumpas', tepkiPlani: TEPKI, ayrinti }), balon(2, 2, { ayrinti }), balon(3, 3, { ayrinti })] });
+    const sira: { uc: string; govde: unknown }[] = [];
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem, yol, govde) => {
+      if (yontem !== 'POST') return null;
+      sira.push({ uc: yol.split('/').pop() ?? '', govde });
+      if (yol.endsWith('/balonlar')) return new Response(JSON.stringify({ resim: { ...r, surum: 4 } }), { status: 200 });
+      return null;
+    } });
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    expect(within(p).queryByRole('group', { name: 'Seçilenlere yaz' })).toBeNull();
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 1 seç' }));
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 3 seç' }), { shiftKey: true });
+    const cubuk = within(p).getByRole('group', { name: 'Seçilenlere yaz' });
+    expect(within(cubuk).getByText('3 satır seçili')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('checkbox', { name: 'Balon 2 seç' }));
+    expect(within(cubuk).getByText('2 satır seçili')).toBeTruthy();
+    fireEvent.change(within(cubuk).getByLabelText('Sütun'), { target: { value: 'alet' } });
+    fireEvent.change(within(cubuk).getByLabelText('Değer'), { target: { value: 'Mikrometre' } });
+    fireEvent.click(within(cubuk).getByRole('button', { name: 'Seçilenlere yaz' }));
+    expect(await within(p).findByText('2 balonda Ölçüm ekipmanı yazıldı: Mikrometre. Kaydet ile yazılır.')).toBeTruthy();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(sira.map((x) => x.uc)).toEqual(['balonlar']); });
+    expect((sira[0]?.govde as { balonlar: { no: number; alet: string | null }[] }).balonlar.map((b) => [b.no, b.alet])).toEqual([[1, 'Mikrometre'], [2, null], [3, 'Mikrometre']]);
+  });
+
   it('eski revizyonda düzenleme yok', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ eski: true })));
     const p = await ac();
