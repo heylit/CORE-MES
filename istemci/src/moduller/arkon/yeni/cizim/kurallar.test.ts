@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   anaResimSec, ayarDuzelt, ayarImzasi, balonCikar, balonYazisi, balonYerlesimi, calismadanCikar, calismayaEkle, cizimKaydi, dosyaBicimi, dosyaEtiketi,
   dosyaTuru, duzenlemeMetni, GORUNUS_ANAHTARLARI, kutuNoktasi, MODEL_ANAHTARLARI, noktaAlanlari, ocrGerekir, olcumDegerlendir, olcumRaporu,
-  onerileriEkle, paketCalismasi, paketDegisikligi, PDF_ANAHTARLARI, toleransKonumu, yeniCalisma, yeniOneriler, yontem,
+  olcuAltYazisi, onerileriEkle, paketCalismasi, paketDegisikligi, PDF_ANAHTARLARI, toleransKonumu, yeniCalisma, yeniOneriler, yontem,
   type Balon, type Calisma, type CalismaDosyasi, type OkumaAyari,
 } from '../../../../ortak/cizim/kurallar.ts';
 import type { OlcuOnerisi, YaziKutusu } from '../../../../ortak/cizim/okuma.ts';
@@ -171,6 +171,10 @@ describe('Kontrol noktaları', () => {
     // 4207 3b: "MAX"/"MIN" tek taraflı ölçü; karşı uç boş kalır (ayrıştırıcının uydurma ucu balona geçmez).
     expect(noktaAlanlari('1,6 MAX', '', 'm')).toMatchObject({ min: null, max: 1.6, gauge: false });
     expect(noktaAlanlari('7 MIN', '', 'm')).toMatchObject({ min: 7, max: null, gauge: false });
+    // Ölçüm listesi: toleransı yazısız tek taraflı balon sınırını gösterir, baştaki boş "·" kalmaz.
+    expect(olcuAltYazisi({ tol: '', min: null, max: 1.6, gauge: false, tool: 'Pürüzlülük ölçer' })).toBe('≤ 1.6 · Pürüzlülük ölçer · Elle');
+    expect(olcuAltYazisi({ tol: '±0.1', min: 9.9, max: 10.1, gauge: false, tool: 'CMM' })).toBe('±0.1 · CMM · CMM');
+    expect(olcuAltYazisi({ tol: '', min: null, max: null, gauge: true, tool: 'Mastar' })).toBe('Mastar · Elle');
     expect(noktaAlanlari('Ø40 H7', 'Merkez delik', 'm')?.l).toBe('Merkez delik');
     expect(noktaAlanlari('anlamsız yazı', '', 'm')).toBeNull();
     expect(yeniOneriler([o('Ø1', true), o('Ø9', true)], [o('Ø1', true)], [], 1000).map((p) => p.nom)).toEqual(['Ø9']);

@@ -163,6 +163,9 @@ export const YONTEM_ADI: Readonly<Record<OlcumYontemi, string>> = { cmm: 'CMM', 
 export const sinirda = (b: Pick<Balon, 'min' | 'max'>, v: number): boolean => (b.min === null || v >= b.min - 1e-9) && (b.max === null || v <= b.max + 1e-9);
 export const sinirYazisi = (b: Pick<Balon, 'min' | 'max'>): string =>
   b.min !== null && b.max !== null ? `${String(b.min)} – ${String(b.max)}` : b.min !== null ? `≥ ${String(b.min)}` : b.max !== null ? `≤ ${String(b.max)}` : '';
+// Ölçüm listesi alt satırı: tolerans yazısı yoksa (tek taraflı sınır) sınır gösterilir; boş parça "·" bırakmaz.
+export const olcuAltYazisi = (b: Pick<Balon, 'tol' | 'min' | 'max' | 'gauge' | 'm' | 'tool'>): string =>
+  [b.tol, b.tol || b.gauge ? null : sinirYazisi(b), b.tool, YONTEM_ADI[yontem(b)]].filter(Boolean).join(' · ');
 // Çubukta gösterilecek iki uç: tek taraflıda boş uç sınırın kendi büyüklüğü kadar öteye konur (en az 1); çizim içindir, karar sinirda'dadır.
 export function cubukUclari(b: Pick<Balon, 'min' | 'max'>): [number, number] {
   if (b.min !== null && b.max !== null) return [b.min, b.max];
