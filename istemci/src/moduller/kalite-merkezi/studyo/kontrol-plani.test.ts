@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
   balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, hataOzeti, kontrolTaslagiHatali, prosesHatalari,
-  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, type PlanSatiri,
+  kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, siklikOnerileri, tepkiSirasi, balonSiddetleri, siddetUyarisi, type PlanSatiri,
 } from './kontrol-plani.ts';
 
 // Uydurma deneme verisi: üç balon; grup A (1, 3) Op 10'a bağlı; Op 10 numune planı ilk parça kalite (hepsi) ve her 50 operatör (kritik).
@@ -236,5 +236,26 @@ describe('4207 dilim 6b: sınıfa göre sıklık önerisi (kaynaksız taslak tab
     const yazili = { ...t, balonlar: { ...t.balonlar, 1: { ...t.balonlar[1]!, siklik: '  ' } } };
     expect(siklikOnerileri(yazili, siniflar).get(1)).toBe('Her parça');
     expect(siklikOnerileri(t, new Map([[1, 'XX']])).size).toBe(0);
+  });
+});
+
+describe('4207-7c: sınıf ile PFMEA şiddeti tutarlılığı (kaynaksız taslak eşikler)', () => {
+  const z = (zincirNo: number, balonNo: number | null, siddet: number | null): KmPfmeaZinciri => ({
+    zincirNo, opNo: 10, balonNo, hataTuru: 'ORN', etki: null, siddet, neden: null, onleme: null, tespit: null, oncelik: null,
+  });
+  it('balonun en yüksek şiddeti alınır; balonsuz ya da şiddetsiz zincir sayılmaz; PFMEA yoksa boş', () => {
+    const p: KmPfmeaKaynagi = { surum: 1, yayinliRevizyon: null, zincirler: [z(1, 1, 6), z(2, 1, 9), z(3, null, 10), z(4, 2, null), z(5, 3, 4)] };
+    expect([...balonSiddetleri(p)]).toEqual([[1, 9], [3, 4]]);
+    expect(balonSiddetleri(null).size).toBe(0);
+  });
+  it('eşikler: 9 ve üstü CC/KK ister; CC/KK 9 altı uyarır; SC 5 altı uyarır; tutarlı ya da şiddetsiz uyarı yok; kısa metin beklenen aralığı söyler', () => {
+    expect(siddetUyarisi(null, 9)).toEqual({ tam: 'PFMEA şiddeti 9: CC ya da KK beklenir', kisa: 'Şiddet 9 · CC/KK beklenir' });
+    expect(siddetUyarisi('SC', 10)?.tam).toBe('PFMEA şiddeti 10: CC ya da KK beklenir');
+    expect(siddetUyarisi('IC', 9)?.tam).toBe('PFMEA şiddeti 9: CC ya da KK beklenir');
+    expect(siddetUyarisi('CC', 8)).toEqual({ tam: 'PFMEA şiddeti 8: CC için 9-10 beklenir', kisa: 'Şiddet 8 · 9-10 beklenir' });
+    expect(siddetUyarisi('KK', 2)?.tam).toBe('PFMEA şiddeti 2: KK için 9-10 beklenir');
+    expect(siddetUyarisi('SC', 4)).toEqual({ tam: 'PFMEA şiddeti 4: SC için 5-8 beklenir', kisa: 'Şiddet 4 · 5-8 beklenir' });
+    expect([siddetUyarisi('CC', 9), siddetUyarisi('KK', 10), siddetUyarisi('SC', 5), siddetUyarisi('SC', 8), siddetUyarisi(null, 8), siddetUyarisi('IC', 3), siddetUyarisi('CC', undefined)])
+      .toEqual([null, null, null, null, null, null, null]);
   });
 });

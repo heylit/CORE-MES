@@ -16,6 +16,12 @@ function hucreYaz(p: HTMLElement, ad: string, deger: string) {
   fireEvent.blur(g);
 }
 const hucreDegeri = (p: HTMLElement, ad: string): string => within(p).getByRole('button', { name: new RegExp(`^${ad}:`) }).getAttribute('aria-label') ?? '';
+function siddetHucresi(p: HTMLElement, balon: number): string {
+  const sutun = within(p).getAllByRole('columnheader').findIndex((h) => h.textContent === 'PFMEA şiddeti');
+  const satir = within(p).getByRole('button', { name: new RegExp(`^Balon ${balon} Sınıf:`) }).closest('tr');
+  if (sutun < 0 || satir === null) throw new Error('şiddet hücresi yok');
+  return (satir as HTMLTableRowElement).cells[sutun]?.textContent ?? '';
+}
 const resim = (o: Partial<KmResim> = {}): KmResim => ({
   id: 1, malzemeNo: 7, tur: 'resim', merkezBelgeId: 11, ozet: 'a'.repeat(64), ad: 'Deneme resim', revizyon: 'B', aktif: true, surum: 1,
   eklendi: '2026-10-20T08:00:00.000Z', gruplarSurum: 4, karakteristikSurum: 3,
@@ -119,6 +125,44 @@ describe('Karakteristik matrisi (3848-1)', () => {
     expect(hucreDegeri(geri, 'Balon 2 Sınıf')).toMatch(/SC · önemli/);
     expect((within(geri).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
     expect(s.yazmalar.filter((y) => y.yol.endsWith('/karakteristikler'))).toHaveLength(0);
+  });
+
+  it('4207-7c sınıf PFMEA şiddetiyle uyuşmazsa uyarı: okumada sınıfın yanında; düzenlemede şiddet sütunu taslak sınıfla anında değişir', async () => {
+    const z = (zincirNo: number, balonNo: number, siddet: number) => ({
+      zincirNo, opNo: 10, balonNo, hataTuru: 'ORN- hata', etki: null, siddet, neden: null, onleme: null, tespit: null, oncelik: null,
+    });
+    const s = secenek(resim());
+    // Balon 1 CC ama en yüksek şiddet 7; balon 2 sınıfsız ve şiddet 9; balon 3 şiddet yok.
+    s.studyo = { ...s.studyo, pfmea: { 7: { bagli: true, pfmea: { surum: 1, yayinliRevizyon: 1, zincirler: [z(1, 1, 7), z(2, 1, 5), z(3, 2, 9)] } } } };
+    kmAc('resimler?parca=7', MUHENDIS, {}, s);
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Hepsi (3)' }));
+    // Okumada sınıfın yanında kısa rozet; tam metin başlıkta.
+    expect(await within(p).findByTitle('PFMEA şiddeti 7: CC için 9-10 beklenir')).toBeTruthy();
+    expect(within(p).getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').textContent).toMatch(/^Şiddet 9 · CC\/KK beklenir/);
+    expect(within(p).queryByTitle(/PFMEA şiddeti 5/)).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
+    expect(within(p).getByRole('columnheader', { name: 'PFMEA şiddeti' })).toBeTruthy();
+    const uyarilar = () => within(p).queryAllByText(/^PFMEA şiddeti \d+:/).map((e) => e.textContent);
+    expect(uyarilar()).toEqual(['PFMEA şiddeti 7: CC için 9-10 beklenir', 'PFMEA şiddeti 9: CC ya da KK beklenir']);
+    hucreYaz(p, 'Balon 2 Sınıf', 'KK');
+    await waitFor(() => { expect(uyarilar()).toEqual(['PFMEA şiddeti 7: CC için 9-10 beklenir']); });
+    hucreYaz(p, 'Balon 1 Sınıf', 'SC');
+    await waitFor(() => { expect(uyarilar()).toEqual([]); });
+    // Tutarlı balonda sütun yalnız şiddet sayısını, şiddetsiz balonda çizgi gösterir.
+    expect([siddetHucresi(p, 1), siddetHucresi(p, 2), siddetHucresi(p, 3)]).toEqual(['7', '9', '—']);
+    // Uyarı kaydı durdurmaz: değişiklik varken Kaydet açık.
+    hucreYaz(p, 'Balon 1 Sınıf', 'IC');
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('4207-7c PFMEA bağlı olmayan parçada düzenlemede şiddet sütunu ve uyarı yok', async () => {
+    kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
+    expect(within(p).getByRole('columnheader', { name: /Sınıf/ })).toBeTruthy();
+    expect(within(p).queryByRole('columnheader', { name: 'PFMEA şiddeti' })).toBeNull();
+    expect(within(p).queryAllByText(/^PFMEA şiddeti/)).toEqual([]);
   });
 
   it('grup ataması yoksa kontrol bilinmez notu çıkar; eski revizyonda düzenleme yok', async () => {
