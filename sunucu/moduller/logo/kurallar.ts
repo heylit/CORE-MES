@@ -443,7 +443,7 @@ export const GIDEN_BELGE_ADLARI: Readonly<Record<string, string>> = Object.freez
   'siparis-iptal': 'Sipariş iptali', talep: 'Talep fişi', karsilama: 'Talep karşılama', 'satis-teklifi': 'Satış teklifi', 'satis-siparisi': 'Satış siparişi',
   'siparisler-teklifi': 'Satış teklifi', 'siparisler-siparisi': 'Satış siparişi', 'sarf-fisi': 'Sarf fişi', 'uretim-girisi': 'Üretimden giriş fişi',
   'fire-fisi': 'Fire fişi', 'ambar-fisi': 'Ambar transferi', 'sayim-fazlasi': 'Sayım fazlası fişi', 'sayim-eksigi': 'Sayım eksiği fişi',
-  proje: 'Proje kartı',
+  proje: 'Proje kartı', 'siparis-grubu': 'Satın alma sipariş grubu',
 });
 export const gidenBelgeAdi = (belge: string, islem: 'gonder' | 'pasif'): string =>
   `${GIDEN_BELGE_ADLARI[belge] ?? belge}${islem === 'pasif' ? ' (pasife alma)' : ''}`;
@@ -2736,7 +2736,7 @@ export const SONUCU_BILINMIYOR = 'Önceki açma isteğinin sonucu bilinmiyor ve 
 // yok: yardımcıda belgeyi numarayla bulan uç yok (hizmet kartı, malzeme fişleri ve öteki adımlar); elle kontrol, belgeden elle bağlama.
 export type KontrolSinifi = 'ara' | 'kendiliginden' | 'yok';
 const KONTROL_SINIFI: Readonly<Record<string, KontrolSinifi>> = Object.freeze({
-  talep: 'ara', 'siparisler-teklifi': 'ara', 'siparisler-siparisi': 'ara', malzeme: 'kendiliginden', siparis: 'kendiliginden', proje: 'kendiliginden',
+  talep: 'ara', 'siparisler-teklifi': 'ara', 'siparisler-siparisi': 'ara', malzeme: 'kendiliginden', siparis: 'kendiliginden', 'siparis-grubu': 'kendiliginden', proje: 'kendiliginden',
 });
 export const kontrolSinifi = (belge: string): KontrolSinifi => KONTROL_SINIFI[belge] ?? 'yok';
 // Giden kutusu belge türünün yardımcıdaki arama türü ("Logo'da ara" ile aynı adlar).
