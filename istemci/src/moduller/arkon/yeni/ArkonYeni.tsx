@@ -21,7 +21,7 @@ import { ayarlariOku, ILK_AYARLAR, type ArkonAyarlari } from './cekirdek/ayarlar
 import { mobilMi, TASARIM_GENISLIGI, TASARIM_YUKSEKLIGI } from './cekirdek/olcek.ts';
 import type { Perm } from './cekirdek/tipler.ts';
 import { yerel } from './cekirdek/yerel.ts';
-import { IS_TURLERI, onayBekliyor } from './hazirlik/kurallar.ts';
+import { IS_TURLERI, onayBekliyor, onaySayisiIletisi } from './hazirlik/kurallar.ts';
 import { ONIZLEME_SEKME_OLAYI } from './operator/onizleme-olay.ts';
 import { sayfaGorunur, yetkiVar } from './cekirdek/yetki.ts';
 import { ArkonBaglamiKaynagi, ArkonDarAlanKaynagi, useCakismaUyarisi, type ArkonBaglami, type TmiHedefi } from './veri/baglam.ts';
@@ -374,8 +374,9 @@ function kutuluAta(kok: HTMLElement | null): HTMLElement | null {
   return e;
 }
 
-// Kalitede bekleyen ya da ölçülen numune sayısı (baslat.ts nWait): numune ve sonuç iletisinde ve 20 sn'de bir yeniden sayılır.
-// Yalnız onay maddesini gören, terminal dışındaki ekranda sayar; terminal her paket iletisinde bütün paketleri okumasın.
+// Kalitede bekleyen ya da ölçülen numune sayısı (baslat.ts nWait): onay iletisinde, paket kaydı değişince ve kaçırılan ileti sonrası
+// yeniden sayılır; süreyle sayılmaz (4214: her ekran 20 sn'de bir bütün paketleri okuyordu). Yalnız onay maddesini gören, terminal dışındaki
+// ekranda sayar; terminal her paket iletisinde bütün paketleri okumasın.
 function useOnaySayisi(depo: ArkonDeposu, acik: boolean): number {
   const [n, nYaz] = useState(0);
   useEffect(() => {
@@ -389,9 +390,8 @@ function useOnaySayisi(depo: ArkonDeposu, acik: boolean): number {
       } catch { /* okunamazsa son sayı kalır */ }
     };
     void say();
-    const birak = depo.Bus.on((m) => { if (/^pkg-approv/.test(m.type)) { if (bekleyen) clearTimeout(bekleyen); bekleyen = setTimeout(() => { void say(); }, 300); } });
-    const t = setInterval(() => { void say(); }, 20000);
-    return () => { iptal = true; birak(); clearInterval(t); if (bekleyen) clearTimeout(bekleyen); };
+    const birak = depo.Bus.on((m) => { if (onaySayisiIletisi(m)) { if (bekleyen) clearTimeout(bekleyen); bekleyen = setTimeout(() => { void say(); }, 300); } });
+    return () => { iptal = true; birak(); if (bekleyen) clearTimeout(bekleyen); };
   }, [depo, acik]);
   return n;
 }
