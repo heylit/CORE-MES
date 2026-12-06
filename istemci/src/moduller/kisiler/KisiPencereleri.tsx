@@ -2,10 +2,10 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type {
-  HesapGovdesi, KisiDuzenleGovdesi, KisiOzeti, PersonelCevabi, ParolaGovdesi, PinVerGovdesi, RollerCevabi,
+  HesapAcCevabi, HesapGovdesi, KisiDuzenleGovdesi, KisiOzeti, PersonelCevabi, ParolaGovdesi, PinVerGovdesi, RollerCevabi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import type { KendiParolaGovdesi } from '#paylasilan/sozlesme/oturum.ts';
-import { Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
+import { BilgiListesi, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../ortak/veri/istek-kimligi.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
@@ -116,6 +116,24 @@ export function KisiFormu({ kisi, kisiler, kapat }: { kisi: KisiOzeti | null; ki
   );
 }
 
+// Üçlü grup iletirken okunur (482 915); kişi PIN'i boşluksuz yazar.
+function pinGrupla(pin: string): string {
+  return pin.replace(/^(\d{3})(\d{3})$/, '$1 $2');
+}
+
+// Geçici PIN yalnız bu cevapla bir kez gelir; pencere kapanınca bir daha gösterilmez (sunucu yalnız özetini tutar).
+function GeciciPinSonucu({ baslik, kullaniciAdi, pin, kapat }: { baslik: string; kullaniciAdi: string | null; pin: string; kapat: () => void }) {
+  return (
+    <Pencere acik kapat={kapat} baslik={baslik} alt={<Dugme tur="birincil" onClick={kapat}>Tamam</Dugme>}>
+      <BilgiListesi satirlar={[
+        ...(kullaniciAdi === null ? [] : [['Kullanıcı adı', kullaniciAdi] as const]),
+        ['Geçici PIN', <strong key="pin" className="tc-personel-pin" aria-label={pin.split('').join(' ')}>{pinGrupla(pin)}</strong>] as const,
+      ]} />
+      <p className="tc-personel-not">PIN yalnız şimdi gösterilir; kişiye iletin. Kişi ilk girişte kendi PIN'ini belirler, geçici PIN'le oturum açılmaz.</p>
+    </Pencere>
+  );
+}
+
 export function HesapPenceresi({ kisi, kapat }: { kisi: KisiOzeti; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -123,14 +141,19 @@ export function HesapPenceresi({ kisi, kapat }: { kisi: KisiOzeti; kapat: () => 
   const [parola, parolaYaz] = useState('');
   const [parolaTekrar, parolaTekrarYaz] = useState('');
   const [rolId, rolYaz] = useState('');
+  const [sonuc, sonucYaz] = useState<{ kullaniciAdi: string; pin: string } | null>(null);
   const roller = useQuery({ queryKey: anahtarlar.roller, queryFn: () => api.get<RollerCevabi>('/roller') });
+  // Tüm yetkileri veren rol parolayla girer (ADR 0012); öteki rollerde geçici PIN sunucuda üretilir.
+  const bayrakli = roller.data?.roller.find((r) => String(r.id) === rolId)?.yonetici === true;
 
   const ac = useMutation({
-    mutationFn: (govde: HesapGovdesi) => api.post<KisiOzeti>(`/kisiler/${kisi.id}/hesap-ac`, govde),
-    onSuccess: (guncel) => {
+    mutationFn: (govde: HesapGovdesi) => api.post<HesapAcCevabi>(`/kisiler/${kisi.id}/hesap-ac`, govde),
+    onSuccess: ({ geciciPin, ...guncel }) => {
+      // PIN liste önbelleğine girmez; yalnız sonuç penceresinin yerel durumunda kalır.
       listeyeYaz(istemci, guncel);
       bildir('tamam', 'Hesap açıldı.');
-      kapat();
+      if (geciciPin !== null) sonucYaz({ kullaniciAdi: guncel.kullaniciAdi ?? kullaniciAdi, pin: geciciPin });
+      else kapat();
     },
     onError: (hata) => {
       eskiyseYenile(istemci, hata);
@@ -138,37 +161,23 @@ export function HesapPenceresi({ kisi, kapat }: { kisi: KisiOzeti; kapat: () => 
     },
   });
 
+  if (sonuc !== null) return <GeciciPinSonucu baslik={`Hesap açıldı: ${kisi.ad}`} kullaniciAdi={sonuc.kullaniciAdi} pin={sonuc.pin} kapat={kapat} />;
+
+  const parolaTamam = !bayrakli || (parola !== '' && parola === parolaTekrar);
   return (
     <Form
       baslik={`Hesap aç: ${kisi.ad}`}
       gonder="Hesabı aç"
       kapat={kapat}
       gonderiliyor={ac.isPending}
-      hazir={kullaniciAdi.trim() !== '' && parola !== '' && parola === parolaTekrar && rolId !== ''}
-      onGonder={() => ac.mutate({ kullaniciAdi, parola, rolId: Number(rolId), surum: kisi.surum })}
+      hazir={kullaniciAdi.trim() !== '' && rolId !== '' && parolaTamam}
+      onGonder={() => ac.mutate({ kullaniciAdi, rolId: Number(rolId), surum: kisi.surum, ...(bayrakli ? { parola } : {}) })}
     >
       {roller.isError && (
         <DurumKutusu durum="hata" mesaj={hataIletisi(roller.error, 'Roller alınamadı')} yenile={() => { void roller.refetch(); }} />
       )}
       {!kisi.aktif && <p className="tc-personel-not">Kişi pasif: hesap açılır ama kişi yeniden aktif yapılana kadar giriş yapamaz.</p>}
       <Girdi etiket="Kullanıcı adı" required value={kullaniciAdi} onChange={(o) => adYaz(o.target.value)} autoComplete="off" />
-      <Girdi
-        etiket="İlk parola"
-        type="password"
-        required
-        value={parola}
-        onChange={(o) => parolaYaz(o.target.value)}
-        autoComplete="new-password"
-      />
-      <Girdi
-        etiket="Parola tekrarı"
-        type="password"
-        required
-        value={parolaTekrar}
-        onChange={(o) => parolaTekrarYaz(o.target.value)}
-        autoComplete="new-password"
-        hata={tekrarHatasi(parola, parolaTekrar)}
-      />
       <Secim
         etiket="Rol"
         required
@@ -177,6 +186,23 @@ export function HesapPenceresi({ kisi, kapat }: { kisi: KisiOzeti; kapat: () => 
         onChange={(o) => rolYaz(o.target.value)}
         secenekler={(roller.data?.roller ?? []).map((r) => ({ deger: String(r.id), baslik: r.ad }))}
       />
+      {bayrakli ? (
+        <>
+          <p className="tc-personel-not">Bu rol tüm yetkileri verir; hesap parolayla girer, PIN verilmez. İlk parolayı siz belirleyin.</p>
+          <Girdi etiket="İlk parola" type="password" required value={parola} onChange={(o) => parolaYaz(o.target.value)} autoComplete="new-password" />
+          <Girdi
+            etiket="Parola tekrarı"
+            type="password"
+            required
+            value={parolaTekrar}
+            onChange={(o) => parolaTekrarYaz(o.target.value)}
+            autoComplete="new-password"
+            hata={tekrarHatasi(parola, parolaTekrar)}
+          />
+        </>
+      ) : rolId !== '' && (
+        <p className="tc-personel-not">Parola yazmanız gerekmez: geçici PIN sistemce üretilir ve hesap açılınca bir kez gösterilir. Kişi ilk girişte kendi PIN'ini belirler.</p>
+      )}
     </Form>
   );
 }

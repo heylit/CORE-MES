@@ -80,6 +80,8 @@ describe('kişi yönetimi (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal(cevap.statusCode, 200, cevap.body);
     return String(cevap.headers['set-cookie']).split(';')[0] ?? '';
   };
+  const girisDurumu2 = async (kullaniciAdi: string, sir: { pin: string } | { parola: string }): Promise<number> =>
+    (await app().inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, ...sir } })).statusCode;
   const girisDurumu = async (kullaniciAdi: string, parola: string): Promise<number> =>
     (await app().inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola } })).statusCode;
 // Kişi komutu sürümü okunan kayıttan alır (ekranın yaptığı gibi); sürümü sınayan test gövdeye kendisi yazar.
@@ -446,6 +448,69 @@ describe('kişi yönetimi (gerçek PostgreSQL, gerçek giriş)', () => {
 
     const giris = await cerez('yeni.kisi');
     assert.equal((await istek(giris, '/oturum', undefined, 'GET')).json().kullanici?.id, hedef);
+  });
+
+  // 4245 a: yönetici parola yazmaz; bayraksız rolde geçici PIN sunucuda üretilir, bir kez döner, kişi onunla oturum açamaz.
+  test('parolasız hesap açma geçici PIN üretir; PIN yalnız cevapta, listede, tekrar korumasında ve denetimde yoktur', async () => {
+    const hedef = await girissiz('Pinli Yeni');
+    const yoneticiCerezi = await cerez('yonetici');
+    const govde = { kullaniciAdi: 'pinli.yeni', rolId: await rolId('operator') };
+    const cevap = await app().inject({
+      method: 'POST', url: `/api/kisiler/${hedef}/hesap-ac`,
+      headers: { cookie: yoneticiCerezi, 'istek-kimligi': randomUUID() }, payload: { ...govde, surum: 1 },
+    });
+    assert.equal(cevap.statusCode, 200, cevap.body);
+    const { geciciPin, girisVar, pinVar, kullaniciAdi } = cevap.json() as { geciciPin: string; girisVar: boolean; pinVar: boolean; kullaniciAdi: string };
+    assert.match(geciciPin, /^[0-9]{6}$/);
+    assert.deepEqual([girisVar, pinVar, kullaniciAdi], [true, true, 'pinli.yeni']);
+    assert.doesNotMatch(cevap.body, /parola|ozet/);
+    const satir = await vt().tek<{ pin_belirlenecek: boolean }>('SELECT pin_belirlenecek FROM kisi WHERE id = $1', [hedef]);
+    assert.equal(satir?.pin_belirlenecek, true);
+
+    // Geçici PIN oturum açmaz: kişi önce kendi PIN'ini belirler.
+    const giris = await app().inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'pinli.yeni', pin: geciciPin } });
+    assert.equal(giris.statusCode, 200, giris.body);
+    assert.deepEqual(giris.json(), { kullanici: null, pinBelirlenecek: true });
+    assert.equal(giris.headers['set-cookie'], undefined);
+
+    // PIN hiçbir yerde saklanmaz: liste cevabı, istek kimliği deposu ve denetim kaydı onu taşımaz.
+    assert.doesNotMatch((await istek(yoneticiCerezi, '/kisiler', undefined, 'GET')).body, /geciciPin/);
+    const izler = await vt().tek<{ n: number }>(
+      `SELECT ((SELECT count(*) FROM istek_kimligi WHERE cevap::text LIKE '%' || $1 || '%')
+        + (SELECT count(*) FROM denetim_kaydi WHERE coalesce(govde::text, '') LIKE '%' || $1 || '%'))::int AS n`, [geciciPin]);
+    assert.equal(izler?.n, 0);
+  });
+
+  test('tüm yetkileri veren rolle parolasız hesap açılmaz; parola alanı istenir', async () => {
+    const hedef = await girissiz();
+    const cevap = await istek(await cerez('yonetici'), `/kisiler/${hedef}/hesap-ac`, { kullaniciAdi: 'bayrakli.yeni', rolId: await rolId('yonetici') });
+    assert.equal(cevap.statusCode, 400, cevap.body);
+    assert.match(cevap.body, new RegExp(ILETILER.bayrakliParola));
+    assert.match(cevap.body, /parola/);
+    const durum = await vt().tek<{ kullanici_adi: string | null }>('SELECT kullanici_adi FROM kisi WHERE id = $1', [hedef]);
+    assert.equal(durum?.kullanici_adi, null);
+    const parolali = await istek(await cerez('yonetici'), `/kisiler/${hedef}/hesap-ac`, { kullaniciAdi: 'bayrakli.yeni', parola: PAROLA, rolId: await rolId('yonetici') });
+    assert.equal(parolali.statusCode, 200, parolali.body);
+    assert.equal(parolali.json().geciciPin, null);
+    assert.equal(parolali.json().pinVar, false);
+  });
+
+  // ADR 0012: PIN'le giren hesaba sonradan tüm yetkileri veren rol atanırsa PIN artık oturum açmaz; PIN'le yetki yükselmez.
+  test('geçici PIN\'le açılan hesaba bayraklı rol atanınca PIN\'le giriş reddedilir', async () => {
+    const hedef = await girissiz('Sonra Bayrakli');
+    const yoneticiCerezi = await cerez('yonetici');
+    const acilis = await istek(yoneticiCerezi, `/kisiler/${hedef}/hesap-ac`, { kullaniciAdi: 'sonra.bayrakli', rolId: await rolId('operator') });
+    assert.equal(acilis.statusCode, 200, acilis.body);
+    const kendiPin = '418263';
+    const belirle = await app().inject({
+      method: 'POST', url: '/api/oturum/pin-belirle',
+      payload: { kullaniciAdi: 'sonra.bayrakli', geciciPin: acilis.json().geciciPin as string, yeniPin: kendiPin },
+    });
+    assert.equal(belirle.statusCode, 200, belirle.body);
+    assert.equal(await girisDurumu2('sonra.bayrakli', { pin: kendiPin }), 200);
+
+    assert.equal((await istek(yoneticiCerezi, `/kisiler/${hedef}/rol-ata`, { rolId: await rolId('yonetici') })).statusCode, 200);
+    assert.equal(await girisDurumu2('sonra.bayrakli', { pin: kendiPin }), 401);
   });
 
   test('hesap açma reddi hiçbir şey yazmaz: var olan hesap, kullanılan ad, kısa parola, biçimsiz ad, olmayan kişi ve rol', async () => {
