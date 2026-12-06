@@ -1897,10 +1897,13 @@ describe('Kokpit', () => {
     expect(screen.getByRole('group', { name: 'Taşımayı onayla' }).textContent).toBe(metin);
     expect(is('3.20').hasAttribute('data-tasinan')).toBe(false);
     const n = oz.mock.calls.length;
+    // Uygula'nın yazması bu testin içinde biter; yoksa gecikmeli komut sonraki testin post casusuna düşer (rastgele sıra).
+    const post = vi.spyOn(api, 'post').mockImplementation((() => Promise.resolve(null)) as never);
     fireEvent.click(within(screen.getByRole('group', { name: 'Taşımayı onayla' })).getByRole('button', { name: 'Uygula' }));
     await new Promise((r) => setTimeout(r, 100));
     expect(oz.mock.calls.length).toBe(n);
     expect(gosterilen).toMatchObject({ isId: '3.10' });
+    await waitFor(() => { expect(post.mock.calls.some((c) => c[0] === '/plan/taslagim/komut' && (c[1] as { komut: { isId: string } }).komut.isId === '3.10')).toBe(true); }, { timeout: 4000 });
     geriKur();
   });
 
