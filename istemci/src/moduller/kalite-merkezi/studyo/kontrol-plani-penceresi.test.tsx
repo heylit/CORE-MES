@@ -26,6 +26,14 @@ const ac = async () => {
   return kmIsSekmesi('Kontrol planı');
 };
 
+// Izgara hücresi (4207 dilim 4): hücreye bas, yaz, alandan çık.
+function hucreYaz(p: HTMLElement, ad: string, deger: string) {
+  fireEvent.click(within(p).getByRole('button', { name: new RegExp(`^${ad}:`) }));
+  const g = within(p).getByLabelText(ad);
+  fireEvent.change(g, { target: { value: deger } });
+  fireEvent.blur(g);
+}
+
 describe('Kontrol planı penceresi (3848-3)', () => {
   it('tablo var olan veriyi gösterir; tepki metni yalnız metindir; onayı olmayan düzenleyemez', async () => {
     kmAc('resimler?parca=7', MUAYENECI, {}, secenek(resim()));
@@ -36,29 +44,83 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     expect(within(p).getAllByText('Op 10: İlk parça · Kalite').length).toBeGreaterThan(0);
     expect(within(p).getAllByText('Atanmamış').length).toBeGreaterThan(0);
     expect(within(p).getAllByText('Ölçüm tanımlı değil').length).toBeGreaterThan(0);
-    expect(within(p).queryByRole('button', { name: 'Aşama ve tepki planını düzenle' })).toBeNull();
+    expect(within(p).queryByRole('button', { name: 'Planı düzenle' })).toBeNull();
   });
 
   it('kalite onaylı kullanıcı aşama ve tepki planını yazar; resmin bütün tablosu sürümleriyle gider', async () => {
     const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim()));
     const p = await ac();
-    fireEvent.click(within(p).getByRole('button', { name: 'Aşama ve tepki planını düzenle' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(p).getByLabelText('Aşama'), { target: { value: 'seri' } });
-    fireEvent.change(within(p).getByLabelText('Balon 2 tepki planı'), { target: { value: ' ORN- ayır ' } });
+    hucreYaz(p, 'Balon 2 Tepki planı', ' ORN- ayır ');
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => {
       expect(s.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kontrol-tablosu')?.govde).toEqual({
         surum: 5, planSurum: 3, asama: 'seri', tepkiler: [{ no: 1, tepki: TEPKI }, { no: 2, tepki: 'ORN- ayır' }],
       });
     });
+    // Balon alanı değişmedi: balon planı yazılmaz.
+    expect(s.yazmalar.some((y) => y.yol.endsWith('/balonlar'))).toBe(false);
+  });
+
+  it('4207 dilim 4: balon alanları ızgarada yazılır; önce balon planı bütün balonlarla, sonra tepki dönen plan sürümüyle gider', async () => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const r = resim({ balonlar: [balon(1, 1, { sinif: 'CC', alet: 'ORN- kumpas', tepkiPlani: TEPKI, ayrinti }), balon(2, 2, { ayrinti })] });
+    const sira: { uc: string; govde: unknown }[] = [];
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem, yol, govde) => {
+      if (yontem !== 'POST') return null;
+      sira.push({ uc: yol.split('/').pop() ?? '', govde });
+      if (yol.endsWith('/balonlar')) return new Response(JSON.stringify({ resim: { ...r, surum: 4 } }), { status: 200 });
+      if (yol.endsWith('/kontrol-tablosu')) return new Response(JSON.stringify({ resim: { ...r, surum: 4, kontrolTablosuSurum: 6 } }), { status: 200 });
+      return null;
+    } });
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    expect(within(p).queryAllByRole('button', { name: /^Balon 1 Sınıf/ })).toHaveLength(0);
+    hucreYaz(p, 'Balon 2 Tanım', 'ORN- delik');
+    hucreYaz(p, 'Balon 2 Ölçüm ekipmanı', 'Mikrometre');
+    hucreYaz(p, 'Balon 2 Adet', '2');
+    expect(within(p).getAllByRole('button', { name: /^Balon 2 Tanım: ORN- delik, değişti/ }).length).toBeGreaterThan(0);
+    // Ters sınır: hücre kırmızı, Kaydet kapalı; düzeltilince açılır.
+    hucreYaz(p, 'Balon 2 Alt sınır', '10.5');
+    expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(p).getAllByText('Üst sınır alttan küçük.').length).toBeGreaterThan(0);
+    hucreYaz(p, 'Balon 2 Alt sınır', '9,95');
+    hucreYaz(p, 'Balon 2 Tepki planı', 'ORN- ayır');
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(sira.map((x) => x.uc)).toEqual(['balonlar', 'kontrol-tablosu']); });
+    expect(sira[0]?.govde).toEqual({ surum: 3, balonlar: [
+      { id: 1, no: 1, nominal: 'Ø10', tolerans: null, alt: '9.9', ust: '10.1', alet: 'ORN- kumpas', siklik: null, kritik: false, yontem: null, olcuAletiGerekir: false,
+        tur: null, sayfa: 1, x: 10, y: 20, yaziKutusu: null, yer: null, yerKipi: null, ayrinti },
+      { id: 2, no: 2, nominal: 'Ø20', tolerans: null, alt: '9,95', ust: '10.1', alet: 'Mikrometre', siklik: null, kritik: false, yontem: null, olcuAletiGerekir: false,
+        tur: null, sayfa: 1, x: 10, y: 20, yaziKutusu: null, yer: null, yerKipi: null, ayrinti: { ...ayrinti, tanim: 'ORN- delik', adet: 2 } },
+    ] });
+    expect(sira[1]?.govde).toEqual({ surum: 5, planSurum: 4, asama: 'prototip', tepkiler: [{ no: 1, tepki: TEPKI }, { no: 2, tepki: 'ORN- ayır' }] });
+  });
+
+  it('4207 dilim 4: tepki yazılamazsa balon alanları kaydedilmiş kalır ve söylenir', async () => {
+    const r = resim();
+    kmAc('resimler?parca=7', MUHENDIS, {}, { ...secenek(r), uc: (yontem, yol) => {
+      if (yontem !== 'POST') return null;
+      if (yol.endsWith('/balonlar')) return new Response(JSON.stringify({ resim: { ...r, surum: 4 } }), { status: 200 });
+      if (yol.endsWith('/kontrol-tablosu')) return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'Kayıt değişmiş.' }), { status: 409 });
+      return null;
+    } });
+    const p = await ac();
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
+    hucreYaz(p, 'Balon 2 Tanım', 'ORN- delik');
+    hucreYaz(p, 'Balon 2 Tepki planı', 'ORN- ayır');
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    expect(await screen.findByText(/^Balon alanları kaydedildi; aşama, tepki ve proses satırları kaydedilemedi/)).toBeTruthy();
+    expect(within(p).getByRole('button', { name: 'Kaydet' })).toBeTruthy();
   });
 
   it('eski revizyonda düzenleme yok', async () => {
     kmAc('resimler?parca=7', MUHENDIS, {}, secenek(resim({ eski: true })));
     const p = await ac();
     expect(within(p).getByText('Eski revizyon salt okunur; güncel revizyonda düzenlenir.')).toBeTruthy();
-    expect(within(p).queryByRole('button', { name: 'Aşama ve tepki planını düzenle' })).toBeNull();
+    expect(within(p).queryByRole('button', { name: 'Planı düzenle' })).toBeNull();
   });
 
   it('3970 a: PFMEA bağlı değilse durum yazılır, sütun çıkmaz', async () => {
@@ -98,13 +160,14 @@ describe('Kontrol planı penceresi (3848-3)', () => {
     const sunucu = kmAc('resimler?parca=7', MUHENDIS, {}, s);
     const p = await ac();
     await within(p).findByText(/PFMEA Rev 1 ile bağlı/);
-    fireEvent.click(within(p).getByRole('button', { name: 'Aşama ve tepki planını düzenle' }));
+    fireEvent.click(within(p).getByRole('button', { name: 'Planı düzenle' }));
     fireEvent.click(within(p).getByRole('button', { name: 'Proses satırı ekle' }));
-    const satir = within(p).getByRole('group', { name: 'Proses satırı 1' });
-    fireEvent.change(within(satir).getByLabelText('PFMEA zinciri'), { target: { value: '4' } });
-    expect((within(satir).getByLabelText('Karakteristik') as HTMLInputElement).value).toBe('ORN- takım aşınması');
-    fireEvent.change(within(satir).getByLabelText('Numune'), { target: { value: '5' } });
-    fireEvent.change(within(satir).getByLabelText('Tepki planı'), { target: { value: 'ORN- takımı değiştir' } });
+    // Yeni satırda karakteristik hücresi açılır; boş bırakılıp zincir seçilince zincirin nedeniyle dolar.
+    fireEvent.blur(await within(p).findByLabelText('Proses satırı 1 Karakteristik'));
+    hucreYaz(p, 'Proses satırı 1 PFMEA zinciri', '4');
+    expect(within(p).getByRole('button', { name: /^Proses satırı 1 Karakteristik: ORN- takım aşınması/ })).toBeTruthy();
+    hucreYaz(p, 'Proses satırı 1 Numune', '5');
+    hucreYaz(p, 'Proses satırı 1 Tepki planı', 'ORN- takımı değiştir');
     fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => {
       expect(sunucu.yazmalar.find((y) => y.yol === '/kalite-merkezi/studyo/resimler/1/kontrol-tablosu')?.govde).toEqual({

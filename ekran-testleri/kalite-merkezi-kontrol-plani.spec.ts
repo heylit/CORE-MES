@@ -44,6 +44,21 @@ async function sahte(page: Page, pfmea: unknown = { pfmea: null, bagli: false },
 }
 
 // 4207 C: tablolar Tablo kipindeki çalışma alanının sekmeleridir (üç genişlikte aynı yol; sayfa kip=tablo ile açılır).
+// 4207 dilim 4: ızgara hücresi; hücreye bas, yaz, alandan çık (Tab ile).
+async function hucreYaz(p: Locator, ad: string, deger: string): Promise<void> {
+  await p.getByRole('button', { name: new RegExp(`^${ad}:`) }).click();
+  const g = p.getByLabel(ad, { exact: true });
+  await g.fill(deger);
+  // Tab yazar ve sağdaki hücreyi açar; o hücre Esc ile değişmeden kapanır (sonraki tıklama açık girdiye çarpmasın).
+  await g.press('Tab');
+  await acikHucreyiKapat(p);
+}
+async function acikHucreyiKapat(p: Locator): Promise<void> {
+  const acik = p.locator('.tc-dt-girdi');
+  if (await acik.count() > 0) await acik.first().press('Escape');
+  await expect(acik).toHaveCount(0);
+}
+
 async function isSekmesi(page: Page, ad: string): Promise<Locator> {
   const alan = page.getByRole('region', { name: 'Çalışma alanı' });
   await alan.getByRole('tab', { name: ad, exact: true }).click();
@@ -73,17 +88,13 @@ test.describe('yönetici', () => {
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani.png'), fullPage: true });
-    await p.getByRole('button', { name: 'Aşama ve tepki planını düzenle' }).click();
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
     await expect(p.getByLabel('Aşama')).toHaveValue('on_seri');
-    await p.getByLabel('Balon 3 tepki planı').fill('ORN- yeniden işle');
+    await hucreYaz(p, 'Balon 3 Tepki planı', 'ORN- yeniden işle');
     expect((await tasmaOlc(page)).belge, 'yatay taşma (düzenleme)').toBeLessThanOrEqual(0);
-    // Odaktaki alanın satırı yana kaymaz: tabloda kaydırma eylemi yok, alan pencerenin içinde kalır.
-    const alan = await p.getByLabel('Balon 3 tepki planı').boundingBox();
-    const pencere = await p.boundingBox();
-    expect(alan && pencere ? alan.x >= pencere.x : false, 'odaktaki tepki alanı görünür').toBe(true);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-duzenle.png'), fullPage: true });
     await p.getByRole('button', { name: 'Vazgeç' }).click();
-    await expect(p.getByRole('button', { name: 'Aşama ve tepki planını düzenle' })).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Planı düzenle' })).toBeVisible();
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar.filter((y) => y.includes('kontrol-tablosu') || y.includes('kontrol-plani/yayinla')), 'vazgeçince yazılmaz').toEqual([]);
   });
@@ -111,24 +122,61 @@ test.describe('yönetici', () => {
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-pfmea.png'), fullPage: true });
-    await p.getByRole('button', { name: 'Aşama ve tepki planını düzenle' }).click();
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
     await p.getByRole('button', { name: 'Proses satırı ekle' }).click();
-    const satir = p.getByRole('group', { name: 'Proses satırı 2' });
-    await satir.getByLabel('PFMEA zinciri').selectOption('4');
-    await expect(satir.getByLabel('Karakteristik')).toHaveValue('ORN- soğutma basıncı düşük');
-    await expect(satir.getByLabel('Operasyon')).toHaveValue('20');
-    // Seçilen zincir ve ad okunur: alan tam satırdır, seçili metin kesilmez.
-    const kesik = await satir.locator('select, input').evaluateAll((l) => l.filter((e) => (e as HTMLElement).scrollWidth > (e as HTMLElement).clientWidth + 1 && e.tagName === 'INPUT').length);
-    expect(kesik, 'proses alanları kesilmez').toBe(0);
-    const genislik = async (etiket: string) => (await satir.getByLabel(etiket).boundingBox())?.width ?? 0;
-    expect(await genislik('PFMEA zinciri'), 'zincir seçimi tam satır').toBeGreaterThan((await genislik('Numune')) * 1.5);
-    if (bilgi.project.name !== 'g360') {
-      expect(await genislik('Spesifikasyon'), 'spesifikasyon numunenin iki katı').toBeGreaterThan((await genislik('Numune')) * 1.6);
-    }
+    // Yeni satırda karakteristik hücresi açılır; boş bırakılıp zincir seçilince zincirin nedeni ve operasyonu dolar.
+    await p.getByLabel('Proses satırı 2 Karakteristik', { exact: true }).press('Escape');
+    await hucreYaz(p, 'Proses satırı 2 PFMEA zinciri', '4');
+    await expect(p.getByRole('button', { name: /^Proses satırı 2 Karakteristik: ORN- soğutma basıncı düşük/ })).toBeVisible();
+    await expect(p.getByRole('button', { name: /^Proses satırı 2 Operasyon: Op 20/ })).toBeVisible();
     expect((await tasmaOlc(page)).belge, 'yatay taşma (proses düzenleme)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('kontrol-plani-proses-duzenle.png'), fullPage: true });
     await p.getByRole('button', { name: 'Vazgeç' }).click();
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar.filter((y) => y.includes('kontrol-tablosu')), 'vazgeçince yazılmaz').toEqual([]);
+  });
+});
+
+// 4207 dilim 4: balonun Excel alanları ızgarada yazılır; tek Kaydet önce balon planını (bütün balonlar), sonra tepkiyi dönen plan sürümüyle yazar.
+// Ters sınır hücreyi kırmızı yapar ve Kaydet'i kapatır. Excel'e ver dosya indirir, yazmaz.
+test.describe('yönetici ızgara', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  test('4207 dilim 4: hücre içinde yazılır, ters sınırda Kaydet kapalı, kayıt sırası balon planı sonra kontrol tablosu; Excel\'e ver', async ({ page, ag, ac }, bilgi) => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const resim = { ...RESIM, balonlar: RESIM.balonlar.map((b) => ({ ...b, ayrinti })) };
+    await sahte(page, { pfmea: null, bagli: false }, { ...PARCA, resimler: [resim] });
+    const yazilan: { uc: string; govde: unknown }[] = [];
+    await page.route('**/api/kalite-merkezi/studyo/resimler/1/balonlar', (r) => {
+      yazilan.push({ uc: 'balonlar', govde: r.request().postDataJSON() as unknown });
+      return r.fulfill({ json: { resim: { ...resim, surum: 4 } } });
+    });
+    await page.route('**/api/kalite-merkezi/studyo/resimler/1/kontrol-tablosu', (r) => {
+      yazilan.push({ uc: 'kontrol-tablosu', govde: r.request().postDataJSON() as unknown });
+      return r.fulfill({ json: { resim: { ...resim, surum: 4, kontrolTablosuSurum: 5 } } });
+    });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    const indirme = page.waitForEvent('download');
+    await p.getByRole('button', { name: "Excel'e ver" }).click();
+    expect((await indirme).suggestedFilename()).toBe('kontrol-plani-1-rev-C.xlsx');
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    await hucreYaz(p, 'Balon 2 Tanım', 'ORN- yuva çapı');
+    await hucreYaz(p, 'Balon 2 Ölçüm ekipmanı', 'Mikrometre');
+    await hucreYaz(p, 'Balon 3 Alt sınır', '2');
+    await expect(p.getByText('Üst sınır alttan küçük.').first()).toBeVisible();
+    await expect(p.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (ızgara)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-izgara.png'), fullPage: true });
+    await hucreYaz(p, 'Balon 3 Alt sınır', '');
+    await hucreYaz(p, 'Balon 2 Tepki planı', 'ORN- ayır');
+    await p.getByRole('button', { name: 'Kaydet' }).click();
+    await expect.poll(() => yazilan.map((y) => y.uc)).toEqual(['balonlar', 'kontrol-tablosu']);
+    const balonlar = (yazilan[0]?.govde as { surum: number; balonlar: { no: number; alet: string | null; alt: string | null; ayrinti?: { tanim: string | null } }[] });
+    expect(balonlar.surum).toBe(3);
+    expect(balonlar.balonlar.map((b) => b.no)).toEqual([1, 2, 3]);
+    expect(balonlar.balonlar[1]).toMatchObject({ alet: 'Mikrometre', ayrinti: { tanim: 'ORN- yuva çapı' } });
+    expect(balonlar.balonlar[2]).toMatchObject({ alt: null });
+    expect(yazilan[1]?.govde).toMatchObject({ surum: 4, planSurum: 4, tepkiler: [{ no: 1, tepki: RESIM.balonlar[0]?.tepkiPlani }, { no: 2, tepki: 'ORN- ayır' }] });
+    expect(ag.hatalar).toEqual([]);
   });
 });
