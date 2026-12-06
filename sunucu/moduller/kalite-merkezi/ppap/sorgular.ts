@@ -106,3 +106,79 @@ export function resimNumuneleri(db: Db, resimId: number, sinir: number): Promise
     [resimId, sinir],
   );
 }
+
+/* ---------------- 4206 D1b: 7 kontrol planı yayını, 9 boyutsal sonuçlar, seçim ---------------- */
+
+export interface YayinSatiri { revizyon: number; resimId: number; asama: string | null; yayin: string }
+// Parçanın kontrol planı yayınları, yeniden eskiye (aşama yayının donmuş içeriğindendir).
+export function parcaYayinlari(db: Db, malzemeNo: number): Promise<YayinSatiri[]> {
+  return db.sorgu(
+    `SELECT revizyon, resim_id AS "resimId", icerik->>'asama' AS asama, ${zamanMetni('yayin')} AS yayin
+       FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1 ORDER BY revizyon DESC LIMIT 500`,
+    [malzemeNo],
+  );
+}
+
+export interface SecimSatiri { yayinRevizyon: number | null; numuneId: number | null; secenId: number; secildi: string }
+export function secimler(db: Db, dosyaId: number, oge: number): Promise<SecimSatiri[]> {
+  return db.sorgu(
+    `SELECT yayin_revizyon AS "yayinRevizyon", numune_id::int AS "numuneId", secen_id AS "secenId", ${zamanMetni('secildi')} AS secildi
+       FROM kalite_merkezi_ppap_secimi WHERE dosya_id = $1 AND oge = $2 ORDER BY id`,
+    [dosyaId, oge],
+  );
+}
+
+// Seçilen yayın revizyonlarından parçaya ait olanlar.
+export async function parcaninYayinlari(db: Db, malzemeNo: number, revizyonlar: readonly number[]): Promise<number[]> {
+  const r = await db.sorgu<{ revizyon: number }>(
+    'SELECT revizyon FROM kalite_merkezi_kontrol_plani_yayin WHERE malzeme_no = $1 AND revizyon = ANY($2::int[])',
+    [malzemeNo, revizyonlar],
+  );
+  return r.map((x) => x.revizyon);
+}
+
+// Seçilen numunelerden resme ait olanlar: resimNumuneleri ile aynı zincir (numunenin balonlarından en az biri resmin balonu).
+export async function resmeAitNumuneler(db: Db, resimId: number, numuneIdler: readonly number[]): Promise<number[]> {
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT n.id::int AS id FROM kalite_merkezi_numune n
+      WHERE n.id = ANY($2::bigint[]) AND EXISTS (SELECT 1 FROM kalite_merkezi_balon b WHERE b.resim_id = $1 AND b.id = ANY(n.balonlar))`,
+    [resimId, numuneIdler],
+  );
+  return r.map((x) => x.id);
+}
+
+// Öğenin seçimi bütün yazılır: eski satırlar silinir, yenileri eklenir (dosya sürümü önce artırılmış ve satır kilitlidir).
+export async function secimYaz(db: Db, dosyaId: number, oge: 7 | 9, malzemeNo: number, kayitlar: readonly number[], kisiId: number): Promise<void> {
+  await db.sorgu('DELETE FROM kalite_merkezi_ppap_secimi WHERE dosya_id = $1 AND oge = $2', [dosyaId, oge]);
+  if (oge === 7) {
+    await db.sorgu(
+      `INSERT INTO kalite_merkezi_ppap_secimi (dosya_id, oge, yayin_malzeme_no, yayin_revizyon, secen_id)
+       SELECT $1, 7, $2, r, $4 FROM unnest($3::int[]) AS r`,
+      [dosyaId, malzemeNo, kayitlar, kisiId],
+    );
+    return;
+  }
+  await db.sorgu(
+    `INSERT INTO kalite_merkezi_ppap_secimi (dosya_id, oge, numune_id, secen_id) SELECT $1, 9, n, $3 FROM unnest($2::bigint[]) AS n`,
+    [dosyaId, kayitlar, kisiId],
+  );
+}
+
+// Seçili numunelerin bu resimdeki balonlarına son ölçümü (düzeltme yeni ölçümdür; balon başına en yenisi).
+export interface NumuneOlcumu {
+  numuneId: number; balonNo: number | null; nominal: string | null; tolerans: string | null; alt: string | null; ust: string | null;
+  deger: string | null; nitel: 'gecer' | 'gecmez' | null; uygun: boolean; zaman: string;
+}
+export function numuneOlcumleri(db: Db, resimId: number, numuneIdler: readonly number[]): Promise<NumuneOlcumu[]> {
+  if (numuneIdler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT * FROM (
+       SELECT DISTINCT ON (o.numune_id, o.balon_id) o.numune_id::int AS "numuneId", b.no AS "balonNo", b.nominal, b.tolerans, b.alt::text AS alt,
+              b.ust::text AS ust, o.deger::text AS deger, o.nitel, o.uygun, ${zamanMetni('o.zaman')} AS zaman
+         FROM kalite_merkezi_olcum o JOIN kalite_merkezi_balon b ON b.id = o.balon_id AND b.resim_id = $1
+        WHERE o.numune_id = ANY($2::bigint[])
+        ORDER BY o.numune_id, o.balon_id, o.zaman DESC, o.id DESC
+     ) s ORDER BY "numuneId", "balonNo"`,
+    [resimId, numuneIdler],
+  );
+}
