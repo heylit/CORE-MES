@@ -169,12 +169,50 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     const islemler = c.satirlar.map((s) => s.islem);
     assert.ok(islemler.includes('Başlatıldı') && islemler.includes('Çalışma') && islemler.includes('Kalite onayı'), islemler.join(', '));
     assert.ok(c.satirlar.every((s) => s.emir?.id === id && s.sonuc === 'yazildi' && s.sahip === null));
+    // 4248 G2: sağlam sayım ürünü istasyonun konumuna girer; Stok satırı Çıkan adedi ve Nereye konumu taşır.
+    const giris = c.satirlar.find((s) => s.islem === 'Üretim girişi');
+    assert.ok(giris, islemler.join(', '));
+    assert.equal(giris.asama, 'stok');
+    assert.equal(giris.cikan, 4);
+    assert.equal(giris.nereye?.tur, 'istasyon');
+    assert.equal(giris.ureten?.ad, 'Deneme operator');
     const calisma = c.satirlar.find((s) => s.islem === 'Çalışma')!;
     assert.ok(calisma.baslangic !== null && calisma.bitis !== null && calisma.sureDk !== null && calisma.sureDk >= 0);
     assert.equal(calisma.adim?.opNo, 10);
     assert.equal(calisma.ureten?.ad, 'Deneme operator');
     assert.equal(c.satirlar.find((s) => s.islem === 'Kalite onayı')?.asama, 'kalite');
-    assert.equal(c.asamalar.uretim.toplam + c.asamalar.kalite.toplam, c.toplam);
+    assert.equal(c.asamalar.uretim.toplam + c.asamalar.kalite.toplam + c.asamalar.stok.toplam, c.toplam);
+  });
+
+  test('UA-G2: emre bağlı malzeme isteği Malzeme satırıdır; iptal edilen istek geri alındı olur, depodan istasyona yer taşır', async () => {
+    const { id, makineId } = await tekAdimliEmir();
+    const ist = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [makineId]))!.id;
+    const sarf = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'sarf', 'UA-DNM-', $2, 'aktif', $3, $4, $4) RETURNING no`,
+      [`ua-sarf-${String(id)}`, 100 + id, JSON.stringify({ id: `ua-sarf-${String(id)}`, com: { ad: 'Deneme sarf' } }), yoneticiId]))!.no;
+    const ac = await istek<{ istek: { id: number; surum: number } }>('yonetici', 'POST', '/stok/malzeme-istekleri/ac',
+      { malzemeId: sarf, miktar: '3', istasyonId: ist, uretimEmriId: id, not: null, kaynakKimligi: `ua-g2-${String(id)}` });
+    assert.equal(ac.durum, 200, JSON.stringify(ac.govde));
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const once = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&asama=malzeme`);
+    const istendi = once.satirlar.find((s) => s.islem === 'Malzeme istendi');
+    assert.ok(istendi, once.satirlar.map((s) => s.islem).join(', '));
+    assert.equal(istendi.asama, 'malzeme');
+    assert.equal(istendi.sonuc, 'yazildi');
+    assert.equal(istendi.giren?.malzemeId, sarf);
+    assert.equal(Number(istendi.giren?.miktar), 3);
+    assert.equal(istendi.nereden?.tur, 'depo');
+    assert.equal(istendi.nereye?.istasyonId, ist);
+    assert.equal(once.asamalar.malzeme.toplam, 1);
+    const iptal = await istek('yonetici', 'POST', `/stok/malzeme-istekleri/${String(ac.govde.istek.id)}/iptal-et`, { surum: ac.govde.istek.surum });
+    assert.equal(iptal.durum, 200, JSON.stringify(iptal.govde));
+    const sonra = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&asama=malzeme`);
+    const kapandi = sonra.satirlar.find((s) => s.islem === 'İstek iptal edildi');
+    assert.equal(kapandi?.sonuc, 'geri_alindi');
+    assert.equal(sonra.asamalar.malzeme.toplam, 2);
+    // Kaynak süzgeci (terminal/elle/SmartES) stok satırını almaz: stok satırının kaynağı yoktur.
+    assert.equal((await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&kaynak=terminal&asama=malzeme`)).satirlar.length, 0);
   });
 
   test('UA-2b: çalışma satırının başlangıcı aynı adımda bitirenin kendi başlatmasıdır; sonra başlatan başkası sayılmaz', async () => {

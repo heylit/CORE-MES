@@ -1,5 +1,5 @@
 import type {
-  UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu,
+  UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu, UretimAkisiYerSecimi, UretimAkisiYerTuru,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { SORUNLU_SONUCLAR, URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { aramaMetni } from './kurallar.ts';
@@ -121,6 +121,87 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
     hurda: hurdaTuru ? k.adet : null,
     sonuc: 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
+  };
+}
+
+// ---- 4248 G2: Malzeme ve Stok satırları (stok modülünün emre bağlı istek, teslim ve hareketi) ------------------------------------
+export interface StokAkisKonumGirdisi { id: number; kod: string; ad: string | null; tur: string; istasyonId: number | null }
+export interface StokAkisKaynagi {
+  id: string;
+  tur: 'istek_acildi' | 'istek_kapandi' | 'teslim_gonderildi' | 'teslim_kapandi' | 'hareket';
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  ureten: AdliKimlik | null;
+  malzeme: { id: number; ad: string; birim: string | null };
+  miktar: string;
+  karsilanan: string | null;
+  kaynak: StokAkisKonumGirdisi | null;
+  hedef: StokAkisKonumGirdisi | null;
+  // İstekte konum yoktur: hedef istasyon ve (varsa) kaynak istasyon adıyla verilir.
+  istasyon: AdliKimlik | null;
+  kaynakIstasyon: AdliKimlik | null;
+  durum: string;
+  cikisNedeni: string | null;
+  girisKaynagi: string | null;
+  statuDegisti: boolean;
+  geriAlindi: boolean;
+  neden: string | null;
+}
+
+const KONUM_YER_TURU: Readonly<Record<string, UretimAkisiYerTuru>> = {
+  istasyon: 'istasyon', raf_gozu: 'depo', depo_zemini: 'depo', ara_alan: 'ara_alan', kabul: 'kabul', fason: 'fason',
+};
+export function konumYeri(k: StokAkisKonumGirdisi | null): UretimAkisiYerSecimi | null {
+  if (k === null) return null;
+  return { tur: KONUM_YER_TURU[k.tur] ?? 'diger', ad: k.ad ?? k.kod, konumId: k.id, istasyonId: k.istasyonId, firmaId: null, rota: false, islem: null };
+}
+const istasyonYeri = (i: AdliKimlik | null): UretimAkisiYerSecimi | null =>
+  (i === null ? null : { tur: 'istasyon', ad: i.ad, konumId: null, istasyonId: i.id, firmaId: null, rota: false, islem: null });
+const DEPO_YERI: UretimAkisiYerSecimi = { tur: 'depo', ad: 'Depo', konumId: null, istasyonId: null, firmaId: null, rota: false, islem: null };
+
+function hareketIslemi(k: StokAkisKaynagi): string {
+  if (k.durum === 'cikis') return k.cikisNedeni === 'uretime_sarf' ? 'Sarf' : k.cikisNedeni === 'fire' ? 'Fire' : 'Çıkış';
+  if (k.durum === 'giris') return k.girisKaynagi === 'uretim' ? 'Üretim girişi' : 'Giriş';
+  if (k.durum === 'transfer') return k.statuDegisti ? 'Statü değişimi' : 'Taşıma';
+  if (k.durum === 'geri_alma') return 'Geri alma';
+  return 'Sayım düzeltmesi';
+}
+function stokIslemi(k: StokAkisKaynagi): string {
+  switch (k.tur) {
+    case 'istek_acildi': return 'Malzeme istendi';
+    case 'istek_kapandi': return k.durum === 'teslim' ? 'İstek teslim edildi' : k.neden !== null ? 'İstek reddedildi' : 'İstek iptal edildi';
+    case 'teslim_gonderildi': return k.durum === 'yolda' ? 'Teslim gönderildi' : 'Taşındı';
+    case 'teslim_kapandi': return k.durum === 'teslim' ? 'Teslim alındı' : k.durum === 'red' ? 'Teslim reddedildi' : 'Teslim iptal edildi';
+    case 'hareket': return hareketIslemi(k);
+  }
+}
+function stokSonucu(k: StokAkisKaynagi): UretimAkisiSonucu {
+  if (k.geriAlindi) return 'geri_alindi';
+  if ((k.tur === 'teslim_kapandi' || k.tur === 'teslim_gonderildi') && k.durum === 'red') return 'reddedildi';
+  if (k.tur === 'istek_kapandi' && k.durum === 'iptal') return k.neden !== null ? 'reddedildi' : 'geri_alindi';
+  if (k.tur === 'teslim_kapandi' && k.durum === 'iptal') return 'geri_alindi';
+  return 'yazildi';
+}
+// Üretimden giriş adet olarak Çıkan'da da görünür (tam sayıysa); öteki satırda taşınan malzeme Giren'dir.
+function cikanAdet(k: StokAkisKaynagi): number | null {
+  if (k.tur !== 'hareket' || k.durum !== 'giris' || k.girisKaynagi !== 'uretim') return null;
+  return /^\d+(\.0+)?$/.test(k.miktar) ? Number.parseInt(k.miktar, 10) : null;
+}
+
+export function stokAkisSatiri(k: StokAkisKaynagi): UretimAkisiSatiri {
+  const istek = k.tur === 'istek_acildi' || k.tur === 'istek_kapandi';
+  const miktar = k.tur === 'istek_kapandi' || k.tur === 'teslim_kapandi' ? (k.karsilanan ?? k.miktar) : k.miktar;
+  return {
+    id: k.id, zaman: k.zaman, asama: k.tur === 'hareket' ? 'stok' : 'malzeme', islem: stokIslemi(k),
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: istek ? k.istasyon : null, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null,
+    sonuc: stokSonucu(k), sahip: null, neden: k.neden,
+    giren: { malzemeId: k.malzeme.id, ad: k.malzeme.ad, miktar, birim: k.malzeme.birim },
+    nereden: istek ? (istasyonYeri(k.kaynakIstasyon) ?? DEPO_YERI) : konumYeri(k.kaynak),
+    cikan: cikanAdet(k),
+    nereye: istek ? istasyonYeri(k.istasyon) : konumYeri(k.hedef),
   };
 }
 
