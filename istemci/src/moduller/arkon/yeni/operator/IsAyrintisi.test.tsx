@@ -27,7 +27,7 @@ const is = (no: string, state: Is['state'], emirId: number, ek: Partial<Is> = {}
 const ISLER = [is('UE-ORN-50', 'running', 9904), is('UE-ORN-47', 'done', 9907), is('UE-ORN-51', 'queued', 9905), is('UE-ORN-52', 'queued', 9906, { urgent: true })];
 const EKRAN_ROTASI: AdimDurumuTerminalCevabi = { emirId: 9904, adimlar: [adim(1, 10, 'Testere', 'bitti'), adim(2, 20, 'Freze', 'uretimde'), adim(3, 30, 'Delik', 'onceki')] };
 
-function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim'; sekme?: 'aktif' | 'isler' } = {}) {
+function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim'; sekme?: 'aktif' | 'isler' | 'rota'; rotaIsi?: number; rotaHatasi?: boolean } = {}) {
   const olan: string[] = [];
   const liste = Array.from({ length: ek.benim ?? 0 }, (_, i) => ({
     emirId: 9800 + i, isEmriId: 1, istasyon: i === 0 ? 'ORN-TORNA-1' : 'ORN-T1', istasyonAd: 'ORN istasyon', mc: null, makineAd: null, emirNo: `UE-ORN-8${String(i)}`, opNo: 10,
@@ -39,8 +39,9 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
       sekme={ek.sekme ?? 'isler'} sekmeYaz={(x) => olan.push(`sekme:${x}`)}
       aktif={{
         bilgi: { is: ISLER[0]!, durum: null, adim: { sira: 2, toplam: 3 }, yer: { istasyon: 'ORN-TORNA-1', makine: 'ORN-CNC-01', makineAd: null }, operator: 'ORN Operatör', hatali: 2, sonCevrim: null, ilk: { acik: false, sayilan: 0 }, since: null, simdi: 0 },
-        resim: () => olan.push('resim'), talimat: () => olan.push('talimat'), rotaAc: () => olan.push('rota'),
+        resim: () => olan.push('resim'), talimat: () => olan.push('talimat'),
       }}
+      rotaIsi={{ secili: ek.rotaIsi ?? 0, sec: (i) => olan.push(`rotaSec:${String(i)}`), ekranHatasi: ek.rotaHatasi ?? false }}
       benim={{ liste: liste as never, ortam: { istasyon: 'ORN-TORNA-1', ekrandaki: null, gecilebilir: [] }, gec: (s) => olan.push(`benim:${s.emirNo}`), suzgec: ek.suzgec ?? 'istasyon', suzgecYaz: () => olan.push('suzgec') }} />,
   );
   return olan;
@@ -76,10 +77,12 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     expect(gec.disabled).toBe(true);
     fireEvent.click(satir('UE-ORN-50'));
     expect(gec.disabled).toBe(true);
+    expect(screen.getByRole('status').textContent).toContain('zaten ekranda');
     expect(olan).toEqual([]);
     fireEvent.click(satir('UE-ORN-51'));
     expect(satir('UE-ORN-51').querySelector('[data-ia-secili]')).not.toBeNull();
     expect(screen.getByRole('status').textContent).toContain('UE-ORN-51');
+    expect(screen.getByRole('status').textContent).not.toContain('zaten ekranda');
     expect(olan).toEqual([]);
     fireEvent.click(gec);
     expect(olan).toEqual(['kapat', 'gec:2']);
@@ -105,7 +108,7 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     expect(olan).toEqual(['kapat', 'benim:UE-ORN-80']);
   });
 
-  it('Aktif iş sekmesi ekrandaki işin formunu gösterir; alt düğmeler pencereyi kapatıp kendi yerini açar; geçiş düğmesi yoktur (4240 D2)', () => {
+  it('Aktif iş sekmesi ekrandaki işin formunu gösterir; resim ve talimat pencereyi kapatıp açılır, Rotayı gör ekrandaki işin rotasına geçer (4240 D2, D3)', () => {
     const olan = ciz({ sekme: 'aktif' });
     expect(screen.getByRole('region', { name: 'Kimlik' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
@@ -113,7 +116,7 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Teknik resim' }));
     fireEvent.click(screen.getByRole('button', { name: 'Talimatlar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Rotayı gör' }));
-    expect(olan).toEqual(['kapat', 'resim', 'kapat', 'talimat', 'kapat', 'rota']);
+    expect(olan).toEqual(['kapat', 'resim', 'kapat', 'talimat', 'rotaSec:0', 'sekme:rota']);
     fireEvent.click(screen.getByRole('tab', { name: /İşler/ }));
     expect(olan.at(-1)).toBe('sekme:isler');
   });
@@ -122,5 +125,16 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     ciz();
     expect(screen.queryByRole('region', { name: 'Kimlik' })).toBeNull();
     expect(screen.getByRole('table')).toBeTruthy();
+  });
+
+  it('Rota sekmesi seçili işin rotasını tabloda gösterir; geçiş düğmesi ve alt çubuk yoktur (4240 D3)', () => {
+    const olan = ciz({ sekme: 'rota' });
+    expect(screen.getByRole('combobox', { name: 'Rotası gösterilen iş' })).toBeTruthy();
+    expect(screen.getAllByRole('row').some((r) => r.textContent?.includes('Freze'))).toBe(true);
+    expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Teknik resim' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Kimlik' })).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /Aktif iş/ }));
+    expect(olan.at(-1)).toBe('sekme:aktif');
   });
 });

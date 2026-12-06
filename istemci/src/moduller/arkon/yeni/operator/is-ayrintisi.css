@@ -65,5 +65,26 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
   .tc-ay1-ai-sayac { flex-basis: 100%; }
   /* Telefonda Aktif iş alt çubuğu üç eşit sütun (Arayüz ön bakışı 4240-D2); uzun ad iki satıra iner, düğme taşmaz. */
   .tc-pencere:has(.tc-ay1-ai) .tc-pencere-alt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-2); }
-  .tc-pencere:has(.tc-ay1-ai) .tc-pencere-alt .tc-dugme { min-width: 0; padding-inline: var(--b-2); white-space: normal; line-height: 1.15; }
+  .tc-pencere:has(.tc-ay1-ai) .tc-pencere-alt .tc-dugme { flex-direction: column; gap: var(--b-1); min-width: 0; padding: var(--b-1) var(--b-2); white-space: normal; line-height: 1.15; }
+  /* Süzgeç çipleri pencerede yana kaymaz, alt satıra sarar: iki çip var, ikisi de görünür kalır (Arayüz bakışı 4240-D2). */
+  .tc-ay1-ia .tc-tablo-cipler { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; mask-image: none; }
 }
+
+/* 4240 D3: Rota sekmesi. Üstte iş seçici ve özet; tablo ortak. */
+.tc-ay1-rs { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-ay1-rs-ust { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); }
+.tc-ay1-rs-ust > :first-child { flex: 1 1 calc(var(--b-6) * 8); min-width: 0; }
+.tc-ay1-rs-tam { flex-basis: 100%; order: 1; margin-top: calc(var(--b-2) * -1); color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-ay1-rs-ozet { display: flex; flex-direction: column; gap: var(--b-1); flex: 0 1 calc(var(--b-6) * 6); min-width: 0; font-size: var(--yazi-s); color: var(--muted); }
+.tc-ay1-rs-adim { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-ay1-rs-adim .tc-ay1-etiket { white-space: nowrap; }
+.tc-ay1-rs-adim .tc-ay1-etiket[data-bu] { border-color: var(--ink); }
+.tc-ay1-rs-ilerleme { display: inline-flex; align-items: center; gap: var(--b-2); min-width: calc(var(--b-6) * 3); }
+.tc-ay1-rs-ilerleme .tc-ilerleme { flex: 1 1 auto; min-width: calc(var(--b-6) * 2); }
+/* Kart kipinde (telefon) OP sütunu düşer, OP adımın önünde yazar. */
+.tc-ay1-rs-op-kart { display: none; color: var(--muted); }
+.tc-ay1-ia [data-kip="kart"] .tc-ay1-rs-op-kart { display: inline; }
+.tc-ay1-ia .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) > td { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+/* Kart kipinde dolgu kartın kendisine verilir; köşeyi izler (Arayüz ön bakışı 4240-D3). */
+.tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) { background: color-mix(in srgb, var(--ink) 5%, var(--panel)); }
+.tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) > td { background: none; }
