@@ -2417,6 +2417,18 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal(acik?.makine_id, hedef);
   });
 
+  test('4214 D2a: başka istasyona saha atamasının iletisi işin ve hedefin istasyonunu taşır', async () => {
+    const r = await rotaliEmirKur({ plansiz: true });
+    const [ie1] = await isEmriIdleri(r.emirId);
+    const iki = [r.ilk, r.ikinci].sort();
+    const kod = `YMD${(sayac += 1)}`;
+    await ortam!.sahip.sorgu('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3)', [kod, 'Tezgah', r.ikinciId]);
+    await yayinla(ieKimligi(ie1!));
+    const ver = await istek(yonetici, 'POST', '/arkon/saha-atamasi/ver', { isEmriId: ie1, tur: 'makine', hedef: kod, neden: 'ariza', onay: true, kaynak: 'y1' });
+    assert.equal(ver.durum, 200, JSON.stringify(ver.govde));
+    assert.deepEqual((await sonPaketIletisi(ieKimligi(ie1!)))?.['st'], iki, 'saha ataması: işin ve hedefin istasyonu');
+  });
+
   // A4: Arkon Planlama'daki sıralama plan taslağına gider; canlı ve operatör müdür canlıya alana dek eski sırada kalır.
   test('Arkon Planlama sırası: CORE işinin sırası plan taslağına yazılır, canlı değişmez; eski ekran, geçersiz sıra ve yetkisiz reddedilir', async () => {
     const r = await rotaliEmirKur({ ucuncuIlkte: true });
