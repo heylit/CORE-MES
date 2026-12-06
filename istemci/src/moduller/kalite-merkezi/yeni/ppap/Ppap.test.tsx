@@ -124,6 +124,8 @@ describe('PPAP dosyaları', () => {
     expect(within(serit).getByText('hazırlayan: Deneme Mühendis')).toBeTruthy();
     expect(within(serit).getByText('Geçerli içeriği P2 olarak dondurur; silinemez.')).toBeTruthy();
     expect(await screen.findByText('P1 hazırlandı')).toBeTruthy();
+    // Tek pakette sayı yazılmaz; sayı ikinci paketten sonra görünür.
+    expect(within(serit).queryByText(/\d+ paket$/)).toBeNull();
     fireEvent.click(within(serit).getByRole('button', { name: 'Paketi hazırla' }));
     expect(await within(serit).findByText('P2')).toBeTruthy();
     expect(within(serit).getByText('2 paket')).toBeTruthy();
@@ -134,11 +136,32 @@ describe('PPAP dosyaları', () => {
     const s2 = screen.getByRole('region', { name: 'Gönderim paketleri' });
     expect(await within(s2).findByText('P3')).toBeTruthy();
     expect(within(s2).getByText('hazırlayan: —')).toBeTruthy();
+    expect(within(s2).queryByText(/\d+ paket$/)).toBeNull();
     expect(within(s2).queryByRole('button', { name: 'Paketi hazırla' })).toBeNull();
     cleanup(); vi.unstubAllGlobals();
     ac(OKUYAN);
     await klasoruAc();
     expect(screen.queryByRole('button', { name: 'Paketi hazırla' })).toBeNull();
+  });
+
+  test('4206 D3a paket hazırlanamazsa sunucunun iletisi bildirilir, paket eklenmez ve düğme yeniden açılır', async () => {
+    const yazmalar: string[] = [];
+    kmAc('ppap', MUHENDIS, {}, { uc: (yontem, yol) => {
+      if (yol === '/kalite-merkezi/ppap/7/paketler') {
+        if (yontem === 'POST') { yazmalar.push(yol); return new Response(JSON.stringify({ kod: 'CAKISMA', mesaj: 'ORN- dosya başkası tarafından değişti.' }), { status: 409 }); }
+        return json({ paketler: [] });
+      }
+      if (yontem !== 'GET' || !yol.startsWith('/kalite-merkezi/ppap')) return null;
+      return yol === '/kalite-merkezi/ppap' ? json({ dosyalar: [{ ...DOSYA.dosya }] }) : yol === '/kalite-merkezi/ppap/7' ? json(DOSYA) : json({ icerik: { tur: 'yok' } });
+    } });
+    await klasoruAc();
+    const serit = screen.getByRole('region', { name: 'Gönderim paketleri' });
+    expect(await within(serit).findByText('Henüz paket yok')).toBeTruthy();
+    fireEvent.click(within(serit).getByRole('button', { name: 'Paketi hazırla' }));
+    expect(await screen.findByText(/ORN- dosya başkası tarafından değişti\./)).toBeTruthy();
+    expect(yazmalar).toEqual(['/kalite-merkezi/ppap/7/paketler']);
+    expect(within(serit).getByText('Henüz paket yok')).toBeTruthy();
+    expect((within(serit).getByRole('button', { name: 'Paketi hazırla' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   test('liste dosyayı gösterir; dosya açmak yazma yetkisinde', async () => {

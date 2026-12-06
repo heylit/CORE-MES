@@ -899,6 +899,14 @@ describe('PPAP dosyası (akış)', () => {
       'UPDATE kalite_merkezi_ppap_paketi SET pdf_ozeti = $2, pdf_ureten_id = hazirlayan_id, pdf_uretildi = now() WHERE dosya_id = $1 AND paket_no = 1', [id, ozetDeger]);
     // PDF yazılırken içerik birlikte değiştirilemez.
     await hata("UPDATE kalite_merkezi_ppap_paketi SET icerik = '{}', pdf_ozeti = repeat('c', 64), pdf_ureten_id = hazirlayan_id, pdf_uretildi = now() WHERE dosya_id = $1 AND paket_no = 2", /yalnız ekleme/);
+    // PDF yazılırken kimlik ve hazırlama alanları da değişmez (her biri ayrı ret).
+    const pdfIle = "pdf_ozeti = repeat('c', 64), pdf_ureten_id = hazirlayan_id, pdf_uretildi = now()";
+    for (const ek of ['paket_no = 99', "hazirlama = hazirlama - interval '1 day'", 'hazirlayan_id = (SELECT min(id) FROM kisi WHERE id <> hazirlayan_id)',
+      'dosya_id = (SELECT min(id) FROM kalite_merkezi_ppap_dosyasi WHERE id <> dosya_id)']) {
+      await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${ek}, ${pdfIle} WHERE dosya_id = $1 AND paket_no = 2`, /yalnız ekleme/);
+    }
+    // PDF üç alanı birlikte yazılır: yalnız özet yazılamaz.
+    await hata("UPDATE kalite_merkezi_ppap_paketi SET pdf_ozeti = repeat('c', 64) WHERE dosya_id = $1 AND paket_no = 2", /kalite_merkezi_ppap_paketi_pdf_butun/);
     await pdfYaz('a'.repeat(64));
     await assert.rejects(pdfYaz('b'.repeat(64)), /yalnız ekleme/);
     assert.equal(((await oku(okur, yol)).json() as PpapPaketListesiCevabi).paketler.find((p) => p.no === 1)?.pdfOzeti, 'a'.repeat(64));
