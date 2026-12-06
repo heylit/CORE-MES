@@ -38,26 +38,30 @@ describe('4244 E3 modelHesapla', () => {
 });
 
 // Sahte çalışan: gerçek çalışan dosyasını (model.calisan.ts) aynı kapsamda yükler; iletiler eşzamansız gider.
-async function sahteCalisanKur(davranis: 'calis' | 'coker') {
+// ters: ilk istek geç biter (sonuçlar istek sırasının tersiyle döner); kurucu: çalışan açılamaz (new Worker hata verir).
+async function sahteCalisanKur(davranis: 'calis' | 'coker' | 'ters' | 'kurucu') {
   const olusan: { iletiler: unknown[] }[] = [];
+  let deneme = 0;
+  let gelen = 0;
   const kapsam = globalThis as unknown as { onmessage: ((e: { data: unknown }) => void) | null; postMessage: (m: unknown) => void };
   const eskiOnmessage = kapsam.onmessage, eskiPost = kapsam.postMessage;
   class SahteCalisan {
     onmessage: ((e: { data: unknown }) => void) | null = null;
     onerror: (() => void) | null = null;
     kayit = { iletiler: [] as unknown[] };
-    constructor() { olusan.push(this.kayit); }
+    constructor() { deneme++; if (davranis === 'kurucu') throw new Error('ORN çalışan açılamadı'); olusan.push(this.kayit); }
     postMessage(m: unknown) {
+      const gecikme = davranis === 'ters' && gelen++ === 0 ? 80 : 0;
       setTimeout(() => {
         if (davranis === 'coker') { this.onerror?.(); return; }
         kapsam.postMessage = (c: unknown) => { this.kayit.iletiler.push(c); setTimeout(() => this.onmessage?.({ data: c }), 0); };
         void import('./model.calisan.ts').then(() => kapsam.onmessage?.({ data: m }));
-      }, 0);
+      }, gecikme);
     }
     terminate() {}
   }
   vi.stubGlobal('Worker', SahteCalisan);
-  return { olusan, geriAl: () => { kapsam.onmessage = eskiOnmessage; kapsam.postMessage = eskiPost; } };
+  return { olusan, deneme: () => deneme, geriAl: () => { kapsam.onmessage = eskiOnmessage; kapsam.postMessage = eskiPost; } };
 }
 
 describe('4244 E3 hesapla (çalışan)', () => {
@@ -92,5 +96,37 @@ describe('4244 E3 hesapla (çalışan)', () => {
     k.geriAl();
     expect(kur).toHaveBeenCalledTimes(1);
     expect(k.olusan[0]?.iletiler.map((m) => (m as { tur: string }).tur)).toEqual(['hata']);
+  });
+
+  // İki ayrı model: sonuçlar ters sırayla dönse de her çağrı kendi sonucunu alır (Test 1, Arayüz notu: arka arkaya iki dosya).
+  const IKINCI: HesapIstegi = { r: simit(30, 10, 80, 5), isStl: false, resim: null };
+  it('Test 1: eşzamanlı iki hesapta sonuçlar kimlikle eşleşir; ters sırayla dönse de karışmaz', async () => {
+    const k = await sahteCalisanKur('ters');
+    const { hesapla } = await import('./model.ts');
+    const [a, b] = await Promise.all([hesapla(ISTEK, () => undefined), hesapla(IKINCI, () => undefined)]);
+    k.geriAl();
+    expect(a.D?.svg).toBe(modelHesapla(ISTEK).D?.svg);
+    expect(b.D).toBeNull();
+    expect(b.V.diag).toBe(modelHesapla(IKINCI).V.diag);
+    expect(k.olusan).toHaveLength(1);
+  });
+
+  it('Test 2: çalışan iki istek beklerken çökerse ikisi de ana iş parçacığında kendi sonucunu alır', async () => {
+    const k = await sahteCalisanKur('coker');
+    const { hesapla } = await import('./model.ts');
+    const [a, b] = await Promise.all([hesapla(ISTEK, () => undefined), hesapla(IKINCI, () => undefined)]);
+    k.geriAl();
+    expect(a.D?.svg).toBe(modelHesapla(ISTEK).D?.svg);
+    expect(b.V.diag).toBe(modelHesapla(IKINCI).V.diag);
+    expect(k.olusan).toHaveLength(1);
+  });
+
+  it('Test 3: çalışan açılamazsa (kurucu hata verir) hesap ana iş parçacığında yapılır; sonraki istek yeniden denemez', async () => {
+    const k = await sahteCalisanKur('kurucu');
+    const { hesapla } = await import('./model.ts');
+    expect((await hesapla(ISTEK, () => undefined)).D?.svg).toBe(modelHesapla(ISTEK).D?.svg);
+    await hesapla(IKINCI, () => undefined);
+    k.geriAl();
+    expect(k.deneme()).toBe(1);
   });
 });
