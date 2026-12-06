@@ -2389,6 +2389,11 @@ export const SIPARIS_GRUBU_ILETILERI = {
   numaraVar: 'Bu grup kimliği ya da numarası zaten kullanılıyor.',
   uyeBaslik: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubunda; tedarikçi, para birimi, kur ve iskonto grup ayrılmadan değişmez.`,
   uyeLogoda: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubuyla Logo'ya gönderildi; düzenleme, kapatma ve bekletme grup düzeyinde yapılır (henüz yok).`,
+  ayirmaSuruyor: (grupNo: string) => `${grupNo} grubunun ayrılması sürüyor: Logo fişinin iptali bekleniyor.`,
+  ayirmaTeslim: (grupNo: string) => `${grupNo} grubundaki siparişlere teslim alınmış; Logo'daki grup ayrılamaz (siparişler tek başına giderse teslim alınan mal Logo'da ikinci kez açık kalır).`,
+  ayirmaGeriAlinamaz: 'Ayırma yalnız Logo iptali reddettiyse geri alınır.',
+  uyeAyriliyor: (no: string, grupNo: string) => `${no} siparişinin grubu ${grupNo} ayrılıyor (Logo fişi iptal ediliyor); teslim iptal sonucundan sonra alınır.`,
+  ayrilanTeslimli: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubundan ayrıldı; teslim alınmış mal olduğu için Logo'ya kendiliğinden gönderilmedi, Logo'da kontrol edilmeli.`,
   uyeDegismez: (no: string, grupNo: string) => `${no} siparişi ${grupNo} grubunda; talep iptal edilmeden ya da sipariş kaldırılmadan önce grup ayrılmalı.`,
 } as const;
 
@@ -2436,5 +2441,12 @@ export function grupBaslikFarki(uyeler: readonly { kur: string | null; iskontoYu
 export function siparisGrubuAyirmaReddi(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null; logoKayitNo: string | null }, logoIzi = false): string | null {
   if (g.durum === 'iptal') return SIPARIS_GRUBU_ILETILERI.grupIptal;
   if (g.logoKayitNo !== null || g.logoDurumu === 'gonderildi' || logoIzi) return SIPARIS_GRUBU_ILETILERI.logoGrubu;
+  return null;
+}
+// 4217 D2b-2 (Risk R1): Logo'daki grubun ayırma isteği. Sürerken ikinci istek yok; üyede teslim varsa ayrılmaz.
+export function logodakiGrupAyirmaReddi(g: { durum: 'acik' | 'iptal'; logoIptalDurumu: string | null; no: string }, teslimVar: boolean): string | null {
+  if (g.durum === 'iptal') return SIPARIS_GRUBU_ILETILERI.grupIptal;
+  if (g.logoIptalDurumu === 'bekliyor') return SIPARIS_GRUBU_ILETILERI.ayirmaSuruyor(g.no);
+  if (teslimVar) return SIPARIS_GRUBU_ILETILERI.ayirmaTeslim(g.no);
   return null;
 }

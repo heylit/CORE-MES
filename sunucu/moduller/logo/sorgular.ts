@@ -12,7 +12,7 @@ import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAn
 export type FisTuru = LogoFisTuru;
 export const GIDEN_BELGELERI = [
   'malzeme', 'hizmet', 'malzeme-guncelleme', 'siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-bekletme', 'siparis-iptal', 'talep', 'karsilama',
-  'satis-teklifi', 'satis-siparisi', 'siparisler-teklifi', 'siparisler-siparisi', 'proje', 'siparis-grubu',
+  'satis-teklifi', 'satis-siparisi', 'siparisler-teklifi', 'siparisler-siparisi', 'proje', 'siparis-grubu', 'siparis-grubu-iptal',
 ] as const;
 // İrsaliye (3694): mal kabul ve sevk için tek giden kutusu; belge no kaynak modülün kayıt kimliğidir.
 export { IRSALIYE_GIDEN_TURLERI };

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, siparisGrubuAyirmaReddi, grupBasligiDegisenler, siparisGrubuReddi, type SiparisGrubuAdayi } from './kurallar.ts';
+import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, siparisGrubuAyirmaReddi, grupBasligiDegisenler, logodakiGrupAyirmaReddi, siparisGrubuReddi, type SiparisGrubuAdayi } from './kurallar.ts';
 
 // 4217-2 D2: sipariş grubu koşulları saf kuraldır; veritabanı testi akışı ayrıca sınar.
 const aday = (ek: Partial<SiparisGrubuAdayi> = {}): SiparisGrubuAdayi => ({
@@ -70,6 +70,16 @@ describe('4217 D2b-1 (Risk 1): grupBasligiDegisenler', () => {
     assert.deepEqual(grupBasligiDegisenler(t({}, [{ paraBirimi: 'USD', kur: '32' }]), t({ kur: '31' }, [{ paraBirimi: 'USD', kur: '32' }]), ['q1']), [], 'etkin kur sabit kur');
     assert.deepEqual(grupBasligiDegisenler(t({}, [{ paraBirimi: 'USD', kur: '32' }]), t({}, [{ paraBirimi: 'USD', kur: '33' }]), ['q1']), ['q1'], 'sabit kur değişti');
     assert.deepEqual(grupBasligiDegisenler(t({ paraBirimi: 'TRY', kur: '1' }), t({ paraBirimi: 'TRY', kur: '2' }), ['q1']), [], "TRY'de kur yok");
+  });
+});
+
+describe('4217 D2b-2: logodakiGrupAyirmaReddi', () => {
+  test('sürerken ikinci istek, teslimli üye ve iptal grup reddedilir; hata sonrası yeniden istek serbest', () => {
+    assert.equal(logodakiGrupAyirmaReddi({ durum: 'acik', logoIptalDurumu: null, no: 'ORN-G1' }, false), null);
+    assert.equal(logodakiGrupAyirmaReddi({ durum: 'acik', logoIptalDurumu: 'hata', no: 'ORN-G1' }, false), null);
+    assert.equal(logodakiGrupAyirmaReddi({ durum: 'acik', logoIptalDurumu: 'bekliyor', no: 'ORN-G1' }, false), SIPARIS_GRUBU_ILETILERI.ayirmaSuruyor('ORN-G1'));
+    assert.equal(logodakiGrupAyirmaReddi({ durum: 'acik', logoIptalDurumu: null, no: 'ORN-G1' }, true), SIPARIS_GRUBU_ILETILERI.ayirmaTeslim('ORN-G1'));
+    assert.equal(logodakiGrupAyirmaReddi({ durum: 'iptal', logoIptalDurumu: null, no: 'ORN-G1' }, false), SIPARIS_GRUBU_ILETILERI.grupIptal);
   });
 });
 

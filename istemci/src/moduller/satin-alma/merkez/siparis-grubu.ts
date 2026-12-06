@@ -35,10 +35,12 @@ export function siparisGrubuNedeni(secilen: readonly SiparisSatiri[]): string | 
   return null;
 }
 
-/** Grup ayrılabilir mi: null evet. Logo'ya gönderilmiş ya da gönderimi denenmiş grup ayrılmaz (Logo'daki grubun iptali ayrı dilim). */
-export function grupAyirmaNedeni(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null }): string | null {
+/** Grup ayrılabilir mi: null evet. 4217 D2b-2: Logo'daki grup da ayrılır (önce fişi iptal edilir); ayırma sürerken ikinci istek yok.
+ *  Gönderimi başlamış grup ve teslimli üye sunucuda reddedilir (karar sunucuda). */
+export function grupAyirmaNedeni(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null; logoIptalDurumu?: string | null }): string | null {
   if (g.durum === 'iptal') return 'Bu grup zaten ayrılmış.';
-  // Kuyrukta bekleyen ya da durmuş grup ayrılabilir; Logo'ya giden izi varsa sunucu reddeder (karar sunucuda, Risk 2).
-  if (g.logoDurumu === 'gonderildi') return "Logo'ya gönderilmiş grup ayrılamaz.";
+  if (g.logoIptalDurumu === 'bekliyor') return "Ayırma sürüyor: Logo fişinin iptali bekleniyor.";
   return null;
 }
+/** Logo'daki grubun ayrılması iki aşamalıdır: onay penceresi ve bildirim bunu söyler. */
+export const logodaMi = (g: { logoDurumu: string | null }): boolean => g.logoDurumu === 'gonderildi';

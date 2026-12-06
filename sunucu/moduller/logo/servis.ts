@@ -141,7 +141,7 @@ export type TurSonucu =
   // 4217 D2b: grubun fişi; no grubun sayı kimliğidir (sipariş kimliğiyle karışmasın diye ayrı tür, günlük nedeni 'siparis-grubu' satırından).
   | { tur: 'grup-gonderim'; no: number; sonuc: GidenSonucu }
   | { tur: 'satin-alma-kapali' }
-  | { tur: 'guncelleme' | 'pasif' | 'kapatma' | 'bekletme' | 'iptal' | 'karsilama'; no: number; sonuc: GidenSonucu }
+  | { tur: 'guncelleme' | 'pasif' | 'kapatma' | 'bekletme' | 'iptal' | 'grup-iptal' | 'karsilama'; no: number; sonuc: GidenSonucu }
   | { tur: 'pasif-niyet'; no: number }
   | { tur: 'satis-kapali' }
   | { tur: 'mal-kabul-kapali' | 'liste-kapali' | 'fatura-kapali' | 'malzeme-fisi-kapali' | 'malzeme-karti-kapali' | 'stok-kapali' | 'kullanim-kapali' | 'irsaliye-kapali' | 'son-alis-kapali' | 'fatura-listesi-kapali' | 'cari-hareket-kapali' }
@@ -499,6 +499,9 @@ export interface SatinAlmaKaynagi {
   // 4217 D2b: sipariş grubu tek fiş (kimlik grubun sayı kimliği, no grup no). Kaynak vermezse grup gitmez.
   grupGidecekler?(db: Db, sinir: number): Promise<LogoyaGidecekSiparis[]>;
   grupSonucu?(db: Db, id: number, sonuc: SiparisLogoSonucu): Promise<void>;
+  // 4217 D2b-2: Logo'daki grubun ayrılması, grubun fişinin iptaliyle başlar. kesin: Logo isteği reddetti (bağlantı ya da belirsiz sonuç değil).
+  grupIptalGidecekler?(db: Db, sinir: number): Promise<LogoyaIptalGidecekSiparis[]>;
+  grupIptalSonucu?(db: Db, id: number, sonuc: Tamam, kesin: boolean): Promise<void>;
 }
 
 export interface SatinAlmaTurOrtami extends TurOrtami {
@@ -521,7 +524,8 @@ export function satinAlmaTuru(vt: TxAcan, o: SatinAlmaTurOrtami): Promise<TurSon
     if (!talepAcik) await gonderilmeyecekYap(db, o, 'talep', await o.kaynak.talepGidecekler(db, KUYRUK_SINIRI), (idler) => o.kaynak.talepGonderilmeyecek(db, idler));
     const talep = talepAcik ? await talepTuru(db, o, kopru) : null;
     return talep ?? (await siparisAcmaTuru(db, o, kopru)) ?? (await siparisAcmaTuru(db, o, kopru, 'siparis-grubu')) ?? (await siparisGuncellemeTuru(db, o, kopru))
-      ?? (await kapatmaTuru(db, o, kopru)) ?? (await bekletmeTuru(db, o, kopru)) ?? (await iptalTuru(db, o, kopru)) ?? (await karsilamaTuru(db, o, kopru)) ?? { tur: 'bos' };
+      ?? (await kapatmaTuru(db, o, kopru)) ?? (await bekletmeTuru(db, o, kopru)) ?? (await iptalTuru(db, o, kopru)) ?? (await iptalTuru(db, o, kopru, 'siparis-grubu-iptal'))
+      ?? (await karsilamaTuru(db, o, kopru)) ?? { tur: 'bos' };
   });
 }
 
@@ -915,12 +919,17 @@ async function kapatmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi)
 
 // İptal Logo'da fişi silmez, başlığı iptal işaretler (not 2.3 "cancel"); önce siparişin talep karşılamaları geri alınır (peg/byOrder: köprü
 // önce miktarı 0 yazar, sonra siler; not 3b). İkisinin yinelenmesi zararsız sayıldı (VARSAYIM), bu yüzden niyet yazılmaz.
-async function iptalTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): Promise<KopruAdimi | null> {
-  const sira = await sirasiGelen(db, o, 'siparis-iptal', await o.kaynak.iptalGidecekler(db, KUYRUK_SINIRI));
+// 4217 D2b-2: grubun fişi aynı yoldan iptal edilir (belge 'siparis-grubu-iptal', kimlik grubun sayı kimliği, numara grup no).
+async function iptalTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi, belge: 'siparis-iptal' | 'siparis-grubu-iptal' = 'siparis-iptal'): Promise<KopruAdimi | null> {
+  const grup = belge === 'siparis-grubu-iptal';
+  const gidecekler = grup ? o.kaynak.grupIptalGidecekler?.bind(o.kaynak) : o.kaynak.iptalGidecekler.bind(o.kaynak);
+  const grupSonucu = o.kaynak.grupIptalSonucu?.bind(o.kaynak);
+  if (gidecekler === undefined || (grup && grupSonucu === undefined)) return null;
+  const sira = await sirasiGelen(db, o, belge, await gidecekler(db, KUYRUK_SINIRI));
   if (sira === null) return null;
   const { is: sip, g } = sira;
   const adim = tekAdim<Tamam>(o, g, {
-    belge: 'siparis-iptal', id: sip.id,
+    belge, id: sip.id,
     calis: async () => {
       const ref = Number(sip.logoKayitNo);
       if (!Number.isSafeInteger(ref) || ref <= 0) return { sonuc: 'reddedildi', hata: 'Siparişin Logo kayıt numarası geçersiz.' };
@@ -929,9 +938,9 @@ async function iptalTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): 
       const c = await kopru.siparisIptal(sip.no.trim());
       return c.tur === 'basarili' ? { tamam: true, kayitNo: sip.logoKayitNo, deger: { tamam: true } } : { sonuc: c.tur, hata: `İptal: ${c.ileti}` };
     },
-    bildir: (yazDb, x) => o.kaynak.iptalSonucu(yazDb, sip.id, x),
+    bildir: (yazDb, x, sonuc) => (grup && grupSonucu ? grupSonucu(yazDb, sip.id, x, sonuc === 'reddedildi') : o.kaynak.iptalSonucu(yazDb, sip.id, x)),
   });
-  return turla(adim, (sonuc) => ({ tur: 'iptal', no: sip.id, sonuc }));
+  return turla(adim, (sonuc) => ({ tur: grup ? 'grup-iptal' : 'iptal', no: sip.id, sonuc }));
 }
 
 // Karşılama: önce siparişin karşılama listesi okunur (yinelenen istek ikinci kayıt açmasın), yoksa yazılır. Talep fişi onaylı açıldığı için
@@ -2040,8 +2049,11 @@ export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly
   return { durumlar };
 }
 
-// 4217 D2b: verilen belgelerden giden kutusunda izi olanlar (satır varsa: niyet, deneme ya da kayıt numarası).
+// 4217 D2b: verilen belgelerden Logo'da fişi olabilecekler: niyet ya da kayıt numarası var, ya da denenmiş ve son sonuç kesin ret değil
+// (D2b-2: kesin ret numarayla bulmadan sonra gelir; Logo'da o numarayla fiş yoktur).
 export async function logoGidenIzleri(db: Db, belge: 'siparis' | 'siparis-grubu', nolar: readonly number[]): Promise<Set<number>> {
   if (nolar.length === 0) return new Set();
-  return new Set((await s.gidenSatirlari(db, belge, nolar)).map((g) => g.belgeNo));
+  return new Set((await s.gidenSatirlari(db, belge, nolar))
+    .filter((g) => g.niyetZamani !== null || g.logoKayitNo !== null || (g.denemeSayisi > 0 && g.sonSonuc !== 'reddedildi'))
+    .map((g) => g.belgeNo));
 }

@@ -43,6 +43,7 @@ interface SahteKaynak extends SatinAlmaKaynagi {
   talepler: Map<number, GonderilecekTalep & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null }>;
   karsilamalar: Map<number, LogoyaGidecekKarsilama & Durum & { ref: string | null }>;
   gruplar: Map<number, LogoyaGidecekSiparis & { kayitNo: string | null; satirRefleri: SatirBaglari | null; hata: string | null }>;
+  grupIptaller: Map<number, { no: string; logoKayitNo: string; kesin: boolean | null } & Durum>;
   reddet: boolean;
 }
 
@@ -62,6 +63,7 @@ function sahteKaynak(): SahteKaynak {
     talepler: new Map(),
     karsilamalar: new Map(),
     gruplar: new Map(),
+    grupIptaller: new Map(),
     reddet: false,
     async gidecekler(_db: Db, sinir: number) {
       return [...k.siparisler.values()].filter((s) => s.kayitNo === null).slice(0, sinir);
@@ -131,6 +133,17 @@ function sahteKaynak(): SahteKaynak {
       g.kayitNo = sonuc.kayitNo;
       g.satirRefleri = sonuc.satirlar;
       g.hata = null;
+    },
+    // Satın alma kuralı: kuyrukta yalnız 'bekliyor'; kesin ret 'hata' olur (yinelenmez), öteki başarısızlık kuyrukta kalır.
+    async grupIptalGidecekler(_db: Db, sinir: number) {
+      return [...k.grupIptaller.entries()].filter(([, x]) => x.durum === 'bekliyor').slice(0, sinir).map(([id, x]) => ({ id, no: x.no, logoKayitNo: x.logoKayitNo, durum: 'bekliyor' }));
+    },
+    async grupIptalSonucu(_db: Db, id: number, sonuc: Tamam, kesin: boolean) {
+      const x = k.grupIptaller.get(id);
+      if (!x) throw gecersiz('Grup yok.');
+      x.kesin = 'hata' in sonuc ? kesin : null;
+      if ('hata' in sonuc) { if (kesin) { x.durum = 'hata'; x.hata = sonuc.hata; } return; }
+      x.durum = 'gonderildi'; x.hata = null;
     },
   };
   return k;
@@ -327,6 +340,45 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'niyet', no: s.id }, 'sipariş beklerken grup niyet yazar');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: s.id, sonuc: 'gonderildi' });
     assert.equal(kopru.siparisAcilan.get('SP-2026-G09'), 1);
+  });
+
+  test('4217 D2b-2: grubun fişi iptal edilir (önce karşılama, sonra iptal; numara grup no); yineleme zararsız; kesin ret ile belirsiz sonuç ayrılır', async () => {
+    const no = 'SP-2026-G21';
+    kopru.siparisler.set(no, { ref: 921, satirlar: [922, 923] });
+    kaynak.grupIptaller.set(21, { no, logoKayitNo: '921', durum: 'bekliyor', hata: null, kesin: null });
+    const once = kopru.istekler.length;
+    assert.deepEqual(await tur(ortami()), { tur: 'grup-iptal', no: 21, sonuc: 'gonderildi' });
+    assert.deepEqual(kopru.istekler.slice(once).map((i) => `${i.yontem} ${i.yol}`), [
+      'DELETE /api/DemandFiche/peg/byOrder/921', `POST /api/PurchaseOrder/${no}/cancel`,
+    ]);
+    assert.equal(kaynak.grupIptaller.get(21)?.durum, 'gonderildi');
+    assert.equal((await giden('siparis-grubu-iptal', 21))?.son_sonuc, 'gonderildi');
+    assert.equal(await giden('siparis-iptal', 21), null, 'tek siparişin iptal izine düşmez');
+    // Risk R4: aynı fişin ikinci iptali zararsız (yardımcı iptal edilmiş fişte başarı döner; VARSAYIM tek siparişteki gibi).
+    kaynak.grupIptaller.get(21)!.durum = 'bekliyor';
+    assert.deepEqual(await tur(ortami()), { tur: 'grup-iptal', no: 21, sonuc: 'gonderildi' });
+    assert.equal(kopru.iptaller.get(no), 2);
+    // Kesin ret: satın alma 'hata' yazar ve istek kuyruktan çıkar.
+    kopru.siparisler.set('SP-2026-G22', { ref: 931, satirlar: [932] });
+    kopru.senaryo = 'dogrulama';
+    kaynak.grupIptaller.set(22, { no: 'SP-2026-G22', logoKayitNo: '931', durum: 'bekliyor', hata: null, kesin: null });
+    assert.deepEqual(await tur(ortami()), { tur: 'grup-iptal', no: 22, sonuc: 'reddedildi' });
+    assert.equal(kaynak.grupIptaller.get(22)?.kesin, true);
+    assert.equal(kaynak.grupIptaller.get(22)?.durum, 'hata');
+    assert.match(kaynak.grupIptaller.get(22)?.hata ?? '', /İptal: Logo reddetti: Irsaliye bagli/);
+    // Kişi yeniden ayırınca (satın alma 'bekliyor') duran iz kendiliğinden açılır ve gider.
+    kopru.senaryo = 'basari';
+    kaynak.grupIptaller.get(22)!.durum = 'bekliyor';
+    simdi += 60_000;
+    assert.deepEqual(await tur(ortami()), { tur: 'grup-iptal', no: 22, sonuc: 'gonderildi' });
+    kopru.siparisler.set('SP-2026-G23', { ref: 941, satirlar: [942] });
+    // Ulaşılamayan yardımcı (kapalı kapı) kesin ret değildir: istek kuyrukta kalır.
+    kaynak.grupIptaller.set(23, { no: 'SP-2026-G23', logoKayitNo: '941', durum: 'bekliyor', hata: null, kesin: null });
+    const r = await tur({ ...ortami(), kopru: kopruIstemcisiKur({ adres: 'http://127.0.0.1:1', anahtar: kopru.anahtar }, { sureMs: ZAMAN_ASIMI_SURESI_MS }) });
+    assert.equal((r as { tur: string }).tur, 'grup-iptal');
+    assert.ok(!['gonderildi', 'reddedildi'].includes((r as { sonuc: string }).sonuc), JSON.stringify(r));
+    assert.equal(kaynak.grupIptaller.get(23)?.kesin, false);
+    assert.equal(kaynak.grupIptaller.get(23)?.durum, 'bekliyor');
   });
 
   test('4217 D2b: grup kaynağı verilmezse (eski kablolama) grup turu atlanır, tek siparişler etkilenmez', async () => {
