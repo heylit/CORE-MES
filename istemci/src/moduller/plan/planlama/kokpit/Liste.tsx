@@ -9,6 +9,8 @@ import { BASLIK_ADI, GELEN_SIMGESI, gelenSirasi, type Degisiklik, type Gelenler 
 import type { CanliYer } from './Tahta.tsx';
 import type { Derleme } from '../motor/kurallar.ts';
 import { Bos, FarkRozeti, Halka } from './Tablo.tsx';
+import { HazirlikCipi } from './HazirlikPanosu.tsx';
+import { emirHazirligi, isHazirligi, useHazirlik } from './hazirlik.ts';
 import { SU_AN_ADI, farkOlustur, ilerleme, siralaGecikme, suAn, tarihSaat, type Siralama } from './tablo.ts';
 import { adimKimligi, aralikYuku, bagimlilik, bugunBasi, adimPaylari, durumYazisi, payIlerlemeYazisi, payYazisi, sureYaz, durusYazisi, ekMesaiYazisi, matrisSirasi, satirKimligi, suAndakiDurus, yukYuzdesi, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
 
@@ -42,6 +44,7 @@ export interface ListeOzellikleri {
 export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan = null, sorunBildir = null, emirNotu = null, gelen = null, eskiYer = null, sira = 'plan', adimSayim = null }: ListeOzellikleri) {
   const pgYazi = (x: KokpitIsi): string | null => { const g = isPlanGercegi(m, x, adimSayim?.[adimKimligi(x)]); return g ? planGercekYazisi(g) : null; };
   const emirKuyrugu = useEmirKisa();
+  const { harita: hazirlik } = useHazirlik();
   const isaret = (job: string) => ({ 'data-yanan': yanan?.has(job) ? '' : undefined, 'data-sonuk': yanan && !yanan.has(job) ? '' : undefined });
   const [acik, setAcik] = useState<ReadonlySet<string>>(new Set());
   const [cumle, setCumle] = useState<string | null>(null);
@@ -93,6 +96,7 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
             <em>{e.termin === null ? <>Termin <Bos ad="yok" /></> : `Termin ${tarihSaat(zaman, e.termin)}`}</em>
           </span>
           {e.durum === 'plansiz' || e.durum === 'risk' || e.gecikme === null ? <small className="tc-pyq-kart-durum">{durumYazisi(e)}</small> : null}
+          {(() => { const hz = emirHazirligi(hazirlik, m, e.id); return hz ? <small className="tc-pyq-kart-hz"><HazirlikCipi hz={hz} kimlik={e.id} ac={null} /></small> : null; })()}
           {(() => { const b = e.adimlar.flatMap((a) => { const n = adimPaylari(m, a.id).length; return n > 1 ? [`${a.ad}: ${String(n)} paya bölündü`] : []; }); return b.length > 0 ? <small className="tc-pyq-kart-bolme" data-emir-bolme={e.id}><Simge ad="layers" boyut="k" />{b.join(' · ')}</small> : null; })()}
         </span>
         {emirNotu?.(e).map((y) => <small data-emir-not={e.id} key={y}>{y}</small>)}
@@ -112,7 +116,7 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
           type="button" data-d={e?.durum ?? 'iyi'} aria-current={secIs === x.id} {...isaret(x.job)} data-gelen={l.length > 0 ? '' : undefined}
           onClick={() => { sec(x.job, x.id); setCumle(l.length > 0 ? x.id : null); }}
         >
-          {simge(l)}<b>{emirKuyrugu(e?.no ?? x.job)}</b><span>{e ? `${e.urun} · ` : ''}{x.ad}{x.pay && <i data-liste-pay={x.id}>{` · ${payYazisi(x) ?? ''}`}</i>}</span><small>{zaman(x.S).slice(6)}{payIlerlemeYazisi(x) === null ? (pgYazi(x) === null ? '' : ` · ${pgYazi(x) ?? ''}`) : ` · sayılan ${payIlerlemeYazisi(x) ?? ''}`}{e && e.durum !== 'iyi' ? ` · ${e.gecikme !== null && e.gecikme > 0.01 ? kisaGecikme(e.gecikme) : durumYazisi(e)}` : ''}{bag ? ` · ${bag}` : ''}{kayma(x) && <em data-kayma="">{kayma(x)}</em>}</small>
+          {simge(l)}<b>{emirKuyrugu(e?.no ?? x.job)}</b><span>{e ? `${e.urun} · ` : ''}{x.ad}{x.pay && <i data-liste-pay={x.id}>{` · ${payYazisi(x) ?? ''}`}</i>}</span><small>{zaman(x.S).slice(6)}{payIlerlemeYazisi(x) === null ? (pgYazi(x) === null ? '' : ` · ${pgYazi(x) ?? ''}`) : ` · sayılan ${payIlerlemeYazisi(x) ?? ''}`}{e && e.durum !== 'iyi' ? ` · ${e.gecikme !== null && e.gecikme > 0.01 ? kisaGecikme(e.gecikme) : durumYazisi(e)}` : ''}{bag ? ` · ${bag}` : ''}{kayma(x) && <em data-kayma="">{kayma(x)}</em>}</small>{(() => { const hz = isHazirligi(hazirlik, x); return hz ? <HazirlikCipi hz={hz} kimlik={x.id} ac={null} /> : null; })()}
         </button>
         {cumleSatiri(x.id, l)}
       </li>
