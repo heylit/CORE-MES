@@ -4045,3 +4045,85 @@ test('Kokpit 4233 D1 b: büyük yazıda emir no ayırt eden parçaları korur; t
   await cek('2-ay');
   expect(ag.hatalar).toEqual([]);
 });
+
+// 4233 D3: satır tek şerittir (3365 a değişti). 3 gün'de yanında yer olmayan kısa işler "N iş" kümesidir; kümeye basınca o saatte Gün açılır
+// ve işler tek tek, aynı şeritte görünür (Gün'de küme yok). Tezgâhlar gözünde istasyon başlıkları; işi olmayan tezgâh grubunda katlıdır,
+// başlıktaki düğmeyle açılıp katlanır. Veri uydurmadır: T-01'de iki kısa iş (S3, S4) art arda; F-02'nin işi yok.
+test('Kokpit 4233 D3: tek şerit; 3 gün kümesi Gün\'de tek tek iş; istasyon başlığı boş tezgâhı açar ve katlar; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const ops: Record<string, Is> = { ...ILK, 'S3.a1': { job: 'S3', m: 'M1', S: 20, C: 20.4 }, 'S4.a1': { job: 'S4', m: 'M1', S: 20.5, C: 20.9 } };
+  await taslakSunucusu(page, (d) => {
+    const c = calismaKur({ ...d, ops });
+    c.D.tezgahlar = c.D.tezgahlar.map((t) => ({ ...t, grup: t.id === 'M1' ? '10' : '11', grupAd: t.id === 'M1' ? 'Deneme torna' : 'Deneme freze' }));
+    return c;
+  });
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/4233-d3-${ad}-${bilgi.project.name}.png` }); };
+  if (bilgi.project.name === 'g360') {
+    await expect(kokpit.locator('.tc-pyq-tahta')).toBeHidden();
+    await expect(kokpit.getByRole('region', { name: 'Emirler' }).locator('li[data-liste-satir="S4"]')).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await cek('0-telefon');
+    expect(ag.hatalar).toEqual([]);
+    return;
+  }
+  await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
+  const olcek = kokpit.getByRole('group', { name: 'Ölçek' }).first();
+  await olcek.getByRole('button', { name: '3 gün', exact: true }).click();
+  await expect(olcek.getByRole('button', { name: '3 gün', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const tahta = kokpit.getByRole('region', { name: 'Tezgâhlar' }).locator('.tc-pyq-tahta');
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
+  // İstasyon başlıkları: torna önce, freze sonra; F-02 (işsiz) katlı, düğme açar ve katlar.
+  await expect(tahta.locator('.tc-pyq-satir[data-grup]')).toHaveCount(2);
+  await expect(tahta.locator('.tc-pyq-satir[data-grup] .tc-pyq-grup-ac > b')).toHaveText(['Deneme torna', 'Deneme freze']);
+  const ac2 = tahta.locator('.tc-pyq-satir[data-grup="Deneme freze"] button.tc-pyq-grup-ac');
+  await expect(ac2).toHaveAttribute('aria-expanded', 'false');
+  await expect(ac2).toHaveAccessibleName(/1 boş tezgâhı göster$/);
+  await expect(tahta.locator('.tc-pyq-satir[data-grup="Deneme torna"] button')).toHaveCount(0);
+  await expect(tahta.locator('.tc-pyq-satir[data-satir="M3"]')).toHaveCount(0);
+  await expect(tahta.locator('.tc-pyq-satir[data-satir="M2"]')).toBeVisible();
+  // Tek şerit: hiçbir satır şeritlenmez; tezgâh satırları eşit boydadır.
+  await expect(tahta.locator('.tc-pyq-satir[data-seritli]')).toHaveCount(0);
+  const boy = async (id: string) => (await tahta.locator(`.tc-pyq-satir[data-satir="${id}"]`).boundingBox())?.height ?? 0;
+  expect(Math.abs((await boy('M1')) - (await boy('M2')))).toBeLessThan(1);
+  // 3 gün: S3 ve S4 tek "2 iş" kümesidir, tek çubukları yoktur.
+  const kume = tahta.locator('.tc-pyq-satir[data-satir="M1"] [data-kume]');
+  await expect(kume).toHaveCount(1);
+  await expect(kume).toHaveAccessibleName(/^2 iş/);
+  await expect(tahta.locator('[data-is="S3.a1"], [data-is="S4.a1"]')).toHaveCount(0);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('1-uc-gun');
+  await ac2.click();
+  await expect(ac2).toHaveAttribute('aria-expanded', 'true');
+  await expect(ac2).toHaveAccessibleName(/1 boş tezgâhı gizle$/);
+  await expect(tahta.locator('.tc-pyq-satir[data-satir="M3"]')).toBeVisible();
+  expect(Math.abs((await boy('M3')) - (await boy('M1')))).toBeLessThan(1);
+  await cek('2-bos-acik');
+  await ac2.click();
+  await expect(tahta.locator('.tc-pyq-satir[data-satir="M3"]')).toHaveCount(0);
+  // Kümeye basınca Gün açılır: işler tek tek, aynı şeritte; Gün'de küme yok.
+  await kume.click();
+  await expect(olcek.getByRole('button', { name: 'Gün', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(tahta.locator('[data-kume]')).toHaveCount(0);
+  for (const id of ['S3.a1', 'S4.a1']) {
+    const is = tahta.locator(`[data-is="${id}"]`);
+    await expect(is).toBeVisible();
+    expect(await is.evaluate((e) => e.style.getPropertyValue('--serit'))).toBe('0');
+  }
+  await expect(tahta.locator('.tc-pyq-satir[data-seritli]')).toHaveCount(0);
+  const yer = await tahta.evaluate((t) => {
+    const r = (id: string) => t.querySelector<HTMLElement>(`[data-is="${id}"]`)?.getBoundingClientRect();
+    const a = r('S3.a1'), b = r('S4.a1');
+    return a && b ? { ust: Math.abs(a.top - b.top), arka: b.left - a.right } : null;
+  });
+  expect(yer).not.toBeNull();
+  expect(yer!.ust).toBeLessThan(1);
+  expect(yer!.arka).toBeGreaterThanOrEqual(-0.5);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('3-gun');
+  expect(ag.hatalar).toEqual([]);
+});
