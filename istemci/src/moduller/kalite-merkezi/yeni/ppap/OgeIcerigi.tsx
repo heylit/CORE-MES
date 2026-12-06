@@ -7,15 +7,16 @@ import { DosyaHatasi, dosyaYukle, ikiliOku, kaydet } from '../../../../ortak/ver
 import { ONCELIK_ADI, asamaAdi } from '../../studyo/kontrol-plani.ts';
 import { SinifRozeti } from '../../studyo/SinifRozeti.tsx';
 import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from '../../studyo/yeterlilik.ts';
-import { YOK, iki, trd } from '../bicim.ts';
-import { boyutMetni, grrDegeri, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
+import { YOK, iki, ondalik, trd } from '../bicim.ts';
+import { boyutMetni, grrDegeri, kalibrasyonOzeti, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
 import { ppapEkYolu, usePpapEki, usePpapOgeIcerigi, usePpapSecimi } from './veri.ts';
 
 // 4206 D1a, D1b: PPAP öğesinin ayrıntısında o adımın gerçek verisi: 1 balon listesi, 7 kontrol planı yayınları (pakete girecek yayın seçilir),
 // 8 MSA, 9 boyutsal sonuçlar (pakete girecek numuneler seçilir), 11 ilk proses çalışmaları (Cpk), 14 numuneler. D2a: 5 proses akışı,
 // 6 PFMEA, 16 ölçü aletleri ve bağlama (Proses'ten bağlı çözücülerle okunur; bağlı değilse söylenir).
 // D2c: elle öğelerin (3, 4, 12, 13, 15, 17) kanıt dosyaları eklenir, indirilir, kaldırılır.
-export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]);
+// D2b-2a: 10 malzeme partileri (öğe 9'da seçilen numunelerin emirlerine sarf; Stok'tan salt okuma).
+export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
 // Sözleşmedeki PPAP_EK_OGELERI ile aynı (istemci sözleşmeden değer ithal etmez).
 export const EK_OGELERI: ReadonlySet<number> = new Set([3, 4, 12, 13, 15, 17]);
 
@@ -96,6 +97,14 @@ const ALET_SUTUNLARI: Sutun<Alet>[] = [
   { anahtar: 'alet', baslik: 'Ölçü aleti', hucre: (a) => a.alet },
   { anahtar: 'sayi', baslik: 'Balon sayısı', hizala: 'sag', kirilmaz: true, hucre: (a) => String(a.balonlar.length), kartta: true },
   { anahtar: 'balonlar', baslik: 'Balonlar', hucre: (a) => a.balonlar.join(', '), kartta: true },
+  {
+    anahtar: 'kalibrasyon', baslik: 'Kalibrasyon', kartta: true,
+    csv: (a) => { const k = kalibrasyonOzeti(a.kalibrasyon); return k.no === null ? k.metin : `${k.metin} (${k.no}${k.vade === null ? '' : ` · vade ${k.vade}`})`; },
+    hucre: (a) => {
+      const k = kalibrasyonOzeti(a.kalibrasyon);
+      return <span className="km-ppap-kalibrasyon"><Rozet ton={k.ton}>{k.metin}</Rozet>{k.no !== null && <span className="km-st-soluk">{k.no}</span>}{k.vade !== null && <span className="km-st-soluk">vade <span className="km-ppap-vade">{k.vade}</span></span>}</span>;
+    },
+  },
 ];
 
 function AkisIcerigi({ i }: { i: IcerikOf<'akis'> }) {
@@ -137,6 +146,34 @@ function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
       {i.aletsiz.length > 0 && <p className="km-ppap-not">Aleti yazılmamış: {String(i.aletsiz.length)} balon (no {i.aletsiz.join(', ')})</p>}
       <h4 className="km-ppap-alt-baslik">Bağlama aparatı</h4>
       <p className="km-ppap-not">{i.baglama === null ? 'Proses bağlama bilgisi yok.' : baglamaMetni(i.baglama)}</p>
+    </>
+  );
+}
+
+type MalzemeSatiri = Extract<PpapIcerik, { tur: 'malzeme' }>['satirlar'][number];
+// Sarf veritabanında "3.000" metnidir; Türkçe okurda üç bin okunur. Sayı tr-TR biçimiyle, kartın birimiyle yazılır.
+const sarfMetni = (m: MalzemeSatiri): string => [ondalik(Number(m.miktar)), m.birim].filter((x) => x !== null).join(' ');
+const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
+  { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, mono: true, hucre: (m) => m.emirNo ?? YOK },
+  { anahtar: 'malzeme', baslik: 'Malzeme', kartTamSatir: true, hucre: (m) => [m.malzemeKodu, m.malzemeAdi].filter((x) => x !== null).join(' · ') || YOK },
+  { anahtar: 'lot', baslik: 'Lot', kirilmaz: true, mono: true, kartta: true, hucre: (m) => m.lotNo ?? YOK },
+  { anahtar: 'tedarikci', baslik: 'Tedarikçi parti', kartta: true, hucre: (m) => m.tedarikciPartiNo ?? YOK },
+  { anahtar: 'dokum', baslik: 'Döküm no', kirilmaz: true, kartta: true, hucre: (m) => m.dokumNo ?? YOK },
+  { anahtar: 'sertifika', baslik: 'Sertifika no', kirilmaz: true, kartta: true, hucre: (m) => m.sertifikaNo ?? YOK },
+  { anahtar: 'miktar', baslik: 'Sarf', hizala: 'sag', kirilmaz: true, kartta: true, hucre: sarfMetni },
+];
+
+// Öğe 10 (4206 D2b-2a): kaynak öğe 9'da pakete giren numunelerin emirleridir; ayrı seçim yok.
+function MalzemeIcerigi({ i }: { i: IcerikOf<'malzeme'> }) {
+  if (i.numuneSayisi === 0) return <p className="km-ppap-not">Pakete girecek numune yok; önce öğe 9'da numune seçin.</p>;
+  return (
+    <>
+      <p className="km-ppap-not">Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. {String(i.numuneSayisi)} numune, {String(i.emirSayisi)} emir.</p>
+      <div className="km-ppap-malzeme">
+        <Tablo<MalzemeSatiri> etiket="Malzeme partileri" sutunlar={MALZEME_SUTUNLARI} satirlar={i.satirlar} satirAnahtari={(m) => `${m.emirNo ?? ''}|${m.lotNo ?? ''}|${m.malzemeKodu ?? ''}`}
+          bosMesaj="Numunelerin emirlerine malzeme sarfı yok." />
+      </div>
+      {i.partisizSarf > 0 && <p className="km-ppap-not">Partisi olmayan sarf: {String(i.partisizSarf)} satır (listede yok).</p>}
     </>
   );
 }
@@ -344,6 +381,7 @@ export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; 
       {i.tur === 'akis' && <AkisIcerigi i={i} />}
       {i.tur === 'pfmea' && <PfmeaIcerigi i={i} />}
       {i.tur === 'aparat' && <AparatIcerigi i={i} />}
+      {i.tur === 'malzeme' && <MalzemeIcerigi i={i} />}
       {i.tur === 'ek' && <EkIcerigi i={i} dosyaId={dosyaId} oge={oge} surum={surum} yazilir={yazilir && !i.kapali} />}
       {i.tur === 'numune' && (
         <Tablo<Numune> etiket="Numuneler" sutunlar={NUMUNE_SUTUNLARI} satirlar={i.numuneler} satirAnahtari={(n) => n.id}

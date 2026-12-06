@@ -147,6 +147,18 @@ export async function resmeAitNumuneler(db: Db, resimId: number, numuneIdler: re
   return r.map((x) => x.id);
 }
 
+// 4206 D2b-2a: seçilen numunelerden resme ait olanların emirleri (tekil, sıralı).
+export async function numuneEmirleri(db: Db, resimId: number, numuneIdler: readonly number[]): Promise<number[]> {
+  if (numuneIdler.length === 0) return [];
+  const r = await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT n.uretim_emri_id AS id FROM kalite_merkezi_numune n
+      WHERE n.id = ANY($2::bigint[]) AND EXISTS (SELECT 1 FROM kalite_merkezi_balon b WHERE b.resim_id = $1 AND b.id = ANY(n.balonlar))
+      ORDER BY 1`,
+    [resimId, numuneIdler],
+  );
+  return r.map((x) => x.id);
+}
+
 // Öğenin seçimi bütün yazılır: eski satırlar silinir, yenileri eklenir (dosya sürümü önce artırılmış ve satır kilitlidir).
 export async function secimYaz(db: Db, dosyaId: number, oge: 7 | 9, malzemeNo: number, kayitlar: readonly number[], kisiId: number): Promise<void> {
   await db.sorgu('DELETE FROM kalite_merkezi_ppap_secimi WHERE dosya_id = $1 AND oge = $2', [dosyaId, oge]);
