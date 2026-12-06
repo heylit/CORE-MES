@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, tasmaOlc, test } from './ortak.ts';
+import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 
 // 4206 D1a: PPAP dosyasında öğe seçilince o adımın gerçek verisi (1 balon listesi, 8 MSA, 14 numuneler) ayrıntıda tablo olarak görünür.
 // Üç genişlikte yatay taşma yok, yazma yok. Cevap sahte veridir (ORN-).
@@ -71,8 +71,10 @@ const ICERIK: Record<number, unknown> = {
     { zincirNo: 3, opNo: 30, balonNo: null, hataTuru: 'ORN- kaplama kalınlığı düşük', etki: null, siddet: 6, neden: null, onleme: null, tespit: null, oncelik: null },
   ] } },
   16: { tur: 'aparat', aletler: [
-    { alet: 'ORN- açı ölçer', balonlar: [3] }, { alet: 'ORN- mikrometre 0-25', balonlar: [1] },
-  ], aletsiz: [2], balonSayisi: 3, baglama: { durum: 'tamam', ozet: 'ORN- 2 bağlama aparatı tanımlı' } },
+    { alet: 'ORN- açı ölçer', balonlar: [3], kalibrasyon: { eslesme: 'yok' } },
+    { alet: 'ORN- mikrometre 0-25', balonlar: [1], kalibrasyon: { eslesme: 'alet', no: 'ORN-MK-0025', durum: 'yaklasan', vade: '2026-12-20' } },
+    { alet: 'ORN- kumpas', balonlar: [4, 5], kalibrasyon: { eslesme: 'tur', toplam: 4, gecerli: 3 } },
+  ], aletsiz: [2], balonSayisi: 5, baglama: { durum: 'tamam', ozet: 'ORN- 2 bağlama aparatı tanımlı' } },
   // 4206 D2c: ek öğesi 3'te iki kanıt dosyası (biri uzun adlı: dar ekranda taşma denetimi).
   3: { tur: 'ek', kapali: false, ekler: [
     { ozet: 'a'.repeat(64), ad: 'ORN- müşteri mühendislik onayı rev B imzalı tarama dosyası.pdf', boyut: 248_000, tur: 'pdf', ekleyenAd: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' },
@@ -237,12 +239,39 @@ test('PPAP 5, 6, 16: rota adımları, PFMEA zincirleri ve ölçü aletleri tablo
   await sec('Kontrol aparatları');
   const alet = page.getByRole('table', { name: 'Ölçü aletleri' });
   await expect(alet.getByText('ORN- mikrometre 0-25')).toBeVisible();
+  // 4206 D2b: Kalibrasyon sütunu (sahte cevap; eşleme kuralı sunucu testinde PPAP-17/19).
+  await expect(alet.getByText('Vadesi yaklaşıyor')).toBeVisible();
+  await expect(alet.getByText('ORN-MK-0025', { exact: true })).toBeVisible();
+  await expect(alet.getByText('vade 20.12.2026', { exact: true })).toBeVisible();
+  await expect(alet.getByText('3/4 alet geçerli')).toBeVisible();
+  await expect(alet.getByText('Kayıtlı alet değil')).toBeVisible();
   await expect(page.getByText('Aleti yazılmamış: 1 balon (no 2)')).toBeVisible();
   await expect(page.getByText('ORN- 2 bağlama aparatı tanımlı')).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma (aparat)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-aparat.png'), fullPage: true });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'yazma yok').toEqual([]);
+});
+
+// 4206 D2b: 360 %130'da kalibrasyon rozeti metni kutusundan taşmaz, vade tarihi tek satırda kalır.
+test.describe('PPAP 16 dar ekran büyük yazı', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+  test('kalibrasyon rozeti taşmaz, vade bölünmez', async ({ page, ac }) => {
+    await sahte(page);
+    await yazi130(page);
+    await ac('/kalite-merkezi/ppap');
+    await page.getByText('PPAP-7').first().click();
+    if (await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
+    await page.getByRole('navigation', { name: 'PPAP öğeleri' }).getByText('Kontrol aparatları', { exact: true }).click();
+    const rozet = page.locator('.km-ppap-kalibrasyon .tc-rozet', { hasText: 'Vadesi yaklaşıyor' });
+    await expect(rozet).toBeVisible();
+    const olcu = await rozet.evaluate((e) => ({ s: e.scrollWidth, c: e.clientWidth }));
+    expect(olcu.s, 'rozet metni taşıyor').toBeLessThanOrEqual(olcu.c);
+    const vade = page.locator('.km-ppap-vade', { hasText: 'vade 20.12.2026' });
+    const kutu = await vade.boundingBox();
+    const satir = await vade.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+    expect(kutu?.height ?? 0, 'vade tek satır').toBeLessThan(satir * 1.5);
+  });
 });
 
 // 4206 D2c: ek öğesinde kanıt dosyaları listelenir, indirilir; yazan önce dosya şeridiyle yükler, sonra sürümle bağlar; kaldırır.

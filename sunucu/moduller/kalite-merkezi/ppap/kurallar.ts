@@ -1,5 +1,6 @@
+import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type {
-  PpapElleDurumu, PpapGeregi, PpapKaynagi, PpapMusteriGeregi, PpapOgeDurumu, PpapPswDurumu,
+  PpapAletKalibrasyonu, PpapElleDurumu, PpapGeregi, PpapKaynagi, PpapMusteriGeregi, PpapOgeDurumu, PpapPswDurumu,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { PPAP_EK_OGELERI } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 
@@ -159,3 +160,18 @@ export const aitOlmayanVar = (secilen: readonly number[], ait: readonly number[]
   const a = new Set(ait);
   return secilen.some((k) => !a.has(k));
 };
+
+// 4206 D2b: balon aleti Kalibrasyondaki aletle eşlenir. Önce alet no; değilse ad ya da tür adıyla eşleşen kullanımdaki aletler: tek aletse
+// onun durumu, birden çoksa sayısı ve geçerli (geçerli + yaklaşan) olanlar. Büyük/küçük harf Türkçe kuralıyla yok sayılır.
+export interface KalibrasyonAleti { no: string; tur: string; ad: string | null; durum: AletDurumu; vade: string | null }
+const anahtar = (s: string): string => s.trim().toLocaleUpperCase('tr');
+export function aletKalibrasyonu(alet: string, aletler: readonly KalibrasyonAleti[]): PpapAletKalibrasyonu {
+  const a = anahtar(alet);
+  const tek = (x: KalibrasyonAleti): PpapAletKalibrasyonu => ({ eslesme: 'alet', no: x.no, durum: x.durum, vade: x.vade });
+  const noIle = aletler.find((x) => anahtar(x.no) === a);
+  if (noIle !== undefined) return tek(noIle);
+  const grup = aletler.filter((x) => x.durum !== 'kullanim-disi' && (anahtar(x.ad ?? '') === a || anahtar(x.tur) === a));
+  if (grup.length === 0) return { eslesme: 'yok' };
+  if (grup.length === 1) return tek(grup[0]!);
+  return { eslesme: 'tur', toplam: grup.length, gecerli: grup.filter((x) => x.durum === 'gecerli' || x.durum === 'yaklasan').length };
+}
