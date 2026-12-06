@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
+import { kisitIhlali } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -199,7 +200,44 @@ describe('rota adım yeri (4248 R, gerçek PostgreSQL)', () => {
     assert.deepEqual((await vt().tx((db) => isEmriYerleri(db, [op(kol, 10)]))).map((x) => x.girisKonumId), [araAlan], 'kol kopyalar (Risk k)');
     await assert.rejects(ortam!.sahip.sorgu('UPDATE rota_is_emri_yeri SET cikis_konum_id = $1', [zemin]), /yalnız ekleme/);
     await assert.rejects(ortam!.sahip.sorgu('DELETE FROM stok_konum WHERE id = $1', [araAlan]), /rota_adimi_giris_konum_bagi|rota_is_emri_yeri_giris_bagi/);
+    // RESTRICT anahtarları (kisit-restrict listesi): sınır katmanında 409 BAGIMLI_KAYIT olur, 500 değil.
+    const ihlal = kisitIhlali(await ortam!.sahip.sorgu('DELETE FROM stok_konum WHERE id = $1', [araAlan]).catch((h: unknown) => h));
+    assert.deepEqual([ihlal?.hata.kod, ihlal?.hata.durum], ['BAGIMLI_KAYIT', 409]);
     await assert.rejects(ortam!.sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id) VALUES ($1)', [op(emir, 20)]), /rota_is_emri_yeri_dolu/);
+    // Yalnız iş emri kopyasının tuttuğu yer de silinmez (rotada yoksa bile).
+    const yalnizKopya = (await ortam!.sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, 'YR-ARA3', 'ara_alan' FROM stok_depo WHERE kod = 'ANA' RETURNING id"))!.id;
+    await ortam!.sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, cikis_konum_id) VALUES ($1, $2)', [op(kol, 20), yalnizKopya]);
+    const kopyaIhlali = kisitIhlali(await vt().tx((db) => db.sorgu('DELETE FROM stok_konum WHERE id = $1', [yalnizKopya])).catch((h: unknown) => h));
+    assert.deepEqual([kopyaIhlali?.hata.kod, kopyaIhlali?.iz.kisit], ['BAGIMLI_KAYIT', 'rota_is_emri_yeri_cikis_bagi'], 'iş emri kopyası da yeri tutar');
+  });
+
+  test('Test 1: yeni eklenen adımda (opNo yok) da kabul, pasif ve olmayan yer 400 (alanıyla); uygun yer yazılır', async () => {
+    const { id, surum } = await taslak();
+    const yeni = (p: Partial<AdimGirdisi>) => icAdim({ ad: 'Taşlama', bilesenler: [], ...p });
+    for (const [p, alan] of [[{ girisKonumId: kabul }, 'adimlar.2.girisKonumId'], [{ cikisKonumId: pasif }, 'adimlar.2.cikisKonumId'],
+      [{ girisKonumId: 2147483000 }, 'adimlar.2.girisKonumId']] as const) {
+      const r = await kaydet(id, surum, [icAdim({ opNo: 10 }), frezeleme(), yeni(p)]);
+      assert.equal(r.statusCode, 400, r.body);
+      assert.equal(r.json<{ alan?: string }>().alan, alan);
+    }
+    const y = await kaydet(id, surum, [icAdim({ opNo: 10 }), frezeleme(), yeni({ cikisKonumId: zemin })]);
+    assert.equal(y.statusCode, 200, y.body);
+    assert.deepEqual(yerler(await oku(id)).at(-1)?.slice(1), [null, zemin]);
+  });
+
+  test('Test 2: revizyondan yeni taslak ve revizyon kopyası yeri taşır', async () => {
+    const { id, urun } = await taslak();
+    const r0 = await oku(id);
+    const y = await kaydet(id, r0.revizyon.surum, [icAdim({ opNo: 10, girisKonumId: araAlan, cikisKonumId: zemin }), frezeleme({ girisKonumId: zemin })]);
+    assert.equal(y.statusCode, 200, y.body);
+    await yururlugeAl(id, y.json<KomutCevabi>().surum);
+    const yeniTaslak = await tamam<KomutCevabi>(c.planlama, 'POST', `/rota/urunler/${urun}/taslak-ac`, { kaynak: { tur: 'revizyon', revizyonId: id } });
+    assert.deepEqual(yerler(await oku(yeniTaslak.id)), [[10, araAlan, zemin], [20, zemin, null]], 'yeni taslak');
+    const iptal = await tamam<KomutCevabi>(c.planlama, 'POST', `/rota/revizyonlar/${yeniTaslak.id}/iptal`, { surum: (await oku(yeniTaslak.id)).revizyon.surum });
+    assert.ok(iptal);
+    const kopya = await tamam<KomutCevabi>(c.planlama, 'POST', `/rota/revizyonlar/${id}/kopyala`, { hedefUrunId: urun });
+    assert.deepEqual(yerler(await oku(kopya.id)), [[10, araAlan, zemin], [20, zemin, null]], 'kopyala');
   });
 
   test('yeri olmayan rota eskisi gibi: emir açılır, kopya yok (geri uyum)', async () => {

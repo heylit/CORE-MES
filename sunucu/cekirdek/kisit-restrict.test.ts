@@ -18,6 +18,12 @@ const RESTRICT_ANAHTARLARI = [
   'kalibrasyon_kaydi.alet_id -> olcu_aleti',
   // 3320 a: ara adımın çıktısı olan malzeme kartı silinmez; silinse rota adımı çıktısını sessizce yitirirdi.
   'rota_adim_ciktisi.cikti_malzeme_id -> malzeme_katalog_karti',
+  // 4248 R: rota adımının ve iş emri kopyasının giriş/çıkış yeri olan stok konumu silinmez; silinse adım varsayılan yerini sessizce yitirirdi
+  // (konum kapatılır, silinmez). Gerçek ihlal testi rotada: `rota-adim-yeri.test.ts` kisitIhlali ile 409 BAGIMLI_KAYIT.
+  'rota_adimi.cikis_konum_id -> stok_konum',
+  'rota_adimi.giris_konum_id -> stok_konum',
+  'rota_is_emri_yeri.cikis_konum_id -> stok_konum',
+  'rota_is_emri_yeri.giris_konum_id -> stok_konum',
   // 2642 b (Veri 2): faturaya eşlenmiş sipariş satırı (kaldırılmış eşleme dahil) silinmez; silinse eşlemenin oranı sessizce kaybolurdu.
   'satin_alma_fatura_eslemesi.siparis_satiri_id -> satin_alma_siparis_satiri',
   // 2397 b: onay basamağında kullanılan rol silinmez; silinse basamak rolsüz kalır ve denetim sessizce gevşerdi.
