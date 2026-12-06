@@ -151,3 +151,14 @@ export function akisTeslimIziYaz(db: Db, z: { teslimId: number; uretimEmriId: nu
     [z.teslimId, z.uretimEmriId, z.kaynakIsEmriId, z.rotaDisi, z.gerekce, z.kisiId],
   );
 }
+// 4248 STK-UA6 (Risk b', g): emrin akıştan bırakıldığı ara alanlar; yalnız kapanmış (teslim), hareketi geri alınmamış, itiraz edilmemiş
+// teslimin izi sayılır. Depo, kabul ve karantina konumu aday değildir (yalnız aktif ara alan). En son bırakılan önce.
+export async function akisAraAlanlari(db: Db, uretimEmriId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    `SELECT t.hedef_konum_id AS id FROM stok_uretim_akisi_teslimi z JOIN stok_teslim t ON t.id = z.teslim_id JOIN stok_konum k ON k.id = t.hedef_konum_id
+      WHERE z.uretim_emri_id = $1 AND t.durum = 'teslim' AND t.itiraz_nedeni IS NULL AND k.tur = 'ara_alan' AND k.aktif
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = t.hareket_id)
+      GROUP BY t.hedef_konum_id ORDER BY max(t.kapanis) DESC, t.hedef_konum_id`,
+    [uretimEmriId],
+  )).map((r) => r.id);
+}

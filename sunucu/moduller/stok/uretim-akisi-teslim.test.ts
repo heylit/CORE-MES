@@ -14,10 +14,11 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimYerOzetleri } from './disari.ts';
-import { adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
+import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, uretimGirdiUyarisi, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
-// 4248 G5 D4 (Risk a, c, d', i): üretim akışından adım çıktısını bırakınca teslim. Parça ve emir sunucuda denetlenir, rota hedefi
+// 4248 G5 D4 (Risk a, c, d', i): üretim akışından adım çıktısını bırakınca teslim. D5 (STK-UA6, Risk b', g): sonraki adım parçayı
+// istasyondan sonra akıştan bırakıldığı ara alandan düşer. Parça ve emir sunucuda denetlenir, rota hedefi
 // sunucuda hesaplanır, rota dışında gerekçe zorunludur; iz teslimle aynı işlemdedir; teslimin hareketi geri alınınca iz sayılmaz.
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -188,6 +189,54 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
   test('yetkisiz: stok.istek olmayan akıştan gönderemez (403)', async () => {
     const x = await emirKur();
     assert.equal((await gonder('sevkiyat', akisla(x, { hedef: { istasyonId: x.b }, akis: { isEmriId: x.op10 } }))).durum, 403);
+  });
+
+  // ---- D5: STK-UA6 (4218 ek 2 a) ------------------------------------------------------------------------------------------------------
+  const sayim = (x: Awaited<ReturnType<typeof emirKur>>, fark: string) =>
+    o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: x.e, isEmriId: x.op20, istasyonId: x.b, kisiId: kisiler.get('operator')!, fark }));
+  const araBakiye = async (x: Awaited<ReturnType<typeof emirKur>>) =>
+    Number((await o().vt.tek<{ m: string | null }>('SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [x.hm, x.ara, x.s10]))!.m ?? 0);
+  const araya = async (x: Awaited<ReturnType<typeof emirKur>>, miktar: string, akis: boolean) => {
+    const c = await gonder('operator', akisla(x, { miktar, hedef: { konumId: x.ara }, ...(akis ? { akis: { isEmriId: x.op10, gerekce: 'ORN tezgah dolu' } } : {}) }));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return c.govde.teslim.id;
+  };
+
+  test('STK-UA6: akıştan ara alana bırakılan önceki adım parçası sonraki adımın sayımında ara alandan düşülür; uyarı çıkmaz; hurda yalnız istasyondan', async () => {
+    const x = await emirKur();
+    await araya(x, '6', true);
+    assert.equal(await o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: x.e, isEmriId: x.op20, istasyonId: x.b, stokYok: true })), null, 'teslim edilmedi uyarısı yok');
+    await sayim(x, '5');
+    assert.equal(await araBakiye(x), 3, '5 x 0,6 ara alandan düşüldü');
+    // Hurda payı kuralı değişmez (hurdaHmDus yalnız istasyon): parça istasyonda yoksa hurda yazılmaz.
+    await assert.rejects(o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: x.e, isEmriId: x.op20, istasyonId: x.b, kisiId: kisiler.get('operator')!, hurdaNedeniId: 1, fark: '1' })),
+      /bu istasyonda yetmiyor/);
+  });
+
+  test('STK-UA6 geri uyum: izsiz taşınan parça ve itiraz edilen teslim sayılmaz; sayım bugünkü gibi reddedilir', async () => {
+    const x = await emirKur();
+    await araya(x, '3', false);
+    await assert.rejects(sayim(x, '1'), /bu istasyonda yetmiyor/, 'akış izi olmayan ara alan aday değil');
+    const t = await araya(x, '3', true);
+    await o().sahip.sorgu("UPDATE stok_teslim SET itiraz_nedeni = 'ORN yanlış yer', itiraz_kisi_id = $2, itiraz_zamani = now() WHERE id = $1", [t, kisiler.get('operator')]);
+    await assert.rejects(sayim(x, '1'), /bu istasyonda yetmiyor/, 'itiraz edilen teslimin izi sayılmaz');
+    assert.equal(await araBakiye(x), 6);
+  });
+
+  test("Risk b', g: ara alanda başka emrin parçasına dokunulmaz; başka istasyona bırakılan iz aday değil", async () => {
+    const x = await emirKur();
+    const y = await emirKur();
+    const parti = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no, uretim_emri_id) VALUES ($1, $2, $3, $4) RETURNING id", [x.hm, kisiler.get('yonetici'), `ORN-LT-${String(y.e)}`, y.e]))!.id;
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, parti_id, statu_id, miktar, ilk_giris) VALUES ($1, $2, $3, $4, '5', now())", [x.hm, x.ara, parti, x.s10]);
+    await araya(x, '1.2', true);
+    await assert.rejects(sayim(x, '3'), /bu istasyonda yetmiyor/, '1,2 kendi parçası yetmez; başka emrin 5\'ine dokunulmaz');
+    await sayim(x, '2');
+    assert.equal(await araBakiye(x), 5, 'yalnız kendi 1,2\'si düşüldü');
+    const z = await emirKur();
+    const c = await gonder('operator', akisla(z, { miktar: '6', hedef: { istasyonId: x.a }, akis: { isEmriId: z.op10, gerekce: 'ORN başka tezgah' } }));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    await assert.rejects(sayim(z, '1'), /bu istasyonda yetmiyor/, 'yalnız ara alan aday; başka istasyon değil');
   });
 
   // ---- Test bakışı D4 (maddeler 2-4) -----------------------------------------------------------------------------------------------

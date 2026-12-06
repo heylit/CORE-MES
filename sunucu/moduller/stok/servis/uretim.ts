@@ -30,7 +30,7 @@ import {
   sahipsizStatuluHesapla, refakatEtiketi,
 } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
+import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorgular.ts';
 import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
 import { uretimGirisi } from './giris.ts';
@@ -277,7 +277,7 @@ async function tasinanEksikleri(
 async function tasinanEksigi(db: Db, emirId: number, t: TasinanGirdi, istasyonId: number): Promise<UretimHazirligiCevabi['eksikler'][number] | null> {
   const konumId = await sorgular.istasyonKonumu(db, istasyonId);
   const istasyonda = await istasyondakiSerbest(db, t.malzemeId, t.statuId, konumId, emirId);
-  if (istasyonda >= t.birAdet) return null;
+  if (istasyonda + await akisAraAlanindaki(db, t.malzemeId, t.statuId, emirId) >= t.birAdet) return null;
   const yerler = await girdiYerleri(db, t.malzemeId, konumId, emirId, t.statuId);
   if (yerler.length === 0) return null;
   const kart = await malzemeOzeti(db, t.malzemeId);
@@ -1364,6 +1364,7 @@ async function tasinanTeslimUyarisi(
     if (!stoklanirMi(kart?.tur ?? '')) continue;
     const kaynaklar = await sorgular.uretimGirdiKaynaklari(db, p.malzemeId, p.statuId, konumId, uretimEmriId, false, true);
     if (kaynaklar.some((k) => k.konumId === konumId && binde(k.serbest) > 0n)) continue;
+    if (await akisAraAlanindaki(db, p.malzemeId, p.statuId, uretimEmriId) > 0n) continue;
     // Önceki adım henüz parça çıkarmadıysa söylenecek bir şey yoktur: parça başka yerde durmalı, statülüde emre ayrılmış olmalı.
     const baskaYerde = (await sorgular.uretimGirdiKaynaklari(db, p.malzemeId, p.statuId, konumId, uretimEmriId, true, false)).some((k) => binde(k.serbest) > 0n);
     if (!baskaYerde || (p.statuId !== null && ((await acikRezerveler(db, p.malzemeId, p.statuId)).get(uretimEmriId) ?? 0n) <= 0n)) continue;
@@ -1379,10 +1380,22 @@ export interface UretimYazimi {
 }
 // İş 558, 562: girdi yalnız bu istasyondan düşülür (kartın partileri önce); depo, kabul (fason dönüşü dahil) ve başka istasyon
 // aranmaz. Yetmeyen varsa sayım yazılmaz (kart 3340).
-async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, hak: bigint) {
-  const adaylar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, y.konumId, y.uretimEmriId, false, true))
-    .filter((k) => k.konumId === y.konumId);
+// 4248 STK-UA6 (4218 ek 2 a): önceki adımın parçası (tasinan) istasyondan sonra aynı emrin akıştan bırakıldığı ara alanlardan da düşülür;
+// ham madde ve ilk adım kuralı değişmez, iz yoksa yalnız istasyon (bugünkü davranış).
+async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, hak: bigint, tasinan = false) {
+  const adaylar: Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>> = [];
+  for (const konumId of tasinan ? [y.konumId, ...(await akisAraAlanlari(db, y.uretimEmriId)).filter((k) => k !== y.konumId)] : [y.konumId]) {
+    adaylar.push(...(await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, y.uretimEmriId, false, true)).filter((k) => k.konumId === konumId));
+  }
   return girdiSec(kartOnce(adaylar, y.kart), istenen, hak);
+}
+// STK-UA6: parçanın akıştan bırakıldığı ara alanlardaki serbest miktarı (başlatma hazırlığı ve teslim uyarısı istasyona ek sayar).
+async function akisAraAlanindaki(db: Db, malzemeId: number, statuId: number | null, uretimEmriId: number): Promise<bigint> {
+  let t = 0n;
+  for (const konumId of await akisAraAlanlari(db, uretimEmriId)) {
+    for (const x of await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId)) if (x.konumId === konumId && binde(x.serbest) > 0n) t += binde(x.serbest);
+  }
+  return t;
 }
 // Düşümden sonra istasyonda bu girdiden kalan: düşüm yetmediyse kalan başka emre ayrılı olduğu için alınamamıştır (1214 D-7).
 async function istasyondaKalanGirdi(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null): Promise<bigint> {
@@ -1567,7 +1580,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
     if (istenen <= 0n) continue;
     const hak = await kullanilabilirStatu(db, s.malzemeId, s.statuId, y.uretimEmriId, istenen);
     let dusulen = 0n;
-    for (const a of await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, hak)) {
+    for (const a of await uretimKaynaklariSec(db, y, s.malzemeId, s.statuId, istenen, hak, s.tasinan === true)) {
       const anahtar = { malzemeId: s.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: s.statuId, kaliteDurumu: a.kaliteDurumu };
       await kilitliYeter(db, anahtar, a.miktar);
       await sorgular.hareketYaz(db, hareket({
@@ -1592,7 +1605,7 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
   if (c !== null && c.miktar > 0n) {
     const hak = await kullanilabilirStatu(db, c.malzemeId, c.kaynakStatuId, y.uretimEmriId, c.miktar);
     let cevrilen = 0n;
-    for (const a of await uretimKaynaklariSec(db, y, c.malzemeId, c.kaynakStatuId, c.miktar, hak)) {
+    for (const a of await uretimKaynaklariSec(db, y, c.malzemeId, c.kaynakStatuId, c.miktar, hak, c.tasinan === true)) {
       const anahtar = { malzemeId: c.malzemeId, konumId: a.konumId, partiId: a.partiId, statuId: c.kaynakStatuId, kaliteDurumu: a.kaliteDurumu };
       await siraliKilitle(db, anahtar);
       await kilitliYeter(db, anahtar, a.miktar);
