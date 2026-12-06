@@ -1513,25 +1513,67 @@ export function fasonOnTalepAdaylari(
 }
 // 898 a, Dal 2: plan ön talebi. Planın stokla karşılanamayan eksiğinden açık siparişin kalanı ve sipariş verilmemiş açık talep (kartın stok
 // biriminde olanlar; başka birimdeki satır çevrilmeden düşülmez) çıkar; yoksayma o anki kalanı saklar, kalan onu aşarsa fark yeniden düşer.
+export interface PlanEmirPayiGirdisi { emirId: number; emirNo: string; miktar: number; gerekenTarih: string }
 export interface PlanOnTalepGirdisi {
-  ihtiyaclar: readonly { malzemeNo: number; miktar: string; gerekenTarih: string; emirler: readonly string[]; stokBilinmiyor: boolean }[];
+  ihtiyaclar: readonly {
+    malzemeNo: number; miktar: string; gerekenTarih: string; emirler: readonly string[]; dagilim?: readonly PlanEmirPayiGirdisi[]; stokBilinmiyor: boolean;
+  }[];
   birimler: ReadonlyMap<number, string | null>;
   siparisler: readonly { malzemeNo: number; birim: string; miktar: string }[];
   talepler: readonly { malzemeNo: number; birim: string; miktar: string }[];
+  // 4216 A: siparis ve talepler toplamının üretim emrine bağlı kısmı (aynı birim süzgeci); önce kendi emrinin payından düşer.
+  emreBagli?: readonly { malzemeNo: number; birim: string; emirId: number; miktar: string }[];
   yoksaylar: ReadonlyMap<number, string>;
 }
 export interface PlanOnTalepAdayi {
   malzemeNo: number; miktar: number; gerekenTarih: string; emirler: string[]; stokBilinmiyor: boolean;
+  // 4216 A: kalanın emir kırılımı; toplamı miktardır. Kırılımı olmayan (eski) satırda boş: talep tek kalem açılır.
+  dagilim: PlanEmirPayiGirdisi[];
   // Yoksaymadan önceki kalan; yoksayma bunu saklar.
   kalan: number;
   hesap: { eksik: number; siparis: number; talep: number; yoksayilan: number };
 }
 const dortHane = (n: number): number => Math.round(n * 10_000) / 10_000;
+
+// 4216 A: düşüm emir kırılımına dağıtılır. Emre bağlı açık talep ve sipariş önce kendi emrinin payından, artanı ve bağsız olanlar en erken
+// gereken emirden düşer; yoksayılan en geç emirden. Kırılımın dışında kalan pay (sınırı aşan emirler) en geç sayılır. Toplam miktara eşitlenir.
+export function planDagilimi(
+  dagilim: readonly PlanEmirPayiGirdisi[], eksik: number, dusum: number, emreBagli: ReadonlyMap<number, number>, yoksayilan: number, miktar: number,
+): PlanEmirPayiGirdisi[] {
+  if (dagilim.length === 0) return [];
+  const paylar = dagilim.map((d) => ({ ...d, kalan: d.miktar }));
+  let havuz = dusum;
+  for (const p of paylar) {
+    const bagli = Math.min(emreBagli.get(p.emirId) ?? 0, p.kalan, havuz);
+    p.kalan -= bagli;
+    havuz -= bagli;
+  }
+  for (const p of paylar) {
+    const d = Math.min(p.kalan, havuz);
+    p.kalan -= d;
+    havuz -= d;
+  }
+  // Havuz kırılımı aşarsa bütün paylar sıfırdır; kırılım dışı pay yalnız yoksaymayı önce üstlenir.
+  const disarida = Math.max(0, eksik - dagilim.reduce((t, d) => t + d.miktar, 0));
+  let y = Math.max(0, yoksayilan - disarida);
+  for (let i = paylar.length - 1; i >= 0 && y > 0; i -= 1) {
+    const d = Math.min(paylar[i]!.kalan, y);
+    paylar[i]!.kalan -= d;
+    y -= d;
+  }
+  const sonuc = paylar.map((p) => ({ emirId: p.emirId, emirNo: p.emirNo, miktar: dortHane(p.kalan), gerekenTarih: p.gerekenTarih })).filter((p) => p.miktar > 0);
+  // Yuvarlama artığı son paya; kırılım dışı pay kaldıysa kırılım miktardan azdır ve fark emirsiz kalemdir.
+  const toplam = sonuc.reduce((t, p) => t + p.miktar, 0);
+  const son = sonuc.at(-1);
+  if (son !== undefined && Math.abs(toplam - miktar) < 0.001 && toplam !== miktar) son.miktar = dortHane(son.miktar + miktar - toplam);
+  return sonuc;
+}
 export function planOnTalepAdaylari(g: PlanOnTalepGirdisi): PlanOnTalepAdayi[] {
-  const topla = (l: PlanOnTalepGirdisi['siparisler'], no: number) => {
+  const ayniBirim = (no: number) => {
     const birim = g.birimler.get(no) ?? null;
-    return l.filter((x) => x.malzemeNo === no && birim !== null && x.birim === birim).reduce((t, x) => t + (Number(x.miktar) || 0), 0);
+    return (x: { malzemeNo: number; birim: string }) => x.malzemeNo === no && birim !== null && x.birim === birim;
   };
+  const topla = (l: PlanOnTalepGirdisi['siparisler'], no: number) => l.filter(ayniBirim(no)).reduce((t, x) => t + (Number(x.miktar) || 0), 0);
   return g.ihtiyaclar.flatMap((i) => {
     const eksik = Number(i.miktar) || 0;
     const siparis = topla(g.siparisler, i.malzemeNo);
@@ -1540,8 +1582,11 @@ export function planOnTalepAdaylari(g: PlanOnTalepGirdisi): PlanOnTalepAdayi[] {
     const yoksayilan = Number(g.yoksaylar.get(i.malzemeNo) ?? 0) || 0;
     const miktar = dortHane(kalan - yoksayilan);
     if (miktar <= 0) return [];
+    const bagli = new Map<number, number>();
+    for (const x of (g.emreBagli ?? []).filter(ayniBirim(i.malzemeNo))) bagli.set(x.emirId, (bagli.get(x.emirId) ?? 0) + (Number(x.miktar) || 0));
     return [{
       malzemeNo: i.malzemeNo, miktar, kalan, gerekenTarih: i.gerekenTarih, emirler: [...i.emirler], stokBilinmiyor: i.stokBilinmiyor,
+      dagilim: planDagilimi(i.dagilim ?? [], eksik, siparis + talep, bagli, yoksayilan, miktar),
       hesap: { eksik, siparis: dortHane(siparis), talep: dortHane(talep), yoksayilan },
     }];
   });

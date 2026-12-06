@@ -256,6 +256,27 @@ describe('satin-alma fason ön talep (898 a, gerçek PostgreSQL)', () => {
     assert.equal((await tumu()).yoksayilanlar.some((x) => x.kaynak === 'plan'), false);
   });
 
+  test('4216 A: plan ihtiyacının emir kırılımı saklanır; emre bağlı açık talep kendi emrinden, bağsız en erken emirden düşer', async () => {
+    const dagilim = [
+      { emirId: acikEmir, emirNo: 'E-1', miktar: 6, gerekenTarih: '2026-11-10' },
+      { emirId: digerEmir, emirNo: 'E-2', miktar: 4, gerekenTarih: '2026-11-12' },
+    ];
+    await ortam!.vt.tx((db) => planIhtiyaclariniYaz(db, [{ malzemeNo: parcaNo, miktar: 10, gerekenTarih: '2026-11-10', emirler: ['E-1', 'E-2'], dagilim, stokBilinmiyor: false }]));
+    const once = (await planlar())[0]!;
+    // Önceki testin emirsiz açık talebi (4) en erken emirden düşer.
+    assert.deepEqual([once.miktar, once.dagilim?.map((d) => [d.emirId, d.miktar, d.gerekenTarih])], [6, [[acikEmir, 2, '2026-11-10'], [digerEmir, 4, '2026-11-12']]]);
+    const talep = await istek(cerezTalep, 'POST', '/satin-alma-talepleri/hizli-ac', {
+      id: crypto.randomUUID(), tur: 'malzeme', ihtiyacTarihi: '2026-11-12', aciklama: '', uretimEmriId: null,
+      kalemler: [{ ad: '', birim: '', miktar: '3', malzemeNo: parcaNo, uygulananMalzemeNo: null, isEmriId: null, uretimEmriId: digerEmir }],
+    });
+    assert.equal(talep.statusCode, 200, talep.body);
+    const sonra = (await planlar())[0]!;
+    assert.deepEqual([sonra.miktar, sonra.dagilim?.map((d) => [d.emirId, d.miktar])], [3, [[acikEmir, 2], [digerEmir, 1]]], 'bağlı 3 E-2 payından');
+    const red = await ortam!.sahip.sorgu("UPDATE satin_alma_plan_ihtiyaci SET dagilim = '{}'::jsonb").then(() => null, (h: Error) => h.message);
+    assert.match(String(red), /satin_alma_plan_ihtiyaci_dagilim/);
+    await ortam!.vt.tx((db) => planIhtiyaclariniYaz(db, []));
+  });
+
   test('1849 (C17): dış operasyon satırı fason adımının sırada olup olmadığını taşır; önceki adım bitmemişse sırada değildir', async () => {
     const sahip = ortam!.sahip;
     const e = (await sahip.tek<{ id: number }>(

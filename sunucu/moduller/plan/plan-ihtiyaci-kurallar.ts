@@ -38,10 +38,14 @@ export interface PlanIhtiyaci {
   gerekenTarih: string;
   // Eksiği olan emirler, tüketim sırasıyla; en çok EN_COK_EMIR (satın almanın tablosu sınırı).
   emirler: string[];
+  // 4216 A: eksiğin emir kırılımı, emirler ile aynı sırada ve sınırda; satın alma her emre ayrı kalem açar. Toplamı en çok miktardır
+  // (sınırı aşan emirlerin payı kırılımda yoktur).
+  dagilim: EmirPayi[];
   stokBilinmiyor: boolean;
 }
+export interface EmirPayi { emirId: number; emirNo: string; miktar: number; gerekenTarih: string }
 
-interface Tuketim { emirNo: string; miktar: number; zaman: number }
+interface Tuketim { emirId: number; emirNo: string; miktar: number; zaman: number }
 
 const sayi = (m: string): number => { const n = Number(m); return Number.isFinite(n) ? n : 0; };
 const yuvarla = (n: number): number => Math.round(n * 10_000) / 10_000;
@@ -67,7 +71,7 @@ function tuketimleriTopla(g: Omit<IhtiyacGirdisi, 'agaclar'>): { tuketimler: Map
       const kalan = m.brut - verilen;
       if (kalan <= ESIK) continue;
       const hedef = SATIN_ALINAN_TURLER.has(g.kartlar.get(no)?.tur ?? '') ? tuketimler : urunler;
-      hedef.set(no, [...(hedef.get(no) ?? []), { emirNo: e.no, miktar: kalan, zaman: m.zaman }]);
+      hedef.set(no, [...(hedef.get(no) ?? []), { emirId: e.id, emirNo: e.no, miktar: kalan, zaman: m.zaman }]);
     }
   }
   return { tuketimler, urunler };
@@ -120,6 +124,7 @@ export function planIhtiyaclari(g: IhtiyacGirdisi): PlanIhtiyaci[] {
     let eksik = 0;
     let ilk: number | null = null;
     const emirler: string[] = [];
+    const paylar = new Map<number, { emirNo: string; miktar: number; zaman: number }>();
     for (const t of l) {
       const karsilanan = Math.min(stok, t.miktar);
       stok -= karsilanan;
@@ -128,9 +133,14 @@ export function planIhtiyaclari(g: IhtiyacGirdisi): PlanIhtiyaci[] {
       eksik += kalan;
       ilk ??= t.zaman;
       if (emirler.length < EN_COK_EMIR && !emirler.includes(t.emirNo)) emirler.push(t.emirNo);
+      const p = paylar.get(t.emirId);
+      if (p) p.miktar += kalan;
+      else if (paylar.size < EN_COK_EMIR) paylar.set(t.emirId, { emirNo: t.emirNo, miktar: kalan, zaman: t.zaman });
     }
     if (ilk === null || yuvarla(eksik) <= 0) continue;
-    sonuc.push({ malzemeNo: no, miktar: yuvarla(eksik), gerekenTarih: tesisGunu(ilk), emirler, stokBilinmiyor: kayit === undefined && grupPayi <= ESIK });
+    const dagilim = [...paylar].map(([emirId, p]) => ({ emirId, emirNo: p.emirNo, miktar: yuvarla(p.miktar), gerekenTarih: tesisGunu(p.zaman) }))
+      .filter((p) => p.miktar > 0);
+    sonuc.push({ malzemeNo: no, miktar: yuvarla(eksik), gerekenTarih: tesisGunu(ilk), emirler, dagilim, stokBilinmiyor: kayit === undefined && grupPayi <= ESIK });
   }
   return sonuc.sort((a, b) => a.gerekenTarih.localeCompare(b.gerekenTarih) || a.malzemeNo - b.malzemeNo);
 }

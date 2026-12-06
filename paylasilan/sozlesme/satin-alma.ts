@@ -1053,6 +1053,8 @@ const planOnTalepSemasi = z.object({
   birim: z.string(),
   gerekenTarih: z.string(),
   emirler: z.array(z.string()),
+  // 4216 A: kalanın üretim emri kırılımı (emir ya da parti başına pay, gereken tarih); toplamı miktardır. Yoksa ya da boşsa (eski satır) talep tek kalem açılır.
+  dagilim: z.array(z.object({ emirId: z.number().int(), emirNo: z.string(), miktar: z.number(), gerekenTarih: z.string() })).optional(),
   stokBilinmiyor: z.boolean(),
   hesap: z.object({ eksik: z.number(), siparis: z.number(), talep: z.number(), yoksayilan: z.number() }),
 });
