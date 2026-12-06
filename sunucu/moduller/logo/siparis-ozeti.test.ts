@@ -142,8 +142,11 @@ describe('Logo: satın alma siparişi özeti ucu (gerçek PostgreSQL)', () => {
     assert.deepEqual([a!.grupFisi, a!.faturalar, a!.irsaliyeler.map((x) => x.kayitNo), a!.kalemler.map((k) => [k.durum, k.logoMiktari])],
       ['SP-G-B', ['ORN-F-GB'], [6], [['ayni', '5']]]);
     assert.deepEqual([b!.grupFisi, b!.faturalar, b!.kalemler.map((k) => k.durum)], ['SP-G-B', ['ORN-F-GB'], ['bekliyor']]);
-    await o().sahip.sorgu("UPDATE satin_alma_siparis SET grup_id = NULL WHERE no IN ('SP-2026-911', 'SP-2026-912')");
+    // Grup iptal edilmiş ama üyeler henüz boşalmamış (ayırma yarıda): kapalı grubun fişi üyeye bağlanmaz.
     await o().sahip.sorgu("UPDATE satin_alma_siparis_grubu SET durum = 'iptal' WHERE no = 'SP-G-B'");
+    const yarida = (await oku('SP-2026-911')).json<SiparisLogoOzetiCevabi>().siparisler[0]!;
+    assert.deepEqual([yarida.grupFisi, yarida.faturalar, yarida.irsaliyeler], [null, null, []]);
+    await o().sahip.sorgu("UPDATE satin_alma_siparis SET grup_id = NULL WHERE no IN ('SP-2026-911', 'SP-2026-912')");
     const ayri = (await oku('SP-2026-911')).json<SiparisLogoOzetiCevabi>().siparisler[0]!;
     assert.deepEqual([ayri.grupFisi, ayri.faturalar, ayri.irsaliyeler], [null, null, []]);
   });
