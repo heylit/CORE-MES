@@ -80,6 +80,11 @@ export function tezgahKisitlari(m: KokpitModeli, cx: Derleme | null, e: KokpitEm
   return y;
 }
 
+// Taşınacak yerler: uyarısız yerler önce, kendi aralarında sıra korunur (sort kararlıdır).
+export function uyarisizlarOnce<T extends { tezgah: string }>(l: readonly T[], uyari: ReadonlyMap<string, unknown>): T[] {
+  return [...l].sort((a, b) => Number(uyari.has(a.tezgah)) - Number(uyari.has(b.tezgah)));
+}
+
 export interface KisitYazisi { kisa: string; dar: string; uzun: string; uyariCumlesi: string | null }
 // kisa: satırdaki etiket (tezgâh başı en az 280px); dar: daha dar başta (yalnız saat, uyarı en çok 6 harflik tek sözcük; gün uzun yazıda); uzun: ipucu ve alt satır;
 // uyariCumlesi: yalnız uyarı cümlesi (taşınacak yerler listesi, yerin saati orada yazılı).

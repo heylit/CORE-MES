@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Derleme } from '../motor/kurallar.ts';
-import { kisitYazisi, tezgahKisitlari } from './kisit.ts';
+import { kisitYazisi, tezgahKisitlari, uyarisizlarOnce } from './kisit.ts';
 import type { KokpitEmri, KokpitIsi, KokpitModeli } from './kurallar.ts';
 
 // Saatler planın ekseninde (gün 24 saat); tezgâhlar her gün 8-24 açık. Uydurma veri (ORN-).
@@ -87,5 +87,32 @@ describe('4236 K3 kısıt nedenleri', () => {
     expect(k.has('@ORN-FASON')).toBe(false);
     const sal = { tur: 'uygun' as const, ilkBos: 32, enErken: false, uyari: null };
     expect(yaz(sal)).toEqual({ kisa: 'ilk boş Sal 08:00', dar: '08:00', uzun: 'İlk boş yer Sal 08:00.', uyariCumlesi: null });
+  });
+  it('biten ve fason iş aparat tutmaz; sürüklenen işin kendi eski yeri sayılmaz', () => {
+    const opKaynak = { '31.20': [{ kart: 'APR-07', adet: 1 }], '25.20': [{ kart: 'APR-07', adet: 1 }] };
+    const v = derleme({ ikincilKaynaklar: [APARAT], opKaynak });
+    const diger = (o: Partial<KokpitIsi>) => model([is({ id: '25.20', job: '25', m: 'F1', S: 17, C: 23, ...o })]);
+    expect(tezgahKisitlari(diger({}), v, emir, tasinan, ['F3']).get('F3')?.tur).toBe('uyari');
+    expect(tezgahKisitlari(diger({ bitti: true }), v, emir, tasinan, ['F3']).get('F3')?.tur).toBe('uygun');
+    expect(tezgahKisitlari(diger({ fason: true }), v, emir, tasinan, ['F3']).get('F3')?.tur).toBe('uygun');
+    // Taşınan iş eski yerinde (F2, 16-22) aynı aparatı tutuyor; F3'teki yeni yeri (16-22) kendisiyle çakışmış sayılmaz.
+    const kendi = is({ id: '31.20', job: '31', m: 'F2', S: 16, C: 22 });
+    expect(tezgahKisitlari(model([kendi]), v, emir, kendi, ['F3']).get('F3')).toMatchObject({ tur: 'uygun', ilkBos: 16 });
+  });
+  it('özel takım kendi adıyla yazılır', () => {
+    const opKaynak = { '31.20': [{ kart: 'APR-07', adet: 1 }], '25.20': [{ kart: 'APR-07', adet: 1 }] };
+    const m = model([is({ id: '25.20', job: '25', m: 'F1', S: 17, C: 23 })]);
+    const k = tezgahKisitlari(m, derleme({ ikincilKaynaklar: [{ ...APARAT, tur: 'ozel_takim' }], opKaynak }), emir, tasinan, ['F3']).get('F3')!;
+    expect(k.uyari).toMatchObject({ tur: 'kaynak', takim: true });
+    expect(yaz(k)).toEqual({
+      kisa: 'ilk boş Pzt 16:00 · özel takım başka işte', dar: '16:00 · takım',
+      uzun: 'İlk boş yer Pzt 16:00. Özel takım ORN-APR-07 o saatte başka işte (ORN-F1, 00025); plan yeniden çözülünce iş kayabilir.',
+      uyariCumlesi: 'Özel takım ORN-APR-07 o saatte başka işte (ORN-F1, 00025); plan yeniden çözülünce iş kayabilir.',
+    });
+  });
+  it('taşınacak yerlerde uyarısızlar önce, sıra korunur', () => {
+    const l = [{ tezgah: 'F1' }, { tezgah: 'F2' }, { tezgah: 'F3' }, { tezgah: 'F4' }];
+    expect(uyarisizlarOnce(l, new Map([['F1', 'x'], ['F3', 'y']])).map((b) => b.tezgah)).toEqual(['F2', 'F4', 'F1', 'F3']);
+    expect(uyarisizlarOnce(l, new Map()).map((b) => b.tezgah)).toEqual(['F1', 'F2', 'F3', 'F4']);
   });
 });
