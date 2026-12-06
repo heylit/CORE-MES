@@ -156,7 +156,9 @@ describe('4217-2: grup kartı ve Ayır', () => {
     ciz(['satin-alma.yaz']);
     satiriAc();
     const kart = await screen.findByRole('region', { name: 'Sipariş grubu ORN-GR-1' });
-    expect(within(kart).getByRole('status').textContent).toContain('Logo: ORN cari yok Gönderim kendiliğinden yeniden denenir');
+    const durum = within(kart).getByRole('status');
+    expect(durum.textContent).toContain('Logo: ORN cari yokGönderim kendiliğinden yeniden denenir');
+    expect(durum.querySelector('br'), 'sabit not ayrı satırda').not.toBeNull();
     expect((within(kart).getByRole('button', { name: 'Ayır' }) as HTMLButtonElement).disabled).toBe(false);
     expect(within(kart).queryByText(/^Logo kayıt/)).toBeNull();
   });
