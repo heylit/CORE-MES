@@ -15,16 +15,33 @@ const PLANLAMA_GRUBU = ONERILEN_IKINCI_MENU.gruplar[0].maddeler;
 const AYARLAR_MADDESI = ONERILEN_IKINCI_MENU.gruplar[1].maddeler.find((m) => m.anahtar === 'ayarlar');
 if (AYARLAR_MADDESI === undefined) throw new Error('Planlama ikinci menüsünde Planlama ayarları maddesi yok (paylasilan/sayfalar/plan.ts).');
 type MenuGorunumu = (typeof PLANLAMA_GRUBU)[number]['anahtar'] | 'ayarlar';
-// Kapasite sayfasının bölümleri (3038): menüde tek "Kapasite" maddesi, bölüm adresin sorgusundadır (`kapasite?bolum=mesaiplan`). Bölüm
-// anahtarları eski sayfaların anahtarıdır: eski adresler (`/plan/mesaiplan`) ve `git('mesaiplan')` aynı bölümü açar.
-export const KAPASITE_BOLUMLERI = [['ufuk', 'Yük haritası', 'gauge'], ['mesaiplan', 'Ek mesai', 'clock'], ['fasonplan', 'Fason', 'truck'], ['yillik', 'Yıllık plan', 'chart']] as const;
-export type KapasiteBolumu = (typeof KAPASITE_BOLUMLERI)[number][0];
-export type PlanlamaGorunumu = MenuGorunumu | KapasiteBolumu;
-export const kapasiteBolumuMu = (x: string | undefined | null): x is KapasiteBolumu => KAPASITE_BOLUMLERI.some(([k]) => k === x);
-export function kapasiteBolumuOku(q: URLSearchParams): KapasiteBolumu {
+// Bölümlü sayfalar (3038 Kapasite, 4246): menüde tek madde, bölümler sayfanın sekmeleridir ve adresin sorgusundadır (`kapasite?bolum=mesaiplan`).
+// Bölüm anahtarları eski sayfaların anahtarıdır: eski adresler (`/plan/mesaiplan`) ve `git('mesaiplan')` aynı bölümü açar. İlk bölüm sayfanın
+// açılışıdır, adresi sorgusuzdur. Bölüm anahtarı menü anahtarıyla aynı olamaz: eski adres bölüme yönlenir, menü maddesi de bölümü bulur.
+export interface BolumTanimi { readonly anahtar: string; readonly baslik: string; readonly simge: SimgeAdi }
+export const BOLUMLU_SAYFALAR = {
+  kapasite: [
+    { anahtar: 'ufuk', baslik: 'Yük haritası', simge: 'gauge' },
+    { anahtar: 'mesaiplan', baslik: 'Ek mesai', simge: 'clock' },
+    { anahtar: 'fasonplan', baslik: 'Fason', simge: 'truck' },
+    { anahtar: 'yillik', baslik: 'Yıllık plan', simge: 'chart' },
+  ],
+} as const satisfies Partial<Record<MenuGorunumu, readonly [BolumTanimi, ...BolumTanimi[]]>>;
+export type BolumluSayfa = keyof typeof BOLUMLU_SAYFALAR;
+export type SayfaninBolumu<S extends BolumluSayfa> = (typeof BOLUMLU_SAYFALAR)[S][number]['anahtar'];
+export type SayfaBolumu = SayfaninBolumu<BolumluSayfa>;
+const BOLUM_SAYFASI: ReadonlyMap<string, BolumluSayfa> = new Map(
+  (Object.keys(BOLUMLU_SAYFALAR) as BolumluSayfa[]).flatMap((s) => BOLUMLU_SAYFALAR[s].map((b): [string, BolumluSayfa] => [b.anahtar, s])),
+);
+export const bolumMu = (x: string | undefined | null): x is SayfaBolumu => x != null && BOLUM_SAYFASI.has(x);
+export const bolumluSayfaMi = (g: string): g is BolumluSayfa => Object.hasOwn(BOLUMLU_SAYFALAR, g);
+// Sorgudaki bölüm; yoksa ya da o sayfanın değilse sayfanın ilk bölümü.
+export function bolumOku<S extends BolumluSayfa>(sayfa: S, q: URLSearchParams): SayfaninBolumu<S> {
+  const liste: readonly BolumTanimi[] = BOLUMLU_SAYFALAR[sayfa];
   const b = q.get('bolum');
-  return kapasiteBolumuMu(b) ? b : 'ufuk';
+  return (liste.find((x) => x.anahtar === b) ?? BOLUMLU_SAYFALAR[sayfa][0]).anahtar as SayfaninBolumu<S>;
 }
+export type PlanlamaGorunumu = MenuGorunumu | SayfaBolumu;
 // Kök adres Kokpit'tir (ikinci menünün ilk maddesi, adresi `/plan`; 3282). Motor `/plan/plan`'dadır.
 export const ACILIS: PlanlamaGorunumu = 'kokpit';
 
@@ -127,15 +144,23 @@ export const GORUNUM_KAYITLARI: readonly GorunumKaydi[] = [
 ];
 
 export function gorunumOku(parca: string | undefined): PlanlamaGorunumu | null {
-  if (kapasiteBolumuMu(parca)) return parca;
+  if (bolumMu(parca)) return parca;
   return GORUNUM_KAYITLARI.find((k) => k.anahtar === parca)?.anahtar ?? null;
 }
-// Kapasite bölümü menüde Kapasite maddesidir (sayfa adı, iz satırı, yetki).
-export const menuGorunumu = (g: PlanlamaGorunumu): MenuGorunumu => (kapasiteBolumuMu(g) ? 'kapasite' : g);
+// Bölüm menüde sayfasının maddesidir (sayfa adı, iz satırı, yetki).
+export function menuGorunumu(g: PlanlamaGorunumu): MenuGorunumu {
+  if (!bolumMu(g)) return g;
+  const s = BOLUM_SAYFASI.get(g);
+  if (s === undefined) throw new Error(`Bölümün sayfası yok: ${g}`);
+  return s;
+}
 
 // Açılış görünümü menüdeki gibi kök adrestedir; `/plan/plan` eski bağlantılar için yine açılır.
 export function gorunumAdresi(g: PlanlamaGorunumu): string {
-  if (kapasiteBolumuMu(g)) return g === 'ufuk' ? `${KOK}/kapasite` : `${KOK}/kapasite?bolum=${g}`;
+  if (bolumMu(g)) {
+    const s = menuGorunumu(g);
+    return bolumluSayfaMi(s) && BOLUMLU_SAYFALAR[s][0].anahtar !== g ? `${KOK}/${s}?${new URLSearchParams({ bolum: g }).toString()}` : `${KOK}/${s}`;
+  }
   return g === ACILIS ? KOK : `${KOK}/${g}`;
 }
 
