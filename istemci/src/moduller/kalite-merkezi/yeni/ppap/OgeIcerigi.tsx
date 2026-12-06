@@ -15,7 +15,8 @@ import { ppapEkYolu, usePpapEki, usePpapOgeIcerigi, usePpapSecimi } from './veri
 // 8 MSA, 9 boyutsal sonuçlar (pakete girecek numuneler seçilir), 11 ilk proses çalışmaları (Cpk), 14 numuneler. D2a: 5 proses akışı,
 // 6 PFMEA, 16 ölçü aletleri ve bağlama (Proses'ten bağlı çözücülerle okunur; bağlı değilse söylenir).
 // D2c: elle öğelerin (3, 4, 12, 13, 15, 17) kanıt dosyaları eklenir, indirilir, kaldırılır.
-export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17]);
+// D2b-2a: 10 malzeme partileri (öğe 9'da seçilen numunelerin emirlerine sarf; Stok'tan salt okuma).
+export const ICERIKLI_OGELER: ReadonlySet<number> = new Set([1, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
 // Sözleşmedeki PPAP_EK_OGELERI ile aynı (istemci sözleşmeden değer ithal etmez).
 export const EK_OGELERI: ReadonlySet<number> = new Set([3, 4, 12, 13, 15, 17]);
 
@@ -145,6 +146,30 @@ function AparatIcerigi({ i }: { i: IcerikOf<'aparat'> }) {
       {i.aletsiz.length > 0 && <p className="km-ppap-not">Aleti yazılmamış: {String(i.aletsiz.length)} balon (no {i.aletsiz.join(', ')})</p>}
       <h4 className="km-ppap-alt-baslik">Bağlama aparatı</h4>
       <p className="km-ppap-not">{i.baglama === null ? 'Proses bağlama bilgisi yok.' : baglamaMetni(i.baglama)}</p>
+    </>
+  );
+}
+
+type MalzemeSatiri = Extract<PpapIcerik, { tur: 'malzeme' }>['satirlar'][number];
+const MALZEME_SUTUNLARI: Sutun<MalzemeSatiri>[] = [
+  { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, mono: true, hucre: (m) => m.emirNo ?? YOK },
+  { anahtar: 'malzeme', baslik: 'Malzeme', kartTamSatir: true, hucre: (m) => [m.malzemeKodu, m.malzemeAdi].filter((x) => x !== null).join(' · ') || YOK },
+  { anahtar: 'lot', baslik: 'Lot', kirilmaz: true, mono: true, kartta: true, hucre: (m) => m.lotNo ?? YOK },
+  { anahtar: 'tedarikci', baslik: 'Tedarikçi parti', kartta: true, hucre: (m) => m.tedarikciPartiNo ?? YOK },
+  { anahtar: 'dokum', baslik: 'Döküm no', kirilmaz: true, kartta: true, hucre: (m) => m.dokumNo ?? YOK },
+  { anahtar: 'sertifika', baslik: 'Sertifika no', kirilmaz: true, kartta: true, hucre: (m) => m.sertifikaNo ?? YOK },
+  { anahtar: 'miktar', baslik: 'Sarf', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (m) => m.miktar },
+];
+
+// Öğe 10 (4206 D2b-2a): kaynak öğe 9'da pakete giren numunelerin emirleridir; ayrı seçim yok.
+function MalzemeIcerigi({ i }: { i: IcerikOf<'malzeme'> }) {
+  if (i.numuneSayisi === 0) return <p className="km-ppap-not">Pakete girecek numune yok; önce öğe 9'da numune seçin.</p>;
+  return (
+    <>
+      <p className="km-ppap-not">Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. {String(i.numuneSayisi)} numune, {String(i.emirSayisi)} emir.</p>
+      <Tablo<MalzemeSatiri> etiket="Malzeme partileri" sutunlar={MALZEME_SUTUNLARI} satirlar={i.satirlar} satirAnahtari={(m) => `${m.emirNo ?? ''}|${m.lotNo ?? ''}|${m.malzemeKodu ?? ''}`}
+        bosMesaj="Numunelerin emirlerine malzeme sarfı yok." />
+      {i.partisizSarf > 0 && <p className="km-ppap-not">Partisi olmayan sarf: {String(i.partisizSarf)} satır (listede yok).</p>}
     </>
   );
 }
@@ -352,6 +377,7 @@ export function OgeIcerigi({ dosyaId, oge, surum, yazilir }: { dosyaId: number; 
       {i.tur === 'akis' && <AkisIcerigi i={i} />}
       {i.tur === 'pfmea' && <PfmeaIcerigi i={i} />}
       {i.tur === 'aparat' && <AparatIcerigi i={i} />}
+      {i.tur === 'malzeme' && <MalzemeIcerigi i={i} />}
       {i.tur === 'ek' && <EkIcerigi i={i} dosyaId={dosyaId} oge={oge} surum={surum} yazilir={yazilir && !i.kapali} />}
       {i.tur === 'numune' && (
         <Tablo<Numune> etiket="Numuneler" sutunlar={NUMUNE_SUTUNLARI} satirlar={i.numuneler} satirAnahtari={(n) => n.id}
