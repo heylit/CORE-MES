@@ -1,0 +1,146 @@
+import type { Db } from '#cekirdek/db.ts';
+import { zamanMetni } from '#cekirdek/zaman.ts';
+
+// 4248 G2: üretim akışı listesinin stok kaynakları. Emre bağlı malzeme isteği (açılış ve kapanış), teslim (gönderim ve sonradan
+// kapanış) ve stok hareketi; teslimin kendi transferi teslim satırıyla zaten görünür, hareket olarak ikinci kez gelmez.
+export type StokAkisTuru =
+  | 'istek_acildi' | 'istek_kapandi'
+  | 'teslim_gonderildi' | 'teslim_kapandi'
+  | 'hareket';
+
+export interface StokAkisKonumu { id: number; kod: string; ad: string | null; tur: string; istasyonId: number | null }
+
+export interface StokAkisKaynakSatiri {
+  id: string;
+  tur: StokAkisTuru;
+  zaman: string;
+  emirId: number;
+  isEmriId: number | null;
+  malzemeId: number;
+  miktar: string;
+  // Teslimde alınan, istekte karşılanan; bilinmeden boş.
+  karsilanan: string | null;
+  kaynak: StokAkisKonumu | null;
+  hedef: StokAkisKonumu | null;
+  // İstek: hedef istasyon ve (istasyondan istenmişse) kaynak istasyon.
+  istasyonId: number | null;
+  kaynakIstasyonId: number | null;
+  kisiId: number | null;
+  // İstek ve teslimde durum (acik, hazirlaniyor, teslim, iptal, stok_yok, yolda, red); harekette hareketin türü.
+  durum: string;
+  cikisNedeni: string | null;
+  girisKaynagi: string | null;
+  // Statü çevirme (aynı konum, statü değişir) ayrı adla gösterilir.
+  statuDegisti: boolean;
+  geriAlindi: boolean;
+  geriAlinanId: number | null;
+  neden: string | null;
+}
+
+const KONUM = (k: string): string =>
+  `CASE WHEN ${k}.id IS NULL THEN NULL ELSE json_build_object('id', ${k}.id, 'kod', ${k}.kod, 'ad', ${k}.ad, 'tur', ${k}.tur, 'istasyonId', ${k}.istasyon_id) END`;
+
+// Her kol kendi zamanında en yeni `sinir` satırı verir (uretimAkisiKayitlari ile aynı kalıp); birleşim en yeni `sinir` satıra kesilir.
+export function uretimAkisiStokKayitlari(db: Db, bas: string, sinir: number): Promise<StokAkisKaynakSatiri[]> {
+  return db.sorgu<StokAkisKaynakSatiri>(
+    `SELECT b.id, b.tur, ${zamanMetni('b.an')} AS zaman, b.emir_id AS "emirId", b.is_emri_id AS "isEmriId", b.malzeme_id AS "malzemeId",
+            b.miktar::text AS miktar, b.karsilanan::text AS karsilanan, ${KONUM('kk')} AS kaynak, ${KONUM('hk')} AS hedef,
+            b.istasyon_id AS "istasyonId", b.kaynak_istasyon_id AS "kaynakIstasyonId", b.kisi_id AS "kisiId", b.durum,
+            b.cikis_nedeni AS "cikisNedeni", b.giris_kaynagi AS "girisKaynagi", b.statu_degisti AS "statuDegisti",
+            b.geri_alindi AS "geriAlindi", b.geri_alinan_id AS "geriAlinanId", b.neden
+       FROM (
+         (SELECT 'si' || i.id AS id, 'istek_acildi' AS tur, i.acilis AS an, i.uretim_emri_id AS emir_id, NULL::int AS is_emri_id, i.malzeme_id,
+                 i.miktar, NULL::numeric AS karsilanan, NULL::int AS kaynak_konum_id, NULL::int AS hedef_konum_id, i.istasyon_id, i.kaynak_istasyon_id,
+                 i.kisi_id, 'acik' AS durum, NULL::text AS cikis_nedeni, NULL::text AS giris_kaynagi, false AS statu_degisti, false AS geri_alindi,
+                 NULL::int AS geri_alinan_id, i.aciklama AS neden
+            FROM stok_malzeme_istegi i WHERE i.uretim_emri_id IS NOT NULL AND i.acilis >= $1::timestamptz ORDER BY i.acilis DESC, i.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'sk' || i.id, 'istek_kapandi', i.guncelleme, i.uretim_emri_id, NULL, i.malzeme_id, i.miktar, i.karsilanan, NULL, NULL, i.istasyon_id,
+                 i.kaynak_istasyon_id, i.kapatan_kisi_id, i.durum, NULL, NULL, false, false, NULL, i.red_nedeni
+            FROM stok_malzeme_istegi i WHERE i.uretim_emri_id IS NOT NULL AND i.durum IN ('teslim', 'iptal') AND i.guncelleme >= $1::timestamptz
+           ORDER BY i.guncelleme DESC, i.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'tg' || t.id, 'teslim_gonderildi', t.gonderim, t.uretim_emri_id, t.is_emri_id, t.malzeme_id, t.miktar,
+                 CASE WHEN t.kapanis = t.gonderim THEN t.alinan END, t.kaynak_konum_id, t.hedef_konum_id, NULL, NULL, t.gonderen_kisi_id,
+                 CASE WHEN t.kapanis = t.gonderim THEN t.durum ELSE 'yolda' END, NULL, NULL, false, false, NULL, t.aciklama
+            FROM stok_teslim t WHERE t.uretim_emri_id IS NOT NULL AND t.gonderim >= $1::timestamptz ORDER BY t.gonderim DESC, t.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'tk' || t.id, 'teslim_kapandi', t.kapanis, t.uretim_emri_id, t.is_emri_id, t.malzeme_id, t.miktar, t.alinan, t.kaynak_konum_id,
+                 t.hedef_konum_id, NULL, NULL, t.kapatan_kisi_id, t.durum, NULL, NULL, false, false, NULL, COALESCE(t.red_nedeni, t.itiraz_nedeni)
+            FROM stok_teslim t WHERE t.uretim_emri_id IS NOT NULL AND t.kapanis IS NOT NULL AND t.kapanis > t.gonderim AND t.kapanis >= $1::timestamptz
+           ORDER BY t.kapanis DESC, t.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'sh' || h.id, 'hareket', h.zaman, h.uretim_emri_id, h.is_emri_id, h.malzeme_id, h.miktar, NULL, h.kaynak_konum_id, h.hedef_konum_id,
+                 NULL, NULL, h.kisi_id, h.tur, h.cikis_nedeni, h.giris_kaynagi,
+                 h.kaynak_konum_id IS NOT DISTINCT FROM h.hedef_konum_id AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id,
+                 EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id), h.geri_alinan_id::int, h.aciklama
+            FROM stok_hareketi h
+           WHERE h.uretim_emri_id IS NOT NULL AND h.zaman >= $1::timestamptz
+             AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.hareket_id = h.id)
+           ORDER BY h.zaman DESC, h.id DESC LIMIT $2)
+       ) b
+       LEFT JOIN stok_konum kk ON kk.id = b.kaynak_konum_id
+       LEFT JOIN stok_konum hk ON hk.id = b.hedef_konum_id
+      ORDER BY b.an DESC, b.id DESC
+      LIMIT $2`,
+    [bas, sinir],
+  );
+}
+
+// ---- 4248 G5: adım düzeyinde Giren/Nereden/Nereye ---------------------------------------------------------------------------
+// Adımın üretime sarfı (geri alınmamış): malzeme başına net miktar ve son düşüldüğü konum.
+export function adimSarflari(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; malzemeId: number; miktar: string; sonKonumId: number }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT h.is_emri_id AS "isEmriId", h.malzeme_id AS "malzemeId", sum(h.miktar)::text AS miktar,
+            (array_agg(h.kaynak_konum_id ORDER BY h.zaman DESC, h.id DESC))[1] AS "sonKonumId"
+       FROM stok_hareketi h
+      WHERE h.is_emri_id = ANY($1::int[]) AND h.tur = 'cikis' AND h.cikis_nedeni = 'uretime_sarf'
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+      GROUP BY h.is_emri_id, h.malzeme_id`,
+    [[...new Set(isEmriIdleri)]],
+  );
+}
+// Adımın çıktısı için akıştan gönderilen son teslim (kapanmış ya da yolda); hareketi geri alınmışsa geriAlindi.
+export function adimAkisTeslimleri(db: Db, isEmriIdleri: readonly number[]): Promise<{
+  isEmriId: number; teslimId: number; durum: string; hedefKonumId: number; hareketId: number | null; geriAlindi: boolean;
+}[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT DISTINCT ON (z.kaynak_is_emri_id) z.kaynak_is_emri_id AS "isEmriId", t.id AS "teslimId", t.durum, t.hedef_konum_id AS "hedefKonumId",
+            t.hareket_id::int AS "hareketId", EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = t.hareket_id) AS "geriAlindi"
+       FROM stok_uretim_akisi_teslimi z JOIN stok_teslim t ON t.id = z.teslim_id
+      WHERE z.kaynak_is_emri_id = ANY($1::int[]) AND t.durum IN ('yolda', 'teslim')
+      ORDER BY z.kaynak_is_emri_id, t.gonderim DESC, t.id DESC`,
+    [[...new Set(isEmriIdleri)]],
+  );
+}
+// Emrin istasyona açtığı son malzeme isteği (iptal edilmemiş), emir + istasyon + malzeme başına.
+export function emirIstasyonIstekleri(db: Db, emirIdleri: readonly number[]): Promise<{
+  id: number; uretimEmriId: number; istasyonId: number; malzemeId: number; durum: string; kaynakIstasyonId: number | null;
+}[]> {
+  if (emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT DISTINCT ON (i.uretim_emri_id, i.istasyon_id, i.malzeme_id) i.id, i.uretim_emri_id AS "uretimEmriId", i.istasyon_id AS "istasyonId",
+            i.malzeme_id AS "malzemeId", i.durum, i.kaynak_istasyon_id AS "kaynakIstasyonId"
+       FROM stok_malzeme_istegi i
+      WHERE i.uretim_emri_id = ANY($1::int[]) AND i.durum <> 'iptal'
+      ORDER BY i.uretim_emri_id, i.istasyon_id, i.malzeme_id, i.acilis DESC, i.id DESC`,
+    [[...new Set(emirIdleri)]],
+  );
+}
+// Konumların adı ve türü (aktif ya da pasif).
+export function akisKonumlari(db: Db, idler: readonly number[]): Promise<StokAkisKonumu[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT k.id, k.kod, k.ad, k.tur, k.istasyon_id AS "istasyonId" FROM stok_konum k WHERE k.id = ANY($1::int[])`,
+    [[...new Set(idler)]],
+  );
+}
+// Akıştan teslim gidebilecek iç yerler: aktif istasyon ve ara alan konumları (istasyon önce, kod sırasıyla).
+export function akisHedefKonumlari(db: Db): Promise<StokAkisKonumu[]> {
+  return db.sorgu(
+    `SELECT k.id, k.kod, k.ad, k.tur, k.istasyon_id AS "istasyonId" FROM stok_konum k
+      WHERE k.aktif AND k.tur IN ('istasyon', 'ara_alan') ORDER BY (k.tur = 'istasyon') DESC, k.kod, k.id`,
+  );
+}
