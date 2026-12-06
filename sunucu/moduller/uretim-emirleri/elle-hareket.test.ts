@@ -16,7 +16,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleIlkParcaCozucusu, emirBaslat, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
-import { ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON, ELLE_HURDA_NEDENI, ELLE_ZAMAN_ILERI } from './elle-hareket-kurallar.ts';
+import { ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON, ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI } from './elle-hareket-kurallar.ts';
 import { KAYIT_ANI_ESKI } from './kurallar.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -188,7 +188,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal(await defterSayisi(id), 3);
   });
 
-  test('ret: terminalde açık adım, bitmiş adım, fason, ileri saat, nedensiz hurda, önceki olaydan eski başlangıç; hiçbiri emri değiştirmez', async () => {
+  test('ret: terminalde açık adım, bitmiş adım, fason, ileri saat, nedensiz hurda, önceki olaydan eski başlangıç, pasif operatör; hiçbiri emri değiştirmez', async () => {
     const acik = await emirAc();
     const acikAdim = (await ayrinti(acik.id)).isEmirleri[0]!.id;
     await tx((db) => emirBaslat(db, kim('operator'), acik.id, undefined, undefined, acikAdim));
@@ -213,6 +213,9 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.deepEqual([r5.durum, r5.govde.mesaj, r5.govde.alan], [400, ELLE_HURDA_NEDENI, 'hurdaNedeniId']);
     const r6 = await gir(id, govde(a2!.id, { baslangic: once(20), bitis: once(19) }));
     assert.deepEqual([r6.durum, r6.govde.mesaj], [400, KAYIT_ANI_ESKI], 'başlangıç emrin son olayından önce olamaz');
+    const pasif = await o().sahip.tek<{ id: number }>("INSERT INTO kisi (ad, aktif) VALUES ('Deneme Pasif', false) RETURNING id");
+    const r7 = await gir(id, govde(a2!.id, { baslangic: once(6), bitis: once(5), operatorId: pasif!.id }));
+    assert.deepEqual([r7.durum, r7.govde.mesaj, r7.govde.alan], [400, ELLE_OPERATOR, 'operatorId'], 'pasif kişi üretmiş gibi girilmez');
     const sonra = await ayrinti(id);
     assert.equal(sonra.surum, once1.surum);
     assert.deepEqual(sonra.isEmirleri.map((a) => a.durum), once1.isEmirleri.map((a) => a.durum));

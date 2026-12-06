@@ -4,8 +4,8 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { ElleHareketGirdisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyondakiMakineler } from '../istasyonlar/disari.ts';
-import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
-import { elleAdetIhlali, elleAdimIhlali, elleZamanIhlali } from './elle-hareket-kurallar.ts';
+import { kisiSecenekleri } from '../kisiler/disari.ts';
+import { ELLE_OPERATOR, elleAdetIhlali, elleAdimIhlali, elleZamanIhlali } from './elle-hareket-kurallar.ts';
 import { EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK } from './kurallar.ts';
 import { adimliListe } from './is-emri-servis.ts';
 import * as servis from './servis.ts';
@@ -37,7 +37,8 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
     const n = hurdaNedeniIhlali(await hurdaNedeniGetir(db, g.hurdaNedeniId));
     if (n !== null) throw dogrulama(n, 'hurdaNedeniId');
   }
-  if (!(await kisiAdlari(db, [g.operatorId])).has(g.operatorId)) throw dogrulama('Operatör bulunamadı.', 'operatorId');
+  // Seçenek listesindeki gibi yalnız etkin kişi üretir (pasif kişi API'den de giremez; Risk bakışı).
+  if (!(await kisiSecenekleri(db)).some((k) => k.id === g.operatorId)) throw dogrulama(ELLE_OPERATOR, 'operatorId');
 
   const makineler = g.makineId === null ? undefined : [g.makineId];
   const ilkParca = ilkParcaCozucusu === null ? undefined : await ilkParcaCozucusu(db, adim.id, adim.istasyonId);
@@ -63,7 +64,7 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
   return { hareketId, uyari: dolu.length === 0 ? null : dolu.join(' ') };
 }
 
-// Açık (planlı ya da başlamış) emirler kişinin kapsamındaki açık liste kuralıyla; girilebilir adımı olmayan emir listede yoktur.
+// Açık (planlı ya da başlamış) emirler açık liste kuralıyla (kişiye göre süzülmez; kapsam girişte denetlenir); girilebilir adımı olmayan emir listede yoktur.
 export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenekleri> {
   const acik = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
   const adimlar = await s.isEmirleriGetir(db, acik.map((e) => e.id));

@@ -155,6 +155,20 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
   await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: ORN-TAŞ-1' })).toBeVisible();
   // Giriş kipi: telefonda yalnız taslak kartı; geniş ekranda kayıtlar taslağın altında kalır.
   await expect(tablo.getByText('ORN bu emir SmartES üretimidir')).toHaveCount(telefon ? 0 : 1);
+  // Kaydetmeden önce uyarı: giriş adımı bitirir, sonradan değiştirilemez.
+  await expect(page.getByRole('note').filter({ hasText: 'Kaydedilen giriş adımı bitirir' })).toBeVisible();
+  const kaydet = await page.getByRole('button', { name: 'Kaydet (1)' }).boundingBox();
+  if (telefon) {
+    // Telefonda Kaydet ile tablo seçenekleri aynı satırda; seçenekler tek başına alt satıra düşmez.
+    const secenek = await page.getByLabel('Tablo seçenekleri', { exact: true }).locator('xpath=self::summary').boundingBox();
+    expect(Math.abs(kaydet!.y + kaydet!.height / 2 - (secenek!.y + secenek!.height / 2))).toBeLessThan(4);
+  } else {
+    // Geniş ekranda giriş sütunları Sonuç'tan hemen sonra; aşama çipleri taslak denetimlerinin üstünde tam satır.
+    const basliklar = (await tablo.getByRole('columnheader').allInnerTexts()).map((b) => b.trim());
+    expect(basliklar.slice(0, 4)).toEqual(['Zaman', 'Sonuç', 'Emir', 'Adım']);
+    const cipler = await page.getByRole('group', { name: 'Aşamaya göre süz' }).boundingBox();
+    expect(kaydet!.y).toBeGreaterThanOrEqual(cipler!.y + cipler!.height);
+  }
   await sayfaTasmaz(page);
   await page.screenshot({ path: test.info().outputPath('uretim-akisi-ekle.png'), fullPage: true });
 
