@@ -15,7 +15,6 @@
 
 .tc-guvenlik-suzgec { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); }
 .tc-guvenlik-cipler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
-.tc-guvenlik-cip[aria-pressed='true'] { border-color: var(--ink); }
 .tc-guvenlik-kaynak { overflow-wrap: anywhere; }
 
 /* Alarm ayrıntısı: dar ekranda tek sütun, genişte etiket ve değer yan yana. */

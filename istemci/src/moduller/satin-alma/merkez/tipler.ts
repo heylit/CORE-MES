@@ -1,4 +1,4 @@
-import type { SiparisDegisikligi, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { SiparisDegisikligi, SiparisGrubuOzeti, SiparisOnerisi, AlternatifSonucu, SiparisLogo, TeklifAlternatifi, VadeBaslangici } from '#paylasilan/sozlesme/satin-alma.ts';
 import type { SiparisOdemeYontemi } from '#paylasilan/sozlesme/finans.ts';
 /**
  * Sunucu ve arayüzün ortak veri tipleri.
@@ -213,6 +213,9 @@ export interface AwardOrder {
   excess?: ExcessLine[];
   /** Siparişin Logo durumu (#205 karar 1); sunucu yazar, Logo'ya sıraya girmemiş siparişte yok. */
   logo?: SiparisLogo | null;
+  /** 4217-2: sipariş kaydının sayı kimliği ve bağlı olduğu grup; sunucu yazar. */
+  siparisId?: number;
+  grup?: SiparisGrubuOzeti | null;
   /** 3574-1: firma başlığı; tedarikçiye not sipariş metnine girer, iç not girmez. */
   teslimYeri?: string;
   tedarikciNotu?: string;
@@ -241,6 +244,8 @@ export interface Award {
   gkkBekleyen?: number;
   excess?: ExcessLine[];
   logo?: SiparisLogo | null;
+  siparisId?: number;
+  grup?: SiparisGrubuOzeti | null;
   /** 3574-1: tek siparişin firma başlığı (bölünmüş kararda orders içinde). */
   teslimYeri?: string;
   tedarikciNotu?: string;

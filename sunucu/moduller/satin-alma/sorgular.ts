@@ -101,6 +101,7 @@ export interface AltKayitlar {
   bolunmeler: { talepId: string; kalemId: string; teklifId: string }[];
   sabitKurlar: { talepId: string; paraBirimi: string; kur: string; aylikFaizYuzdesi: string | null }[];
   siparisler: {
+    id: number; grupId: string | null; grupNo: string | null;
     talepId: string; teklifId: string; no: string | null; siparisNo: string; siparisTarihi: string | null; beklenenTeslim: string | null; vadeBaslangici: 'teslim' | 'siparis';
     logoDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoKayitNo: string | null; logoHata: string | null;
     logoIptalDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoIptalHata: string | null;
@@ -151,7 +152,8 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
       WHERE b.talep_id = ANY($1::uuid[]) ORDER BY b.talep_id, k.sira`),
     sabitKurlar: await q(`SELECT talep_id AS "talepId", para_birimi AS "paraBirimi", kur, aylik_faiz_yuzdesi AS "aylikFaizYuzdesi"
       FROM satin_alma_sabit_kur WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, para_birimi`),
-    siparisler: await q(`SELECT talep_id AS "talepId", teklif_id AS "teklifId", no, siparis_no AS "siparisNo", siparis_tarihi AS "siparisTarihi",
+    siparisler: await q(`SELECT id, grup_id AS "grupId", (SELECT g.no FROM satin_alma_siparis_grubu g WHERE g.id = grup_id) AS "grupNo",
+      talep_id AS "talepId", teklif_id AS "teklifId", no, siparis_no AS "siparisNo", siparis_tarihi AS "siparisTarihi",
       beklenen_teslim AS "beklenenTeslim", vade_baslangici AS "vadeBaslangici", logo_gonderim_durumu AS "logoDurumu", logo_kayit_no AS "logoKayitNo", logo_hata AS "logoHata",
       logo_iptal_durumu AS "logoIptalDurumu", logo_iptal_hata AS "logoIptalHata",
       logo_guncelleme_durumu AS "logoGuncellemeDurumu", logo_guncelleme_hata AS "logoGuncellemeHata",
@@ -564,7 +566,8 @@ export interface LogoSiparisSatiri {
 // Bekletme Logo'ya düzenleme gövdesiyle gider (Logo'da sipariş durumu yalnız düzenlemeyle yazılır): sırada düzenleme varken ya da
 // Logo'da numarası olmayan satır varken gitmez, yoksa yeni satır iki kez eklenirdi. Kapatılan ve iptal edilen sipariş bekletilmez.
 const KUYRUK_KOSULU = {
-  gonderim: "p.logo_gonderim_durumu IN ('bekliyor', 'hata')",
+  // Gruptaki sipariş tek başına Logo'ya gitmez (CHECK satin_alma_siparis_grupta_logo); grubun tek fiş olarak gönderimi ayrı dilimdir.
+  gonderim: "p.logo_gonderim_durumu IN ('bekliyor', 'hata') AND p.grup_id IS NULL",
   guncelleme: "p.logo_guncelleme_durumu IN ('bekliyor', 'hata') AND p.logo_iptal_durumu IS NULL",
   bekletme: `p.logo_bekletme_durumu IN ('bekliyor', 'hata') AND p.logo_iptal_durumu IS NULL AND p.logo_kapatma_durumu IS NULL AND p.logo_kayit_no IS NOT NULL
     AND p.logo_guncelleme_durumu IS DISTINCT FROM 'bekliyor' AND p.logo_guncelleme_durumu IS DISTINCT FROM 'hata'
@@ -2581,4 +2584,80 @@ export async function talepLogoyaGirdiMi(db: Db, id: string): Promise<boolean> {
   return (await db.tek<{ var: boolean }>(
     `SELECT ((logo_gonderim_durumu IS NOT NULL AND logo_gonderim_durumu <> 'gonderilmeyecek') OR logo_kayit_no IS NOT NULL) AS var
        FROM satin_alma_talep WHERE id = $1`, [id]))?.var ?? false;
+}
+
+// ---- 4217-2 D2: sipariş grubu (üst belge). Üye siparişin satırları, teslimi ve finans bağı bu tablolardan etkilenmez.
+export async function siparisGrubuNoVarMi(db: Db, no: string): Promise<boolean> {
+  return (await db.tek('SELECT 1 FROM satin_alma_siparis_grubu WHERE no = $1', [no])) !== null;
+}
+export interface GrupAdayiSatiri {
+  id: number; talepId: string; teklifId: string; no: string | null; siparisNo: string; grupId: string | null;
+  firmaId: number | null; paraBirimi: string; projeId: number | null; talepDurumu: string;
+  logoKayitNo: string | null; logoDurumu: string | null; logoDenendi: boolean; kapatildi: boolean; teslimVar: boolean;
+}
+// Adaylar satır kilidiyle okunur: aynı siparişi iki kişi aynı anda gruplayamaz; koşullar kilitten sonraki hâle bakar.
+export function siparisleriGrupAdayiOlarakKilitle(db: Db, idler: readonly number[]): Promise<GrupAdayiSatiri[]> {
+  return db.sorgu<GrupAdayiSatiri>(
+    `SELECT p.id, p.talep_id AS "talepId", p.teklif_id AS "teklifId", p.no, p.siparis_no AS "siparisNo", p.grup_id AS "grupId",
+        q.firma_id AS "firmaId", q.para_birimi AS "paraBirimi", t.proje_id AS "projeId", t.durum AS "talepDurumu",
+        p.logo_kayit_no AS "logoKayitNo", p.logo_gonderim_durumu AS "logoDurumu", (p.logo_kapatma_durumu IS NOT NULL) AS kapatildi,
+        (p.logo_gonderim_durumu = 'hata' OR p.logo_hata IS NOT NULL OR p.logo_gonderim_zamani IS NOT NULL) AS "logoDenendi",
+        EXISTS (SELECT 1 FROM satin_alma_teslim x JOIN satin_alma_siparis_satiri r ON r.id = x.siparis_satiri_id
+          WHERE r.talep_id = p.talep_id AND r.teklif_id = p.teklif_id) AS "teslimVar"
+       FROM satin_alma_siparis p
+       JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
+       JOIN satin_alma_talep t ON t.id = p.talep_id
+      WHERE p.id = ANY($1::int[]) ORDER BY p.id
+        FOR UPDATE OF p`,
+    [idler],
+  );
+}
+export async function siparisGrubuEkle(db: Db, g: { id: string; no: string; firmaId: number; paraBirimi: string; projeId: number | null; kisiId: number }): Promise<void> {
+  await db.sorgu('INSERT INTO satin_alma_siparis_grubu (id, no, firma_id, para_birimi, proje_id, olusturan_kisi_id) VALUES ($1, $2, $3, $4, $5, $6)',
+    [g.id, g.no, g.firmaId, g.paraBirimi, g.projeId, g.kisiId]);
+}
+export async function siparisleriGrubaBagla(db: Db, grupId: string, idler: readonly number[]): Promise<number> {
+  return (await db.sorgu('UPDATE satin_alma_siparis SET grup_id = $1 WHERE id = ANY($2::int[]) AND grup_id IS NULL RETURNING id', [grupId, idler])).length;
+}
+export async function siparisleriGruptanCikar(db: Db, grupId: string): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>('UPDATE satin_alma_siparis SET grup_id = NULL WHERE grup_id = $1 RETURNING id', [grupId])).map((x) => x.id);
+}
+export interface SiparisGrubuSatiri {
+  id: string; no: string; firmaId: number; paraBirimi: string; projeId: number | null; durum: 'acik' | 'iptal';
+  logoDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoKayitNo: string | null; olusturanKisiId: number; olusturma: string;
+}
+export function siparisGrubuOku(db: Db, id: string, kilitle = false): Promise<SiparisGrubuSatiri | null> {
+  return db.tek<SiparisGrubuSatiri>(
+    `SELECT id, no, firma_id AS "firmaId", para_birimi AS "paraBirimi", proje_id AS "projeId", durum, logo_gonderim_durumu AS "logoDurumu",
+        logo_kayit_no AS "logoKayitNo", olusturan_kisi_id AS "olusturanKisiId", ${ISO('olusturma')} AS olusturma
+       FROM satin_alma_siparis_grubu WHERE id = $1${kilitle ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+}
+export async function siparisGrubuIptalEt(db: Db, id: string): Promise<void> {
+  await db.sorgu("UPDATE satin_alma_siparis_grubu SET durum = 'iptal' WHERE id = $1", [id]);
+}
+export interface SiparisGrubuUyesi { siparisId: number; talepId: string; talepNo: string; no: string | null; siparisNo: string }
+export function siparisGrubuUyeleriOku(db: Db, grupId: string): Promise<SiparisGrubuUyesi[]> {
+  return db.sorgu<SiparisGrubuUyesi>(
+    `SELECT p.id AS "siparisId", p.talep_id AS "talepId", t.no AS "talepNo", p.no, p.siparis_no AS "siparisNo"
+       FROM satin_alma_siparis p JOIN satin_alma_talep t ON t.id = p.talep_id
+      WHERE p.grup_id = $1 ORDER BY p.id`,
+    [grupId],
+  );
+}
+export interface SiparisGrubuHareketi { id: string; zaman: string; kisiId: number; metin: string }
+export function siparisGrubuHareketleriOku(db: Db, grupId: string): Promise<SiparisGrubuHareketi[]> {
+  return db.sorgu<SiparisGrubuHareketi>(
+    `SELECT id, ${ISO('zaman')} AS zaman, kisi_id AS "kisiId", metin FROM satin_alma_siparis_grubu_hareketi WHERE grup_id = $1 ORDER BY zaman, id`,
+    [grupId],
+  );
+}
+export async function siparisGrubuHareketiEkle(db: Db, grupId: string, id: string, metin: string, kisiId: number): Promise<void> {
+  await db.sorgu('INSERT INTO satin_alma_siparis_grubu_hareketi (id, grup_id, kisi_id, metin) VALUES ($1, $2, $3, $4)', [id, grupId, kisiId, metin.slice(0, 1000)]);
+}
+export async function siparisGrubuTedarikciAdi(db: Db, grupId: string): Promise<string | null> {
+  return (await db.tek<{ ad: string | null }>(
+    `SELECT nullif(q.tedarikci_adi, '') AS ad FROM satin_alma_siparis p JOIN satin_alma_teklif q ON q.talep_id = p.talep_id AND q.id = p.teklif_id
+      WHERE p.grup_id = $1 ORDER BY p.id LIMIT 1`, [grupId]))?.ad ?? null;
 }
