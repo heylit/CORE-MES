@@ -509,6 +509,12 @@ test('PPAP paket PDF: PDF üret yükler ve son pakete yazar, PDF indir gelir; i�
   await page.getByText('PPAP-7').first().click();
   const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
   await serit.getByRole('button', { name: 'PDF üret' }).click();
+  const onay = serit.getByRole('group', { name: 'PDF onayı' });
+  await expect(onay).toContainText("P1 PDF'i pakete bir kez saklanır, sonra yeniden üretilmez.");
+  await expect(onay).toContainText('öğe EKSİK sayfası olarak girer.');
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (PDF onayı)').toBeLessThanOrEqual(0);
+  expect(pdfYazmalari, 'onaydan önce yazma yok').toEqual([]);
+  await onay.getByRole('button', { name: 'Üret ve sakla' }).click();
   await expect(serit.getByRole('button', { name: 'PDF indir' })).toBeVisible({ timeout: 30_000 });
   await expect(serit.getByRole('button', { name: 'PDF üret' })).toHaveCount(0);
   expect(pdfYazmalari).toHaveLength(1);
@@ -518,7 +524,7 @@ test('PPAP paket PDF: PDF üret yükler ve son pakete yazar, PDF indir gelir; i�
   expect(createHash('sha256').update(yuk.veri!).digest('hex')).toBe(ozet);
   const [indirme] = await Promise.all([page.waitForEvent('download'), serit.getByRole('button', { name: 'PDF indir' }).click()]);
   expect(indirme.suggestedFilename()).toBe('PPAP-7 P1.pdf');
-  const [ic] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), serit.getByRole('button', { name: 'İç kopya' }).click()]);
+  const [ic] = await Promise.all([page.waitForEvent('download', { timeout: 30_000 }), serit.getByRole('button', { name: 'İç kopya (müşteriye verilmez)' }).click()]);
   // Ortak pdfIndir blob adresini hemen bıraktığı için başsız tarayıcı adı bazen 'download' verir (siparisler-formu.spec.ts ile aynı); içerik ölçülür.
   expect(ic.suggestedFilename()).toMatch(/^(PPAP-7 P1 iç kopya\.pdf|download)$/);
   const icYol = await ic.path();
