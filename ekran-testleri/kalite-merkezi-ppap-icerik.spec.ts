@@ -17,6 +17,9 @@ const DOSYA = {
     if (n === 1) return oge(1, { ad: 'Tasarım kaydı (balonlu resim)', kaynak: 'resim', durum: 'tamam', ozet: 'Rev B, 3 balon' });
     if (n === 8) return oge(8, { ad: 'Ölçüm sistemi analizi (MSA)', kaynak: 'msa', durum: 'bekliyor', ozet: '2 çalışma, 1 ölçümü eksik' });
     if (n === 14) return oge(14, { ad: 'Örnek parçalar' });
+    if (n === 5) return oge(5, { ad: 'Proses akış şeması', kaynak: 'proses', durum: 'tamam', ozet: 'Rota Rev B' });
+    if (n === 6) return oge(6, { ad: 'PFMEA', kaynak: 'pfmea', durum: 'bekliyor', ozet: 'Yayın yok' });
+    if (n === 16) return oge(16, { ad: 'Kontrol aparatları', kaynak: 'proses' });
     if (n === 7) return oge(7, { ad: 'Kontrol planı' });
     if (n === 9) return oge(9, { ad: 'Boyutsal sonuçlar' });
     if (n === 11) return oge(11, { ad: 'İlk proses çalışmaları (Cpk)' });
@@ -56,6 +59,20 @@ const ICERIK: Record<number, unknown> = {
     { no: 2, degerler: [1.1, 1.2, 1.15], emirSayisi: 1, ilk: '2026-11-20T08:00:00.000Z', son: '2026-11-27T08:00:00.000Z', kirpildi: false },
     { no: 3, degerler: [], emirSayisi: 0, ilk: null, son: null, kirpildi: false },
   ] },
+  // 4206 D2a: 5 rota adımları, 6 PFMEA taslağı, 16 ölçü aletleri ve bağlama.
+  5: { tur: 'akis', bagli: true, rotaRevizyonu: 'B', adimlar: [
+    { opNo: 10, ad: 'ORN- CNC torna ön işleme', fason: false, tezgah: 'ORN-T1', olusan: 2, kontrolEdilen: 2 },
+    { opNo: 20, ad: 'ORN- freze son işleme', fason: false, tezgah: 'ORN-F2', olusan: 1, kontrolEdilen: 3 },
+    { opNo: 30, ad: 'ORN- çinko kaplama', fason: true, tezgah: null, olusan: null, kontrolEdilen: null },
+  ] },
+  6: { tur: 'pfmea', bagli: true, pfmea: { yayinliRevizyon: null, zincirler: [
+    { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- takım aşınması', onleme: 'ORN- takım ömrü sayacı', tespit: 'ORN- ilk parça ölçümü', oncelik: 'yuksek' },
+    { zincirNo: 2, opNo: 20, balonNo: 2, hataTuru: 'ORN- yüzey pürüzlü', etki: null, siddet: 5, neden: 'ORN- ilerleme yüksek', onleme: null, tespit: 'ORN- profilometre', oncelik: 'orta' },
+    { zincirNo: 3, opNo: 30, balonNo: null, hataTuru: 'ORN- kaplama kalınlığı düşük', etki: null, siddet: 6, neden: null, onleme: null, tespit: null, oncelik: null },
+  ] } },
+  16: { tur: 'aparat', aletler: [
+    { alet: 'ORN- açı ölçer', balonlar: [3] }, { alet: 'ORN- mikrometre 0-25', balonlar: [1] },
+  ], aletsiz: [2], balonSayisi: 3, baglama: { durum: 'tamam', ozet: 'ORN- 2 bağlama aparatı tanımlı' } },
   14: { tur: 'numune', numuneler: [
     { id: 31, emirNo: 'ORN-UE-0042', opNo: 10, neden: 'İlk parça', balonSayisi: 3, parcaSayisi: 5, karar: 'onay', istendi: '2026-11-27T08:00:00.000Z' },
     { id: 32, emirNo: null, opNo: 20, neden: 'Periyodik kontrol', balonSayisi: 1, parcaSayisi: null, karar: null, istendi: '2026-11-26T08:00:00.000Z' },
@@ -184,4 +201,41 @@ test('PPAP 7 ve 9: gönderilen dosyada seçim düğmesi ve işaret kutusu yok', 
   await expect(page.getByRole('table', { name: 'Numuneler' })).toBeVisible();
   await expect(page.getByRole('checkbox')).toHaveCount(0);
   await expect(page.getByText('Gönderilen ya da kapanan dosyada seçim değişmez.')).toBeVisible();
+});
+
+// 4206 D2a: 5 proses akışı, 6 PFMEA, 16 ölçü aletleri ve bağlama; okuma, yazma yok.
+test('PPAP 5, 6, 16: rota adımları, PFMEA zincirleri ve ölçü aletleri tablo olarak görünür; taşma yok, yazma yok', async ({ page, ag, ac }, bilgi) => {
+  await sahte(page);
+  await ac('/kalite-merkezi/ppap');
+  await page.getByText('PPAP-7').first().click();
+  const nav = page.getByRole('navigation', { name: 'PPAP öğeleri' });
+  await expect(nav).toBeVisible();
+  const genis = (page.viewportSize()?.width ?? 0) >= 768;
+  const sec = async (ad: string) => {
+    if (!genis && await page.getByRole('button', { name: 'Öğeler' }).isVisible()) await page.getByRole('button', { name: 'Öğeler' }).click();
+    await nav.getByText(ad, { exact: true }).click();
+  };
+  await sec('Proses akış şeması');
+  const akis = page.getByRole('table', { name: 'Proses akışı' });
+  await expect(akis.getByText('ORN- çinko kaplama')).toBeVisible();
+  await expect(akis.getByText('Fason')).toBeVisible();
+  await expect(page.getByText('Rota Rev B · 3 operasyon')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (akış)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('ppap-akis.png'), fullPage: true });
+  await sec('PFMEA');
+  const pfmea = page.getByRole('table', { name: 'PFMEA zincirleri' });
+  await expect(pfmea.getByText('ORN- çap büyük')).toBeVisible();
+  await expect(pfmea.getByText('Yüksek', { exact: true })).toBeVisible();
+  await expect(page.getByText('Taslak', { exact: true })).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (PFMEA)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('ppap-pfmea.png'), fullPage: true });
+  await sec('Kontrol aparatları');
+  const alet = page.getByRole('table', { name: 'Ölçü aletleri' });
+  await expect(alet.getByText('ORN- mikrometre 0-25')).toBeVisible();
+  await expect(page.getByText('Aleti yazılmamış: 1 balon (no 2)')).toBeVisible();
+  await expect(page.getByText('ORN- 2 bağlama aparatı tanımlı')).toBeVisible();
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (aparat)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('ppap-aparat.png'), fullPage: true });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'yazma yok').toEqual([]);
 });
