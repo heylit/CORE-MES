@@ -175,3 +175,9 @@ export function aletKalibrasyonu(alet: string, aletler: readonly KalibrasyonAlet
   if (grup.length === 1) return tek(grup[0]!);
   return { eslesme: 'tur', toplam: grup.length, gecerli: grup.filter((x) => x.durum === 'gecerli' || x.durum === 'yaklasan').length };
 }
+
+// 4206 D2b-2a: öğe 10 satırları partili sarflardır; partisi olmayan net sarf (eski veri) listeye girmez, sayılır.
+export function sarfAyir<T extends { partiId: number | null }>(sarflar: readonly T[]): { partili: (T & { partiId: number })[]; partisiz: number } {
+  const partili = sarflar.filter((p): p is T & { partiId: number } => p.partiId !== null);
+  return { partili, partisiz: sarflar.length - partili.length };
+}
