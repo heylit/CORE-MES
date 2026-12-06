@@ -4,7 +4,7 @@ import { degisenHucreler, Dugme, Tablo, useHucreDuzeni, type DuzenSutunu, type S
 import { KONTROL_SIKLIKLARI, OLCU_ALETLERI } from '../../../ortak/cizim/kurallar.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import {
-  BIRIMLER, balonHatalari, kontrolTaslagiKur, prosesHatalari, prosesTaslagi, prosesZincirleri,
+  BIRIMLER, SINIF_SIKLIK_ONERISI, balonHatalari, kontrolTaslagiKur, prosesHatalari, prosesTaslagi, prosesZincirleri, siklikOnerileri,
   type BalonAlani, type BalonTaslagi, type KontrolSatiri, type KontrolTaslagi, type ProsesTaslagi,
 } from './kontrol-plani.ts';
 
@@ -140,11 +140,25 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
     },
   ];
 
+  const oneriler = siklikOnerileri(taslak, new Map(resim.balonlar.map((x) => [x.no, x.sinif ?? null])));
+  const oneriUygula = () => {
+    taslakYaz((t) => (t === null ? t : {
+      ...t, balonlar: Object.fromEntries(Object.entries(t.balonlar).map(([no, b]) => [no, { ...b, siklik: oneriler.get(Number(no)) ?? b.siklik }])),
+    }));
+  };
+  const tablo = Object.entries(SINIF_SIKLIK_ONERISI).map(([k, v]) => `${k} ${v.toLocaleLowerCase('tr')}`).join(', ');
+
   return (
     <>
       <p className="km-st-soluk">
         Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Kilitli sütunlar Karakteristik matrisi ve Gruplar sekmesinde değişir.
       </p>
+      {oneriler.size > 0 && (
+        <div className="km-st-kp-oneri" role="status">
+          <span>{oneriler.size} sınıflı balonun sıklığı boş. Taslak öneri tablosu ({tablo}); kalite rehberi gelince değişir.</span>
+          <Dugme tur="ikincil" simge="check" disabled={yaziyor} onClick={oneriUygula}>Sınıfa göre sıklık öner</Dugme>
+        </div>
+      )}
       <Tablo etiket="Balonlama listesi" kip="kayit" sutunlar={balonTablosu} satirlar={balonlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
       <h3 className="km-st-kp-alt-baslik">Proses karakteristikleri</h3>
       {taslak.proses.length === 0 ? <p className="km-st-soluk">Proses karakteristiği yok. Takım ömrü, fırın sıcaklığı gibi balonsuz parametreler burada yazılır.</p> : (
