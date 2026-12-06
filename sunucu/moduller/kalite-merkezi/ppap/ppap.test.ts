@@ -693,6 +693,9 @@ describe('PPAP dosyası (akış)', () => {
   test('PPAP-23 sertifika dosyası (4206 D2b-2c): öğe 10 satırı partinin belgelerini taşır (iki emirde aynı parti aynı belgeler, belgesiz parti 0); stok okuyamayan yalnız sayıyı görür (canlı ve pakette); paket belgeleri tam dondurur; eski biçim paket okunur', async () => {
     await ozelRol('ppap_stok_okur', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'sayfa.stok']);
     const stokOkur = await girisYap('ppap-stok-okur', 'ppap_stok_okur');
+    // Stok sayfası olmadan yalnız bir stok işlemi olan (depo girişi yapan) da Stok'un belge ucundan indirebilir: adları görür.
+    await ozelRol('ppap_stok_islemci', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'stok.giris']);
+    const stokIslemci = await girisYap('ppap-stok-islemci', 'ppap_stok_islemci');
     const resimId = await resimAc('PPAP D2b-2c resmi', 1);
     const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
     const yol = `/kalite-merkezi/ppap/${String(d.dosya.id)}`;
@@ -719,6 +722,15 @@ describe('PPAP dosyası (akış)', () => {
     const [pA, pB, pC] = [await parti('ORN-D-PS-A'), await parti('ORN-D-PS-B'), await parti('ORN-D-PS-C')];
     const belgeId = async (partiId: number) => (await o().vt.tek<{ id: number }>("SELECT belge_id::int AS id FROM belge_merkezi_bag WHERE hedef_modul = 'stok' AND hedef_id = $1", [partiId]))!.id;
     const [bA, bB] = [await belgeId(pA), await belgeId(pB)];
+    // A'nın sertifikasına antet kodlu revizyon yayınlanır: satır belgenin rev kodunu Stok'tan taşır (B'ninki boş kalır).
+    const yeniRev = async () => {
+      const icerik = Buffer.from('%PDF-1.4\n% ORN-PS-A rev 03\n%%EOF\n'), ozet = createHash('sha256').update(icerik).digest('hex');
+      await merkez(`/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+      const m = (await oku(yonetici, `/cizimler/${String(bA)}`)).json() as { surum: number };
+      const e = await merkez<{ surum: number; revizyonlar: { id: number; antetRev: string | null }[] }>(`/cizimler/${String(bA)}/revizyon-ekle`, { ozet, dosyaAdi: 'ORN-PS-A-03.pdf', antetRev: '03', surum: m.surum });
+      await merkez(`/cizimler/${String(bA)}/revizyonlar/${String(e.revizyonlar.find((x) => x.antetRev === '03')?.id)}/yayinla`, { surum: e.surum });
+    };
+    await yeniRev();
     // A partisine ikinci belge: B'nin sertifikası da bağlanır (bir belge birden çok kayda bağlanabilir).
     await o().sahip.sorgu("INSERT INTO belge_merkezi_bag (belge_id, hedef_modul, hedef_id, ekleyen_id) VALUES ($1, 'stok', $2, $3)", [bB, pA, yonId]);
     const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
@@ -753,6 +765,12 @@ describe('PPAP dosyası (akış)', () => {
     ];
     const sirala = (l: unknown[][]) => [...l].sort((a, b) => String(a.slice(0, 2)).localeCompare(String(b.slice(0, 2))));
     assert.deepEqual(sirala(await canli(stokOkur)), sirala(tam), 'stok okuyan belge adlarını görür; aynı parti iki emirde aynı belgeler');
+    assert.deepEqual(sirala(await canli(stokIslemci)), sirala(tam), 'stok sayfası olmadan stok işlemi olan da adları görür');
+    const revler = async (cerez: string) => {
+      const i = ((await oku(cerez, `${yol}/ogeler/10/icerik`)).json() as PpapIcerikCevabi).icerik;
+      return i.tur === 'malzeme' ? [...new Set(i.satirlar.flatMap((x) => (x.belgeler ?? []).map((b) => `${b.belgeId === bA ? 'bA' : 'bB'}:${String(b.revKodu)}`)))].sort() : [];
+    };
+    assert.deepEqual(await revler(stokOkur), ['bA:03', 'bB:null'], 'rev kodu Stok\'tan gelir');
     const yalnizSayi = tam.map(([e, p, n]) => [e, p, n, 'yok']);
     assert.deepEqual(sirala(await canli(yazar)), sirala(yalnizSayi), 'stok okuyamayan yalnız sayıyı görür, ad gelmez');
     assert.doesNotMatch((await oku(okur, `${yol}/ogeler/10/icerik`)).body, /Sertifika ORN-S-PS/);
