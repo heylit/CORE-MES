@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOS_TASLAK, SAAT_ORNEGI, taslakGovdesi, taslakHatalari, zamanCoz } from './uretim-akisi-giris.ts';
+import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, taslakGovdesi, taslakHatalari, zamanCoz } from './uretim-akisi-giris.ts';
 
 // Sabit an: tarayıcı saat dilimiyle kurulur, karşılaştırma da aynı dilimle.
 const SIMDI = new Date(2026, 11, 6, 15, 0, 0, 0);
@@ -34,5 +35,31 @@ describe('Üretim akışı elle giriş taslağı (4248 E1)', () => {
     expect(taslakGovdesi({ ...dolu, hurda: '2' }, SIMDI)?.govde.hurdaNedeniId).toBe(5);
     expect(taslakGovdesi({ ...dolu, makine: '9' }, SIMDI)?.govde.makineId).toBe(9);
     expect(taslakGovdesi({ ...dolu, ureten: '' }, SIMDI)).toBeNull();
+  });
+});
+
+describe('Üretim akışı satırda Düzelt (4248 E1b)', () => {
+  const satir = (ek: Partial<UretimAkisiSatiri>): UretimAkisiSatiri => ({
+    id: 's12', zaman: '2026-12-06T08:00:00.000Z', asama: 'uretim', islem: 'Sağlam sayım', emir: { id: 7, no: 'ORN-UE-7' }, parca: null, adim: null,
+    makine: null, istasyon: null, ureten: null, baslangic: null, bitis: null, sureDk: null, saglam: 40, hurda: null, kaynak: 'elle',
+    sonuc: 'yazildi', sahip: null, neden: null, ...ek,
+  });
+
+  it('aday: yazılmış elle sayımı; terminal sayımı yalnız sayım düzeltme yetkisiyle; başka satır ya da kaynak değil', () => {
+    expect(duzeltmeAdayi(satir({}), false)).toEqual({ sayimId: 12, tur: 'saglam' });
+    expect(duzeltmeAdayi(satir({ islem: 'Hurda', saglam: null, hurda: 2 }), false)).toEqual({ sayimId: 12, tur: 'hurda' });
+    expect(duzeltmeAdayi(satir({ kaynak: 'terminal' }), false)).toBeNull();
+    expect(duzeltmeAdayi(satir({ kaynak: 'terminal' }), true)).toEqual({ sayimId: 12, tur: 'saglam' });
+    for (const ek of [{ kaynak: 'smartes' }, { kaynak: 'gecmis' }, { id: 'k12' }, { islem: 'Sayım düzeltmesi' }, { sonuc: 'reddedildi' }] as const) {
+      expect(duzeltmeAdayi(satir(ek as Partial<UretimAkisiSatiri>), true)).toBeNull();
+    }
+  });
+
+  it('yeni adet tam sayı ve etkin adetten farklı, neden zorunlu; gövde nedeni kırpar', () => {
+    expect(duzeltmeHatalari('', '', 40)).toEqual({ adet: 'Tam sayı yazın', aciklama: 'Düzeltme nedenini yazın' });
+    expect(duzeltmeHatalari('40', 'ORN', 40)).toEqual({ adet: 'Adet aynı; yeni adedi yazın' });
+    expect(duzeltmeHatalari('38', '  ', 40)).toEqual({ aciklama: 'Düzeltme nedenini yazın' });
+    expect(duzeltmeGovdesi(12, '38', ' ORN sayım hatası ', 40)).toEqual({ sayimId: 12, adet: 38, hurdaNedeniId: null, neden: 'ORN sayım hatası' });
+    expect(duzeltmeGovdesi(12, '40', 'ORN', 40)).toBeNull();
   });
 });

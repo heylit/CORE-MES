@@ -1,11 +1,13 @@
-import type { ElleHareketGovdesi } from '#paylasilan/sozlesme/elle-hareket.ts';
+import type { ElleDuzeltmeGovdesi, ElleHareketGovdesi } from '#paylasilan/sozlesme/elle-hareket.ts';
+import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 
 // 4248 E1 (madde 1, 4 a): Üretim akışı tablosunda "Üretim ekle" taslak satırının saf kuralları. Ekran UretimAkisi.tsx'te; asıl denetim
 // sunucudadır (terminal komutları), burada yalnız eksik ve okunamayan hücre işaretlenir.
 
-export type GirisAlani = 'emir' | 'adim' | 'makine' | 'ureten' | 'baslangic' | 'bitis' | 'saglam' | 'hurda' | 'neden';
+// aciklama yalnız düzeltme taslağında (düzeltme nedeni).
+export type GirisAlani = 'emir' | 'adim' | 'makine' | 'ureten' | 'baslangic' | 'bitis' | 'saglam' | 'hurda' | 'neden' | 'aciklama';
 export type GirisTaslagi = Record<GirisAlani, string>;
-export const BOS_TASLAK: GirisTaslagi = { emir: '', adim: '', makine: '', ureten: '', baslangic: '', bitis: '', saglam: '', hurda: '', neden: '' };
+export const BOS_TASLAK: GirisTaslagi = { emir: '', adim: '', makine: '', ureten: '', baslangic: '', bitis: '', saglam: '', hurda: '', neden: '', aciklama: '' };
 
 export const adimBasligi = (a: { opNo: number; ad: string }): string => `OP ${String(a.opNo)} ${a.ad}`;
 
@@ -61,4 +63,28 @@ export function taslakGovdesi(d: GirisTaslagi, simdi: Date): { emirId: number; g
       operatorId: Number(d.ureten), makineId: d.makine === '' ? null : Number(d.makine), not: null,
     },
   };
+}
+
+// 4248 E1b: satırdaki Düzelt. Düzeltilebilir aday: terminal ya da elle yazılmış, yazılmış sağlam ya da hurda sayımı (satır kimliği s<no>).
+// Kesin karar sunucudadır (Düzelt basılınca okunan engel); burada yalnız düğmenin görünmesi.
+export const SAYIM_ISLEMLERI = ['Sağlam sayım', 'Hurda'] as const;
+export function duzeltmeAdayi(s: UretimAkisiSatiri, sayimDuzeltebilir: boolean): { sayimId: number; tur: 'saglam' | 'hurda' } | null {
+  const m = /^s(\d+)$/.exec(s.id);
+  if (m === null || s.asama !== 'uretim' || s.sonuc !== 'yazildi' || !(SAYIM_ISLEMLERI as readonly string[]).includes(s.islem)) return null;
+  if (s.kaynak !== 'elle' && !(s.kaynak === 'terminal' && sayimDuzeltebilir)) return null;
+  return { sayimId: Number(m[1]), tur: s.islem === 'Hurda' ? 'hurda' : 'saglam' };
+}
+
+export function duzeltmeHatalari(yeni: string, aciklama: string, etkin: number): { adet?: string; aciklama?: string } {
+  const h: { adet?: string; aciklama?: string } = {};
+  const n = adet(yeni);
+  if (n === null) h.adet = 'Tam sayı yazın';
+  else if (n === etkin) h.adet = 'Adet aynı; yeni adedi yazın';
+  if (aciklama.trim() === '') h.aciklama = 'Düzeltme nedenini yazın';
+  return h;
+}
+
+export function duzeltmeGovdesi(sayimId: number, yeni: string, aciklama: string, etkin: number): ElleDuzeltmeGovdesi | null {
+  if (Object.keys(duzeltmeHatalari(yeni, aciklama, etkin)).length > 0) return null;
+  return { sayimId, adet: Number(yeni), hurdaNedeniId: null, neden: aciklama.trim() };
 }

@@ -37,3 +37,5 @@
   .tc-ua-kir { display: block; flex-basis: 100%; height: 0; }
   .tc-ua-liste .tc-tablo-arac-sag:has(.tc-ua-taslak) > .tc-ua-taslak > .tc-dugme:last-child { flex: 1 1 auto; }
 }
+/* 4248 E1b: yan pencerede Düzelt ve Emri aç yan yana. */
+.tc-ua-ayrinti-eylem { display: flex; flex-wrap: wrap; gap: var(--b-2); }

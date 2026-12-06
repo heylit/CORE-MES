@@ -207,3 +207,66 @@ test.describe('Üretim akışı yetkili: planlama', () => {
   test.use({ hesap: 'ornek.planlama' });
   test('ornek.planlama için Üretim ekle görünür', async ({ page, ac }) => { await uretimEkleGorunur({ page, ac }, true); });
 });
+
+// 4248 E1b: satırdaki Düzelt. Yazılmış elle sayımında yan pencerede Düzelt; düzeltme taslağı aynı tabloya gelir (türündeki adet ve
+// zorunlu neden yazılır), aynı Kaydet sunucuya düzeltme komutu gönderir. Terminal sayımında düğme yalnız sayım düzeltme yetkisiyle.
+const SAYIM = { ...BOS, id: 's12', zaman: '2026-12-05T07:40:00Z', asama: 'uretim', islem: 'Sağlam sayım', kaynak: 'elle', sonuc: 'yazildi',
+  emir: { id: 7, no: 'ORN-UE-7' }, adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, ureten: { id: 2, ad: 'ORN Operatör' }, saglam: 40 };
+const TERMINAL_SAYIMI = { ...SAYIM, id: 's13', zaman: '2026-12-05T07:30:00Z', kaynak: 'terminal', saglam: 5 };
+const satirAc = async (page: Page, zaman: string): Promise<void> => {
+  await page.getByRole('table', { name: 'Üretim akışı' }).getByText(zaman).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+};
+
+test('Üretim akışı: Düzelt yan pencereden düzeltme taslağı, yeni adet ve zorunlu neden, Kaydet düzeltme komutu', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM, TERMINAL_SAYIMI] as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-duzeltme/12', (r) => r.fulfill({
+    json: { sayimId: 12, emirId: 7, tur: 'saglam', adet: 40, hurdaNedeniId: null, engel: null, hurdaNedenleri: [] },
+  }));
+  const govdeler: unknown[] = [];
+  await page.route('**/api/adimli-emirler/7/elle-duzeltme', (r) => {
+    govdeler.push(r.request().postDataJSON());
+    return r.fulfill({ json: { hareketId: 9, uyari: null } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await satirAc(page, '5 Ara 2026 10:40');
+  await page.getByRole('dialog').getByRole('button', { name: 'Düzelt' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(tablo.getByText('Düzelt', { exact: true })).toBeVisible();
+  // Açılan hücre Sağlam'dır (etkin adet 40 yazılı); yeni adet yazılır, Tab düzeltme nedenine geçer.
+  await expect(page.locator('.tc-tablo textarea:focus')).toHaveValue('40');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('38');
+  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 hücre eksik; işaretli hücreleri doldurun.')).toBeVisible();
+  expect(govdeler).toEqual([]);
+  // İşaretli neden hücresi açılır, neden yazılır.
+  await tablo.getByRole('button', { name: /^Düzeltme Düzeltme nedeni/ }).click();
+  await page.keyboard.type('ORN sayım hatası');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 düzeltme yazıldı.')).toBeVisible();
+  expect(govdeler).toEqual([{ sayimId: 12, adet: 38, hurdaNedeniId: null, neden: 'ORN sayım hatası' }]);
+  await sayfaTasmaz(page);
+});
+
+const duzeltGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Promise<void> }, elle: boolean, terminal: boolean) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM, TERMINAL_SAYIMI] as unknown as typeof SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  for (const [zaman, gorur] of [['5 Ara 2026 10:40', elle], ['5 Ara 2026 10:30', terminal]] as const) {
+    await satirAc(page, zaman);
+    await expect(page.getByRole('dialog').getByRole('button', { name: 'Düzelt' })).toHaveCount(gorur ? 1 : 0);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+};
+test.describe('Üretim akışı Düzelt yetkisiz: kalite', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('ornek.kalite için Düzelt yok', async ({ page, ac }) => { await duzeltGorunur({ page, ac }, false, false); });
+});
+test.describe('Üretim akışı Düzelt: planlama terminal sayımını düzeltemez', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('ornek.planlama elle sayımda Düzelt görür, terminal sayımında görmez', async ({ page, ac }) => { await duzeltGorunur({ page, ac }, true, false); });
+});
