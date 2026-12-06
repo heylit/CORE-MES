@@ -108,6 +108,9 @@ test('iki kip: Balonlama resmi, Tablo çalışma alanını tam ekran gösterir; 
   await sinifYaz('XX');
   await expect(matris.locator('.km-st-matris-hata')).toContainText('Balon 3 Sınıf');
   await expect(matris.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+  // Düzenlemede alt çubuk yapışık (IsCercevesi yapiskan, dilim 4 ile aynı): telefonda uzun kart listesinde Kaydet ekranda kalır.
+  const kaydetKutusu = await matris.getByRole('button', { name: 'Kaydet' }).boundingBox();
+  expect((kaydetKutusu?.y ?? Infinity) + (kaydetKutusu?.height ?? 0), 'Kaydet ekranda').toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
   await sinifYaz('SC');
   await expect(matris.locator('.km-st-matris-hata')).toBeEmpty();
   await alan.getByRole('tab', { name: 'Kontrol planı' }).click();

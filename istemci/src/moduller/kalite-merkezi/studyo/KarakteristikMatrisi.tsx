@@ -126,7 +126,7 @@ export function KarakteristikMatrisi({ acik, kapat, gomulu = false, resim, rota,
       {duzenlenebilir ? <Dugme simge="edit" disabled={resim.balonlar.length === 0} onClick={() => { taslakYaz(taslakKur(resim)); }}>Sınıf ve oluşturanı düzenle</Dugme> : null}</>;
 
   return (
-    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Karakteristik matrisi" alt={alt}>
+    <IsCercevesi gomulu={gomulu} acik={acik} kapat={kapat} baslik="Karakteristik matrisi" alt={alt} yapiskan={taslak !== null}>
       <div className="km-st-cmm">
         <p className="km-st-soluk">
           {resim.ad}{resim.revizyon ? ` · Rev ${resim.revizyon}` : ''} · {String(matris.satirlar.length)} karakteristik · {String(matris.ozelSayisi)} özel

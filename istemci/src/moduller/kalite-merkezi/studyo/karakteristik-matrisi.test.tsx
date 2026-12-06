@@ -51,6 +51,8 @@ describe('Karakteristik matrisi (3848-1)', () => {
     const p = await ac();
     fireEvent.click(within(p).getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }));
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    // Düzenlemede alt çubuk yapışık (Kaydet uzun listede görünür kalır).
+    expect(within(p).getByRole('button', { name: 'Kaydet' }).closest('.km-st-is-alt')?.hasAttribute('data-yapiskan')).toBe(true);
     hucreYaz(p, 'Balon 2 Sınıf', 'SC');
     hucreYaz(p, 'Balon 3 Oluşturan operasyon', 'Op 20');
     // Boşaltılan sınıf Standart'tır: gövdede null gider, boş metin değil.
