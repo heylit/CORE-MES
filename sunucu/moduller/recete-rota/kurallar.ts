@@ -1006,6 +1006,9 @@ function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIst
     adetCarpani: a.adetCarpani,
     cevrimdeParca: a.cevrimdeParca,
     ...(a.ciktiYazili ? { ciktiId: kimlik(a.ciktiMalzemeId) } : {}),
+    // 4248 R: varsayılan giriş ve çıkış yeri; yoksa alan yok (istasyonun yeri, ekran göndermez, sunucu korur).
+    ...(a.girisKonumId === null ? {} : { girisYeriId: String(a.girisKonumId) }),
+    ...(a.cikisKonumId === null ? {} : { cikisYeriId: String(a.cikisKonumId) }),
     onculler: a.onculler === null ? null : a.onculler.flatMap((o) => {
       const seq = seqOf.get(o.opNo);
       return seq === undefined ? [] : [{ seq, tur: o.tur }];

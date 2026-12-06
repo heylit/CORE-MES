@@ -58,6 +58,8 @@ export type { AraHalCozucusu, AraHalCozumu } from './servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
 // 4248 R: iş emrinin rota adımından kopyalanan giriş ve çıkış yeri (emir açılırken yazılır, sonra değişmez). Yetki denetlemez.
 export { isEmriYerleri } from './sorgular.ts';
+// Adım yerinde seçilebilen konum türleri (kural rotada, seçiciyi Reçete ve Rota doldurur).
+export { ADIM_YERI_TURLERI } from './kurallar.ts';
 // Hazırlık matrisinin aparat ve ölçü aleti maddeleri (2893-4 a, yalnız uyarır): iş emrine rota adımından kopyalanan liste. Aparat
 // stokta en az bir adetse (stok üst kattadır: okuyucuyu kablolama verir), ölçü aleti türünde kalibrasyonu geçerli alet varsa hazırdır; listesi boş iş emrinde madde gerekmez. Bağı kablolama.ts kurar.
 export type StokAdetleri = (db: Db, malzemeIdler: number[]) => Promise<ReadonlyMap<number, { toplam: string }>>;
