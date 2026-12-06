@@ -8,7 +8,7 @@ import { ONCELIK_ADI, asamaAdi } from '../../studyo/kontrol-plani.ts';
 import { SinifRozeti } from '../../studyo/SinifRozeti.tsx';
 import { DURUMLAR, endeksMetni, yeterlilikKur, type YeterlilikSatiri } from '../../studyo/yeterlilik.ts';
 import { YOK, iki, trd } from '../bicim.ts';
-import { boyutMetni, grrDegeri, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
+import { boyutMetni, grrDegeri, kalibrasyonOzeti, MSA_DURUMU, NUMUNE_KARARI, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
 import { ppapEkYolu, usePpapEki, usePpapOgeIcerigi, usePpapSecimi } from './veri.ts';
 
 // 4206 D1a, D1b: PPAP öğesinin ayrıntısında o adımın gerçek verisi: 1 balon listesi, 7 kontrol planı yayınları (pakete girecek yayın seçilir),
@@ -96,6 +96,14 @@ const ALET_SUTUNLARI: Sutun<Alet>[] = [
   { anahtar: 'alet', baslik: 'Ölçü aleti', hucre: (a) => a.alet },
   { anahtar: 'sayi', baslik: 'Balon sayısı', hizala: 'sag', kirilmaz: true, hucre: (a) => String(a.balonlar.length), kartta: true },
   { anahtar: 'balonlar', baslik: 'Balonlar', hucre: (a) => a.balonlar.join(', '), kartta: true },
+  {
+    anahtar: 'kalibrasyon', baslik: 'Kalibrasyon', kartta: true,
+    csv: (a) => { const k = kalibrasyonOzeti(a.kalibrasyon); return k.no === null ? k.metin : `${k.metin} (${k.no}${k.vade === null ? '' : ` · vade ${k.vade}`})`; },
+    hucre: (a) => {
+      const k = kalibrasyonOzeti(a.kalibrasyon);
+      return <span className="km-ppap-kalibrasyon"><Rozet ton={k.ton}>{k.metin}</Rozet>{k.no !== null && <span className="km-st-soluk">{k.no}</span>}{k.vade !== null && <span className="km-st-soluk km-ppap-vade">vade {k.vade}</span>}</span>;
+    },
+  },
 ];
 
 function AkisIcerigi({ i }: { i: IcerikOf<'akis'> }) {
