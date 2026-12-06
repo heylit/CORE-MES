@@ -79,7 +79,7 @@ export function bildirimYoluOku(): BildirimYolu | null { return bildirimYolu; }
 // Prototipte yönlendiren uyarılar noktayla biter ("Tedarikçi seçin."), sonuç bildirenler noktasızdır ("Teklif kaydedildi").
 export const bildirimTonu = (m: string): "tamam" | "bilgi" => (m.trimEnd().endsWith(".") ? "bilgi" : "tamam");
 export function toast(m: string): void { bildirimYolu?.bildir(bildirimTonu(m), m); }
-async function copyText(text: string): Promise<void> {
+export async function copyText(text: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast("Kopyalandı"); return; } catch { /* panoya erişim yok */ }
   try {
     const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0"; document.body.appendChild(ta);
