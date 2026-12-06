@@ -2442,6 +2442,23 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.equal((await onay(yetkisiz, {})).durum, 403, 'başkasının kaydı');
     assert.equal((await onay(operator, { cid: 'yok-cid' })).durum, 404);
     assert.equal((await onay(operator, { kuralGecisi: { kurallar: ['atama-disi'], gerekce: 'kısa' } })).durum, 400, 'gerekçe en az 10');
+    // Gerekçe engelin kuralını kapsamazsa komut yine reddedilir: 409 ayrıntısı yeni engel listesini taşır, yansıma reddedilmiş kalır.
+    const eksikKural = await istek<{ ayrinti?: { kuralGecisi?: { kural: string; metin: string }[] } }>(operator, 'POST', '/arkon/kural-gecisi', {
+      emirId: r.emirId, cid: basla.cid, kuralGecisi: { kurallar: ['makine-ayrimi'], gerekce: 'ORN-TEZGAH arızalı, bakım bekleniyor' },
+    });
+    assert.equal(eksikKural.durum, 409, JSON.stringify(eksikKural.govde));
+    assert.deepEqual(eksikKural.govde.ayrinti?.kuralGecisi?.map((e) => e.kural), ['atama-disi']);
+    assert.equal((await yansima(basla.cid))?.sonuc, 'reddedildi');
+    // Arkon kayıt rolü olmayan kişi kendi reddedilen kaydını da onaylayamaz (bakım rolü olay yazamaz).
+    const rolu = (await ortam!.sahip.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'gecici_op1'"))!.id;
+    await ortam!.sahip.sorgu("UPDATE rol_islemi SET islem = 'arkon.bakim' WHERE rol_id = $1 AND islem = 'arkon.operator'", [rolu]);
+    try {
+      const rolsuz = await onay(operator, {});
+      assert.equal(rolsuz.durum, 403, JSON.stringify(rolsuz.govde));
+      assert.match(rolsuz.govde.mesaj ?? '', /Rolünüz bu kayıt türünü/);
+    } finally {
+      await ortam!.sahip.sorgu("UPDATE rol_islemi SET islem = 'arkon.operator' WHERE rol_id = $1 AND islem = 'arkon.bakim'", [rolu]);
+    }
     assert.equal((await emirOku(r.emirId)).durum, 'planli', 'reddedilen onaylar işi başlatmaz');
     const ok = await onay(operator, {});
     assert.equal(ok.durum, 200, JSON.stringify(ok.govde));
@@ -2453,6 +2470,60 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     const ikinci = await onay(operator, {});
     assert.equal(ikinci.durum, 409, 'çözülmüş kayıt yeniden onaylanmaz');
     assert.equal((await ortam!.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1', [r.emirId]))?.n, 1);
+  });
+
+  // 4213-2 makine devral: dolu makinedeki başlatma "makine dolu" reddi alır; devralma da Sorarak geç engeline takılır. Gerekçe gövdede
+  // ya da devralmayı doğuran kayıtta gelir; gerekçesiz devralma 409 ve ayrıntıda engel listesi.
+  test('4213-2 makine devral: gerekçesiz 409 kuralGecisi; gövdedeki ya da kayıttaki gerekçeyle devralır, iz eylem devral', async (t) => {
+    await ortam!.sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.terminal-atama-disi', to_jsonb('sor'::text), $1)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [yoneticiId]);
+    t.after(() => ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-atama-disi'"));
+    const gerekce = 'ORN-TEZGAH arızalı, bakım bekleniyor';
+    const kur = async () => {
+      const r = await rotaliEmirKur({ plansiz: true });
+      const [ie1] = await isEmriIdleri(r.emirId);
+      const kod = `YMD${(sayac += 1)}`;
+      await ortam!.sahip.sorgu('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3)', [kod, 'Tezgah', r.ilkId]);
+      await paketiKaydet(r.emirId, r.ilk);
+      const ver = await istek(yonetici, 'POST', '/arkon/saha-atamasi/ver', { isEmriId: ie1, tur: 'makine', hedef: kod, neden: 'ariza', kaynak: 'y1' });
+      assert.equal(ver.durum, 200, JSON.stringify(ver.govde));
+      istasyonId = r.ilkId;
+      const tutan = await emirAc();
+      const makine = r.makineKodlari[0]!;
+      const tutanOlay = olay(tutan, 'running', { mcs: [makine] });
+      await olayEkle(operator, tutanOlay);
+      assert.equal((await yansima(tutanOlay.cid))?.sonuc, 'yazildi');
+      return { r, makine };
+    };
+    const izler = (emirId: number) => ortam!.sahip.sorgu<{ kural: string; eylem: string; gerekce: string | null; kisi_id: number }>(
+      'SELECT kural, eylem, gerekce, kisi_id FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1', [emirId]);
+    const { r, makine } = await kur();
+    const op2Ad = `kgd${(sayac += 1)}`;
+    const op2 = await operatorKur(op2Ad);
+    const op2Id = await kisiKimligi(op2Ad);
+    const basla = olay(r.emirId, 'running', { machine: r.ilk, mcs: [makine] });
+    const red = (await olayEkle(op2, basla)).govde.reddedilen[0];
+    assert.ok(red?.makineDolu, JSON.stringify(red));
+    const kullanimId = red.makineDolu.doluOlan.kullanimId;
+    const devral = (govde: Record<string, unknown>) => istek<{ mesaj?: string; ayrinti?: { kuralGecisi?: { kural: string }[] } }>(
+      op2, 'POST', '/arkon/makine-devral', { emirId: r.emirId, kullanimId, cid: basla.cid, ...govde });
+    const gerekcesiz = await devral({});
+    assert.equal(gerekcesiz.durum, 409, JSON.stringify(gerekcesiz.govde));
+    assert.deepEqual(gerekcesiz.govde.ayrinti?.kuralGecisi?.map((x) => x.kural), ['atama-disi']);
+    assert.deepEqual(await izler(r.emirId), []);
+    const ok = await devral({ kuralGecisi: { kurallar: ['atama-disi'], gerekce } });
+    assert.equal(ok.durum, 200, JSON.stringify(ok.govde));
+    assert.deepEqual(await izler(r.emirId), [{ kural: 'atama-disi', eylem: 'devral', gerekce, kisi_id: op2Id }]);
+
+    const k2 = await kur();
+    await vt().sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [op2Id, k2.r.ilkId]);
+    const kayitli = olay(k2.r.emirId, 'running', { machine: k2.r.ilk, mcs: [k2.makine], kuralGecisi: { kurallar: ['atama-disi'], gerekce } });
+    const red2 = (await olayEkle(op2, kayitli)).govde.reddedilen[0];
+    assert.ok(red2?.makineDolu, JSON.stringify(red2));
+    const ok2 = await istek(op2, 'POST', '/arkon/makine-devral', { emirId: k2.r.emirId, kullanimId: red2.makineDolu.doluOlan.kullanimId, cid: kayitli.cid });
+    assert.equal(ok2.durum, 200, JSON.stringify(ok2.govde));
+    assert.deepEqual((await izler(k2.r.emirId)).map((x) => [x.eylem, x.gerekce]), [['devral', gerekce]], 'gerekçe devralmayı doğuran kayıttan');
   });
 
   // A4: Arkon Planlama'daki sıralama plan taslağına gider; canlı ve operatör müdür canlıya alana dek eski sırada kalır.

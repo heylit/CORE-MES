@@ -22,24 +22,27 @@ describe('kural geçişi penceresi', () => {
     const p = screen.getByRole('dialog');
     expect(within(p).getByText('İş başka yere atanmış')).toBeTruthy();
     expect(within(p).getByText('Makine başka işe ayrılmış')).toBeTruthy();
-    const dugme = within(p).getByRole('button', { name: 'Yine de başlat' });
+    const dugme = within(p).getByRole('button', { name: 'Gerekçeyle başlat' });
     const alan = within(p).getByLabelText(/Gerekçe/);
+    expect(document.activeElement, 'ilk odak gerekçe alanı').toBe(alan);
     fireEvent.change(alan, { target: { value: '  Acil iş  ' } });
     expect(within(p).getByText('7 / en az 10')).toBeTruthy();
     expect(dugme.hasAttribute('disabled')).toBe(true);
     fireEvent.click(dugme);
     expect(onayla).not.toHaveBeenCalled();
+    fireEvent.change(alan, { target: { value: ' ORN-ARIZA1 ' } });
+    expect(dugme.hasAttribute('disabled'), 'tam 10 karakter yeter').toBe(false);
     fireEvent.change(alan, { target: { value: '  ORN-TEZGAH-5 arızalı  ' } });
     expect(dugme.hasAttribute('disabled')).toBe(false);
     fireEvent.click(dugme);
     expect(onayla).toHaveBeenCalledWith('ORN-TEZGAH-5 arızalı');
   });
 
-  it('devamda düğme "Yine de devam et"; sunucu yine reddederse hata üstte, alan ve düğme kapalı', () => {
+  it('devamda düğme "Gerekçeyle devam et"; sunucu yine reddederse hata üstte, alan ve düğme kapalı', () => {
     render(<KuralGecisiPenceresi red={{ ...RED, eylem: 'devam' }} yukleniyor={false} hata="Kural az önce Durdur'a alındı." onayla={vi.fn()} vazgec={vi.fn()} />);
     const p = screen.getByRole('dialog');
     expect(within(p).getByRole('alert').textContent).toMatch(/Durdur'a alındı/);
-    expect(within(p).getByRole('button', { name: 'Yine de devam et' }).hasAttribute('disabled')).toBe(true);
+    expect(within(p).getByRole('button', { name: 'Gerekçeyle devam et' }).hasAttribute('disabled')).toBe(true);
     expect((within(p).getByLabelText(/Gerekçe/) as HTMLTextAreaElement).disabled).toBe(true);
   });
 

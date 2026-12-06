@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI } from './kural-gecisi-sabitleri.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '../islemler.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -116,10 +117,7 @@ export const makineDoluAyrintisi = z.object({
 // 4213-2: kipli sunucu engelleri. Kip Durdur iken bugünkü 409 döner; Sorarak geç'te gerekçesiz başlatma 409 ve `kuralGecisi`
 // ayrıntısıyla döner (bütün sorulan engeller tek listede), terminal gerekçeyle onaylar; Direkt geç'te sorulmadan geçer. Gerekçe kartsız
 // başlatma gerekçesinden ayrıdır; biri ötekinin yerine geçmez.
-export const KURAL_GECISI_KURALLARI = ['makine-ayrimi', 'atama-disi', 'cnc-kurulumu'] as const;
-export type KuralGecisiKurali = (typeof KURAL_GECISI_KURALLARI)[number];
-export const KURAL_GECISI_GEREKCE_EN_AZ = 10;
-export const KURAL_GECISI_GEREKCE_EN_COK = 500;
+export { KURAL_GECISI_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, type KuralGecisiKurali } from './kural-gecisi-sabitleri.ts';
 export const kuralGecisiGerekcesi = z.string().max(KURAL_GECISI_GEREKCE_EN_COK)
   .refine((g) => g.trim().length >= KURAL_GECISI_GEREKCE_EN_AZ, `Gerekçe en az ${KURAL_GECISI_GEREKCE_EN_AZ} karakter olmalı.`);
 export const kuralGecisiSemasi = z.object({

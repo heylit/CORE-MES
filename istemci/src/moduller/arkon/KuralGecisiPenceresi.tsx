@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { Bant, CokSatir, Dugme, Pencere } from '../../ortak/arayuz/index.ts';
 import type { KuralGecisiRedi } from './baglanti.ts';
 import './arkon.css';
@@ -27,7 +27,7 @@ export function KuralGecisiPenceresi({ red, yukleniyor, hata, onayla, vazgec }: 
   const uzunluk = gerekce.trim().length;
   const yeterli = uzunluk >= KURAL_GECISI_GEREKCE_EN_AZ;
   const engeller = red?.engeller ?? [];
-  const eylem = red?.eylem === 'devam' ? 'Yine de devam et' : 'Yine de başlat';
+  const eylem = red?.eylem === 'devam' ? 'Gerekçeyle devam et' : 'Gerekçeyle başlat';
   return (
     <Pencere
       acik={red !== null}
@@ -46,7 +46,7 @@ export function KuralGecisiPenceresi({ red, yukleniyor, hata, onayla, vazgec }: 
           <div className="tc-arkon-gecis-liste">
             {engeller.map((e) => <Bant key={`${e.kural}:${e.metin}`} ton="uyari" baslik={ENGEL_ADI[e.kural]} rol="note">{e.metin}</Bant>)}
           </div>
-          <CokSatir etiket="Gerekçe" required rows={4} maxLength={KURAL_GECISI_GEREKCE_EN_COK} value={gerekce} disabled={hata !== null}
+          <CokSatir etiket="Gerekçe" data-ilk-odak required rows={4} maxLength={KURAL_GECISI_GEREKCE_EN_COK} value={gerekce} disabled={hata !== null}
             onChange={(e) => gerekceYaz(e.target.value)}
             ipucu={yeterli ? `${String(uzunluk)} / ${String(KURAL_GECISI_GEREKCE_EN_COK)} · Gerekçe, adınız ve saat iş geçmişine yazılır.`
               : `${String(uzunluk)} / en az ${String(KURAL_GECISI_GEREKCE_EN_AZ)}`} />

@@ -7,7 +7,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { kuralGecisiAyrintisi, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import {
-  emirBaslat, emirDevam, emirDuraklat, kuralGecisleri, planAyrimiCozucusu, sahaAtamasiCozucusu, smartesHareketi, uretimEmriAc,
+  emirBaslat, emirDevam, emirDuraklat, kuralGecisleri, makineDevral, planAyrimiCozucusu, sahaAtamasiCozucusu, smartesHareketi, uretimEmriAc,
 } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet, type HazirlikCozucusu } from './hazirlik.ts';
@@ -150,6 +150,25 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     await o().vt.tx((db) => emirDuraklat(db, operator, emir));
     await o().vt.tx((db) => emirDevam(db, operator, emir, [planlanan]));
     assert.equal((await izler(emir)).length, 2, 'engel yoksa gerekçesiz geçer, iz yazılmaz');
+  });
+
+  test('B3 makine devral: Sorarak geç gerekçesiz 409 + kuralGecisi (öteki iş durmaz); gerekçeyle devralır, iz eylem devral', async () => {
+    await kip(AYRIM, 'sor');
+    const planlanan = await makineKur(), ayrilmis = await makineKur();
+    const { uretimEmriId: emir } = await ac(planlanan);
+    const { uretimEmriId: tutan } = await ac(ayrilmis);
+    const { isEmriIdleri: [k1] } = await ac(ayrilmis);
+    // Makineyi ayıran iş başlamamış üçüncü iştir; başlamış iş ayırmaz (makine-ayrimlari.test.ts).
+    canli = [{ makineId: ayrilmis, isEmriId: k1!, baslangic: dk(20) }];
+    await o().vt.tx((db) => emirBaslat(db, operator, tutan, [ayrilmis], undefined, undefined, undefined, gecis('makine-ayrimi')));
+    const kullanim = (await o().sahip.tek<{ id: number }>(
+      'SELECT id FROM uretim_emirleri_makine_kullanimi WHERE makine_id = $1 AND bitis IS NULL', [ayrilmis]))!.id;
+    await assert.rejects(o().vt.tx((db) => makineDevral(db, operator, emir, kullanim)), gecisReddi(['makine-ayrimi']));
+    assert.ok(await o().sahip.tek('SELECT 1 FROM uretim_emirleri_makine_kullanimi WHERE id = $1 AND bitis IS NULL', [kullanim]), 'red ötekinin kullanımını kapatmaz');
+    await o().vt.tx((db) => makineDevral(db, operator, emir, kullanim, undefined, undefined, undefined, gecis('makine-ayrimi')));
+    const iz = await izler(emir);
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_makine_kullanimi WHERE id = $1 AND bitis IS NULL', [kullanim]))?.n, 0, 'devralınca ötekinin kullanımı kapanır');
+    assert.deepEqual(iz.map((x) => [x.kural, x.eylem, x.gerekce, x.makineIdleri]), [['makine-ayrimi', 'devral', 'ORN-TEZGAH arızalı, bakım bekleniyor', [ayrilmis]]]);
   });
 
   test('B4 ve B3 birlikte: gerekçesiz tek 409 iki engeli taşır; yalnız biri listede ise yine 409; ikisiyle iki iz', async () => {
