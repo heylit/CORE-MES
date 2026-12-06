@@ -7,9 +7,9 @@ import type { OrnekVeriTanimi } from '#cekirdek/ornek-veri.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { isiBirKezCalistir, modulIsleriniKesfet } from '#cekirdek/zamanlayici.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapPaketCevabi, PpapPaketListesiCevabi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { temizle as dosyaTemizle } from '../../dosya/servis.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
@@ -846,7 +846,10 @@ describe('PPAP dosyası (akış)', () => {
 
     // Öğeden kaldırılan ekin içeriği paket anahtarına bağlı: sahipsiz temizlik (7 gün) koşsa da P1'in eki iner; P2'de yok.
     await o().sahip.sorgu("UPDATE dosya SET bagsiz_zaman = now() - interval '8 days' WHERE ozet = $1", [ozet]);
-    await o().vt.tx((db) => dosyaTemizle(db));
+    // Dosya modülünün zamanlanmış temizlik işi çekirdeğin iş keşfiyle koşar (başka modülün servisi ithal edilmez).
+    const temizlik = (await modulIsleriniKesfet()).find((i) => i.ad === 'dosya-temizlik');
+    assert.ok(temizlik, 'dosya-temizlik işi bulunamadı');
+    assert.equal(await isiBirKezCalistir(o().vt, temizlik), 'tamam');
     const ind = await oku(okur, `${yol}/1/ekler/3/${ozet}`);
     assert.equal(ind.statusCode, 200, ind.body);
     assert.deepEqual(ind.rawPayload, pdf);
