@@ -772,7 +772,7 @@ export const canliyaAlinanlarSonra = (db: Db, an: string): Promise<CanliyaAlinan
   db.sorgu(`SELECT id AS "senaryoId", ad, kapatan_kisi_id AS "kisiId", to_json(kapanma) #>> '{}' AS zaman
               FROM plan_senaryosu WHERE durum = 'canliya_alindi' AND kapanma > $1::timestamptz ORDER BY kapanma, id`, [an]);
 
-// Seçilen andan sonraki değişiklik defteri satırları (en çok `sinir`), zaman sırasıyla.
-export const defterSonra = (db: Db, an: string, sinir: number): Promise<DefterOkumasi[]> =>
-  db.sorgu(`SELECT id::int AS id, olay, bekleyen_id AS "bekleyenId", ne, ayrinti, isler, gerekce, kisi_id AS "kisiId", zaman
-              FROM plan_degisiklik_defteri WHERE zaman > $1::timestamptz ORDER BY id LIMIT $2`, [an, sinir]);
+// Seçilen andan sonraki değişiklik defteri satırlarından istenen olaylar: en yeni `sinir` satır, zaman sırasıyla (eskiler düşer).
+export const defterSonra = async (db: Db, an: string, olaylar: readonly string[], sinir: number): Promise<DefterOkumasi[]> =>
+  (await db.sorgu<DefterOkumasi>(`SELECT id::int AS id, olay, bekleyen_id AS "bekleyenId", ne, ayrinti, isler, gerekce, kisi_id AS "kisiId", zaman
+              FROM plan_degisiklik_defteri WHERE zaman > $1::timestamptz AND olay = ANY($2::text[]) ORDER BY id DESC LIMIT $3`, [an, [...olaylar], sinir])).reverse();

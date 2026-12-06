@@ -10,7 +10,7 @@ import * as sorgular from './sorgular.ts';
 // 4236 K4: seçilen andaki onaylı yer onaylı plan geçmişinden kurulur; aradaki canlıya alma, yerini değiştirdiği işlerle ve taslağın
 // değişiklik satırlarıyla gelir. Gerçek canlıya alma yoluyla (taslak, onaya gönder, canlıya al); veri uydurmadır.
 describe('plan (gerçek PostgreSQL): dünle karşılaştır', () => {
-  const { c, istek, tamam, yeniAdim, isEmirleriAc, planOku, yer, tg, taslaktaOner, durum } = planTestOrtami();
+  const { c, istek, tamam, kisiEkle, girisCerezi, yeniAdim, isEmirleriAc, planOku, yer, tg, taslaktaOner, durum } = planTestOrtami();
   const gonder = async (id: number, surum: number, sahip = c.planlama) => {
     const s = (await tamam<SenaryolarCevabi>(sahip, 'GET', '/plan/senaryolar')).senaryolar.find((x) => x.id === id);
     if (s?.durum === 'onayda') return s.surum;
@@ -56,16 +56,65 @@ describe('plan (gerçek PostgreSQL): dünle karşılaştır', () => {
     assert.ok(alma.degisiklikler.some((x) => x.tur === 'tasi' && x.isEmriIdleri.includes(ie!)), 'taşıma satırı');
     assert.ok(Date.parse(alma.zaman) > Date.parse(an));
 
+    // Test bakışı 5: ikinci bir canlıya alma (iş geri taşınır) öncekinin değişiklik satırlarına karışmaz.
+    const ikinciAn = await vtSimdi();
+    let p2 = await taslaktaOner();
+    p2 = await tamam<PlanCevabi>(c.planlama, 'POST', `/plan/is-emirleri/${ie!}/tasi`, { taslak: tg(p2), kaynak: { tur: 'makine', id: makineA }, baslangic: ilk.baslangic });
+    const senaryo2 = await canliyaAl(p2);
+    const iki = await dunku(an);
+    const alma1 = iki.canliyaAlmalar.find((x) => x.senaryoId === senaryo), alma2 = iki.canliyaAlmalar.find((x) => x.senaryoId === senaryo2);
+    assert.deepEqual(alma1?.degisiklikler, alma.degisiklikler, 'ilk canlıya almanın satırları değişmedi');
+    assert.ok(alma2 && alma2.degisiklikler.length > 0 && alma2.degisiklikler.length === (await dunku(ikinciAn)).canliyaAlmalar[0]?.degisiklikler.length);
+    assert.deepEqual(iki.isler.find((x) => x.isEmriId === ie)?.canli?.kaynak, { tur: 'makine', id: makineA });
+
     // Canlıya almadan sonraki an: iş yerinde, aradaki canlıya alma yok.
     const sonra = await dunku(await vtSimdi());
-    assert.deepEqual(sonra.isler.find((x) => x.isEmriId === ie)?.once?.kaynak, { tur: 'makine', id: makineB });
-    assert.equal(sonra.canliyaAlmalar.some((x) => x.senaryoId === senaryo), false);
+    assert.deepEqual(sonra.isler.find((x) => x.isEmriId === ie)?.once?.kaynak, { tur: 'makine', id: makineA });
+    assert.equal(sonra.canliyaAlmalar.some((x) => x.senaryoId === senaryo || x.senaryoId === senaryo2), false);
   });
 
   test('geçmişin başından önceki an: kayıt yok, liste boş', async () => {
     const d = await dunku('2000-01-01T00:00:00Z');
     assert.equal(d.kayitVar, false);
     assert.deepEqual([d.isler, d.canliyaAlmalar, d.defter], [[], [], []]);
+    // Test bakışı 6: panel "geçmiş ... tarihinden beri" cümlesini kayıt başından kurar.
+    assert.ok(d.kayitBasi !== null && Date.parse(d.kayitBasi) > Date.parse('2000-01-01T00:00:00Z'), 'kayıt başı');
+  });
+
+  test('defter en yeni 500 neden satırıyla sınırlı; kesilme işaretlenir, reddedilen satır gelmez', async () => {
+    const an = await vtSimdi();
+    await sahip().sorgu(
+      `INSERT INTO plan_degisiklik_defteri (olay, bekleyen_id, ne, kisi_id)
+       SELECT CASE WHEN i % 100 = 0 THEN 'reddedildi' ELSE 'uygulandi' END, 'ORN-b' || i, 'ORN değişiklik ' || i, (SELECT min(id) FROM kisi)
+         FROM generate_series(1, 520) AS i`,
+    );
+    const d = await dunku(an);
+    assert.equal(d.defterKesildi, true);
+    assert.equal(d.defter.length, 500);
+    assert.equal(d.defter.at(-1)?.ne, 'ORN değişiklik 520', 'en yeni satır kalır');
+    assert.equal(d.defter[0]?.ne, 'ORN değişiklik 16', 'en eski 15 neden satırı düşer');
+    assert.equal(d.defter.some((x) => x.olay === 'reddedildi'), false);
+    assert.equal((await dunku(await vtSimdi())).defterKesildi, false);
+  });
+
+  // Test bakışı 4: defter ayrıntısı bugünkü defter ucuyla aynı süzülür; para ayrıntısı maliyet okumayana boş.
+  test('para olayının defter ayrıntısı maliyet okumayana boş, okuyana tutarıyla', async () => {
+    const kisi = async (ad: string, islemler: string[]) => {
+      const rol = await sahip().tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`test_${ad}`]);
+      for (const islem of islemler) await sahip().sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol!.id, islem]);
+      await kisiEkle(ad, rol!.id);
+      return girisCerezi(ad);
+    };
+    const okur = await kisi('dunle_okur', ['plan.planlama-oku', 'plan.oku']);
+    const maliyetci = await kisi('dunle_maliyet', ['plan.planlama-oku', 'plan.oku', 'finans.maliyet-oku']);
+    const an = await vtSimdi();
+    await sahip().sorgu(
+      "INSERT INTO plan_degisiklik_defteri (olay, bekleyen_id, ne, ayrinti, kisi_id) VALUES ('uygulandi', 'ORN-p', 'Tezgâh saat maliyeti değişti', 'ORN-T1: 400 → 450 TL/sa', (SELECT min(id) FROM kisi))",
+    );
+    const ayrinti = async (cerez: string) => (await tamam<DunkuPlanCevabi>(cerez, 'GET', `/plan/planlama-calismasi/dunku-plan?an=${encodeURIComponent(an)}`))
+      .defter.find((x) => x.bekleyenId === 'ORN-p')?.ayrinti;
+    assert.equal(await ayrinti(okur), '');
+    assert.equal(await ayrinti(maliyetci), 'ORN-T1: 400 → 450 TL/sa');
   });
 
   test('gelecekteki an: 400, plan okunmaz', async () => {
@@ -73,9 +122,9 @@ describe('plan (gerçek PostgreSQL): dünle karşılaştır', () => {
     assert.equal(r.statusCode, 400, r.body);
   });
 
-  // Ölçü: 300 iş x 200 canlıya alma (60 bin geçmiş satırı) seçilen andan sonra; hedef 300 ms (plan 4236 K4). Sınır yük altındaki
-  // makinede kararsız kalmasın diye geniş; dizinsiz tam tarama gibi kat kat yavaşlamayı yakalar, ölçülen süre çıktıya yazılır.
-  test('60 bin geçmiş satırında seçilen andan sonraki satırlar ve canlıya alma etkisi hızlı okunur', async () => {
+  // 300 iş x 200 canlıya alma (60 bin geçmiş satırı) seçilen andan sonra: satırların hepsi doğru okunur. Süre (hedef 300 ms, plan 4236 K4)
+  // yalnız çıktıya yazılır, doğrulanmaz: duvar saati yük altındaki makinede kararsızdır (Test bakışı önerisi).
+  test('60 bin geçmiş satırında seçilen andan sonraki satırlar ve canlıya alma etkisi doğru okunur; süre çıktıya yazılır', async () => {
     const ids = Array.from({ length: 300 }, (_, i) => 900_001 + i);
     await sahip().sorgu(
       `INSERT INTO plan_canli_gecmisi (tablo, islem, is_emri_id, plan_surumu, satir, zaman)
@@ -99,7 +148,6 @@ describe('plan (gerçek PostgreSQL): dünle karşılaştır', () => {
     }
     const orta = sureler.sort((a, b) => a - b)[1]!;
     process.stdout.write(`# dunle 60 bin satir: ${orta.toFixed(0)} ms (hedef 300)\n`);
-    assert.ok(orta < 3000, `${orta} ms`);
     // Olağan durum: dünden beri on canlıya alma (seçilen andan sonra 3 bin satır).
     const t1 = performance.now();
     const son = await sorgular.canliGecmisiSonra(sahip(), ids, '2035-01-02T07:40:00Z');

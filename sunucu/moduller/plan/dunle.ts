@@ -16,7 +16,7 @@ import type { CanliHamYer } from './sorgular.ts';
 const planOkurMu = (k: Kullanici) => islemVarMi(k, 'plan.oku') || islemVarMi(k, 'plan.yaz');
 // Defter satırı sınırı: bir günde düşen bekleyen değişiklik bunun çok altındadır (VARSAYIM); aşarsa en eskiler gelir.
 const DEFTER_EN_COK = 500;
-const NEDEN_DEFTERI = new Set(['uygulandi', 'kaynak', 'degisiklik']);
+const NEDEN_DEFTERI = ['uygulandi', 'kaynak', 'degisiklik'];
 
 const yerOf = (y: CanliHamYer | null) => (y === null ? null : {
   kaynak: y.makineId !== null ? { tur: 'makine' as const, id: y.makineId } : { tur: 'kisi' as const, id: y.kisiId! },
@@ -30,7 +30,7 @@ export async function dunkuPlan(db: Db, kullanici: Kullanici, an: string): Promi
   if (anMs > Date.now() + 60_000) throw dogrulama('Karşılaştırılan an gelecekte olamaz.', 'an');
   const bas = await sorgular.canliGecmisiBasi(db);
   const kayitBasi = bas === null ? null : bas.toISOString();
-  if (bas === null || anMs < bas.getTime()) return { an: anIso, kayitVar: false, kayitBasi, isler: [], canliyaAlmalar: [], defter: [] };
+  if (bas === null || anMs < bas.getTime()) return { an: anIso, kayitVar: false, kayitBasi, isler: [], canliyaAlmalar: [], defter: [], defterKesildi: false };
 
   const tc = await tabanVeCanli(db, kullanici);
   const idler = tc.isler.map((i) => i.isEmriId);
@@ -42,7 +42,10 @@ export async function dunkuPlan(db: Db, kullanici: Kullanici, an: string): Promi
   const alinanlar = await sorgular.canliyaAlinanlarSonra(db, anIso);
   const etki = canliyaAlmaEtkisi(gecmis, simdiki);
   const degisiklikler = await sorgular.degisiklikler(db, alinanlar.map((x) => x.senaryoId));
-  const defter = (await sorgular.defterSonra(db, anIso, DEFTER_EN_COK)).filter((d) => NEDEN_DEFTERI.has(d.olay));
+  // Bir fazlası okunur: sınırı aşan gün ekrana "eski satırlar gösterilmiyor" diye söylenir (Risk bilgi notu).
+  const defterHam = await sorgular.defterSonra(db, anIso, NEDEN_DEFTERI, DEFTER_EN_COK + 1);
+  const defterKesildi = defterHam.length > DEFTER_EN_COK;
+  const defter = defterKesildi ? defterHam.slice(1) : defterHam;
   const adlar = await kisiAdlari(db, [...new Set([...alinanlar.map((x) => x.kisiId), ...defter.map((d) => d.kisiId)])]);
   const g = gorunum(kullanici);
 
@@ -59,5 +62,6 @@ export async function dunkuPlan(db: Db, kullanici: Kullanici, an: string): Promi
       degisiklikler: degisiklikler.filter((d) => d.senaryoId === x.senaryoId).map((d) => ({ tur: d.tur, ozet: d.ozet, isEmriIdleri: d.isEmriIdleri })),
     })),
     defter: defter.map(({ kisiId, zaman, ...d }) => ayrintiyiSuz({ ...d, kisi: adlar.get(kisiId) ?? null, zaman: zaman.toISOString() }, g)),
+    defterKesildi,
   };
 }

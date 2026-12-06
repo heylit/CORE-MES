@@ -48,4 +48,21 @@ describe('dünle karşılaştır: canlıya almanın etkisi', () => {
     const e = canliyaAlmaEtkisi([gecmis(7, T1, Y1)], new Map([[7, { ...Y1, makineId: 2, yazma: T1 }]]));
     assert.deepEqual([...(e.get(T1) ?? [])], [7]);
   });
+
+  // Test bakışı 1: yalnız kişisi ya da yalnız bitişi değişen iş de yer değiştirmiş sayılır.
+  test('yalnız kişi ya da yalnız bitiş değişince iş o canlıya almaya yazılır', () => {
+    const kisili = { ...Y1, kisiId: 5 };
+    const kisisi = { ...Y1, kisiId: 6, yazma: T1 };
+    const uzun = { ...Y1, bitis: '2026-12-07T14:00:00Z', yazma: T1 };
+    assert.deepEqual([...canliyaAlmaEtkisi([gecmis(8, T1, kisili)], new Map([[8, kisisi]])).get(T1) ?? []], [8]);
+    assert.deepEqual([...canliyaAlmaEtkisi([gecmis(9, T1, Y1)], new Map([[9, uzun]])).get(T1) ?? []], [9]);
+  });
+  // Test bakışı 2: silinip sonraki bir canlıya almada aynı yere geri yazılan iş, silindiği canlıya almada "kalktı" sayılır.
+  test('silinip sonra aynı yere geri yazılan iş: silindiği canlıya almada kalktı, geri yazıldığında girdi', () => {
+    const geri = { ...Y1, yazma: T2 };
+    const e = canliyaAlmaEtkisi([gecmis(10, T1, Y1)], new Map([[10, geri]]));
+    assert.deepEqual([...e.get(T1) ?? []], [10]);
+    assert.deepEqual([...e.get(T2) ?? []], [10]);
+  });
 });
+

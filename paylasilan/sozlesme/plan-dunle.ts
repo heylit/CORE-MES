@@ -34,6 +34,8 @@ export const dunkuPlanCevabi = z.object({
   isler: z.array(dunkuIs),
   canliyaAlmalar: z.array(canliyaAlma),
   defter: z.array(defterSatiri),
+  // Defter en yeni satırlarla sınırlıdır; daha eskisi varsa true (ekran söyler).
+  defterKesildi: z.boolean(),
 });
 
 export type DunkuPlanSorgusu = z.output<typeof dunkuPlanSorgusu>;

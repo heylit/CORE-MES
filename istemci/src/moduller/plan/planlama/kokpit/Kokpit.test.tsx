@@ -615,6 +615,18 @@ describe('Kokpit', () => {
     if (!screen.queryByRole('menu', { name: 'Araçlar' })) fireEvent.click(screen.getByRole('button', { name: 'Araçlar' }));
     return within(screen.getByRole('menu', { name: 'Araçlar' })).getByText(ad).closest('button')!;
   };
+  // 4236 K4 (Test bakışı 7): "Dünle karşılaştır" uç gibi plan okuma ister; yalnız planlama okuyana menüde yoktur.
+  it('Dünle karşılaştır yalnız plan okuyana ya da yazana görünür', () => {
+    const var_ = (islemler: string[]): boolean => {
+      cleanup();
+      ac({ yetki: yetkiKur([PLANLAMA_ISLEMI, ...islemler]) }, false);
+      fireEvent.click(screen.getByRole('button', { name: 'Araçlar' }));
+      return within(screen.getByRole('menu', { name: 'Araçlar' })).queryByText('Dünle karşılaştır') !== null;
+    };
+    expect(var_([])).toBe(false);
+    expect(var_(['plan.oku'])).toBe(true);
+    expect(var_(['plan.yaz'])).toBe(true);
+  });
   it('Araçlar menüsü: Duruş ve mesai açılır ve kapanır; Ayarlar sayfaya gider; menü seçimle kapanır', () => {
     const { git } = ac();
     expect(within(screen.getByRole('button', { name: 'Araçlar' })).queryByText('Araçlar')).not.toBeNull();
