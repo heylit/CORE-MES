@@ -142,20 +142,25 @@ export function UretimAkisi({ ara }: { ara: string }) {
     </div>
   );
   const satirlar = veri === undefined ? [] : emreGore ? emreGoreSirala(veri.satirlar) : veri.satirlar;
+  // Toplamlar listelenen satırlardandır (süzgeç ve sayfa); başlıktaki kayıt sayısı ortak sayının yerine kendi rozetindedir.
   const grup: TabloGrubu<UretimAkisiSatiri> | undefined = !emreGore ? undefined : {
     yol: grupYolu,
     baslik: (yol) => {
       const t = grupToplami(satirlar, yol);
+      const kayit = <Rozet ton="pasif">{t.kayit} kayıt</Rozet>;
       if (yol.length === 1) {
         const parca = satirlar.find((s) => s.emir?.no === yol[0] && s.parca !== null)?.parca;
         return (
           <span className="tc-ua-grup">
             <strong>{yol[0]}</strong>{parca ? <span>{parca.ad}</span> : null}
-            <span className="tc-ua-grup-toplam">Biten {t.biten ?? YOK} · Hurda {t.hurda}</span>
+            <span className="tc-ua-grup-toplam" title={t.biten === null ? 'Biten: listede son operasyonun sağlam kaydı yok' : 'Biten: listede son operasyonun sağlamı'}>
+              Biten {t.biten ?? YOK} · Hurda {t.hurda}
+            </span>
+            {kayit}
           </span>
         );
       }
-      return <span className="tc-ua-grup">{yol[1]}<span className="tc-ua-grup-toplam">Sağlam {t.saglam} · Hurda {t.hurda}</span></span>;
+      return <span className="tc-ua-grup">{yol[1]}<span className="tc-ua-grup-toplam">Sağlam {t.saglam} · Hurda {t.hurda}</span>{kayit}</span>;
     },
   };
   const gorunumler = (
@@ -183,6 +188,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
       {veri && (
         <>
           {veri.kesildi && <p className="tc-ua-not" role="status">Bu aralıkta çok kayıt var; en yeni kayıtlar listeleniyor. Aralığı daraltın.</p>}
+          {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
           <div className="tc-ua-liste">
             <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={SUTUNLAR} satirlar={satirlar} satirAnahtari={(s) => s.id} grup={grup}
               serit={(s) => (sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
