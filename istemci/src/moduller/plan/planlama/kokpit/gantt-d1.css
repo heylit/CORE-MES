@@ -1,0 +1,17 @@
+/* 4233 D1: gecikme kuyruğu ve dar çubukta ilk karakter. Yalnız tasarım değişkenleri. */
+
+/* Terminden plan bitişine kırmızı tarama, sonunda "+N gün". Çubuğun geç kalan parçasının üstüne yarı saydam biner; basılmaz,
+   basış altındaki çubuğa geçer. Rozet çubuk sonundaki dış etiketin başını örter (rozet önce okunur, tam yazı ipucunda). */
+.tc-pyq-gecikme {
+  position: absolute; top: var(--b-1); bottom: var(--b-1); left: var(--x); width: var(--w); z-index: 1;
+  background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--d-gec) 22%, transparent) 0 var(--b-1), transparent var(--b-1) var(--b-2));
+  border-bottom: var(--cizgi) solid var(--d-gec); pointer-events: none;
+}
+.tc-pyq-gecikme > b {
+  position: absolute; left: 100%; bottom: 0; margin-left: var(--b-1); padding: 0 var(--b-1);
+  border-radius: var(--yari-1); background: var(--d-gec); color: var(--panel-solid);
+  font-family: var(--font-mono); font-size: var(--yazi-xs); line-height: 1.4; white-space: nowrap;
+}
+
+/* Yazı sığmayan dar çubuk boş kutu değildir: kodun başı görünür (kesik), tamamı ipucundadır. */
+.tc-pyq-tahta .tc-pyq-is[data-etiket="yok"] > b { display: block; min-width: 0; overflow: hidden; text-overflow: clip; }

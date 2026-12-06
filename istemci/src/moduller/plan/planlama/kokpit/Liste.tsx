@@ -74,8 +74,8 @@ export function Liste({ m, cx, goz, emirler, secEmir, secIs, zaman, sec, yanan =
         {simge(l)}
         <span className="tc-pyq-kart">
           <span className="tc-pyq-kart-ust">
-            <b>{e.no}</b>
-            <span className="tc-pyq-kart-sag"><FarkRozeti f={farkOlustur(e)} />{(() => { const i = ilerleme(e, m.isler); return i ? <Halka i={i} kucuk /> : null; })()}</span>
+            <b title={e.no}>{emirKuyrugu(e.no)}</b>
+            <span className="tc-pyq-kart-sag"><FarkRozeti f={farkOlustur(e)} kisa />{(() => { const i = ilerleme(e, m.isler); return i ? <Halka i={i} kucuk /> : null; })()}</span>
           </span>
           <span className="tc-pyq-kart-alt">
             <span title={e.urun}>{e.urun}</span>

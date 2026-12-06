@@ -7,9 +7,6 @@ import {
 
 // 3533: Kokpit tablosunun durumu (sıralama, sütunlar, bölme eni), tablo başındaki araçlar, tamamlanma dairesi ve fark rozeti.
 
-// Tablet ve altında varsayılan sütunlar azalır (Tahta bu genişlikte ancak dört sütun taşır).
-const DAR_SORGU = '(max-width: 1279px)';
-const darMi = (): boolean => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia(DAR_SORGU).matches;
 // Ok tuşuyla bölme bu kadar px oynar.
 const OK_ADIMI = 24;
 
@@ -25,23 +22,16 @@ export interface TabloDurumu {
 export function useTablo(): TabloDurumu {
   const [ayar, setAyar] = useState<TabloAyari>(ayarOku);
   const [sira, siraSec] = useState<Siralama>('plan');
-  const [dar, setDar] = useState<boolean>(darMi);
   // Sürükleme sürerken genişlik yalnız ekranda değişir; bırakılınca saklanır.
   const [gecici, setGecici] = useState<number | null>(null);
-  useEffect(() => {
-    if (typeof window.matchMedia !== 'function') return undefined;
-    const q = window.matchMedia(DAR_SORGU), degisti = (): void => { setDar(q.matches); };
-    q.addEventListener('change', degisti);
-    return () => { q.removeEventListener('change', degisti); };
-  }, []);
-  const sutunlar = ayar.sutunlar ?? varsayilanSutunlar(dar);
+  const sutunlar = ayar.sutunlar ?? varsayilanSutunlar();
   const yaz = useCallback((y: TabloAyari): void => { setAyar(y); ayarYaz(y); }, []);
   const sutunDegistir = useCallback((id: SutunKimligi): void => {
     if (id === 'emir') return;
-    const simdiki = ayar.sutunlar ?? varsayilanSutunlar(dar), y = new Set(simdiki);
+    const simdiki = ayar.sutunlar ?? varsayilanSutunlar(), y = new Set(simdiki);
     if (y.has(id)) y.delete(id); else y.add(id);
     yaz({ ...ayar, sutunlar: sutunlariDuzenle(y) });
-  }, [ayar, dar, yaz]);
+  }, [ayar, yaz]);
   const enYaz = useCallback((en: number | null, kalici: boolean): void => {
     if (kalici) { setGecici(null); yaz({ ...ayar, en }); } else setGecici(en);
   }, [ayar, yaz]);

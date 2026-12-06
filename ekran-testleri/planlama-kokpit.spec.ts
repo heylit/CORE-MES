@@ -2571,11 +2571,11 @@ test('Kokpit 3533: sol bölme sütunlu tablo; Sıralama, Sütunlar ve ayraç; ad
     await tasma();
     await cek('1-telefon-gecikme');
   } else {
-    const genis = bilgi.project.name === 'g1280';
     const tahta = bolum.locator('.tc-pyq-tahta');
     await expect(tahta).toBeVisible();
     const basliklar = bolum.getByRole('columnheader');
-    await expect(basliklar).toHaveText(genis ? ['Emir', 'Ürün', 'Adet', 'Termin', 'Plan bitiş', 'Fark', 'İlerleme'] : ['Emir', 'Termin', 'Fark', 'İlerleme']);
+    // 4233 D1: varsayılan tablo her genişlikte dardır; öteki sütunlar Sütunlar menüsünden açılır.
+    await expect(basliklar).toHaveText(['Emir', 'Fark', 'İlerleme']);
     const s1 = bolum.locator('[data-satir="S1"]');
     await expect(s1.locator('.tc-pyq-fark[data-ton="gec"]')).toContainText('geç');
     // Tamamlanma dairesi her genişlikte: S1 iki adımdan hiçbiri bitmedi; plansız S4'te daire yok.
@@ -2611,9 +2611,9 @@ test('Kokpit 3533: sol bölme sütunlu tablo; Sıralama, Sütunlar ve ayraç; ad
     expect(mk.y).toBeGreaterThanOrEqual(dk.y + dk.height - 1);
     await cek('2-sutunlar');
     await menu.getByRole('checkbox', { name: 'Fark' }).uncheck();
-    await expect(basliklar).toHaveCount(genis ? 6 : 3);
+    await expect(basliklar).toHaveCount(2);
     await menu.getByRole('checkbox', { name: 'Fark' }).check();
-    await expect(basliklar).toHaveCount(genis ? 7 : 4);
+    await expect(basliklar).toHaveCount(3);
     await page.keyboard.press('Escape');
     await expect(menu).toBeHidden();
     await expect(sutunDugme).toBeFocused();
@@ -2635,7 +2635,6 @@ test('Kokpit 3533: sol bölme sütunlu tablo; Sıralama, Sütunlar ve ayraç; ad
     const adim = bolum.locator('[data-satir="S1>S1.a2"]');
     await expect(adim.getByRole('cell').first()).toHaveText('2. Freze');
     await expect(adim.getByRole('cell').last()).toHaveText('Bekliyor');
-    if (genis) await expect(adim.getByRole('cell').nth(1)).toHaveText('F-01');
     await tasma();
     await cek('4-adimlar');
     await s1.locator('button[data-agac]').click();
@@ -2645,7 +2644,9 @@ test('Kokpit 3533: sol bölme sütunlu tablo; Sıralama, Sütunlar ve ayraç; ad
     // Tezgâhlar gözü: aynı tablo dili, Sıralama ve Sütunlar yok.
     await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Tezgâhlar' }).click();
     const tez = kokpit.getByRole('region', { name: 'Tezgâhlar' });
-    await expect(tez.getByRole('columnheader')).toHaveText(['Tezgâh', 'Ad', 'Yük', 'Şu an']);
+    // 4233 D1: Tezgâh ve Yük; ad ve şu an kodun ipucunda, durum kodun önünde nokta.
+    await expect(tez.getByRole('columnheader')).toHaveText(['Tezgâh', 'Yük']);
+    await expect(tez.locator('.tc-pyq-satir[data-satir="M1"] [title*="Deneme torna"]')).toHaveCount(1);
     await expect(tez.getByRole('combobox', { name: 'Sıralama' })).toHaveCount(0);
     await expect(tez.locator('.tc-pyq-satir[data-satir="M1"] .tc-pyq-yuk')).toContainText('%');
     await expect(tez.locator('.tc-pyq-satir[data-satir="M1"] .tc-pyq-durum')).toBeVisible();
@@ -3875,3 +3876,71 @@ for (const buyukYazi of [false, true]) {
     expect(ag.hatalar).toEqual([]);
   });
 }
+
+// 4233 D1: geç emirde terminden plan bitişine kırmızı kuyruk ve "+N" rozeti (S1: termin 20.10 21:00, plan bitişi 21.10 17:00, 20 sa geç);
+// zamanında emirde kuyruk yok. Tek kısaltma: emir no sondan kısalır (…10-031), tamamı ipucunda; Ay'da yazısı sığmayan çubuk boş kutu
+// değildir. Telefonda kart emir no'yu sondan kısaltır, fark kısa yazılır. Emir numaraları uydurmadır (ORN-).
+test('Kokpit 4233 D1: gecikme kuyruğu ve rozeti; tek kısaltma; dar çubukta kodun başı; telefonda kısa no; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  await taslakSunucusu(page);
+  const no = (i: number) => `MM-ORN-00002-26-10-03${String(i)}`;
+  const sp = { siparis: '901', no: 'MM-ORN-00009-26-10-001', musteri: 'Deneme Müşteri A' };
+  await page.route('**/api/plan/planlama-kaynagi', (r) => json(r, kaynakCevabi({ emirler: { orders: [1, 2, 3, 4].map((i) => ({ id: `S${String(i)}`, no: no(i) })) }, siparisBaglari: { S1: { ...sp, kalem: 1 }, S2: { ...sp, kalem: 2 } } })));
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  const cek = async (ad: string) => { await page.waitForTimeout(800); await page.screenshot({ path: `/tmp/tmiv2-ekran/4233-d1-${ad}-${bilgi.project.name}.png` }); };
+  const bolum = kokpit.getByRole('region', { name: 'Emirler' });
+  if (bilgi.project.name === 'g360') {
+    const kart = bolum.locator('li[data-liste-satir="S1"]');
+    await expect(kart.locator('.tc-pyq-kart-ust > b')).toHaveText('…10-031');
+    await expect(kart.locator('.tc-pyq-kart-ust > b')).toHaveAttribute('title', no(1));
+    await expect(kart.locator('.tc-pyq-fark[data-ton="gec"]')).toHaveAttribute('data-kisa', '');
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await cek('0-telefon');
+    expect(ag.hatalar).toEqual([]);
+    return;
+  }
+  const tahta = bolum.locator('.tc-pyq-tahta');
+  await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
+  const kuyruk = tahta.locator('[data-gecikme="S1"]');
+  await expect(kuyruk).toBeVisible();
+  await expect(kuyruk).toHaveText('+20 sa');
+  await expect(tahta.locator('[data-gecikme="S2"], [data-gecikme="S3"], [data-gecikme="S4"]')).toHaveCount(0);
+  // Kuyruk termin işaretinde başlar, emrin son adımının bitişinde biter; rozet kuyruğun hemen sağındadır.
+  const yer = await tahta.evaluate((k) => {
+    const r = (s: string) => k.querySelector<HTMLElement>(s)?.getBoundingClientRect() ?? null;
+    const q = r('[data-satir="S1"] [data-gecikme="S1"]'), t = r('[data-satir="S1"] .tc-pyq-satir-termin'), c = r('[data-satir="S1"] [data-is="S1.a2"]'), b = r('[data-gecikme="S1"] > b');
+    return q && t && c && b ? { bas: q.left - (t.left + t.width / 2), son: q.right - c.right, rozet: b.left - q.right } : null;
+  });
+  expect(yer).not.toBeNull();
+  expect(Math.abs(yer!.bas)).toBeLessThan(3);
+  expect(Math.abs(yer!.son)).toBeLessThan(3);
+  expect(yer!.rozet).toBeGreaterThanOrEqual(0);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('1-kuyruk');
+  // Ay: emir çubuğu kodu sondan kısalır; yazısı sığmayan çubukta kodun başı görünür (boş kutu yok).
+  const k = await tahta.boundingBox();
+  if (!k) throw new Error('tahta yok');
+  await page.mouse.move(k.x + k.width * 0.7, k.y + 60);
+  await page.keyboard.down('Control');
+  for (let i = 0; i < 8 && (await tahta.getAttribute('data-olcek')) !== 'A'; i++) { await page.mouse.wheel(0, 300); await page.waitForTimeout(150); }
+  await page.keyboard.up('Control');
+  await expect(tahta).toHaveAttribute('data-olcek', 'A');
+  const kodlar = await tahta.locator('[data-kademe] > b').allTextContents();
+  expect(kodlar).toContain('…10-001');
+  for (const x of kodlar) expect(x).toMatch(/^…\d\d-\d+$/);
+  // Bu veride yazısı hiç sığmayan çubuk çıkmayabilir: ilk çubuk o duruma alınır (yalnız biçim kuralı ölçülür, çizim kararı etiketYeri testinde).
+  const bos = await tahta.evaluate((t) => {
+    const c = t.querySelector<HTMLElement>('.tc-pyq-is[data-kademe]'), b = c?.querySelector<HTMLElement>(':scope > b');
+    if (!c || !b) return null;
+    c.setAttribute('data-etiket', 'yok');
+    return getComputedStyle(b).display !== 'none' && b.getBoundingClientRect().width > 0;
+  });
+  expect(bos).toBe(true);
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await cek('2-ay');
+  expect(ag.hatalar).toEqual([]);
+});

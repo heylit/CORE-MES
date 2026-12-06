@@ -8,6 +8,8 @@ import { DURDURMA_BEKLIYOR, DURUS_OKUNMADI, adimBeklemeYazisi, adimPaylari, adim
 import { adimYeri, type SiraKarti } from './yerlestirme.ts';
 import type { YerlestirmeHedefi } from './Yerlestirme.tsx';
 import { kartSonucu, listeSirasi } from './yol.ts';
+import { kisaGecikme } from './gecikme-kuyrugu.ts';
+import { emirKuyrugu } from '../ortak/emir-no.ts';
 
 // Liste ortada düzeni (3414 b): tek sipariş tablosu. Satırda siparişin durumu ve tek düğme durur; satır açılınca o siparişin sonucu
 // (bitiş, termin, geçse neden), adımları ve tezgâhlardaki yeri görünür. Bütün tezgâhlar istenince açılır.
@@ -68,7 +70,8 @@ const durumYazisi = (k: SiraKarti): string => {
   if (k.durum === 'risk') return 'Riskli';
   if (k.durum === 'iyi') return 'Zamanında';
   const g = Math.max(0, ...k.emirler.map((e) => e.gecikme ?? 0));
-  return `${sureYaz(g)} geç`;
+  // 4233 D1: telefonda rozet kısa; tam süre satır açılınca ayrıntıda.
+  return kisaGecikme(g);
 };
 
 export function ListeDuzeni({ m, p, kartlar, acik, ac, zaman, mesgul, planla, yenidenPlanla, hamle, surum, malzemeBekleyen, kolPartileri, kol, adimBekle, adimEk, adimSorunu = null, tahta, satirBirincil, adimSec, seciliIs, tasi = null, bol = null, bolAcik = null, bolunmus, hedef, secimiBirak, malzemeAni }: ListeDuzeniOzellikleri) {
@@ -102,7 +105,7 @@ export function ListeDuzeni({ m, p, kartlar, acik, ac, zaman, mesgul, planla, ye
         return (
           <div className="tc-pyq-ld-kart" key={k.kok} data-d={k.durum} data-acik={secili ? '' : undefined}>
             <div className="tc-pyq-ld-satir" role="row" data-kart={k.kok}>
-              <b role="cell" className="tc-pyq-mono">{ad}</b>
+              <b role="cell" className="tc-pyq-mono" title={ad}>{k.siparis ? ad : emirKuyrugu(ad)}</b>
               <span role="cell">{bas?.urun ?? ''}{k.emirler.length > 1 ? ` · ${emirSayisi(k)}` : bas ? ` · ${String(bas.adet)} adet` : ''}</span>
               <span role="cell" data-ad="Termin">{k.termin === null ? 'yok' : zaman(k.termin)}</span>
               <span role="cell" data-ad="Bitiş">{bitis === null ? '—' : zaman(bitis)}</span>
