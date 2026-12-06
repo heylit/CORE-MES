@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { PDFArray, PDFDocument, PDFRawStream, StandardFonts, decodePDFRawStream } from 'pdf-lib';
-import { belgePdf, pdfDosyaAdi, satirlaraBol, type BelgeModeli } from './index.ts';
+import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRawStream, PDFRef, StandardFonts, decodePDFRawStream } from 'pdf-lib';
+import { EklenemeyenPdf, belgePdf, bolumluBelgePdf, pdfDosyaAdi, satirlaraBol, type BelgeModeli } from './index.ts';
 
 // Testte yerleşik Helvetica ölçülür (test dosya okumaz); Türkçe harfli gömülü TTF basımı DEVIR'de pdftoppm ile doğrulandı.
 async function yaziTipi() {
@@ -103,5 +103,87 @@ describe('ortak PDF parçası (3902-3)', () => {
 
   it('dosya adı Windows için temizlenir', () => {
     expect(pdfDosyaAdi('RFQ-2026-001 / Ön teknik: liste?')).toBe('RFQ-2026-001 - Ön teknik- liste-.pdf');
+  });
+
+  // 4206 D3b: bölümlü belge (PPAP paketi): parça başına yeni sayfa ve kendi yönü, bütün belgede "n / N", parça başına yer imi,
+  // dış PDF sayfaları aynen, resim kâğıda oturur, filigran her sayfada; şifreli ya da bozuk dış PDF adıyla reddedilir.
+  describe('bölümlü belge', () => {
+    const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), (c) => c.charCodeAt(0));
+    const kagitBasligi = { logo: null, ad: 'ORN PPAP Paketi', kimlik: [{ etiket: 'Dosya', deger: 'PPAP-7/P1' }] };
+    const disPdf = async (sayfa: number): Promise<Uint8Array> => {
+      const d = await PDFDocument.create();
+      for (let i = 0; i < sayfa; i += 1) d.addPage([300, 400]);
+      return d.save();
+    };
+    const metinler = (pdf: PDFDocument, n: number): string => {
+      const akis = pdf.getPage(n).node.Contents();
+      const akislar = akis instanceof PDFArray ? akis.asArray().map((r) => pdf.context.lookup(r)) : [akis];
+      return akislar.map((a) => (a instanceof PDFRawStream ? new TextDecoder('latin1').decode(decodePDFRawStream(a).decode()) : '')).join('');
+    };
+    const yerImleri = (pdf: PDFDocument): { ad: string; sayfa: number }[] => {
+      const kok = pdf.catalog.lookup(PDFName.of('Outlines'), PDFDict);
+      const sayfaRefleri = pdf.getPages().map((p) => p.ref.toString());
+      const sonuc: { ad: string; sayfa: number }[] = [];
+      let ref = kok.get(PDFName.of('First'));
+      while (ref instanceof PDFRef) {
+        const d = pdf.context.lookup(ref, PDFDict);
+        const hedef = d.lookup(PDFName.of('Dest'), PDFArray).get(0);
+        sonuc.push({ ad: d.lookup(PDFName.of('Title'), PDFHexString).decodeText(), sayfa: sayfaRefleri.indexOf(hedef.toString()) });
+        ref = d.get(PDFName.of('Next'));
+      }
+      return sonuc;
+    };
+
+    it('parçalar sırayla, kendi yönüyle; yer imi parçanın ilk sayfasına; numara bütün belgede; filigran her sayfada', async () => {
+      const uzun = MODEL.bolumler[3]!;
+      const veri = await bolumluBelgePdf({
+        baslik: 'ORN PPAP-7 P1', kagitBasligi, filigran: 'IC KOPYA',
+        parcalar: [
+          { tur: 'belge', yerImi: 'Kapak', model: { baslik: 'Kapak', bolumler: [{ tur: 'paragraf', metin: 'ORN parça' }] } },
+          { tur: 'belge', yerImi: '7 Kontrol planı', model: { baslik: 'Kontrol planı', yon: 'yatay', bolumler: [uzun] } },
+          { tur: 'pdf', yerImi: '15 Ek: ORN rapor', veri: await disPdf(2) },
+          { tur: 'resim', yerImi: '1 Balonlu resim', baslik: 'Balonlu resim', resim: { tur: 'png', veri: png } },
+        ],
+      }, 'yerlesik');
+      const pdf = await PDFDocument.load(veri);
+      expect(pdf.getTitle()).toBe('ORN PPAP-7 P1');
+      const boyutlar = pdf.getPages().map((p) => [Math.round(p.getWidth()), Math.round(p.getHeight())].join('x'));
+      const yatay = boyutlar.filter((b) => b === '842x595').length;
+      expect(yatay, 'uzun tablo birden çok yatay sayfa').toBeGreaterThan(1);
+      expect(boyutlar).toEqual(['595x842', ...Array<string>(yatay).fill('842x595'), '300x400', '300x400', '595x842']);
+      expect(yerImleri(pdf)).toEqual([
+        { ad: 'Kapak', sayfa: 0 }, { ad: '7 Kontrol planı', sayfa: 1 }, { ad: '15 Ek: ORN rapor', sayfa: 1 + yatay }, { ad: '1 Balonlu resim', sayfa: 3 + yatay },
+      ]);
+      const y = await yaziTipi();
+      // encodeText "<...>" verir; sayfa metni kâğıt başlığında ayrı hücrede değil altta tek dizgidir, köşeli ayraçsız aranır.
+      const hex = (t: string): string => y.encodeText(t).toString().slice(1, -1);
+      const toplam = pdf.getPageCount();
+      for (let i = 0; i < toplam; i += 1) {
+        const m = metinler(pdf, i);
+        expect(m.includes(hex(`Sayfa ${String(i + 1)} / ${String(toplam)}`)), `${String(i + 1)}. sayfa numarası`).toBe(true);
+        expect(m.includes(hex('IC KOPYA')), `${String(i + 1)}. sayfa filigran`).toBe(true);
+      }
+      // Kâğıt başlığı kendi sayfalarımızda var, dış PDF sayfasında yok (içeriğin üstüne çizilmez).
+      const baslik = hex('PPAP-7/P1');
+      expect(metinler(pdf, 0).includes(baslik)).toBe(true);
+      expect(metinler(pdf, 1 + yatay).includes(baslik)).toBe(false);
+      expect((metinler(pdf, 3 + yatay).match(/ Do\b/g) ?? []).length, 'resim sayfaya çizilir').toBe(1);
+    });
+
+    it('filigransız belgede filigran yok; tek belgeli eski çağrı değişmez', async () => {
+      const pdf = await PDFDocument.load(await bolumluBelgePdf({ baslik: 'ORN', parcalar: [{ tur: 'belge', yerImi: 'A', model: { baslik: 'A', bolumler: [] } }] }, 'yerlesik'));
+      const y = await yaziTipi();
+      expect(metinler(pdf, 0).includes(y.encodeText('IC KOPYA').toString().slice(1, -1))).toBe(false);
+      expect(yerImleri(pdf)).toEqual([{ ad: 'A', sayfa: 0 }]);
+    });
+
+    it('şifreli dış PDF "şifreli", bozuk dış PDF "okunamadı" diye parça adıyla reddedilir', async () => {
+      const d = await PDFDocument.load(await disPdf(1));
+      d.context.trailerInfo.Encrypt = d.context.obj({ Filter: 'Standard' });
+      const sifreli = await d.save();
+      const dene = (veri: Uint8Array) => bolumluBelgePdf({ baslik: 'ORN', parcalar: [{ tur: 'pdf', yerImi: '15 Ek: ORN', veri }] }, 'yerlesik');
+      await expect(dene(sifreli)).rejects.toThrow(new EklenemeyenPdf('15 Ek: ORN', 'sifreli'));
+      await expect(dene(new Uint8Array([1, 2, 3]))).rejects.toThrow('15 Ek: ORN: PDF okunamadı.');
+    });
   });
 });

@@ -1,5 +1,5 @@
 import fontkit from '@pdf-lib/fontkit';
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, StandardFonts, degrees, rgb, type PDFFont, type PDFImage, type PDFPage, type PDFRef } from 'pdf-lib';
 
 // Belge modelinden A4 PDF (dikey ya da yatay): ekranların kendi kağıdını çizmemesi için tek parça. Metin seçilebilir kalır; Türkçe harfler için
 // sabit TTF gömülür (uygulamanın değişken woff2 yazı tipleri PDF'te çizilmiyor). Sayı ve tarih biçimi çağıranın işidir.
@@ -257,23 +257,32 @@ function kagitBasligiCiz(k: Kagit, s: PDFPage, b: KagitBasligi, logo: PDFImage |
   });
 }
 
-// 'yerlesik': pdf-lib'in Helvetica'sı; ğ, ş, ı, İ gibi harfler '?' olur. Yalnız dizgi ölçümü (test) içindir; belge gömülü TTF ile basılır.
-export async function belgePdf(model: BelgeModeli, yaziTipleri?: YaziTipleri | 'yerlesik'): Promise<Uint8Array> {
+async function yaziTipleriniGom(belge: PDFDocument, yaziTipleri?: YaziTipleri | 'yerlesik'): Promise<{ normal: PDFFont; kalin: PDFFont }> {
   const tipler = yaziTipleri ?? await (await import('./yazi-tipi.ts')).yaziTipleriniYukle();
-  const belge = await PDFDocument.create();
   belge.registerFontkit(fontkit);
-  belge.setTitle(model.baslik);
-  belge.setProducer('CORE MES');
-  belge.setCreator('CORE MES');
   const normal = tipler === 'yerlesik' ? await belge.embedFont(StandardFonts.Helvetica) : await belge.embedFont(tipler.normal, { subset: true });
   const kalin = tipler === 'yerlesik' ? await belge.embedFont(StandardFonts.HelveticaBold) : await belge.embedFont(tipler.kalin, { subset: true });
+  return { normal, kalin };
+}
+
+function yeniBelge(baslik: string): Promise<PDFDocument> {
+  return PDFDocument.create().then((belge) => {
+    belge.setTitle(baslik);
+    belge.setProducer('CORE MES');
+    belge.setCreator('CORE MES');
+    return belge;
+  });
+}
+
+// Modelin gövdesini yeni sayfalardan başlayarak çizer; kâğıt başlığı ve sayfa numarası sonra, bütün sayfalar bilinince çizilir.
+function govdeCiz(belge: PDFDocument, normal: PDFFont, kalin: PDFFont, model: BelgeModeli, kagitBasligi: KagitBasligi | null, baslikCiz: boolean): Kagit {
   const boyut: [number, number] = model.yon === 'yatay' ? [A4[1], A4[0]] : A4;
-  const ust = model.kagitBasligi ? kagitBasligiYuksekligi(model.kagitBasligi, kalin, boyut[0] - 2 * KENAR) + 10 : 0;
+  const ust = kagitBasligi ? kagitBasligiYuksekligi(kagitBasligi, kalin, boyut[0] - 2 * KENAR) + 10 : 0;
   const k = new Kagit(belge, normal, kalin, boyut, ust);
 
-  if (!model.kagitBasligi) k.paragraf(model.baslik, BOYUT.baslik, kalin);
+  if (baslikCiz) k.paragraf(model.baslik, BOYUT.baslik, kalin);
   if (model.altBaslik) k.paragraf(model.altBaslik, BOYUT.altBaslik, normal, SOLUK);
-  if (!model.kagitBasligi) {
+  if (baslikCiz) {
     k.y -= 6;
     k.sayfa.drawLine({ start: { x: KENAR, y: k.y }, end: { x: KENAR + k.g, y: k.y }, thickness: 1, color: MUREKKEP });
   }
@@ -295,15 +304,125 @@ export async function belgePdf(model: BelgeModeli, yaziTipleri?: YaziTipleri | '
     else tablo(k, b, ek);
   }
   if (model.imzalar && model.imzalar.length > 0) imzalar(k, model.imzalar);
+  return k;
+}
 
-  const toplam = k.sayfalar.length;
-  const logo = model.kagitBasligi?.logo ? await logoGom(belge, model.kagitBasligi.logo) : null;
-  k.sayfalar.forEach((s, i) => {
+interface Damga { kagit: Kagit | null; kagitBasligi: KagitBasligi | null }
+// Bütün sayfalar çizildikten sonra: kâğıt başlığı, "Sayfa n / N", alt bilgi ve filigran. Dış PDF sayfasına (kagit null) yalnız numara ve filigran.
+function damgala(sayfalar: readonly { sayfa: PDFPage; damga: Damga }[], normal: PDFFont, logo: PDFImage | null, altBilgi: string | null, filigran: string | null): void {
+  const toplam = sayfalar.length;
+  sayfalar.forEach(({ sayfa: s, damga }, i) => {
     const sag = `Sayfa ${String(i + 1)} / ${String(toplam)}`;
-    if (model.kagitBasligi) kagitBasligiCiz(k, s, model.kagitBasligi, logo, sag);
-    s.drawText(sag, { x: k.boyut[0] - KENAR - normal.widthOfTextAtSize(sag, BOYUT.kucuk), y: KENAR - BOYUT.kucuk, size: BOYUT.kucuk, font: normal, color: SOLUK });
-    if (model.altBilgi) s.drawText(temizle(model.altBilgi, normal).replace(/\n/g, ' '), { x: KENAR, y: KENAR - BOYUT.kucuk, size: BOYUT.kucuk, font: normal, color: SOLUK });
+    const k = damga.kagit;
+    if (k && damga.kagitBasligi) kagitBasligiCiz(k, s, damga.kagitBasligi, logo, sag);
+    const alt = k ? KENAR - BOYUT.kucuk : BOYUT.kucuk;
+    s.drawText(sag, { x: s.getWidth() - (k ? KENAR : BOYUT.kucuk * 2) - normal.widthOfTextAtSize(sag, BOYUT.kucuk), y: alt, size: BOYUT.kucuk, font: normal, color: SOLUK });
+    if (k && altBilgi) s.drawText(temizle(altBilgi, normal).replace(/\n/g, ' '), { x: KENAR, y: alt, size: BOYUT.kucuk, font: normal, color: SOLUK });
+    if (filigran) {
+      const boy = Math.min(s.getWidth(), s.getHeight()) / 8;
+      const metin = temizle(filigran, normal);
+      const g = normal.widthOfTextAtSize(metin, boy);
+      const aci = Math.atan2(s.getHeight(), s.getWidth());
+      s.drawText(metin, {
+        x: s.getWidth() / 2 - (g / 2) * Math.cos(aci), y: s.getHeight() / 2 - (g / 2) * Math.sin(aci),
+        size: boy, font: normal, color: SOLUK, opacity: 0.18, rotate: degrees((aci * 180) / Math.PI),
+      });
+    }
   });
+}
+
+// 'yerlesik': pdf-lib'in Helvetica'sı; ğ, ş, ı, İ gibi harfler '?' olur. Yalnız dizgi ölçümü (test) içindir; belge gömülü TTF ile basılır.
+export async function belgePdf(model: BelgeModeli, yaziTipleri?: YaziTipleri | 'yerlesik'): Promise<Uint8Array> {
+  const belge = await yeniBelge(model.baslik);
+  const { normal, kalin } = await yaziTipleriniGom(belge, yaziTipleri);
+  const kagitBasligi = model.kagitBasligi ?? null;
+  const k = govdeCiz(belge, normal, kalin, model, kagitBasligi, !kagitBasligi);
+  const logo = kagitBasligi?.logo ? await logoGom(belge, kagitBasligi.logo) : null;
+  damgala(k.sayfalar.map((sayfa) => ({ sayfa, damga: { kagit: k, kagitBasligi } })), normal, logo, model.altBilgi ?? null, null);
+  return belge.save({ useObjectStreams: false });
+}
+
+// Bölümlü belge (4206 D3b, PPAP paketi gibi): her parça yeni sayfadan başlar, yönü kendinedir; numara bütün belgede "n / N"; parça başına
+// yer imi; dış PDF sayfaları aynen, resim A4'e oturtularak eklenir; istenirse her sayfaya filigran.
+export type BelgeParcasi =
+  | { tur: 'belge'; yerImi: string; model: Omit<BelgeModeli, 'kagitBasligi' | 'altBilgi'> }
+  | { tur: 'pdf'; yerImi: string; veri: Uint8Array | ArrayBuffer }
+  | { tur: 'resim'; yerImi: string; baslik: string; resim: BelgeLogosu };
+export interface BolumluBelge {
+  baslik: string;
+  kagitBasligi?: KagitBasligi | null;
+  altBilgi?: string | null;
+  filigran?: string | null;
+  parcalar: BelgeParcasi[];
+}
+export class EklenemeyenPdf extends Error {
+  readonly yerImi: string;
+  constructor(yerImi: string, neden: 'sifreli' | 'bozuk') {
+    super(neden === 'sifreli' ? `${yerImi}: şifreli PDF eklenemez.` : `${yerImi}: PDF okunamadı.`);
+    this.yerImi = yerImi;
+  }
+}
+
+async function disPdfAc(p: Extract<BelgeParcasi, { tur: 'pdf' }>): Promise<PDFDocument> {
+  let kaynak: PDFDocument;
+  try {
+    kaynak = await PDFDocument.load(p.veri, { updateMetadata: false });
+  } catch (h) {
+    // pdf-lib EncryptedPDFError'u ad vermeden atar; iletisinden tanınır.
+    throw new EklenemeyenPdf(p.yerImi, h instanceof Error && /encrypted/i.test(h.message) ? 'sifreli' : 'bozuk');
+  }
+  return kaynak;
+}
+
+// pdf-lib'in yer imi API'si yok: katalogdaki Outlines sözlüğü elle kurulur (PDF 1.7, 12.3.3). Tek düzey, belge sırasıyla.
+function yerImleriEkle(belge: PDFDocument, imler: readonly { ad: string; sayfa: PDFRef }[]): void {
+  if (imler.length === 0) return;
+  const ctx = belge.context;
+  const kok = ctx.nextRef();
+  const refler = imler.map(() => ctx.nextRef());
+  imler.forEach((im, i) => {
+    const d = ctx.obj({ Title: PDFHexString.fromText(im.ad), Parent: kok, Dest: [im.sayfa, 'Fit'] });
+    if (i > 0) d.set(PDFName.of('Prev'), refler[i - 1]!);
+    if (i < refler.length - 1) d.set(PDFName.of('Next'), refler[i + 1]!);
+    ctx.assign(refler[i]!, d);
+  });
+  ctx.assign(kok, ctx.obj({ Type: 'Outlines', First: refler[0]!, Last: refler[refler.length - 1]!, Count: refler.length }));
+  belge.catalog.set(PDFName.of('Outlines'), kok);
+  belge.catalog.set(PDFName.of('PageMode'), PDFName.of('UseOutlines'));
+}
+
+export async function bolumluBelgePdf(b: BolumluBelge, yaziTipleri?: YaziTipleri | 'yerlesik'): Promise<Uint8Array> {
+  const belge = await yeniBelge(b.baslik);
+  const { normal, kalin } = await yaziTipleriniGom(belge, yaziTipleri);
+  const kagitBasligi = b.kagitBasligi ?? null;
+  const sayfalar: { sayfa: PDFPage; damga: Damga }[] = [];
+  const imler: { ad: string; sayfa: PDFRef }[] = [];
+  for (const p of b.parcalar) {
+    const ilk = sayfalar.length;
+    if (p.tur === 'belge') {
+      const k = govdeCiz(belge, normal, kalin, p.model, kagitBasligi, true);
+      for (const sayfa of k.sayfalar) sayfalar.push({ sayfa, damga: { kagit: k, kagitBasligi } });
+    } else if (p.tur === 'pdf') {
+      const kaynak = await disPdfAc(p);
+      const kopyalar = await belge.copyPages(kaynak, kaynak.getPageIndices());
+      for (const sayfa of kopyalar) sayfalar.push({ sayfa: belge.addPage(sayfa), damga: { kagit: null, kagitBasligi: null } });
+    } else {
+      const k = govdeCiz(belge, normal, kalin, { baslik: p.baslik, bolumler: [] }, kagitBasligi, true);
+      const resim = await logoGom(belge, p.resim);
+      const alan = { g: k.g, h: k.y - KENAR - BOYUT.kucuk * 2 };
+      if (resim === null) k.paragraf('Resim okunamadı.', BOYUT.metin, normal, SOLUK);
+      else {
+        const olcek = Math.min(alan.g / resim.width, alan.h / resim.height, 1);
+        k.sayfa.drawImage(resim, { x: KENAR + (alan.g - resim.width * olcek) / 2, y: k.y - resim.height * olcek, width: resim.width * olcek, height: resim.height * olcek });
+      }
+      for (const sayfa of k.sayfalar) sayfalar.push({ sayfa, damga: { kagit: k, kagitBasligi } });
+    }
+    const sayfa = sayfalar[ilk]?.sayfa;
+    if (sayfa) imler.push({ ad: p.yerImi, sayfa: sayfa.ref });
+  }
+  const logo = kagitBasligi?.logo ? await logoGom(belge, kagitBasligi.logo) : null;
+  damgala(sayfalar, normal, logo, b.altBilgi ?? null, b.filigran ?? null);
+  yerImleriEkle(belge, imler);
   return belge.save({ useObjectStreams: false });
 }
 
