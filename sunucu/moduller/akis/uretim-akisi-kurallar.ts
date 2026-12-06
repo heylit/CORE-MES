@@ -312,20 +312,22 @@ export interface AdimYerGirdisi {
   nereyeTeslim: { id: number; durum: 'yolda' | 'alindi' } | null;
   istasyonKonumId: number | null;
 }
-// Açık istek varsa Nereden isteğin kaynağıdır (seçilen yer ve hali); yoksa girdinin düşüldüğü ya da durduğu konum. Rota yeri adımın
-// kendi istasyonudur (R gelene kadar). Nereye teslim varsa hedefi (rota: sonraki adımın istasyonu), yoksa çıktının durduğu istasyon.
+// Açık istek varsa Nereden isteğin kaynağıdır (seçilen yer ve hali); yoksa girdinin düşüldüğü ya da durduğu konum. Nereye teslim varsa
+// hedefi, yoksa çıktının durduğu istasyon. Rota işareti konuma göredir (4248 R): Nereden adımın giriş yeri (yoksa istasyonu), Nereye
+// adımın çıkış yeri ya da sonraki adımın girişi.
+export interface AdimRotaKonumu { girisKonumId: number | null; nereyeKonumId: number | null }
 export function adimYerleri(
-  s: UretimAkisiSatiri, o: AdimYerGirdisi, cikan: number | null, rotaIstasyonId: number | null,
+  s: UretimAkisiSatiri, o: AdimYerGirdisi, cikan: number | null, rota: AdimRotaKonumu,
 ): UretimAkisiSatiri {
   const istek = o.neredenIstek;
   const durdugu = konumYeri(o.nereden);
   const nereden = istek !== null
     ? { ...(istasyonYeri(istek.kaynakIstasyon) ?? DEPO_YERI), islem: { tur: 'istek' as const, id: istek.id, durum: istek.durum } }
-    : durdugu === null ? null : { ...durdugu, rota: o.nereden?.id === o.istasyonKonumId };
+    : durdugu === null ? null : { ...durdugu, rota: rota.girisKonumId !== null && o.nereden?.id === rota.girisKonumId };
   const teslim = o.nereyeTeslim;
   const hedef = konumYeri(o.nereye);
   const nereye = hedef === null || teslim === null ? hedef : {
-    ...hedef, rota: rotaIstasyonId !== null && hedef.istasyonId === rotaIstasyonId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum },
+    ...hedef, rota: rota.nereyeKonumId !== null && o.nereye?.id === rota.nereyeKonumId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum },
   };
   return { ...s, giren: o.giren, nereden, cikan, nereye };
 }

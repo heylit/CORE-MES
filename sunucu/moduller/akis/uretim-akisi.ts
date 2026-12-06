@@ -12,7 +12,7 @@ import type { KaliteAkisSatiri } from '../kalite-merkezi/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
-import { adimGirdisi, adimNeredenYerleri, adimYerOzetleri, akisHedefKonumlari, istasyonKonumuOku, stokAkisKayitlari } from '../stok/disari.ts';
+import { adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari } from '../stok/disari.ts';
 import type { StokAkisSatiri } from '../stok/disari.ts';
 import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri, AsamaKaynakSatiri } from '../uretim-emirleri/disari.ts';
@@ -162,50 +162,45 @@ async function adimYerleriniDoldur(db: Db, satirlar: UretimAkisiSatiri[]): Promi
   const adimlar = [...ozetler.values()].map((a) => ({ isEmriId: a.id, uretimEmriId: a.uretimEmriId, istasyonId: a.istasyonId }));
   const yerler = await adimYerOzetleri(db, adimlar);
   const saglamlar = await adimSaglamlari(db, adimIdleri);
-  const rotalar = await rotaHedefleri(db, adimlar.map((a) => a.uretimEmriId));
+  const rotalar = await adimRotaYerleri(db, adimlar);
   const istasyonlar = await istasyonAdlari(db, tekil([...yerler.values()].map((y) => y.neredenIstek?.kaynakIstasyonId ?? null)));
   return satirlar.map((x) => {
     const y = x.asama === 'uretim' && x.adim !== null ? yerler.get(x.adim.id) : undefined;
     if (x.adim === null || y === undefined) return x;
     const istek = y.neredenIstek === null ? null
       : { id: y.neredenIstek.id, durum: y.neredenIstek.durum, kaynakIstasyon: adli(istasyonlar, y.neredenIstek.kaynakIstasyonId, 'İstasyon') };
-    const sonraki = rotalar.get(x.adim.id) ?? null;
-    return adimYerleri(x, { ...y, neredenIstek: istek }, saglamlar.get(x.adim.id) ?? null, sonraki?.fason === false ? sonraki.istasyonId : null);
+    const r = rotalar.get(x.adim.id);
+    return adimYerleri(x, { ...y, neredenIstek: istek }, saglamlar.get(x.adim.id) ?? null,
+      { girisKonumId: r?.girisKonumId ?? null, nereyeKonumId: r?.nereyeKonumId ?? null });
   });
-}
-// Rota hedefi: emirde sıradaki adım (son adımda yok, varsayım 4). R gelene kadar yalnız istasyon ve fason bilgisi.
-async function rotaHedefleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { isEmriId: number; istasyonId: number | null; fason: boolean }>> {
-  const adimlar = await emirAdimlari(db, emirIdleri);
-  const sonraki = new Map<number, { isEmriId: number; istasyonId: number | null; fason: boolean }>();
-  adimlar.forEach((a, i) => {
-    const b = adimlar[i + 1];
-    if (b !== undefined && b.uretimEmriId === a.uretimEmriId) sonraki.set(a.isEmriId, { isEmriId: b.isEmriId, istasyonId: b.istasyonId, fason: b.fason });
-  });
-  return sonraki;
 }
 
-// 4248 G5 STK-UA1/STK-UA2: hücreye basınca açılan yer listesi. Nereden: girdinin bulunduğu yerler (adımın istasyonu rota yeridir);
-// Nereye: rota hedefi önde (sonraki adımın istasyonu ya da fason firması), sonra öteki istasyonlar ve ara alanlar.
+// 4248 G5 STK-UA1/STK-UA2: hücreye basınca açılan yer listesi. Nereden: girdinin bulunduğu yerler (rota yeri adımın giriş yeri, yoksa
+// istasyonu); Nereye: rota hedefi önde (adımın çıkış yeri, sonraki adımın girişi ya da fason firması), sonra öteki istasyonlar ve ara alanlar.
 export async function uretimAkisiYerleri(db: Db, sorgu: UretimAkisiYerleriSorgusu): Promise<UretimAkisiYerleriCevabi> {
   const adim = await isEmriOzeti(db, sorgu.isEmriId);
   if (adim === null) throw bulunamadi('Adım bulunamadı.');
   const a = { isEmriId: adim.id, uretimEmriId: adim.uretimEmriId, istasyonId: adim.istasyonId };
   const istasyonKonumId = adim.istasyonId === null ? null : await istasyonKonumuOku(db, adim.istasyonId);
+  const rota = (await adimRotaYerleri(db, [a])).get(adim.id);
   if (sorgu.yon === 'nereden') {
     const girdi = await adimGirdisi(db, a);
     if (girdi === null) return { yerler: [] };
     return {
       yerler: (await adimNeredenYerleri(db, a, girdi)).map((y) => {
         const { islem: _islem, ...yer } = konumYeri(y.konum)!;
-        return { ...yer, rota: y.konum.id === istasyonKonumId, serbest: y.serbest, pasif: y.pasif };
+        return { ...yer, rota: rota?.girisKonumId != null && y.konum.id === rota.girisKonumId, serbest: y.serbest, pasif: y.pasif };
       }),
     };
   }
-  const sonraki = (await rotaHedefleri(db, [adim.uretimEmriId])).get(adim.id) ?? null;
-  const fason = sonraki?.fason === true ? await fasonYeri(db, sonraki.isEmriId) : [];
-  const ic = (await akisHedefKonumlari(db)).filter((k) => k.id !== istasyonKonumId).map((k) => {
+  const fason = rota?.sonrakiFasonIsEmriId != null ? await fasonYeri(db, rota.sonrakiFasonIsEmriId) : [];
+  const hedefId = rota?.nereyeKonumId ?? null;
+  const hedefler = await akisHedefKonumlari(db);
+  // Rota yeri (raf gözü, depo zemini) teslim hedefleri listesinde olmayabilir: ayrıca okunur.
+  const ek = hedefId === null || hedefId === istasyonKonumId || hedefler.some((k) => k.id === hedefId) ? [] : await akisKonumlariOku(db, [hedefId]);
+  const ic = [...hedefler, ...ek].filter((k) => k.id !== istasyonKonumId).map((k) => {
     const { islem: _islem, ...yer } = konumYeri(k)!;
-    return { ...yer, rota: sonraki?.fason === false && sonraki.istasyonId !== null && k.istasyonId === sonraki.istasyonId, serbest: null, pasif: null };
+    return { ...yer, rota: k.id === hedefId, serbest: null, pasif: null };
   });
   return { yerler: [...fason, ...ic.filter((y) => y.rota), ...ic.filter((y) => !y.rota)] };
 }
