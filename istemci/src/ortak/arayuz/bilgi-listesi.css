@@ -1,0 +1,4 @@
+.tc-bilgi { margin: 0; display: grid; gap: var(--b-1); min-inline-size: 0; }
+.tc-bilgi-satir { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--b-2); }
+.tc-bilgi-satir dt { color: var(--muted); }
+.tc-bilgi-satir dd { margin: 0; overflow-wrap: anywhere; }
