@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KmNumunePlani, KmPfmeaKaynagi, KmPfmeaZinciri, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import {
+  balonGirdileri, balonHatalari, balonlarDegisti, balonTaslagiKur, kontrolTaslagiHatali, prosesHatalari,
   kontrolGovdesi, kontrolPlaniKur, kontrolTaslagiDegisti, kontrolTaslagiKur, pfmeaPlaniKur, pfmeaSirasi, planOpNo, prosesGovdesi, prosesTaslagi, prosesZincirleri, tepkiSirasi, type PlanSatiri,
 } from './kontrol-plani.ts';
 
@@ -46,7 +47,8 @@ describe('Kontrol planı satırları (3848-3)', () => {
   it('gövde aşama ve yalnız dolu tepkileri taşır; metin kırpılır; değişmeyen taslak kaydettirmez', () => {
     const r = resim();
     const t = kontrolTaslagiKur(r);
-    expect(t).toEqual({ asama: 'on_seri', tepkiler: { 1: 'ORN- durdur', 2: '', 3: '' }, proses: [] });
+    expect(t).toMatchObject({ asama: 'on_seri', tepkiler: { 1: 'ORN- durdur', 2: '', 3: '' }, proses: [] });
+    expect(Object.keys(t.balonlar)).toEqual(['1', '2', '3']);
     expect(kontrolTaslagiDegisti(r, t)).toBe(false);
     const yeni = { ...t, asama: 'seri' as const, tepkiler: { ...t.tepkiler, 1: '', 3: '  ORN- ayır  ' } };
     expect(kontrolTaslagiDegisti(r, yeni)).toBe(true);
@@ -162,5 +164,56 @@ describe('4181 b: PFMEA sırası', () => {
   it('PFMEA yoksa sıra değişmez', () => {
     const plan = [satir('a', { zincirler: [1] }), satir('b', {})];
     expect(pfmeaSirasi(plan, null).map((s) => s.anahtar)).toEqual(['a', 'b']);
+  });
+});
+
+// 4207 dilim 4: ızgaradaki balon alanları. Uydurma değerler (ORN-).
+describe('Kontrol planı ızgarası balon alanları (4207 dilim 4)', () => {
+  const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+  const r = () => resim({ balonlar: [balon(1, { ayrinti, yer: [5, 6], yerKipi: 'yakin', kritik: true, yontem: 'cmm', olcuAletiGerekir: true }), balon(2, { ayrinti })] });
+
+  it('taslak kayıtlı balondan kurulur; değişmeyen taslak balon planı yazdırmaz', () => {
+    const t = kontrolTaslagiKur(r());
+    expect(t.balonlar[1]).toEqual({ nominal: 'Ø10', tolerans: '', alt: '9.9', ust: '10.1', tur: '', tanim: '', detay: '', musteriKodu: '', birim: '', datum: '', adet: '', alet: '', siklik: '', olcumNotu: '' });
+    expect(balonlarDegisti(r(), t)).toBe(false);
+  });
+
+  it('gövde resmin bütün balonlarını taşır: yazılan alanlar taslaktan, yer, yöntem ve kritik kayıtlıdan; ayrıntı bütün', () => {
+    const t = kontrolTaslagiKur(r());
+    const yeni = { ...t, balonlar: { ...t.balonlar, 1: { ...balonTaslagiKur(r().balonlar[0]!), tanim: ' ORN- delik ', alet: 'Mikrometre', birim: 'mm', adet: '2', alt: '9,95', ust: '' } } };
+    expect(balonlarDegisti(r(), yeni)).toBe(true);
+    const g = balonGirdileri(r(), yeni.balonlar);
+    expect(g).toHaveLength(2);
+    expect(g[0]).toEqual({
+      id: 1, no: 1, nominal: 'Ø10', tolerans: null, alt: '9,95', ust: null, alet: 'Mikrometre', siklik: null, kritik: true, yontem: 'cmm', olcuAletiGerekir: true,
+      tur: null, sayfa: 1, x: 10, y: 20, yaziKutusu: null, yer: [5, 6], yerKipi: 'yakin',
+      ayrinti: { detay: null, musteriKodu: null, tanim: 'ORN- delik', birim: 'mm', datum: null, adet: 2, olcumNotu: null },
+    });
+    expect(g[1]).toMatchObject({ id: 2, no: 2, alt: '9.9', ust: '10.1', ayrinti });
+  });
+
+  it('ayrıntıyı göndermeyen cevapta ayrıntı yazılmaz (sunucuda kalır)', () => {
+    const eski = resim();
+    expect(balonGirdileri(eski, kontrolTaslagiKur(eski).balonlar)[0]).not.toHaveProperty('ayrinti');
+  });
+
+  it('hücre hataları: nominal zorunlu, sınır sayı, alt <= üst, tek taraf geçerli, adet 1-999, birim listeden, uzunluk', () => {
+    const b = balonTaslagiKur(balon(1));
+    expect(balonHatalari(b)).toEqual({});
+    expect(balonHatalari({ ...b, nominal: ' ' })).toEqual({ nominal: 'Nominal zorunlu.' });
+    expect(balonHatalari({ ...b, alt: 'ORN' })).toHaveProperty('alt');
+    expect(balonHatalari({ ...b, alt: '10.2', ust: '10.1' })).toEqual({ ust: 'Üst sınır alttan küçük.' });
+    expect(balonHatalari({ ...b, alt: '10,1', ust: '10.1' })).toEqual({});
+    expect(balonHatalari({ ...b, alt: '', ust: '1.6' })).toEqual({});
+    expect(balonHatalari({ ...b, adet: '0' })).toHaveProperty('adet');
+    expect(balonHatalari({ ...b, adet: '1000' })).toHaveProperty('adet');
+    expect(balonHatalari({ ...b, adet: '999' })).toEqual({});
+    expect(balonHatalari({ ...b, birim: 'ORN' })).toHaveProperty('birim');
+    expect(balonHatalari({ ...b, tanim: 'a'.repeat(121) })).toHaveProperty('tanim');
+    const t = kontrolTaslagiKur(r());
+    expect(kontrolTaslagiHatali(t)).toBe(false);
+    expect(kontrolTaslagiHatali({ ...t, balonlar: { ...t.balonlar, 2: { ...t.balonlar[2]!, nominal: '' } } })).toBe(true);
+    expect(kontrolTaslagiHatali({ ...t, tepkiler: { ...t.tepkiler, 1: 'a'.repeat(301) } })).toBe(true);
+    expect(prosesHatalari(prosesTaslagi({ karakteristik: 'a'.repeat(121) }, 1))).toHaveProperty('karakteristik');
   });
 });

@@ -10,7 +10,7 @@ import {
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
   cagriBildirimi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
-import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
+import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, paketKayitIletisi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
 import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
 import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -1514,4 +1514,12 @@ test('planAcik: saha ataması planı ezer; atamasız plansız ve eşleşmeyen i�
   assert.equal(planAcik({ canli: true, sira: 1, eslesiyor: false, kaynak: { tur: 'makine', id: 1 }, zorunlu: true }), false);
   assert.equal(planAcik({ canli: true, sira: 1, eslesiyor: false, kaynak: { tur: 'makine', id: 1 }, zorunlu: true, saha }), true);
   assert.equal(planAcik({ ...PLANSIZ, zorunlu: false }), true);
+});
+
+describe('4214 D2a paket kaydı iletisi', () => {
+  test('istasyonlar tekil ve sıralı; boş ve metin olmayan atılır; hiç yoksa st konmaz', () => {
+    assert.deepEqual(paketKayitIletisi('p1', ['ORN-B', 'ORN-A', 'ORN-B', '', null, undefined, 3]), { type: '$db', store: 'pkgs', id: 'p1', st: ['ORN-A', 'ORN-B'] });
+    assert.deepEqual(paketKayitIletisi('p1', [undefined]), { type: '$db', store: 'pkgs', id: 'p1' });
+    assert.deepEqual(paketKayitIletisi('p1', ['ORN-A'], true), { type: '$db', store: 'pkgs', id: 'p1', del: true, st: ['ORN-A'] });
+  });
 });
