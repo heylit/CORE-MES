@@ -32,13 +32,13 @@ describe('Üretim akışı emre göre (4248 E2)', () => {
     expect(grupYolu(l[2]!)).toEqual(['Emirsiz', 'Emir kaydı']);
   });
 
-  it('operasyonda yalnız yazılmış (ve engeli aşılmış) adetler toplanır', () => {
-    expect(grupToplami(l, ['ORN-UE-10', 'OP 10 ORN Op10'])).toEqual({ saglam: 42, hurda: 3, biten: null });
-    expect(grupToplami(l, ['ORN-UE-10', 'OP 20 ORN Op20'])).toEqual({ saglam: 18, hurda: 1, biten: null });
+  it('operasyonda yalnız yazılmış (ve engeli aşılmış) adetler toplanır; kayıt sayısı bütün satırlardır', () => {
+    expect(grupToplami(l, ['ORN-UE-10', 'OP 10 ORN Op10'])).toEqual({ saglam: 42, hurda: 3, biten: null, kayit: 3 });
+    expect(grupToplami(l, ['ORN-UE-10', 'OP 20 ORN Op20'])).toEqual({ saglam: 18, hurda: 1, biten: null, kayit: 2 });
   });
 
   it('emirde hurda toplanır, biten son operasyonun sağlamıdır', () => {
-    expect(grupToplami(l, ['ORN-UE-10'])).toMatchObject({ hurda: 4, biten: 18 });
-    expect(grupToplami(l, ['Emirsiz'])).toMatchObject({ hurda: 0, biten: null });
+    expect(grupToplami(l, ['ORN-UE-10'])).toMatchObject({ hurda: 4, biten: 18, kayit: 6 });
+    expect(grupToplami(l, ['Emirsiz'])).toMatchObject({ hurda: 0, biten: null, kayit: 1 });
   });
 });

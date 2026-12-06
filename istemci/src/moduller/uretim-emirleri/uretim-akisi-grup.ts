@@ -28,14 +28,18 @@ export interface GrupToplami {
   hurda: number;
   // Yalnız emir düzeyinde: son operasyonun sağlamı. Emirde operasyonların sağlamı toplanmaz (aynı parça her operasyonda yeniden sayılır).
   biten: number | null;
+  // Gruptaki bütün satırlar (reddedilen ve bekleyen dahil); başlıkta "n kayıt".
+  kayit: number;
 }
 
 export function grupToplami(satirlar: readonly UretimAkisiSatiri[], yol: readonly string[]): GrupToplami {
-  const icinde = satirlar.filter((s) => emirAnahtari(s) === yol[0] && (yol.length < 2 || operasyonAnahtari(s) === yol[1]) && sayilir(s));
+  const grupta = satirlar.filter((s) => emirAnahtari(s) === yol[0] && (yol.length < 2 || operasyonAnahtari(s) === yol[1]));
+  const icinde = grupta.filter(sayilir);
+  const kayit = grupta.length;
   const topla = (l: readonly UretimAkisiSatiri[], k: 'saglam' | 'hurda') => l.reduce((t, s) => t + (s[k] ?? 0), 0);
   const hurda = topla(icinde, 'hurda');
-  if (yol.length >= 2) return { saglam: topla(icinde, 'saglam'), hurda, biten: null };
+  if (yol.length >= 2) return { saglam: topla(icinde, 'saglam'), hurda, biten: null, kayit };
   const ops = icinde.filter((s) => s.adim !== null && s.saglam !== null).map((s) => s.adim!.opNo);
   const son = ops.length === 0 ? null : Math.max(...ops);
-  return { saglam: topla(icinde, 'saglam'), hurda, biten: son === null ? null : topla(icinde.filter((s) => s.adim?.opNo === son), 'saglam') };
+  return { saglam: topla(icinde, 'saglam'), hurda, biten: son === null ? null : topla(icinde.filter((s) => s.adim?.opNo === son), 'saglam'), kayit };
 }

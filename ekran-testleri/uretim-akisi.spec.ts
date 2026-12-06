@@ -100,6 +100,9 @@ test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kal
   await expect(tablo.getByText('Biten 12 · Hurda 3')).toBeVisible();
   await expect(tablo.getByText('Sağlam 12 · Hurda 1')).toBeVisible();
   await expect(tablo.getByText('Sağlam 15 · Hurda 2')).toBeVisible();
+  // Kayıt sayısı kendi rozetinde (reddedilen dahil), toplamın devamı değil; toplamların listelenenden olduğu yazılır.
+  await expect(tablo.getByText('4 kayıt', { exact: true })).toBeVisible();
+  await expect(page.getByText('Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.')).toBeVisible();
   // Emirsiz kayıt da kaybolmaz, sonda kendi başlığıyla durur.
   await expect(tablo.getByText('Emirsiz', { exact: true })).toBeVisible();
   await sayfaTasmaz(page);
