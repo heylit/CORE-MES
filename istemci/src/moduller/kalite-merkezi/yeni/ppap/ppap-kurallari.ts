@@ -76,8 +76,16 @@ export function olcumSonucMetni(o: { deger: string | null; nitel: 'gecer' | 'gec
 
 // Durumu elle işaretlenen ama verisi ayrıntıda gösterilen öğe (7, 9, 11 kaynaksız): "kaynağı yok" demek yanıltır; veri sistemdendir,
 // yalnız durum elle verilir.
-export function ogeKaynakMetni(kaynak: PpapKaynagi, veriGosterilir: boolean): { kaynak: string; not: string } {
+export function ogeKaynakMetni(kaynak: PpapKaynagi, veriGosterilir: boolean, ekOgesi = false): { kaynak: string; not: string } {
   if (kaynak !== 'elle') return { kaynak: KAYNAK_ADI[kaynak], not: 'Durum kaynağından okunur; elle yalnız "gerekmez" işaretlenir.' };
+  // 4206 D2c: kanıt ek dosyasıdır; "gerekmez" gerekçe ister (sunucu da reddeder).
+  if (ekOgesi) return { kaynak: 'Ek dosya (durum elle)', not: 'Kanıt dosyasını ekleyin ya da "gerekmez" işaretleyip gerekçesini yazın.' };
   if (veriGosterilir) return { kaynak: 'Sistem verisi (durum elle)', not: 'Veri sistemden gösterilir; durumu inceleyip elle işaretleyin.' };
   return { kaynak: KAYNAK_ADI.elle, not: 'Bu öğenin sistemde kaynağı yok: kanıtı açıklamaya yazıp işaretleyin.' };
+}
+
+// 4206 D2c: ek dosya boyutu (KB altı 1 KB, MB bir ondalık).
+export function boyutMetni(bayt: number): string {
+  if (bayt < 1024 * 1024) return `${String(Math.max(1, Math.round(bayt / 1024)))} KB`;
+  return `${(bayt / (1024 * 1024)).toLocaleString('tr-TR', { maximumFractionDigits: 1 })} MB`;
 }
