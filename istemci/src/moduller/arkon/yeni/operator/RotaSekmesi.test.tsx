@@ -17,7 +17,13 @@ const is = (no: string, emirId: number | null, isEmriId: number, op: string, ek:
 } as unknown as Is);
 // Ekrandaki iş ve sıradaki iş aynı emrin iki adımı; üçüncü iş başka emir.
 const ISLER = [is('UE-ORN-70', 9907, 99720, 'Op 20 · Torna'), is('UE-ORN-70', 9907, 99730, 'Op 30 · Freze'), is('UE-ORN-71', 9908, 99810, 'Op 10 · Testere')];
-const ROTA_70: AdimDurumuTerminalCevabi = { emirId: 9907, adimlar: [adim(99710, 10, 'Testere', 'bitti', 100), adim(99720, 20, 'Torna', 'uretimde', 40), adim(99730, 30, 'Freze', 'onceki'), adim(99740, 40, 'Kontrol', 'durdu', 0)] };
+// D4 alanları: Freze'de yer atanmamış ve hedef bilinmiyor; Kontrol fason (firma gelmez). ROTA_71 alanları bilmeyen eski cevap.
+const ROTA_70: AdimDurumuTerminalCevabi = { emirId: 9907, adimlar: [
+  { ...adim(99710, 10, 'Testere', 'bitti', 100), istasyon: 'ORN-TESTERE', makine: 'ORN-T1', fason: false, hedef: 40, yapilan: 40 },
+  { ...adim(99720, 20, 'Torna', 'uretimde', 40), istasyon: 'ORN-TORNA-1', makine: 'ORN-CNC-2', fason: false, hedef: 40, yapilan: 16 },
+  { ...adim(99730, 30, 'Freze', 'onceki'), istasyon: null, makine: null, fason: false, hedef: 0, yapilan: 0 },
+  { ...adim(99740, 40, 'Kontrol', 'durdu', 0), istasyon: 'ORN-DIS', makine: 'ORN-M9', fason: true, hedef: 38, yapilan: 0 },
+] };
 const ROTA_71: AdimDurumuTerminalCevabi = { emirId: 9908, adimlar: [adim(99810, 10, 'Testere', 'baslayabilir')] };
 
 function ciz(ek: Partial<RotaSekmesiBilgisi> = {}, rotalar: Record<number, AdimDurumuTerminalCevabi | null | undefined> = { 9907: ROTA_70, 9908: ROTA_71 }) {
@@ -32,7 +38,7 @@ describe('İş ayrıntısı · Rota (4240 D3)', () => {
     // Testere adımı da bu tezgâhın listesinde ama bitti: "Bu tezgâhta" demez.
     ciz({ isler: [...ISLER, is('UE-ORN-70', 9907, 99710, 'Op 10 · Testere')] });
     expect(screen.getByText('1/4 adım tamamlandı')).toBeTruthy();
-    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['OP', 'Adım', 'Durum', 'İlerleme']);
+    expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['OP', 'Adım', 'İstasyon', 'Makine', 'Adet', 'Durum', 'İlerleme']);
     expect(within(satir('Torna')).getByText('Ekranda')).toBeTruthy();
     expect(within(satir('Torna')).queryByText('Bu adım')).toBeNull();
     expect(within(satir('Freze')).getByText('Bu tezgâhta')).toBeTruthy();
@@ -43,6 +49,20 @@ describe('İş ayrıntısı · Rota (4240 D3)', () => {
     expect(satir('Kontrol').querySelector('.tc-ilerleme')?.getAttribute('data-ton')).toBe('hata');
     expect(satir('Torna').querySelector('.tc-ilerleme')?.getAttribute('data-ton')).toBe('calisiyor');
     expect(screen.getByText('ORN parça UE-ORN-70 · Op 20 · Torna')).toBeTruthy();
+  });
+
+  it('D4: adımın istasyonu, makinesi ve sağlam/hedef adedi; fasonda yalnız "Fason", yer ya da hedef yoksa "—"', () => {
+    ciz();
+    const hucre = (ad: string, sutun: string) => satir(ad).querySelector(`td[data-sutun="${sutun}"]`)?.textContent;
+    expect([hucre('Torna', 'istasyon'), hucre('Torna', 'makine'), hucre('Torna', 'adet')]).toEqual(['ORN-TORNA-1', 'ORN-CNC-2', '16 / 40']);
+    expect([hucre('Testere', 'adet')]).toEqual(['40 / 40']);
+    expect([hucre('Freze', 'istasyon'), hucre('Freze', 'makine'), hucre('Freze', 'adet')]).toEqual(['—', '—', '—']);
+    expect([hucre('Kontrol', 'istasyon'), hucre('Kontrol', 'makine'), hucre('Kontrol', 'adet')]).toEqual(['ORN-DIS', 'Fason', '0 / 38']);
+    expect(satir('Kontrol').querySelector('td[data-sutun="makine"] .tc-ay1-rs-fason')).not.toBeNull();
+    expect(satir('Torna').querySelector('td[data-sutun="makine"] .tc-ay1-rs-fason')).toBeNull();
+    cleanup();
+    ciz({ secili: 2 });
+    expect([hucre('Testere', 'istasyon'), hucre('Testere', 'makine'), hucre('Testere', 'adet')]).toEqual(['—', '—', '—']);
   });
 
   it('seçici kısa yazar ve yalnız rotalı işleri listeler; başka iş seçilince onun sırası bildirilir', () => {

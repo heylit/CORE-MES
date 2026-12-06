@@ -78,6 +78,7 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     fireEvent.click(satir('UE-ORN-50'));
     expect(gec.disabled).toBe(true);
     expect(screen.getByRole('status').textContent).toContain('zaten ekranda');
+    expect(gec.getAttribute('aria-describedby')).toBe(screen.getByRole('status').id);
     expect(olan).toEqual([]);
     fireEvent.click(satir('UE-ORN-51'));
     expect(satir('UE-ORN-51').querySelector('[data-ia-secili]')).not.toBeNull();

@@ -1,7 +1,7 @@
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; D3: Rota satırı Rota sekmesini açar; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
+// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; D3: Rota satırı Rota sekmesini açar (D4: adımın yeri ve adedi); İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
 // "Bu işe geç" ile değişir. Paketler ve rota tarayıcıda uydurulur (ORN- sentetik); sayfa ve pencere yatay taşmaz.
 const paket = (no: string, isEmriId: number, op: string, part: string) => ({
   id: `ekran-ia-${String(isEmriId)}`, no, opType: 'cnc', st: {}, partNo: `ORN-PRC-${String(isEmriId % 10)}`, part, proje: 'ORN-PRJ-07', rev: 'B', op,
@@ -9,8 +9,11 @@ const paket = (no: string, isEmriId: number, op: string, part: string) => ({
   plan: [], steps: [], tmi: { emirId: 9902, isEmriId, opNo: 50 },
   status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
 });
+// D4: adımın yeri ve adedi; son adım fason (firma adı gelmez).
+const yerler = [['ORN-TESTERE', 'ORN-TS-01'], ['ORN-TORNA-1', 'ORN-CNC-01'], ['ORN-TORNA-1', 'ORN-CNC-01'], [null, null]] as const;
 const adimlar = ['Testere kesim', 'Tornalama', 'Freze (CNC) 5 eksen', 'Delik delme'].map((ad, i) => ({
   isEmriId: 99200 + i, opNo: (i + 1) * 10, ad, statu: i < 2 ? 'bitti' : 'onceki', elle: false, yuzde: i < 2 ? 100 : 0, nedenler: [], tedarik: [],
+  istasyon: yerler[i]![0], makine: yerler[i]![1], fason: i === 3, hedef: i < 2 ? 60 : 58, yapilan: i === 0 ? 60 : i === 1 ? 58 : 0,
 }));
 
 async function kur(page: Page): Promise<void> {
@@ -44,6 +47,11 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await expect(satir('UE-ORN-62')).toBeVisible();
     const gec = pencere.getByRole('button', { name: 'Bu işe geç' });
     await expect(gec).toBeDisabled();
+    // D4: kapalı düğmenin nedeni her genişlikte görünür (telefonda da) ve düğmeye bağlıdır.
+    const neden = pencere.locator('.tc-pencere-alt [role="status"]');
+    await expect(neden).toBeVisible();
+    await expect(neden).toContainText('Bir iş seç');
+    expect(await gec.getAttribute('aria-describedby')).toBe(await neden.getAttribute('id'));
     // Ekrandaki olmayan işi seç: ekrandaki iş değişmez, düğme açılır.
     const ekrandaki = (await satir('UE-ORN-61').textContent())?.includes('Ekranda') ? 'UE-ORN-61' : 'UE-ORN-62';
     const hedef = ekrandaki === 'UE-ORN-61' ? 'UE-ORN-62' : 'UE-ORN-61';
@@ -51,6 +59,9 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await expect(satir(hedef).locator('[data-ia-secili]')).toHaveCount(1);
     await expect(satir(ekrandaki)).toContainText('Ekranda');
     await expect(gec).toBeEnabled();
+    // Seçilebilir iş seçiliyken telefonda yazı düşer (iş satırda işaretli); genişte "Seçili: …" kalır.
+    if (bilgi.project.name === 'g360') await expect(neden).toBeHidden();
+    else await expect(neden).toContainText(hedef);
     expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
     const govdeTasma = await pencere.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth);
     expect(govdeTasma).toBeLessThanOrEqual(0);
@@ -113,6 +124,13 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await expect(satir('Testere kesim')).toBeVisible();
     await expect(satir('Delik delme')).toBeVisible();
     await expect(pencere.getByText('2/4 adım tamamlandı')).toBeVisible();
+    // D4: makine ve sağlam/hedef her genişlikte; fasonda yalnız "Fason"; istasyon tablette gizli.
+    await expect(satir('Tornalama')).toContainText('ORN-CNC-01');
+    await expect(satir('Tornalama')).toContainText('58 / 60');
+    await expect(satir('Delik delme')).toContainText('Fason');
+    const istasyon = satir('Testere kesim').locator('td[data-sutun="istasyon"]');
+    if (bilgi.project.name === 'g768') await expect(istasyon).toBeHidden();
+    else await expect(istasyon).toContainText('ORN-TESTERE');
     const ekrandaAdim = (await satir('Delik delme').textContent())?.includes('Ekranda') ? 'Delik delme' : 'Freze (CNC) 5 eksen';
     const oteki = ekrandaAdim === 'Delik delme' ? 'Freze (CNC) 5 eksen' : 'Delik delme';
     await expect(satir(ekrandaAdim)).toContainText('Ekranda');
