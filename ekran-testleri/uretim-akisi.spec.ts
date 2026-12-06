@@ -118,7 +118,7 @@ test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kal
 // 4248 E1: "Üretim ekle" tabloya düzenlenir taslak satırı koyar; hücreler Tab ile gezilir, tek Kaydet sunucuya satır başına bir komut
 // gönderir. Reddedilen taslak sunucunun iletisiyle tabloda kalır. Telefonda taslak varken yalnız taslak kartı görünür (giriş kipi).
 const SECENEKLER = {
-  emirler: [{ id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama' }] }],
+  emirler: [{ id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: 4, makineler: [{ id: 4, ad: 'ORN-TAŞ-1' }, { id: 6, ad: 'ORN-TAŞ-2' }] }] }],
   operatorler: [{ id: 2, ad: 'ORN Operatör' }],
   hurdaNedenleri: [{ id: 5, ad: 'ORN Çapak' }],
 };
@@ -143,14 +143,16 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
     await page.getByRole('button', { name: 'Üretim ekle' }).click();
     // Yeni satırın ilk hücresi açılıp odak alınca yazılır.
     await expect(page.locator('.tc-tablo input:focus')).toHaveCount(1);
-    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Tab'], ['2', 'Tab'], ['ORN Çapak', 'Enter']] as const) {
-      await page.keyboard.type(deger);
+    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Tab'], ['2', 'Tab'], ['ORN Çapak', 'Enter']] as const) {
+      if (deger !== '') await page.keyboard.type(deger);
       await page.keyboard.press(tus);
     }
   };
   await doldur();
   await expect(tablo.getByText('Taslak', { exact: true })).toBeVisible();
   await expect(page.getByText('1 taslak', { exact: true })).toBeVisible();
+  // Adım seçilince atanmış makinesi görünür; dokunulmazsa gövdede boş gider (sunucu atanmış makineyle başlatır).
+  await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: ORN-TAŞ-1' })).toBeVisible();
   // Giriş kipi: telefonda yalnız taslak kartı; geniş ekranda kayıtlar taslağın altında kalır.
   await expect(tablo.getByText('ORN bu emir SmartES üretimidir')).toHaveCount(telefon ? 0 : 1);
   await sayfaTasmaz(page);

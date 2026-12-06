@@ -153,10 +153,14 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const sec = secenek.data;
   const emirBul = (id: string) => sec?.emirler.find((e) => String(e.id) === id);
   const adimSecenekleri = (emirId: string) => (emirBul(emirId)?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: adimBasligi(a) }));
+  const adimBul = (emirId: string, adimId: string) => emirBul(emirId)?.adimlar.find((a) => String(a.id) === adimId);
+  const makineSecenekleri = (emirId: string, adimId: string) => (adimBul(emirId, adimId)?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: m.ad }));
+  const tumMakineler = [...new Map((sec?.emirler ?? []).flatMap((e) => e.adimlar.flatMap((a) => a.makineler)).map((m) => [m.id, { deger: String(m.id), baslik: m.ad }])).values()];
   const duzenSutunlari: readonly DuzenSutunu[] = [
     { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
     // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
     { anahtar: 'adim', baslik: 'Adım', tur: 'secim', secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
+    { anahtar: 'makine', baslik: 'Makine', tur: 'secim', secenekler: tumMakineler },
     { anahtar: 'ureten', baslik: 'Üreten', tur: 'secim', secenekler: (sec?.operatorler ?? []).map((k) => ({ deger: String(k.id), baslik: k.ad })) },
     { anahtar: 'baslangic', baslik: 'Başlangıç' },
     { anahtar: 'bitis', baslik: 'Bitiş' },
@@ -181,16 +185,27 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const duzen = useHucreDuzeni<UretimAkisiSatiri>({
     satirlar: taslakSatirlari, sutunlar: duzenSutunlari, satirAnahtari: (r) => r.id, yazabilir: !kaydediliyor,
     etiket: () => 'Yeni üretim',
-    oku: (r, a) => taslakBul(r.id)?.d[a as GirisAlani] ?? '',
+    oku: (r, a) => {
+      const d = taslakBul(r.id)?.d;
+      if (d === undefined) return '';
+      if (a === 'makine' && d.makine === '') return String(adimBul(d.emir, d.adim)?.makineId ?? '');
+      return d[a as GirisAlani];
+    },
     yaz: (k, a, v) => {
       setTaslaklar((l) => l.map((t) => {
         if (t.anahtar !== k) return t;
         const d = { ...t.d, [a]: v };
-        if (a === 'emir') d.adim = '';
+        if (a === 'emir') { d.adim = ''; d.makine = ''; }
         // Aynı başlıklı adım başka emirde de varsa seçim satırın emrine çevrilir.
         if (a === 'adim' && v !== '' && !adimSecenekleri(d.emir).some((x) => x.deger === v)) {
           const baslik = duzenSutunlari[1]?.secenekler?.find((x) => x.deger === v)?.baslik ?? v;
           d.adim = adimSecenekleri(d.emir).find((x) => x.baslik === baslik)?.deger ?? '';
+        }
+        // Adım değişince elle seçilen makine bırakılır; boş makine adımın atanmış makinesidir (sunucu da öyle seçer).
+        if (a === 'adim') d.makine = '';
+        if (a === 'makine' && v !== '' && !makineSecenekleri(d.emir, d.adim).some((x) => x.deger === v)) {
+          const baslik = tumMakineler.find((x) => x.deger === v)?.baslik ?? v;
+          d.makine = makineSecenekleri(d.emir, d.adim).find((x) => x.baslik === baslik)?.deger ?? '';
         }
         if (a === 'hurda' && Number(v === '' ? '0' : v) === 0) d.neden = '';
         return { ...t, d, sunucu: null };
@@ -307,7 +322,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
     return { ...x, bossaGizle: false, kartta: girisKipi ? true : x.kartta, hucre: (r) => {
       const t = taslakBul(r.id);
       if (t === undefined) return x.hucre(r);
-      const satirSutunu = d.anahtar === 'adim' ? { ...d, secenekler: adimSecenekleri(t.d.emir) } : d;
+      const satirSutunu = d.anahtar === 'adim' ? { ...d, secenekler: adimSecenekleri(t.d.emir) }
+        : d.anahtar === 'makine' ? { ...d, secenekler: makineSecenekleri(t.d.emir, t.d.adim) } : d;
       return <span className="tc-ua-hucre" onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}</span>;
     } };
   });

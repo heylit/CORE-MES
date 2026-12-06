@@ -3,6 +3,7 @@ import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { ElleHareketGirdisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
+import { istasyondakiMakineler } from '../istasyonlar/disari.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import { elleAdetIhlali, elleAdimIhlali, elleZamanIhlali } from './elle-hareket-kurallar.ts';
 import { EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK } from './kurallar.ts';
@@ -66,11 +67,15 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
 export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenekleri> {
   const acik = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
   const adimlar = await s.isEmirleriGetir(db, acik.map((e) => e.id));
+  const uygun = adimlar.filter((a) => elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null);
+  const istasyonMakineleri = new Map<number, { id: number; ad: string }[]>();
+  for (const id of new Set(uygun.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])))) {
+    istasyonMakineleri.set(id, (await istasyondakiMakineler(db, id)).map((m) => ({ id: m.id, ad: m.ad })));
+  }
   const emirler = acik.flatMap((e) => {
-    const girilebilir = adimlar
-      .filter((a) => a.uretimEmriId === e.id && elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null)
-      .sort((a, b) => a.sira - b.sira)
-      .map((a) => ({ id: a.id, opNo: a.opNo, ad: a.ad }));
+    const girilebilir = uygun.filter((a) => a.uretimEmriId === e.id).sort((a, b) => a.sira - b.sira).map((a) => ({
+      id: a.id, opNo: a.opNo, ad: a.ad, makineId: a.makineId, makineler: a.istasyonId === null ? [] : (istasyonMakineleri.get(a.istasyonId) ?? []),
+    }));
     return girilebilir.length === 0 ? [] : [{ id: e.id, no: e.emirNo, parca: e.urun.ad, adimlar: girilebilir }];
   });
   const operatorler = (await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad }));
