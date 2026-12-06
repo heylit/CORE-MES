@@ -36,6 +36,10 @@ function kur(yollar: Parameters<typeof sunucuKur>[1] = {}) {
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><TeslimPenceresi istek={ISTEK} kapat={() => undefined} elle={elle} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return { istekler, elle };
 }
+// waitFor koşulu gördüğü anda döner; o çizimin efektleri (useMutation'ın güncel işlevi alması) Scheduler'ın sıradaki turunda koşar.
+// Yüklü CI'da tur gecikir; o arada tıklanan "Sepete at" boş satırlı eski işlevi koşar ("Verilecek lot seçilmedi"). Bir setImmediate
+// turu beklenir: Scheduler'ın önceden kurduğu tur önce koşar.
+const efektleriBekle = () => new Promise<void>((coz) => { setImmediate(coz); });
 const okut = (kod: string) => { for (const key of [...kod, 'Enter']) fireEvent.keyDown(document.body, { key }); };
 const teslimDugmesi = () => screen.getByRole('button', { name: /Teslim et/ });
 
@@ -100,6 +104,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
   it('sepete at (3924 a): lotlar istekle ve istasyon hedefiyle sepete girer, teslim komutu gitmez', async () => {
     const { istekler } = kur({ 'POST /stok/sepet/satir-ekle': () => json(200, { satirlar: [] }) });
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Teslim önerisi' })).getAllByRole('listitem')).toHaveLength(2));
+    await efektleriBekle();
     fireEvent.click(screen.getByRole('button', { name: 'Sepete at' }));
     expect(await screen.findByText('Sepetinize eklendi')).toBeTruthy();
     await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle')).toHaveLength(2));
@@ -142,6 +147,7 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
       'POST /stok/refakat-partileri/ac': () => json(200, { refakat: { id: 61, etiket: 'ORN-UE-7-P61' } }),
     });
     await waitFor(() => expect(within(screen.getByRole('list', { name: 'Teslim önerisi' })).getAllByRole('listitem')).toHaveLength(2));
+    await efektleriBekle();
     fireEvent.click(screen.getByRole('button', { name: 'Sepete at' }));
     expect(await screen.findByText('Lot ORN-L-0002')).toBeTruthy();
     fireEvent.click(await screen.findByRole('button', { name: 'Refakat kartına dönüştür' }));
