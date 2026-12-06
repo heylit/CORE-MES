@@ -20,6 +20,8 @@ import { aramaUclari } from './arama/uclar.ts';
 import { kartsizIzinAcikCevabi, kartsizIzinAcikSorgusu, kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { kartsizIzinAcik, kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
 import { gecmisGeriAl, gecmisGir } from './gecmis-giris.ts';
+import { elleHareketGir } from './elle-hareket.ts';
+import { elleHareketCevabi, elleHareketGovdesi } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { parcaRevizyonlari, parcaRevizyonuSec } from './parca-revizyonu.ts';
 import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { gecmisGeriAlGovdesi, gecmisGirisCevabi, gecmisGirisGovdesi, muayeneBelgeBaglaGovdesi, muayeneBelgeParametresi, muayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -919,6 +921,17 @@ const adimliUclar = [
       const { uyari } = await gecmisGir(db, kullanici, parametre.id, govde);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id), uyari };
     },
+  }),
+  // 4248 E1 (madde 3-4 a): Üretim akışında saatle üretim girişi; terminal komutlarından geçer, adım-yaz rollerinde.
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/elle-hareket',
+    yetki: 'uretim-emirleri.uretim-ekle',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: elleHareketGovdesi,
+    cevap: elleHareketCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => elleHareketGir(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST',
