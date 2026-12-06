@@ -12,7 +12,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { kablola } from '../../kablolama.ts';
 import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
-import { logoyaGidecekSiparisler } from './disari.ts';
+import { coreSiparisiMi, logoyaGidecekSiparisGruplari, logoyaGidecekSiparisler, siparisGrubuLogoSonucu, siparisLogoSonucu } from './disari.ts';
 import * as servis from './servis.ts';
 
 // 4217-2 D2: sipariş grubu (birleştir, koşul retleri, ayır, hareket, CHECK, Logo kuyruğu, yetki).
@@ -196,18 +196,75 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     }
   });
 
-  test('Logo sipariş gönderimi açıkken birleştirme nedenli reddedilir, grup ve bağ oluşmaz; kapalıyken geçer', async () => {
-    const x = await siparisli(); const y = await siparisli();
+  test('4217 D2b: Logo gönderimi açıkken grup kurulur ve tek fiş olarak kuyruğa girer; giden izi olan sipariş gruplanmaz', async () => {
+    const x = await siparisli(); const y = await siparisli(); const z = await siparisli();
     const ayar = async (deger: boolean) => tamam(await istek(c.yonetici, 'POST', '/ayarlar/logo.satin-alma-gonderimi/degistir', { deger }));
     await ayar(true);
     try {
-      const r = await birlestir(c.sa, [x.id, y.id]);
+      // İşçinin niyeti (giden izi) olan sipariş: gönderimi başlamış, gruplanmaz.
+      await ortam!.sahip.sorgu("INSERT INTO logo_giden (belge_turu, belge_no, niyet_zamani) VALUES ('siparis', $1, '2026-11-25T08:00:00Z')", [z.id]);
+      const r = await birlestir(c.sa, [x.id, z.id]);
       assert.equal(r.statusCode, 422, r.body);
-      assert.match(r.body, /gönderimi açıkken sipariş gruplanamaz/);
+      assert.match(r.body, /gönderimi başlamış/);
       assert.equal(await grupOf(x.id), null);
-      assert.equal((await ortam!.sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM satin_alma_siparis_grubu g JOIN satin_alma_siparis_grubu_hareketi h ON h.grup_id = g.id WHERE h.metin LIKE '%' || $1 || '%'", [x.id]))!.n, 0);
+      const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+      assert.equal((await ortam!.sahip.tek<{ d: string | null }>('SELECT logo_gonderim_durumu AS d FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!.d, 'bekliyor');
+      const kuyruk = await vt().tx((db) => logoyaGidecekSiparisGruplari(db, 10000));
+      const fis = kuyruk.find((q) => q.no === g.no)!;
+      assert.ok(fis !== undefined, 'grup tek fiş olarak kuyrukta');
+      const satirlar = [...(await bagSurek([x.id])), ...(await bagSurek([y.id]))].map((r) => (r as { id: number }).id);
+      assert.deepEqual(fis.satirlar.map((r) => r.satirId), satirlar, 'üyelerin satırları sipariş sırasıyla');
+      assert.deepEqual([fis.paraBirimi, fis.firmaId, fis.termin], ['TRY', firmaA, '2026-12-05']);
+      assert.ok(!(await vt().tx((db) => logoyaGidecekSiparisler(db, 10000))).some((q) => q.id === x.id || q.id === y.id), 'üyeler tek başına gitmez');
     } finally { await ayar(false); }
-    tamam(await birlestir(c.sa, [x.id, y.id]));
+  });
+
+  test('4217 D2b: grup sonucu kayıt no ve satır numaralarını yazar, üyelerin tek kuyruğu düşer; tekrar değişmez; başka numara ve üyeye tek sonuç hata', async () => {
+    const x = await siparisli(); const y = await siparisli();
+    const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+    const sayi = (await ortam!.sahip.tek<{ s: number }>('SELECT sayi_id AS s FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!.s;
+    const satirlar = [...(await bagSurek([x.id])), ...(await bagSurek([y.id]))].map((r, i) => ({ satirId: (r as { id: number }).id, logoSatirRef: `ORN-R${String(i + 1)}` }));
+    // Üyeye tek başına sonuç: açık ileti, sessiz geri sarma yok.
+    await assert.rejects(vt().tx((db) => siparisLogoSonucu(db, x.id, { kayitNo: 'ORN-L9', satirlar: [] })), /sipariş grubunda/);
+    // Hata önce grubun durumuna yazılır.
+    await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { hata: 'ORN ulaşılamadı' }));
+    assert.equal((await ortam!.sahip.tek<{ d: string }>('SELECT logo_gonderim_durumu AS d FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!.d, 'hata');
+    await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar }));
+    await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar }));
+    const grup = (await ortam!.sahip.tek<{ k: string; d: string }>('SELECT logo_kayit_no AS k, logo_gonderim_durumu AS d FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!;
+    assert.deepEqual([grup.k, grup.d], ['ORN-L1', 'gonderildi']);
+    const refler = await ortam!.sahip.sorgu<{ r: string }>('SELECT logo_satir_ref AS r FROM satin_alma_siparis_satiri WHERE id = ANY($1::int[]) ORDER BY id', [satirlar.map((s) => s.satirId)]);
+    assert.deepEqual(refler.map((r) => r.r), satirlar.map((s) => s.logoSatirRef));
+    assert.deepEqual((await ortam!.sahip.sorgu<{ d: string | null }>('SELECT logo_gonderim_durumu AS d FROM satin_alma_siparis WHERE id = ANY($1::int[])', [[x.id, y.id]])).map((r) => r.d), [null, null]);
+    await assert.rejects(vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L2', satirlar })), /başka bir Logo kaydıyla/);
+    await assert.rejects(vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar: [{ satirId: 2147483000, logoSatirRef: 'X' }] })), /bu grupta yok/);
+    assert.equal((await vt().tx((db) => logoyaGidecekSiparisGruplari(db, 10000))).some((q) => q.no === g.no), false, 'gönderilen grup kuyrukta değil');
+    // Logo'daki grup ayrılamaz (D2b-2).
+    assert.equal((await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g.id}/ayir`, {})).statusCode, 422);
+    // Grubun fişi CORE MES'indir: Logo'da "dış sipariş" düzeltmesine açılmaz (numara ya da kayıt no ile).
+    assert.equal(await vt().tx((db) => coreSiparisiMi(db, g.no, 0)), true);
+    assert.equal(await vt().tx((db) => coreSiparisiMi(db, 'ORN-YOK-1', 0)), false);
+  });
+
+  test('4217 D2b (Risk 10): Logo\'daki grubun üyesinde Logo içeriği değişmez; kapatma, bekletme ve iptal reddedilir', async () => {
+    const x = await siparisli(); const y = await siparisli();
+    const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+    await ortam!.sahip.sorgu("UPDATE satin_alma_siparis_grubu SET logo_kayit_no = 'ORN-L5', logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now() WHERE id = $1", [g.id]);
+    const teklif = x.t.karar!.siparisler[0]!.teklifId;
+    const kapat = await istek(c.sa, 'POST', `/satin-alma-talepleri/${x.t.id}/siparis-kapat`, { teklifId: teklif, gerekce: 'ORN', surum: x.t.surum });
+    assert.equal(kapat.statusCode, 422, kapat.body);
+    assert.match(kapat.body, /grubuyla Logo'ya gönderildi/);
+    const beklet = await istek(c.sa, 'POST', `/satin-alma-talepleri/${x.t.id}/siparis-logo-beklet`, { teklifId: teklif, istek: 'beklet', surum: x.t.surum });
+    assert.equal(beklet.statusCode, 422, beklet.body);
+    assert.match(beklet.body, /grubuyla Logo'ya gönderildi/);
+    const iptal = await kaydet(c.sa, { ...govde(x.t), durum: 'iptal', iptalNedeni: 'ORN' });
+    assert.equal(iptal.statusCode, 422, iptal.body);
+    // Fiyat değişikliği (Logo içeriği) reddedilir; içerik dışı alan (not) geçer.
+    const fiyat = { ...govde(x.t), teklifler: x.t.teklifler.map((q) => (q.id === teklif ? { ...q, fiyatlar: q.fiyatlar.map((f) => ({ ...f, birimFiyat: '11' })) } : q)) };
+    const r = await kaydet(c.sa, fiyat);
+    assert.equal(r.statusCode, 422, r.body);
+    assert.match(r.body, /grubuyla Logo'ya gönderildi/);
+    tamam(await kaydet(c.sa, { ...govde(x.t), notlar: 'ORN not' }));
   });
 
   test('Logo\'ya gönderimi denenmiş (durum hata) sipariş gruplanmaz; denenmemiş bekleyen gruplanır', async () => {
@@ -281,12 +338,77 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     tamam(await birlestir(c.sa, [x.id, y.id]));
     // Logo'ya gönderilmiş grup (grup düzeyinde durum) ayrılamaz.
     const g2 = tamam<SiparisGrubu>(await birlestir(c.sa, [z.id, w.id]));
-    await ortam!.sahip.sorgu("UPDATE satin_alma_siparis_grubu SET logo_gonderim_durumu = 'bekliyor' WHERE id = $1", [g2.id]);
+    await ortam!.sahip.sorgu("UPDATE satin_alma_siparis_grubu SET logo_kayit_no = 'ORN-L77', logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now() WHERE id = $1", [g2.id]);
     const ret = await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g2.id}/ayir`, {});
     assert.equal(ret.statusCode, 422);
     assert.match(ret.body, /Logo iptal akışıyla/);
     assert.equal(await grupOf(z.id), g2.id);
     assert.equal((await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${randomUUID()}/ayir`, {})).statusCode, 404);
+  });
+
+  test('4217 D2b-1 (Risk 1): açık gruptaki üyenin tedarikçisi, para birimi, kuru ve iskontosu değişmez; içerik dışı alan değişir', async () => {
+    const x = await siparisli(); const y = await siparisli();
+    const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+    const teklif = x.t.karar!.siparisler[0]!.teklifId;
+    const degis = (ek: Record<string, unknown>) => ({ ...govde(x.t), teklifler: x.t.teklifler.map((q) => (q.id === teklif ? { ...q, ...ek } : q)) });
+    for (const [yol, ek] of [['tedarikçi', { firmaId: firmaB, tedarikciAdi: 'ORN Tedarik B' }], ['para birimi', { paraBirimi: 'USD', kur: '30' }], ['iskonto', { iskontoYuzdesi: '5' }]] as const) {
+      const r = await kaydet(c.sa, degis(ek));
+      assert.equal(r.statusCode, 422, `${yol}: ${r.body}`);
+      assert.match(r.body, new RegExp(`${g.no} grubunda; tedarikçi, para birimi, kur ve iskonto`), yol);
+    }
+    // Kur yolu: döviz grubunda teklif kuru (sabit kur yokken etkin kur) değişmez.
+    await ortam!.sahip.sorgu("UPDATE satin_alma_teklif SET para_birimi = 'USD', kur = 30 WHERE talep_id = ANY($1::uuid[])", [[x.t.id, y.t.id]]);
+    await ortam!.sahip.sorgu("UPDATE satin_alma_siparis_grubu SET para_birimi = 'USD' WHERE id = $1", [g.id]);
+    const usd = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((t) => t.id === x.t.id) as Talep;
+    const kur = await kaydet(c.sa, { ...govde(usd), teklifler: usd.teklifler.map((q) => (q.id === teklif ? { ...q, kur: '31' } : q)) });
+    assert.equal(kur.statusCode, 422, `kur: ${kur.body}`);
+    assert.match(kur.body, /tedarikçi, para birimi, kur ve iskonto/);
+    tamam(await kaydet(c.sa, { ...govde(usd), notlar: 'ORN not' }));
+    // Ayrılınca kısıt kalkar.
+    tamam(await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g.id}/ayir`, {}));
+    const sonra = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((t) => t.id === x.t.id) as Talep;
+    tamam(await kaydet(c.sa, { ...govde(sonra), teklifler: sonra.teklifler.map((q) => (q.id === teklif ? { ...q, iskontoYuzdesi: '5' } : q)) }));
+  });
+
+  test('4217 D2b-1 (Risk 2, Test S1 S2 S6 S8): gönderimde başlık farkı grubu durdurur; izsiz duran grup ayrılır, üyeler kuyruğa döner; termin en erken, tarih İstanbul günü', async () => {
+    const x = await siparisli(); const y = await siparisli();
+    const ayar = async (deger: boolean) => tamam(await istek(c.yonetici, 'POST', '/ayarlar/logo.satin-alma-gonderimi/degistir', { deger }));
+    await ayar(true);
+    try {
+      const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+      // Sabit an: 30.11 22:30 UTC = 01.12 01:30 İstanbul. İlk üyenin termini geç, ikincinin erken.
+      await ortam!.sahip.sorgu("UPDATE satin_alma_siparis_grubu SET olusturma = '2026-11-30T22:30:00Z' WHERE id = $1", [g.id]);
+      await ortam!.sahip.sorgu('UPDATE satin_alma_siparis SET beklenen_teslim = $2 WHERE id = $1', [x.id, '2026-12-09']);
+      await ortam!.sahip.sorgu('UPDATE satin_alma_siparis SET beklenen_teslim = $2 WHERE id = $1', [y.id, '2026-12-03']);
+      const fis = (await vt().tx((db) => logoyaGidecekSiparisGruplari(db, 10000))).find((q) => q.no === g.no)!;
+      assert.equal(fis.tarih, '2026-12-01', 'fiş tarihi grubun İstanbul günü');
+      assert.equal(fis.termin, '2026-12-03', 'termin üyelerin en erkeni');
+      // Grup kurulduktan sonra başlık ayrışırsa (savunma): grup gitmez, "hata" olur.
+      await ortam!.sahip.sorgu('UPDATE satin_alma_teklif SET iskonto_yuzdesi = 5 WHERE talep_id = $1', [y.t.id]);
+      assert.equal((await vt().tx((db) => logoyaGidecekSiparisGruplari(db, 10000))).some((q) => q.no === g.no), false, 'başlığı ayrışan grup gitmez');
+      const d = (await ortam!.sahip.tek<{ d: string; h: string }>('SELECT logo_gonderim_durumu AS d, logo_hata AS h FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!;
+      assert.deepEqual([d.d, d.h], ['hata', "Siparişlerin kuru ve iskontosu aynı olmalı: grup Logo'ya tek fiş olarak gider."]);
+      // İzsiz duran grup ayrılır; grubun kuyruğu bırakılır, üyeler tek başına kuyruğa döner.
+      tamam(await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g.id}/ayir`, {}));
+      const b = (await ortam!.sahip.tek<{ d: string | null; h: string | null; z: string | null }>(
+        'SELECT logo_gonderim_durumu AS d, logo_hata AS h, logo_gonderim_zamani::text AS z FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!;
+      assert.deepEqual([b.d, b.h, b.z], [null, null, null], 'grubun kuyruğu bırakıldı');
+      const tekler = (await vt().tx((db) => logoyaGidecekSiparisler(db, 10000))).map((q) => q.id);
+      assert.ok(tekler.includes(x.id) && tekler.includes(y.id), 'üyeler tek başına kuyrukta');
+    } finally { await ayar(false); }
+  });
+
+  test('4217 D2b-1 (Test S7): kuyruktaki grupta giden izi (niyet) varsa Ayır reddedilir, uyelik değişmez', async () => {
+    const x = await siparisli(); const y = await siparisli();
+    const g = tamam<SiparisGrubu>(await birlestir(c.sa, [x.id, y.id]));
+    await ortam!.sahip.sorgu("UPDATE satin_alma_siparis_grubu SET logo_gonderim_durumu = 'bekliyor' WHERE id = $1", [g.id]);
+    const sayi = (await ortam!.sahip.tek<{ s: number }>('SELECT sayi_id AS s FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!.s;
+    await ortam!.sahip.sorgu("INSERT INTO logo_giden (belge_turu, belge_no, niyet_zamani) VALUES ('siparis-grubu', $1, '2026-11-25T08:00:00Z')", [sayi]);
+    const r = await istek(c.sa, 'POST', `/satin-alma-siparis-gruplari/${g.id}/ayir`, {});
+    assert.equal(r.statusCode, 422, r.body);
+    assert.match(r.body, /Logo iptal akışıyla/);
+    assert.equal(await grupOf(x.id), g.id);
+    assert.equal((await ortam!.sahip.tek<{ d: string }>('SELECT logo_gonderim_durumu AS d FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!.d, 'bekliyor');
   });
 
   test('hareket yalnız eklenir; grup silinemez (üyesi varken RESTRICT)', async () => {

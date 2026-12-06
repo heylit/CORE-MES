@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Dugme, OnayPenceresi, Rozet, Simge } from '../../../ortak/arayuz/index.ts';
-import { GRUP_LOGO_NOTU, grupAyirmaNedeni } from '../merkez/siparis-grubu.ts';
+import { Dugme, LOGO_DURUM_ADI, LOGO_DURUM_TONU, OnayPenceresi, Rozet, Simge } from '../../../ortak/arayuz/index.ts';
+import { GRUP_LOGO_DURDU_NOTU, GRUP_LOGO_NOTU, grupAyirmaNedeni } from '../merkez/siparis-grubu.ts';
 import { grupSiparisBelgesi, grupSiparisMetni, printDoc } from '../merkez/docs.ts';
 import { backend } from '../merkez/store.ts';
 import { copyText, toast } from '../merkez/ui.ts';
@@ -17,6 +17,8 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
   const g = grup.data;
   if (!g) return <p className="sa-sg-not" role="status">{grup.isError ? 'Grup okunamadı.' : 'Grup okunuyor.'}</p>;
   const neden = grupAyirmaNedeni(g);
+  // 4217 D2b: grubun Logo durumu öteki belgelerin ortak Logo rozetiyle (sırada, Logo'da, durdu).
+  const logo = g.logoDurumu === null ? null : ({ bekliyor: 'sirada', gonderildi: 'logoda', hata: 'durdu' } as const)[g.logoDurumu];
   const ayir = () => {
     sunuluyorYaz(true);
     void backend.siparisGrubuAyir(g.id).then((tamam) => {
@@ -33,12 +35,15 @@ export function SiparisGrubuKarti({ grupId, yazar }: { grupId: string; yazar: bo
         <Simge ad="layers" />
         <b>{g.no}</b>
         <Rozet ton={g.durum === 'acik' ? 'bilgi' : 'pasif'}>{g.durum === 'acik' ? 'Grup' : 'Ayrıldı'}</Rozet>
+        {logo && <Rozet ton={LOGO_DURUM_TONU[logo]} {...(g.logoKayitNo ? { title: `Logo kayıt ${g.logoKayitNo}` } : {})}>{LOGO_DURUM_ADI[logo]}</Rozet>}
+        {g.logoKayitNo && <small className="sa-sg-no">Logo kayıt {g.logoKayitNo}</small>}
         <small>{[g.tedarikciAdi, g.paraBirimi].filter(Boolean).join(' · ')}</small>
       </span>
       <ul className="sa-sg-uyeler" aria-label="Grubun siparişleri">
         {g.uyeler.map((u) => <li key={u.siparisId}><span className="sa-sg-no">{u.no ?? u.siparisNo}</span><small>{u.talepNo}</small></li>)}
       </ul>
       {g.durum === 'acik' && <small className="sa-sg-not sa-sg-logo">{GRUP_LOGO_NOTU}</small>}
+      {g.logoDurumu === 'hata' && g.logoHata && <small className="sa-sg-not sa-sg-logo sa-sg-hata" role="status"><Simge ad="alert" /> Logo: {g.logoHata} {GRUP_LOGO_DURDU_NOTU}</small>}
       <ul className="sa-sg-gecmis" aria-label="Grup geçmişi">
         {g.hareketler.map((h) => <li key={h.id}><small>{h.metin}{h.kisiAdi ? ` (${h.kisiAdi})` : ''}</small></li>)}
       </ul>

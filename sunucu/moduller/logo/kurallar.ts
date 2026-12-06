@@ -443,7 +443,7 @@ export const GIDEN_BELGE_ADLARI: Readonly<Record<string, string>> = Object.freez
   'siparis-iptal': 'Sipariş iptali', talep: 'Talep fişi', karsilama: 'Talep karşılama', 'satis-teklifi': 'Satış teklifi', 'satis-siparisi': 'Satış siparişi',
   'siparisler-teklifi': 'Satış teklifi', 'siparisler-siparisi': 'Satış siparişi', 'sarf-fisi': 'Sarf fişi', 'uretim-girisi': 'Üretimden giriş fişi',
   'fire-fisi': 'Fire fişi', 'ambar-fisi': 'Ambar transferi', 'sayim-fazlasi': 'Sayım fazlası fişi', 'sayim-eksigi': 'Sayım eksiği fişi',
-  proje: 'Proje kartı',
+  proje: 'Proje kartı', 'siparis-grubu': 'Satın alma sipariş grubu',
 });
 export const gidenBelgeAdi = (belge: string, islem: 'gonder' | 'pasif'): string =>
   `${GIDEN_BELGE_ADLARI[belge] ?? belge}${islem === 'pasif' ? ' (pasife alma)' : ''}`;
@@ -1566,7 +1566,7 @@ export const LOGO_AKISLARI: readonly LogoAkisTanimi[] = [
     ayarlar: ['logo.hizmet-alinan-gonderimi', 'logo.hizmet-verilen-gonderimi'], belgeTurleri: ['hizmet'],
     aciklama: 'PurchaseService ve SalesService AddRich; iki yön ayrı anahtarla açılır.' },
   { anahtar: 'satin-alma-siparisi', yon: 'tmi-logo', baslik: 'Satın alma siparişi', kaynak: 'bagli', ayarlar: ['logo.satin-alma-gonderimi'],
-    belgeTurleri: ['siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-iptal'],
+    belgeTurleri: ['siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-iptal', 'siparis-grubu'],
     aciklama: 'Verilen sipariş açılır (PurchaseOrder/AddRich, önce find ile çift gönderim kalkanı); düzenleme, kapatma ve iptal de gider.' },
   { anahtar: 'talep-fisi', yon: 'tmi-logo', baslik: 'Talep fişi ve karşılama', kaynak: 'bagli', ayarlar: ['logo.satin-alma-talebi-gonderimi', 'logo.satin-alma-gonderimi'], ayarKosulu: 'hepsi',
     belgeTurleri: ['talep', 'karsilama'], aciklama: 'Onaylı talep DemandFiche olarak açılır; sipariş satırı talep satırına karşılama (peg) ile bağlanır.' },
@@ -2583,7 +2583,7 @@ export const YONETIM_AKISLARI: readonly YonetimAkisi[] = [
   { anahtar: 'hizmet-verilen', ad: 'Verilen hizmet kartı', ne: 'Hizmet kartı (verilen)', yon: 'yazma', acikAyari: 'logo.hizmet-verilen-gonderimi' },
   {
     anahtar: 'satin-alma', ad: 'Satın alma siparişi', ne: 'Sipariş açma, düzenleme, kapatma, iptal, karşılama', yon: 'yazma',
-    acikAyari: 'logo.satin-alma-gonderimi', belgeTurleri: ['siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-iptal', 'karsilama'],
+    acikAyari: 'logo.satin-alma-gonderimi', belgeTurleri: ['siparis', 'siparis-guncelleme', 'siparis-kapatma', 'siparis-iptal', 'karsilama', 'siparis-grubu'],
   },
   { anahtar: 'satin-alma-talebi', ad: 'Satın alma talebi', ne: 'Onaylı talep, talep fişi olarak', yon: 'yazma', acikAyari: 'logo.satin-alma-talebi-gonderimi', belgeTurleri: ['talep'] },
   { anahtar: 'siparis-bekletme', ad: 'Sipariş bekletme', ne: 'Satın alma siparişini bekletme', yon: 'yazma', acikAyari: 'logo.siparis-bekletme-gonderimi', belgeTurleri: ['siparis-bekletme'] },
@@ -2696,7 +2696,7 @@ export function gunlukTekrarlariniTopla<T extends GunlukTopluSatir>(satirlar: re
 export interface GunlukGidenKaynagi { kutu: 'giden' | 'fis'; belgeler: readonly string[] | null; islem: 'gonder' | 'pasif' | null }
 const SATIN_ALMA_BELGESI: Readonly<Record<string, string>> = {
   gonderim: 'siparis', guncelleme: 'siparis-guncelleme', bekletme: 'siparis-bekletme', kapatma: 'siparis-kapatma', iptal: 'siparis-iptal',
-  karsilama: 'karsilama', talep: 'talep',
+  karsilama: 'karsilama', talep: 'talep', 'grup-gonderim': 'siparis-grubu',
 };
 export function gunlukGidenKaynagi(isAdi: string, tur: string): GunlukGidenKaynagi | null {
   const giden = (belgeler: readonly string[], islem: 'gonder' | 'pasif' = 'gonder'): GunlukGidenKaynagi => ({ kutu: 'giden', belgeler, islem });
@@ -2736,7 +2736,7 @@ export const SONUCU_BILINMIYOR = 'Önceki açma isteğinin sonucu bilinmiyor ve 
 // yok: yardımcıda belgeyi numarayla bulan uç yok (hizmet kartı, malzeme fişleri ve öteki adımlar); elle kontrol, belgeden elle bağlama.
 export type KontrolSinifi = 'ara' | 'kendiliginden' | 'yok';
 const KONTROL_SINIFI: Readonly<Record<string, KontrolSinifi>> = Object.freeze({
-  talep: 'ara', 'siparisler-teklifi': 'ara', 'siparisler-siparisi': 'ara', malzeme: 'kendiliginden', siparis: 'kendiliginden', proje: 'kendiliginden',
+  talep: 'ara', 'siparisler-teklifi': 'ara', 'siparisler-siparisi': 'ara', malzeme: 'kendiliginden', siparis: 'kendiliginden', 'siparis-grubu': 'kendiliginden', proje: 'kendiliginden',
 });
 export const kontrolSinifi = (belge: string): KontrolSinifi => KONTROL_SINIFI[belge] ?? 'yok';
 // Giden kutusu belge türünün yardımcıdaki arama türü ("Logo'da ara" ile aynı adlar).

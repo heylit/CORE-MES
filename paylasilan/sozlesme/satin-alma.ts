@@ -272,8 +272,10 @@ export const siparisGrubuSemasi = z.object({
   paraBirimi: z.enum(PARA_BIRIMLERI),
   projeId: z.number().int().nullable(),
   durum: z.enum(SIPARIS_GRUBU_DURUMLARI),
-  // Grubun Logo'daki durumu; grup Logo'ya gönderilmediyse boş. Gönderilmiş grup yalnız Logo iptal akışıyla ayrılır.
+  // Grubun Logo'daki durumu (tek fiş, 4217 D2b); kuyruğa girmediyse boş. Gönderilmiş ya da denenmiş grup ayrılmaz.
   logoDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(),
+  logoKayitNo: z.string().nullable(),
+  logoHata: z.string().nullable(),
   olusturanKisiId: kisiKimligi,
   olusturanAdi: z.string().nullable(),
   olusturma: zamanSemasi,
