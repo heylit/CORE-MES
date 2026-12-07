@@ -153,7 +153,7 @@ export function uretimAkisiAsamaKayitlari(db: Db, bas: string, sinir: number): P
             FROM uretim_emirleri_hatali_kaydi h WHERE h.zaman >= $1::timestamptz ORDER BY h.zaman DESC, h.id DESC LIMIT $2)
          UNION ALL
          (SELECT 'hk' || h.id, 'hatali_' || h.karar, h.uretim_emri_id, h.is_emri_id, NULL, h.karar_kisi_id, h.adet,
-                 CASE WHEN h.karar = 'hurda' THEN h.adet END, NULL, NULL, h.karar_notu, NULL, h.karar_zamani
+                 NULL, NULL, NULL, h.karar_notu, NULL, h.karar_zamani
             FROM uretim_emirleri_hatali_kaydi h WHERE h.karar_zamani >= $1::timestamptz ORDER BY h.karar_zamani DESC, h.id DESC LIMIT $2)
        ) b
        JOIN uretim_emri e ON e.id = b.emir_id

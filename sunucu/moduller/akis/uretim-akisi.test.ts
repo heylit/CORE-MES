@@ -19,7 +19,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimAkisiKaliteKayitlari } from '../kalite-merkezi/disari.ts';
 import { adimNeredenYerleri, stokAkisKayitlari } from '../stok/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -475,7 +475,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     const ozet = c.satirlar.map((x) => [x.islem, x.adim?.opNo ?? null, x.sonuc, x.neden, x.saglam, x.hurda, x.ureten?.ad ?? null]);
     assert.deepEqual(ozet, [
       // Karar satırı kararın anındadır (ayrılış 45 dk önce, karar 20 dk önce).
-      ['Hatalı parça: hurda', 10, 'yazildi', 'ORN kurtarılamaz', null, 2, 'Deneme depo'],
+      ['Hatalı parça: hurda', 10, 'yazildi', '2 adet · ORN kurtarılamaz', null, null, 'Deneme depo'],
       ['Hatalı parça ayrıldı', 10, 'yazildi', '3 adet · Deneme çapak · ORN kenarda iz', null, null, 'Deneme planlama_proje'],
       ['Numune reddedildi', 20, 'reddedildi', 'Kritik · ORN çap dışı', null, null, 'Deneme depo'],
       ['Numune istendi', 20, 'yazildi', 'Kritik · 3 balon · ORN her 50 parça', null, null, 'Deneme planlama_proje'],
@@ -510,7 +510,25 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       assert.equal(c.kesildi, true, 'üretim ve stok sınırın altında; aşama kaynağı dolu');
       throw new Error('geri al');
     }), /geri al/);
-  });  test('UA-G3b: yalnız Kalite Merkezi kaynağı sınıra ulaşınca da liste kesildi der', async () => {
+  });  test('UA-G3c: gerçek hurda kararı hurdayı bir kez sayar (kararın sayımı Üretim satırı; Kalite karar satırı sayı taşımaz)', async () => {
+    const { id } = await tekAdimliEmir();
+    await o().sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('UA-G3C', 'Deneme ezik', 933)");
+    assert.equal((await terminal(id, 'baslat')).durum, 200);
+    const h = await istek<{ kayitId: number; hedefEmir: { id: number; emirNo: string } }>(
+      'operator', 'POST', `/uretim-emirleri/${String(id)}/hatali`, { hurdaNedeniKodu: 'UA-G3C', adet: 2 });
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    const yonetici = (await o().vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
+    await o().vt.tx((db) => hataliKarariVer(db, yonetici, h.govde.kayitId, { karar: 'hurda', not: null, ncrKimlik: null }));
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    // Kol emrinin numarası kök numarayı içerir: iki aramanın satırları kimlikle tekilleşir.
+    const tekil = new Map<string, UretimAkisiCevabi['satirlar'][number]>();
+    for (const no of [emirNo, h.govde.hedefEmir.emirNo]) for (const x of (await akis('yonetici', `?ara=${encodeURIComponent(no)}`)).satirlar) tekil.set(x.id, x);
+    const satirlar = [...tekil.values()].filter((x) => x.emir?.id === id || x.emir?.id === h.govde.hedefEmir.id);
+    const karar = satirlar.find((x) => x.islem === 'Hatalı parça: hurda');
+    assert.deepEqual([karar?.hurda, karar?.neden], [null, '2 adet']);
+    assert.equal(satirlar.reduce((t, x) => t + (x.hurda ?? 0), 0), 2, satirlar.map((x) => `${x.islem}:${String(x.hurda)}`).join(', '));
+  });
+  test('UA-G3b: yalnız Kalite Merkezi kaynağı sınıra ulaşınca da liste kesildi der', async () => {
     const { id, isEmriId } = await tekAdimliEmir();
     const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
     const kisi = kullanicilar.get('planlama_proje')!.id;

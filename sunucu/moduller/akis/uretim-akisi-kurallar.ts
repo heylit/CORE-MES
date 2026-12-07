@@ -178,9 +178,9 @@ const ASAMA_SONUCU: Partial<Readonly<Record<AsamaTuru, UretimAkisiSonucu>>> = {
   kapanis_kalite_ret: 'reddedildi', kapanis_mudur_ret: 'reddedildi', kapanis_geri_acildi: 'geri_alindi', hazirlik_kaldir: 'geri_alindi',
   ilk_parca_ret: 'reddedildi', numune_ret: 'reddedildi', hatali_red: 'reddedildi',
 };
-// Adedi Neden'de yazılan satırlar ("N adet"): emir açılışı, ilk parça kararı ve hatalı parça (hurda kararı adedi Hurda'dadır).
-const adetNedende = (t: AsamaTuru): boolean =>
-  t === 'emir_acildi' || t.startsWith('ilk_parca_') || (t.startsWith('hatali_') && t !== 'hatali_hurda');
+// Adedi Neden'de yazılan satırlar ("N adet"): emir açılışı, ilk parça kararı ve hatalı parça. Hatalı parça kararı sayı sütunu taşımaz:
+// karar kendi sayımını (sağlam ya da hurda) yazar ve o sayım Üretim satırıdır; burada da sayılsa toplam iki kez sayardı (Risk G3).
+const adetNedende = (t: AsamaTuru): boolean => t === 'emir_acildi' || t.startsWith('ilk_parca_') || t.startsWith('hatali_');
 
 // Madde adları ekrandaki adlarla aynıdır (hazırlık ve kapanış ekranları); bilinmeyen kod olduğu gibi görünür.
 const HAZIRLIK_MADDE_ADI: Readonly<Record<Exclude<HazirlikMaddesi, keyof typeof OPERASYONA_OZGU_MADDE_ADI>, string>> = {
@@ -212,7 +212,7 @@ export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
     baslangic: null, bitis: null, sureDk: null,
     // Emir açılışında adet emrin adedidir; fason dönüşünde gelen sağlam ve hurda.
     saglam: k.tur === 'fason_donus' ? k.adet : null,
-    hurda: k.tur === 'fason_donus' || k.tur === 'hatali_hurda' ? k.hurda : null,
+    hurda: k.tur === 'fason_donus' ? k.hurda : null,
     kaynak: null, sonuc: ASAMA_SONUCU[k.tur] ?? 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
     giren: null,
