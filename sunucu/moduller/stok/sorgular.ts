@@ -43,7 +43,7 @@ export {
   stokYokIstekleri, istekVarMi, istasyondanIstenenler, istekReddet, isteklerim, istekleriKoklerden,
 } from './sorgular/toplama/sorgular.ts';
 export {
-  istasyonKonumlari, istasyonKonumu, konumaSonGirisler, istasyonKonumuAc, teslimUclari, istekStoklari, type TeslimHam, teslimAc, teslimBul, teslimKaynaktan,
+  istasyonKonumlari, istasyonKonumu, konumaSonGirisler, istasyonKonumuAc, teslimUclari, turdekiAktifKonumlar, istekStoklari, type TeslimHam, teslimAc, teslimBul, teslimKaynaktan,
   adiGecenKonumlar, teslimDepoKonumlari, ilkKabulKonumu, ilkKarantinaKonumu, suresiDolanTeslimler, teslimAraAlanlari, konumdakiPartiler,
   konumdakiPartiMiktarlari, teslimVarMi, yoldakiGelenler, okutarakAlinanlar, itirazYaz, iadeBagla, gonderdiklerim, type SonIslemHam, sonIslemlerim, teslimKapat, teslimeNotYaz, yoldaAyrilan,
   konumdakiYoldaAyrilanlar, konumlardakiYoldaAyrilanlar, baskaSepetlerdekiler, rafKoduyla, teslimGeriAlindi, yoldakiTeslimSayisi, type YerlesimHam, yerlesim,

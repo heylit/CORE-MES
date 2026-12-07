@@ -155,7 +155,7 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     assert.deepEqual(await bagSurek([x.id, y.id]), once, 'satır, miktar ve emir bağı aynı');
     const acilis = tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis'));
     const sip = acilis.talepler.find((q) => q.id === x.t.id)!.karar!.siparisler[0]!;
-    assert.deepEqual(sip.grup, { id: g.id, no: g.no });
+    assert.deepEqual(sip.grup, { id: g.id, no: g.no, logo: { durum: 'bekliyor', kayitNo: null, hata: null } }, '4247: grubun Logo durumu üyede');
     assert.equal(sip.id, x.id);
     assert.equal(tamam<SiparisGrubu>(await istek(c.sa, 'GET', `/satin-alma-siparis-gruplari/${g.id}`)).no, g.no);
     // Grup no sipariş no serisinden: iki sipariş ve grup ayrı numara taşır.
@@ -230,10 +230,17 @@ describe('satin-alma sipariş grubu 4217-2 (gerçek PostgreSQL)', () => {
     // Hata önce grubun durumuna yazılır.
     await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { hata: 'ORN ulaşılamadı' }));
     assert.equal((await ortam!.sahip.tek<{ d: string }>('SELECT logo_gonderim_durumu AS d FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!.d, 'hata');
+    // 4247 a: talep okuması grubun Logo durumunu üyenin satırına taşır (üye tek başına gitmez).
+    const uyeGrubu = async () => tamam<AcilisCevabi>(await istek(c.sa, 'GET', '/satin-alma-acilis')).talepler.find((q) => q.id === y.t.id)!.karar!.siparisler[0]!;
+    assert.deepEqual((await uyeGrubu()).grup?.logo, { durum: 'hata', kayitNo: null, hata: 'ORN ulaşılamadı' });
+    // Logo'ya hiç girmemiş grupta (gönderim kapalıyken kurulan) durum yoktur.
+    await ortam!.sahip.sorgu('UPDATE satin_alma_siparis_grubu SET logo_gonderim_durumu = NULL, logo_hata = NULL, logo_gonderim_zamani = NULL WHERE id = $1', [g.id]);
+    assert.equal((await uyeGrubu()).grup?.logo, null);
     await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar }));
     await vt().tx((db) => siparisGrubuLogoSonucu(db, sayi, { kayitNo: 'ORN-L1', satirlar }));
     const grup = (await ortam!.sahip.tek<{ k: string; d: string }>('SELECT logo_kayit_no AS k, logo_gonderim_durumu AS d FROM satin_alma_siparis_grubu WHERE id = $1', [g.id]))!;
     assert.deepEqual([grup.k, grup.d], ['ORN-L1', 'gonderildi']);
+    assert.deepEqual((await uyeGrubu()).grup?.logo, { durum: 'gonderildi', kayitNo: 'ORN-L1', hata: null });
     const refler = await ortam!.sahip.sorgu<{ r: string }>('SELECT logo_satir_ref AS r FROM satin_alma_siparis_satiri WHERE id = ANY($1::int[]) ORDER BY id', [satirlar.map((s) => s.satirId)]);
     assert.deepEqual(refler.map((r) => r.r), satirlar.map((s) => s.logoSatirRef));
     assert.deepEqual((await ortam!.sahip.sorgu<{ d: string | null }>('SELECT logo_gonderim_durumu AS d FROM satin_alma_siparis WHERE id = ANY($1::int[])', [[x.id, y.id]])).map((r) => r.d), [null, null]);

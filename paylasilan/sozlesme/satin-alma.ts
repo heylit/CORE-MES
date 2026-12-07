@@ -231,7 +231,10 @@ export const siparisDegisikligiSemasi = z.object({
 });
 export type SiparisDegisikligi = z.output<typeof siparisDegisikligiSemasi>;
 // 4217-2 D2: siparişin bağlı olduğu grup (üst belge); grupsuz siparişte boş. Eski okuyucu alanı bilmeden derlenir, bu yüzden isteğe bağlıdır.
-export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string() });
+// 4247 a: grup Logo'ya kuyruğa girince üyenin kendi Logo durumu boşalır; satırda grubun durumu gösterilir. Grup Logo'ya hiç girmediyse boş.
+export const siparisGrubuLogoSemasi = z.object({ durum: z.enum(LOGO_DURUMLARI), kayitNo: z.string().nullable(), hata: z.string().nullable() });
+export type SiparisGrubuLogosu = z.output<typeof siparisGrubuLogoSemasi>;
+export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string(), logo: siparisGrubuLogoSemasi.nullable().optional() });
 export const siparisCikisSemasi = siparisSemasi.extend({
   // Sipariş kaydının sayı kimliği (grup birleştirme siparişi bununla gösterir); sunucu yazar.
   id: z.number().int().optional(),
