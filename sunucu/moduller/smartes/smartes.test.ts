@@ -1535,4 +1535,36 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     await vt().sorgu('UPDATE makine SET uretim_kaynagi = NULL, uretim_kaynagi_gecerlilik = NULL WHERE istasyon_id = $1', [istasyonlar[0]]);
     await aktarimAc(false);
   });
+
+  test('4248 K2-3: Terminal + SmartES istasyonunda SmartES satırı aktarım yoluyla onaya girer; çalışmayı terminal başlattıysa onay sahip iletisiyle reddedilir', async () => {
+    const { uretimEmriId, ilk } = await emirKur(true);
+    // Gönderim tur başına en çok GONDERIM_TUR_SINIRI adım gönderir; dosyanın sonunda önceki testlerin adımları sırada olabilir.
+    const giden = () => vt().tek<{ no: string }>('SELECT smartes_is_emri_no AS no FROM smartes_giden WHERE is_emri_id = $1', [ilk]);
+    for (let tur = 0; tur < 10 && (await giden()) === null; tur++) await gonderimTuru(vt(), turOrtami());
+    const no = (await giden())!.no;
+    await vt().tx(async (db) => { await emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, uretimEmriId, undefined, undefined, ilk); });
+    await aktarimAc();
+    const [, adimMakinesi] = (await vt().sorgu<{ id: number }>('SELECT id FROM makine ORDER BY id DESC LIMIT 2')).map((m) => m.id) as [number, number];
+    const istasyonId = (await vt().tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [adimMakinesi]))!.id;
+    const adimKodu = (await vt().tek<{ kod: string }>("SELECT smartes_kod AS kod FROM smartes_esleme WHERE tur = 'makine' AND tmi_id = $1", [adimMakinesi]))!.kod;
+    const kaynak = (k: string) => vt().sorgu("UPDATE istasyon SET sayim_kaynagi = $2, sayim_kaynagi_gecerlilik = '2026-01-01' WHERE id = $1", [istasyonId, k]);
+    await vt().sorgu('UPDATE makine SET uretim_kaynagi = NULL, elle_giris = NULL WHERE id = $1', [adimMakinesi]);
+    await vt().sorgu(
+      `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, saglam, red, baslangic, ham, ilk_okuma, son_okuma) VALUES (7401, $1, $2, 4, 0, now(), '{}', now(), now())`,
+      [no, adimKodu]);
+    const satir = (await vt().tek<{ id: number }>(
+      "INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma) VALUES (7401, 'saglam', 4, false, now()) RETURNING id::int AS id"))!.id;
+    const onayla = async () => (await istek('POST', '/smartes/adet-onaylari/onayla', { idler: [satir] })).json() as { islenen: number; hatalar: { id: number; ileti: string }[] };
+    try {
+      // Terminal: satır aktarılmaz (kaynak değişti); Terminal + SmartES: aktarılır ama çalışmanın sahibi terminal.
+      await kaynak('terminal');
+      assert.deepEqual(await onayla(), { islenen: 0, hatalar: [{ id: satir, ileti: ONAY_ILETILERI.kaynakDegisti }] });
+      await kaynak('ikisi');
+      assert.deepEqual(await onayla(), { islenen: 0, hatalar: [{ id: satir, ileti: 'Bu çalışmayı terminal başlattı; sayım, duruş ve bitiş de terminal ile girilir.' }] });
+      assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_sayimi WHERE emir_id = $1 AND kaynak = 'smartes'", [uretimEmriId]))!.n, 0);
+    } finally {
+      await kaynak('terminal');
+      await aktarimAc(false);
+    }
+  });
 });

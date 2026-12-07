@@ -306,6 +306,18 @@ export function istasyonElleKapanisIhlali(yeniElle: boolean, makineler: readonly
 export const KAYNAK_SUREN_IS = 'Makinede süren iş var; iş bitince kaynağı değiştirin.';
 export const ikisiGecisiMi = (once: UretimKaynagi, sonra: UretimKaynagi): boolean => once !== sonra && (once === 'ikisi' || sonra === 'ikisi');
 
+// 4248 K2-3: "SmartES: sayım aktarımı" kapalıyken de yalnız elle ('yok') terminali, Elle kapalı elle girişi reddeder. İstasyonda (ya da
+// makinelerinden birinde) gelen kanalı kapatan seçim yoksa komutun makineleri okunmaz: varsayılan seçimlerde ek sorgu olmaz.
+export function kanalKisitiVarMi(
+  istasyon: IstasyonKaynagi,
+  makineler: ReadonlyMap<number, KaynakSecimi & { istasyonId: number | null }>,
+  istasyonId: number, gelen: 'terminal' | 'smartes' | 'elle',
+): boolean {
+  const kisitli = (e: EtkinKaynak): boolean => (gelen === 'elle' ? !e.elle : gelen === 'terminal' && e.kaynak === 'yok');
+  return kisitli(etkinUretimKaynagi(istasyon, null))
+    || [...makineler.values()].some((m) => m.istasyonId === istasyonId && kisitli(etkinUretimKaynagi(istasyon, m)));
+}
+
 // Komutun makinesi belliyse o makinelerden biri SmartES'tense iş SmartES'tendir. Makine bağlamı yoksa (hazırlık, makinesiz adım)
 // istasyonun bütün makineleri SmartES'teyse; makinesiz istasyonda istasyonun kaynağı. 'ikisi' burada SmartES sayılmaz: terminal açık
 // kalır, sayımın sahibi çalışma başına çözülür (4248 K2).
