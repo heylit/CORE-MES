@@ -176,7 +176,14 @@ export const apqpParcasiSemasi = z.object({
   // 3975-2: parçanın Kalite Merkezi'ndeki en yeni PPAP dosyası (dosya null: dosya yok). Okuma bağlı değilse ya da kişi Kalite
   // Merkezi'ni okuyamıyorsa bilinmez (null). APQP'nin kendi öğe ve PSW kaydı bundan etkilenmez.
   ppap: z.object({
-    dosya: z.object({ id: z.number().int(), revizyon: z.string().nullable(), pswDurumu: z.enum(PSW_DURUMLARI) }).nullable(),
+    dosya: z.object({
+      id: z.number().int(), revizyon: z.string().nullable(), pswDurumu: z.enum(PSW_DURUMLARI),
+      // 4206 D6: dosyanın son paketi (paket yoksa null); not ve müşteri imzalı PSW taşınmaz, PDF Kalite Merkezi'nde indirilir.
+      sonPaket: z.object({
+        no: z.number().int(), onayli: z.boolean(), pdfVar: z.boolean(), gonderme: zamanSemasi.nullable(),
+        musteriKarari: z.enum(['onaylandi', 'sartli', 'ret']).nullable(),
+      }).nullable(),
+    }).nullable(),
   }).nullable(),
 });
 
