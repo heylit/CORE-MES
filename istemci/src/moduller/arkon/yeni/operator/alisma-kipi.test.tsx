@@ -17,7 +17,7 @@ const paket = {
 const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
 const olaylar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/events/ekle').flatMap((i) => (i.govde as { satirlar?: { state?: string }[] }).satirlar ?? []);
 
-function kur(alisma: boolean): { istekler: Istek[]; izler: unknown[] } {
+function kur(alisma: boolean, izHatasi = false): { istekler: Istek[]; izler: unknown[] } {
   const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: paket.id, surum: 1, govde: paket }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
   const asil = globalThis.fetch;
   const izler: unknown[] = [];
@@ -28,7 +28,10 @@ function kur(alisma: boolean): { istekler: Istek[]; izler: unknown[] } {
       return new Response(JSON.stringify({ ayarlar: [{ ayar, guncelleyen: null, zaman: null }], yazabilir: false }), { status: 200 });
     }
     if (a.endsWith('/oturum/cihaz')) return new Response(JSON.stringify({ ortak: true, id: 1, ad: 'Deneme tableti', profil: 'istasyon' }), { status: 200 });
-    if (a.endsWith('/uretim-emirleri/81/alisma-kisi-karti')) { izler.push(JSON.parse(String(istek?.body))); return new Response(JSON.stringify({ kayitId: 1 }), { status: 200 }); }
+    if (a.endsWith('/uretim-emirleri/81/alisma-kisi-karti')) {
+      izler.push(JSON.parse(String(istek?.body)));
+      return izHatasi ? new Response(JSON.stringify({ hata: { kod: 'IC_HATA', mesaj: 'x' } }), { status: 500 }) : new Response(JSON.stringify({ kayitId: 1 }), { status: 200 });
+    }
     if (/\/uretim-emirleri\/81$/.test(a)) return new Response(JSON.stringify({ adimlar: [] }), { status: 200 });
     return asil(adres, istek);
   });
@@ -65,5 +68,13 @@ describe('4271 alışma kipi: ortak cihazda kişi kartı', () => {
     expect(await screen.findByRole('dialog', { name: 'Kartınızı okutun' }, { timeout: 10000 })).toBeTruthy();
     expect(izler).toEqual([]);
     expect(screen.queryByText('Alışma kipi açık')).toBeNull();
+  }, 40000);
+
+  it('kip açık ama iz yazılamazsa kart istenir (kayıt izsiz oturum kişisine yazılmaz)', async () => {
+    const { istekler, izler } = kur(true, true);
+    await baslatVeBitir(istekler);
+    expect(await screen.findByRole('dialog', { name: 'Kartınızı okutun' }, { timeout: 10000 })).toBeTruthy();
+    expect(izler).toContainEqual({ isEmriId: 810, eylem: 'bitir' });
+    expect(olaylar(istekler).some((e) => e.state === 'done')).toBe(false);
   }, 40000);
 });

@@ -1854,5 +1854,5 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
   .tc-ay1-genis .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) .tc-ay1-kadran-sol .tc-ay1-kadran-etiket { display: flex; align-items: baseline; gap: var(--b-1); }
   .tc-ay1-genis .tc-ay1-sayac > .tc-ay1-kadran-kanat:has(.tc-ay1-kanat-cift) .tc-ay1-kadran-sol b { display: inline; font-size: var(--yazi-s); }
 }
-/* 4271: alışma kipi işareti (dar üst çubuk). Rozetin "bilgi" rengiyle aynı. */
-.tc-ay1-alisma { display: inline-flex; align-items: center; justify-content: center; padding: var(--b-1); border-radius: var(--yari-tam); color: var(--done); background: color-mix(in srgb, var(--done) 14%, transparent); }
+/* 4271: alışma kipi işareti (dar: üst çubuğun altında tam yazı). Uyarı tonu: kip güvenlik engellerini geçirir. */
+.tc-ay1-alisma-serit { display: flex; align-items: center; gap: var(--b-2); margin: 0; padding: var(--b-1) var(--b-3); border-radius: var(--yari-3); font-size: var(--yazi-s); font-weight: 700; color: var(--hold); background: color-mix(in srgb, var(--hold) 14%, transparent); }

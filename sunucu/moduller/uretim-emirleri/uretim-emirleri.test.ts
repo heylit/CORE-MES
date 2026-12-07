@@ -2137,6 +2137,26 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     assert.deepEqual((await alismaIzleri(emir.id)).map((x) => [x.kural, x.eylem]), [['durusta-sayim', 'sayim']]);
   });
 
+  test('4271 alışma (Risk 2): SmartES makineli istasyonda makine seçmeden başlatma alışma kipinde de 400, iz yok; makineler terminaldeyse geçer', async () => {
+    const istasyonId = await istasyonKur();
+    const m1 = await makineKur(istasyonId);
+    const m2 = await makineKur(istasyonId);
+    const smartes = (k: string) => sahip().sorgu("UPDATE makine SET uretim_kaynagi = $2, uretim_kaynagi_gecerlilik = now() - interval '1 day' WHERE id = ANY($1)", [[m1, m2], k]);
+    await smartes('smartes');
+    const emir = await emirAc(istasyonId);
+    const ikinci = await emirAc(istasyonId);
+    await alisma(true);
+    try {
+      const red = await baslat(emir.id, 'operator');
+      assert.deepEqual([red.durum, red.govde.mesaj], [400, MAKINE_SECILMELI]);
+      assert.equal(await durumOku(emir.id), 'planli');
+      await smartes('terminal');
+      assert.equal((await baslat(ikinci.id, 'operator')).durum, 200);
+    } finally { await alisma(false); }
+    assert.deepEqual(await alismaIzleri(emir.id), []);
+    assert.deepEqual((await alismaIzleri(ikinci.id)).map((x) => x.kural), ['makine-secilmeli']);
+  });
+
   test('4271 alışma (Risk r): kaydı bozan engel alışma kipinde de durur; ilk parça kararı bekleyen parça varken bitirme 409, iz yok', async () => {
     const ist = await istasyonKur();
     const emir = await emirAc(ist);
@@ -2159,6 +2179,13 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     try {
       assert.equal((await kart(emir.id)).durum, 200);
       assert.equal((await kart(2147483000)).durum, 404);
+      const baska = await emirAc(await istasyonKur());
+      const baskaIsEmri = (await sahip().tek<{ id: number }>(
+        `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad)
+         SELECT $1, 1, 10, (SELECT id FROM istasyonlar_operasyon_tipi ORDER BY id LIMIT 1), 'ORN adım' RETURNING id`, [baska.id]))?.id;
+      assert.ok(baskaIsEmri !== undefined, 'emrin iş emri var');
+      const r = await istek(kisiCerezi('operator'), 'POST', `/uretim-emirleri/${String(emir.id)}/alisma-kisi-karti`, { isEmriId: baskaIsEmri, eylem: 'baslat' });
+      assert.equal(r.durum, 404, 'başka emrin iş emri');
     } finally { await alisma(false); }
     assert.deepEqual((await alismaIzleri(emir.id)).map((x) => [x.kural, x.eylem, x.kip]), [['kisi-karti', 'baslat', 'alisma']]);
     const liste = await istek<{ satirlar: { uretimEmriId: number; kural: string; kisi: string | null; emirNo: string | null }[] }>(kisiCerezi('yonetici'), 'GET', '/uretim-emirleri/alisma-gecisleri');
