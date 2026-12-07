@@ -16,6 +16,8 @@ import { siparisLogoOzeti } from './siparis-ozeti.ts';
 import { belgeBagla, belgeBaginiKaldir } from './elle-bag.ts';
 import { logodanSiparisAl, logodanSiparisOnizle } from './logodan-alma.ts';
 import { logodanProjeAl, logodanProjeBagla, logodanProjeOnizle } from './logodan-proje-alma.ts';
+import { logodanTalepAl, logodanTalepOnizle } from './logodan-talep-alma.ts';
+import { logodanTalepAlCevabi, logodanTalepAlGovdesi, logodanTalepAlmaCevabi, logodanTalepAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanSiparisAlCevabi, logodanSiparisAlGovdesi, logodanSiparisAlmaCevabi, logodanSiparisAlmaSorgusu } from '#paylasilan/sozlesme/logo.ts';
 import { logodanProjeAlGovdesi, logodanProjeAlmaCevabi, logodanProjeAlmaSorgusu, logodanProjeBaglaGovdesi, logodanProjeCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { logoBagKaldirGovdesi, logoBelgeBagCevabi, logoBelgeBaglaGovdesi, type LogoBaglanabilirTur } from '#paylasilan/sozlesme/logo.ts';
@@ -361,6 +363,26 @@ export const uclar = [
     govde: logodanProjeBaglaGovdesi,
     cevap: logodanProjeCevabi,
     isle: ({ db, kullanici, govde, denetimEki }) => logodanProjeBagla(db, kullanici, govde, new Date(), denetimEki),
+  }),
+  // 4268 (karar a): Satın alma > Talepler > Logo'dan al; satın alma yazma yetkisiyle (yeni yetki yok). Önizleme yalnız okur; alma taslak
+  // talep açar ve Logo kaydına bağlar. Logo'ya yazılmaz.
+  uc({
+    yontem: 'GET',
+    yol: '/logo/talep-alma',
+    yetki: 'satin-alma.yaz',
+    txDisi: true,
+    sorgu: logodanTalepAlmaSorgusu,
+    cevap: logodanTalepAlmaCevabi,
+    isle: ({ db, sorgu }) => logodanTalepOnizle({ tx: (f) => f(db) }, sorgu.q),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/logo/talep-alma/al',
+    yetki: 'satin-alma.yaz',
+    tekrarKorumali: true,
+    govde: logodanTalepAlGovdesi,
+    cevap: logodanTalepAlCevabi,
+    isle: ({ db, kullanici, govde, denetimEki }) => logodanTalepAl(db, kullanici, govde.logoKayitNo, denetimEki),
   }),
   uc({
     yontem: 'POST',
