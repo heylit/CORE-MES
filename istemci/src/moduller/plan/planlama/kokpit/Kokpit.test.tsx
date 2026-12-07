@@ -622,6 +622,18 @@ describe('Kokpit', () => {
     if (!screen.queryByRole('menu', { name: 'Araçlar' })) fireEvent.click(screen.getByRole('button', { name: 'Araçlar' }));
     return within(screen.getByRole('menu', { name: 'Araçlar' })).getByText(ad).closest('button')!;
   };
+  // 4236 K4 (Test bakışı 7): "Dünle karşılaştır" uç gibi plan okuma ister; yalnız planlama okuyana menüde yoktur.
+  it('Dünle karşılaştır yalnız plan okuyana ya da yazana görünür', () => {
+    const var_ = (islemler: string[]): boolean => {
+      cleanup();
+      ac({ yetki: yetkiKur([PLANLAMA_ISLEMI, ...islemler]) }, false);
+      fireEvent.click(screen.getByRole('button', { name: 'Araçlar' }));
+      return within(screen.getByRole('menu', { name: 'Araçlar' })).queryByText('Dünle karşılaştır') !== null;
+    };
+    expect(var_([])).toBe(false);
+    expect(var_(['plan.oku'])).toBe(true);
+    expect(var_(['plan.yaz'])).toBe(true);
+  });
   it('Araçlar menüsü: Duruş ve mesai açılır ve kapanır; Ayarlar sayfaya gider; menü seçimle kapanır', () => {
     const { git } = ac();
     expect(within(screen.getByRole('button', { name: 'Araçlar' })).queryByText('Araçlar')).not.toBeNull();
@@ -629,7 +641,7 @@ describe('Kokpit', () => {
     arac('Ayarlar');
     // Araçlar yalnız görünüm ve ayar taşır; tüm planın yönü Plan menüsündedir (3365-4, 3504 b), iki menüde planlama durmaz.
     const adi = (x: Element): string => (x.textContent ?? '').slice(0, (x.textContent ?? '').length - (x.querySelector('small')?.textContent?.length ?? 0));
-    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar']);
+    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Dünle karşılaştır', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar']);
     // Sorun turu şimdilik kapalıdır: üst şeritte düğmesi yoktur.
     expect(screen.queryByRole('button', { name: 'Sorunları sırayla çöz' })).toBeNull();
     fireEvent.click(arac('Duruş ve mesai'));
