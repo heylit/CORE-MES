@@ -478,6 +478,21 @@ export function yansimalar(db: Db, suzgec: YansimaSuzgeci, dilim: Dilim): Promis
   );
 }
 
+// 4248 G4: Üretim akışının terminal satırları: listeyle aynı süzgeç (kapsam, gizli türler gösterilmez), kaydın anı pencere içinde, en yeni
+// `sinir` satır. Gövde dönmez; kişi kaydın kişisidir (akış yazılan kaydın kişisini de gösterir).
+export interface YansimaAkisSatiri {
+  id: number; sonuc: string; neden: string | null; son_hata: string | null; emir_id: number | null; emir_no: string | null; tur: string;
+  istasyon_id: number | null; istasyon_kodu: string | null; makine_kodu: string | null; kisi_id: number; zaman: string;
+}
+export function yansimaPenceresi(db: Db, suzgec: YansimaSuzgeci, bas: string, sinir: number): Promise<YansimaAkisSatiri[]> {
+  return db.sorgu<YansimaAkisSatiri>(
+    `SELECT y.id::float8 AS id, y.sonuc, y.neden, y.son_hata, y.emir_id, k.emir_no, k.tur, k.istasyon_id, k.makine AS istasyon_kodu, k.govde->>'mc' AS makine_kodu, k.kisi_id,
+            ${zamanMetni('k.zaman')} AS zaman
+     ${YANSIMA_SUZGECI} AND k.zaman >= $13::timestamptz ORDER BY k.zaman DESC, y.id DESC LIMIT $14`,
+    [...yansimaParametreleri(suzgec), bas, sinir],
+  );
+}
+
 export interface YenidenDenenecek { id: number; sonuc: string; emir_id: number | null; kayit_id: number; tur: string }
 
 // Yeniden kuyruğa alınacak satırı işlem sonuna kadar kilitler (eşzamanlı ikinci istek bekler, sonra güncel sonucu görür). Konum süzgeci listedekiyle
