@@ -39,7 +39,7 @@ import { listeParcaRevizyonlari } from './parca-revizyonu.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { kartsizBaslatmaSorarakMi } from './terminal-kurallari.ts';
-import { type AlismaIzi, alismaIzindenGec, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
+import { type AlismaIzi, alismaIzindenGec, elleEngel, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import * as sorgular from './sorgular.ts';
@@ -120,7 +120,10 @@ async function smartesUretiminiDenetle(
   const kaynaklar = await onbellekte(db, `uretim-kaynaklari:${String(istasyonId)}`, () => uretimKaynaklari(db, [istasyonId]));
   if (!aktarimAcik && !kaynaklar.kanalKisitiVarMi(istasyonId, gelen)) return;
   const makineIdleri = typeof makineler === 'function' ? await makineler() : makineler;
-  if (aktarimAcik && !smartesten && kaynaklar.smartesUretirMi(istasyonId, makineIdleri)) throw cakisma(SMARTES_URETIMI);
+  // 4275 (karar 07.12 SM3 "c"): elle girişte Uyarıyla geç seçiliyse SmartES makinesi geçilir (iz yazılır); öteki yollar durur.
+  if (aktarimAcik && !smartesten && kaynaklar.smartesUretirMi(istasyonId, makineIdleri)) {
+    await elleEngel(db, 'smartes-makinesi', 'smartes-makinesi', SMARTES_URETIMI, cakisma(SMARTES_URETIMI), { makineler: makineIdleri });
+  }
   const etkinler = (makineIdleri.length === 0 ? [null] : makineIdleri).map((m) => kaynaklar.etkin(istasyonId, m));
   // Sahip her komutta tazedir: aynı işlemde elle giriş önce başlatır, sonra sayar.
   const sahip = !aktarimAcik || isEmriId === null || !etkinler.some((e) => e.kaynak === 'ikisi') ? null : await sorgular.adimCalismaSahibi(db, isEmriId);
@@ -869,7 +872,10 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
   const elle = elleKapsamlari.get(db);
   if (elle?.kullanimsiz === true || (await havuzYeriMi(db, yer))) return;
   const an = kayitAnlari.get(db);
-  if (elle?.kapanis !== undefined && an !== undefined) { await elleAraliginiDenetle(db, yer, an, elle.kapanis); return; }
+  if (elle?.kapanis !== undefined && an !== undefined) {
+    if (!(await elleAraliginiDenetle(db, yer, an, elle.kapanis))) elle.kullanimsiz = true;
+    return;
+  }
   const [acik] = await sorgular.acikKullanimlar(db, yer.istasyonId, yer.makineler);
   const ihlal = makineDoluIhlali(acik?.emirId ?? null, emirId, yer.makineler.length > 0, acik?.isEmriId ?? null, isEmriId);
   if (ihlal === null || acik === undefined) return;
@@ -892,17 +898,21 @@ export async function elleKullanimYaz(
 ): Promise<void> {
   const yer = { istasyonId, makineler };
   if (await havuzYeriMi(db, yer)) return;
-  await elleAraliginiDenetle(db, yer, bas, bit);
+  if (!(await elleAraliginiDenetle(db, yer, bas, bit))) return;
   for (const m of makineler) await sorgular.kullanimAc(db, emirId, isEmriId, istasyonId, m, kisiId, bas, false, bit);
   if (makineler.length === 0) await sorgular.kullanimAc(db, emirId, isEmriId, istasyonId, null, kisiId, bas, false, bit);
 }
 
-async function elleAraliginiDenetle(db: Db, yer: Yer, bas: string, bit: string): Promise<void> {
+// 4275 (Risk e2): kesişmede Uyarıyla geç seçiliyse giriş sürer ama kullanım yazılmaz (false): makine süresi ve OEE iki kez sayılmaz.
+async function elleAraliginiDenetle(db: Db, yer: Yer, bas: string, bit: string): Promise<boolean> {
   await sorgular.yeriKilitle(db, yer.istasyonId, yer.makineler);
   const [kesisen] = await sorgular.araliktakiKullanimlar(db, yer.istasyonId, yer.makineler, bas, bit);
-  if (kesisen === undefined) return;
+  if (kesisen === undefined) return true;
   const makine = kesisen.makineId === null ? null : await makineGetir(db, kesisen.makineId);
-  throw cakisma(elleAralikCakismasi(makine?.ad ?? null, kesisen.emirNo, kesisen.baslama));
+  const metin = elleAralikCakismasi(makine?.ad ?? null, kesisen.emirNo, kesisen.baslama);
+  const kod = yer.makineler.length > 0 ? 'makine-dolu' : 'istasyon-dolu';
+  await elleEngel(db, kod, kod, metin, cakisma(metin), { makineler: yer.makineler });
+  return false;
 }
 
 async function yeriTut(db: Db, emirId: number, isEmriId: number | null, yer: Yer, kisiId: number, an: string): Promise<void> {
@@ -1111,7 +1121,8 @@ export async function emirBitir(
   const sayac = await sayaclar(db, id, adimId);
   // 2521 b: ilk parça kararı bekleyen parça varken adım (adımsız emirde emir) bitmez; karar Kalite Merkezi'ndedir.
   const kararIhlali = kararBekleyenBitisIhlali(sayac.kararBekliyor, calisan?.opNo ?? null);
-  if (kararIhlali !== null) throw cakisma(kararIhlali);
+  // 4275 (karar 07.12 SM3 "c"): elle girişte Uyarıyla geç seçiliyse adım biter, bekleyen parça kararı Kalite'de sürer.
+  if (kararIhlali !== null) await elleEngel(db, 'ilk-parca', 'ilk-parca', kararIhlali, cakisma(kararIhlali));
   const mevcut = sayac.saglam;
   const fark = (saglamAdet ?? mevcut) - mevcut;
   const kapanis = mevcut + fark;

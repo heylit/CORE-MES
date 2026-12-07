@@ -1,5 +1,8 @@
 import type { AyarTanimi } from '../ayar-tanimi.ts';
 
+// 4275 (kart madde 6): elle üretim girişinde engel başına iki kip; varsayılan Durdur (kartın varsayımı).
+const ELLE_KIPLERI = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'uyar', etiket: 'Uyarıyla geç' }];
+const ELLE_UYARI = ' Uyarıyla geç: giriş, engeller listelenip onaylanınca yazılır; her geçiş girişi yapanla iş geçmişine ve Üretim akışına yazılır.';
 const TERMINAL_KURALLARI_EKRANI = 'Arkon › Ayarlar › Üretim › Üretim Terminali';
 // 4273 (karar 07.12 madde 1): satır etkisi Durdurur / Gerekçeyle geç / Uyarır; saklanan değerler 4213 kipleriyle aynıdır.
 const GECIS_KIPLERI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'sor', etiket: 'Gerekçeyle geç' }, { deger: 'gec', etiket: 'Uyarır' }];
@@ -145,5 +148,47 @@ export const URETIM_EMIRLERI_AYARLARI = {
     baslik: 'Üretim Terminali: başlatırken eksik malzeme için otomatik istek',
     aciklama: 'Açıkken iş başlatılırken istasyonda olmayan her girdi için depoya malzeme isteği açılır. Kapalıyken istek açılmaz; iş yine uyarıyla başlar, eksik malzeme uyarıda kalır ve gerekirse "Malzeme iste" ile elle istenir. Malzeme istasyona gelmeden sayım yazılmaz kuralı değişmez.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  // 4275 (kart madde 6; karar 07.12 SM3 "c" ilk parça ve SmartES makinesi dahil): Üretim akışından elle üretim girişinin engelleri.
+  // Terminal satırlarından bağımsızdır. Malzeme yok (Risk e4) ayarsızdır: 4213-4 gelene kadar bugünkü kuralla çalışır.
+  'uretim-emirleri.elle-engel-ilk-parca': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: ilk parça kararı bekleniyor',
+    aciklama: `Durdur: ilk parça kararı gelmeden adım elle girişle bitmez (sayım yazılır, adım açık kalır). Uyarıyla geç: adım biter, sağlam adet karar beklemeye devam eder; Kalite reddederse parçalar sonraki adıma geçmiş olur.${ELLE_UYARI}`,
+  },
+  'uretim-emirleri.elle-engel-makine-dolu': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: makine o saatte dolu',
+    aciklama: `Durdur: girişin saat aralığı makinenin kayıtlı başka çalışmasıyla kesişirse giriş yazılmaz. Uyarıyla geç: sayım yazılır, makine kullanımı yazılmaz (makine süresi ve OEE iki kez sayılmaz).${ELLE_UYARI}`,
+  },
+  'uretim-emirleri.elle-engel-istasyon-dolu': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: istasyon o saatte dolu',
+    aciklama: `Durdur: makinesiz girişin saat aralığı istasyonun kayıtlı başka çalışmasıyla kesişirse giriş yazılmaz. Uyarıyla geç: sayım yazılır, istasyon kullanımı yazılmaz.${ELLE_UYARI}`,
+  },
+  'uretim-emirleri.elle-engel-yetkinlik': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: üretenin istasyon ya da makine yetkinliği yok',
+    aciklama: `Durdur: üreten kişinin istasyon ya da makine yetkinliği yoksa giriş yazılmaz. Uyarıyla geç: giriş yazılır. İstasyon kapsamı her kipte geçilmez.${ELLE_UYARI}`,
+  },
+  'uretim-emirleri.elle-engel-smartes-makinesi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: makine SmartES\'ten üretiyor',
+    aciklama: `Durdur: üretimi SmartES'ten aktarılan makineye elle giriş yazılmaz. Uyarıyla geç: giriş yazılır; aynı üretim SmartES'ten de gelirse iki kez sayılır. Makinede elle giriş kapalıysa her kipte yazılmaz.${ELLE_UYARI}`,
+  },
+  'uretim-emirleri.elle-engel-hazirlik': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: hazırlık eksik',
+    aciklama: `Durdur: başlatmayı durduran hazırlık maddesi eksikse adım elle girişle başlamaz. Uyarıyla geç: başlar. Çizim revizyonu ve yayın, Hazırlık'ta elle "eksik" işaretlenen madde her kipte durdurur.${ELLE_UYARI}`,
+  },
+  'uretim-emirleri.elle-engel-atama-disi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: iş başka kişiye ya da makineye atanmış',
+    aciklama: `Durdur: Üretim Hazırlık'ın verdiği yer dışında giriş yazılmaz. Uyarıyla geç: giriş yazılır.${ELLE_UYARI}`,
+  },
+  'uretim-emirleri.elle-engel-makine-ayrimi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'durdur', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: makine bu saatte başka işe ayrılmış',
+    aciklama: `Durdur: planda makine başka işe ayrılmışken giriş yazılmaz. Uyarıyla geç: giriş yazılır.${ELLE_UYARI}`,
   },
 } as const satisfies Record<string, AyarTanimi>;

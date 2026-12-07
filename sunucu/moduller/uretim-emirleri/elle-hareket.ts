@@ -9,11 +9,13 @@ import { isMerkeziIzinliMi, istasyonGetir, istasyondakiMakineler, kisininIzinliI
 import { kisiSecenekleri, kisilerinRolIslemleri } from '../kisiler/disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_SAYIM_YOK, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
-  elleAdimIhlali, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleGirenAsimi, elleZamanlari, sonrakiAsimIhlali,
+  elleAdimIhlali, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleGirenAsimi, elleZamanlari, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
 import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, uretenAdaylariSec } from './kurallar.ts';
 import { adimaGiren, adimliListe, dalBasiAdedi } from './is-emri-servis.ts';
+import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
+import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import * as servis from './servis.ts';
 import * as s from './sorgular.ts';
 import { duzeltilecekSayim, hareketEkle, sayimSonDuzeltmesi, type DuzeltilecekSayim } from './sorgular/elle-hareket/sorgular.ts';
@@ -52,7 +54,8 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
     if (n !== null) throw dogrulama(n, 'hurdaNedeniId');
   }
   // Seçenek listesindeki gibi yalnız etkin kişi üretir (pasif kişi API'den de giremez; Risk bakışı).
-  if (!(await kisiSecenekleri(db)).some((k) => k.id === g.operatorId)) throw dogrulama(ELLE_OPERATOR, 'operatorId');
+  const ureten = (await kisiSecenekleri(db)).find((k) => k.id === g.operatorId);
+  if (ureten === undefined) throw dogrulama(ELLE_OPERATOR, 'operatorId');
   const giren = (await adimaGiren(db, id, hepsi, adim)) ?? dalBasiAdedi(e.adet, adim);
   const once = adimTuketimi((await s.adimSayaclariGetir(db, [adim.id]))[0]);
   // Aşım, başlatmanın kendi reddinden (kaynak, kapsam, yetkinlik) sonra söylenir: asıl engel önce görünsün.
@@ -67,19 +70,22 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
   const kapsam = { adim: adim.id, makineId, ...(aralik === null ? { kullanimsiz: true } : {}) };
   const uyarilar: (string | null)[] = [];
   let oneCekilen: string | null = null;
-  await servis.komutOnbellegiyle(db, () => servis.sayimKanaliyla(db, 'elle', async () => {
+  // 4275 (kart madde 6): engel noktaları elle kipini okur; Uyarıyla geç'li engeller toplanır, giriş sonunda onaylanmamışsa tek 409.
+  const { engeller } = await servis.komutOnbellegiyle(db, () => servis.sayimKanaliyla(db, 'elle', () => elleEngelleriyle(db, async () => {
     if (adim.durum === 'bekliyor') {
       const baslat = aralik === null ? kapsam : { ...kapsam, kapanis: aralik.bit };
       uyarilar.push((await servis.kayitAniyla(db, baslamaAni, () => servis.emirBaslat(db, g.operatorId, id, makineler, adim.id), baslat)).uyari);
       // Girişin açtığı katılım girişin aralığıyla, saatsizde sıfır süreyle kapanır: gün boyu emek sayılmaz, kişi adımda çalışıyor görünmez.
       await s.elleKatiliminiKapat(db, adim.id, g.operatorId, baslamaAni, aralik?.bit ?? baslamaAni);
     } else {
+      elleEylemi(db, 'sayim');
       if (aralik !== null && adim.istasyonId !== null) {
         await servis.elleKullanimYaz(db, id, adim.id, adim.istasyonId, makineId === null ? [] : [makineId], g.operatorId, aralik.bas, aralik.bit);
       }
       oneCekilen = await s.baslamayiOneCek(db, id, adim.id, baslamaAni);
     }
     if (asim !== null) throw cakisma(asim);
+    elleEylemi(db, 'sayim');
     if (g.hurda > 0) {
       const hurda = { tur: 'hurda' as const, adet: g.hurda, hurdaNedeniId: g.hurdaNedeniId ?? undefined };
       uyarilar.push((await servis.kayitAniyla(db, sayimAni, () => servis.emirSayim(db, g.operatorId, id, hurda, { isEmriId: adim.id }), kapsam)).uyari);
@@ -89,7 +95,12 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
       uyarilar.push((await servis.kayitAniyla(db, sayimAni, () => servis.emirSayim(db, g.operatorId, id, saglam, { isEmriId: adim.id, ilkParca }), kapsam)).uyari);
     }
     if (once + g.saglam + g.hurda === giren) uyarilar.push(await kendiligindenBitir(db, g.operatorId, id, adim.id, sayimAni, kapsam));
-  }));
+  })));
+  if (engeller.length > 0) {
+    if (!g.engelOnayi) throw cakisma(elleEngelOnayiMetni(engeller.length), { elleEngelleri: engeller.map(({ kod, metin }) => ({ kod, metin })) });
+    await elleEngelIzleri(db, engeller, { uretimEmriId: id, isEmriId: adim.id, girenId: kullanici.id, ureten: ureten.ad });
+    uyarilar.push(elleGecilenlerMetni([...new Set(engeller.map((e) => ELLE_ENGEL_ADI[e.kod]))]));
+  }
   const hareketId = await hareketEkle(db, {
     uretimEmriId: id, isEmriId: g.isEmriId, tur: 'uretim', baslangic: saatli(g.baslangic), bitis: saatli(g.bitis), saglamAdet: g.saglam, hurdaAdet: g.hurda,
     hurdaNedeniId: g.hurdaNedeniId, operatorId: g.operatorId, makineId: g.makineId, neden: g.not === null || g.not === '' ? null : g.not, duzeltilenId: null,
@@ -105,8 +116,13 @@ async function kendiligindenBitir(db: Db, operatorId: number, emirId: number, is
   if (await s.adimdaAcikCalismaVarMi(db, isEmriId)) return ELLE_BASKASI_ACIK;
   const son = await s.adiminSonAni(db, emirId, isEmriId);
   const an = son !== null && Date.parse(son) > Date.parse(sayimAni) ? son : sayimAni;
+  elleEylemi(db, 'bitir');
+  const geriAl = elleEngelNoktasi(db);
   const r = await kayitNoktasi(db, () => servis.kayitAniyla(db, an, () => servis.emirBitir(db, operatorId, emirId, undefined, null, undefined, isEmriId), kapsam));
-  return r.tamam ? r.deger.uyari : `${ELLE_BITMEDI} ${r.hata.message}`;
+  if (r.tamam) return r.deger.uyari;
+  // Bitiş geri alındı: içinde geçilen engel (ilk parça) girişin listesinde kalmaz.
+  geriAl();
+  return `${ELLE_BITMEDI} ${r.hata.message}`;
 }
 
 // 4270: Üreten listesi (uretenAdaylariSec) yalnız seçimi daraltır; kaydı sunucu etkin kişi kuralıyla denetler (ELLE_OPERATOR).

@@ -307,4 +307,8 @@ test('4248 G6: aşılan engel satırı: eylem İşlem, kural ve kip Neden\'de; t
   }
   assert.equal(GECIS_KURALI_ADI['cnc-kurulumu'], 'NC program eksik');
   assert.equal(akisiSuz([sor], { sorunlu: true }).satirlar.length, 0, 'aşılan engel sorunlu değil');
+  // 4275 D2: elle girişte Uyarıyla geçilen engel Elle kaynağıdır; kip adı terminalinkinden ayrıdır (Risk e6).
+  const elle = kuralGecisiAkisSatiri(k({ kural: 'makine-dolu', kip: 'elle', gerekce: null, ayrinti: 'ORN çakışma. Üreten: ORN Operatör.' }));
+  assert.deepEqual([elle.kaynak, elle.sonuc, elle.neden], ['elle', 'engel_asildi', 'Makine o saatte dolu · Elle girişte uyarıyla geçti · ORN çakışma. Üreten: ORN Operatör.']);
+  assert.equal(akisiSuz([sor, elle], { sorunlu: false, kaynak: 'elle' }).satirlar.length, 1, 'Elle süzgecinde yalnız elle geçişi');
 });
