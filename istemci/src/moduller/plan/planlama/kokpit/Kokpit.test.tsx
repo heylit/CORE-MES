@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TUM_PLAN_NOTU } from './iyimser.ts';
@@ -16,6 +16,8 @@ import { SeritYuvasi, type SeritYuvalari } from '../motor/ust/yuva.ts';
 import { saatYaz } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import { saatiSabitle } from '../test-saati.ts';
+import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
+import type * as dikeyGorunumModulu from './dikey-gorunum.ts';
 import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
@@ -23,6 +25,11 @@ import { onayAcIste } from './istek.ts';
 import * as gonder from '../motor/atolye/gonder.ts';
 import { etkiCumlesi, gecikenler, onayCumlesi } from './Tahta.tsx';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
+
+vi.mock('./dikey-gorunum.ts', async (gercek) => {
+  const m = await gercek<typeof dikeyGorunumModulu>();
+  return { ...m, dikeyGorunumeGetir: vi.fn(m.dikeyGorunumeGetir) };
+});
 
 // Oklar seçimi Araçlar menüsündedir (3365).
 function okKipiSec(ad: string): void {
@@ -641,7 +648,7 @@ describe('Kokpit', () => {
     arac('Ayarlar');
     // Araçlar yalnız görünüm ve ayar taşır; tüm planın yönü Plan menüsündedir (3365-4, 3504 b), iki menüde planlama durmaz.
     const adi = (x: Element): string => (x.textContent ?? '').slice(0, (x.textContent ?? '').length - (x.querySelector('small')?.textContent?.length ?? 0));
-    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Dünle karşılaştır', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar']);
+    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Dünle karşılaştır', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar', 'Motor tahtası']);
     // Sorun turu şimdilik kapalıdır: üst şeritte düğmesi yoktur.
     expect(screen.queryByRole('button', { name: 'Sorunları sırayla çöz' })).toBeNull();
     fireEvent.click(arac('Duruş ve mesai'));
@@ -2690,6 +2697,71 @@ describe('Kokpit tek görünüm', () => {
     fireEvent.click(diger('Duruş ve mesai'));
     expect(screen.getByRole('complementary', { name: 'Duruş ve mesai' })).toBeTruthy();
     expect(document.querySelector('.tc-pyq')?.getAttribute('data-duzen')).toBe('liste');
+  });
+
+  it("Motor menüde değildir; Diğer'deki Motor tahtası Motor'u açar (4246)", () => {
+    sadeAc();
+    gitSade.mockClear();
+    fireEvent.click(diger('Motor tahtası'));
+    expect(gitSade.mock.calls).toEqual([['plan']]);
+  });
+
+  // 4246: başka sayfadan sipariş seçili gelinince Kokpit o emrin satırını görünüme getirir; seçim başına bir kez, seçim yoksa hiç.
+  // Tahta satırı ve liste kartı ikisi de çizilir, CSS biri gizler: görünen (checkVisibility) kaydırılır. jsdom ikisini de bilmez; sahtelenir.
+  describe('seçili emre kaydırma (4246)', () => {
+    // Kaydırma yalnız dikeydir (dikey-gorunum.test.ts); burada hangi satırın kaç kez görünüme getirildiği ölçülür.
+    const kaydir = vi.mocked(dikeyGorunumeGetir);
+    let gorunur: (el: Element) => boolean = () => true;
+    const eskiGorunur = Object.getOwnPropertyDescriptor(Element.prototype, 'checkVisibility');
+    beforeEach(() => {
+      kaydir.mockClear(); gorunur = () => true;
+      Object.defineProperty(Element.prototype, 'checkVisibility', { configurable: true, writable: true, value(this: Element) { return gorunur(this); } });
+    });
+    afterEach(() => {
+      if (eskiGorunur) Object.defineProperty(Element.prototype, 'checkVisibility', eskiGorunur); else delete (Element.prototype as unknown as Record<string, unknown>)['checkVisibility'];
+    });
+    const ciz = (siparis: string | null) => (
+      <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
+        <Kokpit
+          depo={DEPO} calisma={ornekCalisma()} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+          olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={{ ...BOS_SECIM, siparis }} sec={vi.fn()}
+        />
+      </Yuvali></BildirimSaglayici></MemoryRouter>
+    );
+    // Kaydırılan emir satırları sırasıyla: tahta satırı 'T:<emir>', liste kartı 'L:<emir>'.
+    const kaydirilanlar = () => kaydir.mock.calls.flatMap(([el]) => {
+      if (!(el instanceof HTMLElement)) return [];
+      if (el.dataset['listeSatir'] !== undefined) return [`L:${el.dataset['listeSatir']}`];
+      return el.classList.contains('tc-pyq-satir') && el.dataset['satir'] !== undefined && ['2', '3'].includes(el.dataset['satir']) ? [`T:${el.dataset['satir']}`] : [];
+    });
+
+    it('seçimsiz açılışta kaydırılmaz; seçim gelince bir kez, yeniden çizimde tekrar değil; seçim değişince yenisi, boşalıp geri gelince yeniden', () => {
+      gorunur = (el) => !(el instanceof HTMLElement && el.dataset['listeSatir'] !== undefined);
+      const { rerender } = render(ciz(null));
+      expect(kaydirilanlar()).toEqual([]);
+      rerender(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+      fireEvent.click(diger('Sıkı satırlar'));
+      rerender(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+      rerender(ciz('3'));
+      expect(kaydirilanlar()).toEqual(['T:2', 'T:3']);
+      rerender(ciz(null));
+      rerender(ciz('3'));
+      expect(kaydirilanlar()).toEqual(['T:2', 'T:3', 'T:3']);
+    });
+
+    it('tahta gizliyken liste kartı, liste gizliyken tahta satırı kaydırılır', () => {
+      const listeKarti = (el: Element) => el instanceof HTMLElement && el.dataset['listeSatir'] !== undefined;
+      gorunur = (el) => listeKarti(el);
+      const ilk = render(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['L:2']);
+      ilk.unmount();
+      kaydir.mockClear();
+      gorunur = (el) => !listeKarti(el);
+      render(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+    });
   });
 
   it('Matris liste düzeninde açılır; "Listeye dön" sipariş tablosunu geri getirir', () => {

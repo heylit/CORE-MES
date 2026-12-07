@@ -13,7 +13,10 @@ export const KOK = '/plan';
 type MenuMaddesi = (typeof ONERILEN_IKINCI_MENU.gruplar)[number]['maddeler'][number];
 // Planlama iskeletinin dışında kendi rotası olan Raporlar (plan/raporlar); öteki her madde iskeletin görünümüdür.
 const AYRI_SAYFALAR: readonly string[] = ['raporlar'] satisfies readonly MenuMaddesi['anahtar'][];
-type MenuGorunumu = Exclude<MenuMaddesi['anahtar'], 'raporlar'>;
+// Menüde olmayan görünüm: Motor okunur tahtadır, Kokpit'in Diğer menüsünden açılır (4246 a). Adresi `/plan/plan` kalır; ikinci menüde
+// Kokpit etkin görünür (en uzun önek `/plan`).
+const MENU_DISI = [{ anahtar: 'plan', baslik: 'Motor tahtası', simge: 'gantt' }] as const satisfies readonly { anahtar: string; baslik: string; simge: SimgeAdi }[];
+type MenuGorunumu = Exclude<MenuMaddesi['anahtar'], 'raporlar'> | (typeof MENU_DISI)[number]['anahtar'];
 const MADDELER: readonly MenuMaddesi[] = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly MenuMaddesi[] => g.maddeler);
 const GORUNUM_MADDELERI = MADDELER.filter((m): m is Extract<MenuMaddesi, { anahtar: MenuGorunumu }> => !AYRI_SAYFALAR.includes(m.anahtar));
 // Bölümlü sayfalar (3038 Kapasite, 4246): menüde tek madde, bölümler sayfanın sekmeleridir ve adresin sorgusundadır (`kapasite?bolum=mesaiplan`).
@@ -40,7 +43,7 @@ export function bolumOku<S extends BolumluSayfa>(sayfa: S, q: URLSearchParams): 
   return (liste.find((x) => x.anahtar === b) ?? BOLUMLU_SAYFALAR[sayfa][0]).anahtar as SayfaninBolumu<S>;
 }
 export type PlanlamaGorunumu = MenuGorunumu | SayfaBolumu;
-// Kök adres Kokpit'tir (ikinci menünün ilk maddesi, adresi `/plan`; 3282). Motor `/plan/plan`'dadır.
+// Kök adres Kokpit'tir (ikinci menünün ilk maddesi, adresi `/plan`; 3282). Motor menü dışıdır, `/plan/plan`'dadır.
 export const ACILIS: PlanlamaGorunumu = 'kokpit';
 
 // Dönem ölçeği eski ekranda bütün görünümlerin ortak düğmesiydi (zs-olcek-ortak: varsayılan Hafta, ölçek değişince kayma sıfırlanır).
@@ -132,7 +135,7 @@ const BILESENLER: Record<MenuGorunumu, Pick<GorunumKaydi, 'parca' | 'bilesen'>> 
   ayarlar: { parca: 'P8', bilesen: parca(() => import('./ayarlar/Sayfa.tsx'), 'PlanlamaAyarlari') },
 };
 
-export const GORUNUM_KAYITLARI: readonly GorunumKaydi[] = GORUNUM_MADDELERI.map((m) => ({ anahtar: m.anahtar, baslik: m.baslik, simge: m.simge, ...BILESENLER[m.anahtar] }));
+export const GORUNUM_KAYITLARI: readonly GorunumKaydi[] = [...GORUNUM_MADDELERI, ...MENU_DISI].map((m) => ({ anahtar: m.anahtar, baslik: m.baslik, simge: m.simge, ...BILESENLER[m.anahtar] }));
 
 export function gorunumOku(parca: string | undefined): PlanlamaGorunumu | null {
   if (bolumMu(parca)) return parca;

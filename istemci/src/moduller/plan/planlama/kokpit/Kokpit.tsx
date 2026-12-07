@@ -69,7 +69,12 @@ import { BastanKurSonucu } from './BastanKurSonucu.tsx';
 import { ilkSecim, kilitIhlaliAyir, type BastanKurKapsami } from './bastan-kur.ts';
 import { KilitIhlali } from './KilitIhlali.tsx';
 import { gorunenKilitKaydi, KilitKaydiSatiri, type SonTasima } from './KilitKaydi.tsx';
+import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
 import './kokpit.css';
+
+// Motor menüde değildir (4246 a): okunur tahtası, haritası ve özeti buradan açılır.
+const MOTOR_TAHTASI = 'Motor tahtası';
+const MOTOR_TAHTASI_NOTU = 'Planın okunur tahtası, haritası ve özeti';
 
 // Kokpit (kart 3151, 3282, 3297): planın tek yeri. Gövde yukarıdan aşağı akar (3297 a): 1 sipariş kartları sırasıyla (3297-5 a), 2 seçilen kartın emirleri
 // ve operasyonları (seç-yerleştir), 3 tam genişlik tahta. Ayarlar tahtanın üstüne açılır; yanında yer tutmaz. Planlayanın kararları kişinin taslağına yazılır (3282 1d): taşıma, plana alma, ayar ve emrin
@@ -939,6 +944,19 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const arizali = useMemo(() => m.tezgahlar.filter((t) => !t.fason && suAndakiDurus(m, t.id) !== null).length, [m]);
   const seciliKart = kartlar.find((k) => k.kok === kart) ?? kartlar.find((k) => k.kok === ilkKart(kartlar)) ?? null;
   useEffect(() => { if (secEmir !== null) { setKart(kartAnahtari(secEmir, bag, kokBul)); setVurgu(true); } }, [secEmir]);
+  // 4246: başka sayfadan sipariş seçili gelinince (ya da seçim değişince) seçili emrin satırı görünüme gelir; görünüyorsa kaydırma olmaz.
+  // Satır plan okunup çizilince vardır: her çizimde bakılır, seçim başına bir kez kaydırılır. Tahta ve liste ikisi de çizilebilir; görüneni seçilir.
+  // Yalnız dikey: adım seçilince tahta çubuğa düzgün kayar, yatay kaydırma onu keserdi.
+  const kaydirilan = useRef<string | null>(null);
+  useEffect(() => {
+    if (secEmir === null) { kaydirilan.current = null; return; }
+    if (kaydirilan.current === secEmir) return;
+    const el = [...(kok.current?.querySelectorAll<HTMLElement>('.tc-pyq-satir[data-satir], [data-liste-satir]') ?? [])]
+      .find((x) => (x.dataset['satir'] ?? x.dataset['listeSatir']) === secEmir && (typeof x.checkVisibility === 'function' ? x.checkVisibility() : true));
+    if (el === undefined) return;
+    kaydirilan.current = secEmir;
+    dikeyGorunumeGetir(el);
+  });
   // 3330: kart açıkça seçildiyse (ilk kart kendiliğinden gösterilirken değil) tahtada o siparişin emirleri yanar, ötekiler solar. Hiçbir adımı
   // planda olmayan kartta tahta solmaz: yerleştirirken dolu yerler olduğu gibi görünür.
   const yanan = useMemo(() => { const k = !vurgu || kart === null ? undefined : kartlar.find((x) => x.kok === kart); return k && k.yerlesen > 0 ? new Set(k.emirler.map((e) => e.id)) : null; }, [vurgu, kart, kartlar]);
@@ -1214,6 +1232,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                 {dunOkur && <button type="button" role="menuitemcheckbox" aria-checked={dunAcik} onClick={() => { kapat(); setDunAcik(!dunAcik); }}><Simge ad="rotate" boyut="k" /><span>Dünle karşılaştır<small>Bütün planda dünden bu yana ne değişti</small></span></button>}
                 <button type="button" role="menuitem" onClick={() => { kapat(); sec(null, null); setAyarAcik(false); setSorunTezgahi(null); setSorunAdimi(null); setEngelAcik(false); setKapasiteAcik(true); }}><Simge ad="wrench" boyut="k" /><span>Duruş ve mesai</span></button>
                 <button type="button" role="menuitem" onClick={() => { kapat(); o.git('ayarlar'); }}><Simge ad="gear" boyut="k" /><span>Ayarlar</span></button>
+                <button type="button" role="menuitem" onClick={() => { kapat(); o.git('plan'); }}><Simge ad="gantt" boyut="k" /><span>{MOTOR_TAHTASI}<small>{MOTOR_TAHTASI_NOTU}</small></span></button>
               </>
             )}
           </Acilir>
@@ -1281,6 +1300,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                 onClick={() => { kapat(); if (!kapasiteAcik) sec(null, null); setAyarAcik(false); setSorunTezgahi(null); setSorunAdimi(null); setEngelAcik(false); setKapasiteAcik(!kapasiteAcik); }}><Simge ad="wrench" boyut="k" /><span>Duruş ve mesai</span></button>
               <button type="button" role="menuitem" title="Planlama ayarları sayfasını aç" disabled={tur !== null || onayAcik}
                 onClick={() => { kapat(); o.git('ayarlar'); }}><Simge ad="gear" boyut="k" /><span>Ayarlar</span></button>
+              <button type="button" role="menuitem" disabled={tur !== null || onayAcik} onClick={() => { kapat(); o.git('plan'); }}><Simge ad="gantt" boyut="k" /><span>{MOTOR_TAHTASI}<small>{MOTOR_TAHTASI_NOTU}</small></span></button>
             </>
           )}
         </Acilir>
