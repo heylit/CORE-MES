@@ -1,7 +1,8 @@
-import type { TerminalKuraliSatiri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { useState } from 'react';
+import type { AlismaGecisiSatiri, TerminalKuraliSatiri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { AcKapa, Dugme, DurumKutusu, Simge } from '../../../../ortak/arayuz/index.ts';
 import { gunAySaat } from '../cekirdek/bicim.ts';
-import { useTerminalKurallari, useTerminalKuraliYaz } from '../../../uretim-emirleri/disari.ts';
+import { alismaKipiAcik, useAlismaGecisleri, useTerminalKurallari, useTerminalKuraliYaz } from '../../../uretim-emirleri/disari.ts';
 import { KILITLI_TERMINAL_KURALLARI } from './kurallar-terminal.ts';
 import './terminal-kurallari.css';
 
@@ -13,6 +14,7 @@ export function TerminalKurallari() {
   if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" mesaj="Kurallar okunuyor" />;
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj="Terminal kuralları okunamadı" />;
   const { ayarlar, yazabilir } = sorgu.data;
+  const alisma = alismaKipiAcik(sorgu.data);
   const kilitli = !yazabilir || yaz.isPending;
   const degistir = (satir: TerminalKuraliSatiri, deger: boolean | string) => { yaz.mutate({ satir, deger }); };
   return (
@@ -22,10 +24,48 @@ export function TerminalKurallari() {
       <details className="tc-tk-kilitli">
         <summary><Simge ad="lock" boyut="k" />Değişmeyen engeller ({String(KILITLI_TERMINAL_KURALLARI.length)})</summary>
         <ul>
-          {KILITLI_TERMINAL_KURALLARI.map(([ad, neden]) => <li key={ad}><b>{ad}</b><small>{neden}</small></li>)}
+          {KILITLI_TERMINAL_KURALLARI.map(([ad, neden, alismada]) => <li key={ad}><b>{ad}</b><small>{neden}</small>{alismada && alisma ? <small className="tc-tk-alismada">{alismada}</small> : null}</li>)}
         </ul>
       </details>
+      <AlismaGecisleri />
     </div>
+  );
+}
+
+const ALISMA_KURALI_ADI: Record<AlismaGecisiSatiri['kural'], string> = {
+  'kapsam-disi': 'Kapsam dışı istasyon', 'yetkinlik-yok': 'İstasyon yetkinliği yok', 'makine-yetkinligi-yok': 'Makine yetkinliği yok',
+  'makine-secilmeli': 'Makine seçilmedi', 'durusta-sayim': 'Duruşta sayım', 'muayene-belgesi': 'Muayene belgesi eksik', 'kisi-karti': 'Kişi kartı okutulmadı',
+};
+
+// 4271 madde 3: alışma kipinde geçilen engeller kişi, iş ve kuralla listelenir; kip kapansa da kayıt kalır.
+function AlismaGecisleri() {
+  const [sayfa, sayfaYaz] = useState<number | null>(null);
+  const [acik, acikYaz] = useState(false);
+  const q = useAlismaGecisleri(sayfa, acik);
+  return (
+    <details className="tc-tk-kilitli tc-tk-alisma" onToggle={(e) => { acikYaz(e.currentTarget.open); }}>
+      <summary><Simge ad="list" boyut="k" />Alışma kipinde geçilenler</summary>
+      {!acik ? null : q.isPending ? <DurumKutusu durum="yukleniyor" mesaj="Geçişler okunuyor" />
+        : q.isError ? <DurumKutusu durum="hata" mesaj="Geçişler okunamadı" />
+        : q.data.satirlar.length === 0 ? <p className="tc-tk-bos">Alışma kipinde geçilen engel yok.</p>
+        : (
+          <>
+            <ul>
+              {q.data.satirlar.map((r) => (
+                <li key={r.id}>
+                  <b>{ALISMA_KURALI_ADI[r.kural]}</b>
+                  <small>{[r.kisi ?? 'Kişi bilinmiyor', r.emirNo === null ? null : `${r.emirNo}${r.opNo === null ? '' : ` · Op ${String(r.opNo)}`}`, gunAySaat(Date.parse(r.zaman))].filter(Boolean).join(' · ')}</small>
+                  {r.ayrinti ? <small>{r.ayrinti}</small> : null}
+                </li>
+              ))}
+            </ul>
+            <div className="tc-tk-sayfa">
+              {sayfa === null ? null : <Dugme tur="ikincil" onClick={() => { sayfaYaz(null); }}>En yeniler</Dugme>}
+              {q.data.onceki === null ? null : <Dugme tur="ikincil" onClick={() => { sayfaYaz(q.data.onceki); }}>Daha eski</Dugme>}
+            </div>
+          </>
+        )}
+    </details>
   );
 }
 

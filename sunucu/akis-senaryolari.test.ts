@@ -82,6 +82,9 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
 
   before(async () => {
     ortam = await testVeritabaniKur('akissenaryo');
+    // 4271: alışma kipi varsayılan açık; bu dosya engellerin durdurduğunu sınar.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-alisma-kipi', 'false'::jsonb, id FROM k`);
     app = await uygulamaKur(uygulamaSecenekleri(ortam.vt, ortam.ayar));
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'ORN Yonetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     for (const [ad, rol] of [['planlama', 'planlama_proje'], ['mudur', 'mudur'], ['kalite', 'kalite'], ['depo', 'depo'], ['satinalma', 'satin_alma'],

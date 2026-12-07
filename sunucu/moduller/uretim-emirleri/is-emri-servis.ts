@@ -49,6 +49,7 @@ import * as s from './sorgular.ts';
 import { rotaBekliyorIhlali } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
+import { alismaylaGec } from './kural-gecisi.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
 import type { AdimDugumu, AdimUretimBilgisi } from './disari.ts';
 import type { AltPartiSatiri, FasonHareketiSatiri, IsEmriSatiri, IsEmriYazisi, UstEmirSatiri } from './sorgular.ts';
@@ -1260,11 +1261,14 @@ async function muayeneBelgeleriOku(db: Db, emirId: number, isEmriId: number): Pr
 }
 
 // Bitirme kapısı: muayene adımı olmayan ya da zorunlu belgesi tanımsız adımda bir şey yapmaz.
-export async function muayeneBelgeKapisi(db: Db, adim: IsEmriSatiri): Promise<void> {
+// 4271: alışma kipinde belge eksik onay geçer, iz kalır; belge sonradan bağlanır.
+export async function muayeneBelgeKapisi(db: Db, adim: IsEmriSatiri, iz: { kisiId: number; eylem: 'onay' | 'bitir' }): Promise<void> {
   if (!otomatikMuayeneMi(adim)) return;
   const { zorunlu, eksik } = await muayeneBelgeleriOku(db, adim.uretimEmriId, adim.id);
   const ihlal = muayeneOnayIhlali(zorunlu, zorunlu.filter((z) => !eksik.includes(z)));
-  if (ihlal !== null) throw cakisma(`${ihlal} Eksik: ${eksik.join(', ')}.`);
+  if (ihlal === null) return;
+  const metin = `${ihlal} Eksik: ${eksik.join(', ')}.`;
+  await alismaylaGec(db, 'muayene-belgesi', metin, cakisma(metin), { uretimEmriId: adim.uretimEmriId, isEmriId: adim.id, kisiId: iz.kisiId, eylem: iz.eylem });
 }
 
 export const muayeneBelgeleri = (db: Db, emirId: number, isEmriId: number): Promise<MuayeneBelgeleriCevabi> => muayeneBelgeleriOku(db, emirId, isEmriId);
