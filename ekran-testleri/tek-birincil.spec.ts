@@ -62,7 +62,9 @@ test('her sayfada en çok bir birincil düğme; bugünkü aşımlar borç listes
   expect(planlama.length).toBeGreaterThan(6);
   // Sekmeli sayfaların (4246) açılış dışındaki sekmeleri menüde bağlantı değildir: eski adresleriyle ölçülür (adres sekmesine yönlenir).
   const sekmeler = ['/plan/sevkiyat', '/plan/terminler', '/plan/denge', '/plan/giderler', '/plan/plan-sagligi', '/plan/analiz'];
-  for (const y of [...planlama, ...sekmeler]) if (!yollar.includes(y)) yollar.push(y);
+  // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden açılır: adresiyle ölçülür.
+  const menuDisi = ['/plan/plan'];
+  for (const y of [...planlama, ...sekmeler, ...menuDisi]) if (!yollar.includes(y)) yollar.push(y);
 
   const asan: string[] = [];
   for (const yol of ['/', ...yollar.filter((y) => y !== '/')]) {

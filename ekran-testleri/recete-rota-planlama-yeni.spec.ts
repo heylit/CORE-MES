@@ -6,9 +6,17 @@ test.use({ hesap: 'ornek.yonetici' });
 
 // Şeridin son dört maddesi görünüm değil, ayrı sayfalardır: salt okunur raporlar (782, 1478, 2151) ve motor ayarları (811), menünün ikinci grubu.
 // 4246: aynı işi gören eski sayfalar sekmeli maddelerdir (Siparişler, Malzeme, Kapasite, Maliyet).
-const GORUNUMLER = ['Kokpit', 'Motor', 'Siparişler', 'Malzeme', 'Kapasite', 'Maliyet', 'Raporlar', 'Plan verisi', 'Ayarlar'];
+const GORUNUMLER = ['Kokpit', 'Siparişler', 'Malzeme', 'Kapasite', 'Maliyet', 'Raporlar', 'Plan verisi', 'Ayarlar'];
 
 test.describe('iskelet', () => {
+  test('Motor menüde değildir; adresi açılır ve menüde Kokpit etkin görünür (4246)', async ({ page, ac }) => {
+    await ac('/plan/plan');
+    await expect(page.locator('[data-gorunum="plan"]')).toBeVisible();
+    const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
+    await expect(serit.getByRole('link', { name: /^Motor/ })).toHaveCount(0);
+    await expect(serit.getByRole('link', { name: /^Kokpit/ })).toHaveAttribute('aria-current', 'page');
+  });
+
   test('görünüm şeridi tam, her görünüm adresiyle açılır, sayfa yatay taşmaz', async ({ page, ac }) => {
     await ac('/plan');
     await expect(page).toHaveURL(/\/plan$/);
