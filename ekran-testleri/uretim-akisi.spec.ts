@@ -278,6 +278,14 @@ test('Üretim akışı: seçim hücreleri açılır liste; Üreten adıma uygun,
   expect(await basliklar()).toEqual(['—', 'ORN-UE-7 ORN Flanş', 'ORN-UE-8 ORN Mil']);
   await hucreYaz(page, 'ORN-UE-8 ORN Mil', 'Escape');
   await expect(kutu).toHaveCount(0);
+  // Adım seçilmeden Üreten bütün operatörlerdir.
+  await tablo.getByRole('button', { name: /^Yeni üretim Üreten:/ }).press('Enter');
+  expect(await basliklar()).toEqual(['—', 'ORN Operatör', 'ORN Operatör İki', 'ORN Başka Merkez']);
+  await page.keyboard.press('Escape');
+  // Beş seçim sütununun hepsi açılır liste.
+  for (const ad of ['Emir', 'Adım', 'Makine', 'Üreten', 'Hurda nedeni']) {
+    await expect(tablo.getByRole('button', { name: new RegExp(`^Yeni üretim ${ad}:`) })).toHaveAttribute('aria-haspopup', 'listbox');
+  }
   await tablo.getByRole('button', { name: /^Yeni üretim Emir:/ }).press('Enter');
   await hucreYaz(page, 'ORN-UE-8 ORN Mil', 'Tab');
   // İki adımlı emirde adım seçilmez; liste yalnız bu emrin adımları.
@@ -303,9 +311,14 @@ test('Üretim akışı: seçim hücreleri açılır liste; Üreten adıma uygun,
   await tablo.getByRole('button', { name: 'Yeni üretim Üreten: ORN Operatör İki' }).press('Enter');
   expect(await basliklar()).toEqual(['—', 'ORN Operatör', 'ORN Operatör İki']);
   await page.keyboard.press('Escape');
+  // Elle seçilen makine emir değişince bırakılır.
+  await tablo.getByRole('button', { name: /^Yeni üretim Makine:/ }).press('Enter');
+  await hucreYaz(page, 'ORN-TRN-1', 'Enter');
+  await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: ORN-TRN-1' })).toBeVisible();
   // Tek adımlı emirde adım ve tek adaylı Üreten kendiliğinden gelir.
   await tablo.getByRole('button', { name: /^Yeni üretim Emir:/ }).press('Enter');
   await hucreYaz(page, 'ORN-UE-7 ORN Flanş', 'Enter');
+  await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: boş' })).toBeVisible();
   await expect(tablo.getByRole('button', { name: 'Yeni üretim Adım: OP 30 ORN Taşlama' })).toBeVisible();
   await expect(tablo.getByRole('button', { name: 'Yeni üretim Üreten: ORN Operatör' })).toBeVisible();
   await sayfaTasmaz(page);
