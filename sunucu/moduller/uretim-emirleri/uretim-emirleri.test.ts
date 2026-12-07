@@ -2240,6 +2240,48 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(iz, [{ kural: 'makine-yetkinligi-yok', eylem: 'baslat', makineIdleri: [makine] }]);
   });
 
+  // 4273 Test bakışı S2, S5: satır başına etki.
+  const etkiYaz = (kurallar: string[], deger: 'durdur' | 'sor' | 'gec') => sahip().sorgu('UPDATE ayar SET deger = $1::jsonb WHERE anahtar = ANY($2::text[])',
+    [JSON.stringify(deger), kurallar.map((a) => `uretim-emirleri.terminal-${a}`)]);
+
+  test('4273 S2: Gerekçeyle geç kapsam ve yetkinlik gerekçe penceresi olmayan girişte (ayar, katıl) geçmez, 403 ve iz yok', async () => {
+    const baska = await istasyonKur();
+    await kapsamYaz(await merkezi(baska));
+    await etkiYaz(['kapsam-disi', 'yetkinlik'], 'sor');
+    try {
+      const planli = await emirAc(await istasyonKur());
+      const ayar = await komut(planli.id, 'ayar', 'kapsamli');
+      assert.equal(ayar.durum, 403, JSON.stringify(ayar.govde));
+      assert.deepEqual(await alismaIzleri(planli.id), []);
+      const { emir, istasyonId } = await baslatilmis();
+      sayac += 1;
+      const ekip = (await sahip().tek<{ id: number }>('INSERT INTO ekip (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`UES${String(sayac)}`, 'Deneme ekibi', istasyonId]))!.id;
+      await sahip().sorgu('INSERT INTO ekip_uye (ekip_id, kisi_id, baslangic, yuzde) VALUES ($1, $2, current_date, 10)', [ekip, kapsamliId]);
+      const katil = await istek(kisiCerezi('kapsamli'), 'POST', `/uretim-emirleri/${String(emir.id)}/katil`);
+      assert.equal(katil.durum, 403, JSON.stringify(katil.govde));
+      assert.deepEqual(await alismaIzleri(emir.id), []);
+    } finally {
+      await etkiYaz(['kapsam-disi', 'yetkinlik'], 'durdur');
+      await kapsamYaz();
+    }
+  });
+
+  test('4273 S5: girişte Uyarır ile geçilen kural sonra Durdurur yapılırsa aynı kişi o emirde bitiremez (iz yetmez)', async () => {
+    const ist = await istasyonKur();
+    const baska = await istasyonKur();
+    const emir = await emirAc(ist);
+    await kapsamYaz(await merkezi(baska));
+    try {
+      await alisma(true);
+      try {
+        assert.equal((await baslat(emir.id, 'kapsamli')).durum, 200);
+      } finally { await alisma(false); }
+      assert.deepEqual((await alismaIzleri(emir.id)).map((x) => x.kural), ['kapsam-disi', 'yetkinlik-yok']);
+      assert.equal((await bitirAdetsiz(emir.id, 'kapsamli')).durum, 403);
+      assert.equal(await durumOku(emir.id), 'basladi');
+    } finally { await kapsamYaz(); }
+  });
+
   test('4271 alışma (Test 4): başlamamış işte sayım alışma kipinde de 409, iz yazılmaz (yalnız duruşta sayım geçer)', async () => {
     const emir = await emirAc(await istasyonKur());
     await alisma(true);

@@ -46,7 +46,7 @@ const MADDELER = [
   madde('aparat', 'Aparat', 'gec', 'gec', { acik: false }), madde('orn-ozel', 'ORN özel madde', 'gec', 'gec', { sistem: false }),
 ];
 
-function sahteSunucu(yazabilir: boolean) {
+function sahteSunucu(yazabilir: boolean, etkiler = etkiAyarlari()) {
   sunucuKur(YONETICI);
   const asil = globalThis.fetch;
   const yazilan: { yol: string; govde: unknown }[] = [];
@@ -55,7 +55,7 @@ function sahteSunucu(yazabilir: boolean) {
     const yol = String(adres);
     if (yol.endsWith('/uretim-emirleri/terminal-kurallari')) {
       return new Response(JSON.stringify({
-        ayarlar: [satir(KARTSIZ, 'secim', kip), ...etkiAyarlari(), satir(OTOMATIK, 'boolean', true)], maddeler: MADDELER, yazabilir, gevsek: 3, sonYediGunGecis: 12,
+        ayarlar: [satir(KARTSIZ, 'secim', kip), ...etkiler, satir(OTOMATIK, 'boolean', true)], maddeler: MADDELER, yazabilir, gevsek: 3, sonYediGunGecis: 12,
       }), { status: 200 });
     }
     if (yol.includes('/uretim-emirleri/terminal-kurallari/')) {
@@ -164,6 +164,37 @@ describe('4273 satır başına etki', () => {
     ]);
     fireEvent.click(within(p2).getByRole('button', { name: 'Uygula' }));
     await waitFor(() => { expect(yazilan).toEqual([{ yol: '/uretim-emirleri/terminal-kurallari/on-ayar', govde: { on: 'kurulum' } }]); }, { timeout: 10000 });
+  }, 40000);
+
+  it('ön ayar (P14): Alışma penceresinde Uygula alışma ön ayarını gönderir', async () => {
+    const yazilan = sahteSunucu(true);
+    const k = await kart();
+    fireEvent.click(await within(k).findByRole('button', { name: 'Alışma ön ayarı' }, { timeout: 10000 }));
+    const p = await screen.findByRole('dialog', { name: 'Alışma ön ayarı uygulansın mı?' });
+    fireEvent.click(within(p).getByRole('button', { name: 'Uygula' }));
+    await waitFor(() => { expect(yazilan).toEqual([{ yol: '/uretim-emirleri/terminal-kurallari/on-ayar', govde: { on: 'alisma' } }]); }, { timeout: 10000 });
+  }, 40000);
+
+  it('ön ayar (P7): değişecek satır yoksa Uygula pasif, yazılmaz', async () => {
+    const alismada = new Set(['yetkinlik', 'makine-yetkinligi', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi'].map((a) => `uretim-emirleri.terminal-${a}`));
+    const yazilan = sahteSunucu(true, etkiAyarlari().map((x) => (alismada.has(x.ayar.anahtar) ? { ...x, ayar: { ...x.ayar, deger: 'gec' } } : x)));
+    const k = await kart();
+    fireEvent.click(await within(k).findByRole('button', { name: 'Alışma ön ayarı' }, { timeout: 10000 }));
+    const p = await screen.findByRole('dialog', { name: 'Alışma ön ayarı uygulansın mı?' });
+    expect(within(p).queryAllByRole('listitem')).toHaveLength(0);
+    const uygula = within(p).getByRole('button', { name: 'Uygula' });
+    expect(uygula.hasAttribute('disabled')).toBe(true);
+    fireEvent.click(uygula);
+    await new Promise((r) => setTimeout(r, 300));
+    expect(yazilan).toEqual([]);
+  }, 40000);
+
+  it('okunamayan etki değeri (P13) Durdurur görünür', async () => {
+    sahteSunucu(true, etkiAyarlari().map((x) => (x.ayar.anahtar === KAPSAM ? { ...x, ayar: { ...x.ayar, deger: 'xyz' } } : x)));
+    const k = await kart();
+    const kapsam = await within(k).findByRole('group', { name: 'İstasyon kapsamı dışında' }, { timeout: 10000 });
+    expect(within(kapsam).getByRole('button', { name: 'Durdurur' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(kapsam).getByRole('button', { name: 'Uyarır' }).getAttribute('aria-pressed')).toBe('false');
   }, 40000);
 });
 

@@ -132,6 +132,35 @@ describe('4213-3 B8 zorunlu talimat maddesi', () => {
     expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
     expect(atlama).toEqual([]);
   }, 40000);
+
+  // 4273 madde 6 (Test O4, O4b): Gerekçeyle geç'te talimat penceresi gerekçe ister; gövde kural ve eylemi taşır.
+  it('Gerekçeyle geç: başlatırken gerekçe ister, gerekçe CORE\'a yazılınca başlar (talimat-eksigi, baslat)', async () => {
+    const { istekler, atlama, gecisler } = kur({ [TALIMAT]: 'sor' }, 20, ONCE);
+    expect(await screen.findByRole('button', { name: '1 zorunlu madde eksik' }, { timeout: 10000 })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 300));
+    fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
+    const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });
+    expect(within(p).queryByRole('button', { name: 'Yine de başlat' })).toBeNull();
+    fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN aparat başka tezgahta' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle başlat' }));
+    const k = await screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 });
+    expect(gecisler).toEqual([{ isEmriId: 790, kural: 'talimat-eksigi', eylem: 'baslat', gerekce: 'ORN aparat başka tezgahta', ayrinti: 'ORN aparatı bağla' }]);
+    fireEvent.change(within(k).getByLabelText(/^Kart/), { target: { value: 'RP:5' } });
+    fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
+    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
+    expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]);
+  }, 40000);
+
+  it('Gerekçeyle geç: bitirirken eksik "Bitince" maddesi gerekçe ister (talimat-eksigi, bitir)', async () => {
+    const { istekler, gecisler } = kur({ [TALIMAT]: 'sor', [BITIRME]: 'gec' }, 20, [adim(2, 'ORN talaşı temizle', 'bitis')]);
+    await baslat(istekler);
+    await bitir();
+    const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' }, { timeout: 10000 });
+    fireEvent.change(within(p).getByLabelText(/Gerekçe/), { target: { value: 'ORN temizlik sonraki vardiyada' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Gerekçeyle bitir' }));
+    expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(gecisler).toEqual([{ isEmriId: 790, kural: 'talimat-eksigi', eylem: 'bitir', gerekce: 'ORN temizlik sonraki vardiyada', ayrinti: 'ORN talaşı temizle' }]);
+  }, 40000);
 });
 
 describe('4213-3 B2 hedefi aşan sağlam sayım', () => {

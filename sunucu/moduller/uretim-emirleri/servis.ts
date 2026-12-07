@@ -1396,13 +1396,14 @@ export async function makineDevral(
   await bekletmeyiDenetle(db, id);
   const { adim } = await komutAdimi(db, emir, isEmriId);
   const istasyonId = komutIstasyonu(emir, adim, isEmriId);
-  // 4273: Gerekçeyle geç'li kapsam ve yetkinlik öteki işi durdurmadan önce karara bağlanır (gerekçe yoksa tek 409 pencere).
+  // 4273: Gerekçeyle geç'li kapsam ve yetkinlik öteki işi durdurmadan önce karara bağlanır (gerekçe yoksa tek 409 pencere). İz yazılmaz:
+  // aşağıdaki başlatma ya da devam aynı engelleri 'devral' eylemiyle yeniden sorar ve izi o yazar (çift iz olmasın).
   const gecis = new KuralGecisiDenetimi(kuralGecisi, 'devral');
-  const alismaIzi: AlismaIzi = { uretimEmriId: id, isEmriId: adim?.id ?? null, kisiId, eylem: 'devral', gecis };
+  const alismaIzi: AlismaIzi = { uretimEmriId: id, isEmriId: adim?.id ?? null, kisiId, eylem: 'devral', gecis, onDenetim: true };
   await kapsaminda(db, kisiId, yetkiIstasyonu(adim, istasyonId), { giris: alismaIzi });
   // Yetkinlik öteki işi durdurmadan önce aranır: yetkisiz devralma kimsenin işini kesmesin. Bu adımda çalışmış kişi devamdaki gibi muaftır.
   if ((await sorgular.sonKatilim(db, id, kisiId, adim?.id ?? null)) === null) await istasyonYetkinliginiDenetle(db, kisiId, yetkiIstasyonu(adim, istasyonId), alismaIzi);
-  await gecis.sonlandir(db, { uretimEmriId: id, isEmriId: adim?.id ?? null, kisiId });
+  gecis.gerekceyiDenetle();
   const baslatilacak = isEmriId === undefined ? emir.durum === 'planli' : adim?.durum === 'bekliyor';
   if (!baslatilacak) {
     const calisan = adim?.durum === 'calisiyor' ? adim : null;

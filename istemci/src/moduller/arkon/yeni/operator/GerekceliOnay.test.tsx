@@ -47,4 +47,16 @@ describe('4273 Gerekçeyle geç penceresi', () => {
     expect(devam).toHaveBeenCalledTimes(1);
     expect(govdeler).toEqual([]);
   });
+
+  it('CORE emri ya da iş emri yoksa (K3) gerekçe alanı çıkmaz, "Yine de" ile sürer, istek gitmez', () => {
+    for (const eksik of [{ emirId: null }, { isEmriId: null }]) {
+      const { govdeler, devam, p } = kur({ ...HEDEF, ...eksik });
+      expect(p.queryByLabelText(/Gerekçe/)).toBeNull();
+      expect(p.queryByRole('button', { name: 'Gerekçeyle bitir' })).toBeNull();
+      fireEvent.click(p.getByRole('button', { name: 'Yine de bitir' }));
+      expect(devam).toHaveBeenCalledTimes(1);
+      expect(govdeler).toEqual([]);
+      cleanup();
+    }
+  });
 });
