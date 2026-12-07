@@ -37,6 +37,10 @@ describe('üretim akışı yer hücresi (4248 D6)', () => {
     expect(nereyePasifi(yer({}), nereyeOnayi)).toBeNull();
     expect(nereyePasifi(yer({ tur: 'fason', konumId: null, istasyonId: null, firmaId: 8 }), nereyeOnayi)).toBe('Fason adımı bulunamadı');
     expect(nereyePasifi(yer({ tur: 'fason', konumId: null, istasyonId: null, firmaId: 8 }), { ...nereyeOnayi, fasonIsEmriId: 52 })).toBeNull();
+    // Sunucunun pasifi (firmasız fason) fason adımı bulunsa da seçimi kapatır.
+    expect(nereyePasifi(yer({ tur: 'fason', konumId: null, istasyonId: null, firmaId: null, pasif: 'Fason firması seçilmedi' }), { ...nereyeOnayi, fasonIsEmriId: 52 }))
+      .toBe('Fason firması seçilmedi');
+    expect(nereyePasifi(yer({ pasif: 'Kalite kararı bekliyor' }), nereyeOnayi)).toBe('Kalite kararı bekliyor');
   });
 
   test('ilk miktar: Nereye istasyondaki serbest çıktı, fasonda çıkan adet, Nereden boş', () => {
@@ -70,6 +74,7 @@ describe('üretim akışı yer hücresi (4248 D6)', () => {
     for (const m of ['', '0', '-1', 'abc', '1.2345']) {
       expect(onayHatalari({ yon: 'nereden', yer: yer({ tur: 'depo' }), onay: neredenOnayi, miktar: m, gerekce: '' }).miktar, m).toBeDefined();
     }
+    expect(onayIstegi({ ...girdi, yon: 'nereden', yer: yer({ tur: 'depo', istasyonId: null }), onay: neredenOnayi, miktar: ' 2 ' })?.govde.miktar, 'boşluk kırpılır').toBe('2');
     expect(onayIstegi({ ...girdi, yon: 'nereden', yer: yer({ istasyonId: 3 }), onay: neredenOnayi }), 'kendi istasyonundan istenmez').toBeNull();
   });
 
