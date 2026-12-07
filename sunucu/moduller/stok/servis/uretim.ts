@@ -228,9 +228,9 @@ export async function uretimHazirligi(db: Db, k: Kullanici, g: UretimHazirligiGo
 // Önceki adımın parçası (745, 2 b) bu adıma statüsüyle gelir ve sayımda yalnız bu istasyondan düşülür. Hazırlık ve Teslim al onu öteki
 // girdiler gibi gösterir; depodan istenmez, bulunduğu istasyondan teslimle alınır. İlk adımda, taşınan stoklanmıyorsa ya da adımın
 // kendi girdisiyle aynı kartsa yoktur (o kart girdi satırında zaten görünür).
-interface TasinanGirdi { malzemeId: number; statuId: number | null; birAdet: bigint }
+export interface TasinanGirdi { malzemeId: number; statuId: number | null; birAdet: bigint }
 // Dallı emirde (1348 a) birleştirme adımına her dalın parçası ayrı gelir; dal başına önceki parça gelmez.
-async function tasinanGirdileri(
+export async function tasinanGirdileri(
   db: Db, malzemeNo: number, bilgi: AdimBilgisi, uretimEmriId: number,
 ): Promise<TasinanGirdi[]> {
   const stoklanir = async (m: number) => stoklanirMi((await malzemeOzeti(db, m))?.tur ?? '');

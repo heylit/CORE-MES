@@ -1,14 +1,18 @@
 import type { Db } from '#cekirdek/db.ts';
+import { bulunamadi } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
-import type { UretimAkisiCevabi, UretimAkisiSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { UretimAkisiCevabi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_KAYNAK_SINIRI, URETIM_AKISI_SAYFA_BOYU } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonAdlari, makineler } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
+import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
-import { SMARTES_URETIMI, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
+import { adimGirdisi, adimNeredenYerleri, adimYerOzetleri, akisHedefKonumlari, istasyonKonumuOku, stokAkisKayitlari } from '../stok/disari.ts';
+import type { StokAkisSatiri } from '../stok/disari.ts';
+import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, SMARTES_URETIMI, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri } from '../uretim-emirleri/disari.ts';
-import { akisiSuz, akisSatiri } from './uretim-akisi-kurallar.ts';
+import { adimYerleri, akisiSuz, akisSatiri, konumYeri, stokAkisSatiri } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -24,8 +28,9 @@ export async function uretimAkisi(db: Db, sorgu: UretimAkisiSorgusu, sinir = URE
   const simdi = Date.parse(await sorgular.simdi(db));
   const bas = new Date(simdi - URETIM_AKISI_ARALIK_SAATI[sorgu.aralik] * SAAT).toISOString();
   const kaynaklar = await uretimAkisiKayitlari(db, bas, sinir);
-  const kisiler = await kisiAdlari(db, tekil(kaynaklar.map((k) => k.kisiId)));
-  const istasyonlar = await istasyonAdlari(db, tekil(kaynaklar.map((k) => k.istasyonId)));
+  const stoklar = await stokAkisKayitlari(db, bas, sinir);
+  const kisiler = await kisiAdlari(db, tekil([...kaynaklar.map((k) => k.kisiId), ...stoklar.map((k) => k.kisiId)]));
+  const istasyonlar = await istasyonAdlari(db, tekil([...kaynaklar.map((k) => k.istasyonId), ...stoklar.flatMap((k) => [k.istasyonId, k.kaynakIstasyonId])]));
   const makineAdlari = kaynaklar.some((k) => k.makineId !== null)
     ? new Map((await makineler(db, { pasiflerDahil: true })).map((m) => [m.id, m.ad]))
     : new Map<number, string>();
@@ -49,11 +54,101 @@ export async function uretimAkisi(db: Db, sorgu: UretimAkisiSorgusu, sinir = URE
     ret: k.tur === 'ret' && k.retKodu !== null && k.retNedeni !== null && k.retModulu !== null && k.retYolu !== null
       ? { kod: k.retKodu, neden: k.retNedeni, modul: k.retModulu, yol: k.retYolu } : null,
   }, ILETILER));
+  satirlar.push(...await stokSatirlari(db, stoklar, kisiler, istasyonlar));
+  // İki kaynağın birleşimi de en yeni önce; sıralama kararlıdır: eşit anda her kaynağın kendi sırası korunur, üretim önce.
+  satirlar.sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman));
   const suzulen = akisiSuz(satirlar, sorgu);
   const liste = await sayfaliListe(sorgu, {
     say: () => Promise.resolve(suzulen.satirlar.length),
     satirlar: (d) => Promise.resolve(suzulen.satirlar.slice(d.atla, d.atla + d.sinir)),
     sayfaBoyu: { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU },
   });
-  return { ...liste, asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir };
+  return { ...liste, satirlar: await adimYerleriniDoldur(db, liste.satirlar), asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir || stoklar.length >= sinir };
+}
+
+// 4248 G2: stok satırı yalnız emir ve iş emri kimliği taşır; emir no, parça ve adım üretim emirlerinden adlandırılır.
+async function stokSatirlari(
+  db: Db, stoklar: readonly StokAkisSatiri[], kisiler: ReadonlyMap<number, string>, istasyonlar: ReadonlyMap<number, string>,
+): Promise<UretimAkisiSatiri[]> {
+  if (stoklar.length === 0) return [];
+  const emirler = new Map((await uretimAkisiEmirleri(db, tekil(stoklar.map((k) => k.emirId)))).map((e) => [e.id, e]));
+  const adimlar = await isEmriOzetleri(db, tekil(stoklar.map((k) => k.isEmriId)));
+  return stoklar.map((k) => {
+    const e = emirler.get(k.emirId);
+    const a = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
+    return stokAkisSatiri({
+      ...k,
+      emir: e === undefined ? null : { id: e.id, no: e.emirNo },
+      parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
+      adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },
+      ureten: adli(kisiler, k.kisiId, 'Kişi'),
+      istasyon: adli(istasyonlar, k.istasyonId, 'İstasyon'),
+      kaynakIstasyon: adli(istasyonlar, k.kaynakIstasyonId, 'İstasyon'),
+    });
+  });
+}
+
+// 4248 G5: yalnız sayfadaki üretim satırlarına adım düzeyinde Giren/Nereden/Çıkan/Nereye yazılır (stok okuması sayfa başına).
+async function adimYerleriniDoldur(db: Db, satirlar: UretimAkisiSatiri[]): Promise<UretimAkisiSatiri[]> {
+  const adimIdleri = tekil(satirlar.map((x) => (x.asama === 'uretim' ? x.adim?.id ?? null : null)));
+  if (adimIdleri.length === 0) return satirlar;
+  const ozetler = await isEmriOzetleri(db, adimIdleri);
+  const adimlar = [...ozetler.values()].map((a) => ({ isEmriId: a.id, uretimEmriId: a.uretimEmriId, istasyonId: a.istasyonId }));
+  const yerler = await adimYerOzetleri(db, adimlar);
+  const saglamlar = await adimSaglamlari(db, adimIdleri);
+  const rotalar = await rotaHedefleri(db, adimlar.map((a) => a.uretimEmriId));
+  const istasyonlar = await istasyonAdlari(db, tekil([...yerler.values()].map((y) => y.neredenIstek?.kaynakIstasyonId ?? null)));
+  return satirlar.map((x) => {
+    const y = x.asama === 'uretim' && x.adim !== null ? yerler.get(x.adim.id) : undefined;
+    if (x.adim === null || y === undefined) return x;
+    const istek = y.neredenIstek === null ? null
+      : { id: y.neredenIstek.id, durum: y.neredenIstek.durum, kaynakIstasyon: adli(istasyonlar, y.neredenIstek.kaynakIstasyonId, 'İstasyon') };
+    const sonraki = rotalar.get(x.adim.id) ?? null;
+    return adimYerleri(x, { ...y, neredenIstek: istek }, saglamlar.get(x.adim.id) ?? null, sonraki?.fason === false ? sonraki.istasyonId : null);
+  });
+}
+// Rota hedefi: emirde sıradaki adım (son adımda yok, varsayım 4). R gelene kadar yalnız istasyon ve fason bilgisi.
+async function rotaHedefleri(db: Db, emirIdleri: readonly number[]): Promise<Map<number, { isEmriId: number; istasyonId: number | null; fason: boolean }>> {
+  const adimlar = await emirAdimlari(db, emirIdleri);
+  const sonraki = new Map<number, { isEmriId: number; istasyonId: number | null; fason: boolean }>();
+  adimlar.forEach((a, i) => {
+    const b = adimlar[i + 1];
+    if (b !== undefined && b.uretimEmriId === a.uretimEmriId) sonraki.set(a.isEmriId, { isEmriId: b.isEmriId, istasyonId: b.istasyonId, fason: b.fason });
+  });
+  return sonraki;
+}
+
+// 4248 G5 STK-UA1/STK-UA2: hücreye basınca açılan yer listesi. Nereden: girdinin bulunduğu yerler (adımın istasyonu rota yeridir);
+// Nereye: rota hedefi önde (sonraki adımın istasyonu ya da fason firması), sonra öteki istasyonlar ve ara alanlar.
+export async function uretimAkisiYerleri(db: Db, sorgu: UretimAkisiYerleriSorgusu): Promise<UretimAkisiYerleriCevabi> {
+  const adim = await isEmriOzeti(db, sorgu.isEmriId);
+  if (adim === null) throw bulunamadi('Adım bulunamadı.');
+  const a = { isEmriId: adim.id, uretimEmriId: adim.uretimEmriId, istasyonId: adim.istasyonId };
+  const istasyonKonumId = adim.istasyonId === null ? null : await istasyonKonumuOku(db, adim.istasyonId);
+  if (sorgu.yon === 'nereden') {
+    const girdi = await adimGirdisi(db, a);
+    if (girdi === null) return { yerler: [] };
+    return {
+      yerler: (await adimNeredenYerleri(db, a, girdi)).map((y) => {
+        const { islem: _islem, ...yer } = konumYeri(y.konum)!;
+        return { ...yer, rota: y.konum.id === istasyonKonumId, serbest: y.serbest, pasif: y.pasif };
+      }),
+    };
+  }
+  const sonraki = (await rotaHedefleri(db, [adim.uretimEmriId])).get(adim.id) ?? null;
+  const fason = sonraki?.fason === true ? await fasonYeri(db, sonraki.isEmriId) : [];
+  const ic = (await akisHedefKonumlari(db)).filter((k) => k.id !== istasyonKonumId).map((k) => {
+    const { islem: _islem, ...yer } = konumYeri(k)!;
+    return { ...yer, rota: sonraki?.fason === false && sonraki.istasyonId !== null && k.istasyonId === sonraki.istasyonId, serbest: null, pasif: null };
+  });
+  return { yerler: [...fason, ...ic.filter((y) => y.rota), ...ic.filter((y) => !y.rota)] };
+}
+async function fasonYeri(db: Db, isEmriId: number): Promise<UretimAkisiYerleriCevabi['yerler']> {
+  const kaynak = (await isEmriOzeti(db, isEmriId))?.kaynak ?? null;
+  const firmaId = kaynak?.tur === 'fason' ? kaynak.id : null;
+  const ad = firmaId === null ? null : (await firmaAdlari(db, [firmaId])).get(firmaId) ?? null;
+  return [{
+    tur: 'fason', ad: ad ?? 'Fason firması', konumId: null, istasyonId: null, firmaId, rota: true, serbest: null,
+    pasif: firmaId === null ? 'Fason firması seçilmedi' : null,
+  }];
 }
