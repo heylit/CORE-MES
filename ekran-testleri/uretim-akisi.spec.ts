@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
 // 4218 dilim 1 + 4219 D4: Üretim emirleri > Üretim akışı. Uç sahte cevapla denenir (sıralama ve süzme sunucu testinde);
@@ -354,6 +354,21 @@ const yerCevabi = (yon: string) => (yon === 'nereye'
     onay: { malzemeId: 70, statuId: null, istasyonId: 3, kaynakKonumId: null, serbest: null, fasonIsEmriId: null },
   });
 
+// Arayüz bakışı resimleri: projenin genişliğinde, ayrıca 1280'de 1280x1000 ve 360'ta %130 yazı (277 px) ölçüsünde; hedef ortada.
+const foto = async (page: Page, ad: string, hedef: Locator): Promise<void> => {
+  const v = page.viewportSize()!;
+  const cek = async (ek: string) => {
+    await hedef.first().evaluate((e) => { e.scrollIntoView({ block: 'center' }); });
+    await page.screenshot({ path: test.info().outputPath(`d6-${ad}${ek}.png`) });
+  };
+  await cek('');
+  const ikinci = v.width === 1280 ? { width: 1280, height: 1000, ek: '-1280x1000' } : v.width === 360 ? { width: 277, height: 600, ek: '-360-130' } : null;
+  if (ikinci === null) return;
+  await page.setViewportSize({ width: ikinci.width, height: ikinci.height });
+  await cek(ikinci.ek);
+  await page.setViewportSize(v);
+};
+
 test('Üretim akışı: Nereye yer seçimi satırda onaylanır (bırakınca teslim, rota dışı gerekçe), sonra Geri al; Nereden depodan ister', async ({ page, ac }) => {
   let satir: Record<string, unknown> = AKIS_SATIRI;
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([satir] as unknown as typeof SATIRLAR) }));
@@ -375,17 +390,18 @@ test('Üretim akışı: Nereye yer seçimi satırda onaylanır (bırakınca tesl
   await tablo.getByRole('button', { name: 'Nereye seç: OP 20' }).click();
   const menu = page.getByRole('menu');
   await expect(menu.getByRole('menuitem', { name: 'İstasyon · ORN İst B (rota)' })).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('uretim-akisi-nereye-liste.png'), fullPage: true });
-  await menu.getByRole('menuitem', { name: 'Ara alan · ORN Ara 1' }).click();
-  const onay = tablo.getByRole('group', { name: 'Taşı → ORN Ara 1' });
+  await foto(page, 'nereye-liste', menu);
+  await menu.getByRole('menuitem', { name: 'Ara alan · ORN Ara 1 · rota dışı, gerekçe ister' }).click();
+  const onay = tablo.getByRole('group', { name: 'ORN-UE-7 · OP 20 ORN Tornalama: Taşı, ORN İst A → ORN Ara 1' });
   await expect(onay.getByLabel('Miktar (ad)')).toHaveValue('12');
+  await expect(onay.getByText('ORN-UE-7 · OP 20 ORN Tornalama: Taşı, ORN İst A → ORN Ara 1, 12 ad')).toBeVisible();
   await onay.getByRole('button', { name: 'Onayla' }).click();
   await expect(onay.getByText('Rota dışı: gerekçe yazın (en az 3 karakter).')).toBeVisible();
   expect(govdeler, 'gerekçesiz gönderilmez').toHaveLength(0);
   await onay.getByLabel('Gerekçe (rota dışı)').fill('ORN tezgah dolu');
   await onay.getByLabel('Miktar (ad)').fill('5');
   await sayfaTasmaz(page);
-  await page.screenshot({ path: test.info().outputPath('uretim-akisi-nereye-onay.png'), fullPage: true });
+  await foto(page, 'nereye-onay', onay);
   await onay.getByRole('button', { name: 'Onayla' }).click();
   await expect.poll(() => govdeler.length).toBe(1);
   expect(govdeler[0]!.govde).toMatchObject({
@@ -393,7 +409,7 @@ test('Üretim akışı: Nereye yer seçimi satırda onaylanır (bırakınca tesl
     akis: { isEmriId: 3, gerekce: 'ORN tezgah dolu' },
   });
   await expect(tablo.getByText('Taşındı')).toBeVisible();
-  await page.screenshot({ path: test.info().outputPath('uretim-akisi-nereye-tasindi.png'), fullPage: true });
+  await foto(page, 'nereye-tasindi', tablo.getByText('Taşındı'));
   await tablo.getByRole('button', { name: 'Geri al: taşıma' }).click();
   await expect.poll(() => govdeler.at(-1)?.yol).toBe('/api/stok/hareketler/77/geri-al');
   await expect(tablo.getByText('Taşındı')).toHaveCount(0);
@@ -401,11 +417,103 @@ test('Üretim akışı: Nereye yer seçimi satırda onaylanır (bırakınca tesl
   await tablo.getByRole('button', { name: 'Nereden seç: OP 20' }).click();
   await expect(page.getByRole('menuitem', { name: /İstasyon · ORN İst A \(rota\)/ })).toHaveAttribute('aria-disabled', 'true');
   await page.getByRole('menuitem', { name: /Depo · ORN Raf A-1/ }).click();
-  const istek = tablo.getByRole('group', { name: 'Malzeme iste ← ORN Raf A-1' });
+  const istek = tablo.getByRole('group', { name: /Malzeme iste, ORN Raf A-1 → / });
   await istek.getByLabel('Miktar (kg)').fill('2,5');
   await istek.getByRole('button', { name: 'Onayla' }).click();
   await expect.poll(() => govdeler.at(-1)?.yol).toBe('/api/stok/malzeme-istekleri/ac');
   expect(govdeler.at(-1)!.govde).toMatchObject({ malzemeId: 70, miktar: '2.5', istasyonId: 3, uretimEmriId: 7 });
   expect(govdeler.at(-1)!.govde).not.toHaveProperty('kaynakIstasyonId');
   await sayfaTasmaz(page);
+});
+
+test('Üretim akışı: Nereden pasif öğeler ve boş miktar, fason Nereye adet dolu, hal rozetleri ve istek iptali Geri al, yetkisizde öğe pasif', async ({ page, ac }) => {
+  const ISTEK = { tur: 'istasyon', ad: 'ORN İst A', konumId: 20, istasyonId: 3, firmaId: null, rota: true, islem: { tur: 'istek', id: 61, durum: 'istendi', hareketId: null } };
+  let satirlar: Record<string, unknown>[] = [
+    { ...AKIS_SATIRI, id: 'h1', nereden: ISTEK, nereye: { ...IST_A, ad: 'ORN İst B', islem: { tur: 'teslim', id: 6, durum: 'yolda', hareketId: null } } },
+    { ...AKIS_SATIRI, id: 'h2', adim: { id: 4, opNo: 30, ad: 'ORN Taşlama' }, nereden: { ...IST_A, islem: { tur: 'istek', id: 62, durum: 'alindi', hareketId: null } }, nereye: null },
+  ];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/akis/uretim-akisi/yerler?*', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    if (q.get('yon') === 'nereye' && q.get('isEmriId') === '4') {
+      return r.fulfill({ json: {
+        yerler: [{ tur: 'fason', ad: 'ORN Fason Kaplama', konumId: null, istasyonId: null, firmaId: 8, rota: true, serbest: null, pasif: null }],
+        onay: { malzemeId: 71, statuId: 9, istasyonId: 3, kaynakKonumId: 20, serbest: '12', fasonIsEmriId: 5 },
+      } });
+    }
+    return r.fulfill({ json: { ...yerCevabi(q.get('yon') ?? ''), ...(q.get('yon') === 'nereden' ? { yerler: [
+      ...yerCevabi('nereden').yerler,
+      { tur: 'ara_alan', ad: 'ORN Ara 1', konumId: 30, istasyonId: null, firmaId: null, rota: false, serbest: '3', pasif: null },
+    ] } : {}) } });
+  });
+  const yollar: { yol: string; govde: unknown }[] = [];
+  await page.route('**/api/stok/malzeme-istekleri/61', (r) => r.fulfill({ json: { istek: { id: 61, surum: 4 } } }));
+  for (const yol of ['**/api/stok/malzeme-istekleri/61/iptal-et', '**/api/adimli-emirler/7/is-emirleri/5/fason-gidis']) {
+    await page.route(yol, (r) => {
+      yollar.push({ yol: new URL(r.request().url()).pathname, govde: r.request().postDataJSON() });
+      if (yol.endsWith('iptal-et')) satirlar = satirlar.map((x) => (x.id === 'h1' ? { ...x, nereden: { ...IST_A, rota: true, islem: null } } : x));
+      return r.fulfill({ json: {} });
+    });
+  }
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('İstendi')).toBeVisible();
+  await expect(tablo.getByText('Yolda')).toBeVisible();
+  await expect(tablo.getByText('Teslim alındı')).toBeVisible();
+  await expect(tablo.getByRole('button', { name: /^Geri al/ }), 'yoldaki ve alınmış istek geri alınmaz; yalnız açık istek').toHaveCount(1);
+  await foto(page, 'hal-rozetleri', tablo.getByText('İstendi'));
+
+  // Nereden: kendi istasyonu ve akış yeri pasif, nedenleriyle; depo seçilince miktar boş, kişi yazar.
+  await tablo.getByRole('button', { name: 'Nereden seç: OP 30' }).click();
+  await expect(page.getByRole('menuitem', { name: /ORN İst A/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('menuitem', { name: /ORN Ara 1/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('menu').getByText('Zaten bu istasyonda')).toBeVisible();
+  await expect(page.getByRole('menu').getByText('Adım buradan kendisi tüketir')).toBeVisible();
+  await foto(page, 'nereden-liste', page.getByRole('menu'));
+  await page.getByRole('menuitem', { name: /ORN Raf A-1/ }).click();
+  const istek = tablo.getByRole('group', { name: /OP 30 ORN Taşlama: Malzeme iste, ORN Raf A-1 → / });
+  await expect(istek.getByLabel('Miktar (kg)')).toHaveValue('');
+  await istek.getByRole('button', { name: 'Onayla' }).click();
+  await expect(istek.getByText('Sıfırdan büyük miktar yazın.')).toBeVisible();
+  await foto(page, 'nereden-onay-hata', istek);
+  await istek.getByRole('button', { name: 'Vazgeç' }).click();
+
+  // Fason Nereye: çıkan adet önceden dolu, gerekçe istenmez; gövde sonraki fason adımına gider.
+  await tablo.getByRole('button', { name: 'Nereye seç: OP 30' }).click();
+  await page.getByRole('menuitem', { name: 'Dış · ORN Fason Kaplama (rota)' }).click();
+  const fason = tablo.getByRole('group', { name: /OP 30 ORN Taşlama: Fasona gönder, .* → ORN Fason Kaplama/ });
+  await expect(fason.getByLabel('Miktar (ad)')).toHaveValue('12');
+  await expect(fason.getByLabel('Gerekçe (rota dışı)')).toHaveCount(0);
+  const kutu = async (ad: string) => (await fason.getByRole('button', { name: ad }).boundingBox())!;
+  const [onayla, vazgec] = [await kutu('Onayla'), await kutu('Vazgeç')];
+  expect(Math.abs(onayla.y - vazgec.y), 'Onayla ve Vazgeç aynı satırda').toBeLessThan(4);
+  await foto(page, 'fason-onay', fason);
+  await fason.getByRole('button', { name: 'Onayla' }).click();
+  await expect.poll(() => yollar.at(-1)?.yol).toBe('/api/adimli-emirler/7/is-emirleri/5/fason-gidis');
+  expect(yollar.at(-1)!.govde).toEqual({ adet: 12 });
+
+  // Açık isteğin Geri al'ı isteği sürümüyle iptal eder.
+  await tablo.getByRole('button', { name: 'Geri al: istek' }).click();
+  await expect.poll(() => yollar.at(-1)?.yol).toBe('/api/stok/malzeme-istekleri/61/iptal-et');
+  expect(yollar.at(-1)!.govde).toEqual({ surum: 4 });
+  await expect(tablo.getByText('İstendi')).toHaveCount(0);
+  await sayfaTasmaz(page);
+});
+
+test('Üretim akışı: stok.istek yetkisi olmayanda yer listesi açılır, öğeler "Yetkiniz yok" ile pasif', async ({ page, ac }) => {
+  await page.route('**/api/oturum', async (r) => {
+    const c = await r.fetch();
+    const g = (await c.json()) as { kullanici: { islemler: string[] } };
+    g.kullanici.islemler = g.kullanici.islemler.filter((i) => i !== 'stok.istek');
+    return r.fulfill({ response: c, json: g });
+  });
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([AKIS_SATIRI] as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/akis/uretim-akisi/yerler?*', (r) => r.fulfill({ json: yerCevabi(new URL(r.request().url()).searchParams.get('yon') ?? '') }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await tablo.getByRole('button', { name: 'Nereye seç: OP 20' }).click();
+  const oge = page.getByRole('menuitem', { name: /ORN İst B/ });
+  await expect(oge).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('menu').getByText('Yetkiniz yok').first()).toBeVisible();
+  await foto(page, 'yetkisiz', page.getByRole('menu'));
 });
