@@ -21,7 +21,10 @@ import { uretimAkisiKaliteKayitlari } from '../kalite-merkezi/disari.ts';
 import { uretimAkisiYansimalari } from '../arkon/disari.ts';
 import { adimNeredenYerleri, stokAkisKayitlari } from '../stok/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI, uretimAkisiHareketleri } from '../smartes/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import {
+  emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari,
+  uretimAkisiKuralGecisleri, uretimEmriAc,
+} from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
 const pen = (bas: string | null, sinir: number) => ({ bas, bit: null, imlec: null, sinir });
@@ -933,6 +936,79 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     }), /geri al/);
   });
 
+  // 4248 G6: 4213 kural geçişi izi (Sorarak geç, Direkt geç, alışma kipi) "Engel aşıldı" Üretim satırıdır.
+  const gecisEkle = (g: { emirId: number; isEmriId: number | null; kural: string; kip: string; eylem: string; gerekce: string | null; ayrinti: string; makine: number | null; an: string }) =>
+    o().sahip.tek<{ id: number }>(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, is_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti, makine_idleri, zaman)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $9::int IS NULL THEN '{}'::int[] ELSE ARRAY[$9::int] END, $10::timestamptz) RETURNING id`,
+      [g.emirId, g.isEmriId, kullanicilar.get('operator')!.id, g.kural, g.kip, g.eylem, g.gerekce, g.ayrinti, g.makine, g.an]);
+
+  test('UA-G6: aşılan engel Üretim satırıdır: kural, kip, gerekçe ve engel metni Neden\'de; adımsız geçişte adım boş; sayı yok, sorunlu değil', async () => {
+    const { id, isEmriId, makineId } = await tekAdimliEmir();
+    const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const istasyonId = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    // Anlar veritabanının saatinden: varsayılan 24 saatlik pencerede, birbirinden ayrı.
+    const an = async (dk: number) => (await o().sahip.tek<{ an: string }>("SELECT to_json(now() - make_interval(mins => $1)) #>> '{}' AS an", [dk]))!.an;
+    await gecisEkle({ emirId: id, isEmriId, kural: 'makine-ayrimi', kip: 'sor', eylem: 'baslat', gerekce: 'ORN tezgah bos kaldi', ayrinti: 'ORN makine baska ise ayrilmis', makine: makineId, an: await an(3) });
+    await gecisEkle({ emirId: id, isEmriId, kural: 'atama-disi', kip: 'gec', eylem: 'devral', gerekce: null, ayrinti: 'ORN is baska istasyona atanmis', makine: null, an: await an(2) });
+    await gecisEkle({ emirId: id, isEmriId: null, kural: 'kapsam-disi', kip: 'alisma', eylem: 'katil', gerekce: null, ayrinti: 'ORN kapsam disi istasyon', makine: null, an: await an(1) });
+    const c = await akis('yonetici', `?ara=${encodeURIComponent(no)}`);
+    const kg = c.satirlar.filter((s) => s.id.startsWith('kg'));
+    assert.deepEqual(kg.map((s) => [s.islem, s.sonuc, s.asama, s.kaynak, s.emir?.id, s.ureten?.id]), [
+      ['Katılma', 'engel_asildi', 'uretim', 'terminal', id, kullanicilar.get('operator')!.id],
+      ['Devralma', 'engel_asildi', 'uretim', 'terminal', id, kullanicilar.get('operator')!.id],
+      ['Başlatma', 'engel_asildi', 'uretim', 'terminal', id, kullanicilar.get('operator')!.id],
+    ]);
+    const [alisma, gec, sor] = kg;
+    assert.equal(sor?.neden, 'Makine başka işe ayrılmış · Sorarak geçti · Gerekçe: ORN tezgah bos kaldi · ORN makine baska ise ayrilmis');
+    assert.deepEqual([sor?.adim?.id, sor?.istasyon?.id, sor?.makine?.id, sor?.parca?.ad], [isEmriId, istasyonId, makineId, 'Deneme mamul']);
+    assert.equal(gec?.neden, 'İş başka yere atanmış · Direkt geçti · ORN is baska istasyona atanmis');
+    assert.deepEqual([gec?.adim?.id, gec?.makine], [isEmriId, null]);
+    assert.equal(alisma?.neden, 'Kapsam dışı istasyon · Alışma kipi · ORN kapsam disi istasyon');
+    assert.deepEqual([alisma?.adim, alisma?.istasyon, alisma?.makine], [null, null, null], 'adımsız geçiş');
+    for (const x of kg) assert.deepEqual([x.saglam, x.hurda, x.baslangic, x.bitis, x.sureDk, x.sahip], [null, null, null, null, null, null]);
+    assert.ok(c.asamalar.uretim.toplam >= 3);
+    const sorunlu = await akis('yonetici', `?ara=${encodeURIComponent(no)}&sorunlu=1`);
+    assert.equal(sorunlu.satirlar.filter((s) => s.id.startsWith('kg')).length, 0, 'aşılan engel sorunlu değil');
+    assert.equal((await istek('operator', 'GET', `/akis/uretim-akisi?ara=${encodeURIComponent(no)}`)).durum, 403);
+  });
+
+  test('UA-G6b: geçiş, geçtiği başlatmayla aynı anda: başlatma üstte, engel hemen altında; küçük partide de', async () => {
+    const { id, isEmriId } = await tekAdimliEmir();
+    assert.equal((await terminal(id, 'baslat')).durum, 200);
+    const k = (await o().sahip.tek<{ id: number; an: string }>(
+      "SELECT id, to_json(zaman) #>> '{}' AS an FROM uretim_kaydi WHERE emir_id = $1 AND olay = 'baslat'", [id]))!;
+    const g = (await gecisEkle({ emirId: id, isEmriId, kural: 'cnc-kurulumu', kip: 'gec', eylem: 'baslat', gerekce: null, ayrinti: 'ORN kurulum eksik', makine: null, an: k.an }))!;
+    const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
+    for (const a of [AKIS_OKUMA_AYARI, parti(1)]) {
+      const c = await o().vt.tx((db) => uretimAkisi(db, uretimAkisiSorgusu.parse({ ara: no }), yon, a));
+      const ids = c.satirlar.map((x) => x.id);
+      assert.equal(ids[ids.indexOf(`k${String(k.id)}`) + 1], `kg${String(g.id)}`, `parti ${String(a.parti)}: ${ids.join(', ')}`);
+    }
+  });
+
+  test('UA-G6c: yalnız kural geçişi kaynağı partiyi aşınca da akış kesilmez (küçük parti = büyük parti)', async () => {
+    const { id, isEmriId } = await tekAdimliEmir();
+    const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
+    await assert.rejects(o().vt.tx(async (db) => {
+      const cok = 1_000_000;
+      const sinir = Math.max((await uretimAkisiKayitlari(db, pen(bas, cok))).length, (await stokAkisKayitlari(db, pen(bas, cok))).length,
+        (await uretimAkisiAsamaKayitlari(db, pen(bas, cok))).length) + 1;
+      const var_ = (await uretimAkisiKuralGecisleri(db, pen(bas, cok))).length;
+      await db.sorgu(
+        `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, is_emri_id, kisi_id, kural, kip, eylem, ayrinti)
+         SELECT $1, $2, $3, 'atama-disi', 'gec', 'baslat', 'ORN ' || n FROM generate_series(1, $4) n`,
+        [id, isEmriId, kullanicilar.get('operator')!.id, Math.max(0, sinir - var_)]);
+      const yon = (await kullaniciYukle(db, yoneticiId))!;
+      const k = (a?: AkisOkumaAyari) => uretimAkisi(db, uretimAkisiSorgusu.parse({}), yon, a);
+      const c = await k(parti(sinir - 1));
+      assert.deepEqual(ozet(c), ozet(await k()), 'üretim, stok ve aşama sınırın altında; geçiş kaynağı partiyi aşar');
+      assert.equal(c.toplamSinirli, undefined);
+      throw new Error('geri al');
+    }), /geri al/);
+  });
+
   // 4276-2: aralık Tümü ve özel aralık; parti parti okuma (imleç), sayım sınırı ve okuma bütçesi. Satırlar 2001 yılındadır: öteki
   // testlerin pencerelerine girmez. Gün sınırları uygulamanın oturumuyla (tesis günü) hesaplanır.
   describe('4276-2 aralık ve parti', () => {
@@ -1047,7 +1123,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       await o().vt.tx(async (db) => {
         const yon = (await kullaniciYukle(db, yoneticiId))!;
         const kaynaklar: [string, (p: { bas: string | null; bit: string | null; imlec: null; sinir: number }) => Promise<{ imlecAni: string; imlecId: string }[]>][] = [
-          ['uretim', (p) => uretimAkisiKayitlari(db, p)], ['stok', (p) => stokAkisKayitlari(db, p)], ['asama', (p) => uretimAkisiAsamaKayitlari(db, p)],
+          ['uretim', (p) => uretimAkisiKayitlari(db, p)], ['engel', (p) => uretimAkisiKuralGecisleri(db, p)], ['stok', (p) => stokAkisKayitlari(db, p)],
+          ['asama', (p) => uretimAkisiAsamaKayitlari(db, p)],
           ['kalite', (p) => uretimAkisiKaliteKayitlari(db, p)], ['yansima', (p) => uretimAkisiYansimalari(db, yon, p)], ['smartes', (p) => uretimAkisiHareketleri(db, p)],
           ['gonderim', (p) => uretimAkisiPaketYayinlari(db, p)],
         ];

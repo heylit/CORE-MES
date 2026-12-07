@@ -25,9 +25,14 @@ import {
   adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisGonderilecek, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari,
 } from '../stok/disari.ts';
 import type { StokAkisSatiri } from '../stok/disari.ts';
-import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
-import type { AkisKaynakSatiri, AsamaKaynakSatiri } from '../uretim-emirleri/disari.ts';
-import { adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, gonderimAkisSatiri, konumYeri, smartesAkisSatiri, stokAkisSatiri, yansimaAkisSatiri } from './uretim-akisi-kurallar.ts';
+import {
+  adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari,
+  uretimAkisiKuralGecisleri,
+} from '../uretim-emirleri/disari.ts';
+import type { AkisKaynakSatiri, AsamaKaynakSatiri, KuralGecisiAkisSatiri } from '../uretim-emirleri/disari.ts';
+import {
+  adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, gonderimAkisSatiri, konumYeri, kuralGecisiAkisSatiri, smartesAkisSatiri, stokAkisSatiri, yansimaAkisSatiri,
+} from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -54,7 +59,7 @@ function yansimalariOku(db: Db, kullanici: Kullanici, p: UretimAkisiPenceresi): 
 }
 
 // 4276 (Risk k1-k9): her kaynak en yeniden geriye parti parti okunur (imleç: an, kimlik metni); partiler kaynaklar arasında ana göre
-// birleştirilir (eşit anda kaynak sırası: üretim, stok, aşama, kalite, terminal, SmartES), her satır kurulur ve aynı süzgeçten geçer
+// birleştirilir (eşit anda kaynak sırası: üretim, aşılan engel, stok, aşama, kalite, terminal, SmartES), her satır kurulur ve aynı süzgeçten geçer
 // (akisSayaci, tek eşleme). Bellekte yalnız istenen sayfanın satırları ve sayılar kalır. Eşleşen satır SAYIM_SINIRI'nı aşınca okuma durur;
 // kaynak başına KAYNAK_BUTCESI satır ya da SURE_BUTCESI ms aşılınca da durur (seçici süzgeçle Tümü'de bütün tablo okunmasın). İki durumda
 // toplam okunanın sayısıdır ve cevap `toplamSinirli` der. Okuma ucu tek görüntüde (REPEATABLE READ, db.ts) koşar: partiler birbirini tutar;
@@ -118,6 +123,8 @@ export async function uretimAkisi(
   const kapanisOkur = KAPANIS_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i));
   const okuyucular: Okuyucu[] = [
     okuyucu(pencere, ayar.parti, (p) => uretimAkisiKayitlari(db, p), (x) => uretimSatirlari(db, x, ad)),
+    // 4248 G6: geçiş, geçtiği komutla aynı transaction'da aynı anı taşır; eşit anda komutun satırı üstte, geçiş altında kalır.
+    okuyucu(pencere, ayar.parti, (p) => uretimAkisiKuralGecisleri(db, p), (x) => kuralGecisiSatirlari(db, x, ad)),
     okuyucu(pencere, ayar.parti, (p) => stokAkisKayitlari(db, p), (x) => stokSatirlari(db, x)),
     okuyucu(pencere, ayar.parti, (p) => uretimAkisiAsamaKayitlari(db, p), (x) => asamaSatirlari(db, x, ad),
       (x) => kapanisOkur || !x.tur.startsWith('kapanis_')),
@@ -207,6 +214,21 @@ async function uretimSatirlari(db: Db, kaynaklar: readonly AkisKaynakSatiri[], a
     ret: k.tur === 'ret' && k.retKodu !== null && k.retNedeni !== null && k.retModulu !== null && k.retYolu !== null
       ? { kod: k.retKodu, neden: k.retNedeni, modul: k.retModulu, yol: k.retYolu, girilen: k.retGirilen } : null,
   }, ILETILER));
+}
+
+// 4248 G6: aşılan engel; makine izdeki ilk makinedir (engelin konusu), istasyon adımınkidir.
+async function kuralGecisiSatirlari(db: Db, gecisler: readonly KuralGecisiAkisSatiri[], ad: AdBaglami): Promise<UretimAkisiSatiri[]> {
+  if (gecisler.length === 0) return [];
+  const kisiler = await kisiAdlari(db, tekil(gecisler.map((k) => k.kisiId)));
+  const istasyonlar = await istasyonAdlari(db, tekil(gecisler.map((k) => k.istasyonId)));
+  const makineAdlari = gecisler.some((k) => k.makineId !== null) ? new Map((await ad.makineler()).map((m) => [m.id, m.ad])) : new Map<number, string>();
+  return gecisler.map((k) => kuralGecisiAkisSatiri({
+    id: k.id, zaman: k.zaman, kural: k.kural, kip: k.kip, eylem: k.eylem, gerekce: k.gerekce, ayrinti: k.ayrinti,
+    emir: { id: k.emirId, no: k.emirNo },
+    parca: k.parcaNo === null || k.parcaAd === null ? null : { no: k.parcaNo, ad: k.parcaAd },
+    adim: k.isEmriId === null || k.opNo === null || k.isEmriAd === null ? null : { id: k.isEmriId, opNo: k.opNo, ad: k.isEmriAd },
+    makine: adli(makineAdlari, k.makineId, 'Makine'), istasyon: adli(istasyonlar, k.istasyonId, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
+  }));
 }
 
 // 4248 G2: stok satırı yalnız emir ve iş emri kimliği taşır; emir no, parça ve adım üretim emirlerinden adlandırılır.
