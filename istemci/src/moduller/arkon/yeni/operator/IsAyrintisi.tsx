@@ -7,6 +7,7 @@ import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { IS_DURUMLARI } from '../cekirdek/sabitler.ts';
 import { AktifIs, type AktifIsBilgisi } from './AktifIs.tsx';
 import { RotaSekmesi } from './RotaSekmesi.tsx';
+import { BildirimSekmesi, type BildirimSekmesiBilgisi } from './BildirimSekmesi.tsx';
 import { BenimIslerim, seritGerekir } from './BenimIslerim.tsx';
 import { HAZIRLIK_MADDELERI, hazirlikSayisi } from './kurallar.ts';
 import type { IsYeriBilgisi } from './Parcalar.tsx';
@@ -17,9 +18,10 @@ import './is-ayrintisi.css';
 
 // 4240 a (kullanıcı kartı 06.12): terminalin satır başlıkları tek "İş ayrıntısı" penceresini kendi sekmesinde açar. Aktif iş (D2)
 // ekrandaki işin salt okunur formudur. İşler (D1): istasyonun işleri tabloda, satıra dokunmak yalnız seçer; ekrandaki iş yalnız
-// "Bu işe geç" ile ve bugünkü geçiş kuralıyla (çalışan iş varsa soru) değişir. Pencere hiçbir şey yazmaz.
+// "Bu işe geç" ile ve bugünkü geçiş kuralıyla (çalışan iş varsa soru) değişir. Rota (D3, D4) emrin adımları; Bildirimler (D5) bugünkü
+// Bilgiler penceresinin yerini alır. Pencere hiçbir şey yazmaz.
 type RotaCevabi = AdimDurumuTerminalCevabi;
-export type AyrintiSekmesi = 'aktif' | 'isler' | 'rota';
+export type AyrintiSekmesi = 'aktif' | 'isler' | 'rota' | 'bildirim';
 
 interface Satir { is: Is; i: number; sira: number | null }
 
@@ -35,7 +37,7 @@ const yok = <span className="tc-ay1-ia-yok" aria-label="Yok">—</span>;
 export const rotaOzeti = (r: RotaCevabi | null | undefined): string | null =>
   r && r.adimlar.length ? `${String(r.adimlar.filter((a) => a.statu === 'bitti').length)}/${String(r.adimlar.length)}` : null;
 
-export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi }: {
+export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec, kapat, onizleme, benim, sekme, sekmeYaz, aktif, rotaIsi, bildirim }: {
   istasyon: string;
   sekme: AyrintiSekmesi;
   sekmeYaz: (s: AyrintiSekmesi) => void;
@@ -43,6 +45,8 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
   aktif: { bilgi: AktifIsBilgisi; resim: () => void; talimat: () => void };
   // 4240 D3: Rota sekmesinde rotası gösterilen iş (isler sırası) ve ekrandaki emrin rota okuma hatası.
   rotaIsi: { secili: number; sec: (i: number) => void; ekranHatasi: boolean };
+  // 4240 D5: ekrandaki işin bildirimleri ve bugünkü Bilgiler penceresinin öteki parçaları.
+  bildirim: BildirimSekmesiBilgisi;
   isler: readonly Is[];
   ekranda: number;
   siradaki: string | undefined;
@@ -152,8 +156,10 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
             { anahtar: 'aktif', baslik: 'Aktif iş', simge: 'clipboard-check' },
             { anahtar: 'isler', baslik: 'İşler', simge: 'list', sayi: acik },
             { anahtar: 'rota', baslik: 'Rota', simge: 'route' },
+            { anahtar: 'bildirim', baslik: 'Bildirimler', simge: 'bell', sayi: bildirim.satirlar.length },
           ]} />
         {sekme === 'aktif' ? <AktifIs bilgi={aktif.bilgi} /> : null}
+        {sekme === 'bildirim' ? <BildirimSekmesi bilgi={bildirim} kapat={kapat} /> : null}
         {sekme === 'rota' ? <RotaSekmesi bilgi={{ isler, ekranda, secili: rotaIsi.secili, sec: rotaIsi.sec, rotasi, ekranHatasi: rotaIsi.ekranHatasi }} /> : null}
         {sekme === 'isler' && suzgecVar ? (
           // İkinci düzey sekme değil süzgeç çipi (Arayüz ön bakışı 4240-D2): üst sekmeyle karışmaz, 360'ta kesilmez.

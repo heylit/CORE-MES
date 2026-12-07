@@ -120,9 +120,10 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     await ekran();
     expect((await screen.findAllByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin', undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
-    // 3883 A3: ileti üst paneldeki Bildirimler satırındadır; dokununca Bilgiler penceresi açılır.
+    // 3883 A3: ileti üst paneldeki Bildirimler satırındadır; dokununca İş ayrıntısı Bildirimler sekmesinde açılır (4240 D5).
     fireEvent.click(within(screen.getByRole('region', { name: 'İşin bildirimleri' })).getAllByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin')[0]!);
-    const bilgi = await screen.findByRole('dialog', { name: 'Bilgiler' });
+    const bilgi = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(bilgi).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(bilgi).getByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin')).toBeTruthy();
   }, 40000);
 
@@ -951,7 +952,9 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     }, { timeout: 10000 });
     await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon-makine')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
     fireEvent.click(satir);
-    expect(await screen.findByRole('dialog', { name: 'Bilgiler' })).toBeTruthy();
+    // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir.
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
   }, 40000);
 
   it('telefonda iki işte şerit var, iş satırı sırayı ("1 / 2") yinelemez', async () => {
@@ -1386,7 +1389,8 @@ describe('A1 Üretim Terminali uyarılar Bildirimler satırında (4152)', () => 
     expect(rozet('tc-ay1-bp-bildirimler')).toBe(String(bildirimler().length));
     expect(rozet('tc-ay1-bp-isler')).toBe('1');
     fireEvent.click(screen.getByRole('button', { name: 'İlk parça · Sırası gelmedi' }));
-    const p = await screen.findByRole('dialog', { name: 'Bilgiler' });
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(p).getByText('İlk parça · Sırası gelmedi')).toBeTruthy();
   }, 40000);
 
