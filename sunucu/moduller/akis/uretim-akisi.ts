@@ -348,7 +348,7 @@ async function gonderimSatirlari(db: Db, yayinlar: readonly PaketYayinSatiri[]):
     const a = adimlar.get(k.isEmriId);
     const e = a === undefined ? undefined : emirler.get(a.uretimEmriId);
     return gonderimAkisSatiri({
-      id: `py${String(k.id)}`, yayinda: k.yayinda, zaman: k.zaman,
+      id: `py${String(k.id)}-${String(k.ekSira)}`, yayinda: k.yayinda, zaman: k.zaman,
       emir: e === undefined ? null : { id: e.id, no: e.emirNo },
       parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
       adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },
