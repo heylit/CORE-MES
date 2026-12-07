@@ -16,7 +16,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { zamanMetni } from './gorunum.ts';
+import { akisZamanMetni, zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 import { yerMetni } from './uretim-akisi-yer.ts';
 import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
@@ -80,7 +80,7 @@ function KaynakHucresi({ k }: { k: UretimAkisiKaynagi | null }) {
 }
 
 const SUTUNLAR: readonly Sutun<UretimAkisiSatiri>[] = [
-  { anahtar: 'zaman', baslik: 'Zaman', mono: true, kirilmaz: true, csv: (s) => zamanMetni(s.zaman), hucre: (s) => zamanMetni(s.zaman) },
+  { anahtar: 'zaman', baslik: 'Zaman', mono: true, kirilmaz: true, csv: akisZamanMetni, hucre: akisZamanMetni },
   { anahtar: 'durum', kartRozet: true, baslik: 'Sonuç', csv: sonucMetni, hucre: (s) => <SonucRozeti s={s} /> },
   { anahtar: 'asama', baslik: 'Aşama', csv: (s) => URETIM_AKISI_ASAMA_ADLARI[s.asama], hucre: (s) => URETIM_AKISI_ASAMA_ADLARI[s.asama] },
   { anahtar: 'islem', kartta: true, baslik: 'İşlem', hucre: (s) => s.islem },
@@ -103,7 +103,7 @@ const SUTUNLAR: readonly Sutun<UretimAkisiSatiri>[] = [
 function Ayrinti({ s }: { s: UretimAkisiSatiri }) {
   const satirlar: readonly (readonly [string, ReactNode])[] = [
     ['Sonuç', <SonucRozeti key="s" s={s} />],
-    ['Zaman', zamanMetni(s.zaman)],
+    ['Zaman', akisZamanMetni(s)],
     ['Aşama', URETIM_AKISI_ASAMA_ADLARI[s.asama]],
     ['Emir', s.emir?.no ?? YOK],
     ['Parça', s.parca === null ? YOK : `${s.parca.no} ${s.parca.ad}`],

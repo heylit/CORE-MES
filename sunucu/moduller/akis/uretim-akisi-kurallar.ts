@@ -32,6 +32,10 @@ export interface AkisKaynagi {
   adet: number | null;
   kaynak: string | null;
   baslangic: string | null;
+  // 4276: çalışan adımın başlama anı; yoksa boş.
+  adimBaslama?: string | null;
+  // 4276: saatsiz elle sayım.
+  saatsiz?: boolean;
   // Duruş ya da hurda nedeninin adı.
   nedenAdi: string | null;
   ret: { kod: string; neden: string; modul: string; yol: string; girilen?: RetGirilen | null } | null;
@@ -126,7 +130,8 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   }
   const tur = k.tur === 'ret' ? 'saglam' : k.tur;
   const bitis = tur === 'bitir' ? k.zaman : null;
-  const baslangic = tur === 'bitir' ? k.baslangic : tur === 'baslat' ? k.zaman : null;
+  // 4276: süren adımın öteki satırları (duraklatma, devam, sayım) adımın başlama anını gösterir; başlatma satırı aralık dışında kalsa da.
+  const baslangic = tur === 'bitir' ? k.baslangic : tur === 'baslat' ? k.zaman : k.adimBaslama ?? null;
   const saglamTuru = tur === 'saglam' || tur === 'duzeltme' || tur === 'kalite_onay' || tur === 'bitir';
   const hurdaTuru = tur === 'hurda' || tur === 'kalite_red';
   const gecmis = k.kaynak === 'gecmis';
@@ -140,6 +145,7 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
     hurda: hurdaTuru ? k.adet : null,
     sonuc: 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
+    ...(k.saatsiz === true ? { saatsiz: true as const } : {}),
   };
 }
 

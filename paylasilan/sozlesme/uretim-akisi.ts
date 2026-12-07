@@ -70,6 +70,8 @@ export const uretimAkisiSatiri = z.object({
   nereden: uretimAkisiYerSecimi.nullable(),
   cikan: z.number().int().nonnegative().nullable(),
   nereye: uretimAkisiYerSecimi.nullable(),
+  // 4276: saat girilmeden yazılmış elle sayım; ekran zamanı yalnız tarih olarak gösterir. Öteki satırlarda yok.
+  saatsiz: z.literal(true).optional(),
 });
 
 const asamaSayisi = z.object({ toplam: z.number().int().nonnegative(), sorunlu: z.number().int().nonnegative() });
