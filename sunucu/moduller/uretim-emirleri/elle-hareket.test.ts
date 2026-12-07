@@ -423,6 +423,13 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.deepEqual(ara.map((k) => [k.adet, k.saatsiz, k.adimBaslama === null ? null : Date.parse(k.adimBaslama)]), [[10, false, bas], [40, true, bas]]);
     assert.equal((await gir(id, govde(a1!.id, { baslangic: null, bitis: null, saglam: 50, hurda: 0, hurdaNedeniId: null }))).durum, 200);
     assert.deepEqual((await satirlar()).map((k) => k.adimBaslama), [null, null, null], 'adım bitti: başlama ayrıca taşınmaz');
+    // Tek saatli girişler saatsiz değildir: sayım anı girilen saattir (her iki koşul ayrı).
+    const [b1, b2] = (await ayrinti(id)).isEmirleri.slice(1);
+    assert.equal((await gir(id, govde(b1!.id, { baslangic: once(5), bitis: null, saglam: 11, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    assert.equal((await gir(id, govde(b1!.id, { baslangic: null, bitis: once(4), saglam: 12, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    const tek = (await o().vt.tx((db) => uretimAkisiKayitlari(db, once(48), 5000))).filter((k) => k.isEmriId === b1!.id && k.tur === 'saglam');
+    assert.deepEqual(tek.map((k) => [k.adet, k.saatsiz]).sort(), [[11, false], [12, false]]);
+    assert.ok(b2 !== undefined);
   });
 
   test('4274: aynı makinede kayıtlı başka çalışmayla kesişen aralık reddedilir, bitişik aralık girer; eşzamanlı iki girişten biri geçer', async () => {
