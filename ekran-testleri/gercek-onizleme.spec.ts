@@ -6,7 +6,7 @@ import { OLCULER, adimDosyasiniDogrula, adimOlcudeMi, bosHarita, gecisEkle, kayn
 import type { AdimDosyasi, Cihaz, Tikla } from './onizleme/adim.ts';
 import type { KaynakDosyasi } from './onizleme/denetle.ts';
 import { BAGLANTI, gorunumSayfasi } from './onizleme/gorunum.ts';
-import { kaynakBul } from './onizleme/kaynak.ts';
+import { ciktiSilinemezNedeni, kaynakBul } from './onizleme/kaynak.ts';
 import { goruntuAl } from './onizleme/snap.ts';
 import { ADRES, test, yazi130 } from './ortak.ts';
 import type { Hesap } from './ortak.ts';
@@ -65,6 +65,8 @@ test.describe('gerçek uygulamadan ön izleme', () => {
     const isaret = kaynakIsareti(kaynak.main, kaynak.diffSha);
     const resim = join(klasor, 'resim');
     const goruntu = join(klasor, 'goruntu');
+    const silinemez = ciktiSilinemezNedeni(klasor);
+    if (silinemez !== null) throw new Error(silinemez);
     rmSync(klasor, { recursive: true, force: true });
     mkdirSync(resim, { recursive: true });
     mkdirSync(goruntu, { recursive: true });

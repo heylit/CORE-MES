@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 
 // Ön izlemenin kaynağı: çalışan kopyanın commit'i ve üstündeki işlenmemiş değişiklik (prototip). Prototip dala girmez;
 // diff'i ön izlemeyle birlikte saklanır, sha256'sı her görüntüye yazılır (adim.ts kaynakIsareti).
@@ -25,4 +26,15 @@ export function kaynakBul(depo: string): Kaynak {
 
 export function commitVarMi(depo: string, sha: string): boolean {
   return spawnSync('git', ['cat-file', '-e', `${sha}^{commit}`], { cwd: depo }).status === 0;
+}
+
+// Çıktı klasörü her çekimde silinip yeniden yazılır. Yol istek dosyasında elle yazıldığı için silmeden önce klasörün boş
+// ya da yalnız bu aracın önceki çıktısı olduğu denetlenir: yanlış yazılan yol ortak klasörde başka bir işi silmesin.
+export const CIKTI_OGELERI: readonly string[] = ['kaynak.json', 'prototip.diff', 'resim', 'goruntu'];
+
+export function ciktiSilinemezNedeni(klasor: string): string | null {
+  if (!existsSync(klasor)) return null;
+  if (!statSync(klasor).isDirectory()) return `${klasor} bir klasör değil`;
+  const yabanci = readdirSync(klasor).filter((a) => !CIKTI_OGELERI.includes(a));
+  return yabanci.length === 0 ? null : `${klasor} ön izleme çıktısı değil (${yabanci.slice(0, 3).join(', ')}${yabanci.length > 3 ? ' …' : ''}); boş ya da yeni bir klasör verin`;
 }

@@ -366,10 +366,11 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
   const { kapilar, yetkisizTestler } = yetkiDegisimi(ayrintilar, dosyaOku);
   const vtYolu = join(klasor, SONUC_DOSYASI);
   const zincir = dayanakZinciri(klasor, devir?.ustune ?? null, dayanakOku);
-  // Dilim klasörü /mnt/project-files/<kart>/<dilim>/; plan bir üstte (SUREC 2.3).
-  const kurguYolu = join(klasor, '..', 'KURGU.md');
+  // Plan /mnt/project-files/<kart>/KURGU.md (SUREC 2.3); dilim klasörü ya onun içinde (<kart>/D1) ya yanında (<kart>-D1).
+  const kart = /^(\d{3,5})-/.exec(basename(klasor))?.[1];
+  const kurguYolu = [join(klasor, '..', 'KURGU.md'), ...(kart === undefined ? [] : [join(klasor, '..', kart, 'KURGU.md')])].find((y) => existsSync(y));
   const yamaDosyasi = new Set(yamalar.flatMap((y) => y.dosyalar));
-  const planTestiEksik = existsSync(kurguYolu)
+  const planTestiEksik = kurguYolu !== undefined
     ? planTestleriOku(readFileSync(kurguYolu, 'utf8')).filter((t) => !yamaDosyasi.has(t) && gitSatir(kok, ['cat-file', '-e', `${dal}:${t}`]) === null)
     : [];
   return {
