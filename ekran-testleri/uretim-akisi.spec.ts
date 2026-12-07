@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
@@ -107,6 +108,37 @@ test('Üretim akışı: saatsiz ve yalnız tarihli giriş; boş saat null, tarih
   await page.getByRole('button', { name: 'Kaydet (1)' }).click();
   await expect(page.getByText('1 hücre eksik; işaretli hücreleri doldurun.')).toBeVisible();
   expect(govdeler).toHaveLength(2);
+});
+
+test('Üretim akışı 4276: saatsiz elle sayım yalnız tarihle; süren adımın sayım satırında Başlangıç adımın başlama anı', async ({ page, ac }) => {
+  const satirlar = [
+    { ...BOS, id: 's8', zaman: '2026-12-05T20:59:59.999Z', asama: 'uretim', islem: 'Sağlam sayım', sonuc: 'yazildi', kaynak: 'elle', saatsiz: true,
+      emir: { id: 7, no: 'ORN-UE-7' }, adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, baslangic: '2026-12-04T05:15:00Z', saglam: 60 },
+    { ...BOS, id: 's9', zaman: '2026-12-05T09:00:00Z', asama: 'uretim', islem: 'Sağlam sayım', sonuc: 'yazildi', kaynak: 'terminal',
+      emir: { id: 7, no: 'ORN-UE-7' }, adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, baslangic: '2026-12-04T05:15:00Z', saglam: 40 },
+  ];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as unknown as typeof SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const saatsiz = tablo.getByRole('row').filter({ hasText: '60' });
+  await expect(saatsiz).toContainText('5 Ara 2026');
+  await expect(saatsiz).not.toContainText('23:59');
+  await expect(saatsiz).toContainText('4 Ara 2026 08:15');
+  const suren = tablo.getByRole('row').filter({ hasText: '40' });
+  await expect(suren).toContainText('4 Ara 2026 08:15');
+  await expect(suren).toContainText('5 Ara 2026 12:00');
+  // Telefonda kartta da görünür (süren adımın başlangıcı kartın satırıdır).
+  await expect(suren.getByText('4 Ara 2026 08:15')).toBeVisible();
+  // CSV ve ayrıntı da saatsiz satırı yalnız tarihle verir.
+  await page.getByTitle('Tablo seçenekleri').click();
+  const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV dışa aktar' }).click()]);
+  const csv = readFileSync(await indirme.path(), 'utf8').split(/\r?\n/);
+  expect(csv.find((l) => l.includes('"Elle"'))).toMatch(/^"5 Ara 2026";/);
+  expect(csv.find((l) => l.includes('"Terminal"'))).toMatch(/^"5 Ara 2026 12:00";/);
+  await saatsiz.getByText('Sağlam sayım').first().click();
+  const yan = page.getByRole('dialog');
+  await expect(yan).toContainText('5 Ara 2026');
+  await expect(yan).not.toContainText('23:59');
 });
 
 test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kalır', async ({ page, ac }) => {
