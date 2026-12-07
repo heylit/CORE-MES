@@ -275,21 +275,35 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
   });
 
   test('seçenekler: giriş yetkisiyle açık emir ve yalnız girilebilir adımları, etkin kişiler ve hurda nedenleri; yetkisize 403', async () => {
+    // 4270: başka iş merkezine kısıtlı ikinci operatör; adımın Üreten listesine girmez.
+    await kisiEkle('operator2', 'operator');
+    const kisitMerkez = (await o().sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('GGM-URETEN', 'Deneme üreten merkezi') RETURNING id"))!.id;
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kim('operator2').id, kisitMerkez]);
     const { id } = await emirAc(120, true);
+    // Deneme istasyonları herkese yetkinlik verir; yetkinlik de kapsamı genişlettiği için kısıtlı operatörden alınır.
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1', [kim('operator2').id]);
     const adimlar = (await ayrinti(id)).isEmirleri;
     const a1 = adimlar.find((a) => a.opNo === 10);
     const a3 = adimlar.find((a) => a.opNo === 30);
     assert.equal((await gir(id, govde(a1!.id))).durum, 200);
     const red = await istek('operator', 'GET', '/adimli-emirler/elle-hareket/secenekler');
     assert.equal(red.durum, 403);
-    const c = await istek<{ emirler: { id: number; adimlar: { id: number; makineId: number | null; makineler: { id: number }[] }[] }[]; operatorler: { id: number }[]; hurdaNedenleri: { id: number }[] }>(
+    const c = await istek<{
+      emirler: { id: number; adimlar: { id: number; makineId: number | null; makineler: { id: number }[]; operatorIdleri: number[] }[] }[];
+      operatorler: { id: number }[]; hurdaNedenleri: { id: number }[];
+    }>(
       'planlama', 'GET', '/adimli-emirler/elle-hareket/secenekler');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const e = c.govde.emirler.find((x) => x.id === id);
     assert.deepEqual(e?.adimlar.map((a) => a.id), [a3!.id], 'biten adım, fason adım ve istasyonsuz (kaynaksız) adım listelenmez');
     const op30 = e?.adimlar[0];
     assert.ok(op30?.makineId !== null && op30?.makineler.some((m) => m.id === op30.makineId), 'atanmış makine istasyonun makineleri arasında');
-    assert.ok(c.govde.operatorler.some((k) => k.id === kim('operator').id));
+    // 4270: Üreten yalnız üretim yapan kişiler (Arkon operatörü); planlama ve müdür hesapları listede yok.
+    const operatorler = c.govde.operatorler.map((k) => k.id);
+    assert.ok(operatorler.includes(kim('operator').id) && operatorler.includes(kim('operator2').id));
+    assert.deepEqual([yoneticiId, kim('planlama').id, kim('uretimmuduru').id, kim('kapsamli').id].filter((k) => operatorler.includes(k)), [], 'operatör olmayan hesap Üreten listesinde yok');
+    assert.ok(op30?.operatorIdleri.includes(kim('operator').id), 'kısıtsız operatör adımın listesinde');
+    assert.ok(!op30?.operatorIdleri.includes(kim('operator2').id), 'başka iş merkezine kısıtlı operatör adımın listesinde yok');
     assert.ok(c.govde.hurdaNedenleri.some((n) => n.id === nedenId));
     // Açık olmayan emir (taslak ya da adımı bekleyen bitmiş emir) girilebilir adımı olsa da listelenmez.
     const taslak = await emirAc();
