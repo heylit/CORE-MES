@@ -302,3 +302,37 @@ test('4252 devirOku ön izleme kaynağı satırını okur', () => {
   assert.deepEqual(devirOku('# D1\nÖn izleme kaynağı: gercek abcdef1234 prototip.diff 00ff\n').onizlemeKaynagi, { tur: 'gercek', main: 'abcdef1234' });
   assert.equal(devirOku('# D1\n').onizlemeKaynagi, null);
 });
+
+test('4252 denetle ekran dilimindeki ön izleme kaynağını kapıya verir: satırsız DEVIR kırmızı, satırlı geçer', () => {
+  const ek = { yamaTarihi: Date.parse('2026-12-08T00:00:00Z'), komsular: [], vtModuller: [], yetkiKapilari: [], yetkisizTestler: [] };
+  const ekran = ['istemci/src/moduller/stok/Stok.tsx'];
+  const fark = { yok: true, maddeler: [] };
+  assert.ok(etiketler(girdi({ ek, devir: devir({ onizlemeFarki: fark }) }, ekran)).includes('kirmizi:onizleme-kaynagi'));
+  assert.ok(!etiketler(girdi({ ek, devir: devir({ onizlemeFarki: fark, onizlemeKaynagi: { tur: 'gercek', main: 'abcdef1' } }) }, ekran)).includes('kirmizi:onizleme-kaynagi'));
+});
+
+test('4252 klasorOku plan testleri: yamada ya da ana dalda olan eksik sayılmaz; iç içe ve yan yana klasörde KURGU bulunur', () => {
+  const kok = realpathSync.native(mkdtempSync(join(tmpdir(), 'core-teslim-plan-')));
+  try {
+    const git = (...a: string[]) => execFileSync('git', ['-c', 'user.name=deneme', '-c', 'user.email=deneme@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: kok, encoding: 'utf8' }).trim();
+    git('init', '-q', '-b', 'main');
+    mkdirSync(join(kok, 'sunucu/a'), { recursive: true });
+    writeFileSync(join(kok, 'sunucu/a/var.test.ts'), '// a\n');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'a');
+    const kurgu = '# Plan\n## Testler\n- sunucu/a/var.test.ts\n- sunucu/a/yeni.test.ts\n- sunucu/a/eksik.test.ts\n';
+    for (const [plan, klasor] of [[join(kok, 'is', '4252'), join(kok, 'is', '4252', 'D9')], [join(kok, 'yan', '4253'), join(kok, 'yan', '4253-D1')]] as const) {
+      mkdirSync(klasor, { recursive: true });
+      mkdirSync(plan, { recursive: true });
+      writeFileSync(join(plan, 'KURGU.md'), kurgu);
+      writeFileSync(join(klasor, '0001.patch'), yama('sunucu/a/yeni.test.ts'));
+      assert.deepEqual(klasorOku(kok, klasor, 'main').ek?.planTestiEksik, ['sunucu/a/eksik.test.ts'], klasor);
+    }
+    const plansiz = join(kok, 'plansiz', 'D1');
+    mkdirSync(plansiz, { recursive: true });
+    writeFileSync(join(plansiz, '0001.patch'), yama('sunucu/a/yeni.test.ts'));
+    assert.deepEqual(klasorOku(kok, plansiz, 'main').ek?.planTestiEksik, []);
+  } finally {
+    rmSync(kok, { recursive: true, force: true });
+  }
+});

@@ -169,6 +169,9 @@ test('4252 onizlemeKaynagiOku: gercek sha, gerekçeli yok, geçersiz ve satırs�
   assert.deepEqual(onizlemeKaynagiOku('Önizleme kaynağı: yok'), { tur: 'gecersiz', metin: 'yok' });
   assert.deepEqual(onizlemeKaynagiOku('On izleme kaynagi: elle cizim'), { tur: 'gecersiz', metin: 'elle cizim' });
   assert.equal(onizlemeKaynagiOku('Ön izlemeden fark: yok'), null);
+  assert.deepEqual(onizlemeKaynagiOku('Ön izleme kaynağı: gercek elle'), { tur: 'gecersiz', metin: 'gercek elle' });
+  assert.deepEqual(onizlemeKaynagiOku('Ön izleme kaynağı: gercek abc12'), { tur: 'gecersiz', metin: 'gercek abc12' });
+  assert.equal(onizlemeKaynagiOku('Not: ön izleme kaynağı: gercek abcdef1 satır başında değil'), null);
 });
 
 test('4252 ekran değişen dilimde ön izleme kaynağı: yoksa ya da geçersizse kırmızı, karardan önceki yamada uyarı, ekran yoksa aranmaz', () => {
@@ -179,12 +182,14 @@ test('4252 ekran değişen dilimde ön izleme kaynağı: yoksa ya da geçersizse
   assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: { tur: 'gecersiz', metin: 'elle' } })), ['kirmizi:onizleme-kaynagi']);
   assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: null, yamaTarihi: ONIZLEME_KAYNAGI_ANI - 1 })), ['uyari:onizleme-kaynagi']);
   assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: null, yamaTarihi: ONIZLEME_KAYNAGI_ANI + 1 })), ['kirmizi:onizleme-kaynagi']);
+  // Tarihsiz yama geçiş sayılmaz (3041 a ile aynı).
+  assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: null, yamaTarihi: null })), ['kirmizi:onizleme-kaynagi']);
   assert.deepEqual(etiketler(girdi({ dosyalar: ['sunucu/moduller/stok/kurallar.ts'], onizlemeKaynagi: null })), []);
 });
 
 test('4252 KURGU "Testler": yalnız bölümdeki depo yollu test dosyaları; eksik plan testi uyarıdır', () => {
-  const kurgu = '# Plan\nsunucu/a/eski.test.ts\n## Testler\n| 1 | sunucu/moduller/stok/kurallar.test.ts | kural |\n| 2 | ekran-testleri/stok.spec.ts, kurallar.test.ts |\n## Butun yollar\nsunucu/b/c.test.ts\n';
-  assert.deepEqual(planTestleriOku(kurgu), ['sunucu/moduller/stok/kurallar.test.ts', 'ekran-testleri/stok.spec.ts']);
+  const kurgu = '# Plan\nsunucu/a/eski.test.ts\n## Testler\n| 1 | sunucu/moduller/stok/kurallar.test.ts | kural |\n| 2 | ekran-testleri/stok.spec.ts, kurallar.test.ts |\n| 3 | ekran-testleri/yuk/a.test.mjs |\n## Butun yollar\nsunucu/b/c.test.ts\n';
+  assert.deepEqual(planTestleriOku(kurgu), ['sunucu/moduller/stok/kurallar.test.ts', 'ekran-testleri/stok.spec.ts', 'ekran-testleri/yuk/a.test.mjs']);
   assert.deepEqual(planTestleriOku('# Plan\nTestler yok'), []);
   assert.deepEqual(etiketler(girdi({ planTestiEksik: ['ekran-testleri/stok.spec.ts'] })), ['uyari:plan-testi']);
   assert.deepEqual(etiketler(girdi({ planTestiEksik: [] })), []);

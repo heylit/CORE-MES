@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { OLCULER, adimDosyasiniDogrula, adimOlcudeMi, bosHarita, gecisEkle, kaynakIsareti, telefonMu, tikAdi } from './adim.ts';
 import { denetle } from './denetle.ts';
 import { gorunumSayfasi } from './gorunum.ts';
-import { kaynakBul, sha256 } from './kaynak.ts';
+import { ciktiSilinemezNedeni, kaynakBul, sha256 } from './kaynak.ts';
 
 const MAIN = 'a'.repeat(40);
 
@@ -218,5 +218,23 @@ describe('ön izleme kaynağı', () => {
       assert.ok(!k.diff.includes('gizli.env'));
       assert.equal(k.diffSha, sha256(k.diff));
     } finally { rmSync(d, { recursive: true }); }
+  });
+});
+
+describe('ön izleme çıktı klasörü', () => {
+  it('yok, boş ya da yalnız önceki çıktı ise silinebilir; başka dosya varsa ya da dosyaysa silinmez', () => {
+    const k = mkdtempSync(join(tmpdir(), 'onizleme-cikti-'));
+    try {
+      assert.equal(ciktiSilinemezNedeni(join(k, 'yok')), null);
+      assert.equal(ciktiSilinemezNedeni(k), null);
+      mkdirSync(join(k, 'resim'));
+      mkdirSync(join(k, 'goruntu'));
+      writeFileSync(join(k, 'kaynak.json'), '{}');
+      writeFileSync(join(k, 'prototip.diff'), '');
+      assert.equal(ciktiSilinemezNedeni(k), null);
+      writeFileSync(join(k, 'KURGU.md'), '# ORN');
+      assert.ok(ciktiSilinemezNedeni(k)?.includes('KURGU.md'));
+      assert.ok(ciktiSilinemezNedeni(join(k, 'kaynak.json'))?.includes('klasör değil'));
+    } finally { rmSync(k, { recursive: true }); }
   });
 });

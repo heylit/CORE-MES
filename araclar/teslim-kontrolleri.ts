@@ -212,7 +212,7 @@ export function planTestleriOku(kurgu: string): string[] {
   if (i < 0) return [];
   const bolum: string[] = [];
   for (const s of satirlar.slice(i + 1)) { if (/^#/.test(s)) break; bolum.push(s); }
-  return [...new Set(bolum.join('\n').match(/[\w.-]+(?:\/[\w.-]+)+\.(?:test|spec)\.tsx?\b/g) ?? [])];
+  return [...new Set(bolum.join('\n').match(/[\w.-]+(?:\/[\w.-]+)+\.(?:test|spec)\.(?:tsx?|mjs)\b/g) ?? [])];
 }
 
 export interface KontrolGirdisi {
