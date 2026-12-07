@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
+import { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisiklik-yonetimi.ts';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { kisitIhlali } from '#cekirdek/db.ts';
@@ -1045,6 +1046,9 @@ describe('PPAP dosyası (akış)', () => {
   test('PPAP-24 değişiklik kayıtları (4206 D2b-2b): öğe 2 parçanın emir ve açık taleplerini taşır; değişiklik okuyamayan yalnız toplamı görür (canlı ve pakette); paket tam dondurur; eski biçim paket okunur; çözücü yoksa bağlı değil', async () => {
     await ozelRol('ppap_dy_okur', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'degisiklik-yonetimi.talep-ac']);
     const dyOkur = await girisYap('ppap-dy-okur', 'ppap_dy_okur');
+    // Listenin ilki dışındaki bir değişiklik işlemi de okumaya yeter (son işlem: ECN teyidi gibi yalnız bir bölümün işlemi).
+    await ozelRol('ppap_dy_son', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', DEGISIKLIK_YONETIMI_ISLEMLERI[DEGISIKLIK_YONETIMI_ISLEMLERI.length - 1]!]);
+    const dySon = await girisYap('ppap-dy-son', 'ppap_dy_son');
     const resimId = await resimAc('PPAP D2b-2b resmi', 1);
     const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
     const yol = `/kalite-merkezi/ppap/${String(d.dosya.id)}`;
@@ -1073,6 +1077,7 @@ describe('PPAP dosyası (akış)', () => {
     const canliTam = await icerik(dyOkur);
     assert.deepEqual([canliTam['bagli'], canliTam['toplam'], ozet(canliTam['kayitlar'])], [true, 2, tam], 'değişiklik okuyan kayıtları görür; başka parçanınki yok');
     assert.deepEqual(ozet((await icerik(yonetici))['kayitlar']), tam);
+    assert.deepEqual(ozet((await icerik(dySon))['kayitlar']), tam, 'ilk olmayan değişiklik işlemi de kayıtları gösterir');
     assert.deepEqual(await icerik(okur), { tur: 'degisiklik', bagli: true, toplam: 2 }, 'değişiklik okuyamayan yalnız toplamı görür');
     assert.doesNotMatch((await oku(yazar, `${yol}/ogeler/2/icerik`)).body, /ORN- delik|ORN- yüzey/);
     // Paket tam saklar; okurken okuyana göre süzülür.
