@@ -849,8 +849,16 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
   });
   // 4275 D2 (kart madde 6; karar 07.12 SM3 "c"; Risk e1-e6): elle girişte engel başına Durdur / Uyarıyla geç.
   type EngelCevabi = { hareketId?: number; uyari?: string | null; mesaj?: string; ayrinti?: { elleEngelleri?: { kod: string; metin: string }[] } };
+  // 4275 D2b: ayar Arkon Ayarlar'daki kartın ucundan (terminal kurallarıyla aynı uç ve kural: yalnız yönetici) yazılır.
+  const elleDegeri = async (kod: string): Promise<unknown> => {
+    const c = await istek<{ ayarlar: { ayar: { anahtar: string; deger: unknown } }[] }>('yonetici', 'GET', '/uretim-emirleri/terminal-kurallari');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return c.govde.ayarlar.find((x) => x.ayar.anahtar === `uretim-emirleri.elle-engel-${kod}`)?.ayar.deger;
+  };
+  const elleKipYaz = async (kod: string, deger: string, ad = 'yonetici') =>
+    istek<{ mesaj?: string }>(ad, 'POST', `/uretim-emirleri/terminal-kurallari/uretim-emirleri.elle-engel-${kod}/degistir`, { deger, beklenen: await elleDegeri(kod) });
   const elleKip = async (kod: string, deger: 'durdur' | 'uyar') => {
-    const c = await istek('yonetici', 'POST', `/ayarlar/uretim-emirleri.elle-engel-${kod}/degistir`, { deger });
+    const c = await elleKipYaz(kod, deger);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
   };
   const hepsiDurdur = async () => { for (const k of ELLE_ENGELLERI) if (!ELLE_ENGEL_KILITLI.includes(k)) await elleKip(k, 'durdur'); };
@@ -894,6 +902,26 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
       const liste = await istek<{ satirlar: { uretimEmriId: number }[] }>('yonetici', 'GET', '/uretim-emirleri/alisma-gecisleri');
       assert.equal(liste.durum, 200, JSON.stringify(liste.govde));
       assert.equal(liste.govde.satirlar.some((x) => x.uretimEmriId === id), false);
+    } finally {
+      await hepsiDurdur();
+    }
+  });
+
+  test('4275 D2b: elle engel ayarı yalnız yöneticiden, yalnız iki kiple, kartın ucundan yazılır; genel ayar ucu yazmaz; okuma terminal kurallarıyla', async () => {
+    await hepsiDurdur();
+    assert.equal(await elleDegeri('makine-dolu'), 'durdur', 'varsayılan Durdur');
+    const mudur = await elleKipYaz('makine-dolu', 'uyar', 'uretimmuduru');
+    assert.equal(mudur.durum, 403, JSON.stringify(mudur.govde));
+    assert.equal((await elleKipYaz('makine-dolu', 'uyar', 'planlama')).durum, 403);
+    assert.equal((await elleKipYaz('makine-dolu', 'sor')).durum, 400, 'Gerekçeyle geç elle girişte yok');
+    const genel = await istek('yonetici', 'POST', '/ayarlar/uretim-emirleri.elle-engel-makine-dolu/degistir', { deger: 'uyar' });
+    assert.equal(genel.durum, 422, JSON.stringify(genel.govde));
+    assert.equal(await elleDegeri('makine-dolu'), 'durdur');
+    try {
+      await elleKip('makine-dolu', 'uyar');
+      assert.equal(await elleDegeri('makine-dolu'), 'uyar');
+      const eski = await istek('yonetici', 'POST', '/uretim-emirleri/terminal-kurallari/uretim-emirleri.elle-engel-makine-dolu/degistir', { deger: 'durdur', beklenen: 'durdur' });
+      assert.equal(eski.durum, 409, 'beklenen değer eskiyse yazmaz');
     } finally {
       await hepsiDurdur();
     }

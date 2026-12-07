@@ -3,7 +3,7 @@ import { cakisma } from '#cekirdek/hata.ts';
 import type { KuralGecisi, KuralGecisiEngeli, KuralGecisiKurali, TerminalEtkiAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import {
-  type AlismaKurali, type AyarliElleEngeli, ELLE_ENGEL_KILITLI, ELLE_ENGELLERI, type ElleEngeli, type ElleEngelKipi, type GecisDefteriKurali, KURAL_GECISI_KURALLARI,
+  type AlismaKurali, type AyarliElleEngeli, ELLE_ENGEL_KILITLI, elleEngelAyari, ELLE_ENGELLERI, type ElleEngeli, type ElleEngelKipi, type GecisDefteriKurali, KURAL_GECISI_KURALLARI,
   type TerminalEtkisi,
 } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { KILITLI_HAZIRLIK_ETKISI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -124,7 +124,6 @@ interface ElleBaglami { kipler: ReadonlyMap<ElleEngeli, ElleEngelKipi>; engeller
 const elleBaglamlari = new WeakMap<Db, ElleBaglami>();
 export const elleKanalindaMi = (db: Db): boolean => elleBaglamlari.has(db);
 
-export const elleEngelAyari = (kod: AyarliElleEngeli) => `uretim-emirleri.elle-engel-${kod}` as const;
 const ayarliMi = (k: ElleEngeli): k is AyarliElleEngeli => !ELLE_ENGEL_KILITLI.includes(k);
 
 // Okunamayan değer Durdur sayılır (kuralEtkisi gibi): satır kendiliğinden gevşemez.

@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import type { ArkonKisilerCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { YETKI_KILIDI } from '../../../../../../arkon/web/src/data/tmi-yetkileri.ts';
 import { tesisGruplari } from '../../../../../../arkon/web/src/data/tmi-listeleri.ts';
-import { AcKapa, Dugme, Girdi, Kart, Rozet, Secim, Sekmeler, Simge, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { AcKapa, Dugme, DurumKutusu, Girdi, Kart, Rozet, Secim, Sekmeler, Simge, Tablo, useBildirim, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../../ortak/tasarim/simgeler.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { arkonKisisi } from '../../baglanti.ts';
@@ -18,7 +18,11 @@ import {
   AYAR_SEKMELERI, GUNLUK_ALANLARI, GUNLUK_GOSTERIM, GUNLUK_GUNLERI, ayarGorunurlugu, gunlukSuz, ilkAyarSekmesi, kisiSirasi,
   kuralFarki, type AyarSekmesi, type GunlukSatiri,
 } from './kurallar.ts';
-import { TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from '../../../uretim-emirleri/disari.ts';
+import {
+  TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari, useTerminalKurallari, useTerminalKuraliYaz,
+} from '../../../uretim-emirleri/disari.ts';
+import { ELLE_ENGEL_ADI, ELLE_ENGEL_KILITLI, ELLE_ENGELLERI, elleEngelAyari, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import type { TerminalKuraliSatiri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { TerminalKurallari } from './TerminalKurallari.tsx';
 import './ayarlar.css';
 
@@ -84,6 +88,7 @@ export function AyarlarEkrani() {
             {yetkiVar('adm.reasons') && <AyarKarti ust="Kurallar" baslik="Çalışma kuralları"><KuralDuzenleyici /></AyarKarti>}
             <AyarKarti ust="Üretim Terminali" baslik="Talimat onayı"><TalimatOnayi /></AyarKarti>
             <AyarKarti ust="Üretim Terminali" baslik="Başlatma ve bitirme kuralları"><TerminalKurallari /></AyarKarti>
+            <AyarKarti ust="Üretim akışı" baslik="Elle üretim girişi"><ElleGirisKurallari /></AyarKarti>
             {gorunur.nedenOkur && (
               <>
                 <AyarKarti ust="Duruşlar" baslik="Duruş nedenleri · planlı / plansız" genis><DurusNedenleri /></AyarKarti>
@@ -383,6 +388,67 @@ function TalimatOnayi() {
     <div className="tc-ay6-liste">
       <Anahtar etiket={TALIMAT_ONAYI_ETIKETI} aciklama={TALIMAT_ONAYI_ACIKLAMASI} acik={a.acik} degistir={a.degistir} kilitli={!a.yazabilir || a.bekliyor} />
       {a.yazabilir ? null : <Kilit>Değiştirmek için hazırlık ayarı yetkisi gerekir.</Kilit>}
+    </div>
+  );
+}
+
+// 4275 (kart madde 6; karar 07.12 SM3 "c"): Üretim akışından elle girişte engel başına Durdur ya da Uyarıyla geç. Terminal kurallarından
+// ayrıdır; okuma ve yazma terminal kurallarının ucundan (yalnız yönetici yazar). Malzeme yok 4213-4 gelene kadar kilitli (Risk e4).
+const ELLE_KILIT_NEDENI: Partial<Record<ElleEngeli, string>> = { 'malzeme-yok': 'Bugünkü kuralla çalışır; lot geri bağlama (4213-4) gelene kadar değişmez.' };
+
+function ElleGirisKurallari() {
+  const sorgu = useTerminalKurallari();
+  const yaz = useTerminalKuraliYaz();
+  if (sorgu.isPending) return <DurumKutusu durum="yukleniyor" mesaj="Kurallar okunuyor" />;
+  if (sorgu.isError) return <DurumKutusu durum="hata" mesaj="Elle giriş kuralları okunamadı" />;
+  const c = sorgu.data;
+  const kilitli = !c.yazabilir || yaz.isPending;
+  const satir = (k: ElleEngeli) => (ELLE_ENGEL_KILITLI.includes(k) ? undefined : c.ayarlar.find((x) => x.ayar.anahtar === elleEngelAyari(k as Exclude<ElleEngeli, 'malzeme-yok'>)));
+  const uyaran = ELLE_ENGELLERI.filter((k) => satir(k)?.ayar.deger === 'uyar').length;
+  return (
+    <div className="tc-ay6-liste">
+      {c.yazabilir ? null : <Kilit>Salt okunur: elle giriş kurallarını yalnız yönetici değiştirir.</Kilit>}
+      <div className="tc-ay6-satir">
+        <div className="tc-ay6-metin">
+          <small>Üretim akışından elle girişte engel çıkınca. Durdur: giriş yazılmaz. Uyarıyla geç: engeller girişin satırında listelenir, onaylanınca giriş yazılır ve her engel iş geçmişine girer.</small>
+        </div>
+        <Rozet ton={uyaran > 0 ? 'uyari' : 'pasif'}>{uyaran > 0 ? `${String(uyaran)} engel uyarıyla geçer` : 'Hepsi durdurur'}</Rozet>
+      </div>
+      {ELLE_ENGELLERI.map((k) => {
+        const nedeni = ELLE_KILIT_NEDENI[k];
+        if (nedeni !== undefined) {
+          return (
+            <div key={k} className="tc-ay6-satir">
+              <div className="tc-ay6-metin"><b>{ELLE_ENGEL_ADI[k]}</b><small>{nedeni}</small></div>
+              <Rozet ton="pasif"><Simge ad="lock" boyut="k" />Durdur</Rozet>
+            </div>
+          );
+        }
+        const s = satir(k);
+        return s ? <ElleEngelSatiri key={k} ad={ELLE_ENGEL_ADI[k]} satir={s} kilitli={kilitli} degistir={(d) => { yaz.mutate({ satir: s, deger: d }); }} /> : null;
+      })}
+      <Kilit>İstasyon kapsamı, makinede elle girişin kapalı olması, çizim revizyonu ve yayın her zaman durdurur.</Kilit>
+    </div>
+  );
+}
+
+function ElleEngelSatiri({ ad, satir, kilitli, degistir }: { ad: string; satir: TerminalKuraliSatiri; kilitli: boolean; degistir: (d: string) => void }) {
+  const { ayar } = satir;
+  const son = satir.zaman === null ? null : `Son değiştiren: ${satir.guncelleyen ?? 'bilinmiyor'} · ${gunAySaat(Date.parse(satir.zaman))}`;
+  const secenekler = ayar.tur === 'secim' ? ayar.secenekler : [];
+  return (
+    <div className="tc-ay6-satir" data-gevsek={ayar.deger === 'uyar' ? '' : undefined}>
+      <div className="tc-ay6-metin">
+        <b>{ad}</b>
+        <small>{ayar.aciklama}</small>
+        {son ? <small>{son}</small> : null}
+      </div>
+      <div className="tc-tk-kip" role="group" aria-label={ad}>
+        {secenekler.map((o) => (
+          <Dugme key={o.deger} tur={ayar.deger === o.deger ? 'birincil' : 'ikincil'} aria-pressed={ayar.deger === o.deger} disabled={kilitli}
+            onClick={() => { if (ayar.deger !== o.deger) degistir(o.deger); }}>{o.etiket}</Dugme>
+        ))}
+      </div>
     </div>
   );
 }

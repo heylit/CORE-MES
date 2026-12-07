@@ -33,6 +33,9 @@
 .tc-ua-taslak small { color: var(--muted); }
 .tc-ua-taslak-ret { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); }
 .tc-ua-taslak-ret small { color: var(--stop); white-space: normal; }
+/* 4275: onay bekleyen girişin engel listesi; satır içinde kalır, darda sarar. */
+.tc-ua-taslak-onay ul { margin: 0; padding-inline-start: var(--b-3); white-space: normal; font-size: var(--yazi-s); }
+.tc-ua-taslak-onay li b { color: var(--hold); }
 .tc-ua-hucre { display: block; min-width: 0; }
 /* Taslak varken aşama çipleri tam satır, taslak denetimleri altında; telefonda Kaydet ile seçenekler aynı satırda (Arayüz bakışı). */
 .tc-ua-liste .tc-tablo-arac:has(.tc-ua-taslak) > .tc-tablo-cipler { flex-basis: 100%; }
