@@ -92,7 +92,7 @@ export async function uretimAkisi(
     makine: adli(makineAdlari, k.makineId, 'Makine'),
     istasyon: adli(istasyonlar, k.istasyonId, 'İstasyon'),
     ureten: adli(kisiler, k.kisiId, 'Kişi'),
-    adet: k.adet, kaynak: k.kaynak, baslangic: k.baslangic, nedenAdi: nedenAdi(k),
+    adet: k.adet, kaynak: k.kaynak, baslangic: k.baslangic, adimBaslama: k.adimBaslama, saatsiz: k.saatsiz, nedenAdi: nedenAdi(k),
     ret: k.tur === 'ret' && k.retKodu !== null && k.retNedeni !== null && k.retModulu !== null && k.retYolu !== null
       ? { kod: k.retKodu, neden: k.retNedeni, modul: k.retModulu, yol: k.retYolu, girilen: k.retGirilen } : null,
   }, ILETILER));
