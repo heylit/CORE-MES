@@ -444,15 +444,27 @@ function suzgectenGecer(s: UretimAkisiSatiri, suzgec: AkisSuzgeci, aranan: strin
 }
 
 // Aşama çipinin sayıları aşama süzgecinden önce sayılır: çip öteki aşamalarda kaç satır olduğunu da gösterir.
+// 4276: satırlar en yeniden geriye tek tek verilir; süzgeçten geçen satır aşama sayısına girer, aşama süzgecinden de geçerse eşleşir (true).
+// Aşama çipleri aşama süzgecinden önceki sayılardır (bugünkü kural); bellek yalnız sayıları tutar.
+export function akisSayaci(suzgec: AkisSuzgeci): {
+  ekle: (s: UretimAkisiSatiri) => boolean; asamalar: Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
+} {
+  const aranan = aramaMetni(suzgec.ara ?? '');
+  const asamalar = Object.fromEntries(URETIM_AKISI_ASAMALARI.map((a) => [a, { toplam: 0, sorunlu: 0 }])) as Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
+  return {
+    asamalar,
+    ekle: (s) => {
+      if (!suzgectenGecer(s, suzgec, aranan)) return false;
+      asamalar[s.asama].toplam += 1;
+      if (sorunluMu(s)) asamalar[s.asama].sorunlu += 1;
+      return suzgec.asama === undefined || s.asama === suzgec.asama;
+    },
+  };
+}
+
 export function akisiSuz(satirlar: readonly UretimAkisiSatiri[], suzgec: AkisSuzgeci): {
   satirlar: UretimAkisiSatiri[]; asamalar: Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
 } {
-  const aranan = aramaMetni(suzgec.ara ?? '');
-  const gecen = satirlar.filter((s) => suzgectenGecer(s, suzgec, aranan));
-  const asamalar = Object.fromEntries(URETIM_AKISI_ASAMALARI.map((a) => [a, { toplam: 0, sorunlu: 0 }])) as Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
-  for (const s of gecen) {
-    asamalar[s.asama].toplam += 1;
-    if (sorunluMu(s)) asamalar[s.asama].sorunlu += 1;
-  }
-  return { satirlar: suzgec.asama === undefined ? gecen : gecen.filter((s) => s.asama === suzgec.asama), asamalar };
+  const sayac = akisSayaci(suzgec);
+  return { satirlar: satirlar.filter((s) => sayac.ekle(s)), asamalar: sayac.asamalar };
 }

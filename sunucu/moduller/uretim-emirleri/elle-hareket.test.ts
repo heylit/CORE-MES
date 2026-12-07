@@ -416,7 +416,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const [a1] = (await ayrinti(id)).isEmirleri;
     assert.equal((await gir(id, govde(a1!.id, { baslangic: null, bitis: null, saglam: 40, hurda: 0, hurdaNedeniId: null }))).durum, 200);
     assert.equal((await gir(id, govde(a1!.id, { baslangic: once(3), bitis: once(2), saglam: 10, hurda: 0, hurdaNedeniId: null }))).durum, 200);
-    const satirlar = async () => (await o().vt.tx((db) => uretimAkisiKayitlari(db, once(48), 5000)))
+    const satirlar = async () => (await o().vt.tx((db) => uretimAkisiKayitlari(db, { bas: once(48), bit: null, imlec: null, sinir: 5000 })))
       .filter((k) => k.isEmriId === a1!.id && k.tur === 'saglam').sort((x, y) => (x.adet ?? 0) - (y.adet ?? 0));
     const ara = await satirlar();
     const bas = (await o().sahip.tek<{ an: Date }>('SELECT baslama AS an FROM uretim_emirleri_is_emri WHERE id = $1', [a1!.id]))!.an.getTime();
@@ -427,7 +427,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const [b1, b2] = (await ayrinti(id)).isEmirleri.slice(1);
     assert.equal((await gir(id, govde(b1!.id, { baslangic: once(5), bitis: null, saglam: 11, hurda: 0, hurdaNedeniId: null }))).durum, 200);
     assert.equal((await gir(id, govde(b1!.id, { baslangic: null, bitis: once(4), saglam: 12, hurda: 0, hurdaNedeniId: null }))).durum, 200);
-    const tek = (await o().vt.tx((db) => uretimAkisiKayitlari(db, once(48), 5000))).filter((k) => k.isEmriId === b1!.id && k.tur === 'saglam');
+    const tek = (await o().vt.tx((db) => uretimAkisiKayitlari(db, { bas: once(48), bit: null, imlec: null, sinir: 5000 }))).filter((k) => k.isEmriId === b1!.id && k.tur === 'saglam');
     assert.deepEqual(tek.map((k) => [k.adet, k.saatsiz]).sort(), [[11, false], [12, false]]);
     assert.ok(b2 !== undefined);
   });

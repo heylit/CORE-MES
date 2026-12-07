@@ -12,7 +12,8 @@ import { uretimAkisiCevabi, uretimAkisiSorgusu } from '#paylasilan/sozlesme/uret
 import type { UretimAkisiCevabi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
-import { uretimAkisi, uretimAkisiYansimaOkuyucusuKaydet } from './uretim-akisi.ts';
+import { AKIS_OKUMA_AYARI, uretimAkisi, uretimAkisiYansimaOkuyucusuKaydet } from './uretim-akisi.ts';
+import type { AkisOkumaAyari } from './uretim-akisi.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
@@ -22,6 +23,11 @@ import { adimNeredenYerleri, stokAkisKayitlari } from '../stok/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI, uretimAkisiHareketleri } from '../smartes/disari.ts';
 import { emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
+
+const pen = (bas: string | null, sinir: number) => ({ bas, bit: null, imlec: null, sinir });
+// 4276: küçük partiyle okunan akış büyük partiyle okunanla aynıdır (imleç ne satır atlar ne tekrar eder).
+const parti = (n: number): AkisOkumaAyari => ({ ...AKIS_OKUMA_AYARI, parti: n });
+const ozet = (c: UretimAkisiCevabi) => ({ toplam: c.toplam, sinirli: c.toplamSinirli ?? false, asamalar: c.asamalar, ilk: c.satirlar.map((x) => x.id) });
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -309,17 +315,19 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.equal(calisma.sureDk, 80, 'operatörün kendi 90 dk önceki başlatması; 30 dk önceki başkasınınki değil');
   });
 
-  test('UA-6: kaynak sınırı en yeni kayıtları tutar; sınır dolunca kesildi', async () => {
+  test('UA-6: kaynak partisi en yeni kayıtları verir; küçük partiyle akış kesilmez, büyük partiyle aynı', async () => {
     const { id } = await tekAdimliEmir();
     for (const saat of [3, 2, 1]) await retEkle(`Sınır ${saat}.`, 'elle', id, saat);
     const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '4 hours') #>> '{}' AS bas"))!.bas;
-    const iki = await o().vt.tx((db) => uretimAkisiKayitlari(db, bas, 2));
+    const iki = await o().vt.tx((db) => uretimAkisiKayitlari(db, pen(bas, 2)));
     assert.equal(iki.length, 2);
     assert.ok(Date.parse(iki[0]!.zaman) >= Date.parse(iki[1]!.zaman), 'en yeni önce');
     assert.ok(Date.parse(iki[1]!.zaman) > Date.parse(bas) + 3 * 3_600_000 - 60_000, 'en eski (3 saat önceki) ret dışarıda');
     const sorgu = uretimAkisiSorgusu.parse({});
-    assert.equal((await o().vt.tx(async (db) => uretimAkisi(db, sorgu, (await kullaniciYukle(db, yoneticiId))!, 2))).kesildi, true);
-    assert.equal((await o().vt.tx(async (db) => uretimAkisi(db, sorgu, (await kullaniciYukle(db, yoneticiId))!))).kesildi, false);
+    const kucuk = await o().vt.tx(async (db) => uretimAkisi(db, sorgu, (await kullaniciYukle(db, yoneticiId))!, parti(2)));
+    const buyuk = await o().vt.tx(async (db) => uretimAkisi(db, sorgu, (await kullaniciYukle(db, yoneticiId))!));
+    assert.deepEqual(ozet(kucuk), ozet(buyuk));
+    assert.equal(kucuk.toplamSinirli, undefined);
   });
 
   test('UA-3: reddedilen komut geri alınsa da "Reddedildi" satırıdır; yalnız sorunlu süzgeci yalnız retleri verir', async () => {
@@ -369,7 +377,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     const ikinci = await akis('yonetici', '?aralik=7g&sayfaBoyu=1&sayfa=2');
     assert.notEqual(ikinci.satirlar[0]?.id, tum.satirlar[0]?.id);
     assert.ok(Date.parse(tum.satirlar[0]!.zaman) >= Date.parse(ikinci.satirlar[0]!.zaman), 'en yeni önce');
-    assert.equal(tum.kesildi, false);
+    assert.equal(tum.toplamSinirli, undefined);
     assert.equal((await istek('yonetici', 'GET', '/akis/uretim-akisi?aralik=1y')).durum, 400);
   });
   test('UA-G1: emir açılışı ve iptali, hazırlık defteri, fason gidiş ve dönüşü, kapanış defteri kendi aşamasında satır olur', async () => {
@@ -508,21 +516,24 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.deepEqual(cam.satirlar.map((x) => x.islem), ['Hatalı parça: hurda', 'Hatalı parça ayrıldı', 'Hatalı parça ayrıldı']);
     assert.deepEqual([cam.asamalar.kalite.toplam, cam.asamalar.kalite.sorunlu], [3, 0]);
   });
-  test('UA-G1b: yalnız aşama kaynağı sınıra ulaşınca da liste kesildi der', async () => {
+  test('UA-G1b: yalnız aşama kaynağı partiyi aşınca da akış kesilmez (küçük parti = büyük parti)', async () => {
     const { isEmriId } = await tekAdimliEmir();
     const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
     const kisi = kullanicilar.get('planlama_proje')!.id;
     await assert.rejects(o().vt.tx(async (db) => {
       const cok = 1_000_000;
-      const uretim = (await uretimAkisiKayitlari(db, bas, cok)).length;
-      const stok = (await stokAkisKayitlari(db, bas, cok)).length;
+      const uretim = (await uretimAkisiKayitlari(db, pen(bas, cok))).length;
+      const stok = (await stokAkisKayitlari(db, pen(bas, cok))).length;
       const sinir = Math.max(uretim, stok) + 1;
-      const asama = (await uretimAkisiAsamaKayitlari(db, bas, cok)).length;
+      const asama = (await uretimAkisiAsamaKayitlari(db, pen(bas, cok))).length;
       await db.sorgu(
         `INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, kisi_id, zaman)
          SELECT $1, 'rota', 'onay', 'tamam', $2, now() FROM generate_series(1, $3)`, [isEmriId, kisi, Math.max(0, sinir - asama)]);
-      const c = await uretimAkisi(db, uretimAkisiSorgusu.parse({}), (await kullaniciYukle(db, yoneticiId))!, sinir);
-      assert.equal(c.kesildi, true, 'üretim ve stok sınırın altında; aşama kaynağı dolu');
+      const yon = (await kullaniciYukle(db, yoneticiId))!;
+      const k = (a?: AkisOkumaAyari) => uretimAkisi(db, uretimAkisiSorgusu.parse({}), yon, a);
+      const c = await k(parti(sinir - 1));
+      assert.deepEqual(ozet(c), ozet(await k()), 'üretim ve stok sınırın altında; aşama kaynağı partiyi aşar');
+      assert.equal(c.toplamSinirli, undefined);
       throw new Error('geri al');
     }), /geri al/);
   });  test('UA-G3c: gerçek hurda kararı hurdayı bir kez sayar (kararın sayımı Üretim satırı; Kalite karar satırı sayı taşımaz)', async () => {
@@ -657,7 +668,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     const cam = await akis('cam', `?ara=${encodeURIComponent(noA)}`);
     assert.deepEqual([terminalSatirlari(cam).length, cam.asamalar.uretim.sorunlu], [0, 0]);
   });
-  test('UA-G4b: yalnız terminal yansıması kaynağı sınıra ulaşınca da liste kesildi der', async () => {
+  test('UA-G4b: yalnız terminal yansıması kaynağı partiyi aşınca da akış kesilmez (küçük parti = büyük parti)', async () => {
     const { id } = await tekAdimliEmir();
     const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
     const kisi = kullanicilar.get('planlama_proje')!.id;
@@ -665,17 +676,19 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       const cok = 1_000_000;
       const yonetici = (await kullaniciYukle(db, yoneticiId))!;
       const sinir = Math.max(
-        (await uretimAkisiKayitlari(db, bas, cok)).length, (await stokAkisKayitlari(db, bas, cok)).length,
-        (await uretimAkisiAsamaKayitlari(db, bas, cok)).length, (await uretimAkisiKaliteKayitlari(db, bas, cok)).length) + 1;
-      const yansima = (await uretimAkisiYansimalari(db, yonetici, bas, cok)).length;
+        (await uretimAkisiKayitlari(db, pen(bas, cok))).length, (await stokAkisKayitlari(db, pen(bas, cok))).length,
+        (await uretimAkisiAsamaKayitlari(db, pen(bas, cok))).length, (await uretimAkisiKaliteKayitlari(db, pen(bas, cok))).length) + 1;
+      const yansima = (await uretimAkisiYansimalari(db, yonetici, pen(bas, cok))).length;
       await db.sorgu(
         `WITH k AS (
            INSERT INTO arkon_kayit (tur, cid, zaman, govde, kisi_id)
            SELECT 'counts', 'ug4b-' || g, now(), '{}', $2 FROM generate_series(1, $3) g RETURNING id, zaman)
          INSERT INTO arkon_tmi_yansima (kayit_id, kayit_zaman, emir_id, kisi_id, sonuc, neden) SELECT id, zaman, $1, $2, 'reddedildi', 'ORN ret' FROM k`,
         [id, kisi, Math.max(0, sinir - yansima)]);
-      const c = await uretimAkisi(db, uretimAkisiSorgusu.parse({}), yonetici, sinir);
-      assert.equal(c.kesildi, true, 'öteki kaynaklar sınırın altında; terminal yansıması kaynağı dolu');
+      const k = (a?: AkisOkumaAyari) => uretimAkisi(db, uretimAkisiSorgusu.parse({}), yonetici, a);
+      const c = await k(parti(sinir - 1));
+      assert.deepEqual(ozet(c), ozet(await k()), 'öteki kaynaklar sınırın altında; terminal yansıması kaynağı partiyi aşar');
+      assert.equal(c.toplamSinirli, undefined);
       throw new Error('geri al');
     }), /geri al/);
   });
@@ -751,7 +764,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       uretimAkisiYansimaOkuyucusuKaydet(uretimAkisiYansimalari);
     }
   });
-  test('UA-G4d: yalnız SmartES kaynağı sınıra ulaşınca da liste kesildi der', async () => {
+  test('UA-G4d: yalnız SmartES kaynağı partiyi aşınca da akış kesilmez (küçük parti = büyük parti)', async () => {
     const { isEmriId, makineId } = await tekAdimliEmir();
     const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM makine WHERE id = $1', [makineId]))!.kod;
     const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
@@ -760,36 +773,151 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       const cok = 1_000_000;
       const yonetici = (await kullaniciYukle(db, yoneticiId))!;
       const sinir = Math.max(
-        (await uretimAkisiKayitlari(db, bas, cok)).length, (await stokAkisKayitlari(db, bas, cok)).length,
-        (await uretimAkisiAsamaKayitlari(db, bas, cok)).length, (await uretimAkisiKaliteKayitlari(db, bas, cok)).length,
-        (await uretimAkisiYansimalari(db, yonetici, bas, cok)).length) + 1;
-      const hareket = (await uretimAkisiHareketleri(db, bas, cok)).length;
+        (await uretimAkisiKayitlari(db, pen(bas, cok))).length, (await stokAkisKayitlari(db, pen(bas, cok))).length,
+        (await uretimAkisiAsamaKayitlari(db, pen(bas, cok))).length, (await uretimAkisiKaliteKayitlari(db, pen(bas, cok))).length,
+        (await uretimAkisiYansimalari(db, yonetici, pen(bas, cok))).length) + 1;
+      const hareket = (await uretimAkisiHareketleri(db, pen(bas, cok))).length;
       const smartesId = 800_000 + isEmriId;
       await db.sorgu("INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, ham, ilk_okuma, son_okuma) VALUES ($1, 'ORN-SM-K', $2, '{}', now(), now())", [smartesId, kod]);
       await db.sorgu(
         `INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, kisi_id, olusma) SELECT $1, g, 'baslat', now(), 'bekliyor', $2, now() FROM generate_series(1, $3) g`,
         [smartesId, kisi, Math.max(1, sinir - hareket)]);
-      const c = await uretimAkisi(db, uretimAkisiSorgusu.parse({}), yonetici, sinir);
-      assert.equal(c.kesildi, true, 'öteki kaynaklar sınırın altında; SmartES kaynağı dolu');
+      const k = (a?: AkisOkumaAyari) => uretimAkisi(db, uretimAkisiSorgusu.parse({}), yonetici, a);
+      const c = await k(parti(sinir - 1));
+      assert.deepEqual(ozet(c), ozet(await k()), 'öteki kaynaklar sınırın altında; SmartES kaynağı partiyi aşar');
+      assert.equal(c.toplamSinirli, undefined);
       throw new Error('geri al');
     }), /geri al/);
   });
-  test('UA-G3b: yalnız Kalite Merkezi kaynağı sınıra ulaşınca da liste kesildi der', async () => {
+  test('UA-G3b: yalnız Kalite Merkezi kaynağı partiyi aşınca da akış kesilmez (küçük parti = büyük parti)', async () => {
     const { id, isEmriId } = await tekAdimliEmir();
     const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
     const kisi = kullanicilar.get('planlama_proje')!.id;
     await assert.rejects(o().vt.tx(async (db) => {
       const cok = 1_000_000;
       const sinir = Math.max(
-        (await uretimAkisiKayitlari(db, bas, cok)).length, (await stokAkisKayitlari(db, bas, cok)).length,
-        (await uretimAkisiAsamaKayitlari(db, bas, cok)).length) + 1;
-      const kalite = (await uretimAkisiKaliteKayitlari(db, bas, cok)).length;
+        (await uretimAkisiKayitlari(db, pen(bas, cok))).length, (await stokAkisKayitlari(db, pen(bas, cok))).length,
+        (await uretimAkisiAsamaKayitlari(db, pen(bas, cok))).length) + 1;
+      const kalite = (await uretimAkisiKaliteKayitlari(db, pen(bas, cok))).length;
       await db.sorgu(
         `INSERT INTO kalite_merkezi_ilk_parca_karari (uretim_emri_id, is_emri_id, karar, adet, kisi_id, zaman)
          SELECT $1, $2, 'onay', 1, $3, now() FROM generate_series(1, $4)`, [id, isEmriId, kisi, Math.max(0, sinir - kalite)]);
-      const c = await uretimAkisi(db, uretimAkisiSorgusu.parse({}), (await kullaniciYukle(db, yoneticiId))!, sinir);
-      assert.equal(c.kesildi, true, 'öteki kaynaklar sınırın altında; Kalite Merkezi kaynağı dolu');
+      const yon = (await kullaniciYukle(db, yoneticiId))!;
+      const k = (a?: AkisOkumaAyari) => uretimAkisi(db, uretimAkisiSorgusu.parse({}), yon, a);
+      const c = await k(parti(sinir - 1));
+      assert.deepEqual(ozet(c), ozet(await k()), 'öteki kaynaklar sınırın altında; Kalite Merkezi kaynağı partiyi aşar');
+      assert.equal(c.toplamSinirli, undefined);
       throw new Error('geri al');
     }), /geri al/);
+  });
+
+  // 4276-2: aralık Tümü ve özel aralık; parti parti okuma (imleç), sayım sınırı ve okuma bütçesi. Satırlar 2001 yılındadır: öteki
+  // testlerin pencerelerine girmez. Gün sınırları uygulamanın oturumuyla (tesis günü) hesaplanır.
+  describe('4276-2 aralık ve parti', () => {
+    let emirNo = '';
+    let gun: { bas: string; bit: string; once: string };
+    before(async () => {
+      const { id } = await tekAdimliEmir();
+      emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+      gun = (await o().vt.tx((db) => db.tek<{ bas: string; bit: string; once: string }>(
+        `SELECT to_json('2001-01-01'::date::timestamptz) #>> '{}' AS bas, to_json('2001-01-02'::date::timestamptz) #>> '{}' AS bit,
+                to_json('2001-01-01'::date::timestamptz - interval '1 microsecond') #>> '{}' AS once`)))!;
+      const ekle = (zaman: string, neden: string) => o().sahip.sorgu(
+        `INSERT INTO uretim_emirleri_ret_kaydi (zaman, kisi_id, modul, yontem, yol, kod, neden, kaynak, emir_id)
+         VALUES ($1::timestamptz, $2, 'uretim-emirleri', 'POST', '/x', 'CAKISMA', $3, 'elle', $4)`, [zaman, yoneticiId, neden, id]);
+      // Aynı mikro saniyede beş satır (imleç parti sınırında kimlikle ayırır), günün ilk anı, son anı; dışarıda kalan iki satır.
+      for (const n of [1, 2, 3, 4, 5]) await ekle('2001-01-01T09:00:00.123456Z', `ORN ayni ${String(n)}`);
+      await ekle(gun.bas, 'ORN gun basi');
+      await o().sahip.sorgu(`INSERT INTO uretim_emirleri_ret_kaydi (zaman, kisi_id, modul, yontem, yol, kod, neden, kaynak, emir_id)
+         VALUES ($1::timestamptz - interval '1 microsecond', $2, 'uretim-emirleri', 'POST', '/x', 'CAKISMA', 'ORN gun sonu', 'elle', $3)`, [gun.bit, yoneticiId, id]);
+      await ekle(gun.once, 'ORN onceki gun');
+      await ekle(gun.bit, 'ORN sonraki gun');
+    });
+    const ara = () => `ara=${encodeURIComponent(emirNo)}`;
+    const nedenler = (c: UretimAkisiCevabi) => c.satirlar.map((x) => x.neden);
+
+    test('4276-2a: özel aralık tesis gününün ilk anından son anına; önceki ve sonraki gün dışarıda; Tümü hepsini, 30 gün hiçbirini verir', async () => {
+      const ozel = await akis('yonetici', `?${ara()}&aralik=ozel&bas=2001-01-01&bit=2001-01-01`);
+      assert.equal(ozel.toplam, 7);
+      assert.equal(nedenler(ozel)[0], 'ORN gun sonu');
+      assert.equal(nedenler(ozel).at(-1), 'ORN gun basi');
+      assert.ok(!nedenler(ozel).some((n) => n === 'ORN onceki gun' || n === 'ORN sonraki gun'));
+      assert.equal((await akis('yonetici', `?${ara()}&aralik=ozel&bas=2000-12-31&bit=2001-01-02`)).toplam, 9);
+      const tum = await akis('yonetici', `?${ara()}&aralik=tumu`);
+      assert.ok(tum.toplam !== null && tum.toplam >= 9, 'Tümü 2001 satırlarını da verir');
+      assert.equal((await akis('yonetici', `?${ara()}&aralik=30g`)).satirlar.filter((x) => x.neden?.startsWith('ORN ') === true).length, 0);
+    });
+
+    test('4276-2b: aralık şeması: özel aralık iki tarih ister, bitiş başlangıçtan önce olamaz, öteki aralık tarih almaz', async () => {
+      for (const q of ['aralik=ozel', 'aralik=ozel&bas=2001-01-01', 'aralik=ozel&bas=2001-01-02&bit=2001-01-01', 'aralik=24s&bas=2001-01-01',
+        'aralik=tumu&bit=2001-01-01', 'aralik=ozel&bas=2001-02-30&bit=2001-03-01']) {
+        assert.equal((await istek('yonetici', 'GET', `/akis/uretim-akisi?${q}`)).durum, 400, q);
+      }
+    });
+
+    test('4276-2c: aynı anda beş satır parti sınırında ne tekrar eder ne atlanır; sayfa 1+2+3+4 tam liste; kaynak kolunda imleç', async () => {
+      const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
+      const sorgu = (sayfa: number) => uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-01', bit: '2001-01-01', ara: emirNo, sayfa: String(sayfa), sayfaBoyu: '2' });
+      const sayfalar = [];
+      for (const n of [1, 2, 3, 4]) sayfalar.push(await o().vt.tx((db) => uretimAkisi(db, sorgu(n), yon, parti(2))));
+      const idler = sayfalar.flatMap((c) => c.satirlar.map((x) => x.id));
+      assert.equal(idler.length, 7);
+      assert.equal(new Set(idler).size, 7, 'tekrar yok');
+      const tek = await o().vt.tx((db) => uretimAkisi(db, uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-01', bit: '2001-01-01', ara: emirNo }), yon));
+      assert.deepEqual(idler, tek.satirlar.map((x) => x.id), 'küçük parti ve sayfalar büyük partiyle aynı sırada');
+      // Kaynak kolu: imleçle zincirlenen ikişerli okuma tek okumayla aynıdır.
+      const pencere = { bas: gun.bas, bit: gun.bit };
+      const zincir: string[] = [];
+      let imlec: { an: string; id: string } | null = null;
+      for (;;) {
+        const p = await o().vt.tx((db) => uretimAkisiKayitlari(db, { ...pencere, imlec, sinir: 2 }));
+        zincir.push(...p.map((x) => x.id));
+        if (p.length < 2) break;
+        imlec = { an: p.at(-1)!.imlecAni, id: p.at(-1)!.imlecId };
+      }
+      const butun = (await o().vt.tx((db) => uretimAkisiKayitlari(db, { ...pencere, imlec: null, sinir: 100 }))).map((x) => x.id);
+      assert.deepEqual(zincir, butun);
+      assert.ok(butun.length >= 7);
+    });
+
+    test('4276-2d: taşan sayfa son sayfaya çekilir; sayım sınırını aşan liste sınırda kesilir ve toplamSinirli der', async () => {
+      const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
+      const q = (ek: Record<string, string>) => uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-01', bit: '2001-01-01', ara: emirNo, sayfaBoyu: '2', ...ek });
+      const tasan = await o().vt.tx((db) => uretimAkisi(db, q({ sayfa: '99' }), yon));
+      assert.deepEqual([tasan.sayfa, tasan.satirlar.length, tasan.toplam], [4, 1, 7]);
+      const sinirli = await o().vt.tx((db) => uretimAkisi(db, q({ sayfa: '1' }), yon, { ...AKIS_OKUMA_AYARI, sayimSiniri: 5 }));
+      assert.deepEqual([sinirli.toplam, sinirli.toplamSinirli, sinirli.satirlar.length], [5, true, 2]);
+      const ucuncu = await o().vt.tx((db) => uretimAkisi(db, q({ sayfa: '3' }), yon, { ...AKIS_OKUMA_AYARI, sayimSiniri: 5 }));
+      assert.deepEqual([ucuncu.sayfa, ucuncu.satirlar.length], [3, 1], 'sınırdaki son sayfa sınıra kadar');
+      const tam = await o().vt.tx((db) => uretimAkisi(db, q({ sayfa: '1' }), yon, { ...AKIS_OKUMA_AYARI, sayimSiniri: 7 }));
+      assert.deepEqual([tam.toplam, tam.toplamSinirli], [7, undefined], 'tam sınırda kesilmiş sayılmaz');
+    });
+
+    test('4276-2e (Risk k8): kaynak başına okuma bütçesi ve süre bütçesi aşılınca okunan kadarı döner, toplamSinirli der', async () => {
+      const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
+      const q = uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-01', bit: '2001-01-01', ara: emirNo });
+      const butce = await o().vt.tx((db) => uretimAkisi(db, q, yon, { ...AKIS_OKUMA_AYARI, parti: 2, kaynakButcesi: 4 }));
+      assert.equal(butce.toplamSinirli, true);
+      assert.ok(butce.toplam !== null && butce.toplam >= 1 && butce.toplam < 7, String(butce.toplam));
+      const sure = await o().vt.tx((db) => uretimAkisi(db, q, yon, { ...AKIS_OKUMA_AYARI, parti: 2, sureButcesiMs: -1 }));
+      assert.deepEqual([sure.toplam, sure.toplamSinirli], [0, true], 'ilk partiden önce süre dolmuş');
+      const tam = await o().vt.tx((db) => uretimAkisi(db, q, yon, { ...AKIS_OKUMA_AYARI, parti: 2 }));
+      assert.deepEqual([tam.toplam, tam.toplamSinirli], [7, undefined]);
+    });
+
+    test('4276-2f: aynı anda farklı kaynaktan iki satır kaynak sırasıyla gelir (üretim kaydı, sonra emir açılışı); küçük partide de', async () => {
+      const { id } = await tekAdimliEmir();
+      const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+      const an = '2001-01-03T10:00:00.000001Z';
+      await o().sahip.sorgu('UPDATE uretim_emri SET acilma = $2::timestamptz WHERE id = $1', [id, an]);
+      await o().sahip.sorgu(`INSERT INTO uretim_emirleri_ret_kaydi (zaman, kisi_id, modul, yontem, yol, kod, neden, kaynak, emir_id)
+         VALUES ($1::timestamptz, $2, 'uretim-emirleri', 'POST', '/x', 'CAKISMA', 'ORN ayni an', 'elle', $3)`, [an, yoneticiId, id]);
+      const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
+      const q = uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-03', bit: '2001-01-03', ara: no });
+      for (const a of [AKIS_OKUMA_AYARI, parti(1)]) {
+        const c = await o().vt.tx((db) => uretimAkisi(db, q, yon, a));
+        assert.deepEqual(c.satirlar.map((x) => x.id.replace(/\d+$/, '')), ['r', 'ea'], `parti ${String(a.parti)}`);
+      }
+    });
   });
 });

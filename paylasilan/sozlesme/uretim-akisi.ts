@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
-import { zamanSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
   URETIM_AKISI_ARALIKLARI, URETIM_AKISI_ARAMA_SINIRI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIPLERI, URETIM_AKISI_SONUCLARI,
   URETIM_AKISI_YER_DURUMLARI, URETIM_AKISI_YER_ISLEMLERI, URETIM_AKISI_YER_TURLERI, URETIM_AKISI_YER_YONLERI,
@@ -13,19 +13,42 @@ const TAM_SAYI_UST = 2147483647;
 const KIMLIK = z.number().int().positive().max(TAM_SAYI_UST);
 
 export {
-  URETIM_AKISI_ASAMALARI, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_SONUCLARI, SORUNLU_SONUCLAR, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIPLERI, URETIM_AKISI_ARALIKLARI, URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_ARAMA_SINIRI, URETIM_AKISI_KAYNAK_SINIRI, URETIM_AKISI_SAYFA_BOYU,
+  URETIM_AKISI_ASAMALARI, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_SONUCLARI, SORUNLU_SONUCLAR, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIPLERI, URETIM_AKISI_ARALIKLARI, URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_ARAMA_SINIRI, URETIM_AKISI_SAYFA_BOYU,
+  URETIM_AKISI_PARTI, URETIM_AKISI_SAYIM_SINIRI, URETIM_AKISI_KAYNAK_BUTCESI, URETIM_AKISI_SURE_BUTCESI_MS,
   URETIM_AKISI_YER_TURLERI, URETIM_AKISI_YER_ISLEMLERI, URETIM_AKISI_YER_DURUMLARI, URETIM_AKISI_YER_YONLERI,
 } from './uretim-akisi-sabitleri.ts';
-export type { UretimAkisiAsamasi, UretimAkisiSonucu, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiAraligi, UretimAkisiYerTuru, UretimAkisiYerYonu } from './uretim-akisi-sabitleri.ts';
+export type { UretimAkisiAsamasi, UretimAkisiSonucu, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiAraligi, UretimAkisiSaatliAraligi, UretimAkisiYerTuru, UretimAkisiYerYonu } from './uretim-akisi-sabitleri.ts';
 
+// 4276: "ozel" aralık tesis günüyle bas..bit (iki uç dahil) ister; öteki aralıklar tarih almaz.
 export const uretimAkisiSorgusu = z.object({
   ...sayfaSorguAlanlari,
   aralik: z.enum(URETIM_AKISI_ARALIKLARI).prefault('24s'),
+  bas: tarihSemasi.optional(),
+  bit: tarihSemasi.optional(),
   asama: z.enum(URETIM_AKISI_ASAMALARI).optional(),
   kaynak: z.enum(URETIM_AKISI_KAYNAKLARI).optional(),
   sorunlu: z.enum(['0', '1']).prefault('0').transform((x) => x === '1'),
   ara: z.string().trim().max(URETIM_AKISI_ARAMA_SINIRI).optional(),
+}).superRefine((s, c) => {
+  if (s.aralik === 'ozel') {
+    if (s.bas === undefined || s.bit === undefined) c.addIssue({ code: 'custom', path: ['bas'], message: 'Özel aralık başlangıç ve bitiş tarihi ister' });
+    else if (s.bit < s.bas) c.addIssue({ code: 'custom', path: ['bit'], message: 'Bitiş başlangıçtan önce olamaz' });
+  } else if (s.bas !== undefined || s.bit !== undefined) {
+    c.addIssue({ code: 'custom', path: ['bas'], message: 'Tarih yalnız özel aralıkta verilir' });
+  }
 });
+
+// 4276: kaynakların okuma penceresi (yalnız tip; her kaynak kendi SQL'inde uygular). bas dahil, bit hariç (timestamptz; Tümü'de ikisi de
+// null). imlec önceki partinin son satırıdır: an UTC mikro saniyeli sabit genişlikli metin (sözlük sırası = zaman sırası), id satır kimliği
+// metni; sıra (an, id COLLATE "C") azalan, devam (an, id) < imlec.
+export interface UretimAkisiPenceresi {
+  bas: string | null;
+  bit: string | null;
+  imlec: { an: string; id: string } | null;
+  sinir: number;
+}
+// Her kaynak satırı imleç anahtarını taşır.
+export interface UretimAkisiImleci { imlecAni: string; imlecId: string }
 
 const adli = z.object({ id: KIMLIK, ad: z.string() });
 
@@ -77,9 +100,9 @@ export const uretimAkisiSatiri = z.object({
 const asamaSayisi = z.object({ toplam: z.number().int().nonnegative(), sorunlu: z.number().int().nonnegative() });
 
 export const uretimAkisiCevabi = listeCevapSemasi(uretimAkisiSatiri).extend({
-  // Aşama çipleri: pencere, kaynak, arama ve "yalnız sorunlu" süzgeci uygulanmış, aşama süzgeci uygulanmamış sayılar.
+  // Aşama çipleri: pencere, kaynak, arama ve "yalnız sorunlu" süzgeci uygulanmış, aşama süzgeci uygulanmamış sayılar. `toplamSinirli`
+  // ise okunan kısmın sayılarıdır (gerçek sayı daha büyük olabilir).
   asamalar: z.record(z.enum(URETIM_AKISI_ASAMALARI), asamaSayisi),
-  kesildi: z.boolean(),
 });
 
 // Hücreye basınca açılan yer listesi (adım ve yön için). serbest: nereden'de konumdaki serbest miktar; pasif: seçilemeyen satırın nedeni.
