@@ -340,6 +340,8 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.deepEqual(kul, [{ sure: 3600, acik: false }, { sure: null, acik: true }], 'elle aralık kapalı, terminalinki açık');
     const bas = await o().sahip.tek<{ saat: number }>('SELECT round(extract(epoch FROM now() - baslama) / 3600)::int AS saat FROM uretim_emirleri_is_emri WHERE id = $1', [a1!.id]);
     assert.equal(bas?.saat, 3, 'başlama girilen aralığın başına öne çekildi');
+    const eb = await o().sahip.tek<{ saat: number }>('SELECT round(extract(epoch FROM now() - baslama) / 3600)::int AS saat FROM uretim_emri WHERE id = $1', [id]);
+    assert.equal(eb?.saat, 3, 'emrin başlaması da öne çekildi');
     assert.equal((await ayrinti(id)).isEmirleri[0]?.durum, 'calisiyor');
   });
 
@@ -371,6 +373,44 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.deepEqual([red.durum, red.govde.mesaj], [409, KAPANIS_KILITLI]);
   });
 
+  test('4275: tek saatli giriş kullanım yazmaz; yalnız tarihli başlangıç defterde gün olarak durur', async () => {
+    const { id } = await emirAc();
+    const [a1, a2] = (await ayrinti(id)).isEmirleri;
+    const yalniz = { saglam: 10, hurda: 0, hurdaNedeniId: null };
+    assert.equal((await gir(id, govde(a1!.id, { ...yalniz, baslangic: once(5), bitis: null }))).durum, 200);
+    assert.equal((await gir(id, govde(a1!.id, { ...yalniz, baslangic: null, bitis: once(4) }))).durum, 200);
+    const kul = await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1', [a1!.id]);
+    assert.equal(kul?.n, 0, 'iki saat birlikte verilmedikçe makine kullanımı yazılmaz');
+    // saat-serbest: dün sunucu anından türetilir; yalnız defterin hangi sütuna yazdığı sınanır
+    const dun = tesisGunu(Date.now() - 24 * SAAT_MS);
+    assert.equal((await gir(id, govde(a2!.id, { ...yalniz, baslangic: dun, bitis: null }))).durum, 200);
+    const d = await o().sahip.tek<{ b: string | null; g: string | null; s: string | null; sg: string | null }>(
+      `SELECT baslangic AS b, to_char(baslangic_gun, 'YYYY-MM-DD') AS g, bitis AS s, bitis_gun AS sg FROM uretim_emirleri_elle_hareket WHERE is_emri_id = $1`, [a2!.id]);
+    assert.deepEqual(d, { b: null, g: dun, s: null, sg: null }, 'tarih saat sütununa değil gün sütununa');
+  });
+
+  test('4275: başlamamış adıma iki saatli giriş katılımı aralık süresiyle kapatır', async () => {
+    const { id } = await emirAc();
+    const [a1] = (await ayrinti(id)).isEmirleri;
+    assert.equal((await gir(id, govde(a1!.id, { saglam: 10, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    const kat = await o().sahip.sorgu<{ sure: number }>('SELECT extract(epoch FROM cikis - giris)::int AS sure FROM uretim_emirleri_katilim WHERE is_emri_id = $1', [a1!.id]);
+    assert.deepEqual(kat, [{ sure: 3600 }]);
+  });
+
+  test('4275: geçmiş girişle biten adımın bitişi adımın son kaydından önce olmaz', async () => {
+    const { id } = await emirAc();
+    const [a1] = (await ayrinti(id)).isEmirleri;
+    await tx((db) => emirBaslat(db, kim('operator'), id, undefined, undefined, a1!.id));
+    await tx((db) => emirDuraklat(db, kim('operator'), id, undefined, a1!.id));
+    // Anlar sözleşmede milisaniyeyle taşınır; karşılaştırma o çözünürlükte.
+    const r = await gir(id, govde(a1!.id, { baslangic: once(6), bitis: once(5) }));
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    const b = await o().sahip.tek<{ durum: string; sonra: boolean }>(
+      `SELECT i.durum, i.bitis >= (SELECT date_trunc('milliseconds', max(zaman)) FROM uretim_olayi WHERE is_emri_id = i.id AND olay = 'duraklat') AS sonra
+         FROM uretim_emirleri_is_emri i WHERE i.id = $1`, [a1!.id]);
+    assert.deepEqual(b, { durum: 'tamam', sonra: true }, 'bitiş duraklatmadan önceye yazılmaz');
+  });
+
   test('4274: aynı makinede kayıtlı başka çalışmayla kesişen aralık reddedilir, bitişik aralık girer; eşzamanlı iki girişten biri geçer', async () => {
     const yer = await makine();
     const x = await emirAc(120, false, yer);
@@ -389,6 +429,13 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal(elleAralikCakismasi('ORN-CNC', 'ORN-E1', 'x').startsWith('ORN-CNC girilen aralıkta'), true);
     // Bitişik: x 9 saat önce bitti, y tam o anda başlar.
     assert.equal((await gir(y.id, govde(y1!.id, { baslangic: once(9), bitis: once(8) }))).durum, 200);
+    // Öteki yön: v x'in başladığı anda biter.
+    const v = await emirAc(120, false, yer);
+    const [v1] = (await ayrinti(v.id)).isEmirleri;
+    // once() her çağrıda şimdiden sayar; bitiş x'in kayıtlı başlamasına bağlanır.
+    const xBas = (await o().sahip.tek<{ an: Date }>('SELECT baslama AS an FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1', [x1!.id]))!.an;
+    const sol = await gir(v.id, govde(v1!.id, { baslangic: new Date(xBas.getTime() - SAAT_MS).toISOString(), bitis: xBas.toISOString() }));
+    assert.equal(sol.durum, 200, JSON.stringify(sol.govde));
     // Açık (terminalde süren) kullanım şimdiye kadar sürer: z o makinede 3 saat önce başladıysa 2 saat önceki aralık kesişir.
     const w = await emirAc(120, false, yer);
     const [w1] = (await ayrinti(w.id)).isEmirleri;
