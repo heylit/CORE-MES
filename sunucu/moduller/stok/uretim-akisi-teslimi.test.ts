@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
+import { kisitIhlali } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -65,6 +66,11 @@ describe('stok_uretim_akisi_teslimi kısıtları (gerçek PostgreSQL)', () => {
     await assert.rejects(o().sahip.sorgu("UPDATE stok_uretim_akisi_teslimi SET gerekce = 'ORN değişti' WHERE teslim_id = $1", [teslim]));
     await assert.rejects(o().sahip.sorgu('DELETE FROM stok_uretim_akisi_teslimi WHERE teslim_id = $1', [teslim]));
     await reddeder(o().sahip.sorgu('DELETE FROM stok_teslim WHERE id = $1', [teslim]), 'stok_uretim_akisi_teslimi_teslim');
+    // RESTRICT anahtarı (kisit-restrict listesi): sınır katmanında 409 BAGIMLI_KAYIT olur, 500 değil; izsiz teslim silinir.
+    const ihlal = kisitIhlali(await o().sahip.sorgu('DELETE FROM stok_teslim WHERE id = $1', [teslim]).catch((h: unknown) => h));
+    assert.deepEqual([ihlal?.hata.kod, ihlal?.hata.durum, ihlal?.iz.kisit], ['BAGIMLI_KAYIT', 409, 'stok_uretim_akisi_teslimi_teslim']);
+    const izsiz = await teslimAc();
+    await o().sahip.sorgu('DELETE FROM stok_teslim WHERE id = $1', [izsiz]);
     await reddeder(izYaz(teslim, false, null), 'stok_uretim_akisi_teslimi_pkey');
   });
 });
