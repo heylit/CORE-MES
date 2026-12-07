@@ -69,6 +69,7 @@ import { BastanKurSonucu } from './BastanKurSonucu.tsx';
 import { ilkSecim, kilitIhlaliAyir, type BastanKurKapsami } from './bastan-kur.ts';
 import { KilitIhlali } from './KilitIhlali.tsx';
 import { gorunenKilitKaydi, KilitKaydiSatiri, type SonTasima } from './KilitKaydi.tsx';
+import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
 import './kokpit.css';
 
 // Motor menüde değildir (4246 a): okunur tahtası, haritası ve özeti buradan açılır.
@@ -945,6 +946,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   useEffect(() => { if (secEmir !== null) { setKart(kartAnahtari(secEmir, bag, kokBul)); setVurgu(true); } }, [secEmir]);
   // 4246: başka sayfadan sipariş seçili gelinince (ya da seçim değişince) seçili emrin satırı görünüme gelir; görünüyorsa kaydırma olmaz.
   // Satır plan okunup çizilince vardır: her çizimde bakılır, seçim başına bir kez kaydırılır. Tahta ve liste ikisi de çizilebilir; görüneni seçilir.
+  // Yalnız dikey: adım seçilince tahta çubuğa düzgün kayar, yatay kaydırma onu keserdi.
   const kaydirilan = useRef<string | null>(null);
   useEffect(() => {
     if (secEmir === null) { kaydirilan.current = null; return; }
@@ -953,7 +955,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       .find((x) => (x.dataset['satir'] ?? x.dataset['listeSatir']) === secEmir && (typeof x.checkVisibility === 'function' ? x.checkVisibility() : true));
     if (el === undefined) return;
     kaydirilan.current = secEmir;
-    if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    dikeyGorunumeGetir(el);
   });
   // 3330: kart açıkça seçildiyse (ilk kart kendiliğinden gösterilirken değil) tahtada o siparişin emirleri yanar, ötekiler solar. Hiçbir adımı
   // planda olmayan kartta tahta solmaz: yerleştirirken dolu yerler olduğu gibi görünür.

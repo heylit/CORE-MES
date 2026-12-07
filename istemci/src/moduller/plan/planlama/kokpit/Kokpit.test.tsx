@@ -16,6 +16,8 @@ import { SeritYuvasi, type SeritYuvalari } from '../motor/ust/yuva.ts';
 import { saatYaz } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import { saatiSabitle } from '../test-saati.ts';
+import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
+import type * as dikeyGorunumModulu from './dikey-gorunum.ts';
 import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
@@ -23,6 +25,11 @@ import { onayAcIste } from './istek.ts';
 import * as gonder from '../motor/atolye/gonder.ts';
 import { etkiCumlesi, gecikenler, onayCumlesi } from './Tahta.tsx';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
+
+vi.mock('./dikey-gorunum.ts', async (gercek) => {
+  const m = await gercek<typeof dikeyGorunumModulu>();
+  return { ...m, dikeyGorunumeGetir: vi.fn(m.dikeyGorunumeGetir) };
+});
 
 // Oklar seçimi Araçlar menüsündedir (3365).
 function okKipiSec(ad: string): void {
@@ -2702,19 +2709,16 @@ describe('Kokpit tek görünüm', () => {
   // 4246: başka sayfadan sipariş seçili gelinince Kokpit o emrin satırını görünüme getirir; seçim başına bir kez, seçim yoksa hiç.
   // Tahta satırı ve liste kartı ikisi de çizilir, CSS biri gizler: görünen (checkVisibility) kaydırılır. jsdom ikisini de bilmez; sahtelenir.
   describe('seçili emre kaydırma (4246)', () => {
-    const kaydir = vi.fn();
+    // Kaydırma yalnız dikeydir (dikey-gorunum.test.ts); burada hangi satırın kaç kez görünüme getirildiği ölçülür.
+    const kaydir = vi.mocked(dikeyGorunumeGetir);
     let gorunur: (el: Element) => boolean = () => true;
-    const eskiKaydir = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
     const eskiGorunur = Object.getOwnPropertyDescriptor(Element.prototype, 'checkVisibility');
     beforeEach(() => {
       kaydir.mockClear(); gorunur = () => true;
-      Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: kaydir });
       Object.defineProperty(Element.prototype, 'checkVisibility', { configurable: true, writable: true, value(this: Element) { return gorunur(this); } });
     });
     afterEach(() => {
-      for (const [ad, eski] of [['scrollIntoView', eskiKaydir], ['checkVisibility', eskiGorunur]] as const) {
-        if (eski) Object.defineProperty(Element.prototype, ad, eski); else delete (Element.prototype as unknown as Record<string, unknown>)[ad];
-      }
+      if (eskiGorunur) Object.defineProperty(Element.prototype, 'checkVisibility', eskiGorunur); else delete (Element.prototype as unknown as Record<string, unknown>)['checkVisibility'];
     });
     const ciz = (siparis: string | null) => (
       <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
@@ -2725,7 +2729,7 @@ describe('Kokpit tek görünüm', () => {
       </Yuvali></BildirimSaglayici></MemoryRouter>
     );
     // Kaydırılan emir satırları sırasıyla: tahta satırı 'T:<emir>', liste kartı 'L:<emir>'.
-    const kaydirilanlar = () => kaydir.mock.contexts.flatMap((el) => {
+    const kaydirilanlar = () => kaydir.mock.calls.flatMap(([el]) => {
       if (!(el instanceof HTMLElement)) return [];
       if (el.dataset['listeSatir'] !== undefined) return [`L:${el.dataset['listeSatir']}`];
       return el.classList.contains('tc-pyq-satir') && el.dataset['satir'] !== undefined && ['2', '3'].includes(el.dataset['satir']) ? [`T:${el.dataset['satir']}`] : [];
@@ -2737,7 +2741,6 @@ describe('Kokpit tek görünüm', () => {
       expect(kaydirilanlar()).toEqual([]);
       rerender(ciz('2'));
       expect(kaydirilanlar()).toEqual(['T:2']);
-      expect(kaydir.mock.calls.at(-1)).toEqual([{ block: 'nearest', inline: 'nearest' }]);
       fireEvent.click(diger('Sıkı satırlar'));
       rerender(ciz('2'));
       expect(kaydirilanlar()).toEqual(['T:2']);
