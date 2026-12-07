@@ -15,13 +15,13 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { elleIlkParcaCozucusu, emirBaslat, uretimEmriAc } from './disari.ts';
+import { elleIlkParcaCozucusu, emirBaslat, emirSayim, smartesHareketi, smartesSayimi, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SAYIM_YOK, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON,
   ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI,
 } from './elle-hareket-kurallar.ts';
-import { KAPANIS_KILITLI, KAPSAM_DISI, KAYIT_ANI_ESKI } from './kurallar.ts';
+import { ELLE_KAYNAK, KAPANIS_KILITLI, KAPSAM_DISI, KAYIT_ANI_ESKI, TERMINAL_KAYNAK, sahipReddiMetni } from './kurallar.ts';
 import { hurdaSayimDinle, saglamSayimDinle } from './sayim-olayi.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -454,5 +454,55 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.deepEqual([kapanis.durum, kapanis.govde.mesaj], [409, KAPANIS_KILITLI]);
     const defter = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_emirleri_elle_hareket WHERE uretim_emri_id = ANY($1::int[]) AND tur = 'duzeltme'", [[id, eksiAdim.id]]);
     assert.equal(defter?.n, 0);
+  });
+  test('4248 K2: aktarım açıkken yok makinesinde terminal, elle kapalı makinede elle reddedilir; Terminal + SmartES\'te çalışmanın sahibi başlatandır', async () => {
+    const aktarim = async (deger: boolean) => {
+      const c = await istek('yonetici', 'POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    const kaynak = (m: number, k: string, elle: boolean) => o().sahip.sorgu("UPDATE makine SET uretim_kaynagi = $2, elle_giris = $3, uretim_kaynagi_gecerlilik = now() - interval '1 day' WHERE id = $1", [m, k, elle]);
+    const yonetici = async (db: Db) => (await kullaniciYukle(db, yoneticiId))!;
+    const komut = (is: (db: Db) => Promise<unknown>) => tx(is).then(() => null, (h: Error) => h.message);
+    const sahip = (adim: number) => o().sahip.tek<{ k: string | null }>(
+      "SELECT baslatan_kaynak AS k FROM uretim_kaydi WHERE is_emri_id = $1 AND olay = 'baslat' ORDER BY id DESC LIMIT 1", [adim]).then((r) => r?.k ?? null);
+    await aktarim(true);
+    try {
+      // 'yok' (yalnız elle): terminal başlatamaz; elle girer ve başlatmanın kaynağı elle yazılır.
+      const { id, makineler } = await emirAc();
+      const [a1, a2] = (await ayrinti(id)).isEmirleri.map((a) => a.id) as [number, number];
+      await kaynak(makineler[0]!, 'yok', true);
+      assert.equal(await komut(async (db) => emirBaslat(db, await yonetici(db), id, [makineler[0]!], undefined, a1)), TERMINAL_KAYNAK);
+      const elle = await gir(id, govde(a1, { makineId: makineler[0] }));
+      assert.equal(elle.durum, 200, JSON.stringify(elle.govde));
+      assert.equal(await sahip(a1), 'elle');
+      // Terminal açık, elle kapalı: elle giriş 409 ve hiçbir şey yazılmaz.
+      await kaynak(makineler[1]!, 'terminal', false);
+      const defter = await defterSayisi(id);
+      const red = await gir(id, govde(a2, { makineId: makineler[1], baslangic: once(8), bitis: once(7) }));
+      assert.deepEqual([red.durum, red.govde.mesaj], [409, ELLE_KAYNAK]);
+      assert.equal(await defterSayisi(id), defter);
+      assert.equal((await ayrinti(id)).isEmirleri[1]?.durum, 'bekliyor');
+
+      // Terminal + SmartES: terminal başlattı -> SmartES sayımı reddedilir, terminal sayar; SmartES başlattı -> terminal sayımı reddedilir.
+      const t = await emirAc();
+      const [b1] = (await ayrinti(t.id)).isEmirleri.map((a) => a.id) as [number];
+      await kaynak(t.makineler[0]!, 'ikisi', true);
+      assert.equal(await komut(async (db) => emirBaslat(db, await yonetici(db), t.id, [t.makineler[0]!], undefined, b1)), null);
+      assert.equal(await sahip(b1), 'terminal');
+      assert.equal(await komut((db) => smartesSayimi(db, yoneticiId, t.id, { tur: 'saglam', adet: 1 }, { onayKimligi: 942481, isEmriId: b1 })), sahipReddiMetni('terminal'));
+      assert.equal(await komut(async (db) => emirSayim(db, await yonetici(db), t.id, { tur: 'saglam', adet: 1 }, { isEmriId: b1 })), null);
+
+      const sm = await emirAc();
+      const [c1] = (await ayrinti(sm.id)).isEmirleri.map((a) => a.id) as [number];
+      await kaynak(sm.makineler[0]!, 'ikisi', true);
+      assert.equal(await komut((db) => smartesHareketi(db, yoneticiId, sm.id, c1, { tur: 'baslat', an: once(1), makineIdleri: [sm.makineler[0]!] }, 942482)), null);
+      assert.equal(await sahip(c1), 'smartes');
+      assert.equal(await komut(async (db) => emirSayim(db, await yonetici(db), sm.id, { tur: 'saglam', adet: 1 }, { isEmriId: c1 })), sahipReddiMetni('smartes'));
+      assert.equal(await komut((db) => smartesSayimi(db, yoneticiId, sm.id, { tur: 'saglam', adet: 1 }, { onayKimligi: 942483, isEmriId: c1 })), null);
+      const sayimlar = await o().sahip.sorgu<{ kaynak: string | null }>('SELECT kaynak FROM uretim_sayimi WHERE emir_id = ANY($1::int[]) ORDER BY id', [[t.id, sm.id]]);
+      assert.deepEqual(sayimlar.map((x) => x.kaynak), ['terminal', 'smartes'], 'yalnız sahibin sayımı yazıldı');
+    } finally {
+      await aktarim(false);
+    }
   });
 });

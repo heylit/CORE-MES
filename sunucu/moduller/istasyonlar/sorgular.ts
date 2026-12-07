@@ -923,6 +923,10 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
 
 // 3760: üretim kaynağı yalnız SmartES Geçiş panelinden değişir. Geçerlilik yalnız değer değişince yazılır (o andan önce başlamış SmartES
 // satırı aktarılmaz); makine "istasyona uy"a (null) dönünce de yazılır. Değer aynıysa satır değişmez, null döner.
+export async function istasyonKaynakKilitle(db: Db, id: number): Promise<void> {
+  await db.sorgu('SELECT id FROM istasyon WHERE id = $1 FOR UPDATE', [id]);
+}
+
 export async function istasyonUretimKaynagiYaz(db: Db, id: number, kaynak: UretimKaynagi, elle: boolean): Promise<Date | null> {
   const r = await db.tek<{ gecerlilik: Date }>(
     `UPDATE istasyon SET sayim_kaynagi = $2, elle_giris = $3, sayim_kaynagi_gecerlilik = clock_timestamp(), surum = surum + 1

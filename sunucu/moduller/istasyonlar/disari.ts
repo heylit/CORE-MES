@@ -82,6 +82,9 @@ export async function uretimKaynakSecimleri(db: Db, istasyonIdleri?: readonly nu
   return { istasyonlar: await sorgular.istasyonKaynaklari(db, istasyonIdleri ?? null), makineler: await sorgular.makineKaynaklari(db, istasyonIdleri ?? null) };
 }
 
+// Kaynak değişikliği istasyon satırını kilitler (komutun işlemi sonuna dek).
+export const uretimKaynagiKilitle = (db: Db, istasyonId: number): Promise<void> => sorgular.istasyonKaynakKilitle(db, istasyonId);
+
 // Kaynağı değiştirir: makine verilmişse makinenin seçimi (kaynak ve elle birlikte yazılır; null: istasyona uy), verilmemişse istasyonun. Makine o
 // istasyonun olmalı. Elle verilmezse (eski çağıran) kaynağın varsayılanı: terminalde açık, ötekilerde kapalı. Değişmediyse null; değiştiyse
 // yeni geçerlilik.
