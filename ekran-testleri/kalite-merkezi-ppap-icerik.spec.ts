@@ -626,3 +626,98 @@ test.describe('PPAP PSW bilgileri dar ekran büyük yazı', () => {
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   });
 });
+
+// 4206 D5: PSW durumu elle seçilmez. Onaylı ve PDF'li son paket "Müşteriye gönder" ile (paketin donmuş içeriği okunur, onay sorulur)
+// gönderilir; paket şeridinde gönderim satırı çıkar; müşteri kararı pencereden (şartlı onay not ister, imzalı PSW yüklenir) yazılır.
+type AcFn = (yol: string) => Promise<unknown>;
+async function gonderimAkisi(page: Page, ac: AcFn, cek: (ad: string) => Promise<void>): Promise<{ gonder: unknown[]; karar: unknown[]; yuklenen: string[] }> {
+  await sahte(page);
+  const yazma = { gonder: [] as unknown[], karar: [] as unknown[], yuklenen: [] as string[] };
+  const d = { ...DOSYA, dosya: { ...DOSYA.dosya, musteriFirmaId: 5, musteriAd: 'ORN- Müşteri A', siparisNo: 'ORN-SP-0042', parcaAgirligiKg: '1.25' } };
+  const donmus = { ...d, ogeler: d.ogeler.map((o) => (o.gerek === 'gonder' && o.oge !== 18 ? { ...o, durum: 'tamam' } : o)) };
+  const paketler: Record<string, unknown>[] = [{
+    no: 2, hazirlayanAd: 'ORN- Deneme Mühendis', hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: 'd'.repeat(64), hazirlayanUnvan: 'ORN- Kalite mühendisi',
+    onaylayanAd: 'ORN- Deneme Onaylayan', onaylayanUnvan: 'ORN- Kalite sorumlusu', onaylandi: '2026-12-05T09:30:00.000Z',
+    gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false,
+  }];
+  const imzali = Buffer.from('%PDF-1.4\n% ORN- müşteri imzalı PSW\n%%EOF\n');
+  await page.route('**/api/kalite-merkezi/ppap/7', (r) => r.fulfill({ json: d }));
+  await page.route('**/api/kalite-merkezi/ppap/7/paketler', (r) => r.fulfill({ json: { paketler } }));
+  await page.route('**/api/kalite-merkezi/ppap/7/paketler/2', (r) => r.fulfill({ json: { paket: paketler[0], icerik: { bicim: 1, dosya: donmus, ogeler: {} } } }));
+  await page.route('**/api/kalite-merkezi/ppap/7/paketler/2/musteri-psw', (r) => r.fulfill({ body: imzali, contentType: 'application/pdf' }));
+  await page.route('**/api/dosyalar/eksikler', (r) => r.fulfill({ json: { eksikler: (r.request().postDataJSON() as { ozetler: string[] }).ozetler } }));
+  await page.route(/\/api\/dosyalar\/[0-9a-f]{64}\/parca$/, (r) => {
+    yazma.yuklenen.push(createHash('sha256').update(Buffer.from((r.request().postDataJSON() as { veri: string }).veri, 'base64')).digest('hex'));
+    return r.fulfill({ json: { tamam: true } });
+  });
+  await page.route('**/api/kalite-merkezi/ppap/7/gonder', (r) => {
+    yazma.gonder.push(r.request().postDataJSON());
+    d.dosya = { ...d.dosya, pswDurumu: 'gonderildi', surum: d.dosya.surum + 1 };
+    paketler[0] = { ...paketler[0]!, gonderenAd: 'ORN- Deneme Onaylayan', gonderme: '2026-12-05T10:15:00.000Z' };
+    return r.fulfill({ json: d });
+  });
+  await page.route('**/api/kalite-merkezi/ppap/7/musteri-karari', (r) => {
+    const g = r.request().postDataJSON() as { karar: string; not: string | null; ek: { ozet: string } | null };
+    yazma.karar.push(g);
+    d.dosya = { ...d.dosya, pswDurumu: g.karar, surum: d.dosya.surum + 1 };
+    paketler[0] = { ...paketler[0]!, musteriKarari: g.karar, musteriKararNotu: g.not, kararVerenAd: 'ORN- Deneme Onaylayan', kararZamani: '2026-12-08T14:00:00.000Z', musteriPswVar: g.ek !== null };
+    return r.fulfill({ json: d });
+  });
+  await ac('/kalite-merkezi/ppap');
+  await page.getByText('PPAP-7').first().click();
+  const ozet = page.getByRole('region', { name: 'Dosya özeti' });
+  const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
+  await expect(ozet.getByLabel('PSW durumu')).toHaveCount(0);
+  await ozet.getByRole('button', { name: 'Müşteriye gönder' }).click();
+  const soru = ozet.getByRole('group', { name: 'Müşteriye gönderim' });
+  await expect(soru).toContainText('P2 müşteriye gönderilir; gönderilen dosyanın seviye ve öğeleri değişmez.');
+  expect(yazma.gonder, 'onaydan önce yazma yok').toEqual([]);
+  await cek('gonder-sorusu');
+  await soru.getByRole('button', { name: 'Gönder' }).click();
+  await expect(ozet.getByText('Gönderildi', { exact: true })).toBeVisible();
+  const gonderim = serit.getByRole('group', { name: 'Gönderim' });
+  await expect(gonderim).toContainText('P2 gönderildi: ORN- Deneme Onaylayan · 05.12.2026 10:15');
+  await expect(gonderim.getByText('Müşteri kararı bekleniyor')).toBeVisible();
+  await cek('gonderildi');
+  await ozet.getByRole('button', { name: 'Müşteri kararı' }).click();
+  const pencere = page.getByRole('dialog', { name: 'Müşteri kararı' });
+  await pencere.getByLabel('Karar').selectOption('sartli');
+  await expect(pencere.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+  await pencere.getByLabel(/Müşterinin notu/).fill('ORN- 3 numaralı ölçüde müşteri sapma onayı verdi; seri üretimde düzeltilecek');
+  await pencere.getByLabel('İmzalı PSW seç').setInputFiles({ name: 'ORN- imzali PSW.pdf', mimeType: 'application/pdf', buffer: imzali });
+  await expect(pencere.getByText('ORN- imzali PSW.pdf')).toBeVisible();
+  await cek('karar-penceresi');
+  await pencere.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(pencere).toHaveCount(0);
+  await expect(ozet.getByText('Şartlı onay', { exact: true })).toBeVisible();
+  await expect(gonderim.getByText('Müşteri notu: ORN- 3 numaralı ölçüde müşteri sapma onayı verdi; seri üretimde düzeltilecek')).toBeVisible();
+  await expect(ozet.getByRole('button', { name: 'Yeniden sunum' })).toBeVisible();
+  await cek('sartli');
+  return yazma;
+}
+
+test('PPAP gönderim ve müşteri kararı: gönder onayı, gönderim satırı, şartlı karar notla ve imzalı PSW ile; imzalı PSW iner; taşma yok', async ({ page, ag, ac }, bilgi) => {
+  const cek = async (ad: string) => {
+    expect((await tasmaOlc(page)).belge, `yatay taşma (${ad})`).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath(`d5-${ad}.png`) });
+  };
+  const yazma = await gonderimAkisi(page, ac, cek);
+  expect(yazma.gonder).toEqual([{ surum: 4 }]);
+  const imzaliOzet = createHash('sha256').update(Buffer.from('%PDF-1.4\n% ORN- müşteri imzalı PSW\n%%EOF\n')).digest('hex');
+  expect(yazma.yuklenen).toEqual([imzaliOzet]);
+  expect(yazma.karar).toEqual([{ karar: 'sartli', not: 'ORN- 3 numaralı ölçüde müşteri sapma onayı verdi; seri üretimde düzeltilecek', ek: { ozet: imzaliOzet, ad: 'ORN- imzali PSW.pdf' }, surum: 5 }]);
+  const gonderim = page.getByRole('region', { name: 'Gönderim paketleri' }).getByRole('group', { name: 'Gönderim' });
+  const [indirme] = await Promise.all([page.waitForEvent('download'), gonderim.getByRole('button', { name: 'İmzalı PSW' }).click()]);
+  expect(indirme.suggestedFilename()).toMatch(/^(PPAP-7 P2 imzalı PSW\.pdf|download)$/);
+  const yol = await indirme.path();
+  expect(yol && readFileSync(yol).subarray(0, 5).toString(), 'imzalı PSW içeriği').toBe('%PDF-');
+  expect(ag.hatalar).toEqual([]);
+});
+
+test.describe('PPAP gönderim dar ekran büyük yazı', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+  test('gönder sorusu, gönderim satırı ve karar penceresi 360 genişlikte %130 yazıda taşmaz', async ({ page, ac }) => {
+    await yazi130(page);
+    await gonderimAkisi(page, ac, async (ad) => { expect((await tasmaOlc(page)).belge, `yatay taşma (${ad})`).toBeLessThanOrEqual(0); });
+  });
+});

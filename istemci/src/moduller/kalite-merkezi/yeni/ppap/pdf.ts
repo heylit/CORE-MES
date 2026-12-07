@@ -13,7 +13,7 @@ import {
   YETERLILIK_SUTUNLARI, baglamaMetni,
 } from './OgeIcerigi.tsx';
 import {
-  DURUM_ADI, GEREK_ADI, NEDEN_ADI, PSW_ADI, agirlikMetni, boyutMetni, kisiUnvanMetni, olcumSonucMetni, sinirMetni,
+  DURUM_ADI, GEREK_ADI, NEDEN_ADI, agirlikMetni, boyutMetni, kisiUnvanMetni, olcumSonucMetni, sinirMetni,
 } from './ppap-kurallari.ts';
 
 // 4206 D3c-2: PPAP paketinin PDF'i paketin donmuş içeriğinden istemcide üretilir (KURGU 2.3-2.5, 2.8, 21). Sıra: kapak, içindekiler,
@@ -214,7 +214,7 @@ export async function ppapPdfModeli(g: PpapPdfGirdisi, sayfalar: ReadonlyMap<str
       }),
     }] } },
     { tur: 'belge', yerImi: 'PSW', model: {
-      baslik: 'Parça sunum garantisi (PSW)', bilgiler: [...bilgiler, { etiket: 'PSW durumu', deger: PSW_ADI[d.pswDurumu]?.metin ?? metin(d.pswDurumu) }],
+      baslik: 'Parça sunum garantisi (PSW)', bilgiler,
       bolumler: [
         not('Firma beyanı: bu paketteki ölçüm ve test sonuçları müşteri çizimi ve şartnamesine göre üretilen numune parçalara aittir.'),
         { tur: 'baslik', metin: 'Onaylar' }, onaylar,
