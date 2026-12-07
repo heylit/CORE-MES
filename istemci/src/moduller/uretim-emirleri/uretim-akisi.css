@@ -1,6 +1,13 @@
 /* 4218 dilim 1: Üretim akışı süzgeçleri tek satır, dar ekranda alt alta; ayrıntı penceresi emir ayrıntısının listesini kullanır. */
 .tc-ua-suzgec { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2) var(--b-4); margin: 0 0 var(--b-3); }
 .tc-ua-suzgec > * { min-width: 0; }
+/* 4276: tarih hatası alanın altında yer tutmaz (komşu alanlar kaymaz); tarih alanları varken satır arası ve alt boşluk yazıya yer ayırır (hata çıkınca hiçbir şey kaymaz). */
+.tc-ua-yenile { display: contents; }
+/* Görünmez ama yer tutar: visibility çocuklara geçer, display: contents yerleşimi değiştirmez. */
+.tc-ua-yenile.tc-ua-gizli { visibility: hidden; }
+.tc-ua-suzgec .tc-alan { position: relative; }
+.tc-ua-suzgec .tc-alan-alt { position: absolute; inset-block-start: 100%; inset-inline-start: 0; white-space: nowrap; line-height: 1.4; }
+.tc-ua-suzgec:has(input[type="date"]) { row-gap: calc(var(--yazi-xs) * 1.4 + var(--b-2)); padding-block-end: calc(var(--yazi-xs) * 1.4); }
 .tc-ua-kaynak { display: inline-flex; align-items: center; gap: var(--b-1); white-space: nowrap; }
 .tc-ua-satir { display: contents; }
 .tc-ua-not { margin: 0 0 var(--b-2); color: var(--muted); font-size: var(--yazi-s); }

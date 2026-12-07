@@ -12,7 +12,7 @@ import { uretimAkisiCevabi, uretimAkisiSorgusu } from '#paylasilan/sozlesme/uret
 import type { UretimAkisiCevabi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz, uretimAkisiPaketYayinlari } from '../denetim/disari.ts';
-import { AKIS_OKUMA_AYARI, uretimAkisi, uretimAkisiYansimaOkuyucusuKaydet } from './uretim-akisi.ts';
+import { AKIS_OKUMA_AYARI, uretimAkisi, uretimAkisiCsv, uretimAkisiYansimaOkuyucusuKaydet } from './uretim-akisi.ts';
 import type { AkisOkumaAyari } from './uretim-akisi.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -1167,6 +1167,49 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       assert.deepEqual([a.sayfa, a.satirlar.length], [1, 7]);
       const b = await o().vt.tx((db) => uretimAkisi(db, q({ sayfaBoyu: '2', sayfa: '5' }), yon));
       assert.deepEqual([b.sayfa, b.satirlar.length], [4, 1]);
+    });
+
+    // 4276-3: sütun süzgeçleri gösterilen metinde (Türkçe harf ve büyük/küçük farkı gözetilmez); CSV bütün eşleşenleri verir, sınırda 413.
+    test('4276-3a: sütun süzgeci emir, sonuç ve kaynak metninde arar; sayfa ve toplam süzgeçten sonra', async () => {
+      const q = `aralik=ozel&bas=2001-01-01&bit=2001-01-01`;
+      const emir = await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(emirNo.toLocaleLowerCase('tr-TR'))}`);
+      assert.equal(emir.toplam, 7);
+      assert.equal((await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(`${emirNo}x`)}`)).toplam, 0);
+      assert.equal((await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(emirNo)}&s_durum=REDDED`)).toplam, 7, 'Reddedildi büyük harfle');
+      assert.equal((await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(emirNo)}&s_durum=yaz`)).toplam, 0);
+      assert.equal((await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(emirNo)}&s_kaynak=elle`)).toplam, 7);
+      assert.equal((await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(emirNo)}&s_kaynak=termin`)).toplam, 0);
+      assert.equal((await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(emirNo)}&s_asama=emi`)).toplam, 7, 'ret satırı Emir aşamasında');
+      assert.equal((await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(emirNo)}&s_asama=uret`)).toplam, 0);
+      const s2 = await akis('yonetici', `?${q}&s_emir=${encodeURIComponent(emirNo)}&sayfaBoyu=2&sayfa=2`);
+      assert.deepEqual([s2.toplam, s2.satirlar.length], [7, 2]);
+      assert.equal((await istek('yonetici', 'GET', `/akis/uretim-akisi?s_yok=1`)).durum, 200, 'bilinmeyen alan yok sayılır');
+    });
+
+    // Test 4276-3 madde 1: CSV satırları listeyle aynı kurulur (üretim adımının Giren/Nereden/Çıkan/Nereye alanları dahil).
+    test('4276-3c: CSV listenin ilk sayfasıyla aynı satırları aynı alanlarla verir (adım yerleri dolu)', async () => {
+      const l = await akis('yonetici', '?aralik=tumu&asama=uretim');
+      const c = await istek<{ satirlar: UretimAkisiCevabi['satirlar'] }>('yonetici', 'GET', '/akis/uretim-akisi/csv?aralik=tumu&asama=uretim');
+      assert.equal(c.durum, 200);
+      assert.ok(l.satirlar.some((x) => x.giren !== null || x.nereye !== null || x.cikan !== null), 'listede yeri dolu üretim satırı var (önceki testler yazar)');
+      assert.deepEqual(c.govde.satirlar.slice(0, l.satirlar.length), l.satirlar);
+    });
+
+    test('4276-3b: CSV ucu bütün eşleşen satırları sayfasız verir; sınırı aşan 413 COK_BUYUK; yetkisiz 403', async () => {
+      const c = await istek<{ satirlar: { id: string }[] }>('yonetici', 'GET', `/akis/uretim-akisi/csv?aralik=ozel&bas=2001-01-01&bit=2001-01-01&ara=${encodeURIComponent(emirNo)}&sayfaBoyu=2`);
+      assert.equal(c.durum, 200);
+      assert.equal(c.govde.satirlar.length, 7, 'sayfa boyu yok sayılır');
+      const csvSay = async (ek: string) => (await istek<{ satirlar: unknown[] }>('yonetici', 'GET', `/akis/uretim-akisi/csv?aralik=ozel&bas=2001-01-01&bit=2001-01-01&${ek}`)).govde.satirlar.length;
+      assert.equal(await csvSay(`ara=${encodeURIComponent(`${emirNo}x`)}`), 0, 'arama CSV\'ye de uygulanır');
+      assert.equal(await csvSay(`s_emir=${encodeURIComponent(emirNo)}&s_kaynak=termin`), 0, 'sütun süzgeci CSV\'ye de uygulanır');
+      assert.equal(await csvSay(`s_emir=${encodeURIComponent(emirNo)}&s_kaynak=elle`), 7);
+      assert.equal((await istek('operator', 'GET', '/akis/uretim-akisi/csv')).durum, 403);
+      const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
+      const q = uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-01', bit: '2001-01-01', ara: emirNo });
+      await assert.rejects(o().vt.tx((db) => uretimAkisiCsv(db, q, yon, AKIS_OKUMA_AYARI, 6)), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'COK_BUYUK');
+      assert.equal((await o().vt.tx((db) => uretimAkisiCsv(db, q, yon, AKIS_OKUMA_AYARI, 7))).satirlar.length, 7, 'tam sınırda verir');
+      await assert.rejects(o().vt.tx((db) => uretimAkisiCsv(db, q, yon, { ...AKIS_OKUMA_AYARI, parti: 2, kaynakButcesi: 2 })),
+        (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'COK_BUYUK', 'bütçe aşılınca yarım dosya yok');
     });
   });
 });
