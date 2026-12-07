@@ -296,6 +296,9 @@ export const logodanBelgeIcerigi = (vt: TxAcan, tur: LogoBelgeIcerikTuru, ref: n
 export const logodanAlmaOkuyucusu = (kopru: KopruIstemcisi | null = ortamKoprusu) => ({
   ara: (vt: TxAcan, q: string): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, kopru, 'satis-siparisi', q, true)),
   icerik: (vt: TxAcan, no: string) => sirali(() => satisSiparisiIcerigiOku(vt, kopru, no, true)),
+  // 4268: Satın alma > Talepler > Logo'dan al; talep fişi araması ve içeriği (tutarsız: talepte fiyat yok).
+  araTalep: (vt: TxAcan, q: string): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, kopru, 'talep', q, false)),
+  talepIcerigi: (vt: TxAcan, ref: number): Promise<LogoBelgeIcerigiCevabi> => sirali(() => belgeIcerigiOku(vt, kopru, 'talep', ref, false)),
   // Projeler > Logo'dan al: kişi verilirse arama hatırlanır (bağlama bu kişinin son aramasını ister).
   araProje: (vt: TxAcan, q: string, a: { kisiId?: number; belge?: number } = {}): Promise<LogoBelgeAramaCevabi> =>
     sirali(() => logoBelgeAra(vt, kopru, 'proje', q, false, a)),

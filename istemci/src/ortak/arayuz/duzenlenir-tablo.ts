@@ -15,6 +15,8 @@ export interface DuzenSutunu {
   secenekler?: readonly DuzenSecenegi[];
   // Kilitli sütun düzenlenmez ve klavyeyle gezerken atlanır.
   kilitli?: boolean;
+  // `secim` sütunu açılır liste olarak çizilir (hücrede ok simgesi) ve açılınca listenin tamamı gelir; yazarak süzülmez (4270).
+  acilir?: boolean;
 }
 
 export interface HucreKonumu { satir: number; sutun: number }

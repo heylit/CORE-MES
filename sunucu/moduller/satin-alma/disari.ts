@@ -116,6 +116,9 @@ export { belgeGenelGiderOranlari } from './servis.ts';
 // 2614 1/2 a: İdari İşler talebi satın alma talebine çevrilir (kalemsiz taslak; açan çeviren, talep eden idari talebi açan). Yetkiyi kendi
 // içinde denetler (satin-alma.talep-ac ya da yaz; 403); ikinci çevirme 409. Çağıranın işlemini kullanır. İdari ekran bağı ikinci işlevle okur.
 export { idariTalepSatinAlmalari, idariTaleptenTalepAc } from './servis.ts';
+// 4268: Logo'dan talep alma (logo modülü çağırır).
+export { LOGODAN_TALEP_ILETILERI, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from './servis.ts';
+export type { LogodanTalep } from './servis.ts';
 export type { IdaridenTalep } from './servis.ts';
 
 // Plan: fason süresi tahmini (sorgularla aynı sırada, takvim günü); veri yoksa null. Yetki denetlemez, yalnız okur.

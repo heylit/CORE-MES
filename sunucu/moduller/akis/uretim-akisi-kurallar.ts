@@ -381,7 +381,7 @@ export interface AdimYerGirdisi {
   nereden: StokAkisKonumGirdisi | null;
   neredenIstek: { id: number; durum: 'istendi' | 'alindi'; kaynakIstasyon: AdliKimlik | null } | null;
   nereye: StokAkisKonumGirdisi | null;
-  nereyeTeslim: { id: number; durum: 'yolda' | 'alindi' } | null;
+  nereyeTeslim: { id: number; durum: 'yolda' | 'alindi'; hareketId: number | null } | null;
   istasyonKonumId: number | null;
 }
 // Açık istek varsa Nereden isteğin kaynağıdır (seçilen yer ve hali); yoksa girdinin düşüldüğü ya da durduğu konum. Nereye teslim varsa
@@ -394,12 +394,12 @@ export function adimYerleri(
   const istek = o.neredenIstek;
   const durdugu = konumYeri(o.nereden);
   const nereden = istek !== null
-    ? { ...(istasyonYeri(istek.kaynakIstasyon) ?? DEPO_YERI), islem: { tur: 'istek' as const, id: istek.id, durum: istek.durum } }
+    ? { ...(istasyonYeri(istek.kaynakIstasyon) ?? DEPO_YERI), islem: { tur: 'istek' as const, id: istek.id, durum: istek.durum, hareketId: null } }
     : durdugu === null ? null : { ...durdugu, rota: rota.girisKonumId !== null && o.nereden?.id === rota.girisKonumId };
   const teslim = o.nereyeTeslim;
   const hedef = konumYeri(o.nereye);
   const nereye = hedef === null || teslim === null ? hedef : {
-    ...hedef, rota: rota.nereyeKonumId !== null && o.nereye?.id === rota.nereyeKonumId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum },
+    ...hedef, rota: rota.nereyeKonumId !== null && o.nereye?.id === rota.nereyeKonumId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum, hareketId: teslim.hareketId },
   };
   return { ...s, giren: o.giren, nereden, cikan, nereye };
 }
