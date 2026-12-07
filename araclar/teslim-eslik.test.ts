@@ -60,6 +60,26 @@ test('yetki matrisi eşliği: beklenti, alt klasördeki modül parçası, belge,
   assert.equal(ym([goc], icerik({ [goc]: 'CREATE TABLE rol_disi (id int); INSERT INTO roller_ornek VALUES (1);' })), false);
 });
 
+test('denetim kapsamı eşliği: uclar.ts ya da uç tanımı (uc({) taşıyan modül dosyası uygulama.test.ts koşar; test dosyası ve tanımsız dosya koşmaz', () => {
+  const dk = (dosyalar: string[], oku: (y: string) => string | null = () => null) =>
+    adlar(dosyalar, oku).some((a) => a.startsWith('eşlik denetim-kapsami: sunucu/cekirdek/uygulama.test.ts'));
+  assert.equal(dk(['sunucu/moduller/stok/uclar.ts']), true);
+  const ek = 'sunucu/moduller/logo/belge-icerigi-uclari.ts';
+  assert.equal(dk([ek], icerik({ [ek]: "export const B = [uc({ yol: '/a' })];" })), true);
+  assert.equal(dk([ek], icerik({ [ek]: 'export const B = 1;' })), false);
+  const t = 'sunucu/moduller/logo/logo.test.ts';
+  assert.equal(dk([t], icerik({ [t]: "uc({ yol: '/a' })" })), false);
+  assert.equal(dk(['sunucu/moduller/stok/servis.ts']), false);
+});
+
+test('yol sınırı: göç klasörü dışındaki .sql ve ".." içeren yol eşlik tetiklemez', () => {
+  const dis = 'araclar/vt/ornek.sql';
+  assert.equal(eslikleri(adlar([dis], icerik({ [dis]: RESTRICT }))).length, 0);
+  const kacan = 'sunucu/gocler/../gocler/20261207000000_x.sql';
+  assert.equal(eslikleri(adlar([kacan], icerik({ [kacan]: RESTRICT }))).some((a) => a.includes('kisit-restrict')), false);
+  assert.equal(eslikleri(adlar(['sunucu/moduller/../moduller/stok/uclar.ts'])).length, 0);
+});
+
 test('veritabanı isteyen eşlik satırı kısa yola (yalnız istemci) düşen yamada tetiklenmez: orada küme açılmaz', () => {
   for (const s of ESLIK_TABLOSU.filter((x) => x.vt)) {
     assert.equal(veritabanisizMi([s.ornek.yol]), false, `${s.kod}: örnek yol kısa yola düşüyor`);

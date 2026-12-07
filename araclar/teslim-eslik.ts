@@ -66,6 +66,16 @@ export const ESLIK_TABLOSU: readonly EslikSatiri[] = [
     ornek: { yol: 'sunucu/moduller/stok/uclar.ts' },
   },
   {
+    kod: 'denetim-kapsami',
+    neden: 'uç uclar.ts dışında da tanımlanır (ör. logo modülünün ek uç dosyaları); tanım içeren her modül dosyası aynı testi koşar',
+    yol: /^sunucu\/moduller\/[a-z][a-z0-9-]*\/(?:[^/]+\/)*[^/]+(?<!\.test)\.ts$/,
+    icerik: /\buc\(\{/,
+    hedef: 'sunucu/cekirdek/uygulama.test.ts',
+    argv: [...NODE_TEST, 'sunucu/cekirdek/uygulama.test.ts'],
+    vt: false,
+    ornek: { yol: 'sunucu/moduller/logo/ek-uclar.ts', icerik: "export const EK = [uc({ yol: '/ornek', islem: 'logo.oku' })];" },
+  },
+  {
     kod: 'plan-menusu',
     neden: 'Planlama menüsü değişince reçete-rota planlama-derle testi kırılıyordu, --vt plan komşusu saymıyordu (4246)',
     yol: /^paylasilan\/sayfalar\/plan\.ts$/,
