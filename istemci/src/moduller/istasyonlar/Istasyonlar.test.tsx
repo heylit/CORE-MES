@@ -676,9 +676,8 @@ describe('istasyonlar ekranı (#1109, IS25)', () => {
     expect(within(sorumlu).queryByRole('option', { name: /Deneme Ayrılan/ })).toBeNull();
     fireEvent.change(sorumlu, { target: { value: '5' } });
     fireEvent.click(within(pencere).getByRole('checkbox', { name: 'Üretim alanı' }));
-    // 3760: üretim kaynağı formda salt okunurdur (SmartES > Geçiş'ten değişir) ve gövdeye girmez.
-    const kaynak = within(pencere).getByLabelText(/Üretim kaynağı/) as HTMLInputElement;
-    expect([kaynak.readOnly, kaynak.value]).toEqual([true, 'Üretim Terminali']);
+    // 4248 K: üretim kaynağı formda kendi Değiştir penceresiyle yazılır (geçiş komutu); istasyon gövdesine girmez.
+    expect(within(pencere).getByText('Üretim kaynağı').closest('.tc-ist-kaynak')?.textContent).toMatch(/^Üretim kaynağıTerminal \+ Elle/);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
     expect(POSTLAR(cagrilar)[0]).toMatchObject({
