@@ -11,7 +11,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { uretimAkisiCevabi, uretimAkisiSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { UretimAkisiCevabi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { denetimYaz } from '../denetim/disari.ts';
+import { denetimYaz, uretimAkisiPaketYayinlari } from '../denetim/disari.ts';
 import { AKIS_OKUMA_AYARI, uretimAkisi, uretimAkisiYansimaOkuyucusuKaydet } from './uretim-akisi.ts';
 import type { AkisOkumaAyari } from './uretim-akisi.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -792,6 +792,128 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       throw new Error('geri al');
     }), /geri al/);
   });
+  // 4248 G4c: paket gerçek uçla yazılır (Hazırlık'ın yayını gibi); Gönderim satırı yalnız yayın durumu değişen yazımdan.
+  test('UA-G4f: paket yayını ve geri çekilmesi Gönderim satırıdır; yeniden kayıt, çakışma ve taslak kaydı satır olmaz; paketi okuyamayan görmez', async () => {
+    const { id, isEmriId } = await tekAdimliEmir();
+    const kimlik = `tmi-ie-${String(isEmriId)}`;
+    const paket = async () => {
+      const b = await istek<{ belgeler: { kimlik: string; surum: number; govde: Record<string, unknown> }[] }>('yonetici', 'GET', '/arkon/belgeler/pkgs');
+      const x = b.govde.belgeler.find((y) => y.kimlik === kimlik);
+      assert.ok(x, 'iş emrinin taslak paketi');
+      return x;
+    };
+    const yaz = async (taban: number | null, status: string) => {
+      const c = await istek<{ sonuc: string; surum?: number }>('yonetici', 'POST', `/arkon/belgeler/pkgs/${kimlik}/yaz`,
+        { taban, govde: { ...(await paket()).govde, status, steps: [{ id: 's1' }] }, kaynak: 'ug4f' });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde;
+    };
+    const ilk = await yaz(null, 'draft');
+    assert.equal(ilk.sonuc, 'yazildi');
+    const yayin = await yaz(ilk.surum!, 'published');
+    const yeniden = await yaz(yayin.surum!, 'published');
+    // Eski sürüme dayanan yazım çakışma döner, belge değişmez: durum farkı olsa da satır yok.
+    assert.equal((await yaz(ilk.surum!, 'draft')).sonuc, 'cakisma');
+    await yaz(yeniden.surum!, 'draft');
+    // İstek gövdesine konan sahte ek denetime girmez (gövde şeması bilinmeyen anahtarı atar): durumu değiştirmeyen yazım satır vermez.
+    const sahte = await istek<{ sonuc: string }>('yonetici', 'POST', `/arkon/belgeler/pkgs/${kimlik}/yaz`,
+      { taban: (await paket()).surum, govde: (await paket()).govde, kaynak: 'ug4f', _ek: [{ olay: 'paket-yayini', yayinda: true, isEmriId }] });
+    assert.deepEqual([sahte.durum, sahte.govde.sonuc], [200, 'yazildi'], JSON.stringify(sahte.govde));
+    // Okuma süzgeci: başka yol, GET, başka olay, metin isEmriId ve metin yayinda satırı satır vermez.
+    const ek = (x: Record<string, unknown>) => JSON.stringify({ _ek: [{ olay: 'paket-yayini', yayinda: true, isEmriId, ...x }] });
+    for (const [yol, yontem, govde] of [
+      ['/arkon/belgeler/:depo/:kimlik/sil', 'POST', ek({})], ['/arkon/belgeler/:depo/:kimlik/yaz', 'GET', ek({})],
+      ['/arkon/belgeler/:depo/:kimlik/yaz', 'POST', ek({ olay: 'orn-olay' })], ['/arkon/belgeler/:depo/:kimlik/yaz', 'POST', ek({ isEmriId: String(isEmriId) })],
+      ['/arkon/belgeler/:depo/:kimlik/yaz', 'POST', ek({ yayinda: 'true' })],
+    ] as const) {
+      await o().sahip.sorgu("INSERT INTO denetim_kaydi (zaman, kisi_id, yontem, yol, parametre, govde) VALUES (now() - interval '10 minutes', $1, $2, $3, '{}', $4::jsonb)",
+        [yoneticiId, yontem, yol, govde]);
+    }
+    // Pencereden (24 saat) eski yayın satır olmaz.
+    await o().sahip.sorgu(
+      `INSERT INTO denetim_kaydi (zaman, kisi_id, yontem, yol, parametre, govde) VALUES (now() - interval '26 hours', $1, 'POST', '/arkon/belgeler/:depo/:kimlik/yaz', '{}',
+         jsonb_build_object('_ek', jsonb_build_array(jsonb_build_object('olay', 'paket-yayini', 'yayinda', true, 'isEmriId', $2::int))))`, [yoneticiId, isEmriId]);
+    const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const gonderim = (c: UretimAkisiCevabi) => c.satirlar.filter((x) => x.asama === 'gonderim' && x.emir?.id === id);
+    const c = await akis('yonetici', `?ara=${encodeURIComponent(no)}`);
+    assert.deepEqual(gonderim(c).map((x) => [x.islem, x.sonuc, x.adim?.id, x.ureten?.id, x.saglam, x.kaynak]), [
+      ['Paket geri çekildi', 'yazildi', isEmriId, yoneticiId, null, null],
+      ['Terminale gönderildi', 'yazildi', isEmriId, yoneticiId, null, null],
+    ], JSON.stringify(gonderim(c)));
+    assert.ok(gonderim(c)[0]!.istasyon !== null, 'istasyon iş emrinden');
+    // Ek yalnız ilkel alanlar taşır; paket gövdesi akışa çıkmaz.
+    const ekler = await o().sahip.sorgu<{ ek: unknown }>(
+      "SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = '/arkon/belgeler/:depo/:kimlik/yaz' AND parametre->>'kimlik' = $1 AND zaman > now() - interval '1 hour' ORDER BY id", [kimlik]);
+    assert.deepEqual(ekler.map((e) => e.ek), [null, [{ olay: 'paket-yayini', yayinda: true, isEmriId }], null, null, [{ olay: 'paket-yayini', yayinda: false, isEmriId }], null]);
+    assert.ok(!JSON.stringify(gonderim(c)).includes('steps'), 'paket gövdesi cevapta');
+    // Paket belgesini okuyamayan (Arkon, terminal ve kuyruk sayfası yok) satırı da sayısını da görmez.
+    await islemliKisi('ug4fizle', ['sayfa.uretim-emirleri']);
+    const dar = await akis('ug4fizle', `?ara=${encodeURIComponent(no)}`);
+    assert.deepEqual([gonderim(dar).length, dar.asamalar.gonderim.toplam], [0, 0]);
+    assert.equal(gonderim(await akis('cam', `?ara=${encodeURIComponent(no)}`)).length, 2, 'terminal sayfasını gören cam görür');
+  });
+  test('UA-G4g: yalnız Gönderim kaynağı partiyi aşınca da akış kesilmez (küçük parti = büyük parti)', async () => {
+    const { isEmriId } = await tekAdimliEmir();
+    const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
+    await assert.rejects(o().vt.tx(async (db) => {
+      const cok = 1_000_000;
+      const yon = (await kullaniciYukle(db, yoneticiId))!;
+      const sinir = Math.max(
+        (await uretimAkisiKayitlari(db, pen(bas, cok))).length, (await stokAkisKayitlari(db, pen(bas, cok))).length,
+        (await uretimAkisiAsamaKayitlari(db, pen(bas, cok))).length, (await uretimAkisiKaliteKayitlari(db, pen(bas, cok))).length,
+        (await uretimAkisiYansimalari(db, yon, pen(bas, cok))).length, (await uretimAkisiHareketleri(db, pen(bas, cok))).length) + 1;
+      const yayin = (await uretimAkisiPaketYayinlari(db, pen(bas, cok))).length;
+      // İki ekli yazım da kurulur: imleç denetim satırı + ek sırasıyla tekildir.
+      await db.sorgu(
+        `INSERT INTO denetim_kaydi (kisi_id, yontem, yol, parametre, govde) SELECT $1, 'POST', '/arkon/belgeler/:depo/:kimlik/yaz', '{}',
+           jsonb_build_object('_ek', jsonb_build_array(jsonb_build_object('olay', 'paket-yayini', 'yayinda', true, 'isEmriId', $2::int),
+             jsonb_build_object('olay', 'paket-yayini', 'yayinda', false, 'isEmriId', $2::int))) FROM generate_series(1, $3)`,
+        [yoneticiId, isEmriId, Math.max(1, Math.ceil((sinir - yayin) / 2))]);
+      const k = (a?: AkisOkumaAyari) => uretimAkisi(db, uretimAkisiSorgusu.parse({}), yon, a);
+      const c = await k(parti(sinir - 1));
+      assert.deepEqual(ozet(c), ozet(await k()), 'öteki kaynaklar partinin altında; Gönderim kaynağı partiyi aşar');
+      assert.ok(c.asamalar.gonderim.toplam >= sinir, 'iki ekli yazımın iki satırı da sayılır');
+      assert.equal(c.toplamSinirli, undefined);
+      throw new Error('geri al');
+    }), /geri al/);
+  });
+  // Test G4c-4: aynı anda birden çok yazım (biri iki ekli): kol sırası kimlik metniyle, imleç zinciri tek okumayla aynı; satır kimlikleri tekil.
+  test('UA-G4h: Gönderim kolunda aynı andaki yazımlar parti sınırında ne tekrar eder ne atlanır; iki ekin satır kimliği ayrı', async () => {
+    const { id, isEmriId } = await tekAdimliEmir();
+    const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    await assert.rejects(o().vt.tx(async (db) => {
+      const ek = (yayinda: string) => `jsonb_build_object('olay', 'paket-yayini', 'yayinda', ${yayinda}, 'isEmriId', $2::int)`;
+      await db.sorgu(
+        `INSERT INTO denetim_kaydi (zaman, kisi_id, yontem, yol, parametre, govde)
+         SELECT '2001-01-07T10:00:00Z', $1, 'POST', '/arkon/belgeler/:depo/:kimlik/yaz', '{}',
+                CASE WHEN g = 3 THEN jsonb_build_object('_ek', jsonb_build_array(${ek('true')}, ${ek('false')}))
+                     ELSE jsonb_build_object('_ek', jsonb_build_array(${ek('g % 2 = 0')})) END
+           FROM generate_series(1, 5) g`,
+        [yoneticiId, isEmriId]);
+      const gun = (await db.tek<{ bas: string; bit: string }>(
+        "SELECT to_json('2001-01-07T00:00:00Z'::timestamptz) #>> '{}' AS bas, to_json('2001-01-08T00:00:00Z'::timestamptz) #>> '{}' AS bit"))!;
+      const zincir: string[] = [];
+      let imlec: { an: string; id: string } | null = null;
+      for (;;) {
+        const p = await uretimAkisiPaketYayinlari(db, { ...gun, imlec, sinir: 2 });
+        zincir.push(...p.map((x) => x.imlecId));
+        if (p.length < 2) break;
+        imlec = { an: p.at(-1)!.imlecAni, id: p.at(-1)!.imlecId };
+      }
+      const butun = (await uretimAkisiPaketYayinlari(db, { ...gun, imlec: null, sinir: 100 })).map((x) => x.imlecId);
+      assert.equal(butun.length, 6, 'beş yazım, biri iki ekli');
+      assert.deepEqual(butun, [...butun].sort((a, b) => (a < b ? 1 : a > b ? -1 : 0)), 'aynı anda kimlik metni bayt sırasıyla azalan');
+      assert.deepEqual(zincir, butun, 'ikişerli imleç zinciri tek okumayla aynı');
+      const yon = (await kullaniciYukle(db, yoneticiId))!;
+      const sorgu = (ek: Record<string, string>) => uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-07', bit: '2001-01-07', ara: no, asama: 'gonderim', ...ek });
+      const sayfalar = [];
+      for (const n of [1, 2, 3]) sayfalar.push(await uretimAkisi(db, sorgu({ sayfa: String(n), sayfaBoyu: '2' }), yon, parti(2)));
+      const idler = sayfalar.flatMap((c) => c.satirlar.map((x) => x.id));
+      assert.equal(new Set(idler).size, 6, `satır kimlikleri tekil: ${idler.join(',')}`);
+      assert.deepEqual(idler, (await uretimAkisi(db, sorgu({}), yon)).satirlar.map((x) => x.id), 'küçük parti ve sayfalar büyük partiyle aynı sırada');
+      throw new Error('geri al');
+    }), /geri al/);
+  });
   test('UA-G3b: yalnız Kalite Merkezi kaynağı partiyi aşınca da akış kesilmez (küçük parti = büyük parti)', async () => {
     const { id, isEmriId } = await tekAdimliEmir();
     const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
@@ -1004,6 +1126,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
           ['uretim', (p) => uretimAkisiKayitlari(db, p)], ['engel', (p) => uretimAkisiKuralGecisleri(db, p)], ['stok', (p) => stokAkisKayitlari(db, p)],
           ['asama', (p) => uretimAkisiAsamaKayitlari(db, p)],
           ['kalite', (p) => uretimAkisiKaliteKayitlari(db, p)], ['yansima', (p) => uretimAkisiYansimalari(db, yon, p)], ['smartes', (p) => uretimAkisiHareketleri(db, p)],
+          ['gonderim', (p) => uretimAkisiPaketYayinlari(db, p)],
         ];
         for (const [ad, oku] of kaynaklar) {
           const [son] = await oku(pen(null, 1));

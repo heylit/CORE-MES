@@ -3,12 +3,16 @@ import { bulunamadi } from '#cekirdek/hata.ts';
 import { uygulananSayfaBoyu } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
+// 4248 G4c: paket belgesini okuyabilen (Arkon belge uçlarıyla aynı liste) Gönderim satırlarını görür.
+import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import type {
   UretimAkisiCevabi, UretimAkisiImleci, UretimAkisiPenceresi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
   URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_KAYNAK_BUTCESI, URETIM_AKISI_PARTI, URETIM_AKISI_SAYFA_BOYU, URETIM_AKISI_SAYIM_SINIRI, URETIM_AKISI_SURE_BUTCESI_MS,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { uretimAkisiPaketYayinlari } from '../denetim/disari.ts';
+import type { PaketYayinSatiri } from '../denetim/disari.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonAdlari, makineler } from '../istasyonlar/disari.ts';
 import { uretimAkisiKaliteKayitlari } from '../kalite-merkezi/disari.ts';
@@ -27,7 +31,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri, AsamaKaynakSatiri, KuralGecisiAkisSatiri } from '../uretim-emirleri/disari.ts';
 import {
-  adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, konumYeri, kuralGecisiAkisSatiri, smartesAkisSatiri, stokAkisSatiri, yansimaAkisSatiri,
+  adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, gonderimAkisSatiri, konumYeri, kuralGecisiAkisSatiri, smartesAkisSatiri, stokAkisSatiri, yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -130,6 +134,8 @@ export async function uretimAkisi(
       ? [okuyucu(pencere, ayar.parti, (p) => yansimalariOku(db, kullanici, p), (x) => yansimaSatirlari(db, x, ad))] : []),
     ...(islemVarMi(kullanici, 'sayfa.smartes')
       ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiHareketleri(db, p), (x) => smartesSatirlari(db, x, ad))] : []),
+    ...(ARKON_SAYFA_ISLEMLERI.some((i) => islemVarMi(kullanici, i))
+      ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiPaketYayinlari(db, p), (x) => gonderimSatirlari(db, x))] : []),
   ];
   const sayfaBoyu = uygulananSayfaBoyu(sorgu.sayfaBoyu, { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU });
   const atla = (sorgu.sayfa - 1) * sayfaBoyu;
@@ -349,6 +355,26 @@ async function smartesSatirlari(db: Db, hareketler: readonly SmartesAkisSatiri[]
       adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },
       makine: m === undefined ? null : { id: m.id, ad: m.ad },
       istasyon: adli(istasyonlar, a?.istasyonId ?? m?.istasyonId ?? null, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
+    });
+  });
+}
+
+// 4248 G4c: paket yayınının adımı denetim ekindeki iş emridir (yazım anında paket kimliğinden çözülmüş); emir, parça, istasyon oradan.
+async function gonderimSatirlari(db: Db, yayinlar: readonly PaketYayinSatiri[]): Promise<UretimAkisiSatiri[]> {
+  if (yayinlar.length === 0) return [];
+  const kisiler = await kisiAdlari(db, tekil(yayinlar.map((k) => k.kisiId)));
+  const adimlar = await isEmriOzetleri(db, tekil(yayinlar.map((k) => k.isEmriId)));
+  const emirler = new Map((await uretimAkisiEmirleri(db, tekil([...adimlar.values()].map((a) => a.uretimEmriId)))).map((e) => [e.id, e]));
+  const istasyonlar = await istasyonAdlari(db, tekil([...adimlar.values()].map((a) => a.istasyonId)));
+  return yayinlar.map((k) => {
+    const a = adimlar.get(k.isEmriId);
+    const e = a === undefined ? undefined : emirler.get(a.uretimEmriId);
+    return gonderimAkisSatiri({
+      id: `py${String(k.id)}-${String(k.ekSira)}`, yayinda: k.yayinda, zaman: k.zaman,
+      emir: e === undefined ? null : { id: e.id, no: e.emirNo },
+      parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
+      adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },
+      istasyon: adli(istasyonlar, a?.istasyonId ?? null, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
     });
   });
 }
