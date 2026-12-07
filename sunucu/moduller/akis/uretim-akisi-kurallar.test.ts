@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { ALISMA_KURALLARI, KURAL_GECISI_KURALLARI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import {
   adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi, smartesAkisSatiri, stokAkisSatiri, sureDakika,
   yansimaAkisSatiri,
@@ -273,6 +274,16 @@ test('4248 G6: aşılan engel satırı: eylem İşlem, kural ve kip Neden\'de; t
   assert.equal(kuralGecisiAkisSatiri(k({ eylem: 'yeni' })).islem, 'Terminal komutu');
   for (const [eylem, ad] of [['devam', 'Devam'], ['devral', 'Devralma'], ['katil', 'Katılma'], ['sayim', 'Sayım'], ['bitir', 'Bitirme'], ['durus', 'Duruş'], ['hurda', 'Hurda']]) {
     assert.equal(kuralGecisiAkisSatiri(k({ eylem })).islem, ad);
+  }
+  // On kural kodunun tamamı: terminal gerekçe penceresi ve Terminal kuralları sayfasıyla aynı ad.
+  const KURAL_ADLARI: [string, string][] = [
+    ['makine-ayrimi', 'Makine başka işe ayrılmış'], ['atama-disi', 'İş başka yere atanmış'], ['cnc-kurulumu', 'CNC kurulumu eksik'],
+    ['kapsam-disi', 'Kapsam dışı istasyon'], ['yetkinlik-yok', 'İstasyon yetkinliği yok'], ['makine-yetkinligi-yok', 'Makine yetkinliği yok'],
+    ['makine-secilmeli', 'Makine seçilmedi'], ['durusta-sayim', 'Duruşta sayım'], ['muayene-belgesi', 'Muayene belgesi eksik'], ['kisi-karti', 'Kişi kartı okutulmadı'],
+  ];
+  assert.deepEqual([...new Set(KURAL_ADLARI.map(([kod]) => kod))].sort(), [...KURAL_GECISI_KURALLARI, ...ALISMA_KURALLARI].sort(), 'tablo bütün kodları kapsar');
+  for (const [kural, ad] of KURAL_ADLARI) {
+    assert.equal(kuralGecisiAkisSatiri(k({ kural, kip: 'gec', gerekce: null, ayrinti: '' })).neden, `${ad} · Direkt geçti`, kural);
   }
   assert.equal(akisiSuz([sor], { sorunlu: true }).satirlar.length, 0, 'aşılan engel sorunlu değil');
 });
