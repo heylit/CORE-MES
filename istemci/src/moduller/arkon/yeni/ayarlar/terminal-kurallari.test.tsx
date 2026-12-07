@@ -72,3 +72,53 @@ describe('4213 Üretim Terminali kuralları', () => {
     expect(yazilan).toEqual([]);
   }, 30000);
 });
+
+// 4271 madde 3: alışma kipinde geçilenler Ayarlar'da kişi, emir ve kuralla listelenir; liste açılınca okunur, sayfalanır.
+describe('4271 alışma kipinde geçilenler', () => {
+  it('açılınca okunur; kural adı, kişi ve emir görünür; "Daha eski" önceki sayfayı ister', async () => {
+    sahteSunucu(true);
+    const asil = globalThis.fetch;
+    const okunan: string[] = [];
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      const yol = String(adres);
+      if (yol.includes('/uretim-emirleri/alisma-gecisleri')) {
+        okunan.push(yol.slice(yol.indexOf('/uretim-emirleri')));
+        const satirlar = yol.includes('onceki=') ? [] : [{
+          id: 7, uretimEmriId: 3, emirNo: 'UE-ORN-3', isEmriId: null, opNo: 10, kisi: 'ORN Operatör', kural: 'kapsam-disi', eylem: 'baslat', ayrinti: 'ORN ayrıntı', zaman: '2026-01-02T08:00:00.000Z',
+        }];
+        return new Response(JSON.stringify({ satirlar, onceki: yol.includes('onceki=') ? null : 7 }), { status: 200 });
+      }
+      return asil(adres, istek);
+    });
+    const k = await kart();
+    // Kart kurallar okunduktan sonra dolar; rastgele sırada önbellek soğuk olabilir (CI sıra tohumu 296324607).
+    const d = (await within(k).findByText('Alışma kipinde geçilenler', undefined, { timeout: 10000 })).closest('details') as HTMLDetailsElement;
+    expect(okunan).toEqual([]);
+    d.open = true;
+    fireEvent(d, new Event('toggle'));
+    expect(await within(d).findByText('Kapsam dışı istasyon', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(within(d).getByText(/ORN Operatör · UE-ORN-3 · Op 10/)).toBeTruthy();
+    fireEvent.click(within(d).getByRole('button', { name: 'Daha eski' }));
+    expect(await within(d).findByText('Alışma kipinde geçilen engel yok.', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(okunan).toEqual(['/uretim-emirleri/alisma-gecisleri', '/uretim-emirleri/alisma-gecisleri?onceki=7']);
+  }, 40000);
+});
+
+describe('4271 değişmeyen engellerde alışma notu', () => {
+  for (const acik of [true, false]) {
+    it(`alışma kipi ${acik ? 'açıkken geçen altı engelde not var' : 'kapalıyken not yok'}`, async () => {
+      sunucuKur(YONETICI);
+      const asil = globalThis.fetch;
+      vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+        if (String(adres).endsWith('/uretim-emirleri/terminal-kurallari')) {
+          return new Response(JSON.stringify({ ayarlar: [satir(OTOMATIK, 'boolean', true), { ...satir('uretim-emirleri.terminal-alisma-kipi', 'boolean', acik) }], yazabilir: true }), { status: 200 });
+        }
+        return asil(adres, istek);
+      });
+      const k = await kart();
+      await within(k).findByText(/Değişmeyen engeller/, undefined, { timeout: 10000 });
+      const notlar = within(k).queryAllByText(/^Alışma kipinde/);
+      expect(notlar.filter((n) => n.closest('.tc-tk-kilitli li') !== null)).toHaveLength(acik ? 6 : 0);
+    }, 40000);
+  }
+});

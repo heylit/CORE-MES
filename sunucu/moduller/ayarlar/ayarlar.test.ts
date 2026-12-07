@@ -262,7 +262,7 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     const bayrakli = Object.entries(AYAR_TANIMLARI).flatMap(([a, t]) => ('degistirenEkran' in t ? [a] : []));
     assert.deepEqual([...bayrakli].sort(), [
       'atolye.raf-kodlama', 'guvenlik.engel-mesai-disi', 'guvenlik.mesai-muaf-roller', 'guvenlik.mesai-penceresi', 'logo.satin-alma-irsaliyesi', 'logo.sevk-irsaliyesi',
-      'uretim-emirleri.terminal-atama-disi', 'uretim-emirleri.terminal-cnc-kurulumu', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-hedef-asimi',
+      'uretim-emirleri.terminal-alisma-kipi', 'uretim-emirleri.terminal-atama-disi', 'uretim-emirleri.terminal-cnc-kurulumu', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-hedef-asimi',
       'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
       'uretim-emirleri.terminal-talimat-eksigi',
     ]);

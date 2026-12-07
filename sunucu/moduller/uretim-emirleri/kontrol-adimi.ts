@@ -85,7 +85,7 @@ export async function kaynaktaMuayeneOnayla(
   const { durum } = await fasonBaglami(db, emirId, fason.id);
   const ihlal = muayeneOnayAdetIhlali(durum.gonderilen, g.saglam, g.red);
   if (ihlal !== null) throw ihlal === MUAYENE_ADET_YOK || ihlal === MUAYENE_GONDERILEN_ASIMI ? dogrulama(ihlal, 'saglam') : cakisma(ihlal);
-  await muayeneBelgeKapisi(db, adim);
+  await muayeneBelgeKapisi(db, adim, { kisiId: kullanici.id, eylem: 'onay' });
   const an = await s.anAl(db);
   if (adim.durum === 'bekliyor') await s.isEmriBaslat(db, adim.id, an);
   await kontrolAdiminiBitir(db, kullanici.id, emirId, adim, g.saglam, an, () => muayeneKarariniYaz(db, kullanici.id, emirId, adim, g.saglam, g.red));

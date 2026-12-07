@@ -31,6 +31,16 @@ export const URETIM_EMIRLERI_AYARLARI = {
   },
   // 4213 (karar 1, 3, 4, 6): Üretim Terminali başlatma ve bitirme engelleri. Varsayılan bugünkü davranıştır; hiçbir kural kendiliğinden
   // gevşemez. Arkon Ayarlar › Üretim'den yönetici ve üretim müdürü (`uretim-emirleri.terminal-kural`) değiştirir; Sistem Ayarları salt okunur.
+  // 4271 (karar 07.12 madde 1 ve 2): alışma kipi. Açıkken veri bozmayan engeller (kapsam dışı, yetkinlik, makine seçilmemiş, duruşta sayım,
+  // muayene belgesi, ortak cihazda kişi kartı) sorulmadan geçilir, her geçiş iz bırakır. Stok, lot ve kalite kaydını bozan engeller durur.
+  'uretim-emirleri.terminal-alisma-kipi': {
+    modul: 'uretim-emirleri',
+    tur: 'boolean',
+    varsayilan: true,
+    baslik: 'Üretim Terminali: alışma kipi',
+    aciklama: 'Alışma bitince kapatın. Açıkken şu engeller işi durdurmaz, her geçiş kişi ve anla "Alışma kipinde geçilenler" listesine yazılır: istasyon kapsamı dışı, yetkinlik yok, makine seçilmemiş (SmartES makinesi olan istasyonda değil), duruşta sayım, muayene belgesi eksik, ortak cihazda kişi kartı. Stok, lot ve kalite kaydını bozan engeller (ilk parça, önceki adım, fason, çizim eksik vb.) yine durdurur.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-kartsiz-baslatma': {
     modul: 'uretim-emirleri',
     tur: 'secim',
