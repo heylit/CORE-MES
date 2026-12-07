@@ -114,13 +114,13 @@ async function sahte(page: Page): Promise<void> {
 // 4206 D3a: paket şeridi. Hazırlama sürümle yazar; cevap güncel listedir (yeniden eskiye). Uzun hazırlayan adı dar ekranda taşma denetimi.
 async function paketSahte(page: Page, yazmalar: unknown[], bekle?: Promise<void>): Promise<void> {
   const paketler: Record<string, unknown>[] = [
-    { no: 1, hazirlayanAd: 'ORN- Deneme Mühendis', hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null },
+    { no: 1, hazirlayanAd: 'ORN- Deneme Mühendis', hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null, gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false },
   ];
   await page.route('**/api/kalite-merkezi/ppap/7/paketler', async (r) => {
     if (r.request().method() === 'POST') {
       if (bekle !== undefined) await bekle;
       yazmalar.push(r.request().postDataJSON());
-      paketler.unshift({ no: paketler.length + 1, hazirlayanAd: 'ORN- Uzun Adlı Kalite Planlama Mühendisi', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null });
+      paketler.unshift({ no: paketler.length + 1, hazirlayanAd: 'ORN- Uzun Adlı Kalite Planlama Mühendisi', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null, gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false });
     }
     return r.fulfill({ json: { paketler } });
   });
@@ -488,7 +488,7 @@ test('PPAP paket PDF: PDF üret yükler ve son pakete yazar, PDF indir gelir; i�
   await sahte(page);
   // 4206 D4: paket onaysız gelir; PDF üret onaydan sonra açılır (karar 11).
   const paketler: Record<string, unknown>[] = [
-    { no: 1, hazirlayanAd: 'ORN- Deneme Mühendis', hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: 'ORN- Kalite mühendisi', onaylayanAd: null, onaylayanUnvan: null, onaylandi: null },
+    { no: 1, hazirlayanAd: 'ORN- Deneme Mühendis', hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: 'ORN- Kalite mühendisi', onaylayanAd: null, onaylayanUnvan: null, onaylandi: null, gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false },
   ];
   const onayYazmalari: unknown[] = [];
   const pdfYazmalari: unknown[] = [];

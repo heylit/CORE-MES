@@ -101,7 +101,7 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
     if (yol === '/kalite-merkezi/ppap/7/paketler') {
       if (yontem === 'POST') {
         yazmalar.push({ yol, govde });
-        paketler.unshift({ no: (paketler[0]?.no ?? 0) + 1, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null });
+        paketler.unshift({ no: (paketler[0]?.no ?? 0) + 1, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null, gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false });
       }
       return json({ paketler });
     }
@@ -143,7 +143,7 @@ describe('PPAP dosyaları', () => {
     expect(await within(serit).findByText('P2')).toBeTruthy();
     expect(within(serit).getByText('2 paket')).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
-    const eski: PpapPaketOzeti[] = [{ no: 3, hazirlayanAd: null, hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null }];
+    const eski: PpapPaketOzeti[] = [{ no: 3, hazirlayanAd: null, hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null, gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false }];
     ac(MUHENDIS, { ...DOSYA, dosya: { ...DOSYA.dosya, pswDurumu: 'gonderildi' } }, 'ppap', eski);
     await klasoruAc();
     const s2 = screen.getByRole('region', { name: 'Gönderim paketleri' });

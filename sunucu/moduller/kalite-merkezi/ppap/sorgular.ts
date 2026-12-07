@@ -1,6 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { PpapElleDurumu, PpapMusteriGeregi, PpapNedeni, PpapPswDurumu } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { PpapElleDurumu, PpapMusteriGeregi, PpapMusteriKarari, PpapNedeni, PpapPswDurumu } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 
 export interface DosyaSatiri {
   id: number; resimId: number; malzemeNo: number; merkezBelgeId: number; ozet: string; seviye: number; neden: PpapNedeni; aciklama: string | null;
@@ -214,15 +214,20 @@ export function numuneOlcumleri(db: Db, resimId: number, numuneIdler: readonly n
 export interface PaketSatiri {
   no: number; hazirlayanId: number; hazirlama: string; pdfOzeti: string | null;
   hazirlayanUnvan: string | null; onaylayanId: number | null; onaylayanUnvan: string | null; onaylandi: string | null;
+  hazirlananSurum: number | null; gonderenId: number | null; gonderme: string | null;
+  musteriKarari: PpapMusteriKarari | null; musteriKararNotu: string | null; kararVerenId: number | null; kararZamani: string | null; musteriPswOzeti: string | null;
 }
 const PAKET = `paket_no AS no, hazirlayan_id AS "hazirlayanId", ${zamanMetni('hazirlama')} AS hazirlama, pdf_ozeti AS "pdfOzeti",
-  hazirlayan_unvan AS "hazirlayanUnvan", onaylayan_id AS "onaylayanId", onaylayan_unvan AS "onaylayanUnvan", ${zamanMetni('onaylandi')} AS onaylandi`;
-export async function paketEkle(db: Db, dosyaId: number, icerik: unknown, kisiId: number, unvan: string | null): Promise<number> {
+  hazirlayan_unvan AS "hazirlayanUnvan", onaylayan_id AS "onaylayanId", onaylayan_unvan AS "onaylayanUnvan", ${zamanMetni('onaylandi')} AS onaylandi,
+  hazirlanan_surum AS "hazirlananSurum", gonderen_id AS "gonderenId", ${zamanMetni('gonderme')} AS gonderme, musteri_karari AS "musteriKarari",
+  musteri_karar_notu AS "musteriKararNotu", karar_veren_id AS "kararVerenId", ${zamanMetni('karar_zamani')} AS "kararZamani", musteri_psw_ozeti AS "musteriPswOzeti"`;
+// 4206 D5: paket hazırlandığı andaki dosya sürümünü taşır (Risk 23.1 b); gönderim kapısı paketten sonra değişen dosyayı ayırır.
+export async function paketEkle(db: Db, dosyaId: number, icerik: unknown, kisiId: number, unvan: string | null, surum: number): Promise<number> {
   const r = await db.tek<{ no: number }>(
-    `INSERT INTO kalite_merkezi_ppap_paketi (dosya_id, paket_no, icerik, hazirlayan_id, hazirlayan_unvan)
-     SELECT $1, COALESCE(max(paket_no), 0) + 1, $2::jsonb, $3, $4 FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1
+    `INSERT INTO kalite_merkezi_ppap_paketi (dosya_id, paket_no, icerik, hazirlayan_id, hazirlayan_unvan, hazirlanan_surum)
+     SELECT $1, COALESCE(max(paket_no), 0) + 1, $2::jsonb, $3, $4, $5 FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1
      RETURNING paket_no AS no`,
-    [dosyaId, JSON.stringify(icerik), kisiId, unvan],
+    [dosyaId, JSON.stringify(icerik), kisiId, unvan, surum],
   );
   if (r === null) throw new Error(`PPAP paketi yazılamadı: ${String(dosyaId)}`);
   return r.no;
@@ -251,4 +256,27 @@ export async function paketOnayla(db: Db, dosyaId: number, no: number, kisiId: n
 export async function sonPaketNo(db: Db, dosyaId: number): Promise<number | null> {
   const r = await db.tek<{ no: number | null }>('SELECT max(paket_no) AS no FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1', [dosyaId]);
   return r?.no ?? null;
+}
+
+// 4206 D5: gönderim ve müşteri kararı bir kez (tetikleyici de aynısını ister); olmazsa satır dönmez, çağıran 409 verir.
+export async function paketGonder(db: Db, dosyaId: number, no: number, kisiId: number): Promise<boolean> {
+  const r = await db.tek(
+    `UPDATE kalite_merkezi_ppap_paketi SET gonderen_id = $3, gonderme = now()
+      WHERE dosya_id = $1 AND paket_no = $2 AND gonderen_id IS NULL AND onaylayan_id IS NOT NULL AND pdf_ozeti IS NOT NULL RETURNING paket_no`,
+    [dosyaId, no, kisiId]);
+  return r !== null;
+}
+export async function paketKarari(
+  db: Db, dosyaId: number, no: number, g: { karar: PpapMusteriKarari; not: string | null; pswOzeti: string | null }, kisiId: number,
+): Promise<boolean> {
+  const r = await db.tek(
+    `UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = $3, musteri_karar_notu = $4, musteri_psw_ozeti = $5, karar_veren_id = $6, karar_zamani = now()
+      WHERE dosya_id = $1 AND paket_no = $2 AND gonderen_id IS NOT NULL AND musteri_karari IS NULL RETURNING paket_no`,
+    [dosyaId, no, g.karar, g.not, g.pswOzeti, kisiId]);
+  return r !== null;
+}
+// Son gönderilen paket (karar ona yazılır); D5 öncesi gönderilmiş dosyada yoktur.
+export function sonGonderilenPaket(db: Db, dosyaId: number): Promise<PaketSatiri | null> {
+  return db.tek(
+    `SELECT ${PAKET} FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1 AND gonderen_id IS NOT NULL ORDER BY paket_no DESC LIMIT 1`, [dosyaId]);
 }

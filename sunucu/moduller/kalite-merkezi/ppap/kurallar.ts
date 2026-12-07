@@ -1,6 +1,6 @@
 import type { Durum as AletDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type {
-  PpapAletKalibrasyonu, PpapElleDurumu, PpapGeregi, PpapKaynagi, PpapMusteriGeregi, PpapOgeDurumu, PpapPswDurumu,
+  PpapAletKalibrasyonu, PpapElleDurumu, PpapMusteriKarari, PpapGeregi, PpapKaynagi, PpapMusteriGeregi, PpapOgeDurumu, PpapPswDurumu,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { PPAP_EK_OGELERI } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 
@@ -36,6 +36,19 @@ export const PPAP_ILETILER = {
   musteriYok: 'Müşteri bulunamadı.',
   musteriPasif: 'Pasif firma müşteri olarak seçilemez.',
   musteriDegil: 'Seçilen firma müşteri değil (yalnız tedarikçi).',
+  gonderHazirlaniyor: 'Yalnız hazırlanan dosya gönderilir; şartlı onaylı dosyayı önce "Hazırlanıyor"a alın.',
+  gonderPaketYok: 'Gönderilecek paket yok: önce paketi hazırlayın.',
+  gonderOnaysiz: 'Son paket onaylanmadı: önce paketi onaylayın.',
+  gonderPdfsiz: 'Son paketin PDF\'i yok: önce PDF\'i üretin.',
+  gonderEksik: 'Son pakette eksik öğe var (PDF\'te EKSİK sayfası): öğeyi tamamlayıp yeni paket hazırlayın.',
+  paketEski: 'Dosya son paketten sonra değişti: gönderilen paket güncel olsun diye yeni paket hazırlayın.',
+  paketGonderildi: 'Bu paket zaten gönderildi.',
+  kararGonderilmedi: 'Müşteri kararı yalnız gönderilmiş dosyaya yazılır.',
+  kararNotu: 'Şartlı onay ve retde müşterinin notu yazılır.',
+  kararPaketsizEk: 'Bu dosyanın gönderilmiş paketi yok (önceki sürümde gönderildi); imzalı PSW yalnız gönderilen pakete eklenir.',
+  kararVar: 'Bu paketin müşteri kararı zaten yazıldı.',
+  pswGecisi: 'PSW durumu yalnız geri alınır (Gönderildi ya da Şartlı onaydan Hazırlanıyor\'a); gönderim ve müşteri kararı kendi düğmeleriyle yazılır.',
+  musteriPswYok: 'Bu paketin müşteri imzalı PSW\'si yok.',
 } as const;
 
 // numeric(12,4) metni "1.2500" döner; ekrana ve pakete sondaki sıfırlar atılmış yazılır ("1.25"), tam sayıda nokta kalmaz.
@@ -201,3 +214,28 @@ export function sarfAyir<T extends { partiId: number | null }>(sarflar: readonly
   const partili = sarflar.filter((p): p is T & { partiId: number } => p.partiId !== null);
   return { partili, partisiz: sarflar.length - partili.length };
 }
+
+const PSW_OGESI = 18;
+// 4206 D5 (KURGU 23, Risk 23.1 a): gönderim kapısı paketin DONMUŞ içeriğinden sayar (PDF'in EKSİK sayfası çizdiği öğeler): müşteri
+// kopyasına giren (gerek "gonder") ve "gerekmez" olmayan öğe "tamam" değilse eksiktir; PSW (18) sayılmaz, gönderimle değişir. İçerik
+// okunamazsa (eski ya da bozuk biçim) null: gönderim reddedilir.
+export function paketEksikSayisi(icerik: unknown): number | null {
+  const dosya = (icerik as { dosya?: { ogeler?: unknown } } | null)?.dosya;
+  if (typeof dosya !== 'object' || dosya === null || !Array.isArray(dosya.ogeler)) return null;
+  let eksik = 0;
+  for (const o of dosya.ogeler as unknown[]) {
+    if (typeof o !== 'object' || o === null) return null;
+    const { oge, gerek, durum } = o as { oge?: unknown; gerek?: unknown; durum?: unknown };
+    if (typeof oge !== 'number') return null;
+    if (oge !== PSW_OGESI && gerek === 'gonder' && durum !== 'gerekmez' && durum !== 'tamam') eksik += 1;
+  }
+  return eksik;
+}
+
+// 4206 D5: PSW ucunda yalnız geri geçişler kalır (Risk 23.1 cevap 1); gönderim ve karar kendi komutlarıyla.
+export const pswGeriGecisiMi = (eski: PpapPswDurumu, yeni: PpapPswDurumu): boolean =>
+  yeni === 'hazirlaniyor' && (eski === 'gonderildi' || eski === 'sartli');
+// Şartlı onay ve ret müşterinin notunu ister (sonraki sunumun dayanağı).
+export const kararNotuGerekir = (karar: PpapMusteriKarari): boolean => karar !== 'onaylandi';
+// Müşteri imzalı PSW gönderilen paketin kendi kaydına bağlanır; '/' içerdiği için genel KM dosya uçları ulaşamaz.
+export const ppapMusteriPswKaydi = (dosyaId: number, paketNo: number): string => `ppap-musteri-psw/${String(dosyaId)}/${String(paketNo)}`;
