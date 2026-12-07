@@ -179,18 +179,23 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const adimSecenekleri = (emirId: string) => (emirBul(emirId)?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: adimBasligi(a) }));
   const adimBul = (emirId: string, adimId: string) => emirBul(emirId)?.adimlar.find((a) => String(a.id) === adimId);
   const makineSecenekleri = (emirId: string, adimId: string) => (adimBul(emirId, adimId)?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: m.ad }));
+  // 4270: Üreten adımın istasyonunda çalışabilen operatörlerdir (sunucu süzer); adım seçilmeden bütün operatörler.
+  const uretenSecenekleri = (emirId: string, adimId: string) => {
+    const izinli = adimBul(emirId, adimId)?.operatorIdleri;
+    return (sec?.operatorler ?? []).filter((k) => izinli === undefined || izinli.includes(k.id)).map((k) => ({ deger: String(k.id), baslik: k.ad }));
+  };
   const tumMakineler = [...new Map((sec?.emirler ?? []).flatMap((e) => e.adimlar.flatMap((a) => a.makineler)).map((m) => [m.id, { deger: String(m.id), baslik: m.ad }])).values()];
   const duzenSutunlari: readonly DuzenSutunu[] = [
-    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
+    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
     // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
-    { anahtar: 'adim', baslik: 'Adım', tur: 'secim', secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
-    { anahtar: 'makine', baslik: 'Makine', tur: 'secim', secenekler: tumMakineler },
-    { anahtar: 'ureten', baslik: 'Üreten', tur: 'secim', secenekler: (sec?.operatorler ?? []).map((k) => ({ deger: String(k.id), baslik: k.ad })) },
+    { anahtar: 'adim', baslik: 'Adım', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
+    { anahtar: 'makine', baslik: 'Makine', tur: 'secim', acilir: true, secenekler: tumMakineler },
+    { anahtar: 'ureten', baslik: 'Üreten', tur: 'secim', acilir: true, secenekler: (sec?.operatorler ?? []).map((k) => ({ deger: String(k.id), baslik: k.ad })) },
     { anahtar: 'baslangic', baslik: 'Başlangıç' },
     { anahtar: 'bitis', baslik: 'Bitiş' },
     { anahtar: 'saglam', baslik: 'Sağlam', tur: 'sayi' },
     { anahtar: 'hurda', baslik: 'Hurda', tur: 'sayi' },
-    { anahtar: 'neden', baslik: 'Hurda nedeni', tur: 'secim', secenekler: (sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad })) },
+    { anahtar: 'neden', baslik: 'Hurda nedeni', tur: 'secim', acilir: true, secenekler: (sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad })) },
     // Yalnız düzeltme taslağında, Neden sütununda yazılır.
     { anahtar: 'aciklama', baslik: 'Düzeltme nedeni' },
   ];
@@ -238,8 +243,16 @@ export function UretimAkisi({ ara }: { ara: string }) {
           const baslik = duzenSutunlari[1]?.secenekler?.find((x) => x.deger === v)?.baslik ?? v;
           d.adim = adimSecenekleri(d.emir).find((x) => x.baslik === baslik)?.deger ?? '';
         }
+        // Tek adımlı emirde adım kendiliğinden seçilir (4270).
+        if (a === 'emir' && v !== '' && adimSecenekleri(v).length === 1) d.adim = adimSecenekleri(v)[0]!.deger;
         // Adım değişince elle seçilen makine bırakılır; boş makine adımın atanmış makinesidir (sunucu da öyle seçer).
-        if (a === 'adim') d.makine = '';
+        if (a === 'adim' || a === 'emir') d.makine = '';
+        // Üreten adımın listesinde değilse bırakılır; listede tek kişi varsa o seçilir (4270).
+        if (a === 'adim' || a === 'emir') {
+          const adaylar = uretenSecenekleri(d.emir, d.adim);
+          if (!adaylar.some((x) => x.deger === d.ureten)) d.ureten = '';
+          if (d.ureten === '' && d.adim !== '' && adaylar.length === 1) d.ureten = adaylar[0]!.deger;
+        }
         if (a === 'makine' && v !== '' && !makineSecenekleri(d.emir, d.adim).some((x) => x.deger === v)) {
           const baslik = tumMakineler.find((x) => x.deger === v)?.baslik ?? v;
           d.makine = makineSecenekleri(d.emir, d.adim).find((x) => x.baslik === baslik)?.deger ?? '';
@@ -457,7 +470,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
         );
       }
       const satirSutunu = d.anahtar === 'adim' ? { ...d, secenekler: adimSecenekleri(t.d.emir) }
-        : d.anahtar === 'makine' ? { ...d, secenekler: makineSecenekleri(t.d.emir, t.d.adim) } : d;
+        : d.anahtar === 'makine' ? { ...d, secenekler: makineSecenekleri(t.d.emir, t.d.adim) }
+          : d.anahtar === 'ureten' ? { ...d, secenekler: uretenSecenekleri(t.d.emir, t.d.adim) } : d;
       return <span className="tc-ua-hucre" onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}</span>;
     } };
   });
