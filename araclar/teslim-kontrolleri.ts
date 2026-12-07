@@ -188,6 +188,33 @@ export function onizlemeFarkiOku(metin: string): OnizlemeFarki | null {
 // D3 yalnız görünür değişiklikte: istemci ekranı ya da stil dosyası (test dışı).
 export const arayuzDosyasiMi = (f: string): boolean => /^istemci\/src\/.*\.(tsx|css)$/.test(f) && !testDosyasiMi(f);
 
+// 4252: ekranı değişen dilimin ön izlemesi çalışan uygulamadan çekilir (ekran-testleri/gercek-onizleme.spec.ts);
+// DEVIR.md'de "Ön izleme kaynağı: gercek <main sha> ..." ya da ön izlemesi olmayan iş için "Ön izleme kaynağı: yok (<neden>)".
+export const ONIZLEME_KAYNAGI_ANI = Date.parse('2026-12-07T05:35:00Z');
+
+export type OnizlemeKaynagi = { tur: 'gercek'; main: string } | { tur: 'yok'; neden: string } | { tur: 'gecersiz'; metin: string };
+
+export function onizlemeKaynagiOku(metin: string): OnizlemeKaynagi | null {
+  const satir = metin.split('\n').find((s) => /^[#\s*-]*on ?izleme kayna[gk]i\s*:/.test(sade(s)));
+  if (satir === undefined) return null;
+  const deger = satir.slice(satir.indexOf(':') + 1).replace(/\*/g, '').trim();
+  const gercek = /^ger[cç]ek\s+([0-9a-f]{7,40})\b/i.exec(deger);
+  if (gercek?.[1] !== undefined) return { tur: 'gercek', main: gercek[1].toLowerCase() };
+  const yok = /^yok\s*\((.*\S.*)\)\s*$/i.exec(deger);
+  if (yok?.[1] !== undefined) return { tur: 'yok', neden: yok[1].trim() };
+  return { tur: 'gecersiz', metin: deger };
+}
+
+// KURGU.md "Testler" bölümündeki test dosyaları (Test'in plan bakışı listesi, 4252); yalnız depo yoluyla yazılanlar (klasörsüz ad aranamaz).
+export function planTestleriOku(kurgu: string): string[] {
+  const satirlar = kurgu.split('\n');
+  const i = satirlar.findIndex((s) => /^#+\s*testler\b/i.test(sade(s)));
+  if (i < 0) return [];
+  const bolum: string[] = [];
+  for (const s of satirlar.slice(i + 1)) { if (/^#/.test(s)) break; bolum.push(s); }
+  return [...new Set(bolum.join('\n').match(/[\w.-]+(?:\/[\w.-]+)+\.(?:test|spec)\.tsx?\b/g) ?? [])];
+}
+
 export interface KontrolGirdisi {
   dosyalar: string[];
   yamaTarihi: number | null;
@@ -199,6 +226,10 @@ export interface KontrolGirdisi {
   yetkisizTestler: string[];
   yetkiMuaf: boolean;
   onizlemeFarki: OnizlemeFarki | null;
+  // Verilmezse koşmaz (eski birim testleri); null: DEVIR.md'de satır yok.
+  onizlemeKaynagi?: OnizlemeKaynagi | null;
+  // KURGU "Testler"de olup ne yamada ne ana dalda bulunan test dosyaları; verilmezse koşmaz.
+  planTestiEksik?: string[];
 }
 
 export interface KontrolBulgusu { duzey: 'kirmizi' | 'uyari'; etiket: string; mesaj: string }
@@ -233,6 +264,17 @@ export function kontrolEt(g: KontrolGirdisi): KontrolBulgusu[] {
       const kartIster = f.maddeler.filter((m) => m.sinif === 'kart-ister');
       if (kartIster.length) kirmizi('onizleme-farki', `yeni kart gelmeden birleşmez: ${kartIster.map((m) => m.metin).join(' | ')}`);
     }
+    if (g.onizlemeKaynagi !== undefined) {
+      const once = g.yamaTarihi !== null && g.yamaTarihi < ONIZLEME_KAYNAGI_ANI;
+      const kaynakBulgusu = (mesaj: string) => b.push(once
+        ? { duzey: 'uyari', etiket: 'onizleme-kaynagi', mesaj: `${mesaj} (geçiş: yama 4252 a'dan önce yazılmış, uyarı)` }
+        : { duzey: 'kirmizi', etiket: 'onizleme-kaynagi', mesaj });
+      const s = g.onizlemeKaynagi;
+      if (s === null) kaynakBulgusu('ekran değişiyor ama DEVIR.md\'de "Ön izleme kaynağı: gercek <main sha> prototip.diff <sha256>" satırı yok (ön izlemesi olmayan işte "Ön izleme kaynağı: yok (<neden>)")');
+      else if (s.tur === 'gecersiz') kaynakBulgusu(`"Ön izleme kaynağı:" "gercek <main sha>" ya da "yok (<neden>)" olmalı: ${s.metin}`);
+    }
   }
+  // Test'in planda beklediği test henüz yoksa bakışa bilgi: dilim dağılımı bilinmediği için kırmızı değil (4252).
+  if (g.planTestiEksik?.length) b.push({ duzey: 'uyari', etiket: 'plan-testi', mesaj: `KURGU "Testler"deki test ne bu yamada ne ana dalda: ${g.planTestiEksik.join(', ')}` });
   return b;
 }
