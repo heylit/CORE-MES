@@ -38,7 +38,7 @@ export const URETIM_EMIRLERI_AYARLARI = {
     tur: 'boolean',
     varsayilan: true,
     baslik: 'Üretim Terminali: alışma kipi',
-    aciklama: 'Açıkken şu engeller işi durdurmaz, her geçiş kişi ve anla "Alışma kipinde geçilenler" listesine yazılır: istasyon kapsamı dışı, yetkinlik yok, makine seçilmemiş (SmartES makinesi olan istasyonda değil), duruşta sayım, muayene belgesi eksik, ortak cihazda kişi kartı. Stok, lot ve kalite kaydını bozan engeller (ilk parça, önceki adım, fason, çizim eksik vb.) yine durdurur. Alışma bitince kapatın.',
+    aciklama: 'Alışma bitince kapatın. Açıkken şu engeller işi durdurmaz, her geçiş kişi ve anla "Alışma kipinde geçilenler" listesine yazılır: istasyon kapsamı dışı, yetkinlik yok, makine seçilmemiş (SmartES makinesi olan istasyonda değil), duruşta sayım, muayene belgesi eksik, ortak cihazda kişi kartı. Stok, lot ve kalite kaydını bozan engeller (ilk parça, önceki adım, fason, çizim eksik vb.) yine durdurur.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
   'uretim-emirleri.terminal-kartsiz-baslatma': {

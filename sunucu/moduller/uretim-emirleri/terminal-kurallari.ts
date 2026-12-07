@@ -6,10 +6,10 @@ import {
   TERMINAL_KURALI_AYARLARI, type TerminalKuraliAyari, type TerminalKuraliSatiri, type TerminalKurallariCevabi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { alismaKipiAcik } from './kural-gecisi.ts';
-import { alismaGecisleriGetir, emirBul, kuralGecisiEkle } from './sorgular.ts';
+import { alismaGecisleriGetir, emirBul, isEmriBul, kuralGecisiEkle } from './sorgular.ts';
 import { ayarSonlari, modulAyariDegistir, sistemAyariOku, type AyarSonu } from '../ayarlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { EMIR_YOK, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
+import { EMIR_YOK, IS_EMRI_YOK, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
 
 // 4213: Üretim Terminali başlatma ve bitirme kuralları. Değer ayarlar modülünün kaydıdır (sürüm koruması, değişiklik defteri orada);
 // kapı bu modülündür (karar 3: yönetici ve üretim müdürü). Sistem Ayarları bu ayarları salt okunur gösterir (degistirenEkran).
@@ -46,6 +46,8 @@ export async function alismaKisiKartiYaz(
 ): Promise<{ yazildi: true }> {
   if (!(await alismaKipiAcik(db))) throw cakisma(ALISMA_KAPALI);
   if ((await emirBul(db, emirId)) === null) throw bulunamadi(EMIR_YOK);
+  // İz başka emrin iş emrine düşmesin (Risk 3).
+  if (g.isEmriId !== null && (await isEmriBul(db, g.isEmriId))?.uretimEmriId !== emirId) throw bulunamadi(IS_EMRI_YOK);
   await kuralGecisiEkle(db, {
     uretimEmriId: emirId, isEmriId: g.isEmriId, kisiId, kural: 'kisi-karti', kip: 'alisma', eylem: g.eylem, gerekce: null,
     ayrinti: 'Ortak cihazda kişi kartı okutulmadan; kayıt oturumdaki kişiye yazıldı.', makineIdleri: [],

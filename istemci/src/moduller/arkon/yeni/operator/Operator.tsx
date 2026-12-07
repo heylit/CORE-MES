@@ -317,14 +317,27 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const hedefKipi = terminalKipi(terminalKurallari, HEDEF_ASIMI_AYARI, 'durdur');
   const eksikBitirmeKipi = terminalKipi(terminalKurallari, EKSIK_BITIRME_AYARI, 'sor');
   const talimatKipi = terminalKipi(terminalKurallari, TALIMAT_EKSIGI_AYARI, 'sor');
-  // 4271: alışma kipinde ortak cihazda kişi kartı istenmez; geçiş CORE'a iz olarak yazılır (kural 'kisi-karti').
+  // 4271: alışma kipinde ortak cihazda kişi kartı istenmez; iz CORE'a yazılınca işlem sürer (kural 'kisi-karti'). İz yazılamazsa ya da
+  // işin CORE emri yoksa kart bugünkü gibi istenir: kayıt izsiz olarak oturumdaki kişiye yazılmasın.
   const alismaAcik = !pv && alismaKipiAcik(terminalKurallari);
+  const alismaGecisi = useRef<GuvenceEylemi | null>(null);
+  const alismaYaziliyor = useRef(false);
   const kisiKartiGerekir = (e: GuvenceEylemi): boolean => {
-    if (!guvence.gerekir(e)) return false;
-    if (!alismaAcik) return true;
+    if (alismaGecisi.current === e) return false;
+    return guvence.gerekir(e);
+  };
+  const kisiKartiIste = (e: GuvenceEylemi, devam: () => void): void => {
+    const kartla = () => { kartIsteYaz({ eylem: e, devam }); ovYaz('kartiste'); };
     const emir = tmiEmirId(o.pkg);
-    if (emir !== null) alismaKisiKartiYaz(emir, tmiIsEmriId(o.pkg), ALISMA_GUVENCE_EYLEMI[e]).catch(() => say('Alışma izi CORE\'a yazılamadı', 'alert', 'hold'));
-    return false;
+    if (!alismaAcik || emir === null) { kartla(); return; }
+    // Basılı tutulan Bitir iki kez tetikleyebilir: iz yazılırken gelen ikinci dokunuş yok sayılır.
+    if (alismaYaziliyor.current) return;
+    alismaYaziliyor.current = true;
+    alismaKisiKartiYaz(emir, tmiIsEmriId(o.pkg), ALISMA_GUVENCE_EYLEMI[e]).then(() => {
+      alismaYaziliyor.current = false;
+      alismaGecisi.current = e;
+      try { devam(); } finally { alismaGecisi.current = null; }
+    }, () => { alismaYaziliyor.current = false; say('Alışma izi CORE\'a yazılamadı · kişi kartını okutun', 'alert', 'hold'); kartla(); });
   };
   // "Sorarak geç"te hedef aşımı iş başına bir kez sorulur.
   const hedefAsimiOnayi = useRef<string | null>(null);
@@ -1214,7 +1227,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (URETIM_EYLEMLERI.includes(a) && (o.empty || !ok('prod.run'))) return;
     if (URETIM_EYLEMLERI.includes(a) && smartesIs) { bip('nok'); say(SMARTES_URETIM_ILETISI, 'alert', 'hold'); return; }
     // 3392 a madde 7: ortak cihazda bitir her seferinde, başlat/sürdür/duruş 20 dk dokunulmadıysa kart ister.
-    if (GUVENCE_EYLEMLERI.has(a) && !(a === 'finish' && kabulBitirme.current) && kisiKartiGerekir(a as GuvenceEylemi)) { kartIsteYaz({ eylem: a as GuvenceEylemi, devam: () => actRef.current(a, t, warned, hazir, ekUyari) }); ovYaz('kartiste'); return; }
+    if (GUVENCE_EYLEMLERI.has(a) && !(a === 'finish' && kabulBitirme.current) && kisiKartiGerekir(a as GuvenceEylemi)) { kisiKartiIste(a as GuvenceEylemi, () => actRef.current(a, t, warned, hazir, ekUyari)); return; }
     if (bekletme && BEKLEMEDE_KAPALI.has(a)) { say(`Emir beklemede · ${bekletme}`, 'pause', 'hold'); return; }
     if (a === 'tool') { const tl = RL.prod.tools.find((x) => x.id === (t && t.toolId)); if (tl) changeTool(tl); return; }
     if (a === 'warns') { warnShowYaz({ list: RL.warns.filter((w) => w.t), title: 'Bu işin uyarıları' }); return; }
@@ -1356,7 +1369,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Hurda yalnız nedenle yazılır (116 a).
   const addScrap = () => {
     if (!sayimOk('prod.run')) return;
-    if (kisiKartiGerekir('scrap')) { kartIsteYaz({ eylem: 'scrap', devam: () => ovYaz('scrap') }); ovYaz('kartiste'); return; }
+    if (kisiKartiGerekir('scrap')) { kisiKartiIste('scrap', () => ovYaz('scrap')); return; }
     ovYaz('scrap');
   };
   // Hatalı kaydı tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, ikinci kol açılmaz. Ret metni TMI'nindir.
@@ -2039,8 +2052,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               : <span className="tc-ay1-istasyon" title={baslik}>{icerik}</span>;
           })()}
           <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
-          {/* Darda istasyon adı kısalmasın diye alışma kipi yalnız simgeyle görünür; adı ipucunda. */}
-          {alismaAcik ? <span className="tc-ay1-alisma" role="img" title="Alışma kipi açık · engeller durdurmaz" aria-label="Alışma kipi açık"><Simge ad="book" boyut="k" /></span> : null}
           {/* Darda saat yok; kopukluk ve kayıt riski operatörden saklanmasın diye durum üst çubukta kalır. */}
           {/* Bekleyen işlem varken çip bağlantı rozetinin yerini alır; rozet kabuğa kuyruğu bildirmek için takılı kalır. */}
           {cipGorunur(bkSayi)
@@ -2049,6 +2060,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           {!pv ? <button type="button" className="tc-ay1-simge-dugme" onClick={kartiKameraylaOkut} title={KART_OKUT_IPUCU} aria-label="İş kartı okut"><Simge ad="file" /></button> : null}
           {!call && !pv ? <button type="button" className="tc-ay1-simge-dugme" onClick={() => ovYaz('call')} aria-label="Çağrı"><Simge ad="bell" /></button> : null}
         </header>
+        {/* Darda üst çubukta yer yok (istasyon adı kısalır); alışma kipi çubuğun altında tam yazıyla durur. */}
+        {alismaAcik ? <p className="tc-ay1-alisma-serit" role="status"><Simge ad="alert" boyut="k" />{ALISMA_ISARETI}</p> : null}
         {depoSekmeleri}
         {depoIsi ?? <div className="tc-ay1-gorunum">
           {gor === 'ozet' ? <Ozetim /> : null}
@@ -2116,7 +2129,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         {makineKalemi}
         <DurumSuresi durum={o.state} since={since} />
         {pv ? <Rozet ton="uyari">Önizleme · kayıt yapılmaz</Rozet> : null}
-        {alismaAcik ? <span title="Engeller durdurmaz; geçişler kayda yazılır"><Rozet ton="bilgi">Alışma kipi açık</Rozet></span> : null}
+        {alismaAcik ? <span title={ALISMA_ISARETI}><Rozet ton="uyari">Alışma kipi açık</Rozet></span> : null}
         <span className="tc-ay1-bosluk" />
         <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
         {benimIslerim}
@@ -2174,6 +2187,7 @@ const IS_DURUM_RENGI = (s: string) => ({ queued: 'sirada', setup: 'ayar', runnin
 // 1979 (2003 c): planda bölünmüş adımın payları terminalde. Kişinin kendi payı önde, "Payın N, saydığın M" (aşan "+K fazla"); öteki
 // paylar adlarıyla. Makine payında sayılan bilinmiyorsa (sayım makine tutana dek) yalnız adet. Bölünmemiş adımda çip çıkmaz.
 // 3771 a: yetkili çağrısı işin CORE emri ve adımı içindir; CORE dışı işte çağrı yok.
+const ALISMA_ISARETI = 'Alışma kipi açık · engeller durdurmaz, geçişler kayda yazılır';
 const ALISMA_GUVENCE_EYLEMI: Record<GuvenceEylemi, 'baslat' | 'devam' | 'bitir' | 'durus' | 'hurda'> = {
   start: 'baslat', resume: 'devam', restart: 'devam', stop: 'durus', finish: 'bitir', scrap: 'hurda',
 };
