@@ -627,11 +627,8 @@ test('Üretim akışı: fason yetkisizde fason öğesi pasif, girdisi olmayan sa
   await page.keyboard.press('Escape');
 
   await page.getByRole('button', { name: 'Üretim ekle' }).click();
-  await expect(page.locator('.tc-tablo input:focus')).toHaveCount(1);
-  for (const deger of ['ORN-UE-7 ORN Flanş', 'OP 30 ORN Taşlama']) {
-    await page.keyboard.type(deger);
-    await page.keyboard.press('Tab');
-  }
+  await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
+  for (const deger of ['ORN-UE-7 ORN Flanş', 'OP 30 ORN Taşlama']) await hucreYaz(page, deger, 'Tab');
   await expect(tablo.getByRole('button', { name: 'Yeni üretim Adım: OP 30 ORN Taşlama' }), 'taslağın adımı seçili').toBeVisible();
   await expect(tablo.getByRole('button', { name: 'Nereye seç: OP 30' })).toHaveCount(0);
   await expect(tablo.getByRole('button', { name: 'Nereden seç: OP 30' })).toHaveCount(0);
