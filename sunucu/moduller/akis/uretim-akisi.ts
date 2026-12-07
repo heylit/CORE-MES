@@ -11,12 +11,13 @@ import { uretimAkisiKaliteKayitlari } from '../kalite-merkezi/disari.ts';
 import type { KaliteAkisSatiri } from '../kalite-merkezi/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
+import { KAYNAK_DEGISTI_ILETISI, uretimAkisiHareketleri } from '../smartes/disari.ts';
+import type { SmartesAkisSatiri } from '../smartes/disari.ts';
 import { adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari } from '../stok/disari.ts';
 import type { StokAkisSatiri } from '../stok/disari.ts';
 import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri, AsamaKaynakSatiri } from '../uretim-emirleri/disari.ts';
-import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, konumYeri, stokAkisSatiri } from './uretim-akisi-kurallar.ts';
+import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, konumYeri, smartesAkisSatiri, stokAkisSatiri, yansimaAkisSatiri } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -26,11 +27,29 @@ const tekil = (d: readonly (number | null)[]): number[] => [...new Set(d.filter(
 const adli = (adlar: ReadonlyMap<number, string>, id: number | null, yedek: string): AdliKimlik | null =>
   (id === null ? null : { id, ad: adlar.get(id) ?? `${yedek} ${String(id)}` });
 
+// 4248 G4: terminal yansımaları Arkon'dadır; Arkon akışla aynı kattadır (ADR 0006), okuyucuyu kablolama.ts kaydeder. Arkon'un kapsam
+// ve gizli tür süzgeci okuyucunun içindedir; yetkiyi (arkon.yansima-oku) akış denetler.
+export interface UretimAkisiYansimasi {
+  id: number; tur: string; sonuc: 'bekliyor' | 'reddedildi' | 'eslenemedi' | 'hatali'; neden: string | null;
+  emirId: number | null; emirNo: string | null; istasyonId: number | null; istasyonKodu: string | null; makineKodu: string | null;
+  kisiId: number; zaman: string;
+}
+export type UretimAkisiYansimaOkuyucusu = (db: Db, kullanici: Kullanici, bas: string, sinir: number) => Promise<UretimAkisiYansimasi[]>;
+let yansimaOkuyucusu: UretimAkisiYansimaOkuyucusu | null = null;
+export function uretimAkisiYansimaOkuyucusuKaydet(o: UretimAkisiYansimaOkuyucusu | null): void { yansimaOkuyucusu = o; }
+function yansimalariOku(db: Db, kullanici: Kullanici, bas: string, sinir: number): Promise<UretimAkisiYansimasi[]> {
+  // Bağsız süreçte satırları sessizce düşürmek yetkili kişiye eksik akış gösterirdi.
+  if (yansimaOkuyucusu === null) throw new Error('Üretim akışı: terminal yansıması okuyucusu kablolanmadı');
+  return yansimaOkuyucusu(db, kullanici, bas, sinir);
+}
+
 // 4218 dilim 1: pencere içindeki satırlar bir kez okunur, adlandırılır, süzülür ve sayfalanır (kaynak başına en çok
 // URETIM_AKISI_KAYNAK_SINIRI satır; aşan pencerede en yeniler, cevap `kesildi` der). Yetki uçtadır; veri kapsamı son olaylarla aynıdır.
 // 4248 G1: kapanış defteri (onay, ret, muafiyet gerekçesi) kapanışı okuyamayan kişiye gelmez; aşama sayısına da girmez.
 // 4248 G3: ilk parça ve numune satırları Kalite Merkezi'ni okuyamayan kişiye gelmez (numune ekranlarıyla aynı yetki); hatalı parça
 // satırları hatalı parça listesiyle aynı yetkidedir (akışı okuyan görür).
+// 4248 G4: CORE'a yazılamayan terminal kayıtları yalnız TMI yansımalarını okuyabilene (arkon.yansima-oku), o ekranın kapsamı ve gizli
+// türleriyle; yetkisizde kaynak okunmaz, sayılara girmez. SmartES hareketleri (kullanıcı adı taşır) yalnız SmartES sayfasını görene.
 export async function uretimAkisi(
   db: Db, sorgu: UretimAkisiSorgusu, kullanici: Kullanici, sinir = URETIM_AKISI_KAYNAK_SINIRI,
 ): Promise<UretimAkisiCevabi> {
@@ -42,15 +61,19 @@ export async function uretimAkisi(
   const asamaKayitlari = await uretimAkisiAsamaKayitlari(db, bas, sinir);
   const asamalar = kapanisOkur ? asamaKayitlari : asamaKayitlari.filter((k) => !k.tur.startsWith('kapanis_'));
   const kaliteKayitlari = islemVarMi(kullanici, 'kalite-merkezi.oku') ? await uretimAkisiKaliteKayitlari(db, bas, sinir) : [];
+  const yansimalar = islemVarMi(kullanici, 'arkon.yansima-oku') ? await yansimalariOku(db, kullanici, bas, sinir) : [];
+  const hareketler = islemVarMi(kullanici, 'sayfa.smartes') ? await uretimAkisiHareketleri(db, bas, sinir) : [];
   const kisiler = await kisiAdlari(db, tekil([
     ...kaynaklar.map((k) => k.kisiId), ...stoklar.map((k) => k.kisiId), ...asamalar.map((k) => k.kisiId), ...kaliteKayitlari.map((k) => k.kisiId),
+    ...yansimalar.map((k) => k.kisiId), ...hareketler.map((k) => k.kisiId),
   ]));
   const istasyonlar = await istasyonAdlari(db, tekil([
     ...kaynaklar.map((k) => k.istasyonId), ...stoklar.flatMap((k) => [k.istasyonId, k.kaynakIstasyonId]), ...asamalar.map((k) => k.istasyonId),
   ]));
-  const makineAdlari = kaynaklar.some((k) => k.makineId !== null)
-    ? new Map((await makineler(db, { pasiflerDahil: true })).map((m) => [m.id, m.ad]))
-    : new Map<number, string>();
+  const tumMakineler = kaynaklar.some((k) => k.makineId !== null) || yansimalar.some((k) => k.makineKodu !== null)
+    || hareketler.some((k) => k.makineKodu !== null)
+    ? await makineler(db, { pasiflerDahil: true }) : [];
+  const makineAdlari = new Map(tumMakineler.map((m) => [m.id, m.ad]));
   const durusNedenleri = kaynaklar.some((k) => k.durusNedeniId !== null)
     ? new Map((await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.ad]))
     : new Map<number, string>();
@@ -74,6 +97,8 @@ export async function uretimAkisi(
   satirlar.push(...await stokSatirlari(db, stoklar, kisiler, istasyonlar));
   satirlar.push(...await asamaSatirlari(db, asamalar, kisiler, istasyonlar, hurdaNedenleri));
   satirlar.push(...await kaliteSatirlari(db, kaliteKayitlari, kisiler));
+  satirlar.push(...await yansimaSatirlari(db, yansimalar, kisiler, tumMakineler));
+  satirlar.push(...await smartesSatirlari(db, hareketler, kisiler, tumMakineler));
   // Kaynakların birleşimi de en yeni önce; sıralama kararlıdır: eşit anda her kaynağın kendi sırası korunur, üretim önce.
   satirlar.sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman));
   const suzulen = akisiSuz(satirlar, sorgu);
@@ -82,7 +107,8 @@ export async function uretimAkisi(
     satirlar: (d) => Promise.resolve(suzulen.satirlar.slice(d.atla, d.atla + d.sinir)),
     sayfaBoyu: { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU },
   });
-  return { ...liste, satirlar: await adimYerleriniDoldur(db, liste.satirlar), asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir || stoklar.length >= sinir || asamaKayitlari.length >= sinir || kaliteKayitlari.length >= sinir,
+  return { ...liste, satirlar: await adimYerleriniDoldur(db, liste.satirlar), asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir || stoklar.length >= sinir || asamaKayitlari.length >= sinir || kaliteKayitlari.length >= sinir
+      || yansimalar.length >= sinir || hareketler.length >= sinir,
   };
 }
 
@@ -151,6 +177,67 @@ async function kaliteSatirlari(db: Db, kayitlar: readonly KaliteAkisSatiri[], ki
       istasyon: adli(istasyonlar, a?.istasyonId ?? null, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
       adet: k.adet, hurda: null, madde: null, gerekce: k.gerekce, firma: null, balon: k.balon, kritik: k.kritik,
     })];
+  });
+}
+
+// 4248 G4: terminal kaydının makinesi Arkon kodudur (CORE makine koduyla aynı); emir kimlikle adlandırılır. Emri ya da makinesi
+// bulunamayan kaydın Arkon'daki emir numarası ve makine kodu nedenin başına yazılır (eşlenemeyen kaydın en önemli bilgisi).
+async function yansimaSatirlari(
+  db: Db, yansimalar: readonly UretimAkisiYansimasi[], kisiler: ReadonlyMap<number, string>,
+  tumMakineler: readonly { id: number; kod: string; ad: string; istasyonId: number | null }[],
+): Promise<UretimAkisiSatiri[]> {
+  if (yansimalar.length === 0) return [];
+  const emirler = new Map((await uretimAkisiEmirleri(db, tekil(yansimalar.map((k) => k.emirId)))).map((e) => [e.id, e]));
+  const kodla = new Map(tumMakineler.map((m) => [m.kod, m]));
+  const istasyonIdsi = (k: UretimAkisiYansimasi): number | null =>
+    k.istasyonId ?? (k.makineKodu === null ? null : kodla.get(k.makineKodu)?.istasyonId ?? null);
+  const istasyonlar = await istasyonAdlari(db, tekil(yansimalar.map(istasyonIdsi)));
+  return yansimalar.map((k) => {
+    const e = k.emirId === null ? undefined : emirler.get(k.emirId);
+    const m = k.makineKodu === null ? undefined : kodla.get(k.makineKodu);
+    // CORE'da karşılığı bulunamayan kod uydurma kimlikle değil, metniyle Neden'de söylenir.
+    const bulunamayan = [
+      e === undefined && k.emirNo !== null ? `Emir ${k.emirNo}` : null,
+      k.istasyonId === null && k.istasyonKodu !== null ? `İstasyon ${k.istasyonKodu}` : null,
+      m === undefined && k.makineKodu !== null ? `Makine ${k.makineKodu}` : null,
+    ];
+    return yansimaAkisSatiri({
+      id: `ty${String(k.id)}`, tur: k.tur, sonuc: k.sonuc, zaman: k.zaman,
+      neden: [...bulunamayan, k.neden].filter((x): x is string => x !== null && x !== '').join(' · ') || null,
+      emir: e === undefined ? null : { id: e.id, no: e.emirNo },
+      parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
+      makine: m === undefined ? null : { id: m.id, ad: m.ad },
+      istasyon: adli(istasyonlar, istasyonIdsi(k), 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
+    });
+  });
+}
+
+// 4248 G4: SmartES hareketinin adımı giden kutusundaki iş emridir (emir, parça, istasyon oradan); makine SmartES kodundan.
+async function smartesSatirlari(
+  db: Db, hareketler: readonly SmartesAkisSatiri[], kisiler: ReadonlyMap<number, string>,
+  tumMakineler: readonly { id: number; kod: string; ad: string; istasyonId: number | null }[],
+): Promise<UretimAkisiSatiri[]> {
+  if (hareketler.length === 0) return [];
+  const adimlar = await isEmriOzetleri(db, tekil(hareketler.map((k) => k.isEmriId)));
+  const emirler = new Map((await uretimAkisiEmirleri(db, tekil([...adimlar.values()].map((a) => a.uretimEmriId)))).map((e) => [e.id, e]));
+  const kodla = new Map(tumMakineler.map((m) => [m.kod, m]));
+  const istasyonlar = await istasyonAdlari(db, tekil(hareketler.map((k) => {
+    const a = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
+    return a?.istasyonId ?? (k.makineKodu === null ? null : kodla.get(k.makineKodu)?.istasyonId ?? null);
+  })));
+  return hareketler.map((k) => {
+    const a = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
+    const e = a === undefined ? undefined : emirler.get(a.uretimEmriId);
+    const m = k.makineKodu === null ? undefined : kodla.get(k.makineKodu);
+    return smartesAkisSatiri({
+      id: `sh${String(k.smartesId)}-${String(k.sira)}`, tur: k.tur, durum: k.durum, durusEslenmemis: k.durusEslenmemis,
+      aktiviteAdi: k.aktiviteAdi, smartesKullanici: k.smartesKullanici, zaman: k.zaman,
+      emir: e === undefined ? null : { id: e.id, no: e.emirNo },
+      parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
+      adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },
+      makine: m === undefined ? null : { id: m.id, ad: m.ad },
+      istasyon: adli(istasyonlar, a?.istasyonId ?? m?.istasyonId ?? null, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
+    });
   });
 }
 

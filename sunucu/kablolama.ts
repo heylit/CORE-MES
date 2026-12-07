@@ -29,6 +29,7 @@ import { smartesBaglari } from './kablolama/smartes.ts';
 import { cekirdekBaglari } from './kablolama/cekirdek.ts';
 import { saglikBaglari } from './kablolama/saglik.ts';
 import { tezgahBaglantisiBaglari } from './kablolama/tezgah-baglantisi.ts';
+import { akisBaglari } from './kablolama/akis.ts';
 
 export { bag } from './kablolama/bag.ts';
 export type { Bag } from './kablolama/bag.ts';
@@ -73,6 +74,7 @@ export function sunucununBaglari(): Bag[] {
     ...cekirdekBaglari(),
     ...saglikBaglari(),
     ...tezgahBaglantisiBaglari(),
+    ...akisBaglari(),
   ];
 }
 
