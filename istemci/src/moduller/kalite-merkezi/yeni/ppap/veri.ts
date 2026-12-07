@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu, PpapSecimGovdesi,
-  PpapEkGovdesi,
+  PpapEkGovdesi, PpapPaketGovdesi, PpapPaketListesiCevabi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -13,6 +13,7 @@ export const ppapAnahtari = {
   adaylar: ['kalite-merkezi', 'ppap', 'adaylar'] as const,
   dosya: (id: number) => ['kalite-merkezi', 'ppap', 'dosya', id] as const,
   icerik: (id: number, oge: number) => ['kalite-merkezi', 'ppap', 'icerik', id, oge] as const,
+  paketler: (id: number) => ['kalite-merkezi', 'ppap', 'paketler', id] as const,
 };
 
 export const usePpapListesi = () => useQuery({ queryKey: ppapAnahtari.liste, queryFn: () => api.get<PpapListeCevabi>('/kalite-merkezi/ppap') });
@@ -79,5 +80,21 @@ export function usePpapEki(id: number, oge: number) {
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
     onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.icerik(id, oge), c); },
     onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.dosya(id) }); void istemci.invalidateQueries({ queryKey: ppapAnahtari.liste }); },
+  });
+}
+
+// 4206 D3a: paket defteri (yeniden eskiye). Hazırlama dosyanın o anki içeriğini dondurur; cevap güncel listedir.
+export const usePpapPaketleri = (id: number) => useQuery({
+  queryKey: ppapAnahtari.paketler(id),
+  queryFn: () => api.get<PpapPaketListesiCevabi>(`/kalite-merkezi/ppap/${String(id)}/paketler`),
+});
+export function usePaketHazirla(id: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (govde: PpapPaketGovdesi) => tekrarKorumaliGonder((d) => api.post<PpapPaketListesiCevabi>(
+      `/kalite-merkezi/ppap/${String(id)}/paketler`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
+    onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.paketler(id), c); },
+    onSettled: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.dosya(id) }); },
   });
 }

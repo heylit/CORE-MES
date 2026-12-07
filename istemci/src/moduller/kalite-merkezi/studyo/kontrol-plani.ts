@@ -3,6 +3,7 @@ import type {
   KmBalon, KmBalonlarGovdesi, KmKontrolAsamasi, KmKontrolTablosuGovdesi, KmNumuneKurali, KmNumunePlani, KmPfmeaKaynagi,
   KmPfmeaZinciri, KmProsesKarakteristigi, KmResim,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { OLCU_TURU_ADI } from '../../../ortak/cizim/okuma.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import { ozelSinifMi } from './matris.ts';
 import { olceniOku, OLCENLER, ZAMANLAR } from './numune-plani.ts';
@@ -12,6 +13,9 @@ import { olceniOku, OLCENLER, ZAMANLAR } from './numune-plani.ts';
 export const ASAMALAR: readonly { deger: KmKontrolAsamasi; ad: string }[] = [
   { deger: 'prototip', ad: 'Prototip' }, { deger: 'on_seri', ad: 'Ön seri' }, { deger: 'seri', ad: 'Seri' },
 ];
+// 4250 / 4207-7d: Tip hücresinin öneri listesi (taslak; Excel'deki liste gelince değişir). Çizimden okunan balon tipi aynı
+// adla yazıldığı için liste okuma adlarıyla başlar; listede olmayan tip (GD&T adı, eski değer) serbest kalır.
+export const KARAKTERISTIK_TIPLERI: readonly string[] = [...new Set([...Object.values(OLCU_TURU_ADI), 'Geometrik tolerans', 'Görsel'])];
 export const asamaAdi = (a: KmKontrolAsamasi | null | undefined): string => ASAMALAR.find((x) => x.deger === a)?.ad ?? 'Aşama seçilmedi';
 
 export interface KontrolSatiri {
@@ -371,6 +375,31 @@ export function yapistirmayiUygula(t: KontrolTaslagi, satirlar: readonly Yapisti
     const { tepki, ...alanlar } = s.alanlar;
     balonlar[s.no] = { ...b, ...alanlar };
     if (tepki !== undefined) tepkiler[s.no] = tepki;
+  }
+  return { ...t, balonlar, tepkiler };
+}
+
+// 4250 / 4207-7b: çoklu satır seçimi ve toplu doldurma. Shift ile seçimde son seçilenle bu satır arasındaki bütün satırlar
+// (görünen sırayla) son seçilenin durumunu alır; Shift'siz tek satır açılır ya da kapanır.
+export function aralikSec(sira: readonly number[], secili: ReadonlySet<number>, son: number | null, no: number, shift: boolean): Set<number> {
+  const yeni = new Set(secili);
+  const i = sira.indexOf(no);
+  const j = son === null ? -1 : sira.indexOf(son);
+  if (!shift || j < 0 || i < 0) {
+    if (yeni.has(no)) yeni.delete(no); else yeni.add(no);
+    return yeni;
+  }
+  const ac = secili.has(son as number);
+  for (const n of sira.slice(Math.min(i, j), Math.max(i, j) + 1)) { if (ac) yeni.add(n); else yeni.delete(n); }
+  return yeni;
+}
+export function topluYaz(t: KontrolTaslagi, nolar: Iterable<number>, alan: YapistirmaAlani, deger: string): KontrolTaslagi {
+  const balonlar = { ...t.balonlar };
+  const tepkiler = { ...t.tepkiler };
+  for (const no of nolar) {
+    const b = balonlar[no];
+    if (b === undefined) continue;
+    if (alan === 'tepki') tepkiler[no] = deger; else balonlar[no] = { ...b, [alan]: deger };
   }
   return { ...t, balonlar, tepkiler };
 }

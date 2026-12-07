@@ -24,6 +24,7 @@ export const PPAP_ILETILER = {
   ekOgesiDegil: 'Ek dosya yalnız 3, 4, 12, 13, 15 ve 17. öğelere eklenir; öteki öğeler kaynağından okunur.',
   gerekceZorunlu: '"Gerekmez" işaretinde gerekçe yazın (müşteri neden istemiyor, ya da neden uygulanmıyor).',
   ekYok: 'Bu öğede böyle bir ek yok.',
+  paketYok: 'PPAP paketi bulunamadı.',
 } as const;
 
 // Seviye gereği (AIAG PPAP 4. baskı sunum ve saklama tablosu; Accurate Products'ın yayımladığı kopyasıyla karşılaştırıldı, kitabın
@@ -148,6 +149,9 @@ export const ekOgesiMi = (oge: number): boolean => (PPAP_EK_OGELERI as readonly 
 // Ek dosyanın bağlandığı kayıt anahtarı. '/' Kalite Merkezi'nin genel dosya kimliği biçiminde (KM_KIMLIK_BICIMI) yoktur: genel
 // /kalite-merkezi/dosyalar uçları bu anahtara ulaşamaz, PPAP eki yalnız kendi uçlarından (dosya kilidi ve sürümle) yazılır.
 export const ppapEkKaydi = (dosyaId: number, oge: number): string => `ppap/${String(dosyaId)}/${String(oge)}`;
+// 4206 D3a: paketin eki ayrı kayda bağlanır; öğeden kaldırılan ekin içeriği sahipsiz temizlikte silinmez, paket hep kendi ekini verir.
+// '/' içerdiği için genel KM dosya uçları bu anahtara da ulaşamaz.
+export const ppapPaketEkKaydi = (dosyaId: number, paketNo: number, oge: number): string => `ppap-paket/${String(dosyaId)}/${String(paketNo)}/${String(oge)}`;
 
 // 4206 D1b: pakete girecek kaynak seçimi. Öğe 7'de tam bir yayın, 9'da bir ya da birkaç numune; aynı kayıt iki kez yok.
 export function secimReddi(oge: number, kayitlar: readonly number[]): 'secimOgesiDegil' | 'yayinTek' | 'yinelenenSecim' | null {

@@ -102,7 +102,8 @@ export function RotaSekmesi({ bilgi }: { bilgi: RotaSekmesiBilgisi }) {
         },
       },
       {
-        anahtar: 'ilerleme', baslik: 'İlerleme', hucre: (a) => (
+        // Kartta düşer: Durum ve Adet aynı bilgiyi verir, telefonda kart kısalır (Arayüz bakışı 4240-D4 tercihi).
+        anahtar: 'ilerleme', baslik: 'İlerleme', kartta: false, hucre: (a) => (
           <span className="tc-ay1-rs-ilerleme">
             <Ilerleme deger={a.yuzde} en={100} etiket={`OP ${String(a.opNo)} ilerleme`} ince ton={cubukTonu(ADIM_STATUSU[a.statu].ton)} />
             <small className="tc-ay1-mono">{`%${String(Math.round(a.yuzde))}`}</small>

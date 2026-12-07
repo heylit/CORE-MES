@@ -268,3 +268,19 @@ export type PpapIcerikCevabi = z.output<typeof ppapIcerikCevabi>;
 export type PpapIcerik = PpapIcerikCevabi['icerik'];
 export type PpapSecimGovdesi = z.input<typeof ppapSecimGovdesi>;
 export type PpapEkGovdesi = z.input<typeof ppapEkGovdesi>;
+
+// 4206 D3a: paket = dosyanın o anki içeriğinin donmuş sürümü (P1, P2...). İçerik gevşek döner: okuma ucunun şeması ileride değişirse
+// eski paket yine okunur; istemci öğe içeriğini bugünkü şemayla dener, uymayan alanı "—" çizer (KURGU 18, Risk 17:10Z madde 3).
+export const PPAP_PAKET_BICIMI = 1;
+export const ppapPaketParametresi = ppapDosyaParametresi.extend({ no: kimlik });
+export const ppapPaketEkParametresi = ppapPaketParametresi.extend({ oge: ppapOgeParametresi.shape.oge, ozet: dosyaOzeti });
+export const ppapPaketGovdesi = z.object({ ...beklenenSurum });
+const ppapPaketOzeti = z.object({
+  no: z.number().int(), hazirlayanAd: z.string().nullable(), hazirlama: zamanSemasi, pdfOzeti: z.string().nullable(),
+});
+export const ppapPaketListesiCevabi = z.object({ paketler: z.array(ppapPaketOzeti) });
+export const ppapPaketCevabi = z.object({ paket: ppapPaketOzeti, icerik: z.record(z.string(), z.unknown()) });
+export type PpapPaketOzeti = z.output<typeof ppapPaketOzeti>;
+export type PpapPaketListesiCevabi = z.output<typeof ppapPaketListesiCevabi>;
+export type PpapPaketCevabi = z.output<typeof ppapPaketCevabi>;
+export type PpapPaketGovdesi = z.input<typeof ppapPaketGovdesi>;
