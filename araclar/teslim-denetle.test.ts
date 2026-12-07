@@ -23,7 +23,7 @@ const yama = (...yollar: string[]) => yollar.map((y) => `diff --git a/${y} b/${y
 function devir(ek: Partial<Devir> = {}): Devir {
   return {
     taban: 'abc1234', shalar: [SHA], kilit: ['sunucu/moduller/stok/'], baslikVar: true, ustune: null, sade: true, onaySatiri: false,
-    taramaSatiri: true, testSatiri: true, tamTest: false, testSatirlari: [], komsuMuafSatirlari: [], yetkiMuaf: false, onizlemeFarki: null, tuzakSatirlari: [], ...ek,
+    taramaSatiri: true, testSatiri: true, tamTest: false, testSatirlari: [], komsuMuafSatirlari: [], yetkiMuaf: false, onizlemeFarki: null, onizlemeKaynagi: null, tuzakSatirlari: [], ...ek,
   };
 }
 
@@ -296,4 +296,9 @@ test('4155: yamanın test dosyasına eklediği saate bağlı satır teslimi kır
   } finally {
     rmSync(kok, { recursive: true, force: true });
   }
+});
+
+test('4252 devirOku ön izleme kaynağı satırını okur', () => {
+  assert.deepEqual(devirOku('# D1\nÖn izleme kaynağı: gercek abcdef1234 prototip.diff 00ff\n').onizlemeKaynagi, { tur: 'gercek', main: 'abcdef1234' });
+  assert.equal(devirOku('# D1\n').onizlemeKaynagi, null);
 });

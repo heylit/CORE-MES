@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  GECIS_ANI, farkSinifi, ithalCoz, komsuModuller, kontrolEt, modulKosuldu, onizlemeFarkiOku, vtModulleri, yamaAyrintisi, yetkiDegisimi,
+  GECIS_ANI, ONIZLEME_KAYNAGI_ANI, farkSinifi, ithalCoz, komsuModuller, kontrolEt, modulKosuldu, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, vtModulleri, yamaAyrintisi, yetkiDegisimi,
 } from './teslim-kontrolleri.ts';
 import type { KontrolGirdisi } from './teslim-kontrolleri.ts';
 
@@ -161,4 +161,31 @@ test('geçiş: karardan önce yazılmış yamada iki kapı da uyarıya iner; tar
   const hepsi = { dosyalar: ['istemci/src/moduller/stok/Liste.tsx'], komsular: [{ modul: 'plan', neden: 'x' }], yetkiKapilari: ['istemci/src/moduller/stok/Liste.tsx'] };
   assert.deepEqual(etiketler(girdi({ ...hepsi, yamaTarihi: ONCE })), ['uyari:komsu-test', 'uyari:yetkisiz-test', 'uyari:onizleme-farki']);
   assert.deepEqual(etiketler(girdi({ ...hepsi, yamaTarihi: null })), ['uyari:komsu-test', 'kirmizi:yetkisiz-test', 'kirmizi:onizleme-farki']);
+});
+
+test('4252 onizlemeKaynagiOku: gercek sha, gerekçeli yok, geçersiz ve satırsız', () => {
+  assert.deepEqual(onizlemeKaynagiOku('a\nÖn izleme kaynağı: gercek 19256AD2809d prototip.diff 2103a4\n'), { tur: 'gercek', main: '19256ad2809d' });
+  assert.deepEqual(onizlemeKaynagiOku('- **On izleme kaynagi:** yok (kartsiz kucuk is, 2.4)'), { tur: 'yok', neden: 'kartsiz kucuk is, 2.4' });
+  assert.deepEqual(onizlemeKaynagiOku('Önizleme kaynağı: yok'), { tur: 'gecersiz', metin: 'yok' });
+  assert.deepEqual(onizlemeKaynagiOku('On izleme kaynagi: elle cizim'), { tur: 'gecersiz', metin: 'elle cizim' });
+  assert.equal(onizlemeKaynagiOku('Ön izlemeden fark: yok'), null);
+});
+
+test('4252 ekran değişen dilimde ön izleme kaynağı: yoksa ya da geçersizse kırmızı, karardan önceki yamada uyarı, ekran yoksa aranmaz', () => {
+  const ekran = { dosyalar: ['istemci/src/moduller/stok/Stok.tsx'], onizlemeFarki: { yok: true, maddeler: [] }, yamaTarihi: ONIZLEME_KAYNAGI_ANI + 60_000 };
+  assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: { tur: 'gercek', main: 'abc1234' } })), []);
+  assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: { tur: 'yok', neden: 'kartsiz kucuk is' } })), []);
+  assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: null })), ['kirmizi:onizleme-kaynagi']);
+  assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: { tur: 'gecersiz', metin: 'elle' } })), ['kirmizi:onizleme-kaynagi']);
+  assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: null, yamaTarihi: ONIZLEME_KAYNAGI_ANI - 1 })), ['uyari:onizleme-kaynagi']);
+  assert.deepEqual(etiketler(girdi({ ...ekran, onizlemeKaynagi: null, yamaTarihi: ONIZLEME_KAYNAGI_ANI + 1 })), ['kirmizi:onizleme-kaynagi']);
+  assert.deepEqual(etiketler(girdi({ dosyalar: ['sunucu/moduller/stok/kurallar.ts'], onizlemeKaynagi: null })), []);
+});
+
+test('4252 KURGU "Testler": yalnız bölümdeki depo yollu test dosyaları; eksik plan testi uyarıdır', () => {
+  const kurgu = '# Plan\nsunucu/a/eski.test.ts\n## Testler\n| 1 | sunucu/moduller/stok/kurallar.test.ts | kural |\n| 2 | ekran-testleri/stok.spec.ts, kurallar.test.ts |\n## Butun yollar\nsunucu/b/c.test.ts\n';
+  assert.deepEqual(planTestleriOku(kurgu), ['sunucu/moduller/stok/kurallar.test.ts', 'ekran-testleri/stok.spec.ts']);
+  assert.deepEqual(planTestleriOku('# Plan\nTestler yok'), []);
+  assert.deepEqual(etiketler(girdi({ planTestiEksik: ['ekran-testleri/stok.spec.ts'] })), ['uyari:plan-testi']);
+  assert.deepEqual(etiketler(girdi({ planTestiEksik: [] })), []);
 });
