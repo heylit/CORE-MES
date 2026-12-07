@@ -8,6 +8,7 @@ import {
   hazirlikMaddeleriCevabi, hazirlikMaddeleriSorgusu, hazirlikMaddesiEkleGovdesi, hazirlikMaddesiIsaretleGovdesi, hazirlikMaddesiParametresi,
   numuneOlcumuGovdesi, numuneParametresi, merkezBelgeParametresi, merkezBelgeSorgusu, refakatKartlariCevabi, refakatKartlariSorgusu, sonOlaylarCevabi, sonOlaylarSorgusu, merkezBelgelerCevabi, merkezEkleCevabi, merkezKontrolCevabi, merkezKontrolSorgusu,
 } from '#paylasilan/sozlesme/arkon.ts';
+import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { eksikIsler, eksikIslerim } from './eksik-is/servis.ts';
 import * as servis from './servis.ts';
@@ -18,7 +19,7 @@ import { pdfGoruntusu } from './pdf-goruntu/servis.ts';
 // kullanıcının yazılı onayı (17.10.2026, ADR 0007 madde 2): oturumu olan ama bu sayfaları görmeyen kişi yazamasın.
 // Arkon rolü (hangi rol) her uçta servis katmanında denetlenir: rolü olmayan 403 alır. Arkon'un kendi sayfa yetkileri Arkon arayüzünde uygulanır.
 // Üretim Terminali ve Kuyruk Arkon'u ayrı TMI sayfası olarak açar ve verisini bu uçlardan okur ve yazar: o sayfayı gören, Arkon MES sayfası olmadan da çalışır (#722).
-const ARKON_SAYFASI = { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] } as const;
+const ARKON_SAYFASI = { biri: ARKON_SAYFA_ISLEMLERI } as const;
 // Fabrika Haritası "Son hareketler" (#1122): haritayı gören de okur; veri kapsamı serviste uygulanır.
 const SON_OLAY_OKUMA = { biri: [...ARKON_SAYFASI.biri, 'sayfa.atolye'] } as const;
 // Anomali panosunu görenler: hazırlık, planlama ve yönetici (kart #1149 kararı).

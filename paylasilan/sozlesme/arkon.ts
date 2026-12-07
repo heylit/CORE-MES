@@ -16,6 +16,8 @@ export const DOSYA_PARCASI = 512 * 1024;
 export const AZAMI_DOSYA = 200 * 1024 * 1024;
 const AZAMI_PARCA_SAYISI = Math.ceil(AZAMI_DOSYA / DOSYA_PARCASI);
 
+// Arkon belge ve kayıt okumasını açan sayfa işlemleri (biri yeter); Üretim akışının Gönderim satırları da bu listeyle (4248 G4c).
+export const ARKON_SAYFA_ISLEMLERI = ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] as const;
 export const arkonRolu = z.enum(ARKON_ROLLERI);
 export const arkonDeposu = z.enum(ARKON_DEPOLARI);
 export const arkonKayitTuru = z.enum(ARKON_KAYIT_TURLERI);
