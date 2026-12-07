@@ -14,7 +14,7 @@ import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
 import { adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari } from '../stok/disari.ts';
 import type { StokAkisSatiri } from '../stok/disari.ts';
-import { adimSaglamlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
+import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri, AsamaKaynakSatiri } from '../uretim-emirleri/disari.ts';
 import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, konumYeri, stokAkisSatiri } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
