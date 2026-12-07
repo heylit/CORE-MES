@@ -33,17 +33,19 @@
 .tc-hs-tablo td[data-degisti] { background: color-mix(in srgb, var(--hazard) 22%, var(--panel-solid)); }
 .tc-hs-tablo thead th { position: sticky; top: 0; z-index: 2; vertical-align: bottom; font-weight: 600; }
 .tc-hs-dikey { display: inline-flex; align-items: center; gap: var(--b-1); writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; padding: var(--b-2) 0; max-block-size: calc(var(--b-6) * 4); overflow: hidden; text-overflow: ellipsis; }
-.tc-hs-tablo .tc-hs-tur { position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; padding: var(--b-1) var(--b-3); min-inline-size: calc(var(--b-6) * 5); max-inline-size: calc(var(--b-6) * 7); font-weight: 400; }
+/* Tablo hücresinde en az genişlik sayılmaz; sütun, kaydırma alanı darken grup adını harf harf kırmasın diye sabit genişlik alır. */
+.tc-hs-tablo .tc-hs-tur { position: sticky; inset-inline-start: 0; z-index: 1; text-align: start; padding: var(--b-1) var(--b-3); inline-size: calc(var(--b-6) * 8); min-inline-size: calc(var(--b-6) * 8); max-inline-size: calc(var(--b-6) * 8); font-weight: 400; }
 .tc-hs-tablo thead .tc-hs-tur { z-index: 3; font-weight: 700; }
-.tc-hs-tur-ad { margin-inline-end: var(--b-2); overflow-wrap: anywhere; }
+.tc-hs-tur-ad { margin-inline-end: var(--b-2); overflow-wrap: break-word; }
 .tc-hs-tur small { color: var(--muted); font-family: var(--font-mono); font-size: var(--yazi-xs); }
 .tc-hs-yok { color: var(--faint); }
 .tc-hs-grup th, .tc-hs-grup td { background: color-mix(in srgb, var(--hazard) 12%, var(--panel-solid)); }
-.tc-hs-grup-ust { display: flex; align-items: center; justify-content: space-between; gap: var(--b-2); }
-.tc-hs-grup-ad { all: unset; display: inline-flex; align-items: center; gap: var(--b-1); min-block-size: var(--dokunma); font-weight: 700; cursor: pointer; overflow-wrap: anywhere; }
+.tc-hs-grup-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-1) var(--b-2); }
+.tc-hs-grup-ad { all: unset; display: inline-flex; align-items: center; gap: var(--b-1); flex: 1 1 calc(var(--b-6) * 4); min-inline-size: 0; min-block-size: var(--dokunma); font-weight: 700; cursor: pointer; }
+.tc-hs-grup-metin { display: inline-flex; flex-direction: column; min-inline-size: 0; overflow-wrap: break-word; line-height: 1.25; }
 .tc-hs-grup-ad:focus-visible { outline: var(--cizgi-orta) solid var(--done); }
-.tc-hs-grup-ad small { color: var(--muted); font-weight: 400; margin-inline-start: var(--b-1); white-space: nowrap; }
-.tc-hs-oneri-dugme { min-block-size: var(--dokunma); }
+.tc-hs-grup-ad small { color: var(--muted); font-weight: 400; white-space: nowrap; }
+.tc-hs-oneri-dugme { min-block-size: var(--dokunma); flex: none; }
 .tc-hs-cubuk { position: sticky; bottom: 0; z-index: 4; display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-2) var(--b-3); padding: var(--b-3); background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); box-shadow: 0 calc(var(--b-1) * -1) var(--b-3) color-mix(in srgb, var(--ink) 12%, transparent); }
 .tc-hs-cubuk > .tc-alan { flex: 1 1 14rem; }
 .tc-hs-alt-ozet { margin: 0; font-weight: 700; flex: 0 1 auto; align-self: center; }
@@ -52,6 +54,6 @@
 @media (max-width: 767px) {
   /* Dar ekranda çubuk tablonun altında akışta durur; yapışık olsa ekranın çoğunu kaplardı. */
   .tc-hs-cubuk { position: static; }
-  .tc-hs-tablo .tc-hs-tur { min-inline-size: calc(var(--b-6) * 3.5); max-inline-size: calc(var(--b-6) * 4.5); padding-inline: var(--b-2); }
+  .tc-hs-tablo .tc-hs-tur { inline-size: calc(var(--b-6) * 4.5); min-inline-size: calc(var(--b-6) * 4.5); max-inline-size: calc(var(--b-6) * 4.5); padding-inline: var(--b-2); }
   .tc-hs-kaydir { max-block-size: 60vh; }
 }
