@@ -1,0 +1,139 @@
+import { useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { MalzemeIstegiCevabi } from '#paylasilan/sozlesme/stok.ts';
+import type { UretimAkisiSatiri, UretimAkisiYerleriCevabi } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { UretimAkisiYerYonu } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
+import { Dugme, Girdi, Menu, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import {
+  gerekceGerekir, geriAlma, ilkMiktar, islemMetni, neredenPasifi, nereyePasifi, onayHatalari, onayIstegi, yerMetni, yerSecilir, type AkisYeri,
+} from './uretim-akisi-yer.ts';
+
+// 4248 D6: Nereden/Nereye hücresi. Basınca yer listesi (ortak Menu; liste ilk açılışta okunur); seçim satırda özet, miktar ve gerekirse
+// gerekçeyle Onayla/Vazgeç olur; onaylanan son işlem hücrede hali ve Geri al'ıyla görünür.
+export interface YerYetkisi { istek: boolean; fason: boolean; geriAl: boolean; istekIptal: boolean }
+
+const durdur = (o: { stopPropagation: () => void }) => { o.stopPropagation(); };
+
+export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkisiSatiri; yon: UretimAkisiYerYonu; yetki: YerYetkisi }) {
+  const mevcut = yon === 'nereden' ? satir.nereden : satir.nereye;
+  const [istendi, setIstendi] = useState(false);
+  const [secim, setSecim] = useState<AkisYeri | null>(null);
+  const [miktar, setMiktar] = useState('');
+  const [gerekce, setGerekce] = useState('');
+  const [kimlik, setKimlik] = useState(yeniIstekKimligi);
+  const [gonderiliyor, setGonderiliyor] = useState(false);
+  const [denendi, setDenendi] = useState(false);
+  const bildirim = useBildirim();
+  const istemci = useQueryClient();
+  const isEmriId = satir.adim?.id ?? 0;
+  const secilir = yerSecilir(satir) && (yetki.istek || (yon === 'nereye' && yetki.fason));
+  const liste = useQuery({
+    queryKey: [...anahtarlar.hepsi, 'uretim-akisi', 'yerler', isEmriId, yon] as const,
+    queryFn: () => api.get<UretimAkisiYerleriCevabi>(`/akis/uretim-akisi/yerler?isEmriId=${String(isEmriId)}&yon=${yon}`),
+    enabled: secilir && istendi,
+  });
+  const onay = liste.data?.onay ?? null;
+  const islem = mevcut?.islem ?? null;
+  const geri = geriAlma(islem, yetki);
+  const hali = islemMetni(yon, islem);
+
+  const metin: ReactNode = mevcut == null
+    ? (yon === 'nereden' && satir.giren !== null && yerSecilir(satir) ? <span className="tc-ua-eksik">İstasyonda yok</span> : null)
+    : <>{yerMetni(mevcut)}{hali !== null && <small className="tc-ua-yer-hal">{hali}</small>}</>;
+
+  const tazele = () => istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
+  const vazgec = () => { setSecim(null); setGerekce(''); setDenendi(false); };
+  const sec = (y: AkisYeri) => { setSecim(y); setMiktar(ilkMiktar(yon, y, onay, satir.cikan)); setGerekce(''); setDenendi(false); setKimlik(yeniIstekKimligi()); };
+
+  const onayla = async () => {
+    if (secim === null) return;
+    setDenendi(true);
+    const istek = onayIstegi({ yon, satir, yer: secim, onay, miktar, gerekce, kimlik });
+    if (istek === null) return;
+    setGonderiliyor(true);
+    try {
+      await api.post(istek.yol, istek.govde);
+      bildirim.bildir('tamam', yon === 'nereden' ? 'Malzeme istendi.' : secim.tur === 'fason' ? 'Fasona gönderildi.' : 'Taşındı.');
+      vazgec();
+      await tazele();
+    } catch (h) {
+      bildirim.bildir('hata', hataIletisi(h, 'İşlem yazılamadı.'));
+    } finally {
+      setGonderiliyor(false);
+    }
+  };
+  const geriAl = async () => {
+    if (geri === null) return;
+    setGonderiliyor(true);
+    try {
+      if (geri.tur === 'hareket') await api.post(`/stok/hareketler/${String(geri.id)}/geri-al`, { aciklama: null });
+      else {
+        const { istek } = await api.get<MalzemeIstegiCevabi>(`/stok/malzeme-istekleri/${String(geri.id)}`);
+        await api.post(`/stok/malzeme-istekleri/${String(geri.id)}/iptal-et`, { surum: istek.surum });
+      }
+      bildirim.bildir('tamam', geri.tur === 'hareket' ? 'Taşıma geri alındı.' : 'İstek iptal edildi.');
+      await tazele();
+    } catch (h) {
+      bildirim.bildir('hata', hataIletisi(h, 'Geri alınamadı.'));
+    } finally {
+      setGonderiliyor(false);
+    }
+  };
+
+  if (!secilir) return metin;
+
+  if (secim !== null) {
+    const h = denendi ? onayHatalari({ yon, yer: secim, onay, miktar, gerekce }) : {};
+    const birim = yon === 'nereden' ? (satir.giren?.birim ?? '') : 'ad';
+    const ozet = yon === 'nereden' ? `Malzeme iste ← ${secim.ad}` : `${secim.tur === 'fason' ? 'Fasona gönder' : 'Taşı'} → ${secim.ad}`;
+    return (
+      <span className="tc-ua-yer-onay" role="group" aria-label={ozet} onClick={durdur} onKeyDown={durdur}>
+        <small>{ozet}</small>
+        <Girdi etiket={`Miktar${birim === '' ? '' : ` (${birim})`}`} inputMode="decimal" value={miktar} hata={h.miktar} disabled={gonderiliyor}
+          onChange={(o) => { setMiktar(o.target.value); }} />
+        {gerekceGerekir(yon, secim) && (
+          <Girdi etiket="Gerekçe (rota dışı)" value={gerekce} maxLength={200} hata={h.gerekce} disabled={gonderiliyor}
+            onChange={(o) => { setGerekce(o.target.value); }} />
+        )}
+        {h.genel !== undefined && <small className="tc-ua-uyari" role="alert">{h.genel}</small>}
+        <span className="tc-ua-yer-dugmeler">
+          <Dugme tur="birincil" simge="check" disabled={gonderiliyor} onClick={() => { void onayla(); }}>Onayla</Dugme>
+          <Dugme simge="x" aria-label="Vazgeç" title="Vazgeç" disabled={gonderiliyor} onClick={vazgec} />
+        </span>
+      </span>
+    );
+  }
+
+  const pasifi = (y: AkisYeri): string | null => {
+    const p = yon === 'nereden' ? neredenPasifi(y, onay) : nereyePasifi(y, onay);
+    if (p !== null) return p;
+    if (y.tur === 'fason') return yetki.fason ? null : 'Fasona gönderme yetkiniz yok';
+    return yetki.istek ? null : 'Yetkiniz yok';
+  };
+  const ogeler = (liste.data?.yerler ?? []).map((y, i) => {
+    const p = pasifi(y);
+    return {
+      anahtar: `${String(i)}-${y.ad}`,
+      baslik: `${yerMetni(y)}${y.serbest === null ? '' : ` · ${y.serbest} serbest`}`,
+      pasif: p !== null, pasifNedeni: p ?? undefined,
+      sec: () => { sec(y); },
+    };
+  });
+  const bosMetin = liste.isError ? hataIletisi(liste.error, 'Yer listesi alınamadı.')
+    : liste.isPending ? 'Yerler yükleniyor…'
+      : ogeler.length === 0 ? (yon === 'nereden' ? 'Girdi tanımlı değil ya da hiçbir yerde yok' : 'Gönderilecek yer yok') : null;
+  return (
+    <span className="tc-ua-yer" onClick={durdur} onKeyDown={durdur}
+      onPointerEnter={() => { setIstendi(true); }} onFocus={() => { setIstendi(true); }} onPointerDown={() => { setIstendi(true); }}>
+      <Menu etiket={`${yon === 'nereden' ? 'Nereden' : 'Nereye'} seç: ${satir.adim === null ? '' : `OP ${String(satir.adim.opNo)}`}`} simge={null}
+        metin={<span className="tc-ua-yer-metin">{metin ?? '—'}<Simge ad="down" boyut="k" /></span>} ogeler={ogeler}
+        ust={bosMetin === null ? undefined : () => <small className="tc-ua-yer-bos" role="status">{bosMetin}</small>} />
+      {geri !== null && (
+        <Dugme simge="rotate" disabled={gonderiliyor} aria-label={`Geri al: ${yon === 'nereden' ? 'istek' : 'taşıma'}`} onClick={() => { void geriAl(); }}>Geri al</Dugme>
+      )}
+    </span>
+  );
+}

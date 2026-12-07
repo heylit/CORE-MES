@@ -9,7 +9,8 @@ test.use({ hesap: 'ornek.yonetici' });
 const sayfaTasmaz = async (page: Page): Promise<void> => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
 };
-const BOS = { emir: null, parca: null, adim: null, makine: null, istasyon: null, ureten: null, baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null, sahip: null, neden: null };
+const BOS = { emir: null, parca: null, adim: null, makine: null, istasyon: null, ureten: null, baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null, sahip: null, neden: null,
+  giren: null, nereden: null, cikan: null, nereye: null };
 const SATIRLAR = [
   { ...BOS, id: 'r1', zaman: '2026-12-05T08:10:00Z', asama: 'uretim', islem: 'SmartES kaydı', kaynak: 'smartes', sonuc: 'reddedildi', sahip: 'smartes',
     emir: { id: 7, no: 'ORN-UE-7' }, neden: 'ORN bu emir SmartES üretimidir', makine: { id: 1, ad: 'ORN-TZG-1' } },
@@ -274,4 +275,83 @@ test.describe('Üretim akışı Düzelt yetkisiz: kalite', () => {
 test.describe('Üretim akışı Düzelt: planlama terminal sayımını düzeltemez', () => {
   test.use({ hesap: 'ornek.planlama' });
   test('ornek.planlama elle sayımda Düzelt görür, terminal sayımında görmez', async ({ page, ac }) => { await duzeltGorunur({ page, ac }, true, false); });
+});
+
+// 4248 D6 (4218 ek 1 A2, madde 10): Giren/Nereden/Çıkan/Nereye. Nereye'den yer seçilir, satırda miktar ve (rota dışıysa) gerekçeyle
+// onaylanır: bırakınca teslim gövdesi gider; onaylanan teslim "Taşındı" ve Geri al'la görünür. Nereden depodan malzeme ister.
+const IST_A = { tur: 'istasyon', ad: 'ORN İst A', konumId: 20, istasyonId: 3, firmaId: null, rota: false };
+const AKIS_SATIRI = {
+  ...SATIRLAR[1]!, giren: { malzemeId: 70, ad: 'ORN-HM-1', miktar: '6', birim: 'kg' }, nereden: { ...IST_A, rota: true, islem: null }, cikan: 12,
+  nereye: { ...IST_A, islem: null },
+};
+const yerCevabi = (yon: string) => (yon === 'nereye'
+  ? {
+    yerler: [
+      { tur: 'istasyon', ad: 'ORN İst B', konumId: 21, istasyonId: 4, firmaId: null, rota: true, serbest: null, pasif: null },
+      { tur: 'ara_alan', ad: 'ORN Ara 1', konumId: 30, istasyonId: null, firmaId: null, rota: false, serbest: null, pasif: null },
+    ],
+    onay: { malzemeId: 71, statuId: 9, istasyonId: 3, kaynakKonumId: 20, serbest: '12', fasonIsEmriId: null },
+  }
+  : {
+    yerler: [
+      { ...IST_A, rota: true, serbest: '0.5', pasif: null },
+      { tur: 'depo', ad: 'ORN Raf A-1', konumId: 40, istasyonId: null, firmaId: null, rota: false, serbest: '120', pasif: null },
+    ],
+    onay: { malzemeId: 70, statuId: null, istasyonId: 3, kaynakKonumId: null, serbest: null, fasonIsEmriId: null },
+  });
+
+test('Üretim akışı: Nereye yer seçimi satırda onaylanır (bırakınca teslim, rota dışı gerekçe), sonra Geri al; Nereden depodan ister', async ({ page, ac }) => {
+  let satir: Record<string, unknown> = AKIS_SATIRI;
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([satir] as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/akis/uretim-akisi/yerler?*', (r) => r.fulfill({ json: yerCevabi(new URL(r.request().url()).searchParams.get('yon') ?? '') }));
+  const govdeler: { yol: string; govde: Record<string, unknown> }[] = [];
+  for (const yol of ['**/api/stok/teslimler/gonder', '**/api/stok/hareketler/77/geri-al', '**/api/stok/malzeme-istekleri/ac']) {
+    await page.route(yol, (r) => {
+      govdeler.push({ yol: new URL(r.request().url()).pathname, govde: r.request().postDataJSON() as Record<string, unknown> });
+      if (yol.endsWith('gonder')) satir = { ...AKIS_SATIRI, nereye: { tur: 'ara_alan', ad: 'ORN Ara 1', konumId: 30, istasyonId: null, firmaId: null, rota: false, islem: { tur: 'teslim', id: 5, durum: 'alindi', hareketId: 77 } } };
+      if (yol.endsWith('geri-al')) satir = AKIS_SATIRI;
+      return r.fulfill({ json: {} });
+    });
+  }
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('ORN-HM-1 6 kg')).toBeVisible();
+  await expect(tablo.getByText('12 ad')).toBeVisible();
+
+  await tablo.getByRole('button', { name: 'Nereye seç: OP 20' }).click();
+  const menu = page.getByRole('menu');
+  await expect(menu.getByRole('menuitem', { name: 'İstasyon · ORN İst B (rota)' })).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-nereye-liste.png'), fullPage: true });
+  await menu.getByRole('menuitem', { name: 'Ara alan · ORN Ara 1' }).click();
+  const onay = tablo.getByRole('group', { name: 'Taşı → ORN Ara 1' });
+  await expect(onay.getByLabel('Miktar (ad)')).toHaveValue('12');
+  await onay.getByRole('button', { name: 'Onayla' }).click();
+  await expect(onay.getByText('Rota dışı: gerekçe yazın (en az 3 karakter).')).toBeVisible();
+  expect(govdeler, 'gerekçesiz gönderilmez').toHaveLength(0);
+  await onay.getByLabel('Gerekçe (rota dışı)').fill('ORN tezgah dolu');
+  await onay.getByLabel('Miktar (ad)').fill('5');
+  await sayfaTasmaz(page);
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-nereye-onay.png'), fullPage: true });
+  await onay.getByRole('button', { name: 'Onayla' }).click();
+  await expect.poll(() => govdeler.length).toBe(1);
+  expect(govdeler[0]!.govde).toMatchObject({
+    malzemeId: 71, miktar: '5', statuId: 9, kaynak: { konumId: 20 }, hedef: { konumId: 30 }, uretimEmriId: 7, birak: true,
+    akis: { isEmriId: 3, gerekce: 'ORN tezgah dolu' },
+  });
+  await expect(tablo.getByText('Taşındı')).toBeVisible();
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-nereye-tasindi.png'), fullPage: true });
+  await tablo.getByRole('button', { name: 'Geri al: taşıma' }).click();
+  await expect.poll(() => govdeler.at(-1)?.yol).toBe('/api/stok/hareketler/77/geri-al');
+  await expect(tablo.getByText('Taşındı')).toHaveCount(0);
+
+  await tablo.getByRole('button', { name: 'Nereden seç: OP 20' }).click();
+  await expect(page.getByRole('menuitem', { name: /İstasyon · ORN İst A \(rota\)/ })).toHaveAttribute('aria-disabled', 'true');
+  await page.getByRole('menuitem', { name: /Depo · ORN Raf A-1/ }).click();
+  const istek = tablo.getByRole('group', { name: 'Malzeme iste ← ORN Raf A-1' });
+  await istek.getByLabel('Miktar (kg)').fill('2,5');
+  await istek.getByRole('button', { name: 'Onayla' }).click();
+  await expect.poll(() => govdeler.at(-1)?.yol).toBe('/api/stok/malzeme-istekleri/ac');
+  expect(govdeler.at(-1)!.govde).toMatchObject({ malzemeId: 70, miktar: '2.5', istasyonId: 3, uretimEmriId: 7 });
+  expect(govdeler.at(-1)!.govde).not.toHaveProperty('kaynakIstasyonId');
+  await sayfaTasmaz(page);
 });
