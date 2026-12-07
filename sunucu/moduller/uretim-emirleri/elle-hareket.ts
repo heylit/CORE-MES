@@ -4,8 +4,8 @@ import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { ElleDuzeltmeBilgisi, ElleDuzeltmeGirdisi, ElleHareketGirdisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { hurdaNedeniGetir, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { istasyondakiMakineler } from '../istasyonlar/disari.ts';
-import { kisiSecenekleri } from '../kisiler/disari.ts';
+import { isMerkeziIzinliMi, istasyonGetir, istasyondakiMakineler, kisininIzinliIsMerkezleri } from '../istasyonlar/disari.ts';
+import { kisiSecenekleri, kisilerinRolIslemleri } from '../kisiler/disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_SAYIM_YOK, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali, elleAdimIhlali, elleDuzeltmeIhlali,
   elleDuzeltmeYetkiIhlali, elleZamanIhlali, sonrakiAsimIhlali,
@@ -70,22 +70,42 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
   return { hareketId, uyari: dolu.length === 0 ? null : dolu.join(' ') };
 }
 
+// 4270: Üreten listesi üretim yapan kişilerdir: Arkon operatör işlemini taşıyıp rol yönetmeyen etkin giriş hesabı (bildirim BIL-2
+// ile aynı tanım; yönetici bütün işlemleri aldığı için yalnız `arkon.operator` ona bakmak yöneticiyi de sayardı). Depocu, kalite gibi
+// hesaplar listede yoktur. Rolü kurulmamış tesiste kimse bu tanıma uymazsa liste bütün etkin kişilerdir (giriş durmasın).
+// Liste yalnız seçimi daraltır; kaydı sunucu etkin kişi kuralıyla denetler (ELLE_OPERATOR).
+async function uretenAdaylari(db: Db): Promise<{ id: number; ad: string }[]> {
+  const kisiler = (await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad }));
+  const roller = await kisilerinRolIslemleri(db);
+  const operatorler = kisiler.filter((k) => {
+    const i = roller.get(k.id);
+    return i !== undefined && i.includes('arkon.operator') && !i.includes('kisiler.rol-yonet');
+  });
+  return operatorler.length > 0 ? operatorler : kisiler;
+}
+
 // Açık (planlı ya da başlamış) emirler açık liste kuralıyla (kişiye göre süzülmez; kapsam girişte denetlenir); girilebilir adımı olmayan emir listede yoktur.
 export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenekleri> {
   const acik = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
   const adimlar = await s.isEmirleriGetir(db, acik.map((e) => e.id));
   const uygun = adimlar.filter((a) => elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null);
+  const operatorler = await uretenAdaylari(db);
+  const izinler = new Map<number, number[]>();
+  for (const k of operatorler) izinler.set(k.id, await kisininIzinliIsMerkezleri(db, k.id));
   const istasyonMakineleri = new Map<number, { id: number; ad: string }[]>();
+  const istasyonOperatorleri = new Map<number, number[]>();
   for (const id of new Set(uygun.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])))) {
     istasyonMakineleri.set(id, (await istasyondakiMakineler(db, id)).map((m) => ({ id: m.id, ad: m.ad })));
+    const isMerkeziId = (await istasyonGetir(db, id))?.isMerkeziId;
+    istasyonOperatorleri.set(id, operatorler.filter((k) => isMerkeziId === undefined || isMerkeziIzinliMi(izinler.get(k.id) ?? null, isMerkeziId)).map((k) => k.id));
   }
   const emirler = acik.flatMap((e) => {
     const girilebilir = uygun.filter((a) => a.uretimEmriId === e.id).sort((a, b) => a.sira - b.sira).map((a) => ({
       id: a.id, opNo: a.opNo, ad: a.ad, makineId: a.makineId, makineler: a.istasyonId === null ? [] : (istasyonMakineleri.get(a.istasyonId) ?? []),
+      operatorIdleri: a.istasyonId === null ? [] : (istasyonOperatorleri.get(a.istasyonId) ?? []),
     }));
     return girilebilir.length === 0 ? [] : [{ id: e.id, no: e.emirNo, parca: e.urun.ad, adimlar: girilebilir }];
   });
-  const operatorler = (await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad }));
   const hurdaNedenleri = (await hurdaNedenleriniListele(db, { yalnizAktif: true })).map((n) => ({ id: n.id, ad: n.ad }));
   return { emirler, operatorler, hurdaNedenleri };
 }
