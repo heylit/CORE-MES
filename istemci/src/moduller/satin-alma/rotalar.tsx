@@ -4,6 +4,7 @@ import {
   DisOperasyonlarSayfasi, IsKutusuSayfasi, MalzemelerSayfasi, OnaylarSayfasi, RaporlarSayfasi, SiparislerSayfasi, TaleplerSayfasi, TedarikcilerSayfasi,
 } from './SatinAlma.tsx';
 import { TaleplerimSayfasi } from './talep/TaleplerimSayfasi.tsx';
+import { TalepLogodanAl } from './ekran/TalepLogodanAl.tsx';
 
 // 3906 b: menüden kalkan sayfaların eski adresleri (bildirim, başka modülün bağlantısı, yer imi) yeni sekmeye gider; adresteki
 // öteki parametreler (Analiz'in alt sekmesi gibi) korunur.
@@ -25,6 +26,7 @@ export const ESKI_ADRESLER: Record<string, string> = {
 export const rotalar: ModulRotasi[] = [
   { yol: '/satin-alma', ekran: IsKutusuSayfasi },
   { yol: '/satin-alma/talepler', ekran: TaleplerSayfasi },
+  { yol: '/satin-alma/talepler/logodan-al', ekran: TalepLogodanAl },
   { yol: '/satin-alma/onaylar', ekran: OnaylarSayfasi },
   { yol: '/satin-alma/dis-operasyonlar', ekran: DisOperasyonlarSayfasi },
   { yol: '/satin-alma/malzemeler', ekran: MalzemelerSayfasi },

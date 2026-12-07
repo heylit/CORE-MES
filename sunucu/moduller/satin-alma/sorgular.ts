@@ -718,6 +718,26 @@ export async function talepKalemiLogoRefYaz(db: Db, talepId: string, satirId: nu
   return (await db.tek('UPDATE satin_alma_talep_kalemi SET logo_satir_ref = $3 WHERE talep_id = $1 AND sayi_id = $2 RETURNING sayi_id',
     [talepId, satirId, ref])) !== null;
 }
+// 4268: Logo'dan alınan talep açılışta Logo kaydına bağlanır; "gönderildi" durumu onu Logo kuyruğuna hiç sokmaz (onayda yalnız boş durum
+// "bekliyor" olur). Aynı Logo kaydına ikinci bağ tekil dizine (satin_alma_talep_logo_kayit_no_tek) takılır.
+export async function talepLogodanBagYaz(db: Db, talepId: string, kayitNo: string): Promise<boolean> {
+  return (await db.tek(
+    `UPDATE satin_alma_talep SET logo_kayit_no = $2, logo_gonderim_durumu = 'gonderildi', logo_hata = NULL
+      WHERE id = $1 AND logo_kayit_no IS NULL AND logo_gonderim_durumu IS NULL RETURNING id`,
+    [talepId, kayitNo],
+  )) !== null;
+}
+export async function talepKalemiLogodanRefYaz(db: Db, talepId: string, kalemId: string, ref: string): Promise<boolean> {
+  return (await db.tek('UPDATE satin_alma_talep_kalemi SET logo_satir_ref = $3 WHERE talep_id = $1 AND id = $2 RETURNING id',
+    [talepId, kalemId, ref])) !== null;
+}
+// 4268: Logo kaydına bağlı CORE talebi (Logo'dan alınmış ya da CORE'dan gönderilmiş).
+export function logoKaydinaBagliTalepler(db: Db, kayitNolari: readonly string[]): Promise<{ kayitNo: string; talepId: string; no: string }[]> {
+  return db.sorgu(
+    'SELECT logo_kayit_no AS "kayitNo", id AS "talepId", no FROM satin_alma_talep WHERE logo_kayit_no = ANY($1::text[])',
+    [[...kayitNolari]],
+  );
+}
 // 4153: talep fişi gönderimi kapalıyken bekleyen talep Logo'ya hiç gitmeyecek diye işaretlenir; işaret anahtar açılınca kalkmaz.
 export async function taleplerLogoyaGonderilmeyecek(db: Db, idler: readonly number[]): Promise<void> {
   await db.sorgu(`UPDATE satin_alma_talep SET logo_gonderim_durumu = 'gonderilmeyecek', logo_hata = NULL
