@@ -3,6 +3,8 @@ import { bulunamadi } from '#cekirdek/hata.ts';
 import { uygulananSayfaBoyu } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
+// 4248 G4c: paket belgesini okuyabilen (Arkon belge uçlarıyla aynı liste) Gönderim satırlarını görür.
+import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import type {
   UretimAkisiCevabi, UretimAkisiImleci, UretimAkisiPenceresi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
@@ -30,8 +32,6 @@ import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 const SAAT = 3_600_000;
-// 4248 G4c: paket belgesini okuyabilen (Arkon belge uçlarıyla aynı, arkon/uclar.ts ARKON_SAYFASI) Gönderim satırlarını görür.
-const PAKET_OKUMA_ISLEMLERI = ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] as const;
 const ILETILER = { smartes: SMARTES_URETIMI, terminal: KAYNAK_DEGISTI_ILETISI };
 const tekil = (d: readonly (number | null)[]): number[] => [...new Set(d.filter((x): x is number => x !== null))];
 const adli = (adlar: ReadonlyMap<number, string>, id: number | null, yedek: string): AdliKimlik | null =>
@@ -127,7 +127,7 @@ export async function uretimAkisi(
       ? [okuyucu(pencere, ayar.parti, (p) => yansimalariOku(db, kullanici, p), (x) => yansimaSatirlari(db, x, ad))] : []),
     ...(islemVarMi(kullanici, 'sayfa.smartes')
       ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiHareketleri(db, p), (x) => smartesSatirlari(db, x, ad))] : []),
-    ...(PAKET_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i))
+    ...(ARKON_SAYFA_ISLEMLERI.some((i) => islemVarMi(kullanici, i))
       ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiPaketYayinlari(db, p), (x) => gonderimSatirlari(db, x))] : []),
   ];
   const sayfaBoyu = uygulananSayfaBoyu(sorgu.sayfaBoyu, { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU });

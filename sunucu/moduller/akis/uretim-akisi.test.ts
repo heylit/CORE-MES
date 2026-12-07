@@ -812,6 +812,10 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     // Eski sürüme dayanan yazım çakışma döner, belge değişmez: durum farkı olsa da satır yok.
     assert.equal((await yaz(ilk.surum!, 'draft')).sonuc, 'cakisma');
     await yaz(yeniden.surum!, 'draft');
+    // İstek gövdesine konan sahte ek denetime girmez (gövde şeması bilinmeyen anahtarı atar): durumu değiştirmeyen yazım satır vermez.
+    const sahte = await istek<{ sonuc: string }>('yonetici', 'POST', `/arkon/belgeler/pkgs/${kimlik}/yaz`,
+      { taban: (await paket()).surum, govde: (await paket()).govde, kaynak: 'ug4f', _ek: [{ olay: 'paket-yayini', yayinda: true, isEmriId }] });
+    assert.deepEqual([sahte.durum, sahte.govde.sonuc], [200, 'yazildi'], JSON.stringify(sahte.govde));
     // Pencereden (24 saat) eski yayın satır olmaz.
     await o().sahip.sorgu(
       `INSERT INTO denetim_kaydi (zaman, kisi_id, yontem, yol, parametre, govde) VALUES (now() - interval '26 hours', $1, 'POST', '/arkon/belgeler/:depo/:kimlik/yaz', '{}',
@@ -827,7 +831,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     // Ek yalnız ilkel alanlar taşır; paket gövdesi akışa çıkmaz.
     const ekler = await o().sahip.sorgu<{ ek: unknown }>(
       "SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = '/arkon/belgeler/:depo/:kimlik/yaz' AND parametre->>'kimlik' = $1 AND zaman > now() - interval '1 hour' ORDER BY id", [kimlik]);
-    assert.deepEqual(ekler.map((e) => e.ek), [null, [{ olay: 'paket-yayini', yayinda: true, isEmriId }], null, null, [{ olay: 'paket-yayini', yayinda: false, isEmriId }]]);
+    assert.deepEqual(ekler.map((e) => e.ek), [null, [{ olay: 'paket-yayini', yayinda: true, isEmriId }], null, null, [{ olay: 'paket-yayini', yayinda: false, isEmriId }], null]);
     assert.ok(!JSON.stringify(gonderim(c)).includes('steps'), 'paket gövdesi cevapta');
     // Paket belgesini okuyamayan (Arkon, terminal ve kuyruk sayfası yok) satırı da sayısını da görmez.
     await islemliKisi('ug4fizle', ['sayfa.uretim-emirleri']);
