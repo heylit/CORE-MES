@@ -50,6 +50,9 @@ const RESTRICT_ANAHTARLARI = [
   // Gerçek ihlal testi stokta: `stok.test.ts` DEP-14/12/13, DEP-09/13 ve DEP-57 bakiyeli konumu kapatmayı uçtan 409 BAGIMLI_KAYIT ile sınar.
   'stok_bakiye.konum_aktif -> stok_konum',
   'stok_bakiye.konum_id -> stok_konum',
+  // 4248 G5 (STK-UA4): akış izi olan teslim silinmez; silinse rota dışı gerekçesi ve kimin gönderdiği sessizce kaybolurdu.
+  // Gerçek ihlal testi stokta: `uretim-akisi-teslimi.test.ts` STK-UA4 izi olan teslimin silinmesini 409 BAGIMLI_KAYIT ile sınar.
+  'stok_uretim_akisi_teslimi.teslim_id -> stok_teslim',
 ];
 
 describe('RESTRICT yabancı anahtar (bütün göçler, gerçek PostgreSQL)', () => {
