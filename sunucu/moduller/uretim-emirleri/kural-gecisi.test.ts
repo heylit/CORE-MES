@@ -79,6 +79,9 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
 
   before(async () => {
     ortam = await testVeritabaniKur('uretim_kural_gecisi');
+    // 4271: alışma kipi varsayılan açık; bu dosya engellerin durdurduğunu sınar.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-alisma-kipi', 'false'::jsonb, id FROM k`);
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
     projeId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.KGEC', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;

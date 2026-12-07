@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI } from './kural-gecisi-sabitleri.ts';
+import { ALISMA_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI } from './kural-gecisi-sabitleri.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '../islemler.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -1724,7 +1724,7 @@ export type HazirlikSablonuOzelCevabi = z.infer<typeof hazirlikSablonuOzelCevabi
 // 4213: Üretim Terminali başlatma ve bitirme kuralları (Arkon Ayarlar › Üretim). Okuma oturumla (terminal kipini bilir), yazma
 // `uretim-emirleri.terminal-kural` ile (yönetici, üretim müdürü). Değer ayarlar modülünün kaydıdır; `beklenen` ekranın gördüğü değerdir.
 export const TERMINAL_KURALI_AYARLARI = [
-  'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi',
+  'uretim-emirleri.terminal-alisma-kipi', 'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi',
   'uretim-emirleri.terminal-cnc-kurulumu', 'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme',
   'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
 ] as const;
@@ -1737,3 +1737,18 @@ export const terminalKurallariCevabi = z.object({ ayarlar: z.array(terminalKural
 export type TerminalKuraliSatiri = z.output<typeof terminalKuraliSatiri>;
 export type TerminalKurallariCevabi = z.output<typeof terminalKurallariCevabi>;
 
+
+// 4271 (karar 07.12 madde 1): alışma kipi. Ortak cihazda kişi kartı okutulmadan yapılan işlem terminalden izlenir (denetim istemcide);
+// geçenler listesi yönetici ve üretim müdürünce okunur, yeni kayıt önce gelir.
+export const ALISMA_KISI_KARTI_EYLEMLERI = ['baslat', 'devam', 'bitir', 'durus', 'hurda'] as const;
+export const alismaKisiKartiGovdesi = z.object({ isEmriId: KIMLIK.nullable(), eylem: z.enum(ALISMA_KISI_KARTI_EYLEMLERI) }).strict();
+export const alismaKisiKartiCevabi = z.object({ yazildi: z.literal(true) });
+export const alismaGecisleriSorgusu = z.object({ onceki: z.coerce.number().int().positive().max(TAM_SAYI_UST).optional() });
+export const alismaGecisiSatiri = z.object({
+  id: KIMLIK, uretimEmriId: KIMLIK, emirNo: z.string().nullable(), isEmriId: KIMLIK.nullable(), opNo: z.number().int().nullable(),
+  kisi: z.string().nullable(), kural: z.enum(ALISMA_KURALLARI), eylem: z.string(), ayrinti: z.string(), zaman: zamanSemasi,
+});
+export const alismaGecisleriCevabi = z.object({ satirlar: z.array(alismaGecisiSatiri), onceki: KIMLIK.nullable() });
+export type AlismaKisiKartiGovdesi = z.input<typeof alismaKisiKartiGovdesi>;
+export type AlismaGecisiSatiri = z.output<typeof alismaGecisiSatiri>;
+export type AlismaGecisleriCevabi = z.output<typeof alismaGecisleriCevabi>;

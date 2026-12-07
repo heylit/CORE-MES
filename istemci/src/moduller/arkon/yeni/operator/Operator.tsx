@@ -108,7 +108,7 @@ import { KabulNotu, kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
 import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import {
-  CNC_KURULUMU_AYARI, EKSIK_BITIRME_AYARI, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, MAKINE_AYRIMI_AYARI, TALIMAT_EKSIGI_AYARI, RotaAkisi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari,
+  alismaKipiAcik, alismaKisiKartiYaz, CNC_KURULUMU_AYARI, EKSIK_BITIRME_AYARI, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, MAKINE_AYRIMI_AYARI, TALIMAT_EKSIGI_AYARI, RotaAkisi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari,
 } from '../../../uretim-emirleri/disari.ts';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, RotaSeridi, adimCizgisiKimligi, rotaAkisiAdimlari, useEmrinAdimlari } from './EmrinAdimlari.tsx';
@@ -317,6 +317,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const hedefKipi = terminalKipi(terminalKurallari, HEDEF_ASIMI_AYARI, 'durdur');
   const eksikBitirmeKipi = terminalKipi(terminalKurallari, EKSIK_BITIRME_AYARI, 'sor');
   const talimatKipi = terminalKipi(terminalKurallari, TALIMAT_EKSIGI_AYARI, 'sor');
+  // 4271: alışma kipinde ortak cihazda kişi kartı istenmez; geçiş CORE'a iz olarak yazılır (kural 'kisi-karti').
+  const alismaAcik = !pv && alismaKipiAcik(terminalKurallari);
+  const kisiKartiGerekir = (e: GuvenceEylemi): boolean => {
+    if (!guvence.gerekir(e)) return false;
+    if (!alismaAcik) return true;
+    const emir = tmiEmirId(o.pkg);
+    if (emir !== null) alismaKisiKartiYaz(emir, tmiIsEmriId(o.pkg), ALISMA_GUVENCE_EYLEMI[e]).catch(() => say('Alışma izi CORE\'a yazılamadı', 'alert', 'hold'));
+    return false;
+  };
   // "Sorarak geç"te hedef aşımı iş başına bir kez sorulur.
   const hedefAsimiOnayi = useRef<string | null>(null);
   const ayrimEmri = tmiEmirId(o.pkg);
@@ -1205,7 +1214,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     if (URETIM_EYLEMLERI.includes(a) && (o.empty || !ok('prod.run'))) return;
     if (URETIM_EYLEMLERI.includes(a) && smartesIs) { bip('nok'); say(SMARTES_URETIM_ILETISI, 'alert', 'hold'); return; }
     // 3392 a madde 7: ortak cihazda bitir her seferinde, başlat/sürdür/duruş 20 dk dokunulmadıysa kart ister.
-    if (GUVENCE_EYLEMLERI.has(a) && !(a === 'finish' && kabulBitirme.current) && guvence.gerekir(a as GuvenceEylemi)) { kartIsteYaz({ eylem: a as GuvenceEylemi, devam: () => actRef.current(a, t, warned, hazir, ekUyari) }); ovYaz('kartiste'); return; }
+    if (GUVENCE_EYLEMLERI.has(a) && !(a === 'finish' && kabulBitirme.current) && kisiKartiGerekir(a as GuvenceEylemi)) { kartIsteYaz({ eylem: a as GuvenceEylemi, devam: () => actRef.current(a, t, warned, hazir, ekUyari) }); ovYaz('kartiste'); return; }
     if (bekletme && BEKLEMEDE_KAPALI.has(a)) { say(`Emir beklemede · ${bekletme}`, 'pause', 'hold'); return; }
     if (a === 'tool') { const tl = RL.prod.tools.find((x) => x.id === (t && t.toolId)); if (tl) changeTool(tl); return; }
     if (a === 'warns') { warnShowYaz({ list: RL.warns.filter((w) => w.t), title: 'Bu işin uyarıları' }); return; }
@@ -1347,7 +1356,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // Hurda yalnız nedenle yazılır (116 a).
   const addScrap = () => {
     if (!sayimOk('prod.run')) return;
-    if (guvence.gerekir('scrap')) { kartIsteYaz({ eylem: 'scrap', devam: () => ovYaz('scrap') }); ovYaz('kartiste'); return; }
+    if (kisiKartiGerekir('scrap')) { kartIsteYaz({ eylem: 'scrap', devam: () => ovYaz('scrap') }); ovYaz('kartiste'); return; }
     ovYaz('scrap');
   };
   // Hatalı kaydı tekrar korumalıdır: cevabı kaybolan gönderim aynı kimlikle yinelenir, ikinci kol açılmaz. Ret metni TMI'nindir.
@@ -2030,6 +2039,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               : <span className="tc-ay1-istasyon" title={baslik}>{icerik}</span>;
           })()}
           <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
+          {/* Darda istasyon adı kısalmasın diye alışma kipi yalnız simgeyle görünür; adı ipucunda. */}
+          {alismaAcik ? <span className="tc-ay1-alisma" role="img" title="Alışma kipi açık · engeller durdurmaz" aria-label="Alışma kipi açık"><Simge ad="book" boyut="k" /></span> : null}
           {/* Darda saat yok; kopukluk ve kayıt riski operatörden saklanmasın diye durum üst çubukta kalır. */}
           {/* Bekleyen işlem varken çip bağlantı rozetinin yerini alır; rozet kabuğa kuyruğu bildirmek için takılı kalır. */}
           {cipGorunur(bkSayi)
@@ -2105,6 +2116,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         {makineKalemi}
         <DurumSuresi durum={o.state} since={since} />
         {pv ? <Rozet ton="uyari">Önizleme · kayıt yapılmaz</Rozet> : null}
+        {alismaAcik ? <span title="Engeller durdurmaz; geçişler kayda yazılır"><Rozet ton="bilgi">Alışma kipi açık</Rozet></span> : null}
         <span className="tc-ay1-bosluk" />
         <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
         {benimIslerim}
@@ -2162,6 +2174,9 @@ const IS_DURUM_RENGI = (s: string) => ({ queued: 'sirada', setup: 'ayar', runnin
 // 1979 (2003 c): planda bölünmüş adımın payları terminalde. Kişinin kendi payı önde, "Payın N, saydığın M" (aşan "+K fazla"); öteki
 // paylar adlarıyla. Makine payında sayılan bilinmiyorsa (sayım makine tutana dek) yalnız adet. Bölünmemiş adımda çip çıkmaz.
 // 3771 a: yetkili çağrısı işin CORE emri ve adımı içindir; CORE dışı işte çağrı yok.
+const ALISMA_GUVENCE_EYLEMI: Record<GuvenceEylemi, 'baslat' | 'devam' | 'bitir' | 'durus' | 'hurda'> = {
+  start: 'baslat', resume: 'devam', restart: 'devam', stop: 'durus', finish: 'bitir', scrap: 'hurda',
+};
 const kartCagrisi = (p: Parameters<typeof tmiEmirId>[0]): { emirId: number; isEmriId: number | null } | null => {
   const emirId = tmiEmirId(p);
   return emirId === null ? null : { emirId, isEmriId: tmiIsEmriId(p) };

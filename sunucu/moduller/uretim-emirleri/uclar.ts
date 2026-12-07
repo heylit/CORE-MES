@@ -31,8 +31,11 @@ import { siparisAcilisiCevabi, siparisAcilisiGovdesi, siparisAcilisiParametresi,
 import { bolmeCozuculeri, siparisAcilisiDurumu, siparisAcilisiYap } from './siparis-acilisi.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Db } from '#cekirdek/db.ts';
-import { terminalKuraliGovdesi, terminalKuraliParametresi, terminalKuraliSatiri, terminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { terminalKuraliniDegistir, terminalKurallari } from './terminal-kurallari.ts';
+import {
+  alismaGecisleriCevabi, alismaGecisleriSorgusu, alismaKisiKartiCevabi, alismaKisiKartiGovdesi,
+  terminalKuraliGovdesi, terminalKuraliParametresi, terminalKuraliSatiri, terminalKurallariCevabi,
+} from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { alismaGecisleri, alismaKisiKartiYaz, terminalKuraliniDegistir, terminalKurallari } from './terminal-kurallari.ts';
 import * as isEmri from './is-emri-servis.ts';
 import { emirleriTopluGuncelle } from './toplu-guncelle.ts';
 import { ARSIV_YETKISI, arsiveAl, arsivOnizleme } from './arsiv.ts';
@@ -1394,6 +1397,16 @@ const terminalKuraliUclari = [
     yontem: 'POST', yol: '/uretim-emirleri/terminal-kurallari/:anahtar/degistir', yetki: TERMINAL_KURALI_ISLEMI, tekrarKorumali: true, parametre: terminalKuraliParametresi,
     govde: terminalKuraliGovdesi, cevap: terminalKuraliSatiri,
     isle: ({ db, kullanici, parametre, govde }) => terminalKuraliniDegistir(db, kullanici, parametre.anahtar, govde.deger, govde.beklenen),
+  }),
+  // 4271: alışma kipinde geçilenler (Arkon Ayarlar › Üretim Terminali) ve ortak cihazda kişi kartsız işlemin izi.
+  uc({
+    yontem: 'GET', yol: '/uretim-emirleri/alisma-gecisleri', yetki: { biri: [TERMINAL_KURALI_ISLEMI, ...ADIMLI_OKUMA_ISLEMLERI] }, sorgu: alismaGecisleriSorgusu,
+    cevap: alismaGecisleriCevabi, isle: ({ db, sorgu }) => alismaGecisleri(db, sorgu.onceki ?? null),
+  }),
+  uc({
+    yontem: 'POST', yol: '/uretim-emirleri/:id/alisma-kisi-karti', yetki: 'terminal.uret', tekrarKorumali: true, parametre: emirParametresi,
+    govde: alismaKisiKartiGovdesi, cevap: alismaKisiKartiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => alismaKisiKartiYaz(db, kullanici.id, parametre.id, govde),
   }),
 ];
 

@@ -2,7 +2,8 @@ import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import type { KuralGecisi, KuralGecisiEngeli, KuralGecisiKurali } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
-import { type KuralGecisiEylemi, type KuralGecisiKipi, kuralGecisiEkle } from './sorgular.ts';
+import type { AlismaKurali } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import { alismaIziVarMi, type KuralGecisiEylemi, type KuralGecisiKipi, kuralGecisiEkle } from './sorgular.ts';
 
 // 4213-2 (karar 4213 madde 1 ve 5; Direkt geç kullanıcının ek isteği): Üretim Terminali'nde kipli sunucu engelleri. Kip Durdur iken engel
 // bugünkü 409'u atar. Öteki kiplerde engeller ilk engelde durmadan toplanır; komut bütün geçilemez denetimlerden sonra `sonlandir` çağırır:
@@ -48,4 +49,26 @@ export class KuralGecisiDenetimi {
       });
     }
   }
+}
+
+// 4271 (karar 07.12 madde 1 ve 2): alışma kipi açıkken veri bozmayan engeller geçilir; her geçiş aynı işlemde 'alisma' kipiyle iz yazar
+// (izsiz geçiş yok, Risk m). Kip kapalıysa ya da iz yazılacak emir yoksa engel kendi hatasını atar.
+export const ALISMA_AYARI = 'uretim-emirleri.terminal-alisma-kipi';
+export async function alismaKipiAcik(db: Db): Promise<boolean> {
+  return (await sistemAyariOku(db, ALISMA_AYARI)) === true;
+}
+
+export interface AlismaIzi { uretimEmriId: number; isEmriId: number | null; kisiId: number; eylem: KuralGecisiEylemi; makineIdleri?: readonly number[] }
+
+export async function alismaylaGec(db: Db, kural: AlismaKurali, metin: string, hata: Error, iz: AlismaIzi | null): Promise<void> {
+  if (iz === null || !(await alismaKipiAcik(db))) throw hata;
+  await kuralGecisiEkle(db, {
+    uretimEmriId: iz.uretimEmriId, isEmriId: iz.isEmriId, kisiId: iz.kisiId, kural, kip: 'alisma', eylem: iz.eylem, gerekce: null,
+    ayrinti: metin.slice(0, 1000), makineIdleri: iz.makineIdleri ?? [],
+  });
+}
+
+// Girişte (başlat, devam, ayar, katıl, devral) geçilen engel sonraki komutlarda (sayım, bitir, duruş) aynı kişi ve emirde yeniden yazılmaz.
+export async function alismaIzindenGec(db: Db, kural: AlismaKurali, hata: Error, kisiId: number, uretimEmriId: number | null): Promise<void> {
+  if (uretimEmriId === null || !(await alismaKipiAcik(db)) || !(await alismaIziVarMi(db, kisiId, uretimEmriId, kural))) throw hata;
 }

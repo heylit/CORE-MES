@@ -174,6 +174,9 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
   before(async () => {
     process.on('warning', uyariDinle);
     ortam = await testVeritabaniKur('uretim_emirleri');
+    // 4271: alışma kipi varsayılan açık; bu dosya engellerin durdurduğunu sınar.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-alisma-kipi', 'false'::jsonb, id FROM k`);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
@@ -2073,5 +2076,106 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     await new Promise((coz) => setImmediate(coz));
     await new Promise((coz) => setImmediate(coz));
     assert.deepEqual(uyarilar.filter((u) => /client\.query\(\)/.test(u)), []);
+  });
+
+  // ---------------- 4271 alışma kipi (karar 07.12 madde 1 ve 2) ----------------
+  // Dosya alışma kipi kapalı kurulur (before); bu testler açar ve kapatır. İz aynı işlemde, 'alisma' kipiyle ve gerekçesiz yazılır.
+  const alisma = (acik: boolean) => sahip().sorgu("UPDATE ayar SET deger = $1::jsonb WHERE anahtar = 'uretim-emirleri.terminal-alisma-kipi'", [JSON.stringify(acik)]);
+  const alismaIzleri = (emirId: number) => vt().sorgu<{ kural: string; kip: string; eylem: string; gerekce: string | null; kisiId: number }>(
+    'SELECT kural, kip, eylem, gerekce, kisi_id AS "kisiId" FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [emirId]);
+
+  test('4271 alışma: yetkinliksiz kişi başlatır, iz yetkinlik-yok; kip kapalıyken aynı başlatma 403 ve iz yok', async () => {
+    const ist = await istasyonKur();
+    const emir = await emirAc(ist);
+    const yetkinsiz = await kisiId('yetkinsiz');
+    await alisma(true);
+    try {
+      assert.equal((await baslat(emir.id, 'yetkinsiz')).durum, 200);
+    } finally { await alisma(false); }
+    assert.deepEqual(await alismaIzleri(emir.id), [{ kural: 'yetkinlik-yok', kip: 'alisma', eylem: 'baslat', gerekce: null, kisiId: yetkinsiz }]);
+    const ikinci = await emirAc(ist);
+    assert.equal((await baslat(ikinci.id, 'yetkinsiz')).durum, 403);
+    assert.equal(await durumOku(ikinci.id), 'planli');
+    assert.deepEqual(await alismaIzleri(ikinci.id), []);
+  });
+
+  test('4271 alışma: kapsam dışı kişi başlatır (kapsam-disi ve yetkinlik-yok izi), aynı emirde bitirir, ikinci iz yazılmaz; izsiz emirde bitiremez', async () => {
+    const ist = await istasyonKur();
+    const baska = await istasyonKur();
+    const emir = await emirAc(ist);
+    const oteki = await emirAc(ist);
+    await kapsamYaz(await merkezi(baska));
+    await alisma(true);
+    try {
+      assert.equal((await baslat(emir.id, 'kapsamli')).durum, 200);
+      assert.deepEqual((await alismaIzleri(emir.id)).map((x) => x.kural), ['kapsam-disi', 'yetkinlik-yok']);
+      assert.equal((await bitirAdetsiz(emir.id, 'kapsamli')).durum, 200);
+      assert.deepEqual((await alismaIzleri(emir.id)).map((x) => x.kural), ['kapsam-disi', 'yetkinlik-yok'], 'sonraki komut yeni iz yazmaz');
+      // Başkasının başlattığı emirde kapsam dışı kişinin girişte izi yoktur: bitiremez.
+      assert.equal((await baslat(oteki.id)).durum, 200);
+      assert.equal((await bitirAdetsiz(oteki.id, 'kapsamli')).durum, 403);
+      assert.equal(await durumOku(oteki.id), 'basladi');
+    } finally {
+      await alisma(false);
+      await kapsamYaz();
+    }
+  });
+
+  test('4271 alışma: duruşta sayım yazılır ve iz durusta-sayim; kip kapalıyken 409', async () => {
+    await nedenleriKur();
+    const ist = await istasyonKur();
+    const emir = await emirAc(ist);
+    assert.equal((await baslat(emir.id)).durum, 200);
+    assert.equal((await durdur(emir.id, durusId)).durum, 200);
+    assert.equal((await sayimYap(emir.id, 1)).durum, 409);
+    assert.equal((await toplam(emir.id)).n, 0);
+    await alisma(true);
+    try {
+      assert.equal((await sayimYap(emir.id, 1)).durum, 200);
+    } finally { await alisma(false); }
+    assert.equal((await toplam(emir.id)).n, 1);
+    assert.deepEqual((await alismaIzleri(emir.id)).map((x) => [x.kural, x.eylem]), [['durusta-sayim', 'sayim']]);
+  });
+
+  test('4271 alışma (Risk r): kaydı bozan engel alışma kipinde de durur; ilk parça kararı bekleyen parça varken bitirme 409, iz yok', async () => {
+    const ist = await istasyonKur();
+    const emir = await emirAc(ist);
+    await alisma(true);
+    try {
+      assert.equal((await baslat(emir.id)).durum, 200);
+      assert.equal((await sayimYap(emir.id, 1)).durum, 200);
+      assert.equal((await bitirAdetsiz(emir.id)).durum, 409);
+      assert.equal(await durumOku(emir.id), 'basladi');
+    } finally { await alisma(false); }
+    assert.deepEqual(await alismaIzleri(emir.id), []);
+  });
+
+  test('4271 alışma: ortak cihazda kişi kartsız işlem izi yalnız kip açıkken yazılır; geçilenler listesinde kişi ve emirle görünür', async () => {
+    const emir = await emirAc(await istasyonKur());
+    const kart = (id: number) => istek<{ kayitId?: number; hata?: { kod: string } }>(kisiCerezi('operator'), 'POST', `/uretim-emirleri/${String(id)}/alisma-kisi-karti`, { isEmriId: null, eylem: 'baslat' });
+    assert.equal((await kart(emir.id)).durum, 409, 'kip kapalı');
+    assert.deepEqual(await alismaIzleri(emir.id), []);
+    await alisma(true);
+    try {
+      assert.equal((await kart(emir.id)).durum, 200);
+      assert.equal((await kart(2147483000)).durum, 404);
+    } finally { await alisma(false); }
+    assert.deepEqual((await alismaIzleri(emir.id)).map((x) => [x.kural, x.eylem, x.kip]), [['kisi-karti', 'baslat', 'alisma']]);
+    const liste = await istek<{ satirlar: { uretimEmriId: number; kural: string; kisi: string | null; emirNo: string | null }[] }>(kisiCerezi('yonetici'), 'GET', '/uretim-emirleri/alisma-gecisleri');
+    assert.equal(liste.durum, 200);
+    const satir = liste.govde.satirlar.find((x) => x.uretimEmriId === emir.id);
+    assert.equal(satir?.kural, 'kisi-karti');
+    assert.equal(satir?.emirNo, emir.emirNo);
+    assert.ok(satir?.kisi, 'kişi adı');
+    assert.equal((await istek(kisiCerezi('operator'), 'GET', '/uretim-emirleri/alisma-gecisleri')).durum, 403, 'operatör listeyi görmez');
+  });
+
+  test('4271 alışma: iz tablosu alışma kuralını yalnız alisma kipinde, sunucu engelini alisma kipinde kabul etmez', async () => {
+    const emir = await emirAc(await istasyonKur());
+    const ekle = (kural: string, kip: string) => sahip().sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, $3, $4, 'baslat', 'ORN')`, [emir.id, yoneticiId, kural, kip]);
+    await assert.rejects(ekle('kapsam-disi', 'gec'), /emir_adimi_kural_gecisi_alisma_kurali/);
+    await assert.rejects(ekle('makine-ayrimi', 'alisma'), /emir_adimi_kural_gecisi_alisma_kurali/);
+    await ekle('kisi-karti', 'alisma');
   });
 });

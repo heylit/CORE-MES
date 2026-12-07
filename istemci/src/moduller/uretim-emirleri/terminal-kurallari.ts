@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TerminalKuraliAyari, TerminalKuraliSatiri, TerminalKurallariCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type {
+  AlismaGecisleriCevabi, AlismaKisiKartiGovdesi, TerminalKuraliAyari, TerminalKuraliSatiri, TerminalKurallariCevabi,
+} from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { useBildirim } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
@@ -49,5 +51,20 @@ export function useTerminalKuraliYaz() {
       bildir('hata', hataIletisi(h, 'Kural kaydedilemedi.'));
       await istemci.invalidateQueries({ queryKey: ANAHTAR });
     },
+  });
+}
+
+// 4271 (karar 07.12 madde 1): alışma kipi. Açıkken ortak cihaz kişi kartı istemez; geçiş sunucuya iz olarak yazılır.
+export const ALISMA_AYARI = 'uretim-emirleri.terminal-alisma-kipi' satisfies TerminalKuraliAyari;
+export function alismaKipiAcik(c: TerminalKurallariCevabi | undefined): boolean {
+  return c?.ayarlar.find((x) => x.ayar.anahtar === ALISMA_AYARI)?.ayar.deger === true;
+}
+export function alismaKisiKartiYaz(emirId: number, isEmriId: number | null, eylem: AlismaKisiKartiGovdesi['eylem']): Promise<unknown> {
+  return api.post(`/uretim-emirleri/${String(emirId)}/alisma-kisi-karti`, { isEmriId, eylem }, { istekKimligi: yeniIstekKimligi() });
+}
+export function useAlismaGecisleri(onceki: number | null, etkin = true) {
+  return useQuery({
+    queryKey: ['uretim-emirleri', 'alisma-gecisleri', onceki], enabled: etkin,
+    queryFn: () => api.get<AlismaGecisleriCevabi>(`/uretim-emirleri/alisma-gecisleri${onceki === null ? '' : `?onceki=${String(onceki)}`}`),
   });
 }
