@@ -77,6 +77,16 @@ describe('işaret gönderme (4272-1)', () => {
     await waitFor(() => expect(okuma).toHaveBeenCalledTimes(2));
   });
 
+  it.each([[404, 'BULUNAMADI', 'İş bulunamadı.'], [400, 'DOGRULAMA', 'Madde bu işin listesinde değil.'], [403, 'YETKI_YOK', 'Yetkiniz yok.']] as const)('%i da kalıcıdır: bekleyen düşer, ileti söylenir, liste yeniden okunur (Test B3)', async (durum, kod, mesaj) => {
+    const { r, okuma, bildir } = kur();
+    await waitFor(() => expect(r.result.current.hali(IS)).not.toBeNull());
+    vi.spyOn(api, 'post').mockRejectedValue(new ApiHatasi(durum, { kod, mesaj }));
+    act(() => r.result.current.degistir(IS, 2));
+    await waitFor(() => expect(bildir).toHaveBeenCalledWith(mesaj));
+    expect(r.result.current.bekleyenSayisi).toBe(0);
+    await waitFor(() => expect(okuma).toHaveBeenCalledTimes(2));
+  });
+
   it('bağlantı yokken işaret bekler; bağlantı dönünce aynı hedef hâlle yeniden gider', async () => {
     const { r, bildir } = kur();
     await waitFor(() => expect(r.result.current.hali(IS)).not.toBeNull());
@@ -95,10 +105,35 @@ describe('işaret gönderme (4272-1)', () => {
     expect(bildir).not.toHaveBeenCalled();
     expect(r.result.current.hali(IS)!.x).toBe(2);
   });
+
+  it('ağ ya da sunucu hatasında yeniden deneme aralığı her seferinde iki katına çıkar; bağlantı dönünce hemen denenir (Risk N3)', async () => {
+    const { r } = kur();
+    await waitFor(() => expect(r.result.current.hali(IS)).not.toBeNull());
+    const yazma = vi.spyOn(api, 'post').mockRejectedValue(new ApiHatasi(500, null));
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    try {
+      act(() => r.result.current.degistir(IS, 2));
+      const ilerle = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+      await ilerle(4_000);
+      expect(yazma).toHaveBeenCalledTimes(3);
+      // İlk bekleme 15 sn: 15. saniyedeki aralık erken kalır, 30. saniyede gider; ikinci bekleme 30 sn (63. sn), 75. saniyede gider.
+      await ilerle(25_000);
+      expect(yazma).toHaveBeenCalledTimes(3);
+      await ilerle(5_000);
+      expect(yazma).toHaveBeenCalledTimes(6);
+      await ilerle(40_000);
+      expect(yazma, 'ikinci bekleme dolmadan yeniden gitmez').toHaveBeenCalledTimes(6);
+      await ilerle(9_000);
+      expect(yazma).toHaveBeenCalledTimes(9);
+      await act(async () => { window.dispatchEvent(new Event('online')); await vi.advanceTimersByTimeAsync(4_000); });
+      expect(yazma).toHaveBeenCalledTimes(12);
+      expect(r.result.current.bekleyenSayisi).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
 });
 
 describe('"Sıradaki işe hazırlan" penceresi (4272-1)', () => {
-  const IS_TAM = { no: 'ORN-IE-2', op: 'Op 20', part: 'ORN parça', pkg: { rev: 'B' }, due: null } as unknown as Is;
+  const IS_TAM = { no: 'ORN-IE-2', op: 'Op 20', part: 'ORN parça', pkg: { rev: 'B' }, due: '2026-12-31' } as unknown as Is;
   const hali = (ek: Partial<IsHazirligi['maddeler'][number]>[] = [{}, {}]): IsHazirligi => {
     const maddeler = ek.map((e, i) => ({ madde: MADDELER[i]!, isaretli: false, gonderiliyor: false, kisi: null, zaman: null, ...e }));
     return { maddeler, x: maddeler.filter((m) => m.isaretli).length, y: maddeler.length };
@@ -112,6 +147,7 @@ describe('"Sıradaki işe hazırlan" penceresi (4272-1)', () => {
   it('başlık iş no ile; sayaç x/y; işaretli madde kim ve saatle; dokunuş maddeyi değiştirir', () => {
     const degistir = ac({ hazirlik: hali([{ isaretli: true, kisi: 'ORN Operatör', zaman: '2026-12-07T08:05:00Z' }, {}]) });
     expect(screen.getByRole('dialog', { name: /ORN-IE-2 · Sıradaki işe hazırlan/ })).toBeTruthy();
+    expect(screen.getByText(/Termin 31\.12\.2026/)).toBeTruthy();
     expect(screen.getByText('Hazırlık 1/2')).toBeTruthy();
     const kutular = screen.getAllByRole('checkbox');
     expect(kutular.map((k) => k.getAttribute('aria-checked'))).toEqual(['true', 'false']);

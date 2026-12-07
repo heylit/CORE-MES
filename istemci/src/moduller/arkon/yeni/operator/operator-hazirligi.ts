@@ -11,6 +11,8 @@ import type { Is } from './tipler.ts';
 // (aynı hedef hâl; sunucu yeniden gönderimi yazmaz). 409/404/400 kalıcıdır: yeniden denenmez, ileti çıkar ve hâl yenilenir (Risk 4).
 const ANAHTAR = ['arkon', 'operator-hazirligi'] as const;
 const YENIDEN_DENE_MS = 15_000;
+// Ağ ya da sunucu hatasında bekleme her denemede iki katına çıkar (15 sn ... 5 dk); bağlantı dönünce hemen denenir.
+const EN_UZUN_BEKLEME_MS = 300_000;
 
 export interface HazirlikMaddesiHali { madde: OperatorHazirlikMaddesi; isaretli: boolean; gonderiliyor: boolean; kisi: string | null; zaman: string | null }
 export interface IsHazirligi { maddeler: HazirlikMaddesiHali[]; x: number; y: number }
@@ -47,6 +49,7 @@ export function useOperatorHazirligi(isler: readonly Pick<Is, 'pkg'>[], bildir: 
   });
   const [bekleyenler, bekleyenYaz] = useState<ReadonlyMap<string, Bekleyen>>(new Map());
   const yolda = useRef(new Set<string>());
+  const sonraki = useRef(new Map<string, { zaman: number; bekleme: number }>());
   const bildirRef = useRef(bildir);
   bildirRef.current = bildir;
 
@@ -60,9 +63,15 @@ export function useOperatorHazirligi(isler: readonly Pick<Is, 'pkg'>[], bildir: 
         istemci.setQueriesData<OperatorHazirligiCevabi>({ queryKey: ANAHTAR }, (eski) => eski && {
           ...eski, isler: eski.isler.map((x) => (x.isEmriId === c.isEmriId ? { isEmriId: c.isEmriId, isaretler: c.isaretler } : x)),
         });
+        sonraki.current.delete(k);
         bekleyenYaz((m) => { const y = new Map(m); y.delete(k); return y; });
       }, (h: unknown) => {
-        if (!kalici(h)) return;
+        if (!kalici(h)) {
+          const bekleme = Math.min(EN_UZUN_BEKLEME_MS, (sonraki.current.get(k)?.bekleme ?? YENIDEN_DENE_MS / 2) * 2);
+          sonraki.current.set(k, { zaman: Date.now() + bekleme, bekleme });
+          return;
+        }
+        sonraki.current.delete(k);
         bekleyenYaz((m) => { const y = new Map(m); y.delete(k); return y; });
         bildirRef.current(hataIletisi(h, 'Hazırlık işareti yazılamadı.'));
         void istemci.invalidateQueries({ queryKey: ANAHTAR });
@@ -73,10 +82,17 @@ export function useOperatorHazirligi(isler: readonly Pick<Is, 'pkg'>[], bildir: 
   // Bağlantı yokken kalan işaretler aralıkla ve bağlantı dönünce yeniden gider.
   useEffect(() => {
     if (bekleyenler.size === 0) return undefined;
-    const dene = () => { for (const b of bekleyenler.values()) gonder(b); };
-    const sayac = setInterval(dene, YENIDEN_DENE_MS);
-    window.addEventListener('online', dene);
-    return () => { clearInterval(sayac); window.removeEventListener('online', dene); };
+    const dene = (hemen: boolean) => {
+      for (const b of bekleyenler.values()) {
+        const z = sonraki.current.get(anahtar(b.isEmriId, b.maddeId));
+        if (hemen || z === undefined || z.zaman <= Date.now()) gonder(b);
+      }
+    };
+    const aralik = () => { dene(false); };
+    const baglandi = () => { dene(true); };
+    const sayac = setInterval(aralik, YENIDEN_DENE_MS);
+    window.addEventListener('online', baglandi);
+    return () => { clearInterval(sayac); window.removeEventListener('online', baglandi); };
   }, [bekleyenler, gonder]);
 
   const degistir = useCallback((is: Pick<Is, 'pkg'>, maddeId: number) => {

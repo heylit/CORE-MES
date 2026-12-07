@@ -5,6 +5,7 @@ import type { HataliGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hurdaNedeniYokIletisi } from '../../../../../../arkon/web/src/data/hurda-nedeni.ts';
 import { tmiEmirId, type TmiPaketi } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { sure } from '../cekirdek/bicim.ts';
+import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import type { DurusNedeni } from '../cekirdek/ayarlar.ts';
 import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
@@ -221,7 +222,7 @@ export function SonrakiHazirlik({ is, hazirlik, bagli, ileti, talimatlar, kapat,
   const bekleyen = hazirlik?.maddeler.some((m) => m.gonderiliyor) ?? false;
   return (
     <Pencere acik kapat={kapat} baslik={`${is.no} · Sıradaki işe hazırlan`} alt={<Dugme onClick={kapat}>Tamam</Dugme>}>
-      <p className="tc-ay1-soluk">Sonraki iş · {is.op} · {is.part}{is.pkg ? ` · Rev ${is.pkg.rev}` : ''}{is.due ? ` · Termin ${is.due}` : ''}</p>
+      <p className="tc-ay1-soluk">Sonraki iş · {is.op} · {is.part}{is.pkg ? ` · Rev ${is.pkg.rev}` : ''}{is.due ? ` · Termin ${tarihMetni(is.due)}` : ''}</p>
       {!bagli && bekleyen ? <p className="tc-ay1-alisma-serit" role="status"><Simge ad="alert" />Bağlantı yok · işaretler bağlantı gelince gönderilir</p> : null}
       {ileti ? <p className="tc-ay1-alisma-serit" role="status"><Simge ad="alert" />{ileti}</p> : null}
       {hazirlik === null ? <p className="tc-ay1-soluk">Hazırlık listesi okunamadı.</p> : hazirlik.y === 0 ? (

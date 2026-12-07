@@ -6,7 +6,7 @@ import {
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
   isBasladiMi, basladiIletisi, sahaDevriIletisi,
-  numuneBildirimi, bildirimGorevi, pencereBildirimleri,
+  numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -342,5 +342,17 @@ describe('İş ayrıntısı Bildirimler satırları (4240 D5)', () => {
   });
   it('planlı duruş ve vardiya notu tabloda tekrarlanmaz (kendi bantlarında yazar); ötekiler sırasıyla kalır', () => {
     expect(pencereBildirimleri([u('plan'), u('hz'), u('devir'), u('saha'), u('gorev:pend')], null).map((x) => x.anahtar)).toEqual(['hz', 'saha', 'gorev:pend']);
+  });
+});
+
+describe('operatör hazırlığı sayacı (4272-1, Test B2)', () => {
+  it('liste boşsa (y=0) sayaç metni ve görev eki yok, D-01 önerilmez; okunmadıysa da yok', () => {
+    expect(hazirlikMetni({ hazirlik: { x: 0, y: 0 } })).toBeNull();
+    expect(hazirlikMetni({ hazirlik: undefined })).toBeNull();
+    expect(hazirlikMetni({ hazirlik: { x: 1, y: 3 } })).toBe('1/3');
+    expect(hazirlikYarimdanAz({ hazirlik: { x: 0, y: 0 } })).toBe(false);
+    const o = is({ state: 'done' });
+    expect(siradakiGorev(o, kontrolTakvimi(o, 0, 0), is({ no: 'IE-2', part: 'ORN', hazirlik: { x: 0, y: 0 } }), undefined, 0)?.d).toBe('IE-2 · ORN');
+    expect(siradakiGorev(o, kontrolTakvimi(o, 0, 0), is({ no: 'IE-2', part: 'ORN', hazirlik: { x: 1, y: 4 } }), undefined, 0)?.d).toBe('IE-2 · ORN · hazırlık 1/4');
   });
 });

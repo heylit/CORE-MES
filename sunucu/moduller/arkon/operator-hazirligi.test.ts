@@ -7,6 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import { operatorHazirlikListesi } from '#paylasilan/operator-hazirligi.ts';
 import { operatorHazirligiCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -17,7 +18,7 @@ import { operatorHazirliklari } from './disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
 // 4272 (karar 07.12 madde 1, 2, 4; Risk 1-3): "Sıradaki işe hazırlan" operatör hazırlığı. Liste türe göre (yoksa genel), işaret iş emri
-// düzeyinde son olay; yeniden gönderim yazmaz, başka cihaz değiştirdiyse 409; listede olmayan madde 422; yazma terminalde üretim ister. Veri uydurmadır.
+// düzeyinde son olay; yeniden gönderim yazmaz, başka cihaz değiştirdiyse 409; listede olmayan madde 400; yazma terminalde üretim ister. Veri uydurmadır.
 describe('arkon operatör hazırlığı (4272, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
@@ -92,6 +93,7 @@ describe('arkon operatör hazırlığı (4272, gerçek PostgreSQL)', () => {
     await kisiEkle('planlama_proje', 'planlama_proje');
     await kisiEkle('operator', 'operator');
     await kisiEkle('operator2', 'operator');
+    await kisiEkle('sevkiyat', 'sevkiyat');
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('OHZ-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('OHZ-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     urunNo = (await ortam.sahip.tek<{ no: number }>(
@@ -177,5 +179,47 @@ describe('arkon operatör hazırlığı (4272, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO arkon_operator_hazirlik_olayi (is_emri_id, madde_id, olay, kisi_id) VALUES ($1, $2, 'isaretle', $3)", [ie, m1!.id, yoneticiId]);
     await assert.rejects(o().sahip.sorgu("UPDATE arkon_operator_hazirlik_olayi SET olay = 'kaldir' WHERE is_emri_id = $1", [ie]));
     await assert.rejects(o().sahip.sorgu("UPDATE arkon_operator_hazirlik_maddesi SET simge = 'Büyük Harf' WHERE id = $1", [m1!.id]), /arkon_operator_hazirlik_maddesi_simge/);
+  });
+
+  test('Test 4272-1 A3: liste sıra, eşitse kimlik sırasıyla gelir (sunucu ve paylaşılan seçim)', async () => {
+    const ekle = async (ad: string, sira: number) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO arkon_operator_hazirlik_maddesi (ad, simge, sira, istasyon_turu) VALUES ($1, 'tool', $2, 'mark') RETURNING id", [ad, sira]))!.id;
+    const x = await ekle('ORN sıra 30', 30);
+    const y = await ekle('ORN sıra 10 a', 10);
+    const z = await ekle('ORN sıra 10 b', 10);
+    try {
+      const c = await oku('operator', []);
+      assert.deepEqual(c.maddeler.filter((m) => m.tur === 'mark').map((m) => m.id), [y, z, x]);
+      assert.deepEqual(operatorHazirlikListesi([...c.maddeler].reverse(), 'mark').map((m) => m.id), [y, z, x]);
+    } finally {
+      await o().sahip.sorgu('UPDATE arkon_operator_hazirlik_maddesi SET acik = false WHERE id = ANY($1)', [[x, y, z]]);
+    }
+  });
+
+  test('Test 4272-1 A11: Üretim Terminali sayfası olup Arkon rolü olmayan kişi (sevkiyat) okuyamaz (pkgs okuma rolü; 403, işaret görmez)', async () => {
+    const ie = await isEmriAc();
+    const c = await istek('sevkiyat', 'GET', `/arkon/operator-hazirligi?isEmriIdleri=${String(ie)}`);
+    assert.equal(c.durum, 403, JSON.stringify(c.govde));
+  });
+
+  test('Test 4272-1 A14: disari x kaldırılan maddeyi saymaz', async () => {
+    const ie = await isEmriAc();
+    const [m1, m2] = await genel();
+    const xy = async () => (await o().vt.okumaTx((db) => operatorHazirliklari(db, [{ isEmriId: ie, tur: 'depo' }]))).get(ie);
+    assert.equal((await isaretle('operator', ie, m1!.id, true, null)).durum, 200);
+    assert.equal((await isaretle('operator', ie, m2!.id, true, null)).durum, 200);
+    assert.deepEqual(await xy(), { x: 2, y: 4 });
+    const son = (await oku('operator', [ie])).isler[0]!.isaretler.find((i) => i.maddeId === m1!.id)!;
+    assert.equal((await isaretle('operator', ie, m1!.id, false, son.sonOlay)).durum, 200);
+    assert.deepEqual(await xy(), { x: 1, y: 4 });
+  });
+
+  test('Test 4272-1 G5-G8: kırpılmamış ad, yedi tür dışı istasyon türü, sıfır iş emri reddedilir; madde tablosu boşaltılamaz', async () => {
+    const [m1] = await genel();
+    await assert.rejects(o().sahip.sorgu("INSERT INTO arkon_operator_hazirlik_maddesi (ad, simge, sira) VALUES (' ORN boşluklu ', 'tool', 50)"), /arkon_operator_hazirlik_maddesi_ad/);
+    await assert.rejects(o().sahip.sorgu("INSERT INTO arkon_operator_hazirlik_maddesi (ad, simge, sira, istasyon_turu) VALUES ('ORN tür', 'tool', 50, 'freze')"), /arkon_operator_hazirlik_maddesi_tur/);
+    await assert.rejects(o().sahip.sorgu("INSERT INTO arkon_operator_hazirlik_olayi (is_emri_id, madde_id, olay, kisi_id) VALUES (0, $1, 'isaretle', $2)", [m1!.id, yoneticiId]), /arkon_operator_hazirlik_olayi_is_emri/);
+    await assert.rejects(o().sahip.sorgu('TRUNCATE arkon_operator_hazirlik_maddesi CASCADE'), /Operatör hazırlık maddesi silinmez/);
+    assert.equal((await genel()).length, 4);
   });
 });

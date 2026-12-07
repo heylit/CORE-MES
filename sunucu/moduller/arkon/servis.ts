@@ -3675,7 +3675,7 @@ const kmNumunePlaniGecerli = kmNumunePlaniGecerliOku;
 
 // 4272 (karar 07.12 madde 1, 2; Risk 1-4): operatör hazırlığı. Okuma bütün açık maddeleri ve istenen işlerin işaretlerini (son olay) döner;
 // listeyi paketin türü seçer. Yazma terminaldeki işe yapılır (paket görünür olmalı, kapsam ve rol `belge`'de): madde açık ve işin türünün
-// ya da genel listenin olmalı (değilse 422). Hâl zaten istenen ise yazılmaz (aynı isteğin yeniden gönderimi); ekranın gördüğü son olay
+// ya da genel listenin olmalı (değilse 400). Hâl zaten istenen ise yazılmaz (aynı isteğin yeniden gönderimi); ekranın gördüğü son olay
 // değiştiyse başka cihaz yazmıştır, 409. Kişi oturumdandır.
 import type { OperatorHazirligiCevabi, OperatorHazirlikIsaretleCevabi, OperatorHazirlikIsaretleGovdesi, OperatorHazirlikIsareti } from '#paylasilan/sozlesme/arkon.ts';
 import { OPERATOR_HAZIRLIK_TURLERI, operatorHazirlikListesi } from '#paylasilan/operator-hazirligi.ts';
