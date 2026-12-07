@@ -13,7 +13,7 @@ const oge = (n: number, ek: Partial<PpapOgesi> = {}): PpapOgesi => ({
 const DOSYA: PpapDosyaCevabi = {
   dosya: {
     id: 7, resimId: 3, malzemeNo: 40, parcaKodu: 'ORN-001', parcaAdi: 'ORN- Flanş', revizyon: 'B', seviye: 3, neden: 'yeni-parca', pswDurumu: 'hazirlaniyor',
-    acilis: '2026-11-30T07:30:00.000Z', aciklama: null, acanAd: 'Deneme Mühendis', surum: 4, kapali: false, gonderilecek: 16, hazir: 1,
+    acilis: '2026-11-30T07:30:00.000Z', aciklama: null, acanAd: 'Deneme Mühendis', musteriFirmaId: null, musteriAd: null, siparisNo: null, parcaAgirligiKg: null, surum: 4, kapali: false, gonderilecek: 16, hazir: 1,
   },
   ogeler: Array.from({ length: 18 }, (_, i) => {
     const n = i + 1;
@@ -99,7 +99,7 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
     if (yol === '/kalite-merkezi/ppap/7/paketler') {
       if (yontem === 'POST') {
         yazmalar.push({ yol, govde });
-        paketler.unshift({ no: (paketler[0]?.no ?? 0) + 1, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null });
+        paketler.unshift({ no: (paketler[0]?.no ?? 0) + 1, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null });
       }
       return json({ paketler });
     }
@@ -136,7 +136,7 @@ describe('PPAP dosyaları', () => {
     expect(await within(serit).findByText('P2')).toBeTruthy();
     expect(within(serit).getByText('2 paket')).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
-    const eski: PpapPaketOzeti[] = [{ no: 3, hazirlayanAd: null, hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null }];
+    const eski: PpapPaketOzeti[] = [{ no: 3, hazirlayanAd: null, hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null }];
     ac(MUHENDIS, { ...DOSYA, dosya: { ...DOSYA.dosya, pswDurumu: 'gonderildi' } }, 'ppap', eski);
     await klasoruAc();
     const s2 = screen.getByRole('region', { name: 'Gönderim paketleri' });

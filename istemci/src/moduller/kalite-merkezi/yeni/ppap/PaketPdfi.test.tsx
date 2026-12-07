@@ -36,7 +36,7 @@ const oge = (n: number): PpapOgesi => ({
 const dosya = (pswDurumu: PpapDosyaCevabi['dosya']['pswDurumu'] = 'hazirlaniyor'): PpapDosyaCevabi => ({
   dosya: {
     id: 7, resimId: 3, malzemeNo: 40, parcaKodu: 'ORN-001', parcaAdi: 'ORN- Flanş', revizyon: 'B', seviye: 3, neden: 'yeni-parca', pswDurumu,
-    acilis: '2026-11-30T07:30:00.000Z', aciklama: null, acanAd: 'Deneme Mühendis', surum: 4, kapali: false, gonderilecek: 16, hazir: 1,
+    acilis: '2026-11-30T07:30:00.000Z', aciklama: null, acanAd: 'Deneme Mühendis', musteriFirmaId: null, musteriAd: null, siparisNo: null, parcaAgirligiKg: null, surum: 4, kapali: false, gonderilecek: 16, hazir: 1,
   },
   ogeler: Array.from({ length: 18 }, (_, i) => oge(i + 1)),
 });
@@ -44,7 +44,7 @@ const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde)
 
 function ac(k: TestKullanicisi, pdfOzeti: string | null, secenek: { d?: PpapDosyaCevabi; cakisma?: boolean } = {}) {
   const d = secenek.d ?? dosya();
-  const paketler: PpapPaketOzeti[] = [{ no: 2, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti }];
+  const paketler: PpapPaketOzeti[] = [{ no: 2, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null }];
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const okunan: string[] = [];
   kmAc('ppap', k, {}, { uc: (yontem, yol, govde) => {
