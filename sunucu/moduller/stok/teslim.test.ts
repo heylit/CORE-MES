@@ -3554,6 +3554,11 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const makine = async () => (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`T4213M-${sira}-${++m}`, 'Tezgah', a.id]))!.id;
     if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
     if (!kisiler.has('uretim_muduru_4213')) await kisiEkle('uretim_muduru_4213', 'uretim_muduru');
+    if (!cerezler.has('yonetici')) {
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+      assert.equal(g.statusCode, 200);
+      cerezler.set('yonetici', String(g.headers['set-cookie']).split(';')[0] ?? '');
+    }
     if (!kisiler.has('operator')) await kisiEkle('operator', 'operator');
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
     const ac = async () => (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
@@ -3578,9 +3583,12 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const ilk = await kurallar('operator');
     assert.deepEqual([deger(ilk, KARTSIZ), deger(ilk, OTOMATIK), ilk.yazabilir], ['durdur', true, false], 'varsayılan bugünkü davranış; operatör yalnız okur');
     assert.equal((await yaz('operator', KARTSIZ, 'sor', 'durdur')).durum, 403, 'operatör kipi değiştiremez');
-    assert.equal((await kurallar('uretim_muduru_4213')).yazabilir, true);
-    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'gevset', 'durdur')).durum, 400, 'listede olmayan kip yazılmaz');
-    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'uyar')).durum, 409, 'ekranın gördüğü değer eskiyse yazılmaz');
+    // 4273 madde 4: yazma yalnız yönetici; üretim müdürü görür.
+    assert.equal((await kurallar('uretim_muduru_4213')).yazabilir, false);
+    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'durdur')).durum, 403, 'üretim müdürü kipi değiştiremez');
+    assert.equal((await kurallar('yonetici')).yazabilir, true);
+    assert.equal((await yaz('yonetici', KARTSIZ, 'gevset', 'durdur')).durum, 400, 'listede olmayan kip yazılmaz');
+    assert.equal((await yaz('yonetici', KARTSIZ, 'sor', 'uyar')).durum, 409, 'ekranın gördüğü değer eskiyse yazılmaz');
     const genel = await istek<Hata>('uretim_muduru_4213', 'POST', `/ayarlar/${KARTSIZ}/degistir`, { deger: 'sor', beklenen: 'durdur' });
     assert.ok(genel.durum === 403 || genel.durum === 409 || genel.durum === 404, `genel ayar ucu yazmaz: ${String(genel.durum)}`);
 
@@ -3589,7 +3597,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       const e1 = await ac();
       const durdur = await baslat('operator', e1, { refakatPartisiId: null, gerekce: 'Kart basılamadı' });
       assert.equal(durdur.durum, 403, 'Durdur kipinde operatör gerekçeyle başlatamaz');
-      const sor = await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'durdur');
+      const sor = await yaz('yonetici', KARTSIZ, 'sor', 'durdur');
       assert.equal(sor.durum, 200, JSON.stringify(sor.govde));
       assert.equal(deger(await kurallar('operator'), KARTSIZ), 'sor');
       assert.equal((await baslat('operator', e1, { refakatPartisiId: null, gerekce: null })).durum, 409, 'Sorarak geçte de kartsız ve gerekçesiz başlamaz');
@@ -3602,7 +3610,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       const istekSayisi = async (e: number) => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [e]))!.n;
       assert.equal(await istekSayisi(e1), 1, 'otomatik istek açıkken eksik girdiye istek açılır');
 
-      assert.equal((await yaz('uretim_muduru_4213', OTOMATIK, false, true)).durum, 200);
+      assert.equal((await yaz('yonetici', OTOMATIK, false, true)).durum, 200);
       const e2 = await ac();
       const hazirlik = await istek<UretimHazirligiCevabi>('operator', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: e2, istasyonId: a.id });
       assert.equal(hazirlik.durum, 200, JSON.stringify(hazirlik.govde));
@@ -3615,8 +3623,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       assert.equal(sayim.durum, 400, 'malzeme gelmeden sayım kuralı (3340) değişmez');
     } finally {
       const son = await kurallar('uretim_muduru_4213');
-      if (deger(son, KARTSIZ) !== 'durdur') await yaz('uretim_muduru_4213', KARTSIZ, 'durdur', deger(son, KARTSIZ) as string);
-      if (deger(son, OTOMATIK) !== true) await yaz('uretim_muduru_4213', OTOMATIK, true, false);
+      if (deger(son, KARTSIZ) !== 'durdur') await yaz('yonetici', KARTSIZ, 'durdur', deger(son, KARTSIZ) as string);
+      if (deger(son, OTOMATIK) !== true) await yaz('yonetici', OTOMATIK, true, false);
     }
   });
 });

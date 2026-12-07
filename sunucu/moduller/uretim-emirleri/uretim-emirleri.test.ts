@@ -174,9 +174,10 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
   before(async () => {
     process.on('warning', uyariDinle);
     ortam = await testVeritabaniKur('uretim_emirleri');
-    // 4271: alışma kipi varsayılan açık; bu dosya engellerin durdurduğunu sınar.
+    // 4271/4273: alışmanın yedi satırı varsayılan Uyarır; bu dosya engellerin durdurduğunu sınar.
     await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
-      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-alisma-kipi', 'false'::jsonb, id FROM k`);
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-' || a, '"durdur"'::jsonb, id
+        FROM k, unnest(ARRAY['kapsam-disi', 'yetkinlik', 'makine-yetkinligi', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti']) a`);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
@@ -2078,9 +2079,11 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     assert.deepEqual(uyarilar.filter((u) => /client\.query\(\)/.test(u)), []);
   });
 
-  // ---------------- 4271 alışma kipi (karar 07.12 madde 1 ve 2) ----------------
-  // Dosya alışma kipi kapalı kurulur (before); bu testler açar ve kapatır. İz aynı işlemde, 'alisma' kipiyle ve gerekçesiz yazılır.
-  const alisma = (acik: boolean) => sahip().sorgu("UPDATE ayar SET deger = $1::jsonb WHERE anahtar = 'uretim-emirleri.terminal-alisma-kipi'", [JSON.stringify(acik)]);
+  // ---------------- 4271 alışma kipi (karar 07.12 madde 1 ve 2), 4273 satır başına etki ----------------
+  // Dosya yedi alışma satırı Durdurur kurulur (before); bu testler Uyarır yapar ve geri alır. İz aynı işlemde, 'gec' kipiyle ve gerekçesiz yazılır.
+  const ALISMA_SATIRLARI = ['kapsam-disi', 'yetkinlik', 'makine-yetkinligi', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti']
+    .map((a) => `uretim-emirleri.terminal-${a}`);
+  const alisma = (acik: boolean) => sahip().sorgu('UPDATE ayar SET deger = $1::jsonb WHERE anahtar = ANY($2::text[])', [JSON.stringify(acik ? 'gec' : 'durdur'), ALISMA_SATIRLARI]);
   const alismaIzleri = (emirId: number) => vt().sorgu<{ kural: string; kip: string; eylem: string; gerekce: string | null; kisiId: number }>(
     'SELECT kural, kip, eylem, gerekce, kisi_id AS "kisiId" FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [emirId]);
 
@@ -2092,7 +2095,7 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     try {
       assert.equal((await baslat(emir.id, 'yetkinsiz')).durum, 200);
     } finally { await alisma(false); }
-    assert.deepEqual(await alismaIzleri(emir.id), [{ kural: 'yetkinlik-yok', kip: 'alisma', eylem: 'baslat', gerekce: null, kisiId: yetkinsiz }]);
+    assert.deepEqual(await alismaIzleri(emir.id), [{ kural: 'yetkinlik-yok', kip: 'gec', eylem: 'baslat', gerekce: null, kisiId: yetkinsiz }]);
     const ikinci = await emirAc(ist);
     assert.equal((await baslat(ikinci.id, 'yetkinsiz')).durum, 403);
     assert.equal(await durumOku(ikinci.id), 'planli');
@@ -2187,7 +2190,7 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
       const r = await istek(kisiCerezi('operator'), 'POST', `/uretim-emirleri/${String(emir.id)}/alisma-kisi-karti`, { isEmriId: baskaIsEmri, eylem: 'baslat' });
       assert.equal(r.durum, 404, 'başka emrin iş emri');
     } finally { await alisma(false); }
-    assert.deepEqual((await alismaIzleri(emir.id)).map((x) => [x.kural, x.eylem, x.kip]), [['kisi-karti', 'baslat', 'alisma']]);
+    assert.deepEqual((await alismaIzleri(emir.id)).map((x) => [x.kural, x.eylem, x.kip]), [['kisi-karti', 'baslat', 'gec']]);
     const liste = await istek<{ satirlar: { uretimEmriId: number; kural: string; kisi: string | null; emirNo: string | null }[] }>(kisiCerezi('yonetici'), 'GET', '/uretim-emirleri/alisma-gecisleri');
     assert.equal(liste.durum, 200);
     const satir = liste.govde.satirlar.find((x) => x.uretimEmriId === emir.id);
@@ -2233,7 +2236,7 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
       assert.equal((await baslat(emir.id, 'operator', makinede(makine))).durum, 200);
     } finally { await alisma(false); }
     const iz = await vt().sorgu<{ kural: string; eylem: string; makineIdleri: number[] }>(
-      `SELECT kural, eylem, makine_idleri AS "makineIdleri" FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 AND kip = 'alisma' ORDER BY id`, [emir.id]);
+      `SELECT kural, eylem, makine_idleri AS "makineIdleri" FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 AND kip = 'gec' ORDER BY id`, [emir.id]);
     assert.deepEqual(iz, [{ kural: 'makine-yetkinligi-yok', eylem: 'baslat', makineIdleri: [makine] }]);
   });
 
@@ -2282,26 +2285,27 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
         assert.equal(r.durum, 200, `${eylem}: ${JSON.stringify(r.govde)}`);
         const izler = (await alismaIzleri(emir.id)).filter((x) => x.kisiId === kapsamliId2);
         assert.ok(izler.some((x) => x.kural === 'kapsam-disi' && x.eylem === eylem), `${eylem} kapsam izi: ${JSON.stringify(izler)}`);
-        assert.ok(izler.every((x) => x.eylem === eylem && x.kip === 'alisma'), eylem);
+        assert.ok(izler.every((x) => x.eylem === eylem && x.kip === 'gec'), eylem);
       }
     } finally { await kapsamYaz(); }
   });
 
-  test('4271 alışma (Test 6): geçilenler listesi yalnız alisma kipini gösterir; 100 satırlık sayfa, yeni önce, önceki ile sonraki sayfa', async () => {
+  test('4271 alışma (Test 6), 4273: geçilen kurallar listesi bütün kipleri gösterir; 100 satırlık sayfa, yeni önce, önceki ile sonraki sayfa', async () => {
     const emir = await emirAc(await istasyonKur());
     const ilk = Math.min(...(await sahip().sorgu<{ id: number }>(
       `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti)
-       SELECT $1, $2, 'kisi-karti', 'alisma', 'baslat', 'ORN ' || g FROM generate_series(1, 101) g RETURNING id`, [emir.id, yoneticiId])).map((x) => x.id));
+       SELECT $1, $2, 'kisi-karti', 'alisma', 'baslat', 'ORN ' || g FROM generate_series(1, 100) g RETURNING id`, [emir.id, yoneticiId])).map((x) => x.id));
     const gec = (await sahip().tek<{ id: number }>(
       `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, 'makine-ayrimi', 'gec', 'baslat', 'ORN') RETURNING id`, [emir.id, yoneticiId]))!.id;
-    type Liste = { satirlar: { id: number; uretimEmriId: number }[]; onceki: number | null };
+    type Liste = { satirlar: { id: number; uretimEmriId: number; kip: string; kural: string }[]; onceki: number | null };
     const sayfa1 = await istek<Liste>(kisiCerezi('yonetici'), 'GET', '/uretim-emirleri/alisma-gecisleri');
     assert.equal(sayfa1.durum, 200);
     const idler = sayfa1.govde.satirlar.map((x) => x.id);
     assert.equal(idler.length, 100);
-    assert.ok(!idler.includes(gec), '\'gec\' kipli iz listede yok');
+    assert.equal(idler[0], gec, '\'gec\' kipli iz listede, en yeni');
+    assert.deepEqual([sayfa1.govde.satirlar[0]?.kip, sayfa1.govde.satirlar[0]?.kural], ['gec', 'makine-ayrimi']);
     assert.deepEqual(idler, [...idler].sort((a, b) => b - a), 'yeni önce');
-    assert.ok(sayfa1.govde.satirlar.every((x) => x.uretimEmriId === emir.id), 'ilk sayfa en yeni 100 alışma izi');
+    assert.ok(sayfa1.govde.satirlar.every((x) => x.uretimEmriId === emir.id), 'ilk sayfa en yeni 100 iz');
     assert.equal(sayfa1.govde.onceki, idler[99]);
     const sayfa2 = await istek<Liste>(kisiCerezi('yonetici'), 'GET', `/uretim-emirleri/alisma-gecisleri?onceki=${String(sayfa1.govde.onceki)}`);
     assert.equal(sayfa2.durum, 200);
@@ -2309,13 +2313,13 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     assert.equal(sayfa2.govde.satirlar[0]?.id, ilk, 'ikinci sayfa ilk yazılan izle başlar');
   });
 
-  test('4271 alışma (Test 7): ayar satırı yokken kip açık sayılır (karar madde 1, varsayılan açık)', async () => {
+  test('4271 alışma (Test 7), 4273 G3: satır yokken alışma satırları Uyarır sayılır (4271 karar madde 1, varsayılan açık)', async () => {
     const emir = await emirAc(await istasyonKur());
-    await sahip().sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.terminal-alisma-kipi'");
+    await sahip().sorgu('DELETE FROM ayar WHERE anahtar = ANY($1::text[])', [ALISMA_SATIRLARI]);
     try {
       assert.equal((await baslat(emir.id, 'yetkinsiz')).durum, 200);
     } finally {
-      await sahip().sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.terminal-alisma-kipi', 'false'::jsonb, $1)`, [yoneticiId]);
+      await sahip().sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT a, '"durdur"'::jsonb, $1 FROM unnest($2::text[]) a`, [yoneticiId, ALISMA_SATIRLARI]);
     }
     assert.deepEqual((await alismaIzleri(emir.id)).map((x) => x.kural), ['yetkinlik-yok']);
   });
@@ -2324,7 +2328,7 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
     const emir = await emirAc(await istasyonKur());
     const ekle = (kural: string, kip: string) => sahip().sorgu(
       `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, $3, $4, 'baslat', 'ORN')`, [emir.id, yoneticiId, kural, kip]);
-    await assert.rejects(ekle('kapsam-disi', 'gec'), /emir_adimi_kural_gecisi_alisma_kurali/);
+    await ekle('kapsam-disi', 'gec');
     await assert.rejects(ekle('makine-ayrimi', 'alisma'), /emir_adimi_kural_gecisi_alisma_kurali/);
     await ekle('kisi-karti', 'alisma');
   });

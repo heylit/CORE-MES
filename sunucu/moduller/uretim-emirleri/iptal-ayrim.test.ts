@@ -63,7 +63,9 @@ describe('uretim-emirleri iptal edilen emrin makine ayrımı (1892, gerçek Post
     // 4213-2: B3/B4/B5 varsayılanı Direkt geç; bu dosya Durdur davranışını sınar.
     await ortam.sahip.sorgu(
       `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT a, to_jsonb('durdur'::text), $1
-       FROM unnest(ARRAY['uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi', 'uretim-emirleri.terminal-cnc-kurulumu']) a`, [yoneticiId]);
+       FROM unnest(ARRAY['uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi']) a`, [yoneticiId]);
+    // 4273 (G1): CNC'nin etkisi hazırlık maddesi tablosundadır.
+    await ortam.sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET etki = 'durdur' WHERE kod = 'cnc'");
     projeId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.IPTAL', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
     planlamaci = await kisiEkle('planlama_proje', 'planlama_proje');

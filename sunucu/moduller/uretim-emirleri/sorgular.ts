@@ -17,7 +17,7 @@ export {
   adimNotlari, atlananAdimlar, talimatAtlamaEkle, type TalimatAtlamaSatiri, talimatAtlamalari,
 } from './sorgular/adim/sorgular.ts';
 export {
-  type KuralGecisiEylemi, type KuralGecisiKipi, type KuralGecisiYazisi, kuralGecisiEkle, type KuralGecisiSatiri, kuralGecisleriGetir, alismaIziVarMi, alismaGecisleriGetir, type AlismaGecisiOkumasi,
+  type KuralGecisiEylemi, type KuralGecisiKipi, type KuralGecisiYazisi, kuralGecisiEkle, type KuralGecisiSatiri, kuralGecisleriGetir, alismaIziVarMi, alismaGecisleriGetir, type AlismaGecisiOkumasi, sonYediGunGecisSayisi,
 } from './sorgular/kural-gecisi/sorgular.ts';
 export {
   type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle,
@@ -71,7 +71,7 @@ export {
   type SiparisEmriSatiri, hazirligiTamamlananEmirler, siparisEmirleri, siparisEmirleriKilitle, acilisKaynagiYaz, kalemdenCoz, kalemeBagla, type RotaBekleyenEmir, rotaBekleyenEmirler,
 } from './sorgular/siparis-acilisi/sorgular.ts';
 export {
-  type HazirlikMaddeSatiri, hazirlikMaddeSatirlari, hazirlikMaddesiYaz, ozelMaddeNo, ozelMaddeEkle,
+  type HazirlikMaddeSatiri, hazirlikMaddeSatirlari, hazirlikMaddesiYaz, hazirlikMaddesiEtkiYaz, ozelMaddeNo, ozelMaddeEkle,
 } from './sorgular/hazirlik-maddesi/sorgular.ts';
 export {
   type SablonSurumSatiri, type SablonSatirSatiri, etkinSurumler, surumSatirlari, turuKilitle, sonSurum, surumEkle, satirEkle, type OzelFarkSatiri, ozelFarklar, ozelEkle,

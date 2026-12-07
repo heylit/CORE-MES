@@ -15,7 +15,7 @@ import { denetimSatiri, medyaTutamagi } from '../dosya/disari.ts';
 import { denemeIsaretliKimlikler } from '../ayarlar/disari.ts';
 import { istasyonAdlari, makineGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { hazirlik, isEmriHazirliklari } from './hazirlik.ts';
+import { hazirlik, isEmriHazirliklari, maddeUyarirMi } from './hazirlik.ts';
 import { opSablonFarkiKaldir, opSablonFarkiYaz, opSablonFarklari } from './hazirlik-sablonu.ts';
 import { OP_MADDE_TEKRARI, maddeAdiVarMi } from './hazirlik-sablonu-kurallari.ts';
 import {
@@ -136,6 +136,7 @@ export async function adimDurumu(db: Db, emirId: number, kullanici: Kullanici | 
   const ilerleme = await emrinIlerlemesi(db, emirId, e.adet);
   const statuDefteri = await s.elleStatuDefteri(db, idler);
   const onayDefteri = await s.hazirlikOnayDefteri(db, idler);
+  const uyarir = await maddeUyarirMi(db);
   const atlamalar = await s.talimatAtlamalari(db, idler);
   const liste = await s.listeSatirlari(db, idler);
   const opFarklari = await opSablonFarklari(db, emirId);
@@ -160,7 +161,7 @@ export async function adimDurumu(db: Db, emirId: number, kullanici: Kullanici | 
         isEmriId: i.id, opNo: i.opNo, ad: i.ad, durum: i.durum, calisma: calisma.get(i.id) ?? null, bagimlilik: i.bagimlilik,
         fason: i.fasonFirmaId !== null, muayene: otomatikMuayeneMi(i), hedef: adim?.hedef ?? 0, yapilan: adim?.yapilan ?? 0, yuzde: adim?.yuzde ?? 0,
         sistemStatusu: sistem.statu,
-        nedenler: [...eksikler.map((x) => elleEksikNedeni(x.madde as HazirlikMaddesi, ad(x.kisiId))), ...sistem.nedenler],
+        nedenler: [...eksikler.map((x) => elleEksikNedeni(x.madde as HazirlikMaddesi, ad(x.kisiId), uyarir)), ...sistem.nedenler],
         maddeler: [...(haller.get(i.id) ?? [])].map(([madde, h]) => ({ madde, hal: h.hal, ham: h.ham })),
         tedarik: i.durum === 'tamam' ? [] : tedarik.get(i.id) ?? [],
         elle: elle === null || elle.statu === null ? null : { statu: statuOku(elle.statu), not: elle.aciklama, kisiAdi: ad(elle.kisiId), zaman: elle.zaman },
@@ -268,7 +269,7 @@ async function hazirlikOnayiYaz(db: Db, kullanici: Kullanici, emirId: number, is
   const hal = madde?.hal ?? 'bilinmiyor';
   if (hal !== g.sistemHali) throw cakisma(HAL_ESKIDI);
   const gerekce = g.gerekce === '' ? null : g.gerekce;
-  const ret = hazirlikOnayiReddi(g.madde, hal, gerekce);
+  const ret = hazirlikOnayiReddi(g.madde, hal, gerekce, await maddeUyarirMi(db));
   if (ret === GEREKCE_GEREK) throw dogrulama(ret, 'gerekce');
   if (ret !== null) throw cakisma(ret);
   await s.hazirlikOnayiEkle(db, { isEmriId, madde: g.madde, olay: 'onay', sistemHali: hal, gerekce, onaylananSurum: madde?.surum ?? null, kisiId: kullanici.id });

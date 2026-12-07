@@ -49,7 +49,7 @@ import * as s from './sorgular.ts';
 import { rotaBekliyorIhlali } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
-import { alismaylaGec } from './kural-gecisi.ts';
+import { kuralEtkisiyleGec } from './kural-gecisi.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
 import type { AdimDugumu, AdimUretimBilgisi } from './disari.ts';
 import type { AltPartiSatiri, FasonHareketiSatiri, IsEmriSatiri, IsEmriYazisi, UstEmirSatiri } from './sorgular.ts';
@@ -1268,7 +1268,7 @@ export async function muayeneBelgeKapisi(db: Db, adim: IsEmriSatiri, iz: { kisiI
   const ihlal = muayeneOnayIhlali(zorunlu, zorunlu.filter((z) => !eksik.includes(z)));
   if (ihlal === null) return;
   const metin = `${ihlal} Eksik: ${eksik.join(', ')}.`;
-  await alismaylaGec(db, 'muayene-belgesi', metin, cakisma(metin), { uretimEmriId: adim.uretimEmriId, isEmriId: adim.id, kisiId: iz.kisiId, eylem: iz.eylem });
+  await kuralEtkisiyleGec(db, 'muayene-belgesi', metin, cakisma(metin), { uretimEmriId: adim.uretimEmriId, isEmriId: adim.id, kisiId: iz.kisiId, eylem: iz.eylem });
 }
 
 export const muayeneBelgeleri = (db: Db, emirId: number, isEmriId: number): Promise<MuayeneBelgeleriCevabi> => muayeneBelgeleriOku(db, emirId, isEmriId);

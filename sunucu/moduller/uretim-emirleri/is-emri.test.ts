@@ -671,7 +671,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     try {
       if (!kullanicilar.has('mudur')) await kisiEkle('mudur', 'mudur');
       const ret = await terminal(`/${id}/baslat`);
-      assert.deepEqual([ret.durum, ret.govde.mesaj], [409, 'Hazırlık eksik: CNC kurulumu (NC), Çizim revizyonu. Tamamlanmadan başlamaz.']);
+      assert.deepEqual([ret.durum, ret.govde.mesaj], [409, 'Hazırlık eksik: NC program, Çizim revizyonu. Tamamlanmadan başlamaz.']);
       hazirlikCevabi.parse(await oku());
       // 3893: terminal başlatmadan önce eksik maddeyi gösterir; operatör okur (403 değil).
       const operatorOkur = await istek<HazirlikCevabi>('operator', 'GET', `/adimli-emirler/${id}/hazirlik`);
