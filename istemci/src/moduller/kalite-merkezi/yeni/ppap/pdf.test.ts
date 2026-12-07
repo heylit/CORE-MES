@@ -163,6 +163,15 @@ describe('PPAP paket PDF (4206 D3c-2)', () => {
       ['Hazırlayan', 'Deneme Hazırlayan', 'ORN- Kalite mühendisi', '06.12.2026 10:05', 'Elektronik onay'],
       ['Onaylayan', 'Deneme Onaylayan', '—', '06.12.2026 11:30', 'Elektronik onay'],
     ]);
+    // Karar 11: onay ad, görev ve zamanla basılır; görevi olan onaylayanın görevi satırda.
+    const gorevli = await ppapPdfModeli(girdi({ icerik, paket: {
+      hazirlama: '2026-12-06T10:05:00.000Z', hazirlayanAd: 'Deneme Hazırlayan', hazirlayanUnvan: 'ORN- Kalite mühendisi',
+      onaylayanAd: 'Deneme Onaylayan', onaylayanUnvan: 'ORN- Kalite sorumlusu', onaylandi: '2026-12-06T11:30:00.000Z',
+    } }));
+    const psw2 = gorevli.parcalar.find((p) => p.yerImi === 'PSW')!;
+    if (psw2.tur !== 'belge') throw new Error('PSW yok');
+    const tablo2 = psw2.model.bolumler.find((b) => b.tur === 'tablo');
+    expect(tablo2?.tur === 'tablo' && tablo2.satirlar[1]).toEqual(['Onaylayan', 'Deneme Onaylayan', 'ORN- Kalite sorumlusu', '06.12.2026 11:30', 'Elektronik onay']);
   });
 
   it('D4 öncesi paket (PSW alanı yok) ve onaysız paket: alanlar "—", onaylayan kutusu boş, tabloda "Onaylanmadı"', async () => {
@@ -177,6 +186,7 @@ describe('PPAP paket PDF (4206 D3c-2)', () => {
     if (psw.tur !== 'belge') throw new Error('PSW yok');
     expect(psw.model.imzalar).toEqual(['Hazırlayan\nAd, unvan:\nTarih:', 'Onaylayan\nAd, unvan:\nTarih:', 'Müşteri\nAd, unvan:\nTarih:']);
     const tablo = psw.model.bolumler.find((b) => b.tur === 'tablo');
+    expect(tablo?.tur === 'tablo' && tablo.satirlar[0]).toEqual(['Hazırlayan', '—', '—', '06.12.2026 10:05', '—']);
     expect(tablo?.tur === 'tablo' && tablo.satirlar[1]).toEqual(['Onaylayan', '—', '—', '—', 'Onaylanmadı']);
   });
 });
