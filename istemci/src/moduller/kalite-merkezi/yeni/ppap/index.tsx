@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type {
-  PpapDosyaCevabi, PpapDosyaOzeti, PpapElleDurumu, PpapMusteriGeregi, PpapNedeni, PpapOgesi, PpapPswDurumu,
+  PpapDosyaCevabi, PpapDosyaOzeti, PpapPaketOzeti, PpapElleDurumu, PpapMusteriGeregi, PpapNedeni, PpapOgesi, PpapPswDurumu,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import {
-  CokSatir, DurumKutusu, Dugme, Pencere, Rozet, SayfaBasligi, Secim, Tablo, useBildirim, useTelefon, type Sutun,
+  AramaKutusu, CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, SayfaBasligi, Secim, Tablo, useBildirim, useTelefon, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { dosyaYukle, ikiliOku } from '../../../../ortak/veri/dosya-aktarimi.ts';
@@ -16,12 +16,13 @@ import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT } from '../tipler.ts';
 import {
   DURUM_ADI, GEREK_ADI, NEDEN_ADI, NEDENLER, PSW_ADI, PSW_DURUMLARI, SEVIYE_ACIKLAMASI, SEVIYE_VARSAYILAN, ayracGruplari, dosyaBasligi,
-  icerikYazilir, ogeKaynakMetni, ppapPdfIzni,
+  agirlikGirdisi, agirlikMetni, icerikYazilir, kisiUnvanMetni, ogeKaynakMetni, ppapPdfIzni,
 } from './ppap-kurallari.ts';
 import { eksikOgeSayisi, logoBelgesi, ppapPdf, type PpapPaketIcerigi } from './pdf.ts';
 import { EK_OGELERI, ICERIKLI_OGELER, OgeIcerigi } from './OgeIcerigi.tsx';
 import {
-  paketOku, ppapPaketYolu, usePaketHazirla, usePaketPdfYaz, usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, usePpapPaketleri, type PpapKomutu,
+  paketOku, ppapPaketYolu, usePaketHazirla, usePaketOnayla, usePaketPdfYaz, usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi,
+  usePpapMusterileri, usePpapPaketleri, type PpapKomutu,
 } from './veri.ts';
 import './ppap.css';
 
@@ -141,7 +142,7 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
 
 // 4206 D3a: paket şeridi. Hazırlanan her paket dosyanın o anki içeriğinin donmuş sürümüdür (P1, P2...); son paket ve sayısı görünür.
 // Hazırlama yalnız yazana ve dosya hazırlanırken; PDF D3c'de gelir.
-function PaketSeridi({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean }) {
+function PaketSeridi({ d, yazar, onaylar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean; onaylar: boolean }) {
   const paketler = usePpapPaketleri(d.id);
   const hazirla = usePaketHazirla(d.id);
   const { bildir } = useBildirim();
@@ -164,11 +165,12 @@ function PaketSeridi({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean
           <span className="km-ppap-paket-son">
             <Rozet ton="bilgi">{`P${String(son.no)}`}</Rozet>
             <span>{zamanKisa(son.hazirlama)}</span>
-            <span>{`hazırlayan: ${son.hazirlayanAd ?? '—'}`}</span>
+            <span>{`hazırlayan: ${kisiUnvanMetni(son.hazirlayanAd, son.hazirlayanUnvan) ?? '—'}`}</span>
             {liste.length > 1 && <span className="km-ppap-etiket">{`${String(liste.length)} paket`}</span>}
           </span>
         ) : <span className="km-ppap-etiket">{paketler.isPending ? 'Yükleniyor' : 'Henüz paket yok'}</span>}
-      {son && <PaketPdfi d={d} no={son.no} pdfVar={son.pdfOzeti !== null} hazirlama={son.hazirlama} hazirlayanAd={son.hazirlayanAd} yazar={yazar} />}
+      {son && <PaketOnayi d={d} p={son} onaylar={onaylar} />}
+      {son && <PaketPdfi d={d} p={son} yazar={yazar} />}
       {/* Paket kalıcıdır (silinemez): düğmenin yanında ne yapacağı yazılır; istek sürerken düğme kapalı ve "Hazırlanıyor…" der. */}
       {yazar && (
         <span className="km-ppap-paket-hazirla">
@@ -181,11 +183,52 @@ function PaketSeridi({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean
   );
 }
 
+// 4206 D4 (karar 11): son paketin elektronik onayı. Onaylayan adı, görevi ve zamanı pakete bir kez yazılır, geri alınmaz; PDF onaydan
+// sonra üretilir ve PSW'ye bu bilgiyle basılır. Onaylamak onay yetkisine ve yazılabilir dosyaya açıktır (sunucu da denetler).
+function PaketOnayi({ d, p, onaylar }: { d: PpapDosyaCevabi['dosya']; p: PpapPaketOzeti; onaylar: boolean }) {
+  const onayla = usePaketOnayla(d.id);
+  const { bildir } = useBildirim();
+  const [soru, soruYaz] = useState(false);
+  if (p.onaylandi !== null) {
+    return (
+      <span className="km-ppap-paket-onay">
+        <Rozet ton="tamam">Onaylı</Rozet>
+        <span>{`Onaylayan: ${kisiUnvanMetni(p.onaylayanAd, p.onaylayanUnvan) ?? '—'} · ${zamanKisa(p.onaylandi)}`}</span>
+      </span>
+    );
+  }
+  // D4'ten önce onaysız PDF'lenmiş paket onaylanamaz (onay PDF'ten önce gelir); yol yeni paket.
+  if (p.pdfOzeti !== null) return <span className="km-ppap-not">{`P${String(p.no)} onaysız; onay için yeni paket hazırlanır`}</span>;
+  if (!onaylar) return <Rozet ton="pasif" gorunum="cizgi">Onay bekliyor</Rozet>;
+  const yap = async () => {
+    try {
+      await onayla.mutateAsync(p.no);
+      soruYaz(false);
+      bildir('tamam', `P${String(p.no)} onaylandı`);
+    } catch (e) {
+      soruYaz(false);
+      bildir('hata', hataIletisi(e, 'Paket onaylanamadı.'));
+    }
+  };
+  if (soru) {
+    return (
+      <span className="km-ppap-paket-onay" role="group" aria-label="Paket onayı">
+        <span className="km-ppap-not">{`P${String(p.no)} onaylanır; onaydan sonra PDF üretilir, onay geri alınmaz.`}</span>
+        <Dugme simge="clipboard-check" tur="birincil" disabled={onayla.isPending} yukleniyor={onayla.isPending} onClick={() => void yap()}>
+          {onayla.isPending ? 'Onaylanıyor…' : 'Onayla'}
+        </Dugme>
+        <Dugme simge="x" disabled={onayla.isPending} onClick={() => soruYaz(false)}>Vazgeç</Dugme>
+      </span>
+    );
+  }
+  return <Dugme simge="clipboard-check" onClick={() => soruYaz(true)}>{`P${String(p.no)} onayla`}</Dugme>;
+}
+
 // 4206 D3c: son paketin PDF'i. Üretmek yazana (yazılabilir dosyada, PDF yokken), indirmek ve iç kopya okura; ikisi de PDF süzülmemiş
 // içerik taşıdığı için stok ve değişiklik okuma izni ister (sunucu da aynısını denetler). İç kopya sunucuya yazılmaz.
-function PaketPdfi({ d, no, pdfVar, hazirlama, hazirlayanAd, yazar }: {
-  d: PpapDosyaCevabi['dosya']; no: number; pdfVar: boolean; hazirlama: string; hazirlayanAd: string | null; yazar: boolean;
-}) {
+function PaketPdfi({ d, p, yazar }: { d: PpapDosyaCevabi['dosya']; p: PpapPaketOzeti; yazar: boolean }) {
+  const { no } = p;
+  const pdfVar = p.pdfOzeti !== null;
   const izin = ppapPdfIzni(useOturum().data?.islemler ?? []);
   const logo = useKurumLogosu(izin).data?.logo;
   const yaz = usePaketPdfYaz(d.id);
@@ -195,7 +238,7 @@ function PaketPdfi({ d, no, pdfVar, hazirlama, hazirlayanAd, yazar }: {
   const [onay, onayYaz] = useState<{ icerik: PpapPaketIcerigi; eksik: number | null } | null>(null);
   const ad = `PPAP-${String(d.id)} P${String(no)}`;
   const uret = async (icKopya: boolean, icerik?: PpapPaketIcerigi): Promise<Uint8Array> => ppapPdf({
-    dosyaId: d.id, paketNo: no, hazirlama, hazirlayanAd, icerik: icerik ?? (await paketOku(d.id, no)).icerik, icKopya, logo: logoBelgesi(logo),
+    dosyaId: d.id, paketNo: no, paket: p, icerik: icerik ?? (await paketOku(d.id, no)).icerik, icKopya, logo: logoBelgesi(logo),
     ek: (oge, ozet) => ikiliOku(`${ppapPaketYolu(d.id, no)}/ekler/${String(oge)}/${ozet}`),
   });
   const calis = async (tur: 'uret' | 'ic' | 'indir' | 'hazirla'): Promise<void> => {
@@ -237,9 +280,84 @@ function PaketPdfi({ d, no, pdfVar, hazirlama, hazirlayanAd, yazar }: {
     <span className="km-ppap-paket-pdf">
       {pdfVar
         ? <Dugme simge="download" disabled={is !== null} yukleniyor={is === 'indir'} onClick={() => void calis('indir')}>PDF indir</Dugme>
-        : yazar && <Dugme simge="file" disabled={is !== null} yukleniyor={is === 'hazirla'} onClick={() => void calis('hazirla')}>PDF üret</Dugme>}
+        : yazar && (p.onaylandi === null
+          ? <span className="km-ppap-not">PDF için önce paket onaylanır</span>
+          : <Dugme simge="file" disabled={is !== null} yukleniyor={is === 'hazirla'} onClick={() => void calis('hazirla')}>PDF üret</Dugme>)}
       <Dugme simge="lock" disabled={is !== null} yukleniyor={is === 'ic'} onClick={() => void calis('ic')}>İç kopya (müşteriye verilmez)</Dugme>
     </span>
+  );
+}
+
+// 4206 D4: PSW bilgileri (müşteri, sipariş no, parça ağırlığı). Paket hazırlanınca içerikle donar; PDF'in kapağına ve PSW'ye basılır.
+// Okuma herkese; düzenleme yazana ve yazılabilir dosyada (gönderilmiş ya da kapalı dosyada salt okuma).
+function PswBilgileri({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean }) {
+  const [acik, acikYaz] = useState(false);
+  return (
+    <section className="km-ppap-psw-bilgi" aria-label="PSW bilgileri">
+      <span className="km-ppap-etiket">PSW bilgileri</span>
+      <dl>
+        <div><dt>Müşteri</dt><dd>{d.musteriAd ?? '—'}</dd></div>
+        <div><dt>Sipariş no</dt><dd>{d.siparisNo ?? '—'}</dd></div>
+        <div><dt>Parça ağırlığı</dt><dd>{agirlikMetni(d.parcaAgirligiKg) ?? '—'}</dd></div>
+      </dl>
+      {yazar && <Dugme simge="edit" onClick={() => acikYaz(true)}>Düzenle</Dugme>}
+      {acik && <PswPenceresi d={d} kapat={() => acikYaz(false)} />}
+    </section>
+  );
+}
+
+const BEKLEME_MS = 250;
+type SeciliMusteri = { id: number; baslik: string } | null;
+// Müşteri sunucuda aranır (aktif müşteriler, en çok 20); seçili müşteri aramada çıkmasa da listede kalır.
+function PswPenceresi({ d, kapat }: { d: PpapDosyaCevabi['dosya']; kapat: () => void }) {
+  const { yap, mesgul } = useKomut();
+  const [ara, araYaz] = useState('');
+  const [aranan, arananYaz] = useState('');
+  useEffect(() => {
+    const z = window.setTimeout(() => arananYaz(ara.trim()), BEKLEME_MS);
+    return () => window.clearTimeout(z);
+  }, [ara]);
+  const musteriler = usePpapMusterileri(aranan, true);
+  const [musteri, musteriYaz] = useState<SeciliMusteri>(d.musteriFirmaId === null ? null : { id: d.musteriFirmaId, baslik: d.musteriAd ?? `#${String(d.musteriFirmaId)}` });
+  const [siparis, siparisYaz] = useState(d.siparisNo ?? '');
+  const [agirlik, agirlikYaz] = useState(d.parcaAgirligiKg === null ? '' : String(Number(d.parcaAgirligiKg)).replace('.', ','));
+  const sonuc = (musteriler.data?.musteriler ?? []).map((m) => ({ id: m.id, baslik: m.kod ? `${m.ad} (${m.kod})` : m.ad }));
+  const secenekler = [
+    { deger: '', baslik: 'Müşteri yok' },
+    ...(musteri !== null && !sonuc.some((m) => m.id === musteri.id) ? [{ deger: String(musteri.id), baslik: musteri.baslik }] : []),
+    ...sonuc.map((m) => ({ deger: String(m.id), baslik: m.baslik })),
+  ];
+  const kg = agirlikGirdisi(agirlik);
+  const siparisNo = siparis.trim() === '' ? null : siparis.trim();
+  const degisti = (musteri?.id ?? null) !== d.musteriFirmaId || siparisNo !== d.siparisNo
+    || (kg !== 'hata' && (kg === null ? d.parcaAgirligiKg !== null : d.parcaAgirligiKg === null || Number(kg) !== Number(d.parcaAgirligiKg)));
+  const kaydet = async () => {
+    if (kg === 'hata') return;
+    const c = await yap({ tur: 'psw-alanlari', id: d.id, govde: { musteriFirmaId: musteri?.id ?? null, siparisNo, parcaAgirligiKg: kg, surum: d.surum } },
+      'PSW bilgileri kaydedildi');
+    if (c !== null) kapat();
+  };
+  return (
+    <Pencere acik kapat={kapat} baslik="PSW bilgileri" alt={(
+      <>
+        <Dugme onClick={kapat}>Vazgeç</Dugme>
+        <Dugme tur="birincil" simge="check" disabled={!degisti || kg === 'hata' || mesgul} yukleniyor={mesgul} onClick={() => void kaydet()}>Kaydet</Dugme>
+      </>
+    )}>
+      <div className="km-ppap-form">
+        <AramaKutusu etiket="Müşteri ara" deger={ara} degistir={araYaz} yerTutucu="Müşteri adı ya da kodu" />
+        <Secim etiket="Müşteri" secenekler={secenekler} value={musteri === null ? '' : String(musteri.id)}
+          ipucu={musteriler.isError ? 'Müşteriler okunamadı.' : 'Yalnız aktif müşteriler; en çok 20 sonuç, daraltmak için arayın.'}
+          onChange={(e) => {
+            const id = Number(e.target.value);
+            musteriYaz(e.target.value === '' ? null : sonuc.find((m) => m.id === id) ?? musteri);
+          }} />
+        <Girdi etiket="Sipariş no" value={siparis} maxLength={60} onChange={(e) => siparisYaz(e.target.value)} />
+        <Girdi etiket="Parça ağırlığı (kg)" value={agirlik} inputMode="decimal" onChange={(e) => agirlikYaz(e.target.value)}
+          hata={kg === 'hata' ? 'Sıfırdan büyük bir sayı yazın; en çok 4 ondalık (ör. 1,25).' : undefined} />
+        <p className="km-ppap-not">Bu bilgiler paket hazırlanınca pakete donar; hazırlanmış paketin PDF'i değişmez.</p>
+      </div>
+    </Pencere>
   );
 }
 
@@ -282,7 +400,8 @@ function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yet
           ) : <><span className="km-ppap-etiket">PSW</span>{pswRozeti(d.pswDurumu)}</>}
         </div>
       </section>
-      <PaketSeridi d={d} yazar={yazar} />
+      <PswBilgileri d={d} yazar={yazar} />
+      <PaketSeridi d={d} yazar={yazar} onaylar={yetki.onayla && icerikYazilir(d)} />
       {d.kapali && <p className="km-ppap-not">Dosya kapalı: onaylanan ya da reddedilen dosya değişmez. Yeniden sunum için yeni dosya açın.</p>}
       {d.pswDurumu === 'gonderildi' && (
         <p className="km-ppap-not">Dosya gönderildi: seviye ve öğeler gönderilen hâliyle kalır. Düzeltmek için PSW durumunu Hazırlanıyor'a alın.</p>

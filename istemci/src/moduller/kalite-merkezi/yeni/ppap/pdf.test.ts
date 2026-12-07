@@ -37,7 +37,10 @@ const OGELER: Record<string, unknown> = {
   9: { tur: 'boyutsal', secili: [5], secim: null, numuneler: [], olcumler: [] },
 };
 const girdi = (ek: Partial<PpapPdfGirdisi> = {}, seviye = 3): PpapPdfGirdisi => ({
-  dosyaId: 7, paketNo: 2, hazirlama: '2026-12-06T10:05:00.000Z', hazirlayanAd: 'Deneme Hazırlayan', icKopya: false,
+  dosyaId: 7, paketNo: 2, icKopya: false, paket: {
+    hazirlama: '2026-12-06T10:05:00.000Z', hazirlayanAd: 'Deneme Hazırlayan', hazirlayanUnvan: 'ORN- Kalite mühendisi',
+    onaylayanAd: 'Deneme Onaylayan', onaylayanUnvan: null, onaylandi: '2026-12-06T11:30:00.000Z',
+  },
   icerik: { bicim: 1, dosya: dosya(seviye), ogeler: OGELER },
   ek: async (_o, ozet) => { if (ozet.startsWith('a')) return EK_PDF(); throw new Error('yok'); },
   ...ek,
@@ -83,7 +86,10 @@ describe('PPAP paket PDF (4206 D3c-2)', () => {
     expect(satirlar[3]).toEqual(['4', 'ORN- öğe 4', 'Sakla', 'Atölyede saklanır, istenince gösterilir', '—']);
     expect(satirlar[12]).toEqual(['13', 'ORN- öğe 13', 'Gönder', 'Gerekmez: ORN- müşteri görünüş istemiyor', '—']);
     const psw = parca('PSW');
-    expect(psw.tur === 'belge' && psw.model.imzalar).toEqual(['Hazırlayan\nAd, unvan:\nTarih:', 'Onaylayan\nAd, unvan:\nTarih:', 'Müşteri\nAd, unvan:\nTarih:']);
+    expect(psw.tur === 'belge' && psw.model.imzalar).toEqual([
+      'Hazırlayan (ıslak imza)\nDeneme Hazırlayan\nTarih: 06.12.2026 10:05', 'Onaylayan (ıslak imza)\nDeneme Onaylayan\nTarih: 06.12.2026 11:30',
+      'Müşteri\nAd, unvan:\nTarih:',
+    ]);
     expect(m.kagitBasligi?.logo).toBeNull();
   });
 
@@ -138,5 +144,39 @@ describe('PPAP paket PDF (4206 D3c-2)', () => {
     expect(eksikOgeSayisi(g.icerik)).toBe(m.parcalar.filter((p) => p.tur === 'belge' && p.model.baslik?.endsWith(': EKSİK')).length);
     expect(eksikOgeSayisi(g.icerik)).toBeGreaterThan(0);
     expect(eksikOgeSayisi({})).toBeNull();
+  });
+
+  // 4206 D4: PSW bilgileri ve elektronik onay (karar 11).
+  it('kapak ve PSW müşteri, sipariş no, ağırlık ve hazırlayanın görevini taşır; onay tablosu elektronik onayı yazar, görevsiz onaylayanda "—"', async () => {
+    const c = dosya(3);
+    const icerik = { bicim: 1, dosya: { ...c, dosya: { ...c.dosya, musteriFirmaId: 4, musteriAd: 'ORN- Müşteri', siparisNo: 'ORN-SP-1', parcaAgirligiKg: '1.2500' } }, ogeler: OGELER };
+    const m = await ppapPdfModeli(girdi({ icerik }));
+    const kapak = m.parcalar[0]!;
+    if (kapak.tur !== 'belge') throw new Error('kapak yok');
+    const bilgi = Object.fromEntries((kapak.model.bilgiler ?? []).map((b) => [b.etiket, b.deger]));
+    expect(bilgi).toMatchObject({ Müşteri: 'ORN- Müşteri', 'Sipariş no': 'ORN-SP-1', 'Parça ağırlığı': '1,25 kg', Hazırlayan: 'Deneme Hazırlayan (ORN- Kalite mühendisi)' });
+    const psw = m.parcalar.find((p) => p.yerImi === 'PSW')!;
+    if (psw.tur !== 'belge') throw new Error('PSW yok');
+    expect(psw.model.bilgiler?.find((b) => b.etiket === 'Müşteri')?.deger).toBe('ORN- Müşteri');
+    const tablo = psw.model.bolumler.find((b) => b.tur === 'tablo');
+    expect(tablo?.tur === 'tablo' && tablo.satirlar).toEqual([
+      ['Hazırlayan', 'Deneme Hazırlayan', 'ORN- Kalite mühendisi', '06.12.2026 10:05', 'Elektronik onay'],
+      ['Onaylayan', 'Deneme Onaylayan', '—', '06.12.2026 11:30', 'Elektronik onay'],
+    ]);
+  });
+
+  it('D4 öncesi paket (PSW alanı yok) ve onaysız paket: alanlar "—", onaylayan kutusu boş, tabloda "Onaylanmadı"', async () => {
+    const m = await ppapPdfModeli(girdi({ paket: {
+      hazirlama: '2026-12-06T10:05:00.000Z', hazirlayanAd: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null,
+    } }));
+    const kapak = m.parcalar[0]!;
+    if (kapak.tur !== 'belge') throw new Error('kapak yok');
+    const bilgi = Object.fromEntries((kapak.model.bilgiler ?? []).map((b) => [b.etiket, b.deger]));
+    expect(bilgi).toMatchObject({ Müşteri: '—', 'Sipariş no': '—', 'Parça ağırlığı': '—', Hazırlayan: '—' });
+    const psw = m.parcalar.find((p) => p.yerImi === 'PSW')!;
+    if (psw.tur !== 'belge') throw new Error('PSW yok');
+    expect(psw.model.imzalar).toEqual(['Hazırlayan\nAd, unvan:\nTarih:', 'Onaylayan\nAd, unvan:\nTarih:', 'Müşteri\nAd, unvan:\nTarih:']);
+    const tablo = psw.model.bolumler.find((b) => b.tur === 'tablo');
+    expect(tablo?.tur === 'tablo' && tablo.satirlar[1]).toEqual(['Onaylayan', '—', '—', '—', 'Onaylanmadı']);
   });
 });

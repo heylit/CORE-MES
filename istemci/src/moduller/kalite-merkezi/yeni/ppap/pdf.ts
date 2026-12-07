@@ -1,5 +1,5 @@
 import { PDFArray, PDFDict, PDFDocument, PDFHexString, PDFName, PDFRef, PDFString } from 'pdf-lib';
-import type { PpapDosyaCevabi, PpapIcerik, PpapOgesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import type { PpapDosyaCevabi, PpapIcerik, PpapOgesi, PpapPaketOzeti } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { csvHucresi, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import {
   EklenemeyenPdf, bolumluBelgePdf, type BelgeBolumu, type BelgeLogosu, type BelgeParcasi, type BolumluBelge, type YaziTipleri,
@@ -12,7 +12,9 @@ import {
   AKIS_SUTUNLARI, ALET_SUTUNLARI, BALON_SUTUNLARI, DEGISIKLIK_SUTUNLARI, MALZEME_SUTUNLARI, MSA_SUTUNLARI, NUMUNE_SUTUNLARI, PFMEA_SUTUNLARI,
   YETERLILIK_SUTUNLARI, baglamaMetni,
 } from './OgeIcerigi.tsx';
-import { DURUM_ADI, GEREK_ADI, NEDEN_ADI, PSW_ADI, boyutMetni, olcumSonucMetni, sinirMetni } from './ppap-kurallari.ts';
+import {
+  DURUM_ADI, GEREK_ADI, NEDEN_ADI, PSW_ADI, agirlikMetni, boyutMetni, kisiUnvanMetni, olcumSonucMetni, sinirMetni,
+} from './ppap-kurallari.ts';
 
 // 4206 D3c-2: PPAP paketinin PDF'i paketin donmuş içeriğinden istemcide üretilir (KURGU 2.3-2.5, 2.8, 21). Sıra: kapak, içindekiler,
 // PSW, gönderilecek öğeler numara sırasıyla (eksik öğenin yerine EKSİK sayfası), öğe eklerinin sayfaları. Seviye kuralı öğenin `gerek`
@@ -24,8 +26,8 @@ export interface PpapPaketIcerigi { bicim?: unknown; dosya?: unknown; ogeler?: u
 export interface PpapPdfGirdisi {
   dosyaId: number;
   paketNo: number;
-  hazirlama: string;
-  hazirlayanAd: string | null;
+  // Paketin hazırlayanı ve elektronik onayı (4206 D4, karar 11): PSW kutularına ve onay tablosuna basılır.
+  paket: Pick<PpapPaketOzeti, 'hazirlama' | 'hazirlayanAd' | 'hazirlayanUnvan' | 'onaylayanAd' | 'onaylayanUnvan' | 'onaylandi'>;
   icerik: PpapPaketIcerigi;
   icKopya: boolean;
   // Kurum logosu (Sistem Ayarları); yoksa ortak başlık boş logo kutusu çizer.
@@ -170,6 +172,7 @@ export async function ppapPdfModeli(g: PpapPdfGirdisi, sayfalar: ReadonlyMap<str
   const c = paketDosyasi(g.icerik);
   if (c === null) throw new Error('Paket içeriği okunamadı (dosya özeti yok).');
   const d = c.dosya;
+  const p = g.paket;
   const ogeler = [...c.ogeler].sort((a, b) => a.oge - b.oge);
   const icerikler = nesne(g.icerik.ogeler) ?? {};
   const kimlik = `PPAP-${String(d.id)}/P${String(g.paketNo)}`;
@@ -177,8 +180,18 @@ export async function ppapPdfModeli(g: PpapPdfGirdisi, sayfalar: ReadonlyMap<str
   const bilgiler = [
     { etiket: 'Parça', deger: parca }, { etiket: 'Revizyon', deger: metin(d.revizyon) }, { etiket: 'Sunum seviyesi', deger: String(d.seviye) },
     { etiket: 'Sunum nedeni', deger: NEDEN_ADI[d.neden] ?? metin(d.neden) }, { etiket: 'Paket', deger: `P${String(g.paketNo)}` },
-    { etiket: 'Hazırlama', deger: zamanKisa(g.hazirlama) }, { etiket: 'Hazırlayan', deger: metin(g.hazirlayanAd) }, { etiket: 'Müşteri', deger: YOK },
+    { etiket: 'Hazırlama', deger: zamanKisa(p.hazirlama) }, { etiket: 'Hazırlayan', deger: metin(kisiUnvanMetni(p.hazirlayanAd, p.hazirlayanUnvan)) },
+    // D4'ten önce hazırlanan pakette PSW alanları yoktur: "—".
+    { etiket: 'Müşteri', deger: metin(d.musteriAd) }, { etiket: 'Sipariş no', deger: metin(d.siparisNo) },
+    { etiket: 'Parça ağırlığı', deger: metin(agirlikMetni(d.parcaAgirligiKg)) },
   ];
+  // PSW'de hazırlayan ve onaylayan elektronik onaydır (ad, görev, zaman); kutular ıslak imza yeridir. Müşteri kutusu boş kalır.
+  const onaylar: BelgeBolumu = { tur: 'tablo', sutunlar: [{ baslik: 'Rol' }, { baslik: 'Ad' }, { baslik: 'Görev' }, { baslik: 'Zaman' }, { baslik: 'Biçim' }], satirlar: [
+    ['Hazırlayan', metin(p.hazirlayanAd), metin(p.hazirlayanUnvan), zamanKisa(p.hazirlama), p.hazirlayanAd ? 'Elektronik onay' : YOK],
+    ['Onaylayan', metin(p.onaylayanAd), metin(p.onaylayanUnvan), zamanKisa(p.onaylandi), p.onaylandi ? 'Elektronik onay' : 'Onaylanmadı'],
+  ] };
+  const kutu = (rol: string, ad: string | null, zaman: string | null): string =>
+    (ad ? `${rol} (ıslak imza)\n${ad}\nTarih: ${zamanKisa(zaman)}` : `${rol}\nAd, unvan:\nTarih:`);
   const sayfa = (ad: string): string => { const s = sayfalar?.get(ad); return s === undefined ? YOK : String(s); };
   const kipler = new Map(ogeler.map((o) => [o.oge, o.oge === PSW_OGESI ? 'icerik' as const : pdfOgeKipi(o, g.icKopya)]));
   const parcalar: BelgeParcasi[] = [
@@ -202,8 +215,11 @@ export async function ppapPdfModeli(g: PpapPdfGirdisi, sayfalar: ReadonlyMap<str
     }] } },
     { tur: 'belge', yerImi: 'PSW', model: {
       baslik: 'Parça sunum garantisi (PSW)', bilgiler: [...bilgiler, { etiket: 'PSW durumu', deger: PSW_ADI[d.pswDurumu]?.metin ?? metin(d.pswDurumu) }],
-      bolumler: [not('Firma beyanı: bu paketteki ölçüm ve test sonuçları müşteri çizimi ve şartnamesine göre üretilen numune parçalara aittir.')],
-      imzalar: ['Hazırlayan', 'Onaylayan', 'Müşteri'].map((ad) => `${ad}\nAd, unvan:\nTarih:`),
+      bolumler: [
+        not('Firma beyanı: bu paketteki ölçüm ve test sonuçları müşteri çizimi ve şartnamesine göre üretilen numune parçalara aittir.'),
+        { tur: 'baslik', metin: 'Onaylar' }, onaylar,
+      ],
+      imzalar: [kutu('Hazırlayan', p.hazirlayanAd, p.hazirlama), kutu('Onaylayan', p.onaylayanAd, p.onaylandi), kutu('Müşteri', null, null)],
     } },
   ];
   for (const o of ogeler) {
@@ -244,7 +260,7 @@ export async function ppapPdfModeli(g: PpapPdfGirdisi, sayfalar: ReadonlyMap<str
   return {
     baslik: `PPAP Paketi ${kimlik}`,
     kagitBasligi: { logo: g.logo ?? null, ad: 'PPAP Paketi', kimlik: [{ etiket: 'Paket', deger: kimlik }, { etiket: 'Parça', deger: `${parca} · Rev ${metin(d.revizyon)}` }] },
-    altBilgi: `${kimlik} · ${zamanKisa(g.hazirlama)}`,
+    altBilgi: `${kimlik} · ${zamanKisa(p.hazirlama)}`,
     filigran: g.icKopya ? 'İÇ KOPYA' : null,
     parcalar,
   };

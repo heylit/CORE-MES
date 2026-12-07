@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu, PpapSecimGovdesi,
-  PpapEkGovdesi, PpapPaketCevabi, PpapPaketGovdesi, PpapPaketListesiCevabi, PpapPaketPdfGovdesi,
+  PpapEkGovdesi, PpapMusteriCevabi, PpapPaketCevabi, PpapPaketGovdesi, PpapPaketListesiCevabi, PpapPaketPdfGovdesi, PpapPswAlanlariGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -14,6 +14,7 @@ export const ppapAnahtari = {
   dosya: (id: number) => ['kalite-merkezi', 'ppap', 'dosya', id] as const,
   icerik: (id: number, oge: number) => ['kalite-merkezi', 'ppap', 'icerik', id, oge] as const,
   paketler: (id: number) => ['kalite-merkezi', 'ppap', 'paketler', id] as const,
+  musteriler: (ara: string) => ['kalite-merkezi', 'ppap', 'musteriler', ara] as const,
 };
 
 export const usePpapListesi = () => useQuery({ queryKey: ppapAnahtari.liste, queryFn: () => api.get<PpapListeCevabi>('/kalite-merkezi/ppap') });
@@ -34,12 +35,14 @@ export type PpapKomutu =
   | { tur: 'ac'; govde: PpapAcGovdesi }
   | { tur: 'seviye'; id: number; seviye: number; surum: number }
   | { tur: 'psw'; id: number; durum: PpapPswDurumu; surum: number }
+  | { tur: 'psw-alanlari'; id: number; govde: PpapPswAlanlariGovdesi }
   | { tur: 'oge'; id: number; oge: number; govde: PpapOgeGovdesi };
 
 const yolVeGovde = (k: PpapKomutu): [string, unknown] => {
   if (k.tur === 'ac') return ['/kalite-merkezi/ppap', k.govde];
   if (k.tur === 'seviye') return [`/kalite-merkezi/ppap/${String(k.id)}/seviye`, { seviye: k.seviye, surum: k.surum }];
   if (k.tur === 'psw') return [`/kalite-merkezi/ppap/${String(k.id)}/psw`, { durum: k.durum, surum: k.surum }];
+  if (k.tur === 'psw-alanlari') return [`/kalite-merkezi/ppap/${String(k.id)}/psw-alanlari`, k.govde];
   return [`/kalite-merkezi/ppap/${String(k.id)}/ogeler/${String(k.oge)}`, k.govde];
 };
 
@@ -107,6 +110,25 @@ export function usePaketPdfYaz(id: number) {
   return useMutation({
     mutationFn: ({ no, govde }: { no: number; govde: PpapPaketPdfGovdesi }) => tekrarKorumaliGonder((d) => api.post<PpapPaketListesiCevabi>(
       `${ppapPaketYolu(id, no)}/pdf`, govde,
+      { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
+    onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.paketler(id), c); },
+    onError: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.paketler(id) }); },
+  });
+}
+
+// 4206 D4: PSW'nin müşterisi firma kartından aranır (yalnız aktif müşteriler, en çok 20); arama yazana açıktır.
+export const usePpapMusterileri = (ara: string, etkin: boolean) => useQuery({
+  queryKey: ppapAnahtari.musteriler(ara),
+  queryFn: () => api.get<PpapMusteriCevabi>(`/kalite-merkezi/ppap/musteriler?${new URLSearchParams({ ara }).toString()}`),
+  enabled: etkin,
+});
+
+// 4206 D4: son paketin elektronik onayı (ad, görev, zaman bir kez yazılır); PDF yalnız onaylı pakette üretilir.
+export function usePaketOnayla(id: number) {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (no: number) => tekrarKorumaliGonder((d) => api.post<PpapPaketListesiCevabi>(
+      `${ppapPaketYolu(id, no)}/onayla`, {},
       { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) })),
     onSuccess: (c) => { istemci.setQueryData(ppapAnahtari.paketler(id), c); },
     onError: () => { void istemci.invalidateQueries({ queryKey: ppapAnahtari.paketler(id) }); },

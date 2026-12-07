@@ -87,6 +87,8 @@ const ICERIK: Record<number, PpapIcerik> = {
   ] },
 };
 
+const MUSTERILER = [{ id: 5, ad: 'ORN- Müşteri A', kod: 'ORN-M5' }, { id: 6, ad: 'ORN- Müşteri B', kod: null }];
+
 function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap', paketler: PpapPaketOzeti[] = []) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const icerikIstekleri: number[] = [];
@@ -102,6 +104,11 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
         paketler.unshift({ no: (paketler[0]?.no ?? 0) + 1, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null });
       }
       return json({ paketler });
+    }
+    // 4206 D4: müşteri araması (ad ya da kod içinde).
+    if (yontem === 'GET' && yol.startsWith('/kalite-merkezi/ppap/musteriler')) {
+      const ara = new URLSearchParams(yol.split('?')[1] ?? '').get('ara') ?? '';
+      return json({ musteriler: MUSTERILER.filter((m) => `${m.ad} ${m.kod ?? ''}`.toLocaleLowerCase('tr-TR').includes(ara.toLocaleLowerCase('tr-TR'))) });
     }
     if (yontem === 'GET' && icerik) { icerikIstekleri.push(Number(icerik[1])); return json({ icerik: ICERIK[Number(icerik[1])] ?? { tur: 'yok' } }); }
     if (yontem === 'GET') return yol === '/kalite-merkezi/ppap' ? json({ dosyalar: [{ ...dosya.dosya }] }) : yol === '/kalite-merkezi/ppap/7' ? json(dosya) : null;
@@ -539,5 +546,69 @@ describe('PPAP dosyaları', () => {
     expect(within(numune).queryAllByRole('checkbox')).toEqual([]);
     expect(within(numune).getByText('Seçili')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Seçimi kaydet' })).toBeNull();
+  });
+
+  // 4206 D4: PSW bilgileri (müşteri, sipariş no, parça ağırlığı).
+  test('4206 D4 PSW bilgileri: boşken "—"; yazan müşteriyi arayıp seçer, sipariş no ve virgüllü ağırlık yazar; kural dışı ağırlıkta Kaydet kapalı', async () => {
+    const { yazmalar } = ac(MUHENDIS);
+    await klasoruAc();
+    const bilgi = screen.getByRole('region', { name: 'PSW bilgileri' });
+    expect(within(bilgi).getAllByText('—')).toHaveLength(3);
+    fireEvent.click(within(bilgi).getByRole('button', { name: 'Düzenle' }));
+    const pencere = await screen.findByRole('dialog', { name: 'PSW bilgileri' });
+    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.change(within(pencere).getByRole('searchbox', { name: 'Müşteri ara' }), { target: { value: 'm5' } });
+    const secim = within(pencere).getByLabelText('Müşteri') as HTMLSelectElement;
+    await waitFor(() => expect([...secim.options].map((o) => o.text)).toEqual(['Müşteri yok', 'ORN- Müşteri A (ORN-M5)']));
+    fireEvent.change(secim, { target: { value: '5' } });
+    fireEvent.change(within(pencere).getByLabelText('Sipariş no'), { target: { value: ' ORN-SP-9 ' } });
+    const agirlik = within(pencere).getByLabelText('Parça ağırlığı (kg)');
+    for (const yanlis of ['0', '1,23456', '-2', 'ORN']) {
+      fireEvent.change(agirlik, { target: { value: yanlis } });
+      expect(within(pencere).getByText('Sıfırdan büyük bir sayı yazın; en çok 4 ondalık (ör. 1,25).')).toBeTruthy();
+      expect(kaydet.disabled).toBe(true);
+    }
+    fireEvent.change(agirlik, { target: { value: '1,25' } });
+    expect(within(pencere).queryByText(/Sıfırdan büyük/)).toBeNull();
+    // Aramayı değiştirmek seçili müşteriyi düşürmez.
+    fireEvent.change(within(pencere).getByRole('searchbox', { name: 'Müşteri ara' }), { target: { value: 'B' } });
+    await waitFor(() => expect([...secim.options].map((o) => o.text)).toEqual(['Müşteri yok', 'ORN- Müşteri A (ORN-M5)', 'ORN- Müşteri B']));
+    expect(secim.value).toBe('5');
+    fireEvent.click(kaydet);
+    await waitFor(() => expect(yazmalar).toContainEqual({
+      yol: '/kalite-merkezi/ppap/7/psw-alanlari', govde: { musteriFirmaId: 5, siparisNo: 'ORN-SP-9', parcaAgirligiKg: '1.25', surum: 4 },
+    }));
+    expect(await screen.findByText('PSW bilgileri kaydedildi')).toBeTruthy();
+  });
+
+  test('4206 D4 PSW bilgileri: dolu değerler okunur ("1,25 kg"); hepsini boşaltmak null yazar; okuyanda ve gönderilmiş dosyada düzenleme yok', async () => {
+    const dolu: PpapDosyaCevabi = { ...DOSYA, dosya: { ...DOSYA.dosya, musteriFirmaId: 6, musteriAd: 'ORN- Müşteri B', siparisNo: 'ORN-SP-1', parcaAgirligiKg: '1.2500' } };
+    const { yazmalar } = ac(MUHENDIS, dolu);
+    await klasoruAc();
+    const bilgi = screen.getByRole('region', { name: 'PSW bilgileri' });
+    expect(within(bilgi).getByText('ORN- Müşteri B')).toBeTruthy();
+    expect(within(bilgi).getByText('ORN-SP-1')).toBeTruthy();
+    expect(within(bilgi).getByText('1,25 kg')).toBeTruthy();
+    fireEvent.click(within(bilgi).getByRole('button', { name: 'Düzenle' }));
+    const pencere = await screen.findByRole('dialog', { name: 'PSW bilgileri' });
+    expect((within(pencere).getByLabelText('Parça ağırlığı (kg)') as HTMLInputElement).value).toBe('1,25');
+    // Değişmeyen değer Kaydet'i açmaz (1,25 = 1.2500).
+    expect((within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(pencere).getByLabelText('Müşteri'), { target: { value: '' } });
+    fireEvent.change(within(pencere).getByLabelText('Sipariş no'), { target: { value: '  ' } });
+    fireEvent.change(within(pencere).getByLabelText('Parça ağırlığı (kg)'), { target: { value: '' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar).toContainEqual({
+      yol: '/kalite-merkezi/ppap/7/psw-alanlari', govde: { musteriFirmaId: null, siparisNo: null, parcaAgirligiKg: null, surum: 4 },
+    }));
+    for (const [k, d] of [[OKUYAN, dolu], [MUHENDIS, { ...dolu, dosya: { ...dolu.dosya, pswDurumu: 'gonderildi' as const } }]] as const) {
+      cleanup(); vi.unstubAllGlobals();
+      ac(k, d);
+      await klasoruAc();
+      const b = screen.getByRole('region', { name: 'PSW bilgileri' });
+      expect(within(b).getByText('ORN- Müşteri B')).toBeTruthy();
+      expect(within(b).queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    }
   });
 });
