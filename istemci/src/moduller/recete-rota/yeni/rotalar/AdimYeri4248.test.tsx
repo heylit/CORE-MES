@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { fasonaCevir, kaydetGovdesi, yeniAdim, type Adim, type Operasyon } from './kurallar.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
 // 4248 R: adım panelinde "Giriş yeri" ve "Çıkış yeri"; boş = istasyonun yeri. Seçim kaydedilir, boşa dönen null gider, yeri taşımayan
@@ -61,4 +62,12 @@ describe('4248 R adım yeri', () => {
     expect('cikisKonumId' in adim).toBe(false);
     expect(adim.girisKonumId).toBe(999);
   }, 30000);
+
+  it('fason adımın yeri yoktur: seçili yer kalsa da kayıtta null gider; iç adımda kimliğiyle gider', () => {
+    const op = { id: '21', code: 'TOR', name: 'Tornalama', stationId: '31', setup: 30, cycle: 5 } as unknown as Operasyon;
+    const ic: Adim = { ...yeniAdim(op, 'a'), seq: 10, opNo: 10, girisYeriId: '501', cikisYeriId: '502' };
+    expect(kaydetGovdesi([ic], [10], () => op)[0]).toMatchObject({ girisKonumId: 501, cikisKonumId: 502 });
+    const fason = fasonaCevir(ic, '7', op, true);
+    expect(kaydetGovdesi([fason], [10], () => op)[0]).toMatchObject({ girisKonumId: null, cikisKonumId: null });
+  });
 });
