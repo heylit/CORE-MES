@@ -136,8 +136,9 @@ export async function uretimAkisi(
   okuma: for (;;) {
     let en = -1;
     for (const [j, o] of okuyucular.entries()) {
-      if (o.i >= o.tampon.length && !o.bitti) {
-        // Boş tamponlu kaynak okunmadan birleşim sürmez: sıradaki satırı ondan da yeni olabilir.
+      // Boş tamponlu kaynak okunmadan birleşim sürmez: sıradaki satırı ondan da yeni olabilir. Bütün satırları görünmeyen (yetkisiz)
+      // parti boş tampon bırakır; görünen satır ya da kaynağın sonu gelene kadar okunur.
+      while (o.i >= o.tampon.length && !o.bitti) {
         if (o.okunan >= ayar.kaynakButcesi || Date.now() - baslangic > ayar.sureButcesiMs) { sinirli = true; break okuma; }
         await o.doldur();
       }

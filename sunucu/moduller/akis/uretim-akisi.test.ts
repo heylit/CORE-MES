@@ -919,5 +919,54 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
         assert.deepEqual(c.satirlar.map((x) => x.id.replace(/\d+$/, '')), ['r', 'ea'], `parti ${String(a.parti)}`);
       }
     });
+
+    // Test 4276-2 bakışı madde 1: her kaynağın kolu pencereyi aynı uçlarla uygular (bas dahil, bit hariç); kaynağın en yeni satırının anı uç yapılır.
+    test('4276-2g: altı kaynak kolunda pencere ucu: bas o anı alır, bit o anı almaz, bir mikro saniye sonrası almaz', async () => {
+      await o().vt.tx(async (db) => {
+        const yon = (await kullaniciYukle(db, yoneticiId))!;
+        const kaynaklar: [string, (p: { bas: string | null; bit: string | null; imlec: null; sinir: number }) => Promise<{ imlecAni: string; imlecId: string }[]>][] = [
+          ['uretim', (p) => uretimAkisiKayitlari(db, p)], ['stok', (p) => stokAkisKayitlari(db, p)], ['asama', (p) => uretimAkisiAsamaKayitlari(db, p)],
+          ['kalite', (p) => uretimAkisiKaliteKayitlari(db, p)], ['yansima', (p) => uretimAkisiYansimalari(db, yon, p)], ['smartes', (p) => uretimAkisiHareketleri(db, p)],
+        ];
+        for (const [ad, oku] of kaynaklar) {
+          const [son] = await oku(pen(null, 1));
+          assert.ok(son !== undefined, `${ad}: kaynakta satır yok (önceki testler yazar)`);
+          const birMs = (await db.tek<{ an: string }>(`SELECT to_char($1::timestamptz AT TIME ZONE 'UTC' + interval '1 microsecond', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS an`, [son.imlecAni]))!.an;
+          const kim = (x: { imlecId: string }[]) => x.map((y) => y.imlecId);
+          assert.ok(kim(await oku({ bas: son.imlecAni, bit: null, imlec: null, sinir: 1000 })).includes(son.imlecId), `${ad}: bas dahil`);
+          assert.ok(!kim(await oku({ bas: null, bit: son.imlecAni, imlec: null, sinir: 1000 })).includes(son.imlecId), `${ad}: bit hariç`);
+          assert.ok(kim(await oku({ bas: null, bit: birMs, imlec: null, sinir: 1000 })).includes(son.imlecId), `${ad}: bit bir mikro saniye sonra dahil`);
+          assert.ok(!kim(await oku({ bas: birMs, bit: null, imlec: null, sinir: 1000 })).includes(son.imlecId), `${ad}: bas bir mikro saniye sonra hariç`);
+        }
+      });
+    });
+
+    // Test bakışı madde 2: görünmeyen (yetkisiz kapanış) satır da imleci ilerletir; partisi tümüyle gizli olan kaynak döngüye girmez.
+    test('4276-2h: kapanışı okuyamayan kişide en yeni satırlar kapanışken küçük parti toplamı doğru, sınırlı değil', async () => {
+      const { id } = await tekAdimliEmir();
+      const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+      await o().sahip.sorgu("UPDATE uretim_emri SET acilma = '2001-01-05T08:00:00Z' WHERE id = $1", [id]);
+      await o().sahip.sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1) ON CONFLICT DO NOTHING', [id]);
+      for (const dk of [50, 40, 30]) {
+        await o().sahip.sorgu(`INSERT INTO uretim_emirleri_kapanis_defteri (uretim_emri_id, olay, kisi_id, zaman) VALUES ($1, 'kalite_onay', $2, '2001-01-05T10:00:00Z'::timestamptz + make_interval(mins => $3))`,
+          [id, yoneticiId, dk]);
+      }
+      const cam = await o().vt.tx(async (db) => (await kullaniciYukle(db, kullanicilar.get('cam')!.id))!);
+      const q = uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-05', bit: '2001-01-05', ara: no });
+      for (const a of [parti(2), parti(1), { ...AKIS_OKUMA_AYARI, parti: 1, kaynakButcesi: 6 }]) {
+        const c = await o().vt.tx((db) => uretimAkisi(db, q, cam, a));
+        assert.deepEqual([c.toplam, c.toplamSinirli, c.asamalar.kapanis.toplam, c.satirlar.map((x) => x.islem)], [1, undefined, 0, ['Emir açıldı']], `parti ${String(a.parti)}`);
+      }
+    });
+
+    // Test bakışı madde 3: taşan sayfa eşiği tam sınırda (atla = toplam) son sayfaya çekilir.
+    test('4276-2i: yedi satırda sayfa boyu 7 ile sayfa 2 ve sayfa boyu 2 ile sayfa 5 son sayfayı verir', async () => {
+      const yon = await o().vt.tx(async (db) => (await kullaniciYukle(db, yoneticiId))!);
+      const q = (ek: Record<string, string>) => uretimAkisiSorgusu.parse({ aralik: 'ozel', bas: '2001-01-01', bit: '2001-01-01', ara: emirNo, ...ek });
+      const a = await o().vt.tx((db) => uretimAkisi(db, q({ sayfaBoyu: '7', sayfa: '2' }), yon));
+      assert.deepEqual([a.sayfa, a.satirlar.length], [1, 7]);
+      const b = await o().vt.tx((db) => uretimAkisi(db, q({ sayfaBoyu: '2', sayfa: '5' }), yon));
+      assert.deepEqual([b.sayfa, b.satirlar.length], [4, 1]);
+    });
   });
 });
