@@ -13,7 +13,8 @@ import { KM_YETERLILIK_OLCUM_SINIRI } from '#paylasilan/sozlesme/kalite-merkezi-
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import type { z } from 'zod';
 import { aletlerVeKayitlari } from '../../kalibrasyon/disari.ts';
-import { kisiAdlari } from '../../kisiler/disari.ts';
+import { kisiAdlari, kisiGorevi } from '../../kisiler/disari.ts';
+import { firmaAdlari, firmaAra, firmaOzeti } from '../../musteri-tedarikci/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { emrinPartiBelgeleri, emrinPartileri, partiKimlikleri } from '../../stok/disari.ts';
 import { emirNolari } from '../../uretim-emirleri/disari.ts';
@@ -22,7 +23,7 @@ import * as yeterlilikSorgulari from '../yeterlilik/sorgular.ts';
 import * as studyoSorgulari from '../sorgular.ts';
 import { gosterilenRevizyonlar, parcaninEskiResimleri, parcaPfmeasi } from '../studyo.ts';
 import {
-  PPAP_ILETILER, PPAP_OGE_ADLARI, aitOlmayanVar, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden,
+  PPAP_ILETILER, PPAP_OGE_ADLARI, agirlikMetni, aitOlmayanVar, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden,
   aletKalibrasyonu, ekOgesiMi, ppapEkKaydi, ppapPaketEkKaydi, ppapPaketPdfKaydi, resimden, sarfAyir, secimReddi, yazmaReddi, type KaynakSonucu,
 } from './kurallar.ts';
 import { KM_DOSYA_SINIRI, KM_MODULU, eskiRevizyonlar } from '../kurallar.ts';
@@ -111,7 +112,11 @@ export async function dosyaOku(db: Db, id: number): Promise<PpapDosyaCevabi> {
     };
   });
   return {
-    dosya: { ...ozet!, aciklama: d.aciklama, acanAd: kisiler.get(d.acanId) ?? null, surum: d.surum, kapali: kapaliMi(d.pswDurumu), ...hazirlik(ogeler) },
+    dosya: {
+      ...ozet!, aciklama: d.aciklama, acanAd: kisiler.get(d.acanId) ?? null, surum: d.surum, kapali: kapaliMi(d.pswDurumu), ...hazirlik(ogeler),
+      musteriFirmaId: d.musteriFirmaId, musteriAd: d.musteriFirmaId === null ? null : ((await firmaAdlari(db, [d.musteriFirmaId])).get(d.musteriFirmaId) ?? null),
+      siparisNo: d.siparisNo, parcaAgirligiKg: agirlikMetni(d.parcaAgirligiKg),
+    },
     ogeler,
   };
 }
@@ -414,7 +419,7 @@ export async function paketHazirla(db: Db, kullanici: Kullanici, id: number, sur
   const dosya = await dosyaOku(db, id);
   const ogeler: Record<string, PpapIcerik> = {};
   for (const oge of Object.keys(PPAP_ICERIKLI_OGELER).map(Number)) ogeler[String(oge)] = (await ogeIcerigi(db, id, oge)).icerik;
-  const no = await sorgular.paketEkle(db, id, { bicim: PPAP_PAKET_BICIMI, dosya, ogeler }, kullanici.id);
+  const no = await sorgular.paketEkle(db, id, { bicim: PPAP_PAKET_BICIMI, dosya, ogeler }, kullanici.id, await kisiGorevi(db, kullanici.id));
   const baglar: DenetimSecimi[] = [];
   for (const [oge, icerik] of Object.entries(ogeler)) {
     if (icerik.tur !== 'ek') continue;
@@ -427,8 +432,11 @@ export async function paketHazirla(db: Db, kullanici: Kullanici, id: number, sur
 }
 
 async function paketOzetleri(db: Db, satirlar: readonly sorgular.PaketSatiri[]) {
-  const adlar = await kisiAdlari(db, satirlar.map((p) => p.hazirlayanId));
-  return satirlar.map((p) => ({ no: p.no, hazirlayanAd: adlar.get(p.hazirlayanId) ?? null, hazirlama: p.hazirlama, pdfOzeti: p.pdfOzeti }));
+  const adlar = await kisiAdlari(db, satirlar.flatMap((p) => (p.onaylayanId === null ? [p.hazirlayanId] : [p.hazirlayanId, p.onaylayanId])));
+  return satirlar.map((p) => ({
+    no: p.no, hazirlayanAd: adlar.get(p.hazirlayanId) ?? null, hazirlama: p.hazirlama, pdfOzeti: p.pdfOzeti, hazirlayanUnvan: p.hazirlayanUnvan,
+    onaylayanAd: p.onaylayanId === null ? null : (adlar.get(p.onaylayanId) ?? null), onaylayanUnvan: p.onaylayanUnvan, onaylandi: p.onaylandi,
+  }));
 }
 
 export async function paketListesi(db: Db, id: number): Promise<PpapPaketListesiCevabi> {
@@ -472,6 +480,7 @@ export async function paketPdfYaz(db: Db, kullanici: Kullanici, id: number, no: 
   if (p === null) throw bulunamadi(PPAP_ILETILER.paketYok);
   if (p.pdfOzeti !== null) throw cakisma(PPAP_ILETILER.pdfVar);
   if ((await sorgular.sonPaketNo(db, id)) !== no) throw ret('sonPaketDegil');
+  if (p.onaylayanId === null) throw ret('onaysizPdf');
   const bag = await dosyaTutamak.dosyaBagla(db, kullanici, { ozet, kayit: ppapPaketPdfKaydi(id, no), ad: `PPAP-${String(id)} P${String(no)}.pdf`, belgeTuru: null }, PDF_SINIRI);
   if (!(await sorgular.paketPdfYaz(db, id, no, ozet, kullanici.id))) throw cakisma(PPAP_ILETILER.pdfVar);
   denetimEki([denetimSatiri('bagla', bag)]);
@@ -486,4 +495,41 @@ export async function paketPdfOku(db: Db, kullanici: Kullanici, id: number, no: 
   const akis = await dosyaTutamak.dosyaAkisi(db, ppapPaketPdfKaydi(id, no), p.pdfOzeti);
   if (akis === null) throw bulunamadi(PPAP_ILETILER.pdfYok);
   return akis;
+}
+
+// 4206 D4 (KURGU 22): PSW alanları. Yalnız yazılabilir dosyada ve sürümle; müşteri yalnız aktif, müşteri türünde firma. Gövde denetim
+// kaydına tam girer (PSW'ye basılan alanı kimin değiştirdiği okunur, Risk 22.1 b).
+export async function pswAlanlariYaz(
+  db: Db, kisiId: number, id: number, g: { musteriFirmaId: number | null; siparisNo: string | null; parcaAgirligiKg: string | null; surum: number },
+): Promise<PpapDosyaCevabi> {
+  await yazilabilir(db, id, g.surum, true);
+  if (g.musteriFirmaId !== null) {
+    const f = await firmaOzeti(db, g.musteriFirmaId);
+    if (f === null) throw ret('musteriYok', 'musteriFirmaId');
+    if (!f.aktif) throw ret('musteriPasif', 'musteriFirmaId');
+    if (f.tur === 'tedarikci') throw ret('musteriDegil', 'musteriFirmaId');
+  }
+  if (!(await sorgular.pswAlanlariYaz(db, id, g.surum, g, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
+  return dosyaOku(db, id);
+}
+
+export const PPAP_MUSTERI_SINIRI = 20;
+export async function musteriAra(db: Db, ara: string): Promise<{ musteriler: { id: number; ad: string; kod: string | null }[] }> {
+  return { musteriler: await firmaAra(db, { metin: ara, sinir: PPAP_MUSTERI_SINIRI, yalnizAktif: true, tur: 'musteri' }) };
+}
+
+// 4206 D4 (karar 11): son paket bir kez elektronik onaylanır; onaylayanın adı, o anki görevi ve zamanı PSW'ye basılır. PDF onaydan
+// sonra üretilir: PDF'i olan (D3c ile D4 arasında onaysız üretilmiş) paket onaylanmaz, yol yeni paket (Risk 22.1 a).
+export async function paketOnayla(db: Db, kullanici: Kullanici, id: number, no: number): Promise<PpapPaketListesiCevabi> {
+  const d = await sorgular.dosyaKilitle(db, id);
+  if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
+  const red = yazmaReddi(d.pswDurumu);
+  if (red !== null) throw ret(red);
+  const p = await sorgular.paket(db, id, no);
+  if (p === null) throw bulunamadi(PPAP_ILETILER.paketYok);
+  if (p.onaylayanId !== null) throw cakisma(PPAP_ILETILER.onayliPaket);
+  if (p.pdfOzeti !== null) throw ret('onayPdfSonrasi');
+  if ((await sorgular.sonPaketNo(db, id)) !== no) throw ret('sonPaketOnay');
+  if (!(await sorgular.paketOnayla(db, id, no, kullanici.id, await kisiGorevi(db, kullanici.id)))) throw cakisma(PPAP_ILETILER.onayliPaket);
+  return paketListesi(db, id);
 }
