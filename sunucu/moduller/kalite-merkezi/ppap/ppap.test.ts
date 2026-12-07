@@ -1072,7 +1072,11 @@ describe('PPAP dosyası (akış)', () => {
     await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${gonderIle} WHERE dosya_id = $1 AND paket_no = 2`, /yalnız ekleme/);
     await hata('UPDATE kalite_merkezi_ppap_paketi SET gonderen_id = hazirlayan_id WHERE dosya_id = $1 AND paket_no = 1', /kalite_merkezi_ppap_paketi_gonderim_butun/);
     await hata("UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'onaylandi', karar_veren_id = hazirlayan_id, karar_zamani = now() WHERE dosya_id = $1 AND paket_no = 1", /yalnız ekleme/);
-    for (const ek of ["icerik = '{}'", "pdf_ozeti = repeat('d', 64)", 'hazirlanan_surum = 7', "onaylayan_unvan = 'ORN- yeni'",
+    // PDF ve gönderim tek UPDATE'te yazılmaz (PDF bloğu gönderimsiz, gönderim bloğu PDF'li eski satır ister).
+    await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${pdfIle}, ${gonderIle} WHERE dosya_id = $1 AND paket_no = 2`, /yalnız ekleme/);
+    const baskaOnaylayan = 'onaylayan_id = (SELECT min(id) FROM kisi WHERE id <> onaylayan_id)';
+    for (const ek of ["icerik = '{}'", "pdf_ozeti = repeat('d', 64)", 'hazirlanan_surum = 7', "onaylayan_unvan = 'ORN- yeni'", baskaOnaylayan,
+      "onaylandi = onaylandi - interval '1 day'", 'pdf_ureten_id = (SELECT min(id) FROM kisi WHERE id <> pdf_ureten_id)',
       "musteri_karari = 'onaylandi', karar_veren_id = hazirlayan_id, karar_zamani = now()"]) {
       await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${ek}, ${gonderIle} WHERE dosya_id = $1 AND paket_no = 1`, /yalnız ekleme/);
     }
@@ -1082,9 +1086,16 @@ describe('PPAP dosyası (akış)', () => {
     const kararIle = 'karar_veren_id = hazirlayan_id, karar_zamani = now()';
     await hata(`UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'sartli', ${kararIle} WHERE dosya_id = $1 AND paket_no = 1`, /kalite_merkezi_ppap_paketi_karar_butun/);
     await hata(`UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'onaylandi', karar_veren_id = hazirlayan_id WHERE dosya_id = $1 AND paket_no = 1`, /kalite_merkezi_ppap_paketi_karar_butun/);
-    for (const ek of ["gonderme = gonderme - interval '1 day'", "pdf_ozeti = repeat('d', 64)", "icerik = '{}'", 'hazirlanan_surum = 7']) {
+    for (const ek of ["gonderme = gonderme - interval '1 day'", 'gonderen_id = (SELECT min(id) FROM kisi WHERE id <> gonderen_id)', "pdf_ozeti = repeat('d', 64)",
+      "icerik = '{}'", 'hazirlanan_surum = 7', baskaOnaylayan, "onaylandi = onaylandi - interval '1 day'", "onaylayan_unvan = 'ORN- yeni'"]) {
       await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${ek}, musteri_karari = 'onaylandi', ${kararIle} WHERE dosya_id = $1 AND paket_no = 1`, /yalnız ekleme/);
     }
+    await hata(`UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'ret', ${kararIle} WHERE dosya_id = $1 AND paket_no = 1`, /kalite_merkezi_ppap_paketi_karar_butun/);
+    const ekle = (sutun: string, deger: string) => `INSERT INTO kalite_merkezi_ppap_paketi (dosya_id, paket_no, icerik, hazirlayan_id, ${sutun}) VALUES ($1, 97, '{}', (SELECT min(id) FROM kisi), ${deger})`;
+    await hata(ekle('musteri_karar_notu', "'ORN- not'"), /kalite_merkezi_ppap_paketi_karar_butun/);
+    await hata(ekle('musteri_psw_ozeti', "repeat('f', 64)"), /kalite_merkezi_ppap_paketi_karar_butun/);
+    await hata(ekle('musteri_karari, karar_veren_id, karar_zamani', "'onaylandi', (SELECT min(id) FROM kisi), now()"), /kalite_merkezi_ppap_paketi_karar_butun/);
+    await hata(ekle('gonderme', 'now()'), /kalite_merkezi_ppap_paketi_gonderim_butun/);
     await o().sahip.sorgu(`UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'sartli', musteri_karar_notu = 'ORN- not', ${kararIle} WHERE dosya_id = $1 AND paket_no = 1`, [id]);
     for (const ek of ["musteri_karari = 'onaylandi'", "musteri_karar_notu = 'ORN- yeni not'", "musteri_psw_ozeti = repeat('f', 64)", "karar_zamani = karar_zamani - interval '1 day'"]) {
       await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${ek} WHERE dosya_id = $1 AND paket_no = 1`, /yalnız ekleme/);
@@ -1467,6 +1478,16 @@ describe('PPAP dosyası (akış)', () => {
       await o().sahip.sorgu('ALTER TABLE kalite_merkezi_ppap_paketi DISABLE TRIGGER kalite_merkezi_ppap_paketi_degismez');
       await surumYaz(String(once));
       await o().sahip.sorgu('ALTER TABLE kalite_merkezi_ppap_paketi ENABLE TRIGGER kalite_merkezi_ppap_paketi_degismez');
+      // İçeriği okunamayan (eski ya da bozuk biçim) paket gönderilmez: eksik sayılamaz.
+      const icerikYaz = async (icerik: unknown) => {
+        await o().sahip.sorgu('ALTER TABLE kalite_merkezi_ppap_paketi DISABLE TRIGGER kalite_merkezi_ppap_paketi_degismez');
+        await o().sahip.sorgu('UPDATE kalite_merkezi_ppap_paketi SET icerik = $3 WHERE dosya_id = $1 AND paket_no = $2', [f.id, p3, JSON.stringify(icerik)]);
+        await o().sahip.sorgu('ALTER TABLE kalite_merkezi_ppap_paketi ENABLE TRIGGER kalite_merkezi_ppap_paketi_degismez');
+      };
+      const asil = (await o().sahip.tek<{ icerik: unknown }>('SELECT icerik FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1 AND paket_no = $2', [f.id, p3]))!.icerik;
+      await icerikYaz({ bicim: 0, eski: { x: 1 } });
+      await red('gonderEksik', 'okunamayan içerik');
+      await icerikYaz(asil);
       assert.equal((await f.gonder(yonetici, (await f.surum()) - 1)).statusCode, 409, 'eski sürüm');
       // Eşzamanlı iki gönderimden biri geçer; dosya Gönderildi, pakette gönderen ve zaman; önceki paketler gönderilmemiş kalır.
       const s = await f.surum();
@@ -1534,6 +1555,10 @@ describe('PPAP dosyası (akış)', () => {
       assert.equal((await oku(null, `${f.yol}/paketler/${String(p1)}/musteri-psw`)).statusCode, 401);
       assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM dosya_bagi WHERE modul = 'kalite-merkezi' AND kayit = $1",
         [`ppap-musteri-psw/${String(f.id)}/${String(p1)}`]))!.n, 1);
+      // Bağ denetim kaydının ekine düşer (kim, hangi dosyayı bağladı).
+      const denetim = await o().sahip.sorgu<{ ek: { islem: string; ozet: string }[] }>(
+        "SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = '/kalite-merkezi/ppap/:id/musteri-karari' AND parametre->>'id' = $1 AND govde ? '_ek' ORDER BY id", [String(f.id)]);
+      assert.deepEqual(denetim.map((d) => d.ek.map((e) => [e.islem, e.ozet])), [[['bagla', ozet]]]);
       // Şartlıda ikinci karar ve doğrudan gönderim yok; yol: Hazırlanıyor'a al, düzelt, yeni paket, gönder.
       await red(await f.karar(yonetici, { karar: 'onaylandi' }), 400, 'kararGonderilmedi', 'şartlıda ikinci karar');
       await red(await f.gonder(yonetici), 400, 'gonderHazirlaniyor', 'şartlıdan doğrudan gönderim');
@@ -1541,12 +1566,17 @@ describe('PPAP dosyası (akış)', () => {
       const p2 = await f.hazir();
       await red(await oku(okur, `${f.yol}/paketler/${String(p2)}/musteri-psw`), 404, 'musteriPswYok', 'imzasız paket');
       assert.equal((await f.gonder(yonetici)).statusCode, 200);
-      // Onay notsuz ve eksiz yazılır; dosya kapanır; ilk paketin kararı yerinde kalır.
-      const ok = await f.karar(kalite, { karar: 'onaylandi' });
+      // Onay notsuz yazılır, ikinci paketin kendi imzalı PSW'si kendi kaydına bağlanır; dosya kapanır; ilk paketin kararı ve PSW'si yerinde.
+      const imzali2 = Buffer.from('%PDF-1.4\n% ORN- ikinci imzalı PSW\n%%EOF\n');
+      const ozet2 = createHash('sha256').update(imzali2).digest('hex');
+      assert.equal((await yaz(kalite, `/dosyalar/${ozet2}/parca`, { sira: 0, toplam: 1, veri: imzali2.toString('base64') })).statusCode, 200, 'bağlayan kendisi yükler');
+      const ok = await f.karar(kalite, { karar: 'onaylandi', ek: { ozet: ozet2, ad: 'ORN- imzali P2.pdf' } });
       assert.equal(ok.statusCode, 200, ok.body);
       assert.deepEqual([(ok.json() as PpapDosyaCevabi).dosya.pswDurumu, (ok.json() as PpapDosyaCevabi).dosya.kapali], ['onaylandi', true]);
       assert.deepEqual((await f.liste()).map((p) => [p.no, p.musteriKarari, p.kararVerenAd, p.musteriPswVar]),
-        [[p2, 'onaylandi', 'Deneme ppap-kalite', false], [p1, 'sartli', 'Deneme Yönetici', true]]);
+        [[p2, 'onaylandi', 'Deneme ppap-kalite', true], [p1, 'sartli', 'Deneme Yönetici', true]]);
+      assert.deepEqual((await oku(okur, `${f.yol}/paketler/${String(p2)}/musteri-psw`)).rawPayload, imzali2);
+      assert.deepEqual((await oku(okur, `${f.yol}/paketler/${String(p1)}/musteri-psw`)).rawPayload, imzali);
       await red(await f.karar(yonetici, { karar: 'ret', not: 'ORN- geç' }), 400, 'kapali', 'kapalı dosya');
       await red(await f.gonder(yonetici), 400, 'kapali', 'kapalı dosyada gönderim');
       // Paket kararı bir kez (dosya durumu el ile geri kurulsa da).
