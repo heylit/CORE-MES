@@ -44,6 +44,8 @@ describe('ret kaydı satırı (4218, saf)', () => {
     assert.equal(bozuk?.girilen, null, 'geçersiz değerler alınmaz, hiçbiri kalmazsa boş');
     assert.deepEqual(retKaydiSatiri(girdi({ yol, govde: { saglam: 2 ** 31, hurda: 0 } }))?.girilen, { hurda: 0 });
     assert.equal(retKaydiSatiri(girdi({ yol: '/adimli-emirler/:id/elle-duzeltme', govde: { adet: 5, saglam: 5 } }))?.girilen, null, 'yalnız elle giriş ucu');
+    assert.deepEqual(retKaydiSatiri(girdi({ yol, govde: { baslangic: null, bitis: '2026-12-01', saglam: 3 } }))?.girilen, { bitis: '2026-12-01', saglam: 3 }, '4275: yalnız tarih metin kalır');
+    assert.equal(retKaydiSatiri(girdi({ yol, govde: { bitis: '2026-02-31' } }))?.girilen ?? null, null, 'olmayan gün alınmaz');
   });
 
   test('emir yolu dışındaki :id emir sayılmaz; sığmayan ya da sayı olmayan kimlik boş kalır', () => {

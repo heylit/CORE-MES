@@ -3,7 +3,7 @@ import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { AgHatasi, ApiHatasi } from '../../ortak/veri/api.ts';
 import { OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
 import {
-  BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, zamanCoz,
+  BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, elleZamanCoz, tarihCoz, zamanCoz,
   type ElleKomut,
 } from './uretim-akisi-giris.ts';
 
@@ -19,9 +19,32 @@ describe('Üretim akışı elle giriş taslağı (4248 E1)', () => {
     for (const m of ['', '8', '24:00', '12:60', '31.02 08:00', 'dün 08:00']) expect(zamanCoz(m, SIMDI)).toBeNull();
   });
 
+  it('4275: yalnız tarih gün olarak; boş null; okunamayan undefined', () => {
+    expect(tarihCoz('05.12', SIMDI)).toBe('2026-12-05');
+    expect(tarihCoz('30.11.2025', SIMDI)).toBe('2025-11-30');
+    for (const m of ['31.02', '5', '05.12 08:00', '']) expect(tarihCoz(m, SIMDI)).toBeNull();
+    expect(elleZamanCoz('', SIMDI)).toBeNull();
+    expect(elleZamanCoz('  ', SIMDI)).toBeNull();
+    expect(elleZamanCoz('05.12', SIMDI)).toBe('2026-12-05');
+    expect(elleZamanCoz('08:30', SIMDI)).toBe(yerel(11, 6, 8, 30));
+    expect(elleZamanCoz('dün', SIMDI)).toBeUndefined();
+  });
+
+  it('4275: saatsiz ve yalnız tarihli taslak geçerli; okunamayan, ileri gün ve ileri saat işaretlenir', () => {
+    const dolu = { ...BOS_TASLAK, emir: '7', adim: '21', ureten: '3', saglam: '40' };
+    expect(taslakHatalari(dolu, SIMDI)).toEqual({});
+    expect(taslakGovdesi(dolu, SIMDI)?.govde).toMatchObject({ baslangic: null, bitis: null });
+    expect(taslakGovdesi({ ...dolu, bitis: '05.12' }, SIMDI)?.govde).toMatchObject({ baslangic: null, bitis: '2026-12-05' });
+    expect(taslakGovdesi({ ...dolu, baslangic: '04.12', bitis: '05.12 10:00' }, SIMDI)?.govde).toMatchObject({ baslangic: '2026-12-04', bitis: yerel(11, 5, 10, 0) });
+    expect(taslakHatalari({ ...dolu, bitis: 'dün' }, SIMDI)).toEqual({ bitis: SAAT_ORNEGI });
+    expect(taslakHatalari({ ...dolu, bitis: '07.12' }, SIMDI)).toEqual({ bitis: 'Bitiş şu andan ileri olamaz' });
+    expect(taslakHatalari({ ...dolu, baslangic: '16:00' }, SIMDI)).toEqual({ baslangic: 'Başlangıç şu andan ileri olamaz' });
+    expect(taslakHatalari({ ...dolu, bitis: '06.12' }, SIMDI), 'bugün ileri değil').toEqual({});
+  });
+
   it('eksik hücreler işaretlenir; hurda varsa neden zorunlu; bitiş ileri ya da başlangıçtan önce olamaz', () => {
     expect(taslakHatalari(BOS_TASLAK, SIMDI)).toEqual({
-      emir: 'Emir seçin', adim: 'Adım seçin', ureten: 'Üreteni seçin', baslangic: SAAT_ORNEGI, bitis: SAAT_ORNEGI, saglam: 'Sağlam ya da hurda girin',
+      emir: 'Emir seçin', adim: 'Adım seçin', ureten: 'Üreteni seçin', saglam: 'Sağlam ya da hurda girin',
     });
     const dolu = { ...BOS_TASLAK, emir: '7', adim: '21', ureten: '3', baslangic: '08:00', bitis: '10:00', saglam: '40' };
     expect(taslakHatalari(dolu, SIMDI)).toEqual({});
