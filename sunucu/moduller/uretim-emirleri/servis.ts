@@ -98,22 +98,23 @@ export async function smartesDenetimsiz<T>(db: Db, is: () => Promise<T>): Promis
     denetimsizKomutlar.delete(db);
   }
 }
-// Makineler yalnız anahtar açıkken okunur: kapalıyken (canlı) toplu kayıtta komut başına ek sorgu olmaz; kaynak seçimi de anahtar
-// açıkken bağlar (Geçiş: "anahtar kapalıyken kaynak seçimi bir şeyi kapatmaz"). 4248 K2: SmartES'ten üreten makinede SmartES dışı komut,
-// terminali kapalı ('yok') makinede terminal, elle'si kapalı makinede elle giriş ve Terminal + SmartES'te sahibi olmayan kaynak reddedilir.
+// 4248 K2: SmartES'ten üreten makinede SmartES dışı komut, terminali kapalı ('yok') makinede terminal, elle'si kapalı makinede elle giriş ve
+// Terminal + SmartES'te sahibi olmayan kaynak reddedilir. 4248 K2-3: anahtar kapalıyken (SmartES hiçbir şey aktarmaz) SmartES ve sahiplik
+// kuralı bağlamaz, yalnız elle ve Elle kapalı seçimi bağlar; istasyonda böyle bir seçim yoksa makineler okunmaz (toplu kayıtta ek sorgu yok).
 async function smartesUretiminiDenetle(
   db: Db, istasyonId: number, makineler: readonly number[] | (() => Promise<readonly number[]>), isEmriId: number | null = null,
 ): Promise<void> {
   if (denetimsizKomutlar.has(db)) return;
-  if (!(await onbellekte(db, 'smartes-aktarim-acik', () => sistemAyariOku(db, 'smartes.sayim-aktarimi')))) return;
+  const aktarimAcik = await onbellekte(db, 'smartes-aktarim-acik', () => sistemAyariOku(db, 'smartes.sayim-aktarimi'));
   const smartesten = kayitKaynaklari.has(db);
-  const makineIdleri = typeof makineler === 'function' ? await makineler() : makineler;
-  const kaynaklar = await onbellekte(db, `uretim-kaynaklari:${String(istasyonId)}`, () => uretimKaynaklari(db, [istasyonId]));
-  if (!smartesten && kaynaklar.smartesUretirMi(istasyonId, makineIdleri)) throw cakisma(SMARTES_URETIMI);
   const gelen = smartesten ? 'smartes' : (sayimKanallari.get(db) ?? 'terminal');
+  const kaynaklar = await onbellekte(db, `uretim-kaynaklari:${String(istasyonId)}`, () => uretimKaynaklari(db, [istasyonId]));
+  if (!aktarimAcik && !kaynaklar.kanalKisitiVarMi(istasyonId, gelen)) return;
+  const makineIdleri = typeof makineler === 'function' ? await makineler() : makineler;
+  if (aktarimAcik && !smartesten && kaynaklar.smartesUretirMi(istasyonId, makineIdleri)) throw cakisma(SMARTES_URETIMI);
   const etkinler = (makineIdleri.length === 0 ? [null] : makineIdleri).map((m) => kaynaklar.etkin(istasyonId, m));
   // Sahip her komutta tazedir: aynı işlemde elle giriş önce başlatır, sonra sayar.
-  const sahip = isEmriId === null || !etkinler.some((e) => e.kaynak === 'ikisi') ? null : await sorgular.adimCalismaSahibi(db, isEmriId);
+  const sahip = !aktarimAcik || isEmriId === null || !etkinler.some((e) => e.kaynak === 'ikisi') ? null : await sorgular.adimCalismaSahibi(db, isEmriId);
   for (const e of etkinler) {
     const red = kaynakReddi(e, gelen, sahip);
     if (red !== null) throw cakisma(red);

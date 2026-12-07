@@ -15,13 +15,14 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { elleIlkParcaCozucusu, emirBaslat, emirSayim, smartesHareketi, smartesSayimi, uretimEmriAc } from './disari.ts';
+import { elleIlkParcaCozucusu, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirSayim, smartesHareketi, smartesSayimi, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SAYIM_YOK, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON,
   ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI,
 } from './elle-hareket-kurallar.ts';
-import { ELLE_KAYNAK, KAPANIS_KILITLI, KAPSAM_DISI, KAYIT_ANI_ESKI, TERMINAL_KAYNAK, sahipReddiMetni } from './kurallar.ts';
+import { adimCalismaSahibi, kayitEkle } from './sorgular.ts';
+import { ADIM_BASLAMIS, ELLE_KAYNAK, KAPANIS_KILITLI, KAPSAM_DISI, KAYIT_ANI_ESKI, TERMINAL_KAYNAK, sahipReddiMetni } from './kurallar.ts';
 import { hurdaSayimDinle, saglamSayimDinle } from './sayim-olayi.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -504,5 +505,96 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     } finally {
       await aktarim(false);
     }
+  });
+
+  test('4248 K2-3: Terminal + SmartES\'te öteki kaynağın duraklat, devam ve bitişi reddedilir; çalışan adımda başlat ve ayar yine adım kuralıyla; biten çalışmanın sahibi yoktur', async () => {
+    const aktarim = async (deger: boolean) => {
+      const c = await istek('yonetici', 'POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    const yonetici = async (db: Db) => (await kullaniciYukle(db, yoneticiId))!;
+    const komut = (is: (db: Db) => Promise<unknown>) => tx(is).then(() => null, (h: Error) => h.message);
+    let kimlik = 942500;
+    const sm = (id: number, adim: number, h: Parameters<typeof smartesHareketi>[4]) => komut((db) => smartesHareketi(db, yoneticiId, id, adim, h, (kimlik += 1)));
+    // saat-serbest: SmartES hareketinin anı vt saatinden sonra olmalı; yalnız sıra sınanır (gün ve takvim sonuca girmez)
+    const simdi = () => new Date().toISOString();
+    await aktarim(true);
+    try {
+      const { id, makineler } = await emirAc();
+      const [a1] = (await ayrinti(id)).isEmirleri.map((a) => a.id) as [number];
+      const m = makineler[0]!;
+      await o().sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'ikisi', elle_giris = true, uretim_kaynagi_gecerlilik = now() - interval '1 day' WHERE id = $1", [m]);
+      const terminalde = sahipReddiMetni('terminal');
+      assert.equal(await komut(async (db) => emirBaslat(db, await yonetici(db), id, [m], undefined, a1)), null);
+      // Çalışan adımda başlat ve ayar sahip kuralından önce adım kuralına takılır (aynı adım ikinci kez başlamaz).
+      assert.equal(await sm(id, a1, { tur: 'baslat', an: simdi(), makineIdleri: [m] }), ADIM_BASLAMIS);
+      assert.equal(await sm(id, a1, { tur: 'ayar', an: simdi() }), ADIM_BASLAMIS);
+      assert.equal(await sm(id, a1, { tur: 'duraklat', an: simdi() }), terminalde, 'duraklat');
+      assert.equal(await komut(async (db) => emirDuraklat(db, await yonetici(db), id, undefined, a1)), null);
+      assert.equal(await sm(id, a1, { tur: 'devam', an: simdi(), makineIdleri: [m] }), terminalde, 'devam');
+      assert.equal(await komut(async (db) => emirDevam(db, await yonetici(db), id, [m], undefined, a1)), null);
+      assert.equal(await sm(id, a1, { tur: 'bitir', an: simdi() }), terminalde, 'bitir');
+      assert.equal(await komut(async (db) => emirBitir(db, await yonetici(db), id, undefined, undefined, a1)), null);
+
+      // Bitmiş çalışmanın sahibi yoktur; sonraki başlatmanın sahibi sonuncudur. Bugün aynı adım ikinci kez başlamaz (ADIM_BASLAMIS), ikinci
+      // başlatma satırı doğrudan yazılarak ölçülür.
+      assert.equal(await tx((db) => adimCalismaSahibi(db, a1)), null, 'bitişten sonra sahip yok');
+      const ilkBaslat = (await o().sahip.tek<{ istasyon: number; kisi: number }>(
+        "SELECT istasyon_id AS istasyon, kisi_id AS kisi FROM uretim_kaydi WHERE is_emri_id = $1 AND olay = 'baslat'", [a1]))!;
+      assert.equal(await tx(async (db) => {
+        await kayitEkle(db, id, ilkBaslat.kisi, ilkBaslat.istasyon, 'baslat', null, simdi(), a1, 'smartes');
+        const ikinci = await adimCalismaSahibi(db, a1);
+        await kayitEkle(db, id, ilkBaslat.kisi, ilkBaslat.istasyon, 'baslat', null, once(-1), a1, 'elle');
+        throw new Error(`${String(ikinci)} ${String(await adimCalismaSahibi(db, a1))}`);
+      }).catch((h: Error) => h.message), 'smartes elle', 'çalışmanın sahibi son başlatan');
+    } finally {
+      await aktarim(false);
+    }
+  });
+
+  test('4248 K2-3: aktarım kapalıyken yok makinesinde terminal, elle kapalı makinede elle yine reddedilir; SmartES ve sahiplik kuralı bağlamaz', async () => {
+    const kaynak = (m: number, k: string, elle: boolean) => o().sahip.sorgu("UPDATE makine SET uretim_kaynagi = $2, elle_giris = $3, uretim_kaynagi_gecerlilik = now() - interval '1 day' WHERE id = $1", [m, k, elle]);
+    const yonetici = async (db: Db) => (await kullaniciYukle(db, yoneticiId))!;
+    // İstasyonun ikinci makinesi yalnız elle: denetim makineleri okur (öteki kurallar da çalışır).
+    const yalnizElleKomsu = async (istasyon: number) => kaynak((await o().sahip.tek<{ id: number }>(
+      "INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, 'ORN-Tezgah', $2) RETURNING id", [`ORN-K23-${String((sayac += 1))}`, istasyon]))!.id, 'yok', true);
+    const komut = (is: (db: Db) => Promise<unknown>) => tx(is).then(() => null, (h: Error) => h.message);
+    const aktarim = async (deger: boolean) => {
+      const c = await istek('yonetici', 'POST', '/ayarlar/smartes.sayim-aktarimi/degistir', { deger });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    };
+    await aktarim(false);
+
+    const { id, makineler } = await emirAc();
+    const [a1, a2] = (await ayrinti(id)).isEmirleri.map((a) => a.id) as [number, number];
+    await kaynak(makineler[0]!, 'yok', true);
+    assert.equal(await komut(async (db) => emirBaslat(db, await yonetici(db), id, [makineler[0]!], undefined, a1)), TERMINAL_KAYNAK);
+    await kaynak(makineler[1]!, 'terminal', false);
+    const defter = await defterSayisi(id);
+    const red = await gir(id, govde(a2, { makineId: makineler[1], baslangic: once(8), bitis: once(7) }));
+    assert.deepEqual([red.durum, red.govde.mesaj], [409, ELLE_KAYNAK]);
+    assert.equal(await defterSayisi(id), defter);
+
+    // SmartES seçili makine: aktarım kapalıyken sayım terminaldedir (bugünkü davranış). İstasyonun öteki makinesi yalnız elle: denetim
+    // makineleri okur, SmartES kuralı yine bağlamaz.
+    const sm = await emirAc();
+    const [c1] = (await ayrinti(sm.id)).isEmirleri.map((a) => a.id) as [number];
+    await kaynak(sm.makineler[0]!, 'smartes', false);
+    await yalnizElleKomsu(sm.istasyonlar[0]!);
+    assert.equal(await komut(async (db) => emirBaslat(db, await yonetici(db), sm.id, [sm.makineler[0]!], undefined, c1)), null);
+    assert.equal(await komut(async (db) => emirSayim(db, await yonetici(db), sm.id, { tur: 'saglam', adet: 1 }, { isEmriId: c1 })), null);
+
+    // Terminal + SmartES: SmartES başlattı, aktarım sonra kapandı -> sahiplik bağlamaz, terminal sayar.
+    const ik = await emirAc();
+    const [d1] = (await ayrinti(ik.id)).isEmirleri.map((a) => a.id) as [number];
+    await kaynak(ik.makineler[0]!, 'ikisi', true);
+    await yalnizElleKomsu(ik.istasyonlar[0]!);
+    await aktarim(true);
+    try {
+      assert.equal(await komut((db) => smartesHareketi(db, yoneticiId, ik.id, d1, { tur: 'baslat', an: once(1), makineIdleri: [ik.makineler[0]!] }, 942491)), null);
+    } finally {
+      await aktarim(false);
+    }
+    assert.equal(await komut(async (db) => emirSayim(db, await yonetici(db), ik.id, { tur: 'saglam', adet: 1 }, { isEmriId: d1 })), null);
   });
 });
