@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
-// 4213-2: terminal, makine ayrımı ve CNC kurulumu kipini Çalışma kurallarından okur. Durdur'da engeli bugünkü gibi önceden gösterir;
+// 4213-2, 4273: terminal, makine ayrımı kipini ve NC program maddesinin etkisini Çalışma kurallarından okur. Durdur'da engeli bugünkü gibi önceden gösterir;
 // Sorarak geç ve Direkt geç'te engellemez (son söz sunucunun). Paket, makine ve emir adları uydurmadır.
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
@@ -33,8 +33,12 @@ function kur(
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
     const a = String(adres);
     if (a.endsWith('/uretim-emirleri/terminal-kurallari')) {
-      const ayarlar = Object.entries(kipler).map(([anahtar, deger]) => ({ ayar: { anahtar, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: SECENEKLER }, guncelleyen: null, zaman: null }));
-      return new Response(JSON.stringify({ ayarlar, yazabilir: false }), { status: 200 });
+      const ayarlar = Object.entries(kipler).filter(([a]) => !a.startsWith('madde:'))
+        .map(([anahtar, deger]) => ({ ayar: { anahtar, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: SECENEKLER }, guncelleyen: null, zaman: null }));
+      // 4273: hazırlık maddesinin etkisi madde satırındadır.
+      const maddeler = Object.entries(kipler).filter(([a]) => a.startsWith('madde:'))
+        .map(([a, etki]) => ({ kod: a.slice(6), ad: 'B', kisa: 'B', sistem: true, acik: true, etki, kurulum: 'gec', kilitli: false, surum: 1 }));
+      return new Response(JSON.stringify({ ayarlar, maddeler, yazabilir: false, gevsek: 0, sonYediGunGecis: 0 }), { status: 200 });
     }
     if (a.includes('/arkon/makine-ayrimlari')) {
       ayrim = true;
@@ -46,7 +50,7 @@ function kur(
 }
 
 const AYRIM = 'uretim-emirleri.terminal-makine-ayrimi';
-const CNC = 'uretim-emirleri.terminal-cnc-kurulumu';
+const CNC = 'madde:cnc';
 
 async function bagliCihazdaBaslat(kip: string): Promise<Istek[]> {
   window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
@@ -84,20 +88,20 @@ describe('4213-2 terminal kipleri (Üretim Terminali)', () => {
     (a.includes('/adimli-emirler/77/hazirlik') ? new Response(JSON.stringify(hazirlik(maddeler)), { status: 200 }) : null));
 
   it.each([
-    ['durdur', 'Başlatılamaz · eksik: CNC kurulumu'],
-    ['sor', 'Eksik: CNC kurulumu · başlatırken gerekçe sorulur'],
-    ['gec', 'Eksik: CNC kurulumu · başlatma engellenmez'],
-  ])('yalnız CNC kurulumu eksikken kip %s: "%s"', async (kip, metin) => {
+    ['durdur', 'Başlatılamaz · eksik: NC program'],
+    ['sor', 'Eksik: NC program · başlatırken gerekçe sorulur'],
+    ['gec', 'Eksik: NC program · başlatma engellenmez'],
+  ])('yalnız NC program eksikken kip %s: "%s"', async (kip, metin) => {
     hazirlikla(kip, [{ madde: 'cnc', durum: 'eksik' }]);
     arkonAc('/uretim-terminali');
     expect(await screen.findByText(metin, undefined, { timeout: 10000 })).toBeTruthy();
     if (kip !== 'durdur') expect(screen.queryByText(/^Başlatılamaz/)).toBeNull();
   }, 40000);
 
-  it('CNC ile birlikte başka durduran madde eksikse kip ne olursa olsun "Başlatılamaz"', async () => {
+  it('NC program Uyarır iken başka durduran madde eksikse "Başlatılamaz" yalnız durduranı sayar', async () => {
     hazirlikla('gec', [{ madde: 'cnc', durum: 'eksik' }, { madde: 'talimat-okundu', durum: 'eksik' }]);
     arkonAc('/uretim-terminali');
-    expect(await screen.findByText(/^Başlatılamaz · eksik: CNC kurulumu, Talimat okundu/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText('Başlatılamaz · eksik: Talimat okundu', undefined, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
   // Ret -> pencere -> onay: CORE'un "Sorarak geç" reddi pencereyi açar; onay gövdesi reddedilen kaydın kimliği, engellerin kuralları ve

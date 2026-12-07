@@ -6,7 +6,7 @@ import {
   URETIM_AKISI_SUZULEN_SUTUNLAR,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { UretimAkisiSuzulenSutun } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import { OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
@@ -316,13 +316,9 @@ export interface KuralGecisiAkisKaynagi {
   istasyon: AdliKimlik | null;
   ureten: AdliKimlik | null;
 }
-// Ad listeleri terminal ekranındaki gerekçe penceresi ve Terminal kuralları sayfasıyla aynı metindir; tanınmayan kod kendisiyle görünür.
-const KURAL_ADI: Readonly<Record<string, string>> = {
-  'makine-ayrimi': 'Makine başka işe ayrılmış', 'atama-disi': 'İş başka yere atanmış', 'cnc-kurulumu': 'CNC kurulumu eksik',
-  'kapsam-disi': 'Kapsam dışı istasyon', 'yetkinlik-yok': 'İstasyon yetkinliği yok', 'makine-yetkinligi-yok': 'Makine yetkinliği yok',
-  'makine-secilmeli': 'Makine seçilmedi', 'durusta-sayim': 'Duruşta sayım', 'muayene-belgesi': 'Muayene belgesi eksik', 'kisi-karti': 'Kişi kartı okutulmadı',
-};
-const KIP_ADI: Readonly<Record<KuralGecisiAkisKaynagi['kip'], string>> = { sor: 'Sorarak geçti', gec: 'Direkt geçti', alisma: 'Alışma kipi' };
+// 4273: ad listesi terminal gerekçe penceresi, Terminal kuralları sayfası ve geçilen kurallar listesiyle tek kaynaktır; tanınmayan kod kendisiyle görünür.
+const KURAL_ADI: Readonly<Record<string, string>> = GECIS_KURALI_ADI;
+const KIP_ADI: Readonly<Record<KuralGecisiAkisKaynagi['kip'], string>> = { sor: 'Gerekçeyle geçti', gec: 'Uyarıyla geçti', alisma: 'Alışma kipi' };
 const EYLEM_ADI: Readonly<Record<string, string>> = {
   baslat: 'Başlatma', devam: 'Devam', devral: 'Devralma', ayar: 'Ayar', katil: 'Katılma', sayim: 'Sayım', onay: 'Onay', bitir: 'Bitirme',
   durus: 'Duruş', hurda: 'Hurda',

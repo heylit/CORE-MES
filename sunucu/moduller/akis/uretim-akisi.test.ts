@@ -960,11 +960,11 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       ['Başlatma', 'engel_asildi', 'uretim', 'terminal', id, kullanicilar.get('operator')!.id],
     ]);
     const [alisma, gec, sor] = kg;
-    assert.equal(sor?.neden, 'Makine başka işe ayrılmış · Sorarak geçti · Gerekçe: ORN tezgah bos kaldi · ORN makine baska ise ayrilmis');
+    assert.equal(sor?.neden, 'Makine başka işe ayrılmış · Gerekçeyle geçti · Gerekçe: ORN tezgah bos kaldi · ORN makine baska ise ayrilmis');
     assert.deepEqual([sor?.adim?.id, sor?.istasyon?.id, sor?.makine?.id, sor?.parca?.ad], [isEmriId, istasyonId, makineId, 'Deneme mamul']);
-    assert.equal(gec?.neden, 'İş başka yere atanmış · Direkt geçti · ORN is baska istasyona atanmis');
+    assert.equal(gec?.neden, 'İş başka yere atanmış · Uyarıyla geçti · ORN is baska istasyona atanmis');
     assert.deepEqual([gec?.adim?.id, gec?.makine], [isEmriId, null]);
-    assert.equal(alisma?.neden, 'Kapsam dışı istasyon · Alışma kipi · ORN kapsam disi istasyon');
+    assert.equal(alisma?.neden, 'İstasyon kapsamı dışında · Alışma kipi · ORN kapsam disi istasyon');
     assert.deepEqual([alisma?.adim, alisma?.istasyon, alisma?.makine], [null, null, null], 'adımsız geçiş');
     for (const x of kg) assert.deepEqual([x.saglam, x.hurda, x.baslangic, x.bitis, x.sureDk, x.sahip], [null, null, null, null, null, null]);
     assert.ok(c.asamalar.uretim.toplam >= 3);

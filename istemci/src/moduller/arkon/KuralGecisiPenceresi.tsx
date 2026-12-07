@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import { GECIS_KURALI_ADI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import { Bant, CokSatir, Dugme, Pencere } from '../../ortak/arayuz/index.ts';
 import type { KuralGecisiRedi } from './baglanti.ts';
 import './arkon.css';
@@ -7,11 +7,7 @@ import './arkon.css';
 // 4213-2: "Sorarak geç" kipli engele takılan başlatma. Bütün sorulan engeller tek listede; operatör gerekçe yazarak işi başlatır ya da
 // sürdürür (gerekçe, kişi ve saat iş geçmişine yazılır). Sunucu yine reddederse (kip arada Durdur'a döndü, yeni engel) pencere açık
 // kalır, hata üstte durur.
-const ENGEL_ADI: Record<KuralGecisiRedi['engeller'][number]['kural'], string> = {
-  'makine-ayrimi': 'Makine başka işe ayrılmış',
-  'atama-disi': 'İş başka yere atanmış',
-  'cnc-kurulumu': 'CNC kurulumu eksik',
-};
+const ENGEL_ADI: Readonly<Record<KuralGecisiRedi['engeller'][number]['kural'], string>> = GECIS_KURALI_ADI;
 
 interface Ozellikler {
   red: KuralGecisiRedi | null;

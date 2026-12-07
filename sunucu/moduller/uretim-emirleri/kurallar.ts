@@ -1416,7 +1416,7 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
 // Hazırlık durdurucuları (120-122 a, denetim #14). Madde emirde seçiliyse (sahibi modül söyler) ve tamam değilse, muafiyeti yoksa iş emri
 // başlamaz. Çizim muaf tutulamaz (121 a).
 export const HAZIRLIK_ADI: Readonly<Record<HazirlikMaddesi, string>> = {
-  cnc: 'CNC kurulumu (NC)', cizim: 'Çizim revizyonu', rota: 'Rota yürürlükte', malzeme: 'Malzeme', 'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', yayin: 'Terminale gönderildi',
+  cnc: 'NC program', cizim: 'Çizim revizyonu', rota: 'Rota yürürlükte', malzeme: 'Malzeme', 'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', yayin: 'Terminale gönderildi',
   talimat: 'Hazırlık talimatı', 'ek-madde': 'Ek hazırlık maddesi', aparat: 'Aparat', 'olcu-aleti': 'Ölçü aleti', [TALIMAT_OKUNDU]: 'Talimat okundu',
   ...Object.fromEntries(OPERASYONA_OZGU_MADDELER.map((m) => [m, OPERASYONA_OZGU_MADDE_ADI[m].ad])) as Record<(typeof OPERASYONA_OZGU_MADDELER)[number], string>,
 };
@@ -1447,8 +1447,10 @@ export function hazirlikHali(bilgi: HazirlikBilgisi | undefined, muaf: boolean):
 }
 // Uyaran madde (2146-1 a) eksik olsa da engel değildir.
 // UE-B13 (3870): uyaran madde eksikken iş emri başlar, başlatma cevabı uyarıyı taşır (terminal gösterir). Yalnız uyaran maddeler sayılır.
-export function hazirlikUyarisi(tumEksikler: readonly HazirlikMaddesi[]): string | null {
-  const eksikler = tumEksikler.filter((m) => hazirlikUyarirMi(m));
+// 4273: hangi maddenin uyardığını madde tablosundaki etki söyler (`uyarir`); verilmezse kod listesi.
+export type UyarirMi = (m: HazirlikMaddesi) => boolean;
+export function hazirlikUyarisi(tumEksikler: readonly HazirlikMaddesi[], uyarir: UyarirMi = hazirlikUyarirMi): string | null {
+  const eksikler = tumEksikler.filter((m) => uyarir(m));
   if (eksikler.length === 0) return null;
   return `Hazırlık uyarısı: ${eksikler.map((m) => HAZIRLIK_ADI[m]).join(', ')} eksik. İş başladı; eksik maddeyi tamamla.`;
 }
@@ -1461,8 +1463,8 @@ export function talimatOkumaHazirligi(o: { tamam: boolean } | undefined): Hazirl
 }
 // 3968: yalnız talimat okuması eksikse terminal bu iletiyi tanır ve talimatı tam sayfa açar.
 export const TALIMAT_OKUNMADI = 'Talimat okunmadı: talimatı açıp "Okudum, anladım" deyin; onaysız iş başlamaz.';
-export function hazirlikEngeli(tumEksikler: readonly HazirlikMaddesi[]): string | null {
-  const eksikler = tumEksikler.filter((m) => !hazirlikUyarirMi(m));
+export function hazirlikEngeli(tumEksikler: readonly HazirlikMaddesi[], uyarir: UyarirMi = hazirlikUyarirMi): string | null {
+  const eksikler = tumEksikler.filter((m) => !uyarir(m));
   if (eksikler.length === 0) return null;
   if (eksikler.length === 1 && eksikler[0] === TALIMAT_OKUNDU) return TALIMAT_OKUNMADI;
   const adlar = eksikler.map((m) => HAZIRLIK_ADI[m]).join(', ');
@@ -2218,8 +2220,8 @@ export function elleEksikReddi(hal: HazirlikHali, zatenEksik: boolean): string |
 }
 // Risk K5: operatör engeli kimin koyduğunu ve nereden kalkacağını tek satırda görür.
 // Uyaran ve yalnız görünüm maddesinde (yayın, 3322 V3) elle değer işi durdurmaz, yalnız bildirir.
-export const elleEksikNedeni = (madde: HazirlikMaddesi, kisiAdi: string | null): string =>
-  hazirlikUyarirMi(madde) || (YALNIZ_GORUNUM_MADDELERI as readonly string[]).includes(madde)
+export const elleEksikNedeni = (madde: HazirlikMaddesi, kisiAdi: string | null, uyarir: UyarirMi = hazirlikUyarirMi): string =>
+  uyarir(madde) || (YALNIZ_GORUNUM_MADDELERI as readonly string[]).includes(madde)
   ? `${HAZIRLIK_ADI[madde]} elle "hazır değil" yazıldı (${kisiAdi ?? 'kişi'}); Adım Durumu'ndan kaldırılır.`
   : `${HAZIRLIK_ADI[madde]} elle durduruldu (${kisiAdi ?? 'kişi'}); Adım Durumu'ndan kaldırılır.`;
 // Sürümle yazılan onay yalnız aynı sürümde geçer: güncel sürüm okunamıyorsa (revizyon yayından kalktı, çizim çıkarıldı) madde değişmiş sayılır.
@@ -2302,10 +2304,10 @@ export function kanitMetni(k: { olcum: number | null; secim: string | null; foto
 // 3968: talimat okuması yalnız operatörün terminaldeki onayıyla yazılır; Adım Durumu'nda elle onaylanmaz ve "hazır değil" yazılmaz.
 export const ELLE_DEGISMEZ = 'Bu madde elle değiştirilmez: operatör talimatı terminalde onaylar.';
 // 2893-2 b: elle onay durduran maddede başlatmayı açar; bu yüzden gerekçe zorunludur. Tamam, muaf ya da gerekmeyen madde onaylanmaz.
-export function hazirlikOnayiReddi(madde: HazirlikMaddesi, hal: HazirlikHali, gerekce: string | null): string | null {
+export function hazirlikOnayiReddi(madde: HazirlikMaddesi, hal: HazirlikHali, gerekce: string | null, uyarir: UyarirMi = hazirlikUyarirMi): string | null {
   if (ELLE_DEGISMEZ_MADDELER.includes(madde)) return ELLE_DEGISMEZ;
   if (hal === 'tamam' || hal === 'gerekmez' || hal === 'muaf') return ONAY_GEREKSIZ;
-  if (!hazirlikUyarirMi(madde) && (gerekce?.trim().length ?? 0) < GEREKCE_EN_AZ) return GEREKCE_GEREK;
+  if (!uyarir(madde) && (gerekce?.trim().length ?? 0) < GEREKCE_EN_AZ) return GEREKCE_GEREK;
   return null;
 }
 

@@ -239,7 +239,7 @@ describe('Adım Durumu matrisi (3604)', () => {
     const liste = within(panel).getByRole('region', { name: 'Hazırlık maddeleri' });
     const satirlar = within(liste).getAllByRole('listitem');
     // 4076-1: gerekmeyen madde gerekli maddelerin altında, katlı ayrı listededir.
-    expect(satirlar.map((x) => x.querySelector('b')?.textContent)).toEqual(['CNC kurulumu', 'Çizim revizyonu', 'Malzeme (girdi stoğu)', 'Takım ömrü', 'Rota yürürlükte']);
+    expect(satirlar.map((x) => x.querySelector('b')?.textContent)).toEqual(['NC program', 'Çizim revizyonu', 'Malzeme (girdi stoğu)', 'Takım ömrü', 'Rota yürürlükte']);
     expect(within(liste).getByText('Hazırlık maddeleri · 4 gerekli')).toBeTruthy();
     const katli = within(liste).getByText('Gerekmeyen 1 madde').closest('details');
     expect(katli?.open).toBe(false);
@@ -273,9 +273,9 @@ describe('Adım Durumu matrisi (3604)', () => {
     ac(ekran, '/adim-durumu');
     fireEvent.click(await screen.findByRole('button', { name: /UE-1, OP 20 Tornalama/ }));
     const panel = await screen.findByRole('complementary', { name: 'Adım ayrıntısı' });
-    fireEvent.click(within(panel).getByRole('button', { name: 'CNC kurulumu: onayla' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'NC program: onayla' }));
     expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(0);
-    const kutu = await within(panel).findByRole('group', { name: 'CNC kurulumu: gerekçe' });
+    const kutu = await within(panel).findByRole('group', { name: 'NC program: gerekçe' });
     const kaydet = within(kutu).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
     expect(kaydet.disabled).toBe(true);
     fireEvent.change(within(kutu).getByLabelText('Gerekçe'), { target: { value: 'dört' } });

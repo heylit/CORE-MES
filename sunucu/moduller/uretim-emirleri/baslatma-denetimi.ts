@@ -26,13 +26,16 @@ export function baslatmaDenetle(denetci: BaslatmaDenetcisi): () => void {
 }
 
 // İlk engelde durur; uyarılar sırayla toplanır, hazırlık uyarısı en sondadır. Hazırlık durdurucuları (120 a) önce bakılır: eksik hazırlıkta stok denenmez.
-// 4213-2: yalnız CNC kurulumu eksikse kip "Sorarak geç" ya da "Direkt geç" iken engel geçişe yazılır ve stok dinleyicileri bugünkü gibi
-// çalışır (eksik malzemede istek açılır, 110 b); geçiş `sonlandir`da karara bağlanır.
+// 4213-2, 4273: eksik maddelerin hepsi Gerekçeyle geç ya da Uyarır ise engeller geçişe yazılır (CNC kendi kuralıyla, öteki madde
+// 'hazirlik-maddesi' ve koduyla) ve stok dinleyicileri bugünkü gibi çalışır (eksik malzemede istek açılır, 110 b); geçiş `sonlandir`da
+// karara bağlanır.
 export async function baslatmaDenetimi(db: Db, olay: BaslatmaOlayi, gecis?: KuralGecisiDenetimi): Promise<{ engel: string | null; uyarilar: string[] }> {
   const hazirlik = await hazirlikEngelBilgisi(db, olay);
   if (hazirlik !== null) {
-    if (!hazirlik.yalnizCnc || gecis === undefined) return { engel: hazirlik.metin, uyarilar: [] };
-    await gecis.engel(db, 'cnc-kurulumu', hazirlik.metin, []);
+    if (hazirlik.gecilecekler === null || gecis === undefined) return { engel: hazirlik.metin, uyarilar: [] };
+    for (const g of hazirlik.gecilecekler) {
+      await gecis.engel(db, g.madde === 'cnc' ? 'cnc-kurulumu' : 'hazirlik-maddesi', g.metin, [], { etki: g.etki, ...(g.madde === 'cnc' ? {} : { hazirlikMaddesi: g.madde }) });
+    }
   }
   const uyarilar: string[] = [];
   for (const d of [...denetciler]) {
