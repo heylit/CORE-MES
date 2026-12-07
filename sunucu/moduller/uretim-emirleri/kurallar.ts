@@ -144,6 +144,10 @@ export const makineDoluIhlali = (
   return makineli ? MAKINE_DOLU : ISTASYON_DOLU;
 };
 
+// 4274: geçmişe elle girilen çalışma aynı makinede kayıtlı başka çalışmayla üst üste binemez.
+export const elleAralikCakismasi = (makineAd: string | null, emirNo: string, baslama: string): string =>
+  `${makineAd ?? 'Bu istasyon'} girilen aralıkta başka bir işte çalışıyor: ${emirNo} (başlangıç ${baslama}). Aralığı değiştirin.`;
+
 // 393 d: operatör planınkinden başka makine seçebilir; seçtiği makinede başka emre ayrılmış, önümüzdeki 4 saat içinde başlayan ve henüz
 // başlamamış bir iş varsa başlatamaz (o emrin yeri korunur). Ayrım canlı plandandır; aynı emrin adımı ayrım sayılmaz.
 export const MAKINE_AYRIM_UFKU_DK = 240;

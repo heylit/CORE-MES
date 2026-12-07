@@ -1,9 +1,8 @@
 import { z } from 'zod';
-import { zamanSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 
 // 4248 E1: Üretim akışında web'den saatle üretim girişi ve girişin nedenle düzeltilmesi (madde 3 a, 4 a).
-// Giriş terminal komutlarından geçer: adım başlangıç anında başlar, bitiş anında hurda sayılır ve sağlam adetle biter. Süre ve son adım
-// olağandır; terminalde açık adıma giriş reddedilir.
+// 4275: elle girişte başlat ve bitir yoktur: adım başlamamışsa giriş onu başlatır, toplam sayım adıma giren adede ulaşınca adım biter.
 // E1b: satırdaki Düzelt bir sayım satırının (terminal ya da elle) adedini nedenle değiştirir; fark düzeltme sayımı olarak yazılır.
 
 const TAM_SAYI_UST = 2147483647;
@@ -12,10 +11,13 @@ const ADET = z.number().int('Adet tam sayı olmalı.').nonnegative('Adet eksi ol
 export const ELLE_NEDEN_EN_COK = 500;
 const adli = z.object({ id: KIMLIK, ad: z.string() });
 
+// 4275: başlangıç ve bitiş ayrı ayrı boş, yalnız tarih (GGGG-AA-GG, tesis günü) ya da tarih ve saat olabilir.
+const ELLE_ZAMANI = z.union([zamanSemasi, tarihSemasi]).nullable().prefault(null);
+
 export const elleHareketGovdesi = z.object({
   isEmriId: KIMLIK,
-  baslangic: zamanSemasi,
-  bitis: zamanSemasi,
+  baslangic: ELLE_ZAMANI,
+  bitis: ELLE_ZAMANI,
   saglam: ADET,
   hurda: ADET,
   hurdaNedeniId: KIMLIK.nullable(),

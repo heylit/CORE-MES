@@ -42,6 +42,15 @@ test('ret satırı Reddedildi; komut adı ve aşaması yoldan, sahiplik reddi sa
   assert.deepEqual(retIslemi({ modul: 'arkon', yol: '/arkon/kayitlar' }), { islem: 'Terminal kaydı', asama: 'uretim' });
 });
 
+test('4274: reddedilen elle girişin satırında girilen başlangıç, bitiş, süre, sağlam ve hurda görünür; değersiz ret satırı boş kalır', () => {
+  const girilen = { baslangic: '2026-12-01T08:00:00.000Z', bitis: '2026-12-01T09:30:00.000Z', saglam: 40, hurda: 2 };
+  const ret = { kod: 'DOGRULAMA', neden: 'ORN-neden', modul: 'uretim-emirleri', yol: '/adimli-emirler/:id/elle-hareket' };
+  const s = akisSatiri(kaynak({ tur: 'ret', adet: null, ret: { ...ret, girilen } }), ILETILER);
+  assert.deepEqual([s.sonuc, s.baslangic, s.bitis, s.sureDk, s.saglam, s.hurda, s.makine?.ad], ['reddedildi', girilen.baslangic, girilen.bitis, 90, 40, 2, 'ORN-CNC']);
+  const bos = akisSatiri(kaynak({ tur: 'ret', adet: null, ret: { ...ret, girilen: null } }), ILETILER);
+  assert.deepEqual([bos.baslangic, bos.bitis, bos.sureDk, bos.saglam, bos.hurda], [null, null, null, null, null]);
+});
+
 test('süre: eksik ya da ters uçta null, dakika aşağı yuvarlanır', () => {
   assert.equal(sureDakika(null, '2026-12-01T10:00:00.000Z'), null);
   assert.equal(sureDakika('2026-12-01T10:00:00.000Z', '2026-12-01T09:00:00.000Z'), null);

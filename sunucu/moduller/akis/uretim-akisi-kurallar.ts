@@ -15,6 +15,9 @@ export type KaynakTuru =
 
 export interface AdliKimlik { id: number; ad: string }
 
+// 4274: reddedilen elle girişin girilen değerleri (Üretim Emirleri ret izinden).
+export interface RetGirilen { baslangic?: string; bitis?: string; saglam?: number; hurda?: number }
+
 export interface AkisKaynagi {
   id: string;
   tur: KaynakTuru;
@@ -30,7 +33,7 @@ export interface AkisKaynagi {
   baslangic: string | null;
   // Duruş ya da hurda nedeninin adı.
   nedenAdi: string | null;
-  ret: { kod: string; neden: string; modul: string; yol: string } | null;
+  ret: { kod: string; neden: string; modul: string; yol: string; girilen?: RetGirilen | null } | null;
 }
 
 // Sahiplik reddinin iletileri (4219 D4): sahibi modülün sabitleridir, servis verir.
@@ -93,6 +96,12 @@ export function sureDakika(baslangic: string | null, bitis: string | null): numb
   return Number.isFinite(fark) && fark >= 0 ? Math.floor(fark / DAKIKA) : null;
 }
 
+function retDegerleri(g: RetGirilen | null) {
+  const baslangic = g?.baslangic ?? null;
+  const bitis = g?.bitis ?? null;
+  return { baslangic, bitis, sureDk: sureDakika(baslangic, bitis), saglam: g?.saglam ?? null, hurda: g?.hurda ?? null };
+}
+
 export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimAkisiSatiri {
   const ortak = {
     id: k.id, zaman: k.zaman, emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
@@ -103,7 +112,8 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   if (k.ret !== null) {
     const { islem, asama } = retIslemi(k.ret);
     return {
-      ...ortak, asama, islem, baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null,
+      // 4274: reddedilen elle girişte girilen aralık ve adetler satırda kalır (kullanıcı neyin reddedildiğini görür).
+      ...ortak, asama, islem, ...retDegerleri(k.ret.girilen ?? null),
       sonuc: 'reddedildi', sahip: sahiplikSahibi(k.ret.neden, iletiler), neden: k.ret.neden,
     };
   }
