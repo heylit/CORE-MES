@@ -11,6 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { KAYNAK_BOS } from '../istasyonlar/disari.ts';
 import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirIptalEt, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
@@ -1315,9 +1316,39 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.equal((await degistir({ makineId, kaynak: 'smartes', elle: true })).statusCode, 200);
     assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: true });
 
-    // 'yok' elle kapalıyken boş kalır: 400, yazılmaz; şema da aynı kısıtla reddeder.
+    // Yalnız elle değişimi (kaynak aynı) de bir değişikliktir: önizlemede görünür, yazılır.
+    const yalnizElle = await degistir({ makineId, kaynak: 'smartes', elle: false, onizleme: true });
+    assert.deepEqual((yalnizElle.json() as { etkilenen: { once: string; sonra: string; elleOnce: boolean; elleSonra: boolean }[] }).etkilenen
+      .map((e) => [e.once, e.elleOnce, e.sonra, e.elleSonra]), [['smartes', true, 'smartes', false]]);
+    assert.equal((await degistir({ makineId, kaynak: 'smartes', elle: false })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: false });
+    await vt().sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal', elle_giris = false WHERE id = $1", [istasyonlar[0]]);
+    assert.equal((await degistir({ makineId: null, kaynak: 'terminal', elle: true })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: false });
+
+    // Elle verilmezse kaynağın varsayılanı: terminal ve yok'ta açık, SmartES ve Terminal + SmartES'te kapalı.
+    for (const [k, e] of [['terminal', true], ['ikisi', false], ['yok', true], ['smartes', false]] as const) {
+      assert.equal((await degistir({ makineId, kaynak: k })).statusCode, 200, k);
+      assert.deepEqual([(await secim())?.mak, (await secim())?.makElle], [k, e], k);
+    }
+
+    // Geçiş okuması Terminal + SmartES istasyonunu gösterir; elle seçimleri cevapta (makinenin boş elle'si istasyona uyar).
+    await vt().sorgu("UPDATE istasyon SET sayim_kaynagi = 'ikisi', elle_giris = true WHERE id = $1", [istasyonlar[0]]);
+    await sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'smartes', elle_giris = NULL WHERE id = $1", [makineId]);
+    const gecis = (await istek('GET', '/smartes/gecis')).json() as {
+      satirlar: { istasyonId: number; kaynak: string; elle: boolean; makineler: { id: number; secim: string | null; secimElle: boolean | null; etkin: string; etkinElle: boolean }[] }[];
+    };
+    const ist = gecis.satirlar.find((x) => x.istasyonId === istasyonlar[0]);
+    assert.deepEqual([ist?.kaynak, ist?.elle], ['ikisi', true]);
+    const m = ist?.makineler.find((x) => x.id === makineId);
+    assert.deepEqual([m?.secim, m?.secimElle, m?.etkin, m?.etkinElle], ['smartes', null, 'smartes', true]);
+    await vt().sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal', elle_giris = true WHERE id = $1", [istasyonlar[0]]);
+    await sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'smartes', elle_giris = true WHERE id = $1", [makineId]);
+
+    // 'yok' elle kapalıyken boş kalır: 400 (sözlü ileti, şemaya düşmeden), yazılmaz; şema da aynı kısıtla reddeder.
     const bos = await degistir({ makineId, kaynak: 'yok', elle: false });
     assert.equal(bos.statusCode, 400, bos.body);
+    assert.equal((bos.json() as { mesaj: string }).mesaj, KAYNAK_BOS);
     assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: true });
     await assert.rejects(sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'yok', elle_giris = false WHERE id = $1", [makineId]), /makine_kaynak_bos_degil/);
     await assert.rejects(sahip.sorgu("UPDATE istasyon SET sayim_kaynagi = 'yok', elle_giris = false WHERE id = $1", [istasyonlar[0]]), /istasyon_kaynak_bos_degil/);

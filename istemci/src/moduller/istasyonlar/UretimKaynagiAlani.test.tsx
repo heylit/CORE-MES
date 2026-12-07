@@ -13,14 +13,13 @@ const IZLEYICI: Kullanici = { id: 2, ad: 'Deneme İzleyici', islemler: ['sayfa.i
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Govde { istasyonId: number; makineId: number | null; kaynak: string | null; elle: boolean | null; onizleme: boolean }
 
-function cevap(calisanIs: string | null = null): GecisDegistirCevabi {
-  return {
-    uygulandi: false, gecerlilik: null, bekleyenOnay: 0,
-    etkilenen: [{ makineId: 7, kod: 'ORN-MAK-T01', once: 'terminal', sonra: 'ikisi', elleOnce: true, elleSonra: true, calisanIs }],
-  };
+type Gecisi = Pick<GecisDegistirCevabi['etkilenen'][number], 'once' | 'sonra' | 'elleOnce' | 'elleSonra'>;
+const TERMINAL_IKISI: Gecisi = { once: 'terminal', sonra: 'ikisi', elleOnce: true, elleSonra: true };
+function cevap(calisanIs: string | null = null, gecis: Gecisi = TERMINAL_IKISI): GecisDegistirCevabi {
+  return { uygulandi: false, gecerlilik: null, bekleyenOnay: 0, etkilenen: [{ makineId: 7, kod: 'ORN-MAK-T01', ...gecis, calisanIs }] };
 }
 
-function ac(kullanici: Kullanici, ozellik: Partial<Parameters<typeof UretimKaynagiAlani>[0]> = {}, calisanIs: string | null = null) {
+function ac(kullanici: Kullanici, ozellik: Partial<Parameters<typeof UretimKaynagiAlani>[0]> = {}, calisanIs: string | null = null, gecis: Gecisi = TERMINAL_IKISI) {
   const govdeler: Govde[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -28,7 +27,7 @@ function ac(kullanici: Kullanici, ozellik: Partial<Parameters<typeof UretimKayna
     if (yol === '/smartes/gecis/degistir') {
       const g = JSON.parse(String(secenek?.body)) as Govde;
       govdeler.push(g);
-      return json(200, { ...cevap(calisanIs), uygulandi: !g.onizleme });
+      return json(200, { ...cevap(calisanIs, gecis), uygulandi: !g.onizleme });
     }
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
   }));
@@ -95,5 +94,35 @@ describe('Üretim kaynağı alanı (4248 K)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'İstasyona uy (SmartES)' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Elle (Üretim akışında Üretim ekle)' }));
     await waitFor(() => { expect(govdeler.at(-1)).toEqual({ istasyonId: 5, makineId: 7, kaynak: 'smartes', elle: true, onizleme: true }); });
+  });
+
+  it('yalnız Elle değişince (kaynak aynı) Uygula açılır; gövde kaynağı korur, elle kapanır', async () => {
+    const govdeler = ac(YONETICI, {}, null, { once: 'terminal', sonra: 'terminal', elleOnce: true, elleSonra: false });
+    fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Elle (Üretim akışında Üretim ekle)' }));
+    expect(await screen.findByText(/ORN-MAK-T01 \(Terminal \+ Elle → Terminal\)/)).toBeTruthy();
+    await waitFor(() => { expect(uygulaDugmesi().disabled).toBe(false); });
+    expect(govdeler[0]).toEqual({ istasyonId: 5, makineId: null, kaynak: 'terminal', elle: false, onizleme: true });
+  });
+
+  it('süren işte Terminal + SmartES\'ten çıkış da Uygula ile yapılamaz', async () => {
+    ac(YONETICI, { kaynak: 'ikisi', elle: true }, 'ORN-UE-2', { once: 'ikisi', sonra: 'terminal', elleOnce: true, elleSonra: true });
+    fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'SmartES' }));
+    expect((await screen.findByRole('alert')).textContent).toMatch(/süren işi olan makinede yapılamaz/);
+    expect(uygulaDugmesi().disabled).toBe(true);
+  });
+
+  it('makine kendi seçimindeyken İstasyona uy işaretlenince gövde kaynak ve elle boş gider', async () => {
+    const govdeler = ac(YONETICI, { makineId: 7, kod: 'ORN-MAK-T01', kaynak: 'smartes', elle: false, istasyonKaynagi: { kaynak: 'terminal', elle: true } });
+    expect(screen.getByText('SmartES')).toBeTruthy();
+    fireEvent.click(await screen.findByRole('button', { name: 'Değiştir' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'İstasyona uy (Terminal + Elle)' }));
+    await waitFor(() => { expect(govdeler.at(-1)).toEqual({ istasyonId: 5, makineId: 7, kaynak: null, elle: null, onizleme: true }); });
+  });
+
+  it('makinenin boş elle seçimi istasyonun elle seçimine uyar', () => {
+    ac(IZLEYICI, { makineId: 7, kod: 'ORN-MAK-T01', kaynak: 'smartes', elle: null, istasyonKaynagi: { kaynak: 'terminal', elle: true } });
+    expect(screen.getByText('SmartES + Elle')).toBeTruthy();
   });
 });

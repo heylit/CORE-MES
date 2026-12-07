@@ -114,6 +114,9 @@ describe('3760: üretim kaynağı makinede çözülür', () => {
   });
   test('4248 K: ikisi SmartES sahibi sayılmaz (terminal açık, sahip çalışmada); yok yalnız elle açıkken; ikisi geçişi', () => {
     assert.equal(smartesUretirMi({ kaynak: 'ikisi', elle: false, gecerlilik: t('20T08:00:00') }, new Map(), 11, []), false);
+    const ikisiMakine = new Map([[3, { kaynak: 'ikisi' as const, elle: true, gecerlilik: t('21T08:00:00'), istasyonId: 10 }]]);
+    assert.equal(smartesUretirMi({ kaynak: 'terminal', elle: true, gecerlilik: null }, ikisiMakine, 10, [3]), false, 'makine yolunda da ikisi SmartES sayılmaz');
+    assert.equal(smartesUretirMi({ kaynak: 'terminal', elle: true, gecerlilik: null }, ikisiMakine, 10, []), false);
     assert.equal(kaynakSecimiIhlali('yok', false), KAYNAK_BOS);
     assert.equal(kaynakSecimiIhlali('yok', null), KAYNAK_BOS);
     assert.equal(kaynakSecimiIhlali('yok', true), null);

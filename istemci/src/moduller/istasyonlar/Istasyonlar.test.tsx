@@ -32,14 +32,14 @@ const IS_MERKEZLERI = {
 const ISTASYONLAR = {
   istasyonlar: [
     { id: 10, kod: 'T-01', ad: 'Torna Bir', isMerkeziId: 1, tip: 'talasli', aktif: true, surum: 1, sorumluKisiId: null, sorumluAd: null, kapasiteKaynagi: 'makine', uretimAlani: false },
-    { id: 11, kod: 'K-01', ad: 'Kalite Masası', isMerkeziId: 1, tip: 'kalite', aktif: false, surum: 1, sorumluKisiId: null, sorumluAd: null, kapasiteKaynagi: null, uretimAlani: false },
+    { id: 11, kod: 'K-01', ad: 'Kalite Masası', isMerkeziId: 1, tip: 'kalite', aktif: false, surum: 1, sorumluKisiId: null, sorumluAd: null, kapasiteKaynagi: null, uretimAlani: false, sayimKaynagi: 'terminal', elleGiris: false },
   ],
 } satisfies IstasyonlarCevabi;
 
 const MAKINELER = {
   makineler: [
     { id: 20, kod: 'M-01', ad: 'Deneme Tezgahı', tur: null, markaModel: null, seriNo: null, istasyonId: null, baglantiTuru: null, baglantiAdresi: null, aktif: true, surum: 1 },
-    { id: 21, kod: 'M-02', ad: 'Arızalı Tezgah', tur: null, markaModel: 'Deneme Model', seriNo: null, istasyonId: 10, baglantiTuru: null, baglantiAdresi: null, aktif: true, surum: 1 },
+    { id: 21, kod: 'M-02', ad: 'Arızalı Tezgah', tur: null, markaModel: 'Deneme Model', seriNo: null, istasyonId: 10, baglantiTuru: null, baglantiAdresi: null, aktif: true, surum: 1, uretimKaynagi: 'smartes', uretimElle: null },
   ],
 } satisfies MakinelerCevabi;
 
@@ -677,7 +677,7 @@ describe('istasyonlar ekranı (#1109, IS25)', () => {
     fireEvent.change(sorumlu, { target: { value: '5' } });
     fireEvent.click(within(pencere).getByRole('checkbox', { name: 'Üretim alanı' }));
     // 4248 K: üretim kaynağı formda kendi Değiştir penceresiyle yazılır (geçiş komutu); istasyon gövdesine girmez.
-    expect(within(pencere).getByText('Üretim kaynağı').closest('.tc-ist-kaynak')?.textContent).toMatch(/^Üretim kaynağıTerminal \+ Elle/);
+    expect(within(pencere).getByText('Üretim kaynağı').closest('.tc-ist-kaynak')?.textContent).toBe('Üretim kaynağıTerminal');
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => { expect(POSTLAR(cagrilar)).toHaveLength(1); });
     expect(POSTLAR(cagrilar)[0]).toMatchObject({
@@ -1154,6 +1154,13 @@ describe('makineler bölümü (#1109, IS25)', () => {
     fireEvent.click(within(agac).getByRole('button', { name: 'TORNA istasyonlarını göster' }));
     fireEvent.click(within(agac).getByRole('button', { name: 'T-01 Torna Bir' }));
     expect(screen.getByRole('link', { name: 'Haritada göster' }).getAttribute('href')).toBe('/atolye?suzgec=yerlesmemis&istasyon=10');
+  });
+
+  it('4248 K: makine formu kendi kaynağını, boş elle seçiminde istasyonun elle seçimini gösterir', async () => {
+    sunucuKur(YONETICI);
+    goster(<Istasyonlar />, '/istasyonlar/makineler');
+    const pencere = await ayrintiAc('M-02');
+    expect(within(pencere).getByText('Üretim kaynağı').closest('.tc-ist-kaynak')?.textContent).toBe('Üretim kaynağıSmartES + Elle');
   });
 
   it('Ayrıntı: bağlantı türü seçilmeden adres girilemez; tür kalkınca adres temizlenir', async () => {
