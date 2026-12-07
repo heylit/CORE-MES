@@ -1,6 +1,7 @@
 import type { ElleDuzeltmeGovdesi, ElleHareketCevabi, ElleHareketGovdesi } from '#paylasilan/sozlesme/elle-hareket.ts';
 import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { ELLE_ENGELLERI, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import { api, ApiHatasi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 
 // 4248 E1 (madde 1, 4 a): Üretim akışı tablosunda "Üretim ekle" taslak satırının saf kuralları. Ekran UretimAkisi.tsx'te; asıl denetim
@@ -129,6 +130,17 @@ export function elleKomutYolu(k: ElleKomut): string {
 
 export function elleKomutGonder(k: ElleKomut, istekKimligi: string): Promise<ElleHareketCevabi> {
   return tekrarKorumaliGonder((deneme) => api.post<ElleHareketCevabi>(elleKomutYolu(k), k.govde, deneme), { istekKimligi });
+}
+
+// 4275 (kart madde 6): Uyarıyla geç'li engeller onaysız girişte 409 ayrıntısında liste olarak gelir; taslak listeyi gösterir,
+// "Onaylayıp yaz" aynı girişi engelOnayi ile yeni istek kimliğiyle gönderir (kesin ret: hatadanSonraKimlik yeniler, Risk e5).
+export interface ElleEngelSatiri { kod: ElleEngeli; metin: string }
+const elleEngeliMi = (x: unknown): x is ElleEngelSatiri => typeof x === 'object' && x !== null
+  && (ELLE_ENGELLERI as readonly unknown[]).includes((x as { kod?: unknown }).kod) && typeof (x as { metin?: unknown }).metin === 'string';
+export function elleEngelleri(hata: unknown): readonly ElleEngelSatiri[] | null {
+  if (!(hata instanceof ApiHatasi) || hata.durum !== 409) return null;
+  const liste = (hata.govde.ayrinti as { elleEngelleri?: unknown } | null | undefined)?.elleEngelleri;
+  return Array.isArray(liste) && liste.length > 0 && liste.every(elleEngeliMi) ? liste : null;
 }
 
 // Hatadan sonra taslağın kimliği: sonucu bilinmiyorsa korunur, sunucu kesin reddettiyse yenilenir.

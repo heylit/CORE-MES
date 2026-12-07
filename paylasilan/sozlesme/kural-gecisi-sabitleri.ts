@@ -27,6 +27,9 @@ export const ELLE_ENGELLERI = [
 export type ElleEngeli = (typeof ELLE_ENGELLERI)[number];
 export const ELLE_ENGEL_KILITLI: readonly ElleEngeli[] = ['malzeme-yok'];
 export type AyarliElleEngeli = Exclude<ElleEngeli, 'malzeme-yok'>;
+// Ayar anahtarı tek noktalıdır (ayar_anahtar_bicimi).
+export const elleEngelAyari = <K extends AyarliElleEngeli>(kod: K) => `uretim-emirleri.elle-engel-${kod}` as const;
+export type ElleEngelAyari = ReturnType<typeof elleEngelAyari<AyarliElleEngeli>>;
 export const ELLE_ENGEL_KIPLERI = ['durdur', 'uyar'] as const;
 export type ElleEngelKipi = (typeof ELLE_ENGEL_KIPLERI)[number];
 export const ELLE_ENGEL_ADI: Readonly<Record<ElleEngeli, string>> = {

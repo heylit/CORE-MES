@@ -420,6 +420,49 @@ test('Üretim akışı: elle giriş istek kimliği taslağa bağlı; ağ hatası
   expect(kimlikler[7], 'kesin retten sonra yeni kimlik').not.toBe(kimlikler[6]);
 });
 
+// 4275 (kart madde 6): Uyarıyla geç'li engeller onaysız girişte 409 listesiyle gelir; taslak satırında "Onay bekliyor", engel adı ve
+// metniyle liste ve "Onaylayıp yaz". Onay aynı gövdeyi engelOnayi ile, yeni istek kimliğiyle gönderir (Risk e5); yazılınca taslak çıkar.
+test('Üretim akışı 4275: engel listesi taslak satırında onaylanır; onay engelOnayi ile yeni kimlikle gider; sayfa taşmaz', async ({ page, ac }) => {
+  await page.clock.setSystemTime(new Date('2026-12-06T15:00:00+03:00'));
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  const gelen: { kimlik: string; govde: Record<string, unknown> }[] = [];
+  await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => {
+    const govde = r.request().postDataJSON() as Record<string, unknown>;
+    gelen.push({ kimlik: r.request().headers()['istek-kimligi'] ?? '', govde });
+    return govde.engelOnayi === true
+      ? r.fulfill({ json: { hareketId: 1, uyari: 'Uyarıyla geçilen engel: Makine o saatte dolu, Yetkinlik yok.' } })
+      : r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Giriş 2 engeli uyarıyla geçecek; listeyi onaylayınca yazılır.', ayrinti: { elleEngelleri: [
+        { kod: 'makine-dolu', metin: 'ORN-TAŞ-1 girilen aralıkta başka bir işte çalışıyor: ORN-UE-9.' },
+        { kod: 'yetkinlik', metin: 'ORN istasyon yetkinliği yok.' },
+      ] } } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
+  for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Enter']] as const) {
+    await hucreYaz(page, deger, tus);
+  }
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  const liste = tablo.getByRole('list', { name: 'Uyarıyla geçilecek engeller' });
+  await expect(liste.getByRole('listitem')).toHaveText([
+    'Makine o saatte dolu ORN-TAŞ-1 girilen aralıkta başka bir işte çalışıyor: ORN-UE-9.', 'Yetkinlik yok ORN istasyon yetkinliği yok.',
+  ]);
+  await expect(tablo.getByText('Onay bekliyor', { exact: true })).toBeVisible();
+  expect(gelen).toHaveLength(1);
+  expect(gelen[0]!.govde.engelOnayi, 'ilk gönderim onaysız').toBeUndefined();
+  await sayfaTasmaz(page);
+  await tablo.getByRole('button', { name: 'Onaylayıp yaz' }).click();
+  await expect(page.getByText('1 üretim girişi yazıldı.')).toBeVisible();
+  expect(gelen).toHaveLength(2);
+  expect(gelen[1]!.govde.engelOnayi).toBe(true);
+  const { engelOnayi: _o, ...onayli } = gelen[1]!.govde;
+  expect(onayli, 'onay aynı girişi gönderir').toEqual(gelen[0]!.govde);
+  expect(gelen[1]!.kimlik, 'onaylı gönderim yeni istek kimliğiyle').not.toBe(gelen[0]!.kimlik);
+  await expect(liste).toHaveCount(0);
+});
+
 // 4270: taslak satırının seçim hücreleri açılır liste gibi görünür (kutu ve ok) ve açılınca listenin tamamı gelir. Üreten adımın
 // istasyonunda çalışabilen operatörlerdir; tek adımlı emirde adım, tek adaylı adımda Üreten kendiliğinden seçilir.
 const SECENEKLER_4270 = {
@@ -887,5 +930,24 @@ test('Üretim akışı: aşılan engel "Engel aşıldı" sonucuyla, kural ve ger
   expect(ustte!.y, 'başlatma üstte, engel altında').toBeLessThan(altta!.y);
   await foto(page, 'g6-engel-sonuc', tablo.getByText('Engel aşıldı').first());
   await foto(page, 'g6-engel-asildi', tablo.getByText(/Sorarak geçti/));
+  await sayfaTasmaz(page);
+});
+
+// 4275 (kart madde 6): Arkon Ayarlar › Üretim › Elle üretim girişi: engel başına Durdur / Uyarıyla geç, malzeme yok kilitli, her zaman
+// durduranlar notta. Yazma yapılmaz.
+test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına iki seçenek, malzeme yok kilitli; sayfa taşmaz', async ({ page, ac }) => {
+  await ac('/arkon/ayarlar');
+  await page.evaluate(() => { window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim')); });
+  await page.reload();
+  const k = page.locator('.tc-ay6-kart', { has: page.getByRole('heading', { name: 'Elle üretim girişi' }) });
+  await expect(k.getByRole('group')).toHaveCount(8, { timeout: 20_000 });
+  const ilk = k.getByRole('group', { name: 'İlk parça kararı bekleniyor' });
+  await expect(ilk.getByRole('button')).toHaveText(['Durdur', 'Uyarıyla geç']);
+  await expect(ilk.getByRole('button', { name: 'Durdur' })).toHaveAttribute('aria-pressed', 'true');
+  const malzeme = k.locator('.tc-ay6-satir', { hasText: 'Malzeme istasyonda yok' });
+  await expect(malzeme, 'kilitli satır nedeniyle görünür').toContainText('4213-4');
+  await expect(malzeme.getByRole('button')).toHaveCount(0);
+  await expect(k.getByText('Hepsi durdurur')).toBeVisible();
+  await expect(k.getByText(/İstasyon kapsamı, makinede elle girişin kapalı olması, çizim revizyonu ve yayın her zaman durdurur/)).toBeVisible();
   await sayfaTasmaz(page);
 });
