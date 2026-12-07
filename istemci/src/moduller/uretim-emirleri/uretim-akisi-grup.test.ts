@@ -4,6 +4,7 @@ import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 
 const BOS: Omit<UretimAkisiSatiri, 'id' | 'zaman' | 'asama' | 'islem' | 'sonuc'> = {
   emir: null, parca: null, adim: null, makine: null, istasyon: null, ureten: null, baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null, sahip: null, neden: null,
+  giren: null, nereden: null, cikan: null, nereye: null,
 };
 const satir = (id: string, emir: string | null, op: number | null, saglam: number | null, hurda: number | null, sonuc: UretimAkisiSatiri['sonuc'] = 'yazildi'): UretimAkisiSatiri => ({
   ...BOS, id, zaman: '2026-12-06T08:00:00Z', asama: 'uretim', islem: 'Çalışma', sonuc, saglam, hurda,

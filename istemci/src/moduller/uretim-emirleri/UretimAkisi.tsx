@@ -187,7 +187,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
     return {
       id: t.anahtar, zaman: new Date().toISOString(), asama: 'uretim', islem: 'Üretim girişi', sonuc: 'bekliyor', kaynak: 'elle', sahip: null,
       emir: e === undefined ? null : { id: e.id, no: e.no }, parca: null, adim: a, makine: null, istasyon: null, ureten: null,
-      baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, neden: null,
+      baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, neden: null, giren: null, nereden: null, cikan: null, nereye: null,
     };
   };
   const taslakSatirlari = taslaklar.map(taslakSatiri);

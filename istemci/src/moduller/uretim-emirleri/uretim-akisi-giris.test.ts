@@ -42,7 +42,7 @@ describe('Üretim akışı satırda Düzelt (4248 E1b)', () => {
   const satir = (ek: Partial<UretimAkisiSatiri>): UretimAkisiSatiri => ({
     id: 's12', zaman: '2026-12-06T08:00:00.000Z', asama: 'uretim', islem: 'Sağlam sayım', emir: { id: 7, no: 'ORN-UE-7' }, parca: null, adim: null,
     makine: null, istasyon: null, ureten: null, baslangic: null, bitis: null, sureDk: null, saglam: 40, hurda: null, kaynak: 'elle',
-    sonuc: 'yazildi', sahip: null, neden: null, ...ek,
+    sonuc: 'yazildi', sahip: null, neden: null, giren: null, nereden: null, cikan: null, nereye: null, ...ek,
   });
 
   it('aday: yazılmış elle sayımı; terminal sayımı yalnız sayım düzeltme yetkisiyle; başka satır ya da kaynak değil', () => {
