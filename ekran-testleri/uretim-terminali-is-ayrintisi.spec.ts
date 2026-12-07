@@ -1,11 +1,11 @@
 import { expect, test } from './ortak.ts';
 import type { Page } from '@playwright/test';
 
-// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; D3: Rota satırı Rota sekmesini açar (D4: adımın yeri ve adedi); İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
+// 4240 D1: Sıradaki işler başlığı İş ayrıntısı penceresini açar (İşler sekmesi); D2: Proje bilgileri başlığı Aktif iş sekmesini açar; D3: Rota satırı Rota sekmesini açar (D4: adımın yeri ve adedi); D5: Bildirimler sekmesi bugünkü Bilgiler penceresidir; İşler tablosunda satıra dokunmak yalnız seçer, ekrandaki iş
 // "Bu işe geç" ile değişir. Paketler ve rota tarayıcıda uydurulur (ORN- sentetik); sayfa ve pencere yatay taşmaz.
 const paket = (no: string, isEmriId: number, op: string, part: string) => ({
   id: `ekran-ia-${String(isEmriId)}`, no, opType: 'cnc', st: {}, partNo: `ORN-PRC-${String(isEmriId % 10)}`, part, proje: 'ORN-PRJ-07', rev: 'B', op,
-  machine: 'ORN-TORNA-1', mc: 'ORN-CNC-01', target: 60, cycle: 30, due: '2026-12-11', priority: 'normal', material: '', note: '', files: [], primary: null,
+  machine: 'ORN-TORNA-1', mc: 'ORN-CNC-01', target: 60, cycle: 30, due: '2026-12-11', priority: 'normal', material: '', note: 'ORN bağlama notu', files: [], primary: null,
   plan: [], steps: [], tmi: { emirId: 9902, isEmriId, opNo: 50 },
   status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Ekran',
 });
@@ -25,6 +25,7 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/adimli-emirler/9902/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
   await page.route('**/api/uretim-emirleri/9902', (r) => r.fulfill({ json: { adimlar: [] } }));
   await page.route('**/api/arkon/is-emirleri/*/sahne', (r) => r.fulfill({ json: { sahne: null } }));
+  await page.route('**/api/adimli-emirler/9902/is-emirleri/*/paylar', (r) => r.fulfill({ json: { paylar: [] } }));
   await page.route('**/api/uretim-emirleri/9902/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
 }
 
@@ -107,6 +108,37 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     expect(ag.hatalar).toEqual([]);
   });
 
+  test('Bildirimler: işin bildirimleri tabloda (tür, bildirim, eylem), altında bilgiler; taşmaz (4240 D5)', async ({ page, ag, ac }, bilgi) => {
+    await kur(page);
+    await ac('/uretim-terminali');
+    const bas = page.getByRole('button', { name: 'Bildirimler · bildirim tablosunu aç' });
+    const sira = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    await expect(bas.or(sira).first()).toBeVisible({ timeout: 15_000 });
+    // Genişte Bildirimler başlığı açar (1280'de zorunlu); telefonda sekmeyle gelinir.
+    if (bilgi.project.name === 'g1280') await expect(bas).toBeVisible();
+    if (await bas.isVisible()) await bas.click();
+    else { await sira.click(); await page.getByRole('tab', { name: /Bildirimler/ }).click(); }
+    const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
+    await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
+    const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
+    const not = tablo.locator('tr', { hasText: 'ORN bağlama notu' });
+    await expect(not).toBeVisible();
+    await expect(not).toContainText('Uyarı');
+    // Telefonda tablo karttır ve dört sekme şeritte görünür (sayılı Bildirimler ekranın içinde).
+    if (bilgi.project.name === 'g360') {
+      await expect(pencere.locator('.tc-ay1-bs [data-kip="kart"]')).toHaveCount(1);
+      // Eylemi olmayan bildirimde kartta "Eylem —" satırı çizilmez (Arayüz bakışı 4240-D5 madde 1).
+      await expect(not.locator('td[data-sutun="eylem"]')).toBeHidden();
+      const sekme = await pencere.getByRole('tab', { name: /Bildirimler/ }).boundingBox();
+      expect(sekme!.x + sekme!.width).toBeLessThanOrEqual(360);
+    } else await expect(not.locator('td[data-sutun="eylem"]')).toHaveText('—');
+    expect(await yatayTasma(page)).toBeLessThanOrEqual(0);
+    expect(await pencere.locator('.tc-pencere-govde').evaluate((g) => g.scrollWidth - g.clientWidth)).toBeLessThanOrEqual(0);
+    const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+    if (klasor) await page.screenshot({ path: `${klasor}/bildirimler-${bilgi.project.name}.png` });
+    expect(ag.hatalar).toEqual([]);
+  });
+
   test('Rota: emrin adımları tabloda, ekrandaki adım işaretli; başka iş seçilince onun adımı "Bu adım" olur; taşmaz (4240 D3)', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
@@ -128,6 +160,8 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await expect(satir('Tornalama')).toContainText('ORN-CNC-01');
     await expect(satir('Tornalama')).toContainText('58 / 60');
     await expect(satir('Delik delme')).toContainText('Fason');
+    // Telefon kartında İlerleme satırı düşer (Durum ve Adet aynı bilgiyi verir).
+    if (bilgi.project.name === 'g360') await expect(satir('Tornalama').locator('[data-sutun="ilerleme"]')).toBeHidden();
     const istasyon = satir('Testere kesim').locator('td[data-sutun="istasyon"]');
     if (bilgi.project.name === 'g768') await expect(istasyon).toBeHidden();
     else await expect(istasyon).toContainText('ORN-TESTERE');

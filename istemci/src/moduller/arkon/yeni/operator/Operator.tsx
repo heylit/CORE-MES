@@ -77,7 +77,7 @@ import {
   type EkranSekmesi,
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
   isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
-  bildirimGorevi, numuneBildirimi,
+  bildirimGorevi, numuneBildirimi, pencereBildirimleri,
 } from './kurallar.ts';
 import {
   BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, numuneBildirimleri, NumuneSeridi, PlanBandi,
@@ -137,7 +137,7 @@ const baytli = (l: readonly NonNullable<Is['pkg']>['files'][number][]): TeknikRe
 // Üretim Terminali (operator.ts App) ve "Operatör gözüyle" önizleme. Davranış eski ekranın aynısıdır; farklar DEVIR'dedir.
 // Açılışta kayıt yazılmaz: sonuç ve durum kaydı yalnız operatörün ya da makinenin değiştirdiği işte gider. Önizlemede yazma düğmesi yoktur.
 
-type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'bilgi' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti';
+type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti';
 type Gorunum = EkranSekmesi['id'];
 interface UyariGosterimi { list: Uyari[]; title?: string; then?: () => void }
 interface Okutma { baslik: string; ipucu?: string; okundu: (kod: string) => void }
@@ -1544,13 +1544,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   ) : null;
   // 3784: uyarı şeridi alçak ekranda çizilmez; ileti Bilgiler'de de görünür (Arayüz S1).
   const sahaDevri = o.empty ? null : sahaDevriIletisi(o.pkg, { makine: seciliSmartesDisi[0] ?? cihazMakinesi, kisiId: kisi?.id ?? null });
-  const notlar = (
-    <>
-      {sahaDevri ? <div className="tc-ay1-not" role="status"><Simge ad="user" boyut="k" /><span>{sahaDevri}</span></div> : null}
-      {hazirlikUyarisi(o.pkg) ? <div className="tc-ay1-not" role="status"><Simge ad="alert" boyut="k" /><span>{hazirlikUyarisi(o.pkg)}</span></div> : null}
-      {o.pkg && o.pkg.note ? <div className="tc-ay1-not"><Simge ad="alert" boyut="k" /><span>{o.pkg.note}</span></div> : null}
-    </>
-  );
   const bantlar = (
     <>
       {!o.empty ? <PlanBandi simdiki={pdSimdi} siradaki={pdSonra} simdi={simdi} nedenAdi={nedenAdiOku} durduruldu={o.state === 'stopped'} gec={planliGec} /> : null}
@@ -1583,7 +1576,9 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   if (handover) uyarilar.push({ anahtar: 'devir', simge: 'alert', metin: `Önceki vardiyadan not · ${handover.note}`, ton: 'ayar' });
   if (etkinKart && kartDoldu(etkinKart)) uyarilar.push({ anahtar: 'kart', simge: 'tag', metin: `Refakat kartı ${etkinKart.etiket} doldu · sıradaki kartı açın`, ton: 'durdu' });
   const bilgiSayisi = uyarilar.length + (o.kart ? 1 : 0) + etiketSayisi(o);
-  const bilgiAc = () => ovYaz('bilgi');
+  // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir; bütün açılışlar (bildirim satırı, uyarı şeridi, bilgi çipi,
+  // durum şeridi, telefondaki iş satırı) oraya gelir.
+  const bilgiAc = () => { ayrintiSekmesiYaz('bildirim'); ovYaz('ayrinti'); };
   const uyariSeridi = <UyariSeridi uyarilar={uyarilar} ac={bilgiAc} />;
   const bilgiCipi = o.empty ? null : <BilgiCipi n={bilgiSayisi} ac={bilgiAc} />;
   // 790: makine seçici çarkın Makineler şerididir; kural aynıdır (iki makineden azsa seçim yok, çalışan işte değişmez, ayrılmış makine kilitli).
@@ -1631,7 +1626,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   );
   const rotaSeridi = b || rotaAkisi ? null : <RotaSeridi v={emrinAdimlari} hata={emrinAdimHatasi} isEmriId={tmiIsEmriId(o.pkg)} ac={() => rotaAc()} />;
   // 3583: durum bölgesi hep vardır; iş yokken de aynı yerde "İş yok" yazar, kip ve yükseklik işin varlığına bağlı değildir.
-  const ustDurum = rotaAkisi ?? <DurumSeridi oz={oz} is={o} since={since} uyari={uyariVar && !o.empty ? () => ovYaz('bilgi') : null} />;
+  const ustDurum = rotaAkisi ?? <DurumSeridi oz={oz} is={o} since={since} uyari={uyariVar && !o.empty ? bilgiAc : null} />;
   const bkPencere = <BekleyenPenceresi acik={bkAcik} kapat={() => bkAcikYaz(false)} liste={bekleyen.liste} kopuk={bekleyen.kopuk} coz={bekleyenCoz} />;
   const bkSayi = bekleyenSayilari(bekleyen.liste);
   const sayac = (
@@ -1715,9 +1710,23 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       : smartesSayimi(o) ? [{ anahtar: 'smartes', simge: 'laptop' as const, metin: SMARTES_SAYIM_ILETISI, ton: 'sirada' as const }] : []),
     ...(kabulNotu ? [{ anahtar: 'kabul', simge: kabulNotu.uyari ? 'alert' as const : 'check' as const, metin: kabulNotu.metin, ton: kabulNotu.uyari ? 'ayar' as const : 'sirada' as const }] : []),
   ];
-  // Bilgiler penceresinde zaten kendi satırıyla yazanlar (bekletme, bantlar, notlar) tekrarlanmaz.
-  const penceredeYazan = new Set(['beklet', 'plan', 'devir', 'saha', 'hazirlik', 'not']);
-  const pencereBildirimleri = (dar ? uyarilar : genisBildirimler).filter((u) => !penceredeYazan.has(u.anahtar));
+  // 4240 D5: Bildirimler sekmesinin tablosu (kural pencereBildirimleri'nde).
+  const bildirimSatirlari = pencereBildirimleri(dar ? uyarilar : genisBildirimler,
+    bekletme ? { anahtar: 'beklet', simge: 'pause', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' } : null);
+  const bildirimEki = (
+    <>
+      {bantlar}
+      <EtkinKart is={o} kartlar={kartlar} />
+      <IsEtiketleri is={o} />
+      {pv ? null : (
+        <span className="tc-ay1-cip-satiri">
+          <MalzemeCipi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />
+          <PayCipi emirId={tmiEmirId(o.pkg)} isEmriId={tmiIsEmriId(o.pkg)} />
+          <Sepetler istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />
+        </span>
+      )}
+    </>
+  );
   // 3338-6 a: üstte istasyonun işleri (kayan şerit), altında ekrandaki işin satırı, altında rota. Çark yok; karta dokunmak yalnız
   // bakar, geçiş "Bu işe geç" ile ve bugünkü geçiş sorusuyla olur. Geçiş işi başlatmaz.
   const siradakiAnahtar = nextOrder ? siraAnahtari(nextOrder) : undefined;
@@ -1863,7 +1872,8 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
             },
             resim: () => { if (dar) mvYaz('draw'); tabYaz('draw'); }, talimat: tamSayfaAc,
           }}
-          rotaIsi={{ secili: rotaIsi < isler.length ? rotaIsi : ai, sec: rotaIsiYaz, ekranHatasi: emrinAdimHatasi }} />
+          rotaIsi={{ secili: rotaIsi < isler.length ? rotaIsi : ai, sec: rotaIsiYaz, ekranHatasi: emrinAdimHatasi }}
+          bildirim={{ satirlar: bildirimSatirlari, ek: bildirimEki, ekSayisi: bilgiSayisi - uyarilar.length + (planliDurus || handover ? 1 : 0) }} />
       ) : null}
       {ov === 'isler' ? (
         <Pencere acik kapat={() => ovYaz(null)} baslik="İş emirleri">
@@ -1941,29 +1951,6 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         </>}>
           <p>{`${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik.`}</p>
           <p>Bitirilen adımın eksiği sonraki adımda eksik adet olarak görünür.</p>
-        </Pencere>
-      ) : null}
-      {ov === 'bilgi' ? (
-        <Pencere acik kapat={() => ovYaz(null)} baslik="Bilgiler">
-          <div className="tc-ay1-bilgiler">
-            {/* 4152: uyarılar penceresinde bildirimler de görünür; dokununca kendi yerini açar. */}
-            {pencereBildirimleri.map((u) => (u.ac
-              ? <button key={u.anahtar} type="button" className="tc-ay1-not" data-durum={u.ton} onClick={() => { ovYaz(null); u.ac!(); }}><Simge ad={u.simge} boyut="k" /><span>{u.metin}</span></button>
-              : <div key={u.anahtar} className="tc-ay1-not" data-durum={u.ton} role="status"><Simge ad={u.simge} boyut="k" /><span>{u.metin}</span></div>))}
-            {bekletme ? <div className="tc-ay1-not" role="status"><Simge ad="pause" boyut="k" /><span>{`Emir beklemede · ${bekletme}`}</span></div> : null}
-            {bantlar}
-            {notlar}
-            <EtkinKart is={o} kartlar={kartlar} />
-            <IsEtiketleri is={o} />
-            {pv ? null : (
-              <span className="tc-ay1-cip-satiri">
-                <MalzemeCipi istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />
-                <PayCipi emirId={tmiEmirId(o.pkg)} isEmriId={tmiIsEmriId(o.pkg)} />
-                <Sepetler istasyon={MACHINE} emirId={tmiEmirId(o.pkg)} />
-              </span>
-            )}
-            {bilgiSayisi + pencereBildirimleri.length === 0 ? <p className="tc-ay1-soluk">Bu iş için uyarı ya da not yok.</p> : null}
-          </div>
         </Pencere>
       ) : null}
       {yerPenceresi}
