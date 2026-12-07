@@ -40,7 +40,8 @@ export const uretimAkisiYeri = z.object({
   rota: z.boolean(),
 });
 export const uretimAkisiYerSecimi = uretimAkisiYeri.extend({
-  islem: z.object({ tur: z.enum(URETIM_AKISI_YER_ISLEMLERI), id: KIMLIK, durum: z.enum(URETIM_AKISI_YER_DURUMLARI) }).nullable(),
+  // hareketId: teslimin taşıma hareketi (Geri al ona gider); istekte ve hareketi olmayan teslimde null.
+  islem: z.object({ tur: z.enum(URETIM_AKISI_YER_ISLEMLERI), id: KIMLIK, durum: z.enum(URETIM_AKISI_YER_DURUMLARI), hareketId: KIMLIK.nullable() }).nullable(),
 });
 export const uretimAkisiGireni = z.object({ malzemeId: KIMLIK, ad: z.string(), miktar: z.string().nullable(), birim: z.string().nullable() });
 
@@ -83,6 +84,12 @@ export const uretimAkisiCevabi = listeCevapSemasi(uretimAkisiSatiri).extend({
 export const uretimAkisiYerleriSorgusu = z.object({ isEmriId: z.coerce.number().int().positive().max(TAM_SAYI_UST), yon: z.enum(URETIM_AKISI_YER_YONLERI) });
 export const uretimAkisiYerleriCevabi = z.object({
   yerler: z.array(uretimAkisiYeri.extend({ serbest: z.string().nullable(), pasif: z.string().nullable() })),
+  // 4248 D6: Onayla'nın gövdesi. nereden: adımın girdisi ve isteyen istasyon; nereye: adımın çıktısı, istasyondaki serbest miktarı ve
+  // sonraki adım fasonsa o adım. Sunucu komutta aynı kuralları yeniden denetler. Girdi ya da çıktı yoksa null.
+  onay: z.object({
+    malzemeId: KIMLIK, statuId: KIMLIK.nullable(), istasyonId: KIMLIK.nullable(), kaynakKonumId: KIMLIK.nullable(),
+    serbest: z.string().nullable(), fasonIsEmriId: KIMLIK.nullable(),
+  }).nullable(),
 });
 
 export type UretimAkisiSorgusu = z.output<typeof uretimAkisiSorgusu>;
