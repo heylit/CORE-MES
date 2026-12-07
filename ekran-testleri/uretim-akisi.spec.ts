@@ -593,9 +593,26 @@ test('Üretim akışı: Nereden pasif öğeler ve boş miktar, fason Nereye adet
   const fason = tablo.getByRole('group', { name: /OP 30 ORN Taşlama: Fasona gönder, .* → ORN Fason Kaplama/ });
   await expect(fason.getByLabel('Miktar (ad)')).toHaveValue('12');
   await expect(fason.getByLabel('Gerekçe (rota dışı)')).toHaveCount(0);
-  const kutu = async (ad: string) => (await fason.getByRole('button', { name: ad }).boundingBox())!;
-  const [onayla, vazgec] = [await kutu('Onayla'), await kutu('Vazgeç')];
-  expect(Math.abs(onayla.y - vazgec.y), 'Onayla ve Vazgeç aynı satırda').toBeLessThan(4);
+  // Onayla ve Vazgeç hücrenin içinde kalır; dar kartta (360'ta %130 yazı = 277 px) yan yana sığmazsa Vazgeç alt satıra iner, kesilmez.
+  const hucreIcinde = async () => {
+    const hucre = (await fason.locator('xpath=ancestor::td[1]').boundingBox())!;
+    for (const ad of ['Onayla', 'Vazgeç']) {
+      const k = (await fason.getByRole('button', { name: ad }).boundingBox())!;
+      expect(k.x + k.width, `${ad} hücrenin sağ kenarını aşmaz (${String(page.viewportSize()!.width)} px)`).toBeLessThanOrEqual(hucre.x + hucre.width + 0.5);
+    }
+  };
+  await hucreIcinde();
+  const v = page.viewportSize()!;
+  if (v.width >= 768) {
+    const kutu = async (ad: string) => (await fason.getByRole('button', { name: ad }).boundingBox())!;
+    const [onayla, vazgec] = [await kutu('Onayla'), await kutu('Vazgeç')];
+    expect(Math.abs(onayla.y - vazgec.y), 'geniş ekranda Onayla ve Vazgeç aynı satırda').toBeLessThan(4);
+  }
+  if (v.width === 360) {
+    await page.setViewportSize({ width: 277, height: 600 });
+    await hucreIcinde();
+    await page.setViewportSize(v);
+  }
   await foto(page, 'fason-onay', fason);
   await fason.getByRole('button', { name: 'Onayla' }).click();
   await expect.poll(() => yollar.at(-1)?.yol).toBe('/api/adimli-emirler/7/is-emirleri/5/fason-gidis');

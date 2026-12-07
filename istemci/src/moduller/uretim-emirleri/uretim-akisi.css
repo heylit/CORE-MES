@@ -52,7 +52,7 @@
 .tc-ua-yer-bos { display: block; padding: var(--b-2) var(--b-3); color: var(--muted); }
 .tc-ua-eksik { color: var(--muted); font-style: italic; }
 .tc-ua-yer-onay { display: flex; flex-direction: column; align-items: stretch; gap: var(--b-2); min-width: 0; }
-.tc-ua-yer-dugmeler { display: inline-flex; flex-wrap: nowrap; gap: var(--b-2); }
+.tc-ua-yer-dugmeler { display: flex; flex-wrap: wrap; gap: var(--b-2); }
 /* Dar kartta düğme sütun genişliğine sıkışınca harf harf bölünüyordu; düğme küçülmez, gerekirse yalnız kelime arasından iner. */
 .tc-ua-yer .tc-dugme, .tc-ua-yer-dugmeler .tc-dugme { flex: none; overflow-wrap: normal; }
 .tc-ua-yer-miktar { white-space: nowrap; }
