@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from './kurallar.ts';
+import { adimRotaYerleri } from './servis/rota-yeri.ts';
 import * as servis from './servis/uretim.ts';
 import * as sorgular from './sorgular.ts';
 import * as s from './sorgular/uretim-akisi/sorgular.ts';
@@ -105,12 +106,18 @@ export async function adimYerOzetleri(db: Db, adimlar: readonly AdimAnahtari[]):
   }));
 }
 
-// STK-UA1: girdinin serbest miktarı olan konumlar, konum başına toplanır; önce adımın istasyonu, sonra depo, sonra öteki istasyonlar.
+// STK-UA1: girdinin serbest miktarı olan konumlar, konum başına toplanır; önce adımın rota giriş yeri (4248 R), sonra istasyonu, sonra depo, sonra öteki istasyonlar.
 // İstasyonda yalnız kalite bekleyen ya da red miktar varsa satır pasiftir (sayımda düşülmez). Başka emre ayrılmış parti sorguda zaten yoktur.
 export interface StokAkisYeri { konum: StokAkisKonumu; serbest: string | null; pasif: string | null }
 export async function adimNeredenYerleri(db: Db, a: AdimAnahtari, g: AdimGirdisi): Promise<StokAkisYeri[]> {
   const istasyonKonumId = a.istasyonId === null ? null : (await istasyonKonumlariOku(db, [a.istasyonId])).get(a.istasyonId) ?? null;
-  const satirlar = await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, istasyonKonumId ?? 0, a.uretimEmriId, true, true);
+  let satirlar = await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, istasyonKonumId ?? 0, a.uretimEmriId, true, true);
+  // 4248 R: adımın giriş yeri (rota) önde; yer istasyon değilse kalite bekleyen ve red de okunur (istasyondaki gibi), serbest satırı yinelenmez.
+  const giris = (await adimRotaYerleri(db, [a])).get(a.isEmriId)?.girisKonumId ?? null;
+  if (giris !== null && giris !== istasyonKonumId) {
+    satirlar = [...satirlar.filter((x) => x.konumId !== giris),
+      ...(await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, giris, a.uretimEmriId, false, true)).filter((x) => x.konumId === giris)];
+  }
   const toplam = new Map<number, { serbest: bigint; bekleyen: bigint; red: bigint }>();
   for (const x of satirlar) {
     const t = toplam.get(x.konumId) ?? { serbest: 0n, bekleyen: 0n, red: 0n };
@@ -123,7 +130,7 @@ export async function adimNeredenYerleri(db: Db, a: AdimAnahtari, g: AdimGirdisi
     toplam.set(x.konumId, t);
   }
   const konumlar = new Map((await s.akisKonumlari(db, [...toplam.keys()])).map((k) => [k.id, k]));
-  const grup = (k: StokAkisKonumu): number => (k.id === istasyonKonumId ? 0 : k.tur === 'istasyon' || k.tur === 'uretim_cikisi' ? 2 : 1);
+  const grup = (k: StokAkisKonumu): number => (k.id === giris ? 0 : k.id === istasyonKonumId ? 1 : k.tur === 'istasyon' || k.tur === 'uretim_cikisi' ? 3 : 2);
   const yerler: StokAkisYeri[] = [];
   for (const [id, t] of toplam) {
     const konum = konumlar.get(id);
@@ -135,6 +142,9 @@ export async function adimNeredenYerleri(db: Db, a: AdimAnahtari, g: AdimGirdisi
 }
 // STK-UA2: çıktının gidebileceği iç yerler (aktif istasyon ve ara alan konumları); rota hedefini akış seçer ve öne alır.
 export const akisHedefKonumlari = (db: Db): Promise<StokAkisKonumu[]> => s.akisHedefKonumlari(db);
+// 4248 R: rota hedefi akış hedef listesinde yoksa (raf gözü, depo zemini) adı ve türü buradan.
+export const akisKonumlariOku = (db: Db, idler: readonly number[]): Promise<StokAkisKonumu[]> => s.akisKonumlari(db, idler);
+export { adimRotaYerleri, type AdimRotaYeri } from './servis/rota-yeri.ts';
 export async function istasyonKonumuOku(db: Db, istasyonId: number): Promise<number | null> {
   return (await istasyonKonumlariOku(db, [istasyonId])).get(istasyonId) ?? null;
 }
