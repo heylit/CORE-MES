@@ -13,7 +13,7 @@ const oge = (n: number, ek: Partial<PpapOgesi> = {}): PpapOgesi => ({
 const DOSYA: PpapDosyaCevabi = {
   dosya: {
     id: 7, resimId: 3, malzemeNo: 40, parcaKodu: 'ORN-001', parcaAdi: 'ORN- Flanş', revizyon: 'B', seviye: 3, neden: 'yeni-parca', pswDurumu: 'hazirlaniyor',
-    acilis: '2026-11-30T07:30:00.000Z', aciklama: null, acanAd: 'Deneme Mühendis', surum: 4, kapali: false, gonderilecek: 16, hazir: 1,
+    acilis: '2026-11-30T07:30:00.000Z', aciklama: null, acanAd: 'Deneme Mühendis', musteriFirmaId: null, musteriAd: null, siparisNo: null, parcaAgirligiKg: null, surum: 4, kapali: false, gonderilecek: 16, hazir: 1,
   },
   ogeler: Array.from({ length: 18 }, (_, i) => {
     const n = i + 1;
@@ -72,6 +72,11 @@ const ICERIK: Record<number, PpapIcerik> = {
     { alet: 'ORN-M-7', balonlar: [4], kalibrasyon: { eslesme: 'alet', no: 'ORN-M-7', durum: 'gecmis', vade: '2026-11-30' } },
     { alet: 'ORN- mastar', balonlar: [5], kalibrasyon: { eslesme: 'yok' } },
   ], aletsiz: [1], balonSayisi: 5, baglama: null },
+  // 4206 D2b-2b: öğe 2 değişiklik kayıtları (emir ve açık talep).
+  2: { tur: 'degisiklik', bagli: true, toplam: 3, kayitlar: [
+    { tur: 'emir', no: 'ECO-0007', baslik: 'ORN- delik çapı', sinif: 'D2', durum: 'kapandi', acilis: '2026-11-10T08:00:00.000Z', kapanis: '2026-11-20' },
+    { tur: 'talep', no: 'ECR-0012', baslik: 'ORN- yüzey işlemi', sinif: null, durum: 'gonderildi', acilis: '2026-12-01T09:00:00.000Z', kapanis: null },
+  ] },
   // 4206 D2c: ek öğesi 3'te bir kanıt dosyası.
   3: { tur: 'ek', kapali: false, ekler: [
     { ozet: 'a'.repeat(64), ad: 'ORN- musteri onayi.pdf', boyut: 2048, tur: 'pdf', ekleyenAd: 'Deneme Mühendis', zaman: '2026-12-01T08:00:00.000Z' },
@@ -81,6 +86,8 @@ const ICERIK: Record<number, PpapIcerik> = {
     { id: 32, emirNo: null, opNo: 20, neden: 'Periyodik', balonSayisi: 1, parcaSayisi: null, karar: null, istendi: '2026-11-26T08:00:00.000Z' },
   ] },
 };
+
+const MUSTERILER = [{ id: 5, ad: 'ORN- Müşteri A', kod: 'ORN-M5' }, { id: 6, ad: 'ORN- Müşteri B', kod: null }];
 
 function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap', paketler: PpapPaketOzeti[] = []) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
@@ -94,9 +101,14 @@ function ac(k: TestKullanicisi, dosya: PpapDosyaCevabi = DOSYA, gorunum = 'ppap'
     if (yol === '/kalite-merkezi/ppap/7/paketler') {
       if (yontem === 'POST') {
         yazmalar.push({ yol, govde });
-        paketler.unshift({ no: (paketler[0]?.no ?? 0) + 1, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null });
+        paketler.unshift({ no: (paketler[0]?.no ?? 0) + 1, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null, gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false });
       }
       return json({ paketler });
+    }
+    // 4206 D4: müşteri araması (ad ya da kod içinde).
+    if (yontem === 'GET' && yol.startsWith('/kalite-merkezi/ppap/musteriler')) {
+      const ara = new URLSearchParams(yol.split('?')[1] ?? '').get('ara') ?? '';
+      return json({ musteriler: MUSTERILER.filter((m) => `${m.ad} ${m.kod ?? ''}`.toLocaleLowerCase('tr-TR').includes(ara.toLocaleLowerCase('tr-TR'))) });
     }
     if (yontem === 'GET' && icerik) { icerikIstekleri.push(Number(icerik[1])); return json({ icerik: ICERIK[Number(icerik[1])] ?? { tur: 'yok' } }); }
     if (yontem === 'GET') return yol === '/kalite-merkezi/ppap' ? json({ dosyalar: [{ ...dosya.dosya }] }) : yol === '/kalite-merkezi/ppap/7' ? json(dosya) : null;
@@ -131,7 +143,7 @@ describe('PPAP dosyaları', () => {
     expect(await within(serit).findByText('P2')).toBeTruthy();
     expect(within(serit).getByText('2 paket')).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
-    const eski: PpapPaketOzeti[] = [{ no: 3, hazirlayanAd: null, hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null }];
+    const eski: PpapPaketOzeti[] = [{ no: 3, hazirlayanAd: null, hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null, gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false }];
     ac(MUHENDIS, { ...DOSYA, dosya: { ...DOSYA.dosya, pswDurumu: 'gonderildi' } }, 'ppap', eski);
     await klasoruAc();
     const s2 = screen.getByRole('region', { name: 'Gönderim paketleri' });
@@ -189,7 +201,7 @@ describe('PPAP dosyaları', () => {
     await waitFor(() => expect(yazmalar).toContainEqual({ yol: '/kalite-merkezi/ppap/7/seviye', govde: { seviye: 2, surum: 4 } }));
   });
 
-  test('kaynağı olmayan öğe elle işaretlenir; PSW yalnız onaylayanda seçilir', async () => {
+  test('kaynağı olmayan öğe elle işaretlenir; PSW elle seçilmez (4206 D5): onaylayan paketsiz dosyada ne gerektiğini görür, onaysız kullanıcı yalnız rozeti', async () => {
     const { yazmalar } = ac(MUHENDIS);
     const nav = await klasoruAc();
     fireEvent.click(within(nav).getByText('ORN- öğe 3'));
@@ -200,15 +212,19 @@ describe('PPAP dosyaları', () => {
     await waitFor(() => expect(yazmalar).toContainEqual({
       yol: '/kalite-merkezi/ppap/7/ogeler/3', govde: { durum: 'tamam', musteriGeregi: null, aciklama: 'ORN- onay yazısı', surum: 4 },
     }));
-    expect(screen.getByLabelText('PSW durumu')).toBeTruthy();
+    const ozet = screen.getByRole('region', { name: 'Dosya özeti' });
+    expect(screen.queryByLabelText('PSW durumu')).toBeNull();
+    expect(await within(ozet).findByText('Göndermek için önce paket hazırlanır')).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
     ac(MUAYENECI);
     await klasoruAc();
-    expect(screen.queryByLabelText('PSW durumu')).toBeNull();
-    expect(screen.getByText('Hazırlanıyor')).toBeTruthy();
+    const ozet2 = screen.getByRole('region', { name: 'Dosya özeti' });
+    expect(within(ozet2).getByText('Hazırlanıyor')).toBeTruthy();
+    expect(within(ozet2).queryByText('Göndermek için önce paket hazırlanır')).toBeNull();
+    expect(within(ozet2).queryByRole('button', { name: 'Müşteriye gönder' })).toBeNull();
   });
 
-  test('3975-2 gönderilen dosyada seviye ve öğe yazılmaz, düğmeler pasif ve not görünür; PSW geri alınabilir; PFMEA kaynağı adıyla', async () => {
+  test('3975-2 gönderilen dosyada seviye ve öğe yazılmaz, düğmeler pasif ve not görünür; gönderim onayla geri çekilir (4206 D5); PFMEA kaynağı adıyla', async () => {
     const gonderilen: PpapDosyaCevabi = {
       dosya: { ...DOSYA.dosya, pswDurumu: 'gonderildi' },
       ogeler: DOSYA.ogeler.map((o) => (o.oge === 6 ? { ...o, ad: 'PFMEA', kaynak: 'pfmea', durum: 'tamam', ozet: 'Yayın 2', yol: '/proses/pfmea?malzemeNo=40' } : o)),
@@ -223,7 +239,11 @@ describe('PPAP dosyaları', () => {
     expect(screen.getByText('PFMEA yayını')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Kaynağı aç' }).getAttribute('href')).toBe('/proses/pfmea?malzemeNo=40');
     expect(screen.queryByLabelText('İşaret')).toBeNull();
-    fireEvent.change(screen.getByLabelText('PSW durumu'), { target: { value: 'hazirlaniyor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Geri çek' }));
+    const soru = screen.getByRole('group', { name: 'Gönderimi geri çek' });
+    expect(soru.textContent).toContain("Dosya Hazırlanıyor'a döner; yeniden göndermek için yeni paket hazırlanır.");
+    expect(yazmalar.filter((y) => y.yol.endsWith('/psw'))).toEqual([]);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Geri çek' }));
     await waitFor(() => expect(yazmalar).toContainEqual({ yol: '/kalite-merkezi/ppap/7/psw', govde: { durum: 'hazirlaniyor', surum: 4 } }));
   });
 
@@ -262,8 +282,8 @@ describe('PPAP dosyaları', () => {
     expect(satir(numune)).toEqual([
       ['ORN-UE-0042', '10', 'İlk parça', '3', '5', 'Onaylandı', '27.11.2026'], ['—', '20', 'Periyodik', '1', '—', 'Kararsız', '26.11.2026'],
     ]);
-    fireEvent.click(within(nav).getByText('ORN- öğe 2'));
-    await screen.findByRole('heading', { name: '2. ORN- öğe 2' });
+    fireEvent.click(within(nav).getByText('ORN- öğe 18'));
+    await screen.findByRole('heading', { name: '18. ORN- öğe 18' });
     expect(screen.queryByRole('region', { name: 'Öğenin verisi' })).toBeNull();
     expect(icerikIstekleri).toEqual([1, 8, 14]);
   });
@@ -328,12 +348,49 @@ describe('PPAP dosyaları', () => {
       ac(OKUYAN);
       fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 10'));
       const t = await screen.findByRole('table', { name: 'Malzeme partileri' });
-      const sayi = within(t).getByText('2 belge');
-      expect(sayi.getAttribute('title')).toBe('Dosyayı stok okuma izni olan açar');
+      // Açıklama ipucunda değil görünür yazıda (dokunmatikte de okunur).
+      expect(within(t).getByText(/^2 belge/).textContent).toBe('2 belge (stok izni gerekir)');
       expect(within(t).queryByRole('link')).toBeNull();
       expect(within(t).queryByText(/ORN- sertifika/)).toBeNull();
     } finally {
       ICERIK[10] = eski;
+    }
+  });
+
+  test('4206 D2b-2b öğe 2: değişiklik kayıtları tablo (tür, sınıf, durum adı, tarihler) ve sınır notu; yalnız toplam, kayıt yok, bağlı değil yolları', async () => {
+    const eski = ICERIK[2]!;
+    const ac2 = async () => { ac(OKUYAN); fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 2')); };
+    await ac2();
+    const t = await screen.findByRole('table', { name: 'Değişiklik kayıtları' });
+    const satir = within(t).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
+    expect(satir).toEqual([
+      ['ECO-0007', 'Emir (ECO)', 'ORN- delik çapı', 'D2', 'Kapandı', '10.11.2026', '20.11.2026'],
+      ['ECR-0012', 'Talep (ECR)', 'ORN- yüzey işlemi', '—', 'Gönderildi', '01.12.2026', '—'],
+    ]);
+    expect(within(t).getByText('D2').getAttribute('title')).toBe('D2 Tasarım, Class II');
+    expect(screen.getByText(/Son 2 gösteriliyor \(toplam 3\)\./)).toBeTruthy();
+    const durumlar: [PpapIcerik, string][] = [
+      [{ tur: 'degisiklik', bagli: true, toplam: 3 }, '3 değişiklik kaydı; ayrıntıyı değişiklik okuma izni olan görür.'],
+      [{ tur: 'degisiklik', bagli: true, toplam: 0, kayitlar: [] }, 'Bu parçaya bağlı değişiklik kaydı yok.'],
+      [{ tur: 'degisiklik', bagli: true, toplam: 0 }, 'Bu parçaya bağlı değişiklik kaydı yok.'],
+      [{ tur: 'degisiklik', bagli: false, toplam: 0, kayitlar: [] }, 'Değişiklik kaynağı bağlı değil; kayıtlar okunamıyor.'],
+    ];
+    try {
+      for (const [icerik, metin] of durumlar) {
+        cleanup(); vi.unstubAllGlobals();
+        ICERIK[2] = icerik;
+        await ac2();
+        expect(await screen.findByText(metin)).toBeTruthy();
+        expect(screen.queryByRole('table', { name: 'Değişiklik kayıtları' })).toBeNull();
+      }
+      // Liste tamsa sınır notu yok.
+      cleanup(); vi.unstubAllGlobals();
+      ICERIK[2] = { ...eski, toplam: 2 } as PpapIcerik;
+      await ac2();
+      await screen.findByRole('table', { name: 'Değişiklik kayıtları' });
+      expect(screen.queryByText(/gösteriliyor/)).toBeNull();
+    } finally {
+      ICERIK[2] = eski;
     }
   });
 
@@ -497,5 +554,69 @@ describe('PPAP dosyaları', () => {
     expect(within(numune).queryAllByRole('checkbox')).toEqual([]);
     expect(within(numune).getByText('Seçili')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Seçimi kaydet' })).toBeNull();
+  });
+
+  // 4206 D4: PSW bilgileri (müşteri, sipariş no, parça ağırlığı).
+  test('4206 D4 PSW bilgileri: boşken "—"; yazan müşteriyi arayıp seçer, sipariş no ve virgüllü ağırlık yazar; kural dışı ağırlıkta Kaydet kapalı', async () => {
+    const { yazmalar } = ac(MUHENDIS);
+    await klasoruAc();
+    const bilgi = screen.getByRole('region', { name: 'PSW bilgileri' });
+    expect(within(bilgi).getAllByText('—')).toHaveLength(3);
+    fireEvent.click(within(bilgi).getByRole('button', { name: 'Düzenle' }));
+    const pencere = await screen.findByRole('dialog', { name: 'PSW bilgileri' });
+    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
+    expect(kaydet.disabled).toBe(true);
+    fireEvent.change(within(pencere).getByRole('searchbox', { name: 'Müşteri ara' }), { target: { value: 'm5' } });
+    const secim = within(pencere).getByLabelText('Müşteri') as HTMLSelectElement;
+    await waitFor(() => expect([...secim.options].map((o) => o.text)).toEqual(['Müşteri yok', 'ORN- Müşteri A (ORN-M5)']));
+    fireEvent.change(secim, { target: { value: '5' } });
+    fireEvent.change(within(pencere).getByLabelText('Sipariş no'), { target: { value: ' ORN-SP-9 ' } });
+    const agirlik = within(pencere).getByLabelText('Parça ağırlığı (kg)');
+    for (const yanlis of ['0', '1,23456', '-2', 'ORN']) {
+      fireEvent.change(agirlik, { target: { value: yanlis } });
+      expect(within(pencere).getByText('Sıfırdan büyük bir sayı yazın; en çok 4 ondalık (ör. 1,25).')).toBeTruthy();
+      expect(kaydet.disabled).toBe(true);
+    }
+    fireEvent.change(agirlik, { target: { value: '1,25' } });
+    expect(within(pencere).queryByText(/Sıfırdan büyük/)).toBeNull();
+    // Aramayı değiştirmek seçili müşteriyi düşürmez.
+    fireEvent.change(within(pencere).getByRole('searchbox', { name: 'Müşteri ara' }), { target: { value: 'B' } });
+    await waitFor(() => expect([...secim.options].map((o) => o.text)).toEqual(['Müşteri yok', 'ORN- Müşteri A (ORN-M5)', 'ORN- Müşteri B']));
+    expect(secim.value).toBe('5');
+    fireEvent.click(kaydet);
+    await waitFor(() => expect(yazmalar).toContainEqual({
+      yol: '/kalite-merkezi/ppap/7/psw-alanlari', govde: { musteriFirmaId: 5, siparisNo: 'ORN-SP-9', parcaAgirligiKg: '1.25', surum: 4 },
+    }));
+    expect(await screen.findByText('PSW bilgileri kaydedildi')).toBeTruthy();
+  });
+
+  test('4206 D4 PSW bilgileri: dolu değerler okunur ("1,25 kg"); hepsini boşaltmak null yazar; okuyanda ve gönderilmiş dosyada düzenleme yok', async () => {
+    const dolu: PpapDosyaCevabi = { ...DOSYA, dosya: { ...DOSYA.dosya, musteriFirmaId: 6, musteriAd: 'ORN- Müşteri B', siparisNo: 'ORN-SP-1', parcaAgirligiKg: '1.2500' } };
+    const { yazmalar } = ac(MUHENDIS, dolu);
+    await klasoruAc();
+    const bilgi = screen.getByRole('region', { name: 'PSW bilgileri' });
+    expect(within(bilgi).getByText('ORN- Müşteri B')).toBeTruthy();
+    expect(within(bilgi).getByText('ORN-SP-1')).toBeTruthy();
+    expect(within(bilgi).getByText('1,25 kg')).toBeTruthy();
+    fireEvent.click(within(bilgi).getByRole('button', { name: 'Düzenle' }));
+    const pencere = await screen.findByRole('dialog', { name: 'PSW bilgileri' });
+    expect((within(pencere).getByLabelText('Parça ağırlığı (kg)') as HTMLInputElement).value).toBe('1,25');
+    // Değişmeyen değer Kaydet'i açmaz (1,25 = 1.2500).
+    expect((within(pencere).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(pencere).getByLabelText('Müşteri'), { target: { value: '' } });
+    fireEvent.change(within(pencere).getByLabelText('Sipariş no'), { target: { value: '  ' } });
+    fireEvent.change(within(pencere).getByLabelText('Parça ağırlığı (kg)'), { target: { value: '' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazmalar).toContainEqual({
+      yol: '/kalite-merkezi/ppap/7/psw-alanlari', govde: { musteriFirmaId: null, siparisNo: null, parcaAgirligiKg: null, surum: 4 },
+    }));
+    for (const [k, d] of [[OKUYAN, dolu], [MUHENDIS, { ...dolu, dosya: { ...dolu.dosya, pswDurumu: 'gonderildi' as const } }]] as const) {
+      cleanup(); vi.unstubAllGlobals();
+      ac(k, d);
+      await klasoruAc();
+      const b = screen.getByRole('region', { name: 'PSW bilgileri' });
+      expect(within(b).getByText('ORN- Müşteri B')).toBeTruthy();
+      expect(within(b).queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    }
   });
 });
