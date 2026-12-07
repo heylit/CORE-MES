@@ -574,6 +574,11 @@ test('Üretim akışı: Nereden pasif öğeler ve boş miktar, fason Nereye adet
   };
   await hucreIcinde();
   const v = page.viewportSize()!;
+  if (v.width >= 768) {
+    const kutu = async (ad: string) => (await fason.getByRole('button', { name: ad }).boundingBox())!;
+    const [onayla, vazgec] = [await kutu('Onayla'), await kutu('Vazgeç')];
+    expect(Math.abs(onayla.y - vazgec.y), 'geniş ekranda Onayla ve Vazgeç aynı satırda').toBeLessThan(4);
+  }
   if (v.width === 360) {
     await page.setViewportSize({ width: 277, height: 600 });
     await hucreIcinde();
