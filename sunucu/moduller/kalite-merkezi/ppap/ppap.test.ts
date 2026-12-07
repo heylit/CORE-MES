@@ -299,7 +299,7 @@ describe('PPAP dosyası (akış)', () => {
     assert.equal(yeni.statusCode, 200, yeni.body);
     // 3975-2: APQP sekmesine parçanın en yeni dosyası (kapalı olan değil, sonra açılan) gider.
     const son = await o().vt.tx((db) => parcaninSonPpapDosyasi(db, flans));
-    assert.deepEqual(son, { id: (yeni.json() as PpapDosyaCevabi).dosya.id, revizyon: (yeni.json() as PpapDosyaCevabi).dosya.revizyon, pswDurumu: 'hazirlaniyor' });
+    assert.deepEqual(son, { id: (yeni.json() as PpapDosyaCevabi).dosya.id, revizyon: (yeni.json() as PpapDosyaCevabi).dosya.revizyon, pswDurumu: 'hazirlaniyor', sonPaket: null });
     assert.equal(await o().vt.tx((db) => parcaninSonPpapDosyasi(db, 2147483647)), null);
   });
 
@@ -1627,5 +1627,38 @@ describe('PPAP dosyası (akış)', () => {
       assert.deepEqual([r.statusCode, ileti(r)], [400, PPAP_ILETILER.kapali], kapali);
     }
     assert.equal((await yaz(yazar, yol, { durum: 'hazirlaniyor', surum: await surum() })).statusCode, 403);
+  });
+
+  test('PPAP-31 APQP son paketi (4206 D6): parçanın en yeni dosyasının son paketi; numara, onay, PDF, gönderim ve müşteri kararı adım adım; not ve imzalı PSW gitmez', async () => {
+    ppapProsesCozucusuKaydet(d5Cozucu);
+    try {
+      const f = await d5Dosya('PPAP D6 APQP resmi');
+      const son = async () => (await o().vt.tx((db) => parcaninSonPpapDosyasi(db, flans)))!;
+      const durum = async () => { const x = await son(); return x.sonPaket === null ? null : { ...x.sonPaket, gonderme: x.sonPaket.gonderme !== null }; };
+      assert.equal((await son()).id, f.id, 'en yeni dosya');
+      assert.equal(await durum(), null, 'paket yok');
+      const p1 = await f.hazirla();
+      assert.deepEqual(await durum(), { no: p1, onayli: false, pdfVar: false, gonderme: false, musteriKarari: null }, 'onaysız');
+      await f.onayla(p1);
+      assert.deepEqual(await durum(), { no: p1, onayli: true, pdfVar: false, gonderme: false, musteriKarari: null }, 'onaylı PDF\'siz');
+      await f.pdf(p1);
+      assert.deepEqual(await durum(), { no: p1, onayli: true, pdfVar: true, gonderme: false, musteriKarari: null }, 'PDF\'li');
+      assert.equal((await f.gonder(yonetici)).statusCode, 200);
+      const gonderilen = await son();
+      assert.equal(gonderilen.sonPaket?.gonderme, (await f.liste())[0]?.gonderme, 'gönderim zamanı paketinkidir');
+      assert.equal(gonderilen.pswDurumu, 'gonderildi');
+      const k = await f.karar(yonetici, { karar: 'sartli', not: 'ORN- D6 gizli not' });
+      assert.equal(k.statusCode, 200, k.body);
+      assert.deepEqual(await durum(), { no: p1, onayli: true, pdfVar: true, gonderme: true, musteriKarari: 'sartli' }, 'karar');
+      assert.deepEqual(Object.keys((await son()).sonPaket!).sort(), ['gonderme', 'musteriKarari', 'no', 'onayli', 'pdfVar'], 'not ve imzalı PSW taşınmaz');
+      // Şartlıdan yeniden sunum: yeni paket son pakettir, kararsız ve gönderilmemiş.
+      const g = await yaz(kalite, `${f.yol}/psw`, { durum: 'hazirlaniyor', surum: await f.surum() });
+      assert.equal(g.statusCode, 200, g.body);
+      const p2 = await f.hazirla();
+      assert.deepEqual(await durum(), { no: p2, onayli: false, pdfVar: false, gonderme: false, musteriKarari: null }, 'yeni paket');
+      assert.ok(p2 > p1);
+    } finally {
+      ppapProsesCozucusuKaydet(bosHalka);
+    }
   });
 });

@@ -2,7 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
-  PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPaketCevabi, PpapPaketListesiCevabi, PpapPswDurumu,
+  PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPaketCevabi, PpapPaketListesiCevabi, PpapPswDurumu, PpapMusteriKarari,
   ppapAcGovdesi, ppapEkGovdesi, ppapMusteriKarariGovdesi, ppapOgeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, PPAP_PAKET_BICIMI, PPAP_DEGISIKLIK_SINIRI, PPAP_PARTI_BELGE_SINIRI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
@@ -72,9 +72,17 @@ export async function liste(db: Db, malzemeNo: number | null): Promise<PpapListe
 }
 
 // 3975-2: APQP sekmesi parçanın en yeni PPAP dosyasını gösterir (açık ya da kapalı); dosya yoksa null.
-export async function parcaninSonPpapDosyasi(db: Db, malzemeNo: number): Promise<{ id: number; revizyon: string | null; pswDurumu: PpapPswDurumu } | null> {
+// 4206 D6: dosyanın son paketi de gider (numara, onay, PDF, gönderim, müşteri kararı); not ve imzalı PSW gitmez (Risk 24).
+export interface PpapSonPaketi { no: number; onayli: boolean; pdfVar: boolean; gonderme: string | null; musteriKarari: PpapMusteriKarari | null }
+export async function parcaninSonPpapDosyasi(
+  db: Db, malzemeNo: number,
+): Promise<{ id: number; revizyon: string | null; pswDurumu: PpapPswDurumu; sonPaket: PpapSonPaketi | null } | null> {
   const [son] = await ozetler(db, (await sorgular.dosyalar(db, malzemeNo)).slice(0, 1));
-  return son === undefined ? null : { id: son.id, revizyon: son.revizyon, pswDurumu: son.pswDurumu };
+  if (son === undefined) return null;
+  const [p] = await sorgular.paketler(db, son.id);
+  const sonPaket = p === undefined ? null
+    : { no: p.no, onayli: p.onaylandi !== null, pdfVar: p.pdfOzeti !== null, gonderme: p.gonderme, musteriKarari: p.musteriKarari };
+  return { id: son.id, revizyon: son.revizyon, pswDurumu: son.pswDurumu, sonPaket };
 }
 
 async function halkalar(db: Db, malzemeNo: number): Promise<ReadonlyMap<string, PpapProsesHalkasi> | null> {

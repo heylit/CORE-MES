@@ -1,5 +1,6 @@
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { ApqpCevabi, KapiKarari, KapiKaydi, KapiSarti, PpapOgeDurumu, PswDurumu, SartDurumu, Teslimat, TeslimatDurumu } from '#paylasilan/sozlesme/projeler-apqp.ts';
+import { tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 
 // 3845 a: beş faz; faz 2 "Resim ve gereksinim" (resme göre imalat, kurgu Arayüz tur 1 madde 7).
 export const FAZ_ADLARI = ['Planlama', 'Resim ve gereksinim', 'Proses tasarımı', 'Ürün ve proses doğrulama', 'Üretim ve geri bildirim'] as const;
@@ -75,3 +76,13 @@ export function isik(t: Teslimat, bugun: string): Isik {
 }
 export const ISIK_METNI: Readonly<Record<Isik, string>> = { yesil: 'Yeşil', sari: 'Sarı', kirmizi: 'Kırmızı', na: 'Uygulanmaz', baslamadi: 'Başlamadı' };
 export const ISIK_TONU: Readonly<Record<Isik, RozetTonu>> = { yesil: 'tamam', sari: 'uyari', kirmizi: 'hata', na: 'pasif', baslamadi: 'pasif' };
+
+type SonPaket = NonNullable<NonNullable<ApqpCevabi['parcalar'][number]['ppap']>['dosya']>['sonPaket'];
+// 4206 D6: son paketin hazırlık adımı; müşteri kararı PSW rozetinde durur. PDF Kalite Merkezi'nde indirilir (stok ve DY okuması ister).
+export function paketMetni(p: SonPaket): string {
+  if (p === null) return 'Paket yok';
+  const ad = `P${String(p.no)}`;
+  if (p.gonderme !== null) return `${ad} gönderildi · ${tarihSaatMetni(p.gonderme)}`;
+  if (!p.onayli) return `${ad} onay bekliyor`;
+  return p.pdfVar ? `${ad} onaylı, PDF hazır` : `${ad} onaylı, PDF yok`;
+}
