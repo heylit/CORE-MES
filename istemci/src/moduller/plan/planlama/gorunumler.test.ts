@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { BOLUMLU_SAYFALAR, GORUNUM_KAYITLARI, bolumMu, bolumOku, bolumluSayfaMi, gorunumAdresi, gorunumOku, menuGorunumu, type BolumluSayfa } from './gorunumler.ts';
+import { ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
+import { BOLUMLU_SAYFALAR, GORUNUM_KAYITLARI, bolumMu, bolumOku, bolumluSayfaMi, gorunumAdresi, gorunumOku, menuGorunumu, type BolumluSayfa, type SayfaBolumu } from './gorunumler.ts';
 
 const SAYFALAR = Object.keys(BOLUMLU_SAYFALAR) as BolumluSayfa[];
 
@@ -26,12 +27,25 @@ describe('bölümlü sayfalar (3038, 4246)', () => {
     }
   });
 
+  it('menü verisindeki sekme yolu (genel arama onu açar) sekmenin adresidir; ilk sekmenin yolu maddenin yoludur', () => {
+    const maddeler = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly { anahtar: string; yol: string; bolumler?: readonly { anahtar: string; yol: string }[] }[] => g.maddeler);
+    for (const s of SAYFALAR) {
+      const m = maddeler.find((x) => x.anahtar === s);
+      const liste = m?.bolumler ?? [];
+      expect(liste[0]?.yol).toBe(m?.yol);
+      for (const b of liste) expect(b.yol).toBe(gorunumAdresi(b.anahtar as SayfaBolumu));
+    }
+  });
+
   it('sorguda bölüm yoksa ya da başka sayfanınsa sayfanın ilk bölümü açılır', () => {
     for (const s of SAYFALAR) {
       const ilk = BOLUMLU_SAYFALAR[s][0].anahtar;
       expect(bolumOku(s, new URLSearchParams())).toBe(ilk);
       expect(bolumOku(s, new URLSearchParams({ bolum: 'yok-boyle-bolum' }))).toBe(ilk);
+      // Başka sayfanın bölümü bu sayfada açılmaz.
+      for (const o of SAYFALAR.filter((x) => x !== s)) expect(bolumOku(s, new URLSearchParams({ bolum: BOLUMLU_SAYFALAR[o][1]?.anahtar ?? BOLUMLU_SAYFALAR[o][0].anahtar }))).toBe(ilk);
     }
+    expect(SAYFALAR.length).toBeGreaterThan(1);
     expect(bolumMu('kokpit')).toBe(false);
     expect(bolumMu(null)).toBe(false);
     expect(menuGorunumu('kokpit')).toBe('kokpit');

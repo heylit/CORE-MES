@@ -61,9 +61,9 @@ test.describe('R0 iskelet', () => {
     await expect(page).toHaveURL(/\/istasyonlar\/operasyon-tipleri$/);
     await ac('/recete-rota/kapanis');
     await expect(page).toHaveURL(/\/uretim-emirleri\/kapanis$/);
-    // 4109 B: planlanamayan emirler Plan > Veri sağlığı sayfasının bölümüdür.
+    // 4109 B: planlanamayan emirler Plan > Veri sağlığı sayfasının bölümüdür; Veri sağlığı Raporlar'ın sekmesidir (4246).
     await ac('/recete-rota/planlanabilirlik');
-    await expect(page).toHaveURL(/\/plan\/veri-sagligi$/);
+    await expect(page).toHaveURL(/\/plan\/raporlar\?bolum=veri-sagligi$/);
     await expect(page.getByRole('region', { name: 'Planlanamayan emirler' })).toBeVisible({ timeout: 15_000 });
     // 4108 a: elle statü tanımı ekranı kalktı; eski adres Stok ayarlarını açar.
     await ac('/recete-rota/ayarlar');
