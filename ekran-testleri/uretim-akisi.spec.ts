@@ -191,6 +191,60 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
   await expect(tablo.getByText('Yazılmadı', { exact: true })).toHaveCount(0);
 });
 
+// 4269: elle giriş tekrar korumalı uca istek kimliğiyle gider. Kimlik taslağındır: sonucu bilinmeyen hatadan (ağ) sonra aynı taslak
+// aynı kimlikle yeniden gider (sunucu ikinci kez yazmaz); hücre değişince ya da sunucu kesin reddedince yeni kimlik.
+test('Üretim akışı: elle giriş istek kimliği taslağa bağlı; ağ hatasında korunur, değişiklikte ve kesin retten sonra yenilenir', async ({ page, ac }) => {
+  await page.clock.setSystemTime(new Date('2026-12-06T15:00:00+03:00'));
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  const kimlikler: string[] = [];
+  let kip: 'kopuk' | 'ret' | 'tamam' = 'kopuk';
+  await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => {
+    kimlikler.push(r.request().headers()['istek-kimligi'] ?? '');
+    if (kip === 'kopuk') return r.abort('failed');
+    return kip === 'ret'
+      ? r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN bu adım terminalde açık' } })
+      : r.fulfill({ json: { hareketId: 1, uyari: null } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await expect(page.locator('.tc-tablo input:focus')).toHaveCount(1);
+  for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Enter']] as const) {
+    if (deger !== '') await page.keyboard.type(deger);
+    await page.keyboard.press(tus);
+  }
+  const kaydetVeBekle = async (n: number) => {
+    await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+    await expect.poll(() => kimlikler.length, { timeout: 15_000 }).toBe(n);
+    await expect(page.getByRole('button', { name: 'Kaydet (1)' })).toBeEnabled();
+  };
+
+  // Ağ hatası: iç yeniden denemeler ve sonraki Kaydet aynı kimlikle.
+  await kaydetVeBekle(3);
+  await expect(tablo.getByText('Yazılmadı', { exact: true })).toBeVisible();
+  await kaydetVeBekle(6);
+  expect(kimlikler[0]).toMatch(/^[0-9a-f-]{36}$/);
+  expect(new Set(kimlikler).size, 'ağ hatasından sonra kimlik korunur').toBe(1);
+
+  // Hücre değişince yeni kimlik (aynı kimlikle başka gövde gitmez).
+  await tablo.getByRole('button', { name: 'Yeni üretim Sağlam: 40' }).click();
+  await page.keyboard.press('Backspace');
+  await page.keyboard.type('1');
+  await page.keyboard.press('Enter');
+  kip = 'ret';
+  await kaydetVeBekle(7);
+  expect(kimlikler[6], 'taslak değişince yeni kimlik').not.toBe(kimlikler[0]);
+  await expect(tablo.getByText('ORN bu adım terminalde açık')).toBeVisible();
+
+  // Kesin retten sonra yeni kimlik.
+  kip = 'tamam';
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 üretim girişi yazıldı.')).toBeVisible();
+  expect(kimlikler).toHaveLength(8);
+  expect(kimlikler[7], 'kesin retten sonra yeni kimlik').not.toBe(kimlikler[6]);
+});
+
 // 4248 E1 (madde 3 a): "Üretim ekle" yalnız uretim-emirleri.uretim-ekle işlemiyle görünür. Kalite akışı okur, giriş düğmesi yoktur;
 // adım yazabilen planlama girer.
 const uretimEkleGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Promise<unknown> }, gorur: boolean): Promise<void> => {
