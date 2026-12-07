@@ -582,8 +582,8 @@ export function UyariSeridi({ uyarilar, ac }: { uyarilar: readonly TerminalUyari
 }
 export function BilgiCipi({ n, ac }: { n: number; ac: () => void }) {
   return (
-    <button type="button" className="tc-ay1-bilgi-cipi" onClick={ac} aria-label={n ? `Bilgiler, ${String(n)}` : 'Bilgiler'}>
-      <Simge ad="clipboard-check" boyut="k" /><span>Bilgiler</span>{n ? <b>{n}</b> : null}
+    <button type="button" className="tc-ay1-bilgi-cipi" onClick={ac} aria-label={n ? `Bildirimler, ${String(n)}` : 'Bildirimler'}>
+      <Simge ad="clipboard-check" boyut="k" /><span>Bildirimler</span>{n ? <b>{n}</b> : null}
     </button>
   );
 }

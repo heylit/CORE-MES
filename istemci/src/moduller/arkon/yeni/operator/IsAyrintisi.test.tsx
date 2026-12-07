@@ -27,7 +27,7 @@ const is = (no: string, state: Is['state'], emirId: number, ek: Partial<Is> = {}
 const ISLER = [is('UE-ORN-50', 'running', 9904), is('UE-ORN-47', 'done', 9907), is('UE-ORN-51', 'queued', 9905), is('UE-ORN-52', 'queued', 9906, { urgent: true })];
 const EKRAN_ROTASI: AdimDurumuTerminalCevabi = { emirId: 9904, adimlar: [adim(1, 10, 'Testere', 'bitti'), adim(2, 20, 'Freze', 'uretimde'), adim(3, 30, 'Delik', 'onceki')] };
 
-function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim'; sekme?: 'aktif' | 'isler' | 'rota'; rotaIsi?: number; rotaHatasi?: boolean } = {}) {
+function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'benim'; sekme?: 'aktif' | 'isler' | 'rota' | 'bildirim'; rotaIsi?: number; rotaHatasi?: boolean } = {}) {
   const olan: string[] = [];
   const liste = Array.from({ length: ek.benim ?? 0 }, (_, i) => ({
     emirId: 9800 + i, isEmriId: 1, istasyon: i === 0 ? 'ORN-TORNA-1' : 'ORN-T1', istasyonAd: 'ORN istasyon', mc: null, makineAd: null, emirNo: `UE-ORN-8${String(i)}`, opNo: 10,
@@ -42,6 +42,7 @@ function ciz(ek: { onizleme?: boolean; benim?: number; suzgec?: 'istasyon' | 'be
         resim: () => olan.push('resim'), talimat: () => olan.push('talimat'),
       }}
       rotaIsi={{ secili: ek.rotaIsi ?? 0, sec: (i) => olan.push(`rotaSec:${String(i)}`), ekranHatasi: ek.rotaHatasi ?? false }}
+      bildirim={{ satirlar: [{ anahtar: 'hz', simge: 'x', metin: 'ORN eksik', ton: 'durdu', ac: () => olan.push('hz') }, { anahtar: 'not', simge: 'alert', metin: 'ORN not', ton: 'ayar' }], ek: null, ekSayisi: 3 }}
       benim={{ liste: liste as never, ortam: { istasyon: 'ORN-TORNA-1', ekrandaki: null, gecilebilir: [] }, gec: (s) => olan.push(`benim:${s.emirNo}`), suzgec: ek.suzgec ?? 'istasyon', suzgecYaz: () => olan.push('suzgec') }} />,
   );
   return olan;
@@ -79,11 +80,16 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     expect(gec.disabled).toBe(true);
     expect(screen.getByRole('status').textContent).toContain('zaten ekranda');
     expect(gec.getAttribute('aria-describedby')).toBe(screen.getByRole('status').id);
+    // Telefonda yalnız kısa neden görünür (CSS); kısa yazı yalnız ekrandaki iş seçiliyken çizilir (Test bakışı 4240-D4 önerisi).
+    expect(screen.getByRole('status').querySelector('.tc-ay1-ia-alt-kisa')?.textContent).toBe('Zaten ekranda');
+    expect(screen.getByRole('status').hasAttribute('data-neden')).toBe(true);
     expect(olan).toEqual([]);
     fireEvent.click(satir('UE-ORN-51'));
     expect(satir('UE-ORN-51').querySelector('[data-ia-secili]')).not.toBeNull();
     expect(screen.getByRole('status').textContent).toContain('UE-ORN-51');
     expect(screen.getByRole('status').textContent).not.toContain('zaten ekranda');
+    expect(screen.getByRole('status').querySelector('.tc-ay1-ia-alt-kisa')).toBeNull();
+    expect(screen.getByRole('status').hasAttribute('data-neden')).toBe(false);
     expect(olan).toEqual([]);
     fireEvent.click(gec);
     expect(olan).toEqual(['kapat', 'gec:2']);
@@ -120,6 +126,16 @@ describe('İş ayrıntısı · İşler (4240 D1)', () => {
     expect(olan).toEqual(['kapat', 'resim', 'kapat', 'talimat', 'rotaSec:0', 'sekme:rota']);
     fireEvent.click(screen.getByRole('tab', { name: /İşler/ }));
     expect(olan.at(-1)).toBe('sekme:isler');
+  });
+
+  it('Bildirimler sekmesi sayıyla görünür; bildirim tablosu açılır, geçiş düğmesi yok (4240 D5)', () => {
+    const olan = ciz({ sekme: 'bildirim' });
+    // Sayı yalnız tablo satırlarıdır; altındaki bant ve kartlar (ekSayisi 3) sayılmaz (Test bakışı 4240-D5 madde 3).
+    expect(screen.getByRole('tab', { name: /Bildirimler/ }).textContent).toBe('Bildirimler2 (2)');
+    expect(screen.getByRole('table', { name: 'İşin bildirimleri' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Bu işe geç' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'ORN eksik · aç' }));
+    expect(olan).toEqual(['kapat', 'hz']);
   });
 
   it('İşler sekmesinde form yok, tablo var', () => {

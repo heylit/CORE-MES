@@ -67,7 +67,7 @@ function Bildirimler({ uyarilar, ac }: { uyarilar: readonly TerminalUyarisi[]; a
     ));
   const [once, bu, sonra] = uclu(uyarilar, k);
   return (
-    <Satir ad="Bildirimler" etiket="İşin bildirimleri" simge="bell" sayi={n} sayiEtiketi="bildirim" sinif="tc-ay1-bp-bildirimler" basAc={ac} basEtiketi="Bildirimler · Bilgiler'i aç" gezinme={<Gezinme i={k} n={n} ad="bildirim" git={(y) => iYaz(Math.min(n - 1, Math.max(0, k + y)))} />}>
+    <Satir ad="Bildirimler" etiket="İşin bildirimleri" simge="bell" sayi={n} sayiEtiketi="bildirim" sinif="tc-ay1-bp-bildirimler" basAc={ac} basEtiketi="Bildirimler · bildirim tablosunu aç" gezinme={<Gezinme i={k} n={n} ad="bildirim" git={(y) => iYaz(Math.min(n - 1, Math.max(0, k + y)))} />}>
       {n === 0 ? <p className="tc-ay1-soluk tc-ay1-bp-yok">Bildirim yok</p> : <>{oge(once, 'yan', 'o')}{oge(bu, 'bu', 'b')}{oge(sonra, 'yan', 's')}</>}
     </Satir>
   );

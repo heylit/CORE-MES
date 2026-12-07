@@ -92,16 +92,19 @@ test.describe('uyarılar Bildirimler satırında, sol sütun kaymaz (4152)', () 
     });
   }
 
-  // Bilgiler penceresi (durum şeridindeki uyarı düğmesi) üstteki bildirimleri de listeler.
+  // 4240 D5: Bildirimler başlığı İş ayrıntısı penceresini Bildirimler sekmesinde açar; bildirimler tabloda, kendi yeri olan "Aç" ile.
   test('uyarılar penceresinde bildirimler görünür', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g1280', 'Bildirimler satırı geniş düzendedir; telefon ve tablet düzeni değişmedi');
     await kur(page);
     await ac('/uretim-terminali');
     await expect.poll(() => bildirimler(page), { timeout: 15_000 }).toContain('İlk parça · Sırası gelmedi');
-    await page.getByRole('button', { name: "Bildirimler · Bilgiler'i aç" }).click();
-    const pencere = page.getByRole('dialog', { name: 'Bilgiler' });
-    await expect(pencere.getByText('İlk parça · Sırası gelmedi')).toBeVisible();
-    await expect(pencere.getByText('1 zorunlu madde eksik')).toBeVisible();
+    await page.getByRole('button', { name: 'Bildirimler · bildirim tablosunu aç' }).click();
+    const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
+    await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
+    const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
+    await expect(tablo.getByText('İlk parça · Sırası gelmedi')).toBeVisible();
+    const talimat = tablo.locator('tr', { hasText: '1 zorunlu madde eksik' });
+    await expect(talimat.getByRole('button', { name: /· aç$/ })).toBeVisible();
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
     if (klasor) await page.screenshot({ path: `${klasor}/bilgiler-${bilgi.project.name}.png` });
   });
