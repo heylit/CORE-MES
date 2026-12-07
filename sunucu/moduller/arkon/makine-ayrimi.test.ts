@@ -121,6 +121,10 @@ describe('arkon makine ayrımları (gerçek PostgreSQL)', () => {
     ortam = await testVeritabaniKur('arkonayrim');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    // 4213-2: B3/B4/B5 varsayılanı Direkt geç; bu dosya Durdur davranışını sınar.
+    await ortam.sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT a, to_jsonb('durdur'::text), $1
+       FROM unnest(ARRAY['uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi', 'uretim-emirleri.terminal-cnc-kurulumu']) a`, [yoneticiId]);
     denemeProjeId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ARKON.MA', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
     yonetici = await girisCerezi('yonetici');

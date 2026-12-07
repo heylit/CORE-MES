@@ -174,7 +174,7 @@ const emirUclari = [
     parametre: emirParametresi,
     govde: makineDevralGovdesi,
     cevap: emirCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => makineDevral(db, kullanici.id, parametre.id, govde.kullanimId, undefined, await devralKarti(db, kullanici, govde)),
+    isle: async ({ db, kullanici, parametre, govde }) => makineDevral(db, kullanici.id, parametre.id, govde.kullanimId, undefined, await devralKarti(db, kullanici, govde), govde.kuralGecisi),
   }),
   uc({
     yontem: 'POST',
@@ -1155,7 +1155,7 @@ const adimKomutUclari = [
     parametre: isEmriParametresi,
     govde: makineDevralGovdesi,
     cevap: emirCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => makineDevral(db, kullanici.id, parametre.id, govde.kullanimId, parametre.isEmriId, await devralKarti(db, kullanici, govde)),
+    isle: async ({ db, kullanici, parametre, govde }) => makineDevral(db, kullanici.id, parametre.id, govde.kullanimId, parametre.isEmriId, await devralKarti(db, kullanici, govde), govde.kuralGecisi),
   }),
   uc({
     yontem: 'POST',

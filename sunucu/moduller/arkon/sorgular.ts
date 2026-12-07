@@ -218,6 +218,13 @@ export async function reddedilenBaslatmaGovdesi(db: Db, cid: string, kisiId: num
     `SELECT k.govde FROM arkon_tmi_yansima y JOIN arkon_kayit k ON k.id = y.kayit_id
       WHERE k.tur = 'events' AND k.cid = $1 AND y.kisi_id = $2 AND y.emir_id = $3 AND y.sonuc = 'reddedildi' ORDER BY y.id DESC LIMIT 1`, [cid, kisiId, emirId]))?.govde ?? null;
 }
+// 4213-2: gerekçe onayı yalnız kişinin kendi, reddedilmiş ve çözülmemiş başlatma kaydı içindir. Kaydın son yansıması (kişi ve sonuç)
+// ayrımı verir: yok, başkasının, zaten çözülmüş. Satır kilitlenir: aynı kayda iki onay sırayla görülür, ikincisi çözülmüş bulur.
+export async function baslatmaYansimasiHali(db: Db, cid: string, emirId: number): Promise<{ kisiId: number; sonuc: string } | null> {
+  return db.tek<{ kisiId: number; sonuc: string }>(
+    `SELECT y.kisi_id AS "kisiId", y.sonuc FROM arkon_tmi_yansima y JOIN arkon_kayit k ON k.id = y.kayit_id
+      WHERE k.tur = 'events' AND k.cid = $1 AND y.emir_id = $2 ORDER BY y.id DESC LIMIT 1 FOR UPDATE OF y`, [cid, emirId]);
+}
 export async function yansimaDevralindi(db: Db, cid: string, kisiId: number, emirId: number): Promise<number> {
   const satirlar = await db.sorgu<{ id: number }>(
     `UPDATE arkon_tmi_yansima y SET sonuc = 'yazildi', neden = NULL, son_deneme = now()
