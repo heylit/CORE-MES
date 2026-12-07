@@ -16,9 +16,9 @@ import { uretimAkisi } from './uretim-akisi.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { adimNeredenYerleri } from '../stok/disari.ts';
+import { adimNeredenYerleri, stokAkisKayitlari } from '../stok/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiKayitlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -109,7 +109,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu, retKancasi });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     await giris('yonetici');
-    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo']] as const) await kisiEkle(ad, rol);
+    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo'], ['cam', 'cam']] as const) await kisiEkle(ad, rol);
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('UA-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     // 3809: GKK tipi aktifken fasonun arkasına istasyonsuz otomatik GKK adımı girer; yolculuk testi rotadaki adımlara bakar.
     await ortam.sahip.sorgu("UPDATE istasyonlar_operasyon_tipi SET aktif = false WHERE kod = 'GKK'");
@@ -180,7 +180,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.equal(calisma.adim?.opNo, 10);
     assert.equal(calisma.ureten?.ad, 'Deneme operator');
     assert.equal(c.satirlar.find((s) => s.islem === 'Kalite onayı')?.asama, 'kalite');
-    assert.equal(c.asamalar.uretim.toplam + c.asamalar.kalite.toplam + c.asamalar.stok.toplam, c.toplam);
+    assert.equal(c.asamalar.emir.toplam + c.asamalar.uretim.toplam + c.asamalar.kalite.toplam + c.asamalar.stok.toplam, c.toplam);
+    assert.equal(c.asamalar.emir.toplam, 1, '4248 G1: emrin açılışı');
   });
 
   test('UA-G2: emre bağlı malzeme isteği Malzeme satırıdır; iptal edilen istek geri alındı olur, depodan istasyona yer taşır', async () => {
@@ -315,8 +316,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.ok(Date.parse(iki[0]!.zaman) >= Date.parse(iki[1]!.zaman), 'en yeni önce');
     assert.ok(Date.parse(iki[1]!.zaman) > Date.parse(bas) + 3 * 3_600_000 - 60_000, 'en eski (3 saat önceki) ret dışarıda');
     const sorgu = uretimAkisiSorgusu.parse({});
-    assert.equal((await o().vt.tx((db) => uretimAkisi(db, sorgu, 2))).kesildi, true);
-    assert.equal((await o().vt.tx((db) => uretimAkisi(db, sorgu))).kesildi, false);
+    assert.equal((await o().vt.tx(async (db) => uretimAkisi(db, sorgu, (await kullaniciYukle(db, yoneticiId))!, 2))).kesildi, true);
+    assert.equal((await o().vt.tx(async (db) => uretimAkisi(db, sorgu, (await kullaniciYukle(db, yoneticiId))!))).kesildi, false);
   });
 
   test('UA-3: reddedilen komut geri alınsa da "Reddedildi" satırıdır; yalnız sorunlu süzgeci yalnız retleri verir', async () => {
@@ -349,6 +350,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
 
   test('UA-5: pencere dışındaki satır 24 saatte görünmez, 7 günde görünür; aşama süzgeci sayıları değiştirmez; sayfalar', async () => {
     const { id } = await tekAdimliEmir();
+    // 4248 G1: emrin açılışı da bir satırdır; bu test yalnız eski reddi ölçer, açılış iki pencerenin de dışında.
+    await o().sahip.sorgu("UPDATE uretim_emri SET acilma = now() - interval '10 days' WHERE id = $1", [id]);
     await retEkle('Eski ret.', 'elle', id, 48);
     const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
     const ara = `ara=${encodeURIComponent(emirNo)}`;
@@ -366,5 +369,88 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.ok(Date.parse(tum.satirlar[0]!.zaman) >= Date.parse(ikinci.satirlar[0]!.zaman), 'en yeni önce');
     assert.equal(tum.kesildi, false);
     assert.equal((await istek('yonetici', 'GET', '/akis/uretim-akisi?aralik=1y')).durum, 400);
+  });
+  test('UA-G1: emir açılışı ve iptali, hazırlık defteri, fason gidiş ve dönüşü, kapanış defteri kendi aşamasında satır olur', async () => {
+    const makineId = await makineKur();
+    const firma = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN Fasoncu G1', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
+    const e = await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      malzemeNo: urunNo, adet: 12, teslim: null, kaynakRotaRevizyonId: revizyonId, projeId,
+      isEmirleri: [adim(1, { tur: 'makine', id: makineId }), adim(2, { tur: 'fason', id: firma })],
+    }));
+    const [op10, op20] = [e.isEmriIdleri[0]!, e.isEmriIdleri[1]!];
+    const kisi = kullanicilar.get('planlama_proje')!.id;
+    // saat-serbest: defter anları şimdiden dakikalar öncedir, yalnız sıra sınanır (gün ve takvim sonuca girmez)
+    const once = (dk: number) => new Date(Date.now() - dk * 60_000).toISOString();
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, gerekce, kisi_id, zaman)
+       VALUES ($1, 'cnc', 'onay', 'eksik', 'ORN program elle denendi', $2, $3), ($1, 'cnc', 'kaldir', NULL, NULL, $2, $4)`,
+      [op10, kisi, once(50), once(45)]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman)
+       VALUES ($1, 'gidis', 12, NULL, $2, $3), ($1, 'donus', 10, 2, $2, $4)`, [op20, kisi, once(40), once(30)]);
+    // Dış işlem emrine bağlı hareket (iş emri sütunu boş) adımı dış işlem emrinden alır (fason adımının emri açılışta kurulur).
+    const die = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_dis_islem_emri WHERE is_emri_id = $1', [op20]))!.id;
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (die_id, yon, adet, kisi_id, zaman) VALUES ($1, 'gidis', 3, $2, $3)", [die, kisi, once(35)]);
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1) ON CONFLICT DO NOTHING', [e.uretimEmriId]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_kapanis_defteri (uretim_emri_id, olay, kisi_id, zaman, gerekce, madde)
+       VALUES ($1, 'muaf', $2, $3, 'ORN belge sonra gelecek', 'olcum'), ($1, 'kalite_ret', $2, $4, 'ORN ölçüm eksik', NULL)`,
+      [e.uretimEmriId, kisi, once(20), once(10)]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = $2, acilma = $3 WHERE id = $1", [e.uretimEmriId, once(5), once(60)]);
+    // Pencereden (24 saat) eski defter satırları listede yok.
+    const eski = once(26 * 60);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, kisi_id, zaman) VALUES ($1, 'rota', 'onay', 'tamam', $2, $3)", [op10, kisi, eski]);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, kisi_id, zaman) VALUES ($1, 'gidis', 1, $2, $3)", [op20, kisi, eski]);
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_kapanis_defteri (uretim_emri_id, olay, kisi_id, zaman) VALUES ($1, 'kalite_onay', $2, $3)", [e.uretimEmriId, kisi, eski]);
+
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [e.uretimEmriId]))!.no;
+    const c = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}`);
+    const ozet = c.satirlar.map((x) => [x.asama, x.islem, x.adim?.opNo ?? null, x.sonuc, x.neden, x.saglam, x.hurda, x.cikan, x.nereden?.ad ?? null, x.nereye?.ad ?? null, x.ureten?.ad ?? null]);
+    assert.deepEqual(ozet, [
+      ['emir', 'Emir iptal edildi', null, 'yazildi', null, null, null, null, null, null, null],
+      ['kapanis', 'Kalite geri çevirdi', null, 'reddedildi', 'ORN ölçüm eksik', null, null, null, null, null, 'Deneme planlama_proje'],
+      ['kapanis', 'Madde muaf tutuldu', null, 'yazildi', 'Ölçüm ve numune kararları · ORN belge sonra gelecek', null, null, null, null, null, 'Deneme planlama_proje'],
+      ['fason', 'Fasondan döndü', 20, 'yazildi', null, 10, 2, null, 'ORN Fasoncu G1', null, 'Deneme planlama_proje'],
+      ['fason', 'Fasona gönderildi', 20, 'yazildi', null, null, null, 3, null, 'ORN Fasoncu G1', 'Deneme planlama_proje'],
+      ['fason', 'Fasona gönderildi', 20, 'yazildi', null, null, null, 12, null, 'ORN Fasoncu G1', 'Deneme planlama_proje'],
+      ['hazirlik', 'Hazırlık onayı kaldırıldı', 10, 'geri_alindi', 'CNC kurulumu', null, null, null, null, null, 'Deneme planlama_proje'],
+      ['hazirlik', 'Hazırlık onaylandı', 10, 'yazildi', 'CNC kurulumu · ORN program elle denendi', null, null, null, null, null, 'Deneme planlama_proje'],
+      ['emir', 'Emir açıldı', null, 'yazildi', '12 adet', null, null, null, null, null, 'Deneme planlama_proje'],
+    ]);
+    const acilis = c.satirlar.at(-1)!;
+    assert.equal(acilis.ureten?.ad, 'Deneme planlama_proje', 'açan kişi');
+    assert.deepEqual(c.satirlar.filter((x) => x.islem === 'Fasona gönderildi').map((x) => x.nereye?.firmaId), [firma, firma]);
+    assert.equal(c.satirlar.find((x) => x.islem === 'Hazırlık onaylandı')?.istasyon?.id,
+      (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [makineId]))!.id, 'adımın istasyonu');
+    for (const asama of ['emir', 'hazirlik', 'kapanis'] as const) assert.equal(c.asamalar[asama].toplam, 2, asama);
+    assert.equal(c.asamalar.fason.toplam, 3);
+    assert.equal(c.asamalar.kapanis.sorunlu, 1, 'geri çevrilen kapanış onayı sorunlu');
+    // Kapanış defteri (gerekçe, kişi) kapanışı okuyamayan kişiye gelmez, aşama sayısına da girmez (Risk G1); öteki aşamalar aynı.
+    const cam = await akis('cam', `?ara=${encodeURIComponent(emirNo)}`);
+    assert.deepEqual([cam.asamalar.kapanis.toplam, cam.satirlar.filter((x) => x.asama === 'kapanis').length], [0, 0]);
+    assert.equal(cam.toplam, c.toplam! - 2);
+    const planlama = await akis('planlama_proje', `?ara=${encodeURIComponent(emirNo)}`);
+    assert.equal(planlama.asamalar.kapanis.toplam, 2, 'kapanis-oku olan görür');
+    const yalnizFason = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&asama=fason`);
+    assert.deepEqual(yalnizFason.satirlar.map((x) => x.islem), ['Fasondan döndü', 'Fasona gönderildi', 'Fasona gönderildi']);
+  });
+  test('UA-G1b: yalnız aşama kaynağı sınıra ulaşınca da liste kesildi der', async () => {
+    const { isEmriId } = await tekAdimliEmir();
+    const bas = (await o().sahip.tek<{ bas: string }>("SELECT to_json(now() - interval '24 hours') #>> '{}' AS bas"))!.bas;
+    const kisi = kullanicilar.get('planlama_proje')!.id;
+    await assert.rejects(o().vt.tx(async (db) => {
+      const cok = 1_000_000;
+      const uretim = (await uretimAkisiKayitlari(db, bas, cok)).length;
+      const stok = (await stokAkisKayitlari(db, bas, cok)).length;
+      const sinir = Math.max(uretim, stok) + 1;
+      const asama = (await uretimAkisiAsamaKayitlari(db, bas, cok)).length;
+      await db.sorgu(
+        `INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, kisi_id, zaman)
+         SELECT $1, 'rota', 'onay', 'tamam', $2, now() FROM generate_series(1, $3)`, [isEmriId, kisi, Math.max(0, sinir - asama)]);
+      const c = await uretimAkisi(db, uretimAkisiSorgusu.parse({}), (await kullaniciYukle(db, yoneticiId))!, sinir);
+      assert.equal(c.kesildi, true, 'üretim ve stok sınırın altında; aşama kaynağı dolu');
+      throw new Error('geri al');
+    }), /geri al/);
   });
 });

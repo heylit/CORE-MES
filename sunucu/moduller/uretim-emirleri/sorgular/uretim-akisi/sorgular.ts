@@ -85,3 +85,69 @@ export function uretimAkisiEmirleri(db: Db, idler: readonly number[]): Promise<{
     [[...new Set(idler)]],
   );
 }
+
+// 4248 G1: Emir, Hazırlık, Fason ve Kapanış aşamalarının kaynakları (emir açılışı ve iptali, hazırlık onay defteri, fason gidiş/dönüş,
+// kapanış defteri). Dış işlem emrinin (parti kaynaklı, iş emrisiz) fason hareketi emre bağlanmaz, listede yok.
+export type AsamaKaynakTuru =
+  | 'emir_acildi' | 'emir_iptal'
+  | 'hazirlik_onay' | 'hazirlik_eksik' | 'hazirlik_kaldir'
+  | 'fason_gidis' | 'fason_donus'
+  | 'kapanis_kalite_onay' | 'kapanis_mudur_onay' | 'kapanis_kalite_ret' | 'kapanis_mudur_ret' | 'kapanis_muaf' | 'kapanis_tamamlandi'
+  | 'kapanis_geri_acildi';
+
+export interface AsamaKaynakSatiri {
+  id: string;
+  tur: AsamaKaynakTuru;
+  emirId: number;
+  emirNo: string;
+  parcaNo: string | null;
+  parcaAd: string | null;
+  isEmriId: number | null;
+  opNo: number | null;
+  isEmriAd: string | null;
+  istasyonId: number | null;
+  kisiId: number | null;
+  adet: number | null;
+  hurda: number | null;
+  // Hazırlık ya da kapanış maddesinin kodu.
+  madde: string | null;
+  gerekce: string | null;
+  // Fason satırında firma: adımın fason firması (emre bağlı dış işlem emri firma taşımaz, emirde_sade kısıtı).
+  firmaId: number | null;
+  zaman: string;
+}
+
+export function uretimAkisiAsamaKayitlari(db: Db, bas: string, sinir: number): Promise<AsamaKaynakSatiri[]> {
+  return db.sorgu<AsamaKaynakSatiri>(
+    `SELECT b.id, b.tur, e.id AS "emirId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd",
+            i.id AS "isEmriId", i.op_no AS "opNo", i.ad AS "isEmriAd", COALESCE(i.istasyon_id, b.istasyon_id) AS "istasyonId",
+            b.kisi_id AS "kisiId", b.adet, b.hurda, b.madde, b.gerekce, b.firma_id AS "firmaId", ${ISO('b.an')} AS zaman
+       FROM (
+         (SELECT 'ea' || u.id AS id, 'emir_acildi' AS tur, u.id AS emir_id, NULL::int AS is_emri_id, u.istasyon_id, u.acan_id AS kisi_id,
+                 u.adet, NULL::int AS hurda, NULL::text AS madde, NULL::text AS gerekce, NULL::int AS firma_id, u.acilma AS an
+            FROM uretim_emri u WHERE u.acilma >= $1::timestamptz ORDER BY u.acilma DESC, u.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'ei' || u.id, 'emir_iptal', u.id, NULL, u.istasyon_id, NULL, NULL, NULL, NULL, NULL, NULL, u.iptal
+            FROM uretim_emri u WHERE u.iptal >= $1::timestamptz ORDER BY u.iptal DESC, u.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'h' || h.id, 'hazirlik_' || h.olay, a.uretim_emri_id, h.is_emri_id, NULL, h.kisi_id, NULL, NULL, h.madde, h.gerekce, NULL, h.zaman
+            FROM uretim_emirleri_hazirlik_onayi h JOIN uretim_emirleri_is_emri a ON a.id = h.is_emri_id
+           WHERE h.zaman >= $1::timestamptz ORDER BY h.zaman DESC, h.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'f' || f.id, 'fason_' || f.yon, a.uretim_emri_id, a.id, NULL, f.kisi_id, f.adet, f.hurda_adet, NULL, NULL,
+                 a.fason_firma_id, f.zaman
+            FROM uretim_emirleri_fason_hareketi f
+            LEFT JOIN uretim_emirleri_dis_islem_emri d ON d.id = f.die_id
+            JOIN uretim_emirleri_is_emri a ON a.id = COALESCE(f.is_emri_id, d.is_emri_id)
+           WHERE f.zaman >= $1::timestamptz ORDER BY f.zaman DESC, f.id DESC LIMIT $2)
+         UNION ALL
+         (SELECT 'kd' || k.id, 'kapanis_' || k.olay, k.uretim_emri_id, NULL, NULL, k.kisi_id, NULL, NULL, k.madde, k.gerekce, NULL, k.zaman
+            FROM uretim_emirleri_kapanis_defteri k WHERE k.zaman >= $1::timestamptz ORDER BY k.zaman DESC, k.id DESC LIMIT $2)
+       ) b
+       JOIN uretim_emri e ON e.id = b.emir_id
+       LEFT JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
+      ORDER BY b.an DESC, b.id DESC
+      LIMIT $2`,
+    [bas, sinir],
+  );
+}
