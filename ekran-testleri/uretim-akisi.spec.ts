@@ -753,3 +753,30 @@ test('Üretim akışı: fason yetkisizde fason öğesi pasif, girdisi olmayan sa
   await expect(tablo.getByRole('button', { name: 'Nereye seç: OP 30' })).toHaveCount(0);
   await expect(tablo.getByRole('button', { name: 'Nereden seç: OP 30' })).toHaveCount(0);
 });
+
+// 4248 G6: 4213 kural geçişi izi "Engel aşıldı" satırıdır: uyarı tonunda sonuç, Neden'de kural, kip, gerekçe ve engelin metni;
+// geçtiği başlatmanın hemen altında.
+test('Üretim akışı: aşılan engel "Engel aşıldı" sonucuyla, kural ve gerekçe Neden\'de, başlatmanın altında; sayfa taşmaz', async ({ page, ac }) => {
+  const adim = { id: 3, opNo: 20, ad: 'ORN Tornalama' };
+  const ortak = { ...BOS, zaman: '2026-12-05T07:40:00Z', asama: 'uretim', emir: { id: 7, no: 'ORN-UE-7' }, parca: { no: 'ORN-PRC-1', ad: 'ORN Flanş' }, adim,
+    istasyon: { id: 3, ad: 'ORN İst A' }, ureten: { id: 2, ad: 'ORN Operatör' }, kaynak: 'terminal' };
+  const satirlar = [
+    { ...ortak, id: 'k9', islem: 'Başlatıldı', sonuc: 'yazildi', baslangic: '2026-12-05T07:40:00Z' },
+    { ...ortak, id: 'kg4', islem: 'Başlatma', sonuc: 'engel_asildi', makine: { id: 1, ad: 'ORN-TZG-1' },
+      neden: 'Makine başka işe ayrılmış · Sorarak geçti · Gerekçe: ORN tezgah boş kaldı · ORN-TZG-1 ORN-UE-8 işine ayrılmış' },
+    { ...ortak, id: 'kg5', zaman: '2026-12-05T07:20:00Z', islem: 'Katılma', sonuc: 'engel_asildi', adim: null, istasyon: null,
+      neden: 'Kapsam dışı istasyon · Alışma kipi · ORN İst B kişinin kapsamında değil' },
+  ];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as unknown as typeof SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('Engel aşıldı')).toHaveCount(2);
+  await expect(tablo.getByText(/Gerekçe: ORN tezgah boş kaldı/)).toBeVisible();
+  await expect(tablo.getByText(/Alışma kipi/)).toBeVisible();
+  const ustte = await tablo.getByText('Başlatıldı').first().boundingBox();
+  const altta = await tablo.getByText(/Sorarak geçti/).boundingBox();
+  expect(ustte!.y, 'başlatma üstte, engel altında').toBeLessThan(altta!.y);
+  await foto(page, 'g6-engel-sonuc', tablo.getByText('Engel aşıldı').first());
+  await foto(page, 'g6-engel-asildi', tablo.getByText(/Sorarak geçti/));
+  await sayfaTasmaz(page);
+});
