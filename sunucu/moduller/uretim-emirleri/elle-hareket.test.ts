@@ -1103,6 +1103,93 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('4275 D2 (Test 1, 4): Hazırlık\'ta elle "eksik" işaretli madde Uyarıyla geç\'te de durur, iz yok; CNC dışı madde izi hazirlik-maddesi ve madde kodu', async () => {
+    await hepsiDurdur();
+    const etkiYaz = (kod: string, etki: 'durdur' | 'sor' | 'gec') => o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET etki = $2 WHERE kod = $1', [kod, etki]);
+    const onceki = (await o().sahip.tek<{ etki: 'durdur' | 'sor' | 'gec' }>("SELECT etki FROM uretim_emirleri_hazirlik_maddesi WHERE kod = 'takim-omru'"))!.etki;
+    const t = await emirAc();
+    const t1 = (await ayrinti(t.id)).isEmirleri[0]!.id;
+    const eksik: HazirlikCozucusu = async (_db, idler) => new Map(idler.filter((x) => x === t1).map((x) => [x, { durum: 'yok' as const, secildi: true }]));
+    const oncekiCozucu = hazirlikCozucusuKaydet('takim-omru', eksik);
+    try {
+      await elleKip('hazirlik', 'uyar');
+      await etkiYaz('takim-omru', 'durdur');
+      await onaysiz(t.id, govde(t1), ['hazirlik']);
+      const r = await girE(t.id, govde(t1, { engelOnayi: true }));
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      assert.deepEqual((await izler(t.id)).map((i) => [i.kural, i.kip, i.madde]), [['hazirlik-maddesi', 'elle', 'takim-omru']]);
+      hazirlikCozucusuKaydet('takim-omru', oncekiCozucu);
+
+      // Elle "hazır değil" işareti (3322) hiçbir kipte geçilmez: liste yerine bugünkü 409, iz ve defter yok.
+      const e = await emirAc();
+      const e1 = (await ayrinti(e.id)).isEmirleri[0]!.id;
+      await o().sahip.sorgu(
+        "INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, gerekce, kisi_id) VALUES ($1, 'cnc', 'eksik', 'tamam', 'ORN program eksik', $2)",
+        [e1, yoneticiId]);
+      const red = await girE(e.id, govde(e1, { engelOnayi: true }));
+      assert.equal(red.durum, 409, JSON.stringify(red.govde));
+      assert.equal(red.govde.ayrinti?.elleEngelleri, undefined);
+      assert.equal(await defterSayisi(e.id), 0);
+      assert.deepEqual(await izler(e.id), []);
+      assert.equal(await adimDurumu(e.id), 'bekliyor');
+    } finally {
+      hazirlikCozucusuKaydet('takim-omru', oncekiCozucu);
+      await etkiYaz('takim-omru', onceki);
+      await hepsiDurdur();
+    }
+  });
+
+  test('4275 D2 (Test 2): kapsam dışı operatör, terminal kapsam satırı Uyarır ve emirde alışma izi varken de elle girişte durur', async () => {
+    await kisiEkle('kisitli-izli', 'operator');
+    const merkez = (await o().sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('GGM-ELLE-IZ', 'Deneme izli merkez') RETURNING id"))!.id;
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kim('kisitli-izli').id, merkez]);
+    const { id } = await emirAc();
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1', [kim('kisitli-izli').id]);
+    const a1 = (await ayrinti(id)).isEmirleri[0]!.id;
+    // Adım çalışır (kapsamlı operatörle saatsiz, eksik adet): ikinci giriş sayım yolundan, terminalin iz yolundan geçer.
+    assert.equal((await gir(id, govde(a1, { baslangic: null, bitis: null, saglam: 5, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    assert.equal(await adimDurumu(id), 'calisiyor');
+    await o().sahip.sorgu(
+      "INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, 'kapsam-disi', 'alisma', 'baslat', 'ORN')",
+      [id, kim('kisitli-izli').id]);
+    const kapsam = (deger: string) => o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.terminal-kapsam-disi', to_jsonb($1::text), $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [deger, yoneticiId]);
+    const defter = await defterSayisi(id);
+    try {
+      await kapsam('gec');
+      for (const k of ELLE_ENGELLERI) if (!ELLE_ENGEL_KILITLI.includes(k)) await elleKip(k, 'uyar');
+      const r = await girE(id, govde(a1, { baslangic: null, bitis: null, saglam: 5, hurda: 0, hurdaNedeniId: null, operatorId: kim('kisitli-izli').id, engelOnayi: true }));
+      assert.deepEqual([r.durum, r.govde.mesaj], [403, KAPSAM_DISI], JSON.stringify(r.govde));
+      assert.equal(await defterSayisi(id), defter);
+      assert.deepEqual((await izler(id)).map((i) => i.kip), ['alisma'], 'yalnız kurulan iz');
+    } finally {
+      await kapsam('durdur');
+      await hepsiDurdur();
+    }
+  });
+
+  test('4275 D2 (Test 3): makine yetkinliği yok yetkinlik kipini izler; Uyarıyla geç onayla girer, iz kuralı makine-yetkinligi-yok', async () => {
+    await hepsiDurdur();
+    const { id, makineler } = await emirAc();
+    const a1 = (await ayrinti(id)).isEmirleri[0]!.id;
+    // Makinede kayıtlı yetkinlik olunca kayıtsız kişi o makinede yetkisizdir (4271 kalıbı).
+    await o().sahip.sorgu('INSERT INTO istasyonlar_makine_yetkinlik (kisi_id, makine_id, veren_kisi_id) VALUES ($1, $2, $3)', [kim('planlama').id, makineler[0], yoneticiId]);
+    const g = govde(a1, { makineId: makineler[0] });
+    const red = await girE(id, g);
+    assert.equal(red.durum, 403, JSON.stringify(red.govde));
+    assert.equal(red.govde.ayrinti?.elleEngelleri, undefined);
+    try {
+      await elleKip('yetkinlik', 'uyar');
+      await onaysiz(id, g, ['yetkinlik']);
+      const r = await girE(id, { ...g, engelOnayi: true });
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      assert.deepEqual((await izler(id)).map((i) => [i.kural, i.kip, i.eylem]), [['makine-yetkinligi-yok', 'elle', 'baslat']]);
+    } finally {
+      await hepsiDurdur();
+    }
+  });
+
   test('4275 D2: iz kısıtı elle kipini yalnız elle kurallarıyla alır; bağlam dışında elle engeli hata atar; kayıt noktasına dönülen engel listeden düşer', async () => {
     const { id } = await emirAc();
     const ekle = (kural: string, kip: string) => o().sahip.sorgu(
