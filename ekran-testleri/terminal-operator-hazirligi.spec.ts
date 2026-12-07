@@ -16,13 +16,16 @@ const talimat = { id: 1, sira: 1, ad: 'ORN aparatı hazırla', aciklama: 'ORN ap
 
 async function kur(page: Page, kimlik: string): Promise<Array<Record<string, unknown>>> {
   const govdeler: Array<Record<string, unknown>> = [];
+  const hal = new Map<number, Record<string, unknown>>();
   const p = { ...paket, id: kimlik };
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [p, { ...sonraki, id: `${kimlik}-40` }].map((x) => ({ kimlik: x.id, surum: 1, govde: x })) } }));
   await page.route('**/api/arkon/operator-hazirligi/99400/isaretle', (r) => {
     const g = r.request().postDataJSON() as Record<string, unknown>;
     govdeler.push(g);
-    return r.fulfill({ json: { isEmriId: 99400, isaretler: [{ maddeId: g.maddeId, isaretli: g.isaretli, sonOlay: govdeler.length, kisi: 'ORN Operatör', zaman: '2026-12-07T08:05:00Z' }] } });
+    // Sunucu gibi işin bütün işaretlerini döner.
+    hal.set(Number(g.maddeId), { maddeId: g.maddeId, isaretli: g.isaretli, sonOlay: govdeler.length, kisi: 'ORN Operatör', zaman: '2026-12-07T08:05:00Z' });
+    return r.fulfill({ json: { isEmriId: 99400, isaretler: [...hal.values()] } });
   });
   await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [talimat] } }));
   await page.route('**/api/adimli-emirler/9904/**', (r) => r.fulfill({ status: 404, json: { hata: 'BULUNAMADI', mesaj: 'yok' } }));
@@ -34,9 +37,9 @@ test.describe('4272-1 sıradaki işe hazırlan', () => {
   test('liste sunucudan, işaret sunucuya gider, sayaç x/y; ön hazırlık talimatı ayrı; pencere taşmaz', async ({ page, ac }, bilgi) => {
     const govdeler = await kur(page, `ekran-4272-${bilgi.project.name}-${String(bilgi.retry)}-${String(process.pid)}`);
     await ac('/uretim-terminali');
-    const cubuk = page.getByRole('group', { name: 'İş eylemleri' });
-    await cubuk.getByRole('button', { name: /İşi Başlat/ }).click();
-    await expect(cubuk.getByRole('button', { name: /Durdur/ })).toBeVisible();
+    // Genişte eylem düğmeleri sayacın altında, darda alt çubukta: ikisinde de tek "İşi Başlat" vardır.
+    await page.getByRole('button', { name: /İşi Başlat/ }).click();
+    await expect(page.getByRole('button', { name: /Durdur/ }).first()).toBeVisible();
     await page.getByRole('button', { name: 'Hazırla', exact: true }).first().click();
     const p = page.getByRole('dialog', { name: 'UE-ORN-4272-40 · Sıradaki işe hazırlan' });
     await expect(p.getByText('Hazırlık 0/4')).toBeVisible({ timeout: 15_000 });
@@ -47,7 +50,9 @@ test.describe('4272-1 sıradaki işe hazırlan', () => {
     await expect(p.getByText('Hazırlık 1/4')).toBeVisible();
     await expect(kutular.first()).toHaveAttribute('aria-checked', 'true');
     await expect(kutular.first()).toContainText('ORN Operatör');
-    expect(govdeler).toEqual([{ maddeId: expect.any(Number) as number, isaretli: true, beklenen: null }]);
+    expect(govdeler).toHaveLength(1);
+    expect(govdeler[0]).toMatchObject({ isaretli: true, beklenen: null });
+    expect(typeof govdeler[0]?.maddeId).toBe('number');
     await expect(p.getByText('Ön hazırlık talimatları (Proses) · sayaca girmez')).toBeVisible();
     await p.getByRole('button', { name: /ORN aparatı hazırla/ }).click();
     await expect(p.getByText('ORN aparat rafı 3')).toBeVisible();

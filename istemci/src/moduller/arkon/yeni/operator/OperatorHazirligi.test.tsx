@@ -70,7 +70,7 @@ describe('işaret gönderme (4272-1)', () => {
   it('409 kalıcıdır: bekleyen düşer, ileti söylenir, liste yeniden okunur', async () => {
     const { r, okuma, bildir } = kur();
     await waitFor(() => expect(r.result.current.hali(IS)).not.toBeNull());
-    vi.spyOn(api, 'post').mockRejectedValue(new ApiHatasi(409, { hata: 'CAKISMA', mesaj: 'Başka cihazda değişti · liste yenilendi.' }));
+    vi.spyOn(api, 'post').mockRejectedValue(new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'Başka cihazda değişti · liste yenilendi.' }));
     act(() => r.result.current.degistir(IS, 2));
     await waitFor(() => expect(bildir).toHaveBeenCalledWith('Başka cihazda değişti · liste yenilendi.'));
     expect(r.result.current.bekleyenSayisi).toBe(0);
