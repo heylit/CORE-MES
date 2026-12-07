@@ -718,18 +718,33 @@ async function bolunmusTeslim(db: Db, k: Kullanici, g: TeslimGonderGovdesi, kayn
 // adımda emrin ürünü. Rota hedefi sonraki adımın istasyonudur (fason ve son adımda yok); karşılaştırma gerçek hedefle (depo rafı yerine
 // düşülen kabul alanı) yapılır; 4248 R: rota yeri depo türündeyse (operatörün bırakışı kabul alanına düşer) seçilen yer rota yeriyse rota
 // içidir. Rota içinde gerekçe yazılmaz (iz kısıtı), rota dışında zorunludur.
+// Adımın akıştan gönderilebilen çıktısı: sonraki adımın taşınan girdisi (statüsüyle), son adımda emrin ürünü (statüsüz). Emrin ürünü yoksa null.
+async function adimAkisCiktilari(db: Db, isEmriId: number, uretimEmriId: number): Promise<{ malzemeId: number; statuId: number | null }[] | null> {
+  const emir = await uretimEmriOzeti(db, uretimEmriId);
+  if (emir?.malzemeNo == null) return null;
+  const adimlar = [...(await adimliEmirAyrintisi(db, uretimEmriId)).isEmirleri].sort((a, b) => a.sira - b.sira);
+  const sonraki = adimlar[adimlar.findIndex((a) => a.id === isEmriId) + 1];
+  const sonrakiBilgi = sonraki === undefined ? null : await adimBilgisi(db, sonraki.id);
+  return sonrakiBilgi === null ? [{ malzemeId: emir.malzemeNo, statuId: null }] : tasinanGirdileri(db, emir.malzemeNo, sonrakiBilgi, uretimEmriId);
+}
+// 4248 D6: akış hücresinin Onayla'sı için gönderilecek parça (STK-UA3): adımın çıktısı ve istasyonundaki serbest miktarı. Ekran gövdeyi
+// buradan kurar; sunucu teslimde aynı çıktıyı yeniden denetler (akisTeslimiDenetle). Çıktı yoksa ya da adımın istasyonu yoksa null.
+export async function akisGonderilecek(
+  db: Db, a: { isEmriId: number; uretimEmriId: number }, istasyonKonumId: number | null,
+): Promise<{ malzemeId: number; statuId: number | null; kaynakKonumId: number | null; serbest: string } | null> {
+  const p = (await adimAkisCiktilari(db, a.isEmriId, a.uretimEmriId))?.[0];
+  if (p === undefined) return null;
+  const serbest = await istasyondakiSerbest(db, p.malzemeId, p.statuId, istasyonKonumId, a.uretimEmriId);
+  return { malzemeId: p.malzemeId, statuId: p.statuId, kaynakKonumId: istasyonKonumId, serbest: bindenMetin(serbest) };
+}
 async function akisTeslimiDenetle(
   db: Db, akis: { isEmriId: number; gerekce: string | null },
   t: { uretimEmriId: number | null; malzemeId: number; statuId: number | null; hedef: number; istenenHedef: number },
 ): Promise<{ uretimEmriId: number; kaynakIsEmriId: number; rotaDisi: boolean; gerekce: string | null }> {
   const adim = await isEmriOzeti(db, akis.isEmriId);
   if (adim === null || t.uretimEmriId === null || adim.uretimEmriId !== t.uretimEmriId) throw dogrulama('Adım bu emrin değil.', 'akis.isEmriId');
-  const emir = await uretimEmriOzeti(db, t.uretimEmriId);
-  if (emir?.malzemeNo == null) throw dogrulama('Emrin ürünü yok; akıştan teslim edilemez.', 'akis.isEmriId');
-  const adimlar = [...(await adimliEmirAyrintisi(db, t.uretimEmriId)).isEmirleri].sort((a, b) => a.sira - b.sira);
-  const sonraki = adimlar[adimlar.findIndex((a) => a.id === adim.id) + 1];
-  const sonrakiBilgi = sonraki === undefined ? null : await adimBilgisi(db, sonraki.id);
-  const beklenen = sonrakiBilgi === null ? [{ malzemeId: emir.malzemeNo, statuId: null }] : await tasinanGirdileri(db, emir.malzemeNo, sonrakiBilgi, t.uretimEmriId);
+  const beklenen = await adimAkisCiktilari(db, adim.id, t.uretimEmriId);
+  if (beklenen === null) throw dogrulama('Emrin ürünü yok; akıştan teslim edilemez.', 'akis.isEmriId');
   if (!beklenen.some((p) => p.malzemeId === t.malzemeId && p.statuId === t.statuId)) throw dogrulama('Gönderilen parça bu adımın çıktısı değil.', 'akis.isEmriId');
   // 4248 R: rota hedefi bu adımın çıkış yeri, yoksa sonraki adımın giriş yeri, yoksa sonraki adımın istasyonu (fason ve son adımda yok).
   const rotaKonumId = (await adimRotaYerleri(db, [{ isEmriId: adim.id, uretimEmriId: t.uretimEmriId }])).get(adim.id)?.nereyeKonumId ?? null;

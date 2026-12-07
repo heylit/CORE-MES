@@ -508,4 +508,37 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     const ara = m.find((z) => z.konum.id === y.ara);
     assert.ok(ara !== undefined && ara.pasif !== null, 'giriş yerindeki kalite bekleyen pasif satır olarak gelir');
   });
+
+  // ---- D6: akış hücresinin Onayla gövdesi (STK-UA3) --------------------------------------------------------------------------------
+  type Onay = { malzemeId: number; statuId: number | null; istasyonId: number | null; kaynakKonumId: number | null; serbest: string | null; fasonIsEmriId: number | null };
+  const onayOku = async (isEmriId: number, yon: 'nereden' | 'nereye') =>
+    (await istek<{ onay: Onay | null }>('yonetici', 'GET', `/akis/uretim-akisi/yerler?isEmriId=${String(isEmriId)}&yon=${yon}`)).govde.onay;
+
+  test('4248 D6: Nereye onayı adımın çıktısını (statüsüyle), istasyon konumunu ve oradaki serbest miktarı verir; ekranın kurduğu gövde kabul edilir, hareketi Geri al ucuna gider', async () => {
+    const x = await emirKur();
+    const n = (await onayOku(x.op10, 'nereye'))!;
+    assert.deepEqual(n, { malzemeId: x.hm, statuId: x.s10, istasyonId: x.a, kaynakKonumId: x.ka, serbest: '6', fasonIsEmriId: null });
+    const c = await gonder('operator', {
+      malzemeId: n.malzemeId, statuId: n.statuId, miktar: n.serbest, kaynak: { konumId: n.kaynakKonumId }, hedef: { istasyonId: x.b },
+      uretimEmriId: x.e, birak: true, akis: { isEmriId: x.op10, gerekce: null },
+    });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.equal((await onayOku(x.op10, 'nereye'))?.serbest, '0', 'gönderilen parça istasyondan çıktı');
+    const ozet = (await o().vt.tx((db) => adimYerOzetleri(db, [{ isEmriId: x.op10, uretimEmriId: x.e, istasyonId: x.a }]))).get(x.op10)!;
+    const hareketId = (await o().vt.tek<{ id: number }>('SELECT hareket_id::int AS id FROM stok_teslim WHERE id = $1', [c.govde.teslim.id]))!.id;
+    assert.equal(ozet.nereyeTeslim?.hareketId, hareketId, 'hücrenin Geri al kimliği teslimin hareketi');
+    // Son adımın çıktısı emrin ürünüdür (statüsüz); istasyonda yoksa serbest 0.
+    assert.deepEqual(await onayOku(x.op20, 'nereye'), { malzemeId: x.ym, statuId: null, istasyonId: x.b, kaynakKonumId: (await o().vt.tx((db) => sorgular.istasyonKonumu(db, x.b))) ?? null, serbest: '0', fasonIsEmriId: null });
+  });
+
+  test('4248 D6: Nereden onayı adımın girdisi ve isteyen istasyonudur; sonraki adım fasonsa Nereye onayı o adımı verir', async () => {
+    const x = await emirKur();
+    assert.deepEqual(await onayOku(x.op10, 'nereden'), { malzemeId: x.hm, statuId: null, istasyonId: x.a, kaynakKonumId: null, serbest: null, fasonIsEmriId: null });
+    const ist = await istek<Hata>('operator', 'POST', '/stok/malzeme-istekleri/ac', {
+      malzemeId: x.hm, miktar: '2', istasyonId: x.a, uretimEmriId: x.e, not: null, kaynakKimligi: randomUUID(),
+    });
+    assert.equal(ist.durum, 200, JSON.stringify(ist.govde));
+    const f = await emirKur('fason');
+    assert.equal((await onayOku(f.op10, 'nereye'))?.fasonIsEmriId, f.op20);
+  });
 });

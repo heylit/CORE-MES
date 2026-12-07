@@ -9,6 +9,7 @@ import * as s from './sorgular/uretim-akisi/sorgular.ts';
 import { uretimAkisiStokKayitlari } from './sorgular/uretim-akisi/sorgular.ts';
 import type { StokAkisKaynakSatiri, StokAkisKonumu } from './sorgular/uretim-akisi/sorgular.ts';
 
+export { akisGonderilecek } from './servis/uretim.ts';
 export type { StokAkisKaynakSatiri, StokAkisKonumu, StokAkisTuru } from './sorgular/uretim-akisi/sorgular.ts';
 export interface StokAkisSatiri extends StokAkisKaynakSatiri {
   malzeme: { id: number; ad: string; birim: string | null };

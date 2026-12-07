@@ -18,6 +18,8 @@ import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
+import { yerMetni } from './uretim-akisi-yer.ts';
+import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
 import {
   BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
   type GirisAlani, type GirisTaslagi,
@@ -29,6 +31,7 @@ import './uretim-akisi.css';
 // 4248 E2: aynı tablonun iki görünümü, "Saat sırası" ve "Emre göre" (emir > operasyon > kayıt, toplamlı); seçim tarayıcıda kalır.
 // 4248 E1: "Üretim ekle" tabloya düzenlenir taslak satırı koyar (ortak hücre düzeni, tek Kaydet); kayıt terminal komutlarından geçer.
 // Telefonda taslak varken giriş kipi: yalnız taslak kartları, alanları kartta açık.
+// 4248 D6 (G5): adımdan sonra Giren, Nereden, Çıkan, Nereye; Nereden/Nereye hücresinden yer seçilir, satırda onaylanır, sonra Geri al.
 // 4248 E1b: yan penceredeki Düzelt sayım satırının düzeltme taslağını aynı tabloya koyar (yeni adet, zorunlu neden, aynı Kaydet).
 
 const YOK = '—';
@@ -63,6 +66,10 @@ const sureMetni = (dk: number | null): string | null => (dk === null ? null : dk
 const sonucMetni = (s: UretimAkisiSatiri): string => (s.sahip === null ? SONUC[s.sonuc].ad : `${SONUC[s.sonuc].ad} · sahip ${SAHIP[s.sahip]}`);
 const adimMetni = (s: UretimAkisiSatiri): string | null => (s.adim === null ? null : `OP ${s.adim.opNo} ${s.adim.ad}`);
 const ya = (d: string | number | null | undefined): ReactNode => (d === null || d === undefined || d === '' ? YOK : d);
+const girenMetni = (s: UretimAkisiSatiri): string | null =>
+  (s.giren === null ? null : [s.giren.ad, s.giren.miktar, s.giren.miktar === null ? null : s.giren.birim].filter((x) => x !== null && x !== '').join(' '));
+const cikanMetni = (s: UretimAkisiSatiri): string | null => (s.cikan === null ? null : `${String(s.cikan)} ad`);
+const yerYazisi = (y: UretimAkisiSatiri['nereden']): string | null => (y === null ? null : yerMetni(y));
 
 function SonucRozeti({ s }: { s: UretimAkisiSatiri }) {
   return <Rozet ton={SONUC[s.sonuc].ton}>{sonucMetni(s)}</Rozet>;
@@ -101,6 +108,10 @@ function Ayrinti({ s }: { s: UretimAkisiSatiri }) {
     ['Emir', s.emir?.no ?? YOK],
     ['Parça', s.parca === null ? YOK : `${s.parca.no} ${s.parca.ad}`],
     ['Adım', ya(adimMetni(s))],
+    ['Giren', ya(girenMetni(s))],
+    ['Nereden', ya(yerYazisi(s.nereden))],
+    ['Çıkan', ya(cikanMetni(s))],
+    ['Nereye', ya(yerYazisi(s.nereye))],
     ['Makine', ya(s.makine?.ad)],
     ['İstasyon', ya(s.istasyon?.ad)],
     ['Üreten', ya(s.ureten?.ad)],
@@ -133,6 +144,9 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const yetki = useYetki();
   const girebilir = yetki.var('uretim-emirleri.uretim-ekle');
   const sayimDuzeltebilir = yetki.var('uretim-emirleri.sayim-duzelt');
+  const yerYetkisi: YerYetkisi = {
+    istek: yetki.var('stok.istek'), fason: yetki.var('uretim-emirleri.fason'), geriAl: yetki.var('stok.geri-al'), istekIptal: yetki.var('stok.transfer'),
+  };
   const telefon = useTelefon();
   const bildirim = useBildirim();
   const istemci = useQueryClient();
@@ -379,7 +393,17 @@ export function UretimAkisi({ ara }: { ara: string }) {
     );
   };
   const duzeltSutunu = telefon ? 'neden' : null;
-  const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = !girebilir ? SUTUNLAR : SUTUNLAR.map((x): Sutun<UretimAkisiSatiri> => {
+  // Yer hücresi taslakta seçilmez (taslağın adımı henüz yazılmadı).
+  const yerHucresi = (yon: 'nereden' | 'nereye') => (r: UretimAkisiSatiri): ReactNode =>
+    (taslakBul(r.id) !== undefined ? yerYazisi(r[yon]) : <UretimAkisiYerHucresi satir={r} yon={yon} yetki={yerYetkisi} />);
+  const stokSutunlari: readonly Sutun<UretimAkisiSatiri>[] = [
+    { anahtar: 'giren', kartta: true, baslik: 'Giren', csv: girenMetni, hucre: girenMetni },
+    { anahtar: 'nereden', kartta: true, baslik: 'Nereden', csv: (r) => yerYazisi(r.nereden), hucre: yerHucresi('nereden') },
+    { anahtar: 'cikan', kartta: true, baslik: 'Çıkan', hizala: 'sag', mono: true, kirilmaz: true, csv: (r) => r.cikan, hucre: cikanMetni },
+    { anahtar: 'nereye', kartta: true, baslik: 'Nereye', csv: (r) => yerYazisi(r.nereye), hucre: yerHucresi('nereye') },
+  ];
+  const akisSutunlari = SUTUNLAR.flatMap((x) => (x.anahtar === 'adim' ? [x, ...stokSutunlari] : [x]));
+  const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = !girebilir ? akisSutunlari : akisSutunlari.map((x): Sutun<UretimAkisiSatiri> => {
     if (x.anahtar === duzeltSutunu) {
       // Telefon kartında adet sütunu yok: düzeltilecek adet Düzelt'in yanında görünür.
       return { ...x, hucre: (r) => {
