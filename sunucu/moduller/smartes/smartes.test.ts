@@ -1297,6 +1297,52 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.deepEqual(await kaynaklar(), { ist: 'terminal', mak: null });
   });
 
+  test('4248 K: Geçiş elle seçimini yazar; yok yalnız elle açıkken; istasyon elle kapanınca ona uyan yok makinesi 400; süren işte ikisi geçişi 409', async () => {
+    const { uretimEmriId, ilk, istasyonlar } = await emirKur();
+    const sahip = ortam!.sahip;
+    const [makineId] = (await sahip.sorgu<{ id: number }>('SELECT id FROM makine WHERE istasyon_id = $1', [istasyonlar[0]])).map((m) => m.id) as [number];
+    await vt().sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal', elle_giris = true, sayim_kaynagi_gecerlilik = NULL");
+    await vt().sorgu('UPDATE makine SET uretim_kaynagi = NULL, elle_giris = NULL, uretim_kaynagi_gecerlilik = NULL WHERE istasyon_id = $1', [istasyonlar[0]]);
+    const degistir = (g: Record<string, unknown>) => istek('POST', '/smartes/gecis/degistir', { istasyonId: istasyonlar[0], ...g });
+    const secim = () => sahip.tek<{ ist: string; istElle: boolean; mak: string | null; makElle: boolean | null }>(
+      'SELECT i.sayim_kaynagi AS ist, i.elle_giris AS "istElle", m.uretim_kaynagi AS mak, m.elle_giris AS "makElle" FROM makine m JOIN istasyon i ON i.id = m.istasyon_id WHERE m.id = $1', [makineId]);
+
+    // Elle ayrı işarettir: makine SmartES + Elle; önizleme elle farkını da etkilenen sayar.
+    const o = await degistir({ makineId, kaynak: 'smartes', elle: true, onizleme: true });
+    assert.equal(o.statusCode, 200, o.body);
+    assert.deepEqual((o.json() as { etkilenen: { once: string; sonra: string; elleOnce: boolean; elleSonra: boolean }[] }).etkilenen
+      .map((e) => [e.once, e.elleOnce, e.sonra, e.elleSonra]), [['terminal', true, 'smartes', true]]);
+    assert.equal((await degistir({ makineId, kaynak: 'smartes', elle: true })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: true });
+
+    // 'yok' elle kapalıyken boş kalır: 400, yazılmaz; şema da aynı kısıtla reddeder.
+    const bos = await degistir({ makineId, kaynak: 'yok', elle: false });
+    assert.equal(bos.statusCode, 400, bos.body);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: true });
+    await assert.rejects(sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'yok', elle_giris = false WHERE id = $1", [makineId]), /makine_kaynak_bos_degil/);
+    await assert.rejects(sahip.sorgu("UPDATE istasyon SET sayim_kaynagi = 'yok', elle_giris = false WHERE id = $1", [istasyonlar[0]]), /istasyon_kaynak_bos_degil/);
+
+    // Makine 'yok' ve elle'si istasyona uyarken istasyonun elle'si kapatılamaz (makine kaynaksız kalırdı).
+    await sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'yok', elle_giris = NULL WHERE id = $1", [makineId]);
+    assert.equal((await degistir({ makineId: null, kaynak: 'smartes', elle: false })).statusCode, 400);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'yok', makElle: null });
+    assert.equal((await degistir({ makineId, kaynak: null })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: null, makElle: null });
+
+    // Koşul o: süren işi olan makine Terminal + SmartES'e alınamaz (önizleme işi gösterir, uygulama 409); iş yokken alınır.
+    await vt().tx(async (db) => { await emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, uretimEmriId, [makineId], undefined, ilk); });
+    const surenOnizleme = await degistir({ makineId, kaynak: 'ikisi', elle: true, onizleme: true });
+    assert.notEqual((surenOnizleme.json() as { etkilenen: { calisanIs: string | null }[] }).etkilenen[0]?.calisanIs ?? null, null);
+    const suren = await degistir({ makineId, kaynak: 'ikisi', elle: true });
+    assert.equal(suren.statusCode, 409, suren.body);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: null, makElle: null });
+    assert.equal((await degistir({ makineId, kaynak: 'terminal', elle: false })).statusCode, 200, 'ikisi dışı geçiş süren işte açık kalır');
+    await vt().tx(async (db) => { await emirBitir(db, (await kullaniciYukle(db, yoneticiId))!, uretimEmriId, undefined, undefined, ilk); });
+    assert.equal((await degistir({ makineId, kaynak: 'ikisi', elle: true })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'ikisi', makElle: true });
+    await vt().sorgu('UPDATE makine SET uretim_kaynagi = NULL, elle_giris = NULL, uretim_kaynagi_gecerlilik = NULL WHERE istasyon_id = $1', [istasyonlar[0]]);
+  });
+
   test('3760: SmartES hareketleri sırayla CORE emrine yazılır; eşlenmemiş kişi bekler, eşlenince aynı anla yazılır; eski emir ve terminal makinesi aktarılmaz', async () => {
     const { uretimEmriId, ilk, ikinci, istasyonlar } = await emirKur(true);
     await gonderimTuru(vt(), turOrtami());

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { SecimSatiri } from './kurallar.ts';
-import { etkinUretimKaynagi, isMerkeziIzinliMi, smartesUretirMi, istasyonuKalkanMakineler, kapasiteKaynagiCoz, kisiteEklenemeyenler, makineYetkinligiReddi, secimGruplari, sentYuzdeMetni, tekrarsiz, yetkinlikDegisiklikleri, yetkinlikUygula } from './kurallar.ts';
+import { KAYNAK_BOS, etkinUretimKaynagi, ikisiGecisiMi, isMerkeziIzinliMi, kaynakSecimiIhlali, istasyonElleKapanisIhlali, smartesUretirMi, istasyonuKalkanMakineler, kapasiteKaynagiCoz, kisiteEklenemeyenler, makineYetkinligiReddi, secimGruplari, sentYuzdeMetni, tekrarsiz, yetkinlikDegisiklikleri, yetkinlikUygula } from './kurallar.ts';
 
 const satir = (id: number, kod: string, isMerkeziId: number, isMerkeziKod: string, aktif = true): SecimSatiri => ({
   id, kod, ad: `Ad ${kod}`, isMerkeziId, tip: 'talasli', aktif, isMerkeziKod, isMerkeziAd: `Merkez ${isMerkeziKod}`,
@@ -91,17 +91,18 @@ describe('makine yetkinliği (563 c)', () => {
 
 describe('3760: üretim kaynağı makinede çözülür', () => {
   const t = (s: string) => new Date(`2026-11-${s}Z`);
-  const istasyon = { kaynak: 'smartes' as const, gecerlilik: t('20T08:00:00') };
+  const istasyon = { kaynak: 'smartes' as const, elle: false, gecerlilik: t('20T08:00:00') };
   test('makine seçmişse onunki; istasyona uyuyorsa istasyonunki, geçerlilik ikisinin geç olanı', () => {
-    assert.deepEqual(etkinUretimKaynagi(istasyon, { kaynak: 'terminal', gecerlilik: t('21T08:00:00') }), { kaynak: 'terminal', gecerlilik: t('21T08:00:00') });
-    assert.deepEqual(etkinUretimKaynagi(istasyon, { kaynak: null, gecerlilik: t('22T08:00:00') }), { kaynak: 'smartes', gecerlilik: t('22T08:00:00') });
-    assert.deepEqual(etkinUretimKaynagi(istasyon, { kaynak: null, gecerlilik: t('19T08:00:00') }), { kaynak: 'smartes', gecerlilik: t('20T08:00:00') });
-    assert.deepEqual(etkinUretimKaynagi({ kaynak: 'terminal', gecerlilik: null }, null), { kaynak: 'terminal', gecerlilik: null });
+    assert.deepEqual(etkinUretimKaynagi(istasyon, { kaynak: 'terminal', elle: true, gecerlilik: t('21T08:00:00') }), { kaynak: 'terminal', elle: true, gecerlilik: t('21T08:00:00') });
+    assert.deepEqual(etkinUretimKaynagi(istasyon, { kaynak: null, elle: null, gecerlilik: t('22T08:00:00') }), { kaynak: 'smartes', elle: false, gecerlilik: t('22T08:00:00') });
+    assert.deepEqual(etkinUretimKaynagi(istasyon, { kaynak: null, elle: null, gecerlilik: t('19T08:00:00') }), { kaynak: 'smartes', elle: false, gecerlilik: t('20T08:00:00') });
+    assert.deepEqual(etkinUretimKaynagi({ kaynak: 'terminal', elle: true, gecerlilik: null }, null), { kaynak: 'terminal', elle: true, gecerlilik: null });
+    assert.deepEqual(etkinUretimKaynagi(istasyon, { kaynak: 'yok', elle: true, gecerlilik: t('21T08:00:00') }), { kaynak: 'yok', elle: true, gecerlilik: t('21T08:00:00') }, 'makinenin elle seçimi kaynağıyla birlikte');
   });
   test('komutun makinesi belliyse o makineler; değilse istasyonun bütün makineleri SmartES ise; makinesiz istasyonda istasyonunki', () => {
     const makineler = new Map([
-      [1, { kaynak: null, gecerlilik: null, istasyonId: 10 }],
-      [2, { kaynak: 'terminal' as const, gecerlilik: t('21T08:00:00'), istasyonId: 10 }],
+      [1, { kaynak: null, elle: null, gecerlilik: null, istasyonId: 10 }],
+      [2, { kaynak: 'terminal' as const, elle: true, gecerlilik: t('21T08:00:00'), istasyonId: 10 }],
     ]);
     assert.equal(smartesUretirMi(istasyon, makineler, 10, [1]), true);
     assert.equal(smartesUretirMi(istasyon, makineler, 10, [2]), false);
@@ -109,6 +110,24 @@ describe('3760: üretim kaynağı makinede çözülür', () => {
     assert.equal(smartesUretirMi(istasyon, makineler, 10, []), false, 'bir makine terminaldeyse makinesiz komut açık kalır');
     assert.equal(smartesUretirMi(istasyon, new Map([[1, makineler.get(1)!]]), 10, []), true);
     assert.equal(smartesUretirMi(istasyon, makineler, 11, []), true, 'makinesiz istasyon');
-    assert.equal(smartesUretirMi({ kaynak: 'terminal', gecerlilik: null }, makineler, 11, []), false);
+    assert.equal(smartesUretirMi({ kaynak: 'terminal', elle: true, gecerlilik: null }, makineler, 11, []), false);
+  });
+  test('4248 K: ikisi SmartES sahibi sayılmaz (terminal açık, sahip çalışmada); yok yalnız elle açıkken; ikisi geçişi', () => {
+    assert.equal(smartesUretirMi({ kaynak: 'ikisi', elle: false, gecerlilik: t('20T08:00:00') }, new Map(), 11, []), false);
+    assert.equal(kaynakSecimiIhlali('yok', false), KAYNAK_BOS);
+    assert.equal(kaynakSecimiIhlali('yok', null), KAYNAK_BOS);
+    assert.equal(kaynakSecimiIhlali('yok', true), null);
+    assert.equal(kaynakSecimiIhlali('smartes', false), null);
+    assert.equal(kaynakSecimiIhlali(null, null), null, 'makine istasyona uyar');
+    assert.deepEqual([ikisiGecisiMi('terminal', 'ikisi'), ikisiGecisiMi('ikisi', 'smartes'), ikisiGecisiMi('terminal', 'smartes'), ikisiGecisiMi('ikisi', 'ikisi')], [true, true, false, false]);
+  });
+  test('4248 K: makinede boş elle istasyonun elle seçimine uyar; istasyon elle kapanınca ona uyan yok makinesi kaynaksız kalamaz', () => {
+    const ist = { kaynak: 'terminal' as const, elle: true, gecerlilik: null };
+    assert.equal(etkinUretimKaynagi(ist, { kaynak: 'smartes', elle: null, gecerlilik: null }).elle, true);
+    assert.equal(etkinUretimKaynagi({ ...ist, elle: false }, { kaynak: 'smartes', elle: null, gecerlilik: null }).elle, false);
+    assert.equal(etkinUretimKaynagi(ist, { kaynak: 'smartes', elle: false, gecerlilik: null }).elle, false);
+    assert.equal(istasyonElleKapanisIhlali(false, [{ kaynak: 'yok', elle: null }]), KAYNAK_BOS);
+    assert.equal(istasyonElleKapanisIhlali(false, [{ kaynak: 'yok', elle: true }, { kaynak: null, elle: null }]), null);
+    assert.equal(istasyonElleKapanisIhlali(true, [{ kaynak: 'yok', elle: null }]), null);
   });
 });

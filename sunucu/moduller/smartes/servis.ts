@@ -16,7 +16,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { isMerkezleri, istasyonlar, makineler, operasyonTipleri, uretimKaynagiDegistir, uretimKaynakSecimleri, uretimKaynaklari } from '../istasyonlar/disari.ts';
+import { KAYNAK_SUREN_IS, ikisiGecisiMi, isMerkezleri, istasyonlar, kaynakSecimiIhlali, makineler, operasyonTipleri, uretimKaynagiDegistir, uretimKaynakSecimleri, uretimKaynaklari } from '../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
@@ -2080,14 +2080,15 @@ export async function gecis(db: Db): Promise<GecisCevabi> {
   let smartesMakine = 0;
   const satirlar: GecisCevabi['satirlar'] = [];
   for (const i of ist) {
-    const kendi = istKaynak.get(i.id) ?? { kaynak: 'terminal' as const, gecerlilik: null };
+    const kendi = istKaynak.get(i.id) ?? { kaynak: 'terminal' as const, elle: true, gecerlilik: null };
     const makineleri = mak.filter((m) => m.istasyonId === i.id).map((m) => {
       const etkin = kaynaklar.etkin(i.id, m.id);
       const kod = makEsleme.get(m.id) ?? null;
       const z = kod === null ? undefined : izleme.get(kod);
       if (etkin.kaynak === 'smartes') smartesMakine++;
       return {
-        id: m.id, kod: m.kod, ad: m.ad, smartesKodu: kod, secim: makKaynak.get(m.id)?.kaynak ?? null, etkin: etkin.kaynak, gecerlilik: zamanYaz(etkin.gecerlilik),
+        id: m.id, kod: m.kod, ad: m.ad, smartesKodu: kod, secim: makKaynak.get(m.id)?.kaynak ?? null, secimElle: makKaynak.get(m.id)?.elle ?? null,
+        etkin: etkin.kaynak, etkinElle: etkin.elle, gecerlilik: zamanYaz(etkin.gecerlilik),
         sonHareket: z?.sonHareketZamani ? { zaman: z.sonHareketZamani.toISOString(), tur: z.sonHareketTuru ?? '' } : null,
         sonSayim: z?.sonSayimZamani ? { zaman: z.sonSayimZamani.toISOString(), adet: z.sonSayimAdedi ?? 0 } : null,
         sonHurda: z?.sonHurdaZamani ? { zaman: z.sonHurdaZamani.toISOString(), adet: z.sonHurdaAdedi ?? 0 } : null,
@@ -2095,8 +2096,8 @@ export async function gecis(db: Db): Promise<GecisCevabi> {
         bekleyenOnay: z?.bekleyenOnay ?? 0, kisiBekleyen: z?.kisiBekleyen ?? 0, hataliHareket: z?.hataliHareket ?? 0,
       };
     });
-    const gorunur = istEsleme.has(i.id) || kendi.kaynak === 'smartes' || makineleri.some((m) => m.smartesKodu !== null || m.secim !== null);
-    if (gorunur) satirlar.push({ istasyonId: i.id, kod: i.kod, ad: i.ad, kaynak: kendi.kaynak, gecerlilik: zamanYaz(kendi.gecerlilik), makineler: makineleri });
+    const gorunur = istEsleme.has(i.id) || kendi.kaynak === 'smartes' || kendi.kaynak === 'ikisi' || makineleri.some((m) => m.smartesKodu !== null || m.secim !== null);
+    if (gorunur) satirlar.push({ istasyonId: i.id, kod: i.kod, ad: i.ad, kaynak: kendi.kaynak, elle: kendi.elle, gecerlilik: zamanYaz(kendi.gecerlilik), makineler: makineleri });
   }
   return {
     aktarimAcik: await sistemAyariOku(db, SAYIM_AKTARIMI_AYARI), satirlar, smartesMakine,
@@ -2114,20 +2115,28 @@ export async function gecisDegistir(db: Db, g: GecisDegistirGovdesi): Promise<Ge
   const istasyon = secim.istasyonlar[0];
   if (istasyon === undefined) throw bulunamadi('İstasyon bulunamadı.');
   if (g.makineId !== null && !secim.makineler.some((m) => m.id === g.makineId)) throw bulunamadi('Makine bu istasyonda bulunamadı.');
-  if (g.makineId === null && g.kaynak === null) throw dogrulama('İstasyonun kaynağı Terminal ya da SmartES olur.', 'kaynak');
-  const yeniIstasyon = g.makineId === null ? (g.kaynak ?? istasyon.kaynak) : istasyon.kaynak;
+  if (g.makineId === null && g.kaynak === null) throw dogrulama('İstasyonun kaynağı Terminal, SmartES ya da Elle\'den seçilir.', 'kaynak');
+  // Elle verilmezse kaynağın varsayılanı (istasyonlar/disari.ts uretimKaynagiDegistir ile aynı).
+  const elle = g.kaynak === null ? null : (g.elle ?? (g.kaynak === 'terminal' || g.kaynak === 'yok'));
+  const ihlal = kaynakSecimiIhlali(g.kaynak, elle);
+  if (ihlal !== null) throw dogrulama(ihlal, 'elle');
+  const yeniIstasyon = g.makineId === null && g.kaynak !== null && elle !== null ? { kaynak: g.kaynak, elle } : { kaynak: istasyon.kaynak, elle: istasyon.elle };
   const tumMakineler = new Map((await makineler(db, { pasiflerDahil: false })).map((m) => [m.id, m.kod]));
   const etkilenen = secim.makineler.flatMap((m) => {
-    const once = m.kaynak ?? istasyon.kaynak;
-    const kendi = g.makineId === m.id ? g.kaynak : m.kaynak;
+    const once = m.kaynak === null ? { kaynak: istasyon.kaynak, elle: istasyon.elle } : { kaynak: m.kaynak, elle: m.elle ?? istasyon.elle };
+    const kendi = g.makineId === m.id ? (g.kaynak === null ? null : { kaynak: g.kaynak, elle: elle ?? false })
+      : (m.kaynak === null ? null : { kaynak: m.kaynak, elle: m.elle ?? yeniIstasyon.elle });
     const sonra = kendi ?? yeniIstasyon;
-    return once === sonra ? [] : [{ makineId: m.id, kod: tumMakineler.get(m.id) ?? String(m.id), once, sonra }];
+    return once.kaynak === sonra.kaynak && once.elle === sonra.elle ? []
+      : [{ makineId: m.id, kod: tumMakineler.get(m.id) ?? String(m.id), once: once.kaynak, sonra: sonra.kaynak, elleOnce: once.elle, elleSonra: sonra.elle }];
   });
   const isler = await makinelerdekiIsler(db, etkilenen.map((e) => e.makineId));
+  // Koşul o (Risk, 4248 K): Terminal + SmartES'e giren ya da çıkan makinede süren iş varsa sahibi belirsiz kalır; uygulanmaz.
+  if (!g.onizleme && etkilenen.some((e) => ikisiGecisiMi(e.once, e.sonra) && isler.has(e.makineId))) throw cakisma(KAYNAK_SUREN_IS);
   const kodlar = new Map((await s.eslemeler(db, 'makine')).map((e) => [e.tmiId, e.smartesKod]));
   const izleme = new Map((await s.makineIzlemeleri(db)).map((m) => [m.makineKodu, m.bekleyenOnay]));
   const bekleyenOnay = etkilenen.reduce((t, e) => t + (izleme.get(kodlar.get(e.makineId) ?? '') ?? 0), 0);
-  const gecerlilik = g.onizleme ? null : await uretimKaynagiDegistir(db, { istasyonId: g.istasyonId, makineId: g.makineId, kaynak: g.kaynak });
+  const gecerlilik = g.onizleme ? null : await uretimKaynagiDegistir(db, { istasyonId: g.istasyonId, makineId: g.makineId, kaynak: g.kaynak, elle });
   return {
     uygulandi: !g.onizleme && gecerlilik !== null, gecerlilik: zamanYaz(gecerlilik), bekleyenOnay,
     etkilenen: etkilenen.map((e) => {
