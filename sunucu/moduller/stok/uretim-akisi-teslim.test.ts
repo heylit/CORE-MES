@@ -32,6 +32,7 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
   let projeId = 0;
   let sira = 0;
   const statuler = new Map<number, number>();
+  const statuler20 = new Map<number, number>();
   const o = (): TestVeritabani => { if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ayarları).'); return ortam; };
 
   async function istek<T = unknown>(kim: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
@@ -92,7 +93,8 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
   after(async () => { adimStatusuCozucusuKaydet(async () => null); await ortam?.kaldir(); });
 
   // İki adımlı emir: OP 10 (A) HM'yi OP 10 statüsüne çevirir; çıktı (HM, OP 10 statüsü) A istasyonunda durur. OP 20 B'dedir.
-  async function emirKur(ikinciTur: 'makine' | 'fason' | 'firmasiz' = 'makine') {
+  // uc: üç adımlı emir; OP 20 parçayı OP 20 statüsüne çevirir (çevirme yolu). op20Girdisi: OP 20'nin ham madde girdisi.
+  async function emirKur(ikinciTur: 'makine' | 'fason' | 'firmasiz' | 'uc' = 'makine', op20Girdisi: number | null = null) {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
     const [a, b] = [await istasyon(), await istasyon()];
     sira += 1;
@@ -107,20 +109,24 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
        VALUES ($1, 'yarimamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id`, [ym, kisiler.get('yonetici')]))!.id;
     if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
-    const ikinci = await adim(2, b, []);
+    const ikinci = await adim(2, b, op20Girdisi === null ? [] : [{ malzemeNo: op20Girdisi, miktar: '1' }]);
     if (ikinciTur === 'fason') {
       const firma = (await o().sahip.tek<{ id: number }>(
         "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`ORN Fason ${sira}`, kisiler.get('yonetici')]))!.id;
       // Fason adımın istasyonu kısıtla boştur (uretim_emirleri_is_emri_fason_istasyonsuz): rota hedefi olamaz.
       Object.assign(ikinci, { kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 });
     } else if (ikinciTur === 'firmasiz') Object.assign(ikinci, { kaynak: null, fasonFirmasiz: true, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 });
-    const isEmirleri = [await adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), ikinci];
+    const isEmirleri = [await adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), ikinci, ...(ikinciTur === 'uc' ? [await adim(3, await istasyon(), [])] : [])];
     const { uretimEmriId: e } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, { projeId, malzemeNo: ym, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyon, isEmirleri }));
     const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id);
     const s10 = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('HM', 'OP 10', $1, '#2F6FDE', 'HM') RETURNING id", [`uretim-${randomBytes(4).toString('hex')}`]))!.id;
     statuler.set(ym, s10);
-    adimStatusuCozucusuKaydet(async (_db, g) => (g.opNo === 10 ? statuler.get(g.malzemeNo) ?? null : null));
+    if (ikinciTur === 'uc') {
+      statuler20.set(ym, (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('HM', 'OP 20', $1, '#2F6FDE', 'HM') RETURNING id", [`uretim-${randomBytes(4).toString('hex')}`]))!.id);
+    }
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.opNo === 10 ? statuler.get(g.malzemeNo) ?? null : g.opNo === 20 ? statuler20.get(g.malzemeNo) ?? null : null));
     const kabul = await istek<Hata>('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: '100' }] });
     assert.equal(kabul.durum, 200, JSON.stringify(kabul.govde));
     const g = await gonder('depo', { malzemeId: hm, miktar: '6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a } });
@@ -273,5 +279,74 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     await o().sahip.sorgu("UPDATE stok_teslim SET itiraz_nedeni = 'ORN yanlış yer', itiraz_kisi_id = $2, itiraz_zamani = now() WHERE id = $1", [c.govde.teslim.id, kisiler.get('operator')]);
     const sonra = await ozet();
     assert.deepEqual([sonra.nereyeTeslim, sonra.nereye?.id], [null, x.ka], 'itiraz edilen teslim sayılmaz');
+  });
+
+  // ---- Test bakışı D5 (maddeler 1-6) -----------------------------------------------------------------------------------------------
+  const uyari = (x: Awaited<ReturnType<typeof emirKur>>) =>
+    o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: x.e, isEmriId: x.op20, istasyonId: x.b, stokYok: true }));
+
+  test('Test D5-1: parçası olan ara alan kapatılamaz (stok_bakiye konum_aktif kısıtı); pasif ara alan aday olamaz', async () => {
+    const x = await emirKur();
+    await araya(x, '6', true);
+    await assert.rejects(o().sahip.sorgu('UPDATE stok_konum SET aktif = false WHERE id = $1', [x.ara]), /konum_aktif|stok_bakiye/);
+  });
+
+  test('Test D5-2, D5-3: yoldaki (kapanmamış) ve hareketi geri alınan akış teslimi ara alanı aday yapmaz', async () => {
+    const x = await emirKur();
+    await araya(x, '3', false);
+    // Ara alana bırakış hemen kapanır; kapanmamış teslimi elle kurarız (iz var, teslim yolda).
+    const t0 = await araya(x, '1', true);
+    await o().sahip.sorgu("UPDATE stok_teslim SET durum = 'yolda', alinan = NULL, kapanis = NULL, kapatan_kisi_id = NULL WHERE id = $1", [t0]);
+    await assert.rejects(sayim(x, '1'), /bu istasyonda yetmiyor/, 'yoldaki teslimin izi sayılmaz');
+    const y = await emirKur();
+    await araya(y, '3', false);
+    const t = await araya(y, '1', true);
+    const hareketId = (await o().vt.tek<{ id: number }>('SELECT hareket_id::int AS id FROM stok_teslim WHERE id = $1', [t]))!.id;
+    assert.equal((await istek('yonetici', 'POST', `/stok/hareketler/${String(hareketId)}/geri-al`, { aciklama: null })).durum, 200);
+    await assert.rejects(sayim(y, '1'), /bu istasyonda yetmiyor/, 'geri alınan teslimin izi sayılmaz');
+    // Geri alma teslimi iptal eder; teslim kapalı kalsa bile hareketi geri alınmışsa iz sayılmaz (sorgunun ayrı şartı).
+    await o().sahip.sorgu("UPDATE stok_teslim SET durum = 'teslim', alinan = 1 WHERE id = $1", [t]);
+    await assert.rejects(sayim(y, '1'), /bu istasyonda yetmiyor/, 'hareketi geri alınan kapalı teslimin izi sayılmaz');
+    assert.equal(await araBakiye(y), 3);
+  });
+
+  test('Test D5-4: başlatma hazırlığı akış ara alanındaki parçayı istasyona ek sayar; izsiz ara alan sayılmaz', async () => {
+    const hazirlik = (x: Awaited<ReturnType<typeof emirKur>>) => istek<{ hazir: boolean; eksikler: { malzemeId?: number }[] }>('operator', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: x.e, istasyonId: x.b });
+    // OP 10 bitmiş sayılır ki sıradaki adım B'deki OP 20 olsun (hazırlık yalnız sıradaki adıma bakar).
+    const bitir = (x: Awaited<ReturnType<typeof emirKur>>) => o().sahip.sorgu(
+      "UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = '2026-01-05T08:00Z', bitis = '2026-01-05T09:00Z', saglam_adet = 10 WHERE id = $1", [x.op10]);
+    const x = await emirKur();
+    await bitir(x);
+    await araya(x, '3', true);
+    const h = await hazirlik(x);
+    assert.equal(h.durum, 200, JSON.stringify(h.govde));
+    assert.deepEqual(h.govde.eksikler, [], 'ara alandaki 3 bir adetlik parçayı karşılar');
+    const y = await emirKur();
+    await bitir(y);
+    await araya(y, '3', false);
+    const k = await hazirlik(y);
+    assert.equal(k.durum, 200, JSON.stringify(k.govde));
+    assert.equal(k.govde.eksikler.length, 1, 'izsiz ara alan sayılmaz; parça A istasyonunda eksik görünür');
+  });
+
+  test('Test D5-5: teslim uyarısı akış ara alanındakini sayar, izsiz ara alanı saymaz (parçanın kalanı başka istasyonda)', async () => {
+    const x = await emirKur();
+    await araya(x, '3', true);
+    assert.equal(await uyari(x), null);
+    const y = await emirKur();
+    await araya(y, '3', false);
+    assert.match((await uyari(y)) ?? '', /bu istasyona teslim edilmedi/);
+  });
+
+  test('Test D5-6: ham madde ara alandan düşülmez; çevirme yolu (ara adım statü değiştirir) ara alanı kullanır', async () => {
+    const hamKart = await kart('hammadde');
+    const x = await emirKur('makine', hamKart);
+    await araya(x, '6', true);
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, NULL, 'serbest', '10', now())", [hamKart, x.ara]);
+    await assert.rejects(sayim(x, '1'), /bu istasyonda yetmiyor/, 'ham madde yalnız istasyondan');
+    const y = await emirKur('uc');
+    await araya(y, '6', true);
+    await sayim(y, '5');
+    assert.equal(await araBakiye(y), 3, 'OP 20 çevirmesi 5 x 0,6 parçayı ara alandan aldı');
   });
 });
