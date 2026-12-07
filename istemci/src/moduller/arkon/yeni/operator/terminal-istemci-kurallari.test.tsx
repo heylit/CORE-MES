@@ -24,10 +24,13 @@ const adim = (id: number, ad: string, asama: string) => ({
   id, sira: id, ad, aciklama: null, asama, zorunlu: true, kontrol: null, tamam: false, tamamlayan: null, tamamlanma: null, kanit: null, gecenNot: null, buNot: null, talimat: null,
 });
 
+// Sayı düzeltme (prod.fix) varsayılan operatörde yoktur.
+const YETKI = { kimlik: 'perms', surum: 1, govde: { v: { operator: ['page.op', 'prod.run', 'prod.fix', 'logi.req'] } } };
+
 // kipler null: kurallar okunamaz (sunucu hatası), terminal 4213 öncesi davranışta kalır.
-function kur(kipler: Record<string, string> | null, target: number, talimat: unknown[] = []): { istekler: Istek[]; atlama: unknown[] } {
+function kur(kipler: Record<string, string> | null, target: number, talimat: unknown[] = [], duzeltir = false): { istekler: Istek[]; atlama: unknown[] } {
   const p = paket(target);
-  const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: p.id, surum: 1, govde: p }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+  const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: p.id, surum: 1, govde: p }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }, ...(duzeltir ? [YETKI] : [])] } });
   const asil = globalThis.fetch;
   const atlama: unknown[] = [];
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
@@ -156,5 +159,61 @@ describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
     fireEvent.click(arti());
     await sayildi(2);
     expect(screen.queryByRole('dialog', { name: 'Hedef adede ulaşıldı' })).toBeNull();
+  }, 40000);
+});
+
+// DEVIR 4213-3 madde 2: Direkt geç'te toplu giriş ve sayı düzeltmede hedef üst sınırı kalkar; Durdur'da sınır kalır.
+async function topluGrup(): Promise<ReturnType<typeof within>> {
+  const g = screen.queryByRole('group', { name: 'Toplu giriş' });
+  if (g) return within(g);
+  fireEvent.click(await screen.findByRole('button', { name: /Toplu giriş/ }, { timeout: 10000 }));
+  return within(await screen.findByRole('group', { name: 'Toplu giriş' }, { timeout: 10000 }));
+}
+async function duzeltmeAc(): Promise<ReturnType<typeof within>> {
+  fireEvent.click(await screen.findByRole('button', { name: /sayıyı düzelt/ }, { timeout: 10000 }));
+  return within(await screen.findByRole('dialog', { name: 'İyi parça sayısını düzelt' }, { timeout: 10000 }));
+}
+const tuslaYaz = (d: ReturnType<typeof within>, rakamlar: string) => { for (const r of rakamlar) fireEvent.click(d.getByRole('button', { name: r })); };
+
+describe('4213-3 B2 hedef üst sınırı (toplu giriş, sayı düzeltme)', () => {
+  it('Durdur: toplu girişte kalandan fazla sağlam kaydedilemez', async () => {
+    const { istekler } = kur({ [HEDEF]: 'durdur' }, 2);
+    await baslat(istekler);
+    const g = await topluGrup();
+    fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '5' } });
+    expect((g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(g.getByText(/Sağlam en çok 2/)).toBeTruthy();
+  }, 40000);
+
+  it('Direkt geç: toplu girişte kalandan fazla sağlam kaydedilir', async () => {
+    const { istekler } = kur({ [HEDEF]: 'gec' }, 2);
+    await baslat(istekler);
+    const g = await topluGrup();
+    expect(g.queryByText(/Sağlam en çok/)).toBeNull();
+    fireEvent.change(g.getByLabelText('Toplu sağlam'), { target: { value: '5' } });
+    const k = g.getByRole('button', { name: /Kaydet/ }) as HTMLButtonElement;
+    expect(k.disabled).toBe(false);
+    fireEvent.click(k);
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes('"delta":5'))).toBe(true); }, { timeout: 10000 });
+  }, 40000);
+
+  it('Durdur: sayı düzeltmede hedeften büyük değer yazılamaz', async () => {
+    const { istekler } = kur({ [HEDEF]: 'durdur' }, 2, [], true);
+    await baslat(istekler);
+    const d = await duzeltmeAc();
+    tuslaYaz(d, '9');
+    expect(d.getByRole('status').textContent).not.toContain('9');
+  }, 40000);
+
+  it('Direkt geç: sayı düzeltmede hedeften büyük değer onaylanır', async () => {
+    const { istekler } = kur({ [HEDEF]: 'gec' }, 2, [], true);
+    await baslat(istekler);
+    const d = await duzeltmeAc();
+    tuslaYaz(d, '9');
+    expect(d.getByRole('status').textContent).toContain('9');
+    const onay = d.getByRole('button', { name: 'Onayla' }) as HTMLButtonElement;
+    expect(onay.disabled).toBe(false);
+    fireEvent.click(onay);
+    await waitFor(() => { expect(istekler.some((i) => i.yol === '/arkon/kayitlar/counts/ekle' && JSON.stringify(i.govde).includes('"delta":9'))).toBe(true); }, { timeout: 10000 });
   }, 40000);
 });

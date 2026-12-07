@@ -252,6 +252,12 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     });
   });
 
+  test('4213-3: terminalin hedef aşımı, eksik bitirme ve talimat eksiği kipleri varsayılan Direkt geç (kullanıcı kararı 07.12)', () => {
+    for (const a of ['uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi'] as const) {
+      assert.equal(varsayilanDeger(a), 'gec', a);
+    }
+  });
+
   test('3168: değiştiren ekranı bildirilen ayarı genel uç yazmaz (422, değer değişmez), modülün komutu yazar; bayraksız ayarların genel ucu değişmedi', async () => {
     const bayrakli = Object.entries(AYAR_TANIMLARI).flatMap(([a, t]) => ('degistirenEkran' in t ? [a] : []));
     assert.deepEqual([...bayrakli].sort(), [
