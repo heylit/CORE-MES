@@ -463,3 +463,42 @@ test('Üretim akışı: stok.istek yetkisi olmayanda yer listesi açılır, öğ
   await expect(page.getByRole('menu').getByText('Yetkiniz yok').first()).toBeVisible();
   await foto(page, 'yetkisiz', page.getByRole('menu'));
 });
+
+// Test bakışı D6: fason yetkisizde fason öğesi kendi nedeniyle pasif; girdisi istasyonda olmayan satır "İstasyonda yok" der; taslak
+// satırın Nereden/Nereye'si seçilmez, düz yazıdır.
+test('Üretim akışı: fason yetkisizde fason öğesi pasif, girdisi olmayan satır "İstasyonda yok", taslak satırda yer seçilmez', async ({ page, ac }) => {
+  await page.route('**/api/oturum', async (r) => {
+    const c = await r.fetch();
+    const g = (await c.json()) as { kullanici: { islemler: string[] } };
+    g.kullanici.islemler = g.kullanici.islemler.filter((i) => i !== 'uretim-emirleri.fason');
+    return r.fulfill({ response: c, json: g });
+  });
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([{ ...AKIS_SATIRI, nereden: null }] as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/akis/uretim-akisi/yerler?*', (r) => r.fulfill({ json: {
+    yerler: [
+      { tur: 'fason', ad: 'ORN Fason Kaplama', konumId: null, istasyonId: null, firmaId: 8, rota: true, serbest: null, pasif: null },
+      { tur: 'istasyon', ad: 'ORN İst B', konumId: 21, istasyonId: 4, firmaId: null, rota: false, serbest: null, pasif: null },
+    ],
+    onay: { malzemeId: 71, statuId: 9, istasyonId: 3, kaynakKonumId: 20, serbest: '12', fasonIsEmriId: 5 },
+  } }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('İstasyonda yok')).toBeVisible();
+
+  await tablo.getByRole('button', { name: 'Nereye seç: OP 20' }).click();
+  await expect(page.getByRole('menuitem', { name: /ORN Fason Kaplama/ })).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.getByRole('menu').getByText('Fasona gönderme yetkiniz yok')).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: /ORN İst B/ }), 'iç yer stok.istek ile seçilir').not.toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await expect(page.locator('.tc-tablo input:focus')).toHaveCount(1);
+  for (const deger of ['ORN-UE-7 ORN Flanş', 'OP 30 ORN Taşlama']) {
+    await page.keyboard.type(deger);
+    await page.keyboard.press('Tab');
+  }
+  await expect(tablo.getByRole('button', { name: 'Yeni üretim Adım: OP 30 ORN Taşlama' }), 'taslağın adımı seçili').toBeVisible();
+  await expect(tablo.getByRole('button', { name: 'Nereye seç: OP 30' })).toHaveCount(0);
+  await expect(tablo.getByRole('button', { name: 'Nereden seç: OP 30' })).toHaveCount(0);
+});
