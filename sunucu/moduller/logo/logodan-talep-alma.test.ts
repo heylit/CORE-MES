@@ -192,4 +192,22 @@ describe('4268: Logo talep fişini CORE satın alma talebine alma, sahte köprü
     assert.equal((await istek('lt-yonetici', 'POST', '/logo/talep-alma/al', { logoKayitNo: 0 })).durum, 400);
     assert.deepEqual(yazmalar(), [], 'Logo\'ya yazma yok');
   });
+  test('LT-5 alan kişi talep edendir ve harekete "Logo\'dan alındı" satırı yazılır', async () => {
+    const kisi = await ortam.sahip.tek<{ id: number }>("SELECT id FROM kisi WHERE kullanici_adi = 'lt-okur'");
+    const alan: Kullanici = { id: kisi!.id, ad: 'Deneme lt-okur', islemler: [...ISLEMLER] };
+    const c = await ortam.vt.tx((db) => logodanTalepAl(db, alan, 207, () => {}, okuyucu()));
+    assert.notEqual(alan.id, yoneticiId);
+    assert.equal((await talep(c.talepId))?.talep_eden_kisi_id, alan.id);
+    const h = await ortam.sahip.sorgu<{ kisi_id: number | null; metin: string }>('SELECT kisi_id, metin FROM satin_alma_hareket WHERE talep_id = $1', [c.talepId]);
+    assert.deepEqual(h.filter((x) => /Logo'dan alındı/.test(x.metin)).map((x) => [x.kisi_id, x.metin]), [[alan.id, "Logo'dan alındı: talep fişi ORN-LT-7, 04.12.2026."]]);
+  });
+
+  test('LT-6 aramanın bulduğu ama içeriği okunamayan (yok) fiş önizlemede atlanır, öteki fiş gelir', async () => {
+    kopru.logoBelgeleri.push({ type: 'demand', logicalRef: 208, number: 'ORN-LX-1', date: '2026-12-04', projectCode: null, description: 'ORN-LT', lines: [] });
+    fisEkle(fis(209, 'ORN-LX-2', [satir(2091, kartA, 4)]));
+    const r = await onizle('ORN-LX');
+    assert.equal(r.durum, 'tamam', JSON.stringify(r));
+    assert.deepEqual(r.kayitlar.map((x) => [x.no, x.durum]), [['ORN-LX-2', 'alinabilir']]);
+    await assert.rejects(al(208), /bu kayıtla talep fişi yok/);
+  });
 });

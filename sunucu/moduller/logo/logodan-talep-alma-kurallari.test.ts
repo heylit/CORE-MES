@@ -20,6 +20,8 @@ describe('4268 Logo talep fişi alınabilirliği (saf)', () => {
   test('kalan miktar dört basamakta, sıfır ve eksi kalan "0"', () => {
     assert.equal(kalanMiktar('40', '15'), '25');
     assert.equal(kalanMiktar('1.3', '0.1'), '1.2');
+    assert.equal(kalanMiktar('0.3', '0.1'), '0.2', 'kayan nokta artığı yuvarlanır');
+    assert.equal(kalanMiktar('1', '0.00004'), '1');
     assert.equal(kalanMiktar('5', '5'), '0');
     assert.equal(kalanMiktar('5', '7'), '0');
     assert.equal(kalanMiktar('2.5', null), '2.5');
@@ -31,6 +33,11 @@ describe('4268 Logo talep fişi alınabilirliği (saf)', () => {
     assert.deepEqual(d.kalemler, [{ malzemeNo: 1, miktar: '12', logoSatirRef: 91 }, { malzemeNo: 1, miktar: '25', logoSatirRef: 92 }]);
     assert.equal(d.projeId, 7);
     assert.deepEqual(d.kayit.bilgiler, ["2. satır Logo'da 40 ADET istenmiş, 15 karşılanmış; kalan 25 alınır."]);
+  });
+  test('Logo eksi karşılanan gönderirse sıfır sayılır, kalan miktarın tamamıdır', () => {
+    const d = logodanTalepDegerlendir(fis([satir(93, 'ORN-A', '6', { karsilanan: '-2' })]), baglam());
+    assert.deepEqual(d.kayit.satirlar.map((x) => [x.karsilanan, x.kalan, x.durum]), [['0', '6', 'eslesti']]);
+    assert.deepEqual(d.kalemler, [{ malzemeNo: 1, miktar: '6', logoSatirRef: 93 }]);
   });
   test('kart yok, talebe uygun değil, birim farklı, kodsuz satır eksiktir; kalanı olmayan satır yalnız atlanır', () => {
     const d = logodanTalepDegerlendir(fis([
