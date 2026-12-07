@@ -1535,5 +1535,9 @@ test('4248 G4c: paket yazımının yayın geçişi; yalnız durum değişince, d
   assert.equal(paketYayinGecisi('tmi-ie-7', undefined, p('draft')), null);
   assert.equal(paketYayinGecisi('tmi-ie-7', p('draft'), p(undefined)), null, 'durumsuz gövde yayında sayılmaz');
   assert.equal(paketYayinGecisi('tmi-ie-7', p(3), p('published')), null, 'önceki durum metin değil');
+  for (const sonraki of [p(5), {}, p(''), null]) assert.equal(paketYayinGecisi('tmi-ie-7', p('draft'), sonraki), null, `sonraki ${JSON.stringify(sonraki)}`);
+  for (const onceki of [p(7), {}, p('')]) for (const sonraki of [p('published'), p('draft')]) {
+    assert.equal(paketYayinGecisi('tmi-ie-7', onceki, sonraki), null, `önceki ${JSON.stringify(onceki)} -> ${JSON.stringify(sonraki)}`);
+  }
   assert.equal(paketYayinGecisi('orn-paket', p('draft'), p('published')), null, 'iş emrine çözülmeyen kimlik');
 });

@@ -816,6 +816,16 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     const sahte = await istek<{ sonuc: string }>('yonetici', 'POST', `/arkon/belgeler/pkgs/${kimlik}/yaz`,
       { taban: (await paket()).surum, govde: (await paket()).govde, kaynak: 'ug4f', _ek: [{ olay: 'paket-yayini', yayinda: true, isEmriId }] });
     assert.deepEqual([sahte.durum, sahte.govde.sonuc], [200, 'yazildi'], JSON.stringify(sahte.govde));
+    // Okuma süzgeci: başka yol, GET, başka olay, metin isEmriId ve metin yayinda satırı satır vermez.
+    const ek = (x: Record<string, unknown>) => JSON.stringify({ _ek: [{ olay: 'paket-yayini', yayinda: true, isEmriId, ...x }] });
+    for (const [yol, yontem, govde] of [
+      ['/arkon/belgeler/:depo/:kimlik/sil', 'POST', ek({})], ['/arkon/belgeler/:depo/:kimlik/yaz', 'GET', ek({})],
+      ['/arkon/belgeler/:depo/:kimlik/yaz', 'POST', ek({ olay: 'orn-olay' })], ['/arkon/belgeler/:depo/:kimlik/yaz', 'POST', ek({ isEmriId: String(isEmriId) })],
+      ['/arkon/belgeler/:depo/:kimlik/yaz', 'POST', ek({ yayinda: 'true' })],
+    ] as const) {
+      await o().sahip.sorgu("INSERT INTO denetim_kaydi (zaman, kisi_id, yontem, yol, parametre, govde) VALUES (now() - interval '10 minutes', $1, $2, $3, '{}', $4::jsonb)",
+        [yoneticiId, yontem, yol, govde]);
+    }
     // Pencereden (24 saat) eski yayın satır olmaz.
     await o().sahip.sorgu(
       `INSERT INTO denetim_kaydi (zaman, kisi_id, yontem, yol, parametre, govde) VALUES (now() - interval '26 hours', $1, 'POST', '/arkon/belgeler/:depo/:kimlik/yaz', '{}',
