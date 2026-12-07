@@ -638,11 +638,19 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
          RETURNING id::float8 AS id`, [k.id, k.zaman, opId, sonuc, neden]))!.id;
     };
     const yok = await dogrudan('ug4-yok', 'eslenemedi', 'ORN ekrandaki eşlenemedi metni');
+    // Kayıtta istasyon yok (machine alanı boş), mc CORE makinesi: istasyon o makinenin istasyonu.
+    const mcKayit = (await o().sahip.tek<{ id: number; zaman: string }>(
+      `INSERT INTO arkon_kayit (tur, cid, zaman, makine, emir_no, govde, kisi_id) VALUES ('counts', 'ug4-mc', now() - interval '2 hours', NULL, NULL, '{"mc":"UG4K1"}', $1)
+       RETURNING id::float8 AS id, zaman::text`, [opId]))!;
+    const mcli = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO arkon_tmi_yansima (kayit_id, kayit_zaman, emir_id, kisi_id, sonuc, neden) VALUES ($1, $2::timestamptz, $3, $4, 'eslenemedi', 'ORN mc metni') RETURNING id::float8 AS id",
+      [mcKayit.id, mcKayit.zaman, a.emir, opId]))!.id;
     const hatali = await dogrudan('ug4-hatali', 'hatali', 'SQLSTATE 23505 orn_ic_kisit');
     const op = await akis('yonetici', `?ara=${encodeURIComponent('ug4op')}`);
     const bul = (id: number) => op.satirlar.find((x) => x.id === `ty${String(id)}`);
     assert.deepEqual([bul(yok)?.neden, bul(yok)?.emir, bul(yok)?.istasyon, bul(yok)?.makine],
       ['Emir ORN-YOK-E · İstasyon ORN-YOK-I · Makine ORN-YOK-M · ORN ekrandaki eşlenemedi metni', null, null, null]);
+    assert.deepEqual([bul(mcli)?.makine?.id, bul(mcli)?.istasyon?.id, bul(mcli)?.neden], [makineA, a.istasyon, 'ORN mc metni']);
     assert.deepEqual([bul(hatali)?.sonuc, bul(hatali)?.neden?.endsWith('"CORE\'a yazılamayanlar" ekranından yeniden deneyebilir.')], ['eslenemedi', true]);
     assert.ok(!JSON.stringify(op).includes('SQLSTATE'), 'iç hata özeti cevapta');
     // Yetki: TMI yansımalarını okuyamayan kişiye satır da sayı da gelmez.
@@ -716,14 +724,17 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     // Giren/Çıkan adım düzeyidir (G5): adımın öteki Üretim satırlarıyla aynı değer, satırın kendi sayısı değil.
     assert.deepEqual(sm.map((y) => [y.saglam, y.hurda, y.sureDk]), sm.map(() => [null, null, null]));
     assert.equal(c.satirlar.reduce((t, y) => t + (y.saglam ?? 0) + (y.hurda ?? 0), 0), 0, 'emirde yazılmış sayım yok; SmartES satırı sayı eklemez');
-    // Giden kutusunda karşılığı olmayan iş emri: emir ve adım boş, istasyon SmartES makine kodunun CORE makinesinden.
-    const ist = (await o().sahip.tek<{ id: number; ad: string }>('SELECT i.id, i.ad FROM makine m JOIN istasyon i ON i.id = m.istasyon_id WHERE m.id = $1', [makineId]))!;
+    // Giden kutusunda karşılığı olmayan iş emri: emir ve adım boş, istasyon SmartES makine kodunun CORE makinesinden (öteki satırlarda
+    // olmayan istasyon: adı da bu yoldan yüklenir).
+    const yetimMakine = await makineKur();
+    const yetimKod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM makine WHERE id = $1', [yetimMakine]))!.kod;
+    const ist = (await o().sahip.tek<{ id: number; ad: string }>('SELECT i.id, i.ad FROM makine m JOIN istasyon i ON i.id = m.istasyon_id WHERE m.id = $1', [yetimMakine]))!;
     await o().sahip.sorgu("INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, ham, ilk_okuma, son_okuma) VALUES ($1, 'ORN-SM-YOK', $2, '{}', now(), now())",
-      [smartesId + 10_000, kod]);
+      [smartesId + 10_000, yetimKod]);
     await o().sahip.sorgu("INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, kisi_id, olusma) VALUES ($1, 1, 'baslat', now() - interval '15 minutes', 'bekliyor', $2, now())",
       [smartesId + 10_000, kisi]);
     const yetim = (await akis('planlama_proje', `?ara=${encodeURIComponent(ist.ad)}`)).satirlar.find((y) => y.id === `sh${String(smartesId + 10_000)}-1`);
-    assert.deepEqual([yetim?.emir, yetim?.adim, yetim?.makine?.id, yetim?.istasyon?.id], [null, null, makineId, ist.id]);
+    assert.deepEqual([yetim?.emir, yetim?.adim, yetim?.makine?.id, yetim?.istasyon], [null, null, yetimMakine, { id: ist.id, ad: ist.ad }]);
     // SmartES sayfasını açamayan (cam) satırı da sayısını da görmez.
     const cam = await akis('cam', `?ara=${encodeURIComponent(no)}`);
     assert.deepEqual([smartesSatirlari(cam).length, cam.asamalar.uretim.sorunlu], [0, 0]);
