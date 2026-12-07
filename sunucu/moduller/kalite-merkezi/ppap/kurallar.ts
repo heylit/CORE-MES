@@ -29,7 +29,17 @@ export const PPAP_ILETILER = {
   pdfYok: 'Bu paketin PDF\'i henüz üretilmedi.',
   sonPaketDegil: 'PDF yalnız son paket için üretilir.',
   pdfOkumaIzni: 'PPAP PDF\'i stok belgelerini ve değişiklik kayıtlarını süzmeden taşır; stok ve değişiklik okuma izni gerekir.',
+  onaysizPdf: 'PDF onaylı pakete üretilir: önce paketi onaylayın.',
+  onayPdfSonrasi: 'Bu paketin PDF\'i onaysız üretildi; onay için yeni paket hazırlayın.',
+  onayliPaket: 'Bu paket zaten onaylandı; onay bir kez verilir.',
+  sonPaketOnay: 'Yalnız son paket onaylanır.',
+  musteriYok: 'Müşteri bulunamadı.',
+  musteriPasif: 'Pasif firma müşteri olarak seçilemez.',
+  musteriDegil: 'Seçilen firma müşteri değil (yalnız tedarikçi).',
 } as const;
+
+// numeric(12,4) metni "1.2500" döner; ekrana ve pakete sondaki sıfırlar atılmış yazılır ("1.25"), tam sayıda nokta kalmaz.
+export const agirlikMetni = (x: string | null): string | null => (x === null ? null : x.includes('.') ? x.replace(/0+$/, '').replace(/\.$/, '') : x);
 
 // Seviye gereği (AIAG PPAP 4. baskı sunum ve saklama tablosu; Accurate Products'ın yayımladığı kopyasıyla karşılaştırıldı, kitabın
 // kendisi açılmadı). Harf sırası seviye 1-5: G gönder (S), A atölyede sakla (R), M müşteri belirler (*). Seviye 5'te bütün kayıtlar

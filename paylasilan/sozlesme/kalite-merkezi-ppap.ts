@@ -89,6 +89,11 @@ export const ppapDosyaCevabi = z.object({
     ...dosyaOzetiAlanlari,
     aciklama: z.string().nullable(),
     acanAd: z.string().nullable(),
+    // 4206 D4: PSW alanları (KURGU 22); paket hazırlanınca içerikle donar. Müşteri adı firmadan okunur.
+    musteriFirmaId: z.number().int().nullable(),
+    musteriAd: z.string().nullable(),
+    siparisNo: z.string().nullable(),
+    parcaAgirligiKg: z.string().nullable(),
     surum: surumSemasi,
     // Onaylanan ya da reddedilen dosya kapalıdır: seviye ve öğe yazılmaz.
     kapali: z.boolean(),
@@ -292,7 +297,22 @@ export const ppapPaketGovdesi = z.object({ ...beklenenSurum });
 export const ppapPaketPdfGovdesi = z.object({ ozet: dosyaOzeti });
 const ppapPaketOzeti = z.object({
   no: z.number().int(), hazirlayanAd: z.string().nullable(), hazirlama: zamanSemasi, pdfOzeti: z.string().nullable(),
+  // 4206 D4: elektronik onay (karar 11). Unvan kişi kartındaki görevdir, o anda pakete yazılır; görevsiz kişide null.
+  hazirlayanUnvan: z.string().nullable(), onaylayanAd: z.string().nullable(), onaylayanUnvan: z.string().nullable(), onaylandi: zamanSemasi.nullable(),
 });
+// 4206 D4: PSW alanları. Ağırlık kg, en çok 4 ondalık, sıfırdan büyük (metin: numeric sütun). Boş değer alanı temizler.
+export const PPAP_SIPARIS_NO_SINIRI = 60;
+export const ppapPswAlanlariGovdesi = z.object({
+  musteriFirmaId: kimlik.nullable(),
+  siparisNo: z.string().trim().min(1).max(PPAP_SIPARIS_NO_SINIRI).nullable(),
+  parcaAgirligiKg: z.string().regex(/^\d{1,8}(\.\d{1,4})?$/, 'Ağırlık sayı olmalı, en çok 4 ondalık.').refine((x) => Number(x) > 0, 'Ağırlık sıfırdan büyük olmalı.').nullable(),
+  ...beklenenSurum,
+});
+export const ppapMusteriSorgusu = z.object({ ara: z.string().trim().max(60).default('') });
+export const ppapMusteriCevabi = z.object({ musteriler: z.array(z.object({ id: z.number().int(), ad: z.string(), kod: z.string().nullable() })) });
+export const ppapPaketOnayGovdesi = z.object({});
+export type PpapPswAlanlariGovdesi = z.input<typeof ppapPswAlanlariGovdesi>;
+export type PpapMusteriCevabi = z.output<typeof ppapMusteriCevabi>;
 export const ppapPaketListesiCevabi = z.object({ paketler: z.array(ppapPaketOzeti) });
 export const ppapPaketCevabi = z.object({ paket: ppapPaketOzeti, icerik: z.record(z.string(), z.unknown()) });
 export type PpapPaketOzeti = z.output<typeof ppapPaketOzeti>;

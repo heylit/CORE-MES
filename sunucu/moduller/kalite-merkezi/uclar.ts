@@ -33,6 +33,7 @@ import {
   ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapIcerikCevabi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
   ppapEkGovdesi, ppapEkKaldirGovdesi, ppapEkParametresi, ppapPswGovdesi, ppapSecimGovdesi, ppapSeviyeGovdesi,
   ppapPaketCevabi, ppapPaketEkParametresi, ppapPaketGovdesi, ppapPaketPdfGovdesi, ppapPaketListesiCevabi, ppapPaketParametresi,
+  ppapMusteriCevabi, ppapMusteriSorgusu, ppapPaketOnayGovdesi, ppapPswAlanlariGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import * as ppap from './ppap/servis.ts';
 
@@ -801,6 +802,35 @@ export const uclar: Uc[] = [
     parametre: ppapPaketEkParametresi,
     cevap: ikiliCevap,
     isle: ({ db, parametre }) => ppap.paketEkOku(db, parametre.id, parametre.no, parametre.oge, parametre.ozet),
+  }),
+  // 4206 D4 (KURGU 22): PSW alanları, müşteri araması (yalnız yazana, Risk 22.1) ve paketin elektronik onayı (karar 11).
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/psw-alanlari',
+    yetki: 'kalite-merkezi.yaz',
+    tekrarKorumali: true,
+    parametre: ppapDosyaParametresi,
+    govde: ppapPswAlanlariGovdesi,
+    cevap: ppapDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ppap.pswAlanlariYaz(db, kullanici.id, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/musteriler',
+    yetki: 'kalite-merkezi.yaz',
+    sorgu: ppapMusteriSorgusu,
+    cevap: ppapMusteriCevabi,
+    isle: ({ db, sorgu }) => ppap.musteriAra(db, sorgu.ara),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/paketler/:no/onayla',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: ppapPaketParametresi,
+    govde: ppapPaketOnayGovdesi,
+    cevap: ppapPaketListesiCevabi,
+    isle: ({ db, kullanici, parametre }) => ppap.paketOnayla(db, kullanici, parametre.id, parametre.no),
   }),
   // 4206 D3c: paketin PDF'i (istemcide üretilir; özet bir kez yazılır).
   uc({
