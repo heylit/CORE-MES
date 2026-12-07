@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TUM_PLAN_NOTU } from './iyimser.ts';
@@ -2700,32 +2700,65 @@ describe('Kokpit tek görünüm', () => {
   });
 
   // 4246: başka sayfadan sipariş seçili gelinince Kokpit o emrin satırını görünüme getirir; seçim başına bir kez, seçim yoksa hiç.
-  it('sipariş seçili açılınca seçili emrin satırı görünüme kaydırılır; yeniden çizimde tekrar kaydırılmaz, seçimsiz açılışta kaydırılmaz (4246)', () => {
+  // Tahta satırı ve liste kartı ikisi de çizilir, CSS biri gizler: görünen (checkVisibility) kaydırılır. jsdom ikisini de bilmez; sahtelenir.
+  describe('seçili emre kaydırma (4246)', () => {
     const kaydir = vi.fn();
-    const eski = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
-    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: kaydir });
-    try {
-      const ciz = (secim: PlanlamaSecimi) => (
-        <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
-          <Kokpit
-            depo={DEPO} calisma={ornekCalisma()} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
-            olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={secim} sec={vi.fn()}
-          />
-        </Yuvali></BildirimSaglayici></MemoryRouter>
-      );
-      const { rerender, unmount } = render(ciz(BOS_SECIM));
-      const emreKaydirma = () => kaydir.mock.contexts.filter((el) => el instanceof HTMLElement && (el.dataset['satir'] ?? el.dataset['listeSatir']) === '2');
-      expect(emreKaydirma()).toHaveLength(0);
-      rerender(ciz({ ...BOS_SECIM, siparis: '2' }));
-      expect(emreKaydirma()).toHaveLength(1);
-      expect(kaydir.mock.calls[kaydir.mock.contexts.indexOf(emreKaydirma()[0])]).toEqual([{ block: 'nearest', inline: 'nearest' }]);
+    let gorunur: (el: Element) => boolean = () => true;
+    const eskiKaydir = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    const eskiGorunur = Object.getOwnPropertyDescriptor(Element.prototype, 'checkVisibility');
+    beforeEach(() => {
+      kaydir.mockClear(); gorunur = () => true;
+      Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: kaydir });
+      Object.defineProperty(Element.prototype, 'checkVisibility', { configurable: true, writable: true, value(this: Element) { return gorunur(this); } });
+    });
+    afterEach(() => {
+      for (const [ad, eski] of [['scrollIntoView', eskiKaydir], ['checkVisibility', eskiGorunur]] as const) {
+        if (eski) Object.defineProperty(Element.prototype, ad, eski); else delete (Element.prototype as unknown as Record<string, unknown>)[ad];
+      }
+    });
+    const ciz = (siparis: string | null) => (
+      <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
+        <Kokpit
+          depo={DEPO} calisma={ornekCalisma()} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+          olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={{ ...BOS_SECIM, siparis }} sec={vi.fn()}
+        />
+      </Yuvali></BildirimSaglayici></MemoryRouter>
+    );
+    // Kaydırılan emir satırları sırasıyla: tahta satırı 'T:<emir>', liste kartı 'L:<emir>'.
+    const kaydirilanlar = () => kaydir.mock.contexts.flatMap((el) => {
+      if (!(el instanceof HTMLElement)) return [];
+      if (el.dataset['listeSatir'] !== undefined) return [`L:${el.dataset['listeSatir']}`];
+      return el.classList.contains('tc-pyq-satir') && el.dataset['satir'] !== undefined && ['2', '3'].includes(el.dataset['satir']) ? [`T:${el.dataset['satir']}`] : [];
+    });
+
+    it('seçimsiz açılışta kaydırılmaz; seçim gelince bir kez, yeniden çizimde tekrar değil; seçim değişince yenisi, boşalıp geri gelince yeniden', () => {
+      gorunur = (el) => !(el instanceof HTMLElement && el.dataset['listeSatir'] !== undefined);
+      const { rerender } = render(ciz(null));
+      expect(kaydirilanlar()).toEqual([]);
+      rerender(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+      expect(kaydir.mock.calls.at(-1)).toEqual([{ block: 'nearest', inline: 'nearest' }]);
       fireEvent.click(diger('Sıkı satırlar'));
-      rerender(ciz({ ...BOS_SECIM, siparis: '2' }));
-      expect(emreKaydirma()).toHaveLength(1);
-      unmount();
-    } finally {
-      if (eski) Object.defineProperty(Element.prototype, 'scrollIntoView', eski); else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
-    }
+      rerender(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+      rerender(ciz('3'));
+      expect(kaydirilanlar()).toEqual(['T:2', 'T:3']);
+      rerender(ciz(null));
+      rerender(ciz('3'));
+      expect(kaydirilanlar()).toEqual(['T:2', 'T:3', 'T:3']);
+    });
+
+    it('tahta gizliyken liste kartı, liste gizliyken tahta satırı kaydırılır', () => {
+      const listeKarti = (el: Element) => el instanceof HTMLElement && el.dataset['listeSatir'] !== undefined;
+      gorunur = (el) => listeKarti(el);
+      const ilk = render(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['L:2']);
+      ilk.unmount();
+      kaydir.mockClear();
+      gorunur = (el) => !listeKarti(el);
+      render(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+    });
   });
 
   it('Matris liste düzeninde açılır; "Listeye dön" sipariş tablosunu geri getirir', () => {
