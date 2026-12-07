@@ -333,6 +333,7 @@ export async function emreUygula(db: Db, kullanici: Kullanici, emirId: number) {
     const bekleyen = sonra.isEmirleri.filter((i) => i.tur === 'rota' && i.durum === 'bekliyor');
     await s.isEmriSabitleriniSil(db, bekleyen.map((i) => i.id));
     await s.isEmriEkipmaniniSil(db, bekleyen.map((i) => i.id));
+    await s.isEmriYeriniSil(db, bekleyen.map((i) => i.id));
     await isEmirlerineSabitle(db, kullanici.id, yid, bekleyen);
   }
   return { degisenler, kaynakRevizyon: { id: r.id, harf: r.harf } };

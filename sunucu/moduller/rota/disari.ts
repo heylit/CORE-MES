@@ -50,10 +50,14 @@ export { yuzeyIslemiAdimlari } from './servis.ts';
 export { araHalCozucusuKaydet } from './servis.ts';
 // 3908: Değişiklik Yönetimi'nin ECO kapısı yürürlüğe almada sorulur; bağı kablolama.ts kurar.
 export { ecoKapisiKaydet, type RotaEcoKapisi } from './servis.ts';
+// 4248 R: adımın giriş ve çıkış yeri için stok konumu okuyucusu (kod, tür, kullanımda); bağı kablolama.ts kurar.
+export { konumOkuyucusuKaydet, type RotaKonumOkuyucusu } from './servis.ts';
 // OP numaraları revizyonda yeniden dizildi (3252 b); Reçete ve Rota'nın (revizyon, OP) bağları adımını izler. Bağı kablolama.ts kurar.
 export { opNumaralariDizildiDinle, type OpNumaralariDizildi } from './servis.ts';
 export type { AraHalCozucusu, AraHalCozumu } from './servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+// 4248 R: iş emrinin rota adımından kopyalanan giriş ve çıkış yeri (emir açılırken yazılır, sonra değişmez). Yetki denetlemez.
+export { isEmriYerleri } from './sorgular.ts';
 // Hazırlık matrisinin aparat ve ölçü aleti maddeleri (2893-4 a, yalnız uyarır): iş emrine rota adımından kopyalanan liste. Aparat
 // stokta en az bir adetse (stok üst kattadır: okuyucuyu kablolama verir), ölçü aleti türünde kalibrasyonu geçerli alet varsa hazırdır; listesi boş iş emrinde madde gerekmez. Bağı kablolama.ts kurar.
 export type StokAdetleri = (db: Db, malzemeIdler: number[]) => Promise<ReadonlyMap<number, { toplam: string }>>;

@@ -171,6 +171,7 @@ export function adimlariKur(b: AdimGorunumuBaglami, urunMiktari = 1): RevizyonAy
       ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, islemSuresiDk: ayrim.islem, degisimSuresiDk: ayrim.degisim,
       degisimOraniYuzde: oran === null ? null : ondalikMetin(oran, 2), terminGun: a.terminGun, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi,
       firePayiYuzde: a.firePayiYuzde, makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca,
+      girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
       kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat === null ? null : ondalikMetin(Number(a.muayeneSuresiSaat), 2),
       hazirlikDk: a.hazirlikDk, ayar: a.ayar, ayarDk: a.ayarDk, dal: a.dal, birlesen: a.birlesen, adetCarpani: a.adetCarpani, onculler: onculler[i] ?? null,
       adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
@@ -327,6 +328,7 @@ export function icerikYazimlari(icerik: Icerik): (YeniAdim & { opNo: number })[]
     birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk, degisimSuresiDk: a.degisimSuresiDk, terminGun: a.terminGun,
     bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: a.firePayiYuzde,
     makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat,
+    girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
     adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
       .map(({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk }) => ({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk })),
     bilesenler: icerik.bilesenler.filter((x) => x.adimId === a.id).map(({ malzemeId, miktar, fireYuzde }) => ({ malzemeId, miktar, fireYuzde })),
@@ -631,6 +633,7 @@ export function adimSabitleri(b: Awaited<ReturnType<typeof sartnameBaglami>>, ba
 
 export async function isEmirlerineSabitle(db: Db, kisiId: number, revizyonId: number, isEmirleri: readonly { id: number; opNo: number }[]): Promise<void> {
   await isEmirlerineEkipmanYaz(db, revizyonId, isEmirleri);
+  await isEmirlerineYerYaz(db, revizyonId, isEmirleri);
   const baglar = await s.adimSartnameleri(db, [revizyonId]);
   if (baglar.length === 0) return;
   const b = await sartnameBaglami(db, baglar.map((x) => x.sartnameId));
@@ -641,6 +644,15 @@ export async function isEmirlerineSabitle(db: Db, kisiId: number, revizyonId: nu
   }
 }
 
+// 4248 R (Risk f, k, m): adımın giriş ve çıkış yeri emir açılırken iş emrine kopyalanır (bütün açma yolları buradan geçer); iki yer de boşsa
+// satır yok, iş emri bugünkü kuralda (istasyonun yeri) kalır.
+async function isEmirlerineYerYaz(db: Db, revizyonId: number, isEmirleri: readonly { id: number; opNo: number }[]): Promise<void> {
+  const adimi = new Map((await s.icerikOku(db, revizyonId)).adimlar.map((a) => [a.opNo, a]));
+  for (const ie of isEmirleri) {
+    const a = adimi.get(ie.opNo);
+    if (a !== undefined) await s.isEmriYeriYaz(db, ie.id, { girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId });
+  }
+}
 // Adım ekipmanı (2893-4 a) emir açılırken rota adımından iş emrine kopyalanır; revizyon sonradan değişse de iş emrinin listesi kalır.
 async function isEmirlerineEkipmanYaz(db: Db, revizyonId: number, isEmirleri: readonly { id: number; opNo: number }[]): Promise<void> {
   const icerik = await s.icerikOku(db, revizyonId);
