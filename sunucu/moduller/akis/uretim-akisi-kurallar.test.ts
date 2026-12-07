@@ -162,6 +162,30 @@ test('4248 G1: her tür kendi aşaması, işlem adı ve sonucuyla', () => {
     ['kapanis_kalite_ret', 'kapanis', 'Kalite geri çevirdi', 'reddedildi'], ['kapanis_mudur_ret', 'kapanis', 'Müdür geri çevirdi', 'reddedildi'],
     ['kapanis_muaf', 'kapanis', 'Madde muaf tutuldu', 'yazildi'], ['kapanis_tamamlandi', 'kapanis', 'Emir kapandı', 'yazildi'],
     ['kapanis_geri_acildi', 'kapanis', 'Emir geri açıldı', 'geri_alindi'],
+    ['ilk_parca_onay', 'kalite', 'İlk parça onaylandı', 'yazildi'], ['ilk_parca_ret', 'kalite', 'İlk parça reddedildi', 'reddedildi'],
+    ['numune_istendi', 'kalite', 'Numune istendi', 'yazildi'], ['numune_onay', 'kalite', 'Numune onaylandı', 'yazildi'],
+    ['numune_ret', 'kalite', 'Numune reddedildi', 'reddedildi'], ['numune_sapma', 'kalite', 'Numune sapmayla kabul edildi', 'yazildi'],
+    ['hatali_ayrildi', 'kalite', 'Hatalı parça ayrıldı', 'yazildi'], ['hatali_rework', 'kalite', 'Hatalı parça: yeniden işleme', 'yazildi'],
+    ['hatali_hurda', 'kalite', 'Hatalı parça: hurda', 'yazildi'], ['hatali_red', 'kalite', 'Hatalı parça: red', 'reddedildi'],
+    ['hatali_kabul', 'kalite', 'Hatalı parça: kabul', 'yazildi'], ['hatali_sartli_kabul', 'kalite', 'Hatalı parça: şartlı kabul', 'yazildi'],
   ];
   assert.deepEqual(beklenen.map(([tur]) => { const x = asamaAkisSatiri(k(tur)); return [tur, x.asama, x.islem, x.sonuc]; }), beklenen.map((b) => [...b]));
+});
+
+test('4248 G3: Kalite satırı; adet Neden sütununda (hatalı parça kararında da, sayı sütunu yok), numunede kritik ve balon sayısı, hatalı parçada neden adı', () => {
+  const k = (ek: Partial<AsamaAkisKaynagi>): AsamaAkisKaynagi => ({
+    id: 'k1', tur: 'ilk_parca_onay', zaman: '2026-12-01T10:00:00.000Z', emir: { id: 1, no: 'UE-000001' }, parca: null, adim: null,
+    istasyon: null, ureten: null, adet: null, hurda: null, madde: null, gerekce: null, firma: null, ...ek,
+  });
+  assert.equal(asamaAkisSatiri(k({ adet: 2 })).neden, '2 adet');
+  assert.equal(asamaAkisSatiri(k({ tur: 'numune_istendi', balon: 3, kritik: true, gerekce: 'ORN her 50' })).neden, 'Kritik · 3 balon · ORN her 50');
+  assert.equal(asamaAkisSatiri(k({ tur: 'numune_istendi', balon: 1, kritik: false, gerekce: 'ORN' })).neden, '1 balon · ORN');
+  assert.equal(asamaAkisSatiri(k({ tur: 'numune_onay', kritik: false })).neden, null);
+  const ayrildi = asamaAkisSatiri(k({ tur: 'hatali_ayrildi', adet: 3, nedenAdi: 'ORN çapak', gerekce: 'ORN iz' }));
+  assert.deepEqual([ayrildi.neden, ayrildi.saglam, ayrildi.hurda], ['3 adet · ORN çapak · ORN iz', null, null]);
+  // Kaynak hurda adedi taşısa da karar satırı Hurda sütununa yazmaz: kararın hurda sayımı ayrı Üretim satırıdır (Risk G3).
+  const hurda = asamaAkisSatiri(k({ tur: 'hatali_hurda', adet: 2, hurda: 2, gerekce: 'ORN not' }));
+  assert.deepEqual([hurda.neden, hurda.hurda, hurda.saglam, hurda.cikan], ['2 adet · ORN not', null, null, null]);
+  assert.equal(asamaAkisSatiri(k({ tur: 'hatali_rework', adet: 4, hurda: null })).hurda, null, 'yeniden işleme hurda değildir');
+  assert.equal(asamaAkisSatiri(k({ tur: 'hatali_kabul', adet: 4 })).neden, '4 adet');
 });

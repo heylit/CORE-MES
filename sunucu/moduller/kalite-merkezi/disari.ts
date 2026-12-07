@@ -57,6 +57,8 @@ export { acikNcrPartileri } from './servis.ts';
 // yok). Yetkiyi çekirdek kaynağın `yetki` alanıyla denetler; sonuç kaydı açar, yazma ekrandadır.
 export { kayitAramaKaynaklari } from './servis.ts';
 export { malzemeKartiIzleri } from './sorgular.ts';
+// 4248 G3: Üretim akışının Kalite satırları (ilk parça kararı, numune isteği ve kararı); emir ve adım kimlikle. Yetkiyi çağıranın ucu denetler.
+export { uretimAkisiKaliteKayitlari, type KaliteAkisSatiri, type KaliteAkisTuru } from './uretim-akisi/sorgular.ts';
 // 3148: mal kabul satırlarının GKK özeti (GKK no, zaman, kabul/hatalı miktar, karar, NCR no, not); GKK'sız satır haritada yok. Yetki denetlemez.
 export { girisDurumlari, girisOzetleri } from './servis.ts';
 export type { GirisOzeti } from './servis.ts';

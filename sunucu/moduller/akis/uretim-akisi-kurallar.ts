@@ -132,7 +132,10 @@ export type AsamaTuru =
   | 'hazirlik_onay' | 'hazirlik_eksik' | 'hazirlik_kaldir'
   | 'fason_gidis' | 'fason_donus'
   | 'kapanis_kalite_onay' | 'kapanis_mudur_onay' | 'kapanis_kalite_ret' | 'kapanis_mudur_ret' | 'kapanis_muaf' | 'kapanis_tamamlandi'
-  | 'kapanis_geri_acildi';
+  | 'kapanis_geri_acildi'
+  // 4248 G3: Kalite aşaması (ilk parça ve numune Kalite Merkezi'nden, hatalı parça üretim emirlerinden).
+  | 'ilk_parca_onay' | 'ilk_parca_ret' | 'numune_istendi' | 'numune_onay' | 'numune_ret' | 'numune_sapma'
+  | 'hatali_ayrildi' | 'hatali_rework' | 'hatali_hurda' | 'hatali_red' | 'hatali_kabul' | 'hatali_sartli_kabul';
 export interface AsamaAkisKaynagi {
   id: string;
   tur: AsamaTuru;
@@ -148,6 +151,10 @@ export interface AsamaAkisKaynagi {
   gerekce: string | null;
   // Fason satırında firma (adıyla); firmasız fason adımında null.
   firma: AdliKimlik | null;
+  // 4248 G3: hatalı parçanın neden adı; numunede ölçülecek balon sayısı ve kritik işareti.
+  nedenAdi?: string | null;
+  balon?: number | null;
+  kritik?: boolean;
 }
 
 const ASAMA_ISLEMLERI: Readonly<Record<AsamaTuru, readonly [UretimAkisiAsamasi, string]>> = {
@@ -158,11 +165,22 @@ const ASAMA_ISLEMLERI: Readonly<Record<AsamaTuru, readonly [UretimAkisiAsamasi, 
   kapanis_kalite_onay: ['kapanis', 'Kalite onayı'], kapanis_mudur_onay: ['kapanis', 'Müdür onayı'],
   kapanis_kalite_ret: ['kapanis', 'Kalite geri çevirdi'], kapanis_mudur_ret: ['kapanis', 'Müdür geri çevirdi'],
   kapanis_muaf: ['kapanis', 'Madde muaf tutuldu'], kapanis_tamamlandi: ['kapanis', 'Emir kapandı'], kapanis_geri_acildi: ['kapanis', 'Emir geri açıldı'],
+  ilk_parca_onay: ['kalite', 'İlk parça onaylandı'], ilk_parca_ret: ['kalite', 'İlk parça reddedildi'],
+  numune_istendi: ['kalite', 'Numune istendi'], numune_onay: ['kalite', 'Numune onaylandı'], numune_ret: ['kalite', 'Numune reddedildi'],
+  numune_sapma: ['kalite', 'Numune sapmayla kabul edildi'],
+  hatali_ayrildi: ['kalite', 'Hatalı parça ayrıldı'], hatali_rework: ['kalite', 'Hatalı parça: yeniden işleme'],
+  hatali_hurda: ['kalite', 'Hatalı parça: hurda'], hatali_red: ['kalite', 'Hatalı parça: red'], hatali_kabul: ['kalite', 'Hatalı parça: kabul'],
+  hatali_sartli_kabul: ['kalite', 'Hatalı parça: şartlı kabul'],
 };
 // Kapanışta onayın geri çevrilmesi kişinin bakması gereken satırdır (Reddedildi); geri açılış ve onayı kaldırma Geri alındı.
+// 4248 G3: ilk parça ve numune reddi, hatalı parçada red kararı da Reddedildi.
 const ASAMA_SONUCU: Partial<Readonly<Record<AsamaTuru, UretimAkisiSonucu>>> = {
   kapanis_kalite_ret: 'reddedildi', kapanis_mudur_ret: 'reddedildi', kapanis_geri_acildi: 'geri_alindi', hazirlik_kaldir: 'geri_alindi',
+  ilk_parca_ret: 'reddedildi', numune_ret: 'reddedildi', hatali_red: 'reddedildi',
 };
+// Adedi Neden'de yazılan satırlar ("N adet"): emir açılışı, ilk parça kararı ve hatalı parça. Hatalı parça kararı sayı sütunu taşımaz:
+// karar kendi sayımını (sağlam ya da hurda) yazar ve o sayım Üretim satırıdır; burada da sayılsa toplam iki kez sayardı (Risk G3).
+const adetNedende = (t: AsamaTuru): boolean => t === 'emir_acildi' || t.startsWith('ilk_parca_') || t.startsWith('hatali_');
 
 // Madde adları ekrandaki adlarla aynıdır (hazırlık ve kapanış ekranları); bilinmeyen kod olduğu gibi görünür.
 const HAZIRLIK_MADDE_ADI: Readonly<Record<Exclude<HazirlikMaddesi, keyof typeof OPERASYONA_OZGU_MADDE_ADI>, string>> = {
@@ -184,9 +202,11 @@ export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
   const fasonYeri: UretimAkisiYerSecimi | null = k.tur === 'fason_gidis' || k.tur === 'fason_donus'
     ? { tur: 'fason', ad: k.firma?.ad ?? 'Fason firması', konumId: null, istasyonId: null, firmaId: k.firma?.id ?? null, rota: false, islem: null }
     : null;
-  const adet = k.tur === 'emir_acildi' && k.adet !== null ? `${String(k.adet)} adet` : null;
+  const adet = adetNedende(k.tur) && k.adet !== null ? `${String(k.adet)} adet` : null;
   const madde = k.madde === null ? null : k.tur.startsWith('kapanis_') ? kapanisMaddeAdi(k.madde) : hazirlikMaddeAdi(k.madde);
-  const nedenler = [adet, madde, k.gerekce].filter((x): x is string => x !== null && x !== '');
+  const kritik = k.kritik === true ? 'Kritik' : null;
+  const balon = k.balon == null ? null : `${String(k.balon)} balon`;
+  const nedenler = [kritik, adet, balon, madde, k.nedenAdi ?? null, k.gerekce].filter((x): x is string => x != null && x !== '');
   return {
     id: k.id, zaman: k.zaman, asama, islem, emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: k.istasyon, ureten: k.ureten,
     baslangic: null, bitis: null, sureDk: null,
