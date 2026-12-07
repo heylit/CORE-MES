@@ -95,6 +95,8 @@ export const makineDevral = (
   ));
 // 4213-2: "Sorarak geç" ile aşılan engellerin izi (Adım Durumu, Üretim akışı "Engel aşıldı").
 export { kuralGecisleriGetir as kuralGecisleri, type KuralGecisiSatiri } from './sorgular.ts';
+// 4248 G6: Üretim akışının "Engel aşıldı" kaynağı (parti ve imleçle).
+export { uretimAkisiKuralGecisleri, type KuralGecisiAkisSatiri } from './sorgular.ts';
 // Adet verilirse sayım ona eşitlenir: başkasının sayımını düşürmesin diye kişi işe katılmış ya da düzeltme işlemli olmalı (185 a).
 // Akışlı ya da bekleyen adım önceki adım bitmeden bitmez (CAKISMA, 649 a); eksi bakiyeyle bitiş uyarı döner (654 a).
 // İlk parça kararı bekleyen parça varken adım bitmez (CAKISMA, 2521 b).

@@ -18,6 +18,7 @@ export {
 } from './sorgular/adim/sorgular.ts';
 export {
   type KuralGecisiEylemi, type KuralGecisiKipi, type KuralGecisiYazisi, kuralGecisiEkle, type KuralGecisiSatiri, kuralGecisleriGetir, alismaIziVarMi, alismaGecisleriGetir, type AlismaGecisiOkumasi, sonYediGunGecisSayisi,
+  uretimAkisiKuralGecisleri, type KuralGecisiAkisSatiri,
 } from './sorgular/kural-gecisi/sorgular.ts';
 export {
   type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle,

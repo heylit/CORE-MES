@@ -2,7 +2,7 @@ import type {
   UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu, UretimAkisiYerSecimi, UretimAkisiYerTuru,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { SORUNLU_SONUCLAR, URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import { OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
@@ -271,6 +271,42 @@ export function yansimaAkisSatiri(k: YansimaAkisKaynagi): UretimAkisiSatiri {
     emir: k.emir, parca: k.parca, adim: null, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
     baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'terminal',
     sonuc: YANSIMA_SONUCU[k.sonuc], sahip: null, neden: k.neden,
+    giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
+// ---- 4248 G6: aşılan engel (4213 kural geçişi izi; Sorarak geç, Direkt geç ve alışma kipi) -------------------------------------
+export interface KuralGecisiAkisKaynagi {
+  id: string;
+  zaman: string;
+  kural: string;
+  kip: 'sor' | 'gec' | 'alisma';
+  eylem: string;
+  gerekce: string | null;
+  ayrinti: string;
+  emir: { id: number; no: string };
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  makine: AdliKimlik | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+}
+// 4273: ad listesi terminal gerekçe penceresi, Terminal kuralları sayfası ve geçilen kurallar listesiyle tek kaynaktır; tanınmayan kod kendisiyle görünür.
+const KURAL_ADI: Readonly<Record<string, string>> = GECIS_KURALI_ADI;
+const KIP_ADI: Readonly<Record<KuralGecisiAkisKaynagi['kip'], string>> = { sor: 'Gerekçeyle geçti', gec: 'Uyarıyla geçti', alisma: 'Alışma kipi' };
+const EYLEM_ADI: Readonly<Record<string, string>> = {
+  baslat: 'Başlatma', devam: 'Devam', devral: 'Devralma', ayar: 'Ayar', katil: 'Katılma', sayim: 'Sayım', onay: 'Onay', bitir: 'Bitirme',
+  durus: 'Duruş', hurda: 'Hurda',
+};
+// Geçiş sayı taşımaz: geçilen komutun kendi satırı (başlatma, sayım) ayrıca yazılır, adet orada sayılır.
+export function kuralGecisiAkisSatiri(k: KuralGecisiAkisKaynagi): UretimAkisiSatiri {
+  const neden = [KURAL_ADI[k.kural] ?? k.kural, KIP_ADI[k.kip], k.gerekce === null ? null : `Gerekçe: ${k.gerekce}`, k.ayrinti]
+    .filter((x): x is string => x !== null && x.trim() !== '').join(' · ');
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: EYLEM_ADI[k.eylem] ?? 'Terminal komutu',
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'terminal',
+    sonuc: 'engel_asildi', sahip: null, neden,
     giren: null, nereden: null, cikan: null, nereye: null,
   };
 }
