@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { ElleDuzeltmeBilgisi, ElleHareketCevabi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
+import type { ElleDuzeltmeBilgisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import type { UretimAkisiCevabi, UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
   SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI,
@@ -13,6 +13,7 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
@@ -20,6 +21,7 @@ import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 import {
   BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, taslakGovdesi, taslakHatalari, type GirisAlani, type GirisTaslagi,
 } from './uretim-akisi-giris.ts';
+import { elleKomutGonder, hatadanSonraKimlik } from './uretim-akisi-gonder.ts';
 import './uretim-akisi.css';
 
 // 4218 dilim 1 (karar madde 1 A): üretimin bütün girişleri ve reddedilen komutları tek listede. Liste sunucuda süzülür ve
@@ -34,7 +36,8 @@ const IZGARA = 'uretim-akisi';
 
 // duzelt: düzeltme taslağı; asil satır olduğu gibi gösterilir, yalnız türünün adedi ve neden yazılır.
 interface Duzeltme { sayimId: number; emirId: number; tur: 'saglam' | 'hurda'; etkin: number; asil: UretimAkisiSatiri }
-interface Taslak { anahtar: string; d: GirisTaslagi; sunucu: string | null; duzelt?: Duzeltme }
+// kimlik: tekrar korumalı komutun istek kimliği; taslak değişince yenilenir (kart 4269).
+interface Taslak { anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme }
 const TASLAK_ONEKI = 'taslak-';
 
 const SONUC: Readonly<Record<UretimAkisiSonucu, { ad: string; ton: RozetTonu }>> = {
@@ -228,7 +231,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
           d.makine = makineSecenekleri(d.emir, d.adim).find((x) => x.baslik === baslik)?.deger ?? '';
         }
         if (a === 'hurda' && Number(v === '' ? '0' : v) === 0) d.neden = '';
-        return { ...t, d, sunucu: null };
+        return { ...t, d, sunucu: null, kimlik: yeniIstekKimligi() };
       }));
     },
   });
@@ -240,7 +243,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const ekle = (on: Partial<GirisTaslagi> = {}) => {
     const anahtar = `${TASLAK_ONEKI}${String(sayac)}`;
     setSayac((n) => n + 1);
-    setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, ...on }, sunucu: null }, ...l]);
+    setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, ...on }, sunucu: null, kimlik: yeniIstekKimligi() }, ...l]);
     setAcilacak({ anahtar, sutun: on.emir === undefined ? 'emir' : on.adim === undefined ? 'adim' : 'ureten' });
   };
   const duzeltmeAc = async (s: UretimAkisiSatiri) => {
@@ -252,7 +255,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
       const anahtar = `${TASLAK_ONEKI}duzelt-${String(b.sayimId)}`;
       if (taslaklar.some((t) => t.anahtar === anahtar)) { setAcilacak({ anahtar, sutun: b.tur }); return; }
       const duzelt: Duzeltme = { sayimId: b.sayimId, emirId: b.emirId, tur: b.tur, etkin: b.adet, asil: { ...s, [b.tur]: b.adet } };
-      setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, [b.tur]: String(b.adet) }, sunucu: null, duzelt }, ...l]);
+      setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, [b.tur]: String(b.adet) }, sunucu: null, kimlik: yeniIstekKimligi(), duzelt }, ...l]);
       setAcilacak({ anahtar, sutun: b.tur });
     } catch (h) {
       bildirim.bildir('hata', hataIletisi(h, 'Kayıt düzeltmeye açılamadı.'));
@@ -274,15 +277,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
         const dg = z === undefined ? null : duzeltmeGovdesi(z.sayimId, t.d[z.tur], t.d.aciklama, z.etkin);
         if (g === null && dg === null) continue;
         try {
-          const c = z !== undefined && dg !== null
-            ? await api.post<ElleHareketCevabi>(`/adimli-emirler/${String(z.emirId)}/elle-duzeltme`, dg)
-            : await api.post<ElleHareketCevabi>(`/adimli-emirler/${String(g!.emirId)}/elle-hareket`, g!.govde);
+          const c = await elleKomutGonder(z !== undefined && dg !== null
+            ? { tur: 'duzeltme', emirId: z.emirId, govde: dg }
+            : { tur: 'hareket', emirId: g!.emirId, govde: g!.govde }, t.kimlik);
           if (z === undefined) yazilan += 1; else duzeltilen += 1;
           setTaslaklar((l) => l.filter((x) => x.anahtar !== t.anahtar));
           if (c.uyari !== null) bildirim.bildir('bilgi', c.uyari);
         } catch (h) {
           const ileti = hataIletisi(h, z === undefined ? 'Üretim girişi yazılamadı.' : 'Düzeltme yazılamadı.');
-          setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti } : x)));
+          setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti, kimlik: hatadanSonraKimlik(h, x.kimlik) } : x)));
           bildirim.bildir('hata', ileti);
           break;
         }
