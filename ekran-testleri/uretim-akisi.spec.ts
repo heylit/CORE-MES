@@ -118,6 +118,7 @@ test('Üretim akışı 4276: saatsiz elle sayım yalnız tarihle; süren adımı
       emir: { id: 7, no: 'ORN-UE-7' }, adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, baslangic: '2026-12-04T05:15:00Z', saglam: 40 },
   ];
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/akis/uretim-akisi/csv?*', (r) => r.fulfill({ json: { satirlar } }));
   await ac('/uretim-emirleri?gorunum=akis');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   const saatsiz = tablo.getByRole('row').filter({ hasText: '60' });
@@ -130,8 +131,7 @@ test('Üretim akışı 4276: saatsiz elle sayım yalnız tarihle; süren adımı
   // Telefonda kartta da görünür (süren adımın başlangıcı kartın satırıdır).
   await expect(suren.getByText('4 Ara 2026 08:15')).toBeVisible();
   // CSV ve ayrıntı da saatsiz satırı yalnız tarihle verir.
-  await page.getByTitle('Tablo seçenekleri').click();
-  const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV dışa aktar' }).click()]);
+  const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV', exact: true }).click()]);
   const csv = readFileSync(await indirme.path(), 'utf8').split(/\r?\n/);
   expect(csv.find((l) => l.includes('"Elle"'))).toMatch(/^"5 Ara 2026";/);
   expect(csv.find((l) => l.includes('"Terminal"'))).toMatch(/^"5 Ara 2026 12:00";/);
@@ -171,8 +171,22 @@ test('Üretim akışı 4276: Tümü ve tarih aralığı sunucuya gider, ters ara
   await expect.poll(() => istekler.at(-1)?.get('aralik')).toBe('ozel');
   expect(istekler.at(-1)?.get('bas')).toBe(istekler.at(-1)?.get('bit'));
   await bas.fill('2026-12-03');
+  // Hata yazısı çıkınca komşu alanlar yerinde kalır, yazı başka alanın üstüne binmez (Arayüz 4276-2 biçim 1).
+  const kutular = () => suz.locator(':scope > *').evaluateAll((l) => l.map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y]; }));
+  const once = await kutular();
   await bit.fill('2026-12-01');
-  await expect(page.getByText('Bitiş başlangıçtan önce olamaz')).toBeVisible();
+  const hata = page.getByText('Bitiş başlangıçtan önce olamaz');
+  await expect(hata).toBeVisible();
+  expect(await kutular(), 'komşu alanlar kaymaz').toEqual(once);
+  await expect(page.getByRole('status').filter({ hasText: 'Yükleniyor' }), 'istek gitmezken yükleniyor denmez').toHaveCount(0);
+  const h = (await hata.boundingBox())!;
+  const ust = await suz.locator(':scope > *').evaluateAll((l, hb) => l.filter((e) => !e.contains(document.querySelector('.tc-alan-alt'))).some((e) => {
+    const r = e.getBoundingClientRect();
+    return r.x < hb.x + hb.width && hb.x < r.right && r.y < hb.y + hb.height && hb.y < r.bottom;
+  }), h);
+  expect(ust, 'hata yazısı komşu alanın üstüne binmez').toBe(false);
+  const altSinir = (await suz.boundingBox())!;
+  expect(h.y + h.height, 'hata yazısı süzgeç alanının içinde').toBeLessThanOrEqual(altSinir.y + altSinir.height + 1);
   const sayi = istekler.length;
   await bit.fill('2026-12-05');
   await expect.poll(() => istekler.at(-1)?.get('bit')).toBe('2026-12-05');
@@ -180,6 +194,56 @@ test('Üretim akışı 4276: Tümü ve tarih aralığı sunucuya gider, ters ara
   expect(istekler.some((q) => q.get('bas') === '2026-12-03' && q.get('bit') === '2026-12-01'), 'ters aralık istenmez').toBe(false);
   await expect(page.getByText('Bitiş başlangıçtan önce olamaz')).toHaveCount(0);
   await expect(not).toHaveCount(0);
+  await sayfaTasmaz(page);
+});
+
+// 4276-3: tablo içi arama ve sütun süzgeci sunucuya gider (kısa beklemeyle); süzgeç yalnız sunucunun süzdüğü sütunlarda;
+// CSV bütün eşleşen satırları sunucudan alır (sayfadakiler değil), Sağlam sayıyla; çok kayıtta sunucunun iletisi görünür.
+test('Üretim akışı 4276-3: arama ve sütun süzgeci sunucuya gider; CSV bütün eşleşenler, 413 iletisi', async ({ page, ac }) => {
+  const istekler: URLSearchParams[] = [];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => { istekler.push(new URL(r.request().url()).searchParams); return r.fulfill({ json: cevap(SATIRLAR) }); });
+  const csvIstekleri: URLSearchParams[] = [];
+  let csvCok = false;
+  // Elle sayımın Sağlam hücresinde Düzelt düğmesi de durur: CSV yine yalnız sayıyı yazar.
+  const tumu = [...SATIRLAR, { ...SATIRLAR[1]!, id: 'k9', zaman: '2026-12-01T07:40:00Z', saglam: 77 }, SAYIM as unknown as (typeof SATIRLAR)[number]];
+  await page.route('**/api/akis/uretim-akisi/csv?*', (r) => {
+    csvIstekleri.push(new URL(r.request().url()).searchParams);
+    return csvCok ? r.fulfill({ status: 413, json: { kod: 'COK_BUYUK', mesaj: 'ORN çok kayıt; aralığı ya da süzgeci daraltın.' } }) : r.fulfill({ json: { satirlar: tumu } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('Çalışma')).toBeVisible();
+
+  await page.getByRole('searchbox', { name: 'Akışta ara' }).fill('ORN-UE');
+  await expect.poll(() => istekler.at(-1)?.get('ara')).toBe('ORN-UE');
+  expect(istekler.filter((q) => q.get('ara') === 'ORN-U').length, 'her harfte istek gitmez').toBe(0);
+
+  const g = page.viewportSize()!.width;
+  if (g >= 1280) {
+    await page.getByRole('button', { name: 'Emir sütunu' }).click();
+    await page.getByRole('searchbox', { name: 'Emir süzgeci' }).fill('ue-7');
+    await expect.poll(() => istekler.at(-1)?.get('s_emir')).toBe('ue-7');
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: 'İşlem sütunu' }).click();
+    await expect(page.getByRole('searchbox', { name: 'İşlem süzgeci' }), 'sunucunun süzmediği sütunda süzgeç yok').toHaveCount(0);
+    await page.keyboard.press('Escape');
+  }
+
+  const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV', exact: true }).click()]);
+  const csv = readFileSync(await indirme.path(), 'utf8').split(/\r?\n/).filter((l) => l !== '');
+  expect(csv.length, 'başlık + bütün eşleşen satırlar (sayfada 3)').toBe(1 + tumu.length);
+  expect(csvIstekleri.at(-1)?.get('ara')).toBe('ORN-UE');
+  if (g >= 1280) expect(csvIstekleri.at(-1)?.get('s_emir')).toBe('ue-7');
+  const baslik = csv[0]!.split(';');
+  const saglam = baslik.indexOf('"Sağlam"');
+  expect(saglam).toBeGreaterThan(-1);
+  expect(csv.find((l) => l.includes('"Çalışma"'))?.split(';')[saglam]).toBe('"12"');
+  expect(csv.filter((l) => l.split(';')[saglam] === `"${String(SAYIM.saglam)}"`).length, 'Düzelt düğmeli Sağlam hücresi sayı').toBeGreaterThan(0);
+  expect(csv.some((l) => l.includes('Düzelt')), 'CSV\'de düğme metni yok').toBe(false);
+
+  csvCok = true;
+  await page.getByRole('button', { name: 'CSV', exact: true }).click();
+  await expect(page.getByText('ORN çok kayıt; aralığı ya da süzgeci daraltın.')).toBeVisible();
   await sayfaTasmaz(page);
 });
 

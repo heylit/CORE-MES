@@ -1,15 +1,15 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi } from '#cekirdek/hata.ts';
+import { bulunamadi, cokBuyuk } from '#cekirdek/hata.ts';
 import { uygulananSayfaBoyu } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 // 4248 G4c: paket belgesini okuyabilen (Arkon belge uçlarıyla aynı liste) Gönderim satırlarını görür.
 import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import type {
-  UretimAkisiCevabi, UretimAkisiImleci, UretimAkisiPenceresi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu,
+  UretimAkisiCevabi, UretimAkisiCsvCevabi, UretimAkisiImleci, UretimAkisiPenceresi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
-  URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_KAYNAK_BUTCESI, URETIM_AKISI_PARTI, URETIM_AKISI_SAYFA_BOYU, URETIM_AKISI_SAYIM_SINIRI, URETIM_AKISI_SURE_BUTCESI_MS,
+  URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_CSV_SINIRI, URETIM_AKISI_KAYNAK_BUTCESI, URETIM_AKISI_PARTI, URETIM_AKISI_SAYFA_BOYU, URETIM_AKISI_SAYIM_SINIRI, URETIM_AKISI_SURE_BUTCESI_MS,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { uretimAkisiPaketYayinlari } from '../denetim/disari.ts';
 import type { PaketYayinSatiri } from '../denetim/disari.ts';
@@ -118,6 +118,32 @@ async function pencereSinirlari(db: Db, sorgu: UretimAkisiSorgusu): Promise<{ ba
 export async function uretimAkisi(
   db: Db, sorgu: UretimAkisiSorgusu, kullanici: Kullanici, ayar: AkisOkumaAyari = AKIS_OKUMA_AYARI,
 ): Promise<UretimAkisiCevabi> {
+  const sayfaBoyu = uygulananSayfaBoyu(sorgu.sayfaBoyu, { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU });
+  const atla = (sorgu.sayfa - 1) * sayfaBoyu;
+  const o = await akisOku(db, sorgu, kullanici, ayar, atla, sayfaBoyu);
+  const toplam = Math.min(o.eslesen, ayar.sayimSiniri);
+  const tasan = !o.sinirli && toplam > 0 && atla >= toplam;
+  return {
+    satirlar: await adimYerleriniDoldur(db, tasan ? o.sonSayfa : o.sayfa),
+    toplam, sayfa: tasan ? Math.ceil(toplam / sayfaBoyu) : sorgu.sayfa, sayfaBoyu,
+    ...(o.sinirli ? { toplamSinirli: true } : {}),
+    asamalar: o.asamalar,
+  };
+}
+
+// 4276-3 (Risk k5): CSV ekrandaki süzgeçle bütün eşleşen satırları alır (sayfa yok); sınırı ya da okuma bütçesini aşan istek 413 ile
+// "daraltın" der (yarım dosya verilmez). Yetki ve kapsam listeyle aynı okuyuculardan.
+export async function uretimAkisiCsv(
+  db: Db, sorgu: UretimAkisiSorgusu, kullanici: Kullanici, ayar: AkisOkumaAyari = AKIS_OKUMA_AYARI, sinir = URETIM_AKISI_CSV_SINIRI,
+): Promise<UretimAkisiCsvCevabi> {
+  const o = await akisOku(db, sorgu, kullanici, { ...ayar, sayimSiniri: sinir }, 0, sinir);
+  if (o.sinirli) throw cokBuyuk(`Bu süzgeçle ${sinir.toLocaleString('tr-TR')} kayıttan çok kayıt var ya da okuma süresi doldu; aralığı ya da süzgeci daraltın.`);
+  return { satirlar: await adimYerleriniDoldur(db, o.sayfa) };
+}
+
+async function akisOku(
+  db: Db, sorgu: UretimAkisiSorgusu, kullanici: Kullanici, ayar: AkisOkumaAyari, atla: number, sayfaBoyu: number,
+): Promise<{ sayfa: UretimAkisiSatiri[]; sonSayfa: UretimAkisiSatiri[]; eslesen: number; sinirli: boolean; asamalar: UretimAkisiCevabi['asamalar'] }> {
   const pencere = await pencereSinirlari(db, sorgu);
   const ad = adBaglami(db);
   const kapanisOkur = KAPANIS_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i));
@@ -137,8 +163,6 @@ export async function uretimAkisi(
     ...(ARKON_SAYFA_ISLEMLERI.some((i) => islemVarMi(kullanici, i))
       ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiPaketYayinlari(db, p), (x) => gonderimSatirlari(db, x))] : []),
   ];
-  const sayfaBoyu = uygulananSayfaBoyu(sorgu.sayfaBoyu, { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU });
-  const atla = (sorgu.sayfa - 1) * sayfaBoyu;
   const sayac = akisSayaci(sorgu);
   const sayfa: UretimAkisiSatiri[] = [];
   // Taşan sayfa (daralan süzgeç) son sayfaya çekilir (sayfaliListe ile aynı): son tam ya da yarım sayfa ayrıca tutulur.
@@ -168,14 +192,7 @@ export async function uretimAkisi(
     if ((eslesen - 1) % sayfaBoyu === 0) sonSayfa = [];
     sonSayfa.push(s);
   }
-  const toplam = Math.min(eslesen, ayar.sayimSiniri);
-  const tasan = !sinirli && toplam > 0 && atla >= toplam;
-  return {
-    satirlar: await adimYerleriniDoldur(db, tasan ? sonSayfa : sayfa),
-    toplam, sayfa: tasan ? Math.ceil(toplam / sayfaBoyu) : sorgu.sayfa, sayfaBoyu,
-    ...(sinirli ? { toplamSinirli: true } : {}),
-    asamalar: sayac.asamalar,
-  };
+  return { sayfa, sonSayfa, eslesen, sinirli, asamalar: sayac.asamalar };
 }
 
 // Kişi ve istasyon adları her partide okunur; makine listesi ve neden adları istekte bir kez (gerekince).
