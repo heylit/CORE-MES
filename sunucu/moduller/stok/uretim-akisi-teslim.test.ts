@@ -91,7 +91,7 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
   after(async () => { adimStatusuCozucusuKaydet(async () => null); await ortam?.kaldir(); });
 
   // İki adımlı emir: OP 10 (A) HM'yi OP 10 statüsüne çevirir; çıktı (HM, OP 10 statüsü) A istasyonunda durur. OP 20 B'dedir.
-  async function emirKur() {
+  async function emirKur(ikinciTur: 'makine' | 'fason' | 'firmasiz' = 'makine') {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
     const [a, b] = [await istasyon(), await istasyon()];
     sira += 1;
@@ -106,7 +106,14 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
        VALUES ($1, 'yarimamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id`, [ym, kisiler.get('yonetici')]))!.id;
     if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
-    const isEmirleri = [await adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), await adim(2, b, [])];
+    const ikinci = await adim(2, b, []);
+    if (ikinciTur === 'fason') {
+      const firma = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`ORN Fason ${sira}`, kisiler.get('yonetici')]))!.id;
+      // Fason adımın istasyonu kısıtla boştur (uretim_emirleri_is_emri_fason_istasyonsuz): rota hedefi olamaz.
+      Object.assign(ikinci, { kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 });
+    } else if (ikinciTur === 'firmasiz') Object.assign(ikinci, { kaynak: null, fasonFirmasiz: true, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 });
+    const isEmirleri = [await adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), ikinci];
     const { uretimEmriId: e } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, { projeId, malzemeNo: ym, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyon, isEmirleri }));
     const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id);
     const s10 = (await o().sahip.tek<{ id: number }>(
@@ -121,7 +128,7 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     const ka = (await o().vt.tx((db) => sorgular.istasyonKonumu(db, a)))!;
     const ara = (await o().sahip.tek<{ id: number }>(
       "INSERT INTO stok_konum (depo_id, kod, tur, ad) SELECT depo_id, $1, 'ara_alan', 'ORN ara alan' FROM stok_konum WHERE id = $2 RETURNING id", [`ORN-ARA-${sira}`, ka]))!.id;
-    return { e, op10: op10!, op20: op20!, hm, s10, a, b, ka, ara };
+    return { e, op10: op10!, op20: op20!, hm, ym, s10, a, b, ka, ara };
   }
   const akisla = (x: Awaited<ReturnType<typeof emirKur>>, ek: Record<string, unknown>) => ({
     malzemeId: x.hm, miktar: '1.2', statuId: x.s10, kaynak: { istasyonId: x.a }, uretimEmriId: x.e, birak: true, ...ek,
@@ -154,7 +161,7 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     const x = await emirKur();
     const y = await emirKur();
     const baska = await gonder('operator', akisla(x, { hedef: { istasyonId: x.b }, akis: { isEmriId: y.op10 } }));
-    assert.deepEqual([baska.durum, baska.govde.alan], [400, 'akis.isEmriId'], JSON.stringify(baska.govde));
+    assert.deepEqual([baska.durum, baska.govde.alan, baska.govde.mesaj], [400, 'akis.isEmriId', 'Adım bu emrin değil.'], JSON.stringify(baska.govde));
     const parca = await gonder('depo', akisla(x, { statuId: null, kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: x.b }, akis: { isEmriId: x.op10 } }));
     assert.deepEqual([parca.durum, parca.govde.alan], [400, 'akis.isEmriId'], JSON.stringify(parca.govde));
     const once = await izSayisi();
@@ -181,5 +188,41 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
   test('yetkisiz: stok.istek olmayan akıştan gönderemez (403)', async () => {
     const x = await emirKur();
     assert.equal((await gonder('sevkiyat', akisla(x, { hedef: { istasyonId: x.b }, akis: { isEmriId: x.op10 } }))).durum, 403);
+  });
+
+  // ---- Test bakışı D4 (maddeler 2-4) -----------------------------------------------------------------------------------------------
+  test('Test 2: son adımdan emrin ürünü (statüsüz) gönderilir; rota yok, gerekçe ister; başka parça 400', async () => {
+    const x = await emirKur();
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, NULL, 'serbest', '3', now())", [x.ym, x.ka]);
+    const urun = (ek: Record<string, unknown>) => gonder('operator', akisla(x, { malzemeId: x.ym, statuId: null, miktar: '1', hedef: { konumId: x.ara }, ...ek }));
+    const gerekcesiz = await urun({ akis: { isEmriId: x.op20 } });
+    assert.deepEqual([gerekcesiz.durum, gerekcesiz.govde.alan], [400, 'akis.gerekce'], 'son adımda rota hedefi yok');
+    const c = await urun({ akis: { isEmriId: x.op20, gerekce: 'ORN sevke hazır' } });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual((await izler(c.govde.teslim.id)).map((z) => [z.rota_disi, z.kaynak_is_emri_id]), [[true, x.op20]]);
+    const parca = await gonder('operator', akisla(x, { hedef: { konumId: x.ara }, akis: { isEmriId: x.op20, gerekce: 'ORN deneme' } }));
+    assert.deepEqual([parca.durum, parca.govde.alan, parca.govde.mesaj], [400, 'akis.isEmriId', 'Gönderilen parça bu adımın çıktısı değil.'], 'son adımda önceki adımın parçası çıktı değil');
+  });
+
+  test('Test 3: sonraki adım fasonsa (firmalı ya da firmasız) rota hedefi yok; sonraki istasyon sanılan yere de gerekçe ister', async () => {
+    for (const tur of ['fason', 'firmasiz'] as const) {
+      const x = await emirKur(tur);
+      const r = await gonder('operator', akisla(x, { hedef: { istasyonId: x.b }, akis: { isEmriId: x.op10 } }));
+      assert.deepEqual([r.durum, r.govde.alan], [400, 'akis.gerekce'], `${tur}: ${JSON.stringify(r.govde)}`);
+      const c = await gonder('operator', akisla(x, { hedef: { istasyonId: x.b }, akis: { isEmriId: x.op10, gerekce: 'ORN fasona çıkış' } }));
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      assert.deepEqual((await izler(c.govde.teslim.id)).map((z) => z.rota_disi), [true], tur);
+    }
+  });
+
+  test("Test 4: itiraz edilen akış teslimi Nereye'de sayılmaz; çıktı yeniden istasyonda görünür", async () => {
+    const x = await emirKur();
+    const c = await gonder('operator', akisla(x, { hedef: { istasyonId: x.b }, akis: { isEmriId: x.op10 } }));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const ozet = async () => (await o().vt.tx((db) => adimYerOzetleri(db, [{ isEmriId: x.op10, uretimEmriId: x.e, istasyonId: x.a }]))).get(x.op10)!;
+    assert.equal((await ozet()).nereyeTeslim?.id, c.govde.teslim.id);
+    await o().sahip.sorgu("UPDATE stok_teslim SET itiraz_nedeni = 'ORN yanlış yer', itiraz_kisi_id = $2, itiraz_zamani = now() WHERE id = $1", [c.govde.teslim.id, kisiler.get('operator')]);
+    const sonra = await ozet();
+    assert.deepEqual([sonra.nereyeTeslim, sonra.nereye?.id], [null, x.ka], 'itiraz edilen teslim sayılmaz');
   });
 });
