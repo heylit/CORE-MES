@@ -2398,6 +2398,8 @@ test('Kokpit 3414 b: liste düzeni; plansız sipariş satırdan planlanır, sonu
   const diger = kokpit.getByRole('menu', { name: 'Diğer' });
   await expect(diger.getByRole('menuitem', { name: /Ayrıntılı Kokpit/ })).toHaveCount(0);
   await expect(diger.getByRole('menuitem', { name: 'Ayarlar' })).toBeVisible();
+  // Motor menüde değildir (4246): okunur tahtası buradan açılır.
+  await expect(diger.getByRole('menuitem', { name: /^Motor tahtası/ })).toBeVisible();
   await expect(kokpit).toHaveAttribute('data-duzen', 'liste');
   await tasma();
   await diger.getByRole('menuitem', { name: 'Matris' }).click();

@@ -641,7 +641,7 @@ describe('Kokpit', () => {
     arac('Ayarlar');
     // Araçlar yalnız görünüm ve ayar taşır; tüm planın yönü Plan menüsündedir (3365-4, 3504 b), iki menüde planlama durmaz.
     const adi = (x: Element): string => (x.textContent ?? '').slice(0, (x.textContent ?? '').length - (x.querySelector('small')?.textContent?.length ?? 0));
-    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Dünle karşılaştır', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar']);
+    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Dünle karşılaştır', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar', 'Motor tahtası']);
     // Sorun turu şimdilik kapalıdır: üst şeritte düğmesi yoktur.
     expect(screen.queryByRole('button', { name: 'Sorunları sırayla çöz' })).toBeNull();
     fireEvent.click(arac('Duruş ve mesai'));
@@ -2690,6 +2690,42 @@ describe('Kokpit tek görünüm', () => {
     fireEvent.click(diger('Duruş ve mesai'));
     expect(screen.getByRole('complementary', { name: 'Duruş ve mesai' })).toBeTruthy();
     expect(document.querySelector('.tc-pyq')?.getAttribute('data-duzen')).toBe('liste');
+  });
+
+  it("Motor menüde değildir; Diğer'deki Motor tahtası Motor'u açar (4246)", () => {
+    sadeAc();
+    gitSade.mockClear();
+    fireEvent.click(diger('Motor tahtası'));
+    expect(gitSade.mock.calls).toEqual([['plan']]);
+  });
+
+  // 4246: başka sayfadan sipariş seçili gelinince Kokpit o emrin satırını görünüme getirir; seçim başına bir kez, seçim yoksa hiç.
+  it('sipariş seçili açılınca seçili emrin satırı görünüme kaydırılır; yeniden çizimde tekrar kaydırılmaz, seçimsiz açılışta kaydırılmaz (4246)', () => {
+    const kaydir = vi.fn();
+    const eski = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView');
+    Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, writable: true, value: kaydir });
+    try {
+      const ciz = (secim: PlanlamaSecimi) => (
+        <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
+          <Kokpit
+            depo={DEPO} calisma={ornekCalisma()} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+            olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={secim} sec={vi.fn()}
+          />
+        </Yuvali></BildirimSaglayici></MemoryRouter>
+      );
+      const { rerender, unmount } = render(ciz(BOS_SECIM));
+      const emreKaydirma = () => kaydir.mock.contexts.filter((el) => el instanceof HTMLElement && (el.dataset['satir'] ?? el.dataset['listeSatir']) === '2');
+      expect(emreKaydirma()).toHaveLength(0);
+      rerender(ciz({ ...BOS_SECIM, siparis: '2' }));
+      expect(emreKaydirma()).toHaveLength(1);
+      expect(kaydir.mock.calls[kaydir.mock.contexts.indexOf(emreKaydirma()[0])]).toEqual([{ block: 'nearest', inline: 'nearest' }]);
+      fireEvent.click(diger('Sıkı satırlar'));
+      rerender(ciz({ ...BOS_SECIM, siparis: '2' }));
+      expect(emreKaydirma()).toHaveLength(1);
+      unmount();
+    } finally {
+      if (eski) Object.defineProperty(Element.prototype, 'scrollIntoView', eski); else delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
   });
 
   it('Matris liste düzeninde açılır; "Listeye dön" sipariş tablosunu geri getirir', () => {

@@ -3,7 +3,8 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 // Planlama plan modülünün tek sayfasıdır (658 b, 661 a): Reçete ve Rota planı besler, planı Planlama ve motoru kurar. Maddeler eski
 // Reçete ve Rota > Planlama grubunun aynısıdır; madde anahtarı görünümün adıdır. Planlama maddeleri planlama sayfalarını görme işlemini
 // ister (yönetici, müdür ve planlama; 195 a, 663 a), maliyet ve kâr gösteren Maliyet maddesi birim maliyet okumasını (planlama rolü maliyet görmez, 200 a).
-// Kokpit planın tek yeridir (3282-1 a, 3282-2 b): ilk madde ve kök adres odur; Motor okunur olarak menüde kalır.
+// Kokpit planın tek yeridir (3282-1 a): ilk madde ve kök adres odur. Motor (okunur tahta) menüde değildir (4246 a); Kokpit'in Diğer
+// menüsünden açılır, adresi `/plan/plan` kalır (planlama/gorunumler.ts menü dışı görünüm).
 // Sekmeli maddeler (3038 Kapasite, 4246): aynı işi gören ya da aynı yetkiyi isteyen eski sayfalar tek maddenin sekmeleridir; sekme anahtarı
 // eski sayfanın anahtarıdır, eski adres o sekmeyi açar (planlama/gorunumler.ts). İlk sekme maddenin kendi yoludur. Maliyet sekmeleri aynı
 // yetkidedir, ayrı maddede kalır.
@@ -18,7 +19,6 @@ export const PLAN_IKINCI_MENU = {
   gruplar: [
     { maddeler: [
       { anahtar: 'kokpit', baslik: 'Kokpit', yol: '/plan', simge: 'target', islem: 'plan.planlama-oku' },
-      { anahtar: 'plan', baslik: 'Motor', yol: '/plan/plan', simge: 'gantt', islem: 'plan.planlama-oku' },
       { anahtar: 'siparisler', baslik: 'Siparişler', yol: '/plan/siparisler', simge: 'list', islem: 'plan.planlama-oku', bolumler: [
         { anahtar: 'ysiparis', baslik: 'Termin riski', yol: '/plan/siparisler', simge: 'list' },
         { anahtar: 'sevkiyat', baslik: 'Sevk takvimi', yol: '/plan/siparisler?bolum=sevkiyat', simge: 'truck' },

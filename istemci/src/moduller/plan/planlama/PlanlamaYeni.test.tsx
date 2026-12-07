@@ -29,7 +29,9 @@ describe('PlanlamaYeni', () => {
     ac('/plan/plan');
     await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('plan'); }, { timeout: 10000 });
     expect(screen.getByTestId('adres').textContent).toBe('/plan/plan');
-    expect(GORUNUM_KAYITLARI.map((k) => k.baslik)).toEqual(TUM_MADDELER.filter((m) => !RAPORLAR.includes(m.anahtar)).map((m) => m.baslik));
+    // Motor menüde değildir (4246): görünümü menünün sonunda menü dışı kayıttır, adresi yine açılır.
+    expect(GORUNUM_KAYITLARI.map((k) => k.baslik)).toEqual([...TUM_MADDELER.filter((m) => !RAPORLAR.includes(m.anahtar)).map((m) => m.baslik), 'Motor tahtası']);
+    expect(TUM_MADDELER.map((m) => m.anahtar)).not.toContain('plan');
     expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
     expect(istekler).toEqual(expect.arrayContaining(['GET /recete-rota/ben', 'GET /recete-rota/kayitlar', 'GET /plan/planlama-kaynagi', 'GET /plan/senaryolar']));
   }, 20000);
