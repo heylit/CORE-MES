@@ -2724,6 +2724,24 @@ export async function yansimaListesi(
   return { ...liste, gizlenenler: GIZLI_YANSIMA_TURLERI.map((t) => ({ kod: t.kod, ad: t.ad, adet: sayilar.get(t.kod) ?? 0 })) };
 }
 
+// 4248 G4: Üretim akışının terminal satırları (CORE'a yazılamayan, bekleyen ya da eşlenemeyen kayıtlar). Yetki akışın ucundadır
+// (arkon.yansima-oku olmayana çağrılmaz); veri kapsamı ve gizli türler TMI yansımaları listesiyle aynıdır. Neden ekrandaki metindir.
+export async function uretimAkisiYansimalari(db: Db, kullanici: Kullanici, bas: string, sinir: number): Promise<UretimAkisiYansimasi[]> {
+  const kapsam = await kapsamSiniri(db, kullanici);
+  const suzgec: sorgular.YansimaSuzgeci = {
+    sonuc: null, yasak: kapsam?.yasak ?? KONUMSUZ, izinli: kapsam?.izinli ?? null,
+    gizli: GIZLI_YANSIMA_TURLERI.flatMap((t) => t.kurallar.map((k) => ({ kod: t.kod, ...k }))), gizlileriGoster: false,
+  };
+  return (await sorgular.yansimaPenceresi(db, suzgec, bas, sinir)).map((s) => ({
+    id: s.id, tur: s.tur, sonuc: s.sonuc as UretimAkisiYansimasi['sonuc'], neden: yansimaNedeni(s.sonuc, s.neden, s.son_hata),
+    emirId: s.emir_id, emirNo: s.emir_no, makineKodu: s.makine, kisiId: s.kisi_id, zaman: s.zaman,
+  }));
+}
+export interface UretimAkisiYansimasi {
+  id: number; tur: string; sonuc: 'bekliyor' | 'reddedildi' | 'eslenemedi' | 'hatali'; neden: string | null;
+  emirId: number | null; emirNo: string | null; makineKodu: string | null; kisiId: number; zaman: string;
+}
+
 // "hatali" yansımayı yeniden kuyruğa alır ve aynı istekte emrin bekleyenlerini işler (#243). Yetki uçtadır (arkon.yansima-yeniden); Arkon rolü aranmaz.
 // Aynı sayım iki kez yazılamaz: TMI komutu yansıma sonucuyla aynı veritabanı işleminde, kayıt noktasında yürür; "hatali" olan denemenin TMI yazımı
 // kayıt noktasıyla geri alınmıştır (yazıldı ama cevap alınamadı durumu oluşmaz). Satır FOR UPDATE ile kilitlenir ve yalnız "hatali" iken alınır:

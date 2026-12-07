@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, stokAkisSatiri, sureDakika } from './uretim-akisi-kurallar.ts';
-import type { AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, StokAkisKaynagi } from './uretim-akisi-kurallar.ts';
+import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, smartesAkisSatiri, stokAkisSatiri, sureDakika, yansimaAkisSatiri } from './uretim-akisi-kurallar.ts';
+import type { AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, SmartesAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi } from './uretim-akisi-kurallar.ts';
 
 const ILETILER = { smartes: 'ORN-smartes-uretir', terminal: 'ORN-kaynak-degisti' };
 const kaynak = (ek: Partial<AkisKaynagi>): AkisKaynagi => ({
@@ -196,4 +196,37 @@ test('4248 G3: Kalite satırı; adet Neden sütununda (hatalı parça kararında
   assert.deepEqual([hurda.neden, hurda.hurda, hurda.saglam, hurda.cikan], ['2 adet · ORN not', null, null, null]);
   assert.equal(asamaAkisSatiri(k({ tur: 'hatali_rework', adet: 4, hurda: null })).hurda, null, 'yeniden işleme hurda değildir');
   assert.equal(asamaAkisSatiri(k({ tur: 'hatali_kabul', adet: 4 })).neden, '4 adet');
+});
+
+test('4248 G4: terminal yansıması satırı; sonuç eşlemesi, işlem adı, sayı yok, kaynak terminal', () => {
+  const k = (ek: Partial<YansimaAkisKaynagi>): YansimaAkisKaynagi => ({
+    id: 'ty1', tur: 'counts', sonuc: 'reddedildi', neden: 'ORN', zaman: '2026-12-01T10:00:00.000Z', emir: null, parca: null, makine: null,
+    istasyon: null, ureten: null, ...ek,
+  });
+  const beklenen: readonly (readonly [YansimaAkisKaynagi['sonuc'], string])[] = [
+    ['reddedildi', 'reddedildi'], ['eslenemedi', 'eslenemedi'], ['bekliyor', 'bekliyor'], ['hatali', 'eslenemedi'],
+  ];
+  assert.deepEqual(beklenen.map(([s]) => [s, yansimaAkisSatiri(k({ sonuc: s })).sonuc]), beklenen.map((b) => [...b]));
+  assert.deepEqual(['counts', 'events', 'meas'].map((tur) => yansimaAkisSatiri(k({ tur })).islem), ['Terminal sayımı', 'Terminal olayı', 'Terminal kaydı']);
+  const x = yansimaAkisSatiri(k({}));
+  assert.deepEqual([x.asama, x.kaynak, x.saglam, x.hurda, x.cikan, x.neden], ['uretim', 'terminal', null, null, null, 'ORN']);
+});
+
+test('4248 G4: SmartES hareketi satırı; durum eşlemesi, neden, işlem adı, sayı yok, kaynak smartes', () => {
+  const k = (ek: Partial<SmartesAkisKaynagi>): SmartesAkisKaynagi => ({
+    id: 'sh1-1', tur: 'baslat', durum: 'bekliyor', durusEslenmemis: false, hata: null, aktiviteAdi: 'ORN-DURUS', smartesKullanici: 'ORN-KULLANICI',
+    zaman: '2026-12-01T10:00:00.000Z', emir: null, parca: null, adim: null, makine: null, istasyon: null, ureten: null, ...ek,
+  });
+  const durumlar: readonly SmartesAkisKaynagi['durum'][] = ['kisi-bekliyor', 'hata', 'inceleme', 'yazildi', 'bekliyor'];
+  assert.deepEqual(durumlar.map((d) => { const x = smartesAkisSatiri(k({ durum: d, hata: d === 'hata' ? 'ORN ret' : null })); return [d, x.sonuc, x.neden]; }), [
+    ['kisi-bekliyor', 'eslenemedi', 'SmartES kullanıcısı CORE kişisine eşlenmedi: ORN-KULLANICI'],
+    ['hata', 'reddedildi', 'ORN ret'],
+    ['inceleme', 'bekliyor', "SmartES'te zamanı değişti; CORE kaydı değişmedi"],
+    ['yazildi', 'eslenemedi', 'Duruş nedeni eşlenmedi: ORN-DURUS'],
+    ['bekliyor', 'bekliyor', null],
+  ]);
+  assert.equal(smartesAkisSatiri(k({ durum: 'kisi-bekliyor', smartesKullanici: null })).neden, 'SmartES kullanıcısı CORE kişisine eşlenmedi');
+  assert.deepEqual(['baslat', 'duraklat', 'bitir', 'bilinmez'].map((tur) => smartesAkisSatiri(k({ tur })).islem), ['Başlatıldı', 'Duraklatıldı', 'Bitirildi', 'SmartES hareketi']);
+  const x = smartesAkisSatiri(k({}));
+  assert.deepEqual([x.asama, x.kaynak, x.saglam, x.hurda, x.cikan, x.giren], ['uretim', 'smartes', null, null, null, null]);
 });
