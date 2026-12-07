@@ -91,7 +91,7 @@ const SUTUNLAR: readonly Sutun<UretimAkisiSatiri>[] = [
   { anahtar: 'makine', baslik: 'Makine', bossaGizle: true, csv: (s) => s.makine?.ad ?? null, hucre: (s) => s.makine?.ad ?? null },
   { anahtar: 'istasyon', baslik: 'İstasyon', bossaGizle: true, csv: (s) => s.istasyon?.ad ?? null, hucre: (s) => s.istasyon?.ad ?? null },
   { anahtar: 'ureten', kartta: true, baslik: 'Üreten', csv: (s) => s.ureten?.ad ?? null, hucre: (s) => ya(s.ureten?.ad) },
-  { anahtar: 'baslangic', baslik: 'Başlangıç', mono: true, kirilmaz: true, bossaGizle: true, csv: (s) => zamanMetni(s.baslangic), hucre: (s) => zamanMetni(s.baslangic) },
+  { anahtar: 'baslangic', kartta: true, baslik: 'Başlangıç', mono: true, kirilmaz: true, bossaGizle: true, csv: (s) => zamanMetni(s.baslangic), hucre: (s) => zamanMetni(s.baslangic) },
   { anahtar: 'bitis', baslik: 'Bitiş', mono: true, kirilmaz: true, bossaGizle: true, csv: (s) => zamanMetni(s.bitis), hucre: (s) => zamanMetni(s.bitis) },
   { anahtar: 'sure', baslik: 'Süre', mono: true, kirilmaz: true, bossaGizle: true, csv: (s) => s.sureDk, hucre: (s) => sureMetni(s.sureDk) },
   { anahtar: 'saglam', baslik: 'Sağlam', hizala: 'sag', mono: true, kirilmaz: true, hucre: (s) => ya(s.saglam) },
