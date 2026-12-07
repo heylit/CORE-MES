@@ -4,8 +4,8 @@ import {
   siparisAkisiCevabi, siparisAsamalariCevabi, siparisAsamalariSorgusu, siparisParametresi,
 } from '#paylasilan/sozlesme/akis.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { uretimAkisiCevabi, uretimAkisiSorgusu, uretimAkisiYerleriCevabi, uretimAkisiYerleriSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import { uretimAkisi, uretimAkisiYerleri } from './uretim-akisi.ts';
+import { uretimAkisiCevabi, uretimAkisiCsvCevabi, uretimAkisiSorgusu, uretimAkisiYerleriCevabi, uretimAkisiYerleriSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { uretimAkisi, uretimAkisiCsv, uretimAkisiYerleri } from './uretim-akisi.ts';
 import { emirAkisiOku, emirListesi, kartAkisiOku, kartOzetleri, siparisAkisiOku, siparisAsamalari } from './servis.ts';
 
 // Modül yalnız okur: uçlar sayfa işlemiyle açılır, yazma ucu yoktur. Refakat kartı uçlarını kartın akışını gören dar işlem de açar
@@ -76,6 +76,15 @@ export const uclar = [
     sorgu: uretimAkisiSorgusu,
     cevap: uretimAkisiCevabi,
     isle: ({ db, kullanici, sorgu }) => uretimAkisi(db, sorgu, kullanici),
+  }),
+  // 4276-3: CSV için bütün eşleşen satırlar (listeyle aynı yetki ve süzgeç; sayfa alanları yok sayılır).
+  uc({
+    yontem: 'GET',
+    yol: '/akis/uretim-akisi/csv',
+    yetki: URETIM_AKISI_OKUMA,
+    sorgu: uretimAkisiSorgusu,
+    cevap: uretimAkisiCsvCevabi,
+    isle: ({ db, kullanici, sorgu }) => uretimAkisiCsv(db, sorgu, kullanici),
   }),
   // 4248 G5: Nereden/Nereye hücresinin yer listesi; okuma listeyle aynı yetkidedir, seçimi yazan uçlar kendi yetkisini ister.
   uc({

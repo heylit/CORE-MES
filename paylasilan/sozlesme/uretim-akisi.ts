@@ -3,6 +3,7 @@ import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import {
   URETIM_AKISI_ARALIKLARI, URETIM_AKISI_ARAMA_SINIRI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIPLERI, URETIM_AKISI_SONUCLARI,
+  URETIM_AKISI_SUZULEN_SUTUNLAR,
   URETIM_AKISI_YER_DURUMLARI, URETIM_AKISI_YER_ISLEMLERI, URETIM_AKISI_YER_TURLERI, URETIM_AKISI_YER_YONLERI,
 } from './uretim-akisi-sabitleri.ts';
 
@@ -14,10 +15,14 @@ const KIMLIK = z.number().int().positive().max(TAM_SAYI_UST);
 
 export {
   URETIM_AKISI_ASAMALARI, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_SONUCLARI, SORUNLU_SONUCLAR, URETIM_AKISI_KAYNAKLARI, URETIM_AKISI_SAHIPLERI, URETIM_AKISI_ARALIKLARI, URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_ARAMA_SINIRI, URETIM_AKISI_SAYFA_BOYU,
-  URETIM_AKISI_PARTI, URETIM_AKISI_SAYIM_SINIRI, URETIM_AKISI_KAYNAK_BUTCESI, URETIM_AKISI_SURE_BUTCESI_MS,
+  URETIM_AKISI_PARTI, URETIM_AKISI_SAYIM_SINIRI, URETIM_AKISI_KAYNAK_BUTCESI, URETIM_AKISI_SURE_BUTCESI_MS, URETIM_AKISI_CSV_SINIRI,
+  URETIM_AKISI_SONUC_ADLARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_SAHIP_ADLARI, URETIM_AKISI_SUZULEN_SUTUNLAR,
   URETIM_AKISI_YER_TURLERI, URETIM_AKISI_YER_ISLEMLERI, URETIM_AKISI_YER_DURUMLARI, URETIM_AKISI_YER_YONLERI,
 } from './uretim-akisi-sabitleri.ts';
-export type { UretimAkisiAsamasi, UretimAkisiSonucu, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiAraligi, UretimAkisiSaatliAraligi, UretimAkisiYerTuru, UretimAkisiYerYonu } from './uretim-akisi-sabitleri.ts';
+export type { UretimAkisiAsamasi, UretimAkisiSonucu, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiAraligi, UretimAkisiSaatliAraligi, UretimAkisiSuzulenSutun, UretimAkisiYerTuru, UretimAkisiYerYonu } from './uretim-akisi-sabitleri.ts';
+
+const SUTUN_SUZGECLERI = Object.fromEntries(URETIM_AKISI_SUZULEN_SUTUNLAR.map((s) => [`s_${s}`, z.string().trim().max(URETIM_AKISI_ARAMA_SINIRI).optional()])) as
+  Record<`s_${(typeof URETIM_AKISI_SUZULEN_SUTUNLAR)[number]}`, z.ZodOptional<z.ZodString>>;
 
 // 4276: "ozel" aralık tesis günüyle bas..bit (iki uç dahil) ister; öteki aralıklar tarih almaz.
 export const uretimAkisiSorgusu = z.object({
@@ -29,6 +34,8 @@ export const uretimAkisiSorgusu = z.object({
   kaynak: z.enum(URETIM_AKISI_KAYNAKLARI).optional(),
   sorunlu: z.enum(['0', '1']).prefault('0').transform((x) => x === '1'),
   ara: z.string().trim().max(URETIM_AKISI_ARAMA_SINIRI).optional(),
+  // 4276-3: sütun süzgeçleri (s_<sütun>=metin): gösterilen metinde geçer, büyük/küçük harf ve Türkçe harf farkı gözetilmez.
+  ...SUTUN_SUZGECLERI,
 }).superRefine((s, c) => {
   if (s.aralik === 'ozel') {
     if (s.bas === undefined || s.bit === undefined) c.addIssue({ code: 'custom', path: ['bas'], message: 'Özel aralık başlangıç ve bitiş tarihi ister' });
@@ -118,6 +125,9 @@ export const uretimAkisiYerleriCevabi = z.object({
 });
 
 export type UretimAkisiSorgusu = z.output<typeof uretimAkisiSorgusu>;
+// 4276-3: CSV bütün eşleşen satırları alır (sayfa yok); en çok URETIM_AKISI_CSV_SINIRI, fazlası 413.
+export const uretimAkisiCsvCevabi = z.object({ satirlar: z.array(uretimAkisiSatiri) });
+export type UretimAkisiCsvCevabi = z.output<typeof uretimAkisiCsvCevabi>;
 export type UretimAkisiSatiri = z.output<typeof uretimAkisiSatiri>;
 export type UretimAkisiCevabi = z.output<typeof uretimAkisiCevabi>;
 export type UretimAkisiYeri = z.output<typeof uretimAkisiYeri>;

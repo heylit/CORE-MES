@@ -1,7 +1,11 @@
 import type {
   UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu, UretimAkisiYerSecimi, UretimAkisiYerTuru,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import { SORUNLU_SONUCLAR, URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import {
+  SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_SAHIP_ADLARI, URETIM_AKISI_SONUC_ADLARI,
+  URETIM_AKISI_SUZULEN_SUTUNLAR,
+} from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { UretimAkisiSuzulenSutun } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
@@ -490,16 +494,31 @@ export function adimYerleri(
 
 export const sorunluMu = (s: { sonuc: UretimAkisiSonucu }): boolean => SORUNLU_SONUCLAR.includes(s.sonuc);
 
-export interface AkisSuzgeci {
+export type AkisSuzgeci = {
   asama?: UretimAkisiAsamasi | undefined;
   kaynak?: UretimAkisiKaynagi | undefined;
   sorunlu: boolean;
   ara?: string | undefined;
+} & { [K in UretimAkisiSuzulenSutun as `s_${K}`]?: string | undefined };
+
+// 4276-3: sütunun ekranda yazılan metni (istemci sütunlarıyla aynı; ad eşlemeleri paylaşılan sabitlerde). Sütun süzgeci bunun içinde arar.
+export function akisSutunMetni(s: UretimAkisiSatiri, sutun: UretimAkisiSuzulenSutun): string {
+  switch (sutun) {
+    case 'emir': return s.emir?.no ?? '';
+    case 'parca': return s.parca === null ? '' : `${s.parca.no} ${s.parca.ad}`;
+    case 'asama': return URETIM_AKISI_ASAMA_ADLARI[s.asama];
+    case 'durum': return s.sahip === null ? URETIM_AKISI_SONUC_ADLARI[s.sonuc] : `${URETIM_AKISI_SONUC_ADLARI[s.sonuc]} · sahip ${URETIM_AKISI_SAHIP_ADLARI[s.sahip]}`;
+    case 'kaynak': return s.kaynak === null ? '' : URETIM_AKISI_KAYNAK_ADLARI[s.kaynak];
+    case 'makine': return s.makine?.ad ?? '';
+    case 'istasyon': return s.istasyon?.ad ?? '';
+    case 'ureten': return s.ureten?.ad ?? '';
+  }
 }
 
-function suzgectenGecer(s: UretimAkisiSatiri, suzgec: AkisSuzgeci, aranan: string): boolean {
+function suzgectenGecer(s: UretimAkisiSatiri, suzgec: AkisSuzgeci, aranan: string, sutunlar: readonly [UretimAkisiSuzulenSutun, string][]): boolean {
   if (suzgec.kaynak !== undefined && s.kaynak !== suzgec.kaynak) return false;
   if (suzgec.sorunlu && !sorunluMu(s)) return false;
+  for (const [sutun, metin] of sutunlar) if (!aramaMetni(akisSutunMetni(s, sutun)).includes(metin)) return false;
   if (aranan === '') return true;
   return aramaMetni([s.emir?.no, s.parca?.no, s.parca?.ad, s.ureten?.ad, s.makine?.ad, s.istasyon?.ad].filter(Boolean).join(' ')).includes(aranan);
 }
@@ -511,11 +530,15 @@ export function akisSayaci(suzgec: AkisSuzgeci): {
   ekle: (s: UretimAkisiSatiri) => boolean; asamalar: Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
 } {
   const aranan = aramaMetni(suzgec.ara ?? '');
+  const sutunlar = URETIM_AKISI_SUZULEN_SUTUNLAR.flatMap((k): [UretimAkisiSuzulenSutun, string][] => {
+    const m = aramaMetni(suzgec[`s_${k}`] ?? '');
+    return m === '' ? [] : [[k, m]];
+  });
   const asamalar = Object.fromEntries(URETIM_AKISI_ASAMALARI.map((a) => [a, { toplam: 0, sorunlu: 0 }])) as Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
   return {
     asamalar,
     ekle: (s) => {
-      if (!suzgectenGecer(s, suzgec, aranan)) return false;
+      if (!suzgectenGecer(s, suzgec, aranan, sutunlar)) return false;
       asamalar[s.asama].toplam += 1;
       if (sorunluMu(s)) asamalar[s.asama].sorunlu += 1;
       return suzgec.asama === undefined || s.asama === suzgec.asama;
