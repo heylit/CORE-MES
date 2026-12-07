@@ -40,9 +40,10 @@ export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkis
   const geri = geriAlma(islem, yetki);
   const hali = islemMetni(yon, islem);
 
-  const metin: ReactNode = mevcut == null
-    ? (yon === 'nereden' && satir.giren !== null && yerSecilir(satir) ? <span className="tc-ua-eksik">İstasyonda yok</span> : null)
-    : <>{yerMetni(mevcut)}{hali !== null && <small className="tc-ua-yer-hal">{hali}</small>}</>;
+  const yerYazisi: string | null = mevcut == null ? null : yerMetni(mevcut);
+  const metin: ReactNode = yerYazisi ?? (yon === 'nereden' && satir.giren !== null && yerSecilir(satir) ? <span className="tc-ua-eksik">İstasyonda yok</span> : null);
+  // Hal düğmenin dışında, kendi satırındadır: dar kartta yer adıyla birlikte sözcük içinden bölünmesin.
+  const halYazisi = hali === null ? null : <small className="tc-ua-yer-hal">{hali}</small>;
 
   const tazele = () => istemci.invalidateQueries({ queryKey: anahtarlar.hepsi });
   const vazgec = () => { setSecim(null); setGerekce(''); setDenendi(false); };
@@ -83,15 +84,21 @@ export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkis
     }
   };
 
-  if (!secilir) return metin;
+  if (!secilir) return metin === null && halYazisi === null ? null : <span className="tc-ua-yer">{metin}{halYazisi}</span>;
 
   if (secim !== null) {
     const h = denendi ? onayHatalari({ yon, yer: secim, onay, miktar, gerekce }) : {};
     const birim = yon === 'nereden' ? (satir.giren?.birim ?? '') : 'ad';
-    const ozet = yon === 'nereden' ? `Malzeme iste ← ${secim.ad}` : `${secim.tur === 'fason' ? 'Fasona gönder' : 'Taşı'} → ${secim.ad}`;
+    // Tablo yatay kaydığında Emir ve Adım görünmeyebilir: özet satırın kimliğini ve yönü kendisi söyler.
+    const kimlik = `${satir.emir?.no ?? ''} · OP ${String(satir.adim?.opNo ?? '')} ${satir.adim?.ad ?? ''}`.trim();
+    const islemAdi = yon === 'nereden' ? 'Malzeme iste' : secim.tur === 'fason' ? 'Fasona gönder' : 'Taşı';
+    const nereden = yon === 'nereden' ? secim.ad : (mevcut?.ad ?? satir.istasyon?.ad ?? 'İstasyon');
+    const nereye = yon === 'nereden' ? (satir.istasyon?.ad ?? 'İstasyon') : secim.ad;
+    const ozet = `${kimlik}: ${islemAdi}, ${nereden} → ${nereye}`;
+    const miktarYazisi = miktar.trim() === '' ? '' : `, ${miktar.trim()}${birim === '' ? '' : ` ${birim}`}`;
     return (
       <span className="tc-ua-yer-onay" role="group" aria-label={ozet} onClick={durdur} onKeyDown={durdur}>
-        <small>{ozet}</small>
+        <span className="tc-ua-yer-ozet">{ozet}{miktarYazisi !== '' && <span className="tc-ua-yer-miktar">{miktarYazisi}</span>}</span>
         <Girdi etiket={`Miktar${birim === '' ? '' : ` (${birim})`}`} inputMode="decimal" value={miktar} hata={h.miktar} disabled={gonderiliyor}
           onChange={(o) => { setMiktar(o.target.value); }} />
         {gerekceGerekir(yon, secim) && (
@@ -117,7 +124,7 @@ export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkis
     const p = pasifi(y);
     return {
       anahtar: `${String(i)}-${y.ad}`,
-      baslik: `${yerMetni(y)}${y.serbest === null ? '' : ` · ${y.serbest} serbest`}`,
+      baslik: `${yerMetni(y)}${y.serbest === null ? '' : ` · ${y.serbest} serbest`}${gerekceGerekir(yon, y) ? ' · rota dışı, gerekçe ister' : ''}`,
       pasif: p !== null, pasifNedeni: p ?? undefined,
       sec: () => { sec(y); },
     };
@@ -131,6 +138,7 @@ export function UretimAkisiYerHucresi({ satir, yon, yetki }: { satir: UretimAkis
       <Menu etiket={`${yon === 'nereden' ? 'Nereden' : 'Nereye'} seç: ${satir.adim === null ? '' : `OP ${String(satir.adim.opNo)}`}`} simge={null}
         metin={<span className="tc-ua-yer-metin">{metin ?? '—'}<Simge ad="down" boyut="k" /></span>} ogeler={ogeler}
         ust={bosMetin === null ? undefined : () => <small className="tc-ua-yer-bos" role="status">{bosMetin}</small>} />
+      {halYazisi}
       {geri !== null && (
         <Dugme simge="rotate" disabled={gonderiliyor} aria-label={`Geri al: ${yon === 'nereden' ? 'istek' : 'taşıma'}`} onClick={() => { void geriAl(); }}>Geri al</Dugme>
       )}
