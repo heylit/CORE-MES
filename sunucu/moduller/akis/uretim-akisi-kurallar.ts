@@ -275,6 +275,27 @@ export function yansimaAkisSatiri(k: YansimaAkisKaynagi): UretimAkisiSatiri {
   };
 }
 
+// ---- 4248 G4c: paket yayını (Gönderim) -----------------------------------------------------------------------------------------
+export interface GonderimAkisKaynagi {
+  id: string;
+  yayinda: boolean;
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+}
+// Paket terminale gönderildi ya da geri çekildi: komut yazılmıştır (Yazıldı); sayı taşımaz. Kaynak alanı üretimin kanalıdır, boş.
+export function gonderimAkisSatiri(k: GonderimAkisKaynagi): UretimAkisiSatiri {
+  return {
+    id: k.id, zaman: k.zaman, asama: 'gonderim', islem: k.yayinda ? 'Terminale gönderildi' : 'Paket geri çekildi',
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null,
+    sonuc: 'yazildi', sahip: null, neden: null, giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
 // ---- 4248 G4: SmartES hareketi (yazılmamış ya da duruş nedeni eşlenmeden yazılmış) -----------------------------------------------
 export interface SmartesAkisKaynagi {
   id: string;
