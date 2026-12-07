@@ -1,0 +1,42 @@
+/* 4236 K4: "Dünle karşılaştır" paneli; tahtanın üstünde. Yalnız tasarım değişkenleri. Arayüz 1: ilk ekranda yüksekliği sınırlı (768'de
+   ekranın en çok üçte biri kadar, 1280x800'de tahtanın en az üç satırı görünür); fazlası panelin içinde kayar. */
+.tc-pyq-dunle {
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); padding: var(--b-3); border: 1px solid var(--edge);
+  border-radius: var(--yari-2); background: var(--panel-solid); max-block-size: 35vh; overflow: auto;
+}
+@media (max-width: 767px) { .tc-pyq-dunle { max-block-size: none; } }
+/* Arayüz D3 3: içinde kayan panelin son satırı alt kenara dayanmaz. */
+.tc-pyq-dunle-sag { padding-block-end: var(--b-3); }
+.tc-pyq-dunle-sol, .tc-pyq-dunle-sag, .tc-pyq-dunle-ozet { display: grid; gap: var(--b-2); align-content: start; min-inline-size: 0; }
+.tc-pyq-dunle-bas, .tc-pyq-dunle-an { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-pyq-dunle-bas > h2 { margin: 0; font-size: var(--yazi-m); }
+.tc-pyq-dunle-an > label { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-s); max-inline-size: 100%; }
+.tc-pyq-dunle-an .tc-alan-kutu { inline-size: auto; max-inline-size: 100%; }
+.tc-pyq-dunle-bas > .tc-pyq-dunle-kapat { margin-left: auto; }
+.tc-pyq-dunle-sayi { margin: 0; font-size: var(--yazi-xl); font-weight: 700; }
+.tc-pyq-dunle-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-pyq-dunle-rozetler { display: flex; flex-wrap: wrap; gap: var(--b-1); margin: 0; }
+.tc-pyq-dunle-grup > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); cursor: pointer; }
+.tc-pyq-dunle-grup > summary > span { color: var(--muted); font-size: var(--yazi-s); }
+.tc-pyq-dunle-grup > ul { display: grid; gap: var(--b-2); margin: var(--b-2) 0 0; padding: 0; list-style: none; }
+.tc-pyq-dunle-grup li { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--b-2); }
+.tc-pyq-dunle-ne { display: grid; flex: 1 1 14rem; min-inline-size: 0; }
+.tc-pyq-dunle-ne > small { color: var(--muted); }
+.tc-pyq-dunle-is { white-space: nowrap; }
+.tc-pyq-dunle-goster { flex: none; }
+@media (min-width: 1024px) {
+  /* Arayüz D3 2: 1280x800'de tahta kıvrımın altına inmesin; özet sıkı, açıklama gizli, panel kısa ve içinde kayar. */
+  .tc-pyq-dunle { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); max-block-size: 11rem; padding-block: var(--b-2); }
+  .tc-pyq-dunle-sag { border-left: 1px solid var(--edge); padding-left: var(--b-3); }
+  /* Başlık yalnız ekran okuyucuda; seçim ve Kapat bir satırda, özet altında. */
+  .tc-pyq-dunle-sol { display: flex; flex-wrap: wrap; align-items: center; align-content: start; gap: var(--b-1) var(--b-2); }
+  .tc-pyq-dunle-bas { display: contents; }
+  .tc-pyq-dunle-bas > .tc-simge { display: none; }
+  .tc-pyq-dunle-bas > h2 { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .tc-pyq-dunle-an { order: 1; }
+  .tc-pyq-dunle-bas > .tc-pyq-dunle-kapat { order: 2; }
+  .tc-pyq-dunle-sol > :not(.tc-pyq-dunle-bas, .tc-pyq-dunle-an) { order: 3; flex-basis: 100%; }
+  .tc-pyq-dunle-ozet { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); }
+  .tc-pyq-dunle-sayi { font-size: var(--yazi-l); }
+  .tc-pyq-dunle-aciklama { display: none; }
+}
