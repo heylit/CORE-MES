@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { MALIYET_ANAHTARLARI, ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
 import { GORUNUM_KAYITLARI } from './gorunumler.ts';
+import { KOKPITTE_KUR_NOTU } from './kokpitte.ts';
 import { CALISMA_KAYDI, KAPISIZ, MALIYETSIZ, PLANLAMASIZ, YONETICI, ac, sunucuKur } from './test-ortak.tsx';
 
 // Testler yer tutucu metnine bağlı değildir: görünüm kabın `data-gorunum`'undan, şerit sekmelerden okunur (parça teslim edilince değişmezler).
@@ -88,6 +89,22 @@ describe('PlanlamaYeni', () => {
     await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('giderler'); }, { timeout: 10000 });
     expect(await screen.findByRole('tablist', { name: 'Maliyet bölümleri' }, { timeout: 10000 })).toBeTruthy();
   }, 30000);
+
+  // 4246: Plan Kokpit'te kurulur; boş sayfalardaki "Planı kur" salt okunur Motor'a değil Kokpit'e gider.
+  it("4246: Siparişler, Terminler ve Termin ve kâr'da Planı kur Kokpit'i açar", async () => {
+    for (const [adres, parca] of [['/plan/siparisler', 'ysiparis'], ['/plan/malzeme?bolum=terminler', 'terminler'], ['/plan/maliyetler?bolum=denge', 'denge']] as const) {
+      sunucuKur(YONETICI);
+      ac(adres);
+      const kap_ = await waitFor(() => { const e = document.querySelector<HTMLElement>(`[data-parca="${parca}"]`); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+      const kur = within(kap_).getByRole('button', { name: 'Planı kur' });
+      // Düğme planı kendisi kurmaz; ipucu Kokpit'e gittiğini söyler (Arayüz D4a).
+      expect(kur.getAttribute('title')).toBe(KOKPITTE_KUR_NOTU);
+      fireEvent.click(kur);
+      await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, { timeout: 10000 });
+      await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('kokpit'); }, { timeout: 10000 });
+      cleanup(); vi.unstubAllGlobals();
+    }
+  }, 40000);
 
   it('3038: Kapasite tek menü maddesidir; eski Ek mesai, Fason, Ufuk ve Yıllık plan adresleri onun bölümünü açar, bölüm sekmeyle değişir', async () => {
     expect(MENU.map((m) => m.anahtar)).toContain('kapasite');

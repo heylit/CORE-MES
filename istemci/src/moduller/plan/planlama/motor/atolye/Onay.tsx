@@ -354,7 +354,6 @@ export function OnaySekmesi({ o: oGelen, c, p, cf: cfSunucu, sen, senYaz, planSe
         <div className="tc-pym-pa-dugmeler">
           {saltOkunur && <button type="button" className="tc-dugme tc-pym-kucuk tc-dugme-birincil" onClick={saltOkunur.kokpiteGit}><Simge ad="target" boyut="k" />Kokpit'te aç</button>}
           <button type="button" className="tc-dugme tc-pym-kucuk" onClick={planSekmesi}><Simge ad="layers" boyut="k" />Planı düzenle</button>
-          {p && o.yetki.planYaz && <button type="button" className="tc-dugme tc-pym-kucuk" title="Plan sayfasında motor daha iyi bir plan arar; bulursa önizlersiniz." onClick={() => { o.git('plan'); }}><Simge ad="play" boyut="k" />Plan iyileştirme ara</button>}
         </div>
       </header>
       <div className="tc-pym-pa-durum">
