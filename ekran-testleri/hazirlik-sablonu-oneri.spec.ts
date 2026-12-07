@@ -59,3 +59,36 @@ test('grup kutusu gruptaki bütün türleri birlikte değiştirir; kayıt çubu�
   await cubuk.getByRole('button', { name: 'Vazgeç' }).click();
   await expect(cubuk, 'değişiklik yokken kayıt çubuğu çıkmaz').toBeHidden();
 });
+
+// Operasyon türü sütunu sabit genişliktedir: tablo hücresi en az genişliği saymadığından sütun daralıp grup adını harf harf kırmıştı
+// (grup satırı 310-542 px). Örnek verideki en uzun grup adları ("Isıl işlem, yüzey, kaplama ve boya") ölçülür.
+test('Operasyon türü sütunu sabit genişlikte; grup adı kelimeden kırılır (genişte en çok iki satır), grup satırı alçak kalır', async ({ page, ac }) => {
+  await ac('/adim-durumu?gorunum=sablon');
+  await expect(page.getByRole('region', { name: 'Hazırlık şablonu tablosu' }).locator('.tc-hs-grup').first()).toBeVisible();
+  const dar = (page.viewportSize()?.width ?? 0) < 768;
+  const olcu = await page.evaluate(() => [...document.querySelectorAll<HTMLTableRowElement>('.tc-hs-grup')].map((tr) => {
+    const th = tr.querySelector('th');
+    const ad = tr.querySelector('.tc-hs-grup-metin')?.firstChild;
+    const aralik = document.createRange();
+    if (ad) aralik.selectNodeContents(ad);
+    const satir = new Set([...aralik.getClientRects()].map((r) => Math.round(r.top))).size;
+    // Her kelime tek satırda durmalı: kelimenin harfleri iki satıra dağılırsa kelime ortasından kırılmıştır.
+    const metin = ad?.textContent ?? '';
+    const bolunen = [...metin.matchAll(/\S+/g)].filter((k) => {
+      if (!ad) return false;
+      const r = document.createRange();
+      r.setStart(ad, k.index);
+      r.setEnd(ad, k.index + k[0].length);
+      return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size > 1;
+    }).map((k) => k[0]);
+    return { ad: metin, sutun: th?.getBoundingClientRect().width ?? 0, satirBoyu: tr.getBoundingClientRect().height, satir, bolunen };
+  }));
+  expect(olcu.length, 'örnek veride grup var').toBeGreaterThan(1);
+  expect(Math.max(...olcu.map((o) => o.ad.length)), 'uzun grup adı ölçülüyor').toBeGreaterThan(25);
+  for (const o of olcu) {
+    expect(Math.abs(o.sutun - (dar ? 160 : 256)), `${o.ad}: sütun genişliği`).toBeLessThanOrEqual(1);
+    expect(o.bolunen, `${o.ad}: kelime ortasından kırılmaz`).toEqual([]);
+    if (!dar) expect(o.satir, `${o.ad}: ad en çok iki satır`).toBeLessThanOrEqual(2);
+    expect(o.satirBoyu, `${o.ad}: grup satırı yüksekliği`).toBeLessThanOrEqual(dar ? 160 : 80);
+  }
+});
