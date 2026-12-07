@@ -5,14 +5,15 @@ import type {
   PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPaketCevabi, PpapPaketListesiCevabi, PpapPswDurumu,
   ppapAcGovdesi, ppapEkGovdesi, ppapOgeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, PPAP_PAKET_BICIMI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, PPAP_PAKET_BICIMI, PPAP_PARTI_BELGE_SINIRI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { STOK_ISLEMLERI } from '#paylasilan/islemler/stok.ts';
 import { KM_YETERLILIK_OLCUM_SINIRI } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import type { z } from 'zod';
 import { aletlerVeKayitlari } from '../../kalibrasyon/disari.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import { malzemeOzetleri } from '../../malzemeler/disari.ts';
-import { emrinPartileri, partiKimlikleri } from '../../stok/disari.ts';
+import { emrinPartiBelgeleri, emrinPartileri, partiKimlikleri } from '../../stok/disari.ts';
 import { emirNolari } from '../../uretim-emirleri/disari.ts';
 import { resimCalismalari } from '../msa/servis.ts';
 import * as yeterlilikSorgulari from '../yeterlilik/sorgular.ts';
@@ -25,7 +26,7 @@ import {
 import { KM_DOSYA_SINIRI, KM_MODULU, eskiRevizyonlar } from '../kurallar.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
 import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import * as sorgular from './sorgular.ts';
 
 // Proses parça dosyasının halkaları (rota, kontrol planı, ilk parça, bağlama). Proses Kalite Merkezi'ni ithal ettiği için çözücüyle
@@ -200,6 +201,15 @@ export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ ice
     for (const e of emirler) for (const p of await emrinPartileri(db, e)) sarflar.push({ ...p, emirId: e });
     const { partili, partisiz } = sarfAyir(sarflar);
     const kimlik = await partiKimlikleri(db, partili.map((p) => p.partiId));
+    const belgeler = new Map<number, Map<number, { belgeId: number; ad: string; revKodu: string | null }>>();
+    for (const e of emirler) {
+      for (const b of await emrinPartiBelgeleri(db, e)) {
+        const m = belgeler.get(b.partiId) ?? new Map();
+        m.set(b.belgeId, { belgeId: b.belgeId, ad: b.ad, revKodu: b.revKodu });
+        belgeler.set(b.partiId, m);
+      }
+    }
+    const partininBelgeleri = (partiId: number) => [...(belgeler.get(partiId)?.values() ?? [])].sort((a, b) => a.belgeId - b.belgeId).slice(0, PPAP_PARTI_BELGE_SINIRI);
     const kartlar = await malzemeOzetleri(db, partili.map((p) => p.malzemeId));
     return { icerik: {
       tur, numuneSayisi: secili.length, emirSayisi: emirler.length, partisizSarf: partisiz,
@@ -207,6 +217,7 @@ export async function ogeIcerigi(db: Db, id: number, oge: number): Promise<{ ice
         emirNo: nolar.get(p.emirId) ?? null, malzemeKodu: kartlar.get(p.malzemeId)?.kod ?? null, malzemeAdi: kartlar.get(p.malzemeId)?.ad ?? null,
         lotNo: p.lotNo, tedarikciPartiNo: p.tedarikciPartiNo, dokumNo: p.dokumNo, sertifikaNo: kimlik.get(p.partiId)?.sertifikaNo ?? null, miktar: p.miktar,
         birim: kartlar.get(p.malzemeId)?.birim ?? null,
+        partiId: p.partiId, belgeSayisi: partininBelgeleri(p.partiId).length, belgeler: partininBelgeleri(p.partiId),
       })),
     } };
   }
@@ -349,6 +360,33 @@ export async function ekOku(db: Db, id: number, oge: number, ozet: string): Prom
 // yazmaları kilitle sıralı, başka modülün verisi işlem sırasında değişirse paket o anki karışık durumu taşır; yeni paket düzeltir.
 // İçerik okuma ucunun çıktısıdır (7 seçili ya da son yayın, 9 numuneler ve ölçümleri, 10 çözülmüş partiler, 11 ham ölçüm, 16 kalibrasyon,
 // ekler). Her ek paket anahtarına da bağlanır: öğeden kaldırılsa da içeriği silinmez.
+// 4206 D2b-2c (Risk plan 19.1): sertifika belge adları yalnız Stok'un parti belge ucunu okuyabilene (stok/uclar.ts OKUMA ile aynı liste).
+// Öteki okur yalnız sayıyı görür. Paket tam dondurur; süzme okurken, okuyana göre yapılır.
+const STOK_BELGE_OKUMA = ['sayfa.stok', ...STOK_ISLEMLERI] as const;
+const stokBelgeOkurMu = (k: Kullanici): boolean => STOK_BELGE_OKUMA.some((i) => islemVarMi(k, i));
+function belgeleriSuz(icerik: PpapIcerik): PpapIcerik {
+  if (icerik.tur !== 'malzeme') return icerik;
+  return { ...icerik, satirlar: icerik.satirlar.map(({ belgeler: _b, ...x }) => x) };
+}
+export async function ogeIcerigiOku(db: Db, kullanici: Kullanici, id: number, oge: number): Promise<{ icerik: PpapIcerik }> {
+  const { icerik } = await ogeIcerigi(db, id, oge);
+  return { icerik: stokBelgeOkurMu(kullanici) ? icerik : belgeleriSuz(icerik) };
+}
+// Paket içeriği gevşektir (eski biçim, bilinmeyen alan): yalnız beklenen biçimdeki öğe 10 satırlarından belgeler düşer, öteki olduğu gibi.
+function paketBelgeleriniSuz(icerik: unknown): unknown {
+  if (typeof icerik !== 'object' || icerik === null) return icerik;
+  const ogeler = (icerik as { ogeler?: unknown }).ogeler;
+  if (typeof ogeler !== 'object' || ogeler === null) return icerik;
+  const on = (ogeler as Record<string, unknown>)['10'];
+  if (typeof on !== 'object' || on === null || !Array.isArray((on as { satirlar?: unknown }).satirlar)) return icerik;
+  const satirlar = ((on as { satirlar: unknown[] }).satirlar).map((x) => {
+    if (typeof x !== 'object' || x === null) return x;
+    const { belgeler: _b, ...geri } = x as Record<string, unknown>;
+    return geri;
+  });
+  return { ...icerik, ogeler: { ...ogeler, '10': { ...on, satirlar } } };
+}
+
 export async function paketHazirla(db: Db, kullanici: Kullanici, id: number, surum: number, denetimEki: DenetimEki): Promise<PpapPaketListesiCevabi> {
   await yazilabilir(db, id, surum, true);
   if (!(await sorgular.dosyaGuncelle(db, id, surum, {}, kullanici.id))) throw cakisma(PPAP_ILETILER.surumDegisti);
@@ -378,11 +416,11 @@ export async function paketListesi(db: Db, id: number): Promise<PpapPaketListesi
 }
 
 // İçerik bugünkü okuma şemasıyla doğrulanmaz (eski paket şema değişince de okunur); istemci öğe içeriğini kendi dener.
-export async function paketOku(db: Db, id: number, no: number): Promise<PpapPaketCevabi> {
+export async function paketOku(db: Db, kullanici: Kullanici, id: number, no: number): Promise<PpapPaketCevabi> {
   const p = await sorgular.paket(db, id, no);
   if (p === null) throw bulunamadi(PPAP_ILETILER.paketYok);
   const [ozet] = await paketOzetleri(db, [p]);
-  return { paket: ozet!, icerik: p.icerik };
+  return { paket: ozet!, icerik: (stokBelgeOkurMu(kullanici) ? p.icerik : paketBelgeleriniSuz(p.icerik)) as typeof p.icerik };
 }
 
 // Paketin eki yalnız paket anahtarından akar; öğedeki bugünkü bağ aranmaz.
