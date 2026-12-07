@@ -111,7 +111,7 @@ describe('arkon operatör hazırlığı (4272, gerçek PostgreSQL)', () => {
     const ie = await isEmriAc();
     const c = await oku('operator', [ie]);
     assert.deepEqual(c.maddeler.map((m) => [m.ad, m.simge, m.tur]), [
-      ['Malzeme hazır', 'truck', null], ['Takımlar hazır', 'tool', null], ['Program yüklendi', 'cpu', null], ['Resim incelendi', 'ruler', null],
+      ['Malzeme makine yanında', 'truck', null], ['Takımlar ve ofsetler', 'tool', null], ['Program makineye yüklendi', 'cpu', null], ['Resim incelendi', 'ruler', null],
     ]);
     assert.deepEqual(c.isler, [{ isEmriId: ie, isaretler: [] }]);
   });
@@ -171,7 +171,7 @@ describe('arkon operatör hazırlığı (4272, gerçek PostgreSQL)', () => {
     const ie = await isEmriAc();
     const [m1] = await genel();
     await assert.rejects(o().sahip.sorgu('DELETE FROM arkon_operator_hazirlik_maddesi WHERE id = $1', [m1!.id]), /arkon_operator_hazirlik_maddesi_silinmez|silinmez/);
-    await assert.rejects(o().sahip.sorgu("INSERT INTO arkon_operator_hazirlik_maddesi (ad, simge, sira) VALUES ('Malzeme hazır', 'truck', 99)"), /arkon_operator_hazirlik_maddesi_tekil/);
+    await assert.rejects(o().sahip.sorgu("INSERT INTO arkon_operator_hazirlik_maddesi (ad, simge, sira) VALUES ('Resim incelendi', 'ruler', 99)"), /arkon_operator_hazirlik_maddesi_tekil/);
     await assert.rejects(o().sahip.sorgu("INSERT INTO arkon_operator_hazirlik_olayi (is_emri_id, madde_id, olay, kisi_id) VALUES ($1, $2, 'tamam', $3)", [ie, m1!.id, yoneticiId]),
       /arkon_operator_hazirlik_olayi_olay/);
     await o().sahip.sorgu("INSERT INTO arkon_operator_hazirlik_olayi (is_emri_id, madde_id, olay, kisi_id) VALUES ($1, $2, 'isaretle', $3)", [ie, m1!.id, yoneticiId]);

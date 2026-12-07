@@ -9,7 +9,7 @@ import { AktifIs, type AktifIsBilgisi } from './AktifIs.tsx';
 import { RotaSekmesi } from './RotaSekmesi.tsx';
 import { BildirimSekmesi, type BildirimSekmesiBilgisi } from './BildirimSekmesi.tsx';
 import { BenimIslerim, seritGerekir } from './BenimIslerim.tsx';
-import { HAZIRLIK_MADDELERI, hazirlikSayisi } from './kurallar.ts';
+import { hazirlikMetni } from './kurallar.ts';
 import type { IsYeriBilgisi } from './Parcalar.tsx';
 import type { Is, IsDurumu } from './tipler.ts';
 import type { ListeSuzgeci } from './IsListesi.tsx';
@@ -119,7 +119,7 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
     },
     {
       anahtar: 'hazirlik', baslik: 'Hazırlık', mono: true, kartta: false,
-      hucre: (s) => (s.is.state === 'done' ? yok : `${String(hazirlikSayisi(s.is))}/${String(HAZIRLIK_MADDELERI.length)}`),
+      hucre: (s) => (s.is.state === 'done' ? yok : hazirlikMetni(s.is) ?? yok),
     },
     { anahtar: 'rota', baslik: 'Rota', mono: true, kartta: false, hucre: (s) => rotaOzeti(rotasi(tmiEmirId(s.is.pkg))) ?? yok },
   ];

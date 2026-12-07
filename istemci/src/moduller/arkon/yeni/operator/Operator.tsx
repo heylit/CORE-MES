@@ -47,6 +47,7 @@ import { AnlikDurum, DurumSeridi, durumOzeti } from './DurumGostergesi.tsx';
 import { BilgiPaneli } from './BilgiPaneli.tsx';
 import { hazirlikSatirlari, useHazirlik } from './HazirlikListesi.tsx';
 import { ONIZLEME_SEKME_OLAYI } from './onizleme-olay.ts';
+import { useOperatorHazirligi } from './operator-hazirligi.ts';
 import { TalimatListesi, acikGrup, useTalimatlar, zorunluEksikler } from './Talimatlar.tsx';
 import { bip } from '../cekirdek/ses.ts';
 import { istasyonBul, istasyonListesi, kayitGecerli, makineBul, tabletIstasyonu } from '../cekirdek/tesis.ts';
@@ -71,7 +72,7 @@ import { vardiyaOzetiAcicisiKaydet } from './vardiya-ozeti-istegi.ts';
 import { KART_DEGIL_ILETISI, KART_YOK_ILETISI, terminalOkutmasi, useElOkuyucu } from './el-okuyucu.ts';
 import { kartNumarasiGibi } from '../../../../ortak/veri/kart-degistir.ts';
 import {
-  DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, eksikTakimTabanlari, hazirlikSayisi,
+  DURUM_ILETISI, DURUM_SIMGESI, EYLEM_DURUMU, URETIM_EYLEMLERI, baslangicUyarilari, bosIs, durusOnerileri, eksikTakimTabanlari, hazirlikMetni,
   bagsizNumuneBildirimi, numuneGonderildiBildirimi, numuneYoluGorevi, NUMUNE_KART_TESLIMI_OLAYI, ilkParcaKalemleri, ilkParcaKapisi, uzakKendiligindenAcilir, isSekmeleri, kararOzeti, kontrolTakvimi, mobilGorunumler, numuneAraligi, etkinIsSirasi, paketleriBirlestir, siradakiGorev, simgeSec, bekletmeGorevi, BEKLEMEDE_KAPALI,
   sonucBelgesi, takimUyarilari, tonAdi, uyariAnahtari, vardiyaHesabi, vardiyaOzeti, zamaniGelenUyarilar, hurdaUyarisi, bitisOzeti, bitirmeEksigi, tmiIlkParcaGerekli,
   type EkranSekmesi,
@@ -193,7 +194,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
 
   // Telefonda terminal işle açılır (618); Özetim alt gezinmede bir dokunuşta.
   const [mv, mvYaz] = useState<Gorunum>(() => (ozetVar && !dar ? 'ozet' : 'prod'));
-  const [isler, islerYaz] = useState<Is[]>([]);
+  const [islerHam, islerYaz] = useState<Is[]>([]);
+  // 4272: operatör hazırlığı sunucudadır; işler x/y'siyle okunur (yazma yine islerYaz ile ham listeye gider).
+  const [hzIleti, hzIletiYaz] = useState<string | null>(null);
+  const ohz = useOperatorHazirligi(islerHam, useCallback((m: string) => { hzIletiYaz(m); sayRef.current(m, 'alert', 'hold'); }, []));
+  const isler = useMemo(() => islerHam.map((x) => {
+    const h = ohz.hali(x);
+    return { ...x, hazirlik: h === null ? undefined : { x: h.x, y: h.y } };
+  }), [islerHam, ohz.hali]);
   const [ai, aiYaz] = useState(0);
   const aiRef = useRef(0);
   aiRef.current = ai;
@@ -1270,7 +1278,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       if (n >= 0) {
         isGecIste(n, () => {
           islerYaz((l) => l.map((x, j) => (j === n ? { ...x, fresh: false } : x)));
-          say(`Yüklendi: ${isler[n]!.no} · hazırlık ${hazirlikSayisi(isler[n]!)}/4`, 'next', 'hazard');
+          say(`Yüklendi: ${isler[n]!.no}${hazirlikMetni(isler[n]!) === null ? '' : ` · hazırlık ${hazirlikMetni(isler[n]!)!}`}`, 'next', 'hazard');
         });
       } else say('Kuyrukta iş kalmadı', 'check');
       return;
@@ -1518,7 +1526,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     // 1190: TMI işindeyken ya da vardiyada hatalı girildiyse kutu "hatalı" der; TMI dışı istasyonda hurda kalır.
     ...(hataliTmi || shiftRef.current.hatali > 0 ? { hatali: shiftRef.current.hatali } : {}),
   });
-  const setReady = (k: string) => islerYaz((l) => l.map((x) => (nextOrder && siraAnahtari(x) === siraAnahtari(nextOrder) ? { ...x, ready: { ...(x.ready as Record<string, boolean> | undefined), [k]: !((x.ready as Record<string, boolean> | undefined) || {})[k] } } : x)));
+  const onHazirlikTalimati = useTalimatlar(ov === 'prepnext' && nextOrder ? tmiEmirId(nextOrder.pkg) : null, pv);
   const isSec = (i: number, sonra?: () => void) => isGecIste(i, () => { islerYaz((l) => l.map((x, j) => (j === i ? { ...x, fresh: false } : x))); sonra?.(); });
   const ertele = (g: Gorev) => { if (!g.key) return; snoozeYaz((s) => ({ ...s, [g.key!]: Date.now() + 600000 })); say('10 dakika sonra tekrar hatırlatılacak', 'clock', 'idle'); };
   const izinli = (a: GorevEylemi) => !YAZAN.has(a) || (uretir && (a !== 'call' || !pv));
@@ -1986,7 +1994,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       ) : null}
       {ov === 'call' ? <CagriPenceresi kapat={() => ovYaz(null)} cagir={(c) => { ovYaz(null); startCall(c); }} /> : null}
       {ov === 'calltrack' && call ? <CagriTakibi cagri={call} kapat={() => ovYaz(null)} yanitla={replyCall} bitir={endCall} /> : null}
-      {ov === 'prepnext' && nextOrder ? <SonrakiHazirlik is={nextOrder} kapat={() => ovYaz(null)} degistir={setReady} /> : null}
+      {ov === 'prepnext' && nextOrder ? (
+        <SonrakiHazirlik is={nextOrder} hazirlik={ohz.hali(nextOrder)} bagli={pv || depo.status().online} ileti={hzIleti} talimatlar={onHazirlikTalimati.liste}
+          kapat={() => { ovYaz(null); hzIletiYaz(null); }} degistir={(m) => { hzIletiYaz(null); ohz.degistir(nextOrder, m); }} />
+      ) : null}
       {ov === 'shift' ? (
         <VardiyaPenceresi ozet={shiftStats()} vardiyaEtiketi={vardiya.label} kapat={() => ovYaz(null)}
           devret={(not) => { ovYaz(null); if (not && !pv) void depo.DB.put('kv', { note: not, by: `${ME} · ${vardiyaMetni}`, at: Date.now() }, 'handover'); say(`Vardiya devredildi${not ? ' · not sonraki vardiyaya iletildi' : ''}`, 'check', 'run'); }} />

@@ -1,6 +1,6 @@
 -- 4272 (karar 07.12 madde 1, 2, 4): "Sıradaki işe hazırlan" penceresindeki operatör hazırlığı veridir. Liste istasyon türüne göredir (tür için açık
 -- madde yoksa genel liste); işaretler iş emri düzeyinde sunucuda olay kaydıdır. Planlama hazırlık maddelerine bağlanmaz, başlatmayı durdurmaz.
--- İki tablo da yeni ve boştur; tohum bugünkü dört sabit maddedir. Tarayıcıdaki eski işaretler taşınmaz (yalnız bellekteydi).
+-- İki tablo da yeni ve boştur; tohum bugünkü dört sabit maddedir (adları on izlemedeki gibi). Tarayıcıdaki eski işaretler taşınmaz (yalnız bellekteydi).
 CREATE TABLE arkon_operator_hazirlik_maddesi (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   ad text NOT NULL CONSTRAINT arkon_operator_hazirlik_maddesi_ad CHECK (btrim(ad) = ad AND length(ad) BETWEEN 1 AND 60),
@@ -30,9 +30,9 @@ CREATE TRIGGER arkon_operator_hazirlik_maddesi_bosaltilmaz BEFORE TRUNCATE ON ar
   FOR EACH STATEMENT EXECUTE FUNCTION arkon_operator_hazirlik_maddesi_silinmez();
 
 INSERT INTO arkon_operator_hazirlik_maddesi (ad, aciklama, simge, sira) VALUES
-  ('Malzeme hazır', 'Ham madde ve kasa makine yanında', 'truck', 10),
-  ('Takımlar hazır', 'Takım listesi ve ofsetler', 'tool', 20),
-  ('Program yüklendi', 'Program no iş paketi ile aynı', 'cpu', 30),
+  ('Malzeme makine yanında', 'Ham madde ve kasa', 'truck', 10),
+  ('Takımlar ve ofsetler', 'Takım listesi ve ofsetler', 'tool', 20),
+  ('Program makineye yüklendi', 'Program no iş paketi ile aynı', 'cpu', 30),
   ('Resim incelendi', 'Revizyon ve kritik ölçüler', 'ruler', 40);
 
 -- Hâl maddenin son olayıdır. Yabancı anahtar iş emrine BİLİNÇLİ YOK (arkon_hazirlik_maddesi ile aynı gerekçe: TMI komutlarının FOR UPDATE
