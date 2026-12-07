@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, smartesAkisSatiri, stokAkisSatiri, sureDakika, yansimaAkisSatiri } from './uretim-akisi-kurallar.ts';
-import type { AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, SmartesAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi } from './uretim-akisi-kurallar.ts';
+import { ALISMA_KURALLARI, KURAL_GECISI_KURALLARI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import {
+  adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi, smartesAkisSatiri, stokAkisSatiri, sureDakika,
+  yansimaAkisSatiri,
+} from './uretim-akisi-kurallar.ts';
+import type {
+  AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, KuralGecisiAkisKaynagi, SmartesAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi,
+} from './uretim-akisi-kurallar.ts';
 
 const ILETILER = { smartes: 'ORN-smartes-uretir', terminal: 'ORN-kaynak-degisti' };
 const kaynak = (ek: Partial<AkisKaynagi>): AkisKaynagi => ({
@@ -253,4 +259,31 @@ test('4248 G4: SmartES hareketi satırı; durum eşlemesi, neden, işlem adı, s
   assert.deepEqual(['baslat', 'duraklat', 'bitir', 'bilinmez'].map((tur) => smartesAkisSatiri(k({ tur })).islem), ['Başlatıldı', 'Duraklatıldı', 'Bitirildi', 'SmartES hareketi']);
   const x = smartesAkisSatiri(k({}));
   assert.deepEqual([x.asama, x.kaynak, x.saglam, x.hurda, x.cikan, x.giren], ['uretim', 'smartes', null, null, null, null]);
+});
+
+test('4248 G6: aşılan engel satırı: eylem İşlem, kural ve kip Neden\'de; tanınmayan kod kendisiyle; boş engel metni yazılmaz; sayı ve süre yok', () => {
+  const k = (o: Partial<KuralGecisiAkisKaynagi>): KuralGecisiAkisKaynagi => ({
+    id: 'kg1', zaman: '2026-12-07T08:00:00.000Z', kural: 'makine-ayrimi', kip: 'sor', eylem: 'baslat', gerekce: 'ORN tezgah bos', ayrinti: 'ORN engel metni',
+    emir: { id: 1, no: 'ORN-UE-1' }, parca: null, adim: null, makine: null, istasyon: null, ureten: { id: 2, ad: 'ORN Operatör' }, ...o,
+  });
+  const sor = kuralGecisiAkisSatiri(k({}));
+  assert.deepEqual([sor.asama, sor.islem, sor.sonuc, sor.kaynak, sor.sahip], ['uretim', 'Başlatma', 'engel_asildi', 'terminal', null]);
+  assert.equal(sor.neden, 'Makine başka işe ayrılmış · Sorarak geçti · Gerekçe: ORN tezgah bos · ORN engel metni');
+  assert.deepEqual([sor.saglam, sor.hurda, sor.baslangic, sor.bitis, sor.sureDk, sor.giren, sor.nereye], [null, null, null, null, null, null, null]);
+  assert.equal(kuralGecisiAkisSatiri(k({ kural: 'yeni-kural', kip: 'alisma', eylem: 'yeni', gerekce: null, ayrinti: '  ' })).neden, 'yeni-kural · Alışma kipi');
+  assert.equal(kuralGecisiAkisSatiri(k({ eylem: 'yeni' })).islem, 'Terminal komutu');
+  for (const [eylem, ad] of [['devam', 'Devam'], ['devral', 'Devralma'], ['katil', 'Katılma'], ['sayim', 'Sayım'], ['bitir', 'Bitirme'], ['durus', 'Duruş'], ['hurda', 'Hurda']]) {
+    assert.equal(kuralGecisiAkisSatiri(k({ eylem })).islem, ad);
+  }
+  // On kural kodunun tamamı: terminal gerekçe penceresi ve Terminal kuralları sayfasıyla aynı ad.
+  const KURAL_ADLARI: [string, string][] = [
+    ['makine-ayrimi', 'Makine başka işe ayrılmış'], ['atama-disi', 'İş başka yere atanmış'], ['cnc-kurulumu', 'CNC kurulumu eksik'],
+    ['kapsam-disi', 'Kapsam dışı istasyon'], ['yetkinlik-yok', 'İstasyon yetkinliği yok'], ['makine-yetkinligi-yok', 'Makine yetkinliği yok'],
+    ['makine-secilmeli', 'Makine seçilmedi'], ['durusta-sayim', 'Duruşta sayım'], ['muayene-belgesi', 'Muayene belgesi eksik'], ['kisi-karti', 'Kişi kartı okutulmadı'],
+  ];
+  assert.deepEqual([...new Set(KURAL_ADLARI.map(([kod]) => kod))].sort(), [...KURAL_GECISI_KURALLARI, ...ALISMA_KURALLARI].sort(), 'tablo bütün kodları kapsar');
+  for (const [kural, ad] of KURAL_ADLARI) {
+    assert.equal(kuralGecisiAkisSatiri(k({ kural, kip: 'gec', gerekce: null, ayrinti: '' })).neden, `${ad} · Direkt geçti`, kural);
+  }
+  assert.equal(akisiSuz([sor], { sorunlu: true }).satirlar.length, 0, 'aşılan engel sorunlu değil');
 });
