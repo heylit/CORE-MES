@@ -3860,6 +3860,54 @@ export async function belgeGenelGiderOranlari(db: Db, belgeIdler: readonly numbe
   return belgeOranlariHesapla(db, [...bilgi].map(([belgeId, b]) => ({ belgeId, ...b })));
 }
 
+// 4268 (karar a): Logo talep fişinden alınan taslak talep. Kart uygunluğu, katalog bağı ve açılış hızlı açmadaki gibidir (malzeme talebi);
+// talep açılınca Logo kaydına ve satırlarına bağlanır, Logo'ya gönderilmez. Uygunluk önizlemede logo modülünde de bu işlevle sorulur.
+export interface LogodanTalep {
+  logoKayitNo: number; logoNo: string; logoTarihi: string | null; projeId: number | null;
+  kalemler: readonly { malzemeNo: number; miktar: string; logoSatirRef: number }[];
+}
+export async function logoTalepKartReddleri(db: Db, nolar: readonly number[]): Promise<Map<number, string | null>> {
+  const kartlar = await malzemeOzetleri(db, [...new Set(nolar)]);
+  return new Map([...new Set(nolar)].map((no) => [no, talepKartiReddi(kartlar.get(no), 'malzeme')]));
+}
+export async function logoKaydinaBagliTalepler(db: Db, kayitNolari: readonly number[]): Promise<Map<number, { talepId: string; no: string }>> {
+  if (kayitNolari.length === 0) return new Map();
+  return new Map((await s.logoKaydinaBagliTalepler(db, kayitNolari.map(String))).map((r) => [Number(r.kayitNo), { talepId: r.talepId, no: r.no }]));
+}
+export async function logodanTalepAc(db: Db, k: Kullanici, g: LogodanTalep, izYaz: FiyatIziYazici): Promise<{ id: string; no: string; kalemSayisi: number }> {
+  if (!islemVarMi(k, ISLEM.yaz)) throw yetkiYok(ILETILER.yetkiYok);
+  if (g.kalemler.length === 0) throw gecersiz('Logo fişinde alınacak satır yok.');
+  const nolar = [...new Set(g.kalemler.map((x) => x.malzemeNo))];
+  const kartlar = await malzemeOzetleri(db, nolar);
+  for (const no of nolar) {
+    const red = talepKartiReddi(kartlar.get(no), 'malzeme');
+    if (red !== null) throw dogrulama(red, 'kalemler');
+  }
+  await s.katalogEklemeKilidi(db);
+  const baglar = new Map((await s.katalogBaglari(db, nolar)).map((b) => [b.no, b.id]));
+  for (const no of nolar.filter((n) => !baglar.has(n))) {
+    baglar.set(no, (await katalogKaydet(db, k, { id: randomUUID(), malzemeNo: no, ozellik: '', notlar: '', takmaAdlari: [], surum: null })).id);
+  }
+  const kalemler: TalepYazimi['kalemler'] = g.kalemler.map((x) => {
+    const kopya = kartKopyasi(kartlar.get(x.malzemeNo)!);
+    return { id: randomUUID(), katalogId: baglar.get(x.malzemeNo)!, ad: kopya.ad, ozellik: '', miktar: sade(x.miktar), birim: kopya.birim, kategori: kopya.kategori };
+  });
+  const notlar = `Logo'dan alındı: talep fişi ${g.logoNo}${g.logoTarihi === null ? '' : `, ${g.logoTarihi.split('-').reverse().join('.')}`}.`;
+  const t: TalepYazimi = {
+    id: randomUUID(), baslik: `Logo talebi ${g.logoNo}`.slice(0, 160), birim: null, talepEdenKisiId: k.id, oncelik: 'normal', ihtiyacTarihi: null,
+    notlar, durum: 'taslak', iptalNedeni: '', agirliklar: null, kalemler, teklifIstekleri: [], teklifler: [], karar: null,
+    onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: null, projeId: g.projeId,
+  };
+  const acilan = await talepAc(db, k, t, izYaz);
+  const kayitNo = String(g.logoKayitNo);
+  const bagli = await kisitKorumali({}, () => s.talepLogodanBagYaz(db, t.id, kayitNo), { CAKISMA: LOGODAN_TALEP_ILETILERI.alinmis });
+  if (!bagli) throw cakisma(LOGODAN_TALEP_ILETILERI.alinmis);
+  for (const [i, x] of g.kalemler.entries()) await s.talepKalemiLogodanRefYaz(db, t.id, kalemler[i]!.id, String(x.logoSatirRef));
+  await s.hareketEkle(db, t.id, randomUUID(), notlar, k.id);
+  return { id: t.id, no: acilan.no, kalemSayisi: kalemler.length };
+}
+export const LOGODAN_TALEP_ILETILERI = { alinmis: 'Bu Logo talep fişi CORE\'a daha önce alınmış.' } as const;
+
 // 2614 1/2 a: idari talepten kalemsiz taslak satın alma talebi. Açan çevirendir (K3); talep eden idari talebi açandır ve harekete yazılır.
 // Yetki burada da denetlenir (K2): çevirmek satın alma talebi açmaktır. Bir idari talep bir kez çevrilir (409, mevcut talep no).
 export interface IdaridenTalep { idariTalepId: number; idariTalepNo: string; baslik: string; notlar: string; talepEdenKisiId: number }
