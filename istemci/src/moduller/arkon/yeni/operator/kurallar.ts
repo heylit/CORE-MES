@@ -70,7 +70,7 @@ export function oncekiVardiyadaBitti(x: Pick<Is, 'state'>, sonuc: Pick<Result, '
 
 export function paketleriBirlestir(
   liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
-  vardiyaBasi: number | null = null,
+  vardiyaBasi: number | null = null, makine: string | null = null,
 ): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
   let cikti: Is[] = liste.filter((x) => !x.pkg || benim.some((p) => p.id === x.pkg?.id));
@@ -98,9 +98,20 @@ export function paketleriBirlestir(
   // 3131: bekletilen emrin başlamamış işi listede görünmez; emir devam edince paket yine gelir (önizleme gösterir).
   if (!onizleme) cikti = cikti.filter((x) => !operatordeGizli(x));
   if (!onizleme && vardiyaBasi !== null) cikti = cikti.filter((x) => !oncekiVardiyadaBitti(x, x.pkg ? sonuclar?.[x.pkg.id] : undefined, vardiyaBasi));
+  if (!onizleme) cikti = cikti.filter((x) => x.state !== 'queued' || makineninIsiMi(x.pkg, makine));
   // Sıra: canlı plandaki TMI işleri plan sırasıyla, öteki işler Planlama'daki sırayla (pkg.seq).
   return cikti.map((x, i): [Is, number] => [x, x.pkg && x.pkg.seq != null ? x.pkg.seq : 1e9 + i])
     .sort((a, b) => planOnce(a[0].pkg, b[0].pkg) || a[1] - b[1]).map((x) => x[0]);
+}
+
+// 4214 D2c (karar a, 04.12 12:13:46Z): çok makineli istasyonda makineye bağlı cihaz yalnız o makinenin işini gösterir; işin makinesi saha
+// atamasının hedefi, yoksa planın makinesi (mc). Makinesi boş iş ve makineye bağlı olmayan cihaz: iş istasyonun bütün terminallerinde kalır.
+// Başlamış iş (sırada değil) gizlenmez: bu cihazda başlatılan iş planı başka makinede olsa da ekrandan düşmez.
+export function makineninIsiMi(pkg: (Parameters<typeof sahaAtamasi>[0] & { mc?: string }) | null | undefined, makine: string | null): boolean {
+  if (!makine || !pkg) return true;
+  const s = sahaAtamasi(pkg);
+  const isinMakinesi = s ? (s.tur === 'makine' ? s.hedef : '') : (pkg.mc ?? '');
+  return isinMakinesi === '' || isinMakinesi === makine;
 }
 
 // Başka istasyona yayınlanan paket bu terminalin listesini değiştirmez; atölyedeki her tablet aynı anda bütün paketleri yeniden
@@ -680,5 +691,12 @@ export function uzakKendiligindenAcilir(d: { onizleme: boolean; rol: string | nu
 // üstteki Bildirimler satırında görünür. Eylemli görev ve istasyonun boş hâli Şimdi'de kalır.
 export const bildirimGorevi = (g: { quiet?: boolean; act?: unknown; key?: string } | null | undefined): boolean =>
   !!g && g.quiet === true && !g.act && typeof g.key === 'string';
+// 4240 D5: İş ayrıntısı Bildirimler sekmesinin satırları. Planlı duruş ve vardiya notu kendi bandında (geç ve kapat eylemleriyle) yazar,
+// tabloda tekrarlanmaz. Emir bekletmesi görev olarak bildirildiyse de "Bekleme" satırı tabloda bir kez vardır (bugünkü Bilgiler gibi).
+const PENCEREDE_YAZAN = new Set(['plan', 'devir']);
+export function pencereBildirimleri<T extends { anahtar: string }>(liste: readonly T[], bekletmeSatiri: T | null): T[] {
+  const bekletmeVar = liste.some((u) => u.anahtar === 'beklet');
+  return [...(bekletmeSatiri && !bekletmeVar ? [bekletmeSatiri] : []), ...liste.filter((u) => !PENCEREDE_YAZAN.has(u.anahtar))];
+}
 export const numuneBildirimi = (o: { pendingReq?: unknown; pendingItems?: readonly unknown[] | null }): string | null =>
   o.pendingReq ? `Numune kalitede · ${String((o.pendingItems ?? []).length)} ölçü` : null;

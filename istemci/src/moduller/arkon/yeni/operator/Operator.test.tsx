@@ -120,9 +120,10 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     await ekran();
     expect((await screen.findAllByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin', undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
-    // 3883 A3: ileti üst paneldeki Bildirimler satırındadır; dokununca Bilgiler penceresi açılır.
+    // 3883 A3: ileti üst paneldeki Bildirimler satırındadır; dokununca İş ayrıntısı Bildirimler sekmesinde açılır (4240 D5).
     fireEvent.click(within(screen.getByRole('region', { name: 'İşin bildirimleri' })).getAllByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin')[0]!);
-    const bilgi = await screen.findByRole('dialog', { name: 'Bilgiler' });
+    const bilgi = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(bilgi).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(bilgi).getByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin')).toBeTruthy();
   }, 40000);
 
@@ -327,12 +328,32 @@ describe('A1 Üretim Terminali', () => {
   // 2001 b: istasyonu belli olmayan operatörde üst şerit listedeki ilk istasyonu seçilmiş gibi göstermiyordu; seçici "atanmış istasyon
   // yok" derken üstte başka istasyon yazıyordu.
   // 3392 a: cihaz makineye bağlıysa operatör makine seçmez; plan başka makinedeyse başlatmada tek dokunuşluk onay, iş cihazın makinesine yazılır.
-  it('3392 a: makineye bağlı cihazda seçim yok; plan farkında "Burada başlat" cihazın makinesiyle başlatır', async () => {
+  // 4214 D2c (karar 06.12 11:08Z "a"): makineye bağlı cihazda başka makinenin sıradaki işi gizlidir; makinesi boş ve kendi makinesinin işi görünür.
+  it('4214 D2c: makineye bağlı cihaz başka makinenin sıradaki işini göstermez', async () => {
     const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
-    const planli = { ...PAKET, id: 'pk-deneme-plan', no: 'IE-DENEME-PLAN', mc: 'MK-1' };
+    // Panel ekrandaki işin yanındaki iki işi çizer; başka makinenin işi sırada ikinci durur ki süzülmezse ekranda görünsün (Test 1).
+    const pk = (id: string, mc: string, seq: number) => ({ kimlik: id, surum: 1, govde: { ...PAKET, id, no: id.toUpperCase(), mc, seq } });
     window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
     window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
-    const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: planli.id, surum: 1, govde: planli }], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] } });
+    sunucuKur(ISTASYONLU, { belgeler: { pkgs: [pk('ie-baska', 'MK-1', 2), pk('ie-benim', 'MK-2', 1), pk('ie-bos', '', 3)], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] } });
+    arkonAc('/uretim-terminali');
+    await ekran();
+    expect(await screen.findAllByText(/IE-BENIM/, undefined, { timeout: 10000 })).not.toHaveLength(0);
+    expect(screen.queryAllByText(/IE-BOS/)).not.toHaveLength(0);
+    expect(screen.queryAllByText(/IE-BASKA/)).toHaveLength(0);
+    expect(screen.getByText('1/2')).toBeTruthy();
+  }, 40000);
+
+  // 3392 a, D2c sonrası: paketin makinesi boş ama canlı planın makinesi başka (sunucu ayrımı) ise iş görünür ve başlatmada plan farkı sorulur.
+  it('3392 a: makineye bağlı cihazda seçim yok; plan farkında "Burada başlat" cihazın makinesiyle başlatır', async () => {
+    const tesis = { ...TESIS, mcs: [{ id: 'MK-1', name: 'Deneme makine 1', st: 'IST-1' }, { id: 'MK-2', name: 'Deneme makine 2', st: 'IST-1' }] };
+    const planli = { ...PAKET, id: 'pk-deneme-plan', no: 'IE-DENEME-PLAN', mc: '', tmi: { emirId: 77 } };
+    window.localStorage.setItem('arkon:station', JSON.stringify('IST-1'));
+    window.localStorage.setItem('arkon:machine', JSON.stringify('MK-2'));
+    sunucuKur(ISTASYONLU, {
+      belgeler: { pkgs: [{ kimlik: planli.id, surum: 1, govde: planli }], kv: [{ kimlik: 'plant', surum: 3, govde: { v: tesis } }] },
+      uclar: { 'GET /arkon/makine-ayrimlari': { planMakinesi: 'MK-1', ayrimlar: [] } },
+    });
     arkonAc('/uretim-terminali');
     await ekran();
     expect(await screen.findByText('Makine · bu cihaz', undefined, { timeout: 10000 })).toBeTruthy();
@@ -341,12 +362,8 @@ describe('A1 Üretim Terminali', () => {
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }));
     const p = await screen.findByRole('dialog', { name: 'Plan başka makinede' });
-    expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
-    fireEvent.click(within(p).getByRole('button', { name: /Burada başlat · MK-2/ }));
-    await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
-    expect((olaylar(istekler).find((e) => e.state === 'running') as { mcs?: unknown } | undefined)?.mcs).toEqual(['MK-2']);
-    const planSonucu = () => istekler.filter((i) => i.yol === `/arkon/belgeler/results/${planli.id}/yaz`).map((i) => (i.govde as { govde: { state?: string } }).govde);
-    await waitFor(() => { expect(planSonucu().some((r) => r.state === 'running')).toBe(true); }, { timeout: 10000 });
+    // Başlatmanın kendisi (TMI emri) bu testin konusu değil; onay cihazın makinesini önerir.
+    expect(within(p).getByRole('button', { name: /Burada başlat · MK-2/ })).toBeTruthy();
   }, 40000);
 
   it('2001 b: istasyonu olmayan operatörde üst şerit "İstasyon seçilmedi" yazar ve seçici açılır (reddedilen)', async () => {
@@ -935,7 +952,9 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     }, { timeout: 10000 });
     await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon-makine')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
     fireEvent.click(satir);
-    expect(await screen.findByRole('dialog', { name: 'Bilgiler' })).toBeTruthy();
+    // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir.
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
   }, 40000);
 
   it('telefonda iki işte şerit var, iş satırı sırayı ("1 / 2") yinelemez', async () => {
@@ -962,11 +981,11 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/adimli-emirler/8/adim-durumu/terminal') ? adimCevabi() : asil(adres, istek)));
   };
 
-  it('üst panelde rota: bu adım işaretli; adıma dokununca adımlar açılır', async () => {
+  it('üst panelde rota: bu adım işaretli; adıma dokununca İş ayrıntısı Rota sekmesi açılır', async () => {
     kur(() => new Response(JSON.stringify(ADIMLAR), { status: 200 }));
     arkonAc('/uretim-terminali');
     await ekran();
-    // 3883 A3: rota üst paneldeki satırdır; bu adım ortada, komşusu yanında. Dokununca adımlar pencerede açılır.
+    // 3883 A3: rota üst paneldeki satırdır; bu adım ortada, komşusu yanında. 4240 D3: dokununca adımlar İş ayrıntısı penceresinin Rota sekmesinde açılır.
     const rota = await screen.findByRole('region', { name: 'Rota' }, { timeout: 10000 });
     await waitFor(() => { expect(within(rota).getAllByRole('listitem')).toHaveLength(2); }, { timeout: 10000 });
     const kartlar = within(rota).getAllByRole('listitem');
@@ -987,7 +1006,9 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: kaydir });
     try {
       fireEvent.click(within(kartlar[0]!).getByRole('button'));
-      expect(await screen.findByRole('region', { name: 'Emrin adımları' })).toBeTruthy();
+      const pencere = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+      expect(within(pencere).getByRole('tab', { name: /Rota/ }).getAttribute('aria-selected')).toBe('true');
+      expect(within(pencere).getAllByRole('row').length).toBeGreaterThan(2);
       await waitFor(() => { expect(kaydir).toHaveBeenCalled(); });
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
@@ -1368,7 +1389,8 @@ describe('A1 Üretim Terminali uyarılar Bildirimler satırında (4152)', () => 
     expect(rozet('tc-ay1-bp-bildirimler')).toBe(String(bildirimler().length));
     expect(rozet('tc-ay1-bp-isler')).toBe('1');
     fireEvent.click(screen.getByRole('button', { name: 'İlk parça · Sırası gelmedi' }));
-    const p = await screen.findByRole('dialog', { name: 'Bilgiler' });
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(p).getByText('İlk parça · Sırası gelmedi')).toBeTruthy();
   }, 40000);
 

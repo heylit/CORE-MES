@@ -11,6 +11,7 @@ import { yetkiKur } from '../yetki.ts';
 import { KAYDEDILEMEDI } from './coz.ts';
 import { PlanlamaMotoru } from './index.tsx';
 import { YOK_NOTU } from './ortak.tsx';
+import { PlanSeridi } from './ust/PlanSeridi.tsx';
 import { SeritYuvasi } from './ust/yuva.ts';
 import { ornekCalisma } from './ornek.ts';
 import { ufukKur } from '../ufuk-olcegi.ts';
@@ -228,6 +229,19 @@ describe('PlanlamaMotoru', () => {
     cleanup();
     ac({ yaz: false, komut });
     expect(kutu().disabled).toBe(true);
+  });
+
+  it("başka sayfanın plan şeridinde nabızdaki Toplam gecikme göstergesi Kokpit'i açar, Motor'u değil (4246)", () => {
+    const git = vi.fn();
+    render(
+      <BildirimSaglayici>
+        <PlanSeridi depo={DEPO} calisma={ornekCalisma()} komut={null} git={git} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+          olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={BOS_SECIM} sec={vi.fn()} gorunum="ysiparis" />
+      </BildirimSaglayici>,
+    );
+    fireEvent.click(screen.getByTitle(/^Plan durumu: .*Plan nabzını ve olayları aç ya da kapat\./));
+    fireEvent.click(screen.getByTitle(/^Toplam gecikme: .*Dokununca ilgili sayfa açılır\.$/));
+    expect(git.mock.calls).toEqual([['kokpit']]);
   });
 
   it('dönem değişince nabız ve Özet o dönemi ölçer', () => {

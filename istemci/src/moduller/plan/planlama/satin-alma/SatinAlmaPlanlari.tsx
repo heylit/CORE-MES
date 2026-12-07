@@ -55,5 +55,5 @@ export function SatinAlmaMalzemePlani() {
 }
 
 export function SatinAlmaFasonPlani() {
-  return <Kap ciz={(c) => <FasonPlaniGorunumu c={c} komut={null} planYaz={false} maliyetOku={false} git={null} emirNo={siparisEmirNo(c)} />} />;
+  return <Kap ciz={(c) => <FasonPlaniGorunumu c={c} komut={null} planYaz={false} maliyetOku={false} kokpitte={null} emirNo={siparisEmirNo(c)} />} />;
 }

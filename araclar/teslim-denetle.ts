@@ -6,8 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { sonucuKaydet, sonucuYukle, vtDenemesi, vtDenetle } from './teslim-vt.ts';
 import type { VtSonuc, VtYamasi } from './teslim-vt.ts';
 import { SONUC_DOSYASI } from './teslim-vt.ts';
-import { depoKaynaklari, kontrolEt, komsuModuller, onizlemeFarkiOku, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
-import type { Komsu, OnizlemeFarki } from './teslim-kontrolleri.ts';
+import { depoKaynaklari, kontrolEt, komsuModuller, onizlemeFarkiOku, onizlemeKaynagiOku, planTestleriOku, vtModulleri, yamaAyrintisi, yetkiDegisimi } from './teslim-kontrolleri.ts';
+import type { Komsu, OnizlemeFarki, OnizlemeKaynagi } from './teslim-kontrolleri.ts';
 import { yamaSaatIhlalleri } from './saat-denetimi.ts';
 import type { SaatIhlali } from './saat-denetimi.ts';
 
@@ -53,6 +53,7 @@ export interface Devir {
   komsuMuafSatirlari: string[];
   yetkiMuaf: boolean;
   onizlemeFarki: OnizlemeFarki | null;
+  onizlemeKaynagi: OnizlemeKaynagi | null;
   // 4229: "Tuzak: <modül>: <ne, nerede, neden>" satırları; Birleştirici DEVIR modül haritasındaki "Bilinen tuzaklar"a taşır.
   tuzakSatirlari: string[];
 }
@@ -114,6 +115,7 @@ export function devirOku(metin: string): Devir {
     komsuMuafSatirlari: metin.split('\n').filter((s) => /kom[sş]u test gerekmez\s*:/i.test(s)).map((s) => s.replace(/^[\s\S]*?gerekmez\s*:/i, '')),
     yetkiMuaf: /yetki d[uü][gğ]mesi de[gğ]i[sş]medi\s*:/i.test(metin),
     onizlemeFarki: onizlemeFarkiOku(metin),
+    onizlemeKaynagi: onizlemeKaynagiOku(metin),
     tuzakSatirlari: metin.split('\n').filter((s) => /^\s*(?:[-*]\s*)?Tuzak\s*:\s*\S/i.test(s)).map((s) => s.trim()),
   };
 }
@@ -153,7 +155,7 @@ export interface TeslimGirdisi {
   // 3041 a kontrollerinin yama ve depodan okunan girdisi; verilmezse o üç madde koşmaz (birim testleri).
   // Başlıktaki `ustune:` zincirinin bugünkü yama sha'ları (en alttaki önce); zincir okunamazsa hata (3046 a).
   dayanak?: { shalar: string[]; hata: string | null };
-  ek?: { yamaTarihi: number | null; komsular: Komsu[]; vtModuller: string[]; yetkiKapilari: string[]; yetkisizTestler: string[] };
+  ek?: { yamaTarihi: number | null; komsular: Komsu[]; vtModuller: string[]; yetkiKapilari: string[]; yetkisizTestler: string[]; planTestiEksik?: string[] };
   // 4155: yamanın test dosyalarına eklediği, gerçek saatten iş anı türeten satırlar (saat-denetimi.ts). Verilmezse koşmaz.
   saat?: SaatIhlali[];
   // 4229: klasördeki bakış defterlerinden (bakis-*.md) sonucu TAMAM DEĞİL olanların adları. Verilmezse koşmaz.
@@ -228,7 +230,7 @@ export function denetle(g: TeslimGirdisi): Bulgu[] {
   if (g.dayanak?.hata) k('dayanak', g.dayanak.hata);
   for (const x of vtDenetle(g.vtSonuc, g.yamalar.map((y) => y.sha256), g.dayanak?.shalar ?? [])) b.push(x);
   if (g.ek) {
-    for (const x of kontrolEt({ ...g.ek, dosyalar, testSatirlari: d.testSatirlari, komsuMuafSatirlari: d.komsuMuafSatirlari, yetkiMuaf: d.yetkiMuaf, onizlemeFarki: d.onizlemeFarki })) b.push(x);
+    for (const x of kontrolEt({ ...g.ek, dosyalar, testSatirlari: d.testSatirlari, komsuMuafSatirlari: d.komsuMuafSatirlari, yetkiMuaf: d.yetkiMuaf, onizlemeFarki: d.onizlemeFarki, onizlemeKaynagi: d.onizlemeKaynagi })) b.push(x);
   }
   if (g.geriDonus?.length && d.tuzakSatirlari.length === 0) {
     k('tuzak', `bakış defterinde TAMAM DEĞİL var (${g.geriDonus.join(', ')}); DEVIR.md'ye nedeni "Tuzak: <modül>: <ne, nerede (dosya:satır), neden>" satırıyla yazılır`);
@@ -364,6 +366,13 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
   const { kapilar, yetkisizTestler } = yetkiDegisimi(ayrintilar, dosyaOku);
   const vtYolu = join(klasor, SONUC_DOSYASI);
   const zincir = dayanakZinciri(klasor, devir?.ustune ?? null, dayanakOku);
+  // Plan /mnt/project-files/<kart>/KURGU.md (SUREC 2.3); dilim klasörü ya onun içinde (<kart>/D1) ya yanında (<kart>-D1).
+  const kart = /^(\d{3,5})-/.exec(basename(klasor))?.[1];
+  const kurguYolu = [join(klasor, '..', 'KURGU.md'), ...(kart === undefined ? [] : [join(klasor, '..', kart, 'KURGU.md')])].find((y) => existsSync(y));
+  const yamaDosyasi = new Set(yamalar.flatMap((y) => y.dosyalar));
+  const planTestiEksik = kurguYolu !== undefined
+    ? planTestleriOku(readFileSync(kurguYolu, 'utf8')).filter((t) => !yamaDosyasi.has(t) && gitSatir(kok, ['cat-file', '-e', `${dal}:${t}`]) === null)
+    : [];
   return {
     dayanak: { shalar: zincir.zincir.flatMap((d) => d.yamalar.map((y) => y.sha256)), hata: zincir.hata },
     klasor, devir, yamalar, tabanGeride: tabanGeride(kok, devir?.taban ?? null, dal), enBuyukGoc: enBuyukGoc(gocler), anaDaldakiGocler: gocler,
@@ -377,6 +386,7 @@ export function klasorOku(kok: string, klasor: string, dal: string): TeslimGirdi
       vtModuller: vtModulleri(existsSync(vtYolu) ? readFileSync(vtYolu, 'utf8') : null),
       yetkiKapilari: kapilar,
       yetkisizTestler,
+      planTestiEksik,
     },
   };
 }

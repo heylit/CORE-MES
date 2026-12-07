@@ -231,7 +231,10 @@ export const siparisDegisikligiSemasi = z.object({
 });
 export type SiparisDegisikligi = z.output<typeof siparisDegisikligiSemasi>;
 // 4217-2 D2: siparişin bağlı olduğu grup (üst belge); grupsuz siparişte boş. Eski okuyucu alanı bilmeden derlenir, bu yüzden isteğe bağlıdır.
-export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string() });
+// 4247 a: grup Logo'ya kuyruğa girince üyenin kendi Logo durumu boşalır; satırda grubun durumu gösterilir. Grup Logo'ya hiç girmediyse boş.
+export const siparisGrubuLogoSemasi = z.object({ durum: z.enum(LOGO_DURUMLARI), kayitNo: z.string().nullable(), hata: z.string().nullable() });
+export type SiparisGrubuLogosu = z.output<typeof siparisGrubuLogoSemasi>;
+export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string(), logo: siparisGrubuLogoSemasi.nullable().optional() });
 export const siparisCikisSemasi = siparisSemasi.extend({
   // Sipariş kaydının sayı kimliği (grup birleştirme siparişi bununla gösterir); sunucu yazar.
   id: z.number().int().optional(),
@@ -272,8 +275,13 @@ export const siparisGrubuSemasi = z.object({
   paraBirimi: z.enum(PARA_BIRIMLERI),
   projeId: z.number().int().nullable(),
   durum: z.enum(SIPARIS_GRUBU_DURUMLARI),
-  // Grubun Logo'daki durumu; grup Logo'ya gönderilmediyse boş. Gönderilmiş grup yalnız Logo iptal akışıyla ayrılır.
+  // Grubun Logo'daki durumu (tek fiş, 4217 D2b); kuyruğa girmediyse boş. Gönderilmiş ya da denenmiş grup ayrılmaz.
   logoDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(),
+  logoKayitNo: z.string().nullable(),
+  logoHata: z.string().nullable(),
+  // 4217 D2b-2: Logo'daki grubun ayrılması (fiş iptali) sürüyor ('bekliyor') ya da Logo reddetti ('hata'); tamamlanınca grup 'iptal'.
+  logoIptalDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(),
+  logoIptalHata: z.string().nullable(),
   olusturanKisiId: kisiKimligi,
   olusturanAdi: z.string().nullable(),
   olusturma: zamanSemasi,
@@ -1210,6 +1218,7 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/iptali-geri-al': { govde: z.input<typeof iptaliGeriAlGovdesi>; cevap: IptaliGeriAlCevabi };
   'POST /satin-alma-siparis-gruplari': { govde: z.input<typeof siparisGrubuBirlestirGovdesi>; cevap: SiparisGrubu };
   'POST /satin-alma-siparis-gruplari/:id/ayir': { govde: z.input<typeof siparisGrubuAyirGovdesi>; cevap: SiparisGrubu };
+  'POST /satin-alma-siparis-gruplari/:id/ayirma-geri-al': { govde: Record<string, never>; cevap: SiparisGrubu };
   'GET /satin-alma-siparis-gruplari/:id': { cevap: SiparisGrubu };
   'POST /satin-alma-talepleri/birlestir': { govde: z.input<typeof talepBirlestirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/ayir': { govde: z.input<typeof talepAyirGovdesi>; cevap: Talep };

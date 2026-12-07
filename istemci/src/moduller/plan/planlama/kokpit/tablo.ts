@@ -19,16 +19,16 @@ export const SUTUNLAR: readonly SutunTanimi[] = [
 export const SUTUN_ADI: Readonly<Record<SutunKimligi, SutunTanimi>> = Object.fromEntries(SUTUNLAR.map((s) => [s.id, s])) as Record<SutunKimligi, SutunTanimi>;
 // Tezgâhlar gözünün tablosu (V7: sütun seçimi ve sıralama yok).
 export type TezgahSutunu = 'tezgah' | 'ad' | 'yuk' | 'suan';
+// 4233 D1: tablo Gantt'a yer bırakır; tezgâh adı ve şu anki durumu tezgâh kodunun ipucundadır.
 export const TEZGAH_SUTUNLARI: readonly { id: TezgahSutunu; ad: string; en: number; sayi: boolean }[] = [
   { id: 'tezgah', ad: 'Tezgâh', en: 110, sayi: false },
-  { id: 'ad', ad: 'Ad', en: 150, sayi: false },
   { id: 'yuk', ad: 'Yük', en: 110, sayi: true },
-  { id: 'suan', ad: 'Şu an', en: 110, sayi: false },
 ];
 
-// Dar ekranda (tablet) tamamlanma dairesi de varsayılandır: kullanıcının özellikle istediği gösterge her genişlikte görünür.
-export const DAR_SUTUNLAR: readonly SutunKimligi[] = ['emir', 'termin', 'fark', 'ilerleme'];
-export const varsayilanSutunlar = (dar: boolean): SutunKimligi[] => (dar ? [...DAR_SUTUNLAR] : SUTUNLAR.map((s) => s.id));
+// 4233 D1: varsayılan tablo dardır, ekranın çoğu Gantt'ındır; öteki sütunlar Sütunlar menüsünden açılır, saklı seçim önceliklidir.
+// Tamamlanma dairesi her genişlikte varsayılandır (kullanıcının özellikle istediği gösterge).
+export const VARSAYILAN_SUTUNLAR: readonly SutunKimligi[] = ['emir', 'fark', 'ilerleme'];
+export const varsayilanSutunlar = (): SutunKimligi[] => [...VARSAYILAN_SUTUNLAR];
 // Emir sütunu hep açıktır (açma oku orada); sıra tanım sırasıdır.
 export function sutunlariDuzenle(l: Iterable<SutunKimligi>): SutunKimligi[] {
   const k = new Set(l);

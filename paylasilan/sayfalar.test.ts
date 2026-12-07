@@ -77,8 +77,8 @@ test('Planlama ikinci menüsünde planlama maddeleri plan.planlama-oku, maliyet 
   assert.ok(menu);
   const maddeler = menu.gruplar.flatMap((g) => g.maddeler);
   assert.deepEqual(maddeler.map((m) => m.anahtar),
-    ['kokpit', 'plan', 'veri', 'ysiparis', 'maliyet', 'giderler', 'kapasite', 'malzplan', 'terminler', 'denge', 'sevkiyat', 'veri-sagligi', 'plan-sagligi', 'analiz', 'ayarlar']);
-  const maliyet = ['maliyet', 'giderler', 'denge'];
+    ['kokpit', 'siparisler', 'malzeme', 'kapasite', 'maliyetler', 'raporlar', 'veri', 'ayarlar']);
+  const maliyet = ['maliyetler'];
   assert.deepEqual(maddeler.filter((m) => m.islem === 'finans.maliyet-oku').map((m) => m.anahtar), maliyet);
   assert.ok(maddeler.filter((m) => !maliyet.includes(m.anahtar)).every((m) => m.islem === 'plan.planlama-oku'));
   assert.ok(maddeler.every((m) => m.veya === undefined && (m.yol === '/plan' || m.yol === `/plan/${m.anahtar}`)));

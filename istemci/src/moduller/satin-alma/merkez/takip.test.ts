@@ -192,7 +192,7 @@ describe('sipariş takibi ve ödeme planı (kart #1124)', () => {
     const acik: SiparisLogoOzetiCevabi = {
       okuma: { irsaliye: true, fatura: true, sonOkuma: null },
       siparisler: [{
-        siparisNo: 'SP-2026-001', logoda: true, irsaliyeliKalem: 1, farkliKalem: 1, faturalar: ['ORN-F-1'], iptalFaturalar: ['ORN-F-9'],
+        siparisNo: 'SP-2026-001', logoda: true, irsaliyeliKalem: 1, farkliKalem: 1, faturalar: ['ORN-F-1'], iptalFaturalar: ['ORN-F-9'], grupFisi: null,
         irsaliyeler: [{ firma: 1, donem: 1, kayitNo: 77, fisNo: 'ORN-IRS-1', belgeNo: 'ORN-B-1', tarih: '2026-10-10', iade: false }],
         kalemler: [{ siparisSatiriId: 41, kalemAdi: 'Deneme çubuk', siparisMiktari: '10', birim: 'kg', coreMiktari: '10', logoMiktari: '8', logoBirimi: 'kg', durum: 'fark', fark: '-2' }],
       }],

@@ -5,6 +5,7 @@ import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import { gorunumAdresi } from '../../gorunumler.ts';
 import { Sihirbaz, type SihirbazAcilisi, type SihirbazTanimi } from './Sihirbaz.tsx';
 import './sade.css';
+import { KOKPITTE_PLANLA, KOKPITTE_PLANLA_NOTU } from '../../kokpitte.ts';
 
 // Eski planlama yan sayfalarının sade kabuğu (zz24-sade.betik sdSayfa; tasarım koruma): başlık ve açıklama, üç sekme. Özet (durum kutuları,
 // "Şimdi ne yapmalı", Veri gir kartları, "Bu sayfa nasıl çalışır?"), Veri gir (form kartları ya da açık sihirbaz), Tüm ayrıntılar (asıl
@@ -67,13 +68,13 @@ function FormKarti({ f, ac }: { f: SihirbazTanimi; ac: () => void }) {
 }
 
 export const PLAN_ESKI_NOTU = 'Plan bu değişikliği henüz içermiyor. Değişiklik Plan atölyesinde bekler; orada uygulayıp onaya gönderirsiniz ya da reddedersiniz.';
-// Arama motorlu plan sayfasındadır (çubuktaki "Plan iyileştirme ara"); bu düğme oraya götürür. Sayfa yönlendiricisiz çizilirse (yalnız testler) gidemez.
-export const PLANDA_ARANIR_NOTU = 'İyileştirme Plan sayfasında aranır; bulunan plan önizlenir, siz uygularsınız.';
-export const PLANA_GIDILEMEZ_NOTU = 'Plan iyileştirme Plan sayfasından aranır.';
+// Plan Kokpit'te güncellenir (4246); bu düğme oraya götürür. Sayfa yönlendiricisiz çizilirse (yalnız testler) gidemez.
+export const PLANDA_ARANIR_NOTU = KOKPITTE_PLANLA_NOTU;
+export const PLANA_GIDILEMEZ_NOTU = 'Plan Kokpit\'te güncellenir.';
 
 function PlanaGit() {
   const git = useNavigate();
-  return <Dugme tur="birincil" simge="play" title={PLANDA_ARANIR_NOTU} onClick={() => { void git(gorunumAdresi('plan')); }}>Plan iyileştirme ara</Dugme>;
+  return <Dugme tur="birincil" simge="play" title={PLANDA_ARANIR_NOTU} onClick={() => { void git(gorunumAdresi('kokpit')); }}>{KOKPITTE_PLANLA}</Dugme>;
 }
 
 // Kayıttan sonraki kart (eski sdSonKart); ısı haritası açılımında da kullanılır. Plan eskiyse eski not ve yetkiliye "Plan iyileştirme ara":
@@ -88,7 +89,7 @@ export function SonKart({ metin, kapat, planEski = false, iyilestirYetkisi = fal
       <span className="tc-sade-is-sm"><Simge ad="check" boyut="k" /></span>
       <span className="tc-sade-is-m"><b>{metin}</b><small>{planEski ? PLAN_ESKI_NOTU : 'Kaydedildi.'}</small>{dugme && <small>{gidebilir ? PLANDA_ARANIR_NOTU : PLANA_GIDILEMEZ_NOTU}</small>}</span>
       <span className="tc-sade-son-dugmeler">
-        {dugme && (gidebilir ? <PlanaGit /> : <Dugme tur="birincil" simge="play" disabled title={PLANA_GIDILEMEZ_NOTU}>Plan iyileştirme ara</Dugme>)}
+        {dugme && (gidebilir ? <PlanaGit /> : <Dugme tur="birincil" simge="play" disabled title={PLANA_GIDILEMEZ_NOTU}>{KOKPITTE_PLANLA}</Dugme>)}
         <Dugme simge="x" onClick={kapat} aria-label="Kapat" />
       </span>
     </div>

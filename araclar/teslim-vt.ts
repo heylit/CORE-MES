@@ -7,6 +7,7 @@ import { kabuksuzArgv } from './paket-bin.ts';
 import { ekranTarayicisiSec, secimSatiri } from './ekran-tarayicisi.ts';
 import { devirMetni, EKRAN_SINIRI, ekranAdimlari, ekranOrtami, ekranSecimiOku, korumaDenetimiKos, korumaSatirlari } from './teslim-ci-adimlari.ts';
 import { depoKaynaklari, komsuModuller } from './teslim-kontrolleri.ts';
+import { eslikAdimlari } from './teslim-eslik.ts';
 import { modulTestKomutlari } from './test-modul.ts';
 import { dosyaBulucu, karisikAdim, karisikKos, SIRA_TOHUMU_DEGISKENI, siraTohumlari } from './teslim-sira.ts';
 
@@ -271,7 +272,9 @@ const NODE_TEST = ['node', '--import', './araclar/ortam-yukle-goc.ts', '--import
 const STYLELINT = 'node_modules/stylelint/bin/stylelint.mjs';
 // 4237-1: değişen dosyayı ithal eden komşu modüllerin (komsuModuller, harita bağımlılığı) testleri de koşar; ad satırı
 // "test:modul <ad> (taraf) · komşu" olur ve teslim kontrolünün komşu test şartını karşılar.
-export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => boolean, yalnizIstemci = false, komsular: readonly string[] = []): TestAdimi[] {
+// 4253: eşlik tablosu (teslim-eslik.ts) değişen dosyaya bağlı, yalnız CI'da kırılan testleri ekler; içeriğe bakan satır için
+// `icerikOku` uygulanmış ağaçtan okur, verilmezse içerik şartlı satır tetiklenmez.
+export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => boolean, yalnizIstemci = false, komsular: readonly string[] = [], icerikOku: (yol: string) => string | null = () => null): TestAdimi[] {
   const adimlar: TestAdimi[] = [];
   const moduller = new Set<string>();
   for (const f of dosyalar) {
@@ -293,6 +296,15 @@ export function testPlani(dosyalar: readonly string[], varMi: (yol: string) => b
   // Modül başına bağ dosyası (sunucu/kablolama/<modül>.ts) kablolamanın parçasıdır; onun testi koşar.
   if (!yalnizIstemci && dosyalar.some((f) => /^sunucu\/kablolama\/[^/]+\.ts$/.test(f)) && varMi('sunucu/kablolama.test.ts')) aracTestleri.add('sunucu/kablolama.test.ts');
   for (const t of [...aracTestleri].sort()) adimlar.push({ ad: t, argv: [...NODE_TEST, t] });
+  const cekirdek = adimlar.some((a) => a.ad === 'çekirdek testleri');
+  const paylasilan = adimlar.some((a) => a.ad === 'paylaşılan testleri');
+  const kosanModul = new Set([...moduller, ...komsu]);
+  const kapsanan = (hedef: string): boolean => aracTestleri.has(hedef)
+    || (cekirdek && hedef.startsWith('sunucu/cekirdek/'))
+    || (paylasilan && hedef.startsWith('paylasilan/'))
+    || (!yalnizIstemci && kosanModul.has(/^sunucu\/moduller\/([a-z][a-z0-9-]*)\//.exec(hedef)?.[1] ?? ''))
+    || kosanModul.has(/^istemci\/src\/moduller\/([a-z][a-z0-9-]*)\//.exec(hedef)?.[1] ?? '');
+  adimlar.push(...eslikAdimlari(dosyalar, varMi, icerikOku, kapsanan));
   // CI'daki `npm run lint:css` (istemci/**/*.css) yalnız değişen dosyalarda yerelde de koşar: kapanmamış blok gibi sözdizimi
   // hataları testlerden ve derlemeden geçebilir, yalnız CI'da yakalanırdı (3699). Silinen dosya varMi ile ayıklanır.
   const css = [...new Set(dosyalar.filter((f) => /^istemci\/.+\.css$/.test(f) && !f.includes('..')))].filter(varMi).sort();
@@ -597,9 +609,11 @@ export async function vtDenemesi(g: VtGirdisi): Promise<{ sonuc: VtSonuc; satirl
     };
     const tipBetigi = (JSON.parse(readFileSync(join(agac, 'package.json'), 'utf8')) as { scripts?: Record<string, string> }).scripts?.tip ?? '';
     // Küme yalnız ekran testi için açıldıysa test planı kısa yoldaki gibi kalır: modülün sunucu testleri istemci değişikliğinde koşmaz.
+    // 4243: komşular hızlı kipte yerelde koşmaz; PR'da CI ithal grafiğiyle etkilenen her testi zaten koşar (ci-plan.ts).
+    // Ortak sözleşmeye dokunan yamada 33 komşu yerel denemeyi iki saate çıkarıyordu (4213-2).
     const komsular = komsuModuller(dosyalar, depoKaynaklari(agac)).map((k) => k.modul);
-    if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}`);
-    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa, komsular)];
+    if (komsular.length) yaz(`Komşu modüller (ithal eden): ${komsular.join(', ')}${g.tam ? '' : ' (CI\'da koşar; yerelde --tam)'}`);
+    const plan = [...tipPlani(dosyalar, tipProjeleri(tipBetigi)), ...testPlani(dosyalar, (y) => existsSync(join(agac, y)), karar.kisa, g.tam ? komsular : [], (y) => (existsSync(join(agac, y)) ? readFileSync(join(agac, y), 'utf8') : null))];
     if (plan.length === 0) yaz(kisa ? 'Değişen modülde koşulacak istemci testi yok (modül klasörü kalmamış).' : 'Değişen yerde koşulacak test yok; yalnız göç denemesi.');
     for (const adim of plan) kos(adim.ad, adim.argv);
 

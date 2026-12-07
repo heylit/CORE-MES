@@ -12,6 +12,8 @@ import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 
 // Adım Durumu okuması (2893-5 a): kendi sayfası olan okuma; emri gören de okur. Ortak Dosyalar fotoğraf grubu da bununla süzer.
 export const ADIM_DURUMU_OKUMA_ISLEMLERI = [...ADIMLI_OKUMA_ISLEMLERI, 'sayfa.adim-durumu'] as const;
+// Onaylı kapanış (1072 a, 1078 a): listeyi ve ayrıntıyı onay verenler de okur. Üretim akışı kapanış defterini de bu işlemlerle gösterir (4248 G1).
+export const KAPANIS_OKUMA_ISLEMLERI = ['uretim-emirleri.kapanis-oku', 'uretim-emirleri.kapanis-kalite', 'uretim-emirleri.kapanis-onay'] as const;
 
 export type IstasyonDurumu = 'yok' | 'pasif' | 'aktif';
 
@@ -171,6 +173,22 @@ export const DURUSTA_SAYIM = 'Duruşta sayım yapılamaz; önce devam edin.';
 export const SMARTES_ISTASYONU_SAYIMI = 'Bu istasyonda sağlam adet SmartES’ten gelir; terminalden sayılmaz.';
 // 3760: SmartES'ten üretilen makinede (ya da bütün makineleri SmartES'te olan istasyonda) iş hareketi, sayım, hurda ve duruş yalnız SmartES'ten gelir.
 export const SMARTES_URETIMI = 'Bu makinede üretim SmartES’ten gelir; başlat, bitir, sayım, hurda ve duruş SmartES’ten girilir.';
+// 4248 K2: üretim kaynağı istasyon ya da makine başına Terminal, SmartES ve Elle'den seçilir ('ikisi' = Terminal + SmartES, 'yok' = yalnız
+// elle). Terminal + SmartES'te çalışmanın sahibi onu başlatan kaynaktır; öteki kaynağın komutu o çalışmada reddedilir (sahip bilinmiyorsa
+// bugünkü kural). Komutun gelen kaynağı: SmartES aktarımı, terminal ya da Üretim akışındaki elle giriş.
+export type SayimKanali = 'terminal' | 'smartes' | 'elle';
+export interface EtkinUretimKaynagi { kaynak: 'terminal' | 'smartes' | 'ikisi' | 'yok'; elle: boolean }
+export const TERMINAL_KAYNAK = 'Bu makinede terminal üretim kaynağı değil; giriş Üretim akışından elle yapılır (İstasyonlar > Üretim kaynağı).';
+export const ELLE_KAYNAK = 'Bu makinede elle giriş kapalı (İstasyonlar > Üretim kaynağı).';
+const KANAL_ADI: Record<SayimKanali, string> = { terminal: 'terminal', smartes: 'SmartES', elle: 'elle giriş' };
+export const sahipReddiMetni = (sahip: SayimKanali): string =>
+  `Bu çalışmayı ${KANAL_ADI[sahip]} başlattı; sayım, duruş ve bitiş de ${KANAL_ADI[sahip]} ile girilir.`;
+export function kaynakReddi(etkin: EtkinUretimKaynagi, gelen: SayimKanali, sahip: SayimKanali | null): string | null {
+  if (gelen === 'elle' && !etkin.elle) return ELLE_KAYNAK;
+  if (gelen === 'terminal' && etkin.kaynak === 'yok') return TERMINAL_KAYNAK;
+  if (etkin.kaynak === 'ikisi' && sahip !== null && sahip !== gelen) return sahipReddiMetni(sahip);
+  return null;
+}
 export const CALISAN_DEGIL_DURAKLAT = 'Yalnız çalışan iş duraklatılır.';
 // 3784: Üretim Hazırlık'ın saha ataması bağlayıcıdır; hedef dışında başlatma ve devam reddedilir.
 export const atamaDisiMetni = (hedef: string): string => `Üretim Hazırlık bu işi ${hedef} için verdi; iş yalnız orada başlar ve sürer.`;

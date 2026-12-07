@@ -1,7 +1,9 @@
 import type {
-  UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu,
+  UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu, UretimAkisiYerSecimi, UretimAkisiYerTuru,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { SORUNLU_SONUCLAR, URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
 
 // 4218 dilim 1: üretim akışı satırının saf kuralları. Kaynak satır üretim emirleri modülünün defterlerinden gelir
@@ -95,6 +97,8 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   const ortak = {
     id: k.id, zaman: k.zaman, emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
     kaynak: kaynakTuru(k.kaynak),
+    // 4248 G5: Giren/Nereden/Çıkan/Nereye adım düzeyinde sonraki dilimde dolar.
+    giren: null, nereden: null, cikan: null, nereye: null,
   };
   if (k.ret !== null) {
     const { islem, asama } = retIslemi(k.ret);
@@ -120,6 +124,210 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
     sonuc: 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
   };
+}
+
+// ---- 4248 G1: Emir, Hazırlık, Fason ve Kapanış satırları (üretim emirleri modülünün defterleri) -----------------------------------
+export type AsamaTuru =
+  | 'emir_acildi' | 'emir_iptal'
+  | 'hazirlik_onay' | 'hazirlik_eksik' | 'hazirlik_kaldir'
+  | 'fason_gidis' | 'fason_donus'
+  | 'kapanis_kalite_onay' | 'kapanis_mudur_onay' | 'kapanis_kalite_ret' | 'kapanis_mudur_ret' | 'kapanis_muaf' | 'kapanis_tamamlandi'
+  | 'kapanis_geri_acildi'
+  // 4248 G3: Kalite aşaması (ilk parça ve numune Kalite Merkezi'nden, hatalı parça üretim emirlerinden).
+  | 'ilk_parca_onay' | 'ilk_parca_ret' | 'numune_istendi' | 'numune_onay' | 'numune_ret' | 'numune_sapma'
+  | 'hatali_ayrildi' | 'hatali_rework' | 'hatali_hurda' | 'hatali_red' | 'hatali_kabul' | 'hatali_sartli_kabul';
+export interface AsamaAkisKaynagi {
+  id: string;
+  tur: AsamaTuru;
+  zaman: string;
+  emir: { id: number; no: string };
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+  adet: number | null;
+  hurda: number | null;
+  madde: string | null;
+  gerekce: string | null;
+  // Fason satırında firma (adıyla); firmasız fason adımında null.
+  firma: AdliKimlik | null;
+  // 4248 G3: hatalı parçanın neden adı; numunede ölçülecek balon sayısı ve kritik işareti.
+  nedenAdi?: string | null;
+  balon?: number | null;
+  kritik?: boolean;
+}
+
+const ASAMA_ISLEMLERI: Readonly<Record<AsamaTuru, readonly [UretimAkisiAsamasi, string]>> = {
+  emir_acildi: ['emir', 'Emir açıldı'], emir_iptal: ['emir', 'Emir iptal edildi'],
+  hazirlik_onay: ['hazirlik', 'Hazırlık onaylandı'], hazirlik_eksik: ['hazirlik', 'Hazırlık eksik işaretlendi'],
+  hazirlik_kaldir: ['hazirlik', 'Hazırlık onayı kaldırıldı'],
+  fason_gidis: ['fason', 'Fasona gönderildi'], fason_donus: ['fason', 'Fasondan döndü'],
+  kapanis_kalite_onay: ['kapanis', 'Kalite onayı'], kapanis_mudur_onay: ['kapanis', 'Müdür onayı'],
+  kapanis_kalite_ret: ['kapanis', 'Kalite geri çevirdi'], kapanis_mudur_ret: ['kapanis', 'Müdür geri çevirdi'],
+  kapanis_muaf: ['kapanis', 'Madde muaf tutuldu'], kapanis_tamamlandi: ['kapanis', 'Emir kapandı'], kapanis_geri_acildi: ['kapanis', 'Emir geri açıldı'],
+  ilk_parca_onay: ['kalite', 'İlk parça onaylandı'], ilk_parca_ret: ['kalite', 'İlk parça reddedildi'],
+  numune_istendi: ['kalite', 'Numune istendi'], numune_onay: ['kalite', 'Numune onaylandı'], numune_ret: ['kalite', 'Numune reddedildi'],
+  numune_sapma: ['kalite', 'Numune sapmayla kabul edildi'],
+  hatali_ayrildi: ['kalite', 'Hatalı parça ayrıldı'], hatali_rework: ['kalite', 'Hatalı parça: yeniden işleme'],
+  hatali_hurda: ['kalite', 'Hatalı parça: hurda'], hatali_red: ['kalite', 'Hatalı parça: red'], hatali_kabul: ['kalite', 'Hatalı parça: kabul'],
+  hatali_sartli_kabul: ['kalite', 'Hatalı parça: şartlı kabul'],
+};
+// Kapanışta onayın geri çevrilmesi kişinin bakması gereken satırdır (Reddedildi); geri açılış ve onayı kaldırma Geri alındı.
+// 4248 G3: ilk parça ve numune reddi, hatalı parçada red kararı da Reddedildi.
+const ASAMA_SONUCU: Partial<Readonly<Record<AsamaTuru, UretimAkisiSonucu>>> = {
+  kapanis_kalite_ret: 'reddedildi', kapanis_mudur_ret: 'reddedildi', kapanis_geri_acildi: 'geri_alindi', hazirlik_kaldir: 'geri_alindi',
+  ilk_parca_ret: 'reddedildi', numune_ret: 'reddedildi', hatali_red: 'reddedildi',
+};
+// Adedi Neden'de yazılan satırlar ("N adet"): emir açılışı, ilk parça kararı ve hatalı parça. Hatalı parça kararı sayı sütunu taşımaz:
+// karar kendi sayımını (sağlam ya da hurda) yazar ve o sayım Üretim satırıdır; burada da sayılsa toplam iki kez sayardı (Risk G3).
+const adetNedende = (t: AsamaTuru): boolean => t === 'emir_acildi' || t.startsWith('ilk_parca_') || t.startsWith('hatali_');
+
+// Madde adları ekrandaki adlarla aynıdır (hazırlık ve kapanış ekranları); bilinmeyen kod olduğu gibi görünür.
+const HAZIRLIK_MADDE_ADI: Readonly<Record<Exclude<HazirlikMaddesi, keyof typeof OPERASYONA_OZGU_MADDE_ADI>, string>> = {
+  cnc: 'CNC kurulumu', cizim: 'Çizim revizyonu', yayin: 'Terminale gönderildi', rota: 'Rota yürürlükte', malzeme: 'Malzeme (girdi stoğu)',
+  'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', talimat: 'Hazırlık talimatı', 'ek-madde': 'Ek hazırlık maddesi',
+  aparat: 'Aparat', 'olcu-aleti': 'Ölçü aleti (kalibrasyon)', [TALIMAT_OKUNDU]: 'Talimat okundu',
+};
+const KAPANIS_MADDE_ADI: Readonly<Record<KapanisMaddesi, string>> = {
+  'is-emirleri': 'Bütün iş emirleri bitti', 'ilk-parca': 'İlk parça kararı', hatali: 'Karar bekleyen parça ve hatalı kaydı yok',
+  olcum: 'Ölçüm ve numune kararları', izlenebilirlik: 'Malzeme izlenebilirliği (lot, sertifika no)', fason: 'Fason dönüşleri ve özel proses belgesi',
+  stok: 'Stoğa işlendi (kalan sarf, çıktı)', sevkiyat: 'Sevkiyat: sipariş adedi depodan çıktı', ncr: 'Açık uygunsuzluk (NCR) yok',
+};
+const hazirlikMaddeAdi = (kod: string): string =>
+  (HAZIRLIK_MADDE_ADI as Readonly<Record<string, string>>)[kod] ?? (OPERASYONA_OZGU_MADDE_ADI as Readonly<Record<string, { ad: string }>>)[kod]?.ad ?? kod;
+const kapanisMaddeAdi = (kod: string): string => (KAPANIS_MADDE_ADI as Readonly<Record<string, string>>)[kod] ?? kod;
+
+export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
+  const [asama, islem] = ASAMA_ISLEMLERI[k.tur];
+  const fasonYeri: UretimAkisiYerSecimi | null = k.tur === 'fason_gidis' || k.tur === 'fason_donus'
+    ? { tur: 'fason', ad: k.firma?.ad ?? 'Fason firması', konumId: null, istasyonId: null, firmaId: k.firma?.id ?? null, rota: false, islem: null }
+    : null;
+  const adet = adetNedende(k.tur) && k.adet !== null ? `${String(k.adet)} adet` : null;
+  const madde = k.madde === null ? null : k.tur.startsWith('kapanis_') ? kapanisMaddeAdi(k.madde) : hazirlikMaddeAdi(k.madde);
+  const kritik = k.kritik === true ? 'Kritik' : null;
+  const balon = k.balon == null ? null : `${String(k.balon)} balon`;
+  const nedenler = [kritik, adet, balon, madde, k.nedenAdi ?? null, k.gerekce].filter((x): x is string => x != null && x !== '');
+  return {
+    id: k.id, zaman: k.zaman, asama, islem, emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null,
+    // Emir açılışında adet emrin adedidir; fason dönüşünde gelen sağlam ve hurda.
+    saglam: k.tur === 'fason_donus' ? k.adet : null,
+    hurda: k.tur === 'fason_donus' ? k.hurda : null,
+    kaynak: null, sonuc: ASAMA_SONUCU[k.tur] ?? 'yazildi', sahip: null,
+    neden: nedenler.length === 0 ? null : nedenler.join(' · '),
+    giren: null,
+    nereden: k.tur === 'fason_donus' ? fasonYeri : null,
+    cikan: k.tur === 'fason_gidis' ? k.adet : null,
+    nereye: k.tur === 'fason_gidis' ? fasonYeri : null,
+  };
+}
+
+// ---- 4248 G2: Malzeme ve Stok satırları (stok modülünün emre bağlı istek, teslim ve hareketi) ------------------------------------
+export interface StokAkisKonumGirdisi { id: number; kod: string; ad: string | null; tur: string; istasyonId: number | null }
+export interface StokAkisKaynagi {
+  id: string;
+  tur: 'istek_acildi' | 'istek_kapandi' | 'teslim_gonderildi' | 'teslim_kapandi' | 'hareket';
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  ureten: AdliKimlik | null;
+  malzeme: { id: number; ad: string; birim: string | null };
+  miktar: string;
+  karsilanan: string | null;
+  kaynak: StokAkisKonumGirdisi | null;
+  hedef: StokAkisKonumGirdisi | null;
+  // İstekte konum yoktur: hedef istasyon ve (varsa) kaynak istasyon adıyla verilir.
+  istasyon: AdliKimlik | null;
+  kaynakIstasyon: AdliKimlik | null;
+  durum: string;
+  cikisNedeni: string | null;
+  girisKaynagi: string | null;
+  statuDegisti: boolean;
+  geriAlindi: boolean;
+  neden: string | null;
+}
+
+const KONUM_YER_TURU: Readonly<Record<string, UretimAkisiYerTuru>> = {
+  istasyon: 'istasyon', raf_gozu: 'depo', depo_zemini: 'depo', ara_alan: 'ara_alan', kabul: 'kabul', fason: 'fason',
+};
+export function konumYeri(k: StokAkisKonumGirdisi | null): UretimAkisiYerSecimi | null {
+  if (k === null) return null;
+  return { tur: KONUM_YER_TURU[k.tur] ?? 'diger', ad: k.ad ?? k.kod, konumId: k.id, istasyonId: k.istasyonId, firmaId: null, rota: false, islem: null };
+}
+const istasyonYeri = (i: AdliKimlik | null): UretimAkisiYerSecimi | null =>
+  (i === null ? null : { tur: 'istasyon', ad: i.ad, konumId: null, istasyonId: i.id, firmaId: null, rota: false, islem: null });
+const DEPO_YERI: UretimAkisiYerSecimi = { tur: 'depo', ad: 'Depo', konumId: null, istasyonId: null, firmaId: null, rota: false, islem: null };
+
+function hareketIslemi(k: StokAkisKaynagi): string {
+  if (k.durum === 'cikis') return k.cikisNedeni === 'uretime_sarf' ? 'Sarf' : k.cikisNedeni === 'fire' ? 'Fire' : 'Çıkış';
+  if (k.durum === 'giris') return k.girisKaynagi === 'uretim' ? 'Üretim girişi' : 'Giriş';
+  if (k.durum === 'transfer') return k.statuDegisti ? 'Statü değişimi' : 'Taşıma';
+  if (k.durum === 'geri_alma') return 'Geri alma';
+  return 'Sayım düzeltmesi';
+}
+function stokIslemi(k: StokAkisKaynagi): string {
+  switch (k.tur) {
+    case 'istek_acildi': return 'Malzeme istendi';
+    case 'istek_kapandi': return k.durum === 'teslim' ? 'İstek teslim edildi' : k.neden !== null ? 'İstek reddedildi' : 'İstek iptal edildi';
+    case 'teslim_gonderildi': return k.durum === 'yolda' ? 'Teslim gönderildi' : 'Taşındı';
+    case 'teslim_kapandi': return k.durum === 'teslim' ? 'Teslim alındı' : k.durum === 'red' ? 'Teslim reddedildi' : 'Teslim iptal edildi';
+    case 'hareket': return hareketIslemi(k);
+  }
+}
+function stokSonucu(k: StokAkisKaynagi): UretimAkisiSonucu {
+  if (k.geriAlindi) return 'geri_alindi';
+  if ((k.tur === 'teslim_kapandi' || k.tur === 'teslim_gonderildi') && k.durum === 'red') return 'reddedildi';
+  if (k.tur === 'istek_kapandi' && k.durum === 'iptal') return k.neden !== null ? 'reddedildi' : 'geri_alindi';
+  if (k.tur === 'teslim_kapandi' && k.durum === 'iptal') return 'geri_alindi';
+  return 'yazildi';
+}
+// Üretimden giriş adet olarak Çıkan'da da görünür (tam sayıysa); öteki satırda taşınan malzeme Giren'dir.
+function cikanAdet(k: StokAkisKaynagi): number | null {
+  if (k.tur !== 'hareket' || k.durum !== 'giris' || k.girisKaynagi !== 'uretim') return null;
+  return /^\d+(\.0+)?$/.test(k.miktar) ? Number.parseInt(k.miktar, 10) : null;
+}
+
+export function stokAkisSatiri(k: StokAkisKaynagi): UretimAkisiSatiri {
+  const istek = k.tur === 'istek_acildi' || k.tur === 'istek_kapandi';
+  const miktar = k.tur === 'istek_kapandi' || k.tur === 'teslim_kapandi' ? (k.karsilanan ?? k.miktar) : k.miktar;
+  return {
+    id: k.id, zaman: k.zaman, asama: k.tur === 'hareket' ? 'stok' : 'malzeme', islem: stokIslemi(k),
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: istek ? k.istasyon : null, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null,
+    sonuc: stokSonucu(k), sahip: null, neden: k.neden,
+    giren: { malzemeId: k.malzeme.id, ad: k.malzeme.ad, miktar, birim: k.malzeme.birim },
+    nereden: istek ? (istasyonYeri(k.kaynakIstasyon) ?? DEPO_YERI) : konumYeri(k.kaynak),
+    cikan: cikanAdet(k),
+    nereye: istek ? istasyonYeri(k.istasyon) : konumYeri(k.hedef),
+  };
+}
+
+// ---- 4248 G5: üretim satırında adımın Giren/Nereden/Çıkan/Nereye hücreleri (adım düzeyinde, varsayım 1) ----------------------------
+export interface AdimYerGirdisi {
+  giren: { malzemeId: number; ad: string; miktar: string | null; birim: string | null } | null;
+  nereden: StokAkisKonumGirdisi | null;
+  neredenIstek: { id: number; durum: 'istendi' | 'alindi'; kaynakIstasyon: AdliKimlik | null } | null;
+  nereye: StokAkisKonumGirdisi | null;
+  nereyeTeslim: { id: number; durum: 'yolda' | 'alindi' } | null;
+  istasyonKonumId: number | null;
+}
+// Açık istek varsa Nereden isteğin kaynağıdır (seçilen yer ve hali); yoksa girdinin düşüldüğü ya da durduğu konum. Rota yeri adımın
+// kendi istasyonudur (R gelene kadar). Nereye teslim varsa hedefi (rota: sonraki adımın istasyonu), yoksa çıktının durduğu istasyon.
+export function adimYerleri(
+  s: UretimAkisiSatiri, o: AdimYerGirdisi, cikan: number | null, rotaIstasyonId: number | null,
+): UretimAkisiSatiri {
+  const istek = o.neredenIstek;
+  const durdugu = konumYeri(o.nereden);
+  const nereden = istek !== null
+    ? { ...(istasyonYeri(istek.kaynakIstasyon) ?? DEPO_YERI), islem: { tur: 'istek' as const, id: istek.id, durum: istek.durum } }
+    : durdugu === null ? null : { ...durdugu, rota: o.nereden?.id === o.istasyonKonumId };
+  const teslim = o.nereyeTeslim;
+  const hedef = konumYeri(o.nereye);
+  const nereye = hedef === null || teslim === null ? hedef : {
+    ...hedef, rota: rotaIstasyonId !== null && hedef.istasyonId === rotaIstasyonId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum },
+  };
+  return { ...s, giren: o.giren, nereden, cikan, nereye };
 }
 
 export const sorunluMu = (s: { sonuc: UretimAkisiSonucu }): boolean => SORUNLU_SONUCLAR.includes(s.sonuc);

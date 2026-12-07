@@ -96,7 +96,23 @@ test('iki kip: Balonlama resmi, Tablo çalışma alanını tam ekran gösterir; 
 
   // 4087-1: kaydedilmemiş matris taslağı sekme ve kip değişince yerinde kalır (panel kapanmaz, gizlenir).
   await matris.getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }).click();
-  await matris.getByLabel('Balon 3 sınıfı').selectOption('SC');
+  // 4207 dilim 6a: sınıf hücre içinde yazılır (hücreye bas, yaz, Tab; sağdaki açılan hücre Esc ile kapanır).
+  const sinifYaz = async (deger: string): Promise<void> => {
+    await matris.getByRole('button', { name: /^Balon 3 Sınıf:/ }).click();
+    await matris.getByLabel('Balon 3 Sınıf', { exact: true }).fill(deger);
+    await matris.getByLabel('Balon 3 Sınıf', { exact: true }).press('Tab');
+    if (await matris.locator('.tc-dt-girdi').count() > 0) await matris.locator('.tc-dt-girdi').first().press('Escape');
+    await expect(matris.locator('.tc-dt-girdi')).toHaveCount(0);
+  };
+  // Listede olmayan sınıf hücre hatasıdır: neden satırda yazılı, Kaydet kapalı.
+  await sinifYaz('XX');
+  await expect(matris.locator('.km-st-matris-hata')).toContainText('Balon 3 Sınıf');
+  await expect(matris.getByRole('button', { name: 'Kaydet' })).toBeDisabled();
+  // Düzenlemede alt çubuk yapışık (IsCercevesi yapiskan, dilim 4 ile aynı): telefonda uzun kart listesinde Kaydet ekranda kalır.
+  const kaydetKutusu = await matris.getByRole('button', { name: 'Kaydet' }).boundingBox();
+  expect((kaydetKutusu?.y ?? Infinity) + (kaydetKutusu?.height ?? 0), 'Kaydet ekranda').toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
+  await sinifYaz('SC');
+  await expect(matris.locator('.km-st-matris-hata')).toBeEmpty();
   await alan.getByRole('tab', { name: 'Kontrol planı' }).click();
   await expect(panel).toBeVisible();
   await page.getByRole('button', { name: 'Balonlama' }).click();
@@ -109,7 +125,7 @@ test('iki kip: Balonlama resmi, Tablo çalışma alanını tam ekran gösterir; 
   await page.getByRole('button', { name: 'Tablo' }).click();
   await expect(panel.locator('tbody tr[data-balon-secili]')).toHaveAttribute('data-satir', /^b3-/);
   await alan.getByRole('tab', { name: 'Karakteristik matrisi' }).click();
-  await expect(matris.getByLabel('Balon 3 sınıfı')).toHaveValue('SC');
+  await expect(matris.getByRole('button', { name: /^Balon 3 Sınıf:/ })).toHaveAccessibleName(/SC · önemli/);
   await expect(matris.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
 
   // Arayüz 2 bakışı: klavyeyle kip değişince odak gizlenen bölümde kalmaz, yeni şeritteki aynı düğmeye geçer.

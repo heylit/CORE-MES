@@ -231,6 +231,32 @@
   display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--b-2); padding-block-start: var(--b-3);
   border-block-start: var(--cizgi-ince) solid var(--edge);
 }
+/* 4207 dilim 4: düzenleme kipinde alt çubuk kayan panelin altına yapışır; hata satırı düğmelerin solunda, dar ekranda üstte tam satır. */
+.km-st-is-alt[data-yapiskan] {
+  position: sticky; inset-block-end: calc(var(--b-3) * -1); z-index: 2; align-items: center;
+  margin-inline: calc(var(--b-3) * -1); padding: var(--b-3); background: var(--panel-solid);
+}
+.km-st-kp-hata { flex: 1 1 calc(var(--b-6) * 6); margin: 0; color: var(--stop); font-size: var(--yazi-s); font-weight: 700; }
+.km-st-kp-hata:empty { display: none; }
+/* 4207 dilim 6b: sınıfa göre sıklık önerisi şeridi (metin ve uygula düğmesi). */
+.km-st-kp-oneri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
+.km-st-sinif-uyari { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.km-st-kp-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+/* 4207-7b Arayüz bakışı: uzun listede seçimden sonra çubuğa dönmek için yukarı kaydırılmasın; kayan panelin üstüne yapışır.
+   Dar ekranda çubuk birkaç satıra kırılır ve panelin yarısını kapatırdı: orada yapışmaz. */
+.km-st-toplu {
+  display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2) var(--b-3); padding: var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid);
+}
+@media (min-width: 768px) {
+  .km-st-toplu { position: sticky; inset-block-start: 0; z-index: 2; }
+}
+.km-st-toplu .tc-alan { margin: 0; min-width: 0; flex: 1 1 calc(var(--b-6) * 6); }
+.km-st-toplu-sayi { align-self: center; font-weight: 600; }
+.km-st-sec { inline-size: var(--b-4); block-size: var(--b-4); accent-color: var(--run); }
+@media (max-width: 767px) {
+  .km-st-is-alt[data-yapiskan] { inset-block-end: calc(var(--b-2) * -1); margin-inline: calc(var(--b-2) * -1); padding: var(--b-2); }
+}
 .km-st-is-numune { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--b-6) * 8)), 1fr)); align-items: start; }
 .km-st-is-panel > .km-st-gruplar { padding: 0; border: 0; background: none; }
 .km-st-is-panel > .km-st-gruplar > .km-st-grup-ust > .km-st-baslik { display: none; }
@@ -245,3 +271,6 @@
 /* 4181 b: Proses > Kontrol planı sayfası (parça seçimi üstte, plan altta). */
 .km-st-pkp { display: flex; flex-direction: column; gap: var(--b-4); min-inline-size: 0; }
 .km-st-pkp-secim { max-inline-size: calc(var(--b-6) * 12); }
+/* 4207 dilim 6a: matris düzenlemesinde Kaydet kapalıyken neden düğmelerin solunda görünür. */
+.km-st-matris-hata { flex: 1 1 calc(var(--b-6) * 6); margin: 0; color: var(--stop); font-size: var(--yazi-s); font-weight: 700; }
+.km-st-matris-hata:empty { display: none; }

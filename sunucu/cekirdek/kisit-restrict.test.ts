@@ -16,8 +16,17 @@ const RESTRICT_ANAHTARLARI = [
   'finans_tedarikci_alacagi.satin_alma_talep_id -> satin_alma_siparis',
   'finans_tedarikci_alacagi.satin_alma_teklif_id -> satin_alma_siparis',
   'kalibrasyon_kaydi.alet_id -> olcu_aleti',
+  // 4206 D3a: paketi olan PPAP dosyası silinmez; silinse donmuş paket (kanıt zinciri) sessizce kaybolurdu.
+  // Gerçek ihlal testi PPAP'ta: `kalite-merkezi/ppap/ppap.test.ts` PPAP-22 paketli dosyanın silinmesini 409 BAGIMLI_KAYIT ile sınar.
+  'kalite_merkezi_ppap_paketi.dosya_id -> kalite_merkezi_ppap_dosyasi',
   // 3320 a: ara adımın çıktısı olan malzeme kartı silinmez; silinse rota adımı çıktısını sessizce yitirirdi.
   'rota_adim_ciktisi.cikti_malzeme_id -> malzeme_katalog_karti',
+  // 4248 R: rota adımının ve iş emri kopyasının giriş/çıkış yeri olan stok konumu silinmez; silinse adım varsayılan yerini sessizce yitirirdi
+  // (konum kapatılır, silinmez). Gerçek ihlal testi rotada: `rota-adim-yeri.test.ts` kisitIhlali ile 409 BAGIMLI_KAYIT.
+  'rota_adimi.cikis_konum_id -> stok_konum',
+  'rota_adimi.giris_konum_id -> stok_konum',
+  'rota_is_emri_yeri.cikis_konum_id -> stok_konum',
+  'rota_is_emri_yeri.giris_konum_id -> stok_konum',
   // 2642 b (Veri 2): faturaya eşlenmiş sipariş satırı (kaldırılmış eşleme dahil) silinmez; silinse eşlemenin oranı sessizce kaybolurdu.
   'satin_alma_fatura_eslemesi.siparis_satiri_id -> satin_alma_siparis_satiri',
   // 2397 b: onay basamağında kullanılan rol silinmez; silinse basamak rolsüz kalır ve denetim sessizce gevşerdi.
@@ -41,6 +50,9 @@ const RESTRICT_ANAHTARLARI = [
   // Gerçek ihlal testi stokta: `stok.test.ts` DEP-14/12/13, DEP-09/13 ve DEP-57 bakiyeli konumu kapatmayı uçtan 409 BAGIMLI_KAYIT ile sınar.
   'stok_bakiye.konum_aktif -> stok_konum',
   'stok_bakiye.konum_id -> stok_konum',
+  // 4248 G5 (STK-UA4): akış izi olan teslim silinmez; silinse rota dışı gerekçesi ve kimin gönderdiği sessizce kaybolurdu.
+  // Gerçek ihlal testi stokta: `uretim-akisi-teslimi.test.ts` STK-UA4 izi olan teslimin silinmesini 409 BAGIMLI_KAYIT ile sınar.
+  'stok_uretim_akisi_teslimi.teslim_id -> stok_teslim',
 ];
 
 describe('RESTRICT yabancı anahtar (bütün göçler, gerçek PostgreSQL)', () => {

@@ -1321,6 +1321,9 @@ async function adimIlkParcaGereksinimi(db: Db, onbellek: OkumaOnbellegi, isEmriI
   const istasyon = istasyonId === null ? null : await onbellek.oku(`istasyon:${istasyonId}`, () => istasyonGetir(db, istasyonId));
   return ilkParcaGereksinimi(await adimIlkParcaSecimi(db, onbellek, isEmriId), istasyon?.tip ?? null);
 }
+// 4248 E1: Üretim akışındaki elle giriş sağlamı terminaldeki kuralla sayar (kablolama.ts); okuma kendi önbelleğiyle, tek adım.
+export const adimIlkParcaIstegi = (db: Db, isEmriId: number, istasyonId: number | null): Promise<'gerekli' | 'gerekmez'> =>
+  adimIlkParcaGereksinimi(db, okumaOnbellegiKur(), isEmriId, istasyonId);
 const paketBelgesiOku = (db: Db, onbellek: OkumaOnbellegi, kimlik: string) => onbellek.oku(`belge:pkgs:${kimlik}`, () => sorgular.belge(db, 'pkgs', kimlik));
 
 // Makine kodları TMI makine kimliğine çevrilir; istasyona ait olup olmadığını ve çalışırlığını TMI başlatırken denetler.

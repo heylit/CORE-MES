@@ -208,6 +208,9 @@ export const durumRotaAdimiSemasi = z.object({
   onculler: z.array(z.object({ seq: z.number().int(), tur: z.enum(['bekleyen', 'akisli']) })).nullable().optional(),
   // Ara adımın çıktı kartı (3320 a): null statülü ara hâl; alan yoksa revizyon çıktı saklanmadan önce yazılmıştır, eski adım bağı okunur.
   ciktiId: kimlikMetni.nullable().optional(),
+  // 4248 R: varsayılan giriş ve çıkış yeri (stok konumu); null istasyonun yeri. Yerel taslak taşımazsa sunucu kayıtlı değeri korur.
+  girisYeriId: kimlikMetni.nullable().optional(),
+  cikisYeriId: kimlikMetni.nullable().optional(),
   alts: z.array(kimlikMetni),
   altTimes: z.record(z.string(), z.object({ setup: sayiAlani, cycle: sayiAlani })),
   digerAdaylar: z.array(sureAlani.extend({ tur: z.enum(['makine', 'kisi']), id: kimlikMetni })),
@@ -355,6 +358,8 @@ export const receteRotaDurumCevabi = z.object({
   routeRevs: z.array(durumRotaRevizyonSemasi).nullable(),
   // Aktif fason firmalar (adımın "Fason firma" seçicisi); rota okuma yetkisi yoksa null. Alan eski sürümde yoktu (isteğe bağlı).
   fasonFirms: z.array(z.object({ id: kimlikMetni, code: z.string().nullable(), name: z.string() })).nullable().optional(),
+  // 4248 R: rota adımının giriş/çıkış yeri seçicisi (kullanımdaki istasyon, ara alan, raf gözü, depo zemini); rota okuma yetkisi yoksa null.
+  adimYerleri: z.array(z.object({ id: kimlikMetni, code: z.string(), name: z.string().nullable(), tur: z.string() })).nullable().optional(),
   cal: z.object({ shifts: z.array(durumVardiyaSemasi), holidays: z.array(z.string()) }),
   // Emir yetkisi yoksa null; alan eski sürümde yoktu (isteğe bağlı), sunucu her zaman yazar.
   emirler: durumEmirlerSemasi.nullable().optional(),
