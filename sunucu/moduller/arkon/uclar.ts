@@ -112,7 +112,7 @@ export const uclar = [
     parametre: belgeParametresi,
     govde: belgeYazGovdesi,
     cevap: belgeYazCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.belgeYaz(db, kullanici, parametre.depo, parametre.kimlik, govde),
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.belgeYaz(db, kullanici, parametre.depo, parametre.kimlik, govde, denetimEki),
   }),
   uc({
     yontem: 'POST',

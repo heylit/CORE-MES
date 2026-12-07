@@ -622,6 +622,19 @@ export const yayinlanmamis = (paketDurumu: unknown): boolean => paketDurumu === 
 // 4039 (3991 a): elle yayın onayı yalnız hiç yayınlanmamış taslağı açar; Hazırlık'ta geri çekilen paket (sürümü ya da yayın anı olan
 // taslak) bilerek kapatılmıştır, elle onayla da başlatılmaz. Terminal aynı kuralı uygular (arkon/web tmi-plan.ts `yayinda`).
 export interface PaketYayini { status: unknown; version: unknown; publishedAt: unknown }
+// 4248 G4c: paket yazımı yayın durumunu değiştirdiyse Üretim akışının Gönderim satırı (denetim ekinde). Durum metin değilse (eksik,
+// bozuk) satır yok: yayında diye tahmin edilmez. İş emrine çözülemeyen paket kimliği satır vermez. İlk kayıtta önceki durum taslaktır.
+export const PAKET_YAYINI_OLAYI = 'paket-yayini';
+export function paketYayinGecisi(kimlik: string, onceki: unknown, sonraki: unknown): { olay: string; yayinda: boolean; isEmriId: number } | null {
+  const durum = (g: unknown): unknown => (g !== null && typeof g === 'object' ? (g as Record<string, unknown>)['status'] : undefined);
+  const yeni = durum(sonraki);
+  if (typeof yeni !== 'string' || yeni === '') return null;
+  const eski = onceki === undefined || onceki === null ? 'draft' : durum(onceki);
+  if (typeof eski !== 'string' || eski === '') return null;
+  if (yayinlanmamis(eski) === yayinlanmamis(yeni)) return null;
+  const isEmriId = paketIsEmri(kimlik);
+  return isEmriId === null ? null : { olay: PAKET_YAYINI_OLAYI, yayinda: !yayinlanmamis(yeni), isEmriId };
+}
 export const yayinKapali = (p: PaketYayini, elleOnayli: boolean): boolean =>
   yayinlanmamis(p.status) && (!elleOnayli || (typeof p.version === 'number' && p.version > 0) || p.publishedAt != null);
 // Hazırlık matrisinde iş emrinin yayını (2227): bütün paketin kaydı varsa o, yoksa bölünmüş işin kayıtlı parçaları; hiç kayıt yoksa

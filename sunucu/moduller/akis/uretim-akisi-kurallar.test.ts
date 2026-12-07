@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, smartesAkisSatiri, stokAkisSatiri, sureDakika, yansimaAkisSatiri } from './uretim-akisi-kurallar.ts';
+import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, gonderimAkisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, smartesAkisSatiri, stokAkisSatiri, sureDakika, yansimaAkisSatiri } from './uretim-akisi-kurallar.ts';
 import type { AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, SmartesAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi } from './uretim-akisi-kurallar.ts';
 
 const ILETILER = { smartes: 'ORN-smartes-uretir', terminal: 'ORN-kaynak-degisti' };
@@ -253,4 +253,11 @@ test('4248 G4: SmartES hareketi satırı; durum eşlemesi, neden, işlem adı, s
   assert.deepEqual(['baslat', 'duraklat', 'bitir', 'bilinmez'].map((tur) => smartesAkisSatiri(k({ tur })).islem), ['Başlatıldı', 'Duraklatıldı', 'Bitirildi', 'SmartES hareketi']);
   const x = smartesAkisSatiri(k({}));
   assert.deepEqual([x.asama, x.kaynak, x.saglam, x.hurda, x.cikan, x.giren], ['uretim', 'smartes', null, null, null, null]);
+});
+
+test('4248 G4c: Gönderim satırı; yayında Terminale gönderildi, değilse Paket geri çekildi; Yazıldı, sayı ve kaynak yok', () => {
+  const k = { id: 'py1', zaman: '2026-12-01T10:00:00.000Z', emir: null, parca: null, adim: null, istasyon: null, ureten: null };
+  assert.deepEqual([true, false].map((yayinda) => gonderimAkisSatiri({ ...k, yayinda }).islem), ['Terminale gönderildi', 'Paket geri çekildi']);
+  const x = gonderimAkisSatiri({ ...k, yayinda: true });
+  assert.deepEqual([x.asama, x.sonuc, x.kaynak, x.saglam, x.hurda, x.cikan, x.makine], ['gonderim', 'yazildi', null, null, null, null, null]);
 });
