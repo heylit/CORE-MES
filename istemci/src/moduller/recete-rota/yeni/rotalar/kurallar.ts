@@ -715,6 +715,8 @@ export function rotaFarki(A: readonly Adim[], B: readonly Adim[], ad: FarkAdlari
     else if (fasonMu(s) && o.fasonId !== s.fasonId) ch.push(!s.fasonId ? 'fason firma kaldırıldı' : o.fasonId ? 'fason firma değişti' : 'fason firma seçildi');
     if (adimDali(o) !== adimDali(s)) ch.push(`dal ${adimDali(o) ?? 'ana hat'} → ${adimDali(s) ?? 'ana hat'}`);
     if ((o.ciktiId ?? null) !== (s.ciktiId ?? null)) ch.push(`çıktı ${o.ciktiId ? ad.malzeme(o.ciktiId) : 'statülü'} → ${s.ciktiId ? ad.malzeme(s.ciktiId) : 'statülü'}`);
+    if ((o.girisYeriId ?? null) !== (s.girisYeriId ?? null)) ch.push(s.girisYeriId ? 'giriş yeri seçildi' : 'giriş yeri istasyonun yeri');
+    if ((o.cikisYeriId ?? null) !== (s.cikisYeriId ?? null)) ch.push(s.cikisYeriId ? 'çıkış yeri seçildi' : 'çıkış yeri istasyonun yeri');
     if (J(adimBirlesen(o)) !== J(adimBirlesen(s))) ch.push(`birleşen ${adimBirlesen(o).join(', ') || 'yok'} → ${adimBirlesen(s).join(', ') || 'yok'}`);
     if (ch.length) out.push(`${nm(s)}: ${ch.join('; ')}`);
   }
@@ -734,6 +736,11 @@ export function ciktiAdaylari(liste: readonly Malzeme[], q: string, sahipId: str
 export const ciktiEngeli = (m: Malzeme, rotali: (id: string) => boolean): string | null =>
   (rotali(m.id) ? `${m.code} kartının kendi rotası var; çıktı olamaz. Bu kartı girenlere ekleyebilirsin.` : null);
 export const ciktiYaz = (a: Adim, id: string | null): Adim => ({ ...a, ciktiId: id });
+// 4248 R: adımın varsayılan giriş ve çıkış yeri (stok konumu); null istasyonun yeri.
+export const adimYeriYaz = (a: Adim, alan: 'girisYeriId' | 'cikisYeriId', id: string | null): Adim => ({ ...a, [alan]: id });
+const YER_TURU_ADI: Readonly<Record<string, string>> = { istasyon: 'İstasyon', ara_alan: 'Ara alan', raf_gozu: 'Depo', depo_zemini: 'Depo' };
+export const adimYeriBasligi = (y: { code: string; name: string | null; tur: string }): string =>
+  `${YER_TURU_ADI[y.tur] ?? 'Yer'} · ${[y.code, y.name].filter(Boolean).join(' ')}`;
 
 /* ---------------- kaydet gövdesi ---------------- */
 
@@ -793,6 +800,9 @@ export function kaydetGovdesi(adimlar: readonly Adim[], izinliOpNolar: readonly 
       // Çıktıyı taşımayan yerel taslakta alan gönderilmez: sunucu kayıtlı çıktıyı korur (3320 a).
       // Son adımın çıktısı ürünün kendisidir: sona taşınan adımın seçimi gönderilmez (sunucu son adımda çıktıyı reddeder).
       ...(s.ciktiId === undefined ? {} : { ciktiMalzemeId: s.ciktiId === null || son ? null : kimlik(s.ciktiId, s, 'Çıktı kalemi') }),
+      // 4248 R: yeri taşımayan adımda alan gönderilmez (sunucu kayıtlı yeri korur); fason adımın yeri yoktur.
+      ...(s.girisYeriId === undefined ? {} : { girisKonumId: s.girisYeriId === null || fason ? null : kimlik(s.girisYeriId, s, 'Giriş yeri') }),
+      ...(s.cikisYeriId === undefined ? {} : { cikisKonumId: s.cikisYeriId === null || fason ? null : kimlik(s.cikisYeriId, s, 'Çıkış yeri') }),
       adaylar: [
         ...s.alts.map((id) => {
           const t = s.altTimes[id];

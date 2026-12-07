@@ -28,3 +28,12 @@ export const URETIM_AKISI_ARAMA_SINIRI = 100;
 // Kaynak başına okunan en çok satır: pencere bundan çok satır taşırsa en yenileri listelenir, cevap `kesildi` der.
 export const URETIM_AKISI_KAYNAK_SINIRI = 5000;
 export const URETIM_AKISI_SAYFA_BOYU = 50;
+
+// 4248 G5 (4218 ek 1 A2): Giren/Nereden/Çıkan/Nereye hücresinde gösterilen yerin türü; fason dış firmadır, ötekiler iç konum.
+export const URETIM_AKISI_YER_TURLERI = ['istasyon', 'depo', 'ara_alan', 'kabul', 'fason', 'diger'] as const;
+export type UretimAkisiYerTuru = (typeof URETIM_AKISI_YER_TURLERI)[number];
+// Hücreden onaylanan hareketin hali: istek açıldı, teslim yolda, teslim alındı (fason gidişi gönderildiği an alınmış sayılır).
+export const URETIM_AKISI_YER_ISLEMLERI = ['istek', 'teslim', 'fason'] as const;
+export const URETIM_AKISI_YER_DURUMLARI = ['istendi', 'yolda', 'alindi'] as const;
+export const URETIM_AKISI_YER_YONLERI = ['nereden', 'nereye'] as const;
+export type UretimAkisiYerYonu = (typeof URETIM_AKISI_YER_YONLERI)[number];

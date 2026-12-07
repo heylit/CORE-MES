@@ -2,9 +2,11 @@ import type { IkinciMenuTanimi, SayfaTanimi } from '../sayfa-tanimi.ts';
 
 // Planlama plan modülünün tek sayfasıdır (658 b, 661 a): Reçete ve Rota planı besler, planı Planlama ve motoru kurar. Maddeler eski
 // Reçete ve Rota > Planlama grubunun aynısıdır; madde anahtarı görünümün adıdır. Planlama maddeleri planlama sayfalarını görme işlemini
-// ister (yönetici, müdür ve planlama; 195 a, 663 a), maliyet ve kâr gösteren üçü birim maliyet okumasını (planlama rolü maliyet görmez, 200 a).
-// Kokpit planın tek yeridir (3282-1 a, 3282-2 b): ilk madde ve kök adres odur; Motor ve Stüdyo okunur olarak menüde kalır.
-// Kapasite tek maddedir: yük haritası, ek mesai, fason ve yıllık plan onun bölümleridir (planlama/gorunumler.ts KAPASITE_BOLUMLERI).
+// ister (yönetici, müdür ve planlama; 195 a, 663 a), maliyet ve kâr gösteren Maliyet maddesi birim maliyet okumasını (planlama rolü maliyet görmez, 200 a).
+// Kokpit planın tek yeridir (3282-1 a, 3282-2 b): ilk madde ve kök adres odur; Motor okunur olarak menüde kalır.
+// Sekmeli maddeler (3038 Kapasite, 4246): aynı işi gören ya da aynı yetkiyi isteyen eski sayfalar tek maddenin sekmeleridir; sekme anahtarı
+// eski sayfanın anahtarıdır, eski adres o sekmeyi açar (planlama/gorunumler.ts). İlk sekme maddenin kendi yoludur. Maliyet sekmeleri aynı
+// yetkidedir, ayrı maddede kalır.
 export const PLAN_SAYFALARI = [
   { yol: '/plan', islem: 'sayfa.plan', baslik: 'Planlama', simge: 'dash', grup: 'Planlama', sira: 10 },
 ] as const satisfies readonly SayfaTanimi[];
@@ -17,23 +19,36 @@ export const PLAN_IKINCI_MENU = {
     { maddeler: [
       { anahtar: 'kokpit', baslik: 'Kokpit', yol: '/plan', simge: 'target', islem: 'plan.planlama-oku' },
       { anahtar: 'plan', baslik: 'Motor', yol: '/plan/plan', simge: 'gantt', islem: 'plan.planlama-oku' },
-      { anahtar: 'veri', baslik: 'Veri', yol: '/plan/veri', simge: 'layers', islem: 'plan.planlama-oku' },
-      { anahtar: 'ysiparis', baslik: 'Siparişler', yol: '/plan/ysiparis', simge: 'list', islem: 'plan.planlama-oku' },
-      { anahtar: 'maliyet', baslik: 'Maliyetler', yol: '/plan/maliyet', simge: 'lira', islem: 'finans.maliyet-oku' },
-      { anahtar: 'giderler', baslik: 'Genel gider', yol: '/plan/giderler', simge: 'layers', islem: 'finans.maliyet-oku' },
-      { anahtar: 'kapasite', baslik: 'Kapasite', yol: '/plan/kapasite', simge: 'gauge', islem: 'plan.planlama-oku' },
-      { anahtar: 'malzplan', baslik: 'Malzeme ihtiyacı ve satın alma', yol: '/plan/malzplan', simge: 'box', islem: 'plan.planlama-oku' },
-      { anahtar: 'terminler', baslik: 'Terminler', yol: '/plan/terminler', simge: 'flag', islem: 'plan.planlama-oku' },
-      { anahtar: 'denge', baslik: 'Termin ve kâr', yol: '/plan/denge', simge: 'gauge', islem: 'finans.maliyet-oku' },
-      { anahtar: 'sevkiyat', baslik: 'Sevk takvimi', yol: '/plan/sevkiyat', simge: 'truck', islem: 'plan.planlama-oku' },
+      { anahtar: 'siparisler', baslik: 'Siparişler', yol: '/plan/siparisler', simge: 'list', islem: 'plan.planlama-oku', bolumler: [
+        { anahtar: 'ysiparis', baslik: 'Termin riski', yol: '/plan/siparisler', simge: 'list' },
+        { anahtar: 'sevkiyat', baslik: 'Sevk takvimi', yol: '/plan/siparisler?bolum=sevkiyat', simge: 'truck' },
+      ] },
+      { anahtar: 'malzeme', baslik: 'Malzeme', yol: '/plan/malzeme', simge: 'box', islem: 'plan.planlama-oku', bolumler: [
+        { anahtar: 'malzplan', baslik: 'İhtiyaç ve satın alma', yol: '/plan/malzeme', simge: 'box' },
+        { anahtar: 'terminler', baslik: 'Malzeme ve fason terminleri', yol: '/plan/malzeme?bolum=terminler', simge: 'flag' },
+      ] },
+      { anahtar: 'kapasite', baslik: 'Kapasite', yol: '/plan/kapasite', simge: 'gauge', islem: 'plan.planlama-oku', bolumler: [
+        { anahtar: 'ufuk', baslik: 'Yük haritası', yol: '/plan/kapasite', simge: 'gauge' },
+        { anahtar: 'mesaiplan', baslik: 'Ek mesai', yol: '/plan/kapasite?bolum=mesaiplan', simge: 'clock' },
+        { anahtar: 'fasonplan', baslik: 'Fason', yol: '/plan/kapasite?bolum=fasonplan', simge: 'truck' },
+        { anahtar: 'yillik', baslik: 'Yıllık plan', yol: '/plan/kapasite?bolum=yillik', simge: 'chart' },
+      ] },
+      { anahtar: 'maliyetler', baslik: 'Maliyet', yol: '/plan/maliyetler', simge: 'lira', islem: 'finans.maliyet-oku', bolumler: [
+        { anahtar: 'maliyet', baslik: 'Maliyetler', yol: '/plan/maliyetler', simge: 'lira' },
+        { anahtar: 'giderler', baslik: 'Genel gider', yol: '/plan/maliyetler?bolum=giderler', simge: 'layers' },
+        { anahtar: 'denge', baslik: 'Termin ve kâr', yol: '/plan/maliyetler?bolum=denge', simge: 'gauge' },
+      ] },
     ] },
-    // Planlama sayfasının görünümü değil, ayrı sayfalar: salt okunur raporlar (782, 1560) ve Planlama ayarları (3561; motor ayarları 811 onun bölümüdür); ilk grup görünüm kaydıdır
-    // (planlama/gorunumler.ts).
-    { baslik: 'Veri', maddeler: [
-      { anahtar: 'veri-sagligi', baslik: 'Veri sağlığı', yol: '/plan/veri-sagligi', simge: 'alert', islem: 'plan.planlama-oku' },
-      { anahtar: 'plan-sagligi', baslik: 'Plan sağlığı', yol: '/plan/plan-sagligi', simge: 'gauge', islem: 'plan.planlama-oku' },
-      { anahtar: 'analiz', baslik: 'Planlama analizi', yol: '/plan/analiz', simge: 'chart', islem: 'plan.planlama-oku' },
-      { anahtar: 'ayarlar', baslik: 'Planlama ayarları', yol: '/plan/ayarlar', simge: 'gear', islem: 'plan.planlama-oku' },
+    // Raporlar Planlama iskeletinin görünümü değil, kendi rotası olan salt okunur sayfadır (782, 1478, 2151; plan/raporlar); eski rapor
+    // adresleri sekmesine yönlenir. Plan verisi (3308) ve Ayarlar (3561; motor ayarları 811 onun bölümüdür) iskeletin görünümüdür.
+    { baslik: 'Veri ve raporlar', maddeler: [
+      { anahtar: 'raporlar', baslik: 'Raporlar', yol: '/plan/raporlar', simge: 'chart', islem: 'plan.planlama-oku', bolumler: [
+        { anahtar: 'veri-sagligi', baslik: 'Veri sağlığı', yol: '/plan/raporlar', simge: 'alert' },
+        { anahtar: 'plan-sagligi', baslik: 'Plan sağlığı', yol: '/plan/raporlar?bolum=plan-sagligi', simge: 'gauge' },
+        { anahtar: 'analiz', baslik: 'Planlama analizi', yol: '/plan/raporlar?bolum=analiz', simge: 'chart' },
+      ] },
+      { anahtar: 'veri', baslik: 'Plan verisi', yol: '/plan/veri', simge: 'layers', islem: 'plan.planlama-oku' },
+      { anahtar: 'ayarlar', baslik: 'Ayarlar', yol: '/plan/ayarlar', simge: 'gear', islem: 'plan.planlama-oku' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

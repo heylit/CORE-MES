@@ -8,6 +8,8 @@ import type { EmirCizimDurumu, PeriyodikBakimPlani } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 export type { EmirCizimDurumu, PeriyodikBakimPlani } from './kurallar.ts';
+// 4248 E1: adımın ilk parça isteği (terminal sayımıyla aynı kural); Üretim akışı elle girişi kablolama.ts ile alır.
+export { adimIlkParcaIstegi } from './servis.ts';
 
 // Arkon terminal olayı: `istasyonKodu` Arkon'un `machine` alanıdır ve TMI istasyon kodudur (makine kodu değil); kod çözülemediyse
 // `istasyonId` boştur. Yetki ve veri kapsamı çağıran ucun işidir: bu okuma kişiye göre süzmez.

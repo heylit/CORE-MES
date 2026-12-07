@@ -76,3 +76,202 @@ test('Üretim akışı: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya g
   expect((cip?.x ?? 0) + (cip?.width ?? 0), 'sorunlu çip ekranda').toBeLessThanOrEqual(genislik);
   await sayfaTasmaz(page);
 });
+
+// 4248 E2: aynı tablonun iki görünümü. "Emre göre" emir > operasyon başlıklarıyla gruplar; emirde Biten = son operasyonun sağlamı,
+// reddedilen satırın adedi toplanmaz; seçim sayfa yenilenince kalır; sayfa taşmaz.
+test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kalır', async ({ page, ac }) => {
+  const satirlar = [
+    ...SATIRLAR,
+    { ...BOS, id: 'k4', zaman: '2026-12-05T06:30:00Z', asama: 'uretim', islem: 'Çalışma', sonuc: 'yazildi', emir: { id: 7, no: 'ORN-UE-7' },
+      parca: { no: 'ORN-PRC-1', ad: 'ORN Flanş' }, adim: { id: 2, opNo: 10, ad: 'ORN Kesim' }, saglam: 15, hurda: 2 },
+    { ...BOS, id: 'r5', zaman: '2026-12-05T06:20:00Z', asama: 'uretim', islem: 'Sağlam sayım', sonuc: 'reddedildi', emir: { id: 7, no: 'ORN-UE-7' },
+      adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, saglam: 9, hurda: 4 },
+  ];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as typeof SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const saat = page.getByRole('button', { name: 'Saat sırası' });
+  const emre = page.getByRole('button', { name: 'Emre göre' });
+  await expect(saat).toHaveAttribute('aria-pressed', 'true');
+  await expect(tablo.getByText('Biten 12 · Hurda 3')).toHaveCount(0);
+
+  await emre.click();
+  await expect(emre).toHaveAttribute('aria-pressed', 'true');
+  await expect(tablo.getByText('Biten 12 · Hurda 3')).toBeVisible();
+  await expect(tablo.getByText('Sağlam 12 · Hurda 1')).toBeVisible();
+  await expect(tablo.getByText('Sağlam 15 · Hurda 2')).toBeVisible();
+  // Kayıt sayısı kendi rozetinde (reddedilen dahil), toplamın devamı değil; toplamların listelenenden olduğu yazılır.
+  await expect(tablo.getByText('4 kayıt', { exact: true })).toBeVisible();
+  await expect(page.getByText('Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.')).toBeVisible();
+  // Emirsiz kayıt da kaybolmaz, sonda kendi başlığıyla durur.
+  await expect(tablo.getByText('Emirsiz', { exact: true })).toBeVisible();
+  await sayfaTasmaz(page);
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-emre-gore.png'), fullPage: true });
+
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Emre göre' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Saat sırası' }).click();
+  await expect(tablo.getByText('Biten 12 · Hurda 3')).toHaveCount(0);
+  await sayfaTasmaz(page);
+});
+
+// 4248 E1: "Üretim ekle" tabloya düzenlenir taslak satırı koyar; hücreler Tab ile gezilir, tek Kaydet sunucuya satır başına bir komut
+// gönderir. Reddedilen taslak sunucunun iletisiyle tabloda kalır. Telefonda taslak varken yalnız taslak kartı görünür (giriş kipi).
+const SECENEKLER = {
+  emirler: [{ id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: 4, makineler: [{ id: 4, ad: 'ORN-TAŞ-1' }, { id: 6, ad: 'ORN-TAŞ-2' }] }] }],
+  operatorler: [{ id: 2, ad: 'ORN Operatör' }],
+  hurdaNedenleri: [{ id: 5, ad: 'ORN Çapak' }],
+};
+
+test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler, Kaydet komutu; ret satırda kalır', async ({ page, ac }) => {
+  await page.clock.setSystemTime(new Date('2026-12-06T15:00:00+03:00'));
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  const govdeler: unknown[] = [];
+  let ret = false;
+  await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => {
+    govdeler.push(r.request().postDataJSON());
+    return ret
+      ? r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN bu adım terminalde açık' } })
+      : r.fulfill({ json: { hareketId: 1, uyari: null } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const telefon = page.viewportSize()!.width < 768;
+
+  const doldur = async () => {
+    await page.getByRole('button', { name: 'Üretim ekle' }).click();
+    // Yeni satırın ilk hücresi açılıp odak alınca yazılır.
+    await expect(page.locator('.tc-tablo input:focus')).toHaveCount(1);
+    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['05.12 08:00', 'Tab'], ['05.12 10:30', 'Tab'], ['40', 'Tab'], ['2', 'Tab'], ['ORN Çapak', 'Enter']] as const) {
+      if (deger !== '') await page.keyboard.type(deger);
+      await page.keyboard.press(tus);
+    }
+  };
+  await doldur();
+  await expect(tablo.getByText('Taslak', { exact: true })).toBeVisible();
+  await expect(page.getByText('1 taslak', { exact: true })).toBeVisible();
+  // Adım seçilince atanmış makinesi görünür; dokunulmazsa gövdede boş gider (sunucu atanmış makineyle başlatır).
+  await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: ORN-TAŞ-1' })).toBeVisible();
+  // Giriş kipi: telefonda yalnız taslak kartı; geniş ekranda kayıtlar taslağın altında kalır.
+  await expect(tablo.getByText('ORN bu emir SmartES üretimidir')).toHaveCount(telefon ? 0 : 1);
+  // Kaydetmeden önce uyarı: giriş adımı bitirir, sonradan değiştirilemez.
+  await expect(page.getByRole('note').filter({ hasText: 'Kaydedilen giriş adımı bitirir' })).toBeVisible();
+  const kaydet = await page.getByRole('button', { name: 'Kaydet (1)' }).boundingBox();
+  if (telefon) {
+    // Telefonda Kaydet ile tablo seçenekleri aynı satırda; seçenekler tek başına alt satıra düşmez.
+    const secenek = await page.getByLabel('Tablo seçenekleri', { exact: true }).locator('xpath=self::summary').boundingBox();
+    expect(Math.abs(kaydet!.y + kaydet!.height / 2 - (secenek!.y + secenek!.height / 2))).toBeLessThan(4);
+  } else {
+    // Geniş ekranda giriş sütunları Sonuç'tan hemen sonra; aşama çipleri taslak denetimlerinin üstünde tam satır.
+    const basliklar = (await tablo.getByRole('columnheader').allInnerTexts()).map((b) => b.trim());
+    expect(basliklar.slice(0, 4)).toEqual(['Zaman', 'Sonuç', 'Emir', 'Adım']);
+    const cipler = await page.getByRole('group', { name: 'Aşamaya göre süz' }).boundingBox();
+    expect(kaydet!.y).toBeGreaterThanOrEqual(cipler!.y + cipler!.height);
+  }
+  await sayfaTasmaz(page);
+  await page.screenshot({ path: test.info().outputPath('uretim-akisi-ekle.png'), fullPage: true });
+
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 üretim girişi yazıldı.')).toBeVisible();
+  const beklenen = await page.evaluate(() => [new Date(2026, 11, 5, 8, 0).toISOString(), new Date(2026, 11, 5, 10, 30).toISOString()]);
+  expect(govdeler).toEqual([{
+    isEmriId: 31, baslangic: beklenen[0], bitis: beklenen[1], saglam: 40, hurda: 2, hurdaNedeniId: 5, operatorId: 2, makineId: null, not: null,
+  }]);
+  await expect(tablo.getByText('Taslak', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Üretim ekle' })).toBeVisible();
+
+  ret = true;
+  await doldur();
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(tablo.getByText('Yazılmadı', { exact: true })).toBeVisible();
+  await expect(tablo.getByText('ORN bu adım terminalde açık')).toBeVisible();
+  await sayfaTasmaz(page);
+  await page.getByRole('button', { name: 'Vazgeç' }).click();
+  await expect(tablo.getByText('Yazılmadı', { exact: true })).toHaveCount(0);
+});
+
+// 4248 E1 (madde 3 a): "Üretim ekle" yalnız uretim-emirleri.uretim-ekle işlemiyle görünür. Kalite akışı okur, giriş düğmesi yoktur;
+// adım yazabilen planlama girer.
+const uretimEkleGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Promise<unknown> }, gorur: boolean): Promise<void> => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  await expect(page.getByRole('table', { name: 'Üretim akışı' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Üretim ekle' })).toHaveCount(gorur ? 1 : 0);
+};
+test.describe('Üretim akışı yetkisiz: kalite', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('ornek.kalite için Üretim ekle görünmez', async ({ page, ac }) => { await uretimEkleGorunur({ page, ac }, false); });
+});
+test.describe('Üretim akışı yetkili: planlama', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('ornek.planlama için Üretim ekle görünür', async ({ page, ac }) => { await uretimEkleGorunur({ page, ac }, true); });
+});
+
+// 4248 E1b: satırdaki Düzelt. Yazılmış elle sayımında yan pencerede Düzelt; düzeltme taslağı aynı tabloya gelir (türündeki adet ve
+// zorunlu neden yazılır), aynı Kaydet sunucuya düzeltme komutu gönderir. Terminal sayımında düğme yalnız sayım düzeltme yetkisiyle.
+const SAYIM = { ...BOS, id: 's12', zaman: '2026-12-05T07:40:00Z', asama: 'uretim', islem: 'Sağlam sayım', kaynak: 'elle', sonuc: 'yazildi',
+  emir: { id: 7, no: 'ORN-UE-7' }, adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, ureten: { id: 2, ad: 'ORN Operatör' }, saglam: 40 };
+const TERMINAL_SAYIMI = { ...SAYIM, id: 's13', zaman: '2026-12-05T07:30:00Z', kaynak: 'terminal', saglam: 5 };
+
+test('Üretim akışı: Düzelt satırda yerinde düzeltme taslağı, yeni adet ve zorunlu neden, Kaydet düzeltme komutu', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM, TERMINAL_SAYIMI] as unknown as typeof SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-duzeltme/12', (r) => r.fulfill({
+    json: { sayimId: 12, emirId: 7, tur: 'saglam', adet: 40, hurdaNedeniId: null, engel: null, hurdaNedenleri: [] },
+  }));
+  const govdeler: unknown[] = [];
+  await page.route('**/api/adimli-emirler/7/elle-duzeltme', (r) => {
+    govdeler.push(r.request().postDataJSON());
+    return r.fulfill({ json: { hareketId: 9, uyari: null } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  // Düzelt satırın kendisinde, adedin yanında; basınca satır yerinde düzeltme taslağına döner (yan pencere açılmaz).
+  // Telefon kartında adet sütunu yok: düzeltilecek adet Düzelt'in yanında.
+  if (page.viewportSize()!.width < 768) await expect(tablo.getByText('Sağlam 40', { exact: true })).toBeVisible();
+  await tablo.getByRole('button', { name: 'Düzelt: 5 Ara 2026 10:40 Sağlam' }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await expect(tablo.locator('.tc-rozet').filter({ hasText: /^Düzelt$/ })).toBeVisible();
+  await expect(tablo.getByRole('button', { name: /^Düzelt: 5 Ara 2026 10:40/ })).toHaveCount(0);
+  // Taslak düzeltilen kaydı ve eski adedi gösterir.
+  await expect(tablo.getByText('5 Ara 2026 10:40 · eski sağlam 40')).toBeVisible();
+  // Yerinde: geniş ekranda yeni satır eklenmez, düzeltilen satır sırasında kalır (terminal satırı altında).
+  if (page.viewportSize()!.width >= 768) {
+    await expect(tablo.locator('tbody tr')).toHaveCount(2);
+    await expect(tablo.locator('tbody tr').nth(1)).toContainText('5 Ara 2026 10:30');
+  }
+  // Açılan hücre Sağlam'dır (etkin adet 40 yazılı); yeni adet yazılır, Tab düzeltme nedenine geçer.
+  await expect(page.locator('.tc-tablo textarea:focus')).toHaveValue('40');
+  await page.keyboard.press('Control+A');
+  await page.keyboard.type('38');
+  await page.keyboard.press('Tab');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 hücre eksik; işaretli hücreleri doldurun.')).toBeVisible();
+  expect(govdeler).toEqual([]);
+  // İşaretli neden hücresi açılır, neden yazılır.
+  await tablo.getByRole('button', { name: /^Düzeltme Düzeltme nedeni/ }).click();
+  await page.keyboard.type('ORN sayım hatası');
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 düzeltme yazıldı.')).toBeVisible();
+  expect(govdeler).toEqual([{ sayimId: 12, adet: 38, hurdaNedeniId: null, neden: 'ORN sayım hatası' }]);
+  await sayfaTasmaz(page);
+});
+
+const duzeltGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Promise<void> }, elle: boolean, terminal: boolean) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM, TERMINAL_SAYIMI] as unknown as typeof SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('5 Ara 2026 10:40').first()).toBeVisible();
+  for (const [zaman, gorur] of [['5 Ara 2026 10:40', elle], ['5 Ara 2026 10:30', terminal]] as const) {
+    await expect(tablo.getByRole('button', { name: `Düzelt: ${zaman} Sağlam` })).toHaveCount(gorur ? 1 : 0);
+  }
+};
+test.describe('Üretim akışı Düzelt yetkisiz: kalite', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('ornek.kalite için Düzelt yok', async ({ page, ac }) => { await duzeltGorunur({ page, ac }, false, false); });
+});
+test.describe('Üretim akışı Düzelt: planlama terminal sayımını düzeltemez', () => {
+  test.use({ hesap: 'ornek.planlama' });
+  test('ornek.planlama elle sayımda Düzelt görür, terminal sayımında görmez', async ({ page, ac }) => { await duzeltGorunur({ page, ac }, true, false); });
+});

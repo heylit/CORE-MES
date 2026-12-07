@@ -443,6 +443,31 @@ export function akisiCikar(
   });
 }
 
+/* ---------------- adımın giriş ve çıkış yeri (4248 R) ---------------- */
+
+// Varsayılan yer parçanın durduğu fiziksel yerdir: istasyon, ara alan, raf gözü ya da depo zemini. Kabul, fason, hurda, karantina, yolda,
+// sevkiyat ve kişi konumları akışın kendi yerleridir, seçilmez. Yeni seçilen yer kullanımda olmalı; var olan seçimde pasif yer taslakta
+// kalır (akış kopyayı okurken bugünkü durumuna yeniden bakar).
+export const ADIM_YERI_TURLERI: readonly string[] = ['istasyon', 'ara_alan', 'raf_gozu', 'depo_zemini'];
+export interface AdimYeri { kod: string; tur: string; aktif: boolean }
+export function adimYeriDenetle(
+  adimlar: readonly { girisKonumId: number | null; cikisKonumId: number | null }[],
+  g: { yerler: ReadonlyMap<number, AdimYeri>; yeniSecim: (i: number, alan: 'girisKonumId' | 'cikisKonumId') => boolean },
+): CiktiHatasi | null {
+  for (const [i, a] of adimlar.entries()) {
+    for (const alanAdi of ['girisKonumId', 'cikisKonumId'] as const) {
+      const id = a[alanAdi];
+      if (id === null || !g.yeniSecim(i, alanAdi)) continue;
+      const alan = `adimlar.${i}.${alanAdi}`;
+      const y = g.yerler.get(id);
+      if (!y) return { ileti: 'Yer bulunamadı.', alan };
+      if (!ADIM_YERI_TURLERI.includes(y.tur)) return { ileti: `${y.kod}: adımın yeri yalnız istasyon, ara alan, raf gözü ya da depo zemini olur.`, alan };
+      if (!y.aktif) return { ileti: `${y.kod} kullanımda değil.`, alan };
+    }
+  }
+  return null;
+}
+
 /* ---------------- ara adım çıktısı (3320 a) ---------------- */
 
 export const CIKTI_TURLERI: readonly string[] = ['yarimamul', 'mamul'];

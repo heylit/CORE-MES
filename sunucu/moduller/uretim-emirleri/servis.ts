@@ -384,7 +384,8 @@ async function istasyonDurumu(db: Db, id: number): Promise<IstasyonDurumu> {
 }
 
 // Kısıtı olmayan (ya da kısıttan muaf) kişi her iş merkezinde çalışır; kısıtlı kişi yalnız listedekilerde.
-async function kapsaminda(db: Db, kisiId: number, istasyonId: number): Promise<void> {
+// 4248 E1: elle girişte girenin de kapsamı aranır (komut operatörün kapsamını arar).
+export async function kapsaminda(db: Db, kisiId: number, istasyonId: number): Promise<void> {
   const istasyon = await onbellekte(db, `istasyon:${istasyonId}`, () => istasyonGetir(db, istasyonId));
   if (istasyon === null) return;
   const izinli = await onbellekte(db, `izinli:${kisiId}`, () => kisininIzinliIsMerkezleri(db, kisiId));

@@ -76,3 +76,12 @@ export function uretimAkisiKayitlari(db: Db, bas: string, sinir: number): Promis
     [bas, sinir],
   );
 }
+
+// 4248 G2: başka modülün akış satırı (stok) yalnız emir kimliği taşır; emir no ve parça buradan adlandırılır. Olmayan kimlik listede yok.
+export function uretimAkisiEmirleri(db: Db, idler: readonly number[]): Promise<{ id: number; emirNo: string; parcaNo: string | null; parcaAd: string | null }[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd" FROM uretim_emri e WHERE e.id = ANY($1::int[])`,
+    [[...new Set(idler)]],
+  );
+}

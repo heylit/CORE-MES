@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import type { SiparisGrubu, SiparisLogo } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { SiparisLogoOzetiCevabi } from '#paylasilan/sozlesme/logo.ts';
+import type { SiparisGrubu, SiparisGrubuLogosu, SiparisLogo } from '#paylasilan/sozlesme/satin-alma.ts';
 import { anahtarlar } from '../../../ortak/veri/anahtarlar.ts';
 import { tabloTercihleriniSifirla } from '../../../ortak/veri/tablo-tercihi.ts';
 import '../../../ortak/arayuz/index.ts';
@@ -20,7 +21,7 @@ const teklif = (id: string, supplierId: string, kalem: string, currency: Quote['
 });
 const gonderilmis = { durum: 'gonderildi', kayitNo: 'ORN-L1', hata: null, iptalDurumu: null, iptalHata: null, guncellemeDurumu: null, guncellemeHata: null, kapatmaDurumu: null, kapatmaHata: null,
   bekletmeIstegi: null, bekletmeDurumu: null, bekletmeHata: null } satisfies SiparisLogo;
-function siparisli(id: string, no: string, siparisId: number, firma: string, ek: { para?: Quote['currency']; proje?: number | null; grup?: { id: string; no: string }; logo?: SiparisLogo } = {}): PurchaseRequest {
+function siparisli(id: string, no: string, siparisId: number, firma: string, ek: { para?: Quote['currency']; proje?: number | null; grup?: { id: string; no: string; logo?: SiparisGrubuLogosu | null }; logo?: SiparisLogo } = {}): PurchaseRequest {
   return {
     id, no: `ST-${id}`, title: `ORN talep ${id}`, department: '', requester: '', priority: 'normal', needDate: '2026-12-15', notes: '', status: 'ordered', projeId: ek.proje ?? null,
     items: [{ id: `${id}-k1`, materialId: null, name: 'ORN-MIL-20', spec: '', qty: 12, unit: 'adet' }],
@@ -230,3 +231,38 @@ describe('4217-2: grup kartı ve Ayır', () => {
     expect(screen.queryByRole('button', { name: 'Yazdır / PDF' })).toBeNull();
   });
 });
+
+describe('4247 a: gruptaki siparişin Logo hücresi grubun durumunu ve grup fişinin özetini yazar', () => {
+  const satir = (no: string) => screen.getAllByText(no).map((e) => e.closest('tr')).find((t) => t?.querySelector('td[data-baslik="Logo"]'))!;
+  const hucre = (no: string) => satir(no).querySelector('td[data-baslik="Logo"]')!;
+  it("Logo'daki grubun üyesinde \"Logo'da\" rozeti, irsaliye ve \"Grup faturası\"; durmuş grupta \"Durdu\" (ileti grup kartında); grupsuz satır aynı", async () => {
+    const bekleyen = { ...gonderilmis, durum: 'bekliyor' as const, kayitNo: null };
+    S.requests = Object.fromEntries([
+      siparisli('g1', 'ORN-SP-21', 21, 'fa', { grup: { id: grupOzeti.id, no: 'ORN-GR-1', logo: { durum: 'gonderildi', kayitNo: 'ORN-L9', hata: null } }, logo: bekleyen }),
+      siparisli('g3', 'ORN-SP-31', 31, 'fa', { grup: { id: 'g3', no: 'ORN-GR-3', logo: { durum: 'hata', kayitNo: null, hata: 'ORN cari yok' } } }),
+      siparisli('g4', 'ORN-SP-41', 41, 'fa', { grup: { id: 'g4', no: 'ORN-GR-4', logo: null } }),
+      siparisli('e', 'ORN-SP-5', 15, 'fa', { logo: gonderilmis }),
+    ].map((r) => [r.id, r]));
+    bump();
+    const kalem = { siparisSatiriId: 21, kalemAdi: 'ORN-MIL-20', siparisMiktari: '12', birim: 'adet', coreMiktari: '12', logoMiktari: '12', logoBirimi: 'adet', durum: 'ayni' as const, fark: null };
+    const cevap: SiparisLogoOzetiCevabi = {
+      okuma: { irsaliye: true, fatura: true, sonOkuma: null },
+      siparisler: [
+        { siparisNo: 'ORN-SP-21', logoda: true, irsaliyeler: [], irsaliyeliKalem: 1, farkliKalem: 0, faturalar: ['ORN-F-G'], iptalFaturalar: [], grupFisi: 'ORN-GR-1', kalemler: [kalem] },
+        { siparisNo: 'ORN-SP-5', logoda: true, irsaliyeler: [], irsaliyeliKalem: 1, farkliKalem: 0, faturalar: ['ORN-F-5'], iptalFaturalar: [], grupFisi: null, kalemler: [{ ...kalem, siparisSatiriId: 15 }] },
+      ],
+    };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify(cevap), { status: 200, headers: { 'content-type': 'application/json' } })));
+    ciz(['satin-alma.oku', 'logo.irsaliye-oku']);
+    await vi.waitFor(() => { expect(hucre('ORN-SP-21').querySelector('.sa-sp-logo-ozet')).not.toBeNull(); });
+    expect(hucre('ORN-SP-21').querySelector('.tc-rozet')?.textContent).toBe("Logo'da");
+    expect(hucre('ORN-SP-21').querySelector('.sa-sp-logo')?.getAttribute('title')).toBe('ORN-GR-1 grubuyla, Logo kayıt ORN-L9');
+    expect(hucre('ORN-SP-21').querySelector('.sa-sp-logo-ozet')?.textContent).toBe('İrsaliye 1/1 kalemGrup faturası ORN-F-G');
+    expect(hucre('ORN-SP-31').querySelector('.tc-rozet')?.textContent).toBe('Durdu');
+    expect(hucre('ORN-SP-31').textContent).not.toContain('ORN cari yok');
+    expect(hucre('ORN-SP-41').textContent).toBe('–');
+    expect(hucre('ORN-SP-5').querySelector('.sa-sp-logo-ozet')?.textContent).toBe('İrsaliye 1/1 kalemFatura ORN-F-5');
+    vi.unstubAllGlobals();
+  });
+});
+

@@ -6,7 +6,7 @@ import type {
   EkipGuncellemesi, EkipKaydi, KapasiteKaynagi, MakineDurumuDegeri, SurumluEkip, IsMerkeziGuncellemesi, IsMerkeziKaydi, IstasyonGuncellemesi, IstasyonKaydi, MakineGuncellemesi, MakineKaydi, OperasyonTipi,
   OperasyonTipiGuncellemesi, OperasyonTipiKaydi, SurumluOperasyonTipi, SurumluIsMerkezi as IsMerkezi, SurumluIstasyon, SurumluMakine as Makine,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
-import type { AtamaSatiri, AtamaTuru, SecimSatiri } from './kurallar.ts';
+import type { AtamaSatiri, AtamaTuru, SecimSatiri, UretimKaynagi } from './kurallar.ts';
 import { malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
 // Veritabanı satırı: sorumlunun adını servis kisiler modülünden ekler.
@@ -14,9 +14,9 @@ export type Istasyon = Omit<SurumluIstasyon, 'sorumluAd'>;
 
 const IS_MERKEZI = 'id, kod, ad, aciklama, aktif, surum';
 const ISTASYON = `id, kod, ad, is_merkezi_id AS "isMerkeziId", tip, sorumlu_kisi_id AS "sorumluKisiId",
-  kapasite_kaynagi AS "kapasiteKaynagi", uretim_alani AS "uretimAlani", aktif, surum, sayim_kaynagi AS "sayimKaynagi", ${zamanMetni('sayim_kaynagi_gecerlilik')} AS "sayimKaynagiGecerlilik"`;
+  kapasite_kaynagi AS "kapasiteKaynagi", uretim_alani AS "uretimAlani", aktif, surum, sayim_kaynagi AS "sayimKaynagi", elle_giris AS "elleGiris", ${zamanMetni('sayim_kaynagi_gecerlilik')} AS "sayimKaynagiGecerlilik"`;
 const MAKINE = `id, kod, ad, tur, marka_model AS "markaModel", seri_no AS "seriNo", istasyon_id AS "istasyonId",
-  baglanti_turu AS "baglantiTuru", baglanti_adresi AS "baglantiAdresi", aktif, surum, uretim_kaynagi AS "uretimKaynagi",
+  baglanti_turu AS "baglantiTuru", baglanti_adresi AS "baglantiAdresi", aktif, surum, uretim_kaynagi AS "uretimKaynagi", elle_giris AS "uretimElle",
   ${zamanMetni('uretim_kaynagi_gecerlilik')} AS "uretimKaynagiGecerlilik"`;
 
 export function isMerkezleriListele(db: Db, pasiflerDahil: boolean): Promise<IsMerkezi[]> {
@@ -57,7 +57,7 @@ export async function isMerkeziSil(db: Db, id: number): Promise<boolean> {
 
 // Aktif istasyonun tek tanımı: kendisi de iş merkezi de aktiftir. Seçim ve aktif listeler bunu kullanır.
 const ISTASYON_I = `i.id, i.kod, i.ad, i.is_merkezi_id AS "isMerkeziId", i.tip, i.sorumlu_kisi_id AS "sorumluKisiId",
-  i.kapasite_kaynagi AS "kapasiteKaynagi", i.uretim_alani AS "uretimAlani", i.aktif, i.surum, i.sayim_kaynagi AS "sayimKaynagi", ${zamanMetni('i.sayim_kaynagi_gecerlilik')} AS "sayimKaynagiGecerlilik"`;
+  i.kapasite_kaynagi AS "kapasiteKaynagi", i.uretim_alani AS "uretimAlani", i.aktif, i.surum, i.sayim_kaynagi AS "sayimKaynagi", i.elle_giris AS "elleGiris", ${zamanMetni('i.sayim_kaynagi_gecerlilik')} AS "sayimKaynagiGecerlilik"`;
 const ISTASYON_VE_MERKEZI = 'istasyon i JOIN is_merkezi m ON m.id = i.is_merkezi_id';
 const AKTIF_ISTASYON = 'i.aktif AND m.aktif';
 
@@ -81,17 +81,17 @@ export function istasyonBul(db: Db, id: number): Promise<Istasyon | null> {
 }
 
 // 3760: istasyonların ve makinelerin üretim kaynağı seçimi (makinede boş: istasyona uyar).
-export interface IstasyonKaynakSatiri { id: number; kaynak: 'terminal' | 'smartes'; gecerlilik: Date | null }
-export interface MakineKaynakSatiri { id: number; istasyonId: number | null; kaynak: 'terminal' | 'smartes' | null; gecerlilik: Date | null }
+export interface IstasyonKaynakSatiri { id: number; kaynak: UretimKaynagi; elle: boolean; gecerlilik: Date | null }
+export interface MakineKaynakSatiri { id: number; istasyonId: number | null; kaynak: UretimKaynagi | null; elle: boolean | null; gecerlilik: Date | null }
 export function istasyonKaynaklari(db: Db, idler: readonly number[] | null): Promise<IstasyonKaynakSatiri[]> {
   return db.sorgu<IstasyonKaynakSatiri>(
-    `SELECT id, sayim_kaynagi AS kaynak, sayim_kaynagi_gecerlilik AS gecerlilik FROM istasyon WHERE $1::int[] IS NULL OR id = ANY($1::int[])`,
+    `SELECT id, sayim_kaynagi AS kaynak, elle_giris AS elle, sayim_kaynagi_gecerlilik AS gecerlilik FROM istasyon WHERE $1::int[] IS NULL OR id = ANY($1::int[])`,
     [idler],
   );
 }
 export function makineKaynaklari(db: Db, istasyonIdleri: readonly number[] | null): Promise<MakineKaynakSatiri[]> {
   return db.sorgu<MakineKaynakSatiri>(
-    `SELECT id, istasyon_id AS "istasyonId", uretim_kaynagi AS kaynak, uretim_kaynagi_gecerlilik AS gecerlilik FROM makine
+    `SELECT id, istasyon_id AS "istasyonId", uretim_kaynagi AS kaynak, elle_giris AS elle, uretim_kaynagi_gecerlilik AS gecerlilik FROM makine
       WHERE aktif AND ($1::int[] IS NULL OR istasyon_id = ANY($1::int[]))`,
     [istasyonIdleri],
   );
@@ -923,20 +923,20 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
 
 // 3760: üretim kaynağı yalnız SmartES Geçiş panelinden değişir. Geçerlilik yalnız değer değişince yazılır (o andan önce başlamış SmartES
 // satırı aktarılmaz); makine "istasyona uy"a (null) dönünce de yazılır. Değer aynıysa satır değişmez, null döner.
-export async function istasyonUretimKaynagiYaz(db: Db, id: number, kaynak: 'terminal' | 'smartes'): Promise<Date | null> {
+export async function istasyonUretimKaynagiYaz(db: Db, id: number, kaynak: UretimKaynagi, elle: boolean): Promise<Date | null> {
   const r = await db.tek<{ gecerlilik: Date }>(
-    `UPDATE istasyon SET sayim_kaynagi = $2, sayim_kaynagi_gecerlilik = clock_timestamp(), surum = surum + 1
-      WHERE id = $1 AND sayim_kaynagi <> $2 RETURNING sayim_kaynagi_gecerlilik AS gecerlilik`,
-    [id, kaynak],
+    `UPDATE istasyon SET sayim_kaynagi = $2, elle_giris = $3, sayim_kaynagi_gecerlilik = clock_timestamp(), surum = surum + 1
+      WHERE id = $1 AND (sayim_kaynagi <> $2 OR elle_giris <> $3) RETURNING sayim_kaynagi_gecerlilik AS gecerlilik`,
+    [id, kaynak, elle],
   );
   return r?.gecerlilik ?? null;
 }
 
-export async function makineUretimKaynagiYaz(db: Db, id: number, kaynak: 'terminal' | 'smartes' | null): Promise<Date | null> {
+export async function makineUretimKaynagiYaz(db: Db, id: number, kaynak: UretimKaynagi | null, elle: boolean | null): Promise<Date | null> {
   const r = await db.tek<{ gecerlilik: Date }>(
-    `UPDATE makine SET uretim_kaynagi = $2, uretim_kaynagi_gecerlilik = clock_timestamp(), surum = surum + 1
-      WHERE id = $1 AND uretim_kaynagi IS DISTINCT FROM $2 RETURNING uretim_kaynagi_gecerlilik AS gecerlilik`,
-    [id, kaynak],
+    `UPDATE makine SET uretim_kaynagi = $2, elle_giris = $3, uretim_kaynagi_gecerlilik = clock_timestamp(), surum = surum + 1
+      WHERE id = $1 AND (uretim_kaynagi IS DISTINCT FROM $2 OR elle_giris IS DISTINCT FROM $3) RETURNING uretim_kaynagi_gecerlilik AS gecerlilik`,
+    [id, kaynak, elle],
   );
   return r?.gecerlilik ?? null;
 }
