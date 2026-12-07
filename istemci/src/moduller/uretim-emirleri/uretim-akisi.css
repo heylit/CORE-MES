@@ -43,3 +43,17 @@
 .tc-ua-duzelt-kimlik small, .tc-ua-eski { color: var(--muted); font-size: var(--yazi-s); }
 .tc-ua-eski { white-space: nowrap; }
 .tc-ua-duzelt-kart { display: flex; flex-direction: column; align-items: flex-end; gap: var(--b-1); }
+
+/* 4248 D6: Nereden/Nereye hücresi; seçim satırda onaylanır. */
+.tc-ua-yer { display: inline-flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); min-width: 0; }
+.tc-ua-yer-metin { display: inline-flex; align-items: center; gap: var(--b-1); text-align: start; white-space: normal; overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.tc-ua-yer-hal { display: block; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
+.tc-ua-yer-ozet { font-size: var(--yazi-m); font-weight: 600; overflow-wrap: break-word; }
+.tc-ua-yer-bos { display: block; padding: var(--b-2) var(--b-3); color: var(--muted); }
+.tc-ua-eksik { color: var(--muted); font-style: italic; }
+.tc-ua-yer-onay { display: flex; flex-direction: column; align-items: stretch; gap: var(--b-2); min-width: 0; }
+.tc-ua-yer-dugmeler { display: inline-flex; flex-wrap: nowrap; gap: var(--b-2); }
+/* Dar kartta düğme sütun genişliğine sıkışınca harf harf bölünüyordu; düğme küçülmez, gerekirse yalnız kelime arasından iner. */
+.tc-ua-yer .tc-dugme, .tc-ua-yer-dugmeler .tc-dugme { flex: none; overflow-wrap: normal; }
+.tc-ua-yer-miktar { white-space: nowrap; }
+.tc-ua-uyari { color: var(--stop); }
