@@ -101,7 +101,7 @@ export function adimSarflari(db: Db, isEmriIdleri: readonly number[]): Promise<{
     [[...new Set(isEmriIdleri)]],
   );
 }
-// Adımın çıktısı için akıştan gönderilen son teslim (kapanmış ya da yolda); hareketi geri alınmışsa geriAlindi.
+// Adımın çıktısı için akıştan gönderilen son teslim (kapanmış ya da yolda, itiraz edilmemiş); hareketi geri alınmışsa geriAlindi.
 export function adimAkisTeslimleri(db: Db, isEmriIdleri: readonly number[]): Promise<{
   isEmriId: number; teslimId: number; durum: string; hedefKonumId: number; hareketId: number | null; geriAlindi: boolean;
 }[]> {
@@ -110,7 +110,7 @@ export function adimAkisTeslimleri(db: Db, isEmriIdleri: readonly number[]): Pro
     `SELECT DISTINCT ON (z.kaynak_is_emri_id) z.kaynak_is_emri_id AS "isEmriId", t.id AS "teslimId", t.durum, t.hedef_konum_id AS "hedefKonumId",
             t.hareket_id::int AS "hareketId", EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = t.hareket_id) AS "geriAlindi"
        FROM stok_uretim_akisi_teslimi z JOIN stok_teslim t ON t.id = z.teslim_id
-      WHERE z.kaynak_is_emri_id = ANY($1::int[]) AND t.durum IN ('yolda', 'teslim')
+      WHERE z.kaynak_is_emri_id = ANY($1::int[]) AND t.durum IN ('yolda', 'teslim') AND t.itiraz_nedeni IS NULL
       ORDER BY z.kaynak_is_emri_id, t.gonderim DESC, t.id DESC`,
     [[...new Set(isEmriIdleri)]],
   );
@@ -143,4 +143,22 @@ export function akisHedefKonumlari(db: Db): Promise<StokAkisKonumu[]> {
     `SELECT k.id, k.kod, k.ad, k.tur, k.istasyon_id AS "istasyonId" FROM stok_konum k
       WHERE k.aktif AND k.tur IN ('istasyon', 'ara_alan') ORDER BY (k.tur = 'istasyon') DESC, k.kod, k.id`,
   );
+}
+// 4248 G5: akış teslim izi (yalnız ekler); teslimle aynı işlemde yazılır.
+export function akisTeslimIziYaz(db: Db, z: { teslimId: number; uretimEmriId: number; kaynakIsEmriId: number; rotaDisi: boolean; gerekce: string | null; kisiId: number }): Promise<unknown> {
+  return db.sorgu(
+    `INSERT INTO stok_uretim_akisi_teslimi (teslim_id, uretim_emri_id, kaynak_is_emri_id, rota_disi, gerekce, kisi_id) VALUES ($1, $2, $3, $4, $5, $6)`,
+    [z.teslimId, z.uretimEmriId, z.kaynakIsEmriId, z.rotaDisi, z.gerekce, z.kisiId],
+  );
+}
+// 4248 STK-UA6 (Risk b', g): emrin akıştan bırakıldığı ara alanlar; yalnız kapanmış (teslim), hareketi geri alınmamış, itiraz edilmemiş
+// teslimin izi sayılır. Depo, kabul ve karantina konumu aday değildir (yalnız aktif ara alan). En son bırakılan önce.
+export async function akisAraAlanlari(db: Db, uretimEmriId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    `SELECT t.hedef_konum_id AS id FROM stok_uretim_akisi_teslimi z JOIN stok_teslim t ON t.id = z.teslim_id JOIN stok_konum k ON k.id = t.hedef_konum_id
+      WHERE z.uretim_emri_id = $1 AND t.durum = 'teslim' AND t.itiraz_nedeni IS NULL AND k.tur = 'ara_alan' AND k.aktif
+        AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = t.hareket_id)
+      GROUP BY t.hedef_konum_id ORDER BY max(t.kapanis) DESC, t.hedef_konum_id`,
+    [uretimEmriId],
+  )).map((r) => r.id);
 }
