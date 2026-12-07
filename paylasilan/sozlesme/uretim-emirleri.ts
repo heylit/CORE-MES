@@ -1,5 +1,8 @@
 import { z } from 'zod';
-import { ALISMA_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI } from './kural-gecisi-sabitleri.ts';
+import {
+  GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
+  TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi,
+} from './kural-gecisi-sabitleri.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '../islemler.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { ondalikMetinSemasi } from '../ondalik.ts';
@@ -117,7 +120,11 @@ export const makineDoluAyrintisi = z.object({
 // 4213-2: kipli sunucu engelleri. Kip Durdur iken bugünkü 409 döner; Sorarak geç'te gerekçesiz başlatma 409 ve `kuralGecisi`
 // ayrıntısıyla döner (bütün sorulan engeller tek listede), terminal gerekçeyle onaylar; Direkt geç'te sorulmadan geçer. Gerekçe kartsız
 // başlatma gerekçesinden ayrıdır; biri ötekinin yerine geçmez.
-export { KURAL_GECISI_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, type KuralGecisiKurali } from './kural-gecisi-sabitleri.ts';
+export {
+  KURAL_GECISI_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, type KuralGecisiKurali, TERMINAL_ETKILERI, TERMINAL_ETKI_ADI, ETKI_SIKILIGI,
+  type TerminalEtkisi, ISTEMCI_GECIS_KURALLARI, type IstemciGecisKurali, GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali,
+  TERMINAL_ETKI_KURULUMU, type TerminalEtkiAyari, ALISMA_ON_AYARI, TERMINAL_URETIM_SIRASINDA, GECIS_KURALI_ADI,
+} from './kural-gecisi-sabitleri.ts';
 export const kuralGecisiGerekcesi = z.string().max(KURAL_GECISI_GEREKCE_EN_COK)
   .refine((g) => g.trim().length >= KURAL_GECISI_GEREKCE_EN_AZ, `Gerekçe en az ${KURAL_GECISI_GEREKCE_EN_AZ} karakter olmalı.`);
 export const kuralGecisiSemasi = z.object({
@@ -992,6 +999,8 @@ export const OZEL_MADDE_DESENI = /^ozel-[a-z]{1,8}$/;
 export const hazirlikMaddeKodu = z.string().refine((k) => (HAZIRLIK_MADDELERI as readonly string[]).includes(k) || OZEL_MADDE_DESENI.test(k), 'Hazırlık maddesi bulunamadı.');
 export const hazirlikMaddeTanimi = z.object({
   kod: z.string(), ad: z.string(), kisa: z.string(), sira: z.number().int(), acik: z.boolean(), sistem: z.boolean(), durduran: z.boolean(),
+  // 4273: başlatmadaki etki (Terminal kuralları'nda seçilir). İsteğe bağlı: sunucu her zaman yazar.
+  etki: z.enum(TERMINAL_ETKILERI).optional(),
   // Durumu veren: sistem maddesinde sahibi modül (çözücüsünün yeri), özel maddede hazırlık görevi.
   sahip: z.string(), isEmriDuzeyi: z.boolean(), surum: z.number().int().positive(),
   // 3948: madde yalnız bu operasyon gruplarında gerekli (grup dışında ve türü olmayan adımda "Gerekmez"); null her türde gerekli demektir.
@@ -1135,7 +1144,8 @@ const hazirlikMuafiyeti = z.object({
 export const hazirlikCevabi = z.object({
   // Madde başına: sahibi bağlı değilse 'bilinmiyor'; emirde aranmıyorsa 'gerekmez'; eksikse 'eksik', muafsa 'muaf'. Uyaran maddenin
   // 'eksik' hâli başlatmayı durdurmaz (hazirlikUyarirMi).
-  maddeler: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi, muafTutulur: z.boolean(), isEmriDuzeyi: z.boolean() })),
+  // 4273: etki maddenin başlatmadaki etkisidir (Durdurur, Gerekçeyle geç, Uyarır); yokluğu kod listesiyle aynı sayılır.
+  maddeler: z.array(z.object({ madde: hazirlikMaddesi, durum: hazirlikHaliSemasi, muafTutulur: z.boolean(), isEmriDuzeyi: z.boolean(), etki: z.enum(TERMINAL_ETKILERI).optional() })),
   muafiyetler: z.array(hazirlikMuafiyeti),
   // Matris (2060 a): emrin bütün iş emirleri sırasıyla; yalnız iş emri düzeyindeki maddeler (CNC, malzeme, takım ömrü, makine) satırda, ötekiler emir genelidir.
   // Biten iş emri de listelenir; emir görünümündeki madde hâli onu saymaz.
@@ -1721,32 +1731,66 @@ export const hazirlikSablonuOzelCevabi = z.object({
 });
 export type HazirlikSablonuOzelCevabi = z.infer<typeof hazirlikSablonuOzelCevabi>;
 
-// 4213: Üretim Terminali başlatma ve bitirme kuralları (Arkon Ayarlar › Üretim). Okuma oturumla (terminal kipini bilir), yazma
-// `uretim-emirleri.terminal-kural` ile (yönetici, üretim müdürü). Değer ayarlar modülünün kaydıdır; `beklenen` ekranın gördüğü değerdir.
+// 4213: Üretim Terminali başlatma ve bitirme kuralları (Arkon Ayarlar › Üretim). Okuma oturumla (terminal kipini bilir); yazma
+// `uretim-emirleri.terminal-kural` ile ve 4273 madde 4'ten beri yalnız yönetici (üretim müdürü yalnız görür). Değer ayarlar modülünün
+// kaydıdır; `beklenen` ekranın gördüğü değerdir.
 export const TERMINAL_KURALI_AYARLARI = [
-  'uretim-emirleri.terminal-alisma-kipi', 'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi',
-  'uretim-emirleri.terminal-cnc-kurulumu', 'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme',
-  'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
+  'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi',
+  'uretim-emirleri.terminal-kapsam-disi', 'uretim-emirleri.terminal-yetkinlik', 'uretim-emirleri.terminal-makine-yetkinligi',
+  'uretim-emirleri.terminal-makine-secilmeli', 'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme',
+  'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi',
+  'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
+// 4273: etki satırlarının kurulum varsayılanı ve bölümleri istemci de okur diye sabitler dosyasındadır.
+// Her etki satırı bir terminal kuralı ayarıdır: değilse derleme kırılır.
+type AyarKuralda<T extends TerminalKuraliAyari> = T;
+export type TerminalEtkiAyariKuralda = AyarKuralda<TerminalEtkiAyari>;
+// 4273 (FARK 4, G1): hazırlık maddesinin etkisi madde tablosundadır. Çizim ve yayın hep Durdurur (121 a; kilitli). Kurulum varsayılanı
+// 4271 öncesi davranıştır: çizim, yayın, talimat okundu Durdurur; CNC Uyarır (4213-2 Direkt geç); öteki ve özel maddeler Uyarır.
+export const KILITLI_HAZIRLIK_ETKISI: readonly string[] = ['cizim', 'yayin'];
+export const hazirlikKurulumEtkisi = (kod: string): TerminalEtkisi => (kod === 'cizim' || kod === 'yayin' || kod === TALIMAT_OKUNDU ? 'durdur' : 'gec');
+export const terminalEtkisi = z.enum(TERMINAL_ETKILERI);
 export const terminalKuraliParametresi = z.object({ anahtar: z.enum(TERMINAL_KURALI_AYARLARI) });
 const terminalKuraliDegeri = z.union([z.boolean(), z.string().max(40)]);
 export const terminalKuraliGovdesi = z.object({ deger: terminalKuraliDegeri, beklenen: terminalKuraliDegeri });
 export const terminalKuraliSatiri = z.object({ ayar: ayarSemasi, guncelleyen: z.string().nullable(), zaman: zamanSemasi.nullable() });
-export const terminalKurallariCevabi = z.object({ ayarlar: z.array(terminalKuraliSatiri), yazabilir: z.boolean() });
+export const terminalMaddeSatiri = z.object({
+  kod: z.string(), ad: z.string(), kisa: z.string(), sistem: z.boolean(), acik: z.boolean(), etki: terminalEtkisi, kurulum: terminalEtkisi,
+  kilitli: z.boolean(), surum: z.number().int().positive(),
+});
+export const terminalKurallariCevabi = z.object({
+  ayarlar: z.array(terminalKuraliSatiri), maddeler: z.array(terminalMaddeSatiri), yazabilir: z.boolean(),
+  // Risk y: kurulum varsayılanından gevşek satır sayısı ve son 7 gündeki geçiş sayısı (terminal şeridi ve Ayarlar özeti).
+  gevsek: z.number().int().nonnegative(), sonYediGunGecis: z.number().int().nonnegative(),
+});
 export type TerminalKuraliSatiri = z.output<typeof terminalKuraliSatiri>;
+export type TerminalMaddeSatiri = z.output<typeof terminalMaddeSatiri>;
 export type TerminalKurallariCevabi = z.output<typeof terminalKurallariCevabi>;
+export const terminalMaddeParametresi = z.object({ kod: z.string().regex(/^[a-z][a-z0-9-]{1,39}$/) });
+export const terminalMaddeEtkiGovdesi = z.object({ etki: terminalEtkisi, surum: z.number().int().positive() }).strict();
+export const TERMINAL_ON_AYARLARI = ['alisma', 'kurulum'] as const;
+export const terminalOnAyarGovdesi = z.object({ on: z.enum(TERMINAL_ON_AYARLARI) }).strict();
+export const terminalOnAyarCevabi = z.object({ degisen: z.array(z.string()) });
+export type TerminalOnAyari = (typeof TERMINAL_ON_AYARLARI)[number];
 
-
-// 4271 (karar 07.12 madde 1): alışma kipi. Ortak cihazda kişi kartı okutulmadan yapılan işlem terminalden izlenir (denetim istemcide);
-// geçenler listesi yönetici ve üretim müdürünce okunur, yeni kayıt önce gelir.
+// 4271 (karar 07.12 madde 1) ve 4273 madde 6: terminalin kendi denetlediği engellerin izi. Ortak cihazda kişi kartı Uyarır'da kartsız
+// geçişi; hedef aşımı, eksik bitirme ve talimat eksiği Gerekçeyle geç'te gerekçeyi yazar. Etki uymuyorsa 409 (terminal geçmez).
 export const ALISMA_KISI_KARTI_EYLEMLERI = ['baslat', 'devam', 'bitir', 'durus', 'hurda'] as const;
 export const alismaKisiKartiGovdesi = z.object({ isEmriId: KIMLIK.nullable(), eylem: z.enum(ALISMA_KISI_KARTI_EYLEMLERI) }).strict();
 export const alismaKisiKartiCevabi = z.object({ yazildi: z.literal(true) });
+export const terminalGecisGovdesi = z.object({
+  isEmriId: KIMLIK, kural: z.enum(ISTEMCI_GECIS_KURALLARI), eylem: z.enum(['baslat', 'sayim', 'bitir']), gerekce: kuralGecisiGerekcesi,
+  ayrinti: z.string().max(1000),
+}).strict();
+export type TerminalGecisGovdesi = z.input<typeof terminalGecisGovdesi>;
+// Geçilen kurallar listesi (4271-1 "Alışma kipinde geçilenler"in genişi): bütün kipler, kural ve kişiyle; yeni kayıt önce gelir.
 export const alismaGecisleriSorgusu = z.object({ onceki: z.coerce.number().int().positive().max(TAM_SAYI_UST).optional() });
 export const alismaGecisiSatiri = z.object({
   id: KIMLIK, uretimEmriId: KIMLIK, emirNo: z.string().nullable(), isEmriId: KIMLIK.nullable(), opNo: z.number().int().nullable(),
-  kisi: z.string().nullable(), kural: z.enum(ALISMA_KURALLARI), eylem: z.string(), ayrinti: z.string(), zaman: zamanSemasi,
+  kisi: z.string().nullable(), kural: z.enum(GECIS_DEFTERI_KURALLARI as unknown as [GecisDefteriKurali, ...GecisDefteriKurali[]]),
+  kip: z.enum(['sor', 'gec', 'alisma']), hazirlikMaddesi: z.string().nullable(), gerekce: z.string().nullable(),
+  eylem: z.string(), ayrinti: z.string(), zaman: zamanSemasi,
 });
 export const alismaGecisleriCevabi = z.object({ satirlar: z.array(alismaGecisiSatiri), onceki: KIMLIK.nullable() });
 export type AlismaKisiKartiGovdesi = z.input<typeof alismaKisiKartiGovdesi>;

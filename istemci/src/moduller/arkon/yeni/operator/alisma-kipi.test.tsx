@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
 
-// 4271 madde 1: alışma kipi açıkken ortak cihazda kişi kartı istenmez; geçiş CORE'a iz olarak yazılır ve üst şeritte
-// "Alışma kipi açık" görünür. Kip kapalıyken kart bugünkü gibi istenir. Paket ve adlar uydurmadır.
+// 4271 madde 1, 4273: kişi kartı satırı Uyarır iken ortak cihazda kişi kartı istenmez; geçiş CORE'a iz olarak yazılır ve üst şeritte
+// "1 kural gevşek" görünür. Kip kapalıyken kart bugünkü gibi istenir. Paket ve adlar uydurmadır.
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
 
@@ -24,8 +24,9 @@ function kur(alisma: boolean, izHatasi = false, pkg: object = paket): { istekler
   vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
     const a = String(adres);
     if (a.endsWith('/uretim-emirleri/terminal-kurallari')) {
-      const ayar = { anahtar: 'uretim-emirleri.terminal-alisma-kipi', tur: 'boolean', deger: alisma, baslik: 'B', aciklama: 'A' };
-      return new Response(JSON.stringify({ ayarlar: [{ ayar, guncelleyen: null, zaman: null }], yazabilir: false }), { status: 200 });
+      // 4273: alışma = kişi kartı satırı Uyarır (kurulumu Durdurur; gevşek bir satır).
+      const ayar = { anahtar: 'uretim-emirleri.terminal-kisi-karti', tur: 'secim', deger: alisma ? 'gec' : 'durdur', baslik: 'B', aciklama: 'A', secenekler: [] };
+      return new Response(JSON.stringify({ ayarlar: [{ ayar, guncelleyen: null, zaman: null }], maddeler: [], yazabilir: false, gevsek: alisma ? 1 : 0, sonYediGunGecis: 0 }), { status: 200 });
     }
     if (a.endsWith('/oturum/cihaz')) return new Response(JSON.stringify({ ortak: true, id: 1, ad: 'Deneme tableti', profil: 'istasyon' }), { status: 200 });
     // Her emrin iz ucu yakalanır: CORE emri olmayan işte uca hiç gidilmediği de böyle görünür. Cevap gecikmeli: iz yazılırken gelen dokunuş sınanır.
@@ -56,9 +57,9 @@ async function baslatVeBitir(istekler: Istek[]): Promise<void> {
 }
 
 describe('4271 alışma kipi: ortak cihazda kişi kartı', () => {
-  it('kip açık: Bitir kart istemez, iş biter, iz "bitir" CORE\'a gider; üst şeritte "Alışma kipi açık"', async () => {
+  it('kip açık: Bitir kart istemez, iş biter, iz "bitir" CORE\'a gider; üst şeritte "1 kural gevşek"', async () => {
     const { istekler, izler } = kur(true);
-    expect(await screen.findByText('Alışma kipi açık', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText('1 kural gevşek', undefined, { timeout: 10000 })).toBeTruthy();
     await baslatVeBitir(istekler);
     await waitFor(() => { expect(izler).toContainEqual({ isEmriId: 810, eylem: 'bitir' }); }, { timeout: 10000 });
     await new Promise((r) => setTimeout(r, 500));
@@ -72,7 +73,7 @@ describe('4271 alışma kipi: ortak cihazda kişi kartı', () => {
     await baslatVeBitir(istekler);
     expect(await screen.findByRole('dialog', { name: 'Kartınızı okutun' }, { timeout: 10000 })).toBeTruthy();
     expect(izler).toEqual([]);
-    expect(screen.queryByText('Alışma kipi açık')).toBeNull();
+    expect(screen.queryByText('1 kural gevşek')).toBeNull();
   }, 40000);
 
   it('kip açık ama iz yazılamazsa kart istenir (kayıt izsiz oturum kişisine yazılmaz)', async () => {
@@ -82,14 +83,14 @@ describe('4271 alışma kipi: ortak cihazda kişi kartı', () => {
     expect(izler).toContainEqual({ isEmriId: 810, eylem: 'bitir' });
     expect(olaylar(istekler).some((e) => e.state === 'done')).toBe(false);
     // Test 11: operatör nedenini görür.
-    expect(await screen.findByText(/Alışma izi CORE'a yazılamadı/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText(/Geçiş izi CORE'a yazılamadı/, undefined, { timeout: 10000 })).toBeTruthy();
   }, 40000);
 
   it('Test 9: CORE emri olmayan işte kip açıkken de kart istenir, iz gitmez', async () => {
     const { tmi: _tmi, ...tmisiz } = paket;
     const { izler } = kur(true, false, { ...tmisiz, id: 'yerel-82', no: 'UE-DENEME-82' });
     expect(await screen.findByRole('heading', { name: /UE-DENEME-82/ }, { timeout: 10000 })).toBeTruthy();
-    expect(await screen.findByText('Alışma kipi açık', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText('1 kural gevşek', undefined, { timeout: 10000 })).toBeTruthy();
     await new Promise((r) => setTimeout(r, 300));
     fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
     const b = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });

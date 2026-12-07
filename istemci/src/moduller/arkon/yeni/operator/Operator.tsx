@@ -33,7 +33,7 @@ import { useNumuneYolu } from './numune-yolu.ts';
 import {
   KART_YENILEME_MS, girdiAdaylari, kartDoldu, kartEmirleri, kartOkutmaKarari, refakatIsi, sayimKartAlani, baslatmaKartAlani, type KartSecimNedeni, type RefakatKarti,
 } from '../../../../../../arkon/web/src/data/refakat-karti.ts';
-import type { AdimPaylariCevabi, HataliCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimPaylariCevabi, HataliCevabi, TerminalKuraliAyari } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { hataliAdet } from '../../../../../../arkon/web/src/data/hatali-adet.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
@@ -108,8 +108,10 @@ import { KabulNotu, kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
 import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import {
-  alismaKipiAcik, alismaKisiKartiYaz, CNC_KURULUMU_AYARI, EKSIK_BITIRME_AYARI, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, MAKINE_AYRIMI_AYARI, TALIMAT_EKSIGI_AYARI, RotaAkisi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari,
+  alismaKisiKartiYaz, EKSIK_BITIRME_AYARI, gevsekKuralSayisi, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, kisiKartiUyarir, MAKINE_AYRIMI_AYARI, maddeEtkisi, TALIMAT_EKSIGI_AYARI, RotaAkisi,
+  TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari,
 } from '../../../uretim-emirleri/disari.ts';
+import { GerekceliOnay } from './GerekceliOnay.tsx';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, RotaSeridi, adimCizgisiKimligi, rotaAkisiAdimlari, useEmrinAdimlari } from './EmrinAdimlari.tsx';
 import { lotEslesmesi } from './lot-eslesmesi.ts';
@@ -317,9 +319,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const hedefKipi = terminalKipi(terminalKurallari, HEDEF_ASIMI_AYARI, 'durdur');
   const eksikBitirmeKipi = terminalKipi(terminalKurallari, EKSIK_BITIRME_AYARI, 'sor');
   const talimatKipi = terminalKipi(terminalKurallari, TALIMAT_EKSIGI_AYARI, 'sor');
-  // 4271: alışma kipinde ortak cihazda kişi kartı istenmez; iz CORE'a yazılınca işlem sürer (kural 'kisi-karti'). İz yazılamazsa ya da
-  // işin CORE emri yoksa kart bugünkü gibi istenir: kayıt izsiz olarak oturumdaki kişiye yazılmasın.
-  const alismaAcik = !pv && alismaKipiAcik(terminalKurallari);
+  // 4273 madde 6: gerekçe yalnız ayar okunup Gerekçeyle geç ise istenir; okunamayan ayarda bugünkü onay düğmesi kalır (sunucu Gerekçeyle geç
+  // olmayan satıra gerekçe yazmaz, yazılamayan gerekçe işi durdururdu).
+  const gerekceIster = (a: TerminalKuraliAyari) => terminalKurallari?.ayarlar.some((x) => x.ayar.anahtar === a && x.ayar.deger === 'sor') === true;
+  // 4271, 4273: kişi kartı satırı Uyarır iken ortak cihazda kart istenmez; iz CORE'a yazılınca işlem sürer (kural 'kisi-karti'). İz
+  // yazılamazsa ya da işin CORE emri yoksa kart bugünkü gibi istenir: kayıt izsiz olarak oturumdaki kişiye yazılmasın.
+  const alismaAcik = !pv && kisiKartiUyarir(terminalKurallari);
+  const gevsek = pv ? 0 : gevsekKuralSayisi(terminalKurallari);
+  const gevsekYazi = `${gevsek} kural gevşek · geçişler kayda yazılır`;
   const alismaGecisi = useRef<GuvenceEylemi | null>(null);
   const alismaYaziliyor = useRef(false);
   const kisiKartiGerekir = (e: GuvenceEylemi): boolean => {
@@ -337,7 +344,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       alismaYaziliyor.current = false;
       alismaGecisi.current = e;
       try { devam(); } finally { alismaGecisi.current = null; }
-    }, () => { alismaYaziliyor.current = false; say('Alışma izi CORE\'a yazılamadı · kişi kartını okutun', 'alert', 'hold'); kartla(); });
+    }, () => { alismaYaziliyor.current = false; say('Geçiş izi CORE\'a yazılamadı · kişi kartını okutun', 'alert', 'hold'); kartla(); });
   };
   // "Sorarak geç"te hedef aşımı iş başına bir kez sorulur.
   const hedefAsimiOnayi = useRef<string | null>(null);
@@ -1526,7 +1533,10 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 3338-4 a: planlamanın hazırlık tablosu terminalde çizilmez (Adım Durumu ve Hazırlık Takibi'nde durur); yalnız işi durduran eksik
   // maddeler sayacın üstünde tek uyarı satırıdır. Başlatmayı sunucu reddeder (2079-1 b).
   const hzSatirlari = hz.v && !pv ? hazirlikSatirlari(hz.v, tmiIsEmriId(o.pkg)) : null;
-  const durduranlar = hzSatirlari ? hzSatirlari.filter((x) => x.hal === 'eksik' && !x.uyarir) : [];
+  // 4273: uyaran madde Uyarır dışındaki etkide başlatma kapısındadır.
+  const durduranlar = hzSatirlari ? hzSatirlari.filter((x) => x.hal === 'eksik' && maddeEtkisi(terminalKurallari, x.madde, x.uyarir ? 'gec' : 'durdur') !== 'gec') : [];
+  // Kodda durduran madde Uyarır'a alınmışsa eksiği yine görünür (4213-2 Direkt geç satırı); kodda uyaran madde satır açmaz.
+  const gevsetilenler = hzSatirlari ? hzSatirlari.filter((x) => x.hal === 'eksik' && !x.uyarir && maddeEtkisi(terminalKurallari, x.madde) === 'gec') : [];
   talimatOkunmadi.current = durduranlar.some((x) => x.madde === TALIMAT_OKUNDU_MADDESI);
   const talimatOnayla = async () => {
     const emir = tmiEmirId(o.pkg);
@@ -1607,10 +1617,11 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const etkinKart = o.kart ? kartlar.find((x) => x.id === o.kart) ?? null : null;
   const uyarilar: TerminalUyarisi[] = [];
   if (bekletme && task?.key !== 'beklet') uyarilar.push({ anahtar: 'beklet', simge: 'clock', metin: `Emir beklemede · ${bekletme}`, ton: 'durakli' });
-  // 4213-2: yalnız CNC kurulumu eksikse ve kip Durdur değilse iş başlar (Sorarak geç'te gerekçe sorulur); satır uyarı olur.
-  const cncKipi = terminalKipi(terminalKurallari, CNC_KURULUMU_AYARI);
-  const yalnizCnc = durduranlar.length > 0 && durduranlar.every((x) => x.madde === 'cnc') && cncKipi !== 'durdur';
-  if (yalnizCnc) uyarilar.push({ anahtar: 'hz', simge: 'alert', metin: `Eksik: ${HAZIRLIK_MADDE_BILGISI.cnc.ad} · ${cncKipi === 'sor' ? 'başlatırken gerekçe sorulur' : 'başlatma engellenmez'}`, ton: 'durakli' });
+  // 4213-2, 4273: eksik maddelerin hiçbiri Durdurur değilse iş başlar (Gerekçeyle geç'te gerekçe sorulur); satır uyarı olur.
+  const gecilebilir = durduranlar.every((x) => maddeEtkisi(terminalKurallari, x.madde) !== 'durdur');
+  const adlar = (l: typeof durduranlar) => l.map((x) => HAZIRLIK_MADDE_BILGISI[x.madde].ad).join(', ');
+  if (durduranlar.length > 0 && gecilebilir) uyarilar.push({ anahtar: 'hz', simge: 'alert', metin: `Eksik: ${adlar([...durduranlar, ...gevsetilenler])} · başlatırken gerekçe sorulur`, ton: 'durakli' });
+  else if (durduranlar.length === 0 && gevsetilenler.length > 0) uyarilar.push({ anahtar: 'hz', simge: 'alert', metin: `Eksik: ${adlar(gevsetilenler)} · başlatma engellenmez`, ton: 'durakli' });
   else if (durduranlar.length > 0) uyarilar.push({ anahtar: 'hz', simge: 'x', metin: `Başlatılamaz · eksik: ${durduranlar.map((x) => HAZIRLIK_MADDE_BILGISI[x.madde].ad).join(', ')}`, ton: 'durdu' });
   const numuneMetni = numuneBildirimi(o);
   // 4051: bilgi görevi Şimdi yuvasında çizilmez, burada görünür; numune görevi numune bildiriminin yerine geçer (aynı bilgiyi iki kez yazmaz).
@@ -1980,39 +1991,45 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <VardiyaPenceresi ozet={shiftStats()} vardiyaEtiketi={vardiya.label} kapat={() => ovYaz(null)}
           devret={(not) => { ovYaz(null); if (not && !pv) void depo.DB.put('kv', { note: not, by: `${ME} · ${vardiyaMetni}`, at: Date.now() }, 'handover'); say(`Vardiya devredildi${not ? ' · not sonraki vardiyaya iletildi' : ''}`, 'check', 'run'); }} />
       ) : null}
-      {talimatSoru ? (
+      {talimatSoru && talimatKipi === 'durdur' ? (
         <Pencere acik kapat={() => talimatSoruYaz(null)} baslik={`${String(talimatSoru.eksik.length)} zorunlu madde eksik`} alt={<>
           <Dugme tur="ikincil" onClick={() => { talimatSoruYaz(null); talimatlaraGit(); }}>Talimatlara dön</Dugme>
-          {talimatKipi === 'durdur' ? null : <Dugme simge={talimatSoru.eylem === 'start' ? 'play' : 'flag'} onClick={() => {
+        </>}>
+          <p>{talimatSoru.eylem === 'start' ? 'Başlamadan önce' : 'Bitince'} yapılacak zorunlu maddeler işaretlenmedi:</p>
+          <ul className="tc-ay1-tl-eksik">{talimatSoru.eksik.map((x) => <li key={x.id}>{x.ad}</li>)}</ul>
+          <p>{`Maddeler işaretlenmeden iş ${talimatSoru.eylem === 'start' ? 'başlamaz' : 'bitmez'} (Ayarlar › Üretim Terminali).`}</p>
+        </Pencere>
+      ) : talimatSoru ? (
+        <GerekceliOnay baslik={`${String(talimatSoru.eksik.length)} zorunlu madde eksik`} kapat={() => talimatSoruYaz(null)}
+          onayEtiketi={talimatSoru.eylem === 'start' ? 'Başlat' : 'Bitir'} simge={talimatSoru.eylem === 'start' ? 'play' : 'flag'}
+          ikincil={<Dugme tur="ikincil" onClick={() => { talimatSoruYaz(null); talimatlaraGit(); }}>Talimatlara dön</Dugme>}
+          gecis={!gerekceIster(TALIMAT_EKSIGI_AYARI) ? undefined : { emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'talimat-eksigi', eylem: talimatSoru.eylem === 'start' ? 'baslat' : 'bitir', ayrinti: talimatSoru.eksik.map((x) => x.ad).join(', ') }}
+          devam={() => {
             const s = talimatSoru;
             talimatSoruYaz(null);
             talimatAtla(s.eylem, s.eksik);
             act(s.eylem);
-          }}>{talimatSoru.eylem === 'start' ? 'Yine de başlat' : 'Yine de bitir'}</Dugme>}
-        </>}>
+          }}>
           <p>{talimatSoru.eylem === 'start' ? 'Başlamadan önce' : 'Bitince'} yapılacak zorunlu maddeler işaretlenmedi:</p>
           <ul className="tc-ay1-tl-eksik">{talimatSoru.eksik.map((x) => <li key={x.id}>{x.ad}</li>)}</ul>
-          <p>{talimatKipi === 'durdur' ? `Maddeler işaretlenmeden iş ${talimatSoru.eylem === 'start' ? 'başlamaz' : 'bitmez'} (Ayarlar › Üretim Terminali).`
-            : `${talimatSoru.eylem === 'start' ? 'Yine de başlatırsanız' : 'Yine de bitirirseniz'} eksik maddeler adımın geçmişine yazılır.`}</p>
-        </Pencere>
+          <p>Geçerseniz eksik maddeler adımın geçmişine yazılır.</p>
+        </GerekceliOnay>
       ) : null}
       {ov === 'hedefasimi' ? (
-        <Pencere acik kapat={() => ovYaz(null)} baslik="Hedef adede ulaşıldı" alt={<>
-          <Dugme tur="ikincil" onClick={() => ovYaz(null)}>Vazgeç</Dugme>
-          <Dugme simge="plus" onClick={() => { hedefAsimiOnayi.current = siraAnahtari(o); ovYaz(null); iyiArti(); }}>Yine de say</Dugme>
-        </>}>
+        <GerekceliOnay baslik="Hedef adede ulaşıldı" kapat={() => ovYaz(null)} onayEtiketi="Say" simge="plus"
+          gecis={!gerekceIster(HEDEF_ASIMI_AYARI) ? undefined : { emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'hedef-asimi', eylem: 'sayim', ayrinti: `${sayi(o.good)} / ${sayi(o.target)} adet sayıldı.` }}
+          devam={() => { hedefAsimiOnayi.current = siraAnahtari(o); ovYaz(null); iyiArti(); }}>
           <p>{`${sayi(o.good)} / ${sayi(o.target)} adet sayıldı.`}</p>
           <p>Saymaya devam ederseniz fazla adet sağlam sayıma girer.</p>
-        </Pencere>
+        </GerekceliOnay>
       ) : null}
       {ov === 'bitir' ? (
-        <Pencere acik kapat={() => ovYaz(null)} baslik="Hedefe ulaşılmadı" alt={<>
-          <Dugme tur="ikincil" onClick={() => ovYaz(null)}>Vazgeç</Dugme>
-          <Dugme simge="flag" onClick={() => { ovYaz(null); act('finish', undefined, true); }}>Yine de bitir</Dugme>
-        </>}>
+        <GerekceliOnay baslik="Hedefe ulaşılmadı" kapat={() => ovYaz(null)} onayEtiketi="Bitir" simge="flag"
+          gecis={!gerekceIster(EKSIK_BITIRME_AYARI) ? undefined : { emirId: tmiEmirId(o.pkg), isEmriId: tmiIsEmriId(o.pkg), kural: 'eksik-bitirme', eylem: 'bitir', ayrinti: `${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik.` }}
+          devam={() => { ovYaz(null); act('finish', undefined, true); }}>
           <p>{`${sayi(o.good)} / ${sayi(o.target || 0)} adet · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik.`}</p>
           <p>Bitirilen adımın eksiği sonraki adımda eksik adet olarak görünür.</p>
-        </Pencere>
+        </GerekceliOnay>
       ) : null}
       {yerPenceresi}
       {ov === 'ozetim' ? <Pencere acik kapat={() => ovYaz(null)} baslik="Özetim" tur="tam"><Ozetim /></Pencere> : null}
@@ -2061,7 +2078,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
           {!call && !pv ? <button type="button" className="tc-ay1-simge-dugme" onClick={() => ovYaz('call')} aria-label="Çağrı"><Simge ad="bell" /></button> : null}
         </header>
         {/* Darda üst çubukta yer yok (istasyon adı kısalır); alışma kipi çubuğun altında tam yazıyla durur. */}
-        {alismaAcik ? <p className="tc-ay1-alisma-serit" role="status"><Simge ad="alert" boyut="k" />{ALISMA_ISARETI}</p> : null}
+        {gevsek > 0 ? <p className="tc-ay1-alisma-serit" role="status"><Simge ad="alert" boyut="k" />{gevsekYazi}</p> : null}
         {depoSekmeleri}
         {depoIsi ?? <div className="tc-ay1-gorunum">
           {gor === 'ozet' ? <Ozetim /> : null}
@@ -2129,7 +2146,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         {makineKalemi}
         <DurumSuresi durum={o.state} since={since} />
         {pv ? <Rozet ton="uyari">Önizleme · kayıt yapılmaz</Rozet> : null}
-        {alismaAcik ? <span title={ALISMA_ISARETI}><Rozet ton="uyari">Alışma kipi açık</Rozet></span> : null}
+        {gevsek > 0 ? <span title={gevsekYazi}><Rozet ton="uyari">{gevsek} kural gevşek</Rozet></span> : null}
         <span className="tc-ay1-bosluk" />
         <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
         {benimIslerim}
@@ -2187,7 +2204,6 @@ const IS_DURUM_RENGI = (s: string) => ({ queued: 'sirada', setup: 'ayar', runnin
 // 1979 (2003 c): planda bölünmüş adımın payları terminalde. Kişinin kendi payı önde, "Payın N, saydığın M" (aşan "+K fazla"); öteki
 // paylar adlarıyla. Makine payında sayılan bilinmiyorsa (sayım makine tutana dek) yalnız adet. Bölünmemiş adımda çip çıkmaz.
 // 3771 a: yetkili çağrısı işin CORE emri ve adımı içindir; CORE dışı işte çağrı yok.
-const ALISMA_ISARETI = 'Alışma kipi açık · engeller durdurmaz, geçişler kayda yazılır';
 const ALISMA_GUVENCE_EYLEMI: Record<GuvenceEylemi, 'baslat' | 'devam' | 'bitir' | 'durus' | 'hurda'> = {
   start: 'baslat', resume: 'devam', restart: 'devam', stop: 'durus', finish: 'bitir', scrap: 'hurda',
 };

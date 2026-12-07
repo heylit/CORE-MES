@@ -3,10 +3,12 @@ import type { Db } from '#cekirdek/db.ts';
 // 3396 a: hazırlık maddesi listesi (göç 20261117141500). Satır silinmez; sistem maddesi göçle, özel madde ayar ekranından eklenir.
 export interface HazirlikMaddeSatiri {
   kod: string; ad: string; kisa: string; sira: number; acik: boolean; sistem: boolean; durduran: boolean; surum: number;
+  // 4273: başlatmadaki etki (durdur, sor, gec). durduran sütunu 4273'ten beri okunmaz.
+  etki: 'durdur' | 'sor' | 'gec';
   // 3948: null her türde; dolu ise yalnız bu operasyon gruplarında gerekli.
   operasyonGruplari: string[] | null;
 }
-const ALANLAR = 'kod, ad, kisa, sira, acik, sistem, durduran, surum, operasyon_gruplari AS "operasyonGruplari"';
+const ALANLAR = 'kod, ad, kisa, sira, acik, sistem, durduran, surum, etki, operasyon_gruplari AS "operasyonGruplari"';
 
 export function hazirlikMaddeSatirlari(db: Db): Promise<HazirlikMaddeSatiri[]> {
   return db.sorgu<HazirlikMaddeSatiri>(`SELECT ${ALANLAR} FROM uretim_emirleri_hazirlik_maddesi ORDER BY sira, kod`);
@@ -37,4 +39,13 @@ export async function ozelMaddeEkle(db: Db, kod: string, d: { ad: string; kisa: 
   );
   if (satir === null) throw new Error('Özel hazırlık maddesi eklenemedi.');
   return satir;
+}
+
+// 4273: maddenin terminal etkisi; koşullu yazma (sürüm tutmazsa null). Çizim ve yayının kilidini kısıt da tutar.
+export function hazirlikMaddesiEtkiYaz(db: Db, kod: string, etki: 'durdur' | 'sor' | 'gec', surum: number, kisiId: number): Promise<HazirlikMaddeSatiri | null> {
+  return db.tek<HazirlikMaddeSatiri>(
+    `UPDATE uretim_emirleri_hazirlik_maddesi SET etki = $2, surum = surum + 1, degistiren_id = $4, degisti = now()
+      WHERE kod = $1 AND surum = $3 RETURNING ${ALANLAR}`,
+    [kod, etki, surum, kisiId],
+  );
 }

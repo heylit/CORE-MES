@@ -166,9 +166,9 @@ describe('uretim-emirleri hazırlık maddeleri (3396, gerçek PostgreSQL)', () =
       assert.equal(c.durum, 400, kod);
       assert.equal(c.govde.mesaj, DURDURAN_KAPANMAZ);
       await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET acik = false WHERE kod = $1', [kod]), /durduran_kilit/);
-      await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET durduran = false WHERE kod = $1', [kod]), /hazirlik_maddesi_durduran/);
+      // 4273 (G1): durduran sütunu okunmaz; sütun değişse de madde kapanmaz (kilit koda bağlı).
+      await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET durduran = false, acik = false WHERE kod = $1', [kod]), /hazirlik_maddesi_kapanmaz/);
     }
-    await assert.rejects(o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET durduran = true WHERE kod = 'malzeme'"), /hazirlik_maddesi_durduran/);
     await assert.rejects(o().sahip.sorgu("DELETE FROM uretim_emirleri_hazirlik_maddesi WHERE kod = 'rota'"), /silinmez/);
   });
 
@@ -186,14 +186,15 @@ describe('uretim-emirleri hazırlık maddeleri (3396, gerçek PostgreSQL)', () =
       assert.equal(v.maddeler.find((x) => x.madde === 'cnc')?.durum, 'eksik');
 
       // Kısıtı aşan bozuk satır (doğrudan yazılmış) bile durduranı kapatmaz: kural koddaki listeye bakar.
-      await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hazirlik_maddesi DROP CONSTRAINT uretim_emirleri_hazirlik_maddesi_durduran_kilit');
+      await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hazirlik_maddesi DROP CONSTRAINT uretim_emirleri_hazirlik_maddesi_durduran_kilit, DROP CONSTRAINT uretim_emirleri_hazirlik_maddesi_kapanmaz');
       try {
         await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = false WHERE kod = 'cnc'");
         const olay = { uretimEmriId: id, isEmriId: ie1, istasyonId, kisiId: yoneticiId };
-        assert.match(String(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay))), /CNC kurulumu/);
+        assert.match(String(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay))), /NC program/);
       } finally {
         await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = true WHERE kod = 'cnc'");
-        await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hazirlik_maddesi ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_durduran_kilit CHECK (NOT durduran OR acik)');
+        await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hazirlik_maddesi ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_durduran_kilit CHECK (NOT durduran OR acik), '
+        + "ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_kapanmaz CHECK (kod NOT IN ('cnc', 'cizim', 'yayin') OR acik)");
       }
     } finally {
       for (const [k, c] of onceki) hazirlikCozucusuKaydet(k, c);

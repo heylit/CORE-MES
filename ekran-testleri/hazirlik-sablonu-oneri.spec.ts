@@ -14,7 +14,7 @@ test('önerilen liste yüklenir; kalite türünde CNC ve aparat gerekmez olur, �
   await expect(tablo.getByRole('row', { name: /^Giriş kalite kontrol/ }).first()).toBeVisible();
   const oneri = tablo.getByRole('button', { name: 'Kalite: önerileni yükle' });
   await oneri.click();
-  await expect(turKutusu(page, /^Giriş kalite kontrol.*: CNC kurulumu$/).first()).not.toBeChecked();
+  await expect(turKutusu(page, /^Giriş kalite kontrol.*: NC program$/).first()).not.toBeChecked();
   await expect(turKutusu(page, /^Giriş kalite kontrol.*: Aparat/).first()).not.toBeChecked();
   await expect(turKutusu(page, /^Giriş kalite kontrol.*: Ölçü aleti/).first()).toBeChecked();
   // Arayüz 2 bakışı: hücrenin tamamı (44 px) tıklama alanıdır; kutunun dışına, hücre köşesine dokunmak da işareti değiştirir.

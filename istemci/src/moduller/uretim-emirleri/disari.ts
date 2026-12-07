@@ -26,6 +26,7 @@ export { MuayeneBelgeleri, useMuayeneBelgeleri } from './MuayeneBelgeleri.tsx';
 export { TALIMAT_OKUNDU_MADDESI, TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from './talimat-onayi.ts';
 // 4213: Üretim Terminali başlatma ve bitirme kuralları (Arkon Ayarlar › Üretim çizer; terminal kartsız başlatma kipini okur).
 export {
-  ALISMA_AYARI, CNC_KURULUMU_AYARI, EKSIK_BITIRME_AYARI, alismaKipiAcik, alismaKisiKartiYaz, useAlismaGecisleri, HEDEF_ASIMI_AYARI, KARTSIZ_BASLATMA_AYARI, TALIMAT_EKSIGI_AYARI, MAKINE_AYRIMI_AYARI, OTOMATIK_ISTEK_AYARI, kartsizSorarakMi, terminalKipi, useTerminalKurallari, useTerminalKuraliYaz,
+  EKSIK_BITIRME_AYARI, KISI_KARTI_AYARI, alismaKisiKartiYaz, gevsekKuralSayisi, kisiKartiUyarir, maddeEtkisi, terminalGecisYaz, useAlismaGecisleri, useMaddeEtkisiYaz, useOnAyar,
+  HEDEF_ASIMI_AYARI, KARTSIZ_BASLATMA_AYARI, TALIMAT_EKSIGI_AYARI, MAKINE_AYRIMI_AYARI, OTOMATIK_ISTEK_AYARI, kartsizSorarakMi, terminalKipi, useTerminalKurallari, useTerminalKuraliYaz,
   type TerminalKipi,
 } from './terminal-kurallari.ts';

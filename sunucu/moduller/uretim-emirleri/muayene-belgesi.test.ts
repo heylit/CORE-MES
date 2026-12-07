@@ -82,9 +82,10 @@ describe('uretim-emirleri kaynağında muayene belge kapısı (3708; gerçek Pos
 
   before(async () => {
     ortam = await testVeritabaniKur('uretim_muayene_belgesi');
-    // 4271: alışma kipi varsayılan açık; bu dosya engellerin durdurduğunu sınar.
+    // 4271/4273: alışmanın yedi satırı varsayılan Uyarır; bu dosya engellerin durdurduğunu sınar.
     await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
-      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-alisma-kipi', 'false'::jsonb, id FROM k`);
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-' || a, '"durdur"'::jsonb, id
+        FROM k, unnest(ARRAY['kapsam-disi', 'yetkinlik', 'makine-yetkinligi', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti']) a`);
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     const yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'muayene-belge', parola: PAROLA }));
     yonetici = (await ortam.vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
@@ -213,7 +214,7 @@ describe('uretim-emirleri kaynağında muayene belge kapısı (3708; gerçek Pos
   });
   // 4271 (Test 3): alışma kipinde zorunlu belgesi eksik muayene onaylanır; iz 'muayene-belgesi', eylem 'onay', onaylayan kişiyle yazılır.
   test('4271 alışma: belge eksik muayene onayı geçer ve iz yazılır; kip kapalıyken reddedilir, iz yok', async () => {
-    const alisma = (acik: boolean) => o().sahip.sorgu("UPDATE ayar SET deger = $1::jsonb WHERE anahtar = 'uretim-emirleri.terminal-alisma-kipi'", [JSON.stringify(acik)]);
+    const alisma = (acik: boolean) => o().sahip.sorgu("UPDATE ayar SET deger = $1::jsonb WHERE anahtar = 'uretim-emirleri.terminal-muayene-belgesi'", [JSON.stringify(acik ? 'gec' : 'durdur')]);
     const izler = (emirId: number) => o().sahip.sorgu<{ kural: string; kip: string; eylem: string; kisiId: number; isEmriId: number }>(
       'SELECT kural, kip, eylem, kisi_id AS "kisiId", is_emri_id AS "isEmriId" FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [emirId]);
     const { emirId, muayeneId } = await muayenedeEmir();
@@ -225,6 +226,6 @@ describe('uretim-emirleri kaynağında muayene belge kapısı (3708; gerçek Pos
       await onayla(muayeneId);
     } finally { await alisma(false); }
     assert.equal((await o().sahip.tek<{ d: string }>('SELECT durum AS d FROM uretim_emirleri_is_emri WHERE id = $1', [muayeneId]))?.d, 'tamam');
-    assert.deepEqual(await izler(emirId), [{ kural: 'muayene-belgesi', kip: 'alisma', eylem: 'onay', kisiId: yonetici.id, isEmriId: muayeneId }]);
+    assert.deepEqual(await izler(emirId), [{ kural: 'muayene-belgesi', kip: 'gec', eylem: 'onay', kisiId: yonetici.id, isEmriId: muayeneId }]);
   });
 });

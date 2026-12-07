@@ -32,10 +32,11 @@ import { bolmeCozuculeri, siparisAcilisiDurumu, siparisAcilisiYap } from './sipa
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Db } from '#cekirdek/db.ts';
 import {
-  alismaGecisleriCevabi, alismaGecisleriSorgusu, alismaKisiKartiCevabi, alismaKisiKartiGovdesi,
+  alismaGecisleriCevabi, alismaGecisleriSorgusu, alismaKisiKartiCevabi, alismaKisiKartiGovdesi, terminalGecisGovdesi, terminalMaddeEtkiGovdesi,
+  terminalMaddeParametresi, terminalMaddeSatiri, terminalOnAyarCevabi, terminalOnAyarGovdesi,
   terminalKuraliGovdesi, terminalKuraliParametresi, terminalKuraliSatiri, terminalKurallariCevabi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { alismaGecisleri, alismaKisiKartiYaz, terminalKuraliniDegistir, terminalKurallari } from './terminal-kurallari.ts';
+import { alismaGecisleri, alismaKisiKartiYaz, maddeEtkisiniDegistir, onAyarUygula, terminalGecisYaz, terminalKuraliniDegistir, terminalKurallari } from './terminal-kurallari.ts';
 import * as isEmri from './is-emri-servis.ts';
 import { emirleriTopluGuncelle } from './toplu-guncelle.ts';
 import { ARSIV_YETKISI, arsiveAl, arsivOnizleme } from './arsiv.ts';
@@ -1398,7 +1399,23 @@ const terminalKuraliUclari = [
     govde: terminalKuraliGovdesi, cevap: terminalKuraliSatiri,
     isle: ({ db, kullanici, parametre, govde }) => terminalKuraliniDegistir(db, kullanici, parametre.anahtar, govde.deger, govde.beklenen),
   }),
-  // 4271: alışma kipinde geçilenler (Arkon Ayarlar › Üretim Terminali) ve ortak cihazda kişi kartsız işlemin izi.
+  // 4273: hazırlık maddesinin etkisi ve ön ayar (yalnız yönetici; servis denetler).
+  uc({
+    yontem: 'POST', yol: '/uretim-emirleri/terminal-kurallari/madde/:kod/etki', yetki: TERMINAL_KURALI_ISLEMI, tekrarKorumali: true,
+    parametre: terminalMaddeParametresi, govde: terminalMaddeEtkiGovdesi, cevap: terminalMaddeSatiri,
+    isle: ({ db, kullanici, parametre, govde }) => maddeEtkisiniDegistir(db, kullanici, parametre.kod, govde.etki, govde.surum),
+  }),
+  uc({
+    yontem: 'POST', yol: '/uretim-emirleri/terminal-kurallari/on-ayar', yetki: TERMINAL_KURALI_ISLEMI, tekrarKorumali: true,
+    govde: terminalOnAyarGovdesi, cevap: terminalOnAyarCevabi, isle: ({ db, kullanici, govde }) => onAyarUygula(db, kullanici, govde.on),
+  }),
+  // 4273 madde 6: terminalin sorduğu engelin gerekçesi.
+  uc({
+    yontem: 'POST', yol: '/uretim-emirleri/:id/terminal-gecis', yetki: 'terminal.uret', tekrarKorumali: true, parametre: emirParametresi,
+    govde: terminalGecisGovdesi, cevap: alismaKisiKartiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => terminalGecisYaz(db, kullanici.id, parametre.id, govde),
+  }),
+  // 4271: geçilen kurallar (Arkon Ayarlar › Üretim Terminali) ve ortak cihazda kişi kartsız işlemin izi.
   uc({
     yontem: 'GET', yol: '/uretim-emirleri/alisma-gecisleri', yetki: { biri: [TERMINAL_KURALI_ISLEMI, ...ADIMLI_OKUMA_ISLEMLERI] }, sorgu: alismaGecisleriSorgusu,
     cevap: alismaGecisleriCevabi, isle: ({ db, sorgu }) => alismaGecisleri(db, sorgu.onceki ?? null),
