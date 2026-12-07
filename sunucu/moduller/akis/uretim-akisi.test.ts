@@ -260,7 +260,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       `INSERT INTO stok_uretim_akisi_teslimi (teslim_id, uretim_emri_id, kaynak_is_emri_id, rota_disi, gerekce, kisi_id) VALUES ($1, $2, $3, false, NULL, $4)`,
       [teslimId, e.uretimEmriId, op10, yoneticiId]);
     const sonra = await satir();
-    assert.deepEqual([sonra.nereye?.konumId, sonra.nereye?.rota, sonra.nereye?.islem], [kB, true, { tur: 'teslim', id: teslimId, durum: 'yolda' }]);
+    assert.deepEqual([sonra.nereye?.konumId, sonra.nereye?.rota, sonra.nereye?.islem], [kB, true, { tur: 'teslim', id: teslimId, durum: 'yolda', hareketId: null }]);
     // İptal edilen teslimin izi sayılmaz: çıktı yeniden istasyonda görünür.
     await o().sahip.sorgu("UPDATE stok_teslim SET durum = 'iptal', kapanis = now() WHERE id = $1", [teslimId]);
     assert.equal((await satir()).nereye?.konumId, kA);
