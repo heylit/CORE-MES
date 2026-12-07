@@ -2261,6 +2261,14 @@ describe('uretim-emirleri (gerçek PostgreSQL)', () => {
       ['devam', async (e) => { assert.equal((await komut(e.id, 'duraklat')).durum, 200); return komut(e.id, 'devam', 'kapsamli'); }, true],
       ['katil', async (e, istasyonId) => { await ekibeKat(istasyonId); return istek(kisiCerezi('kapsamli'), 'POST', `/uretim-emirleri/${String(e.id)}/katil`); }, true],
       ['devral', async (e, istasyonId) => { await ekibeKat(istasyonId); return disaridan('kapsamli', (db, k) => calismaDevral(db, k, e.id)); }, true],
+      // Makine (yer) devralma ayrı komut: istasyonu tutan öteki işin kullanımı devralınır, bu iş başlar.
+      ['devral', async (e, istasyonId) => {
+        const ilk = await emirAc(istasyonId);
+        assert.equal((await baslat(ilk.id)).durum, 200);
+        const kullanim = await vt().tek<{ id: number }>('SELECT id FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND bitis IS NULL', [ilk.id]);
+        assert.ok(kullanim, 'öteki işin açık kullanımı');
+        return komut(e.id, 'makine-devral', 'kapsamli', { kullanimId: kullanim.id });
+      }, false],
     ];
     await kapsamYaz(await merkezi(baska));
     try {
