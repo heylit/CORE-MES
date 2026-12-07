@@ -19,7 +19,7 @@ import { sahteKopruAc } from './sahte-kopru.ts';
 import { sahteTalepFisiKur } from './sahte-talep-fisi.ts';
 import { baglantiHatasiniTemizle, sonBaglantiHatasi } from './yardimci-baglanti.ts';
 import type { SahteKopru } from './sahte-kopru.ts';
-import { coreSiparisiLogodaMi } from './sorgular.ts';
+import { coreSiparisiLogodaMi, grupSiparisNoYaz } from './sorgular.ts';
 import { gidenIzleme, gidenYenidenGonder, malzemeEslemesiYaz, malzemeTuru, satinAlmaTuru, yeniSurecBellegi } from './servis.ts';
 import type {
   LogoyaBekletmeGidecekSiparis, LogoyaGidecekKarsilama, LogoyaGidecekSiparis, LogoyaGuncellemeGidecekSiparis, LogoyaGuncellemeGidecekMalzeme, SatinAlmaKaynagi, SatirBaglari,
@@ -311,7 +311,10 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.equal(g?.son_sonuc, 'gonderildi');
     assert.equal(g?.logo_kayit_no, String(logo.ref));
     assert.equal(await coreSiparisiLogodaMi(vt(), 'ORN-BASKA-NO', logo.ref), true, 'grubun fişi Logo kaydıyla CORE MES siparişidir (D7 dış düzeltme reddi)');
-    assert.equal(await vt().tek('SELECT 1 FROM logo_siparis_no WHERE belge_no = $1', [grup.id]), null, 'grubun numarası satın almadadır');
+    assert.equal(await vt().tek('SELECT 1 FROM logo_siparis_no WHERE belge_no = $1', [grup.id]), null, 'grubun numarası tek sipariş tablosuna yazılmaz');
+    // 4247: grup fişinin numarası fatura okuması için ayrı tabloya, sonuçla aynı işlemde yazılır.
+    const grupNo = (id: number) => vt().tek<{ n: string }>('SELECT siparis_no AS n FROM logo_siparis_grubu_no WHERE belge_no = $1', [id]);
+    assert.equal((await grupNo(grup.id))?.n, 'SP-2026-G01');
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'bos' });
 
     // Sonuç yazılamadan kalan grup yeniden denenince fiş numarayla bulunur: ikinci AddRich yok.
@@ -322,6 +325,11 @@ describe('Logo satın alma gönderimi (sipariş, talep, karşılama), sahte köp
     assert.deepEqual(await tur(ortami(bellek)), { tur: 'grup-gonderim', no: ikinci.id, sonuc: 'zaten-vardi' });
     assert.equal(ekleIstekleri(), 1);
     assert.equal(kaynak.gruplar.get(ikinci.id)?.kayitNo, '777');
+    assert.equal((await grupNo(ikinci.id))?.n, 'SP-2026-G02', 'zaten-vardi de numarayı yazar');
+    // Risk b: aynı numara yinelemesi değişmez, başka numara hata (bir grup kimliği Logo'da tek fiş).
+    await vt().tx((db) => grupSiparisNoYaz(db, ikinci.id, 'SP-2026-G02'));
+    await assert.rejects(vt().tx((db) => grupSiparisNoYaz(db, ikinci.id, 'SP-2026-G99')), /SP-2026-G02 numarasıyla kayıtlı/);
+    assert.equal((await grupNo(ikinci.id))?.n, 'SP-2026-G02');
     assert.deepEqual(kaynak.gruplar.get(ikinci.id)?.satirRefleri?.map((x) => x.logoSatirRef), ['801', '802', '803']);
   });
 

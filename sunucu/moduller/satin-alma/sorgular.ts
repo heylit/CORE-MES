@@ -5,7 +5,7 @@ import type { SiparisOdemeYontemi as OdemeYontemi } from '#paylasilan/sozlesme/f
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { AlternatifIzni, KabulSiniri, TalepDurumu, TeklifAlternatifi, TeklifAlternatifKarti,
   Ayarlar, AyarlarKaydetYazimi, Hareket, KatalogKaydetYazimi, KatalogKaydi, Onay, Talep, TalepYazimi, Teklif,
-  TedarikciKaydetYazimi,
+  TedarikciKaydetYazimi, SiparisGrubuLogosu,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import { MALZEME_KARTI_IZ_YOLU, malzemeKartiIzParametreleri, type MalzemeKartiAnahtari, type MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 
@@ -101,7 +101,7 @@ export interface AltKayitlar {
   bolunmeler: { talepId: string; kalemId: string; teklifId: string }[];
   sabitKurlar: { talepId: string; paraBirimi: string; kur: string; aylikFaizYuzdesi: string | null }[];
   siparisler: {
-    id: number; grupId: string | null; grupNo: string | null;
+    id: number; grupId: string | null; grupNo: string | null; grupLogo: SiparisGrubuLogosu | null;
     talepId: string; teklifId: string; no: string | null; siparisNo: string; siparisTarihi: string | null; beklenenTeslim: string | null; vadeBaslangici: 'teslim' | 'siparis';
     logoDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoKayitNo: string | null; logoHata: string | null;
     logoIptalDurumu: 'bekliyor' | 'gonderildi' | 'hata' | null; logoIptalHata: string | null;
@@ -153,6 +153,8 @@ export async function altKayitlariOku(db: Db, idler: readonly string[]): Promise
     sabitKurlar: await q(`SELECT talep_id AS "talepId", para_birimi AS "paraBirimi", kur, aylik_faiz_yuzdesi AS "aylikFaizYuzdesi"
       FROM satin_alma_sabit_kur WHERE talep_id = ANY($1::uuid[]) ORDER BY talep_id, para_birimi`),
     siparisler: await q(`SELECT id, grup_id AS "grupId", (SELECT g.no FROM satin_alma_siparis_grubu g WHERE g.id = grup_id) AS "grupNo",
+      (SELECT jsonb_build_object('durum', g.logo_gonderim_durumu, 'kayitNo', g.logo_kayit_no, 'hata', g.logo_hata) FROM satin_alma_siparis_grubu g
+        WHERE g.id = grup_id AND g.logo_gonderim_durumu IS NOT NULL) AS "grupLogo",
       talep_id AS "talepId", teklif_id AS "teklifId", no, siparis_no AS "siparisNo", siparis_tarihi AS "siparisTarihi",
       beklenen_teslim AS "beklenenTeslim", vade_baslangici AS "vadeBaslangici", logo_gonderim_durumu AS "logoDurumu", logo_kayit_no AS "logoKayitNo", logo_hata AS "logoHata",
       logo_iptal_durumu AS "logoIptalDurumu", logo_iptal_hata AS "logoIptalHata",
@@ -2212,16 +2214,19 @@ export function logoSatirliSiparisSatirlari(db: Db, logoSatirRefleri: readonly s
 }
 
 // 3384 a: Logo özeti için siparişin bütün satırları (CORE numarasıyla); teslim, düzeltmeler düşülmüş net toplamdır. Fiyat yok.
+// 4247: logoNo, siparişin Logo'daki fişinin numarasıdır: açık ve Logo kaydı olan grubun üyesinde grup no, değilse siparişin kendi no'su
+// (ayrılan grupta üye kendi numarasına döner).
 export interface LogoSiparisKalemiOkuma {
-  siparisNo: string; siparisTarihi: string | null; siparisSatiriId: number; kalemAdi: string; miktar: string; birim: string; teslim: string; logoSatirRef: string | null;
+  siparisNo: string; logoNo: string; siparisTarihi: string | null; siparisSatiriId: number; kalemAdi: string; miktar: string; birim: string; teslim: string; logoSatirRef: string | null;
 }
 export function logoSiparisKalemleri(db: Db, nolar: readonly string[]): Promise<LogoSiparisKalemiOkuma[]> {
   return db.sorgu<LogoSiparisKalemiOkuma>(
-    `SELECT p.no AS "siparisNo", p.siparis_tarihi::text AS "siparisTarihi", s.id AS "siparisSatiriId", k.ad AS "kalemAdi", s.miktar::text AS miktar, s.birim,
+    `SELECT p.no AS "siparisNo", coalesce(gr.no, p.no) AS "logoNo", p.siparis_tarihi::text AS "siparisTarihi", s.id AS "siparisSatiriId", k.ad AS "kalemAdi", s.miktar::text AS miktar, s.birim,
             coalesce((SELECT sum(x.miktar) FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), 0)::text AS teslim, s.logo_satir_ref AS "logoSatirRef"
        FROM satin_alma_siparis p
        JOIN satin_alma_siparis_satiri s ON s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id
        JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN satin_alma_siparis_grubu gr ON gr.id = p.grup_id AND gr.durum = 'acik' AND gr.logo_kayit_no IS NOT NULL
       WHERE p.no = ANY($1::text[])
       ORDER BY p.no, k.sira, s.id`,
     [[...new Set(nolar)]],

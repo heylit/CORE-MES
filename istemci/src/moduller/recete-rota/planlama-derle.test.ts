@@ -13,11 +13,18 @@ describe('planlama menüsü', () => {
   it('önerilen menü çekirdekteki menüyle aynıdır; Planlama menüsünde planlama maddeleri planlama işlemini, maliyet maddeleri maliyet okumasını ister (195 a)', () => {
     expect(IKINCI_MENU_TANIMLARI.find((m) => m.kok === '/recete-rota')).toEqual(ONERILEN_IKINCI_MENU);
     const planMenusu = IKINCI_MENU_TANIMLARI.find((m) => m.kok === '/plan');
-    // İlk grup Planlama görünümleridir; sonraki gruplar ayrı sayfalardır (782 veri sağlığı).
-    const maddeler: ReadonlyArray<{ anahtar: string; islem: string }> = [...(planMenusu?.gruplar[0]?.maddeler ?? [])];
-    expect(maddeler.filter((m) => m.islem === PLANLAMA_ISLEMI).map((m) => m.anahtar))
-      .toEqual(PLANLAMA_ANAHTARLARI.filter((a) => a !== 'kanban' && a !== 'studio' && !MALIYET_ANAHTARLARI.includes(a) && !KAPASITE_BOLUM_ANAHTARLARI.includes(a)));
-    expect(maddeler.filter((m) => m.islem === MALIYET_ISLEMI).map((m) => m.anahtar)).toEqual(MALIYET_ANAHTARLARI);
+    // Sekmeli maddede (3038, 4246) eski görünüm maddenin sekmesidir ve maddenin işlemini taşır; her görünüm menüde bir madde ya da sekmedir.
+    const islemi = new Map<string, string>();
+    for (const g of planMenusu?.gruplar ?? []) for (const m of g.maddeler) {
+      islemi.set(m.anahtar, m.islem);
+      for (const b of m.bolumler ?? []) islemi.set(b.anahtar, m.islem);
+    }
+    for (const a of PLANLAMA_ANAHTARLARI.filter((x) => x !== 'kanban' && x !== 'studio')) {
+      expect(islemi.get(a), a).toBe(MALIYET_ANAHTARLARI.includes(a) ? MALIYET_ISLEMI : PLANLAMA_ISLEMI);
+    }
+    expect([...islemi].filter(([, islem]) => islem === MALIYET_ISLEMI).map(([a]) => a).filter((a) => PLANLAMA_ANAHTARLARI.includes(a)))
+      .toEqual(MALIYET_ANAHTARLARI);
     expect(MALIYET_ANAHTARLARI.every((a) => PLANLAMA_ANAHTARLARI.includes(a))).toBe(true);
+    expect(KAPASITE_BOLUM_ANAHTARLARI.every((a) => planMenusu?.gruplar.some((g) => g.maddeler.some((m) => m.anahtar === 'kapasite' && m.bolumler?.some((b) => b.anahtar === a))))).toBe(true);
   });
 });

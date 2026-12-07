@@ -2424,8 +2424,9 @@ const karsilikAdi = (c: CoreKarsiligi): string => (c.tur === 'sevk' ? `Sevk ${c.
 // karşılaştırılır. CORE'da kabul yoksa CORE miktarı gerçek sıfırdır ve fark sayılır; Logo'da irsaliye yoksa da Logo sıfırdır, yeter ki sipariş
 // irsaliye okumasının penceresinde (IRSALIYE_GERI_GUN) açılmış olsun. Pencereden eski siparişte irsaliyesiz kalem "okunmadi"dır, sıfır uydurulmaz.
 // Birimi tutmayan kalemde fark hesaplanmaz.
+// 4247: logoNo siparişin Logo'daki fişinin numarasıdır (grup üyesinde grup no); verilmezse sipariş no.
 export interface OzetKalemi {
-  siparisNo: string; siparisTarihi: string | null; siparisSatiriId: number; kalemAdi: string; miktar: string; birim: string; teslim: string; logoSatirRef: string | null;
+  siparisNo: string; logoNo?: string; siparisTarihi: string | null; siparisSatiriId: number; kalemAdi: string; miktar: string; birim: string; teslim: string; logoSatirRef: string | null;
 }
 export interface OzetIrsaliyeSatiri {
   firma: number; donem: number; irsaliyeRef: number; fisNo: string | null; belgeNo: string | null; tarih: string; tur: number; faturaNo: string | null;
@@ -2441,6 +2442,7 @@ export interface SiparisOzeti {
   kalemler: SiparisOzetiKalemi[]; irsaliyeliKalem: number; farkliKalem: number; faturalar: string[] | null;
   // 3472 b: Logo'da iptal edilmiş fatura numaraları; "faturalar"a girmez (sipariş faturalandı sayılmaz), ekranda "iptal" rozetiyle görünür.
   iptalFaturalar: string[];
+  grupFisi: string | null;
 }
 const ALIS_IADE = 6;
 
@@ -2451,7 +2453,9 @@ export function siparisLogoOzetleri(
 ): SiparisOzeti[] {
   return nolar.map((no) => {
     const benim = kalemler.filter((k) => k.siparisNo === no);
-    const satirlar = irsaliyeSatirlari.filter((x) => x.siparisNo === no && benim.some((k) => k.logoSatirRef === x.siparisSatirRef));
+    // 4247: grup fişindeki irsaliye ve fatura grup no'sunu taşır; satır eşleşmesi yine siparişin kendi satır kayıtlarıyladır.
+    const fis = benim.find((k) => k.logoNo !== undefined)?.logoNo ?? no;
+    const satirlar = irsaliyeSatirlari.filter((x) => x.siparisNo === fis && benim.some((k) => k.logoSatirRef === x.siparisSatirRef));
     const pencerede = benim.some((k) => k.siparisTarihi !== null && k.siparisTarihi >= pencereBasi);
     const ozetKalemler = benim.map((k): SiparisOzetiKalemi => {
       const temel = { siparisSatiriId: k.siparisSatiriId, kalemAdi: k.kalemAdi, siparisMiktari: sadeMiktar(k.miktar), birim: k.birim, coreMiktari: sadeMiktar(k.teslim) };
@@ -2473,8 +2477,8 @@ export function siparisLogoOzetleri(
     const irsaliyeler = [...new Map(satirlar.map((x) => [`${x.firma}-${x.donem}-${x.irsaliyeRef}`, {
       firma: x.firma, donem: x.donem, kayitNo: x.irsaliyeRef, fisNo: x.fisNo, belgeNo: x.belgeNo, tarih: x.tarih, iade: x.tur === ALIS_IADE,
     }])).values()];
-    const fatura = faturalar?.get(no) ?? null;
-    const iptaller = [...new Set(iptalFaturalar.get(no) ?? [])].sort();
+    const fatura = faturalar?.get(fis) ?? null;
+    const iptaller = [...new Set(iptalFaturalar.get(fis) ?? [])].sort();
     // İrsaliyenin taşıdığı numara iptal edilmiş faturaysa geçerli sayılmaz.
     const irsaliyeFaturalari = satirlar.flatMap((x) => (x.faturaNo === null || iptaller.includes(x.faturaNo) ? [] : [x.faturaNo]));
     return {
@@ -2487,6 +2491,7 @@ export function siparisLogoOzetleri(
       // Fatura okuması kapalıysa ya da sipariş henüz okunmadıysa yalnız irsaliyenin faturası bilinir; o da yoksa "bilinmiyor" (null).
       faturalar: fatura === null && irsaliyeFaturalari.length === 0 ? null : [...new Set([...(fatura ?? []), ...irsaliyeFaturalari])].sort(),
       iptalFaturalar: iptaller,
+      grupFisi: fis === no ? null : fis,
     };
   });
 }

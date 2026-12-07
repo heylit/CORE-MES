@@ -100,7 +100,7 @@ describe('Siparişler (2430)', () => {
     const cevap: SiparisLogoOzetiCevabi = {
       okuma: { irsaliye: true, fatura: true, sonOkuma: null },
       siparisler: [{
-        siparisNo: 'SP-DEN-001', logoda: true, irsaliyeler: [], irsaliyeliKalem: 1, farkliKalem: 1, faturalar: [], iptalFaturalar: ['ORN-F-9'],
+        siparisNo: 'SP-DEN-001', logoda: true, irsaliyeler: [], irsaliyeliKalem: 1, farkliKalem: 1, faturalar: [], iptalFaturalar: ['ORN-F-9'], grupFisi: null,
         kalemler: [{ siparisSatiriId: 1, kalemAdi: 'Deneme rulman 6204', siparisMiktari: '40', birim: 'adet', coreMiktari: '30', logoMiktari: '28', logoBirimi: 'adet', durum: 'fark', fark: '-2' }],
       }],
     };
