@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, tabloCsvSatirlari, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { api } from '../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
@@ -106,6 +108,15 @@ export function Talepler() {
 
   // 2414 a: birleştirme satin-alma.yaz işlemidir; seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = (useOturum().data?.islemler ?? []).includes('satin-alma.yaz');
+  const gezin = useNavigate();
+  // 4268: "Logo'dan al" yalnız yazana ve Logo belge araması açıkken (Siparişler > Logo'dan al gibi); "Logo'da ara" yalnız okur.
+  const logoAramaAcik = useQuery({
+    queryKey: ['logo', 'belge-arama-durumu'],
+    queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'),
+    staleTime: 60_000,
+    retry: false,
+    enabled: yazar,
+  }).data?.acik === true;
   const [birlesiyor, birlesiyorYaz] = useState(false);
   // Seçim ortak tablonun içindedir; başarılı birleştirmeden sonra tablo yeniden kurulup seçim sıfırlanır.
   const [tabloSurumu, tabloSurumuYaz] = useState(0);
@@ -184,7 +195,7 @@ export function Talepler() {
     <div className="sa-ekran sa-ekran-talepler">
       <SayfaBasligi
         baslik="Talepler" simge="list"
-        ek={<LogoBelgeAramasi tur="talep" />}
+        ek={<>{yazar && logoAramaAcik && <Dugme simge="download" onClick={() => { void gezin('/satin-alma/talepler/logodan-al'); }}>Logo'dan al</Dugme>}<LogoBelgeAramasi tur="talep" /></>}
         eylemler={[pano
           ? { anahtar: 'liste', baslik: 'Liste görünümü', simge: 'list', sec: () => degistir(() => { V.view = 'list'; }) }
           : { anahtar: 'pano', baslik: 'Akış panosu', simge: 'kanban', sec: () => degistir(() => { V.view = 'board'; }) }]}

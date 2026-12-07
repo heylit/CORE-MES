@@ -2,7 +2,7 @@
 // Servis, disari.ts ve öteki modül dosyaları yalnız bu dosyayı ithal eder; alt dosyalar birbirini ithal edebilir, bu dosyayı ithal etmez.
 export {
   type EmirSatiri, type KayitSatiri, birlesmeHedefleri, emirleriGetir, yeniKapananEmirleriGetir, type BitenSuzgeci, bitenEmirSay, bitenEmirleriGetir,
-  emirBul, emirKilitle, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, emrinSonAni, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
+  emirBul, emirKilitle, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, emrinSonAni, adiminSonAni, baslamayiOneCek, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
   ilkParcaOnaysiz, type KararGrubu, type KararBekleyenSatir, kararBekleyenSatirlari, kararSatirlariEkle, bitmisSaglamaEkle, kararSayaclariGetir,
   adimKararSayaclariGetir, olayDuzeltmesiEkle, olayEkle, type SayacSatiri, type OlaySatiri, sayaclariGetir, islenenAdetleriGetir, kurulumOlaylariGetir, hurdaToplamlariGetir, kartliEmirHurdalari,
   sonHurdaNedeni, sonOlaylariGetir, ayarVarMi, type SureOlaySatiri, isEmriOlaylari, type SureSayimSatiri, isEmriSayimlari, kayitlariGetir,
@@ -35,7 +35,7 @@ export {
 } from './sorgular/is-emri/sorgular.ts';
 export {
   type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, bitenEmirler, istasyonDurusSureleri, type AcikDurusSatiri, acikDuruslar,
-  calismayaGecisAnlari, malzemeninEmirSayisi, type KullanimSatiri, acikKullanimlar, acikMakineleriGetir, kullanimBul, emrinAcikKullanimSayisi, kullanimAc,
+  calismayaGecisAnlari, malzemeninEmirSayisi, type KullanimSatiri, acikKullanimlar, araliktakiKullanimlar, yeriKilitle, elleKatiliminiKapat, adimdaAcikCalismaVarMi, acikMakineleriGetir, kullanimBul, emrinAcikKullanimSayisi, kullanimAc,
   emrinKullanimlariniKapat, kullanimKapat, sonKapananMakineler, type KatilimSatiri, katilimlarGetir, sonKatilim, katilimAc, adimaKatildiMi, katilimKapat,
   katilimAyrildi, emrinKatilimlariniKapat,
 } from './sorgular/kullanim/sorgular.ts';

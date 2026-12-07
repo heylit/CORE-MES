@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { ElleDuzeltmeBilgisi, ElleHareketCevabi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
+import type { ElleDuzeltmeBilgisi, ElleHareketSecenekleri } from '#paylasilan/sozlesme/elle-hareket.ts';
 import type { UretimAkisiCevabi, UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import {
   SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI,
@@ -13,12 +13,16 @@ import {
 } from '../../ortak/arayuz/index.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
+import { yerMetni } from './uretim-akisi-yer.ts';
+import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
 import {
-  BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, taslakGovdesi, taslakHatalari, type GirisAlani, type GirisTaslagi,
+  BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
+  type GirisAlani, type GirisTaslagi,
 } from './uretim-akisi-giris.ts';
 import './uretim-akisi.css';
 
@@ -27,6 +31,7 @@ import './uretim-akisi.css';
 // 4248 E2: aynı tablonun iki görünümü, "Saat sırası" ve "Emre göre" (emir > operasyon > kayıt, toplamlı); seçim tarayıcıda kalır.
 // 4248 E1: "Üretim ekle" tabloya düzenlenir taslak satırı koyar (ortak hücre düzeni, tek Kaydet); kayıt terminal komutlarından geçer.
 // Telefonda taslak varken giriş kipi: yalnız taslak kartları, alanları kartta açık.
+// 4248 D6 (G5): adımdan sonra Giren, Nereden, Çıkan, Nereye; Nereden/Nereye hücresinden yer seçilir, satırda onaylanır, sonra Geri al.
 // 4248 E1b: yan penceredeki Düzelt sayım satırının düzeltme taslağını aynı tabloya koyar (yeni adet, zorunlu neden, aynı Kaydet).
 
 const YOK = '—';
@@ -34,7 +39,8 @@ const IZGARA = 'uretim-akisi';
 
 // duzelt: düzeltme taslağı; asil satır olduğu gibi gösterilir, yalnız türünün adedi ve neden yazılır.
 interface Duzeltme { sayimId: number; emirId: number; tur: 'saglam' | 'hurda'; etkin: number; asil: UretimAkisiSatiri }
-interface Taslak { anahtar: string; d: GirisTaslagi; sunucu: string | null; duzelt?: Duzeltme }
+// kimlik: tekrar korumalı komutun istek kimliği; taslak değişince yenilenir (kart 4269).
+interface Taslak { anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme }
 const TASLAK_ONEKI = 'taslak-';
 
 const SONUC: Readonly<Record<UretimAkisiSonucu, { ad: string; ton: RozetTonu }>> = {
@@ -60,6 +66,10 @@ const sureMetni = (dk: number | null): string | null => (dk === null ? null : dk
 const sonucMetni = (s: UretimAkisiSatiri): string => (s.sahip === null ? SONUC[s.sonuc].ad : `${SONUC[s.sonuc].ad} · sahip ${SAHIP[s.sahip]}`);
 const adimMetni = (s: UretimAkisiSatiri): string | null => (s.adim === null ? null : `OP ${s.adim.opNo} ${s.adim.ad}`);
 const ya = (d: string | number | null | undefined): ReactNode => (d === null || d === undefined || d === '' ? YOK : d);
+const girenMetni = (s: UretimAkisiSatiri): string | null =>
+  (s.giren === null ? null : [s.giren.ad, s.giren.miktar, s.giren.miktar === null ? null : s.giren.birim].filter((x) => x !== null && x !== '').join(' '));
+const cikanMetni = (s: UretimAkisiSatiri): string | null => (s.cikan === null ? null : `${String(s.cikan)} ad`);
+const yerYazisi = (y: UretimAkisiSatiri['nereden']): string | null => (y === null ? null : yerMetni(y));
 
 function SonucRozeti({ s }: { s: UretimAkisiSatiri }) {
   return <Rozet ton={SONUC[s.sonuc].ton}>{sonucMetni(s)}</Rozet>;
@@ -98,6 +108,10 @@ function Ayrinti({ s }: { s: UretimAkisiSatiri }) {
     ['Emir', s.emir?.no ?? YOK],
     ['Parça', s.parca === null ? YOK : `${s.parca.no} ${s.parca.ad}`],
     ['Adım', ya(adimMetni(s))],
+    ['Giren', ya(girenMetni(s))],
+    ['Nereden', ya(yerYazisi(s.nereden))],
+    ['Çıkan', ya(cikanMetni(s))],
+    ['Nereye', ya(yerYazisi(s.nereye))],
     ['Makine', ya(s.makine?.ad)],
     ['İstasyon', ya(s.istasyon?.ad)],
     ['Üreten', ya(s.ureten?.ad)],
@@ -130,6 +144,9 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const yetki = useYetki();
   const girebilir = yetki.var('uretim-emirleri.uretim-ekle');
   const sayimDuzeltebilir = yetki.var('uretim-emirleri.sayim-duzelt');
+  const yerYetkisi: YerYetkisi = {
+    istek: yetki.var('stok.istek'), fason: yetki.var('uretim-emirleri.fason'), geriAl: yetki.var('stok.geri-al'), istekIptal: yetki.var('stok.transfer'),
+  };
   const telefon = useTelefon();
   const bildirim = useBildirim();
   const istemci = useQueryClient();
@@ -162,18 +179,23 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const adimSecenekleri = (emirId: string) => (emirBul(emirId)?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: adimBasligi(a) }));
   const adimBul = (emirId: string, adimId: string) => emirBul(emirId)?.adimlar.find((a) => String(a.id) === adimId);
   const makineSecenekleri = (emirId: string, adimId: string) => (adimBul(emirId, adimId)?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: m.ad }));
+  // 4270: Üreten adımın istasyonunda çalışabilen operatörlerdir (sunucu süzer); adım seçilmeden bütün operatörler.
+  const uretenSecenekleri = (emirId: string, adimId: string) => {
+    const izinli = adimBul(emirId, adimId)?.operatorIdleri;
+    return (sec?.operatorler ?? []).filter((k) => izinli === undefined || izinli.includes(k.id)).map((k) => ({ deger: String(k.id), baslik: k.ad }));
+  };
   const tumMakineler = [...new Map((sec?.emirler ?? []).flatMap((e) => e.adimlar.flatMap((a) => a.makineler)).map((m) => [m.id, { deger: String(m.id), baslik: m.ad }])).values()];
   const duzenSutunlari: readonly DuzenSutunu[] = [
-    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
+    { anahtar: 'emir', baslik: 'Emir', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
     // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
-    { anahtar: 'adim', baslik: 'Adım', tur: 'secim', secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
-    { anahtar: 'makine', baslik: 'Makine', tur: 'secim', secenekler: tumMakineler },
-    { anahtar: 'ureten', baslik: 'Üreten', tur: 'secim', secenekler: (sec?.operatorler ?? []).map((k) => ({ deger: String(k.id), baslik: k.ad })) },
+    { anahtar: 'adim', baslik: 'Adım', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).flatMap((e) => adimSecenekleri(String(e.id))) },
+    { anahtar: 'makine', baslik: 'Makine', tur: 'secim', acilir: true, secenekler: tumMakineler },
+    { anahtar: 'ureten', baslik: 'Üreten', tur: 'secim', acilir: true, secenekler: (sec?.operatorler ?? []).map((k) => ({ deger: String(k.id), baslik: k.ad })) },
     { anahtar: 'baslangic', baslik: 'Başlangıç' },
     { anahtar: 'bitis', baslik: 'Bitiş' },
     { anahtar: 'saglam', baslik: 'Sağlam', tur: 'sayi' },
     { anahtar: 'hurda', baslik: 'Hurda', tur: 'sayi' },
-    { anahtar: 'neden', baslik: 'Hurda nedeni', tur: 'secim', secenekler: (sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad })) },
+    { anahtar: 'neden', baslik: 'Hurda nedeni', tur: 'secim', acilir: true, secenekler: (sec?.hurdaNedenleri ?? []).map((n) => ({ deger: String(n.id), baslik: n.ad })) },
     // Yalnız düzeltme taslağında, Neden sütununda yazılır.
     { anahtar: 'aciklama', baslik: 'Düzeltme nedeni' },
   ];
@@ -221,14 +243,22 @@ export function UretimAkisi({ ara }: { ara: string }) {
           const baslik = duzenSutunlari[1]?.secenekler?.find((x) => x.deger === v)?.baslik ?? v;
           d.adim = adimSecenekleri(d.emir).find((x) => x.baslik === baslik)?.deger ?? '';
         }
+        // Tek adımlı emirde adım kendiliğinden seçilir (4270).
+        if (a === 'emir' && v !== '' && adimSecenekleri(v).length === 1) d.adim = adimSecenekleri(v)[0]!.deger;
         // Adım değişince elle seçilen makine bırakılır; boş makine adımın atanmış makinesidir (sunucu da öyle seçer).
-        if (a === 'adim') d.makine = '';
+        if (a === 'adim' || a === 'emir') d.makine = '';
+        // Üreten adımın listesinde değilse bırakılır; listede tek kişi varsa o seçilir (4270).
+        if (a === 'adim' || a === 'emir') {
+          const adaylar = uretenSecenekleri(d.emir, d.adim);
+          if (!adaylar.some((x) => x.deger === d.ureten)) d.ureten = '';
+          if (d.ureten === '' && d.adim !== '' && adaylar.length === 1) d.ureten = adaylar[0]!.deger;
+        }
         if (a === 'makine' && v !== '' && !makineSecenekleri(d.emir, d.adim).some((x) => x.deger === v)) {
           const baslik = tumMakineler.find((x) => x.deger === v)?.baslik ?? v;
           d.makine = makineSecenekleri(d.emir, d.adim).find((x) => x.baslik === baslik)?.deger ?? '';
         }
         if (a === 'hurda' && Number(v === '' ? '0' : v) === 0) d.neden = '';
-        return { ...t, d, sunucu: null };
+        return { ...t, d, sunucu: null, kimlik: yeniIstekKimligi() };
       }));
     },
   });
@@ -240,7 +270,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const ekle = (on: Partial<GirisTaslagi> = {}) => {
     const anahtar = `${TASLAK_ONEKI}${String(sayac)}`;
     setSayac((n) => n + 1);
-    setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, ...on }, sunucu: null }, ...l]);
+    setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, ...on }, sunucu: null, kimlik: yeniIstekKimligi() }, ...l]);
     setAcilacak({ anahtar, sutun: on.emir === undefined ? 'emir' : on.adim === undefined ? 'adim' : 'ureten' });
   };
   const duzeltmeAc = async (s: UretimAkisiSatiri) => {
@@ -252,7 +282,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
       const anahtar = `${TASLAK_ONEKI}duzelt-${String(b.sayimId)}`;
       if (taslaklar.some((t) => t.anahtar === anahtar)) { setAcilacak({ anahtar, sutun: b.tur }); return; }
       const duzelt: Duzeltme = { sayimId: b.sayimId, emirId: b.emirId, tur: b.tur, etkin: b.adet, asil: { ...s, [b.tur]: b.adet } };
-      setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, [b.tur]: String(b.adet) }, sunucu: null, duzelt }, ...l]);
+      setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, [b.tur]: String(b.adet) }, sunucu: null, kimlik: yeniIstekKimligi(), duzelt }, ...l]);
       setAcilacak({ anahtar, sutun: b.tur });
     } catch (h) {
       bildirim.bildir('hata', hataIletisi(h, 'Kayıt düzeltmeye açılamadı.'));
@@ -274,15 +304,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
         const dg = z === undefined ? null : duzeltmeGovdesi(z.sayimId, t.d[z.tur], t.d.aciklama, z.etkin);
         if (g === null && dg === null) continue;
         try {
-          const c = z !== undefined && dg !== null
-            ? await api.post<ElleHareketCevabi>(`/adimli-emirler/${String(z.emirId)}/elle-duzeltme`, dg)
-            : await api.post<ElleHareketCevabi>(`/adimli-emirler/${String(g!.emirId)}/elle-hareket`, g!.govde);
+          const c = await elleKomutGonder(z !== undefined && dg !== null
+            ? { tur: 'duzeltme', emirId: z.emirId, govde: dg }
+            : { tur: 'hareket', emirId: g!.emirId, govde: g!.govde }, t.kimlik);
           if (z === undefined) yazilan += 1; else duzeltilen += 1;
           setTaslaklar((l) => l.filter((x) => x.anahtar !== t.anahtar));
           if (c.uyari !== null) bildirim.bildir('bilgi', c.uyari);
         } catch (h) {
           const ileti = hataIletisi(h, z === undefined ? 'Üretim girişi yazılamadı.' : 'Düzeltme yazılamadı.');
-          setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti } : x)));
+          setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti, kimlik: hatadanSonraKimlik(h, x.kimlik) } : x)));
           bildirim.bildir('hata', ileti);
           break;
         }
@@ -363,7 +393,17 @@ export function UretimAkisi({ ara }: { ara: string }) {
     );
   };
   const duzeltSutunu = telefon ? 'neden' : null;
-  const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = !girebilir ? SUTUNLAR : SUTUNLAR.map((x): Sutun<UretimAkisiSatiri> => {
+  // Yer hücresi taslakta seçilmez (taslağın adımı henüz yazılmadı).
+  const yerHucresi = (yon: 'nereden' | 'nereye') => (r: UretimAkisiSatiri): ReactNode =>
+    (taslakBul(r.id) !== undefined ? yerYazisi(r[yon]) : <UretimAkisiYerHucresi satir={r} yon={yon} yetki={yerYetkisi} />);
+  const stokSutunlari: readonly Sutun<UretimAkisiSatiri>[] = [
+    { anahtar: 'giren', kartta: true, baslik: 'Giren', csv: girenMetni, hucre: girenMetni },
+    { anahtar: 'nereden', kartta: true, baslik: 'Nereden', csv: (r) => yerYazisi(r.nereden), hucre: yerHucresi('nereden') },
+    { anahtar: 'cikan', kartta: true, baslik: 'Çıkan', hizala: 'sag', mono: true, kirilmaz: true, csv: (r) => r.cikan, hucre: cikanMetni },
+    { anahtar: 'nereye', kartta: true, baslik: 'Nereye', csv: (r) => yerYazisi(r.nereye), hucre: yerHucresi('nereye') },
+  ];
+  const akisSutunlari = SUTUNLAR.flatMap((x) => (x.anahtar === 'adim' ? [x, ...stokSutunlari] : [x]));
+  const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = !girebilir ? akisSutunlari : akisSutunlari.map((x): Sutun<UretimAkisiSatiri> => {
     if (x.anahtar === duzeltSutunu) {
       // Telefon kartında adet sütunu yok: düzeltilecek adet Düzelt'in yanında görünür.
       return { ...x, hucre: (r) => {
@@ -430,7 +470,8 @@ export function UretimAkisi({ ara }: { ara: string }) {
         );
       }
       const satirSutunu = d.anahtar === 'adim' ? { ...d, secenekler: adimSecenekleri(t.d.emir) }
-        : d.anahtar === 'makine' ? { ...d, secenekler: makineSecenekleri(t.d.emir, t.d.adim) } : d;
+        : d.anahtar === 'makine' ? { ...d, secenekler: makineSecenekleri(t.d.emir, t.d.adim) }
+          : d.anahtar === 'ureten' ? { ...d, secenekler: uretenSecenekleri(t.d.emir, t.d.adim) } : d;
       return <span className="tc-ua-hucre" onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, satirSutunu, { hata: hatalar(t)[d.anahtar as GirisAlani] })}</span>;
     } };
   });

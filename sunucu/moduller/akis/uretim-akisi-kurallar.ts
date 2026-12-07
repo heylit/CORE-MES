@@ -15,6 +15,9 @@ export type KaynakTuru =
 
 export interface AdliKimlik { id: number; ad: string }
 
+// 4274: reddedilen elle girişin girilen değerleri (Üretim Emirleri ret izinden).
+export interface RetGirilen { baslangic?: string; bitis?: string; saglam?: number; hurda?: number }
+
 export interface AkisKaynagi {
   id: string;
   tur: KaynakTuru;
@@ -30,7 +33,7 @@ export interface AkisKaynagi {
   baslangic: string | null;
   // Duruş ya da hurda nedeninin adı.
   nedenAdi: string | null;
-  ret: { kod: string; neden: string; modul: string; yol: string } | null;
+  ret: { kod: string; neden: string; modul: string; yol: string; girilen?: RetGirilen | null } | null;
 }
 
 // Sahiplik reddinin iletileri (4219 D4): sahibi modülün sabitleridir, servis verir.
@@ -93,6 +96,12 @@ export function sureDakika(baslangic: string | null, bitis: string | null): numb
   return Number.isFinite(fark) && fark >= 0 ? Math.floor(fark / DAKIKA) : null;
 }
 
+function retDegerleri(g: RetGirilen | null) {
+  const baslangic = g?.baslangic ?? null;
+  const bitis = g?.bitis ?? null;
+  return { baslangic, bitis, sureDk: sureDakika(baslangic, bitis), saglam: g?.saglam ?? null, hurda: g?.hurda ?? null };
+}
+
 export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimAkisiSatiri {
   const ortak = {
     id: k.id, zaman: k.zaman, emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
@@ -103,7 +112,8 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
   if (k.ret !== null) {
     const { islem, asama } = retIslemi(k.ret);
     return {
-      ...ortak, asama, islem, baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null,
+      // 4274: reddedilen elle girişte girilen aralık ve adetler satırda kalır (kullanıcı neyin reddedildiğini görür).
+      ...ortak, asama, islem, ...retDegerleri(k.ret.girilen ?? null),
       sonuc: 'reddedildi', sahip: sahiplikSahibi(k.ret.neden, iletiler), neden: k.ret.neden,
     };
   }
@@ -222,6 +232,78 @@ export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
   };
 }
 
+// ---- 4248 G4: CORE'a yazılamayan terminal kaydı (Arkon yansıması) ---------------------------------------------------------------
+export interface YansimaAkisKaynagi {
+  id: string;
+  // Arkon kayıt türü: events (olay), counts (sayım); öteki türler genel adla.
+  tur: string;
+  sonuc: 'bekliyor' | 'reddedildi' | 'eslenemedi' | 'hatali';
+  neden: string | null;
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  makine: AdliKimlik | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+}
+const YANSIMA_ISLEMI: Readonly<Record<string, string>> = { events: 'Terminal olayı', counts: 'Terminal sayımı' };
+// Yazılamayan "hatali" kayıt kişinin bakması gerekendir: Eşlenemedi (yönetici yeniden dener). Satır sayı taşımaz: yazılmamış kayıt
+// emrin sayısına girmemiştir; yazılınca kendi Üretim satırı olur (Risk G4 b).
+const YANSIMA_SONUCU: Readonly<Record<YansimaAkisKaynagi['sonuc'], UretimAkisiSonucu>> = {
+  bekliyor: 'bekliyor', reddedildi: 'reddedildi', eslenemedi: 'eslenemedi', hatali: 'eslenemedi',
+};
+export function yansimaAkisSatiri(k: YansimaAkisKaynagi): UretimAkisiSatiri {
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: YANSIMA_ISLEMI[k.tur] ?? 'Terminal kaydı',
+    emir: k.emir, parca: k.parca, adim: null, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'terminal',
+    sonuc: YANSIMA_SONUCU[k.sonuc], sahip: null, neden: k.neden,
+    giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
+// ---- 4248 G4: SmartES hareketi (yazılmamış ya da duruş nedeni eşlenmeden yazılmış) -----------------------------------------------
+export interface SmartesAkisKaynagi {
+  id: string;
+  tur: string;
+  durum: 'bekliyor' | 'kisi-bekliyor' | 'yazildi' | 'hata' | 'inceleme';
+  durusEslenmemis: boolean;
+  aktiviteAdi: string | null;
+  smartesKullanici: string | null;
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  makine: AdliKimlik | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+}
+const SMARTES_HAREKETI: Readonly<Record<string, string>> = {
+  ayar: 'Ayar', baslat: 'Başlatıldı', duraklat: 'Duraklatıldı', devam: 'Devam edildi', durdur: 'Durduruldu', bitir: 'Bitirildi',
+  'zaman-degisti': 'Zaman değişti',
+};
+export const SMARTES_KISI_ESLENMEDI = 'SmartES kullanıcısı CORE kişisine eşlenmedi';
+export const SMARTES_DURUS_ESLENMEDI = 'Duruş nedeni eşlenmedi';
+export const SMARTES_YAZILAMADI = 'CORE bu hareketi yazamadı; SmartES ekranından yeniden deneyin';
+export const SMARTES_ZAMAN_DEGISTI = "SmartES'te zamanı değişti; CORE kaydı değişmedi";
+// Kişi ya da duruş nedeni eşlenmemiş hareket Eşlenemedi, CORE'un reddettiği Reddedildi, sırası gelmemiş ve zamanı değişmiş Bekliyor.
+// Satır sayı taşımaz: duruş nedeni eşlenmeden yazılan hareketin kendi Üretim satırı vardır (Risk G4 b).
+export function smartesAkisSatiri(k: SmartesAkisKaynagi): UretimAkisiSatiri {
+  const ekle = (ana: string, ad: string | null): string => (ad === null || ad === '' ? ana : `${ana}: ${ad}`);
+  const [sonuc, neden]: [UretimAkisiSonucu, string | null] =
+    k.durum === 'kisi-bekliyor' ? ['eslenemedi', ekle(SMARTES_KISI_ESLENMEDI, k.smartesKullanici)]
+    : k.durum === 'hata' ? ['reddedildi', SMARTES_YAZILAMADI]
+    : k.durum === 'inceleme' ? ['bekliyor', SMARTES_ZAMAN_DEGISTI]
+    : k.durum === 'yazildi' ? ['eslenemedi', ekle(SMARTES_DURUS_ESLENMEDI, k.aktiviteAdi)]
+    : ['bekliyor', null];
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: SMARTES_HAREKETI[k.tur] ?? 'SmartES hareketi',
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'smartes',
+    sonuc, sahip: null, neden, giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
 // ---- 4248 G2: Malzeme ve Stok satırları (stok modülünün emre bağlı istek, teslim ve hareketi) ------------------------------------
 export interface StokAkisKonumGirdisi { id: number; kod: string; ad: string | null; tur: string; istasyonId: number | null }
 export interface StokAkisKaynagi {
@@ -309,7 +391,7 @@ export interface AdimYerGirdisi {
   nereden: StokAkisKonumGirdisi | null;
   neredenIstek: { id: number; durum: 'istendi' | 'alindi'; kaynakIstasyon: AdliKimlik | null } | null;
   nereye: StokAkisKonumGirdisi | null;
-  nereyeTeslim: { id: number; durum: 'yolda' | 'alindi' } | null;
+  nereyeTeslim: { id: number; durum: 'yolda' | 'alindi'; hareketId: number | null } | null;
   istasyonKonumId: number | null;
 }
 // Açık istek varsa Nereden isteğin kaynağıdır (seçilen yer ve hali); yoksa girdinin düşüldüğü ya da durduğu konum. Nereye teslim varsa
@@ -322,12 +404,12 @@ export function adimYerleri(
   const istek = o.neredenIstek;
   const durdugu = konumYeri(o.nereden);
   const nereden = istek !== null
-    ? { ...(istasyonYeri(istek.kaynakIstasyon) ?? DEPO_YERI), islem: { tur: 'istek' as const, id: istek.id, durum: istek.durum } }
+    ? { ...(istasyonYeri(istek.kaynakIstasyon) ?? DEPO_YERI), islem: { tur: 'istek' as const, id: istek.id, durum: istek.durum, hareketId: null } }
     : durdugu === null ? null : { ...durdugu, rota: rota.girisKonumId !== null && o.nereden?.id === rota.girisKonumId };
   const teslim = o.nereyeTeslim;
   const hedef = konumYeri(o.nereye);
   const nereye = hedef === null || teslim === null ? hedef : {
-    ...hedef, rota: rota.nereyeKonumId !== null && o.nereye?.id === rota.nereyeKonumId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum },
+    ...hedef, rota: rota.nereyeKonumId !== null && o.nereye?.id === rota.nereyeKonumId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum, hareketId: teslim.hareketId },
   };
   return { ...s, giren: o.giren, nereden, cikan, nereye };
 }

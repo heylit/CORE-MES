@@ -73,6 +73,7 @@ import {
   donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
   emekVerimi, mesaiSaniyesi,
 } from './kurallar.ts';
+import { SAYIM_YAZILAMADI } from './kurallar.ts';
 import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
 import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, PaketYayini, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
 import { paketKayitIletisi } from './kurallar.ts';
@@ -2700,16 +2701,21 @@ export async function iletiGonder(db: Db, kullanici: Kullanici, ileti: Record<st
   await sorgular.iletiEkle(db, kaynak, ileti);
 }
 
+// TMI yansımaları listesinin ve Üretim akışının (4248 G4) ortak süzgeci: kişinin veri kapsamı ve beklenen eşlenemezler (gizli türler).
+async function yansimaSuzgeciKur(db: Db, kullanici: Kullanici, sonuc: string | null, gizlileriGoster: boolean): Promise<sorgular.YansimaSuzgeci> {
+  const sinir = await kapsamSiniri(db, kullanici);
+  return {
+    sonuc, yasak: sinir?.yasak ?? KONUMSUZ, izinli: sinir?.izinli ?? null,
+    gizli: GIZLI_YANSIMA_TURLERI.flatMap((t) => t.kurallar.map((k) => ({ kod: t.kod, ...k }))), gizlileriGoster,
+  };
+}
+
 // TMI'ye yazılamayan Arkon kayıtları (#243). Yetki uçtadır (arkon.yansima-oku); Arkon rolü aranmaz. Veri kapsamı kayıt listesinin kuralıdır
 // (Arkon kaydının iş merkezi, istasyon ya da makine kodu); kayıt gövdesi, kişi ve iç hata özeti dönmez.
 export async function yansimaListesi(
   db: Db, kullanici: Kullanici, sorgu: { sayfa: number; sayfaBoyu?: number | undefined; sonuc?: ListeSonucu | undefined; gizlenenler?: boolean | undefined },
 ): Promise<YansimalarCevabi> {
-  const sinir = await kapsamSiniri(db, kullanici);
-  const suzgec: sorgular.YansimaSuzgeci = {
-    sonuc: sorgu.sonuc ?? null, yasak: sinir?.yasak ?? KONUMSUZ, izinli: sinir?.izinli ?? null,
-    gizli: GIZLI_YANSIMA_TURLERI.flatMap((t) => t.kurallar.map((k) => ({ kod: t.kod, ...k }))), gizlileriGoster: sorgu.gizlenenler ?? false,
-  };
+  const suzgec = await yansimaSuzgeciKur(db, kullanici, sorgu.sonuc ?? null, sorgu.gizlenenler ?? false);
   const adlar = new Map(GIZLI_YANSIMA_TURLERI.map((t) => [t.kod, t.ad]));
   const sayilar = await sorgular.gizliYansimaSayilari(db, suzgec);
   const liste = await sayfaliListe(sorgu, {
@@ -2722,6 +2728,23 @@ export async function yansimaListesi(
     })),
   });
   return { ...liste, gizlenenler: GIZLI_YANSIMA_TURLERI.map((t) => ({ kod: t.kod, ad: t.ad, adet: sayilar.get(t.kod) ?? 0 })) };
+}
+
+// 4248 G4: Üretim akışının terminal satırları (CORE'a yazılamayan, bekleyen ya da eşlenemeyen kayıtlar). Yetki akışın ucundadır
+// (arkon.yansima-oku olmayana çağrılmaz); veri kapsamı ve gizli türler TMI yansımaları listesiyle aynıdır. Neden ekrandaki metindir;
+// "hatali"nın nedeni ayıklanmış iç hata özetidir (SQLSTATE, kısıt adı): akışta tabletin gösterdiği sabit metin (Risk G4 d).
+// Arkon'un `machine` alanı istasyon kodudur (kayıtta çözülmüş istasyon kimliğiyle); CORE makine kodu gövdenin `mc` alanıdır.
+export async function uretimAkisiYansimalari(db: Db, kullanici: Kullanici, bas: string, sinir: number): Promise<UretimAkisiYansimasi[]> {
+  const suzgec = await yansimaSuzgeciKur(db, kullanici, null, false);
+  return (await sorgular.yansimaPenceresi(db, suzgec, bas, sinir)).map((s) => ({
+    id: s.id, tur: s.tur, sonuc: s.sonuc as UretimAkisiYansimasi['sonuc'], neden: s.sonuc === 'hatali' ? SAYIM_YAZILAMADI : yansimaNedeni(s.sonuc, s.neden, s.son_hata),
+    emirId: s.emir_id, emirNo: s.emir_no, istasyonId: s.istasyon_id, istasyonKodu: s.istasyon_kodu, makineKodu: s.makine_kodu, kisiId: s.kisi_id, zaman: s.zaman,
+  }));
+}
+export interface UretimAkisiYansimasi {
+  id: number; tur: string; sonuc: 'bekliyor' | 'reddedildi' | 'eslenemedi' | 'hatali'; neden: string | null;
+  emirId: number | null; emirNo: string | null; istasyonId: number | null; istasyonKodu: string | null; makineKodu: string | null;
+  kisiId: number; zaman: string;
 }
 
 // "hatali" yansımayı yeniden kuyruğa alır ve aynı istekte emrin bekleyenlerini işler (#243). Yetki uçtadır (arkon.yansima-yeniden); Arkon rolü aranmaz.

@@ -1,3 +1,4 @@
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { KatilimKapanisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { CANLI_SAYIM, ISO, NULLU_ISO, TARIH, TERMINAL_IS_EMRI } from '../ortak/sorgular.ts';
@@ -195,6 +196,24 @@ export function acikKullanimlar(db: Db, istasyonId: number, makineIdleri: readon
   );
 }
 
+// 4274: elle girişte yerin [bas, bit) aralığıyla kesişen başka kullanımları; açık kullanım şimdiye kadar sürüyor sayılır.
+export function araliktakiKullanimlar(db: Db, istasyonId: number, makineIdleri: readonly number[], bas: string, bit: string): Promise<KullanimSatiri[]> {
+  const makineli = makineIdleri.length > 0;
+  return db.sorgu<KullanimSatiri>(
+    `SELECT ${KULLANIM} FROM uretim_emirleri_makine_kullanimi k JOIN uretim_emri e ON e.id = k.emir_id
+      WHERE ${makineli ? 'k.makine_id = ANY($1::int[])' : 'k.istasyon_id = $1 AND k.makine_id IS NULL AND NOT k.havuz'}
+        AND k.baslama < $3::timestamptz AND COALESCE(k.bitis, now()) > $2::timestamptz
+      ORDER BY k.baslama, k.id`,
+    [makineli ? [...makineIdleri] : istasyonId, bas, bit],
+  );
+}
+
+// 4274: elle aralık denetimi ile yazma arasında aynı yere ikinci elle giriş girmesin; kilit işlem sonunda bırakılır, sıra kimlikle.
+export async function yeriKilitle(db: Db, istasyonId: number, makineIdleri: readonly number[]): Promise<void> {
+  if (makineIdleri.length === 0) { await islemKilidiAl(db, 'uretim-emirleri.elle-istasyon', istasyonId); return; }
+  for (const m of [...makineIdleri].sort((a, b) => a - b)) await islemKilidiAl(db, 'uretim-emirleri.elle-makine', m);
+}
+
 // Çalışan iş emirlerinin açık kullanımdaki makineleri, açılış sırasıyla (plan çalışan işi fiili makinede gösterir, 393 d).
 export function acikMakineleriGetir(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; makineId: number }[]> {
   if (isEmriIdleri.length === 0) return Promise.resolve([]);
@@ -222,13 +241,15 @@ export async function emrinAcikKullanimSayisi(db: Db, emirId: number, isEmriId: 
 }
 
 // havuz: insanlı istasyondaki makinesiz kullanım istasyonu kilitlemez (1891); dizin yalnız havuz olmayan makinesiz yeri tekil tutar.
+// kapanis (4274 elle giriş): geçmiş aralık kapalı yazılır; açık kullanımın tekil dizinine (makinede/istasyonda tek) girmez.
 export function kullanimAc(
   db: Db, emirId: number, isEmriId: number | null, istasyonId: number, makineId: number | null, kisiId: number, an: string, havuz = false,
+  kapanis: string | null = null,
 ): Promise<unknown> {
   return db.sorgu(
-    `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, havuz)
-     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7)`,
-    [emirId, isEmriId, istasyonId, makineId, kisiId, an, havuz],
+    `INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama, havuz, bitis, kapatan_id)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, $8::timestamptz, CASE WHEN $8::timestamptz IS NULL THEN NULL ELSE $5::int END)`,
+    [emirId, isEmriId, istasyonId, makineId, kisiId, an, havuz, kapanis],
   );
 }
 
@@ -313,6 +334,27 @@ export function katilimKapat(db: Db, id: number, kapanis: KatilimKapanisi, an: s
 }
 
 // Duraklatılmış aralık kişi ayrılınca ayrılmış sayılır; yeni aralık açılmaz.
+// 4275: elle girişin açtığı katılım girişin aralığıyla (saatsiz girişte sıfır süreyle) kapanır; kişinin terminaldeki katılımı açık kalır
+// çünkü elle giriş yalnız başlamamış adımı başlatırken katılım açar (adım başına kişinin tek açık katılımı vardır). Duraklatılmış kapanır:
+// operatör terminalde kendi çalışmasına döner gibi katılır (ekip denetimine girmez).
+export function elleKatiliminiKapat(db: Db, isEmriId: number, kisiId: number, giris: string, an: string): Promise<unknown> {
+  return db.sorgu(
+    `UPDATE uretim_emirleri_katilim SET cikis = GREATEST($4::timestamptz, giris), kapanis = 'duraklat'
+      WHERE is_emri_id = $1 AND kisi_id = $2 AND giris = $3::timestamptz AND cikis IS NULL`,
+    [isEmriId, kisiId, giris, an],
+  );
+}
+
+// 4275 risk 1: elle giriş adımı kendiliğinden bitirmeden önce adımda başkasının açık çalışması (katılım ya da kullanım) var mı.
+export async function adimdaAcikCalismaVarMi(db: Db, isEmriId: number): Promise<boolean> {
+  const r = await db.tek<{ var: boolean }>(
+    `SELECT EXISTS (SELECT 1 FROM uretim_emirleri_katilim WHERE is_emri_id = $1 AND cikis IS NULL)
+         OR EXISTS (SELECT 1 FROM uretim_emirleri_makine_kullanimi WHERE is_emri_id = $1 AND bitis IS NULL) AS var`,
+    [isEmriId],
+  );
+  return r?.var === true;
+}
+
 export function katilimAyrildi(db: Db, id: number): Promise<unknown> {
   return db.sorgu("UPDATE uretim_emirleri_katilim SET kapanis = 'ayril' WHERE id = $1 AND kapanis = 'duraklat'", [id]);
 }
