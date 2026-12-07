@@ -18,6 +18,7 @@ import {
   saatYaz, tarihGirdisi, terminAyari, terminIsisi, terminUyarisi, type FasonSatiri, type FasonTerminAyari, type TerminSatiri,
 } from './kurallar.ts';
 import { isAdi, useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
+import { KOKPITTE_KUR_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
 // Terminler: kalem × gün (zz30-isi ISI.terminler), satırın altında sihirbazla dönüş tarihi (zz25-sade-takvim SADE.terminler fason, ortak sade
 // kabuğu), "Tüm satırlar"da varsayılan termin, katsayılar, termin bekleyen malzemeler ve fason dönüş terminleri (zv-termin sTerminler).
@@ -159,7 +160,7 @@ function useAlimPlani({ calisma, depo }: Pick<PlanlamaEkranOzellikleri, 'calisma
   }, [calisma, stok, depo.durum, depo.receteRotaKaydi]);
 }
 
-export function Terminler({ calisma, komut, yetki, git, depo, yenile }: PlanlamaEkranOzellikleri) {
+export function Terminler({ calisma, komut, yetki, git, sec, depo, yenile }: PlanlamaEkranOzellikleri) {
   const [secim, secimYaz] = useState<Secim | null>(null);
   const alim = useAlimPlani({ calisma, depo });
   const { bildir } = useBildirim();
@@ -191,7 +192,7 @@ export function Terminler({ calisma, komut, yetki, git, depo, yenile }: Planlama
       <div className="tc-pys" data-parca="terminler">
         <GorunumBasligi simge="flag" baslik="Malzeme ve fason terminleri" />
         <BosHarita metin="Henüz plan yok; malzemenin ve fasonun ne zaman gerektiği plandan çıkar.">
-          {yetki.planYaz && <Dugme tur="birincil" simge="play" onClick={() => { git('plan'); }}>Planı kur</Dugme>}
+          {yetki.planYaz && <Dugme tur="birincil" simge="play" title={KOKPITTE_KUR_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
         </BosHarita>
         {tum}
       </div>
@@ -204,7 +205,7 @@ export function Terminler({ calisma, komut, yetki, git, depo, yenile }: Planlama
   const fason = komut ? fasonTanimi(c, L, komut) : null;
   const acilim = (r: TerminSatiri, ck: string) => {
     const k = r.kalem;
-    const cizelge = (j: string): AcilimSecenegi => ({ ad: `${emirNo(j)} çizelgede`, etki: 'Bu kalemi bekleyen siparişin adımlarını tezgâh çizelgesinde gösterir.', simge: 'gantt', yap: () => { git('plan'); } });
+    const cizelge = (j: string): AcilimSecenegi => ({ ad: `${emirNo(j)} Kokpit'te`, etki: 'Kokpit bu kalemi bekleyen siparişi seçili açar.', simge: 'target', yap: () => { kokpitteGoster({ git, sec }, j); } });
     const formlar: AcilimFormu[] = k.grup === 'fas'
       ? [{ ad: k.x.T == null ? 'Dönüş tarihini gir' : 'Dönüş tarihini değiştir', etki: 'Girilen gün kesin süre sayılır; plan onu kullanır.', simge: 'flag', tanim: fason, deg: { is: k.x.id }, adim: 1 }]
       : [];
