@@ -17,7 +17,7 @@ import { kisiBayrakliMi, kisileriListele } from '../kisiler/disari.ts';
 import {
   ADIM_YOK, DEVRAL_DEGISTI, DEVRAL_DURUMU, EKIP_DISI, EMIR_YOK, IS_EMRI_YOK, ISTASYONDA_TEK, ISTASYONSUZ_ADIM, ISTASYON_DOLU, KAPSAM_DISI, KATILIM_ACIK, KATILIM_TEK_ACIK, KATILIM_YOK, MAKINEDE_AYNI_IS, MAKINEDE_TEK, MAKINE_DOLU, MAKINE_SECILEMEZ, MAKINE_SECILMELI, TERMINAL_FASON, acmaIstasyonIhlali, fasonMu,
   adimDegisiyorMu, adimIhlali, adimNotuIhlali, NOT_ROTASIZ, ayarIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, baslatmaYetkinlikIhlali, bitirmeIhlali, kendiligindenMakine, makineYetkinlikIhlali, calisilacakMakineler, calismaDurumu, devamIhlali,
-  duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, saglamToplamIhlali,
+  duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
   ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali,
@@ -70,16 +70,23 @@ export async function komutOnbellegiyle<T>(db: Db, is: () => Promise<T>): Promis
 }
 
 // Denetim #25: çağıran (Arkon çevrimdışı kuyruğu) kaydın kendi anını verir; kapsam yalnız o komutun çağrısıdır. Verilmezse an sunucu saatidir.
+// Terminal ve Arkon kuyruğu: an emrin son olayından eski olamaz. 4275 elle giriş (elle verilir): "son olaydan önce" denetimi yoktur
+// (sınırları giriş kuralı koyar, eski an başlamayı öne çeker). kapanis verilirse (iki saatli başlatma) yer o aralıkla denetlenir ve
+// kullanım kapalı yazılır; kullanimsiz verilirse (saatsiz ya da tek saatli) yer tutulmaz. makineId sayımın makinesidir (kullanım olmasa da).
+export interface ElleKayitKapsami { adim: number; kapanis?: string; kullanimsiz?: boolean; makineId?: number | null }
 const kayitAnlari = new WeakMap<Db, string>();
+const elleKapsamlari = new WeakMap<Db, ElleKayitKapsami>();
 
-export async function kayitAniyla<T>(db: Db, an: string | undefined, is: () => Promise<T>): Promise<T> {
+export async function kayitAniyla<T>(db: Db, an: string | undefined, is: () => Promise<T>, elle?: ElleKayitKapsami): Promise<T> {
   if (an === undefined) return is();
   if (kayitAnlari.has(db)) throw new Error('Kayıt anı kapsamı iç içe açılamaz.');
   kayitAnlari.set(db, an);
+  if (elle !== undefined) elleKapsamlari.set(db, elle);
   try {
     return await is();
   } finally {
     kayitAnlari.delete(db);
+    elleKapsamlari.delete(db);
   }
 }
 
@@ -159,7 +166,8 @@ async function komutAni(db: Db, emirId: number): Promise<string> {
   const simdi = await sorgular.anAl(db);
   const an = kayitAnlari.get(db);
   if (an === undefined) return simdi;
-  const ihlal = kayitAniIhlali(an, await sorgular.emrinSonAni(db, emirId), simdi);
+  const sonAn = elleKapsamlari.has(db) ? null : await sorgular.emrinSonAni(db, emirId);
+  const ihlal = kayitAniIhlali(an, sonAn, simdi);
   if (ihlal !== null) throw dogrulama(ihlal, 'an');
   return new Date(an).toISOString();
 }
@@ -850,7 +858,10 @@ const havuzYeriMi = async (db: Db, yer: Yer): Promise<boolean> =>
 
 // Yer doluysa 409; ayrıntı kimin hangi işi başlattığını ve devralmanın kapatacağı kullanımı söyler. Aynı emrin öteki adımı da yeri doldurur.
 async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | null = null): Promise<void> {
-  if (await havuzYeriMi(db, yer)) return;
+  const elle = elleKapsamlari.get(db);
+  if (elle?.kullanimsiz === true || (await havuzYeriMi(db, yer))) return;
+  const an = kayitAnlari.get(db);
+  if (elle?.kapanis !== undefined && an !== undefined) { await elleAraliginiDenetle(db, yer, an, elle.kapanis); return; }
   const [acik] = await sorgular.acikKullanimlar(db, yer.istasyonId, yer.makineler);
   const ihlal = makineDoluIhlali(acik?.emirId ?? null, emirId, yer.makineler.length > 0, acik?.isEmriId ?? null, isEmriId);
   if (ihlal === null || acik === undefined) return;
@@ -865,10 +876,34 @@ async function yeriDenetle(db: Db, emirId: number, yer: Yer, isEmriId: number | 
   throw cakisma(ihlal, ayrinti);
 }
 
+// 4274: elle girişin aralığı yerin kayıtlı başka çalışmasıyla kesişemez (açık kullanım şimdiye kadar sürer sayılır).
+// İki elle giriş aynı anda aynı aralığı yazamasın: kapalı kullanımı benzersiz dizin korumaz, yer işlem sonuna dek kilitlenir.
+// 4275: çalışan adıma iki saatli elle giriş: aralık yerin kayıtlı çalışmasıyla denetlenir, kullanım o aralıkla kapalı yazılır.
+export async function elleKullanimYaz(
+  db: Db, emirId: number, isEmriId: number, istasyonId: number, makineler: readonly number[], kisiId: number, bas: string, bit: string,
+): Promise<void> {
+  const yer = { istasyonId, makineler };
+  if (await havuzYeriMi(db, yer)) return;
+  await elleAraliginiDenetle(db, yer, bas, bit);
+  for (const m of makineler) await sorgular.kullanimAc(db, emirId, isEmriId, istasyonId, m, kisiId, bas, false, bit);
+  if (makineler.length === 0) await sorgular.kullanimAc(db, emirId, isEmriId, istasyonId, null, kisiId, bas, false, bit);
+}
+
+async function elleAraliginiDenetle(db: Db, yer: Yer, bas: string, bit: string): Promise<void> {
+  await sorgular.yeriKilitle(db, yer.istasyonId, yer.makineler);
+  const [kesisen] = await sorgular.araliktakiKullanimlar(db, yer.istasyonId, yer.makineler, bas, bit);
+  if (kesisen === undefined) return;
+  const makine = kesisen.makineId === null ? null : await makineGetir(db, kesisen.makineId);
+  throw cakisma(elleAralikCakismasi(makine?.ad ?? null, kesisen.emirNo, kesisen.baslama));
+}
+
 async function yeriTut(db: Db, emirId: number, isEmriId: number | null, yer: Yer, kisiId: number, an: string): Promise<void> {
+  const elle = elleKapsamlari.get(db);
+  if (elle?.kullanimsiz === true) return;
+  const kapanis = elle?.kapanis ?? null;
   try {
-    for (const m of yer.makineler) await sorgular.kullanimAc(db, emirId, isEmriId, yer.istasyonId, m, kisiId, an);
-    if (yer.makineler.length === 0) await sorgular.kullanimAc(db, emirId, isEmriId, yer.istasyonId, null, kisiId, an, await havuzYeriMi(db, yer));
+    for (const m of yer.makineler) await sorgular.kullanimAc(db, emirId, isEmriId, yer.istasyonId, m, kisiId, an, false, kapanis);
+    if (yer.makineler.length === 0) await sorgular.kullanimAc(db, emirId, isEmriId, yer.istasyonId, null, kisiId, an, await havuzYeriMi(db, yer), kapanis);
   } catch (hata) {
     // Yarışı kaybeden: öteki iş denetimden sonra, ama bizden önce yere yazıldı.
     const kisit = kisitIhlali(hata)?.iz.kisit;
@@ -968,8 +1003,9 @@ export async function emirBaslat(
   // Planlı emir adımı verilerek başlarsa emir o adımın istasyonunda başlar; başlamış emrin istasyonu öncü adımda kalır.
   // İstasyon başlamadan önce yazılır: sıradaki adım fasondaysa emrin istasyonu boştur, başlamış emir istasyonsuz olamaz (1345).
   if (isEmriId !== undefined && !paralel && emir.istasyonId !== istasyonId) await sorgular.emirIstasyonunuYaz(db, id, istasyonId);
-  await sorgular.baslamayiYaz(db, id, an);
+  // 4274: adım önce başlar; emrin başlaması adımların en erkeni olduğundan geçmiş tarihli elle giriş emrin başlamasını öne çeker.
   if (isEmri !== null) await sorgular.isEmriBaslat(db, isEmri.id, an);
+  await sorgular.baslamayiYaz(db, id, an);
   const ilkBaslatma = !(await sorgular.baslatmaKaydiVarMi(db, id));
   await sorgular.kayitEkle(db, id, kisiId, istasyonId, 'baslat', null, an, isEmri?.id ?? null, kayitKaynaklari.has(db) ? 'smartes' : (sayimKanallari.get(db) ?? 'terminal'));
   if (isEmri !== null) for (const x of siraDisi) {
@@ -1130,6 +1166,8 @@ export async function hataliYeri(db: Db, kisiId: number, adim: IsEmriSatiri, pay
 
 // 2009 b: sayımın makinesi adımın açık kullanımlarından seçilir (kurallar.sayimMakinesi); adımsız eski emirde makine istenemez.
 async function sayimMakinesiSec(db: Db, adimId: number | null, kisiId: number, istenen: number | null): Promise<number | null> {
+  const elle = elleKapsamlari.get(db);
+  if (elle?.makineId !== undefined) return elle.makineId;
   const acik = adimId === null ? [] : await sorgular.adiminAcikMakineleri(db, adimId);
   const kisiPayli = istenen === null && acik.length > 0 && payiVarMi(await adiminPaylari(db, adimId), { kisiId });
   const secim = sayimMakinesi(acik, kisiId, istenen, kisiPayli);

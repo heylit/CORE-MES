@@ -43,14 +43,18 @@ export interface ElleHareketYazisi {
   uretimEmriId: number; isEmriId: number; tur: 'uretim' | 'duzeltme'; baslangic: string | null; bitis: string | null;
   saglamAdet: number; hurdaAdet: number; hurdaNedeniId: number | null; operatorId: number; makineId: number | null;
   neden: string | null; duzeltilenId: number | null; duzeltilenSayimId?: number | null; girenId: number;
+  // 4275: yalnız tarihli girdi (saatli olan baslangic/bitis'te), sayımın yazıldığı an ve öne çekilen eski başlama.
+  baslangicGun?: string | null; bitisGun?: string | null; kayitAni?: string | null; oneCekilen?: string | null;
 }
 
 export async function hareketEkle(db: Db, y: ElleHareketYazisi): Promise<number> {
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO uretim_emirleri_elle_hareket
-       (uretim_emri_id, is_emri_id, tur, baslangic, bitis, saglam_adet, hurda_adet, hurda_nedeni_id, operator_id, makine_id, neden, duzeltilen_id, giren_id, duzeltilen_sayim_id)
-     VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING id`,
-    [y.uretimEmriId, y.isEmriId, y.tur, y.baslangic, y.bitis, y.saglamAdet, y.hurdaAdet, y.hurdaNedeniId, y.operatorId, y.makineId, y.neden, y.duzeltilenId, y.girenId, y.duzeltilenSayimId ?? null],
+       (uretim_emri_id, is_emri_id, tur, baslangic, bitis, saglam_adet, hurda_adet, hurda_nedeni_id, operator_id, makine_id, neden, duzeltilen_id, giren_id,
+        duzeltilen_sayim_id, baslangic_gun, bitis_gun, kayit_ani, one_cekilen)
+     VALUES ($1, $2, $3, $4::timestamptz, $5::timestamptz, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15::date, $16::date, $17::timestamptz, $18::timestamptz) RETURNING id`,
+    [y.uretimEmriId, y.isEmriId, y.tur, y.baslangic, y.bitis, y.saglamAdet, y.hurdaAdet, y.hurdaNedeniId, y.operatorId, y.makineId, y.neden, y.duzeltilenId, y.girenId,
+      y.duzeltilenSayimId ?? null, y.baslangicGun ?? null, y.bitisGun ?? null, y.kayitAni ?? null, y.oneCekilen ?? null],
   );
   if (satir === null) throw new Error('Elle hareket yazılamadı.');
   return satir.id;

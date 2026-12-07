@@ -94,7 +94,7 @@ export async function uretimAkisi(
     ureten: adli(kisiler, k.kisiId, 'Kişi'),
     adet: k.adet, kaynak: k.kaynak, baslangic: k.baslangic, nedenAdi: nedenAdi(k),
     ret: k.tur === 'ret' && k.retKodu !== null && k.retNedeni !== null && k.retModulu !== null && k.retYolu !== null
-      ? { kod: k.retKodu, neden: k.retNedeni, modul: k.retModulu, yol: k.retYolu } : null,
+      ? { kod: k.retKodu, neden: k.retNedeni, modul: k.retModulu, yol: k.retYolu, girilen: k.retGirilen } : null,
   }, ILETILER));
   satirlar.push(...await stokSatirlari(db, stoklar, kisiler, istasyonlar));
   satirlar.push(...await asamaSatirlari(db, asamalar, kisiler, istasyonlar, hurdaNedenleri));

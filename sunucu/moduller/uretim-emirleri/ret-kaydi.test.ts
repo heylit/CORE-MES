@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { KAYDEDILEN_RET_KODLARI } from '#cekirdek/uc.ts';
@@ -6,6 +7,7 @@ import type { RetGirdisi } from '#cekirdek/uc.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -26,8 +28,22 @@ describe('ret kaydı satırı (4218, saf)', () => {
     }));
     assert.deepEqual(s, {
       kisiId: 5, modul: 'uretim-emirleri', yontem: 'POST', yol: '/adimli-emirler/:id/is-emirleri/:isEmriId/makine-ekle', kod: 'CAKISMA',
-      neden: 'Emir kapatılamaz.', alan: null, kaynak: 'elle', emirId: 12, isEmriId: 34, istasyonId: null, makineId: 9,
+      neden: 'Emir kapatılamaz.', alan: null, kaynak: 'elle', emirId: 12, isEmriId: 34, istasyonId: null, makineId: 9, girilen: null,
     });
+  });
+
+  test('4274: elle girişin reddinde yalnız zaman ve adet alanları, geçerli biçimde saklanır; not ve öteki gövde alanları girmez', () => {
+    const yol = '/adimli-emirler/:id/elle-hareket';
+    const s = retKaydiSatiri(girdi({
+      yol, parametre: { id: 12 },
+      govde: { isEmriId: 34, baslangic: '2026-12-01T08:00:00+03:00', bitis: '2026-12-01T09:30:00.000Z', saglam: 40, hurda: 2, makineId: 9, operatorId: 7, not: 'ORN- gizli not', fazla: 'x' },
+    }));
+    assert.deepEqual(s?.girilen, { baslangic: '2026-12-01T05:00:00.000Z', bitis: '2026-12-01T09:30:00.000Z', saglam: 40, hurda: 2 });
+    assert.equal(s?.makineId, 9);
+    const bozuk = retKaydiSatiri(girdi({ yol, govde: { baslangic: 'dün', bitis: 'x'.repeat(41), saglam: -1, hurda: 1.5 } }));
+    assert.equal(bozuk?.girilen, null, 'geçersiz değerler alınmaz, hiçbiri kalmazsa boş');
+    assert.deepEqual(retKaydiSatiri(girdi({ yol, govde: { saglam: 2 ** 31, hurda: 0 } }))?.girilen, { hurda: 0 });
+    assert.equal(retKaydiSatiri(girdi({ yol: '/adimli-emirler/:id/elle-duzeltme', govde: { adet: 5, saglam: 5 } }))?.girilen, null, 'yalnız elle giriş ucu');
   });
 
   test('emir yolu dışındaki :id emir sayılmaz; sığmayan ya da sayı olmayan kimlik boş kalır', () => {
@@ -95,6 +111,20 @@ describe('ret kaydı (4218 madde 2 a, gerçek PostgreSQL)', () => {
       kisi_id: yoneticiId, modul: 'uretim-emirleri', yontem: 'POST', yol: '/adimli-emirler/:id/kapat', kod: 'BULUNAMADI', kaynak: 'elle',
       emir_id: 987654, is_emri_id: null, alan: null,
     }]);
+  });
+
+  test('4274: reddedilen elle girişin zaman ve adetleri ret satırında kalır, not saklanmaz', async () => {
+    const cevap = await app.inject({
+      method: 'POST', url: '/api/adimli-emirler/987656/elle-hareket', headers: { cookie: cerez, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
+      payload: { isEmriId: 5, baslangic: '2026-12-01T08:00:00.000Z', bitis: '2026-12-01T09:00:00.000Z', saglam: 12, hurda: 1, hurdaNedeniId: 3, operatorId: 4, makineId: 6, not: 'ORN- not' },
+    });
+    assert.equal(cevap.statusCode, 404, cevap.body);
+    const r = await o().sahip.tek<{ girilen: unknown; makine: number | null }>(
+      'SELECT girilen, makine_id AS makine FROM uretim_emirleri_ret_kaydi WHERE emir_id = 987656');
+    assert.deepEqual(r, { girilen: { baslangic: '2026-12-01T08:00:00.000Z', bitis: '2026-12-01T09:00:00.000Z', saglam: 12, hurda: 1 }, makine: 6 });
+    await assert.rejects(o().vt.sorgu(
+      `INSERT INTO uretim_emirleri_ret_kaydi (modul, yontem, yol, kod, neden, kaynak, girilen) VALUES ('arkon', 'POST', '/arkon/x', 'CAKISMA', 'neden', 'elle', '[1]')`,
+    ), /uretim_emirleri_ret_kaydi_girilen/);
   });
 
   test('kancanın modül listesinde olmayan modülün reddi yazılmaz', async () => {
