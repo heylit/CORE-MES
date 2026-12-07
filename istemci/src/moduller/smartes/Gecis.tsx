@@ -108,7 +108,7 @@ export function Gecis() {
         <div className="tc-smartes">
           <p className="tc-smartes-aciklama">
             Üretim kaynağı makine başına seçilir; seçilmemiş makine istasyonuna uyar. SmartES’ten üreten makinede başlat, duruş, sayım ve hurda SmartES’ten gelir,
-            terminalde bu düğmeler kapalıdır. Terminal + SmartES seçili makinede sayım çalışmayı başlatan kaynaktan gelir.
+            terminalde bu düğmeler kapalıdır. Terminal + SmartES seçili makinede bir çalışmanın sayımı tek kaynaktan gelir.
             Kaynak İstasyonlar sayfasında, istasyon ya da makine formundan değişir.
           </p>
           <Link className="tc-sg-baglanti" to="/istasyonlar">Kaynağı İstasyonlar'da değiştir</Link>

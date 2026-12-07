@@ -99,8 +99,8 @@ function UretimKaynagiPaneli({ istasyonId, makineId, kod, kaynak, elle, istasyon
           <IsaretKutusu etiket="Elle (Üretim akışında Üretim ekle)" checked={kutular.elle} onChange={kutu('elle')} />
         </fieldset>
         <p className="tc-ist-kaynak-not">
-          Terminal ve SmartES birlikte seçilirse her çalışmanın sayımı onu başlatan kaynaktan gelir; öteki kaynağın sayımı reddedilir.
-          Geçerlilik uyguladığınız andır.
+          Terminal ve SmartES birlikte seçilirse bir çalışmanın sayımı tek kaynaktan gelir; öteki kaynağın sayımı reddedilir.
+          Uygula hemen geçerlidir; formun Kaydet'i gerekmez.
         </p>
         {bos && <Bant ton="hata" rol="alert">En az bir kaynak seçin.</Bant>}
         {degisti && !bos && onizleme.isPending && <DurumKutusu durum="yukleniyor" />}
@@ -110,7 +110,7 @@ function UretimKaynagiPaneli({ istasyonId, makineId, kod, kaynak, elle, istasyon
             {c.etkilenen.length === 0 ? 'Etkin kaynağı değişen makine yok.' : (
               `Etkilenen: ${c.etkilenen.map((e) => `${e.kod} (${kaynakMetni(e.once, e.elleOnce)} → ${kaynakMetni(e.sonra, e.elleSonra)}${e.calisanIs === null ? '' : `, çalışan iş ${e.calisanIs}`})`).join(', ')}.`
               + (surenIs.length > 0 ? ' Terminal + SmartES geçişi süren işi olan makinede yapılamaz; iş bitince değiştirin.' : '')
-              + (c.bekleyenOnay > 0 ? ` Bekleyen ${c.bekleyenOnay} onay kuyrukta kalır.` : '')
+              + (c.bekleyenOnay > 0 ? ` Bekleyen ${c.bekleyenOnay} SmartES adet onayı kuyrukta kalır (onaylanamaz, reddedilir).` : '')
             )}
           </Bant>
         )}

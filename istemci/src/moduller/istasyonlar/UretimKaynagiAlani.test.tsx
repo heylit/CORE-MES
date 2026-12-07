@@ -59,6 +59,7 @@ describe('Üretim kaynağı alanı (4248 K)', () => {
     expect(uygulaDugmesi().disabled).toBe(true);
     fireEvent.click(screen.getByRole('checkbox', { name: 'SmartES' }));
     expect(await screen.findByText(/Etkilenen: ORN-MAK-T01 \(Terminal \+ Elle → Terminal \+ SmartES \+ Elle\)/)).toBeTruthy();
+    expect(screen.queryByText(/kuyrukta/)).toBeNull();
     expect(govdeler[0]).toEqual({ istasyonId: 5, makineId: null, kaynak: 'ikisi', elle: true, onizleme: true });
     await waitFor(() => { expect(uygulaDugmesi().disabled).toBe(false); });
     fireEvent.click(uygulaDugmesi());
