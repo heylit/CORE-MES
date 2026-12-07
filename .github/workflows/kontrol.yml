@@ -317,7 +317,7 @@ jobs:
           key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
       - if: steps.paketler.outputs.cache-hit != 'true'
         run: npm ci
-      - run: node --max-old-space-size=4096 araclar/lint-parcala.ts --parca ${{ matrix.parca }}/5
+      - run: node --max-old-space-size=6144 araclar/lint-parcala.ts --parca ${{ matrix.parca }}/5
 
   istemci-test:
     needs: kapsam
