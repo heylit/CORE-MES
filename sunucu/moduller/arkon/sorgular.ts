@@ -3,6 +3,7 @@ import { islemKilidiAl, islemKilidiDene } from '#cekirdek/kilit.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { AnomaliOlayTuru, ArkonDeposu, ArkonKayitTuru } from '#paylasilan/sozlesme/arkon.ts';
+import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { HazirVeriIslemi, IletiAraligi, KayitSutunlari, KonumKimlikleri } from './kurallar.ts';
 
 export interface BelgeSatiri {
@@ -483,13 +484,19 @@ export function yansimalar(db: Db, suzgec: YansimaSuzgeci, dilim: Dilim): Promis
 export interface YansimaAkisSatiri {
   id: number; sonuc: string; neden: string | null; son_hata: string | null; emir_id: number | null; emir_no: string | null; tur: string;
   istasyon_id: number | null; istasyon_kodu: string | null; makine_kodu: string | null; kisi_id: number; zaman: string;
+  imlec_ani: string; imlec_id: string;
 }
-export function yansimaPenceresi(db: Db, suzgec: YansimaSuzgeci, bas: string, sinir: number): Promise<YansimaAkisSatiri[]> {
+// 4276: pencere ($13 bas dahil, $14 bit hariç; Tümü'de boş), imleçten sonrası ($15 an, $16 kimlik metni), en yeni $17 satır. Sıra ve imleç
+// akışın öteki kaynaklarıyla aynı kalıptır (an, kimlik metni bayt sırasıyla, azalan; uretim-emirleri AKIS_KOLU).
+export function yansimaPenceresi(db: Db, suzgec: YansimaSuzgeci, p: UretimAkisiPenceresi): Promise<YansimaAkisSatiri[]> {
   return db.sorgu<YansimaAkisSatiri>(
     `SELECT y.id::float8 AS id, y.sonuc, y.neden, y.son_hata, y.emir_id, k.emir_no, k.tur, k.istasyon_id, k.makine AS istasyon_kodu, k.govde->>'mc' AS makine_kodu, k.kisi_id,
-            ${zamanMetni('k.zaman')} AS zaman
-     ${YANSIMA_SUZGECI} AND k.zaman >= $13::timestamptz ORDER BY k.zaman DESC, y.id DESC LIMIT $14`,
-    [...yansimaParametreleri(suzgec), bas, sinir],
+            ${zamanMetni('k.zaman')} AS zaman, to_char(k.zaman AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS imlec_ani, y.id::text AS imlec_id
+     ${YANSIMA_SUZGECI}
+       AND k.zaman IS NOT NULL AND ($13::timestamptz IS NULL OR k.zaman >= $13::timestamptz) AND ($14::timestamptz IS NULL OR k.zaman < $14::timestamptz)
+       AND ($15::timestamptz IS NULL OR k.zaman < $15::timestamptz OR (k.zaman = $15::timestamptz AND (y.id::text) COLLATE "C" < $16::text))
+     ORDER BY k.zaman DESC, (y.id::text) COLLATE "C" DESC LIMIT $17`,
+    [...yansimaParametreleri(suzgec), p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir],
   );
 }
 

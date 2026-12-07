@@ -20,6 +20,7 @@ import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { AZAMI_DOSYA, AZAMI_HAZIRLIK_MADDESI } from '#paylasilan/sozlesme/arkon.ts';
 import type { HazirlikMaddeleriCevabi, HazirlikMaddesiOlayi, KuyrukSiralaGovdesi, SahaAtamasiGovdesi, SahaAtamasiCevabi } from '#paylasilan/sozlesme/arkon.ts';
 import type { IlkParcaSecimi } from '#paylasilan/sozlesme/rota.ts';
+import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aletlerVeKayitlari, olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
 import { kmNumuneDegisimiGecerli, kmNumuneDegisimiGerekli } from './km-numune-ceviri.ts';
@@ -2734,17 +2735,18 @@ export async function yansimaListesi(
 // (arkon.yansima-oku olmayana çağrılmaz); veri kapsamı ve gizli türler TMI yansımaları listesiyle aynıdır. Neden ekrandaki metindir;
 // "hatali"nın nedeni ayıklanmış iç hata özetidir (SQLSTATE, kısıt adı): akışta tabletin gösterdiği sabit metin (Risk G4 d).
 // Arkon'un `machine` alanı istasyon kodudur (kayıtta çözülmüş istasyon kimliğiyle); CORE makine kodu gövdenin `mc` alanıdır.
-export async function uretimAkisiYansimalari(db: Db, kullanici: Kullanici, bas: string, sinir: number): Promise<UretimAkisiYansimasi[]> {
+export async function uretimAkisiYansimalari(db: Db, kullanici: Kullanici, p: UretimAkisiPenceresi): Promise<UretimAkisiYansimasi[]> {
   const suzgec = await yansimaSuzgeciKur(db, kullanici, null, false);
-  return (await sorgular.yansimaPenceresi(db, suzgec, bas, sinir)).map((s) => ({
+  return (await sorgular.yansimaPenceresi(db, suzgec, p)).map((s) => ({
     id: s.id, tur: s.tur, sonuc: s.sonuc as UretimAkisiYansimasi['sonuc'], neden: s.sonuc === 'hatali' ? SAYIM_YAZILAMADI : yansimaNedeni(s.sonuc, s.neden, s.son_hata),
     emirId: s.emir_id, emirNo: s.emir_no, istasyonId: s.istasyon_id, istasyonKodu: s.istasyon_kodu, makineKodu: s.makine_kodu, kisiId: s.kisi_id, zaman: s.zaman,
+    imlecAni: s.imlec_ani, imlecId: s.imlec_id,
   }));
 }
 export interface UretimAkisiYansimasi {
   id: number; tur: string; sonuc: 'bekliyor' | 'reddedildi' | 'eslenemedi' | 'hatali'; neden: string | null;
   emirId: number | null; emirNo: string | null; istasyonId: number | null; istasyonKodu: string | null; makineKodu: string | null;
-  kisiId: number; zaman: string;
+  kisiId: number; zaman: string; imlecAni: string; imlecId: string;
 }
 
 // "hatali" yansımayı yeniden kuyruğa alır ve aynı istekte emrin bekleyenlerini işler (#243). Yetki uçtadır (arkon.yansima-yeniden); Arkon rolü aranmaz.

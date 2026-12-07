@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { RetGirilen } from '../../ret-kaydi-kurallar.ts';
-import { ISO, KARAR_SATIRI, NULLU_ISO } from '../ortak/sorgular.ts';
+import type { UretimAkisiImleci, UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { AKIS_IMLEC_ANI, AKIS_KOLU, AKIS_SIRASI, akisParametreleri, ISO, KARAR_SATIRI, NULLU_ISO } from '../ortak/sorgular.ts';
 
 // 4218 dilim 1: üretim akışı listesinin bu modüldeki kaynakları (başlat/bitir, duraklat/durdur/devam, sayımlar, reddedilen komutlar).
 // Adlar (kişi, istasyon, makine, neden) sahibi modülden okunur; burada yalnız kimlikler.
@@ -8,7 +9,7 @@ export type AkisKaynakTuru =
   | 'baslat' | 'bitir' | 'duraklat' | 'durdur' | 'devam' | 'ayar'
   | 'saglam' | 'hurda' | 'duzeltme' | 'kalite_onay' | 'kalite_red' | 'ret';
 
-export interface AkisKaynakSatiri {
+export interface AkisKaynakSatiri extends UretimAkisiImleci {
   id: string;
   tur: AkisKaynakTuru;
   emirId: number | null;
@@ -42,14 +43,14 @@ export interface AkisKaynakSatiri {
   saatsiz: boolean;
 }
 
-// Her kol kendi zaman dizininden en yeni `sinir` satırı verir; birleşimin en yeni `sinir` satırı kolların ilk satırları içindedir.
+// Her kol kendi zaman dizininden imleçten sonraki en yeni `sinir` satırı verir; birleşimin en yeni `sinir` satırı kolların ilk satırları içindedir.
 // Eşit anda bitirme başlatmadan, sayım olaydan sonra sayılmaz: sıra yalnız ana göredir, eşitlikte kimlik ayırır.
-export function uretimAkisiKayitlari(db: Db, bas: string, sinir: number): Promise<AkisKaynakSatiri[]> {
+export function uretimAkisiKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<AkisKaynakSatiri[]> {
   return db.sorgu<AkisKaynakSatiri>(
     `SELECT b.id, b.tur, e.id AS "emirId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd",
             i.id AS "isEmriId", i.op_no AS "opNo", i.ad AS "isEmriAd", b.istasyon_id AS "istasyonId",
             COALESCE(b.makine_id, i.makine_id) AS "makineId", b.kisi_id AS "kisiId", b.adet, b.durus_nedeni_id AS "durusNedeniId",
-            b.hurda_nedeni_id AS "hurdaNedeniId", b.kaynak, ${NULLU_ISO('b.baslangic')} AS baslangic, ${ISO('b.an')} AS zaman,
+            b.hurda_nedeni_id AS "hurdaNedeniId", b.kaynak, ${NULLU_ISO('b.baslangic')} AS baslangic, ${ISO('b.an')} AS zaman, ${AKIS_IMLEC_ANI('b.an')} AS "imlecAni", b.id AS "imlecId",
             b.ret_kodu AS "retKodu", b.ret_nedeni AS "retNedeni", b.ret_modulu AS "retModulu", b.ret_yolu AS "retYolu", b.ret_girilen AS "retGirilen",
             CASE WHEN i.durum = 'calisiyor' THEN ${NULLU_ISO('i.baslama')} END AS "adimBaslama", b.saatsiz
        FROM (
@@ -60,11 +61,11 @@ export function uretimAkisiKayitlari(db: Db, bas: string, sinir: number): Promis
                      AND b.kisi_id = k.kisi_id AND b.zaman <= k.zaman) END AS baslangic,
                  k.zaman AS an, NULL::text AS ret_kodu, NULL::text AS ret_nedeni, NULL::text AS ret_modulu, NULL::text AS ret_yolu, NULL::jsonb AS ret_girilen,
                  false AS saatsiz
-            FROM uretim_kaydi k WHERE k.zaman >= $1::timestamptz ORDER BY k.zaman DESC, k.id DESC LIMIT $2)
+            FROM uretim_kaydi k WHERE ${AKIS_KOLU('k.zaman', "'k' || k.id")})
          UNION ALL
          (SELECT 'o' || o.id, o.olay, o.emir_id, o.is_emri_id, o.istasyon_id, NULL, o.kisi_id, NULL, o.durus_nedeni_id, NULL, NULL, NULL,
                  o.zaman, NULL, NULL, NULL, NULL, NULL, false
-            FROM uretim_olayi_gecerli o WHERE o.zaman >= $1::timestamptz ORDER BY o.zaman DESC, o.id DESC LIMIT $2)
+            FROM uretim_olayi_gecerli o WHERE ${AKIS_KOLU('o.zaman', "'o' || o.id")})
          UNION ALL
          (SELECT 's' || s.id,
                  CASE WHEN s.tur = 'hurda' THEN 'hurda' WHEN s.tur = 'red' THEN 'kalite_red' WHEN ${KARAR_SATIRI} THEN 'kalite_onay'
@@ -73,18 +74,16 @@ export function uretimAkisiKayitlari(db: Db, bas: string, sinir: number): Promis
                  COALESCE(s.karar_zamani, s.zaman), NULL, NULL, NULL, NULL, NULL,
                  s.kaynak = 'elle' AND EXISTS (SELECT 1 FROM uretim_emirleri_elle_hareket h
                    WHERE h.uretim_emri_id = s.emir_id AND h.is_emri_id = s.is_emri_id AND h.kayit_ani = s.zaman AND h.baslangic IS NULL AND h.bitis IS NULL)
-            FROM uretim_sayimi s WHERE s.tur IN ('saglam', 'hurda', 'red') AND COALESCE(s.karar_zamani, s.zaman) >= $1::timestamptz
-           ORDER BY COALESCE(s.karar_zamani, s.zaman) DESC, s.id DESC LIMIT $2)
+            FROM uretim_sayimi s WHERE s.tur IN ('saglam', 'hurda', 'red') AND ${AKIS_KOLU('COALESCE(s.karar_zamani, s.zaman)', "'s' || s.id")})
          UNION ALL
          (SELECT 'r' || r.id, 'ret', r.emir_id, r.is_emri_id, r.istasyon_id, r.makine_id, r.kisi_id, NULL, NULL, NULL, r.kaynak, NULL,
                  r.zaman, r.kod, r.neden, r.modul, r.yol, r.girilen, false
-            FROM uretim_emirleri_ret_kaydi r WHERE r.zaman >= $1::timestamptz ORDER BY r.zaman DESC, r.id DESC LIMIT $2)
+            FROM uretim_emirleri_ret_kaydi r WHERE ${AKIS_KOLU('r.zaman', "'r' || r.id")})
        ) b
        LEFT JOIN uretim_emri e ON e.id = b.emir_id
        LEFT JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
-      ORDER BY b.an DESC, b.id DESC
-      LIMIT $2`,
-    [bas, sinir],
+      ${AKIS_SIRASI('b.an', 'b.id')}`,
+    akisParametreleri(p),
   );
 }
 
@@ -108,7 +107,7 @@ export type AsamaKaynakTuru =
   | 'kapanis_geri_acildi'
   | 'hatali_ayrildi' | 'hatali_rework' | 'hatali_hurda' | 'hatali_red' | 'hatali_kabul' | 'hatali_sartli_kabul';
 
-export interface AsamaKaynakSatiri {
+export interface AsamaKaynakSatiri extends UretimAkisiImleci {
   id: string;
   tur: AsamaKaynakTuru;
   emirId: number;
@@ -132,45 +131,45 @@ export interface AsamaKaynakSatiri {
   zaman: string;
 }
 
-export function uretimAkisiAsamaKayitlari(db: Db, bas: string, sinir: number): Promise<AsamaKaynakSatiri[]> {
+export function uretimAkisiAsamaKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<AsamaKaynakSatiri[]> {
   return db.sorgu<AsamaKaynakSatiri>(
     `SELECT b.id, b.tur, e.id AS "emirId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd",
             i.id AS "isEmriId", i.op_no AS "opNo", i.ad AS "isEmriAd", COALESCE(i.istasyon_id, b.istasyon_id) AS "istasyonId",
-            b.kisi_id AS "kisiId", b.adet, b.hurda, b.hurda_nedeni_id AS "hurdaNedeniId", b.madde, b.gerekce, b.firma_id AS "firmaId", ${ISO('b.an')} AS zaman
+            b.kisi_id AS "kisiId", b.adet, b.hurda, b.hurda_nedeni_id AS "hurdaNedeniId", b.madde, b.gerekce, b.firma_id AS "firmaId", ${ISO('b.an')} AS zaman,
+            ${AKIS_IMLEC_ANI('b.an')} AS "imlecAni", b.id AS "imlecId"
        FROM (
          (SELECT 'ea' || u.id AS id, 'emir_acildi' AS tur, u.id AS emir_id, NULL::int AS is_emri_id, u.istasyon_id, u.acan_id AS kisi_id,
                  u.adet, NULL::int AS hurda, NULL::int AS hurda_nedeni_id, NULL::text AS madde, NULL::text AS gerekce, NULL::int AS firma_id, u.acilma AS an
-            FROM uretim_emri u WHERE u.acilma >= $1::timestamptz ORDER BY u.acilma DESC, u.id DESC LIMIT $2)
+            FROM uretim_emri u WHERE ${AKIS_KOLU('u.acilma', "'ea' || u.id")})
          UNION ALL
          (SELECT 'ei' || u.id, 'emir_iptal', u.id, NULL, u.istasyon_id, NULL, NULL, NULL, NULL, NULL, NULL, NULL, u.iptal
-            FROM uretim_emri u WHERE u.iptal >= $1::timestamptz ORDER BY u.iptal DESC, u.id DESC LIMIT $2)
+            FROM uretim_emri u WHERE ${AKIS_KOLU('u.iptal', "'ei' || u.id")})
          UNION ALL
          (SELECT 'h' || h.id, 'hazirlik_' || h.olay, a.uretim_emri_id, h.is_emri_id, NULL, h.kisi_id, NULL, NULL, NULL, h.madde, h.gerekce, NULL, h.zaman
             FROM uretim_emirleri_hazirlik_onayi h JOIN uretim_emirleri_is_emri a ON a.id = h.is_emri_id
-           WHERE h.zaman >= $1::timestamptz ORDER BY h.zaman DESC, h.id DESC LIMIT $2)
+           WHERE ${AKIS_KOLU('h.zaman', "'h' || h.id")})
          UNION ALL
          (SELECT 'f' || f.id, 'fason_' || f.yon, a.uretim_emri_id, a.id, NULL, f.kisi_id, f.adet, f.hurda_adet, NULL, NULL, NULL,
                  a.fason_firma_id, f.zaman
             FROM uretim_emirleri_fason_hareketi f
             LEFT JOIN uretim_emirleri_dis_islem_emri d ON d.id = f.die_id
             JOIN uretim_emirleri_is_emri a ON a.id = COALESCE(f.is_emri_id, d.is_emri_id)
-           WHERE f.zaman >= $1::timestamptz ORDER BY f.zaman DESC, f.id DESC LIMIT $2)
+           WHERE ${AKIS_KOLU('f.zaman', "'f' || f.id")})
          UNION ALL
          (SELECT 'kd' || k.id, 'kapanis_' || k.olay, k.uretim_emri_id, NULL, NULL, k.kisi_id, NULL, NULL, NULL, k.madde, k.gerekce, NULL, k.zaman
-            FROM uretim_emirleri_kapanis_defteri k WHERE k.zaman >= $1::timestamptz ORDER BY k.zaman DESC, k.id DESC LIMIT $2)
+            FROM uretim_emirleri_kapanis_defteri k WHERE ${AKIS_KOLU('k.zaman', "'kd' || k.id")})
          UNION ALL
          (SELECT 'ha' || h.id, 'hatali_ayrildi', h.uretim_emri_id, h.is_emri_id, NULL, h.kisi_id, h.adet, NULL, h.hurda_nedeni_id, NULL,
                  h.aciklama, NULL, h.zaman
-            FROM uretim_emirleri_hatali_kaydi h WHERE h.zaman >= $1::timestamptz ORDER BY h.zaman DESC, h.id DESC LIMIT $2)
+            FROM uretim_emirleri_hatali_kaydi h WHERE ${AKIS_KOLU('h.zaman', "'ha' || h.id")})
          UNION ALL
          (SELECT 'hk' || h.id, 'hatali_' || h.karar, h.uretim_emri_id, h.is_emri_id, NULL, h.karar_kisi_id, h.adet,
                  NULL, NULL, NULL, h.karar_notu, NULL, h.karar_zamani
-            FROM uretim_emirleri_hatali_kaydi h WHERE h.karar_zamani >= $1::timestamptz ORDER BY h.karar_zamani DESC, h.id DESC LIMIT $2)
+            FROM uretim_emirleri_hatali_kaydi h WHERE ${AKIS_KOLU('h.karar_zamani', "'hk' || h.id")})
        ) b
        JOIN uretim_emri e ON e.id = b.emir_id
        LEFT JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
-      ORDER BY b.an DESC, b.id DESC
-      LIMIT $2`,
-    [bas, sinir],
+      ${AKIS_SIRASI('b.an', 'b.id')}`,
+    akisParametreleri(p),
   );
 }
