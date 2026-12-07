@@ -887,6 +887,7 @@ export const kayitAramaKaynaklari: readonly KayitAramaKaynagi<Db>[] = [emirArama
 export { retKancasi } from './ret-kaydi.ts';
 // 4218 dilim 1: üretim akışı listesinin bu modüldeki satırları (akış modülü adlandırır, birleştirir, sayfalar).
 export { uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from './sorgular/uretim-akisi/sorgular.ts';
+export { KAPANIS_OKUMA_ISLEMLERI } from './kurallar.ts';
 export type { AkisKaynakSatiri, AkisKaynakTuru, AsamaKaynakSatiri, AsamaKaynakTuru } from './sorgular/uretim-akisi/sorgular.ts';
 // 4219 D4: SmartES makinesinde terminal ya da elle gelen komutun reddi (akış listesinde "sahip SmartES").
 export { SMARTES_URETIMI } from './kurallar.ts';

@@ -109,7 +109,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu, retKancasi });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     await giris('yonetici');
-    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo']] as const) await kisiEkle(ad, rol);
+    for (const [ad, rol] of [['planlama_proje', 'planlama_proje'], ['operator', 'operator'], ['depo', 'depo'], ['cam', 'cam']] as const) await kisiEkle(ad, rol);
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('UA-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     // 3809: GKK tipi aktifken fasonun arkasına istasyonsuz otomatik GKK adımı girer; yolculuk testi rotadaki adımlara bakar.
     await ortam.sahip.sorgu("UPDATE istasyonlar_operasyon_tipi SET aktif = false WHERE kod = 'GKK'");
@@ -316,8 +316,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.ok(Date.parse(iki[0]!.zaman) >= Date.parse(iki[1]!.zaman), 'en yeni önce');
     assert.ok(Date.parse(iki[1]!.zaman) > Date.parse(bas) + 3 * 3_600_000 - 60_000, 'en eski (3 saat önceki) ret dışarıda');
     const sorgu = uretimAkisiSorgusu.parse({});
-    assert.equal((await o().vt.tx((db) => uretimAkisi(db, sorgu, 2))).kesildi, true);
-    assert.equal((await o().vt.tx((db) => uretimAkisi(db, sorgu))).kesildi, false);
+    assert.equal((await o().vt.tx(async (db) => uretimAkisi(db, sorgu, (await kullaniciYukle(db, yoneticiId))!, 2))).kesildi, true);
+    assert.equal((await o().vt.tx(async (db) => uretimAkisi(db, sorgu, (await kullaniciYukle(db, yoneticiId))!))).kesildi, false);
   });
 
   test('UA-3: reddedilen komut geri alınsa da "Reddedildi" satırıdır; yalnız sorunlu süzgeci yalnız retleri verir', async () => {
@@ -421,6 +421,12 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     for (const asama of ['emir', 'hazirlik', 'kapanis'] as const) assert.equal(c.asamalar[asama].toplam, 2, asama);
     assert.equal(c.asamalar.fason.toplam, 3);
     assert.equal(c.asamalar.kapanis.sorunlu, 1, 'geri çevrilen kapanış onayı sorunlu');
+    // Kapanış defteri (gerekçe, kişi) kapanışı okuyamayan kişiye gelmez, aşama sayısına da girmez (Risk G1); öteki aşamalar aynı.
+    const cam = await akis('cam', `?ara=${encodeURIComponent(emirNo)}`);
+    assert.deepEqual([cam.asamalar.kapanis.toplam, cam.satirlar.filter((x) => x.asama === 'kapanis').length], [0, 0]);
+    assert.equal(cam.toplam, c.toplam! - 2);
+    const planlama = await akis('planlama_proje', `?ara=${encodeURIComponent(emirNo)}`);
+    assert.equal(planlama.asamalar.kapanis.toplam, 2, 'kapanis-oku olan görür');
     const yalnizFason = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&asama=fason`);
     assert.deepEqual(yalnizFason.satirlar.map((x) => x.islem), ['Fasondan döndü', 'Fasona gönderildi', 'Fasona gönderildi']);
   });

@@ -1,6 +1,8 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { UretimAkisiCevabi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_KAYNAK_SINIRI, URETIM_AKISI_SAYFA_BOYU } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
@@ -10,7 +12,7 @@ import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
 import { adimGirdisi, adimNeredenYerleri, adimYerOzetleri, akisHedefKonumlari, istasyonKonumuOku, stokAkisKayitlari } from '../stok/disari.ts';
 import type { StokAkisSatiri } from '../stok/disari.ts';
-import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
+import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri, AsamaKaynakSatiri } from '../uretim-emirleri/disari.ts';
 import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, konumYeri, stokAkisSatiri } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
@@ -24,12 +26,17 @@ const adli = (adlar: ReadonlyMap<number, string>, id: number | null, yedek: stri
 
 // 4218 dilim 1: pencere içindeki satırlar bir kez okunur, adlandırılır, süzülür ve sayfalanır (kaynak başına en çok
 // URETIM_AKISI_KAYNAK_SINIRI satır; aşan pencerede en yeniler, cevap `kesildi` der). Yetki uçtadır; veri kapsamı son olaylarla aynıdır.
-export async function uretimAkisi(db: Db, sorgu: UretimAkisiSorgusu, sinir = URETIM_AKISI_KAYNAK_SINIRI): Promise<UretimAkisiCevabi> {
+// 4248 G1: kapanış defteri (onay, ret, muafiyet gerekçesi) kapanışı okuyamayan kişiye gelmez; aşama sayısına da girmez.
+export async function uretimAkisi(
+  db: Db, sorgu: UretimAkisiSorgusu, kullanici: Kullanici, sinir = URETIM_AKISI_KAYNAK_SINIRI,
+): Promise<UretimAkisiCevabi> {
   const simdi = Date.parse(await sorgular.simdi(db));
   const bas = new Date(simdi - URETIM_AKISI_ARALIK_SAATI[sorgu.aralik] * SAAT).toISOString();
   const kaynaklar = await uretimAkisiKayitlari(db, bas, sinir);
   const stoklar = await stokAkisKayitlari(db, bas, sinir);
-  const asamalar = await uretimAkisiAsamaKayitlari(db, bas, sinir);
+  const kapanisOkur = KAPANIS_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i));
+  const asamaKayitlari = await uretimAkisiAsamaKayitlari(db, bas, sinir);
+  const asamalar = kapanisOkur ? asamaKayitlari : asamaKayitlari.filter((k) => !k.tur.startsWith('kapanis_'));
   const kisiler = await kisiAdlari(db, tekil([...kaynaklar.map((k) => k.kisiId), ...stoklar.map((k) => k.kisiId), ...asamalar.map((k) => k.kisiId)]));
   const istasyonlar = await istasyonAdlari(db, tekil([
     ...kaynaklar.map((k) => k.istasyonId), ...stoklar.flatMap((k) => [k.istasyonId, k.kaynakIstasyonId]), ...asamalar.map((k) => k.istasyonId),
@@ -67,7 +74,7 @@ export async function uretimAkisi(db: Db, sorgu: UretimAkisiSorgusu, sinir = URE
     satirlar: (d) => Promise.resolve(suzulen.satirlar.slice(d.atla, d.atla + d.sinir)),
     sayfaBoyu: { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU },
   });
-  return { ...liste, satirlar: await adimYerleriniDoldur(db, liste.satirlar), asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir || stoklar.length >= sinir || asamalar.length >= sinir };
+  return { ...liste, satirlar: await adimYerleriniDoldur(db, liste.satirlar), asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir || stoklar.length >= sinir || asamaKayitlari.length >= sinir };
 }
 
 // 4248 G2: stok satırı yalnız emir ve iş emri kimliği taşır; emir no, parça ve adım üretim emirlerinden adlandırılır.
