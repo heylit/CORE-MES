@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { GECIS_DEFTERI_KURALLARI, GECIS_KURALI_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import {
-  adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, gonderimAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi, smartesAkisSatiri,
-  stokAkisSatiri, sureDakika, yansimaAkisSatiri,
+  adimYerleri, akisiSuz, akisSatiri, akisSutunMetni, asamaAkisSatiri, gonderimAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi,
+  smartesAkisSatiri, stokAkisSatiri, sureDakika, yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
 import type {
   AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, KuralGecisiAkisKaynagi, SmartesAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi,
@@ -90,6 +90,25 @@ test('süzgeç: kaynak, yalnız sorunlu ve Türkçe arama; aşama çipleri aşam
   const kapanis = akisiSuz(satirlar, { sorunlu: false, asama: 'kapanis' });
   assert.deepEqual(kapanis.satirlar.map((s) => s.id), ['b']);
   assert.deepEqual([kapanis.asamalar.uretim, kapanis.asamalar.kapanis, kapanis.asamalar.kalite], [{ toplam: 1, sorunlu: 0 }, { toplam: 1, sorunlu: 1 }, { toplam: 1, sorunlu: 0 }]);
+});
+
+// 4276-3: sütun süzgeci ekranın yazdığı metinde arar (adlar paylaşılan sabitlerden); her sütun kendi alanına bakar.
+test('sütun süzgeci: sekiz sütunun metni; Türkçe harf ve büyük/küçük farksız; süzgeçler birlikte uygulanır', () => {
+  const s = { ...akisSatiri(kaynak({ id: 'a', parca: { no: 'ORN-P2', ad: 'Şaft' } }), ILETILER),
+    makine: { id: 1, ad: 'ORN Tezgah' }, istasyon: { id: 2, ad: 'ORN İstasyon' }, ureten: { id: 3, ad: 'ORN Ölçen' }, sahip: 'smartes' as const, sonuc: 'reddedildi' as const };
+  assert.deepEqual(
+    (['emir', 'parca', 'asama', 'durum', 'kaynak', 'makine', 'istasyon', 'ureten'] as const).map((k) => akisSutunMetni(s, k)),
+    [s.emir?.no ?? '', 'ORN-P2 Şaft', 'Üretim', 'Reddedildi · sahip SmartES', 'Terminal', 'ORN Tezgah', 'ORN İstasyon', 'ORN Ölçen'],
+  );
+  const bos = akisSatiri(kaynak({ id: 'b', parca: null, kaynak: null }), ILETILER);
+  assert.deepEqual([akisSutunMetni(bos, 'parca'), akisSutunMetni(bos, 'kaynak')], ['', '']);
+  const suz = (q: Record<string, string>) => akisiSuz([s, bos], { sorunlu: false, ...q }).satirlar.map((x) => x.id);
+  assert.deepEqual(suz({ s_parca: 'saft' }), ['a']);
+  assert.deepEqual(suz({ s_ureten: 'OLCEN' }), ['a']);
+  assert.deepEqual(suz({ s_istasyon: 'istasyon' }), ['a']);
+  assert.deepEqual(suz({ s_makine: 'tezgah', s_durum: 'sahip smartes' }), ['a']);
+  assert.deepEqual(suz({ s_makine: 'tezgah', s_kaynak: 'elle' }), [], 'iki süzgeç birlikte');
+  assert.deepEqual(suz({ s_asama: '   ' }), ['a', 'b'], 'boş süzgeç süzmez');
 });
 
 // 4248 G2: Malzeme ve Stok satırı. Giren taşınan malzemedir; Nereden/Nereye konumdan (istekte istasyondan ya da depodan).
