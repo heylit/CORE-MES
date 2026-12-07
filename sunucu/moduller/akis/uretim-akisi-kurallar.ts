@@ -5,6 +5,7 @@ import { SORUNLU_SONUCLAR, URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/u
 import { OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
+import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 
 // 4218 dilim 1: üretim akışı satırının saf kuralları. Kaynak satır üretim emirleri modülünün defterlerinden gelir
 // (başlat/bitir, olay, sayım, reddedilen komut); adlar çözülmüş olarak verilir.
@@ -96,9 +97,15 @@ export function sureDakika(baslangic: string | null, bitis: string | null): numb
   return Number.isFinite(fark) && fark >= 0 ? Math.floor(fark / DAKIKA) : null;
 }
 
+// Yalnız tarihli girdi tesis gününün başı (başlangıç) ya da sonu (bitiş) olarak gösterilir.
+const GUN = /^\d{4}-\d{2}-\d{2}$/;
+const gunAni = (z: string | undefined, son: boolean): string | null =>
+  z === undefined ? null : !GUN.test(z) ? z : new Date(son ? tesisGunBasi(sonrakiTesisGunu(z)) - 1 : tesisGunBasi(z)).toISOString();
+const sonrakiTesisGunu = (z: string): string => new Date(Date.parse(`${z}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
 function retDegerleri(g: RetGirilen | null) {
-  const baslangic = g?.baslangic ?? null;
-  const bitis = g?.bitis ?? null;
+  const baslangic = gunAni(g?.baslangic, false);
+  const bitis = gunAni(g?.bitis, true);
   return { baslangic, bitis, sureDk: sureDakika(baslangic, bitis), saglam: g?.saglam ?? null, hurda: g?.hurda ?? null };
 }
 
