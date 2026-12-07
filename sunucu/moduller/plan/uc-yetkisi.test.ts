@@ -107,6 +107,8 @@ const BEKLENEN: BeklenenYetkiler = {
   // Uç kapısı plan.planlama-oku; işleyici canlı planı okuma yetkisini (GET /plan'ınki) ayrıca arar (506 a). İki aşamalı olduğundan
   // envanter denemesinin dışında, aşağıdaki ayrı testte denenir.
   'GET /plan/planlama-calismasi/canli-farki': 'plan.planlama-oku',
+  // 4236 K4: canli-farki gibi iki aşamalı.
+  'GET /plan/planlama-calismasi/dunku-plan': 'plan.planlama-oku',
   'GET /plan/projeler/:projeId/plan-gerceklesen': { biri: ['sayfa.projeler', 'projeler.oku'] } as const,
   'GET /plan/planlama-calismasi/taban-ve-canli': PLAN_OKUR,
   'POST /plan/planlama-calismasi/taslak-yaz': 'plan.yaz',
@@ -138,7 +140,9 @@ const BEKLENEN: BeklenenYetkiler = {
 };
 
 const CANLI_FARKI = '/plan/planlama-calismasi/canli-farki';
-const BEKLENEN_TEK_ASAMALI: BeklenenYetkiler = Object.fromEntries(Object.entries(BEKLENEN).filter(([ad]) => ad !== `GET ${CANLI_FARKI}`));
+const DUNKU_PLAN = '/plan/planlama-calismasi/dunku-plan';
+const IKI_ASAMALI: readonly string[] = [CANLI_FARKI, DUNKU_PLAN];
+const BEKLENEN_TEK_ASAMALI: BeklenenYetkiler = Object.fromEntries(Object.entries(BEKLENEN).filter(([ad]) => !IKI_ASAMALI.some((y) => ad === `GET ${y}`)));
 
 describe('plan uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani;
@@ -156,7 +160,7 @@ describe('plan uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {
 
   test('her uç tablodaki işlemi ister; kimliksiz 401, başka işlem 403, doğru işlem geçer', async () => {
     const sapmalar = await uclarinYetkisiniDene({
-      uygulama: app, uclar: uclar.filter((u) => u.yol !== CANLI_FARKI), beklenen: BEKLENEN_TEK_ASAMALI, islemler: PLAN_ISLEMLERI,
+      uygulama: app, uclar: uclar.filter((u) => !IKI_ASAMALI.includes(u.yol)), beklenen: BEKLENEN_TEK_ASAMALI, islemler: PLAN_ISLEMLERI,
       cerezAl: rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur }),
     });
     assert.deepEqual(sapmalar, []);
@@ -178,6 +182,20 @@ describe('plan uç yetkileri (gerçek giriş, gerçek PostgreSQL)', () => {
     for (const islem of PLAN_ISLEMLERI) assert.equal(await durum([islem]), 403, islem);
     assert.notEqual(await durum(['plan.planlama-oku', 'plan.oku']), 403);
     assert.notEqual(await durum(['plan.planlama-oku', 'plan.yaz']), 403);
+    assert.equal(await durum(['plan.oku', 'plan.yaz', 'plan.kilitle', 'plan.studyo']), 403);
+  });
+
+  test('dünkü plan (4236 K4): kapı plan.planlama-oku, işleyici plan okumayı da ister', async () => {
+    assert.equal(uclar.filter((u) => u.yol === DUNKU_PLAN).length, 1);
+    const cerezAl = rolluGiris({ giris: app, vt: ortam.vt, kisiOlustur: yoneticiOlustur });
+    const url = `/api${DUNKU_PLAN}?an=${encodeURIComponent('2026-12-05T17:00:00+03:00')}`;
+    const durum = async (islemler: readonly string[] | null): Promise<number> => (await app.inject({
+      method: 'GET', url, headers: islemler === null ? {} : { cookie: await cerezAl(islemler) },
+    })).statusCode;
+    assert.equal(await durum(null), 401);
+    for (const islem of PLAN_ISLEMLERI) assert.equal(await durum([islem]), 403, islem);
+    assert.equal(await durum(['plan.planlama-oku', 'plan.oku']), 200);
+    assert.equal(await durum(['plan.planlama-oku', 'plan.yaz']), 200);
     assert.equal(await durum(['plan.oku', 'plan.yaz', 'plan.kilitle', 'plan.studyo']), 403);
   });
 });
