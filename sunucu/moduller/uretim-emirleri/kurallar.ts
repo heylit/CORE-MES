@@ -12,6 +12,8 @@ import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 
 // Adım Durumu okuması (2893-5 a): kendi sayfası olan okuma; emri gören de okur. Ortak Dosyalar fotoğraf grubu da bununla süzer.
 export const ADIM_DURUMU_OKUMA_ISLEMLERI = [...ADIMLI_OKUMA_ISLEMLERI, 'sayfa.adim-durumu'] as const;
+// Onaylı kapanış (1072 a, 1078 a): listeyi ve ayrıntıyı onay verenler de okur. Üretim akışı kapanış defterini de bu işlemlerle gösterir (4248 G1).
+export const KAPANIS_OKUMA_ISLEMLERI = ['uretim-emirleri.kapanis-oku', 'uretim-emirleri.kapanis-kalite', 'uretim-emirleri.kapanis-onay'] as const;
 
 export type IstasyonDurumu = 'yok' | 'pasif' | 'aktif';
 

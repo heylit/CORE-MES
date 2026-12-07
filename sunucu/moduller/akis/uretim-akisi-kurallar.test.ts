@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adimYerleri, akisiSuz, akisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, stokAkisSatiri, sureDakika } from './uretim-akisi-kurallar.ts';
-import type { AdimYerGirdisi, AkisKaynagi, StokAkisKaynagi } from './uretim-akisi-kurallar.ts';
+import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, kaynakTuru, retIslemi, sahiplikSahibi, stokAkisSatiri, sureDakika } from './uretim-akisi-kurallar.ts';
+import type { AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, StokAkisKaynagi } from './uretim-akisi-kurallar.ts';
 
 const ILETILER = { smartes: 'ORN-smartes-uretir', terminal: 'ORN-kaynak-degisti' };
 const kaynak = (ek: Partial<AkisKaynagi>): AkisKaynagi => ({
@@ -128,4 +128,40 @@ test('4248 G5: üretim satırında Nereden açık isteğin kaynağı, yoksa durd
   assert.equal(adimYerleri(satir, { ...o, nereye: sonraki, nereyeTeslim: { id: 11, durum: 'alindi' } }, 5, null).nereye?.rota, false, 'son adımda rota yok');
   const bos = adimYerleri(satir, { giren: null, nereden: null, neredenIstek: null, nereye: null, nereyeTeslim: null, istasyonKonumId: null }, null, null);
   assert.deepEqual([bos.giren, bos.nereden, bos.cikan, bos.nereye], [null, null, null, null]);
+});
+
+test('4248 G1: aşama satırı; madde adı ekrandaki adla, bilinmeyen madde kodu olduğu gibi; firmasız fasonda yer "Fason firması"', () => {
+  const k = (ek: Partial<AsamaAkisKaynagi>): AsamaAkisKaynagi => ({
+    id: 'h1', tur: 'hazirlik_onay', zaman: '2026-12-01T10:00:00.000Z', emir: { id: 1, no: 'UE-000001' }, parca: null, adim: null,
+    istasyon: null, ureten: null, adet: null, hurda: null, madde: null, gerekce: null, firma: null, ...ek,
+  });
+  assert.equal(asamaAkisSatiri(k({ madde: 'ayna' })).neden, 'Ayna / pens / bağlama hazır', 'operasyona özgü madde sözleşmedeki adla');
+  assert.equal(asamaAkisSatiri(k({ madde: 'talimat-okundu' })).neden, 'Talimat okundu');
+  assert.equal(asamaAkisSatiri(k({ madde: 'ORN-yeni' })).neden, 'ORN-yeni');
+  assert.equal(asamaAkisSatiri(k({ tur: 'kapanis_muaf', madde: 'ncr', gerekce: 'ORN' })).neden, 'Açık uygunsuzluk (NCR) yok · ORN');
+  const gidis = asamaAkisSatiri(k({ tur: 'fason_gidis', adet: 4 }));
+  assert.deepEqual([gidis.asama, gidis.cikan, gidis.nereye?.tur, gidis.nereye?.ad, gidis.nereye?.firmaId, gidis.nereden], ['fason', 4, 'fason', 'Fason firması', null, null]);
+  const donus = asamaAkisSatiri(k({ tur: 'fason_donus', adet: 4, hurda: 0, firma: { id: 7, ad: 'ORN Firma' } }));
+  assert.deepEqual([donus.saglam, donus.hurda, donus.cikan, donus.nereden?.ad, donus.nereye], [4, 0, null, 'ORN Firma', null]);
+  assert.deepEqual([asamaAkisSatiri(k({ tur: 'kapanis_mudur_ret' })).sonuc, asamaAkisSatiri(k({ tur: 'kapanis_tamamlandi' })).sonuc], ['reddedildi', 'yazildi']);
+  assert.equal(asamaAkisSatiri(k({ tur: 'emir_acildi', adet: 5 })).neden, '5 adet');
+  assert.equal(asamaAkisSatiri(k({ tur: 'emir_acildi', adet: 5 })).cikan, null, 'emrin adedi çıkan değildir');
+});
+
+test('4248 G1: her tür kendi aşaması, işlem adı ve sonucuyla', () => {
+  const k = (tur: AsamaAkisKaynagi['tur']): AsamaAkisKaynagi => ({
+    id: 'x', tur, zaman: '2026-12-01T10:00:00.000Z', emir: { id: 1, no: 'UE-000001' }, parca: null, adim: null,
+    istasyon: null, ureten: null, adet: null, hurda: null, madde: null, gerekce: null, firma: null,
+  });
+  const beklenen: readonly (readonly [AsamaAkisKaynagi['tur'], string, string, string])[] = [
+    ['emir_acildi', 'emir', 'Emir açıldı', 'yazildi'], ['emir_iptal', 'emir', 'Emir iptal edildi', 'yazildi'],
+    ['hazirlik_onay', 'hazirlik', 'Hazırlık onaylandı', 'yazildi'], ['hazirlik_eksik', 'hazirlik', 'Hazırlık eksik işaretlendi', 'yazildi'],
+    ['hazirlik_kaldir', 'hazirlik', 'Hazırlık onayı kaldırıldı', 'geri_alindi'],
+    ['fason_gidis', 'fason', 'Fasona gönderildi', 'yazildi'], ['fason_donus', 'fason', 'Fasondan döndü', 'yazildi'],
+    ['kapanis_kalite_onay', 'kapanis', 'Kalite onayı', 'yazildi'], ['kapanis_mudur_onay', 'kapanis', 'Müdür onayı', 'yazildi'],
+    ['kapanis_kalite_ret', 'kapanis', 'Kalite geri çevirdi', 'reddedildi'], ['kapanis_mudur_ret', 'kapanis', 'Müdür geri çevirdi', 'reddedildi'],
+    ['kapanis_muaf', 'kapanis', 'Madde muaf tutuldu', 'yazildi'], ['kapanis_tamamlandi', 'kapanis', 'Emir kapandı', 'yazildi'],
+    ['kapanis_geri_acildi', 'kapanis', 'Emir geri açıldı', 'geri_alindi'],
+  ];
+  assert.deepEqual(beklenen.map(([tur]) => { const x = asamaAkisSatiri(k(tur)); return [tur, x.asama, x.islem, x.sonuc]; }), beklenen.map((b) => [...b]));
 });

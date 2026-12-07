@@ -75,7 +75,7 @@ export const uclar = [
     yetki: URETIM_AKISI_OKUMA,
     sorgu: uretimAkisiSorgusu,
     cevap: uretimAkisiCevabi,
-    isle: ({ db, sorgu }) => uretimAkisi(db, sorgu),
+    isle: ({ db, kullanici, sorgu }) => uretimAkisi(db, sorgu, kullanici),
   }),
   // 4248 G5: Nereden/Nereye hücresinin yer listesi; okuma listeyle aynı yetkidedir, seçimi yazan uçlar kendi yetkisini ister.
   uc({
