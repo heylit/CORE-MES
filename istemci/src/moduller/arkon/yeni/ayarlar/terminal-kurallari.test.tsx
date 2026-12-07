@@ -91,7 +91,8 @@ describe('4271 alışma kipinde geçilenler', () => {
       return asil(adres, istek);
     });
     const k = await kart();
-    const d = within(k).getByText('Alışma kipinde geçilenler').closest('details') as HTMLDetailsElement;
+    // Kart kurallar okunduktan sonra dolar; rastgele sırada önbellek soğuk olabilir (CI sıra tohumu 296324607).
+    const d = (await within(k).findByText('Alışma kipinde geçilenler', undefined, { timeout: 10000 })).closest('details') as HTMLDetailsElement;
     expect(okunan).toEqual([]);
     d.open = true;
     fireEvent(d, new Event('toggle'));
@@ -115,6 +116,7 @@ describe('4271 değişmeyen engellerde alışma notu', () => {
         return asil(adres, istek);
       });
       const k = await kart();
+      await within(k).findByText(/Değişmeyen engeller/, undefined, { timeout: 10000 });
       const notlar = within(k).queryAllByText(/^Alışma kipinde/);
       expect(notlar.filter((n) => n.closest('.tc-tk-kilitli li') !== null)).toHaveLength(acik ? 6 : 0);
     }, 40000);
