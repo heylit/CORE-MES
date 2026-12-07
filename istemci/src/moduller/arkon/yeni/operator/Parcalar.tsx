@@ -465,7 +465,7 @@ export function SayimTuslari({ tuslar }: { tuslar: readonly SayimTusu[] }) {
 /* ── toplu giriş: sağlam ve hurda adedi bir seferde; hurda varsa nedeni seçilir; ekranda hep açıktır ── */
 // 1044 a: TMI işinde ikinci alan "Hatalı"dır (parça kaliteye ayrılır, hurdayı kalite yazar); öteki işte "Hurda".
 export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hurda' }: {
-  kalan: number; kapali: boolean; kaydet: (g: { saglam: number; hurda: number; neden: string | null }) => boolean; nedenler: readonly ScrapReason[];
+  kalan: number | null; kapali: boolean; kaydet: (g: { saglam: number; hurda: number; neden: string | null }) => boolean; nedenler: readonly ScrapReason[];
   hurdaEtiketi?: 'Hurda' | 'Hatalı';
 }) {
   const [sg, sgYaz] = useState('');
@@ -473,7 +473,8 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   const [neden, nedenYaz] = useState<string | null>(() => yerel.oku<string>('lastScrap'));
   const n = topluGirisSayilari(sg, hr);
   const g = { saglam: n.saglam, hurda: n.hurda, neden: n.hurda > 0 ? neden : null };
-  const hata = topluGirisHatasi(g, kalan);
+  // kalan null: hedef aşımı "Direkt geç" (4213-3), üst sınır yok.
+  const hata = topluGirisHatasi(g, kalan ?? Number.MAX_SAFE_INTEGER);
   const bos = sg.trim() === '' && hr.trim() === '';
   const nedenRef = useRef<HTMLDivElement>(null);
   const hurdali = n.hurda > 0;
@@ -490,7 +491,7 @@ export function TopluGiris({ kalan, kapali, kaydet, nedenler, hurdaEtiketi = 'Hu
   const L = nedenler.filter((r) => r.active !== false);
   return (
     <div className="tc-ay1-toplu" role="group" aria-label="Toplu giriş">
-      <div className="tc-ay1-toplu-ust"><Simge ad="layers" boyut="k" /><span className="tc-ay1-ust-yazi">Toplu giriş</span><small className="tc-ay1-soluk">Sağlam en çok {sayi(Math.max(0, kalan))}</small></div>
+      <div className="tc-ay1-toplu-ust"><Simge ad="layers" boyut="k" /><span className="tc-ay1-ust-yazi">Toplu giriş</span>{kalan === null ? null : <small className="tc-ay1-soluk">Sağlam en çok {sayi(Math.max(0, kalan))}</small>}</div>
       <div className="tc-ay1-toplu-satir">
         {alan('Sağlam', sg, sgYaz, 'iyi')}{alan(hurdaEtiketi, hr, hrYaz, 'hurda')}
         <Dugme simge="check" disabled={kapali || bos || !!hata} onClick={kaydi}>Kaydet</Dugme>

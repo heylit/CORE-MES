@@ -70,6 +70,35 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Yalnız CNC kurulumu eksikken. Durdur: iş başlamaz (müdür emirde muaf tutabilir). Sorarak geç: operatör gerekçe yazarak başlatır. Direkt geç: sorulmadan başlar. Çizim, yayın ve elle "hazır değil" işareti hiçbir kipte geçilmez. Geçiş iş geçmişinde kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4213-3 (karar 4213 madde 1 ve 2; kullanıcı 07.12 "alışma süresince engellerle yavaşlatmak istemiyorum"): terminalin kendi sorduğu
+  // üç engel. Sunucu bunları denetlemez (hedef aşımı 647 a ile zaten yalnız uyarır); kip yalnız terminalin davranışını seçer.
+  'uretim-emirleri.terminal-hedef-asimi': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: hedefi aşan sağlam sayım',
+    aciklama: 'Durdur: hedefe varınca sağlam +1 kapanır. Sorarak geç: hedef aşılırken operatöre bir kez sorulur. Direkt geç: sayım sorulmadan sürer, fazla adet sayıma girer. Malzeme istasyona gelmeden sayım kuralı her kipte geçerlidir.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-eksik-bitirme': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: hedefe ulaşmadan bitirme',
+    aciklama: 'Durdur: hedef adede ulaşmadan iş terminalden bitirilmez. Sorarak geç: "Hedefe ulaşılmadı" penceresi "Yine de bitir" ister. Direkt geç: sorulmadan biter. Eksik adet her kipte sonraki adımda eksik olarak görünür.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-talimat-eksigi': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: zorunlu talimat maddesi işaretlenmemiş',
+    aciklama: 'Durdur: zorunlu "Başlamadan önce" maddeleri işaretlenmeden iş başlamaz, "Bitince" maddeleri işaretlenmeden bitmez. Sorarak geç: eksik maddeler gösterilir, "Yine de" ile geçilir. Direkt geç: sorulmadan geçer. Geçilen maddeler her kipte adımın geçmişine yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-otomatik-malzeme-istegi': {
     modul: 'uretim-emirleri',
     tur: 'boolean',

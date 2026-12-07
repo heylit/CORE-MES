@@ -21,10 +21,15 @@ export function kartsizSorarakMi(c: TerminalKurallariCevabi | undefined): boolea
 // 4213-2: kipli sunucu engellerinin kipi. Okunamazsa Durdur: terminal engeli bugünkü gibi önceden gösterir, son söz sunucunun.
 export const MAKINE_AYRIMI_AYARI = 'uretim-emirleri.terminal-makine-ayrimi' satisfies TerminalKuraliAyari;
 export const CNC_KURULUMU_AYARI = 'uretim-emirleri.terminal-cnc-kurulumu' satisfies TerminalKuraliAyari;
+// 4213-3: yalnız terminalin sorduğu engeller; sunucu denetlemez.
+export const HEDEF_ASIMI_AYARI = 'uretim-emirleri.terminal-hedef-asimi' satisfies TerminalKuraliAyari;
+export const EKSIK_BITIRME_AYARI = 'uretim-emirleri.terminal-eksik-bitirme' satisfies TerminalKuraliAyari;
+export const TALIMAT_EKSIGI_AYARI = 'uretim-emirleri.terminal-talimat-eksigi' satisfies TerminalKuraliAyari;
 export type TerminalKipi = 'durdur' | 'sor' | 'gec';
-export function terminalKipi(c: TerminalKurallariCevabi | undefined, anahtar: TerminalKuraliAyari): TerminalKipi {
+// 4213-3: yalnız terminalin sorduğu engellerde okunamayan kip o engelin 4213 öncesi davranışıdır (yoksa).
+export function terminalKipi(c: TerminalKurallariCevabi | undefined, anahtar: TerminalKuraliAyari, yoksa: TerminalKipi = 'durdur'): TerminalKipi {
   const d = c?.ayarlar.find((x) => x.ayar.anahtar === anahtar)?.ayar.deger;
-  return d === 'sor' || d === 'gec' ? d : 'durdur';
+  return d === 'durdur' || d === 'sor' || d === 'gec' ? d : yoksa;
 }
 
 export function useTerminalKuraliYaz() {
