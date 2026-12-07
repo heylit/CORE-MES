@@ -16,7 +16,7 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { durusNedenleriEkle, durusNedenleriniListele, hataNedenleriEkle, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
-import { KAYNAK_SUREN_IS, ikisiGecisiMi, isMerkezleri, istasyonlar, kaynakSecimiIhlali, makineler, operasyonTipleri, uretimKaynagiDegistir, uretimKaynakSecimleri, uretimKaynaklari } from '../istasyonlar/disari.ts';
+import { KAYNAK_SUREN_IS, ikisiGecisiMi, uretimKaynagiKilitle, isMerkezleri, istasyonlar, kaynakSecimiIhlali, makineler, operasyonTipleri, uretimKaynagiDegistir, uretimKaynakSecimleri, uretimKaynaklari } from '../istasyonlar/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
@@ -1848,7 +1848,8 @@ async function aktarimGecerliligi(db: Db, istasyonId: number, makineKodu: string
   // düşmek terminalle çift sayım açar; satır aktarılmaz, makine eşlenince sonraki okumada girer.
   if (makineKodu !== null && makineId === null && await karisikIstasyon(db, istasyonId)) return null;
   const etkin = (await uretimKaynaklari(db, [istasyonId])).etkin(istasyonId, makineId);
-  if (etkin.kaynak !== 'smartes') return null;
+  // 4248 K2: Terminal + SmartES'te satır da aktarılır; çalışmayı terminal başlattıysa komut sahip kuralıyla reddedilir.
+  if (etkin.kaynak !== 'smartes' && etkin.kaynak !== 'ikisi') return null;
   return etkin.gecerlilik !== null && etkin.gecerlilik.getTime() > acilis.getTime() ? etkin.gecerlilik : acilis;
 }
 
@@ -2111,6 +2112,8 @@ export async function gecis(db: Db): Promise<GecisCevabi> {
 // şimdidir; terminale alınan makinede o andan sonraki SmartES satırları aktarılmaz, öncekiler yeniden işlenmez, bekleyen onaylar kuyrukta kalır
 // (onaylanamaz, reddedilir).
 export async function gecisDegistir(db: Db, g: GecisDegistirGovdesi): Promise<GecisDegistirCevabi> {
+  // Risk K1: istasyon satırı kilitlenir; eşzamanlı iki değişiklik (istasyon elle kapanışı ile makine 'yok') birbirini görmeden yazmaz.
+  if (!g.onizleme) await uretimKaynagiKilitle(db, g.istasyonId);
   const secim = await uretimKaynakSecimleri(db, [g.istasyonId]);
   const istasyon = secim.istasyonlar[0];
   if (istasyon === undefined) throw bulunamadi('İstasyon bulunamadı.');

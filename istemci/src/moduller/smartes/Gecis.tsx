@@ -21,7 +21,7 @@ const anahtar = (s: Satir): string => (s.tur === 'istasyon' ? `i${s.istasyon.ist
 const saat = (z: string): string => zamanMetni(z);
 
 // 4219 D1: sayımı gerçekte kim yazar. "SmartES: sayım aktarımı" kapalıyken SmartES seçili makinede de sayım terminaldedir
-// (sunucu terminali engellemez, SmartES aktarmaz).
+// (sunucu terminali engellemez, SmartES aktarmaz); yalnız elle ('yok') seçimi anahtardan bağımsız bağlar (4248 K2-3).
 export const sayimSahibi = (etkin: SmartesUretimKaynagi, aktarimAcik: boolean): { kaynak: SmartesUretimKaynagi; aktarimKapali: boolean } => ({
   kaynak: aktarimAcik || etkin === 'yok' ? etkin : 'terminal', aktarimKapali: (etkin === 'smartes' || etkin === 'ikisi') && !aktarimAcik,
 });
@@ -121,8 +121,8 @@ export function Gecis() {
                   ton="uyari" rol="note"
                   eylem={yazabilir ? <Link className="tc-sg-baglanti" to="/ayarlar?sekme=baglanti">Aktarımı aç (Sistem Ayarları › Bağlantılar › SmartES)</Link> : undefined}
                 >
-                  “SmartES: sayım aktarımı” ayarı kapalı: kaynak seçimi kaydedilir ama SmartES’ten hiçbir şey aktarılmaz, terminal düğmeleri açık kalır;
-                  etkin sayım sahibi her makinede Terminal’dir. Ayar kendiliğinden açılmaz.
+                  “SmartES: sayım aktarımı” ayarı kapalı: SmartES’ten hiçbir şey aktarılmaz; SmartES seçili makinelerde sayım Terminal’dendir.
+                  Yalnız elle ve Elle kapalı seçimleri yine geçerlidir. Ayar kendiliğinden açılmaz.
                 </Bant>
               )}
               <ul className="tc-gecis-ozet">

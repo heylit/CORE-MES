@@ -13,7 +13,7 @@ import * as sorgular from './sorgular.ts';
 export type {
   AparatKapasitesi, Ekip, IsMerkezi, Istasyon, IstasyonPlanAyari, KapasiteKaynagi, Makine, MakineDurumu, MakineDurumuDegeri, OperasyonTipi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { KAYNAK_BOS, KAYNAK_SUREN_IS, MAKINE_DURUMU_ISLEMLERI, etkinUretimKaynagi, ikisiGecisiMi, kaynakSecimiIhlali, istasyonElleKapanisIhlali, kapasiteKaynagiCoz, sentYuzdeMetni, smartesUretirMi, yuzdeSente, type EtkinKaynak, type UretimKaynagi } from './kurallar.ts';
+import { KAYNAK_BOS, KAYNAK_SUREN_IS, MAKINE_DURUMU_ISLEMLERI, etkinUretimKaynagi, ikisiGecisiMi, kanalKisitiVarMi, kaynakSecimiIhlali, istasyonElleKapanisIhlali, kapasiteKaynagiCoz, sentYuzdeMetni, smartesUretirMi, yuzdeSente, type EtkinKaynak, type UretimKaynagi } from './kurallar.ts';
 export type { EtkinKaynak, UretimKaynagi } from './kurallar.ts';
 export { KAYNAK_BOS, KAYNAK_SUREN_IS, ikisiGecisiMi, kaynakSecimiIhlali };
 export { isMerkeziIzinliMi } from './kurallar.ts';
@@ -64,6 +64,7 @@ export async function smartesSayimIstasyonlari(db: Db, idler?: readonly number[]
 export interface UretimKaynaklari {
   smartesUretirMi(istasyonId: number, makineIdleri: readonly number[]): boolean;
   etkin(istasyonId: number, makineId: number | null): EtkinKaynak;
+  kanalKisitiVarMi(istasyonId: number, gelen: 'terminal' | 'smartes' | 'elle'): boolean;
 }
 export async function uretimKaynaklari(db: Db, istasyonIdleri?: readonly number[]): Promise<UretimKaynaklari> {
   const ist = new Map((await sorgular.istasyonKaynaklari(db, istasyonIdleri ?? null)).map((i) => [i.id, i]));
@@ -72,6 +73,7 @@ export async function uretimKaynaklari(db: Db, istasyonIdleri?: readonly number[
   return {
     smartesUretirMi: (istasyonId, makineIdleri) => smartesUretirMi(istasyonu(istasyonId), mak, istasyonId, makineIdleri),
     etkin: (istasyonId, makineId) => etkinUretimKaynagi(istasyonu(istasyonId), makineId === null ? null : (mak.get(makineId) ?? null)),
+    kanalKisitiVarMi: (istasyonId, gelen) => kanalKisitiVarMi(istasyonu(istasyonId), mak, istasyonId, gelen),
   };
 }
 
@@ -81,6 +83,9 @@ export async function uretimKaynakSecimleri(db: Db, istasyonIdleri?: readonly nu
 }> {
   return { istasyonlar: await sorgular.istasyonKaynaklari(db, istasyonIdleri ?? null), makineler: await sorgular.makineKaynaklari(db, istasyonIdleri ?? null) };
 }
+
+// Kaynak değişikliği istasyon satırını kilitler (komutun işlemi sonuna dek).
+export const uretimKaynagiKilitle = (db: Db, istasyonId: number): Promise<void> => sorgular.istasyonKaynakKilitle(db, istasyonId);
 
 // Kaynağı değiştirir: makine verilmişse makinenin seçimi (kaynak ve elle birlikte yazılır; null: istasyona uy), verilmemişse istasyonun. Makine o
 // istasyonun olmalı. Elle verilmezse (eski çağıran) kaynağın varsayılanı: terminalde açık, ötekilerde kapalı. Değişmediyse null; değiştiyse

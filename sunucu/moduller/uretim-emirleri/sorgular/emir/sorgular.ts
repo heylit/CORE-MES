@@ -169,13 +169,25 @@ export async function baslatmaKaydiVarMi(db: Db, emirId: number): Promise<boolea
 
 export function kayitEkle(
   db: Db, emirId: number, kisiId: number, istasyonId: number, olay: 'baslat' | 'bitir', saglamAdet: number | null,
-  an: string, isEmriId: number | null = null,
+  an: string, isEmriId: number | null = null, baslatanKaynak: 'terminal' | 'smartes' | 'elle' | null = null,
 ): Promise<unknown> {
   return db.sorgu(
-    `INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, saglam_adet, zaman, is_emri_id)
-     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, ${ADIM_IS_EMRI('$1', '$7')})`,
-    [emirId, kisiId, istasyonId, olay, saglamAdet, an, isEmriId],
+    `INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, saglam_adet, zaman, is_emri_id, baslatan_kaynak)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, ${ADIM_IS_EMRI('$1', '$7')}, $8)`,
+    [emirId, kisiId, istasyonId, olay, saglamAdet, an, isEmriId, baslatanKaynak],
   );
+}
+
+// 4248 K2: adımın süren çalışmasının sahibi: son başlatmadan sonra bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
+export async function adimCalismaSahibi(db: Db, isEmriId: number): Promise<'terminal' | 'smartes' | 'elle' | null> {
+  const r = await db.tek<{ kaynak: 'terminal' | 'smartes' | 'elle' | null }>(
+    `SELECT k.baslatan_kaynak AS kaynak FROM uretim_kaydi k
+      WHERE k.is_emri_id = $1 AND k.olay = 'baslat'
+        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = $1 AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id))
+      ORDER BY k.zaman DESC, k.id DESC LIMIT 1`,
+    [isEmriId],
+  );
+  return r?.kaynak ?? null;
 }
 
 export interface SayimYazisi {
