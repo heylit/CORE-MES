@@ -31,7 +31,7 @@ const IS_MERKEZLERI = {
 
 const ISTASYONLAR = {
   istasyonlar: [
-    { id: 10, kod: 'T-01', ad: 'Torna Bir', isMerkeziId: 1, tip: 'talasli', aktif: true, surum: 1, sorumluKisiId: null, sorumluAd: null, kapasiteKaynagi: 'makine', uretimAlani: false },
+    { id: 10, kod: 'T-01', ad: 'Torna Bir', isMerkeziId: 1, tip: 'talasli', aktif: true, surum: 1, sorumluKisiId: null, sorumluAd: null, kapasiteKaynagi: 'makine', uretimAlani: false, sayimKaynagi: 'terminal', elleGiris: false },
     { id: 11, kod: 'K-01', ad: 'Kalite Masası', isMerkeziId: 1, tip: 'kalite', aktif: false, surum: 1, sorumluKisiId: null, sorumluAd: null, kapasiteKaynagi: null, uretimAlani: false, sayimKaynagi: 'terminal', elleGiris: false },
   ],
 } satisfies IstasyonlarCevabi;
@@ -1156,11 +1156,21 @@ describe('makineler bölümü (#1109, IS25)', () => {
     expect(screen.getByRole('link', { name: 'Haritada göster' }).getAttribute('href')).toBe('/atolye?suzgec=yerlesmemis&istasyon=10');
   });
 
-  it('4248 K: makine formu kendi kaynağını, boş elle seçiminde istasyonun elle seçimini gösterir', async () => {
+  it('4248 K: makine formu kendi kaynağını ve elle seçimini, boş elle seçiminde istasyonun elle seçimini gösterir', async () => {
     sunucuKur(YONETICI);
     goster(<Istasyonlar />, '/istasyonlar/makineler');
-    const pencere = await ayrintiAc('M-02');
-    expect(within(pencere).getByText('Üretim kaynağı').closest('.tc-ist-kaynak')?.textContent).toBe('Üretim kaynağıSmartES + Elle');
+    const alan = async (kod: string) => (await ayrintiAc(kod)).querySelector('.tc-ist-kaynak')?.textContent;
+    expect(await alan('M-02')).toBe('Üretim kaynağıSmartES');
+    cleanup();
+    const m02 = MAKINELER.makineler[1] as { uretimElle?: boolean | null };
+    m02.uretimElle = true;
+    try {
+      sunucuKur(YONETICI);
+      goster(<Istasyonlar />, '/istasyonlar/makineler');
+      expect(await alan('M-02')).toBe('Üretim kaynağıSmartES + Elle');
+    } finally {
+      m02.uretimElle = null;
+    }
   });
 
   it('Ayrıntı: bağlantı türü seçilmeden adres girilemez; tür kalkınca adres temizlenir', async () => {
