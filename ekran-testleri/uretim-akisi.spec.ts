@@ -422,6 +422,60 @@ test('Üretim akışı: elle giriş istek kimliği taslağa bağlı; ağ hatası
 
 // 4275 (kart madde 6): Uyarıyla geç'li engeller onaysız girişte 409 listesiyle gelir; taslak satırında "Onay bekliyor", engel adı ve
 // metniyle liste ve "Onaylayıp yaz". Onay aynı gövdeyi engelOnayi ile, yeni istek kimliğiyle gönderir (Risk e5); yazılınca taslak çıkar.
+// 4275 Test bakışı D2b: iki taslakta yalnız onaylanan taslak engelOnayi ile gider; öteki kendi listesiyle onay bekler (telefonda uyarı
+// şeridi); onay bekleyen taslak düzenlenince liste düşer ve sonraki gönderim onaysızdır.
+test('Üretim akışı 4275: iki taslakta yalnız onaylanan engelOnayi ile gider; düzenlenen taslağın listesi düşer', async ({ page, ac }) => {
+  await page.clock.setSystemTime(new Date('2026-12-06T15:00:00+03:00'));
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  const gelen: Record<string, unknown>[] = [];
+  await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => {
+    const govde = r.request().postDataJSON() as Record<string, unknown>;
+    gelen.push(govde);
+    return govde.engelOnayi === true
+      ? r.fulfill({ json: { hareketId: gelen.length, uyari: null } })
+      : r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Giriş 1 engeli uyarıyla geçecek; listeyi onaylayınca yazılır.', ayrinti: { elleEngelleri: [
+        { kod: 'yetkinlik', metin: `ORN istasyon yetkinliği yok (${String(govde.saglam)}).` },
+      ] } } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const doldur = async (adet: string) => {
+    await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
+    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], ['', 'Tab'], ['', 'Tab'], [adet, 'Enter']] as const) {
+      await hucreYaz(page, deger, tus);
+    }
+  };
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  await doldur('40');
+  await page.getByRole('button', { name: 'Bir satır daha' }).click();
+  await doldur('30');
+  await page.getByRole('button', { name: 'Kaydet (2)' }).click();
+  const liste = tablo.getByRole('list', { name: 'Uyarıyla geçilecek engeller' });
+  await expect(liste).toHaveCount(1);
+  // Yeni taslak listenin başındadır: önce o gönderilir.
+  await expect(liste).toContainText('(30)');
+  expect(gelen.map((g) => [g.saglam, g.engelOnayi]), 'ilk reddedilen taslakta durur').toEqual([[30, undefined]]);
+  await tablo.getByRole('button', { name: 'Onaylayıp yaz' }).click();
+  await expect(liste).toContainText('(40)');
+  expect(gelen.map((g) => [g.saglam, g.engelOnayi]), 'yalnız onaylanan taslak onaylı gider').toEqual([[30, undefined], [30, true], [40, undefined]]);
+  await expect(liste).toHaveCount(1);
+  if ((page.viewportSize()?.width ?? 1280) < 600) {
+    await expect(page.locator('[data-serit="uyari"]', { hasText: 'Onay bekliyor' }), 'onay bekleyen taslak uyarı şeridinde').toHaveCount(1);
+  }
+  await tablo.getByRole('button', { name: 'Yeni üretim Sağlam: 40' }).click();
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('31');
+  await page.keyboard.press('Enter');
+  await expect(liste, 'düzenlenen taslağın listesi düşer').toHaveCount(0);
+  if ((page.viewportSize()?.width ?? 1280) < 600) {
+    await expect(page.locator('[data-serit="uyari"]'), 'düzenlenen taslak onay şeridinden çıkar').toHaveCount(0);
+  }
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(liste).toContainText('(31)');
+  expect(gelen.at(-1)?.engelOnayi, 'düzenlenen taslak onaysız gider').toBeUndefined();
+});
+
 test('Üretim akışı 4275: engel listesi taslak satırında onaylanır; onay engelOnayi ile yeni kimlikle gider; sayfa taşmaz', async ({ page, ac }) => {
   await page.clock.setSystemTime(new Date('2026-12-06T15:00:00+03:00'));
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
@@ -452,6 +506,15 @@ test('Üretim akışı 4275: engel listesi taslak satırında onaylanır; onay e
   await expect(tablo.getByText('Onay bekliyor', { exact: true })).toBeVisible();
   expect(gelen).toHaveLength(1);
   expect(gelen[0]!.govde.engelOnayi, 'ilk gönderim onaysız').toBeUndefined();
+  // Engel metni, tablo başa kaydırılmışken kaydırma kabının görünen alanında biter (Arayüz 2: 768'de sağ kenarda kesikti).
+  const asim = await liste.evaluate((e) => {
+    let k = e.parentElement;
+    while (k !== null && !(k.scrollWidth > k.clientWidth && getComputedStyle(k).overflowX !== 'visible')) k = k.parentElement;
+    if (k !== null) k.scrollLeft = 0;
+    const sag = k === null ? document.documentElement.clientWidth : k.getBoundingClientRect().left + k.clientWidth;
+    return e.getBoundingClientRect().right - sag;
+  });
+  expect(asim, 'engel metni yatay kaydırmadan okunur').toBeLessThanOrEqual(1);
   await sayfaTasmaz(page);
   await tablo.getByRole('button', { name: 'Onaylayıp yaz' }).click();
   await expect(page.getByText('1 üretim girişi yazıldı.')).toBeVisible();
