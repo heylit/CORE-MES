@@ -7,7 +7,7 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type { AdimEkipmaniGovdesi, FarkCevabi, KaydetGovdesiCikti, KomutCevabi, RevizyonAyrintisi, KopyaIstegiCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { operasyonluAktifKartlar } from '../../malzemeler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
-import { TASLAK_AC, ciktiDenetle, type CiktiHatasi, type CiktiKarti, kaynakAnahtari, ilkAdimiDuzenle, dalDenetle, hazirlikBol, girdiOlabilirMi, onayaHazirlikHatalari, topluHataIletisi, hazirlikCeliskisi, revizyonFarki, revizyonHarfi, rotasizMamuller, sayiyaCevir, taslakDenetle, dortGozEngeli, taslakSureleri } from '../kurallar.ts';
+import { TASLAK_AC, adimYeriDenetle, type AdimYeri, ciktiDenetle, type CiktiHatasi, type CiktiKarti, kaynakAnahtari, ilkAdimiDuzenle, dalDenetle, hazirlikBol, girdiOlabilirMi, onayaHazirlikHatalari, topluHataIletisi, hazirlikCeliskisi, revizyonFarki, revizyonHarfi, rotasizMamuller, sayiyaCevir, taslakDenetle, dortGozEngeli, taslakSureleri } from '../kurallar.ts';
 import type { FarkAdimi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import { bekleyenEmirlereUygula } from './bekleyen-emir.ts';
@@ -272,7 +272,10 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
     const ciktiMalzemeId = a.ciktiMalzemeId === undefined ? eski?.ciktiMalzemeId ?? null : a.ciktiMalzemeId;
     // Çevrimde parçayı göndermeyen (alanı bilmeyen) ekran kayıtlı değeri korur; yeni adım 1 başlar (3814 a).
     const cevrimdeParca = a.cevrimdeParca ?? eski?.cevrimdeParca ?? 1;
-    return { ...a, dal, birlesen: a.birlesen ?? eski?.birlesen ?? [], adetCarpani: carpan === 1 ? null : carpan, ekipman, ciktiMalzemeId, cevrimdeParca };
+    // Yeri göndermeyen (alanı bilmeyen) ekran kayıtlı yeri korur (4248 R).
+    const girisKonumId = a.girisKonumId === undefined ? eski?.girisKonumId ?? null : a.girisKonumId;
+    const cikisKonumId = a.cikisKonumId === undefined ? eski?.cikisKonumId ?? null : a.cikisKonumId;
+    return { ...a, dal, birlesen: a.birlesen ?? eski?.birlesen ?? [], adetCarpani: carpan === 1 ? null : carpan, ekipman, ciktiMalzemeId, cevrimdeParca, girisKonumId, cikisKonumId };
   });
   const carpanHatasi = dalli.findIndex((a) => a.dal === null && a.adetCarpani !== null);
   if (carpanHatasi >= 0) throw dogrulama('Adet çarpanı yalnız dal adımında girilir; ana hat bir mamul içindir.', `adimlar.${carpanHatasi}.adetCarpani`);
@@ -284,6 +287,21 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
     return a === undefined || a.opNo === null || eskiCikti.get(a.opNo) !== a.ciktiMalzemeId;
   });
   if (ciktiHatasi) throw dogrulama(ciktiHatasi.ileti, ciktiHatasi.alan);
+  const eskiYer = new Map(mevcut.adimlar.map((m) => [m.opNo, m]));
+  const yeniYer = (i: number, alan: 'girisKonumId' | 'cikisKonumId'): boolean => {
+    const a = dalli[i];
+    return a === undefined || a.opNo === null || eskiYer.get(a.opNo)?.[alan] !== a[alan];
+  };
+  const yerIdleri = [...new Set(dalli.flatMap((a, i) => [
+    ...(a.girisKonumId !== null && yeniYer(i, 'girisKonumId') ? [a.girisKonumId] : []),
+    ...(a.cikisKonumId !== null && yeniYer(i, 'cikisKonumId') ? [a.cikisKonumId] : []),
+  ]))];
+  if (yerIdleri.length > 0) {
+    // Stok rotanın üst katıdır; okuyucuyu kablolama.ts verir. Kayıtsızsa yeni yer seçilemez.
+    if (konumOkuyucusu === null) throw dogrulama('Yer denetlenemedi.', 'adimlar');
+    const yerHatasi = adimYeriDenetle(dalli, { yerler: await konumOkuyucusu(db, yerIdleri), yeniSecim: yeniYer });
+    if (yerHatasi) throw dogrulama(yerHatasi.ileti, yerHatasi.alan);
+  }
   await icerigiYenile(db, id, r.malzemeId, dalli);
   return cevap(id, 'taslak', await s.kaydetYaz(db, id, govde.aciklama === '' ? null : govde.aciklama, kullanici.id));
 }
@@ -346,6 +364,15 @@ export async function yururlugeAl(db: Db, kullanici: Kullanici, id: number, suru
   const { r } = await komutIcinAl(db, kullanici, id, 'yururluge-al', surum);
   await onayDenetimi(db, r);
   return yururlugeGir(db, kullanici, r);
+}
+
+// 4248 R: adımın giriş ve çıkış yeri stok konumudur; stok rotanın üst katı olduğundan okuyucuyu kablolama.ts verir.
+export type RotaKonumOkuyucusu = (db: Db, konumIdler: number[]) => Promise<ReadonlyMap<number, AdimYeri>>;
+let konumOkuyucusu: RotaKonumOkuyucusu | null = null;
+export function konumOkuyucusuKaydet(k: RotaKonumOkuyucusu): () => void {
+  const onceki = konumOkuyucusu;
+  konumOkuyucusu = k;
+  return () => { konumOkuyucusu = onceki; };
 }
 
 // 3908: Değişiklik Yönetimi'nin ECO kapısı; o modül rotayı ithal ettiği için bağı kablolama.ts kurar. Kayıtsızsa kapı yoktur (testler).

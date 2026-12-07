@@ -198,6 +198,10 @@ export const sonPartiler = (db: Db, malzemeId: number, sinir = 10) => servis.son
 export type { CncTakimCikisiSonucu } from './servis.ts';
 export const cncTakimCikisi = (db: Db, kisiId: number, g: { malzemeId: number; miktar: string; aciklama: string; istasyonId?: number | null }): Promise<servis.CncTakimCikisiSonucu> =>
   akistan(db, 'cnc', () => servis.cncTakimCikisi(db, kisiId, g));
+// 4248 R: rotanın adım yeri seçimini denetlemek için konumun kodu, türü ve kullanımda olup olmadığı. Bağı kablolama.ts kurar; yetki denetlemez.
+export async function konumOzetleri(db: Db, idler: number[]): Promise<Map<number, { kod: string; tur: string; aktif: boolean }>> {
+  return new Map((await sorgular.teslimUclari(db, [...new Set(idler)])).map((k) => [k.konumId, { kod: k.kod, tur: k.tur, aktif: k.aktif }]));
+}
 // Kalıp: kisiAdlari. Boş dizide sorgu atılmaz; olmayan kimlik haritada yoktur; pasif konum da koduyla döner.
 export async function konumAdlari(db: Db, idler: number[]): Promise<Map<number, string>> {
   if (idler.length === 0) return new Map();
