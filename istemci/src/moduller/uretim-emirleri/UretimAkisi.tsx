@@ -512,7 +512,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
         <>
           {veri.kesildi && <p className="tc-ua-not" role="status">Bu aralıkta çok kayıt var; en yeni kayıtlar listeleniyor. Aralığı daraltın.</p>}
           {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
-          {taslakVar && <p className="tc-ua-not tc-ua-taslak-not" role="note">Kaydedilen giriş adımı bitirir; adetler sonradan satırın Düzelt'iyle nedenle düzeltilir.</p>}
+          {taslakVar && <p className="tc-ua-not tc-ua-taslak-not" role="note">Giriş adımı başlatır; adım giren adede ulaşınca biter. Saat boşsa giriş bugüne, yalnız tarih yazılırsa o günün sonuna yazılır. Adetler sonradan satırın Düzelt'iyle düzeltilir.</p>}
           <div className="tc-ua-liste">
             <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={sutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
               serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}

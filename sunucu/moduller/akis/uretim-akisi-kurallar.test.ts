@@ -47,6 +47,8 @@ test('4274: reddedilen elle girişin satırında girilen başlangıç, bitiş, s
   const ret = { kod: 'DOGRULAMA', neden: 'ORN-neden', modul: 'uretim-emirleri', yol: '/adimli-emirler/:id/elle-hareket' };
   const s = akisSatiri(kaynak({ tur: 'ret', adet: null, ret: { ...ret, girilen } }), ILETILER);
   assert.deepEqual([s.sonuc, s.baslangic, s.bitis, s.sureDk, s.saglam, s.hurda, s.makine?.ad], ['reddedildi', girilen.baslangic, girilen.bitis, 90, 40, 2, 'ORN-CNC']);
+  const gunlu = akisSatiri(kaynak({ tur: 'ret', adet: null, ret: { ...ret, girilen: { baslangic: '2026-12-01', bitis: '2026-12-01', saglam: 3 } } }), ILETILER);
+  assert.deepEqual([gunlu.baslangic, gunlu.bitis], ['2026-11-30T21:00:00.000Z', '2026-12-01T20:59:59.999Z'], '4275: yalnız tarih tesis gününün başı ve sonu');
   const bos = akisSatiri(kaynak({ tur: 'ret', adet: null, ret: { ...ret, girilen: null } }), ILETILER);
   assert.deepEqual([bos.baslangic, bos.bitis, bos.sureDk, bos.saglam, bos.hurda], [null, null, null, null, null]);
 });

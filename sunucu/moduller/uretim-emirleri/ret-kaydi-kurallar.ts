@@ -54,8 +54,10 @@ function adet(deger: unknown): number | undefined {
   return typeof deger === 'number' && Number.isInteger(deger) && deger >= 0 && deger <= INT_EN_COK ? deger : undefined;
 }
 
+// 4275: yalnız tarihli girdi (GGGG-AA-GG) metin olarak kalır; saatli girdi ISO'ya çevrilir.
 function zaman(deger: unknown): string | undefined {
   if (typeof deger !== 'string' || deger.length > ZAMAN_EN_COK) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(deger)) return Number.isFinite(Date.parse(deger)) && new Date(Date.parse(deger)).toISOString().startsWith(deger) ? deger : undefined;
   const t = Date.parse(deger);
   return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
 }
