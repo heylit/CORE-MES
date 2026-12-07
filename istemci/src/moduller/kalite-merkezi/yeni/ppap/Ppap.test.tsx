@@ -63,8 +63,9 @@ const ICERIK: Record<number, PpapIcerik> = {
     { zincirNo: 1, opNo: 10, balonNo: 1, hataTuru: 'ORN- çap büyük', etki: null, siddet: 8, neden: 'ORN- aşınma', onleme: null, tespit: 'ORN- ilk parça', oncelik: 'yuksek' },
   ] } },
   10: { tur: 'malzeme', numuneSayisi: 2, emirSayisi: 1, partisizSarf: 1, satirlar: [
-    { emirNo: 'UE-000009', malzemeKodu: 'ORN-HM-1', malzemeAdi: 'ORN- çubuk', lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', sertifikaNo: 'ORN-S-1', miktar: '3.000', birim: 'kg' },
-    { emirNo: 'UE-000009', malzemeKodu: null, malzemeAdi: null, lotNo: 'LT-2', tedarikciPartiNo: 'ORN-T-2', dokumNo: null, sertifikaNo: null, miktar: '1.250', birim: null },
+    { emirNo: 'UE-000009', malzemeKodu: 'ORN-HM-1', malzemeAdi: 'ORN- çubuk', lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: 'ORN-D-1', sertifikaNo: 'ORN-S-1', miktar: '3.000', birim: 'kg',
+      partiId: 11, belgeSayisi: 2, belgeler: [{ belgeId: 5, ad: 'ORN- sertifika.pdf', revKodu: 'A' }, { belgeId: 6, ad: 'ORN- analiz.pdf', revKodu: null }] },
+    { emirNo: 'UE-000009', malzemeKodu: null, malzemeAdi: null, lotNo: 'LT-2', tedarikciPartiNo: 'ORN-T-2', dokumNo: null, sertifikaNo: null, miktar: '1.250', birim: null, partiId: 12, belgeSayisi: 0, belgeler: [] },
   ] },
   16: { tur: 'aparat', aletler: [
     { alet: 'ORN- kumpas', balonlar: [2, 3], kalibrasyon: { eslesme: 'tur', toplam: 3, gecerli: 2 } },
@@ -297,9 +298,13 @@ describe('PPAP dosyaları', () => {
     const t = await screen.findByRole('table', { name: 'Malzeme partileri' });
     const satir = (x: HTMLElement) => within(x).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell').map((c) => c.textContent?.trim()));
     expect(satir(t)).toEqual([
-      ['UE-000009', 'ORN-HM-1 · ORN- çubuk', 'LT-1', '—', 'ORN-D-1', 'ORN-S-1', '3 kg'],
-      ['UE-000009', '—', 'LT-2', 'ORN-T-2', '—', '—', '1,25'],
+      ['UE-000009', 'ORN-HM-1 · ORN- çubuk', 'LT-1', '—', 'ORN-D-1', 'ORN-S-1', '3 kg', 'ORN- sertifika.pdf (Rev A)ORN- analiz.pdf'],
+      ['UE-000009', '—', 'LT-2', 'ORN-T-2', '—', '—', '1,25', '—'],
     ]);
+    // 4206 D2b-2c: sertifika dosyası Stok'un parti belge ucundan yeni sekmede açılır.
+    const bag = within(t).getByRole('link', { name: 'ORN- sertifika.pdf (Rev A)' });
+    expect([bag.getAttribute('href'), bag.getAttribute('target'), within(t).getByRole('link', { name: 'ORN- analiz.pdf' }).getAttribute('href')])
+      .toEqual(['/api/stok/partiler/11/belgeler/5', '_blank', '/api/stok/partiler/11/belgeler/6']);
     expect(screen.getByText('Numunelerin emirlerine sarf edilen partiler; fason ve yarı mamul belgeleri dahil değil. 2 numune, 1 emir.')).toBeTruthy();
     expect(screen.getByText('Partisi olmayan sarf: 1 satır (listede yok).')).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
@@ -310,6 +315,23 @@ describe('PPAP dosyaları', () => {
       fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 10'));
       expect(await screen.findByText("Pakete girecek numune yok; önce öğe 9'da numune seçin.")).toBeTruthy();
       expect(screen.queryByRole('table', { name: 'Malzeme partileri' })).toBeNull();
+    } finally {
+      ICERIK[10] = eski;
+    }
+  });
+
+  test('4206 D2b-2c stok okuma izni olmayana sunucu belge adı göndermez: yalnız sayı yazılır, bağlantı yok', async () => {
+    const eski = ICERIK[10]!;
+    if (eski.tur !== 'malzeme') throw new Error('öğe 10 malzeme değil');
+    ICERIK[10] = { ...eski, satirlar: eski.satirlar.map(({ belgeler: _b, ...m }) => m) };
+    try {
+      ac(OKUYAN);
+      fireEvent.click(within(await klasoruAc()).getByText('ORN- öğe 10'));
+      const t = await screen.findByRole('table', { name: 'Malzeme partileri' });
+      const sayi = within(t).getByText('2 belge');
+      expect(sayi.getAttribute('title')).toBe('Dosyayı stok okuma izni olan açar');
+      expect(within(t).queryByRole('link')).toBeNull();
+      expect(within(t).queryByText(/ORN- sertifika/)).toBeNull();
     } finally {
       ICERIK[10] = eski;
     }

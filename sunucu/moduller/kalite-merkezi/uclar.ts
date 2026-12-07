@@ -695,7 +695,7 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.oku',
     parametre: ppapOgeParametresi,
     cevap: ppapIcerikCevabi,
-    isle: ({ db, parametre }) => ppap.ogeIcerigi(db, parametre.id, parametre.oge),
+    isle: ({ db, kullanici, parametre }) => ppap.ogeIcerigiOku(db, kullanici, parametre.id, parametre.oge),
   }),
   uc({
     yontem: 'POST',
@@ -792,7 +792,7 @@ export const uclar: Uc[] = [
     yetki: 'kalite-merkezi.oku',
     parametre: ppapPaketParametresi,
     cevap: ppapPaketCevabi,
-    isle: ({ db, parametre }) => ppap.paketOku(db, parametre.id, parametre.no),
+    isle: ({ db, kullanici, parametre }) => ppap.paketOku(db, kullanici, parametre.id, parametre.no),
   }),
   uc({
     yontem: 'GET',

@@ -213,7 +213,11 @@ const ppapMalzemeSatiri = z.object({
   emirNo: z.string().nullable(), malzemeKodu: z.string().nullable(), malzemeAdi: z.string().nullable(), lotNo: z.string().nullable(),
   tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), sertifikaNo: z.string().nullable(), miktar: z.string(),
   birim: z.string().nullable(),
+  // 4206 D2b-2c: partinin sertifika belgeleri. Stok okuma izni olmayana yalnız sayı döner (belgeler yok); dosya Stok'un parti belge ucundan iner.
+  partiId: z.number().int(), belgeSayisi: z.number().int(),
+  belgeler: z.array(z.object({ belgeId: z.number().int(), ad: z.string(), revKodu: z.string().nullable() })).optional(),
 });
+export const PPAP_PARTI_BELGE_SINIRI = 20;
 const ppapEkSatiri = z.object({ ozet: z.string(), ad: z.string(), boyut: z.number().int(), tur: z.string(), ekleyenAd: z.string().nullable(), zaman: zamanSemasi });
 export const ppapIcerikCevabi = z.object({
   icerik: z.discriminatedUnion('tur', [
