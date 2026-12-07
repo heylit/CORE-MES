@@ -213,12 +213,8 @@ test.describe('Üretim akışı yetkili: planlama', () => {
 const SAYIM = { ...BOS, id: 's12', zaman: '2026-12-05T07:40:00Z', asama: 'uretim', islem: 'Sağlam sayım', kaynak: 'elle', sonuc: 'yazildi',
   emir: { id: 7, no: 'ORN-UE-7' }, adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, ureten: { id: 2, ad: 'ORN Operatör' }, saglam: 40 };
 const TERMINAL_SAYIMI = { ...SAYIM, id: 's13', zaman: '2026-12-05T07:30:00Z', kaynak: 'terminal', saglam: 5 };
-const satirAc = async (page: Page, zaman: string): Promise<void> => {
-  await page.getByRole('table', { name: 'Üretim akışı' }).getByText(zaman).first().click();
-  await expect(page.getByRole('dialog')).toBeVisible();
-};
 
-test('Üretim akışı: Düzelt yan pencereden düzeltme taslağı, yeni adet ve zorunlu neden, Kaydet düzeltme komutu', async ({ page, ac }) => {
+test('Üretim akışı: Düzelt satırda yerinde düzeltme taslağı, yeni adet ve zorunlu neden, Kaydet düzeltme komutu', async ({ page, ac }) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM, TERMINAL_SAYIMI] as unknown as typeof SATIRLAR) }));
   await page.route('**/api/adimli-emirler/elle-duzeltme/12', (r) => r.fulfill({
     json: { sayimId: 12, emirId: 7, tur: 'saglam', adet: 40, hurdaNedeniId: null, engel: null, hurdaNedenleri: [] },
@@ -230,10 +226,16 @@ test('Üretim akışı: Düzelt yan pencereden düzeltme taslağı, yeni adet ve
   });
   await ac('/uretim-emirleri?gorunum=akis');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
-  await satirAc(page, '5 Ara 2026 10:40');
-  await page.getByRole('dialog').getByRole('button', { name: 'Düzelt' }).click();
+  // Düzelt satırın kendisinde, adedin yanında; basınca satır yerinde düzeltme taslağına döner (yan pencere açılmaz).
+  await tablo.getByRole('button', { name: 'Düzelt: 5 Ara 2026 10:40 Sağlam' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(tablo.getByText('Düzelt', { exact: true })).toBeVisible();
+  await expect(tablo.getByRole('button', { name: /^Düzelt: 5 Ara 2026 10:40/ })).toHaveCount(0);
+  // Yerinde: geniş ekranda yeni satır eklenmez, düzeltilen satır sırasında kalır (terminal satırı altında).
+  if (page.viewportSize()!.width >= 768) {
+    await expect(tablo.locator('tbody tr')).toHaveCount(2);
+    await expect(tablo.locator('tbody tr').nth(1)).toContainText('5 Ara 2026 10:30');
+  }
   // Açılan hücre Sağlam'dır (etkin adet 40 yazılı); yeni adet yazılır, Tab düzeltme nedenine geçer.
   await expect(page.locator('.tc-tablo textarea:focus')).toHaveValue('40');
   await page.keyboard.press('Control+A');
@@ -255,11 +257,10 @@ test('Üretim akışı: Düzelt yan pencereden düzeltme taslağı, yeni adet ve
 const duzeltGorunur = async ({ page, ac }: { page: Page; ac: (yol: string) => Promise<void> }, elle: boolean, terminal: boolean) => {
   await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap([SAYIM, TERMINAL_SAYIMI] as unknown as typeof SATIRLAR) }));
   await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('5 Ara 2026 10:40').first()).toBeVisible();
   for (const [zaman, gorur] of [['5 Ara 2026 10:40', elle], ['5 Ara 2026 10:30', terminal]] as const) {
-    await satirAc(page, zaman);
-    await expect(page.getByRole('dialog').getByRole('button', { name: 'Düzelt' })).toHaveCount(gorur ? 1 : 0);
-    await page.keyboard.press('Escape');
-    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(tablo.getByRole('button', { name: `Düzelt: ${zaman} Sağlam` })).toHaveCount(gorur ? 1 : 0);
   }
 };
 test.describe('Üretim akışı Düzelt yetkisiz: kalite', () => {

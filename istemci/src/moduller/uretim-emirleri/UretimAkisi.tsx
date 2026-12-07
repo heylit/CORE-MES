@@ -90,7 +90,7 @@ const SUTUNLAR: readonly Sutun<UretimAkisiSatiri>[] = [
   { anahtar: 'neden', kartta: true, kartTamSatir: true, baslik: 'Neden / ayrıntı', hucre: (s) => ya(s.neden) },
 ];
 
-function Ayrinti({ s, duzelt }: { s: UretimAkisiSatiri; duzelt: (() => void) | null }) {
+function Ayrinti({ s }: { s: UretimAkisiSatiri }) {
   const satirlar: readonly (readonly [string, ReactNode])[] = [
     ['Sonuç', <SonucRozeti key="s" s={s} />],
     ['Zaman', zamanMetni(s.zaman)],
@@ -114,10 +114,7 @@ function Ayrinti({ s, duzelt }: { s: UretimAkisiSatiri; duzelt: (() => void) | n
       <dl className="tc-emir-liste">
         {satirlar.map(([b, d]) => <div key={b} className="tc-ua-satir"><dt>{b}</dt><dd>{d}</dd></div>)}
       </dl>
-      <div className="tc-ua-ayrinti-eylem">
-        {duzelt !== null && <Dugme simge="edit" onClick={duzelt}>Düzelt</Dugme>}
-        {s.emir !== null && <Link className="tc-dugme" to={`/uretim-emirleri/${s.emir.id}`}><Simge ad="next" />Emri aç</Link>}
-      </div>
+      {s.emir !== null && <Link className="tc-dugme" to={`/uretim-emirleri/${s.emir.id}`}><Simge ad="next" />Emri aç</Link>}
     </>
   );
 }
@@ -253,7 +250,6 @@ export function UretimAkisi({ ara }: { ara: string }) {
       const b = await api.get<ElleDuzeltmeBilgisi>(`/adimli-emirler/elle-duzeltme/${String(aday.sayimId)}`);
       if (b.engel !== null) { bildirim.bildir('hata', b.engel); return; }
       const anahtar = `${TASLAK_ONEKI}duzelt-${String(b.sayimId)}`;
-      setSecili(null);
       if (taslaklar.some((t) => t.anahtar === anahtar)) { setAcilacak({ anahtar, sutun: b.tur }); return; }
       const duzelt: Duzeltme = { sayimId: b.sayimId, emirId: b.emirId, tur: b.tur, etkin: b.adet, asil: { ...s, [b.tur]: b.adet } };
       setTaslaklar((l) => [{ anahtar, d: { ...BOS_TASLAK, [b.tur]: String(b.adet) }, sunucu: null, duzelt }, ...l]);
@@ -320,10 +316,14 @@ export function UretimAkisi({ ara }: { ara: string }) {
   );
   const satirlar = veri === undefined ? [] : emreGore ? emreGoreSirala(veri.satirlar) : veri.satirlar;
   const kayitlar = satirlar;
-  const gosterilen = girisKipi ? taslakSatirlari : [...taslakSatirlari, ...kayitlar];
+  // Düzeltme taslağı asıl satırın yerinde durur (satırda yerinde düzeltme, kart 4248 madde 1); yeni girişler en üstte.
+  const duzeltmeTaslagi = (id: string) => taslaklar.find((t) => t.duzelt?.asil.id === id);
+  const yeniTaslaklar = taslakSatirlari.filter((_, i) => taslaklar[i]?.duzelt === undefined);
+  const gosterilen = girisKipi ? taslakSatirlari : [...yeniTaslaklar, ...kayitlar.map((k) => { const t = duzeltmeTaslagi(k.id); return t === undefined ? k : taslakSatiri(t); })];
   // Toplamlar listelenen satırlardandır (süzgeç ve sayfa); başlıktaki kayıt sayısı ortak sayının yerine kendi rozetindedir.
   const grup: TabloGrubu<UretimAkisiSatiri> | undefined = !emreGore || girisKipi ? undefined : {
-    yol: (s) => (s.id.startsWith(TASLAK_ONEKI) ? [] : grupYolu(s)),
+    // Yeni giriş taslağı grupsuz en üstte; düzeltme taslağı asıl satırının grubunda kalır.
+    yol: (s) => (s.id.startsWith(TASLAK_ONEKI) && taslakBul(s.id)?.duzelt === undefined ? [] : grupYolu(s)),
     // Operasyon başlığındaki "+" o emrin taslağını açar; adım hâlâ girilebilirse o da seçili gelir.
     on: (yol, l) => {
       const ilk = l[0];
@@ -352,13 +352,34 @@ export function UretimAkisi({ ara }: { ara: string }) {
   };
   const durdur = (o: { stopPropagation: () => void }) => { o.stopPropagation(); };
   const taslakVar = taslaklar.length > 0;
+  // Düzeltilebilen sayım satırında Düzelt satırın kendisindedir: geniş ekranda adedin yanında, telefonda kartın ayrıntı satırında
+  // (kartta adet sütunu yok). Basınca satır o yerde düzeltme taslağına döner.
+  const duzeltDugmesi = (r: UretimAkisiSatiri, metinli: boolean) => {
+    const aday = taslakBul(r.id) === undefined && duzeltmeTaslagi(r.id) === undefined ? duzeltmeAdayi(r, sayimDuzeltebilir) : null;
+    if (aday === null) return null;
+    return (
+      <Dugme simge="edit" aria-label={`Düzelt: ${zamanMetni(r.zaman) ?? ''} ${aday.tur === 'saglam' ? 'Sağlam' : 'Hurda'}`} title="Düzelt" disabled={kaydediliyor}
+        onClick={(o) => { o.stopPropagation(); void duzeltmeAc(r); }}>{metinli ? 'Düzelt' : null}</Dugme>
+    );
+  };
+  const duzeltSutunu = telefon ? 'neden' : null;
+  const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = !girebilir ? SUTUNLAR : SUTUNLAR.map((x): Sutun<UretimAkisiSatiri> => {
+    if (x.anahtar === duzeltSutunu) {
+      return { ...x, hucre: (r) => { const d = duzeltDugmesi(r, true); return d === null ? x.hucre(r) : <span className="tc-ua-duzelt">{x.hucre(r)}{d}</span>; } };
+    }
+    if (duzeltSutunu !== null || (x.anahtar !== 'saglam' && x.anahtar !== 'hurda')) return x;
+    return { ...x, hucre: (r) => {
+      const d = duzeltmeAdayi(r, sayimDuzeltebilir)?.tur === x.anahtar ? duzeltDugmesi(r, false) : null;
+      return d === null ? x.hucre(r) : <span className="tc-ua-duzelt">{x.hucre(r)}{d}</span>;
+    } };
+  });
   // Taslak varken giriş sütunları Sonuç'tan hemen sonra gelir: geniş ekranda yazılacak hücreler kaydırmadan görünür (Arayüz bakışı).
-  const sutunSirasi = !taslakVar ? SUTUNLAR : [
-    ...SUTUNLAR.filter((x) => x.anahtar === 'zaman' || x.anahtar === 'durum'),
-    ...duzenSutunlari.flatMap((d) => SUTUNLAR.filter((x) => x.anahtar === d.anahtar)),
-    ...SUTUNLAR.filter((x) => x.anahtar !== 'zaman' && x.anahtar !== 'durum' && !duzenSutunlari.some((d) => d.anahtar === x.anahtar)),
+  const sutunSirasi = !taslakVar ? tabanSutunlari : [
+    ...tabanSutunlari.filter((x) => x.anahtar === 'zaman' || x.anahtar === 'durum'),
+    ...duzenSutunlari.flatMap((d) => tabanSutunlari.filter((x) => x.anahtar === d.anahtar)),
+    ...tabanSutunlari.filter((x) => x.anahtar !== 'zaman' && x.anahtar !== 'durum' && !duzenSutunlari.some((d) => d.anahtar === x.anahtar)),
   ];
-  const sutunlar: readonly Sutun<UretimAkisiSatiri>[] = !taslakVar ? SUTUNLAR : sutunSirasi.map((x): Sutun<UretimAkisiSatiri> => {
+  const sutunlar: readonly Sutun<UretimAkisiSatiri>[] = !taslakVar ? tabanSutunlari : sutunSirasi.map((x): Sutun<UretimAkisiSatiri> => {
     if (x.anahtar === 'zaman') {
       return { ...x, hucre: (r) => {
         const t = taslakBul(r.id);
@@ -437,7 +458,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
         </>
       )}
       <Pencere acik={secili !== null} kapat={() => { setSecili(null); }} baslik={secili === null ? 'Kayıt' : `${secili.islem}${secili.emir ? ` · ${secili.emir.no}` : ''}`} tur="yan">
-        {secili !== null && <Ayrinti s={secili} duzelt={girebilir && duzeltmeAdayi(secili, sayimDuzeltebilir) !== null ? () => { void duzeltmeAc(secili); } : null} />}
+        {secili !== null && <Ayrinti s={secili} />}
       </Pencere>
     </>
   );
