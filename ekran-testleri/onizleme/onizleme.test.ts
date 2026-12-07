@@ -1,12 +1,14 @@
 import { strict as assert } from 'node:assert';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { OLCULER, adimDosyasiniDogrula, adimOlcudeMi, bosHarita, gecisEkle, kaynakIsareti, tikAdi } from './adim.ts';
+import { fileURLToPath } from 'node:url';
+import { OLCULER, adimDosyasiniDogrula, adimOlcudeMi, bosHarita, gecisEkle, kaynakIsareti, telefonMu, tikAdi } from './adim.ts';
 import { denetle } from './denetle.ts';
 import { gorunumSayfasi } from './gorunum.ts';
-import { sha256 } from './kaynak.ts';
+import { kaynakBul, sha256 } from './kaynak.ts';
 
 const MAIN = 'a'.repeat(40);
 
@@ -31,6 +33,35 @@ describe('ön izleme adım dosyası', () => {
     assert.ok(h.some((x) => x.includes('olculer')));
   });
 
+  // Her kural tek bozuk alanla: geçerli dosyadan tek değişiklik, beklenen hata metninin parçası.
+  const gecerli = () => ({
+    baslik: 'ORN', hesap: 'ornek.yonetici', sahte: [{ yol: '**/api/x', json: {} }],
+    akislar: [{ yol: '/a', adimlar: [{ ad: 'ilk' } as Record<string, unknown>, { ad: 'iki', tikla: { rol: 'button', ad: 'X' } } as Record<string, unknown>] }],
+  });
+  const vakalar: readonly [string, (d: ReturnType<typeof gecerli>) => void, string][] = [
+    ['hesap metin değil', (d) => { (d as Record<string, unknown>)['hesap'] = 3; }, 'hesap'],
+    ['sahte liste değil', (d) => { (d as Record<string, unknown>)['sahte'] = { yol: 'x' }; }, 'sahte bir liste'],
+    ['sahte json yok', (d) => { (d as Record<string, unknown>)['sahte'] = [{ yol: 'x' }]; }, 'sahte 1'],
+    ['yol "/" ile başlamıyor', (d) => { (d.akislar[0] as Record<string, unknown>)['yol'] = 'a'; }, 'yol "/"'],
+    ['boş adımlar', (d) => { (d.akislar[0] as Record<string, unknown>)['adimlar'] = []; }, 'adimlar boş'],
+    ['ad deseni', (d) => { d.akislar[0]!.adimlar[1]!['ad'] = 'İki Adım'; }, 'ad küçük harf'],
+    ['tikla rol/ad yok', (d) => { d.akislar[0]!.adimlar[1]!['tikla'] = { rol: 'button' }; }, 'tikla { rol, ad }'],
+    ['tiklaTelefon tikla olmadan', (d) => { delete d.akislar[0]!.adimlar[1]!['tikla']; d.akislar[0]!.adimlar[1]!['tiklaTelefon'] = { rol: 'row', ad: 'X' }; }, 'tiklaTelefon yalnız'],
+    ['eylem işlev değil', (d) => { delete d.akislar[0]!.adimlar[1]!['tikla']; d.akislar[0]!.adimlar[1]!['eylem'] = 'tikla'; }, 'eylem bir işlev'],
+    ['ilk adımda eylem', (d) => { d.akislar[0]!.adimlar[0]!['eylem'] = async () => {}; }, 'ilk adımı'],
+    ['olculer liste değil', (d) => { d.akislar[0]!.adimlar[1]!['olculer'] = '360'; }, 'olculer yalnız'],
+  ];
+  for (const [ad, boz, beklenen] of vakalar) {
+    it(`tek kural: ${ad}`, () => {
+      assert.deepEqual(adimDosyasiniDogrula(gecerli()), []);
+      const d = gecerli();
+      boz(d);
+      const h = adimDosyasiniDogrula(d);
+      assert.equal(h.length, 1, h.join(' | '));
+      assert.ok(h[0]!.includes(beklenen), h[0]);
+    });
+  }
+
   it('default vermeyen modül ve boş akış reddedilir', () => {
     assert.equal(adimDosyasiniDogrula(undefined).length, 1);
     assert.ok(adimDosyasiniDogrula({ baslik: 'x', akislar: [] }).includes('akislar boş'));
@@ -39,6 +70,10 @@ describe('ön izleme adım dosyası', () => {
   it('ölçü süzgeci: verilmezse beş ölçü', () => {
     assert.equal(OLCULER.filter((o) => adimOlcudeMi({}, o.ad)).length, 5);
     assert.deepEqual(OLCULER.filter((o) => adimOlcudeMi({ olculer: ['360'] }, o.ad)).map((o) => o.ad), ['360']);
+  });
+
+  it('telefon ölçüleri 360 ve 360 %130', () => {
+    assert.deepEqual(OLCULER.filter((o) => telefonMu(o.ad)).map((o) => o.ad), ['360', '360-130']);
   });
 });
 
@@ -107,8 +142,81 @@ describe('ön izleme denetimi', () => {
     } finally { rmSync(k, { recursive: true }); }
   });
 
+  const ISARET = kaynakIsareti(MAIN, sha256('diff --git a/x b/x\n'));
+  const tekKural: readonly [string, (k: string) => void, string][] = [
+    ['işaret biçimi bozuk', (k) => { writeFileSync(join(k, 'kaynak.json'), JSON.stringify({ baslik: 'ORN', main: 'kisa', diffSha: sha256('diff --git a/x b/x\n'), adimlar: [] })); }, 'biçimi bozuk'],
+    ['prototip.diff yok', (k) => { rmSync(join(k, 'prototip.diff')); }, 'prototip.diff yok'],
+    ['masaüstü görüntüsü yok', (k) => { rmSync(join(k, 'goruntu', 'ilk.html')); }, 'görüntü yok: ilk.html'],
+    ['telefon görüntüsü yok', (k) => { rmSync(join(k, 'goruntu', 'ilk-360.html')); }, 'görüntü yok: ilk-360.html'],
+    ['index.html yok', (k) => { rmSync(join(k, 'goruntu', 'index.html')); }, 'index.html yok'],
+    ['index.html işaretsiz', (k) => { writeFileSync(join(k, 'goruntu', 'index.html'), '<title>elle</title>'); }, 'index.html: kaynak'],
+    ['kaydırma betiğine eklenmiş çağrı', (k) => { writeFileSync(join(k, 'goruntu', 'ilk.html'), `<meta name="onizleme-kaynak" content="${ISARET}"><script>window.__kay=[];tikla();[]</script><div class="tc-x"></div>`); }, 'elle eklenmiş betik'],
+    ['kaydırma dizisinin içine gizlenmiş çağrı', (k) => { writeFileSync(join(k, 'goruntu', 'ilk.html'), `<meta name="onizleme-kaynak" content="${ISARET}"><script>window.__kay=[tikla()]</script><div class="tc-x"></div>`); }, 'elle eklenmiş betik'],
+  ];
+  for (const [ad, boz, beklenen] of tekKural) {
+    it(`tek kural: ${ad}`, () => {
+      const k = kur(boz);
+      try {
+        const s = denetle(k, null);
+        assert.ok(s.hatalar.length >= 1 && s.hatalar.some((h) => h.includes(beklenen)), s.hatalar.join(' | '));
+      } finally { rmSync(k, { recursive: true }); }
+    });
+  }
+
+  it('goruntu/ klasörü yoksa görüntü hataları ve klasör hatası', () => {
+    const k = kur((x) => { rmSync(join(x, 'goruntu'), { recursive: true }); });
+    try { assert.ok(denetle(k, null).hatalar.includes('goruntu/ klasörü yok')); } finally { rmSync(k, { recursive: true }); }
+  });
+
+  it('gerçek kaydırma betiği (seçici, kesirli kaydırma) geçer; tc- sınıfı yoksa yalnız uyarı', () => {
+    const kay = JSON.stringify([['[data-onizleme-kay="1"]', 120.5, 0], ['[data-onizleme-kay="2"]', 0, 40]]);
+    const k = kur((x) => { writeFileSync(join(x, 'goruntu', 'ilk.html'), `<meta name="onizleme-kaynak" content="${ISARET}"><script>window.__kay=${kay}</script><script src="baglanti.js"></script><div>sade</div>`); });
+    try {
+      const s = denetle(k, null);
+      assert.deepEqual(s.hatalar, []);
+      assert.equal(s.uyarilar.length, 1);
+      assert.ok(s.uyarilar[0]!.includes('tc-'));
+    } finally { rmSync(k, { recursive: true }); }
+  });
+
+  it('komut satırı: temiz klasörde çıkış 0, bozukta 1 (Arayüz ön bakışı bu kodu okur)', () => {
+    const betik = fileURLToPath(new URL('./denetle.ts', import.meta.url));
+    const temiz = kur();
+    const bozuk = kur((x) => { rmSync(join(x, 'prototip.diff')); });
+    try {
+      const a = spawnSync(process.execPath, [betik, temiz], { encoding: 'utf8' });
+      assert.equal(a.status, 0, a.stdout + a.stderr);
+      const b = spawnSync(process.execPath, [betik, bozuk], { encoding: 'utf8' });
+      assert.equal(b.status, 1, b.stdout + b.stderr);
+      assert.ok(b.stdout.includes('KIRMIZI prototip.diff yok'));
+    } finally { rmSync(temiz, { recursive: true }); rmSync(bozuk, { recursive: true }); }
+  });
+
   it('kaynak.json yoksa tek hata', () => {
     const k = kur((x) => { rmSync(join(x, 'kaynak.json')); });
     try { assert.equal(denetle(k, null).hatalar.length, 1); } finally { rmSync(k, { recursive: true }); }
+  });
+});
+
+describe('ön izleme kaynağı', () => {
+  it('izlenen değişiklik ve yeni dosya diff\'e girer, .gitignore\'daki girmez; sha diff\'in sha256\'sı', () => {
+    const d = mkdtempSync(join(tmpdir(), 'onizleme-git-'));
+    const git = (...a: string[]) => { const r = spawnSync('git', ['-c', 'user.email=ornek@ornek.invalid', '-c', 'user.name=ORN', '-c', 'commit.gpgsign=false', ...a], { cwd: d, encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); return r.stdout; };
+    try {
+      git('init', '-q');
+      writeFileSync(join(d, 'a.ts'), 'eski\n');
+      writeFileSync(join(d, '.gitignore'), 'gizli.env\n');
+      git('add', '.');
+      git('commit', '-qm', 'ilk');
+      writeFileSync(join(d, 'a.ts'), 'yeni\n');
+      writeFileSync(join(d, 'b.ts'), 'prototip\n');
+      writeFileSync(join(d, 'gizli.env'), 'TMIV2_ORN=1\n');
+      const k = kaynakBul(d);
+      assert.equal(k.main, git('rev-parse', 'HEAD').trim());
+      assert.ok(k.diff.includes('+yeni'));
+      assert.ok(k.diff.includes('b/b.ts') && k.diff.includes('+prototip'));
+      assert.ok(!k.diff.includes('gizli.env'));
+      assert.equal(k.diffSha, sha256(k.diff));
+    } finally { rmSync(d, { recursive: true }); }
   });
 });

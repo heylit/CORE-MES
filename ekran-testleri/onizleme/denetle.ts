@@ -12,7 +12,10 @@ export interface KaynakDosyasi { baslik: string; main: string; diffSha: string; 
 
 export interface Sonuc { hatalar: string[]; uyarilar: string[] }
 
-const IZINLI_BETIK = /^<script>window\.__kay=\[[^<]*\]<\/script>$|^<script src="baglanti\.js"><\/script>$/;
+// Görüntüde yalnız iki betik olur: kaydırma yerleri (JSON, [seçici, sol, üst] üçlüleri) ve bağlantı betiği. Desen JSON'un
+// kendisine sıkı bağlıdır: dizinin içine ya da arkasına yazılan çağrı geçmez.
+const KAY_BETIGI = /^<script>window\.__kay=\[(?:\["(?:[^"\\<]|\\.)*",\d+(?:\.\d+)?,\d+(?:\.\d+)?\](?:,(?=\[))?)*\]<\/script>$/;
+const izinliBetik = (b: string): boolean => KAY_BETIGI.test(b) || b === '<script src="baglanti.js"></script>';
 
 export function denetle(klasor: string, depo: string | null): Sonuc {
   const hatalar: string[] = [];
@@ -42,7 +45,7 @@ export function denetle(klasor: string, depo: string | null): Sonuc {
     const m = /<meta name="onizleme-kaynak" content="([^"]*)">/.exec(html);
     if (m?.[1] !== isaret) { hatalar.push(`${d}: kaynak işareti yok ya da kaynak.json ile tutmuyor`); continue; }
     if (d === 'index.html') continue;
-    const yabanci = (html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? []).filter((b) => !IZINLI_BETIK.test(b));
+    const yabanci = (html.match(/<script\b[^>]*>[\s\S]*?<\/script>/g) ?? []).filter((b) => !izinliBetik(b));
     if (yabanci.length > 0) hatalar.push(`${d}: uygulama görüntüsünde elle eklenmiş betik var (${String(yabanci.length)})`);
     if (!html.includes('tc-')) uyarilar.push(`${d}: uygulamanın ortak bileşen sınıfı (tc-) yok`);
   }
