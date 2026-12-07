@@ -305,7 +305,7 @@ export interface KuralGecisiAkisKaynagi {
   id: string;
   zaman: string;
   kural: string;
-  kip: 'sor' | 'gec' | 'alisma';
+  kip: 'sor' | 'gec' | 'alisma' | 'elle';
   eylem: string;
   gerekce: string | null;
   ayrinti: string;
@@ -318,7 +318,9 @@ export interface KuralGecisiAkisKaynagi {
 }
 // 4273: ad listesi terminal gerekçe penceresi, Terminal kuralları sayfası ve geçilen kurallar listesiyle tek kaynaktır; tanınmayan kod kendisiyle görünür.
 const KURAL_ADI: Readonly<Record<string, string>> = GECIS_KURALI_ADI;
-const KIP_ADI: Readonly<Record<KuralGecisiAkisKaynagi['kip'], string>> = { sor: 'Gerekçeyle geçti', gec: 'Uyarıyla geçti', alisma: 'Alışma kipi' };
+const KIP_ADI: Readonly<Record<KuralGecisiAkisKaynagi['kip'], string>> = {
+  sor: 'Gerekçeyle geçti', gec: 'Uyarıyla geçti', alisma: 'Alışma kipi', elle: 'Elle girişte uyarıyla geçti',
+};
 const EYLEM_ADI: Readonly<Record<string, string>> = {
   baslat: 'Başlatma', devam: 'Devam', devral: 'Devralma', ayar: 'Ayar', katil: 'Katılma', sayim: 'Sayım', onay: 'Onay', bitir: 'Bitirme',
   durus: 'Duruş', hurda: 'Hurda',
@@ -330,7 +332,7 @@ export function kuralGecisiAkisSatiri(k: KuralGecisiAkisKaynagi): UretimAkisiSat
   return {
     id: k.id, zaman: k.zaman, asama: 'uretim', islem: EYLEM_ADI[k.eylem] ?? 'Terminal komutu',
     emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
-    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'terminal',
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: k.kip === 'elle' ? 'elle' : 'terminal',
     sonuc: 'engel_asildi', sahip: null, neden,
     giren: null, nereden: null, cikan: null, nereye: null,
   };

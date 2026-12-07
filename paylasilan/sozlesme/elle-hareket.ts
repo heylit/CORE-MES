@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { ELLE_ENGELLERI } from './kural-gecisi-sabitleri.ts';
 
 // 4248 E1: Üretim akışında web'den saatle üretim girişi ve girişin nedenle düzeltilmesi (madde 3 a, 4 a).
 // 4275: elle girişte başlat ve bitir yoktur: adım başlamamışsa giriş onu başlatır, toplam sayım adıma giren adede ulaşınca adım biter.
@@ -24,7 +25,16 @@ export const elleHareketGovdesi = z.object({
   operatorId: KIMLIK,
   makineId: KIMLIK.nullable(),
   not: z.string().trim().max(ELLE_NEDEN_EN_COK).nullable(),
+  // 4275 (kart madde 6): Uyarıyla geç'li engeller onaysız istekte 409 `elleEngelleri` listesiyle döner; liste onaylanınca istek
+  // bununla (yeni istek kimliğiyle, Risk e5) yeniden gönderilir.
+  engelOnayi: z.boolean().default(false),
 }).strict();
+
+// 409 ayrıntısı: girişin Uyarıyla geçeceği engeller (kod ELLE_ENGELLERI'nden).
+export const elleEngelleriAyrintisi = z.object({
+  elleEngelleri: z.array(z.object({ kod: z.enum(ELLE_ENGELLERI), metin: z.string() })).min(1),
+});
+export type ElleEngelleriAyrintisi = z.output<typeof elleEngelleriAyrintisi>;
 
 export const elleHareketCevabi = z.object({ hareketId: z.number().int(), uyari: z.string().nullable() });
 

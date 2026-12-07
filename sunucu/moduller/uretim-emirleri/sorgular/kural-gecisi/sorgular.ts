@@ -5,7 +5,8 @@ import { AKIS_IMLEC_ANI, AKIS_KOLU, akisParametreleri, ISO } from '../ortak/sorg
 
 // 4213-2: terminalde "Sorarak geç" ile aşılan sunucu engelinin izi (yalnız eklenir).
 export type KuralGecisiEylemi = 'baslat' | 'devam' | 'devral' | 'ayar' | 'katil' | 'sayim' | 'onay' | 'bitir' | 'durus' | 'hurda';
-export type KuralGecisiKipi = 'sor' | 'gec' | 'alisma';
+// 4275: 'elle' Üretim akışından elle girişte Uyarıyla geç'tir (kişi girişi yapan).
+export type KuralGecisiKipi = 'sor' | 'gec' | 'alisma' | 'elle';
 export interface KuralGecisiYazisi {
   uretimEmriId: number; isEmriId: number | null; kisiId: number; kural: GecisDefteriKurali; kip: KuralGecisiKipi; eylem: KuralGecisiEylemi;
   gerekce: string | null; ayrinti: string; makineIdleri: readonly number[];
@@ -42,10 +43,11 @@ export async function alismaIziVarMi(db: Db, kisiId: number, uretimEmriId: numbe
   return satir?.var === true;
 }
 
-// 4273: geçilen kurallar (bütün kipler); yeni kayıt önce, sayfa başına 100 (önceki: son görülen kimlik).
+// 4273: geçilen kurallar (terminalin bütün kipleri); yeni kayıt önce, sayfa başına 100 (önceki: son görülen kimlik). 4275: elle girişin
+// izleri (kip 'elle') terminal listesine ve 7 gün sayısına girmez; Üretim akışında görünür.
 export interface AlismaGecisiOkumasi {
   id: number; uretimEmriId: number; emirNo: string | null; isEmriId: number | null; opNo: number | null; kisiId: number; kural: GecisDefteriKurali;
-  kip: KuralGecisiKipi; hazirlikMaddesi: string | null; gerekce: string | null; eylem: string; ayrinti: string; zaman: string;
+  kip: Exclude<KuralGecisiKipi, 'elle'>; hazirlikMaddesi: string | null; gerekce: string | null; eylem: string; ayrinti: string; zaman: string;
 }
 export function alismaGecisleriGetir(db: Db, onceki: number | null, sinir: number): Promise<AlismaGecisiOkumasi[]> {
   return db.sorgu<AlismaGecisiOkumasi>(
@@ -54,7 +56,7 @@ export function alismaGecisleriGetir(db: Db, onceki: number | null, sinir: numbe
        FROM emir_adimi_kural_gecisi g
        JOIN uretim_emri e ON e.id = g.uretim_emri_id
        LEFT JOIN uretim_emirleri_is_emri ie ON ie.id = g.is_emri_id
-      WHERE ($1::int IS NULL OR g.id < $1)
+      WHERE ($1::int IS NULL OR g.id < $1) AND g.kip <> 'elle'
       ORDER BY g.id DESC LIMIT $2`,
     [onceki, sinir],
   );
@@ -62,11 +64,11 @@ export function alismaGecisleriGetir(db: Db, onceki: number | null, sinir: numbe
 
 // Risk y: Ayarlar özetindeki "son 7 günde M geçiş".
 export async function sonYediGunGecisSayisi(db: Db): Promise<number> {
-  const [s] = await db.sorgu<{ n: number }>(`SELECT count(*)::int AS n FROM emir_adimi_kural_gecisi WHERE zaman > now() - interval '7 days'`);
+  const [s] = await db.sorgu<{ n: number }>(`SELECT count(*)::int AS n FROM emir_adimi_kural_gecisi WHERE zaman > now() - interval '7 days' AND kip <> 'elle'`);
   return s?.n ?? 0;
 }
 
-// 4248 G6: Üretim akışının "Engel aşıldı" kaynağı. Her geçiş (sor, geç, alışma) bir satırdır; adımsız emirde adım ve istasyon boştur.
+// 4248 G6: Üretim akışının "Engel aşıldı" kaynağı. Her geçiş (sor, geç, alışma, 4275 elle) bir satırdır; adımsız emirde adım ve istasyon boştur.
 export interface KuralGecisiAkisSatiri extends UretimAkisiImleci {
   id: string; emirId: number; emirNo: string; parcaNo: string | null; parcaAd: string | null;
   isEmriId: number | null; opNo: number | null; isEmriAd: string | null; istasyonId: number | null;
