@@ -17,9 +17,11 @@ UPDATE uretim_emirleri_hazirlik_maddesi
        surum = surum + 1
  WHERE kod = 'cnc';
 
--- Çizim revizyonu (121 a) ve yayın hiçbir etkide geçilmez.
+-- Çizim revizyonu (121 a) ve yayın hiçbir etkide geçilmez. Risk K1 (3396 a): CNC, çizim ve yayın kapatılamaz; kilit artık okunmayan
+-- durduran sütununa değil koda bağlıdır.
 ALTER TABLE uretim_emirleri_hazirlik_maddesi
-  ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_etki_kilit CHECK (kod NOT IN ('cizim', 'yayin') OR etki = 'durdur');
+  ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_etki_kilit CHECK (kod NOT IN ('cizim', 'yayin') OR etki = 'durdur'),
+  ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_kapanmaz CHECK (kod NOT IN ('cnc', 'cizim', 'yayin') OR acik);
 
 ALTER TABLE emir_adimi_kural_gecisi
   ADD COLUMN hazirlik_maddesi text,
