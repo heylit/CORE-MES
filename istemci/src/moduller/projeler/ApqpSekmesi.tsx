@@ -138,7 +138,7 @@ function PpapDosyalari({ parcalar }: { parcalar: ApqpCevabi['parcalar'] }) {
                     <>
                       <Link to={`${PPAP_YOLU}?ac=${String(d.id)}`}>{`PPAP-${String(d.id)}${d.revizyon === null ? '' : ` · Rev ${d.revizyon}`}`}</Link>
                       <Rozet ton={PSW_TONU[d.pswDurumu]}>{PSW_METNI[d.pswDurumu]}</Rozet>
-                      <span className="tc-prj-soluk">{paketMetni(d.sonPaket)}</span>
+                      <span className="tc-prj-soluk tc-prj-apqp-paket">{paketMetni(d.sonPaket)}</span>
                     </>
                   )}
               </li>
