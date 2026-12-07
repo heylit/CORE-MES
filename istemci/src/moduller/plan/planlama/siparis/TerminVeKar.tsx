@@ -11,7 +11,7 @@ import {
   dengeAcilimi, dengeAdi, dengeEtkin, dengeIsisi, dengeKatYazi, kayitliPlan, planDengesi, siparisMaliyetleri, type DengeSatiri,
 } from './kurallar.ts';
 import { useEmirNo } from '../ortak/emir-no.ts';
-import { KOKPITTE_GOSTER_NOTU, kokpitteGoster } from '../kokpitte.ts';
+import { KOKPITTE_GOSTER_NOTU, KOKPITTE_KUR_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
 // Termin ve kâr (denge): sipariş × termin uzatması (zz30-isi ISI.denge), "Tüm satırlar"da plan dengesi çubuğu ve motorla hesaplanan kartlar
 // (zw-denge sDenge). Plan seçenekleri, teklif ve uzatma önerisi motoru birkaç kez koşturur; hesap sunucunun değerlendirme ucundadır.
@@ -88,7 +88,7 @@ export function TerminVeKar({ calisma, komut, yetki, git, sec, depo, yenile }: P
       <div className="tc-pys" data-parca="denge">
         <GorunumBasligi simge="gauge" baslik="Termin ve kâr dengesi" />
         <BosHarita metin="Plan kurulunca geç biten siparişler ve termin uzatmasının etkisi burada görünür.">
-          {yetki.planYaz && <Dugme tur="birincil" simge="play" onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
+          {yetki.planYaz && <Dugme tur="birincil" simge="play" title={KOKPITTE_KUR_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
         </BosHarita>
         {tum}
       </div>

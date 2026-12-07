@@ -18,7 +18,7 @@ import {
   saatYaz, tarihGirdisi, terminAyari, terminIsisi, terminUyarisi, type FasonSatiri, type FasonTerminAyari, type TerminSatiri,
 } from './kurallar.ts';
 import { isAdi, useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
-import { kokpitteGoster } from '../kokpitte.ts';
+import { KOKPITTE_KUR_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
 // Terminler: kalem × gün (zz30-isi ISI.terminler), satırın altında sihirbazla dönüş tarihi (zz25-sade-takvim SADE.terminler fason, ortak sade
 // kabuğu), "Tüm satırlar"da varsayılan termin, katsayılar, termin bekleyen malzemeler ve fason dönüş terminleri (zv-termin sTerminler).
@@ -192,7 +192,7 @@ export function Terminler({ calisma, komut, yetki, git, sec, depo, yenile }: Pla
       <div className="tc-pys" data-parca="terminler">
         <GorunumBasligi simge="flag" baslik="Malzeme ve fason terminleri" />
         <BosHarita metin="Henüz plan yok; malzemenin ve fasonun ne zaman gerektiği plandan çıkar.">
-          {yetki.planYaz && <Dugme tur="birincil" simge="play" onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
+          {yetki.planYaz && <Dugme tur="birincil" simge="play" title={KOKPITTE_KUR_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
         </BosHarita>
         {tum}
       </div>

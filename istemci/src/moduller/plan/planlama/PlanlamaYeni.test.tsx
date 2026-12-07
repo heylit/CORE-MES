@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { MALIYET_ANAHTARLARI, ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
 import { GORUNUM_KAYITLARI } from './gorunumler.ts';
+import { KOKPITTE_KUR_NOTU } from './kokpitte.ts';
 import { CALISMA_KAYDI, KAPISIZ, MALIYETSIZ, PLANLAMASIZ, YONETICI, ac, sunucuKur } from './test-ortak.tsx';
 
 // Testler yer tutucu metnine bağlı değildir: görünüm kabın `data-gorunum`'undan, şerit sekmelerden okunur (parça teslim edilince değişmezler).
@@ -95,7 +96,10 @@ describe('PlanlamaYeni', () => {
       sunucuKur(YONETICI);
       ac(adres);
       const kap_ = await waitFor(() => { const e = document.querySelector<HTMLElement>(`[data-parca="${parca}"]`); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
-      fireEvent.click(within(kap_).getByRole('button', { name: 'Planı kur' }));
+      const kur = within(kap_).getByRole('button', { name: 'Planı kur' });
+      // Düğme planı kendisi kurmaz; ipucu Kokpit'e gittiğini söyler (Arayüz D4a).
+      expect(kur.getAttribute('title')).toBe(KOKPITTE_KUR_NOTU);
+      fireEvent.click(kur);
       await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, { timeout: 10000 });
       await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('kokpit'); }, { timeout: 10000 });
       cleanup(); vi.unstubAllGlobals();

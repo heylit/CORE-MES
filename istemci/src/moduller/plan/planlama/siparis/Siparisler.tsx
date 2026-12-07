@@ -9,7 +9,7 @@ import { OrtusmeKarti, PartiBolmeKarti, PartiTaramasiKarti, useGorunumDegerlendi
 import { KarTablosu } from './KarTablosu.tsx';
 import { kayitliPlan, siparisAcilimi, siparisIsisi, type SiparisSatiri } from './kurallar.ts';
 import { useEmirNo } from '../ortak/emir-no.ts';
-import { KOKPITTE_GOSTER_NOTU, KOKPITTE_PLANLA, KOKPITTE_PLANLA_NOTU, kokpitteGoster } from '../kokpitte.ts';
+import { KOKPITTE_GOSTER_NOTU, KOKPITTE_KUR_NOTU, KOKPITTE_PLANLA, KOKPITTE_PLANLA_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
 // Siparişler (ysiparis): sipariş × hafta termin riski (zz30-isi ISI.ysiparis), satırın altında açılım (zz24-sade SADE.ysiparis,
 // ortak sade kabuğu), "Tüm satırlar"da asıl sayfa (zz10 partiyi böl, zz11 parti taraması, zz16 örtüşme, zu-yan-sayfalar sSiparisKar). Motor isteyen araçlar
@@ -43,7 +43,7 @@ export function Siparisler({ calisma, komut, yetki, git, sec, depo, yenile }: Pl
       <div className="tc-pys" data-parca="ysiparis">
         <GorunumBasligi simge="list" baslik="Siparişler" />
         <BosHarita metin="Plan kurulunca her siparişin hangi hafta biteceği burada görünür.">
-          {yetki.planYaz && <Dugme tur="birincil" simge="play" onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
+          {yetki.planYaz && <Dugme tur="birincil" simge="play" title={KOKPITTE_KUR_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
         </BosHarita>
         {tum}
       </div>

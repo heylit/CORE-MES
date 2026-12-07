@@ -128,22 +128,22 @@ describe('Sade kabuk', () => {
     expect(document.activeElement).toBe(screen.getByLabelText(/Oran/));
   });
 
-  it("plan eskiyse kayıt kartı eski notu yazar; yetkiliye Kokpit'te planla görünür (yönlendiricisiz çizimde pasif, nedeni yazılı), yetkisize görünmez", () => {
+  it("plan eskiyse kayıt kartı eski notu yazar; yetkiliye Planı Kokpit'te güncelle görünür (yönlendiricisiz çizimde pasif, nedeni yazılı), yetkisize görünmez", () => {
     const t = { ...sayfa([{ ...form(), ilk: () => ({ tur: 'a', oran: '1', ay: '1' }) }]), planEski: true };
     const kaydet = (): void => { fireEvent.click(dugme('Gir')); fireEvent.click(dugme('İleri')); fireEvent.click(dugme('İleri')); fireEvent.click(dugme('Kaydet')); };
     const { unmount } = render(<SadeSayfa tanim={{ ...t, iyilestirYetkisi: true }} />);
     kaydet();
     expect(screen.getByRole('status').textContent).toContain('Plan bu değişikliği henüz içermiyor.');
-    expect((dugme("Kokpit'te planla") as HTMLButtonElement).disabled).toBe(true);
+    expect((dugme("Planı Kokpit'te güncelle") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(PLANA_GIDILEMEZ_NOTU)).toBeTruthy();
     unmount();
     render(<SadeSayfa tanim={t} />);
     kaydet();
     expect(screen.getByRole('status').textContent).toContain('Plan bu değişikliği henüz içermiyor.');
-    expect(screen.queryByRole('button', { name: "Kokpit'te planla" })).toBeNull();
+    expect(screen.queryByRole('button', { name: "Planı Kokpit'te güncelle" })).toBeNull();
   });
 
-  it("yönlendirici içinde Kokpit'te planla Kokpit'e gider (B-2483-36, 4246)", () => {
+  it("yönlendirici içinde Planı Kokpit'te güncelle Kokpit'e gider (B-2483-36, 4246)", () => {
     render(
       <MemoryRouter initialEntries={['/plan/ysiparis']}>
         <Routes>
@@ -154,7 +154,7 @@ describe('Sade kabuk', () => {
       </MemoryRouter>,
     );
     expect(screen.getByText(PLANDA_ARANIR_NOTU)).toBeTruthy();
-    const d = dugme("Kokpit'te planla") as HTMLButtonElement;
+    const d = dugme("Planı Kokpit'te güncelle") as HTMLButtonElement;
     expect(d.disabled).toBe(false);
     fireEvent.click(d);
     expect(screen.getByText('Kokpit')).toBeTruthy();

@@ -69,7 +69,7 @@ describe('P3 Maliyetler', () => {
     expect(within(screen.getByRole('region', { name: 'S1 · Genel gider' })).getByText(/S1 genel gider bilinmiyor/)).toBeTruthy();
   }, 30000);
 
-  it(`hücre seçilince odak formun ilk alanına gider; kayıttan sonra plan eski notu, Kokpit'e giden "Kokpit'te planla" ve "Yeniden düzenle"; Esc açılımı kapatır, odak hücreye döner`, async () => {
+  it(`hücre seçilince odak formun ilk alanına gider; kayıttan sonra plan eski notu, Kokpit'e giden "Planı Kokpit'te güncelle" ve "Yeniden düzenle"; Esc açılımı kapatır, odak hücreye döner`, async () => {
     const govdeler: unknown[] = [];
     sunucuKur(YONETICI, kayit(), { govdeler });
     ac('/plan/maliyet');
@@ -83,7 +83,7 @@ describe('P3 Maliyetler', () => {
     fireEvent.click(within(ac_).getByRole('button', { name: 'Kaydet' }));
     expect(await screen.findByText('T1 saat ücreti 125 TL/sa oldu')).toBeTruthy();
     expect(screen.getByText(/Plan bu değişikliği henüz içermiyor/)).toBeTruthy();
-    expect((screen.getByRole('button', { name: "Kokpit'te planla" }) as HTMLButtonElement).disabled).toBe(false);
+    expect((screen.getByRole('button', { name: "Planı Kokpit'te güncelle" }) as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Yeniden düzenle' }));
     expect((within(screen.getByRole('region', { name: 'S1 · Tezgâh' })).getByLabelText(/Saat ücreti/) as HTMLInputElement).value).toBe('125');
     fireEvent.keyDown(document.body, { key: 'Escape' });
