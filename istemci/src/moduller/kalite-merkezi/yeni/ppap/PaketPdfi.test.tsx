@@ -51,7 +51,7 @@ const ONAY = { onaylayanAd: 'Deneme Onaylayan', onaylayanUnvan: 'ORN- Kalite sor
 function ac(k: TestKullanicisi, pdfOzeti: string | null, secenek: { d?: PpapDosyaCevabi; cakisma?: boolean; onaysiz?: boolean } = {}) {
   const d = secenek.d ?? dosya();
   const paketler: PpapPaketOzeti[] = [{
-    no: 2, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti, hazirlayanUnvan: 'ORN- Mühendis',
+    no: 2, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti, hazirlayanUnvan: 'ORN- Mühendis', gonderenAd: null, gonderme: null, musteriKarari: null, musteriKararNotu: null, kararVerenAd: null, kararZamani: null, musteriPswVar: false,
     ...(secenek.onaysiz ? { onaylayanAd: null, onaylayanUnvan: null, onaylandi: null } : ONAY),
   }];
   const yazmalar: { yol: string; govde: unknown }[] = [];

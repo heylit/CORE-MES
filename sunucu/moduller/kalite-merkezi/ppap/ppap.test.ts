@@ -21,7 +21,7 @@ import { kimlikCozucu } from '../../oturum/disari.ts';
 import { pfmeaKaynagiCozucusuKaydet, resimMerkezdenEkle } from '../studyo.ts';
 import {
   PPAP_ILETILER, aitOlmayanVar, aletKalibrasyonu, halkadan, sarfAyir, hazirlik, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, ppapEkKaydi, ppapPaketEkKaydi, pswden, resimden,
-  secimReddi, yazmaReddi,
+  secimReddi, yazmaReddi, paketEksikSayisi, pswGeriGecisiMi, kararNotuGerekir,
 } from './kurallar.ts';
 import { parcaninSonPpapDosyasi, ppapDegisiklikCozucusuKaydet, ppapPfmeaCozucusuKaydet, ppapProsesCozucusuKaydet } from './servis.ts';
 
@@ -111,6 +111,22 @@ describe('PPAP kuralları (saf)', () => {
   test('PPAP-13 gönderilen dosyanın içeriği yazılmaz; kapalı dosyada hiçbir şey yazılmaz', () => {
     assert.deepEqual(['hazirlaniyor', 'gonderildi', 'sartli', 'onaylandi', 'ret'].map((p) => yazmaReddi(p as 'ret')),
       [null, 'gonderildi', null, 'kapali', 'kapali']);
+  });
+  test('PPAP-28a kural (4206 D5): gönderim eksiği paketin donmuş öğelerinden; PSW (18), saklanan ve gerekmez sayılmaz; okunamayan içerik null; PSW ucunda yalnız geri geçiş; not şartlı ve retde', () => {
+    const paket = (ogeler: unknown) => ({ bicim: 1, dosya: { ogeler } });
+    assert.equal(paketEksikSayisi(paket([
+      { oge: 1, gerek: 'gonder', durum: 'tamam' }, { oge: 2, gerek: 'gonder', durum: 'gerekmez' }, { oge: 3, gerek: 'sakla', durum: null },
+      { oge: 18, gerek: 'gonder', durum: 'bekliyor' }, { oge: 9, gerek: 'gonder', durum: 'bekliyor' }, { oge: 10, gerek: 'gonder', durum: null },
+      { oge: 11, gerek: 'gonder', durum: 'eksik' }, { oge: 4, gerek: 'musteri', durum: null },
+    ])), 3);
+    assert.equal(paketEksikSayisi(paket([])), 0);
+    for (const bozuk of [null, {}, { dosya: null }, paket({}), paket([null]), paket([{ gerek: 'gonder' }]), { bicim: 0, eski: { x: 1 } }]) {
+      assert.equal(paketEksikSayisi(bozuk), null, JSON.stringify(bozuk));
+    }
+    const durumlar = ['hazirlaniyor', 'gonderildi', 'onaylandi', 'sartli', 'ret'] as const;
+    const izinli = durumlar.flatMap((e) => durumlar.filter((y) => pswGeriGecisiMi(e, y)).map((y) => `${e}>${y}`));
+    assert.deepEqual(izinli, ['gonderildi>hazirlaniyor', 'sartli>hazirlaniyor']);
+    assert.deepEqual((['onaylandi', 'sartli', 'ret'] as const).map(kararNotuGerekir), [false, true, true]);
   });
 });
 
@@ -262,14 +278,19 @@ describe('PPAP dosyası (akış)', () => {
     assert.equal((await yaz(okur, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'tamam', musteriGeregi: null, surum: 6 })).statusCode, 403);
   });
 
+  // 4206 D5: ileri PSW geçişleri artık komutla (gönder, müşteri kararı; PPAP-28, PPAP-29). Durumun SONUCUNU sınayan testler durumu
+  // SQL ile kurar (sürüm de komutlar gibi artar); geçiş yolunun kendisi PPAP-28/29/30'da.
+  const pswZorla = async (id: number, durum: string): Promise<PpapDosyaCevabi> => {
+    await o().sahip.sorgu('UPDATE kalite_merkezi_ppap_dosyasi SET psw_durumu = $2, surum = surum + 1 WHERE id = $1', [id, durum]);
+    return dosyaOku(okur, id);
+  };
+
   test('PPAP-8 PSW onay yetkisinde; onaylanan dosya kapanır, değişmez; aynı resme yeni dosya açılır', async () => {
     const resimId = await resimAc('PPAP PSW', 1);
     const d0 = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
     const id = d0.dosya.id;
     assert.equal((await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: 1 })).statusCode, 403);
-    const p = await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'onaylandi', surum: 1 });
-    assert.equal(p.statusCode, 200, p.body);
-    const d1 = p.json() as PpapDosyaCevabi;
+    const d1 = await pswZorla(id, 'onaylandi');
     assert.deepEqual([d1.dosya.pswDurumu, d1.dosya.kapali, oge(d1, 18).durum], ['onaylandi', true, 'tamam']);
     const s = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 2, surum: 2 });
     assert.equal(s.statusCode, 400, s.body);
@@ -307,9 +328,8 @@ describe('PPAP dosyası (akış)', () => {
   test('PPAP-10 gönderilen dosyada seviye ve öğe 400; PSW hazırlanıyor\'a dönünce yazılır; şartlı onayda içerik yeniden yazılır', async () => {
     const resimId = await resimAc('PPAP gonderim', 1);
     const id = ((await yaz(yazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi).dosya.id;
-    const g = await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: 1 });
-    assert.equal(g.statusCode, 200, g.body);
-    assert.deepEqual([(g.json() as PpapDosyaCevabi).dosya.kapali, (g.json() as PpapDosyaCevabi).dosya.surum], [false, 2]);
+    const g = await pswZorla(id, 'gonderildi');
+    assert.deepEqual([g.dosya.kapali, g.dosya.surum], [false, 2]);
     const s = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/seviye`, { seviye: 2, surum: 2 });
     assert.equal(s.statusCode, 400, s.body);
     assert.equal(ileti(s), PPAP_ILETILER.gonderildi);
@@ -321,7 +341,7 @@ describe('PPAP dosyası (akış)', () => {
     assert.equal(geri.statusCode, 200, geri.body);
     const e2 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'tamam', musteriGeregi: null, surum: 3 });
     assert.equal(e2.statusCode, 200, e2.body);
-    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'sartli', surum: 4 })).statusCode, 200);
+    assert.equal((await pswZorla(id, 'sartli')).dosya.surum, 5);
     const e3 = await yaz(yazar, `/kalite-merkezi/ppap/${String(id)}/ogeler/3`, { durum: 'gerekmez', musteriGeregi: null, aciklama: 'ORN- müşteri istemiyor', surum: 5 });
     assert.equal(e3.statusCode, 200, e3.body);
   });
@@ -472,8 +492,7 @@ describe('PPAP dosyası (akış)', () => {
     assert.deepEqual(g9.tur === 'boyutsal' ? g9.secili : null, [n2], 'seçim bütün yazılır: eski satır kalkar');
     assert.equal(await surum(), 5);
 
-    const g = await yaz(kalite, `/kalite-merkezi/ppap/${String(d.dosya.id)}/psw`, { durum: 'gonderildi', surum: 5 });
-    assert.equal(g.statusCode, 200, g.body);
+    assert.equal((await pswZorla(d.dosya.id, 'gonderildi')).dosya.surum, 6);
     const gonderildi = await yaz(yazar, yol(9), { kayitlar: [n1], surum: 6 });
     assert.deepEqual([gonderildi.statusCode, ileti(gonderildi)], [400, PPAP_ILETILER.gonderildi]);
     const kapali = (await (await oku(okur, `/kalite-merkezi/ppap/${String(d.dosya.id)}/ogeler/9/icerik`)).json() as PpapIcerikCevabi).icerik;
@@ -894,7 +913,7 @@ describe('PPAP dosyası (akış)', () => {
 
     // Gönderilen dosyada ek eklenmez, kaldırılmaz; içerik kapali der.
     const s = await surum();
-    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: s })).statusCode, 200);
+    assert.equal((await pswZorla(id, 'gonderildi')).dosya.surum, s + 1);
     const gEk = await yaz(yazar, ekYolu(15), { ozet, ad: 'usta.pdf', surum: s + 1 });
     assert.deepEqual([gEk.statusCode, ileti(gEk)], [400, PPAP_ILETILER.gonderildi]);
     const gKal = await yaz(yazar, `${ekYolu(4)}/${ozet}/kaldir`, { surum: s + 1 });
@@ -1048,6 +1067,28 @@ describe('PPAP dosyası (akış)', () => {
     }
     await hata("UPDATE kalite_merkezi_ppap_paketi SET onaylandi = now() WHERE dosya_id = $1 AND paket_no = 1", /yalnız ekleme/);
     assert.equal(((await oku(okur, yol)).json() as PpapPaketListesiCevabi).paketler.find((p) => p.no === 1)?.pdfOzeti, 'a'.repeat(64));
+    // 4206 D5: gönderim yalnız onaylı ve PDF'li pakete bir kez; müşteri kararı gönderilmiş pakete bir kez; hazırlanan sürüm hiç değişmez.
+    const gonderIle = 'gonderen_id = hazirlayan_id, gonderme = now()';
+    await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${gonderIle} WHERE dosya_id = $1 AND paket_no = 2`, /yalnız ekleme/);
+    await hata('UPDATE kalite_merkezi_ppap_paketi SET gonderen_id = hazirlayan_id WHERE dosya_id = $1 AND paket_no = 1', /kalite_merkezi_ppap_paketi_gonderim_butun/);
+    await hata("UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'onaylandi', karar_veren_id = hazirlayan_id, karar_zamani = now() WHERE dosya_id = $1 AND paket_no = 1", /yalnız ekleme/);
+    for (const ek of ["icerik = '{}'", "pdf_ozeti = repeat('d', 64)", 'hazirlanan_surum = 7', "onaylayan_unvan = 'ORN- yeni'",
+      "musteri_karari = 'onaylandi', karar_veren_id = hazirlayan_id, karar_zamani = now()"]) {
+      await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${ek}, ${gonderIle} WHERE dosya_id = $1 AND paket_no = 1`, /yalnız ekleme/);
+    }
+    await hata('UPDATE kalite_merkezi_ppap_paketi SET hazirlanan_surum = 7 WHERE dosya_id = $1 AND paket_no = 1', /yalnız ekleme/);
+    await o().sahip.sorgu(`UPDATE kalite_merkezi_ppap_paketi SET ${gonderIle} WHERE dosya_id = $1 AND paket_no = 1`, [id]);
+    await hata("UPDATE kalite_merkezi_ppap_paketi SET gonderme = gonderme - interval '1 day' WHERE dosya_id = $1 AND paket_no = 1", /yalnız ekleme/);
+    const kararIle = 'karar_veren_id = hazirlayan_id, karar_zamani = now()';
+    await hata(`UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'sartli', ${kararIle} WHERE dosya_id = $1 AND paket_no = 1`, /kalite_merkezi_ppap_paketi_karar_butun/);
+    await hata(`UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'onaylandi', karar_veren_id = hazirlayan_id WHERE dosya_id = $1 AND paket_no = 1`, /kalite_merkezi_ppap_paketi_karar_butun/);
+    for (const ek of ["gonderme = gonderme - interval '1 day'", "pdf_ozeti = repeat('d', 64)", "icerik = '{}'", 'hazirlanan_surum = 7']) {
+      await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${ek}, musteri_karari = 'onaylandi', ${kararIle} WHERE dosya_id = $1 AND paket_no = 1`, /yalnız ekleme/);
+    }
+    await o().sahip.sorgu(`UPDATE kalite_merkezi_ppap_paketi SET musteri_karari = 'sartli', musteri_karar_notu = 'ORN- not', ${kararIle} WHERE dosya_id = $1 AND paket_no = 1`, [id]);
+    for (const ek of ["musteri_karari = 'onaylandi'", "musteri_karar_notu = 'ORN- yeni not'", "musteri_psw_ozeti = repeat('f', 64)", "karar_zamani = karar_zamani - interval '1 day'"]) {
+      await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${ek} WHERE dosya_id = $1 AND paket_no = 1`, /yalnız ekleme/);
+    }
     // Öteki alt tabloların bağı önce kaldırılır: hatayı paket FK'sı versin.
     await o().sahip.sorgu('DELETE FROM kalite_merkezi_ppap_ogesi WHERE dosya_id = $1', [id]);
     await hata('DELETE FROM kalite_merkezi_ppap_dosyasi WHERE id = $1', /kalite_merkezi_ppap_paketi_dosya/);
@@ -1060,7 +1101,7 @@ describe('PPAP dosyası (akış)', () => {
 
     // Gönderilen dosyada paket hazırlanmaz.
     const sg = await surum();
-    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: sg })).statusCode, 200);
+    assert.equal((await pswZorla(id, 'gonderildi')).dosya.surum, sg + 1);
     const g = await yaz(yazar, yol, { surum: sg + 1 });
     assert.deepEqual([g.statusCode, ileti(g)], [400, PPAP_ILETILER.gonderildi]);
   });
@@ -1233,7 +1274,7 @@ describe('PPAP dosyası (akış)', () => {
     // Gönderilen dosyada son pakete de PDF yazılmaz (yanlış PDF düzeltilemezdi).
     await hazirla();
     const o3 = await yukle(pdfYazar, Buffer.from('%PDF-1.4\n% ORN- PPAP P3\n%%EOF\n'));
-    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: await surum() })).statusCode, 200);
+    await pswZorla(id, 'gonderildi');
     const gonderildi = await pdfYaz(pdfYazar, 3, o3);
     assert.deepEqual([gonderildi.statusCode, ileti(gonderildi)], [400, PPAP_ILETILER.gonderildi]);
     assert.equal(await bagSayisi(3), 0);
@@ -1291,7 +1332,7 @@ describe('PPAP dosyası (akış)', () => {
     // Temizleme: boş değerler alanı temizler. Gönderilen dosyada PSW alanı yazılmaz.
     const bos = await yaz(yazar, yol, await govde({ musteriFirmaId: null, siparisNo: null, parcaAgirligiKg: null }));
     assert.deepEqual([bos.statusCode, (bos.json() as PpapDosyaCevabi).dosya.musteriAd], [200, null]);
-    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: await surum() })).statusCode, 200);
+    await pswZorla(id, 'gonderildi');
     const gonderilen = await yaz(yazar, yol, await govde());
     assert.deepEqual([gonderilen.statusCode, ileti(gonderilen)], [400, PPAP_ILETILER.gonderildi]);
   });
@@ -1335,9 +1376,226 @@ describe('PPAP dosyası (akış)', () => {
     assert.deepEqual([pdfli.statusCode, ileti(pdfli)], [400, PPAP_ILETILER.onayPdfSonrasi]);
     // Gönderilen dosyada onay yok.
     await hazirla();
-    assert.equal((await yaz(kalite, `/kalite-merkezi/ppap/${String(id)}/psw`, { durum: 'gonderildi', surum: await surum() })).statusCode, 200);
+    await pswZorla(id, 'gonderildi');
     const gonderilen = await onayla(kalite, 5);
     assert.deepEqual([gonderilen.statusCode, ileti(gonderilen)], [400, PPAP_ILETILER.gonderildi]);
     assert.equal((await liste()).find((p) => p.no === 5)?.onaylayanAd, null);
+  });
+
+  // 4206 D5: gönderilebilir dosya: seviye 2, gönderilecek elle öğeler gerekçeyle "gerekmez", 9 proses halkasından (ilk parça), 1 balonlu
+  // resimden tamam. Paket yönetici hazırlar, onaylar, PDF'ini yazar (stok ve değişiklik okuması onda).
+  const ilkParca = { durum: 'tamam' };
+  const d5Cozucu = async () => ({ halkalar: [
+    { anahtar: 'rota', durum: 'tamam', ozet: null, yol: null }, { anahtar: 'kontrol', durum: 'tamam', ozet: null, yol: null },
+    { anahtar: 'ilk-parca', durum: ilkParca.durum, ozet: null, yol: null }, { anahtar: 'baglama', durum: 'tamam', ozet: null, yol: null },
+  ] });
+  let d5Pdf = 0;
+  async function d5Dosya(ad: string) {
+    const d = (await yaz(yazar, '/kalite-merkezi/ppap', { resimId: await resimAc(ad, 1), neden: 'yeni-parca', seviye: 2 })).json() as PpapDosyaCevabi;
+    const id = d.dosya.id;
+    const yol = `/kalite-merkezi/ppap/${String(id)}`;
+    const surum = async () => (await dosyaOku(okur, id)).dosya.surum;
+    for (const n of [2, 10, 12, 13, 14]) {
+      const r = await yaz(yazar, `${yol}/ogeler/${String(n)}`, { durum: 'gerekmez', musteriGeregi: null, aciklama: 'ORN- müşteri istemiyor', surum: await surum() });
+      assert.equal(r.statusCode, 200, r.body);
+    }
+    const yukle = async (icerik: Buffer): Promise<string> => {
+      const ozet = createHash('sha256').update(icerik).digest('hex');
+      const r = await yaz(yonetici, `/dosyalar/${ozet}/parca`, { sira: 0, toplam: 1, veri: icerik.toString('base64') });
+      assert.equal(r.statusCode, 200, r.body);
+      return ozet;
+    };
+    const hazirla = async (): Promise<number> => {
+      const r = await yaz(yonetici, `${yol}/paketler`, { surum: await surum() });
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as PpapPaketListesiCevabi).paketler[0]!.no;
+    };
+    const onayla = async (no: number) => { const r = await yaz(yonetici, `${yol}/paketler/${String(no)}/onayla`, {}); assert.equal(r.statusCode, 200, r.body); };
+    const pdf = async (no: number) => {
+      d5Pdf += 1;
+      const r = await yaz(yonetici, `${yol}/paketler/${String(no)}/pdf`, { ozet: await yukle(Buffer.from(`%PDF-1.4\n% ORN- D5 ${String(d5Pdf)}\n%%EOF\n`)) });
+      assert.equal(r.statusCode, 200, r.body);
+    };
+    const hazir = async () => { const no = await hazirla(); await onayla(no); await pdf(no); return no; };
+    const gonder = async (cerez: string | null, s?: number) => yaz(cerez, `${yol}/gonder`, { surum: s ?? await surum() });
+    const karar = async (cerez: string | null, g: Record<string, unknown>, s?: number) =>
+      yaz(cerez, `${yol}/musteri-karari`, { not: null, ek: null, ...g, surum: s ?? await surum() });
+    const liste = async () => ((await oku(okur, `${yol}/paketler`)).json() as PpapPaketListesiCevabi).paketler;
+    return { id, yol, surum, yukle, hazirla, onayla, pdf, hazir, gonder, karar, liste };
+  }
+
+  test('PPAP-28 gönderim (4206 D5): yalnız onayla yetkisi; son paket onaylı, PDF\'li, eksiksiz (pakette donan hâliyle) ve dosyanın bugünkü sürümünden olmalı; D5 öncesi paket eski sayılır; eşzamanlı ikinciden biri 409; gönderen ve zaman pakette', async () => {
+    ppapProsesCozucusuKaydet(d5Cozucu);
+    ilkParca.durum = 'yok';
+    try {
+      const f = await d5Dosya('PPAP D5 gönderim resmi');
+      assert.equal(oge(await dosyaOku(okur, f.id), 9).durum, 'bekliyor');
+      assert.equal((await f.gonder(null)).statusCode, 401);
+      assert.equal((await f.gonder(yazar)).statusCode, 403, 'yaz yetkisi göndermez');
+      assert.equal((await f.gonder(okur)).statusCode, 403);
+      const red = async (anahtar: keyof typeof PPAP_ILETILER, neden: string) => {
+        const s = await f.surum();
+        const r = await f.gonder(yonetici, s);
+        assert.deepEqual([r.statusCode, ileti(r)], [400, PPAP_ILETILER[anahtar]], `${neden}: ${r.body}`);
+        assert.equal(await f.surum(), s, 'reddedilen gönderim sürümü artırmaz');
+      };
+      await red('gonderPaketYok', 'paket yok');
+      const p1 = await f.hazirla();
+      await red('gonderOnaysiz', 'onaysız');
+      await f.onayla(p1);
+      await red('gonderPdfsiz', 'PDF\'siz');
+      await f.pdf(p1);
+      await red('gonderEksik', 'öğe 9 bekliyor');
+      // Risk 23.1 a: canlı dosya sonradan tamamlansa da kapı paketin donmuş içeriğini okur (müşteriye giden PDF eksik sayfalı).
+      ilkParca.durum = 'tamam';
+      assert.equal(oge(await dosyaOku(okur, f.id), 9).durum, 'tamam');
+      await red('gonderEksik', 'canlı tamam, paket eksik');
+      // Paketten sonra dosya değişirse (PSW alanları) paket eskidir.
+      const p2 = await f.hazir();
+      const alan = await yaz(yazar, `${f.yol}/psw-alanlari`, { musteriFirmaId: null, siparisNo: 'ORN-SP-D5', parcaAgirligiKg: null, surum: await f.surum() });
+      assert.equal(alan.statusCode, 200, alan.body);
+      await red('paketEski', 'paketten sonra değişen dosya');
+      // D5 öncesi hazırlanmış paket (sürümü bilinmez) eski sayılır (Risk 23.1 b).
+      const p3 = await f.hazir();
+      const surumYaz = (deger: string) => o().sahip.sorgu(`UPDATE kalite_merkezi_ppap_paketi SET hazirlanan_surum = ${deger} WHERE dosya_id = $1 AND paket_no = $2`, [f.id, p3]);
+      const once = (await o().sahip.tek<{ s: number }>('SELECT hazirlanan_surum AS s FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1 AND paket_no = $2', [f.id, p3]))!.s;
+      assert.equal(once, await f.surum(), 'paket hazırlandığı sürümü taşır');
+      await o().sahip.sorgu('ALTER TABLE kalite_merkezi_ppap_paketi DISABLE TRIGGER kalite_merkezi_ppap_paketi_degismez');
+      await surumYaz('NULL');
+      await o().sahip.sorgu('ALTER TABLE kalite_merkezi_ppap_paketi ENABLE TRIGGER kalite_merkezi_ppap_paketi_degismez');
+      await red('paketEski', 'D5 öncesi paket');
+      await o().sahip.sorgu('ALTER TABLE kalite_merkezi_ppap_paketi DISABLE TRIGGER kalite_merkezi_ppap_paketi_degismez');
+      await surumYaz(String(once));
+      await o().sahip.sorgu('ALTER TABLE kalite_merkezi_ppap_paketi ENABLE TRIGGER kalite_merkezi_ppap_paketi_degismez');
+      assert.equal((await f.gonder(yonetici, (await f.surum()) - 1)).statusCode, 409, 'eski sürüm');
+      // Eşzamanlı iki gönderimden biri geçer; dosya Gönderildi, pakette gönderen ve zaman; önceki paketler gönderilmemiş kalır.
+      const s = await f.surum();
+      const ikisi = await Promise.all([f.gonder(yonetici, s), f.gonder(kalite, s)]);
+      assert.deepEqual(ikisi.map((r) => r.statusCode).sort(), [200, 409], ikisi.map((r) => r.body).join(' | '));
+      const sonra = await dosyaOku(okur, f.id);
+      assert.deepEqual([sonra.dosya.pswDurumu, sonra.dosya.surum, oge(sonra, 18).durum], ['gonderildi', s + 1, 'bekliyor']);
+      const liste = await f.liste();
+      const gonderen = ikisi[0]!.statusCode === 200 ? 'Deneme Yönetici' : 'Deneme ppap-kalite';
+      assert.deepEqual(liste.map((p) => [p.no, p.gonderenAd, typeof p.gonderme, p.musteriKarari, p.musteriPswVar]),
+        [[p3, gonderen, 'string', null, false], [p2, null, 'object', null, false], [p1, null, 'object', null, false]]);
+      // Gönderilen dosya yeniden gönderilmez; içerik yazılmaz.
+      await red('gonderildi', 'ikinci gönderim');
+      const e = await yaz(yazar, `${f.yol}/ogeler/3`, { durum: 'tamam', musteriGeregi: null, surum: await f.surum() });
+      assert.deepEqual([e.statusCode, ileti(e)], [400, PPAP_ILETILER.gonderildi]);
+      // Geri alınan dosyada aynı paket ikinci kez gönderilmez.
+      assert.equal((await yaz(kalite, `${f.yol}/psw`, { durum: 'hazirlaniyor', surum: await f.surum() })).statusCode, 200);
+      await red('paketGonderildi', 'aynı paket');
+      assert.equal((await yaz(okur, `${f.yol}/gonder`, { surum: 1 })).statusCode, 403);
+      assert.equal((await yaz(yonetici, '/kalite-merkezi/ppap/999999/gonder', { surum: 1 })).statusCode, 404);
+    } finally {
+      ilkParca.durum = 'tamam';
+      ppapProsesCozucusuKaydet(bosHalka);
+    }
+  });
+
+  test('PPAP-29 müşteri kararı (4206 D5): yalnız gönderilmiş dosyaya, onayla yetkisiyle; şartlı ve ret not ister; imzalı PSW gönderilen pakete bağlanır ve okur indirir; şartlıdan yeniden sunum; karar bir kez; D5 öncesi gönderilmiş dosyada paketsiz karar, ek 400', async () => {
+    ppapProsesCozucusuKaydet(d5Cozucu);
+    try {
+      const f = await d5Dosya('PPAP D5 karar resmi');
+      const p1 = await f.hazir();
+      const red = async (r: LightMyRequestResponse, durum: number, anahtar: keyof typeof PPAP_ILETILER | null, neden: string) => {
+        assert.equal(r.statusCode, durum, `${neden}: ${r.body}`);
+        if (anahtar !== null) assert.equal(ileti(r), PPAP_ILETILER[anahtar], neden);
+      };
+      await red(await f.karar(yonetici, { karar: 'onaylandi' }), 400, 'kararGonderilmedi', 'gönderilmemiş dosya');
+      assert.equal((await f.gonder(yonetici)).statusCode, 200);
+      await red(await f.karar(null, { karar: 'onaylandi' }), 401, null, 'oturumsuz');
+      await red(await f.karar(yazar, { karar: 'onaylandi' }), 403, null, 'yaz yetkisi');
+      await red(await f.karar(okur, { karar: 'onaylandi' }), 403, null, 'okur');
+      for (const karar of ['sartli', 'ret']) await red(await f.karar(yonetici, { karar }), 400, 'kararNotu', `${karar} notsuz`);
+      for (const g of [{ karar: 'sartli', not: '   ' }, { karar: 'sartli', not: 'x'.repeat(501) }, { karar: 'bekliyor' }, { karar: 'gonderildi' },
+        { karar: 'onaylandi', ek: { ozet: 'xyz', ad: 'ORN.pdf' } }, { karar: 'onaylandi', ek: { ozet: 'a'.repeat(64), ad: '' } }]) {
+        await red(await f.karar(yonetici, g), 400, null, JSON.stringify(g).slice(0, 80));
+      }
+      // İmzalı PSW: yüklenmemiş özet ve izinsiz tür reddedilir, işlem geri alınır (dosya Gönderildi, paket kararsız).
+      await red(await f.karar(yonetici, { karar: 'onaylandi', ek: { ozet: 'b'.repeat(64), ad: 'ORN- imzali.pdf' } }), 400, null, 'yüklenmemiş ek');
+      const metin = await f.yukle(Buffer.from('ORN- düz metin, PDF değil\n'));
+      await red(await f.karar(yonetici, { karar: 'onaylandi', ek: { ozet: metin, ad: 'ORN- imzali.txt' } }), 400, null, 'izinsiz tür');
+      assert.equal((await dosyaOku(okur, f.id)).dosya.pswDurumu, 'gonderildi');
+      assert.equal((await f.liste())[0]?.musteriKarari, null);
+      assert.equal((await f.karar(yonetici, { karar: 'sartli', not: 'ORN- not' }, (await f.surum()) - 1)).statusCode, 409, 'eski sürüm');
+      // Şartlı onay: not kırpılır, imzalı PSW paketin kaydına bağlanır; okur indirir (aynı bayt).
+      const imzali = Buffer.from('%PDF-1.4\n% ORN- müşteri imzalı PSW\n%%EOF\n');
+      const ozet = await f.yukle(imzali);
+      const s = await f.karar(yonetici, { karar: 'sartli', not: '  ORN- boyut 3 için sapma onayı  ', ek: { ozet, ad: 'ORN- imzali PSW.pdf' } });
+      assert.equal(s.statusCode, 200, s.body);
+      assert.deepEqual([(s.json() as PpapDosyaCevabi).dosya.pswDurumu, (s.json() as PpapDosyaCevabi).dosya.kapali], ['sartli', false]);
+      const k1 = (await f.liste()).find((p) => p.no === p1)!;
+      assert.deepEqual([k1.musteriKarari, k1.musteriKararNotu, k1.kararVerenAd, typeof k1.kararZamani, k1.musteriPswVar],
+        ['sartli', 'ORN- boyut 3 için sapma onayı', 'Deneme Yönetici', 'string', true]);
+      const psw = await oku(okur, `${f.yol}/paketler/${String(p1)}/musteri-psw`);
+      assert.equal(psw.statusCode, 200, psw.body);
+      assert.deepEqual(psw.rawPayload, imzali);
+      assert.equal((await oku(null, `${f.yol}/paketler/${String(p1)}/musteri-psw`)).statusCode, 401);
+      assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM dosya_bagi WHERE modul = 'kalite-merkezi' AND kayit = $1",
+        [`ppap-musteri-psw/${String(f.id)}/${String(p1)}`]))!.n, 1);
+      // Şartlıda ikinci karar ve doğrudan gönderim yok; yol: Hazırlanıyor'a al, düzelt, yeni paket, gönder.
+      await red(await f.karar(yonetici, { karar: 'onaylandi' }), 400, 'kararGonderilmedi', 'şartlıda ikinci karar');
+      await red(await f.gonder(yonetici), 400, 'gonderHazirlaniyor', 'şartlıdan doğrudan gönderim');
+      assert.equal((await yaz(kalite, `${f.yol}/psw`, { durum: 'hazirlaniyor', surum: await f.surum() })).statusCode, 200);
+      const p2 = await f.hazir();
+      await red(await oku(okur, `${f.yol}/paketler/${String(p2)}/musteri-psw`), 404, 'musteriPswYok', 'imzasız paket');
+      assert.equal((await f.gonder(yonetici)).statusCode, 200);
+      // Onay notsuz ve eksiz yazılır; dosya kapanır; ilk paketin kararı yerinde kalır.
+      const ok = await f.karar(kalite, { karar: 'onaylandi' });
+      assert.equal(ok.statusCode, 200, ok.body);
+      assert.deepEqual([(ok.json() as PpapDosyaCevabi).dosya.pswDurumu, (ok.json() as PpapDosyaCevabi).dosya.kapali], ['onaylandi', true]);
+      assert.deepEqual((await f.liste()).map((p) => [p.no, p.musteriKarari, p.kararVerenAd, p.musteriPswVar]),
+        [[p2, 'onaylandi', 'Deneme ppap-kalite', false], [p1, 'sartli', 'Deneme Yönetici', true]]);
+      await red(await f.karar(yonetici, { karar: 'ret', not: 'ORN- geç' }), 400, 'kapali', 'kapalı dosya');
+      await red(await f.gonder(yonetici), 400, 'kapali', 'kapalı dosyada gönderim');
+      // Paket kararı bir kez (dosya durumu el ile geri kurulsa da).
+      await pswZorla(f.id, 'gonderildi');
+      await red(await f.karar(yonetici, { karar: 'ret', not: 'ORN- ikinci' }), 409, 'kararVar', 'ikinci paket kararı');
+      assert.equal((await dosyaOku(okur, f.id)).dosya.pswDurumu, 'gonderildi', 'reddedilen karar dosyayı değiştirmez');
+
+      // D5 öncesi gönderilmiş dosya (gönderilmiş paketi yok): karar yalnız dosyaya, imzalı PSW 400 (Risk 23.1 c); eşzamanlı ikiden biri.
+      const e = await d5Dosya('PPAP D5 eski gönderim resmi');
+      await e.hazir();
+      await pswZorla(e.id, 'gonderildi');
+      const ekOzet = await e.yukle(Buffer.from('%PDF-1.4\n% ORN- eski imzali\n%%EOF\n'));
+      await red(await e.karar(yonetici, { karar: 'ret', not: 'ORN- ret', ek: { ozet: ekOzet, ad: 'ORN.pdf' } }), 400, 'kararPaketsizEk', 'paketsiz ek');
+      const es = await e.surum();
+      const iki = await Promise.all([e.karar(yonetici, { karar: 'ret', not: 'ORN- ret' }, es), e.karar(kalite, { karar: 'ret', not: 'ORN- ret' }, es)]);
+      assert.deepEqual(iki.map((r) => r.statusCode).sort(), [200, 409], iki.map((r) => r.body).join(' | '));
+      const ed = await dosyaOku(okur, e.id);
+      assert.deepEqual([ed.dosya.pswDurumu, ed.dosya.kapali], ['ret', true]);
+      assert.equal((await e.liste())[0]?.musteriKarari, null, 'gönderilmemiş pakete karar yazılmaz');
+    } finally {
+      ppapProsesCozucusuKaydet(bosHalka);
+    }
+  });
+
+  test('PPAP-30 PSW ucu (4206 D5): ileri geçişler kapalı (gönderim ve karar kendi komutlarıyla); yalnız Gönderildi ve Şartlıdan Hazırlanıyor\'a geri', async () => {
+    const id = ((await yaz(yazar, '/kalite-merkezi/ppap', { resimId: await resimAc('PPAP D5 PSW ucu resmi', 1), neden: 'yeni-parca' })).json() as PpapDosyaCevabi).dosya.id;
+    const yol = `/kalite-merkezi/ppap/${String(id)}/psw`;
+    const surum = async () => (await dosyaOku(okur, id)).dosya.surum;
+    const gec = async (durum: string) => yaz(kalite, yol, { durum, surum: await surum() });
+    for (const [bas, hedefler] of [['hazirlaniyor', ['gonderildi', 'onaylandi', 'sartli', 'ret', 'hazirlaniyor']],
+      ['gonderildi', ['onaylandi', 'sartli', 'ret', 'gonderildi']], ['sartli', ['gonderildi', 'onaylandi', 'ret', 'sartli']]] as const) {
+      if ((await dosyaOku(okur, id)).dosya.pswDurumu !== bas) await pswZorla(id, bas);
+      for (const hedef of hedefler) {
+        const s = await surum();
+        const r = await gec(hedef);
+        assert.deepEqual([r.statusCode, ileti(r)], [400, PPAP_ILETILER.pswGecisi], `${bas} -> ${hedef}: ${r.body}`);
+        assert.equal(await surum(), s);
+      }
+      if (bas !== 'hazirlaniyor') {
+        const r = await gec('hazirlaniyor');
+        assert.equal(r.statusCode, 200, `${bas} -> hazirlaniyor: ${r.body}`);
+        assert.equal((r.json() as PpapDosyaCevabi).dosya.pswDurumu, 'hazirlaniyor');
+      }
+    }
+    for (const kapali of ['onaylandi', 'ret']) {
+      await pswZorla(id, kapali);
+      const r = await gec('hazirlaniyor');
+      assert.deepEqual([r.statusCode, ileti(r)], [400, PPAP_ILETILER.kapali], kapali);
+    }
+    assert.equal((await yaz(yazar, yol, { durum: 'hazirlaniyor', surum: await surum() })).statusCode, 403);
   });
 });

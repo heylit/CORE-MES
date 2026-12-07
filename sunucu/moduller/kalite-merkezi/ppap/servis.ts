@@ -3,7 +3,7 @@ import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
   PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPaketCevabi, PpapPaketListesiCevabi, PpapPswDurumu,
-  ppapAcGovdesi, ppapEkGovdesi, ppapOgeGovdesi,
+  ppapAcGovdesi, ppapEkGovdesi, ppapMusteriKarariGovdesi, ppapOgeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, PPAP_PAKET_BICIMI, PPAP_DEGISIKLIK_SINIRI, PPAP_PARTI_BELGE_SINIRI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -24,7 +24,7 @@ import * as studyoSorgulari from '../sorgular.ts';
 import { gosterilenRevizyonlar, parcaninEskiResimleri, parcaPfmeasi } from '../studyo.ts';
 import {
   PPAP_ILETILER, PPAP_OGE_ADLARI, agirlikMetni, aitOlmayanVar, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden,
-  aletKalibrasyonu, ekOgesiMi, ppapEkKaydi, ppapPaketEkKaydi, ppapPaketPdfKaydi, resimden, sarfAyir, secimReddi, yazmaReddi, type KaynakSonucu,
+  aletKalibrasyonu, ekOgesiMi, kararNotuGerekir, paketEksikSayisi, ppapEkKaydi, ppapMusteriPswKaydi, pswGeriGecisiMi, ppapPaketEkKaydi, ppapPaketPdfKaydi, resimden, sarfAyir, secimReddi, yazmaReddi, type KaynakSonucu,
 } from './kurallar.ts';
 import { KM_DOSYA_SINIRI, KM_MODULU, eskiRevizyonlar } from '../kurallar.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
@@ -305,8 +305,11 @@ export async function seviyeYaz(db: Db, kisiId: number, id: number, seviye: numb
   return dosyaOku(db, id);
 }
 
+// 4206 D5 (KURGU 23, Risk 23.1 cevap 1): bu uçta yalnız geri geçişler kalır (Gönderildi ya da Şartlı onaydan Hazırlanıyor'a). Gönderim
+// ve müşteri kararı kendi komutlarıyla (kapı ve paket izi); serbest geçiş kapıyı delerdi. Gönderilen paketin izi silinmez.
 export async function pswYaz(db: Db, kisiId: number, id: number, durum: PpapPswDurumu, surum: number): Promise<PpapDosyaCevabi> {
-  await yazilabilir(db, id, surum, false);
+  const d = await yazilabilir(db, id, surum, false);
+  if (!pswGeriGecisiMi(d.pswDurumu, durum)) throw ret('pswGecisi', 'durum');
   if (!(await sorgular.dosyaGuncelle(db, id, surum, { pswDurumu: durum }, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
   return dosyaOku(db, id);
 }
@@ -419,7 +422,7 @@ export async function paketHazirla(db: Db, kullanici: Kullanici, id: number, sur
   const dosya = await dosyaOku(db, id);
   const ogeler: Record<string, PpapIcerik> = {};
   for (const oge of Object.keys(PPAP_ICERIKLI_OGELER).map(Number)) ogeler[String(oge)] = (await ogeIcerigi(db, id, oge)).icerik;
-  const no = await sorgular.paketEkle(db, id, { bicim: PPAP_PAKET_BICIMI, dosya, ogeler }, kullanici.id, await kisiGorevi(db, kullanici.id));
+  const no = await sorgular.paketEkle(db, id, { bicim: PPAP_PAKET_BICIMI, dosya, ogeler }, kullanici.id, await kisiGorevi(db, kullanici.id), dosya.dosya.surum);
   const baglar: DenetimSecimi[] = [];
   for (const [oge, icerik] of Object.entries(ogeler)) {
     if (icerik.tur !== 'ek') continue;
@@ -432,10 +435,13 @@ export async function paketHazirla(db: Db, kullanici: Kullanici, id: number, sur
 }
 
 async function paketOzetleri(db: Db, satirlar: readonly sorgular.PaketSatiri[]) {
-  const adlar = await kisiAdlari(db, satirlar.flatMap((p) => (p.onaylayanId === null ? [p.hazirlayanId] : [p.hazirlayanId, p.onaylayanId])));
+  const adlar = await kisiAdlari(db, satirlar.flatMap((p) => [p.hazirlayanId, p.onaylayanId, p.gonderenId, p.kararVerenId].filter((k) => k !== null)));
+  const ad = (k: number | null): string | null => (k === null ? null : (adlar.get(k) ?? null));
   return satirlar.map((p) => ({
-    no: p.no, hazirlayanAd: adlar.get(p.hazirlayanId) ?? null, hazirlama: p.hazirlama, pdfOzeti: p.pdfOzeti, hazirlayanUnvan: p.hazirlayanUnvan,
-    onaylayanAd: p.onaylayanId === null ? null : (adlar.get(p.onaylayanId) ?? null), onaylayanUnvan: p.onaylayanUnvan, onaylandi: p.onaylandi,
+    no: p.no, hazirlayanAd: ad(p.hazirlayanId), hazirlama: p.hazirlama, pdfOzeti: p.pdfOzeti, hazirlayanUnvan: p.hazirlayanUnvan,
+    onaylayanAd: ad(p.onaylayanId), onaylayanUnvan: p.onaylayanUnvan, onaylandi: p.onaylandi,
+    gonderenAd: ad(p.gonderenId), gonderme: p.gonderme, musteriKarari: p.musteriKarari, musteriKararNotu: p.musteriKararNotu,
+    kararVerenAd: ad(p.kararVerenId), kararZamani: p.kararZamani, musteriPswVar: p.musteriPswOzeti !== null,
   }));
 }
 
@@ -511,6 +517,65 @@ export async function pswAlanlariYaz(
   }
   if (!(await sorgular.pswAlanlariYaz(db, id, g.surum, g, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
   return dosyaOku(db, id);
+}
+
+// 4206 D5 (KURGU 23): gönderim kapısı. Son paket onaylı, PDF'li, donmuş içeriğinde eksik öğesi yok (Risk 23.1 a) ve hazırlandığından beri
+// dosya değişmemiş olmalı (hazırlanan sürüm = bugünkü sürüm; D5 öncesi paket sürümsüzdür, eski sayılır: Risk 23.1 b). Dosya önce kilitlenir
+// ve sürümü artar; pakete gönderen ve zaman bir kez yazılır (eşzamanlı ikinci 409).
+export async function gonder(db: Db, kisiId: number, id: number, surum: number): Promise<PpapDosyaCevabi> {
+  const d = await sorgular.dosyaKilitle(db, id);
+  if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
+  if (d.surum !== surum) throw cakisma(PPAP_ILETILER.surumDegisti);
+  if (d.pswDurumu !== 'hazirlaniyor') throw ret(kapaliMi(d.pswDurumu) ? 'kapali' : d.pswDurumu === 'gonderildi' ? 'gonderildi' : 'gonderHazirlaniyor');
+  const no = await sorgular.sonPaketNo(db, id);
+  const p = no === null ? null : await sorgular.paket(db, id, no);
+  if (no === null || p === null) throw ret('gonderPaketYok');
+  if (p.onaylayanId === null) throw ret('gonderOnaysiz');
+  if (p.pdfOzeti === null) throw ret('gonderPdfsiz');
+  if (p.gonderenId !== null) throw ret('paketGonderildi');
+  if (p.hazirlananSurum !== d.surum) throw ret('paketEski');
+  const eksik = paketEksikSayisi(p.icerik);
+  if (eksik === null || eksik > 0) throw ret('gonderEksik');
+  if (!(await sorgular.dosyaGuncelle(db, id, surum, { pswDurumu: 'gonderildi' }, kisiId))) throw cakisma(PPAP_ILETILER.surumDegisti);
+  if (!(await sorgular.paketGonder(db, id, no, kisiId))) throw cakisma(PPAP_ILETILER.paketGonderildi);
+  return dosyaOku(db, id);
+}
+
+// Müşteri kararı gönderilen son pakete bir kez yazılır; dosyanın PSW durumu karar olur (onaylandı ve ret kapatır). İmzalı PSW isteğe
+// bağlı: içerik önce yüklenir, bağ paketin kendi kaydına kurulur (yanlış tür, eksik içerik dosya modülünün hatasıyla döner, işlem geri
+// alınır). D5 öncesi gönderilmiş dosyada paket yoktur: karar yalnız dosyaya yazılır, imzalı PSW kabul edilmez (Risk 23.1 c).
+export async function musteriKarari(
+  db: Db, kullanici: Kullanici, id: number, g: z.output<typeof ppapMusteriKarariGovdesi>, denetimEki: DenetimEki,
+): Promise<PpapDosyaCevabi> {
+  const d = await sorgular.dosyaKilitle(db, id);
+  if (d === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
+  if (d.surum !== g.surum) throw cakisma(PPAP_ILETILER.surumDegisti);
+  if (d.pswDurumu !== 'gonderildi') throw ret(kapaliMi(d.pswDurumu) ? 'kapali' : 'kararGonderilmedi');
+  if (kararNotuGerekir(g.karar) && g.not === null) throw ret('kararNotu', 'not');
+  const p = await sorgular.sonGonderilenPaket(db, id);
+  if (p === null && g.ek !== null) throw ret('kararPaketsizEk', 'ek');
+  if (p !== null && p.musteriKarari !== null) throw cakisma(PPAP_ILETILER.kararVar);
+  if (!(await sorgular.dosyaGuncelle(db, id, g.surum, { pswDurumu: g.karar }, kullanici.id))) throw cakisma(PPAP_ILETILER.surumDegisti);
+  if (p !== null) {
+    if (g.ek !== null) {
+      const bag = await dosyaTutamak.dosyaBagla(db, kullanici, { ozet: g.ek.ozet, kayit: ppapMusteriPswKaydi(id, p.no), ad: g.ek.ad, belgeTuru: null }, KM_DOSYA_SINIRI);
+      denetimEki([denetimSatiri('bagla', bag)]);
+    }
+    if (!(await sorgular.paketKarari(db, id, p.no, { karar: g.karar, not: g.not, pswOzeti: g.ek?.ozet ?? null }, kullanici.id))) {
+      throw cakisma(PPAP_ILETILER.kararVar);
+    }
+  }
+  return dosyaOku(db, id);
+}
+
+// İmzalı PSW yalnız paketin kendi kaydından akar (oku yetkisiyle; Risk 23.1 cevap 2: müşteri belgesi, süzülecek içerik yok).
+export async function musteriPswOku(db: Db, id: number, no: number): Promise<IkiliCevap> {
+  const p = await sorgular.paket(db, id, no);
+  if (p === null) throw bulunamadi(PPAP_ILETILER.paketYok);
+  if (p.musteriPswOzeti === null) throw bulunamadi(PPAP_ILETILER.musteriPswYok);
+  const akis = await dosyaTutamak.dosyaAkisi(db, ppapMusteriPswKaydi(id, no), p.musteriPswOzeti);
+  if (akis === null) throw bulunamadi(PPAP_ILETILER.musteriPswYok);
+  return akis;
 }
 
 export const PPAP_MUSTERI_SINIRI = 20;

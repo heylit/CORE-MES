@@ -33,7 +33,7 @@ import {
   ppapAcGovdesi, ppapAdayCevabi, ppapDosyaCevabi, ppapDosyaParametresi, ppapIcerikCevabi, ppapListeCevabi, ppapListeSorgusu, ppapOgeGovdesi, ppapOgeParametresi,
   ppapEkGovdesi, ppapEkKaldirGovdesi, ppapEkParametresi, ppapPswGovdesi, ppapSecimGovdesi, ppapSeviyeGovdesi,
   ppapPaketCevabi, ppapPaketEkParametresi, ppapPaketGovdesi, ppapPaketPdfGovdesi, ppapPaketListesiCevabi, ppapPaketParametresi,
-  ppapMusteriCevabi, ppapMusteriSorgusu, ppapPaketOnayGovdesi, ppapPswAlanlariGovdesi,
+  ppapMusteriCevabi, ppapMusteriSorgusu, ppapPaketOnayGovdesi, ppapPswAlanlariGovdesi, ppapGonderGovdesi, ppapMusteriKarariGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import * as ppap from './ppap/servis.ts';
 
@@ -850,6 +850,35 @@ export const uclar: Uc[] = [
     parametre: ppapPaketParametresi,
     cevap: ikiliCevap,
     isle: ({ db, kullanici, parametre }) => ppap.paketPdfOku(db, kullanici, parametre.id, parametre.no),
+  }),
+  // 4206 D5 (KURGU 23): gönderim kapısı ve müşteri kararı (karar 11: Gönderildi'ye geçiren onay yetkisidir); imzalı PSW okumaya açık.
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/gonder',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: ppapDosyaParametresi,
+    govde: ppapGonderGovdesi,
+    cevap: ppapDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => ppap.gonder(db, kullanici.id, parametre.id, govde.surum),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/kalite-merkezi/ppap/:id/musteri-karari',
+    yetki: 'kalite-merkezi.onayla',
+    tekrarKorumali: true,
+    parametre: ppapDosyaParametresi,
+    govde: ppapMusteriKarariGovdesi,
+    cevap: ppapDosyaCevabi,
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => ppap.musteriKarari(db, kullanici, parametre.id, govde, denetimEki),
+  }),
+  uc({
+    yontem: 'GET',
+    yol: '/kalite-merkezi/ppap/:id/paketler/:no/musteri-psw',
+    yetki: 'kalite-merkezi.oku',
+    parametre: ppapPaketParametresi,
+    cevap: ikiliCevap,
+    isle: ({ db, parametre }) => ppap.musteriPswOku(db, parametre.id, parametre.no),
   }),
   uc({
     yontem: 'POST',
