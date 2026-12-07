@@ -54,6 +54,6 @@
 @media (max-width: 767px) {
   /* Dar ekranda çubuk tablonun altında akışta durur; yapışık olsa ekranın çoğunu kaplardı. */
   .tc-hs-cubuk { position: static; }
-  .tc-hs-tablo .tc-hs-tur { inline-size: calc(var(--b-6) * 4.5); min-inline-size: calc(var(--b-6) * 4.5); max-inline-size: calc(var(--b-6) * 4.5); padding-inline: var(--b-2); }
+  .tc-hs-tablo .tc-hs-tur { inline-size: calc(var(--b-6) * 5); min-inline-size: calc(var(--b-6) * 5); max-inline-size: calc(var(--b-6) * 5); padding-inline: var(--b-2); }
   .tc-hs-kaydir { max-block-size: 60vh; }
 }
