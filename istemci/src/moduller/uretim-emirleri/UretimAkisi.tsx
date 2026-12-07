@@ -8,13 +8,14 @@ import {
   type UretimAkisiAraligi, type UretimAkisiAsamasi, type UretimAkisiKaynagi, type UretimAkisiSahibi, type UretimAkisiSonucu,
 } from '#paylasilan/sozlesme/uretim-akisi-sabitleri.ts';
 import {
-  DurumKutusu, Dugme, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useBildirim, useHucreDuzeni, useTelefon,
+  DurumKutusu, Dugme, Girdi, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, Yenile, useBildirim, useHucreDuzeni, useTelefon,
   type DuzenSutunu, type RozetTonu, type Sutun, type TabloGrubu,
 } from '../../ortak/arayuz/index.ts';
 import { useCihazTercihi } from '../../ortak/veri/cihaz-tercihi.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { useYetki } from '../../ortak/veri/yetki.ts';
+import { bugun } from './adim-tablosu.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { akisZamanMetni, zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
@@ -59,6 +60,7 @@ const KAYNAK: Readonly<Record<UretimAkisiKaynagi, { ad: string; simge: 'laptop' 
 const SAHIP: Readonly<Record<UretimAkisiSahibi, string>> = { smartes: 'SmartES', terminal: 'Terminal' };
 const ARALIKLAR: readonly { deger: UretimAkisiAraligi; baslik: string }[] = [
   { deger: '24s', baslik: 'Son 24 saat' }, { deger: '7g', baslik: 'Son 7 gün' }, { deger: '30g', baslik: 'Son 30 gün' },
+  { deger: 'tumu', baslik: 'Tümü' }, { deger: 'ozel', baslik: 'Tarih aralığı' },
 ];
 
 const sorunlu = (s: UretimAkisiSatiri): boolean => SORUNLU_SONUCLAR.includes(s.sonuc);
@@ -135,6 +137,9 @@ function Ayrinti({ s }: { s: UretimAkisiSatiri }) {
 
 export function UretimAkisi({ ara }: { ara: string }) {
   const [aralik, setAralik] = useState<UretimAkisiAraligi>('24s');
+  // 4276: tarih aralığı tesis günüyle, iki uç dahil; seçilince bugün..bugün başlar.
+  const [gunler, setGunler] = useState<{ bas: string; bit: string }>(() => ({ bas: bugun(), bit: bugun() }));
+  const gunHatasi = aralik !== 'ozel' ? null : gunler.bas === '' || gunler.bit === '' ? 'İki tarihi de seçin' : gunler.bit < gunler.bas ? 'Bitiş başlangıçtan önce olamaz' : null;
   const [asama, setAsama] = useState<UretimAkisiAsamasi | ''>('');
   const [kaynak, setKaynak] = useState<UretimAkisiKaynagi | ''>('');
   const [yalnizSorunlu, setYalnizSorunlu] = useState(false);
@@ -158,10 +163,12 @@ export function UretimAkisi({ ara }: { ara: string }) {
   if (asama !== '') q.set('asama', asama);
   if (kaynak !== '') q.set('kaynak', kaynak);
   if (ara !== '') q.set('ara', ara);
+  if (aralik === 'ozel') { q.set('bas', gunler.bas); q.set('bit', gunler.bit); }
   const sorgu = useQuery({
     queryKey: anahtarlar.uretimAkisi(q.toString()),
     queryFn: () => api.get<UretimAkisiCevabi>(`/akis/uretim-akisi?${q.toString()}`),
     placeholderData: (onceki) => onceki,
+    enabled: gunHatasi === null,
   });
   const ilkSayfa = <T,>(yaz: (d: T) => void) => (d: T) => { yaz(d); setSayfa(1); };
   const veri = sorgu.data;
@@ -495,6 +502,14 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const suzgecler = (
     <div className="tc-ua-suzgec">
       <Secim etiket="Zaman" value={aralik} secenekler={ARALIKLAR} onChange={(o) => { ilkSayfa(setAralik)(o.target.value as UretimAkisiAraligi); }} />
+      {aralik === 'ozel' && (
+        <>
+          <Girdi etiket="Başlangıç" type="date" value={gunler.bas} max={gunler.bit || undefined}
+            onChange={(o) => { ilkSayfa(setGunler)({ ...gunler, bas: o.target.value }); }} />
+          <Girdi etiket="Bitiş" type="date" value={gunler.bit} min={gunler.bas || undefined} hata={gunHatasi ?? undefined}
+            onChange={(o) => { ilkSayfa(setGunler)({ ...gunler, bit: o.target.value }); }} />
+        </>
+      )}
       <Secim etiket="Kaynak" value={kaynak} bosSecenek="Tümü" secenekler={(Object.keys(KAYNAK) as UretimAkisiKaynagi[]).map((k) => ({ deger: k, baslik: KAYNAK[k].ad }))}
         onChange={(o) => { ilkSayfa(setKaynak)(o.target.value as UretimAkisiKaynagi | ''); }} />
       <IsaretKutusu etiket={`Yalnız sorunlu${veri ? ` (${sorunluToplam})` : ''}`} checked={yalnizSorunlu} onChange={(o) => { ilkSayfa(setYalnizSorunlu)(o.target.checked); }} />
@@ -510,7 +525,11 @@ export function UretimAkisi({ ara }: { ara: string }) {
       {sorgu.isError && !veri && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Üretim akışı alınamadı.')} yenile={() => { void sorgu.refetch(); }} />}
       {veri && (
         <>
-          {veri.kesildi && <p className="tc-ua-not" role="status">Bu aralıkta çok kayıt var; en yeni kayıtlar listeleniyor. Aralığı daraltın.</p>}
+          {veri.toplamSinirli === true && (
+            <p className="tc-ua-not" role="status">
+              {`En az ${(veri.toplam ?? 0).toLocaleString('tr-TR')} kayıt var; sayım burada durdu, en yeniler listeleniyor. Aralığı ya da süzgeci daraltın.`}
+            </p>
+          )}
           {emreGore && <p className="tc-ua-not">Toplamlar listelenen kayıtlardan; süzgeç ve sayfa değişince değişir.</p>}
           {taslakVar && <p className="tc-ua-not tc-ua-taslak-not" role="note">Giriş adımı başlatır; adım giren adede ulaşınca biter. Saat boşsa giriş bugüne, yalnız tarih yazılırsa o günün sonuna yazılır. Adetler sonradan satırın Düzelt'iyle düzeltilir.</p>}
           <div className="tc-ua-liste">

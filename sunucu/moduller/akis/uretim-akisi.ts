@@ -1,10 +1,14 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi } from '#cekirdek/hata.ts';
-import { sayfaliListe } from '#cekirdek/liste.ts';
+import { uygulananSayfaBoyu } from '#cekirdek/liste.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
-import type { UretimAkisiCevabi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import { URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_KAYNAK_SINIRI, URETIM_AKISI_SAYFA_BOYU } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type {
+  UretimAkisiCevabi, UretimAkisiImleci, UretimAkisiPenceresi, UretimAkisiSatiri, UretimAkisiSorgusu, UretimAkisiYerleriCevabi, UretimAkisiYerleriSorgusu,
+} from '#paylasilan/sozlesme/uretim-akisi.ts';
+import {
+  URETIM_AKISI_ARALIK_SAATI, URETIM_AKISI_KAYNAK_BUTCESI, URETIM_AKISI_PARTI, URETIM_AKISI_SAYFA_BOYU, URETIM_AKISI_SAYIM_SINIRI, URETIM_AKISI_SURE_BUTCESI_MS,
+} from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { istasyonAdlari, makineler } from '../istasyonlar/disari.ts';
 import { uretimAkisiKaliteKayitlari } from '../kalite-merkezi/disari.ts';
@@ -19,7 +23,7 @@ import {
 import type { StokAkisSatiri } from '../stok/disari.ts';
 import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, KAPANIS_OKUMA_ISLEMLERI, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri, AsamaKaynakSatiri } from '../uretim-emirleri/disari.ts';
-import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, konumYeri, smartesAkisSatiri, stokAkisSatiri, yansimaAkisSatiri } from './uretim-akisi-kurallar.ts';
+import { adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, konumYeri, smartesAkisSatiri, stokAkisSatiri, yansimaAkisSatiri } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -34,57 +38,158 @@ const adli = (adlar: ReadonlyMap<number, string>, id: number | null, yedek: stri
 export interface UretimAkisiYansimasi {
   id: number; tur: string; sonuc: 'bekliyor' | 'reddedildi' | 'eslenemedi' | 'hatali'; neden: string | null;
   emirId: number | null; emirNo: string | null; istasyonId: number | null; istasyonKodu: string | null; makineKodu: string | null;
-  kisiId: number; zaman: string;
+  kisiId: number; zaman: string; imlecAni: string; imlecId: string;
 }
-export type UretimAkisiYansimaOkuyucusu = (db: Db, kullanici: Kullanici, bas: string, sinir: number) => Promise<UretimAkisiYansimasi[]>;
+export type UretimAkisiYansimaOkuyucusu = (db: Db, kullanici: Kullanici, p: UretimAkisiPenceresi) => Promise<UretimAkisiYansimasi[]>;
 let yansimaOkuyucusu: UretimAkisiYansimaOkuyucusu | null = null;
 export function uretimAkisiYansimaOkuyucusuKaydet(o: UretimAkisiYansimaOkuyucusu | null): void { yansimaOkuyucusu = o; }
-function yansimalariOku(db: Db, kullanici: Kullanici, bas: string, sinir: number): Promise<UretimAkisiYansimasi[]> {
+function yansimalariOku(db: Db, kullanici: Kullanici, p: UretimAkisiPenceresi): Promise<UretimAkisiYansimasi[]> {
   // Bağsız süreçte satırları sessizce düşürmek yetkili kişiye eksik akış gösterirdi.
   if (yansimaOkuyucusu === null) throw new Error('Üretim akışı: terminal yansıması okuyucusu kablolanmadı');
-  return yansimaOkuyucusu(db, kullanici, bas, sinir);
+  return yansimaOkuyucusu(db, kullanici, p);
 }
 
-// 4218 dilim 1: pencere içindeki satırlar bir kez okunur, adlandırılır, süzülür ve sayfalanır (kaynak başına en çok
-// URETIM_AKISI_KAYNAK_SINIRI satır; aşan pencerede en yeniler, cevap `kesildi` der). Yetki uçtadır; veri kapsamı son olaylarla aynıdır.
+// 4276 (Risk k1-k9): her kaynak en yeniden geriye parti parti okunur (imleç: an, kimlik metni); partiler kaynaklar arasında ana göre
+// birleştirilir (eşit anda kaynak sırası: üretim, stok, aşama, kalite, terminal, SmartES), her satır kurulur ve aynı süzgeçten geçer
+// (akisSayaci, tek eşleme). Bellekte yalnız istenen sayfanın satırları ve sayılar kalır. Eşleşen satır SAYIM_SINIRI'nı aşınca okuma durur;
+// kaynak başına KAYNAK_BUTCESI satır ya da SURE_BUTCESI ms aşılınca da durur (seçici süzgeçle Tümü'de bütün tablo okunmasın). İki durumda
+// toplam okunanın sayısıdır ve cevap `toplamSinirli` der. Okuma ucu tek görüntüde (REPEATABLE READ, db.ts) koşar: partiler birbirini tutar;
+// her ifadenin süre sınırı okuma transaction'ınındır (k4).
 // 4248 G1: kapanış defteri (onay, ret, muafiyet gerekçesi) kapanışı okuyamayan kişiye gelmez; aşama sayısına da girmez.
 // 4248 G3: ilk parça ve numune satırları Kalite Merkezi'ni okuyamayan kişiye gelmez (numune ekranlarıyla aynı yetki); hatalı parça
 // satırları hatalı parça listesiyle aynı yetkidedir (akışı okuyan görür).
 // 4248 G4: CORE'a yazılamayan terminal kayıtları yalnız TMI yansımalarını okuyabilene (arkon.yansima-oku), o ekranın kapsamı ve gizli
 // türleriyle; yetkisizde kaynak okunmaz, sayılara girmez. SmartES hareketleri (kullanıcı adı taşır) yalnız SmartES sayfasını görene.
-export async function uretimAkisi(
-  db: Db, sorgu: UretimAkisiSorgusu, kullanici: Kullanici, sinir = URETIM_AKISI_KAYNAK_SINIRI,
-): Promise<UretimAkisiCevabi> {
+export interface AkisOkumaAyari { parti: number; sayimSiniri: number; kaynakButcesi: number; sureButcesiMs: number }
+export const AKIS_OKUMA_AYARI: AkisOkumaAyari = {
+  parti: URETIM_AKISI_PARTI, sayimSiniri: URETIM_AKISI_SAYIM_SINIRI, kaynakButcesi: URETIM_AKISI_KAYNAK_BUTCESI, sureButcesiMs: URETIM_AKISI_SURE_BUTCESI_MS,
+};
+
+interface Kurulan { an: string; id: string; satir: UretimAkisiSatiri | null }
+interface Okuyucu { tampon: Kurulan[]; i: number; bitti: boolean; okunan: number; doldur: () => Promise<void> }
+
+// Kaynak satırları imleç anahtarıyla okunur; `gor` dışında kalan satır (yetki) imleci ilerletir ama kurulmaz. `kur` girdiyle hizalı döner.
+function okuyucu<K extends UretimAkisiImleci>(
+  pencere: { bas: string | null; bit: string | null }, parti: number,
+  oku: (p: UretimAkisiPenceresi) => Promise<K[]>, kur: (k: readonly K[]) => Promise<(UretimAkisiSatiri | null)[]>, gor: (k: K) => boolean = () => true,
+): Okuyucu {
+  let imlec: { an: string; id: string } | null = null;
+  const o: Okuyucu = {
+    tampon: [], i: 0, bitti: false, okunan: 0,
+    doldur: async () => {
+      const ham = await oku({ ...pencere, imlec, sinir: parti });
+      o.okunan += ham.length;
+      if (ham.length < parti) o.bitti = true;
+      const son = ham.at(-1);
+      if (son !== undefined) imlec = { an: son.imlecAni, id: son.imlecId };
+      const gorunen = ham.filter(gor);
+      const satirlar = await kur(gorunen);
+      o.tampon = gorunen.map((k, j) => ({ an: k.imlecAni, id: k.imlecId, satir: satirlar[j] ?? null }));
+      o.i = 0;
+    },
+  };
+  return o;
+}
+
+// a, b'den önce mi (daha yeni): an azalan, eşitte kaynak sırası, kaynak içinde kimlik metni bayt sırasıyla azalan (SQL COLLATE "C").
+const dahaYeni = (a: Kurulan, ak: number, b: Kurulan, bk: number): boolean =>
+  (a.an !== b.an ? a.an > b.an : ak !== bk ? ak < bk : a.id > b.id);
+
+async function pencereSinirlari(db: Db, sorgu: UretimAkisiSorgusu): Promise<{ bas: string | null; bit: string | null }> {
+  if (sorgu.aralik === 'tumu') return { bas: null, bit: null };
+  if (sorgu.aralik === 'ozel') {
+    // Şema iki tarihi ister; buraya tarihsiz gelen istek şemadan geçmemiştir.
+    if (sorgu.bas === undefined || sorgu.bit === undefined) throw new Error('Özel aralık tarihsiz');
+    return sorgular.gunAraligi(db, sorgu.bas, sorgu.bit);
+  }
   const simdi = Date.parse(await sorgular.simdi(db));
-  const bas = new Date(simdi - URETIM_AKISI_ARALIK_SAATI[sorgu.aralik] * SAAT).toISOString();
-  const kaynaklar = await uretimAkisiKayitlari(db, bas, sinir);
-  const stoklar = await stokAkisKayitlari(db, bas, sinir);
+  return { bas: new Date(simdi - URETIM_AKISI_ARALIK_SAATI[sorgu.aralik] * SAAT).toISOString(), bit: null };
+}
+
+export async function uretimAkisi(
+  db: Db, sorgu: UretimAkisiSorgusu, kullanici: Kullanici, ayar: AkisOkumaAyari = AKIS_OKUMA_AYARI,
+): Promise<UretimAkisiCevabi> {
+  const pencere = await pencereSinirlari(db, sorgu);
+  const ad = adBaglami(db);
   const kapanisOkur = KAPANIS_OKUMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i));
-  const asamaKayitlari = await uretimAkisiAsamaKayitlari(db, bas, sinir);
-  const asamalar = kapanisOkur ? asamaKayitlari : asamaKayitlari.filter((k) => !k.tur.startsWith('kapanis_'));
-  const kaliteKayitlari = islemVarMi(kullanici, 'kalite-merkezi.oku') ? await uretimAkisiKaliteKayitlari(db, bas, sinir) : [];
-  const yansimalar = islemVarMi(kullanici, 'arkon.yansima-oku') ? await yansimalariOku(db, kullanici, bas, sinir) : [];
-  const hareketler = islemVarMi(kullanici, 'sayfa.smartes') ? await uretimAkisiHareketleri(db, bas, sinir) : [];
-  const kisiler = await kisiAdlari(db, tekil([
-    ...kaynaklar.map((k) => k.kisiId), ...stoklar.map((k) => k.kisiId), ...asamalar.map((k) => k.kisiId), ...kaliteKayitlari.map((k) => k.kisiId),
-    ...yansimalar.map((k) => k.kisiId), ...hareketler.map((k) => k.kisiId),
-  ]));
-  const istasyonlar = await istasyonAdlari(db, tekil([
-    ...kaynaklar.map((k) => k.istasyonId), ...stoklar.flatMap((k) => [k.istasyonId, k.kaynakIstasyonId]), ...asamalar.map((k) => k.istasyonId),
-  ]));
-  const tumMakineler = kaynaklar.some((k) => k.makineId !== null) || yansimalar.some((k) => k.makineKodu !== null)
-    || hareketler.some((k) => k.makineKodu !== null)
-    ? await makineler(db, { pasiflerDahil: true }) : [];
-  const makineAdlari = new Map(tumMakineler.map((m) => [m.id, m.ad]));
-  const durusNedenleri = kaynaklar.some((k) => k.durusNedeniId !== null)
-    ? new Map((await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.ad]))
-    : new Map<number, string>();
-  const hurdaNedenleri = kaynaklar.some((k) => k.hurdaNedeniId !== null) || asamalar.some((k) => k.hurdaNedeniId !== null)
-    ? new Map((await hurdaNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.ad]))
-    : new Map<number, string>();
+  const okuyucular: Okuyucu[] = [
+    okuyucu(pencere, ayar.parti, (p) => uretimAkisiKayitlari(db, p), (x) => uretimSatirlari(db, x, ad)),
+    okuyucu(pencere, ayar.parti, (p) => stokAkisKayitlari(db, p), (x) => stokSatirlari(db, x)),
+    okuyucu(pencere, ayar.parti, (p) => uretimAkisiAsamaKayitlari(db, p), (x) => asamaSatirlari(db, x, ad),
+      (x) => kapanisOkur || !x.tur.startsWith('kapanis_')),
+    ...(islemVarMi(kullanici, 'kalite-merkezi.oku')
+      ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiKaliteKayitlari(db, p), (x) => kaliteSatirlari(db, x))] : []),
+    ...(islemVarMi(kullanici, 'arkon.yansima-oku')
+      ? [okuyucu(pencere, ayar.parti, (p) => yansimalariOku(db, kullanici, p), (x) => yansimaSatirlari(db, x, ad))] : []),
+    ...(islemVarMi(kullanici, 'sayfa.smartes')
+      ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiHareketleri(db, p), (x) => smartesSatirlari(db, x, ad))] : []),
+  ];
+  const sayfaBoyu = uygulananSayfaBoyu(sorgu.sayfaBoyu, { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU });
+  const atla = (sorgu.sayfa - 1) * sayfaBoyu;
+  const sayac = akisSayaci(sorgu);
+  const sayfa: UretimAkisiSatiri[] = [];
+  // Taşan sayfa (daralan süzgeç) son sayfaya çekilir (sayfaliListe ile aynı): son tam ya da yarım sayfa ayrıca tutulur.
+  let sonSayfa: UretimAkisiSatiri[] = [];
+  let eslesen = 0;
+  let sinirli = false;
+  const baslangic = Date.now();
+  okuma: for (;;) {
+    let en = -1;
+    for (const [j, o] of okuyucular.entries()) {
+      // Boş tamponlu kaynak okunmadan birleşim sürmez: sıradaki satırı ondan da yeni olabilir. Bütün satırları görünmeyen (yetkisiz)
+      // parti boş tampon bırakır; görünen satır ya da kaynağın sonu gelene kadar okunur.
+      while (o.i >= o.tampon.length && !o.bitti) {
+        if (o.okunan >= ayar.kaynakButcesi || Date.now() - baslangic > ayar.sureButcesiMs) { sinirli = true; break okuma; }
+        await o.doldur();
+      }
+      const b = okuyucular[en];
+      if (o.i < o.tampon.length && (b === undefined || dahaYeni(o.tampon[o.i]!, j, b.tampon[b.i]!, en))) en = j;
+    }
+    const o = okuyucular[en];
+    if (o === undefined) break;
+    const s = o.tampon[o.i++]!.satir;
+    if (s === null || !sayac.ekle(s)) continue;
+    eslesen += 1;
+    if (eslesen > ayar.sayimSiniri) { sinirli = true; break; }
+    if (eslesen > atla && eslesen <= atla + sayfaBoyu) sayfa.push(s);
+    if ((eslesen - 1) % sayfaBoyu === 0) sonSayfa = [];
+    sonSayfa.push(s);
+  }
+  const toplam = Math.min(eslesen, ayar.sayimSiniri);
+  const tasan = !sinirli && toplam > 0 && atla >= toplam;
+  return {
+    satirlar: await adimYerleriniDoldur(db, tasan ? sonSayfa : sayfa),
+    toplam, sayfa: tasan ? Math.ceil(toplam / sayfaBoyu) : sorgu.sayfa, sayfaBoyu,
+    ...(sinirli ? { toplamSinirli: true } : {}),
+    asamalar: sayac.asamalar,
+  };
+}
+
+// Kişi ve istasyon adları her partide okunur; makine listesi ve neden adları istekte bir kez (gerekince).
+interface AdBaglami {
+  makineler: () => Promise<readonly { id: number; kod: string; ad: string; istasyonId: number | null }[]>;
+  durusNedenleri: () => Promise<ReadonlyMap<number, string>>;
+  hurdaNedenleri: () => Promise<ReadonlyMap<number, string>>;
+}
+function adBaglami(db: Db): AdBaglami {
+  const bir = <T>(f: () => Promise<T>): (() => Promise<T>) => { let p: Promise<T> | null = null; return () => (p ??= f()); };
+  return {
+    makineler: bir(() => makineler(db, { pasiflerDahil: true })),
+    durusNedenleri: bir(async () => new Map((await durusNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.ad]))),
+    hurdaNedenleri: bir(async () => new Map((await hurdaNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.ad]))),
+  };
+}
+
+async function uretimSatirlari(db: Db, kaynaklar: readonly AkisKaynakSatiri[], ad: AdBaglami): Promise<UretimAkisiSatiri[]> {
+  if (kaynaklar.length === 0) return [];
+  const kisiler = await kisiAdlari(db, tekil(kaynaklar.map((k) => k.kisiId)));
+  const istasyonlar = await istasyonAdlari(db, tekil(kaynaklar.map((k) => k.istasyonId)));
+  const makineAdlari = kaynaklar.some((k) => k.makineId !== null) ? new Map((await ad.makineler()).map((m) => [m.id, m.ad])) : new Map<number, string>();
+  const durusNedenleri = kaynaklar.some((k) => k.durusNedeniId !== null) ? await ad.durusNedenleri() : new Map<number, string>();
+  const hurdaNedenleri = kaynaklar.some((k) => k.hurdaNedeniId !== null) ? await ad.hurdaNedenleri() : new Map<number, string>();
   const nedenAdi = (k: AkisKaynakSatiri): string | null =>
     (k.durusNedeniId !== null ? durusNedenleri.get(k.durusNedeniId) ?? null : k.hurdaNedeniId !== null ? hurdaNedenleri.get(k.hurdaNedeniId) ?? null : null);
-  const satirlar = kaynaklar.map((k) => akisSatiri({
+  return kaynaklar.map((k) => akisSatiri({
     id: k.id, tur: k.tur, zaman: k.zaman,
     emir: k.emirId === null || k.emirNo === null ? null : { id: k.emirId, no: k.emirNo },
     parca: k.parcaNo === null || k.parcaAd === null ? null : { no: k.parcaNo, ad: k.parcaAd },
@@ -96,29 +201,13 @@ export async function uretimAkisi(
     ret: k.tur === 'ret' && k.retKodu !== null && k.retNedeni !== null && k.retModulu !== null && k.retYolu !== null
       ? { kod: k.retKodu, neden: k.retNedeni, modul: k.retModulu, yol: k.retYolu, girilen: k.retGirilen } : null,
   }, ILETILER));
-  satirlar.push(...await stokSatirlari(db, stoklar, kisiler, istasyonlar));
-  satirlar.push(...await asamaSatirlari(db, asamalar, kisiler, istasyonlar, hurdaNedenleri));
-  satirlar.push(...await kaliteSatirlari(db, kaliteKayitlari, kisiler));
-  satirlar.push(...await yansimaSatirlari(db, yansimalar, kisiler, tumMakineler));
-  satirlar.push(...await smartesSatirlari(db, hareketler, kisiler, tumMakineler));
-  // Kaynakların birleşimi de en yeni önce; sıralama kararlıdır: eşit anda her kaynağın kendi sırası korunur, üretim önce.
-  satirlar.sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman));
-  const suzulen = akisiSuz(satirlar, sorgu);
-  const liste = await sayfaliListe(sorgu, {
-    say: () => Promise.resolve(suzulen.satirlar.length),
-    satirlar: (d) => Promise.resolve(suzulen.satirlar.slice(d.atla, d.atla + d.sinir)),
-    sayfaBoyu: { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU },
-  });
-  return { ...liste, satirlar: await adimYerleriniDoldur(db, liste.satirlar), asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir || stoklar.length >= sinir || asamaKayitlari.length >= sinir || kaliteKayitlari.length >= sinir
-      || yansimalar.length >= sinir || hareketler.length >= sinir,
-  };
 }
 
 // 4248 G2: stok satırı yalnız emir ve iş emri kimliği taşır; emir no, parça ve adım üretim emirlerinden adlandırılır.
-async function stokSatirlari(
-  db: Db, stoklar: readonly StokAkisSatiri[], kisiler: ReadonlyMap<number, string>, istasyonlar: ReadonlyMap<number, string>,
-): Promise<UretimAkisiSatiri[]> {
+async function stokSatirlari(db: Db, stoklar: readonly StokAkisSatiri[]): Promise<UretimAkisiSatiri[]> {
   if (stoklar.length === 0) return [];
+  const kisiler = await kisiAdlari(db, tekil(stoklar.map((k) => k.kisiId)));
+  const istasyonlar = await istasyonAdlari(db, tekil(stoklar.flatMap((k) => [k.istasyonId, k.kaynakIstasyonId])));
   const emirler = new Map((await uretimAkisiEmirleri(db, tekil(stoklar.map((k) => k.emirId)))).map((e) => [e.id, e]));
   const adimlar = await isEmriOzetleri(db, tekil(stoklar.map((k) => k.isEmriId)));
   return stoklar.map((k) => {
@@ -137,11 +226,11 @@ async function stokSatirlari(
 }
 
 // 4248 G1: Emir, Hazırlık, Fason ve Kapanış satırları; fason firması adıyla.
-async function asamaSatirlari(
-  db: Db, asamalar: readonly AsamaKaynakSatiri[], kisiler: ReadonlyMap<number, string>, istasyonlar: ReadonlyMap<number, string>,
-  hurdaNedenleri: ReadonlyMap<number, string>,
-): Promise<UretimAkisiSatiri[]> {
+async function asamaSatirlari(db: Db, asamalar: readonly AsamaKaynakSatiri[], ad: AdBaglami): Promise<UretimAkisiSatiri[]> {
   if (asamalar.length === 0) return [];
+  const kisiler = await kisiAdlari(db, tekil(asamalar.map((k) => k.kisiId)));
+  const istasyonlar = await istasyonAdlari(db, tekil(asamalar.map((k) => k.istasyonId)));
+  const hurdaNedenleri = asamalar.some((k) => k.hurdaNedeniId !== null) ? await ad.hurdaNedenleri() : new Map<number, string>();
   const firmaIdleri = tekil(asamalar.map((k) => k.firmaId));
   const firmalar = firmaIdleri.length === 0 ? new Map<number, string>() : await firmaAdlari(db, firmaIdleri);
   return asamalar.map((k) => asamaAkisSatiri({
@@ -155,8 +244,9 @@ async function asamaSatirlari(
 }
 
 // 4248 G3: Kalite Merkezi satırı emir ve adım kimliği (numunede OP no) taşır; emir no, parça, adım ve istasyon üretim emirlerinden.
-async function kaliteSatirlari(db: Db, kayitlar: readonly KaliteAkisSatiri[], kisiler: ReadonlyMap<number, string>): Promise<UretimAkisiSatiri[]> {
+async function kaliteSatirlari(db: Db, kayitlar: readonly KaliteAkisSatiri[]): Promise<(UretimAkisiSatiri | null)[]> {
   if (kayitlar.length === 0) return [];
+  const kisiler = await kisiAdlari(db, tekil(kayitlar.map((k) => k.kisiId)));
   const emirIdleri = tekil(kayitlar.map((k) => k.emirId));
   const emirler = new Map((await uretimAkisiEmirleri(db, emirIdleri)).map((e) => [e.id, e]));
   const adimlar = await isEmriOzetleri(db, tekil(kayitlar.map((k) => k.isEmriId)));
@@ -168,27 +258,26 @@ async function kaliteSatirlari(db: Db, kayitlar: readonly KaliteAkisSatiri[], ki
     }
   }
   const istasyonlar = await istasyonAdlari(db, tekil([...adimlar.values(), ...oplar.values()].map((a) => a.istasyonId)));
-  return kayitlar.flatMap((k) => {
+  return kayitlar.map((k) => {
     const e = emirler.get(k.emirId);
-    if (e === undefined) return [];
+    if (e === undefined) return null;
     const a = k.isEmriId !== null ? adimlar.get(k.isEmriId) : k.opNo === null ? undefined : oplar.get(`${String(k.emirId)}:${String(k.opNo)}`);
-    return [asamaAkisSatiri({
+    return asamaAkisSatiri({
       id: k.id, tur: k.tur, zaman: k.zaman, emir: { id: e.id, no: e.emirNo },
       parca: e.parcaNo === null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
       adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },
       istasyon: adli(istasyonlar, a?.istasyonId ?? null, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
       adet: k.adet, hurda: null, madde: null, gerekce: k.gerekce, firma: null, balon: k.balon, kritik: k.kritik,
-    })];
+    });
   });
 }
 
 // 4248 G4: terminal kaydının makinesi Arkon kodudur (CORE makine koduyla aynı); emir kimlikle adlandırılır. Emri ya da makinesi
 // bulunamayan kaydın Arkon'daki emir numarası ve makine kodu nedenin başına yazılır (eşlenemeyen kaydın en önemli bilgisi).
-async function yansimaSatirlari(
-  db: Db, yansimalar: readonly UretimAkisiYansimasi[], kisiler: ReadonlyMap<number, string>,
-  tumMakineler: readonly { id: number; kod: string; ad: string; istasyonId: number | null }[],
-): Promise<UretimAkisiSatiri[]> {
+async function yansimaSatirlari(db: Db, yansimalar: readonly UretimAkisiYansimasi[], ad: AdBaglami): Promise<UretimAkisiSatiri[]> {
   if (yansimalar.length === 0) return [];
+  const kisiler = await kisiAdlari(db, tekil(yansimalar.map((k) => k.kisiId)));
+  const tumMakineler = yansimalar.some((k) => k.makineKodu !== null) ? await ad.makineler() : [];
   const emirler = new Map((await uretimAkisiEmirleri(db, tekil(yansimalar.map((k) => k.emirId)))).map((e) => [e.id, e]));
   const kodla = new Map(tumMakineler.map((m) => [m.kod, m]));
   const istasyonIdsi = (k: UretimAkisiYansimasi): number | null =>
@@ -215,11 +304,10 @@ async function yansimaSatirlari(
 }
 
 // 4248 G4: SmartES hareketinin adımı giden kutusundaki iş emridir (emir, parça, istasyon oradan); makine SmartES kodundan.
-async function smartesSatirlari(
-  db: Db, hareketler: readonly SmartesAkisSatiri[], kisiler: ReadonlyMap<number, string>,
-  tumMakineler: readonly { id: number; kod: string; ad: string; istasyonId: number | null }[],
-): Promise<UretimAkisiSatiri[]> {
+async function smartesSatirlari(db: Db, hareketler: readonly SmartesAkisSatiri[], ad: AdBaglami): Promise<UretimAkisiSatiri[]> {
   if (hareketler.length === 0) return [];
+  const kisiler = await kisiAdlari(db, tekil(hareketler.map((k) => k.kisiId)));
+  const tumMakineler = hareketler.some((k) => k.makineKodu !== null) ? await ad.makineler() : [];
   const adimlar = await isEmriOzetleri(db, tekil(hareketler.map((k) => k.isEmriId)));
   const emirler = new Map((await uretimAkisiEmirleri(db, tekil([...adimlar.values()].map((a) => a.uretimEmriId)))).map((e) => [e.id, e]));
   const kodla = new Map(tumMakineler.map((m) => [m.kod, m]));

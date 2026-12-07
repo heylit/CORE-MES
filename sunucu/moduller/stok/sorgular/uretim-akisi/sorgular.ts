@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
+import type { UretimAkisiImleci, UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 
 // 4248 G2: üretim akışı listesinin stok kaynakları. Emre bağlı malzeme isteği (açılış ve kapanış), teslim (gönderim ve sonradan
 // kapanış) ve stok hareketi; teslimin kendi transferi teslim satırıyla zaten görünür, hareket olarak ikinci kez gelmez.
@@ -10,7 +11,7 @@ export type StokAkisTuru =
 
 export interface StokAkisKonumu { id: number; kod: string; ad: string | null; tur: string; istasyonId: number | null }
 
-export interface StokAkisKaynakSatiri {
+export interface StokAkisKaynakSatiri extends UretimAkisiImleci {
   id: string;
   tur: StokAkisTuru;
   zaman: string;
@@ -40,10 +41,19 @@ export interface StokAkisKaynakSatiri {
 const KONUM = (k: string): string =>
   `CASE WHEN ${k}.id IS NULL THEN NULL ELSE json_build_object('id', ${k}.id, 'kod', ${k}.kod, 'ad', ${k}.ad, 'tur', ${k}.tur, 'istasyonId', ${k}.istasyon_id) END`;
 
-// Her kol kendi zamanında en yeni `sinir` satırı verir (uretimAkisiKayitlari ile aynı kalıp); birleşim en yeni `sinir` satıra kesilir.
-export function uretimAkisiStokKayitlari(db: Db, bas: string, sinir: number): Promise<StokAkisKaynakSatiri[]> {
+// 4276: üretim akışı kolu: pencere ($1 bas dahil, $2 bit hariç), imleçten sonrası ($3 an, $4 kimlik), en yeni $5 satır; sıra kolda ve
+// birleşimde aynı (an, kimlik metni bayt sırasıyla, azalan). Kalıp uretim-emirleri AKIS_KOLU ile aynıdır (akış parti testleri ikisini de sınar).
+const AKIS_KOLU = (an: string, kimlik: string): string =>
+  `${an} IS NOT NULL AND ($1::timestamptz IS NULL OR ${an} >= $1::timestamptz) AND ($2::timestamptz IS NULL OR ${an} < $2::timestamptz)
+   AND ($3::timestamptz IS NULL OR ${an} < $3::timestamptz OR (${an} = $3::timestamptz AND (${kimlik}) COLLATE "C" < $4::text))
+   ORDER BY ${an} DESC, (${kimlik}) COLLATE "C" DESC LIMIT $5`;
+const AKIS_IMLEC_ANI = (an: string): string => `to_char(${an} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+const akisParametreleri = (p: UretimAkisiPenceresi): unknown[] => [p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir];
+
+// Her kol kendi zamanında imleçten sonraki en yeni `sinir` satırı verir (uretimAkisiKayitlari ile aynı kalıp); birleşim en yeni `sinir` satıra kesilir.
+export function uretimAkisiStokKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<StokAkisKaynakSatiri[]> {
   return db.sorgu<StokAkisKaynakSatiri>(
-    `SELECT b.id, b.tur, ${zamanMetni('b.an')} AS zaman, b.emir_id AS "emirId", b.is_emri_id AS "isEmriId", b.malzeme_id AS "malzemeId",
+    `SELECT b.id, b.tur, ${zamanMetni('b.an')} AS zaman, ${AKIS_IMLEC_ANI('b.an')} AS "imlecAni", b.id AS "imlecId", b.emir_id AS "emirId", b.is_emri_id AS "isEmriId", b.malzeme_id AS "malzemeId",
             b.miktar::text AS miktar, b.karsilanan::text AS karsilanan, ${KONUM('kk')} AS kaynak, ${KONUM('hk')} AS hedef,
             b.istasyon_id AS "istasyonId", b.kaynak_istasyon_id AS "kaynakIstasyonId", b.kisi_id AS "kisiId", b.durum,
             b.cikis_nedeni AS "cikisNedeni", b.giris_kaynagi AS "girisKaynagi", b.statu_degisti AS "statuDegisti",
@@ -53,37 +63,35 @@ export function uretimAkisiStokKayitlari(db: Db, bas: string, sinir: number): Pr
                  i.miktar, NULL::numeric AS karsilanan, NULL::int AS kaynak_konum_id, NULL::int AS hedef_konum_id, i.istasyon_id, i.kaynak_istasyon_id,
                  i.kisi_id, 'acik' AS durum, NULL::text AS cikis_nedeni, NULL::text AS giris_kaynagi, false AS statu_degisti, false AS geri_alindi,
                  NULL::int AS geri_alinan_id, i.aciklama AS neden
-            FROM stok_malzeme_istegi i WHERE i.uretim_emri_id IS NOT NULL AND i.acilis >= $1::timestamptz ORDER BY i.acilis DESC, i.id DESC LIMIT $2)
+            FROM stok_malzeme_istegi i WHERE i.uretim_emri_id IS NOT NULL AND ${AKIS_KOLU('i.acilis', "'si' || i.id")})
          UNION ALL
          (SELECT 'sk' || i.id, 'istek_kapandi', i.guncelleme, i.uretim_emri_id, NULL, i.malzeme_id, i.miktar, i.karsilanan, NULL, NULL, i.istasyon_id,
                  i.kaynak_istasyon_id, i.kapatan_kisi_id, i.durum, NULL, NULL, false, false, NULL, i.red_nedeni
-            FROM stok_malzeme_istegi i WHERE i.uretim_emri_id IS NOT NULL AND i.durum IN ('teslim', 'iptal') AND i.guncelleme >= $1::timestamptz
-           ORDER BY i.guncelleme DESC, i.id DESC LIMIT $2)
+            FROM stok_malzeme_istegi i WHERE i.uretim_emri_id IS NOT NULL AND i.durum IN ('teslim', 'iptal')
+             AND ${AKIS_KOLU('i.guncelleme', "'sk' || i.id")})
          UNION ALL
          (SELECT 'tg' || t.id, 'teslim_gonderildi', t.gonderim, t.uretim_emri_id, t.is_emri_id, t.malzeme_id, t.miktar,
                  CASE WHEN t.kapanis = t.gonderim THEN t.alinan END, t.kaynak_konum_id, t.hedef_konum_id, NULL, NULL, t.gonderen_kisi_id,
                  CASE WHEN t.kapanis = t.gonderim THEN t.durum ELSE 'yolda' END, NULL, NULL, false, false, NULL, t.aciklama
-            FROM stok_teslim t WHERE t.uretim_emri_id IS NOT NULL AND t.gonderim >= $1::timestamptz ORDER BY t.gonderim DESC, t.id DESC LIMIT $2)
+            FROM stok_teslim t WHERE t.uretim_emri_id IS NOT NULL AND ${AKIS_KOLU('t.gonderim', "'tg' || t.id")})
          UNION ALL
          (SELECT 'tk' || t.id, 'teslim_kapandi', t.kapanis, t.uretim_emri_id, t.is_emri_id, t.malzeme_id, t.miktar, t.alinan, t.kaynak_konum_id,
                  t.hedef_konum_id, NULL, NULL, t.kapatan_kisi_id, t.durum, NULL, NULL, false, false, NULL, COALESCE(t.red_nedeni, t.itiraz_nedeni)
-            FROM stok_teslim t WHERE t.uretim_emri_id IS NOT NULL AND t.kapanis IS NOT NULL AND t.kapanis > t.gonderim AND t.kapanis >= $1::timestamptz
-           ORDER BY t.kapanis DESC, t.id DESC LIMIT $2)
+            FROM stok_teslim t WHERE t.uretim_emri_id IS NOT NULL AND t.kapanis IS NOT NULL AND t.kapanis > t.gonderim
+             AND ${AKIS_KOLU('t.kapanis', "'tk' || t.id")})
          UNION ALL
          (SELECT 'sh' || h.id, 'hareket', h.zaman, h.uretim_emri_id, h.is_emri_id, h.malzeme_id, h.miktar, NULL, h.kaynak_konum_id, h.hedef_konum_id,
                  NULL, NULL, h.kisi_id, h.tur, h.cikis_nedeni, h.giris_kaynagi,
                  h.kaynak_konum_id IS NOT DISTINCT FROM h.hedef_konum_id AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id,
                  EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id), h.geri_alinan_id::int, h.aciklama
             FROM stok_hareketi h
-           WHERE h.uretim_emri_id IS NOT NULL AND h.zaman >= $1::timestamptz
-             AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.hareket_id = h.id)
-           ORDER BY h.zaman DESC, h.id DESC LIMIT $2)
+           WHERE h.uretim_emri_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM stok_teslim t WHERE t.hareket_id = h.id)
+             AND ${AKIS_KOLU('h.zaman', "'sh' || h.id")})
        ) b
        LEFT JOIN stok_konum kk ON kk.id = b.kaynak_konum_id
        LEFT JOIN stok_konum hk ON hk.id = b.hedef_konum_id
-      ORDER BY b.an DESC, b.id DESC
-      LIMIT $2`,
-    [bas, sinir],
+      ORDER BY b.an DESC, b.id COLLATE "C" DESC LIMIT $5`,
+    akisParametreleri(p),
   );
 }
 
