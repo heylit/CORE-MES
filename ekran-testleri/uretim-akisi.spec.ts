@@ -227,10 +227,14 @@ test('Üretim akışı: Düzelt satırda yerinde düzeltme taslağı, yeni adet 
   await ac('/uretim-emirleri?gorunum=akis');
   const tablo = page.getByRole('table', { name: 'Üretim akışı' });
   // Düzelt satırın kendisinde, adedin yanında; basınca satır yerinde düzeltme taslağına döner (yan pencere açılmaz).
+  // Telefon kartında adet sütunu yok: düzeltilecek adet Düzelt'in yanında.
+  if (page.viewportSize()!.width < 768) await expect(tablo.getByText('Sağlam 40', { exact: true })).toBeVisible();
   await tablo.getByRole('button', { name: 'Düzelt: 5 Ara 2026 10:40 Sağlam' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await expect(tablo.getByText('Düzelt', { exact: true })).toBeVisible();
+  await expect(tablo.locator('.tc-rozet').filter({ hasText: /^Düzelt$/ })).toBeVisible();
   await expect(tablo.getByRole('button', { name: /^Düzelt: 5 Ara 2026 10:40/ })).toHaveCount(0);
+  // Taslak düzeltilen kaydı ve eski adedi gösterir.
+  await expect(tablo.getByText('5 Ara 2026 10:40 · eski sağlam 40')).toBeVisible();
   // Yerinde: geniş ekranda yeni satır eklenmez, düzeltilen satır sırasında kalır (terminal satırı altında).
   if (page.viewportSize()!.width >= 768) {
     await expect(tablo.locator('tbody tr')).toHaveCount(2);

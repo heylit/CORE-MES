@@ -14,13 +14,15 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { dogrulama } from '#cekirdek/hata.ts';
 import { elleIlkParcaCozucusu, emirBaslat, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
-  DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON,
+  DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SAYIM_YOK, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_ACIK_ADIM, ELLE_BITMIS_ADIM, ELLE_FASON,
   ELLE_HURDA_NEDENI, ELLE_OPERATOR, ELLE_ZAMAN_ILERI,
 } from './elle-hareket-kurallar.ts';
 import { KAPANIS_KILITLI, KAPSAM_DISI, KAYIT_ANI_ESKI } from './kurallar.ts';
+import { hurdaSayimDinle, saglamSayimDinle } from './sayim-olayi.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -326,8 +328,15 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
 
   test('düzelt: sağlam satırı yeni adetle; fark düzeltme sayımı, bitmiş adımın sağlamı, ikinci düzeltme etkin adetten; defter', async () => {
     const { id, a1, saglam } = await elleAdimi();
+    const olaylar: [string, string, number | null][] = [];
+    const birak = saglamSayimDinle(async (_db, olay) => { if (olay.uretimEmriId === id) olaylar.push([olay.fark, olay.kaliteDurumu, olay.refakatPartisiId]); });
     const r = await duzelt(id, { sayimId: saglam.id, adet: 90, hurdaNedeniId: null, neden: 'ORN- sayım hatası' });
+    birak();
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(olaylar, [['-10', 'serbest', null]], 'stok olayı farkla, asıl satırın refakat partisiyle');
+    const kopyalar = await o().sahip.sorgu<{ k: string }>(
+      `SELECT concat_ws('/', istasyon_id, makine_id, refakat_partisi_id, kisi_id) AS k FROM uretim_sayimi WHERE is_emri_id = $1 AND tur = 'saglam' ORDER BY id`, [a1]);
+    assert.equal(new Set(kopyalar.map((x) => x.k)).size, 1, 'düzeltme satırı asıl satırın istasyon, makine, refakat ve kişisini taşır');
     assert.equal(await saglamAdedi(id, a1), 90);
     const op = kim('operator').id;
     assert.deepEqual((await sayimlar(a1)).filter((x) => x.duzeltme).map(({ tur, adet, kaynak, kisi }) => ({ tur, adet, kaynak, kisi })),
@@ -351,8 +360,12 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
   test('düzelt: hurda nedeni değişirse etkin nedenle eksi, yeni nedenle artı iki satır; neden aynıysa tek fark', async () => {
     const { id, a1, hurda } = await elleAdimi();
     const yeni = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('GG-CPK', 'Deneme çapak', 902) RETURNING id"))!.id;
+    const fireler: [string, number][] = [];
+    const birak = hurdaSayimDinle(async (_db, olay) => { if (olay.uretimEmriId === id) fireler.push([olay.fark, olay.hurdaNedeniId]); });
     const r = await duzelt(id, { sayimId: hurda.id, adet: 3, hurdaNedeniId: yeni, neden: 'ORN- neden yanlış' });
+    birak();
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    assert.deepEqual(fireler, [['-2', nedenId], ['3', yeni]], 'fire olayı iki satırla, kendi nedenleriyle');
     const sonraki = (await sayimlar(a1)).filter((x) => x.id > hurda.id && x.tur === 'hurda');
     assert.deepEqual(sonraki.map(({ adet, neden }) => ({ adet, neden })), [{ adet: -2, neden: nedenId }, { adet: 3, neden: yeni }]);
     assert.equal((await duzelt(id, { sayimId: hurda.id, adet: 1, hurdaNedeniId: null, neden: 'ORN- bir tane' })).durum, 200);
@@ -371,6 +384,47 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.equal(t2.durum, 200, JSON.stringify(t2.govde));
     const bilgi = await istek<{ adet: number; engel: string | null }>('planlama', 'GET', `/adimli-emirler/elle-duzeltme/${String(terminal)}`);
     assert.deepEqual([bilgi.durum, bilgi.govde.adet, bilgi.govde.engel], [200, 3, DUZELT_YETKI], 'bilgi etkin adedi ve engeli söyler');
+  });
+
+  test('düzelt: stok dinleyicisi reddederse (teslim edilenin altına inme) hiçbir şey yazılmaz; emir ve adım değişmez', async () => {
+    const { id, a2 } = await elleAdimi();
+    assert.equal((await gir(id, govde(a2, { baslangic: once(8), bitis: once(7), saglam: 100 }))).durum, 200);
+    const adimlar = (await ayrinti(id)).isEmirleri;
+    const sonAdim = adimlar.at(-1)!.id;
+    for (const [i, a] of adimlar.entries()) {
+      if (a.id === adimlar[0]!.id || a.id === a2) continue;
+      assert.equal((await gir(id, govde(a.id, { baslangic: once(7 - i), bitis: once(6 - i), saglam: 100 }))).durum, 200);
+    }
+    const son = (await sayimlar(sonAdim)).find((x) => x.tur === 'saglam')!;
+    const emirSaglami = async () => (await o().sahip.tek<{ s: number | null }>('SELECT saglam_adet AS s FROM uretim_emri WHERE id = $1', [id]))?.s ?? null;
+    const sayi = async (tablo: string) => (await o().sahip.tek<{ n: number }>(`SELECT count(*)::int AS n FROM ${tablo} WHERE ${tablo === 'uretim_sayimi' ? 'emir_id' : 'uretim_emri_id'} = $1`, [id]))!.n;
+    const once_ = { emir: await emirSaglami(), adim: await saglamAdedi(id, sonAdim), sayim: await sayi('uretim_sayimi'), defter: await sayi('uretim_emirleri_elle_hareket') };
+    assert.equal(once_.emir, 100, 'son adım emri bitirdi');
+    // Stok: 95 adet teslim edildi; eksi fark teslimin altına inerse dinleyici reddeder (stok/servis/uretim.ts kuralı).
+    const birak = saglamSayimDinle(async (_db, olay) => { if (Number(olay.fark) < 0) throw dogrulama('95 adet teslim edildi; sayı bunun altına düşürülemez', 'saglamAdet'); });
+    try {
+      const r = await duzelt(id, { sayimId: son.id, adet: 90, hurdaNedeniId: null, neden: 'ORN- sayım' });
+      assert.deepEqual([r.durum, r.govde.mesaj], [400, '95 adet teslim edildi; sayı bunun altına düşürülemez']);
+    } finally {
+      birak();
+    }
+    assert.deepEqual({ emir: await emirSaglami(), adim: await saglamAdedi(id, sonAdim), sayim: await sayi('uretim_sayimi'), defter: await sayi('uretim_emirleri_elle_hareket') }, once_);
+  });
+
+  test('düzelt sınırları: başka emrin sayımı yol emriyle düzeltilmez, kapsam dışı 403, pasif hurda nedeni 400; hiçbiri yazmaz', async () => {
+    const { id, a1, saglam, hurda } = await elleAdimi();
+    const baska = await emirAc();
+    const r1 = await duzelt(baska.id, { sayimId: saglam.id, adet: 90, hurdaNedeniId: null, neden: 'ORN-' });
+    assert.deepEqual([r1.durum, r1.govde.mesaj], [404, DUZELT_SAYIM_YOK]);
+    const merkez = (await o().sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('GGM-KAPSAM-D', 'Deneme başka merkez D') RETURNING id"))!.id;
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [kim('kapsamli').id, merkez]);
+    await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1', [kim('kapsamli').id]);
+    const r2 = await duzelt(id, { sayimId: saglam.id, adet: 90, hurdaNedeniId: null, neden: 'ORN-' }, 'kapsamli');
+    assert.deepEqual([r2.durum, r2.govde.mesaj], [403, KAPSAM_DISI]);
+    const pasif = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira, aktif) VALUES ('GG-PSF-D', 'Deneme pasif D', 903, false) RETURNING id"))!.id;
+    const r3 = await duzelt(id, { sayimId: hurda.id, adet: 2, hurdaNedeniId: pasif, neden: 'ORN-' });
+    assert.deepEqual([r3.durum, r3.govde.alan], [400, 'hurdaNedeniId']);
+    assert.deepEqual((await sayimlar(a1)).filter((x) => x.id > Math.max(saglam.id, hurda.id)), [], 'hiçbir düzeltme sayımı yazılmadı');
   });
 
   test('düzelt reddi: geçmiş giriş ve düzeltme satırı, kapanışı tamam emir, sonraki adımın işlediği, eksiye inen; hiçbiri adımı değiştirmez', async () => {

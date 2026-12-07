@@ -354,22 +354,33 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const taslakVar = taslaklar.length > 0;
   // Düzeltilebilen sayım satırında Düzelt satırın kendisindedir: geniş ekranda adedin yanında, telefonda kartın ayrıntı satırında
   // (kartta adet sütunu yok). Basınca satır o yerde düzeltme taslağına döner.
-  const duzeltDugmesi = (r: UretimAkisiSatiri, metinli: boolean) => {
+  const duzeltDugmesi = (r: UretimAkisiSatiri) => {
     const aday = taslakBul(r.id) === undefined && duzeltmeTaslagi(r.id) === undefined ? duzeltmeAdayi(r, sayimDuzeltebilir) : null;
     if (aday === null) return null;
     return (
       <Dugme simge="edit" aria-label={`Düzelt: ${zamanMetni(r.zaman) ?? ''} ${aday.tur === 'saglam' ? 'Sağlam' : 'Hurda'}`} title="Düzelt" disabled={kaydediliyor}
-        onClick={(o) => { o.stopPropagation(); void duzeltmeAc(r); }}>{metinli ? 'Düzelt' : null}</Dugme>
+        onClick={(o) => { o.stopPropagation(); void duzeltmeAc(r); }}>Düzelt</Dugme>
     );
   };
   const duzeltSutunu = telefon ? 'neden' : null;
   const tabanSutunlari: readonly Sutun<UretimAkisiSatiri>[] = !girebilir ? SUTUNLAR : SUTUNLAR.map((x): Sutun<UretimAkisiSatiri> => {
     if (x.anahtar === duzeltSutunu) {
-      return { ...x, hucre: (r) => { const d = duzeltDugmesi(r, true); return d === null ? x.hucre(r) : <span className="tc-ua-duzelt">{x.hucre(r)}{d}</span>; } };
+      // Telefon kartında adet sütunu yok: düzeltilecek adet Düzelt'in yanında görünür.
+      return { ...x, hucre: (r) => {
+        const d = duzeltDugmesi(r);
+        const aday = d === null ? null : duzeltmeAdayi(r, sayimDuzeltebilir);
+        if (aday === null) return x.hucre(r);
+        return (
+          <span className="tc-ua-duzelt-kart">
+            {r.neden !== null && <span>{r.neden}</span>}
+            <span className="tc-ua-duzelt"><span>{aday.tur === 'saglam' ? 'Sağlam' : 'Hurda'} {ya(r[aday.tur])}</span>{d}</span>
+          </span>
+        );
+      } };
     }
     if (duzeltSutunu !== null || (x.anahtar !== 'saglam' && x.anahtar !== 'hurda')) return x;
     return { ...x, hucre: (r) => {
-      const d = duzeltmeAdayi(r, sayimDuzeltebilir)?.tur === x.anahtar ? duzeltDugmesi(r, false) : null;
+      const d = duzeltmeAdayi(r, sayimDuzeltebilir)?.tur === x.anahtar ? duzeltDugmesi(r) : null;
       return d === null ? x.hucre(r) : <span className="tc-ua-duzelt">{x.hucre(r)}{d}</span>;
     } };
   });
@@ -383,7 +394,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
     if (x.anahtar === 'zaman') {
       return { ...x, hucre: (r) => {
         const t = taslakBul(r.id);
-        return t === undefined ? x.hucre(r) : <Rozet ton="bilgi">{t.duzelt === undefined ? 'Yeni' : 'Düzelt'}</Rozet>;
+        if (t === undefined) return x.hucre(r);
+        if (t.duzelt === undefined) return <Rozet ton="bilgi">Yeni</Rozet>;
+        // Düzeltilen kaydın kimliği taslakta kalır: zamanı ve düzeltmeden önceki adet (Arayüz bakışı).
+        return (
+          <span className="tc-ua-duzelt-kimlik">
+            <Rozet ton="bilgi">Düzelt</Rozet>
+            <small>{zamanMetni(t.duzelt.asil.zaman)} · eski {t.duzelt.tur === 'saglam' ? 'sağlam' : 'hurda'} {t.duzelt.etkin}</small>
+          </span>
+        );
       } };
     }
     if (x.anahtar === 'durum') {
@@ -403,7 +422,12 @@ export function UretimAkisi({ ara }: { ara: string }) {
         // Düzeltme taslağı: türündeki adet ve Neden sütununda düzeltme nedeni yazılır, öteki hücreler asıl satırınki.
         const yazilir = d.anahtar === t.duzelt.tur ? d : d.anahtar === 'neden' ? aciklamaSutunu : null;
         if (yazilir === null) return x.hucre(r);
-        return <span className="tc-ua-hucre" onClick={durdur} onKeyDown={durdur}>{duzen.hucre(r, yazilir, { hata: hatalar(t)[yazilir.anahtar as GirisAlani] })}</span>;
+        const hucre = duzen.hucre(r, yazilir, { hata: hatalar(t)[yazilir.anahtar as GirisAlani] });
+        return (
+          <span className="tc-ua-hucre" onClick={durdur} onKeyDown={durdur}>
+            {yazilir === d ? <span className="tc-ua-duzelt"><span className="tc-ua-eski" aria-label={`eski ${String(t.duzelt.etkin)}`}>{t.duzelt.etkin} →</span>{hucre}</span> : hucre}
+          </span>
+        );
       }
       const satirSutunu = d.anahtar === 'adim' ? { ...d, secenekler: adimSecenekleri(t.d.emir) }
         : d.anahtar === 'makine' ? { ...d, secenekler: makineSecenekleri(t.d.emir, t.d.adim) } : d;
