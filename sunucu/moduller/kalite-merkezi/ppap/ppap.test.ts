@@ -1016,6 +1016,10 @@ describe('PPAP dosyası (akış)', () => {
     const onayIle = "onaylayan_id = hazirlayan_id, onaylayan_unvan = 'ORN- unvan', onaylandi = now()";
     await hata("UPDATE kalite_merkezi_ppap_paketi SET pdf_ozeti = repeat('c', 64), pdf_ureten_id = hazirlayan_id, pdf_uretildi = now() WHERE dosya_id = $1 AND paket_no = 2", /yalnız ekleme/);
     await hata('UPDATE kalite_merkezi_ppap_paketi SET onaylayan_id = hazirlayan_id WHERE dosya_id = $1 AND paket_no = 2', /kalite_merkezi_ppap_paketi_onay_butun/);
+    // Onaylayansız unvan ya da zaman eklemede de kabul edilmez (tetikleyici yalnız güncellemeyi korur, bunu CHECK tutar).
+    for (const ek of ["onaylayan_unvan) VALUES ($1, 98, '{}', (SELECT min(id) FROM kisi), 'ORN- unvan')", "onaylandi) VALUES ($1, 98, '{}', (SELECT min(id) FROM kisi), now())"]) {
+      await hata(`INSERT INTO kalite_merkezi_ppap_paketi (dosya_id, paket_no, icerik, hazirlayan_id, ${ek}`, /kalite_merkezi_ppap_paketi_onay_butun/);
+    }
     for (const ek of ["icerik = '{}'", 'paket_no = 99', "hazirlama = hazirlama - interval '1 day'", "hazirlayan_unvan = 'ORN- baska'",
       'hazirlayan_id = (SELECT min(id) FROM kisi WHERE id <> hazirlayan_id)', 'dosya_id = (SELECT min(id) FROM kalite_merkezi_ppap_dosyasi WHERE id <> dosya_id)',
       "pdf_ozeti = repeat('c', 64), pdf_ureten_id = hazirlayan_id, pdf_uretildi = now()"]) {
@@ -1039,7 +1043,9 @@ describe('PPAP dosyası (akış)', () => {
     await pdfYaz('a'.repeat(64));
     await assert.rejects(pdfYaz('b'.repeat(64)), /yalnız ekleme/);
     // PDF yazılırken ya da sonra onay değişmez.
-    await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${pdfIle}, onaylayan_unvan = 'ORN- yeni' WHERE dosya_id = $1 AND paket_no = 2`, /yalnız ekleme/);
+    for (const ek of ["onaylayan_unvan = 'ORN- yeni'", "onaylandi = onaylandi - interval '1 day'", 'onaylayan_id = (SELECT min(id) FROM kisi WHERE id <> onaylayan_id)']) {
+      await hata(`UPDATE kalite_merkezi_ppap_paketi SET ${pdfIle}, ${ek} WHERE dosya_id = $1 AND paket_no = 2`, /yalnız ekleme/);
+    }
     await hata("UPDATE kalite_merkezi_ppap_paketi SET onaylandi = now() WHERE dosya_id = $1 AND paket_no = 1", /yalnız ekleme/);
     assert.equal(((await oku(okur, yol)).json() as PpapPaketListesiCevabi).paketler.find((p) => p.no === 1)?.pdfOzeti, 'a'.repeat(64));
     // Öteki alt tabloların bağı önce kaldırılır: hatayı paket FK'sı versin.
