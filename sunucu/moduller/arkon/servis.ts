@@ -3672,3 +3672,45 @@ async function kmNumunePlaniGecerliOku(db: Db, govde: unknown): Promise<boolean>
   return kmNumuneDegisimiGecerli(govde, plan);
 }
 const kmNumunePlaniGecerli = kmNumunePlaniGecerliOku;
+
+// 4272 (karar 07.12 madde 1, 2; Risk 1-4): operatör hazırlığı. Okuma bütün açık maddeleri ve istenen işlerin işaretlerini (son olay) döner;
+// listeyi paketin türü seçer. Yazma terminaldeki işe yapılır (paket görünür olmalı, kapsam ve rol `belge`'de): madde açık ve işin türünün
+// ya da genel listenin olmalı (değilse 422). Hâl zaten istenen ise yazılmaz (aynı isteğin yeniden gönderimi); ekranın gördüğü son olay
+// değiştiyse başka cihaz yazmıştır, 409. Kişi oturumdandır.
+import type { OperatorHazirligiCevabi, OperatorHazirlikIsaretleCevabi, OperatorHazirlikIsaretleGovdesi, OperatorHazirlikIsareti } from '#paylasilan/sozlesme/arkon.ts';
+import { OPERATOR_HAZIRLIK_TURLERI, operatorHazirlikListesi } from '#paylasilan/operator-hazirligi.ts';
+export const OPERATOR_HAZIRLIK_ILETILERI = {
+  isYok: 'İş bu terminalde görünmüyor.',
+  maddeYok: 'Bu hazırlık maddesi bu işin listesinde yok.',
+  degisti: 'Başka cihazda değişti · liste yenilendi.',
+} as const;
+async function operatorHazirlikIsaretleri(db: Db, isEmriIdleri: readonly number[]): Promise<Map<number, OperatorHazirlikIsareti[]>> {
+  const olaylar = await sorgular.operatorHazirlikSonOlaylari(db, isEmriIdleri);
+  const adlar = await kisiAdlari(db, [...new Set(olaylar.map((o) => o.kisiId))]);
+  const sonuc = new Map<number, OperatorHazirlikIsareti[]>(isEmriIdleri.map((i) => [i, []]));
+  for (const o of olaylar) {
+    sonuc.get(o.isEmriId)?.push({ maddeId: o.maddeId, isaretli: o.olay === 'isaretle', sonOlay: o.id, kisi: adlar.get(o.kisiId) ?? null, zaman: o.zaman });
+  }
+  return sonuc;
+}
+const turMu = (t: string | null): t is (typeof OPERATOR_HAZIRLIK_TURLERI)[number] => (OPERATOR_HAZIRLIK_TURLERI as readonly (string | null)[]).includes(t);
+export async function operatorHazirligi(db: Db, kullanici: Kullanici, isEmriIdleri: readonly number[]): Promise<OperatorHazirligiCevabi> {
+  await okuyabilir(db, kullanici, 'pkgs');
+  const maddeler = (await sorgular.operatorHazirlikMaddeleri(db)).filter((m) => m.acik).map((m) => ({ ...m, tur: turMu(m.tur) ? m.tur : null }));
+  const isaretler = await operatorHazirlikIsaretleri(db, isEmriIdleri);
+  return { maddeler, isler: [...isaretler].map(([isEmriId, x]) => ({ isEmriId, isaretler: x })) };
+}
+export async function operatorHazirlikIsaretle(db: Db, kullanici: Kullanici, isEmriId: number, g: OperatorHazirlikIsaretleGovdesi): Promise<OperatorHazirlikIsaretleCevabi> {
+  const paket = await belge(db, kullanici, 'pkgs', isEmriPaketKimligi(isEmriId));
+  if (paket === null) throw bulunamadi(OPERATOR_HAZIRLIK_ILETILERI.isYok);
+  const tur = (paket.govde as { opType?: unknown }).opType;
+  const liste = operatorHazirlikListesi(await sorgular.operatorHazirlikMaddeleri(db), typeof tur === 'string' ? tur : null);
+  if (!liste.some((m) => m.id === g.maddeId)) throw dogrulama(OPERATOR_HAZIRLIK_ILETILERI.maddeYok, 'maddeId');
+  await sorgular.operatorHazirlikKilitle(db, isEmriId);
+  const simdiki = (await operatorHazirlikIsaretleri(db, [isEmriId])).get(isEmriId)!.find((x) => x.maddeId === g.maddeId) ?? null;
+  if ((simdiki?.isaretli ?? false) !== g.isaretli) {
+    if ((simdiki?.sonOlay ?? null) !== g.beklenen) throw cakisma(OPERATOR_HAZIRLIK_ILETILERI.degisti);
+    await sorgular.operatorHazirlikOlayiEkle(db, isEmriId, g.maddeId, g.isaretli ? 'isaretle' : 'kaldir', kullanici.id);
+  }
+  return { isEmriId, isaretler: (await operatorHazirlikIsaretleri(db, [isEmriId])).get(isEmriId)! };
+}

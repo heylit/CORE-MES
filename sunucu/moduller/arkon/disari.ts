@@ -1,5 +1,6 @@
 import type { Db } from '#cekirdek/db.ts';
 import type { ArkonKayitTuru } from '#paylasilan/sozlesme/arkon.ts';
+import { operatorHazirlikListesi } from '#paylasilan/operator-hazirligi.ts';
 import { yayindakiBelgeDosyasi } from '../belge-merkezi/disari.ts';
 import { makineGetir } from '../istasyonlar/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
@@ -106,4 +107,16 @@ export async function sahaliPaylar<T extends { no: number; makineId: number | nu
     sonuc.push({ ...p, makineId: a.tur === 'makine' ? a.id : null, kisiId: a.tur === 'kisi' ? a.id : null, plan: { makineId: p.makineId, kisiId: p.kisiId, hedef } });
   }
   return sonuc;
+}
+
+// 4272 (karar 07.12 madde 2): operatör hazırlığının iş başına x/y'si (Planlama Hazırlık Takibi ve Kokpit için; ekrana koymak bağlama
+// aşamasıdır). Tür paketin türüdür (cnc, depo...); y türün ya da genel listenin açık madde sayısıdır, x o maddelerden işaretli olanlar.
+export async function operatorHazirliklari(db: Db, isler: readonly { isEmriId: number; tur: string | null }[]): Promise<Map<number, { x: number; y: number }>> {
+  const maddeler = await sorgular.operatorHazirlikMaddeleri(db);
+  const olaylar = await sorgular.operatorHazirlikSonOlaylari(db, isler.map((i) => i.isEmriId));
+  return new Map(isler.map((i) => {
+    const liste = operatorHazirlikListesi(maddeler, i.tur);
+    const isaretli = new Set(olaylar.filter((o) => o.isEmriId === i.isEmriId && o.olay === 'isaretle').map((o) => o.maddeId));
+    return [i.isEmriId, { x: liste.filter((m) => isaretli.has(m.id)).length, y: liste.length }];
+  }));
 }
