@@ -109,6 +109,24 @@ test('Üretim akışı: saatsiz ve yalnız tarihli giriş; boş saat null, tarih
   expect(govdeler).toHaveLength(2);
 });
 
+test('Üretim akışı 4276: saatsiz elle sayım yalnız tarihle; süren adımın sayım satırında Başlangıç adımın başlama anı', async ({ page, ac }) => {
+  const satirlar = [
+    { ...BOS, id: 's8', zaman: '2026-12-05T20:59:59.999Z', asama: 'uretim', islem: 'Sağlam sayım', sonuc: 'yazildi', kaynak: 'elle', saatsiz: true,
+      emir: { id: 7, no: 'ORN-UE-7' }, adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, saglam: 60 },
+    { ...BOS, id: 's9', zaman: '2026-12-05T09:00:00Z', asama: 'uretim', islem: 'Sağlam sayım', sonuc: 'yazildi', kaynak: 'terminal',
+      emir: { id: 7, no: 'ORN-UE-7' }, adim: { id: 3, opNo: 20, ad: 'ORN Tornalama' }, baslangic: '2026-12-04T05:15:00Z', saglam: 40 },
+  ];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(satirlar as unknown as typeof SATIRLAR) }));
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  const saatsiz = tablo.getByRole('row').filter({ hasText: '60' });
+  await expect(saatsiz).toContainText('5 Ara 2026');
+  await expect(saatsiz).not.toContainText('23:59');
+  const suren = tablo.getByRole('row').filter({ hasText: '40' });
+  await expect(suren).toContainText('4 Ara 2026 08:15');
+  await expect(suren).toContainText('5 Ara 2026 12:00');
+});
+
 test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kalır', async ({ page, ac }) => {
   const satirlar = [
     ...SATIRLAR,

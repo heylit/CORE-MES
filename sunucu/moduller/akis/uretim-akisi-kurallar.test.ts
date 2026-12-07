@@ -53,6 +53,19 @@ test('4274: reddedilen elle girişin satırında girilen başlangıç, bitiş, s
   assert.deepEqual([bos.baslangic, bos.bitis, bos.sureDk, bos.saglam, bos.hurda], [null, null, null, null, null]);
 });
 
+test('4276: süren adımın duraklatma, devam ve sayım satırları adımın başlama anını gösterir; bitir ve başlat kendi anını; saatsiz işaret geçer', () => {
+  const bas = '2026-12-04T05:15:00.000Z';
+  for (const tur of ['saglam', 'duraklat', 'devam', 'hurda'] as const) {
+    const s = akisSatiri(kaynak({ tur, adimBaslama: bas }), ILETILER);
+    assert.deepEqual([tur, s.baslangic, s.bitis, s.sureDk], [tur, bas, null, null]);
+  }
+  assert.equal(akisSatiri(kaynak({ tur: 'saglam', adimBaslama: null }), ILETILER).baslangic, null, 'bitmiş adımda boş');
+  assert.equal(akisSatiri(kaynak({ tur: 'baslat', adimBaslama: bas }), ILETILER).baslangic, '2026-12-01T10:00:00.000Z', 'başlatma kendi anı');
+  assert.equal(akisSatiri(kaynak({ tur: 'bitir', baslangic: '2026-12-01T08:00:00.000Z', adimBaslama: bas }), ILETILER).baslangic, '2026-12-01T08:00:00.000Z');
+  assert.equal(akisSatiri(kaynak({ saatsiz: true }), ILETILER).saatsiz, true);
+  assert.equal('saatsiz' in akisSatiri(kaynak({ saatsiz: false }), ILETILER), false, 'saatli satırda alan yok');
+});
+
 test('süre: eksik ya da ters uçta null, dakika aşağı yuvarlanır', () => {
   assert.equal(sureDakika(null, '2026-12-01T10:00:00.000Z'), null);
   assert.equal(sureDakika('2026-12-01T10:00:00.000Z', '2026-12-01T09:00:00.000Z'), null);

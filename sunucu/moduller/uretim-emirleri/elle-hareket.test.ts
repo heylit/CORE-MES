@@ -16,7 +16,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { dogrulama } from '#cekirdek/hata.ts';
-import { elleIlkParcaCozucusu, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirSayim, katil, smartesHareketi, smartesSayimi, uretimEmriAc } from './disari.ts';
+import { elleIlkParcaCozucusu, emirBaslat, emirBitir, emirDevam, emirDuraklat, emirSayim, katil, smartesHareketi, smartesSayimi, uretimAkisiKayitlari, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_DUZELTME, DUZELT_EKSI, DUZELT_GECMIS, DUZELT_SAYIM_YOK, DUZELT_SONRAKI, DUZELT_YETKI, ELLE_BITMIS_ADIM, ELLE_FASON,
@@ -409,6 +409,20 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
       `SELECT i.durum, i.bitis >= (SELECT date_trunc('milliseconds', max(zaman)) FROM uretim_olayi WHERE is_emri_id = i.id AND olay = 'duraklat') AS sonra
          FROM uretim_emirleri_is_emri i WHERE i.id = $1`, [a1!.id]);
     assert.deepEqual(b, { durum: 'tamam', sonra: true }, 'bitiş duraklatmadan önceye yazılmaz');
+  });
+
+  test('4276: akış kaynağında saatsiz elle sayım işaretli, saatli değil; çalışan adımın satırları başlama anını taşır, bitmiş adımınki boş', async () => {
+    const { id } = await emirAc(100);
+    const [a1] = (await ayrinti(id)).isEmirleri;
+    assert.equal((await gir(id, govde(a1!.id, { baslangic: null, bitis: null, saglam: 40, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    assert.equal((await gir(id, govde(a1!.id, { baslangic: once(3), bitis: once(2), saglam: 10, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    const satirlar = async () => (await o().vt.tx((db) => uretimAkisiKayitlari(db, once(48), 5000)))
+      .filter((k) => k.isEmriId === a1!.id && k.tur === 'saglam').sort((x, y) => (x.adet ?? 0) - (y.adet ?? 0));
+    const ara = await satirlar();
+    const bas = (await o().sahip.tek<{ an: Date }>('SELECT baslama AS an FROM uretim_emirleri_is_emri WHERE id = $1', [a1!.id]))!.an.getTime();
+    assert.deepEqual(ara.map((k) => [k.adet, k.saatsiz, k.adimBaslama === null ? null : Date.parse(k.adimBaslama)]), [[10, false, bas], [40, true, bas]]);
+    assert.equal((await gir(id, govde(a1!.id, { baslangic: null, bitis: null, saglam: 50, hurda: 0, hurdaNedeniId: null }))).durum, 200);
+    assert.deepEqual((await satirlar()).map((k) => k.adimBaslama), [null, null, null], 'adım bitti: başlama ayrıca taşınmaz');
   });
 
   test('4274: aynı makinede kayıtlı başka çalışmayla kesişen aralık reddedilir, bitişik aralık girer; eşzamanlı iki girişten biri geçer', async () => {
