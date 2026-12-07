@@ -147,3 +147,21 @@ test('4248 G1: aşama satırı; madde adı ekrandaki adla, bilinmeyen madde kodu
   assert.equal(asamaAkisSatiri(k({ tur: 'emir_acildi', adet: 5 })).neden, '5 adet');
   assert.equal(asamaAkisSatiri(k({ tur: 'emir_acildi', adet: 5 })).cikan, null, 'emrin adedi çıkan değildir');
 });
+
+test('4248 G1: her tür kendi aşaması, işlem adı ve sonucuyla', () => {
+  const k = (tur: AsamaAkisKaynagi['tur']): AsamaAkisKaynagi => ({
+    id: 'x', tur, zaman: '2026-12-01T10:00:00.000Z', emir: { id: 1, no: 'UE-000001' }, parca: null, adim: null,
+    istasyon: null, ureten: null, adet: null, hurda: null, madde: null, gerekce: null, firma: null,
+  });
+  const beklenen: readonly (readonly [AsamaAkisKaynagi['tur'], string, string, string])[] = [
+    ['emir_acildi', 'emir', 'Emir açıldı', 'yazildi'], ['emir_iptal', 'emir', 'Emir iptal edildi', 'yazildi'],
+    ['hazirlik_onay', 'hazirlik', 'Hazırlık onaylandı', 'yazildi'], ['hazirlik_eksik', 'hazirlik', 'Hazırlık eksik işaretlendi', 'yazildi'],
+    ['hazirlik_kaldir', 'hazirlik', 'Hazırlık onayı kaldırıldı', 'geri_alindi'],
+    ['fason_gidis', 'fason', 'Fasona gönderildi', 'yazildi'], ['fason_donus', 'fason', 'Fasondan döndü', 'yazildi'],
+    ['kapanis_kalite_onay', 'kapanis', 'Kalite onayı', 'yazildi'], ['kapanis_mudur_onay', 'kapanis', 'Müdür onayı', 'yazildi'],
+    ['kapanis_kalite_ret', 'kapanis', 'Kalite geri çevirdi', 'reddedildi'], ['kapanis_mudur_ret', 'kapanis', 'Müdür geri çevirdi', 'reddedildi'],
+    ['kapanis_muaf', 'kapanis', 'Madde muaf tutuldu', 'yazildi'], ['kapanis_tamamlandi', 'kapanis', 'Emir kapandı', 'yazildi'],
+    ['kapanis_geri_acildi', 'kapanis', 'Emir geri açıldı', 'geri_alindi'],
+  ];
+  assert.deepEqual(beklenen.map(([tur]) => { const x = asamaAkisSatiri(k(tur)); return [tur, x.asama, x.islem, x.sonuc]; }), beklenen.map((b) => [...b]));
+});

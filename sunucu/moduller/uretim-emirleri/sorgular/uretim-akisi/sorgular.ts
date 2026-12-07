@@ -112,7 +112,7 @@ export interface AsamaKaynakSatiri {
   // Hazırlık ya da kapanış maddesinin kodu.
   madde: string | null;
   gerekce: string | null;
-  // Fason satırında firma: dış işlem emrinin firması, yoksa iş emrinin.
+  // Fason satırında firma: adımın fason firması (emre bağlı dış işlem emri firma taşımaz, emirde_sade kısıtı).
   firmaId: number | null;
   zaman: string;
 }
@@ -135,7 +135,7 @@ export function uretimAkisiAsamaKayitlari(db: Db, bas: string, sinir: number): P
            WHERE h.zaman >= $1::timestamptz ORDER BY h.zaman DESC, h.id DESC LIMIT $2)
          UNION ALL
          (SELECT 'f' || f.id, 'fason_' || f.yon, a.uretim_emri_id, a.id, NULL, f.kisi_id, f.adet, f.hurda_adet, NULL, NULL,
-                 COALESCE(d.fason_firma_id, a.fason_firma_id), f.zaman
+                 a.fason_firma_id, f.zaman
             FROM uretim_emirleri_fason_hareketi f
             LEFT JOIN uretim_emirleri_dis_islem_emri d ON d.id = f.die_id
             JOIN uretim_emirleri_is_emri a ON a.id = COALESCE(f.is_emri_id, d.is_emri_id)
