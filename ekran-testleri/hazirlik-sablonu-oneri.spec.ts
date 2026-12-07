@@ -72,14 +72,23 @@ test('Operasyon türü sütunu sabit genişlikte; grup adı kelimeden kırılır
     const aralik = document.createRange();
     if (ad) aralik.selectNodeContents(ad);
     const satir = new Set([...aralik.getClientRects()].map((r) => Math.round(r.top))).size;
-    return { ad: ad?.textContent ?? '', sutun: th?.getBoundingClientRect().width ?? 0, satirBoyu: tr.getBoundingClientRect().height, satir };
+    // Her kelime tek satırda durmalı: kelimenin harfleri iki satıra dağılırsa kelime ortasından kırılmıştır.
+    const metin = ad?.textContent ?? '';
+    const bolunen = [...metin.matchAll(/\S+/g)].filter((k) => {
+      if (!ad) return false;
+      const r = document.createRange();
+      r.setStart(ad, k.index);
+      r.setEnd(ad, k.index + k[0].length);
+      return new Set([...r.getClientRects()].filter((x) => x.width > 0).map((x) => Math.round(x.top))).size > 1;
+    }).map((k) => k[0]);
+    return { ad: metin, sutun: th?.getBoundingClientRect().width ?? 0, satirBoyu: tr.getBoundingClientRect().height, satir, bolunen };
   }));
   expect(olcu.length, 'örnek veride grup var').toBeGreaterThan(1);
   expect(Math.max(...olcu.map((o) => o.ad.length)), 'uzun grup adı ölçülüyor').toBeGreaterThan(25);
   for (const o of olcu) {
     expect(Math.abs(o.sutun - (dar ? 160 : 256)), `${o.ad}: sütun genişliği`).toBeLessThanOrEqual(1);
-    // Dar ekranda kelime başına bir satır olabilir; kelime sayısından çok satır, kelimenin bölündüğünü gösterir.
-    expect(o.satir, `${o.ad}: ad kelimeden kırılır`).toBeLessThanOrEqual(dar ? o.ad.split(/\s+/).length : 2);
+    expect(o.bolunen, `${o.ad}: kelime ortasından kırılmaz`).toEqual([]);
+    if (!dar) expect(o.satir, `${o.ad}: ad en çok iki satır`).toBeLessThanOrEqual(2);
     expect(o.satirBoyu, `${o.ad}: grup satırı yüksekliği`).toBeLessThanOrEqual(dar ? 160 : 80);
   }
 });
