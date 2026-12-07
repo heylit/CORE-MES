@@ -125,3 +125,17 @@ const stokTam: [Exclude<(typeof STOK_ISLEMLERI)[number], (typeof STOK_OKUMA)[num
 const dyTam: [Exclude<(typeof DEGISIKLIK_YONETIMI_ISLEMLERI)[number], (typeof DY_OKUMA)[number]>] extends [never] ? true : never = true;
 export const ppapPdfIzni = (islemler: readonly string[]): boolean =>
   stokTam && dyTam && islemler.some((i) => (STOK_OKUMA as readonly string[]).includes(i)) && islemler.some((i) => (DY_OKUMA as readonly string[]).includes(i));
+
+// 4206 D4: parça ağırlığı (kg). Girişte virgül de ondalık sayılır; sunucunun kuralı: en çok 8 tam, 4 ondalık basamak, sıfırdan büyük.
+// Boş giriş alanı temizler (null); kurala uymayan giriş 'hata'.
+export function agirlikGirdisi(m: string): string | null | 'hata' {
+  const t = m.trim().replace(',', '.');
+  if (t === '') return null;
+  return /^\d{1,8}(\.\d{1,4})?$/.test(t) && Number(t) > 0 ? t : 'hata';
+}
+// Sunucunun numeric metni ("1.2500") ekranda ve PDF'te "1,25 kg".
+export const agirlikMetni = (kg: string | null | undefined): string | null =>
+  (kg === null || kg === undefined || kg === '' ? null : `${Number(kg).toLocaleString('tr-TR', { maximumFractionDigits: 4 })} kg`);
+// Onay ve hazırlama satırındaki kişi: "Ad (görev)"; görevsiz kişide yalnız ad.
+export const kisiUnvanMetni = (ad: string | null | undefined, unvan: string | null | undefined): string | null =>
+  (ad ? (unvan ? `${ad} (${unvan})` : ad) : null);

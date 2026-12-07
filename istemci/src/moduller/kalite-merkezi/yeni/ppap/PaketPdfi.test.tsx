@@ -8,10 +8,10 @@ import type * as PpapPdfModulu from './pdf.ts';
 
 // 4206 D3c-2: paket şeridinde son paketin PDF'i. Üretmek yazana (yazılabilir dosyada, PDF yokken), indirmek ve iç kopya okura; ikisi de
 // stok ve değişiklik okuma izni ister. PDF üreticisi ve dosya yükleme sahtedir (PDF içeriği pdf.test.ts'te ölçülür). Veri uydurmadır.
-const uretilen = vi.hoisted(() => ({ cagrilar: [] as { icKopya: boolean; icerik: unknown }[], indirilen: [] as string[] }));
+const uretilen = vi.hoisted(() => ({ cagrilar: [] as { icKopya: boolean; icerik: unknown; paket: unknown }[], indirilen: [] as string[] }));
 vi.mock('./pdf.ts', async (asil) => ({
   ...(await asil<typeof PpapPdfModulu>()),
-  ppapPdf: (g: { icKopya: boolean; icerik: unknown }) => { uretilen.cagrilar.push({ icKopya: g.icKopya, icerik: g.icerik }); return Promise.resolve(new Uint8Array([37, 80, 68, 70])); },
+  ppapPdf: (g: { icKopya: boolean; icerik: unknown; paket: unknown }) => { uretilen.cagrilar.push({ icKopya: g.icKopya, icerik: g.icerik, paket: g.paket }); return Promise.resolve(new Uint8Array([37, 80, 68, 70])); },
 }));
 vi.mock('../../../../ortak/veri/dosya-aktarimi.ts', async (asil) => ({
   ...(await asil<typeof DosyaAktarimi>()),
@@ -27,6 +27,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); uretilen.cagrilar.length = 0
 
 const PDF_YAZAN: TestKullanicisi = { kullanici: { id: 8, ad: 'Deneme PDF Yazan', islemler: ['kalite-merkezi.oku', 'kalite-merkezi.yaz', 'sayfa.stok', 'degisiklik-yonetimi.talep-ac'] }, yonetici: false };
 const PDF_OKUR: TestKullanicisi = { kullanici: { id: 9, ad: 'Deneme PDF Okur', islemler: ['kalite-merkezi.oku', 'stok.giris', 'degisiklik-yonetimi.kapat'] }, yonetici: false };
+// 4206 D4: onaylayan (kalite-merkezi.onayla) PDF izniyle; onay yetkisi PDF yetkisinden ayrıdır.
+const ONAYLAYAN: TestKullanicisi = {
+  kullanici: { id: 11, ad: 'Deneme Onaylayan', islemler: ['kalite-merkezi.oku', 'kalite-merkezi.yaz', 'kalite-merkezi.onayla', 'sayfa.stok', 'degisiklik-yonetimi.talep-ac'] },
+  yonetici: false,
+};
 const STOKSUZ: TestKullanicisi = { kullanici: { id: 10, ad: 'Deneme Stoksuz', islemler: ['kalite-merkezi.oku', 'kalite-merkezi.yaz', 'degisiklik-yonetimi.talep-ac'] }, yonetici: false };
 
 const oge = (n: number): PpapOgesi => ({
@@ -42,9 +47,13 @@ const dosya = (pswDurumu: PpapDosyaCevabi['dosya']['pswDurumu'] = 'hazirlaniyor'
 });
 const json = (govde: unknown, durum = 200) => new Response(JSON.stringify(govde), { status: durum });
 
-function ac(k: TestKullanicisi, pdfOzeti: string | null, secenek: { d?: PpapDosyaCevabi; cakisma?: boolean } = {}) {
+const ONAY = { onaylayanAd: 'Deneme Onaylayan', onaylayanUnvan: 'ORN- Kalite sorumlusu', onaylandi: '2026-12-06T12:10:00.000Z' };
+function ac(k: TestKullanicisi, pdfOzeti: string | null, secenek: { d?: PpapDosyaCevabi; cakisma?: boolean; onaysiz?: boolean } = {}) {
   const d = secenek.d ?? dosya();
-  const paketler: PpapPaketOzeti[] = [{ no: 2, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti, hazirlayanUnvan: null, onaylayanAd: null, onaylayanUnvan: null, onaylandi: null }];
+  const paketler: PpapPaketOzeti[] = [{
+    no: 2, hazirlayanAd: 'Deneme Mühendis', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti, hazirlayanUnvan: 'ORN- Mühendis',
+    ...(secenek.onaysiz ? { onaylayanAd: null, onaylayanUnvan: null, onaylandi: null } : ONAY),
+  }];
   const yazmalar: { yol: string; govde: unknown }[] = [];
   const okunan: string[] = [];
   kmAc('ppap', k, {}, { uc: (yontem, yol, govde) => {
@@ -55,6 +64,11 @@ function ac(k: TestKullanicisi, pdfOzeti: string | null, secenek: { d?: PpapDosy
       yazmalar.push({ yol, govde });
       if (secenek.cakisma) return json({ kod: 'CAKISMA', mesaj: "ORN- PDF zaten var." }, 409);
       paketler[0] = { ...paketler[0]!, pdfOzeti: (govde as { ozet: string }).ozet };
+      return json({ paketler });
+    }
+    if (yol === '/kalite-merkezi/ppap/7/paketler/2/onayla' && yontem === 'POST') {
+      yazmalar.push({ yol, govde });
+      paketler[0] = { ...paketler[0]!, ...ONAY };
       return json({ paketler });
     }
     if (yontem !== 'GET') return null;
@@ -82,6 +96,7 @@ describe('PPAP paket PDF düğmeleri (4206 D3c-2)', () => {
     await waitFor(() => expect(yazmalar).toEqual([{ yol: '/kalite-merkezi/ppap/7/paketler/2/pdf', govde: { ozet: 'c'.repeat(64) } }]));
     expect(okunan).toEqual(['/kalite-merkezi/ppap/7/paketler/2']);
     expect(uretilen.cagrilar.map((c) => c.icKopya)).toEqual([false]);
+    expect(uretilen.cagrilar[0]?.paket).toMatchObject({ hazirlayanUnvan: 'ORN- Mühendis', ...ONAY });
     expect(await within(s).findByRole('button', { name: 'PDF indir' })).toBeTruthy();
     expect(within(s).queryByRole('button', { name: 'PDF üret' })).toBeNull();
     fireEvent.click(within(s).getByRole('button', { name: 'PDF indir' }));
@@ -137,5 +152,49 @@ describe('PPAP paket PDF düğmeleri (4206 D3c-2)', () => {
     const s = await serit();
     expect(within(s).queryByRole('button', { name: 'PDF üret' })).toBeNull();
     expect(within(s).getByRole('button', { name: 'İç kopya (müşteriye verilmez)' })).toBeTruthy();
+  });
+});
+
+describe('PPAP paket onayı (4206 D4, karar 11)', () => {
+  test('onaysız pakette PDF üretilmez: soluk not, iç kopya kalır; onay yetkisi olmayana "Onay bekliyor"', async () => {
+    const { yazmalar } = ac(PDF_YAZAN, null, { onaysiz: true });
+    const s = await serit();
+    expect(within(s).getByText('PDF için önce paket onaylanır')).toBeTruthy();
+    expect(within(s).queryByRole('button', { name: 'PDF üret' })).toBeNull();
+    expect(within(s).queryByRole('button', { name: 'P2 onayla' })).toBeNull();
+    expect(within(s).getByText('Onay bekliyor')).toBeTruthy();
+    expect(within(s).getByRole('button', { name: 'İç kopya (müşteriye verilmez)' })).toBeTruthy();
+    expect(yazmalar).toEqual([]);
+  });
+
+  test('onaylayan önce geri alınmaz uyarısını görür; Onayla gövdesiz yazar, onaylayan ad, görev ve zaman görünür, PDF üret açılır', async () => {
+    const { yazmalar } = ac(ONAYLAYAN, null, { onaysiz: true });
+    const s = await serit();
+    expect(within(s).getByText('hazırlayan: Deneme Mühendis (ORN- Mühendis)')).toBeTruthy();
+    fireEvent.click(within(s).getByRole('button', { name: 'P2 onayla' }));
+    const soru = await within(s).findByRole('group', { name: 'Paket onayı' });
+    expect(soru.textContent).toContain('P2 onaylanır; onaydan sonra PDF üretilir, onay geri alınmaz.');
+    expect(yazmalar).toEqual([]);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Vazgeç' }));
+    expect(within(s).queryByRole('group', { name: 'Paket onayı' })).toBeNull();
+    fireEvent.click(within(s).getByRole('button', { name: 'P2 onayla' }));
+    fireEvent.click(within(await within(s).findByRole('group', { name: 'Paket onayı' })).getByRole('button', { name: 'Onayla' }));
+    await waitFor(() => expect(yazmalar).toEqual([{ yol: '/kalite-merkezi/ppap/7/paketler/2/onayla', govde: {} }]));
+    expect(await within(s).findByText('Onaylayan: Deneme Onaylayan (ORN- Kalite sorumlusu) · 06.12.2026 12:10')).toBeTruthy();
+    expect(within(s).getByText('Onaylı')).toBeTruthy();
+    expect(within(s).queryByRole('button', { name: 'P2 onayla' })).toBeNull();
+    expect(await within(s).findByRole('button', { name: 'PDF üret' })).toBeTruthy();
+  });
+
+  test('gönderilmiş dosyada onaylayan da onaylamaz; D4 öncesi PDF\'li onaysız paket onaylanamaz, yeni paket söylenir', async () => {
+    ac(ONAYLAYAN, null, { d: dosya('gonderildi'), onaysiz: true });
+    let s = await serit();
+    expect(within(s).queryByRole('button', { name: 'P2 onayla' })).toBeNull();
+    cleanup(); vi.unstubAllGlobals();
+    ac(ONAYLAYAN, 'd'.repeat(64), { onaysiz: true });
+    s = await serit();
+    expect(within(s).getByText('P2 onaysız; onay için yeni paket hazırlanır')).toBeTruthy();
+    expect(within(s).queryByRole('button', { name: 'P2 onayla' })).toBeNull();
+    expect(within(s).getByRole('button', { name: 'PDF indir' })).toBeTruthy();
   });
 });
