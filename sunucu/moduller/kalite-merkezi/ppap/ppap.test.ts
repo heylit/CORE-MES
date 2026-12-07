@@ -1119,6 +1119,9 @@ describe('PPAP dosyası (akış)', () => {
     const pdfYazar = await girisYap('ppap-pdf-yazar', 'ppap_pdf_yazar');
     const pdfOkur = await girisYap('ppap-pdf-okur', 'ppap_pdf_okur');
     const stokYazar = await girisYap('ppap-stok-yazar', 'ppap_stok_yazar');
+    // Değişiklik okuyan ama stok belgesi okuyamayan yazar da PDF'e erişemez (öğe 10 belge adları süzülmemiş).
+    await ozelRol('ppap_dy_yazar', ['sayfa.kalite-merkezi', 'kalite-merkezi.oku', 'kalite-merkezi.yaz', 'degisiklik-yonetimi.talep-ac']);
+    const dyYazar = await girisYap('ppap-dy-yazar', 'ppap_dy_yazar');
     const resimId = await resimAc('PPAP D3c resmi', 1);
     const d = (await yaz(pdfYazar, '/kalite-merkezi/ppap', { resimId, neden: 'yeni-parca' })).json() as PpapDosyaCevabi;
     const id = d.dosya.id;
@@ -1142,6 +1145,8 @@ describe('PPAP dosyası (akış)', () => {
     assert.equal((await pdfYaz(okur, 1, o1)).statusCode, 403);
     const stoksuz = await pdfYaz(stokYazar, 1, o1);
     assert.deepEqual([stoksuz.statusCode, ileti(stoksuz)], [403, PPAP_ILETILER.pdfOkumaIzni]);
+    const dyYalniz = await pdfYaz(dyYazar, 1, o1);
+    assert.deepEqual([dyYalniz.statusCode, ileti(dyYalniz)], [403, PPAP_ILETILER.pdfOkumaIzni], 'stok okuyamayan PDF yazamaz');
     assert.equal((await pdfYaz(yazar, 1, o1)).statusCode, 403);
     // Tür ve yükleyen: PNG 400, yüklenmemiş özet 400, başkasının yüklediği özet 400; paket ya da dosya yok 404.
     const png = await yukle(pdfYazar, Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da6364f8ffbf1e0005fe02fe0def46b80000000049454e44ae426082', 'hex'));
@@ -1182,6 +1187,7 @@ describe('PPAP dosyası (akış)', () => {
     assert.deepEqual(ind.rawPayload, kazanan === o1 ? pdf1 : pdf2);
     assert.equal((await pdfAl(okur, 2)).statusCode, 403);
     assert.equal((await pdfAl(stokYazar, 2)).statusCode, 403);
+    assert.equal((await pdfAl(dyYazar, 2)).statusCode, 403, 'stok okuyamayan PDF indiremez');
     assert.equal((await pdfAl(null, 2)).statusCode, 401);
 
     // Aynı özet öğe 3'e ek olarak bağlanıp kaldırılır, sahipsiz temizlik koşar: PDF bağı yerinde, iner.
