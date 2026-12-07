@@ -130,6 +130,25 @@ describe('işaret gönderme (4272-1)', () => {
       expect(r.result.current.bekleyenSayisi).toBe(1);
     } finally { vi.useRealTimers(); }
   });
+
+  it('art arda geçici hatada bekleme 5 dakikada kalır (Test tur 2)', async () => {
+    const { r } = kur();
+    await waitFor(() => expect(r.result.current.hali(IS)).not.toBeNull());
+    const yazma = vi.spyOn(api, 'post').mockRejectedValue(new ApiHatasi(503, null));
+    vi.useFakeTimers({ shouldAdvanceTime: false });
+    const gidis: number[] = [];
+    try {
+      act(() => r.result.current.degistir(IS, 2));
+      // Her gönderim üç deneme (tekrar korumalı gönderim) yapar; gönderimin başladığı saniye kaydedilir.
+      for (let t = 0; t <= 1_500; t += 5) {
+        const once = yazma.mock.calls.length;
+        await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+        if (yazma.mock.calls.length > once && once % 3 === 0) gidis.push(t);
+      }
+    } finally { vi.useRealTimers(); }
+    const araliklar = gidis.slice(1).map((x, i) => x - gidis[i]!);
+    expect(araliklar.slice(-2).every((a) => a >= 300 && a <= 320), araliklar.join(',')).toBe(true);
+  });
 });
 
 describe('"Sıradaki işe hazırlan" penceresi (4272-1)', () => {
