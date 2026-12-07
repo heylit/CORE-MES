@@ -33,6 +33,7 @@ import { Engeller } from './Engeller.tsx';
 import { engelOzeti, engeller } from './engeller.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 import { DegisiklikOzeti, Degisiklikler } from './Degisiklikler.tsx';
+import { DunleKarsilastir, type DunleHayaleti } from './DunleKarsilastir.tsx';
 import { useSatirEtkisi } from './satir-etkisi.ts';
 import { bekleyenDegisiklikleri, degisiklikler, gelenEmirleri, gelenler, gerideEmirleri, gorunumdeBekleyenler, guncellemeEtkisi, type Degisiklik } from './degisiklikler.ts';
 import { onayIstegiAl, onayIstegiVar } from './istek.ts';
@@ -229,6 +230,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const [pencereDeposu] = useState(pencereDeposuKur);
   const satirBoyuSec = (b: SatirBoyu): void => { setSatirBoyu(b); try { localStorage.setItem(SATIR_ANAHTARI, b); } catch { /* saklanamazsa yalnız bu oturumda */ } };
   const [onceAcik, setOnceAcik] = useState(false);
+  // 4236 K4: seçilen andaki onaylı planla karşılaştırma paneli; onaylı planı okuyabilene.
+  const [dunAcik, setDunAcik] = useState(false);
+  const [dunEski, setDunEski] = useState<DunleHayaleti | null>(null);
+  const dunOkur = yetki.islemVar('plan.oku') || yetki.islemVar('plan.yaz');
   const [goster, setGoster] = useState<string | null>(null);
   const [tur, setTur] = useState<TurDurumu | null>(null);
   const [onay, setOnay] = useState<Onay | null>(null);
@@ -938,8 +943,10 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   // planda olmayan kartta tahta solmaz: yerleştirirken dolu yerler olduğu gibi görünür.
   const yanan = useMemo(() => { const k = !vurgu || kart === null ? undefined : kartlar.find((x) => x.kok === kart); return k && k.yerlesen > 0 ? new Set(k.emirler.map((e) => e.id)) : null; }, [vurgu, kart, kartlar]);
   const yananTahta = gelenYanan?.k ?? yanan;
-  const eskiYerGoster = bolOn === null ? eskiYer : bolOn.kayanEski;
-  const gelenOz = tur ? {} : { gelen, gelenBas, eskiYer: eskiYerGoster, bolOnizleme: bolOn }, gelenListe = tur ? {} : { gelen, eskiYer: eskiYerGoster };
+  // 4236 K4 D4: güncelleme ve bölme önizlemesi yokken "Dünle karşılaştır"ın seçilen andaki onaylı yerleri hayalettir.
+  const dunHayalet = bolOn === null && eskiYer === null && dunAcik ? dunEski : null;
+  const eskiYerGoster = bolOn === null ? eskiYer ?? dunHayalet?.yer ?? null : bolOn.kayanEski;
+  const gelenOz = tur ? {} : { gelen, gelenBas, eskiYer: eskiYerGoster, eskiYerAdi: dunHayalet?.ad ?? null, eskiYerKisa: dunHayalet?.kisa ?? null, bolOnizleme: bolOn }, gelenListe = tur ? {} : { gelen, eskiYer: eskiYerGoster, eskiYerAdi: dunHayalet?.ad ?? null, eskiYerKisa: dunHayalet?.kisa ?? null };
   // Okların açıklaması tahtada ok olabilecekken görünür: seçili iş (Seçili iş) ya da seçili sipariş veya iş (Seçili sipariş).
   // T6: kalabalık tahtada "Oklar: seçili sipariş" yalnız seçili emri çizer; menü açıklaması bunu söyler (klasik tahta: Tezgâh ya da Sipariş gözü).
   const okYogun = gorunenSatirSayisi(goz === 'T' ? 'T' : 'S', m.tezgahlar.length, emirSirali, null) > YOGUN_SATIR;
@@ -1204,6 +1211,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
                 <button type="button" role="menuitem" onClick={() => { kapat(); setGoz('M'); }}><Simge ad="layers" boyut="k" /><span>Matris</span></button>
                 <button type="button" role="menuitem" onClick={() => { kapat(); setGoz('B'); }}><Simge ad="layers" boyut="k" /><span>3B</span></button>
                 <button type="button" role="menuitemcheckbox" aria-checked={onceAcik} onClick={() => { kapat(); setGoz('T'); setOnceAcik(!onceAcik); }}><Simge ad="layers" boyut="k" /><span>Önce / sonra<small>Tezgâhlarda onaylı planla karşılaştır</small></span></button>
+                {dunOkur && <button type="button" role="menuitemcheckbox" aria-checked={dunAcik} onClick={() => { kapat(); setDunAcik(!dunAcik); }}><Simge ad="rotate" boyut="k" /><span>Dünle karşılaştır<small>Bütün planda dünden bu yana ne değişti</small></span></button>}
                 <button type="button" role="menuitem" onClick={() => { kapat(); sec(null, null); setAyarAcik(false); setSorunTezgahi(null); setSorunAdimi(null); setEngelAcik(false); setKapasiteAcik(true); }}><Simge ad="wrench" boyut="k" /><span>Duruş ve mesai</span></button>
                 <button type="button" role="menuitem" onClick={() => { kapat(); o.git('ayarlar'); }}><Simge ad="gear" boyut="k" /><span>Ayarlar</span></button>
               </>
@@ -1264,6 +1272,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           {(kapat) => (
             <>
               <button type="button" role="menuitemcheckbox" aria-checked={onceAcik} title="Onaylı planla karşılaştır (B)" onClick={() => { kapat(); setOnceAcik(!onceAcik); }}><Simge ad="layers" boyut="k" /><span>Önce / sonra</span></button>
+              {dunOkur && <button type="button" role="menuitemcheckbox" aria-checked={dunAcik} onClick={() => { kapat(); setDunAcik(!dunAcik); }}><Simge ad="rotate" boyut="k" /><span>Dünle karşılaştır</span></button>}
               {([['is', 'Oklar: seçili iş', 'Üstüne gelinen ya da seçili işin önceki ve sonraki adımı'], ['siparis', 'Oklar: seçili sipariş', 'Seçili siparişin bütün adımları'], ['yok', 'Oklar kapalı', 'Bağ oku çizilmez']] as const).map(([k, ad, aciklama]) => (
                 <button type="button" key={k} role="menuitemradio" aria-checked={okKipi === k} onClick={() => { kapat(); setOkKipi(k); }}><Simge ad="route" boyut="k" /><span>{ad}<small>{k === 'siparis' && okYogun ? YOGUN_OK_ACIKLAMASI : aciklama}</small></span></button>
               ))}
@@ -1305,6 +1314,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
       {bolOn !== null && !onayAcik && bolIstegi !== null && (
         <BolOnayi o={bolOn} bekle={taslak?.mesgul === true} duzenle={bolIstegi.vazgec} vazgec={bolIstegi.vazgec} uygula={bolIstegi.uygula} />
       )}
+      {dunAcik && !onayAcik && <DunleKarsilastir kapat={() => { setDunAcik(false); }} hayaletKoy={setDunEski} c={c} m={m} goster={(emirId, isId) => { sec(emirId, isId); setGoster(isId); }} />}
       {onayAcik ? (
         <Suspense fallback={<DurumKutusu durum="yukleniyor" />}>
           <KokpitOnay o={o} c={c} p={p} taslakYazildi={onayTaslaktan} kapat={() => { setOnayTaslaktan(false); setOnayAcik(false); }} />
