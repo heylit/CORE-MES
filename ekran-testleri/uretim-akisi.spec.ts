@@ -510,6 +510,51 @@ test.describe('Üretim akışı yetkili: planlama', () => {
   test('ornek.planlama için Üretim ekle görünür', async ({ page, ac }) => { await uretimEkleGorunur({ page, ac }, true); });
 });
 
+// Test 4276-3 maddeleri 2-5: süzgeç ya da arama değişince sayfa 1; üst aramanın metni tablo aramasına ve isteğe gider;
+// Emre göre açıkken CSV emre göre sıralı; kayıt yokken CSV düğmesi pasif.
+test('Üretim akışı 4276-3b: arama sayfa 1e döner, üst arama tabloya geçer, Emre göre CSV sıralı, boş listede CSV pasif', async ({ page, ac }) => {
+  const istekler: URLSearchParams[] = [];
+  let bos = false;
+  await page.route('**/api/akis/uretim-akisi?*', (r) => {
+    istekler.push(new URL(r.request().url()).searchParams);
+    return r.fulfill({ json: bos ? cevap([]) : { ...cevap(SATIRLAR), toplam: 120 } });
+  });
+  const temel = SATIRLAR[1]!;
+  const csvSatirlari = [
+    { ...temel, id: 'a1', zaman: '2026-12-05T11:00:00Z', emir: { id: 7, no: 'ORN-UE-7' } },
+    { ...temel, id: 'b1', zaman: '2026-12-05T10:30:00Z', emir: { id: 8, no: 'ORN-UE-8' } },
+    { ...temel, id: 'a2', zaman: '2026-12-05T10:00:00Z', emir: { id: 7, no: 'ORN-UE-7' } },
+  ];
+  await page.route('**/api/akis/uretim-akisi/csv?*', (r) => r.fulfill({ json: { satirlar: csvSatirlari } }));
+  await ac('/uretim-emirleri?gorunum=akis&ara=ORN-UE');
+  const arama = page.getByRole('searchbox', { name: 'Akışta ara' });
+  await expect(arama, 'üst aramanın metni tablo aramasında').toHaveValue('ORN-UE');
+  await expect.poll(() => istekler.at(-1)?.get('ara')).toBe('ORN-UE');
+  // Sayfa açıkken adres değişince (genel arama) tablo araması da değişir.
+  await page.evaluate(() => { history.pushState({}, '', '/uretim-emirleri?gorunum=akis&ara=ORN-UE-9'); dispatchEvent(new PopStateEvent('popstate')); });
+  await expect(arama).toHaveValue('ORN-UE-9');
+  await expect.poll(() => istekler.at(-1)?.get('ara')).toBe('ORN-UE-9');
+
+  await page.getByRole('button', { name: 'Sonraki sayfa' }).first().click();
+  await expect.poll(() => istekler.at(-1)?.get('sayfa')).toBe('2');
+  await arama.fill('ORN-UE-7');
+  await expect.poll(() => istekler.at(-1)?.get('ara')).toBe('ORN-UE-7');
+  expect(istekler.at(-1)?.get('sayfa'), 'arama değişince sayfa 1').toBe('1');
+
+  await page.getByRole('button', { name: 'Emre göre' }).click();
+  const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV', exact: true }).click()]);
+  const csv = readFileSync(await indirme.path(), 'utf8').split(/\r?\n/).filter((l) => l !== '');
+  const emirSutunu = csv[0]!.split(';').indexOf('"Emir"');
+  expect(emirSutunu).toBeGreaterThan(-1);
+  const emirler = csv.slice(1).map((l) => l.split(';')[emirSutunu]);
+  expect(emirler, 'Emre göre: aynı emrin satırları bitişik').toEqual(['"ORN-UE-7"', '"ORN-UE-7"', '"ORN-UE-8"']);
+
+  bos = true;
+  await arama.fill('ORN-YOK');
+  await expect.poll(() => istekler.at(-1)?.get('ara')).toBe('ORN-YOK');
+  await expect(page.getByRole('button', { name: 'CSV', exact: true }), 'kayıt yokken CSV pasif').toBeDisabled();
+});
+
 // 4248 E1b: satırdaki Düzelt. Yazılmış elle sayımında yan pencerede Düzelt; düzeltme taslağı aynı tabloya gelir (türündeki adet ve
 // zorunlu neden yazılır), aynı Kaydet sunucuya düzeltme komutu gönderir. Terminal sayımında düğme yalnız sayım düzeltme yetkisiyle.
 const SAYIM = { ...BOS, id: 's12', zaman: '2026-12-05T07:40:00Z', asama: 'uretim', islem: 'Sağlam sayım', kaynak: 'elle', sonuc: 'yazildi',

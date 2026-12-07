@@ -1186,6 +1186,15 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       assert.equal((await istek('yonetici', 'GET', `/akis/uretim-akisi?s_yok=1`)).durum, 200, 'bilinmeyen alan yok sayılır');
     });
 
+    // Test 4276-3 madde 1: CSV satırları listeyle aynı kurulur (üretim adımının Giren/Nereden/Çıkan/Nereye alanları dahil).
+    test('4276-3c: CSV listenin ilk sayfasıyla aynı satırları aynı alanlarla verir (adım yerleri dolu)', async () => {
+      const l = await akis('yonetici', '?aralik=tumu&asama=uretim');
+      const c = await istek<{ satirlar: UretimAkisiCevabi['satirlar'] }>('yonetici', 'GET', '/akis/uretim-akisi/csv?aralik=tumu&asama=uretim');
+      assert.equal(c.durum, 200);
+      assert.ok(l.satirlar.some((x) => x.giren !== null || x.nereye !== null || x.cikan !== null), 'listede yeri dolu üretim satırı var (önceki testler yazar)');
+      assert.deepEqual(c.govde.satirlar.slice(0, l.satirlar.length), l.satirlar);
+    });
+
     test('4276-3b: CSV ucu bütün eşleşen satırları sayfasız verir; sınırı aşan 413 COK_BUYUK; yetkisiz 403', async () => {
       const c = await istek<{ satirlar: { id: string }[] }>('yonetici', 'GET', `/akis/uretim-akisi/csv?aralik=ozel&bas=2001-01-01&bit=2001-01-01&ara=${encodeURIComponent(emirNo)}&sayfaBoyu=2`);
       assert.equal(c.durum, 200);
