@@ -61,6 +61,10 @@ describe('uretim-emirleri makine ayrımları (393 d, gerçek PostgreSQL)', () =>
   before(async () => {
     ortam = await testVeritabaniKur('uretim_makine_ayrimi');
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
+    // 4213-2: B3/B4/B5 varsayılanı Direkt geç; bu dosya Durdur davranışını sınar.
+    await ortam.sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT a, to_jsonb('durdur'::text), $1
+       FROM unnest(ARRAY['uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi', 'uretim-emirleri.terminal-cnc-kurulumu']) a`, [yoneticiId]);
     projeId = (await ortam.sahip.tek<{ id: number }>(
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.AYRIM', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
     planlamaci = await kisiEkle('planlama_proje', 'planlama_proje');

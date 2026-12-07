@@ -2,7 +2,7 @@
 // adresine gider, bu katman onları TMI'nin /api/arkon uçlarına çevirir. Oturum TMI'nindir (çerez); Arkon'a ayrı giriş yoktur.
 import type {
   AnomaliCevabi, AnomaliIstatistikCevabi, AnomaliOlaylariCevabi, EksikIslerCevabi, EksikIslerimCevabi, OperatorOzetiCevabi, ArkonBenCevabi, ArkonKisi, ArkonKisilerCevabi, ArkonMalzemelerCevabi, BelgeCevabi, BelgeYazCevabi, BelgelerCevabi,
-  CalismaDevralRedAyrintisi, EksikDosyaCevabi, HazirVeriBulCevabi, IletilerCevabi, IslerimCevabi, KayitEkleCevabi, KayitlarCevabi, MakineAyrimlariCevabi, MakineDoluRedAyrintisi, MerkezBelgelerCevabi, MerkezEkleCevabi, MerkezKontrolCevabi,
+  CalismaDevralRedAyrintisi, EksikDosyaCevabi, HazirVeriBulCevabi, IletilerCevabi, IslerimCevabi, KayitEkleCevabi, KayitlarCevabi, MakineAyrimlariCevabi, MakineDoluRedAyrintisi, KuralGecisiRedAyrintisi, MerkezBelgelerCevabi, MerkezEkleCevabi, MerkezKontrolCevabi,
   RefakatKartlariCevabi, YansimaYenidenCevabi,
 } from '#paylasilan/sozlesme/arkon.ts';
 import type { CagriEkiplerimCevabi } from '#paylasilan/sozlesme/bildirim.ts';
@@ -405,11 +405,22 @@ export function tmiRetMetni(ileti: string): string {
   return `İşlem reddedildi: ${ileti}`;
 }
 
-export function tmiReddiBildirimleri(cevap: Cevap, devralinabilir = false): string[] {
+// kuralGecisli (4213-2): gerekçe penceresi açan retler de ayrıca sorulur (`kuralGecisiRetleri`).
+export function tmiReddiBildirimleri(cevap: Cevap, devralinabilir = false, kuralGecisli = false): string[] {
   const liste = (cevap.govde as { reddedilen?: unknown } | undefined)?.reddedilen;
   if (cevap.durum >= 400 || !Array.isArray(liste)) return [];
-  return liste.flatMap((r: { ileti?: unknown; makineDolu?: unknown; calismaDevral?: unknown } | null) => (
-    typeof r?.ileti === 'string' && !(devralinabilir && (r.makineDolu !== undefined || r.calismaDevral !== undefined)) ? [tmiRetMetni(r.ileti)] : []));
+  return liste.flatMap((r: { ileti?: unknown; makineDolu?: unknown; calismaDevral?: unknown; kuralGecisi?: unknown } | null) => (
+    typeof r?.ileti === 'string' && !(devralinabilir && (r.makineDolu !== undefined || r.calismaDevral !== undefined))
+      && !(kuralGecisli && r.kuralGecisi !== undefined) ? [tmiRetMetni(r.ileti)] : []));
+}
+
+// 4213-2: "Sorarak geç" kipli engele takılan başlatmalar; çerçeve gerekçe penceresini açar.
+export interface KuralGecisiRedi extends KuralGecisiRedAyrintisi { cid: string; ileti: string }
+export function kuralGecisiRetleri(cevap: Cevap): KuralGecisiRedi[] {
+  const liste = (cevap.govde as { reddedilen?: unknown } | undefined)?.reddedilen;
+  if (cevap.durum >= 400 || !Array.isArray(liste)) return [];
+  return liste.flatMap((r: { cid?: unknown; ileti?: unknown; kuralGecisi?: KuralGecisiRedAyrintisi } | null): KuralGecisiRedi[] =>
+    (typeof r?.cid === 'string' && typeof r.ileti === 'string' && r.kuralGecisi !== undefined ? [{ cid: r.cid, ileti: r.ileti, ...r.kuralGecisi }] : []));
 }
 
 export interface MakineDevralRedi extends MakineDoluRedAyrintisi { tur?: 'makine'; cid: string; ileti: string }

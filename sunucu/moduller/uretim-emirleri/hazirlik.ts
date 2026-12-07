@@ -98,11 +98,21 @@ async function maddeler(
 // 3322 (Risk K1, K5): elle "hazır değil" durduran madde önce sorulur; engel kimin koyduğunu ve nereden kalkacağını söyler. Çözücü kayıtlı
 // olmasa da geçerlidir (elle durdurma çözücüden bağımsızdır).
 export async function hazirlikDenetimi(db: Db, olay: BaslatmaOlayi): Promise<string | null> {
+  return (await hazirlikEngelBilgisi(db, olay))?.metin ?? null;
+}
+
+// 4213-2 (karar 4213 madde 5): engel yalnız çözücünün eksik dediği CNC kurulumuysa "yalnizCnc"; kipe göre geçilebilir. Elle "hazır değil"
+// işareti, çizim, yayın ve öteki durduran maddeler hiçbir kipte geçilmez.
+export async function hazirlikEngelBilgisi(db: Db, olay: BaslatmaOlayi): Promise<{ metin: string; yalnizCnc: boolean } | null> {
   const elle = await elleDurdurmaNedeni(db, olay.isEmriId);
-  if (elle !== null) return elle;
+  if (elle !== null) return { metin: elle, yalnizCnc: false };
   if (cozuculer.size === 0) return null;
   const durum = await maddeler(db, olay.uretimEmriId, olay.isEmriId, await s.muafiyetler(db, olay.uretimEmriId));
-  return hazirlikEngeli([...durum].filter(([, h]) => h === 'eksik').map(([m]) => m));
+  const eksikler = [...durum].filter(([, h]) => h === 'eksik').map(([m]) => m);
+  const metin = hazirlikEngeli(eksikler);
+  if (metin === null) return null;
+  const durduran = eksikler.filter((m) => !hazirlikUyarirMi(m));
+  return { metin, yalnizCnc: durduran.length > 0 && durduran.every((m) => m === 'cnc') };
 }
 
 // UE-B13 (3870): engel yoksa uyaran maddelerden eksik olanlar başlatma cevabına tek uyarı olarak girer; başlatma durmaz.
