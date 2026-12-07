@@ -278,19 +278,39 @@ export const gelenAlanlar = <T extends object>(g: T): Partial<T> =>
 
 // 3760: üretim kaynağı makinede çözülür; makine seçmemişse (istasyona uyar) istasyonun kaynağı geçerlidir. Geçerlilik iki seçimden geç
 // olanıdır: makine istasyona uymaya döndüğü anda, istasyon o makine için o andan itibaren geçerli olur.
-export type UretimKaynagi = 'terminal' | 'smartes';
-export interface KaynakSecimi { kaynak: UretimKaynagi | null; gecerlilik: Date | null }
-export interface EtkinKaynak { kaynak: UretimKaynagi; gecerlilik: Date | null }
-export function etkinUretimKaynagi(istasyon: { kaynak: UretimKaynagi; gecerlilik: Date | null }, makine: KaynakSecimi | null): EtkinKaynak {
-  if (makine?.kaynak != null) return { kaynak: makine.kaynak, gecerlilik: makine.gecerlilik };
+// 4248 K: 'ikisi' = Terminal + SmartES (geçiş dönemi), 'yok' = ne terminal ne SmartES (yalnız elle). Elle ayrı işarettir; makinede boş
+// elle istasyonun elle seçimine uyar, kaynağı boş makine bütünüyle istasyona uyar.
+export type UretimKaynagi = 'terminal' | 'smartes' | 'ikisi' | 'yok';
+export interface KaynakSecimi { kaynak: UretimKaynagi | null; elle: boolean | null; gecerlilik: Date | null }
+export interface IstasyonKaynagi { kaynak: UretimKaynagi; elle: boolean; gecerlilik: Date | null }
+export interface EtkinKaynak { kaynak: UretimKaynagi; elle: boolean; gecerlilik: Date | null }
+export function etkinUretimKaynagi(istasyon: IstasyonKaynagi, makine: KaynakSecimi | null): EtkinKaynak {
+  if (makine?.kaynak != null) return { kaynak: makine.kaynak, elle: makine.elle ?? istasyon.elle, gecerlilik: makine.gecerlilik };
   const gecler = [istasyon.gecerlilik, makine?.gecerlilik ?? null].filter((g): g is Date => g !== null);
-  return { kaynak: istasyon.kaynak, gecerlilik: gecler.length === 0 ? null : new Date(Math.max(...gecler.map((g) => g.getTime()))) };
+  return { kaynak: istasyon.kaynak, elle: istasyon.elle, gecerlilik: gecler.length === 0 ? null : new Date(Math.max(...gecler.map((g) => g.getTime()))) };
 }
 
+// Seçim en az bir kaynak bırakmalı: 'yok' (ne terminal ne SmartES) ancak elle açıkken (şemadaki kısıtın sözlü karşılığı, 400 için).
+export const KAYNAK_BOS = 'Üretim kaynağı boş kalamaz: Terminal, SmartES ya da Elle\'den en az biri seçilir.';
+export function kaynakSecimiIhlali(kaynak: UretimKaynagi | null, elle: boolean | null): string | null {
+  return kaynak === 'yok' && elle !== true ? KAYNAK_BOS : null;
+}
+// İstasyonun elle'si kapanırken elle'si istasyona uyan 'yok' makinesi kaynaksız kalır (Risk K madde 3).
+export function istasyonElleKapanisIhlali(yeniElle: boolean, makineler: readonly { kaynak: UretimKaynagi | null; elle: boolean | null }[]): string | null {
+  return !yeniElle && makineler.some((m) => m.kaynak === 'yok' && m.elle === null) ? KAYNAK_BOS : null;
+}
+
+// Koşul o (Risk, 4248 K): Terminal + SmartES'te sayımın sahibi çalışmayı başlatan kaynaktır; sahibi yazılmadan başlamış çalışma
+// 'ikisi'ye geçerse sahip belirsiz kalır. Bu yüzden 'ikisi'ye giren ya da 'ikisi'den çıkan değişiklik, üzerinde süren iş olan makinede
+// reddedilir.
+export const KAYNAK_SUREN_IS = 'Makinede süren iş var; iş bitince kaynağı değiştirin.';
+export const ikisiGecisiMi = (once: UretimKaynagi, sonra: UretimKaynagi): boolean => once !== sonra && (once === 'ikisi' || sonra === 'ikisi');
+
 // Komutun makinesi belliyse o makinelerden biri SmartES'tense iş SmartES'tendir. Makine bağlamı yoksa (hazırlık, makinesiz adım)
-// istasyonun bütün makineleri SmartES'teyse; makinesiz istasyonda istasyonun kaynağı.
+// istasyonun bütün makineleri SmartES'teyse; makinesiz istasyonda istasyonun kaynağı. 'ikisi' burada SmartES sayılmaz: terminal açık
+// kalır, sayımın sahibi çalışma başına çözülür (4248 K2).
 export function smartesUretirMi(
-  istasyon: { kaynak: UretimKaynagi; gecerlilik: Date | null },
+  istasyon: IstasyonKaynagi,
   makineler: ReadonlyMap<number, KaynakSecimi & { istasyonId: number | null }>,
   istasyonId: number, makineIdleri: readonly number[],
 ): boolean {

@@ -51,6 +51,8 @@ export const isMerkeziGovdesi = z.object({
 // Sayım kaynağı (3173): istasyonda üretim adedi ya terminalden ya SmartES'ten gelir, ikisi birlikte değil.
 export const SAYIM_KAYNAKLARI = ['terminal', 'smartes'] as const;
 export type SayimKaynagi = (typeof SAYIM_KAYNAKLARI)[number];
+// 4248 K: okunan kaynak değerleri (yazma Üretim kaynağı panelinden); smartes sözleşmesindeki SMARTES_URETIM_KAYNAKLARI ile aynı.
+export const URETIM_KAYNAGI_DEGERLERI = ['terminal', 'smartes', 'ikisi', 'yok'] as const;
 
 export const istasyonGovdesi = z.object({
   kod: kodSemasi,
@@ -174,14 +176,17 @@ export const istasyonKaydiSemasi = istasyonSemasi.extend({
   sorumluAd: z.string().nullable(),
   kapasiteKaynagi: kapasiteKaynagi.nullable(),
   uretimAlani: z.boolean(),
-  sayimKaynagi: z.enum(SAYIM_KAYNAKLARI).optional(),
+  // 4248 K: okumada 'ikisi' (Terminal + SmartES) ve 'yok' (yalnız elle) da gelir; değişiklik Üretim kaynağı panelinden (/smartes/gecis/degistir).
+  sayimKaynagi: z.enum(URETIM_KAYNAGI_DEGERLERI).optional(),
+  elleGiris: z.boolean().optional(),
   // Kaynağın son değiştiği an; hiç değişmediyse boş. Bundan önce başlamış SmartES satırı aktarılmaz.
   sayimKaynagiGecerlilik: z.string().nullable().optional(),
 });
-// 3760: makinenin kendi üretim kaynağı seçimi (null: istasyona uy); SmartES > Geçiş'ten değişir, formda salt okunur.
+// 3760: makinenin kendi üretim kaynağı seçimi (null: istasyona uy; elle de); 4248 K: Üretim kaynağı panelinden değişir.
 export const makineKaydiSemasi = makineSemasi.extend({
   ...surumlu,
-  uretimKaynagi: z.enum(['terminal', 'smartes']).nullable().optional(),
+  uretimKaynagi: z.enum(URETIM_KAYNAGI_DEGERLERI).nullable().optional(),
+  uretimElle: z.boolean().nullable().optional(),
   uretimKaynagiGecerlilik: z.string().nullable().optional(),
 });
 

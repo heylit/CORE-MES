@@ -1,8 +1,8 @@
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { GecisCevabi, GecisDegistirCevabi, GecisDegistirGovdesi, HareketYenidenDeneCevabi, SmartesUretimKaynagi } from '#paylasilan/sozlesme/smartes.ts';
-import { Bant, Dugme, DurumKutusu, Kart, Pencere, Rozet, Secim, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
+import type { GecisCevabi, HareketYenidenDeneCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import { kaynakMetni, type SmartesUretimKaynagi } from '#paylasilan/sozlesme/uretim-kaynagi-sabitleri.ts';
+import { Bant, Dugme, DurumKutusu, Kart, Rozet, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -13,10 +13,7 @@ type IstasyonSatiri = GecisCevabi['satirlar'][number];
 type MakineSatiri = IstasyonSatiri['makineler'][number];
 // Tabloda istasyon satırı ve altında makineleri; makine satırı istasyonuna bağlıdır.
 type Satir = { tur: 'istasyon'; istasyon: IstasyonSatiri } | { tur: 'makine'; istasyon: IstasyonSatiri; makine: MakineSatiri };
-// Panelde seçilen değer: makinede "uy" istasyona uymaktır.
-type Secilen = SmartesUretimKaynagi | 'uy';
-
-const KAYNAK_ADI: Record<SmartesUretimKaynagi, string> = { smartes: 'SmartES', terminal: 'Terminal' };
+const KAYNAK_ADI: Record<SmartesUretimKaynagi, string> = { smartes: 'SmartES', terminal: 'Terminal', ikisi: 'Terminal + SmartES', yok: 'Yalnız elle' };
 const HAREKET_ADI: Record<string, string> = {
   ayar: 'Hazırlık başladı', baslat: 'Üretim başladı', duraklat: 'Duraklatıldı', devam: 'Devam etti', durdur: 'Duruş', bitir: 'Bitti',
 };
@@ -26,7 +23,7 @@ const saat = (z: string): string => zamanMetni(z);
 // 4219 D1: sayımı gerçekte kim yazar. "SmartES: sayım aktarımı" kapalıyken SmartES seçili makinede de sayım terminaldedir
 // (sunucu terminali engellemez, SmartES aktarmaz).
 export const sayimSahibi = (etkin: SmartesUretimKaynagi, aktarimAcik: boolean): { kaynak: SmartesUretimKaynagi; aktarimKapali: boolean } => ({
-  kaynak: aktarimAcik ? etkin : 'terminal', aktarimKapali: etkin === 'smartes' && !aktarimAcik,
+  kaynak: aktarimAcik || etkin === 'yok' ? etkin : 'terminal', aktarimKapali: (etkin === 'smartes' || etkin === 'ikisi') && !aktarimAcik,
 });
 
 function SahipHucresi({ etkin, aktarimAcik }: { etkin: SmartesUretimKaynagi; aktarimAcik: boolean }) {
@@ -34,66 +31,8 @@ function SahipHucresi({ etkin, aktarimAcik }: { etkin: SmartesUretimKaynagi; akt
   return <span className="tc-gecis-kaynak"><KaynakRozeti kaynak={s.kaynak} />{s.aktarimKapali && <span className="tc-sm-not">aktarım kapalı</span>}</span>;
 }
 
-function KaynakRozeti({ kaynak }: { kaynak: SmartesUretimKaynagi }) {
-  return <Rozet ton={kaynak === 'smartes' ? 'bilgi' : 'pasif'}>{KAYNAK_ADI[kaynak]}</Rozet>;
-}
-
-function DegistirPaneli({ satir, kapat }: { satir: Satir; kapat: () => void }) {
-  const qc = useQueryClient();
-  const { bildir } = useBildirim();
-  const makine = satir.tur === 'makine' ? satir.makine : null;
-  const ilk: Secilen = makine === null ? satir.istasyon.kaynak : (makine.secim ?? 'uy');
-  const [secilen, secilenYaz] = useState<Secilen>(ilk);
-  const govde = (onizleme: boolean): GecisDegistirGovdesi => ({
-    istasyonId: satir.istasyon.istasyonId, makineId: makine?.id ?? null, kaynak: secilen === 'uy' ? null : secilen, onizleme,
-  });
-  const onizleme = useQuery({
-    queryKey: [...anahtarlar.gecis, 'onizleme', anahtar(satir), secilen],
-    queryFn: () => api.post<GecisDegistirCevabi>('/smartes/gecis/degistir', govde(true)),
-    enabled: secilen !== ilk,
-  });
-  const uygula = useMutation({
-    mutationFn: () => api.post<GecisDegistirCevabi>('/smartes/gecis/degistir', govde(false)),
-    onSuccess: (c) => {
-      bildir('tamam', c.uygulandi ? `Üretim kaynağı değişti; geçerlilik ${zamanMetni(c.gecerlilik)}.` : 'Kaynak zaten bu değerdeydi.');
-      void qc.invalidateQueries({ queryKey: anahtarlar.kok });
-      kapat();
-    },
-    onError: (e) => { bildir('hata', hataIletisi(e, 'Kaynak değiştirilemedi')); },
-  });
-  const secenekler = [
-    ...(makine === null ? [] : [{ deger: 'uy', baslik: `İstasyona uy (${KAYNAK_ADI[satir.istasyon.kaynak]})` }]),
-    { deger: 'terminal', baslik: 'Terminal' }, { deger: 'smartes', baslik: 'SmartES' },
-  ];
-  const c = onizleme.data;
-  return (
-    <Pencere
-      acik kapat={kapat}
-      baslik={`Üretim kaynağını değiştir · ${makine?.kod ?? satir.istasyon.kod}`}
-      alt={(
-        <>
-          <Dugme onClick={kapat} disabled={uygula.isPending}>Vazgeç</Dugme>
-          <Dugme tur="birincil" simge="check" yukleniyor={uygula.isPending} disabled={secilen === ilk} onClick={() => { uygula.mutate(); }}>Uygula</Dugme>
-        </>
-      )}
-    >
-      <div className="tc-smartes-form">
-        <Secim etiket="Yeni kaynak" value={secilen} onChange={(o) => { secilenYaz(o.target.value as Secilen); }} secenekler={secenekler}
-          ipucu="Geçerlilik uyguladığınız andır; o andan önce başlamış SmartES kaydı bu seçimle yeniden işlenmez." />
-        {secilen !== ilk && onizleme.isPending && <DurumKutusu durum="yukleniyor" />}
-        {c && (
-          <Bant ton="uyari">
-            {c.etkilenen.length === 0 ? 'Etkin kaynağı değişen makine yok.' : (
-              `Etkilenen: ${c.etkilenen.map((e) => `${e.kod} (${KAYNAK_ADI[e.once]} → ${KAYNAK_ADI[e.sonra]}${e.calisanIs === null ? '' : `, çalışan iş ${e.calisanIs}`})`).join(', ')}.`
-              + (c.etkilenen.some((e) => e.sonra === 'terminal') ? ' Terminal’e alınan makinede SmartES aktarımı durur; önceki SmartES kayıtları yeniden işlenmez.' : '')
-              + (c.etkilenen.some((e) => e.sonra === 'smartes') ? ' SmartES’e alınan makinede terminalin başlat, sayım, hurda ve duruş düğmeleri kapanır.' : '')
-              + (c.bekleyenOnay > 0 ? ` Bekleyen ${c.bekleyenOnay} onay kuyrukta kalır.` : '')
-            )}
-          </Bant>
-        )}
-      </div>
-    </Pencere>
-  );
+function KaynakRozeti({ kaynak, elle }: { kaynak: SmartesUretimKaynagi; elle?: boolean }) {
+  return <Rozet ton={kaynak === 'smartes' || kaynak === 'ikisi' ? 'bilgi' : 'pasif'}>{elle === undefined ? KAYNAK_ADI[kaynak] : kaynakMetni(kaynak, elle)}</Rozet>;
 }
 
 export function Gecis() {
@@ -101,7 +40,6 @@ export function Gecis() {
   const yazabilir = oturum.data?.islemler.includes('ayarlar.yaz') === true;
   const qc = useQueryClient();
   const { bildir } = useBildirim();
-  const [secili, seciliYaz] = useState<Satir | null>(null);
   const veri = useQuery({ queryKey: anahtarlar.gecis, queryFn: () => api.get<GecisCevabi>('/smartes/gecis') });
   const yeniden = useMutation({
     mutationFn: () => api.post<HareketYenidenDeneCevabi>('/smartes/hareketler/yeniden-dene', {}),
@@ -123,10 +61,10 @@ export function Gecis() {
     },
     {
       anahtar: 'kaynak', baslik: 'Üretim kaynağı', kartta: true, kartTamSatir: true,
-      hucre: (s) => (s.tur === 'istasyon' ? <KaynakRozeti kaynak={s.istasyon.kaynak} /> : (
-        <span className="tc-gecis-kaynak"><KaynakRozeti kaynak={s.makine.etkin} />{s.makine.secim === null && <span className="tc-sm-not">istasyona uyar</span>}</span>
+      hucre: (s) => (s.tur === 'istasyon' ? <KaynakRozeti kaynak={s.istasyon.kaynak} elle={s.istasyon.elle} /> : (
+        <span className="tc-gecis-kaynak"><KaynakRozeti kaynak={s.makine.etkin} elle={s.makine.etkinElle} />{s.makine.secim === null && <span className="tc-sm-not">istasyona uyar</span>}</span>
       )),
-      csv: (s) => KAYNAK_ADI[s.tur === 'istasyon' ? s.istasyon.kaynak : s.makine.etkin],
+      csv: (s) => (s.tur === 'istasyon' ? kaynakMetni(s.istasyon.kaynak, s.istasyon.elle) : kaynakMetni(s.makine.etkin, s.makine.etkinElle)),
     },
     {
       anahtar: 'sahip', baslik: 'Etkin sayım sahibi', kartta: true, kartTamSatir: true,
@@ -162,10 +100,6 @@ export function Gecis() {
         );
       },
     },
-    ...(yazabilir ? [{
-      anahtar: 'eylem', baslik: 'İşlem', csv: false as const, sabit: 'sag' as const,
-      hucre: (s: Satir) => <Dugme simge="route" onClick={() => { seciliYaz(s); }}>Değiştir</Dugme>,
-    }] : []),
   ];
   const d = veri.data;
   return (
@@ -174,8 +108,10 @@ export function Gecis() {
         <div className="tc-smartes">
           <p className="tc-smartes-aciklama">
             Üretim kaynağı makine başına seçilir; seçilmemiş makine istasyonuna uyar. SmartES’ten üreten makinede başlat, duruş, sayım ve hurda SmartES’ten gelir,
-            terminalde bu düğmeler kapalıdır. Kaynak yalnız burada değişir; istasyon ve makine formlarında salt okunur görünür.
+            terminalde bu düğmeler kapalıdır. Terminal + SmartES seçili makinede bir çalışmanın sayımı tek kaynaktan gelir.
+            Kaynak İstasyonlar sayfasında, istasyon ya da makine formundan değişir.
           </p>
+          <Link className="tc-sg-baglanti" to="/istasyonlar">Kaynağı İstasyonlar'da değiştir</Link>
           {veri.isPending && <DurumKutusu durum="yukleniyor" />}
           {veri.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(veri.error, 'Geçiş tablosu alınamadı')} yenile={() => { void veri.refetch(); }} />}
           {d && (
@@ -209,7 +145,6 @@ export function Gecis() {
           )}
         </div>
       </Kart>
-      {secili !== null && <DegistirPaneli satir={secili} kapat={() => { seciliYaz(null); }} />}
     </>
   );
 }
