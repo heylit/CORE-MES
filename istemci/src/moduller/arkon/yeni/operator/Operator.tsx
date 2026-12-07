@@ -108,7 +108,7 @@ import { KabulNotu, kabulNotuMetni, KabulYazma } from './KabulYazma.tsx';
 import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSayilari, kesinlesmeOzeti, useBekleyenIslemler, type Bekleyen, type CozumYolu } from './BekleyenIslemler.tsx';
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import {
-  CNC_KURULUMU_AYARI, HAZIRLIK_MADDE_BILGISI, MAKINE_AYRIMI_AYARI, RotaAkisi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari,
+  CNC_KURULUMU_AYARI, EKSIK_BITIRME_AYARI, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, MAKINE_AYRIMI_AYARI, TALIMAT_EKSIGI_AYARI, RotaAkisi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari,
 } from '../../../uretim-emirleri/disari.ts';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
 import { EmrinAdimlari, RotaSeridi, adimCizgisiKimligi, rotaAkisiAdimlari, useEmrinAdimlari } from './EmrinAdimlari.tsx';
@@ -139,7 +139,7 @@ const baytli = (l: readonly NonNullable<Is['pkg']>['files'][number][]): TeknikRe
 // Üretim Terminali (operator.ts App) ve "Operatör gözüyle" önizleme. Davranış eski ekranın aynısıdır; farklar DEVIR'dedir.
 // Açılışta kayıt yazılmaz: sonuç ve durum kaydı yalnız operatörün ya da makinenin değiştirdiği işte gider. Önizlemede yazma düğmesi yoktur.
 
-type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti';
+type Pencereler = 'hazirlik' | 'station' | 'numune' | 'scrap' | 'reason' | 'num' | 'call' | 'calltrack' | 'prepnext' | 'shift' | 'ozetim' | 'done' | 'gecis' | 'toplu' | 'isler' | 'bitir' | 'kartsec' | 'yer' | 'kartbaslat' | 'kartiste' | 'planfarki' | 'kabul' | 'talimattam' | 'ayrinti' | 'hedefasimi';
 type Gorunum = EkranSekmesi['id'];
 interface UyariGosterimi { list: Uyari[]; title?: string; then?: () => void }
 interface Okutma { baslik: string; ipucu?: string; okundu: (kod: string) => void }
@@ -313,6 +313,12 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   // 4213-2: makine ayrımı kipi Durdur değilse ayrılmış makine kilitlenmez ve seçimden düşmez; sunucu kipe göre gerekçe sorar ya da geçer.
   const terminalKurallari = useTerminalKurallari().data;
   const ayrimKilidi = terminalKipi(terminalKurallari, MAKINE_AYRIMI_AYARI) === 'durdur' ? ayrim : null;
+  // 4213-3: terminalin kendi sorduğu engeller (B2 hedef aşımı, B7 eksik bitirme, B8 talimat). Okunamazsa 4213 öncesi davranış.
+  const hedefKipi = terminalKipi(terminalKurallari, HEDEF_ASIMI_AYARI, 'durdur');
+  const eksikBitirmeKipi = terminalKipi(terminalKurallari, EKSIK_BITIRME_AYARI, 'sor');
+  const talimatKipi = terminalKipi(terminalKurallari, TALIMAT_EKSIGI_AYARI, 'sor');
+  // "Sorarak geç"te hedef aşımı iş başına bir kez sorulur.
+  const hedefAsimiOnayi = useRef<string | null>(null);
   const ayrimEmri = tmiEmirId(o.pkg);
   const seciciAcik = !pv && !o.empty && yetkiVar('prod.run') && ist.mcs.length >= 2 && o.state !== 'running';
   useEffect(() => {
@@ -1187,6 +1193,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   const talimatOkunmadi = useRef(false);
   const talimatOnaylandi = useRef<string | null>(null);
   const talimatBekleyen = useRef<{ t: Gorev | undefined; warned: boolean } | null>(null);
+  // Sapma kartı a: atlanan maddeler CORE'da adımın geçmişine yazılır. Yazılamazsa iş yine yapılır, operatöre söylenir.
+  const talimatAtla = (eylem: 'start' | 'finish', eksik: readonly { id: number }[]) => {
+    talimatGecildi.current = `${siraAnahtari(o)}:${eylem}`;
+    const emir = tmiEmirId(o.pkg);
+    if (emir === null) return;
+    depo.Server.tmiTalimatAtlama(emir, eylem === 'start' ? 'baslat' : 'bitir', eksik.map((x) => x.id))
+      .catch(() => say('Eksik talimat kaydı CORE\'a yazılamadı · sorumluya bildirin', 'alert', 'hold'));
+  };
   const act = (a: GorevEylemi, t?: Gorev, warned?: boolean, hazir?: boolean, ekUyari?: string | null) => {
     if (URETIM_EYLEMLERI.includes(a) && (o.empty || !ok('prod.run'))) return;
     if (URETIM_EYLEMLERI.includes(a) && smartesIs) { bip('nok'); say(SMARTES_URETIM_ILETISI, 'alert', 'hold'); return; }
@@ -1209,12 +1223,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       return;
     }
     if ((a === 'start' || a === 'finish') && !pv && !(a === 'finish' && kabulBitirme.current) && talimatGecildi.current !== `${siraAnahtari(o)}:${a}`) {
-      const eksik = a === 'start' ? tlEksik.once : tlEksik.son;
-      if (eksik.length) { talimatSoruYaz({ eylem: a, eksik: eksik.map((x) => ({ id: x.id, ad: x.ad })) }); return; }
+      const eksik = (a === 'start' ? tlEksik.once : tlEksik.son).map((x) => ({ id: x.id, ad: x.ad }));
+      if (eksik.length && talimatKipi === 'gec') { talimatAtla(a, eksik); say(`${String(eksik.length)} zorunlu talimat maddesi işaretlenmedi · geçmişe yazıldı`, 'alert', 'hazard'); }
+      else if (eksik.length) { talimatSoruYaz({ eylem: a, eksik }); return; }
     }
     if (a === 'finish' && kabulAdimi && !kabulBitirme.current) { ovYaz('kabul'); return; }
     kabulBitirme.current = false;
-    if (a === 'finish' && !warned && bitirmeEksigi(o, hataliSayisi) > 0) { ovYaz('bitir'); return; }
+    if (a === 'finish' && !warned && bitirmeEksigi(o, hataliSayisi) > 0) {
+      if (eksikBitirmeKipi === 'durdur') { bip('nok'); say(`Hedefe ulaşılmadı · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik · ayar gereği bitirilemez`, 'alert', 'hold'); return; }
+      if (eksikBitirmeKipi === 'sor') { ovYaz('bitir'); return; }
+      say(`Hedefe ulaşılmadan bitirildi · ${sayi(bitirmeEksigi(o, hataliSayisi))} adet eksik`, 'alert', 'hazard');
+    }
     if (a === 'finish') { sonBildirim.current++; bitenEmirYaz(tmiEmirId(o.pkg)); go('done'); ovYaz('done'); return; } // açık "Geri al" bitmiş işi yeniden açmasın
     if (a === 'next') {
       const n = isler.findIndex((x, i) => i !== ai && x.state === 'queued');
@@ -1615,10 +1634,17 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     const kilit = a ? ayrimAciklamasi(a, saatMetni) : smartesMk.includes(m.id) ? 'Bu makinede üretim SmartES’ten gelir; terminalden seçilemez.' : null;
     return { id: m.id, ad: m.name, secili: seciliMak.includes(m.id), plan: m.id === atananMak, kilit };
   };
+  const iyiArti = () => { shiftRef.current.good++; undoable(kabulAdimi ? `Kabul +1 · ${sayi(o.good + 1)}` : sayimArtiIletisi(opT, sayi(o.good + 1)), 'plus', 'run', () => patch({ good: o.good + 1 })); };
+  // 4213-3 B2: "Sorarak geç"te hedefe varınca bir kez sorulur; onaydan sonra o işte yeniden sorulmaz.
+  const hedefAsimiSor = () => {
+    if (hedefKipi !== 'sor' || o.target <= 0 || o.good < o.target || hedefAsimiOnayi.current === siraAnahtari(o)) return false;
+    ovYaz('hedefasimi');
+    return true;
+  };
   const tuslar: SayimTusu[] = [];
   // 1046 a: geniş düzende sayım tuşları üstte iki büyük tuş, düzeltme (−1) tuşları altlarında tek kısa sıra; sıra bu dizinin sırasıdır.
   const eylemVar = (e: EylemKimligi) => eylemGorunur(e, opT, yetkiVar, pv);
-  if (eylemVar('sayim-arti')) tuslar.push({ etiket: kabulAdimi ? 'Kabul +1' : sayimArtiEtiketi(opT), simge: 'plus', ton: 'iyi', kapali: iyiArtiKapali || o.good >= o.target, bas: () => { if (!sayimOk('prod.run', iyiArtiNedeni(1))) return; shiftRef.current.good++; undoable(kabulAdimi ? `Kabul +1 · ${sayi(o.good + 1)}` : sayimArtiIletisi(opT, sayi(o.good + 1)), 'plus', 'run', () => patch({ good: o.good + 1 })); } });
+  if (eylemVar('sayim-arti')) tuslar.push({ etiket: kabulAdimi ? 'Kabul +1' : sayimArtiEtiketi(opT), simge: 'plus', ton: 'iyi', kapali: iyiArtiKapali || (hedefKipi === 'durdur' && o.good >= o.target), bas: () => { if (!sayimOk('prod.run', iyiArtiNedeni(1))) return; if (hedefAsimiSor()) return; iyiArti(); } });
   if (eylemVar('hatali')) tuslar.push(hataliTmi ? { etiket: 'Hatalı', simge: 'trash', ton: 'hurda', kapali: kapali || hataliGidiyor, bas: addScrap } : { etiket: 'Hurda +1', simge: 'trash', ton: 'hurda', kapali, bas: addScrap });
   if (eylemVar('sayim-eksi')) tuslar.push({ etiket: kabulAdimi ? 'Kabul −1' : sayimEksiEtiketi(opT), simge: 'minus', ton: 'duz', aria: sayimEksiAria(opT), kapali: iyiKapali || o.good <= 0, bas: () => { if (iyiSayimOk('prod.fix')) undoable(kabulAdimi ? `Kabul −1 · ${sayi(o.good - 1)}` : sayimEksiIletisi(opT, sayi(o.good - 1)), 'minus', 'idle', () => patch({ good: o.good - 1 })); } });
   if (eylemVar('sayim-eksi')) tuslar.push({ etiket: 'Hurda −1', simge: 'minus', ton: 'hurda', aria: 'Hurda eksi bir', kapali: kapali || o.scrap <= 0, bas: () => { if (sayimOk('prod.fix')) undoable(`Hurda −1 · toplam ${sayi(o.scrap - 1)}`, 'minus', 'idle', () => patch({ scrap: o.scrap - 1 })); } });
@@ -1661,7 +1687,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
     </>
   );
   const toplu = eylemVar('toplu') ? (
-    <TopluGiris key={siraAnahtari(o)} kalan={o.target - o.good} kapali={kapali} nedenler={hataliTmi ? hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg) : ayarlar.hurdaNedenleri} hurdaEtiketi={hataliTmi ? 'Hatalı' : 'Hurda'}
+    <TopluGiris key={siraAnahtari(o)} kalan={hedefKipi === 'gec' ? null : o.target - o.good} kapali={kapali} nedenler={hataliTmi ? hataliNedenleri(ayarlar.hurdaNedenleri, o.pkg) : ayarlar.hurdaNedenleri} hurdaEtiketi={hataliTmi ? 'Hatalı' : 'Hurda'}
       kaydet={(g) => { const tamam = topluKaydet(g); if (tamam) ovYaz(null); return tamam; }} />
   ) : null;
   const kaliteGorunumu = kaliteIstasyonu && !pv ? (
@@ -1903,7 +1929,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         <DurusPenceresi istasyon={MACHINE} nedenler={ayarlar.durusNedenleri} oneriler={reasonSuggest()} otomatikCagri={POLICY.autoCall} kapat={() => ovYaz(null)}
           kaydet={(r) => { ovYaz(null); if (o.state === 'stopped') noteStop(r.code); else undoable(`Duruş kaydedildi · ${r.l}`, 'stop', 'stop', () => go('stopped', r.code)); }} />
       ) : null}
-      <TusTakimi acik={ov === 'num'} baslik="İyi parça sayısını düzelt" birim="adet" ilkDeger={o.good} enCok={o.target} enCokHane={6}
+      <TusTakimi acik={ov === 'num'} baslik="İyi parça sayısını düzelt" birim="adet" ilkDeger={o.good} {...(hedefKipi === 'gec' ? {} : { enCok: o.target })} enCokHane={6}
         buyukDegisim={(v) => (Math.abs(v - o.good) > Math.max(20, o.good * 0.1) ? `Büyük değişiklik: ${sayi(o.good)} → ${sayi(v)} · doğruysa yeniden onayla` : null)}
         kapat={() => ovYaz(null)}
         onayla={(v) => { if (v > o.good && !sayimOk('prod.fix', iyiArtiNedeni(v - o.good))) return; ovYaz(null); undoable(`Sayaç güncellendi · ${sayi(v)}`, 'check', 'run', () => patch({ good: v })); }} />
@@ -1935,22 +1961,26 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
       {talimatSoru ? (
         <Pencere acik kapat={() => talimatSoruYaz(null)} baslik={`${String(talimatSoru.eksik.length)} zorunlu madde eksik`} alt={<>
           <Dugme tur="ikincil" onClick={() => { talimatSoruYaz(null); talimatlaraGit(); }}>Talimatlara dön</Dugme>
-          <Dugme simge={talimatSoru.eylem === 'start' ? 'play' : 'flag'} onClick={() => {
+          {talimatKipi === 'durdur' ? null : <Dugme simge={talimatSoru.eylem === 'start' ? 'play' : 'flag'} onClick={() => {
             const s = talimatSoru;
             talimatSoruYaz(null);
-            talimatGecildi.current = `${siraAnahtari(o)}:${s.eylem}`;
-            // Sapma kartı a: atlanan maddeler CORE'da adımın geçmişine yazılır. Yazılamazsa iş yine yapılır, operatöre söylenir.
-            const emir = tmiEmirId(o.pkg);
-            if (emir !== null) {
-              depo.Server.tmiTalimatAtlama(emir, s.eylem === 'start' ? 'baslat' : 'bitir', s.eksik.map((x) => x.id))
-                .catch(() => say('Eksik talimat kaydı CORE\'a yazılamadı · sorumluya bildirin', 'alert', 'hold'));
-            }
+            talimatAtla(s.eylem, s.eksik);
             act(s.eylem);
-          }}>{talimatSoru.eylem === 'start' ? 'Yine de başlat' : 'Yine de bitir'}</Dugme>
+          }}>{talimatSoru.eylem === 'start' ? 'Yine de başlat' : 'Yine de bitir'}</Dugme>}
         </>}>
           <p>{talimatSoru.eylem === 'start' ? 'Başlamadan önce' : 'Bitince'} yapılacak zorunlu maddeler işaretlenmedi:</p>
           <ul className="tc-ay1-tl-eksik">{talimatSoru.eksik.map((x) => <li key={x.id}>{x.ad}</li>)}</ul>
-          <p>{talimatSoru.eylem === 'start' ? 'Yine de başlatırsanız' : 'Yine de bitirirseniz'} eksik maddeler adımın geçmişine yazılır.</p>
+          <p>{talimatKipi === 'durdur' ? `Maddeler işaretlenmeden iş ${talimatSoru.eylem === 'start' ? 'başlamaz' : 'bitmez'} (Ayarlar › Üretim Terminali).`
+            : `${talimatSoru.eylem === 'start' ? 'Yine de başlatırsanız' : 'Yine de bitirirseniz'} eksik maddeler adımın geçmişine yazılır.`}</p>
+        </Pencere>
+      ) : null}
+      {ov === 'hedefasimi' ? (
+        <Pencere acik kapat={() => ovYaz(null)} baslik="Hedef adede ulaşıldı" alt={<>
+          <Dugme tur="ikincil" onClick={() => ovYaz(null)}>Vazgeç</Dugme>
+          <Dugme simge="plus" onClick={() => { hedefAsimiOnayi.current = siraAnahtari(o); ovYaz(null); iyiArti(); }}>Yine de say</Dugme>
+        </>}>
+          <p>{`${sayi(o.good)} / ${sayi(o.target)} adet sayıldı.`}</p>
+          <p>Saymaya devam ederseniz fazla adet sağlam sayıma girer.</p>
         </Pencere>
       ) : null}
       {ov === 'bitir' ? (

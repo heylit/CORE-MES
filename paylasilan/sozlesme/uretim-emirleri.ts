@@ -1725,7 +1725,8 @@ export type HazirlikSablonuOzelCevabi = z.infer<typeof hazirlikSablonuOzelCevabi
 // `uretim-emirleri.terminal-kural` ile (yönetici, üretim müdürü). Değer ayarlar modülünün kaydıdır; `beklenen` ekranın gördüğü değerdir.
 export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi',
-  'uretim-emirleri.terminal-cnc-kurulumu', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
+  'uretim-emirleri.terminal-cnc-kurulumu', 'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme',
+  'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
 export const terminalKuraliParametresi = z.object({ anahtar: z.enum(TERMINAL_KURALI_AYARLARI) });
