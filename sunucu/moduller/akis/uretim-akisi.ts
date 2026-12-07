@@ -10,9 +10,9 @@ import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { KAYNAK_DEGISTI_ILETISI } from '../smartes/disari.ts';
 import { adimGirdisi, adimNeredenYerleri, adimYerOzetleri, akisHedefKonumlari, istasyonKonumuOku, stokAkisKayitlari } from '../stok/disari.ts';
 import type { StokAkisSatiri } from '../stok/disari.ts';
-import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, SMARTES_URETIMI, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
-import type { AkisKaynakSatiri } from '../uretim-emirleri/disari.ts';
-import { adimYerleri, akisiSuz, akisSatiri, konumYeri, stokAkisSatiri } from './uretim-akisi-kurallar.ts';
+import { adimSaglamlari, emirAdimlari, isEmriOzeti, isEmriOzetleri, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiEmirleri, uretimAkisiKayitlari } from '../uretim-emirleri/disari.ts';
+import type { AkisKaynakSatiri, AsamaKaynakSatiri } from '../uretim-emirleri/disari.ts';
+import { adimYerleri, akisiSuz, akisSatiri, asamaAkisSatiri, konumYeri, stokAkisSatiri } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -29,8 +29,11 @@ export async function uretimAkisi(db: Db, sorgu: UretimAkisiSorgusu, sinir = URE
   const bas = new Date(simdi - URETIM_AKISI_ARALIK_SAATI[sorgu.aralik] * SAAT).toISOString();
   const kaynaklar = await uretimAkisiKayitlari(db, bas, sinir);
   const stoklar = await stokAkisKayitlari(db, bas, sinir);
-  const kisiler = await kisiAdlari(db, tekil([...kaynaklar.map((k) => k.kisiId), ...stoklar.map((k) => k.kisiId)]));
-  const istasyonlar = await istasyonAdlari(db, tekil([...kaynaklar.map((k) => k.istasyonId), ...stoklar.flatMap((k) => [k.istasyonId, k.kaynakIstasyonId])]));
+  const asamalar = await uretimAkisiAsamaKayitlari(db, bas, sinir);
+  const kisiler = await kisiAdlari(db, tekil([...kaynaklar.map((k) => k.kisiId), ...stoklar.map((k) => k.kisiId), ...asamalar.map((k) => k.kisiId)]));
+  const istasyonlar = await istasyonAdlari(db, tekil([
+    ...kaynaklar.map((k) => k.istasyonId), ...stoklar.flatMap((k) => [k.istasyonId, k.kaynakIstasyonId]), ...asamalar.map((k) => k.istasyonId),
+  ]));
   const makineAdlari = kaynaklar.some((k) => k.makineId !== null)
     ? new Map((await makineler(db, { pasiflerDahil: true })).map((m) => [m.id, m.ad]))
     : new Map<number, string>();
@@ -55,7 +58,8 @@ export async function uretimAkisi(db: Db, sorgu: UretimAkisiSorgusu, sinir = URE
       ? { kod: k.retKodu, neden: k.retNedeni, modul: k.retModulu, yol: k.retYolu } : null,
   }, ILETILER));
   satirlar.push(...await stokSatirlari(db, stoklar, kisiler, istasyonlar));
-  // İki kaynağın birleşimi de en yeni önce; sıralama kararlıdır: eşit anda her kaynağın kendi sırası korunur, üretim önce.
+  satirlar.push(...await asamaSatirlari(db, asamalar, kisiler, istasyonlar));
+  // Kaynakların birleşimi de en yeni önce; sıralama kararlıdır: eşit anda her kaynağın kendi sırası korunur, üretim önce.
   satirlar.sort((a, b) => Date.parse(b.zaman) - Date.parse(a.zaman));
   const suzulen = akisiSuz(satirlar, sorgu);
   const liste = await sayfaliListe(sorgu, {
@@ -63,7 +67,7 @@ export async function uretimAkisi(db: Db, sorgu: UretimAkisiSorgusu, sinir = URE
     satirlar: (d) => Promise.resolve(suzulen.satirlar.slice(d.atla, d.atla + d.sinir)),
     sayfaBoyu: { varsayilan: URETIM_AKISI_SAYFA_BOYU, azami: URETIM_AKISI_SAYFA_BOYU },
   });
-  return { ...liste, satirlar: await adimYerleriniDoldur(db, liste.satirlar), asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir || stoklar.length >= sinir };
+  return { ...liste, satirlar: await adimYerleriniDoldur(db, liste.satirlar), asamalar: suzulen.asamalar, kesildi: kaynaklar.length >= sinir || stoklar.length >= sinir || asamalar.length >= sinir };
 }
 
 // 4248 G2: stok satırı yalnız emir ve iş emri kimliği taşır; emir no, parça ve adım üretim emirlerinden adlandırılır.
@@ -86,6 +90,22 @@ async function stokSatirlari(
       kaynakIstasyon: adli(istasyonlar, k.kaynakIstasyonId, 'İstasyon'),
     });
   });
+}
+
+// 4248 G1: Emir, Hazırlık, Fason ve Kapanış satırları; fason firması adıyla.
+async function asamaSatirlari(
+  db: Db, asamalar: readonly AsamaKaynakSatiri[], kisiler: ReadonlyMap<number, string>, istasyonlar: ReadonlyMap<number, string>,
+): Promise<UretimAkisiSatiri[]> {
+  if (asamalar.length === 0) return [];
+  const firmaIdleri = tekil(asamalar.map((k) => k.firmaId));
+  const firmalar = firmaIdleri.length === 0 ? new Map<number, string>() : await firmaAdlari(db, firmaIdleri);
+  return asamalar.map((k) => asamaAkisSatiri({
+    id: k.id, tur: k.tur, zaman: k.zaman, emir: { id: k.emirId, no: k.emirNo },
+    parca: k.parcaNo === null || k.parcaAd === null ? null : { no: k.parcaNo, ad: k.parcaAd },
+    adim: k.isEmriId === null || k.opNo === null || k.isEmriAd === null ? null : { id: k.isEmriId, opNo: k.opNo, ad: k.isEmriAd },
+    istasyon: adli(istasyonlar, k.istasyonId, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
+    adet: k.adet, hurda: k.hurda, madde: k.madde, gerekce: k.gerekce, firma: adli(firmalar, k.firmaId, 'Firma'),
+  }));
 }
 
 // 4248 G5: yalnız sayfadaki üretim satırlarına adım düzeyinde Giren/Nereden/Çıkan/Nereye yazılır (stok okuması sayfa başına).

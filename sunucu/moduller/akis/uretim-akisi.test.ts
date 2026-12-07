@@ -180,7 +180,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.equal(calisma.adim?.opNo, 10);
     assert.equal(calisma.ureten?.ad, 'Deneme operator');
     assert.equal(c.satirlar.find((s) => s.islem === 'Kalite onayı')?.asama, 'kalite');
-    assert.equal(c.asamalar.uretim.toplam + c.asamalar.kalite.toplam + c.asamalar.stok.toplam, c.toplam);
+    assert.equal(c.asamalar.emir.toplam + c.asamalar.uretim.toplam + c.asamalar.kalite.toplam + c.asamalar.stok.toplam, c.toplam);
+    assert.equal(c.asamalar.emir.toplam, 1, '4248 G1: emrin açılışı');
   });
 
   test('UA-G2: emre bağlı malzeme isteği Malzeme satırıdır; iptal edilen istek geri alındı olur, depodan istasyona yer taşır', async () => {
@@ -349,6 +350,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
 
   test('UA-5: pencere dışındaki satır 24 saatte görünmez, 7 günde görünür; aşama süzgeci sayıları değiştirmez; sayfalar', async () => {
     const { id } = await tekAdimliEmir();
+    // 4248 G1: emrin açılışı da bir satırdır; bu test yalnız eski reddi ölçer, açılış iki pencerenin de dışında.
+    await o().sahip.sorgu("UPDATE uretim_emri SET acilma = now() - interval '10 days' WHERE id = $1", [id]);
     await retEkle('Eski ret.', 'elle', id, 48);
     const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
     const ara = `ara=${encodeURIComponent(emirNo)}`;
@@ -366,5 +369,59 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.ok(Date.parse(tum.satirlar[0]!.zaman) >= Date.parse(ikinci.satirlar[0]!.zaman), 'en yeni önce');
     assert.equal(tum.kesildi, false);
     assert.equal((await istek('yonetici', 'GET', '/akis/uretim-akisi?aralik=1y')).durum, 400);
+  });
+  test('UA-G1: emir açılışı ve iptali, hazırlık defteri, fason gidiş ve dönüşü, kapanış defteri kendi aşamasında satır olur', async () => {
+    const makineId = await makineKur();
+    const firma = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN Fasoncu G1', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
+    const e = await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      malzemeNo: urunNo, adet: 12, teslim: null, kaynakRotaRevizyonId: revizyonId, projeId,
+      isEmirleri: [adim(1, { tur: 'makine', id: makineId }), adim(2, { tur: 'fason', id: firma })],
+    }));
+    const [op10, op20] = [e.isEmriIdleri[0]!, e.isEmriIdleri[1]!];
+    const kisi = kullanicilar.get('planlama_proje')!.id;
+    // saat-serbest: defter anları şimdiden dakikalar öncedir, yalnız sıra sınanır (gün ve takvim sonuca girmez)
+    const once = (dk: number) => new Date(Date.now() - dk * 60_000).toISOString();
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, gerekce, kisi_id, zaman)
+       VALUES ($1, 'cnc', 'onay', 'eksik', 'ORN program elle denendi', $2, $3), ($1, 'cnc', 'kaldir', NULL, NULL, $2, $4)`,
+      [op10, kisi, once(50), once(45)]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id, zaman)
+       VALUES ($1, 'gidis', 12, NULL, $2, $3), ($1, 'donus', 10, 2, $2, $4)`, [op20, kisi, once(40), once(30)]);
+    // Dış işlem emrine bağlı hareket (iş emri sütunu boş) adımı dış işlem emrinden alır (fason adımının emri açılışta kurulur).
+    const die = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_dis_islem_emri WHERE is_emri_id = $1', [op20]))!.id;
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (die_id, yon, adet, kisi_id, zaman) VALUES ($1, 'gidis', 3, $2, $3)", [die, kisi, once(35)]);
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_kapanis (uretim_emri_id) VALUES ($1) ON CONFLICT DO NOTHING', [e.uretimEmriId]);
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_kapanis_defteri (uretim_emri_id, olay, kisi_id, zaman, gerekce, madde)
+       VALUES ($1, 'muaf', $2, $3, 'ORN belge sonra gelecek', 'olcum'), ($1, 'kalite_ret', $2, $4, 'ORN ölçüm eksik', NULL)`,
+      [e.uretimEmriId, kisi, once(20), once(10)]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = $2, acilma = $3 WHERE id = $1", [e.uretimEmriId, once(5), once(60)]);
+
+    const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [e.uretimEmriId]))!.no;
+    const c = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}`);
+    const ozet = c.satirlar.map((x) => [x.asama, x.islem, x.adim?.opNo ?? null, x.sonuc, x.neden, x.saglam, x.hurda, x.cikan, x.nereden?.ad ?? null, x.nereye?.ad ?? null]);
+    assert.deepEqual(ozet, [
+      ['emir', 'Emir iptal edildi', null, 'yazildi', null, null, null, null, null, null],
+      ['kapanis', 'Kalite geri çevirdi', null, 'reddedildi', 'ORN ölçüm eksik', null, null, null, null, null],
+      ['kapanis', 'Madde muaf tutuldu', null, 'yazildi', 'Ölçüm ve numune kararları · ORN belge sonra gelecek', null, null, null, null, null],
+      ['fason', 'Fasondan döndü', 20, 'yazildi', null, 10, 2, null, 'ORN Fasoncu G1', null],
+      ['fason', 'Fasona gönderildi', 20, 'yazildi', null, null, null, 3, null, 'ORN Fasoncu G1'],
+      ['fason', 'Fasona gönderildi', 20, 'yazildi', null, null, null, 12, null, 'ORN Fasoncu G1'],
+      ['hazirlik', 'Hazırlık onayı kaldırıldı', 10, 'geri_alindi', 'CNC kurulumu', null, null, null, null, null],
+      ['hazirlik', 'Hazırlık onaylandı', 10, 'yazildi', 'CNC kurulumu · ORN program elle denendi', null, null, null, null, null],
+      ['emir', 'Emir açıldı', null, 'yazildi', '12 adet', null, null, null, null, null],
+    ]);
+    const acilis = c.satirlar.at(-1)!;
+    assert.equal(acilis.ureten?.ad, 'Deneme planlama_proje', 'açan kişi');
+    assert.deepEqual(c.satirlar.filter((x) => x.islem === 'Fasona gönderildi').map((x) => x.nereye?.firmaId), [firma, firma]);
+    assert.equal(c.satirlar.find((x) => x.islem === 'Hazırlık onaylandı')?.istasyon?.id,
+      (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [makineId]))!.id, 'adımın istasyonu');
+    for (const asama of ['emir', 'hazirlik', 'kapanis'] as const) assert.equal(c.asamalar[asama].toplam, 2, asama);
+    assert.equal(c.asamalar.fason.toplam, 3);
+    assert.equal(c.asamalar.kapanis.sorunlu, 1, 'geri çevrilen kapanış onayı sorunlu');
+    const yalnizFason = await akis('yonetici', `?ara=${encodeURIComponent(emirNo)}&asama=fason`);
+    assert.deepEqual(yalnizFason.satirlar.map((x) => x.islem), ['Fasondan döndü', 'Fasona gönderildi', 'Fasona gönderildi']);
   });
 });

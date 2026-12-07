@@ -2,6 +2,8 @@ import type {
   UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu, UretimAkisiYerSecimi, UretimAkisiYerTuru,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { SORUNLU_SONUCLAR, URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
 
 // 4218 dilim 1: üretim akışı satırının saf kuralları. Kaynak satır üretim emirleri modülünün defterlerinden gelir
@@ -121,6 +123,82 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
     hurda: hurdaTuru ? k.adet : null,
     sonuc: 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
+  };
+}
+
+// ---- 4248 G1: Emir, Hazırlık, Fason ve Kapanış satırları (üretim emirleri modülünün defterleri) -----------------------------------
+export type AsamaTuru =
+  | 'emir_acildi' | 'emir_iptal'
+  | 'hazirlik_onay' | 'hazirlik_eksik' | 'hazirlik_kaldir'
+  | 'fason_gidis' | 'fason_donus'
+  | 'kapanis_kalite_onay' | 'kapanis_mudur_onay' | 'kapanis_kalite_ret' | 'kapanis_mudur_ret' | 'kapanis_muaf' | 'kapanis_tamamlandi'
+  | 'kapanis_geri_acildi';
+export interface AsamaAkisKaynagi {
+  id: string;
+  tur: AsamaTuru;
+  zaman: string;
+  emir: { id: number; no: string };
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+  adet: number | null;
+  hurda: number | null;
+  madde: string | null;
+  gerekce: string | null;
+  // Fason satırında firma (adıyla); firmasız fason adımında null.
+  firma: AdliKimlik | null;
+}
+
+const ASAMA_ISLEMLERI: Readonly<Record<AsamaTuru, readonly [UretimAkisiAsamasi, string]>> = {
+  emir_acildi: ['emir', 'Emir açıldı'], emir_iptal: ['emir', 'Emir iptal edildi'],
+  hazirlik_onay: ['hazirlik', 'Hazırlık onaylandı'], hazirlik_eksik: ['hazirlik', 'Hazırlık eksik işaretlendi'],
+  hazirlik_kaldir: ['hazirlik', 'Hazırlık onayı kaldırıldı'],
+  fason_gidis: ['fason', 'Fasona gönderildi'], fason_donus: ['fason', 'Fasondan döndü'],
+  kapanis_kalite_onay: ['kapanis', 'Kalite onayı'], kapanis_mudur_onay: ['kapanis', 'Müdür onayı'],
+  kapanis_kalite_ret: ['kapanis', 'Kalite geri çevirdi'], kapanis_mudur_ret: ['kapanis', 'Müdür geri çevirdi'],
+  kapanis_muaf: ['kapanis', 'Madde muaf tutuldu'], kapanis_tamamlandi: ['kapanis', 'Emir kapandı'], kapanis_geri_acildi: ['kapanis', 'Emir geri açıldı'],
+};
+// Kapanışta onayın geri çevrilmesi kişinin bakması gereken satırdır (Reddedildi); geri açılış ve onayı kaldırma Geri alındı.
+const ASAMA_SONUCU: Partial<Readonly<Record<AsamaTuru, UretimAkisiSonucu>>> = {
+  kapanis_kalite_ret: 'reddedildi', kapanis_mudur_ret: 'reddedildi', kapanis_geri_acildi: 'geri_alindi', hazirlik_kaldir: 'geri_alindi',
+};
+
+// Madde adları ekrandaki adlarla aynıdır (hazırlık ve kapanış ekranları); bilinmeyen kod olduğu gibi görünür.
+const HAZIRLIK_MADDE_ADI: Readonly<Record<Exclude<HazirlikMaddesi, keyof typeof OPERASYONA_OZGU_MADDE_ADI>, string>> = {
+  cnc: 'CNC kurulumu', cizim: 'Çizim revizyonu', yayin: 'Terminale gönderildi', rota: 'Rota yürürlükte', malzeme: 'Malzeme (girdi stoğu)',
+  'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', talimat: 'Hazırlık talimatı', 'ek-madde': 'Ek hazırlık maddesi',
+  aparat: 'Aparat', 'olcu-aleti': 'Ölçü aleti (kalibrasyon)', [TALIMAT_OKUNDU]: 'Talimat okundu',
+};
+const KAPANIS_MADDE_ADI: Readonly<Record<KapanisMaddesi, string>> = {
+  'is-emirleri': 'Bütün iş emirleri bitti', 'ilk-parca': 'İlk parça kararı', hatali: 'Karar bekleyen parça ve hatalı kaydı yok',
+  olcum: 'Ölçüm ve numune kararları', izlenebilirlik: 'Malzeme izlenebilirliği (lot, sertifika no)', fason: 'Fason dönüşleri ve özel proses belgesi',
+  stok: 'Stoğa işlendi (kalan sarf, çıktı)', sevkiyat: 'Sevkiyat: sipariş adedi depodan çıktı', ncr: 'Açık uygunsuzluk (NCR) yok',
+};
+const hazirlikMaddeAdi = (kod: string): string =>
+  (HAZIRLIK_MADDE_ADI as Readonly<Record<string, string>>)[kod] ?? (OPERASYONA_OZGU_MADDE_ADI as Readonly<Record<string, { ad: string }>>)[kod]?.ad ?? kod;
+const kapanisMaddeAdi = (kod: string): string => (KAPANIS_MADDE_ADI as Readonly<Record<string, string>>)[kod] ?? kod;
+
+export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
+  const [asama, islem] = ASAMA_ISLEMLERI[k.tur];
+  const fasonYeri: UretimAkisiYerSecimi | null = k.tur === 'fason_gidis' || k.tur === 'fason_donus'
+    ? { tur: 'fason', ad: k.firma?.ad ?? 'Fason firması', konumId: null, istasyonId: null, firmaId: k.firma?.id ?? null, rota: false, islem: null }
+    : null;
+  const adet = k.tur === 'emir_acildi' && k.adet !== null ? `${String(k.adet)} adet` : null;
+  const madde = k.madde === null ? null : k.tur.startsWith('kapanis_') ? kapanisMaddeAdi(k.madde) : hazirlikMaddeAdi(k.madde);
+  const nedenler = [adet, madde, k.gerekce].filter((x): x is string => x !== null && x !== '');
+  return {
+    id: k.id, zaman: k.zaman, asama, islem, emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null,
+    // Emir açılışında adet emrin adedidir; fason dönüşünde gelen sağlam ve hurda.
+    saglam: k.tur === 'fason_donus' ? k.adet : null,
+    hurda: k.tur === 'fason_donus' ? k.hurda : null,
+    kaynak: null, sonuc: ASAMA_SONUCU[k.tur] ?? 'yazildi', sahip: null,
+    neden: nedenler.length === 0 ? null : nedenler.join(' · '),
+    giren: null,
+    nereden: k.tur === 'fason_donus' ? fasonYeri : null,
+    cikan: k.tur === 'fason_gidis' ? k.adet : null,
+    nereye: k.tur === 'fason_gidis' ? fasonYeri : null,
   };
 }
 
