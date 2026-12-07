@@ -11,6 +11,7 @@ import {
 import { MaliyetSayfasi } from './asil/MaliyetSayfasi.tsx';
 import { hucreKoy, IsiSayfasi, kdOran, yazici, type Acilim, type FormCagrisi, type FormTanimi, type Hucre, type IsiBos, type IsiSatiri, type IsiVerisi } from './ortak.tsx';
 import { useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
+import { KOKPITTE_GOSTER_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
 const GG_BILINMEZ = 'Genel gider bilinmiyor: çalıştığı tezgâhlardan birinin amortismanı (bedel, ömür) girilmemiş';
 // Gizli ayda genel gider 0 yazılmaz ("yok" diye okunur); kâr genel gider hariç maliyetten yüksek çıkacağı için o da gizlidir (2677 b).
@@ -143,7 +144,7 @@ export function Maliyetler(o: PlanlamaEkranOzellikleri) {
       if (tez) ekle(F?.tez, { ad: `${tez} saat ücreti`, deg: { tez }, etki: 'Bu tezgâhta çalışan bütün siparişlerin maliyeti değişir.' });
       if (ck === 'gg') sec.push({ ad: 'Genel gider', etki: 'Kira, enerji ve amortismanın tezgâhlara nasıl dağıldığını gösterir.', simge: 'layers', yap: () => { o.git('giderler'); } });
     }
-    sec.push({ ad: `${r.ad} çizelgede`, etki: 'Planlama motorunun tezgâh çizelgesine gider.', simge: 'gantt', yap: () => { o.git('plan'); } });
+    sec.push({ ad: `${r.ad} Kokpit'te`, etki: KOKPITTE_GOSTER_NOTU, simge: 'target', yap: () => { kokpitteGoster(o, s.id); } });
     return {
       baslik: `${r.ad} · ${sutunAdi(ck)}`, simge: 'lira', ton: (cel?.kd ?? 0) >= 4 ? 'hata' : cel?.sm === 'alert' ? 'uyari' : '', neden,
       bilgi: [['Toplam maliyet', m.ggGizli ? `${tl(m.top)} genel gider hariç` : tl(m.top)], ['Tutar', tl(m.tutar)], ['Net', m.ggGizli ? 'gizli' : tl(m.net)]], formlar: f, secenekler: sec, kilitli: kilitli && !yazabilir,

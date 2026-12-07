@@ -70,7 +70,7 @@ describe('P2 Siparişler', () => {
     await waitFor(() => { expect(document.activeElement).toBe(hucre); });
   }, 20000);
 
-  it('plan yazmayan kişi form açamaz: termin yerinde pasif, çizelgede seçeneği motoru açar; kâr kartı kilitli (reddedilen)', async () => {
+  it("plan yazmayan kişi form açamaz: termin yerinde pasif, Kokpit'te seçeneği Kokpit'i sipariş seçili açar (4246); kâr kartı kilitli (reddedilen)", async () => {
     sunucuKur(MALIYETSIZ, KAYIT);
     ac('/plan/ysiparis');
     await parca('ysiparis');
@@ -80,9 +80,9 @@ describe('P2 Siparişler', () => {
     expect(screen.getByText('Termin Üretim emirlerinde değiştirilir.')).toBeTruthy();
     expect(screen.getByText(/karar 180/)).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'Partiyi böl' })).toBeNull();
-    fireEvent.click(dugme(/S1 çizelgede/));
-    // Yönlendirici adresi geçişle (startTransition) yazar; adres tembel yüklenen motor parçası gelince değişir, yük altında bir saniyeyi aşar.
-    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/plan'); }, BEKLE);
+    fireEvent.click(dugme(/S1 Kokpit'te/));
+    // Yönlendirici adresi geçişle (startTransition) yazar; adres tembel yüklenen Kokpit parçası gelince değişir, yük altında bir saniyeyi aşar.
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, BEKLE);
   }, 20000);
 
   it('sunucu kayıt yazmayı vermiyorsa (ben.yazabilir false) yönetici de form görmez', async () => {
