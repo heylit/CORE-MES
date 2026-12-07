@@ -7,7 +7,7 @@ import { UygulamaHatasi, bulunamadi, cakisma, cokIstek, dogrulama, eskiSurum, ge
 import { kapsamSuzgeci, kapsamdaMi, kisininKapsami } from '#cekirdek/kapsam.ts';
 import type { Kapsam } from '#cekirdek/kapsam.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
-import type { IkiliCevap } from '#cekirdek/uc.ts';
+import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -74,7 +74,7 @@ import {
   donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
   emekVerimi, mesaiSaniyesi,
 } from './kurallar.ts';
-import { SAYIM_YAZILAMADI } from './kurallar.ts';
+import { paketYayinGecisi, SAYIM_YAZILAMADI } from './kurallar.ts';
 import type { AdimGireni, DepoBaglami, AnomaliDonemi, YoklamaDenetimi, DonemSatiri, IsEmriPaketGirdisi, DonemToplami, RotaAnahtari, NetAralik, OzetGunu, SahaAtamasiIzi, TmiPlanDurumu } from './kurallar.ts';
 import type { ArkonDurumu, BelgeEylemi, DurusKimlikleri, DurusKodlari, GunlukSatiri, KatilimDurumu, KatilimYolu, KayitSutunlari, Konum, KonumKimlikleri, NumuneTeslimGirdisi, PaketYayini, StokIstegiGirdisi, TmiAyari, YansimaKarari } from './kurallar.ts';
 import { paketKayitIletisi } from './kurallar.ts';
@@ -891,7 +891,7 @@ async function kapsaminda(db: Db, kullanici: Kullanici, depo: ArkonDeposu, kimli
 
 export async function belgeYaz(
   db: Db, kullanici: Kullanici, depo: ArkonDeposu, kimlik: string,
-  g: { taban: number | null; govde?: unknown; kaynak: string },
+  g: { taban: number | null; govde?: unknown; kaynak: string }, denetimEki?: (satirlar: readonly DenetimSecimi[]) => void,
 ): Promise<BelgeYazCevabi> {
   const rol = await rolGerekli(db, kullanici);
   yazabilirMi(depo, kimlik, rol, 'yaz');
@@ -972,6 +972,9 @@ export async function belgeYaz(
   await sorgular.iletiEkle(db, g.kaynak, depo === 'pkgs' ? paketKayitIletisi(kimlik, [paketMakinesi(govde), paketMakinesi(guncel?.govde), paketMakinesi(tmiKaynagi)]) : { type: '$db', store: depo, id: kimlik });
   await arizayiMakineyeYansit(db, kullanici, depo, kimlik, govde, guncel?.govde);
   await gunlugeYaz(db, kullanici, g.kaynak, gunlukSatirlari(depo, kimlik, guncel?.govde, govde, mevcut !== null, false));
+  // 4248 G4c: yayın durumu değiştiyse Üretim akışının Gönderim satırı denetim ekindedir (yalnız yazılan belgede; çakışma ve ret ek bırakmaz).
+  const yayin = depo === 'pkgs' ? paketYayinGecisi(kimlik, guncel?.govde, govde) : null;
+  if (yayin !== null) denetimEki?.([yayin]);
   return { sonuc: 'yazildi', surum };
 }
 
