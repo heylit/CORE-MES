@@ -1,8 +1,11 @@
-import type { ElleDuzeltmeGovdesi, ElleHareketGovdesi } from '#paylasilan/sozlesme/elle-hareket.ts';
+import type { ElleDuzeltmeGovdesi, ElleHareketCevabi, ElleHareketGovdesi } from '#paylasilan/sozlesme/elle-hareket.ts';
 import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { api } from '../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 
 // 4248 E1 (madde 1, 4 a): Üretim akışı tablosunda "Üretim ekle" taslak satırının saf kuralları. Ekran UretimAkisi.tsx'te; asıl denetim
 // sunucudadır (terminal komutları), burada yalnız eksik ve okunamayan hücre işaretlenir.
+// Sondaki gönderim yardımcıları (4269) saf değildir: tekrar korumalı uca istek kimliğiyle yazar.
 
 // aciklama yalnız düzeltme taslağında (düzeltme nedeni).
 export type GirisAlani = 'emir' | 'adim' | 'makine' | 'ureten' | 'baslangic' | 'bitis' | 'saglam' | 'hurda' | 'neden' | 'aciklama';
@@ -87,4 +90,23 @@ export function duzeltmeHatalari(yeni: string, aciklama: string, etkin: number):
 export function duzeltmeGovdesi(sayimId: number, yeni: string, aciklama: string, etkin: number): ElleDuzeltmeGovdesi | null {
   if (Object.keys(duzeltmeHatalari(yeni, aciklama, etkin)).length > 0) return null;
   return { sayimId, adet: Number(yeni), hurdaNedeniId: null, neden: aciklama.trim() };
+}
+
+// Elle giriş ve düzeltme uçları tekrar korumalıdır: kimliksiz istek reddedilir (kart 4269). Kimlik taslağa aittir;
+// sonucu bilinmeyen hatada (ağ, 5xx, zaman aşımı) aynı taslak aynı kimlikle yeniden gider, sayım iki kez yazılmaz.
+export type ElleKomut =
+  | { tur: 'hareket'; emirId: number; govde: ElleHareketGovdesi }
+  | { tur: 'duzeltme'; emirId: number; govde: ElleDuzeltmeGovdesi };
+
+export function elleKomutYolu(k: ElleKomut): string {
+  return `/adimli-emirler/${String(k.emirId)}/${k.tur === 'hareket' ? 'elle-hareket' : 'elle-duzeltme'}`;
+}
+
+export function elleKomutGonder(k: ElleKomut, istekKimligi: string): Promise<ElleHareketCevabi> {
+  return tekrarKorumaliGonder((deneme) => api.post<ElleHareketCevabi>(elleKomutYolu(k), k.govde, deneme), { istekKimligi });
+}
+
+// Hatadan sonra taslağın kimliği: sonucu bilinmiyorsa korunur, sunucu kesin reddettiyse yenilenir.
+export function hatadanSonraKimlik(hata: unknown, kimlik: string): string {
+  return yenidenDenenebilirMi(hata) ? kimlik : yeniIstekKimligi();
 }

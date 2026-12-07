@@ -19,9 +19,9 @@ import { anahtarlar } from './anahtarlar.ts';
 import { zamanMetni } from './gorunum.ts';
 import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 import {
-  BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, taslakGovdesi, taslakHatalari, type GirisAlani, type GirisTaslagi,
+  BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
+  type GirisAlani, type GirisTaslagi,
 } from './uretim-akisi-giris.ts';
-import { elleKomutGonder, hatadanSonraKimlik } from './uretim-akisi-gonder.ts';
 import './uretim-akisi.css';
 
 // 4218 dilim 1 (karar madde 1 A): üretimin bütün girişleri ve reddedilen komutları tek listede. Liste sunucuda süzülür ve
