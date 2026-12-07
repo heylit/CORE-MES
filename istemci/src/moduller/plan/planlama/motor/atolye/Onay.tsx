@@ -19,7 +19,6 @@ import { onizlemeEngeli, useGondermeOnizlemesi } from './canli-onizleme.ts';
 import { emirNoOkuyucu } from '../../ortak/emir-no.ts';
 import { MotorKurali } from './MotorKurali.tsx';
 import { acmaOzeti, calismayaAc, calismayiGeriAl, calismayiYolla, canliDegistiMi, canliDegistiOku, GonderHatasi, gonderHataIletisi, gonderIletisi, senaryoHataIletisi, soruEki, type GonderEki, type GonderHedefi } from './gonder.ts';
-import { KOKPITTE_PLANLA, KOKPITTE_PLANLA_NOTU } from '../../kokpitte.ts';
 import {
   agirlikliGecikme, ayarSaat, calismaEkMesai, ekMesaiFarki, ekMesaiKontrol, farkKur, gecikmeSaat, PA_ADIM, PA_DURUM, PA_NOT, paRozet, paAdaylar, paAdim, paCalismaKontrol, paEmirFarki, paGecmisler, paKontrol, paOnayda, paPlanKontrol, paRedVar, yerlesmeyenAyrintisi,
   paSecim, planFarki, sunucuEkMesai, saatFarki, sonBitis, tlEksikUyarisi, tlKarsilastirilir, yerlesmeyen, zamanYaz, type CanliFark, type Gostergeler, type KontrolMaddesi, type PlanFarki, type SunucuSenaryosu,
@@ -355,7 +354,6 @@ export function OnaySekmesi({ o: oGelen, c, p, cf: cfSunucu, sen, senYaz, planSe
         <div className="tc-pym-pa-dugmeler">
           {saltOkunur && <button type="button" className="tc-dugme tc-pym-kucuk tc-dugme-birincil" onClick={saltOkunur.kokpiteGit}><Simge ad="target" boyut="k" />Kokpit'te aç</button>}
           <button type="button" className="tc-dugme tc-pym-kucuk" onClick={planSekmesi}><Simge ad="layers" boyut="k" />Planı düzenle</button>
-          {p && o.yetki.planYaz && <button type="button" className="tc-dugme tc-pym-kucuk" title={KOKPITTE_PLANLA_NOTU} onClick={() => { o.git('kokpit'); }}><Simge ad="target" boyut="k" />{KOKPITTE_PLANLA}</button>}
         </div>
       </header>
       <div className="tc-pym-pa-durum">

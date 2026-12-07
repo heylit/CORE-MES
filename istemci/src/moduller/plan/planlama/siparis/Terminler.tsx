@@ -205,7 +205,7 @@ export function Terminler({ calisma, komut, yetki, git, sec, depo, yenile }: Pla
   const fason = komut ? fasonTanimi(c, L, komut) : null;
   const acilim = (r: TerminSatiri, ck: string) => {
     const k = r.kalem;
-    const cizelge = (j: string): AcilimSecenegi => ({ ad: `${emirNo(j)} Kokpit'te`, etki: 'Kokpit bu kalemi bekleyen siparişi seçili açar; adımları tahtada görünür.', simge: 'target', yap: () => { kokpitteGoster({ git, sec }, j); } });
+    const cizelge = (j: string): AcilimSecenegi => ({ ad: `${emirNo(j)} Kokpit'te`, etki: 'Kokpit bu kalemi bekleyen siparişi seçili açar.', simge: 'target', yap: () => { kokpitteGoster({ git, sec }, j); } });
     const formlar: AcilimFormu[] = k.grup === 'fas'
       ? [{ ad: k.x.T == null ? 'Dönüş tarihini gir' : 'Dönüş tarihini değiştir', etki: 'Girilen gün kesin süre sayılır; plan onu kullanır.', simge: 'flag', tanim: fason, deg: { is: k.x.id }, adim: 1 }]
       : [];
