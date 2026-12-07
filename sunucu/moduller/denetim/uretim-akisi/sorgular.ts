@@ -6,7 +6,8 @@ import type { UretimAkisiImleci, UretimAkisiPenceresi } from '#paylasilan/sozles
 // (olay 'paket-yayini', yayinda, isEmriId). Okuma tek yolla ve zaman aralığıyla sınırlıdır (denetim_kaydi_zaman dizini); gövde, parametre
 // ve ekin öteki alanları dönmez (Risk G4c i).
 export const PAKET_YAZIM_YOLU = '/arkon/belgeler/:depo/:kimlik/yaz';
-export interface PaketYayinSatiri extends UretimAkisiImleci { id: number; zaman: string; kisiId: number | null; isEmriId: number; yayinda: boolean }
+// ekSira: yazımın ekleri içindeki sıra (1'den); satır kimliği denetim satırı + ek sırasıdır.
+export interface PaketYayinSatiri extends UretimAkisiImleci { id: number; ekSira: number; zaman: string; kisiId: number | null; isEmriId: number; yayinda: boolean }
 
 // 4276 (Risk B1): akışın öteki kaynaklarıyla aynı kol: pencere ($1 bas dahil, $2 bit hariç), imleçten sonrası ($3 an, $4 kimlik), en yeni $5 satır;
 // sıra (an, kimlik metni bayt sırasıyla, azalan). Kimlik denetim satırı + ekteki sıra: bir yazımın iki eki olsa da imleç tekildir.
@@ -14,7 +15,7 @@ const KIMLIK = `d.id::text || ':' || lpad(e.n::text, 4, '0')`;
 
 export function uretimAkisiPaketYayinlari(db: Db, p: UretimAkisiPenceresi): Promise<PaketYayinSatiri[]> {
   return db.sorgu<PaketYayinSatiri>(
-    `SELECT d.id::float8 AS id, ${zamanMetni('d.zaman')} AS zaman, d.kisi_id AS "kisiId", (e.ek->>'isEmriId')::int AS "isEmriId",
+    `SELECT d.id::float8 AS id, e.n::int AS "ekSira", ${zamanMetni('d.zaman')} AS zaman, d.kisi_id AS "kisiId", (e.ek->>'isEmriId')::int AS "isEmriId",
             (e.ek->>'yayinda')::boolean AS yayinda,
             to_char(d.zaman AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS "imlecAni", ${KIMLIK} AS "imlecId"
        FROM denetim_kaydi d
