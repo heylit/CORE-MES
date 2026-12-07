@@ -421,7 +421,7 @@ test.describe('A1 Operatör', () => {
               await page.mouse.down();
               await page.waitForTimeout(1600);
               await page.mouse.up();
-              await page.getByRole('button', { name: 'Yine de bitir' }).click();
+              // 4213-3: hedefe ulaşmadan bitirme varsayılanı Direkt geç; pencere sorulmaz.
               await expect(page.getByText('İş emri tamamlandı')).toBeVisible();
               await page.keyboard.press('Escape');
               await expect(grup.getByRole('button', { name: /Sıradaki İş/ })).toBeVisible();
