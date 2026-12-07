@@ -80,6 +80,35 @@ test('Üretim akışı: ret etiketi sahibi gösterir, yalnız sorunlu sunucuya g
 
 // 4248 E2: aynı tablonun iki görünümü. "Emre göre" emir > operasyon başlıklarıyla gruplar; emirde Biten = son operasyonun sağlamı,
 // reddedilen satırın adedi toplanmaz; seçim sayfa yenilenince kalır; sayfa taşmaz.
+// 4275: Başlangıç ve Bitiş isteğe bağlı: boş gider (null, giriş bugüne yazılır), yalnız tarih gün olarak gider; okunamayan işaretlenir.
+test('Üretim akışı: saatsiz ve yalnız tarihli giriş; boş saat null, tarih gün olarak gider', async ({ page, ac }) => {
+  await page.clock.setSystemTime(new Date('2026-12-06T15:00:00+03:00'));
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: SECENEKLER }));
+  const govdeler: unknown[] = [];
+  await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { hareketId: 1, uyari: null } }); });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const doldur = async (bas: string, bit: string) => {
+    await page.getByRole('button', { name: 'Üretim ekle' }).click();
+    await expect(page.locator('.tc-tablo select:focus')).toHaveCount(1);
+    for (const [deger, tus] of [['ORN-UE-7 ORN Flanş', 'Tab'], ['OP 30 ORN Taşlama', 'Tab'], ['', 'Tab'], ['ORN Operatör', 'Tab'], [bas, 'Tab'], [bit, 'Tab'], ['40', 'Enter']] as const) {
+      await hucreYaz(page, deger, tus);
+    }
+  };
+  await doldur('', '');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 üretim girişi yazıldı.')).toBeVisible();
+  await doldur('', '05.12');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect.poll(() => govdeler.length).toBe(2);
+  const ortak = { isEmriId: 31, saglam: 40, hurda: 0, hurdaNedeniId: null, operatorId: 2, makineId: null, not: null };
+  expect(govdeler).toEqual([{ ...ortak, baslangic: null, bitis: null }, { ...ortak, baslangic: null, bitis: '2026-12-05' }]);
+  await doldur('', 'dün');
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 hücre eksik; işaretli hücreleri doldurun.')).toBeVisible();
+  expect(govdeler).toHaveLength(2);
+});
+
 test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kalır', async ({ page, ac }) => {
   const satirlar = [
     ...SATIRLAR,
@@ -164,8 +193,8 @@ test('Üretim akışı: Üretim ekle tabloda taslak satırı, Tab ile hücreler,
   await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: ORN-TAŞ-1' })).toBeVisible();
   // Giriş kipi: telefonda yalnız taslak kartı; geniş ekranda kayıtlar taslağın altında kalır.
   await expect(tablo.getByText('ORN bu emir SmartES üretimidir')).toHaveCount(telefon ? 0 : 1);
-  // Kaydetmeden önce uyarı: giriş adımı bitirir, sonradan değiştirilemez.
-  await expect(page.getByRole('note').filter({ hasText: 'Kaydedilen giriş adımı bitirir' })).toBeVisible();
+  // Kaydetmeden önce not (4275): giriş adımı başlatır, giren adede ulaşınca biter; saat boş ya da yalnız tarih olabilir.
+  await expect(page.getByRole('note').filter({ hasText: 'Giriş adımı başlatır; adım giren adede ulaşınca biter.' })).toBeVisible();
   const kaydet = await page.getByRole('button', { name: 'Kaydet (1)' }).boundingBox();
   if (telefon) {
     // Telefonda Kaydet ile tablo seçenekleri aynı satırda; seçenekler tek başına alt satıra düşmez.

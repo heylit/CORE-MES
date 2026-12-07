@@ -29,9 +29,31 @@ export function zamanCoz(metin: string, simdi: Date): string | null {
   return t.toISOString();
 }
 
+// 4275: yalnız tarih ("05.12", "05.12.2026") gün olarak gider (GGGG-AA-GG); sunucu günü tesis gününde başlangıçta günün başı, bitişte
+// günün sonu sayar. Okunamazsa null.
+export function tarihCoz(metin: string, simdi: Date): string | null {
+  const m = /^\s*(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?\s*$/.exec(metin);
+  if (m === null) return null;
+  const gun = Number(m[1]), ay = Number(m[2]) - 1, yil = m[3] === undefined ? simdi.getFullYear() : Number(m[3]);
+  const t = new Date(yil, ay, gun);
+  if (t.getDate() !== gun || t.getMonth() !== ay) return null;
+  return `${String(yil)}-${String(ay + 1).padStart(2, '0')}-${String(gun).padStart(2, '0')}`;
+}
+
+// 4275: başlangıç ve bitiş isteğe bağlı: boş (null), yalnız tarih ya da tarih ve saat. undefined = okunamadı. Tek başına "05.12" tarihtir
+// (saat için "05:12" yazılır).
+export function elleZamanCoz(metin: string, simdi: Date): string | null | undefined {
+  if (metin.trim() === '') return null;
+  return tarihCoz(metin, simdi) ?? zamanCoz(metin, simdi) ?? undefined;
+}
+
+const bugunMetni = (simdi: Date): string =>
+  `${String(simdi.getFullYear())}-${String(simdi.getMonth() + 1).padStart(2, '0')}-${String(simdi.getDate()).padStart(2, '0')}`;
+const saatliMi = (z: string | null | undefined): boolean => typeof z === 'string' && z.includes('T');
+
 const adet = (m: string): number | null => (/^\s*\d{1,9}\s*$/.test(m) ? Number(m) : null);
 
-export const SAAT_ORNEGI = 'Saat yazın (ör. 08:30 ya da 05.12 08:30)';
+export const SAAT_ORNEGI = 'Saat ya da tarih yazın (ör. 08:30, 05.12 ya da 05.12 08:30) ya da boş bırakın (bugüne yazılır)';
 
 // Hücre başına ilk eksik; hepsi doluysa boş nesne.
 export function taslakHatalari(d: GirisTaslagi, simdi: Date): Partial<Record<GirisAlani, string>> {
@@ -39,12 +61,15 @@ export function taslakHatalari(d: GirisTaslagi, simdi: Date): Partial<Record<Gir
   if (d.emir === '') h.emir = 'Emir seçin';
   if (d.adim === '') h.adim = 'Adım seçin';
   if (d.ureten === '') h.ureten = 'Üreteni seçin';
-  const b = zamanCoz(d.baslangic, simdi);
-  const s = zamanCoz(d.bitis, simdi);
-  if (b === null) h.baslangic = SAAT_ORNEGI;
-  if (s === null) h.bitis = SAAT_ORNEGI;
-  else if (b !== null && Date.parse(s) <= Date.parse(b)) h.bitis = 'Bitiş başlangıçtan sonra olmalı';
-  else if (Date.parse(s) > simdi.getTime()) h.bitis = 'Bitiş şu andan ileri olamaz';
+  // 4275: ikisi de boş olabilir (giriş anına yazılır). Sıra yalnız iki saat de varsa denetlenir; tarihin sınırlarını sunucu söyler.
+  const b = elleZamanCoz(d.baslangic, simdi);
+  const s = elleZamanCoz(d.bitis, simdi);
+  const ileri = (z: string): boolean => (saatliMi(z) ? Date.parse(z) > simdi.getTime() : z > bugunMetni(simdi));
+  if (b === undefined) h.baslangic = SAAT_ORNEGI;
+  else if (b !== null && ileri(b)) h.baslangic = 'Başlangıç şu andan ileri olamaz';
+  if (s === undefined) h.bitis = SAAT_ORNEGI;
+  else if (saatliMi(b) && saatliMi(s) && Date.parse(s!) <= Date.parse(b!)) h.bitis = 'Bitiş başlangıçtan sonra olmalı';
+  else if (s !== null && ileri(s)) h.bitis = 'Bitiş şu andan ileri olamaz';
   const saglam = d.saglam === '' ? 0 : adet(d.saglam);
   const hurda = d.hurda === '' ? 0 : adet(d.hurda);
   if (saglam === null) h.saglam = 'Tam sayı yazın';
@@ -61,7 +86,7 @@ export function taslakGovdesi(d: GirisTaslagi, simdi: Date): { emirId: number; g
   return {
     emirId: Number(d.emir),
     govde: {
-      isEmriId: Number(d.adim), baslangic: zamanCoz(d.baslangic, simdi)!, bitis: zamanCoz(d.bitis, simdi)!,
+      isEmriId: Number(d.adim), baslangic: elleZamanCoz(d.baslangic, simdi) ?? null, bitis: elleZamanCoz(d.bitis, simdi) ?? null,
       saglam: Number(d.saglam === '' ? '0' : d.saglam), hurda, hurdaNedeniId: hurda > 0 ? Number(d.neden) : null,
       operatorId: Number(d.ureten), makineId: d.makine === '' ? null : Number(d.makine), not: null,
     },
