@@ -1,4 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
+import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import { binde, bindenMetin } from './kurallar.ts';
@@ -16,8 +17,8 @@ export interface StokAkisSatiri extends StokAkisKaynakSatiri {
 }
 
 // 4248 G2: üretim akışının Malzeme ve Stok satırları; malzemenin adı katalogdan (kod, yoksa ad) okunur.
-export async function stokAkisKayitlari(db: Db, bas: string, sinir: number): Promise<StokAkisSatiri[]> {
-  const satirlar = await uretimAkisiStokKayitlari(db, bas, sinir);
+export async function stokAkisKayitlari(db: Db, p: UretimAkisiPenceresi): Promise<StokAkisSatiri[]> {
+  const satirlar = await uretimAkisiStokKayitlari(db, p);
   const kartlar = await malzemeOzetleri(db, satirlar.map((s) => s.malzemeId));
   return satirlar.map((s) => {
     const k = kartlar.get(s.malzemeId);

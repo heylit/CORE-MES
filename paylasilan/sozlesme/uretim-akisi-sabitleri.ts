@@ -19,14 +19,19 @@ export type UretimAkisiKaynagi = (typeof URETIM_AKISI_KAYNAKLARI)[number];
 export const URETIM_AKISI_SAHIPLERI = ['smartes', 'terminal'] as const;
 export type UretimAkisiSahibi = (typeof URETIM_AKISI_SAHIPLERI)[number];
 
-// Zaman penceresi: son 24 saat, son 7 gün, son 30 gün. Pencere listenin okuduğu satırı sınırlar.
-export const URETIM_AKISI_ARALIKLARI = ['24s', '7g', '30g'] as const;
+// Zaman penceresi: son 24 saat, son 7 gün, son 30 gün, bütün kayıtlar (4276) ya da tesis günüyle seçilen aralık (bas..bit, iki uç dahil).
+export const URETIM_AKISI_ARALIKLARI = ['24s', '7g', '30g', 'tumu', 'ozel'] as const;
 export type UretimAkisiAraligi = (typeof URETIM_AKISI_ARALIKLARI)[number];
-export const URETIM_AKISI_ARALIK_SAATI: Readonly<Record<UretimAkisiAraligi, number>> = { '24s': 24, '7g': 7 * 24, '30g': 30 * 24 };
+export type UretimAkisiSaatliAraligi = Exclude<UretimAkisiAraligi, 'tumu' | 'ozel'>;
+export const URETIM_AKISI_ARALIK_SAATI: Readonly<Record<UretimAkisiSaatliAraligi, number>> = { '24s': 24, '7g': 7 * 24, '30g': 30 * 24 };
 
 export const URETIM_AKISI_ARAMA_SINIRI = 100;
-// Kaynak başına okunan en çok satır: pencere bundan çok satır taşırsa en yenileri listelenir, cevap `kesildi` der.
-export const URETIM_AKISI_KAYNAK_SINIRI = 5000;
+// 4276 (Risk k3, k4, k8): kaynaklar en yeniden geriye parti parti okunur; eşleşen satır sayısı SAYIM_SINIRI'nda kesilir (cevap
+// `toplamSinirli`), istek başına kaynak başına en çok KAYNAK_BUTCESI satır ve SURE_BUTCESI ms okunur (aşılırsa okunan kadarı, `toplamSinirli`).
+export const URETIM_AKISI_PARTI = 2000;
+export const URETIM_AKISI_SAYIM_SINIRI = 10_000;
+export const URETIM_AKISI_KAYNAK_BUTCESI = 100_000;
+export const URETIM_AKISI_SURE_BUTCESI_MS = 15_000;
 export const URETIM_AKISI_SAYFA_BOYU = 50;
 
 // 4248 G5 (4218 ek 1 A2): Giren/Nereden/Çıkan/Nereye hücresinde gösterilen yerin türü; fason dış firmadır, ötekiler iç konum.

@@ -22,7 +22,7 @@ const SATIRLAR = [
 ];
 const say = (toplam: number, sorunlu: number) => ({ toplam, sorunlu });
 const cevap = (satirlar: typeof SATIRLAR) => ({
-  satirlar, sayfa: 1, sayfaBoyu: 50, toplam: satirlar.length, kesildi: false,
+  satirlar, sayfa: 1, sayfaBoyu: 50, toplam: satirlar.length,
   asamalar: { emir: say(0, 0), hazirlik: say(0, 0), gonderim: say(0, 0), malzeme: say(0, 0), uretim: say(2, 1), kalite: say(0, 0), fason: say(0, 0), stok: say(0, 0), kapanis: say(1, 1) },
 });
 
@@ -139,6 +139,48 @@ test('Üretim akışı 4276: saatsiz elle sayım yalnız tarihle; süren adımı
   const yan = page.getByRole('dialog');
   await expect(yan).toContainText('5 Ara 2026');
   await expect(yan).not.toContainText('23:59');
+});
+
+// 4276-2: Zaman "Tümü" ve "Tarih aralığı" (iki tarih, tesis günü, iki uç dahil); hatalı aralık istenmez; sayım sınırı notu.
+test('Üretim akışı 4276: Tümü ve tarih aralığı sunucuya gider, ters aralık istenmez; sayım sınırında not', async ({ page, ac }) => {
+  const istekler: URLSearchParams[] = [];
+  await page.route('**/api/akis/uretim-akisi?*', (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    istekler.push(q);
+    const c = cevap(SATIRLAR);
+    return r.fulfill({ json: q.get('aralik') === 'tumu' ? { ...c, toplam: 10000, toplamSinirli: true } : c });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await expect(tablo.getByText('Çalışma')).toBeVisible();
+  const suz = page.locator('.tc-ua-suzgec');
+  const zaman = suz.getByLabel('Zaman', { exact: true });
+  const not = page.getByText(/sayım burada durdu/);
+  await expect(not).toHaveCount(0);
+
+  await zaman.selectOption('tumu');
+  await expect.poll(() => istekler.at(-1)?.get('aralik')).toBe('tumu');
+  expect(istekler.at(-1)?.has('bas')).toBe(false);
+  await expect(not).toBeVisible();
+  await expect(not).toContainText('En az 10.000 kayıt');
+
+  await zaman.selectOption('ozel');
+  const bas = suz.getByLabel('Başlangıç', { exact: true });
+  const bit = suz.getByLabel('Bitiş', { exact: true });
+  await expect(bas).toBeVisible();
+  await expect.poll(() => istekler.at(-1)?.get('aralik')).toBe('ozel');
+  expect(istekler.at(-1)?.get('bas')).toBe(istekler.at(-1)?.get('bit'));
+  await bas.fill('2026-12-03');
+  await bit.fill('2026-12-01');
+  await expect(page.getByText('Bitiş başlangıçtan önce olamaz')).toBeVisible();
+  const sayi = istekler.length;
+  await bit.fill('2026-12-05');
+  await expect.poll(() => istekler.at(-1)?.get('bit')).toBe('2026-12-05');
+  expect(istekler.slice(sayi).every((q) => (q.get('bit') ?? '') >= (q.get('bas') ?? '')), 'ters aralık istenmez').toBe(true);
+  expect(istekler.some((q) => q.get('bas') === '2026-12-03' && q.get('bit') === '2026-12-01'), 'ters aralık istenmez').toBe(false);
+  await expect(page.getByText('Bitiş başlangıçtan önce olamaz')).toHaveCount(0);
+  await expect(not).toHaveCount(0);
+  await sayfaTasmaz(page);
 });
 
 test('Üretim akışı: Saat sırası / Emre göre, grup toplamları, seçim kalır', async ({ page, ac }) => {
