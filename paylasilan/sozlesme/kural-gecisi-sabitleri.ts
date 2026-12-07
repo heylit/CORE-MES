@@ -29,3 +29,32 @@ export type TerminalEtkisi = (typeof TERMINAL_ETKILERI)[number];
 export const TERMINAL_ETKI_ADI: Readonly<Record<TerminalEtkisi, string>> = { durdur: 'Durdurur', sor: 'Gerekçeyle geç', gec: 'Uyarır' };
 // Sıkılık sırası: kurulum varsayılanından daha gevşek satır sayılır (Risk y).
 export const ETKI_SIKILIGI: Readonly<Record<TerminalEtkisi, number>> = { durdur: 2, sor: 1, gec: 0 };
+
+// Terminal penceresi, iş geçmişi ve Geçilen kurallar listesi aynı adları okur.
+export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
+  'makine-ayrimi': 'Makine başka işe ayrılmış', 'atama-disi': 'İş başka yere atanmış', 'cnc-kurulumu': 'NC program eksik',
+  'hazirlik-maddesi': 'Hazırlık maddesi eksik', 'kapsam-disi': 'İstasyon kapsamı dışında', 'yetkinlik-yok': 'İstasyon yetkinliği yok',
+  'makine-yetkinligi-yok': 'Makine yetkinliği yok', 'makine-secilmeli': 'Makine seçilmedi', 'durusta-sayim': 'Duruşta sayım',
+  'muayene-belgesi': 'Muayene belgesi eksik', 'kisi-karti': 'Kişi kartı okutulmadı', 'hedef-asimi': 'Hedefi aşan sayım',
+  'eksik-bitirme': 'Hedefe ulaşmadan bitirme', 'talimat-eksigi': 'Zorunlu talimat maddesi eksik',
+};
+// 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
+// satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
+export const TERMINAL_ETKI_KURULUMU = {
+  'uretim-emirleri.terminal-makine-ayrimi': 'gec', 'uretim-emirleri.terminal-atama-disi': 'gec',
+  'uretim-emirleri.terminal-kapsam-disi': 'durdur', 'uretim-emirleri.terminal-yetkinlik': 'durdur', 'uretim-emirleri.terminal-makine-yetkinligi': 'durdur',
+  'uretim-emirleri.terminal-makine-secilmeli': 'durdur', 'uretim-emirleri.terminal-hedef-asimi': 'gec', 'uretim-emirleri.terminal-eksik-bitirme': 'gec',
+  'uretim-emirleri.terminal-talimat-eksigi': 'gec', 'uretim-emirleri.terminal-durusta-sayim': 'durdur', 'uretim-emirleri.terminal-muayene-belgesi': 'durdur',
+  'uretim-emirleri.terminal-kisi-karti': 'durdur',
+} as const;
+export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
+export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
+  'uretim-emirleri.terminal-kapsam-disi', 'uretim-emirleri.terminal-yetkinlik', 'uretim-emirleri.terminal-makine-yetkinligi',
+  'uretim-emirleri.terminal-makine-secilmeli', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi',
+  'uretim-emirleri.terminal-kisi-karti',
+];
+// Satırın bölümü: Başlatırken (dilim 1) ya da Üretim sırasında. Gönderme bölümü 4273-2'dedir.
+export const TERMINAL_URETIM_SIRASINDA: readonly TerminalEtkiAyari[] = [
+  'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi',
+  'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi', 'uretim-emirleri.terminal-kisi-karti',
+];

@@ -17,7 +17,7 @@ const CEVAP = {
   adimlar: [
     ADIM,
     {
-      ...ADIM, isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'bekliyor', yapilan: 0, yuzde: 0, sistemStatusu: 'program', nedenler: ['CNC kurulumu (NC) eksik'],
+      ...ADIM, isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'bekliyor', yapilan: 0, yuzde: 0, sistemStatusu: 'program', nedenler: ['NC program eksik'],
       maddeler: [{ madde: 'cnc', hal: 'eksik', ham: 'eksik' }, { madde: 'malzeme', hal: 'muaf', ham: 'eksik' }],
       tedarik: [
         { asama: 'siparis', fason: false, talepNo: 'ST-2099-002', siparisNo: 'SP-2099-001', termin: '2099-03-01' },
@@ -67,10 +67,10 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
     expect(within(satirlar[0]!).getByText('Testere kesim')).toBeTruthy();
     expect(within(satirlar[0]!).getByText('Bitti')).toBeTruthy();
     expect(within(satirlar[1]!).getByText('Sipariş bekliyor')).toBeTruthy();
-    expect(within(satirlar[1]!).getByRole('button', { name: /^OP 20 CNC kurulumu.*Eksik/ })).toBeTruthy();
+    expect(within(satirlar[1]!).getByRole('button', { name: /^OP 20 NC program.*Eksik/ })).toBeTruthy();
     // 3688: aynı satırda 12 maddelik matris; hücre madde adıyla okunur.
     expect(within(satirlar[1]!).getByRole('group', { name: 'OP 20 hazırlık matrisi' })).toBeTruthy();
-    expect(within(satirlar[1]!).getByRole('button', { name: /^OP 20 CNC kurulumu.*Eksik/ })).toBeTruthy();
+    expect(within(satirlar[1]!).getByRole('button', { name: /^OP 20 NC program.*Eksik/ })).toBeTruthy();
     const ozet = screen.getByRole('list', { name: 'Adım özeti' });
     expect(within(ozet).getByText('Bitti').closest('li')?.textContent).toContain('1');
   });
@@ -78,25 +78,25 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
   it('3688: matris hücresine basınca ayrıntı paneli o maddeye odaklı açılır', async () => {
     sunucuKur({ ...OKU }, yollar);
     ac(ekran, '/adim-durumu?emir=5');
-    const hucre = await screen.findByRole('button', { name: /^OP 20 CNC kurulumu.*Eksik/ });
+    const hucre = await screen.findByRole('button', { name: /^OP 20 NC program.*Eksik/ });
     expect(hucre.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(hucre);
     expect(hucre.getAttribute('aria-expanded')).toBe('true');
     const bolge = await screen.findByRole('region', { name: /OP 20 .* ayrıntısı/ });
     // Panel açılınca odak panele geçer (dar ekranda panel satırın altında kalır).
     await waitFor(() => { expect(document.activeElement).toBe(bolge); });
-    expect(screen.getByText(/^Matris sırası:/).textContent).toMatch(/CNC/);
+    expect(screen.getByText(/^Matris sırası:/).textContent).toMatch(/NC/);
   });
 
   it('çipe basınca alt satır açılır: kaynak, neden, tedarik; okuyucu yazma düğmesi görmez', async () => {
     sunucuKur({ ...OKU }, yollar);
     ac(ekran, '/adim-durumu?emir=5');
-    const cip = await screen.findByRole('button', { name: /OP 20 CNC kurulumu.*Ayrıntıyı aç/ });
+    const cip = await screen.findByRole('button', { name: /OP 20 NC program.*Ayrıntıyı aç/ });
     expect(cip.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(cip);
     expect(cip.getAttribute('aria-expanded')).toBe('true');
     const bolge = await screen.findByRole('region', { name: /OP 20 CNC freze ayrıntısı/ });
-    expect(within(bolge).getByText(/CNC kurulumu \(NC\) eksik/)).toBeTruthy();
+    expect(within(bolge).getByText(/NC program.*eksik/)).toBeTruthy();
     expect(within(bolge).getByText(/Sipariş SP-2099-001 bekleniyor/)).toBeTruthy();
     expect(within(bolge).queryByRole('button', { name: /^Elle değiştir…/ })).toBeNull();
     expect(within(bolge).queryByRole('button', { name: 'Yaz' })).toBeNull();
@@ -105,7 +105,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
   it('elle hazır yapmak gerekçe ister; istek gördüğü hâli ve kimliği taşır', async () => {
     const istekler = sunucuKur(YAZAR, { ...yollar, 'POST /adimli-emirler/5/is-emirleri/52/hazirlik-onayla': () => json(200, CEVAP) });
     ac(ekran, '/adim-durumu?emir=5');
-    fireEvent.click(await screen.findByRole('button', { name: /OP 20 CNC kurulumu.*Ayrıntıyı aç/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /OP 20 NC program.*Ayrıntıyı aç/ }));
     const bolge = await screen.findByRole('region', { name: /OP 20 CNC freze ayrıntısı/ });
     fireEvent.click(within(bolge).getAllByRole('button', { name: /^Elle değiştir…/ })[0]!);
     const kutu = await within(bolge).findByRole('group', { name: /elle değiştir/ });
@@ -147,7 +147,7 @@ describe('Adım Durumu (2893, 3581): tek tablo', () => {
   it('elle değiştir: düğme adı maddeyi söyler ve kutuyu bağlar; açılınca gerekçeye odaklanır, Vazgeç düğmeye döner', async () => {
     sunucuKur(YAZAR, yollar);
     ac(ekran, '/adim-durumu?emir=5');
-    fireEvent.click(await screen.findByRole('button', { name: /OP 20 CNC kurulumu.*Ayrıntıyı aç/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /OP 20 NC program.*Ayrıntıyı aç/ }));
     const bolge = await screen.findByRole('region', { name: /OP 20 CNC freze ayrıntısı/ });
     const dugme = within(bolge).getAllByRole('button', { name: /^Elle değiştir… .+/ })[0]!;
     fireEvent.click(dugme);

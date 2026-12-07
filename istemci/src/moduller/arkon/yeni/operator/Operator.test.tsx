@@ -685,7 +685,7 @@ describe('A1 Üretim Terminali hazırlık listesi (2079-1 b)', () => {
   it('durduran eksik madde "Başlatılamaz" satırıdır, yalnız uyaran girmez; Hazırlık sekmesi ve listesi yok; Başlat açık kalır', async () => {
     const { okunan } = kur(cevap('eksik'));
     await ekran();
-    expect(await screen.findByText('Başlatılamaz · eksik: CNC kurulumu', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText('Başlatılamaz · eksik: NC program', undefined, { timeout: 10000 })).toBeTruthy();
     expect(okunan.length).toBeGreaterThan(0);
     expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }).getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.queryByRole('tab', { name: /^Hazırlık/ })).toBeNull();

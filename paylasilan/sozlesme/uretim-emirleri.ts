@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
-  TERMINAL_ETKILERI, type TerminalEtkisi,
+  TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi,
 } from './kural-gecisi-sabitleri.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '../islemler.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
@@ -123,6 +123,7 @@ export const makineDoluAyrintisi = z.object({
 export {
   KURAL_GECISI_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, type KuralGecisiKurali, TERMINAL_ETKILERI, TERMINAL_ETKI_ADI, ETKI_SIKILIGI,
   type TerminalEtkisi, ISTEMCI_GECIS_KURALLARI, type IstemciGecisKurali, GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali,
+  TERMINAL_ETKI_KURULUMU, type TerminalEtkiAyari, ALISMA_ON_AYARI, TERMINAL_URETIM_SIRASINDA, GECIS_KURALI_ADI,
 } from './kural-gecisi-sabitleri.ts';
 export const kuralGecisiGerekcesi = z.string().max(KURAL_GECISI_GEREKCE_EN_COK)
   .refine((g) => g.trim().length >= KURAL_GECISI_GEREKCE_EN_AZ, `Gerekçe en az ${KURAL_GECISI_GEREKCE_EN_AZ} karakter olmalı.`);
@@ -1741,26 +1742,10 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
-// 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
-// satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
-export const TERMINAL_ETKI_KURULUMU = {
-  'uretim-emirleri.terminal-makine-ayrimi': 'gec', 'uretim-emirleri.terminal-atama-disi': 'gec',
-  'uretim-emirleri.terminal-kapsam-disi': 'durdur', 'uretim-emirleri.terminal-yetkinlik': 'durdur', 'uretim-emirleri.terminal-makine-yetkinligi': 'durdur',
-  'uretim-emirleri.terminal-makine-secilmeli': 'durdur', 'uretim-emirleri.terminal-hedef-asimi': 'gec', 'uretim-emirleri.terminal-eksik-bitirme': 'gec',
-  'uretim-emirleri.terminal-talimat-eksigi': 'gec', 'uretim-emirleri.terminal-durusta-sayim': 'durdur', 'uretim-emirleri.terminal-muayene-belgesi': 'durdur',
-  'uretim-emirleri.terminal-kisi-karti': 'durdur',
-} as const satisfies Partial<Record<TerminalKuraliAyari, TerminalEtkisi>>;
-export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
-export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
-  'uretim-emirleri.terminal-kapsam-disi', 'uretim-emirleri.terminal-yetkinlik', 'uretim-emirleri.terminal-makine-yetkinligi',
-  'uretim-emirleri.terminal-makine-secilmeli', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi',
-  'uretim-emirleri.terminal-kisi-karti',
-];
-// Satırın bölümü: Başlatırken (dilim 1) ya da Üretim sırasında. Gönderme bölümü 4273-2'dedir.
-export const TERMINAL_URETIM_SIRASINDA: readonly TerminalEtkiAyari[] = [
-  'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi',
-  'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi', 'uretim-emirleri.terminal-kisi-karti',
-];
+// 4273: etki satırlarının kurulum varsayılanı ve bölümleri istemci de okur diye sabitler dosyasındadır.
+// Her etki satırı bir terminal kuralı ayarıdır: değilse derleme kırılır.
+type AyarKuralda<T extends TerminalKuraliAyari> = T;
+export type TerminalEtkiAyariKuralda = AyarKuralda<TerminalEtkiAyari>;
 // 4273 (FARK 4, G1): hazırlık maddesinin etkisi madde tablosundadır. Çizim ve yayın hep Durdurur (121 a; kilitli). Kurulum varsayılanı
 // 4271 öncesi davranıştır: çizim, yayın, talimat okundu Durdurur; CNC Uyarır (4213-2 Direkt geç); öteki ve özel maddeler Uyarır.
 export const KILITLI_HAZIRLIK_ETKISI: readonly string[] = ['cizim', 'yayin'];
