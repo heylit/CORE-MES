@@ -464,10 +464,24 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, kisi_id, zaman,
                                                  karar, karar_kisi_id, karar_zamani, karar_notu)
        VALUES ($1, $2, $1, $3, $4, 2, $5, $6, 'hurda', $7, $8, 'ORN kurtarılamaz')`, [e.uretimEmriId, op10, op30, neden, kisi, once(45), kalite, once(20)]);
-    // Pencereden eski Kalite Merkezi satırı yok.
+    // Pencereden (24 saat) eski satır hiçbir kolda yok: ilk parça, numune isteği ve kararı, hatalı parça ayrılışı ve kararı.
+    const eski = once(26 * 60);
     await o().sahip.sorgu(
       "INSERT INTO kalite_merkezi_ilk_parca_karari (uretim_emri_id, is_emri_id, karar, adet, kisi_id, zaman) VALUES ($1, $2, 'onay', 1, $3, $4)",
-      [e.uretimEmriId, op10, kalite, once(26 * 60)]);
+      [e.uretimEmriId, op10, kalite, eski]);
+    const eskiNumune = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO kalite_merkezi_numune (uretim_emri_id, op_no, balonlar, neden, isteyen_id, istendi)
+       VALUES ($1, 10, '{1}', 'ORN eski istek', $2, $3) RETURNING id`, [e.uretimEmriId, kisi, eski]))!.id;
+    await o().sahip.sorgu(
+      `INSERT INTO kalite_merkezi_numune_karari (numune_id, karar, "not", kisi_id, zaman) VALUES ($1, 'onay', 'ORN eski karar', $2, $3)`,
+      [eskiNumune, kalite, eski]);
+    const eskiKalite = (await o().vt.tx((db) => uretimEmriAc(db, kullanicilar.get('planlama_proje')!, {
+      malzemeNo: urunNo, adet: 1, teslim: null, kaynakRotaRevizyonId: revizyonId, projeId, isEmirleri: [adim(1, { tur: 'makine', id: makineId })],
+    }))).isEmriIdleri[0]!;
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, hurda_nedeni_id, adet, aciklama, kisi_id, zaman,
+                                                 karar, karar_kisi_id, karar_zamani, karar_notu)
+       VALUES ($1, $2, $1, $3, $4, 1, 'ORN eski ayrılış', $5, $6, 'red', $7, $6, 'ORN eski karar')`, [e.uretimEmriId, op10, eskiKalite, neden, kisi, eski, kalite]);
     await o().sahip.sorgu('UPDATE uretim_emri SET acilma = $2 WHERE id = $1', [e.uretimEmriId, once(60)]);
 
     const emirNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [e.uretimEmriId]))!.no;

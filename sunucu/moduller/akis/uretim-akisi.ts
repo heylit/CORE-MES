@@ -132,11 +132,11 @@ async function kaliteSatirlari(db: Db, kayitlar: readonly KaliteAkisSatiri[], ki
   const emirIdleri = tekil(kayitlar.map((k) => k.emirId));
   const emirler = new Map((await uretimAkisiEmirleri(db, emirIdleri)).map((e) => [e.id, e]));
   const adimlar = await isEmriOzetleri(db, tekil(kayitlar.map((k) => k.isEmriId)));
+  // Emirde OP numarası tekildir (uretim_emirleri_is_emri_op_tekil): emir ve OP adımı tek başına belirler.
   const oplar = new Map<string, { id: number; opNo: number; ad: string; istasyonId: number | null }>();
   if (kayitlar.some((k) => k.isEmriId === null && k.opNo !== null)) {
     for (const a of await emirAdimlari(db, tekil(kayitlar.filter((k) => k.isEmriId === null).map((k) => k.emirId)))) {
-      const anahtar = `${String(a.uretimEmriId)}:${String(a.opNo)}`;
-      if (!oplar.has(anahtar)) oplar.set(anahtar, { id: a.isEmriId, opNo: a.opNo, ad: a.ad, istasyonId: a.istasyonId });
+      oplar.set(`${String(a.uretimEmriId)}:${String(a.opNo)}`, { id: a.isEmriId, opNo: a.opNo, ad: a.ad, istasyonId: a.istasyonId });
     }
   }
   const istasyonlar = await istasyonAdlari(db, tekil([...adimlar.values(), ...oplar.values()].map((a) => a.istasyonId)));
