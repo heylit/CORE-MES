@@ -2451,3 +2451,20 @@ export function terminalSartnamesi(s: SabitSartname): TerminalSartnameGorunumu {
     sabitleyen: s.sabitleyen.ad, sabitlenme: s.sabitlenme,
   };
 }
+
+// 4270: Üreten adayları üretim yapan kişilerdir: Arkon operatör işlemini taşıyıp rol yönetmeyen kişi (bildirim BIL-2 ile aynı tanım;
+// yönetici bütün işlemleri aldığı için yalnız `arkon.operator` ona bakmak yöneticiyi de sayardı). Rolü kurulmamış tesiste kimse bu
+// tanıma uymazsa bütün etkin kişiler döner (giriş durmasın). islemler: kişinin rol işlemleri (giriş hesabı olmayan kişi haritada yok).
+export function uretenAdaylariSec<K extends { id: number }>(kisiler: readonly K[], islemler: ReadonlyMap<number, readonly string[]>): K[] {
+  const operatorler = kisiler.filter((k) => {
+    const i = islemler.get(k.id);
+    return i !== undefined && i.includes('arkon.operator') && !i.includes('kisiler.rol-yonet');
+  });
+  return operatorler.length > 0 ? operatorler : [...kisiler];
+}
+
+// Adımın Üreten listesi: istasyonun iş merkezinde çalışabilen adaylar. İş merkezi bilinmiyorsa (istasyonsuz ya da bulunamayan
+// istasyon) süzülmez: liste boş kalıp girişi kapatmasın; kesin denetim kayıttadır.
+export function adimUretenleri(adaylar: readonly { id: number }[], isMerkeziId: number | null, izinliMi: (kisiId: number, isMerkeziId: number) => boolean): number[] {
+  return adaylar.filter((k) => isMerkeziId === null || izinliMi(k.id, isMerkeziId)).map((k) => k.id);
+}

@@ -10,7 +10,7 @@ import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_SAYIM_YOK, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali, elleAdimIhlali, elleDuzeltmeIhlali,
   elleDuzeltmeYetkiIhlali, elleZamanIhlali, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
-import { adimTuketimi, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI } from './kurallar.ts';
+import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, uretenAdaylariSec } from './kurallar.ts';
 import { adimaGiren, adimliListe } from './is-emri-servis.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import * as servis from './servis.ts';
@@ -70,18 +70,9 @@ export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g
   return { hareketId, uyari: dolu.length === 0 ? null : dolu.join(' ') };
 }
 
-// 4270: Üreten listesi üretim yapan kişilerdir: Arkon operatör işlemini taşıyıp rol yönetmeyen etkin giriş hesabı (bildirim BIL-2
-// ile aynı tanım; yönetici bütün işlemleri aldığı için yalnız `arkon.operator` ona bakmak yöneticiyi de sayardı). Depocu, kalite gibi
-// hesaplar listede yoktur. Rolü kurulmamış tesiste kimse bu tanıma uymazsa liste bütün etkin kişilerdir (giriş durmasın).
-// Liste yalnız seçimi daraltır; kaydı sunucu etkin kişi kuralıyla denetler (ELLE_OPERATOR).
+// 4270: Üreten listesi (uretenAdaylariSec) yalnız seçimi daraltır; kaydı sunucu etkin kişi kuralıyla denetler (ELLE_OPERATOR).
 async function uretenAdaylari(db: Db): Promise<{ id: number; ad: string }[]> {
-  const kisiler = (await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad }));
-  const roller = await kisilerinRolIslemleri(db);
-  const operatorler = kisiler.filter((k) => {
-    const i = roller.get(k.id);
-    return i !== undefined && i.includes('arkon.operator') && !i.includes('kisiler.rol-yonet');
-  });
-  return operatorler.length > 0 ? operatorler : kisiler;
+  return uretenAdaylariSec((await kisiSecenekleri(db)).map((k) => ({ id: k.id, ad: k.ad })), await kisilerinRolIslemleri(db));
 }
 
 // Açık (planlı ya da başlamış) emirler açık liste kuralıyla (kişiye göre süzülmez; kapsam girişte denetlenir); girilebilir adımı olmayan emir listede yoktur.
@@ -96,13 +87,13 @@ export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenek
   const istasyonOperatorleri = new Map<number, number[]>();
   for (const id of new Set(uygun.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])))) {
     istasyonMakineleri.set(id, (await istasyondakiMakineler(db, id)).map((m) => ({ id: m.id, ad: m.ad })));
-    const isMerkeziId = (await istasyonGetir(db, id))?.isMerkeziId;
-    istasyonOperatorleri.set(id, operatorler.filter((k) => isMerkeziId === undefined || isMerkeziIzinliMi(izinler.get(k.id) ?? null, isMerkeziId)).map((k) => k.id));
+    const isMerkeziId = (await istasyonGetir(db, id))?.isMerkeziId ?? null;
+    istasyonOperatorleri.set(id, adimUretenleri(operatorler, isMerkeziId, (k, m) => isMerkeziIzinliMi(izinler.get(k) ?? null, m)));
   }
   const emirler = acik.flatMap((e) => {
     const girilebilir = uygun.filter((a) => a.uretimEmriId === e.id).sort((a, b) => a.sira - b.sira).map((a) => ({
       id: a.id, opNo: a.opNo, ad: a.ad, makineId: a.makineId, makineler: a.istasyonId === null ? [] : (istasyonMakineleri.get(a.istasyonId) ?? []),
-      operatorIdleri: a.istasyonId === null ? [] : (istasyonOperatorleri.get(a.istasyonId) ?? []),
+      operatorIdleri: (a.istasyonId === null ? undefined : istasyonOperatorleri.get(a.istasyonId)) ?? adimUretenleri(operatorler, null, () => true),
     }));
     return girilebilir.length === 0 ? [] : [{ id: e.id, no: e.emirNo, parca: e.urun.ad, adimlar: girilebilir }];
   });
