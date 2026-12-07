@@ -90,3 +90,13 @@
 .km-ppap-psw-bilgi dt::after { content: ':'; }
 .km-ppap-psw-bilgi dd { margin: 0; overflow-wrap: anywhere; }
 .km-ppap-paket-onay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+/* 4206 D5: PSW eylemi (gönder, müşteri kararı, geri çek) ve paket şeridinde son gönderim satırı (tam genişlik, altta). */
+.km-ppap-psw-soru { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; max-inline-size: 100%; }
+.km-ppap-gonderim {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); flex: 1 1 100%; min-width: 0;
+  padding-block-start: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge);
+}
+.km-ppap-gonderim-not { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: var(--yazi-s); }
+/* Düzenle her durumda satırın sonunda: dolu satırda alt satıra inince de sağa yaslanır. */
+.km-ppap-psw-bilgi > .tc-dugme { margin-inline-start: auto; }
+.km-ppap-ek-ekle > .km-ppap-etiket { flex: 1 1 100%; }

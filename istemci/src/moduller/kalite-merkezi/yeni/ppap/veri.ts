@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   PpapAcGovdesi, PpapAdayCevabi, PpapDosyaCevabi, PpapIcerikCevabi, PpapListeCevabi, PpapOgeGovdesi, PpapPswDurumu, PpapSecimGovdesi,
   PpapEkGovdesi, PpapMusteriCevabi, PpapPaketCevabi, PpapPaketGovdesi, PpapPaketListesiCevabi, PpapPaketPdfGovdesi, PpapPswAlanlariGovdesi,
+  PpapMusteriKarariGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -36,6 +37,8 @@ export type PpapKomutu =
   | { tur: 'seviye'; id: number; seviye: number; surum: number }
   | { tur: 'psw'; id: number; durum: PpapPswDurumu; surum: number }
   | { tur: 'psw-alanlari'; id: number; govde: PpapPswAlanlariGovdesi }
+  | { tur: 'gonder'; id: number; surum: number }
+  | { tur: 'musteri-karari'; id: number; govde: PpapMusteriKarariGovdesi }
   | { tur: 'oge'; id: number; oge: number; govde: PpapOgeGovdesi };
 
 const yolVeGovde = (k: PpapKomutu): [string, unknown] => {
@@ -43,6 +46,8 @@ const yolVeGovde = (k: PpapKomutu): [string, unknown] => {
   if (k.tur === 'seviye') return [`/kalite-merkezi/ppap/${String(k.id)}/seviye`, { seviye: k.seviye, surum: k.surum }];
   if (k.tur === 'psw') return [`/kalite-merkezi/ppap/${String(k.id)}/psw`, { durum: k.durum, surum: k.surum }];
   if (k.tur === 'psw-alanlari') return [`/kalite-merkezi/ppap/${String(k.id)}/psw-alanlari`, k.govde];
+  if (k.tur === 'gonder') return [`/kalite-merkezi/ppap/${String(k.id)}/gonder`, { surum: k.surum }];
+  if (k.tur === 'musteri-karari') return [`/kalite-merkezi/ppap/${String(k.id)}/musteri-karari`, k.govde];
   return [`/kalite-merkezi/ppap/${String(k.id)}/ogeler/${String(k.oge)}`, k.govde];
 };
 
@@ -104,6 +109,8 @@ export function usePaketHazirla(id: number) {
 
 // 4206 D3c: paketin PDF'i istemcide üretilir; içerik önce ortak dosya şeridiyle yüklenir, özet bu komutla pakete bir kez yazılır.
 export const ppapPaketYolu = (id: number, no: number): string => `/kalite-merkezi/ppap/${String(id)}/paketler/${String(no)}`;
+// 4206 D5: müşterinin imzalı PSW'si gönderilen paketin kaydından iner (okuma yetkisiyle).
+export const musteriPswYolu = (id: number, no: number): string => `${ppapPaketYolu(id, no)}/musteri-psw`;
 export const paketOku = (id: number, no: number): Promise<PpapPaketCevabi> => api.get<PpapPaketCevabi>(ppapPaketYolu(id, no));
 export function usePaketPdfYaz(id: number) {
   const istemci = useQueryClient();

@@ -201,7 +201,7 @@ describe('PPAP dosyaları', () => {
     await waitFor(() => expect(yazmalar).toContainEqual({ yol: '/kalite-merkezi/ppap/7/seviye', govde: { seviye: 2, surum: 4 } }));
   });
 
-  test('kaynağı olmayan öğe elle işaretlenir; PSW yalnız onaylayanda seçilir', async () => {
+  test('kaynağı olmayan öğe elle işaretlenir; PSW elle seçilmez (4206 D5): onaylayan paketsiz dosyada ne gerektiğini görür, onaysız kullanıcı yalnız rozeti', async () => {
     const { yazmalar } = ac(MUHENDIS);
     const nav = await klasoruAc();
     fireEvent.click(within(nav).getByText('ORN- öğe 3'));
@@ -212,15 +212,19 @@ describe('PPAP dosyaları', () => {
     await waitFor(() => expect(yazmalar).toContainEqual({
       yol: '/kalite-merkezi/ppap/7/ogeler/3', govde: { durum: 'tamam', musteriGeregi: null, aciklama: 'ORN- onay yazısı', surum: 4 },
     }));
-    expect(screen.getByLabelText('PSW durumu')).toBeTruthy();
+    const ozet = screen.getByRole('region', { name: 'Dosya özeti' });
+    expect(screen.queryByLabelText('PSW durumu')).toBeNull();
+    expect(await within(ozet).findByText('Göndermek için önce paket hazırlanır')).toBeTruthy();
     cleanup(); vi.unstubAllGlobals();
     ac(MUAYENECI);
     await klasoruAc();
-    expect(screen.queryByLabelText('PSW durumu')).toBeNull();
-    expect(screen.getByText('Hazırlanıyor')).toBeTruthy();
+    const ozet2 = screen.getByRole('region', { name: 'Dosya özeti' });
+    expect(within(ozet2).getByText('Hazırlanıyor')).toBeTruthy();
+    expect(within(ozet2).queryByText('Göndermek için önce paket hazırlanır')).toBeNull();
+    expect(within(ozet2).queryByRole('button', { name: 'Müşteriye gönder' })).toBeNull();
   });
 
-  test('3975-2 gönderilen dosyada seviye ve öğe yazılmaz, düğmeler pasif ve not görünür; PSW geri alınabilir; PFMEA kaynağı adıyla', async () => {
+  test('3975-2 gönderilen dosyada seviye ve öğe yazılmaz, düğmeler pasif ve not görünür; gönderim onayla geri çekilir (4206 D5); PFMEA kaynağı adıyla', async () => {
     const gonderilen: PpapDosyaCevabi = {
       dosya: { ...DOSYA.dosya, pswDurumu: 'gonderildi' },
       ogeler: DOSYA.ogeler.map((o) => (o.oge === 6 ? { ...o, ad: 'PFMEA', kaynak: 'pfmea', durum: 'tamam', ozet: 'Yayın 2', yol: '/proses/pfmea?malzemeNo=40' } : o)),
@@ -235,7 +239,11 @@ describe('PPAP dosyaları', () => {
     expect(screen.getByText('PFMEA yayını')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Kaynağı aç' }).getAttribute('href')).toBe('/proses/pfmea?malzemeNo=40');
     expect(screen.queryByLabelText('İşaret')).toBeNull();
-    fireEvent.change(screen.getByLabelText('PSW durumu'), { target: { value: 'hazirlaniyor' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Geri çek' }));
+    const soru = screen.getByRole('group', { name: 'Gönderimi geri çek' });
+    expect(soru.textContent).toContain("Dosya Hazırlanıyor'a döner; yeniden göndermek için yeni paket hazırlanır.");
+    expect(yazmalar.filter((y) => y.yol.endsWith('/psw'))).toEqual([]);
+    fireEvent.click(within(soru).getByRole('button', { name: 'Geri çek' }));
     await waitFor(() => expect(yazmalar).toContainEqual({ yol: '/kalite-merkezi/ppap/7/psw', govde: { durum: 'hazirlaniyor', surum: 4 } }));
   });
 

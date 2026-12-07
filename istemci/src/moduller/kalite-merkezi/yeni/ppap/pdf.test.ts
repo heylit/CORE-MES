@@ -158,6 +158,8 @@ describe('PPAP paket PDF (4206 D3c-2)', () => {
     const psw = m.parcalar.find((p) => p.yerImi === 'PSW')!;
     if (psw.tur !== 'belge') throw new Error('PSW yok');
     expect(psw.model.bilgiler?.find((b) => b.etiket === 'Müşteri')?.deger).toBe('ORN- Müşteri');
+    // 4206 D5: PDF gönderimden önce üretilir; PSW durumu (hep "Hazırlanıyor") basılmaz, onay tablosu yeter.
+    expect(psw.model.bilgiler?.map((b) => b.etiket)).not.toContain('PSW durumu');
     const tablo = psw.model.bolumler.find((b) => b.tur === 'tablo');
     expect(tablo?.tur === 'tablo' && tablo.satirlar).toEqual([
       ['Hazırlayan', 'Deneme Hazırlayan', 'ORN- Kalite mühendisi', '06.12.2026 10:05', 'Elektronik onay'],

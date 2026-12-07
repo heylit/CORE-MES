@@ -3,7 +3,7 @@ import type { DEGISIKLIK_YONETIMI_ISLEMLERI } from '#paylasilan/islemler/degisik
 import type { RozetTonu } from '../../../../ortak/arayuz/Rozet.tsx';
 import type { Durum as KalibrasyonDurumu } from '#paylasilan/sozlesme/kalibrasyon.ts';
 import type {
-  PpapAletKalibrasyonu, PpapGeregi, PpapKaynagi, PpapNedeni, PpapOgeDurumu, PpapOgesi, PpapPswDurumu,
+  PpapAletKalibrasyonu, PpapGeregi, PpapKaynagi, PpapMusteriKarari, PpapNedeni, PpapOgeDurumu, PpapOgesi, PpapPaketOzeti, PpapPswDurumu,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 
 // PPAP klasörünün etiketleri ve gruplaması (3975 1 b): solda ayraçlar gereğe göre gruplanır, sağda seçilen öğenin kanıtı.
@@ -139,3 +139,27 @@ export const agirlikMetni = (kg: string | null | undefined): string | null =>
 // Onay ve hazırlama satırındaki kişi: "Ad (görev)"; görevsiz kişide yalnız ad.
 export const kisiUnvanMetni = (ad: string | null | undefined, unvan: string | null | undefined): string | null =>
   (ad ? (unvan ? `${ad} (${unvan})` : ad) : null);
+
+// 4206 D5: gönderim kapısı (sunucu da denetler). Son paket yoksa, gönderildiyse, onaysız ya da PDF'sizse düğme yerine yapılacak iş
+// yazılır (sıra sunucununki). Eksik öğe ve "paketten sonra dosya değişti" paketin donmuş içeriğinden, düğmeye basınca okunur.
+export function gonderimEngeli(son: Pick<PpapPaketOzeti, 'no' | 'onaylandi' | 'pdfOzeti' | 'gonderme'> | undefined): string | null {
+  if (son === undefined) return 'Göndermek için önce paket hazırlanır';
+  const p = `P${String(son.no)}`;
+  if (son.gonderme !== null) return `${p} gönderildi; yeniden göndermek için yeni paket hazırlanır`;
+  if (son.onaylandi === null) return `Göndermek için önce ${p} onaylanır`;
+  if (son.pdfOzeti === null) return `Göndermek için önce ${p} PDF'i üretilir`;
+  return null;
+}
+export const MUSTERI_KARARLARI = ['onaylandi', 'sartli', 'ret'] as const satisfies readonly PpapMusteriKarari[];
+// Şartlı onay ve retde müşterinin notu zorunludur (sunucuda kararNotuGerekir).
+export const kararNotuGerekir = (k: PpapMusteriKarari): boolean => k !== 'onaylandi';
+export const KARAR_NOTU_SINIRI = 500;
+
+// İmzalı PSW sunucuda türüyle saklanır; indirilen dosyanın uzantısı ilk baytlardan (PDF, PNG, JPEG; başkası .bin).
+export function ekTuru(veri: Uint8Array): { uzanti: string; mime: string } {
+  const bas = (b: readonly number[]) => b.every((x, i) => veri[i] === x);
+  if (bas([0x25, 0x50, 0x44, 0x46])) return { uzanti: 'pdf', mime: 'application/pdf' };
+  if (bas([0x89, 0x50, 0x4e, 0x47])) return { uzanti: 'png', mime: 'image/png' };
+  if (bas([0xff, 0xd8, 0xff])) return { uzanti: 'jpg', mime: 'image/jpeg' };
+  return { uzanti: 'bin', mime: 'application/octet-stream' };
+}
