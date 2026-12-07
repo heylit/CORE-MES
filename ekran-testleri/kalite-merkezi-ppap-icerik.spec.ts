@@ -99,6 +99,22 @@ async function sahte(page: Page): Promise<void> {
     const n = Number(/ogeler\/(\d+)\//.exec(r.request().url())?.[1]);
     return r.fulfill({ json: { icerik: ICERIK[n] ?? { tur: 'yok' } } });
   });
+  await page.route('**/api/kalite-merkezi/ppap/7/paketler', (r) => r.fulfill({ json: { paketler: [] } }));
+}
+
+// 4206 D3a: paket şeridi. Hazırlama sürümle yazar; cevap güncel listedir (yeniden eskiye). Uzun hazırlayan adı dar ekranda taşma denetimi.
+async function paketSahte(page: Page, yazmalar: unknown[], bekle?: Promise<void>): Promise<void> {
+  const paketler: { no: number; hazirlayanAd: string | null; hazirlama: string; pdfOzeti: null }[] = [
+    { no: 1, hazirlayanAd: 'ORN- Deneme Mühendis', hazirlama: '2026-12-05T08:00:00.000Z', pdfOzeti: null },
+  ];
+  await page.route('**/api/kalite-merkezi/ppap/7/paketler', async (r) => {
+    if (r.request().method() === 'POST') {
+      if (bekle !== undefined) await bekle;
+      yazmalar.push(r.request().postDataJSON());
+      paketler.unshift({ no: paketler.length + 1, hazirlayanAd: 'ORN- Uzun Adlı Kalite Planlama Mühendisi', hazirlama: '2026-12-06T11:05:00.000Z', pdfOzeti: null });
+    }
+    return r.fulfill({ json: { paketler } });
+  });
 }
 
 test.use({ hesap: 'ornek.yonetici' });
@@ -347,4 +363,53 @@ test('PPAP ek öğesi: ekler, indirme, ekleme ve kaldırma sürümle; gerekmez g
   await expect(page.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar.filter((y) => !y.includes('/ekler') && !y.endsWith('/dosyalar/eksikler')), 'başka yazma yok').toEqual([]);
+});
+
+test('PPAP paket şeridi: son paket, sayı; Paketi hazırla sürümle yazar ve P2 görünür; taşma yok', async ({ page, ag, ac }, bilgi) => {
+  await sahte(page);
+  const yazmalar: unknown[] = [];
+  let birak = (): void => undefined;
+  await paketSahte(page, yazmalar, new Promise<void>((t) => { birak = t; }));
+  await ac('/kalite-merkezi/ppap');
+  await page.getByText('PPAP-7').first().click();
+  const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
+  await expect(serit.getByText('P1', { exact: true })).toBeVisible();
+  await expect(serit.getByText('hazırlayan: ORN- Deneme Mühendis')).toBeVisible();
+  // Paket kalıcıdır: düğmenin yanında ne yapacağı yazar; istek sürerken düğme kapalı (ikinci tık ikinci paket açmaz).
+  await expect(serit.getByText('Geçerli içeriği P2 olarak dondurur; silinemez.')).toBeVisible();
+  await serit.getByRole('button', { name: 'Paketi hazırla' }).click();
+  await expect(serit.getByRole('button', { name: 'Hazırlanıyor…' })).toBeDisabled();
+  birak();
+  await expect(serit.getByText('P2', { exact: true })).toBeVisible();
+  await expect(serit.getByText('Geçerli içeriği P3 olarak dondurur; silinemez.')).toBeVisible();
+  await expect(serit.getByText('2 paket')).toBeVisible();
+  expect(yazmalar).toEqual([{ surum: 4 }]);
+  expect((await tasmaOlc(page)).belge, 'yatay taşma (paket şeridi)').toBeLessThanOrEqual(0);
+  await page.screenshot({ path: bilgi.outputPath('paket-seridi.png') });
+  expect(ag.hatalar).toEqual([]);
+});
+
+test.describe('PPAP paket şeridi dar ekran büyük yazı', () => {
+  test.use({ viewport: { width: 360, height: 800 } });
+  test('uzun hazırlayan adı ve düğme şeride sığar', async ({ page, ac }) => {
+    await sahte(page);
+    await paketSahte(page, []);
+    await yazi130(page);
+    await ac('/kalite-merkezi/ppap');
+    await page.getByText('PPAP-7').first().click();
+    const serit = page.getByRole('region', { name: 'Gönderim paketleri' });
+    await serit.getByRole('button', { name: 'Paketi hazırla' }).click();
+    await expect(serit.getByText('ORN- Uzun Adlı Kalite Planlama Mühendisi')).toBeVisible();
+    // Şeridin her parçası şeridin içinde kalır (kendi kutusundan taşan metin de sayılır).
+    const tasan = await serit.evaluate((e) => {
+      const kutu = e.getBoundingClientRect();
+      return [...e.querySelectorAll('span, button')].filter((c) => {
+        const r = c.getBoundingClientRect();
+        return r.right > kutu.right + 0.5 || c.scrollWidth > c.clientWidth + 0.5;
+      }).map((c) => c.textContent);
+    });
+    expect(tasan, 'paket şeridi taşıyor').toEqual([]);
+    await page.screenshot({ path: test.info().outputPath('paket-seridi-360-130.png') });
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  });
 });

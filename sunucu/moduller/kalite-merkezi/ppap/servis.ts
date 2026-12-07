@@ -2,9 +2,10 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type {
-  PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPswDurumu, ppapAcGovdesi, ppapEkGovdesi, ppapOgeGovdesi,
+  PpapAdayCevabi, PpapDosyaCevabi, PpapIcerik, PpapDosyaOzeti, PpapListeCevabi, PpapOgesi, PpapPaketCevabi, PpapPaketListesiCevabi, PpapPswDurumu,
+  ppapAcGovdesi, ppapEkGovdesi, ppapOgeGovdesi,
 } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
-import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
+import { PPAP_ICERIKLI_OGELER, PPAP_OGE_SAYISI, PPAP_PAKET_BICIMI, type ppapSecimGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-ppap.ts';
 import { KM_YETERLILIK_OLCUM_SINIRI } from '#paylasilan/sozlesme/kalite-merkezi-yeterlilik.ts';
 import { sistemAyariOku } from '../../ayarlar/disari.ts';
 import type { z } from 'zod';
@@ -19,7 +20,7 @@ import * as studyoSorgulari from '../sorgular.ts';
 import { gosterilenRevizyonlar, parcaninEskiResimleri, parcaPfmeasi } from '../studyo.ts';
 import {
   PPAP_ILETILER, PPAP_OGE_ADLARI, aitOlmayanVar, halkadan, hazirlik, kapaliMi, msadan, ogeDurumu, ogeGeregi, ogeKaynagi, ogeYazmaReddi, pfmeadan, pswden,
-  aletKalibrasyonu, ekOgesiMi, ppapEkKaydi, resimden, sarfAyir, secimReddi, yazmaReddi, type KaynakSonucu,
+  aletKalibrasyonu, ekOgesiMi, ppapEkKaydi, ppapPaketEkKaydi, resimden, sarfAyir, secimReddi, yazmaReddi, type KaynakSonucu,
 } from './kurallar.ts';
 import { KM_DOSYA_SINIRI, KM_MODULU, eskiRevizyonlar } from '../kurallar.ts';
 import { denetimSatiri, dosyaTutamagi } from '../../dosya/disari.ts';
@@ -339,6 +340,56 @@ export async function ekOku(db: Db, id: number, oge: number, ozet: string): Prom
   if (!ekOgesiMi(oge)) throw ret('ekOgesiDegil');
   if ((await sorgular.dosya(db, id)) === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
   const akis = await dosyaTutamak.dosyaAkisi(db, ppapEkKaydi(id, oge), ozet);
+  if (akis === null) throw bulunamadi(PPAP_ILETILER.ekYok);
+  return akis;
+}
+
+// 4206 D3a: paketi hazırla. Dosya satırı kilitlenir ve sürüm önce artar: aynı anda gelen seçim, öğe ya da ek yazması sıraya girer, araya
+// giren 409 alır. Okumalar READ COMMITTED'dir (çekirdek yazma işlemi işleyiciden önce sorgu koştuğu için yalıtım değişmez): dosyanın kendi
+// yazmaları kilitle sıralı, başka modülün verisi işlem sırasında değişirse paket o anki karışık durumu taşır; yeni paket düzeltir.
+// İçerik okuma ucunun çıktısıdır (7 seçili ya da son yayın, 9 numuneler ve ölçümleri, 10 çözülmüş partiler, 11 ham ölçüm, 16 kalibrasyon,
+// ekler). Her ek paket anahtarına da bağlanır: öğeden kaldırılsa da içeriği silinmez.
+export async function paketHazirla(db: Db, kullanici: Kullanici, id: number, surum: number, denetimEki: DenetimEki): Promise<PpapPaketListesiCevabi> {
+  await yazilabilir(db, id, surum, true);
+  if (!(await sorgular.dosyaGuncelle(db, id, surum, {}, kullanici.id))) throw cakisma(PPAP_ILETILER.surumDegisti);
+  const dosya = await dosyaOku(db, id);
+  const ogeler: Record<string, PpapIcerik> = {};
+  for (const oge of Object.keys(PPAP_ICERIKLI_OGELER).map(Number)) ogeler[String(oge)] = (await ogeIcerigi(db, id, oge)).icerik;
+  const no = await sorgular.paketEkle(db, id, { bicim: PPAP_PAKET_BICIMI, dosya, ogeler }, kullanici.id);
+  const baglar: DenetimSecimi[] = [];
+  for (const [oge, icerik] of Object.entries(ogeler)) {
+    if (icerik.tur !== 'ek') continue;
+    for (const e of icerik.ekler) {
+      baglar.push(denetimSatiri('bagla', await dosyaTutamak.kayittanKaydaBagla(db, ppapEkKaydi(id, Number(oge)), ppapPaketEkKaydi(id, no, Number(oge)), e.ozet, kullanici.id)));
+    }
+  }
+  if (baglar.length > 0) denetimEki(baglar);
+  return paketListesi(db, id);
+}
+
+async function paketOzetleri(db: Db, satirlar: readonly sorgular.PaketSatiri[]) {
+  const adlar = await kisiAdlari(db, satirlar.map((p) => p.hazirlayanId));
+  return satirlar.map((p) => ({ no: p.no, hazirlayanAd: adlar.get(p.hazirlayanId) ?? null, hazirlama: p.hazirlama, pdfOzeti: p.pdfOzeti }));
+}
+
+export async function paketListesi(db: Db, id: number): Promise<PpapPaketListesiCevabi> {
+  if ((await sorgular.dosya(db, id)) === null) throw bulunamadi(PPAP_ILETILER.dosyaYok);
+  return { paketler: await paketOzetleri(db, await sorgular.paketler(db, id)) };
+}
+
+// İçerik bugünkü okuma şemasıyla doğrulanmaz (eski paket şema değişince de okunur); istemci öğe içeriğini kendi dener.
+export async function paketOku(db: Db, id: number, no: number): Promise<PpapPaketCevabi> {
+  const p = await sorgular.paket(db, id, no);
+  if (p === null) throw bulunamadi(PPAP_ILETILER.paketYok);
+  const [ozet] = await paketOzetleri(db, [p]);
+  return { paket: ozet!, icerik: p.icerik };
+}
+
+// Paketin eki yalnız paket anahtarından akar; öğedeki bugünkü bağ aranmaz.
+export async function paketEkOku(db: Db, id: number, no: number, oge: number, ozet: string): Promise<IkiliCevap> {
+  if (!ekOgesiMi(oge)) throw ret('ekOgesiDegil');
+  if ((await sorgular.paket(db, id, no)) === null) throw bulunamadi(PPAP_ILETILER.paketYok);
+  const akis = await dosyaTutamak.dosyaAkisi(db, ppapPaketEkKaydi(id, no, oge), ozet);
   if (akis === null) throw bulunamadi(PPAP_ILETILER.ekYok);
   return akis;
 }
