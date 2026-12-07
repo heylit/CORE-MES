@@ -460,6 +460,20 @@ describe('recete-rota kayıt deposu (gerçek PostgreSQL)', () => {
     assert.equal(((await istek(okur, 'GET', '/recete-rota/durum')).json() as DurumCevabi).fasonFirms, null);
   });
 
+  test('RR-4248R: durum ucu adım yeri seçicisi için kullanımdaki istasyon, ara alan, raf gözü ve depo zemini konumlarını verir; kabul ve pasif yok; rota okuma yetkisi yoksa null', async () => {
+    const konum = async (kod: string, tur: string, aktif = true) => (await ortam!.sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur, aktif) SELECT id, $1, $2, $3 FROM stok_depo WHERE kod = 'ANA' RETURNING id", [kod, tur, aktif]))!.id;
+    const ara = await konum('RRD-ARA1', 'ara_alan');
+    const zemin = await konum('RRD-ZEMIN1', 'depo_zemini');
+    const pasif = await konum('RRD-ARA2', 'ara_alan', false);
+    const d = (await istek(tam, 'GET', '/recete-rota/durum')).json() as DurumCevabi;
+    const yerler = d.adimYerleri ?? [];
+    assert.deepEqual(yerler.filter((y) => [String(ara), String(zemin)].includes(y.id)).map((y) => [y.code, y.tur]), [['RRD-ARA1', 'ara_alan'], ['RRD-ZEMIN1', 'depo_zemini']]);
+    assert.equal(yerler.some((y) => y.id === String(pasif)), false, 'pasif yer yok');
+    assert.equal(yerler.some((y) => y.tur === 'kabul' || y.tur === 'fason'), false, 'akışın kendi yerleri yok');
+    assert.equal(((await istek(okur, 'GET', '/recete-rota/durum')).json() as DurumCevabi).adimYerleri, null);
+  });
+
   // Plan kapasitesi (kart #1324): Vardiya takviminden fazla mesai, onaylı izin ve iş merkezi başına atama payı.
   test('RR-18: kapasite ucu istasyona özel fazla mesaiyi yalnız o istasyonda, kişinin iznini, fazla mesaisini ve merkez başına payını verir', async () => {
     const komut = async (url: string, payload: unknown) => {

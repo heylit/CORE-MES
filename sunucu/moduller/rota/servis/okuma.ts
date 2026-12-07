@@ -164,6 +164,9 @@ export interface DurumRotaAdimi {
   // Ara adımın çıktı kartı (3320 a); null statülü ara hâl. ciktiYazili false ise revizyon bu bilgi saklanmadan önce yazılmıştır.
   ciktiMalzemeId: number | null;
   ciktiYazili: boolean;
+  // 4248 R: varsayılan giriş ve çıkış yeri (stok konumu); boş = istasyonun yeri.
+  girisKonumId: number | null;
+  cikisKonumId: number | null;
 }
 
 export interface DurumRotaRevizyonu {
@@ -204,7 +207,7 @@ export async function durumRevizyonlari(db: Db, malzemeId: number | null = null,
         bilesenler: icerik.bilesenler.filter((x) => x.adimId === a.id).map(({ malzemeId, miktar, fireYuzde }) => ({ malzemeId, miktar, fireYuzde })),
         yanUrunler: icerik.yanUrunler.filter((x) => x.adimId === a.id).map(({ malzemeId, miktar }) => ({ malzemeId, miktar })),
         hazirlikDk: a.hazirlikDk, ayar: a.ayar, ayarDk: a.ayarDk, dal: a.dal, birlesen: a.birlesen, adetCarpani: a.adetCarpani, onculler: onculler[i] ?? null,
-        ciktiMalzemeId: a.ciktiMalzemeId, ciktiYazili: a.ciktiYazili,
+        ciktiMalzemeId: a.ciktiMalzemeId, ciktiYazili: a.ciktiYazili, girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
       })),
     });
   }
@@ -333,6 +336,7 @@ export async function emreUygula(db: Db, kullanici: Kullanici, emirId: number) {
     const bekleyen = sonra.isEmirleri.filter((i) => i.tur === 'rota' && i.durum === 'bekliyor');
     await s.isEmriSabitleriniSil(db, bekleyen.map((i) => i.id));
     await s.isEmriEkipmaniniSil(db, bekleyen.map((i) => i.id));
+    await s.isEmriYeriniSil(db, bekleyen.map((i) => i.id));
     await isEmirlerineSabitle(db, kullanici.id, yid, bekleyen);
   }
   return { degisenler, kaynakRevizyon: { id: r.id, harf: r.harf } };
