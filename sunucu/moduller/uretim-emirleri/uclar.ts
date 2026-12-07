@@ -20,6 +20,10 @@ import { aramaUclari } from './arama/uclar.ts';
 import { kartsizIzinAcikCevabi, kartsizIzinAcikSorgusu, kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { kartsizIzinAcik, kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
 import { gecmisGeriAl, gecmisGir } from './gecmis-giris.ts';
+import { elleDuzelt, elleDuzeltmeBilgisi, elleHareketGir, elleHareketSecenekleri } from './elle-hareket.ts';
+import {
+  elleDuzeltmeBilgisiCevabi, elleDuzeltmeGovdesi, elleDuzeltmeParametresi, elleHareketCevabi, elleHareketGovdesi, elleHareketSecenekleriCevabi,
+} from '#paylasilan/sozlesme/elle-hareket.ts';
 import { parcaRevizyonlari, parcaRevizyonuSec } from './parca-revizyonu.ts';
 import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { gecmisGeriAlGovdesi, gecmisGirisCevabi, gecmisGirisGovdesi, muayeneBelgeBaglaGovdesi, muayeneBelgeParametresi, muayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -919,6 +923,43 @@ const adimliUclar = [
       const { uyari } = await gecmisGir(db, kullanici, parametre.id, govde);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id), uyari };
     },
+  }),
+  // 4248 E1 (madde 3-4 a): Üretim akışında saatle üretim girişi; terminal komutlarından geçer, adım-yaz rollerinde.
+  uc({
+    yontem: 'GET',
+    yol: '/adimli-emirler/elle-hareket/secenekler',
+    yetki: 'uretim-emirleri.uretim-ekle',
+    cevap: elleHareketSecenekleriCevabi,
+    isle: ({ db }) => elleHareketSecenekleri(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/elle-hareket',
+    yetki: 'uretim-emirleri.uretim-ekle',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: elleHareketGovdesi,
+    cevap: elleHareketCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => elleHareketGir(db, kullanici, parametre.id, govde),
+  }),
+  // 4248 E1b: satırdaki Düzelt. Terminal sayımı ek olarak sayım düzeltme işlemini ister (sunucu satırın kaynağına göre denetler).
+  uc({
+    yontem: 'GET',
+    yol: '/adimli-emirler/elle-duzeltme/:sayimId',
+    yetki: 'uretim-emirleri.uretim-ekle',
+    parametre: elleDuzeltmeParametresi,
+    cevap: elleDuzeltmeBilgisiCevabi,
+    isle: ({ db, kullanici, parametre }) => elleDuzeltmeBilgisi(db, kullanici, parametre.sayimId),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/elle-duzeltme',
+    yetki: 'uretim-emirleri.uretim-ekle',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: elleDuzeltmeGovdesi,
+    cevap: elleHareketCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => elleDuzelt(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'POST',
