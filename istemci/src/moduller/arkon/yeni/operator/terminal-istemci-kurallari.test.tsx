@@ -1,0 +1,160 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { arkonAc, OPERATOR, sunucuKur, type Deneme, type Istek } from '../test-ortak.tsx';
+
+// 4213-3: terminalin kendi sorduğu üç engel (B2 hedef aşımı, B7 hedefe ulaşmadan bitirme, B8 zorunlu talimat) Çalışma kurallarındaki
+// kipe göre durdurur, sorar ya da sorulmadan geçer. Paket ve adlar uydurmadır.
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.localStorage.clear(); window.sessionStorage.clear(); });
+
+const ISTASYONLU: Deneme = { ...OPERATOR, istasyon: 'IST-1' };
+const paket = (target: number) => ({
+  id: 'tmi-ie-79', no: 'UE-DENEME-79', opType: 'cnc', st: {}, partNo: 'DN-1', part: 'Deneme parça', rev: 'A', op: 'Op 10 · Torna', machine: 'IST-1',
+  target, cycle: 30, due: '', priority: 'normal', material: '', note: '', files: [], primary: '',
+  plan: [], steps: [{ id: 's1', t: 'Bağla', d: '', r: true }],
+  status: 'published', version: 1, dirty: false, createdAt: 1, updatedAt: 2, publishedAt: 2, by: 'Deneme', tmi: { emirId: 79, isEmriId: 790 },
+});
+const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1', name: 'Deneme tezgah', wc: 'TAL', t: 'cnc' }], mcs: [] };
+const SECENEKLER = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'sor', etiket: 'Sorarak geç' }, { deger: 'gec', etiket: 'Direkt geç' }];
+const HEDEF = 'uretim-emirleri.terminal-hedef-asimi';
+const BITIRME = 'uretim-emirleri.terminal-eksik-bitirme';
+const TALIMAT = 'uretim-emirleri.terminal-talimat-eksigi';
+const olaylar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/events/ekle').flatMap((i) => (i.govde as { satirlar?: { state?: string }[] }).satirlar ?? []);
+const adim = (id: number, ad: string, asama: string) => ({
+  id, sira: id, ad, aciklama: null, asama, zorunlu: true, kontrol: null, tamam: false, tamamlayan: null, tamamlanma: null, kanit: null, gecenNot: null, buNot: null, talimat: null,
+});
+
+// kipler null: kurallar okunamaz (sunucu hatası), terminal 4213 öncesi davranışta kalır.
+function kur(kipler: Record<string, string> | null, target: number, talimat: unknown[] = []): { istekler: Istek[]; atlama: unknown[] } {
+  const p = paket(target);
+  const istekler = sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: p.id, surum: 1, govde: p }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+  const asil = globalThis.fetch;
+  const atlama: unknown[] = [];
+  vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+    const a = String(adres);
+    if (a.endsWith('/uretim-emirleri/terminal-kurallari')) {
+      if (kipler === null) return new Response(JSON.stringify({ hata: { kod: 'IC_HATA', mesaj: 'x' } }), { status: 500 });
+      const ayarlar = Object.entries(kipler).map(([anahtar, deger]) => ({ ayar: { anahtar, tur: 'secim', deger, baslik: 'B', aciklama: 'A', secenekler: SECENEKLER }, guncelleyen: null, zaman: null }));
+      return new Response(JSON.stringify({ ayarlar, yazabilir: false }), { status: 200 });
+    }
+    if (a.endsWith('/oturum/cihaz')) return new Response(JSON.stringify({ ortak: false }), { status: 200 });
+    if (a.endsWith('/uretim-emirleri/79/talimat-atlama')) { atlama.push(JSON.parse(String(istek?.body))); return new Response(JSON.stringify({ kayitId: 1 }), { status: 200 }); }
+    if (/\/uretim-emirleri\/79$/.test(a)) return new Response(JSON.stringify({ adimlar: talimat }), { status: 200 });
+    return asil(adres, istek);
+  });
+  arkonAc('/uretim-terminali');
+  return { istekler, atlama };
+}
+
+const grup = () => within(screen.getByRole('group', { name: 'İş durumu' }));
+async function baslat(istekler: Istek[]): Promise<void> {
+  expect(await screen.findByRole('heading', { name: /UE-DENEME-79/ }, { timeout: 10000 })).toBeTruthy();
+  await new Promise((r) => setTimeout(r, 300));
+  fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
+  const k = await screen.findByRole('dialog', { name: 'Refakat kartını okut' }, { timeout: 10000 });
+  fireEvent.change(within(k).getByLabelText(/^Kart/), { target: { value: 'RP:5' } });
+  fireEvent.click(within(k).getByRole('button', { name: /Kartla başlat/ }));
+  await waitFor(() => { expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(true); }, { timeout: 10000 });
+}
+async function bitir(): Promise<void> {
+  const b = await waitFor(() => grup().getByRole('button', { name: /Bitir/ }), { timeout: 10000 });
+  fireEvent.click(b);
+  fireEvent.click(b);
+}
+const arti = () => screen.getByRole('button', { name: 'İyi +1' });
+// Sayım iletisi "İyi parça +1 · <toplam>" sayının ekrana girdiğini söyler.
+const sayildi = async (n: number) => { expect(await screen.findByText(new RegExp(`\\+1 · ${String(n)}$`), undefined, { timeout: 10000 })).toBeTruthy(); };
+
+describe('4213-3 B7 hedefe ulaşmadan bitirme', () => {
+  it('Direkt geç: pencere açılmadan biter', async () => {
+    const { istekler } = kur({ [BITIRME]: 'gec' }, 20);
+    await baslat(istekler);
+    await bitir();
+    expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: 'Hedefe ulaşılmadı' })).toBeNull();
+  }, 40000);
+
+  it('Sorarak geç: "Hedefe ulaşılmadı" sorulur, "Yine de bitir" bitirir', async () => {
+    const { istekler } = kur({ [BITIRME]: 'sor' }, 20);
+    await baslat(istekler);
+    await bitir();
+    const p = await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, { timeout: 10000 });
+    fireEvent.click(within(p).getByRole('button', { name: 'Yine de bitir' }));
+    expect(await screen.findByText('İş emri tamamlandı', undefined, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+
+  it('Durdur: bitirilmez, ne pencere ne bitiş', async () => {
+    const { istekler } = kur({ [BITIRME]: 'durdur' }, 20);
+    await baslat(istekler);
+    await bitir();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(screen.queryByRole('dialog', { name: 'Hedefe ulaşılmadı' })).toBeNull();
+    expect(screen.queryByText('İş emri tamamlandı')).toBeNull();
+    expect(grup().getByRole('button', { name: /Bitir/ })).toBeTruthy();
+  }, 40000);
+
+  it('kurallar okunamazsa bugünkü gibi sorar', async () => {
+    const { istekler } = kur(null, 20);
+    await baslat(istekler);
+    await bitir();
+    expect(await screen.findByRole('dialog', { name: 'Hedefe ulaşılmadı' }, { timeout: 10000 })).toBeTruthy();
+  }, 40000);
+});
+
+describe('4213-3 B8 zorunlu talimat maddesi', () => {
+  const ONCE = [adim(1, 'ORN aparatı bağla', 'on_hazirlik')];
+  it('Direkt geç: sormadan başlar, atlanan madde CORE\'a yine yazılır', async () => {
+    const { istekler, atlama } = kur({ [TALIMAT]: 'gec' }, 20, ONCE);
+    expect(await screen.findByRole('button', { name: '1 zorunlu madde eksik' }, { timeout: 10000 })).toBeTruthy();
+    await baslat(istekler);
+    expect(screen.queryByRole('dialog', { name: /zorunlu madde eksik/ })).toBeNull();
+    await waitFor(() => { expect(atlama).toEqual([{ eylem: 'baslat', adimIdler: [1] }]); }, { timeout: 10000 });
+  }, 40000);
+
+  it('Durdur: pencerede "Yine de başlat" yok, iş başlamaz', async () => {
+    const { istekler, atlama } = kur({ [TALIMAT]: 'durdur' }, 20, ONCE);
+    expect(await screen.findByRole('button', { name: '1 zorunlu madde eksik' }, { timeout: 10000 })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 300));
+    fireEvent.click(grup().getByRole('button', { name: /Başlat/ }));
+    const p = await screen.findByRole('dialog', { name: '1 zorunlu madde eksik' });
+    expect(within(p).queryByRole('button', { name: 'Yine de başlat' })).toBeNull();
+    expect(within(p).getByText(/işaretlenmeden iş başlamaz/)).toBeTruthy();
+    expect(within(p).getByRole('button', { name: 'Talimatlara dön' })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 500));
+    expect(olaylar(istekler).some((e) => e.state === 'running')).toBe(false);
+    expect(atlama).toEqual([]);
+  }, 40000);
+});
+
+describe('4213-3 B2 hedefi aşan sağlam sayım', () => {
+  it('Durdur: hedefe varınca +1 kapanır', async () => {
+    const { istekler } = kur({ [HEDEF]: 'durdur' }, 1);
+    await baslat(istekler);
+    fireEvent.click(arti());
+    await waitFor(() => { expect((arti() as HTMLButtonElement).disabled).toBe(true); }, { timeout: 10000 });
+  }, 40000);
+
+  it('Sorarak geç: hedefte bir kez sorulur; "Yine de say" sayar, ikinci kez sorulmaz', async () => {
+    const { istekler } = kur({ [HEDEF]: 'sor' }, 1);
+    await baslat(istekler);
+    fireEvent.click(arti());
+    await sayildi(1);
+    expect((arti() as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(arti());
+    const p = await screen.findByRole('dialog', { name: 'Hedef adede ulaşıldı' }, { timeout: 10000 });
+    fireEvent.click(within(p).getByRole('button', { name: 'Yine de say' }));
+    await sayildi(2);
+    fireEvent.click(arti());
+    await sayildi(3);
+    expect(screen.queryByRole('dialog', { name: 'Hedef adede ulaşıldı' })).toBeNull();
+  }, 40000);
+
+  it('Direkt geç: hedef aşılırken sorulmadan sayar', async () => {
+    const { istekler } = kur({ [HEDEF]: 'gec' }, 1);
+    await baslat(istekler);
+    fireEvent.click(arti());
+    fireEvent.click(arti());
+    await sayildi(2);
+    expect(screen.queryByRole('dialog', { name: 'Hedef adede ulaşıldı' })).toBeNull();
+  }, 40000);
+});
