@@ -214,13 +214,13 @@ test('4248 G4: terminal yansıması satırı; sonuç eşlemesi, işlem adı, say
 
 test('4248 G4: SmartES hareketi satırı; durum eşlemesi, neden, işlem adı, sayı yok, kaynak smartes', () => {
   const k = (ek: Partial<SmartesAkisKaynagi>): SmartesAkisKaynagi => ({
-    id: 'sh1-1', tur: 'baslat', durum: 'bekliyor', durusEslenmemis: false, hata: null, aktiviteAdi: 'ORN-DURUS', smartesKullanici: 'ORN-KULLANICI',
+    id: 'sh1-1', tur: 'baslat', durum: 'bekliyor', durusEslenmemis: false, aktiviteAdi: 'ORN-DURUS', smartesKullanici: 'ORN-KULLANICI',
     zaman: '2026-12-01T10:00:00.000Z', emir: null, parca: null, adim: null, makine: null, istasyon: null, ureten: null, ...ek,
   });
   const durumlar: readonly SmartesAkisKaynagi['durum'][] = ['kisi-bekliyor', 'hata', 'inceleme', 'yazildi', 'bekliyor'];
-  assert.deepEqual(durumlar.map((d) => { const x = smartesAkisSatiri(k({ durum: d, hata: d === 'hata' ? 'ORN ret' : null })); return [d, x.sonuc, x.neden]; }), [
+  assert.deepEqual(durumlar.map((d) => { const x = smartesAkisSatiri(k({ durum: d })); return [d, x.sonuc, x.neden]; }), [
     ['kisi-bekliyor', 'eslenemedi', 'SmartES kullanıcısı CORE kişisine eşlenmedi: ORN-KULLANICI'],
-    ['hata', 'reddedildi', 'ORN ret'],
+    ['hata', 'reddedildi', 'CORE bu hareketi yazamadı; SmartES ekranından yeniden deneyin'],
     ['inceleme', 'bekliyor', "SmartES'te zamanı değişti; CORE kaydı değişmedi"],
     ['yazildi', 'eslenemedi', 'Duruş nedeni eşlenmedi: ORN-DURUS'],
     ['bekliyor', 'bekliyor', null],

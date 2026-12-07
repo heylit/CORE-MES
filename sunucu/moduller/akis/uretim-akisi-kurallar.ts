@@ -258,7 +258,6 @@ export interface SmartesAkisKaynagi {
   tur: string;
   durum: 'bekliyor' | 'kisi-bekliyor' | 'yazildi' | 'hata' | 'inceleme';
   durusEslenmemis: boolean;
-  hata: string | null;
   aktiviteAdi: string | null;
   smartesKullanici: string | null;
   zaman: string;
@@ -275,6 +274,7 @@ const SMARTES_HAREKETI: Readonly<Record<string, string>> = {
 };
 export const SMARTES_KISI_ESLENMEDI = 'SmartES kullanıcısı CORE kişisine eşlenmedi';
 export const SMARTES_DURUS_ESLENMEDI = 'Duruş nedeni eşlenmedi';
+export const SMARTES_YAZILAMADI = 'CORE bu hareketi yazamadı; SmartES ekranından yeniden deneyin';
 export const SMARTES_ZAMAN_DEGISTI = "SmartES'te zamanı değişti; CORE kaydı değişmedi";
 // Kişi ya da duruş nedeni eşlenmemiş hareket Eşlenemedi, CORE'un reddettiği Reddedildi, sırası gelmemiş ve zamanı değişmiş Bekliyor.
 // Satır sayı taşımaz: duruş nedeni eşlenmeden yazılan hareketin kendi Üretim satırı vardır (Risk G4 b).
@@ -282,7 +282,7 @@ export function smartesAkisSatiri(k: SmartesAkisKaynagi): UretimAkisiSatiri {
   const ekle = (ana: string, ad: string | null): string => (ad === null || ad === '' ? ana : `${ana}: ${ad}`);
   const [sonuc, neden]: [UretimAkisiSonucu, string | null] =
     k.durum === 'kisi-bekliyor' ? ['eslenemedi', ekle(SMARTES_KISI_ESLENMEDI, k.smartesKullanici)]
-    : k.durum === 'hata' ? ['reddedildi', k.hata]
+    : k.durum === 'hata' ? ['reddedildi', SMARTES_YAZILAMADI]
     : k.durum === 'inceleme' ? ['bekliyor', SMARTES_ZAMAN_DEGISTI]
     : k.durum === 'yazildi' ? ['eslenemedi', ekle(SMARTES_DURUS_ESLENMEDI, k.aktiviteAdi)]
     : ['bekliyor', null];

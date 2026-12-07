@@ -31,7 +31,8 @@ const adli = (adlar: ReadonlyMap<number, string>, id: number | null, yedek: stri
 // ve gizli tür süzgeci okuyucunun içindedir; yetkiyi (arkon.yansima-oku) akış denetler.
 export interface UretimAkisiYansimasi {
   id: number; tur: string; sonuc: 'bekliyor' | 'reddedildi' | 'eslenemedi' | 'hatali'; neden: string | null;
-  emirId: number | null; emirNo: string | null; makineKodu: string | null; kisiId: number; zaman: string;
+  emirId: number | null; emirNo: string | null; istasyonId: number | null; istasyonKodu: string | null; makineKodu: string | null;
+  kisiId: number; zaman: string;
 }
 export type UretimAkisiYansimaOkuyucusu = (db: Db, kullanici: Kullanici, bas: string, sinir: number) => Promise<UretimAkisiYansimasi[]>;
 let yansimaOkuyucusu: UretimAkisiYansimaOkuyucusu | null = null;
@@ -188,19 +189,25 @@ async function yansimaSatirlari(
   if (yansimalar.length === 0) return [];
   const emirler = new Map((await uretimAkisiEmirleri(db, tekil(yansimalar.map((k) => k.emirId)))).map((e) => [e.id, e]));
   const kodla = new Map(tumMakineler.map((m) => [m.kod, m]));
-  const istasyonlar = await istasyonAdlari(db, tekil(yansimalar.map((k) => (k.makineKodu === null ? null : kodla.get(k.makineKodu)?.istasyonId ?? null))));
+  const istasyonIdsi = (k: UretimAkisiYansimasi): number | null =>
+    k.istasyonId ?? (k.makineKodu === null ? null : kodla.get(k.makineKodu)?.istasyonId ?? null);
+  const istasyonlar = await istasyonAdlari(db, tekil(yansimalar.map(istasyonIdsi)));
   return yansimalar.map((k) => {
     const e = k.emirId === null ? undefined : emirler.get(k.emirId);
     const m = k.makineKodu === null ? undefined : kodla.get(k.makineKodu);
-    const emirsiz = e === undefined && k.emirNo !== null ? `Emir ${k.emirNo}` : null;
-    const makinesiz = m === undefined && k.makineKodu !== null ? `Makine ${k.makineKodu}` : null;
+    // CORE'da karşılığı bulunamayan kod uydurma kimlikle değil, metniyle Neden'de söylenir.
+    const bulunamayan = [
+      e === undefined && k.emirNo !== null ? `Emir ${k.emirNo}` : null,
+      k.istasyonId === null && k.istasyonKodu !== null ? `İstasyon ${k.istasyonKodu}` : null,
+      m === undefined && k.makineKodu !== null ? `Makine ${k.makineKodu}` : null,
+    ];
     return yansimaAkisSatiri({
       id: `ty${String(k.id)}`, tur: k.tur, sonuc: k.sonuc, zaman: k.zaman,
-      neden: [emirsiz, makinesiz, k.neden].filter((x): x is string => x !== null && x !== '').join(' · ') || null,
+      neden: [...bulunamayan, k.neden].filter((x): x is string => x !== null && x !== '').join(' · ') || null,
       emir: e === undefined ? null : { id: e.id, no: e.emirNo },
       parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
       makine: m === undefined ? null : { id: m.id, ad: m.ad },
-      istasyon: adli(istasyonlar, m?.istasyonId ?? null, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
+      istasyon: adli(istasyonlar, istasyonIdsi(k), 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
     });
   });
 }
@@ -223,7 +230,7 @@ async function smartesSatirlari(
     const e = a === undefined ? undefined : emirler.get(a.uretimEmriId);
     const m = k.makineKodu === null ? undefined : kodla.get(k.makineKodu);
     return smartesAkisSatiri({
-      id: `sh${String(k.smartesId)}-${String(k.sira)}`, tur: k.tur, durum: k.durum, durusEslenmemis: k.durusEslenmemis, hata: k.hata,
+      id: `sh${String(k.smartesId)}-${String(k.sira)}`, tur: k.tur, durum: k.durum, durusEslenmemis: k.durusEslenmemis,
       aktiviteAdi: k.aktiviteAdi, smartesKullanici: k.smartesKullanici, zaman: k.zaman,
       emir: e === undefined ? null : { id: e.id, no: e.emirNo },
       parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },

@@ -12,7 +12,7 @@ import { uretimAkisiCevabi, uretimAkisiSorgusu } from '#paylasilan/sozlesme/uret
 import type { UretimAkisiCevabi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
-import { uretimAkisi } from './uretim-akisi.ts';
+import { uretimAkisi, uretimAkisiYansimaOkuyucusuKaydet } from './uretim-akisi.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
@@ -571,6 +571,8 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       return { merkez: im.govde.id, istasyon: ist.govde.id, kod: ist.govde.kod, emir };
     };
     const [a, b] = [await yer('1'), await yer('2')];
+    // Arkon'un machine alanı istasyon kodudur; CORE makine kodu mc alanında (A'nın istasyonundaki makine).
+    const makineA = (await o().sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('UG4K1', 'Deneme tezgah G4', $1) RETURNING id", [a.istasyon]))!.id;
     const opId = await islemliKisi('ug4op', ['arkon.operator', 'sayfa.arkon', 'terminal.uret']);
     await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) VALUES ($1, $2), ($1, $3)', [opId, a.istasyon, b.istasyon]);
     let n = 0;
@@ -578,12 +580,12 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
       const c = await istek('ug4op', 'POST', `/arkon/kayitlar/${tur}/ekle`, { satirlar: [{ cid: `ug4-${String((n += 1))}`, ...satir }], kaynak: 'ug4' });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
     };
-    // Her emirde: başla, bitir, bitmiş emre sayım (CORE reddeder; Arkon kaydı yazılı kalır). A'da bir de başlamadan önceki sayım: bekliyor (gizli tür).
-    await kayit('counts', { pkgId: `tmi-ue-${String(b.emir)}`, kind: 'good', delta: 1, machine: b.kod });
+    // Her emirde: başla, bitir, bitmiş emre sayım (CORE reddeder; Arkon kaydı yazılı kalır). Gizli tür aşağıda doğrudan yazılır: başlamadan
+    // önceki sayım ilk parça kararına düşer ve bitişi reddettirir (sıra testin önceki adımlarına bağlı kalırdı).
     for (const y of [a, b]) {
       await kayit('events', { pkgId: `tmi-ue-${String(y.emir)}`, state: 'running' });
       await kayit('events', { pkgId: `tmi-ue-${String(y.emir)}`, state: 'done' });
-      await kayit('counts', { pkgId: `tmi-ue-${String(y.emir)}`, kind: 'good', delta: 2, machine: y.kod });
+      await kayit('counts', { pkgId: `tmi-ue-${String(y.emir)}`, kind: 'good', delta: 2, machine: y.kod, ...(y === a ? { mc: 'UG4K1' } : {}) });
     }
     const yansimalar = await o().sahip.sorgu<{ emir_id: number; sonuc: string }>(
       'SELECT y.emir_id, y.sonuc FROM arkon_tmi_yansima y WHERE y.emir_id = ANY($1::int[]) ORDER BY y.id', [[a.emir, b.emir]]);
@@ -610,21 +612,39 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     const ta = terminalSatirlari(ca);
     assert.deepEqual(ta.map((x) => [x.asama, x.islem, x.sonuc, x.kaynak, x.ureten?.ad ?? null]), [['uretim', 'Terminal sayımı', 'reddedildi', 'terminal', 'Deneme ug4op']]);
     assert.ok(ta[0]!.neden !== null && ta[0]!.neden !== '', 'neden ekrandaki ret metni');
+    assert.deepEqual([ta[0]!.makine?.id, ta[0]!.istasyon?.id], [makineA, a.istasyon], 'makine mc kodundan, istasyon Arkon istasyon kodundan');
     // Satır sayı taşımaz; emrin sayı toplamı yazılan kayıtlardan gelir ve değişmez (Risk G4 b).
     assert.deepEqual(ta.map((x) => [x.saglam, x.hurda, x.cikan]), [[null, null, null]]);
     assert.equal(ca.satirlar.reduce((t, x) => t + (x.saglam ?? 0), 0), 0, 'bitmiş emre sayım yazılmadı');
     // Yansıma reddi uç dışında, TMI komutunun içindedir: ret kaydına düşmez, akışta tek satırdır (Risk G4 c).
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_ret_kaydi WHERE emir_id = $1', [a.emir]))!.n, 0);
     assert.equal(ca.satirlar.filter((x) => x.sonuc === 'reddedildi').length, 1);
-    // B'nin başlamadan önceki sayımı "bekliyor" kalır: beklenen tür, akışta da gizli (TMI yansımaları ekranıyla aynı).
+    // B'nin satırı: istasyon Arkon kaydında çözülmüş istasyondan (mc yok, makine boş).
     const cb = await akis('yonetici', `?ara=${encodeURIComponent(noB)}`);
-    assert.deepEqual(terminalSatirlari(cb).map((x) => x.sonuc), ['reddedildi'], JSON.stringify(terminalSatirlari(cb)));
+    assert.deepEqual(terminalSatirlari(cb).map((x) => [x.sonuc, x.istasyon?.id, x.makine]), [['reddedildi', b.istasyon, null]], JSON.stringify(terminalSatirlari(cb)));
     // Kapsam: A'nın iş merkeziyle kısıtlı okuyucu B'nin kaydını görmez, sayı da süzülür.
     const kisitli = await islemliKisi('ug4izle', ['arkon.yansima-oku', 'sayfa.uretim-emirleri']);
     assert.equal((await istek('yonetici', 'POST', `/kisi-is-merkezleri/${String(kisitli)}/belirle`, { isMerkeziIdleri: [a.merkez] })).durum, 200);
     assert.equal(terminalSatirlari(await akis('ug4izle', `?ara=${encodeURIComponent(noA)}`)).length, 1);
     const darB = await akis('ug4izle', `?ara=${encodeURIComponent(noB)}`);
     assert.deepEqual([terminalSatirlari(darB).length, darB.asamalar.uretim.sorunlu], [0, 0]);
+    // CORE'da bulunamayan emir, istasyon ve makine kodu Neden'de metin; kimlik uydurulmaz. İç hata özeti (son_hata, "hatali" nedeni) çıkmaz.
+    const dogrudan = async (cid: string, sonuc: string, neden: string) => {
+      const k = (await o().sahip.tek<{ id: number; zaman: string }>(
+        `INSERT INTO arkon_kayit (tur, cid, zaman, makine, emir_no, govde, kisi_id) VALUES ('counts', $1, now() - interval '2 hours', 'ORN-YOK-I', 'ORN-YOK-E', '{"mc":"ORN-YOK-M"}', $2)
+         RETURNING id::float8 AS id, zaman::text`, [cid, opId]))!;
+      return (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO arkon_tmi_yansima (kayit_id, kayit_zaman, emir_id, kisi_id, sonuc, neden, deneme, son_hata) VALUES ($1, $2::timestamptz, NULL, $3, $4, $5, 5, 'SQLSTATE 23505 orn_ic_kisit')
+         RETURNING id::float8 AS id`, [k.id, k.zaman, opId, sonuc, neden]))!.id;
+    };
+    const yok = await dogrudan('ug4-yok', 'eslenemedi', 'ORN ekrandaki eşlenemedi metni');
+    const hatali = await dogrudan('ug4-hatali', 'hatali', 'SQLSTATE 23505 orn_ic_kisit');
+    const op = await akis('yonetici', `?ara=${encodeURIComponent('ug4op')}`);
+    const bul = (id: number) => op.satirlar.find((x) => x.id === `ty${String(id)}`);
+    assert.deepEqual([bul(yok)?.neden, bul(yok)?.emir, bul(yok)?.istasyon, bul(yok)?.makine],
+      ['Emir ORN-YOK-E · İstasyon ORN-YOK-I · Makine ORN-YOK-M · ORN ekrandaki eşlenemedi metni', null, null, null]);
+    assert.deepEqual([bul(hatali)?.sonuc, bul(hatali)?.neden?.endsWith('"CORE\'a yazılamayanlar" ekranından yeniden deneyebilir.')], ['eslenemedi', true]);
+    assert.ok(!JSON.stringify(op).includes('SQLSTATE'), 'iç hata özeti cevapta');
     // Yetki: TMI yansımalarını okuyamayan kişiye satır da sayı da gelmez.
     const cam = await akis('cam', `?ara=${encodeURIComponent(noA)}`);
     assert.deepEqual([terminalSatirlari(cam).length, cam.asamalar.uretim.sorunlu], [0, 0]);
@@ -665,7 +685,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
          ($1, 2, 'baslat', now() - interval '50 minutes', NULL, NULL, 'yazildi', $2, false, NULL, now(), now()),
          ($1, 3, 'duraklat', now() - interval '40 minutes', 'ORN-DURUS', NULL, 'yazildi', $2, true, NULL, now(), now()),
          ($1, 4, 'devam', now() - interval '30 minutes', NULL, 'ORN-KULLANICI', 'kisi-bekliyor', NULL, false, NULL, now(), NULL),
-         ($1, 5, 'durdur', now() - interval '20 minutes', NULL, NULL, 'hata', $2, false, 'ORN ret iletisi', now(), NULL),
+         ($1, 5, 'durdur', now() - interval '20 minutes', NULL, NULL, 'hata', $2, false, 'duplicate key value violates unique constraint "orn_tablo_pkey"', now(), NULL),
          ($1, 6, 'bitir', now() - interval '10 minutes', NULL, NULL, 'bekliyor', $2, false, NULL, now(), NULL),
          ($1, 7, 'zaman-degisti', now() - interval '5 minutes', NULL, NULL, 'inceleme', $2, false, NULL, now(), NULL)`,
       [smartesId, kisi]);
@@ -683,10 +703,12 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.deepEqual(sm.map((x) => [x.id, x.islem, x.sonuc, x.neden]), [
       [`sh${String(smartesId)}-7`, 'Zaman değişti', 'bekliyor', "SmartES'te zamanı değişti; CORE kaydı değişmedi"],
       [`sh${String(smartesId)}-6`, 'Bitirildi', 'bekliyor', null],
-      [`sh${String(smartesId)}-5`, 'Durduruldu', 'reddedildi', 'ORN ret iletisi'],
+      [`sh${String(smartesId)}-5`, 'Durduruldu', 'reddedildi', 'CORE bu hareketi yazamadı; SmartES ekranından yeniden deneyin'],
       [`sh${String(smartesId)}-4`, 'Devam edildi', 'eslenemedi', 'SmartES kullanıcısı CORE kişisine eşlenmedi: ORN-KULLANICI'],
       [`sh${String(smartesId)}-3`, 'Duraklatıldı', 'eslenemedi', 'Duruş nedeni eşlenmedi: ORN-DURUS'],
     ], JSON.stringify(sm));
+    // CORE komutunun ham iletisi (kısıt, tablo adı) akışa çıkmaz (Risk G4 madde 1).
+    assert.ok(!JSON.stringify(c).includes('orn_tablo_pkey'), 'ham hata iletisi cevapta');
     // Emir, adım, makine giden kutusu ve SmartES makine kodundan; kişi yalnız eşlenen harekette; satır sayı taşımaz (Risk G4 b).
     const x = sm.find((y) => y.id.endsWith('-3'))!;
     assert.deepEqual([x.asama, x.kaynak, x.emir?.id, x.adim?.id, x.makine?.id, x.ureten?.id ?? null], ['uretim', 'smartes', id, isEmriId, makineId, kisi]);
@@ -694,9 +716,29 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     // Giren/Çıkan adım düzeyidir (G5): adımın öteki Üretim satırlarıyla aynı değer, satırın kendi sayısı değil.
     assert.deepEqual(sm.map((y) => [y.saglam, y.hurda, y.sureDk]), sm.map(() => [null, null, null]));
     assert.equal(c.satirlar.reduce((t, y) => t + (y.saglam ?? 0) + (y.hurda ?? 0), 0), 0, 'emirde yazılmış sayım yok; SmartES satırı sayı eklemez');
+    // Giden kutusunda karşılığı olmayan iş emri: emir ve adım boş, istasyon SmartES makine kodunun CORE makinesinden.
+    const ist = (await o().sahip.tek<{ id: number; ad: string }>('SELECT i.id, i.ad FROM makine m JOIN istasyon i ON i.id = m.istasyon_id WHERE m.id = $1', [makineId]))!;
+    await o().sahip.sorgu("INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, ham, ilk_okuma, son_okuma) VALUES ($1, 'ORN-SM-YOK', $2, '{}', now(), now())",
+      [smartesId + 10_000, kod]);
+    await o().sahip.sorgu("INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, kisi_id, olusma) VALUES ($1, 1, 'baslat', now() - interval '15 minutes', 'bekliyor', $2, now())",
+      [smartesId + 10_000, kisi]);
+    const yetim = (await akis('planlama_proje', `?ara=${encodeURIComponent(ist.ad)}`)).satirlar.find((y) => y.id === `sh${String(smartesId + 10_000)}-1`);
+    assert.deepEqual([yetim?.emir, yetim?.adim, yetim?.makine?.id, yetim?.istasyon?.id], [null, null, makineId, ist.id]);
     // SmartES sayfasını açamayan (cam) satırı da sayısını da görmez.
     const cam = await akis('cam', `?ara=${encodeURIComponent(no)}`);
     assert.deepEqual([smartesSatirlari(cam).length, cam.asamalar.uretim.sorunlu], [0, 0]);
+  });
+  test('UA-G4e: terminal yansıması okuyucusu kablolanmamışsa yetkili kişiye eksik akış değil hata', async () => {
+    const yonetici = (await kullaniciYukle(o().vt, yoneticiId))!;
+    uretimAkisiYansimaOkuyucusuKaydet(null);
+    try {
+      await assert.rejects(o().vt.tx((db) => uretimAkisi(db, uretimAkisiSorgusu.parse({}), yonetici)), /kablolanmadı/);
+      // Yetkisi olmayan kişide okuyucu hiç çağrılmaz.
+      const cam = (await kullaniciYukle(o().vt, kullanicilar.get('cam')!.id))!;
+      await o().vt.tx((db) => uretimAkisi(db, uretimAkisiSorgusu.parse({}), cam));
+    } finally {
+      uretimAkisiYansimaOkuyucusuKaydet(uretimAkisiYansimalari);
+    }
   });
   test('UA-G4d: yalnız SmartES kaynağı sınıra ulaşınca da liste kesildi der', async () => {
     const { isEmriId, makineId } = await tekAdimliEmir();
