@@ -249,7 +249,7 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     const serit = await screen.findByRole('region', { name: 'Sıradaki işler' }, { timeout: 10000 });
     expect(screen.queryByRole('region', { name: 'İş ve makine çarkı' })).toBeNull();
-    expect(within(serit).getByRole('button', { name: /· ekranda$/ }).getAttribute('aria-pressed')).toBe('true');
+    expect((await within(serit).findByRole('button', { name: /· ekranda$/ }, { timeout: 10000 })).getAttribute('aria-pressed')).toBe('true');
     const ilk = within(screen.getByRole('region', { name: 'Aktif iş emri' })).getByRole('heading').textContent;
     const oteki = () => within(serit).getAllByRole('button', { pressed: false }).find((x) => /^IE-DENEME-(1|3)$/.test(x.getAttribute('aria-label') ?? ''))!;
     fireEvent.click(oteki());
