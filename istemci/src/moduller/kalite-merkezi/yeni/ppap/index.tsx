@@ -7,7 +7,7 @@ import {
   CokSatir, DurumKutusu, Dugme, Pencere, Rozet, SayfaBasligi, Secim, Tablo, useBildirim, useTelefon, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../../ortak/veri/api.ts';
-import { trd } from '../bicim.ts';
+import { trd, zamanKisa } from '../bicim.ts';
 import type { EkranOzellikleri, KmSayaci } from '../sekmeler.ts';
 import { YENI_KAYIT } from '../tipler.ts';
 import {
@@ -15,7 +15,9 @@ import {
   icerikYazilir, ogeKaynakMetni,
 } from './ppap-kurallari.ts';
 import { EK_OGELERI, ICERIKLI_OGELER, OgeIcerigi } from './OgeIcerigi.tsx';
-import { usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, type PpapKomutu } from './veri.ts';
+import {
+  usePaketHazirla, usePpapAdaylari, usePpapDosyasi, usePpapKomutu, usePpapListesi, usePpapPaketleri, type PpapKomutu,
+} from './veri.ts';
 import './ppap.css';
 
 // PPAP dosyaları (3975-1; 1 b Klasör): liste, açılan dosyada solda ayraçlar (gereğe göre gruplu), sağda seçilen öğenin kanıtı.
@@ -132,6 +134,47 @@ function OgeAyrintisi({ c, o, yazar, geri }: { c: PpapDosyaCevabi; o: PpapOgesi;
   );
 }
 
+// 4206 D3a: paket şeridi. Hazırlanan her paket dosyanın o anki içeriğinin donmuş sürümüdür (P1, P2...); son paket ve sayısı görünür.
+// Hazırlama yalnız yazana ve dosya hazırlanırken; PDF D3c'de gelir.
+function PaketSeridi({ d, yazar }: { d: PpapDosyaCevabi['dosya']; yazar: boolean }) {
+  const paketler = usePpapPaketleri(d.id);
+  const hazirla = usePaketHazirla(d.id);
+  const { bildir } = useBildirim();
+  const liste = paketler.data?.paketler ?? [];
+  const son = liste[0];
+  const yap = async () => {
+    try {
+      const c = await hazirla.mutateAsync({ surum: d.surum });
+      const yeni = c.paketler[0];
+      bildir('tamam', yeni ? `P${String(yeni.no)} hazırlandı` : 'Paket hazırlandı');
+    } catch (e) {
+      bildir('hata', hataIletisi(e, 'Paket hazırlanamadı.'));
+    }
+  };
+  return (
+    <section className="km-ppap-paket" aria-label="Gönderim paketleri">
+      <span className="km-ppap-etiket">Paket</span>
+      {paketler.isError ? <span className="km-ppap-not">Paketler okunamadı</span>
+        : son ? (
+          <span className="km-ppap-paket-son">
+            <Rozet ton="bilgi">{`P${String(son.no)}`}</Rozet>
+            <span>{zamanKisa(son.hazirlama)}</span>
+            <span>{`hazırlayan: ${son.hazirlayanAd ?? '—'}`}</span>
+            {liste.length > 1 && <span className="km-ppap-etiket">{`${String(liste.length)} paket`}</span>}
+          </span>
+        ) : <span className="km-ppap-etiket">{paketler.isPending ? 'Yükleniyor' : 'Henüz paket yok'}</span>}
+      {/* Paket kalıcıdır (silinemez): düğmenin yanında ne yapacağı yazılır; istek sürerken düğme kapalı ve "Hazırlanıyor…" der. */}
+      {yazar && (
+        <span className="km-ppap-paket-hazirla">
+          <span className="km-ppap-not" id={`ppap-paket-ipucu-${String(d.id)}`}>{`Geçerli içeriği P${String((son?.no ?? 0) + 1)} olarak dondurur; silinemez.`}</span>
+          <Dugme simge="box" yukleniyor={hazirla.isPending} disabled={hazirla.isPending} aria-describedby={`ppap-paket-ipucu-${String(d.id)}`}
+            onClick={() => void yap()}>{hazirla.isPending ? 'Hazırlanıyor…' : 'Paketi hazırla'}</Dugme>
+        </span>
+      )}
+    </section>
+  );
+}
+
 function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yetki']; kapat: () => void }) {
   const sorgu = usePpapDosyasi(id);
   const telefon = useTelefon();
@@ -171,6 +214,7 @@ function Klasor({ id, yetki, kapat }: { id: number; yetki: EkranOzellikleri['yet
           ) : <><span className="km-ppap-etiket">PSW</span>{pswRozeti(d.pswDurumu)}</>}
         </div>
       </section>
+      <PaketSeridi d={d} yazar={yazar} />
       {d.kapali && <p className="km-ppap-not">Dosya kapalı: onaylanan ya da reddedilen dosya değişmez. Yeniden sunum için yeni dosya açın.</p>}
       {d.pswDurumu === 'gonderildi' && (
         <p className="km-ppap-not">Dosya gönderildi: seviye ve öğeler gönderilen hâliyle kalır. Düzeltmek için PSW durumunu Hazırlanıyor'a alın.</p>

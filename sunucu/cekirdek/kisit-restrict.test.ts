@@ -16,6 +16,9 @@ const RESTRICT_ANAHTARLARI = [
   'finans_tedarikci_alacagi.satin_alma_talep_id -> satin_alma_siparis',
   'finans_tedarikci_alacagi.satin_alma_teklif_id -> satin_alma_siparis',
   'kalibrasyon_kaydi.alet_id -> olcu_aleti',
+  // 4206 D3a: paketi olan PPAP dosyası silinmez; silinse donmuş paket (kanıt zinciri) sessizce kaybolurdu.
+  // Gerçek ihlal testi PPAP'ta: `kalite-merkezi/ppap/ppap.test.ts` PPAP-22 paketli dosyanın silinmesini 409 BAGIMLI_KAYIT ile sınar.
+  'kalite_merkezi_ppap_paketi.dosya_id -> kalite_merkezi_ppap_dosyasi',
   // 3320 a: ara adımın çıktısı olan malzeme kartı silinmez; silinse rota adımı çıktısını sessizce yitirirdi.
   'rota_adim_ciktisi.cikti_malzeme_id -> malzeme_katalog_karti',
   // 2642 b (Veri 2): faturaya eşlenmiş sipariş satırı (kaldırılmış eşleme dahil) silinmez; silinse eşlemenin oranı sessizce kaybolurdu.

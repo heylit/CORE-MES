@@ -194,3 +194,23 @@ export function numuneOlcumleri(db: Db, resimId: number, numuneIdler: readonly n
     [resimId, numuneIdler],
   );
 }
+
+// 4206 D3a: paket defteri. Numara dosya başına artar; çağıran dosya satırını kilitlemiştir (FOR UPDATE), aynı numara iki kez alınmaz.
+export interface PaketSatiri { no: number; hazirlayanId: number; hazirlama: string; pdfOzeti: string | null }
+const PAKET = `paket_no AS no, hazirlayan_id AS "hazirlayanId", ${zamanMetni('hazirlama')} AS hazirlama, pdf_ozeti AS "pdfOzeti"`;
+export async function paketEkle(db: Db, dosyaId: number, icerik: unknown, kisiId: number): Promise<number> {
+  const r = await db.tek<{ no: number }>(
+    `INSERT INTO kalite_merkezi_ppap_paketi (dosya_id, paket_no, icerik, hazirlayan_id)
+     SELECT $1, COALESCE(max(paket_no), 0) + 1, $2::jsonb, $3 FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1
+     RETURNING paket_no AS no`,
+    [dosyaId, JSON.stringify(icerik), kisiId],
+  );
+  if (r === null) throw new Error(`PPAP paketi yazılamadı: ${String(dosyaId)}`);
+  return r.no;
+}
+export function paketler(db: Db, dosyaId: number): Promise<PaketSatiri[]> {
+  return db.sorgu(`SELECT ${PAKET} FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1 ORDER BY paket_no DESC`, [dosyaId]);
+}
+export function paket(db: Db, dosyaId: number, no: number): Promise<(PaketSatiri & { icerik: Record<string, unknown> }) | null> {
+  return db.tek(`SELECT ${PAKET}, icerik FROM kalite_merkezi_ppap_paketi WHERE dosya_id = $1 AND paket_no = $2`, [dosyaId, no]);
+}
