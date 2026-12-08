@@ -895,9 +895,9 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const r = await girE(id, { ...g, engelOnayi: true });
     assert.equal(r.durum, 200, JSON.stringify(r.govde));
     // Stok bu adımda hurda payını düşer (sağlam payı ürün çıkışında); düşülen kadarı istasyonda partisiz eksidir, onaylı ve girenindir.
-    const dusen = await o().sahip.sorgu<{ m: string; kisi: number }>(
-      "SELECT miktar::text AS m, kisi_id AS kisi FROM stok_hareketi WHERE malzeme_id = $1 AND parti_id IS NULL AND onayli_eksi AND eksi_onay_kaynagi = 'kisi'", [hm]);
-    assert.equal(dusen.length > 0, true, 'onaylı eksi hareketi yazıldı');
+    const dusen = await o().sahip.sorgu<{ m: string; kisi: number; neden: string }>(
+      "SELECT miktar::text AS m, kisi_id AS kisi, cikis_nedeni AS neden FROM stok_hareketi WHERE malzeme_id = $1 AND parti_id IS NULL AND onayli_eksi AND eksi_onay_kaynagi = 'kisi'", [hm]);
+    assert.deepEqual(dusen.map((x) => x.neden), ['fire'], 'hurda payının eksisi fire çıkışıdır');
     assert.deepEqual((await eksi()).map((x) => Number(x.m)), [-dusen.reduce((t, x) => t + Number(x.m), 0)], 'girdi istasyonda partisiz eksiye düştü');
     assert.deepEqual((await izler(id)).map((x) => [x.kural, x.kip, x.kisi]), [['malzeme-yok', 'elle', kim('planlama').id]]);
   });
