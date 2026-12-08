@@ -67,6 +67,32 @@ test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenl
   expect(ag.yazmalar, 'liste yazmaz').toEqual([]);
 });
 
+// 4293: emrin son durum notu özet kutusundadır; Not yaz pencereyi açar, kaydet tek istek (sahte cevap); kutu sayfayı taşırmaz.
+test('emir sayfası: son durum notu özet kutusunda; Not yaz penceresi tek istek gönderir', async ({ page, ag, ac }) => {
+  const govdeler: unknown[] = [];
+  await page.route(/\/api\/uretim-emirleri\/\d+\/son-durum$/, async (r) => {
+    if (r.request().method() !== 'POST') { await r.continue(); return; }
+    govdeler.push(r.request().postDataJSON());
+    await r.fulfill({ json: { kayitlar: [] } });
+  });
+  await ac('/uretim-emirleri');
+  await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first().click();
+  const ozet = page.getByRole('group', { name: 'Emrin özeti' });
+  const kutu = ozet.locator('.tc-emir-ozet').filter({ hasText: 'Son durum' });
+  await expect(kutu).toBeVisible();
+  const [kk, gk] = await Promise.all([kutu.boundingBox(), page.locator('body').boundingBox()]);
+  expect(kk!.x + kk!.width).toBeLessThanOrEqual(gk!.x + gk!.width + 1);
+  await kutu.getByRole('button', { name: /^(Not yaz|Değiştir)$/ }).click();
+  const pencere = page.getByRole('dialog', { name: /· Son durum$/ });
+  await pencere.getByLabel('Not').fill('ORN çizim revizyonu bekleniyor');
+  await pencere.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(pencere).toBeHidden();
+  expect(govdeler).toHaveLength(1);
+  expect(govdeler[0]).toMatchObject({ metin: 'ORN çizim revizyonu bekleniyor', etiket: null });
+  await page.unrouteAll({ behavior: 'wait' });
+  expect(ag.hatalar).toEqual([]);
+});
+
 test('emir sayfası: satırdan açılır; yaşam şeridi, özet ve sekmeler; geri bağlantı listeye döner', async ({ page, ag, ac }) => {
   await ac('/uretim-emirleri');
   const bag = page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-/ }).first();
