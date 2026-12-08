@@ -260,7 +260,8 @@ export const emirSemasi = z.object({
   emirNo: z.string(),
   parcaNo: z.string(),
   parcaAd: z.string(),
-  adet: z.number().int().positive(),
+  // 4282: partilere dağıtılmış ana emir (üst kayıt) 0 adetli olabilir.
+  adet: z.number().int().nonnegative(),
   istasyon: adliKayit,
   durum: emirDurumu,
   acan: adliKayit,
@@ -601,6 +602,18 @@ export const partiBolGovdesi = z.object({
   rotaId: KIMLIK.optional(),
   ekAdimlar: z.array(ekAdimSemasi).max(AZAMI_ADIM, `Bir kola en çok ${AZAMI_ADIM} adım eklenir.`).optional(),
 }).strict();
+// 4282: partilere bölmede emrin bütün (üretilmemiş) adedi tek istekte 2-20 partiye dağıtılır; toplamı sahibi denetler.
+export const AZAMI_DAGITIM_PARTISI = 20;
+export const partilereDagitGovdesi = z.object({
+  surum: surumSemasi,
+  partiler: z.array(z.object({
+    adet: z.number().int('Adet tam sayı olmalı.').positive('Adet sıfırdan büyük olmalı.').max(TAM_SAYI_UST),
+    // Verilmezse parti ana emrin türünü alır.
+    emirTuru: z.enum(EMIR_TURLERI).optional(),
+    // 3578: partinin elle seçilen rotası; rotası emrinkinden farklıysa parti ayrı emir olarak açılır.
+    rotaId: KIMLIK.optional(),
+  }).strict()).min(2, 'En az 2 parti girin.').max(AZAMI_DAGITIM_PARTISI, `En çok ${String(AZAMI_DAGITIM_PARTISI)} parti girilir.`),
+}).strict();
 export const ekAdimGovdesi = ekAdimSemasi.extend({ surum: surumSemasi }).strict();
 
 // Rotasız emir (B13, kullanıcı kararı 14.10.2026): malzemeli emir rota seçmeden açılır, adımları sonradan Reçete ve Rota'da eklenir.
@@ -737,7 +750,8 @@ export const adimliEmirOzeti = z.object({
   emirNo: z.string(),
   // İş emirli emirde ürün malzeme kartıdır (no); arşivdeki eski emirde null, kod ve ad emrin metnidir.
   urun: z.object({ id: KIMLIK.nullable(), kod: z.string(), ad: z.string() }),
-  adet: z.number().int().positive(),
+  // 4282: partilere dağıtılmış ana emir (üst kayıt) 0 adetli olabilir.
+  adet: z.number().int().nonnegative(),
   oncelik: z.number().int().min(1).max(4),
   baslangic: tarihSemasi.nullable(),
   teslim: tarihSemasi.nullable(),
@@ -1314,7 +1328,8 @@ export const kapanisCevabi = z.object({
   emirNo: z.string(),
   urun: z.object({ kod: z.string(), ad: z.string() }),
   emirTuru: z.enum(EMIR_TURLERI),
-  adet: z.number().int().positive(),
+  // 4282: partilere dağıtılmış ana emir (üst kayıt) 0 adetli olabilir.
+  adet: z.number().int().nonnegative(),
   saglamAdet: z.number().int().nonnegative(),
   bitis: zamanSemasi,
   asama: z.enum(KAPANIS_ASAMALARI),
@@ -1334,7 +1349,7 @@ export const kapanislarSorgusu = z.object({
 });
 export const kapanisListeSatiri = z.object({
   uretimEmriId: KIMLIK, emirNo: z.string(), urun: z.object({ kod: z.string(), ad: z.string() }),
-  adet: z.number().int().positive(), saglamAdet: z.number().int().nonnegative(), bitis: zamanSemasi,
+  adet: z.number().int().nonnegative(), saglamAdet: z.number().int().nonnegative(), bitis: zamanSemasi,
   asama: z.enum(KAPANIS_ASAMALARI), sonuc: z.enum(KAPANIS_SONUCLARI).nullable(),
   // Onaya açık kapanışta verilmemiş onaylar; belge ve tamamda boş.
   bekleyenOnaylar: z.array(z.enum(KAPANIS_ONAYLARI)),
