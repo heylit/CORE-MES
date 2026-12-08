@@ -1129,11 +1129,12 @@ export interface KilitliOnaySatiri {
 }
 
 // Onay satırının kaynağı: sağlam satırı iş emri durumundan, hurda satırı SmartES red kaydından (3760). İkisi aynı sütun adlarıyla okunur.
+// Fire adı red kaydında REJECT_NAME'dir (neden_kodu); Eşlemeler > Fire bu adla eşler (okunanAdlar).
 const ONAY_KAYNAGI = `LEFT JOIN smartes_is_emri_durumu d0 ON d0.smartes_id = o.smartes_id
      LEFT JOIN smartes_red r ON r.smartes_id = o.red_id
      CROSS JOIN LATERAL (SELECT coalesce(d0.is_emri_no, r.is_emri_no) AS is_emri_no, coalesce(d0.makine_kodu, r.makine_kodu) AS makine_kodu,
        coalesce(d0.istasyon_kodu, r.istasyon_kodu) AS istasyon_kodu, d0.saglam, d0.makine_saglam, coalesce(d0.baslangic, r.zaman) AS baslangic,
-       r.neden AS fire_adi) d`;
+       coalesce(r.neden, r.neden_kodu) AS fire_adi) d`;
 
 // Onay ve red aynı satırı iki kez işlemesin diye satır kilitlenir. SmartES iş emri no'su giden kutusundaki karşılığıyla CORE iş emrine bağlanır.
 export function onaySatiriKilitle(db: Db, id: number): Promise<KilitliOnaySatiri | null> {
@@ -1156,9 +1157,11 @@ export async function redOnayToplami(db: Db, redId: number): Promise<{ toplam: n
 }
 
 export async function redOnaySatiriEkle(
-  db: Db, y: { redId: number; tur: 'hurda' | 'hatali' | 'sayim-duzeltme'; adet: number; duzeltme: boolean; zaman: Date },
+  db: Db,
+  y: { redId: number; tur: 'hurda' | 'hatali' | 'sayim-duzeltme'; adet: number; duzeltme: boolean; zaman: Date; dogrudan?: boolean; bekleme?: DogrudanBekleme | null },
 ): Promise<void> {
-  await db.sorgu('INSERT INTO smartes_adet_onayi (red_id, tur, adet, duzeltme, olusma) VALUES ($1, $2, $3, $4, $5)', [y.redId, y.tur, y.adet, y.duzeltme, y.zaman]);
+  await db.sorgu('INSERT INTO smartes_adet_onayi (red_id, tur, adet, duzeltme, olusma, dogrudan, bekleme) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+    [y.redId, y.tur, y.adet, y.duzeltme, y.zaman, y.dogrudan ?? false, y.bekleme ?? null]);
 }
 
 export async function onayKarariYaz(
@@ -1177,29 +1180,35 @@ export async function onayKarariYaz(
 
 const DOGRUDAN_ACIK = "o.dogrudan AND o.durum IN ('bekliyor', 'hata')";
 
-// Yazılacak satırlar: SmartES satırı başına yalnız en eski açık fark (sonraki farklar ondan önce yazılmaz). Hiç denenmemişler ve
-// yeniden denenecekler ayrı sınırla okunur (Risk k4); 24 saatten eski kalıcı hata saatte bir denenir. yeniden: bekleme süresi yok sayılır.
-// Sayaç sıfırlanması (eksi-fark) ve fire eşlemesi bekleyen satır kendiliğinden denenmez.
+// Yazılacak satırlar: SmartES satırı (iş emri durumu ya da red kaydı) başına yalnız en eski açık fark (sonraki farklar ondan önce yazılmaz).
+// Hiç denenmemişler ve yeniden denenecekler ayrı sınırla okunur (Risk k4); 24 saatten eski kalıcı hata saatte bir denenir. yeniden: bekleme
+// süresi yok sayılır. Sayaç sıfırlanması (eksi-fark) kendiliğinden denenmez; kişi ya da fire eşlemesi bekleyen satır eşleme gelene dek bekler.
+export interface DogrudanKaynaklari { smartesIdleri: readonly number[]; redIdleri: readonly number[] }
+
 export function dogrudanAdaylari(
-  db: Db, o: { zaman: Date; yeniden: boolean; yeniSinir: number; tekrarSinir: number; smartesIdleri?: readonly number[] },
+  db: Db, o: { zaman: Date; yeniden: boolean; yeniSinir: number; tekrarSinir: number; kaynaklar?: DogrudanKaynaklari },
 ): Promise<{ id: number }[]> {
   const ortak = `FROM smartes_adet_onayi o
-      WHERE ${DOGRUDAN_ACIK} AND o.smartes_id IS NOT NULL AND (o.bekleme IS NULL OR o.bekleme = 'kisi-eslenmedi')
-        AND ($5::bigint[] IS NULL OR o.smartes_id = ANY($5::bigint[]))
-        AND NOT EXISTS (SELECT 1 FROM smartes_adet_onayi x WHERE x.smartes_id = o.smartes_id AND x.dogrudan AND x.durum IN ('bekliyor', 'hata') AND x.id < o.id)`;
+      WHERE ${DOGRUDAN_ACIK} AND (o.bekleme IS NULL OR o.bekleme IN ('kisi-eslenmedi', 'fire-eslenmedi'))
+        AND ($5::bigint[] IS NULL OR o.smartes_id = ANY($5::bigint[]) OR o.red_id = ANY($6::bigint[]))
+        AND NOT EXISTS (SELECT 1 FROM smartes_adet_onayi x WHERE x.dogrudan AND x.durum IN ('bekliyor', 'hata') AND x.id < o.id
+                          AND (x.smartes_id = o.smartes_id OR x.red_id = o.red_id))`;
   return db.sorgu<{ id: number }>(
     `(SELECT o.id::int AS id ${ortak} AND o.deneme_sayisi = 0 ORDER BY o.id LIMIT $3)
      UNION ALL
      (SELECT o.id::int AS id ${ortak} AND o.deneme_sayisi > 0
         AND ($2 OR o.olusma > $1::timestamptz - interval '24 hours' OR o.deneme_zamani <= $1::timestamptz - interval '1 hour')
       ORDER BY o.deneme_zamani, o.id LIMIT $4)`,
-    [o.zaman, o.yeniden, o.yeniSinir, o.tekrarSinir, o.smartesIdleri ?? null],
+    [o.zaman, o.yeniden, o.yeniSinir, o.tekrarSinir, o.kaynaklar?.smartesIdleri ?? null, o.kaynaklar?.redIdleri ?? null],
   );
 }
 
 export interface DogrudanSatir {
   id: number;
-  smartesId: number;
+  smartesId: number | null;
+  redId: number | null;
+  tur: OnayTuru;
+  fireAdi: string | null;
   adet: number;
   durum: OnayDurumu;
   dogrudan: boolean;
@@ -1210,35 +1219,53 @@ export interface DogrudanSatir {
   bitis: Date | null;
   olusma: Date;
   smartesKullanici: string | null;
+  isEmriNo: string | null;
 }
 
 // Tur, "Yeniden dene" ve eşleme tetiği aynı satırı aynı anda yazmasın: kilitli satır atlanır, kilit altında durum yeniden okunur (Risk k2).
 export function dogrudanKilitle(db: Db, id: number): Promise<DogrudanSatir | null> {
   return db.tek<DogrudanSatir>(
     `SELECT o.id::int AS id, o.smartes_id::float8 AS "smartesId", o.adet, o.durum, o.dogrudan, o.bekleme, g.is_emri_id AS "isEmriId",
-            d.makine_kodu AS "makineKodu", d.baslangic, d0.bitis, o.olusma, o.smartes_kullanici AS "smartesKullanici"
+            d.makine_kodu AS "makineKodu", d.baslangic, d0.bitis, o.olusma, o.smartes_kullanici AS "smartesKullanici",
+            o.red_id::float8 AS "redId", o.tur, d.fire_adi AS "fireAdi", d.is_emri_no AS "isEmriNo"
        FROM smartes_adet_onayi o
        ${ONAY_KAYNAGI}
        ${TEK_GIDEN}
-      WHERE o.id = $1 AND o.smartes_id IS NOT NULL
+      WHERE o.id = $1
       FOR UPDATE OF o SKIP LOCKED`,
     [id],
   );
 }
 
-export type DogrudanSonuc =
-  | { durum: 'yazildi'; kisiId: number; kaynakAni: Date }
+// Fire satırında kişi, red kaydının kişisi yoktur: kullanıcı aynı iş emri no'su (ve makinesi) için en son okunan iş emri durumu satırındandır.
+export interface FireKisiKaynagi { smartesId: number; kullanici: string | null }
+
+export type DogrudanSonuc = (
+  | { durum: 'yazildi'; kisiId: number; kaynakAni: Date; tur?: OnayTuru }
   | { durum: 'hata'; hata: string }
-  | { durum: 'bekliyor'; bekleme: DogrudanBekleme };
+  | { durum: 'bekliyor'; bekleme: DogrudanBekleme }
+) & { kisiKaynagi?: FireKisiKaynagi | null };
 
 export async function dogrudanSonucYaz(db: Db, id: number, zaman: Date, r: DogrudanSonuc): Promise<void> {
   await db.sorgu(
     `UPDATE smartes_adet_onayi
         SET durum = $3, bekleme = $4, hata = $5, karar_veren_kisi_id = $6, karar_zamani = CASE WHEN $3 = 'yazildi' THEN $2::timestamptz END,
-            kaynak_ani = coalesce($7, kaynak_ani), deneme_zamani = $2, deneme_sayisi = deneme_sayisi + 1
+            kaynak_ani = coalesce($7, kaynak_ani), deneme_zamani = $2, deneme_sayisi = deneme_sayisi + 1, tur = coalesce($8, tur),
+            kisi_kaynagi = coalesce($9, kisi_kaynagi), smartes_kullanici = CASE WHEN $9::bigint IS NULL THEN smartes_kullanici ELSE $10 END
       WHERE id = $1 AND dogrudan AND durum IN ('bekliyor', 'hata')`,
     [id, zaman, r.durum, r.durum === 'bekliyor' ? r.bekleme : null, r.durum === 'hata' ? r.hata : null,
-      r.durum === 'yazildi' ? r.kisiId : null, r.durum === 'yazildi' ? r.kaynakAni : null],
+      r.durum === 'yazildi' ? r.kisiId : null, r.durum === 'yazildi' ? r.kaynakAni : null, r.durum === 'yazildi' ? (r.tur ?? null) : null,
+      r.kisiKaynagi?.smartesId ?? null, r.kisiKaynagi?.kullanici ?? null],
+  );
+}
+
+// Ham satır döner; kullanıcı alanını okuyucu kuralı (isEmriDurumuOku) çıkarır.
+export function fireKisiSatiri(db: Db, isEmriNo: string, makineKodu: string | null): Promise<{ smartesId: number; ham: Record<string, unknown> } | null> {
+  return db.tek<{ smartesId: number; ham: Record<string, unknown> }>(
+    `SELECT smartes_id::float8 AS "smartesId", ham FROM smartes_is_emri_durumu
+      WHERE is_emri_no = $1 AND ($2::text IS NULL OR makine_kodu = $2)
+      ORDER BY son_okuma DESC, smartes_id DESC LIMIT 1`,
+    [isEmriNo, makineKodu],
   );
 }
 

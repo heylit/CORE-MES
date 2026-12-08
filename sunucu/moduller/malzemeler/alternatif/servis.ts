@@ -9,12 +9,12 @@ import type {
   KullanimYeri, MuadilTuru, OnerilmesinGovdesi, OrtakKartBaglaCevabi, OrtakKartBaglaGovdesi, OrtakKartBagi, OrtakKartKaydetCevabi,
   OrtakKartKaydetGovdesi, OrtakKartlarCevabi, SeciliAlternatif, SeciliAlternatifKaydetGovdesi, SetNiteligiYazimi, SetOnizlemeCevabi, SetUyanKarti,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import { GENIS_SET_ESIGI, SINIR_NITELIKLERI, type AlternatifKartiSecenegi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import { GENIS_SET_ESIGI, SINIR_NITELIKLERI, YAKIN_EN_COK, type AlternatifKartiSecenegi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { alternatifOzeti } from '#paylasilan/malzeme-alternatif-ozeti.ts';
 import { FORM_ADLARI } from '#paylasilan/sozlesme/stok-kontrol-sabitleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
 import {
-  KAPSAM_DOGRULAMA, alternatifOnceligi, kopyaAralikHatasi, setHatasi, setTuru, setUyumu, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
+  KAPSAM_DOGRULAMA, alternatifOnceligi, kopyaAralikHatasi, setHatasi, setTuru, setUyumu, setYakinlari, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
   type DondurulmusSinir, type SetKarti, type SetNiteligiSatiri, type ZarfKarti,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -179,7 +179,10 @@ async function kuraldanGelenler(db: Db, r: s.ZarfKartSatiri, disarida: ReadonlyS
   }]));
 }
 
-const setKartina = (a: s.SetAdaySatiri): SetKarti => ({ ...zarfKartina(a), standartlar: a.standartlar, islemler: a.islemler, tolerans: a.tolerans });
+const setKartina = (a: s.SetAdaySatiri): SetKarti => ({
+  ...zarfKartina(a), standartlar: a.standartlar, islemler: a.islemler, tolerans: a.tolerans,
+  kimstd: a.kimstd, mekstd: a.mekstd, olcustd: a.olcustd, kaplamastd: a.kaplamastd, ut: a.ut, sertifikalar: a.sertifikalar,
+});
 // 3593: Birebir ve Pay ana kartın bugünkü değerine göre çözülür.
 async function anaSetKartlari(db: Db, nolar: readonly number[]): Promise<Map<number, SetKarti>> {
   if (nolar.length === 0) return new Map();
@@ -243,12 +246,15 @@ export async function setOnizleme(db: Db, anaNo: number, nitelikler: readonly Se
   const r = await setAnaKarti(db, anaNo);
   const hata = nitelikler.length === 0 ? null : setHatasi(nitelikler);
   if (hata) throw dogrulama(hata.ileti, hata.alan);
-  const uyanlar = nitelikler.length === 0 ? [] : setUyanlari(nitelikler, anaNo, await s.setAdaylari(db), (await anaSetKartlari(db, [anaNo])).get(anaNo) ?? null);
+  const adaylar = nitelikler.length === 0 ? [] : await s.setAdaylari(db);
+  const ana = nitelikler.length === 0 ? null : (await anaSetKartlari(db, [anaNo])).get(anaNo) ?? null;
+  const uyanlar = nitelikler.length === 0 ? [] : setUyanlari(nitelikler, anaNo, adaylar, ana);
+  const yakinlar = setYakinlari(nitelikler, r, adaylar.filter((a) => r.aile !== null && a.aile === r.aile && a.form === r.form).map((a) => ({ ...a, kart: setKartina(a) })), ana, YAKIN_EN_COK);
   const secili = await s.secililer(db, anaNo);
   const durumlu = uyanDurumlari(uyanlar, new Set(secili.filter((x) => !x.onerilmez).map((x) => x.no)), new Set(secili.filter((x) => x.onerilmez).map((x) => x.no)));
   return {
     uyanSayisi: uyanlar.length, uyanlar: durumlu.slice(0, UYAN_EN_COK), sartli: setTuru('tam', nitelikler, await zarfOku(db, r)) === 'sartli',
-    hesap: new Date().toISOString(),
+    hesap: new Date().toISOString(), yakinlar,
   };
 }
 

@@ -310,9 +310,15 @@ export interface SetKarti {
   islemler: readonly string[]; olcu: Readonly<Record<string, number>>;
   // 4089: tolerans eklenmeden dondurulmuş teklif sınırında alan yoktur; yok, toleransı boş kart gibi okunur.
   tolerans?: string | null;
+  // 4280: ayrı standart alanları, UT sınıfı ve sertifikalar; bu alanlardan önce dondurulmuş sınırda yoktur, boş kart gibi okunur.
+  kimstd?: string | null; mekstd?: string | null; olcustd?: string | null; kaplamastd?: string | null; ut?: string | null;
+  sertifikalar?: readonly string[];
 }
 const SET_LISTESI = new Set<string>(SET_LISTE_NITELIKLERI);
-const SET_ADI: Record<string, string> = { form: 'form', kalite: 'kalite', durum: 'durum', standart: 'standart', yuzey: 'yüzey', islem: 'işlem', tolerans: 'tolerans' };
+const SET_ADI: Record<string, string> = {
+  form: 'form', kalite: 'kalite', durum: 'durum', standart: 'standart', yuzey: 'yüzey', islem: 'işlem', tolerans: 'tolerans',
+  kimstd: 'kimyasal standart', mekstd: 'mekanik standart', olcustd: 'ölçü standardı', kaplamastd: 'kaplama standardı', ut: 'UT', sertifika: 'sertifika',
+};
 
 export function setHatasi(n: readonly SetNiteligiSatiri[]): { ileti: string; alan: string } | null {
   if (n.length === 0) return { ileti: 'Sette en az bir alan doldurun.', alan: 'nitelikler' };
@@ -351,6 +357,8 @@ const tek = (v: string | null): readonly string[] => (v === null ? [] : [v]);
 const LISTE_DEGERI: Record<(typeof SET_LISTE_NITELIKLERI)[number], (k: SetKarti) => readonly string[]> = {
   form: (k) => tek(k.form), kalite: (k) => tek(k.kalite), durum: (k) => tek(k.durum), yuzey: (k) => tek(k.yuzey), standart: (k) => k.standartlar,
   islem: (k) => k.islemler, tolerans: (k) => tek(k.tolerans ?? null),
+  kimstd: (k) => tek(k.kimstd ?? null), mekstd: (k) => tek(k.mekstd ?? null), olcustd: (k) => tek(k.olcustd ?? null),
+  kaplamastd: (k) => tek(k.kaplamastd ?? null), ut: (k) => tek(k.ut ?? null), sertifika: (k) => k.sertifikalar ?? [],
 };
 const ayniKume = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
 
@@ -380,6 +388,13 @@ export function setUyumu(n: readonly SetNiteligiSatiri[], k: SetKarti, ana: SetK
         if (v.length > 0) parca.push(`işlem ${v.join(' + ')}`);
         continue;
       }
+      // 4280: birebir sertifikada ana kartın bütün sertifikaları kartta olmalı (fazlası olabilir): eksik belge yanlış kabuldür.
+      if (ad === 'sertifika' && birebir && istenen.length > 0) {
+        const eksik = istenen.filter((d) => !v.includes(d));
+        if (eksik.length > 0) return { uyar: false, neden: `sertifika ${v.join(', ') || 'yok'} (istenen ${istenen.join(', ')})` };
+        parca.push(`sertifika ${istenen.join(', ')}`);
+        continue;
+      }
       if (birebir && istenen.length === 0) {
         if (v.length > 0) return { uyar: false, neden: `${SET_ADI[ad]} ${v.join(', ')}` };
         continue;
@@ -397,6 +412,18 @@ export function setUyumu(n: readonly SetNiteligiSatiri[], k: SetKarti, ana: SetK
     }
   }
   return { uyar: true, neden: parca.join(' · ') || 'Bütün alanlar serbest' };
+}
+
+// 4280 (Risk b4): uymayan yakın kartlar. Her alan ayrı denenir; en az alanı tutmayan önce, eşitte kart no. Neden tutmayan alanlardır.
+export function setYakinlari<T extends { no: number; kod: string | null; ad: string | null; kart: SetKarti }>(
+  n: readonly SetNiteligiSatiri[], anaKart: { no: number }, adaylar: readonly T[], ana: SetKarti | null, enCok: number,
+): { no: number; kod: string | null; ad: string | null; neden: string }[] {
+  if (n.length === 0) return [];
+  return adaylar.flatMap((a) => {
+    if (a.no === anaKart.no) return [];
+    const tutmayan = n.map((x) => setUyumu([x], a.kart, ana)).filter((u) => !u.uyar).map((u) => u.neden);
+    return tutmayan.length === 0 ? [] : [{ no: a.no, kod: a.kod, ad: a.ad, neden: tutmayan.join(' · '), sayi: tutmayan.length }];
+  }).sort((x, y) => x.sayi - y.sayi || x.no - y.no).slice(0, enCok).map(({ sayi: _s, ...y }) => y);
 }
 
 // Z4: setin türü tek başına belirler; şartlı muadil bir değer işaretliyse set şartlı kaydedilir.

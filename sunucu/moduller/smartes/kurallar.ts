@@ -1492,6 +1492,19 @@ export function yaslanmisAn(an: Date, sonAn: string | null): Date {
 }
 
 // Tur başına deneme sınırları (Risk k4): hiç denenmemiş satırlar önce; kalıcı hatalar yeni farkları aç bırakmasın.
+// 4277 D4: yazılamayan doğrudan sayımın nedeni türüyle akışa çıkar; CORE'un ham iletisi (kısıt, tablo adı taşıyabilir) çıkmaz.
+export type SayimYazilamamaTuru = 'kisi-eslenmedi' | 'fire-eslenmedi' | 'adim-calismiyor' | 'emir-kapali' | 'is-emri-yok' | 'kaynak-degisti' | 'eksi-fire' | 'diger';
+export function sayimYazilamamaTuru(
+  bekleme: string | null, hata: string | null, bilinen: Readonly<Partial<Record<SayimYazilamamaTuru, readonly string[]>>>,
+): SayimYazilamamaTuru {
+  if (bekleme === 'kisi-eslenmedi' || bekleme === 'fire-eslenmedi') return bekleme;
+  if (hata === null) return 'diger';
+  for (const [tur, iletiler] of Object.entries(bilinen) as [SayimYazilamamaTuru, readonly string[]][]) {
+    if (iletiler.some((x) => hata.startsWith(x))) return tur;
+  }
+  return 'diger';
+}
+
 export const DOGRUDAN_SINIRI = { yeni: 500, tekrar: 100 } as const;
 
 /* ---------------- Parametre adı denetimi (kart 3368) ---------------- */

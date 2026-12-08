@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { AdetKarariCevabi, AdetOnaylariCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import type { AdetKarariCevabi, AdetOnaylariCevabi, SayimYenidenDeneCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { OnayBekleyenler } from './OnayBekleyenler.tsx';
 
@@ -20,15 +20,16 @@ const satir = (ek: Partial<Satir>): Satir => ({
 const BEKLEYEN: AdetOnaylariCevabi = { satirlar: [
   satir({}),
   satir({ id: 2, smartesId: 12, isEmriNo: 'ORN-IE-2', emirId: null, emirNo: null, opNo: null, makineSaglam: 45 }),
-], toplam: 2, sayfa: 1 } as AdetOnaylariCevabi;
+], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'onayla' } as AdetOnaylariCevabi;
 const KARARLAR: AdetOnaylariCevabi = { satirlar: [
   satir({ id: 9, durum: 'reddedildi', kararVeren: 'Deneme Müdür', kararZamani: AN, redNedeni: 'ORN neden' }),
-], toplam: 1, sayfa: 1 } as AdetOnaylariCevabi;
+], toplam: 1, sayfa: 1, sayfaBoyu: 50, kip: 'onayla' } as AdetOnaylariCevabi;
+const BOS: AdetOnaylariCevabi = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, kip: 'onayla' } as AdetOnaylariCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yol: string; yontem: string; govde: unknown }
 
-function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN) {
+function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN, yazilamayan: AdetOnaylariCevabi = BOS) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, secenek?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -37,6 +38,8 @@ function ac(kullanici: Kullanici, bekleyen: AdetOnaylariCevabi = BEKLEYEN) {
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yol.startsWith('/smartes/adet-onaylari?gorunum=bekliyor')) return json(200, bekleyen);
     if (yol.startsWith('/smartes/adet-onaylari?gorunum=karar')) return json(200, KARARLAR);
+    if (yol.startsWith('/smartes/adet-onaylari?gorunum=yazilamayan')) return json(200, yazilamayan);
+    if (yol === '/smartes/adet-onaylari/yeniden-dene') return json(200, { yazilan: 1, bekleyen: 0, hatali: 1 } satisfies SayimYenidenDeneCevabi);
     if (yol === '/smartes/adet-onaylari/onayla') return json(200, { islenen: 1, hatalar: [] } satisfies AdetKarariCevabi);
     if (yol === '/smartes/adet-onaylari/reddet') return json(200, { islenen: 1, hatalar: [] } satisfies AdetKarariCevabi);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
@@ -79,7 +82,7 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     const cagrilar = ac(ONAYCI, { satirlar: [
       satir({}),
       satir({ id: 3, smartesId: 13, tur: 'sayim-duzeltme', adet: 2, fireAdi: 'ORN Fazla M30', emirNo: 'ORN-UE-3' }),
-    ], toplam: 2, sayfa: 1 } as AdetOnaylariCevabi);
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'onayla' } as AdetOnaylariCevabi);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Seç: ORN-UE-1 · Op 20' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Seç: ORN-UE-3 · Op 20' }));
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Onay bekleyen SmartES kayıtları: toplu işlem' })).getByRole('button', { name: /Seçilenleri onayla/ }));
@@ -96,5 +99,50 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
     expect(await screen.findByText(/Onaylamak için “SmartES adetlerini onaylama” yetkisi gerekir/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Onayla' })).toBeNull();
+  });
+
+  it('4277: Doğrudan kipte açıklama kipe göre; bekleyen satır nedenini söyler; yazılamayanlar kartı nedenle görünür, Yeniden dene dener', async () => {
+    const bekleyen = { satirlar: [
+      satir({ id: 4, smartesId: 14, tur: 'hurda', adet: 2, dogrudan: true, bekleme: 'fire-eslenmedi', fireAdi: 'ORN Kırık', emirNo: 'ORN-UE-4' }),
+      satir({ id: 5, smartesId: 15, adet: -11, duzeltme: true, dogrudan: true, bekleme: 'eksi-fark', emirNo: 'ORN-UE-5' }),
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    const yazilamayan = { satirlar: [
+      satir({ id: 6, smartesId: 16, adet: 5, dogrudan: true, durum: 'hata', hata: 'Bu adım çalışmıyor; önce başlatın.', emirNo: 'ORN-UE-6' }),
+      satir({ id: 7, smartesId: 17, adet: 3, dogrudan: true, bekleme: 'kisi-eslenmedi', emirNo: 'ORN-UE-7' }),
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    const cagrilar = ac(ONAYCI, bekleyen, yazilamayan);
+    expect(await screen.findByText(/SmartES sayımları onaysız, okunduğu turda üretim emrine ve stoğa yazılıyor/)).toBeTruthy();
+    const onay = await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
+    expect(within(onay).getByText(/Fire adı eşlenmedi; Eşlemeler > Fire’de eşlenince kendiliğinden yazılır/)).toBeTruthy();
+    expect(within(onay).getByText(/SmartES sayacı düştü; onaylanırsa sağlamdan düşer/)).toBeTruthy();
+    const tablo = await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
+    expect(within(tablo).getByText('Bu adım çalışmıyor; önce başlatın.')).toBeTruthy();
+    expect(within(tablo).getByText(/SmartES kullanıcısı CORE kişisine eşlenmedi/)).toBeTruthy();
+    const yazilamayanOkuma = () => cagrilar.filter((c) => c.yol.startsWith('/smartes/adet-onaylari?gorunum=yazilamayan') && c.yontem === 'GET').length;
+    const once = yazilamayanOkuma();
+    fireEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yol === '/smartes/adet-onaylari/yeniden-dene' && c.yontem === 'POST')).toBe(true); });
+    expect(await screen.findByText(/1 kayıt yazıldı; 0 kayıt eşleme bekliyor, 1 kayıt yine yazılamadı/)).toBeTruthy();
+    await waitFor(() => { expect(yazilamayanOkuma()).toBeGreaterThan(once); }, { timeout: 2000 });
+    fireEvent.click(within(tablo).getByRole('button', { name: 'ORN-UE-6 · Op 20 5 sağlam kaydını reddet' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
+  });
+
+  it('4277: yetkisiz kişi yazılamayanları görür, Yeniden dene pasif ve nedeni yazılı; Onayla kipinde boşsa kart yok', async () => {
+    const yazilamayan = { satirlar: [satir({ id: 6, adet: 5, dogrudan: true, durum: 'hata', hata: 'ORN ret' })], toplam: 1, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    ac(IZLEYICI, { ...BEKLEYEN, kip: 'dogrudan' } as AdetOnaylariCevabi, yazilamayan);
+    await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
+    expect((screen.getByRole('button', { name: 'Yeniden dene' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText(/Yeniden denemek ve reddetmek için “SmartES adetlerini onaylama” yetkisi gerekir/)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /kaydını reddet/ })).toBeNull();
+    cleanup();
+    ac(ONAYCI);
+    await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
+    expect(screen.queryByText('Yazılamayan sayımlar')).toBeNull();
+    // Onayla kipinde de yazılamayan satır varsa kart görünür (Doğrudan'dan kalan satırlar).
+    cleanup();
+    ac(ONAYCI, BEKLEYEN, { ...yazilamayan, kip: 'onayla' } as AdetOnaylariCevabi);
+    const kart = await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
+    expect(within(kart).getByText('ORN ret')).toBeTruthy();
   });
 });
