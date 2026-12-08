@@ -118,9 +118,12 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     const tablo = await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
     expect(within(tablo).getByText('Bu adım çalışmıyor; önce başlatın.')).toBeTruthy();
     expect(within(tablo).getByText(/SmartES kullanıcısı CORE kişisine eşlenmedi/)).toBeTruthy();
+    const yazilamayanOkuma = () => cagrilar.filter((c) => c.yol.startsWith('/smartes/adet-onaylari?gorunum=yazilamayan') && c.yontem === 'GET').length;
+    const once = yazilamayanOkuma();
     fireEvent.click(screen.getByRole('button', { name: 'Yeniden dene' }));
     await waitFor(() => { expect(cagrilar.some((c) => c.yol === '/smartes/adet-onaylari/yeniden-dene' && c.yontem === 'POST')).toBe(true); });
     expect(await screen.findByText(/1 kayıt yazıldı; 0 kayıt eşleme bekliyor, 1 kayıt yine yazılamadı/)).toBeTruthy();
+    await waitFor(() => { expect(yazilamayanOkuma()).toBeGreaterThan(once); }, { timeout: 2000 });
     fireEvent.click(within(tablo).getByRole('button', { name: 'ORN-UE-6 · Op 20 5 sağlam kaydını reddet' }));
     expect(await screen.findByRole('dialog')).toBeTruthy();
   });
@@ -136,5 +139,10 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     ac(ONAYCI);
     await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
     expect(screen.queryByText('Yazılamayan sayımlar')).toBeNull();
+    // Onayla kipinde de yazılamayan satır varsa kart görünür (Doğrudan'dan kalan satırlar).
+    cleanup();
+    ac(ONAYCI, BEKLEYEN, { ...yazilamayan, kip: 'onayla' } as AdetOnaylariCevabi);
+    const kart = await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
+    expect(within(kart).getByText('ORN ret')).toBeTruthy();
   });
 });
