@@ -408,6 +408,10 @@ describe('4284 telefonda süzgeç penceresi (T10)', () => {
     expect(screen.getByRole('button', { name: 'Süzgeç (1)' })).toBeTruthy();
     expect(within(cipGrubu()!).getByRole('button', { name: /^Tür süzgecini kaldır/ }).getAttribute('title')).toBe('Tür: Hammadde, Mamul +1');
     fireEvent.click(screen.getByRole('button', { name: 'Süzgeç (1)' }));
+    fireEvent.change(within(screen.getByRole('dialog', { name: 'Sütun süzgeçleri' })).getByRole('searchbox', { name: 'Ad süzgeci' }), { target: { value: 'orn' } });
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sütun süzgeçleri' })).getByRole('button', { name: 'Sonuçları göster' }));
+    expect(screen.getByRole('button', { name: 'Süzgeç (2)' }), 'sayı etkin sütun sayısıdır').toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç (2)' }));
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Sütun süzgeçleri' })).getByRole('button', { name: 'Tümünü temizle' }));
     expect(sayac()).toBe('4 parça');
     expect(screen.getByRole('button', { name: 'Süzgeç' })).toBeTruthy();
