@@ -43,10 +43,11 @@ export const elleHareketCevabi = z.object({ hareketId: z.number().int(), uyari: 
 export const elleHareketSecenekleriCevabi = z.object({
   emirler: z.array(z.object({
     id: KIMLIK, no: z.string(), parca: z.string().nullable(),
-    // makineler: adımın istasyonundaki etkin makineler; makineId adımın atanmış makinesi (yoksa null, sunucu seçer).
+    // makineler: adımın istasyonundaki etkin makineler, kodlarıyla (aynı adlı makineler kodla ayrılır, 4278); makineId adımın atanmış
+    // makinesi (yoksa null, sunucu seçer).
     // operatorIdleri: operatorler listesinden adımın istasyonunun iş merkezinde çalışabilenler (kişi iş merkezi kısıtı, 4270).
     adimlar: z.array(z.object({
-      id: KIMLIK, opNo: z.number().int(), ad: z.string(), makineId: KIMLIK.nullable(), makineler: z.array(adli), operatorIdleri: z.array(KIMLIK),
+      id: KIMLIK, opNo: z.number().int(), ad: z.string(), makineId: KIMLIK.nullable(), makineler: z.array(adli.extend({ kod: z.string() })), operatorIdleri: z.array(KIMLIK),
     })),
   })),
   // operatorler: üretim yapan kişiler (Arkon operatörü); 4270.

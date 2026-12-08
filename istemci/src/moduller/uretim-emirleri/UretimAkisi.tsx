@@ -205,13 +205,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
   const emirBul = (id: string) => sec?.emirler.find((e) => String(e.id) === id);
   const adimSecenekleri = (emirId: string) => (emirBul(emirId)?.adimlar ?? []).map((a) => ({ deger: String(a.id), baslik: adimBasligi(a) }));
   const adimBul = (emirId: string, adimId: string) => emirBul(emirId)?.adimlar.find((a) => String(a.id) === adimId);
-  const makineSecenekleri = (emirId: string, adimId: string) => (adimBul(emirId, adimId)?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: m.ad }));
+  // Seçim başlıktan geri eşlenir: aynı adlı makineler ayrılsın diye başlık tekil koddur (4278).
+  const makineBasligi = (m: { kod: string; ad: string }) => (m.ad === m.kod ? m.kod : `${m.kod} ${m.ad}`);
+  const makineSecenekleri = (emirId: string, adimId: string) => (adimBul(emirId, adimId)?.makineler ?? []).map((m) => ({ deger: String(m.id), baslik: makineBasligi(m) }));
   // 4270: Üreten adımın istasyonunda çalışabilen operatörlerdir (sunucu süzer); adım seçilmeden bütün operatörler.
   const uretenSecenekleri = (emirId: string, adimId: string) => {
     const izinli = adimBul(emirId, adimId)?.operatorIdleri;
     return (sec?.operatorler ?? []).filter((k) => izinli === undefined || izinli.includes(k.id)).map((k) => ({ deger: String(k.id), baslik: k.ad }));
   };
-  const tumMakineler = [...new Map((sec?.emirler ?? []).flatMap((e) => e.adimlar.flatMap((a) => a.makineler)).map((m) => [m.id, { deger: String(m.id), baslik: m.ad }])).values()];
+  const tumMakineler = [...new Map((sec?.emirler ?? []).flatMap((e) => e.adimlar.flatMap((a) => a.makineler)).map((m) => [m.id, { deger: String(m.id), baslik: makineBasligi(m) }])).values()];
   const duzenSutunlari: readonly DuzenSutunu[] = [
     { anahtar: 'emir', baslik: 'Emir', tur: 'secim', acilir: true, secenekler: (sec?.emirler ?? []).map((e) => ({ deger: String(e.id), baslik: e.parca === null ? e.no : `${e.no} ${e.parca}` })) },
     // Bütün emirlerin adımları: yazılan başlık başka emrin aynı adlı adımına eşlenirse `yaz` satırın emrine çevirir.
