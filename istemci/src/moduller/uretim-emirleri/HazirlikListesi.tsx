@@ -77,7 +77,15 @@ export function HazirlikListesi() {
   const planHucresi = planKalemi === null || yazim.plan === null ? null : hucreAnahtari(planKalemi.anahtar, yazim.plan.madde);
   useEffect(() => {
     if (planHucresi === null) return;
-    document.querySelector<HTMLElement>(`[data-hl-k="${planHucresi}"]`)?.scrollIntoView?.({ block: dar ? 'start' : 'center', inline: 'nearest' });
+    const el = document.querySelector<HTMLElement>(`[data-hl-k="${planHucresi}"]`);
+    if (el === null) return;
+    if (!dar) {
+      // Masaüstünde şerit tablonun üstüne yapışır: hücre şerit, başlık ve bir satır payının altında kalsın.
+      const serit = document.querySelector<HTMLElement>('.tc-hl-kok .tc-am-seritlar')?.offsetHeight ?? 0;
+      const baslik = el.closest('table')?.querySelector<HTMLElement>('thead')?.offsetHeight ?? 0;
+      el.style.setProperty('--tc-hl-pay', `${String(serit + baslik + el.offsetHeight)}px`);
+    }
+    el.scrollIntoView?.({ block: dar ? 'start' : 'nearest', inline: 'nearest' });
   }, [planHucresi, dar]);
   const kalemAdi = (anahtar: string): string => {
     for (const g of gruplar) for (const k of g.kalemler) if (k.anahtar === anahtar) return `${k.emir.emirNo} OP ${String(k.adim.opNo)}`;

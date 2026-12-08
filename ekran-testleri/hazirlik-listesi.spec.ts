@@ -61,6 +61,24 @@ test.describe('yetkili', () => {
     expect(Math.max(...genislikler) - Math.min(...genislikler)).toBeLessThanOrEqual(1);
   });
 
+  test('hücreye dokununca şerit açılır; seçili hücre şeridin altında bir satır payıyla görünür', async ({ page, ac }) => {
+    test.skip((page.viewportSize()?.width ?? 1280) < 768, 'telefonda şerit altta');
+    // Alçak ekranda gerekçe şeridi uzun: şerit yapışınca tablonun üstünü örter.
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 1280, height: 800 });
+    await ac('/uretim-emirleri/hazirlik-listesi');
+    await page.getByRole('button', { name: /: Terminale gönderildi Eksik \(dokununca onaylanır\)$/ }).first().click();
+    const secili = page.locator('.tc-hl-dugme[aria-pressed="true"]');
+    await expect(secili).toHaveCount(1);
+    await expect(page.getByLabel('Gerekçe')).toBeVisible();
+    await expect.poll(async () => {
+      const serit = await page.locator('.tc-am-seritlar').boundingBox();
+      const h = await secili.boundingBox();
+      return (h?.y ?? 0) - ((serit?.y ?? 0) + (serit?.height ?? 0));
+    }, { message: 'hücre şeridin altında, arada en az bir satır' }).toBeGreaterThanOrEqual(44);
+    const h = await secili.boundingBox();
+    expect((h?.y ?? 0) + (h?.height ?? 0), 'hücre ekranda').toBeLessThanOrEqual(page.viewportSize()?.height ?? 0);
+  });
+
   test('yüklenirken "Yükleniyor"', async ({ page, ac }) => {
     let birak: () => void = () => undefined;
     const bekle = new Promise<void>((r) => { birak = r; });
