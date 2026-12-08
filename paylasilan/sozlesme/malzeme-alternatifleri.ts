@@ -189,7 +189,10 @@ export type GrupSinirlariCevabi = z.output<typeof grupSinirlariCevabi>;
 // Setler ve kartlar arasında herhangi biri yeter. Sete sonradan açılan uyan kart kendiliğinden girer (K5).
 // 3593: işlem (ısıl işlem, kaplama) liste niteliğidir; kartın işlemleri bir dizidir, istenen işlemlerin hepsi kartta olmalı.
 // 4089: ölçü toleransı (h9, ISO 2768-f) kartın tek metnidir; listede değerlerden biri ya da Birebir.
-export const SET_LISTE_NITELIKLERI = ['form', 'kalite', 'durum', 'standart', 'yuzey', 'islem', 'tolerans'] as const;
+// 4280: kartın ayrı standart alanları (kimyasal, mekanik, ölçü, kaplama), UT sınıfı ve sertifika kendi niteliğidir; 'standart' bugünkü
+// birleşik listedir (kayit.stds + com.std) ve aynen kalır.
+export const SET_LISTE_NITELIKLERI = ['form', 'kalite', 'durum', 'standart', 'yuzey', 'islem', 'tolerans',
+  'kimstd', 'mekstd', 'olcustd', 'kaplamastd', 'ut', 'sertifika'] as const;
 export const SET_NITELIKLERI = [...SET_LISTE_NITELIKLERI, ...OLCU_NITELIKLERI] as const;
 export type SetNiteligi = (typeof SET_NITELIKLERI)[number];
 // K5: bu kadar karttan genişi kayıtta "bu kadar geniş olduğunu biliyorum" işareti ister.
@@ -376,7 +379,13 @@ export const setOnizlemeSorgusu = z.object({
     }
   }).pipe(z.array(setNiteligi).max(SET_NITELIKLERI.length)),
 }).strict();
-export const setOnizlemeCevabi = z.object({ uyanSayisi: z.number().int(), uyanlar: z.array(setUyanKarti), sartli: z.boolean(), hesap: zamanSemasi });
+// 4280 (Risk b4): uymayan yakın kartlar: ana kartla aynı aile ve formda, en az alanı tutmayan ilk 20; neden tutmayan alanlardır.
+export const YAKIN_EN_COK = 20;
+export const setYakinKarti = z.object({ no: z.number().int(), kod: z.string().nullable(), ad: z.string().nullable(), neden: z.string() });
+export const setOnizlemeCevabi = z.object({
+  uyanSayisi: z.number().int(), uyanlar: z.array(setUyanKarti), sartli: z.boolean(), hesap: zamanSemasi,
+  yakinlar: z.array(setYakinKarti).max(YAKIN_EN_COK),
+});
 export type SetOnizlemeCevabi = z.output<typeof setOnizlemeCevabi>;
 
 // Kartın Alternatifler bölümü: kendi ve üst kapsamlardan gelen sınırlar, eşdeğerler.

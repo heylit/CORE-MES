@@ -282,4 +282,35 @@ describe('Malzemeler alternatif seti ve seçili kartlar (3572-1)', () => {
     await tamam(yonetici, 'POST', y2, { surum: s2, hedefler: [h(uyan)], genisOnay: false });
     assert.equal((await bolum(uyan)).setler.find((x) => x.ad === 'ORN AK-2')!.tur, 'sartli');
   });
+  test('ALS-4280: ayrı standart alanları ve sertifika okunur, uymayan yakın kartlar nedenle gelir (en çok 20, aynı aile ve form); eski standart seti genişlemez', async () => {
+    const aile = (grade: string, d: number, opts: Record<string, unknown>, sertifika: string[]) =>
+      cubuk(grade, d, { fam: 'orn4280', opts: { durum: 'T6', yuzey: 'Ham', ...opts }, com: { ad: 'ORN 4280', birim: 'adet', sertifika } });
+    const std = { kimstd: 'EN ISO 683-1', mekstd: 'EN ISO 683-1', olcustd: 'EN 10060' };
+    const ana = await kartAc(aile('C45', 50, std, ['EN 10204 3.1']));
+    const uyan = await kartAc(aile('C45', 52, { ...std, mekstd: 'EN 10277' }, ['EN 10204 3.1', 'EN 10204 2.2']));
+    const tekEksik = await kartAc(aile('C45', 52, std, ['EN 10204 2.2']));
+    const ikiEksik = await kartAc(aile('C45', 52, { ...std, mekstd: 'ASTM A108' }, ['EN 10204 2.2']));
+    await kartAc({ ...aile('C45', 52, std, ['EN 10204 2.2']), form: 'lama', dims: { a: 20, b: 60, l: 3000 } });
+    const nitelikler = [
+      { nitelik: 'kimstd', kip: 'birebir', degerler: null, alt: null, ust: null },
+      { nitelik: 'mekstd', kip: null, degerler: ['EN ISO 683-1', 'EN 10277'], alt: null, ust: null },
+      { nitelik: 'sertifika', kip: 'birebir', degerler: null, alt: null, ust: null },
+      { nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 5 },
+    ];
+    const on = await tamam<SetOnizlemeCevabi>(okuyucu, 'GET',
+      `/malzeme-alternatifleri/kart/${String(ana)}/set-onizleme?nitelikler=${encodeURIComponent(JSON.stringify(nitelikler))}`);
+    assert.deepEqual(on.uyanlar.map((u) => u.no), [uyan]);
+    assert.deepEqual(on.yakinlar.map((y) => [y.no, y.neden]), [
+      [tekEksik, 'sertifika EN 10204 2.2 (istenen EN 10204 3.1)'],
+      [ikiEksik, 'mekanik standart ASTM A108 · sertifika EN 10204 2.2 (istenen EN 10204 3.1)'],
+    ]);
+    // b1: birleşik 'standart' listesi ayrı alanlardan beslenmez; ayrı alanı dolu kart eski sete girmez.
+    const eski = [{ nitelik: 'standart', degerler: ['EN ISO 683-1'], alt: null, ust: null }];
+    const eskiOn = await tamam<SetOnizlemeCevabi>(okuyucu, 'GET',
+      `/malzeme-alternatifleri/kart/${String(ana)}/set-onizleme?nitelikler=${encodeURIComponent(JSON.stringify(eski))}`);
+    assert.equal(eskiOn.uyanSayisi, 0);
+    const k = await tamam<{ id: number; uyanSayisi: number }>(yonetici, 'POST', '/malzeme-alternatifleri/setler/kaydet', setGovdesi(ana, { ad: 'ORN 4280', nitelikler }));
+    assert.equal(k.uyanSayisi, 1);
+    assert.deepEqual((await bolum(ana)).setler.find((t) => t.id === k.id)!.nitelikler.map((n) => n.nitelik), ['kimstd', 'mekstd', 'sertifika', 'd']);
+  });
 });
