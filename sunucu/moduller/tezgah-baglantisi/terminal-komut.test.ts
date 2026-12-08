@@ -16,7 +16,7 @@ import { emirBaslat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '.
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { BASKA_MAKINE_PAYI, SAYAC_OKUNMADI, SAYAC_SIFIRLANDI, artislar, durusBasi, terminalFarki } from './deneme-kurallar.ts';
 import { eslemeYaz, ornekYaz, sayacDegisimiYaz } from './sorgular.ts';
-import { ESLENMEDI, IS_DEGISTI, SUREN_IS_YOK, TEZGAH_CALISIYOR, farkOku, terminalHedefi } from './terminal-komut.ts';
+import { ESLENMEDI, IS_DEGISTI, IS_DURDU, SUREN_IS_YOK, TEZGAH_CALISIYOR, farkOku, terminalHedefi } from './terminal-komut.ts';
 
 // Kart 4289: örnek makine terminali komutları. Gerçek PostgreSQL; makine, cihaz ve emir adları uydurmadır (ORN-). Anlar sabittir
 // (2026-04-10); sunucunun "şimdi"si onlardan sonradır, beklenti şimdiye bağlı değildir. Farkı okuyan yardımcı ileri bir an verir (açık kullanım dahil).
@@ -98,6 +98,11 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     `SELECT olay, to_char(zaman AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS zaman
        FROM (SELECT olay, zaman FROM uretim_kaydi WHERE is_emri_id = $1 UNION ALL SELECT olay, zaman FROM uretim_olayi WHERE is_emri_id = $1) o
       ORDER BY o.zaman`, [isEmriId]);
+  const durumu = async (cihaz = 'ORN-T01') => {
+    const c = await app.inject({ method: 'GET', url: `/api/tezgah-baglantisi/terminal/${cihaz}`, headers: { cookie: cerez.get('yonetici') ?? '' } });
+    assert.equal(c.statusCode, 200, c.body);
+    return c.json<{ is: { emirId: number; isEmriId: number; durdu: boolean } | null; fark: number | null; tezgah: number | null; terminal: number | null; neden: string | null }>();
+  };
   let sayac = 100;
   const artir = async (hhmm: string, n = 1) => {
     await o().vt.tx(async (db) => {
@@ -189,7 +194,9 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     assert.equal((await komut('yonetici', 'ORN-YOK', 'devam')).statusCode, 404);
   });
 
-  test('sayaç okunmadıysa onay 409, yazı yok', async () => {
+  test('sayaç okunmadıysa ekranın okuduğu fark yok ve nedeni yazar; onay 409, yazı yok', async () => {
+    assert.deepEqual(await durumu(), { is: { emirId, isEmriId, durdu: false }, fark: null, tezgah: null, terminal: null, neden: SAYAC_OKUNMADI });
+    assert.deepEqual(await durumu('ORN-T03'), { is: null, fark: null, tezgah: null, terminal: null, neden: ESLENMEDI });
     const c = await komut('yonetici', 'ORN-T01', 'sayim-onayla', { fark: 1 });
     assert.equal(c.statusCode, 409, c.body);
     assert.match(c.body, /fark/i);
@@ -204,6 +211,9 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     const c = await komut('yonetici', 'ORN-T01', 'durdur', { durusNedeniId });
     assert.equal(c.statusCode, 200, c.body);
     assert.deepEqual((await olaylar()).at(-1), { olay: 'durdur', zaman: z('08:30') });
+    assert.deepEqual(await durumu(), { is: { emirId, isEmriId, durdu: true }, fark: null, tezgah: null, terminal: null, neden: IS_DURDU });
+    const fire = await komut('yonetici', 'ORN-T01', 'fire', { adet: 1, hurdaNedeniId });
+    assert.equal(fire.json<{ mesaj: string }>().mesaj, IS_DURDU);
     const d = await komut('yonetici', 'ORN-T01', 'devam');
     assert.equal(d.statusCode, 200, d.body);
     assert.equal((await olaylar()).at(-1)?.olay, 'devam');
@@ -212,6 +222,7 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
 
   test('istemcinin farkı eskiyse 409 "fark değişti", yazı yok; doğru fark sağlam yazılır, kadran farkı 0, iz kaynak ve sayaçla', async () => {
     await artir('08:01', 5);
+    assert.deepEqual(await durumu(), { is: { emirId, isEmriId, durdu: false }, fark: 5, tezgah: 5, terminal: 0, neden: null });
     const eski = await komut('yonetici', 'ORN-T01', 'sayim-onayla', { fark: 7 });
     assert.equal(eski.statusCode, 409, eski.body);
     assert.match(eski.body, /Fark değişti, yeniden bakın \(tezgâh 5, terminal 0\)/);

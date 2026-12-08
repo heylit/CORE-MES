@@ -7,7 +7,9 @@ import type { TezgahBaglantisiDurumCevabi, TezgahDurumu } from '#paylasilan/sozl
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ORNEK_DURUM } from './fikstur.ts';
 import { ORNEK_DURUS, ORNEK_SAYIM } from './fikstur-deneme.ts';
-import { MakineTerminali, ORNEK_TERMINAL_NOTU } from './MakineTerminali.tsx';
+import type { TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
+import { act, waitFor } from '@testing-library/react';
+import { DURUS_TEZGAH_CALISIYOR, FARK_YOK_NOTU, MakineTerminali, ORNEK_TERMINAL_NOTU } from './MakineTerminali.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -43,16 +45,6 @@ describe('Örnek makine terminali (kart 4286)', () => {
     expect(within(is).getByText('+1')).toBeTruthy();
     expect(screen.getByText(ORNEK_TERMINAL_NOTU)).toBeTruthy();
     expect(await screen.findByText('O1204', { exact: false })).toBeTruthy();
-  });
-
-  it('operatör düğmeleri pasif ve ekran yalnız GET ister (hiçbir şey yazmaz)', async () => {
-    const istekler = ac();
-    await screen.findByLabelText('Aktif iş');
-    const grup = screen.getByRole('group', { name: 'Operatör düğmeleri (örnek)' });
-    const dugmeler = within(grup).getAllByRole('button') as HTMLButtonElement[];
-    expect(dugmeler).toHaveLength(4);
-    expect(dugmeler.every((d) => d.disabled)).toBe(true);
-    expect(istekler.every((i) => i.yontem === 'GET')).toBe(true);
   });
 
   it('bugünkü duruşlar sınıfıyla, en yenisi üstte listelenir', async () => {
@@ -153,5 +145,164 @@ describe('Örnek makine terminali (kart 4286)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
     expect(await screen.findByLabelText('Aktif iş')).toBeTruthy();
     expect(istekler.filter((i) => i.adres.includes('/deneme/sayim'))).toHaveLength(2);
+  });
+});
+
+// Kart 4289: düğmeler üretim emrine yazar. Sunucu sahte; yazma yalnız bu beş komut ucuna gider.
+const KOMUT_UCU = /\/api\/tezgah-baglantisi\/terminal\/ORN-T01\/(sayim-onayla|fire|durdur|devam|bitir)$/;
+const IS = { emirId: 11, isEmriId: 21, durdu: false };
+interface Yazan {
+  terminal?: TerminalDurumCevabi[]; yetkili?: boolean; smartesli?: boolean; tezgahDurumu?: TezgahDurumu; komut?: { durum: number; govde: unknown };
+}
+function yazan({ terminal = [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null }], yetkili = true, smartesli = false, tezgahDurumu = 'calisiyor', komut = { durum: 200, govde: { emirId: 11, isEmriId: 21 } } }: Yazan = {}) {
+  const istekler: { yontem: string; adres: string; govde: unknown }[] = [];
+  const durum = ORNEK_DURUM();
+  const t = durum.tezgahlar.find((x) => x.cihazAdi === 'ORN-T01')!;
+  if (!smartesli) t.smartes = null;
+  t.durum = tezgahDurumu;
+  let okuma = 0;
+  vi.stubGlobal('fetch', vi.fn(async (a: string, s?: RequestInit) => {
+    const yontem = s?.method ?? 'GET';
+    istekler.push({ yontem, adres: a, govde: typeof s?.body === 'string' ? JSON.parse(s.body) as unknown : undefined });
+    if (a.endsWith('/api/oturum')) return json(200, { kullanici: { id: 1, ad: 'ORN Operatör', kullaniciAdi: 'orn', islemler: yetkili ? ['sayfa.tezgah-baglantisi', 'terminal.uret'] : ['sayfa.tezgah-baglantisi'], roller: [] } });
+    if (yontem !== 'GET') return KOMUT_UCU.test(a) ? json(komut.durum, komut.govde) : json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
+    if (a.endsWith('/tezgah-baglantisi/terminal/ORN-T01')) { const c = terminal[Math.min(okuma, terminal.length - 1)]; okuma += 1; return json(200, c); }
+    if (a.includes('/deneme/sayim')) return json(200, ORNEK_SAYIM());
+    if (a.includes('/deneme/durus')) return json(200, ORNEK_DURUS());
+    if (a.endsWith('/tezgah-baglantisi/durum')) return json(200, durum);
+    if (a.includes('/hurda-nedenleri')) return json(200, { nedenler: [{ id: 4, kod: 'ORN-H', ad: 'ORN Ölçü dışı', aktif: true }] });
+    if (a.includes('/durus-nedenleri')) return json(200, { nedenler: [{ id: 6, kod: 'ORN-D', ad: 'ORN Takım değişimi', aktif: true }] });
+    return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
+  }));
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<MemoryRouter initialEntries={['/tezgah-baglantisi/terminal?tezgah=ORN-T01']}><QueryClientProvider client={istemci}><BildirimSaglayici><MakineTerminali /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
+  const yazmalar = () => istekler.filter((i) => i.yontem !== 'GET');
+  const okumalar = () => istekler.filter((i) => i.yontem === 'GET' && i.adres.endsWith('/tezgah-baglantisi/terminal/ORN-T01')).length;
+  return { istekler, yazmalar, okumalar };
+}
+const dugme = (ad: string) => within(screen.getByRole('group', { name: 'Operatör düğmeleri' })).getByRole('button', { name: new RegExp(`^${ad}`) }) as HTMLButtonElement;
+const etkin = async (ad: string) => { await waitFor(() => { expect(dugme(ad).disabled).toBe(false); }); };
+
+describe('Örnek makine terminali yazar (kart 4289)', () => {
+  it('üst not düğmelerin gerçek kayıt yazdığını ve tezgâha komut gitmediğini söyler', async () => {
+    yazan();
+    expect(await screen.findByText(/Düğmeler gerçek üretim kaydı yazar/)).toBeTruthy();
+    expect(screen.getByText(/Tezgâha hiçbir komut gönderilmez/)).toBeTruthy();
+  });
+
+  it('SmartES\'ten sayılan makinede dört düğme pasif ve nedeni yazar', async () => {
+    yazan({ smartesli: true });
+    expect(await screen.findByText(/SmartES'ten sayılıyor/)).toBeTruthy();
+    for (const ad of ['Sayımı onayla', 'Duruş nedeni', 'Fire', 'Bitir']) expect(dugme(ad).disabled, ad).toBe(true);
+  });
+
+  it('terminal yetkisi yoksa dört düğme pasif ve nedeni yazar', async () => {
+    yazan({ yetkili: false });
+    expect(await screen.findByText(/terminal yetkisi gerekir/)).toBeTruthy();
+    for (const ad of ['Sayımı onayla', 'Duruş nedeni', 'Fire', 'Bitir']) expect(dugme(ad).disabled, ad).toBe(true);
+  });
+
+  it('fark 0 ya da sunucu farkı yoksa onay pasif ve nedeni yazar; tezgâh çalışırken duruş nedeni pasif ve nedeni yazar', async () => {
+    yazan({ terminal: [{ is: IS, fark: 0, tezgah: 7, terminal: 7, neden: null }] });
+    expect(await screen.findByText(FARK_YOK_NOTU)).toBeTruthy();
+    expect(dugme('Sayımı onayla').disabled).toBe(true);
+    expect(screen.getByText(DURUS_TEZGAH_CALISIYOR)).toBeTruthy();
+    expect(dugme('Duruş nedeni').disabled).toBe(true);
+    await etkin('Fire');
+    cleanup();
+    yazan({ terminal: [{ is: IS, fark: null, tezgah: null, terminal: null, neden: 'ORN sayaç sıfırlandı' }] });
+    expect(await screen.findByText('ORN sayaç sıfırlandı')).toBeTruthy();
+    expect(dugme('Sayımı onayla').disabled).toBe(true);
+  });
+
+  it('onay penceresi sunucunun sayılarını gösterir, gövde {fark} gider, başarıda sayılar yeniden okunur', async () => {
+    const k = yazan();
+    await etkin('Sayımı onayla');
+    fireEvent.click(dugme('Sayımı onayla'));
+    const p = await screen.findByRole('dialog');
+    expect(within(p).getByText('10')).toBeTruthy();
+    expect(within(p).getByText('7')).toBeTruthy();
+    const once = k.okumalar();
+    fireEvent.click(within(p).getByRole('button', { name: /3 sağlam yaz/ }));
+    await waitFor(() => { expect(k.yazmalar()).toHaveLength(1); });
+    expect(k.yazmalar()[0]).toMatchObject({ yontem: 'POST', govde: { fark: 3 } });
+    expect(k.yazmalar()[0]!.adres).toMatch(/\/sayim-onayla$/);
+    await waitFor(() => { expect(k.okumalar()).toBeGreaterThan(once); });
+  });
+
+  it('ret (fark değişti) mesajı pencerede kalır, sayılar ve düğme etiketi yenilenir', async () => {
+    yazan({
+      terminal: [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null }, { is: IS, fark: 2, tezgah: 10, terminal: 8, neden: null }],
+      komut: { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'ORN fark değişti' } },
+    });
+    await etkin('Sayımı onayla');
+    fireEvent.click(dugme('Sayımı onayla'));
+    const p = await screen.findByRole('dialog');
+    fireEvent.click(within(p).getByRole('button', { name: /3 sağlam yaz/ }));
+    expect(await within(p).findByText('ORN fark değişti')).toBeTruthy();
+    expect(await within(p).findByRole('button', { name: /2 sağlam yaz/ })).toBeTruthy();
+    expect(within(p).getByText('8')).toBeTruthy();
+  });
+
+  it('fire: neden seçilmeden yazılmaz; gövde adet ve neden', async () => {
+    const k = yazan();
+    await etkin('Fire');
+    fireEvent.click(dugme('Fire'));
+    const p = await screen.findByRole('dialog');
+    const yaz = within(p).getByRole('button', { name: /Fireyi yaz/ }) as HTMLButtonElement;
+    expect(yaz.disabled).toBe(true);
+    fireEvent.change(within(p).getByLabelText(/Adet/), { target: { value: '2' } });
+    await within(p).findByRole('option', { name: 'ORN Ölçü dışı' });
+    fireEvent.change(within(p).getByLabelText(/Fire nedeni/), { target: { value: '4' } });
+    expect(yaz.disabled).toBe(false);
+    fireEvent.click(yaz);
+    await waitFor(() => { expect(k.yazmalar()).toHaveLength(1); });
+    expect(k.yazmalar()[0]).toMatchObject({ govde: { adet: 2, hurdaNedeniId: 4 } });
+    expect(k.yazmalar()[0]!.adres).toMatch(/\/fire$/);
+  });
+
+  it('duruş: tezgâh duruyorsa neden seçilip yazılır (an gönderilmez); iş durduysa Devam yazar', async () => {
+    const k = yazan({ tezgahDurumu: 'bekliyor' });
+    await etkin('Duruş nedeni');
+    fireEvent.click(dugme('Duruş nedeni'));
+    const p = await screen.findByRole('dialog');
+    await within(p).findByRole('option', { name: 'ORN Takım değişimi' });
+    fireEvent.change(within(p).getByLabelText(/Duruş nedeni/), { target: { value: '6' } });
+    fireEvent.click(within(p).getByRole('button', { name: /İşi durdur/ }));
+    await waitFor(() => { expect(k.yazmalar()).toHaveLength(1); });
+    expect(k.yazmalar()[0]!.govde).toEqual({ durusNedeniId: 6 });
+    cleanup();
+    const d = yazan({ terminal: [{ is: { ...IS, durdu: true }, fark: null, tezgah: null, terminal: null, neden: 'İş durdu; sayım için önce devam edin.' }] });
+    await etkin('Devam');
+    expect(dugme('Fire').disabled).toBe(true);
+    fireEvent.click(dugme('Devam'));
+    await waitFor(() => { expect(d.yazmalar()).toHaveLength(1); });
+    expect(d.yazmalar()[0]!.adres).toMatch(/\/devam$/);
+  });
+
+  it('Bitir basılı tutulmadan yazmaz; 1200 ms tutulunca bitir gider', async () => {
+    const k = yazan();
+    await etkin('Bitir');
+    vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame', 'performance', 'setTimeout', 'clearTimeout', 'Date'] });
+    const b = dugme('Bitir');
+    fireEvent.pointerDown(b);
+    act(() => { vi.advanceTimersByTime(500); });
+    fireEvent.pointerUp(b);
+    expect(k.yazmalar()).toHaveLength(0);
+    fireEvent.pointerDown(b);
+    act(() => { vi.advanceTimersByTime(1300); });
+    vi.useRealTimers();
+    await waitFor(() => { expect(k.yazmalar()).toHaveLength(1); });
+    expect(k.yazmalar()[0]!.adres).toMatch(/\/bitir$/);
+  });
+
+  it('ekran yalnız beş komut ucuna yazar', async () => {
+    const k = yazan({ tezgahDurumu: 'bekliyor' });
+    await etkin('Fire');
+    fireEvent.click(dugme('Sayımı onayla'));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /3 sağlam yaz/ }));
+    await waitFor(() => { expect(k.yazmalar().length).toBeGreaterThan(0); });
+    expect(k.yazmalar().every((y) => KOMUT_UCU.test(y.adres))).toBe(true);
+    expect(k.istekler.filter((i) => i.yontem !== 'GET' && !KOMUT_UCU.test(i.adres))).toEqual([]);
   });
 });

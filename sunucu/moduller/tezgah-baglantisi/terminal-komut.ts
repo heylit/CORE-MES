@@ -1,10 +1,10 @@
 import type { Db } from '#cekirdek/db.ts';
 import { kayitNoktasi } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, UygulamaHatasi } from '#cekirdek/hata.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import type { TerminalKomutCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
+import type { TerminalDurumCevabi, TerminalKomutCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { adimMakineSayimlari, emirBitir, emirDevam, emirDurdur, emirSayim, isEmriOzeti, makineIsAraliklari, makinelerdekiIsler } from '../uretim-emirleri/disari.ts';
 import { artislar, durusBasi, terminalFarki } from './deneme-kurallar.ts';
 import type { TerminalFarki } from './deneme-kurallar.ts';
@@ -22,6 +22,8 @@ export interface TerminalHedefi {
   emirId: number;
   isEmriId: number;
   cevrimdeParca: number;
+  // Makinede açık kullanım yok, adım durmuş (yalnız devam hedefi).
+  durdu: boolean;
 }
 
 export const ESLENMEDI = 'Tezgâh bir makineyle eşlenmedi; önce Eşleme sekmesinden makine seçin.';
@@ -32,21 +34,19 @@ export const farkDegisti = (f: TerminalFarki): string =>
   `Fark değişti, yeniden bakın (tezgâh ${String(f.tezgah ?? '-')}, terminal ${String(f.terminal ?? '-')}).`;
 export const FARK_YOK = 'Yazılacak fark yok.';
 
-// Devam, durmuş işe gider: durdurma makinenin kullanımını kapatır, makinedeki son kullanımın adımı bitmemişse hedef odur.
-export async function terminalHedefi(db: Db, cihazAdi: string, komut?: TerminalKomutu): Promise<TerminalHedefi> {
+// Durdurma makinenin kullanımını kapatır: açık kullanım yoksa makinedeki son kullanımın adımı bitmemişse hedef odur (durmuş; yalnız devam).
+export async function terminalHedefi(db: Db, cihazAdi: string): Promise<TerminalHedefi> {
   const e = await esleme(db);
   const c = e.cihazlar.find((x) => x.cihazAdi === cihazAdi);
   if (c === undefined) throw bulunamadi('Tezgâh bulunamadı.');
   if (c.makineId === null) throw cakisma(ESLENMEDI);
   const is = (await makinelerdekiIsler(db, [c.makineId])).get(c.makineId);
-  if (is !== undefined) return { cihazAdi, makineId: c.makineId, emirId: is.emirId, isEmriId: is.isEmriId, cevrimdeParca: c.cevrimdeParca };
-  if (komut === 'devam') {
-    const son = ((await makineIsAraliklari(db, [c.makineId], new Date(0).toISOString(), new Date().toISOString())).get(c.makineId) ?? [])
-      .filter((a) => a.isEmriId !== null).at(-1);
-    const ozet = son?.isEmriId == null ? null : await isEmriOzeti(db, son.isEmriId);
-    if (ozet !== null && ozet !== undefined && ozet.durum === 'calisiyor') {
-      return { cihazAdi, makineId: c.makineId, emirId: ozet.uretimEmriId, isEmriId: ozet.id, cevrimdeParca: c.cevrimdeParca };
-    }
+  if (is !== undefined) return { cihazAdi, makineId: c.makineId, emirId: is.emirId, isEmriId: is.isEmriId, cevrimdeParca: c.cevrimdeParca, durdu: false };
+  const son = ((await makineIsAraliklari(db, [c.makineId], new Date(0).toISOString(), new Date().toISOString())).get(c.makineId) ?? [])
+    .filter((a) => a.isEmriId !== null).at(-1);
+  const ozet = son?.isEmriId == null ? null : await isEmriOzeti(db, son.isEmriId);
+  if (ozet?.durum === 'calisiyor') {
+    return { cihazAdi, makineId: c.makineId, emirId: ozet.uretimEmriId, isEmriId: ozet.id, cevrimdeParca: c.cevrimdeParca, durdu: true };
   }
   throw cakisma(SUREN_IS_YOK);
 }
@@ -75,11 +75,29 @@ async function hedefDegismedi(db: Db, h: TerminalHedefi, kapanabilir: boolean): 
   if (is?.isEmriId !== h.isEmriId || is.emirId !== h.emirId) throw cakisma(IS_DEGISTI);
 }
 
+export const IS_DURDU = 'İş durdu; sayım için önce devam edin.';
+
+// Ekranın okuduğu hâl: iş yoksa ya da eşleme yoksa iş null ve neden; durmuş işte fark yok.
+export async function terminalDurumu(db: Db, cihazAdi: string, simdi = new Date()): Promise<TerminalDurumCevabi> {
+  let h: TerminalHedefi;
+  try {
+    h = await terminalHedefi(db, cihazAdi);
+  } catch (e) {
+    if (e instanceof UygulamaHatasi && e.kod === 'CAKISMA') return { is: null, fark: null, tezgah: null, terminal: null, neden: e.message };
+    throw e;
+  }
+  const is = { emirId: h.emirId, isEmriId: h.isEmriId, durdu: h.durdu };
+  if (h.durdu) return { is, fark: null, tezgah: null, terminal: null, neden: IS_DURDU };
+  const f = await farkOku(db, h, simdi);
+  return { is, fark: f.fark, tezgah: f.tezgah, terminal: f.terminal, neden: f.neden };
+}
+
 export async function terminalKomutu(
   db: Db, kullanici: Kullanici, cihazAdi: string, komut: TerminalKomutu, govde: TerminalGovdesi,
   denetimEki: (satirlar: readonly DenetimSecimi[]) => void, simdi = new Date(),
 ): Promise<TerminalKomutCevabi> {
-  const h = await terminalHedefi(db, cihazAdi, komut);
+  const h = await terminalHedefi(db, cihazAdi);
+  if (h.durdu && komut !== 'devam') throw cakisma(IS_DURDU);
   // Aynı makineye iki örnek terminal komutu sırayla işlenir (iki eş zamanlı onay aynı farkı iki kez yazmasın).
   await islemKilidiAl(db, 'tezgah-terminali', h.makineId);
   // Denetim eki en çok 8 alan: komut uç yolunda, emir adımdan bulunur.

@@ -1,13 +1,13 @@
 import { uc } from '#cekirdek/uc.ts';
 import { tezgahAyrintisiCevabi, tezgahBaglantisiDurumCevabi, tezgahParametresi, tezgahTakimTablosuCevabi, tezgahTuruCevabi, tezgahTuruGovdesi } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import {
-  denemeSorgusu, terminalDurdurGovdesi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
+  denemeSorgusu, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
 } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { ortamIstemcisi } from './baglanti.ts';
 import * as deneme from './deneme-servis.ts';
 import { lsv2Bellegi, turBellegi } from './isler.ts';
 import * as servis from './servis.ts';
-import { terminalKomutu } from './terminal-komut.ts';
+import { terminalDurumu, terminalKomutu } from './terminal-komut.ts';
 
 // Deneme ekranı okunan değerleri gösterir; yazmalar tezgâh türü seçimi, eşleme ve örnek terminal komutlarıdır. Sayfa işlemi hiçbir role verilmez (yalnız yönetici).
 export const uclar = [
@@ -105,6 +105,14 @@ export const uclar = [
     isle: ({ db }) => deneme.gecis(db),
   }),
   // Örnek makine terminali (4289): üretim emrine Üretim Terminali'nin yetkisiyle yazar (yeni işlem yok); tezgâha hiçbir şey gönderilmez.
+  uc({
+    yontem: 'GET',
+    yol: '/tezgah-baglantisi/terminal/:cihazAdi',
+    yetki: { biri: ['sayfa.tezgah-baglantisi', 'terminal.uret'] },
+    parametre: tezgahParametresi,
+    cevap: terminalDurumCevabi,
+    isle: ({ db, parametre }) => terminalDurumu(db, parametre.cihazAdi),
+  }),
   uc({
     yontem: 'POST',
     yol: '/tezgah-baglantisi/terminal/:cihazAdi/sayim-onayla',
