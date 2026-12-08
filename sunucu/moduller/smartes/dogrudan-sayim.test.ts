@@ -12,10 +12,10 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { smartesHareketi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
-import { DOGRUDAN_SINIRI, dogrudanKayitAni, eksiFarkBekler, ONAY_ILETILERI, sayimYazimiKipi, yaslanmisAn } from './kurallar.ts';
+import { DOGRUDAN_SINIRI, dogrudanKayitAni, eksiFarkBekler, ONAY_ILETILERI, sayimYazilamamaTuru, sayimYazimiKipi, yaslanmisAn } from './kurallar.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { gonderimTuru, hareketleriYaz, kaliteAmbarTuru, listeTuru, okumaTuru, sayimlariYaz, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { gonderimTuru, hareketleriYaz, kaliteAmbarTuru, listeTuru, okumaTuru, sayimlariYaz, sayimYazilamamaNedeni, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -33,6 +33,17 @@ test('4277 D2 kurallar: kip, sayaç sıfırlanması koruması, kayıt anı ve ya
   assert.equal(yaslanmisAn(okunma, '2026-12-01T10:07:00.000Z').toISOString(), '2026-12-01T10:07:00.000Z');
   assert.equal(yaslanmisAn(okunma, '2026-12-01T10:00:00.000Z').toISOString(), '2026-12-01T10:05:00.000Z');
   assert.equal(yaslanmisAn(okunma, null).toISOString(), '2026-12-01T10:05:00.000Z');
+});
+
+test('4277 D4 kurallar: yazılamayan sayımın nedeni türüyle; bekleme önce, ileti başıyla tanınır, tanınmayan diğer', () => {
+  const bilinen = { 'adim-calismiyor': ['ORN adım kapalı.'], 'emir-kapali': ['ORN emir kapalı.'] } as const;
+  assert.deepEqual([
+    ['kisi-eslenmedi', null], ['fire-eslenmedi', 'ORN adım kapalı.'], [null, 'ORN adım kapalı.'], [null, 'ORN emir kapalı. Müdür açar'],
+    [null, 'duplicate key value violates unique constraint "orn_tablo_pkey"'], [null, null], ['eksi-fark', null],
+  ].map(([b, h]) => sayimYazilamamaTuru(b ?? null, h ?? null, bilinen)), ['kisi-eslenmedi', 'fire-eslenmedi', 'adim-calismiyor', 'emir-kapali', 'diger', 'diger', 'diger']);
+  // Gerçek iletiler: CORE komutunun ve onay yolunun sabitleri.
+  assert.deepEqual([ONAY_ILETILERI.isEmriYok, ONAY_ILETILERI.kaynakDegisti, ONAY_ILETILERI.eksiFire].map((h) => sayimYazilamamaNedeni(null, h)),
+    ['is-emri-yok', 'kaynak-degisti', 'eksi-fire']);
 });
 
 // 4277: SmartES sayımının doğrudan yazımı. Kuyruk satırı doğduğu kipi taşır; onay kipinde doğan satır kendiliğinden yazılmaz.
@@ -273,7 +284,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     await oku([satir(k, 9331, 5)]);
     const [ret] = await kuyruk(9331);
     assert.equal(ret?.durum, 'hata');
-    assert.ok(ret?.hata);
+    assert.equal(sayimYazilamamaNedeni(null, ret?.hata ?? null), 'adim-calismiyor', String(ret?.hata));
     assert.deepEqual((await gorunum('yazilamayan')).filter((x) => x.smartesId === 9331).length, 1);
     // Aynı satırın "bitir" hareketi yazılmamış sayım varken yazılmaz.
     await vt().sorgu("INSERT INTO smartes_hareket (smartes_id, sira, tur, an, durum, olusma, smartes_kullanici) VALUES (9331, 1, 'bitir', $1, 'bekliyor', $1, 'ORN-OP1')", [new Date(simdi)]);

@@ -44,3 +44,38 @@ export function uretimAkisiHareketleri(db: Db, p: UretimAkisiPenceresi): Promise
     akisParametreleri(p),
   );
 }
+
+// 4277 D4: yazılamayan doğrudan sayım ve fire (CORE reddi, kişi ya da fire eşlemesi bekleyen); yazılan sayım akışta zaten Üretim satırıdır.
+// An: sağlamda farkın okunduğu an, firede red kaydının zamanı (LOG_DATETIME). Ham hata yalnız türü tanımak için döner, akışa çıkmaz.
+export interface SmartesSayimAkisSatiri extends UretimAkisiImleci {
+  id: number;
+  tur: string;
+  adet: number;
+  durum: string;
+  bekleme: string | null;
+  hata: string | null;
+  smartesKullanici: string | null;
+  fireAdi: string | null;
+  isEmriId: number | null;
+  makineKodu: string | null;
+  zaman: string;
+}
+
+const SAYIM_ANI = 'CASE WHEN o.red_id IS NULL THEN o.olusma ELSE coalesce(r.zaman, o.olusma) END';
+const SAYIM_KIMLIGI = "lpad(o.id::text, 12, '0')";
+
+export function uretimAkisiSayimlari(db: Db, p: UretimAkisiPenceresi): Promise<SmartesSayimAkisSatiri[]> {
+  return db.sorgu<SmartesSayimAkisSatiri>(
+    `SELECT o.id::int AS id, o.tur, o.adet, o.durum, o.bekleme, o.hata, o.smartes_kullanici AS "smartesKullanici",
+            coalesce(r.neden, r.neden_kodu) AS "fireAdi", g.is_emri_id AS "isEmriId", coalesce(d.makine_kodu, r.makine_kodu) AS "makineKodu",
+            ${zamanMetni(SAYIM_ANI)} AS zaman, ${AKIS_IMLEC_ANI(SAYIM_ANI)} AS "imlecAni", ${SAYIM_KIMLIGI} AS "imlecId"
+       FROM smartes_adet_onayi o
+       LEFT JOIN smartes_is_emri_durumu d ON d.smartes_id = o.smartes_id
+       LEFT JOIN smartes_red r ON r.smartes_id = o.red_id
+       LEFT JOIN LATERAL (SELECT CASE WHEN count(*) = 1 THEN min(x.is_emri_id) END AS is_emri_id FROM smartes_giden x
+                           WHERE x.smartes_is_emri_no = coalesce(d.is_emri_no, r.is_emri_no)) g ON true
+      WHERE o.dogrudan AND (o.durum = 'hata' OR o.bekleme IN ('kisi-eslenmedi', 'fire-eslenmedi'))
+        AND ${AKIS_KOLU(SAYIM_ANI, SAYIM_KIMLIGI)}`,
+    akisParametreleri(p),
+  );
+}
