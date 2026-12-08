@@ -67,6 +67,7 @@ export {
 export {
   type ElleStatuSatiri, type HazirlikOnaySatiri, elleStatuDefteri, elleStatuEkle, hazirlikOnayDefteri, hazirlikOnayiEkle, isEmriKilitle,
   type ListeSatiri, listeSatirlari, elleMaddeSayilari, listeOlayiEkle, listeMaddesiEkle, listeFotoKaydi,
+  type SonDurumSatiri, sonDurumlar, sonDurumGecmisi, sonDurumEkle, emirlerinSonHareketi,
 } from './sorgular/adim-durumu/sorgular.ts';
 export {
   type SiparisEmriSatiri, hazirligiTamamlananEmirler, siparisEmirleri, siparisEmirleriKilitle, acilisKaynagiYaz, kalemdenCoz, kalemeBagla, type RotaBekleyenEmir, rotaBekleyenEmirler,
