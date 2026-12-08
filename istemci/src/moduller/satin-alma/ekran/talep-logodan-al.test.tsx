@@ -94,6 +94,17 @@ describe('4268/4291 Talepler > Logo\'da ara ve al', () => {
     expect(screen.queryByRole('button', { name: /Seçilenleri al/ })).toBeNull();
   });
 
+  it('satırdaki Al yalnız Alınabilir sekmesinde; Eksikli ve CORE\'da sekmelerinde yok', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ARAMA as never);
+    panel(['satin-alma.oku', 'satin-alma.yaz']);
+    await screen.findByRole('tab', { name: /Alınabilir/ });
+    expect(screen.getAllByRole('button', { name: 'Al' }).length).toBeGreaterThan(0);
+    for (const ad of [/Eksikli/, /CORE'da/]) {
+      fireEvent.click(screen.getByRole('tab', { name: ad }));
+      expect(screen.queryByRole('button', { name: 'Al' })).toBeNull();
+    }
+  });
+
   it('yetkisiz kişi aramaz, nedeni görür', () => {
     const get = vi.spyOn(api, 'get');
     panel(['satin-alma.oku', 'satin-alma.talep-ac']);

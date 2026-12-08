@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { LogodanAlmaKaydi, LogodanSiparisAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
 import { anahtarlar } from '../../ortak/veri/anahtarlar.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { LogoBelgeAramasi } from '../../ortak/arayuz/index.ts';
-import { SiparisAlmaPaneli } from './LogodanAl.tsx';
+import { LogodanAl, SiparisAlmaPaneli } from './LogodanAl.tsx';
+import { SiparisListesi } from './SiparisListesi.tsx';
 
 // 4291 (karar a): Satış siparişlerinde tek "Logo'da ara" penceresi; alabilen pencerede durum, satırın yanında Al ve toplu alma görür.
 // Sunucu cevapları sahte (ORN-).
@@ -19,10 +20,10 @@ const kayit = (ref: number, durum: LogodanAlmaKaydi['durum']): LogodanAlmaKaydi 
 const ARAMA: LogodanSiparisAlmaCevabi = { durum: 'tamam', ileti: null, onayliAcilir: true, kayitlar: [kayit(1, 'alinabilir'), kayit(2, 'alinabilir'), kayit(3, 'eksikli'), kayit(4, 'core')] };
 const YAZAN = ['siparisler.oku', 'siparisler.yaz', 'siparisler.fiyat-oku'];
 
-function ciz(ic: React.ReactNode, islemler: string[]) {
+function ciz(ic: React.ReactNode, islemler: string[], adres = '/') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
-  return render(<QueryClientProvider client={istemci}><MemoryRouter>{ic}</MemoryRouter></QueryClientProvider>);
+  return render(<QueryClientProvider client={istemci}><MemoryRouter initialEntries={[adres]}>{ic}</MemoryRouter></QueryClientProvider>);
 }
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
@@ -76,5 +77,98 @@ describe('4291 Satış siparişleri: Logo\'da ara penceresinde al', () => {
     ciz(<SiparisAlmaPaneli aranan="ORN-SS" />, ['siparisler.oku', 'siparisler.yaz']);
     expect(screen.getByText(/fiyatını görme yetkisi gerekir/)).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
+  });
+
+  // Test bakışı 4291 tur 1: liste kapısı, boş sekme, alınanın kutusu, yeni arama sıfırlaması, eski adres.
+  const listeSunucusu = () => vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol === '/logo/belge-arama-durumu'
+    ? { acik: true, neden: null }
+    : yol.startsWith('/logo/satis-siparisi-alma') ? ARAMA
+      : yol.startsWith('/logo/belge-ara') ? { durum: 'tamam', ileti: null, fiyatGorunur: true, belgeler: [] }
+        : { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, asamalar: [] }) as never);
+  const listedeAra = async () => {
+    fireEvent.click(await screen.findByRole('button', { name: "Logo'da ara" }));
+    const p = await screen.findByRole('dialog');
+    fireEvent.change(within(p).getByLabelText('Aranan'), { target: { value: 'ORN-SS' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Ara' }));
+    return p;
+  };
+
+  it('listede alma yalnız sipariş yazıp fiyat görene; fiyat görmeyen ve okuyan pencerede yalnız okur', async () => {
+    for (const [islemler, alir] of [[YAZAN, true], [['siparisler.oku', 'siparisler.yaz'], false], [['siparisler.oku'], false]] as const) {
+      const get = listeSunucusu();
+      ciz(<SiparisListesi />, [...islemler]);
+      const p = await listedeAra();
+      if (alir) {
+        expect(await within(p).findByRole('tab', { name: /Alınabilir/ })).toBeTruthy();
+        expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?/));
+      } else {
+        await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?tur=satis-siparisi&q=ORN-SS/)));
+        expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/satis-siparisi-alma/));
+        expect(within(p).getByText(/Yalnız okur/)).toBeTruthy();
+      }
+      cleanup();
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('alma kipinde aynı metinle yeniden Ara sonucu yeniden okur ve "Alındı"yı sıfırlar', async () => {
+    const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol === '/logo/belge-arama-durumu' ? { acik: true, neden: null } : ARAMA) as never);
+    vi.spyOn(api, 'post').mockImplementation(async () => ({ siparisId: 501, siparisNo: 'SS-2026-501', onayli: true }) as never);
+    ciz(<LogoBelgeAramasi tur="satis-siparisi" alma={(q) => <SiparisAlmaPaneli aranan={q} />} />, YAZAN);
+    fireEvent.click(await screen.findByRole('button', { name: "Logo'da ara" }));
+    const p = await screen.findByRole('dialog');
+    fireEvent.change(within(p).getByLabelText('Aranan'), { target: { value: 'ORN-SS' } });
+    fireEvent.click(within(p).getByRole('button', { name: 'Ara' }));
+    fireEvent.click((await within(p).findAllByRole('button', { name: 'Al' }))[0]!);
+    expect(await within(p).findByText('Alındı')).toBeTruthy();
+    const once = get.mock.calls.filter((c) => c[0] === '/logo/satis-siparisi-alma?q=ORN-SS').length;
+    fireEvent.click(within(p).getByRole('button', { name: 'Ara' }));
+    await waitFor(() => expect(get.mock.calls.filter((c) => c[0] === '/logo/satis-siparisi-alma?q=ORN-SS').length).toBeGreaterThan(once));
+    await waitFor(() => expect(within(p).queryByText('Alındı')).toBeNull());
+  });
+
+  it('boş Alınabilir sekmesinde toplu alma çubuğu çizilmez', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ({ ...ARAMA, kayitlar: ARAMA.kayitlar.filter((k) => k.durum !== 'alinabilir') }) as never);
+    ciz(<SiparisAlmaPaneli aranan="ORN-SS" />, YAZAN);
+    await screen.findByRole('tab', { name: /Alınabilir/ });
+    expect(screen.queryByRole('button', { name: /Seçilenleri al/ })).toBeNull();
+  });
+
+  it('alınan satırın kutusu pasif; "Seçilenleri al" alınmışı yeniden göndermez', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ARAMA as never);
+    const post = vi.spyOn(api, 'post').mockImplementation(async () => ({ siparisId: 501, siparisNo: 'SS-2026-501', onayli: true }) as never);
+    ciz(<SiparisAlmaPaneli aranan="ORN-SS" />, YAZAN);
+    await screen.findByRole('tab', { name: /Alınabilir/ });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Al' })[0]!);
+    await screen.findByText('Alındı');
+    const kutu = screen.getByRole('checkbox', { name: 'ORN-SS-1 seç' }) as HTMLInputElement;
+    expect(kutu.disabled).toBe(true);
+    expect(kutu.checked).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: /Seçilenleri al \(1\)/ }));
+    await waitFor(() => expect(post).toHaveBeenCalledTimes(2));
+    expect(post.mock.calls.map((c) => c[1])).toEqual([{ no: 'ORN-SS-1' }, { no: 'ORN-SS-2' }]);
+  });
+
+  it('yeni arama gelince seçim ve "Alındı" sıfırlanır', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ARAMA as never);
+    vi.spyOn(api, 'post').mockImplementation(async () => ({ siparisId: 501, siparisNo: 'SS-2026-501', onayli: true }) as never);
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler: YAZAN });
+    const sar = (q: string) => <QueryClientProvider client={istemci}><MemoryRouter><SiparisAlmaPaneli aranan={q} /></MemoryRouter></QueryClientProvider>;
+    const { rerender } = render(sar('ORN-SS'));
+    await screen.findByRole('tab', { name: /Alınabilir/ });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'ORN-SS-2 seç' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Al' })[0]!);
+    await screen.findByText('Alındı');
+    expect(screen.queryByRole('button', { name: /Seçilenleri al \(\d\)/ })?.textContent).toMatch(/\(0\)/);
+    rerender(sar('ORN-SS-'));
+    await waitFor(() => expect(screen.queryByText('Alındı')).toBeNull());
+    expect(await screen.findByRole('button', { name: /Seçilenleri al \(2\)/ })).toBeTruthy();
+    expect(screen.queryByText('Alma sonucu')).toBeNull();
+  });
+
+  it('eski /siparisler/logodan-al adresi listeye döner', () => {
+    ciz(<Routes><Route path="/siparisler/logodan-al" element={<LogodanAl />} /><Route path="/siparisler" element={<p>Liste</p>} /></Routes>, YAZAN, '/siparisler/logodan-al');
+    expect(screen.getByText('Liste')).toBeTruthy();
   });
 });

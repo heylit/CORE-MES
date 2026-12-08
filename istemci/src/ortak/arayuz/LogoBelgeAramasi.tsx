@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -82,6 +82,8 @@ export function LogoBelgeAramasi({ tur, baglanacak, alma, dugmeMetni = "Logo'da 
   const [ayrinti, ayrintiYaz] = useState<number | null>(null);
   const [metin, metinYaz] = useState('');
   const [aranan, arananYaz] = useState('');
+  // Alma kipinde her "Ara" parçayı yeniden kurar: aynı metinde de sonuç yeniden okunur, seçim ve "Alındı" sıfırlanır.
+  const [aramaNo, aramaNoYaz] = useState(0);
   const baglar = baglanacak !== undefined;
   const sonuc = useQuery({
     queryKey: ['logo', 'belge-ara', tur, aranan, baglanacak?.id ?? null],
@@ -96,6 +98,7 @@ export function LogoBelgeAramasi({ tur, baglanacak, alma, dugmeMetni = "Logo'da 
     o.preventDefault();
     const q = metin.trim();
     if (q.length >= LOGO_BELGE_ARAMA_EN_AZ) {
+      if (alma !== undefined) aramaNoYaz((n) => n + 1);
       if (q === aranan && alma === undefined) void sonuc.refetch();
       else arananYaz(q);
     }
@@ -178,7 +181,7 @@ export function LogoBelgeAramasi({ tur, baglanacak, alma, dugmeMetni = "Logo'da 
           {baglar && hedef !== null && (hedef.engel !== null
             ? <p className="tc-logo-ara-ileti" role="status">{hedef.engel}</p>
             : <p className="tc-logo-rozet-neden" role="status">{`${hedef.no ?? 'Bu belge'} Logo'ya gitmedi. ${tur === 'proje' ? 'Yalnız aynı kodlu Logo projesi' : 'Yalnız aynı carinin Logo kaydı'} bağlanır.`}</p>)}
-          {alma !== undefined && aranan.length >= LOGO_BELGE_ARAMA_EN_AZ && alma(aranan)}
+          {alma !== undefined && aranan.length >= LOGO_BELGE_ARAMA_EN_AZ && <Fragment key={aramaNo}>{alma(aranan)}</Fragment>}
           {sonuc.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sonuc.error, 'Logo\'da aranamadı.')} yenile={() => { void sonuc.refetch(); }} />}
           {sonuc.data && sonuc.data.durum !== 'tamam' && <p className="tc-logo-ara-ileti" role="alert">{sonuc.data.ileti}</p>}
           {sonuc.data?.durum === 'tamam' && (
