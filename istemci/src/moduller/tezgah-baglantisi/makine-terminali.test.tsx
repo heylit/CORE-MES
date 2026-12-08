@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
@@ -10,7 +10,7 @@ import { MakineTerminali, ORNEK_TERMINAL_NOTU } from './MakineTerminali.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function ac(sayim = ORNEK_SAYIM(), adres = '/tezgah-baglantisi/terminal') {
+function ac(sayim = ORNEK_SAYIM(), adres = '/tezgah-baglantisi/terminal?tezgah=ORN-T01') {
   const istekler: { yontem: string; adres: string }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (a: string, s?: RequestInit) => {
     istekler.push({ yontem: s?.method ?? 'GET', adres: a });
@@ -62,6 +62,21 @@ describe('Örnek makine terminali (kart 4286)', () => {
     ac(s);
     expect(await screen.findByText(/terminalde açılmış iş yok/)).toBeTruthy();
     expect(screen.queryByText('Tezgâh sayımı')).toBeNull();
+  });
+
+  it('tezgâh seçilmeden pano açılır; karta basınca terminal, "Panoya dön" ile pano', async () => {
+    const s = ORNEK_SAYIM();
+    s.makineler.push({ ...s.makineler[0]!, cihazAdi: 'ORN-T05', makine: { id: 5, kod: 'ORN-M-005', ad: 'ORN torna 2' }, isler: [] });
+    ac(s, '/tezgah-baglantisi/terminal');
+    const kart = await screen.findByRole('button', { name: /ORN-T05/ });
+    expect(screen.getByRole('button', { name: /ORN-T01/ })).toBeTruthy();
+    expect(screen.queryByLabelText('Aktif iş')).toBeNull();
+    expect(await screen.findByText('1 duruşun nedeni sorulacak')).toBeTruthy();
+    fireEvent.click(kart);
+    expect(await screen.findByText(/terminalde açılmış iş yok/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Panoya dön' }));
+    expect(await screen.findByRole('button', { name: /ORN-T05/ })).toBeTruthy();
+    expect(screen.queryByLabelText('Aktif iş')).toBeNull();
   });
 
   it('eşlenmiş tezgâh yoksa Eşleme bölümüne yönlendirir', async () => {
