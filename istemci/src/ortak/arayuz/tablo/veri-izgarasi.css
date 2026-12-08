@@ -24,7 +24,6 @@
   display: flex; align-items: center; gap: var(--b-2); padding: var(--b-1) var(--b-2) var(--b-2);
   border-block-end: var(--cizgi-ince) solid var(--edge2); color: var(--muted);
 }
-.tc-tablo-suzuluyor { display: inline-flex; flex: none; color: var(--hazard-ink); }
 .tc-tablo th[data-suzuluyor] .tc-tablo-sutun-menu .tc-dugme.tc-menu-dugme-simge { color: var(--hazard-ink); border-color: var(--edge2); }
 .tc-tablo-suzgec-girdi {
   flex: 1; inline-size: 100%; min-inline-size: 0; block-size: var(--alan-boy); padding: 0 var(--b-2); font: inherit; font-size: var(--yazi-s); font-weight: 400;
@@ -39,3 +38,19 @@
 .tc-tablo tr.tc-tablo-bos-satir > td > * { position: sticky; inset-inline-start: 0; inline-size: fit-content; max-inline-size: 100%; }
 /* Tarayıcının ipucu rengi açık zeminde 4.5:1'in altında kalıyordu. */
 .tc-tablo-suzgec-girdi::placeholder { color: var(--muted); }
+/* 4284: sütun süzgecinin değer listesi girdinin altındadır ve kendi içinde kayar; menü öğeleri hep görünür kalır. */
+.tc-tablo-suzgec-kutu { display: flex; flex-direction: column; min-inline-size: 0; }
+.tc-tablo-suzgec-liste {
+  display: flex; flex-direction: column; margin: 0; padding: var(--b-1) 0; border: 0; border-block-end: var(--cizgi-ince) solid var(--edge2);
+  max-block-size: calc(10 * var(--alan-boy)); overflow-y: auto; overscroll-behavior: contain;
+}
+.tc-tablo-suzgec-deger {
+  display: flex; align-items: center; gap: var(--b-2); min-block-size: var(--alan-boy); padding-inline: var(--b-2);
+  font-size: var(--yazi-s); color: var(--ink); cursor: pointer; border-radius: var(--yari-1);
+}
+.tc-tablo-suzgec-deger:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.tc-tablo-suzgec-deger > span:nth-of-type(1) { flex: 1; min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-tablo-suzgec-tumu { font-weight: 600; }
+.tc-tablo-suzgec-sayi { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tc-tablo-suzgec-bos { color: var(--muted); font-style: italic; }
+.tc-tablo-suzgec-not { margin: 0; padding: var(--b-1) var(--b-2); font-size: var(--yazi-xs); color: var(--muted); }

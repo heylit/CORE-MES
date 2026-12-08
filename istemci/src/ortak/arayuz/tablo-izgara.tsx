@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import type { SutunSabiti, TabloDuzeni } from '../veri/tablo-tercihi.ts';
 import { Menu, type MenuOgesi } from './Menu.tsx';
@@ -281,8 +281,8 @@ export interface BaslikMenusuSecenekleri {
   sigdir: () => void;
   gizle?: () => void;
   grupla?: { metin: string; sec: () => void };
-  // Sütun süzgeci: menünün üstünde girdi; dolu süzgeç menüde "Süzgeci temizle" öğesi de verir.
-  suzgec?: { deger: string; degistir: (deger: string) => void };
+  // Sütun süzgeci: menünün üstünde girdi (ve varsa değer listesi); dolu süzgeç menüde "Süzgeci temizle" öğesi de verir.
+  suzgec?: SutunSuzgeciOzellikleri;
   // Sabitlenince yerinde durmayacak taraf (yapışık pay dolu ya da dar ekranda sağ sütun yapışmaz): öğe pasif görünür.
   sigmaz?: { sol: boolean; sag: boolean };
 }
@@ -290,7 +290,9 @@ export interface BaslikMenusuSecenekleri {
 export function baslikMenusuOgeleri(m: BaslikMenusuSecenekleri): MenuOgesi[] {
   const o: MenuOgesi[] = [];
   const sz = m.suzgec;
-  if (sz && sz.deger !== '') o.push({ anahtar: 'suzgec-temizle', baslik: 'Süzgeci temizle', simge: 'x', sec: () => { sz.degistir(''); } });
+  if (sz && (sz.deger !== '' || (sz.secili ?? null) !== null)) {
+    o.push({ anahtar: 'suzgec-temizle', baslik: 'Süzgeci temizle', simge: 'x', sec: () => { sz.degistir(''); sz.secimDegistir?.(null); } });
+  }
   if (m.siralanir && m.siralamaDegistir) {
     const d = m.siralamaDegistir;
     o.push({ anahtar: 'artan', baslik: 'Artan sırala', simge: 'up', sec: () => { d({ alan: m.sutun, yon: 'artan' }); } });
@@ -328,26 +330,78 @@ export function BaslikMenusu(m: BaslikMenusuSecenekleri) {
   const [sigmaz, sigmazYaz] = useState<{ sol: boolean; sag: boolean } | undefined>(undefined);
   const olc = (o: { currentTarget: HTMLElement }) => { sigmazYaz(sabitSigmaz(o.currentTarget)); };
   const sz = m.suzgec;
+  // 4284: süzülebilen sütunun menü düğmesi süzgeç simgesidir (süzgeç başlıkta görünsün); süzülmeyende üç nokta ve nedeni ipucunda.
+  // Menünün adı değişmez ("X sütunu"): modül ve ekran testleri onu arar.
   return (
     <span className="tc-tablo-sutun-menu" onPointerDownCapture={olc} onKeyDownCapture={olc}>
       <Menu
-        etiket={`${m.baslik} sütunu`} ogeler={baslikMenusuOgeleri({ ...m, sigmaz })}
-        ust={sz ? () => <SutunSuzgeci baslik={m.baslik} deger={sz.deger} degistir={sz.degistir} /> : undefined}
+        etiket={`${m.baslik} sütunu`} simge={sz ? 'suzgec' : 'more'} ipucu={sz ? 'Süz, sırala' : 'Sırala, sabitle, gizle (bu sütun süzülmez)'}
+        ogeler={baslikMenusuOgeleri({ ...m, sigmaz })}
+        ust={sz ? () => <SutunSuzgeci baslik={m.baslik} {...sz} /> : undefined}
       />
     </span>
   );
 }
 
+export interface SutunSuzgeciOzellikleri {
+  deger: string;
+  degistir: (deger: string) => void;
+  // 4284: değer listesi; verilmezse yalnız metin girdisi çıkar. `secili` null: hepsi işaretli.
+  secili?: readonly string[] | null;
+  secimDegistir?: (secili: readonly string[] | null) => void;
+  secenekler?: () => readonly SuzgecSecenegi[];
+}
+
 // Menü açılınca odak girdidedir; yazdıkça liste süzülür, Enter ya da Esc menüyü kapatır, süzgeç kalır.
-function SutunSuzgeci({ baslik, deger, degistir }: { baslik: string; deger: string; degistir: (deger: string) => void }) {
+// 4284: değer listesi girdideki yazıyla daralır; işareti kaldırılan değerin satırları gizlenir, "Tümü" seçimi kaldırır.
+// Bütün değerler yeniden işaretlenince seçim kendiliğinden kalkar (süzgeç etkin görünmez).
+export function SutunSuzgeci({ baslik, deger, degistir, secili = null, secimDegistir, secenekler }: SutunSuzgeciOzellikleri & { baslik: string }) {
+  const kimlik = useId();
+  const liste = secenekler && secimDegistir ? secenekler() : null;
+  const v = tlc(deger.trim());
+  const gorunen = liste ? liste.filter((o) => !v || tlc(o.deger).includes(v)) : [];
+  const isaretli = (d: string) => secili === null || secili.includes(d);
+  const hepsi = liste?.map((o) => o.deger) ?? [];
+  const degis = (d: string, acik: boolean) => {
+    const simdi = secili ?? hepsi;
+    const yeni = acik ? [...simdi.filter((x) => x !== d), d] : simdi.filter((x) => x !== d);
+    secimDegistir?.(hepsi.every((x) => yeni.includes(x)) ? null : yeni);
+  };
   return (
-    <label className="tc-tablo-menu-suzgec">
-      <Simge ad="search" boyut="k" />
-      <input
-        type="search" className="tc-tablo-suzgec-girdi" aria-label={`${baslik} süzgeci`} placeholder="Bu sütunda süz" data-ilk-odak
-        value={deger} onChange={(o) => { degistir(o.target.value); }}
-      />
-    </label>
+    <div className="tc-tablo-suzgec-kutu">
+      <label className="tc-tablo-menu-suzgec">
+        <Simge ad="search" boyut="k" />
+        <input
+          type="search" className="tc-tablo-suzgec-girdi" aria-label={`${baslik} süzgeci`} placeholder="Bu sütunda süz" data-ilk-odak
+          value={deger} onChange={(o) => { degistir(o.target.value); }}
+        />
+      </label>
+      {liste && (
+        <fieldset className="tc-tablo-suzgec-liste" aria-describedby={gorunen.length > DEGER_SINIRI ? `${kimlik}-fazla` : undefined}>
+          <legend className="tc-gizli-etiket">{baslik} değerleri</legend>
+          <label className="tc-tablo-suzgec-deger tc-tablo-suzgec-tumu">
+            <input
+              type="checkbox" checked={secili === null}
+              ref={(el) => { if (el) el.indeterminate = secili !== null && secili.length > 0; }}
+              onChange={(o) => { secimDegistir?.(o.target.checked ? null : []); }}
+            />
+            <span>Tümü</span>
+            <span className="tc-tablo-suzgec-sayi">{liste.reduce((t, o) => t + o.sayi, 0)}</span>
+          </label>
+          {gorunen.slice(0, DEGER_SINIRI).map((o) => (
+            <label key={o.deger} className="tc-tablo-suzgec-deger">
+              <input type="checkbox" checked={isaretli(o.deger)} onChange={(e) => { degis(o.deger, e.target.checked); }} />
+              <span className={o.deger === '' ? 'tc-tablo-suzgec-bos' : undefined}>{o.deger === '' ? BOS_DEGER_ADI : o.deger}</span>
+              <span className="tc-tablo-suzgec-sayi">{o.sayi}</span>
+            </label>
+          ))}
+          {gorunen.length === 0 && <p className="tc-tablo-suzgec-not">Eşleşen değer yok</p>}
+          {gorunen.length > DEGER_SINIRI && (
+            <p id={`${kimlik}-fazla`} className="tc-tablo-suzgec-not">{gorunen.length - DEGER_SINIRI} değer daha; aramayla daraltın</p>
+          )}
+        </fieldset>
+      )}
+    </div>
   );
 }
 
