@@ -55,6 +55,7 @@ describe('4284 kanca: değer listesi ve tablo araması', () => {
     expect(result.current.arama?.etiket).toBe('Emirlerde ara');
     act(() => { result.current.izgara.suzgec?.secimDegistir?.('durum', ['Planlı']); });
     expect(result.current.satirlar.map((r) => r.id)).toEqual([1, 3]);
+    expect(result.current.suzuluyor, 'yalnız değer seçimi de süzmedir').toBe(true);
     expect(result.current.izgara.suzgec?.secenekler?.('durum'), 'kendi seçimi hariç').toEqual([{ deger: 'Planlı', sayi: 2 }, { deger: 'Üretimde', sayi: 1 }]);
     expect(result.current.izgara.suzgec?.secenekler?.('no').map((o) => o.deger), 'öbür sütunun seçimi uygulanır').toEqual(['ORN-1', 'ORN-3']);
     act(() => { result.current.arama?.degistir('orn-3'); });
