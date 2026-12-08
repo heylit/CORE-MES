@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
-import { zamanSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { PAY_TURLERI } from './stok-kontrol-sabitleri.ts';
 
 // 3437: İkame ve alternatifler. Muadil türü: tam (doğrudan), üst (genelde sorunsuz, çoğu zaman pahalı), şartlı (uygulamaya bağlı; açıkça izin ister).
@@ -225,6 +225,42 @@ export const setUyanKarti = z.object({
 });
 export type SetUyanKarti = z.output<typeof setUyanKarti>;
 
+// 4280 (M1 a): alternatifin sabit koşul türleri. Tür içinde değerlerden biri yeter, türler arasında hepsi tutmalı (VE); koşul yoksa her
+// yerde geçerli. Operasyon, bileşenin harcandığı rota adımının operasyon türüdür (metin). Ek işlem notu emirde uyarı olur; onay gerekirse
+// geçerli müşteri onayı olmadan seçilemez; bitiş o gün dahildir; miktar sınırı ana kartın stok birimindedir.
+export const KOSUL_TURLERI = ['mamul', 'musteri', 'operasyon'] as const;
+export type KosulTuru = (typeof KOSUL_TURLERI)[number];
+const kimlik = z.number().int().positive().max(2147483647);
+export const alternatifKosulu = z.object({
+  tur: z.enum(KOSUL_TURLERI),
+  mamulNo: kimlik.nullable(),
+  firmaId: kimlik.nullable(),
+  operasyon: z.string().trim().min(1).max(80).nullable(),
+}).strict().refine((k) => (k.tur === 'mamul') === (k.mamulNo !== null) && (k.tur === 'musteri') === (k.firmaId !== null)
+  && (k.tur === 'operasyon') === (k.operasyon !== null), 'Koşul türüne göre yalnız kendi değeri girilir.');
+export const setKosulu = z.object({
+  kosullar: z.array(alternatifKosulu).max(60),
+  ekIslem: z.string().trim().min(1).max(120).nullable(),
+  onayGerekir: z.boolean(),
+  bitis: tarihSemasi.nullable(),
+  miktarSiniri: z.number().positive().max(99999999999).nullable(),
+}).strict();
+export type SetKosulu = z.output<typeof setKosulu>;
+export type SetKosuluYazimi = z.input<typeof setKosulu>;
+// Okumada koşul satırına görünen ad eklenir (mamul kodu, firma adı, operasyon).
+export const setKosuluOkuma = z.object({
+  kosullar: z.array(z.object({ tur: z.enum(KOSUL_TURLERI), mamulNo: z.number().int().nullable(), firmaId: z.number().int().nullable(), operasyon: z.string().nullable(), ad: z.string() })),
+  ekIslem: z.string().nullable(), onayGerekir: z.boolean(), bitis: z.string().nullable(), miktarSiniri: z.number().nullable(),
+});
+export type SetKosuluOkuma = z.output<typeof setKosuluOkuma>;
+// Müşteri onayı (M2 b: tanım yetkisiyle girilir ve iptal edilir). Özet onay anındaki set özetidir (Risk b2); kapsam sonradan değişmez.
+export const alternatifOnayi = z.object({
+  id: z.number().int(), setId: z.number().int(), firmaId: z.number().int(), firmaAd: z.string(), mamulNo: z.number().int().nullable(), mamulKod: z.string().nullable(),
+  onayNo: z.string(), baslangic: z.string(), bitis: z.string().nullable(), miktarSiniri: z.number().nullable(), ozet: z.string(),
+  iptalZamani: zamanSemasi.nullable(), surum: z.number().int(),
+});
+export type AlternatifOnayi = z.output<typeof alternatifOnayi>;
+
 export const alternatifSeti = z.object({
   id: z.number().int(),
   ad: z.string(),
@@ -240,6 +276,9 @@ export const alternatifSeti = z.object({
   // Şimdi hesaplanan uyan kart sayısı ve ilk kartlar (en çok 50).
   uyanSayisi: z.number().int(),
   uyanlar: z.array(setUyanKarti),
+  // 4280: koşul ve müşteri onayları (iptal edilenler dahil, yeniden eskiye).
+  kosul: setKosuluOkuma,
+  onaylar: z.array(alternatifOnayi),
   // 4089 a: ortak alternatif kartına bağlıysa kartın kimliği ve adı; bağlı set yalnız ortak karttan değişir.
   ortakKart: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
   surum: surumSemasi,
@@ -280,10 +319,19 @@ export const alternatifSetiKaydetGovdesi = z.object({
   notu: kisaNot,
   nitelikler: z.array(setNiteligi).min(1).max(SET_NITELIKLERI.length),
   genisOnay: z.boolean(),
+  // 4280: gelmezse var olan koşul aynen kalır (yeni sette koşulsuz).
+  kosul: setKosulu.optional(),
 }).strict();
 export type AlternatifSetiKaydetGovdesi = z.input<typeof alternatifSetiKaydetGovdesi>;
 export const alternatifSetiParametresi = z.object({ id: z.coerce.number<number>().int().positive() });
 export const alternatifSetiKaldirGovdesi = z.object({ ...beklenenSurum }).strict();
+export const alternatifOnayiEkleGovdesi = z.object({
+  firmaId: kartNo, mamulNo: kartNo.nullable(), onayNo: z.string().trim().min(1).max(40), baslangic: tarihSemasi, bitis: tarihSemasi.nullable(),
+  miktarSiniri: z.number().positive().max(99999999999).nullable(),
+}).strict().refine((g) => g.bitis === null || g.bitis >= g.baslangic, { message: 'Bitiş başlangıçtan önce olamaz.', path: ['bitis'] });
+export type AlternatifOnayiEkleGovdesi = z.input<typeof alternatifOnayiEkleGovdesi>;
+export const alternatifOnayiIptalGovdesi = z.object({ ...beklenenSurum }).strict();
+export const alternatifOnayiEkleCevabi = z.object({ id: z.number().int() });
 // 3593: alternatif kartını aynı form ve ailedeki başka kartlara kopyalar; her hedefte yeni kart açılır (Birebir ve Pay hedefin kendi
 // değerini izler). Geniş eşik hedef başına uygulanır.
 // Kaynak alternatif kartının ve her hedef malzeme kartının okunan sürümü gelir; biri değiştiyse hiçbiri yazılmaz (3593 S8).

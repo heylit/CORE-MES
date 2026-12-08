@@ -137,11 +137,12 @@ describe('Ayrı standart alanları, UT ve sertifika (4280)', () => {
     assert.equal(setUyumu([kip('ut', 'birebir')], kart({ ut: 'EN 10308 sınıf 3' }), ana).uyar, true);
   });
 
-  test('birebir sertifikada ana kartın bütün sertifikaları kartta olmalı; fazlası olabilir; listede biri yeter', () => {
+  test('birebir sertifikada ana kartın bütün sertifikaları kartta olmalı; fazlası olabilir (ana boşsa hepsi uyar); listede biri yeter', () => {
     const set = [kip('sertifika', 'birebir')];
     assert.equal(setUyumu(set, kart({ sertifikalar: ['EN 10204 3.1', 'EN 10204 2.2'] }), ana).uyar, true);
     assert.deepEqual(setUyumu(set, kart({ sertifikalar: ['EN 10204 2.2'] }), ana), { uyar: false, neden: 'sertifika EN 10204 2.2 (istenen EN 10204 3.1)' });
     assert.equal(setUyumu(set, kart(), ana).uyar, false);
+    assert.equal(setUyumu(set, kart({ sertifikalar: ['EN 10204 3.1'] }), kart()).uyar, true, 'ana kartta sertifika yoksa fazla belge uymamaya sebep olmaz');
     assert.equal(setUyumu([kip('sertifika', null, ['EN 10204 3.1', 'EN 10204 3.2'])], kart({ sertifikalar: ['EN 10204 3.2'] }), ana).uyar, true);
     // Ana kart iki belge ister: biri yetmez, ikisi gerekir.
     const ikiBelge = kart({ sertifikalar: ['EN 10204 3.1', 'EN 10204 2.2'] });

@@ -24,3 +24,10 @@ test('4089: tolerans ölçüden sonra; liste ya da birebir (ana kartın tolerans
   assert.deepEqual(alternatifOzeti([n('tolerans', { kip: 'birebir' })], tolu), ['işlem serbest', 'tol birebir h9']);
   assert.deepEqual(alternatifOzeti([n('tolerans', { kip: 'birebir' })], ana), ['işlem serbest', 'tol birebir yok']);
 });
+
+test('4280: ayrı standart alanları, UT ve sertifika ön ekle yazılır; birebir ana kartın değeri', () => {
+  const stdli: OzetAnaKarti = { ...ana, kimstd: 'EN ISO 683-1', sertifikalar: ['EN 10204 3.1'] };
+  assert.deepEqual(alternatifOzeti([n('kimstd', { kip: 'birebir' }), n('mekstd', { degerler: ['EN 10277', 'ASTM A108'] }), n('sertifika', { kip: 'birebir' })], stdli),
+    ['işlem serbest', 'kimyasal std EN ISO 683-1', 'mekanik std EN 10277 ya da ASTM A108', 'sertifika EN 10204 3.1']);
+  assert.deepEqual(alternatifOzeti([n('ut', { kip: 'birebir' })], ana), ['işlem serbest', 'UT yok']);
+});

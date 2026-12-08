@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
-import type { DurumMuadili, KaliteMuadili, KapsamTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import type { DurumMuadili, KaliteMuadili, KapsamTuru, KosulTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { PayTuru } from '#paylasilan/sozlesme/stok-kontrol-sabitleri.ts';
 import { KATALOG_AD, KATALOG_DIZI, KATALOG_KALITE, KATALOG_METIN } from '../sorgular.ts';
 import type { KuralSatiri, SinirSatiri } from './kurallar.ts';
@@ -218,9 +218,16 @@ export function esdegerKarti(db: Db, no: number): Promise<{ no: number; tur: str
 // 3572 a: alternatif setleri ve seçili kartlar. Aynı ana kartın yazımları sırayla yürür (sıra ve uyan sayısı tutarlı kalsın).
 export const anaKilidi = (db: Db, anaNo: number): Promise<void> => islemKilidiAl(db, 'malzeme_alternatif_seti', anaNo);
 
+// 4280: koşul satırı ve müşteri onayı ham okuması; firma adı müşteri-tedarikçiden servis katmanında eklenir.
+export interface KosulSatiri { id: number; tur: KosulTuru; mamulNo: number | null; mamulKod: string | null; firmaId: number | null; operasyon: string | null }
+export interface SetKosuluKaydi { kosullar: KosulSatiri[]; ekIslem: string | null; onayGerekir: boolean; bitis: string | null; miktarSiniri: number | null }
+export interface OnayKaydi {
+  id: number; setId: number; firmaId: number; mamulNo: number | null; mamulKod: string | null; onayNo: string; baslangic: string; bitis: string | null;
+  miktarSiniri: number | null; ozet: string; iptalZamani: string | null; surum: number;
+}
 export interface SetKaydi {
   id: number; anaNo: number; ad: string; tur: MuadilTuru; sira: number; kullanimYerleri: KullanimYeri[]; notu: string | null; uyanSayi: number;
-  genisOnay: boolean; surum: number; guncelleme: string;
+  genisOnay: boolean; surum: number; guncelleme: string; kosul: SetKosuluKaydi; onaylar: OnayKaydi[];
   nitelikler: SetNiteligiKaydi[];
   // 4089 a: bağlı ortak alternatif kartı.
   ortakKart: { id: number; ad: string } | null;
@@ -237,6 +244,14 @@ const nitelikJsonu = (tablo: string, anahtar: string, kimlik: string) => `COALES
 const SET_SUTUNLARI = `t.id, t.ana_no AS "anaNo", t.ad, t.tur, t.sira, t.kullanim_yerleri AS "kullanimYerleri", t.notu, t.uyan_sayi AS "uyanSayi",
   t.genis_onay AS "genisOnay", t.surum, ${zamanMetni('t.guncelleme')} AS guncelleme,
   ${nitelikJsonu('malzeme_alternatif_seti_niteligi', 'set_id', 't.id')} AS nitelikler,
+  json_build_object('kosullar', COALESCE((SELECT json_agg(json_build_object('id', c.id, 'tur', c.tur, 'mamulNo', c.mamul_no, 'mamulKod', mk.stok_kodu,
+        'firmaId', c.firma_id, 'operasyon', c.operasyon) ORDER BY array_position(ARRAY['mamul', 'musteri', 'operasyon'], c.tur), c.id)
+      FROM malzeme_alternatif_kosulu c LEFT JOIN malzeme_katalog_karti mk ON mk.no = c.mamul_no WHERE c.set_id = t.id), '[]'),
+    'ekIslem', t.ek_islem, 'onayGerekir', t.onay_gerekir, 'bitis', t.bitis::text, 'miktarSiniri', t.miktar_siniri::float8) AS kosul,
+  COALESCE((SELECT json_agg(json_build_object('id', o.id, 'setId', o.set_id, 'firmaId', o.firma_id, 'mamulNo', o.mamul_no, 'mamulKod', mk.stok_kodu,
+        'onayNo', o.onay_no, 'baslangic', o.baslangic::text, 'bitis', o.bitis::text, 'miktarSiniri', o.miktar_siniri::float8, 'ozet', o.ozet,
+        'iptalZamani', ${zamanMetni('o.iptal_zamani')}, 'surum', o.surum) ORDER BY o.id DESC)
+    FROM malzeme_alternatif_onayi o LEFT JOIN malzeme_katalog_karti mk ON mk.no = o.mamul_no WHERE o.set_id = t.id), '[]') AS onaylar,
   (SELECT json_build_object('id', o.id, 'ad', o.ad) FROM malzeme_ortak_alternatif_karti o WHERE o.id = t.ortak_kart_id) AS "ortakKart"`;
 
 export function setler(db: Db, anaNo: number): Promise<SetKaydi[]> {
@@ -295,6 +310,50 @@ export async function setNitelikleriYaz(db: Db, anaNo: number, id: number, n: re
         IS DISTINCT FROM (EXCLUDED.kip, EXCLUDED.degerler, EXCLUDED.alt, EXCLUDED.ust, EXCLUDED.pay_alt, EXCLUDED.pay_ust)`,
     [id, x.nitelik, x.kip ?? null, x.degerler === null ? null : [...x.degerler], x.alt, x.ust, x.payAlt ?? null, x.payUst ?? null, anaNo]);
   }
+}
+
+// 4280: koşul alanları setle aynı işlemde yazılır (sürümü setGuncelle artırır). Değişmeyen koşul satırına dokunulmaz.
+export interface KosulYazimi { tur: KosulTuru; mamulNo: number | null; firmaId: number | null; operasyon: string | null }
+export async function setKosuluYaz(db: Db, id: number, k: { kosullar: readonly KosulYazimi[]; ekIslem: string | null; onayGerekir: boolean; bitis: string | null; miktarSiniri: number | null }): Promise<void> {
+  await db.sorgu(`UPDATE malzeme_alternatif_seti SET ek_islem = $2, onay_gerekir = $3, bitis = $4, miktar_siniri = $5
+    WHERE id = $1 AND (ek_islem, onay_gerekir, bitis, miktar_siniri) IS DISTINCT FROM ($2, $3, $4::date, $5::numeric)`,
+  [id, k.ekIslem, k.onayGerekir, k.bitis, k.miktarSiniri]);
+  const var_ = await db.sorgu<KosulYazimi & { id: number }>(`SELECT id, tur, mamul_no AS "mamulNo", firma_id AS "firmaId", operasyon
+    FROM malzeme_alternatif_kosulu WHERE set_id = $1`, [id]);
+  const anahtar = (x: KosulYazimi) => `${x.tur}|${String(x.mamulNo ?? '')}|${String(x.firmaId ?? '')}|${x.operasyon ?? ''}`;
+  const yeni = new Set(k.kosullar.map(anahtar));
+  const eski = new Set(var_.map(anahtar));
+  const sil = var_.filter((x) => !yeni.has(anahtar(x))).map((x) => x.id);
+  if (sil.length > 0) await db.sorgu(`DELETE FROM malzeme_alternatif_kosulu WHERE id = ANY($1::int[])`, [sil]);
+  for (const x of k.kosullar) {
+    if (eski.has(anahtar(x))) continue;
+    eski.add(anahtar(x));
+    await db.sorgu(`INSERT INTO malzeme_alternatif_kosulu (set_id, tur, mamul_no, firma_id, operasyon) VALUES ($1, $2, $3, $4, $5)`,
+      [id, x.tur, x.mamulNo, x.firmaId, x.operasyon]);
+  }
+}
+// Koşul ve onaydaki mamul numaralarından mamul kartı olanlar (iptal dışı).
+export async function mamulKartlari(db: Db, nolar: readonly number[]): Promise<Set<number>> {
+  if (nolar.length === 0) return new Set();
+  return new Set((await db.sorgu<{ no: number }>(`SELECT no FROM malzeme_katalog_karti WHERE no = ANY($1::int[]) AND tur = 'mamul' AND onay_durumu <> 'iptal'`,
+    [[...nolar]])).map((r) => r.no));
+}
+
+export async function onayEkle(db: Db, setId: number, g: { firmaId: number; mamulNo: number | null; onayNo: string; baslangic: string; bitis: string | null;
+  miktarSiniri: number | null }, ozet: string, kisiId: number): Promise<number> {
+  return (await db.tek<{ id: number }>(`INSERT INTO malzeme_alternatif_onayi (set_id, firma_id, mamul_no, onay_no, baslangic, bitis, miktar_siniri, ozet, guncelleyen_kisi_id)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`, [setId, g.firmaId, g.mamulNo, g.onayNo, g.baslangic, g.bitis, g.miktarSiniri, ozet, kisiId]))!.id;
+}
+export function onayGetir(db: Db, id: number): Promise<{ id: number; setId: number; anaNo: number; surum: number; iptal: boolean } | null> {
+  return db.tek(`SELECT o.id, o.set_id AS "setId", t.ana_no AS "anaNo", o.surum, o.iptal_zamani IS NOT NULL AS iptal
+    FROM malzeme_alternatif_onayi o JOIN malzeme_alternatif_seti t ON t.id = o.set_id WHERE o.id = $1`, [id]);
+}
+export async function onayIptal(db: Db, id: number, surum: number, kisiId: number): Promise<boolean> {
+  return (await db.tek(`UPDATE malzeme_alternatif_onayi SET iptal_zamani = now(), iptal_kisi_id = $3, guncelleyen_kisi_id = $3, guncelleme = now(), surum = surum + 1
+    WHERE id = $1 AND surum = $2 AND iptal_zamani IS NULL RETURNING id`, [id, surum, kisiId])) !== null;
+}
+export async function setOnayiVar(db: Db, setId: number): Promise<boolean> {
+  return (await db.tek(`SELECT 1 FROM malzeme_alternatif_onayi WHERE set_id = $1 LIMIT 1`, [setId])) !== null;
 }
 
 export async function setSil(db: Db, id: number, surum: number): Promise<boolean> {
