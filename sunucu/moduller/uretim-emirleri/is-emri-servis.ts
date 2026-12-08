@@ -1561,11 +1561,11 @@ export async function partilereDagit(
   const ana = dagitimSonrasiAna(durum, adim.sira, adetler.reduce((t, a) => t + a, 0));
   if ((await s.dagitimYaz(db, e.id, ana.adet, ana.ustKayit, e.surum)) === null) throw eskiSurum();
   const anaIptal = ana.ustKayit && altEmirIdleri.length === 0;
-  // Ayrılan malzeme alt partilere (ve başlamış emirde ana emrin kalan payına) aynı işlemde geçer (Risk p6). Rotası farklı ayrı emir
+  // Ayrılan malzeme alt partilere aynı işlemde geçer (Risk p6). Rotası farklı ayrı emir
   // rezerveli emirden açılmaz (yukarıda reddedilir), payı yoktur.
   if (altPartiler.length > 0) {
     await emirDagitildiBildir(db, {
-      uretimEmriId: e.id, anaPay: ana.ustKayit ? 0 : ana.adet, kisiId: acanId,
+      uretimEmriId: e.id, ustKayit: ana.ustKayit, kisiId: acanId,
       partiler: altPartiler,
     });
   }

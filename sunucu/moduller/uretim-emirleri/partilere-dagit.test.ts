@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import type { Db } from '#cekirdek/db.ts';
+import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
@@ -13,7 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from './disari.ts';
+import { acikIsEmirleri, emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, planlanacakIsEmirleri, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { UST_KAYIT_ISLEM } from './kurallar.ts';
 
@@ -141,6 +142,20 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     }
   });
 
+  test('üst kaydın açık adımları terminalin açık iş emirlerinde ve planın girdisinde yoktur; partilerinki vardır', async () => {
+    const id = await ac(100, 2);
+    const once = await tx((db) => acikIsEmirleri(db));
+    assert.equal(once.filter((r) => r.uretimEmriId === id).length, 2, 'dağıtımdan önce ana emrin iki adımı açık');
+    const c = await dagit(id, [50, 50]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const acik = await tx((db) => acikIsEmirleri(db));
+    const plan = await tx((db) => planlanacakIsEmirleri(db, { taslakDahil: true }));
+    for (const liste of [acik, plan]) {
+      assert.equal(liste.filter((r) => r.uretimEmriId === id).length, 0, 'üst kayıt üretmez');
+      for (const alt of c.govde.altEmirIdleri) assert.equal(liste.filter((r) => r.uretimEmriId === alt).length, 2);
+    }
+  });
+
   test('250 adet 100+100+50: üç parti açılır, toplam emrin adedine eşittir', async () => {
     const id = await ac(250);
     const c = await dagit(id, [100, 100, 50]);
@@ -255,7 +270,7 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     assert.ok(kayit.every((k) => k.neden === neden), JSON.stringify(kayit));
   });
 
-  test('Risk p6: başlamış emirde ana emir kalan adedinin payını tutar (30/35/35)', async () => {
+  test('Risk N1: başlamış emirde de ayrılanın tamamı partilere geçer (sayılan adedin malzemesi tüketilmiştir)', async () => {
     const id = await ac(100);
     await tx((db) => emirBaslat(db, op(), id));
     await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }));
@@ -265,7 +280,36 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 100)', [adet, id]);
     const c = await dagit(id, [35, 35]);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    assert.deepEqual([await ayrilan(id), ...await Promise.all(c.govde.altEmirIdleri.map(ayrilan))], [[[adet, '30.000']], [[adet, '35.000']], [[adet, '35.000']]]);
+    assert.deepEqual([await ayrilan(id), ...await Promise.all(c.govde.altEmirIdleri.map(ayrilan))], [[], [[adet, '50.000']], [[adet, '50.000']]]);
+  });
+
+  test('Risk d1: ayırma kilidi beklenirken araya giren kaldırma paylaştırılana girer; toplam ayrılan önce = sonra', async () => {
+    const id = await ac(10);
+    const m = await hammadde('adet');
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 100)', [m, id]);
+    let birak = (): void => undefined;
+    const serbest = new Promise<void>((r) => { birak = r; });
+    let tutuldu = (): void => undefined;
+    const kilitte = new Promise<void>((r) => { tutuldu = r; });
+    const araya = tx(async (db) => {
+      await islemKilidiAl(db, 'stok_rezerve', m);
+      await db.sorgu('UPDATE stok_rezerve SET miktar = 60 WHERE malzeme_id = $1 AND uretim_emri_id = $2', [m, id]);
+      tutuldu();
+      await serbest;
+    });
+    await kilitte;
+    const istekte = dagit(id, [5, 5]);
+    let bekleyen = 0;
+    for (let i = 0; i < 2000 && bekleyen === 0; i += 1) {
+      bekleyen = (await o().sahip.tek<{ n: number }>(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`))!.n;
+    }
+    assert.equal(bekleyen, 1, 'dağıtım ayırma kilidini bekliyor');
+    birak();
+    await araya;
+    const c = await istekte;
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual(await Promise.all([id, ...c.govde.altEmirIdleri].map(ayrilan)), [[], [[m, '30.000']], [[m, '30.000']]]);
   });
 
   test('yetkisiz 403, eski sürüm 409; aynı istek kimliği ikinci kez dağıtmaz', async () => {
