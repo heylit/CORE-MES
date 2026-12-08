@@ -42,6 +42,7 @@ describe('4277 SmartES doğrudan sayım (gerçek PostgreSQL)', () => {
     const zaman = '2026-12-01T08:06:00Z';
     assert.ok(await ekle({ dogrudan: true, durum: 'yazildi', karar_veren_kisi_id: kisiId, karar_zamani: zaman, kaynak_ani: '2026-12-01T07:59:00Z', smartes_kullanici: 'ORN-OP1' }));
     assert.ok(await ekle({ dogrudan: true, durum: 'hata', hata: 'Adım çalışmıyor.', deneme_zamani: zaman, deneme_sayisi: 3 }));
+    assert.ok(await ekle({ dogrudan: true, durum: 'hata', hata: 'x'.repeat(2000) }));
     for (const bekleme of ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark']) assert.ok(await ekle({ dogrudan: true, bekleme }));
     // Doğrudan satır kip değişince elle onaylanabilir ya da reddedilebilir.
     assert.ok(await ekle({ dogrudan: true, durum: 'onaylandi', karar_veren_kisi_id: kisiId, karar_zamani: zaman }));
@@ -57,6 +58,8 @@ describe('4277 SmartES doğrudan sayım (gerçek PostgreSQL)', () => {
     await kisitla({ dogrudan: true, durum: 'hata' }, 'smartes_adet_onayi_hata_butun');
     await kisitla({ dogrudan: true, hata: 'Adım çalışmıyor.' }, 'smartes_adet_onayi_hata_butun');
     await kisitla({ dogrudan: true, hata: ' ' }, 'smartes_adet_onayi_hata');
+    await kisitla({ dogrudan: true, durum: 'hata', hata: 'x'.repeat(2001) }, 'smartes_adet_onayi_hata');
+    await kisitla({ dogrudan: true, durum: 'yazildi', karar_veren_kisi_id: kisiId }, 'smartes_adet_onayi_karar_butun');
     await kisitla({ dogrudan: true, bekleme: 'baska' }, 'smartes_adet_onayi_bekleme');
     await kisitla({ dogrudan: true, durum: 'hata', hata: 'X', bekleme: 'kisi-eslenmedi' }, 'smartes_adet_onayi_bekleme_durumu');
     await kisitla({ dogrudan: true, durum: 'baska' }, 'smartes_adet_onayi_durum');
