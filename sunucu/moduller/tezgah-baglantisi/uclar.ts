@@ -113,7 +113,7 @@ export const uclar = [
     parametre: tezgahParametresi,
     govde: terminalSayimOnayGovdesi,
     cevap: terminalKomutCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'sayim-onayla', govde),
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'sayim-onayla', govde, denetimEki),
   }),
   uc({
     yontem: 'POST',
@@ -123,7 +123,7 @@ export const uclar = [
     parametre: tezgahParametresi,
     govde: terminalFireGovdesi,
     cevap: terminalKomutCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'fire', govde),
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'fire', govde, denetimEki),
   }),
   uc({
     yontem: 'POST',
@@ -133,7 +133,7 @@ export const uclar = [
     parametre: tezgahParametresi,
     govde: terminalDurdurGovdesi,
     cevap: terminalKomutCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'durdur', govde),
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'durdur', govde, denetimEki),
   }),
   uc({
     yontem: 'POST',
@@ -142,7 +142,7 @@ export const uclar = [
     yetki: 'terminal.uret',
     parametre: tezgahParametresi,
     cevap: terminalKomutCevabi,
-    isle: ({ db, kullanici, parametre }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'devam', null),
+    isle: ({ db, kullanici, parametre, denetimEki }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'devam', null, denetimEki),
   }),
   uc({
     yontem: 'POST',
@@ -151,6 +151,6 @@ export const uclar = [
     yetki: 'terminal.uret',
     parametre: tezgahParametresi,
     cevap: terminalKomutCevabi,
-    isle: ({ db, kullanici, parametre }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'bitir', null),
+    isle: ({ db, kullanici, parametre, denetimEki }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'bitir', null, denetimEki),
   }),
 ];
