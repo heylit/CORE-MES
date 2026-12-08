@@ -1,17 +1,21 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { json, KAPI, sunucuKur, yeniEmirAc } from '../test-ortak.tsx';
 import { onizlemeOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import { rotaDurumu } from '../rotalar/test-veri.ts';
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// Teslim satır termininden dolar; geçmiş teslim denetimi bugüne bakar: an sabit, terminler ondan sonra (saat denetimi).
+const SABIT_AN = new Date('2030-01-15T09:00:00');
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(SABIT_AN); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 // 4283: yeni emir formu büyük pencerede bölümlüdür; proje, sipariş satırı ve üretim çeşidi formda seçilir. Veriler uydurmadır.
 const kisi: Kullanici = { id: 9, ad: 'Deneme 9', islemler: [KAPI, 'sayfa.recete-rota', 'recete-rota.oku', 'rota.emre-kopyala'] as Kullanici['islemler'] };
 const KOPYA = '/rota/revizyonlar/71/emre-kopyala';
 const satir = (id: number, termin: string) => ({ id, siparisNo: 'ORN-SS-9', satirNo: id - 50, adet: '40', acikEmirAdedi: '0', termin, partiler: [] });
 const TEK = { projeZorunlu: true, rotasizAcik: false, projeler: [{ id: 5, kod: 'ORN_PRJ.05', ad: 'Örnek proje', satirlar: [satir(51, '2030-03-01')] }] };
+const COK_SATIR = { projeZorunlu: true, rotasizAcik: false, projeler: [{ id: 5, kod: 'ORN_PRJ.05', ad: 'Örnek proje', satirlar: [satir(51, '2030-03-01'), satir(52, '2030-04-01')] }] };
 const IKI = { projeZorunlu: true, rotasizAcik: false, projeler: [TEK.projeler[0]!, { id: 6, kod: 'ORN_PRJ.06', ad: 'Örnek proje iki', satirlar: [satir(61, '2030-04-01')] }] };
 
 // acilis: her okumada sırayla verilen cevap (son cevap tekrarlanır); türe göre seçenek değişimi böyle sınanır.
@@ -42,6 +46,18 @@ describe('4283 yeni emir formu', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === KOPYA)).toBeDefined());
     expect(screen.queryByRole('dialog', { name: 'Üretim emri için proje' })).toBeNull();
     expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ projeId: 5 });
+  });
+
+  it('çok satırlı projede formda seçilen satır gövdeye girer; pencere açılmadan emir o satıra bağlı açılır', async () => {
+    const istekler = sunucu(() => json(200, COK_SATIR));
+    yeniEmirAc();
+    const form = await formAc();
+    fireEvent.change(await within(form).findByRole('combobox', { name: /^Sipariş satırı/ }), { target: { value: '52' } });
+    await waitFor(() => expect((within(form).getByLabelText('Teslim') as HTMLInputElement).value).toBe('2030-04-01'));
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === KOPYA)).toBeDefined());
+    expect(screen.queryByRole('dialog', { name: 'Üretim emri için proje' })).toBeNull();
+    expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ projeId: 5, siparisSatiriId: 52 });
   });
 
   it('proje gerekmeyen türde Proje ve sipariş bölümü yok', async () => {
