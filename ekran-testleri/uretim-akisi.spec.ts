@@ -1011,7 +1011,7 @@ test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına 
   const malzeme = k.getByRole('group', { name: 'Malzeme istasyonda yok' });
   await expect(malzeme.getByRole('button', { name: 'Uyarıyla geç' })).toHaveAttribute('aria-pressed', 'true');
   await expect(k.getByText('11 engel uyarıyla geçer')).toBeVisible();
-  await expect(k.getByText(/Hazırlık'ta elle "eksik" işareti ve önceki adımın parçasının istasyonda olmaması her zaman durdurur/)).toBeVisible();
+  await expect(k.getByText(/makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeVisible();
   await sayfaTasmaz(page);
 });
 

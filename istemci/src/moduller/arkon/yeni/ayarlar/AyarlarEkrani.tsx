@@ -417,7 +417,7 @@ function ElleGirisKurallari() {
         const s = satir(k);
         return s ? <ElleEngelSatiri key={k} ad={ELLE_ENGEL_ADI[k]} satir={s} kilitli={kilitli} degistir={(d) => { yaz.mutate({ satir: s, deger: d }); }} /> : null;
       })}
-      <Kilit>Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması, Hazırlık'ta elle "eksik" işareti ve önceki adımın parçasının istasyonda olmaması her zaman durdurur.</Kilit>
+      <Kilit>Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur.</Kilit>
     </div>
   );
 }

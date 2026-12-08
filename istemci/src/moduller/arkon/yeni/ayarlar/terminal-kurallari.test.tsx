@@ -263,7 +263,7 @@ describe('4275 Elle üretim girişi kartı', () => {
     expect(within(k).getByText('ORN ilk-parca açıklaması.')).toBeTruthy();
     const malzeme = within(k).getByRole('group', { name: 'Malzeme istasyonda yok' });
     expect(within(malzeme).getAllByRole('button').map((d) => d.textContent)).toEqual(['Durdur', 'Uyarıyla geç']);
-    expect(within(k).getByText(/Hazırlık'ta elle "eksik" işareti ve önceki adımın parçasının istasyonda olmaması her zaman durdurur/)).toBeTruthy();
+    expect(within(k).getByText(/makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeTruthy();
     const ilk = within(k).getByRole('group', { name: 'İlk parça kararı bekleniyor' });
     fireEvent.click(within(ilk).getByRole('button', { name: 'Durdur' }));
     fireEvent.click(within(ilk).getByRole('button', { name: 'Uyarıyla geç' }));
