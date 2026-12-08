@@ -223,10 +223,24 @@ test('Üretim akışı 4276-3: arama ve sütun süzgeci sunucuya gider; CSV büt
     await page.getByRole('button', { name: 'Emir sütunu' }).click();
     await page.getByRole('searchbox', { name: 'Emir süzgeci' }).fill('ue-7');
     await expect.poll(() => istekler.at(-1)?.get('s_emir')).toBe('ue-7');
+    // 4284: sunucu süzgecinde değer listesi yoktur (sayfadaki değerler bütün listeyi temsil etmez); etkin süzgeç çip olur.
+    await expect(page.getByRole('group', { name: 'Emir değerleri' })).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Emir süzgecini kaldır/ })).toBeVisible();
     await page.getByRole('button', { name: 'İşlem sütunu' }).click();
     await expect(page.getByRole('searchbox', { name: 'İşlem süzgeci' }), 'sunucunun süzmediği sütunda süzgeç yok').toHaveCount(0);
     await page.keyboard.press('Escape');
+  } else if (g < 768) {
+    // 4284: telefonda başlık yoktur; süzgeç araç satırındaki pencerededir ve aynı sunucu süzgecine gider.
+    await page.getByRole('button', { name: 'Süzgeç', exact: true }).click();
+    const pencere = page.getByRole('dialog', { name: 'Sütun süzgeçleri' });
+    await pencere.locator('summary > span:first-child', { hasText: /^Emir$/ }).click();
+    await pencere.getByRole('searchbox', { name: 'Emir süzgeci' }).fill('ue-8');
+    await expect.poll(() => istekler.at(-1)?.get('s_emir')).toBe('ue-8');
+    await expect(pencere.getByRole('group', { name: 'Emir değerleri' })).toHaveCount(0);
+    await pencere.getByRole('button', { name: 'Sonuçları göster' }).click();
+    await expect(page.getByRole('button', { name: 'Süzgeç (1)' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Emir süzgecini kaldır/ })).toBeVisible();
   }
 
   const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV', exact: true }).click()]);
