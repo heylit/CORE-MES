@@ -121,3 +121,39 @@ describe('Kopyada Aralık (3593, Risk K1)', () => {
     assert.equal(kopyaAralikHatasi([{ nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 5 }, { nitelik: 'kalite', degerler: ['6082'], alt: null, ust: null }], {}), null);
   });
 });
+
+describe('Ayrı standart alanları, UT ve sertifika (4280)', () => {
+  const kip = (nitelik: SetNiteligiSatiri['nitelik'], k: SetNiteligiSatiri['kip'], degerler: string[] | null = null): SetNiteligiSatiri =>
+    ({ nitelik, kip: k, degerler, alt: null, ust: null, payAlt: null, payUst: null });
+  const ana = kart({ kimstd: 'EN ISO 683-1', mekstd: 'EN ISO 683-1', olcustd: 'EN 10060', ut: 'EN 10308 sınıf 3', sertifikalar: ['EN 10204 3.1'] });
+
+  test('her alan yalnız kendi değerini okur: birebir ana kartı izler, listede değerlerden biri yeter', () => {
+    const set = [kip('kimstd', 'birebir'), kip('mekstd', null, ['EN ISO 683-1', 'EN 10277']), kip('olcustd', 'birebir')];
+    const aday = kart({ kimstd: 'EN ISO 683-1', mekstd: 'EN 10277', olcustd: 'EN 10060' });
+    assert.equal(setUyumu(set, aday, ana).uyar, true);
+    assert.deepEqual(setUyumu(set, kart({ ...aday, kimstd: 'ASTM A29' }), ana), { uyar: false, neden: 'kimyasal standart ASTM A29' });
+    assert.deepEqual(setUyumu(set, kart({ ...aday, mekstd: 'ASTM A108' }), ana), { uyar: false, neden: 'mekanik standart ASTM A108' });
+    assert.deepEqual(setUyumu([kip('kaplamastd', null, ['MIL-A-8625 Tip II'])], kart(), ana), { uyar: false, neden: 'kaplama standardı yok' });
+    assert.equal(setUyumu([kip('ut', 'birebir')], kart({ ut: 'EN 10308 sınıf 3' }), ana).uyar, true);
+  });
+
+  test('birebir sertifikada ana kartın bütün sertifikaları kartta olmalı; fazlası olabilir; listede biri yeter', () => {
+    const set = [kip('sertifika', 'birebir')];
+    assert.equal(setUyumu(set, kart({ sertifikalar: ['EN 10204 3.1', 'EN 10204 2.2'] }), ana).uyar, true);
+    assert.deepEqual(setUyumu(set, kart({ sertifikalar: ['EN 10204 2.2'] }), ana), { uyar: false, neden: 'sertifika EN 10204 2.2 (istenen EN 10204 3.1)' });
+    assert.equal(setUyumu(set, kart(), ana).uyar, false);
+    assert.equal(setUyumu([kip('sertifika', null, ['EN 10204 3.1', 'EN 10204 3.2'])], kart({ sertifikalar: ['EN 10204 3.2'] }), ana).uyar, true);
+  });
+
+  test('b1: eski standart niteliği yalnız birleşik listeye bakar; ayrı alanlar onu genişletmez', () => {
+    const set = [kip('standart', null, ['EN ISO 683-1'])];
+    assert.deepEqual(setUyumu(set, kart({ kimstd: 'EN ISO 683-1', mekstd: 'EN ISO 683-1' })), { uyar: false, neden: 'standart yok' });
+    assert.equal(setUyumu(set, kart({ standartlar: ['EN ISO 683-1'] })).uyar, true);
+  });
+
+  test('yeni alanlardan önce dondurulmuş ana kart (alanlar yok) boş kart gibi okunur', () => {
+    const eski = kart();
+    assert.equal(setUyumu([kip('kimstd', 'birebir')], kart(), eski).uyar, true);
+    assert.deepEqual(setUyumu([kip('kimstd', 'birebir')], kart({ kimstd: 'EN ISO 683-1' }), eski), { uyar: false, neden: 'kimyasal standart EN ISO 683-1' });
+  });
+});
