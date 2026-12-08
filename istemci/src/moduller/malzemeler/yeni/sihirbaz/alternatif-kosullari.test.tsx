@@ -5,6 +5,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { AlternatifSeti, KartAlternatifleriCevabi, SetOnizlemeCevabi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { rotalar } from '../../rotalar.tsx';
+import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { YONETICI, json, sunucuKur, yeniIstemci } from '../test-ortak.tsx';
 import { alternatifEksigi, type AlternatifBag } from './alternatif.tsx';
 import { BOS_KOSUL, kosulDurumu, kosulEksigi, kosulOzeti, kosulYazimi } from './kosullar.tsx';
@@ -64,12 +65,16 @@ describe('Alternatif koşulları (saf)', () => {
     expect(kosulYazimi(d)).toEqual({ ...okuma, kosullar: okuma.kosullar.map(({ ad: _ad, ...k }) => k) });
     expect(kosulYazimi({ ...d, musteriKip: 'hepsi', sureKip: 'suresiz' })).toMatchObject({ bitis: null, miktarSiniri: null });
     expect(kosulYazimi({ ...d, musteriKip: 'hepsi' }).kosullar.map((k) => k.tur)).toEqual(['mamul', 'operasyon']);
+    expect(kosulYazimi({ ...d, mamulKip: 'hepsi' }).kosullar.map((k) => k.tur)).toEqual(['musteri', 'operasyon']);
+    expect(kosulDurumu({ ...KOSULSUZ, miktarSiniri: 200 })).toMatchObject({ sureKip: 'sinirli', bitis: '', miktar: '200' });
     expect(kosulYazimi({ ...BOS_KOSUL, ekIslem: '  ' })).toEqual({ kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null });
     expect(kosulDurumu(KOSULSUZ)).toEqual(BOS_KOSUL);
     expect(kosulOzeti(d)).toEqual(['yalnız ORN-MM-0009', 'müşteri ORN Musteri A', 'adım Kaba tornalama', 'ek işlem: ORN ek', 'müşteri onayıyla', '31.01.2027 tarihine kadar', 'en çok 500 kg']);
   });
 
   test('boş "Yalnız bunlarda", sınırsız "sınırlı" ve sıfır miktar ileri geçmez', () => {
+    expect(kosulEksigi({ ...BOS_KOSUL, mamulKip: 'bunlar' })).toBe('Yalnız bunlarda seçilen mamul listesi boş.');
+    expect(kosulEksigi({ ...BOS_KOSUL, mamulKip: 'bunlar', mamuller: [{ no: 9, ad: 'ORN-MM-0009' }] })).toBeNull();
     expect(kosulEksigi({ ...BOS_KOSUL, musteriKip: 'bunlar' })).toBe('Yalnız bunlarda seçilen müşteri listesi boş.');
     expect(kosulEksigi({ ...BOS_KOSUL, sureKip: 'sinirli' })).toBe('Sınırlı geçerlilikte bitiş tarihi ya da toplam miktar girin.');
     expect(kosulEksigi({ ...BOS_KOSUL, sureKip: 'sinirli', miktar: '0' })).toBe('Toplam miktar sıfırdan büyük bir sayı olmalı.');
@@ -135,5 +140,54 @@ describe('Alternatif koşulları: sihirbaz (4280 D3)', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/setler/7/onay-ekle')?.govde).toEqual({
       onayNo: 'ORN-ONAY-0013', firmaId: 31, mamulNo: null, baslangic: '2026-12-01', bitis: '2027-01-31', miktarSiniri: 120,
     }));
+  });
+
+  test('mamul seçeneği yalnız katalogdaki mamul kartlarıdır; seçilen mamul çipe düşer', async () => {
+    const kartlar = { ...ORNEK_KARTLAR, satirlar: [...ORNEK_KARTLAR.satirlar, { kimlik: 'mornek9', no: 9, kayit: ornekKayit('mornek9', 'MM-ORN-0009', 'Örnek mamul', 'mamul'), surum: 1 }] };
+    sunucuKur(YONETICI, { ...yollar(), 'GET /malzeme-katalogu-kartlari': () => json(200, kartlar) });
+    ac('?alternatif=mornek1');
+    expect(await screen.findByRole('heading', { name: 'Kalite ve standart' })).toBeTruthy();
+    for (let i = 0; i < 4; i += 1) ileri();
+    expect(await screen.findByRole('heading', { name: 'Koşullar ve kullanım' })).toBeTruthy();
+    kipSec('Mamul', 'Yalnız bunlarda');
+    const secim = screen.getByLabelText('Mamul ekle') as HTMLSelectElement;
+    expect([...secim.options].map((o) => o.textContent)).toEqual(['Mamul seçin', 'MM-ORN-0009']);
+    fireEvent.change(secim, { target: { value: '9' } });
+    expect(screen.getByRole('button', { name: 'MM-ORN-0009' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  test('süresi biten onay çizili ve "Süresi bitti"; iptal edilen onayda kapsam uyarısı ve İptal et yok; onay formu müşterisiz ve sıfır miktarla kaydetmez', async () => {
+    const onay = SET.onaylar[0]!;
+    const set: AlternatifSeti = { ...SET, onaylar: [
+      { ...onay, id: 11, onayNo: 'ORN-ONAY-0020', baslangic: '2019-12-01', bitis: '2020-01-31' },
+      { ...onay, id: 12, onayNo: 'ORN-ONAY-0021', iptalZamani: '2026-12-02T08:00:00Z', surum: 2 },
+    ] };
+    const istekler = sunucuKur(YONETICI, yollar([set]));
+    ac('?alternatif=mornek1&set=7', { alternatifSeti: set });
+    expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
+    fireEvent.click(within(sihirbaz()).getByRole('button', { name: 'Geri' }));
+    const liste = await screen.findByRole('list', { name: 'Müşteri onayları' });
+    const [bitti, iptal] = within(liste).getAllByRole('listitem');
+    expect(within(bitti!).getByText('Süresi bitti')).toBeTruthy();
+    expect(within(bitti!).getByText('ORN-ONAY-0020').className).toContain('tc-kalt-cizili');
+    expect(within(iptal!).getByText('İptal')).toBeTruthy();
+    expect(within(iptal!).getByText('ORN-ONAY-0021').className).toContain('tc-kalt-cizili');
+    expect(within(iptal!).queryByRole('button', { name: 'ORN-ONAY-0021 iptal et' })).toBeNull();
+    expect(within(liste).queryByText(/Kapsam değişti/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Onay ekle' }));
+    const form = screen.getByRole('group', { name: 'Yeni müşteri onayı' });
+    const kaydetDugmesi = () => within(form).getByRole('button', { name: 'Onayı kaydet' }) as HTMLButtonElement;
+    fireEvent.change(within(form).getByLabelText('Onay no'), { target: { value: 'ORN-ONAY-0022' } });
+    fireEvent.change(within(form).getByLabelText('Müşteri'), { target: { value: '' } });
+    expect(within(form).getByText('Müşteri seçin.')).toBeTruthy();
+    expect(kaydetDugmesi().disabled).toBe(true);
+    fireEvent.change(within(form).getByLabelText('Müşteri'), { target: { value: '31' } });
+    fireEvent.change(within(form).getByLabelText('İzin verilen miktar (kg)'), { target: { value: '0' } });
+    expect(within(form).getByText('Miktar sıfırdan büyük olmalı.')).toBeTruthy();
+    expect(kaydetDugmesi().disabled).toBe(true);
+    fireEvent.click(kaydetDugmesi());
+    fireEvent.change(within(form).getByLabelText('İzin verilen miktar (kg)'), { target: { value: '' } });
+    expect(kaydetDugmesi().disabled).toBe(false);
+    expect(istekler.some((i) => i.yol === '/malzeme-alternatifleri/setler/7/onay-ekle')).toBe(false);
   });
 });
