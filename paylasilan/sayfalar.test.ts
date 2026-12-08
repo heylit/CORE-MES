@@ -132,3 +132,12 @@ test('kapalı modülün sayfası ve ikinci menüsü listede yoktur; sayfa işlem
   }
   assert.equal(SAYFALAR.length, TUM_SAYFALAR.length - KAPALI_MODULLER.length);
 });
+
+test('4292: Hazırlık listesi Üretim Emirleri ikinci menüsünde Emirler\'den hemen sonra; Adım Durumu yetkisiyle görünür (ayrı sayfa yetkisi yok)', () => {
+  const menu = TUM_IKINCI_MENULER.find((m) => m.kok === '/uretim-emirleri');
+  const maddeler = menu?.gruplar.flatMap((g) => g.maddeler) ?? [];
+  const i = maddeler.findIndex((m) => m.yol === '/uretim-emirleri/hazirlik-listesi');
+  assert.equal(i, maddeler.findIndex((m) => m.yol === '/uretim-emirleri') + 1);
+  assert.equal(maddeler[i]?.islem, 'sayfa.adim-durumu');
+  assert.equal(SAYFA_YOLLARI.some((y) => y.includes('hazirlik-listesi')), false);
+});

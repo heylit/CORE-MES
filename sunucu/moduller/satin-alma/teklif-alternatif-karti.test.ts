@@ -89,8 +89,9 @@ describe('3593 dilim 3: alternatif kartıyla teklif ve onayda kart açma (gerçe
   }
   let kart = 0;
   const ak: number[] = [];
-  const setAc = async (ad: string, tur: string, nitelikler: unknown[]): Promise<number> => {
-    const r = await post(c.yonetici, '/malzeme-alternatifleri/setler/kaydet', { anaNo: kart, ad, tur, kullanimYerleri: ['talep', 'satin_alma'], notu: null, genisOnay: false, nitelikler });
+  // 4280 D5: işaretsiz kart satın almada önerilirse öneri olarak teklif edilebilir; AK-3 yalnız talepte (işaretsiz kart reddi).
+  const setAc = async (ad: string, tur: string, nitelikler: unknown[], kullanimYerleri = ['talep', 'satin_alma']): Promise<number> => {
+    const r = await post(c.yonetici, '/malzeme-alternatifleri/setler/kaydet', { anaNo: kart, ad, tur, kullanimYerleri, notu: null, genisOnay: false, nitelikler });
     assert.equal(r.statusCode, 200, r.body);
     return (r.json() as { id: number }).id;
   };
@@ -115,7 +116,7 @@ describe('3593 dilim 3: alternatif kartıyla teklif ve onayda kart açma (gerçe
       { nitelik: 'l', kip: 'birebir', degerler: null, alt: null, ust: null },
     ]));
     ak.push(await setAc('ORN AK-2', 'sartli', [{ nitelik: 'islem', degerler: ['eloksal'], alt: null, ust: null }]));
-    ak.push(await setAc('ORN AK-3', 'tam', [{ nitelik: 'kalite', degerler: ['7075'], alt: null, ust: null }]));
+    ak.push(await setAc('ORN AK-3', 'tam', [{ nitelik: 'kalite', degerler: ['7075'], alt: null, ust: null }], ['talep']));
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 

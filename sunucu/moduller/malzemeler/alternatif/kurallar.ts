@@ -2,7 +2,7 @@
 // aday kart zarfa göre "ayni", "icinde", "sartli" (izin ister) ya da "disi" çıkar. Kesit ölçüsü istenenden küçük olamaz, en çok pay kadar
 // büyük olabilir; lama ve blokta ölçüler sıralanıp eşlenir, boruda iç çap istenenden büyük olamaz (3398 stok kontrolüyle aynı kural).
 import type {
-  AlternatifKarti, AlternatifZarfi, DurumMuadili, KaliteMuadili, KapsamTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi, ZarfSonucu,
+  AlternatifKarti, AlternatifZarfi, DurumMuadili, KaliteMuadili, KapsamTuru, KosulTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi, ZarfSonucu,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { SET_LISTE_NITELIKLERI } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { olcuEtiketi } from '#paylasilan/malzeme-alternatif-ozeti.ts';
@@ -388,11 +388,12 @@ export function setUyumu(n: readonly SetNiteligiSatiri[], k: SetKarti, ana: SetK
         if (v.length > 0) parca.push(`işlem ${v.join(' + ')}`);
         continue;
       }
-      // 4280: birebir sertifikada ana kartın bütün sertifikaları kartta olmalı (fazlası olabilir): eksik belge yanlış kabuldür.
-      if (ad === 'sertifika' && birebir && istenen.length > 0) {
+      // 4280: birebir sertifikada ana kartın bütün sertifikaları kartta olmalı (fazlası olabilir): eksik belge yanlış kabuldür, fazla belge
+      // değil. Ana kartta sertifika yoksa her kart uyar.
+      if (ad === 'sertifika' && birebir) {
         const eksik = istenen.filter((d) => !v.includes(d));
         if (eksik.length > 0) return { uyar: false, neden: `sertifika ${v.join(', ') || 'yok'} (istenen ${istenen.join(', ')})` };
-        parca.push(`sertifika ${istenen.join(', ')}`);
+        if (istenen.length > 0) parca.push(`sertifika ${istenen.join(', ')}`);
         continue;
       }
       if (birebir && istenen.length === 0) {
@@ -525,4 +526,42 @@ export function sinirCoz(d: DondurulmusSinir): CozulmusSinir[] {
     const s = olcuSiniri(x, d.ana);
     return s === null ? [] : [{ nitelik: x.nitelik, birebir, degerler: null, alt: s.alt, ust: s.ust }];
   });
+}
+
+// 4280 (M1 a): alternatifin koşulları. Aynı koşul iki kez yazılmaz.
+export interface KosulGirdisi { tur: KosulTuru; mamulNo: number | null; firmaId: number | null; operasyon: string | null }
+export function kosulHatasi(k: readonly KosulGirdisi[]): string | null {
+  const anahtar = (x: KosulGirdisi) => `${x.tur}|${String(x.mamulNo ?? '')}|${String(x.firmaId ?? '')}|${(x.operasyon ?? '').toLocaleLowerCase('tr')}`;
+  return new Set(k.map(anahtar)).size === k.length ? null : 'Aynı koşul iki kez girilmiş.';
+}
+
+// Kullanım yerinin bilinen bağlamı. Bilinmeyen (null) değer o türün koşulunu karşılamaz ama "belirsiz" sayılır: talep emre bağlı değilse
+// koşullu alternatif "koşullu" diye seçilir, bağlanırken yeniden denetlenir. Tarih kurum saat dilimindeki bugündür (GGGG-AA-GG).
+export interface KosulBaglami { mamulNo: number | null; firmaId: number | null; operasyonlar: readonly string[] | null; bugun: string }
+export interface KosulAlanlari { kosullar: readonly KosulGirdisi[]; onayGerekir: boolean; bitis: string | null }
+export type KosulSonucu = 'gecer' | 'onay-ister' | 'belirsiz' | 'gecmez';
+
+// Türler arasında VE, tür içinde biri yeter. Süresi biten her yerde geçmez; onay gerekiyorsa geçerli olsa da onay ister.
+export function kosulDegerlendir(k: KosulAlanlari, b: KosulBaglami): { sonuc: KosulSonucu; nedenler: string[] } {
+  if (k.bitis !== null && b.bugun > k.bitis) return { sonuc: 'gecmez', nedenler: [`Süresi ${k.bitis} tarihinde bitti`] };
+  const nedenler: string[] = [];
+  let belirsiz = false;
+  for (const tur of ['mamul', 'musteri', 'operasyon'] as const) {
+    const l = k.kosullar.filter((x) => x.tur === tur);
+    if (l.length === 0) continue;
+    if (tur === 'mamul') {
+      if (b.mamulNo === null) { belirsiz = true; nedenler.push('Mamul bilinmiyor'); continue; }
+      if (!l.some((x) => x.mamulNo === b.mamulNo)) return { sonuc: 'gecmez', nedenler: ['Yalnız belirli mamullerde'] };
+    } else if (tur === 'musteri') {
+      if (b.firmaId === null) { belirsiz = true; nedenler.push('Müşteri bilinmiyor'); continue; }
+      if (!l.some((x) => x.firmaId === b.firmaId)) return { sonuc: 'gecmez', nedenler: ['Yalnız belirli müşterilerde'] };
+    } else {
+      if (b.operasyonlar === null) { belirsiz = true; nedenler.push('Üretim adımı bilinmiyor'); continue; }
+      const kucuk = new Set(b.operasyonlar.map((o) => o.toLocaleLowerCase('tr')));
+      if (!l.some((x) => kucuk.has((x.operasyon ?? '').toLocaleLowerCase('tr')))) return { sonuc: 'gecmez', nedenler: ['Yalnız belirli üretim adımlarında'] };
+    }
+  }
+  if (belirsiz) return { sonuc: 'belirsiz', nedenler };
+  if (k.onayGerekir) return { sonuc: 'onay-ister', nedenler: ['Müşteri onayı gerekir'] };
+  return { sonuc: 'gecer', nedenler: [] };
 }
