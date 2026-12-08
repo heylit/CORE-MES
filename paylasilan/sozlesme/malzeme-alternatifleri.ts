@@ -358,8 +358,11 @@ export const alternatifSetiKopyalaCevabi = z.object({
 });
 export type AlternatifSetiKopyalaCevabi = z.output<typeof alternatifSetiKopyalaCevabi>;
 // 3593: talep ve satın almada seçilebilen alternatif kartı (kullanım yerine göre); özet malzeme kartındaki tek satırla aynıdır.
+// 4280 D5: kullanım yerinin bağlamıyla koşul sonucu (gecer, onay-ister, belirsiz); bağlamda geçmeyen kart listeye hiç girmez.
+export const KOSUL_SONUCLARI = ['gecer', 'onay-ister', 'belirsiz', 'gecmez'] as const;
 export const alternatifKartiSecenegi = z.object({
   id: z.number().int(), ad: z.string(), tur: z.enum(MUADIL_TURLERI), ozet: z.string(), uyanSayisi: z.number().int(),
+  kosul: z.object({ sonuc: z.enum(KOSUL_SONUCLARI), nedenler: z.array(z.string()) }).optional(),
 });
 export type AlternatifKartiSecenegi = z.output<typeof alternatifKartiSecenegi>;
 export const alternatifSetiKaydetCevabi = z.object({ id: z.number().int(), tur: z.enum(MUADIL_TURLERI), uyanSayisi: z.number().int() });
