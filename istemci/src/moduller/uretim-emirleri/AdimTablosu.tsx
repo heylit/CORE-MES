@@ -116,7 +116,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
     const hazir = l.length - sorunlu.length;
     // Durum sütunu "Terminale gönderilmedi" diyorsa aynı eksik çip olarak yinelenmez; sayıda kalır.
     const cipler = statu === 'yayin' ? sorunlu.filter((m) => m.madde !== 'yayin') : sorunlu;
-    if (statu === 'bitti') return <span className="tc-at-hz-bitti">{l.length === 0 ? '–' : `Adım bitti · ${String(hazir)}/${String(l.length)} hazırdı`}</span>;
+    if (statu === 'bitti') return <span className="tc-at-hz-bitti"><Simge ad="check" boyut="k" />Adım bitti</span>;
     if (l.length === 0) return <span className="tc-at-hz-bitti">Bu adımda madde yok</span>;
     return (
       <span className="tc-at-hz">
