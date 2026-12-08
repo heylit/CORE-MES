@@ -528,7 +528,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const red = await istek('operator', 'GET', '/adimli-emirler/elle-hareket/secenekler');
     assert.equal(red.durum, 403);
     const c = await istek<{
-      emirler: { id: number; adimlar: { id: number; makineId: number | null; makineler: { id: number }[]; operatorIdleri: number[] }[] }[];
+      emirler: { id: number; adimlar: { id: number; makineId: number | null; makineler: { id: number; kod: string; ad: string }[]; operatorIdleri: number[] }[] }[];
       operatorler: { id: number }[]; hurdaNedenleri: { id: number }[];
     }>(
       'planlama', 'GET', '/adimli-emirler/elle-hareket/secenekler');
@@ -537,6 +537,9 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.deepEqual(e?.adimlar.map((a) => a.id), [a3!.id], 'biten adım, fason adım ve istasyonsuz (kaynaksız) adım listelenmez');
     const op30 = e?.adimlar[0];
     assert.ok(op30?.makineId !== null && op30?.makineler.some((m) => m.id === op30.makineId), 'atanmış makine istasyonun makineleri arasında');
+    // 4278: aynı adlı makineler ekranda kodla ayrılır; seçenek makinenin kendi kodunu taşır.
+    const atanan = (await o().sahip.tek<{ kod: string; ad: string }>('SELECT kod, ad FROM makine WHERE id = $1', [op30!.makineId]))!;
+    assert.deepEqual(op30?.makineler.find((m) => m.id === op30.makineId), { id: op30!.makineId, kod: atanan.kod, ad: atanan.ad });
     // 4270: Üreten yalnız üretim yapan kişiler (Arkon operatörü); planlama ve müdür hesapları listede yok.
     const operatorler = c.govde.operatorler.map((k) => k.id);
     assert.ok(operatorler.includes(kim('operator').id) && operatorler.includes(kim('operator2').id));
