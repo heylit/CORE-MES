@@ -18,10 +18,35 @@ export type AlismaKurali = (typeof ALISMA_KURALLARI)[number];
 export const ISTEMCI_GECIS_KURALLARI = ['hedef-asimi', 'eksik-bitirme', 'talimat-eksigi'] as const;
 export type IstemciGecisKurali = (typeof ISTEMCI_GECIS_KURALLARI)[number];
 
+// 4275 (kart madde 6; karar 07.12 SM3 "c"): Üretim akışından elle üretim girişinde engel başına Durdur ya da Uyarıyla geç. Terminal
+// satırlarından ayrıdır: elle girişte terminal etkisi okunmaz. Malzeme yok 4213-4 (B9) gelene kadar kilitlidir (Risk e4): ayarı yoktur,
+// engel bugünkü kuralıyla (karar 110 b) çalışır. Kullanıcı 08.12: üretenin istasyon kapsamı ve çizim de ayarlıdır (varsayılan Uyarıyla
+// geç); girenin kendi kapsamı ve elle giriş yetkisi geçilmez. Yayın başlatmada sorulmaz (yalnız görünüm), elle girişi zaten durdurmaz.
+export const ELLE_ENGELLERI = [
+  'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'malzeme-yok', 'atama-disi', 'makine-ayrimi',
+] as const;
+export type ElleEngeli = (typeof ELLE_ENGELLERI)[number];
+export const ELLE_ENGEL_KILITLI: readonly ElleEngeli[] = ['malzeme-yok'];
+export type AyarliElleEngeli = Exclude<ElleEngeli, 'malzeme-yok'>;
+// Ayar anahtarı tek noktalıdır (ayar_anahtar_bicimi).
+export const elleEngelAyari = <K extends AyarliElleEngeli>(kod: K) => `uretim-emirleri.elle-engel-${kod}` as const;
+export type ElleEngelAyari = ReturnType<typeof elleEngelAyari<AyarliElleEngeli>>;
+export const ELLE_ENGEL_KIPLERI = ['durdur', 'uyar'] as const;
+export type ElleEngelKipi = (typeof ELLE_ENGEL_KIPLERI)[number];
+export const ELLE_ENGEL_ADI: Readonly<Record<ElleEngeli, string>> = {
+  'ilk-parca': 'İlk parça kararı bekleniyor', 'makine-dolu': 'Makine o saatte dolu', 'istasyon-dolu': 'İstasyon o saatte dolu',
+  yetkinlik: 'Yetkinlik yok', kapsam: 'İstasyon kapsamı dışında', 'smartes-makinesi': 'SmartES makinesi', hazirlik: 'Hazırlık eksik',
+  cizim: 'Çizim revizyonu', 'malzeme-yok': 'Malzeme istasyonda yok',
+  'atama-disi': 'İş başka yere atanmış', 'makine-ayrimi': 'Makine başka işe ayrılmış',
+};
+// Elle girişin geçiş defterine yazdığı, terminalde karşılığı olmayan kurallar (öteki elle engelleri terminal kuralının adıyla yazılır).
+export const ELLE_GECIS_KURALLARI = ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi'] as const;
+export type ElleGecisKurali = (typeof ELLE_GECIS_KURALLARI)[number];
+
 // Geçiş defterinin bütün kuralları (Geçilen kurallar listesi).
-export const GECIS_DEFTERI_KURALLARI = [...new Set([...KURAL_GECISI_KURALLARI, ...ALISMA_KURALLARI, ...ISTEMCI_GECIS_KURALLARI])] as
-  readonly (KuralGecisiKurali | AlismaKurali | IstemciGecisKurali)[];
-export type GecisDefteriKurali = KuralGecisiKurali | AlismaKurali | IstemciGecisKurali;
+export const GECIS_DEFTERI_KURALLARI = [...new Set([...KURAL_GECISI_KURALLARI, ...ALISMA_KURALLARI, ...ISTEMCI_GECIS_KURALLARI, ...ELLE_GECIS_KURALLARI])] as
+  readonly (KuralGecisiKurali | AlismaKurali | IstemciGecisKurali | ElleGecisKurali)[];
+export type GecisDefteriKurali = KuralGecisiKurali | AlismaKurali | IstemciGecisKurali | ElleGecisKurali;
 
 // 4273: satır etkisi. Değerler 4213 kipleriyle aynıdır (durdur: Durdurur, sor: Gerekçeyle geç, gec: Uyarır).
 export const TERMINAL_ETKILERI = ['durdur', 'sor', 'gec'] as const;
@@ -37,6 +62,8 @@ export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
   'makine-yetkinligi-yok': 'Makine yetkinliği yok', 'makine-secilmeli': 'Makine seçilmedi', 'durusta-sayim': 'Duruşta sayım',
   'muayene-belgesi': 'Muayene belgesi eksik', 'kisi-karti': 'Kişi kartı okutulmadı', 'hedef-asimi': 'Hedefi aşan sayım',
   'eksik-bitirme': 'Hedefe ulaşmadan bitirme', 'talimat-eksigi': 'Zorunlu talimat maddesi eksik',
+  'ilk-parca': 'İlk parça kararı bekleniyor', 'makine-dolu': 'Makine o saatte dolu', 'istasyon-dolu': 'İstasyon o saatte dolu',
+  'smartes-makinesi': 'SmartES makinesi',
 };
 // 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
 // satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.

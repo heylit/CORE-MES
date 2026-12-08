@@ -120,9 +120,12 @@ export async function maddeUyarirMi(db: Db): Promise<UyarirMi> {
 // 4213-2, 4273: elle "hazır değil" işareti, Durdurur etkili eksik madde ve çizim/yayın hiçbir etkide geçilmez. Kalan eksikler (Gerekçeyle
 // geç ya da Uyarır'daki durduran kod maddesi, özel madde dahil) `gecilecekler` listesiyle döner; çağıran kural geçişine yazar.
 export interface GecilecekMadde { madde: string; etki: 'sor' | 'gec'; metin: string }
-export async function hazirlikEngelBilgisi(db: Db, olay: BaslatmaOlayi): Promise<{ metin: string; gecilecekler: GecilecekMadde[] | null } | null> {
+// 4275: `maddeler` etkiden bağımsız bütün eksiklerdir (elle üretim girişi kendi kipini uygular); Hazırlık'ta elle "eksik" işaretlenen madde varsa null.
+export async function hazirlikEngelBilgisi(db: Db, olay: BaslatmaOlayi): Promise<{
+  metin: string; gecilecekler: GecilecekMadde[] | null; maddeler: { madde: string; metin: string }[] | null;
+} | null> {
   const elle = await elleDurdurmaNedeni(db, olay.isEmriId);
-  if (elle !== null) return { metin: elle, gecilecekler: null };
+  if (elle !== null) return { metin: elle, gecilecekler: null, maddeler: null };
   const etkiler = await maddeEtkileri(db);
   const uyarir = await maddeUyarirMi(db);
   const ozel = await ozelEksikler(db, olay, etkiler);
@@ -134,8 +137,9 @@ export async function hazirlikEngelBilgisi(db: Db, olay: BaslatmaOlayi): Promise
   const hepsi = [...eksikler.map((m) => ({ madde: m as string, etki: etkisi(etkiler, m), metin: hazirlikEngeli([m], uyarir)! })),
     ...ozel.map((x) => ({ madde: x.kod, etki: x.etki, metin: `Hazırlık eksik: ${x.ad}. Tamamlanmadan başlamaz.` }))];
   const ozet = [metin, ozelMetin].filter((x) => x !== null).join(' ');
-  if (hepsi.some((x) => x.etki === 'durdur')) return { metin: ozet, gecilecekler: null };
-  return { metin: ozet, gecilecekler: hepsi.map((x) => ({ madde: x.madde, etki: x.etki as 'sor' | 'gec', metin: x.metin })) };
+  const tumu = hepsi.map((x) => ({ madde: x.madde, metin: x.metin }));
+  if (hepsi.some((x) => x.etki === 'durdur')) return { metin: ozet, gecilecekler: null, maddeler: tumu };
+  return { metin: ozet, gecilecekler: hepsi.map((x) => ({ madde: x.madde, etki: x.etki as 'sor' | 'gec', metin: x.metin })), maddeler: tumu };
 }
 
 // 4273 (Risk u): özel hazırlık maddesinin hâlini hazırlık görevi verir. Uyarır'da başlatmada sorulmaz (bugünkü gibi); Durdurur ya da

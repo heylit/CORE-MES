@@ -49,6 +49,9 @@ function sonrakiGun(tarih: string): string {
 // 4275 madde 4: girişten sonra adımın toplamı adıma giren adedi aşamaz; eşitse adım biter.
 export const elleGirenAsimi = (kalan: number): string =>
   kalan <= 0 ? 'Bu adıma giren adedin tamamı sayılmış; fazlası girilemez.' : `Girilen adet adıma giren adedi aşıyor; en çok ${kalan} adet girilebilir.`;
+// 4275 (kart madde 6): Uyarıyla geç'li engeller girişten önce tek listede onaylanır.
+export const elleEngelOnayiMetni = (n: number): string => `Giriş ${n} engeli uyarıyla geçecek; listeyi onaylayınca yazılır.`;
+export const elleGecilenlerMetni = (adlar: readonly string[]): string => `Uyarıyla geçilen engel: ${adlar.join(', ')}.`;
 export const ELLE_BITMEDI = 'Adım giren adede ulaştı ama bitirilemedi; adım açık kaldı:';
 export const ELLE_BASKASI_ACIK = 'Adım giren adede ulaştı; adımda açık çalışma olduğu için terminalden bitirilir.';
 

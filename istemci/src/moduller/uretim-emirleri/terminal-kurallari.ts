@@ -43,8 +43,8 @@ export function useTerminalKuraliYaz() {
       if (beklenen === null) throw new Error('Ayarın saklanan değeri okunamadı; sayfayı yenileyin.');
       return api.post<TerminalKuraliSatiri>(`/uretim-emirleri/terminal-kurallari/${satir.ayar.anahtar}/degistir`, { deger, beklenen }, { istekKimligi: yeniIstekKimligi() });
     },
-    onSuccess: async () => {
-      bildir('tamam', 'Terminal kuralı kaydedildi.');
+    onSuccess: async (c) => {
+      bildir('tamam', c.ayar.anahtar.includes('.elle-engel-') ? 'Elle giriş kuralı kaydedildi.' : 'Terminal kuralı kaydedildi.');
       await istemci.invalidateQueries({ queryKey: ANAHTAR });
     },
     onError: async (h) => {

@@ -1,6 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
+import { cakisma } from '#cekirdek/hata.ts';
 import { hazirlikEngelBilgisi, hazirlikUyarilari } from './hazirlik.ts';
-import type { KuralGecisiDenetimi } from './kural-gecisi.ts';
+import { elleEngel, elleKanalindaMi, type KuralGecisiDenetimi } from './kural-gecisi.ts';
 
 // Başlatma denetimi (kart #1289): iş emri başlamadan önce dinleyicilere sorulur. Stok bu modülü okur; bu modül stoku ithal etseydi
 // modüller döngüye girerdi, bu yüzden denetçi kendini kaydeder. Engel bütün işlemi geri alır; uyarı başlatmayı durdurmaz, başlatma
@@ -31,7 +32,16 @@ export function baslatmaDenetle(denetci: BaslatmaDenetcisi): () => void {
 // karara bağlanır.
 export async function baslatmaDenetimi(db: Db, olay: BaslatmaOlayi, gecis?: KuralGecisiDenetimi): Promise<{ engel: string | null; uyarilar: string[] }> {
   const hazirlik = await hazirlikEngelBilgisi(db, olay);
-  if (hazirlik !== null) {
+  if (hazirlik !== null && elleKanalindaMi(db)) {
+    // 4275: elle girişte hazırlık kendi kipiyle, çizim kendi ayarıyla geçilir (kullanıcı 08.12); Hazırlık'ta elle işaretlenen eksik
+    // geçilmez.
+    const engel = cakisma(hazirlik.metin);
+    if (hazirlik.maddeler === null) throw engel;
+    for (const m of hazirlik.maddeler) {
+      const kod = m.madde === 'cizim' ? 'cizim' : 'hazirlik';
+      await elleEngel(db, kod, m.madde === 'cnc' ? 'cnc-kurulumu' : 'hazirlik-maddesi', m.metin, engel, { hazirlikMaddesi: m.madde === 'cnc' ? null : m.madde });
+    }
+  } else if (hazirlik !== null) {
     if (hazirlik.gecilecekler === null || gecis === undefined) return { engel: hazirlik.metin, uyarilar: [] };
     for (const g of hazirlik.gecilecekler) {
       await gecis.engel(db, g.madde === 'cnc' ? 'cnc-kurulumu' : 'hazirlik-maddesi', g.metin, [], { etki: g.etki, ...(g.madde === 'cnc' ? {} : { hazirlikMaddesi: g.madde }) });

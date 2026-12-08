@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import {
   GECIS_DEFTERI_KURALLARI, type GecisDefteriKurali, ISTEMCI_GECIS_KURALLARI, KURAL_GECISI_GEREKCE_EN_AZ, KURAL_GECISI_GEREKCE_EN_COK, KURAL_GECISI_KURALLARI,
-  TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi,
+  TERMINAL_ETKILERI, type TerminalEtkiAyari, type TerminalEtkisi, type ElleEngelAyari,
 } from './kural-gecisi-sabitleri.ts';
 import { URETIM_EMRI_YAZMA_ISLEMLERI } from '../islemler.ts';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
@@ -1740,12 +1740,18 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.terminal-makine-secilmeli', 'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme',
   'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi',
   'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
+  // 4275 D2b: elle üretim girişinin engelleri aynı Arkon Ayarlar › Üretim bölümünde, aynı yazma kuralıyla (yalnız yönetici).
+  'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-makine-dolu', 'uretim-emirleri.elle-engel-istasyon-dolu',
+  'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-kapsam', 'uretim-emirleri.elle-engel-smartes-makinesi',
+  'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-cizim',
+  'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];
 // 4273: etki satırlarının kurulum varsayılanı ve bölümleri istemci de okur diye sabitler dosyasındadır.
 // Her etki satırı bir terminal kuralı ayarıdır: değilse derleme kırılır.
 type AyarKuralda<T extends TerminalKuraliAyari> = T;
 export type TerminalEtkiAyariKuralda = AyarKuralda<TerminalEtkiAyari>;
+export type ElleEngelAyariKuralda = AyarKuralda<ElleEngelAyari>;
 // 4273 (FARK 4, G1): hazırlık maddesinin etkisi madde tablosundadır. Çizim ve yayın hep Durdurur (121 a; kilitli). Kurulum varsayılanı
 // 4271 öncesi davranıştır: çizim, yayın, talimat okundu Durdurur; CNC Uyarır (4213-2 Direkt geç); öteki ve özel maddeler Uyarır.
 export const KILITLI_HAZIRLIK_ETKISI: readonly string[] = ['cizim', 'yayin'];

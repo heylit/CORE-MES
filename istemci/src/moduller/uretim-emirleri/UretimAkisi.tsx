@@ -24,9 +24,10 @@ import { emreGoreSirala, grupToplami, grupYolu } from './uretim-akisi-grup.ts';
 import { yerMetni } from './uretim-akisi-yer.ts';
 import { UretimAkisiYerHucresi, type YerYetkisi } from './UretimAkisiYerHucresi.tsx';
 import {
-  BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
-  type GirisAlani, type GirisTaslagi,
+  BOS_TASLAK, adimBasligi, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari,
+  type ElleEngelSatiri, type GirisAlani, type GirisTaslagi,
 } from './uretim-akisi-giris.ts';
+import { ELLE_ENGEL_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import './uretim-akisi.css';
 
 // 4218 dilim 1 (karar madde 1 A): üretimin bütün girişleri ve reddedilen komutları tek listede. Liste sunucuda süzülür ve
@@ -43,7 +44,8 @@ const IZGARA = 'uretim-akisi';
 // duzelt: düzeltme taslağı; asil satır olduğu gibi gösterilir, yalnız türünün adedi ve neden yazılır.
 interface Duzeltme { sayimId: number; emirId: number; tur: 'saglam' | 'hurda'; etkin: number; asil: UretimAkisiSatiri }
 // kimlik: tekrar korumalı komutun istek kimliği; taslak değişince yenilenir (kart 4269).
-interface Taslak { anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme }
+// engeller: 4275 Uyarıyla geç'li engeller (onay bekleyen giriş).
+interface Taslak { anahtar: string; d: GirisTaslagi; sunucu: string | null; kimlik: string; duzelt?: Duzeltme; engeller?: readonly ElleEngelSatiri[] | null }
 const TASLAK_ONEKI = 'taslak-';
 
 // Adlar paylaşılan sabitlerdedir: sunucunun sütun süzgeci aynı metinde arar (4276-3).
@@ -283,7 +285,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
           d.makine = makineSecenekleri(d.emir, d.adim).find((x) => x.baslik === baslik)?.deger ?? '';
         }
         if (a === 'hurda' && Number(v === '' ? '0' : v) === 0) d.neden = '';
-        return { ...t, d, sunucu: null, kimlik: yeniIstekKimligi() };
+        return { ...t, d, sunucu: null, engeller: null, kimlik: yeniIstekKimligi() };
       }));
     },
   });
@@ -315,8 +317,9 @@ export function UretimAkisi({ ara }: { ara: string }) {
   };
   const vazgec = () => { duzen.kapat(); setTaslaklar([]); };
   const hataSayisi = taslaklar.reduce((n, t) => n + Object.keys(hatalar(t)).length, 0);
-  // Taslaklar sırayla gönderilir; reddedilen taslak sunucunun iletisiyle kalır, yazılanlar listeden çıkar.
-  const kaydet = async () => {
+  // Taslaklar sırayla gönderilir; reddedilen taslak sunucunun iletisiyle kalır, yazılanlar listeden çıkar. onayli: engel listesi
+  // onaylanan taslak (4275), yalnız o engelOnayi ile gider.
+  const kaydet = async (onayli?: string) => {
     if (hataSayisi > 0) { bildirim.bildir('hata', `${String(hataSayisi)} hücre eksik; işaretli hücreleri doldurun.`); return; }
     duzen.kapat();
     setKaydediliyor(true);
@@ -331,14 +334,15 @@ export function UretimAkisi({ ara }: { ara: string }) {
         try {
           const c = await elleKomutGonder(z !== undefined && dg !== null
             ? { tur: 'duzeltme', emirId: z.emirId, govde: dg }
-            : { tur: 'hareket', emirId: g!.emirId, govde: g!.govde }, t.kimlik);
+            : { tur: 'hareket', emirId: g!.emirId, govde: t.anahtar === onayli ? { ...g!.govde, engelOnayi: true } : g!.govde }, t.kimlik);
           if (z === undefined) yazilan += 1; else duzeltilen += 1;
           setTaslaklar((l) => l.filter((x) => x.anahtar !== t.anahtar));
           if (c.uyari !== null) bildirim.bildir('bilgi', c.uyari);
         } catch (h) {
           const ileti = hataIletisi(h, z === undefined ? 'Üretim girişi yazılamadı.' : 'Düzeltme yazılamadı.');
-          setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti, kimlik: hatadanSonraKimlik(h, x.kimlik) } : x)));
-          bildirim.bildir('hata', ileti);
+          const engeller = z === undefined ? elleEngelleri(h) : null;
+          setTaslaklar((l) => l.map((x) => (x.anahtar === t.anahtar ? { ...x, sunucu: ileti, engeller, kimlik: hatadanSonraKimlik(h, x.kimlik) } : x)));
+          bildirim.bildir(engeller === null ? 'hata' : 'bilgi', ileti);
           break;
         }
       }
@@ -476,6 +480,17 @@ export function UretimAkisi({ ara }: { ara: string }) {
         const t = taslakBul(r.id);
         if (t === undefined) return x.hucre(r);
         if (t.sunucu === null) return <Rozet ton="pasif">Taslak</Rozet>;
+        if (t.engeller) {
+          return (
+            <span className="tc-ua-taslak-ret tc-ua-taslak-onay">
+              <Rozet ton="uyari">Onay bekliyor</Rozet>
+              <ul aria-label="Uyarıyla geçilecek engeller">
+                {t.engeller.map((e) => <li key={`${e.kod}-${e.metin}`}><b>{ELLE_ENGEL_ADI[e.kod]}</b> {e.metin}</li>)}
+              </ul>
+              <Dugme tur="birincil" simge="check" disabled={kaydediliyor} onClick={() => { void kaydet(t.anahtar); }}>Onaylayıp yaz</Dugme>
+            </span>
+          );
+        }
         return <span className="tc-ua-taslak-ret"><Rozet ton="hata">Yazılmadı</Rozet><small>{t.sunucu}</small></span>;
       } };
     }
@@ -573,7 +588,7 @@ export function UretimAkisi({ ara }: { ara: string }) {
           {taslakVar && <p className="tc-ua-not tc-ua-taslak-not" role="note">Giriş adımı başlatır; adım giren adede ulaşınca biter. Saat boşsa giriş bugüne, yalnız tarih yazılırsa o günün sonuna yazılır. Adetler sonradan satırın Düzelt'iyle düzeltilir.</p>}
           <div className="tc-ua-liste">
             <Tablo etiket="Üretim akışı" kip="kayit" sutunlar={sutunlar} satirlar={gosterilen} satirAnahtari={(s) => s.id} grup={grup}
-              serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
+              serit={(s) => (taslakBul(s.id) ? (taslakBul(s.id)?.engeller ? 'uyari' : taslakBul(s.id)?.sunucu ? 'hata' : 'bilgi') : sorunlu(s) ? 'hata' : s.sonuc === 'bekliyor' || s.sonuc === 'engel_asildi' ? 'uyari' : null)}
               izgara={{ anahtar: IZGARA, suzgec: girisKipi ? undefined : { degerler: sutunSuzgeci, degistir: (k, d) => { setSutunSuzgeci((o) => ({ ...o, [k]: d })); } } }} arac={{
                 sol: girisKipi ? null : cipler, sag: <>{csvDugmesi}{girisDugmeleri}</>, gorunum: { anahtar: IZGARA },
                 arama: girisKipi ? undefined : { deger: arama, degistir: setArama, etiket: 'Akışta ara', yerTutucu: 'Emir, parça, kişi, makine, istasyon' },

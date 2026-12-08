@@ -3,7 +3,7 @@ import type { UretimAkisiSatiri } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import { AgHatasi, ApiHatasi } from '../../ortak/veri/api.ts';
 import { OKUYUCU, json, sunucuKur } from './test-ortak.tsx';
 import {
-  BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, elleZamanCoz, tarihCoz, zamanCoz,
+  BOS_TASLAK, SAAT_ORNEGI, duzeltmeAdayi, duzeltmeGovdesi, duzeltmeHatalari, elleEngelleri, elleKomutGonder, hatadanSonraKimlik, taslakGovdesi, taslakHatalari, elleZamanCoz, tarihCoz, zamanCoz,
   type ElleKomut,
 } from './uretim-akisi-giris.ts';
 
@@ -141,5 +141,19 @@ describe('4269 elle giriş ve düzeltme istek kimliği', () => {
     const yeni = hatadanSonraKimlik(new ApiHatasi(409, { kod: 'CAKISMA', mesaj: 'x' }), k);
     expect(yeni).not.toBe(k);
     expect(yeni).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe('4275 elle engel listesi', () => {
+  const hata = (durum: number, ayrinti: unknown) => new ApiHatasi(durum, { kod: 'CAKISMA', mesaj: 'ORN', ayrinti });
+  it('yalnız 409 ayrıntısındaki tanınan kodlu liste okunur; boş, tanınmayan kod, başka durum ve ağ hatası liste değildir', () => {
+    const liste = [{ kod: 'makine-dolu', metin: 'ORN-CNC girilen aralıkta' }, { kod: 'ilk-parca', metin: 'ORN karar bekliyor' }];
+    expect(elleEngelleri(hata(409, { elleEngelleri: liste }))).toEqual(liste);
+    expect(elleEngelleri(hata(409, { elleEngelleri: [] }))).toBeNull();
+    expect(elleEngelleri(hata(409, { elleEngelleri: [{ kod: 'xyz', metin: 'ORN' }] }))).toBeNull();
+    expect(elleEngelleri(hata(409, { elleEngelleri: [{ kod: 'makine-dolu' }] }))).toBeNull();
+    expect(elleEngelleri(hata(403, { elleEngelleri: liste }))).toBeNull();
+    expect(elleEngelleri(hata(409, { kuralGecisi: liste }))).toBeNull();
+    expect(elleEngelleri(new AgHatasi('ORN'))).toBeNull();
   });
 });
