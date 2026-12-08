@@ -20,9 +20,10 @@ export type IstemciGecisKurali = (typeof ISTEMCI_GECIS_KURALLARI)[number];
 
 // 4275 (kart madde 6; karar 07.12 SM3 "c"): Üretim akışından elle üretim girişinde engel başına Durdur ya da Uyarıyla geç. Terminal
 // satırlarından ayrıdır: elle girişte terminal etkisi okunmaz. Malzeme yok 4213-4 (B9) gelene kadar kilitlidir (Risk e4): ayarı yoktur,
-// engel bugünkü kuralıyla (karar 110 b) çalışır. İstasyon kapsamı ve elle giriş yetkisi geçilmez (kartın varsayımı).
+// engel bugünkü kuralıyla (karar 110 b) çalışır. Kullanıcı 08.12: üretenin istasyon kapsamı ve çizim de ayarlıdır (varsayılan Uyarıyla
+// geç); girenin kendi kapsamı ve elle giriş yetkisi geçilmez. Yayın başlatmada sorulmaz (yalnız görünüm), elle girişi zaten durdurmaz.
 export const ELLE_ENGELLERI = [
-  'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'smartes-makinesi', 'hazirlik', 'malzeme-yok', 'atama-disi', 'makine-ayrimi',
+  'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'malzeme-yok', 'atama-disi', 'makine-ayrimi',
 ] as const;
 export type ElleEngeli = (typeof ELLE_ENGELLERI)[number];
 export const ELLE_ENGEL_KILITLI: readonly ElleEngeli[] = ['malzeme-yok'];
@@ -34,7 +35,8 @@ export const ELLE_ENGEL_KIPLERI = ['durdur', 'uyar'] as const;
 export type ElleEngelKipi = (typeof ELLE_ENGEL_KIPLERI)[number];
 export const ELLE_ENGEL_ADI: Readonly<Record<ElleEngeli, string>> = {
   'ilk-parca': 'İlk parça kararı bekleniyor', 'makine-dolu': 'Makine o saatte dolu', 'istasyon-dolu': 'İstasyon o saatte dolu',
-  yetkinlik: 'Yetkinlik yok', 'smartes-makinesi': 'SmartES makinesi', hazirlik: 'Hazırlık eksik', 'malzeme-yok': 'Malzeme istasyonda yok',
+  yetkinlik: 'Yetkinlik yok', kapsam: 'İstasyon kapsamı dışında', 'smartes-makinesi': 'SmartES makinesi', hazirlik: 'Hazırlık eksik',
+  cizim: 'Çizim revizyonu', 'malzeme-yok': 'Malzeme istasyonda yok',
   'atama-disi': 'İş başka yere atanmış', 'makine-ayrimi': 'Makine başka işe ayrılmış',
 };
 // Elle girişin geçiş defterine yazdığı, terminalde karşılığı olmayan kurallar (öteki elle engelleri terminal kuralının adıyla yazılır).

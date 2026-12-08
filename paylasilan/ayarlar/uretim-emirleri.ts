@@ -172,7 +172,14 @@ export const URETIM_EMIRLERI_AYARLARI = {
   'uretim-emirleri.elle-engel-yetkinlik': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
     baslik: 'Elle üretim girişi: üretenin istasyon ya da makine yetkinliği yok',
-    aciklama: `Durdur: üreten kişinin istasyon ya da makine yetkinliği yoksa giriş yazılmaz. Uyarıyla geç: giriş yazılır. İstasyon kapsamı her kipte geçilmez.`,
+    aciklama: `Durdur: üreten kişinin istasyon ya da makine yetkinliği yoksa giriş yazılmaz. Uyarıyla geç: giriş yazılır.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  // Kullanıcı 08.12: üretenin istasyon kapsamı da ayarlıdır. Girişi yapanın kendi kapsamı (elle giriş yetkisi) geçilmez.
+  'uretim-emirleri.elle-engel-kapsam': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: üreten istasyonun kapsamı dışında',
+    aciklama: `Durdur: üreten kişinin iş merkezi kapsamı dışındaki istasyona giriş yazılmaz. Uyarıyla geç: giriş yazılır. Girişi yapanın kendi kapsamı her kipte aranır.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
   'uretim-emirleri.elle-engel-smartes-makinesi': {
@@ -184,7 +191,14 @@ export const URETIM_EMIRLERI_AYARLARI = {
   'uretim-emirleri.elle-engel-hazirlik': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
     baslik: 'Elle üretim girişi: hazırlık eksik',
-    aciklama: `Durdur: başlatmayı durduran hazırlık maddesi eksikse adım elle girişle başlamaz. Uyarıyla geç: başlar. Çizim revizyonu ve yayın, Hazırlık'ta elle "eksik" işaretlenen madde her kipte durdurur.`,
+    aciklama: `Durdur: başlatmayı durduran hazırlık maddesi eksikse adım elle girişle başlamaz. Uyarıyla geç: başlar. Hazırlık'ta elle "eksik" işaretlenen madde her kipte durdurur; çizimin kendi ayarı vardır.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  // Kullanıcı 08.12: terminalde kilitli çizim elle girişte kendi ayarıyla geçilir (terminal kilidi değişmez).
+  'uretim-emirleri.elle-engel-cizim': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: çizim revizyonu eksik',
+    aciklama: `Durdur: çizim revizyonu onaylanmadan adım elle girişle başlamaz. Uyarıyla geç: başlar; üretim yanlış revizyonla yapılmış olabilir.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
   'uretim-emirleri.elle-engel-atama-disi': {

@@ -1003,7 +1003,7 @@ test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına 
   await page.evaluate(() => { window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim')); });
   await page.reload();
   const k = page.locator('.tc-ay6-kart', { has: page.getByRole('heading', { name: 'Elle üretim girişi' }) });
-  await expect(k.getByRole('group')).toHaveCount(8, { timeout: 20_000 });
+  await expect(k.getByRole('group')).toHaveCount(10, { timeout: 20_000 });
   const ilk = k.getByRole('group', { name: 'İlk parça kararı bekleniyor' });
   await expect(ilk.getByRole('button')).toHaveText(['Durdur', 'Uyarıyla geç']);
   // Kurulumda bütün ayarlı engeller Uyarıyla geç'tir (kullanıcı 08.12: "varsayılan durdur olmasın serbest olsun").
@@ -1011,7 +1011,7 @@ test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına 
   const malzeme = k.locator('.tc-ay6-satir', { hasText: 'Malzeme istasyonda yok' });
   await expect(malzeme, 'kilitli satır nedeniyle görünür').toContainText('4213-4');
   await expect(malzeme.getByRole('button')).toHaveCount(0);
-  await expect(k.getByText('8 engel uyarıyla geçer')).toBeVisible();
-  await expect(k.getByText(/İstasyon kapsamı, makinede elle girişin kapalı olması, çizim revizyonu ve yayın her zaman durdurur/)).toBeVisible();
+  await expect(k.getByText('10 engel uyarıyla geçer')).toBeVisible();
+  await expect(k.getByText(/Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeVisible();
   await sayfaTasmaz(page);
 });

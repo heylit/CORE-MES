@@ -1,6 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
-import { KILITLI_HAZIRLIK_ETKISI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hazirlikEngelBilgisi, hazirlikUyarilari } from './hazirlik.ts';
 import { elleEngel, elleKanalindaMi, type KuralGecisiDenetimi } from './kural-gecisi.ts';
 
@@ -34,11 +33,13 @@ export function baslatmaDenetle(denetci: BaslatmaDenetcisi): () => void {
 export async function baslatmaDenetimi(db: Db, olay: BaslatmaOlayi, gecis?: KuralGecisiDenetimi): Promise<{ engel: string | null; uyarilar: string[] }> {
   const hazirlik = await hazirlikEngelBilgisi(db, olay);
   if (hazirlik !== null && elleKanalindaMi(db)) {
-    // 4275 (Risk e3): elle girişte hazırlık kendi kipiyle geçilir; çizim, yayın ve Hazırlık'ta elle işaretlenen eksik geçilmez.
+    // 4275: elle girişte hazırlık kendi kipiyle, çizim kendi ayarıyla geçilir (kullanıcı 08.12); Hazırlık'ta elle işaretlenen eksik
+    // geçilmez.
     const engel = cakisma(hazirlik.metin);
-    if (hazirlik.maddeler === null || hazirlik.maddeler.some((m) => KILITLI_HAZIRLIK_ETKISI.includes(m.madde))) throw engel;
+    if (hazirlik.maddeler === null) throw engel;
     for (const m of hazirlik.maddeler) {
-      await elleEngel(db, 'hazirlik', m.madde === 'cnc' ? 'cnc-kurulumu' : 'hazirlik-maddesi', m.metin, engel, { hazirlikMaddesi: m.madde === 'cnc' ? null : m.madde });
+      const kod = m.madde === 'cizim' ? 'cizim' : 'hazirlik';
+      await elleEngel(db, kod, m.madde === 'cnc' ? 'cnc-kurulumu' : 'hazirlik-maddesi', m.metin, engel, { hazirlikMaddesi: m.madde === 'cnc' ? null : m.madde });
     }
   } else if (hazirlik !== null) {
     if (hazirlik.gecilecekler === null || gecis === undefined) return { engel: hazirlik.metin, uyarilar: [] };
