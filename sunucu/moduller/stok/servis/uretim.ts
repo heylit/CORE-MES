@@ -1553,7 +1553,9 @@ async function havuzMahsubu(db: Db, uretimEmriId: number, z: ElleZinciri | null,
   const sayilanOnce = yon === 'ileri' ? sayilan - q : sayilan + q;
   const kota = havuz === null ? (z.ihtiyac > z.elle ? z.ihtiyac - z.elle : 0n) : akis.giren;
   if (yon === 'geri') return havuzGeriPayi({ q, kota, cekilen: akis.cekilen, sayilanOnce });
-  const gecen = besleyen === undefined ? z.elle
+  // 4275 D2c: elle giriş önceki adım sayılmadan gelebilir; besleyenin henüz geçirmediği elle verilen de bu havuzdan geçmiş sayılır
+  // (üst sınır elle verilen). Sayılmasaydı ara adımın elle eksisi geç gelen sayımın mahsup ettiği kadar kalıcı kalırdı.
+  const gecen = besleyen === undefined || elleKanalindaMi(db) ? z.elle
     : adetMiktari(z.sayilan.get(besleyen.opNo)?.saglam ?? 0n, z.tasinan.miktar, z.tasinan.bolen) - akis.giren;
   return havuzPayi({ q, kota, cekilen: akis.cekilen, elleGecen: gecen > 0n ? gecen : 0n, sayilanOnce });
 }
@@ -1780,8 +1782,18 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
 export async function rezerveDegistir(db: Db, d: { malzemeId: number; statuId: number | null; uretimEmriId: number | null | undefined; fark: bigint }): Promise<void> {
   if (d.uretimEmriId === undefined || d.uretimEmriId === null || d.fark === 0n) return;
   const r = { malzemeId: d.malzemeId, statuId: d.statuId, uretimEmriId: d.uretimEmriId, miktar: bindenMetin(d.fark < 0n ? -d.fark : d.fark) };
-  if (d.fark > 0n) await sorgular.rezerveArtir(db, r);
-  else await sorgular.rezerveAzalt(db, r);
+  if (d.fark <= 0n) { await sorgular.rezerveAzalt(db, r); return; }
+  await sorgular.rezerveArtir(db, r);
+  if (d.statuId === null) return;
+  // 4275 D2c: elle girişin eksisi ayrılanı sıfırın altına indiremez (kısıt); statüye sonra giren (geç sayım, geri çevirme) önce eksiyi
+  // kapatır. Emir o statüden onaylı eksiyle çektiyse ayrılan statünün toplamını aşan kadar (bu artıştan çok değil) ayrılmaz; yoksa eksi
+  // kapandığında emrin zincirinde olmayan miktar kalırdı.
+  const e = await sorgular.eksiliStatuAyrilani(db, d.malzemeId, d.statuId, d.uretimEmriId);
+  if (e === null) return;
+  const toplam = binde(e.toplam);
+  const fazla = binde(e.ayrilan) - (toplam > 0n ? toplam : 0n);
+  const kes = fazla < d.fark ? fazla : d.fark;
+  if (kes > 0n) await sorgular.rezerveAzalt(db, { ...r, miktar: bindenMetin(kes) });
 }
 
 // ---- Emir açılışında ve mal kabulde serbest stoktan ayırma (kullanıcı kararı 2026-10-15) ----------------------------------------

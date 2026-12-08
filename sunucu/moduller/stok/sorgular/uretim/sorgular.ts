@@ -369,6 +369,14 @@ export const statuToplami = async (db: Db, malzemeId: number, statuId: number | 
     WHERE b.malzeme_id = $1 AND b.statu_id IS NOT DISTINCT FROM $2::int AND b.${KULLANILABILIR_SQL} AND ($2::int IS NOT NULL OR k.tur NOT IN (${AYRILMIS_SQL}))`,
   [malzemeId, statuId]))!.miktar;
 
+// 4275 D2c: emir bu statüden onaylı eksiyle çektiyse (elle giriş Uyarıyla geçti) statünün bütün konumlardaki toplamı ve bütün emirlerin
+// ayrılanı; çekmediyse null.
+export const eksiliStatuAyrilani = (db: Db, malzemeId: number, statuId: number, uretimEmriId: number): Promise<{ toplam: string; ayrilan: string } | null> => db.tek(
+  `SELECT (SELECT coalesce(sum(b.miktar), 0)::text FROM stok_bakiye b WHERE b.malzeme_id = $1 AND b.statu_id = $2) AS toplam,
+          (SELECT coalesce(sum(r.miktar), 0)::text FROM stok_rezerve r WHERE r.malzeme_id = $1 AND r.statu_id = $2) AS ayrilan
+    WHERE EXISTS (SELECT 1 FROM stok_hareketi h WHERE h.malzeme_id = $1 AND h.uretim_emri_id = $3 AND h.kaynak_statu_id = $2 AND h.onayli_eksi)`,
+  [malzemeId, statuId, uretimEmriId]);
+
 // Kapanan emrin ayrılanları ve bekleme isteği silinir: kapalı emre ayrılmış miktar kalmaz. Döner: silinen ayrılanlar (kayıt için).
 export async function emrinRezerveleriniSil(db: Db, uretimEmriId: number): Promise<RezerveSatiri[]> {
   await db.sorgu('DELETE FROM stok_emir_rezerve_istegi WHERE uretim_emri_id = $1', [uretimEmriId]);
