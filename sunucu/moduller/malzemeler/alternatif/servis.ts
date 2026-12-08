@@ -18,8 +18,8 @@ import { kisiAdlari } from '../../kisiler/disari.ts';
 import { operasyonTipleri } from '../../istasyonlar/disari.ts';
 import { firmaAdlari, firmaAra, firmaVarMi } from '../../musteri-tedarikci/disari.ts';
 import {
-  KAPSAM_DOGRULAMA, alternatifOnceligi, kopyaAralikHatasi, kosulHatasi, setHatasi, setTuru, setUyumu, setYakinlari, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
-  type DondurulmusSinir, type SetKarti, type SetNiteligiSatiri, type ZarfKarti,
+  KAPSAM_DOGRULAMA, alternatifOnceligi, kopyaAralikHatasi, kosulDegerlendir, kosulHatasi, setHatasi, setTuru, setUyumu, setYakinlari, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
+  type DondurulmusSinir, type KosulBaglami, type KosulSonucu, type SetKarti, type SetNiteligiSatiri, type ZarfKarti,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -144,17 +144,34 @@ export async function kartinAlternatifKartlari(db: Db, no: number, baglam: Alter
 }
 
 // 3593: kartın kullanım yerinde seçilebilen alternatif kartları ve tek satır özeti (Birebir ve Pay kartın bugünkü değeriyle yazılır).
-export async function alternatifKartiSecenekleri(db: Db, no: number, kullanimYeri: KullanimYeri): Promise<AlternatifKartiSecenegi[]> {
+// 4280 D5: bağlam verilirse her seçenek koşul sonucunu taşır; geçmeyen gelmez. Birden çok bağlamda (çok emirli kalem, Risk e2) hepsinde
+// geçen geçer, birinde bile geçmeyen ya da sonucu ayrışan "belirsiz"dir (bağlanırken yeniden denetlenir); tek bağlamda sonuç aynen.
+// Emir listesi boş: kullanım yeri bilinmiyor (her koşul belirsiz). Bağlam verilmezse koşul hesaplanmaz. bugun kurum saat dilimindeki gündür.
+export async function alternatifKartiSecenekleri(
+  db: Db, no: number, kullanimYeri: KullanimYeri, baglam?: AlternatifBaglamlari,
+): Promise<AlternatifKartiSecenegi[]> {
   const r = await s.zarfKarti(db, no);
   if (!r || r.tur !== 'hammadde') return [];
   const setler = (await s.setler(db, no)).filter((t) => t.kullanimYerleri.includes(kullanimYeri));
   if (setler.length === 0) return [];
   const ana = (await anaSetKartlari(db, [no])).get(no) ?? null;
   const formAdi = (f: string): string => (FORM_ADLARI as Readonly<Record<string, string>>)[f] ?? f;
-  return setler.map((t) => ({
-    id: t.id, ad: t.ad, tur: t.tur, uyanSayisi: t.uyanSayi,
-    ozet: alternatifOzeti(t.nitelikler, ana === null ? null : ana, formAdi).join(' · '),
-  }));
+  return setler.flatMap((t) => {
+    const secenek = { id: t.id, ad: t.ad, tur: t.tur, uyanSayisi: t.uyanSayi, ozet: alternatifOzeti(t.nitelikler, ana === null ? null : ana, formAdi).join(' · ') };
+    if (baglam === undefined) return [secenek];
+    const kosul = kosulBirlestir(t.kosul, baglam);
+    return kosul.sonuc === 'gecmez' && baglam.gecmeyenDahil !== true ? [] : [{ ...secenek, kosul }];
+  });
+}
+// gecmeyenDahil: daha önce işaretlenmiş kartın bugün geçmediğini göstermek için (Risk e4) geçmeyen de sonucuyla gelir.
+export interface AlternatifBaglamlari { bugun: string; yerler: readonly Omit<KosulBaglami, 'bugun'>[]; gecmeyenDahil?: boolean }
+function kosulBirlestir(k: s.SetKosuluKaydi, b: AlternatifBaglamlari): { sonuc: KosulSonucu; nedenler: string[] } {
+  const alan = { kosullar: k.kosullar, onayGerekir: k.onayGerekir, bitis: k.bitis };
+  const yerler = b.yerler.length === 0 ? [{ mamulNo: null, firmaId: null, operasyonlar: null }] : b.yerler;
+  const l = yerler.map((y) => kosulDegerlendir(alan, { ...y, bugun: b.bugun }));
+  if (l.length === 1) return l[0]!;
+  if (l.every((x) => x.sonuc === l[0]!.sonuc)) return l[0]!;
+  return { sonuc: 'belirsiz', nedenler: [...new Set(['Bağlı emirlerde koşul sonucu farklı', ...l.flatMap((x) => x.nedenler)])] };
 }
 
 // 3593 (Risk S3, S6): kartın istenen alternatif kartlarının bugünkü sınırı (özet, nitelikler, ana kartın değerleri). Kartın olmayan set ve

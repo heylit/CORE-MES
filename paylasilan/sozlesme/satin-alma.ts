@@ -6,7 +6,7 @@ import { dosyaOzeti } from './dosya.ts';
 import { SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
-import { MUADIL_TURLERI, SET_KIPLERI, SET_NITELIKLERI, ZARF_SONUCLARI, alternatifKartiSecenegi, alternatifZarfi } from './malzeme-alternatifleri.ts';
+import { KOSUL_SONUCLARI, MUADIL_TURLERI, SET_KIPLERI, SET_NITELIKLERI, ZARF_SONUCLARI, alternatifKartiSecenegi, alternatifZarfi } from './malzeme-alternatifleri.ts';
 import { DIS_ISLEM_EMRI_DURUMLARI, disIslemEmriSemasi } from './uretim-emirleri.ts';
 
 // Satın alma (sürüm 6): Satın Alma Merkezi'nin veri modelinin Türkçe karşılığı. Talep bütün olarak, sürümle kaydedilir;
@@ -79,6 +79,8 @@ export const teklifAlternatifKarti = z.object({
     alt: z.number().nullable(), ust: z.number().nullable(), payAlt: z.number().nullable(), payUst: z.number().nullable(),
   })).max(20),
   ana: sinirAnaKarti,
+  // 4280 D5 (karar a): kalemde işaretli olmayan, satın almanın önerdiği kart; teklif şartlı gelir, talep eden onaylayınca kaleme işaretlenir.
+  oneri: z.boolean().optional(),
 });
 export type TeklifAlternatifKarti = z.output<typeof teklifAlternatifKarti>;
 export const alternatifSonucu = z.object({
@@ -946,6 +948,8 @@ export const kabulSiniriSemasi = z.object({
 }).strict();
 export type KabulSiniri = z.output<typeof kabulSiniriSemasi>;
 export const kabulZarfiParametresi = z.object({ no: z.coerce.number<number>().int().positive().max(2147483647) });
+// 4280 D5: kalemin bağlı olduğu üretim emri; alternatif kartının koşulu bu emre göre değerlendirilir (yoksa koşullu kart "belirsiz").
+export const kabulZarfiSorgusu = z.object({ uretimEmriId: z.coerce.number<number>().int().positive().max(2147483647).optional() });
 // Hammadde dışı ya da kalitesiz kartta zarf yoktur (kalem yalnız aynı malzemeyle karşılanır).
 // 3593: kalemde işaretlenebilen alternatif kartları (kullanım yeri talep); hammadde dışı kartta boş.
 export const kabulZarfiCevabi = z.object({ zarf: alternatifZarfi.nullable(), alternatifKartlari: z.array(alternatifKartiSecenegi).optional() });
@@ -957,8 +961,11 @@ export const kalemZarflariCevabi = z.object({
     // 3593: ana kartın işlemleri ve kalemde işaretli alternatif kartlarının bugünkü sınırı (ekranın ön denetimi; sunucu yeniden denetler).
     // degisti: kart işaretlendikten sonra değişti; talep eden güncellemeden bu kartla teklif kaydedilmez.
     islem: z.array(z.string()).optional(),
+    // 4280 D5 (karar a): oneri, talep edenin işaretlemediği "satın almada önerilsin" kartıdır; teklif bu kartla şartlı gelir, talep eden
+    // onaylarsa geçer. kosul kalemin emrine göre sonuçtur (koşul dışı kalmış eski işaret "gecmez" ile gelir, teklif uyarıyla geçer).
     alternatifKartlari: z.array(z.object({
       setId: z.number().int(), ad: z.string(), tur: z.enum(MUADIL_TURLERI), ozet: z.string(), degisti: z.boolean(),
+      oneri: z.boolean().optional(), kosul: z.object({ sonuc: z.enum(KOSUL_SONUCLARI), nedenler: z.array(z.string()) }).optional(),
       sinir: z.array(z.object({ nitelik: z.enum(SET_NITELIKLERI), birebir: z.boolean(), degerler: z.array(z.string()).nullable(), alt: z.number().nullable(), ust: z.number().nullable() })),
     })).optional(),
   })),
@@ -1205,7 +1212,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
   'POST /satin-alma-talepleri/ac': { govde: z.input<typeof talepGovdesi>; cevap: Talep };
   'GET /satin-alma-taleplerim': { sorgu: z.input<typeof taleplerimSorgusu>; cevap: TaleplerimCevabi };
-  'GET /satin-alma-kabul-zarfi/:no': { cevap: KabulZarfiCevabi };
+  'GET /satin-alma-kabul-zarfi/:no': { sorgu: z.input<typeof kabulZarfiSorgusu>; cevap: KabulZarfiCevabi };
   'GET /satin-alma-talepleri/:id/kalem-zarflari': { cevap: KalemZarflariCevabi };
   'POST /satin-alma-talepleri/:id/alternatif-izni': { govde: z.input<typeof alternatifIzniGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/hizli-ac': { govde: z.input<typeof hizliAcGovdesi>; cevap: Talebim };
