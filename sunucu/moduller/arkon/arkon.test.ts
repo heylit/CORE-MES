@@ -271,12 +271,14 @@ describe('arkon (gerçek PostgreSQL)', () => {
 
   test('uç tanımı: okuma ve yazma uçları Arkon, Üretim Terminali ya da Kuyruk sayfasını ister (sayfası olmayan Arkon rollü kişi okuyamaz, yazamaz)', async () => {
     const okuma = uclar.filter((u) => u.yontem === 'GET' && !u.yol.startsWith('/arkon/tmi-yansimalari') && u.yol !== '/arkon/son-olaylar' && !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri'));
-    assert.equal(okuma.length, 21);
+    assert.equal(okuma.length, 22);
     // Son olayları Fabrika Haritası da okur (#1122).
     assert.deepEqual(uclar.find((u) => u.yol === '/arkon/son-olaylar')?.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk', 'sayfa.atolye'] });
     for (const u of okuma) assert.deepEqual(u.yetki, { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] }, u.yol);
-    const yazma = uclar.filter((u) => u.yontem === 'POST' && !u.yol.startsWith('/arkon/tmi-yansimalari') && !u.yol.startsWith('/arkon/kuyruk-sira/') && !u.yol.startsWith('/arkon/saha-atamasi/') && !u.yol.startsWith('/arkon/hazirlik-maddeleri'));
+    const yazma = uclar.filter((u) => u.yontem === 'POST' && !u.yol.startsWith('/arkon/tmi-yansimalari') && !u.yol.startsWith('/arkon/kuyruk-sira/') && !u.yol.startsWith('/arkon/saha-atamasi/') && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && !u.yol.startsWith('/arkon/operator-hazirligi/'));
     assert.equal(yazma.length, 15);
+    // Operatör hazırlığı işareti (4272) terminalde üretim işlemine bağlıdır; ayrıntı operator-hazirligi.test.ts.
+    assert.equal(uclar.find((u) => u.yol === '/arkon/operator-hazirligi/:isEmriId/isaretle')?.yetki, 'terminal.uret');
     // Kuyruk sırası (kart 527) Arkon rolüne değil ayrı işleme bağlıdır.
     for (const u of uclar.filter((x) => x.yol.startsWith('/arkon/kuyruk-sira/'))) assert.equal(u.yetki, 'arkon.kuyruk-sirala', u.yol);
     // Saha ataması (3784) sıra değiştirmekten güçlüdür: kendi işlemi vardır.
@@ -956,6 +958,7 @@ describe('arkon (gerçek PostgreSQL)', () => {
     { yontem: 'POST', yol: '/arkon/saha-atamasi/plana-don', govde: { isEmriId: 999999999, kaynak: 'c9' } },
     { yontem: 'GET', yol: '/arkon/is-emirleri/999999999/sahne' },
     { yontem: 'GET', yol: '/arkon/is-emirleri/999999999/sahne-modeli' },
+    { yontem: 'GET', yol: '/arkon/operator-hazirligi?isEmriIdleri=999999999' },
   ];
 
   // Rol panosu (kart #489): sayılar Arkon ekranlarının süzgeçleridir; kartın işlemi olmayana null.
@@ -994,8 +997,8 @@ describe('arkon (gerçek PostgreSQL)', () => {
   test('her uç: oturumsuz 401, Arkon rolü olmayan oturumlu kişi 403 ve hiçbir şey yazılmaz; rolü olan geçer', async () => {
     // Anomali uçları (/arkon/anomaliler, /arkon/anomali-istatistik) Arkon rolüne değil hazırlık, planlama ya da yönetici işlemine bağlıdır
     // (operatör rolü okuyamaz): ayrı sınanır (anomali-akis.test.ts). Eksik işler (/arkon/eksik-isler, 2421 c) de öyledir (eksik-is-akis.test.ts).
-    // İş emrine özel hazırlık maddesi (2227-1 b) de işleme bağlıdır: hazirlik-maddesi.test.ts.
-    assert.equal(UCLAR.length, uclar.filter((u) => !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri')).length, 'tablo modülün bütün uçlarını kapsamalı');
+    // İş emrine özel hazırlık maddesi (2227-1 b) de işleme bağlıdır: hazirlik-maddesi.test.ts. Operatör hazırlığı işareti (4272) terminal.uret ister: operator-hazirligi.test.ts.
+    assert.equal(UCLAR.length, uclar.filter((u) => !u.yol.startsWith('/arkon/anomali') && u.yol !== '/arkon/eksik-isler' && !u.yol.startsWith('/arkon/hazirlik-maddeleri') && !u.yol.startsWith('/arkon/operator-hazirligi/')).length, 'tablo modülün bütün uçlarını kapsamalı');
     const say = async (): Promise<number[]> => {
       const s = await vt().tek<{ b: number; k: number; p: number; i: number }>(
         `SELECT (SELECT count(*)::int FROM arkon_belge) AS b, (SELECT count(*)::int FROM arkon_kayit) AS k,

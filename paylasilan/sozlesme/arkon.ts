@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { kmOlcumGovdesi } from './kalite-merkezi-studyo.ts';
+import { OPERATOR_HAZIRLIK_TURLERI } from '../operator-hazirligi.ts';
 import { kuralGecisiEngeli, kuralGecisiSemasi, makineDoluAyrintisi } from './uretim-emirleri.ts';
 
 // Arkon MES, TMI içinde değiştirilmeden çalışır; kendi sunucu sözleşmesini istemcideki bağlantı katmanı bu uçlara çevirir.
@@ -734,3 +735,47 @@ export const hazirlikMaddeleriCevabi = z.object({
 });
 export type HazirlikMaddeleriCevabi = z.output<typeof hazirlikMaddeleriCevabi>;
 export type HazirlikMaddesiOlayi = (typeof HAZIRLIK_MADDESI_OLAYLARI)[number];
+
+// 4272 (karar 07.12 madde 1, 2): "Sıradaki işe hazırlan" penceresindeki operatör hazırlığı. Liste istasyon türüne göredir (türde açık madde
+// yoksa genel liste, tür null); işaret iş emri düzeyinde son olaydır. Planlama hazırlığına bağlanmaz, başlatmayı durdurmaz.
+export const AZAMI_OPERATOR_HAZIRLIK_ISI = 50;
+export const operatorHazirlikMaddesi = z.object({
+  id: z.number().int().positive(),
+  ad: z.string(),
+  aciklama: z.string().nullable(),
+  simge: z.string(),
+  sira: z.number().int(),
+  acik: z.boolean(),
+  tur: z.enum(OPERATOR_HAZIRLIK_TURLERI).nullable(),
+  surum: z.number().int().positive(),
+});
+export type OperatorHazirlikMaddesi = z.output<typeof operatorHazirlikMaddesi>;
+const operatorHazirlikIsareti = z.object({
+  maddeId: z.number().int().positive(),
+  isaretli: z.boolean(),
+  // Son olayın kimliği: işaret yazarken beklenen olarak geri gelir (iki cihaz).
+  sonOlay: z.number().int().positive(),
+  kisi: z.string().nullable(),
+  zaman: zamanSemasi,
+});
+export type OperatorHazirlikIsareti = z.output<typeof operatorHazirlikIsareti>;
+export const operatorHazirligiSorgusu = z.object({
+  isEmriIdleri: z.string().regex(/^(\d{1,10}(,\d{1,10}){0,49})?$/, 'İş emri listesi geçersiz.')
+    .transform((x) => (x === '' ? [] : [...new Set(x.split(',').map(Number))])).pipe(z.array(z.number().int().positive().max(2147483647)).max(AZAMI_OPERATOR_HAZIRLIK_ISI)),
+});
+// Açık maddelerin hepsi (türlü ve genel) bir kez gelir; iş başına yalnız işaretler. Hangi listenin gösterileceğini paketin türü seçer.
+export const operatorHazirligiCevabi = z.object({
+  maddeler: z.array(operatorHazirlikMaddesi),
+  isler: z.array(z.object({ isEmriId: z.number().int().positive(), isaretler: z.array(operatorHazirlikIsareti) })),
+});
+export type OperatorHazirligiCevabi = z.output<typeof operatorHazirligiCevabi>;
+export const operatorHazirlikParametresi = z.object({ isEmriId: isEmriKimligi });
+export const operatorHazirlikIsaretleGovdesi = z.object({
+  maddeId: z.number().int().positive().max(2147483647),
+  isaretli: z.boolean(),
+  // Ekranın gördüğü son olay (yoksa null). Hâl zaten istenen ise yazılmaz (yeniden gönderim); başka cihaz değiştirdiyse 409.
+  beklenen: z.number().int().positive().max(2147483647).nullable(),
+});
+export type OperatorHazirlikIsaretleGovdesi = z.infer<typeof operatorHazirlikIsaretleGovdesi>;
+export const operatorHazirlikIsaretleCevabi = z.object({ isEmriId: z.number().int().positive(), isaretler: z.array(operatorHazirlikIsareti) });
+export type OperatorHazirlikIsaretleCevabi = z.output<typeof operatorHazirlikIsaretleCevabi>;

@@ -6,6 +6,7 @@ import {
   cihazBagiGovdesi, kayitParametresi, kayitSorgusu, kayitlarCevabi, islerimCevabi, makineAyrimlariCevabi, makineAyrimlariSorgusu, planSiralaCevabi, planSiraSurumuCevabi, arkonOzetiCevabi, planSiralaGovdesi, tamamCevabi, kendiSayimParametresi, yansimaParametresi, yansimaSorgusu, yansimaYenidenCevabi, yansimalarCevabi,
   kuyrukPlanaDonCevabi, kuyrukPlanaDonGovdesi, kuyrukSiralaCevabi, kuyrukSiralaGovdesi, sahaAtamasiCevabi, sahaAtamasiGovdesi, sahaAtamasiPlanaDonGovdesi,
   hazirlikMaddeleriCevabi, hazirlikMaddeleriSorgusu, hazirlikMaddesiEkleGovdesi, hazirlikMaddesiIsaretleGovdesi, hazirlikMaddesiParametresi,
+  operatorHazirligiCevabi, operatorHazirligiSorgusu, operatorHazirlikIsaretleCevabi, operatorHazirlikIsaretleGovdesi, operatorHazirlikParametresi,
   numuneOlcumuGovdesi, numuneParametresi, merkezBelgeParametresi, merkezBelgeSorgusu, refakatKartlariCevabi, refakatKartlariSorgusu, sonOlaylarCevabi, sonOlaylarSorgusu, merkezBelgelerCevabi, merkezEkleCevabi, merkezKontrolCevabi, merkezKontrolSorgusu,
 } from '#paylasilan/sozlesme/arkon.ts';
 import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
@@ -462,6 +463,24 @@ export const uclar = [
     govde: hazirlikMaddesiIsaretleGovdesi,
     cevap: hazirlikMaddeleriCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.hazirlikMaddesiIsaretle(db, kullanici, parametre.id, govde.olay),
+  }),
+  // 4272 (karar 07.12 madde 2, Risk 3): operatör hazırlığı terminalindir; okuma Arkon sayfası, yazma terminalde üretim girmeyi ister.
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/operator-hazirligi',
+    yetki: ARKON_SAYFASI,
+    sorgu: operatorHazirligiSorgusu,
+    cevap: operatorHazirligiCevabi,
+    isle: ({ db, kullanici, sorgu }) => servis.operatorHazirligi(db, kullanici, sorgu.isEmriIdleri),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/operator-hazirligi/:isEmriId/isaretle',
+    yetki: 'terminal.uret',
+    parametre: operatorHazirlikParametresi,
+    govde: operatorHazirlikIsaretleGovdesi,
+    cevap: operatorHazirlikIsaretleCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.operatorHazirlikIsaretle(db, kullanici, parametre.isEmriId, govde),
   }),
 ];
 

@@ -898,3 +898,27 @@ export async function hazirlikMaddesiKilitle(db: Db, isEmriId: number): Promise<
 export async function cihazBagiEkle(db: Db, cihaz: string, istasyonId: number, makineId: number | null, kisiId: number): Promise<void> {
   await db.sorgu('INSERT INTO arkon_cihaz_bagi (cihaz, istasyon_id, makine_id, kisi_id) VALUES ($1, $2, $3, $4)', [cihaz, istasyonId, makineId, kisiId]);
 }
+
+// 4272: operatör hazırlığı. Tanımlar küçük tablodur; işaretlerin hâli (iş emri, madde) başına son olaydır.
+export interface OperatorHazirlikMaddeSatiri {
+  id: number; ad: string; aciklama: string | null; simge: string; sira: number; acik: boolean; tur: string | null; surum: number;
+}
+export function operatorHazirlikMaddeleri(db: Db): Promise<OperatorHazirlikMaddeSatiri[]> {
+  return db.sorgu<OperatorHazirlikMaddeSatiri>(
+    `SELECT id, ad, aciklama, simge, sira, acik, istasyon_turu AS tur, surum FROM arkon_operator_hazirlik_maddesi
+      ORDER BY istasyon_turu NULLS FIRST, sira, id`);
+}
+export interface OperatorHazirlikOlaySatiri { id: number; isEmriId: number; maddeId: number; olay: 'isaretle' | 'kaldir'; kisiId: number; zaman: string }
+export function operatorHazirlikSonOlaylari(db: Db, isEmriIdleri: readonly number[]): Promise<OperatorHazirlikOlaySatiri[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<OperatorHazirlikOlaySatiri>(
+    `SELECT DISTINCT ON (is_emri_id, madde_id) id, is_emri_id AS "isEmriId", madde_id AS "maddeId", olay, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
+       FROM arkon_operator_hazirlik_olayi WHERE is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, madde_id, id DESC`, [[...isEmriIdleri]]);
+}
+// Aynı iş emrine iki cihazın yazması sırayla girer (beklenen son olay kilitten sonra okunur).
+export async function operatorHazirlikKilitle(db: Db, isEmriId: number): Promise<void> {
+  await islemKilidiAl(db, 'arkon-operator-hazirligi', isEmriId);
+}
+export async function operatorHazirlikOlayiEkle(db: Db, isEmriId: number, maddeId: number, olay: 'isaretle' | 'kaldir', kisiId: number): Promise<void> {
+  await db.sorgu('INSERT INTO arkon_operator_hazirlik_olayi (is_emri_id, madde_id, olay, kisi_id) VALUES ($1, $2, $3, $4)', [isEmriId, maddeId, olay, kisiId]);
+}
