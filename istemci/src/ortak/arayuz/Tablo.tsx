@@ -47,6 +47,8 @@ export interface Sutun<S> {
   bossaGizle?: boolean;
   // 3881: bu sütunun başlık menüsünde süzgeç girdisi yoktur (metni sayfaya göre gelen sütun).
   suzgecsiz?: boolean;
+  // 4284: süzgeçte, değer listesinde ve aramada kullanılan metin; verilmezse CSV değeri (ör. CSV'de ISO tarih, süzgeçte "15.12.2026").
+  suzgecMetni?: (satir: S) => string | null;
 }
 
 export type TabloSuzgeci = FiltreCipi;

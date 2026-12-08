@@ -52,7 +52,7 @@ export function useIzgaraListesi<S>(g: IzgaraListesiSecenegi<S>): IzgaraListesi<
   const [siralama, siralamaDegistir] = useState<Siralama | null>(g.ilkSiralama ?? null);
   const { sutunlar, satirlar, siraDegeri } = g;
   const sonuc = useMemo(() => {
-    const metin = (s: Sutun<S>, satir: S): string => String(csvHucresi(s, satir) ?? '');
+    const metin = (s: Sutun<S>, satir: S): string => String((s.suzgecMetni ? s.suzgecMetni(satir) : csvHucresi(s, satir)) ?? '');
     const suzulen = sutunSuzgeciUygula(sutunlar, satirlar, suzgec, metin);
     const sutun = siralama === null ? undefined : sutunlar.find((s) => s.anahtar === siralama.alan);
     if (!sutun || siralama === null) return suzulen;
