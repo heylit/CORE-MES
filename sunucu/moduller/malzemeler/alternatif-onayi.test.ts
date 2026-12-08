@@ -163,4 +163,34 @@ describe('Alternatif koşulu ve müşteri onayı (4280-3)', () => {
     const defter = await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM denetim_degisiklik WHERE tablo = 'malzeme_alternatif_onayi'");
     assert.ok((defter?.n ?? 0) >= 3, 'onay ekleme ve iptali değişiklik defterine düşer');
   });
+
+  test('AKO-3: ortak karta bağlı sete onay girilmez; müşteri aramasında tedarikçi gelmez, iki yönlü gelir; iptal mamul kartı koşula yazılmaz', async () => {
+    const ana = await kartAc(cubuk('C45', 70));
+    await kartAc(cubuk('1045', 72));
+    const o = await tamam<{ id: number }>(yonetici, 'POST', '/malzeme-alternatifleri/ortak-kartlar/kaydet', {
+      ad: 'ORN Ortak AKO', tur: 'ust', kullanimYerleri: ['talep'], notu: null, genisOnay: false,
+      nitelikler: [{ nitelik: 'kalite', degerler: ['1045'], alt: null, ust: null }, { nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 5 }],
+    });
+    const kartSurumu = (await vt().tek<{ surum: number }>('SELECT surum FROM malzeme_katalog_karti WHERE no = $1', [ana]))!.surum;
+    await tamam(yonetici, 'POST', `/malzeme-alternatifleri/ortak-kartlar/${String(o.id)}/bagla`, { surum: 1, hedefler: [{ no: ana, surum: kartSurumu }], genisOnay: false });
+    const bagli = (await bolum(ana)).setler.find((x) => x.ortakKart?.id === o.id)!;
+    const onay = { firmaId: firma, mamulNo: null, onayNo: 'ORN-ONAY-0031', baslangic: '2026-12-01', bitis: null, miktarSiniri: null };
+    assert.equal((await ret(400, 'DOGRULAMA', yonetici, 'POST', `/malzeme-alternatifleri/setler/${String(bagli.id)}/onay-ekle`, onay)).alan, 'setId');
+    assert.equal((await bolum(ana)).setler.find((x) => x.id === bagli.id)!.onaylar.length, 0);
+
+    const firmaEkle = async (ad: string, tur: string) => (await ortam!.sahip.tek<{ id: number }>(
+      'INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ($1, $2, $3) RETURNING id', [ad, tur, yoneticiId]))!.id;
+    const ikisi = await firmaEkle('ORN Arama Iki', 'ikisi');
+    await firmaEkle('ORN Arama Tedarik', 'tedarikci');
+    const secenek = await tamam<{ musteriler: { id: number; ad: string }[] }>(yonetici, 'GET', '/malzeme-alternatifleri/kosul-secenekleri?ara=ORN%20Arama');
+    assert.deepEqual(secenek.musteriler.map((m) => [m.id, m.ad]), [[ikisi, 'ORN Arama Iki']], 'tedarikçi müşteri koşuluna aday olmaz');
+
+    const k = await tamam<{ id: number }>(yonetici, 'POST', KAYDET, govde(ana, { ad: 'ORN İptal mamul' }));
+    const surum = (await bolum(ana)).setler.find((x) => x.id === k.id)!.surum;
+    const iptalMamul = await kartAc({ grade: null, form: null }, 'mamul');
+    await ortam!.sahip.sorgu("UPDATE malzeme_katalog_karti SET onay_durumu = 'iptal' WHERE no = $1", [iptalMamul]);
+    const kosul = { kosullar: [{ tur: 'mamul', mamulNo: iptalMamul, firmaId: null, operasyon: null }], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null };
+    assert.equal((await ret(400, 'DOGRULAMA', yonetici, 'POST', KAYDET, govde(ana, { id: k.id, surum, kosul }))).alan, 'kosul.kosullar');
+    assert.deepEqual((await bolum(ana)).setler.find((x) => x.id === k.id)!.kosul.kosullar, []);
+  });
 });
