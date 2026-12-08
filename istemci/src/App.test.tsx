@@ -281,7 +281,8 @@ describe('App modul rotalari', () => {
     const menu = within(screen.getByRole('navigation', { name: 'Ana menü' }));
     for (const s of SAYFALAR.filter(menudeGorunur)) {
       fireEvent.click(menu.getByRole('link', { name: s.baslik }));
-      expect(window.location.pathname).toBe(s.yol);
+      // Kökü bölüm olmayan sayfa ilk bölümüne yönlenir (4287 a: Reçete ve Rota -> Ürün ve rotalar); sayfanın dışına çıkılmaz.
+      expect(window.location.pathname === s.yol || window.location.pathname.startsWith(`${s.yol}/`), s.yol).toBe(true);
       expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(s.baslik);
       expect(screen.getByRole('main').childElementCount, s.yol).toBeGreaterThan(0);
       expect(screen.queryByText('Sayfa bulunamadı'), s.yol).toBeNull();

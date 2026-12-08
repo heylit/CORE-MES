@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { emirSayfasiAc, json, ornekDurum, rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
+import { emirSayfasiAc, json, ornekDurum, rrAc, sunucuKur, YONETICI, EMIR_LISTESI } from '../test-ortak.tsx';
 import { arsivOzeti, type ArsivOnizlemesi } from './ArsiveAl.tsx';
 
 // 2721: başlamış emir iptal edilmez; önizlemeli uyarıyla durdurulup arşive alınır. Veri uydurmadır.
@@ -66,7 +66,7 @@ describe('2721 başlamış emri arşive alma', () => {
   it('arşivdeki emirde kapanış açıksa bağlantı çıkar; kapanışı olmayan iptal emirde çıkmaz', async () => {
     for (const [cevap, var_] of [[json(200, { asama: 'onay' }), true], [json(404, { kod: 'KAPANIS_YOK', mesaj: 'Kapanış yok.' }), false]] as const) {
       sunucuKur(YONETICI, { durum: () => json(200, durumlu('iptal')()), yazmalar: { 'GET /adimli-emirler/61/kapanis': () => cevap.clone() } });
-      rrAc();
+      rrAc(EMIR_LISTESI);
       const b = await screen.findByRole('region', { name: 'Üretim emirleri' });
       fireEvent.click(within(await within(b).findByRole('group', { name: 'Durum' })).getByRole('button', { name: /^Tümü/ }));
       fireEvent.click(await within(b).findByRole('button', { name: /UE-0001/ }));
