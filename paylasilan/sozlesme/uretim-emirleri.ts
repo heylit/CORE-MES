@@ -529,6 +529,10 @@ export type MuayeneBelgeleriCevabi = z.output<typeof muayeneBelgeleriCevabi>;
 export const fasonHareketiCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), hareketId: KIMLIK, tasinamayan: z.number().int().nonnegative().nullable().optional() });
 // 3296-2 a: ayriEmir true ise parti, türünün rotasıyla ayrı emir olarak açıldı (altEmirId o emirdir).
 export const partiBolCevabi = z.object({ emir: z.lazy(() => adimliEmirAyrintisi), altEmirId: KIMLIK, ayriEmir: z.boolean() });
+// 4282: açılan alt partiler, rotası farklı olduğu için ayrı açılan emirler; bütün partiler ayrıysa ana emir iptal olur.
+export const partilereDagitCevabi = z.object({
+  emir: z.lazy(() => adimliEmirAyrintisi), altEmirIdleri: z.array(KIMLIK), ayriEmirIdleri: z.array(KIMLIK), anaIptal: z.boolean(),
+});
 
 export const planaAlGovdesi = z.object({ surum: surumSemasi }).strict();
 // 3576: `altlariyla` alt emirleriyle tek seferde iptaldir. Pencerede görülen açık alt emirler (`altEmirIdleri`, bütün ağaç) sunucudaki
@@ -956,7 +960,7 @@ export const refakatKartiCevabi = z.object({
   // 2907 (2887 a): ürün kartının basım anındaki revizyon kodu (Çizim Merkezi'nin eşlediği değer); kodsuz kartta null. Ürünün yanında
   // değil ayrı alandır: stokun refakat listesi `urun` şeklini paylaşır, revizyonu taşımaz.
   revizyon: z.string().nullable(),
-  adet: z.number().int().positive(),
+  adet: z.number().int().nonnegative(),
   teslim: tarihSemasi.nullable(),
   // Ana emirde üst emir ve sıra boştur.
   parti: z.object({ ustEmirNo: z.string().nullable(), bolunmeSira: z.number().int().positive().nullable() }),
@@ -1200,6 +1204,8 @@ export type AdimliEmirCevabi = z.output<typeof adimliEmirCevabi>;
 export type FasonHareketiCevabi = z.output<typeof fasonHareketiCevabi>;
 export type PartiBolCevabi = z.output<typeof partiBolCevabi>;
 export type PartiBolGovdesi = z.input<typeof partiBolGovdesi>;
+export type PartilereDagitGovdesi = z.input<typeof partilereDagitGovdesi>;
+export type PartilereDagitCevabi = z.output<typeof partilereDagitCevabi>;
 export type PartiBirlestirGovdesi = z.input<typeof partiBirlestirGovdesi>;
 export type IsEmriTuru = (typeof IS_EMRI_TURLERI)[number];
 export type EmirTuru = (typeof EMIR_TURLERI)[number];
@@ -1574,7 +1580,7 @@ export const adimDurumuCevabi = z.object({
   emirId: KIMLIK,
   emirNo: z.string(),
   urun: z.object({ kod: z.string(), ad: z.string() }),
-  adet: z.number().int().positive(),
+  adet: z.number().int().nonnegative(),
   teslim: tarihSemasi.nullable(),
   durum: emirDurumu,
   // Rota ilerlemesi (1944); iş emri olmayan emirde null.

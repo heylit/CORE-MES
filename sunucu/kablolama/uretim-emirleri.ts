@@ -34,6 +34,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
     bag('emir iptal -> stok', uretimEmirleri.emirIptalDinle, stok.emirIptalYansit),
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
+    // 4282 (Risk p6): dağıtılan emrin ayrılanı partilere aynı işlemde geçer.
+    bag('emir partilere dağıtıldı -> stok', uretimEmirleri.emirDagitildiDinle, stok.emirDagitildiYansit),
     bag('fason hareketi -> stok', uretimEmirleri.fasonHareketiDinle, stok.fasonHareketiYansit),
     bag('fason tamamlandı -> kalite merkezi GKK adımı', uretimEmirleri.fasonTamamlandiDinle, kaliteMerkezi.fasonTamamlandiYansit),
     bag('rota operasyon kodu -> plan iş emri satırı', uretimEmirleri.operasyonKoduCozucusu, isEmriOperasyonKodlari),
