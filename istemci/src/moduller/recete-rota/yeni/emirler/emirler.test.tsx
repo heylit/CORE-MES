@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { zaman } from '../bicim.ts';
-import { emirSayfasiAc, json, KAPI, OKUYAN, ornekDurum, rrAc, sunucuKur, yeniEmirAc, YONETICI, type Istek } from '../test-ortak.tsx';
+import { emirSayfasiAc, json, KAPI, OKUYAN, ornekDurum, rrAc, sunucuKur, yeniEmirAc, YONETICI, type Istek, EMIR_LISTESI } from '../test-ortak.tsx';
 import { durumAdi } from './kurallar.ts';
 import { eskiRevizyonUyarisi } from './UretimEmirleri.tsx';
 import { adimOrnegi, revizyonOrnegi } from '../rotalar/test-veri.ts';
@@ -50,7 +50,7 @@ describe('R3 emir durumu adı (1082 a)', () => {
 describe('R3 Üretim emirleri: okuma', () => {
   it('okuyan liste ve ayrıntıyı görür; yazma düğmesi yok, yazma isteği gitmez', async () => {
     const istekler = sunucuKur(OKUYAN);
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     expect(within(b).getByLabelText('UE-0001 ayrıntısı')).toBeTruthy();
     for (const ad of ['Yeni üretim emri', 'Plana al', 'İptal et']) expect(within(b).queryByRole('button', { name: ad })).toBeNull();
@@ -60,7 +60,7 @@ describe('R3 Üretim emirleri: okuma', () => {
 
   it("ayrıntı alan kutusu göstermez; yöneticide de yazılamaz, Üretim Emirleri'ne bağlantı verilir (812 a, 1100 B)", async () => {
     sunucuKur(YONETICI);
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     const ayrinti = within(b).getByLabelText('UE-0001 ayrıntısı');
     expect(within(ayrinti).queryAllByRole('textbox')).toEqual([]);
@@ -69,7 +69,7 @@ describe('R3 Üretim emirleri: okuma', () => {
 
   it('4101-1 (3 b): emirler ortak tabloda; ayrıntı satırın hemen altında açılır, "Ayrıntıyı kapat" satırı kapatır', async () => {
     sunucuKur(OKUYAN);
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     const tablo = await within(b).findByRole('table', { name: 'Üretim emirleri' });
     expect([...tablo.querySelectorAll('thead tr:first-child th')].map((th) => th.textContent?.trim()).filter((t) => t && t !== 'Ayrıntı').slice(0, 8))
@@ -89,7 +89,7 @@ describe('R3 Üretim emirleri: okuma', () => {
 
   it('arama emir no, ürün ve notta arar; tür açılır listesinde yalnız emri olan türler (1101 a)', async () => {
     sunucuKur(OKUYAN);
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     await within(b).findByRole('button', { name: /UE-0001/ });
     const tur = within(b).getByRole('combobox', { name: 'Tür' });
@@ -103,7 +103,7 @@ describe('R3 Üretim emirleri: okuma', () => {
 
   it('süzgeç sayıları ve durum süzgeci: üretimi bitenlerde taslak emir yok', async () => {
     sunucuKur(OKUYAN);
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     const durum = await within(b).findByRole('group', { name: 'Durum' });
     expect(within(durum).getByRole('button', { name: /Taslak/ }).textContent).toContain('1');
@@ -113,7 +113,7 @@ describe('R3 Üretim emirleri: okuma', () => {
 
   it('emir okuma yetkisi yoksa liste yerine açıklama', async () => {
     sunucuKur(OKUYAN, { durum: { ...ornekDurum(), emirler: null } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     await within(b).findByText(/Üretim emirlerine erişiminiz yok/);
     expect(b.querySelector('[data-parca="R3"]')).not.toBeNull();
@@ -121,7 +121,7 @@ describe('R3 Üretim emirleri: okuma', () => {
 
   it('taslak emir plana girmez: plan bölümü yerine açıklama', async () => {
     sunucuKur(OKUYAN);
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     expect(within(within(b).getByLabelText('UE-0001 ayrıntısı')).getByText(/Taslak emirler plana girmez/)).toBeTruthy();
   });
@@ -149,7 +149,7 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
   });
   it('adım canlı planda yoksa saati motorun önerisi olarak yazılır (B-2499-7)', async () => {
     sunucuKur(OKUYAN, { durum: { ...planli('2026-11-05'), planCanli: canliOzet([]) }, motorYerlesimi: motor });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     const ayrinti = within(b).getByLabelText('UE-0001 ayrıntısı');
     expect(await within(ayrinti).findByText(/öneri \(canlı planda yok\)/)).toBeTruthy();
@@ -161,7 +161,7 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
   it('adım canlı plandaysa saati canlı plandan okunur, öneri yazmaz (B-2499-7)', async () => {
     const canli = canliOzet([{ anahtar: 'UE-0001|10', dondurulmus: false, sabit: false, baslangic: '2026-11-04T07:00:00.000Z', bitis: '2026-11-04T09:00:00.000Z' }]);
     sunucuKur(OKUYAN, { durum: { ...planli('2026-11-05'), planCanli: canli }, motorYerlesimi: motor });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     const ayrinti = within(b).getByLabelText('UE-0001 ayrıntısı');
     const satir = await within(ayrinti).findByText(/· plan /);
@@ -174,7 +174,7 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
 
   it('sütun "Plan bitiş": motorun adım bitişini gösterir, teslimden sonra biten emir gecikir', async () => {
     sunucuKur(OKUYAN, { durum: planli('2026-11-02'), motorYerlesimi: motor });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     expect(satir.querySelector('[data-baslik="Plan bitiş"]')).not.toBeNull();
@@ -185,7 +185,7 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
 
   it('teslimden önce biten emir gecikmez, tampon rozeti görünür; teslimsiz emirde gecikme ve tampon rozeti yok', async () => {
     sunucuKur(OKUYAN, { durum: planli('2026-11-05'), motorYerlesimi: motor });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     await waitFor(() => { expect(within(satir).getByText('03.11.2026')).toBeTruthy(); });
@@ -193,7 +193,7 @@ describe('R3 Üretim emirleri: plan bitiş', () => {
     expect(within(satir).getByText(/^Tampon (yeterli|azaldı|kritik), \+/)).toBeTruthy();
     cleanup();
     sunucuKur(OKUYAN, { durum: planli(null), motorYerlesimi: motor });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b2 = await bolum('Üretim emirleri');
     const satir2 = (await within(b2).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     await waitFor(() => { expect(within(satir2).getByText('03.11.2026')).toBeTruthy(); });
@@ -211,7 +211,7 @@ describe('R3 Üretim emirleri: planlanamayan emir', () => {
     }] } } as unknown as typeof d.routes;
     d.emirler = { ...d.emirler!, orders: d.emirler!.orders.map((o) => ({ ...o, status: 'serbest' as const })) };
     sunucuKur(OKUYAN, { durum: d, motorYerlesimi: { ekranYerlesimi: {}, yerlesimler: [], yerlesmeyen: [{ isEmriId: 1, emirNo: 'UE-0001', opNo: 10, neden: 'Uygun makine yok.' }] } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     await waitFor(() => { expect(within(satir).getByText('Planlanamıyor')).toBeTruthy(); });
@@ -237,7 +237,7 @@ describe('R3 Üretim emirleri: plana girmeyen çalışan adım (487/2 b)', () =>
       yerlesimler: [{ isEmriId: 2, uretimEmriId: 61, emirNo: 'UE-0001', opNo: 20, kaynak: { tur: 'makine', id: 51 }, kaynakAdi: null,
         baslangic: '2026-11-02T06:00:00.000Z', bitis: '2026-11-03T09:00:00.000Z', sabit: false }],
     } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     const satir = (await within(b).findByRole('button', { name: /UE-0001/ })).closest('tr')!;
     await waitFor(() => { expect(within(satir).getByText('03.11.2026')).toBeTruthy(); });
@@ -260,7 +260,7 @@ describe('R3 Üretim emirleri: adım sağlamı (B18)', () => {
     const k = (sira: number) => `${o.id}|root|${String(sira)}`;
     d.emirler = { ...d.emirler!, orders: d.emirler!.orders.map((x) => ({ ...x, status: 'uretimde' as const })), ...emirler(k) };
     sunucuKur(OKUYAN, { durum: d });
-    rrAc();
+    rrAc(EMIR_LISTESI);
   };
   const saglamlar = async () => {
     await emirAc();
@@ -875,7 +875,7 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
   it('stoktan düşme düğmesi yalnız stok tamamlama bölümündedir; üretimi biten emirde kapanış uyarısı, kapanınca yok (1391 a)', async () => {
     for (const [status, kapanis, uyari] of [['serbest', null, false], ['tamam', null, true], ['tamam', 'tamamlandi', false]] as const) {
       sunucuKur(YONETICI, { durum: adimli(status, kapanis) });
-      rrAc();
+      rrAc(EMIR_LISTESI);
       const b = await bolum('Üretim emirleri');
       fireEvent.click(within(await within(b).findByRole('group', { name: 'Durum' })).getByRole('button', { name: /Tümü/ }));
       fireEvent.click(await within(b).findByRole('button', { name: /UE-0001/ }));
@@ -905,7 +905,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
 
   it('emrin ihtiyacı sunucunun sayısıyla gelir: brüt, verilen, stoktan, alınacak ve eksik; tarayıcı hesaplamaz (izinli)', async () => {
     const istekler = sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true, '100') } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     const tablo = await within(b).findByRole('table', { name: /malzeme ihtiyacı/ });
     expect(tablo.textContent).toContain('HM-0001');
@@ -926,7 +926,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
         yanUrun: [], eksikler: [], uyarilar: [] }],
     });
     sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': dolu } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     const tablo = await within(b).findByRole('table', { name: /malzeme ihtiyacı/ });
     expect(within(tablo).getByRole('columnheader', { name: 'Rezerve' })).toBeTruthy();
@@ -937,7 +937,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
 
   it('görünürlük yoksa rezerve ve satın alma sütunu çizilmez (reddedilen)', async () => {
     sunucuKur(OKUYAN, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(false, '0') } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     const tablo = await within(b).findByRole('table', { name: /malzeme ihtiyacı/ });
     expect(within(tablo).queryByRole('columnheader', { name: 'Rezerve' })).toBeNull();
@@ -946,7 +946,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
 
   it('stok yetkisi yoksa sunucu söyler, ekran ara stoğun düşülmediğini yazar (reddedilen)', async () => {
     sunucuKur(OKUYAN, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(false, '0') } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText(/ara adım stoğu düşülmedi/);
     expect(within(b).queryByText(/kalem eksik/)).toBeNull();
@@ -956,7 +956,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
   it('"Satın alma talebi aç" Taleplerim yeni talebe eksikle dolu taslakla gider (izinli)', async () => {
     const talepAcan = { ...YONETICI, islemler: [...YONETICI.islemler, 'satin-alma.talep-ac' as const] };
     sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true, '100') } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     fireEvent.click(await within(b).findByRole('button', { name: 'Satın alma talebi aç' }));
     expect(await screen.findByText('Gidilen adres: /taleplerim?bolum=yeni')).toBeTruthy();
@@ -975,7 +975,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
 
   it('her eksik kalemin talebi açıksa banner "Talep açıldı" der ve düğme çıkmaz (izinli)', async () => {
     sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': talepliCevap(true) } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText(/Talep açıldı: HM-0001 talep SA-0001, HM-0002 talep SA-0002/);
     expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
@@ -984,7 +984,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
 
   it('kısmen kapsanmışta düğme kalır ve taslağa yalnız talebi olmayan kalem gelir (izinli)', async () => {
     sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': talepliCevap(false) } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText(/1 kalem için talep açıldı/);
     fireEvent.click(within(b).getByRole('button', { name: 'Satın alma talebi aç' }));
@@ -994,7 +994,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
 
   it('satın alma okuması yoksa talep bilinemez: banner ve düğme eskisi gibi kalır (reddedilen)', async () => {
     sunucuKur(talepAcan, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': talepliCevap(true, false) } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText(/2 kalem eksik/);
     expect(within(b).getByRole('button', { name: 'Satın alma talebi aç' })).toBeTruthy();
@@ -1003,7 +1003,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
 
   it('talep açma yetkisi olmayan düğmeyi görmez (reddedilen)', async () => {
     sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': cevap(true, '100') } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText(/1 kalem eksik/);
     expect(within(b).queryByRole('button', { name: 'Satın alma talebi aç' })).toBeNull();
@@ -1011,7 +1011,7 @@ describe('R3 Üretim emirleri: malzeme ihtiyacı sunucudan (B-2484-3, 461 b)', (
 
   it('okuma reddedilirse ileti çıkar, tablo uydurulmaz', async () => {
     sunucuKur(YONETICI, { durum: planda(), yazmalar: { 'GET /recete-rota/malzeme-ihtiyaci': () => json(403, { kod: 'YETKI_YOK', mesaj: 'Emir okuma yetkiniz yok.' }) } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     await within(b).findByText('Emir okuma yetkiniz yok.');
     expect(within(b).queryByRole('table', { name: /malzeme ihtiyacı/ })).toBeNull();
@@ -1239,7 +1239,7 @@ describe('R3 kolun devamı: ana kola katılır ya da ayrı ilerler (1827; 1825 a
 
   it('emir yazma yetkisi olmayan kişi seçimi görmez (reddedilen)', async () => {
     const istekler = sunucuKur(kisi(['rota.emre-kopyala']), { durum: kollu(3), yazmalar });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await bolum('Üretim emirleri');
     fireEvent.click(await within(b).findByRole('button', { name: /UE-0002/ }));
     const ayrinti = within(b).getByLabelText('UE-0002 ayrıntısı');
@@ -1270,7 +1270,7 @@ describe('R3 Üretim emirleri: adımın süre özeti (2571)', () => {
       [`GET /adimli-emirler/${String(o.kayitNo)}/is-emirleri/101/sure-ozeti`]: () => json(200, ozet(101, {})),
       [`GET /adimli-emirler/${String(o.kayitNo)}/is-emirleri/102/sure-ozeti`]: () => json(200, ozet(102, { saglam: 0, hurda: 0, hazirlikDk: null, brutBirimDk: null, netBirimDk: null })),
     } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     const liste = within(within(b).getByLabelText('UE-0001 ayrıntısı')).getByRole('list', { name: 'UE-0001 operasyonları' });
     const op = (n: number) => within(liste).getAllByRole('listitem').find((li) => li.querySelector('.tc-rr3-op')?.textContent === String(n))!;
@@ -1293,7 +1293,7 @@ describe('R3 parça revizyonu uyarısı (3755)', () => {
   });
   it('panelde tek uyarı ve emir sayfasına bağlantı; emir sayfasının adım bölümünde uyarı yok', async () => {
     sunucuKur(YONETICI, { yazmalar: { 'GET /adimli-emirler/parca-revizyonlari': liste } });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await emirAc();
     const uyari = await within(b).findAllByText('Parça revizyonu seçilmemiş.');
     expect(uyari).toHaveLength(1);
