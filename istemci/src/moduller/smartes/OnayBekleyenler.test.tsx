@@ -20,11 +20,11 @@ const satir = (ek: Partial<Satir>): Satir => ({
 const BEKLEYEN: AdetOnaylariCevabi = { satirlar: [
   satir({}),
   satir({ id: 2, smartesId: 12, isEmriNo: 'ORN-IE-2', emirId: null, emirNo: null, opNo: null, makineSaglam: 45 }),
-], toplam: 2, sayfa: 1, kip: 'onayla' } as AdetOnaylariCevabi;
+], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'onayla' } as AdetOnaylariCevabi;
 const KARARLAR: AdetOnaylariCevabi = { satirlar: [
   satir({ id: 9, durum: 'reddedildi', kararVeren: 'Deneme Müdür', kararZamani: AN, redNedeni: 'ORN neden' }),
-], toplam: 1, sayfa: 1, kip: 'onayla' } as AdetOnaylariCevabi;
-const BOS: AdetOnaylariCevabi = { satirlar: [], toplam: 0, sayfa: 1, kip: 'onayla' } as AdetOnaylariCevabi;
+], toplam: 1, sayfa: 1, sayfaBoyu: 50, kip: 'onayla' } as AdetOnaylariCevabi;
+const BOS: AdetOnaylariCevabi = { satirlar: [], toplam: 0, sayfa: 1, sayfaBoyu: 50, kip: 'onayla' } as AdetOnaylariCevabi;
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yol: string; yontem: string; govde: unknown }
@@ -82,7 +82,7 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     const cagrilar = ac(ONAYCI, { satirlar: [
       satir({}),
       satir({ id: 3, smartesId: 13, tur: 'sayim-duzeltme', adet: 2, fireAdi: 'ORN Fazla M30', emirNo: 'ORN-UE-3' }),
-    ], toplam: 2, sayfa: 1, kip: 'onayla' } as AdetOnaylariCevabi);
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'onayla' } as AdetOnaylariCevabi);
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Seç: ORN-UE-1 · Op 20' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Seç: ORN-UE-3 · Op 20' }));
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Onay bekleyen SmartES kayıtları: toplu işlem' })).getByRole('button', { name: /Seçilenleri onayla/ }));
@@ -105,11 +105,11 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
     const bekleyen = { satirlar: [
       satir({ id: 4, smartesId: 14, tur: 'hurda', adet: 2, dogrudan: true, bekleme: 'fire-eslenmedi', fireAdi: 'ORN Kırık', emirNo: 'ORN-UE-4' }),
       satir({ id: 5, smartesId: 15, adet: -11, duzeltme: true, dogrudan: true, bekleme: 'eksi-fark', emirNo: 'ORN-UE-5' }),
-    ], toplam: 2, sayfa: 1, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
     const yazilamayan = { satirlar: [
       satir({ id: 6, smartesId: 16, adet: 5, dogrudan: true, durum: 'hata', hata: 'Bu adım çalışmıyor; önce başlatın.', emirNo: 'ORN-UE-6' }),
       satir({ id: 7, smartesId: 17, adet: 3, dogrudan: true, bekleme: 'kisi-eslenmedi', emirNo: 'ORN-UE-7' }),
-    ], toplam: 2, sayfa: 1, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    ], toplam: 2, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
     const cagrilar = ac(ONAYCI, bekleyen, yazilamayan);
     expect(await screen.findByText(/SmartES sayımları onaysız, okunduğu turda üretim emrine ve stoğa yazılıyor/)).toBeTruthy();
     const onay = await screen.findByRole('table', { name: 'Onay bekleyen SmartES kayıtları' });
@@ -126,7 +126,7 @@ describe('SmartES Onay bekliyor (3173 b)', () => {
   });
 
   it('4277: yetkisiz kişi yazılamayanları görür, Yeniden dene pasif ve nedeni yazılı; Onayla kipinde boşsa kart yok', async () => {
-    const yazilamayan = { satirlar: [satir({ id: 6, adet: 5, dogrudan: true, durum: 'hata', hata: 'ORN ret' })], toplam: 1, sayfa: 1, kip: 'dogrudan' } as AdetOnaylariCevabi;
+    const yazilamayan = { satirlar: [satir({ id: 6, adet: 5, dogrudan: true, durum: 'hata', hata: 'ORN ret' })], toplam: 1, sayfa: 1, sayfaBoyu: 50, kip: 'dogrudan' } as AdetOnaylariCevabi;
     ac(IZLEYICI, { ...BEKLEYEN, kip: 'dogrudan' } as AdetOnaylariCevabi, yazilamayan);
     await screen.findByRole('table', { name: 'Yazılamayan SmartES sayımları' });
     expect((screen.getByRole('button', { name: 'Yeniden dene' }) as HTMLButtonElement).disabled).toBe(true);
