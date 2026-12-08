@@ -13,11 +13,12 @@ export const TUR_ADI = { tam: 'tam', ust: 'üst', sartli: 'şartlı' } as const;
 export const varsayilanIsaretler = (l: readonly AlternatifKartiSecenegi[]): number[] =>
   l.filter((x) => x.tur !== 'sartli' && (x.kosul === undefined || x.kosul.sonuc === 'gecer')).map((x) => x.id);
 
-// Koşul sonucu: geçen kartta rozet yok; koşullu (belirsiz), müşteri onaylı ve (eski işarette) koşul dışı ayrı yazılır.
+// Koşul sonucu: geçen kartta rozet yok; koşullu (belirsiz), müşteri onaylı ve (eski işarette) koşul dışı ayrı yazılır. Müşteri onaylıda
+// neden rozetle aynıdır, yazılmaz (açıklama ipucunda).
 export function KosulRozeti({ kosul }: { kosul: AlternatifKartiSecenegi['kosul'] }) {
   if (kosul === undefined || kosul.sonuc === 'gecer') return null;
   const ad = kosul.sonuc === 'onay-ister' ? 'Müşteri onayıyla' : kosul.sonuc === 'belirsiz' ? 'Koşullu' : 'Koşul dışı';
-  return <> <Rozet ton={kosul.sonuc === 'gecmez' ? 'hata' : 'uyari'} gorunum="cizgi">{ad}</Rozet>{kosul.nedenler.length > 0 && <span className="sa-talep-not"> {kosul.nedenler.join(' · ')}</span>}</>;
+  return <> <Rozet ton={kosul.sonuc === 'gecmez' ? 'hata' : 'uyari'} gorunum="cizgi">{ad}</Rozet>{kosul.sonuc !== 'onay-ister' && kosul.nedenler.length > 0 && <span className="sa-talep-not"> {kosul.nedenler.join(' · ')}</span>}</>;
 }
 const kosulIpucu = (k: AlternatifKartiSecenegi['kosul']): string | undefined =>
   k?.sonuc === 'onay-ister' ? 'Müşteri onayı üretimde aranır; onay miktarı burada düşülmez.'
