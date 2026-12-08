@@ -139,16 +139,15 @@
   .tc-at-satir > th, .tc-at-satir > td { display: block; padding: 0; border: 0; background: none; }
   .tc-at-satir[data-acik] { background: var(--panel2); }
   .tc-at-satir .tc-at-op { grid-column: 1; grid-row: 1; }
-  .tc-at-satir .tc-at-adim { grid-column: 2; grid-row: 1; }
+  /* Ad tam satırı alır (dar adım adı harf harf kırılmaz); düğmeler durumun yanına iner. Üç düğmeli satırda (ek adım: kaldır) düğmeler kendi satırındadır. */
+  .tc-at-satir .tc-at-adim { grid-column: 2 / -1; grid-row: 1; }
   .tc-at-tablo .tc-at-satir td.tc-at-adim { min-inline-size: 0; }
-  /* Üç düğmeli satırda (ek adım: kaldır) ad tam satırı alır, düğmeler kendi satırına iner: ad harf harf kırılmaz. */
-  .tc-at-satir:has(.tc-at-yuva-kaldir:not(:empty)) .tc-at-adim { grid-column: 2 / -1; }
-  .tc-at-satir:has(.tc-at-yuva-kaldir:not(:empty)) .tc-at-yuva { grid-column: 1 / -1; grid-row: 2; justify-self: end; }
-  .tc-at-satir:has(.tc-at-yuva-kaldir:not(:empty)) .tc-at-durum { grid-row: 3; }
-  .tc-at-satir:has(.tc-at-yuva-kaldir:not(:empty)) .tc-at-hazirlik { grid-row: 4; }
-  .tc-at-satir .tc-at-yuva { grid-column: 3; grid-row: 1; width: auto; }
-  .tc-at-satir .tc-at-durum { grid-column: 1 / -1; grid-row: 2; white-space: normal; }
+  .tc-at-satir .tc-at-yuva { grid-column: 3; grid-row: 2; width: auto; align-self: start; }
+  .tc-at-satir .tc-at-durum { grid-column: 1 / 3; grid-row: 2; white-space: normal; align-self: center; }
   .tc-at-satir .tc-at-hazirlik { grid-column: 1 / -1; grid-row: 3; }
+  .tc-at-satir:has(.tc-at-yuva-kaldir:not(:empty)) .tc-at-yuva { grid-column: 1 / -1; justify-self: end; }
+  .tc-at-satir:has(.tc-at-yuva-kaldir:not(:empty)) .tc-at-durum { grid-column: 1 / -1; grid-row: 3; }
+  .tc-at-satir:has(.tc-at-yuva-kaldir:not(:empty)) .tc-at-hazirlik { grid-row: 4; }
   .tc-at-durum .tc-rozet { white-space: normal; }
   .tc-at-tablo tr.tc-at-ekle, .tc-at-tablo tr.tc-at-ekle-panel, .tc-at-tablo tr.tc-at-acilim { display: block; border-top: thin solid var(--edge); }
   .tc-at-tablo tr.tc-at-ekle > td, .tc-at-tablo tr.tc-at-ekle-panel > td, .tc-at-tablo tr.tc-at-acilim > td { display: block; }
