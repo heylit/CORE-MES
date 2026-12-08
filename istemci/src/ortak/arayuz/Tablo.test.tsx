@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { csvIndir } from '../veri/csv.ts';
 import { grupOgeleri, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci } from './Tablo.tsx';
 import { tabloTercihleriniSifirla } from '../veri/tablo-tercihi.ts';
+import { useIzgaraListesi } from './izgara-listesi.ts';
 
 vi.mock('../veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
@@ -335,5 +336,85 @@ describe('Açılır satır ve gruplama seçimi (3797)', () => {
     ciz({ gorunum: { anahtar: 'deneme-talep' } });
     fireEvent.click(screen.getByTitle('Tablo seçenekleri'));
     expect(screen.queryByText('Grupla')).toBeNull();
+  });
+});
+
+// 4284 D3: etkin süzgeç çipleri ve telefondaki süzgeç penceresi; kanca değer listesini açar.
+interface Parca { no: number; ad: string; tur: string }
+const PARCA_SUTUNLARI: readonly Sutun<Parca>[] = [
+  { anahtar: 'ad', baslik: 'Ad', hucre: (s) => s.ad },
+  { anahtar: 'tur', baslik: 'Tür', hucre: (s) => s.tur },
+  { anahtar: 'islem', baslik: 'İşlem', hucre: () => '-', csv: false },
+];
+const PARCALAR: Parca[] = [
+  { no: 1, ad: 'ORN-Mil', tur: 'Mamul' }, { no: 2, ad: 'ORN-Pim', tur: 'Hammadde' },
+  { no: 3, ad: 'ORN-Somun', tur: 'Yarı mamul' }, { no: 4, ad: 'ORN-Vida', tur: 'Sarf' },
+];
+function Suzgecli({ kip = 'kaydir' }: { kip?: 'kaydir' | 'kayit' }) {
+  const l = useIzgaraListesi({ anahtar: 'deneme-cip', sutunlar: PARCA_SUTUNLARI, satirlar: PARCALAR, degerListesi: true });
+  return (
+    <Tablo etiket="Parçalar" sutunlar={PARCA_SUTUNLARI} satirlar={l.satirlar} satirAnahtari={(s) => s.no} kip={kip} izgara={l.izgara}
+      arac={{ sol: <span>{l.satirlar.length} parça</span> }} bosMesaj="Eşleşen parça yok" />
+  );
+}
+const cipGrubu = () => screen.queryByRole('group', { name: 'Etkin sütun süzgeçleri' });
+const sayac = () => screen.getByText(/ parça$/).textContent;
+
+describe('4284 etkin süzgeç çipleri (T9)', () => {
+  it('çip sütun adını ve süzgeci yazar; çipe basınca metin ve seçim birlikte kalkar; ikiden çok çipte Tümünü temizle', () => {
+    render(<Suzgecli />);
+    expect(cipGrubu()).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Tür sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { target: { value: 'mamul' } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Yarı mamul/ }));
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { key: 'Escape' });
+    expect(sayac()).toBe('1 parça');
+    const cip = within(cipGrubu()!).getByRole('button', { name: /^Tür süzgecini kaldır/ });
+    expect(cip.getAttribute('title')).toBe('Tür: "mamul" · Hammadde, Mamul +1');
+    expect(within(cipGrubu()!).queryByRole('button', { name: 'Tümünü temizle' }), 'tek çipte yok').toBeNull();
+    fireEvent.click(cip);
+    expect(cipGrubu()).toBeNull();
+    expect(sayac(), 'metin ve seçim birlikte kalktı').toBe('4 parça');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ad sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { target: { value: 'i' } });
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Tür sütunu' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: /^Tümü/ }));
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { key: 'Escape' });
+    expect(within(cipGrubu()!).getAllByRole('button', { name: /süzgecini kaldır/ }).map((d) => d.getAttribute('title'))).toEqual(['Ad: "i"', 'Tür: hiçbiri']);
+    fireEvent.click(within(cipGrubu()!).getByRole('button', { name: 'Tümünü temizle' }));
+    expect(cipGrubu()).toBeNull();
+    expect(sayac()).toBe('4 parça');
+  });
+});
+
+describe('4284 telefonda süzgeç penceresi (T10)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('başlık yokken araç satırında Süzgeç düğmesi; pencerede seçim, Sonuçları göster sonrası "Süzgeç (1)" ve çip; Tümünü temizle', () => {
+    // Telefon genişliği; hareket azaltılmış: pencere çıkış canlandırması beklemeden kapanır.
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 767px)' || q === '(prefers-reduced-motion: reduce)', media: q }));
+    render(<Suzgecli kip="kayit" />);
+    expect(screen.queryByRole('button', { name: 'Tür sütunu' }), 'kart kipinde başlık menüsü yok').toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç' }));
+    const pencere = screen.getByRole('dialog', { name: 'Sütun süzgeçleri' });
+    expect([...pencere.querySelectorAll('summary')].map((x) => x.textContent), 'yalnız süzülebilir sütunlar').toEqual(['Ad', 'Tür']);
+    fireEvent.click(within(pencere).getByRole('checkbox', { name: /^Sarf/ }));
+    expect(within(pencere).getByRole('button', { name: 'Tümünü temizle' })).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Sonuçları göster' }));
+    expect(screen.queryByRole('dialog', { name: 'Sütun süzgeçleri' })).toBeNull();
+    expect(sayac()).toBe('3 parça');
+    expect(screen.getByRole('button', { name: 'Süzgeç (1)' })).toBeTruthy();
+    expect(within(cipGrubu()!).getByRole('button', { name: /^Tür süzgecini kaldır/ }).getAttribute('title')).toBe('Tür: Hammadde, Mamul +1');
+    fireEvent.click(screen.getByRole('button', { name: 'Süzgeç (1)' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Sütun süzgeçleri' })).getByRole('button', { name: 'Tümünü temizle' }));
+    expect(sayac()).toBe('4 parça');
+    expect(screen.getByRole('button', { name: 'Süzgeç' })).toBeTruthy();
+  });
+
+  it('geniş ekranda başlık menüsü varken Süzgeç düğmesi çıkmaz', () => {
+    render(<Suzgecli />);
+    expect(screen.queryByRole('button', { name: /^Süzgeç/ })).toBeNull();
   });
 });

@@ -12,9 +12,10 @@ import type { RozetTonu } from './Rozet.tsx';
 import { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
 import { Simge } from './Simge.tsx';
 import {
-  BaslikMenusu, duzenGenislik, duzenSabit, GenislikTutamagi, izgaraSirasi, sutunTasi, suzgecEtkin, useIzgaraOlcusu, useSutunSuruklemesi,
-  type TabloIzgarasi,
+  BaslikMenusu, BOS_DEGER_ADI, duzenGenislik, duzenSabit, GenislikTutamagi, izgaraSirasi, sutunTasi, SutunSuzgeci, suzgecEtkin, useIzgaraOlcusu,
+  useSutunSuruklemesi, type TabloIzgarasi, type TabloSutunSuzgeci,
 } from './tablo-izgara.tsx';
+import { Pencere } from './Pencere.tsx';
 import { useTelefon } from './telefon.ts';
 import './tablo.css';
 
@@ -287,14 +288,85 @@ function TabloSecenekleri<S>({ sutunlar, gizli, gizle, gruplar, grupSecili, grup
   );
 }
 
-function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, grupSec, grupSecilir }: {
+// Başlıksız, CSV'ye girmeyen (eylem, simge) ve süzgeçsiz işaretli sütun süzülmez.
+const suzulebilir = <S,>(s: Sutun<S>) => s.baslik !== '' && s.csv !== false && !s.suzgecsiz;
+
+function suzgecMetni(sz: TabloSutunSuzgeci, anahtar: string): string {
+  const parcalar: string[] = [];
+  const m = (sz.degerler[anahtar] ?? '').trim();
+  if (m) parcalar.push(`"${m}"`);
+  const sec = sz.secim?.[anahtar];
+  if (sec) parcalar.push(sec.length === 0 ? 'hiçbiri' : sec.length <= 2 ? sec.map((d) => d || BOS_DEGER_ADI).join(', ') : `${sec.slice(0, 2).map((d) => d || BOS_DEGER_ADI).join(', ')} +${String(sec.length - 2)}`);
+  return parcalar.join(' · ');
+}
+
+// 4284: etkin sütun süzgeçleri araç satırının altında çip olarak durur (her ölçüde); çip süzgeci kaldırır.
+function EtkinSuzgecler<S>({ sutunlar, sz }: { sutunlar: readonly Sutun<S>[]; sz: TabloSutunSuzgeci }) {
+  const etkin = sutunlar.filter((s) => suzulebilir(s) && suzgecEtkin(sz, s.anahtar));
+  if (etkin.length === 0) return null;
+  const kaldir = (a: string) => { sz.degistir(a, ''); sz.secimDegistir?.(a, null); };
+  return (
+    <div className="tc-tablo-etkin-suzgec" role="group" aria-label="Etkin sütun süzgeçleri">
+      {etkin.map((s) => (
+        <button key={s.anahtar} type="button" className="tc-tablo-suzgec-cip" aria-label={`${s.baslik} süzgecini kaldır: ${suzgecMetni(sz, s.anahtar)}`} title={`${s.baslik}: ${suzgecMetni(sz, s.anahtar)}`} onClick={() => { kaldir(s.anahtar); }}>
+          <Simge ad="suzgec" boyut="k" />
+          <span className="tc-tablo-suzgec-cip-metin"><span className="tc-tablo-suzgec-cip-ad">{s.baslik}:</span> {suzgecMetni(sz, s.anahtar)}</span>
+          <Simge ad="x" boyut="k" />
+        </button>
+      ))}
+      {etkin.length > 1 && (
+        <button type="button" className="tc-tablo-suzgec-temizle" onClick={() => { for (const s of etkin) kaldir(s.anahtar); }}>Tümünü temizle</button>
+      )}
+    </div>
+  );
+}
+
+// 4284: telefonda (kart kipinde) sütun başlığı yoktur; süzgeçler araç satırındaki düğmeyle açılan yan pencerededir.
+function SuzgecPenceresi<S>({ sutunlar, sz }: { sutunlar: readonly Sutun<S>[]; sz: TabloSutunSuzgeci }) {
+  const [acik, acikYaz] = useState(false);
+  const liste = sutunlar.filter(suzulebilir);
+  const sayi = liste.filter((s) => suzgecEtkin(sz, s.anahtar)).length;
+  if (liste.length === 0) return null;
+  return (
+    <>
+      <Dugme simge="suzgec" aria-haspopup="dialog" onClick={() => { acikYaz(true); }}>{sayi > 0 ? `Süzgeç (${String(sayi)})` : 'Süzgeç'}</Dugme>
+      <Pencere acik={acik} kapat={() => { acikYaz(false); }} baslik="Sütun süzgeçleri" tur="yan"
+        alt={(
+          <>
+            {sayi > 0 && <Dugme simge="x" onClick={() => { for (const s of liste) { sz.degistir(s.anahtar, ''); sz.secimDegistir?.(s.anahtar, null); } }}>Tümünü temizle</Dugme>}
+            <Dugme tur="birincil" onClick={() => { acikYaz(false); }}>Sonuçları göster</Dugme>
+          </>
+        )}>
+        <div className="tc-tablo-suzgec-pencere">
+          {liste.map((s) => (
+            <details key={s.anahtar} className="tc-tablo-suzgec-bolum" open={suzgecEtkin(sz, s.anahtar) || undefined}>
+              <summary>
+                <span>{s.baslik}</span>
+                {suzgecEtkin(sz, s.anahtar) && <span className="tc-tablo-suzgec-ozet">{suzgecMetni(sz, s.anahtar)}</span>}
+              </summary>
+              <SutunSuzgeci
+                baslik={s.baslik} deger={sz.degerler[s.anahtar] ?? ''} degistir={(d) => { sz.degistir(s.anahtar, d); }}
+                secili={sz.secim?.[s.anahtar] ?? null} secimDegistir={sz.secimDegistir ? (x) => { sz.secimDegistir?.(s.anahtar, x); } : undefined}
+                secenekler={sz.secenekler ? () => sz.secenekler?.(s.anahtar) ?? [] : undefined}
+              />
+            </details>
+          ))}
+        </div>
+      </Pencere>
+    </>
+  );
+}
+
+function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, grupSec, grupSecilir, suzgec: sutunSuzgeci, suzgecPenceresi }: {
   arac: TabloAraci<S>; sutunlar: readonly Sutun<S>[]; satirlar: readonly S[];
   gizli: ReadonlySet<string>; gizle: (anahtar: string, gizli: boolean) => void;
   grupSecili: string; grupSec: (secim: string) => void; grupSecilir: boolean;
+  suzgec?: TabloSutunSuzgeci; suzgecPenceresi: boolean;
 }) {
   const { arama, suzgec, csv, sag, sol, gorunum } = arac;
   const aktarilan = csv?.satirlar ?? satirlar;
   return (
+    <>
     <div className="tc-tablo-arac">
       {sol}
       {arama && (
@@ -308,9 +380,10 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
       {suzgec && suzgec.secenekler.length > 0 && (
         <FiltreCipleri etiket={suzgec.etiket} secenekler={suzgec.secenekler} secili={suzgec.secili} sec={suzgec.sec} />
       )}
-      {(csv || sag || gorunum) && (
+      {(csv || sag || gorunum || (sutunSuzgeci && suzgecPenceresi)) && (
         <div className="tc-tablo-arac-sag">
           {sag}
+          {sutunSuzgeci && suzgecPenceresi && <SuzgecPenceresi sutunlar={sutunlar} sz={sutunSuzgeci} />}
           {(gorunum || csv) && (
             <TabloSecenekleri
               sutunlar={sutunlar} gizli={gizli} gizle={gizle} gruplar={gorunum && grupSecilir ? (gorunum.gruplar ?? []) : []}
@@ -327,6 +400,8 @@ function AracCubugu<S>({ arac, sutunlar, satirlar, gizli, gizle, grupSecili, gru
         </div>
       )}
     </div>
+    {sutunSuzgeci && <EtkinSuzgecler sutunlar={sutunlar} sz={sutunSuzgeci} />}
+    </>
   );
 }
 
@@ -562,13 +637,15 @@ export function Tablo<S>({
   };
   const alt = sayfalama && <Sayfalama {...sayfalama} degistir={sayfaDegistir} satirSayisi={satirlar.length} />;
 
-  const ust = arac && <AracCubugu arac={arac} sutunlar={tumSutunlar} satirlar={satirlar} gizli={gizliSutunlar} gizle={sutunGizle} grupSecili={grupSecili} grupSec={grupSec} grupSecilir={verilenGrup === undefined} />;
+  const sutunSuzgeci = izgara?.suzgec;
+  const ust = arac && <AracCubugu arac={arac} sutunlar={tumSutunlar} satirlar={satirlar} gizli={gizliSutunlar} gizle={sutunGizle} grupSecili={grupSecili} grupSec={grupSec} grupSecilir={verilenGrup === undefined}
+    suzgec={sutunSuzgeci} suzgecPenceresi={!izgaraEtkin} />;
 
   if (bos && yukleniyor) {
     return <>{ust}{etkiAcik('tablo-iskelet') ? <TabloIskeleti etiket={etiket} sutunlar={sutunlar} /> : <DurumKutusu durum="yukleniyor" />}</>;
   }
   // Sütun süzgeci hiçbir satıra uymazsa başlık (ve açık süzgeç menüsü) yerinde kalır; boş iletisi gövdede çıkar (4133).
-  // Izgara yalnız kaydırma kipinde etkindir; kart kipinde süzgeç yoktur, ayrıca denetlenmez.
+  // Izgara yalnız kaydırma kipinde etkindir; kart kipinde süzgeç araç satırındaki pencerededir, boş iletisi modülün `bosMesaj`ıdır (çipler üstte).
   const suzgecBos = bos && izgaraEtkin && tumSutunlar.some((s) => suzgecEtkin(izgara.suzgec, s.anahtar));
   if (bos && !suzgecBos) return <>{ust}<DurumKutusu durum="bos" mesaj={bosMesaj}>{bosEylem}</DurumKutusu>{alt}</>;
 
@@ -582,8 +659,6 @@ export function Tablo<S>({
     return <span className="tc-tablo-sirasiz"><Simge ad="sort" boyut="k" /></span>;
   };
 
-  // Başlıksız, CSV'ye girmeyen (eylem, simge) ve süzgeçsiz işaretli sütun süzülmez.
-  const suzulebilir = (s: Sutun<S>) => s.baslik !== '' && s.csv !== false && !s.suzgecsiz;
   const suzuluyor = (s: Sutun<S>) => izgaraEtkin && suzulebilir(s) && suzgecEtkin(izgara?.suzgec, s.anahtar);
   const izgaraMenusu = (s: Sutun<S>, i: number) => {
     if (!izgara) return null;
