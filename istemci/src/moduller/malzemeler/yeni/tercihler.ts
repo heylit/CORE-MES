@@ -5,6 +5,7 @@ import type { BirimSistemi, KartKaydi } from './tipler.ts';
 // K4 a (VARSAYIM, geri alma ucuz): yalnız kişisel kolaylıklar tarayıcıda kalır (3275 ile katalog gruplaması ve gizli sütunlar); ortak veri sunucudadır. Depo kapalıysa
 // (gizli pencere) tercih bellekte yaşar, ekran yine çalışır.
 const ANAHTAR = { birim: 'tmi-malzemeler-birim', son: 'tmi-malzemeler-son-kaliteler', taslak: 'tmi-malzemeler-yarim-taslak',
+  alternatif: 'tmi-malzemeler-yarim-alternatif',
   gruplama: 'tmi-malzemeler-katalog-gruplama', sutunlar: 'tmi-malzemeler-katalog-gizli-sutunlar' } as const;
 
 function oku<T>(anahtar: string, dogrula: (v: unknown) => v is T): T | null {
@@ -60,6 +61,8 @@ export interface YarimTaslak { d: KartKaydi; adim: number }
 const taslakMi = (v: unknown): v is YarimTaslak | null =>
   v === null || (typeof v === 'object' && 'd' in v && typeof (v as { adim?: unknown }).adim === 'number');
 export const useYarimTaslak = () => useKalici<YarimTaslak | null>(ANAHTAR.taslak, taslakMi, null);
+// 4280: yarım alternatif ayrı anahtarda; yeni kartın yarım taslağını ezmez.
+export const useYarimAlternatif = () => useKalici<YarimTaslak | null>(ANAHTAR.alternatif, taslakMi, null);
 
 export const useKatalogGruplama = () => useKalici<Gruplama>(ANAHTAR.gruplama, gruplamaMi, 'tur-kategori');
 const metinListesiMi = (v: unknown): v is string[] => Array.isArray(v) && v.every((x) => typeof x === 'string');

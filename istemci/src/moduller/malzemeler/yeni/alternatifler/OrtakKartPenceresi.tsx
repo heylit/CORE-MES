@@ -8,7 +8,7 @@ import type { KatalogKarti } from '../tipler.ts';
 import {
   BOS_OLCU, CipAlani, KipSecici, LISTE_ALANLARI, LISTE_KIPLERI, OLCU_KIPLERI, OLCU_SET, ilkListe, ilkOlcu, katalogDegerleri, sayiOku,
   type ListeAlani, type ListeDurumu, type ListeKipi, type OlcuDurumu,
-} from './SetPenceresi.tsx';
+} from './set-parcalari.tsx';
 import { TUR_ADI, YERLER, YER_ADI, formAdi } from './tablo.ts';
 import { useOrtakKartKaldir, useOrtakKartKaydet } from './veri.ts';
 
