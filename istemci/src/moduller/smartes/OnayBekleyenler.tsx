@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { AdetKarariCevabi, AdetOnaylariCevabi } from '#paylasilan/sozlesme/smartes.ts';
+import type { AdetKarariCevabi, AdetOnaylariCevabi, SayimYenidenDeneCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import { Dugme, DurumKutusu, Girdi, Kart, OnayPenceresi, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -13,6 +13,7 @@ type OnaySatiri = AdetOnaylariCevabi['satirlar'][number];
 // Bekleyen liste tek sayfada; sınırı aşarsa en eskiler önce gelir, onaylandıkça sıradakiler görünür.
 const BEKLEYEN_SAYFA_BOYU = 200;
 const KARAR_SAYFA_BOYU = 10;
+const YAZILAMAYAN_SAYFA_BOYU = 200;
 
 // 3760: tür onaylanınca yazılacak kayıttır: sağlam sayım, hurda, sağlamdan düşen sayım düzeltmesi ("Fazla M30") ya da kalite kararı bekleyen
 // hatalı parça ("Rework"). Eski "red" satırı fire eşlemesinden önce kuyruğa girmiş adettir; onaylanmaz.
@@ -35,6 +36,14 @@ const SUZGEC = [
   { deger: 'hepsi', baslik: 'Hepsi' }, { deger: 'adet', baslik: 'Adet' }, { deger: 'fire', baslik: 'Fire' },
   { deger: 'durus', baslik: 'Duruş' }, { deger: 'farkli', baslik: 'Farkı olanlar' },
 ] as const;
+
+// 4277: doğrudan kipte satır neden beklediğini söyler; yazılamayan satırda CORE'un iletisi yönetim ekranında görünür.
+const BEKLEME_NOTU: Record<NonNullable<OnaySatiri['bekleme']>, string> = {
+  'fire-eslenmedi': 'Fire adı eşlenmedi; Eşlemeler > Fire’de eşlenince kendiliğinden yazılır.',
+  'eksi-fark': 'SmartES sayacı düştü; onaylanırsa sağlamdan düşer.',
+  'kisi-eslenmedi': 'SmartES kullanıcısı CORE kişisine eşlenmedi; Eşlemeler > Kullanıcı’da eşleyin.',
+};
+const yazilamamaNedeni = (s: OnaySatiri): string => s.hata ?? (s.bekleme === null ? YOK : BEKLEME_NOTU[s.bekleme]);
 
 function sonucIletisi(c: AdetKarariCevabi, fiil: string): string {
   const ilk = c.hatalar[0];
@@ -59,6 +68,11 @@ export function OnayBekleyenler() {
     queryKey: anahtarlar.onay('karar'),
     queryFn: () => api.get<AdetOnaylariCevabi>(`/smartes/adet-onaylari?gorunum=karar&sayfaBoyu=${KARAR_SAYFA_BOYU}`),
   });
+  const yazilamayan = useQuery({
+    queryKey: anahtarlar.onay('yazilamayan'),
+    queryFn: () => api.get<AdetOnaylariCevabi>(`/smartes/adet-onaylari?gorunum=yazilamayan&sayfaBoyu=${YAZILAMAYAN_SAYFA_BOYU}`),
+  });
+  const dogrudan = liste.data?.kip === 'dogrudan';
   const bitti = (c: AdetKarariCevabi, fiil: string) => {
     bildir(c.hatalar.length === 0 ? 'tamam' : 'hata', sonucIletisi(c, fiil));
     redYaz(null); nedenYaz('');
@@ -71,6 +85,14 @@ export function OnayBekleyenler() {
     }),
     onSuccess: (c) => { topluOnayYaz(null); bitti(c, 'onaylandı ve üretim emrine işlendi'); },
     onError: (e) => { bildir('hata', hataIletisi(e, 'Onaylanamadı')); },
+  });
+  const yenidenDene = useMutation({
+    mutationFn: () => api.post<SayimYenidenDeneCevabi>('/smartes/adet-onaylari/yeniden-dene', {}),
+    onSuccess: (c) => {
+      bildir(c.hatali === 0 ? 'tamam' : 'hata', `${c.yazilan} kayıt yazıldı; ${c.bekleyen} kayıt eşleme bekliyor, ${c.hatali} kayıt yine yazılamadı.`);
+      void qc.invalidateQueries({ queryKey: anahtarlar.kok });
+    },
+    onError: (e) => { bildir('hata', hataIletisi(e, 'Yeniden denenemedi')); },
   });
   const reddet = useMutation({
     mutationFn: (g: { idler: number[]; neden: string }) => api.post<AdetKarariCevabi>('/smartes/adet-onaylari/reddet', g),
@@ -91,6 +113,7 @@ export function OnayBekleyenler() {
           <span className="tc-ob-ozet">
             <span className="tc-ob-eylem">{s.duzeltme && <Rozet ton="uyari">Düzeltme</Rozet>}<strong>{ozet(s)}</strong>{f !== null && <Rozet ton="uyari">{f}</Rozet>}</span>
             {s.fireAdi !== null && <span className="tc-sm-not">{`SmartES fire adı: ${s.fireAdi}`}</span>}
+            {s.bekleme !== null && <span className="tc-sm-not">{BEKLEME_NOTU[s.bekleme]}</span>}
             {s.emirId === null && <span className="tc-sm-not">CORE iş emriyle eşleşmedi; onaylanamaz.</span>}
             <span className="tc-sm-not">{s.istasyonKodu ?? YOK} · {s.makineKodu ?? YOK}</span>
           </span>
@@ -108,13 +131,35 @@ export function OnayBekleyenler() {
       ),
     }] : []),
   ];
+  const yazilamayanSutunlar: readonly Sutun<OnaySatiri>[] = [
+    { anahtar: 'emir', baslik: 'Üretim emri', hucre: (s) => emirMetni(s), mono: true, kirilmaz: true },
+    { anahtar: 'tur', baslik: 'Tür', hucre: (s) => <Rozet ton={TUR[s.tur].ton}>{TUR[s.tur].ad}</Rozet>, csv: (s) => TUR[s.tur].ad, kirilmaz: true },
+    {
+      anahtar: 'ozet', baslik: 'Yazılacak',
+      hucre: (s) => (
+        <span className="tc-ob-ozet">
+          <strong>{ozet(s)}</strong>
+          <span className="tc-sm-not">{s.istasyonKodu ?? YOK} · {s.makineKodu ?? YOK}</span>
+        </span>
+      ),
+    },
+    { anahtar: 'neden', baslik: 'Neden', hucre: (s) => yazilamamaNedeni(s), csv: (s) => yazilamamaNedeni(s) },
+    { anahtar: 'geldi', baslik: 'Geldi', hucre: (s) => zamanMetni(s.olusma), kirilmaz: true },
+    ...(onaylayabilir ? [{
+      anahtar: 'eylem', baslik: 'Karar', csv: false as const,
+      hucre: (s: OnaySatiri) => <Dugme simge="x" aria-label={`${emirMetni(s)} ${ozet(s)} kaydını reddet`} onClick={() => { redYaz([s]); }} />,
+    }] : []),
+  ];
+  const yazilamayanlar = yazilamayan.data?.satirlar ?? [];
   const sonKararlar = kararlar.data?.satirlar ?? [];
   return (
     <>
       <Kart baslik="Onay bekliyor">
         <div className="tc-smartes tc-ob">
           <p className="tc-smartes-aciklama">
-            SmartES’ten gelen adet, fire ve duruş kayıtları burada bekler. Onaylanınca üretim emrine ve stoğa işlenir; reddedilen kayıt CORE’a işlenmez, SmartES’te değişmez.
+            {dogrudan
+              ? 'SmartES sayımları onaysız, okunduğu turda üretim emrine ve stoğa yazılıyor. Burada yalnız onaylı kipte gelmiş eski kayıtlar, fire adı eşlenmemiş fireler ve sayaç düşüşleri bekler; reddedilen kayıt CORE’a işlenmez, SmartES’te değişmez.'
+              : 'SmartES’ten gelen adet, fire ve duruş kayıtları burada bekler. Onaylanınca üretim emrine ve stoğa işlenir; reddedilen kayıt CORE’a işlenmez, SmartES’te değişmez.'}
             {!onaylayabilir && ' Onaylamak için “SmartES adetlerini onaylama” yetkisi gerekir.'}
           </p>
           {liste.isPending && <DurumKutusu durum="yukleniyor" />}
@@ -135,6 +180,29 @@ export function OnayBekleyenler() {
           )}
         </div>
       </Kart>
+      {(dogrudan || yazilamayanlar.length > 0) && (
+        <Kart
+          baslik="Yazılamayan sayımlar"
+          sag={<Dugme simge="rotate" onClick={() => { yenidenDene.mutate(); }} disabled={!onaylayabilir || yenidenDene.isPending || yazilamayanlar.length === 0}>Yeniden dene</Dugme>}
+        >
+          <div className="tc-smartes tc-ob">
+            <p className="tc-smartes-aciklama">
+              CORE’un yazamadığı (adım çalışmıyor, emir kapalı) ya da kişisi eşlenmemiş sayım ve fireler. Her okuma turunda kendiliğinden yeniden denenir; “Yeniden dene” beklemeden dener. Reddedilen kayıt CORE’a işlenmez.
+              {!onaylayabilir && ' Yeniden denemek ve reddetmek için “SmartES adetlerini onaylama” yetkisi gerekir.'}
+            </p>
+            {yazilamayan.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(yazilamayan.error, 'Liste alınamadı')} yenile={() => { void yazilamayan.refetch(); }} />}
+            {yazilamayan.data && (
+              <Tablo
+                etiket="Yazılamayan SmartES sayımları"
+                sutunlar={yazilamayanSutunlar}
+                satirlar={yazilamayanlar}
+                satirAnahtari={(s) => s.id}
+                bosMesaj="Yazılamayan sayım yok."
+              />
+            )}
+          </div>
+        </Kart>
+      )}
       {sonKararlar.length > 0 && (
         <Kart baslik="Son kararlar">
           <ul className="tc-ob-kararlar">
