@@ -15,9 +15,28 @@ export interface TabloIzgarasi {
   gizle?: (sutun: string) => void;
   // Sütun anahtarı -> menü metni ("Türe göre grupla"); seçilince ekran gruplamayı değiştirir.
   grupla?: { secenekler: Readonly<Record<string, string>>; sec: (sutun: string) => void };
-  // Verilince süzülebilen her sütunun başlık menüsünde süzgeç girdisi çıkar.
-  suzgec?: { degerler: Readonly<Record<string, string>>; degistir: (sutun: string, deger: string) => void };
+  // Verilince süzülebilen her sütunun başlık menüsünde süzgeç girdisi çıkar. Yalnız bütün listeye (istemcide) ya da sunucuya
+  // uygulanan süzgeç verilir; eldeki sayfaya uygulanacaksa ekran `suzgec` vermez (çip ve sayaç bütün kayıtlar diye okunur, 4284 r1).
+  suzgec?: TabloSutunSuzgeci;
 }
+
+// 4284: bütün listesi istemcide olan tabloda süzgeç girdisinin altında sütunun değer listesi (Excel gibi) de çıkar.
+// `secim` sütunun işaretli değerleridir; sütunun anahtarı yoksa hepsi işaretlidir (süzülmez), boş dizi hiçbiri demektir.
+// Sunucuda süzülen tablo yalnız metin verir (`secim`, `secimDegistir`, `secenekler` yok).
+export interface TabloSutunSuzgeci {
+  degerler: Readonly<Record<string, string>>;
+  degistir: (sutun: string, deger: string) => void;
+  secim?: Readonly<Record<string, readonly string[]>>;
+  secimDegistir?: (sutun: string, secili: readonly string[] | null) => void;
+  secenekler?: (sutun: string) => readonly SuzgecSecenegi[];
+}
+
+export interface SuzgecSecenegi { deger: string; sayi: number }
+
+// Boş hücrenin değer listesindeki adı; süzgeç değeri boş metindir.
+export const BOS_DEGER_ADI = '(Boş)';
+// Değer listesinde en çok bu kadar satır çizilir; fazlası aramayla daraltılır.
+export const DEGER_SINIRI = 100;
 
 export interface IzgaraSutunu { anahtar: string; sabit?: 'sol' | 'sag' }
 
@@ -71,16 +90,39 @@ export function duzenSabit(duzen: TabloDuzeni, sutun: string, sabit: SutunSabiti
 const tlc = (s: string) => s.toLocaleLowerCase('tr-TR');
 
 // Süzgeç değeri hücrenin metninde (CSV değeri) geçen satırlar kalır; büyük-küçük harf ve Türkçe i/ı ayrımı gözetilmez.
+// 4284: değer listesinde seçim varsa hücre metni seçili değerlerden biri olmalıdır (tam eşleşme, baş ve son boşluk sayılmaz).
+// `haric` sütunun süzgeci uygulanmaz: değer listesi o sütunun dışındaki süzgeçlerden kalan satırlardan kurulur.
 export function sutunSuzgeciUygula<S, T extends { anahtar: string }>(
   sutunlar: readonly T[], satirlar: readonly S[], degerler: Readonly<Record<string, string>>, metin: (sutun: T, satir: S) => string,
+  secim: Readonly<Record<string, readonly string[]>> = {}, haric?: string,
 ): S[] {
   const etkin = sutunlar.flatMap((s) => {
+    if (s.anahtar === haric) return [];
     const v = tlc((degerler[s.anahtar] ?? '').trim());
-    return v ? [{ s, v }] : [];
+    const sec = secim[s.anahtar];
+    return v || sec ? [{ s, v, sec: sec ? new Set(sec) : null }] : [];
   });
   if (etkin.length === 0) return [...satirlar];
-  return satirlar.filter((satir) => etkin.every(({ s, v }) => tlc(metin(s, satir)).includes(v)));
+  return satirlar.filter((satir) => etkin.every(({ s, v, sec }) => {
+    const m = metin(s, satir);
+    return (!v || tlc(m).includes(v)) && (!sec || sec.has(m.trim()));
+  }));
 }
+
+// Sütunun değer listesi: farklı değerler ve satır sayıları, Türkçe ve sayı sırasıyla; boş değer en sonda.
+export function suzgecSecenekleri<S>(satirlar: readonly S[], metin: (satir: S) => string): SuzgecSecenegi[] {
+  const sayilar = new Map<string, number>();
+  for (const satir of satirlar) {
+    const d = metin(satir).trim();
+    sayilar.set(d, (sayilar.get(d) ?? 0) + 1);
+  }
+  return [...sayilar].map(([deger, sayi]) => ({ deger, sayi }))
+    .sort((a, z) => (a.deger === '' ? 1 : z.deger === '' ? -1 : a.deger.localeCompare(z.deger, 'tr', { numeric: true })));
+}
+
+// Sütunda metin süzgeci ya da değer seçimi var mı.
+export const suzgecEtkin = (sz: TabloSutunSuzgeci | undefined, sutun: string): boolean =>
+  sz !== undefined && ((sz.degerler[sutun] ?? '').trim() !== '' || sz.secim?.[sutun] !== undefined);
 
 // Genişlik verilmiş sütun varsa tablo sabit düzene geçer: önce doğal genişlikler ölçülür, saklananlar üstüne yazılır.
 // Birden çok sabit sütunun yapışık kenarı öncekilerin genişliğinden hesaplanır.

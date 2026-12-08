@@ -7,7 +7,9 @@ import type { Siralama } from '../veri/liste-durumu.ts';
 import { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
 import { Menu } from './Menu.tsx';
 import { Tablo, type Sutun } from './Tablo.tsx';
-import { baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi } from './tablo-izgara.tsx';
+import {
+  baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi, suzgecEtkin, suzgecSecenekleri,
+} from './tablo-izgara.tsx';
 
 const s = (anahtar: string, sabit?: 'sol' | 'sag') => ({ anahtar, sabit });
 const adlar = (l: readonly { anahtar: string }[]) => l.map((x) => x.anahtar);
@@ -82,6 +84,37 @@ describe('ızgara düzeni (saf)', () => {
     expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, { ad: 'İNCE' }, metin).map((r) => r.ad)).toEqual(['İnce Mil', 'ince boru']);
     expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, { ad: 'ince', tur: 'ham' }, metin).map((r) => r.ad)).toEqual(['ince boru']);
     expect(sutunSuzgeciUygula([s('ad')], satirlar, { ad: '  ' }, metin)).toHaveLength(3);
+  });
+  // 4284 T1-T3: değer listesi ve seçim.
+  it('değer listesi: farklı değerler sayılarıyla, Türkçe ve sayı sırasıyla; boş değer en sonda (T1)', () => {
+    const l = ['UE-10', 'Çark', '', 'UE-9', 'cıvata', 'UE-10', '  ', 'Ana'];
+    expect(suzgecSecenekleri(l, (x) => x)).toEqual([
+      { deger: 'Ana', sayi: 1 }, { deger: 'cıvata', sayi: 1 }, { deger: 'Çark', sayi: 1 }, { deger: 'UE-9', sayi: 1 }, { deger: 'UE-10', sayi: 2 },
+      { deger: '', sayi: 2 },
+    ]);
+    expect(suzgecSecenekleri([], (x: string) => x)).toEqual([]);
+  });
+  it('seçim tam eşleşmedir; metin süzgeciyle birlikte uygulanır; boş seçim hiçbiri, boş değer seçilebilir (T2)', () => {
+    const satirlar = [{ ad: 'Mil', tur: 'Mamul' }, { ad: 'Mil 2', tur: 'Mamul ' }, { ad: 'Boru', tur: 'Hammadde' }, { ad: 'Blok', tur: '' }];
+    const metin = (k: { anahtar: string }, r: Record<string, string>) => r[k.anahtar] ?? '';
+    const ad = (l: readonly { ad: string }[]) => l.map((r) => r.ad);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, { tur: ['Mamul'] })), 'baş/son boşluk sayılmaz').toEqual(['Mil', 'Mil 2']);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, { tur: ['Mam'] })), 'parça eşleşmez').toEqual([]);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, { ad: '2' }, metin, { tur: ['Mamul'] })), 'metin VE seçim').toEqual(['Mil 2']);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, { tur: [] })), 'hiçbiri').toEqual([]);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, { tur: [''] })), '(Boş)').toEqual(['Blok']);
+  });
+  it('hariç sütunun süzgeci uygulanmaz; öbürleri uygulanır (değer listesi öbür süzgeçlerden kalan satırlardan, T3)', () => {
+    const satirlar = [{ ad: 'Mil', tur: 'Mamul' }, { ad: 'Boru', tur: 'Hammadde' }, { ad: 'Blok', tur: 'Hammadde' }];
+    const metin = (k: { anahtar: string }, r: Record<string, string>) => r[k.anahtar] ?? '';
+    const sec = { tur: ['Hammadde'], ad: ['Boru'] };
+    expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, sec, 'tur').map((r) => r.tur), 'tur hariç: yalnız ad seçimi').toEqual(['Hammadde']);
+    expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, sec, 'ad').map((r) => r.ad), 'ad hariç: yalnız tür seçimi').toEqual(['Boru', 'Blok']);
+  });
+  it('süzgeç etkin: metin ya da seçim (boş seçim dahil); boşluk etkin sayılmaz', () => {
+    const sz = { degerler: { a: ' ', b: 'x' }, degistir: () => undefined, secim: { c: [] } };
+    expect(['a', 'b', 'c', 'd'].map((k) => suzgecEtkin(sz, k))).toEqual([false, true, true, false]);
+    expect(suzgecEtkin(undefined, 'b')).toBe(false);
   });
 });
 
