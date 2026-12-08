@@ -372,3 +372,39 @@ export const ALARM_KAYNAGI_ADI: Record<AlarmKaynagi, string> = { smartes: 'Smart
 // Hazır: her ölçüt tamam; ölçülemeyen ölçüt yalnız başka kaynak seçildiyse geçer.
 export const hazirMi = (olcutler: readonly Olcut[], alarmKaynagi: AlarmKaynagi | null): boolean =>
   olcutler.every((o) => o.tamam || (o.olculemez && o.olcut === 'alarm-okunuyor' && alarmKaynagi !== null));
+
+/* ---------------- örnek makine terminali farkı (4289, Risk t1-t2) ---------------- */
+export interface TerminalFarki { fark: number | null; tezgah: number | null; terminal: number | null; neden: string | null }
+export const SAYAC_SIFIRLANDI = 'Sayaç adım başladıktan sonra sıfırlandı; fark hesaplanamaz, sayımı Üretim Terminali\'nden girin.';
+export const SAYAC_OKUNMADI = 'Tezgâh sayacı bu adımda okunmadı; fark hesaplanamaz.';
+export const BASKA_MAKINE_PAYI = 'Bu adıma başka makine de sayım yazdı; tezgâh farkı ayrılamaz, sayımı Üretim Terminali\'nden girin.';
+
+// Fark, adımın bu makinede başladığı andan bu yana sayacın üretim artışı (çevrimde parça katıyla) eksi aynı aralıkta adıma yazılmış
+// bütün parçalardır (bu makine ve makinesiz satırlar: elle giriş dahil). Gün penceresi kullanılmaz. Sayaç geri gittiyse ya da adıma
+// başka makine yazdıysa ya da sayaç hiç okunmadıysa fark yoktur (null, neden); eksi fark olduğu gibi döner, yazılmaz.
+export function terminalFarki(g: {
+  artislar: readonly Artis[]; baslangic: number; cevrimdeParca: number; makineId: number; sayimlar: readonly { makineId: number | null; adet: number }[];
+  okumaVar: boolean;
+}): TerminalFarki {
+  if (!g.okumaVar) return { fark: null, tezgah: null, terminal: null, neden: SAYAC_OKUNMADI };
+  const icerde = g.artislar.filter((a) => a.zaman >= g.baslangic);
+  if (icerde.some((a) => a.geriGitti)) return { fark: null, tezgah: null, terminal: null, neden: SAYAC_SIFIRLANDI };
+  if (g.sayimlar.some((s) => s.makineId !== null && s.makineId !== g.makineId && s.adet !== 0)) {
+    return { fark: null, tezgah: null, terminal: null, neden: BASKA_MAKINE_PAYI };
+  }
+  const tezgah = icerde.filter((a) => a.uretim).reduce((t, a) => t + a.adet, 0) * g.cevrimdeParca;
+  const terminal = g.sayimlar.reduce((t, s) => t + s.adet, 0);
+  return { fark: tezgah - terminal, tezgah, terminal, neden: null };
+}
+
+// Duruş başı (Risk t5): son örnekler çalışmıyorsa, çalışmayan son dizinin ilk örneğinin anı (sunucunun okuma anı). Tezgâh çalışıyorsa
+// ya da örnek yoksa null.
+export function durusBasi(ornekler: readonly { zaman: number; durum: string }[]): number | null {
+  let bas: number | null = null;
+  for (let i = ornekler.length - 1; i >= 0; i -= 1) {
+    const o = ornekler[i]!;
+    if (o.durum === 'calisiyor') break;
+    bas = o.zaman;
+  }
+  return bas;
+}
