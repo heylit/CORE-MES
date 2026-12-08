@@ -182,4 +182,69 @@ describe('4280 D5: alternatif koşulu ve satın alma önerisi (gerçek PostgreSQ
     assert.deepEqual([r2.statusCode, hata(r2).mesaj], [400, ILETILER.alternatifKartiIsaretsiz('ORN kart 1')]);
     assert.equal((await zarf(c.yabanci, e.musterili)).statusCode, 403);
   });
+
+  const oneriAdlari = async (talepId: string) => new Map(((await get(c.sa, `/satin-alma-talepleri/${talepId}/kalem-zarflari`)).json() as KalemZarflariCevabi).kalemler
+    .map((x) => [x.kalemId, (x.alternatifKartlari ?? []).filter((a) => a.oneri === true).map((a) => a.ad)]));
+
+  test('bitişi geçmiş koşullu kart talepte listelenmez ve işaretlenemez (bitiş sabit 2020-01-31)', async () => {
+    const bitti = await setAc('ORN Bitti', 'tam', ['talep'], [{ nitelik: 'kalite', degerler: ['6082', '6061'], alt: null, ust: null }], { ...kosul([]), bitis: '2027-01-31' });
+    await ortam!.sahip.sorgu("UPDATE malzeme_alternatif_seti SET bitis = '2020-01-31' WHERE id = $1", [bitti]);
+    assert.deepEqual(kosullar((await zarf(c.talep)).json() as KabulZarfiCevabi), [['ORN Mamul', 'belirsiz'], ['ORN Musteri', 'belirsiz'], ['ORN Onay', 'onay-ister']]);
+    const r = await hizliAc(null, [bitti]);
+    assert.deepEqual([r.statusCode, hata(r).mesaj], [400, ILETILER.alternatifKartiListeDisi]);
+    const surum = (await ortam!.sahip.tek<{ surum: number }>('SELECT surum FROM malzeme_alternatif_seti WHERE id = $1', [bitti]))!.surum;
+    assert.equal((await post(c.yonetici, `/malzeme-alternatifleri/setler/${String(bitti)}/kaldir`, { surum })).statusCode, 200);
+  });
+
+  test('aynı malzemeli iki kalem farklı emirde: her kalem kendi emrine göre süzülür (kayıt ve teklif zarfı)', async () => {
+    const iki = (ikinci: number[]) => post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [
+      { malzemeNo: kart, miktar: '4', alternatifKartlari: [k.mamul], uretimEmriId: e.musterili },
+      { malzemeNo: kart, miktar: '2', alternatifKartlari: ikinci, uretimEmriId: e.siparissiz },
+    ] });
+    const r = await iki([k.mamul]);
+    assert.deepEqual([r.statusCode, hata(r).alan], [400, 'kalemler.1.alternatifKartlari']);
+    const a = await iki([]);
+    assert.equal(a.statusCode, 200, a.body);
+    const t = a.json() as Talebim;
+    const adlar = await oneriAdlari(t.id);
+    assert.deepEqual([adlar.get(t.kalemler[0]!.id!), adlar.get(t.kalemler[1]!.id!)], [['ORN Oneri Mamul', 'ORN Oneri'], ['ORN Oneri']]);
+  });
+
+  test('birleşik talepte emirsiz kalem kaynak talebin emriyle süzülür', async () => {
+    const a = (await hizliAc(e.musterili, [])).json() as Talebim;
+    const b = (await hizliAc(e.siparissiz, [])).json() as Talebim;
+    const r = await post(c.sa, '/satin-alma-talepleri/birlestir', { id: randomUUID(), talepIdleri: [a.id, b.id] });
+    assert.equal(r.statusCode, 200, r.body);
+    const adlar = await oneriAdlari((r.json() as Talep).id);
+    assert.deepEqual([adlar.get(a.kalemler[0]!.id!), adlar.get(b.kalemler[0]!.id!)], [['ORN Oneri Mamul', 'ORN Oneri'], ['ORN Oneri']]);
+  });
+
+  test('düzenleme ve güncelleme talebi: var olan kalem talebin emriyle süzülür; koşul dışı kart işaretlenemez', async () => {
+    const t = (await hizliAc(e.siparissiz, [])).json() as Talebim;
+    const duzenle = (kartlar: number[], surum: number) => post(c.talep, `/satin-alma-talepleri/${t.id}/talebimi-duzenle`, {
+      surum, kalemler: [{ id: t.kalemler[0]!.id, miktar: '4', alternatifKartlari: kartlar }] });
+    const r1 = await duzenle([k.mamul], t.surum!);
+    assert.deepEqual([r1.statusCode, hata(r1).mesaj], [400, ILETILER.alternatifKartiListeDisi]);
+    const r2 = await duzenle([k.musteri], t.surum!);
+    assert.equal(r2.statusCode, 200, r2.body);
+    const g = await tekliflik(e.siparissiz, []);
+    const guncelle = (kartlar: number[]) => post(c.talep, `/satin-alma-talepleri/${g.id}/guncelleme-ac`, {
+      id: randomUUID(), surum: g.surum, ihtiyacTarihi: null, aciklama: 'Deneme güncelleme', kalemler: [{ id: g.kalemler[0]!.id, miktar: '5', alternatifKartlari: kartlar }] });
+    const r3 = await guncelle([k.mamul]);
+    assert.deepEqual([r3.statusCode, hata(r3).mesaj], [400, ILETILER.alternatifKartiListeDisi]);
+    assert.equal((await guncelle([k.musteri])).statusCode, 200);
+  });
+
+  test('öneri reddedilirse kart kaleme işlenmez', async () => {
+    const t = await tekliflik(e.musterili, []);
+    const k0 = t.kalemler[0]!.id;
+    const a = alt({ kalite: '7075', kartId: k.oneri });
+    const q = teklif([{ kalemId: k0, birimFiyat: '10', alternatif: a }]);
+    assert.equal((await kaydet({ ...govde(t), teklifler: [q] })).statusCode, 200);
+    const izin = await post(c.talep, `/satin-alma-talepleri/${t.id}/alternatif-izni`, { teklifId: q.id, kalemId: k0, karar: 'ret', notu: 'Deneme ret', alternatif: a });
+    assert.equal(izin.statusCode, 200, izin.body);
+    assert.deepEqual((izin.json() as Talebim).kalemler[0]!.alternatifKartlari ?? [], []);
+    const isaret = await ortam!.sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM satin_alma_talep_kalemi_alternatif_karti WHERE kalem_id = $1', [k0]);
+    assert.equal(isaret!.n, 0);
+  });
 });

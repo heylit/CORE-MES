@@ -15,20 +15,18 @@ export async function emirBaglami(db: Db, uretimEmriId: number | null, bugun?: s
   return { bugun: gun, yerler: [{ mamulNo: e.malzemeNo, firmaId: satir?.firmaId ?? null, operasyonlar: null }] };
 }
 
-// Kalemin emri: kalemin kendi emri; yoksa birleşik talepte kalemin geldiği kaynak talebin emri, o da yoksa talebin emri. Kayıtta gelen
-// kalem emri (kendi; null dahil) kayıtlı olanın yerine geçer.
+// Kalemin emri: kalemin kendi emri; yoksa birleşik talepte kalemin geldiği kaynak talebin emri, o da yoksa talebin emri. Düzenleme ve
+// güncelleme gövdesi kalem emri taşımaz: var olan kalem kayıtlı emriyle, yeni kalem talebin emriyle süzülür.
 export async function kalemEmirleri(
   db: Db, talep: { id: string; uretimEmriId: number | null },
-): Promise<(kalemId: string | null, kendiYeni?: number | null) => number | null> {
+): Promise<(kalemId: string | null) => number | null> {
   const kendi = new Map((await s.kalemTerminEmirleriOku(db, [talep.id])).map((r) => [r.kalemId, r.uretimEmriId]));
   const kaynaklar = await s.kalemKaynaklariOku(db, [talep.id]);
   const kaynakEmri = new Map((await s.talepSatirlariIdlerle(db, [...new Set(kaynaklar.map((x) => x.kaynakTalepId))])).map((r) => [r.id, r.uretimEmriId]));
   const kaynagi = new Map(kaynaklar.map((x) => [x.kalemId, kaynakEmri.get(x.kaynakTalepId) ?? null]));
-  return (kalemId, kendiYeni) => {
-    const kalemin = kendiYeni !== undefined ? kendiYeni : (kalemId === null ? null : (kendi.get(kalemId) ?? null));
-    if (kalemin !== null) return kalemin;
-    const kaynaktan = kalemId === null ? null : (kaynagi.get(kalemId) ?? null);
-    return kaynaktan ?? talep.uretimEmriId;
+  return (kalemId) => {
+    const kalemin = kalemId === null ? null : (kendi.get(kalemId) ?? kaynagi.get(kalemId) ?? null);
+    return kalemin ?? talep.uretimEmriId;
   };
 }
 
