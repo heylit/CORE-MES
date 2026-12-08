@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { AdimMatrisiCevabi, SonDurumGovdesi, StatuTopluCevabi, StatuTopluGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { AdimDurumu } from './AdimDurumu.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 
 type Emir = AdimMatrisiCevabi['emirler'][number];
 type Adim = Emir['adimlar'][number];
@@ -385,7 +386,9 @@ describe('Adım Durumu son durum notu (4293)', () => {
     if (satir === undefined) throw new Error('satır yok');
     const hucreler = within(satir).getAllByRole('cell').map((h) => h.textContent);
     expect(hucreler.slice(0, 2)).toEqual(['40', 'C']);
+    expect(hucreler[2]).toBe(zamanMetni('2026-12-08T08:00:00.000Z'));
     expect(hucreler[3]).toContain('Malzeme pazartesi');
+    expect(hucreler[3]).toContain('Malzeme bekliyor');
     expect(hucreler[3]).toContain('ORN-Kişi');
     expect(within(tablo).getAllByText('Son durum yaz')).toHaveLength(2);
     cleanup();
@@ -445,6 +448,21 @@ describe('Adım Durumu son durum notu (4293)', () => {
     fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
     expect((await within(pencere).findByRole('alert')).textContent).toContain('başka biri son durumu değiştirdi');
     expect(screen.getByRole('dialog', { name: 'UE-1 · Son durum' })).toBeTruthy();
+  });
+
+  it('temizlenmiş not satırda not gibi görünmez; okuyucu da satırdan (Çoklu seç kapalı) pencereyi açar', async () => {
+    const v = notluVeri();
+    const [ilk, ...kalan] = v.emirler;
+    if (ilk === undefined) throw new Error('veri yok');
+    notKur({ ...v, emirler: [{ ...ilk, sonDurum: { ...NOT, metin: null, etiket: null } }, ...kalan] });
+    const tablo = await screen.findByRole('table');
+    expect(within(tablo).queryByText('Malzeme pazartesi')).toBeNull();
+    expect(within(tablo).getAllByText('Son durum yaz')).toHaveLength(3);
+    cleanup();
+    notKur(notluVeri(false));
+    await screen.findByRole('table');
+    fireEvent.click(screen.getAllByRole('button', { name: 'UE-1: son durum notu' })[0] as HTMLElement);
+    expect(await screen.findByRole('dialog', { name: 'UE-1 · Son durum' })).toBeTruthy();
   });
 
   it('okuyucu: pencere notu ve geçmişi gösterir, yazma alanı ve düğmeler yok', async () => {
