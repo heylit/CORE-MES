@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
+import type { TezgahBaglantisiDurumCevabi, TezgahDurumu } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ORNEK_DURUM } from './fikstur.ts';
 import { ORNEK_DURUS, ORNEK_SAYIM } from './fikstur-deneme.ts';
@@ -10,21 +11,27 @@ import { MakineTerminali, ORNEK_TERMINAL_NOTU } from './MakineTerminali.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function ac(sayim = ORNEK_SAYIM(), adres = '/tezgah-baglantisi/terminal?tezgah=ORN-T01') {
+interface Kurulum { sayim?: ReturnType<typeof ORNEK_SAYIM>; adres?: string; durum?: TezgahBaglantisiDurumCevabi; durusHata?: boolean; sayimHataSayisi?: number }
+function ac({ sayim = ORNEK_SAYIM(), adres = '/tezgah-baglantisi/terminal?tezgah=ORN-T01', durum = ORNEK_DURUM(), durusHata = false, sayimHataSayisi = 0 }: Kurulum = {}) {
   const istekler: { yontem: string; adres: string }[] = [];
+  let sayimHatasi = sayimHataSayisi;
+  const hata = () => json(500, { kod: 'SUNUCU', mesaj: 'ORN sunucu hatası' } satisfies HataGovdesi);
   vi.stubGlobal('fetch', vi.fn(async (a: string, s?: RequestInit) => {
     istekler.push({ yontem: s?.method ?? 'GET', adres: a });
-    if (a.includes('/deneme/sayim')) return json(200, sayim);
-    if (a.includes('/deneme/durus')) return json(200, ORNEK_DURUS());
-    if (a.endsWith('/tezgah-baglantisi/durum')) return json(200, ORNEK_DURUM());
+    if (a.includes('/deneme/sayim')) { if (sayimHatasi > 0) { sayimHatasi -= 1; return hata(); } return json(200, sayim); }
+    if (a.includes('/deneme/durus')) return durusHata ? hata() : json(200, ORNEK_DURUS());
+    if (a.endsWith('/tezgah-baglantisi/durum')) return json(200, durum);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(<MemoryRouter initialEntries={[adres]}><QueryClientProvider client={istemci}><BildirimSaglayici><MakineTerminali /></BildirimSaglayici></QueryClientProvider></MemoryRouter>);
   return istekler;
 }
+const durumRengi = () => document.querySelector('.tc-terminal')?.getAttribute('data-durum');
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// Süreler ve sıra fikstürdeki sabit anlardan gelir; ekran "şimdi"ye göre hesap yapmaz, saat yine de sabitlenir.
+beforeEach(() => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-12-08T09:00:00Z')); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('Örnek makine terminali (kart 4286)', () => {
   it('eşlenmiş tezgâhın süren işini, tezgâh sayımını, operatör sayısını ve farkı gösterir; not görünür', async () => {
@@ -59,7 +66,7 @@ describe('Örnek makine terminali (kart 4286)', () => {
   it('süren iş yoksa uydurmaz, "iş yok" der', async () => {
     const s = ORNEK_SAYIM();
     s.makineler[0]!.isler = s.makineler[0]!.isler.filter((i) => i.bitis !== null);
-    ac(s);
+    ac({ sayim: s });
     expect(await screen.findByText(/terminalde açılmış iş yok/)).toBeTruthy();
     expect(screen.queryByText('Tezgâh sayımı')).toBeNull();
   });
@@ -67,7 +74,7 @@ describe('Örnek makine terminali (kart 4286)', () => {
   it('tezgâh seçilmeden pano açılır; karta basınca terminal, "Panoya dön" ile pano', async () => {
     const s = ORNEK_SAYIM();
     s.makineler.push({ ...s.makineler[0]!, cihazAdi: 'ORN-T05', makine: { id: 5, kod: 'ORN-M-005', ad: 'ORN torna 2' }, isler: [] });
-    ac(s, '/tezgah-baglantisi/terminal');
+    ac({ sayim: s, adres: '/tezgah-baglantisi/terminal' });
     const kart = await screen.findByRole('button', { name: /ORN-T05/ });
     expect(screen.getByRole('button', { name: /ORN-T01/ })).toBeTruthy();
     expect(screen.queryByLabelText('Aktif iş')).toBeNull();
@@ -82,8 +89,56 @@ describe('Örnek makine terminali (kart 4286)', () => {
   it('eşlenmiş tezgâh yoksa Eşleme bölümüne yönlendirir', async () => {
     const s = ORNEK_SAYIM();
     s.makineler = s.makineler.map((m) => ({ ...m, makine: null }));
-    ac(s);
+    ac({ sayim: s });
     expect(await screen.findByText(/Makineyle eşlenmiş tezgâh yok/)).toBeTruthy();
     expect(screen.queryByLabelText('Aktif iş')).toBeNull();
+  });
+  it('hurda alt satırda yazar; fark operatör sağlamıyla hesaplanmış değerdir', async () => {
+    const s = ORNEK_SAYIM();
+    Object.assign(s.makineler[0]!.isler[2]!, { hurda: 3, saglam: 9, farkAdet: 3 });
+    ac({ sayim: s });
+    const is = await screen.findByLabelText('Aktif iş');
+    expect(within(is).getByText(/hurda 3/)).toBeTruthy();
+    expect(within(is).getByText('9')).toBeTruthy();
+    expect(within(is).getByText('+3')).toBeTruthy();
+  });
+
+  it('sayaç geri gittiyse "sayaç sıfırlandı" yazar, gitmediyse yazmaz', async () => {
+    ac();
+    expect(within(await screen.findByLabelText('Aktif iş')).getByText(/sayaç sıfırlandı/)).toBeTruthy();
+    cleanup();
+    const s = ORNEK_SAYIM();
+    s.makineler[0]!.isler[2]!.sayacGeriGitti = false;
+    ac({ sayim: s });
+    expect(within(await screen.findByLabelText('Aktif iş')).queryByText(/sayaç sıfırlandı/)).toBeNull();
+  });
+
+  it('tezgâhın anlık değeri yoksa uydurmaz ve durum rengi verilmez', async () => {
+    const d = ORNEK_DURUM();
+    d.tezgahlar = [];
+    ac({ durum: d });
+    expect(await screen.findByText('Tezgâhın anlık değeri yok.')).toBeTruthy();
+    expect(durumRengi()).toBe('sirada');
+  });
+
+  it.each([['calisiyor', 'calisiyor'], ['bekliyor', 'durakli'], ['alarm', 'durdu'], ['baglanti-yok', 'sirada']] as [TezgahDurumu, string][])(
+    'tezgâh durumu %s terminal rengini %s yapar', async (hal, renk) => {
+      const d = ORNEK_DURUM();
+      d.tezgahlar[0]!.durum = hal;
+      ac({ durum: d });
+      await screen.findByLabelText('Aktif iş');
+      await vi.waitFor(() => { expect(durumRengi()).toBe(renk); });
+    });
+
+  it('duruş hesabı alınamazsa "Duruş hesabı yok" der', async () => {
+    ac({ durusHata: true });
+    expect(await within(await screen.findByLabelText('Duruşlar')).findByText('Duruş hesabı yok.')).toBeTruthy();
+  });
+
+  it('sayım alınamazsa hata kutusu çıkar; Yeniden dene yeniden ister ve terminal açılır', async () => {
+    const istekler = ac({ sayimHataSayisi: 1 });
+    fireEvent.click(await screen.findByRole('button', { name: 'Yeniden dene' }));
+    expect(await screen.findByLabelText('Aktif iş')).toBeTruthy();
+    expect(istekler.filter((i) => i.adres.includes('/deneme/sayim'))).toHaveLength(2);
   });
 });
