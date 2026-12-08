@@ -85,14 +85,18 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
   const durdu = td.data?.is?.durdu === true;
   const kapali = kapaliNedeni({ yetkili: yetki.var('terminal.uret'), smartesli: t?.smartes != null, isVar: (td.data?.is ?? null) !== null });
   const fark = td.data?.fark ?? null;
-  // Kadrandaki fark onay penceresiyle aynı sayıdır: sunucu okuması geldiyse o, gelmediyse gün penceresi.
-  const gosterilenFark = td.data?.is != null ? fark : (is?.farkAdet ?? null);
+  // Kadran onay penceresiyle aynı üç sayıyı gösterir: sunucu okuması geldiyse adımın bu makinedeki başlangıcından bu yana, gelmediyse gün penceresi.
+  const sunucudan = td.data?.is != null;
+  const gosterilen = sunucudan
+    ? { tezgah: td.data?.tezgah ?? null, terminal: td.data?.terminal ?? null, fark }
+    : { tezgah: is?.tezgahAdedi ?? null, terminal: is?.saglam ?? null, fark: is?.farkAdet ?? null };
+  const gosterilenFark = gosterilen.fark;
   const duruyor = t !== null && t.durum !== 'calisiyor';
   const onayKapali = kapali !== null || durdu || fark === null || fark <= 0;
-  // Tek tek kapalı düğmenin nedeni de yazar (Arayüz b1); hepsini kapatan neden varsa yalnız o.
+  // Tek tek kapalı düğmenin nedeni düğme adıyla yazar (Arayüz b1); hepsini kapatan neden varsa yalnız o.
   const notlar = kapali !== null ? [kapali] : [
-    ...(onayKapali ? [td.data?.neden ?? FARK_YOK_NOTU] : []),
-    ...(!durdu && !duruyor ? [DURUS_TEZGAH_CALISIYOR] : []),
+    ...(onayKapali ? [`Sayımı onayla: ${td.data?.neden ?? FARK_YOK_NOTU}`] : []),
+    ...(!durdu && !duruyor ? [`Duruş nedeni: ${DURUS_TEZGAH_CALISIYOR}`] : []),
   ];
   const komutHatasi = devam.error ?? bitir.error;
   const kapat = () => pencereYaz(null);
@@ -104,10 +108,10 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
           <>
             <p className="tc-tzb-mt-is"><Kirilmaz>{`${is.isEmriNo ?? YOK} · OP ${is.op ?? YOK}`}</Kirilmaz><span className="tc-tzb-alt tc-tzb-mono">{is.parcaNo ?? YOK}</span></p>
             <p className="tc-tzb-alt">Başladı {gunSaatMetni(is.baslangic)} · çevrimde {is.cevrimdeParca} parça</p>
-            <Kadran deger={is.tezgahAdedi} hedef={null} etiket="Tezgâh sayımı" durum={durum} />
+            <Kadran deger={gosterilen.tezgah} hedef={null} etiket="Tezgâh sayımı" durum={durum} />
             {/* Yan göstergeler kadranın altında akışta durur: büyük yazıda sarar, alttaki satırın üstüne binmez. */}
             <div className="tc-tzb-mt-kadran-alt">
-              <KadranEtiketi baslik="Operatör sağlam">{adetMetni(is.saglam)}</KadranEtiketi>
+              <KadranEtiketi baslik="Operatör sağlam">{gosterilen.terminal === null ? YOK : adetMetni(gosterilen.terminal)}</KadranEtiketi>
               <KadranEtiketi baslik="Fark" ton={gosterilenFark !== null && gosterilenFark !== 0 ? 'durakli' : undefined}>{gosterilenFark === null ? YOK : `${gosterilenFark > 0 ? '+' : ''}${gosterilenFark}`}</KadranEtiketi>
             </div>
             <p className="tc-tzb-alt">Deneme/ayar artışı {adetMetni(is.denemeAyarAdedi)} · hurda {adetMetni(is.hurda)}{is.sayacGeriGitti ? ' · sayaç sıfırlandı' : ''}</p>

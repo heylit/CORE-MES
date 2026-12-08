@@ -202,22 +202,24 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
     for (const ad of ['Sayımı onayla', 'Duruş nedeni', 'Fire', 'Bitir']) expect(dugme(ad).disabled, ad).toBe(true);
   });
 
-  it('kadrandaki fark onay penceresiyle aynı sunucu farkıdır', async () => {
-    yazan({ terminal: [{ is: IS, fark: 5, tezgah: 12, terminal: 7, neden: null }] });
+  it('kadran onay penceresiyle aynı sunucu sayılarını gösterir', async () => {
+    yazan({ terminal: [{ is: IS, fark: 5, tezgah: 41, terminal: 36, neden: null }] });
     const bolge = await screen.findByRole('region', { name: 'Aktif iş' });
     expect(await within(bolge).findByText('+5')).toBeTruthy();
+    expect(within(bolge).getByText('41')).toBeTruthy();
+    expect(within(bolge).getByText('36')).toBeTruthy();
   });
 
   it('fark 0 ya da sunucu farkı yoksa onay pasif ve nedeni yazar; tezgâh çalışırken duruş nedeni pasif ve nedeni yazar', async () => {
     yazan({ terminal: [{ is: IS, fark: 0, tezgah: 7, terminal: 7, neden: null }] });
-    expect(await screen.findByText(FARK_YOK_NOTU)).toBeTruthy();
+    expect(await screen.findByText(`Sayımı onayla: ${FARK_YOK_NOTU}`)).toBeTruthy();
     expect(dugme('Sayımı onayla').disabled).toBe(true);
-    expect(screen.getByText(DURUS_TEZGAH_CALISIYOR)).toBeTruthy();
+    expect(screen.getByText(`Duruş nedeni: ${DURUS_TEZGAH_CALISIYOR}`)).toBeTruthy();
     expect(dugme('Duruş nedeni').disabled).toBe(true);
     await etkin('Fire');
     cleanup();
     yazan({ terminal: [{ is: IS, fark: null, tezgah: null, terminal: null, neden: 'ORN sayaç sıfırlandı' }] });
-    expect(await screen.findByText('ORN sayaç sıfırlandı')).toBeTruthy();
+    expect(await screen.findByText('Sayımı onayla: ORN sayaç sıfırlandı')).toBeTruthy();
     expect(dugme('Sayımı onayla').disabled).toBe(true);
   });
 
