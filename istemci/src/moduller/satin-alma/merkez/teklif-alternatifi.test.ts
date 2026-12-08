@@ -175,6 +175,34 @@ describe('3593: teklif girişinde alternatif kartı', () => {
   });
 });
 
+// 4280 D5 (karar a): satın almanın önerdiği kart ve koşul sonucu seçenekte ve özette yazar.
+describe('4280 D5: teklifte öneri ve koşul', () => {
+  const sinir = [{ nitelik: 'kalite' as const, birebir: false, degerler: ['6082', '6061'], alt: null, ust: null }];
+  const ISARETLI = { setId: 41, ad: 'ORN Isaretli', tur: 'tam' as const, ozet: 'ORN ozet 1', degisti: false, kosul: { sonuc: 'gecmez' as const, nedenler: ['Yalnız belirli mamullerde'] }, sinir };
+  const ONERI = { setId: 42, ad: 'ORN Oneri', tur: 'tam' as const, ozet: 'ORN ozet 2', degisti: false, oneri: true, kosul: { sonuc: 'onay-ister' as const, nedenler: ['Müşteri onayı gerekir'] }, sinir };
+  it('öneri kart "(öneri; talep eden onaylar)", eski işaret "(koşul dışı)" ile seçilir; özet öneriyi ve koşulu söyler', async () => {
+    const k0 = ZARFLAR.kalemler[0]!;
+    ZARFLAR.kalemler[0] = { ...k0, islem: [], alternatifKartlari: [ISARETLI, ONERI] };
+    try {
+      const kapat = await ac([]);
+      quoteModal(S.requests[talep.id]!);
+      await vi.waitFor(() => expect(q(`[data-alt-ac="${K1}"]`)).not.toBeNull());
+      q(`[data-alt-ac="${K1}"]`)!.click();
+      await vi.waitFor(() => expect(q(`[data-alt-kart="${K1}"]`)).not.toBeNull());
+      const sec = q<HTMLSelectElement>(`[data-alt-kart="${K1}"]`)!;
+      expect([...sec.options].map((o) => [o.textContent, o.disabled])).toEqual([
+        ['Kabul sınırı (ana malzeme)', false], ['ORN Isaretli · tam (koşul dışı)', false], ['ORN Oneri · tam (öneri; talep eden onaylar) (müşteri onayıyla)', false]]);
+      sec.value = '42';
+      sec.dispatchEvent(new Event('change', { bubbles: true }));
+      await vi.waitFor(() => expect(q('[data-alt-kart-ozet]')).not.toBeNull());
+      expect(q('[data-alt-kart-ozet]')!.textContent).toBe('ORN Oneri: ORN ozet 2 · Satın alma önerisi: teklif şartlı kaydedilir, talep eden onaylayınca geçer. · Koşul: Müşteri onayı gerekir');
+      kapat();
+    } finally {
+      ZARFLAR.kalemler[0] = k0;
+    }
+  });
+});
+
 // T2 (3437-3a Test bakışı): dört sonuç ve şartlının dört izin durumu ayrı rozetle; ret seçilemez gibi okunur.
 describe('3437-3b-1: alternatif sonuç rozeti', () => {
   it('her sonuç ve izin kendi metni ve tonuyla', () => {
