@@ -20,7 +20,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimAkisiKaliteKayitlari } from '../kalite-merkezi/disari.ts';
 import { uretimAkisiYansimalari } from '../arkon/disari.ts';
 import { adimNeredenYerleri, stokAkisKayitlari } from '../stok/disari.ts';
-import { KAYNAK_DEGISTI_ILETISI, uretimAkisiHareketleri } from '../smartes/disari.ts';
+import { KAYNAK_DEGISTI_ILETISI, uretimAkisiHareketleri, uretimAkisiSayimlari } from '../smartes/disari.ts';
+import { ADIM_ACIK_DEGIL } from '../uretim-emirleri/disari.ts';
 import {
   emirBaslat, emirBitir, emirSayim, hataliKarariVer, kararliSayimiSonuclandir, retKancasi, SMARTES_URETIMI, uretimAkisiAsamaKayitlari, uretimAkisiKayitlari,
   uretimAkisiKuralGecisleri, uretimEmriAc,
@@ -755,6 +756,67 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     const cam = await akis('cam', `?ara=${encodeURIComponent(no)}`);
     assert.deepEqual([smartesSatirlari(cam).length, cam.asamalar.uretim.sorunlu], [0, 0]);
   });
+  // 4277 D4: doğrudan kipte yazılamayan sayım ve fire akışta Üretim satırıdır; yazılan, onay kipinde doğan ve sayaç düşüşü (onaya düşer) gelmez.
+  test('UA-4277: yazılamayan SmartES sayımı ve firesi Üretim satırıdır; neden türüyle, ham ileti yok, sayı yok, yetki süzülür', async () => {
+    const { id, isEmriId, makineId } = await tekAdimliEmir();
+    const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM makine WHERE id = $1', [makineId]))!.kod;
+    const no = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [id]))!.no;
+    const smartesId = 950_000 + isEmriId;
+    const smNo = `ORN-SO-${String(isEmriId)}`;
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, ham, ilk_okuma, son_okuma) VALUES ($1, $2, $3, '{}', now(), now())`, [smartesId, smNo, kod]);
+    await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, $2, 'gonderildi', now())", [isEmriId, smNo]);
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_red (smartes_id, is_emri_no, makine_kodu, adet, neden_kodu, zaman, ham, ilk_okuma, son_okuma)
+       VALUES ($1, $2, $3, 2, 'ORN-FIRE', now() - interval '3 minutes', '{}', now(), now())`, [smartesId, smNo, kod]);
+    const kisi = kullanicilar.get('planlama_proje')!.id;
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_adet_onayi (smartes_id, red_id, tur, adet, duzeltme, olusma, dogrudan, durum, bekleme, hata, smartes_kullanici, karar_veren_kisi_id, karar_zamani) VALUES
+         ($1, NULL, 'saglam', 5, false, now() - interval '20 minutes', true, 'hata', NULL, $2, 'ORN-OP', NULL, NULL),
+         ($1, NULL, 'saglam', 1, true, now() - interval '15 minutes', true, 'hata', NULL, 'duplicate key value violates unique constraint "orn_tablo_pkey"', 'ORN-OP', NULL, NULL),
+         ($1, NULL, 'saglam', 2, true, now() - interval '10 minutes', true, 'bekliyor', 'kisi-eslenmedi', NULL, 'ORN-KULLANICI', NULL, NULL),
+         ($1, NULL, 'saglam', -8, true, now() - interval '9 minutes', true, 'bekliyor', 'eksi-fark', NULL, 'ORN-OP', NULL, NULL),
+         ($1, NULL, 'saglam', 3, true, now() - interval '8 minutes', false, 'bekliyor', NULL, NULL, 'ORN-OP', NULL, NULL),
+         ($1, NULL, 'saglam', 4, true, now() - interval '7 minutes', true, 'yazildi', NULL, NULL, 'ORN-OP', $3, now()),
+         (NULL, $1, 'hurda', 2, false, now(), true, 'bekliyor', 'fire-eslenmedi', NULL, NULL, NULL, NULL)`,
+      [smartesId, ADIM_ACIK_DEGIL, kisi]);
+    const c = await akis('planlama_proje', `?ara=${encodeURIComponent(no)}`);
+    const so = c.satirlar.filter((x) => x.id.startsWith('so'));
+    assert.deepEqual(so.map((x) => [x.islem, x.sonuc, x.neden]), [
+      ['Hurda', 'eslenemedi', 'SmartES kaydı: yazılamadı · Fire adı eşlenmedi: ORN-FIRE · 2 adet'],
+      ['Sayım', 'eslenemedi', 'SmartES kaydı: yazılamadı · SmartES kullanıcısı CORE kişisine eşlenmedi: ORN-KULLANICI · 2 adet'],
+      ['Sayım', 'reddedildi', 'SmartES kaydı: yazılamadı · CORE kaydı reddetti · 1 adet'],
+      ['Sayım', 'reddedildi', 'SmartES kaydı: yazılamadı · adım çalışmıyor · 5 adet'],
+    ], JSON.stringify(so));
+    // Fire satırının anı red kaydının zamanıdır (okunduğu an değil).
+    const redAni = (await o().sahip.tek<{ an: string }>('SELECT to_json(zaman) #>> \'{}\' AS an FROM smartes_red WHERE smartes_id = $1', [smartesId]))!.an;
+    assert.equal(Date.parse(so[0]!.zaman), Date.parse(redAni));
+    assert.ok(!JSON.stringify(c).includes('orn_tablo_pkey'), 'ham hata iletisi cevapta');
+    const x = so[3]!;
+    assert.deepEqual([x.asama, x.kaynak, x.emir?.id, x.adim?.id, x.makine?.id, x.ureten, x.saglam, x.hurda], ['uretim', 'smartes', id, isEmriId, makineId, null, null, null]);
+    // Fire satırında durum satırı yoktur: makine red kaydından.
+    assert.deepEqual([so[0]!.emir?.id, so[0]!.adim?.id, so[0]!.makine?.id], [id, isEmriId, makineId]);
+    // SmartES sayfasını açamayan (cam) satırı görmez.
+    assert.equal((await akis('cam', `?ara=${encodeURIComponent(no)}`)).satirlar.filter((y) => y.id.startsWith('so')).length, 0);
+  });
+  test('UA-4277b: iki iş emrine gönderilmiş SmartES no\'sunda emir ve adım boş; adımsız satırda istasyon makineden', async () => {
+    const bir = await tekAdimliEmir();
+    const iki = await tekAdimliEmir();
+    const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM makine WHERE id = $1', [bir.makineId]))!.kod;
+    const ist = (await o().sahip.tek<{ id: number; ad: string }>('SELECT i.id, i.ad FROM makine m JOIN istasyon i ON i.id = m.istasyon_id WHERE m.id = $1', [bir.makineId]))!;
+    const smartesId = 960_000 + bir.isEmriId;
+    const smNo = `ORN-SO2-${String(bir.isEmriId)}`;
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, ham, ilk_okuma, son_okuma) VALUES ($1, $2, $3, '{}', now(), now())`, [smartesId, smNo, kod]);
+    await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, $3, 'gonderildi', now()), ($2, $3, 'gonderildi', now())",
+      [bir.isEmriId, iki.isEmriId, smNo]);
+    const oid = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, durum, hata, smartes_kullanici)
+       VALUES ($1, 'saglam', 6, false, now(), true, 'hata', $2, 'ORN-OP') RETURNING id::int AS id`, [smartesId, ADIM_ACIK_DEGIL]))!.id;
+    const satir = (await akis('planlama_proje')).satirlar.find((x) => x.id === `so${String(oid)}`);
+    assert.ok(satir, 'satır akışta');
+    assert.deepEqual([satir.emir, satir.adim, satir.makine?.id, satir.istasyon], [null, null, bir.makineId, { id: ist.id, ad: ist.ad }]);
+  });
   test('UA-G4e: terminal yansıması okuyucusu kablolanmamışsa yetkili kişiye eksik akış değil hata', async () => {
     const yonetici = (await kullaniciYukle(o().vt, yoneticiId))!;
     uretimAkisiYansimaOkuyucusuKaydet(null);
@@ -1126,6 +1188,7 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
           ['uretim', (p) => uretimAkisiKayitlari(db, p)], ['engel', (p) => uretimAkisiKuralGecisleri(db, p)], ['stok', (p) => stokAkisKayitlari(db, p)],
           ['asama', (p) => uretimAkisiAsamaKayitlari(db, p)],
           ['kalite', (p) => uretimAkisiKaliteKayitlari(db, p)], ['yansima', (p) => uretimAkisiYansimalari(db, yon, p)], ['smartes', (p) => uretimAkisiHareketleri(db, p)],
+          ['smartes-sayim', (p) => uretimAkisiSayimlari(db, p)],
           ['gonderim', (p) => uretimAkisiPaketYayinlari(db, p)],
         ];
         for (const [ad, oku] of kaynaklar) {
