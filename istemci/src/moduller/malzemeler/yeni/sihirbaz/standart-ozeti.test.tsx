@@ -36,6 +36,12 @@ describe('Kondisyon, üretim, yüzey adımı: standartlar (3436)', () => {
     expect(within(within(bolum).getByRole('radiogroup', { name: 'Kimyasal kompozisyon' })).getAllByRole('radio').length).toBeGreaterThan(1);
   });
 
+  test('standart listeleri kısaltılmaz: "Tümünü göster" yoktur (4281 kısa liste yalnız Kondisyon seçeneklerinde)', async () => {
+    sunucuKur(YAZAN);
+    const bolum = await durumAdimi('?kopya=mornek1');
+    expect(within(bolum).queryByRole('button', { name: /^Tümünü göster/ })).toBeNull();
+  });
+
   test('kimyasal ve mekanik standart listesi adımda yalnız bir kez çizilir (Kondisyon bölümünde tekrar yok)', async () => {
     sunucuKur(YAZAN);
     await durumAdimi('?kopya=mornek1');
