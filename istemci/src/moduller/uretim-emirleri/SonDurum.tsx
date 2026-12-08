@@ -23,7 +23,7 @@ export function SonDurumOzeti({ emirId, emirNo, yazabilir }: { emirId: number; e
   const son = gecmis.data?.kayitlar[0] ?? null;
   const notVar = son !== null && son.metin !== null;
   return (
-    <div className="tc-emir-ozet">
+    <div className="tc-emir-ozet tc-am-sd-kutu">
       <span className="tc-emir-ozet-baslik"><Simge ad="edit" boyut="k" /> Son durum</span>
       <b className="tc-emir-ozet-deger">
         {gecmis.isPending ? '…' : gecmis.isError ? 'Okunamadı' : notVar ? son.metin : 'Not yok'}
