@@ -7,11 +7,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const adim = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: ad })); };
 const dugme = (bas: string) => screen.getAllByRole('button').find((b) => b.textContent?.trim().startsWith(bas))!;
+const secili = (ad: string) => within(screen.getByRole('radiogroup', { name: ad })).queryAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? null;
 const ozet = async () => {
   adim(/Kondisyon, üretim, yüzey/);
-  const bolum = (await screen.findByRole('heading', { name: 'Standartlar', level: 4 })).closest('section')!;
-  const deger = (ad: string) => within(bolum).getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
-  return { kim: deger('Kimyasal kompozisyon'), mek: deger('Mekanik dayanım') };
+  await screen.findByRole('heading', { name: 'Standartlar', level: 4 });
+  return { kim: secili('Kimyasal kompozisyon'), mek: secili('Mekanik dayanım') };
 };
 
 describe('3436 boş yeni kartta standartlar', () => {
@@ -52,8 +52,7 @@ describe('3436 boş yeni kartta standartlar', () => {
     yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
     await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
     adim(/Kondisyon, üretim, yüzey/);
-    const bolum = (await screen.findByRole('heading', { name: 'Standartlar', level: 4 })).closest('section')!;
-    fireEvent.click(within(bolum).getByRole('button', { name: 'Değiştir' }));
+    await screen.findByRole('heading', { name: 'Standartlar', level: 4 });
     fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Mekanik dayanım' })).getByRole('radio', { name: 'EN 10277' }));
     adim(/Form, ölçü, tolerans/);
     fireEvent.click(dugme('Levha / sac'));
