@@ -289,7 +289,7 @@ function OzetAdimi() {
       <Kutu baslik={`${bag.anaKod} yerine kabul edilen`}>
         <div className="tc-my-tablo">
           <table>
-            <thead><tr><th>Alan</th><th>Ana kart</th><th>Alternatifte</th></tr></thead>
+            <thead><tr><th scope="col">Alan</th><th scope="col">Ana kart</th><th scope="col">Alternatifte</th></tr></thead>
             <tbody>{satirlar.map((s) => <tr key={s.ad}><td>{s.ad}</td><td>{s.ana}</td><td>{s.alt === 'Aynı' ? <span className="tc-alt-soluk">Aynı</span> : <b>{s.alt}</b>}</td></tr>)}</tbody>
           </table>
         </div>
