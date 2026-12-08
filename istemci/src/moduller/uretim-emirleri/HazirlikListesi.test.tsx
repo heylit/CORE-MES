@@ -100,6 +100,8 @@ describe('4292 D2: hazırlık listesi tablosu', () => {
     expect(within(s20).getAllByRole('img', { name: /gerekmez$/ })).toHaveLength(4);
     expect(within(s20).getByText('Hazır', { selector: '.tc-hl-durum *' })).toBeTruthy();
     expect(sayac()).toBe('3 adım, 1 adımda 2 eksik');
+    // Tablo taşmıyorsa (jsdom genişlik ölçmez) not yalnız sütun sayısını söyler; kayma ipucu taşınca eklenir (ekran testi 22 madde).
+    expect(document.querySelector('.tc-hl-kayma')?.textContent).toBe('4 madde sütunu');
   });
 
   it('hücre halleri: tamam tik, durduran eksik çarpı (hata), uyaran eksik uyarı, elle yazılan E', async () => {
