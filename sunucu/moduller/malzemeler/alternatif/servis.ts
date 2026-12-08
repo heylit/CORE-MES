@@ -207,7 +207,7 @@ async function alternatifGirdisi(db: Db, r: s.ZarfKartSatiri) {
   const ana = setKayitlari.length > 0 ? (await anaSetKartlari(db, [r.no])).get(r.no) ?? null : null;
   const setler = setKayitlari.map((t) => ({ ...t, uyanlar: setUyanlari(t.nitelikler, r.no, adaylar, ana) }));
   const kuraldan = await kuraldanGelenler(db, r, new Set(esdeger.map((e) => e.no)));
-  return { esdeger, secili, setler, kuraldan };
+  return { esdeger, secili, setler, kuraldan, ana };
 }
 
 // 3463: kartın Alternatifler bölümü: karta uyan sınırlar (her nitelik için en dar kapsam) ve eşdeğer kartlar.
@@ -231,7 +231,7 @@ export async function kartAlternatifleri(db: Db, no: number): Promise<KartAltern
         ...c, ad: c.tur === 'mamul' ? mamulKod ?? `#${String(c.mamulNo)}` : c.tur === 'musteri' ? firmaAdi(c.firmaId!) : c.operasyon ?? '',
       })),
     },
-    onaylar: onaylar.map((o) => ({ ...o, firmaAd: firmaAdi(o.firmaId) })),
+    onaylar: onaylar.map((o) => ({ ...o, firmaAd: firmaAdi(o.firmaId), ozetDegisti: o.ozet !== onayOzeti(t.ad, t.nitelikler, g.ana) })),
   }));
   const secili: SeciliAlternatif[] = g.secili.map(({ no: alternatifNo, ...x }) => ({
     alternatifNo, ...x, setler: g.setler.filter((t) => t.uyanlar.some((u) => u.no === alternatifNo)).map((t) => t.id), kuraldan: kuraldan.has(alternatifNo),
@@ -333,6 +333,12 @@ const ONAY_KISITLARI = {
   malzeme_alternatif_onayi_mamul: { ileti: 'Mamul kartı bulunamadı.', alan: 'mamulNo' },
 } as const;
 
+// b2: onay anında saklanan kapsam; okumada bugünküyle karşılaştırılır (ad değişikliği de farklı sayılır: onay belgesi o adı anar).
+function onayOzeti(ad: string, nitelikler: Parameters<typeof alternatifOzeti>[0], ana: Parameters<typeof alternatifOzeti>[1]): string {
+  const formAdi = (f: string): string => (FORM_ADLARI as Readonly<Record<string, string>>)[f] ?? f;
+  return `${ad}: ${alternatifOzeti(nitelikler, ana, formAdi).join(' · ')}`.slice(0, 2000);
+}
+
 // 4280: Koşullar adımının seçenekleri. Firma ve operasyon tipi başka modülündür; yalnız disari ile ve tanım yazanın ucundan okunur.
 export async function kosulSecenekleri(db: Db, ara: string): Promise<{ musteriler: { id: number; ad: string; kod: string | null }[]; operasyonlar: string[] }> {
   const musteriler = await firmaAra(db, { metin: ara, sinir: KOSUL_MUSTERI_EN_COK, tur: 'musteri' });
@@ -350,8 +356,7 @@ export async function onayEkle(db: Db, k: Kullanici, setId: number, g: Alternati
   if (!(await firmaVarMi(db, g.firmaId)).var) throw dogrulama('Müşteri bulunamadı.', 'firmaId');
   const kayit = (await s.setler(db, t.anaNo)).find((x) => x.id === setId)!;
   const ana = (await anaSetKartlari(db, [t.anaNo])).get(t.anaNo) ?? null;
-  const formAdi = (f: string): string => (FORM_ADLARI as Readonly<Record<string, string>>)[f] ?? f;
-  const ozet = `${kayit.ad}: ${alternatifOzeti(kayit.nitelikler, ana, formAdi).join(' · ')}`.slice(0, 2000);
+  const ozet = onayOzeti(kayit.ad, kayit.nitelikler, ana);
   const govde = { ...g, mamulNo: g.mamulNo ?? null, bitis: g.bitis ?? null, miktarSiniri: g.miktarSiniri ?? null };
   return { id: await kisitKorumali(ONAY_KISITLARI, () => s.onayEkle(db, setId, govde, ozet, k.id)) };
 }
