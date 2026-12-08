@@ -207,6 +207,13 @@ export const emrinHareketleri = (db: Db, emirId: number): Promise<EmirHareketiHa
 export const emrinRezerveToplamlari = (db: Db, emirId: number): Promise<{ malzemeId: number; miktar: string }[]> => db.sorgu(
   `SELECT malzeme_id AS "malzemeId", sum(miktar)::text AS miktar FROM stok_rezerve WHERE uretim_emri_id = $1 GROUP BY malzeme_id ORDER BY malzeme_id`, [emirId]);
 
+// 4282: emrin ayrılan satırları (malzeme ve statü başına); paylaştırma her satırı kendi statüsünde taşır.
+export const emrinRezerveSatirlari = (db: Db, emirId: number): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> => db.sorgu(
+  `SELECT malzeme_id AS "malzemeId", statu_id AS "statuId", miktar::text AS miktar FROM stok_rezerve WHERE uretim_emri_id = $1
+    ORDER BY malzeme_id, statu_id NULLS FIRST`, [emirId]);
+export const emirRezerveIstegiSil = (db: Db, emirId: number): Promise<unknown> =>
+  db.sorgu('DELETE FROM stok_emir_rezerve_istegi WHERE uretim_emri_id = $1', [emirId]);
+
 // 3179 a: emrin ayırma kayıtları (ayır / kaldır), eskiden yeniye. Kapanan emrin kaldırma kaydı da buradadır.
 export interface EmirRezerveKaydi { id: number; zaman: string; malzemeId: number; tur: 'ayir' | 'kaldir'; miktar: string; neden: string | null; kisiId: number }
 export const emrinRezerveKayitlari = (db: Db, emirId: number): Promise<EmirRezerveKaydi[]> => db.sorgu(

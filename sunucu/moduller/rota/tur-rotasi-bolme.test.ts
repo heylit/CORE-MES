@@ -283,18 +283,21 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     assert.deepEqual((await emirler(satir)).filter((x) => x.id !== ana.id).map((x) => [x.tur, x.adet]), [['fai', 5], ['fai', 5]]);
   });
 
-  test('4282: rezerveli emir (paylaştırma gelene kadar, Risk q1) dağıtılmaz; önündeki Seri parti de açılmaz', async () => {
+  test('4282: rezerveli emirde farklı rotalı parti reddedilir, önündeki Seri parti de açılmaz; aynı rotalı partilere ayrılan paylaşılır', async () => {
     const { urun } = await ikiRotaliUrun();
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
     const ana = (await emirler(satir))[0]!;
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 10)', [hammadde, ana.id]);
-    for (const partiler of [[{ adet: 7 }, { adet: 3 }], [{ adet: 7 }, { adet: 3, emirTuru: 'fai' }]]) {
-      const r = await dagit(ana.id, ana.surum, partiler);
-      assert.equal(r.statusCode, 409, r.body);
-      assert.match(r.json<Hata>().mesaj, /^Bu emre stoktan malzeme ayrılmış; partilere dağıtmadan önce/);
-    }
+    const r = await dagit(ana.id, ana.surum, [{ adet: 7 }, { adet: 3, emirTuru: 'fai' }]);
+    assert.equal(r.statusCode, 409, r.body);
+    assert.match(r.json<Hata>().mesaj, /Bu emre stoktan malzeme ayrılmış; FAI partisi ayrı emir olarak ayrılırsa/);
     assert.deepEqual([(await emir(ana.id)).adet, (await emir(ana.id)).surum, (await emirler(satir)).length], [10, ana.surum, 1]);
     assert.deepEqual(await ustKayit(ana.id), { ust: false, durum: 'taslak' });
+    const t = await dagit(ana.id, ana.surum, [{ adet: 7 }, { adet: 3 }]);
+    assert.equal(t.statusCode, 200, t.body);
+    const ayrilan = await o().sahip.sorgu<{ e: number; miktar: string }>(
+      'SELECT uretim_emri_id AS e, miktar::text AS miktar FROM stok_rezerve WHERE uretim_emri_id = ANY($1::int[]) ORDER BY uretim_emri_id', [[ana.id, ...t.json<{ altEmirIdleri: number[] }>().altEmirIdleri]]);
+    assert.deepEqual(ayrilan.map((x) => x.miktar), ['7.000', '3.000'], 'ana emirde ayrılan kalmaz');
   });
 
   // Proje istemeyen tür (stok) ile: rota stoğa üretim türüyle açılır.
