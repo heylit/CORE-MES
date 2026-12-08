@@ -81,7 +81,8 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.equal(al.durum, 200, JSON.stringify(al.govde));
   }
   // İki adımlı emir: OP 10 hammaddeyi kendi statüsüne çevirir, OP 20 son adımdır. Döner: emir, iş emirleri, OP 10 statüsü.
-  async function emir(ym: number, hm: number, a: number, b: number, stoktanRezerve = false): Promise<{ e: number; op10: number; op20: number; s10: number }> {
+  // uc verilirse (4275 D2c) OP 20 ara adımdır, OP 30 son adım o makinededir.
+  async function emir(ym: number, hm: number, a: number, b: number, stoktanRezerve = false, uc?: number): Promise<{ e: number; op10: number; op20: number; s10: number }> {
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`UUD${String(++sira)}`]))!.id;
     const adim = (s: number, makine: number, bilesenler: { malzemeNo: number; miktar: string }[]): IsEmriGirdisi => ({
       sira: s, opNo: s * 10, ad: `Adım ${s}`, operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: '10', birimSureDk: '1',
@@ -94,7 +95,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
     const { uretimEmriId: e } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
       projeId, malzemeNo: ym, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, stoktanRezerve,
-      isEmirleri: [adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), adim(2, b, [])],
+      isEmirleri: [adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), adim(2, b, []), ...(uc === undefined ? [] : [adim(3, uc, [])])],
     }));
     const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id);
     const s10 = (await o().sahip.tek<{ id: number }>(
@@ -276,6 +277,15 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.equal(eksiSatir!.n, 1);
     // Önceki adımın parçası (OP 20'de taşınan) eksiden çevrilmez; ret elle girişin geçemediğini söyler.
     await assert.rejects(elleSayim(e.e, e.op20, b.id, '1'), /^UygulamaHatasi: Önceki adımın parçası \(UUD-DNM-\d+\) .* Önceki adımın parçası istasyonda yok; elle giriş bu engeli geçmez\.$/);
+    // Ara adımda önceki adımın parçası statüden statüye çevrilir (çevirme yolu): o da eksiden çevrilmez.
+    const [ym3, hm3] = [await kart('yarimamul'), await kart('hammadde')];
+    const c = await istasyon();
+    const u = await emir(ym3, hm3, a.makine, b.makine, false, c.makine);
+    const s20 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('HM', 'OP 20', $1, '#2F6FDE', 'HM') RETURNING id", [`uretim-${randomBytes(4).toString('hex')}`]))!.id;
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym3 ? (g.opNo === 10 ? u.s10 : g.opNo === 20 ? s20 : null) : g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    await assert.rejects(elleSayim(u.e, u.op20, b.id, '1'), /Önceki adımın parçası istasyonda yok; elle giriş bu engeli geçmez\.$/);
+    assert.equal(await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [ym3]).then((x) => x!.n), 0);
     // Sayım geri alınınca (düzeltme) eksi kapanır: istasyon eski hâline döner.
     await sayim(e.e, e.op10, a.id, '-5');
     assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [1, 0]);
