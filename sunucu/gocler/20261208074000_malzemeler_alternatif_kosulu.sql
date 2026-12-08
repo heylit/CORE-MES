@@ -86,9 +86,10 @@ CREATE TABLE malzeme_alternatif_onayi (
   guncelleyen_kisi_id int NOT NULL REFERENCES kisi,
   guncelleme timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT malzeme_alternatif_onayi_tarih CHECK (bitis IS NULL OR bitis >= baslangic),
-  CONSTRAINT malzeme_alternatif_onayi_iptal CHECK ((iptal_zamani IS NULL) = (iptal_kisi_id IS NULL)),
-  CONSTRAINT malzeme_alternatif_onayi_no_tek UNIQUE (set_id, onay_no)
+  CONSTRAINT malzeme_alternatif_onayi_iptal CHECK ((iptal_zamani IS NULL) = (iptal_kisi_id IS NULL))
 );
+-- Müşteri aynı onay numarasıyla yenileyebilir: tekillik yalnız iptal edilmemiş onaylarda.
+CREATE UNIQUE INDEX malzeme_alternatif_onayi_no_tek ON malzeme_alternatif_onayi (set_id, onay_no) WHERE iptal_zamani IS NULL;
 CREATE FUNCTION malzeme_alternatif_onayi_korunur() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'DELETE' THEN

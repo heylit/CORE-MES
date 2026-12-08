@@ -107,6 +107,7 @@ describe('Alternatif koşulu ve müşteri onayı göçü (4280-1)', () => {
     await kisitla('malzeme_alternatif_onayi_kapsam_sabit', "UPDATE malzeme_alternatif_onayi SET bitis = DATE '2027-12-31' WHERE id = $1", [onay]);
     await kisitla('malzeme_alternatif_onayi_iptal', 'UPDATE malzeme_alternatif_onayi SET iptal_zamani = now() WHERE id = $1', [onay]);
     await s().sorgu('UPDATE malzeme_alternatif_onayi SET iptal_zamani = now(), iptal_kisi_id = $2, surum = surum + 1 WHERE id = $1', [onay, kisi]);
+    await onayAc(setId, 'ORN-ONAY-0001');
     await kisitla('malzeme_alternatif_onayi_iptal_kalici', 'UPDATE malzeme_alternatif_onayi SET iptal_zamani = NULL, iptal_kisi_id = NULL WHERE id = $1', [onay]);
     const defter = await s().tek<{ n: number }>("SELECT count(*)::int AS n FROM denetim_degisiklik WHERE tablo = 'malzeme_alternatif_onayi'");
     assert.ok((defter?.n ?? 0) >= 2, 'onay ekleme ve iptali değişiklik defterine yazılır');
