@@ -1006,11 +1006,12 @@ test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına 
   await expect(k.getByRole('group')).toHaveCount(8, { timeout: 20_000 });
   const ilk = k.getByRole('group', { name: 'İlk parça kararı bekleniyor' });
   await expect(ilk.getByRole('button')).toHaveText(['Durdur', 'Uyarıyla geç']);
-  await expect(ilk.getByRole('button', { name: 'Durdur' })).toHaveAttribute('aria-pressed', 'true');
+  // Kurulumda bütün ayarlı engeller Uyarıyla geç'tir (kullanıcı 08.12: "varsayılan durdur olmasın serbest olsun").
+  await expect(ilk.getByRole('button', { name: 'Uyarıyla geç' })).toHaveAttribute('aria-pressed', 'true');
   const malzeme = k.locator('.tc-ay6-satir', { hasText: 'Malzeme istasyonda yok' });
   await expect(malzeme, 'kilitli satır nedeniyle görünür').toContainText('4213-4');
   await expect(malzeme.getByRole('button')).toHaveCount(0);
-  await expect(k.getByText('Hepsi durdurur')).toBeVisible();
+  await expect(k.getByText('8 engel uyarıyla geçer')).toBeVisible();
   await expect(k.getByText(/İstasyon kapsamı, makinede elle girişin kapalı olması, çizim revizyonu ve yayın her zaman durdurur/)).toBeVisible();
   await sayfaTasmaz(page);
 });

@@ -437,6 +437,8 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
   });
 
   test('4274: aynı makinede kayıtlı başka çalışmayla kesişen aralık reddedilir, bitişik aralık girer; eşzamanlı iki girişten biri geçer', async () => {
+    // Elle engel ayarı Durdur iken bugünkü ret (4275: varsayılan Uyarıyla geç'tir).
+    await elleKip('makine-dolu', 'durdur');
     const yer = await makine();
     const x = await emirAc(120, false, yer);
     const y = await emirAc(120, false, yer);
@@ -494,6 +496,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
   });
 
   test('ilk parça: adım ilk parça isterse sağlam karar bekler; giren adede ulaşsa da adım bitmez, giriş yazılır ve uyarır (4275 Risk 1)', async () => {
+    await elleKip('ilk-parca', 'durdur');
     const { id } = await emirAc();
     const a1 = (await ayrinti(id)).isEmirleri[0]!.id;
     elleIlkParcaCozucusu(async (_db, isEmriId) => (isEmriId === a1 ? 'gerekli' : 'gerekmez'));
@@ -876,11 +879,15 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     assert.deepEqual(await izler(id), [], 'onaysız girişte iz yok');
   }
 
-  test('4275 D2: varsayılan Durdur; terminal etkisi elle girişi geçirmez; yetkinlik Uyarıyla geç onaysız tek 409, onaylı iz kip elle (kişi giren, üreten ayrıntıda)', async () => {
-    await hepsiDurdur();
+  test('4275 D2: varsayılan Uyarıyla geç (kullanıcı 08.12); Durdur\'da terminal etkisi elle girişi geçirmez; yetkinlik Uyarıyla geç onaysız tek 409, onaylı iz kip elle (kişi giren, üreten ayrıntıda)', async () => {
+    // Satırı olmayan ayar varsayılanla okunur: kurulumda bütün ayarlı engeller Uyarıyla geç'tir (malzeme yok kilitli, ayarsız).
+    await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar LIKE 'uretim-emirleri.elle-engel-%'");
+    for (const k of ELLE_ENGELLERI) assert.equal(await elleDegeri(k), ELLE_ENGEL_KILITLI.includes(k) ? undefined : 'uyar', k);
     const { id, istasyonlar } = await emirAc();
     const a1 = (await ayrinti(id)).isEmirleri[0]!.id;
     await o().sahip.sorgu('DELETE FROM istasyonlar_yetkinlik WHERE kisi_id = $1 AND istasyon_id = $2', [kim('operator').id, istasyonlar[0]]);
+    await onaysiz(id, govde(a1), ['yetkinlik']);
+    await hepsiDurdur();
     // Terminal satırı (terminal-yetkinlik) varsayılan Uyarır'dadır; elle girişte okunmaz.
     const red = await girE(id, govde(a1));
     assert.equal(red.durum, 403, JSON.stringify(red.govde));
@@ -909,7 +916,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
 
   test('4275 D2b: elle engel ayarı yalnız yöneticiden, yalnız iki kiple, kartın ucundan yazılır; genel ayar ucu yazmaz; okuma terminal kurallarıyla', async () => {
     await hepsiDurdur();
-    assert.equal(await elleDegeri('makine-dolu'), 'durdur', 'varsayılan Durdur');
+    assert.equal(await elleDegeri('makine-dolu'), 'durdur');
     const mudur = await elleKipYaz('makine-dolu', 'uyar', 'uretimmuduru');
     assert.equal(mudur.durum, 403, JSON.stringify(mudur.govde));
     assert.equal((await elleKipYaz('makine-dolu', 'uyar', 'planlama')).durum, 403);
