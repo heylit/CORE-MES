@@ -1297,6 +1297,9 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     await assert.rejects(ekle('atama-disi', 'xyz'), /emir_adimi_kural_gecisi_kip_degeri/);
     await ekle('ilk-parca', 'elle');
     await ekle('makine-yetkinligi-yok', 'elle');
+    // 4275 D2c göçü: malzeme yok yalnız elle kipiyle yazılır.
+    await ekle('malzeme-yok', 'elle');
+    await assert.rejects(ekle('malzeme-yok', 'gec'), /emir_adimi_kural_gecisi_elle_kurali/);
     const hata = cakisma('ORN engel');
     await assert.rejects(tx((db) => elleEngel(db, 'ilk-parca', 'ilk-parca', 'ORN', hata)), (h) => h === hata, 'bağlam dışında (terminal) bugünkü hata');
     await elleKip('ilk-parca', 'uyar');
