@@ -1,5 +1,5 @@
 import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { MADDELER, adimMaddesi, emirKapali, kalemAnahtari, type Kalem, type MatrisAdimi, type MatrisEmri, type MatrisMaddesi } from './adim-matrisi.ts';
+import { MADDELER, adimMaddesi, emirKapali, kalemAnahtari, tekDokunusEylemi, type Kalem, type MaddeEylemi, type MatrisAdimi, type MatrisEmri, type MatrisMaddesi } from './adim-matrisi.ts';
 
 // 4292: Hazırlık listesi. Satır açık üretim adımı, sütun hazırlık maddesi. Adım Durumu matrisinin okuduğu uçtan beslenir (sunucu değişmez).
 // Gerekmeyen madde sayılmaz ve çizilmez; elle "hazır değil" yazılmışsa gerekmeyen de görünür (elle değer gizlenmez, 4285 V1 ile aynı).
@@ -55,3 +55,7 @@ export function listeSayimi(gruplar: readonly EmirGrubu[]): ListeSayimi {
 }
 export const sayimMetni = (s: ListeSayimi): string =>
   `${String(s.adim)} adım, ${String(s.eksikAdim)} adımda ${String(s.eksikHucre)} eksik${s.terminal > 0 ? ` (${String(s.terminal)} tanesi Terminal)` : ''}`;
+
+// Hücreye dokunuş: elle yazılmış değer kalkar (sistem değerine döner); değilse eksik ile hazır arasında geçer. Ayrı geri al düğmesi yoktur ki sütun genişlemesin.
+export const hucreEylemi = (m: MatrisMaddesi): MaddeEylemi | null => (m.elle !== null ? 'geri' : tekDokunusEylemi(m));
+export const hucreAnahtari = (anahtar: string, madde: HazirlikMaddesi): string => `${anahtar}|${madde}`;

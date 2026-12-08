@@ -46,7 +46,7 @@ test.describe('yetkili', () => {
     // Tohumda elle değer yok: yirmi iki maddeli bir adım ve elle hazır yazılmış bir hücre sahte cevapla verilir.
     await page.route('**/api/adimli-emirler/adim-matrisi', (r) => r.fulfill({ json: COK_MADDELI }));
     await ac('/uretim-emirleri/hazirlik-listesi');
-    await expect(page.getByRole('img', { name: /Aparat Hazır, elle yazıldı$/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Aparat Hazır, elle yazıldı/ })).toBeVisible();
     const kap = page.locator('.tc-hl-kap');
     await expect(kap).toBeVisible();
     const adim = page.locator('th.tc-hl-adim').first();
