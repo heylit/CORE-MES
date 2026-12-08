@@ -64,12 +64,12 @@ function sunucuKur() {
   return post;
 }
 
-function ac(secim: PlanlamaSecimi = BOS_SECIM) {
+function ac(secim: PlanlamaSecimi = BOS_SECIM, yol = '/?duzen=klasik') {
   // Önizleme açılınca ilk pay görünüme getirilir (jsdom'da CSS.escape yok).
   vi.stubGlobal('CSS', { escape: (x: string) => x });
   const post = sunucuKur();
   render(
-    <MemoryRouter initialEntries={['/?duzen=klasik']}><BildirimSaglayici>
+    <MemoryRouter initialEntries={[yol]}><BildirimSaglayici>
       <Kokpit
         depo={DEPO} calisma={ikiAdayli()} komut={komutKur()} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
         olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={secim} sec={vi.fn()}
@@ -129,6 +129,26 @@ describe('Kokpit: bölmenin etkisi tahtada taslak olarak görünür (3792)', () 
     expect(document.querySelector('.tc-pyq-elle-bol')?.hasAttribute('hidden')).toBe(true);
     expect(yollar(post, '/taslagim/komut')).toHaveLength(1);
     expect(yollar(post, '/taslagim/diz')).toHaveLength(0);
+  });
+
+  it('4288: önizlemede (salt okunur) Plan sırasındaki adım seçicileri kapalıdır; önizleme yokken açıktır', async () => {
+    localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik');
+    try {
+      // Plan sırası liste düzeninin Emirler görünümündedir.
+      ac(BOS_SECIM, '/');
+      await waitFor(() => { expect(api.get).toHaveBeenCalledWith('/plan/taslagim'); });
+      fireEvent.click(within(screen.getByRole('group', { name: 'Görünüm' })).getByRole('button', { name: 'Emirler' }));
+      const liste = await screen.findByRole('region', { name: 'Plan sırası' });
+      // Emir 2'nin 2.20 adımı iki tezgâhlıdır (ikiAdayli): seçici önizleme yokken açıktır.
+      const satir = liste.querySelector<HTMLElement>('tr[data-ps-satir="k:2"]')!;
+      fireEvent.click(satir.querySelector('.tc-tablo-ac-dugme')!);
+      const seciciler = () => [...liste.querySelectorAll<HTMLSelectElement>('.tc-pyq-ps-adimlar select')];
+      expect(seciciler().some((x) => !x.disabled)).toBe(true);
+      await etkisiniGor();
+      expect(seciciler().length).toBeGreaterThan(0);
+      // Önizlemede Plan sırası salt okunurdur: her seçici kapalı, nedeni yazar.
+      expect(seciciler().map((x) => [x.disabled, x.title])).toEqual(seciciler().map(() => [true, 'Planı yalnız yazabilen kişi değiştirir']));
+    } finally { localStorage.removeItem('coremes.kokpit-plan-sirasi'); }
   });
 
   it('önizlemede tahta salt okunurdur: çift tık işi tutmaz, sağ tık menü açmaz', async () => {
