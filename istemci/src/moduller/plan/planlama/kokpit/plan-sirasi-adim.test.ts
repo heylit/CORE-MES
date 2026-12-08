@@ -61,6 +61,14 @@ describe('Plan sırası adım satırları (4288)', () => {
     ]);
   });
 
+  it('parça sayısı adet ve aday sayısının küçüğüyle sınırlı', () => {
+    const uc: KokpitEmri = { ...EMIR, adimlar: [{ id: 'E.10', ad: 'Torna', adaylar: ['T1', 'T2', 'T3'] }] };
+    expect(adimSatirlari(model(PLANLI), uc, true)[0]!.enCokParca).toBe(3);
+    expect(adimSatirlari(model(PLANLI), { ...uc, adet: 2 }, true)[0]!.enCokParca).toBe(2);
+    const tek = adimSatirlari(model(PLANLI), { ...uc, adet: 1 }, true)[0]!;
+    expect([tek.enCokParca, tek.bolNedeni]).toEqual([1, 'Adedi bölmeye yetmiyor (en az 2)']);
+  });
+
   it('plansız emir, biten adım ve yazamayan kişi: seçiciler kapalı ve nedeni', () => {
     const plansiz = adimSatirlari(model({}), { ...EMIR, durum: 'plansiz', bitis: null }, true)[0]!;
     expect([plansiz.durum, plansiz.kaynakNedeni, plansiz.bolNedeni]).toEqual(['plansiz', 'Önce emri yerleştirin', 'Önce emri yerleştirin']);
