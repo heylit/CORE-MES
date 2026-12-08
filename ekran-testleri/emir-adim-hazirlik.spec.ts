@@ -38,10 +38,16 @@ test('satırda gereken madde sayısı ve eksik çip; makine her ölçüde görü
 test('telefonda dört özet 2x2; ek adımın düğmeleri adın üstüne binmez', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 1280) > 480, 'yalnız telefon');
   await emirAc(page, ac);
-  const ustler = await page.locator('.tc-emir-ozetler > .tc-emir-ozet').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));
+  // 4293: Son durum kutusu dört özetin altında satırın tamamını kaplar.
+  const ustler = await page.locator('.tc-emir-ozetler > .tc-emir-ozet:not(.tc-am-sd-kutu)').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));
   expect(ustler).toHaveLength(4);
   expect(ustler[0], 'ilk iki özet yan yana').toBe(ustler[1]);
   expect(ustler[2], 'son iki özet yan yana').toBe(ustler[3]);
+  const [grup, sonDurum] = await Promise.all([page.locator('.tc-emir-ozetler').boundingBox(), page.locator('.tc-am-sd-kutu').boundingBox()]);
+  if (sonDurum !== null) {
+    expect(sonDurum.y, 'Son durum özetlerin altında').toBeGreaterThan(ustler[3] ?? 0);
+    expect(Math.abs(sonDurum.width - (grup?.width ?? 0)), 'Son durum satırın tamamı').toBeLessThan(2);
+  }
   const kaldir = page.getByRole('button', { name: /^OP \d+ ek adımını kaldır$/ }).first();
   await kaldir.scrollIntoViewIfNeeded();
   const s = page.locator('tr.tc-at-satir').filter({ has: kaldir });
