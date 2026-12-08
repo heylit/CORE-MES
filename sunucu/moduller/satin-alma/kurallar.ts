@@ -241,7 +241,9 @@ export const ILETILER = {
   kabulKapali: 'Bu kartta alternatif kapalı; kalem yalnız aynı malzemeyle karşılanır.',
   kabulKartsiz: 'Kabul sınırı yalnız kartı seçilmiş kalemde girilir.',
   alternatifKartiKartsiz: 'Alternatif kartı yalnız kartı seçilmiş kalemde işaretlenir.',
-  alternatifKartiIsaretsiz: (ad: string) => `${ad}: bu alternatif kartı kalemde işaretli değil; satın alma yalnız talep edenin işaretlediği kartla teklif alır.`,
+  alternatifKartiIsaretsiz: (ad: string) => `${ad}: bu alternatif kartı kalemde işaretli değil ve satın almada önerilmiyor (ya da bu kalemin koşulunu tutmuyor).`,
+  alternatifOnerisi: 'Satın alma önerisi; talep edenin onayı gerekir',
+  alternatifKosulDisi: (kart: string) => `${kart}: koşul dışı (kalemin emrine göre kart koşulu tutmuyor)`,
   alternatifKartiDegisti: (ad: string, kart: string) => `${ad}: ${kart} talepte işaretlendikten sonra değişti; talep eden kalemi yeni sınırla güncellemeden bu kartla teklif kaydedilmez.`,
   alternatifKartiDisi: (ad: string, kart: string, neden: string) => `${ad}: ${neden}, ${kart} sınırı dışında; kaydedilmez. Değeri düzeltin ya da başka kart seçin.`,
   alternatifIslemFarki: (islem: string) => `işlem ${islem || 'yok'}: işlem farkı yalnız alternatif kartıyla kabul edilir`,
@@ -859,12 +861,17 @@ const ayniIslem = (a: readonly string[], b: readonly string[]) => a.length === b
 export function kartliAlternatifSonucu(
   kart: NonNullable<AlternatifSonucu['kart']>, a: TeklifAlternatifi, ad: string,
   uyum: (k: NonNullable<AlternatifSonucu['kart']>, a: TeklifAlternatifi) => { uyar: boolean; neden: string },
-  onceki: OncekiAlternatif = null,
+  onceki: OncekiAlternatif = null, uyarilar: readonly string[] = [],
 ): AlternatifSonucu | string {
   const u = uyum(kart, a);
   if (!u.uyar) return ILETILER.alternatifKartiDisi(ad, kart.ad, u.neden);
+  // 4280 D5 (karar a): satın almanın önerdiği kart talep edenin onayına kadar şartlıdır (izin yok); kartın kendi türü şartlıysa da öyle.
+  if (kart.oneri === true) {
+    const nedenler = [ILETILER.alternatifOnerisi, `${kart.ad}: ${u.neden}`.slice(0, 300), ...uyarilar].slice(0, 20);
+    return oncekiniKoru({ sonuc: 'sartli', nedenler, izin: null, kart }, a, onceki);
+  }
   const sartli = kart.tur === 'sartli';
-  const sonuc: AlternatifSonucu = { sonuc: sartli ? 'sartli' : 'icinde', nedenler: [`${kart.ad}: ${u.neden}`.slice(0, 300)], izin: sartli ? 'talep' : null, kart };
+  const sonuc: AlternatifSonucu = { sonuc: sartli ? 'sartli' : 'icinde', nedenler: [`${kart.ad}: ${u.neden}`.slice(0, 300), ...uyarilar].slice(0, 20), izin: sartli ? 'talep' : null, kart };
   return oncekiniKoru(sonuc, a, onceki);
 }
 // Önceki satırın dondurulan sınırı aynı alternatifte (nitelikler, işlem ve kart aynı) kullanılır; set silinip kartId boşalmışsa da.

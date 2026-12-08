@@ -28,7 +28,7 @@ import { alacakliSiparisler, alisBelgeleri, belgelerinSiparisleri, alisBelgesiEs
 import type { AvansAlacagiSonucu, FaizTuru } from '../finans/disari.ts';
 import { ORAN_KULLANIMLARI, yillikFaizdenAylik } from '#paylasilan/sozlesme/finans.ts';
 import { firmaAra, firmaOzeti, firmaOzetleri, tedarikciOlabilirMi, tumFirmalar, type FirmaOzeti } from '../musteri-tedarikci/disari.ts';
-import { alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
+import { type AlternatifBaglamlari, alternatifKartiAc, alternatifKartiSecenekleri, alternatifKartiSinirlari, anaKartNitelikleri, dondurulmusUyum, sinirCoz, teklifAdayi, alternatifZarfiOku, zarfDegerlendir, kategoriAgaci, kullanilanKaliteler, malzemeAra, malzemeKategorileri, malzemeMaliyetBilgileri, malzemeOzetleri, malzemeSatinAlmaAyrintilari } from '../malzemeler/disari.ts';
 import { dosyaTutamagi } from '../dosya/disari.ts';
 import { teklifIstekFormu } from './teklif-istek-formu.ts';
 import {
@@ -41,6 +41,7 @@ import {
   bilesenIkamesiGeriAl, bilesenIkamesiYap, emirMalzemeIhtiyaci, ikameIcinEmriKilitle,
 } from '../uretim-emirleri/disari.ts';
 import { operasyonTipleri } from '../istasyonlar/disari.ts';
+import { emirBaglami, kalemBaglamlari, kalemEmirleri } from './alternatif-baglami.ts';
 import { bildirimGonder, bildirimKapat, kalanGun, type KademeKaydi } from '../bildirim/disari.ts';
 import { olayAlanlari } from '#paylasilan/sozlesme/bildirim-kural-sabitleri.ts';
 import { resmiTatilGunleri } from '../ik/disari.ts';
@@ -582,7 +583,7 @@ export async function talebimiDuzenle(db: Db, k: Kullanici, id: string, g: Taleb
   if (kalemRed !== null) throw gecersiz(kalemRed);
   const kalemler = await talebimKalemleri(db, k, eski, g.kalemler, false);
   const kabuller = await gelenKabuller(db, eski, g.kalemler, kalemler, false);
-  const alternatifler = await gelenAlternatifler(db, eski, g.kalemler, kalemler, false);
+  const alternatifler = await gelenAlternatifler(db, eski, g.kalemler, kalemler, false, eski.uretimEmriId ?? null);
   const baslik = talebimBasligi(eski, kalemler);
   const taban = tamGorurMu(k.islemler) ? eski : talepEdenGorunumu(eski, k.id);
   const turev = await duzenlemeTerminEmri(db, eski, g.kalemler, g.ihtiyacTarihi);
@@ -664,7 +665,7 @@ export async function guncellemeAc(db: Db, k: Kullanici, id: string, g: TalebimG
   if (kalemRed !== null) throw gecersiz(kalemRed);
   const kalemler = await talebimKalemleri(db, k, eski, g.kalemler, true);
   const kabuller = await gelenKabuller(db, eski, g.kalemler, kalemler, true);
-  const alternatifler = await gelenAlternatifler(db, eski, g.kalemler, kalemler, true);
+  const alternatifler = await gelenAlternatifler(db, eski, g.kalemler, kalemler, true, eski.uretimEmriId ?? null);
   const turev = await duzenlemeTerminEmri(db, eski, g.kalemler, g.ihtiyacTarihi);
   const t: TalepYazimi = {
     id: g.id, baslik: talebimBasligi(eski, kalemler), birim: eski.birim, talepEdenKisiId: eski.talepEdenKisiId, oncelik: eski.oncelik,
@@ -685,8 +686,9 @@ export async function guncellemeAc(db: Db, k: Kullanici, id: string, g: TalebimG
 }
 
 // 3437 a (dilim 2): talep eden kartın alternatif zarfını kabul sınırı olarak görür ve yalnız daraltır.
-export async function kabulZarfi(db: Db, no: number): Promise<KabulZarfiCevabi> {
-  return { zarf: await alternatifZarfiOku(db, no), alternatifKartlari: await alternatifKartiSecenekleri(db, no, 'talep') };
+// 4280 D5: kalem emre bağlıysa koşulu tutmayan alternatif kartı listede yoktur; emirsizde koşullu kart "belirsiz" gelir.
+export async function kabulZarfi(db: Db, no: number, uretimEmriId: number | null): Promise<KabulZarfiCevabi> {
+  return { zarf: await alternatifZarfiOku(db, no), alternatifKartlari: await alternatifKartiSecenekleri(db, no, 'talep', await emirBaglami(db, uretimEmriId)) };
 }
 // Kalemlerin kartı ve kabul sınırı (kartlı kalemde); varsayılan sınır null.
 async function kalemKabulleri(db: Db, talepler: readonly { id: string; kalemler: readonly { id: string; katalogId: string | null }[] }[]): Promise<Map<string, KalemKabulu>> {
@@ -743,12 +745,16 @@ async function kalemAlternatifKartlari(db: Db, talepIdleri: readonly string[]): 
 }
 // 3593 (3572 a dilim 2): talep eden yalnız kartın talepte kullanılan alternatif kartlarını işaretler; liste dışı kart reddedilir. Yazılan
 // ad, tür ve özet kayıt anındaki hâlidir. Gelmeyen alan var olan kalemde eski işaretleri korur (güncelleme talebinde yeni kaleme kopyalanır).
+// 4280 D5: seçenekler kalemin emrine göre süzülür (kalemin emri, yoksa talebin); koşul dışı kart işaretlenemez.
 async function gelenAlternatifler(
-  db: Db, eski: Talep | null, gelen: readonly { id?: string | null; alternatifKartlari?: readonly number[] | undefined; alternatifKartlariYenile?: readonly number[] | undefined }[], kalemler: TalepYazimi['kalemler'], kopya: boolean,
+  db: Db, eski: Talep | null,
+  gelen: readonly { id?: string | null; alternatifKartlari?: readonly number[] | undefined; alternatifKartlariYenile?: readonly number[] | undefined; uretimEmriId?: number | null | undefined }[],
+  kalemler: TalepYazimi['kalemler'], kopya: boolean, talepEmri: number | null,
 ): Promise<{ kalemId: string; kartlar: KalemAlternatifKarti[] }[]> {
+  const kayitliEmri = eski === null ? null : await kalemEmirleri(db, { id: eski.id, uretimEmriId: talepEmri });
   const eskiler = eski === null ? new Map<string, KalemAlternatifKarti[]>() : await kalemAlternatifKartlari(db, [eski.id]);
   const nolar = new Map((await s.katalogMalzemeNolari(db, [...new Set(kalemler.flatMap((x) => (x.katalogId === null ? [] : [x.katalogId])))])).map((r) => [r.id, r.no]));
-  const secenekler = new Map<number, Awaited<ReturnType<typeof alternatifKartiSecenekleri>>>();
+  const secenekler = new Map<string, Awaited<ReturnType<typeof alternatifKartiSecenekleri>>>();
   const sonuc: { kalemId: string; kartlar: KalemAlternatifKarti[] }[] = [];
   for (const [i, x] of gelen.entries()) {
     const kalem = kalemler[i]!;
@@ -759,8 +765,10 @@ async function gelenAlternatifler(
     }
     const malzemeNo = kalem.katalogId === null ? null : (nolar.get(kalem.katalogId) ?? null);
     if (x.alternatifKartlari.length > 0 && malzemeNo === null) throw dogrulama(ILETILER.alternatifKartiKartsiz, `kalemler.${i}.alternatifKartlari`);
-    if (malzemeNo !== null && !secenekler.has(malzemeNo)) secenekler.set(malzemeNo, await alternatifKartiSecenekleri(db, malzemeNo, 'talep'));
-    const liste = malzemeNo === null ? [] : secenekler.get(malzemeNo)!;
+    const emir = kayitliEmri === null ? (x.uretimEmriId ?? talepEmri) : kayitliEmri(x.id ?? null);
+    const anahtar = `${String(malzemeNo)}|${String(emir)}`;
+    if (malzemeNo !== null && !secenekler.has(anahtar)) secenekler.set(anahtar, await alternatifKartiSecenekleri(db, malzemeNo, 'talep', await emirBaglami(db, emir)));
+    const liste = malzemeNo === null ? [] : secenekler.get(anahtar)!;
     const kartlar = x.alternatifKartlari.map((id) => {
       const s_ = liste.find((o) => o.id === id);
       // Daha önce işaretli kart işaretlendiği hâliyle kalır (kart sonra değişse, talepten çıkarılsa da); yalnız "yenile" bugünkü özeti yazar.
@@ -779,6 +787,7 @@ export async function kalemZarflari(db: Db, id: string): Promise<KalemZarflariCe
   const t = await talepOku(db, id);
   if (t === null) throw bulunamadi(ILETILER.talepYok);
   const kabuller = await kalemKabulleri(db, [t]);
+  const baglamlar = await kalemBaglamlari(db, t);
   const kalemler: KalemZarflariCevabi['kalemler'] = [];
   for (const x of t.kalemler) {
     const kk = kabuller.get(x.id);
@@ -786,15 +795,26 @@ export async function kalemZarflari(db: Db, id: string): Promise<KalemZarflariCe
     const zarf = await alternatifZarfiOku(db, kk.malzemeNo);
     if (zarf === null) continue;
     // 3593: işaretli alternatif kartlarının bugünkü çözülmüş sınırı; işaretlendiğinden beri değişen kart "degisti" ile gelir.
+    // 4280 D5: her kart kalemin emrine göre koşul sonucuyla gelir; işaretli olmayan "satın almada önerilsin" kartları öneri olarak eklenir.
     const isaretli = kk.alternatifKartlari.filter((a) => a.setId !== null);
-    const sinirlar = await alternatifKartiSinirlari(db, kk.malzemeNo, isaretli.map((a) => a.setId!));
+    const b = baglamlar.get(x.id)!;
+    const kosullar = new Map((await alternatifKartiSecenekleri(db, kk.malzemeNo, 'talep', { ...b, gecmeyenDahil: true })).map((o) => [o.id, o.kosul]));
+    const oneriler = (await alternatifKartiSecenekleri(db, kk.malzemeNo, 'satin_alma', b)).filter((o) => !isaretli.some((a) => a.setId === o.id));
+    const sinirlar = await alternatifKartiSinirlari(db, kk.malzemeNo, [...isaretli.map((a) => a.setId!), ...oneriler.map((o) => o.id)]);
     const ana = await anaKartNitelikleri(db, kk.malzemeNo);
     kalemler.push({
       kalemId: x.id, malzemeNo: kk.malzemeNo, kabul: kk.kabul, zarf: daraltilmisZarf(zarf, kk.kabul), ...(ana === null ? {} : { islem: [...ana.islemler] }),
-      alternatifKartlari: isaretli.flatMap((a) => {
-        const g = sinirlar.get(a.setId!);
-        return g === undefined ? [] : [{ setId: g.setId, ad: a.ad, tur: a.tur, ozet: a.ozet, degisti: g.ozet !== a.ozet, sinir: sinirCoz(g) }];
-      }),
+      alternatifKartlari: [
+        ...isaretli.flatMap((a) => {
+          const g = sinirlar.get(a.setId!);
+          const kosul = kosullar.get(a.setId!);
+          return g === undefined ? [] : [{ setId: g.setId, ad: a.ad, tur: a.tur, ozet: a.ozet, degisti: g.ozet !== a.ozet, ...(kosul === undefined ? {} : { kosul }), sinir: sinirCoz(g) }];
+        }),
+        ...oneriler.flatMap((o) => {
+          const g = sinirlar.get(o.id);
+          return g === undefined ? [] : [{ setId: g.setId, ad: g.ad, tur: g.tur, ozet: g.ozet, degisti: false, oneri: true, ...(o.kosul === undefined ? {} : { kosul: o.kosul }), sinir: sinirCoz(g) }];
+        }),
+      ],
     });
   }
   return { kalemler };
@@ -808,6 +828,7 @@ async function alternatifleriHesapla(db: Db, t: TalepYazimi, eski: Talep): Promi
   const zarflar = new Map<number, Awaited<ReturnType<typeof alternatifZarfiOku>>>();
   const isaretler = await kalemAlternatifKartlari(db, [eski.id]);
   const anaIslemleri = new Map<number, readonly string[] | null>();
+  let baglamlar: Map<string, AlternatifBaglamlari> | null = null;
   const uyum = (k: NonNullable<AlternatifSonucu['kart']>, a: TeklifAlternatifi) => dondurulmusUyum(k, teklifAdayi(k.ana, a));
   const teklifler: TalepYazimi['teklifler'] = [];
   for (const [i, q] of t.teklifler.entries()) {
@@ -827,15 +848,30 @@ async function alternatifleriHesapla(db: Db, t: TalepYazimi, eski: Talep): Promi
       // 3593: alternatif kartıyla gelen satır (S3, S6): aynı alternatifte dondurulan sınır kalır; yeni seçimde kart kalemde işaretli ve
       // işaretlendiğinden beri değişmemiş olmalı, bugünkü sınırı satıra dondurulur.
       let kart = dondurulmusKart(f.alternatif, onceki);
+      const uyarilar: string[] = [];
       if (kart === null && f.alternatif.kartId != null) {
-        const isaret = (isaretler.get(f.kalemId) ?? []).find((x) => x.setId === f.alternatif!.kartId);
-        const g = isaret === undefined ? undefined : (await alternatifKartiSinirlari(db, kk!.malzemeNo, [isaret.setId!])).get(isaret.setId!);
-        if (isaret === undefined || g === undefined) throw dogrulama(ILETILER.alternatifKartiIsaretsiz(ad), alan);
-        if (g.ozet !== isaret.ozet) throw dogrulama(ILETILER.alternatifKartiDegisti(ad, isaret.ad), alan);
-        kart = { setId: g.setId, ad: g.ad, tur: g.tur, ozet: g.ozet, nitelikler: g.nitelikler, ana: { ...g.ana, standartlar: [...g.ana.standartlar], islemler: [...g.ana.islemler], olcu: { ...g.ana.olcu } } };
+        const kartId = f.alternatif.kartId;
+        const isaret = (isaretler.get(f.kalemId) ?? []).find((x) => x.setId === kartId);
+        // 4280 D5 (karar a): işaretli olmayan kart, kalemin emrine göre koşulu tutan "satın almada önerilsin" kartıysa öneri olarak dondurulur.
+        baglamlar ??= await kalemBaglamlari(db, { id: eski.id, uretimEmriId: eski.uretimEmriId, kalemler: t.kalemler });
+        const b = baglamlar.get(f.kalemId) ?? await emirBaglami(db, eski.uretimEmriId);
+        const oneri = isaret === undefined && (await alternatifKartiSecenekleri(db, kk!.malzemeNo, 'satin_alma', b)).some((o) => o.id === kartId);
+        const setId = isaret?.setId ?? (oneri ? kartId : undefined);
+        const g = setId == null ? undefined : (await alternatifKartiSinirlari(db, kk!.malzemeNo, [setId])).get(setId);
+        if (g === undefined) throw dogrulama(ILETILER.alternatifKartiIsaretsiz(ad), alan);
+        if (isaret !== undefined && g.ozet !== isaret.ozet) throw dogrulama(ILETILER.alternatifKartiDegisti(ad, isaret.ad), alan);
+        // Risk e4: koşul dışı kalmış işaretli kart reddedilmez (3593 işaret kalır), sonuçta uyarı olarak görünür.
+        if (isaret !== undefined) {
+          const k = (await alternatifKartiSecenekleri(db, kk!.malzemeNo, 'talep', { ...b, gecmeyenDahil: true })).find((o) => o.id === kartId)?.kosul;
+          if (k?.sonuc === 'gecmez') uyarilar.push(ILETILER.alternatifKosulDisi(g.ad));
+        }
+        kart = {
+          setId: g.setId, ad: g.ad, tur: g.tur, ozet: g.ozet, nitelikler: g.nitelikler,
+          ana: { ...g.ana, standartlar: [...g.ana.standartlar], islemler: [...g.ana.islemler], olcu: { ...g.ana.olcu } }, ...(oneri ? { oneri: true } : {}),
+        };
       }
       if (kart !== null) {
-        const r = kartliAlternatifSonucu(kart, f.alternatif, ad, uyum, onceki);
+        const r = kartliAlternatifSonucu(kart, f.alternatif, ad, uyum, onceki, uyarilar);
         if (typeof r === 'string') throw dogrulama(r, alan);
         fiyatlar.push({ ...f, alternatifSonucu: r });
         continue;
@@ -860,6 +896,14 @@ export async function alternatifIzni(db: Db, k: Kullanici, id: string, g: Altern
   if (red !== null) throw gecersiz(red);
   const izin = g.karar === 'onay' ? 'soru' : 'ret';
   if (await s.alternatifIzniYaz(db, id, g.teklifId, g.kalemId, g.alternatif, izin, k.id, g.notu) === 0) throw gecersiz(ILETILER.alternatifIzniYok);
+  // 4280 D5 (karar a): onaylanan satın alma önerisi kalemin kabul listesine (işaretli kartlar) dondurulduğu özetiyle girer.
+  const oneri = t.teklifler.find((q) => q.id === g.teklifId)?.fiyatlar.find((x) => x.kalemId === g.kalemId)?.alternatifSonucu?.kart;
+  if (g.karar === 'onay' && oneri?.oneri === true && oneri.setId !== null) {
+    const varOlan = (await kalemAlternatifKartlari(db, [id])).get(g.kalemId) ?? [];
+    if (!varOlan.some((x) => x.setId === oneri.setId)) {
+      await s.kalemAlternatifKartlariYaz(db, id, [{ kalemId: g.kalemId, kartlar: [...varOlan, { setId: oneri.setId, ad: oneri.ad, tur: oneri.tur, ozet: oneri.ozet }] }]);
+    }
+  }
   await s.talepSurumuArttir(db, id, t.surum);
   const ad = t.kalemler.find((x) => x.id === g.kalemId)?.ad ?? '';
   await s.hareketEkle(db, id, randomUUID(), `${ad}: şartlı alternatif ${g.karar === 'onay' ? 'onaylandı' : 'reddedildi'}${g.notu === '' ? '' : ` (${g.notu})`}`, k.id);
@@ -1321,7 +1365,7 @@ export async function hizliAc(db: Db, k: Kullanici, g: HizliAcYazimi, izYaz: Fiy
     onaylar: [], hareketler: [], senaryolar: [], uretimEmriId: turev.talep.uretimEmriId, projeId: null,
   };
   await kabulleriDenetle(db, g.kalemler.map((x, i) => ({ sira: i, malzemeNo: x.malzemeNo, kabul: x.kabul ?? null })));
-  const alternatifler = await gelenAlternatifler(db, null, g.kalemler, kalemler, false);
+  const alternatifler = await gelenAlternatifler(db, null, g.kalemler, kalemler, false, g.uretimEmriId);
   const acilan = await talepAc(db, k, t, izYaz);
   await s.kalemAlternatifKartlariYaz(db, t.id, alternatifler);
   await kalemTerminEmriYaz(db, t.id, kalemler.map((x) => x.id), turev.kalemler);

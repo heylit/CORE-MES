@@ -3,13 +3,26 @@ import { useQuery } from '@tanstack/react-query';
 import type { AlternatifKartiSecenegi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { KalemAlternatifKarti } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, Rozet, Simge } from '../../../ortak/arayuz/index.ts';
-import { useKabulZarfi } from './KabulSinirlari.tsx';
-import { ALTERNATIF_SAYFASI, SURE, anahtarlar, cagri } from './ortak.ts';
+import { kabulZarfiSorgusu, useKabulZarfi } from './KabulSinirlari.tsx';
+import { ALTERNATIF_SAYFASI } from './ortak.ts';
 
 // 3593: talep eden kalemde kartın alternatif kartlarını işaretler (Malzemeler > İkame ve alternatifler). Tam ve üst varsayılan işaretli,
 // şartlı varsayılan işaretsiz (talep eden onayı gerekir). Satın alma yalnız işaretli kartla genişler; işaretsizse kalem kabul sınırıyla gider.
 export const TUR_ADI = { tam: 'tam', ust: 'üst', sartli: 'şartlı' } as const;
-export const varsayilanIsaretler = (l: readonly AlternatifKartiSecenegi[]): number[] => l.filter((x) => x.tur !== 'sartli').map((x) => x.id);
+// 4280 D5: koşulu bilinmeyen ya da müşteri onayı isteyen kart da varsayılan işaretsizdir (talep eden bilerek işaretler).
+export const varsayilanIsaretler = (l: readonly AlternatifKartiSecenegi[]): number[] =>
+  l.filter((x) => x.tur !== 'sartli' && (x.kosul === undefined || x.kosul.sonuc === 'gecer')).map((x) => x.id);
+
+// Koşul sonucu: geçen kartta rozet yok; koşullu (belirsiz), müşteri onaylı ve (eski işarette) koşul dışı ayrı yazılır. Müşteri onaylıda
+// neden rozetle aynıdır, yazılmaz (açıklama ipucunda).
+export function KosulRozeti({ kosul }: { kosul: AlternatifKartiSecenegi['kosul'] }) {
+  if (kosul === undefined || kosul.sonuc === 'gecer') return null;
+  const ad = kosul.sonuc === 'onay-ister' ? 'Müşteri onayıyla' : kosul.sonuc === 'belirsiz' ? 'Koşullu' : 'Koşul dışı';
+  return <> <Rozet ton={kosul.sonuc === 'gecmez' ? 'hata' : 'uyari'} gorunum="cizgi">{ad}</Rozet>{kosul.sonuc !== 'onay-ister' && kosul.nedenler.length > 0 && <span className="sa-talep-not"> {kosul.nedenler.join(' · ')}</span>}</>;
+}
+const kosulIpucu = (k: AlternatifKartiSecenegi['kosul']): string | undefined =>
+  k?.sonuc === 'onay-ister' ? 'Müşteri onayı üretimde aranır; onay miktarı burada düşülmez.'
+    : k?.sonuc === 'belirsiz' ? 'Koşul bu talepte bilinmiyor; üretim emrine bağlanırken yeniden denetlenir.' : undefined;
 
 export function AlternatifKartiOzeti({ ad, tur, ozet }: { ad: string; tur: KalemAlternatifKarti['tur']; ozet: string }) {
   return (
@@ -30,30 +43,32 @@ function Isaret({ checked, degistir, children, ipucu }: { checked: boolean; degi
 }
 
 // Yeni kalemde kart seçilince varsayılan işaretler yazılır (satır açılmasa da); kalem satırı ve ayrıntı aynı önbelleği okur.
-export function useVarsayilanIsaretler(no: number | null, yeni: boolean, secili: readonly number[] | null, degistir: (l: number[]) => void): void {
-  const sorgu = useQuery({
-    queryKey: anahtarlar.kabulZarfi(no ?? 0),
-    queryFn: () => cagri.get('/satin-alma-kabul-zarfi/:no', { parametre: { no: no ?? 0 }, ...SURE }),
-    enabled: no !== null,
-  });
+export function useVarsayilanIsaretler(no: number | null, yeni: boolean, secili: readonly number[] | null, degistir: (l: number[]) => void, emir: number | null = null): void {
+  const sorgu = useQuery({ ...kabulZarfiSorgusu(no ?? 0, emir), enabled: no !== null });
   useEffect(() => {
-    if (yeni && secili === null && (sorgu.data?.alternatifKartlari?.length ?? 0) > 0) degistir(varsayilanIsaretler(sorgu.data!.alternatifKartlari!));
+    const liste = sorgu.data?.alternatifKartlari;
+    if (!yeni || liste === undefined) return;
+    if (secili === null) { if (liste.length > 0) degistir(varsayilanIsaretler(liste)); return; }
+    // 4280 D5: emir değişince yeni emrin koşulunu tutmayan kart listeden düşer; yeni kalemde işareti de kalkar (sunucu reddederdi).
+    const kalan = secili.filter((id) => liste.some((o) => o.id === id));
+    if (kalan.length !== secili.length) degistir(kalan);
   }, [yeni, secili, sorgu.data, degistir]);
 }
 
 // secili null: kalem henüz dokunulmamış. Yeni kalemde varsayılan işaretler yazılır; var olan kalemde değişmeden gönderilmez.
-export function AlternatifKartlari({ no, sira, secili, onceki, yeni, degistir, yenile = [], yenileDegistir = () => undefined }: {
+export function AlternatifKartlari({ no, sira, secili, onceki, yeni, degistir, yenile = [], yenileDegistir = () => undefined, emir = null }: {
   no: number; sira: number; secili: readonly number[] | null; onceki: readonly KalemAlternatifKarti[]; yeni: boolean; degistir: (l: number[]) => void;
-  yenile?: readonly number[]; yenileDegistir?: (l: number[]) => void;
+  yenile?: readonly number[]; yenileDegistir?: (l: number[]) => void; emir?: number | null;
 }) {
   const [kalsin, kalsinYaz] = useState<number[]>([]);
-  const sorgu = useKabulZarfi(no);
+  const sorgu = useKabulZarfi(no, emir);
   const liste = sorgu.data?.alternatifKartlari ?? [];
-  useVarsayilanIsaretler(no, yeni, secili, degistir);
+  useVarsayilanIsaretler(no, yeni, secili, degistir, emir);
   if (sorgu.isPending) return <p className="sa-talep-not">Alternatif kartları okunuyor</p>;
   if (sorgu.isError) return <p className="sa-talep-not">Alternatif kartları okunamadı; kalem kabul sınırıyla gider.</p>;
   const isaretli = secili ?? onceki.flatMap((x) => (x.setId === null ? [] : [x.setId]));
-  // Kartta artık talepte kullanılmayan ama bu kalemde işaretli olan kart işaretlendiği hâliyle görünür; kaldırılabilir, yeniden eklenemez.
+  // Kartta artık talepte kullanılmayan (ya da emrin koşulunu artık tutmayan) ama bu kalemde işaretli olan kart işaretlendiği hâliyle
+  // görünür; kaldırılabilir, yeniden eklenemez.
   const eski = onceki.filter((x) => x.setId !== null && !liste.some((o) => o.id === x.setId) && isaretli.includes(x.setId));
   const silinen = onceki.filter((x) => x.setId === null);
   const kartAc = <>Yeni alternatif kartı <a href={ALTERNATIF_SAYFASI.yol} target="_blank" rel="noopener">{ALTERNATIF_SAYFASI.baslik}</a> sayfasında açılır; yeni sekmede açılır, bu form açık kalır.</>;
@@ -82,12 +97,12 @@ export function AlternatifKartlari({ no, sira, secili, onceki, yeni, degistir, y
       ))}
       {liste.map((o) => (
         <Isaret key={o.id} checked={isaretli.includes(o.id)} degistir={(acik) => tikla(o.id, acik)}
-          ipucu={o.tur === 'sartli' ? 'Şartlı: işaretlerseniz satın alma bu kartla teklif alabilir.' : o.uyanSayisi === 0 ? 'Uyan kart yok; teklif ve siparişe sınır olarak gider.' : undefined}>
-          <AlternatifKartiOzeti ad={o.ad} tur={o.tur} ozet={o.ozet} />
+          ipucu={o.tur === 'sartli' ? 'Şartlı: işaretlerseniz satın alma bu kartla teklif alabilir.' : kosulIpucu(o.kosul) ?? (o.uyanSayisi === 0 ? 'Uyan kart yok; teklif ve siparişe sınır olarak gider.' : undefined)}>
+          <AlternatifKartiOzeti ad={o.ad} tur={o.tur} ozet={o.ozet} /><KosulRozeti kosul={o.kosul} />
         </Isaret>
       ))}
       {eski.map((o) => (
-        <Isaret key={`e${String(o.setId)}`} checked degistir={() => tikla(o.setId!, false)} ipucu="Kartta artık talepte kullanılmıyor; işaretlendiği hâliyle kalır.">
+        <Isaret key={`e${String(o.setId)}`} checked degistir={() => tikla(o.setId!, false)} ipucu="Kartta artık talepte kullanılmıyor ya da bu emrin koşulunu tutmuyor; işaretlendiği hâliyle kalır.">
           <AlternatifKartiOzeti ad={o.ad} tur={o.tur} ozet={o.ozet} />
         </Isaret>
       ))}
