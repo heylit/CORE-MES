@@ -794,8 +794,28 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     assert.ok(!JSON.stringify(c).includes('orn_tablo_pkey'), 'ham hata iletisi cevapta');
     const x = so[3]!;
     assert.deepEqual([x.asama, x.kaynak, x.emir?.id, x.adim?.id, x.makine?.id, x.ureten, x.saglam, x.hurda], ['uretim', 'smartes', id, isEmriId, makineId, null, null, null]);
+    // Fire satırında durum satırı yoktur: makine red kaydından.
+    assert.deepEqual([so[0]!.emir?.id, so[0]!.adim?.id, so[0]!.makine?.id], [id, isEmriId, makineId]);
     // SmartES sayfasını açamayan (cam) satırı görmez.
     assert.equal((await akis('cam', `?ara=${encodeURIComponent(no)}`)).satirlar.filter((y) => y.id.startsWith('so')).length, 0);
+  });
+  test('UA-4277b: iki iş emrine gönderilmiş SmartES no\'sunda emir ve adım boş; adımsız satırda istasyon makineden', async () => {
+    const bir = await tekAdimliEmir();
+    const iki = await tekAdimliEmir();
+    const kod = (await o().sahip.tek<{ kod: string }>('SELECT kod FROM makine WHERE id = $1', [bir.makineId]))!.kod;
+    const ist = (await o().sahip.tek<{ id: number; ad: string }>('SELECT i.id, i.ad FROM makine m JOIN istasyon i ON i.id = m.istasyon_id WHERE m.id = $1', [bir.makineId]))!;
+    const smartesId = 960_000 + bir.isEmriId;
+    const smNo = `ORN-SO2-${String(bir.isEmriId)}`;
+    await o().sahip.sorgu(
+      `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, ham, ilk_okuma, son_okuma) VALUES ($1, $2, $3, '{}', now(), now())`, [smartesId, smNo, kod]);
+    await o().sahip.sorgu("INSERT INTO smartes_giden (is_emri_id, smartes_is_emri_no, durum, son_deneme) VALUES ($1, $3, 'gonderildi', now()), ($2, $3, 'gonderildi', now())",
+      [bir.isEmriId, iki.isEmriId, smNo]);
+    const oid = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma, dogrudan, durum, hata, smartes_kullanici)
+       VALUES ($1, 'saglam', 6, false, now(), true, 'hata', $2, 'ORN-OP') RETURNING id::int AS id`, [smartesId, ADIM_ACIK_DEGIL]))!.id;
+    const satir = (await akis('planlama_proje')).satirlar.find((x) => x.id === `so${String(oid)}`);
+    assert.ok(satir, 'satır akışta');
+    assert.deepEqual([satir.emir, satir.adim, satir.makine?.id, satir.istasyon], [null, null, bir.makineId, { id: ist.id, ad: ist.ad }]);
   });
   test('UA-G4e: terminal yansıması okuyucusu kablolanmamışsa yetkili kişiye eksik akış değil hata', async () => {
     const yonetici = (await kullaniciYukle(o().vt, yoneticiId))!;

@@ -9,7 +9,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { smartesHareketi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, smartesHareketi, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesIstemcisiKur } from './istemci.ts';
 import { DOGRUDAN_SINIRI, dogrudanKayitAni, eksiFarkBekler, ONAY_ILETILERI, sayimYazilamamaTuru, sayimYazimiKipi, yaslanmisAn } from './kurallar.ts';
@@ -44,6 +44,8 @@ test('4277 D4 kurallar: yazılamayan sayımın nedeni türüyle; bekleme önce, 
   // Gerçek iletiler: CORE komutunun ve onay yolunun sabitleri.
   assert.deepEqual([ONAY_ILETILERI.isEmriYok, ONAY_ILETILERI.kaynakDegisti, ONAY_ILETILERI.eksiFire].map((h) => sayimYazilamamaNedeni(null, h)),
     ['is-emri-yok', 'kaynak-degisti', 'eksi-fire']);
+  assert.deepEqual([KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL, ADIM_ACIK_DEGIL].map((h) => sayimYazilamamaNedeni(null, h)),
+    ['emir-kapali', 'adim-calismiyor', 'adim-calismiyor']);
 });
 
 // 4277: SmartES sayımının doğrudan yazımı. Kuyruk satırı doğduğu kipi taşır; onay kipinde doğan satır kendiliğinden yazılmaz.
