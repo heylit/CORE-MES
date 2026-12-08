@@ -5,7 +5,7 @@ import {
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
   adimKaynagiGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, siradakiFasonCevabi,
-  asimlarCevabi, emirTuruGovdesi, teslimBaglaGovdesi, terminOnerisiCevabi, terminOnerileriSorgusu, terminOnerileriCevabi, terminKarariGovdesi, fasonHareketiCevabi, isEmriParametresi, oncelikGovdesi, ozetCevabi, partiBirlestirGovdesi, partiBolCevabi, partiBolGovdesi, planaAlGovdesi,
+  asimlarCevabi, emirTuruGovdesi, teslimBaglaGovdesi, terminOnerisiCevabi, terminOnerileriSorgusu, terminOnerileriCevabi, terminKarariGovdesi, fasonHareketiCevabi, isEmriParametresi, oncelikGovdesi, ozetCevabi, partiBirlestirGovdesi, partiBolCevabi, partiBolGovdesi, partilereDagitCevabi, partilereDagitGovdesi, planaAlGovdesi,
   birlesmePlaniGovdesi, ekAdimGovdesi, ekAdimKaldirGovdesi, hazirlikCevabi, hazirlikMaddeleriCevabi, hazirlikMaddeParametresi, hazirlikMaddesiDegistirGovdesi, hazirlikMaddesiEkleGovdesi, hazirlikProjesiCevabi, hazirlikProjesiGovdesi, hazirlikProjesiSecenekleri, hazirlikMatrisiSorgusu, hazirlikMatrisiCevabi, talimatOkunduCevabi, talimatOkunduGovdesi, terminalSartnameleriCevabi, hazirlikDagitGovdesi, hazirlikDagitCevabi, hazirlikMuafiyetiGovdesi, hazirlikGerekmezCevabi, hazirlikGerekmezGovdesi, hazirlikGerekmezKaldirGovdesi, hazirlikOzetiCevabi, hazirlikOzetiSorgusu, refakatKartiCevabi, katilimCevabi, rotasizAdimDuzenleGovdesi, rotasizAdimEkleGovdesi, rotasizAdimSilGovdesi, rotasizEmirCevabi, rotasizEmirGovdesi, acilisSecenekleriCevabi, acilisSecenekleriSorgusu, makineDevralGovdesi, makineEkleGovdesi, adimPaylariCevabi, durusDagilimiCevabi, sonOlaylarCevabi, sonOlaylarSorgusu, gunlukUretimCevabi, panelSorgusu, sureOzetiCevabi,
   hataliCevabi, hataliGovdesi, hataliListeCevabi, hataliListeSorgusu, reworkAdimiGovdesi,
   disIslemEmriAcGovdesi, disIslemEmriCevabi, disIslemEmriIptalGovdesi, disIslemEmriParametresi,
@@ -885,6 +885,20 @@ const adimliUclar = [
     isle: async ({ db, kullanici, parametre, govde }) => {
       const { altEmirId, ayriEmir } = await isEmri.partiyiBol(db, kullanici, parametre.id, govde, bolmeCozuculeri());
       return { emir: await isEmri.adimliAyrinti(db, parametre.id), altEmirId, ayriEmir: ayriEmir === true };
+    },
+  }),
+  // 4282: bütün partiler tek istekte açılır; yinelenirse ikinci kez dağıtılmasın diye istek kimliği zorunludur.
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/partilere-dagit',
+    yetki: 'uretim-emirleri.bol-birlestir',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: partilereDagitGovdesi,
+    cevap: partilereDagitCevabi,
+    isle: async ({ db, kullanici, parametre, govde }) => {
+      const sonuc = await isEmri.partilereDagit(db, kullanici, parametre.id, govde, bolmeCozuculeri());
+      return { emir: await isEmri.adimliAyrinti(db, parametre.id), ...sonuc };
     },
   }),
   uc({

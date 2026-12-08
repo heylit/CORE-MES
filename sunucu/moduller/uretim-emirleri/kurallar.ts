@@ -1025,6 +1025,47 @@ export function bolmeIhlali(d: BolmeDurumu, adimSira: number, adet: number, birl
   return adet <= elde - islenen ? null : BOLME_URETILMIS;
 }
 
+// 4282 (kullanıcı kararı 08.12): partilere bölmede emrin bölünen adımdaki üretilmemiş bütün adedi 2-20 partiye dağıtılır; ana emirde
+// yalnız o adımda sayılmış adet kalır. Sayılmış adet yoksa ana emrin o adımdan sonra işi kalmaz, partilerin üst kaydı olur.
+export const DAGITIM_ASGARI_PARTI = 2;
+export const DAGITIM_AZAMI_PARTI = 20;
+export const DAGITIM_EN_AZ = 'En az 2 parti girin.';
+export const DAGITIM_EN_COK = 'En çok 20 parti; parti başına adedi büyütün.';
+export const DAGITIM_ADET = 'Her partinin adedi 1 ya da daha büyük tam sayı olmalı.';
+export const dagitimToplamIletisi = (hedef: number, toplam: number): string =>
+  toplam < hedef
+    ? `Partilerin toplamı ${String(hedef)} olmalı; dağıtılmayan ${String(hedef - toplam)} adet.`
+    : `Partilerin toplamı ${String(hedef)} olmalı; partiler ${String(toplam - hedef)} adet fazla.`;
+export const UST_KAYIT_ISLEM = 'Bu emir partilere dağıtıldı; ana emir üretmez. İşlemi partilerden birinde yapın.';
+
+// Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
+export function dagitilacakAdet(d: BolmeDurumu, adimSira: number): number {
+  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
+  const islenen = bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
+  return Math.max(eldekiAdet(d, adimSira) - islenen, 0);
+}
+
+export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonly number[]): string | null {
+  const acik = acikEmirIhlali(d.durum, d.arsiv);
+  if (acik !== null) return acik;
+  if (adetler.length < DAGITIM_ASGARI_PARTI) return DAGITIM_EN_AZ;
+  if (adetler.length > DAGITIM_AZAMI_PARTI) return DAGITIM_EN_COK;
+  if (adetler.some((a) => !Number.isInteger(a) || a < 1)) return DAGITIM_ADET;
+  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
+  if (bolunen === undefined) return BOLME_ADIM_YOK;
+  if (bolunen.durum === 'tamam' || d.isEmirleri.some((i) => i.sira > adimSira && i.durum !== 'bekliyor')) return BOLME_BASLAMIS;
+  const hedef = dagitilacakAdet(d, adimSira);
+  const toplam = adetler.reduce((t, a) => t + a, 0);
+  return toplam === hedef ? null : dagitimToplamIletisi(hedef, toplam);
+}
+
+// Dağıtımdan sonra ana emrin adedi ve üst kayıt olup olmadığı: bölünen adımda sayılmış adet ana emirde üretilmeye devam eder.
+export function dagitimSonrasiAna(d: BolmeDurumu, adimSira: number, toplam: number): { adet: number; ustKayit: boolean } {
+  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
+  const islenen = bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
+  return { adet: d.adet - toplam, ustKayit: islenen === 0 };
+}
+
 export interface BirlestirmeTarafi {
   id: number;
   durum: EmirDurumu;

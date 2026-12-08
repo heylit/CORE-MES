@@ -13,6 +13,7 @@ import {
   BIRLESME_PLANI_VAR, BIRLESME_PLANI_YOK, BIRLESTIRME_EK_ADIM, BOLME_BIRLESME_ADIMI, EK_ADIM_BASLAMIS, EK_ADIM_KALDIR_BASLAMIS,
   EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmePlaniIhlali,
   birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
+  DAGITIM_ADET, DAGITIM_EN_AZ, DAGITIM_EN_COK, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, dagitilacakAdet,
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
 } from './kurallar.ts';
 import type { BirlestirmeTarafi, BolmeDurumu, FasonDurumu, IsEmriGirdisiOzeti, KolDurumu } from './kurallar.ts';
@@ -212,6 +213,38 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(toplam(ust) + toplam(kol), toplam(malzemeIhtiyaci(10, ie, b)));
     // Ret ayağı: birleşme sırası yok sayılsaydı op 30 yalnız 6 adet sayardı.
     assert.notDeepEqual(malzemeIhtiyaci(6, ie, b, [{ bolunmeSira: 2, adet: 4 }]).map((x) => x.brut), ust.map((x) => x.brut));
+  });
+
+  test('4282 partilere dağıtım: bütün üretilmemiş adet 2-20 partiye dağılır; toplam tutmazsa dağıtılmayan ya da fazla adet söylenir', () => {
+    const d = (ek: Partial<BolmeDurumu> = {}): BolmeDurumu => ({
+      durum: 'planli', arsiv: false, adet: 100, ayniSiradanBolunen: 0,
+      isEmirleri: [{ sira: 1, opNo: 10, durum: 'bekliyor', saglamAdet: null }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }],
+      ...ek,
+    });
+    assert.equal(dagitimIhlali(d(), 1, [50, 50]), null);
+    assert.equal(dagitimIhlali(d(), 1, [100, 100, 50].map((x) => x * 0.4)), null, '40+40+20');
+    assert.equal(dagitimIhlali(d(), 1, [50, 49]), 'Partilerin toplamı 100 olmalı; dağıtılmayan 1 adet.');
+    assert.equal(dagitimIhlali(d(), 1, [50, 51]), 'Partilerin toplamı 100 olmalı; partiler 1 adet fazla.');
+    assert.equal(dagitimIhlali(d(), 1, [100]), DAGITIM_EN_AZ);
+    assert.equal(dagitimIhlali(d(), 1, Array.from({ length: 20 }, () => 5)), null, '20 parti sınırda');
+    assert.equal(dagitimIhlali(d(), 1, Array.from({ length: 21 }, () => 5)), DAGITIM_EN_COK);
+    assert.equal(dagitimIhlali(d(), 1, [100, 0]), DAGITIM_ADET);
+    assert.equal(dagitimIhlali(d(), 1, [50.5, 49.5]), DAGITIM_ADET);
+    assert.equal(dagitimIhlali(d(), 3, [50, 50]), BOLME_ADIM_YOK);
+    assert.equal(dagitimIhlali(d({ durum: 'bitti' }), 1, [50, 50]) !== null, true, 'kapalı emir dağıtılmaz');
+    const bitmis = d({ isEmirleri: [{ sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 96 }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }] });
+    assert.equal(dagitimIhlali(bitmis, 1, [50, 50]), BOLME_BASLAMIS, 'bitmiş adımdan dağıtılmaz');
+    assert.equal(dagitilacakAdet(bitmis, 2), 96, 'önceki adımın sağlamı dağıtılır');
+    assert.deepEqual(dagitimSonrasiAna(bitmis, 2, 96), { adet: 4, ustKayit: true });
+    // Çalışan adımda sayılmış 30 ana emirde kalır; ana emir üretmeye devam eder.
+    const calisan = d({ bolunenIslenen: 30, isEmirleri: [{ sira: 1, opNo: 10, durum: 'calisiyor', saglamAdet: null }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }] });
+    assert.equal(dagitilacakAdet(calisan, 1), 70);
+    assert.equal(dagitimIhlali(calisan, 1, [35, 35]), null);
+    assert.equal(dagitimIhlali(calisan, 1, [50, 50]), 'Partilerin toplamı 70 olmalı; partiler 30 adet fazla.');
+    assert.deepEqual(dagitimSonrasiAna(calisan, 1, 70), { adet: 30, ustKayit: false });
+    assert.deepEqual(dagitimSonrasiAna(d(), 1, 100), { adet: 0, ustKayit: true });
+    assert.equal(dagitimIhlali({ ...calisan, bolunenIslenen: 100 }, 1, [1, 1]), 'Partilerin toplamı 0 olmalı; partiler 2 adet fazla.', 'hepsi sayıldıysa dağıtılacak yok');
+    assert.match(UST_KAYIT_ISLEM, /partilerden birinde/);
   });
 
   test('parti bölme (Soru 121 a): bölünen bitmemiş, sonrakiler başlamamış; önceki adımın bitmesi gerekmez; adet elde kalandan az, üretilen bölünmez', () => {
