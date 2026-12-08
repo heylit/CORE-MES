@@ -1879,6 +1879,96 @@ namespace LogoYardimcisi
 
         /* ---------------- SQL ---------------- */
 
+        // 4290: SQL Server, SELECT listesinde takma adsız tekrar eden sütun ORDER BY ya da GROUP BY'da çıplak adla anılınca "Ambiguous column name"
+        // (209) verir. Sahte Logo sorgu metnini çalıştırmadığı için kural burada metin üzerinden tutulur: listede aynı çıplak sütun (öneksiz,
+        // takma adsız) iki kez geçmez; ORDER BY / GROUP BY'daki çıplak ad birden çok çıktı sütununa denk gelmez.
+        static void T_sorgu_secim_listesinde_takma_adsiz_ayni_sutun_yok()
+        {
+            var q = new Sorgular(7, 3);
+            var hatalar = new List<string>();
+            foreach (var a in typeof(Sorgular).GetFields())
+            {
+                if (a.FieldType != typeof(string) || a.IsStatic) continue;
+                foreach (var h in AyniSutunlar((string)a.GetValue(q))) hatalar.Add(a.Name + ": " + h);
+            }
+            Dogru(hatalar.Count == 0, string.Join("; ", hatalar));
+            Dogru(AyniSutunlar("SELECT TOP (@enCok) LOGICALREF, CODE, NULL, NULL, CODE, NAME FROM LG_007_PROJECT ORDER BY CODE").Count > 0, "çıplak tekrar yakalanır");
+            Dogru(AyniSutunlar("SELECT C.CODE, U.CODE FROM LG_007_CLCARD C JOIN LG_007_UNITSETL U ON 1 = 1 ORDER BY CODE").Count > 0, "çıplak ORDER BY iki sütuna denk");
+            Dogru(AyniSutunlar("SELECT X.A FROM T X GROUP BY X.A, B, B").Count == 0, "listede olmayan ad sayılmaz");
+            Dogru(AyniSutunlar("SELECT TOP 5 P.CODE, P.CODE AS PROJE_KODU, NULL, NULL, (SELECT COUNT(*) FROM LG_007_ITEMS I WHERE I.CODE = P.CODE) FROM LG_007_PROJECT P ORDER BY P.CODE").Count == 0,
+                "önekli, takma adlı tekrar ve alt sorgu geçer");
+        }
+
+        static readonly System.Text.RegularExpressions.Regex CiplakAd = new System.Text.RegularExpressions.Regex("^[A-Za-z_][A-Za-z0-9_]*$");
+        static readonly System.Text.RegularExpressions.Regex TakmaAd = new System.Text.RegularExpressions.Regex(@"\s+AS\s+", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex Siralama = new System.Text.RegularExpressions.Regex(@"\b(?:ORDER|GROUP)\s+BY\s+([^()]*)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        static readonly System.Text.RegularExpressions.Regex SiralamaSonu = new System.Text.RegularExpressions.Regex(@"\b(?:ASC|DESC|HAVING|OFFSET|WHERE|UNION)\b.*$", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
+        static bool AdHarfi(char c) { return char.IsLetterOrDigit(c) || c == '_' || c == '@'; }
+
+        // SELECT'ten sonraki, aynı derinlikteki FROM'a kadar olan listenin öğeleri (TOP ve DISTINCT atlanır; alt sorgu parantez içinde kalır).
+        static List<string> SecimListesi(string sql, int i)
+        {
+            var u = sql.ToUpperInvariant();
+            while (i < u.Length && char.IsWhiteSpace(u[i])) i++;
+            if (string.CompareOrdinal(u, i, "TOP", 0, 3) == 0 && i + 3 < u.Length && !AdHarfi(u[i + 3]))
+            {
+                i += 3;
+                while (i < u.Length && char.IsWhiteSpace(u[i])) i++;
+                if (i < u.Length && u[i] == '(') { while (i < u.Length && u[i] != ')') i++; i++; }
+                else while (i < u.Length && char.IsDigit(u[i])) i++;
+            }
+            while (i < u.Length && char.IsWhiteSpace(u[i])) i++;
+            if (string.CompareOrdinal(u, i, "DISTINCT ", 0, 9) == 0) i += 9;
+            var ogeler = new List<string>();
+            int derinlik = 0, bas = i, j = i;
+            for (; j < u.Length; j++)
+            {
+                var c = u[j];
+                if (c == '(') derinlik++;
+                else if (c == ')') { if (derinlik == 0) break; derinlik--; }
+                else if (c == ',' && derinlik == 0) { ogeler.Add(sql.Substring(bas, j - bas).Trim()); bas = j + 1; }
+                else if (derinlik == 0 && string.CompareOrdinal(u, j, "FROM", 0, 4) == 0 && (j == 0 || !AdHarfi(u[j - 1])) && (j + 4 >= u.Length || !AdHarfi(u[j + 4]))) break;
+            }
+            ogeler.Add(sql.Substring(bas, j - bas).Trim());
+            return ogeler;
+        }
+
+        static List<string> AyniSutunlar(string sql)
+        {
+            var sonuc = new List<string>();
+            if (sql == null) return sonuc;
+            var u = sql.ToUpperInvariant();
+            var ciktilar = new List<List<string>>();
+            for (var i = u.IndexOf("SELECT", StringComparison.Ordinal); i >= 0; i = u.IndexOf("SELECT", i + 6, StringComparison.Ordinal))
+            {
+                if ((i > 0 && AdHarfi(u[i - 1])) || (i + 6 < u.Length && AdHarfi(u[i + 6]))) continue;
+                var ogeler = SecimListesi(sql, i + 6);
+                var gorulen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var adlar = new List<string>();
+                foreach (var o in ogeler)
+                {
+                    if (CiplakAd.IsMatch(o) && !string.Equals(o, "NULL", StringComparison.OrdinalIgnoreCase) && !gorulen.Add(o))
+                        sonuc.Add("'" + o + "' takma adsız iki kez seçiliyor");
+                    var parca = TakmaAd.Split(o);
+                    var son = parca[parca.Length - 1].Trim();
+                    adlar.Add(son.Substring(son.LastIndexOf('.') + 1).ToUpperInvariant());
+                }
+                ciktilar.Add(adlar);
+            }
+            foreach (System.Text.RegularExpressions.Match m in Siralama.Matches(sql))
+            {
+                foreach (var ham in m.Groups[1].Value.Split(','))
+                {
+                    var ad = SiralamaSonu.Replace(ham, "").Trim();
+                    if (!CiplakAd.IsMatch(ad)) continue;
+                    foreach (var adlar in ciktilar)
+                        if (adlar.Count(x => x == ad.ToUpperInvariant()) > 1) sonuc.Add("sıralamadaki '" + ad + "' birden çok sütuna denk");
+                }
+            }
+            return sonuc;
+        }
+
         static void T_butun_sorgular_yalniz_select_ve_firma_donem_tablolarini_kullanir()
         {
             var q = new Sorgular(7, 3);
@@ -1893,7 +1983,7 @@ namespace LogoYardimcisi
             Icerir(q.BelgeAraTalep, "LG_007_03_DEMANDLINE L LEFT JOIN LG_007_ITEMS I ON I.LOGICALREF = L.ITEMREF WHERE L.DEMANDFICHEREF = H.LOGICALREF");
             Icermez(q.BelgeAraTalep, "STOCKREF");
             Icermez(q.BelgeSatirTalep, "STOCKREF");
-            Icerir(q.BelgeAraProje, "FROM LG_007_PROJECT WHERE");
+            Icerir(q.BelgeAraProje, "FROM LG_007_PROJECT P WHERE");
             Icerir(q.BelgeSatirSiparis, "L.ORDFICHEREF IN ({0})");
             Icerir(q.BelgeAraSatisSiparisi, "C.DEFINITION_ LIKE @desen ESCAPE");
             Icerir(q.TopluAlisFiyatlari, "LG_007_03_STLINE");
