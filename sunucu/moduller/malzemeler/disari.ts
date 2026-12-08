@@ -124,6 +124,7 @@ export { alternatifZarfiOku, alternatifDegerlendir } from './alternatif/servis.t
 export { kartinAlternatifKartlari } from './alternatif/servis.ts';
 // 3593: talep ve satın almada işaretlenebilen alternatif kartları (kullanım yerine göre) ve tek satır özetleri. Yetki denetlemez.
 export { alternatifKartiSecenekleri } from './alternatif/servis.ts';
+export type { AlternatifBaglamlari } from './alternatif/servis.ts';
 export type { AlternatifKartiSecenegi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 // 3463-1b: kartın eşdeğer grubu (kart dahil); plan ve stok grubun stoğunu birlikte sayar.
 // 3593 (Risk S3-S7): teklifte seçilen alternatif kartının bugünkü sınırı, ana kartın nitelikleri ve saf denetimleri (dondurulmuş sınıra

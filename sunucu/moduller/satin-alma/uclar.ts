@@ -2,7 +2,7 @@ import { ikiliCevap, uc } from '#cekirdek/uc.ts';
 import { ikinciMenuSayacSemasi } from '#paylasilan/ikinci-menu.ts';
 import {
   teklifIstekFormuCevabi, teklifIstekFormuKaydetGovdesi,
-  kabulZarfiCevabi, kalemZarflariCevabi, kabulZarfiParametresi,
+  kabulZarfiCevabi, kalemZarflariCevabi, kabulZarfiParametresi, kabulZarfiSorgusu,
   acilisCevabi, disOperasyonlarCevabi, disOperasyonAyrintisiCevabi, disOperasyonParametresi, fasonSureleriCevabi, fasonSureleriSorgusu, ayarlarKaydetGovdesi, onayKisileriCevabi, hizliAcGovdesi, talebimiDuzenleGovdesi, talebimGuncellemeGovdesi, alternatifIzniGovdesi, talebimSemasi, taleplerimCevabi, taleplerimSorgusu, ayarlarSemasi, firmaParametresi, firmaSecenekleriCevabi, firmaSecenekleriSorgusu, katalogKaydetGovdesi, malzemeSecenekleriCevabi, malzemeSecenekleriSorgusu, katalogSemasi, katalogSilGovdesi, talepGovdesi, acikEmirlerCevabi, projeSecenekleriCevabi, onTalepleriCevabi, onTalepYoksayGovdesi, onTalepGeriAlGovdesi,
   iptaliGeriAlCevabi, iptaliGeriAlGovdesi, talepAyirGovdesi, parcaliOnayaGonderGovdesi, parcaliOnayaGonderCevabi, talepBirlestirGovdesi, satinAlmaOzetiCevabi, degerlendirmeCevabi, kartAyrintilariCevabi, stokYokIstekleriCevabi, odemePlaniGovdesi, siparisTakibiCevabi, siparisBelgeleriCevabi, siparisBelgesiGovdesi, siparisBelgesiParametresi, siparisSatiriParametresi, siparisFaturalariCevabi, siparisFaturalariSorgusu, siparisFaturasiGovdesi, siparisKalemiDegistirGovdesi, siparisKapatGovdesi, siparisLogoBekletGovdesi, teslimYontemiGovdesi, talepKaydetGovdesi, talepParametresi, talepSemasi, talepSilGovdesi, tamamCevabi, tedarikciKaydetGovdesi, tedarikciSemasi,
   siparisGrubuAyirGovdesi, siparisGrubuBirlestirGovdesi, siparisGrubuParametresi, siparisGrubuSemasi,
@@ -83,7 +83,8 @@ export const uclar = [
   // 3437 a (dilim 2): talep formunda kalemin kabul sınırı kartın alternatif zarfından gelir; satın alma da aynı zarfı okur.
   uc({
     yontem: 'GET', yol: '/satin-alma-kabul-zarfi/:no', yetki: { biri: ['satin-alma.talep-ac', 'satin-alma.oku', 'satin-alma.yaz'] },
-    parametre: kabulZarfiParametresi, cevap: kabulZarfiCevabi, isle: ({ db, parametre }) => servis.kabulZarfi(db, parametre.no),
+    parametre: kabulZarfiParametresi, sorgu: kabulZarfiSorgusu, cevap: kabulZarfiCevabi,
+    isle: ({ db, parametre, sorgu }) => servis.kabulZarfi(db, parametre.no, sorgu.uretimEmriId ?? null),
   }),
   // 3437 a (dilim 3a): teklif formu kalemlerin daraltılmış zarfını okur (alternatif satırı); teklifi gören satın alma okur.
   uc({

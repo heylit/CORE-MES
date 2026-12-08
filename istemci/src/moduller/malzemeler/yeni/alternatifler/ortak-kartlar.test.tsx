@@ -125,7 +125,7 @@ const ANA = {
   kimlik: 'k7', no: 7, surum: 2, kayit: { id: 'k7', tur: 'hammadde', form: 'cubuk', com: { kod: 'ORN-HM-0700', ad: 'ORN mil Ø14', birim: 'm' } },
 } as unknown as KatalogKarti;
 const BAGLI_SET: KartAlternatifleriCevabi['setler'][number] = {
-  id: 71, ad: ORTAK.ad, tur: 'ust', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: null, genisOnay: false,
+  id: 71, ad: ORTAK.ad, tur: 'ust', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: null, genisOnay: false, kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null }, onaylar: [],
   nitelikler: ORTAK.nitelikler, uyanSayisi: 0, uyanlar: [], surum: 4, guncelleme: '2026-12-01T11:00:00Z', ortakKart: { id: 5, ad: ORTAK.ad },
 };
 const KENDI_SET: KartAlternatifleriCevabi['setler'][number] = { ...BAGLI_SET, id: 72, ad: 'ORN kendi kartı', sira: 1, ortakKart: null };

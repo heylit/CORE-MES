@@ -42,6 +42,13 @@ type KartSiniri = NonNullable<KalemZarfi["alternatifKartlari"]>[number];
 const TUR_ADI: Record<KartSiniri["tur"], string> = { tam: "tam", ust: "üst", sartli: "şartlı" };
 const sayi = (v: number): string => v.toLocaleString("tr-TR", { maximumFractionDigits: 3 });
 const islemListesi = (v: string): string[] => [...new Set(v.split(/[,+]/).map((x) => x.trim()).filter(Boolean))];
+// 4280 D5 (karar a): talep edenin işaretlemediği "satın almada önerilsin" kartı öneri olarak seçilir; teklif şartlı gelir, talep eden onaylar.
+// Koşul sonucu kalemin emrine göredir: koşul dışı kalmış eski işaret uyarıyla geçer.
+const kartEki = (k: KartSiniri): string => (k.degisti ? " (değişti; talep eden güncellemeli)" : "")
+  + (k.oneri ? " (öneri; talep eden onaylar)" : "")
+  + (k.kosul?.sonuc === "gecmez" ? " (koşul dışı)" : k.kosul?.sonuc === "onay-ister" ? " (müşteri onayıyla)" : k.kosul?.sonuc === "belirsiz" ? " (koşullu)" : "");
+const kartNotu = (k: KartSiniri): string => (k.oneri ? " · Satın alma önerisi: teklif şartlı kaydedilir, talep eden onaylayınca geçer." : "")
+  + (k.kosul !== undefined && k.kosul.sonuc !== "gecer" && k.kosul.nedenler.length > 0 ? ` · Koşul: ${k.kosul.nedenler.join(", ")}` : "");
 const secilenKart = (kz: KalemZarfi, a: TeklifAlternatifi | null): KartSiniri | undefined =>
   a?.kartId == null ? undefined : kz.alternatifKartlari?.find((k) => k.setId === a.kartId);
 function istenenOlcu(kz: KalemZarfi, anahtar: string): number | undefined {
@@ -112,8 +119,8 @@ export function alternatifSatiri(it: Item, q: Quote, kz: KalemZarfi): string {
   if (!ac) return `<tr class="alt-satir"><td colspan="5" class="lead"><div class="alt-kutu">${ust}${not}</div></td></tr>`;
   const kartlar = kz.alternatifKartlari ?? [];
   const kart = secilenKart(kz, a);
-  const kartSec = kartlar.length === 0 ? "" : `<label class="f alt-kart"><span>Teklif edilen</span><select data-alt="${it.id}" data-alt-kart="${it.id}"><option value="">Kabul sınırı (ana malzeme)</option>${kartlar.map((k) => `<option value="${k.setId}" ${a.kartId === k.setId ? "selected" : ""} ${k.degisti && a.kartId !== k.setId ? "disabled" : ""}>${esc(`${k.ad} · ${TUR_ADI[k.tur]}${k.degisti ? " (değişti; talep eden güncellemeli)" : ""}`)}</option>`).join("")}</select></label>`;
-  const kartOzeti = kart ? `<span class="muted small" data-alt-kart-ozet="">${esc(`${kart.ad}: ${kart.ozet}`)}</span>` : "";
+  const kartSec = kartlar.length === 0 ? "" : `<label class="f alt-kart"><span>Teklif edilen</span><select data-alt="${it.id}" data-alt-kart="${it.id}"><option value="">Kabul sınırı (ana malzeme)</option>${kartlar.map((k) => `<option value="${k.setId}" ${a.kartId === k.setId ? "selected" : ""} ${k.degisti && a.kartId !== k.setId ? "disabled" : ""}>${esc(`${k.ad} · ${TUR_ADI[k.tur]}${kartEki(k)}`)}</option>`).join("")}</select></label>`;
+  const kartOzeti = kart ? `<span class="muted small" data-alt-kart-ozet="">${esc(`${kart.ad}: ${kart.ozet}${kartNotu(kart)}`)}</span>` : "";
   const birebir = new Set((kart?.sinir ?? []).filter((x) => x.birebir && x.degerler === null).map((x) => x.nitelik as string));
   const olculer = [...z.olcu.map((o) => ({ anahtar: o.anahtar, istenen: o.istenen, ipucu: kart ? "" : `en çok ${numIn(o.enCok)}` })),
     ...(z.boy && z.boy.istenen !== null ? [{ anahtar: z.boy.anahtar, istenen: z.boy.istenen, ipucu: kart ? "" : z.boy.uzunKesilir ? "uzun kesilir" : "aynı" }] : [])];
