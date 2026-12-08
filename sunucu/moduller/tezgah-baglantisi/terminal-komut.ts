@@ -69,7 +69,7 @@ export async function farkOku(db: Db, h: TerminalHedefi, simdi: Date): Promise<T
 
 // Yazmadan sonra, emir komutunun kilidi altında (Risk f2, t3): makinedeki açık iş aynı adım olmalı.
 // Durdurma kullanımı kapatır: o komuttan sonra makinede açık iş olmaması beklenir, başka iş açılmış olmamalı.
-async function hedefDegismedi(db: Db, h: TerminalHedefi, kapanabilir: boolean): Promise<void> {
+export async function hedefDegismedi(db: Db, h: TerminalHedefi, kapanabilir: boolean): Promise<void> {
   const is = (await makinelerdekiIsler(db, [h.makineId])).get(h.makineId);
   if (is === undefined && kapanabilir) return;
   if (is?.isEmriId !== h.isEmriId || is.emirId !== h.emirId) throw cakisma(IS_DEGISTI);

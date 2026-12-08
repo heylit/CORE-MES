@@ -9,6 +9,7 @@ import { ORNEK_DURUM } from './fikstur.ts';
 import { ORNEK_DURUS, ORNEK_SAYIM } from './fikstur-deneme.ts';
 import type { TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { act, waitFor } from '@testing-library/react';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { DURUS_TEZGAH_CALISIYOR, FARK_YOK_NOTU, MakineTerminali, ORNEK_TERMINAL_NOTU } from './MakineTerminali.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
@@ -155,7 +156,7 @@ interface Yazan {
   terminal?: TerminalDurumCevabi[]; yetkili?: boolean; smartesli?: boolean; tezgahDurumu?: TezgahDurumu; komut?: { durum: number; govde: unknown };
 }
 function yazan({ terminal = [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null }], yetkili = true, smartesli = false, tezgahDurumu = 'calisiyor', komut = { durum: 200, govde: { emirId: 11, isEmriId: 21 } } }: Yazan = {}) {
-  const istekler: { yontem: string; adres: string; govde: unknown }[] = [];
+  const istekler: { yontem: string; adres: string; govde: unknown; kimlik?: string }[] = [];
   const durum = ORNEK_DURUM();
   const t = durum.tezgahlar.find((x) => x.cihazAdi === 'ORN-T01')!;
   if (!smartesli) t.smartes = null;
@@ -163,7 +164,8 @@ function yazan({ terminal = [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: 
   let okuma = 0;
   vi.stubGlobal('fetch', vi.fn(async (a: string, s?: RequestInit) => {
     const yontem = s?.method ?? 'GET';
-    istekler.push({ yontem, adres: a, govde: typeof s?.body === 'string' ? JSON.parse(s.body) as unknown : undefined });
+    const kimlik = (s?.headers as Record<string, string> | undefined)?.[ISTEK_KIMLIGI_BASLIGI];
+    istekler.push({ yontem, adres: a, govde: typeof s?.body === 'string' ? JSON.parse(s.body) as unknown : undefined, ...(kimlik === undefined ? {} : { kimlik }) });
     if (a.endsWith('/api/oturum')) return json(200, { kullanici: { id: 1, ad: 'ORN Operatör', kullaniciAdi: 'orn', islemler: yetkili ? ['sayfa.tezgah-baglantisi', 'terminal.uret'] : ['sayfa.tezgah-baglantisi'], roller: [] } });
     if (yontem !== 'GET') return KOMUT_UCU.test(a) ? json(komut.durum, komut.govde) : json(404, { kod: 'BULUNAMADI', mesaj: 'yok' });
     if (a.endsWith('/tezgah-baglantisi/terminal/ORN-T01')) { const c = terminal[Math.min(okuma, terminal.length - 1)]; okuma += 1; return json(200, c); }
@@ -275,6 +277,7 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
     fireEvent.click(dugme('Duruş nedeni'));
     const p = await screen.findByRole('dialog');
     await within(p).findByRole('option', { name: 'ORN Takım değişimi' });
+    expect((within(p).getByRole('button', { name: /İşi durdur/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.change(within(p).getByLabelText(/Duruş nedeni/), { target: { value: '6' } });
     fireEvent.click(within(p).getByRole('button', { name: /İşi durdur/ }));
     await waitFor(() => { expect(k.yazmalar()).toHaveLength(1); });
@@ -283,6 +286,7 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
     const d = yazan({ terminal: [{ is: { ...IS, durdu: true }, fark: null, tezgah: null, terminal: null, neden: 'İş durdu; sayım için önce devam edin.' }] });
     await etkin('Devam');
     expect(dugme('Fire').disabled).toBe(true);
+    expect(dugme('Bitir').disabled).toBe(true);
     fireEvent.click(dugme('Devam'));
     await waitFor(() => { expect(d.yazmalar()).toHaveLength(1); });
     expect(d.yazmalar()[0]!.adres).toMatch(/\/devam$/);
@@ -302,6 +306,34 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
     vi.useRealTimers();
     await waitFor(() => { expect(k.yazmalar()).toHaveLength(1); });
     expect(k.yazmalar()[0]!.adres).toMatch(/\/bitir$/);
+  });
+
+  it('Devam reddi düğmelerin altında uyarı olarak yazar', async () => {
+    yazan({
+      terminal: [{ is: { ...IS, durdu: true }, fark: null, tezgah: null, terminal: null, neden: 'İş durdu; sayım için önce devam edin.' }],
+      komut: { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'ORN devam reddedildi' } satisfies HataGovdesi },
+    });
+    await etkin('Devam');
+    fireEvent.click(dugme('Devam'));
+    expect((await screen.findByRole('alert')).textContent).toContain('ORN devam reddedildi');
+  });
+
+  it('her komut istek kimliğiyle gider; iki basış iki ayrı kimlik', async () => {
+    const k = yazan();
+    for (let i = 0; i < 2; i += 1) {
+      await etkin('Fire');
+      fireEvent.click(dugme('Fire'));
+      const p = await screen.findByRole('dialog');
+      fireEvent.change(within(p).getByLabelText(/Adet/), { target: { value: '1' } });
+      await within(p).findByRole('option', { name: 'ORN Ölçü dışı' });
+      fireEvent.change(within(p).getByLabelText(/Fire nedeni/), { target: { value: '4' } });
+      fireEvent.click(within(p).getByRole('button', { name: /Fireyi yaz/ }));
+      await waitFor(() => { expect(k.yazmalar()).toHaveLength(i + 1); });
+      await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    }
+    const kimlikler = k.yazmalar().map((y) => y.kimlik);
+    expect(kimlikler.every((x) => typeof x === 'string' && x.length > 0)).toBe(true);
+    expect(new Set(kimlikler).size).toBe(2);
   });
 
   it('ekran yalnız beş komut ucuna yazar', async () => {
