@@ -1,14 +1,15 @@
 import { uc } from '#cekirdek/uc.ts';
 import { tezgahAyrintisiCevabi, tezgahBaglantisiDurumCevabi, tezgahParametresi, tezgahTakimTablosuCevabi, tezgahTuruCevabi, tezgahTuruGovdesi } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import {
-  denemeSorgusu, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
+  denemeSorgusu, terminalDurdurGovdesi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
 } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { ortamIstemcisi } from './baglanti.ts';
 import * as deneme from './deneme-servis.ts';
 import { lsv2Bellegi, turBellegi } from './isler.ts';
 import * as servis from './servis.ts';
+import { terminalKomutu } from './terminal-komut.ts';
 
-// Deneme ekranı okunan değerleri yalnız gösterir; tek yazma tezgâh türü seçimidir (çizim ayarı). Sayfa işlemi hiçbir role verilmez (yalnız yönetici).
+// Deneme ekranı okunan değerleri gösterir; yazmalar tezgâh türü seçimi, eşleme ve örnek terminal komutlarıdır. Sayfa işlemi hiçbir role verilmez (yalnız yönetici).
 export const uclar = [
   uc({
     yontem: 'GET',
@@ -102,5 +103,54 @@ export const uclar = [
     sorgu: denemeSorgusu,
     cevap: tezgahGecisCevabi,
     isle: ({ db }) => deneme.gecis(db),
+  }),
+  // Örnek makine terminali (4289): üretim emrine Üretim Terminali'nin yetkisiyle yazar (yeni işlem yok); tezgâha hiçbir şey gönderilmez.
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/terminal/:cihazAdi/sayim-onayla',
+    tekrarKorumali: true,
+    yetki: 'terminal.uret',
+    parametre: tezgahParametresi,
+    govde: terminalSayimOnayGovdesi,
+    cevap: terminalKomutCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'sayim-onayla', govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/terminal/:cihazAdi/fire',
+    tekrarKorumali: true,
+    yetki: 'terminal.uret',
+    parametre: tezgahParametresi,
+    govde: terminalFireGovdesi,
+    cevap: terminalKomutCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'fire', govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/terminal/:cihazAdi/durdur',
+    tekrarKorumali: true,
+    yetki: 'terminal.uret',
+    parametre: tezgahParametresi,
+    govde: terminalDurdurGovdesi,
+    cevap: terminalKomutCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'durdur', govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/terminal/:cihazAdi/devam',
+    tekrarKorumali: true,
+    yetki: 'terminal.uret',
+    parametre: tezgahParametresi,
+    cevap: terminalKomutCevabi,
+    isle: ({ db, kullanici, parametre }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'devam', null),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/terminal/:cihazAdi/bitir',
+    tekrarKorumali: true,
+    yetki: 'terminal.uret',
+    parametre: tezgahParametresi,
+    cevap: terminalKomutCevabi,
+    isle: ({ db, kullanici, parametre }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'bitir', null),
   }),
 ];
