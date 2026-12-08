@@ -15,7 +15,7 @@ import { smartesIstemcisiKur } from './istemci.ts';
 import { DOGRUDAN_SINIRI, dogrudanKayitAni, eksiFarkBekler, ONAY_ILETILERI, sayimYazimiKipi, yaslanmisAn } from './kurallar.ts';
 import { sahteSmartesAc } from './sahte-smartes.ts';
 import type { SahteCevap, SahteSmartes } from './sahte-smartes.ts';
-import { gonderimTuru, hareketleriYaz, kaliteAmbarTuru, okumaTuru, sayimlariYaz, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
+import { gonderimTuru, hareketleriYaz, kaliteAmbarTuru, listeTuru, okumaTuru, sayimlariYaz, yeniBekleyenBellegi, yeniOkumaBellegi } from './servis.ts';
 import type { TurOrtami } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -495,6 +495,104 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     assert.equal((await fireKuyrugu(9511))[0]?.durum, 'yazildi');
   });
 
+  /* ---------------- D3: Test bakışı eksikleri (Z1, Z2, Z9b, Z9c, Z10a, Z14, Z15, Z21) ---------------- */
+
+  const kisiEkle = async (kullaniciAdi: string, smartesKod: string, aktif = true) => {
+    const id = await vt().tx((db) => yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA }));
+    if (!aktif) await sahip().sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [id]);
+    await sahip().sorgu("INSERT INTO smartes_esleme (tur, tmi_id, smartes_kod, guncelleyen_kisi_id) VALUES ('kullanici', $1, $2, $3)", [id, smartesKod, yoneticiId]);
+    return id;
+  };
+  const fireListesiOku = async (satirlar: Record<string, string>[]) => {
+    sahte.isleyiciler.set('RejectsList', () => tablo(satirlar));
+    simdi += 61_000;
+    await listeTuru(vt(), turOrtami(), { turler: ['fire'], zorla: true });
+  };
+
+  test('4277 D3 kişi: fire kişisi fire\'in makinesindeki ve en son okunan durum satırından (Z1, Z2); pasif kişiye eşliyse yazılmaz (Z21, k7)', async () => {
+    await fireEsle('ORN Kisi D3', 'hurda');
+    const baska = await kisiEkle('sdu-op4', 'ORN-OP4');
+    // Z1: aynı iş emri no'su başka makinede, başka kullanıcıyla, daha büyük kimlikle (makine süzgeci kalkarsa o seçilir).
+    const k1 = await kur();
+    await baslat(k1);
+    await oku([satir(k1, 9431, 0), satir(k1, 9432, 0, { MACHINE_CODE: 'ORN-YABANCI', USER_CODE: 'ORN-OP4' })]);
+    await fireOku([fireSatiri(k1, 9531, 'ORN Kisi D3', 1)]);
+    assert.deepEqual((await hurdalar(k1)).map((x) => [x.adet, x.kisi_id]), [[1, operatorId]], 'fire\'in makinesinin satırı');
+    assert.equal((await fireKuyrugu(9531))[0]?.kisi_kaynagi, '9431');
+    // Z2: aynı iş emri ve makinede iki durum satırı; sonra okunan (küçük kimlikli) satırın kişisi.
+    const k2 = await kur();
+    await baslat(k2);
+    await oku([satir(k2, 9442, 0, { USER_CODE: 'ORN-OP4' })]);
+    await oku([satir(k2, 9441, 0)]);
+    await fireOku([fireSatiri(k2, 9541, 'ORN Kisi D3', 1)]);
+    assert.deepEqual((await hurdalar(k2)).map((x) => [x.adet, x.kisi_id]), [[1, operatorId]], 'en son okunan durum satırı');
+    assert.notEqual(baska, operatorId);
+    // Z21: durum satırının kullanıcısı pasif kişiye eşli: fire yazılmaz, kişi eşlemesi bekler.
+    await kisiEkle('sdu-pasif5', 'ORN-OP5', false);
+    const k3 = await kur();
+    await baslat(k3);
+    await oku([satir(k3, 9451, 0, { USER_CODE: 'ORN-OP5' })]);
+    await fireOku([fireSatiri(k3, 9551, 'ORN Kisi D3', 2)]);
+    assert.equal((await hurdalar(k3)).length, 0, 'pasif kişi adına fire yazılmaz');
+    assert.deepEqual((await fireKuyrugu(9551)).map((x) => [x.durum, x.bekleme]), [['bekliyor', 'kisi-eslenmedi']]);
+  });
+
+  test('4277 D3 tetik: öneri onayıyla (Z9b) ve CORE\'a aktarmayla (Z9c) eşlenen fire hemen yazılır', async () => {
+    // Z9b: SmartES fire adıyla aynı adlı CORE hata nedeni öneri olur; öneri onaylanınca bekleyen fire Hatalı parça olarak yazılır.
+    await sahip().sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('ORN-D3Z9B', 'ORN Oneri Z9b', 990)");
+    const k1 = await kur();
+    await baslat(k1);
+    await oku([satir(k1, 9461, 0)]);
+    await fireOku([fireSatiri(k1, 9561, 'ORN Oneri Z9b', 2)]);
+    assert.deepEqual((await fireKuyrugu(9561)).map((x) => [x.durum, x.bekleme]), [['bekliyor', 'fire-eslenmedi']]);
+    await fireListesiOku([{ ID: '9861', NAME: 'ORN Oneri Z9b' }]);
+    const g = (await istek('GET', '/smartes/gelen-adlar?tur=fire')).json() as { satirlar: { anahtar: string; ad: string; oneri: { id: number } | null }[] };
+    const onerili = g.satirlar.find((x) => x.ad === 'ORN Oneri Z9b');
+    assert.ok(onerili?.oneri, 'aynı adlı neden öneri olur');
+    const onay = await istek('POST', '/smartes/gelen-adlar/onerileri-onayla', { tur: 'fire', satirlar: [{ anahtar: onerili.anahtar, nedenId: onerili.oneri.id }] });
+    assert.equal(onay.statusCode, 200, onay.body);
+    assert.equal(await hatalilar(k1), 2, 'öneri onayı fireyi hemen yazar');
+    assert.equal((await fireKuyrugu(9561))[0]?.durum, 'yazildi');
+    // Z9c: CORE'a aktarma yeni neden ekleyip eşler; bekleyen fire hemen yazılır.
+    const k2 = await kur();
+    await baslat(k2);
+    await oku([satir(k2, 9471, 0)]);
+    await fireOku([fireSatiri(k2, 9571, 'ORN Aktar Z9c', 3)]);
+    assert.deepEqual((await fireKuyrugu(9571)).map((x) => [x.durum, x.bekleme]), [['bekliyor', 'fire-eslenmedi']]);
+    await fireListesiOku([{ ID: '9871', NAME: 'ORN Aktar Z9c' }]);
+    const aktar = await istek('POST', '/smartes/gelen-adlar/aktar', { tur: 'fire' });
+    assert.equal(aktar.statusCode, 200, aktar.body);
+    assert.equal(await hatalilar(k2), 3, 'aktarma fireyi hemen yazar');
+    assert.equal((await fireKuyrugu(9571))[0]?.durum, 'yazildi');
+  });
+
+  test('4277 D3 sıra: aynı red kaydında açık fark sonrakini bekletir (Z14); eşleme gelince arka arkaya farklar aynı turda yazılır (Z15)', async () => {
+    await fireEsle('ORN Sira Z14', 'hurda');
+    const k1 = await kur();
+    await baslat(k1);
+    await oku([satir(k1, 9481, 0)]);
+    await fireOku([fireSatiri(k1, 9581, 'ORN Sira Z14', 2)]);
+    await fireOku([fireSatiri(k1, 9581, 'ORN Sira Z14', 1)]);
+    await fireOku([fireSatiri(k1, 9581, 'ORN Sira Z14', 3)]);
+    const [, eksi, arka] = await fireKuyrugu(9581);
+    assert.deepEqual([eksi?.adet, eksi?.durum, eksi?.hata], [-1, 'hata', ONAY_ILETILERI.eksiFire]);
+    assert.deepEqual([arka?.adet, arka?.durum], [2, 'bekliyor'], 'önceki fark yazılmadan sonraki denenmez');
+    assert.deepEqual((await hurdalar(k1)).map((x) => x.adet), [2]);
+    await vt().tx((db) => sayimlariYaz(db, new Date(simdi), { yeniden: true }));
+    assert.deepEqual((await hurdalar(k1)).map((x) => x.adet), [2], 'yeniden denemede de sıra korunur');
+    // Z15: eşlenmemiş fire iki fark biriktirir; eşleme gelince ikisi aynı istekte yazılır.
+    const k2 = await kur();
+    await baslat(k2);
+    await oku([satir(k2, 9491, 0)]);
+    await fireOku([fireSatiri(k2, 9591, 'ORN Sira Z15', 2)]);
+    await fireOku([fireSatiri(k2, 9591, 'ORN Sira Z15', 3)]);
+    assert.deepEqual((await fireKuyrugu(9591)).map((x) => [x.adet, x.durum]), [[2, 'bekliyor'], [1, 'bekliyor']]);
+    const esle = await istek('POST', '/smartes/gelen-adlar/esle', { tur: 'fire', anahtar: 'ad:ORN Sira Z15', nedenId: await hurdaNedeni(), sonuc: 'hurda', surum: null });
+    assert.equal(esle.statusCode, 200, esle.body);
+    assert.deepEqual((await hurdalar(k2)).map((x) => x.adet), [2, 1]);
+    assert.deepEqual((await fireKuyrugu(9591)).map((x) => x.durum), ['yazildi', 'yazildi']);
+  });
+
   test('4277 D3: Onayla kipinde fire kendiliğinden yazılmaz, onay bekler', async () => {
     await ayar('smartes.sayim-yazimi', 'onayla');
     try {
@@ -502,8 +600,11 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
       await baslat(k);
       await oku([satir(k, 9421, 0)]);
       await fireOku([fireSatiri(k, 9521, 'ORN Kirik D3', 1)]);
-      assert.deepEqual((await fireKuyrugu(9521)).map((x) => [x.durum, x.dogrudan, x.bekleme]), [['bekliyor', false, null]]);
+      assert.deepEqual((await fireKuyrugu(9521)).map((x) => [x.tur, x.durum, x.dogrudan, x.bekleme]), [['hurda', 'bekliyor', false, null]]);
       assert.equal((await hurdalar(k)).length, 0);
+      // Z10a: yalnız REJECT_NAME taşıyan red satırının kuyruk türü eşlemenin türüdür.
+      await fireOku([fireSatiri(k, 9522, 'ORN Fazla D3', 1)]);
+      assert.deepEqual((await fireKuyrugu(9522)).map((x) => [x.tur, x.durum, x.bekleme]), [['sayim-duzeltme', 'bekliyor', null]]);
     } finally {
       await ayar('smartes.sayim-yazimi', 'dogrudan');
     }
