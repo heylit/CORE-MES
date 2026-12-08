@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { AlternatifTanimlariCevabi, KartAlternatifleriCevabi, OrtakAlternatifKarti, OrtakKartlarCevabi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import type { KatalogKarti } from '../tipler.ts';
@@ -131,9 +132,9 @@ const KENDI_SET: KartAlternatifleriCevabi['setler'][number] = { ...BAGLI_SET, id
 const BOLUM: KartAlternatifleriCevabi = { siniri: [], esdegerler: [], setler: [BAGLI_SET, KENDI_SET], secili: [], genisEsik: 50, hesap: '2026-12-01T11:00:00Z' };
 const TANIM: MalzemeYetkisi = { ...YETKISIZ, oku: true, yaz: true, tanimYaz: true };
 const foyAc = (yetki: MalzemeYetkisi) => render(
-  <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici>
+  <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici><MemoryRouter>
     <KartAlternatifleri kart={ANA} kartlar={[ANA]} yetki={yetki} ac={vi.fn()} />
-  </BildirimSaglayici></QueryClientProvider>,
+  </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
 );
 const foyYollari = (ek = {}) => ({
   'GET /malzeme-alternatifleri/zarf/7': () => json(200, { kart: { no: 7, kod: 'ORN-HM-0700', ad: 'ORN mil Ø14', aile: 'metal', sinif: 'paslanmaz' }, zarf: null, kartlar: [] }),

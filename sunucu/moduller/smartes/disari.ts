@@ -6,6 +6,10 @@ export { coreOeeCozucusuKaydet } from './servis.ts';
 // 4248 G4: Üretim akışının SmartES satırları (yazılmamış ya da duruş nedeni eşlenmeden yazılmış hareketler). Yetkiyi (sayfa.smartes)
 // çağıranın ucu denetler.
 export { uretimAkisiHareketleri, type SmartesAkisSatiri } from './uretim-akisi/sorgular.ts';
+// 4277 D4: yazılamayan doğrudan sayım ve fire; neden türü kayıttaki iletiden (ham ileti akışa çıkmaz).
+export { uretimAkisiSayimlari, type SmartesSayimAkisSatiri } from './uretim-akisi/sorgular.ts';
+export { sayimYazilamamaNedeni } from './servis.ts';
+export type { SayimYazilamamaTuru } from './kurallar.ts';
 export type { CoreOeeCozucusu } from './servis.ts';
 
 // Güvenlik Merkezi ayar denetimi (2164) yalnız bağlantının açık olup olmadığını okur; adres modülden çıkmaz.

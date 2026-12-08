@@ -36,8 +36,10 @@ test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenl
   await expect(secenek).toBeVisible();
   await expect(page.getByRole('button', { name: /^(CSV|CSV indir|Görünüm)$/ })).toHaveCount(0);
   if ((page.viewportSize()?.width ?? 1280) >= 768) {
-    const [sk, ck] = await Promise.all([secenek.boundingBox(), arac.getByRole('group', { name: 'Duruma göre süz' }).getByRole('button').first().boundingBox()]);
-    expect(sk!.y, 'seçenekler çiplerle aynı satırda').toBeLessThan(ck!.y + ck!.height);
+    // 4284: "Emirlerde ara" araç çubuğundadır; çiplerin yanına sığmazsa altlarına iner, seçenekler aramanın yanında kalır (ayrı satır yok).
+    const [sk, ak] = await Promise.all([secenek.boundingBox(), arac.getByRole('searchbox', { name: 'Emirlerde ara' }).boundingBox()]);
+    expect(sk!.y, 'seçenekler aramayla aynı satırda').toBeLessThan(ak!.y + ak!.height);
+    expect(sk!.y + sk!.height, 'seçenekler aramayla aynı satırda').toBeGreaterThan(ak!.y);
   }
   await secenek.click();
   await expect(page.getByRole('group', { name: 'Tablo seçenekleri' }).getByRole('button', { name: 'CSV dışa aktar' })).toBeVisible();
@@ -65,6 +67,48 @@ test('liste: açık emirler, sayılı durum çipleri, "Şu an" sütunu ve Bitenl
   await expect(cipler.getByRole('button')).toHaveText([/^Tümü/, /^Bitti/, /^İptal/]);
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'liste yazmaz').toEqual([]);
+});
+
+// 4284: ortak tabloda sütun süzgeci değer listesiyle; etkin süzgeç çip olur. Telefonda başlık yoktur, süzgeç araç satırındaki penceredir.
+test('süzgeç: Durum değer listesinden seçim, çip ve "Emirlerde ara"; telefonda Süzgeç penceresi', async ({ page, ag, ac }) => {
+  await ac('/uretim-emirleri');
+  const tablo = page.getByRole('table', { name: 'Üretim emirleri' });
+  await expect(tablo.getByRole('link', { name: /^MM-ORN-/ }).first()).toBeVisible();
+  const toplam = Number(/^(\d+) açık emir$/.exec((await sayac(page).innerText()).trim())?.[1]);
+  const telefon = (page.viewportSize()?.width ?? 1280) < 768;
+  let kapsam;
+  if (telefon) {
+    await expect(page.getByRole('button', { name: 'Durum sütunu' })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Süzgeç', exact: true }).click();
+    kapsam = page.getByRole('dialog', { name: 'Sütun süzgeçleri' });
+    await kapsam.locator('summary > span:first-child', { hasText: /^Durum$/ }).click();
+  } else {
+    await page.getByRole('button', { name: 'Durum sütunu' }).click();
+    kapsam = page.locator('.tc-menu');
+  }
+  const deger = kapsam.getByRole('group', { name: 'Durum değerleri' }).locator('.tc-tablo-suzgec-deger').nth(1);
+  const k = Number(await deger.locator('.tc-tablo-suzgec-sayi').innerText());
+  // Liste kendi içinde kayar; tıklama kutunun kendisine verilir.
+  await deger.locator('input').evaluate((e) => { (e as HTMLInputElement).click(); });
+  if (telefon) {
+    await expect(kapsam.getByRole('button', { name: 'Tümünü temizle' })).toBeVisible();
+    await kapsam.getByRole('button', { name: 'Sonuçları göster' }).click();
+    await expect(page.getByRole('button', { name: 'Süzgeç (1)' })).toBeVisible();
+  } else await page.keyboard.press('Escape');
+  await expect(page.getByRole('status').filter({ hasText: /açık emir/ })).toHaveText(`${String(toplam - k)} / ${String(toplam)} açık emir`);
+  const cip = page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Durum süzgecini kaldır/ });
+  await expect(cip).toBeVisible();
+  await cip.click();
+  await expect(sayac(page)).toHaveText(`${String(toplam)} açık emir`);
+
+  const ara = page.getByRole('searchbox', { name: 'Emirlerde ara' });
+  await ara.fill('MM-ORN');
+  await expect(page).toHaveURL(/ara=MM-ORN/);
+  await expect(sayac(page)).toHaveText(`${String(toplam)} açık emir`);
+  await ara.fill('ORN-YOK-4284');
+  await expect(page.getByRole('button', { name: 'Bitenlerde ara' })).toBeVisible();
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'süzgeç ve arama yazmaz').toEqual([]);
 });
 
 test('emir sayfası: satırdan açılır; yaşam şeridi, özet ve sekmeler; geri bağlantı listeye döner', async ({ page, ag, ac }) => {

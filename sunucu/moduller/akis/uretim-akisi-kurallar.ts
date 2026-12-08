@@ -380,6 +380,46 @@ export function smartesAkisSatiri(k: SmartesAkisKaynagi): UretimAkisiSatiri {
   };
 }
 
+// ---- 4277 D4: yazılamayan SmartES sayımı (doğrudan kip) --------------------------------------------------------------------------
+export interface SmartesSayimAkisKaynagi {
+  id: string;
+  tur: string;
+  adet: number;
+  // Hata (CORE reddi) ya da bekleme (kişi/fire eşlemesi); tür smartes modülünün tanıdığı türdür.
+  hataMi: boolean;
+  neden: 'kisi-eslenmedi' | 'fire-eslenmedi' | 'adim-calismiyor' | 'emir-kapali' | 'is-emri-yok' | 'kaynak-degisti' | 'eksi-fire' | 'diger';
+  smartesKullanici: string | null;
+  fireAdi: string | null;
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  makine: AdliKimlik | null;
+  istasyon: AdliKimlik | null;
+}
+export const SMARTES_SAYIM_YAZILAMADI = 'SmartES kaydı: yazılamadı';
+const SAYIM_ISLEMI: Readonly<Record<string, string>> = {
+  saglam: 'Sayım', hurda: 'Hurda', hatali: 'Hatalı parça', 'sayim-duzeltme': 'Sayım düzeltmesi', red: 'Fire',
+};
+const SAYIM_NEDENI: Readonly<Record<SmartesSayimAkisKaynagi['neden'], string>> = {
+  'kisi-eslenmedi': 'SmartES kullanıcısı CORE kişisine eşlenmedi', 'fire-eslenmedi': 'Fire adı eşlenmedi', 'adim-calismiyor': 'adım çalışmıyor',
+  'emir-kapali': 'emir kapalı', 'is-emri-yok': 'iş emri bulunamadı', 'kaynak-degisti': 'sayım kaynağı SmartES değil',
+  'eksi-fire': 'azalan fire geri alınmaz, kaydı reddedin', diger: 'CORE kaydı reddetti',
+};
+// Satır sayı taşımaz (Risk G4 b): adet nedende yazılır; sayım yazılınca kendi Üretim satırı doğar ve bu satır akıştan düşer.
+export function smartesSayimAkisSatiri(k: SmartesSayimAkisKaynagi): UretimAkisiSatiri {
+  const ad = k.neden === 'kisi-eslenmedi' ? k.smartesKullanici : k.neden === 'fire-eslenmedi' ? k.fireAdi : null;
+  const tur = SAYIM_NEDENI[k.neden] + (ad === null || ad === '' ? '' : `: ${ad}`);
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: SAYIM_ISLEMI[k.tur] ?? 'Sayım',
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: null,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'smartes',
+    sonuc: k.hataMi ? 'reddedildi' : 'eslenemedi', sahip: null,
+    neden: `${SMARTES_SAYIM_YAZILAMADI} · ${tur} · ${String(k.adet)} adet`,
+    giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
 // ---- 4248 G2: Malzeme ve Stok satırları (stok modülünün emre bağlı istek, teslim ve hareketi) ------------------------------------
 export interface StokAkisKonumGirdisi { id: number; kod: string; ad: string | null; tur: string; istasyonId: number | null }
 export interface StokAkisKaynagi {

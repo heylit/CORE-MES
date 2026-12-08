@@ -20,7 +20,7 @@ import { KAYNAK_SUREN_IS, ikisiGecisiMi, uretimKaynagiKilitle, isMerkezleri, ist
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import {
   emirAdimlari, gunlukAralikAdetleri, isEmriOzeti, isEmriOzetleri, isEmriZamanlari, makinelerdekiIsler, planlanacakIsEmirleri, rotasizIsEmirleri, durusNedeniniDuzelt, smartesHareketi, smartesHataliKaydi, smartesSayimi,
-  emrinSonAni,
+  emrinSonAni, ADIM_ACIK_DEGIL, KAPANIS_KILITLI, MAKINE_ADIMDA_ACIK_DEGIL,
 } from '../uretim-emirleri/disari.ts';
 import { kisiAdlari, kisiSecenekleri } from '../kisiler/disari.ts';
 import type { IstemciHatasi, IstemciSonucu, SmartesIstemcisi } from './istemci.ts';
@@ -37,6 +37,7 @@ import {
   listeParametreleri, nedenOnerisi, gelenKalemleri, hamAlanlari, cevrimOku, cevrimSaniyesi, HESAP_METOTLARI, HESAP_TURLERI, hesapOkunmaliMi,
   hesapParametreleri, OEE_PENCERESI_GUN, oeeOku, oeeYuzdeleri, tanimliAnahtari, tanimliSaniyeler, zorlaOkunabilirMi, adetOnayFarklari, ONAY_ILETILERI, SAYIM_AKTARIMI_AYARI,
   SAYIM_YAZIMI_AYARI, sayimYazimiKipi, eksiFarkBekler, dogrudanKayitAni, yaslanmisAn, DOGRUDAN_SINIRI, type SayimYazimiKipi,
+  sayimYazilamamaTuru, type SayimYazilamamaTuru,
   onayaGirerMi, koddanTekKayit, parametreAdlariniUydur, aktarimPlani, HAREKET_ILETILERI, yeniHareketler, hurdaOnayTuru, hamMakineOrnegi, hamOrnekEkle,
   type HamMakineOrnegi,
 } from './kurallar.ts';
@@ -1997,6 +1998,14 @@ async function fireKisiKaynagi(db: Db, isEmriNo: string | null, makineKodu: stri
   return { smartesId: d.smartesId, kullanici: isEmriDurumuOku(d.ham as TabloSatiri)?.kullanici ?? null };
 }
 
+// 4277 D4: Üretim akışı yazılamayan sayımın nedenini türüyle gösterir; tür kayıttaki CORE iletisinden tanınır, tanınmayan "diger".
+const YAZILAMAMA_ILETILERI = {
+  'adim-calismiyor': [ADIM_ACIK_DEGIL, MAKINE_ADIMDA_ACIK_DEGIL], 'emir-kapali': [KAPANIS_KILITLI], 'is-emri-yok': [ONAY_ILETILERI.isEmriYok],
+  'kaynak-degisti': [ONAY_ILETILERI.kaynakDegisti], 'eksi-fire': [ONAY_ILETILERI.eksiFire],
+} as const;
+export const sayimYazilamamaNedeni = (bekleme: string | null, hata: string | null): SayimYazilamamaTuru =>
+  sayimYazilamamaTuru(bekleme, hata, YAZILAMAMA_ILETILERI);
+
 export async function adetOnaylari(db: Db, q: Sayfa & { gorunum: s.OnayGorunumu }): Promise<AdetOnaylariCevabi> {
   const kip = await sayimKipi(db);
   const cevap = await sayfaliListe(q, { say: () => s.onaySay(db, q.gorunum, kip), satirlar: (d) => s.onaySatirlari(db, q.gorunum, kip, d) });
@@ -2004,6 +2013,7 @@ export async function adetOnaylari(db: Db, q: Sayfa & { gorunum: s.OnayGorunumu 
   const adlar = await kisiAdlari(db, cevap.satirlar.flatMap((x) => (x.kararVerenKisiId === null ? [] : [x.kararVerenKisiId])));
   return {
     ...cevap,
+    kip,
     satirlar: cevap.satirlar.map(({ isEmriId, kararVerenKisiId, ...x }) => {
       const ie = isEmriId === null ? undefined : isEmirleri.get(isEmriId);
       return {
