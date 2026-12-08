@@ -6,7 +6,6 @@ import {
   type AlismaKurali, type AyarliElleEngeli, ELLE_ENGEL_KILITLI, elleEngelAyari, ELLE_ENGELLERI, type ElleEngeli, type ElleEngelKipi, type GecisDefteriKurali, KURAL_GECISI_KURALLARI,
   type TerminalEtkisi,
 } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
-import { KILITLI_HAZIRLIK_ETKISI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { alismaIziVarMi, type KuralGecisiEylemi, type KuralGecisiKipi, kuralGecisiEkle } from './sorgular.ts';
 
 // 4213-2 (karar 4213 madde 1 ve 5; Direkt geç kullanıcının ek isteği), 4273 (karar 07.12 madde 1-6): Üretim Terminali'nde satır etkili sunucu
@@ -169,13 +168,14 @@ export async function elleEngel(
   b.engeller.push({ kod, kural, metin, eylem: b.eylem, makineler: o.makineler ?? [], hazirlikMaddesi: o.hazirlikMaddesi ?? null });
 }
 
-// Terminal kuralının elle karşılığı; karşılığı olmayan (kapsam, makine seçimi, duruşta sayım, muayene belgesi, kişi kartı) ve kilitli
-// hazırlık maddesi (çizim, yayın; Risk e3) geçilmez.
+// Terminal kuralının elle karşılığı; karşılığı olmayan (makine seçimi, duruşta sayım, muayene belgesi, kişi kartı) geçilmez. Kilitli
+// hazırlık maddesi çizim terminalde hiç geçilmez; elle girişte kendi ayarıyla geçilir (kullanıcı 08.12). Yayın başlatmada sorulmaz.
 function elleKodu(kural: KuralGecisiKurali | AlismaKurali, hazirlikMaddesi: string | null): ElleEngeli | null {
   if (kural === 'makine-ayrimi' || kural === 'atama-disi') return kural;
   if (kural === 'yetkinlik-yok' || kural === 'makine-yetkinligi-yok') return 'yetkinlik';
+  if (kural === 'kapsam-disi') return 'kapsam';
   if (kural === 'cnc-kurulumu') return 'hazirlik';
-  if (kural === 'hazirlik-maddesi') return hazirlikMaddesi !== null && KILITLI_HAZIRLIK_ETKISI.includes(hazirlikMaddesi) ? null : 'hazirlik';
+  if (kural === 'hazirlik-maddesi') return hazirlikMaddesi === 'cizim' ? 'cizim' : 'hazirlik';
   return null;
 }
 

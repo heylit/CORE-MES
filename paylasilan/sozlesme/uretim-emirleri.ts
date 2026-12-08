@@ -1742,7 +1742,8 @@ export const TERMINAL_KURALI_AYARLARI = [
   'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
   // 4275 D2b: elle üretim girişinin engelleri aynı Arkon Ayarlar › Üretim bölümünde, aynı yazma kuralıyla (yalnız yönetici).
   'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-makine-dolu', 'uretim-emirleri.elle-engel-istasyon-dolu',
-  'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-smartes-makinesi', 'uretim-emirleri.elle-engel-hazirlik',
+  'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-kapsam', 'uretim-emirleri.elle-engel-smartes-makinesi',
+  'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-cizim',
   'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];

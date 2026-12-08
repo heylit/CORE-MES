@@ -11,10 +11,10 @@ ALTER TABLE emir_adimi_kural_gecisi
     'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi'
   )) NOT VALID,
   ADD CONSTRAINT emir_adimi_kural_gecisi_kip_degeri CHECK (kip IN ('sor', 'gec', 'alisma', 'elle')) NOT VALID,
-  -- Elle izi yalnız elle girişin geçebildiği kurallardadır; terminalin kendi engelleri (kapsam, makine seçimi, duruşta sayım, muayene
+  -- Elle izi yalnız elle girişin geçebildiği kurallardadır; terminalin kendi engelleri (makine seçimi, duruşta sayım, muayene
   -- belgesi, kişi kartı, istemci engelleri) elle kipiyle yazılmaz, elle girişin dört kuralı yalnız elle kipiyle yazılır.
   ADD CONSTRAINT emir_adimi_kural_gecisi_elle_kurali CHECK (
-    (kip = 'elle' AND kural IN ('makine-ayrimi', 'atama-disi', 'cnc-kurulumu', 'hazirlik-maddesi', 'yetkinlik-yok', 'makine-yetkinligi-yok',
+    (kip = 'elle' AND kural IN ('makine-ayrimi', 'atama-disi', 'cnc-kurulumu', 'hazirlik-maddesi', 'kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok',
                                 'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi'))
     OR (kip <> 'elle' AND kural NOT IN ('ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi'))
   ) NOT VALID;
