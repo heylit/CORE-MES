@@ -60,10 +60,11 @@ function payOku(yazi: string, enCok: number): { deger: number | null; hata: stri
 }
 
 // Tablo hücresi ve ayrıntı aynı önbelleği okur: zarf bir kez istenir.
-export const useKabulZarfi = (no: number) => useQuery({
-  queryKey: anahtarlar.kabulZarfi(no),
-  queryFn: () => cagri.get('/satin-alma-kabul-zarfi/:no', { parametre: { no }, ...SURE }),
+export const kabulZarfiSorgusu = (no: number, emir: number | null = null) => ({
+  queryKey: anahtarlar.kabulZarfi(no, emir),
+  queryFn: () => cagri.get('/satin-alma-kabul-zarfi/:no', { parametre: { no }, sorgu: emir === null ? {} : { uretimEmriId: emir }, ...SURE }),
 });
+export const useKabulZarfi = (no: number, emir: number | null = null) => useQuery(kabulZarfiSorgusu(no, emir));
 export const kapaliZarfNotu = (gerekce: string | null) => `Bu kartta alternatif kapalı${gerekce ? `: ${gerekce}` : ''}.`;
 
 // hatali: alanda gönderilemeyecek bir değer var (talep formu gönderimi durdurur).
