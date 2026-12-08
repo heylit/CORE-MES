@@ -184,11 +184,11 @@ function GidilenAdres() {
   );
 }
 
-export function yeniEmirAc(ilkUrun: string | null = null) {
+export function yeniEmirAc(ilkUrun: string | null = null, kapat: () => void = () => undefined) {
   return ueSar('/uretim-emirleri', (
     <EmirAlani>
       <section aria-label="Üretim emirleri">
-        <YeniEmirPenceresi acik kapat={() => undefined} ilkUrun={ilkUrun} />
+        <YeniEmirPenceresi acik kapat={kapat} ilkUrun={ilkUrun} />
       </section>
     </EmirAlani>
   ));
