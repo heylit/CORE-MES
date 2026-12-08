@@ -21,8 +21,8 @@ export type IstemciGecisKurali = (typeof ISTEMCI_GECIS_KURALLARI)[number];
 // 4275 (kart madde 6; karar 07.12 SM3 "c"): Üretim akışından elle üretim girişinde engel başına Durdur ya da Uyarıyla geç. Terminal
 // satırlarından ayrıdır: elle girişte terminal etkisi okunmaz. Kullanıcı 08.12: üretenin istasyon kapsamı, çizim ve malzeme yok da
 // ayarlıdır (varsayılan Uyarıyla geç); girenin kendi kapsamı ve elle giriş yetkisi geçilmez. Yayın başlatmada sorulmaz (yalnız görünüm),
-// elle girişi zaten durdurmaz. Malzeme yok (kart "a"): yalnız elle girişte statüsüz girdi istasyonda eksiye düşer (karar 3340 terminalde
-// sürer); önceki adımın parçası eksiden çevrilmez (Risk D2c R2).
+// elle girişi zaten durdurmaz. Malzeme yok (kart "a"; kullanıcı 08.12 07:35 önceki adımın parçası da): yalnız elle girişte eksik girdi
+// istasyonda eksiye düşer (karar 3340 terminalde sürer).
 export const ELLE_ENGELLERI = [
   'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'malzeme-yok', 'atama-disi', 'makine-ayrimi',
 ] as const;
