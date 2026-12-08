@@ -111,7 +111,10 @@ describe('3436 boş yeni kartta standartlar', () => {
     const jominy = () => within(testler()).queryByRole('button', { name: /Jominy/ });
     await screen.findByRole('group', { name: 'Diğer muayene ve testler' });
     expect(jominy()).toBeNull();
+    const ara = screen.getByRole('searchbox', { name: 'Durum ve işlemde ara' });
+    fireEvent.change(ara, { target: { value: 'Tane boyutu' } });
     expect(within(testler()).getByRole('button', { name: /Tane boyutu ASTM E112/ })).toBeTruthy();
+    fireEvent.change(ara, { target: { value: '' } });
     fireEvent.click(screen.getByRole('button', { name: /uyumsuz seçeneği göster/ }));
     expect(jominy()?.className).toContain('tc-my-cip-uyumsuz');
   });
