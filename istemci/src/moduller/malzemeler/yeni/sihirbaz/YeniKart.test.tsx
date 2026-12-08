@@ -720,6 +720,16 @@ describe('Özete geç ve ölçülü hızlı arama (4281)', () => {
     expect(await screen.findByText(/Bilgiler dolduruldu; varsayılan ölçüleri kontrol et/)).toBeTruthy();
   });
 
+  test('ölçüsüz (formsuz) metinde Enter Özet\'e değil Form adımına gider', async () => {
+    sunucuKur(YAZAN);
+    ac();
+    const ara = await hizliYaz('42CrMo4');
+    await screen.findByRole('button', { name: 'Bu kaliteyle yeni kart aç' });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(await screen.findByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Özet ve kayıt' })).toBeNull();
+  });
+
   test('kalitesi tanınmayan metinde Enter kart açmaz', async () => {
     sunucuKur(YAZAN);
     ac();
