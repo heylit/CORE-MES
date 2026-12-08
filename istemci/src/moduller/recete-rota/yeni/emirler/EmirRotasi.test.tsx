@@ -8,7 +8,7 @@ import { rotaDurumu } from '../rotalar/test-veri.ts';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 // 3296-1: ürünün iki rotası var (Standart ve FAI'ye bağlı rota). Rota elle seçilmezse emrin türünün rotası açılışta bulunur; proje
-// penceresinde sipariş partisi seçilince tür partiden gelir, rota da onun türünün rotası olur.
+// formunda sipariş partisi (üretim çeşidi) seçilince tür partiden gelir, rota da onun türünün rotası olur (4283).
 const kisi: Kullanici = { id: 9, ad: 'Deneme 9', islemler: [KAPI, 'sayfa.recete-rota', 'recete-rota.oku', 'rota.emre-kopyala'] as Kullanici['islemler'] };
 const STANDART = '/rota/revizyonlar/71/emre-kopyala';
 const FAI = '/rota/revizyonlar/72/emre-kopyala';
@@ -69,16 +69,25 @@ describe('3296-1 emir açılışında rota ve tür', () => {
     expect(kopya(istekler)?.govde).toMatchObject({ emirTuru: 'seri', rotaElle: true });
   });
 
-  it('proje penceresinde FAI partisi seçilince form Seri olsa da FAI rotası açılır', async () => {
+  // 4283: üretim çeşidi formda seçilir; tür partiden gelir (salt okunur), rota o türün rotasıdır, ikinci proje penceresi açılmaz.
+  it('formda FAI partisi seçilince form Seri olsa da FAI rotası açılır; çeşit kalkınca tür seçimi geri gelir', async () => {
     const istekler = sunucu(PROJE);
     yeniEmirAc();
     const form = await formAc();
     expect((within(form).getByRole('combobox', { name: 'Rota' }) as HTMLSelectElement).value).toBe('1');
+    const cesit = await within(form).findByRole('combobox', { name: 'Üretim çeşidi' });
+    fireEvent.change(cesit, { target: { value: '8' } });
+    const tur = within(form).getByRole('textbox', { name: 'Emir türü' }) as HTMLInputElement;
+    expect([tur.value, tur.readOnly]).toEqual(['FAI', true]);
+    expect(within(form).getByText('Üretim çeşidinden gelir')).toBeTruthy();
+    await waitFor(() => expect((within(form).getByRole('combobox', { name: 'Rota' }) as HTMLSelectElement).value).toBe('2'));
+    fireEvent.change(cesit, { target: { value: '' } });
+    expect((within(form).getByRole('combobox', { name: 'Emir türü' }) as HTMLSelectElement).value).toBe('seri');
+    await waitFor(() => expect((within(form).getByRole('combobox', { name: 'Rota' }) as HTMLSelectElement).value).toBe('1'));
+    fireEvent.change(cesit, { target: { value: '8' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
-    const pencere = await screen.findByRole('dialog', { name: 'Üretim emri için proje' });
-    fireEvent.click(within(pencere).getByRole('radio', { name: /10 FAI/ }));
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Emri aç' }));
     await waitFor(() => expect(kopya(istekler)).toBeDefined());
+    expect(screen.queryByRole('dialog', { name: 'Üretim emri için proje' })).toBeNull();
     expect(kopya(istekler)?.yol).toBe(FAI);
     expect(kopya(istekler)?.govde).toMatchObject({ emirTuru: 'fai', projeId: 5, siparisSatiriId: 51, siparisPartiId: 8 });
   });
