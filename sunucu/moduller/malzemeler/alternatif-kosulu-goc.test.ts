@@ -71,6 +71,8 @@ describe('Alternatif koşulu ve müşteri onayı göçü (4280-1)', () => {
     await s().sorgu("UPDATE malzeme_alternatif_seti SET ek_islem = 'Ø52''den Ø50''ye kaba tornalama', onay_gerekir = true, bitis = DATE '2027-01-31', miktar_siniri = 500 WHERE id = $1", [setId]);
     await kisitla('malzeme_alternatif_seti_ek_islem', "UPDATE malzeme_alternatif_seti SET ek_islem = ' boşluklu' WHERE id = $1", [setId]);
     await kisitla('malzeme_alternatif_seti_miktar_siniri', 'UPDATE malzeme_alternatif_seti SET miktar_siniri = 0 WHERE id = $1', [setId]);
+    const ortakSutun = await s().tek<{ n: number }>("SELECT count(*)::int AS n FROM information_schema.columns WHERE table_name = 'malzeme_ortak_alternatif_karti' AND column_name = 'onay_gerekir'");
+    assert.equal(ortakSutun?.n, 0, 'müşteri onayı yalnız sete bağlanır; ortak kartta onay şartı yok');
     await kisitla('malzeme_ortak_alternatif_karti_miktar_siniri', "INSERT INTO malzeme_ortak_alternatif_karti (ad, tur, kullanim_yerleri, guncelleyen_kisi_id, miktar_siniri) VALUES ('ORN ortak 2', 'tam', ARRAY['talep'], $1, -1)", [kisi]);
   });
 
@@ -88,7 +90,7 @@ describe('Alternatif koşulu ve müşteri onayı göçü (4280-1)', () => {
     assert.equal((await s().tek<{ n: number }>('SELECT count(*)::int AS n FROM malzeme_alternatif_kosulu WHERE set_id = $1', [setId]))?.n, 0);
   });
 
-  test('müşteri onayı silinmez, iptal edilince değişmez; onayı olan set silinemez; tarih ve miktar denetlenir', async () => {
+  test('müşteri onayı silinmez, kapsamı değişmez, iptal edilince değişmez; onayı olan set silinemez; tarih ve miktar denetlenir', async () => {
     const setId = await setAc();
     const onay = await onayAc(setId, 'ORN-ONAY-0001');
     await kisitla('malzeme_alternatif_onayi_silinmez', 'DELETE FROM malzeme_alternatif_onayi WHERE id = $1', [onay]);
@@ -99,6 +101,10 @@ describe('Alternatif koşulu ve müşteri onayı göçü (4280-1)', () => {
       "INSERT INTO malzeme_alternatif_onayi (set_id, firma_id, onay_no, baslangic, bitis, ozet, guncelleyen_kisi_id) VALUES ($1, $2, 'ORN-ONAY-0002', DATE '2026-12-02', DATE '2026-12-01', 'ORN', $3)", [setId, firma, kisi]);
     await kisitla('malzeme_alternatif_onayi_miktar',
       "INSERT INTO malzeme_alternatif_onayi (set_id, firma_id, onay_no, baslangic, miktar_siniri, ozet, guncelleyen_kisi_id) VALUES ($1, $2, 'ORN-ONAY-0003', DATE '2026-12-01', 0, 'ORN', $3)", [setId, firma, kisi]);
+    const diger = await setAc();
+    await kisitla('malzeme_alternatif_onayi_kapsam_sabit', "UPDATE malzeme_alternatif_onayi SET ozet = 'ORN başka kapsam' WHERE id = $1", [onay]);
+    await kisitla('malzeme_alternatif_onayi_kapsam_sabit', 'UPDATE malzeme_alternatif_onayi SET set_id = $2 WHERE id = $1', [onay, diger]);
+    await kisitla('malzeme_alternatif_onayi_kapsam_sabit', "UPDATE malzeme_alternatif_onayi SET bitis = DATE '2027-12-31' WHERE id = $1", [onay]);
     await kisitla('malzeme_alternatif_onayi_iptal', 'UPDATE malzeme_alternatif_onayi SET iptal_zamani = now() WHERE id = $1', [onay]);
     await s().sorgu('UPDATE malzeme_alternatif_onayi SET iptal_zamani = now(), iptal_kisi_id = $2, surum = surum + 1 WHERE id = $1', [onay, kisi]);
     await kisitla('malzeme_alternatif_onayi_iptal_kalici', 'UPDATE malzeme_alternatif_onayi SET iptal_zamani = NULL, iptal_kisi_id = NULL WHERE id = $1', [onay]);

@@ -37,9 +37,9 @@ ALTER TABLE malzeme_alternatif_seti
   ADD COLUMN bitis date,
   ADD COLUMN miktar_siniri numeric(14, 3) CONSTRAINT malzeme_alternatif_seti_miktar_siniri CHECK (miktar_siniri > 0);
 
+-- Müşteri onayı yalnız sete bağlanır; ortak kartta onay şartı karşılanamayacağı için sütunu yoktur.
 ALTER TABLE malzeme_ortak_alternatif_karti
   ADD COLUMN ek_islem text CONSTRAINT malzeme_ortak_alternatif_karti_ek_islem CHECK (ek_islem IS NULL OR (btrim(ek_islem) = ek_islem AND ek_islem <> '' AND length(ek_islem) <= 120)),
-  ADD COLUMN onay_gerekir boolean NOT NULL DEFAULT false,
   ADD COLUMN bitis date,
   ADD COLUMN miktar_siniri numeric(14, 3) CONSTRAINT malzeme_ortak_alternatif_karti_miktar_siniri CHECK (miktar_siniri > 0);
 
@@ -96,6 +96,11 @@ BEGIN
   END IF;
   IF OLD.iptal_zamani IS NOT NULL THEN
     RAISE EXCEPTION 'İptal edilen müşteri onayı değişmez.' USING ERRCODE = 'check_violation', CONSTRAINT = 'malzeme_alternatif_onayi_iptal_kalici';
+  END IF;
+  -- Onayın kapsamı ikamelerin dayandığı izdir: değişen kapsam yeni onaydır; yalnız iptal ve kayıt alanları değişir.
+  IF (NEW.set_id, NEW.firma_id, NEW.mamul_no, NEW.onay_no, NEW.baslangic, NEW.bitis, NEW.miktar_siniri, NEW.ozet)
+     IS DISTINCT FROM (OLD.set_id, OLD.firma_id, OLD.mamul_no, OLD.onay_no, OLD.baslangic, OLD.bitis, OLD.miktar_siniri, OLD.ozet) THEN
+    RAISE EXCEPTION 'Müşteri onayının kapsamı değişmez; iptal edip yenisi girilir.' USING ERRCODE = 'check_violation', CONSTRAINT = 'malzeme_alternatif_onayi_kapsam_sabit';
   END IF;
   RETURN NEW;
 END $$;
