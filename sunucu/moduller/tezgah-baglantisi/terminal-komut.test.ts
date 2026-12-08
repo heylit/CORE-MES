@@ -16,7 +16,7 @@ import { emirBaslat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '.
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { BASKA_MAKINE_PAYI, SAYAC_OKUNMADI, SAYAC_SIFIRLANDI, artislar, durusBasi, terminalFarki } from './deneme-kurallar.ts';
 import { eslemeYaz, ornekYaz, sayacDegisimiYaz } from './sorgular.ts';
-import { ESLENMEDI, IS_DEGISTI, IS_DURDU, SUREN_IS_YOK, TEZGAH_CALISIYOR, farkOku, terminalHedefi } from './terminal-komut.ts';
+import { ESLENMEDI, IS_DEGISTI, IS_DURDU, SUREN_IS_YOK, TEZGAH_CALISIYOR, farkOku, hedefDegismedi, terminalHedefi } from './terminal-komut.ts';
 
 // Kart 4289: örnek makine terminali komutları. Gerçek PostgreSQL; makine, cihaz ve emir adları uydurmadır (ORN-). Anlar sabittir
 // (2026-04-10); sunucunun "şimdi"si onlardan sonradır, beklenti şimdiye bağlı değildir. Farkı okuyan yardımcı ileri bir an verir (açık kullanım dahil).
@@ -182,6 +182,9 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
       assert.equal(c.statusCode, 403, `${k}: ${c.body}`);
     }
     assert.deepEqual(await sayimlar(), []);
+    // Okuma sayfa işlemiyle de açık (Varsayım 2); yazma yine terminal.uret ister.
+    const okuma = await app.inject({ method: 'GET', url: '/api/tezgah-baglantisi/terminal/ORN-T01', headers: { cookie: cerez.get('sayfaci4289') ?? '' } });
+    assert.equal(okuma.statusCode, 200, okuma.body);
   });
 
   test('eşlenmemiş tezgâh ve süren işi olmayan makine 409 ile nedenini söyler; bilinmeyen tezgâh 404', async () => {
@@ -246,7 +249,11 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     await o().sahip.sorgu(
       "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id, makine_id) VALUES ($1, $2, $3, 'saglam', 1, false, $4::timestamptz, $5, NULL)",
       [emirId, yoneticiId, istasyonId, z('08:13'), isEmriId]);
-    assert.equal((await fark()).fark, 2, 'tezgâh 3 artış, elle 1 yazıldı');
+    // Adımın bu makinedeki başlangıcından (08:00) önce yazılmış sayım farktan düşmez (satır 5).
+    await o().sahip.sorgu(
+      "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, duzeltme, zaman, is_emri_id, makine_id) VALUES ($1, $2, $3, 'saglam', 4, false, $4::timestamptz, $5, $6)",
+      [emirId, yoneticiId, istasyonId, z('07:30'), isEmriId, makineId]);
+    assert.equal((await fark()).fark, 2, 'tezgâh 3 artış, elle 1 yazıldı; 07:30 sayımı sayılmaz');
     const c = await komut('yonetici', 'ORN-T01', 'sayim-onayla', { fark: 2 });
     assert.equal(c.statusCode, 200, c.body);
   });
@@ -284,6 +291,18 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     await assert.rejects(o().vt.tx(async (db) => farkOku(db, { ...(await terminalHedefi(db, 'ORN-T01')), isEmriId: isEmriId + 1000 }, new Date('2100-01-01T00:00:00Z'))),
       (e: unknown) => e instanceof UygulamaHatasi && e.message === IS_DEGISTI);
     assert.equal((await sayimlar()).length, once);
+  });
+
+  test('yazıdan sonra makinedeki açık iş başka adımsa 409; duruştan sonra açık iş yoksa geçer, başka iş açıldıysa 409', async () => {
+    await o().vt.tx(async (db) => {
+      const h = await terminalHedefi(db, 'ORN-T01');
+      await hedefDegismedi(db, h, false);
+      for (const [baska, kapanabilir] of [[{ ...h, isEmriId: h.isEmriId + 1000 }, false], [{ ...h, isEmriId: h.isEmriId + 1000 }, true], [{ ...h, emirId: h.emirId + 1000 }, false]] as const) {
+        await assert.rejects(hedefDegismedi(db, baska, kapanabilir), (e: unknown) => e instanceof UygulamaHatasi && e.message === IS_DEGISTI);
+      }
+      await assert.rejects(hedefDegismedi(db, { ...h, makineId: h.makineId + 1000 }, false), (e: unknown) => e instanceof UygulamaHatasi && e.message === IS_DEGISTI);
+      await hedefDegismedi(db, { ...h, makineId: h.makineId + 1000 }, true);
+    });
   });
 
   test('bitir: ret Üretim Terminali\'ndekiyle aynı döner; karardan sonra adım biter, makinede iş kalmaz, sonraki komut "iş yok" der', async () => {
