@@ -9,3 +9,4 @@
 .tc-am-sd-gecmis { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--b-2); }
 .tc-am-sd-gecmis li { display: grid; gap: 0; padding-block-end: var(--b-2); border-bottom: thin solid var(--edge); overflow-wrap: anywhere; }
 .tc-am-sd-gecmis small { color: var(--muted); }
+.tc-am-sd-kutu { grid-column: 1 / -1; }

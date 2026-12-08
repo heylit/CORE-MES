@@ -7,7 +7,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { HAZIRLIK_MADDELERI, adimMatrisiCevabi, sonDurumGecmisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ELLE_YAZILAN_STATULER, HAZIRLIK_MADDELERI, adimMatrisiCevabi, sonDurumGecmisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimMatrisiCevabi, HazirlikMaddesi, SonDurumGecmisiCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { SON_DURUM_EN_COK } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
 import { denetimYaz } from '../denetim/disari.ts';
@@ -233,6 +233,11 @@ describe('uretim-emirleri son durum notu (4293, gerçek PostgreSQL)', () => {
     await assert.rejects(ekle('  ', null), /uretim_emri_son_durum_metin/);
     await assert.rejects(ekle('a'.repeat(301), null), /uretim_emri_son_durum_metin/);
     await assert.rejects(ekle('x', 'bitti'), /uretim_emri_son_durum_etiket/);
+    // Tablodaki neden listesi sözleşmedekiyle aynı: elle yazılabilen her statü kabul edilir (Risk n1).
+    for (const [i, etiket] of ELLE_YAZILAN_STATULER.entries()) {
+      const baska = await ac();
+      await o().sahip.sorgu('INSERT INTO uretim_emri_son_durum (emir_id, metin, etiket, kisi_id) VALUES ($1, $2, $3, $4)', [baska.id, `Neden ${String(i)}`, etiket, yoneticiId]);
+    }
     await ekle('İlk', 'talep');
     await assert.rejects(ekle('Yine ilk', null), /uretim_emri_son_durum_sira/);
     await assert.rejects(o().sahip.sorgu("UPDATE uretim_emri_son_durum SET metin = 'değişti' WHERE emir_id = $1", [id]));
