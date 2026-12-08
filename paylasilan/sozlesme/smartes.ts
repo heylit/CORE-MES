@@ -109,7 +109,7 @@ export const isEmriDurumlariCevabi = listeCevapSemasi(z.object({
   sonOkuma: zamanSemasi,
   // Satırın adet onayı (3173 b): bekleyeni varsa bekliyor, yoksa son kararı. Onaya hiç girmemiş satırda (istasyon terminalden sayılıyor
   // ya da satır SmartES'e geçilmeden önce başlamış) null.
-  onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi']).nullable().optional(),
+  onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata']).nullable().optional(),
 }));
 
 export const duruslarCevabi = listeCevapSemasi(z.object({
@@ -474,14 +474,18 @@ export type GelenAdKaldirGovdesi = z.input<typeof gelenAdKaldirGovdesi>;
 export type GelenAdOnerileriOnaylaGovdesi = z.input<typeof gelenAdOnerileriOnaylaGovdesi>;
 
 // Adet onayı (3173 b, 3193 a; ADR 0013 eki): SmartES'ten okunan adet onaylanınca üretim emrine yazılır; red CORE'a yazmaz, SmartES'e dokunmaz.
-export const SMARTES_ADET_ONAY_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi'] as const;
+// 4277: doğrudan kipte satır kendiliğinden yazılır (yazildi) ya da CORE reddiyle yeniden denenir (hata).
+export const SMARTES_ADET_ONAY_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata'] as const;
 export type SmartesAdetOnayDurumu = (typeof SMARTES_ADET_ONAY_DURUMLARI)[number];
 
 // 3760: tür onaylanınca yazılacak kaydı söyler. Hurda türleri SmartES red kaydından gelir; fireAdi o kaydın SmartES fire adıdır.
 export const SMARTES_ONAY_TURLERI = ['saglam', 'red', 'hurda', 'sayim-duzeltme', 'hatali'] as const;
 export type SmartesOnayTuru = (typeof SMARTES_ONAY_TURLERI)[number];
 
-export const adetOnaySorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.enum(['bekliyor', 'karar']).prefault('bekliyor') });
+// 4277: bekliyor kişi kararı isteyenler (kipe göre), yazilamayan doğrudan kipte CORE'un reddettiği ya da kişi eşlemesi bekleyen adetler.
+export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan'] as const;
+export const adetOnaySorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor') });
+export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark'] as const;
 
 export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   id: z.number().int(),
@@ -491,6 +495,10 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   // SmartES'te sonradan değişen adedin farkı.
   duzeltme: z.boolean(),
   durum: z.enum(SMARTES_ADET_ONAY_DURUMLARI),
+  // 4277: satır doğrudan kipte doğdu; bekleme yazılmayı bekleme nedeni, hata CORE'un ret iletisi.
+  dogrudan: z.boolean(),
+  bekleme: z.enum(SMARTES_SAYIM_BEKLEMELERI).nullable(),
+  hata: z.string().nullable(),
   olusma: zamanSemasi,
   isEmriNo: z.string().nullable(),
   // CORE iş emri eşleşmediyse null: onaylanamaz.
@@ -519,6 +527,9 @@ export const adetKarariCevabi = z.object({
   hatalar: z.array(z.object({ id: z.number().int(), ileti: z.string() })),
 });
 export type AdetOnaylariCevabi = z.output<typeof adetOnaylariCevabi>;
+// 4277: "Yeniden dene" doğrudan kipte yazılamayan adetleri bekleme süresine bakmadan dener; Onayla kipinde hiçbir şey yazmaz.
+export const sayimYenidenDeneCevabi = z.object({ yazilan: z.number().int(), bekleyen: z.number().int(), hatali: z.number().int() });
+export type SayimYenidenDeneCevabi = z.output<typeof sayimYenidenDeneCevabi>;
 export type AdetKarariCevabi = z.output<typeof adetKarariCevabi>;
 
 // 3346: üretim emrinde SmartES gönderim rozeti. Yalnız CORE'daki iz okunur; emir başına adımların toplamı ve adım başına rozet.

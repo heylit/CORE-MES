@@ -75,6 +75,7 @@ function SayfaliListe<S>({ ad, yol, baslik, aciklama, sutunlar: verilen, anahtar
 type UretimSatiri = IsEmriDurumlariCevabi['satirlar'][number];
 const ONAY: Record<NonNullable<UretimSatiri['onay']>, { metin: string; ton: RozetTonu }> = {
   bekliyor: { metin: 'Onay bekliyor', ton: 'uyari' }, onaylandi: { metin: 'Onaylandı', ton: 'tamam' }, reddedildi: { metin: 'Reddedildi', ton: 'hata' },
+  yazildi: { metin: 'Yazıldı', ton: 'tamam' }, hata: { metin: 'Yazılamadı', ton: 'hata' },
 };
 // Birleşik hücre yalnız iki parçanın arasından kırılır; kod ya da tarih ortasından bölünmez.
 const IkiParca = ({ on, arka }: { on: string; arka: string }) => <span><span className="tc-sm-kirilmaz">{on}</span> <span className="tc-sm-kirilmaz">{arka}</span></span>;
