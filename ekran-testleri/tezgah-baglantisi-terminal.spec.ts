@@ -3,7 +3,7 @@ import { expect, tasmaOlc, test, yazi130 } from './ortak.ts';
 import { ORNEK_DURUM } from '../istemci/src/moduller/tezgah-baglantisi/fikstur.ts';
 import { ORNEK_DURUS, ORNEK_SAYIM } from '../istemci/src/moduller/tezgah-baglantisi/fikstur-deneme.ts';
 
-// Örnek makine terminali (kart 4286): pano ve terminal her genişlikte taşmaz; kadranın yan göstergeleri büyük yazıda da ayrık.
+// Örnek makine terminali (kart 4286): pano ve terminal her genişlikte taşmaz; kadranın altındaki göstergeler büyük yazıda da ayrık ve alttaki satıra binmez.
 // Uçlar ORN fikstürüyle sahte; ekran hiçbir şey yazmaz (POST/PUT isteği yok).
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -28,9 +28,11 @@ for (const buyuk of [false, true]) {
     const is = page.getByRole('region', { name: 'Aktif iş' });
     await expect(is.getByText('ORN-IE-1044 · OP 30')).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
-    const sol = await is.locator('.tc-kadran-yan-sol').boundingBox();
-    const sag = await is.locator('.tc-kadran-yan-sag').boundingBox();
-    expect(sol!.x + sol!.width, 'kadran yan göstergeleri değmez').toBeLessThan(sag!.x);
+    const [sol, sag] = await is.locator('.tc-tzb-mt-kadran-alt > *').evaluateAll((l) => l.map((e) => e.getBoundingClientRect().toJSON() as DOMRect));
+    const ayrik = sol!.right < sag!.left || sol!.bottom <= sag!.top;
+    expect(ayrik, 'kadran altı göstergeler birbirine değmez').toBe(true);
+    const alt = await is.getByText(/Deneme\/ayar artışı/).boundingBox();
+    expect(Math.max(sol!.bottom, sag!.bottom), 'göstergeler alttaki satıra binmez').toBeLessThanOrEqual(alt!.y);
     await page.getByRole('button', { name: 'Panoya dön' }).click();
     await expect(page.getByRole('button', { name: /ORN-T05/ })).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

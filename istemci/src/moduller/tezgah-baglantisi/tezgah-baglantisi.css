@@ -205,5 +205,5 @@
 .tc-tzb-mt-dugmeler { width: 100%; }
 .tc-tzb-mt-dugmeler .tc-orblar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; }
 .tc-tzb-mt-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
-/* Büyük yazıda dar ekranda kadranın iki yan göstergesi birbirine değmesin: her biri yarıdan az yer alır, sığmazsa sarar. */
-.tc-tzb .tc-kadran-yan { max-width: calc(50% - var(--b-2)); }
+/* Kadranın altındaki iki gösterge: iki uca yaslı, sığmazsa alt alta (büyük yazıda birbirine değmez). */
+.tc-tzb-mt-kadran-alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-2) var(--b-4); width: 100%; }
