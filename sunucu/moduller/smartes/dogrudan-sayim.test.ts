@@ -331,6 +331,69 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     assert.deepEqual((await istek('POST', '/smartes/adet-onaylari/yeniden-dene', {})).json(), { yazilan: 0, bekleyen: 0, hatali: 0 });
   });
 
+  // Test bakışı (Tur 1): aktarım kapalıyken yazılmaz, aynı turda zincir, makine kaydı, kaynak değişince hata, yazılamayan satırın elle onayı.
+  test('4277 D2 T1: bekleyen farklar aktarım kapalıyken yazılmaz; açılınca aynı turda sırayla ve makineyle yazılır; kaynak değişince hata; hata satırı elle onaylanır', async () => {
+    const k = await kur();
+    await oku([satir(k, 9381, 10)]);
+    await oku([satir(k, 9381, 12)]);
+    assert.deepEqual((await kuyruk(9381)).map((x) => [x.adet, x.durum]), [[10, 'hata'], [2, 'bekliyor']], 'adım başlamadı; ikinci fark birinciyi bekler');
+    await baslat(k);
+    await ayar('smartes.sayim-aktarimi', false);
+    try {
+      assert.deepEqual((await istek('POST', '/smartes/adet-onaylari/yeniden-dene', {})).json(), { yazilan: 0, bekleyen: 0, hatali: 0 });
+      assert.equal(await toplam(k), 0, 'aktarım kapalıyken kuyruk yazılmaz');
+    } finally {
+      await ayar('smartes.sayim-aktarimi', true);
+      await vt().sorgu("UPDATE smartes_sayim_aktarimi SET acilis = '2026-01-01'");
+    }
+    // Tek "Yeniden dene": ilk fark yazılınca arkasındaki fark aynı turda yazılır.
+    assert.deepEqual((await istek('POST', '/smartes/adet-onaylari/yeniden-dene', {})).json(), { yazilan: 2, bekleyen: 0, hatali: 0 });
+    const makine = (await sahip().tek<{ id: number }>("SELECT tmi_id AS id FROM smartes_esleme WHERE tur = 'makine' AND smartes_kod = $1", [k.makineKodu]))!.id;
+    assert.deepEqual((await vt().sorgu<{ adet: number; makine_id: number | null }>(
+      "SELECT adet, makine_id FROM uretim_sayimi WHERE emir_id = $1 AND tur IN ('saglam', 'karar_bekliyor') ORDER BY id", [k.emirId])).map((x) => [x.adet, x.makine_id]),
+    [[10, makine], [2, makine]], 'makine SmartES makine eşlemesinden');
+
+    // Kaynak değişti: kuyruktaki fark beklerken istasyon terminale dönerse yazılmaz, "hata" kalır (terminal sayar, çift sayım olmaz).
+    const k3 = await kur();
+    await oku([satir(k3, 9383, 5)]);
+    await baslat(k3);
+    const ist3 = (await sahip().tek<{ id: number }>(
+      "SELECT m.istasyon_id AS id FROM smartes_esleme e JOIN makine m ON m.id = e.tmi_id WHERE e.tur = 'makine' AND e.smartes_kod = $1", [k3.makineKodu]))!.id;
+    await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal' WHERE id = $1", [ist3]);
+    try {
+      assert.deepEqual((await istek('POST', '/smartes/adet-onaylari/yeniden-dene', {})).json(), { yazilan: 0, bekleyen: 0, hatali: 1 });
+    } finally {
+      await sahip().sorgu("UPDATE istasyon SET sayim_kaynagi = 'smartes' WHERE id = $1", [ist3]);
+    }
+    assert.equal(await toplam(k3), 0);
+    const [degisen] = await kuyruk(9383);
+    assert.equal(degisen?.durum, 'hata');
+    assert.match(degisen?.hata ?? '', /artık SmartES’ten gelmiyor/);
+    // Makine eşlemesi komuta gider: SmartES kodu adımda olmayan bir makineye eşliyse sayım yazılmaz (komut kendi seçseydi yazardı).
+    const k4 = await kur();
+    await baslat(k4);
+    const yabanci = (await sahip().tek<{ id: number }>(
+      `INSERT INTO makine (kod, ad, istasyon_id) SELECT $1, 'Yan tezgah', m.istasyon_id FROM smartes_esleme e JOIN makine m ON m.id = e.tmi_id
+        WHERE e.tur = 'makine' AND e.smartes_kod = $2 RETURNING id`, [`DYM${String(k4.emirId)}`, k4.makineKodu]))!.id;
+    await ata('makine', yabanci, `DYAN${String(k4.emirId)}`);
+    await oku([satir(k4, 9384, 3, { MACHINE_CODE: `DYAN${String(k4.emirId)}` })]);
+    assert.equal(await toplam(k4), 0);
+    assert.equal((await kuyruk(9384))[0]?.durum, 'hata', 'adımda olmayan makineye yazılmaz');
+    // Yazılamayan (hata) doğrudan satır elle onaylanabilir.
+    const k2 = await kur();
+    await oku([satir(k2, 9382, 4)]);
+    const [hatali] = await kuyruk(9382);
+    assert.equal(hatali?.durum, 'hata');
+    await baslat(k2);
+    const onay = (await istek('POST', '/smartes/adet-onaylari/onayla', { idler: [hatali!.id] })).json() as { islenen: number; hatalar: unknown[] };
+    assert.deepEqual([onay.islenen, onay.hatalar], [1, []]);
+    assert.equal(await toplam(k2), 4);
+    assert.equal((await kuyruk(9382))[0]?.durum, 'onaylandi');
+    // Kalan hatalar reddedilir: sonraki testin yeniden deneme sınırı sayımını bozmasın.
+    const kalan = [...await kuyruk(9383), ...await kuyruk(9384)].filter((x) => x.durum === 'hata').map((x) => x.id);
+    assert.equal((await istek('POST', '/smartes/adet-onaylari/reddet', { idler: kalan, neden: 'Deneme sonu' })).statusCode, 200);
+  });
+
   test('4277 D2 k4: kalıcı hatalar yeni farkı aç bırakmaz; k2: aynı satırı iki eşzamanlı yazım tek sayım yazar', async () => {
     const k = await kur();
     await baslat(k);
