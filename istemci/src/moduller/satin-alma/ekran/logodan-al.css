@@ -39,3 +39,7 @@
 @media (max-width: 479px) {
   .tc-sla-ozellikler { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 4291: kart kipinde seçim kutusu Al'ın yanında; tablo kipinde öndeki sütunda. */
+.tc-sla-al { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-tablo-kap:not([data-kip="kart"]) .tc-sla-kart-secim { display: none; }
