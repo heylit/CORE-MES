@@ -320,7 +320,7 @@ export async function kaliteAmbarTuru(vt: Veritabani, kaynak: KaliteAmbarKaynagi
       const k = redOku(satir);
       if (k) {
         await s.redYaz(db, k, zaman);
-        await hurdaOnayinaAl(db, k, zaman);
+        await hurdaOnayinaAl(db, k, zaman, await sayimKipi(db));
       }
       return k !== null;
     }
@@ -340,6 +340,10 @@ export async function kaliteAmbarTuru(vt: Veritabani, kaynak: KaliteAmbarKaynagi
     hatali: (db, zaman, ileti) => s.akisHatali(db, kaynak, zaman, ileti),
     atlandi: (db, sonBitis, zaman, ileti) => s.akisAtlandi(db, kaynak, sonBitis, zaman, ileti),
     yaz,
+  }).then(async (r) => {
+    // 4277: doğrudan kipte okunan fire aynı turda yazılır.
+    if (kaynak === 'red' && r.tur === 'okundu') await vt.tx((db) => sayimlariYaz(db, o.saat()));
+    return r;
   });
 }
 
@@ -1114,7 +1118,13 @@ export async function gelenAdEsle(db: Db, kisiId: number, g: GelenAdEsleGovdesi)
       await durusNedeniniDuzelt(db, kisiId, olayId, g.nedenId, `SmartES duruş adı eşlendi: ${hedef.ad}`.slice(0, 500));
     }
   }
+  if (g.tur === 'fire') await fireEslemesiyleYaz(db);
   return gelenAdlar(db, g.tur);
+}
+
+// 4277: fire eşlemesi bekleyen doğrudan fire bu eşlemeyle hemen yazılır (tür eşlemeden); bekleme süresine bakılmaz.
+async function fireEslemesiyleYaz(db: Db): Promise<void> {
+  await sayimlariYaz(db, new Date(), { yeniden: true });
 }
 
 export async function gelenAdKaldir(db: Db, g: GelenAdKaldirGovdesi): Promise<GelenAdlarCevabi> {
@@ -1139,6 +1149,7 @@ export async function gelenAdOnerileriniOnayla(db: Db, kisiId: number, g: GelenA
     if (yazi !== null && (await s.adEslemeEkle(db, yazi)) > 0) yazilan++;
     else atlanan++;
   }
+  if (g.tur === 'fire' && yazilan > 0) await fireEslemesiyleYaz(db);
   return { yazilan, atlanan };
 }
 
@@ -1193,6 +1204,7 @@ export async function gelenAdAktar(
     const yazi: s.AdEslemeYazisi = { tur, anahtar: x.anahtar, ad: x.ad, nedenId, sonuc: tur === 'fire' ? 'hatali' : null, kisiId };
     if ((await s.adEslemeEkle(db, yazi)) > 0) eslenen++;
   }
+  if (tur === 'fire' && eslenen > 0) await fireEslemesiyleYaz(db);
   return { eklenen: eklenecek.length, eslenen, atlanan: say(satirlar, 'atla') };
 }
 
@@ -1899,24 +1911,35 @@ export async function sayimlariYaz(db: Db, zaman: Date, secenek: { yeniden?: boo
   if (await sayimKipi(db) !== 'dogrudan' || !(await sistemAyariOku(db, SAYIM_AKTARIMI_AYARI))) return sonuc;
   const kullanicilar = await s.eslemeler(db, 'kullanici');
   const makineler = await s.eslemeler(db, 'makine');
+  const fireler = new Map((await s.adEslemeleri(db, 'fire')).map((e) => [e.ad, e]));
+  const hurdaKodlari = new Map((await hurdaNedenleriniListele(db, { yalnizAktif: false })).map((n) => [n.id, n.kod]));
   const etkinler = new Set((await kisiSecenekleri(db)).map((k) => k.id));
   const sinir = { zaman, yeniden: secenek.yeniden === true, yeniSinir: DOGRUDAN_SINIRI.yeni, tekrarSinir: DOGRUDAN_SINIRI.tekrar };
   let adaylar = await s.dogrudanAdaylari(db, sinir);
   const denenen = new Set<number>();
   while (adaylar.length > 0) {
-    const ilerleyen: number[] = [];
+    const ilerleyen = { smartesIdleri: [] as number[], redIdleri: [] as number[] };
     for (const { id } of adaylar) {
       if (denenen.has(id)) continue;
       denenen.add(id);
-      let smartesId = 0;
+      let kaynak: { smartesId: number | null; redId: number | null } = { smartesId: null, redId: null };
+      let kisiKaynagi: s.FireKisiKaynagi | null = null;
       const r = await kayitNoktasi(db, async (): Promise<'yazildi' | 'bekledi' | 'atlandi'> => {
         const satir = await s.dogrudanKilitle(db, id);
         if (satir === null || !satir.dogrudan || (satir.durum !== 'bekliyor' && satir.durum !== 'hata')) return 'atlandi';
-        if (satir.bekleme !== null && satir.bekleme !== 'kisi-eslenmedi') return 'atlandi';
-        smartesId = satir.smartesId;
-        const kisiId = satir.smartesKullanici === null ? null : koddanTekKayit(kullanicilar, satir.smartesKullanici);
+        if (satir.bekleme === 'eksi-fark') return 'atlandi';
+        kaynak = { smartesId: satir.smartesId, redId: satir.redId };
+        // Fire satırının kişisi aynı iş emrinin en son okunan durum satırındandır (red kaydında kullanıcı yoktur).
+        if (satir.redId !== null) kisiKaynagi = await fireKisiKaynagi(db, satir.isEmriNo, satir.makineKodu);
+        const kullanici = satir.redId === null ? satir.smartesKullanici : (kisiKaynagi?.kullanici ?? null);
+        const kisiId = kullanici === null ? null : koddanTekKayit(kullanicilar, kullanici);
         if (kisiId === null || !etkinler.has(kisiId)) {
-          await s.dogrudanSonucYaz(db, id, zaman, { durum: 'bekliyor', bekleme: 'kisi-eslenmedi' });
+          await s.dogrudanSonucYaz(db, id, zaman, { durum: 'bekliyor', bekleme: 'kisi-eslenmedi', kisiKaynagi });
+          return 'bekledi';
+        }
+        const fire = satir.redId === null || satir.fireAdi === null ? undefined : fireler.get(satir.fireAdi);
+        if (satir.redId !== null && (fire === undefined || fire.sonuc === null)) {
+          await s.dogrudanSonucYaz(db, id, zaman, { durum: 'bekliyor', bekleme: 'fire-eslenmedi', kisiKaynagi });
           return 'bekledi';
         }
         const ie = satir.isEmriId === null ? null : await isEmriOzeti(db, satir.isEmriId);
@@ -1924,27 +1947,54 @@ export async function sayimlariYaz(db: Db, zaman: Date, secenek: { yeniden?: boo
         const gecerlilik = ie.istasyonId === null ? null : await aktarimGecerliligi(db, ie.istasyonId, satir.makineKodu, zaman);
         if (gecerlilik === null || !onayaGirerMi(satir.baslangic, gecerlilik)) throw cakisma(ONAY_ILETILERI.kaynakDegisti);
         const makineId = satir.makineKodu === null ? null : koddanTekKayit(makineler, satir.makineKodu);
-        const kaynakAni = dogrudanKayitAni(satir.olusma, satir.bitis);
+        const makine = makineId === null ? {} : { makineId };
+        // Sağlamda satırın bitişi ya da okunduğu an; firede red kaydının zamanı (LOG_DATETIME).
+        const kaynakAni = satir.redId === null ? dogrudanKayitAni(satir.olusma, satir.bitis) : (satir.baslangic ?? satir.olusma);
         const an = yaslanmisAn(kaynakAni, await emrinSonAni(db, ie.uretimEmriId)).toISOString();
-        await smartesSayimi(db, kisiId, ie.uretimEmriId, { tur: 'saglam', adet: satir.adet, ...(makineId === null ? {} : { makineId }) },
-          { onayKimligi: id, isEmriId: ie.id, an });
-        await s.dogrudanSonucYaz(db, id, zaman, { durum: 'yazildi', kisiId, kaynakAni });
+        const yer = { onayKimligi: id, isEmriId: ie.id, an };
+        let tur: s.OnayTuru = satir.tur;
+        if (fire === undefined) {
+          await smartesSayimi(db, kisiId, ie.uretimEmriId, { tur: 'saglam', adet: satir.adet, ...makine }, yer);
+        } else {
+          tur = hurdaOnayTuru(fire.sonuc);
+          if (satir.adet < 0 && tur !== 'sayim-duzeltme') throw cakisma(ONAY_ILETILERI.eksiFire);
+          if (tur === 'sayim-duzeltme') {
+            await smartesSayimi(db, kisiId, ie.uretimEmriId, { tur: 'saglam', adet: -satir.adet, ...makine }, yer);
+          } else if (tur === 'hurda') {
+            await smartesSayimi(db, kisiId, ie.uretimEmriId, { tur: 'hurda', adet: satir.adet, hurdaNedeniId: fire.nedenId, ...makine }, yer);
+          } else {
+            const kod = hurdaKodlari.get(fire.nedenId);
+            if (kod === undefined) throw cakisma(ONAY_ILETILERI.fireEslenmemis);
+            // Hatalı parça kaydı anı komutun anıdır (kalite kararı bekleyen kayıt; sayım sırasına girmez).
+            await smartesHataliKaydi(db, kisiId, ie.uretimEmriId, { isEmriId: ie.id, hurdaNedeniKodu: kod, adet: satir.adet, aciklama: null }, id);
+          }
+        }
+        await s.dogrudanSonucYaz(db, id, zaman, { durum: 'yazildi', kisiId, kaynakAni, tur, kisiKaynagi });
         return 'yazildi';
       });
       if (!r.tamam) {
-        await s.dogrudanSonucYaz(db, id, zaman, { durum: 'hata', hata: kirp(r.hata.message || ONAY_ILETILERI.sayimYazilmadi) });
+        await s.dogrudanSonucYaz(db, id, zaman, { durum: 'hata', hata: kirp(r.hata.message || ONAY_ILETILERI.sayimYazilmadi), kisiKaynagi });
         sonuc.hatali++;
       } else if (r.deger === 'yazildi') {
         sonuc.yazilan++;
-        ilerleyen.push(smartesId);
+        if (kaynak.smartesId !== null) ilerleyen.smartesIdleri.push(kaynak.smartesId);
+        if (kaynak.redId !== null) ilerleyen.redIdleri.push(kaynak.redId);
       } else if (r.deger === 'bekledi') {
         sonuc.bekleyen++;
       }
     }
     // Yazılan farkın arkasındaki fark aynı turda sıraya girer.
-    adaylar = ilerleyen.length === 0 ? [] : await s.dogrudanAdaylari(db, { ...sinir, smartesIdleri: ilerleyen });
+    const devam = ilerleyen.smartesIdleri.length + ilerleyen.redIdleri.length > 0;
+    adaylar = devam ? await s.dogrudanAdaylari(db, { ...sinir, kaynaklar: ilerleyen }) : [];
   }
   return sonuc;
+}
+
+async function fireKisiKaynagi(db: Db, isEmriNo: string | null, makineKodu: string | null): Promise<s.FireKisiKaynagi | null> {
+  if (isEmriNo === null) return null;
+  const d = await s.fireKisiSatiri(db, isEmriNo, makineKodu);
+  if (d === null) return null;
+  return { smartesId: d.smartesId, kullanici: isEmriDurumuOku(d.ham as TabloSatiri)?.kullanici ?? null };
 }
 
 export async function adetOnaylari(db: Db, q: Sayfa & { gorunum: s.OnayGorunumu }): Promise<AdetOnaylariCevabi> {
@@ -2024,13 +2074,18 @@ export async function adetOnayla(
 // SmartES red kaydının (WsWorkordersRejectStatusList) onaya girmemiş farkı kuyruğa yazılır; koşullar sağlam sayımla ve hareketle aynıdır
 // (CORE'un gönderdiği emir, etkin kaynak SmartES, satır geçişten sonra). Tür okunduğu andaki fire eşlemesinden; eşlenmemiş ad "hurda" girer,
 // onayı eşleme ister. Adet gelmeyen satır kuyruğa girmez.
-export async function hurdaOnayinaAl(db: Db, k: RedKaydi, zaman: Date): Promise<number> {
+// 4277: doğrudan kipte fark onaysız yazılmak üzere girer (yazımı sayimlariYaz yapar, tür o anki eşlemeden); eşlenmemiş fire eşleme bekler,
+// sayaç sıfırlanması gibi büyük düşüş onaya düşer (Risk k1).
+export async function hurdaOnayinaAl(db: Db, k: RedKaydi, zaman: Date, kip: SayimYazimiKipi = 'onayla'): Promise<number> {
   if (k.adet === null || await hareketKapsami(db, { isEmriNo: k.isEmriNo, makineKodu: k.makineKodu, baslangic: k.zaman }, zaman) === null) return 0;
   const onceki = await s.redOnayToplami(db, k.smartesId);
   const fark = k.adet - onceki.toplam;
   if (fark === 0) return 0;
-  const sonuc = k.neden === null ? null : (new Map((await s.adEslemeleri(db, 'fire')).map((e) => [e.ad, e.sonuc])).get(k.neden) ?? null);
-  await s.redOnaySatiriEkle(db, { redId: k.smartesId, tur: hurdaOnayTuru(sonuc), adet: fark, duzeltme: onceki.satir > 0, zaman });
+  const fireAdi = k.neden ?? k.nedenKodu;
+  const sonuc = fireAdi === null ? null : (new Map((await s.adEslemeleri(db, 'fire')).map((e) => [e.ad, e.sonuc])).get(fireAdi) ?? null);
+  const dogrudan = kip === 'dogrudan';
+  const bekleme = !dogrudan ? null : eksiFarkBekler(k.adet, fark, onceki.toplam) ? 'eksi-fark' as const : sonuc === null ? 'fire-eslenmedi' as const : null;
+  await s.redOnaySatiriEkle(db, { redId: k.smartesId, tur: hurdaOnayTuru(sonuc), adet: fark, duzeltme: onceki.satir > 0, zaman, dogrudan, bekleme });
   return 1;
 }
 
