@@ -6,7 +6,7 @@ import type { AlternatifSeti, KartAlternatifleriCevabi, SetOnizlemeCevabi } from
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import { rotalar } from '../../rotalar.tsx';
 import { YONETICI, json, sunucuKur, yeniIstemci } from '../test-ortak.tsx';
-import { ornekKayit } from '../ornek-veri.ts';
+import { ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { alternatifEksigi, alternatifKayitEksigi, alternatifNitelikleri, type AlternatifBag } from './alternatif.tsx';
 
 // 4280: alternatif kartı yeni kart sihirbazında açılır (ORN- örnek veri; ana kart örnek listedeki mornek1, C45 Ø50).
@@ -80,6 +80,9 @@ describe('Alternatif kipi: kayıt gövdesi (saf)', () => {
     expect(alternatifEksigi(bag({ 'olcu.d': { kip: 'aralik', degerler: [], alt: '55', ust: '50' } }))).toBe('Ölçü aralığında en az en çoktan büyük.');
     expect(alternatifEksigi(bag({ kimstd: { kip: 'biri', degerler: [], alt: '', ust: '' } }))).toBe('Bunlardan biri seçilen alanda en az bir değer işaretleyin.');
     expect(alternatifKayitEksigi(bag({ kalite: { kip: 'ayni', degerler: [], alt: '', ust: '' } }))).toBeNull();
+    expect(alternatifEksigi(bag({ 'olcu.d': { kip: 'pay', degerler: [], alt: '-1', ust: '5' } }))).toBe('Ölçüde eksi değer olamaz.');
+    expect(alternatifEksigi(bag({ 'olcu.d': { kip: 'aralik', degerler: [], alt: '', ust: '-2' } }))).toBe('Ölçüde eksi değer olamaz.');
+    expect(alternatifEksigi(bag({ 'olcu.d': { kip: 'pay', degerler: [], alt: '0', ust: '5' } }))).toBeNull();
   });
 });
 
@@ -97,6 +100,9 @@ describe('Alternatif kipi: sihirbaz (4280)', () => {
     expect(await screen.findByText(/ORN çubuk 1045 Ø52 · d 52/)).toBeTruthy();
     expect(screen.getByText(/ORN çubuk C45 Ø55 · sertifika EN 10204 2.2/)).toBeTruthy();
     expect(screen.getByText('Uymaz')).toBeTruthy();
+    // Uyan sayısı eşiğin altında: genişlik işareti istenmez; bir alan gevşetildi: "Bütün alanlar Aynı" uyarısı yok.
+    expect(screen.queryByLabelText('Bu kadar geniş olduğunu biliyorum')).toBeNull();
+    expect(screen.queryByText('Bütün alanlar Aynı')).toBeNull();
     fireEvent.click(within(sihirbaz()).getByRole('button', { name: 'Alternatifi kaydet' }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')).toBe(true));
     const govde = istekler.find((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')!.govde as { anaNo: number; id?: number; genisOnay: boolean; nitelikler: { nitelik: string; kip: string | null }[] };
@@ -135,6 +141,49 @@ describe('Alternatif kipi: sihirbaz (4280)', () => {
       { nitelik: 'd', kip: 'aralik', ...bos, alt: 50, ust: 56 },
       { nitelik: 'standart', kip: null, ...bos, degerler: ['EN 10083-2'] },
     ]);
+  });
+
+  test('hepsi Aynı kalırsa Özet uyarır; Pay alt ve üst payla, Serbest alan satırsız kayda gider', async () => {
+    const istekler = sunucuKur(YONETICI, yollar());
+    ac('?alternatif=mornek1');
+    expect(await screen.findByRole('heading', { name: 'Kalite ve standart' })).toBeTruthy();
+    expect(await sonaGit()).toBeTruthy();
+    expect(screen.getByText('Bütün alanlar Aynı')).toBeTruthy();
+    cleanup();
+    localStorage.clear();
+    ac('?alternatif=mornek1');
+    expect(await screen.findByRole('heading', { name: 'Kalite ve standart' })).toBeTruthy();
+    kipSec('Kalite', 'Serbest');
+    fireEvent.click(within(sihirbaz()).getByRole('button', { name: 'İleri' }));
+    expect(await screen.findByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
+    kipSec('Çap', 'Pay');
+    fireEvent.change(screen.getByLabelText('Çap alt pay (−)'), { target: { value: '1' } });
+    fireEvent.change(screen.getByLabelText('Çap üst pay (+)'), { target: { value: '5' } });
+    for (let i = 0; i < 4; i += 1) fireEvent.click(within(sihirbaz()).getByRole('button', { name: 'İleri' }));
+    expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
+    expect(screen.queryByText('Bütün alanlar Aynı')).toBeNull();
+    fireEvent.click(within(sihirbaz()).getByRole('button', { name: 'Alternatifi kaydet' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')).toBe(true));
+    const govde = istekler.find((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')!.govde as { nitelikler: { nitelik: string }[] };
+    expect(govde.nitelikler.find((n) => n.nitelik === 'd')).toEqual({ nitelik: 'd', kip: 'pay', ...bos, payAlt: 1, payUst: 5 });
+    expect(govde.nitelikler.some((n) => n.nitelik === 'kalite')).toBe(false);
+  });
+
+  test('Bunlardan biri seçenekleri katalogda yalnız ana kartın ailesindeki kartlardan gelir', async () => {
+    const kartlar = {
+      ...ORNEK_KARTLAR,
+      satirlar: [
+        ...ORNEK_KARTLAR.satirlar,
+        { kimlik: 'mornek8', no: 8, kayit: { ...ornekKayit('mornek8', 'HM-MET-0008', 'ORN aynı aile'), grade: 'ORN-C99' }, surum: 1 },
+        { kimlik: 'mornek9', no: 9, kayit: { ...ornekKayit('mornek9', 'HM-PLS-0009', 'ORN başka aile'), fam: 'plastik', grade: 'ORN-PE300' }, surum: 1 },
+      ],
+    };
+    sunucuKur(YONETICI, { ...yollar(), 'GET /malzeme-katalogu-kartlari': () => json(200, kartlar) });
+    ac('?alternatif=mornek1');
+    expect(await screen.findByRole('heading', { name: 'Kalite ve standart' })).toBeTruthy();
+    kipSec('Kalite', 'Bunlardan biri');
+    expect(await screen.findByRole('button', { name: 'ORN-C99' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'ORN-PE300' })).toBeNull();
   });
 
   test('yarım alternatif ayrı saklanır: yenilemede sürer, yeni kartın yarım taslağını ezmez; bilinmeyen ana kart kataloğa döner', async () => {

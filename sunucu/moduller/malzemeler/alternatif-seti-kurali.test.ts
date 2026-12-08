@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { alternatifOnceligi, kopyaAralikHatasi, setHatasi, setUyumu, type OncelikGirdisi, type SetKarti, type SetNiteligiSatiri } from './alternatif/kurallar.ts';
+import { alternatifOnceligi, kopyaAralikHatasi, setHatasi, setUyumu, setYakinlari, type OncelikGirdisi, type SetKarti, type SetNiteligiSatiri } from './alternatif/kurallar.ts';
 
 // 3572 a: alternatif setinin saf eşleme kuralı ve K4 önceliği (ORN- örnek veri).
 const kart = (ek: Partial<SetKarti> = {}): SetKarti => ({ form: 'cubuk', kalite: '6082', durum: 'T6', yuzey: 'Ham', standartlar: [], islemler: [], olcu: { d: 42, l: 3000 }, ...ek });
@@ -143,6 +143,30 @@ describe('Ayrı standart alanları, UT ve sertifika (4280)', () => {
     assert.deepEqual(setUyumu(set, kart({ sertifikalar: ['EN 10204 2.2'] }), ana), { uyar: false, neden: 'sertifika EN 10204 2.2 (istenen EN 10204 3.1)' });
     assert.equal(setUyumu(set, kart(), ana).uyar, false);
     assert.equal(setUyumu([kip('sertifika', null, ['EN 10204 3.1', 'EN 10204 3.2'])], kart({ sertifikalar: ['EN 10204 3.2'] }), ana).uyar, true);
+    // Ana kart iki belge ister: biri yetmez, ikisi gerekir.
+    const ikiBelge = kart({ sertifikalar: ['EN 10204 3.1', 'EN 10204 2.2'] });
+    assert.deepEqual(setUyumu(set, kart({ sertifikalar: ['EN 10204 3.1'] }), ikiBelge), { uyar: false, neden: 'sertifika EN 10204 3.1 (istenen EN 10204 3.1, EN 10204 2.2)' });
+    assert.equal(setUyumu(set, kart({ sertifikalar: ['EN 10204 2.2', 'EN 10204 3.1'] }), ikiBelge).uyar, true);
+  });
+
+  test('yakınlar: uyan ve ana kart gelmez; az tutmayan alanı olan önce, eşitse kart no; en çok verilen sayı kadar', () => {
+    const set = [kip('kimstd', 'birebir'), kip('ut', 'birebir'), kip('sertifika', 'birebir')];
+    const tam = { kimstd: 'EN ISO 683-1', ut: 'EN 10308 sınıf 3', sertifikalar: ['EN 10204 3.1'] };
+    const a = (no: number, ek: Partial<SetKarti>) => ({ no, kod: null, ad: null, kart: kart({ ...tam, ...ek }) });
+    const adaylar = [
+      a(5, { kimstd: 'ASTM A29', ut: 'EN 10308 sınıf 2', sertifikalar: [] }),
+      a(1, { kimstd: 'ASTM A29' }),
+      a(4, { sertifikalar: [] }),
+      a(3, { ut: 'EN 10308 sınıf 2', sertifikalar: [] }),
+      a(2, {}),
+      a(6, { ut: 'EN 10308 sınıf 2' }),
+    ];
+    const y = setYakinlari(set, { no: 1 }, adaylar, ana, 20);
+    assert.deepEqual(y.map((x) => x.no), [4, 6, 3, 5]);
+    assert.equal(y.find((x) => x.no === 3)!.neden, 'UT EN 10308 sınıf 2 · sertifika yok (istenen EN 10204 3.1)');
+    const cok = Array.from({ length: 25 }, (_, i) => a(100 + i, { ut: 'EN 10308 sınıf 2' }));
+    assert.deepEqual(setYakinlari(set, { no: 1 }, cok, ana, 20).map((x) => x.no), cok.slice(0, 20).map((x) => x.no));
+    assert.deepEqual(setYakinlari([], { no: 1 }, adaylar, ana, 20), []);
   });
 
   test('b1: eski standart niteliği yalnız birleşik listeye bakar; ayrı alanlar onu genişletmez', () => {
