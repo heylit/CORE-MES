@@ -5,10 +5,10 @@ import type { DenetimSecimi, IkiliCevap } from '#cekirdek/uc.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ATLAMA_METNI, kalemKarari } from '#paylasilan/sozlesme/adim-matrisi-kurali.ts';
-import { ADIM_STATULERI, BEKLEME_NEDENI_ADLARI, ELLE_DEGISMEZ_MADDELER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ADIM_STATULERI, BEKLEME_NEDENI_ADLARI, ELLE_DEGISMEZ_MADDELER, ELLE_YAZILAN_STATULER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimDurumuCevabi, AdimMatrisiCevabi, AdimStatusu, BeklemeNedeni, CalismaDurumu, StatuTopluCevabi, StatuTopluGovdesi, StatuTopluSonucu, AdimDurumuTerminalCevabi, AdimTedariki, ElleStatuGovdesi, HazirlikElleEksikGovdesi, HazirlikMaddesi, HazirlikOnayiGovdesi,
-  HazirlikOnayiKaldirGovdesi, HazirlikTopluGovdesi,
+  HazirlikOnayiKaldirGovdesi, HazirlikTopluGovdesi, SonDurum, SonDurumGecmisiCevabi, SonDurumGovdesi,
   OpSablonFarkiGovdesi, OpSablonFarkiKaldirGovdesi, OpSablonFarklariCevabi, ListeEkleGovdesi, ListeKaldirGovdesi, ListeIsaretleGovdesi, ListeKontrolu,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimSatiri, medyaTutamagi } from '../dosya/disari.ts';
@@ -431,6 +431,11 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
   // 3741: hücredeki "şablondan N fark": OP farkları ve elle eklenen maddeler tek toplu okumayla.
   const opFarklari = await s.ozelFarklar(db, emirler.map((e) => e.id));
   const elleMaddeler = await s.elleMaddeSayilari(db, idler);
+  // 4293: emir sütunları ve son durum notu; emir başına tek toplu okuma (Risk s7).
+  const emirIdler = emirler.map((e) => e.id);
+  const sonDurumlar = new Map((await s.sonDurumlar(db, emirIdler)).map((x) => [x.emirId, x]));
+  const sonHareketler = new Map((await s.emirlerinSonHareketi(db, emirIdler)).map((x) => [x.emirId, x.zaman]));
+  const notAdlari = await kisiAdlari(db, [...new Set([...sonDurumlar.values()].map((x) => x.kisiId))]);
   const sonuc: AdimMatrisiCevabi['emirler'] = [];
   for (const e of emirler) {
     const h = hesaplar.get(e.id);
@@ -438,6 +443,8 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
     const ilerleme = await emrinIlerlemesi(db, e.id, e.adet);
     sonuc.push({
       emirId: e.id, emirNo: e.emirNo, urun: { kod: e.parcaNo, ad: e.parcaAd }, durum: e.durum, teslim: e.teslim,
+      adet: e.adet, revizyon: e.parcaRevizyonKodu, sonGuncelleme: sonHareketler.get(e.id) ?? null,
+      sonDurum: sonDurumOku(sonDurumlar.get(e.id), notAdlari),
       adimlar: h.isEmirleri.map((i, sira) => {
         const sistem = h.sistem.get(i.id)?.statu ?? 'diger';
         const elle = acikElleStatu(defter.filter((x) => x.isEmriId === i.id), sistem);
@@ -452,6 +459,33 @@ export async function adimMatrisi(db: Db, kullanici: Kullanici, biten: boolean):
     });
   }
   return { emirler: sonuc, yazabilir: islemVarMi(kullanici, 'uretim-emirleri.adim-durumu-yaz') };
+}
+
+// 4293: emir başına son durum notu. Adım statülerine dokunmaz; temizle metinsiz satırdır (geçmiş kalır). Yazım emir kilidi altında
+// istemcinin gördüğü son kaydı denetler; tekillik (emir, önceki) yarışta ikinci yazımı ayrıca durdurur (Risk s1).
+const SON_DURUM_GECMIS_SINIRI = 10;
+const SON_DURUM_ESKIDI = 'Bu sırada başka biri son durumu değiştirdi; güncel notu görüp yeniden yazın.';
+const ETIKET_METINSIZ = 'Not yoksa neden seçilmez.';
+const TEMIZLENECEK_YOK = 'Temizlenecek not yok.';
+const etiketOku = (x: string | null): SonDurum['etiket'] => (x === null || !ELLE_YAZILAN_STATULER.includes(x as never) ? null : x as SonDurum['etiket']);
+function sonDurumOku(r: s.SonDurumSatiri | undefined, adlar: ReadonlyMap<number, string>): SonDurum | null {
+  return r === undefined ? null : { id: r.id, metin: r.metin, etiket: etiketOku(r.etiket), kisiAdi: adlar.get(r.kisiId) ?? null, zaman: r.zaman };
+}
+export async function sonDurumGecmisiOku(db: Db, emirId: number): Promise<SonDurumGecmisiCevabi> {
+  if ((await s.ustEmirBul(db, emirId)) === null) throw bulunamadi(EMIR_YOK);
+  const satirlar = await s.sonDurumGecmisi(db, emirId, SON_DURUM_GECMIS_SINIRI);
+  const adlar = await kisiAdlari(db, [...new Set(satirlar.map((x) => x.kisiId))]);
+  return { kayitlar: satirlar.map((x) => sonDurumOku(x, adlar)).filter((x): x is SonDurum => x !== null) };
+}
+export async function sonDurumYaz(db: Db, kullanici: Kullanici, emirId: number, g: SonDurumGovdesi): Promise<SonDurumGecmisiCevabi> {
+  if ((await s.ustEmirBul(db, emirId, true)) === null) throw bulunamadi(EMIR_YOK);
+  if (g.metin === null && g.etiket !== null) throw dogrulama(ETIKET_METINSIZ);
+  const son = (await s.sonDurumlar(db, [emirId]))[0] ?? null;
+  if ((son?.id ?? null) !== g.oncekiId) throw cakisma(SON_DURUM_ESKIDI);
+  if (g.metin === null && (son === null || son.metin === null)) throw dogrulama(TEMIZLENECEK_YOK);
+  const id = await s.sonDurumEkle(db, { emirId, oncekiId: g.oncekiId, metin: g.metin, etiket: g.etiket, kisiId: kullanici.id });
+  if (id === null) throw cakisma(SON_DURUM_ESKIDI);
+  return sonDurumGecmisiOku(db, emirId);
 }
 
 // 3604: toplu elle statü. Kalem başına bağımsız karar (bayat ya da atlanan kalem ötekileri bozmaz); karar adim-matrisi-kurali.ts'in kararıdır,

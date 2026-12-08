@@ -22,12 +22,13 @@ import { AdimTablosu, type AdimTablosuYuvasi } from './AdimTablosu.tsx';
 import { SmartesEmirBasligi } from './SmartesRozeti.tsx';
 import { Ilerleme } from './Ilerleme.tsx';
 import { Iplik } from './Iplik.tsx';
+import { SonDurumOzeti } from './SonDurum.tsx';
 import { BeklemeSeridi, BekletPenceresi, beklemeNedeni, beklemeSuresi, useBekletOgesi } from './Bekletme.tsx';
 import { RotaBekliyorSeridi } from './RotaBekliyor.tsx';
 import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
 import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
-import { OLAY_ETIKETI, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, saglamSayisi, zamanMetni } from './gorunum.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, saglamSayisi, zamanMetni } from './gorunum.ts';
 import './uretim-emirleri.css';
 
 type Emir = EmirAyrintiCevabi['emir'];
@@ -148,8 +149,9 @@ function Ozet({ baslik, simge, deger, alt, cubuk, ton }: { baslik: string; simge
   );
 }
 
-function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme }: {
+function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
   emir: Emir; veri: EmirAyrintiCevabi; kayitlariAc: () => void; statu: AdimSatirEki['statu']; bekleme: Bekletme | null;
+  sonDurum: { gorur: boolean; yazar: boolean };
 }) {
   const canli = emir.canli ?? null;
   const saglam = saglamSayisi(emir);
@@ -188,6 +190,7 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme }: {
         {!gecmisSon && son && <small className="tc-emir-ozet-alt">{kayitKisisi(son)} · {zamanMetni(son.zaman)}</small>}
         {son && <Dugme simge="next" onClick={kayitlariAc}>Bütün kayıtlar</Dugme>}
       </div>
+      {sonDurum.gorur && <SonDurumOzeti emirId={emir.id} emirNo={emir.emirNo} yazabilir={sonDurum.yazar} />}
     </div>
   );
 }
@@ -209,6 +212,8 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   // stok okuması açmaz). MRP fişi plan okumasıyla (M1).
   const fislerGorur = stokOkur(islemler);
   const mrpGorur = islemler.includes('plan.planlama-oku');
+  // 4293: son durum notu Adım Durumu okumasıyla görünür, Adım Durumu yazımıyla yazılır (sunucudaki uçla aynı koşul).
+  const sonDurum = { gorur: [...ADIMLI_OKUMA_ISLEMLERI, 'sayfa.adim-durumu' as const].some((i) => islemler.includes(i)), yazar: islemler.includes('uretim-emirleri.adim-durumu-yaz') };
   const ayrinti = useQuery({
     queryKey: anahtarlar.ayrinti(emirId),
     queryFn: () => api.get<EmirAyrintiCevabi>(`/uretim-emirleri/${emirId}`),
@@ -299,7 +304,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             />
           )}
           <YasamSeridi emir={emir} bekleme={bekleme} />
-          <OzetKutulari emir={emir} veri={ayrinti.data} statu={satirEki.statu} bekleme={bekleme} kayitlariAc={() => { sekmeSec('kayitlar'); }} />
+          <OzetKutulari emir={emir} veri={ayrinti.data} statu={satirEki.statu} bekleme={bekleme} kayitlariAc={() => { sekmeSec('kayitlar'); }} sonDurum={sonDurum} />
           <BekletPenceresi emirId={emir.id} emirNo={emir.emirNo} />
           {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}
           {gecmisOgesi.length > 0 && <GecmisGirisPenceresi emirId={emir.id} emirNo={emir.emirNo} adet={emir.adet} />}

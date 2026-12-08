@@ -1,0 +1,11 @@
+/* 4293: son durum penceresi. Adım Durumu ve emir sayfası birlikte kullanır; matris hücresinin kuralları adim-matrisi.css'tedir. */
+.tc-am-sd-not { display: flex; align-items: center; gap: var(--b-1); margin: 0; }
+.tc-am-sd-hata { display: flex; gap: var(--b-2); align-items: flex-start; margin: 0; color: var(--ink); }
+.tc-am-sd-hata > .tc-simge { flex: none; color: var(--hold); }
+.tc-am-sd-penbos { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-am-sd-ipucu { margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-am-sd-form { display: grid; gap: var(--b-3); }
+.tc-am-sd-baslik { margin: var(--b-2) 0 0; font-size: var(--yazi-s); }
+.tc-am-sd-gecmis { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--b-2); }
+.tc-am-sd-gecmis li { display: grid; gap: 0; padding-block-end: var(--b-2); border-bottom: thin solid var(--edge); overflow-wrap: anywhere; }
+.tc-am-sd-gecmis small { color: var(--muted); }
