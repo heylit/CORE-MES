@@ -277,6 +277,8 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const [sorunAdimi, setSorunAdimi] = useState<string | null>(null);
   // Elle bölünen adım (3488 c); paneli öteki panellerle aynı yerdedir, onlar açıksa önce onlar görünür.
   const [bolAdimi, setBolAdimi] = useState<string | null>(null);
+  // 4288: Plan sırasından seçilen parça sayısı; panel o sayıda eşit parçayla açılır.
+  const [bolParca, setBolParca] = useState<number | null>(null);
   // 3751: telefonda pay kartından açılan birleştirme alt sayfasının payı.
   const [birlesPayi, setBirlesPayi] = useState<string | null>(null);
   // Üst şeritteki yön düğmesi paneli o yönle açar ve etkisini hesaplatır; geçerli yönün düğmesi paneli yön bölümüyle açar (ölü tıklama olmasın).
@@ -1081,7 +1083,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
     : null;
   // Elle böl (3488 c): yerleşmeyen adımın satırından açılır; öteki paneller kapanır.
   const elleBolAc = yazabilir && !tur && !salt
-    ? (isId: string): void => { setAyarAcik(false); setAyarYon(null); setKapasiteAcik(false); setSorunTezgahi(null); setEngelAcik(false); setSorunAdimi(null); setBirlesPayi(null); setBolAdimi(isId); }
+    ? (isId: string): void => { setAyarAcik(false); setAyarYon(null); setKapasiteAcik(false); setSorunTezgahi(null); setEngelAcik(false); setSorunAdimi(null); setBirlesPayi(null); setBolParca(null); setBolAdimi(isId); }
     : null;
   // 3751: pay birleştirme komutu (elle-bol ya da elle-bol-sil) taslağa yazılır, plan taslakta dizilir; Geri ile alınır, Canlıya al ile plana geçer.
   const birlestirYaz = useMemo(() => (yazabilir && !tur && !salt && taslak ? async (k: TaslakKomutu): Promise<boolean> => {
@@ -1362,6 +1364,9 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
               taslak={taslak} yazabilir={yazabilir && !tur && !salt} mesgul={mesgul} secim={listeSecimi} secimYaz={setListeSecimi} bildir={(i) => { bildir('bilgi', i); }}
               yerlestir={c.plan === null ? null : (l, y) => { void secilenleriYerlestir(l, y); }}
               bastanKur={c.plan === null ? null : (kartKokleri, emirIdleri) => { setBastanKur({ kapsam: 'secili', secili: [...kartKokleri], seciliEmir: [...emirIdleri] }); }}
+              tasi={yazabilir && !tur && !salt ? tasiDene : null}
+              bolAc={elleBolAc ? (isId, n) => { elleBolAc(isId); setBolParca(n); } : null}
+              bolAcik={bolAdimi !== null && bolParca !== null ? { isId: bolAdimi, parca: bolParca } : null}
             />
             <section className="tc-pyq-bolum tc-pyq-bolum-plan tc-pyq-agac-bolum" aria-label="Emirler">
               {sonucCubugu}
@@ -1408,7 +1413,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           <Engeller gruplar={engelGruplari} ozet={engelOzet} ufukSonu={zaman(ufukSonu)} kapat={() => { setEngelAcik(false); }}
             emirGoster={(e) => { setEngelAcik(false); sec(e, null); }} mesaiAc={() => { setEngelAcik(false); setKapasiteAcik(true); }} acabilir={yetki.islemVar} />
         ) : bolAdimi !== null ? (
-          <ElleBol key={bolAdimi} c={c} m={m} isId={bolAdimi} taslak={taslak} yazabilir={yazabilir} kapat={() => { setBolAdimi(null); }} onizleme={setBolIstegi} />
+          <ElleBol key={`${bolAdimi}|${String(bolParca)}`} c={c} m={m} isId={bolAdimi} parca={bolParca} taslak={taslak} yazabilir={yazabilir} kapat={() => { setBolAdimi(null); setBolParca(null); }} onizleme={setBolIstegi} />
         ) : birlesPayi !== null ? (
           <PayBirlestir key={birlesPayi} m={m} payId={birlesPayi} uygula={birlestirYaz} kapat={() => { setBirlesPayi(null); }} />
         ) : null}
@@ -1477,7 +1482,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           <Engeller gruplar={engelGruplari} ozet={engelOzet} ufukSonu={zaman(ufukSonu)} kapat={() => { setEngelAcik(false); }}
             emirGoster={(e) => { setEngelAcik(false); sec(e, null); }} mesaiAc={() => { setEngelAcik(false); setKapasiteAcik(true); }} acabilir={yetki.islemVar} />
         ) : bolAdimi !== null ? (
-          <ElleBol key={bolAdimi} c={c} m={m} isId={bolAdimi} taslak={taslak} yazabilir={yazabilir} kapat={() => { setBolAdimi(null); }} onizleme={setBolIstegi} />
+          <ElleBol key={`${bolAdimi}|${String(bolParca)}`} c={c} m={m} isId={bolAdimi} parca={bolParca} taslak={taslak} yazabilir={yazabilir} kapat={() => { setBolAdimi(null); setBolParca(null); }} onizleme={setBolIstegi} />
         ) : birlesPayi !== null ? (
           <PayBirlestir key={birlesPayi} m={m} payId={birlesPayi} uygula={birlestirYaz} kapat={() => { setBirlesPayi(null); }} />
         ) : null}
