@@ -64,14 +64,12 @@ function IsBolmesi({ m, durum }: { m: SayimMakinesi | null; durum: MakineDurumu 
           <>
             <p className="tc-tzb-mt-is"><Kirilmaz>{`${is.isEmriNo ?? YOK} · OP ${is.op ?? YOK}`}</Kirilmaz><span className="tc-tzb-alt tc-tzb-mono">{is.parcaNo ?? YOK}</span></p>
             <p className="tc-tzb-alt">Başladı {gunSaatMetni(is.baslangic)} · çevrimde {is.cevrimdeParca} parça</p>
-            <Kadran
-              deger={is.tezgahAdedi}
-              hedef={null}
-              etiket="Tezgâh sayımı"
-              durum={durum}
-              sol={<KadranEtiketi baslik="Operatör sağlam">{adetMetni(is.saglam)}</KadranEtiketi>}
-              sag={<KadranEtiketi baslik="Fark" ton={is.farkAdet !== null && is.farkAdet !== 0 ? 'durakli' : undefined}>{is.farkAdet === null ? YOK : `${is.farkAdet > 0 ? '+' : ''}${is.farkAdet}`}</KadranEtiketi>}
-            />
+            <Kadran deger={is.tezgahAdedi} hedef={null} etiket="Tezgâh sayımı" durum={durum} />
+            {/* Yan göstergeler kadranın altında akışta durur: büyük yazıda sarar, alttaki satırın üstüne binmez. */}
+            <div className="tc-tzb-mt-kadran-alt">
+              <KadranEtiketi baslik="Operatör sağlam">{adetMetni(is.saglam)}</KadranEtiketi>
+              <KadranEtiketi baslik="Fark" ton={is.farkAdet !== null && is.farkAdet !== 0 ? 'durakli' : undefined}>{is.farkAdet === null ? YOK : `${is.farkAdet > 0 ? '+' : ''}${is.farkAdet}`}</KadranEtiketi>
+            </div>
             <p className="tc-tzb-alt">Deneme/ayar artışı {adetMetni(is.denemeAyarAdedi)} · hurda {adetMetni(is.hurda)}{is.sayacGeriGitti ? ' · sayaç sıfırlandı' : ''}</p>
           </>
         )}
