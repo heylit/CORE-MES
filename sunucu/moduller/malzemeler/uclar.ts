@@ -15,7 +15,7 @@ import {
   alternatifSetiKaldirGovdesi, alternatifOnayiEkleGovdesi, alternatifOnayiEkleCevabi, alternatifOnayiIptalGovdesi, alternatifSetiKopyalaCevabi, alternatifSetiKopyalaGovdesi, alternatifSetiKaydetCevabi, alternatifSetiKaydetGovdesi, alternatifSetiParametresi, alternatifSirasiGovdesi, onerilmesinGovdesi,
   seciliAlternatifKaldirGovdesi, seciliAlternatifKaydetGovdesi, setOnizlemeCevabi, setOnizlemeSorgusu,
   alternatifSetiAyirGovdesi, ortakKartBaglaCevabi, ortakKartBaglaGovdesi, ortakKartKaldirGovdesi, ortakKartKaydetCevabi, ortakKartKaydetGovdesi,
-  ortakKartlarCevabi, ortakKartParametresi,
+  ortakKartlarCevabi, ortakKartParametresi, kosulSecenekleriCevabi, kosulSecenekleriSorgusu,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import * as alternatif from './alternatif/servis.ts';
 import { katalogKaydiAlanlari } from './kurallar.ts';
@@ -243,6 +243,10 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/malzeme-alternatifleri/setler/:id/kaldir', yetki: 'malzemeler.tanim-yaz', parametre: alternatifSetiParametresi,
     govde: alternatifSetiKaldirGovdesi, cevap: alternatifKomutCevabi, isle: ({ db, parametre, govde }) => alternatif.setKaldir(db, parametre.id, govde.surum),
+  }),
+  uc({
+    yontem: 'GET', yol: '/malzeme-alternatifleri/kosul-secenekleri', yetki: 'malzemeler.tanim-yaz', sorgu: kosulSecenekleriSorgusu,
+    cevap: kosulSecenekleriCevabi, isle: ({ db, sorgu }) => alternatif.kosulSecenekleri(db, sorgu.ara),
   }),
   // 4280 (M2 b): müşteri onayı tanım yetkisiyle girilir ve iptal edilir; yeni işlem yok.
   uc({

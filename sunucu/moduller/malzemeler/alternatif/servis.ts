@@ -10,12 +10,13 @@ import type {
   OrtakKartKaydetGovdesi, OrtakKartlarCevabi, SeciliAlternatif, SeciliAlternatifKaydetGovdesi, SetNiteligiYazimi, SetOnizlemeCevabi, SetUyanKarti,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import {
-  GENIS_SET_ESIGI, SINIR_NITELIKLERI, YAKIN_EN_COK, type AlternatifKartiSecenegi, type AlternatifOnayiEkleGovdesi, type SetKosulu,
+  GENIS_SET_ESIGI, KOSUL_MUSTERI_EN_COK, SINIR_NITELIKLERI, YAKIN_EN_COK, type AlternatifKartiSecenegi, type AlternatifOnayiEkleGovdesi, type SetKosulu,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { alternatifOzeti } from '#paylasilan/malzeme-alternatif-ozeti.ts';
 import { FORM_ADLARI } from '#paylasilan/sozlesme/stok-kontrol-sabitleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
-import { firmaAdlari, firmaVarMi } from '../../musteri-tedarikci/disari.ts';
+import { operasyonTipleri } from '../../istasyonlar/disari.ts';
+import { firmaAdlari, firmaAra, firmaVarMi } from '../../musteri-tedarikci/disari.ts';
 import {
   KAPSAM_DOGRULAMA, alternatifOnceligi, kopyaAralikHatasi, kosulHatasi, setHatasi, setTuru, setUyumu, setYakinlari, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
   type DondurulmusSinir, type SetKarti, type SetNiteligiSatiri, type ZarfKarti,
@@ -331,6 +332,13 @@ const ONAY_KISITLARI = {
   malzeme_alternatif_onayi_firma: { ileti: 'Müşteri bulunamadı.', alan: 'firmaId' },
   malzeme_alternatif_onayi_mamul: { ileti: 'Mamul kartı bulunamadı.', alan: 'mamulNo' },
 } as const;
+
+// 4280: Koşullar adımının seçenekleri. Firma ve operasyon tipi başka modülündür; yalnız disari ile ve tanım yazanın ucundan okunur.
+export async function kosulSecenekleri(db: Db, ara: string): Promise<{ musteriler: { id: number; ad: string; kod: string | null }[]; operasyonlar: string[] }> {
+  const musteriler = await firmaAra(db, { metin: ara, sinir: KOSUL_MUSTERI_EN_COK, tur: 'musteri' });
+  const tipler = await operasyonTipleri(db);
+  return { musteriler, operasyonlar: [...new Set(tipler.map((t) => t.ad))] };
+}
 
 // 4280 (M2 b, Risk b2): müşteri onayı tanım yetkisiyle girilir; onay anındaki set özeti saklanır, kapsam sonra değişmez.
 export async function onayEkle(db: Db, k: Kullanici, setId: number, g: AlternatifOnayiEkleGovdesi): Promise<{ id: number }> {
