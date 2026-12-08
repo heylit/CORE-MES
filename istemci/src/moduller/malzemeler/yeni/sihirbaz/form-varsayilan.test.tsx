@@ -39,4 +39,13 @@ describe('Form adımında varsayılan ölçü uyarısı (4281)', () => {
     fireEvent.change(cap(), { target: { value: ilk } });
     expect(screen.getByText(UYARI)).toBeTruthy();
   });
+
+  test('"Bu ölçü doğru" yalnız onaylandığı form içindir; form değişince yeni formun varsayılanında uyarı yeniden çıkar', async () => {
+    sunucuKur(YAZAN);
+    await cubukSec();
+    fireEvent.click(screen.getByRole('button', { name: 'Bu ölçü doğru' }));
+    expect(screen.queryByText(UYARI)).toBeNull();
+    fireEvent.click(dugme('Levha / sac'));
+    expect(screen.getByText(UYARI)).toBeTruthy();
+  });
 });
