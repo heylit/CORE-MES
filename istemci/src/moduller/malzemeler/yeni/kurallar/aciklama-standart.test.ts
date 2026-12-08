@@ -81,6 +81,20 @@ describe('4279 muayene ve test listesinde yeni standart değerleri', () => {
     expect(optStatus('test', v, kart(b, { cls: c2, grade: g2, form: f2 }), b).s).toBe('no');
   });
 
+  test('AMS 2300 ve AMS 2301 havacılık kalitesinde (4340) yaygın, sıradan çelikte (C45) yalnız izinli', () => {
+    const b = baglam();
+    for (const v of ['Uçak kalitesi temizlik AMS 2301', 'Premium uçak kalitesi AMS 2300']) {
+      expect(optStatus('test', v, kart(b, { cls: 'islah', grade: '4340', form: 'cubuk' }), b).s).toBe('rec');
+      expect(optStatus('test', v, kart(b, { cls: 'islah', grade: 'C45', form: 'cubuk' }), b).s).toBe('ok');
+    }
+  });
+
+  test('EN 10221 tel ve altıgende de izinli; EN 10163 lama ve köşebentte izinli', () => {
+    const b = baglam();
+    for (const f of ['tel', 'altigen']) expect(optStatus('test', 'Yüzey kusuru EN 10221 (çubuk)', kart(b, { cls: 'islah', grade: 'C45', form: f }), b).s).not.toBe('no');
+    for (const f of ['lama', 'kosebent']) expect(optStatus('test', 'Yüzey kusuru EN 10163 (levha)', kart(b, { cls: 'karbon', grade: 'S355', form: f }), b).s).not.toBe('no');
+  });
+
   test('tane boyutu her metalde izinli', () => {
     const b = baglam();
     expect(b.t.FAMS['metal']?.opts.find((o) => o.k === 'test')?.opts).toContain('Tane boyutu ASTM E112 / ISO 643');
