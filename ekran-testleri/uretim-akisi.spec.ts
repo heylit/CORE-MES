@@ -295,7 +295,7 @@ const hucreYaz = async (page: Page, deger: string, tus: string): Promise<void> =
   await page.keyboard.press(tus);
 };
 const SECENEKLER = {
-  emirler: [{ id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: 4, makineler: [{ id: 4, ad: 'ORN-TAŞ-1' }, { id: 6, ad: 'ORN-TAŞ-2' }], operatorIdleri: [2] }] }],
+  emirler: [{ id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: 4, makineler: [{ id: 4, kod: 'ORN-TAŞ-1', ad: 'ORN-TAŞ-1' }, { id: 6, kod: 'ORN-TAŞ-2', ad: 'ORN-TAŞ-2' }], operatorIdleri: [2] }] }],
   operatorler: [{ id: 2, ad: 'ORN Operatör' }],
   hurdaNedenleri: [{ id: 5, ad: 'ORN Çapak' }],
 };
@@ -530,10 +530,10 @@ test('Üretim akışı 4275: engel listesi taslak satırında onaylanır; onay e
 // istasyonunda çalışabilen operatörlerdir; tek adımlı emirde adım, tek adaylı adımda Üreten kendiliğinden seçilir.
 const SECENEKLER_4270 = {
   emirler: [
-    { id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: null, makineler: [{ id: 4, ad: 'ORN-TAŞ-1' }, { id: 6, ad: 'ORN-TAŞ-2' }], operatorIdleri: [2] }] },
+    { id: 7, no: 'ORN-UE-7', parca: 'ORN Flanş', adimlar: [{ id: 31, opNo: 30, ad: 'ORN Taşlama', makineId: null, makineler: [{ id: 4, kod: 'ORN-TAŞ-1', ad: 'ORN-TAŞ-1' }, { id: 6, kod: 'ORN-TAŞ-2', ad: 'ORN-TAŞ-2' }], operatorIdleri: [2] }] },
     { id: 8, no: 'ORN-UE-8', parca: 'ORN Mil', adimlar: [
-      { id: 41, opNo: 10, ad: 'ORN Tornalama', makineId: null, makineler: [{ id: 9, ad: 'ORN-TRN-1' }], operatorIdleri: [2, 3] },
-      { id: 42, opNo: 20, ad: 'ORN Frezeleme', makineId: null, makineler: [{ id: 10, ad: 'ORN-FRZ-1' }], operatorIdleri: [3] },
+      { id: 41, opNo: 10, ad: 'ORN Tornalama', makineId: null, makineler: [{ id: 9, kod: 'ORN-TRN-1', ad: 'ORN-TRN-1' }], operatorIdleri: [2, 3] },
+      { id: 42, opNo: 20, ad: 'ORN Frezeleme', makineId: null, makineler: [{ id: 10, kod: 'ORN-FRZ-1', ad: 'ORN-FRZ-1' }], operatorIdleri: [3] },
     ] },
   ],
   operatorler: [{ id: 2, ad: 'ORN Operatör' }, { id: 3, ad: 'ORN Operatör İki' }, { id: 5, ad: 'ORN Başka Merkez' }],
@@ -1013,5 +1013,37 @@ test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına 
   await expect(malzeme.getByRole('button')).toHaveCount(0);
   await expect(k.getByText('10 engel uyarıyla geçer')).toBeVisible();
   await expect(k.getByText(/Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeVisible();
+  await sayfaTasmaz(page);
+});
+
+// 4278: seçim başlıktan geri eşlenir; aynı adlı iki makine kodla ayrılır ve seçilen makine gövdede gider (ilk aynı adlıya dönmez).
+test('Üretim akışı 4278: aynı adlı makineler kodla seçilir', async ({ page, ac }) => {
+  await page.route('**/api/akis/uretim-akisi?*', (r) => r.fulfill({ json: cevap(SATIRLAR) }));
+  await page.route('**/api/adimli-emirler/elle-hareket/secenekler', (r) => r.fulfill({ json: {
+    ...SECENEKLER,
+    emirler: [{ ...SECENEKLER.emirler[0]!, adimlar: [{ ...SECENEKLER.emirler[0]!.adimlar[0]!, makineler: [
+      { id: 4, kod: 'ORN-TAŞ-1', ad: 'ORN Taşlama tezgahı' }, { id: 6, kod: 'ORN-TAŞ-2', ad: 'ORN Taşlama tezgahı' },
+    ] }] }],
+  } }));
+  const govdeler: { makineId: number | null }[] = [];
+  await page.route('**/api/adimli-emirler/7/elle-hareket', (r) => {
+    govdeler.push(r.request().postDataJSON() as { makineId: number | null });
+    return r.fulfill({ json: { hareketId: 1, uyari: null } });
+  });
+  await ac('/uretim-emirleri?gorunum=akis');
+  const tablo = page.getByRole('table', { name: 'Üretim akışı' });
+  await page.getByRole('button', { name: 'Üretim ekle' }).click();
+  const kutu = page.locator('.tc-tablo select:focus');
+  await expect(kutu).toHaveCount(1);
+  await hucreYaz(page, 'ORN-UE-7 ORN Flanş', 'Tab');
+  await hucreYaz(page, 'OP 30 ORN Taşlama', 'Tab');
+  // Atanmış makine (4) koduyla görünür; liste iki makineyi kodlarıyla ayırır.
+  expect((await kutu.locator('option').allInnerTexts()).map((x) => x.trim())).toEqual(['—', 'ORN-TAŞ-1 ORN Taşlama tezgahı', 'ORN-TAŞ-2 ORN Taşlama tezgahı']);
+  await hucreYaz(page, 'ORN-TAŞ-2 ORN Taşlama tezgahı', 'Tab');
+  for (const [deger, tus] of [['ORN Operatör', 'Tab'], ['', 'Tab'], ['', 'Tab'], ['40', 'Enter']] as const) await hucreYaz(page, deger, tus);
+  await expect(tablo.getByRole('button', { name: 'Yeni üretim Makine: ORN-TAŞ-2 ORN Taşlama tezgahı' })).toBeVisible();
+  await page.getByRole('button', { name: 'Kaydet (1)' }).click();
+  await expect(page.getByText('1 üretim girişi yazıldı.')).toBeVisible();
+  expect(govdeler.map((g) => g.makineId)).toEqual([6]);
   await sayfaTasmaz(page);
 });
