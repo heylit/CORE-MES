@@ -84,6 +84,10 @@ describe('3296-1 emir açılışında rota ve tür', () => {
     fireEvent.change(cesit, { target: { value: '' } });
     expect((within(form).getByRole('combobox', { name: 'Emir türü' }) as HTMLSelectElement).value).toBe('seri');
     await waitFor(() => expect((within(form).getByRole('combobox', { name: 'Rota' }) as HTMLSelectElement).value).toBe('1'));
+    // Elle seçilen rota çeşit değişince bırakılır; çeşidin türünün rotası gelir.
+    fireEvent.change(within(form).getByRole('combobox', { name: 'Rota' }), { target: { value: '2' } });
+    fireEvent.change(cesit, { target: { value: '9' } });
+    await waitFor(() => expect((within(form).getByRole('combobox', { name: 'Rota' }) as HTMLSelectElement).value).toBe('1'));
     fireEvent.change(cesit, { target: { value: '8' } });
     fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
     await waitFor(() => expect(kopya(istekler)).toBeDefined());
