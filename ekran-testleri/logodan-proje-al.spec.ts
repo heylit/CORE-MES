@@ -1,9 +1,20 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4174 dilim 2: Projeler > Logo'dan al. Logo okuması sahte cevapla denenir; ekran gerçek bileşendir. Kurallar: proje onaylı CORE
+// 4174 dilim 2, 4291 (karar a): Projeler, tek "Logo'da ara" penceresinde alma. Logo okuması sahte cevapla denenir; ekran gerçek bileşendir. Kurallar: proje onaylı CORE
 // siparişiyle açılır (taslak seçilemez), aynı kodlu CORE projesi yalnız bağlanır, eksiklide işlem yok; liste kaymaz, dokunma boyu korunur.
 test.use({ hesap: 'ornek.yonetici' });
+
+// 4291: arama ve alma listedeki tek "Logo'da ara" penceresinde.
+const penceredeAra = async (page: Page, ac: (yol: string) => Promise<void>, yol: string, metin: string): Promise<void> => {
+  await page.route('**/api/logo/belge-arama-durumu', (r) => r.fulfill({ json: { acik: true, neden: null } }));
+  await ac(yol);
+  await page.getByRole('button', { name: 'Logo\'da ara' }).click();
+  const p = page.getByRole('dialog');
+  await p.getByLabel('Aranan').fill(metin);
+  await p.getByRole('button', { name: 'Ara', exact: true }).click();
+};
+const araDugmesi = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Ara', exact: true });
 
 const K = (o: Record<string, unknown>) => ({
   logoKayitNo: 1, kod: 'ORN.PRJ31', ad: 'ORN Kalıp pimi hattı ve montaj fikstürleri 2027', cariKodu: 'ORN-ALICI-1234', durum: 'alinabilir', core: null, bagla: null, siparisler: [], eksikler: [], ...o,
@@ -45,9 +56,7 @@ test('Logo\'dan proje al: onaylı siparişle açılır, taslak seçilemez; aynı
   await page.route('**/api/logo/proje-alma?*', (r) => r.fulfill({ json: CEVAP }));
   await page.route('**/api/logo/proje-alma/al', (r) => { istekler.push({ yol: 'al', govde: r.request().postDataJSON() }); return r.fulfill({ json: { projeId: 57, kod: 'ORN.PRJ31' } }); });
   await page.route('**/api/logo/proje-alma/bagla', (r) => { istekler.push({ yol: 'bagla', govde: r.request().postDataJSON() }); return r.fulfill({ json: { projeId: 41, kod: 'ORN.PRJ24' } }); });
-  await ac('/projeler/logodan-al');
-  await page.getByLabel('Proje kodu ya da adı').fill('ORN.PRJ');
-  await page.getByRole('button', { name: 'Logo\'da ara' }).click();
+  await penceredeAra(page, ac, '/projeler', 'ORN.PRJ');
 
   const sekmeler = page.getByRole('tablist', { name: 'Logo projeleri' });
   await expect(page.getByRole('radio', { name: /SS-2026-135/ })).toBeDisabled();
@@ -55,7 +64,7 @@ test('Logo\'dan proje al: onaylı siparişle açılır, taslak seçilemez; aynı
   await sayfaTasmaz(page);
   await listeKaymaz(page);
   await ayrintiTasmaz(page);
-  await dokunmaBoyu(page, page.getByRole('button', { name: 'Logo\'da ara' }), page.getByRole('button', { name: 'Projeyi aç ve bağla' }));
+  await dokunmaBoyu(page, araDugmesi(page), page.getByRole('button', { name: 'Projeyi aç ve bağla' }));
 
   await page.getByRole('radio', { name: /SS-2026-137/ }).check();
   await page.getByRole('button', { name: 'Projeyi aç ve bağla' }).click();
