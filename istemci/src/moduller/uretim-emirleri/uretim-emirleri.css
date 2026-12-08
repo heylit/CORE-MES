@@ -179,6 +179,9 @@
 @media (max-width: 480px) {
   .tc-emir-yasam-kisa { display: block; }
   .tc-emir-yasam { display: none; }
+  /* 4285: telefonda dört özet 2x2; tek sütunda sekmelerden önce bir ekran boyu yer tutuyordu. */
+  .tc-emir-ozetler { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
+  .tc-emir-ozet { padding: var(--b-2); }
 }
 @media (min-width: 1024px) { .tc-emir-ozetler { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 /* Adım satırının sağı: statü, elle yazan ya da neden, fason yeri ve "…" menüsü. */
