@@ -121,6 +121,31 @@ function DurusBolmesi({ m }: { m: DurusMakinesi | null }) {
   );
 }
 
+// Seçenek B (on izleme): eşlenmiş bütün tezgâhlar küçük terminal kartları olarak yan yana.
+function Pano({ makineler, durum, durus, sec }: { makineler: SayimMakinesi[]; durum: Tezgah[]; durus: DurusMakinesi[]; sec: (c: string) => void }) {
+  return (
+    <ul className="tc-tzb-mt-pano">
+      {makineler.map((m) => {
+        const t = durum.find((x) => x.cihazAdi === m.cihazAdi) ?? null;
+        const d = t === null ? DURUM.bilinmiyor : DURUM[t.durum];
+        const is = m.isler.find((i) => i.bitis === null) ?? null;
+        const sorulacak = (durus.find((x) => x.cihazAdi === m.cihazAdi)?.adaylar ?? []).filter((a) => a.sinif === 'neden-sorulacak').length;
+        return (
+          <li key={m.cihazAdi}>
+            <button type="button" className="tc-tzb-mt-pano-kart" data-durum={d.renk} onClick={() => sec(m.cihazAdi)}>
+              <span className="tc-tzb-bolum-baslik"><Kirilmaz>{makineMetni(m.makine, m.cihazAdi)}</Kirilmaz></span>
+              <Rozet ton={d.ton}>{d.metin}</Rozet>
+              <span className="tc-tzb-mono">{is === null ? 'İş yok' : `${is.isEmriNo ?? YOK} · OP ${is.op ?? YOK}`}</span>
+              {is !== null && <span>Tezgâh {adetMetni(is.tezgahAdedi)} · operatör {adetMetni(is.saglam)}</span>}
+              {sorulacak > 0 && <span className="tc-tzb-alt tc-tzb-eski">{sorulacak} duruşun nedeni sorulacak</span>}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 export function MakineTerminali() {
   const [arama, aramaYaz] = useSearchParams();
   const durum = useQuery({
@@ -138,7 +163,8 @@ export function MakineTerminali() {
   const t = secili === null ? null : durum.data?.tezgahlar.find((x) => x.cihazAdi === secili.cihazAdi) ?? null;
   const dm = secili === null ? null : durus.data?.makineler.find((x) => x.cihazAdi === secili.cihazAdi) ?? null;
   const renk = t === null ? 'sirada' : DURUM[t.durum].renk;
-  const sec = (cihaz: string) => aramaYaz((a) => { a.set('tezgah', cihaz); return a; }, { replace: true });
+  const sec = (cihaz: string) => aramaYaz((a) => { a.set('tezgah', cihaz); a.delete('gorunum'); return a; }, { replace: true });
+  const pano = arama.get('gorunum') === 'pano';
 
   return (
     <Kart baslik="Makine terminali (örnek)" simge="cpu">
@@ -147,7 +173,8 @@ export function MakineTerminali() {
         <SorguDurumu sorgu={sayim} baslik="Sayım" />
         {sayim.data && <Eksikler eksikler={sayim.data.eksikler} />}
         {sayim.data && secenekler.length === 0 && <p className="tc-tzb-not">Makineyle eşlenmiş tezgâh yok. Önce Eşleme bölümünde tezgâhı terminaldeki makineyle eşleyin.</p>}
-        {secili !== null && (
+        {pano && <Pano makineler={secenekler} durum={durum.data?.tezgahlar ?? []} durus={durus.data?.makineler ?? []} sec={sec} />}
+        {!pano && secili !== null && (
           <>
             {secenekler.length > 1 && (
               <Sekmeler etiket="Tezgâh" sekmeler={secenekler.map((m) => ({ anahtar: m.cihazAdi, baslik: m.cihazAdi }))} secili={secili.cihazAdi} sec={sec} />
