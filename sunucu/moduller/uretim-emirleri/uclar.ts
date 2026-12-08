@@ -9,13 +9,13 @@ import {
   birlesmePlaniGovdesi, ekAdimGovdesi, ekAdimKaldirGovdesi, hazirlikCevabi, hazirlikMaddeleriCevabi, hazirlikMaddeParametresi, hazirlikMaddesiDegistirGovdesi, hazirlikMaddesiEkleGovdesi, hazirlikProjesiCevabi, hazirlikProjesiGovdesi, hazirlikProjesiSecenekleri, hazirlikMatrisiSorgusu, hazirlikMatrisiCevabi, talimatOkunduCevabi, talimatOkunduGovdesi, terminalSartnameleriCevabi, hazirlikDagitGovdesi, hazirlikDagitCevabi, hazirlikMuafiyetiGovdesi, hazirlikGerekmezCevabi, hazirlikGerekmezGovdesi, hazirlikGerekmezKaldirGovdesi, hazirlikOzetiCevabi, hazirlikOzetiSorgusu, refakatKartiCevabi, katilimCevabi, rotasizAdimDuzenleGovdesi, rotasizAdimEkleGovdesi, rotasizAdimSilGovdesi, rotasizEmirCevabi, rotasizEmirGovdesi, acilisSecenekleriCevabi, acilisSecenekleriSorgusu, makineDevralGovdesi, makineEkleGovdesi, adimPaylariCevabi, durusDagilimiCevabi, sonOlaylarCevabi, sonOlaylarSorgusu, gunlukUretimCevabi, panelSorgusu, sureOzetiCevabi,
   hataliCevabi, hataliGovdesi, hataliListeCevabi, hataliListeSorgusu, reworkAdimiGovdesi,
   disIslemEmriAcGovdesi, disIslemEmriCevabi, disIslemEmriIptalGovdesi, disIslemEmriParametresi,
-  adimDurumuCevabi, adimDurumuTerminalCevabi, adimMatrisiCevabi, adimMatrisiSorgusu, statuTopluCevabi, statuTopluGovdesi, elleStatuGovdesi, elleStatuKaldirGovdesi, hazirlikElleEksikGovdesi, hazirlikOnayiGovdesi, hazirlikOnayiKaldirGovdesi, hazirlikTopluGovdesi, listeEkleGovdesi, listeKaldirGovdesi, opSablonFarkiGovdesi, opSablonFarkiKaldirGovdesi, opSablonFarklariCevabi, listeFotografiParametresi, listeIsaretleGovdesi,
+  adimDurumuCevabi, adimDurumuTerminalCevabi, adimMatrisiCevabi, adimMatrisiSorgusu, sonDurumGecmisiCevabi, sonDurumGovdesi, statuTopluCevabi, statuTopluGovdesi, elleStatuGovdesi, elleStatuKaldirGovdesi, hazirlikElleEksikGovdesi, hazirlikOnayiGovdesi, hazirlikOnayiKaldirGovdesi, hazirlikTopluGovdesi, listeEkleGovdesi, listeKaldirGovdesi, opSablonFarkiGovdesi, opSablonFarkiKaldirGovdesi, opSablonFarklariCevabi, listeFotografiParametresi, listeIsaretleGovdesi,
   arsivOnizlemeCevabi, arsiveAlCevabi, arsiveAlGovdesi, emirKapatGovdesi, kapanisCevabi, kapanisGeriAcGovdesi, kapanisListeCevabi, kapanislarSorgusu, kapanisMuafGovdesi, kapanisOnayGovdesi, kapanisRetGovdesi,
 } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hazirlikOneriUygulaCevabi, hazirlikOneriUygulaGovdesi, hazirlikSablonTuruParametresi, hazirlikSablonuCevabi, hazirlikSablonuOzelCevabi, hazirlikSablonuOzelParametresi, hazirlikSablonuOzelYazGovdesi, hazirlikSablonuYazCevabi, hazirlikSablonuYazGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { ADIM_DURUMU_OKUMA_ISLEMLERI, KAPANIS_OKUMA_ISLEMLERI, TERMINAL_KURALI_ISLEMI } from './kurallar.ts';
 import { emrinTerminOnerisi, siparisinTerminOnerileri, terminKarariVer } from './termin-onerisi.ts';
-import { adimDurumu, adimDurumuTerminal, adimMatrisi, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
+import { adimDurumu, adimDurumuTerminal, adimMatrisi, sonDurumGecmisiOku, sonDurumYaz, statuTopluYaz, elleStatuKaldir, elleStatuYaz, hazirlikElleEksik, hazirlikOnayKaldir, hazirlikOnayla, hazirlikTopluYaz, listeFotografi, listeIsaretle, listeMaddesiEkle, listeMaddesiKaldir, opSablonFarkiKaldirAkis, opSablonFarkiYazAkis } from './adim-durumu.ts';
 import { aramaUclari } from './arama/uclar.ts';
 import { kartsizIzinAcikCevabi, kartsizIzinAcikSorgusu, kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { kartsizIzinAcik, kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
@@ -377,6 +377,25 @@ const adimliUclar = [
     cevap: statuTopluCevabi,
     tekrarKorumali: true,
     isle: ({ db, kullanici, govde, denetimEki }) => statuTopluYaz(db, kullanici, govde, denetimEki),
+  }),
+  // 4293: emir başına son durum notu; okuma Adım Durumu'nu görenle, yazma Adım Durumu'na yazanla aynı yetki (yeni yetki yok).
+  uc({
+    yontem: 'GET',
+    yol: '/uretim-emirleri/:id/son-durum',
+    yetki: ADIM_DURUMU_OKUMA,
+    parametre: emirParametresi,
+    cevap: sonDurumGecmisiCevabi,
+    isle: ({ db, parametre }) => sonDurumGecmisiOku(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/uretim-emirleri/:id/son-durum',
+    yetki: 'uretim-emirleri.adim-durumu-yaz',
+    parametre: emirParametresi,
+    govde: sonDurumGovdesi,
+    cevap: sonDurumGecmisiCevabi,
+    tekrarKorumali: true,
+    isle: ({ db, kullanici, parametre, govde }) => sonDurumYaz(db, kullanici, parametre.id, govde),
   }),
   // 3738 dilim 2: bir hazırlık maddesinin birçok adımda toplu elle işlemi; tek adımdaki üç uçla aynı yetki ve kural, kalem başına bağımsız karar.
   uc({
