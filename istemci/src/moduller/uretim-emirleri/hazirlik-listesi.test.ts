@@ -6,6 +6,7 @@ type Emir = AdimMatrisiCevabi['emirler'][number];
 type Adim = Emir['adimlar'][number];
 type Madde = Adim['maddeler'][number];
 const ELLE_EKSIK = { tur: 'eksik', gerekce: 'Aparat yok', kisiAdi: 'ORN-Kişi', zaman: '2026-12-08T09:00:00.000Z' } as const;
+const ELLE_HAZIR = { tur: 'hazir', gerekce: 'ORN gerekçe', kisiAdi: 'ORN-Kişi', zaman: '2026-12-08T09:00:00.000Z' } as const;
 const madde = (m: Madde['madde'], hal: Madde['hal'], ham: Madde['ham'] = hal, elle: Madde['elle'] = null): Madde => ({ madde: m, hal, ham, elle });
 const adim = (isEmriId: number, opNo: number, ad: string, maddeler: Madde[], durum: Adim['durum'] = 'bekliyor'): Adim =>
   ({ isEmriId, opNo, ad, durum, hedef: 10, yapilan: 0, yuzde: 0, sistemStatusu: 'baslayabilir', elle: null, sablondanFark: 0, maddeler });
@@ -29,12 +30,19 @@ describe('4292 hazırlık listesi kuralları', () => {
     expect(gerekliMi(madde('aparat', 'eksik', 'gerekmez', ELLE_EKSIK))).toBe(true);
     expect(eksikMi(madde('aparat', 'eksik', 'gerekmez', ELLE_EKSIK))).toBe(true);
     expect(eksikMi(madde('cnc', 'bilinmiyor'))).toBe(false);
+    // Elle değer sistem hâlinin önüne geçer: elle hazır yazılan eksik sayılmaz, elle hazır değil yazılan sayılır.
+    expect(eksikMi(madde('aparat', 'eksik', 'eksik', ELLE_HAZIR))).toBe(false);
+    expect(eksikMi(madde('aparat', 'tamam', 'tamam', ELLE_EKSIK))).toBe(true);
+    expect(adimEksikSayisi(adim(41, 10, 'Kesim', [madde('cnc', 'eksik', 'eksik', ELLE_HAZIR), madde('rota', 'tamam', 'tamam', ELLE_EKSIK)]))).toBe(1);
   });
 
   it('bitmiş adım ve kapalı emir satır değil; sütunlar yalnız görünen adımlardan birinde gereken maddeler, tanım sırasıyla', () => {
     const g = listeGruplari(EMIRLER, BOS_LISTE_SUZGECI);
     expect(g.map((x) => [x.emir.emirNo, x.kalemler.map((k) => k.adim.opNo)])).toEqual([['UE-1', [20, 30]], ['UE-2', [10]]]);
     expect(listeSutunlari(g)).toEqual(['cnc', 'rota', 'yayin', 'aparat', 'ambalaj']);
+    // Sütun sırası adımlarda görülme sırası değil, madde tanım sırası: ilk adım sonraki bir maddeyi istese de NC önce gelir.
+    const ters = listeGruplari([emir(5, 'UE-5', [adim(51, 10, 'Paketleme', [madde('ambalaj', 'eksik')]), adim(52, 20, 'Tornalama', [madde('cnc', 'eksik')])])], BOS_LISTE_SUZGECI);
+    expect(listeSutunlari(ters)).toEqual(['cnc', 'ambalaj']);
   });
 
   it('arama emir no, ürün ve OP üzerinde; "yalnız eksikli" hepsi hazır adımı gizler; sütunlar kalan adımlara göre daralır', () => {
