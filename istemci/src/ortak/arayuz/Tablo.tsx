@@ -12,7 +12,8 @@ import type { RozetTonu } from './Rozet.tsx';
 import { Sayfalama, type SayfalamaOzellikleri } from './Sayfalama.tsx';
 import { Simge } from './Simge.tsx';
 import {
-  BaslikMenusu, duzenGenislik, duzenSabit, GenislikTutamagi, izgaraSirasi, sutunTasi, useIzgaraOlcusu, useSutunSuruklemesi, type TabloIzgarasi,
+  BaslikMenusu, duzenGenislik, duzenSabit, GenislikTutamagi, izgaraSirasi, sutunTasi, suzgecEtkin, useIzgaraOlcusu, useSutunSuruklemesi,
+  type TabloIzgarasi,
 } from './tablo-izgara.tsx';
 import { useTelefon } from './telefon.ts';
 import './tablo.css';
@@ -568,7 +569,7 @@ export function Tablo<S>({
   }
   // Sütun süzgeci hiçbir satıra uymazsa başlık (ve açık süzgeç menüsü) yerinde kalır; boş iletisi gövdede çıkar (4133).
   // Izgara yalnız kaydırma kipinde etkindir; kart kipinde süzgeç yoktur, ayrıca denetlenmez.
-  const suzgecBos = bos && izgaraEtkin && Object.values(izgara.suzgec?.degerler ?? {}).some((d) => d.trim() !== '');
+  const suzgecBos = bos && izgaraEtkin && tumSutunlar.some((s) => suzgecEtkin(izgara.suzgec, s.anahtar));
   if (bos && !suzgecBos) return <>{ust}<DurumKutusu durum="bos" mesaj={bosMesaj}>{bosEylem}</DurumKutusu>{alt}</>;
 
   const sabitSinif = (s: Sutun<S>) => (kaydir && s.sabit ? `tc-tablo-sabit-${s.sabit}` : undefined);
@@ -583,7 +584,7 @@ export function Tablo<S>({
 
   // Başlıksız, CSV'ye girmeyen (eylem, simge) ve süzgeçsiz işaretli sütun süzülmez.
   const suzulebilir = (s: Sutun<S>) => s.baslik !== '' && s.csv !== false && !s.suzgecsiz;
-  const suzuluyor = (s: Sutun<S>) => izgaraEtkin && suzulebilir(s) && (izgara?.suzgec?.degerler[s.anahtar] ?? '').trim() !== '';
+  const suzuluyor = (s: Sutun<S>) => izgaraEtkin && suzulebilir(s) && suzgecEtkin(izgara?.suzgec, s.anahtar);
   const izgaraMenusu = (s: Sutun<S>, i: number) => {
     if (!izgara) return null;
     const komsu = (yon: -1 | 1) => {
@@ -605,7 +606,11 @@ export function Tablo<S>({
         sigdir={() => { duzenYaz(duzenGenislik(duzen, s.anahtar, null)); }}
         gizle={gizle}
         grupla={grupMetni !== undefined && izgara.grupla ? { metin: grupMetni, sec: () => { izgara.grupla?.sec(s.anahtar); } } : undefined}
-        suzgec={sz && suzulebilir(s) ? { deger: sz.degerler[s.anahtar] ?? '', degistir: (d) => { sz.degistir(s.anahtar, d); } } : undefined}
+        suzgec={sz && suzulebilir(s) ? {
+          deger: sz.degerler[s.anahtar] ?? '', degistir: (d) => { sz.degistir(s.anahtar, d); },
+          secili: sz.secim?.[s.anahtar] ?? null, secimDegistir: sz.secimDegistir ? (x) => { sz.secimDegistir?.(s.anahtar, x); } : undefined,
+          secenekler: sz.secenekler ? () => sz.secenekler?.(s.anahtar) ?? [] : undefined,
+        } : undefined}
       />
     );
   };
@@ -777,7 +782,7 @@ export function Tablo<S>({
                       <>
                         <span className="tc-tablo-baslik-ic">
                           {baslik}
-                          {suzuluyor(s) && <span className="tc-tablo-suzuluyor" title="Süzülüyor"><Simge ad="search" boyut="k" /><span className="tc-gizli-etiket">süzülüyor</span></span>}
+                          {suzuluyor(s) && <span className="tc-gizli-etiket">süzülüyor</span>}
                           {izgaraMenusu(s, i)}
                         </span>
                         <GenislikTutamagi
