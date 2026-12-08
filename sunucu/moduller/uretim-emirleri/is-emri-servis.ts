@@ -36,13 +36,13 @@ import { siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, sipari
 import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
-  BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_REZERVELI, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
+  BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, muayeneBeklemesi, adimAdetleri,
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
-import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
+import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -1521,7 +1521,6 @@ export async function partilereDagit(
   const ihlal = dagitimIhlali(durum, adim.sira, adetler);
   // Sayı ve toplam hataları girdinindir (doğrulama); açık olmayan emir ve başlamış adım durumundandır (409).
   if (ihlal !== null) throw ihlal === acikEmirIhlali(e.durum, e.arsiv) || ihlal === BOLME_BASLAMIS || ihlal === BOLME_ADIM_YOK ? cakisma(ihlal) : dogrulama(ihlal, 'partiler');
-  if (rota?.rezervesiVar !== undefined && await rota.rezervesiVar(db, e.id)) throw cakisma(DAGITIM_REZERVELI);
   // Partilerin türü ve rotası önce çözülür: ayrı emir olacak parti, yazmadan önce bütün koşullarıyla denetlenir.
   const kararlar: { adet: number; emirTuru: EmirTuru; ayri: { ad: string; revizyonId: number | null } | null }[] = [];
   for (const p of g.partiler) {
@@ -1544,6 +1543,7 @@ export async function partilereDagit(
   }
   const altEmirIdleri: number[] = [];
   const ayriEmirIdleri: number[] = [];
+  const altPartiler: { emirId: number; adet: number }[] = [];
   for (const k of kararlar) {
     if (k.ayri !== null && rota !== undefined) {
       const { uretimEmriId } = await rota.emreKopyala(db, kullanici, k.ayri.revizyonId!, {
@@ -1556,10 +1556,19 @@ export async function partilereDagit(
     const altEmirId = await altPartiyiAc(db, acanId, e, kendi, { adimSira: adim.sira, adet: k.adet, emirTuru: k.emirTuru === e.emirTuru ? undefined : k.emirTuru });
     await siradakiIstasyonuYaz(db, altEmirId);
     altEmirIdleri.push(altEmirId);
+    altPartiler.push({ emirId: altEmirId, adet: k.adet });
   }
   const ana = dagitimSonrasiAna(durum, adim.sira, adetler.reduce((t, a) => t + a, 0));
   if ((await s.dagitimYaz(db, e.id, ana.adet, ana.ustKayit, e.surum)) === null) throw eskiSurum();
   const anaIptal = ana.ustKayit && altEmirIdleri.length === 0;
+  // Ayrılan malzeme alt partilere (ve başlamış emirde ana emrin kalan payına) aynı işlemde geçer (Risk p6). Rotası farklı ayrı emir
+  // rezerveli emirden açılmaz (yukarıda reddedilir), payı yoktur.
+  if (altPartiler.length > 0) {
+    await emirDagitildiBildir(db, {
+      uretimEmriId: e.id, anaPay: ana.ustKayit ? 0 : ana.adet, kisiId: acanId,
+      partiler: altPartiler,
+    });
+  }
   if (anaIptal) {
     if ((await s.ustIptalYaz(db, e.id, e.surum + 1)) === null) throw eskiSurum();
     // İptal edilen emrin hazırlık görevleri kapanır, plan bayat işaretlenir (iptal ucuyla aynı olay).

@@ -315,6 +315,7 @@ export const acikNcrPartiCozucusu = (cozucu: servis.AcikNcrPartiCozucusu): void 
 type Ilk<F> = F extends (db: Db, olay: infer O) => unknown ? O : never;
 export const emirAcildiYansit = (db: Db, olay: Ilk<typeof servis.emirAcildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirAcildiYansit(db, olay));
 export const emirBirlestiYansit = (db: Db, olay: Ilk<typeof servis.emirBirlestiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBirlestiYansit(db, olay));
+export const emirDagitildiYansit = (db: Db, olay: Ilk<typeof servis.emirDagitildiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirDagitildiYansit(db, olay));
 export const emirBittiYansit = (db: Db, olay: Ilk<typeof servis.emirBittiYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirBittiYansit(db, olay));
 export const emirIptalYansit = (db: Db, olay: Ilk<typeof servis.emirIptalYansit>): Promise<void> => akistan(db, 'emir', () => servis.emirIptalYansit(db, olay));
 export const fasonHareketiYansit = (db: Db, olay: Ilk<typeof servis.fasonHareketiYansit>): Promise<void> => akistan(db, 'fason', () => servis.fasonHareketiYansit(db, olay));

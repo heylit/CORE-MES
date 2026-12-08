@@ -222,6 +222,52 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     assert.equal((await dagit(parti.id, [5, 5])).durum, 200);
   });
 
+  // Risk p6: ayrılan, dağıtımla aynı işlemde partilere adet oranında geçer (adet biriminde tam sayı); bekleme isteği partilere kopyalanır.
+  const hammadde = async (birim: string): Promise<number> => {
+    sayac += 1;
+    return (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, 'hammadde', 'PD-DNM-', $2, 'aktif', $3, $4, $4) RETURNING no`,
+      [`pd-hm-${sayac}`, 100 + sayac, JSON.stringify({ id: `pd-hm-${sayac}`, com: { ad: 'Deneme hammadde', birim } }), yoneticiId]))!.no;
+  };
+  const ayrilan = async (id: number): Promise<[number, string][]> => (await o().sahip.sorgu<{ m: number; miktar: string }>(
+    'SELECT malzeme_id AS m, miktar::text AS miktar FROM stok_rezerve WHERE uretim_emri_id = $1 ORDER BY malzeme_id', [id])).map((r) => [r.m, r.miktar]);
+
+  test('Risk p6: ayrılan partilere adet oranında geçer (adet biriminde tam sayı, artan son partiye); kayıt ve bekleme isteği partilere', async () => {
+    const id = await ac(100);
+    const [adet, kg, cubuk] = [await hammadde('adet'), await hammadde('kg'), await hammadde('Adet')];
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $4, 100), ($2, $4, 10.5), ($3, $4, 10)', [adet, kg, cubuk, id]);
+    await o().sahip.sorgu('INSERT INTO stok_emir_rezerve_istegi (uretim_emri_id, kisi_id) VALUES ($1, $2)', [id, yoneticiId]);
+    const c = await dagit(id, [33, 33, 34]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const [a, b, d] = c.govde.altEmirIdleri as [number, number, number];
+    assert.deepEqual(await ayrilan(id), []);
+    assert.deepEqual(await ayrilan(a), [[adet, '33.000'], [kg, '3.465'], [cubuk, '3.000']]);
+    assert.deepEqual(await ayrilan(b), [[adet, '33.000'], [kg, '3.465'], [cubuk, '3.000']]);
+    assert.deepEqual(await ayrilan(d), [[adet, '34.000'], [kg, '3.570'], [cubuk, '4.000']], 'adet biriminde 10 adet 3/3/4 bölünür, 3.3 değil');
+    const istekler = await o().sahip.sorgu<{ id: number }>('SELECT uretim_emri_id AS id FROM stok_emir_rezerve_istegi WHERE uretim_emri_id = ANY($1::int[]) ORDER BY 1', [[id, a, b, d]]);
+    assert.deepEqual(istekler.map((x) => x.id), [a, b, d].sort((x, y) => x - y), 'bekleme isteği partilere geçer, ana emirde kalmaz');
+    const kayit = await o().sahip.sorgu<{ e: number; tur: string; miktar: string; neden: string }>(
+      'SELECT uretim_emri_id AS e, tur, miktar::text AS miktar, neden FROM stok_rezerve_kaydi WHERE uretim_emri_id = ANY($1::int[]) ORDER BY id', [[id, a, b, d]]);
+    assert.deepEqual(kayit.filter((k) => k.e === id).map((k) => [k.tur, k.miktar]), [['kaldir', '100.000'], ['kaldir', '10.500'], ['kaldir', '10.000']]);
+    assert.equal(kayit.filter((k) => k.tur === 'ayir').length, 9);
+    const neden = `Partilere dağıtıldı: ${(await satir(id)).no}`;
+    assert.ok(kayit.every((k) => k.neden === neden), JSON.stringify(kayit));
+  });
+
+  test('Risk p6: başlamış emirde ana emir kalan adedinin payını tutar (30/35/35)', async () => {
+    const id = await ac(100);
+    await tx((db) => emirBaslat(db, op(), id));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }));
+    await tx((db) => kararliSayimiSonuclandir(db, yoneticiId, id, 'onay'));
+    await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 29 }));
+    const adet = await hammadde('adet');
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 100)', [adet, id]);
+    const c = await dagit(id, [35, 35]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    assert.deepEqual([await ayrilan(id), ...await Promise.all(c.govde.altEmirIdleri.map(ayrilan))], [[[adet, '30.000']], [[adet, '35.000']], [[adet, '35.000']]]);
+  });
+
   test('yetkisiz 403, eski sürüm 409; aynı istek kimliği ikinci kez dağıtmaz', async () => {
     const id = await ac(10);
     assert.equal((await dagit(id, [5, 5], 'operator')).durum, 403);
