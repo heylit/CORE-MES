@@ -11,6 +11,7 @@ const durumAdimi = async (sorgu: string) => {
   fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Kondisyon, üretim, yüzey/ }));
   return (await screen.findByRole('heading', { name: 'Standartlar', level: 4 })).closest('section')!;
 };
+const adim = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: ad })); };
 const secili = (bolum: HTMLElement, ad: string) =>
   within(within(bolum).getByRole('radiogroup', { name: ad })).queryAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? null;
 
@@ -29,7 +30,33 @@ describe('Kondisyon, üretim, yüzey adımı: standartlar (3436)', () => {
     expect(bolum.compareDocumentPosition(screen.getByRole('searchbox', { name: 'Durum ve işlemde ara' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(ilk === bolum || Boolean(bolum.compareDocumentPosition(screen.getByRole('region', { name: 'Kondisyon' })) & Node.DOCUMENT_POSITION_FOLLOWING)).toBe(true);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Durum ve işlemde ara' }), { target: { value: 'zzz-yok' } });
-    expect(within(bolum).getByRole('radiogroup', { name: 'Mekanik dayanım' })).toBeTruthy();
+    const mek = within(bolum).getByRole('radiogroup', { name: 'Mekanik dayanım' });
+    expect(within(mek).getByRole('radio', { name: 'EN 10277' }).getAttribute('aria-checked')).toBe('false');
+    expect(secili(bolum, 'Mekanik dayanım')).toBe('EN ISO 683-1');
+    expect(within(within(bolum).getByRole('radiogroup', { name: 'Kimyasal kompozisyon' })).getAllByRole('radio').length).toBeGreaterThan(1);
+  });
+
+  test('kimyasal ve mekanik standart listesi adımda yalnız bir kez çizilir (Kondisyon bölümünde tekrar yok)', async () => {
+    sunucuKur(YAZAN);
+    await durumAdimi('?kopya=mornek1');
+    expect(screen.getAllByRole('radiogroup', { name: 'Kimyasal kompozisyon' })).toHaveLength(1);
+    expect(screen.getAllByRole('radiogroup', { name: 'Mekanik dayanım' })).toHaveLength(1);
+  });
+
+  test('alüminyumda durum seçilince Standartlar bölümünde durum adının standardı yazar (EN 515)', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    adim(/Kalite ve standart/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Alüminyum \(dövme \/ hadde\)/ }));
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.trim().startsWith('EN AW-6082'))!);
+    adim(/Form, ölçü, tolerans/);
+    fireEvent.click(screen.getAllByRole('button').find((b) => b.textContent?.trim().startsWith('Yuvarlak çubuk'))!);
+    adim(/Kondisyon, üretim, yüzey/);
+    const bolum = (await screen.findByRole('heading', { name: 'Standartlar', level: 4 })).closest('section')!;
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Isıl işlem / temper durumu' })).getByRole('radio', { name: 'T6' }));
+    expect(within(bolum).getByText(/^Durum adı:/).textContent).toBe('Durum adı: EN 515 · T6');
   });
 
   test('mekanik listede yalnız çubuğa uyan standartlar görünür; elle seçim işaretlenir', async () => {
