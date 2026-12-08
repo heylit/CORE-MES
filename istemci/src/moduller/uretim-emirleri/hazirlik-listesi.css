@@ -29,7 +29,7 @@
 .tc-hl-emir a { font-family: var(--font-mono); font-weight: 700; }
 .tc-hl-teslim { color: var(--muted); font-size: var(--yazi-s); }
 .tc-hl-hucre { inline-size: var(--dokunma); padding: var(--b-1) 0; }
-.tc-hl-dugme { position: relative; scroll-margin-block: calc(var(--dokunma) * 2); justify-content: center; inline-size: var(--dokunma); min-block-size: var(--dokunma); padding: 0; }
+.tc-hl-dugme { position: relative; scroll-margin-block: var(--tc-hl-pay, calc(var(--dokunma) * 2)) calc(var(--dokunma) * 2); justify-content: center; inline-size: var(--dokunma); min-block-size: var(--dokunma); padding: 0; }
 .tc-hl-dugme:disabled { cursor: default; }
 .tc-hl-dugme:not(:disabled):active { background: color-mix(in srgb, var(--c) 30%, transparent); }
 .tc-hl-dugme.tc-am-ton-pasif { color: var(--muted); background: transparent; }
