@@ -326,6 +326,15 @@ export function sabitSigmaz(oge: HTMLElement): { sol: boolean; sag: boolean } | 
   return { sol: sigmaz, sag: sigmaz || darSag };
 }
 
+// Menü düğmesinin ipucu menüdeki komutları sayar (sabitle her sütunda vardır); süzülmeyen sütunda nedeni de yazar.
+export function baslikMenusuIpucu(m: Pick<BaslikMenusuSecenekleri, 'ilk' | 'siralanir' | 'siralamaDegistir' | 'sola' | 'saga' | 'gizle' | 'suzgec'>): string {
+  const sirala = m.siralanir && m.siralamaDegistir !== undefined;
+  if (m.suzgec) return sirala ? 'Süz, sırala' : 'Süz';
+  const isler = [sirala && 'sırala', 'sabitle', !m.ilk && (m.sola || m.saga) && 'taşı', !m.ilk && m.gizle && 'gizle'].filter((x): x is string => typeof x === 'string');
+  const metin = isler.join(', ');
+  return `${metin.charAt(0).toLocaleUpperCase('tr-TR')}${metin.slice(1)} (bu sütun süzülmez)`;
+}
+
 export function BaslikMenusu(m: BaslikMenusuSecenekleri) {
   const [sigmaz, sigmazYaz] = useState<{ sol: boolean; sag: boolean } | undefined>(undefined);
   const olc = (o: { currentTarget: HTMLElement }) => { sigmazYaz(sabitSigmaz(o.currentTarget)); };
@@ -335,7 +344,7 @@ export function BaslikMenusu(m: BaslikMenusuSecenekleri) {
   return (
     <span className="tc-tablo-sutun-menu" onPointerDownCapture={olc} onKeyDownCapture={olc}>
       <Menu
-        etiket={`${m.baslik} sütunu`} simge={sz ? 'suzgec' : 'more'} ipucu={sz ? 'Süz, sırala' : 'Sırala, sabitle, gizle (bu sütun süzülmez)'}
+        etiket={`${m.baslik} sütunu`} simge={sz ? 'suzgec' : 'more'} ipucu={baslikMenusuIpucu(m)}
         ogeler={baslikMenusuOgeleri({ ...m, sigmaz })}
         ust={sz ? () => <SutunSuzgeci baslik={m.baslik} {...sz} /> : undefined}
       />

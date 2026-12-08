@@ -9,7 +9,7 @@ import { Menu } from './Menu.tsx';
 import { SIMGELER } from '../tasarim/simgeler.ts';
 import { Tablo, type Sutun } from './Tablo.tsx';
 import {
-  baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi, suzgecEtkin, suzgecSecenekleri,
+  baslikMenusuIpucu, baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi, suzgecEtkin, suzgecSecenekleri,
 } from './tablo-izgara.tsx';
 
 const s = (anahtar: string, sabit?: 'sol' | 'sag') => ({ anahtar, sabit });
@@ -452,11 +452,18 @@ describe('4284 başlık menüsünde değer listesi', () => {
       <Tablo etiket="Parçalar" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(r) => r.no} kip="kaydir"
         izgara={{ anahtar: 'deneme-simge', suzgec: { degerler: {}, degistir: () => undefined } }} />,
     );
-    expect(screen.getByRole('button', { name: 'Tür sütunu' }).getAttribute('title')).toBe('Süz, sırala');
-    expect(screen.getByRole('button', { name: 'Not sütunu' }).getAttribute('title')).toBe('Sırala, sabitle, gizle (bu sütun süzülmez)');
+    expect(screen.getByRole('button', { name: 'Tür sütunu' }).getAttribute('title'), 'sıralama verilmedi').toBe('Süz');
+    expect(screen.getByRole('button', { name: 'Not sütunu' }).getAttribute('title'), 'ipucu menüdeki komutları sayar').toBe('Sabitle, taşı (bu sütun süzülmez)');
     const yol = (ad: string) => screen.getByRole('button', { name: ad }).querySelector('svg path')?.getAttribute('d');
     expect(yol('Tür sütunu'), 'süzülebilir: süzgeç simgesi').toBe(SIMGELER.suzgec);
     expect(yol('Not sütunu'), 'süzülmez: üç nokta').toBe(SIMGELER.more);
+  });
+
+  it('ipucu menüdeki komutları sayar: ilk sütunda taşı ve gizle yok, sıralanmayan sütunda sırala yok (Arayüz D3 biçim 1)', () => {
+    const t = { sola: false, saga: true } as const;
+    expect(baslikMenusuIpucu({ ...t, ilk: true, siralanir: false, gizle: () => undefined })).toBe('Sabitle (bu sütun süzülmez)');
+    expect(baslikMenusuIpucu({ ...t, ilk: false, siralanir: true, siralamaDegistir: () => undefined, gizle: () => undefined })).toBe('Sırala, sabitle, taşı, gizle (bu sütun süzülmez)');
+    expect(baslikMenusuIpucu({ ...t, ilk: false, siralanir: true, suzgec: { deger: '', degistir: () => undefined } })).toBe('Süz');
   });
 
   it('işaret kaldırılan değerin satırı gizlenir; hepsi yeniden işaretlenince süzgeç kalkar; girdi listeyi daraltır (T5)', () => {
