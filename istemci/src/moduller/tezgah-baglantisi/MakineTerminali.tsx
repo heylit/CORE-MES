@@ -85,6 +85,8 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
   const durdu = td.data?.is?.durdu === true;
   const kapali = kapaliNedeni({ yetkili: yetki.var('terminal.uret'), smartesli: t?.smartes != null, isVar: (td.data?.is ?? null) !== null });
   const fark = td.data?.fark ?? null;
+  // Kadrandaki fark onay penceresiyle aynı sayıdır: sunucu okuması geldiyse o, gelmediyse gün penceresi.
+  const gosterilenFark = td.data?.is != null ? fark : (is?.farkAdet ?? null);
   const duruyor = t !== null && t.durum !== 'calisiyor';
   const onayKapali = kapali !== null || durdu || fark === null || fark <= 0;
   // Tek tek kapalı düğmenin nedeni de yazar (Arayüz b1); hepsini kapatan neden varsa yalnız o.
@@ -106,7 +108,7 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
             {/* Yan göstergeler kadranın altında akışta durur: büyük yazıda sarar, alttaki satırın üstüne binmez. */}
             <div className="tc-tzb-mt-kadran-alt">
               <KadranEtiketi baslik="Operatör sağlam">{adetMetni(is.saglam)}</KadranEtiketi>
-              <KadranEtiketi baslik="Fark" ton={is.farkAdet !== null && is.farkAdet !== 0 ? 'durakli' : undefined}>{is.farkAdet === null ? YOK : `${is.farkAdet > 0 ? '+' : ''}${is.farkAdet}`}</KadranEtiketi>
+              <KadranEtiketi baslik="Fark" ton={gosterilenFark !== null && gosterilenFark !== 0 ? 'durakli' : undefined}>{gosterilenFark === null ? YOK : `${gosterilenFark > 0 ? '+' : ''}${gosterilenFark}`}</KadranEtiketi>
             </div>
             <p className="tc-tzb-alt">Deneme/ayar artışı {adetMetni(is.denemeAyarAdedi)} · hurda {adetMetni(is.hurda)}{is.sayacGeriGitti ? ' · sayaç sıfırlandı' : ''}</p>
           </>
