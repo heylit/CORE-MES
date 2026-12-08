@@ -22,8 +22,6 @@ export const PLAN_VERISI_EKSIK = 'İstasyon, makine ya da iş merkezi listesi bu
 // Eski ekranın bölüm başı (sec-head): başlık ve altında kısa açıklama. Metinler bugünkü bağlı ekranın davranışına göredir. Ürün ve rotalar'da
 // eski ekranda başlık yoktur (şema araç çubuğuyla başlar); Kaynaklar'da açıklama yoktur.
 export const BOLUM_ACIKLAMALARI: Readonly<Record<SekmeAnahtari, string | null>> = {
-  orders: 'Planlı ve başlamış emirler birlikte planlanır: önce öncelik, sonra teslim tarihi sırasıyla istasyonlara yerleştirilir ve stok emirler '
-    + 'arasında bu sırayla paylaştırılır. Taslak emirler plana girmez.',
   stock: 'Eldeki serbest stoktur; statülü miktar üretimdeki yarı parçadır ve aşağıda ayrıca görünür. Stok hareketleri Stok sayfasıyla ortaktır.',
   schema: null,
   ops: 'Operasyon kataloğu İstasyonlar\'ın operasyon tiplerinden okunur ve 13 grupla gruplanır; ekle ve değiştir İstasyonlar kaydına yazılır. '
@@ -42,15 +40,14 @@ const BASLIKSIZ: ReadonlySet<SekmeAnahtari> = new Set(['schema']);
 // Kütüphaneler planla ilgisizdir: plan şeridi çizilmez.
 const PLANSIZ: ReadonlySet<SekmeAnahtari> = new Set(['rota-sablonlari']);
 
-// İkinci menü sayıları, eski ekranın kuralıyla (Sayaclar.hesapla): aktif emir (serbest ve üretimde), minimumun altındaki kalem, onayda
+// İkinci menü sayıları, eski ekranın kuralıyla (Sayaclar.hesapla): minimumun altındaki kalem, onayda
 // (yoksa taslak) rota revizyonu, operasyon ve malzeme sayısı. Okunamayan dilimin sayısı null'dır. Eski ekran boş stoğu 0 sayardı; burada
 // stoğu ya da minimumu boş kalem sayılmaz (veri yoksa sıfır uydurulmaz).
-export function menuSayaclari(d: Pick<RrDurumu, 'emirler' | 'items' | 'routeRevs'>): Partial<Record<SekmeAnahtari, number | null>> {
+export function menuSayaclari(d: Pick<RrDurumu, 'items' | 'routeRevs'>): Partial<Record<SekmeAnahtari, number | null>> {
   const revler = d.routeRevs;
   const onayda = revler?.filter((r) => r.status === 'onay').length ?? 0;
   const taslak = revler?.filter((r) => r.status === 'taslak').length ?? 0;
   return {
-    orders: d.emirler ? d.emirler.orders.filter((o) => o.status === 'serbest' || o.status === 'uretimde').length : null,
     stock: d.items ? d.items.filter((i) => i.min !== null && i.stock !== null && i.min > 0 && i.stock < i.min).length : null,
     schema: revler ? onayda || taslak : null,
     items: d.items ? d.items.length : null,
