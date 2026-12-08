@@ -138,10 +138,10 @@ export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenek
   const operatorler = await uretenAdaylari(db);
   const izinler = new Map<number, number[]>();
   for (const k of operatorler) izinler.set(k.id, await kisininIzinliIsMerkezleri(db, k.id));
-  const istasyonMakineleri = new Map<number, { id: number; ad: string }[]>();
+  const istasyonMakineleri = new Map<number, { id: number; kod: string; ad: string }[]>();
   const istasyonOperatorleri = new Map<number, number[]>();
   for (const id of new Set(uygun.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])))) {
-    istasyonMakineleri.set(id, (await istasyondakiMakineler(db, id)).map((m) => ({ id: m.id, ad: m.ad })));
+    istasyonMakineleri.set(id, (await istasyondakiMakineler(db, id)).map((m) => ({ id: m.id, kod: m.kod, ad: m.ad })));
     const isMerkeziId = (await istasyonGetir(db, id))?.isMerkeziId ?? null;
     istasyonOperatorleri.set(id, adimUretenleri(operatorler, isMerkeziId, (k, m) => isMerkeziIzinliMi(izinler.get(k) ?? null, m)));
   }
