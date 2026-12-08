@@ -270,7 +270,7 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     assert.ok(kayit.every((k) => k.neden === neden), JSON.stringify(kayit));
   });
 
-  test('Risk N1: başlamış emirde de ayrılanın tamamı partilere geçer (sayılan adedin malzemesi tüketilmiştir)', async () => {
+  test('Risk N1: başlamış emirde de ayrılanın tamamı partilere geçer (sayılan adedin malzemesi tüketilmiştir); bekleme isteği ana emirde de kalır', async () => {
     const id = await ac(100);
     await tx((db) => emirBaslat(db, op(), id));
     await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 1 }));
@@ -278,9 +278,12 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     await tx((db) => emirSayim(db, op(), id, { tur: 'saglam', adet: 29 }));
     const adet = await hammadde('adet');
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 100)', [adet, id]);
+    await o().sahip.sorgu('INSERT INTO stok_emir_rezerve_istegi (uretim_emri_id, kisi_id) VALUES ($1, $2)', [id, yoneticiId]);
     const c = await dagit(id, [35, 35]);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.deepEqual([await ayrilan(id), ...await Promise.all(c.govde.altEmirIdleri.map(ayrilan))], [[], [[adet, '50.000']], [[adet, '50.000']]]);
+    const istekler = await o().sahip.sorgu<{ id: number }>('SELECT uretim_emri_id AS id FROM stok_emir_rezerve_istegi WHERE uretim_emri_id = ANY($1::int[]) ORDER BY 1', [[id, ...c.govde.altEmirIdleri]]);
+    assert.deepEqual(istekler.map((x) => x.id), [id, ...c.govde.altEmirIdleri].sort((x, y) => x - y), 'başlamış emir üretmeye devam eder: bekleme isteği ana emirde de kalır');
   });
 
   test('Risk d1: ayırma kilidi beklenirken araya giren kaldırma paylaştırılana girer; toplam ayrılan önce = sonra', async () => {
