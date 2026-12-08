@@ -66,7 +66,7 @@ function kapaliNedeni(g: { yetkili: boolean; smartesli: boolean; isVar: boolean 
   return null;
 }
 
-export const DURUS_TEZGAH_CALISIYOR = 'Duruş nedeni tezgâh durunca sorulur.';
+export const DURUS_TEZGAH_CALISIYOR = 'Tezgâh durunca sorulur.';
 export const FARK_YOK_NOTU = 'Onaylanacak fark yok.';
 
 function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDurumu; t: Tezgah | null }) {
