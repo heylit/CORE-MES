@@ -137,6 +137,27 @@ describe('uretim-emirleri son durum notu (4293, gerçek PostgreSQL)', () => {
     assert.ok(e.sonGuncelleme === null || typeof e.sonGuncelleme === 'string');
   });
 
+  test('son güncelleme: elle statü, hazırlık onayı ve not kaynaklarının en yenisi; Rev. emrin parça revizyonu (Test 1-4)', async () => {
+    const { id, ie } = await ac();
+    const ilk = ie[0] ?? 0;
+    const an = (z: string) => Date.parse(z);
+    const guncel = async () => { const z = (await matrisEmri(id)).sonGuncelleme; return typeof z === 'string' ? Date.parse(z) : null; };
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_adim_statusu (is_emri_id, olay, statu, sistem_statusu, kisi_id, zaman) VALUES ($1, 'yaz', 'talep', 'baslayabilir', $2, '2026-01-01T10:00:00Z')", [ilk, yoneticiId]);
+    assert.equal(await guncel(), an('2026-01-01T10:00:00Z'), 'elle statü');
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, kisi_id, zaman) VALUES ($1, 'malzeme', 'onay', 'eksik', $2, '2026-01-02T10:00:00Z')", [ilk, yoneticiId]);
+    assert.equal(await guncel(), an('2026-01-02T10:00:00Z'), 'hazırlık onayı daha yeni');
+    await o().sahip.sorgu("INSERT INTO uretim_emri_son_durum (emir_id, metin, kisi_id, zaman) VALUES ($1, 'Eski not', $2, '2025-12-01T10:00:00Z')", [id, yoneticiId]);
+    assert.equal(await guncel(), an('2026-01-02T10:00:00Z'), 'eski not en yeniyi geri almaz (en yenisi)');
+    await o().sahip.sorgu("INSERT INTO uretim_emri_son_durum (emir_id, onceki_id, metin, kisi_id, zaman) SELECT $1, max(id), 'Yeni not', $2, '2026-01-03T10:00:00Z' FROM uretim_emri_son_durum WHERE emir_id = $1", [id, yoneticiId]);
+    assert.equal(await guncel(), an('2026-01-03T10:00:00Z'), 'not daha yeni');
+    const belge = (await o().sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN-RES-4293', 'teknik-resim', $1) RETURNING id", [yoneticiId]))!.id;
+    const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
+    await o().sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2)", [ozet, yoneticiId]);
+    const rv = (await o().sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, \"not\", antet_rev, yukleyen_id) VALUES ($1, 1, $2, 'pdf', NULL, 'C', $3) RETURNING id", [belge, ozet, yoneticiId]))!.id;
+    await o().sahip.sorgu("UPDATE uretim_emri SET parca_revizyon_kodu = 'C', parca_cizim_belge_id = $2, parca_cizim_revizyon_id = $3 WHERE id = $1", [id, belge, rv]);
+    assert.equal((await matrisEmri(id)).revizyon, 'C');
+  });
+
   test('yazım: kişi ve zaman sunucudan; matris son notu gösterir; adım statüleri değişmez; son güncelleme notun anına ilerler', async () => {
     const { id, ie } = await ac();
     const c = await yaz(id, { metin: '  Malzeme pazartesi gelecek ', etiket: 'malzeme', oncekiId: null });
