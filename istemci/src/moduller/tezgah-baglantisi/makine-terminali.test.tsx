@@ -86,6 +86,19 @@ describe('Örnek makine terminali (kart 4286)', () => {
     expect(screen.queryByLabelText('Aktif iş')).toBeNull();
   });
 
+  it('panoda anlık değeri olmayan tezgâh renksiz ve "Bilinmiyor", süren işi yoksa "İş yok" yazar', async () => {
+    const s = ORNEK_SAYIM();
+    s.makineler.push({ ...s.makineler[0]!, cihazAdi: 'ORN-T77', makine: { id: 7, kod: 'ORN-M-007', ad: 'ORN okunmayan' }, isler: [] });
+    ac({ sayim: s, adres: '/tezgah-baglantisi/terminal' });
+    const kart = await screen.findByRole('button', { name: /ORN-T77/ });
+    expect(kart.getAttribute('data-durum')).toBe('sirada');
+    expect(within(kart).getByText('Bilinmiyor')).toBeTruthy();
+    expect(within(kart).getByText('İş yok')).toBeTruthy();
+    const dolu = await screen.findByRole('button', { name: /ORN-T01/ });
+    await vi.waitFor(() => { expect(dolu.getAttribute('data-durum')).toBe('calisiyor'); });
+    expect(within(dolu).queryByText('İş yok')).toBeNull();
+  });
+
   it('eşlenmiş tezgâh yoksa Eşleme bölümüne yönlendirir', async () => {
     const s = ORNEK_SAYIM();
     s.makineler = s.makineler.map((m) => ({ ...m, makine: null }));
