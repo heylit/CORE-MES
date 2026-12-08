@@ -177,3 +177,12 @@ export const terminalFireGovdesi = z.object({ adet: ADET, hurdaNedeniId: KIMLIK 
 export const terminalDurdurGovdesi = z.object({ durusNedeniId: KIMLIK });
 export const terminalKomutCevabi = z.object({ emirId: z.number().int(), isEmriId: z.number().int() });
 export type TerminalKomutCevabi = z.output<typeof terminalKomutCevabi>;
+// Örnek terminalin yazma durumu (4289): sunucunun farkı (Risk t1-t2) ve makinedeki işin hâli; düğmeler bunu okur.
+export const terminalDurumCevabi = z.object({
+  is: z.object({ emirId: z.number().int(), isEmriId: z.number().int(), durdu: z.boolean() }).nullable(),
+  fark: z.number().int().nullable(),
+  tezgah: z.number().int().nullable(),
+  terminal: z.number().int().nullable(),
+  neden: z.string().nullable(),
+});
+export type TerminalDurumCevabi = z.output<typeof terminalDurumCevabi>;
