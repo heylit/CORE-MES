@@ -123,6 +123,7 @@ describe('Alternatif kipi: sihirbaz (4280)', () => {
         { nitelik: 'kalite', kip: 'birebir', ...bos },
         { nitelik: 'standart', kip: null, ...bos, degerler: ['EN 10083-2'] },
         { nitelik: 'd', kip: null, ...bos, alt: 50, ust: 56 },
+        { nitelik: 'l', kip: 'pay', ...bos, payAlt: 0, payUst: 100 },
       ],
     };
     const istekler = sunucuKur(YONETICI, yollar({ ...ONIZLEME, uyanSayisi: 60 }));
@@ -139,6 +140,7 @@ describe('Alternatif kipi: sihirbaz (4280)', () => {
     expect(son.nitelikler).toEqual([
       { nitelik: 'kalite', kip: 'birebir', ...bos },
       { nitelik: 'd', kip: 'aralik', ...bos, alt: 50, ust: 56 },
+      { nitelik: 'l', kip: 'pay', ...bos, payAlt: 0, payUst: 100 },
       { nitelik: 'standart', kip: null, ...bos, degerler: ['EN 10083-2'] },
     ]);
   });
