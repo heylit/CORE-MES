@@ -228,7 +228,8 @@ export interface SetKaydi {
 export interface SetNiteligiKaydi {
   nitelik: SetNiteligi; kip: SetKipi | null; degerler: string[] | null; alt: number | null; ust: number | null; payAlt: number | null; payUst: number | null;
 }
-const NITELIK_SIRASI = `ARRAY['form', 'kalite', 'durum', 'standart', 'yuzey', 'islem', 'tolerans', 'd', 's', 'a', 'b', 't', 'D', 'h', 'l']`;
+const NITELIK_SIRASI = `ARRAY['form', 'kalite', 'kimstd', 'durum', 'standart', 'mekstd', 'ut', 'yuzey', 'kaplamastd', 'islem', 'tolerans', 'olcustd', 'sertifika',
+  'd', 's', 'a', 'b', 't', 'D', 'h', 'l']`;
 const nitelikJsonu = (tablo: string, anahtar: string, kimlik: string) => `COALESCE((SELECT json_agg(json_build_object('nitelik', n.nitelik, 'kip', n.kip,
        'degerler', n.degerler, 'alt', n.alt::float8, 'ust', n.ust::float8, 'payAlt', n.pay_alt::float8, 'payUst', n.pay_ust::float8)
      ORDER BY array_position(${NITELIK_SIRASI}, n.nitelik))
@@ -347,11 +348,18 @@ export async function siraYaz(db: Db, anaNo: number, tur: 'set' | 'kart', no: nu
 
 // Sete aday kartlar: aktif hammadde, standartları ve son 7 günde onaylanıp onaylanmadığıyla.
 // 3593: işlemler kartın opts.islem dizisidir (ısıl işlem, kaplama).
-export interface SetAdaySatiri extends ZarfKartSatiri { standartlar: string[]; islemler: string[]; tolerans: string | null; yeni: boolean }
+// 4280: ayrı standart alanları opts altında tek metin, sertifika com.sertifika dizisidir.
+export interface SetAdaySatiri extends ZarfKartSatiri {
+  standartlar: string[]; islemler: string[]; tolerans: string | null; yeni: boolean;
+  kimstd: string | null; mekstd: string | null; olcustd: string | null; kaplamastd: string | null; ut: string | null; sertifikalar: string[];
+}
 const SET_KART_SUTUNLARI = `${KART_SUTUNLARI},
   ARRAY(SELECT DISTINCT x FROM unnest(${KATALOG_DIZI('stds')} || ARRAY[${KATALOG_METIN('com,std')}]) x WHERE x IS NOT NULL ORDER BY x) AS standartlar,
   ARRAY(SELECT DISTINCT x FROM unnest(${KATALOG_DIZI('opts,islem')}) x ORDER BY x) AS islemler,
   ${KATALOG_METIN('tol')} AS tolerans,
+  ${KATALOG_METIN('opts,kimstd')} AS kimstd, ${KATALOG_METIN('opts,mekstd')} AS mekstd, ${KATALOG_METIN('opts,olcustd')} AS olcustd,
+  ${KATALOG_METIN('opts,kaplamastd')} AS kaplamastd, ${KATALOG_METIN('opts,ut')} AS ut,
+  ARRAY(SELECT DISTINCT x FROM unnest(${KATALOG_DIZI('com,sertifika')}) x ORDER BY x) AS sertifikalar,
   COALESCE(k.onaylama > now() - interval '7 days', false) AS yeni`;
 export function setAdaylari(db: Db): Promise<SetAdaySatiri[]> {
   return db.sorgu<SetAdaySatiri>(`SELECT ${SET_KART_SUTUNLARI} FROM malzeme_katalog_karti k WHERE k.onay_durumu = 'aktif' AND k.tur = 'hammadde' ORDER BY k.no`);
