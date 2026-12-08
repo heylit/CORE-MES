@@ -12,7 +12,7 @@ import {
   alternatifKomutCevabi, alternatifKuraliKaldirGovdesi, alternatifKuraliKaydetGovdesi, alternatifKuraliParametresi, alternatifTanimlariCevabi,
   durumMuadiliKaldirGovdesi, durumMuadiliKaydetGovdesi, esdegerBaglaGovdesi, esdegerKaldirGovdesi, kabulSiniriKaldirGovdesi, kabulSiniriKaydetGovdesi,
   kabulSiniriParametresi, kaliteMuadiliKaldirGovdesi, kaliteMuadiliKaydetGovdesi, grupSinirlariCevabi, kartAlternatifleriCevabi, kartZarfiCevabi, kartZarfiParametresi,
-  alternatifSetiKaldirGovdesi, alternatifSetiKopyalaCevabi, alternatifSetiKopyalaGovdesi, alternatifSetiKaydetCevabi, alternatifSetiKaydetGovdesi, alternatifSetiParametresi, alternatifSirasiGovdesi, onerilmesinGovdesi,
+  alternatifSetiKaldirGovdesi, alternatifOnayiEkleGovdesi, alternatifOnayiEkleCevabi, alternatifOnayiIptalGovdesi, alternatifSetiKopyalaCevabi, alternatifSetiKopyalaGovdesi, alternatifSetiKaydetCevabi, alternatifSetiKaydetGovdesi, alternatifSetiParametresi, alternatifSirasiGovdesi, onerilmesinGovdesi,
   seciliAlternatifKaldirGovdesi, seciliAlternatifKaydetGovdesi, setOnizlemeCevabi, setOnizlemeSorgusu,
   alternatifSetiAyirGovdesi, ortakKartBaglaCevabi, ortakKartBaglaGovdesi, ortakKartKaldirGovdesi, ortakKartKaydetCevabi, ortakKartKaydetGovdesi,
   ortakKartlarCevabi, ortakKartParametresi,
@@ -243,6 +243,15 @@ export const uclar = [
   uc({
     yontem: 'POST', yol: '/malzeme-alternatifleri/setler/:id/kaldir', yetki: 'malzemeler.tanim-yaz', parametre: alternatifSetiParametresi,
     govde: alternatifSetiKaldirGovdesi, cevap: alternatifKomutCevabi, isle: ({ db, parametre, govde }) => alternatif.setKaldir(db, parametre.id, govde.surum),
+  }),
+  // 4280 (M2 b): müşteri onayı tanım yetkisiyle girilir ve iptal edilir; yeni işlem yok.
+  uc({
+    yontem: 'POST', yol: '/malzeme-alternatifleri/setler/:id/onay-ekle', yetki: 'malzemeler.tanim-yaz', parametre: alternatifSetiParametresi,
+    govde: alternatifOnayiEkleGovdesi, cevap: alternatifOnayiEkleCevabi, isle: ({ db, kullanici, parametre, govde }) => alternatif.onayEkle(db, kullanici, parametre.id, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/malzeme-alternatifleri/onaylar/:id/iptal', yetki: 'malzemeler.tanim-yaz', parametre: alternatifSetiParametresi,
+    govde: alternatifOnayiIptalGovdesi, cevap: alternatifKomutCevabi, isle: ({ db, kullanici, parametre, govde }) => alternatif.onayIptal(db, kullanici, parametre.id, govde.surum),
   }),
   // 3593 (S8): alternatif kartını aynı form ve ailedeki kartlara kopyala; yazım aynı tanım yetkisiyle, tek işlemde.
   uc({
