@@ -3,10 +3,10 @@ import { test } from 'node:test';
 import { GECIS_DEFTERI_KURALLARI, GECIS_KURALI_ADI } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import {
   adimYerleri, akisiSuz, akisSatiri, akisSutunMetni, asamaAkisSatiri, gonderimAkisSatiri, kaynakTuru, kuralGecisiAkisSatiri, retIslemi, sahiplikSahibi,
-  smartesAkisSatiri, stokAkisSatiri, sureDakika, yansimaAkisSatiri,
+  smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, sureDakika, yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
 import type {
-  AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, KuralGecisiAkisKaynagi, SmartesAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi,
+  AdimYerGirdisi, AkisKaynagi, AsamaAkisKaynagi, KuralGecisiAkisKaynagi, SmartesAkisKaynagi, SmartesSayimAkisKaynagi, StokAkisKaynagi, YansimaAkisKaynagi,
 } from './uretim-akisi-kurallar.ts';
 
 const ILETILER = { smartes: 'ORN-smartes-uretir', terminal: 'ORN-kaynak-degisti' };
@@ -278,6 +278,28 @@ test('4248 G4: SmartES hareketi satırı; durum eşlemesi, neden, işlem adı, s
   assert.deepEqual(['baslat', 'duraklat', 'bitir', 'bilinmez'].map((tur) => smartesAkisSatiri(k({ tur })).islem), ['Başlatıldı', 'Duraklatıldı', 'Bitirildi', 'SmartES hareketi']);
   const x = smartesAkisSatiri(k({}));
   assert.deepEqual([x.asama, x.kaynak, x.saglam, x.hurda, x.cikan, x.giren], ['uretim', 'smartes', null, null, null, null]);
+});
+
+test('4277 D4: yazılamayan SmartES sayımı; reddedilen Reddedildi, eşleme bekleyen Eşlenemedi, neden türü ve adet, sayı sütunu yok', () => {
+  const k = (ek: Partial<SmartesSayimAkisKaynagi>): SmartesSayimAkisKaynagi => ({
+    id: 'so1', tur: 'saglam', adet: 5, hataMi: true, neden: 'adim-calismiyor', smartesKullanici: 'ORN-KULLANICI', fireAdi: 'ORN-FIRE',
+    zaman: '2026-12-01T10:00:00.000Z', emir: null, parca: null, adim: null, makine: null, istasyon: null, ...ek,
+  });
+  assert.deepEqual([
+    k({}), k({ neden: 'emir-kapali', adet: -1 }), k({ neden: 'diger' }), k({ hataMi: false, neden: 'kisi-eslenmedi' }),
+    k({ hataMi: false, neden: 'fire-eslenmedi', tur: 'hurda', adet: 2 }), k({ neden: 'eksi-fire', tur: 'hatali', adet: -1 }), k({ hataMi: false, neden: 'kisi-eslenmedi', smartesKullanici: null }),
+  ].map((x) => { const y = smartesSayimAkisSatiri(x); return [y.islem, y.sonuc, y.neden]; }), [
+    ['Sayım', 'reddedildi', 'SmartES kaydı: yazılamadı · adım çalışmıyor · 5 adet'],
+    ['Sayım', 'reddedildi', 'SmartES kaydı: yazılamadı · emir kapalı · -1 adet'],
+    ['Sayım', 'reddedildi', 'SmartES kaydı: yazılamadı · CORE kaydı reddetti · 5 adet'],
+    ['Sayım', 'eslenemedi', 'SmartES kaydı: yazılamadı · SmartES kullanıcısı CORE kişisine eşlenmedi: ORN-KULLANICI · 5 adet'],
+    ['Hurda', 'eslenemedi', 'SmartES kaydı: yazılamadı · Fire adı eşlenmedi: ORN-FIRE · 2 adet'],
+    ['Hatalı parça', 'reddedildi', 'SmartES kaydı: yazılamadı · azalan fire geri alınmaz, kaydı reddedin · -1 adet'],
+    ['Sayım', 'eslenemedi', 'SmartES kaydı: yazılamadı · SmartES kullanıcısı CORE kişisine eşlenmedi · 5 adet'],
+  ]);
+  assert.deepEqual(['sayim-duzeltme', 'red', 'bilinmez'].map((tur) => smartesSayimAkisSatiri(k({ tur })).islem), ['Sayım düzeltmesi', 'Fire', 'Sayım']);
+  const x = smartesSayimAkisSatiri(k({}));
+  assert.deepEqual([x.asama, x.kaynak, x.saglam, x.hurda, x.ureten, x.giren, x.cikan], ['uretim', 'smartes', null, null, null, null, null]);
 });
 
 test('4248 G4c: Gönderim satırı; yayında Terminale gönderildi, değilse Paket geri çekildi; Yazıldı, sayı ve kaynak yok', () => {
