@@ -201,7 +201,7 @@
 .tc-tzb-mt-durus li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
 .tc-tzb-mt-pano { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--b-3); margin: 0; padding: 0; list-style: none; }
 .tc-tzb-mt-pano-kart { display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-2); width: 100%; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
-/* Dar ekranda dört düğme sığmaz: eşit sütunlu ızgara, sığmayan alt satıra iner (2x2). */
+/* Dört örnek düğme her genişlikte eşit 2x2 ızgara (dar ekranda sığar, genişte 3+1 kalmaz). */
 .tc-tzb-mt-dugmeler { width: 100%; }
-.tc-tzb-mt-dugmeler .tc-orblar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr)); justify-items: center; }
+.tc-tzb-mt-dugmeler .tc-orblar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; }
 .tc-tzb-mt-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
