@@ -313,6 +313,42 @@ describe('PlanSirasi adımları (4288)', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('adet aday sayısından azsa parça seçeneği adetle sınırlı', () => {
+    kurAdim({ kartlar: [kart('E1', [{ ...E1, adet: 1 }], null), kart('F1', [F1], null)] });
+    expect([...secici('1. adım kaç parça').options].map((o) => o.textContent)).toEqual(['Bölünmez']);
+    expect(secici('1. adım kaç parça').disabled).toBe(true);
+  });
+
+  it('taslak yazılırken ya da taslak yokken kaynak ve parça seçicisi kapalı', () => {
+    kurAdim({ mesgul: true });
+    expect([secici('1. adım makine').disabled, secici('1. adım kaç parça').disabled, secici('2. adım kişi').disabled]).toEqual([true, true, true]);
+    cleanup();
+    kurAdim({ taslak: null });
+    expect([secici('1. adım makine').disabled, secici('1. adım kaç parça').disabled]).toEqual([true, true]);
+  });
+
+  it('bildirilen satır vurgulanır ve vurgu 2,4 sn sonra kalkar; 60 sn sonra gelen sıra değişikliği bildirilmez', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    try {
+      const yeni = { ...ADIM_ISLERI, 'E1.10': isAdimi('E1.10', 'T2', 12, 16), 'E1.20': isAdimi('E1.20', 'kisi-4', 16, 18, { sira: 1 }) };
+      const a = kurAdim();
+      fireEvent.change(secici('1. adım makine'), { target: { value: 'T2' } });
+      a.r.rerender(<PlanSirasi {...a.o} m={{ ...a.o.m, isler: yeni }} />);
+      act(() => { vi.advanceTimersByTime(400); });
+      expect(a.bildir).toHaveBeenCalledTimes(1);
+      expect(satir('k:E1').hasAttribute('data-vurgu')).toBe(true);
+      act(() => { vi.advanceTimersByTime(2400); });
+      expect(satir('k:E1').hasAttribute('data-vurgu')).toBe(false);
+      cleanup();
+      const b = kurAdim();
+      fireEvent.change(secici('1. adım makine'), { target: { value: 'T2' } });
+      act(() => { vi.advanceTimersByTime(61_000); });
+      b.r.rerender(<PlanSirasi {...b.o} m={{ ...b.o.m, isler: yeni }} />);
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(b.bildir).not.toHaveBeenCalled();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('T20 Planda böl açıkken parça seçici paneldeki sayıyı taslak diye gösterir', () => {
     kurAdim({ bolAcik: { isId: 'E1.10', parca: 2 } });
     const s = secici('1. adım kaç parça');
