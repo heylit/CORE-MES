@@ -759,6 +759,7 @@ export const KALITE_AMBAR_AYARI = 'smartes.kalite-ambar-okumasi';
 export const TANIM_AYARI = 'smartes.tanim-gonderimi';
 export const MAKINE_AYARI = 'smartes.makine-okumasi';
 export const SAYIM_AKTARIMI_AYARI = 'smartes.sayim-aktarimi';
+export const SAYIM_YAZIMI_AYARI = 'smartes.sayim-yazimi';
 export type AkisAyari = typeof KALITE_AMBAR_AYARI | typeof TANIM_AYARI | typeof MAKINE_AYARI;
 
 export interface SmartesAkisTanimi {
@@ -1462,7 +1463,36 @@ export const ONAY_ILETILERI = {
   fireEslenmemis: 'Fire adı eşlenmemiş; önce Eşlemeler > Fire’de hurda, hatalı parça ya da sayım düzeltmesi olarak eşleyin.',
   eksiFire: 'SmartES’te azalan hurda ya da hatalı parça CORE’da kendiliğinden geri alınmaz; kaydı reddedin, sayım düzeltme yetkisi olan kişi üretim emrinde eksi sayımla düzeltir.',
   fireTuruDegisti: 'Bu firenin eşlemesi siz listeyi açtıktan sonra değişti; listeyi yenileyip türü kontrol edin.',
+  sayimYazilmadi: 'CORE sayımı yazmadı.',
 } as const;
+
+/* ---------------- Doğrudan sayım (4277) ---------------- */
+
+export type SayimYazimiKipi = 'dogrudan' | 'onayla';
+export const sayimYazimiKipi = (deger: string): SayimYazimiKipi => (deger === 'onayla' ? 'onayla' : 'dogrudan');
+
+// Risk k1: SmartES'te sayaç sıfırlanırsa ya da emir yeniden başlarsa büyük eksi fark insan onayı olmadan stoktan düşmesin. Değer sıfıra
+// iner ya da düşüş kuyruğa girmiş toplamın yarısını aşarsa fark yazılmaz, onaya düşer; küçük düzeltme (12 -> 11) doğrudan yazılır.
+export function eksiFarkBekler(yeniDeger: number | null, fark: number, oncekiToplam: number): boolean {
+  if (fark >= 0) return false;
+  return yeniDeger === null || yeniDeger <= 0 || -fark * 2 > oncekiToplam;
+}
+
+// SmartES iş emri durumu satırında sayımın anı yoktur: fark en geç okunduğu anda vardı; satır daha önce bittiyse bitişte vardı
+// (hareket aktarımının "bitir" anı). Okuma gecikmesi en çok okuma sıklığı kadardır.
+export function dogrudanKayitAni(okunma: Date, bitis: Date | null): Date {
+  return bitis !== null && bitis.getTime() < okunma.getTime() ? bitis : okunma;
+}
+
+// CORE kaydı emrin son olayından önceye yazılmaz (çevrimdışı kuyruk kuralı); SmartES anı daha eskiyse son olay anına yaslanır,
+// gerçek an onay satırında kalır (Risk k5).
+export function yaslanmisAn(an: Date, sonAn: string | null): Date {
+  const son = sonAn === null ? Number.NaN : Date.parse(sonAn);
+  return Number.isNaN(son) || son <= an.getTime() ? an : new Date(son);
+}
+
+// Tur başına deneme sınırları (Risk k4): hiç denenmemiş satırlar önce; kalıcı hatalar yeni farkları aç bırakmasın.
+export const DOGRUDAN_SINIRI = { yeni: 500, tekrar: 100 } as const;
 
 /* ---------------- Parametre adı denetimi (kart 3368) ---------------- */
 // ASMX tanımadığı parametreyi hata vermeden yok sayabilir (VARSAYIM): yanlış harfli ad "başarılı" cevapla gizlenir. Bağlantı denemesi

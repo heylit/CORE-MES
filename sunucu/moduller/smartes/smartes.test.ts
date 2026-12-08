@@ -103,6 +103,8 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     yonetici = await giris('sm-yonetici');
     okuyucu = await rolluKisi('sm-okuyucu', ['sayfa.smartes']);
     yetkisiz = await rolluKisi('sm-yetkisiz', ['sayfa.malzemeler']);
+    // 4277: bu dosya onay yolunu (Onayla kipi) sınar; doğrudan yazım dogrudan-sayim.test.ts'tedir. Onayla kipinde davranış değişmez.
+    assert.equal((await istek('POST', '/ayarlar/smartes.sayim-yazimi/degistir', { deger: 'onayla' })).statusCode, 200);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
   beforeEach(async () => {
