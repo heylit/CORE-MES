@@ -166,3 +166,14 @@ export const tezgahGecisCevabi = z.object({
   })),
 });
 export type TezgahGecisCevabi = z.output<typeof tezgahGecisCevabi>;
+
+// Örnek makine terminali komutları (4289): Üretim Terminali'nin üretim emri komutlarıyla yazar; tezgâha hiçbir şey gönderilmez.
+const ADET = z.number().int().positive().max(1_000_000);
+const KIMLIK = z.number().int().positive().max(2147483647);
+// İstemci gördüğü farkı gönderir; sunucu farkı yeniden hesaplar, değiştiyse yazmaz (Risk t3).
+export const terminalSayimOnayGovdesi = z.object({ fark: ADET });
+export const terminalFireGovdesi = z.object({ adet: ADET, hurdaNedeniId: KIMLIK });
+// Duruşun anı gövdede yoktur: sunucu kendi okumasından alır (Risk t5).
+export const terminalDurdurGovdesi = z.object({ durusNedeniId: KIMLIK });
+export const terminalKomutCevabi = z.object({ emirId: z.number().int(), isEmriId: z.number().int() });
+export type TerminalKomutCevabi = z.output<typeof terminalKomutCevabi>;
