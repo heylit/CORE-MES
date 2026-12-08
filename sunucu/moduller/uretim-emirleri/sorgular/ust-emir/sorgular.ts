@@ -43,6 +43,8 @@ export interface UstEmirSatiri {
   parcaRevizyonKodu: string | null;
   parcaCizimBelgeId: number | null;
   parcaCizimRevizyonId: number | null;
+  // 4282: partilere dağıtılmış ana emir; açık adımları çalışmaz, durumu partilerden gelir.
+  ustKayit: boolean;
   surum: number;
 }
 
@@ -54,7 +56,7 @@ const UST = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS
   e.birlesme_op_no AS "birlesmeOpNo", e.emir_turu AS "emirTuru", e.proje_id AS "projeId", e.siparis_satiri_id AS "siparisSatiriId",
   e.teslim_bagli AS "teslimBagli", e.siparis_parti_id AS "siparisPartiId",
   e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor",
-  e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.surum`;
+  e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.ust_kayit AS "ustKayit", e.surum`;
 
 // Liste iş emirli emirleri ya da arşivi verir; bugünkü adımsız (istasyonlu) emir bu listede yoktur.
 // Arşiv ve proje listesi bütün durumları verir; ana liste `hepsi` değilse yalnız açık emirleri (kart #1323).
@@ -195,6 +197,11 @@ export function planaAlYaz(db: Db, id: number, surum: number): Promise<{ id: num
 // Bölme ve birleştirme emrin adedini değiştirir; sürüm denetimlidir.
 export function adetYaz(db: Db, id: number, adet: number, surum: number): Promise<{ id: number } | null> {
   return db.tek('UPDATE uretim_emri SET adet = $2, surum = surum + 1 WHERE id = $1 AND surum = $3 RETURNING id', [id, adet, surum]);
+}
+
+// 4282: dağıtımdan sonra ana emrin adedi ve üst kayıt bayrağı birlikte yazılır (adet 0 yalnız üst kayıtta olur).
+export function dagitimYaz(db: Db, id: number, adet: number, ustKayit: boolean, surum: number): Promise<{ id: number } | null> {
+  return db.tek('UPDATE uretim_emri SET adet = $2, ust_kayit = $3, surum = surum + 1 WHERE id = $1 AND surum = $4 RETURNING id', [id, adet, ustKayit, surum]);
 }
 
 export interface AltPartiSatiri {
