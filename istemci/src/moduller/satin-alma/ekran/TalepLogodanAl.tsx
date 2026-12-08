@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import type { LogodanTalepAlCevabi, LogodanTalepAlmaCevabi, LogodanTalepDurumu, LogodanTalepKaydi } from '#paylasilan/sozlesme/logo.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, SayfaBasligi, Sekmeler, Tablo, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, type RozetTonu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -82,10 +82,9 @@ export function TalepOnizlemesi({ k }: { k: LogodanTalepKaydi }) {
   );
 }
 
-export function TalepLogodanAl() {
+// 4291: arama "Logo'da ara" penceresinde; bu parça sonucu, durumu ve satırın yanında "Al"ı çizer.
+export function TalepAlmaPaneli({ aranan }: { aranan: string }) {
   const yazar = (useOturum().data?.islemler ?? []).includes('satin-alma.yaz');
-  const [metin, metinYaz] = useState('');
-  const [aranan, arananYaz] = useState('');
   const [sekme, sekmeYaz] = useState<LogodanTalepDurumu>('alinabilir');
   const [secili, seciliYaz] = useState<ReadonlySet<number> | null>(null);
   const [onizlenen, onizlenenYaz] = useState<number | null>(null);
@@ -108,22 +107,18 @@ export function TalepLogodanAl() {
     if (onizlenen !== null && window.matchMedia?.('(max-width: 767px)').matches) onizlemeYeri.current?.scrollIntoView?.({ block: 'start' });
   }, [onizlenen]);
 
+  useEffect(() => { seciliYaz(null); onizlenenYaz(null); sonuclarYaz([]); }, [aranan]);
+  // Alınan fiş yeniden arama gelene dek listede "Alındı" rozetiyle kalır; seçimden ve sayaçtan düşer.
+  const alinanlar = new Set(sonuclar.filter((x) => x.tur === 'alindi').map((x) => x.no));
   if (!yazar) return <DurumKutusu durum="hata" mesaj="Logo'dan talep almak için satın alma talebi açma yetkisi gerekir." />;
 
-  const ara = (o: FormEvent) => {
-    o.preventDefault();
-    const q = metin.trim();
-    if (q.length < ARAMA_EN_AZ) return;
-    seciliYaz(null); onizlenenYaz(null); sonuclarYaz([]);
-    if (q === aranan) void sorgu.refetch(); else arananYaz(q);
-  };
   const degistir = (no: number) => {
     const yeni = new Set(secim);
     if (yeni.has(no)) yeni.delete(no); else if (yeni.size < ALMA_EN_COK) yeni.add(no);
     seciliYaz(yeni);
   };
-  const al = async () => {
-    const alinacak = kayitlar.filter((k) => k.durum === 'alinabilir' && secim.has(k.logoKayitNo)).slice(0, ALMA_EN_COK);
+  const al = async (tek?: LogodanTalepKaydi) => {
+    const alinacak = tek !== undefined ? [tek] : kayitlar.filter((k) => k.durum === 'alinabilir' && secim.has(k.logoKayitNo) && !alinanlar.has(k.no)).slice(0, ALMA_EN_COK);
     aliniyorYaz(true);
     const biten: Sonuc[] = [];
     for (const k of alinacak) {
@@ -135,17 +130,17 @@ export function TalepLogodanAl() {
       sonuclarYaz([...biten]);
     }
     aliniyorYaz(false);
-    seciliYaz(new Set());
+    if (tek === undefined) seciliYaz(new Set());
     // Alınan fiş yeniden aramada CORE'da sekmesine geçer; aynı fiş yeniden seçilemez.
     void sorgu.refetch();
   };
-  const secilenSayi = kayitlar.filter((k) => k.durum === 'alinabilir' && secim.has(k.logoKayitNo)).length;
+  const secilenSayi = kayitlar.filter((k) => k.durum === 'alinabilir' && secim.has(k.logoKayitNo) && !alinanlar.has(k.no)).length;
   const sutunlar: Sutun<LogodanTalepKaydi>[] = [
     ...(sekme === 'alinabilir' ? [{
-      anahtar: 'sec', baslik: '', kirilmaz: true, kartta: true,
+      anahtar: 'sec', baslik: '', kirilmaz: true, kartta: false,
       hucre: (k: LogodanTalepKaydi) => (
         <label className="tc-sla-kutu-alan" onClick={(o) => o.stopPropagation()}>
-          <input type="checkbox" className="tc-sla-kutu" aria-label={`${k.no} seç`} checked={secim.has(k.logoKayitNo)} disabled={aliniyor} onChange={() => degistir(k.logoKayitNo)} />
+          <input type="checkbox" className="tc-sla-kutu" aria-label={`${k.no} seç`} checked={secim.has(k.logoKayitNo) && !alinanlar.has(k.no)} disabled={aliniyor || alinanlar.has(k.no)} onChange={() => degistir(k.logoKayitNo)} />
           <span>Seç</span>
         </label>
       ),
@@ -163,18 +158,24 @@ export function TalepLogodanAl() {
         </span>
       ),
     },
+    ...(sekme === 'alinabilir' ? [{
+      anahtar: 'al', baslik: '', kirilmaz: true, kartta: true,
+      hucre: (k: LogodanTalepKaydi) => (alinanlar.has(k.no) ? <Rozet ton="tamam">Alındı</Rozet> : (
+        <span className="tc-sla-al" onClick={(o) => o.stopPropagation()}>
+          <label className="tc-sla-kutu-alan tc-sla-kart-secim">
+            <input type="checkbox" className="tc-sla-kutu" aria-label={`${k.no} seç (kart)`} checked={secim.has(k.logoKayitNo)} disabled={aliniyor} onChange={() => degistir(k.logoKayitNo)} />
+            <span>Seç</span>
+          </label>
+          <Dugme simge="download" disabled={aliniyor} onClick={() => { void al(k); }}>Al</Dugme>
+        </span>
+      )),
+    }] : []),
   ];
   const veri = sorgu.data;
   return (
     <section className="tc-sla">
-      <SayfaBasligi baslik="Talepler › Logo'dan al" simge="download" />
-      <Kart baslik="Logo talep fişleri">
         <div className="tc-sla-yigin">
-          <p className="tc-sla-ipucu">{`Eksiği olmayanlar seçili gelir; en çok ${String(ALMA_EN_COK)} fiş tek seferde alınır, her biri taslak talep olarak açılır. Logo'ya bir şey yazılmaz.`}</p>
-          <form className="tc-sla-ara" onSubmit={ara}>
-            <Girdi etiket="Talep fiş no, proje ya da malzeme kodu" value={metin} maxLength={80} autoComplete="off" onChange={(o) => metinYaz(o.target.value)} />
-            <Dugme simge="search" type="submit" yukleniyor={sorgu.isFetching} disabled={metin.trim().length < ARAMA_EN_AZ}>Logo'da ara</Dugme>
-          </form>
+          <p className="tc-sla-ipucu">Her fiş taslak talep olarak açılır; eksiği olmayanlar seçili gelir.</p>
           {sorgu.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Logo\'da aranamadı.')} yenile={() => { void sorgu.refetch(); }} />}
           {veri !== undefined && veri.durum !== 'tamam' && <p className="tc-sla-hata" role="alert">{veri.ileti}</p>}
           {veri?.durum === 'tamam' && (
@@ -184,7 +185,7 @@ export function TalepLogodanAl() {
               <div className="tc-sla-kayitlar">
                 <Tablo etiket="Logo'da bulunan talep fişleri" sutunlar={sutunlar} satirlar={gorunen} satirAnahtari={(k) => k.logoKayitNo} satirSec={(k) => onizlenenYaz(k.logoKayitNo)} bosMesaj="Bu sekmede fiş yok." kip="kayit" />
               </div>
-              {sekme === 'alinabilir' && (
+              {sekme === 'alinabilir' && gorunen.length > 0 && (
                 <div className="tc-sla-cubuk">
                   <span className="tc-sla-soluk">{`${String(secilenSayi)} fiş seçili`}</span>
                   <Dugme tur="birincil" simge="download" disabled={secilenSayi === 0} yukleniyor={aliniyor} onClick={() => { void al(); }}>{`Seçilenleri al (${String(secilenSayi)})`}</Dugme>
@@ -193,7 +194,6 @@ export function TalepLogodanAl() {
             </>
           )}
         </div>
-      </Kart>
       {sonuclar.length > 0 && (
         <Kart baslik="Alma sonucu" sag={<span className="tc-sla-soluk">{`${String(sonuclar.filter((s) => s.tur === 'alindi').length)} alındı, ${String(sonuclar.filter((s) => s.tur === 'alinamadi').length)} alınamadı`}</span>}>
           <ul className="tc-sla-sonuc" aria-live="polite">
@@ -201,7 +201,7 @@ export function TalepLogodanAl() {
               <li key={s.no}>
                 <span className="mono">{s.no}</span>
                 {s.tur === 'alindi'
-                  ? <><Rozet ton="tamam">{`Alındı, taslak · ${String(s.cevap.kalemSayisi)} kalem`}</Rozet><span className="mono">{s.cevap.talepNo}</span><Link to={talepYolu(s.cevap.talepId)}>Talebi aç</Link></>
+                  ? <><Rozet ton="tamam">{`Alındı, taslak · ${String(s.cevap.kalemSayisi)} kalem`}</Rozet><span className="mono">{s.cevap.talepNo}</span><Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={talepYolu(s.cevap.talepId)}>Talebi aç</Link></>
                   : <><Rozet ton="hata">Alınamadı</Rozet><span className="tc-sla-soluk">{s.neden}</span></>}
               </li>
             ))}
@@ -211,4 +211,9 @@ export function TalepLogodanAl() {
       {onizleme !== null && <div ref={onizlemeYeri} className="tc-sla-onizleme"><TalepOnizlemesi k={onizleme} /></div>}
     </section>
   );
+}
+
+// 4291: ayrı sayfa kalktı; eski adres Talepler'e döner (pencere orada).
+export function TalepLogodanAl() {
+  return <Navigate to="/satin-alma/talepler" replace />;
 }

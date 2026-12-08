@@ -10,6 +10,7 @@ import { sorguMetni, useListeDurumu } from '../../ortak/veri/liste-durumu.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { DURUMLAR, DURUM_METNI, DURUM_TONU, GOREV_ISLEMI, tarihMetni } from './gosterim.ts';
+import { ProjeAlmaPaneli } from './LogodanAl.tsx';
 import { ProjeFormu } from './ProjeFormu.tsx';
 import { Ilerleme } from './ProjeGorevleri.tsx';
 import { StatuCipi } from './StatuPenceresi.tsx';
@@ -94,8 +95,7 @@ export function Projeler() {
       baslik="Projeler"
       sag={(
         <span className="tc-prj-islemler">
-          <LogoBelgeAramasi tur="proje" />
-          {yazabilir && logoAramaAcik && <Dugme simge="download" onClick={() => { void yonlendir('/projeler/logodan-al'); }}>Logo'dan al</Dugme>}
+          <LogoBelgeAramasi tur="proje" alma={yazabilir && logoAramaAcik ? (q) => <ProjeAlmaPaneli aranan={q} /> : undefined} />
           {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { yeniYaz(true); }}>Proje ekle</Dugme>}
         </span>
       )}
