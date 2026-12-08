@@ -219,7 +219,7 @@ describe('4280 D5: alternatif koşulu ve satın alma önerisi (gerçek PostgreSQ
     assert.deepEqual([adlar.get(a.kalemler[0]!.id!), adlar.get(b.kalemler[0]!.id!)], [['ORN Oneri Mamul', 'ORN Oneri'], ['ORN Oneri']]);
   });
 
-  test('düzenleme ve güncelleme talebi: var olan kalem talebin emriyle süzülür; koşul dışı kart işaretlenemez', async () => {
+  test('düzenleme ve güncelleme talebi: var olan kalem kendi kayıtlı emriyle, yoksa talebin emriyle süzülür; koşul dışı kart işaretlenemez', async () => {
     const t = (await hizliAc(e.siparissiz, [])).json() as Talebim;
     const duzenle = (kartlar: number[], surum: number) => post(c.talep, `/satin-alma-talepleri/${t.id}/talebimi-duzenle`, {
       surum, kalemler: [{ id: t.kalemler[0]!.id, miktar: '4', alternatifKartlari: kartlar }] });
@@ -233,6 +233,17 @@ describe('4280 D5: alternatif koşulu ve satın alma önerisi (gerçek PostgreSQ
     const r3 = await guncelle([k.mamul]);
     assert.deepEqual([r3.statusCode, hata(r3).mesaj], [400, ILETILER.alternatifKartiListeDisi]);
     assert.equal((await guncelle([k.musteri])).statusCode, 200);
+    // Kalemler farklı emirdeyse talebin emri yoktur: her var olan kalem kendi kayıtlı emriyle süzülür.
+    const iki = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [
+      { malzemeNo: kart, miktar: '4', alternatifKartlari: [], uretimEmriId: e.musterili },
+      { malzemeNo: kart, miktar: '2', alternatifKartlari: [], uretimEmriId: e.siparissiz },
+    ] })).json() as Talebim;
+    const ikiDuzenle = (ikinci: number[]) => post(c.talep, `/satin-alma-talepleri/${iki.id}/talebimi-duzenle`, { surum: iki.surum, kalemler: [
+      { id: iki.kalemler[0]!.id, miktar: '4', alternatifKartlari: [k.mamul] }, { id: iki.kalemler[1]!.id, miktar: '2', alternatifKartlari: ikinci }] });
+    const r4 = await ikiDuzenle([k.mamul]);
+    assert.deepEqual([r4.statusCode, hata(r4).alan], [400, 'kalemler.1.alternatifKartlari']);
+    const r5 = await ikiDuzenle([]);
+    assert.equal(r5.statusCode, 200, r5.body);
   });
 
   test('öneri reddedilirse kart kaleme işlenmez', async () => {
