@@ -2013,6 +2013,7 @@ export async function adetOnaylari(db: Db, q: Sayfa & { gorunum: s.OnayGorunumu 
   const adlar = await kisiAdlari(db, cevap.satirlar.flatMap((x) => (x.kararVerenKisiId === null ? [] : [x.kararVerenKisiId])));
   return {
     ...cevap,
+    kip,
     satirlar: cevap.satirlar.map(({ isEmriId, kararVerenKisiId, ...x }) => {
       const ie = isEmriId === null ? undefined : isEmirleri.get(isEmriId);
       return {

@@ -515,7 +515,10 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   kararZamani: zamanSemasi.nullable(),
   redNedeni: z.string().nullable(),
   fireAdi: z.string().nullable(),
-}));
+})).extend({
+  // 4277 D5: ekran metni ve "Yazılamayan sayımlar" kartı kipe göredir ("SmartES: sayım yazımı").
+  kip: z.enum(['dogrudan', 'onayla']),
+});
 
 const onayKimlikleri = z.array(z.number().int().positive()).min(1).max(200);
 // turler: ekranın gördüğü tür (satır kimliği -> tür); fire satırında yazılacak türle tutmazsa onay çakışmayla döner.

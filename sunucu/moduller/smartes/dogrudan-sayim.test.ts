@@ -232,6 +232,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
     assert.equal(await stok(k), 10);
     assert.deepEqual((await kuyruk(9301)).map((x) => [x.adet, x.durum, x.dogrudan]), [[10, 'yazildi', true]]);
     assert.deepEqual(await gorunum('bekliyor'), [], 'kimse onaylamaz');
+    assert.equal(((await istek('GET', '/smartes/adet-onaylari?gorunum=bekliyor')).json() as { kip: string }).kip, 'dogrudan', 'ekran metni kipe göre');
     // Aynı değer yeniden okununca yeni fark yok.
     await oku([satir(k, 9301, 10)]);
     assert.equal((await sayimlar(k)).length, 1);
@@ -614,6 +615,7 @@ describe('4277 SmartES doğrudan sayım, sahte SmartES ile uçtan uca (gerçek P
       await oku([satir(k, 9421, 0)]);
       await fireOku([fireSatiri(k, 9521, 'ORN Kirik D3', 1)]);
       assert.deepEqual((await fireKuyrugu(9521)).map((x) => [x.tur, x.durum, x.dogrudan, x.bekleme]), [['hurda', 'bekliyor', false, null]]);
+      assert.equal(((await istek('GET', '/smartes/adet-onaylari?gorunum=yazilamayan')).json() as { kip: string }).kip, 'onayla');
       assert.equal((await hurdalar(k)).length, 0);
       // Z10a: yalnız REJECT_NAME taşıyan red satırının kuyruk türü eşlemenin türüdür.
       await fireOku([fireSatiri(k, 9522, 'ORN Fazla D3', 1)]);
