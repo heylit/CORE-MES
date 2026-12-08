@@ -135,7 +135,7 @@ export function OnayBekleyenler() {
     { anahtar: 'emir', baslik: 'Üretim emri', hucre: (s) => emirMetni(s), mono: true, kirilmaz: true },
     { anahtar: 'tur', baslik: 'Tür', hucre: (s) => <Rozet ton={TUR[s.tur].ton}>{TUR[s.tur].ad}</Rozet>, csv: (s) => TUR[s.tur].ad, kirilmaz: true },
     {
-      anahtar: 'ozet', baslik: 'Yazılacak',
+      anahtar: 'ozet', baslik: 'Yazılacak', kirilmaz: true,
       hucre: (s) => (
         <span className="tc-ob-ozet">
           <strong>{ozet(s)}</strong>
