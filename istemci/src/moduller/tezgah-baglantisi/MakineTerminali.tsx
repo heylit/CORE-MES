@@ -76,7 +76,7 @@ function IsBolmesi({ m, durum }: { m: SayimMakinesi | null; durum: MakineDurumu 
           </>
         )}
       <div className="tc-tzb-mt-dugmeler"><OrbGrubu etiket="Operatör düğmeleri (örnek)">
-        <Orb simge="check" etiket="Sayımı onayla" ana disabled tetikle={bos} />
+        <Orb simge="check" etiket="Sayımı onayla" disabled tetikle={bos} />
         <Orb simge="pause" etiket="Duruş nedeni" disabled tetikle={bos} />
         <Orb simge="x" etiket="Fire" disabled tetikle={bos} />
         <Orb simge="stop" etiket="Bitir" disabled tetikle={bos} />
