@@ -1,4 +1,5 @@
 import { D, DEFBIRIM, DKEY, FAMS, FORMS, MODS, PROPS, Store, ayarla_draftT, draftT, step } from './durum.ts';
+import { STANDART_SECENEKLERI } from './metal-standartlari.ts';
 import { standartTercihi, tarafSirala } from '../../standart-adlari.ts';
 import { autoKod, turKurali } from './kod-yapisi.ts';
 import { Host, localStorage } from './ortam.ts';
@@ -159,12 +160,25 @@ export function autoAd__0(d: Taslak = D): string {
         s += ', ' + mo.join(', ');
     return s;
 }
+// Kalite adımında standart seçilmediyse kimyasal ve mekanik standart seçimi (3436) yazılır, aynıysa bir kez; kalitenin tablodaki
+// ana normu (eski adıyla) yalnız ikisi de boşsa. Kalite adımındaki seçim önce gelir: çift sertifika bilinçli seçimdir, kendiliğinden
+// dolan EN standardı onu ezmez.
+function secilenStandartlar(d: Taslak): string[] {
+    const l: string[] = [];
+    for (const k of STANDART_SECENEKLERI) {
+        const v = d.opts && d.opts[k];
+        if (typeof v === 'string' && v && !l.includes(v))
+            l.push(v);
+    }
+    return l;
+}
 export function autoStd__0(d: Taslak = D): string { if (d.stds && d.stds.length) {
     const gk: Partial<Kalite> = grade(d) || {};
     const gl = gk.stds || [];
     const ozgun = d.stds.slice().sort((a, b) => (gl.indexOf(a) + 99 * +(gl.indexOf(a) < 0)) - (gl.indexOf(b) + 99 * +(gl.indexOf(b) < 0)));
     return tarafSirala(ozgun, standartTercihi(d as unknown as { readonly [k: string]: unknown }), x => x).join(' / ');
-} const g = grade(d); const c = FAMS[d.fam as string] && clsObj(d); return (g && g.std) || (c && c.std) || ''; }
+} const secili = secilenStandartlar(d); if (secili.length)
+    return secili.join(' / '); const g = grade(d); const c = FAMS[d.fam as string] && clsObj(d); return (g && g.std) || (c && c.std) || ''; }
 export function kayitliKod(d: Taslak | null | undefined): string { if (!Host.on || !d || !d.id)
     return ''; const k = Store.items.find(x => x && x.id === d.id); return k && (k.tur || 'hammadde') === (d.tur || 'hammadde') && k.com && k.com.kod ? k.com.kod : ''; }
 export function finalKod(d: Taslak = D): string { return ((d.kodManual && d.com.kod) ? d.com.kod : (kayitliKod(d) || autoKod(d))); }

@@ -188,7 +188,10 @@ export function aciklamaHam(d: Taslak = D): string[] {
         }
         const ut = d.opts && d.opts.ut;
         const test = ((d.opts && d.opts.test) || []) as string[];
-        a[2] = [finalStd(d), d.tol, (d.com.sertifika || []).join(' '), ut ? 'UT ' + ut : '', test.join(', ')].filter(Boolean).join('; ');
+        // Ölçü ve kaplama standardı da seçilen standarttır; sona yazılır (sığmazsa önce onlar düşer). Toleransta geçen ölçü standardı tekrar yazılmaz.
+        const olcu = typeof d.opts?.olcustd === 'string' && !String(d.tol || '').includes(d.opts.olcustd) ? d.opts.olcustd : '';
+        const kaplama = typeof d.opts?.kaplamastd === 'string' ? d.opts.kaplamastd : '';
+        a[2] = [finalStd(d), d.tol, (d.com.sertifika || []).join(' '), ut ? 'UT ' + ut : '', test.join(', '), olcu, kaplama].filter(Boolean).join('; ');
     }
     else if (t === 'yarimamul') {
         a[0] = gAd(d);
