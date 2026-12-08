@@ -23,11 +23,11 @@ export interface EmirBirlestiOlayi {
   kisiId: number;
 }
 
-// 4282: emrin üretilmemiş adedi partilere dağıtıldı. Stok emrin ayrılanını partilere ve (başlamış emirde) ana emrin kalan payına adet
-// oranında paylaştırır; aynı işlemde gelir, stoğun reddi dağıtımı da geri alır. anaPay üst kayıtta 0'dır (üretmez).
+// 4282: emrin üretilmemiş adedi partilere dağıtıldı. Stok emrin ayrılanını partilere adet oranında paylaştırır; aynı işlemde gelir,
+// stoğun reddi dağıtımı da geri alır. ustKayit: ana emir artık üretmez (başlamış emirde sayılan adedi üretmeye devam eder).
 export interface EmirDagitildiOlayi {
   uretimEmriId: number;
-  anaPay: number;
+  ustKayit: boolean;
   partiler: readonly { emirId: number; adet: number }[];
   kisiId: number;
 }
