@@ -120,6 +120,10 @@ describe('Alternatif koşulu ve müşteri onayı (4280-3)', () => {
     assert.equal((await ret(400, 'DOGRULAMA', yonetici, 'POST', KAYDET, govde(ana, { id: k.id, surum: t.surum, kosul: yokFirma }))).alan, 'kosul.kosullar');
     const karisik = { ...kosul, kosullar: [{ tur: 'mamul', mamulNo: null, firmaId: firma, operasyon: null }] };
     await ret(400, 'DOGRULAMA', yonetici, 'POST', KAYDET, govde(ana, { id: k.id, surum: t.surum, kosul: karisik }));
+    const secenek = await tamam<{ musteriler: { id: number; ad: string }[]; operasyonlar: string[] }>(yonetici, 'GET', '/malzeme-alternatifleri/kosul-secenekleri?ara=ORN%20Musteri');
+    assert.deepEqual(secenek.musteriler.map((m) => [m.id, m.ad]), [[firma, 'ORN Musteri A']]);
+    assert.ok(Array.isArray(secenek.operasyonlar));
+    await ret(403, 'YETKI_YOK', okuyucu, 'GET', '/malzeme-alternatifleri/kosul-secenekleri');
   });
 
   test('AKO-2 (b2, n2): onay özeti onay anındaki set; aynı geçerli no reddedilir, iptal edilen no yeniden girilir; iptal sürümle ve kalıcı; onaylı set silinmez', async () => {

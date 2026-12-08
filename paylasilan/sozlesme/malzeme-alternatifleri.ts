@@ -332,6 +332,15 @@ export const alternatifOnayiEkleGovdesi = z.object({
 export type AlternatifOnayiEkleGovdesi = z.input<typeof alternatifOnayiEkleGovdesi>;
 export const alternatifOnayiIptalGovdesi = z.object({ ...beklenenSurum }).strict();
 export const alternatifOnayiEkleCevabi = z.object({ id: z.number().int() });
+// 4280: sihirbazın Koşullar adımındaki seçenekler. Müşteri aramayla (en çok 50), üretim adımları operasyon tipi adlarıyla gelir; mamuller
+// istemcinin katalog listesinden seçilir.
+export const KOSUL_MUSTERI_EN_COK = 50;
+export const kosulSecenekleriSorgusu = z.object({ ara: z.string().trim().max(80).default('') });
+export const kosulSecenekleriCevabi = z.object({
+  musteriler: z.array(z.object({ id: z.number().int(), ad: z.string(), kod: z.string().nullable() })),
+  operasyonlar: z.array(z.string()),
+});
+export type KosulSecenekleriCevabi = z.output<typeof kosulSecenekleriCevabi>;
 // 3593: alternatif kartını aynı form ve ailedeki başka kartlara kopyalar; her hedefte yeni kart açılır (Birebir ve Pay hedefin kendi
 // değerini izler). Geniş eşik hedef başına uygulanır.
 // Kaynak alternatif kartının ve her hedef malzeme kartının okunan sürümü gelir; biri değiştiyse hiçbiri yazılmaz (3593 S8).

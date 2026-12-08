@@ -14,6 +14,7 @@ import { kopyaTaslagi, type Acilis } from './acilis.ts';
 import type { Taslak } from './durum.ts';
 import { aileler, formlar } from './turler.ts';
 import { Kutu, MetinAlani, Yardim } from './parcalar.tsx';
+import { BOS_KOSUL, KosullarBolumu, kosulDurumu, kosulEksigi, kosulOzeti, kosulYazimi, type KosulDurumu } from './kosullar.tsx';
 import '../alternatifler/alternatifler.css';
 
 // 4280: alternatif, yeni kart açar gibi aynı sihirbazla açılır. Ana kartın değerleri dolu gelir; her alanda kip seçilir: Aynı (ana kartı
@@ -29,6 +30,8 @@ export interface AlternatifBag {
   // Düzenlenen set: kimlik ve okunan sürüm (Risk b3: yalnız kayıtta, sürüm denetimiyle yazılır). Sihirbazda alanı olmayan nitelik (eski
   // birleşik 'standart') korunur ve aynen geri yazılır; not da aynen kalır.
   setId?: number; setSurum?: number; korunan?: SetNiteligiYazimi[]; notu?: string | null;
+  // 4280 (M1 a): koşullar. Eski yarım taslakta yoksa koşulsuz sayılır.
+  kosul?: KosulDurumu;
 }
 export const ALTERNATIF = '_alternatif';
 export function alternatifBag(d: Taslak): AlternatifBag | null {
@@ -42,7 +45,7 @@ export const ALT_YARDIM = [
   'Form, ölçü ve tolerans: ölçüde aralık (en az, en çok) ya da ana ölçüye pay verilebilir.',
   'Kondisyon, ısıl işlem, mekanik standart, iç yapı ve yüzey.',
   'Hangi sertifikayla gelmesi gerektiği.',
-  'Alternatifin türü ve nerede önerileceği.',
+  'Alternatifin türü, nerede önerileceği ve hangi koşulda geçerli olduğu.',
   'Ana kart ile alternatif yan yana; uyan kartlar şimdi sayılır.',
 ];
 export const ALT_ADIM_ADLARI = ['Tür ve aile', 'Kalite ve standart', 'Form, ölçü, tolerans', 'Kondisyon, üretim, yüzey', 'Belge', 'Koşullar ve kullanım', 'Özet ve kayıt'];
@@ -120,7 +123,7 @@ export function alternatifTaslagi(ana: KatalogKarti, b: KuralBaglami): Acilis {
     ...(fm?.dims ?? []).map(([k]) => [`olcu.${k}`, { ...BOS }]),
   ]);
   d[ALTERNATIF] = {
-    anaKimlik: ana.kimlik, anaKod: ana.kayit.com.kod, anaNo: ana.no, ad: '', tur: 'tam', yerler: [...YERLER], kipler,
+    anaKimlik: ana.kimlik, anaKod: ana.kayit.com.kod, anaNo: ana.no, ad: '', tur: 'tam', yerler: [...YERLER], kipler, kosul: BOS_KOSUL,
   } satisfies AlternatifBag;
   return { taslak: d, adim: 1, ileti: null };
 }
@@ -150,6 +153,7 @@ export function setTaslagi(ana: KatalogKarti, set: AlternatifSeti, b: KuralBagla
   const bag = alternatifBag(a.taslak)!;
   a.taslak[ALTERNATIF] = {
     ...bag, ad: set.ad, tur: set.tur, yerler: [...set.kullanimYerleri], kipler, genisOnay: set.genisOnay, setId: set.id, setSurum: set.surum, korunan, notu: set.notu,
+    kosul: kosulDurumu(set.kosul),
   } satisfies AlternatifBag;
   return { taslak: a.taslak, adim: ALT_ADIM_ADLARI.length - 1, ileti: null };
 }
@@ -220,7 +224,8 @@ function AileOzeti() {
 }
 
 function KosulAdimi() {
-  const { bag, yaz } = useAlternatif();
+  const { bag, yaz, kartlar, bildir } = useAlternatif();
+  const set = useKartAlternatifleri(bag.anaNo).data?.setler.find((x) => x.id === bag.setId) ?? null;
   const yer = (y: KullanimYeri) => { yaz({ yerler: bag.yerler.includes(y) ? bag.yerler.filter((x) => x !== y) : [...bag.yerler, y] }); };
   return (
     <>
@@ -229,6 +234,7 @@ function KosulAdimi() {
         <KipSecici ad="Tür" kipler={(['tam', 'ust', 'sartli'] as const).map((t) => ({ kip: t, ad: TUR_ADI[t] }))} deger={bag.tur} degistir={(t) => { yaz({ tur: t }); }} />
       </div>
       <CipAlani baslik="Nerede önerilsin" degerler={[...YERLER]} secili={bag.yerler} ad={(x) => YER_ADI[x as KullanimYeri]} degistir={(x) => { yer(x as KullanimYeri); }} />
+      <KosullarBolumu kartlar={kartlar} deger={bag.kosul ?? BOS_KOSUL} degistir={(k) => { yaz({ kosul: k }); }} set={set} bildir={bildir} />
     </>
   );
 }
@@ -294,6 +300,7 @@ function OzetAdimi() {
           </table>
         </div>
         <p className="tc-alt-soluk">{`${TUR_ADI[bag.tur]} · ${bag.yerler.map((y) => YER_ADI[y]).join(', ') || 'hiçbir yerde'}`}</p>
+        <p className="tc-alt-soluk" data-alan="kosul-ozeti">{`Koşul: ${kosulOzeti(bag.kosul ?? BOS_KOSUL).join(' · ') || 'her yerde geçerli'}`}</p>
       </Kutu>
       <section className="tc-alt-bolum" aria-label="Uyan kartlar" aria-live="polite">
         <h4 className="tc-alt-alt-baslik">{`Uyan kartlar (${String(onizleme.data?.uyanSayisi ?? 0)})`}<span className="tc-alt-soluk"> · şimdi hesaplandı</span></h4>
@@ -316,6 +323,8 @@ function OzetAdimi() {
 
 // İleri ve kayıt için eksik: ters aralık, eksi değer ya da değersiz "Bunlardan biri"; tamamsa null.
 export function alternatifEksigi(bag: AlternatifBag): string | null {
+  const k = kosulEksigi(bag.kosul ?? BOS_KOSUL);
+  if (k !== null) return k;
   const sayi = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
   for (const [alan, x] of Object.entries(bag.kipler)) {
     if (!alan.startsWith('olcu.')) {
@@ -344,7 +353,7 @@ export function useAlternatifKaydet(bildir: (m: string, ton?: 'tamam' | 'bilgi' 
       kaydet.mutate({
         ...(bag.setId !== undefined && bag.setSurum !== undefined ? { id: bag.setId, surum: bag.setSurum } : {}),
         anaNo: bag.anaNo, ad: bag.ad.trim() || `${bag.anaKod} alternatifi`, tur: bag.tur, kullanimYerleri: bag.yerler,
-        notu: bag.notu ?? null, nitelikler: alternatifNitelikleri(bag), genisOnay: bag.genisOnay ?? false,
+        notu: bag.notu ?? null, nitelikler: alternatifNitelikleri(bag), genisOnay: bag.genisOnay ?? false, kosul: kosulYazimi(bag.kosul ?? BOS_KOSUL),
       }, {
         onSuccess: (c) => { bildir(`Alternatif kaydedildi · ${c.uyanSayisi > 0 ? `${String(c.uyanSayisi)} kart uyuyor` : 'uyan kart yok'}`, 'tamam'); don(bag.anaKimlik); },
         onError: (e) => { bildir(hataIletisi(e, 'Alternatif kaydedilemedi'), 'hata'); },
@@ -369,7 +378,7 @@ export function alternatifDegerleri(d: Taslak, b: KuralBaglami, bag: AlternatifB
   const fm = d.form ? formlar()[d.form] : undefined;
   return [
     'ana kartla aynı', degisen(ad(1)), degisen([...ad(2), ...(fm?.dims ?? []).map(([, a]) => a)]), degisen(ad(3)), degisen(ad(4)),
-    `${TUR_ADI[bag.tur]} · ${bag.yerler.map((y) => YER_ADI[y]).join(', ') || 'hiçbir yerde'}`, bag.ad,
+    [`${TUR_ADI[bag.tur]} · ${bag.yerler.map((y) => YER_ADI[y]).join(', ') || 'hiçbir yerde'}`, ...kosulOzeti(bag.kosul ?? BOS_KOSUL)].join(' · '), bag.ad,
   ];
 }
 
