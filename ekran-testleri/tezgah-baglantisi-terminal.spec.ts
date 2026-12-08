@@ -4,17 +4,27 @@ import { ORNEK_DURUM } from '../istemci/src/moduller/tezgah-baglantisi/fikstur.t
 import { ORNEK_DURUS, ORNEK_SAYIM } from '../istemci/src/moduller/tezgah-baglantisi/fikstur-deneme.ts';
 
 // Örnek makine terminali (kart 4286): pano ve terminal her genişlikte taşmaz; kadranın altındaki göstergeler büyük yazıda da ayrık ve alttaki satıra binmez.
-// Uçlar ORN fikstürüyle sahte; ekran hiçbir şey yazmaz (POST/PUT isteği yok).
+// Uçlar ORN fikstürüyle sahte. Kart 4289: yazma yalnız beş terminal komut ucuna gider; pencereler her genişlikte taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
-async function kur(page: Page): Promise<string[]> {
+const KOMUT_UCU = /\/api\/tezgah-baglantisi\/terminal\/ORN-T01\/(sayim-onayla|fire|durdur|devam|bitir)$/;
+
+async function kur(page: Page, smartessiz = false): Promise<string[]> {
   const yazmalar: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/api/tezgah-baglantisi') && r.method() !== 'GET') yazmalar.push(r.url()); });
   const sayim = ORNEK_SAYIM();
   sayim.makineler.push({ ...sayim.makineler[0]!, cihazAdi: 'ORN-T05', makine: { id: 5, kod: 'ORN-M-005', ad: 'ORN torna 2' }, isler: [], programKullanimi: [] });
-  await page.route('**/api/tezgah-baglantisi/durum', (r) => r.fulfill({ json: ORNEK_DURUM() }));
+  const durum = ORNEK_DURUM();
+  if (smartessiz) durum.tezgahlar.find((t) => t.cihazAdi === 'ORN-T01')!.smartes = null;
+  await page.route('**/api/tezgah-baglantisi/durum', (r) => r.fulfill({ json: durum }));
   await page.route('**/api/tezgah-baglantisi/deneme/sayim**', (r) => r.fulfill({ json: sayim }));
   await page.route('**/api/tezgah-baglantisi/deneme/durus**', (r) => r.fulfill({ json: ORNEK_DURUS() }));
+  let yazildi = false;
+  await page.route('**/api/tezgah-baglantisi/terminal/ORN-T01**', (r) => {
+    if (r.request().method() !== 'GET') { yazildi = true; return r.fulfill({ json: { emirId: 11, isEmriId: 21 } }); }
+    return r.fulfill({ json: { is: { emirId: 11, isEmriId: 21, durdu: false }, fark: yazildi ? 0 : 3, tezgah: 10, terminal: yazildi ? 10 : 7, neden: null } });
+  });
+  await page.route('**/api/hurda-nedenleri**', (r) => r.fulfill({ json: { nedenler: [{ id: 4, kod: 'ORN-H', ad: 'ORN Ölçü dışı', aktif: true }] } }));
   return yazmalar;
 }
 
@@ -40,3 +50,24 @@ for (const buyuk of [false, true]) {
     expect(ag.hatalar).toEqual([]);
   });
 }
+
+test('makine terminali: sayım onayı ve fire penceresi taşmaz, yazma yalnız komut ucuna gider', async ({ page, ac, ag }) => {
+  const yazmalar = await kur(page, true);
+  await ac('/tezgah-baglantisi/terminal?tezgah=ORN-T01');
+  const grup = page.getByRole('group', { name: 'Operatör düğmeleri' });
+  const onay = grup.getByRole('button', { name: /^Sayımı onayla/ });
+  await expect(onay).toBeEnabled();
+  await onay.click();
+  const p = page.getByRole('dialog');
+  await expect(p.getByRole('button', { name: /3 sağlam yaz/ })).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await p.getByRole('button', { name: /3 sağlam yaz/ }).click();
+  await expect(p).toBeHidden();
+  await expect(onay).toBeDisabled();
+  await grup.getByRole('button', { name: /^Fire/ }).click();
+  await expect(page.getByRole('dialog').getByRole('option', { name: 'ORN Ölçü dışı' })).toBeAttached();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(yazmalar).toHaveLength(1);
+  expect(yazmalar[0]).toMatch(KOMUT_UCU);
+  expect(ag.hatalar).toEqual([]);
+});
