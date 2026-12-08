@@ -141,13 +141,14 @@ describe('Alternatif koşulu ve müşteri onayı (4280-3)', () => {
     assert.equal(t.onaylar.length, 1);
     assert.deepEqual({ ...t.onaylar[0]!, ozet: undefined }, {
       id: o.id, setId: k.id, firmaId: firma, firmaAd: 'ORN Musteri A', mamulNo: mamul, mamulKod, onayNo: 'ORN-ONAY-0012',
-      baslangic: '2026-12-01', bitis: '2027-01-31', miktarSiniri: 500, iptalZamani: null, surum: 1, ozet: undefined,
+      baslangic: '2026-12-01', bitis: '2027-01-31', miktarSiniri: 500, iptalZamani: null, surum: 1, ozet: undefined, ozetDegisti: false,
     });
     assert.match(t.onaylar[0]!.ozet, /^ORN Koşullu: C45 ya da 1045 · .*Ø 60–65/);
     // b2: set sonra değişse de onay özeti onay anındakidir.
     await tamam(yonetici, 'POST', KAYDET, govde(ana, { id: k.id, surum: t.surum, nitelikler: [{ nitelik: 'kalite', kip: null, degerler: ['42CrMo4'], alt: null, ust: null }] }));
     t = (await bolum(ana)).setler.find((x) => x.id === k.id)!;
     assert.match(t.onaylar[0]!.ozet, /C45 ya da 1045/);
+    assert.equal(t.onaylar[0]!.ozetDegisti, true, 'kapsam değişince onay satırı uyarır');
     assert.equal((await ret(409, 'CAKISMA', yonetici, 'POST', ekle, onay)).alan, 'onayNo');
     await ret(409, 'CAKISMA', yonetici, 'POST', `/malzeme-alternatifleri/setler/${String(k.id)}/kaldir`, { surum: t.surum });
     const iptal = `/malzeme-alternatifleri/onaylar/${String(o.id)}/iptal`;

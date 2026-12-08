@@ -32,7 +32,7 @@ const SET: AlternatifSeti = {
   kosul: { kosullar: [{ tur: 'musteri', mamulNo: null, firmaId: 31, operasyon: null, ad: 'ORN Musteri A' }], ekIslem: null, onayGerekir: true, bitis: null, miktarSiniri: null },
   onaylar: [{
     id: 5, setId: 7, firmaId: 31, firmaAd: 'ORN Musteri A', mamulNo: null, mamulKod: null, onayNo: 'ORN-ONAY-0012', baslangic: '2026-12-01', bitis: null,
-    miktarSiniri: 500, ozet: 'ORN Koşullu: kalite aynı', iptalZamani: null, surum: 1,
+    miktarSiniri: 500, ozet: 'ORN Koşullu: kalite aynı', ozetDegisti: true, iptalZamani: null, surum: 1,
   }],
 };
 const yollar = (setler: AlternatifSeti[] = []) => ({
@@ -95,7 +95,8 @@ describe('Alternatif koşulları: sihirbaz (4280 D3)', () => {
     fireEvent.change(musteri.closest('select')!, { target: { value: '31' } });
     expect(screen.getByRole('button', { name: 'ORN Musteri A' }).getAttribute('aria-pressed')).toBe('true');
     kipSec('Üretim adımı', 'Yalnız bu adımlarda');
-    fireEvent.click(await screen.findByRole('button', { name: 'Kaba tornalama' }));
+    fireEvent.change(await screen.findByLabelText('Adım seç'), { target: { value: 'Kaba tornalama' } });
+    expect(screen.getByRole('button', { name: 'Kaba tornalama' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByLabelText('Müşteri onayı gerekir'));
     expect(screen.getByText(/Onaylar alternatif kaydedildikten sonra/)).toBeTruthy();
     ileri();
@@ -117,6 +118,7 @@ describe('Alternatif koşulları: sihirbaz (4280 D3)', () => {
     fireEvent.click(within(sihirbaz()).getByRole('button', { name: 'Geri' }));
     const liste = await screen.findByRole('list', { name: 'Müşteri onayları' });
     expect(within(liste).getByText(/ORN Musteri A · bütün mamuller · 01\.12\.2026 – süresiz · en çok 500 kg/)).toBeTruthy();
+    expect(within(liste).getByText('Kapsam değişti: onay eski özete göre (ORN Koşullu: kalite aynı)')).toBeTruthy();
     fireEvent.click(within(liste).getByRole('button', { name: 'ORN-ONAY-0012 iptal et' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/onaylar/5/iptal')?.govde).toEqual({ surum: 1 }));
     fireEvent.click(screen.getByRole('button', { name: 'Onay ekle' }));

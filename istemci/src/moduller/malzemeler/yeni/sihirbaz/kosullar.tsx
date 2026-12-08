@@ -95,7 +95,7 @@ export function KosullarBolumu({ kartlar, deger, degistir, set, bildir }: {
   const secenek = useKosulSecenekleri(useGecikmeli(ara), deger.musteriKip === 'bunlar' || deger.adimKip === 'bunlar' || deger.onayGerekir);
   const yaz = (ek: Partial<KosulDurumu>) => { degistir({ ...deger, ...ek }); };
   const [yeniAdim, yeniAdimYaz] = useState('');
-  const adimlar = [...new Set([...(secenek.data?.operasyonlar ?? []), ...deger.adimlar])];
+  const adimlar = secenek.data?.operasyonlar ?? [];
   const adimCevir = (x: string) => { yaz({ adimlar: deger.adimlar.includes(x) ? deger.adimlar.filter((y) => y !== x) : [...deger.adimlar, x] }); };
   const musteriSecenekleri = (secenek.data?.musteriler ?? []).filter((m) => !deger.musteriler.some((x) => x.id === m.id));
   return (
@@ -106,8 +106,8 @@ export function KosullarBolumu({ kartlar, deger, degistir, set, bildir }: {
         <KipSecici ad="Mamul" kipler={HEPSI_BUNLAR('Hepsinde', 'Yalnız bunlarda')} deger={deger.mamulKip} degistir={(k) => { yaz({ mamulKip: k }); }} />
         {deger.mamulKip === 'bunlar' && (
           <>
-            <CipAlani baslik="Seçili mamuller" degerler={deger.mamuller.map((m) => String(m.no))} secili={deger.mamuller.map((m) => String(m.no))}
-              ad={(x) => deger.mamuller.find((m) => String(m.no) === x)?.ad ?? x} degistir={(x) => { yaz({ mamuller: deger.mamuller.filter((m) => String(m.no) !== x) }); }} />
+            {deger.mamuller.length > 0 && <CipAlani baslik="Seçili mamuller" degerler={deger.mamuller.map((m) => String(m.no))} secili={deger.mamuller.map((m) => String(m.no))}
+              ad={(x) => deger.mamuller.find((m) => String(m.no) === x)?.ad ?? x} degistir={(x) => { yaz({ mamuller: deger.mamuller.filter((m) => String(m.no) !== x) }); }} />}
             <Secim etiket="Mamul ekle" value="" bosSecenek={mamulKartlari.length ? 'Mamul seçin' : 'Katalogda mamul kartı yok'}
               secenekler={mamulKartlari.filter((m) => !deger.mamuller.some((x) => x.no === m.no)).map((m) => ({ deger: String(m.no), baslik: m.ad }))}
               onChange={(e) => { const m = mamulKartlari.find((x) => String(x.no) === e.target.value); if (m) yaz({ mamuller: [...deger.mamuller, m] }); }} />
@@ -119,8 +119,8 @@ export function KosullarBolumu({ kartlar, deger, degistir, set, bildir }: {
         <KipSecici ad="Müşteri" kipler={HEPSI_BUNLAR('Hepsinde', 'Yalnız bunlarda')} deger={deger.musteriKip} degistir={(k) => { yaz({ musteriKip: k }); }} />
         {deger.musteriKip === 'bunlar' && (
           <>
-            <CipAlani baslik="Seçili müşteriler" degerler={deger.musteriler.map((m) => String(m.id))} secili={deger.musteriler.map((m) => String(m.id))}
-              ad={(x) => deger.musteriler.find((m) => String(m.id) === x)?.ad ?? x} degistir={(x) => { yaz({ musteriler: deger.musteriler.filter((m) => String(m.id) !== x) }); }} />
+            {deger.musteriler.length > 0 && <CipAlani baslik="Seçili müşteriler" degerler={deger.musteriler.map((m) => String(m.id))} secili={deger.musteriler.map((m) => String(m.id))}
+              ad={(x) => deger.musteriler.find((m) => String(m.id) === x)?.ad ?? x} degistir={(x) => { yaz({ musteriler: deger.musteriler.filter((m) => String(m.id) !== x) }); }} />}
             <div className="tc-kalt-bagla tc-kalt-aralik">
               <Girdi etiket="Müşteri ara" value={ara} maxLength={80} placeholder="ad ya da kod" onChange={(e) => { araYaz(e.target.value); }} />
               <Secim etiket="Müşteri ekle" value="" bosSecenek={musteriSecenekleri.length ? 'Müşteri seçin' : 'Uyan müşteri yok'}
@@ -135,8 +135,11 @@ export function KosullarBolumu({ kartlar, deger, degistir, set, bildir }: {
         <KipSecici ad="Üretim adımı" kipler={HEPSI_BUNLAR('Her adımda', 'Yalnız bu adımlarda')} deger={deger.adimKip} degistir={(k) => { yaz({ adimKip: k }); }} />
         {deger.adimKip === 'bunlar' && (
           <>
-            <CipAlani baslik="Üretim adımları" degerler={adimlar} secili={deger.adimlar} degistir={adimCevir} />
+            {deger.adimlar.length > 0 && <CipAlani baslik="Seçili üretim adımları" degerler={deger.adimlar} secili={deger.adimlar} degistir={adimCevir} />}
             <div className="tc-kalt-bagla tc-kalt-aralik">
+              <Secim etiket="Adım seç" value="" bosSecenek={adimlar.length ? 'Operasyon seçin' : 'Operasyon listesi boş'}
+                secenekler={adimlar.filter((a) => !deger.adimlar.includes(a)).map((a) => ({ deger: a, baslik: a }))}
+                onChange={(e) => { if (e.target.value) adimCevir(e.target.value); }} />
               <Girdi etiket="Listede olmayan adım" value={yeniAdim} maxLength={80} onChange={(e) => { yeniAdimYaz(e.target.value); }} />
               <Dugme simge="plus" disabled={yeniAdim.trim() === ''} onClick={() => { const a = yeniAdim.trim(); if (!deger.adimlar.includes(a)) adimCevir(a); yeniAdimYaz(''); }}>Adım ekle</Dugme>
             </div>
@@ -211,6 +214,7 @@ function OnayListesi({ set, mamuller, musteriler, bildir }: {
               <span className="tc-kalt-ad-metin">{[o.firmaAd, o.mamulKod ?? 'bütün mamuller', `${tarihMetni(o.baslangic)} – ${o.bitis === null ? 'süresiz' : tarihMetni(o.bitis)}`,
                 o.miktarSiniri === null ? 'miktar sınırsız' : `en çok ${String(o.miktarSiniri)} kg`].join(' · ')}</span>
               <Rozet ton={gecerli ? 'tamam' : 'pasif'}>{o.iptalZamani !== null ? 'İptal' : gecerli ? 'Geçerli' : 'Süresi bitti'}</Rozet>
+              {gecerli && o.ozetDegisti && <span className="tc-kalt-hata" role="note">{`Kapsam değişti: onay eski özete göre (${o.ozet})`}</span>}
               {o.iptalZamani === null && (
                 <Dugme simge="x" yukleniyor={iptal.isPending && iptal.variables.id === o.id} aria-label={`${o.onayNo} iptal et`}
                   onClick={() => { iptal.mutate({ id: o.id, surum: o.surum }, { onSuccess: () => { bildir(`${o.onayNo} iptal edildi`, 'tamam'); }, onError: (e) => { bildir(hataIletisi(e, 'Onay iptal edilemedi'), 'hata'); } }); }}>

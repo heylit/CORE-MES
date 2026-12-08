@@ -257,6 +257,8 @@ export type SetKosuluOkuma = z.output<typeof setKosuluOkuma>;
 export const alternatifOnayi = z.object({
   id: z.number().int(), setId: z.number().int(), firmaId: z.number().int(), firmaAd: z.string(), mamulNo: z.number().int().nullable(), mamulKod: z.string().nullable(),
   onayNo: z.string(), baslangic: z.string(), bitis: z.string().nullable(), miktarSiniri: z.number().nullable(), ozet: z.string(),
+  // b2: alternatifin bugünkü kapsamı (ana kartın değeri dahil) onay anındaki özetten farklı; onay eski özete göredir.
+  ozetDegisti: z.boolean(),
   iptalZamani: zamanSemasi.nullable(), surum: z.number().int(),
 });
 export type AlternatifOnayi = z.output<typeof alternatifOnayi>;
