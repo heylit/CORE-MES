@@ -21,7 +21,7 @@ import {
 import {
   TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari, useTerminalKurallari, useTerminalKuraliYaz,
 } from '../../../uretim-emirleri/disari.ts';
-import { ELLE_ENGEL_ADI, ELLE_ENGEL_KILITLI, ELLE_ENGELLERI, elleEngelAyari, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
+import { ELLE_ENGEL_ADI, ELLE_ENGELLERI, elleEngelAyari, type ElleEngeli } from '#paylasilan/sozlesme/kural-gecisi-sabitleri.ts';
 import type { TerminalKuraliSatiri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { TerminalKurallari } from './TerminalKurallari.tsx';
 import './ayarlar.css';
@@ -393,8 +393,7 @@ function TalimatOnayi() {
 }
 
 // 4275 (kart madde 6; karar 07.12 SM3 "c"): Üretim akışından elle girişte engel başına Durdur ya da Uyarıyla geç. Terminal kurallarından
-// ayrıdır; okuma ve yazma terminal kurallarının ucundan (yalnız yönetici yazar). Malzeme yok 4213-4 gelene kadar kilitli (Risk e4).
-const ELLE_KILIT_NEDENI: Partial<Record<ElleEngeli, string>> = { 'malzeme-yok': 'Bugünkü kuralla çalışır; lot geri bağlama (4213-4) gelene kadar değişmez.' };
+// ayrıdır; okuma ve yazma terminal kurallarının ucundan (yalnız yönetici yazar).
 
 function ElleGirisKurallari() {
   const sorgu = useTerminalKurallari();
@@ -403,7 +402,7 @@ function ElleGirisKurallari() {
   if (sorgu.isError) return <DurumKutusu durum="hata" mesaj="Elle giriş kuralları okunamadı" />;
   const c = sorgu.data;
   const kilitli = !c.yazabilir || yaz.isPending;
-  const satir = (k: ElleEngeli) => (ELLE_ENGEL_KILITLI.includes(k) ? undefined : c.ayarlar.find((x) => x.ayar.anahtar === elleEngelAyari(k as Exclude<ElleEngeli, 'malzeme-yok'>)));
+  const satir = (k: ElleEngeli) => c.ayarlar.find((x) => x.ayar.anahtar === elleEngelAyari(k));
   const uyaran = ELLE_ENGELLERI.filter((k) => satir(k)?.ayar.deger === 'uyar').length;
   return (
     <div className="tc-ay6-liste">
@@ -415,19 +414,10 @@ function ElleGirisKurallari() {
         <Rozet ton={uyaran > 0 ? 'uyari' : 'pasif'}>{uyaran > 0 ? `${String(uyaran)} engel uyarıyla geçer` : 'Hepsi durdurur'}</Rozet>
       </div>
       {ELLE_ENGELLERI.map((k) => {
-        const nedeni = ELLE_KILIT_NEDENI[k];
-        if (nedeni !== undefined) {
-          return (
-            <div key={k} className="tc-ay6-satir">
-              <div className="tc-ay6-metin"><b>{ELLE_ENGEL_ADI[k]}</b><small>{nedeni}</small></div>
-              <Rozet ton="pasif"><Simge ad="lock" boyut="k" />Durdur</Rozet>
-            </div>
-          );
-        }
         const s = satir(k);
         return s ? <ElleEngelSatiri key={k} ad={ELLE_ENGEL_ADI[k]} satir={s} kilitli={kilitli} degistir={(d) => { yaz.mutate({ satir: s, deger: d }); }} /> : null;
       })}
-      <Kilit>Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur.</Kilit>
+      <Kilit>Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması, Hazırlık'ta elle "eksik" işareti ve önceki adımın parçasının istasyonda olmaması her zaman durdurur.</Kilit>
     </div>
   );
 }

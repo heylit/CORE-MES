@@ -11,7 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { elleEngelleriyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kapanisStokDurumu } from './disari.ts';
 import { adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
@@ -238,5 +238,46 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym2 && g.opNo === 10 ? ucuncu.s10 : null));
     await assert.rejects(sayim(ucuncu.e, ucuncu.op10, a.id, '5'), /^UygulamaHatasi: Hammadde \(UUD-DNM-\d+\) bu istasyonda yetmiyor; 3 eksik\. Hammaddeyi bu istasyona teslim ettirin\.$/);
     assert.equal(await bakiye(hm2, ka, null, 'serbest'), 0, 'eksiye inmedi');
+  });
+  // 4275 D2c (kart "a", Risk D2c R1, R2, m1-m3): elle girişte Uyarıyla geç'te istasyonda yetmeyen statüsüz hammadde partisiz eksiye
+  // düşer (onaylı eksi, kişi sayan); engel listeye girer. Durdur'da ve bağlam dışında (terminal) 3340 reddi sürer; önceki adımın parçası
+  // hiçbir kipte eksiden çevrilmez. Sayım geri alınınca eksi kapanır; otomatik kapama yoktur.
+  const elleKipi = (deger: 'durdur' | 'uyar') => o().sahip.sorgu(
+    `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.elle-engel-malzeme-yok', $1, $2)
+     ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(deger), kisiler.get('yonetici')]);
+  const elleSayim = (e: number, isEmriId: number, istasyonId: number, fark: string) => o().vt.tx((db) => elleEngelleriyle(db, () => uretimSayimiYansit(db, {
+    uretimEmriId: e, isEmriId, istasyonId, kisiId: kisiler.get('operator')!, fark,
+  })));
+  test('4275 D2c: elle girişte Uyarıyla geç eksik hammaddeyi istasyonda partisiz eksiden çevirir; Durdur, terminal ve önceki adım parçası reddeder; geri alma eksiyi kapatır', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    // İstasyonda 1 kg var; 5 adet 3 kg ister.
+    await malKabul(hm, '1');
+    await teslimEt({ malzemeId: hm, miktar: '1', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    const ka = await konumu(a.id);
+    // Kurulum varsayılanı Uyarıyla geç; Durdur'da elle giriş de terminal gibi reddedilir, stok değişmez.
+    await elleKipi('durdur');
+    await assert.rejects(elleSayim(e.e, e.op10, a.id, '5'), /^UygulamaHatasi: Hammadde \(UUD-DNM-\d+\) bu istasyonda yetmiyor; 2 eksik\. Hammaddeyi bu istasyona teslim ettirin\.$/);
+    await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.elle-engel-malzeme-yok'");
+    await assert.rejects(sayim(e.e, e.op10, a.id, '5'), /2 eksik/, 'terminal (bağlam dışı) bugünkü gibi reddeder');
+    assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [1, 0]);
+    const { engeller } = await elleSayim(e.e, e.op10, a.id, '5');
+    assert.deepEqual(engeller.map((x) => [x.kod, x.kural]), [['malzeme-yok', 'malzeme-yok']]);
+    assert.match(engeller[0]!.metin, /^UUD-DNM-\d+ istasyonda 2 eksik; girdi istasyonda eksiye düşer\.$/);
+    assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [-2, 3], '1 kg lottan, 2 kg partisiz eksiden');
+    const eksi = await o().vt.sorgu<{ parti: number | null; miktar: string; eksi: boolean; kaynak: string | null; kisi: number }>(
+      `SELECT parti_id AS parti, miktar::text, onayli_eksi AS eksi, eksi_onay_kaynagi AS kaynak, kisi_id AS kisi FROM stok_hareketi
+       WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND tur = 'transfer' AND parti_id IS NULL`, [hm, e.e]);
+    assert.deepEqual(eksi.map((x) => [x.parti, Number(x.miktar), x.eksi, x.kaynak, x.kisi]), [[null, 2, true, 'kisi', kisiler.get('operator')]]);
+    // Risk m3: eksi bakiye stok iş kutusunun sayacına girer (satır yapısıyla, açıklama metniyle değil).
+    const eksiSatir = await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [hm]);
+    assert.equal(eksiSatir!.n, 1);
+    // Önceki adımın parçası (OP 20'de taşınan) eksiden çevrilmez; ret elle girişin geçemediğini söyler.
+    await assert.rejects(elleSayim(e.e, e.op20, b.id, '1'), /^UygulamaHatasi: Önceki adımın parçası \(UUD-DNM-\d+\) .* Önceki adımın parçası istasyonda yok; elle giriş bu engeli geçmez\.$/);
+    // Sayım geri alınınca (düzeltme) eksi kapanır: istasyon eski hâline döner.
+    await sayim(e.e, e.op10, a.id, '-5');
+    assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [1, 0]);
   });
 });
