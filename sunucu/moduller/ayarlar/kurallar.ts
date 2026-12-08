@@ -583,7 +583,7 @@ export const SIFIRLAMA_SISTEM = [
   'rota_islem_sartnamesi_surumu', 'rota_sablon_adimi', 'rota_sablonu', 'rota_standart_adim', 'rota_standart_atfi',
   'rota_talimat_sablon_adim_hareketi', 'rota_talimat_sablon_adimi', 'rota_talimat_sablonu', 'satin_alma_ayar', 'satin_alma_kur', 'satin_alma_teklif_istek_formu', 'siparisler_teklif_formu_kurum',
   'siparisler_rfq_form_sablonu', 'siparisler_teklif_formu_sablonu', 'smartes_sayim_aktarimi', 'stok_depo', 'stok_depo_yerlesimi', 'stok_konum',
-  'uretim_emirleri_hazirlik_maddesi',
+  'uretim_emirleri_hazirlik_maddesi', 'arkon_operator_hazirlik_maddesi',
 ] as const;
 // Kişiye bağlı yetki satırları: "kullanıcılar kalsın" seçilmezse yalnız işlemi yapan yöneticinin satırları kalır.
 export const SIFIRLAMA_KISI = ['kisi_rolu', 'kisi_islemi', 'kisi_islem_kisiti'] as const;
