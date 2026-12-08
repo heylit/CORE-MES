@@ -11,10 +11,10 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { elleEngelleriyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kapanisStokDurumu } from './disari.ts';
-import { adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
+import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // Uçtan uca deneme düzeltmeleri (1214 D3): kapanışta istasyonda kalan eksi (O-5), sayım düzeltmesinde kalitenin geri dönmesi (O-1),
@@ -81,7 +81,8 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     assert.equal(al.durum, 200, JSON.stringify(al.govde));
   }
   // İki adımlı emir: OP 10 hammaddeyi kendi statüsüne çevirir, OP 20 son adımdır. Döner: emir, iş emirleri, OP 10 statüsü.
-  async function emir(ym: number, hm: number, a: number, b: number, stoktanRezerve = false): Promise<{ e: number; op10: number; op20: number; s10: number }> {
+  // uc verilirse (4275 D2c) OP 20 ara adımdır, OP 30 son adım o makinededir.
+  async function emir(ym: number, hm: number, a: number, b: number, stoktanRezerve = false, uc?: number): Promise<{ e: number; op10: number; op20: number; s10: number }> {
     const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`UUD${String(++sira)}`]))!.id;
     const adim = (s: number, makine: number, bilesenler: { malzemeNo: number; miktar: string }[]): IsEmriGirdisi => ({
       sira: s, opNo: s * 10, ad: `Adım ${s}`, operasyonTipiId: tip, kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: '10', birimSureDk: '1',
@@ -94,7 +95,7 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
     const { uretimEmriId: e } = await o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
       projeId, malzemeNo: ym, adet: 10, teslim: null, kaynakRotaRevizyonId: rev, stoktanRezerve,
-      isEmirleri: [adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), adim(2, b, [])],
+      isEmirleri: [adim(1, a, [{ malzemeNo: hm, miktar: '0.6' }]), adim(2, b, []), ...(uc === undefined ? [] : [adim(3, uc, [])])],
     }));
     const [op10, op20] = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [e])).map((x) => x.id);
     const s10 = (await o().sahip.tek<{ id: number }>(
@@ -238,5 +239,102 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym2 && g.opNo === 10 ? ucuncu.s10 : null));
     await assert.rejects(sayim(ucuncu.e, ucuncu.op10, a.id, '5'), /^UygulamaHatasi: Hammadde \(UUD-DNM-\d+\) bu istasyonda yetmiyor; 3 eksik\. Hammaddeyi bu istasyona teslim ettirin\.$/);
     assert.equal(await bakiye(hm2, ka, null, 'serbest'), 0, 'eksiye inmedi');
+  });
+  // 4275 D2c (kart "a", Risk D2c R1, m1-m3; kullanıcı 08.12 07:35): elle girişte Uyarıyla geç'te istasyonda yetmeyen hammadde ya da
+  // önceki adımın parçası kendi statüsünde partisiz eksiye düşer (onaylı eksi, kişi sayan); engel listeye girer. Durdur'da ve bağlam
+  // dışında (terminal) 3340 reddi sürer. Sayım geri alınınca eksi kapanır; otomatik kapama yoktur.
+  const elleKipi = (deger: 'durdur' | 'uyar') => o().sahip.sorgu(
+    `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('uretim-emirleri.elle-engel-malzeme-yok', $1, $2)
+     ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [JSON.stringify(deger), kisiler.get('yonetici')]);
+  const elleSayim = (e: number, isEmriId: number, istasyonId: number, fark: string) => o().vt.tx((db) => elleEngelleriyle(db, () => uretimSayimiYansit(db, {
+    uretimEmriId: e, isEmriId, istasyonId, kisiId: kisiler.get('operator')!, fark,
+  })));
+  test('4275 D2c: elle girişte Uyarıyla geç eksik hammaddeyi ve önceki adımın parçasını istasyonda partisiz eksiden çevirir; Durdur ve terminal reddeder; geri alma eksiyi kapatır', async () => {
+    const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
+    const [a, b] = [await istasyon(), await istasyon()];
+    const e = await emir(ym, hm, a.makine, b.makine);
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    // İstasyonda 1 kg var; 5 adet 3 kg ister.
+    await malKabul(hm, '1');
+    await teslimEt({ malzemeId: hm, miktar: '1', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
+    const ka = await konumu(a.id);
+    // Kurulum varsayılanı Uyarıyla geç; Durdur'da elle giriş de terminal gibi reddedilir, stok değişmez.
+    await elleKipi('durdur');
+    await assert.rejects(elleSayim(e.e, e.op10, a.id, '5'), /^UygulamaHatasi: Hammadde \(UUD-DNM-\d+\) bu istasyonda yetmiyor; 2 eksik\. Hammaddeyi bu istasyona teslim ettirin\.$/);
+    await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.elle-engel-malzeme-yok'");
+    await assert.rejects(sayim(e.e, e.op10, a.id, '5'), /2 eksik/, 'terminal (bağlam dışı) bugünkü gibi reddeder');
+    assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [1, 0]);
+    const { engeller } = await elleSayim(e.e, e.op10, a.id, '5');
+    assert.deepEqual(engeller.map((x) => [x.kod, x.kural]), [['malzeme-yok', 'malzeme-yok']]);
+    assert.match(engeller[0]!.metin, /^Hammadde \(UUD-DNM-\d+\) istasyonda 2 eksik; istasyonda eksiye düşer\.$/);
+    assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [-2, 3], '1 kg lottan, 2 kg partisiz eksiden');
+    const eksi = await o().vt.sorgu<{ parti: number | null; miktar: string; eksi: boolean; kaynak: string | null; kisi: number }>(
+      `SELECT parti_id AS parti, miktar::text, onayli_eksi AS eksi, eksi_onay_kaynagi AS kaynak, kisi_id AS kisi FROM stok_hareketi
+       WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND tur = 'transfer' AND parti_id IS NULL`, [hm, e.e]);
+    assert.deepEqual(eksi.map((x) => [x.parti, Number(x.miktar), x.eksi, x.kaynak, x.kisi]), [[null, 2, true, 'kisi', kisiler.get('operator')]]);
+    // Risk m3: eksi bakiye stok iş kutusunun sayacına girer (satır yapısıyla, açıklama metniyle değil).
+    const eksiSatir = await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [hm]);
+    assert.equal(eksiSatir!.n, 1);
+    // Önceki adımın parçası (son adım OP 20'de statülü sarf): Durdur'da reddedilir; Uyarıyla geç'te istasyonda kendi statüsünde eksiye düşer.
+    const eksiSatirlari = (malzemeId: number) => o().vt.sorgu<{ statu: number | null; m: string }>(
+      'SELECT statu_id AS statu, miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND miktar < 0', [malzemeId]);
+    await elleKipi('durdur');
+    await assert.rejects(elleSayim(e.e, e.op20, b.id, '1'), /^UygulamaHatasi: Önceki adımın parçası \(UUD-DNM-\d+\) bu istasyonda yetmiyor/);
+    await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'uretim-emirleri.elle-engel-malzeme-yok'");
+    // Risk D2c-3 s1: statülü elle eksinin geri alınması; bakiye, ayrılan ve geri alınmamış hareketler girişten önceki gibidir.
+    const durum = async (m: number, emirId: number) => ({
+      bakiye: (await o().vt.sorgu<{ k: number; s: number | null; p: number | null; q: string; m: string }>(
+        `SELECT konum_id AS k, statu_id AS s, parti_id AS p, kalite_durumu AS q, miktar::text AS m FROM stok_bakiye
+          WHERE malzeme_id = $1 AND miktar <> 0 ORDER BY 1, 2 NULLS FIRST, 3 NULLS FIRST, 4`, [m])).map((x) => [x.k, x.s, x.p, x.q, Number(x.m)]),
+      ayrilan: (await o().vt.sorgu<{ s: number | null; m: string }>(
+        'SELECT statu_id AS s, miktar::text AS m FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2 ORDER BY 1 NULLS FIRST', [m, emirId]))
+        .map((x) => [x.s, Number(x.m)]),
+      // Hareketlerden hesaplanan net (geri alma ve geri çevirme düşülmüş), konum ve statü başına.
+      hareket: (await o().vt.sorgu<{ k: number; s: number | null; m: string }>(
+        `SELECT k, s, sum(m)::text AS m FROM (
+           SELECT hedef_konum_id AS k, hedef_statu_id AS s, miktar AS m FROM stok_hareketi WHERE malzeme_id = $1 AND hedef_konum_id IS NOT NULL
+           UNION ALL SELECT kaynak_konum_id, kaynak_statu_id, -miktar FROM stok_hareketi WHERE malzeme_id = $1 AND kaynak_konum_id IS NOT NULL) x
+          GROUP BY 1, 2 HAVING sum(m) <> 0 ORDER BY 1, 2 NULLS FIRST`, [m])).map((x) => [x.k, x.s, Number(x.m)]),
+    });
+    const once20 = await durum(hm, e.e);
+    const son = await elleSayim(e.e, e.op20, b.id, '1');
+    assert.match(son.engeller.map((x) => x.metin).join(' '), /^Önceki adımın parçası \(UUD-DNM-\d+\) istasyonda 0.6 eksik; istasyonda eksiye düşer\.$/);
+    assert.deepEqual((await eksiSatirlari(hm)).map((x) => [x.statu, Number(x.m)]).sort(), [[e.s10, -0.6], [null, -2]].sort(), 'parça kendi statüsünde eksi (OP 10 statüsündeki hammadde)');
+    // Test D2c-3 1: ayrılan da parçanın statüsünden düşer (statüsüz ayrılan değişmez).
+    const ayrilanFarki = (await durum(hm, e.e)).ayrilan.map(([st, m]) => [st, Math.round(((m as number) - Number(once20.ayrilan.find((x) => x[0] === st)?.[1] ?? 0)) * 1000) / 1000]);
+    assert.deepEqual(ayrilanFarki.filter(([, f]) => f !== 0), [[e.s10, -0.6]], 'OP 10 statüsünün ayrılanı eksi kadar azaldı');
+    // Ara adımda önceki adımın parçası statüden statüye çevrilir (çevirme yolu): eksiden çevrilir, hedef statüye girer.
+    const [ym3, hm3] = [await kart('yarimamul'), await kart('hammadde')];
+    const c = await istasyon();
+    const u = await emir(ym3, hm3, a.makine, b.makine, false, c.makine);
+    const s20 = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('HM', 'OP 20', $1, '#2F6FDE', 'HM') RETURNING id", [`uretim-${randomBytes(4).toString('hex')}`]))!.id;
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym3 ? (g.opNo === 10 ? u.s10 : g.opNo === 20 ? s20 : null) : g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
+    const onceAra = await durum(hm3, u.e);
+    const ara = await elleSayim(u.e, u.op20, b.id, '1');
+    assert.deepEqual(ara.engeller.map((x) => x.kod), ['malzeme-yok']);
+    const kb = await konumu(b.id);
+    assert.deepEqual((await eksiSatirlari(hm3)).map((x) => [x.statu, Number(x.m)]), [[u.s10, -0.6]], 'OP 10 statüsünde eksi');
+    assert.equal(await bakiye(hm3, kb, s20, 'serbest'), 0.6, 'OP 20 statüsüne girdi');
+    // Sayım geri alınınca (düzeltme) eksi kapanır: istasyon eski hâline döner (statülü eksi ve çevirme yolu dahil).
+    await sayim(e.e, e.op20, b.id, '-1');
+    assert.deepEqual(await durum(hm, e.e), once20, 'OP 20 statülü elle eksisi geri alındı: bakiye, ayrılan ve hareket girişten önceki gibi');
+    // Test D2c-3 2: önceki adımın parçasından hurda; parça yetmezse elle Uyarıyla geç'te kendi statüsünde fire eksisi; geri alınınca kapanır.
+    const hurda = (fark: string) => o().vt.tx((db) => elleEngelleriyle(db, () => hurdaSayimiYansit(db, {
+      uretimEmriId: e.e, isEmriId: e.op20, istasyonId: b.id, kisiId: kisiler.get('operator')!, hurdaNedeniId: 1, fark,
+    })));
+    assert.deepEqual((await hurda('1')).engeller.map((x) => x.kod), ['malzeme-yok']);
+    const fire = await o().vt.sorgu<{ s: number | null; m: string; n: string; eksi: boolean }>(
+      `SELECT kaynak_statu_id AS s, miktar::text AS m, cikis_nedeni AS n, onayli_eksi AS eksi FROM stok_hareketi
+        WHERE malzeme_id = $1 AND uretim_emri_id = $2 AND is_emri_id = $3 AND tur = 'cikis' AND parti_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = stok_hareketi.id)`, [hm, e.e, e.op20]);
+    assert.deepEqual(fire.map((x) => [x.s, Number(x.m), x.n, x.eksi]), [[e.s10, 0.6, 'fire', true]], 'hurda payı OP 10 statüsünde fire eksisi');
+    assert.deepEqual((await eksiSatirlari(hm)).map((x) => [x.statu, Number(x.m)]).sort(), [[e.s10, -0.6], [null, -2]].sort());
+    await o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: e.e, isEmriId: e.op20, istasyonId: b.id, kisiId: kisiler.get('operator')!, hurdaNedeniId: 1, fark: '-1' }));
+    assert.deepEqual(await durum(hm, e.e), once20, 'hurdanın elle eksisi geri alındı');
+    await sayim(u.e, u.op20, b.id, '-1');
+    assert.deepEqual(await durum(hm3, u.e), onceAra, 'çevirme yolunun elle eksisi geri alındı: bakiye, ayrılan ve hareket girişten önceki gibi');
+    await sayim(e.e, e.op10, a.id, '-5');
+    assert.deepEqual([await bakiye(hm, ka, null, 'serbest'), await bakiye(hm, ka, e.s10, 'serbest')], [1, 0]);
   });
 });

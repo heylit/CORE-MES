@@ -90,18 +90,19 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     const m = (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`GGMK${sayac}`, 'Tezgah', ist]))!.id;
     return { makine: m, istasyon: ist };
   }
-  const adim = (sira: number, kaynak: IsEmriGirdisi['kaynak']): IsEmriGirdisi => ({
-    sira, opNo: sira * 10, ad: `Adım ${sira}`, operasyonTipiId: tipId, kaynak,
+  const adim = (sira: number, kaynak: IsEmriGirdisi['kaynak'], bilesenler?: IsEmriGirdisi['bilesenler']): IsEmriGirdisi => ({
+    sira, opNo: sira * 10, ad: `Adım ${sira}`, operasyonTipiId: tipId, kaynak, ...(bilesenler === undefined ? {} : { bilesenler }),
     ayarSuresiDk: kaynak?.tur === 'fason' ? null : '10', birimSureDk: kaynak?.tur === 'fason' ? null : '1.5',
     terminGun: kaynak?.tur === 'fason' ? 5 : null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
   });
   // Üç makine adımı; fasonlu verilirse ikinci adım fasondur. 4275: varsayılan giriş (100 sağlam + 2 hurda) ilk adımı giren adetle bitirir.
   // ilk verilirse ilk adım o makinededir (4274: iki emir aynı makinede).
-  async function emirAc(adet = 102, fasonlu = false, ilk?: { makine: number; istasyon: number }): Promise<{ id: number; istasyonlar: number[]; makineler: number[] }> {
+  // hammadde verilirse ilk adım adet başına 1 tüketir (4275 D2c).
+  async function emirAc(adet = 102, fasonlu = false, ilk?: { makine: number; istasyon: number }, hammadde?: number): Promise<{ id: number; istasyonlar: number[]; makineler: number[] }> {
     const yerler = [ilk ?? await makine(), await makine(), await makine()];
     const kaynaklar: IsEmriGirdisi['kaynak'][] = yerler.map((y, i) => (fasonlu && i === 1 ? { tur: 'fason', id: firma } : { tur: 'makine', id: y.makine }));
     const r = await tx((db) => uretimEmriAc(db, kim('planlama'), {
-      malzemeNo: urunNo, adet, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: kaynaklar.map((k, i) => adim(i + 1, k)), projeId: null, emirTuru: 'stok',
+      malzemeNo: urunNo, adet, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: kaynaklar.map((k, i) => adim(i + 1, k, i === 0 && hammadde !== undefined ? [{ malzemeNo: hammadde, miktar: '1' }] : undefined)), projeId: null, emirTuru: 'stok',
     }));
     return { id: r.uretimEmriId, istasyonlar: yerler.map((y) => y.istasyon), makineler: yerler.map((y) => y.makine) };
   }
@@ -872,6 +873,35 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
   const izler = (id: number) => o().sahip.sorgu<{ kural: string; kip: string; eylem: string; kisi: number; ayrinti: string; madde: string | null; gerekce: string | null }>(
     'SELECT kural, kip, eylem, kisi_id AS kisi, ayrinti, hazirlik_maddesi AS madde, gerekce FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [id]);
   const adimDurumu = async (id: number, i = 0) => (await ayrinti(id)).isEmirleri[i]?.durum;
+  // 4275 D2c (kart "a", Risk D2c m1, m7): istasyonda olmayan hammadde elle girişte listeye girer; onaylı girişte istasyonda eksiye düşer
+  // ve iz 'malzeme-yok' (elle) yazılır. Durdur'da giriş reddedilir, hiçbir şey yazılmaz.
+  test('4275 D2c: malzeme yok Uyarıyla geç listede, onayla girdi istasyonda eksiye düşer ve iz kalır; Durdur yazmaz', async () => {
+    const hm = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('gg-dnm-hm', 'hammadde', 'GG-DNM-', 900, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'gg-dnm-hm', com: { ad: 'Deneme hammadde', birim: 'kg' } }), yoneticiId]))!.no;
+    const { id } = await emirAc(102, false, undefined, hm);
+    const ilk = (await ayrinti(id)).isEmirleri.find((a) => a.opNo === 10)!;
+    const g = govde(ilk.id);
+    const eksi = () => o().sahip.sorgu<{ m: string }>('SELECT miktar::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND parti_id IS NULL AND miktar < 0', [hm]);
+    await elleKip('malzeme-yok', 'durdur');
+    const red = await girE(id, g);
+    assert.equal(red.durum, 400, JSON.stringify(red.govde));
+    assert.match(red.govde.mesaj ?? '', /Hammadde \(GG-DNM-\d+\) bu istasyonda yetmiyor; \d+ eksik/);
+    assert.deepEqual([await defterSayisi(id), (await eksi()).length, (await izler(id)).length], [0, 0, 0], 'Durdur: giriş, stok ve iz yazılmaz');
+    await elleKip('malzeme-yok', 'uyar');
+    await onaysiz(id, g, ['malzeme-yok']);
+    assert.deepEqual(await eksi(), [], 'onaysız istek stoğu geri alır');
+    const r = await girE(id, { ...g, engelOnayi: true });
+    assert.equal(r.durum, 200, JSON.stringify(r.govde));
+    // Stok bu adımda hurda payını düşer (sağlam payı ürün çıkışında); düşülen kadarı istasyonda partisiz eksidir, onaylı ve girenindir.
+    const dusen = await o().sahip.sorgu<{ m: string; kisi: number; neden: string }>(
+      "SELECT miktar::text AS m, kisi_id AS kisi, cikis_nedeni AS neden FROM stok_hareketi WHERE malzeme_id = $1 AND parti_id IS NULL AND onayli_eksi AND eksi_onay_kaynagi = 'kisi'", [hm]);
+    assert.deepEqual(dusen.map((x) => x.neden), ['fire'], 'hurda payının eksisi fire çıkışıdır');
+    assert.deepEqual((await eksi()).map((x) => Number(x.m)), [-dusen.reduce((t, x) => t + Number(x.m), 0)], 'girdi istasyonda partisiz eksiye düştü');
+    assert.deepEqual((await izler(id)).map((x) => [x.kural, x.kip, x.kisi]), [['malzeme-yok', 'elle', kim('planlama').id]]);
+  });
+
   // Onaysız istek: tek 409, liste kodlarıyla; hiçbir şey yazılmaz (defter, iz, adım).
   async function onaysiz(id: number, g: Record<string, unknown>, kodlar: string[]): Promise<void> {
     const defter = await defterSayisi(id);
@@ -883,7 +913,7 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
   }
 
   test('4275 D2: varsayılan Uyarıyla geç (kullanıcı 08.12); Durdur\'da terminal etkisi elle girişi geçirmez; yetkinlik Uyarıyla geç onaysız tek 409, onaylı iz kip elle (kişi giren, üreten ayrıntıda)', async () => {
-    // Satırı olmayan ayar varsayılanla okunur: kurulumda bütün ayarlı engeller Uyarıyla geç'tir (malzeme yok kilitli, ayarsız).
+    // Satırı olmayan ayar varsayılanla okunur: kurulumda bütün engeller Uyarıyla geç'tir (malzeme yok dahil, 4275 D2c).
     await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar LIKE 'uretim-emirleri.elle-engel-%'");
     for (const k of ELLE_ENGELLERI) assert.equal(await elleDegeri(k), ELLE_ENGEL_KILITLI.includes(k) ? undefined : 'uyar', k);
     const { id, istasyonlar } = await emirAc();
@@ -1267,6 +1297,9 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
     await assert.rejects(ekle('atama-disi', 'xyz'), /emir_adimi_kural_gecisi_kip_degeri/);
     await ekle('ilk-parca', 'elle');
     await ekle('makine-yetkinligi-yok', 'elle');
+    // 4275 D2c göçü: malzeme yok yalnız elle kipiyle yazılır.
+    await ekle('malzeme-yok', 'elle');
+    await assert.rejects(ekle('malzeme-yok', 'gec'), /emir_adimi_kural_gecisi_elle_kurali/);
     const hata = cakisma('ORN engel');
     await assert.rejects(tx((db) => elleEngel(db, 'ilk-parca', 'ilk-parca', 'ORN', hata)), (h) => h === hata, 'bağlam dışında (terminal) bugünkü hata');
     await elleKip('ilk-parca', 'uyar');

@@ -233,11 +233,11 @@ describe('4273 geçilen kurallar', () => {
   }, 40000);
 });
 
-// 4275 (kart madde 6; karar 07.12 SM3 "c"): Elle üretim girişi kartı. Engel başına Durdur / Uyarıyla geç; malzeme yok kilitli; yazma
+// 4275 (kart madde 6; karar 07.12 SM3 "c"): Elle üretim girişi kartı. Engel başına Durdur / Uyarıyla geç (malzeme yok dahil, D2c); yazma
 // terminal kurallarının ucundan, ekranın gördüğü değerle; yetkisiz salt okunur.
 const ELLE_IKI = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'uyar', etiket: 'Uyarıyla geç' }];
-const elleSatirlari = (uyaran: readonly string[] = []) => ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'atama-disi',
-  'makine-ayrimi']
+const elleSatirlari = (uyaran: readonly string[] = []) => ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'malzeme-yok',
+  'atama-disi', 'makine-ayrimi']
   .map((k) => ({
     ayar: { anahtar: `uretim-emirleri.elle-engel-${k}`, tur: 'secim', deger: uyaran.includes(k) ? 'uyar' : 'durdur', baslik: `Elle üretim girişi: ${k}`, aciklama: `ORN ${k} açıklaması.`, secenekler: ELLE_IKI, degistirenEkran: 'Arkon' },
     guncelleyen: null, zaman: null,
@@ -253,18 +253,17 @@ async function elleKarti() {
 }
 
 describe('4275 Elle üretim girişi kartı', () => {
-  it('on engel Durdur / Uyarıyla geç, malzeme yok kilitli, uyaran sayısı; seçim ekranın gördüğü değerle yazılır', async () => {
+  it('on bir engel Durdur / Uyarıyla geç (malzeme yok dahil), uyaran sayısı; seçim ekranın gördüğü değerle yazılır', async () => {
     const yazilan = sahteSunucu(true, [...etkiAyarlari(), ...elleSatirlari(['makine-dolu'])]);
     const k = await elleKarti();
-    expect(within(k).getAllByRole('group')).toHaveLength(10);
+    expect(within(k).getAllByRole('group')).toHaveLength(11);
     expect(within(k).getByText('1 engel uyarıyla geçer')).toBeTruthy();
     const dolu = within(k).getByRole('group', { name: 'Makine o saatte dolu' });
     expect(within(dolu).getByRole('button', { name: 'Uyarıyla geç' }).getAttribute('aria-pressed')).toBe('true');
     expect(within(k).getByText('ORN ilk-parca açıklaması.')).toBeTruthy();
-    const malzeme = within(k).getByText('Malzeme istasyonda yok').closest('.tc-ay6-satir') as HTMLElement;
-    expect(within(malzeme).queryAllByRole('button')).toHaveLength(0);
-    expect(within(malzeme).getByText(/4213-4/)).toBeTruthy();
-    expect(within(k).getByText(/Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeTruthy();
+    const malzeme = within(k).getByRole('group', { name: 'Malzeme istasyonda yok' });
+    expect(within(malzeme).getAllByRole('button').map((d) => d.textContent)).toEqual(['Durdur', 'Uyarıyla geç']);
+    expect(within(k).getByText(/makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeTruthy();
     const ilk = within(k).getByRole('group', { name: 'İlk parça kararı bekleniyor' });
     fireEvent.click(within(ilk).getByRole('button', { name: 'Durdur' }));
     fireEvent.click(within(ilk).getByRole('button', { name: 'Uyarıyla geç' }));

@@ -201,6 +201,12 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: `Durdur: çizim revizyonu onaylanmadan adım elle girişle başlamaz. Uyarıyla geç: başlar; üretim yanlış revizyonla yapılmış olabilir.`,
     degistirenEkran: ELLE_GIRISI_EKRANI,
   },
+  'uretim-emirleri.elle-engel-malzeme-yok': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: malzeme ya da önceki adımın parçası istasyonda yok',
+    aciklama: `Durdur: girdi (hammadde ya da önceki adımın parçası) istasyonda yoksa elle giriş yazılmaz. Uyarıyla geç: giriş yazılır, eksik girdi istasyonda eksiye düşer ve stokta eksi bakiye olarak görünür; hangi partiden geldiği sonradan elle bağlanır (o zamana kadar parti izi boştur).`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
   'uretim-emirleri.elle-engel-atama-disi': {
     modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
     baslik: 'Elle üretim girişi: iş başka kişiye ya da makineye atanmış',
