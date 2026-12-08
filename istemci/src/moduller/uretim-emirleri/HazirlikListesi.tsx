@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdimMatrisiCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { DurumKutusu, Girdi, IsaretKutusu, Simge } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
-import { adimMaddesi, tekHucre, type Kalem, type MatrisEmri } from './adim-matrisi.ts';
+import { adimMaddesi, emirKapali, gerekceIsteyenSayisi, tekHucre, type Kalem, type MaddeEylemi, type MatrisEmri } from './adim-matrisi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { MADDE } from './hazirlik-bilgisi.ts';
-import { BOS_LISTE_SUZGECI, adimEksikSayisi, adimGerekliler, gerekliMi, listeGruplari, listeSayimi, listeSutunlari, sayimMetni, type ListeSuzgeci } from './hazirlik-listesi.ts';
+import {
+  BOS_LISTE_SUZGECI, adimEksikSayisi, adimGerekliler, gerekliMi, hucreAnahtari, hucreEylemi, listeGruplari, listeSayimi, listeSutunlari, sayimMetni, type ListeSuzgeci,
+} from './hazirlik-listesi.ts';
+import { useMaddeYazimi } from './madde-yazimi.ts';
+import { MaddeSeridi, MaddeSonSeridi } from './TekMadde.tsx';
 import './adim-matrisi.css';
 import './hazirlik-listesi.css';
 
 // 4292: Hazırlık listesi. Açık adımların hazırlık maddeleri tek tabloda (satır adım, sütun madde). Görme Adım Durumu yetkisiyle,
-// yazma aynı uçlarla; ayrı yetki yoktur. Telefonda adım başına kart ve madde listesi.
+// yazma aynı uçlarla; ayrı yetki yoktur. Telefonda adım başına kart ve madde listesi. Hücreye dokunuş Adım Durumu Tek madde merceğiyle aynı uca
+// ve kurala yazar (durduran maddede önce gerekçe, son yazım geri alınabilir).
 const DAR = '(max-width: 767px)';
 function useDar(): boolean {
   const oku = () => { try { return window.matchMedia(DAR).matches; } catch { return false; } };
@@ -56,19 +61,46 @@ export function HazirlikListesi() {
   const sutunlar = useMemo(() => listeSutunlari(gruplar), [gruplar]);
   const sayim = listeSayimi(gruplar);
   const { kap, tasma } = useTasma();
+  const istemci = useQueryClient();
+  const yenile = async () => {
+    await Promise.all([
+      istemci.invalidateQueries({ queryKey: ['uretim-emirleri', 'adim-matrisi'] }),
+      istemci.invalidateQueries({ queryKey: ['uretim-emirleri', 'adim-durumu'] }),
+    ]);
+  };
+  const yazim = useMaddeYazimi(yenile, () => undefined);
+  const ac = (k: Kalem, madde: HazirlikMaddesi, eylem: MaddeEylemi) => {
+    yazim.baslat([k], madde, eylem, true, gerekceIsteyenSayisi([k], madde, eylem) > 0);
+  };
+  const planKalemi = yazim.plan?.kalemler.length === 1 ? (yazim.plan.kalemler[0] ?? null) : null;
+  // Gerekçe şeridi açıkken yazılacak hücre çerçevelenir ve görünür alana gelir (telefonda şerit listenin altını örter).
+  const planHucresi = planKalemi === null || yazim.plan === null ? null : hucreAnahtari(planKalemi.anahtar, yazim.plan.madde);
+  useEffect(() => {
+    if (planHucresi === null) return;
+    document.querySelector<HTMLElement>(`[data-hl-k="${planHucresi}"]`)?.scrollIntoView?.({ block: dar ? 'start' : 'center', inline: 'nearest' });
+  }, [planHucresi, dar]);
+  const kalemAdi = (anahtar: string): string => {
+    for (const g of gruplar) for (const k of g.kalemler) if (k.anahtar === anahtar) return `${k.emir.emirNo} OP ${String(k.adim.opNo)}`;
+    return anahtar;
+  };
 
   const hucre = (k: Kalem, madde: HazirlikMaddesi, kisa: boolean) => {
     const m = adimMaddesi(k.adim, madde);
     const yer = `${k.emir.emirNo}, OP ${String(k.adim.opNo)} ${k.adim.ad}: ${MADDE[madde].ad}`;
     if (m === null || !gerekliMi(m)) return <span className="tc-hl-gerekmez" role="img" aria-label={`${yer} gerekmez`}>–</span>;
     const g = tekHucre(m);
+    const eylem = emirKapali(k.emir) ? null : hucreEylemi(m);
+    const dokunus = eylem === null ? 'dokunuş yok' : eylem === 'geri' ? 'dokununca elle değer kalkar' : eylem === 'hazir' ? 'dokununca onaylanır' : 'dokununca hazır değil olur';
+    const anahtar = hucreAnahtari(k.anahtar, madde);
+    const secili = anahtar === planHucresi;
     return (
-      <span className={`tc-am-hucre tc-am-tek tc-hl-dugme tc-am-ton-${g.ton}`} role="img" aria-label={`${yer} ${g.ad}${g.elle ? ', elle yazıldı' : ''}`}
-        title={`${MADDE[madde].ad}: ${g.ad}${g.elle ? ' (elle)' : ''}`}>
+      <button type="button" className={`tc-am-hucre tc-am-tek tc-hl-dugme tc-am-ton-${g.ton}${secili ? ' tc-am-secili' : ''}`} data-hl-k={anahtar}
+        disabled={!yazabilir || eylem === null || yazim.mesgul} aria-pressed={secili} aria-label={`${yer} ${g.ad}${g.elle ? ', elle yazıldı' : ''} (${dokunus})`}
+        title={`${MADDE[madde].ad}: ${g.ad}${g.elle ? ' (elle; dokununca kalkar)' : ''}`} onClick={() => { if (eylem !== null) ac(k, madde, eylem); }}>
         <Simge ad={g.simge} boyut="k" />
         {!kisa && <span className="tc-am-hucre-ad">{g.ad}</span>}
         {g.elle && <span className="tc-am-e tc-hl-e" aria-hidden="true">E</span>}
-      </span>
+      </button>
     );
   };
   const emirBasligi = (e: MatrisEmri) => (
@@ -140,6 +172,17 @@ export function HazirlikListesi() {
         <li><span className="tc-am-e" aria-hidden="true">E</span>Elle yazıldı</li>
         {!yazabilir && veri.data && <li><Simge ad="lock" boyut="k" />Yalnız okuyabilirsiniz</li>}
       </ul>
+      <div className="tc-am-seritlar">
+        {yazim.plan !== null && planKalemi !== null && (
+          <p className="tc-hl-hedef"><b>{planKalemi.emir.emirNo} · OP {planKalemi.adim.opNo} {planKalemi.adim.ad}</b> · {MADDE[yazim.plan.madde].ad}</p>
+        )}
+        {yazim.plan !== null && (
+          <MaddeSeridi madde={yazim.plan.madde} secili={[]} plan={yazim.plan} mesgul={yazim.mesgul} baslat={() => undefined} temizle={() => undefined}
+            planYaz={yazim.planYaz} uygula={yazim.uygula} />
+        )}
+        <MaddeSonSeridi son={yazim.son} hata={yazim.hata} mesgul={yazim.mesgul} kapat={() => { yazim.sonYaz(null); }} geriAl={() => { void yazim.geriAl(); }}
+          yenidenDene={() => { void yenile(); }} adlandir={kalemAdi} />
+      </div>
       {veri.data && !dar && gruplar.length > 0 && (
         <p className="tc-emir-not tc-hl-kayma">{sutunlar.length} madde sütunu{tasma ? '; tablo sağa kayar, adım sütunu yerinde kalır' : ''}</p>
       )}
