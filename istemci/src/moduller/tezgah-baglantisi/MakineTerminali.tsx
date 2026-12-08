@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { TezgahBaglantisiDurumCevabi, TezgahDurumu } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import type { TezgahDurusCevabi, TezgahSayimCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
@@ -6,6 +7,8 @@ import {
   CamYuzey, Dugme, Kadran, KadranEtiketi, Kart, Orb, OrbGrubu, Rozet, Simge, TerminalYerlesimi, type MakineDurumu, type RozetTonu,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
+import { useYetki } from '../../ortak/veri/yetki.ts';
+import { DurusPenceresi, FirePenceresi, SayimOnayPenceresi, useDogrudanKomut } from './terminal-pencereleri.tsx';
 import { anahtarlar } from './anahtarlar.ts';
 import { adetMetni, Eksikler, Kirilmaz, makineMetni, SorguDurumu, sureMetni, useDeneme } from './deneme-ortak.tsx';
 import { gunSaatMetni, YOK } from './gosterim.ts';
@@ -13,7 +16,7 @@ import './tezgah-baglantisi.css';
 
 // Örnek makine terminali (kart 4286): SmartES terminalindeki gibi tezgâh sinyaliyle birlikte çalışan terminalin gölge modda
 // görünümü. Bugünkü sayım ve duruş hesabını ve anlık tezgâh değerini tek makine için bir araya getirir; hiçbir şey yazmaz.
-export const ORNEK_TERMINAL_NOTU = 'Örnek terminal: tezgâh sinyaliyle sayar ve durumu gösterir, yalnız burada görünür. Üretim emrine, duruşa ve stoka hiçbir şey yazılmaz; operatör düğmeleri yalnız örnektir.';
+export const ORNEK_TERMINAL_NOTU = 'Örnek terminal: tezgâh sinyaliyle sayar ve durumu gösterir. Düğmeler gerçek üretim kaydı yazar; kurallar Üretim Terminali ile aynıdır. Tezgâha hiçbir komut gönderilmez.';
 
 type Tezgah = TezgahBaglantisiDurumCevabi['tezgahlar'][number];
 type SayimMakinesi = TezgahSayimCevabi['makineler'][number];
@@ -52,10 +55,29 @@ function MakineBolmesi({ t }: { t: Tezgah | null }) {
   );
 }
 
-function IsBolmesi({ m, durum }: { m: SayimMakinesi | null; durum: MakineDurumu }) {
+type Pencereler = 'onay' | 'fire' | 'durus' | null;
+
+// Düğmenin neden kapalı olduğu tek satırda yazar; ilk uyan neden gösterilir.
+function kapaliNedeni(g: { yetkili: boolean; smartesli: boolean; isVar: boolean }): string | null {
+  if (!g.yetkili) return 'Kayıt için terminal yetkisi gerekir.';
+  if (g.smartesli) return 'Bu makine SmartES\'ten sayılıyor; kayıt SmartES terminalinden girilir.';
+  if (!g.isVar) return 'Süren iş yok; işi Üretim Terminali\'nden başlatın.';
+  return null;
+}
+
+function IsBolmesi({ m, durum, t, durusBasi }: { m: SayimMakinesi | null; durum: MakineDurumu; t: Tezgah | null; durusBasi: string | null }) {
   const is = m?.isler.find((i) => i.bitis === null) ?? null;
-  // Düğmeler örnektir: geçiş açılınca terminaldeki karşılıklarıyla çalışır; burada hiçbir şey göndermez.
-  const bos = () => undefined;
+  const yetki = useYetki();
+  const [pencere, pencereYaz] = useState<Pencereler>(null);
+  const cihaz = m?.cihazAdi ?? '';
+  const devam = useDogrudanKomut(cihaz, 'devam');
+  const bitir = useDogrudanKomut(cihaz, 'bitir');
+  const kapali = kapaliNedeni({ yetkili: yetki.var('terminal.uret'), smartesli: t?.smartes != null, isVar: is !== null });
+  const fark = is?.farkAdet ?? null;
+  const duruyor = t !== null && t.durum !== 'calisiyor';
+  // Prototip: emrin durumu sayım cevabına D1'de eklenir (iş satırında emirDurumu); burada arama parametresiyle gösterilir.
+  const emirDurdu = new URLSearchParams(window.location.search).get('emir') === 'durdu';
+  const kapat = () => pencereYaz(null);
   return (
     <CamYuzey duzen="sahne" etiket="Aktif iş">
       {is === null
@@ -73,12 +95,20 @@ function IsBolmesi({ m, durum }: { m: SayimMakinesi | null; durum: MakineDurumu 
             <p className="tc-tzb-alt">Deneme/ayar artışı {adetMetni(is.denemeAyarAdedi)} · hurda {adetMetni(is.hurda)}{is.sayacGeriGitti ? ' · sayaç sıfırlandı' : ''}</p>
           </>
         )}
-      <div className="tc-tzb-mt-dugmeler"><OrbGrubu etiket="Operatör düğmeleri (örnek)">
-        <Orb simge="check" etiket="Sayımı onayla" disabled tetikle={bos} />
-        <Orb simge="pause" etiket="Duruş nedeni" disabled tetikle={bos} />
-        <Orb simge="x" etiket="Fire" disabled tetikle={bos} />
-        <Orb simge="stop" etiket="Bitir" disabled tetikle={bos} />
+      <div className="tc-tzb-mt-dugmeler"><OrbGrubu etiket="Operatör düğmeleri">
+        <Orb simge="check" etiket="Sayımı onayla" ton="calisiyor" disabled={kapali !== null || fark === null || fark <= 0} tetikle={() => pencereYaz('onay')} />
+        {emirDurdu
+          ? <Orb simge="play" etiket="Devam" ton="calisiyor" disabled={kapali !== null || devam.isPending} tetikle={() => devam.mutate({})} />
+          : <Orb simge="pause" etiket="Duruş nedeni" ton="durakli" disabled={kapali !== null || !duruyor} tetikle={() => pencereYaz('durus')} />}
+        <Orb simge="x" etiket="Fire" ton="durdu" disabled={kapali !== null} tetikle={() => pencereYaz('fire')} />
+        <Orb simge="stop" etiket="Bitir" ton="bitti" basiliTutMs={1200} disabled={kapali !== null || bitir.isPending} tetikle={() => bitir.mutate({})} />
       </OrbGrubu></div>
+      {kapali !== null && <p className="tc-tzb-not" role="note">{kapali}</p>}
+      {is !== null && fark !== null && (
+        <SayimOnayPenceresi acik={pencere === 'onay'} kapat={kapat} cihazAdi={cihaz} tezgah={is.tezgahAdedi ?? 0} terminal={(is.saglam ?? 0) + (is.hurda ?? 0)} fark={fark} />
+      )}
+      <FirePenceresi acik={pencere === 'fire'} kapat={kapat} cihazAdi={cihaz} />
+      <DurusPenceresi acik={pencere === 'durus'} kapat={kapat} cihazAdi={cihaz} durusBasi={durusBasi} />
     </CamYuzey>
   );
 }
@@ -181,7 +211,7 @@ export function MakineTerminali() {
             <TerminalYerlesimi
               durum={renk}
               sol={<MakineBolmesi t={t} />}
-              orta={<IsBolmesi m={secili} durum={renk} />}
+              orta={<IsBolmesi m={secili} durum={renk} t={t} durusBasi={dm?.cizgi.at(-1)?.hal === 'calisiyor' ? null : dm?.cizgi.at(-1)?.baslangic ?? null} />}
               sag={<DurusBolmesi m={dm} />}
               oran="orta-genis"
             />
