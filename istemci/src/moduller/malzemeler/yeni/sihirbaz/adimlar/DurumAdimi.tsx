@@ -9,6 +9,7 @@ import type { AileSecenegi } from '../../kurallar/index.ts';
 import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
 import { secenekEtiketleri, standartTercihi, standartAdlari, standartEtiketi, standartlaEslesir } from '../../standart-adlari.ts';
 import { BagDugmesi, Cip, CipGrubu, MetinAlani, SecenekGrubu, Uyari, type CipTonu } from '../parcalar.tsx';
+import { kisaListe } from '../kisa-liste.ts';
 
 type Secenek = AileSecenegi;
 
@@ -30,6 +31,7 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   const { taslak: d, b, degistir, yenisiniKur, secim, secimYaz, bildir } = useSihirbaz();
   const standart = standartTercihi(d);
   const [ara, araYaz] = useState('');
+  const [acikListe, acikListeYaz] = useState<ReadonlySet<string>>(new Set());
   const adlar = useMemo(() => standartAdlari(b.ortam.malzemeAyari), [b.ortam.malzemeAyari]);
   const f = d.fam ? aileler(b)[d.fam] : undefined;
   if (!f) return <p className="tc-my-bos">Önce bir malzeme ailesi seç.</p>;
@@ -115,8 +117,11 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
         if (diger) return `${standart === 'astm' ? 'EN' : 'ASTM'}: ${diger} · ${bilgi ?? x}`;
         return bilgi ?? (etiket(x) === x ? undefined : x);
       };
-      const gorunen = uyanlar.filter((x) => cur.includes(x) || standartlaEslesir(x, esli, aranan));
-      if (!gorunen.length) return null;
+      const bulunan = uyanlar.filter((x) => cur.includes(x) || standartlaEslesir(x, esli, aranan));
+      if (!bulunan.length) return null;
+      // Aramada, uyumsuzlar gösterilirken ve "Tümünü göster"den sonra liste tamdır; standartlar (aramasız) hep tam ve açıktır.
+      const kisalt = !aramasiz && !aranan.trim() && !secim.tumSecenekler && !acikListe.has(o.k);
+      const gorunen = kisalt ? kisaListe(bulunan, (x) => cur.includes(x) || K.optStatus(o.k, x, d, b).s === 'rec') : bulunan;
       const mods = gorunen.filter((x) => S.MODS[x]);
       return (
         <SecenekGrubu key={o.k} baslik={baslik(o)} ikon={K.optIcon(d.fam, o, b)} ikonAcik={cur.length > 0} sayac={o.type === 'multi' ? cur.length : undefined}>
@@ -129,6 +134,9 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
               </Cip>
             ))}
           </CipGrubu>
+          {gorunen.length < bulunan.length && (
+            <BagDugmesi tikla={() => { acikListeYaz(new Set([...acikListe, o.k])); }}>Tümünü göster ({bulunan.length - gorunen.length} daha)</BagDugmesi>
+          )}
           {mods.length > 0 && <p className="tc-my-kucuk">{mods.join(', ')} seçimi teknik değerleri otomatik günceller.</p>}
           {bilgi(o.k, cur, etiket)}
         </SecenekGrubu>
