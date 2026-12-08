@@ -751,7 +751,7 @@ async function gelenAlternatifler(
   gelen: readonly { id?: string | null; alternatifKartlari?: readonly number[] | undefined; alternatifKartlariYenile?: readonly number[] | undefined; uretimEmriId?: number | null | undefined }[],
   kalemler: TalepYazimi['kalemler'], kopya: boolean, talepEmri: number | null,
 ): Promise<{ kalemId: string; kartlar: KalemAlternatifKarti[] }[]> {
-  const emri = eski === null ? (_: string | null, y?: number | null) => y ?? talepEmri : await kalemEmirleri(db, { id: eski.id, uretimEmriId: talepEmri });
+  const kayitliEmri = eski === null ? null : await kalemEmirleri(db, { id: eski.id, uretimEmriId: talepEmri });
   const eskiler = eski === null ? new Map<string, KalemAlternatifKarti[]>() : await kalemAlternatifKartlari(db, [eski.id]);
   const nolar = new Map((await s.katalogMalzemeNolari(db, [...new Set(kalemler.flatMap((x) => (x.katalogId === null ? [] : [x.katalogId])))])).map((r) => [r.id, r.no]));
   const secenekler = new Map<string, Awaited<ReturnType<typeof alternatifKartiSecenekleri>>>();
@@ -765,7 +765,7 @@ async function gelenAlternatifler(
     }
     const malzemeNo = kalem.katalogId === null ? null : (nolar.get(kalem.katalogId) ?? null);
     if (x.alternatifKartlari.length > 0 && malzemeNo === null) throw dogrulama(ILETILER.alternatifKartiKartsiz, `kalemler.${i}.alternatifKartlari`);
-    const emir = emri(x.id ?? null, x.uretimEmriId);
+    const emir = kayitliEmri === null ? (x.uretimEmriId ?? talepEmri) : kayitliEmri(x.id ?? null);
     const anahtar = `${String(malzemeNo)}|${String(emir)}`;
     if (malzemeNo !== null && !secenekler.has(anahtar)) secenekler.set(anahtar, await alternatifKartiSecenekleri(db, malzemeNo, 'talep', await emirBaglami(db, emir)));
     const liste = malzemeNo === null ? [] : secenekler.get(anahtar)!;
