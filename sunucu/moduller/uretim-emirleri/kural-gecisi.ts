@@ -168,6 +168,18 @@ export async function elleEngel(
   b.engeller.push({ kod, kural, metin, eylem: b.eylem, makineler: o.makineler ?? [], hazirlikMaddesi: o.hazirlikMaddesi ?? null });
 }
 
+// Kart "a" (08.12, Risk D2c m1): stok, istasyonda yetmeyen statüsüz girdiyi eksiye düşmeden önce sorar. Yalnız elle bağlamında ve
+// Uyarıyla geç'te true döner (engel toplanır; onaysız istekte giriş sonunda tek 409 ile geri alınır); terminal, SmartES ve öteki yollar
+// bağlamsızdır, false alır ve bugünkü reddi (karar 3340) sürer.
+export function elleMalzemeYokGec(db: Db, metin: string): boolean {
+  const b = elleBaglamlari.get(db);
+  if (b === undefined || b.kipler.get('malzeme-yok') !== 'uyar') return false;
+  if (!b.engeller.some((e) => e.kod === 'malzeme-yok' && e.metin === metin)) {
+    b.engeller.push({ kod: 'malzeme-yok', kural: 'malzeme-yok', metin, eylem: b.eylem, makineler: [], hazirlikMaddesi: null });
+  }
+  return true;
+}
+
 // Terminal kuralının elle karşılığı; karşılığı olmayan (makine seçimi, duruşta sayım, muayene belgesi, kişi kartı) geçilmez. Kilitli
 // hazırlık maddesi çizim terminalde hiç geçilmez; elle girişte kendi ayarıyla geçilir (kullanıcı 08.12). Yayın başlatmada sorulmaz.
 function elleKodu(kural: KuralGecisiKurali | AlismaKurali, hazirlikMaddesi: string | null): ElleEngeli | null {
