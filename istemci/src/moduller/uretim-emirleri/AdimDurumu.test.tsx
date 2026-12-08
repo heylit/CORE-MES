@@ -231,7 +231,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
     sunucuKur({ ...OKU }, sadeYollar);
     ac(ekran, '/adim-durumu?emir=5');
     const s = await satir(20);
-    expect(within(s).getByText('1/3 hazır')).toBeTruthy();
+    expect(within(s).getByText('1/3 hazır').closest('.tc-at-hz-sayi')?.getAttribute('data-ton')).toBe('hata');
     const cipler = within(s).getByRole('group', { name: 'OP 20 eksik hazırlık' });
     expect(within(cipler).getAllByRole('button').map((b) => b.textContent)).toEqual(['Bağlama']);
     expect(within(s).queryByRole('button', { name: /OP 20 NC program/ })).toBeNull();
@@ -250,7 +250,7 @@ describe('4285: Adımlar ve hazırlık satırı sade', () => {
     sunucuKur({ ...OKU }, sadeYollar);
     ac(ekran, '/adim-durumu?emir=5');
     const s30 = await satir(30);
-    expect(within(s30).getByText('2/2 hazır')).toBeTruthy();
+    expect(within(s30).getByText('2/2 hazır').closest('.tc-at-hz-sayi')?.getAttribute('data-ton')).toBe('tamam');
     expect(within(s30).queryByRole('group', { name: /eksik hazırlık/ })).toBeNull();
     expect(within(await satir(50)).getByText('Bu adımda madde yok')).toBeTruthy();
   });
