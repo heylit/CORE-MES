@@ -57,7 +57,8 @@ const SAYFALAR: Sayfa[] = [
   { modul: 'uretim-emirleri', yol: '/uretim-emirleri/2', hesap: 'ornek.planlama', baslik: /^MM-ORN-00002-/ },
   { modul: 'uretim-emirleri', yol: '/uretim-emirleri', hesap: 'ornek.mudur', baslik: 'Üretim Emirleri' },
   // Reçete ve Rota bölümleri yeni ekrandadır (541; eski çerçeve 805 ile kalktı); planlama bölümleri Planlama'ya yönlenir.
-  { modul: 'recete-rota', yol: '/recete-rota', varis: RECETE_ROTA, hesap: 'ornek.yonetici', baslik: 'Üretim emirleri' },
+  // 4287 a: kök Ürün ve rotalar'a yönlenir; emirler Üretim Emirleri'ndedir.
+  { modul: 'recete-rota', yol: '/recete-rota', varis: RECETE_ROTA, hesap: 'ornek.yonetici', ...yeniBolum('schema') },
   ...RECETE_ROTA_BOLUMLERI.map((b): Sayfa => ({
     modul: 'recete-rota', yol: `/recete-rota/${b}`, ...(PLANLAMA_BOLUMLERI.includes(b)
       ? { varis: PLANLAMA, hesap: 'ornek.yonetici', baslik: 'Planlama' }

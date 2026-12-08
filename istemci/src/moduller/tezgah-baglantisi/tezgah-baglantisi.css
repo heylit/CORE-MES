@@ -192,3 +192,18 @@
 /* Proses NC adları (4128): bir OP'ye birden çok uzun ad bağlı olabilir; sarar, hücreyi taşırmaz. */
 .tc-tzb-nc { display: flex; flex-wrap: wrap; justify-content: flex-start; column-gap: var(--b-1); min-width: 0; }
 .tc-tzb-nc-ad { min-width: 0; overflow-wrap: anywhere; }
+/* Örnek makine terminali (4286): tezgâh değerleri iki sütunlu liste, aktif iş başlığı büyük, duruşlar alt alta. */
+.tc-tzb-mt-liste { display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline; gap: var(--b-1) var(--b-3); margin: 0; }
+.tc-tzb-mt-liste dt { color: var(--muted); font-size: var(--yazi-s); }
+.tc-tzb-mt-liste dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.tc-tzb-mt-is { display: flex; flex-direction: column; align-items: center; gap: var(--b-1); margin: 0; font-size: var(--yazi-l); font-weight: 600; text-align: center; }
+.tc-tzb-mt-durus { display: flex; flex-direction: column; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-tzb-mt-durus li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-tzb-mt-pano { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr)); gap: var(--b-3); margin: 0; padding: 0; list-style: none; }
+.tc-tzb-mt-pano-kart { display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-2); width: 100%; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid); color: var(--ink); font: inherit; text-align: left; cursor: pointer; }
+/* Dört örnek düğme her genişlikte eşit 2x2 ızgara (dar ekranda sığar, genişte 3+1 kalmaz). */
+.tc-tzb-mt-dugmeler { width: 100%; }
+.tc-tzb-mt-dugmeler .tc-orblar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; }
+.tc-tzb-mt-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+/* Kadranın altındaki iki gösterge: iki uca yaslı, sığmazsa alt alta (büyük yazıda birbirine değmez). */
+.tc-tzb-mt-kadran-alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-2) var(--b-4); width: 100%; }

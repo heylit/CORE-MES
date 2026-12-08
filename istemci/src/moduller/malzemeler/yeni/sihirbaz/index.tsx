@@ -25,7 +25,7 @@ import './sihirbaz.css';
 const ACILIS_SORGUSU = ['kopya', 'sablon', 'sablonYap', 'tur', 'revizyon', 'ana'] as const;
 
 const SECIM_BOS: EkranSecimi = {
-  kaliteArama: '', tumFormlar: false, tumSecenekler: false, sablonAcik: false, sonKayit: null, cokluKayit: null, katUyari: null,
+  kaliteArama: '', tumFormlar: false, tumSecenekler: false, sablonAcik: false, sonKayit: null, cokluKayit: null, katUyari: null, olcuOnay: null,
 };
 
 // Yeni kart sihirbazı (envanter 2.1). Adres sorgusu: kart (düzenle, K6 a), kopya, sablon (uygula), sablonYap, tur.
@@ -222,6 +222,8 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
         <nav className="tc-my-alt" aria-label="Sihirbaz">
           <Dugme simge="back" onClick={() => { adimaGit(etkinAdim - 1); }} disabled={etkinAdim === 0}>Geri</Dugme>
           <span className="tc-my-alt-orta" aria-live="polite">{orta}{orta && eksik && ' · '}{eksik && <b className="tc-my-alt-eksik">{eksik}</b>}</span>
+          {/* Zorunlu adımlar tamamsa isteğe bağlı adımlar atlanıp Özet'e gidilir; kayıt yine Özet'te kontrolden sonra. */}
+          {etkinAdim > 1 && etkinAdim < son && K.canGo(d, son, b) && <Dugme onClick={() => { adimaGit(son); }}>Özete geç</Dugme>}
           {etkinAdim === son
             ? yetki.yaz && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
             : <Dugme tur="birincil" onClick={ileri}>İleri</Dugme>}

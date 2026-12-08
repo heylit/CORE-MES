@@ -247,7 +247,8 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
     setOynatma((n) => n + 1);
   };
   const gorunumler: MenuOgesi[] = [
-    ...(receteRotaGorur ? [{ anahtar: 'rr', baslik: "Reçete ve Rota'da gör", simge: 'tool' as const, sec: () => { void yonlendir(emir ? `/recete-rota?kayit=${String(emir.id)}` : '/recete-rota'); } }] : []),
+    // 4287: emir Reçete ve Rota'da listelenmez; bağlantı emrin ürününün rotasını açar.
+    ...(receteRotaGorur ? [{ anahtar: 'rr', baslik: 'Rotasını gör', simge: 'route' as const, sec: () => { void yonlendir(malzemeNo === null ? '/recete-rota/schema' : `/recete-rota/schema?urun=${String(malzemeNo)}`); } }] : []),
     ...(emir && akisGorur ? [{ anahtar: 'akis', baslik: "Akış Süresi'nde aç", simge: 'gantt' as const, sec: () => { void yonlendir(`/akis/${String(emirId)}`); } }] : []),
   ];
   const sekmeler = [

@@ -904,3 +904,10 @@ export { KAPANIS_OKUMA_ISLEMLERI } from './kurallar.ts';
 export type { AkisKaynakSatiri, AkisKaynakTuru, AsamaKaynakSatiri, AsamaKaynakTuru } from './sorgular/uretim-akisi/sorgular.ts';
 // 4219 D4: SmartES makinesinde terminal ya da elle gelen komutun reddi (akış listesinde "sahip SmartES").
 export { SMARTES_URETIMI } from './kurallar.ts';
+
+// Örnek makine terminali (4289): sayaç farkının düşeceği parçalar, adımın makinede başladığı andan bu yana makine başına.
+export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';
+export { adimMakineSayimlariGetir as adimMakineSayimlari } from './sorgular/tezgah-terminali/sorgular.ts';
+
+// 4275 D2c (kart "a"): stok, elle girişte istasyonda yetmeyen statüsüz girdiyi eksiye düşmeden önce sorar; bağlam dışında false.
+export { elleEngelleriyle, elleKanalindaMi, elleMalzemeYokGec } from './kural-gecisi.ts';

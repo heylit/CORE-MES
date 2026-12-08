@@ -80,6 +80,29 @@ test.describe('M1 yeni kart sihirbazı', () => {
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar).toEqual([]);
   });
+
+  // 4281: ölçülü hızlı aramada Enter kartı Özet'te açar; kayıt düğmesi görünür ve üstünde bildirim yoktur.
+  // Kayda basılmaz (örnek veri değişmez); kaydın gidişi bileşen testlerinde ölçülür.
+  test('ölçülü hızlı arama Enter ile Özet\'e gider; "Kataloğa kaydet" ekranda ve açık, alt çubuk taşmaz', async ({ page, ag, ac }) => {
+    await ac('/malzemeler/yeni');
+    const ara = page.getByRole('searchbox', { name: 'Katalogda ara' });
+    await ara.fill('42CrMo4 Ø50x1000 ıslah');
+    await expect(page.getByRole('button', { name: 'Bu bilgilerle yeni kart aç' })).toBeVisible();
+    await ara.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Özet ve kayıt' })).toBeVisible();
+    const alt = page.getByRole('navigation', { name: 'Sihirbaz' });
+    const kaydet = alt.getByRole('button', { name: 'Kataloğa kaydet' });
+    await expect(kaydet).toBeEnabled();
+    const k = await kaydet.boundingBox();
+    const g = page.viewportSize();
+    expect(k && g && k.x + k.width <= g.width && k.y + k.height <= g.height, 'kaydet ekranda').toBeTruthy();
+    const ustte = await kaydet.evaluate((e) => { const r = e.getBoundingClientRect(); const u = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return !!u && e.contains(u); });
+    expect(ustte, 'kaydetin üstünde başka öğe (bildirim) yok').toBe(true);
+    expect(await alt.evaluate((e) => e.scrollWidth - e.clientWidth), 'alt çubuk taşmaz').toBeLessThanOrEqual(0);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar).toEqual([]);
+  });
 });
 
 test.describe('M3 malzeme ayarları', () => {

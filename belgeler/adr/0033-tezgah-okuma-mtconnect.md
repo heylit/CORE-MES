@@ -92,3 +92,14 @@ değişmez; sayfa yalnız `sayfa.tezgah-baglantisi` yetkisiyle açılır; progra
   Tür okunan değerlere, sayıma, duruşa, stoğa ve plana dokunmaz.
 - **Doğrulanmadı:** servisin eksen Position öğelerini X/Y/Z bileşen adıyla yayınladığı; torna için Y'nin yokluğu ve yatay işlem merkezinde eksen yönleri
   şematik varsayımdır, gerçek makineyle karşılaştırılmadı.
+
+## Ek 3 (08.12.2026, kart 4289): örnek makine terminali üretim emrine yazar
+- **Karar 6 değişir:** tezgâha yazma yoktur (karar 2 aynen geçerlidir). Okunan sayaç ve duruş, deneme sayfasındaki örnek makine
+  terminalinde operatör onayıyla üretim emrine yazılır: Sayımı onayla (sağlam), Fire (hurda), Duruş nedeni / Devam, Bitir.
+- Yazma yalnız Üretim Terminali'nin kullandığı `uretim-emirleri` komutlarıyla olur (`disari.ts`: `emirSayim`, `emirDurdur`, `emirDevam`,
+  `emirBitir`); ayrı kayıt tablosu yoktur, aynı kurallar (ilk parça, SmartES kanal engeli, kayıt anı) geçer. Uçlar
+  `POST /tezgah-baglantisi/terminal/:cihazAdi/<komut>`, yetki `terminal.uret`, istek kimliği zorunlu; her yazma denetim kaydına
+  `kaynak: tezgah-terminali` ve cihaz adıyla girer.
+- Sayım farkı sunucuda, emir kilidi altında yeniden hesaplanır; operatörün onayladığı fark değiştiyse yazılmaz (409). SmartES'e bağlı
+  makinede düğmeler kapalıdır.
+- Onaysız kendiliğinden yazma ("Doğrudan" kip) ayrı dilimdir, varsayılan "Onayla". Makineyi durdurma yapılmaz.
