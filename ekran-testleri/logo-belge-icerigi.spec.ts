@@ -31,6 +31,13 @@ for (const [ad, ek] of [['', ''], [' %130 yazı', YAZI_130]] as const) {
     await page.route('**/api/logo/belge-icerigi-durumu', (r) => r.fulfill({ json: { acik: true } }));
     await page.route('**/api/logo/belge-ara?*', (r) => r.fulfill({ json: ARAMA }));
     await page.route('**/api/logo/belge-icerigi/satis-siparisi/41', (r) => r.fulfill({ json: ICERIK }));
+    // 4291: sipariş yazabilen pencerede alma parçasını görür; içerik görünümü okuma kipindedir, bu yüzden oturumdan yazma işlemi çıkarılır.
+    await page.route('**/api/oturum', async (r) => {
+      const cevap = await r.fetch();
+      const govde = await cevap.json() as { kullanici?: { islemler?: string[] } };
+      if (govde.kullanici?.islemler !== undefined) govde.kullanici.islemler = govde.kullanici.islemler.filter((i) => i !== 'siparisler.yaz');
+      await r.fulfill({ response: cevap, json: govde });
+    });
     await ac('/siparisler');
     if (ek !== '') await page.addStyleTag({ content: ek });
     await page.getByRole('button', { name: "Logo'da ara" }).click();
