@@ -1036,6 +1036,8 @@ export const dagitimToplamIletisi = (hedef: number, toplam: number): string =>
   toplam < hedef
     ? `Partilerin toplamı ${String(hedef)} olmalı; dağıtılmayan ${String(hedef - toplam)} adet.`
     : `Partilerin toplamı ${String(hedef)} olmalı; partiler ${String(toplam - hedef)} adet fazla.`;
+// Ayrılan malzemenin partilere paylaştırılması gelene kadar rezerveli emir dağıtılmaz (Risk q1); ayrılan üst kayıtta kilitli kalırdı.
+export const DAGITIM_REZERVELI = 'Bu emre stoktan malzeme ayrılmış; partilere dağıtmadan önce Stok\'ta ayrılanı kaldırın.';
 export const UST_KAYIT_ISLEM = 'Bu emir partilere dağıtıldı; ana emir üretmez. İşlemi partilerden birinde yapın.';
 
 // Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
