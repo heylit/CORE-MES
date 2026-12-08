@@ -12,6 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { emirIptalDinle } from '../uretim-emirleri/disari.ts';
 import { PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { turunRotasiDegilIletisi } from './kurallar.ts';
 
@@ -267,26 +268,31 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     assert.deepEqual(await ustKayit(ana.id), { ust: true, durum: 'taslak' });
   });
 
-  test('4282: bütün partiler farklı rotalıysa hepsi ayrı emir olur; bağlı partisi kalmayan ana emir iptal olur', async () => {
+  test('4282: bütün partiler farklı rotalıysa hepsi ayrı emir olur; bağlı partisi kalmayan ana emir iptal olur, iptal olayı yayılır', async () => {
     const { urun } = await ikiRotaliUrun();
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
     const ana = (await emirler(satir))[0]!;
-    const r = await dagit(ana.id, ana.surum, [{ adet: 5, emirTuru: 'fai' }, { adet: 5, emirTuru: 'fai' }]);
+    const iptaller: number[] = [];
+    const birak = emirIptalDinle((_db, olay) => { iptaller.push(olay.uretimEmriId); return Promise.resolve(); });
+    const r = await dagit(ana.id, ana.surum, [{ adet: 5, emirTuru: 'fai' }, { adet: 5, emirTuru: 'fai' }]).finally(birak);
     assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(iptaller, [ana.id], 'iptal olayı: hazırlık görevi ve plan bayatlığı');
     const cevap = r.json<{ altEmirIdleri: number[]; ayriEmirIdleri: number[]; anaIptal: boolean }>();
     assert.deepEqual([cevap.altEmirIdleri, cevap.ayriEmirIdleri.length, cevap.anaIptal], [[], 2, true]);
     assert.deepEqual(await ustKayit(ana.id), { ust: true, durum: 'iptal' });
     assert.deepEqual((await emirler(satir)).filter((x) => x.id !== ana.id).map((x) => [x.tur, x.adet]), [['fai', 5], ['fai', 5]]);
   });
 
-  test('4282: rezerveli ya da adımı başlamış emirde farklı rotalı parti reddedilir; önündeki Seri parti de açılmaz', async () => {
+  test('4282: rezerveli emir (paylaştırma gelene kadar, Risk q1) dağıtılmaz; önündeki Seri parti de açılmaz', async () => {
     const { urun } = await ikiRotaliUrun();
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
     const ana = (await emirler(satir))[0]!;
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 10)', [hammadde, ana.id]);
-    const r = await dagit(ana.id, ana.surum, [{ adet: 7 }, { adet: 3, emirTuru: 'fai' }]);
-    assert.equal(r.statusCode, 409, r.body);
-    assert.match(r.json<Hata>().mesaj, /Bu emre stoktan malzeme ayrılmış; FAI partisi ayrı emir olarak ayrılırsa/);
+    for (const partiler of [[{ adet: 7 }, { adet: 3 }], [{ adet: 7 }, { adet: 3, emirTuru: 'fai' }]]) {
+      const r = await dagit(ana.id, ana.surum, partiler);
+      assert.equal(r.statusCode, 409, r.body);
+      assert.match(r.json<Hata>().mesaj, /^Bu emre stoktan malzeme ayrılmış; partilere dağıtmadan önce/);
+    }
     assert.deepEqual([(await emir(ana.id)).adet, (await emir(ana.id)).surum, (await emirler(satir)).length], [10, ana.surum, 1]);
     assert.deepEqual(await ustKayit(ana.id), { ust: false, durum: 'taslak' });
   });
