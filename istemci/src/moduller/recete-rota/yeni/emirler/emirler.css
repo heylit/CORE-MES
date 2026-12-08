@@ -35,6 +35,30 @@
 /* Açma formu Üretim Emirleri'nin penceresindedir (3003 a): başlık ve çerçeve pencereninkidir. */
 .tc-rr3-panel[data-pencerede] { padding: 0; background: none; border: 0; }
 .tc-rr3-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--acilir-enaz), 1fr)); gap: var(--b-3); min-width: 0; }
+/* Yeni emir formu (4283): büyük pencerede başlıklı bölümler; geniş alan (ürün, satır, not) iki sütun, telefonda tam satır.
+   Emri oluştur alt çubukta her zaman görünür; gövde kayar, çubuk kaymaz. */
+.tc-rr3-panel[data-yeni-emir] { gap: var(--b-4); }
+.tc-rr3-panel[data-yeni-emir] .tc-rr3-form { grid-template-columns: repeat(auto-fill, minmax(var(--kuyruk-genis), 1fr)); }
+.tc-rr3-form > [data-genis] { grid-column: 1 / -1; min-width: 0; }
+@media (min-width: 768px) { .tc-rr3-panel[data-yeni-emir] .tc-rr3-form > [data-genis] { grid-column: span 2; } }
+.tc-rr3-bolum { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; padding-block-start: var(--b-4); border-top: var(--cizgi-ince) solid var(--edge); }
+.tc-rr3-bolum:first-child { padding-block-start: 0; border-top: 0; }
+.tc-rr3-bolum > h3 { display: flex; align-items: center; gap: var(--b-2); font-size: var(--yazi-m); }
+.tc-rr3-panel[data-yeni-emir] > .tc-rr3-arac[data-alt] {
+  position: sticky; bottom: calc(-1 * var(--b-5)); z-index: 1; justify-content: flex-end; align-items: center;
+  margin: 0 calc(-1 * var(--b-5)) calc(-1 * var(--b-5)); padding: var(--b-3) var(--b-5);
+  background: var(--panel-solid); border-top: var(--cizgi-ince) solid var(--edge);
+}
+/* Telefonda pencere gövdesinin iç boşluğu --b-4'tür (pencere.css); çubuk ona göre kenara uzanır, yatay taşmaz. */
+@media (max-width: 767px) {
+  .tc-rr3-panel[data-yeni-emir] > .tc-rr3-arac[data-alt] { bottom: calc(-1 * var(--b-4)); margin: 0 calc(-1 * var(--b-4)) calc(-1 * var(--b-4)); padding: var(--b-3) var(--b-4); }
+}
+/* Hata kendi satırında; düğmeler altında sağda kalır (telefonda iki satıra bölünmesin). */
+.tc-rr3-arac[data-alt] > .tc-rr3-uyari { flex: 1 1 100%; justify-content: flex-end; }
+.tc-rr3-bolum .tc-rr3-uyari a { color: var(--done); text-decoration: underline; }
+/* Bölme satırında ipuçlu alan (parti rotası) ötekileri aşağı itmesin; telefonda alanlar tam satır, seçim metni kesilmesin. */
+.tc-rr3-panel[data-yeni-emir] .tc-rr3-parti { align-items: flex-start; }
+@media (max-width: 767px) { .tc-rr3-panel[data-yeni-emir] .tc-rr3-parti > .tc-alan { flex-basis: 100%; } }
 .tc-rr3-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(var(--pano-kart-enaz), 1fr)); gap: var(--b-3); }
 .tc-rr3-uyari { display: flex; align-items: center; gap: var(--b-2); margin: 0; color: var(--stop); font-size: var(--yazi-s); }
 .tc-rr3-uyari[data-bilgi] { color: var(--muted); }
