@@ -3,7 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { TezgahBaglantisiDurumCevabi, TezgahDurumu } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import type { TezgahDurusCevabi, TezgahSayimCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import {
-  CamYuzey, Kadran, KadranEtiketi, Kart, Orb, OrbGrubu, Rozet, Sekmeler, Simge, TerminalYerlesimi, type MakineDurumu, type RozetTonu,
+  CamYuzey, Dugme, Kadran, KadranEtiketi, Kart, Orb, OrbGrubu, Rozet, Simge, TerminalYerlesimi, type MakineDurumu, type RozetTonu,
 } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
@@ -75,12 +75,12 @@ function IsBolmesi({ m, durum }: { m: SayimMakinesi | null; durum: MakineDurumu 
             <p className="tc-tzb-alt">Deneme/ayar artışı {adetMetni(is.denemeAyarAdedi)} · hurda {adetMetni(is.hurda)}{is.sayacGeriGitti ? ' · sayaç sıfırlandı' : ''}</p>
           </>
         )}
-      <OrbGrubu etiket="Operatör düğmeleri (örnek)">
+      <div className="tc-tzb-mt-dugmeler"><OrbGrubu etiket="Operatör düğmeleri (örnek)">
         <Orb simge="check" etiket="Sayımı onayla" ana disabled tetikle={bos} />
         <Orb simge="pause" etiket="Duruş nedeni" disabled tetikle={bos} />
         <Orb simge="x" etiket="Fire" disabled tetikle={bos} />
         <Orb simge="stop" etiket="Bitir" disabled tetikle={bos} />
-      </OrbGrubu>
+      </OrbGrubu></div>
     </CamYuzey>
   );
 }
@@ -121,7 +121,7 @@ function DurusBolmesi({ m }: { m: DurusMakinesi | null }) {
   );
 }
 
-// Seçenek B (on izleme): eşlenmiş bütün tezgâhlar küçük terminal kartları olarak yan yana.
+// Pano: eşlenmiş bütün tezgâhlar küçük kart; karta basınca o tezgâhın terminali açılır.
 function Pano({ makineler, durum, durus, sec }: { makineler: SayimMakinesi[]; durum: Tezgah[]; durus: DurusMakinesi[]; sec: (c: string) => void }) {
   return (
     <ul className="tc-tzb-mt-pano">
@@ -159,12 +159,12 @@ export function MakineTerminali() {
   // Yalnız terminaldeki makineyle eşlenmiş tezgâh seçilir: eşlenmemiş tezgâhın işi bilinmez.
   const secenekler = (sayim.data?.makineler ?? []).filter((m) => m.makine !== null);
   const istenen = arama.get('tezgah');
-  const secili = secenekler.find((m) => m.cihazAdi === istenen) ?? secenekler[0] ?? null;
+  // Tezgâh seçilmediyse (ya da seçilen artık eşli değilse) pano görünür.
+  const secili = secenekler.find((m) => m.cihazAdi === istenen) ?? null;
   const t = secili === null ? null : durum.data?.tezgahlar.find((x) => x.cihazAdi === secili.cihazAdi) ?? null;
   const dm = secili === null ? null : durus.data?.makineler.find((x) => x.cihazAdi === secili.cihazAdi) ?? null;
   const renk = t === null ? 'sirada' : DURUM[t.durum].renk;
-  const sec = (cihaz: string) => aramaYaz((a) => { a.set('tezgah', cihaz); a.delete('gorunum'); return a; }, { replace: true });
-  const pano = arama.get('gorunum') === 'pano';
+  const sec = (cihaz: string | null) => aramaYaz((a) => { if (cihaz === null) a.delete('tezgah'); else a.set('tezgah', cihaz); return a; });
 
   return (
     <Kart baslik="Makine terminali (örnek)" simge="cpu">
@@ -173,13 +173,13 @@ export function MakineTerminali() {
         <SorguDurumu sorgu={sayim} baslik="Sayım" />
         {sayim.data && <Eksikler eksikler={sayim.data.eksikler} />}
         {sayim.data && secenekler.length === 0 && <p className="tc-tzb-not">Makineyle eşlenmiş tezgâh yok. Önce Eşleme bölümünde tezgâhı terminaldeki makineyle eşleyin.</p>}
-        {pano && <Pano makineler={secenekler} durum={durum.data?.tezgahlar ?? []} durus={durus.data?.makineler ?? []} sec={sec} />}
-        {!pano && secili !== null && (
+        {secili === null && secenekler.length > 0 && <Pano makineler={secenekler} durum={durum.data?.tezgahlar ?? []} durus={durus.data?.makineler ?? []} sec={sec} />}
+        {secili !== null && (
           <>
-            {secenekler.length > 1 && (
-              <Sekmeler etiket="Tezgâh" sekmeler={secenekler.map((m) => ({ anahtar: m.cihazAdi, baslik: m.cihazAdi }))} secili={secili.cihazAdi} sec={sec} />
-            )}
-            <h3 className="tc-tzb-bolum-baslik"><Kirilmaz>{makineMetni(secili.makine, secili.cihazAdi)}</Kirilmaz></h3>
+            <div className="tc-tzb-mt-ust">
+              <Dugme simge="back" onClick={() => sec(null)}>Panoya dön</Dugme>
+              <h3 className="tc-tzb-bolum-baslik"><Kirilmaz>{makineMetni(secili.makine, secili.cihazAdi)}</Kirilmaz></h3>
+            </div>
             <TerminalYerlesimi
               durum={renk}
               sol={<MakineBolmesi t={t} />}
