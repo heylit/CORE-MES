@@ -74,7 +74,7 @@ test('Logo\'dan al: eksiksizler seçili gelir, eksiklide seçim yok, her kayıt 
   expect(await satirlar.evaluate((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth), 'önizleme satırları ekrandan taşmaz').toBeLessThanOrEqual(0);
   await expect(page.getByRole('columnheader', { name: 'Durum' }).or(page.locator('.tc-la-kayitlar [data-kip="kart"]')).first()).toBeVisible();
   await dokunmaBoyu(page, araDugmesi(page), page.getByRole('button', { name: 'Seçilenleri al (2)' }),
-    page.locator('.tc-la-kutu-alan').first());
+    page.locator('.tc-la-kutu-alan:visible').first());
 
   // Eksikli sekmede seçim kutusu yok; önizleme eksikleri gösterir.
   await sekmeler.getByRole('tab', { name: /Eksikli/ }).click();
@@ -110,4 +110,22 @@ test('Logo\'dan al: kutu kaldırılınca o kayıt gönderilmez', async ({ page, 
   await page.getByRole('button', { name: 'Seçilenleri al (1)' }).click();
   await expect(page.getByText('1 alındı, 0 alınamadı')).toBeVisible();
   expect(alinan).toEqual(['ORN-SS-1']);
+});
+
+test('4291: başlıkta ayrı "Logo\'dan al" yok; pencerede satırdaki Al yalnız o kaydı alır, satır "Alındı" olur', async ({ page, ac }) => {
+  const alinan: string[] = [];
+  await page.route('**/api/logo/satis-siparisi-alma?*', (r) => r.fulfill({ json: CEVAP }));
+  await page.route('**/api/logo/satis-siparisi-alma/al', async (r) => {
+    alinan.push((r.request().postDataJSON() as { no: string }).no);
+    await r.fulfill({ json: { siparisId: 501, siparisNo: 'SS-2026-501', onayli: true } });
+  });
+  await penceredeAra(page, ac, '/siparisler', 'ORN-SS');
+  await expect(page.getByRole('button', { name: 'Logo\'dan al' })).toHaveCount(0);
+  const pencere = page.getByRole('dialog');
+  await pencere.getByRole('button', { name: 'Al', exact: true }).first().click();
+  await expect(pencere.locator('.tc-la-sonuc')).toContainText('SS-2026-501');
+  await expect(pencere.locator('.tc-la-kayitlar').getByText('Alındı', { exact: true })).toBeVisible();
+  await expect(pencere.getByRole('button', { name: 'Seçilenleri al (1)' })).toBeVisible();
+  expect(alinan).toEqual(['ORN-SS-1']);
+  await sayfaTasmaz(page);
 });

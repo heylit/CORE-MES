@@ -73,7 +73,9 @@ test('Logo\'dan proje al: onaylı siparişle açılır, taslak seçilemez; aynı
 
   await sekmeler.getByRole('tab', { name: /Bağlanacak/ }).click();
   await expect(page.getByRole('button', { name: 'Projeyi aç ve bağla' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Bağla' }).click();
+  // 4291: satırın yanında da Bağla var; ayrıntıdaki onaylı yol denenir.
+  await expect(page.locator('.tc-pla-kayitlar').getByRole('button', { name: 'Bağla' })).toBeVisible();
+  await page.locator('.tc-pla-ayrinti').getByRole('button', { name: 'Bağla' }).click();
   await expect(page.getByText('CORE\'da açık ve Logo kaydına bağlı', { exact: false })).toBeVisible();
 
   await sekmeler.getByRole('tab', { name: /Eksikli/ }).click();

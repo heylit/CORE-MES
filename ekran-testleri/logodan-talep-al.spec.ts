@@ -68,7 +68,7 @@ test('Talepler > Logo\'dan al: eksiksizler seçili, eksiklide seçim yok, her fi
   await listeKaymaz(page);
   const satirlar = page.locator('.tc-sla-satirlar .tc-tablo-kap');
   expect(await satirlar.evaluate((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth), 'önizleme satırları ekrandan taşmaz').toBeLessThanOrEqual(0);
-  await dokunmaBoyu(page, araDugmesi(page), page.getByRole('button', { name: 'Seçilenleri al (2)' }), page.locator('.tc-sla-kutu-alan').first());
+  await dokunmaBoyu(page, araDugmesi(page), page.getByRole('button', { name: 'Seçilenleri al (2)' }), page.locator('.tc-sla-kutu-alan:visible').first());
 
   await sekmeler.getByRole('tab', { name: /Eksikli/ }).click();
   await expect(page.getByRole('checkbox')).toHaveCount(0);
