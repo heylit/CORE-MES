@@ -6,7 +6,7 @@ import { adimTuru } from '../../../../../../arkon/web/src/data/adim-turu.ts';
 import { sayacGosterimi } from '../../../../../../arkon/web/src/data/sayac-halkasi.ts';
 import { tmiEmirId } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { durumMetni, useIsMalzemeDurumu } from '../../baglanti.ts';
-import { HAZIRLIK_MADDELERI, hazirlikSayisi } from './kurallar.ts';
+import { hazirlikMetni } from './kurallar.ts';
 import type { IsYeriBilgisi } from './Parcalar.tsx';
 import type { IlkParcaDurumu, Is } from './tipler.ts';
 
@@ -103,7 +103,7 @@ export function AktifIs({ bilgi }: { bilgi: AktifIsBilgisi }) {
   ];
   const acikNot = (is.pins ?? []).filter((p) => p.status === 'open').length;
   const kalite: BilgiSatiri[] = [
-    ['Hazırlık', mono(`${String(hazirlikSayisi(is))}/${String(HAZIRLIK_MADDELERI.length)}`)],
+    ['Hazırlık', hazirlikMetni(is) === null ? null : mono(hazirlikMetni(is)!)],
     ['İlk parça', ilkParcaMetni(ilk)],
     ['Son kalite kararı', is.lastDecision ? `${is.lastDecision.status} · ${an(is.lastDecision.at)}` : null],
     ['Açık not', acikNot ? `${sayi(acikNot)} not` : 'Yok'],
