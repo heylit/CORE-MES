@@ -19,8 +19,8 @@ import { uretimAkisiKaliteKayitlari } from '../kalite-merkezi/disari.ts';
 import type { KaliteAkisSatiri } from '../kalite-merkezi/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
-import { KAYNAK_DEGISTI_ILETISI, uretimAkisiHareketleri } from '../smartes/disari.ts';
-import type { SmartesAkisSatiri } from '../smartes/disari.ts';
+import { KAYNAK_DEGISTI_ILETISI, sayimYazilamamaNedeni, uretimAkisiHareketleri, uretimAkisiSayimlari } from '../smartes/disari.ts';
+import type { SmartesAkisSatiri, SmartesSayimAkisSatiri } from '../smartes/disari.ts';
 import {
   adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisGonderilecek, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari,
 } from '../stok/disari.ts';
@@ -31,7 +31,7 @@ import {
 } from '../uretim-emirleri/disari.ts';
 import type { AkisKaynakSatiri, AsamaKaynakSatiri, KuralGecisiAkisSatiri } from '../uretim-emirleri/disari.ts';
 import {
-  adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, gonderimAkisSatiri, konumYeri, kuralGecisiAkisSatiri, smartesAkisSatiri, stokAkisSatiri, yansimaAkisSatiri,
+  adimYerleri, akisSatiri, akisSayaci, asamaAkisSatiri, gonderimAkisSatiri, konumYeri, kuralGecisiAkisSatiri, smartesAkisSatiri, smartesSayimAkisSatiri, stokAkisSatiri, yansimaAkisSatiri,
 } from './uretim-akisi-kurallar.ts';
 import type { AdliKimlik } from './uretim-akisi-kurallar.ts';
 import * as sorgular from './sorgular.ts';
@@ -159,7 +159,8 @@ async function akisOku(
     ...(islemVarMi(kullanici, 'arkon.yansima-oku')
       ? [okuyucu(pencere, ayar.parti, (p) => yansimalariOku(db, kullanici, p), (x) => yansimaSatirlari(db, x, ad))] : []),
     ...(islemVarMi(kullanici, 'sayfa.smartes')
-      ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiHareketleri(db, p), (x) => smartesSatirlari(db, x, ad))] : []),
+      ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiHareketleri(db, p), (x) => smartesSatirlari(db, x, ad)),
+        okuyucu(pencere, ayar.parti, (p) => uretimAkisiSayimlari(db, p), (x) => smartesSayimSatirlari(db, x, ad))] : []),
     ...(ARKON_SAYFA_ISLEMLERI.some((i) => islemVarMi(kullanici, i))
       ? [okuyucu(pencere, ayar.parti, (p) => uretimAkisiPaketYayinlari(db, p), (x) => gonderimSatirlari(db, x))] : []),
   ];
@@ -372,6 +373,33 @@ async function smartesSatirlari(db: Db, hareketler: readonly SmartesAkisSatiri[]
       adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },
       makine: m === undefined ? null : { id: m.id, ad: m.ad },
       istasyon: adli(istasyonlar, a?.istasyonId ?? m?.istasyonId ?? null, 'İstasyon'), ureten: adli(kisiler, k.kisiId, 'Kişi'),
+    });
+  });
+}
+
+// 4277 D4: yazılamayan SmartES sayımının adımı giden kutusundaki tek iş emridir; makine SmartES kodundan, istasyon adımdan ya da makineden.
+async function smartesSayimSatirlari(db: Db, sayimlar: readonly SmartesSayimAkisSatiri[], ad: AdBaglami): Promise<UretimAkisiSatiri[]> {
+  if (sayimlar.length === 0) return [];
+  const tumMakineler = sayimlar.some((k) => k.makineKodu !== null) ? await ad.makineler() : [];
+  const adimlar = await isEmriOzetleri(db, tekil(sayimlar.map((k) => k.isEmriId)));
+  const emirler = new Map((await uretimAkisiEmirleri(db, tekil([...adimlar.values()].map((a) => a.uretimEmriId)))).map((e) => [e.id, e]));
+  const kodla = new Map(tumMakineler.map((m) => [m.kod, m]));
+  const istasyonlar = await istasyonAdlari(db, tekil(sayimlar.map((k) => {
+    const a = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
+    return a?.istasyonId ?? (k.makineKodu === null ? null : kodla.get(k.makineKodu)?.istasyonId ?? null);
+  })));
+  return sayimlar.map((k) => {
+    const a = k.isEmriId === null ? undefined : adimlar.get(k.isEmriId);
+    const e = a === undefined ? undefined : emirler.get(a.uretimEmriId);
+    const m = k.makineKodu === null ? undefined : kodla.get(k.makineKodu);
+    return smartesSayimAkisSatiri({
+      id: `so${String(k.id)}`, tur: k.tur, adet: k.adet, hataMi: k.durum === 'hata', neden: sayimYazilamamaNedeni(k.bekleme, k.hata),
+      smartesKullanici: k.smartesKullanici, fireAdi: k.fireAdi, zaman: k.zaman,
+      emir: e === undefined ? null : { id: e.id, no: e.emirNo },
+      parca: e?.parcaNo == null || e.parcaAd === null ? null : { no: e.parcaNo, ad: e.parcaAd },
+      adim: a === undefined ? null : { id: a.id, opNo: a.opNo, ad: a.ad },
+      makine: m === undefined ? null : { id: m.id, ad: m.ad },
+      istasyon: adli(istasyonlar, a?.istasyonId ?? m?.istasyonId ?? null, 'İstasyon'),
     });
   });
 }

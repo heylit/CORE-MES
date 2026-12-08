@@ -10,7 +10,7 @@ import { surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { TALIMAT_ASAMALARI } from './talimat-asamasi.ts';
-import { TOPLU_EN_COK_KALEM } from './adim-matrisi-kurali.ts';
+import { SON_DURUM_EN_COK, TOPLU_EN_COK_KALEM } from './adim-matrisi-kurali.ts';
 import { KOD_DESENI as NEDEN_KODU } from './durus-nedenleri.ts';
 import { ayarSemasi } from './ayarlar.ts';
 import { EMIR_TURLERI, EMIR_TURU_ADLARI } from './emir-turleri.ts';
@@ -1659,6 +1659,11 @@ export const adimMatrisiCevabi = z.object({
     urun: z.object({ kod: z.string(), ad: z.string() }),
     durum: emirDurumu,
     teslim: tarihSemasi.nullable(),
+    // 4293: emir sütunları (adet, rota revizyonu, emrin son hareketi) ve emir başına son durum notu (adımları değiştirmez).
+    adet: z.number().int().nonnegative().optional(),
+    revizyon: z.string().nullable().optional(),
+    sonGuncelleme: zamanSemasi.nullable().optional(),
+    sonDurum: z.lazy(() => sonDurumSemasi).nullable().optional(),
     adimlar: z.array(z.object({
       isEmriId: KIMLIK,
       opNo: z.number().int(),
@@ -1681,6 +1686,26 @@ export const adimMatrisiCevabi = z.object({
   // Okuyanın yazma yetkisi (ekran seçimi kapatır; yazma ucu aynı yetkiyi sunucuda arar).
   yazabilir: z.boolean(),
 });
+// 4293: emir başına son durum notu (yalnız ekleme defteri; güncel = emrin son satırı). Temizle metinsiz satırdır. Etiket isteğe bağlı,
+// elle statü listesinden ("neden bekliyor"); adım statüsünü değiştirmez.
+export const sonDurumSemasi = z.object({
+  id: KIMLIK,
+  metin: z.string().nullable(),
+  etiket: z.enum(ELLE_YAZILAN_STATULER).nullable(),
+  kisiAdi: z.string().nullable(),
+  zaman: zamanSemasi,
+});
+export const sonDurumGovdesi = z.object({
+  // null: temizle (son durum boşalır, geçmiş kalır).
+  metin: z.string().trim().min(1, 'Not boş olamaz.').max(SON_DURUM_EN_COK).nullable(),
+  etiket: z.enum(ELLE_YAZILAN_STATULER).nullable(),
+  // İstemcinin gördüğü son kaydın kimliği; sunucudakiyle aynı değilse yazılmaz (409, araya başka yazım girdi).
+  oncekiId: KIMLIK.nullable(),
+}).strict();
+export const sonDurumGecmisiCevabi = z.object({ kayitlar: z.array(sonDurumSemasi) });
+export type SonDurum = z.output<typeof sonDurumSemasi>;
+export type SonDurumGovdesi = z.input<typeof sonDurumGovdesi>;
+export type SonDurumGecmisiCevabi = z.output<typeof sonDurumGecmisiCevabi>;
 // Toplu elle statü: kalem başına bağımsız işlem (bayat kalem ötekileri bozmaz). statu null = otomatiğe dön.
 export const statuTopluGovdesi = z.object({
   kalemler: z.array(z.object({
@@ -1764,7 +1789,7 @@ export const TERMINAL_KURALI_AYARLARI = [
   // 4275 D2b: elle üretim girişinin engelleri aynı Arkon Ayarlar › Üretim bölümünde, aynı yazma kuralıyla (yalnız yönetici).
   'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-makine-dolu', 'uretim-emirleri.elle-engel-istasyon-dolu',
   'uretim-emirleri.elle-engel-yetkinlik', 'uretim-emirleri.elle-engel-kapsam', 'uretim-emirleri.elle-engel-smartes-makinesi',
-  'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-cizim',
+  'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-cizim', 'uretim-emirleri.elle-engel-malzeme-yok',
   'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-makine-ayrimi',
 ] as const;
 export type TerminalKuraliAyari = (typeof TERMINAL_KURALI_AYARLARI)[number];

@@ -51,6 +51,11 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
   async function oncelikDegisimi(emirId: number): Promise<void> {
     await o().sahip.sorgu('INSERT INTO uretim_emirleri_oncelik_degisimi (uretim_emri_id, eski_oncelik, yeni_oncelik, kisi_id, zaman) VALUES ($1, 3, 1, $2, now())', [emirId, yoneticiId]);
   }
+  // 4293: son durum notu zinciri (ikinci satır ilkini önceki olarak taşır); kendi tablosuna bağlı satırlar da emirle gider.
+  async function sonDurumZinciri(emirId: number): Promise<void> {
+    const ilk = (await o().sahip.tek<{ id: number }>("INSERT INTO uretim_emri_son_durum (emir_id, metin, kisi_id) VALUES ($1, 'ORN not', $2) RETURNING id", [emirId, yoneticiId]))!.id;
+    await o().sahip.sorgu('INSERT INTO uretim_emri_son_durum (emir_id, onceki_id, metin, kisi_id) VALUES ($1, $2, NULL, $3)', [emirId, ilk, yoneticiId]);
+  }
   async function malzeme(): Promise<number> {
     kartSira += 1;
     await o().sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
@@ -182,6 +187,8 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     await oncelikDegisimi(gercek);
     const deneme = await emir();
     await oncelikDegisimi(deneme);
+    await sonDurumZinciri(deneme);
+    await sonDurumZinciri(gercek);
     const secim: TemizlikKoku[] = [{ tur: 'uretim_emri', kimlik: deneme }];
     const denemeNo = (await o().sahip.tek<{ no: string }>('SELECT emir_no AS no FROM uretim_emri WHERE id = $1', [deneme]))!.no;
     await isaretle(secim);
@@ -206,6 +213,8 @@ describe('veri temizleme (gerçek PostgreSQL)', () => {
     assert.equal(await varMi('uretim_emirleri_oncelik_degisimi', 'uretim_emri_id', deneme), false);
     assert.equal(await varMi('uretim_emri', 'id', gercek), true);
     assert.equal(await varMi('uretim_emirleri_oncelik_degisimi', 'uretim_emri_id', gercek), true);
+    assert.equal(await varMi('uretim_emri_son_durum', 'emir_id', deneme), false, '4293: notlu deneme emri silinir, notları da gider');
+    assert.equal(await varMi('uretim_emri_son_durum', 'emir_id', gercek), true);
     assert.equal(await varMi('ayarlar_deneme_isareti', 'kimlik', deneme), false);
 
     // Defter kilidi işlevden sonra yine yerinde: gerçek emrin değişim satırı silinemez.

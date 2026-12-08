@@ -16,7 +16,8 @@ export const anahtarlar = {
   disOperasyonlar: ['satin-alma', 'dis-operasyonlar'] as const,
   fasonSureleri: (sonGun: number) => ['satin-alma', 'fason-sureleri', sonGun] as const,
   kartlar: (tur: string, ara: string) => ['satin-alma', 'malzeme-secenekleri', tur, ara] as const,
-  kabulZarfi: (no: number) => ['satin-alma', 'kabul-zarfi', no] as const,
+  // 4280 D5: alternatif kartlarının koşul sonucu kalemin emrine göredir; emir anahtarda.
+  kabulZarfi: (no: number, emir: number | null = null) => ['satin-alma', 'kabul-zarfi', no, emir] as const,
 };
 
 // Malzeme kartı yalnız Malzeme Kataloğu'nda oluşturulur; bağlantı oranın yeni kart formuna gider. Ad ve yol tanımdan okunur (yeniden adlanınca izler).

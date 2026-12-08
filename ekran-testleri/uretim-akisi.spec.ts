@@ -223,10 +223,24 @@ test('Üretim akışı 4276-3: arama ve sütun süzgeci sunucuya gider; CSV büt
     await page.getByRole('button', { name: 'Emir sütunu' }).click();
     await page.getByRole('searchbox', { name: 'Emir süzgeci' }).fill('ue-7');
     await expect.poll(() => istekler.at(-1)?.get('s_emir')).toBe('ue-7');
+    // 4284: sunucu süzgecinde değer listesi yoktur (sayfadaki değerler bütün listeyi temsil etmez); etkin süzgeç çip olur.
+    await expect(page.getByRole('group', { name: 'Emir değerleri' })).toHaveCount(0);
     await page.keyboard.press('Escape');
+    await expect(page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Emir süzgecini kaldır/ })).toBeVisible();
     await page.getByRole('button', { name: 'İşlem sütunu' }).click();
     await expect(page.getByRole('searchbox', { name: 'İşlem süzgeci' }), 'sunucunun süzmediği sütunda süzgeç yok').toHaveCount(0);
     await page.keyboard.press('Escape');
+  } else if (g < 768) {
+    // 4284: telefonda başlık yoktur; süzgeç araç satırındaki pencerededir ve aynı sunucu süzgecine gider.
+    await page.getByRole('button', { name: 'Süzgeç', exact: true }).click();
+    const pencere = page.getByRole('dialog', { name: 'Sütun süzgeçleri' });
+    await pencere.locator('summary > span:first-child', { hasText: /^Emir$/ }).click();
+    await pencere.getByRole('searchbox', { name: 'Emir süzgeci' }).fill('ue-8');
+    await expect.poll(() => istekler.at(-1)?.get('s_emir')).toBe('ue-8');
+    await expect(pencere.getByRole('group', { name: 'Emir değerleri' })).toHaveCount(0);
+    await pencere.getByRole('button', { name: 'Sonuçları göster' }).click();
+    await expect(page.getByRole('button', { name: 'Süzgeç (1)' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Etkin sütun süzgeçleri' }).getByRole('button', { name: /^Emir süzgecini kaldır/ })).toBeVisible();
   }
 
   const [indirme] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'CSV', exact: true }).click()]);
@@ -996,23 +1010,22 @@ test('Üretim akışı: aşılan engel "Engel aşıldı" sonucuyla, kural ve ger
   await sayfaTasmaz(page);
 });
 
-// 4275 (kart madde 6): Arkon Ayarlar › Üretim › Elle üretim girişi: engel başına Durdur / Uyarıyla geç, malzeme yok kilitli, her zaman
-// durduranlar notta. Yazma yapılmaz.
-test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına iki seçenek, malzeme yok kilitli; sayfa taşmaz', async ({ page, ac }) => {
+// 4275 (kart madde 6): Arkon Ayarlar › Üretim › Elle üretim girişi: engel başına Durdur / Uyarıyla geç (malzeme yok dahil, D2c), her
+// zaman durduranlar notta. Yazma yapılmaz.
+test('Üretim akışı 4275: Ayarlar Elle üretim girişi kartı engel başına iki seçenek, malzeme yok dahil; sayfa taşmaz', async ({ page, ac }) => {
   await ac('/arkon/ayarlar');
   await page.evaluate(() => { window.localStorage.setItem('arkon:setTab', JSON.stringify('uretim')); });
   await page.reload();
   const k = page.locator('.tc-ay6-kart', { has: page.getByRole('heading', { name: 'Elle üretim girişi' }) });
-  await expect(k.getByRole('group')).toHaveCount(10, { timeout: 20_000 });
+  await expect(k.getByRole('group')).toHaveCount(11, { timeout: 20_000 });
   const ilk = k.getByRole('group', { name: 'İlk parça kararı bekleniyor' });
   await expect(ilk.getByRole('button')).toHaveText(['Durdur', 'Uyarıyla geç']);
   // Kurulumda bütün ayarlı engeller Uyarıyla geç'tir (kullanıcı 08.12: "varsayılan durdur olmasın serbest olsun").
   await expect(ilk.getByRole('button', { name: 'Uyarıyla geç' })).toHaveAttribute('aria-pressed', 'true');
-  const malzeme = k.locator('.tc-ay6-satir', { hasText: 'Malzeme istasyonda yok' });
-  await expect(malzeme, 'kilitli satır nedeniyle görünür').toContainText('4213-4');
-  await expect(malzeme.getByRole('button')).toHaveCount(0);
-  await expect(k.getByText('10 engel uyarıyla geçer')).toBeVisible();
-  await expect(k.getByText(/Girişi yapanın kendi istasyon kapsamı, makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeVisible();
+  const malzeme = k.getByRole('group', { name: 'Malzeme istasyonda yok' });
+  await expect(malzeme.getByRole('button', { name: 'Uyarıyla geç' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(k.getByText('11 engel uyarıyla geçer')).toBeVisible();
+  await expect(k.getByText(/makinede elle girişin kapalı olması ve Hazırlık'ta elle "eksik" işareti her zaman durdurur/)).toBeVisible();
   await sayfaTasmaz(page);
 });
 

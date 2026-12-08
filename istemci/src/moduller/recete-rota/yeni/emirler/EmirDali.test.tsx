@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
-import { OKUYAN, ornekDurum, rrAc, sunucuKur } from '../test-ortak.tsx';
+import { OKUYAN, ornekDurum, rrAc, sunucuKur, EMIR_LISTESI } from '../test-ortak.tsx';
 import { adimDugumu, altDugumAdimlari } from './kurallar.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -39,7 +39,7 @@ describe('1476-F C adım düğümü', () => {
 describe('1476-F C emir ayrıntısında dal', () => {
   it('çok katmanlı emirde alt parça adımı dal etiketi ve parça koduyla, kök adımı etiketsiz görünür', async () => {
     sunucuKur(OKUYAN, { durum: cokKatmanliDurum() });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await screen.findByRole('region', { name: 'Üretim emirleri' });
     fireEvent.click(await within(b).findByRole('button', { name: /UE-0001/ }));
     const liste = await within(b).findByRole('list', { name: 'UE-0001 operasyonları' });
@@ -54,7 +54,7 @@ describe('1476-F C emir ayrıntısında dal', () => {
 
   it('tek katmanlı emirde liste bugünkü gibidir', async () => {
     sunucuKur(OKUYAN, { durum: durumKur(false) });
-    rrAc();
+    rrAc(EMIR_LISTESI);
     const b = await screen.findByRole('region', { name: 'Üretim emirleri' });
     fireEvent.click(await within(b).findByRole('button', { name: /UE-0001/ }));
     const liste = await within(b).findByRole('list', { name: 'UE-0001 operasyonları' });

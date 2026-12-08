@@ -1,9 +1,20 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4268 (karar a): Satın alma > Talepler > Logo'dan al. Logo okuması sahte cevapla denenir; ekran gerçek bileşendir. Kurallar: eksiksizler seçili
+// 4268 (karar a), 4291 (karar a): Satın alma > Talepler, tek "Logo'da ara" penceresinde alma. Logo okuması sahte cevapla denenir; ekran gerçek bileşendir. Kurallar: eksiksizler seçili
 // gelir, eksikli fişte seçim yok, her fiş ayrı istek, kısmi başarı listelenir ve alınan fiş yeniden aramada CORE'da sekmesine geçer.
 test.use({ hesap: 'ornek.yonetici' });
+
+// 4291: arama ve alma listedeki tek "Logo'da ara" penceresinde.
+const penceredeAra = async (page: Page, ac: (yol: string) => Promise<void>, yol: string, metin: string): Promise<void> => {
+  await page.route('**/api/logo/belge-arama-durumu', (r) => r.fulfill({ json: { acik: true, neden: null } }));
+  await ac(yol);
+  await page.getByRole('button', { name: 'Logo\'da ara' }).click();
+  const p = page.getByRole('dialog');
+  await p.getByLabel('Aranan').fill(metin);
+  await p.getByRole('button', { name: 'Ara', exact: true }).click();
+};
+const araDugmesi = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Ara', exact: true });
 
 const sayfaTasmaz = async (page: Page): Promise<void> => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
@@ -46,9 +57,7 @@ test('Talepler > Logo\'dan al: eksiksizler seçili, eksiklide seçim yok, her fi
     if (logoKayitNo === 2) await r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'ORN fiş önizlemeden sonra değişmiş.' } });
     else await r.fulfill({ json: { talepId: '00000000-0000-4000-8000-000000000501', talepNo: 'ST-2026-501', kalemSayisi: 2 } });
   });
-  await ac('/satin-alma/talepler/logodan-al');
-  await page.getByLabel('Talep fiş no, proje ya da malzeme kodu').fill('ORN-TF');
-  await page.getByRole('button', { name: 'Logo\'da ara' }).click();
+  await penceredeAra(page, ac, '/satin-alma/talepler', 'ORN-TF');
 
   const sekmeler = page.getByRole('tablist', { name: 'Logo fişleri' });
   await expect(sekmeler.getByRole('tab', { name: /Alınabilir/ })).toContainText('2');
@@ -59,7 +68,7 @@ test('Talepler > Logo\'dan al: eksiksizler seçili, eksiklide seçim yok, her fi
   await listeKaymaz(page);
   const satirlar = page.locator('.tc-sla-satirlar .tc-tablo-kap');
   expect(await satirlar.evaluate((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth), 'önizleme satırları ekrandan taşmaz').toBeLessThanOrEqual(0);
-  await dokunmaBoyu(page, page.getByRole('button', { name: 'Logo\'da ara' }), page.getByRole('button', { name: 'Seçilenleri al (2)' }), page.locator('.tc-sla-kutu-alan').first());
+  await dokunmaBoyu(page, araDugmesi(page), page.getByRole('button', { name: 'Seçilenleri al (2)' }), page.locator('.tc-sla-kutu-alan:visible').first());
 
   await sekmeler.getByRole('tab', { name: /Eksikli/ }).click();
   await expect(page.getByRole('checkbox')).toHaveCount(0);
@@ -78,10 +87,11 @@ test('Talepler > Logo\'dan al: eksiksizler seçili, eksiklide seçim yok, her fi
   await sayfaTasmaz(page);
 });
 
-test('Talepler başlığında "Logo\'dan al" yalnız Logo araması açıkken; sayfaya götürür', async ({ page, ac }) => {
+test('Talepler başlığında tek "Logo\'da ara"; ayrı "Logo\'dan al" yok, eski adres listeye döner (4291)', async ({ page, ac }) => {
   await page.route('**/api/logo/belge-arama-durumu', (r) => r.fulfill({ json: { acik: true, neden: null } }));
   await ac('/satin-alma/talepler');
-  await page.getByRole('button', { name: 'Logo\'dan al' }).click();
-  await expect(page).toHaveURL(/\/satin-alma\/talepler\/logodan-al$/);
-  await expect(page.getByLabel('Talep fiş no, proje ya da malzeme kodu')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Logo\'da ara' })).toBeVisible({ timeout: 25_000 });
+  await expect(page.getByRole('button', { name: 'Logo\'dan al' })).toHaveCount(0);
+  await ac('/satin-alma/talepler/logodan-al');
+  await expect(page).toHaveURL(/\/satin-alma\/talepler$/);
 });

@@ -8,10 +8,11 @@ import { api, ApiHatasi } from '../../../ortak/veri/api.ts';
 import '../../../ortak/arayuz/index.ts';
 import { DEFAULT_SETTINGS } from '../merkez/constants.ts';
 import { S, V, bump } from '../merkez/store.ts';
-import { TalepLogodanAl } from './TalepLogodanAl.tsx';
+import { TalepAlmaPaneli } from './TalepLogodanAl.tsx';
 import { Talepler } from './Talepler.tsx';
 
-// 4268 (karar a): Talepler > Logo'dan al. Sunucu cevapları sahte (ORN-); alma her fiş için ayrı komut, ardından arama yeniden okunur.
+// 4268 (karar a) + 4291 (karar a): Talepler'de tek "Logo'da ara" penceresi; alabilen pencerede durum, satırın yanında Al ve toplu alma görür.
+// Sunucu cevapları sahte (ORN-); alma her fiş için ayrı komut, ardından arama yeniden okunur.
 const satir = (ref: number, durum: LogodanTalepKaydi['satirlar'][number]['durum'], ek: Partial<LogodanTalepKaydi['satirlar'][number]> = {}) => ({
   logoKayitNo: ref, logoKodu: `ORN-M-${String(ref)}`, logoAdi: null, malzemeNo: durum === 'kart-yok' ? null : ref, malzemeKodu: `ORN-M-${String(ref)}`, malzemeAdi: 'ORN kart',
   miktar: '4', karsilanan: '0', kalan: '4', birim: 'ADET', durum, ...ek,
@@ -34,10 +35,7 @@ function ciz(ic: React.ReactNode, islemler: string[]) {
   istemci.setQueryData(anahtarlar.oturum, { id: 1, ad: 'ORN Kişi', islemler });
   return render(<QueryClientProvider client={istemci}><MemoryRouter>{ic}</MemoryRouter></QueryClientProvider>);
 }
-const ara = () => {
-  fireEvent.change(screen.getByLabelText('Talep fiş no, proje ya da malzeme kodu'), { target: { value: 'ORN-TF' } });
-  fireEvent.click(screen.getByRole('button', { name: "Logo'da ara" }));
-};
+const panel = (islemler: string[]) => ciz(<TalepAlmaPaneli aranan="ORN-TF" />, islemler);
 
 beforeEach(() => {
   document.body.innerHTML = '<main id="main"></main>';
@@ -47,25 +45,69 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-describe('4268 Talepler > Logo\'dan al', () => {
-  it('düğme yalnız satın alma yazana ve Logo araması açıkken görünür', async () => {
-    let acik = true;
-    vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol === '/logo/belge-arama-durumu' ? { acik, neden: null } : {}) as never);
+describe('4268/4291 Talepler > Logo\'da ara ve al', () => {
+  it('tek düğme: başlıkta yalnız "Logo\'da ara"; alabilene pencerede alma araması, okuyana belge araması', async () => {
+    const get = vi.spyOn(api, 'get').mockImplementation(async (yol: string) => (yol === '/logo/belge-arama-durumu'
+      ? { acik: true, neden: null }
+      : yol.startsWith('/logo/talep-alma') ? ARAMA : { durum: 'tamam', ileti: null, fiyatGorunur: false, belgeler: [] }) as never);
+    const pencereAra = async () => {
+      fireEvent.click(await screen.findByRole('button', { name: "Logo'da ara" }));
+      const p = await screen.findByRole('dialog');
+      fireEvent.change(within(p).getByLabelText('Aranan'), { target: { value: 'ORN-TF' } });
+      fireEvent.click(within(p).getByRole('button', { name: 'Ara' }));
+      return p;
+    };
     ciz(<Talepler />, ['satin-alma.oku', 'satin-alma.yaz']);
-    expect(await screen.findByRole('button', { name: "Logo'dan al" })).toBeTruthy();
-    cleanup();
-    ciz(<Talepler />, ['satin-alma.oku']);
-    await waitFor(() => expect(screen.queryByRole('button', { name: "Logo'dan al" })).toBeNull());
-    cleanup();
-    acik = false;
-    ciz(<Talepler />, ['satin-alma.oku', 'satin-alma.yaz']);
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith('/logo/belge-arama-durumu'));
     expect(screen.queryByRole('button', { name: "Logo'dan al" })).toBeNull();
+    const p = await pencereAra();
+    expect(await within(p).findByRole('tab', { name: /Alınabilir/ })).toBeTruthy();
+    expect(get).toHaveBeenCalledWith('/logo/talep-alma?q=ORN-TF');
+    expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?/));
+    cleanup();
+    get.mockClear();
+    ciz(<Talepler />, ['satin-alma.oku']);
+    const p2 = await pencereAra();
+    await waitFor(() => expect(get).toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/belge-ara\?tur=talep&q=ORN-TF/)));
+    expect(get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/logo\/talep-alma/));
+    expect(within(p2).queryByRole('button', { name: 'Al' })).toBeNull();
+  });
+
+  it('satırdaki Al yalnız o fişi alır; satır "Alındı" olur, seçimden ve sayaçtan düşer, öteki seçim kalır', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ARAMA as never);
+    const post = vi.spyOn(api, 'post').mockImplementation(async () => ({ talepId: 't1', talepNo: 'ST-2026-058', kalemSayisi: 1 }) as never);
+    panel(['satin-alma.oku', 'satin-alma.yaz']);
+    await screen.findByRole('tab', { name: /Alınabilir/ });
+    expect(screen.getByRole('button', { name: /Seçilenleri al \(2\)/ })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Al' })[0]!);
+    await screen.findByText('Alma sonucu');
+    expect(post.mock.calls.map((c) => c[1])).toEqual([{ logoKayitNo: 1 }]);
+    expect(await screen.findByText('Alındı')).toBeTruthy();
+    expect((screen.getByRole('checkbox', { name: 'ORN-TF-2 seç' }) as HTMLInputElement).checked).toBe(true);
+    expect((screen.getByRole('checkbox', { name: 'ORN-TF-1 seç' }) as HTMLInputElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: /Seçilenleri al \(1\)/ })).toBeTruthy();
+  });
+
+  it('boş sekmede toplu alma çubuğu çizilmez', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ({ ...ARAMA, kayitlar: ARAMA.kayitlar.filter((k) => k.durum !== 'alinabilir') }) as never);
+    panel(['satin-alma.oku', 'satin-alma.yaz']);
+    await screen.findByRole('tab', { name: /Alınabilir/ });
+    expect(screen.queryByRole('button', { name: /Seçilenleri al/ })).toBeNull();
+  });
+
+  it('satırdaki Al yalnız Alınabilir sekmesinde; Eksikli ve CORE\'da sekmelerinde yok', async () => {
+    vi.spyOn(api, 'get').mockImplementation(async () => ARAMA as never);
+    panel(['satin-alma.oku', 'satin-alma.yaz']);
+    await screen.findByRole('tab', { name: /Alınabilir/ });
+    expect(screen.getAllByRole('button', { name: 'Al' }).length).toBeGreaterThan(0);
+    for (const ad of [/Eksikli/, /CORE'da/]) {
+      fireEvent.click(screen.getByRole('tab', { name: ad }));
+      expect(screen.queryByRole('button', { name: 'Al' })).toBeNull();
+    }
   });
 
   it('yetkisiz kişi aramaz, nedeni görür', () => {
     const get = vi.spyOn(api, 'get');
-    ciz(<TalepLogodanAl />, ['satin-alma.oku', 'satin-alma.talep-ac']);
+    panel(['satin-alma.oku', 'satin-alma.talep-ac']);
     expect(screen.getByText(/satın alma talebi açma yetkisi gerekir/)).toBeTruthy();
     expect(get).not.toHaveBeenCalled();
   });
@@ -80,8 +122,7 @@ describe('4268 Talepler > Logo\'dan al', () => {
       alindi = true;
       return { talepId: 't1', talepNo: 'ST-2026-058', kalemSayisi: 1 } as never;
     });
-    ciz(<TalepLogodanAl />, ['satin-alma.oku', 'satin-alma.yaz']);
-    ara();
+    panel(['satin-alma.oku', 'satin-alma.yaz']);
     expect(await screen.findByRole('tab', { name: /Alınabilir/ })).toBeTruthy();
     expect(get).toHaveBeenCalledWith('/logo/talep-alma?q=ORN-TF');
     expect((screen.getByRole('checkbox', { name: 'ORN-TF-1 seç' }) as HTMLInputElement).checked).toBe(true);
@@ -100,14 +141,12 @@ describe('4268 Talepler > Logo\'dan al', () => {
   it('kart yok eksiği Logo geçişine götürür; Logo kapalıysa neden yazılır', async () => {
     let cevap: LogodanTalepAlmaCevabi = ARAMA;
     vi.spyOn(api, 'get').mockImplementation(async () => cevap as never);
-    ciz(<TalepLogodanAl />, ['satin-alma.oku', 'satin-alma.yaz']);
-    ara();
+    panel(['satin-alma.oku', 'satin-alma.yaz']);
     fireEvent.click(await screen.findByRole('tab', { name: /Eksikli/ }));
     expect((await screen.findByRole('link', { name: 'Logo geçişini aç' })).getAttribute('href')).toBe('/logo-gecisi');
     cleanup();
     cevap = { durum: 'kapali', ileti: 'ORN okuma kapalı.', kayitlar: [] };
-    ciz(<TalepLogodanAl />, ['satin-alma.oku', 'satin-alma.yaz']);
-    ara();
+    panel(['satin-alma.oku', 'satin-alma.yaz']);
     expect((await screen.findByRole('alert')).textContent).toBe('ORN okuma kapalı.');
   });
 });

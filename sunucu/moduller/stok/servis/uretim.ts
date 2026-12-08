@@ -34,6 +34,7 @@ import { akisAraAlanlari, akisTeslimIziYaz } from '../sorgular/uretim-akisi/sorg
 import { adimRotaYerleri } from './rota-yeri.ts';
 import type { BakiyeHam, IstekHam, TeslimHam } from '../sorgular.ts';
 import { adimParcasi } from './dis-akis.ts';
+import { elleKanalindaMi, elleMalzemeYokGec } from '../../uretim-emirleri/disari.ts';
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
 import { kartAdedi, refakatPartileriCevir, refakatKartlariniBirlestir } from './refakat.ts';
@@ -1302,8 +1303,10 @@ async function hurdaHmDus(db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari
       kalan -= a.miktar;
     }
   }
-  // Kart 3340: istasyonda yetmeyen hurda payı eksiye yazılmaz; hurda sayımı yazılmaz.
-  if (kalan > 0n) await eksikGirdiReddi(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, (statuAdaylari[0] ?? null) === null);
+  // Kart 3340: istasyonda yetmeyen hurda payı eksiye yazılmaz; hurda sayımı yazılmaz (elle girişte Uyarıyla geç'te eksiye düşer, 4275 D2c).
+  if (kalan > 0n && !(await elleEksiyeDus(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, 'fire', (statuAdaylari[0] ?? null) === null))) {
+    await eksikGirdiReddi(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, (statuAdaylari[0] ?? null) === null);
+  }
 }
 async function hurdaHmGeriAl(db: Db, y: UretimYazimi, miktar: bigint): Promise<void> {
   await cikislariGeriAl(db, y, y.malzemeId, await sorgular.geriAlinmamisHurdaCikislari(db, y.uretimEmriId, y.isEmriId ?? null, y.malzemeId, y.konumId, HURDA_ACIKLAMASI), miktar, 'fire');
@@ -1440,6 +1443,28 @@ async function eksikGirdiReddi(db: Db, y: UretimYazimi, malzemeId: number, statu
   const kart = await malzemeOzeti(db, malzemeId);
   throw dogrulama(eksikGirdiEngeli({ ilkAdim, kod: kart?.kod ?? kart?.ad ?? `#${String(malzemeId)}`, eksik, baskaEmreAyrili }));
 }
+// Kart "a" (4275 D2c, Risk D2c R1; kullanıcı 08.12 07:35: önceki adımın parçası da aynı kural): elle girişte Uyarıyla geçilen eksik girdi
+// (hammadde ya da önceki adımın statülü parçası) istasyonda kendi statüsünde partisiz eksiye düşer (onaylı eksi, kişi sayan). Eksi bakiye
+// stok iş kutusunda kalır; parti sonradan insanca bağlanır (otomatik kapama yok). Onaysız istekte de yazılır: giriş 409 ile bütün işlemi
+// geri alır. Bağlam dışında (terminal, SmartES) false: ret sürer.
+async function elleEksiyeDus(
+  db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, eksik: bigint, cikisNedeni: 'uretime_sarf' | 'fire', ilkAdim: boolean,
+): Promise<boolean> {
+  if (!(await elleEksigiGec(db, malzemeId, eksik, ilkAdim))) return false;
+  await sorgular.hareketYaz(db, hareket({
+    tur: 'cikis', malzemeId, miktar: bindenMetin(eksik), kisiId: y.kisiId, partiId: null, partiSecimi: null, kaynakKonumId: y.konumId, kaynakStatuId: statuId,
+    kaynakKaliteDurumu: 'serbest', onayliEksi: true, cikisNedeni, uretimEmriId: y.uretimEmriId, isEmriId: y.isEmriId ?? null, aciklama: y.aciklama,
+  }));
+  await bakiyeDegistir(db, { malzemeId, konumId: y.konumId, partiId: null, statuId, kaliteDurumu: 'serbest', fark: -eksik });
+  await rezerveDegistir(db, { malzemeId, statuId, uretimEmriId: y.uretimEmriId, fark: -eksik });
+  return true;
+}
+async function elleEksigiGec(db: Db, malzemeId: number, eksik: bigint, ilkAdim: boolean): Promise<boolean> {
+  if (!elleKanalindaMi(db)) return false;
+  const kart = await malzemeOzeti(db, malzemeId);
+  const ne = ilkAdim ? 'Hammadde' : 'Önceki adımın parçası';
+  return elleMalzemeYokGec(db, `${ne} (${kart?.kod ?? kart?.ad ?? `#${String(malzemeId)}`}) istasyonda ${bindenMetin(eksik)} eksik; istasyonda eksiye düşer.`);
+}
 
 // ---- 4235 (2522 a): doğrusal rotada elle verilen taşınanın havuz hesabı ---------------------------------------------------------------
 // Zincir: emrin taşınanı (ilk adımın ilk girdisi) ilk çıktılı ya da son adıma kadar statüden statüye geçer. Adımın kaynağı taşınanı çektiği
@@ -1528,7 +1553,9 @@ async function havuzMahsubu(db: Db, uretimEmriId: number, z: ElleZinciri | null,
   const sayilanOnce = yon === 'ileri' ? sayilan - q : sayilan + q;
   const kota = havuz === null ? (z.ihtiyac > z.elle ? z.ihtiyac - z.elle : 0n) : akis.giren;
   if (yon === 'geri') return havuzGeriPayi({ q, kota, cekilen: akis.cekilen, sayilanOnce });
-  const gecen = besleyen === undefined ? z.elle
+  // 4275 D2c: elle giriş önceki adım sayılmadan gelebilir; besleyenin henüz geçirmediği elle verilen de bu havuzdan geçmiş sayılır
+  // (üst sınır elle verilen). Sayılmasaydı ara adımın elle eksisi geç gelen sayımın mahsup ettiği kadar kalıcı kalırdı.
+  const gecen = besleyen === undefined || elleKanalindaMi(db) ? z.elle
     : adetMiktari(z.sayilan.get(besleyen.opNo)?.saglam ?? 0n, z.tasinan.miktar, z.tasinan.bolen) - akis.giren;
   return havuzPayi({ q, kota, cekilen: akis.cekilen, elleGecen: gecen > 0n ? gecen : 0n, sayilanOnce });
 }
@@ -1622,8 +1649,12 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       pay(sarfPayi, a.partiId, a.miktar);
       dusulen += a.miktar;
     }
-    // Kart 3340: istasyonda yetmeyen hammadde ya da önceki adımın parçası eksiye düşülmez; sayım yazılmaz.
-    if (dusulen < istenen) await eksikGirdiReddi(db, y, s.malzemeId, s.statuId, istenen - dusulen, s.statuId === null);
+    // Kart 3340: istasyonda yetmeyen hammadde ya da önceki adımın parçası eksiye düşülmez; sayım yazılmaz. Elle girişte Uyarıyla
+    // geç'te statüsüz hammadde eksiye düşer (4275 D2c).
+    if (dusulen < istenen) {
+      if (await elleEksiyeDus(db, y, s.malzemeId, s.statuId, istenen - dusulen, 'uretime_sarf', s.statuId === null)) pay(sarfPayi, null, istenen - dusulen);
+      else await eksikGirdiReddi(db, y, s.malzemeId, s.statuId, istenen - dusulen, s.statuId === null);
+    }
   }
   const tam = plan.cevirme;
   const havuzdan = tam === null ? null : await havuzMahsubu(db, y.uretimEmriId, z, tam.malzemeId, tam.kaynakStatuId, tam.miktar, 'ileri');
@@ -1645,8 +1676,16 @@ export async function uretimAdiminiYaz(db: Db, y: UretimYazimi, plan: UretimAdim
       pay(cevirmePayi, a.partiId, a.miktar);
       cevrilen += a.miktar;
     }
-    // Kart 3340: istasyonda yetmeyen parça eksiden çevrilmez; sayım yazılmaz.
-    if (cevrilen < c.miktar) await eksikGirdiReddi(db, y, c.malzemeId, c.kaynakStatuId, c.miktar - cevrilen, c.tasinan !== true);
+    // Kart 3340: istasyonda yetmeyen parça eksiden çevrilmez; sayım yazılmaz. Elle girişte Uyarıyla geç'te (4275 D2c) hammadde ya da
+    // önceki adımın parçası istasyonda kendi statüsünde partisiz eksiden çevrilir.
+    const eksik = c.miktar - cevrilen;
+    if (eksik > 0n && await elleEksigiGec(db, c.malzemeId, eksik, c.tasinan !== true)) {
+      giren = await statuTasi(db, y.kisiId, {
+        malzemeId: c.malzemeId, partiId: null, kaynakKonumId: y.konumId, hedefKonumId: y.konumId, kaynakStatuId: c.kaynakStatuId, hedefStatuId: c.hedefStatuId,
+        kaynakKalite: 'serbest', hedefKalite: kalite, miktar: eksik, aciklama: y.aciklama, uretimEmriId: y.uretimEmriId,
+      });
+      pay(cevirmePayi, null, eksik);
+    } else if (eksik > 0n) await eksikGirdiReddi(db, y, c.malzemeId, c.kaynakStatuId, eksik, c.tasinan !== true);
   }
   if (plan.giris !== null) {
     const malzemeId = plan.giris.malzemeId ?? y.malzemeId;
@@ -1743,8 +1782,18 @@ export async function rezerveyiAsmasin(db: Db, malzemeId: number, statuId: numbe
 export async function rezerveDegistir(db: Db, d: { malzemeId: number; statuId: number | null; uretimEmriId: number | null | undefined; fark: bigint }): Promise<void> {
   if (d.uretimEmriId === undefined || d.uretimEmriId === null || d.fark === 0n) return;
   const r = { malzemeId: d.malzemeId, statuId: d.statuId, uretimEmriId: d.uretimEmriId, miktar: bindenMetin(d.fark < 0n ? -d.fark : d.fark) };
-  if (d.fark > 0n) await sorgular.rezerveArtir(db, r);
-  else await sorgular.rezerveAzalt(db, r);
+  if (d.fark <= 0n) { await sorgular.rezerveAzalt(db, r); return; }
+  await sorgular.rezerveArtir(db, r);
+  if (d.statuId === null) return;
+  // 4275 D2c: elle girişin eksisi ayrılanı sıfırın altına indiremez (kısıt); statüye sonra giren (geç sayım, geri çevirme) önce eksiyi
+  // kapatır. Emir o statüden onaylı eksiyle çektiyse ayrılan statünün toplamını aşan kadar (bu artıştan çok değil) ayrılmaz; yoksa eksi
+  // kapandığında emrin zincirinde olmayan miktar kalırdı.
+  const e = await sorgular.eksiliStatuAyrilani(db, d.malzemeId, d.statuId, d.uretimEmriId);
+  if (e === null) return;
+  const toplam = binde(e.toplam);
+  const fazla = binde(e.ayrilan) - (toplam > 0n ? toplam : 0n);
+  const kes = fazla < d.fark ? fazla : d.fark;
+  if (kes > 0n) await sorgular.rezerveAzalt(db, { ...r, miktar: bindenMetin(kes) });
 }
 
 // ---- Emir açılışında ve mal kabulde serbest stoktan ayırma (kullanıcı kararı 2026-10-15) ----------------------------------------
