@@ -97,6 +97,8 @@ test('makine terminali: iş açılmadan çalışıyor rozeti ve terminal uyarıs
   const yazmalar = await kur(page, true);
   const durum = ORNEK_DURUM();
   durum.tezgahlar.find((t) => t.cihazAdi === 'ORN-T01')!.smartes = null;
+  // Uyarı kuralı yalnız çalışan tezgâhta tutar: örnek tezgâh alarmda değil, SmartES'e bağlı değil (Arayüz D4 b1, b2).
+  Object.assign(durum.tezgahlar.find((t) => t.cihazAdi === 'ORN-T05')!, { durum: 'calisiyor', calisma: 'ACTIVE', mod: 'AUTOMATIC', alarm: null, smartes: null, isMiliHizi: 1800, isMiliYuku: 40, ilerleme: 100 });
   durum.makineUyarilari = [
     { cihazAdi: 'ORN-T01', isAcilmadan: null, bekleme: 'hata', beklemeMetni: 'Sayım yazılamadı; yeniden denenecek.' },
     { cihazAdi: 'ORN-T05', isAcilmadan: { bas: '2026-12-08T08:40:00Z' }, bekleme: null, beklemeMetni: null },
@@ -109,7 +111,7 @@ test('makine terminali: iş açılmadan çalışıyor rozeti ve terminal uyarıs
   await expect(page.getByRole('button', { name: /ORN-T01/ }).getByText('Sayım bekliyor')).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await kart.click();
-  await expect(page.getByRole('region', { name: 'Aktif iş' }).getByText(/İş açılmadan çalışıyor \(.+ itibarıyla\)/)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Aktif iş' }).getByText(/İş açılmadan çalışıyor \(.+ itibarıyla\)\. İşi Üretim Terminali'nden açın\./)).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(yazmalar).toEqual([]);
   expect(ag.hatalar).toEqual([]);
