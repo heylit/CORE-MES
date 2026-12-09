@@ -1,3 +1,5 @@
+import { KONTROL_DISI_TIPI_ILETISI, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
+import { ON_ROTA_KONTROL_DIS_TURLERI } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { YENI_ADIM_VARSAYILANI } from '#paylasilan/sozlesme/rota.ts';
 import type { Bagimlilik, GerceklesenKaynagi, GerceklesenTuru, KontrolNoktasi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonKomutu, SablonSahneHareketi, SartnameKapsami, TalimatAsamasi } from '#paylasilan/sozlesme/rota.ts';
 import { oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
@@ -1536,7 +1538,7 @@ export interface OnRotaAdimGirdisi {
   dis: { islem: string; tur: string } | null;
 }
 export interface OnRotaBilesenGirdisi { malzemeId: number; miktar: number }
-export interface OnRotaTipi { ad: string; aktif: boolean }
+export interface OnRotaTipi { ad: string; aktif: boolean; kod: string; grup: string | null }
 export interface OnRotaAdimi {
   // Ön rotadaki OP numarası; rota kendi numarasını verir, eşleme aktarım cevabında döner.
   onRotaOpNo: number;
@@ -1546,6 +1548,8 @@ export interface OnRotaAdimi {
   ayarDk: number | null;
   islemDk: number | null;
   makineIdleri: number[];
+  // 4298: ön rotada dış türü GKK ya da kaynağında muayene olan operasyon; rotada kaynaksız, süresiz dış kontrol adımı olur.
+  kontrolDisi: boolean;
 }
 export interface OnRotaHatasi { alan: string; ileti: string }
 
@@ -1568,15 +1572,19 @@ export function onRotaAdimlariniKur(
     const makineler = [...new Set(a.makineIdleri)];
     if (a.dis !== null && makineler.length > 0) hatalar.push({ alan: `${yer}.makineIdleri`, ileti: `${op}: dış operasyonun makinesi olmaz.` });
     if (makineler.length > ON_ROTA_AZAMI_ADAY) hatalar.push({ alan: `${yer}.makineIdleri`, ileti: `${op}: en çok ${String(ON_ROTA_AZAMI_ADAY)} makine seçilebilir.` });
+    const kontrolDisi = a.dis !== null && (ON_ROTA_KONTROL_DIS_TURLERI as readonly string[]).includes(a.dis.tur);
+    if (kontrolDisi && tip !== undefined && !kontrolTipiMi(tip)) hatalar.push({ alan: `${yer}.operasyonTipiId`, ileti: `${op}: ${KONTROL_DISI_TIPI_ILETISI}` });
     if (a.operasyonTipiId === null || tip === undefined || ad === '') continue;
     sonuc.push({
       onRotaOpNo: a.opNo,
       operasyonTipiId: a.operasyonTipiId,
       ad,
-      kaynak: a.dis !== null ? { tur: 'fason', id: null } : a.istasyonId === null ? null : { tur: 'istasyon', id: a.istasyonId },
-      ayarDk: a.ayarDk,
-      islemDk: a.birimDk,
+      kaynak: kontrolDisi ? null : a.dis !== null ? { tur: 'fason', id: null } : a.istasyonId === null ? null : { tur: 'istasyon', id: a.istasyonId },
+      // Dış kontrol adımının süresi yoktur (ön rotada girilmiş olsa da rotaya geçmez); beklemesi rotada gün olarak girilir.
+      ayarDk: kontrolDisi ? null : a.ayarDk,
+      islemDk: kontrolDisi ? null : a.birimDk,
       makineIdleri: a.dis !== null ? [] : makineler,
+      kontrolDisi,
     });
   }
   const gorulen = new Set<number>();
