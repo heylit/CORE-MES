@@ -8,6 +8,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { AdetTablosu } from './AdetTablosu.tsx';
 import { anahtarlar } from './anahtarlar.ts';
+import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa } from './satis-birimi.ts';
 import {
   BELIRSIZ_SAYI, ISKONTO_ONAY_ESIGI, belirsizSayi, bosYap, fiyatMetni, kdvDegeri, kdvKutuMetni, kdvSecimleri, miktarMetni, paraMetni, sayiGirdisi, tarihMetni, zamanMetni,
 } from './gorunum.ts';
@@ -78,7 +79,8 @@ const MALIYET_TURU: Record<MaliyetKalemi['tur'], string> = {
 // Önceki sürümün değerleri doldurulur (prototip: "Önceki sürümün değerleri dolduruldu").
 function ilkDegerler(t: TeklifAyrintiCevabi): Degerler {
   const son = t.surumler.at(-1);
-  const fiyat = new Map((son?.fiyatlar ?? []).map((f) => [f.satirId, f.birimFiyat]));
+  // 4341: satış birimli kalemde fiyat satış birimindedir (girilen hal).
+  const fiyat = new Map((son?.fiyatlar ?? []).map((f) => [f.satirId, girilenFiyat(f)]));
   return {
     fiyatlar: t.satirlar.map((s) => { const f = fiyat.get(s.id); return f === undefined || f === null ? '' : miktarMetni(f).replace(/\./g, ''); }),
     iskontoOrani: son?.iskontoOrani ? miktarMetni(son.iskontoOrani) : '0',
@@ -103,6 +105,10 @@ const karSayisi = (k: string): number | null => {
 const sayi = (m: string | null): number | null => (m === null ? null : Number(m));
 // Önerilen fiyat ekrana virgüllü yazılır; sunucuya sayiGirdisi ile noktalı gider.
 const fiyatGirdisi = (n: number): string => n.toFixed(2).replace('.', ',');
+type TalepSatiri = TeklifAyrintiCevabi['satirlar'][number];
+// 4341: satış birimli kalemde miktar ve fiyat satış birimindedir; yanında kalemin birimindeki karşılık yazılır.
+const girilenMiktar = (s: TalepSatiri): string => s.siparisBirimi?.miktar ?? s.miktar;
+const fiyatEtiketi = (s: TalepSatiri, pb: string): string => `${s.tanim} birim fiyat (${pb}${s.siparisBirimi === null ? '' : ` / ${satisBirimiKisa(s.siparisBirimi.ad)}`})`;
 const tutarMetni = (n: number | null, pb: string): string => (n === null || !Number.isFinite(n) ? '—' : paraMetni(n.toFixed(2), pb));
 
 // Kâr oranı maliyet görmeyene gösterilmez ve sorulmaz; alan zorunlu denetimine girmez (3401-1 a).
@@ -228,7 +234,8 @@ export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozelli
     const maliyet = new Map(c.kalemler.map((k) => [k.satirId, sayi(k.birimMaliyet)]));
     const yeni = teklif.satirlar.map((s, i) => {
       const m = maliyet.get(s.id);
-      return m === null || m === undefined ? (form.degerler.fiyatlar[i] ?? '') : fiyatGirdisi(m * (1 + kar / 100));
+      // Maliyet kalemin birimindedir; satış birimli kalemde öneri katsayıyla satış birimine taşınır.
+      return m === null || m === undefined ? (form.degerler.fiyatlar[i] ?? '') : fiyatGirdisi(m * (1 + kar / 100) * Number(s.siparisBirimi?.katsayi ?? 1));
     });
     if (yeni.some((f, i) => f !== form.degerler.fiyatlar[i])) form.degistir({ fiyatlar: yeni });
     // form her çizimde yenidir; öneri yalnız deneme ve kâr değişince yazılır, elle girilen fiyat başka değişiklikte korunur.
@@ -251,7 +258,7 @@ export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozelli
   // Fiyat özeti: maliyeti bilinen kalemlerle; biri bilinmiyorsa kâr yazılmaz (sıfır uydurulmaz).
   const fiyatlar = teklif.satirlar.map((s, i) => {
     const f = sayiGirdisi(d.fiyatlar[i] ?? '');
-    return f === '' || Number.isNaN(Number(f)) ? null : Number(f) * Number(s.miktar);
+    return f === '' || Number.isNaN(Number(f)) ? null : Number(f) * Number(girilenMiktar(s));
   });
   const fiyatsiz = fiyatlar.filter((f) => f === null).length;
   const satis = fiyatsiz > 0 ? null : fiyatlar.reduce<number>((a, f) => a + (f ?? 0), 0);
@@ -287,7 +294,7 @@ export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozelli
       anahtar: 'kalem', baslik: 'Kalem', hucre: ({ s, k }) => (
         <span className="tc-sp-ad">
           <strong>{s.tanim}</strong>
-          <span className="tc-sp-soluk">{`${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}`}</span>
+          <span className="tc-sp-soluk">{kalemMiktarMetni(s)}</span>
           {k?.plansiz && <Rozet ton="uyari">Plansız: elle fiyat</Rozet>}
           {maliyetGorur && k !== undefined && !k.plansiz && !gizli && k.birimMaliyet === null && <Rozet ton="uyari">Maliyet yok: kâr eklenmez, elle fiyat</Rozet>}
           {maliyetGorur && k !== undefined && !k.plansiz && !gizli && k.birimMaliyet === null && <LogoSonAlisSatirlari hammaddeler={k.hammaddeler ?? []} veri={sonAlis.data} />}
@@ -299,7 +306,7 @@ export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozelli
     {
       anahtar: 'fiyat', baslik: 'Birim fiyat', hucre: ({ s, i }) => (
         <Girdi
-          etiket={`${s.tanim} birim fiyat (${pb})`}
+          etiket={fiyatEtiketi(s, pb)}
           required
           inputMode="decimal"
           autoComplete="off"
@@ -387,15 +394,15 @@ export function TerminFiyat({ teklif, planAcikIlk, talepKirli, verildi }: Ozelli
                 <li key={s.id} className="tc-sp-kalem" aria-label={`Kalem ${i + 1}`}>
                   <div className="tc-sp-kalem-ust">
                     <strong>{s.tanim}</strong>
-                    <span className="tc-sp-soluk">{`${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}`}</span>
+                    <span className="tc-sp-soluk">{kalemMiktarMetni(s)}</span>
                   </div>
                   <Girdi
-                    etiket={`${s.tanim} birim fiyat (${pb})`}
+                    etiket={fiyatEtiketi(s, pb)}
                     required
                     inputMode="decimal"
                     autoComplete="off"
                     value={d.fiyatlar[i] ?? ''}
-                    ipucu={ilk ? undefined : `Önceki: ${fiyatMetni(teklif.surumler.at(-1)?.fiyatlar.find((f) => f.satirId === s.id)?.birimFiyat, pb)}`}
+                    ipucu={ilk ? undefined : `Önceki: ${fiyatMetni(girilenFiyat(teklif.surumler.at(-1)?.fiyatlar.find((f) => f.satirId === s.id)), pb)}`}
                     onChange={(o) => form.degistir({ fiyatlar: d.fiyatlar.map((f, j) => (j === i ? o.target.value : f)) })}
                     {...(form.hata(`fiyatlar.${i}.birimFiyat`) === undefined ? {} : { hata: form.hata(`fiyatlar.${i}.birimFiyat`) })}
                   />

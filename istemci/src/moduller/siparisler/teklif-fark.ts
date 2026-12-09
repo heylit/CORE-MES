@@ -1,4 +1,5 @@
 import type { TeklifSurumuCevabi as Surum } from '#paylasilan/sozlesme/siparisler.ts';
+import { girilenFiyat } from './satis-birimi.ts';
 
 export type KosulAlani = 'iskonto' | 'kdv' | 'teslim' | 'termin' | 'odeme' | 'gecerlilik' | 'not';
 export interface KosulFarki { alan: KosulAlani; eski: string | null; yeni: string | null }
@@ -38,11 +39,13 @@ export function surumFarki(onceki: Surum, yeni: Surum, fiyatGorur: boolean): Sur
     .filter(([alan, e, y]) => ayriMi(alan, e, y))
     .map(([alan, eski, yeniDeger]) => ({ alan, eski, yeni: yeniDeger }));
   if (!fiyatGorur) return { kosullar, kalemler: [], toplam: null };
-  const eskiFiyat = new Map(onceki.fiyatlar.map((f) => [f.satirId, f.birimFiyat]));
+  // 4341: satış birimli satırda girilen (satış birimindeki) fiyat karşılaştırılır; satırın birimi sürümler arasında değişmez (TKL-03).
+  const eskiFiyat = new Map(onceki.fiyatlar.map((f) => [f.satirId, girilenFiyat(f)]));
   const kalemler = yeni.fiyatlar.flatMap((f) => {
     const e = eskiFiyat.get(f.satirId) ?? null;
-    if (e === f.birimFiyat || (e !== null && f.birimFiyat !== null && Number(e) === Number(f.birimFiyat))) return [];
-    return [{ satirId: f.satirId, eski: e, yeni: f.birimFiyat, yuzde: e === null || f.birimFiyat === null ? null : yuzde(e, f.birimFiyat) }];
+    const y = girilenFiyat(f);
+    if (e === y || (e !== null && y !== null && Number(e) === Number(y))) return [];
+    return [{ satirId: f.satirId, eski: e, yeni: y, yuzde: e === null || y === null ? null : yuzde(e, y) }];
   });
   // Yalnız iki tarafta da genel toplam varsa genel toplamlar, yoksa ikisinde de KDV hariç toplam karşılaştırılır; KDV'li ile KDV'siz toplam karıştırılmaz.
   const genel = onceki.genelToplam !== null && yeni.genelToplam !== null;

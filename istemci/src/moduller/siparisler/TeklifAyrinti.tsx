@@ -158,7 +158,16 @@ export function TeklifAyrinti() {
         </span>
       ),
     },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (s) => `${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}` },
+    // 4341: satış biriminde girilen kalem o birimle; kalemin birimindeki karşılığı altında (siparişteki gibi).
+    {
+      anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true,
+      hucre: (s) => (s.siparisBirimi === null ? `${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}` : (
+        <span className="tc-sp-birimli">
+          <span>{`${miktarMetni(s.siparisBirimi.miktar)} ${s.siparisBirimi.ad}`}</span>
+          <span className="tc-sp-ipucu">{`${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}`}</span>
+        </span>
+      )),
+    },
   ];
 
   // 63 b: onay bekleyen teklifte iskonto ve termin onayı ayrı bekler; hangisinin beklendiği sürümden ve plan taslağından okunur.

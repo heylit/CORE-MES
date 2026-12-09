@@ -287,3 +287,7 @@
 
 /* 3996 a: sipariş birimli kalemde miktar iki satır: girilen birim, altında kartın birimindeki karşılığı. */
 .tc-sp-birimli { display: inline-grid; justify-items: end; gap: var(--b-1); }
+/* 4341: teklif kaleminde satış birimi seçilebiliyorsa beşinci sütun. */
+.tc-sp-kalem-izgara.tc-sp-kalem-satis { grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); }
+@media (max-width: 900px) { .tc-sp-kalem-izgara.tc-sp-kalem-satis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.tc-sp-karsilik { margin: 0; font-size: var(--yazi-m); font-weight: 600; font-variant-numeric: tabular-nums; }
