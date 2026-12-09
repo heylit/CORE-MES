@@ -45,7 +45,13 @@ test.describe('4273 terminal gevşek şeridi', () => {
   test('kurulumda yedi alışma satırı Uyarır: terminal "7 kural gevşek" yazar', async ({ page, ac }, bilgi) => {
     await ac('/uretim-terminali');
     // 4294 (sürüm 3 a, V1): telefon ve dik tablette tam şerit yerine durum satırında "7 kural" çipi; tam yazı çipin adında ve dokununca.
-    if (bilgi.project.name === 'g1280') await expect(page.getByText(/^7 kural gevşek/).first()).toBeVisible({ timeout: 20_000 });
+    // 1440 altında kabuğun üst çubuğunda rozet kısa yazar ("7 kural"); tam yazı ipucundadır.
+    if (bilgi.project.name === 'g1280') {
+      const rozet = page.locator('.tc-ay1-kabukta .tc-ay1-gevsek');
+      await expect(rozet).toHaveText(/^7 kural$/i, { timeout: 20_000, useInnerText: true });
+      await expect(rozet).toBeVisible();
+      await expect(rozet).toHaveAttribute('title', /^7 kural gevşek/);
+    }
     else await expect(page.getByRole('button', { name: /^7 kural gevşek/ })).toHaveText('7 kural', { timeout: 20_000 });
   });
 });

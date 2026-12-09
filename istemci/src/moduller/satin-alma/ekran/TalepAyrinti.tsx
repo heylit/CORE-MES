@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { DurumKutusu, Dugme, Menu, OnayPenceresi, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
+import { useEffect, useRef, useState, type RefObject } from 'react';
+import { DurumKutusu, Dugme, Menu, OnayPenceresi, Pencere, Rozet, SayfaBasligi, Sekmeler, Simge, type MenuOgesi } from '../../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
 import { budgetUse, durumEtiketi } from '../merkez/calc.ts';
 import { PRIO } from '../merkez/constants.ts';
@@ -10,7 +10,7 @@ import { AYRINTI, eylemCalistir, go, toast } from '../merkez/ui.ts';
 import { dayDiff, fmtDate, money, pct, todayStr } from '../merkez/util.ts';
 import { grupMetni } from '../merkez/guncelleme-grubu.ts';
 import {
-  ADIMLAR, KARAR_SONRASI, TUTAR_ETIKETI, adimBilgisi, adimSirasi, basliktakiTutar, gecikmisMi, kimde, nextStep, render, talepBolumu, talepIslemleri, type NextBtn,
+  KARAR_SONRASI, TUTAR_ETIKETI, adimBilgisi, adimSirasi, basliktakiTutar, gecikmisMi, kimde, nextStep, render, talepBolumu, talepIslemleri, type NextBtn,
 } from '../merkez/views.ts';
 import { gelisGunu } from '../merkez/kimlik.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -18,11 +18,71 @@ import { TalepCizimleri } from '../talep/Cizimler.tsx';
 import { KimlikSeridi, durumTonu } from './KimlikSeridi.tsx';
 import { MalzemeSeridi } from './MalzemeSeridi.tsx';
 
-// Talep ayrıntısı (2412-2): yedi adım tek sekme şeridinde (biten adım onay işaretli), altında "Şimdi yapılacak" ve tek ana düğme
-// başlıkta. Seçili adımın içeriği merkezin gövdesindedir (#main); düğmeler merkezin işlemlerini adıyla çağırır.
-const ADIM_SIMGESI: Record<string, SimgeAdi> = {
-  items: 'list', rfq: 'mail', quotes: 'tag', compare: 'chart', approval: 'clipboard-check', order: 'cart', delivery: 'truck', log: 'clock',
+// Talep ayrıntısı: altı adımlı şerit (biten adım onay işaretli ve okunur, gelinmemiş adım soluk ve basılmaz), üstünde "Şimdi yapılacak"
+// ve tek ana düğme. Seçili adımın içeriği merkezin gövdesindedir (#main); düğmeler merkezin işlemlerini adıyla çağırır.
+// Merkezin yedi bölümünden "Teklif al" ve "Teklifler" tek Teklif adımıdır (içinde iki bölüm); Geçmiş ve Çizimler "Diğer" menüsündedir.
+const SERIT: readonly (readonly [anahtar: string, baslik: string, bolumler: readonly string[], simge: SimgeAdi])[] = [
+  ['items', 'Kalemler', ['items'], 'list'], ['teklif', 'Teklif', ['rfq', 'quotes'], 'tag'], ['compare', 'Karar', ['compare'], 'chart'],
+  ['approval', 'Onay', ['approval'], 'clipboard-check'], ['order', 'Sipariş', ['order'], 'cart'], ['delivery', 'Teslim', ['delivery'], 'truck'],
+];
+const BOLUM_ADI: Record<string, string> = {
+  items: 'Kalemler', rfq: 'Teklif al', quotes: 'Teklifler', compare: 'Karar', approval: 'Onay', order: 'Sipariş', delivery: 'Teslim', log: 'Geçmiş',
 };
+export interface SeritAdimi { anahtar: string; baslik: string; bolumler: readonly string[]; simge: SimgeAdi; hal: 'bitti' | 'simdi' | 'bekliyor'; acilir: boolean; secili: boolean }
+// curI merkezin adım sırasıdır (0-6, 7 hepsi bitti, -1 iptal); Teklif al (1) ve Teklifler (2) şeritte aynı adımdır. `sunulan`:
+// "Şimdi yapılacak"ın düğmelerinin açtığı bölümler (teklif toplanırken gelen tekliflerle Karar gibi); o adım da açılır.
+export function seritAdimlari(curI: number, sec: string, sunulan: readonly string[] = []): SeritAdimi[] {
+  const simdi = curI <= 1 ? curI : curI - 1;
+  return SERIT.map(([anahtar, baslik, bolumler, simge], i) => {
+    const secili = bolumler.includes(sec);
+    // İptal talepte nerede kaldığı bilinmez; bütün adımlar bugünkü gibi okunur. Adresten açılan ileri adım da seçili kalır.
+    const acilir = curI < 0 || i <= simdi || secili || bolumler.some((b) => sunulan.includes(b));
+    return { anahtar, baslik, bolumler, simge, hal: curI < 0 ? 'bekliyor' : i < simdi ? 'bitti' : i === simdi ? 'simdi' : 'bekliyor', acilir, secili };
+  });
+}
+// Adıma basınca açılan bölüm: Teklif adımında, sıra teklif istemekteyse Teklif al, öteki hâllerde Teklifler.
+export function adimBolumu(a: Pick<SeritAdimi, 'anahtar' | 'bolumler'>, curI: number): string {
+  return a.anahtar === 'teklif' && curI !== 1 ? 'quotes' : a.bolumler[0]!;
+}
+const bolumAc = (k: string) => { V.tab = k; render(); };
+
+function AdimSeridi({ r, sec, curI, sunulan, yazar, kap }: {
+  r: PurchaseRequest; sec: string; curI: number; sunulan: readonly string[]; yazar: boolean; kap: RefObject<HTMLDivElement>;
+}) {
+  const [cizimAcik, cizimYaz] = useState(false);
+  const diger: MenuOgesi[] = [
+    { anahtar: 'log', baslik: 'Geçmiş', simge: 'clock', sec: () => { bolumAc('log'); } },
+    { anahtar: 'cizim', baslik: 'Çizimler', simge: 'file', sec: () => { cizimYaz(true); } },
+  ];
+  return (
+    <>
+      <div ref={kap} className="sa-adim-serit-kap">
+        <ol className="sa-adim-serit" aria-label="Talebin adımları">
+          {seritAdimlari(curI, sec, sunulan).map((a) => (
+            <li key={a.anahtar}>
+              <button
+                type="button" className="sa-adim" data-hal={a.hal} data-bolum={a.bolumler.join(' ')} aria-pressed={a.secili} aria-current={a.hal === 'simdi' ? 'step' : undefined}
+                disabled={!a.acilir} title={a.acilir ? undefined : 'Talep bu adıma henüz gelmedi'}
+                onClick={() => { if (!a.secili) bolumAc(adimBolumu(a, curI)); }}
+              >
+                <Simge ad={a.hal === 'bitti' ? 'check' : a.simge} boyut="k" />
+                <span>{a.baslik}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+        <Menu etiket={`${r.title}: diğer`} metin="Diğer" ogeler={diger} />
+      </div>
+      {(sec === 'rfq' || sec === 'quotes') && (
+        <Sekmeler etiket="Teklif bölümleri" secili={sec} sec={bolumAc}
+          sekmeler={[{ anahtar: 'rfq', baslik: 'Teklif al', simge: 'mail' }, { anahtar: 'quotes', baslik: 'Teklifler', simge: 'tag' }]} />
+      )}
+      <Pencere acik={cizimAcik} kapat={() => { cizimYaz(false); }} baslik={`${r.no} çizimleri`} tur="yan">
+        <TalepCizimleri talepId={r.id} yazabilir={yazar && r.status !== 'cancelled'} gorunum="satin-alma" />
+      </Pencere>
+    </>
+  );
+}
 const ISLEM_SIMGESI: Record<string, SimgeAdi> = {
   'req-edit': 'edit', rfq: 'tag', 'approval-form': 'file', 'req-uncancel': 'rotate', 'req-cancel': 'x', 'req-delete': 'trash',
 };
@@ -110,7 +170,7 @@ function BirlesikSerit({ r, yazar }: { r: PurchaseRequest; yazar: boolean }) {
 }
 
 export function TalepAyrinti() {
-  // 3442-2: talebin çizimi her adımda görünür; yazan ekler. Kanca erken dönüşten önce.
+  // 3442-2: yazan çizim ekler (Diğer > Çizimler). Kanca erken dönüşten önce.
   const yazar = (useOturum().data?.islemler ?? []).includes('satin-alma.yaz');
   const r = V.id ? S.requests[V.id] : undefined;
   // K2: Kalemler adımıyla açılan talepte kalemler ilk ekranda başlar; adım şeridi (üstündeki bilgi, bant ve çizimle) en üste kayar.
@@ -148,14 +208,9 @@ export function TalepAyrinti() {
   ];
   // Ana düğme ve menü "Şimdi yapılacak" bandında (3466-b b); iptal talepte bant yok, menü başlıkta kalır.
   const bant = r.status !== 'cancelled';
-  const sekmeler = [...ADIMLAR.map(([k, l], j) => ({
-    anahtar: k as string,
-    baslik: k === 'compare' ? 'Karar' : k === 'items' ? 'Kalemler' : k === 'quotes' ? 'Teklifler' : l,
-    simge: curI >= 0 && j < curI ? 'check' as SimgeAdi : ADIM_SIMGESI[k]!,
-  })), { anahtar: 'log', baslik: 'Geçmiş', simge: ADIM_SIMGESI.log! }];
   return (
-    <div className="sa-ekran sa-ekran-ayrinti">
-      <KimlikSeridi r={r} adim={sekmeler.find((x) => x.anahtar === sec)?.baslik ?? ''} baslik=".sa-ekran-ayrinti .tc-sbaslik" />
+    <div className="sa-ekran sa-ekran-ayrinti sa-ekran-talep-ayrinti">
+      <KimlikSeridi r={r} adim={BOLUM_ADI[sec] ?? ''} baslik=".sa-ekran-ayrinti .tc-sbaslik" />
       {geri}
       <SayfaBasligi
         baslik={r.title}
@@ -181,9 +236,8 @@ export function TalepAyrinti() {
           )}
         </div>
       )}
-      <div className="sa-ekran-cizim"><TalepCizimleri talepId={r.id} yazabilir={yazar && r.status !== 'cancelled'} bosGizle gorunum="satin-alma" /></div>
-      <div ref={seritRef}><Sekmeler etiket="Talebin adımları" secili={sec} sec={(k) => { V.tab = k; render(); }} sekmeler={sekmeler} /></div>
-      {bilgi[sec] && <p className="sa-ekran-adim-ozet">{sekmeler.find((s) => s.anahtar === sec)?.baslik}: {bilgi[sec]}</p>}
+      <AdimSeridi r={r} sec={sec} curI={curI} sunulan={n.b.flatMap((b) => (b[0] === 'tab' && b[3] ? [b[3]] : []))} yazar={yazar} kap={seritRef} />
+      {sec === 'log' ? <p className="sa-ekran-adim-ozet">Geçmiş</p> : bilgi[sec] && <p className="sa-ekran-adim-ozet">{BOLUM_ADI[sec]}: {bilgi[sec]}</p>}
     </div>
   );
 }

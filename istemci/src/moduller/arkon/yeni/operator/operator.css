@@ -1083,6 +1083,14 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 @media (max-width: 1679px) {
   .tc-ay1-kabukta .tc-ay1-cagri-yazi { display: none; }
 }
+/* Kabuk menüsü açıkken 1440 altında şerit kabuğun zil ve hesap düğmelerine taşıyordu (saat zilin üstüne biniyordu); kodlar kısalmaz,
+   yerine "kural gevşek" rozeti ve İşler düğmesi kısalır (tam adları ipucu ve aria-label'da), aralar daralır. */
+.tc-ay1-kabukta :is(.tc-ay1-gevsek, .tc-ay1-isler-dugme) [data-kisa] { display: none; }
+@media (max-width: 1439px) {
+  .tc-ay1-kabukta :is(.tc-ay1-gevsek, .tc-ay1-isler-dugme) [data-uzun] { display: none; }
+  .tc-ay1-kabukta :is(.tc-ay1-gevsek, .tc-ay1-isler-dugme) [data-kisa] { display: inline; }
+  .tc-ay1-kabukta > .tc-ay1-ust { gap: var(--b-1); }
+}
 @media (max-width: 1279px) {
   .tc-ay1-kabukta .tc-ay1-yer b > small { display: none; }
   .tc-ay1-kabukta .tc-ay1-yer:has(.tc-ay1-yer-kod) { flex: none; }

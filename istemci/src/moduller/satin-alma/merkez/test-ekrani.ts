@@ -49,4 +49,7 @@ export function ekranKaldir(): void {
 }
 
 export const talepSatiri = (kok: ParentNode, id: string) => kok.querySelector<HTMLElement>(`tr[data-satir="${id}"]`);
-export const sekme = (kok: ParentNode, anahtar: string) => kok.querySelector<HTMLElement>(`[role="tab"][data-sekme="${anahtar}"]`);
+// Sekme ya da talep ayrıntısının adım şeridindeki düğme (4317 D4): Teklif al ve Teklifler Teklif adımının içinde alt sekmedir; adım
+// açık değilse adım düğmesi döner, adım şimdiki bölümüyle açılır.
+export const sekme = (kok: ParentNode, anahtar: string) => kok.querySelector<HTMLElement>(`[role="tab"][data-sekme="${anahtar}"]`)
+  ?? kok.querySelector<HTMLElement>(`button.sa-adim[data-bolum~="${anahtar}"]`);
