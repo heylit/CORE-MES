@@ -1,8 +1,10 @@
 /* 4318: haftalık rapor (seçenek A, tek sütun). */
 .tc-haftalik { display: flex; flex-direction: column; gap: var(--b-5); min-width: 0; }
-.tc-haftalik-ust { display: flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }
-.tc-haftalik-ust h2 { margin: 0; font-size: var(--yazi-l); display: flex; align-items: baseline; gap: var(--b-2); flex-wrap: wrap; }
+/* Oklar tarihin iki yanında tek satırda kalır; dar ekranda tarih kendi içinde sarar, başlık ilk ekranı yemez. */
+.tc-haftalik-ust { display: flex; align-items: center; gap: var(--b-2); }
+.tc-haftalik-ust h2 { min-width: 0; margin: 0; font-size: var(--yazi-l); display: flex; align-items: baseline; gap: var(--b-2); flex-wrap: wrap; }
 .tc-haftalik-hafta { color: var(--faint); font-size: var(--yazi-s); }
 .tc-haftalik-bosluk { flex: 1; }
 .tc-haftalik-gruplar { display: flex; flex-wrap: wrap; gap: var(--b-2); margin: 0 0 var(--b-3); }
 .tc-haftalik-baglanti { margin: var(--b-3) 0 0; }
+.tc-haftalik-baglanti a { color: var(--done); font-weight: 600; text-decoration: underline; }
