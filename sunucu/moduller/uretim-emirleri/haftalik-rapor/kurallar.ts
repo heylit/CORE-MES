@@ -1,4 +1,4 @@
-import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { tesisGunBasi, tesisGunu } from '#paylasilan/tesis-zamani.ts';
 
 // 4318: haftalık raporun saf kuralları. Hafta ISO haftasıdır (Pazartesi-Pazar), günler tesis saatiyle.
 
@@ -39,3 +39,33 @@ export function komsuHaftalar(aralik: HaftaAraligi, an: number | Date): { onceki
   const sonraki = gununHaftasi(gunEkle(aralik.bitis, 1));
   return { onceki: gununHaftasi(gunEkle(aralik.baslangic, -1)).hafta, sonraki: sonraki.bitis <= gecenHafta(an).bitis ? sonraki.hafta : null };
 }
+
+// --- Sayım (D2) ---
+
+// Hafta penceresi: Pazartesi tesis gün başından sonraki Pazartesi gün başına (Pazar 23:30 biten emir o haftadadır).
+export const haftaPenceresi = (a: HaftaAraligi): { bas: Date; son: Date } => ({ bas: new Date(tesisGunBasi(a.baslangic)), son: new Date(tesisGunBasi(gunEkle(a.bitis, 1))) });
+export const sonrakiHafta = (a: HaftaAraligi): HaftaAraligi => gununHaftasi(gunEkle(a.bitis, 1));
+
+// Bitiş günü (tesis saati) eksi termin, gün; termin+1 günü 01:00 biten emir 1 gün geçtir (Risk h3).
+export const sapmaGunu = (bitis: string, termin: string | null): number | null =>
+  termin === null ? null : Math.round((Date.parse(`${tesisGunu(Date.parse(bitis))}T00:00:00Z`) - Date.parse(`${termin}T00:00:00Z`)) / GUN_MS);
+
+export interface SayimGirdisi { saglam: number | null; hurda: number; termin: string | null; bitis: string }
+export interface Ozet { tamamlanan: number; zamaninda: number | null; terminiYok: number; saglam: number | null; hurda: number | null }
+// Zamanında oranı yalnız termini olan emirlerdendir; termini olan yoksa null (sıfır uydurulmaz). Sağlamı bilinmeyen emir toplamı
+// boşaltmaz, bilinen yoksa null.
+export function ozetle(emirler: readonly SayimGirdisi[]): Ozet {
+  const terminli = emirler.filter((e) => e.termin !== null);
+  const zamaninda = terminli.filter((e) => (sapmaGunu(e.bitis, e.termin) ?? 1) <= 0).length;
+  const saglamlar = emirler.flatMap((e) => (e.saglam === null ? [] : [e.saglam]));
+  return {
+    tamamlanan: emirler.length,
+    zamaninda: terminli.length === 0 ? null : zamaninda / terminli.length,
+    terminiYok: emirler.length - terminli.length,
+    saglam: saglamlar.length === 0 ? null : saglamlar.reduce((t, x) => t + x, 0),
+    hurda: emirler.length === 0 ? null : emirler.reduce((t, e) => t + e.hurda, 0),
+  };
+}
+
+// Plan bitişi (tesis günü) termini aşıyorsa gelecek hafta satırı uyarı taşır; plan yoksa uyarı yok.
+export const planRiski = (planBitis: string | null, termin: string): boolean => planBitis !== null && tesisGunu(Date.parse(planBitis)) > termin;
