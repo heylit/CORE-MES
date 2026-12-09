@@ -20,6 +20,8 @@ describe('satin-alma teslim performansı (4324 D2, gerçek PostgreSQL)', () => {
   let app: FastifyInstance;
   let yonetici = '';
   let operator = '';
+  // Okuyup yazamayan (Test 4324 D4a): yazma ucunun yetkisi okumaya düşerse 403 testi bunu yakalar.
+  let okuyucu = '';
   let kisiId = 0;
   let kartNo = 0;
   let sayac = 0;
@@ -81,6 +83,14 @@ describe('satin-alma teslim performansı (4324 D2, gerçek PostgreSQL)', () => {
       await rolAl(db, kisiId, yeni, yon?.id ?? 0);
     });
     operator = await g('sa-tp-op');
+    await ortam.vt.tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: 'Deneme performans okuyucu', kullaniciAdi: 'sa-tp-ok', parola: PAROLA });
+      const rol = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'mudur'");
+      const yon = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+      await rolAta(db, kisiId, yeni, rol?.id ?? 0);
+      await rolAl(db, kisiId, yeni, yon?.id ?? 0);
+    });
+    okuyucu = await g('sa-tp-ok');
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-SATP-', 0) ON CONFLICT (onek) DO NOTHING");
     kartNo = (await ortam.sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
@@ -170,6 +180,11 @@ describe('satin-alma teslim performansı (4324 D2, gerçek PostgreSQL)', () => {
     assert.equal((await yaz(yonetici, { anahtar: `kalem:${String(a)}`, kod: 'kalite' })).statusCode, 404);
     assert.equal((await yaz(yonetici, { anahtar: `satir:${String(a)}`, kod: 'diger' })).statusCode, 400);
     assert.equal((await yaz(operator, { anahtar: `satir:${String(a)}`, kod: 'kalite' })).statusCode, 403);
+    const kayitlar = async () => (await o().sahip.sorgu<{ kod: string }>('SELECT kod FROM satin_alma_teslim_kok_neden ORDER BY kod')).map((x) => x.kod);
+    const once = await kayitlar();
+    assert.equal((await oku(okuyucu, 'baslangic=2020-01-01&bitis=2020-01-31')).statusCode, 200);
+    assert.equal((await yaz(okuyucu, { anahtar: `satir:${String(a)}`, kod: 'kalite' })).statusCode, 403);
+    assert.deepEqual(await kayitlar(), once);
   });
 
   test('satın almayı okumayan 403; ters dönem 400', async () => {

@@ -15,7 +15,7 @@ const govde = (belge: (i: number) => number | string) => ({
   rapor: '2026-12-10',
   satirlar: [satir(1, belge(1), 'hayir'), satir(2, belge(2), 'evet'), satir(3, belge(3), 'beklemede')],
   ozet: { otd: oran(1, 2), inFull: oran(2, 2), otif: oran(1, 2), degerlendirilen: 2, beklemede: 1 },
-  pareto: { nedenler: [], secilmedi: 0 },
+  pareto: { nedenler: [], secilmedi: 1 },
 });
 const ARALIK = 'donem=aralik&baslangic=2026-11-01&bitis=2026-11-30';
 
@@ -55,5 +55,29 @@ test.describe('4324 teslim performansı', () => {
     await denetle(page);
     expect(istekler).toContain('?baslangic=2026-11-01&bitis=2026-11-30');
     await expect(page.getByRole('tab', { name: /Teslim performansı/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  test('D4 kök neden: yazabilen Seçilmedi düğmesiyle pencereyi açar; Pareto kartı seçilmeyeni sayar', async ({ page, ac }) => {
+    await besle(page);
+    await ac(`/siparisler/teslim-performansi?${ARALIK}`);
+    await expect(page.getByRole('list', { name: 'Kök nedenler, çoktan aza' })).toContainText('1 satır · %100', { timeout: 15_000 });
+    const dugme = page.getByRole('button', { name: 'Kök neden: seçilmedi, değiştir' }).first();
+    await dugme.scrollIntoViewIfNeeded();
+    await dugme.click();
+    const pencere = page.getByRole('dialog', { name: 'Kök neden: ORN-TP-1 / 1.2' });
+    await expect(pencere.getByLabel(/^Kök neden/)).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  });
+});
+
+// Yetkisiz: siparişleri okuyup yazamayan hesap kök nedeni yalnız görür (düğme yok); asıl denetim sunucuda (403 testi uçta).
+test.describe('4324 kök neden, yazma yetkisi olmayan', () => {
+  test.use({ hesap: 'ornek.kalite' });
+  test('Siparişler > Teslim performansı: Seçilmedi rozeti görünür, düğme yok', async ({ page, ac }) => {
+    await besle(page);
+    await ac(`/siparisler/teslim-performansi?${ARALIK}`);
+    await expect(page.getByText('OTIF: Hayır').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Seçilmedi').first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /^Kök neden:/ })).toHaveCount(0);
   });
 });
