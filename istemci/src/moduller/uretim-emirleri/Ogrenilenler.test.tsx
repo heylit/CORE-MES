@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { useSearchParams } from 'react-router-dom';
 import type { ParcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
 import { ParcaGecmisi } from './Ogrenilenler.tsx';
-import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
 const CEVAP: ParcaOgrenilenleriCevabi = {
   malzemeNo: 12, yazabilir: false,
@@ -23,7 +23,8 @@ const CEVAP: ParcaOgrenilenleriCevabi = {
 function Sekme() {
   const [p] = useSearchParams();
   const no = p.get('no');
-  return <ParcaGecmisi malzemeNo={no === null ? null : Number(no)} />;
+  const emir = p.get('emir');
+  return <ParcaGecmisi malzemeNo={no === null ? null : Number(no)} emirId={emir === null ? null : Number(emir)} />;
 }
 const ekran = [{ yol: '/gecmis', ekran: Sekme }];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -72,5 +73,54 @@ describe('Parça geçmişi sekmesi (4320): önceki üretimler ve öğrenilenler'
     ac(ekran, '/gecmis');
     expect(await screen.findByText('Bu emir bir malzeme kartına bağlı değil; parça geçmişi tutulmaz.')).toBeTruthy();
     expect(istekler.filter((i) => i.yol.includes('parca-ogrenilenleri'))).toHaveLength(0);
+  });
+
+  it('yazamayan kişide "Öğrenilen ekle" ve Kaldır görünmez', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/parca-ogrenilenleri?malzemeNo=12': () => json(200, CEVAP) });
+    ac(ekran, '/gecmis?no=12');
+    await screen.findByRole('table', { name: 'Parçanın öğrenilenleri' });
+    expect(screen.queryByRole('button', { name: 'Öğrenilen ekle' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Notu kaldır/ })).toBeNull();
+  });
+
+  it('Öğrenilen ekle: konu, OP, etki ve metin emirle birlikte gönderilir; liste cevaptan yenilenir', async () => {
+    const yeni = { ...CEVAP, yazabilir: true, dersler: [{ ...CEVAP.dersler[1]!, id: 9, metin: 'Yeni not', opNo: 40, kategori: 'olcu' as const, etki: 'uygulanmali' as const }] };
+    const istekler = sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/parca-ogrenilenleri?malzemeNo=12': () => json(200, { ...CEVAP, yazabilir: true }),
+      'POST /uretim-emirleri/parca-ogrenilenleri': () => json(200, yeni),
+    });
+    ac(ekran, '/gecmis?no=12&emir=5');
+    fireEvent.click(await screen.findByRole('button', { name: 'Öğrenilen ekle' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Öğrenilen ekle' });
+    const kaydet = within(pencere).getByRole('button', { name: 'Kaydet' });
+    expect(kaydet.hasAttribute('disabled')).toBe(true);
+    fireEvent.change(within(pencere).getByLabelText('Konu'), { target: { value: 'olcu' } });
+    fireEvent.change(within(pencere).getByLabelText('OP (isteğe bağlı)'), { target: { value: '0' } });
+    expect(within(pencere).getByText('OP pozitif tam sayı olmalı.')).toBeTruthy();
+    fireEvent.change(within(pencere).getByLabelText('OP (isteğe bağlı)'), { target: { value: '40' } });
+    fireEvent.change(within(pencere).getByLabelText('Etki'), { target: { value: 'uygulanmali' } });
+    fireEvent.change(within(pencere).getByLabelText(/Öğrenilen/), { target: { value: '  Yeni not ' } });
+    fireEvent.click(kaydet);
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'Öğrenilen ekle' })).toBeNull(); });
+    const p = istekler.find((i) => i.yontem === 'POST');
+    expect(p?.govde).toEqual({ malzemeNo: 12, emirId: 5, opNo: 40, kategori: 'olcu', metin: 'Yeni not', etki: 'uygulanmali' });
+    expect(p?.kimlik).toBeTruthy();
+    expect(await screen.findByText('Yeni not')).toBeTruthy();
+  });
+
+  it('Kaldır: yalnız kaldırabildiği notta; onaydan sonra komut gider, not listeden kalkar', async () => {
+    const liste = { ...CEVAP, yazabilir: true, dersler: [{ ...CEVAP.dersler[0]!, kaldirabilir: true }, CEVAP.dersler[1]!] };
+    const istekler = sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/parca-ogrenilenleri?malzemeNo=12': () => json(200, liste),
+      'POST /uretim-emirleri/parca-ogrenilenleri/2/kaldir': () => json(200, { ...liste, dersler: [CEVAP.dersler[1]!] }),
+    });
+    ac(ekran, '/gecmis?no=12');
+    const dugmeler = await screen.findAllByRole('button', { name: /Notu kaldır/ });
+    expect(dugmeler).toHaveLength(1);
+    fireEvent.click(dugmeler[0]!);
+    const onay = await screen.findByRole('dialog', { name: 'Not kaldırılsın mı?' });
+    fireEvent.click(within(onay).getByRole('button', { name: 'Kaldır' }));
+    await waitFor(() => { expect(screen.queryByText('İnce cidarlı yüzde ikinci fikstürü kullanın.')).toBeNull(); });
+    expect(istekler.some((i) => i.yontem === 'POST' && i.yol === '/uretim-emirleri/parca-ogrenilenleri/2/kaldir')).toBe(true);
   });
 });

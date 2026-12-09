@@ -6,6 +6,15 @@ import type { DersSatiri, GecmisSatiri } from './sorgular.ts';
 const kategoriMi = (k: string): k is DersKategorisi => (DERS_KATEGORILERI as readonly string[]).includes(k);
 const etkiMi = (e: string): e is DersEtkisi => (DERS_ETKILERI as readonly string[]).includes(e);
 
+export const DERS_ILETILERI = {
+  malzemeYok: 'Malzeme kartı bulunamadı.',
+  emirYok: 'Üretim emri bulunamadı.',
+  baskaParca: 'Seçilen emir bu parçanın değil.',
+  dersYok: 'Öğrenilen not bulunamadı.',
+  kaldiramaz: 'Notu yalnız yazan ya da yönetici kaldırır.',
+  zatenKaldirildi: 'Not zaten kaldırılmış.',
+} as const;
+
 // Notu yazan ya da yönetici kaldırır (Risk d3).
 export const dersKaldirabilirMi = (yazanId: number, kisiId: number, yonetici: boolean): boolean => yazanId === kisiId || yonetici;
 

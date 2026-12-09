@@ -64,3 +64,15 @@ export const parcaOgrenilenleriCevabi = z.object({
   yazabilir: z.boolean(),
 });
 export type ParcaOgrenilenleriCevabi = z.output<typeof parcaOgrenilenleriCevabi>;
+
+// Yazma (D2): not parçaya yazılır; emir verilirse o emrin parçası olmalıdır ve not emrin parça revizyonunu taşır. Kişi ve zaman sunucudan.
+export const dersYazGovdesi = z.object({
+  malzemeNo: KIMLIK,
+  emirId: KIMLIK.nullable(),
+  opNo: z.number().int().positive().max(99999).nullable(),
+  kategori: z.enum(DERS_KATEGORILERI),
+  metin: z.string().trim().min(1, 'Öğrenileni yazın.').max(DERS_METIN_EN_COK),
+  etki: z.enum(DERS_ETKILERI),
+}).strict();
+export type DersYazGovdesi = z.input<typeof dersYazGovdesi>;
+export const dersParametresi = z.object({ id: z.coerce.number<number>().pipe(KIMLIK) });

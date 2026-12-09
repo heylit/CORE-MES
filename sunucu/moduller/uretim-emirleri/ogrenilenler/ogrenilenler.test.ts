@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { HAZIRLIK_MADDELERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { parcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
@@ -33,6 +35,7 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
   const cerezler = new Map<string, string>();
   const kisiler = new Map<string, number>();
   let planlama: Kullanici | null = null;
+  const yuklenen = new Map<string, Kullanici>();
   const planlamaci = (): Kullanici => {
     if (planlama === null) throw new Error('planlamacı yok');
     return planlama;
@@ -51,6 +54,13 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     const c = await app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: cerezler.get(ad) ?? '' } });
     return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
   }
+  async function yaz<T = unknown>(ad: string, yol: string, govde?: unknown): Promise<Cevap<T>> {
+    const c = await app.inject({
+      method: 'POST', url: `/api${yol}`, headers: { cookie: cerezler.get(ad) ?? '', [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
+      ...(govde === undefined ? {} : { payload: govde as object }),
+    });
+    return { durum: c.statusCode, govde: (c.body ? c.json() : undefined) as T };
+  }
   async function giris(kullaniciAdi: string): Promise<void> {
     const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
     assert.equal(g.statusCode, 200);
@@ -67,6 +77,7 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
       const k = await kullaniciYukle(db, yeni);
       if (k === null) throw new Error('kullanıcı yüklenemedi');
       if (rolKodu === 'planlama_proje') planlama = k;
+      yuklenen.set(kullaniciAdi, k);
       return yeni;
     });
     kisiler.set(kullaniciAdi, id);
@@ -280,5 +291,78 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     const g = (await okunan('planlama_proje', no)).gecmis;
     assert.equal(g.length, 20);
     assert.ok(!g.some((x) => x.emirId === parti), 'en eskisi sınırın dışında');
+  });
+
+  const not = (malzemeNo: number, ek: Record<string, unknown> = {}) => ({
+    malzemeNo, emirId: null, opNo: 30, kategori: 'fikstur', metin: '  İnce cidarda ikinci fikstür  ', etki: 'uygulanmali', ...ek,
+  });
+
+  test('yazma yetkisi iki kol: emir düzenleme yazar, kalite yazma yazar, ikisi de yoksa 403; kişi ve zaman sunucudan', async () => {
+    const no = await kartKur();
+    const islem = (ad: string) => yuklenen.get(ad)?.islemler ?? [];
+    assert.ok(islem('planlama_proje').includes('uretim-emirleri.duzenle') && !islem('planlama_proje').includes('kalite-merkezi.yaz'), 'planlama yalnız emir düzenler');
+    assert.ok(islem('kalite').includes('kalite-merkezi.yaz') && !islem('kalite').includes('uretim-emirleri.duzenle'), 'kalite yalnız kalite yazar');
+    const a = await yaz<ParcaOgrenilenleriCevabi>('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no));
+    assert.equal(a.durum, 200, JSON.stringify(a.govde));
+    const b = await yaz<ParcaOgrenilenleriCevabi>('kalite', '/uretim-emirleri/parca-ogrenilenleri', not(no, { kategori: 'olcu', etki: 'bilgi', opNo: null, metin: 'Ölçü notu' }));
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    assert.equal((await yaz('operator', '/uretim-emirleri/parca-ogrenilenleri', not(no))).durum, 403);
+    const d = parcaOgrenilenleriCevabi.parse(b.govde).dersler;
+    assert.deepEqual(d.map((x) => [x.metin, x.yazan, x.kategori, x.opNo, x.etki]), [
+      ['Ölçü notu', 'Deneme kalite', 'olcu', null, 'bilgi'], ['İnce cidarda ikinci fikstür', 'Deneme planlama_proje', 'fikstur', 30, 'uygulanmali'],
+    ]);
+    assert.equal(d[1]?.revizyonKodu, null, 'çizimi olmayan kart: revizyon null');
+  });
+
+  test('gövde: metin boş ya da 500 üstü, bilinmeyen kategori ya da etki, kişi ya da zaman alanı 400', async () => {
+    const no = await kartKur();
+    const kod = async (g: unknown) => (await yaz('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', g)).durum;
+    assert.equal(await kod(not(no, { metin: '   ' })), 400);
+    assert.equal(await kod(not(no, { metin: 'x'.repeat(501) })), 400);
+    assert.equal(await kod(not(no, { metin: 'x'.repeat(500) })), 200);
+    assert.equal(await kod(not(no, { kategori: 'bilinmeyen' })), 400);
+    assert.equal(await kod(not(no, { etki: 'zorunlu' })), 400);
+    assert.equal(await kod(not(no, { opNo: 0 })), 400);
+    assert.equal(await kod({ ...not(no), yazanId: 1 }), 400);
+    assert.equal(await kod({ ...not(no), zaman: '2020-01-01T00:00:00Z' }), 400);
+    assert.equal(await kod(not(2147483000)), 404, 'olmayan kart');
+  });
+
+  test('emirle yazılan not emrin parça revizyonunu taşır; başka parçanın emri 400, olmayan emir 404', async () => {
+    const no = await kartKur();
+    const emir = await bitmisEmir(no, { adet: 4, saglam: 4, bitis: '2026-11-01T10:00:00Z' });
+    const belge = (await o().sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN-RES-4320', 'teknik-resim', $1) RETURNING id", [yoneticiId]))!.id;
+    const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
+    await o().sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2)", [ozet, yoneticiId]);
+    const rv = (await o().sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, \"not\", antet_rev, yukleyen_id) VALUES ($1, 1, $2, 'pdf', NULL, 'B', $3) RETURNING id", [belge, ozet, yoneticiId]))!.id;
+    await o().sahip.sorgu("UPDATE uretim_emri SET parca_revizyon_kodu = 'B', parca_cizim_belge_id = $2, parca_cizim_revizyon_id = $3 WHERE id = $1", [emir, belge, rv]);
+    const c = await yaz<ParcaOgrenilenleriCevabi>('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no, { emirId: emir }));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const d = parcaOgrenilenleriCevabi.parse(c.govde).dersler[0];
+    assert.deepEqual([d?.revizyonKodu, d?.emirId], ['B', emir]);
+    assert.equal((await o().sahip.tek<{ r: number }>('SELECT revizyon_id AS r FROM uretim_emirleri_ders WHERE id = $1', [d?.id]))?.r, rv);
+    // Emrin revizyonu sonradan değişse de not yazıldığı revizyonla kalır.
+    await o().sahip.sorgu("UPDATE uretim_emri SET parca_revizyon_kodu = NULL, parca_cizim_belge_id = NULL, parca_cizim_revizyon_id = NULL WHERE id = $1", [emir]);
+    assert.equal((await okunan('planlama_proje', no)).dersler[0]?.revizyonKodu, 'B', 'Rev B\'de yazıldı');
+    assert.equal((await yaz('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(await kartKur(), { emirId: emir }))).durum, 400);
+    assert.equal((await yaz('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no, { emirId: 2147483000 }))).durum, 404);
+  });
+
+  test('kaldırma: yazan ya da yönetici; başkası 403; satır kalır, listede yok, kaldıran yazılı; ikinci kez 409, olmayan 404', async () => {
+    const no = await kartKur();
+    const c = parcaOgrenilenleriCevabi.parse((await yaz('kalite', '/uretim-emirleri/parca-ogrenilenleri', not(no))).govde);
+    const id = c.dersler[0]!.id;
+    assert.equal((await yaz('planlama_proje', `/uretim-emirleri/parca-ogrenilenleri/${String(id)}/kaldir`)).durum, 403, 'başkasının notu');
+    assert.equal((await yaz('operator', `/uretim-emirleri/parca-ogrenilenleri/${String(id)}/kaldir`)).durum, 403, 'yazma işlemi yok');
+    const k = await yaz<ParcaOgrenilenleriCevabi>('kalite', `/uretim-emirleri/parca-ogrenilenleri/${String(id)}/kaldir`);
+    assert.equal(k.durum, 200, JSON.stringify(k.govde));
+    assert.deepEqual(parcaOgrenilenleriCevabi.parse(k.govde).dersler, []);
+    const satir = await o().sahip.tek<{ metin: string; kaldiran: number; zaman: boolean }>(
+      'SELECT metin, kaldiran_id AS kaldiran, kaldirma_zamani IS NOT NULL AS zaman FROM uretim_emirleri_ders WHERE id = $1', [id]);
+    assert.deepEqual(satir, { metin: 'İnce cidarda ikinci fikstür', kaldiran: kisi('kalite'), zaman: true });
+    assert.equal((await yaz('kalite', `/uretim-emirleri/parca-ogrenilenleri/${String(id)}/kaldir`)).durum, 409);
+    const p = parcaOgrenilenleriCevabi.parse((await yaz('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no))).govde).dersler[0]!.id;
+    assert.equal((await yaz('yonetici', `/uretim-emirleri/parca-ogrenilenleri/${String(p)}/kaldir`)).durum, 200, 'yönetici başkasının notunu kaldırır');
+    assert.equal((await yaz('kalite', '/uretim-emirleri/parca-ogrenilenleri/2147483000/kaldir')).durum, 404);
   });
 });

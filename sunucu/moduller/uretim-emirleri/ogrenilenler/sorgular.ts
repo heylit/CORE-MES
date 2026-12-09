@@ -46,3 +46,36 @@ export function parcaGecmisi(db: Db, malzemeNo: number, sinir: number): Promise<
     [malzemeNo, sinir],
   );
 }
+
+// Not yazılırken emrin parçası ve sabitlenmiş parça (çizim) revizyonu.
+export function dersEmri(db: Db, emirId: number): Promise<{ malzemeNo: number | null; revizyonId: number | null; revizyonKodu: string | null } | null> {
+  return db.tek(
+    `SELECT malzeme_no AS "malzemeNo", parca_cizim_revizyon_id AS "revizyonId", parca_revizyon_kodu AS "revizyonKodu" FROM uretim_emri WHERE id = $1`,
+    [emirId],
+  );
+}
+export async function dersEkle(db: Db, d: {
+  malzemeNo: number; emirId: number | null; opNo: number | null; kategori: string; metin: string; etki: string; revizyonId: number | null;
+  revizyonKodu: string | null; yazanId: number;
+}): Promise<number> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO uretim_emirleri_ders (malzeme_no, emir_id, op_no, kategori, metin, etki, revizyon_id, revizyon_kodu, yazan_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+    [d.malzemeNo, d.emirId, d.opNo, d.kategori, d.metin, d.etki, d.revizyonId, d.revizyonKodu, d.yazanId],
+  );
+  if (r === null) throw new Error('uretim_emirleri_ders yazılamadı');
+  return r.id;
+}
+export function dersBul(db: Db, id: number, kilitle = false): Promise<{ malzemeNo: number; yazanId: number; kaldirildi: boolean } | null> {
+  return db.tek(
+    `SELECT malzeme_no AS "malzemeNo", yazan_id AS "yazanId", kaldiran_id IS NOT NULL AS kaldirildi FROM uretim_emirleri_ders WHERE id = $1${kilitle ? ' FOR UPDATE' : ''}`,
+    [id],
+  );
+}
+// Yalnız kaldırılmamış satır kaldırılır; eşanlı ikinci kaldırma satır bulamaz (false).
+export async function dersKaldir(db: Db, id: number, kisiId: number): Promise<boolean> {
+  const r = await db.tek<{ id: number }>(
+    'UPDATE uretim_emirleri_ders SET kaldiran_id = $2, kaldirma_zamani = now() WHERE id = $1 AND kaldiran_id IS NULL RETURNING id', [id, kisiId],
+  );
+  return r !== null;
+}

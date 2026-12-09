@@ -351,7 +351,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                 <StokTamamlama emir={emir} islenir ikincil />
               </>
             )}
-            {sekme === 'gecmis' && <ParcaGecmisi malzemeNo={emir.malzemeNo ?? null} />}
+            {sekme === 'gecmis' && <ParcaGecmisi malzemeNo={emir.malzemeNo ?? null} emirId={emir.id} />}
             {sekme === 'kayitlar' && (
               <>
                 <div className="tc-emir-ust">

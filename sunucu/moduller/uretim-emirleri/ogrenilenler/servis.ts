@@ -1,8 +1,13 @@
 import type { Db } from '#cekirdek/db.ts';
+import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import { DERS_YAZMA_ISLEMLERI, PARCA_GECMISI_EN_COK, type Ders, type ParcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
+import {
+  DERS_YAZMA_ISLEMLERI, PARCA_GECMISI_EN_COK, type Ders, type DersYazGovdesi, type ParcaOgrenilenleriCevabi,
+} from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
 import { kisiAdlari, kisininRolleri } from '../../kisiler/disari.ts';
-import { dersKaldirabilirMi, dersOku, gecmisOku } from './kurallar.ts';
+import { malzemeOzeti } from '../../malzemeler/disari.ts';
+import { acilisParcaRevizyonu } from '../parca-revizyonu.ts';
+import { DERS_ILETILERI, dersKaldirabilirMi, dersOku, gecmisOku } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 async function yoneticiMi(db: Db, k: Kullanici): Promise<boolean> {
@@ -17,4 +22,33 @@ export async function parcaOgrenilenleri(db: Db, kullanici: Kullanici, malzemeNo
   const dersler: Ders[] = satirlar.map((d) => dersOku(d, adlar, dersKaldirabilirMi(d.yazanId, kullanici.id, yonetici)));
   const gecmis = (await s.parcaGecmisi(db, malzemeNo, PARCA_GECMISI_EN_COK)).map(gecmisOku);
   return { malzemeNo, gecmis, dersler, yazabilir: DERS_YAZMA_ISLEMLERI.some((i) => islemVarMi(kullanici, i)) };
+}
+
+// Not yazma (D2). Emirle yazılan not o emrin sabitlenmiş parça revizyonunu, emirsiz not kartın yayındaki çizim revizyonunu taşır (Risk d1).
+export async function dersYaz(db: Db, kullanici: Kullanici, g: DersYazGovdesi): Promise<ParcaOgrenilenleriCevabi> {
+  if ((await malzemeOzeti(db, g.malzemeNo)) === null) throw bulunamadi(DERS_ILETILERI.malzemeYok);
+  let revizyon: { id: number; kod: string | null } | null = null;
+  if (g.emirId !== null) {
+    const e = await s.dersEmri(db, g.emirId);
+    if (e === null) throw bulunamadi(DERS_ILETILERI.emirYok);
+    if (e.malzemeNo !== g.malzemeNo) throw dogrulama(DERS_ILETILERI.baskaParca);
+    revizyon = e.revizyonId === null ? null : { id: e.revizyonId, kod: e.revizyonKodu };
+  } else {
+    const y = (await acilisParcaRevizyonu(db, g.malzemeNo, null, null)).yazi;
+    revizyon = y === null ? null : { id: y.revizyonId, kod: y.kod };
+  }
+  await s.dersEkle(db, {
+    malzemeNo: g.malzemeNo, emirId: g.emirId, opNo: g.opNo, kategori: g.kategori, metin: g.metin.trim(), etki: g.etki,
+    revizyonId: revizyon?.id ?? null, revizyonKodu: revizyon?.kod ?? null, yazanId: kullanici.id,
+  });
+  return parcaOgrenilenleri(db, kullanici, g.malzemeNo);
+}
+
+// Kaldırma yumuşaktır: satır ve metin kalır, kaldıran ve zaman yazılır (Risk d3). Yazan ya da yönetici kaldırır.
+export async function dersKaldirKomutu(db: Db, kullanici: Kullanici, id: number): Promise<ParcaOgrenilenleriCevabi> {
+  const d = await s.dersBul(db, id, true);
+  if (d === null) throw bulunamadi(DERS_ILETILERI.dersYok);
+  if (!dersKaldirabilirMi(d.yazanId, kullanici.id, d.yazanId !== kullanici.id && await yoneticiMi(db, kullanici))) throw yetkiYok(DERS_ILETILERI.kaldiramaz);
+  if (d.kaldirildi || !(await s.dersKaldir(db, id, kullanici.id))) throw cakisma(DERS_ILETILERI.zatenKaldirildi);
+  return parcaOgrenilenleri(db, kullanici, d.malzemeNo);
 }

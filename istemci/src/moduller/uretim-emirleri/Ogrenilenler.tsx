@@ -1,7 +1,13 @@
-import { useQuery } from '@tanstack/react-query';
-import type { Ders, DersKategorisi, OncekiUretim, ParcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
-import { DurumKutusu, Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
-import { api } from '../../ortak/veri/api.ts';
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  Ders, DersEtkisi, DersKategorisi, DersYazGovdesi, OncekiUretim, ParcaOgrenilenleriCevabi,
+} from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
+import {
+  CokSatir, Dugme, DurumKutusu, FormHucre, FormIzgara, Girdi, Kart, OnayPenceresi, Pencere, Rozet, Secim, Simge, Tablo, type Sutun,
+} from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { BOS_ZAMAN, tarihSaatMetni } from '../../ortak/veri/zaman-metni.ts';
 
 // 4320 (B): emrin "Parça geçmişi" sekmesi. Aynı parçanın son bitmiş emirleri (hesaplanır) ve öğrenilen notları; not parçaya (malzeme
@@ -38,7 +44,12 @@ const gecmisSutunlari: Sutun<OncekiUretim>[] = [
   { anahtar: 'not', baslik: 'Son durum notu', kartta: true, kartTamSatir: true, hucre: (u) => <span>{u.sonDurum ?? BOS_ZAMAN}</span> },
 ];
 
-const dersSutunlari: Sutun<Ders>[] = [
+// Sözleşmenin zod taşıyan sabitleri istemciye değer olarak girmez; sıra ve sınır burada aynıdır (sunucu yine denetler).
+const KATEGORILER: readonly DersKategorisi[] = ['sure', 'fikstur', 'takim', 'olcu', 'malzeme', 'fason', 'diger'];
+const METIN_EN_COK = 500;
+const ETKI_ADI: Record<DersEtkisi, string> = { bilgi: 'Bilgi', uygulanmali: 'Uygulanmalı' };
+
+const dersSutunlari = (kaldir: (d: Ders) => void): Sutun<Ders>[] => [
   { anahtar: 'kategori', baslik: 'Konu', hucre: (d) => `${DERS_KATEGORI_ADI[d.kategori]}${d.opNo === null ? '' : ` · OP ${String(d.opNo)}`}` },
   {
     anahtar: 'metin', baslik: 'Öğrenilen', kartta: true, kartTamSatir: true,
@@ -46,26 +57,108 @@ const dersSutunlari: Sutun<Ders>[] = [
   },
   {
     anahtar: 'etki', baslik: 'Etki', kirilmaz: true, kartRozet: true,
-    hucre: (d) => <Rozet ton={d.etki === 'uygulanmali' ? 'uyari' : 'bilgi'}>{d.etki === 'uygulanmali' ? 'Uygulanmalı' : 'Bilgi'}</Rozet>,
+    hucre: (d) => <Rozet ton={d.etki === 'uygulanmali' ? 'uyari' : 'bilgi'}>{ETKI_ADI[d.etki]}</Rozet>,
+  },
+  {
+    anahtar: 'islem', baslik: '', kirilmaz: true, kartta: true,
+    hucre: (d) => (d.kaldirabilir ? <Dugme simge="trash" onClick={() => { kaldir(d); }} aria-label={`Notu kaldır: ${d.metin}`}>Kaldır</Dugme> : null),
   },
 ];
 
-export function ParcaGecmisi({ malzemeNo }: { malzemeNo: number | null }) {
+// Yeni not: konu, OP (isteğe bağlı), etki ve metin. Emirden açılınca not o emre (ve emrin parça revizyonuna) bağlanır.
+function OgrenilenEkle({ malzemeNo, emirId, kapat }: { malzemeNo: number; emirId: number | null; kapat: () => void }) {
+  const istemci = useQueryClient();
+  const [kategori, kategoriYaz] = useState<DersKategorisi>('fikstur');
+  const [op, opYaz] = useState('');
+  const [etki, etkiYaz] = useState<DersEtkisi>('bilgi');
+  const [metin, metinYaz] = useState('');
+  const [mesgul, mesgulYaz] = useState(false);
+  const [hata, hataYaz] = useState<string | null>(null);
+  const opNo = op.trim() === '' ? null : Number(op);
+  const opGecersiz = opNo !== null && (!Number.isInteger(opNo) || opNo <= 0);
+  const kaydet = async () => {
+    mesgulYaz(true); hataYaz(null);
+    try {
+      const govde: DersYazGovdesi = { malzemeNo, emirId, opNo, kategori, metin: metin.trim(), etki };
+      const c = await api.post<ParcaOgrenilenleriCevabi>('/uretim-emirleri/parca-ogrenilenleri', govde, { istekKimligi: yeniIstekKimligi() });
+      istemci.setQueryData(parcaOgrenilenleriAnahtari(malzemeNo), c);
+      kapat();
+    } catch (h) {
+      hataYaz(hataIletisi(h, 'Öğrenilen yazılamadı.'));
+    } finally {
+      mesgulYaz(false);
+    }
+  };
+  return (
+    <Pencere acik kapat={kapat} baslik="Öğrenilen ekle"
+      alt={(
+        <>
+          <Dugme disabled={mesgul} onClick={kapat}>Vazgeç</Dugme>
+          <Dugme tur="birincil" yukleniyor={mesgul} disabled={mesgul || metin.trim() === '' || opGecersiz} onClick={() => { void kaydet(); }}>Kaydet</Dugme>
+        </>
+      )}>
+      <FormIzgara>
+        <FormHucre genislik="orta">
+          <Secim etiket="Konu" value={kategori} onChange={(o) => { kategoriYaz(o.target.value as DersKategorisi); }}
+            secenekler={KATEGORILER.map((k) => ({ deger: k, baslik: DERS_KATEGORI_ADI[k] }))} />
+        </FormHucre>
+        <FormHucre genislik="kisa">
+          <Girdi etiket="OP (isteğe bağlı)" inputMode="numeric" value={op} onChange={(o) => { opYaz(o.target.value); }} hata={opGecersiz ? 'OP pozitif tam sayı olmalı.' : undefined} />
+        </FormHucre>
+        <FormHucre genislik="orta">
+          <Secim etiket="Etki" value={etki} onChange={(o) => { etkiYaz(o.target.value as DersEtkisi); }}
+            secenekler={(['bilgi', 'uygulanmali'] as const).map((e) => ({ deger: e, baslik: e === 'uygulanmali' ? 'Sonraki üretimde uygulanmalı' : 'Bilgi' }))} />
+        </FormHucre>
+        <FormHucre genislik="tam">
+          <CokSatir etiket="Öğrenilen" required rows={4} maxLength={METIN_EN_COK} value={metin} onChange={(o) => { metinYaz(o.target.value); }}
+            ipucu={`${String(metin.length)}/${String(METIN_EN_COK)} · Not sonradan değişmez; düzeltmek için yenisini yazıp eskisini kaldırın.`} />
+        </FormHucre>
+      </FormIzgara>
+      {hata !== null && <p role="alert"><Simge ad="alert" boyut="k" /> {hata}</p>}
+    </Pencere>
+  );
+}
+
+export function ParcaGecmisi({ malzemeNo, emirId = null }: { malzemeNo: number | null; emirId?: number | null }) {
+  const istemci = useQueryClient();
   const ogrenilenler = useParcaOgrenilenleri(malzemeNo);
+  const [ekle, ekleYaz] = useState(false);
+  const [kaldirilacak, kaldirilacakYaz] = useState<Ders | null>(null);
+  const [kaldiriliyor, kaldiriliyorYaz] = useState(false);
+  const [hata, hataYaz] = useState<string | null>(null);
   if (malzemeNo === null) return <DurumKutusu durum="bos" mesaj="Bu emir bir malzeme kartına bağlı değil; parça geçmişi tutulmaz." />;
   if (ogrenilenler.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (ogrenilenler.isError) return <DurumKutusu durum="hata" hata={ogrenilenler.error} yenile={() => { void ogrenilenler.refetch(); }} />;
   const veri = ogrenilenler.data;
+  const kaldir = async (d: Ders) => {
+    kaldiriliyorYaz(true); hataYaz(null);
+    try {
+      const c = await api.post<ParcaOgrenilenleriCevabi>(`/uretim-emirleri/parca-ogrenilenleri/${String(d.id)}/kaldir`, undefined, { istekKimligi: yeniIstekKimligi() });
+      istemci.setQueryData(parcaOgrenilenleriAnahtari(malzemeNo), c);
+      kaldirilacakYaz(null);
+    } catch (h) {
+      hataYaz(hataIletisi(h, 'Not kaldırılamadı.'));
+    } finally {
+      kaldiriliyorYaz(false);
+    }
+  };
   return (
     <>
       <Kart baslik="Önceki üretimler" simge="clock">
         <Tablo etiket="Aynı parçanın önceki üretimleri" sutunlar={gecmisSutunlari} satirlar={veri.gecmis} satirAnahtari={(u) => u.emirId}
           bosMesaj="Bu parça ilk kez üretiliyor; bitmiş emri yok." />
       </Kart>
-      <Kart baslik="Öğrenilenler" simge="file">
-        <Tablo etiket="Parçanın öğrenilenleri" sutunlar={dersSutunlari} satirlar={veri.dersler} satirAnahtari={(d) => d.id}
+      <Kart baslik="Öğrenilenler" simge="file" sag={veri.yazabilir ? <Dugme simge="plus" onClick={() => { ekleYaz(true); }}>Öğrenilen ekle</Dugme> : undefined}>
+        <Tablo etiket="Parçanın öğrenilenleri" sutunlar={dersSutunlari((d) => { hataYaz(null); kaldirilacakYaz(d); })} satirlar={veri.dersler} satirAnahtari={(d) => d.id}
           bosMesaj="Bu parça için henüz öğrenilen not yok." />
       </Kart>
+      {ekle && <OgrenilenEkle malzemeNo={malzemeNo} emirId={emirId} kapat={() => { ekleYaz(false); }} />}
+      <OnayPenceresi acik={kaldirilacak !== null} baslik="Not kaldırılsın mı?" onayMetni="Kaldır" tehlikeli yukleniyor={kaldiriliyor}
+        onayla={() => { if (kaldirilacak !== null) void kaldir(kaldirilacak); }} vazgec={() => { kaldirilacakYaz(null); }}>
+        <p>Not listeden kalkar; kaydı ve kimin kaldırdığı izde kalır.</p>
+        {kaldirilacak !== null && <blockquote>{kaldirilacak.metin}</blockquote>}
+        {hata !== null && <p role="alert"><Simge ad="alert" boyut="k" /> {hata}</p>}
+      </OnayPenceresi>
     </>
   );
 }
