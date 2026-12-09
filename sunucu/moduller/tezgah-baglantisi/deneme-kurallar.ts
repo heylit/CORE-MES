@@ -1,4 +1,4 @@
-import { CEVRIM_ESIKLERI, GECIS_ESIKLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import { CEVRIM_ESIKLERI, GECIS_ESIKLERI, SAYIM_BEKLEMELERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { AlarmKaynagi, DenemePenceresi, GecisOlcutu, ProgramEslesmesi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { adAnahtari, uretimArtisiMi } from './kurallar.ts';
@@ -414,7 +414,7 @@ export type SayimYazimiKipi = 'kapali' | 'onayla' | 'dogrudan';
 // Tanınmayan ya da yazılmamış değer Onayla'dır (varsayılan, kart 4289 madde 5).
 export const sayimYazimiKipi = (deger: string | null): SayimYazimiKipi => (deger === 'dogrudan' || deger === 'kapali' ? deger : 'onayla');
 
-export const DOGRUDAN_BEKLEMELERI = ['buyuk-fark', 'asim', 'kisi-yok', 'smartes', 'okuma-yok', 'sayac-sifirlandi', 'baska-makine', 'hata'] as const;
+export const DOGRUDAN_BEKLEMELERI = SAYIM_BEKLEMELERI;
 export type DogrudanBekleme = (typeof DOGRUDAN_BEKLEMELERI)[number];
 // Operatörün Doğrudan kipte "Sayımı onayla" ile yazabildiği beklemeler (Risk d2, s3): ikisinde de karar insanındır.
 export const ONAYLA_ACAR: readonly DogrudanBekleme[] = ['buyuk-fark', 'asim'];
@@ -451,4 +451,17 @@ export function dogrudanKarari(g: { artislar: readonly Artis[]; cevrimdeParca: n
 // Risk d6: CORE reddinden sonra 1 dk, ardışık her hatada iki katı, en çok 15 dk beklenir.
 export function denemeBeklemesiMs(deneme: number): number {
   return Math.min(15, 2 ** Math.max(0, deneme - 1)) * 60_000;
+}
+
+// 4289 D4: iş açılmadan çalışan tezgâh. Tezgâh çalışıyor, son 5 dakikada en az bir üretim artışı var (deneme, ayar, Dryrun sayılmaz),
+// okuma taze ve makinede açık iş yok. Başı, makinenin son kullanımının bitişinden (yoksa bakılan pencerenin başından) sonraki ilk
+// üretim artışıdır. Uyarı yoksa null.
+export const IS_ACILMADAN_PENCERE_MS = 5 * 60_000;
+export function isAcilmadan(g: {
+  durum: string; okumaTaze: boolean; acikIsVar: boolean; artislar: readonly Artis[]; simdi: number;
+}): { bas: number } | null {
+  if (g.durum !== 'calisiyor' || !g.okumaTaze || g.acikIsVar) return null;
+  const uretim = g.artislar.filter((a) => a.uretim && a.adet > 0 && a.zaman <= g.simdi);
+  if (!uretim.some((a) => a.zaman > g.simdi - IS_ACILMADAN_PENCERE_MS)) return null;
+  return { bas: Math.min(...uretim.map((a) => a.zaman)) };
 }

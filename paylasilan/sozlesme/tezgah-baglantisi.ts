@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
+import { SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 // Tezgâh bağlantısı denemesi (kart 3373, ADR 0033): tezgahların ortak MTConnect servisinden salt okunur anlık değerler.
 // Üretim kaydına, sayıma, stoğa işlenmez; yalnız SmartES'in aynı tezgah için değeriyle yan yana gösterilir.
@@ -79,6 +80,16 @@ export const tezgahDoluluguSemasi = z.object({
 });
 export type TezgahDoluluguCevabi = z.output<typeof tezgahDoluluguSemasi>;
 
+// 4289 D4: eşlenmiş makinenin pano ve terminal uyarısı: iş açılmadan çalışıyor (ilk üretim artışının anı) ve Doğrudan kipte sayım
+// yazımının beklemesi. Uyarısı olmayan tezgâh listede yoktur.
+const tezgahMakineUyarisi = z.object({
+  cihazAdi: z.string(),
+  isAcilmadan: z.object({ bas: zamanSemasi }).nullable(),
+  bekleme: z.enum(SAYIM_BEKLEMELERI).nullable(),
+  beklemeMetni: z.string().nullable(),
+});
+export type TezgahMakineUyarisi = z.output<typeof tezgahMakineUyarisi>;
+
 export const tezgahBaglantisiDurumCevabi = z.object({
   baglanti: z.enum(TEZGAH_BAGLANTI_HALLERI),
   // Heidenhain okuması (LSV2): ayar kapalı, makine listesi yok ya da açık.
@@ -93,6 +104,7 @@ export const tezgahBaglantisiDurumCevabi = z.object({
   sonHata: z.string().nullable(),
   tezgahlar: z.array(tezgahSatiri),
   doluluk: tezgahDoluluguSemasi,
+  makineUyarilari: z.array(tezgahMakineUyarisi),
 });
 export type TezgahBaglantisiDurumCevabi = z.output<typeof tezgahBaglantisiDurumCevabi>;
 

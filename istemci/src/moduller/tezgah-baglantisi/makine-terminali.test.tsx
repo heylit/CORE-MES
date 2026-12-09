@@ -10,7 +10,7 @@ import { ORNEK_DURUS, ORNEK_SAYIM } from './fikstur-deneme.ts';
 import type { TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { act, waitFor } from '@testing-library/react';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { DURUS_TEZGAH_CALISIYOR, FARK_YOK_NOTU, KIP_METNI, MakineTerminali, ONAY_DOGRUDAN, ONAY_KIP_KAPALI, ORNEK_TERMINAL_NOTU } from './MakineTerminali.tsx';
+import { DURUS_TEZGAH_CALISIYOR, FARK_YOK_NOTU, IS_ACILMADAN_METNI, KIP_METNI, MakineTerminali, ONAY_DOGRUDAN, ONAY_KIP_KAPALI, ORNEK_TERMINAL_NOTU, SAYIM_BEKLIYOR_METNI } from './MakineTerminali.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -410,3 +410,38 @@ describe('Örnek makine terminali sayım yazımı kipi (kart 4289 D3)', () => {
     expect(screen.queryByRole('button', { name: /Yeniden dene/ })).toBeNull();
   });
 });
+
+// Kart 4289 D4: iş açılmadan çalışan tezgâh ve Doğrudan kipte bekleyen sayım (sunucunun makine uyarısı).
+describe('Örnek makine terminali makine uyarıları (kart 4289 D4)', () => {
+  const uyarili = () => {
+    const s = ORNEK_SAYIM();
+    s.makineler.push({ ...s.makineler[0]!, cihazAdi: 'ORN-T05', makine: { id: 5, kod: 'ORN-M-005', ad: 'ORN torna 2' }, isler: [] });
+    const d = ORNEK_DURUM();
+    d.makineUyarilari = [
+      { cihazAdi: 'ORN-T05', isAcilmadan: { bas: '2026-12-08T08:40:00Z' }, bekleme: null, beklemeMetni: null },
+      { cihazAdi: 'ORN-T01', isAcilmadan: null, bekleme: 'hata', beklemeMetni: 'ORN yazılamadı.' },
+    ];
+    return { sayim: s, durum: d };
+  };
+
+  it('panoda iş açılmadan çalışan kartta ve sayımı bekleyen kartta uyarı rozeti; uyarısız kartta yok', async () => {
+    ac({ ...uyarili(), adres: '/tezgah-baglantisi/terminal' });
+    const t05 = await screen.findByRole('button', { name: /ORN-T05/ });
+    expect(within(t05).getByText(IS_ACILMADAN_METNI)).toBeTruthy();
+    expect(within(t05).queryByText(SAYIM_BEKLIYOR_METNI)).toBeNull();
+    const t01 = screen.getByRole('button', { name: /ORN-T01/ });
+    expect(within(t01).getByText(SAYIM_BEKLIYOR_METNI)).toBeTruthy();
+    expect(within(t01).queryByText(IS_ACILMADAN_METNI)).toBeNull();
+  });
+
+  it('terminalde iş açılmadan çalışıyorsa üstte uyarı satırı başlangıç anıyla; uyarısız tezgâhta yok', async () => {
+    ac({ ...uyarili(), adres: '/tezgah-baglantisi/terminal?tezgah=ORN-T05' });
+    const uyari = await screen.findByRole('alert');
+    expect(uyari.textContent).toMatch(new RegExp(`^${IS_ACILMADAN_METNI} \\(.+ itibarıyla\\)\\. İşi Üretim Terminali'nden açın\\.$`));
+    cleanup();
+    ac({ adres: '/tezgah-baglantisi/terminal?tezgah=ORN-T05', sayim: uyarili().sayim });
+    expect(await screen.findByText(/terminalde açılmış iş yok/)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(IS_ACILMADAN_METNI))).toBeNull();
+  });
+});
+
