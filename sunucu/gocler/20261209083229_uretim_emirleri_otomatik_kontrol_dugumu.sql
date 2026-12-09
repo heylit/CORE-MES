@@ -21,7 +21,7 @@ CREATE TRIGGER uretim_emirleri_kontrol_dugumu_izi_bosaltilmaz BEFORE TRUNCATE ON
 CREATE FUNCTION uretim_emirleri_kontrol_dugumu_doldur() RETURNS TABLE (dolan int, kalan int) LANGUAGE sql AS $$
   WITH aday AS (
     SELECT g.id, f.dugum, f.dugum_malzeme_id, f.kaynak_op_no, f.birim_carpani,
-           (g.durum = 'bekliyor' AND f.durum = 'bekliyor')
+           (g.durum = 'bekliyor' AND f.durum = 'bekliyor' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_fason_hareketi h WHERE h.is_emri_id = f.id))
              OR (e.durum IN ('bitti', 'iptal') AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_kapanis k WHERE k.uretim_emri_id = e.id AND k.durum = 'acik')) AS uygun
       FROM uretim_emirleri_is_emri g
       JOIN uretim_emri e ON e.id = g.uretim_emri_id AND e.patlatma_id IS NOT NULL

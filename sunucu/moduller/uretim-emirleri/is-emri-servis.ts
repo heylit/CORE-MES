@@ -1729,8 +1729,10 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const istasyonlar = await aktifIstasyonlar(db);
   // 4297: çok katmanlı emirde kontrol adımı fasonun düğümünü alır; düğümsüz satır düğüm zincirini koparır (plan kök adımı alt düğümün
-  // sonundan önce başlatır, stok adımı mamulle çözer).
+  // sonundan önce başlatır, stok adımı mamulle çözer). Fason gitmeye başlamışsa adım düğümsüz kalır: düğüm, fasonu düğüm sonu olmaktan
+  // çıkarır ve sonraki dönüşün stok anahtarını değiştirir (önce dönen parça eski anahtarda kalır). Göçle aynı koşul; doldurma işlevi sonra alır.
   const dugumler = new Map((await s.dugumleriGetir(db, [emirId])).map((d) => [d.opNo, d]));
+  const gitmis = new Set((await s.fasonHareketleriGetir(db, hepsi.filter((a) => dugumler.has(a.opNo)).map((a) => a.id))).map((h) => h.isEmriId));
   // 3708: GKK seçili fason adımın arkasına fiziksel GKK, kaynağında muayene seçilinin arkasına muayene adımı girer; kontrolsüzde adım girmez.
   // Tip yoksa adım konmaz, eksik kontrol rotada uyarı olarak kalır.
   const kurulacak = [
@@ -1742,7 +1744,7 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
     const fason = hepsi.find((a) => a.opNo === k.y.oncekiOpNo);
     // Muayene süresi saat olarak rotadan gelir; planın girdisi dakikadır (fason adımın bitişinde başlar, kalite kişisinin işi).
     const sureDk = k.aciklama === OTOMATIK_MUAYENE && fason?.muayeneSuresiSaat != null ? String(Number(fason.muayeneSuresiSaat) * 60) : null;
-    const d = dugumler.get(k.y.oncekiOpNo);
+    const d = fason === undefined || fason.durum !== 'bekliyor' || gitmis.has(fason.id) ? undefined : dugumler.get(k.y.oncekiOpNo);
     const dugum = d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
     await adimlariKoy(db, kisiId, emirId, k.y.oncekiOpNo, [
       { opNo: k.y.opNo, ad: k.ad, operasyonTipiId: k.tip.id, istasyonId, tur: 'ek', ekAciklama: k.aciklama, bagimlilik: 'bekleyen', dugum, ...(sureDk === null ? {} : { ayarSuresiDk: sureDk }) },

@@ -97,6 +97,51 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
       assert.ok(Date.parse(yk.baslangic) >= Date.parse(yd.bitis), 'kök adım düğümün son adımı bitmeden başlamaz');
     });
   }
+  // 4297 (Risk c1): gitmeye başlamış fasonun arkasına sonradan giren kontrol düğümsüz kalır; düğüm fasonu düğüm sonu olmaktan çıkarır ve
+  // sonraki dönüşün stok anahtarını değiştirirdi (önce dönen parça eski anahtarda kalır). Bekleyen fasonda düğümlü girer.
+  for (const gitti of [true, false]) {
+    test(`kontrol adımı sonradan girerken fason ${gitti ? 'gitmiş: düğümsüz, fason düğüm sonu kalır' : 'bekliyor: düğümlü'} (4297)`, async () => {
+      const { makineA, yoneticiId, denemeProjeId } = durum();
+      const firma = (await o.vt().tx((db) => db.tek<{ id: number }>(
+        "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`Deneme Fason 4297 ucus ${String(gitti)}`, yoneticiId])))!.id;
+      const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+      const alt = await o.kartAc('yarimamul');
+      await o.yururlugeAlinmisRota(alt, [a(), a({ kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, bilesenler: [], kontrolTuru: 'gkk' }), a({ bilesenler: [] })]);
+      const urun = await o.mamulAc();
+      const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: [{ malzemeId: alt, miktar: 1, fireYuzde: 0 }] }), a({ bilesenler: [] }), a({ bilesenler: [] })]);
+      const tip = (aktif: boolean) => o.vt().tx((db) => db.sorgu("UPDATE istasyonlar_operasyon_tipi SET aktif = $1 WHERE kod = 'GKK'", [aktif]));
+      await tip(false);
+      try {
+        const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+        const oku = () => o.vt().tx((db) => db.sorgu<{ id: number; u: number; n: number; tur: string; fason: boolean; dugum: string | null }>(
+          `SELECT id, uretim_emri_id AS u, op_no AS n, tur, fason_firma_id IS NOT NULL AS fason, dugum
+             FROM uretim_emirleri_is_emri WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) ORDER BY sira`, [k.isEmriIdleri[0]]));
+        const once = await oku();
+        assert.ok(!once.some((x) => x.tur === 'ek'), 'GKK tipi kapalıyken kontrol adımı girmez');
+        const fason = once.find((x) => x.fason)!;
+        if (gitti) {
+          await o.vt().tx(async (db) => {
+            await db.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now(), surum = surum + 1 WHERE id = $1", [fason.id]);
+            await db.sorgu("INSERT INTO uretim_emirleri_fason_hareketi (is_emri_id, yon, adet, hurda_adet, kisi_id) VALUES ($1, 'gidis', 3, NULL, $2), ($1, 'donus', 1, 0, $2)", [fason.id, yoneticiId]);
+          });
+        }
+        await tip(true);
+        // Kökteki bir adımı fasona çevirmek emrin bütün fasonları için otomatik kontrolü yeniden kurar (uretimYeriDegistir yolu).
+        const [, k2] = once.filter((x) => x.dugum === '0').sort((x, y) => x.n - y.n);
+        const ayr = await tamam<{ emir: { surum: number } }>(c.planlama, 'GET', `/adimli-emirler/${fason.u}`);
+        const uy = await o.istek(c.planlama, 'POST', `/adimli-emirler/${fason.u}/uretim-yeri`, { opNo: k2!.n, yer: 'fason', firmaId: firma, terminGun: 5, surum: ayr.emir.surum });
+        assert.equal(uy.statusCode, 200, uy.body);
+        const sonra = await oku();
+        const kontrolAdimi = sonra[sonra.findIndex((x) => x.id === fason.id) + 1];
+        assert.equal(kontrolAdimi?.tur, 'ek', 'alt düğümdeki fasonun arkasına GKK girer');
+        assert.equal(kontrolAdimi.dugum, gitti ? null : fason.dugum, gitti ? 'gitmiş fasonun kontrolü düğümsüz' : 'bekleyen fasonun kontrolü düğümlü');
+        const dugumler = await o.vt().tx((db) => emirDugumleri(db, fason.u));
+        assert.equal(dugumler.get(fason.n)?.dugumSonu, gitti, gitti ? 'gitmiş fason düğüm sonu kalır' : 'bekleyen fason düğüm sonu olmaktan çıkar');
+      } finally {
+        await tip(true);
+      }
+    });
+  }
   test('kökteki fasonun arkasına giren GKK kök düğümünü alır; ardılı fasonun termin günü kadar bekler (4297)', async () => {
     const { makineA, yoneticiId, denemeProjeId } = durum();
     const firma = (await o.vt().tx((db) => db.tek<{ id: number }>(
