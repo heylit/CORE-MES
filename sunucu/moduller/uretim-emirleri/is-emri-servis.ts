@@ -1679,6 +1679,8 @@ export interface EklenenAdim {
   bagimlilik: 'bekleyen' | 'bagimsiz'; kopya?: IsEmriSatiri;
   // 3708: kaynağında muayene adımının sabit süresi (dakika); öteki adımda yok.
   ayarSuresiDk?: string;
+  // 4297: çok katmanlı emirde arkasına girdiği adımın düğümü; verilmezse düğümsüz (tek katmanlı emir).
+  dugum?: IsEmriGirdisi['dugum'];
 }
 export async function adimlariKoy(db: Db, kisiId: number, emirId: number, oncekiOpNo: number | null, adimlar: readonly EklenenAdim[]): Promise<number[]> {
   const tipler = await tipKimlikleri(db);
@@ -1691,7 +1693,7 @@ export async function adimlariKoy(db: Db, kisiId: number, emirId: number, onceki
       if (a.kopya !== undefined) return { ...isEmriYazisi(a.kopya, true, sira), opNo: a.opNo, tur: a.tur, ekAciklama: a.ekAciklama };
       const girdi: IsEmriGirdisi = {
         sira, opNo: a.opNo, ad: a.ad, operasyonTipiId: a.operasyonTipiId, kaynak: null, istasyonId: a.istasyonId, ayarSuresiDk: a.ayarSuresiDk ?? null, birimSureDk: null,
-        terminGun: null, bagimlilik: a.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+        terminGun: null, bagimlilik: a.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], dugum: a.dugum ?? null,
       };
       return { ...(await yaziyaCevir(db, girdi, sira, tipler)), tur: a.tur, ekAciklama: a.ekAciklama };
     });
@@ -1726,6 +1728,9 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
   if (gkk === null && muayene === null) return;
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const istasyonlar = await aktifIstasyonlar(db);
+  // 4297: çok katmanlı emirde kontrol adımı fasonun düğümünü alır; düğümsüz satır düğüm zincirini koparır (plan kök adımı alt düğümün
+  // sonundan önce başlatır, stok adımı mamulle çözer).
+  const dugumler = new Map((await s.dugumleriGetir(db, [emirId])).map((d) => [d.opNo, d]));
   // 3708: GKK seçili fason adımın arkasına fiziksel GKK, kaynağında muayene seçilinin arkasına muayene adımı girer; kontrolsüzde adım girmez.
   // Tip yoksa adım konmaz, eksik kontrol rotada uyarı olarak kalır.
   const kurulacak = [
@@ -1737,8 +1742,10 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
     const fason = hepsi.find((a) => a.opNo === k.y.oncekiOpNo);
     // Muayene süresi saat olarak rotadan gelir; planın girdisi dakikadır (fason adımın bitişinde başlar, kalite kişisinin işi).
     const sureDk = k.aciklama === OTOMATIK_MUAYENE && fason?.muayeneSuresiSaat != null ? String(Number(fason.muayeneSuresiSaat) * 60) : null;
+    const d = dugumler.get(k.y.oncekiOpNo);
+    const dugum = d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
     await adimlariKoy(db, kisiId, emirId, k.y.oncekiOpNo, [
-      { opNo: k.y.opNo, ad: k.ad, operasyonTipiId: k.tip.id, istasyonId, tur: 'ek', ekAciklama: k.aciklama, bagimlilik: 'bekleyen', ...(sureDk === null ? {} : { ayarSuresiDk: sureDk }) },
+      { opNo: k.y.opNo, ad: k.ad, operasyonTipiId: k.tip.id, istasyonId, tur: 'ek', ekAciklama: k.aciklama, bagimlilik: 'bekleyen', dugum, ...(sureDk === null ? {} : { ayarSuresiDk: sureDk }) },
     ]);
   }
 }
