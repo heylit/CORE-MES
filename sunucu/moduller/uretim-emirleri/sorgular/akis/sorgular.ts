@@ -77,6 +77,7 @@ export function akisFasonGetir(db: Db, emirId: number): Promise<AkisFasonSatiri[
 // Sayımın stok yansıması (terminal üretim girişi): adımın yeri (önceki adımlar sırayla ve son adım), girdileri ve emrin taşıdığı malzeme. Taşınan malzeme
 // statü kuralıyla aynıdır: ilk adımın ilk girdisi (bileşen kayıt sırası); alt partide kök emrin ilk adımı.
 // 1348 a: dal satırı olan adımda öncüller op numarasıyla, sırayla (boş: dal başı); satırı olmayan (1248 öncesi) adımda null.
+// sonAdim: emrin ürünü bu adımda çıkar. Üste birleşecek kolun son adımı değildir: kolun parçası üstün birleşme adımında sürer (4335).
 export interface AdimUretimSatiri { uretimEmriId: number; opNo: number; oncekiOpNolari: number[]; onculOpNolari: number[] | null; sonAdim: boolean }
 const ONCUL_OP_NOLARI = (is: string) => `(SELECT ARRAY(SELECT p.op_no FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri p ON p.id = o.oncul_is_emri_id
                     WHERE o.is_emri_id = d.is_emri_id AND p.sira < ${is}.sira ORDER BY p.sira)
@@ -86,7 +87,8 @@ export function adimUretimSatiriGetir(db: Db, isEmriId: number): Promise<AdimUre
     `SELECT i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
             ARRAY(SELECT o.op_no FROM uretim_emirleri_is_emri o WHERE o.uretim_emri_id = i.uretim_emri_id AND o.sira < i.sira ORDER BY o.sira) AS "oncekiOpNolari",
             ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
-            NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira) AS "sonAdim"
+            NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
+              AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim"
        FROM uretim_emirleri_is_emri i WHERE i.id = $1`,
     [isEmriId],
   );
@@ -376,14 +378,15 @@ export function asimlarGetir(db: Db, emirId: number, isEmriId: number): Promise<
   );
 }
 
-// Takvim (891): planlı başlangıcı ya da teslimi [baslangic, bitis] içindeki emirler; taslak, iptal ve arşiv gelmez.
+// Takvim (891): planlı başlangıcı ya da teslimi [baslangic, bitis] içindeki emirler; taslak, iptal ve arşiv gelmez. Üst kayıt (4282) gelmez:
+// partileri takvimdedir.
 export interface TakvimEmirSatiri { id: number; emirNo: string; parcaAd: string; baslangic: string | null; teslim: string | null; durum: EmirDurumu; baslamis: boolean }
 export function takvimEmirSatirlari(db: Db, baslangic: string, bitis: string): Promise<TakvimEmirSatiri[]> {
   return db.sorgu<TakvimEmirSatiri>(
     `SELECT e.id, e.emir_no AS "emirNo", e.parca_ad AS "parcaAd", ${TARIH('e.baslangic')} AS baslangic, ${TARIH('e.teslim')} AS teslim, e.durum,
             EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor') AS baslamis
        FROM uretim_emri e
-      WHERE NOT e.arsiv AND e.durum NOT IN ('taslak', 'iptal')
+      WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum NOT IN ('taslak', 'iptal')
         AND (e.baslangic BETWEEN $1::date AND $2::date OR e.teslim BETWEEN $1::date AND $2::date)
       ORDER BY e.id`,
     [baslangic, bitis],
@@ -411,7 +414,8 @@ export function adimUretimSatirlariGetir(db: Db, isEmriIdleri: readonly number[]
     `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo",
             ARRAY(SELECT o.op_no FROM uretim_emirleri_is_emri o WHERE o.uretim_emri_id = i.uretim_emri_id AND o.sira < i.sira ORDER BY o.sira) AS "oncekiOpNolari",
             ${ONCUL_OP_NOLARI('i')} AS "onculOpNolari",
-            NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira) AS "sonAdim"
+            NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri s WHERE s.uretim_emri_id = i.uretim_emri_id AND s.sira > i.sira)
+              AND (SELECT e.birlesme_op_no IS NULL FROM uretim_emri e WHERE e.id = i.uretim_emri_id) AS "sonAdim"
        FROM uretim_emirleri_is_emri i WHERE i.id = ANY($1::int[]) ORDER BY i.id`,
     [[...new Set(isEmriIdleri)]],
   );

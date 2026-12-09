@@ -8,6 +8,7 @@ import { acikTalepler } from './adim-durumu.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
 import { EMIR_YOK, ZINCIR_LISTE_DEGISTI, acikEmirIhlali, zincirIptalIhlali, zincirListesiAyni } from './kurallar.ts';
 import type { ZincirDugumu } from './kurallar.ts';
+import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
 
@@ -77,4 +78,6 @@ export async function altlariylaIptal(db: Db, kullanici: Kullanici, id: number, 
     if ((await s.ustIptalYaz(db, e.id, e.surum)) === null) throw eskiSurum();
     await emirIptalBildir(db, { uretimEmriId: e.id, kisiId: kullanici.id });
   }
+  // Zincirin altları kökle birlikte iptal edildi; yalnız kökün üstü (üst kayıtsa) kapanabilir.
+  await ustKaydiKapat(db, kok.id);
 }

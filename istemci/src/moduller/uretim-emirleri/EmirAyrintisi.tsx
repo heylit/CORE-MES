@@ -29,6 +29,7 @@ import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
 import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, saglamSayisi, zamanMetni } from './gorunum.ts';
+import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
 
 type Emir = EmirAyrintiCevabi['emir'];
@@ -132,6 +133,9 @@ function YasamSeridi({ emir, bekleme }: { emir: Emir; bekleme: Bekletme | null }
   );
 }
 
+// 4282: üst kaydın adedi partilerindedir ("2 parti, 100 adet"); özet gelmediyse yalnız "Partilerde".
+const partiMetni = (o: EmirAyrintiCevabi['partiOzeti']): string => (o ? `${String(o.parti)} parti, ${String(o.adet)} adet` : 'Partilerde');
+
 // Şu an hangi adımda: çalışan adım, yoksa sıradaki bekleyen. Adımı olmayan emirde null.
 function suAnkiAdim(il: EmirIlerlemesi | null) {
   const a = il?.adimlar ?? [];
@@ -165,7 +169,10 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
   const durdu = canli?.durusNedeni ?? null;
   const st = adim ? statu(adim.opNo) : null;
   const statuMetni = st ? `${st.ad}${st.kisi ? ` · ${st.kisi}` : ''}` : null;
-  const suAn: { deger: ReactNode; alt: ReactNode; ton?: 'uyari' | 'hata' } = bekleme ? { deger: 'Beklemede', alt: [beklemeNedeni(bekleme), bekleme.kisi.ad, beklemeSuresi(bekleme)].filter(Boolean).join(' · '), ton: 'uyari' }
+  const ust = emir.ustKayit === true;
+  const suAn: { deger: ReactNode; alt: ReactNode; ton?: 'uyari' | 'hata' } = ust && (emir.durum === 'planli' || emir.durum === 'basladi')
+    ? { deger: 'Partilerde üretilir', alt: emir.durum === 'basladi' ? 'Partilerden biri başladı' : 'Partiler henüz başlamadı' }
+    : bekleme ? { deger: 'Beklemede', alt: [beklemeNedeni(bekleme), bekleme.kisi.ad, beklemeSuresi(bekleme)].filter(Boolean).join(' · '), ton: 'uyari' }
     : emir.durum === 'iptal' ? { deger: 'İptal edildi', alt: null }
     : emir.durum === 'bitti' ? { deger: 'Bütün adımlar bitti', alt: fark }
       : emir.durum === 'taslak' ? { deger: 'Plana alınmadı', alt: 'Plana alınınca terminale gider.' }
@@ -177,11 +184,20 @@ function OzetKutulari({ emir, veri, kayitlariAc, statu, bekleme, sonDurum }: {
         } : { deger: 'Adım yok', alt: null };
   return (
     <div className="tc-emir-ozetler" role="group" aria-label="Emrin özeti">
-      <Ozet baslik="Sağlam / emir adedi" simge="check" deger={`${saglam === null ? '—' : String(saglam)} / ${String(emir.adet)}`}
-        cubuk={saglam === null || emir.adet === 0 ? null : Math.min(100, Math.floor((saglam / emir.adet) * 100))}
-        alt={canli ? `Hurda ${String(canli.hurda)}` : null} />
-      <Ozet baslik="Rota ilerlemesi" simge="route" deger={il ? `%${String(il.rota)}` : '—'} cubuk={il?.rota ?? null}
-        alt={il && biten !== null ? `${String(biten)} / ${String(il.adimlar.length)} adım bitti` : 'İş emri yok'} />
+      {ust ? (
+        <>
+          <Ozet baslik="Partiler" simge="layers" deger={partiMetni(veri.partiOzeti)} alt="Sağlam sayımı partilerde" />
+          <Ozet baslik="Rota ilerlemesi" simge="route" deger="Partilerde" alt="Adımlar partilerde yürür" />
+        </>
+      ) : (
+        <>
+          <Ozet baslik="Sağlam / emir adedi" simge="check" deger={`${saglam === null ? '—' : String(saglam)} / ${String(emir.adet)}`}
+            cubuk={saglam === null || emir.adet === 0 ? null : Math.min(100, Math.floor((saglam / emir.adet) * 100))}
+            alt={canli ? `Hurda ${String(canli.hurda)}` : null} />
+          <Ozet baslik="Rota ilerlemesi" simge="route" deger={il ? `%${String(il.rota)}` : '—'} cubuk={il?.rota ?? null}
+            alt={il && biten !== null ? `${String(biten)} / ${String(il.adimlar.length)} adım bitti` : 'İş emri yok'} />
+        </>
+      )}
       <Ozet baslik="Şu an" simge="gauge" deger={suAn.deger} alt={suAn.alt} ton={suAn.ton} />
       <div className="tc-emir-ozet">
         <span className="tc-emir-ozet-baslik"><Simge ad="clock" boyut="k" /> Son hareket</span>
@@ -288,7 +304,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                 {emir.parcaRevizyonu !== undefined && <> <span className="tc-emir-rev" data-bos={emir.parcaRevizyonu === null ? '' : undefined}>{parcaRevMetni(emir.parcaRevizyonu)}</span></>}
               </span>
               <small>
-                {emir.adet} adet · {emir.istasyon?.ad ?? 'İstasyon atanmamış'} · Açan {emir.acan.ad}
+                {emir.ustKayit === true ? `${partiMetni(ayrinti.data.partiOzeti)} · Üst kayıt, partilerde üretilir` : `${String(emir.adet)} adet · ${emir.istasyon?.ad ?? 'İstasyon atanmamış'}`} · Açan {emir.acan.ad}
                 {ayrinti.data.kolHurdasi != null && ` · Kollardaki hurda ${String(ayrinti.data.kolHurdasi)}`}
               </small>
             </div>
@@ -314,7 +330,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             {sekme === 'adimlar' && (
               <>
                 {/* Reçete ve Rota'yı okuyamayan kişi bugünkü salt okunur görünümü alır: ilerleme ve adımların durumu (1787c). */}
-                {parcalar ? parcalar.adimlar(emir.id, (g) => <AdimTablosu emirId={emir.id} malzemeNo={malzemeNo} satirlar={g.satirlar} ekleme={g.ekleme} />)
+                {parcalar ? parcalar.adimlar(emir.id, (g) => <AdimTablosu emirId={emir.id} malzemeNo={malzemeNo} satirlar={g.satirlar} ekleme={g.ekleme} ustKayit={g.ustKayit} />)
                   : (
                     <>
                       <Ilerleme emir={emir} ilerleme={ayrinti.data.ilerleme ?? null} />
@@ -335,6 +351,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             {sekme === 'malzeme' && (
               <>
                 {parcalar ? parcalar.malzeme(emir.id) : null}
+                <AlternatifSecimi emirId={emir.id} />
                 {/* 2907 (2912 a): refakat kartları malzemenin nerede olduğunu söyler. */}
                 {emir.malzemeNo != null && <RefakatKartlari emirId={emir.id} />}
                 {!parcalar && emir.malzemeNo == null && <p className="tc-emir-not">Bu emrin malzeme kartı yok.</p>}

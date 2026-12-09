@@ -27,11 +27,12 @@ export function emirAra(db: Db, metin: string, sinir: number, gizli: readonly nu
   );
 }
 
-// Operatörün araması: aynı eşleşme, yalnız istasyonda adımı olan (adımsız emirde emrin istasyonu) planlı ya da başlamış emir.
+// Operatörün araması: aynı eşleşme, yalnız istasyonda adımı olan (adımsız emirde emrin istasyonu) planlı ya da başlamış emir. Partilere
+// dağıtılmış ana emir (4282 üst kayıt) üretmez, gelmez.
 export function istasyondaEmirAra(db: Db, metin: string, istasyonId: number, sinir: number, gizli: readonly number[]): Promise<EmirAramaSatiri[]> {
   return db.sorgu<EmirAramaSatiri>(
     `SELECT e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", e.durum, ${BASLAMIS('e')} FROM uretim_emri e
-      WHERE e.durum IN ('planli', 'basladi')
+      WHERE e.durum IN ('planli', 'basladi') AND NOT e.ust_kayit
         AND (e.istasyon_id = $3 OR EXISTS (SELECT 1 FROM uretim_emirleri_is_emri a WHERE a.uretim_emri_id = e.id AND a.istasyon_id = $3))
         AND (public.arama_sade(e.emir_no) LIKE $1 OR public.arama_sade(e.parca_no) LIKE $1 OR public.arama_sade(e.parca_ad) LIKE $1)
         AND NOT (e.id = ANY($5::int[]))

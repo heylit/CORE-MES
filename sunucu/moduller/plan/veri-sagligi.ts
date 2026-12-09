@@ -4,6 +4,7 @@ import type { VeriSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { planAyarlari } from '../istasyonlar/disari.ts';
 import { durumVeEmirler } from '../recete-rota/disari.ts';
 import { vardiyaMatrisi } from '../vardiya/disari.ts';
+import { kaynakDilimiOku } from './girdi/kaynaklar.ts';
 import { planlamaCalismaKaydi } from './planlama-servis.ts';
 import { veriSagligi as kural, type VeriSagligiGirdisi } from './veri-sagligi-kurallar.ts';
 
@@ -13,7 +14,9 @@ export async function veriSagligi(db: Db, kullanici: Kullanici): Promise<VeriSag
   const { durum } = await durumVeEmirler(db, kullanici);
   const planAyarli = new Set((await planAyarlari(db)).map((a) => String(a.istasyonId)));
   const vardiyali = new Set((await vardiyaMatrisi(db)).map((m) => String(m.isMerkeziId)));
-  return kural({ durum, planAyarliIstasyonlar: planAyarli, vardiyaliMerkezler: vardiyali, tezgahlar: calismaTezgahlari(await planlamaCalismaKaydi(db)) });
+  // 4301: ayarcısız tezgâh motorun kaynak diliminden okunur (izinler gerekmez); dilimi okunamayan kategori boş (null) gelir.
+  const kaynak = await kaynakDilimiOku(db, kullanici, null);
+  return kural({ durum, planAyarliIstasyonlar: planAyarli, vardiyaliMerkezler: vardiyali, tezgahlar: calismaTezgahlari(await planlamaCalismaKaydi(db)), kaynak });
 }
 
 // Çalışma kaydı JSON'dur ve biçimi motorundur; yalnız sayılan alanlar alınır, beklenmeyen satır atlanır.

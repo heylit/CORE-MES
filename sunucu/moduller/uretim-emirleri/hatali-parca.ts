@@ -15,11 +15,12 @@ import type { EklenenAdim } from './is-emri-servis.ts';
 import {
   ADIM_ACIK_DEGIL, ADIM_SECILMELI, EMIR_YOK, FIRMA_HATALISI_GKK_DISI, firmaHatalisiIhlali, HATALI_ADET, HATALI_ADIMSIZ, HATALI_EMIR_DURDU, HATALI_KALITE_ADIMI, HATALI_KALITE_TIPI_YOK, HATALI_KAYIT_YOK,
   HATALI_NEDEN_YOK, HATALI_OP_YERI, IS_EMRI_YOK, ISTASYONSUZ_ADIM, TERMINAL_FASON, adetOnculleri, fasonMu, araOpNolari, calismaDurumu, hataliDurduMu, hataliIhlali,
-  hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri,
+  hataliArsivdeMi, hataliKarariIhlali, hataliKararNotuIhlali, hataliYolu, kabulKarariMi, kaliteIstasyonuSec, kaliteTipiSec, sayimIhlali, siradakiIsEmri, UST_KAYIT_ISLEM,
 } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { emirBitir, hataliYeri, smartesDenetimsiz } from './servis.ts';
 import * as s from './sorgular.ts';
+import { ustKaydiKapat } from './ust-kayit.ts';
 import { HATALI_LISTE_SINIRI, hataliAdimAdetleri, hataliKayitSayilari } from './sorgular/kapanis/sorgular.ts';
 import type { HataliKaydiSatiri, IsEmriSatiri } from './sorgular.ts';
 
@@ -60,6 +61,8 @@ export async function hataliKaydet(db: Db, kisiId: number, emirId: number, g: Ha
   const e = await s.ustEmirBul(db, emirId, true);
   if (e === null) throw bulunamadi(EMIR_YOK);
   if (e.malzemeNo === null) throw cakisma(HATALI_ADIMSIZ);
+  // 4282 Risk p2: üst kayıtta hatalı parça (hurda) yazılmaz; partide yazılır.
+  if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const adim = hataliAdim(hepsi, g.isEmriId);
   if (fasonMu(adim)) throw cakisma(TERMINAL_FASON);
@@ -198,6 +201,7 @@ async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, 
   const son = [...kalan].sort((a, b) => b.sira - a.sira)[0];
   await s.fasonlaBitir(db, hedefId, son?.saglamAdet ?? 0, an);
   await emirBittiBildir(db, { uretimEmriId: hedefId, saglamAdet: son?.saglamAdet ?? 0, kisiId });
+  await ustKaydiKapat(db, hedefId);
   return kolda || !durur ? null : HATALI_EMIR_DURDU;
 }
 

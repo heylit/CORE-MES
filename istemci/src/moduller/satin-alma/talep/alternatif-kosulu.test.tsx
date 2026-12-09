@@ -54,7 +54,10 @@ describe('4280 D5: talepte alternatif koşulu', () => {
     expect(yollar).toContain('/satin-alma-kabul-zarfi/21?uretimEmriId=7');
     const satir = (ad: string) => within(grup).getByText(ad).closest('label')!;
     expect(within(satir('ORN Onayli')).getByText('Müşteri onayıyla')).toBeTruthy();
-    expect(within(satir('ORN Onayli')).getByText(/Müşteri onayı üretimde aranır/)).toBeTruthy();
+    // Arayüz D5 notu: onay açıklaması kart başına değil listenin altında bir kez; rozet nedeni ipucunda.
+    expect(within(satir('ORN Onayli')).queryByText(/Müşteri onayı üretimde aranır/)).toBeNull();
+    expect(within(grup).getAllByText(/Müşteri onayı üretimde aranır/)).toHaveLength(1);
+    expect(within(satir('ORN Onayli')).getByText('Müşteri onayıyla').closest('[title]')?.getAttribute('title')).toBe('Müşteri onayı gerekir');
     expect(within(satir('ORN Onayli')).queryByText(/Müşteri onayı gerekir/)).toBeNull();
     expect(within(satir('ORN Belirsiz')).getByText('Koşullu')).toBeTruthy();
     expect(within(satir('ORN Belirsiz')).getByText('Üretim adımı bilinmiyor')).toBeTruthy();

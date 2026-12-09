@@ -18,11 +18,14 @@ export const varsayilanIsaretler = (l: readonly AlternatifKartiSecenegi[]): numb
 export function KosulRozeti({ kosul }: { kosul: AlternatifKartiSecenegi['kosul'] }) {
   if (kosul === undefined || kosul.sonuc === 'gecer') return null;
   const ad = kosul.sonuc === 'onay-ister' ? 'Müşteri onayıyla' : kosul.sonuc === 'belirsiz' ? 'Koşullu' : 'Koşul dışı';
-  return <> <Rozet ton={kosul.sonuc === 'gecmez' ? 'hata' : 'uyari'} gorunum="cizgi">{ad}</Rozet>{kosul.sonuc !== 'onay-ister' && kosul.nedenler.length > 0 && <span className="sa-talep-not"> {kosul.nedenler.join(' · ')}</span>}</>;
+  // Arayüz D5 notu: rozetin nedeni ipucunda da durur (müşteri onaylıda neden yalnız ipucundadır).
+  const neden = kosul.nedenler.join(' · ') || undefined;
+  return <> <span title={neden}><Rozet ton={kosul.sonuc === 'gecmez' ? 'hata' : 'uyari'} gorunum="cizgi">{ad}</Rozet></span>{kosul.sonuc !== 'onay-ister' && neden !== undefined && <span className="sa-talep-not"> {neden}</span>}</>;
 }
+// Müşteri onayının açıklaması kart başına değil listenin altında bir kez yazılır (Arayüz D5 notu).
+export const ONAY_NOTU = 'Müşteri onayı üretimde aranır; onay miktarı burada düşülmez.';
 const kosulIpucu = (k: AlternatifKartiSecenegi['kosul']): string | undefined =>
-  k?.sonuc === 'onay-ister' ? 'Müşteri onayı üretimde aranır; onay miktarı burada düşülmez.'
-    : k?.sonuc === 'belirsiz' ? 'Koşul bu talepte bilinmiyor; üretim emrine bağlanırken yeniden denetlenir.' : undefined;
+  k?.sonuc === 'belirsiz' ? 'Koşul bu talepte bilinmiyor; üretim emrine bağlanırken yeniden denetlenir.' : undefined;
 
 export function AlternatifKartiOzeti({ ad, tur, ozet }: { ad: string; tur: KalemAlternatifKarti['tur']; ozet: string }) {
   return (
@@ -109,6 +112,7 @@ export function AlternatifKartlari({ no, sira, secili, onceki, yeni, degistir, y
       {silinen.map((o, i) => (
         <p key={`s${String(i)}`} className="sa-talep-not"><AlternatifKartiOzeti ad={o.ad} tur={o.tur} ozet={o.ozet} /> (kart kaldırıldı; işaretlendiği hâliyle kalır)</p>
       ))}
+      {liste.some((o) => o.kosul?.sonuc === 'onay-ister') && <p className="sa-talep-not" data-alan="onay-notu">{ONAY_NOTU}</p>}
       <p className="sa-talep-not">Satın alma yalnız işaretli kartlardaki alternatifle teklif alabilir; şartlı kart varsayılan işaretsizdir. {kartAc}</p>
     </fieldset>
   );

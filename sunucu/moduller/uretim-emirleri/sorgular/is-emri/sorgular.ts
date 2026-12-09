@@ -300,11 +300,14 @@ export async function ikameAdayBilesenleri(db: Db, uretimEmriId: number, anaNo: 
        FROM uretim_emirleri_is_emri_bileseni b JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id
       WHERE i.uretim_emri_id = $1`, [uretimEmriId, anaNo, alternatifNo]))!;
 }
-export async function bilesenIkamesiYaz(db: Db, g: { uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string; kisiId: number; kart: IkameKarti | null }): Promise<number> {
+// 4280 D4: müşteri onayına dayanan ikame onayı ve onaydan düşülen miktarı taşır; elle seçimde miktar her zaman yazılır.
+export async function bilesenIkamesiYaz(db: Db, g: {
+  uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string; kisiId: number; kart: IkameKarti | null; onayId?: number | null; miktar?: string | null;
+}): Promise<number> {
   await db.sorgu(
-    `INSERT INTO uretim_emirleri_bilesen_ikamesi (uretim_emri_id, ana_malzeme_no, alternatif_malzeme_no, kaynak, kisi_id, alternatif_seti_id, alternatif_karti)
-     VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-    [g.uretimEmriId, g.anaNo, g.alternatifNo, g.kaynak, g.kisiId, g.kart?.setId ?? null, g.kart?.metin ?? null]);
+    `INSERT INTO uretim_emirleri_bilesen_ikamesi (uretim_emri_id, ana_malzeme_no, alternatif_malzeme_no, kaynak, kisi_id, alternatif_seti_id, alternatif_karti, onay_id, miktar)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+    [g.uretimEmriId, g.anaNo, g.alternatifNo, g.kaynak, g.kisiId, g.kart?.setId ?? null, g.kart?.metin ?? null, g.onayId ?? null, g.miktar ?? null]);
   return (await db.sorgu(
     `UPDATE uretim_emirleri_is_emri_bileseni b SET malzeme_no = $3 FROM uretim_emirleri_is_emri i
       WHERE i.id = b.is_emri_id AND i.uretim_emri_id = $1 AND b.malzeme_no = $2 RETURNING b.id`, [g.uretimEmriId, g.anaNo, g.alternatifNo])).length;

@@ -151,14 +151,14 @@ describe('uretim-emirleri iş emri kopyalandı olayı (1203 b; gerçek PostgreSQ
       oncekiOpNo: null, opNo: 15, tur: 'rework', ad: 'Ek işlem', operasyonTipiId: tipId, kaynak: { tur: 'makine', id: a.makine },
       ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, aciklama: null,
     };
-    const { sonuc, olaylar } = await olaylarla(() => istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/bol`, { adimSira: 2, adet: 1, surum, ekAdimlar: [ek] }));
+    const { sonuc, olaylar } = await olaylarla(() => istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/bol`, { adimSira: 2, adet: 1, surum, birlesmeOpNo: 30, ekAdimlar: [ek] }));
     assert.equal(sonuc.durum, 200, JSON.stringify(sonuc.govde));
     const kol = sonuc.govde.altEmirId;
     const kolAdimlari = await adimlari(kol);
     const yeni = (opNo: number) => kolAdimlari.find((x) => x.op === opNo)!.id;
     assert.equal(olaylar.length, 1);
     assert.deepEqual([olaylar[0]?.uretimEmriId, olaylar[0]?.kisiId], [kol, kim('planlama_proje').id]);
-    assert.deepEqual(ciftler(olaylar[0]), [[e.adimlar[1], yeni(20), 20, true], [e.adimlar[2], yeni(30), 30, true]]);
+    assert.deepEqual(ciftler(olaylar[0]), [[e.adimlar[1], yeni(20), 20, true]], 'kol OP 20 yapar, OP 30\'da katılır; OP 15 ek adım kopya değildir');
   });
 
   test('terminalde hatalı: kol yolunda kopyalanan adım, bütün adette tekrar adımı kaynak op numarasıyla bildirilir', async () => {
@@ -180,13 +180,13 @@ describe('uretim-emirleri iş emri kopyalandı olayı (1203 b; gerçek PostgreSQ
     assert.deepEqual(tekrarYolu.olaylar.map((x) => [x.uretimEmriId, ciftler(x)]), [[t.id, [[t.adimlar[0], tekrar.id, 10, true]]]]);
   });
 
-  test('dinleyici reddederse bölme bütünüyle geri alınır', async () => {
+  test('dinleyici reddederse dağıtım bütünüyle geri alınır (hiçbir parti açılmaz, ana emir üst kayıt olmaz)', async () => {
     const [a, b] = [await istasyon(), await istasyon()];
     const e = await ac(4, [a.makine, b.makine]);
     const once = await ayrinti(e.id);
     const birak = isEmriKopyalandiDinle(async () => { throw new Error('deneme reddi'); });
     try {
-      const c = await istek('planlama_proje', 'POST', `/adimli-emirler/${e.id}/bol`, { adimSira: 2, adet: 1, surum: once.surum });
+      const c = await istek('planlama_proje', 'POST', `/adimli-emirler/${e.id}/partilere-dagit`, { partiler: [{ adet: 1 }, { adet: 3 }], surum: once.surum });
       assert.equal(c.durum, 500);
     } finally {
       birak();
@@ -194,5 +194,6 @@ describe('uretim-emirleri iş emri kopyalandı olayı (1203 b; gerçek PostgreSQ
     const sonra = await ayrinti(e.id);
     assert.deepEqual([sonra.adet, sonra.surum], [once.adet, once.surum]);
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [e.id]))?.n, 0);
+    assert.equal((await o().sahip.tek<{ u: boolean }>('SELECT ust_kayit AS u FROM uretim_emri WHERE id = $1', [e.id]))?.u, false);
   });
 });
