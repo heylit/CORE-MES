@@ -30,7 +30,7 @@ const eskiYetki = (y: Yetki): Yetki => {
   return eski.length === 1 ? ESKI : { biri: eski };
 };
 // Bölünmeden önce bu uçların hepsi eski işlemi isterdi (açılış seçenekleri onu rota.emre-kopyala ile).
-const YAZMA_UCU = 31;
+const YAZMA_UCU = 32;
 const izinli = (y: Yetki, islemler: ReadonlySet<string>): boolean => yetkiListesi(y).some((i) => islemler.has(i));
 
 // Kartın eşlemesi (3165 a, 3207 a; GUVENLIK-DENETIMI.md ilk madde): her yazma ucu ve eylemi. Eylemler arası takas (ör. plana-al
@@ -68,6 +68,7 @@ const YAZMA_ESLEMESI: Readonly<Record<string, readonly string[]>> = {
   'POST /adimli-emirler/rotasiz': [E('rotasiz-ac')],
   'POST /uretim-emirleri/parca-ogrenilenleri': [E('duzenle'), 'kalite-merkezi.yaz'],
   'POST /uretim-emirleri/parca-ogrenilenleri/:id/kaldir': [E('duzenle'), 'kalite-merkezi.yaz'],
+  'POST /uretim-emirleri/:id/ders-onayla': [E('emir-ac'), E('rotasiz-ac'), 'rota.emre-kopyala', E('duzenle'), 'kalite-merkezi.yaz'],
   // 3272: siparişin eksik proje ve emirleri; rotadan açan da açar (onayla aynı ölçüt, UE-SA-06).
   'POST /uretim-emirleri/siparis-acilisi/:siparisId/ac': [E('emir-ac'), 'rota.emre-kopyala'],
   // Okuma tarafında yalnız kendi eylemine açılanlar.
@@ -82,7 +83,7 @@ describe('üretim emri eylemlerine bölme (saf)', () => {
     const yazma = uclar.filter((u) => u.yontem === 'POST' && yetkiListesi(ucYetkisi(u)).some((i) => YENI.includes(i)));
     assert.equal(yazma.length, YAZMA_UCU);
     // Fason firma listesi (öncelik ya da adım) dışında her yazma ucu tek eylem ister.
-    for (const u of yazma) assert.equal(yetkiListesi(ucYetkisi(u)).filter((i) => YENI.includes(i)).length, u.yol.endsWith('/fason-firmalari') ? 2 : 1, u.yol);
+    for (const u of yazma) assert.equal(yetkiListesi(ucYetkisi(u)).filter((i) => YENI.includes(i)).length, u.yol.endsWith('/fason-firmalari') ? 2 : u.yol.endsWith('/ders-onayla') ? 3 : 1, u.yol);
     // Okuma listesi (ADIMLI_OKUMA) sekiz eylemi birden taşır; sayım yalnız tabloya bakar ki okuma ucu bir eylemin eksiğini örtmesin.
     // Rotadan emir açma bu modülde yalnız açılış seçeneklerini açar; açmanın kendisi rota modülünün kopyalama ucundan servise gelir.
     for (const e of YENI) assert.equal(Object.values(YAZMA_ESLEMESI).some((l) => l.includes(e)), true, e);
