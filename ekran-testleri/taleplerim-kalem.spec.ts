@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// Taleplerim kalem kalemdir. Dar ekranda (767 ve altı) tablo yerine kalem kartı çıkar ve kalem adı kesilmez; geniş ekranda tablo yatay taşmaz.
+// Taleplerim kalem kalemdir. Dar ekranda (1023 ve altı: telefon ve 768) tablo yerine kalem kartı çıkar ve kalem adı kesilmez; geniş ekranda tablo yatay taşmaz.
 // Talepler ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz.
 test.use({ hesap: 'ornek.satinalma' });
 
@@ -29,7 +29,7 @@ test.describe('Taleplerim kalem kalem', () => {
     const genislik = page.viewportSize()?.width ?? 1280;
     const ad = page.getByText(UZUN, { exact: true });
     await expect(ad).toBeVisible({ timeout: 20_000 });
-    if (genislik < 768) {
+    if (genislik < 1024) {
       // Kartta ad kesilmez: yazının kapladığı genişlik kendi kutusuna sığar (üç nokta ya da gizlenen taşma yok).
       expect(await ad.evaluate((e) => e.scrollWidth <= e.clientWidth && getComputedStyle(e).textOverflow !== 'ellipsis')).toBe(true);
       await expect(page.locator('.sa-kalem-kart')).toHaveCount(3);
@@ -44,6 +44,8 @@ test.describe('Taleplerim kalem kalem', () => {
       await expect(tablo.locator('thead th[data-sutun]')).toHaveCount(5);
       await expect(tablo.locator('tbody tr[data-satir], tbody tr').filter({ hasText: UZUN }).first().locator('[role="img"]')).toBeVisible();
       await expect(tablo).toContainText('+10 gün');
+      // Menü açıkken tablo kendi kabına sığar: sağdan kesilen sütun ve gizli kaydırma yok.
+      expect(await tablo.evaluate((t) => { const kap = t.closest('.tc-tablo-kap'); return kap !== null && kap.scrollWidth <= kap.clientWidth + 1; })).toBe(true);
     }
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.yazmalar).toEqual([]);

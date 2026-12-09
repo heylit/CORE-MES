@@ -22,6 +22,8 @@ const sunucu = () => vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
   return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
 }));
 const telefon = (acik: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: acik, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+// 768-1023 arası: yalnız kalem kartı sorgusu (1023) tutar, telefon sorgusu (767) tutmaz.
+const tablet = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 1023px)', media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
 const istemci = () => new QueryClient({ defaultOptions: { queries: { retry: false } } });
 const sar = (cocuk: React.ReactNode, qc = istemci()) => render(
   <MemoryRouter initialEntries={['/taleplerim']}><QueryClientProvider client={qc}><BildirimSaglayici>{cocuk}</BildirimSaglayici></QueryClientProvider></MemoryRouter>,
@@ -119,6 +121,16 @@ describe('Taleplerim telefon: kalem kartı', () => {
     expect(kart.querySelector('[role="img"]')!.getAttribute('aria-label')).toBe('Siparişte: 4 / 5');
     expect(kart.textContent).toContain('+10 gün');
     expect(within(kart.closest('section')!).getByRole('heading').textContent).toContain('Sipariş verildi (yolda)');
+  });
+
+  it('768 ile 1023 arasında da tablo yerine kalem kartı çıkar; beklenen geliş ve gecikme kartta görünür', async () => {
+    liste = [talep(1, 'siparis_verildi', [kalem('Deneme çubuk', { siparisTermini: '2026-12-20', siparisPayAdedi: 2 })])];
+    sunucu(); tablet();
+    const { container } = sar(<Taleplerim tam />);
+    const kart = (await screen.findByText('Deneme çubuk')).closest('li')!;
+    expect(container.querySelector('table')).toBeNull();
+    expect(kart.textContent).toContain('+10 gün');
+    expect(kart.textContent).toContain('2 firmada');
   });
 
   it('kartın Ayrıntı düğmesi talebin ayrıntısını açar; Düzenle orada kalır', async () => {

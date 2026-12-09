@@ -1,10 +1,27 @@
 // Taleplerim kalem kalemdir: satır talep değil kalemdir, talep no kalem adının altındadır. Fiyat, teklif ve tedarikçi bu ekranda yoktur
-// (sözleşme zaten göndermez). Telefonda tablo kalem adını keser; kalem kartı olur.
-import { useMemo, useState, type ReactNode } from 'react';
+// (sözleşme zaten göndermez). Dar ekranda (1023 ve altı) tablo yatay kayar; kalem kartı olur.
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
-import { Dugme, FiltreCipleri, Girdi, Rozet, Simge, Tablo, useTelefon, type FiltreCipi, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { Dugme, FiltreCipleri, Girdi, Rozet, Simge, Tablo, type FiltreCipi, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { GRUP_ADI, GRUP_SIRASI, NEREDE_ADIMLARI, kalemSatirlari, kalemSuzgeceUyar, miktarMetni, type KalemSatiri, type KalemSuzgeci, type NeredeGrubu } from './nerede.ts';
 import { gunYaz } from './ortak.ts';
+
+// Kalem tablosu 7 sütunludur; 1023 px ve altında (kabuğun dar ekran sınırı) sığmaz, kart olur. Ortak useTelefon 767'de kalır.
+const KART_SORGUSU = '(max-width: 1023px)';
+function useKartKipi(): boolean {
+  const olc = () => typeof window.matchMedia === 'function' && window.matchMedia(KART_SORGUSU).matches;
+  const [kart, kartYaz] = useState(olc);
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined;
+    const sorgu = window.matchMedia(KART_SORGUSU);
+    const degisti = () => { kartYaz(sorgu.matches); };
+    degisti();
+    const dinler = typeof (sorgu as Partial<MediaQueryList>).addEventListener === 'function';
+    if (dinler) sorgu.addEventListener('change', degisti);
+    return () => { if (dinler) sorgu.removeEventListener('change', degisti); };
+  }, []);
+  return kart;
+}
 
 const GRUP_SIMGESI: Record<NeredeGrubu, 'alert' | 'cart' | 'truck' | 'check' | 'x'> = { sizde: 'alert', satin: 'cart', yolda: 'truck', geldi: 'check', iptal: 'x' };
 
@@ -74,7 +91,7 @@ export function TaleplerimKalemleri({ talepler, suzgec, suzgecYaz, ayrinti, yukl
   ayrinti: (t: Talebim) => ReactNode; yukleniyor?: boolean;
 }) {
   const [ara, araYaz] = useState('');
-  const telefon = useTelefon();
+  const kartKipi = useKartKipi();
   const hepsi = useMemo(() => kalemSatirlari(talepler), [talepler]);
   const metin = ara.trim().toLocaleLowerCase('tr');
   const satirlar = useMemo(() => hepsi
@@ -87,7 +104,7 @@ export function TaleplerimKalemleri({ talepler, suzgec, suzgecYaz, ayrinti, yukl
     { deger: 'hepsi', baslik: `Hepsi ${String(say('hepsi'))}` },
   ];
 
-  if (telefon) {
+  if (kartKipi) {
     return (
       <div className="sa-kalemler-kart">
         <div className="tc-tablo-arac">
