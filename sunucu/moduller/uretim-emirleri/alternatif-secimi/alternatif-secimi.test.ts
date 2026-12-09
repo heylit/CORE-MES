@@ -5,14 +5,16 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { EmirAlternatifleriCevabi } from '#paylasilan/sozlesme/emir-alternatifleri.ts';
+import type { AlternatifKullanimlariCevabi, EmirAlternatifleriCevabi } from '#paylasilan/sozlesme/emir-alternatifleri.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
 import { kablola } from '../../../kablolama.ts';
-import { bilesenIkamesiGeriAl, bilesenIkamesiYap } from '../disari.ts';
-import { ALT, IZ_BELIRSIZ, IZ_KAPSAM } from './kurallar.ts';
+import { bilesenIkamesiGeriAl, bilesenIkamesiYap, emirAlternatifSiparisleriCozucusu, kosulluIkameYap, ppapDurumuCozucusu } from '../disari.ts';
+import { emrinAlternatifSiparisleri } from '../../satin-alma/disari.ts';
+import { parcaninOnayliPpapDurumu } from '../../kalite-merkezi/disari.ts';
+import { ALT, IZ_BELIRSIZ, IZ_KAPSAM, IZ_PPAP } from './kurallar.ts';
 
 // 4280 D4: emirde alternatif seçimi (UE-ALT 1-10, Risk r1-r4). Koşul emrin bağlamıyla (mamul, siparişin müşterisi, bileşenin iş emri
 // operasyonu) hesaplanır; müşteri onayı kalanı emirler arası toplamdır. Veriler uydurmadır (ORN-), tarihler sabit uzak günlerdir.
@@ -82,13 +84,28 @@ describe('4280 D4: emirde alternatif seçimi (gerçek PostgreSQL)', () => {
     assert.equal(r.statusCode, 200, r.body);
     return r.json() as EmirAlternatifleriCevabi;
   };
-  const sec = async (id: number, g: { anaNo: number; alternatifNo: number; onayId?: number | null; belirsizKabul?: boolean; kapsamDegistiKabul?: boolean }) =>
+  const sec = async (id: number, g: { anaNo: number; alternatifNo: number; onayId?: number | null; belirsizKabul?: boolean; kapsamDegistiKabul?: boolean; ppapKabul?: boolean }) =>
     post(c.yonetici, `/uretim-emirleri/${String(id)}/alternatif-sec`, { onayId: null, ...g, surum: await surum(id) });
   const geriAl = async (id: number, alternatifNo: number) => post(c.yonetici, `/uretim-emirleri/${String(id)}/alternatif-geri-al`, { alternatifNo, surum: await surum(id) });
   const ikame = (id: number) => o().sahip.tek<{ alt: number; kaynak: string; onay: number | null; miktar: string | null }>(
     'SELECT alternatif_malzeme_no AS alt, kaynak, onay_id AS onay, miktar::text AS miktar FROM uretim_emirleri_bilesen_ikamesi WHERE uretim_emri_id = $1', [id]);
   const bilesen = async (id: number) => (await o().sahip.sorgu<{ no: number }>(
     'SELECT b.malzeme_no AS no FROM uretim_emirleri_is_emri_bileseni b JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id WHERE i.uretim_emri_id = $1', [id])).map((x) => x.no);
+  const islemliKisi = async (kullaniciAdi: string, islemler: string[]): Promise<string> => {
+    const rol = (await o().sahip.tek<{ id: number }>('INSERT INTO rol (kod, ad) VALUES ($1, $1) RETURNING id', [`test_${kullaniciAdi}`]))!;
+    for (const islem of islemler) await o().sahip.sorgu('INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, $2)', [rol.id, islem]);
+    await o().vt.tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
+      const kisi = await rolAta(db, yoneticiId, yeni, rol.id);
+      for (const r of kisi.roller) if (r.id !== rol.id) await rolAl(db, yoneticiId, yeni, r.id);
+    });
+    return giris(kullaniciAdi);
+  };
+  // PPAP durumu ve satın alma siparişleri başka modüllerdedir; testte çözücü yerine sabit cevap konur, sonra gerçeği geri bağlanır.
+  const ppapIle = async <T>(durum: string | null, is: () => Promise<T>): Promise<T> => {
+    ppapDurumuCozucusu(async () => durum);
+    try { return await is(); } finally { ppapDurumuCozucusu(parcaninOnayliPpapDurumu); }
+  };
   const rezerve = (id: number, no: number, miktar = '1') =>
     o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, $3)', [no, id, miktar]);
 
@@ -320,5 +337,100 @@ describe('4280 D4: emirde alternatif seçimi (gerçek PostgreSQL)', () => {
     assert.equal((await sec(e, { anaNo: k.ana, alternatifNo: k.alt })).statusCode, 409);
     assert.equal((await oku(e)).acik, false);
     assert.deepEqual(await bilesen(e), [k.ana]);
+  });
+
+  test('D6a UE-ALT-12: onaylı ya da şartlı PPAP onaysız seçimde teyit ister, kabulle kaynakta iz; onaylı seçimde ve PPAP yokken uyarı yok', async () => {
+    const k = await ikili();
+    await setAc(k.ana, k.degerler, kosul([]));
+    const e = await emir(k.ana);
+    await ppapIle('onaylandi', async () => {
+      assert.equal((await oku(e)).bilesenler[0]!.secenekler[0]!.ppap, true);
+      const r = await sec(e, { anaNo: k.ana, alternatifNo: k.alt });
+      assert.equal(r.statusCode, 409);
+      assert.equal(hata(r), ALT.ppap);
+      assert.equal((await sec(e, { anaNo: k.ana, alternatifNo: k.alt, ppapKabul: true })).statusCode, 200);
+    });
+    assert.equal((await ikame(e))!.kaynak, `Üretim emri: ${IZ_PPAP}`);
+    // Ters sıra: PPAP sonradan onaylandı; var olan ikame bozulmaz, okumada kalır.
+    await ppapIle('onaylandi', async () => assert.equal((await oku(e)).bilesenler[0]!.ikame?.alternatifNo, k.alt));
+    const m = await ikili();
+    const set = await setAc(m.ana, m.degerler, kosul([], { onayGerekir: true }));
+    const onay = await onayEkle(set);
+    const e2 = await emir(m.ana);
+    await ppapIle('sartli', async () => {
+      assert.equal((await oku(e2)).bilesenler[0]!.secenekler[0]!.ppap, false, 'müşteri onayına dayanan seçenek uyarmaz');
+      assert.equal((await sec(e2, { anaNo: m.ana, alternatifNo: m.alt, onayId: onay })).statusCode, 200);
+    });
+    const n = await ikili();
+    await setAc(n.ana, n.degerler, kosul([]));
+    const e3 = await emir(n.ana);
+    await ppapIle(null, async () => assert.equal((await sec(e3, { anaNo: n.ana, alternatifNo: n.alt })).statusCode, 200, 'PPAP yok: uyarı yok'));
+  });
+
+  test('D6a satın alma yolu: PPAP onaylı mamulde onaysız ikame yapılır, kaynakta PPAP izi (teyit sorulmaz)', async () => {
+    const k = await ikili();
+    const set = await setAc(k.ana, k.degerler, kosul([]));
+    const e = await emir(k.ana);
+    const r = await ppapIle('onaylandi', () => o().vt.tx((db) => kosulluIkameYap(db, yoneticiId, {
+      uretimEmriId: e, anaNo: k.ana, alternatifNo: k.alt, kaynak: 'Satın alma ORN-T-1', kart: { setId: set, metin: 'ORN' },
+    })));
+    assert.deepEqual(r, { yapildi: true });
+    assert.equal((await ikame(e))!.kaynak, `Satın alma ORN-T-1: ${IZ_PPAP}`);
+  });
+
+  test('D6a r5: koşula uymadığı için bağlanmayan alternatif siparişi emirde bilgi satırıdır; sipariş yoksa null', async () => {
+    const k = await ikili();
+    await setAc(k.ana, k.degerler, kosul([{ tur: 'mamul', mamulNo: f.baskaMamul, firmaId: null, operasyon: null }]));
+    const e = await emir(k.ana);
+    emirAlternatifSiparisleriCozucusu(async (_db, id) => (id === e ? [{ talepNo: 'ORN-T-9', anaNo: k.ana, alternatifNo: k.alt }] : []));
+    try {
+      const b = (await oku(e)).bilesenler[0]!;
+      assert.equal(b.ikame, null);
+      assert.deepEqual(b.satinAlmaUymayan, { talepNo: 'ORN-T-9', alternatifKod: b.secenekler[0]!.kod, neden: ALT.kosulDisi('Yalnız belirli mamullerde') });
+    } finally { emirAlternatifSiparisleriCozucusu(emrinAlternatifSiparisleri); }
+    assert.equal((await oku(e)).bilesenler[0]!.satinAlmaUymayan, null, 'gerçek satın almada sipariş yok');
+  });
+
+  test('D6a iz: kullanım listesi onay başına emirler ve miktar; toplam kalandaki kullanılandır (q1); geri alınan listede yok, denetimde var; yetki', async () => {
+    const k = await ikili();
+    const set = await setAc(k.ana, k.degerler, kosul([], { onayGerekir: true }));
+    const onay = await onayEkle(set, { miktarSiniri: 100 });
+    const [e1, e2] = [await emir(k.ana), await emir(k.ana, { miktar: '3' })];
+    for (const e of [e1, e2]) assert.equal((await sec(e, { anaNo: k.ana, alternatifNo: k.alt, onayId: onay })).statusCode, 200);
+    // Bileşen sonradan büyüdü: satır kullanımı max(kayıtlı miktar, bugünkü brüt) (r3).
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri_bileseni b SET miktar = 4 FROM uretim_emirleri_is_emri i WHERE i.id = b.is_emri_id AND i.uretim_emri_id = $1', [e1]);
+    const iz = async (cerez = c.yonetici) => {
+      const r = await get(cerez, `/uretim-emirleri/alternatif-kullanimlari?setId=${String(set)}`);
+      assert.equal(r.statusCode, 200, r.body);
+      return r.json() as AlternatifKullanimlariCevabi;
+    };
+    const v = await iz();
+    assert.deepEqual(v.satirlar.map((x) => [x.emirId, x.kullanim, x.onayId]).sort((a, b) => Number(a[0]) - Number(b[0])), [[e1, '20', onay], [e2, '15', onay]]);
+    assert.equal(v.toplam, '35');
+    const yeni = await emir(k.ana);
+    const kalan = (await oku(yeni)).bilesenler[0]!.secenekler[0]!.onaylar[0]!.kalan;
+    assert.equal(Number(kalan), 100 - Number(v.toplam), 'liste toplamı = kalandaki kullanılan');
+    assert.equal((await geriAl(e2, k.alt)).statusCode, 200);
+    const sonra = await iz();
+    assert.deepEqual(sonra.satirlar.map((x) => x.emirId), [e1]);
+    assert.equal(sonra.toplam, '20');
+    const d = await o().sahip.tek<{ ek: { olay?: string; anaNo?: number }[] }>(
+      "SELECT govde->'_ek' AS ek FROM denetim_kaydi WHERE yol = '/uretim-emirleri/:id/alternatif-geri-al' ORDER BY id DESC LIMIT 1");
+    assert.deepEqual([d?.ek[0]?.olay, d?.ek[0]?.anaNo], ['Alternatif geri alındı', k.ana], 'geri alınan denetimde kalır (r4)');
+    const tanim = await islemliKisi('iz_tanim', ['malzemeler.tanim-yaz', 'sayfa.malzemeler']);
+    const duzenle = await islemliKisi('iz_duzenle', ['uretim-emirleri.duzenle', 'sayfa.malzemeler']);
+    const sayfa = await islemliKisi('iz_sayfa', ['sayfa.malzemeler']);
+    await iz(tanim);
+    await iz(duzenle);
+    assert.equal((await get(sayfa, `/uretim-emirleri/alternatif-kullanimlari?setId=${String(set)}`)).statusCode, 403);
+    // d3-1: sayfayı okuyan onay ayrıntısını görmez, sayıyı görür; düzenleyen görür.
+    const kartOku = async (cerez: string) => {
+      const r = await get(cerez, `/malzeme-alternatifleri/kart/${String(k.ana)}`);
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as { setler: { id: number; onaylar: unknown[]; onaySayisi: number }[] }).setler.find((x) => x.id === set)!;
+    };
+    assert.deepEqual([(await kartOku(sayfa)).onaylar.length, (await kartOku(sayfa)).onaySayisi], [0, 1]);
+    assert.equal((await kartOku(duzenle)).onaylar.length, 1);
+    assert.equal((await kartOku(tanim)).onaylar.length, 1);
   });
 });

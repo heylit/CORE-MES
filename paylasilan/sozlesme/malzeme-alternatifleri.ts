@@ -280,7 +280,9 @@ export const alternatifSeti = z.object({
   uyanlar: z.array(setUyanKarti),
   // 4280: koşul ve müşteri onayları (iptal edilenler dahil, yeniden eskiye).
   kosul: setKosuluOkuma,
+  // D6a (Risk d3-1): ayrıntı yalnız tanım yazana ya da emirde alternatif seçene; ötekine boş liste ve geçerli onay sayısı.
   onaylar: z.array(alternatifOnayi),
+  onaySayisi: z.number().int(),
   // 4089 a: ortak alternatif kartına bağlıysa kartın kimliği ve adı; bağlı set yalnız ortak karttan değişir.
   ortakKart: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
   surum: surumSemasi,
@@ -382,6 +384,8 @@ export const ortakAlternatifKarti = z.object({
   kullanimYerleri: z.array(z.enum(KULLANIM_YERLERI)),
   notu: z.string().nullable(),
   nitelikler: alternatifSeti.shape.nitelikler,
+  // 4280 D6b: koşul bağlı her alternatif kartına aynen yazılır; müşteri onayı şartı ortak kartta yoktur (onayGerekir hep false).
+  kosul: setKosuluOkuma,
   bagli: z.array(ortakKartBagi),
   surum: surumSemasi,
   guncelleme: zamanSemasi,
@@ -400,6 +404,8 @@ export const ortakKartKaydetGovdesi = z.object({
   nitelikler: z.array(setNiteligi).min(1).max(SET_NITELIKLERI.length),
   // Bağlı malzemelerden birinde eşik üstü kart uyarsa işaret ister (K5; hedef başına).
   genisOnay: z.boolean(),
+  // 4280 D6b: gelmezse var olan koşul aynen kalır (yeni kartta koşulsuz). onayGerekir true reddedilir.
+  kosul: setKosulu.optional(),
 }).strict();
 export type OrtakKartKaydetGovdesi = z.input<typeof ortakKartKaydetGovdesi>;
 export const ortakKartKaydetCevabi = z.object({ id: z.number().int(), bagli: z.array(ortakKartBagi) });

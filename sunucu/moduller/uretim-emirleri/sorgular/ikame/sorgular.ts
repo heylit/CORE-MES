@@ -19,6 +19,13 @@ export function dayananIkameler(db: Db, g: { onayIdleri: readonly number[]; setI
       WHERE e.durum <> 'iptal' AND (k.onay_id = ANY($1::int[]) OR k.alternatif_seti_id = ANY($2::int[]))
       ORDER BY k.uretim_emri_id, k.ana_malzeme_no`, [[...g.onayIdleri], [...g.setIdleri]]);
 }
+// 4280 D6a iz: sete dayanan ikameler emir numarasıyla, yeniden eskiye (en çok 200; D6-V5). Kullanım dayananIkameler ile aynı satırlardan
+// hesaplanır (Risk q1): iptal edilen emir sayılmaz, geri alınan ikame satırı silindiği için listede yoktur (denetim kaydı kalır).
+export function setinIkameleri(db: Db, setId: number): Promise<(IkameSatiri & { emirNo: string })[]> {
+  return db.sorgu<IkameSatiri & { emirNo: string }>(
+    `SELECT ${IKAME_SUTUNLARI}, e.emir_no AS "emirNo" FROM uretim_emirleri_bilesen_ikamesi k JOIN uretim_emri e ON e.id = k.uretim_emri_id
+      WHERE e.durum <> 'iptal' AND k.alternatif_seti_id = $1 ORDER BY k.zaman DESC, k.uretim_emri_id DESC LIMIT 200`, [setId]);
+}
 // Ana kartın bileşen olduğu iş emirlerinin operasyon tipleri (koşulun "üretim adımı" bağlamı; ad istasyonlar modülündedir).
 export async function bilesenOperasyonTipleri(db: Db, uretimEmriId: number, malzemeNo: number): Promise<number[]> {
   return (await db.sorgu<{ id: number }>(

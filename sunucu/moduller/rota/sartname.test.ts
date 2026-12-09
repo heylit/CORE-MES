@@ -780,7 +780,7 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
     }
   });
   test('1034: rework adımına şartname sabitlenir; uretim-emirleri.adim-yaz ister, rota adımı, eski sürüm, kapsam dışı ve zorunlusu boş şartname reddedilir', async () => {
-    const { id, surum } = await taslak([icAdim(), icAdim({ ad: 'Frezeleme', bilesenler: [] })]);
+    const { id, surum } = await taslak([icAdim(), icAdim({ ad: 'Frezeleme', bilesenler: [] }), icAdim({ ad: 'Taşlama', bilesenler: [] })]);
     await yururlugeAl(id, surum);
     const { uretimEmriId } = await emirAc(id);
     const ust = await vt().tx((db) => adimliEmirAyrintisi(db, uretimEmriId));
@@ -788,7 +788,7 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
       oncekiOpNo: null, opNo: 15, tur: 'rework', ad: 'Kırık takım sökümü', operasyonTipiId: tip('TRN'), kaynak: { tur: 'makine', id: makine },
       ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, aciklama: null,
     };
-    const bol = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/bol`, { adimSira: 2, adet: 1, surum: ust.surum, ekAdimlar: [rework] });
+    const bol = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/bol`, { adimSira: 2, adet: 1, birlesmeOpNo: 30, surum: ust.surum, ekAdimlar: [rework] });
     const kol = await vt().tx((db) => adimliEmirAyrintisi(db, bol.altEmirId));
     const ek = kol.isEmirleri.find((i) => i.tur === 'rework')!;
     const rotaAdimi = kol.isEmirleri.find((i) => i.tur === 'rota')!;
@@ -833,8 +833,8 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
     const { uretimEmriId } = await emirAc(id);
     await sonra();
     const ust = await vt().tx((db) => adimliEmirAyrintisi(db, uretimEmriId));
-    const bol = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/bol`, { adimSira: 1, adet: 1, surum: ust.surum });
-    const kol = await vt().tx((db) => adimliEmirAyrintisi(db, bol.altEmirId));
+    const bol = await tamam<{ altEmirIdleri: number[] }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/partilere-dagit`, { partiler: [{ adet: 1 }, { adet: 3 }], surum: ust.surum });
+    const kol = await vt().tx((db) => adimliEmirAyrintisi(db, bol.altEmirIdleri[0]!));
     const op20 = (e: typeof ust) => e.isEmirleri.find((i) => i.opNo === 20)!.id;
     const sabit = await vt().tx((db) => isEmriSartnameleri(db, [op20(ust), op20(kol)]));
     return { ust: sabit.get(op20(ust)) ?? [], kol: sabit.get(op20(kol)) ?? [], kolOp10: (await vt().tx((db) => isEmriSartnameleri(db, [kol.isEmirleri.find((i) => i.opNo === 10)!.id]))).size };
@@ -856,7 +856,7 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
   });
 
   test('1203 b: ek adımın kopyası kaynağın sabitini aynen alır', async () => {
-    const { id, surum } = await taslak([icAdim(), icAdim({ ad: 'Frezeleme', bilesenler: [] })]);
+    const { id, surum } = await taslak([icAdim(), icAdim({ ad: 'Frezeleme', bilesenler: [] }), icAdim({ ad: 'Taşlama', bilesenler: [] })]);
     await yururlugeAl(id, surum);
     const { uretimEmriId } = await emirAc(id);
     const ust = await vt().tx((db) => adimliEmirAyrintisi(db, uretimEmriId));
@@ -864,13 +864,13 @@ describe('işlem şartnamesi (gerçek PostgreSQL)', () => {
       oncekiOpNo: null, opNo: 15, tur: 'rework', ad: 'Kırık takım sökümü', operasyonTipiId: tip('TRN'), kaynak: { tur: 'makine', id: makine },
       ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, aciklama: null,
     };
-    const bol = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/bol`, { adimSira: 2, adet: 2, surum: ust.surum, ekAdimlar: [rework] });
+    const bol = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/bol`, { adimSira: 2, adet: 2, birlesmeOpNo: 30, surum: ust.surum, ekAdimlar: [rework] });
     const kol = await vt().tx((db) => adimliEmirAyrintisi(db, bol.altEmirId));
     const ek = kol.isEmirleri.find((i) => i.tur === 'rework')!;
     const degerler = { takim: 'Kılavuz', takimMalzeme: 'HSS', olcu: 'M6 kılavuz', yontem: 'Dalma erozyon (kılavuz eritme)' };
     await tamam(c.planlama, 'POST', `/rota/emirler/${kol.id}/is-emirleri/${ek.id}/sartnameler`, { surum: kol.surum, sartnameler: [{ sartnameId: sartname('TKR-SOK').id, degerler }] });
     const kolSonra = await vt().tx((db) => adimliEmirAyrintisi(db, kol.id));
-    const ikinci = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${kol.id}/bol`, { adimSira: ek.sira, adet: 1, surum: kolSonra.surum });
+    const ikinci = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${kol.id}/bol`, { adimSira: ek.sira, adet: 1, birlesmeOpNo: 20, surum: kolSonra.surum });
     const torun = await vt().tx((db) => adimliEmirAyrintisi(db, ikinci.altEmirId));
     const kopya = torun.isEmirleri.find((i) => i.tur === 'rework')!;
     const sabit = await vt().tx((db) => isEmriSartnameleri(db, [kopya.id]));

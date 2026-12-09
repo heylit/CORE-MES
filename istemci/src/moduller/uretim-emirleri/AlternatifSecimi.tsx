@@ -18,7 +18,7 @@ const KOSUL: Record<EmirKosulSonucu, { etiket: string; ton: RozetTonu }> = {
   belirsiz: { etiket: 'Koşul doğrulanamadı', ton: 'uyari' },
   gecmez: { etiket: 'Koşul dışı', ton: 'hata' },
 };
-const miktar = (m: string | null): string => (m === null ? 'sınırsız' : m.replace('.', ','));
+const miktar = (m: string | null): string => (m === null ? 'sınırsız' : Number(m).toLocaleString('tr-TR', { maximumFractionDigits: 3 }));
 const kartAdi = (x: { kod: string | null; ad: string | null; no: number }) => [x.kod ?? `#${String(x.no)}`, x.ad].filter(Boolean).join(' · ');
 
 export function alternatifAnahtari(emirId: number) { return [...anahtarlar.ayrinti(emirId), 'alternatifler'] as const; }
@@ -56,17 +56,23 @@ function Liste({ veri, sec }: { veri: EmirAlternatifleriCevabi; sec: (b: EmirAlt
     onError: (x) => bildir('hata', hataIletisi(x, 'Geri alınamadı.')),
   });
   const sutunlar: Sutun<EmirAlternatifBileseni>[] = [
-    { anahtar: 'malzeme', baslik: 'İstenen malzeme', kartTamSatir: true, hucre: (b) => <>{b.anaKod}{b.anaAd && <> <small>{b.anaAd}</small></>}</> },
+    { anahtar: 'malzeme', baslik: 'İstenen malzeme', kartTamSatir: true, hucre: (b) => <span className="tc-emir-alt-ikame"><span>{b.anaKod}</span>{b.anaAd && <small>{b.anaAd}</small>}</span> },
     { anahtar: 'ihtiyac', baslik: 'İhtiyaç', hizala: 'sag', kirilmaz: true, hucre: (b) => `${miktar(b.ihtiyac)} ${b.birim ?? ''}`.trim() },
     {
-      anahtar: 'durum', baslik: 'Kullanılan', hucre: (b) => (b.ikame === null
-        ? (b.secenekler.length === 0 ? <small>Alternatif tanımlı değil</small> : <small>İstenen malzeme</small>)
+      anahtar: 'durum', baslik: 'Kullanılan', kartTamSatir: true, hucre: (b) => (b.ikame === null
+        ? (
+          <span className="tc-emir-alt-ikame">
+            <span>{b.secenekler.length === 0 ? 'Alternatif tanımlı değil' : 'İstenen malzeme'}</span>
+            {b.satinAlmaUymayan && <SatinAlmaNotu x={b.satinAlmaUymayan} />}
+          </span>
+        )
         : (
           <span className="tc-emir-alt-ikame">
             <span>Alternatif: <span className="tc-emir-ikame-kod">{b.ikame.kod}</span></span>
             {b.ikame.onayNo && <small>Müşteri onayı {b.ikame.onayNo} · {miktar(b.ikame.miktar)} düşüldü</small>}
             {b.ikame.asim && <small className="tc-emir-hata">İhtiyaç onaydan düşülen miktarı aştı</small>}
             <small>{b.ikame.kaynak}</small>
+            {b.satinAlmaUymayan && <SatinAlmaNotu x={b.satinAlmaUymayan} />}
           </span>
         )),
     },
@@ -98,9 +104,10 @@ function SecimPenceresi({ veri, bilesen, kapat }: { veri: EmirAlternatifleriCeva
   const onay = secenek?.onaylar.find((o) => o.id === onayId) ?? null;
   const belirsiz = secenek?.kosul?.sonuc === 'belirsiz';
   const kapsam = onay?.ozetDegisti === true;
+  const ppap = secenek?.ppap === true;
   const eksik = secenek === null ? 'Bir alternatif seçin.'
     : secenek.kosul?.sonuc === 'onay-ister' && onay === null ? 'Müşteri onayını seçin.'
-      : (belirsiz || kapsam) && !teyit ? 'Uyarıyı okuyup onaylayın.' : null;
+      : (belirsiz || kapsam || ppap) && !teyit ? 'Uyarıyı okuyup onaylayın.' : null;
   const gonder = useMutation({
     mutationFn: (g: EmirAlternatifSecGovdesi) => tekrarKorumaliGonder((d) => api.post(`/uretim-emirleri/${String(veri.emirId)}/alternatif-sec`, g, d), { istekKimligi: kimlik }),
     onSuccess: async () => {
@@ -114,11 +121,12 @@ function SecimPenceresi({ veri, bilesen, kapat }: { veri: EmirAlternatifleriCeva
   const secimDegisti = (n: number) => { noYaz(n); onayIdYaz(null); teyitYaz(false); hataYaz(null); };
   return (
     <Pencere acik kapat={kapat} baslik={`${bilesen.anaKod} için alternatif`} tur="yan" alt={(
-      <div className="tc-emir-ust">
+      <div className="tc-emir-ust tc-emir-alt-altbilgi">
+        {eksik !== null && !gonder.isPending && <span className="tc-emir-not" role="status">{eksik}</span>}
         <Dugme onClick={kapat}>Vazgeç</Dugme>
         <Dugme tur="birincil" simge="check" disabled={eksik !== null} yukleniyor={gonder.isPending} onClick={() => {
           if (secenek === null) return;
-          gonder.mutate({ anaNo: bilesen.anaNo, alternatifNo: secenek.no, onayId: secenek.kosul?.sonuc === 'onay-ister' ? onayId : null, belirsizKabul: belirsiz && teyit, kapsamDegistiKabul: kapsam && teyit, surum: veri.surum });
+          gonder.mutate({ anaNo: bilesen.anaNo, alternatifNo: secenek.no, onayId: secenek.kosul?.sonuc === 'onay-ister' ? onayId : null, belirsizKabul: belirsiz && teyit, kapsamDegistiKabul: kapsam && teyit, ppapKabul: ppap && teyit, surum: veri.surum });
         }}>Alternatifle değiştir</Dugme>
       </div>
     )}>
@@ -143,18 +151,18 @@ function SecimPenceresi({ veri, bilesen, kapat }: { veri: EmirAlternatifleriCeva
           ))}
         </fieldset>
       )}
-      {(belirsiz || kapsam) && (
+      {(belirsiz || kapsam || ppap) && (
         <div className="tc-emir-alt-uyari" role="alert">
           <Simge ad="alert" boyut="k" />
           <span>
             {belirsiz && <>Koşul bu emirde doğrulanamadı: {secenek?.kosul?.nedenler.join(', ')}. </>}
             {kapsam && <>Onay verildikten sonra alternatifin kapsamı değişti. </>}
+            {ppap && <>Mamulün onaylı PPAP'ı var; müşteri onayı olmadan malzeme değişikliği PPAP'ı etkileyebilir. </>}
             Seçim kayda bu notla geçer.
           </span>
           <IsaretKutusu etiket="Okudum, yine de seç" checked={teyit} onChange={(e) => teyitYaz(e.target.checked)} />
         </div>
       )}
-      {eksik !== null && !gonder.isPending && <p className="tc-emir-not" role="status">{eksik}</p>}
       {hata && <p className="tc-emir-hata" role="alert">{hata}</p>}
     </Pencere>
   );
@@ -174,4 +182,9 @@ function SecenekSatiri({ x, secili, sec }: { x: EmirAlternatifSecenegi; secili: 
       </span>
     </label>
   );
+}
+
+// Risk r5: satın almada alternatifle sipariş verildi ama bu emrin koşuluna uymadığı için emre bağlanmadı; alternatif stokta.
+function SatinAlmaNotu({ x }: { x: NonNullable<EmirAlternatifBileseni['satinAlmaUymayan']> }) {
+  return <small className="tc-emir-alt-not">Satın alma {x.talepNo} ile {x.alternatifKod} alındı; bu emrin koşuluna uymadı ({x.neden}). Alternatif stokta.</small>;
 }

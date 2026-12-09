@@ -351,12 +351,16 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     assert.equal(ip.durum, 200, JSON.stringify(ip.govde));
     assert.equal((await siparis(iptal)).emir.status, 'iptal');
 
-    const ana = await emirAc(20);
-    const parti = await istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${ana}/bol`, { adimSira: 1, adet: 5, surum: (await ayrinti(ana)).surum });
+    // 4282: partiler emrin bütün adedini alır; ana emir üst kayıt olur ve ekrana öyle gider.
+    const dagitilan = await emirAc(20);
+    const parti = await istek<{ altEmirIdleri: number[] }>('planlama_proje', 'POST', `/adimli-emirler/${dagitilan}/partilere-dagit`, { partiler: [{ adet: 5 }, { adet: 15 }], surum: (await ayrinti(dagitilan)).surum });
     assert.equal(parti.durum, 200, JSON.stringify(parti.govde));
-    const p = (await siparis(parti.govde.altEmirId)).emir;
-    assert.deepEqual([p.parentId, p.kol, p.qty], [String(ana), null, 5], 'adımın başından bölünen parti kol değildir');
+    const p = (await siparis(parti.govde.altEmirIdleri[0]!)).emir;
+    assert.deepEqual([p.parentId, p.kol, p.qty], [String(dagitilan), null, 5], 'adımın başından dağıtılan parti kol değildir');
+    const ust = (await siparis(dagitilan)).emir;
+    assert.deepEqual([ust.qty, ust.ustKayit], [0, true], 'ana emir üst kayıt');
 
+    const ana = await emirAc(20);
     const kolBol = await istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${ana}/bol`, { adimSira: 2, adet: 3, birlesmeOpNo: 30, surum: (await ayrinti(ana)).surum });
     assert.equal(kolBol.durum, 200, JSON.stringify(kolBol.govde));
     const k = (await siparis(kolBol.govde.altEmirId)).emir;

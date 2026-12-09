@@ -8,17 +8,17 @@ const CEVAP = emirAlternatifleriCevabi.parse({
   emirId: 2, surum: 3, acik: true,
   bilesenler: [
     {
-      anaNo: 10, anaKod: 'ORN-HAM-1', anaAd: 'Ornek cubuk uzun adli hammadde karti', birim: 'kg', ihtiyac: '12.500', ikame: null,
+      anaNo: 10, anaKod: 'ORN-HAM-1', anaAd: 'Ornek cubuk uzun adli hammadde karti', birim: 'kg', ihtiyac: '12.500', ikame: null, satinAlmaUymayan: null,
       secenekler: [
-        { no: 21, kod: 'ORN-ALT-1', ad: 'Ornek alternatif', setId: 3, setAdi: 'ORN-SET', kosul: { sonuc: 'gecer', nedenler: [] }, ekIslem: 'Isil islem', onaylar: [], engel: null },
+        { no: 21, kod: 'ORN-ALT-1', ad: 'Ornek alternatif', setId: 3, setAdi: 'ORN-SET', kosul: { sonuc: 'gecer', nedenler: [] }, ekIslem: 'Isil islem', onaylar: [], engel: null, ppap: false },
         { no: 22, kod: 'ORN-ALT-2', ad: null, setId: 3, setAdi: 'ORN-SET', kosul: { sonuc: 'onay-ister', nedenler: ['müşteri onayı gerekir'] }, ekIslem: null,
-          onaylar: [ONAY, { ...ONAY, id: 52, onayNo: 'ORN-ONAY-2', ozetDegisti: true }], engel: null },
-        { no: 23, kod: 'ORN-ALT-3', ad: null, setId: 4, setAdi: 'ORN-SET-2', kosul: { sonuc: 'belirsiz', nedenler: ['siparişsiz emirde müşteri bilinmiyor'] }, ekIslem: null, onaylar: [], engel: null },
-        { no: 24, kod: 'ORN-ALT-4', ad: null, setId: 4, setAdi: 'ORN-SET-2', kosul: { sonuc: 'gecmez', nedenler: ['mamul kapsam dışı'] }, ekIslem: null, onaylar: [], engel: 'Koşul dışı: mamul kapsam dışı' },
+          onaylar: [ONAY, { ...ONAY, id: 52, onayNo: 'ORN-ONAY-2', ozetDegisti: true }], engel: null, ppap: false },
+        { no: 23, kod: 'ORN-ALT-3', ad: null, setId: 4, setAdi: 'ORN-SET-2', kosul: { sonuc: 'belirsiz', nedenler: ['siparişsiz emirde müşteri bilinmiyor'] }, ekIslem: null, onaylar: [], engel: null, ppap: false },
+        { no: 24, kod: 'ORN-ALT-4', ad: null, setId: 4, setAdi: 'ORN-SET-2', kosul: { sonuc: 'gecmez', nedenler: ['mamul kapsam dışı'] }, ekIslem: null, onaylar: [], engel: 'Koşul dışı: mamul kapsam dışı', ppap: false },
       ],
     },
     {
-      anaNo: 11, anaKod: 'ORN-HAM-2', anaAd: null, birim: 'adet', ihtiyac: '4.000', secenekler: [],
+      anaNo: 11, anaKod: 'ORN-HAM-2', anaAd: null, birim: 'adet', ihtiyac: '4.000', secenekler: [], satinAlmaUymayan: null,
       ikame: { alternatifNo: 31, kod: 'ORN-ALT-9', kart: 'ORN-SET', kaynak: 'Üretim emri', zaman: '2026-12-09T08:00:00+03:00', onayNo: 'ORN-ONAY-1', miktar: '4.000', asim: true, geriAlinir: true },
     },
   ],

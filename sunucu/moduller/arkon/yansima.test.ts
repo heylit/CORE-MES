@@ -58,7 +58,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
 
   async function istek<T = unknown>(cerez: string, yontem: 'GET' | 'POST', yol: string, govde?: unknown): Promise<Cevap<T>> {
     const cevap = await app.inject({
-      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/adimli-emirler/rotasiz' || yol.startsWith('/plan/') || /^\/adimli-emirler\/\d+\/(bol|birlestir|adim-ekle)$/.test(yol) || /^\/kalite-merkezi\/ilk-parca\/\d+\/karar$/.test(yol) || yol.startsWith('/kalite-merkezi/studyo/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
+      method: yontem, url: `/api${yol}`, headers: { cookie: cerez, ...(yontem === 'POST' && (yol === '/uretim-emirleri' || yol === '/adimli-emirler/rotasiz' || yol.startsWith('/plan/') || /^\/adimli-emirler\/\d+\/(bol|birlestir|adim-ekle|partilere-dagit)$/.test(yol) || /^\/kalite-merkezi\/ilk-parca\/\d+\/karar$/.test(yol) || yol.startsWith('/kalite-merkezi/studyo/')) ? { [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } : {}) },
       ...(govde === undefined ? {} : { payload: govde as object }),
     });
     return { durum: cevap.statusCode, govde: (cevap.body ? cevap.json() : undefined) as T };
@@ -3167,7 +3167,7 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
 
   const KOL_ONCEKI_BITMEDI = 'Kol, üst emirde bölündüğü adımdan önceki adım bitmeden başlamaz.';
 
-  // Rotalı emrin verilen adımından (varsayılan 2) 3 adetlik kol ayırır; birleştirme için iki parti aynı adımda beklemelidir (adimSira 1). `rework` verilirse kola açıklamalı bir rework adımı (op 15) konur.
+  // Rotalı emrin verilen adımından (varsayılan 2) birleşme adımına dek 3 adetlik kol ayırır; birleşme adımı verilmezse (4282) emir 3 ve kalan adetle partilere dağıtılır, ilk parti döner. `rework` verilirse kola açıklamalı bir rework adımı (op 15) konur.
   async function kolAc(r: Awaited<ReturnType<typeof rotaliEmirKur>>, rework?: string, adimSira = 2, birlesmeOpNo?: number): Promise<{ kol: number; kolAdimlari: number[]; ilkMakine: number }> {
     const sahip = ortam!.sahip;
     const [ie1] = await isEmriIdleri(r.emirId);
@@ -3176,20 +3176,23 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
       oncekiOpNo: null, opNo: 15, tur: 'rework', ad: 'Rework', operasyonTipiId: ilk.tip, kaynak: { tur: 'makine', id: ilk.makine }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, aciklama: rework,
     }];
     const surum = ((await adimliEmir(r.emirId)) as { emir: { surum: number } }).emir.surum;
-    const b = await istek<{ altEmirId: number }>(yonetici, 'POST', `/adimli-emirler/${r.emirId}/bol`, { adimSira, adet: 3, surum, ekAdimlar, ...(birlesmeOpNo === undefined ? {} : { birlesmeOpNo }) });
+    const b = birlesmeOpNo === undefined
+      ? await istek<{ altEmirIdleri: number[] }>(yonetici, 'POST', `/adimli-emirler/${r.emirId}/partilere-dagit`, { surum, partiler: [{ adet: 3 }, { adet: 17 }] })
+      : await istek<{ altEmirId: number }>(yonetici, 'POST', `/adimli-emirler/${r.emirId}/bol`, { adimSira, adet: 3, surum, ekAdimlar, birlesmeOpNo });
     assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const altEmirId = 'altEmirIdleri' in b.govde ? b.govde.altEmirIdleri[0]! : b.govde.altEmirId;
     // Kolun kopyalanan ilk adımının kaynağı boş başlar (plan atar); fikstür aynı makineye atar ki paketi listelensin.
-    const kolAdimlari = await isEmriIdleri(b.govde.altEmirId);
+    const kolAdimlari = await isEmriIdleri(altEmirId);
     await sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1, istasyon_id = $2 WHERE id = ANY($3::int[]) AND makine_id IS NULL AND kisi_id IS NULL AND fason_firma_id IS NULL',
       [ilk.makine, r.ilkId, kolAdimlari]);
-    await sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $1 WHERE id = $2 AND istasyon_id IS NULL', [r.ilkId, b.govde.altEmirId]);
-    return { kol: b.govde.altEmirId, kolAdimlari, ilkMakine: ilk.makine };
+    await sahip.sorgu('UPDATE uretim_emri SET istasyon_id = $1 WHERE id = $2 AND istasyon_id IS NULL', [r.ilkId, altEmirId]);
+    return { kol: altEmirId, kolAdimlari, ilkMakine: ilk.makine };
   }
   const tmiAlani = (p: Paket | undefined): Record<string, unknown> => ((p?.['tmi'] ?? {}) as Record<string, unknown>);
 
   test('parti kolu: rework adımının türü ve açıklaması pakette görünür ve iş emrinden yenilenir; rota adımında tür/açıklama yoktur', async () => {
-    const r = await rotaliEmirKur();
-    const { kol, kolAdimlari } = await kolAc(r, 'Çapak alınacak');
+    const r = await rotaliEmirKur({ ucuncuIlkte: true });
+    const { kol, kolAdimlari } = await kolAc(r, 'Çapak alınacak', 2, 30);
     const [rework, rota] = kolAdimlari;
     const liste = await paketler();
     assert.deepEqual([tmiAlani(liste.get(ieKimligi(rework!))?.govde)['tur'], tmiAlani(liste.get(ieKimligi(rework!))?.govde)['ekAciklama']], ['rework', 'Çapak alınacak']);

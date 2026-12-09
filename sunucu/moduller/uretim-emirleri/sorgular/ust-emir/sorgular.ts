@@ -200,9 +200,9 @@ export function adetYaz(db: Db, id: number, adet: number, surum: number): Promis
 }
 
 // 4282 madde 6: üst kaydın doğrudan partileri; kapanışı bunlardan çıkar (kural ustKaydinKapanisi).
-export function ustKaydinPartileri(db: Db, id: number): Promise<{ durum: EmirDurumu; birlesti: boolean; baslama: string | null; bitis: string | null }[]> {
+export function ustKaydinPartileri(db: Db, id: number): Promise<{ durum: EmirDurumu; birlesti: boolean; adet: number; baslama: string | null; bitis: string | null }[]> {
   return db.sorgu(
-    `SELECT durum, birlestigi_emir_id IS NOT NULL AS birlesti, ${NULLU_ISO('baslama')} AS baslama, ${NULLU_ISO('bitis')} AS bitis
+    `SELECT durum, birlestigi_emir_id IS NOT NULL AS birlesti, adet, ${NULLU_ISO('baslama')} AS baslama, ${NULLU_ISO('bitis')} AS bitis
        FROM uretim_emri WHERE ust_emir_id = $1 ORDER BY id`,
     [id],
   );

@@ -3,7 +3,7 @@ import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { bulunamadi, cakisma, yetkiYok } from '#cekirdek/hata.ts';
 import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
-import type { EmirAlternatifleriCevabi, EmirAlternatifSecenegi } from '#paylasilan/sozlesme/emir-alternatifleri.ts';
+import type { AlternatifKullanimlariCevabi, EmirAlternatifleriCevabi, EmirAlternatifSecenegi } from '#paylasilan/sozlesme/emir-alternatifleri.ts';
 import { operasyonTipleri } from '../../istasyonlar/disari.ts';
 import { malzemeOzetleri, setKosulDurumu, uretimAlternatifleri, type UretimAlternatifi } from '../../malzemeler/disari.ts';
 import { firmaAdlari } from '../../musteri-tedarikci/disari.ts';
@@ -12,7 +12,8 @@ import { bilesenIkamesiGeriAl, bilesenIkamesiYap, emirlerinMalzemeIhtiyaci, ikam
 import { acikEmirIhlali } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import {
-  ALT, ELLE_KAYNAK, IZ_BELIRSIZ, IZ_KAPSAM, birimAyni, elleKaynak, ikameKullanimi, kalan, kendiligindenOnay, onayNedeni, secimDenetle,
+  ALT, ELLE_KAYNAK, IZ_BELIRSIZ, IZ_KAPSAM, IZ_PPAP, birimAyni, elleKaynak, ikameKullanimi, kalan, kendiligindenOnay, onayNedeni, ppapUyarir,
+  secimDenetle,
   type EmirBaglami, type OnayBilgisi,
 } from './kurallar.ts';
 
@@ -31,7 +32,22 @@ async function kullanim(db: Db, emirId: number, malzemeNo: number): Promise<numb
   return kullanimCozucu(db, emirId, malzemeNo);
 }
 
-const metin = (n: number): string => String(Math.round(n * 10000) / 10000);
+// 4280 D6a: mamulün onaylı/şartlı PPAP durumu kalite merkezinde, emre bağlı alternatif sipariş satırları satın almadadır; ikisi de bu
+// modülü ithal ettiği için kablolama bağlar. Bağlı değilse PPAP uyarısı ve satın alma bilgi satırı çıkmaz (D6-V3); kablolama testi bağı ölçer.
+export type PpapDurumuCozucusu = (db: Db, malzemeNo: number) => Promise<string | null>;
+export type EmirAlternatifSiparisleri = (db: Db, emirId: number) => Promise<readonly { talepNo: string; anaNo: number; alternatifNo: number }[]>;
+let ppapCozucu: PpapDurumuCozucusu | null = null;
+let siparisCozucu: EmirAlternatifSiparisleri | null = null;
+export function ppapDurumuCozucusuKaydet(c: PpapDurumuCozucusu | null): void { ppapCozucu = c; }
+export function emirAlternatifSiparisleriKaydet(c: EmirAlternatifSiparisleri | null): void { siparisCozucu = c; }
+export const alternatifCozuculeriBagli = (): { kullanim: boolean; ppap: boolean; siparis: boolean } =>
+  ({ kullanim: kullanimCozucu !== null, ppap: ppapCozucu !== null, siparis: siparisCozucu !== null });
+async function ppapVar(db: Db, mamulNo: number | null): Promise<boolean> {
+  return mamulNo !== null && ppapCozucu !== null && ppapUyarir(await ppapCozucu(db, mamulNo));
+}
+
+// Sütun numeric(14,3): yazılan ve gösterilen miktar aynı yuvarlamadır (Risk D4 notu).
+const metin = (n: number): string => String(Math.round(n * 1000) / 1000);
 
 async function emirBaglami(db: Db, e: { malzemeNo: number | null; siparisSatiriId: number | null }): Promise<EmirBaglami> {
   const satir = e.siparisSatiriId === null ? undefined : (await siparisSatiriOzetleri(db, [e.siparisSatiriId])).get(e.siparisSatiriId);
@@ -50,18 +66,21 @@ async function emrinBrutleri(db: Db, emirIdleri: readonly number[]): Promise<Map
   }
   return m;
 }
-// Risk r1, r3: onaya ve sete dayanan ikamelerin kullandığı miktar (emirler arası toplam; iptal edilen emir sayılmaz). haric: yeniden
-// yazılan ikamenin kendisi.
+// Risk r1, r3, q1: onaya ve sete dayanan ikamelerin kullandığı miktar, satır başına (iptal edilen emir sayılmaz). Kalan hesabı ve iz
+// listesi aynı fonksiyondan geçer: listenin toplamı kalandaki kullanılandır.
+async function satirKullanimlari<T extends s.IkameSatiri>(db: Db, satirlar: readonly T[]): Promise<(T & { kullanim: number })[]> {
+  const brut = await emrinBrutleri(db, satirlar.map((x) => x.uretimEmriId));
+  return satirlar.map((x) => ({
+    ...x, kullanim: ikameKullanimi(x.miktar === null ? null : Number(x.miktar), brut.get(`${String(x.uretimEmriId)}:${String(x.alternatifMalzemeNo)}`) ?? 0),
+  }));
+}
 async function kullanilanlar(db: Db, onayIdleri: readonly number[], setIdleri: readonly number[]): Promise<{ onay: Map<number, number>; set: Map<number, number> }> {
   const onay = new Map<number, number>();
   const set = new Map<number, number>();
   if (onayIdleri.length === 0 && setIdleri.length === 0) return { onay, set };
-  const satirlar = await s.dayananIkameler(db, { onayIdleri, setIdleri });
-  const brut = await emrinBrutleri(db, satirlar.map((x) => x.uretimEmriId));
-  for (const x of satirlar) {
-    const k = ikameKullanimi(x.miktar === null ? null : Number(x.miktar), brut.get(`${String(x.uretimEmriId)}:${String(x.alternatifMalzemeNo)}`) ?? 0);
-    if (x.onayId !== null) onay.set(x.onayId, (onay.get(x.onayId) ?? 0) + k);
-    if (x.setId !== null) set.set(x.setId, (set.get(x.setId) ?? 0) + k);
+  for (const x of await satirKullanimlari(db, await s.dayananIkameler(db, { onayIdleri, setIdleri }))) {
+    if (x.onayId !== null) onay.set(x.onayId, (onay.get(x.onayId) ?? 0) + x.kullanim);
+    if (x.setId !== null) set.set(x.setId, (set.get(x.setId) ?? 0) + x.kullanim);
   }
   return { onay, set };
 }
@@ -81,6 +100,8 @@ export async function emirAlternatifleri(db: Db, k: Kullanici, emirId: number): 
   const anaNolari = [...new Set([...ikameler.map((x) => x.anaMalzemeNo), ...ihtiyacNolari.filter((n) => !alternatifeGecen.has(n))])]
     .filter((n) => kartlar.get(n)?.tur === 'hammadde').sort((a, b) => a - b);
   const baglam = await emirBaglami(db, e);
+  const ppap = await ppapVar(db, e.malzemeNo);
+  const siparisler = siparisCozucu === null ? [] : await siparisCozucu(db, emirId);
   const secenekler = new Map<number, UretimAlternatifi[]>();
   for (const n of anaNolari) {
     if (ikameler.some((x) => x.anaMalzemeNo === n)) continue;
@@ -92,7 +113,7 @@ export async function emirAlternatifleri(db: Db, k: Kullanici, emirId: number): 
   const setIdleri = butun.flatMap((x) => (x.setId === null ? [] : [x.setId]));
   const kul = await kullanilanlar(db, onayIdleri, setIdleri);
   const firmalar = await firmaAdlari(db, butun.flatMap((x) => x.onaylar.map((o) => o.firmaId)));
-  const secenekKartlari = await malzemeOzetleri(db, butun.map((x) => x.no));
+  const secenekKartlari = await malzemeOzetleri(db, [...butun.map((x) => x.no), ...siparisler.map((x) => x.alternatifNo)]);
   const onayNolari = new Map(butun.flatMap((x) => x.onaylar.map((o) => [o.id, o.onayNo] as const)));
   const bilesenler = anaNolari.map((n) => {
     const ana = kartlar.get(n)!;
@@ -106,7 +127,7 @@ export async function emirAlternatifleri(db: Db, k: Kullanici, emirId: number): 
           : !birimAyni(kart.birim, ana.birim) ? ALT.birimFarkli
             : setKalan !== null && setKalan < ihtiyac ? ALT.setSiniri(metin(setKalan), metin(ihtiyac)) : null;
       return {
-        no: x.no, kod: x.kod, ad: x.ad, setId: x.setId, setAdi: x.setAdi, kosul: x.kosul, ekIslem: x.ekIslem, engel,
+        no: x.no, kod: x.kod, ad: x.ad, setId: x.setId, setAdi: x.setAdi, kosul: x.kosul, ekIslem: x.ekIslem, engel, ppap: ppap && x.kosul?.sonuc !== 'onay-ister',
         onaylar: x.kosul?.sonuc !== 'onay-ister' ? [] : x.onaylar.map((o) => {
           const kalanOnay = kalan(o.miktarSiniri, kul.onay.get(o.id) ?? 0);
           const neden = onayNedeni(onayBilgisi(o, x.setId!, 0), x.setId!, baglam)
@@ -118,8 +139,15 @@ export async function emirAlternatifleri(db: Db, k: Kullanici, emirId: number): 
         }),
       };
     });
+    // UE-ALT-13 (Risk r5): bu ana kart için alternatifle sipariş verilmiş ama emirde o alternatif yok: koşula uymadığı için bağlanmadı.
+    const uymayan = siparisler.find((x) => x.anaNo === n && ikame?.alternatifMalzemeNo !== x.alternatifNo);
+    const uymayanSecenek = uymayan === undefined ? undefined : sec.find((x) => x.no === uymayan.alternatifNo);
     return {
       anaNo: n, anaKod: ana.kod, anaAd: ana.ad, birim: ana.birim, ihtiyac: metin(ihtiyac), secenekler: sec,
+      satinAlmaUymayan: uymayan === undefined ? null : {
+        talepNo: uymayan.talepNo, alternatifKod: secenekKartlari.get(uymayan.alternatifNo)?.kod ?? `#${String(uymayan.alternatifNo)}`,
+        neden: uymayanSecenek?.engel ?? (uymayanSecenek?.kosul?.nedenler.join(', ') || 'bu emrin üretim koşuluna uymuyor'),
+      },
       ikame: ikame === undefined ? null : {
         alternatifNo: ikame.alternatifMalzemeNo, kod: kartlar.get(ikame.alternatifMalzemeNo)?.kod ?? `#${String(ikame.alternatifMalzemeNo)}`,
         kart: ikame.kart, kaynak: ikame.kaynak, zaman: ikame.zaman,
@@ -138,7 +166,7 @@ async function setVeOnayKilitle(db: Db, setId: number | null, onayId: number | n
   if (onayId !== null) await islemKilidiAl(db, 'uretim_emirleri_alternatif_onayi', onayId);
 }
 
-interface SecimIstegi { anaNo: number; alternatifNo: number; onayId: number | null; belirsizKabul: boolean; kapsamDegistiKabul: boolean; surum: number }
+interface SecimIstegi { anaNo: number; alternatifNo: number; onayId: number | null; belirsizKabul: boolean; kapsamDegistiKabul: boolean; ppapKabul: boolean; surum: number }
 
 // UE-ALT 1-9: emirde elle alternatif seçimi. Emir kilitlenir, sürüm denetlenir; koşul emrin bağlamıyla yeniden hesaplanır.
 export async function alternatifSec(db: Db, k: Kullanici, emirId: number, g: SecimIstegi): Promise<{ surum: number }> {
@@ -168,6 +196,7 @@ export async function alternatifSec(db: Db, k: Kullanici, emirId: number, g: Sec
     set: secenek.setId === null ? null : { miktarSiniri: secenek.setMiktarSiniri, kullanilan: kul.set.get(secenek.setId) ?? 0 },
     anaKullanilan: await kullanim(db, emirId, g.anaNo),
     kart: { onayli: alt?.onayDurumu === 'aktif', birim: alt?.birim ?? null }, anaBirim: kartlar.get(g.anaNo)?.birim ?? null,
+    ppap: await ppapVar(db, e.malzemeNo), ppapKabul: g.ppapKabul,
   });
   if (!sonuc.tamam) throw cakisma(sonuc.ileti);
   const kartMetni = secenek.setId === null ? null : { setId: secenek.setId, metin: [secenek.setAdi, secenek.ekIslem === null ? null : `Ek işlem: ${secenek.ekIslem}`].filter((x) => x !== null).join(' · ') };
@@ -215,12 +244,14 @@ export async function kosulluIkameYap(db: Db, kisiId: number, g: {
   uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string; kart: { setId: number | null; metin: string } | null;
 }): Promise<KosulluIkameSonucu> {
   const setId = g.kart?.setId ?? null;
-  if (setId === null) {
-    await bilesenIkamesiYap(db, kisiId, g);
-    return { yapildi: true };
-  }
   const e = await s.ustEmirBul(db, g.uretimEmriId);
   if (e === null) throw bulunamadi('Üretim emri bulunamadı.');
+  // D6-V2: satın alma yolunda PPAP teyidi sorulmaz; müşteri onayına dayanmayan ikamenin kaynağına iz yazılır.
+  const ppap = await ppapVar(db, e.malzemeNo);
+  if (setId === null) {
+    await bilesenIkamesiYap(db, kisiId, { ...g, kaynak: ppap ? `${g.kaynak}: ${IZ_PPAP}` : g.kaynak });
+    return { yapildi: true };
+  }
   const baglam = await emirBaglami(db, e);
   const yerler = [{ mamulNo: baglam.mamulNo, firmaId: baglam.firmaId, operasyonlar: await operasyonAdlari(db, g.uretimEmriId, g.anaNo) }];
   // Koşul setin kendisinindir (kullanım yerinden bağımsız); set silinmişse koşul okunamaz, satın almanın kabul ettiği kart bugünkü gibi geçer.
@@ -242,7 +273,24 @@ export async function kosulluIkameYap(db: Db, kisiId: number, g: {
     await setVeOnayKilitle(db, null, onayId);
     if (set.onaylar.find((o) => o.id === onayId)?.ozetDegisti === true) izler.push(IZ_KAPSAM);
   }
+  if (ppap && onayId === null) izler.push(IZ_PPAP);
   const kaynak = izler.length === 0 ? g.kaynak : `${g.kaynak}: ${izler.join('; ')}`;
   await bilesenIkamesiYap(db, kisiId, { ...g, kaynak, onayId, miktar: metin(miktar) });
   return { yapildi: true };
+}
+
+// 4280 D6a iz: alternatif kartının (set) emirlerdeki kullanımı. Ayrıntı onay bilgisidir: yalnız tanım yazan ya da emirde alternatif seçen
+// görür (d3-1, D6-V4); uç da arar.
+export async function alternatifKullanimlari(db: Db, k: Kullanici, setId: number): Promise<AlternatifKullanimlariCevabi> {
+  if (!islemVarMi(k, 'malzemeler.tanim-yaz') && !islemVarMi(k, 'uretim-emirleri.duzenle')) throw yetkiYok();
+  const satirlar = await satirKullanimlari(db, await s.setinIkameleri(db, setId));
+  const kartlar = await malzemeOzetleri(db, satirlar.flatMap((x) => [x.anaMalzemeNo, x.alternatifMalzemeNo]));
+  const kod = (no: number) => kartlar.get(no)?.kod ?? `#${String(no)}`;
+  return {
+    setId, toplam: metin(satirlar.reduce((t, x) => t + x.kullanim, 0)),
+    satirlar: satirlar.map((x) => ({
+      emirId: x.uretimEmriId, emirNo: x.emirNo, anaKod: kod(x.anaMalzemeNo), alternatifKod: kod(x.alternatifMalzemeNo), onayId: x.onayId,
+      kullanim: metin(x.kullanim), kaynak: x.kaynak, zaman: x.zaman,
+    })),
+  };
 }

@@ -217,7 +217,7 @@ describe('uretim-emirleri onaylı kapanış (1072 a, 1074-1080, 1064; gerçek Po
     const surum = async () => adimliEmirCevabi.parse((await istek('planlama', 'GET', `/adimli-emirler/${id}`)).govde).emir.surum;
     const once = await surum();
     const komutlar: [string, Record<string, unknown>][] = [
-      ['iptal', {}], ['plana-al', {}], ['bol', { adimSira: 1, adet: 1 }], ['oncelik', { oncelik: 1 }],
+      ['iptal', {}], ['plana-al', {}], ['bol', { adimSira: 1, adet: 1, birlesmeOpNo: 10 }], ['oncelik', { oncelik: 1 }],
     ];
     for (const [eylem, govde] of komutlar) {
       const c = await istek<{ mesaj?: string }>('planlama', 'POST', `/adimli-emirler/${id}/${eylem}`, { ...govde, surum: once });

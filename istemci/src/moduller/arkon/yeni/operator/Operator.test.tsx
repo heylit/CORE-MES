@@ -441,16 +441,14 @@ describe('A1 Üretim Terminali telefonda (618, 615-1 b)', () => {
   };
   afterEach(() => { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); });
 
-  it('operatör işle açılır (Özetim değil); alt eylem çubuğundaki Başlat durum kaydı yazar, sonra Durdur ve Duraklat çıkar', async () => {
+  it('operatör işle açılır (Özetim değil); alt bölgedeki Başlat durum kaydı yazar, sonra Durdur, Duraklat, İyi +1, Hurda +1 ve Bitir çıkar', async () => {
     telefon();
     const istekler = sunucuKur(ISTASYONLU, sunucu());
     arkonAc('/uretim-terminali');
     const cubuk = await screen.findByRole('group', { name: 'İş eylemleri' }, { timeout: 10000 });
     expect(screen.getByRole('button', { name: /Aktif iş/ })).toBeTruthy();
-    expect(within(cubuk).getByRole('button', { name: /İyi \+1/ })).toBeTruthy();
-    expect(within(cubuk).getByRole('button', { name: /Hurda \+1/ })).toBeTruthy();
-    // 4160: Bitir de çubukta (iş başlamadan pasif); kaydırılan sayfada ikinci düğme grubu yok.
-    expect(within(cubuk).getByRole('button', { name: /Bitir/ })).toHaveProperty('disabled', true);
+    // 4294 (M14): bekleyen işte yalnız çalışan düğmeler; İyi +1, Hurda +1 ve Bitir iş başlayınca gelir. Sayfada ikinci düğme grubu yok.
+    for (const ad of [/İyi \+1/, /Hurda \+1/, /Bitir/]) expect(within(cubuk).queryByRole('button', { name: ad })).toBeNull();
     expect(screen.queryByRole('group', { name: 'İş durumu' })).toBeNull();
     await new Promise((r) => setTimeout(r, 700));
     expect(yazmalar(istekler)).toEqual([]);
@@ -460,6 +458,8 @@ describe('A1 Üretim Terminali telefonda (618, 615-1 b)', () => {
     expect(within(sonra).getByRole('button', { name: /Durdur/ })).toBeTruthy();
     expect(within(sonra).getByRole('button', { name: /Duraklat/ })).toBeTruthy();
     expect(within(sonra).getByRole('button', { name: 'Bitir, basılı tutun' })).toHaveProperty('disabled', false);
+    expect(within(sonra).getByRole('button', { name: /İyi \+1/ })).toBeTruthy();
+    expect(within(sonra).getByRole('button', { name: /Hurda \+1/ })).toBeTruthy();
     // Durdur dokunuşla duruş nedenini sorar; nedensiz durdurmaz.
     fireEvent.click(within(sonra).getByRole('button', { name: /Durdur/ }));
     expect(await screen.findByRole('dialog', { name: 'Neden durdu?' })).toBeTruthy();

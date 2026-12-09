@@ -64,7 +64,8 @@ describe('Alternatif koşulu ve müşteri onayı (4280-3)', () => {
       [kimlik, tur, sira, JSON.stringify({ id: kimlik, com: { ad: `ORN ${kimlik}`, birim: 'kg', kod: `ORN-AKO-${String(sira)}` }, fam: 'metal', cls: 'islah', ...kayit }), yoneticiId]))!.no;
   };
   const cubuk = (grade: string, d: number) => ({ grade, form: 'cubuk', dims: { d, l: 3000 }, opts: { durum: 'Islah (+QT)' } });
-  const bolum = (no: number) => tamam<KartAlternatifleriCevabi>(okuyucu, 'GET', `/malzeme-alternatifleri/kart/${String(no)}`);
+  // 4280 D6a (d3-1): onay ayrıntısı tanım yazana gider; okuyucu yalnız sayıyı görür (AKO-2 ölçer).
+  const bolum = (no: number, cerez?: string) => tamam<KartAlternatifleriCevabi>(cerez ?? yonetici, 'GET', `/malzeme-alternatifleri/kart/${String(no)}`);
   const govde = (anaNo: number, ek: Record<string, unknown> = {}) => ({
     anaNo, ad: 'ORN Koşullu', tur: 'sartli', kullanimYerleri: ['talep', 'uretim'], notu: null, genisOnay: true,
     nitelikler: [{ nitelik: 'kalite', kip: null, degerler: ['C45', '1045'], alt: null, ust: null }, { nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 5 }],
@@ -139,6 +140,8 @@ describe('Alternatif koşulu ve müşteri onayı (4280-3)', () => {
     const o = await tamam<{ id: number }>(yonetici, 'POST', ekle, onay);
     let t = (await bolum(ana)).setler.find((x) => x.id === k.id)!;
     assert.equal(t.onaylar.length, 1);
+    const okunan = (await bolum(ana, okuyucu)).setler.find((x) => x.id === k.id)!;
+    assert.deepEqual([okunan.onaylar, okunan.onaySayisi, t.onaySayisi], [[], 1, 1], 'd3-1: sayfa okuyana ayrıntı yok, sayı var');
     assert.deepEqual({ ...t.onaylar[0]!, ozet: undefined }, {
       id: o.id, setId: k.id, firmaId: firma, firmaAd: 'ORN Musteri A', mamulNo: mamul, mamulKod, onayNo: 'ORN-ONAY-0012',
       baslangic: '2026-12-01', bitis: '2027-01-31', miktarSiniri: 500, iptalZamani: null, surum: 1, ozet: undefined, ozetDegisti: false,
