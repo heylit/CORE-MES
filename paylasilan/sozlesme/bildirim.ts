@@ -99,6 +99,10 @@ const ELLE_TANIMLI_TURLER = {
   'ik.izin-onay-bekliyor': {
     baslik: 'İzin talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['ik.izin-onay'], yol: '/ik-islemlerim/onaylar', varsayilan: { mesaj: false, eposta: true },
   },
+  // 4289 D4: eşlenmiş tezgâh üretim sayıyor ama makinede açık iş yok; olay başına tek, iş açılınca kapanır.
+  'tezgah-baglantisi.is-acilmadan-calisiyor': {
+    baslik: 'Tezgâh iş açılmadan çalışıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['sayfa.tezgah-baglantisi'], yol: '/tezgah-baglantisi/terminal', varsayilan: { mesaj: false, eposta: false },
+  },
   'istasyonlar.makine-durdu': {
     baslik: 'Makine durdu', onem: 'acil', alanIslemler: ['arkon.bakim', 'arkon.amir'], yol: '/istasyonlar', varsayilan: { mesaj: false, eposta: false },
   },

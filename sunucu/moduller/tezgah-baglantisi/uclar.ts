@@ -1,13 +1,13 @@
 import { uc } from '#cekirdek/uc.ts';
 import { tezgahAyrintisiCevabi, tezgahBaglantisiDurumCevabi, tezgahParametresi, tezgahTakimTablosuCevabi, tezgahTuruCevabi, tezgahTuruGovdesi } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import {
-  denemeSorgusu, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
+  denemeSorgusu, terminalDurdurGovdesi, terminalDurumCevabi, terminalFireGovdesi, terminalKomutCevabi, terminalSayimOnayGovdesi, terminalYenidenDeneCevabi, tezgahAlarmKaynagiGovdesi, tezgahDurusCevabi, tezgahEslemeCevabi, tezgahEslemeGovdesi, tezgahGecisCevabi, tezgahOeeCevabi, tezgahSayimCevabi,
 } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { ortamIstemcisi } from './baglanti.ts';
 import * as deneme from './deneme-servis.ts';
 import { lsv2Bellegi, turBellegi } from './isler.ts';
 import * as servis from './servis.ts';
-import { terminalDurumu, terminalKomutu } from './terminal-komut.ts';
+import { terminalDurumu, terminalKomutu, yenidenDene } from './terminal-komut.ts';
 
 // Deneme ekranı okunan değerleri gösterir; yazmalar tezgâh türü seçimi, eşleme ve örnek terminal komutlarıdır. Sayfa işlemi hiçbir role verilmez (yalnız yönetici).
 export const uclar = [
@@ -160,5 +160,15 @@ export const uclar = [
     parametre: tezgahParametresi,
     cevap: terminalKomutCevabi,
     isle: ({ db, kullanici, parametre, denetimEki }) => terminalKomutu(db, kullanici, parametre.cihazAdi, 'bitir', null, denetimEki),
+  }),
+  // 4289 D3: Doğrudan kipte bekleyen makinenin yazımı hemen yeniden denenir (deneme beklemesi sıfırlanır).
+  uc({
+    yontem: 'POST',
+    yol: '/tezgah-baglantisi/terminal/:cihazAdi/yeniden-dene',
+    tekrarKorumali: true,
+    yetki: 'terminal.uret',
+    parametre: tezgahParametresi,
+    cevap: terminalYenidenDeneCevabi,
+    isle: ({ db, parametre }) => yenidenDene(db, parametre.cihazAdi),
   }),
 ];

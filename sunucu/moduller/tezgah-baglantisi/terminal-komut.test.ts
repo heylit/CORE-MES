@@ -8,6 +8,7 @@ import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -98,10 +99,15 @@ describe('Örnek makine terminali komutları (kart 4289, gerçek PostgreSQL)', (
     `SELECT olay, to_char(zaman AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS zaman
        FROM (SELECT olay, zaman FROM uretim_kaydi WHERE is_emri_id = $1 UNION ALL SELECT olay, zaman FROM uretim_olayi WHERE is_emri_id = $1) o
       ORDER BY o.zaman`, [isEmriId]);
-  const durumu = async (cihaz = 'ORN-T01') => {
+  const durumTam = async (cihaz = 'ORN-T01') => {
     const c = await app.inject({ method: 'GET', url: `/api/tezgah-baglantisi/terminal/${cihaz}`, headers: { cookie: cerez.get('yonetici') ?? '' } });
     assert.equal(c.statusCode, 200, c.body);
-    return c.json<{ is: { emirId: number; isEmriId: number; durdu: boolean } | null; fark: number | null; tezgah: number | null; terminal: number | null; neden: string | null }>();
+    return c.json<TerminalDurumCevabi>();
+  };
+  // D2 alanları (kip ve bekleme 4289 D3 testlerinde).
+  const durumu = async (cihaz = 'ORN-T01') => {
+    const d = await durumTam(cihaz);
+    return { is: d.is, fark: d.fark, tezgah: d.tezgah, terminal: d.terminal, neden: d.neden };
   };
   let sayac = 100;
   const artir = async (hhmm: string, n = 1) => {
