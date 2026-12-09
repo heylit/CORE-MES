@@ -244,7 +244,7 @@ describe('Kart föyünde koşul özeti ve kullanım izi (4280 D6a)', () => {
     expect(istekler.find((i) => i.yol.startsWith('/uretim-emirleri/alternatif-kullanimlari'))?.yol).toBe('/uretim-emirleri/alternatif-kullanimlari?setId=7');
     const liste = screen.getByRole('list', { name: 'Kullanım izi' });
     expect(within(liste).getByText('ORN-UE-0041')).toBeTruthy();
-    expect(within(liste).getByText(/ORN-HM-0142 yerine ORN-HM-0130 · 12 · onay ORN-ONAY-1 · emir/)).toBeTruthy();
+    expect(within(liste).getByText(/ORN-HM-0142 yerine ORN-HM-0130 · 12 · onay ORN-ONAY-1 · emir · 02.12.2026 \d{2}:\d{2}$/)).toBeTruthy();
     expect(within(liste).getByText(/5,5 · satın alma/).textContent).not.toMatch(/onay/);
   });
 

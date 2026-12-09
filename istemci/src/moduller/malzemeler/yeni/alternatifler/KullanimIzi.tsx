@@ -4,7 +4,7 @@ import type { AlternatifOnayi } from '#paylasilan/sozlesme/malzeme-alternatifler
 import { DurumKutusu } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
-import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
+import { tarihSaatMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { MALZEMELER_YENI } from '../veri.ts';
 
 // 4280 D6a iz: alternatif kartının emirlerdeki kullanımı (emir, kart, miktar, onay, kaynak). Miktar onayın kalanından düşülen
@@ -53,7 +53,7 @@ export function KullanimIzi({ setId, onaylar }: { setId: number; onaylar: readon
               <span className="mono">{x.emirNo}</span>
               <span className="tc-kalt-ad-metin">
                 {[`${x.anaKod} yerine ${x.alternatifKod}`, miktar(x.kullanim), x.onayId === null ? null : `onay ${onayNo.get(x.onayId) ?? `#${String(x.onayId)}`}`,
-                  x.kaynak, tarihMetni(x.zaman)].filter((p) => p !== null).join(' · ')}
+                  x.kaynak, tarihSaatMetni(x.zaman)].filter((p) => p !== null).join(' · ')}
               </span>
             </li>
           ))}
