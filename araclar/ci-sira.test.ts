@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ciSiraAdimlari, yalnizIstemciMi } from './ci-sira.ts';
+import { ciSiraAdimlari, SIRA_DOSYA_SINIRI, yalnizIstemciMi } from './ci-sira.ts';
 
 const bul = (desen: string): string[] => (desen.startsWith('sunucu/moduller/stok/') ? ['sunucu/moduller/stok/a.test.ts', 'sunucu/moduller/stok/b.test.ts', 'sunucu/moduller/stok/c.test.ts'] : []);
 
@@ -33,4 +33,12 @@ test('ciSiraAdimlari (4243-4): yalnız istemci değişince sunucu testi yok; Nod
   assert.deepEqual(kesik[0]?.cagrilar, tam[0]?.cagrilar.slice(0, 2), 'sınır karışık sıranın başını alır');
   assert.match(kesik[0]?.ad ?? '', /3 dosyadan 2$/);
   assert.equal(ciSiraAdimlari(['sunucu/moduller/stok/kurallar.ts'], () => true, 7, bul, 0).length, 1, 'istemci adımı sınırdan etkilenmez');
+});
+
+test('ciSiraAdimlari (4339): koşu başına en çok 40 Node dosyası', () => {
+  assert.equal(SIRA_DOSYA_SINIRI, 40);
+  const cok = Array.from({ length: 100 }, (_, i) => `sunucu/moduller/stok/t${String(i).padStart(3, '0')}.test.ts`);
+  const adimlar = ciSiraAdimlari(['sunucu/moduller/stok/kurallar.ts'], () => true, 7, (d) => (d.startsWith('sunucu/moduller/stok/') ? cok : []));
+  assert.equal(adimlar[0]?.cagrilar.length, 40);
+  assert.match(adimlar[0]?.ad ?? '', /100 dosyadan 40$/);
 });
