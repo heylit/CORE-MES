@@ -91,9 +91,14 @@ describe('Kokpit gelen değişiklikler (3532)', () => {
   it('veri değişikliği etkilediği emrin çubuklarına işaret koyar; işarete basınca balon açılır ve emir yanar; Esc ve dışına basmak balonu kapatır', async () => {
     ac();
     const ucuncu = Object.keys(ops(ornekCalisma())).filter((id) => id.startsWith('3.'));
+    await waitFor(() => { expect(document.querySelector(`[data-is="${ucuncu[0]!}"]`)).not.toBeNull(); });
+    // 4344: işaret yalnız odaktaki (üstüne gelinen ya da seçili) çubukta; etkilenmeyen emrin çubuğunda odakta da yok.
+    expect(document.querySelectorAll('[data-gelen-is]')).toHaveLength(0);
+    fireEvent.pointerEnter(document.querySelector(`[data-is="2.20"]`)!);
+    expect(document.querySelectorAll('[data-gelen-is]')).toHaveLength(0);
+    fireEvent.pointerEnter(document.querySelector(`[data-is="${ucuncu[0]!}"]`)!);
     await waitFor(() => { expect(isaret(ucuncu[0]!)).not.toBeNull(); });
-    // Yalnız etkilenen emrin çubuklarında; başka emrin çubuğunda işaret yok.
-    expect([...document.querySelectorAll('[data-gelen-is]')].map((x) => x.getAttribute('data-gelen-is')).sort()).toEqual(ucuncu.filter((id) => document.querySelector(`[data-is="${id}"]`)).sort());
+    expect([...document.querySelectorAll('[data-gelen-is]')].map((x) => x.getAttribute('data-gelen-is'))).toEqual([ucuncu[0]]);
     const d = isaret(ucuncu[0]!)!;
     expect(d.tagName).toBe('BUTTON');
     expect(d.getAttribute('data-tur')).toBe('veri');
@@ -117,7 +122,7 @@ describe('Kokpit gelen değişiklikler (3532)', () => {
     vi.stubGlobal('CSS', { escape: (x: string) => x });
     ac();
     const dugme = await screen.findByRole('button', { name: /iş etkilendi/ });
-    const n = document.querySelectorAll('[data-gelen-is]').length;
+    const n = Object.keys(ops(ornekCalisma())).filter((id) => id.startsWith('3.') && document.querySelector(`[data-is="${id}"]`)).length;
     expect(dugme.textContent).toBe(`· ${String(n)} iş etkilendi`);
     fireEvent.click(dugme);
     expect(dugme.getAttribute('aria-pressed')).toBe('true');

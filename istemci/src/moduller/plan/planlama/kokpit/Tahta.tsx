@@ -1011,7 +1011,14 @@ export function Tahta(o: TahtaOzellikleri) {
       for (const et of odakEtleri) delete et.dataset.kisa;
       if (!yerlestir()) { for (const et of odakEtleri) et.dataset.kisa = ''; yerlestir(); }
     }
-    const etler = [...k.querySelectorAll('.tc-pyq-simdi-et, .tc-pyq-odak-et')].map((et) => et.getBoundingClientRect());
+    const odakKutulari = [...k.querySelectorAll('.tc-pyq-odak-et')].map((et) => et.getBoundingClientRect());
+    const simdiEt = k.querySelector<HTMLElement>('.tc-pyq-simdi-et');
+    if (simdiEt) {
+      simdiEt.removeAttribute('data-ortulu');
+      const r = simdiEt.getBoundingClientRect();
+      simdiEt.toggleAttribute('data-ortulu', odakKutulari.some((e) => r.right + 4 > e.left && r.left - 4 < e.right && r.bottom > e.top && r.top < e.bottom));
+    }
+    const etler = [...(simdiEt && !simdiEt.hasAttribute('data-ortulu') ? [simdiEt.getBoundingClientRect()] : []), ...odakKutulari];
     for (const s of k.querySelectorAll<HTMLElement>('.tc-pyq-saat')) {
       const b = s.getBoundingClientRect();
       s.toggleAttribute('data-ortulu', etler.some((e) => b.right > e.left && b.left < e.right));
@@ -1215,22 +1222,26 @@ export function Tahta(o: TahtaOzellikleri) {
     const cizEn = Math.max(6, cizim?.en ?? gercek), sag = tek ? en - ((cizS - m.bas) * px + cizEn) : cizim?.sag ?? 0;
     // 4236 K2: başlamamış işte hazırlık eksiği; rozet görünen çubuğun sonunda, yazı alanı rozet kadar daralır.
     // Değişiklik işareti çubuğun sağ üst köşesindeyse hazırlık rozeti onun soluna geçer.
-    const hz = isHazirligi(hazirlik, x), gelenPayi = hz && gelenler && gelenTur ? GELEN_YERI : 0;
-    const gorunenEn = Math.max(0, cizEn + Math.min(0, sag) - gelenPayi), hzEn = hz ? hazirlikRozetEni(gorunenEn) : 0;
+    // 4344: çubuk üstündeki işaretler (hazırlık rozeti, gelen değişiklik) yalnız odaktaki (üstüne gelinen ya da seçili) çubukta çizilir;
+    // öbür çubuklarda bilgi çubuğun adında ve kartta kalır (kalabalık Gantt'ı karıştırmasın, kullanıcı 09.12).
+    const secili = secIs === adimKimligi(x) && (x.pay === undefined || aktifPay === x.id), isaretli = secili || odakId === x.id;
+    const hz = isaretli ? isHazirligi(hazirlik, x) : null, gelenPayi = hz && gelenler && gelenTur ? GELEN_YERI : 0;
+    // Dar çubukta rozet adı kesiyordu (Arayüz 4344 D3): rozet yalnız ada yer kalan çubukta; dar çubukta hazırlık kartta ve adda.
+    const gorunenEn = Math.max(0, cizEn + Math.min(0, sag) - gelenPayi), hzEn = hz && gorunenEn >= PAY_DAR_EN ? hazirlikRozetEni(gorunenEn) : 0;
     const alan = etiketAlani(cizEn - hzEn - (hzEn > 0 ? gelenPayi : 0), sag, termin === null ? null : (termin - cizS) * px, kod);
     const etiket: EtiketYeri = etiketYeri(o.satirBoyu === 'siki' ? 0 : alan.en, kod, ek);
-    const hzYazi = hz ? ` · Hazırlık: ${rozetYazisi(hz)}` : '';
+    const hzBilgi = isHazirligi(hazirlik, x), hzYazi = hzBilgi ? ` · Hazırlık: ${rozetYazisi(hzBilgi)}` : '';
     const pgYazi = pg ? ` · ${planGercekYazisi(pg)}${pg.tahmin !== null ? ` · bu hızla bitiş ${zaman(pg.tahmin)}` : ''}` : '';
     const ad = `${e?.no ?? x.job} · ${x.ad} · ${x.fason ? 'Fason' : tezgahKodu.get(x.m) ?? x.m} · ${zaman(x.S)} – ${zaman(x.C).slice(-5)}${e ? ` · ${durumYazisi(e)}` : ''}${x.basladi && !x.bitti && tasi ? ' · sürüyor, taşınırsa durdurulur' : ''}${x.durdurmaBekliyor ? ` · ${DURDURMA_BEKLIYOR}` : ''}${x.pay ? ` · pay ${payYazisi(x) ?? ''}${payIlerlemeYazisi(x) ? ` · sayılan ${payIlerlemeYazisi(x) ?? ''}` : ''} · ${payNedeni(x) ?? ''}` : ''}${pgYazi}${hzYazi}`;
     return (
       <Fragment key={x.id}>
       <button
         type="button" className="tc-pyq-is" data-is={x.id} data-d={e?.durum ?? 'iyi'} aria-label={ad}
-        aria-pressed={secIs === adimKimligi(x) && (x.pay === undefined || aktifPay === x.id)} data-pay={x.pay ? String(x.pay.no) : undefined} data-pay-kardes={x.pay && secIs === adimKimligi(x) && aktifPay !== x.id ? '' : undefined} data-suruyor={x.basladi ? '' : undefined} data-emir-secili={secEmir === x.job ? '' : undefined} data-yanan={yanan?.has(x.job) ? '' : undefined} data-sonuk={uyar(x.job) && (!yanan || yanan.has(x.job)) ? undefined : ''}
+        aria-pressed={secili} data-pay={x.pay ? String(x.pay.no) : undefined} data-pay-kardes={x.pay && secIs === adimKimligi(x) && aktifPay !== x.id ? '' : undefined} data-suruyor={x.basladi ? '' : undefined} data-emir-secili={secEmir === x.job ? '' : undefined} data-yanan={yanan?.has(x.job) ? '' : undefined} data-sonuk={uyar(x.job) && (!yanan || yanan.has(x.job)) ? undefined : ''}
         data-sabit={neden && !x.pay ? '' : undefined} data-durdurma-bekliyor={x.durdurmaBekliyor ? '' : undefined} data-tasinan={tasinan?.id === x.id || birles?.kaynak === x.id ? '' : undefined} data-birles-aday={birlesAdaylari.has(x.id) ? '' : undefined} data-birles-hedef={birles?.hedef === x.id || birlesOnay?.hedef === x.id ? '' : undefined} data-kaydi={(canli && Math.abs(kayma) > 0.25) || itilen !== undefined || gKaydi ? '' : undefined}
         data-taslak={bolOn?.taslak.has(x.id) ? '' : undefined}
         data-kisa={kisa ? '' : undefined} data-gecikir={gecikir ? '' : undefined} data-etiket={etiket} data-etiket-sol={alan.sol > 0 ? '' : undefined}
-        data-hazirlik={hz?.tur}
+        data-hazirlik={hzBilgi?.tur}
         data-odak={odakHiza?.id === x.id ? '' : undefined} data-komsu={komsu.get(x.id)}
         ref={(el) => {
           yerYaz(el, (cizS - m.bas) * px, cizim?.en ?? gercek);
@@ -1285,12 +1296,14 @@ export function Tahta(o: TahtaOzellikleri) {
           ref={(el) => { yerYaz(el, (cizS - m.bas) * px + cizEn, Math.max(0, (pg.tahmin! - C) * px)); el?.style.setProperty('--serit', String(tek ? 0 : cizim?.serit ?? 0)); }}
         />
       )}
-      {gelenler && gelenTur && (
+      {gelenler && gelenTur && (isaretli || balon?.id === x.id) && (
         <button
           type="button" className="tc-pyq-gelen" data-gelen-is={x.id} data-tur={gelenTur} aria-expanded={balon?.id === x.id}
           aria-label={`${emirKuyrugu(e?.no ?? x.job)}: ${gelenYazisi(gelenler)}`}
           ref={(el) => { yerYaz(el, (cizS - m.bas) * px + (cizim?.en ?? gercek)); el?.style.setProperty('--serit', String(tek ? 0 : cizim?.serit ?? 0)); }}
           onClick={(ev) => { if (tasinan) return; balonAc(x.id, ev.currentTarget); gelenBas?.(x.id); }}
+          onPointerEnter={() => { setUstteki(x.id); }}
+          onPointerLeave={() => { setUstteki((u) => (u === x.id ? null : u)); }}
         ><Simge ad={GELEN_SIMGESI[gelenTur]} boyut="k" />{gelenler.length > 1 && <small>{gelenler.length}</small>}</button>
       )}
       </Fragment>

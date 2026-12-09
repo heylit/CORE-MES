@@ -138,6 +138,19 @@ function degerlendirmeOzeti(d: Durum) {
   const itme = Object.keys((d.w['adimBekle'] as Record<string, unknown> | undefined) ?? {}).length > 0 ? Math.max(0, (d.ops['S1.a2']?.C ?? 0) - (ILK['S1.a2']?.C ?? 0)) : 0;
   return ek + itme > 0 ? { wT: 20 + ek + itme, T: 20 + ek + itme, late: 1 } : { wT: 8, T: 8, late: 0 };
 }
+// 4344: çubuk üstündeki işaretler (gelen değişiklik, hazırlık rozeti) yalnız odaktaki çubukta çizilir. Seçim kalıcı odaktır: çubuğa basılır,
+// kart Esc ile kapanır, seçim kalır. Üstüne gelme kaydırmadan yapılır (çubuğun görünen sağ ucu).
+async function cubuguSec(page: Page, cubuk: Locator): Promise<void> {
+  await cubuk.click({ position: { x: 6, y: 6 } });
+  await expect(cubuk).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.tc-pyq-pano[data-kip="kart"]')).toHaveCount(0);
+}
+async function cubugaGel(page: Page, cubuk: Locator): Promise<void> {
+  const k = await cubuk.boundingBox();
+  if (!k) throw new Error('çubuk görünmüyor');
+  await page.mouse.move(k.x + k.width - 3, k.y + k.height / 2);
+}
 async function taslakSunucusu(page: Page, kur: (d: Durum) => Record<string, unknown> = calismaKur) {
   const s = { ortak: ILK_DURUM, surum: 1, taslakSurumu: 0, satirlar: [] as { komut: Komut; ne: string; t: number; hata: null }[], komutlar: [] as Komut[], degerlendirme: [] as unknown[], uygulandi: 0 };
   const gorunum = () => oynat(s.ortak, s.satirlar.map((x) => x.komut));
@@ -2698,6 +2711,9 @@ test('Kokpit 3532: gelen değişiklik işareti ve balonu ekranın içinde; telef
 
   const tahta = kokpit.locator('.tc-pyq-tahta');
   const isaret = tahta.locator('[data-gelen-is="S2.a1"]');
+  // 4344: odakta olmayan çubukta işaret çizilmez; seçilince görünür.
+  await expect(isaret).toHaveCount(0);
+  await cubuguSec(page, tahta.locator('[data-is="S2.a1"]'));
   await expect(isaret).toBeVisible();
   const kutu = await isaret.boundingBox();
   expect(kutu?.width ?? 0).toBeGreaterThanOrEqual(32);
@@ -2739,6 +2755,7 @@ test('Kokpit 3532: gelen değişiklik işareti ve balonu ekranın içinde; telef
   // İlk satırdaki işaret (S3, T-01): üstte saat ekseni var, balon aşağı açılır; işareti örtmez, eksenin altında kalır (Arayüz Z3).
   await tahta.evaluate((k) => { k.scrollTop = 0; });
   const ilk = tahta.locator('[data-gelen-is="S3.a1"]');
+  await cubuguSec(page, tahta.locator('[data-is="S3.a1"]'));
   await ilk.scrollIntoViewIfNeeded();
   await tahta.evaluate((k) => { k.scrollTop = 0; });
   await ilk.click();
@@ -2773,6 +2790,7 @@ test('Kokpit Gantt: kayınca çubuk işaretleri ad sütununun altında kalır, e
   if (await karsilama.isVisible()) await karsilama.click();
   const tahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
   const isaret = tahta.locator('[data-gelen-is]').first();
+  await cubuguSec(page, tahta.locator('[data-is="S2.a1"]'));
   await expect(isaret).toBeVisible();
   // Plan sırası listesi tahtanın üstündedir; tekerlek ve elementFromPoint yalnız görünen alanda çalışır, tahta görünüme alınır.
   await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
@@ -4358,6 +4376,9 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await expect(cubuk('13.a1')).not.toHaveAttribute('data-hazirlik');
   await expect(tahta.locator('[data-hz-is="13.a1"]')).toHaveCount(0);
   const hz = tahta.locator('[data-hz-is="11.a1"]');
+  // 4344: rozet yalnız odaktaki (üstüne gelinen ya da seçili) çubukta; öbür çubuklarda bilgi adda ve kartta.
+  await expect(hz).toHaveCount(0);
+  await cubugaGel(page, cubuk('11.a1'));
   await expect(hz).toBeVisible();
   await expect(hz).toHaveAttribute('data-hz', 'durduran');
   const yer = await tahta.evaluate((t) => {
@@ -4405,6 +4426,7 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await rozet.click();
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="12"]')).toHaveCount(1);
   await yazi();
+  await cubugaGel(page, emirTahta.locator('[data-is="11.a1"]'));
   await expect(emirTahta.locator('[data-hz-is="11.a1"]')).toBeVisible();
   await cek('4-yazi130');
   expect(ag.hatalar).toEqual([]);
