@@ -346,6 +346,57 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
     }
   });
 
+  // Risk m1: statü çeviren fasonun dönüşü doğrudan sevkte giriş, çevirme ve sarf satırları yazar; komutun hiçbir satırı, parça sonraki
+  // firmaya çıkmışken eksi onayıyla da geri alınmaz (parça hem firmada hem kayıtta kalırdı).
+  test('girdili emir: statü çeviren fasonun doğrudan sevkinde komutun hiçbir giriş satırı eksi onayıyla geri alınmaz', async () => {
+    const [a, b] = [await firmaAc(), await firmaAc()];
+    const hm = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('sf-dnm-hm2', 'hammadde', 'SF-DNM-', 3, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'sf-dnm-hm2', com: { ad: 'Deneme çubuk 2' } }), yoneticiId]))!.no;
+    const statu = async (op: number) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO recete_rota_statu (malzeme_no, ad, kaynak_adim, renk, tur) VALUES ('SF-HM2', $1, $2, '#2F6FDE', 'HM') RETURNING id", [`OP ${op}`, `frg2-${op}`]))!.id;
+    const st = new Map<number, number>();
+    for (const op of [10, 20, 30]) st.set(op, await statu(op));
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo !== urunNo ? null : st.get(g.opNo) ?? null));
+    adimCiktisiCozucusuKaydet(async () => null);
+    try {
+      const [m1, m4] = [await makineKur(), await makineKur()];
+      const { uretimEmriId: id, isEmriIdleri } = await o().vt.tx(async (db) => uretimEmriAc(db, kullanici('planlama_proje'), {
+        projeId: denemeProjeId, malzemeNo: urunNo, adet: 4, teslim: null, kaynakRotaRevizyonId: await revizyon(urunNo),
+        isEmirleri: [adim(1, { tur: 'makine', id: m1 }, [{ malzemeNo: hm, miktar: '2.5' }]), adim(2, { tur: 'fason', id: a }), adim(3, { tur: 'fason', id: b }), adim(4, { tur: 'makine', id: m4 })],
+      }));
+      await o().sahip.sorgu(`INSERT INTO stok_konum (depo_id, kod, tur, istasyon_id)
+        SELECT d.id, 'IST-' || m.istasyon_id, 'istasyon', m.istasyon_id FROM stok_depo d, makine m WHERE d.kod = 'ANA' AND m.id = $1`, [m1]);
+      const k1 = (await o().sahip.tek<{ id: number }>('SELECT k.id FROM stok_konum k JOIN makine m ON m.istasyon_id = k.istasyon_id WHERE m.id = $1', [m1]))!.id;
+      assert.equal((await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'diger', satirlar: [{ malzemeId: hm, miktar: '10', konumId: k1 }] })).durum, 200);
+      assert.equal((await terminal(id, 'baslat')).durum, 200);
+      assert.equal((await terminal(id, 'sayim', { tur: 'saglam', adet: 4 })).durum, 200);
+      await ilkParcaOnay(id);
+      assert.equal((await terminal(id, 'bitir', {})).durum, 200);
+      assert.equal((await gidis(id, isEmriIdleri[1]!, 4)).durum, 200);
+      const sip = await hizmetSiparisi(a);
+      const d = await istek('depo', 'POST', '/stok/mal-kabul', { tur: 'satin_alma', satirlar: [{ malzemeId: hm, miktar: '4', siparisSatirId: sip.siparisSatirId, fasonIsi: { isEmriId: isEmriIdleri[1], dogrudanSevk: true } }] });
+      assert.equal(d.durum, 200, JSON.stringify(d.govde));
+      const hmBakiye = async (kod: string, op: number) => Number((await o().sahip.tek<{ m: string }>(
+        'SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id WHERE b.malzeme_id = $1 AND k.kod = $2 AND b.statu_id = $3',
+        [hm, kod, st.get(op)]))!.m);
+      assert.deepEqual([await hmBakiye('KABUL', 10), await hmBakiye('KABUL', 20), await hmBakiye(`YLD-${String(b)}`, 20)], [0, 0, 10], 'dönüş OP 20 statüsüne çevrildi ve sonraki firmaya çıktı');
+      const girisler = (await o().sahip.sorgu<{ id: number; isaret: boolean }>(
+        `SELECT h.id, h.dogrudan_sevk AS isaret FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
+          WHERE h.malzeme_id = $1 AND k.kod = 'KABUL' ORDER BY h.id`, [hm]));
+      assert.ok(girisler.some((x) => !x.isaret), 'çevirme satırı işaretsiz: koruma işlemden okunur');
+      for (const g of girisler) {
+        await assert.rejects(o().vt.tx((db) => tersCevir(db, yoneticiId, g.id, true, null, true)), (h: unknown) => h instanceof Error && h.message === DOGRUDAN_SEVK_GERI_ALMA, `hareket ${String(g.id)}`);
+      }
+      const eksi = await o().sahip.tek<{ n: string }>('SELECT count(*)::text AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [hm]);
+      assert.equal(Number(eksi?.n), 0, 'hiçbir bakiye eksiye düşmedi');
+    } finally {
+      adimStatusuCozucusuKaydet(async () => null);
+      adimCiktisiCozucusuKaydet(async () => null);
+    }
+  });
+
   async function hizmetSiparisi(firmaId: number): Promise<{ siparisSatirId: number; kutu: number }> {
     sayac += 1;
     const sh = o().sahip;

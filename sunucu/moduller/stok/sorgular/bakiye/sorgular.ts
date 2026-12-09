@@ -282,8 +282,16 @@ const hareketSatiriYaz = async (db: Db, h: HareketYeni): Promise<number> => (awa
     h.kaynakStatuId, h.hedefStatuId, h.kaynakKaliteDurumu, h.hedefKaliteDurumu, h.isEmriId, h.dogrudanSevk === true],
 ))!.id;
 export const hareketBul = (db: Db, id: number): Promise<HareketHam | null> => db.tek(`${HAREKET_SECIMI} ${HAREKET_BAGLARI} WHERE h.id = $1`, [id]);
+// 4298: hareket doğrudan sevk komutunun parçası mı: kendisi ya da aynı işlemin (hareket fişinin işlem kimliği) bir hareketi işaretli.
+// Dönüşü statü ya da kart çeviren fasonda giriş, çevirme ve sarf satırları da aynı işlemdedir.
 export const dogrudanSevkMi = async (db: Db, id: number): Promise<boolean> =>
-  (await db.tek<{ d: boolean }>('SELECT dogrudan_sevk AS d FROM stok_hareketi WHERE id = $1', [id]))?.d === true;
+  (await db.tek<{ d: boolean }>(
+    `SELECT h.dogrudan_sevk OR EXISTS (
+       SELECT 1 FROM stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi f ON f.id = hs.fis_id
+         JOIN stok_hareket_fisi f2 ON f2.islem_kimligi = f.islem_kimligi JOIN stok_hareket_fisi_satiri hs2 ON hs2.fis_id = f2.id
+         JOIN stok_hareketi h2 ON h2.id = hs2.hareket_id
+        WHERE hs.hareket_id = h.id AND f.islem_kimligi IS NOT NULL AND h2.dogrudan_sevk) AS d
+       FROM stok_hareketi h WHERE h.id = $1`, [id]))?.d === true;
 export interface HareketSuzgeci {
   malzemeId?: number | undefined; konumId?: number | undefined; partiId?: number | undefined; tur?: string | undefined;
   uretimEmriId?: number | undefined; baslangic?: string | undefined; bitis?: string | undefined; metin?: string | undefined;

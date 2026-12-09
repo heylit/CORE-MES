@@ -221,6 +221,22 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     assert.deepEqual([await toplam(S.hm), await toplam(S.mm)], [hmOnce - ADET, mmOnce + ADET], 'hammadde bir kez düşer, mamul adedi kadar artar');
   });
 
+  // 4298 Test 19: yeni kontrol modelinde açılan fasonsuz emir eski modeldekiyle aynı yürür (stok ve emir kaydı aynı).
+  test('A1-R aynı akış yeni kontrol modelinde (rota) açılan fasonsuz emirde: emir biter, miktar aynı tutar', async () => {
+    const ADET = 10;
+    const hmOnce = await toplam(S.hm);
+    const mmOnce = await toplam(S.mm);
+    testAcilisKontrolModeli('rota');
+    const { emir, ie, kart } = await emirHazirla(ADET).finally(() => testAcilisKontrolModeli('eski'));
+    assert.equal((await sahip().tek<{ m: string }>('SELECT kontrol_modeli AS m FROM uretim_emri WHERE id = $1', [emir]))?.m, 'rota');
+    for (const [i, id] of ie.entries()) await adimYurut(`a1r-${i}`, emir, id, S.ist[i]?.kod, kart, ADET);
+    const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
+    assert.equal(em.durum, 'bitti');
+    assert.deepEqual([...em.isEmirleri].sort((x, y) => x.sira - y.sira).map((x) => [x.opNo, x.durum, x.saglamAdet]), [[10, 'tamam', ADET], [20, 'tamam', ADET]]);
+    assert.deepEqual(await mamulPartileri(emir), [ADET], 'mamul partisi emre bağlı ve adedi tutar');
+    assert.deepEqual([await toplam(S.hm), await toplam(S.mm)], [hmOnce - ADET, mmOnce + ADET], 'hammadde bir kez düşer, mamul adedi kadar artar');
+  });
+
   test('A2 eksik sayım ve ret izi: 10 adetlik emrin son adımı 8 sağlam + 2 hurdayla biter; reddedilen komut emre ret kaydı bırakır, stoğa iz bırakmaz', async () => {
     const ADET = 10;
     const SAGLAM = 8;

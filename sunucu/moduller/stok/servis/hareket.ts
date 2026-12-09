@@ -493,7 +493,7 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
       { malzemeId: h.malzemeId, konumId: y.hedef, partiId: h.partiId, statuId: hs, kaliteDurumu: hq });
     if (y.kaynak !== null) {
       const b = await sorgular.bakiyeKilitle(db, h.malzemeId, y.kaynak, h.partiId, ks, kq);
-      // 4298 g: doğrudan sevk girişinin geri alınması eksi onayıyla da geçmez; çıkışı duran girişi silmek parçayı iki yerde sayar.
+      // 4298 g: doğrudan sevk komutunun hareketi (giriş, çevirme, sarf) eksi onayıyla da geri alınmaz; çıkışı duran girişi silmek parçayı iki yerde sayar.
       if (await sorgular.dogrudanSevkMi(db, h.id) && binde(b?.miktar ?? '0') < binde(h.miktar)) throw cakisma(DOGRUDAN_SEVK_GERI_ALMA);
       onayliEksi = dusumDenetle(b?.miktar ?? '0', h.miktar, eksiOnay);
     }
