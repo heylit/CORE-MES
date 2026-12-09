@@ -10,7 +10,7 @@ const paket = (n: number) => ({
   material: '', note: '', files: [], primary: null, plan: [], steps: [], seq: n, status: 'published', version: 1, dirty: false, createdAt: n, updatedAt: n + 1, publishedAt: n + 1, by: 'Ekran',
 });
 
-async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false, ek: { note?: string } = {}): Promise<void> {
+async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false, ek: { note?: string; mc?: string } = {}): Promise<void> {
   const t = String(Date.now());
   await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), ...ek, id: `${t}-${String(n)}` } })) } }));
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
@@ -287,6 +287,42 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(uyari).toBeVisible();
     await expect(uyari).toContainText('ORN bağlama notu');
     expect((await uyari.boundingBox())!.height).toBeGreaterThan(0);
+  });
+
+  // Gözden geçirme (önizleme 09.12): uzun not sayacı ilk ekrandan itiyor, durum hapındaki ünlem durum kelimesini kesiyordu.
+  const UZUN_NOT = 'ORN not: bağlamadan önce aynayı temizle, ikinci bağlamada 0,02 salgı kontrolü yap; çapak alma elle, kenar kırma 0,5x45° her iki yüzde.';
+  for (const buyuk of [false, true]) test(`uzun notta uyarı şeridi en çok iki satır, durum kelimesi kesilmez, sayaç ilk ekranda${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+    await ac(page, git, buyuk, { note: UZUN_NOT });
+    await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
+    await expect(page.getByRole('button', { name: /Bitir/ }).first()).toBeVisible({ timeout: 10_000 });
+    const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
+    await expect(uyari).toBeVisible();
+    expect(await uyari.getAttribute('title')).toContain(UZUN_NOT);
+    const yazi = await uyari.locator('span').evaluate((e) => ({ h: e.getBoundingClientRect().height, fs: parseFloat(getComputedStyle(e).fontSize) }));
+    expect(yazi.h, JSON.stringify(yazi)).toBeLessThanOrEqual(yazi.fs * 3);
+    const durum = page.locator('.tc-ay1-c-durum');
+    await expect(durum.locator('.tc-ay1-ds-durum b')).toHaveText('Çalışıyor');
+    await expect(durum.locator('.tc-ay1-ds-unlem')).toBeHidden();
+    const b = await durum.locator('.tc-ay1-ds-durum b').evaluate((e) => [e.scrollWidth, e.clientWidth]);
+    expect(b[0]!, JSON.stringify(b)).toBeLessThanOrEqual(b[1]! + 1);
+    await ilkEkranda(page, page.locator('.tc-sp-sayi').first());
+    if (!buyuk) await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
+    // Notun tamamı şeride dokununca açılan pencerede okunur.
+    await uyari.click();
+    await expect(page.getByRole('dialog').getByText(UZUN_NOT)).toBeVisible();
+  });
+
+  test('%130 yazıda uzun makine kodu üst çubukta üç noktayla biter, kutudan taşmaz; tam kodu başlıkta', async ({ page, ac: git }) => {
+    const KOD = 'ORN-CNC-TORNA-T12-YATAY';
+    await ac(page, git, true, { mc: KOD });
+    const kutu = page.locator('.tc-kabuk-yuva .tc-ay1-istasyon');
+    const makine = kutu.locator('.tc-ay1-istasyon-makine');
+    await expect(makine).toHaveAttribute('title', KOD);
+    await expect(makine).toHaveText(KOD);
+    const olc = await makine.locator('span').evaluate((e) => ({ uc: getComputedStyle(e).textOverflow, sag: e.getBoundingClientRect().right, kutuSag: e.closest('.tc-ay1-istasyon')!.getBoundingClientRect().right }));
+    expect(olc.uc).toBe('ellipsis');
+    expect(olc.sag, JSON.stringify(olc)).toBeLessThanOrEqual(olc.kutuSag + 1);
+    expect(await ustCubukCakisanlar(page)).toEqual([]);
   });
 
   test('bekleyen işte Şimdi kartında "İşi başlat" tekrarı yok; boş uyarı ve Şimdi yer tutmaz', async ({ page, ac: git }) => {
