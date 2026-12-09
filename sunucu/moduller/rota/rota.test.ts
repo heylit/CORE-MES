@@ -1392,6 +1392,23 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.deepEqual([ba.adimlar[1]?.terminGun, ba.ozet.fasonTerminGunu], [null, null]);
   });
 
+  // 4298 D0: kontrol dış adımı bayrağı rotada da kaynaksız ve süresiz tutulur, gün alır; bayrak varsayılanı false.
+  test('kısıt (4298 D0): rota adımında kontrol dış adımı kaynaksız, süresiz, günlü; iç adım günsüz', async () => {
+    const urun = await mamulAc();
+    const { id } = (await taslakAc(urun)).json<KomutCevabi>();
+    const k = await kaydet(id, 1, [yeniAdim(), yeniAdim({ ad: 'Kaplama', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5 })]);
+    assert.equal(k.statusCode, 200, k.body);
+    const [ic, fason] = (await ayrinti(id)).adimlar.map((x) => x.opNo);
+    const yaz = (sql: string, opNo: number | undefined) => vt().tx((db) => db.sorgu(`UPDATE rota_adimi SET ${sql} WHERE revizyon_id = $1 AND op_no = $2`, [id, opNo]));
+    const bayraklar = await vt().tx((db) => db.sorgu<{ k: boolean }>('SELECT kontrol_disi AS k FROM rota_adimi WHERE revizyon_id = $1 ORDER BY op_no', [id]));
+    assert.deepEqual(bayraklar.map((x) => x.k), [false, false]);
+    await assert.rejects(yaz('kontrol_disi = true', fason), /rota_adimi_kontrol_disi_kaynaksiz/);
+    await yaz('fason_firmasiz = false, kontrol_disi = true, termin_gun = 3', fason);
+    await assert.rejects(yaz(`makine_id = ${String(makineB)}`, fason), /rota_adimi_kontrol_disi_kaynaksiz/);
+    await assert.rejects(yaz('birim_sure_dk = 1', fason), /rota_adimi_kontrol_disi_suresiz/);
+    await assert.rejects(yaz('termin_gun = 3', ic), /rota_adimi_termin_fasonda/);
+  });
+
   test('RT-82 (2681, 2682 a, 2874): firması seçilmemiş fason adım kaydedilir, onaya gider, revizyonla kopyalanır ve emre firmasız gelir', async () => {
     const urun = await mamulAc();
     const { id } = (await taslakAc(urun)).json<KomutCevabi>();
