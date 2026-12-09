@@ -241,12 +241,14 @@ const nitelikJsonu = (tablo: string, anahtar: string, kimlik: string) => `COALES
        'degerler', n.degerler, 'alt', n.alt::float8, 'ust', n.ust::float8, 'payAlt', n.pay_alt::float8, 'payUst', n.pay_ust::float8)
      ORDER BY array_position(${NITELIK_SIRASI}, n.nitelik))
      FROM ${tablo} n WHERE n.${anahtar} = ${kimlik}), '[]')`;
+const kosulJsonu = (sahip: 'set_id' | 'ortak_kart_id', kimlik: string) => `COALESCE((SELECT json_agg(json_build_object('id', c.id, 'tur', c.tur,
+        'mamulNo', c.mamul_no, 'mamulKod', mk.stok_kodu, 'firmaId', c.firma_id, 'operasyon', c.operasyon)
+        ORDER BY array_position(ARRAY['mamul', 'musteri', 'operasyon'], c.tur), c.id)
+      FROM malzeme_alternatif_kosulu c LEFT JOIN malzeme_katalog_karti mk ON mk.no = c.mamul_no WHERE c.${sahip} = ${kimlik}), '[]')`;
 const SET_SUTUNLARI = `t.id, t.ana_no AS "anaNo", t.ad, t.tur, t.sira, t.kullanim_yerleri AS "kullanimYerleri", t.notu, t.uyan_sayi AS "uyanSayi",
   t.genis_onay AS "genisOnay", t.surum, ${zamanMetni('t.guncelleme')} AS guncelleme,
   ${nitelikJsonu('malzeme_alternatif_seti_niteligi', 'set_id', 't.id')} AS nitelikler,
-  json_build_object('kosullar', COALESCE((SELECT json_agg(json_build_object('id', c.id, 'tur', c.tur, 'mamulNo', c.mamul_no, 'mamulKod', mk.stok_kodu,
-        'firmaId', c.firma_id, 'operasyon', c.operasyon) ORDER BY array_position(ARRAY['mamul', 'musteri', 'operasyon'], c.tur), c.id)
-      FROM malzeme_alternatif_kosulu c LEFT JOIN malzeme_katalog_karti mk ON mk.no = c.mamul_no WHERE c.set_id = t.id), '[]'),
+  json_build_object('kosullar', ${kosulJsonu('set_id', 't.id')},
     'ekIslem', t.ek_islem, 'onayGerekir', t.onay_gerekir, 'bitis', t.bitis::text, 'miktarSiniri', t.miktar_siniri::float8) AS kosul,
   COALESCE((SELECT json_agg(json_build_object('id', o.id, 'setId', o.set_id, 'firmaId', o.firma_id, 'mamulNo', o.mamul_no, 'mamulKod', mk.stok_kodu,
         'onayNo', o.onay_no, 'baslangic', o.baslangic::text, 'bitis', o.bitis::text, 'miktarSiniri', o.miktar_siniri::float8, 'ozet', o.ozet,
@@ -318,17 +320,26 @@ export async function setKosuluYaz(db: Db, id: number, k: { kosullar: readonly K
   await db.sorgu(`UPDATE malzeme_alternatif_seti SET ek_islem = $2, onay_gerekir = $3, bitis = $4, miktar_siniri = $5
     WHERE id = $1 AND (ek_islem, onay_gerekir, bitis, miktar_siniri) IS DISTINCT FROM ($2, $3, $4::date, $5::numeric)`,
   [id, k.ekIslem, k.onayGerekir, k.bitis, k.miktarSiniri]);
+  await kosulSatirlariYaz(db, 'set_id', id, k.kosullar);
+}
+// 4280 D6b: ortak kartın koşulu (müşteri onayı şartı yok, n1); bağlı setlere servis aynı işlemde yazar.
+export async function ortakKartKosuluYaz(db: Db, id: number, k: { kosullar: readonly KosulYazimi[]; ekIslem: string | null; bitis: string | null; miktarSiniri: number | null }): Promise<void> {
+  await db.sorgu(`UPDATE malzeme_ortak_alternatif_karti SET ek_islem = $2, bitis = $3, miktar_siniri = $4
+    WHERE id = $1 AND (ek_islem, bitis, miktar_siniri) IS DISTINCT FROM ($2, $3::date, $4::numeric)`, [id, k.ekIslem, k.bitis, k.miktarSiniri]);
+  await kosulSatirlariYaz(db, 'ortak_kart_id', id, k.kosullar);
+}
+async function kosulSatirlariYaz(db: Db, sahip: 'set_id' | 'ortak_kart_id', id: number, kosullar: readonly KosulYazimi[]): Promise<void> {
   const var_ = await db.sorgu<KosulYazimi & { id: number }>(`SELECT id, tur, mamul_no AS "mamulNo", firma_id AS "firmaId", operasyon
-    FROM malzeme_alternatif_kosulu WHERE set_id = $1`, [id]);
+    FROM malzeme_alternatif_kosulu WHERE ${sahip} = $1`, [id]);
   const anahtar = (x: KosulYazimi) => `${x.tur}|${String(x.mamulNo ?? '')}|${String(x.firmaId ?? '')}|${x.operasyon ?? ''}`;
-  const yeni = new Set(k.kosullar.map(anahtar));
+  const yeni = new Set(kosullar.map(anahtar));
   const eski = new Set(var_.map(anahtar));
   const sil = var_.filter((x) => !yeni.has(anahtar(x))).map((x) => x.id);
   if (sil.length > 0) await db.sorgu(`DELETE FROM malzeme_alternatif_kosulu WHERE id = ANY($1::int[])`, [sil]);
-  for (const x of k.kosullar) {
+  for (const x of kosullar) {
     if (eski.has(anahtar(x))) continue;
     eski.add(anahtar(x));
-    await db.sorgu(`INSERT INTO malzeme_alternatif_kosulu (set_id, tur, mamul_no, firma_id, operasyon) VALUES ($1, $2, $3, $4, $5)`,
+    await db.sorgu(`INSERT INTO malzeme_alternatif_kosulu (${sahip}, tur, mamul_no, firma_id, operasyon) VALUES ($1, $2, $3, $4, $5)`,
       [id, x.tur, x.mamulNo, x.firmaId, x.operasyon]);
   }
 }
@@ -439,10 +450,12 @@ export function seciliAdayi(db: Db, anaNo: number, no: number): Promise<{ aktif:
 export const ortakKartKilidi = (db: Db, id: number): Promise<void> => islemKilidiAl(db, 'malzeme_ortak_alternatif_karti', id);
 export interface OrtakKartKaydi {
   id: number; ad: string; tur: MuadilTuru; kullanimYerleri: KullanimYeri[]; notu: string | null; surum: number; guncelleme: string;
-  nitelikler: SetNiteligiKaydi[];
+  nitelikler: SetNiteligiKaydi[]; kosul: SetKosuluKaydi;
 }
 const ORTAK_SUTUNLARI = `o.id, o.ad, o.tur, o.kullanim_yerleri AS "kullanimYerleri", o.notu, o.surum, ${zamanMetni('o.guncelleme')} AS guncelleme,
-  ${nitelikJsonu('malzeme_ortak_alternatif_karti_niteligi', 'kart_id', 'o.id')} AS nitelikler`;
+  ${nitelikJsonu('malzeme_ortak_alternatif_karti_niteligi', 'kart_id', 'o.id')} AS nitelikler,
+  json_build_object('kosullar', ${kosulJsonu('ortak_kart_id', 'o.id')},
+    'ekIslem', o.ek_islem, 'onayGerekir', false, 'bitis', o.bitis::text, 'miktarSiniri', o.miktar_siniri::float8) AS kosul`;
 export function ortakKartlar(db: Db): Promise<OrtakKartKaydi[]> {
   return db.sorgu<OrtakKartKaydi>(`SELECT ${ORTAK_SUTUNLARI} FROM malzeme_ortak_alternatif_karti o ORDER BY lower(o.ad), o.id`);
 }
