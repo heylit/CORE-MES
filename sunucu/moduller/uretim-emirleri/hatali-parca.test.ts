@@ -595,11 +595,12 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const kolId = h.hedefEmir.id;
     const surum = async (id: number) => (await ayrinti(id)).surum;
     const cok = /Çok katmanlı emir bölünmez/;
-    await assert.rejects(tx(async (db) => partiyiBol(db, yonetici, kolId, { adimSira: 1, adet: 1, surum: await surum(kolId) })), cok);
+    // Kol ayırma birleşme adımıyla istenir (4282 D6: birleşmesiz bölme "Partilere dağıt" iletisiyle önce düşer); çok katmanlı emirde o da reddedilir.
+    await assert.rejects(tx(async (db) => partiyiBol(db, yonetici, kolId, { adimSira: 1, adet: 1, birlesmeOpNo: 30, surum: await surum(kolId) })), cok);
     await assert.rejects(tx(async (db) => partileriBirlestir(db, yonetici, e.id, { kaynakEmirId: kolId, surum: await surum(e.id), kaynakSurum: await surum(kolId) })), cok);
     await assert.rejects(tx(async (db) => birlesmePlani(db, yonetici, kolId, { birlesmeOpNo: null, surum: await surum(kolId) })), cok);
     await assert.rejects(tx(async (db) => isEmirleriniYenile(db, yonetici, kolId, { kaynakRotaRevizyonId: rev, isEmirleri: [] })), cok);
-    await assert.rejects(tx(async (db) => partiyiBol(db, yonetici, e.id, { adimSira: 2, adet: 1, surum: await surum(e.id) })), cok, 'üstün planlama bölmesi reddedilir (regresyon)');
+    await assert.rejects(tx(async (db) => partiyiBol(db, yonetici, e.id, { adimSira: 2, adet: 1, birlesmeOpNo: 30, surum: await surum(e.id) })), cok, 'üstün planlama bölmesi reddedilir (regresyon)');
     // İç içe: kolun kendi hatalı parça kolu (bölme yolu) patlatmayı ve düğümleri taşır.
     const ic = await tx(async (db) => kilitliEmriBol(db, yoneticiId, (await ustEmirBul(db, kolId, true))!, { adimSira: 1, adet: 1 }));
     assert.equal(await patlatmasi(ic), await patlatmasi(e.id));
