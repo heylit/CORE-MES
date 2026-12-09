@@ -62,6 +62,8 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(isEmirleriIhlali([dk({ terminGun: null })]), null);
     assert.equal(isEmirleriIhlali([dk({ kaynakTuru: 'makine' })]), KONTROL_DISI_KAYNAKLI);
     assert.equal(isEmirleriIhlali([dk({ fasonFirmasiz: true })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ istasyonId: 4 })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([ie({ istasyonId: 4 })]), null, 'iç adımın istasyonu serbest');
     assert.equal(isEmirleriIhlali([dk({ birimSureDk: '2' })]), KONTROL_DISI_KAYNAKLI);
     assert.equal(isEmirleriIhlali([dk({ ayarSuresiDk: '0' })]), KONTROL_DISI_KAYNAKLI);
     assert.equal(isEmirleriIhlali([dk({ kontrolDisi: false, terminGun: 3 })]), TERMIN_FASON_DISI);

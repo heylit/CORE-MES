@@ -281,7 +281,7 @@ async function eklerYaz(db: Db, emirId: number, isEmriId: number, g: IsEmriGirdi
 function girdiDenetle(isEmirleri: readonly IsEmriGirdisi[]): void {
   const ihlal = isEmirleriIhlali(isEmirleri.map((i) => ({
     sira: i.sira, opNo: i.opNo, kaynakTuru: i.kaynak?.tur ?? null, fasonFirmasiz: i.fasonFirmasiz === true, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
-    terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi, kontrolDisi: i.kontrolDisi === true,
+    terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi, kontrolDisi: i.kontrolDisi === true, istasyonId: i.istasyonId ?? null,
   })));
   const oncul = onculGirdisiIhlali(isEmirleri);
   if (ihlal !== null || oncul !== null) throw dogrulama(ihlal ?? oncul ?? '', 'isEmirleri');

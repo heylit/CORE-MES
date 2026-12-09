@@ -407,8 +407,9 @@ export interface IsEmriGirdisiOzeti {
   terminGun: number | null;
   bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz';
   devirAdedi: number | null;
-  // 4298: dış kontrol adımı kaynaksız ve süresizdir; termin günü isteğe bağlıdır.
+  // 4298: dış kontrol adımı kaynaksız (istasyonsuz da) ve süresizdir; termin günü isteğe bağlıdır.
   kontrolDisi?: boolean;
+  istasyonId?: number | null;
 }
 
 // Açılışta iş emirlerinin tutarlılığı; ilk ihlal döner. Tablonun kısıtları aynı kuralları ikinci kez korur.
@@ -418,7 +419,7 @@ export function isEmirleriIhlali(isEmirleri: readonly IsEmriGirdisiOzeti[]): str
   if (new Set(isEmirleri.map((i) => i.sira)).size !== isEmirleri.length) return SIRA_YINELENDI;
   for (const i of isEmirleri) {
     if (i.kontrolDisi === true) {
-      if (i.kaynakTuru !== null || i.fasonFirmasiz === true || i.ayarSuresiDk !== null || i.birimSureDk !== null) return KONTROL_DISI_KAYNAKLI;
+      if (i.kaynakTuru !== null || (i.istasyonId ?? null) !== null || i.fasonFirmasiz === true || i.ayarSuresiDk !== null || i.birimSureDk !== null) return KONTROL_DISI_KAYNAKLI;
     } else if (i.fasonFirmasiz === true) {
       // Firmasız adımın termini isteğe bağlıdır (rotadaki gibi); boşsa plan varsayılan süreyi kullanır.
       if (i.kaynakTuru !== null) return FIRMASIZ_KAYNAKLI;
