@@ -594,6 +594,19 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     await assert.rejects(sayim(y, '1'), /bu istasyonda yetmiyor/, 'geri alma çifti neti şişirmez');
   });
 
+  // Test (4338 kod bakışı): aynı parti (tedarikçi lotu) öncülün istasyonunda iki emre aittir; emrin payı oraya giren eksi oradan çıkandır.
+  test('4338: öncül istasyonda aynı partide başka emrin parçası varken emir yalnız kalan payını alır; oradan teslim ettiği pay ikinci kez sayılmaz', async () => {
+    const x = await emirKur();
+    const kb = await istasyonaBirak(x, '3');
+    // Aynı partide başka emrin 10'u (hareketi bu emre ait değil): fiziksel 13, emrin payı 6 - 3 = 3.
+    await o().sahip.sorgu("UPDATE stok_bakiye SET miktar = miktar + 10 WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND kalite_durumu = 'serbest'", [x.hm, x.ka, x.s10]);
+    await sayim(x, '10');
+    const bakiye = async (k: number) => Number((await o().vt.tek<{ m: string | null }>('SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [x.hm, k, x.s10]))!.m ?? 0);
+    assert.deepEqual([await bakiye(kb), await bakiye(x.ka)], [0, 10], 'kendi istasyonundaki 3 ve öncüldeki payı 3 düşüldü; başka emrin 10\'u duruyor');
+    await assert.rejects(sayim(x, '1'), /bu istasyonda yetmiyor/, 'teslim edilen 3 öncülde yeniden sayılmaz');
+    assert.equal(await bakiye(x.ka), 10);
+  });
+
   test('4338: yayından önce sonraki istasyona teslim edilmiş parça orada tüketilir (Risk r2); kendi istasyonuna teslim 400, Nereye listesinde yok (Risk r4)', async () => {
     const x = await emirKur();
     const kb = await istasyonaBirak(x, '1.2');
