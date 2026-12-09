@@ -14,6 +14,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 // 4089 a (elle bağlama): ortak alternatif kartları sekmesi ve kart föyündeki bağlı alternatif kartı (ORN- örnek veri).
 const ORTAK: OrtakAlternatifKarti = {
   id: 5, ad: 'ORN Paslanmaz mil, üst kalite', tur: 'ust', kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: null, surum: 3,
+  kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null },
   guncelleme: '2026-12-01T11:00:00Z',
   nitelikler: [
     { nitelik: 'kalite', kip: null, degerler: ['316L', '316TI'], alt: null, ust: null, payAlt: null, payUst: null },
@@ -43,9 +44,10 @@ describe('Ortak alternatif kartları sekmesi (4089)', () => {
     expect(screen.queryByRole('button', { name: 'Ortak kart ekle' })).toBeNull();
     expect(screen.queryByRole('button', { name: /malzemelere bağla/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /düzenle$/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /kaldır$/ })).toBeNull();
   });
 
-  test('düzenleme bağlı malzeme sayısını söyler ve kimlik, sürüm ve nitelikleri gönderir', async () => {
+  test('4280 D6b: Düzenle sihirbazı Özet adımında açar; değiştirmeden kaydedince kimlik, sürüm ve nitelikler aynen gider, liste sekmesine döner', async () => {
     const istekler = sunucuKur(YONETICI, {
       'GET /malzeme-alternatifleri': () => json(200, TANIMLAR), 'GET /malzeme-alternatifleri/ortak-kartlar': () => json(200, LISTE),
       'POST /malzeme-alternatifleri/ortak-kartlar/kaydet': () => json(200, { id: 5, bagli: ORTAK.bagli }),
@@ -53,16 +55,18 @@ describe('Ortak alternatif kartları sekmesi (4089)', () => {
     yeniEkranAc(ADRES);
     await sekmeyiAc();
     fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite düzenle' }));
-    const pencere = await screen.findByRole('dialog');
-    expect(within(pencere).getByText(/2 malzemeye bağlı; kaydedince hepsinde aynı anda değişir/)).toBeTruthy();
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/ortak-kartlar/kaydet')?.govde).toMatchObject({
-      id: 5, surum: 3, ad: 'ORN Paslanmaz mil, üst kalite', tur: 'ust',
-      nitelikler: [
-        { nitelik: 'kalite', kip: null, degerler: ['316L', '316TI'] },
-        { nitelik: 'd', kip: 'pay', payAlt: 0, payUst: 2 },
-      ],
+    expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
+    expect(screen.getByText('Bağlı malzemeler (2)')).toBeTruthy();
+    expect(screen.getByText('Kaydedince bağlı 2 malzemenin alternatif kartı aynı anda değişir.')).toBeTruthy();
+    expect(screen.queryByText(/ana kart:/)).toBeNull();
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Sihirbaz' })).getByRole('button', { name: 'Ortak kartı kaydet' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/ortak-kartlar/kaydet')?.govde).toEqual({
+      id: 5, surum: 3, ad: 'ORN Paslanmaz mil, üst kalite', tur: 'ust', kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: null, genisOnay: false,
+      kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null },
+      nitelikler: ORTAK.nitelikler,
     }));
+    await waitFor(() => expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/alternatifler'));
+    expect(await screen.findByRole('tab', { name: /Ortak kartlar/, selected: true })).toBeTruthy();
   });
 
   test('Bağla yalnız bağlı olmayan aktif hammaddeleri listeler ve seçilenleri okunan sürümleriyle gönderir', async () => {
@@ -103,16 +107,16 @@ describe('Ortak alternatif kartları sekmesi (4089)', () => {
       .toEqual([false, true]));
   });
 
-  test('(Test2 C1) Ortak kartı kaldır onaydan sonra kartın kimliği ve okunan sürümüyle gider', async () => {
+  test('(Test2 C1) satırdaki Kaldır onaydan sonra kartın kimliği ve okunan sürümüyle gider', async () => {
     const istekler = sunucuKur(YONETICI, {
       'GET /malzeme-alternatifleri': () => json(200, TANIMLAR), 'GET /malzeme-alternatifleri/ortak-kartlar': () => json(200, LISTE),
       'POST /malzeme-alternatifleri/ortak-kartlar/5/kaldir': () => json(200, { tamam: true }),
     });
     yeniEkranAc(ADRES);
     await sekmeyiAc();
-    fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite düzenle' }));
-    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Ortak kartı kaldır' }));
-    const onay = await screen.findByRole('dialog', { name: 'Ortak kart kaldırılsın mı?' });
+    fireEvent.click(screen.getByRole('button', { name: 'ORN Paslanmaz mil, üst kalite kaldır' }));
+    const onay = await screen.findByRole('dialog', { name: 'ORN Paslanmaz mil, üst kalite kaldırılsın mı?' });
+    expect(within(onay).getByText(/Bağlı 2 malzemenin alternatif kartı silinmez/)).toBeTruthy();
     expect(istekler.some((i) => i.yol.endsWith('/kaldir'))).toBe(false);
     fireEvent.click(within(onay).getByRole('button', { name: 'Kaldır' }));
     await waitFor(() => expect(istekler.filter((i) => i.yol.endsWith('/kaldir')).map((i) => [i.yol, i.govde]))

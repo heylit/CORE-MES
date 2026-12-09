@@ -28,9 +28,10 @@ async function ortakKartAc(page: Page): Promise<{ ad: string; kart: KatalogSatir
 }
 
 test.describe('4089 ortak alternatif kartı', () => {
-  test('Ortak kartlar sekmesi listeler, Düzenle ve Bağla pencereleri açılır; sayfa yatay taşmaz', async ({ page, ac, ag }, bilgi) => {
+  test('Ortak kartlar sekmesi listeler, Düzenle sihirbazı ve Bağla penceresi açılır; sayfa yatay taşmaz', async ({ page, ac, ag }, bilgi) => {
     await ac('/malzemeler');
     const { ad } = await ortakKartAc(page);
+    ag.sifirla();
     await ac('/malzemeler/alternatifler');
     await page.getByRole('tab', { name: /Ortak kartlar/ }).click();
     const bolum = page.getByRole('region', { name: 'Ortak kartlar' });
@@ -38,11 +39,14 @@ test.describe('4089 ortak alternatif kartı', () => {
     await expect(bolum.getByText('1 malzeme').first()).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('4089-ortak-liste.png'), fullPage: true });
+    // 4280 D6b: Düzenle alternatifle aynı sihirbazı Özet adımında açar; bağlı malzeme listesi orada.
     await bolum.getByRole('button', { name: `${ad} düzenle` }).click();
-    const pencere = page.getByRole('dialog', { name: 'Ortak kartı düzenle' });
-    await expect(pencere.getByText(/1 malzemeye bağlı; kaydedince hepsinde aynı anda değişir/)).toBeVisible();
-    await page.screenshot({ path: bilgi.outputPath('4089-ortak-duzenle.png') });
-    await pencere.getByRole('button', { name: 'Vazgeç' }).click();
+    await expect(page.getByRole('heading', { name: 'Özet ve kayıt' })).toBeVisible();
+    await expect(page.getByText('Kaydedince bağlı 1 malzemenin alternatif kartı aynı anda değişir.')).toBeVisible();
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('4089-ortak-duzenle.png'), fullPage: true });
+    expect(ag.yazmalar, 'sihirbaz açılıp kapanınca yazma yok').toEqual([]);
+    await ac('/malzemeler/alternatifler?gorunum=ortak');
     await bolum.getByRole('button', { name: `${ad} malzemelere bağla` }).click();
     await expect(page.getByRole('dialog', { name: `${ad}: malzemelere bağla` })).toBeVisible();
     await page.screenshot({ path: bilgi.outputPath('4089-ortak-bagla.png') });

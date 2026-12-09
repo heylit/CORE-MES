@@ -85,10 +85,12 @@ function useGecikmeli(deger: string): string {
   return g;
 }
 
-export function KosullarBolumu({ kartlar, deger, degistir, set, bildir }: {
+export function KosullarBolumu({ kartlar, deger, degistir, set, bildir, onaysiz = false }: {
   kartlar: readonly KatalogKarti[]; deger: KosulDurumu; degistir: (d: KosulDurumu) => void;
   // Var olan alternatif: müşteri onayları yalnız kayıtlı alternatife girilir.
   set: AlternatifSeti | null; bildir: (m: string, ton?: 'tamam' | 'bilgi' | 'hata') => void;
+  // 4280 D6b: ortak kartta müşteri onayı şartı yoktur (n1).
+  onaysiz?: boolean;
 }) {
   const mamulKartlari = useMemo(() => kartlar.filter((k) => k.kayit.tur === 'mamul').map((k) => ({ no: k.no, ad: k.kayit.com.kod || k.kimlik }))
     .sort((a, b) => a.ad.localeCompare(b.ad, 'tr')), [kartlar]);
@@ -149,7 +151,7 @@ export function KosullarBolumu({ kartlar, deger, degistir, set, bildir }: {
         <Girdi etiket="Ek işlem gerekirse (emirde uyarı olarak görünür)" maxLength={120} value={deger.ekIslem} placeholder="ör. Ø52'den Ø50'ye kaba tornalama"
           onChange={(e) => { yaz({ ekIslem: e.target.value }); }} />
       </div>
-      <div className="tc-kalt-nit" data-alan="kosul-onay">
+      {!onaysiz && <div className="tc-kalt-nit" data-alan="kosul-onay">
         <div className="tc-kalt-nit-bas"><b>Müşteri onayı</b></div>
         <IsaretKutusu etiket="Müşteri onayı gerekir" checked={deger.onayGerekir} onChange={(e) => { yaz({ onayGerekir: e.target.checked }); }} />
         {deger.onayGerekir && (
@@ -161,7 +163,7 @@ export function KosullarBolumu({ kartlar, deger, degistir, set, bildir }: {
                 musteriler={deger.musteriKip === 'bunlar' && deger.musteriler.length ? deger.musteriler : (secenek.data?.musteriler ?? [])} bildir={bildir} />}
           </>
         )}
-      </div>
+      </div>}
       <div className="tc-kalt-nit" data-alan="kosul-sure">
         <div className="tc-kalt-nit-bas"><b>Geçerlilik</b></div>
         <KipSecici ad="Geçerlilik" kipler={[{ kip: 'suresiz' as const, ad: 'Süresiz' }, { kip: 'sinirli' as const, ad: 'Tarih ya da miktarla sınırlı' }]} deger={deger.sureKip}

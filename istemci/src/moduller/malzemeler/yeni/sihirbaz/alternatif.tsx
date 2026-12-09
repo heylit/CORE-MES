@@ -32,7 +32,10 @@ export interface AlternatifBag {
   setId?: number; setSurum?: number; korunan?: SetNiteligiYazimi[]; notu?: string | null;
   // 4280 (M1 a): koşullar. Eski yarım taslakta yoksa koşulsuz sayılır.
   kosul?: KosulDurumu;
+  // 4280 D6b: ortak alternatif kartı (4089 a). Ana kart yoktur (anaNo 0): Aynı her bağlı malzemenin kendi değeridir.
+  ortak?: OrtakBag;
 }
+export interface OrtakBag { id?: number; surum?: number; bagli: { setId: number; kod: string | null; uyanSayisi: number }[]; genisSor?: boolean }
 export const ALTERNATIF = '_alternatif';
 export function alternatifBag(d: Taslak): AlternatifBag | null {
   const a = d[ALTERNATIF];
@@ -53,12 +56,15 @@ export const ALT_ADIM_ADLARI = ['Tür ve aile', 'Kalite ve standart', 'Form, öl
 const LISTE_KIPLERI: readonly { kip: AlanKipi; ad: string }[] = [{ kip: 'ayni', ad: 'Aynı' }, { kip: 'biri', ad: 'Bunlardan biri' }, { kip: 'serbest', ad: 'Serbest' }];
 const OLCU_KIPLERI: readonly { kip: AlanKipi; ad: string }[] = [{ kip: 'ayni', ad: 'Aynı' }, { kip: 'pay', ad: 'Pay' }, { kip: 'aralik', ad: 'Aralık' }, { kip: 'serbest', ad: 'Serbest' }];
 const BOS: AlanDurumu = { kip: 'ayni', degerler: [], alt: '', ust: '' };
+export const SERBEST: AlanDurumu = { kip: 'serbest', degerler: [], alt: '', ust: '' };
+// Ortak kartta yazılmamış alan Serbest'tir; alternatifte Aynı.
+export const bosAlan = (bag: AlternatifBag): AlanDurumu => (bag.ortak ? SERBEST : BOS);
 // Sihirbaz alanı -> set niteliği. Ölçüler 'olcu.<anahtar>'; Serbest ve değersiz "Bunlardan biri" satır yazmaz (alan serbesttir).
 const NITELIK_ADI: Readonly<Record<string, SetNiteligiYazimi['nitelik']>> = {
   kalite: 'kalite', form: 'form', durum: 'durum', tol: 'tolerans', yuzey: 'yuzey', isil: 'islem',
   kimstd: 'kimstd', mekstd: 'mekstd', olcustd: 'olcustd', kaplamastd: 'kaplamastd', ut: 'ut', sertifika: 'sertifika',
 };
-const OLCU_ADLARI = new Set<string>(['d', 's', 'a', 'b', 't', 'D', 'h', 'l']);
+export const OLCU_ADLARI = new Set<string>(['d', 's', 'a', 'b', 't', 'D', 'h', 'l']);
 
 // Alternatifte sorulan alanlar (adim sirasiyla). Teknik degerler kaliteden gelir; alternatifte ayrica sorulmaz.
 const ISIL = new Set(S.M_ISLEM.slice(0, S.M_ISLEM.indexOf('Hidrojen gevrekliği giderme') + 1));
@@ -131,15 +137,14 @@ export function alternatifTaslagi(ana: KatalogKarti, b: KuralBaglami): Acilis {
 const ALAN_ADI: Readonly<Record<string, string>> = { tolerans: 'tol', islem: 'isil' };
 const sayiMetni = (v: number | null): string => (v === null ? '' : String(v));
 
-// Var olan seti sihirbaz alanlarına çevirir: satırı olmayan alan Serbest, birebir Aynı, değer listesi Bunlardan biri; ölçüde Pay ya da Aralık.
-export function setTaslagi(ana: KatalogKarti, set: AlternatifSeti, b: KuralBaglami): Acilis {
-  const a = alternatifTaslagi(ana, b);
-  const fm = a.taslak.form ? formlar()[a.taslak.form] : undefined;
+// Kayıtlı nitelikleri sihirbaz alanlarına çevirir: satırı olmayan alan Serbest, birebir Aynı, değer listesi Bunlardan biri; ölçüde Pay ya da
+// Aralık. Sihirbazda alanı olmayan nitelik korunur.
+export function nitelikKipleri(nitelikler: AlternatifSeti['nitelikler'], olculer: readonly string[]): { kipler: Record<string, AlanDurumu>; korunan: SetNiteligiYazimi[] } {
   const kipler: Record<string, AlanDurumu> = {};
-  for (const x of [1, 2, 3, 4].flatMap((i) => ADIM_ALANLARI[i] ?? [])) kipler[x.alan] = { ...BOS, kip: 'serbest' };
-  for (const [k] of fm?.dims ?? []) kipler[`olcu.${k}`] = { ...BOS, kip: 'serbest' };
+  for (const x of [1, 2, 3, 4].flatMap((i) => ADIM_ALANLARI[i] ?? [])) kipler[x.alan] = { ...SERBEST };
+  for (const k of olculer) kipler[`olcu.${k}`] = { ...SERBEST };
   const korunan: SetNiteligiYazimi[] = [];
-  for (const n of set.nitelikler) {
+  for (const n of nitelikler) {
     if (OLCU_ADLARI.has(n.nitelik)) {
       kipler[`olcu.${n.nitelik}`] = n.kip === 'birebir' ? { ...BOS }
         : n.kip === 'pay' ? { kip: 'pay', degerler: [], alt: sayiMetni(n.payAlt), ust: sayiMetni(n.payUst) }
@@ -150,6 +155,14 @@ export function setTaslagi(ana: KatalogKarti, set: AlternatifSeti, b: KuralBagla
     if (!(alan in NITELIK_ADI) || !(alan in kipler)) { korunan.push({ ...n }); continue; }
     kipler[alan] = n.kip === 'birebir' ? { ...BOS } : { ...BOS, kip: 'biri', degerler: [...(n.degerler ?? [])] };
   }
+  return { kipler, korunan };
+}
+
+// Var olan seti sihirbaz alanlarına çevirir: satırı olmayan alan Serbest, birebir Aynı, değer listesi Bunlardan biri; ölçüde Pay ya da Aralık.
+export function setTaslagi(ana: KatalogKarti, set: AlternatifSeti, b: KuralBaglami): Acilis {
+  const a = alternatifTaslagi(ana, b);
+  const fm = a.taslak.form ? formlar()[a.taslak.form] : undefined;
+  const { kipler, korunan } = nitelikKipleri(set.nitelikler, (fm?.dims ?? []).map(([k]) => k));
   const bag = alternatifBag(a.taslak)!;
   a.taslak[ALTERNATIF] = {
     ...bag, ad: set.ad, tur: set.tur, yerler: [...set.kullanimYerleri], kipler, genisOnay: set.genisOnay, setId: set.id, setSurum: set.surum, korunan, notu: set.notu,
@@ -158,7 +171,7 @@ export function setTaslagi(ana: KatalogKarti, set: AlternatifSeti, b: KuralBagla
   return { taslak: a.taslak, adim: ALT_ADIM_ADLARI.length - 1, ileti: null };
 }
 
-function useAlternatif() {
+export function useAlternatif() {
   const s = useSihirbaz();
   const bag = alternatifBag(s.taslak);
   if (!bag) throw new Error('Alternatif bağı yok');
@@ -167,44 +180,50 @@ function useAlternatif() {
   return { ...s, bag, yaz, kipYaz };
 }
 
-function AlanSatiri({ alan, ad }: { alan: string; ad: string }) {
+export function AlanSatiri({ alan, ad }: { alan: string; ad: string }) {
   const { taslak: d, b, kartlar, bag, kipYaz } = useAlternatif();
-  const x = bag.kipler[alan] ?? BOS;
+  const ortak = bag.ortak !== undefined;
+  const x = bag.kipler[alan] ?? bosAlan(bag);
   const ana = anaDegeri(alan, d, b);
   const s = useMemo(() => secenekler(alan, d, b, kartlar), [alan, d, b, kartlar]);
-  const anaListe = alan === 'kalite' ? [metin(d.grade)] : alan === 'form' ? [metin(d.form)] : ana.split(', ').filter(Boolean);
+  const anaListe = ortak ? [] : alan === 'kalite' ? [metin(d.grade)] : alan === 'form' ? [metin(d.form)] : ana.split(', ').filter(Boolean);
   const kip = (k: AlanKipi) => { kipYaz(alan, { kip: k, degerler: k === 'biri' && x.degerler.length === 0 ? anaListe : x.degerler }); };
   const cip = (v: string) => { kipYaz(alan, { degerler: x.degerler.includes(v) ? x.degerler.filter((y) => y !== v) : [...x.degerler, v] }); };
   return (
     <div className="tc-kalt-nit" data-alan={alan}>
-      <div className="tc-kalt-nit-bas"><b>{ad}</b><span className="tc-alt-soluk">{`ana kart: ${ana || 'yok'}`}</span></div>
+      <div className="tc-kalt-nit-bas"><b>{ad}</b>{!ortak && <span className="tc-alt-soluk">{`ana kart: ${ana || 'yok'}`}</span>}</div>
       <KipSecici ad={ad} kipler={LISTE_KIPLERI} deger={x.kip} degistir={kip} />
-      {x.kip === 'ayni' && <span className="tc-alt-soluk">{ana ? `${ana} · ana kart değişirse izler` : 'Ana kartta boş: alternatifte de boş olmalı'}</span>}
+      {x.kip === 'ayni' && (
+        <span className="tc-alt-soluk">{ortak ? 'Her bağlı malzemenin kendi değeri' : ana ? `${ana} · ana kart değişirse izler` : 'Ana kartta boş: alternatifte de boş olmalı'}</span>
+      )}
       {x.kip === 'biri' && <CipAlani baslik={`${ad} değerleri`} degerler={[...new Set([...s.degerler, ...x.degerler])]} secili={x.degerler} ad={s.ad} degistir={cip} />}
       {x.kip === 'serbest' && <span className="tc-alt-soluk">Bu alanda sınır yok.</span>}
     </div>
   );
 }
 
-function OlcuSatiri({ alan, ad, birim }: { alan: string; ad: string; birim: string }) {
+export function OlcuSatiri({ alan, ad, birim }: { alan: string; ad: string; birim: string }) {
   const { taslak: d, bag, kipYaz } = useAlternatif();
-  const x = bag.kipler[`olcu.${alan}`] ?? BOS;
+  const ortak = bag.ortak !== undefined;
+  const x = bag.kipler[`olcu.${alan}`] ?? bosAlan(bag);
   const ana = metin(d.dims[alan]);
   const yaz = (ek: Partial<AlanDurumu>) => { kipYaz(`olcu.${alan}`, ek); };
   const sayi = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
   const hata = x.kip === 'aralik' && sayi(x.alt) !== null && sayi(x.ust) !== null && (sayi(x.alt) ?? 0) > (sayi(x.ust) ?? 0) ? 'En az en çoktan büyük olamaz.' : '';
   return (
     <div className="tc-kalt-nit" data-alan={alan}>
-      <div className="tc-kalt-nit-bas"><b>{ad}</b><span className="tc-alt-soluk">{`ana kart: ${ana ? `${ana} ${birim}` : 'yok'}`}</span></div>
+      <div className="tc-kalt-nit-bas"><b>{ad}</b>{!ortak && <span className="tc-alt-soluk">{`ana kart: ${ana ? `${ana} ${birim}` : 'yok'}`}</span>}</div>
       <KipSecici ad={ad} kipler={OLCU_KIPLERI} deger={x.kip} degistir={(k) => { yaz({ kip: k }); }} />
-      {x.kip === 'ayni' && <span className="tc-alt-soluk">{`${ana} ${birim} · ana kart değişirse izler`}</span>}
+      {x.kip === 'ayni' && <span className="tc-alt-soluk">{ortak ? 'Her bağlı malzemenin kendi ölçüsü' : `${ana} ${birim} · ana kart değişirse izler`}</span>}
       {(x.kip === 'aralik' || x.kip === 'pay') && (
         <div className="tc-kalt-bagla tc-kalt-aralik">
           <MetinAlani etiket={x.kip === 'pay' ? `${ad} alt pay (−)` : `${ad} en az`} sayi birim={birim} deger={x.alt} yaz={(v) => { yaz({ alt: v === '' || v === null || v === undefined ? '' : String(v) }); }} />
           <MetinAlani etiket={x.kip === 'pay' ? `${ad} üst pay (+)` : `${ad} en çok`} sayi birim={birim} deger={x.ust} yaz={(v) => { yaz({ ust: v === '' || v === null || v === undefined ? '' : String(v) }); }} />
         </div>
       )}
-      {x.kip === 'pay' && ana && <span className="tc-alt-soluk">{`Kabul: ${String(Number(ana) - (sayi(x.alt) ?? 0))} – ${String(Number(ana) + (sayi(x.ust) ?? 0))} ${birim}`}</span>}
+      {x.kip === 'pay' && ortak && <span className="tc-alt-soluk">Pay her bağlı malzemenin kendi ölçüsüne uygulanır.</span>}
+      {x.kip === 'aralik' && ortak && <span className="tc-alt-soluk">Aralık her bağlı malzemenin kendi ölçüsünü içermeli.</span>}
+      {x.kip === 'pay' && !ortak && ana && <span className="tc-alt-soluk">{`Kabul: ${String(Number(ana) - (sayi(x.alt) ?? 0))} – ${String(Number(ana) + (sayi(x.ust) ?? 0))} ${birim}`}</span>}
       {hata && <span className="tc-kalt-hata" role="alert">{hata}</span>}
       {x.kip === 'serbest' && <span className="tc-alt-soluk">Bu ölçüde sınır yok.</span>}
     </div>
@@ -341,7 +360,10 @@ export function alternatifEksigi(bag: AlternatifBag): string | null {
 
 // Kayıtta ayrıca: hiç sınır yoksa (hepsi Serbest) set bütün kartları kabul ederdi; kaydedilmez.
 export function alternatifKayitEksigi(bag: AlternatifBag): string | null {
-  return alternatifEksigi(bag) ?? (alternatifNitelikleri(bag).length === 0 ? 'En az bir alanı Aynı ya da sınırlı yapın.' : null);
+  const e = alternatifEksigi(bag) ?? (alternatifNitelikleri(bag).length === 0 ? 'En az bir alanı Aynı ya da sınırlı yapın.' : null);
+  if (e !== null || !bag.ortak) return e;
+  if (bag.ad.trim() === '') return 'Ortak kartın adını yazın.';
+  return bag.yerler.length === 0 ? 'En az bir yer seçin.' : null;
 }
 
 // Kayıt set ucuna gider; düzenlenen sette kimlik ve okunan sürümle (başkası değiştirdiyse sunucu 409 döner). Hiç satır yoksa sunucu reddeder.
@@ -364,6 +386,13 @@ export function useAlternatifKaydet(bildir: (m: string, ton?: 'tamam' | 'bilgi' 
 
 export function AlternatifBandi() {
   const { bag } = useAlternatif();
+  if (bag.ortak) {
+    return (
+      <Bant ton="bilgi" baslik={bag.ortak.id === undefined ? 'Yeni ortak alternatif kartı' : `Ortak kart: ${bag.ad}`} rol="note">
+        Bağlı her malzemenin yerine geçer. Aynı ve Pay her malzemenin kendi değerini izler; Aralık her malzemede aynıdır.
+      </Bant>
+    );
+  }
   return (
     <Bant ton="bilgi" baslik={`${bag.anaKod} için alternatif`} rol="note">
       Ana kartın değerleri dolu. Her alanda: Aynı, Bunlardan biri, Aralık, Serbest.
@@ -376,8 +405,9 @@ export function alternatifDegerleri(d: Taslak, b: KuralBaglami, bag: AlternatifB
   const degisen = (adlar: readonly string[]) => s.filter((x) => adlar.includes(x.ad) && x.alt !== 'Aynı').map((x) => `${x.ad}: ${x.alt}`).join(' · ') || 'hepsi aynı';
   const ad = (i: number) => (ADIM_ALANLARI[i] ?? []).map((x) => x.ad);
   const fm = d.form ? formlar()[d.form] : undefined;
+  const f = bag.ortak && d.fam ? aileler(b)[d.fam]?.ad : undefined;
   return [
-    'ana kartla aynı', degisen(ad(1)), degisen([...ad(2), ...(fm?.dims ?? []).map(([, a]) => a)]), degisen(ad(3)), degisen(ad(4)),
+    bag.ortak ? `Hammadde${f ? ` · ${f}` : ''}` : 'ana kartla aynı', degisen(ad(1)), degisen([...ad(2), ...(fm?.dims ?? []).map(([, a]) => a)]), degisen(ad(3)), degisen(ad(4)),
     [`${TUR_ADI[bag.tur]} · ${bag.yerler.map((y) => YER_ADI[y]).join(', ') || 'hiçbir yerde'}`, ...kosulOzeti(bag.kosul ?? BOS_KOSUL)].join(' · '), bag.ad,
   ];
 }
