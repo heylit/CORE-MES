@@ -8,6 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { FasonIsleriCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { sayimGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -177,6 +178,8 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
     istek<{ mesaj?: string; hareketIdler?: number[] }>(kisi, 'POST', '/stok/mal-kabul', {
       tur: 'satin_alma', satirlar: [{ malzemeId: urunNo, miktar: String(adet), siparisSatirId: sip.siparisSatirId, fasonIsi: { isEmriId, ...(dogrudanSevk === undefined ? {} : { dogrudanSevk }) } }],
     }));
+  const isListesi = async (isEmriId: number) => (await istek<FasonIsleriCevabi>('depo', 'GET', `/stok/fason-isleri?isEmriId=${String(isEmriId)}`)).govde.isler;
+  const firmaAdi = async (id: number) => (await o().sahip.tek<{ ad: string }>('SELECT ad FROM musteri_tedarikci_firma WHERE id = $1', [id]))!.ad;
   const fasonAdedi = async (isEmriId: number, yon: string): Promise<number> => Number((await o().sahip.tek<{ n: string }>(
     'SELECT COALESCE(sum(adet), 0)::text AS n FROM uretim_emirleri_fason_hareketi WHERE is_emri_id = $1 AND yon = $2', [isEmriId, yon]))!.n);
 
@@ -207,6 +210,8 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
     const [a, b] = [await firmaAc(), await firmaAc()];
     const e = await emir(['m', 'f', 'f', 'm'], [a, b]);
     assert.equal((await gidis(e.id, e.adimlar[1]!, 10)).durum, 200);
+    const is = (await isListesi(e.adimlar[1]!))[0];
+    assert.deepEqual([is?.kontrolModeli, is?.donusYolu, is?.dogrudanSevkFirmasi], ['rota', 'adet-hasar', await firmaAdi(b)], 'D4c: ekran hedef firmayı bilir');
     const d = await kabul(a, e.adimlar[1]!, 6, true);
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
     assert.deepEqual([await bakiye('k.kod', 'KABUL', e.id), await bakiye('k.kod', `YLD-${String(b)}`, e.id), await bakiye('k.kod', `YLD-${String(a)}`, e.id)], [0, 6, 4]);
@@ -240,6 +245,7 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
     const [a, b] = [await firmaAc(), await firmaAc()];
     const e = await emir(['m', 'f', 'g', 'f', 'm'], [a, b]);
     assert.equal((await gidis(e.id, e.adimlar[1]!, 10)).durum, 200);
+    assert.deepEqual((await isListesi(e.adimlar[1]!)).map((x) => [x.donusYolu, x.dogrudanSevkFirmasi]), [['gkk', null]], 'GKK ardılında doğrudan sevk sunulmaz');
     const red = await kabul(a, e.adimlar[1]!, 5, true);
     assert.deepEqual([red.durum, red.govde.mesaj], [409, DOGRUDAN_SEVK_GKK]);
     assert.equal(await bakiye('k.kod', `YLD-${String(a)}`, e.id), 10, 'reddedilen komut giriş de yazmaz');
@@ -255,6 +261,7 @@ describe('stok fason dönüşü yeni kontrol modelinde (4298 D4b; gerçek Postgr
     testAcilisKontrolModeli('eski');
     const eski = await emir(['m', 'f', 'f', 'm'], [a, b]).finally(() => testAcilisKontrolModeli('rota'));
     assert.equal((await gidis(eski.id, eski.adimlar[1]!, 10)).durum, 200);
+    assert.deepEqual((await isListesi(eski.adimlar[1]!)).map((x) => [x.kontrolModeli, x.dogrudanSevkFirmasi]), [['eski', null]], 'Test 19: eski emirde ekran değişmez');
     const e2 = await kabul(a, eski.adimlar[1]!, 4, true);
     assert.deepEqual([e2.durum, e2.govde.mesaj], [409, DOGRUDAN_SEVK_HEDEF_YOK], 'eski emirde aktarım yolu sürer');
   });

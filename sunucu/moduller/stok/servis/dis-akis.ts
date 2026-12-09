@@ -607,10 +607,14 @@ export async function fasonIsleri(db: Db, g: { konumId?: number | undefined; isE
     const kart = await malzemeOzeti(db, plan.donenKart);
     const yol = await fasonYoluOku(db, x.uretimEmriId, x.isEmriId);
     const sonrakiFirma = yol.kapanis === 'aktarim' && yol.sonrakiFirmaId !== null ? ((await firmaAdlari(db, [yol.sonrakiFirmaId])).get(yol.sonrakiFirmaId) ?? `Firma ${String(yol.sonrakiFirmaId)}`) : null;
+    const kontrolModeli = (await uretimEmriOzeti(db, x.uretimEmriId))?.kontrolModeli;
+    const dogrudan = kontrolModeli === 'rota' && yol.malKabul !== 'gkk' ? await dogrudanSevkHedefi(db, x.uretimEmriId, x.isEmriId) : null;
+    const dogrudanSevkFirmasi = dogrudan === null ? null : ((await firmaAdlari(db, [dogrudan.firmaId])).get(dogrudan.firmaId) ?? `Firma ${String(dogrudan.firmaId)}`);
     sonuc.push({
       isEmriId: x.isEmriId, emirNo: x.emirNo, opNo: x.opNo, adim: x.adim, gonderilen: x.gonderilen ?? 0, donen: x.donen ?? 0, hurda: x.hurda ?? 0,
       donenKart: { malzemeId: plan.donenKart, kod: kart?.kod ?? null, ad: kart?.ad ?? null, birim: kart?.birim ?? null }, statulu: plan.statulu,
       donusYolu: yol.kapanis === 'aktarim' ? 'aktarim' : yol.malKabul === 'adet-hasar' ? 'adet-hasar' : 'gkk', sonrakiFirma,
+      ...(kontrolModeli === undefined ? {} : { kontrolModeli }), dogrudanSevkFirmasi,
     });
   }
   return { isler: sonuc };

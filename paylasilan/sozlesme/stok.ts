@@ -655,6 +655,10 @@ export const fasonIsleriCevabi = z.object({
     donusYolu: z.enum(['gkk', 'adet-hasar', 'aktarim']),
     // Aktarım yolunda parçanın gideceği firma (sonraki fason adımın firması); başka yolda boş.
     sonrakiFirma: z.string().nullable().optional(),
+    // 4298: emrin kontrol modeli; 'rota' emirde dönüş her zaman TMI girişidir (aktarım yok).
+    kontrolModeli: z.enum(['eski', 'rota']).optional(),
+    // 4298 (madde 9): ardılı GKK olmayan dönüş sonraki fasonun firmasına doğrudan sevk edilebiliyorsa o firma; değilse boş.
+    dogrudanSevkFirmasi: z.string().nullable().optional(),
   })),
 });
 export type FasonIsleriCevabi = z.output<typeof fasonIsleriCevabi>;
