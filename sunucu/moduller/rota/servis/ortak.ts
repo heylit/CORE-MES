@@ -172,7 +172,7 @@ export function adimlariKur(b: AdimGorunumuBaglami, urunMiktari = 1): RevizyonAy
       degisimOraniYuzde: oran === null ? null : ondalikMetin(oran, 2), terminGun: a.terminGun, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi,
       firePayiYuzde: a.firePayiYuzde, makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca,
       girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
-      kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat === null ? null : ondalikMetin(Number(a.muayeneSuresiSaat), 2),
+      kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat === null ? null : ondalikMetin(Number(a.muayeneSuresiSaat), 2), kontrolDisi: a.kontrolDisi,
       hazirlikDk: a.hazirlikDk, ayar: a.ayar, ayarDk: a.ayarDk, dal: a.dal, birlesen: a.birlesen, adetCarpani: a.adetCarpani, onculler: onculler[i] ?? null,
       adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
         .map((x) => {
@@ -328,7 +328,7 @@ export function icerikYazimlari(icerik: Icerik): (YeniAdim & { opNo: number })[]
     birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk, degisimSuresiDk: a.degisimSuresiDk, terminGun: a.terminGun,
     bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: a.firePayiYuzde,
     makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat,
-    girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
+    kontrolDisi: a.kontrolDisi, girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
     adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
       .map(({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk }) => ({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk })),
     bilesenler: icerik.bilesenler.filter((x) => x.adimId === a.id).map(({ malzemeId, miktar, fireYuzde }) => ({ malzemeId, miktar, fireYuzde })),
@@ -547,7 +547,9 @@ export async function isEmriGirdileri(db: Db, malzemeId: number, rota: NonNullab
   return rota.adimlar.map((a) => ({
     sira: a.sira, opNo: a.opNo, operasyonId: a.operasyonId as number, ad: a.ad, operasyonTipiId: a.operasyonTipiId,
     ...isEmriKaynagi(a), ayarSuresiDk: a.ayarSuresiDk,
-    birimSureDk: a.birimSureDk, terminGun: a.fason?.terminGun ?? null, talimatSurumu: a.talimatSurumu,
+    birimSureDk: a.birimSureDk, terminGun: a.fason?.terminGun ?? a.kontrolDisi?.terminGun ?? null, talimatSurumu: a.talimatSurumu,
+    // 4298: kontrol dış adımı emre bayrağıyla gelir (emirde de kaynaksız ve günlüdür; bayraksız gelse günlü adım emir kısıtını kırardı).
+    kontrolDisi: a.kontrolDisi !== null,
     ...isEmriBagimliligi(a),
     adetCarpani: a.adetCarpani,
     kontrolListesi: listeler.get(a.operasyonId) ?? (a.operasyonTipiId === null ? undefined : sablonlar.get(a.operasyonTipiId)) ?? [],

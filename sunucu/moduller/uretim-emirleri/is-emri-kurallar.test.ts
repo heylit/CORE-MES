@@ -5,7 +5,7 @@ import {
   kolEmirNo,
   ACIK_DEGIL, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, DEVIR_TUTARSIZ, FASON_BITTI, FASON_DEGIL, FASON_DISARIDA, FASON_DONUSSUZ, FASON_DONUS_ASIMI, FASON_GIDIS_ASIMI,
   FASON_KAYNAGI_SABIT, FASON_SIRASI_DEGIL, FASON_TERMINSIZ, IS_EMIRSIZ, KAYNAK_BEKLEYENDE, OP_YINELENDI, PLANA_AL_DURUMU, SIRA_YINELENDI,
-  TERMIN_FASON_DISI, TESLIM_ONCE, acikEmirIhlali, adimliIptalIhlali, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali, gorunenDurum,
+  KONTROL_DISI_KAYNAKLI, TERMIN_FASON_DISI, TESLIM_ONCE, acikEmirIhlali, adimliIptalIhlali, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali, gorunenDurum,
   guvenliUygula, rotayiEmreCevir, isEmriFarki, oneDusenYeniAdimlar, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, malzemeIhtiyaci, planaAlIhlali, siradakiIsEmri, teslimIhlali,
   BIRLESTIRME_ADIM, BIRLESTIRME_ADIMLAR_FARKLI, BIRLESTIRME_AKRABA_DEGIL, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KENDISI, BIRLESTIRME_KOK,
   BIRLESTIRME_TASLAK, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, BOLME_URETILMIS, birlestirmeIhlali, bolmeIhlali, eldekiAdet,
@@ -54,6 +54,17 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(isEmirleriIhlali([ie({ bagimlilik: 'akisli' })]), DEVIR_TUTARSIZ);
     assert.equal(isEmirleriIhlali([ie({ devirAdedi: 5 })]), DEVIR_TUTARSIZ);
     assert.equal(isEmirleriIhlali([ie({ bagimlilik: 'akisli', devirAdedi: 0 })]), DEVIR_TUTARSIZ);
+  });
+
+  test('4298: dış kontrol iş emri kaynaksız ve süresizdir; günü isteğe bağlıdır', () => {
+    const dk = (p: Parameters<typeof ie>[0] = {}) => ie({ kontrolDisi: true, kaynakTuru: null, ayarSuresiDk: null, birimSureDk: null, ...p });
+    assert.equal(isEmirleriIhlali([dk({ terminGun: 3 })]), null);
+    assert.equal(isEmirleriIhlali([dk({ terminGun: null })]), null);
+    assert.equal(isEmirleriIhlali([dk({ kaynakTuru: 'makine' })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ fasonFirmasiz: true })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ birimSureDk: '2' })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ ayarSuresiDk: '0' })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ kontrolDisi: false, terminGun: 3 })]), TERMIN_FASON_DISI);
   });
 
   test('teslim başlangıçtan önce olamaz; eşit ya da boş geçer', () => {
@@ -173,6 +184,8 @@ describe('uretim-emirleri iş emri kuralları', () => {
     // 3814 a: çevrimde parça eski ve yeni değeriyle; alanı taşımayan eski kayıt 1 sayılır.
     assert.equal(isEmriFarki(eski, { ...eski, cevrimdeParca: 4 }), 'OP 20 güncellendi (çevrimde parça 1 → 4)');
     assert.equal(isEmriFarki({ ...eski, cevrimdeParca: 1 }, eski), null);
+    assert.equal(isEmriFarki(eski, { ...eski, kontrolDisi: true }), 'OP 20 güncellendi (dış kontrol)');
+    assert.equal(isEmriFarki({ ...eski, kontrolDisi: false }, eski), null);
   });
 
   test('malzeme ihtiyacı: adım miktarı sonraki fire paylarıyla büyür, bileşen firesi eklenir; iş emri olmayan bileşen sayılmaz', () => {

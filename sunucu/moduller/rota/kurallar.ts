@@ -177,6 +177,8 @@ export interface TaslakAdimi {
   ayarSuresiDk: number | null;
   birimSureDk: number | null;
   terminGun: number | null;
+  // 4298: fason sonrası kontrol dış adımı; gelmeyen alan false.
+  kontrolDisi?: boolean;
   bagimlilik: Bagimlilik;
   devirAdedi: number | null;
   makineKullanimi: MakineKullanimi;
@@ -206,8 +208,16 @@ export function taslakDenetle(
       if (gorulen.has(a.opNo)) return { alan: `${alan}.opNo`, ileti: `OP ${a.opNo} iki kez kullanılamaz.` };
       gorulen.add(a.opNo);
     }
-    // Fason adım dakikayla değil takvim günüyle ölçülür (FS4 a); fason olmayan adımın termini yoktur.
-    if (a.kaynak?.tur === 'fason') {
+    // Fason adım dakikayla değil takvim günüyle ölçülür (FS4 a); fason olmayan adımın termini yoktur. Kontrol dış adımı (4298) da
+    // günle ölçülür: işi kalite ya da firma yapar, atölyede kaynağı ve süresi yoktur.
+    if (a.kontrolDisi === true) {
+      if (a.kaynak !== null) return { alan: `${alan}.kaynak`, ileti: 'Dış kontrol adımında makine, kişi, istasyon ya da fason firma seçilmez.' };
+      if (a.ayarSuresiDk !== null || a.birimSureDk !== null) {
+        return { alan: `${alan}.ayarSuresiDk`, ileti: 'Dış kontrol adımında ayar ve birim süre girilmez; gün girilir.' };
+      }
+      if (a.adaylar.length > 0) return { alan: `${alan}.adaylar`, ileti: 'Dış kontrol adımında aday makine ya da kişi olmaz.' };
+      if (a.makineKullanimi !== 'tek') return { alan: `${alan}.makineKullanimi`, ileti: 'Dış kontrol adımında paralel bölme olmaz.' };
+    } else if (a.kaynak?.tur === 'fason') {
       if (a.ayarSuresiDk !== null || a.birimSureDk !== null) {
         return { alan: `${alan}.ayarSuresiDk`, ileti: 'Fason adımda ayar ve birim süre girilmez; termin günü girilir.' };
       }
@@ -215,7 +225,7 @@ export function taslakDenetle(
       if (a.adaylar.length > 0) return { alan: `${alan}.adaylar`, ileti: 'Fason adımda aday makine ya da kişi olmaz; işi firma yapar.' };
       if (a.makineKullanimi !== 'tek') return { alan: `${alan}.makineKullanimi`, ileti: 'Fason adımda paralel bölme olmaz.' };
     } else if (a.terminGun !== null) {
-      return { alan: `${alan}.terminGun`, ileti: 'Termin günü yalnız fason adımda girilir.' };
+      return { alan: `${alan}.terminGun`, ileti: 'Termin günü yalnız fason ve dış kontrol adımında girilir.' };
     }
     if ((a.bagimlilik === 'akisli') !== (a.devirAdedi !== null)) {
       return { alan: `${alan}.devirAdedi`, ileti: 'Devir adedi yalnız akışlı adımda ve orada zorunludur.' };
@@ -272,6 +282,8 @@ export interface HazirlikAdimi {
   // 1737 c: aday kaynakların kendi süreleri, adaylarAktif ile aynı sırada. Verilmezse aday süresi denetlenmez (eski çağıran).
   adaySureleri?: readonly { ayarSuresiDk: number | null; birimSureDk: number | null }[];
   fason: boolean;
+  // 4298: dış kontrol adımı süresizdir; günü fason gibi isteğe bağlıdır.
+  kontrolDisi?: boolean;
   makineKullanimi: MakineKullanimi;
   ayarSuresiDk: number | null;
   birimSureDk: number | null;
@@ -321,7 +333,7 @@ function adimHatalari(a: HazirlikAdimi): string[] {
   if (a.fason && (a.adaylarAktif.length > 0 || a.makineKullanimi !== 'tek')) h.push(`OP ${a.opNo}: fason adımda aday kaynak ve paralel bölme olmaz.`);
   if (a.adaylarAktif.includes(false)) h.push(`OP ${a.opNo}: aday kaynaklardan biri kullanımda değil.`);
   // Fason adımın termini isteğe bağlıdır: boşsa plan süreyi satın almadaki geçmiş teslimattan ya da varsayılandan alır.
-  if (a.fason) return h;
+  if (a.fason || a.kontrolDisi === true) return h;
   if (a.birimSureDk === null) h.push(`OP ${a.opNo}: işlem süresi girilmeli; hazırlık ve değişim 0 olabilir.`);
   if (a.ayarSuresiDk === null) h.push(`OP ${a.opNo}: hazırlık süresi girilmeli; yoksa 0 yazın.`);
   if (a.ayar === true && (a.ayarDk ?? null) === null) h.push(`OP ${a.opNo}: ayar işaretli; ayar süresi girilmeli.`);

@@ -317,7 +317,8 @@ export const OP_YINELENDI = 'Aynı operasyon numarası iki iş emrinde olamaz.';
 export const SIRA_YINELENDI = 'Aynı sıra iki iş emrinde olamaz.';
 export const FIRMASIZ_KAYNAKLI = 'Firması seçilmemiş fason adımın kaynağı olmaz.';
 export const FASON_TERMINSIZ = 'Fason iş emrinin termin günü olmalı; süresi olmaz.';
-export const TERMIN_FASON_DISI = 'Termin günü yalnız fason iş emrinde olur.';
+export const TERMIN_FASON_DISI = 'Termin günü yalnız fason ve dış kontrol iş emrinde olur.';
+export const KONTROL_DISI_KAYNAKLI = 'Dış kontrol iş emrinde kaynak ve süre olmaz; yalnız gün girilir.';
 export const DEVIR_TUTARSIZ = 'Devir adedi yalnız akışlı iş emrinde ve sıfırdan büyük olur.';
 export const TESLIM_ONCE = 'Teslim başlangıçtan önce olamaz.';
 export const PLANA_AL_DURUMU = 'Yalnız taslak emir plana alınır.';
@@ -406,6 +407,8 @@ export interface IsEmriGirdisiOzeti {
   terminGun: number | null;
   bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz';
   devirAdedi: number | null;
+  // 4298: dış kontrol adımı kaynaksız ve süresizdir; termin günü isteğe bağlıdır.
+  kontrolDisi?: boolean;
 }
 
 // Açılışta iş emirlerinin tutarlılığı; ilk ihlal döner. Tablonun kısıtları aynı kuralları ikinci kez korur.
@@ -414,7 +417,9 @@ export function isEmirleriIhlali(isEmirleri: readonly IsEmriGirdisiOzeti[]): str
   if (new Set(isEmirleri.map((i) => i.opNo)).size !== isEmirleri.length) return OP_YINELENDI;
   if (new Set(isEmirleri.map((i) => i.sira)).size !== isEmirleri.length) return SIRA_YINELENDI;
   for (const i of isEmirleri) {
-    if (i.fasonFirmasiz === true) {
+    if (i.kontrolDisi === true) {
+      if (i.kaynakTuru !== null || i.fasonFirmasiz === true || i.ayarSuresiDk !== null || i.birimSureDk !== null) return KONTROL_DISI_KAYNAKLI;
+    } else if (i.fasonFirmasiz === true) {
       // Firmasız adımın termini isteğe bağlıdır (rotadaki gibi); boşsa plan varsayılan süreyi kullanır.
       if (i.kaynakTuru !== null) return FIRMASIZ_KAYNAKLI;
       if (i.ayarSuresiDk !== null || i.birimSureDk !== null) return FASON_TERMINSIZ;
@@ -884,6 +889,7 @@ export type IsEmriAlanlari = {
   istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null; terminGun: number | null;
   bagimlilik: string; devirAdedi: number | null; firePayiYuzde: string; makineKullanimi: string; enKucukParca: number | null;
   yenidenAyar: boolean; talimatSurumu: number | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null; cevrimdeParca?: number;
+  kontrolDisi?: boolean;
 };
 
 // Ondalık sütun metin gelir ("30.00" ile "30" aynıdır); karşılaştırma sayıyla, gösterim kullanıcının yazdığı biçime yakın yapılır.
@@ -909,6 +915,7 @@ export function isEmriFarki(eski: IsEmriAlanlari, yeni: IsEmriAlanlari): string 
   alan('talimat', eski.talimatSurumu !== yeni.talimatSurumu);
   if ((eski.cevrimdeParca ?? 1) !== (yeni.cevrimdeParca ?? 1)) fark.push(`çevrimde parça ${String(eski.cevrimdeParca ?? 1)} → ${String(yeni.cevrimdeParca ?? 1)}`);
   alan('fason kontrolü', (eski.kontrolTuru ?? 'gkk') !== (yeni.kontrolTuru ?? 'gkk') || !sayiAyni(eski.muayeneSuresiSaat == null ? null : String(eski.muayeneSuresiSaat), yeni.muayeneSuresiSaat == null ? null : String(yeni.muayeneSuresiSaat)));
+  alan('dış kontrol', (eski.kontrolDisi ?? false) !== (yeni.kontrolDisi ?? false));
   return fark.length === 0 ? null : `OP ${yeni.opNo} güncellendi (${fark.join('; ')})`;
 }
 

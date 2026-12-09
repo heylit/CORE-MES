@@ -1,4 +1,4 @@
-import { fasonKontrolDuzelt } from '#paylasilan/fason-kontrol.ts';
+import { KONTROL_DISI_TIPI_ILETISI, fasonKontrolDuzelt, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
 import { kayitNoktasi } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
 import type { Gunluk } from '#cekirdek/gunluk.ts';
@@ -70,6 +70,7 @@ async function onayDenetimi(db: Db, r: RevizyonSatiri): Promise<void> {
     adaylarAktif,
     adaySureleri,
     fason: a.kaynak?.tur === 'fason',
+    kontrolDisi: a.kontrolDisi,
     makineKullanimi: a.makineKullanimi,
     ayarSuresiDk: sayiyaCevir(a.ayarSuresiDk),
     birimSureDk: sayiyaCevir(a.birimSureDk),
@@ -181,9 +182,12 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
     const celiski = hazirlikCeliskisi(a);
     if (celiski) throw dogrulama(`${a.opNo === null ? 'Yeni adım' : `OP ${a.opNo}`}: ${celiski}`, `adimlar.${i}.ayarSuresiDk`);
   }
+  // 4298: kontrol dış adımı seçimini göndermeyen (alanı bilmeyen) ekran adımın kayıtlı seçimini korur; yeni adımda kapalı.
+  const eskiKontrolDisi = new Map(mevcut.adimlar.map((m) => [m.opNo, m.kontrolDisi]));
   const bolumlu = govde.adimlar.map((a) => {
     const { toplam, ...bolum } = hazirlikBol(a, (a.opNo === null ? undefined : eskiBolum.get(a.opNo)) ?? null);
-    return { ...a, ...bolum, ayarSuresiDk: toplam };
+    const kontrolDisi = a.kontrolDisi ?? (a.opNo === null ? undefined : eskiKontrolDisi.get(a.opNo)) ?? false;
+    return { ...a, ...bolum, ayarSuresiDk: toplam, kontrolDisi };
   });
   const ayrilmis = taslakSureleri(bolumlu.map((a) => ({
     ...a, terminGun: a.terminGun ?? null, islemSuresiDk: a.islemSuresiDk ?? null, degisimSuresiDk: a.degisimSuresiDk ?? null,
@@ -207,6 +211,7 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
     if (!tip.aktif && (!eski || eski.operasyonTipiId !== a.operasyonTipiId)) {
       throw dogrulama('Bu operasyon tipi kullanıma kapalı.', `adimlar.${i}.operasyonTipiId`);
     }
+    if (a.kontrolDisi && !kontrolTipiMi(tip)) throw dogrulama(KONTROL_DISI_TIPI_ILETISI, `adimlar.${i}.kontrolDisi`);
   }
   // Yeni seçilen makine, kişi ya da fason firma var ve kullanımda olmalı; var olan adımdaki kaynak pasifleşse de taslakta kalır
   // (onayda denetlenir).

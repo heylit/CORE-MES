@@ -288,7 +288,7 @@ describe('recete-rota rota dilimi (gerçek PostgreSQL)', () => {
   test('RRR-6 (2681, Veri V2): firmasız fason adım fason true ve fasonId null çevrilir ("null" metni yok); firmalı fason firmasıyla', () => {
     const adim = (opNo: number, kaynak: DurumRotaAdimi['kaynak']): DurumRotaAdimi => ({
       opNo, operasyonTipiId: 1, ad: 'Kaplama', kaynak, terminGun: 5, ayarSuresiDk: null, birimSureDk: null, islemSuresiDk: null, degisimSuresiDk: null,
-      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: '0', makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, kontrolTuru: 'gkk', muayeneSuresiSaat: null, hazirlikDk: null,
+      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: '0', makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, kontrolTuru: 'gkk', muayeneSuresiSaat: null, kontrolDisi: false, hazirlikDk: null,
       ayar: false, ayarDk: null, ilkParca: 'her_kurulum', adaylar: [], bilesenler: [], yanUrunler: [], dal: null, adetCarpani: null, birlesen: [], onculler: null,
       ciktiMalzemeId: null, ciktiYazili: false, girisKonumId: null, cikisKonumId: null,
     });
@@ -304,7 +304,7 @@ describe('recete-rota rota dilimi (gerçek PostgreSQL)', () => {
   test('4248 R: adımın giriş ve çıkış yeri ekrana kimlik metniyle gelir; boş yerde alan yok (ekran göndermez, sunucu korur)', () => {
     const adim = (opNo: number, girisKonumId: number | null, cikisKonumId: number | null): DurumRotaAdimi => ({
       opNo, operasyonTipiId: 1, ad: 'Tornalama', kaynak: null, terminGun: null, ayarSuresiDk: null, birimSureDk: null, islemSuresiDk: null, degisimSuresiDk: null,
-      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: '0', makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, kontrolTuru: 'gkk', muayeneSuresiSaat: null, hazirlikDk: null,
+      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: '0', makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, kontrolTuru: 'gkk', muayeneSuresiSaat: null, kontrolDisi: false, hazirlikDk: null,
       ayar: false, ayarDk: null, ilkParca: 'her_kurulum', adaylar: [], bilesenler: [], yanUrunler: [], dal: null, adetCarpani: null, birlesen: [], onculler: null,
       ciktiMalzemeId: null, ciktiYazili: false, girisKonumId, cikisKonumId,
     });
