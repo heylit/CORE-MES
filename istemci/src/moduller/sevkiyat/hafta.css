@@ -39,6 +39,10 @@
 .tc-hf-miktar { color: var(--ink); }
 .tc-hf-rozet { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pay-ince) var(--b-2); margin-top: var(--pay-ince); }
 .tc-hf-kart .tc-rozet { max-width: 100%; white-space: normal; padding-inline: var(--b-2); }
+/* Dar gün sütununda tek kelimelik uzun rozet (TAMAMLANDI) kesilmesin: harf aralığı kalkar, gerekirse kelime içinden kırılır. */
+.tc-hf-sutun .tc-rozet { letter-spacing: 0; padding-inline: var(--b-1); overflow-wrap: anywhere; }
+/* Yatay listede (Gecikmiş, şerit) kart dar; firma adı kesilmez, satır kırar. */
+.tc-hf-liste-yatay .tc-hf-firma { white-space: normal; overflow-wrap: anywhere; }
 .tc-hf-gecikti { color: var(--stop); font-size: var(--yazi-xs); font-weight: 700; }
 .tc-hf-bolum { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
 .tc-hf-bolum-ad { display: inline-flex; align-items: center; gap: var(--b-1); padding: 0 var(--b-1); color: var(--hf-yon); font-size: var(--yazi-xs); font-weight: 700; text-transform: uppercase; letter-spacing: var(--harf-aralik-10); }
