@@ -533,6 +533,22 @@ export function farkliRotaliBolmeIhlali(
 }
 // 4322 a (Risk x5): telafi yalnız kendi açılış ucundan doğar ve kaynağına bağlıdır; hiçbir emir telafiye ya da telafiden döndürülmez.
 export const TUR_TELAFI = 'Telafi türü değişmez; telafi emri hatalı parça kaynağından açılır.';
+// 4322 a: telafi açılışı (UE-TF-1..4).
+export const TELAFI_IPTAL = 'İptal edilmiş emre telafi açılmaz.';
+export const TELAFI_ARSIV = 'Arşivdeki emre telafi açılmaz.';
+export const TELAFI_ROTASIZ = 'Kaynak emrin rotası yok; telafi emri aynı rotayla açılır. Emri Üretim Emirleri\'nden elle açın.';
+export const TELAFI_ROTA_YURURLUKTE_DEGIL = 'Kaynak emrin rotasının yürürlükte revizyonu yok; önce rotayı yürürlüğe alın.';
+export const telafiFazlaIletisi = (onerilen: number): string =>
+  `Adet önerilenden (${String(onerilen)}) fazla: hurda ve red kararlarıyla eksik kalandan çok. Onaylayıp yeniden gönderin.`;
+export const telafiOnerisi = (x: { hurda: number; red: number; onceki: number }): number => Math.max(0, x.hurda + x.red - x.onceki);
+export function telafiEngeli(e: { durum: string; arsiv: boolean; kaynakRotaRevizyonId: number | null }): string | null {
+  if (e.durum === 'iptal') return TELAFI_IPTAL;
+  if (e.arsiv) return TELAFI_ARSIV;
+  if (e.kaynakRotaRevizyonId === null) return TELAFI_ROTASIZ;
+  return null;
+}
+// Telafi bir öncelik üstte açılır (1 en yüksek); 1'deki kaynak 1'de kalır.
+export const telafiOnceligi = (oncelik: number): number => Math.max(1, oncelik - 1);
 export function turDegisimIhlali(
   e: { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null; projeId: number | null; emirTuru?: string }, yeniTur: string,
 ): string | null {

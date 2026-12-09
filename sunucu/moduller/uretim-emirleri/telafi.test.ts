@@ -8,7 +8,7 @@ import { emirTuruGovdesi, partiBolGovdesi, partilereDagitGovdesi, rotasizEmirGov
 import { partiGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { rotaEkleGovdesi, rotaTurleriGovdesi } from '#paylasilan/sozlesme/rota.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { TUR_TELAFI, turDegisimIhlali } from './kurallar.ts';
+import { TELAFI_ARSIV, TELAFI_IPTAL, TELAFI_ROTASIZ, TUR_TELAFI, telafiEngeli, telafiOnceligi, telafiOnerisi, turDegisimIhlali } from './kurallar.ts';
 
 // 4322 a (D0): "Telafi" emir türü ve kaynak bağı. Telafi yalnız kendi açılış ucundan doğar (D1); elle seçilen hiçbir listede yoktur.
 // Veriler uydurmadır (ORN- kodlu).
@@ -38,6 +38,22 @@ describe('4322 telafi türü (saf)', () => {
     assert.equal(turDegisimIhlali(alt, 'telafi'), TUR_TELAFI);
     assert.equal(turDegisimIhlali({ ...alt, emirTuru: 'telafi' }, 'seri'), TUR_TELAFI);
     assert.equal(turDegisimIhlali({ ...alt, emirTuru: 'seri' }, 'fai'), null);
+  });
+});
+
+describe('4322 telafi açılışı (saf, D1)', () => {
+  test('UE-TF-1: önerilen = hurda + red - önceki telafiler, eksiye inmez', () => {
+    assert.equal(telafiOnerisi({ hurda: 3, red: 2, onceki: 0 }), 5);
+    assert.equal(telafiOnerisi({ hurda: 3, red: 2, onceki: 5 }), 0);
+    assert.equal(telafiOnerisi({ hurda: 1, red: 0, onceki: 4 }), 0);
+  });
+  test('UE-TF-4: iptal, arşiv ve rotasız kaynağa telafi açılmaz; öncelik bir üst, 1 kalır', () => {
+    const e = { durum: 'planli', arsiv: false, kaynakRotaRevizyonId: 7 };
+    assert.equal(telafiEngeli(e), null);
+    assert.equal(telafiEngeli({ ...e, durum: 'iptal' }), TELAFI_IPTAL);
+    assert.equal(telafiEngeli({ ...e, arsiv: true }), TELAFI_ARSIV);
+    assert.equal(telafiEngeli({ ...e, kaynakRotaRevizyonId: null }), TELAFI_ROTASIZ);
+    assert.deepEqual([4, 3, 2, 1].map(telafiOnceligi), [3, 2, 1, 1]);
   });
 });
 

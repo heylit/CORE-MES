@@ -27,6 +27,8 @@ import {
 } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { parcaRevizyonlari, parcaRevizyonuSec } from './parca-revizyonu.ts';
 import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { telafiAcCevabi, telafiAcGovdesi, telafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { telafiAc, telafiDurumu } from './telafi.ts';
 import { gecmisGeriAlGovdesi, gecmisGirisCevabi, gecmisGirisGovdesi, muayeneBelgeBaglaGovdesi, muayeneBelgeParametresi, muayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisAcilisiCevabi, siparisAcilisiGovdesi, siparisAcilisiParametresi, siparisAcilisiSonucu } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { bolmeCozuculeri, siparisAcilisiDurumu, siparisAcilisiYap } from './siparis-acilisi.ts';
@@ -947,6 +949,25 @@ const adimliUclar = [
       await isEmri.ekAdimEkle(db, kullanici, parametre.id, govde);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
+  }),
+  // 4322 a: telafi emri (UE-TF-1..4). Okuma emir okumasıyla, açılış emir açma yetkisiyle; iki açılış yeri (emir sayfası, Kalite Merkezi) bu uçtur.
+  uc({
+    yontem: 'GET',
+    yol: '/adimli-emirler/:id/telafi',
+    yetki: ADIMLI_OKUMA,
+    parametre: emirParametresi,
+    cevap: telafiDurumuCevabi,
+    isle: ({ db, parametre }) => telafiDurumu(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/telafi-ac',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: telafiAcGovdesi,
+    cevap: telafiAcCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => telafiAc(db, kullanici, parametre.id, govde),
   }),
   // 3455-1: geçmiş adım girişi ve son girişin geri alınması; 3455-S2 a: yalnız yönetici (işlemin rol satırı yok).
   uc({

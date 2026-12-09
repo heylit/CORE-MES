@@ -1,0 +1,182 @@
+import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
+import { after, before, describe, test } from 'node:test';
+import type { FastifyInstance } from 'fastify';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
+import type { TelafiAcCevabi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { denetimYaz } from '../denetim/disari.ts';
+import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kimlikCozucu } from '../oturum/disari.ts';
+import { TELAFI_IPTAL, telafiFazlaIletisi } from './kurallar.ts';
+
+// 4322 a (D1): telafi emri açılışı uçtan (UE-TF-1..4). Tarihler sabittir (now() yok); veriler uydurmadır (ORN- kodlu).
+const PAROLA = 'dogru-parola-1';
+interface Emir { id: number; tur: string; kaynak: number | null; adet: number; teslim: string | null; oncelik: number; revizyon: number | null; proje: number | null; ust: number | null }
+
+describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let app: FastifyInstance;
+  let yoneticiId = 0;
+  let makine = 0;
+  let tipId = 0;
+  let hammadde = 0;
+  let neden = 0;
+  let sayac = 0;
+  const c = { yazan: '', onayci: '', okur: '' };
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  const istek = (cerez: string, yontem: 'GET' | 'POST', url: string, payload?: unknown, kimlik = randomUUID()) =>
+    app.inject({ method: yontem, url: `/api${url}`, payload: payload as object | undefined, headers: { cookie: cerez, ...(yontem === 'POST' ? { [ISTEK_KIMLIGI_BASLIGI]: kimlik } : {}) } });
+  async function tamam<T>(cerez: string, yontem: 'GET' | 'POST', url: string, payload?: unknown): Promise<T> {
+    const r = await istek(cerez, yontem, url, payload);
+    assert.equal(r.statusCode, 200, `${yontem} ${url}: ${r.body}`);
+    return r.json();
+  }
+  async function giris(kullaniciAdi: string): Promise<string> {
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, parola: PAROLA } });
+    assert.equal(g.statusCode, 200, g.body);
+    return String(g.headers['set-cookie']).split(';')[0] ?? '';
+  }
+  const kart = async (tur: 'mamul' | 'hammadde'): Promise<number> => {
+    sayac += 1;
+    return (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ($1, $2, 'ORN-', $3, 'aktif', $4, $5, $5) RETURNING no`,
+      [`orntf-${sayac}`, tur, sayac, JSON.stringify({ id: `orntf-${sayac}`, com: { ad: 'Deneme malzeme' } }), yoneticiId]))!.no;
+  };
+  const adim = (): AdimGirdisi => ({
+    opNo: null, operasyonTipiId: tipId, ad: 'Deneme adım', kaynak: { tur: 'makine', id: makine }, ayarSuresiDk: 30, birimSureDk: 2,
+    bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek', enKucukParca: null, yenidenAyar: true,
+    adaylar: [], bilesenler: [{ malzemeId: hammadde, miktar: 1, fireYuzde: 0 }], yanUrunler: [],
+  });
+  // Rotalı ürüne stok emri (projesiz açılabilen tür): kaynak emir.
+  async function kaynakEmir(oncelik = 3): Promise<number> {
+    const urun = await kart('mamul');
+    const { id } = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/urunler/${urun}/taslak-ac`, { kaynak: { tur: 'bos' } });
+    const k = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/revizyonlar/${id}/kaydet`, { surum: 1, aciklama: null, adimlar: [adim(), adim(), adim(), adim()] });
+    const g = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/revizyonlar/${id}/onaya-gonder`, { surum: k.surum });
+    await tamam(c.onayci, 'POST', `/rota/revizyonlar/${id}/onayla`, { surum: g.surum, yururlugeAl: true });
+    const e = await tamam<{ uretimEmriId: number }>(c.yazan, 'POST', `/rota/revizyonlar/${id}/emre-kopyala`,
+      { adet: 20, teslim: '2027-03-10', oncelik, emirTuru: 'stok', projeId: null });
+    return e.uretimEmriId;
+  }
+  // Hatalı parça kaydı doğrudan yazılır (kararlı ya da kararsız); kalite adımı olarak emrin adımları kullanılır (tekil bağ).
+  async function hatali(emirId: number, adet: number, karar: 'hurda' | 'red' | 'rework' | null): Promise<void> {
+    const adimlar = await o().sahip.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [emirId]);
+    const bos = await o().sahip.tek<{ id: number }>(
+      `SELECT i.id FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = $1
+         AND NOT EXISTS (SELECT FROM uretim_emirleri_hatali_kaydi h WHERE h.kalite_is_emri_id = i.id OR h.rework_is_emri_id = i.id) ORDER BY i.sira LIMIT 1`, [emirId]);
+    const kararli = karar !== null;
+    await o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_hatali_kaydi (uretim_emri_id, is_emri_id, hedef_emir_id, kalite_is_emri_id, rework_is_emri_id, hurda_nedeni_id, adet, kisi_id,
+         karar, karar_kisi_id, karar_zamani)
+       VALUES ($1, $2, $1, $3, $4, $5, $6, $7, $8, $9, $10)`,
+      [emirId, adimlar[0]!.id, bos!.id, karar === 'rework' ? bos!.id : null, neden, adet, yoneticiId, karar, kararli ? yoneticiId : null, kararli ? '2026-12-01T08:00:00Z' : null]);
+  }
+  const emir = async (id: number): Promise<Emir> => (await o().sahip.tek<Emir>(
+    `SELECT id, emir_turu AS tur, telafi_kaynak_emir_id AS kaynak, adet, to_char(teslim, 'YYYY-MM-DD') AS teslim, oncelik::int AS oncelik,
+            kaynak_rota_revizyonu_id AS revizyon, proje_id AS proje, ust_emir_id AS ust FROM uretim_emri WHERE id = $1`, [id]))!;
+  const durum = (cerez: string, id: number) => tamam<TelafiDurumuCevabi>(cerez, 'GET', `/adimli-emirler/${id}/telafi`);
+
+  before(async () => {
+    ortam = await testVeritabaniKur('uretim_telafi_acilis');
+    app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Onaycı', kullaniciAdi: 'onayci', parola: PAROLA }));
+    // Emri okuyan, açamayan kişi: yalnız okuma işlemi olan rol.
+    const yoneticiRolu = (await ortam.sahip.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'"))!;
+    const rol = (await ortam.sahip.tek<{ id: number }>("INSERT INTO rol (kod, ad) VALUES ('orn_okur', 'Deneme okur') RETURNING id"))!;
+    await ortam.sahip.sorgu("INSERT INTO rol_islemi (rol_id, islem) VALUES ($1, 'sayfa.uretim-emirleri')", [rol.id]);
+    await ortam.vt.tx(async (db) => {
+      const okur = await yoneticiOlustur(db, { ad: 'Deneme Okur', kullaniciAdi: 'okur', parola: PAROLA });
+      await rolAta(db, yoneticiId, okur, rol.id);
+      await rolAl(db, yoneticiId, okur, yoneticiRolu.id);
+    });
+    c.yazan = await giris('yonetici');
+    c.onayci = await giris('onayci');
+    c.okur = await giris('okur');
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('ORN-', 0) ON CONFLICT (onek) DO NOTHING");
+    const merkez = await tamam<{ id: number }>(c.yazan, 'POST', '/is-merkezleri', { kod: 'ORN-IM', ad: 'Deneme merkez', aciklama: null });
+    const istasyon = (await tamam<{ id: number }>(c.yazan, 'POST', '/istasyonlar', { kod: 'ORN-I', ad: 'Deneme istasyon', isMerkeziId: merkez.id })).id;
+    makine = (await tamam<{ id: number }>(c.yazan, 'POST', '/makineler', { kod: 'ORN-M', ad: 'Deneme makine', istasyonId: istasyon })).id;
+    const tipler = (await tamam<SeceneklerCevabi>(c.yazan, 'GET', '/rota/secenekler')).operasyonTipleri;
+    tipId = (tipler.find((t) => t.kod === 'TRN') ?? tipler[0])!.id;
+    hammadde = await kart('hammadde');
+    neden = (await ortam.sahip.tek<{ id: number }>('SELECT id FROM hurda_nedeni ORDER BY id LIMIT 1'))!.id;
+  });
+  after(async () => { await ortam?.kaldir(); });
+
+  test('UE-TF-1: 3 hurda + 2 red kararı (kararsız ve rework sayılmaz) önerilen 5; açılan emir telafi, kaynağa bağlı, rota, teslim ve öncelik devralınır; ikinci açılışta önerilen 0', async () => {
+    const k = await kaynakEmir(3);
+    await hatali(k, 3, 'hurda');
+    await hatali(k, 2, 'red');
+    await hatali(k, 4, null);
+    await hatali(k, 1, 'rework');
+    const d = await durum(c.okur, k);
+    assert.deepEqual([d.kaynak.id, d.hurda, d.red, d.onceki, d.onerilen, d.teslim, d.engel, d.telafiler], [k, 3, 2, 0, 5, '2027-03-10', null, []]);
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 5, teslim: '2027-03-05' });
+    const [t, kay] = [await emir(a.uretimEmriId), await emir(k)];
+    assert.deepEqual([t.tur, t.kaynak, t.adet, t.teslim, t.oncelik, t.revizyon, t.proje, t.ust], ['telafi', k, 5, '2027-03-05', 2, kay.revizyon, null, null]);
+    const sonra = await durum(c.okur, k);
+    assert.deepEqual([sonra.onceki, sonra.onerilen, sonra.telafiler.map((x) => [x.id, x.adet])], [5, 0, [[a.uretimEmriId, 5]]]);
+  });
+
+  test('UE-TF-2: önerilenden fazla adet onaysız 409 (alan fazlaOnay), onayla geçer; aynı istek kimliği tek emir açar', async () => {
+    const k = await kaynakEmir(1);
+    await hatali(k, 2, 'hurda');
+    const r = await istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 3, teslim: null });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal(r.json<{ mesaj: string }>().mesaj, telafiFazlaIletisi(2));
+    assert.equal((await durum(c.okur, k)).telafiler.length, 0);
+    const kimlik = randomUUID();
+    const bir = await istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 3, teslim: null, fazlaOnay: true }, kimlik);
+    const iki = await istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 3, teslim: null, fazlaOnay: true }, kimlik);
+    assert.equal(bir.statusCode, 200, bir.body);
+    assert.deepEqual(iki.json(), bir.json());
+    assert.equal((await durum(c.okur, k)).telafiler.length, 1);
+    // Öncelik 1'deki kaynağın telafisi 1'de kalır.
+    assert.equal((await emir(bir.json<TelafiAcCevabi>().uretimEmriId)).oncelik, 1);
+  });
+
+  test('UE-TF-3 (Risk x4): koldaki karar köke sayılır; koldan açılan telafinin kaynağı köktür', async () => {
+    const k = await kaynakEmir();
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [k]))!.surum;
+    const kol = (await tamam<{ altEmirId: number }>(c.yazan, 'POST', `/adimli-emirler/${k}/bol`, { adimSira: 1, adet: 4, surum, birlesmeOpNo: 30 })).altEmirId;
+    await hatali(kol, 2, 'hurda');
+    await hatali(k, 1, 'red');
+    const d = await durum(c.okur, kol);
+    assert.deepEqual([d.kaynak.id, d.hurda, d.red, d.onerilen], [k, 2, 1, 3]);
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${kol}/telafi-ac`, { adet: 3, teslim: null });
+    assert.equal((await emir(a.uretimEmriId)).kaynak, k);
+  });
+
+  test('UE-TF-4: iptal kaynağa telafi açılmaz (409, okumada engel); emir açma yetkisi olmayan 403, okuma 200', async () => {
+    const k = await kaynakEmir();
+    await hatali(k, 1, 'hurda');
+    const y = await istek(c.okur, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 1, teslim: null });
+    assert.equal(y.statusCode, 403, y.body);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = '2026-12-01T08:00:00Z' WHERE id = $1", [k]);
+    assert.equal((await durum(c.okur, k)).engel, TELAFI_IPTAL);
+    const r = await istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 1, teslim: null });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal(r.json<{ mesaj: string }>().mesaj, TELAFI_IPTAL);
+  });
+
+  test('Risk n1: telafi bölünürse kol telafi türünde ve aynı kaynakla açılır', async () => {
+    const k = await kaynakEmir();
+    await hatali(k, 6, 'hurda');
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 6, teslim: null });
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [a.uretimEmriId]))!.surum;
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${a.uretimEmriId}/bol`, { adimSira: 1, adet: 2, surum, birlesmeOpNo: 30 });
+    const kollar = await o().sahip.sorgu<{ tur: string; kaynak: number | null }>(
+      'SELECT emir_turu AS tur, telafi_kaynak_emir_id AS kaynak FROM uretim_emri WHERE ust_emir_id = $1', [a.uretimEmriId]);
+    assert.deepEqual(kollar, [{ tur: 'telafi', kaynak: k }]);
+  });
+});
