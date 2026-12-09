@@ -46,9 +46,9 @@ describe('gecikme kaydı doğumu ve kapanışı (4319 D3, gerçek PostgreSQL)', 
     app.inject({ method: 'POST', url: `/api${yol}`, payload: govde, headers: { cookie: yonetici.cerez, 'istek-kimligi': randomUUID() } });
   const nedenYaz = (k: string, kokNeden: string, surum: number | null) =>
     gonder('/bildirim-kademe/gecikme/neden-yaz', { kaynak: KAYNAK, kayit: k, kokNeden, aciklama: '', surum });
-  const ayarla = async (acik: boolean) => {
-    const a = (await oku('/bildirim-kademe/kaynaklar')).json<KademeAyarlariCevabi>().kaynaklar.find((x) => x.kaynak === KAYNAK)!;
-    const r = await gonder(`/bildirim-kademe/kaynaklar/${KAYNAK}/ayarla`, {
+  const ayarla = async (acik: boolean, kaynak: string = KAYNAK) => {
+    const a = (await oku('/bildirim-kademe/kaynaklar')).json<KademeAyarlariCevabi>().kaynaklar.find((x) => x.kaynak === kaynak)!;
+    const r = await gonder(`/bildirim-kademe/kaynaklar/${kaynak}/ayarla`, {
       acik, k2Gun: a.k2Gun, k3Gun: a.k3Gun, k4Gun: a.k4Gun, k5Gun: a.k5Gun, epostaKademe: a.epostaKademe, serit: a.serit, kapatilamaz: a.kapatilamaz,
       yoneticiRolId: a.yoneticiRolId, k3Birim: a.k3Birim, surum: a.surum,
     });
@@ -101,6 +101,36 @@ describe('gecikme kaydı doğumu ve kapanışı (4319 D3, gerçek PostgreSQL)', 
     assert.deepEqual([acilan?.kapandi, acilan?.kapanis_nedeni, acilan?.kok_neden], [null, null, 'fason']);
     assert.equal(acilan?.surum, (kapanan?.surum ?? 0) + 1, 'yeniden açılış sürümü artırır (açık penceredeki eski sürüm 409 alır)');
     assert.equal((await satir('d'))?.kapanis_nedeni, 'termin-ileri', 'okuyucu kaydı veriyor ama süresi uzadı');
+  });
+
+  test('Gecikti\'den Yaklaşıyor\'a dönen iş takipte kalır ama gecikme satırı "termin-ileri" ile kapanır; yeniden gecikince aynı satır açılır', async () => {
+    // Bekleme sayacında K2 yoktur; geri dönüş son gün sayacında görülür (K2 son güne 10 iş günü kala).
+    const SON_GUN = 'kalibrasyon.vade' as const;
+    const vade = (sonGun: string): KademeKaydi =>
+      ({ kayit: 'i', no: 'ORN-KAL-i', baslik: 'ORN-Cihaz i', yol: '/kalibrasyon', sonGun, yapanlar: [yonetici.id], yoneticiler: [] });
+    let vadeler: KademeKaydi[] = [vade('2030-01-04')];
+    kademeKaynagiKaydet(SON_GUN, async () => vadeler);
+    await ayarla(true, SON_GUN);
+    const sgSatir = () => vt().sahip.tek<{ kapandi: Date | null; kapanis_nedeni: string | null; surum: number }>(
+      'SELECT kapandi, kapanis_nedeni, surum FROM bildirim_gecikme WHERE kaynak = $1 AND kayit = $2', [SON_GUN, 'i']);
+    try {
+      await ilerlet(PAZARTESI);
+      assert.equal((await sgSatir())?.kapandi, null, 'son gün geçti, satır doğdu');
+      vadeler = [vade('2030-01-11')];
+      await ilerlet(SALI);
+      const takip = await vt().sahip.tek<{ kademe: number }>('SELECT kademe FROM bildirim_kademe_takip WHERE kaynak = $1 AND kayit = $2', [SON_GUN, 'i']);
+      assert.equal(takip?.kademe, 2, 'iş Yaklaşıyor\'da takipte');
+      const donen = await sgSatir();
+      assert.deepEqual([donen?.kapanis_nedeni, donen?.kapandi?.getTime()], ['termin-ileri', an(SALI).getTime()]);
+      vadeler = [vade('2030-01-04')];
+      await ilerlet(CARSAMBA);
+      const acilan = await sgSatir();
+      assert.deepEqual([acilan?.kapandi, acilan?.kapanis_nedeni], [null, null]);
+      assert.equal(acilan?.surum, (donen?.surum ?? 0) + 1, 'aynı satır yeniden açıldı');
+    } finally {
+      await ayarla(false, SON_GUN);
+      kademeKaynagiKaydet(SON_GUN, null);
+    }
   });
 
   test('kaynak kapatılınca açık gecikmeler "kaynak-kapali" ile kapanır; boş Açık takipler kapalı kaynak sayısını verir', async () => {

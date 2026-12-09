@@ -297,8 +297,11 @@ export function AcikTakipler() {
             />
             {d.isSuccess && kayitlar.length === 0 && d.data.kapaliKaynak > 0 && (
               <p className="tc-gecikme-kapali">
-                <Simge ad="gear" boyut="k" />{`Kapalı kaynak: ${String(d.data.kapaliKaynak)}. Kapalı kaynağın gecikmesi takibe girmez. `}
-                <Link to="/bildirim-merkezi/yonetim?sekme=kademe">Bildirim ayarları</Link>
+                <Simge ad="gear" boyut="k" />
+                <span>
+                  {`Kapalı kaynak: ${String(d.data.kapaliKaynak)}. Kapalı kaynağın gecikmesi takibe girmez; kaynak, Olaylar listesindeki satırının Açık anahtarıyla açılır: `}
+                  <Link to="/bildirim-merkezi/yonetim?sekme=olaylar">Bildirim ayarları › Olaylar</Link>
+                </span>
               </p>
             )}
             {secili && <GecikmePenceresi kaynak={secili.kaynak} kayit={secili.kayit} kapat={() => seciliYaz(null)} />}

@@ -128,7 +128,7 @@ describe('gecikme tablosu sütunları (4319)', () => {
   it('boş Açık takipler kapalı kaynak sayısını ve ayar bağlantısını gösterir; kapalı kaynak yoksa göstermez', async () => {
     kur(<AcikTakipler />, () => json(200, { kesik: false, kapaliKaynak: 3, kayitlar: [] } satisfies AcikTakiplerCevabi));
     expect((await screen.findByText(/Kapalı kaynak: 3\./)).textContent).toContain('takibe girmez');
-    expect(screen.getByRole('link', { name: 'Bildirim ayarları' }).getAttribute('href')).toBe('/bildirim-merkezi/yonetim?sekme=kademe');
+    expect(screen.getByRole('link', { name: 'Bildirim ayarları › Olaylar' }).getAttribute('href')).toBe('/bildirim-merkezi/yonetim?sekme=olaylar');
     cleanup();
     kur(<AcikTakipler />, () => json(200, { kesik: false, kapaliKaynak: 0, kayitlar: [] } satisfies AcikTakiplerCevabi));
     await screen.findByText('Takipte kayıt yok.');

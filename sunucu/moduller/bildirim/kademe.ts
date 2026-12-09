@@ -106,7 +106,10 @@ export async function kademeleriIlerlet(db: Db, simdi: Date = new Date()): Promi
     const okuyucu = okuyucular.get(kaynak);
     // Kablosuz kaynakta hiçbir şey yapılmaz: kapatma da (Risk K4).
     if (ayar === undefined || okuyucu === undefined) continue;
-    const takipte = new Set((await sk.takipKayitlari(db, kaynak)).map((r) => r.kayit));
+    const onceki = await sk.takipKayitlari(db, kaynak);
+    const takipte = new Set(onceki.map((r) => r.kayit));
+    // 4319 (Risk D3 n2): Gecikti'den geri dönen kayıt (termin ileri alındı) gecikme sayılmaz; satırı "termin-ileri" ile kapanır.
+    const gecikmedeydi = new Set(onceki.filter((r) => r.kademe >= 3).map((r) => r.kayit));
     if (!ayar.acik) {
       for (const kayit of takipte) await kademeBildirimleriniKapat(db, kaynak, kayit);
       sonuc.kapanan += takipte.size;
@@ -165,7 +168,8 @@ export async function kademeleriIlerlet(db: Db, simdi: Date = new Date()): Promi
       }
       // Takip yalnız yaklaşan ve geciken kayıttır; süresi uzayan kayıt takipten düşer, açık kademe bildirimleri kapanır.
       const simdiki = Math.max(0, ...kademeler);
-      if (simdiki < 2) { terminIleri.add(r.kayit); continue; }
+      if (simdiki < 3 && gecikmedeydi.has(r.kayit)) terminIleri.add(r.kayit);
+      if (simdiki < 2) { if (takipte.has(r.kayit)) terminIleri.add(r.kayit); continue; }
       acikKalan.add(r.kayit);
       const kopya = { no: r.no, baslik: r.baslik.slice(0, 200), son_gun: r.sonGun ?? null };
       await sk.takipYaz(db, {
@@ -178,8 +182,9 @@ export async function kademeleriIlerlet(db: Db, simdi: Date = new Date()): Promi
     const kapanan = [...takipte].filter((k) => !acikKalan.has(k));
     for (const kayit of kapanan) await kademeBildirimleriniKapat(db, kaynak, kayit);
     await sk.takipSil(db, kaynak, kapanan);
-    // Okuyucu kaydı hâlâ veriyor ama süresi uzadıysa termin ileri alınmıştır; vermiyorsa iş bitmiş (ya da iptal) sayılır.
-    await sg.kapat(db, kaynak, kapanan.filter((k) => terminIleri.has(k)), 'termin-ileri', simdi);
+    // Okuyucu kaydı hâlâ veriyor ama süresi uzadıysa (takipten düştü ya da Gecikti'den geri döndü) termin ileri alınmıştır; vermiyorsa
+    // iş bitmiş (ya da iptal) sayılır.
+    await sg.kapat(db, kaynak, [...terminIleri], 'termin-ileri', simdi);
     await sg.kapat(db, kaynak, kapanan.filter((k) => !terminIleri.has(k)), 'is-bitti', simdi);
     sonuc.kapanan += kapanan.length;
     if (ilk) await sk.baslangicYaz(db, kaynak);
