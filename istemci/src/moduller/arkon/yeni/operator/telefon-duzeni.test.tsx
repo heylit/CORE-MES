@@ -134,9 +134,11 @@ describe('4294 telefon uygulama düzeni', () => {
 
   it('İşler rozeti açılmamış yeni iş sayısıdır; ekrandaki iş sayılmaz', async () => {
     kur([paket(1), paket(2)]);
+    // Önce ekrandaki iş açılır (tam ekran); sekmeye ondan sonra geçilir, yoksa yük altında iş sekmeden sonra açılabilir (CI sıra koşusu).
+    await screen.findByRole('button', { name: 'Küçült, işlere dön' }, { timeout: 20000 });
     await sekme('İşler');
     const rozet = () => gezinme().getByRole('button', { name: 'İşler' }).querySelector('em')?.textContent ?? null;
-    await waitFor(() => { expect(mini()).not.toBeNull(); }, { timeout: 10000 });
+    await waitFor(() => { expect(mini()).not.toBeNull(); }, { timeout: 20000 });
     expect(rozet()).toBe('1');
   }, 40000);
 
