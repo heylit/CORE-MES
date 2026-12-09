@@ -40,4 +40,12 @@ describe('veri sağlığı', () => {
     expect(screen.queryByRole('link', { name: 'Reçete ve Rota > Süreler' })).toBeNull();
     expect(screen.getAllByText('Reçete ve Rota > Süreler').length).toBeGreaterThan(0);
   });
+
+  it('4301: ayarcısız tezgâh konusu örneğiyle görünür; düzeltme bağlantısı Vardiya başına personel sayfasıdır', async () => {
+    const rapor: VeriSagligiCevabi = { calismaVar: true, malzemeKesildi: false, kategoriler: [k('ayarcisiz-tezgah', 1, 3, [{ kod: 'M-5', ad: 'Makine 5 (İstasyon 1)' }])] };
+    vi.spyOn(api, 'get').mockImplementation((yol: string) => Promise.resolve(yol === '/oturum' ? { kullanici: { islemler: ['sayfa.vardiya'] } } : rapor) as never);
+    render(<MemoryRouter><QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><VeriSagligi /></QueryClientProvider></MemoryRouter>);
+    expect(await screen.findByText('Makine 5 (İstasyon 1)', { exact: false })).toBeTruthy();
+    expect((await screen.findByRole('link', { name: 'Vardiya > Vardiya başına personel' })).getAttribute('href')).toBe('/vardiya/personel');
+  });
 });

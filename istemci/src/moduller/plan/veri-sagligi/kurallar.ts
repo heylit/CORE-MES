@@ -31,4 +31,5 @@ export const DUZELTME_YERI: Partial<Record<VeriSagligiKategorisi['anahtar'], { y
   'terminsiz-emir': { yol: '/siparisler', ad: 'Siparişler', islem: 'siparisler.oku' },
   'arizali-makine': { yol: '/istasyonlar/makineler', ad: 'İstasyonlar > Makineler', islem: 'sayfa.istasyonlar' },
   'elle-tezgah-ucreti': { yol: '/plan/maliyet', ad: 'Planlama > Maliyetler', islem: 'finans.maliyet-oku' },
+  'ayarcisiz-tezgah': { yol: '/vardiya/personel', ad: 'Vardiya > Vardiya başına personel', islem: 'sayfa.vardiya' },
 };

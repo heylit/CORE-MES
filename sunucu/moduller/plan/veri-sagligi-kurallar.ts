@@ -1,5 +1,6 @@
 import type { ReceteRotaDurumCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { VERI_SAGLIGI_ORNEK, type VeriSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
+import type { KaynakDilimiOkumasi } from './girdi/kaynaklar-kurallar.ts';
 
 // Plana giden verinin kaynağında boş olan yerleri sayar (782). Etki metni motorun o boşlukta bugün ne yaptığıdır; kaynak satırı
 // motor dosyasındadır, metin değişirse motorun davranışı da değişmiş demektir.
@@ -15,6 +16,46 @@ export interface VeriSagligiGirdisi {
   vardiyaliMerkezler: ReadonlySet<string>;
   // Planlama çalışmasındaki tezgâhlar; çalışma yoksa null.
   tezgahlar: readonly { id: string; ad: string; ucret: number | null; ucretIst: number | null | undefined }[] | null;
+  // Planın kaynak dilimi (vardiya, iş merkezi haftası, kişi görevi); okunamazsa null (4301).
+  kaynak: Pick<KaynakDilimiOkumasi, 'vardiyalar' | 'istasyon' | 'takvim' | 'kisiler'> | null;
+}
+
+// 4301: ayar isteyen adımı olan ve iş merkezinin haftalık vardiyalarının hiçbirinde ayarcı çalışmayan makine. Motor kuralı (engine.js
+// ayarciAcik): tezgâhın açık saatiyle ayarcının vardiya tanımı hiç örtüşmüyorsa ayarlı adım o tezgâha yerleşmez. Haftası olmayan iş merkezinde
+// tezgâh atölyenin günlerinde çalışır (kaynaklar-kurallar merkezHaftasi); ayarcı atölyenin o gün açık vardiyasındaysa çalışır. Vardiyası olan
+// hiç ayarcı yoksa motor ayarcı sınırını uygulamaz (159 b), liste boştur. Molalar sayılmaz. Saatler hafta içinde dakikadır.
+const HAFTA_DK = 7 * 1440;
+const dakika = (s: string): number => { const [h, m] = s.split(':').map(Number); return (h ?? 0) * 60 + (m ?? 0); };
+function ayarcisizTezgahlar(d: ReceteRotaDurumCevabi, k: VeriSagligiGirdisi['kaynak']): { eksik: Ornek[]; toplam: number } | null {
+  if (k === null || k.istasyon === null || k.takvim === null || k.kisiler === null || d.routes === null) return null;
+  const ist = k.istasyon, takvim = k.takvim;
+  const aralik = new Map(k.vardiyalar.map((v) => { const a = dakika(v.bas), b = dakika(v.bit); return [v.id, [a, b > a ? b - a : b + 1440 - a] as const]; }));
+  const merkezler = new Set(ist.merkezler.map((m) => m.id));
+  const satirlar = takvim.hafta.filter((h) => merkezler.has(h.merkezId) && aralik.has(h.vardiyaId));
+  const tesis = new Set(satirlar.map((h) => `${String(h.gun)}|${String(h.vardiyaId)}`));
+  const pencere = (gun: number, v: number): [number, number] => { const [a, sure] = aralik.get(v)!; return [gun * 1440 + a, gun * 1440 + a + sure]; };
+  const vardiya = new Map(takvim.kisiVardiyasi.map((x) => [x.kisiId, x.vardiyaId]));
+  const ayarciVardiyalari = new Set(k.kisiler.filter((x) => x.gorev === 'Ayarcı').map((x) => vardiya.get(x.id)).filter((v) => v !== undefined && aralik.has(v)));
+  const ayarci = [...tesis].map((x) => x.split('|').map(Number) as [number, number]).filter(([, v]) => ayarciVardiyalari.has(v)).map(([g, v]) => pencere(g, v));
+  const ortusur = (a: [number, number], b: [number, number]): boolean => [-HAFTA_DK, 0, HAFTA_DK].some((o) => a[0] < b[1] + o && b[0] + o < a[1]);
+  const ayarli = new Set<string>();
+  for (const r of Object.values(d.routes)) {
+    for (const s of r.steps) {
+      if (s.fasonId !== null || s.fason === true || s.ayarli === false || !((s.setup ?? 0) > 0)) continue;
+      for (const id of [s.stationId, ...s.alts]) if (id !== null) ayarli.add(String(id));
+    }
+  }
+  const istasyonAdi = new Map(ist.istasyonlar.map((i) => [i.id, i]));
+  const adaylar = ist.makineler.filter((m) => m.istasyonId !== null && ayarli.has(String(m.istasyonId)) && istasyonAdi.get(m.istasyonId) !== undefined);
+  if (ayarciVardiyalari.size === 0) return { eksik: [], toplam: adaylar.length };
+  const eksik = adaylar.flatMap((m) => {
+    const i = istasyonAdi.get(m.istasyonId!)!;
+    const kendi = i.merkezId !== null && merkezler.has(i.merkezId) ? satirlar.filter((h) => h.merkezId === i.merkezId).map((h) => pencere(h.gun, h.vardiyaId))
+      : [...tesis].map((x) => x.split('|').map(Number) as [number, number]).map(([g, v]) => pencere(g, v));
+    if (kendi.length === 0 || kendi.some((a) => ayarci.some((b) => ortusur(a, b)))) return [];
+    return [{ kod: m.kod, ad: `${m.ad} (${i.ad})` }];
+  });
+  return { eksik, toplam: adaylar.length };
 }
 
 const PLANA_GIREN_EMIR: ReadonlySet<string> = new Set(['serbest', 'uretimde']);
@@ -85,6 +126,8 @@ export function veriSagligi(g: VeriSagligiGirdisi): VeriSagligiCevabi {
   const arizali = makineler === null ? null
     : makineler.filter((x) => x.status !== 'aktif').map((x) => ({ kod: x.code, ad: `${x.name} (${x.status === 'ariza' ? 'arıza' : 'bakım'})` }));
 
+  const ayarcisiz = ayarcisizTezgahlar(d, g.kaynak);
+
   const elle = g.tezgahlar === null ? null
     : g.tezgahlar.filter((t) => t.ucretIst !== undefined && t.ucret !== t.ucretIst).map((t) => ({ kod: t.id, ad: t.ad }));
 
@@ -107,6 +150,9 @@ export function veriSagligi(g: VeriSagligiGirdisi): VeriSagligiCevabi {
       // 2601 a: ücret her okumada Finans istasyon saat maliyetiyle ezilir; çalışmada kalan farklı elle değer yalnız gösterilir.
       kategori('elle-tezgah-ucreti', 'Planda elle değiştirilmiş tezgâh ücreti',
         "Finans'tan farklı elle ücret yok sayıldı; planda Finans istasyon saat maliyeti kullanılır.", elle, g.tezgahlar?.length ?? null),
+      kategori('ayarcisiz-tezgah', 'Açık saatlerinde ayarcı olmayan tezgâh',
+        'Ayar isteyen adım bu tezgâha yerleşmez; plan nedenini "ayarcı yok" diye yazar. Ayarcının vardiyasını tezgâhın iş merkezi vardiyasıyla eşleyin.',
+        ayarcisiz?.eksik ?? null, ayarcisiz?.toplam ?? null),
     ],
   };
 }

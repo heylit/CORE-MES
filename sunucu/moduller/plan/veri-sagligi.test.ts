@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import type { VeriSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { veriSagligiCevabi, type VeriSagligiCevabi } from '#paylasilan/sozlesme/plan.ts';
 import type { ReceteRotaDurumCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
 import { veriSagligi, type VeriSagligiGirdisi } from './veri-sagligi-kurallar.ts';
@@ -53,7 +53,24 @@ const girdi = (p: Partial<VeriSagligiGirdisi> = {}): VeriSagligiGirdisi => ({
   durum: durum(), planAyarliIstasyonlar: new Set(['1']), vardiyaliMerkezler: new Set(['10']),
   tezgahlar: [{ id: '5', ad: 'Makine 5', ucret: 900, ucretIst: 750 }, { id: '6', ad: 'Makine 6', ucret: 500, ucretIst: 500 },
     { id: '8', ad: 'Eski', ucret: 300, ucretIst: undefined }],
+  kaynak: null,
   ...p,
+});
+// 4301: makine 5 (istasyon 1, merkez 10) ayarlı adımın tezgâhıdır. Vardiya 1 gündüz, 2 akşam; ayarcının (kişi 30) vardiyası verilir.
+type Kaynak = NonNullable<VeriSagligiGirdisi['kaynak']>;
+const kaynak = (merkez10: number[], ayarciVardiyasi: number | null, gorev = 'Ayarcı'): Kaynak => ({
+  vardiyalar: [{ id: 1, bas: '08:00', bit: '16:00', molalar: [] }, { id: 2, bas: '16:00', bit: '24:00', molalar: [] }],
+  istasyon: {
+    merkezler: [{ id: 10 }, { id: 20 }],
+    istasyonlar: [{ id: 1, kod: 'I-1', ad: 'İstasyon 1', merkezId: 10, verimYuzde: 100, operatorOrani: 1 }, { id: 2, kod: 'I-2', ad: 'İstasyon 2', merkezId: 20, verimYuzde: 100, operatorOrani: 1 }],
+    makineler: [{ id: 5, kod: 'M-5', ad: 'Makine 5', istasyonId: 1 }, { id: 6, kod: 'M-6', ad: 'Makine 6', istasyonId: 2 }],
+  },
+  takvim: {
+    hafta: [...[1, 2, 3, 4, 5].flatMap((gun) => merkez10.map((vardiyaId) => ({ merkezId: 10, gun: gun as 1, vardiyaId }))),
+      ...[1, 2, 3, 4, 5].flatMap((gun) => [1, 2].map((vardiyaId) => ({ merkezId: 20, gun: gun as 1, vardiyaId })))],
+    kisiVardiyasi: ayarciVardiyasi === null ? [] : [{ kisiId: 30, vardiyaId: ayarciVardiyasi }],
+  },
+  kisiler: [{ id: 30, ad: 'Ayarci', gorev, yetkinlikler: [], makineler: [], enCok: null }],
 });
 const bul = (c: VeriSagligiCevabi, anahtar: VeriSagligiCevabi['kategoriler'][number]['anahtar']) => {
   const k = c.kategoriler.find((x) => x.anahtar === anahtar);
@@ -92,6 +109,30 @@ describe('plan: veri sağlığı kuralı', () => {
     assert.equal(c.calismaVar, false);
   });
 
+  test('4301: gündüz açık tezgâh, akşamcı ayarcı: ayarlı adımın tezgâhı listelenir; ayarlı adımı olmayan tezgâh listelenmez', () => {
+    const c = veriSagligi(girdi({ kaynak: kaynak([1], 2) }));
+    // Makine 5'in istasyonunda (1) hazırlıklı adım var; makine 6'nın istasyonundaki tek adım hazırlıksız (o20 setup null), fason sayılmaz.
+    assert.deepEqual([bul(c, 'ayarcisiz-tezgah').sayi, bul(c, 'ayarcisiz-tezgah').toplam], [1, 1]);
+    assert.deepEqual(bul(c, 'ayarcisiz-tezgah').ornekler, [{ kod: 'M-5', ad: 'Makine 5 (İstasyon 1)' }]);
+  });
+  test('4301: bir vardiyada ayarcı olan tezgâh listelenmez; vardiyası olan ayarcı hiç yoksa (159 b) liste boş', () => {
+    assert.equal(bul(veriSagligi(girdi({ kaynak: kaynak([1, 2], 2) })), 'ayarcisiz-tezgah').sayi, 0);
+    assert.equal(bul(veriSagligi(girdi({ kaynak: kaynak([1], 1) })), 'ayarcisiz-tezgah').sayi, 0);
+    assert.equal(bul(veriSagligi(girdi({ kaynak: kaynak([1], null) })), 'ayarcisiz-tezgah').sayi, 0);
+    assert.equal(bul(veriSagligi(girdi({ kaynak: kaynak([1], 2, 'Operatör') })), 'ayarcisiz-tezgah').sayi, 0, 'ayarcı görevli kişi yok');
+  });
+  test('4301: ayarsız işaretli adım (1310 a) ayarcı istemez; tezgâhı listelenmez', () => {
+    const d = durum();
+    const steps = d.routes![3]!.steps.map((x) => (x.id === 'o10' ? { ...x, ayarli: false } : x));
+    const c = veriSagligi(girdi({ durum: durum({ routes: { 3: { base: null, steps } } }), kaynak: kaynak([1], 2) }));
+    assert.deepEqual([bul(c, 'ayarcisiz-tezgah').sayi, bul(c, 'ayarcisiz-tezgah').toplam], [0, 0]);
+  });
+  test('4301: kaynak dilimi okunamazsa kategori boş sayıdır; yanıt sözleşmeye uyar', () => {
+    const c = veriSagligi(girdi());
+    assert.deepEqual([bul(c, 'ayarcisiz-tezgah').sayi, bul(c, 'ayarcisiz-tezgah').toplam], [null, null]);
+    assert.ok(veriSagligiCevabi.safeParse(veriSagligi(girdi({ kaynak: kaynak([1], 2) }))).success);
+  });
+
   test('malzeme listesi kesildiyse işaret geçer; örnekler en çok 20', () => {
     const items = Array.from({ length: 30 }, (_, i) => kart(String(100 + i), 'ham', null));
     const ins = items.map((x) => ({ itemId: x.id, qty: 1, scrap: 0 }));
@@ -112,6 +153,7 @@ describe('plan (gerçek PostgreSQL): veri sağlığı ucu', () => {
     assert.equal(bul(r, 'sure-bos').sayi, 0, 'onaylı rotada süre zorunlu');
     assert.ok((bul(r, 'istasyon-plan-ayari-yok').sayi ?? 0) >= 1);
     assert.equal(bul(r, 'elle-tezgah-ucreti').sayi === null, !r.calismaVar, 'çalışma yoksa elle ücret sayılamaz');
+    assert.equal(typeof bul(r, 'ayarcisiz-tezgah').sayi, 'number', '4301: kaynak dilimi planlamacının yetkisiyle okunur');
     assert.deepEqual(await tamam<VeriSagligiCevabi>(c.planlama, 'GET', yol), r, 'okuma yazmaz, ikinci okuma aynı');
     assert.equal((await istek(c.operator, 'GET', yol)).statusCode, 403);
     assert.equal((await istek('', 'GET', yol)).statusCode, 401);
