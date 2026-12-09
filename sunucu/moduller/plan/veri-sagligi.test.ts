@@ -154,6 +154,34 @@ describe('plan: veri sağlığı kuralı', () => {
     assert.deepEqual(bul(veriSagligi(girdi({ durum: d, kaynak: haftasiz(2) })), 'ayarcisiz-tezgah').ornekler.map((x) => x.kod), ['M-5', 'M-6']);
     assert.deepEqual(bul(veriSagligi(girdi({ durum: d, kaynak: haftasiz(1) })), 'ayarcisiz-tezgah').ornekler, []);
   });
+  // 4300: İstasyon 1 (merkez 10) ve 2 (merkez 20) insanlı; merkez 10 yalnız gündüz (1), merkez 20 gündüz ve akşam (2).
+  const elKaynak = (): Kaynak => {
+    const k = kaynak([1], null);
+    return {
+      ...k,
+      istasyon: { ...k.istasyon!, istasyonlar: k.istasyon!.istasyonlar.map((i) => ({ ...i, insanli: true })) },
+      takvim: { ...k.takvim!, kisiVardiyasi: [{ kisiId: 7, vardiyaId: 2 }, { kisiId: 9, vardiyaId: 2 }, { kisiId: 5, vardiyaId: 1 }] },
+      kisiler: [
+        { id: 7, ad: 'Aksamci montaj', gorev: 'Operatör', yetkinlikler: [1], makineler: [], enCok: null },
+        { id: 9, ad: 'Aksamci capak', gorev: 'Operatör', yetkinlikler: [1, 2], makineler: [], enCok: null },
+        { id: 5, ad: 'Gunduzcu', gorev: 'Operatör', yetkinlikler: [1, 2], makineler: [], enCok: null },
+        { id: 3, ad: 'Vardiyasiz', gorev: 'Operatör', yetkinlikler: [1], makineler: [], enCok: null },
+      ],
+    };
+  };
+  test('4300: vardiyası yetkin olduğu insanlı istasyonun merkezinde açık olmayan kişi listelenir; vardiyasız kişi ve makineli istasyon sayılmaz', () => {
+    const c = veriSagligi(girdi({ kaynak: elKaynak() }));
+    const k = bul(c, 'kisi-vardiyasi-merkezde-yok');
+    assert.deepEqual([k.sayi, k.toplam], [2, 5]);
+    assert.deepEqual(k.ornekler, [
+      { kod: '7', ad: 'Aksamci montaj: vardiyası İstasyon 1 iş merkezinde açık değil' },
+      { kod: '9', ad: 'Aksamci capak: vardiyası İstasyon 1 iş merkezinde açık değil' },
+    ]);
+    const makineli = elKaynak();
+    const yalniz = veriSagligi(girdi({ kaynak: { ...makineli, istasyon: { ...makineli.istasyon!, istasyonlar: makineli.istasyon!.istasyonlar.map((i) => ({ ...i, insanli: false })) } } }));
+    assert.deepEqual([bul(yalniz, 'kisi-vardiyasi-merkezde-yok').sayi, bul(yalniz, 'kisi-vardiyasi-merkezde-yok').toplam], [0, 0]);
+    assert.deepEqual([bul(veriSagligi(girdi()), 'kisi-vardiyasi-merkezde-yok').sayi], [null], 'kaynak dilimi okunamazsa boş sayı');
+  });
   test('4301: kaynak dilimi okunamazsa kategori boş sayıdır; yanıt sözleşmeye uyar', () => {
     const c = veriSagligi(girdi());
     assert.deepEqual([bul(c, 'ayarcisiz-tezgah').sayi, bul(c, 'ayarcisiz-tezgah').toplam], [null, null]);
