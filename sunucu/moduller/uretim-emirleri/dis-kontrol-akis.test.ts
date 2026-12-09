@@ -253,6 +253,24 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     assert.deepEqual([donen.kontrolDisi, donen.operasyonTipiId, donen.makineId, donen.istasyonId, donen.terminGun], [true, gkkTipi, null, null, 1]);
   });
 
+  // Test bakışı (D2b): okuyucu kablolamayla bağlıdır; gerçek stokta istasyonunda serbest girdisi olan adım korunur (sahte okuyucu yok).
+  test('kablolu stok: istasyonunda girdisi serbest duran bekleyen adım dış kontrole çevrilmez', async () => {
+    const hm = (await o().sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('dk-dnm-hm', 'hammadde', 'DK-DNM-', 2, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'dk-dnm-hm', com: { ad: 'Deneme çubuk' } }), yonetici.id]))!.no;
+    const girdili = { ...ic(30), bilesenler: [{ malzemeNo: hm, miktar: '1' }] };
+    const e = await ac([ic(10), fason(20), girdili, ic(40)]);
+    const ist = (await o().sahip.tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [makine]))!.id;
+    const konum = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur, ad, istasyon_id) SELECT depo_id, 'DK-IST-1', 'istasyon', 'Deneme istasyon', $1::int FROM stok_konum WHERE kod = 'KABUL' RETURNING id", [ist]))!.id;
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, 'serbest', '3', now())", [hm, konum]);
+    const r = await tx((db) => isEmirleriniYenile(db, yonetici, e.id, { kaynakRotaRevizyonId: rev, isEmirleri: [ic(10), fason(20), dis(30, gkkTipi), ic(40)] }));
+    assert.ok(r.degisenler.includes('OP 30: parça istasyonda, dış kontrole çevrilmedi'), JSON.stringify(r.degisenler));
+    const kalan = (await tx((db) => isEmirleriGetir(db, [e.id]))).find((i) => i.opNo === 30)!;
+    assert.deepEqual([kalan.kontrolDisi, kalan.makineId], [false, makine]);
+  });
+
   // Test notu (D1a): istasyonlu dış kontrol adımı emre girmez; doğrulama hatası uçta 400 olur.
   test('istasyonlu dış kontrol adımıyla emir açılmaz (400, alan isEmirleri)', async () => {
     const ist = (await o().sahip.tek<{ id: number }>("SELECT id FROM istasyon WHERE kod = 'DKI2'"))!.id;

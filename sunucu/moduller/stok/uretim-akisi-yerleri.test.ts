@@ -199,6 +199,23 @@ describe('stok: üretim akışı adım yerleri (4248 G5, gerçek PostgreSQL)', (
     assert.deepEqual([...await sor(y)], [y.op20], 'teslim alınmış istek');
   });
 
+  // Test bakışı (4298 D2b): sarf kolu tek başına; girdi depodan doğrudan sarf edildi, istasyonda serbest ya da teslim alınmış istek yok.
+  test('istasyonda parça: girdisi sarf edilmiş adım parçalıdır, sarf istasyondan olmasa da (4298 n2)', async () => {
+    const girdi = await kart('hammadde');
+    const x = await emirKur(girdi);
+    const sor = () => o().vt.tx((db) => istasyondaParcaOlanAdimlar(db, [{ isEmriId: x.op20, uretimEmriId: x.e, istasyonId: x.b }]));
+    assert.deepEqual([...await sor()], [], 'sarf yok');
+    await o().sahip.sorgu(
+      `WITH f AS (INSERT INTO stok_hareket_fisi (tur, islem_kimligi, kisi_id) VALUES ('cikis', pg_current_xact_id(), $5) RETURNING id),
+         h AS (INSERT INTO stok_hareketi (tur, malzeme_id, kaynak_konum_id, miktar, cikis_nedeni, uretim_emri_id, is_emri_id, kisi_id, onayli_eksi, eksi_onay_kaynagi)
+               VALUES ('cikis', $1, $2, '1', 'uretime_sarf', $3, $4, $5, true, 'kisi') RETURNING id)
+       INSERT INTO stok_hareket_fisi_satiri (hareket_id, fis_id) SELECT h.id, f.id FROM h, f`,
+      [girdi, await kabulKonumu(), x.e, x.op20, kisiler.get('depo')]);
+    const oz = await ozet(x, 'op20');
+    assert.deepEqual([oz.giren?.miktar != null, oz.nereden?.id === oz.istasyonKonumId, oz.neredenIstek], [true, false, null], 'yalnız sarf kolu');
+    assert.deepEqual([...await sor()], [x.op20]);
+  });
+
   test('Nereden yer listesi: istasyonda yalnız red varsa "Red (karantinada)", yalnız kalite bekleyen varsa "Kalite kararı bekliyor"; serbest varsa etkin (Test 6)', async () => {
     const yerler = async (x: Awaited<ReturnType<typeof emirKur>>) =>
       o().vt.tx((db) => adimNeredenYerleri(db, { isEmriId: x.op20, uretimEmriId: x.e, istasyonId: x.b }, { malzemeId: x.hm, statuId: x.s10 }));
