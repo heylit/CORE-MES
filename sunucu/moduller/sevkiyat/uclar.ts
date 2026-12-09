@@ -7,7 +7,7 @@ import {
   aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, dagitGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
   isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
-  tumIslerCevabi, tumIslerSorgusu, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
+  tumIslerCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { aracMaliyetsiz, gunPlaniMaliyetsiz, korunanOranlar, MALIYET_OKUMA, SERBEST_BIRAKMA_ISLEMLERI, tekRotaMaliyetsiz } from './kurallar.ts';
@@ -15,6 +15,7 @@ import { kisiselVeriAnahtari } from './kimlik-sifre.ts';
 import * as servis from './servis.ts';
 import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
+import { hafta } from './hafta.ts';
 
 // Maliyet işlemi uçta değil alan düzeyinde denetlenir: ekran herkese açılır, rakam yalnız yetkiliye gider (180, 200 a).
 const maliyetGorur = (k: Kullanici): boolean => islemVarMi(k, MALIYET_OKUMA);
@@ -91,6 +92,8 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
       yontem: 'GET', yol: '/sevkiyat/tum-isler', yetki: { biri: ['sevkiyat.oku', ...SERBEST_BIRAKMA_ISLEMLERI] }, sorgu: tumIslerSorgusu, cevap: tumIslerCevabi,
       isle: async ({ db, sorgu }) => ({ satirlar: await tumIsler.tumIsler(db, sorgu) }),
     }),
+    // 4316: haftanın yedi günü; istenen günün haftası (pazartesi başlar).
+    uc({ yontem: 'GET', yol: '/sevkiyat/hafta', yetki: 'sevkiyat.oku', sorgu: haftaSorgusu, cevap: haftaCevabi, isle: ({ db, sorgu }) => hafta(db, sorgu.baslangic) }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/tum-isler/serbest-birak', yetki: { biri: SERBEST_BIRAKMA_ISLEMLERI }, tekrarKorumali: true, govde: serbestBirakGovdesi, cevap: serbestBirakCevabi,
       isle: async ({ db, govde, kullanici }) => ({ kalemIdleri: await tumIsler.serbestBirak(db, yazan(kullanici), govde) }),

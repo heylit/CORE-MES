@@ -17,6 +17,7 @@ import {
   araDonusEkle, bekleyeneAl, isiTasi, kilitDegistir, kilitsizleriBosalt, ogeyiSil, ogeyiTasi, plandakiRotalar, type Rotalar,
 } from './rota-duzeni.ts';
 import { HazirlaAdimi } from './HazirlaAdimi.tsx';
+import { HaftaPanosu } from './HaftaPanosu.tsx';
 import { TetikDugmesi, isKalemleri } from './TetikDugmesi.tsx';
 import { YukleAdimi, aracOzeti } from './YukleAdimi.tsx';
 import { useBekleyenler, useGunPlani, useIsKomutu, usePlanKomutu, useTumIsler, useYetki, type PlanKomutu } from './veri.ts';
@@ -31,7 +32,22 @@ function ozetMetni(plan: GunPlaniCevabi, kip: 'dagit' | 'yerlestir', amac: Amac)
     + `${plan.toplam ? ` · ${kilometreMetni(plan.toplam.kilometre)}` : ''}${plan.yerlesemeyen.length ? ` · ${plan.yerlesemeyen.length} iş yerleşemedi` : ''}`;
 }
 
+// 4316: Sevk planı haftayla açılır; gün başlığı ya da "Gün" seçimi günün ekranını açar (adres ?tarih= ya da ?gorunum=gun).
 export function SevkiyatPlani() {
+  const [adres, setAdres] = useSearchParams();
+  const kip = adres.get('gorunum') === 'gun' || adres.has('tarih') ? 'gun' : 'hafta';
+  return (
+    <div className="tc-hf-sayfa">
+      <div className="tc-hf-kip" role="group" aria-label="Görünüm">
+        <Dugme simge="calendar" aria-pressed={kip === 'hafta'} onClick={() => setAdres({})}>Hafta</Dugme>
+        <Dugme simge="route" aria-pressed={kip === 'gun'} onClick={() => setAdres({ gorunum: 'gun' })}>Gün</Dugme>
+      </div>
+      {kip === 'hafta' ? <HaftaPanosu gunuAc={(t) => setAdres({ tarih: t })} /> : <GunPlani />}
+    </div>
+  );
+}
+
+function GunPlani() {
   const [adres, setAdres] = useSearchParams();
   const tarih = adres.get('tarih') ?? bugun();
   const ileriTarihli = tarih > bugun();

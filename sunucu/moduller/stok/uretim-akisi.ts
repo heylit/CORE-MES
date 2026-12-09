@@ -108,14 +108,17 @@ export async function adimYerOzetleri(db: Db, adimlar: readonly AdimAnahtari[]):
   }));
 }
 
-// STK-UA1: girdinin serbest miktarı olan konumlar, konum başına toplanır; önce adımın rota giriş yeri (4248 R), sonra istasyonu, sonra depo, sonra öteki istasyonlar.
+// STK-UA1: girdinin serbest miktarı olan konumlar, konum başına toplanır; önce adımın seçili rota giriş yeri (4248 R), sonra istasyonu, sonra önceki
+// adımın istasyonu (4338), sonra depo, sonra öteki istasyonlar.
 // İstasyonda yalnız kalite bekleyen ya da red miktar varsa satır pasiftir (sayımda düşülmez). Başka emre ayrılmış parti sorguda zaten yoktur.
 export interface StokAkisYeri { konum: StokAkisKonumu; serbest: string | null; pasif: string | null }
 export async function adimNeredenYerleri(db: Db, a: AdimAnahtari, g: AdimGirdisi): Promise<StokAkisYeri[]> {
   const istasyonKonumId = a.istasyonId === null ? null : (await istasyonKonumlariOku(db, [a.istasyonId])).get(a.istasyonId) ?? null;
   let satirlar = await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, istasyonKonumId ?? 0, a.uretimEmriId, true, true);
   // 4248 R: adımın giriş yeri (rota) önde; yer istasyon değilse kalite bekleyen ve red de okunur (istasyondaki gibi), serbest satırı yinelenmez.
-  const giris = (await adimRotaYerleri(db, [a])).get(a.isEmriId)?.girisKonumId ?? null;
+  // 4338: seçilmemiş giriş önceki adımın istasyonudur; tüketim önce adımın istasyonundan olduğu için liste de onu öne alır.
+  const rota = (await adimRotaYerleri(db, [a])).get(a.isEmriId), onculde = rota?.oncekiIstasyonKonumlari ?? [];
+  const giris = rota === undefined || onculde.includes(rota.girisKonumId ?? -1) ? null : rota.girisKonumId;
   if (giris !== null && giris !== istasyonKonumId) {
     satirlar = [...satirlar.filter((x) => x.konumId !== giris),
       ...(await sorgular.uretimGirdiKaynaklari(db, g.malzemeId, g.statuId, giris, a.uretimEmriId, false, true)).filter((x) => x.konumId === giris)];
@@ -132,7 +135,7 @@ export async function adimNeredenYerleri(db: Db, a: AdimAnahtari, g: AdimGirdisi
     toplam.set(x.konumId, t);
   }
   const konumlar = new Map((await s.akisKonumlari(db, [...toplam.keys()])).map((k) => [k.id, k]));
-  const grup = (k: StokAkisKonumu): number => (k.id === giris ? 0 : k.id === istasyonKonumId ? 1 : k.tur === 'istasyon' || k.tur === 'uretim_cikisi' ? 3 : 2);
+  const grup = (k: StokAkisKonumu): number => (k.id === giris ? 0 : k.id === istasyonKonumId ? 1 : onculde.includes(k.id) ? 1.5 : k.tur === 'istasyon' || k.tur === 'uretim_cikisi' ? 3 : 2);
   const yerler: StokAkisYeri[] = [];
   for (const [id, t] of toplam) {
     const konum = konumlar.get(id);
