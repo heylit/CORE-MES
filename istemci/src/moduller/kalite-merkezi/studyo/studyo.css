@@ -25,8 +25,9 @@
   scrollbar-width: thin; scrollbar-color: var(--muted) transparent;
 }
 .km-st-cek-ic > * { min-width: 0; }
+/* Okuma ayarları da araç şeridinin altından başlar; şeridi örtünce yakınlaştırma ve Balon ekle kullanılamıyordu. */
 .km-st-okuma {
-  position: absolute; inset-block: 0; inset-inline-end: 0; z-index: var(--z-ust); inline-size: min(100%, var(--cekmece-genis));
+  position: absolute; inset-block: calc(var(--km-st-ust, 0px) + var(--b-2)) 0; inset-inline-end: 0; z-index: var(--z-ust); inline-size: min(100%, var(--cekmece-genis));
   overflow: hidden; background: var(--panel-solid); box-shadow: var(--shadow);
 }
 .km-st-taslak {

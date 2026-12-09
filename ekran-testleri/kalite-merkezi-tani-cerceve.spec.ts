@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test } from './ortak.ts';
+import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 4342: çerçeveli yazılar. Kutulu temel ölçü referans gibi seçilmemiş gelir; altıgen sınıf işareti ölçü sayılmaz, yanındaki ölçüye "Sınıf"
 // notu olur; "(2 YERDE)" ölçü değildir. Resim testte üretilen sentetik PDF'tir (ORN- yazılar, çerçeveler çizgi).
@@ -60,6 +60,34 @@ test('kutulu temel ölçü referans gelir, altıgen sınıf işareti ölçüye n
   await expect(oneriler.getByText('(104)', { exact: true })).toHaveCount(0);
   await expect(oneriler.getByText(/YERDE/)).toHaveCount(0);
   await page.screenshot({ path: bilgi.outputPath('tani-cerceve.png') });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
+});
+
+// Arayüz bulgusu (4342 bakışı): telefonda %130 yazıda öneri penceresinin liste alanı sıfıra iniyordu; Okuma ayarları 1280'de araç şeridini örtüyordu.
+test('öneri listesi büyük yazıda da yer kaplar; Okuma ayarları araç şeridini örtmez', async ({ page, ac, ag }, bilgi) => {
+  await sahte(page);
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  await page.addStyleTag({ content: YAZI_130 });
+  const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
+  await expect(oneriler).toBeVisible({ timeout: 20_000 });
+  const liste = oneriler.locator('.tc-ay5-olcumler');
+  expect((await liste.boundingBox())?.height ?? 0, 'liste en az birkaç satır yer kaplar').toBeGreaterThan(120);
+  const satir = oneriler.getByText(/Sınıf 104/);
+  await satir.scrollIntoViewIfNeeded();
+  await expect(satir).toBeInViewport();
+  await page.screenshot({ path: bilgi.outputPath('oneri-130.png') });
+  if ((page.viewportSize()?.width ?? 0) >= 768) {
+    const daha = page.getByRole('button', { name: 'Daha' }).first();
+    if (await daha.isVisible()) await daha.click();
+    await page.getByRole('menuitem', { name: 'Okuma ayarları' }).or(page.getByRole('button', { name: 'Okuma ayarları' })).first().click();
+    const panel = page.getByRole('complementary', { name: 'Okuma ayarları' });
+    await expect(panel).toBeVisible();
+    const serit = await page.getByRole('toolbar', { name: 'Teknik resim araçları' }).boundingBox();
+    const kutu = await panel.boundingBox();
+    expect(kutu && serit ? kutu.y - (serit.y + serit.height) : -1, 'panel şeridin altından başlar').toBeGreaterThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('okuma-ayarlari.png') });
+  }
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });

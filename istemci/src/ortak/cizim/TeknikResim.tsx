@@ -1422,7 +1422,7 @@ function Oneriler({ props, setProps, doc, lowOn, setLowOn, acceptProps, bolgeOku
     </label>
   );
   return (
-    <div ref={kok} tabIndex={-1} className="tc-ay5-cekmece tc-ay5-genis" role="dialog" aria-label="Ölçü önerileri" onPointerDown={(e) => e.stopPropagation()} onKeyDown={tus}>
+    <div ref={kok} tabIndex={-1} className="tc-ay5-cekmece tc-ay5-genis tc-ay5-oneriler" role="dialog" aria-label="Ölçü önerileri" onPointerDown={(e) => e.stopPropagation()} onKeyDown={tus}>
       <div className="tc-ay5-cekmece-ust">
         <div><span className="tc-ay5-ust-yazi">{doc.kind === 'step' ? 'Modelden çıkarıldı' : S.ocr ? 'Görüntüden okundu (OCR)' : 'PDF metninden okundu'}</span><b>{props.length} ölçü bulundu</b></div>
         <button type="button" className="tc-ay5-kapat" onClick={() => setProps(null)} aria-label="Kapat"><Simge ad="x" /></button>
