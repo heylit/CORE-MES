@@ -50,6 +50,8 @@ describe('hafta kuralları (saf)', () => {
     assert.equal(haftaGecikti({ ...s, istenenTarih: BUGUN }, 'plana-alinacak', BUGUN), false);
     assert.equal(haftaGecikti({ ...s, isTarihi: '2026-12-08' }, 'planda', BUGUN), true);
     assert.equal(haftaGecikti({ ...s, isTarihi: '2026-12-10' }, 'planda', BUGUN), false);
+    // Bugünün işi gecikmiş değildir (sınır: gün < bugün).
+    assert.equal(haftaGecikti({ ...s, isTarihi: BUGUN }, 'planda', BUGUN), false);
     assert.equal(haftaGecikti(s, 'hazir-olunca', BUGUN), false);
     assert.equal(haftaGecikti({ ...s, isTarihi: '2026-12-08' }, 'tamamlandi', BUGUN), false);
   });
@@ -120,6 +122,9 @@ describe('hafta ucu (gerçek PostgreSQL)', () => {
     const [gidis, donus] = await elle('2026-12-10', 'ORN dönüşlü', '2026-12-11');
     const gidisIsi = await iseCevir(gidis!, '2026-12-10');
     const [gecmis] = await elle('2026-12-01', 'ORN geçmiş');
+    // Geçen haftanın açık (havuzdaki) işi bu haftada Gecikmiş olarak görünür.
+    const [gecenHafta] = await elle('2026-12-02', 'ORN geçen haftanın işi');
+    const gecenIs = await iseCevir(gecenHafta!, '2026-12-02');
     const [sonraki] = await elle('2026-12-15', 'ORN sonraki hafta');
     await iseCevir(sonraki!, '2026-12-15');
     const alim = await iste<{ is: { id: number } }>('POST', '/sevkiyat/isler/ekle', {
@@ -146,6 +151,8 @@ describe('hafta ucu (gerçek PostgreSQL)', () => {
     const gc = bul(h, `kalem:${String(gecmis)}`)!;
     assert.deepEqual([gc.durum, gc.gecikti], ['plana-alinacak', true]);
     assert.equal(bul(h, `kalem:${String(sonraki)}`), undefined, 'başka haftanın işi görünmez');
+    const gh = bul(h, `kalem:${String(gecenHafta)}`)!;
+    assert.deepEqual([gh.gun, gh.durum, gh.isId, gh.gecikti], ['2026-12-02', 'planda', gecenIs, true]);
     const k = bul(h, `is:${String(alim.govde.is.id)}`)!;
     assert.deepEqual([k.gun, k.yon, k.durum, k.kalemId, k.belge, k.firmaAd], ['2026-12-12', 'gelis', 'planda', null, 'ORN-IRS-1', 'ORN Hafta Firma']);
 

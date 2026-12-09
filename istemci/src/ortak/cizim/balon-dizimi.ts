@@ -1,5 +1,5 @@
 import { kutuNoktasi } from './kurallar.ts';
-import type { YaziKutusu } from './okuma.ts';
+import type { MetinOgesi, YaziKutusu } from './okuma.ts';
 
 // Balon dizimi (894 a): çap ölçü yazısının yüksekliğinden gelir, balon yazıya, çizgiye ve başka balona binmez. Karma kipte balon önce
 // yazısının yanına konur, temiz yer yoksa çerçevenin iç kenarındaki şeride dizilir. Elle konan balon (yer) sabittir; ötekiler ondan kaçar.
@@ -33,6 +33,18 @@ export function balonYaricapi(bal: readonly Pick<DizilecekBalon, 'ar'>[], W: num
   const h = bal.flatMap((b) => (b.ar && b.ar[3] > 0 ? [b.ar[3] / 0.62] : [])).sort((a, b) => a - b);
   const R = h.length ? 1.1 * h[h.length >> 1]! * k : 16 * U * k;
   return Math.max(6 * U, Math.min(24 * U, R));
+}
+
+// Sayfanın metin öğesinin kutusu (okumadaki ölçü kutusuyla aynı biçim: orta nokta, yarı genişlik, yarı yükseklik 0,62 yazı boyu, açı).
+// 4342: balon yalnız ölçü yazılarından değil notlardan, yer sayısından ve öteki yazılardan da kaçar ("balon yazıyı kapatıyor").
+export function ogeKutusu(o: Pick<MetinOgesi, 'x' | 'y' | 'w' | 'h' | 'a' | 's'>): YaziKutusu {
+  const a = o.a || 0, dx = Math.cos(a), dy = Math.sin(a), ux = Math.sin(a), uy = -Math.cos(a), h = Math.max(o.h, 1);
+  const w = o.w > 0 ? o.w : h * 0.55 * String(o.s).length;
+  return [o.x + dx * w / 2 + ux * h * 0.35, o.y + dy * w / 2 + uy * h * 0.35, w / 2, h * 0.62, a];
+}
+// Dizimin kaçtığı yazılar: ölçü önerilerinin kutuları ve sayfanın bütün metin öğeleri (boş yazı hariç).
+export function sayfaYazilari(dims: readonly { ar: YaziKutusu }[] | undefined, ogeler: readonly MetinOgesi[] | undefined): YaziKutusu[] {
+  return [...(dims ?? []).map((d) => d.ar), ...(ogeler ?? []).filter((o) => String(o.s).trim() !== '').map(ogeKutusu)];
 }
 
 const icinde = (ar: YaziKutusu, x: number, y: number, pay: number) => { const p = kutuNoktasi(ar, x, y); return Math.hypot(p[0] - x, p[1] - y) <= pay; };

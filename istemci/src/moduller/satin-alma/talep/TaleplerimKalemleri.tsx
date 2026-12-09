@@ -1,10 +1,12 @@
 // Taleplerim kalem kalemdir: satır talep değil kalemdir, talep no kalem adının altındadır. Fiyat, teklif ve tedarikçi bu ekranda yoktur
-// (sözleşme zaten göndermez). Dar ekranda (1023 ve altı) tablo yatay kayar; kalem kartı olur.
+// (sözleşme zaten göndermez). Dar ekranda (1023 ve altı) tablo yatay kayar; kalem kartı olur. Satıra ya da kartın Ayrıntı düğmesine basınca
+// kalemin yan penceresi açılır (TalepKalemPenceresi).
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Dugme, FiltreCipleri, Girdi, Rozet, Simge, Tablo, type FiltreCipi, type Sutun } from '../../../ortak/arayuz/index.ts';
-import { GRUP_ADI, GRUP_SIRASI, NEREDE_ADIMLARI, kalemSatirlari, kalemSuzgeceUyar, miktarMetni, type KalemSatiri, type KalemSuzgeci, type NeredeGrubu } from './nerede.ts';
+import { GRUP_ADI, GRUP_SIRASI, NEREDE_ADIMLARI, kalemSatirlari, kalemSuzgeceUyar, type KalemSatiri, type KalemSuzgeci, type NeredeGrubu } from './nerede.ts';
 import { gunYaz } from './ortak.ts';
+import { Beklenen, TalepKalemPenceresi, istenenGun, miktarYaz } from './TalepKalemPenceresi.tsx';
 
 // Kalem tablosu 7 sütunludur; 1023 px ve altında (kabuğun dar ekran sınırı) sığmaz, kart olur. Ortak useTelefon 767'de kalır.
 const KART_SORGUSU = '(max-width: 1023px)';
@@ -38,20 +40,7 @@ function Noktalar({ n }: { n: KalemSatiri['n'] }) {
   );
 }
 
-function Beklenen({ n }: { n: KalemSatiri['n'] }) {
-  if (n.beklenen === null) return <span className="sa-talep-not">—</span>;
-  return (
-    <span className="sa-talep-kalem-hucre">
-      <span>{gunYaz(n.beklenen)}</span>
-      {n.gecGun !== null && <span className="sa-talep-gecikti">+{n.gecGun} gün</span>}
-      {n.pay > 1 && <span className="sa-talep-not" title="En geç payın günü">{n.pay} firmada</span>}
-    </span>
-  );
-}
-
 const bekleyenIzin = (k: KalemSatiri['k']) => (k.sartliAlternatifler ?? []).filter((a) => a.izin === null).length;
-const istenenGun = (s: KalemSatiri) => s.k.ihtiyacTarihi ?? s.t.ihtiyacTarihi;
-const miktarYaz = (k: KalemSatiri['k']) => (k.miktar === null ? '—' : `${miktarMetni(k.miktar)} ${k.birim}`);
 
 function KalemAdi({ s }: { s: KalemSatiri }) {
   const izin = bekleyenIzin(s.k);
@@ -65,8 +54,7 @@ function KalemAdi({ s }: { s: KalemSatiri }) {
   );
 }
 
-function KalemKarti({ s, ayrinti }: { s: KalemSatiri; ayrinti: (t: Talebim) => ReactNode }) {
-  const [acik, acikYaz] = useState(false);
+function KalemKarti({ s, ac }: { s: KalemSatiri; ac: (s: KalemSatiri) => void }) {
   return (
     <li className="sa-kalem-kart">
       <KalemAdi s={s} />
@@ -78,21 +66,25 @@ function KalemKarti({ s, ayrinti }: { s: KalemSatiri; ayrinti: (t: Talebim) => R
         {(s.k.uretimEmriNo ?? s.t.uretimEmriNo) && <span className="mono">emir {s.k.uretimEmriNo ?? s.t.uretimEmriNo}</span>}
       </span>
       <span className="sa-kalem-ayrinti-dugme">
-        <Dugme simge={acik ? 'up' : 'down'} aria-expanded={acik} onClick={() => acikYaz((a) => !a)}>{acik ? 'Ayrıntıyı kapat' : 'Ayrıntı'}</Dugme>
+        <Dugme simge="chev-right" aria-haspopup="dialog" onClick={() => ac(s)}>Ayrıntı</Dugme>
       </span>
-      {acik && <div className="sa-kalem-ayrinti">{ayrinti(s.t)}</div>}
     </li>
   );
 }
 
 export function TaleplerimKalemleri({ talepler, suzgec, suzgecYaz, ayrinti, yukleniyor = false }: {
   talepler: readonly Talebim[]; suzgec: KalemSuzgeci; suzgecYaz: (s: KalemSuzgeci) => void;
-  // Satır (ya da telefonda kart) açılınca kalemin talebinin ayrıntısı; düzenleme ve alternatif onayı orada.
+  // Yan pencerede kalemin talebinin ayrıntısı; düzenleme ve alternatif onayı orada.
   ayrinti: (t: Talebim) => ReactNode; yukleniyor?: boolean;
 }) {
   const [ara, araYaz] = useState('');
   const kartKipi = useKartKipi();
   const hepsi = useMemo(() => kalemSatirlari(talepler), [talepler]);
+  // Açık kalem anahtarla tutulur: liste yenilenince (alternatif izni, iptal geri alma) pencere güncel kalemi gösterir.
+  const [acik, acikYaz] = useState<string | null>(null);
+  const acikSatir = acik === null ? null : hepsi.find((s) => s.anahtar === acik) ?? null;
+  const ac = (s: KalemSatiri) => { acikYaz(s.anahtar); };
+  const pencere = <TalepKalemPenceresi satir={acikSatir} kapat={() => { acikYaz(null); }}>{acikSatir && ayrinti(acikSatir.t)}</TalepKalemPenceresi>;
   const metin = ara.trim().toLocaleLowerCase('tr');
   const satirlar = useMemo(() => hepsi
     .filter((s) => kalemSuzgeceUyar(s.n, suzgec) && (metin === '' || [s.t.no, s.t.baslik, s.k.ad, s.k.uretimEmriNo ?? s.t.uretimEmriNo ?? ''].join(' ').toLocaleLowerCase('tr').includes(metin)))
@@ -118,10 +110,11 @@ export function TaleplerimKalemleri({ talepler, suzgec, suzgecYaz, ayrinti, yukl
           return (
             <section key={g} className="sa-kalem-grup" data-grup={g}>
               <h3><Simge ad={GRUP_SIMGESI[g]} boyut="k" />{GRUP_ADI[g]} <span className="mono">{l.length}</span></h3>
-              <ul className="sa-kalem-kartlar">{l.map((s) => <KalemKarti key={s.anahtar} s={s} ayrinti={ayrinti} />)}</ul>
+              <ul className="sa-kalem-kartlar">{l.map((s) => <KalemKarti key={s.anahtar} s={s} ac={ac} />)}</ul>
             </section>
           );
         })}
+        {pencere}
       </div>
     );
   }
@@ -138,7 +131,7 @@ export function TaleplerimKalemleri({ talepler, suzgec, suzgecYaz, ayrinti, yukl
     <div className="sa-taleplerim">
       <Tablo
         etiket="Taleplerim kalemleri" kip="kaydir" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(s) => s.anahtar} yukleniyor={yukleniyor}
-        bosMesaj="Bu süzgeçle kalem yok." ayrinti={(s) => ayrinti(s.t)}
+        bosMesaj="Bu süzgeçle kalem yok." satirSec={ac}
         serit={(s) => (s.n.grup === 'sizde' ? 'uyari' : s.n.gecGun !== null ? 'hata' : s.n.grup === 'iptal' ? 'pasif' : null)}
         grup={{ yol: (s) => [s.n.grup], baslik: (y) => GRUP_ADI[y[0] as NeredeGrubu], sayi: (y) => satirlar.filter((s) => s.n.grup === y[0]).length }}
         arac={{
@@ -147,6 +140,7 @@ export function TaleplerimKalemleri({ talepler, suzgec, suzgecYaz, ayrinti, yukl
           csv: { ad: 'taleplerim-kalemler' },
         }}
       />
+      {pencere}
     </div>
   );
 }

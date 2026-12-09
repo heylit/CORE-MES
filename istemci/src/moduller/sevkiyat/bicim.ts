@@ -10,7 +10,7 @@ export const AMAC_ACIKLAMASI: Record<Amac, string> = {
 };
 export const AMAC_KISA: Record<Amac, string> = { sure: 'En az süre', mesafe: 'En az km', maliyet: 'En az gider' };
 export const ARAC_TURU_ADI: Record<AracTuru, string> = { binek: 'Binek', kamyonet: 'Kamyonet', kamyon: 'Kamyon' };
-export const IS_TURU_ADI: Record<IsTuru, string> = { teslimat: 'Bırakılacak', alim: 'Alınacak', aktarma: 'Al → Bırak' };
+export const IS_TURU_ADI: Record<IsTuru, string> = { teslimat: 'Gidecek', alim: 'Gelecek', aktarma: 'Al → Bırak' };
 export const IS_TURU_ACIKLAMASI: Record<IsTuru, string> = {
   teslimat: 'Fabrikadan yüklenir, noktaya bırakılır.',
   alim: 'Noktadan alınır, fabrikaya getirilir.',
@@ -37,9 +37,7 @@ const ONDALIK = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 const PARA = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 });
 export const kilometreMetni = (kilometre: number) => `${ONDALIK.format(kilometre)} km`;
 export const paraMetni = (tutar: number) => PARA.format(tutar);
-export const sayiMetni = (deger: number | string) => ONDALIK.format(Number(deger));
-// Kalemin miktarı kartın birimiyle (30 kg); birimi bilinmeyen kalem adet sayılır.
-export const miktarMetni = (adet: number | string, birim: string | null) => `${sayiMetni(adet)} ${birim?.trim() || 'adet'}`;
+export { miktarMetni, sayiMetni } from '#paylasilan/sevkiyat-is.ts';
 export const isaretli = (fark: number, bicim: (deger: number) => string) => `${fark >= 0 ? '+' : '−'}${bicim(Math.abs(fark))}`;
 
 // Yerel saatle bugünün tarihi (YYYY-AA-GG).

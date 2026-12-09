@@ -13,7 +13,7 @@ import {
   ASAMALAR, ASAMA_SIRASI, DONEMLER, GIDIS_CIKMADI, KALEM_SAHIBI, KAYNAK, KAYNAKLAR, OZETLER, adayMi, depoDurumu, donemAraligi, fark, farkYaz,
   geciktiMi, gecKalacakMi, gidisCiktiMi, gorunumde, gunu, kapali, kisaTarih, rozetOf, serbestKapaliNedeni, suz, uzunTarih,
   type Donem, type Gorunum, type Gruplama, type Hazirlik, type Ozet, type Suzgec, type Yon,
-  guneAlGovdesi,
+  guneAlGovdesi, tasimaAdi, YON_ADLARI,
 } from './tum-isler.ts';
 import { ElleIsFormu } from './ElleIsFormu.tsx';
 import { kabulYolu, useDepoCikisi, useIsKomutu, useKalemKomutu, useTumIsler, useYetki } from './veri.ts';
@@ -21,8 +21,8 @@ import './sevkiyat.css';
 import './tum-isler.css';
 
 const YON_ADI: Record<Yon, { etiket: string; tetik: string; simge: 'upload' | 'download'; aciklama: string }> = {
-  gidis: { etiket: 'Giden', tetik: 'Sevk', simge: 'upload', aciklama: 'Biz götürürüz: plan onaylanınca depo son çıkışı yapar' },
-  gelis: { etiket: 'Gelen', tetik: 'Alım', simge: 'download', aciklama: 'Biz gidip alırız: plan onaylanınca depo kabulü bekler' },
+  gidis: { etiket: YON_ADLARI.gidis, tetik: 'Bizim araç', simge: 'upload', aciklama: 'Biz götürürüz: plan onaylanınca depo son çıkışı yapar' },
+  gelis: { etiket: YON_ADLARI.gelis, tetik: 'Bizim araç', simge: 'download', aciklama: 'Biz gidip alırız: plan onaylanınca depo kabulü bekler' },
 };
 const YER_ADI: Record<SonYazanYeri, string> = { 'tum-isler': 'Sevk talepleri', 'satin-alma': 'Satın alma siparişi teslim yöntemi', sevkiyat: 'Sevkiyat', otomatik: 'Otomatik (eski kayıt)' };
 const ilkHali = { hazirlik: new Set<Hazirlik>(['hazir', 'gelecek']), asamalar: new Set<TumIsAsamasi>(ASAMALAR.filter((a) => a.kod !== 'tamamlandi').map((a) => a.kod)) };
@@ -122,7 +122,7 @@ export function TumIsler() {
   const tasimaDegistir = (r: TumIsSatiri, tasima: Tasima) => {
     if (r.kalemId === null) return;
     komut.mutate({ tur: 'tasima', kalemId: r.kalemId, tasima }, {
-      onSuccess: () => { bildir('tamam', tasima === 'firma' ? 'Sevk yok: firma alır ya da getirir.' : `${YON_ADI[r.yon].tetik} seçildi.`); setDiger(null); },
+      onSuccess: () => { bildir('tamam', `Taşıma: ${tasimaAdi(tasima, r.yon)}.`); setDiger(null); },
       onError: (h) => hata(h, 'Taşıma değiştirilemedi'),
     });
   };
@@ -247,9 +247,9 @@ export function TumIsler() {
       <span className="tc-ti-karar">
         <Dugme simge="route" className="tc-ti-serbest" data-karar={r.yon === 'gelis' ? 'al' : 'birak'} yukleniyor={komut.isPending && komut.variables?.tur === 'serbest-birak' && komut.variables.govde.anahtarlar.includes(r.anahtar)}
           disabled={serbestKapaliNedeni(r) !== null}
-          title={serbestKapaliNedeni(r) ?? `${r.yon === 'gelis' ? 'Almaya' : 'Sevke'} gönder; sevk mi alım mı olacağını sevkiyat seçer`}
+          title={serbestKapaliNedeni(r) ?? `${r.yon === 'gelis' ? 'Almaya' : 'Sevke'} gönder; bizim araç mı firma mı taşıyacağını sevkiyat seçer`}
           onClick={durdur(() => serbestBirak([r.anahtar], 'biz'))}>Sevke gönder</Dugme>
-        <Dugme simge="more" className="tc-ti-diger" aria-label="Diğer seçenekler" title={r.asama === 'hazir' ? 'Sevk yok' : 'Hazır olmadan sevke çıkar'}
+        <Dugme simge="more" className="tc-ti-diger" aria-label="Diğer seçenekler" title={r.asama === 'hazir' ? tasimaAdi('firma', r.yon) : 'Hazır olmadan sevke çıkar'}
           onClick={durdur(() => setDiger(r.anahtar))} />
       </span>
     );
@@ -264,17 +264,17 @@ export function TumIsler() {
     });
   };
 
-  // Sevkiyat sevk mi alım mı olacağını seçer (⋯); kalem plan onayıyla depoya düşer (3348 a).
+  // Sevkiyat taşımayı seçer (Bizim araç / Firma alır / Firma getirir, ⋯); kalem plan onayıyla depoya düşer (3348 a).
   function sevkiyatHucresi(r: TumIsSatiri) {
     const y = YON_ADI[r.yon];
     if (r.tasima === 'firma' || kapali(r) || r.asama === 'depoda' || !yetki.isYaz) {
       const alt = r.is?.tetiklendi ? `${y.tetik} · ${kisaTarih(r.is.tetiklendi.slice(0, 10))}` : r.asama === 'bekliyor' ? 'kalem bitince düşer' : null;
-      const ad = r.tasima === 'firma' ? 'Sevk yok' : r.yon === 'gelis' ? 'Alınacak' : 'Sevk edilecek';
+      const ad = tasimaAdi(r.tasima, r.yon);
       return (
         <span className="tc-ti-hucre tc-ti-hucre-sag">
           <span className="tc-ti-yon" data-yon={r.tasima === 'firma' ? 'yok' : r.yon === 'gelis' ? 'al' : 'birak'}><Simge ad={r.tasima === 'firma' ? 'minus' : y.simge} boyut="k" />{ad}</span>
           {alt && <span className="tc-ti-alt">{alt}</span>}
-          {yetki.isYaz && r.asama === 'bekliyor' && <Dugme simge="more" className="tc-ti-diger" aria-label="Sevk ya da alım seç" title="Sevk ya da alım seç" onClick={durdur(() => setDiger(r.anahtar))} />}
+          {yetki.isYaz && r.asama === 'bekliyor' && <Dugme simge="more" className="tc-ti-diger" aria-label="Taşımayı seç" title="Taşımayı seç" onClick={durdur(() => setDiger(r.anahtar))} />}
         </span>
       );
     }
@@ -292,7 +292,7 @@ export function TumIsler() {
           <Dugme simge="expand" className="tc-ti-tetik" title={kapaliTetik ? 'Gidiş henüz depodan çıkmadı; çıkınca alınır' : 'Plan onaylanınca depoya düşer'}
             onClick={durdur(() => { void yonlendir(`/sevkiyat?tarih=${r.is!.tarih}`); })}>Gününde aç</Dugme>
         )}
-        <Dugme simge="more" className="tc-ti-diger" aria-label="Sevk ya da alım seç" title="Sevk ya da alım seç" onClick={durdur(() => setDiger(r.anahtar))} />
+        <Dugme simge="more" className="tc-ti-diger" aria-label="Taşımayı seç" title="Taşımayı seç" onClick={durdur(() => setDiger(r.anahtar))} />
       </span>
     );
   }
@@ -385,7 +385,7 @@ export function TumIsler() {
             <h2 className="tc-sbaslik-ad" title="Sevk talepleri"><Simge ad="layers" /><span className="tc-sbaslik-metin">Sevk talepleri</span></h2>
             <div className="tc-sbaslik-alt">{aday
               ? 'Sevke ya da almaya aday bütün kalemler. Sevke gönderilen kalem Sevk planının havuzuna düşer.'
-              : 'Sevkiyat sevk mi alım mı olacağını seçer ve tetikler; depo son çıkışı ya da kabulü yapar.'}</div>
+              : 'Sevkiyat taşımayı seçer ve tetikler; depo çıkışı ya da depo kabulü depoda yapılır.'}</div>
           </div>
           {yetki.isYaz && <Dugme simge="plus" title="Numune, tamir, kalibrasyon, iade gibi kaynağı olmayan iş" onClick={() => setElleAcik(true)}>Elle iş</Dugme>}
           <div className="tc-ti-kip tc-ti-kip-ana" role="tablist" aria-label="Görünüm">
@@ -434,7 +434,7 @@ export function TumIsler() {
               })}
             </div>
             <span className="tc-ti-ayrac" aria-hidden="true" />
-            <div className="tc-ti-cip-grup" role="group" aria-label="Giden ya da gelen">
+            <div className="tc-ti-cip-grup" role="group" aria-label="Gidecek ya da gelecek">
               {(['gidis', 'gelis'] as const).map((y) => {
                 const { basili, degistir } = acKapa({ kume: yonler, deger: y, sec: setYonler });
                 return cip(y, {
@@ -472,7 +472,7 @@ export function TumIsler() {
                     <Dugme tur="birincil" simge="route" yukleniyor={komut.isPending} disabled={seciliHazir.length === 0}
                       title={seciliHazir.length < secili.size ? `${secili.size - seciliHazir.length} kalem hazır değil; atlanır` : undefined}
                       onClick={() => serbestBirak(seciliHazir, 'biz')}>{seciliHazir.length < secili.size ? `Sevke gönder (${seciliHazir.length})` : 'Sevke gönder'}</Dugme>
-                    <Dugme simge="minus" disabled={komut.isPending || seciliHazir.length === 0} onClick={() => serbestBirak(seciliHazir, 'firma')}>{seciliHazir.length < secili.size ? `Sevk yok (${seciliHazir.length})` : 'Sevk yok'}</Dugme>
+                    <Dugme simge="minus" disabled={komut.isPending || seciliHazir.length === 0} onClick={() => serbestBirak(seciliHazir, 'firma')}>{seciliHazir.length < secili.size ? `Firma taşır (${seciliHazir.length})` : 'Firma taşır'}</Dugme>
                     <Dugme className="tc-ti-toplu-birak" onClick={() => setSecili(new Set())}>Seçimi bırak</Dugme>
                   </div>
                 )}
@@ -502,7 +502,7 @@ export function TumIsler() {
                   <span>{liste.length} {aday ? 'kalem' : 'iş'}</span>
                   {aday ? <>
                     <span className="tc-ti-lejant"><i />hazır değil: gün tahmindir</span>
-                    <span>Sevke gönderilen iş sevkiyata düşer; sevk mi alım mı olacağını sevkiyat seçer. Fason önceki adım, ürün bütün adımlar bitince sevke gönderilebilir; beklemeden çıkarmak için ⋯.</span>
+                    <span>Sevke gönderilen iş sevkiyata düşer; bizim araç mı firma mı taşıyacağını sevkiyat seçer. Fason önceki adım, ürün bütün adımlar bitince sevke gönderilebilir; beklemeden çıkarmak için ⋯.</span>
                   </> : <>
                     <span className="tc-ti-lejant"><i data-gecikti />geciken</span>
                     <span>Sevkiyat planı onaylanınca iş depoya düşer; depo son çıkışı ya da kabulü yapar.</span>
@@ -571,7 +571,7 @@ export function TumIsler() {
         ['Miktar', r.adet === null ? '—' : miktarMetni(r.adet, r.birim)],
         ['Firma', r.firmaAd ?? '—'],
         ['Depo', depoHucresi(r, false)],
-        !adayMi(r) && ['Sevkiyat', r.tasima === 'firma' ? 'Sevk yok: firma alır ya da getirir' : `${YON_ADI[r.yon].tetik}${r.is?.tetiklendi ? ` · ${tarihMetni(r.is.tetiklendi.slice(0, 10))}` : ''}`],
+        !adayMi(r) && ['Taşıma', r.tasima === 'firma' ? tasimaAdi('firma', r.yon) : `${YON_ADI[r.yon].tetik}${r.is?.tetiklendi ? ` · ${tarihMetni(r.is.tetiklendi.slice(0, 10))}` : ''}`],
       ])}
       {gecKalacakMi(r) && r.hazirTarihi && r.istenenTarih && (
         <p className="tc-ti-uyari"><Simge ad="alert" boyut="k" /><span>Canlı plan bu kalemi istenen günden {fark(r.hazirTarihi, r.istenenTarih)} gün sonra bitiriyor. Düzeltme Planlama'da yapılır.</span></p>
@@ -609,7 +609,7 @@ export function TumIsler() {
     }
     adimlar.push({
       ad: 'Plan onaylandı, depoya düştü', bitti: r.is?.tetiklendi != null || (r.tasima === 'firma' && !adayMi(r)),
-      alt: r.tasima === 'firma' ? 'sevk yok: firma alır ya da getirir' : r.is?.tetiklendi ? tarihMetni(r.is.tetiklendi.slice(0, 10)) : 'sevk mi alım mı burada seçilir',
+      alt: r.tasima === 'firma' ? tasimaAdi('firma', r.yon) : r.is?.tetiklendi ? tarihMetni(r.is.tetiklendi.slice(0, 10)) : 'taşıma burada seçilir',
     });
     adimlar.push(r.yon === 'gidis'
       ? { ad: 'Depoda son çıkış', alt: r.kaynak === 'fason' ? 'stok fason firmasının konumuna geçer' : r.kaynak === 'urun' || r.kaynak === 'siparis' ? 'stoktan düşer; iş kapanır' : 'depodan çıkar; iş kapanır', bitti: kapali(r) }
@@ -649,18 +649,18 @@ function DigerPenceresi({ r, erkenZorlar, calisiyor, kapat, serbestBirak, tasima
     serbestBirak(r.tasima ?? 'biz', gerekce.trim());
   };
   return (
-    <Pencere acik kapat={kapat} baslik={aday ? `${KAYNAK[r.kaynak].ad} · ${baslikOf(r)}` : `Sevk ya da alım · ${baslikOf(r)}`}
+    <Pencere acik kapat={kapat} baslik={aday ? `${KAYNAK[r.kaynak].ad} · ${baslikOf(r)}` : `Taşıma · ${baslikOf(r)}`}
       alt={<Dugme onClick={kapat}>Vazgeç</Dugme>}>
       <div className="tc-ti-diger-govde">
         {aday ? (
           <button type="button" className="tc-ti-secenek" disabled={calisiyor || serbestKapaliNedeni(r) !== null} onClick={() => serbestBirak('firma', null)}>
-            <Simge ad="minus" /><span><b>Sevk yok</b><span className="tc-ti-ince">{serbestKapaliNedeni(r) ?? 'Firma kendisi alır ya da getirir. İş açılmaz; depo hareketi yine yapılır.'}</span></span>
+            <Simge ad="minus" /><span><b>{tasimaAdi('firma', r.yon)}</b><span className="tc-ti-ince">{serbestKapaliNedeni(r) ?? 'Firma kendisi alır ya da getirir. İş açılmaz; depo hareketi yine yapılır.'}</span></span>
           </button>
         ) : (
           (['biz', 'firma'] as const).map((t) => (
             <button key={t} type="button" className="tc-ti-secenek" aria-pressed={(r.tasima ?? 'biz') === t} disabled={calisiyor} onClick={() => tasimaDegistir(t)}>
               <Simge ad={t === 'firma' ? 'minus' : y.simge} />
-              <span><b>{t === 'firma' ? 'Sevk yok' : r.yon === 'gelis' ? 'Alınacak' : 'Sevk edilecek'}</b>
+              <span><b>{tasimaAdi(t, r.yon)}</b>
                 <span className="tc-ti-ince">{t === 'firma' ? 'Firma kendisi alır ya da getirir: sevkiyat işi açılmaz, depo hareketi yine yapılır' : y.aciklama}</span></span>
             </button>
           ))

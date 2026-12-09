@@ -1,5 +1,5 @@
 /* Sevkiyat · Hafta (4316). Yalnız tasarım değişkenleri. tc-hf- öneki bu ekranındır.
-   Geniş ekranda yedi gün sütunu; 899 px ve altında günler alt alta satırdır. */
+   Geniş ekranda yedi gün sütunu; 899 px ve altında aynı günler alt alta açılır kapanır liste (iki görünümden biri gizlidir). */
 .tc-hf { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-hf [data-yon="gidis"] { --hf-yon: var(--run); }
 .tc-hf [data-yon="gelis"] { --hf-yon: var(--cmm); }
@@ -7,7 +7,54 @@
 .tc-hf-arac { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
 .tc-hf-hafta { display: flex; align-items: center; gap: var(--b-2); flex-wrap: wrap; }
 .tc-hf-hafta-ad { font-size: var(--yazi-m); min-width: calc(var(--b-6) * 4); text-align: center; }
-.tc-hf-not { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); color: var(--muted); font-size: var(--yazi-xs); }
+.tc-hf-not { display: flex; align-items: center; flex-wrap: wrap; gap: var(--b-1); margin: 0; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-hf-yonler { display: flex; gap: var(--b-1); flex-wrap: wrap; }
+.tc-hf-cip { min-height: var(--dokunma-yogun); }
+.tc-hf-cip[aria-pressed="true"] { border-color: var(--hf-yon); box-shadow: inset 0 calc(-1 * var(--kayma)) 0 var(--hf-yon); }
+.tc-hf-cip[aria-pressed="false"] { opacity: var(--saydam-55); }
+
+.tc-hf-serit, .tc-hf-gecikmis {
+  display: flex; flex-direction: column; gap: var(--b-2); padding: var(--b-3); min-width: 0;
+  border: var(--cizgi-ince) solid var(--edge); border-left: var(--cizgi) solid var(--stop); border-radius: var(--yari-2); background: var(--panel);
+}
+.tc-hf-serit { border-left-color: var(--hold); }
+.tc-hf-serit-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+.tc-hf-serit-ust .tc-hf-not { flex: 1 1 calc(var(--b-6) * 6); min-width: 0; }
+.tc-hf-sec { flex: none; margin: 0; width: var(--b-4); height: var(--b-4); }
+.tc-hf-menu-yeri { display: inline-flex; scroll-margin-top: var(--b-3); }
+.tc-hf-serit-baslik { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-hf-liste.tc-hf-liste-yatay { flex-direction: row; align-items: stretch; gap: var(--b-2); overflow-x: auto; padding: 0 0 var(--b-1); }
+.tc-hf-liste-yatay .tc-hf-kart { flex: 0 0 calc(var(--b-6) * 7); max-width: 85%; }
+
+.tc-hf-liste { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-hf-kart {
+  display: flex; align-items: flex-start; gap: var(--b-2); min-width: 0; padding: var(--b-2);
+  border: var(--cizgi-ince) solid var(--edge); border-left: var(--cizgi) solid var(--hf-yon, var(--edge2));
+  border-radius: var(--yari-1); background: var(--panel-solid);
+}
+.tc-hf-kart[data-gecikti] { border-color: var(--stop); }
+.tc-hf-kart-yon { flex: none; color: var(--hf-yon); }
+.tc-hf-kart-govde { display: flex; flex-direction: column; gap: var(--pay-ince); min-width: 0; flex: 1 1 auto; }
+.tc-hf-firma, .tc-hf-parca { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-hf-firma { font-size: var(--yazi-s); }
+.tc-hf-parca { font-size: var(--yazi-xs); }
+.tc-hf-alt { display: flex; flex-wrap: wrap; gap: 0 var(--b-2); min-width: 0; color: var(--muted); font-size: var(--yazi-xs); }
+.tc-hf-alt > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-hf-tasima { font-weight: 700; color: var(--ink); }
+.tc-hf-miktar { color: var(--ink); }
+.tc-hf-rozet { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pay-ince) var(--b-2); margin-top: var(--pay-ince); }
+.tc-hf-kart .tc-rozet { max-width: 100%; white-space: normal; padding-inline: var(--b-2); }
+/* Dar gün sütununda tek kelimelik uzun rozet (TAMAMLANDI) kesilmesin: harf aralığı kalkar, gerekirse kelime içinden kırılır. */
+.tc-hf-sutun .tc-rozet { letter-spacing: 0; padding-inline: var(--b-1); overflow-wrap: anywhere; }
+/* Yatay listede (Gecikmiş, şerit) kart dar; firma adı kesilmez, satır kırar. */
+.tc-hf-liste-yatay .tc-hf-firma { white-space: normal; overflow-wrap: anywhere; }
+.tc-hf-gecikti { color: var(--stop); font-size: var(--yazi-xs); font-weight: 700; }
+.tc-hf-tasi { margin-left: auto; }
+.tc-hf-kart[data-tasinir] { cursor: grab; }
+/* Sürüklenen iş bırakılabilecek günü gösterir. */
+.tc-hf-sutun[data-birakilir] { border-style: dashed; border-color: var(--hazard); }
+.tc-hf-bolum { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-hf-bolum-ad { display: inline-flex; align-items: center; gap: var(--b-1); padding: 0 var(--b-1); color: var(--hf-yon); font-size: var(--yazi-xs); font-weight: 700; text-transform: uppercase; letter-spacing: var(--harf-aralik-10); }
 .tc-hf-bos { margin: 0; padding: 0 var(--b-2); color: var(--muted); font-size: var(--yazi-xs); }
 
 .tc-hf-pano { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--b-2); align-items: start; margin: 0; padding: 0; list-style: none; }
@@ -18,6 +65,7 @@
 }
 .tc-hf-sutun[data-bugun] { border-color: var(--hazard); box-shadow: inset 0 var(--kayma) 0 var(--hazard); }
 .tc-hf-sutun[data-gecmis] { opacity: var(--saydam-55); }
+.tc-hf-sutun .tc-hf-kart-yon { display: none; }
 
 .tc-hf-gun-baslik {
   display: flex; flex-direction: column; align-items: flex-start; gap: var(--pay-ince); width: 100%; min-height: var(--dokunma-yogun); padding: var(--b-2);
@@ -33,10 +81,25 @@
 .tc-hf-gun-sayi .tc-simge { color: var(--hf-yon); }
 .tc-hf-gun-baslik .tc-rozet { max-width: 100%; white-space: normal; padding-inline: var(--b-2); }
 
+/* Dar ekran: gün gün liste. */
+.tc-hf-gunler { display: none; flex-direction: column; gap: var(--b-2); }
+.tc-hf-gun { border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
+.tc-hf-gun[open] { border-color: var(--edge2); }
+.tc-hf-gun[data-gecmis] > summary { color: var(--muted); }
+.tc-hf-gun > summary { display: flex; align-items: center; list-style: none; cursor: pointer; }
+.tc-hf-gun > summary::-webkit-details-marker { display: none; }
+.tc-hf-gun > summary:focus-visible { outline: var(--cizgi) solid var(--hazard); outline-offset: calc(-1 * var(--cizgi)); }
+.tc-hf-gun > summary .tc-hf-gun-baslik { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; cursor: inherit; }
+.tc-hf-gun-icerik { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-3); padding: 0 var(--b-3) var(--b-3); align-items: start; }
+.tc-hf-gun-icerik > .tc-dugme { grid-column: 1 / -1; justify-self: start; }
+
 @media (max-width: 899px) {
-  .tc-hf-pano { grid-template-columns: minmax(0, 1fr); }
-  .tc-hf-gun-baslik { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .tc-hf-pano { display: none; }
+  .tc-hf-gunler { display: flex; }
   .tc-hf-hafta-ad { min-width: 0; }
+}
+@media (max-width: 599px) {
+  .tc-hf-gun-icerik { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* Hafta | Gün seçici: bitişik bölümlü düğme. */

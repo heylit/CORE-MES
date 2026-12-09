@@ -38,7 +38,7 @@ const TUM_ISLER = {
 interface Istek { yontem: string; yol: string; govde: unknown }
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici) {
+function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleyenler'] = BEKLEYENLER.bekleyenler) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
@@ -46,7 +46,7 @@ function sunucuKur(kullanici: Kullanici) {
     if (istek.yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (istek.yol === '/sevkiyat/harita') return json(200, { harita: null } satisfies HaritaCevabi);
     if (istek.yol === `/sevkiyat/planlar/${TARIH}`) return json(200, GUN_PLANI);
-    if (istek.yol === '/sevkiyat/bekleyenler') return json(200, BEKLEYENLER);
+    if (istek.yol === '/sevkiyat/bekleyenler') return json(200, { bekleyenler } satisfies BekleyenlerCevabi);
     if (istek.yol.startsWith('/sevkiyat/tum-isler?')) return json(200, TUM_ISLER);
     if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, { kalemIdleri: [51] });
     if (istek.yol.endsWith('/ise-cevir')) return json(200, { is: GUN_PLANI.isler[3] });
@@ -106,12 +106,28 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     fireEvent.click(within(liste).getByRole('button', { name: 'İşe çevir' }));
     const form = await screen.findByRole('form', { name: 'İşe çevir' });
     expect((within(form).getByLabelText(/Teslim noktası/) as HTMLSelectElement).value).toBe('3');
+    const turler = Array.from((within(form).getByLabelText(/İş türü/) as HTMLSelectElement).options, (o) => o.text);
+    expect(turler).toEqual(expect.arrayContaining(['Gidecek', 'Gelecek']));
+    expect(turler).not.toContain('Bırakılacak');
+    expect(turler).not.toContain('Alınacak');
     fireEvent.change(within(form).getByLabelText(/Palet/), { target: { value: '2' } });
     fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Havuza ekle' }));
     await waitFor(() => expect(yazmalar(istekler).length).toBe(1));
     const yazma = yazmalar(istekler)[0]!;
     expect(yazma.yol).toBe('/sevkiyat/bekleyenler/8/ise-cevir');
     expect(yazma.govde).toMatchObject({ tarih: TARIH, tur: 'teslimat', birakisNoktasiId: 3, paletSayisi: 2, belgeNo: 'DENEME-UE-12' });
+  });
+
+  it('4316 dil birliği: fason dönüşü "Fasondan gelecek", alım "Satın alınan malzeme"; eski adlar yok', async () => {
+    sunucuKur(PLANCI, [
+      { ...BEKLEYENLER.bekleyenler[1]!, id: 9, kaynak: 'fason-donus', yon: 'gelis' },
+      { ...BEKLEYENLER.bekleyenler[1]!, id: 10, kaynak: 'alim', yon: 'gelis', uretimEmriId: null, emirNo: null, talepNo: 'DENEME-ST-10' },
+    ]);
+    ac();
+    const liste = await screen.findByRole('region', { name: 'Sevke hazır' });
+    expect(within(liste).getByText('Fasondan gelecek')).toBeTruthy();
+    expect(within(liste).getByText('Satın alınan malzeme')).toBeTruthy();
+    expect(liste.textContent).not.toMatch(/Fasondan alınacak|Alınacak malzeme/);
   });
 
   it('261 a: yalnız ürün kaydı bölünür; ayrılacak adet pencereden gider', async () => {

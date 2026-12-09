@@ -82,6 +82,94 @@ describe('A2 Hazırlık ekranı', () => {
     expect(yayin?.readCfg).toMatchObject({ mesh: expect.any(String), ex: expect.any(Object) });
   }, 40000);
 
+  it('4244 E1: gönderimden sonra paket listesi okunurken beklenmez; sonuç hemen söylenir, liste yerinde güncellenir', async () => {
+    const P = kopya('tmi-ue-32', 'IE-DENEME-32');
+    const istekler = sunucuKur(YONETICI, sunucu([], P));
+    arkonAc('/arkon/hazirlik');
+    const d = await ekran();
+    // Gönder tıklandıktan sonra paket listesi okuması hiç dönmez: gönderen ekran onu bekliyorsa sonuç söylenmez.
+    let tut = false;
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, ayar?: RequestInit) => {
+      const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
+      if (tut && (ayar?.method ?? 'GET') === 'GET' && yol === '/arkon/belgeler/pkgs') return new Promise<Response>(() => {});
+      return asil(adres, ayar);
+    }));
+    fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
+    const gonder = await within(d).findByRole('button', { name: 'Terminale gönder' });
+    tut = true;
+    fireEvent.click(gonder);
+    expect(await screen.findByText(/IE-DENEME-32 · Rev A operatöre gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(ileti(istekler, 'pkg')).toBe(true);
+    // Liste okuması dönmeden tablo satırı yeni durumu gösterir (yerinde güncelleme).
+    const satir = document.querySelector('tr[data-satir="p:tmi-ue-32"]');
+    expect(satir?.textContent).toMatch(/Terminalde/);
+  }, 40000);
+
+  it('4244 E1 (Test 1): kaliteye onaya gönderim de paket listesi okumasını beklemez', async () => {
+    const P = kopya('tmi-ue-34', 'IE-DENEME-34');
+    const istekler = sunucuKur(YONETICI, sunucu([{ kimlik: 'policy', surum: 1, govde: { v: { approval: true } } }], P));
+    arkonAc('/arkon/hazirlik');
+    const d = await ekran();
+    let tut = false;
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', vi.fn((adres: string, ayar?: RequestInit) => {
+      const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
+      if (tut && (ayar?.method ?? 'GET') === 'GET' && yol === '/arkon/belgeler/pkgs') return new Promise<Response>(() => {});
+      return asil(adres, ayar);
+    }));
+    fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
+    const gonder = await within(d).findByRole('button', { name: 'Kaliteye onaya gönder' });
+    tut = true;
+    fireEvent.click(gonder);
+    expect(await screen.findByText(/Kaliteye onaya gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
+    await waitFor(() => { expect(ileti(istekler, 'pkg-approval')).toBe(true); }, { timeout: 10000 });
+  }, 40000);
+
+  it('4244 E1 (Arayüz notu): yayından önce başlayıp geç dönen eski liste okuması yerinde güncellemeyi ezmez', async () => {
+    const P = kopya('tmi-ue-33', 'IE-DENEME-33');
+    sunucuKur(YONETICI, sunucu([], P));
+    arkonAc('/arkon/hazirlik');
+    const d = await ekran();
+    // Gerçek sunucu gibi: yazma sürümü artırır, sonraki liste okuması yeni sürümü verir. Liste okuması o anki cevapla alınır, ekrana
+    // elle sırayla bırakılır (geç dönen eski okuma).
+    let tut = false;
+    const kuyruk: (() => void)[] = [];
+    let yazilan: { surum: number; govde: unknown } | null = null;
+    let sonSurum = 0;
+    const asil = globalThis.fetch;
+    const jsonCevabi = (v: unknown) => new Response(JSON.stringify(v), { status: 200, headers: { 'content-type': 'application/json' } });
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
+      const yol = new URL(adres, 'http://tmi.yerel').pathname.replace(/^\/api/, '');
+      const yontem = ayar?.method ?? 'GET';
+      if (yontem === 'POST' && yol === `/arkon/belgeler/pkgs/${P.id}/yaz`) {
+        yazilan = { surum: sonSurum + 1, govde: (JSON.parse(String(ayar?.body)) as { govde: unknown }).govde };
+        await asil(adres, ayar);
+        return jsonCevabi({ sonuc: 'yazildi', surum: yazilan.surum });
+      }
+      if (!tut || yontem !== 'GET' || yol !== '/arkon/belgeler/pkgs') return asil(adres, ayar);
+      const y = yazilan;
+      const cevap = y ? Promise.resolve(jsonCevabi({ belgeler: [{ kimlik: P.id, surum: y.surum, govde: { ...(y.govde as object), derived: undefined } }] })) : asil(adres, ayar);
+      return new Promise<Response>((coz) => { kuyruk.push(() => { void cevap.then(coz); }); });
+    }));
+    sonSurum = ((await (await asil('/api/arkon/belgeler/pkgs', {})).json()) as { belgeler: { surum: number }[] }).belgeler[0]!.surum;
+    tut = true;
+    const satir = () => document.querySelector('tr[data-satir="p:tmi-ue-33"]');
+    fireEvent.click(satir()!.querySelector('button')!);
+    await waitFor(() => { expect(kuyruk.length).toBe(1); }, { timeout: 10000 });
+    fireEvent.click(within(d).getByRole('button', { name: /Terminale gönder/ }));
+    fireEvent.click(await within(d).findByRole('button', { name: 'Terminale gönder' }));
+    expect(await screen.findByText(/IE-DENEME-33 · Rev A operatöre gönderildi/, undefined, { timeout: 10000 })).toBeTruthy();
+    expect(satir()?.textContent).toMatch(/Terminalde/);
+    await waitFor(() => { expect(kuyruk.length).toBe(2); }, { timeout: 10000 });
+    kuyruk[0]!();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(satir()?.textContent).toMatch(/Terminalde/);
+    kuyruk[1]!();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(satir()?.textContent).toMatch(/Terminalde/);
+  }, 40000);
+
   it('3820: geniş ekranda paket sağdan çekmecede açılır; tablo erişilmez (inert), Esc kapatır ve tablo geri gelir', async () => {
     vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width: 1024px'), media: q, addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {}, onchange: null, dispatchEvent: () => false }));
     sunucuKur(YONETICI, sunucu());
