@@ -549,10 +549,10 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
       assert.deepEqual((await oku()).json(), { akislar: [SATIS] });
     });
 
-    test('bilinmeyen ya da parametreli yol, yinelenen adım, yinelenen ad ve tek adımlı akış 400; adlar kırpılır', async () => {
+    test('bilinmeyen ya da parametreli yol, tek sayfanın tekrarı, yinelenen ad ve tek adımlı akış 400; adlar kırpılır', async () => {
       const bozuklar = [
         [{ ...SATIS, adimlar: [SATIS.adimlar[0], { yol: '/olmayan-sayfa', ad: 'X', simge: 'list' }] }],
-        [{ ...SATIS, adimlar: [SATIS.adimlar[0], SATIS.adimlar[0]] }],
+        [{ ...SATIS, adimlar: [SATIS.adimlar[0], { ...SATIS.adimlar[0], ad: 'ORN-Teklif 2' }] }],
         [SATIS, { ...NUMUNE, ad: ' satış ' }],
         [SATIS, { ...SATIS }],
         [{ ...SATIS, adimlar: [SATIS.adimlar[0]] }],
@@ -564,6 +564,17 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
       const cevap = await yaz([{ ...SATIS, ad: '  Satış  ' }], null);
       assert.equal(cevap.statusCode, 200, cevap.body);
       assert.deepEqual(cevap.json(), { akislar: [SATIS] });
+    });
+
+    test('aynı sayfa bir akışta iki adım olabilir; en az iki farklı sayfa şartı iletisiyle 400 (4312)', async () => {
+      const TEKRAR = { ...SATIS, adimlar: [SATIS.adimlar[0], SATIS.adimlar[1], { ...SATIS.adimlar[0], ad: 'ORN-Teklif 2' }] };
+      const cevap = await yaz([TEKRAR], null);
+      assert.equal(cevap.statusCode, 200, cevap.body);
+      assert.deepEqual((await oku()).json(), { akislar: [TEKRAR] });
+      const tek = await yaz([{ ...SATIS, adimlar: [SATIS.adimlar[0], SATIS.adimlar[0]] }], [TEKRAR]);
+      assert.equal(tek.statusCode, 400);
+      assert.deepEqual(tek.json(), { kod: 'DOGRULAMA', mesaj: '"Satış" akışında en az iki farklı sayfa olmalı.', alan: 'akislar.0.adimlar' });
+      assert.deepEqual((await oku()).json(), { akislar: [TEKRAR] });
     });
 
     test('saklı tanım bugünkü şemaya uymuyorsa okunurken varsayılan (null) geçer', async () => {

@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { rrAc, sunucuKur, YONETICI } from '../test-ortak.tsx';
-import { fasonaCevir, kaydetGovdesi, yeniAdim, type Adim, type Operasyon } from './kurallar.ts';
+import { fasonaCevir, girisVarsayilani, kaydetGovdesi, yeniAdim, type Adim, type Operasyon } from './kurallar.ts';
 import { adimOrnegi, revizyonOrnegi, rotaDurumu } from './test-veri.ts';
 
-// 4248 R: adım panelinde "Giriş yeri" ve "Çıkış yeri"; boş = istasyonun yeri. Seçim kaydedilir, boşa dönen null gider, yeri taşımayan
+// 4248 R, 4338: adım panelinde "Giriş yeri" ve "Çıkış yeri"; boş giriş = önceki istasyonun yeri (ilk adımda kendi), boş çıkış = istasyonun yeri. Seçim kaydedilir, boşa dönen null gider, yeri taşımayan
 // adımda alan gitmez (sunucu korur). Veri uydurmadır.
 beforeEach(() => { try { localStorage.setItem('tc-rr1-gorunum', 'dikey'); } catch { /* test ortamında depo yoksa */ } });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
@@ -44,6 +44,32 @@ describe('4248 R adım yeri', () => {
     fireEvent.change(cikis, { target: { value: '' } });
     await waitFor(() => { expect(sonKayit(istekler)?.adimlar[0]).toMatchObject({ girisKonumId: 501, cikisKonumId: null }); }, BEKLE);
   }, 30000);
+
+  it('4338: ikinci adımda boş giriş "Önceki istasyonun yeri (KOD)", ilk adımda "İstasyonun yeri"; çıkış ikisinde de kendi istasyonu', async () => {
+    const durum = { ...rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 1, [adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20 })])]), adimYerleri: YERLER };
+    sunucuKur(YONETICI, { durum });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    const secenek = (ad: string) => {
+      const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
+      return within(within(panel).getByLabelText(ad)).getAllByRole('option')[0]?.textContent;
+    };
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 20 Tornalama' }));
+    expect([secenek('Giriş yeri'), secenek('Çıkış yeri')]).toEqual(['Önceki istasyonun yeri (TZ1)', 'İstasyonun yeri (TZ1)']);
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
+    expect([secenek('Giriş yeri'), secenek('Çıkış yeri')]).toEqual(['İstasyonun yeri (TZ1)', 'İstasyonun yeri (TZ1)']);
+  }, 30000);
+
+  it('4338: giriş varsayılanı sunucu kuralıyla aynı: tek öncül fason değilse onun çıkış yeri ya da istasyonu, yoksa kendi istasyonu', () => {
+    const kod = (id: string) => (id === '31' ? 'TZ1' : undefined);
+    const ic = { fasonId: null, fason: false, stationId: '31', machineId: null, cikisYeriId: null };
+    expect(girisVarsayilani([], 'K', kod)).toBe('K');
+    expect(girisVarsayilani([ic], 'K', kod)).toBe('Önceki istasyonun yeri (TZ1)');
+    expect(girisVarsayilani([{ ...ic, cikisYeriId: '501' }], 'K', kod)).toBe('Önceki adımın çıkış yeri');
+    expect(girisVarsayilani([ic, ic], 'K', kod)).toBe('K');
+    expect(girisVarsayilani([{ ...ic, stationId: null, fasonId: '9' }], 'K', kod)).toBe('K');
+    expect(girisVarsayilani([{ ...ic, stationId: null }], 'K', kod)).toBe('K');
+  });
 
   it('yeri taşımayan adımda kayıt alanı göndermez; artık kullanımda olmayan kayıtlı yer seçicide kalır', async () => {
     const durum = { ...rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 1, [adimOrnegi({ girisYeriId: '999' })])]), adimYerleri: YERLER };

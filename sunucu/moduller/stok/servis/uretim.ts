@@ -747,9 +747,9 @@ async function akisTeslimiDenetle(
   const beklenen = await adimAkisCiktilari(db, adim.id, t.uretimEmriId);
   if (beklenen === null) throw dogrulama('Emrin ürünü yok; akıştan teslim edilemez.', 'akis.isEmriId');
   if (!beklenen.some((p) => p.malzemeId === t.malzemeId && p.statuId === t.statuId)) throw dogrulama('Gönderilen parça bu adımın çıktısı değil.', 'akis.isEmriId');
-  // 4248 R: rota hedefi bu adımın çıkış yeri, yoksa sonraki adımın giriş yeri, yoksa sonraki adımın istasyonu (fason ve son adımda yok).
-  const rotaKonumId = (await adimRotaYerleri(db, [{ isEmriId: adim.id, uretimEmriId: t.uretimEmriId }])).get(adim.id)?.nereyeKonumId ?? null;
-  const rotaDisi = rotaKonumId === null || (t.hedef !== rotaKonumId && t.istenenHedef !== rotaKonumId);
+  // 4248 R, 4338: rota içi hedef adımın Nereye'si ya da sonraki adımın girişi (seçili değilse istasyonu); fason ve son adımda yok.
+  const rotaIci = (await adimRotaYerleri(db, [{ isEmriId: adim.id, uretimEmriId: t.uretimEmriId }])).get(adim.id)?.rotaIciHedefler ?? [];
+  const rotaDisi = !rotaIci.includes(t.hedef) && !rotaIci.includes(t.istenenHedef);
   if (rotaDisi && akis.gerekce === null) throw dogrulama('Rota dışı yere gönderiyorsunuz; gerekçe yazın.', 'akis.gerekce');
   return { uretimEmriId: t.uretimEmriId, kaynakIsEmriId: adim.id, rotaDisi, gerekce: rotaDisi ? akis.gerekce : null };
 }
@@ -1409,19 +1409,45 @@ export interface UretimYazimi {
 // ham madde ve ilk adım kuralı değişmez, iz yoksa yalnız istasyon (bugünkü davranış).
 async function uretimKaynaklariSec(db: Db, y: UretimYazimi, malzemeId: number, statuId: number | null, istenen: bigint, hak: bigint, tasinan = false) {
   const adaylar: Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>> = [];
-  const konumlar = tasinan ? [y.konumId, ...(await tasinanEkKonumlari(db, y.uretimEmriId, y.isEmriId ?? null, y.konumId))] : [y.konumId];
+  const ek = tasinan ? await tasinanEkKonumlari(db, y.uretimEmriId, y.isEmriId ?? null, y.konumId) : { konumlar: [], yalnizEmrinBiraktigi: new Set<number>() };
   // 4335: üste birleşmiş kolun ürettiği parça (kolun partisinde) üstün sarfında emrinki sayılır; açık kolunki sayılmaz.
   const kollar = await emrinBirlesmisKollari(db, y.uretimEmriId);
-  for (const konumId of konumlar) {
-    adaylar.push(...(await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, y.uretimEmriId, false, true, kollar)).filter((k) => k.konumId === konumId));
+  for (const konumId of [y.konumId, ...ek.konumlar]) {
+    adaylar.push(...await konumAdaylari(db, ek, konumId, malzemeId, statuId, y.uretimEmriId, true, kollar));
   }
   return girdiSec(kartOnce(adaylar, y.kart), istenen, hak);
 }
-// Önceki adımın parçası için istasyondan sonra bakılan yerler: önce rota yerleri (4248 R: adımın giriş yeri, önceki adımın çıkış yeri;
-// yalnız istasyon ve ara alan), sonra emrin akıştan bırakıldığı ara alanlar (STK-UA6). İstasyonun kendisi tekrar sayılmaz.
-async function tasinanEkKonumlari(db: Db, uretimEmriId: number, isEmriId: number | null, istasyonKonumId: number | null): Promise<number[]> {
-  const rota = isEmriId === null ? [] : (await adimRotaYerleri(db, [{ isEmriId, uretimEmriId }])).get(isEmriId)?.tuketimKonumlari ?? [];
-  return [...new Set([...rota, ...(await akisAraAlanlari(db, uretimEmriId))])].filter((k) => k !== istasyonKonumId);
+// Önceki adımın parçası için istasyondan sonra bakılan yerler: önce rota yerleri (4248 R: adımın giriş yeri, öncüllerin çıkış yeri;
+// yalnız istasyon ve ara alan), sonra emrin akıştan bırakıldığı ara alanlar (STK-UA6), en son çıkış yeri seçilmemiş öncülün istasyonu
+// (4338). İstasyonun kendisi tekrar sayılmaz. Öncülün istasyonunda yalnız emrin oraya bıraktığı kadarı alınır (Risk r1).
+interface TasinanEkKonumlari { konumlar: number[]; yalnizEmrinBiraktigi: Set<number> }
+async function tasinanEkKonumlari(db: Db, uretimEmriId: number, isEmriId: number | null, istasyonKonumId: number | null): Promise<TasinanEkKonumlari> {
+  const rota = isEmriId === null ? undefined : (await adimRotaYerleri(db, [{ isEmriId, uretimEmriId }])).get(isEmriId);
+  const secili = [...new Set([...rota?.tuketimKonumlari ?? [], ...(await akisAraAlanlari(db, uretimEmriId))])].filter((k) => k !== istasyonKonumId);
+  const oncekiIstasyon = (rota?.oncekiIstasyonKonumlari ?? []).filter((k) => k !== istasyonKonumId && !secili.includes(k));
+  return { konumlar: [...secili, ...oncekiIstasyon], yalnizEmrinBiraktigi: new Set(oncekiIstasyon) };
+}
+// Konumdaki adaylar; öncülün istasyonunda serbest miktar emrin oraya net girişiyle sınırlanır (Risk r1).
+async function konumAdaylari(
+  db: Db, ek: TasinanEkKonumlari, konumId: number, malzemeId: number, statuId: number | null, uretimEmriId: number, tumKalite: boolean,
+  kollar: readonly number[],
+): Promise<Awaited<ReturnType<typeof sorgular.uretimGirdiKaynaklari>>> {
+  if (!ek.yalnizEmrinBiraktigi.has(konumId)) {
+    return (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
+  }
+  // Düşümde konum başına kilit: aynı anda iki sayım aynı neti okuyup ikisi de düşmesin (net okuma ve düşüm aynı işlemde, sırayla).
+  if (tumKalite) await islemKilidiAl(db, 'stok.oncul-istasyon-neti', konumId);
+  const satirlar = (await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, tumKalite, kollar)).filter((k) => k.konumId === konumId);
+  // Risk n1 (4335): üste birleşmiş kolun öncül istasyona bıraktığı parça da emrinkidir.
+  const emrinki = new Map((await sorgular.emrinKonumdakiNeti(db, [uretimEmriId, ...kollar], konumId, malzemeId, statuId)).map((n) => [`${String(n.partiId)}:${n.kaliteDurumu}`, binde(n.miktar)]));
+  return satirlar.flatMap((k) => {
+    const anahtar = `${String(k.partiId)}:${k.kaliteDurumu}`;
+    const kalan = emrinki.get(anahtar) ?? 0n;
+    const al = binde(k.serbest) < kalan ? binde(k.serbest) : kalan;
+    if (al <= 0n) return [];
+    emrinki.set(anahtar, kalan - al);
+    return [{ ...k, serbest: bindenMetin(al) }];
+  });
 }
 // STK-UA6: parçanın rota yerlerindeki ve akıştan bırakıldığı ara alanlardaki serbest miktarı (başlatma hazırlığı ve teslim uyarısı
 // istasyona ek sayar).
@@ -1430,8 +1456,9 @@ async function akisAraAlanindaki(
 ): Promise<bigint> {
   let t = 0n;
   const kollar = await emrinBirlesmisKollari(db, uretimEmriId);
-  for (const konumId of await tasinanEkKonumlari(db, uretimEmriId, isEmriId, istasyonKonumId)) {
-    for (const x of await sorgular.uretimGirdiKaynaklari(db, malzemeId, statuId, konumId, uretimEmriId, false, false, kollar)) if (x.konumId === konumId && binde(x.serbest) > 0n) t += binde(x.serbest);
+  const ek = await tasinanEkKonumlari(db, uretimEmriId, isEmriId, istasyonKonumId);
+  for (const konumId of ek.konumlar) {
+    for (const x of await konumAdaylari(db, ek, konumId, malzemeId, statuId, uretimEmriId, false, kollar)) if (binde(x.serbest) > 0n) t += binde(x.serbest);
   }
   return t;
 }

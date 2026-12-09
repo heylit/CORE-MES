@@ -102,6 +102,41 @@ export function adimAdaylari(): AdimAdayi[] {
   ];
 }
 
+export interface AdayGrubu {
+  // Ana menüdeki sayfa (kökü seçilebilir); ikinci menüsü olmayan modülde altlar boştur.
+  sayfa: AdimAdayi;
+  // Sayfanın ikinci menü maddeleri (alt sayfalar), menüdeki sırayla.
+  altlar: readonly AdimAdayi[];
+}
+
+// Seçicide sayfa ve alt sayfaları (4312): her ana menü sayfası kendi ikinci menü maddeleriyle bir grup. Arama sayfa ya da alt
+// sayfa adında geçerse grup kalır; sayfa adı tutarsa bütün altları, yalnız alt tutarsa yalnız o altlar görünür. Sınır yoktur.
+export function adayGruplari(arama = ''): AdayGrubu[] {
+  const adaylar = adimAdaylari();
+  const bul = (yol: string) => adaylar.find((x) => x.yol === yol);
+  const a = arama.trim().toLocaleLowerCase('tr');
+  const tutar = (x: AdimAdayi) => a === '' || x.baslik.toLocaleLowerCase('tr').includes(a);
+  const gorunen = SAYFALAR.filter((s) => menudeGorunur(s));
+  // Menüde gizli sayfanın ikinci menüsü (eski Rota ekranları) adımları aday olduğundan o da grup olur; başlığı sayfanın kendi
+  // adıdır, çünkü ikinci menü başlığı menüdeki yeni sayfanınkiyle aynı olabilir ve iki grup ayırt edilemez.
+  const kokler = [
+    ...gorunen.map((s) => ({ yol: s.yol, baslik: s.baslik })),
+    ...IKINCI_MENULER.filter((m) => !gorunen.some((s) => s.yol === m.kok))
+      .map((m) => ({ yol: m.kok, baslik: SAYFALAR.find((s) => s.yol === m.kok)?.baslik ?? m.baslik })),
+  ];
+  return kokler.flatMap((s) => {
+    const aday = bul(s.yol);
+    if (aday === undefined) return [];
+    // Kökün ikinci menüdeki adı (Sevkiyat > "Sevk planı") sayfa adından ayrıysa yanında yazar; ikisiyle de bulunur.
+    const sayfa: AdimAdayi = { ...aday, baslik: s.baslik, yer: aday.baslik === s.baslik ? '' : aday.baslik };
+    const altlar = (IKINCI_MENULER.find((m) => m.kok === s.yol)?.gruplar ?? [])
+      .flatMap((g) => g.maddeler.flatMap((x) => (x.yol === s.yol ? [] : [bul(x.yol)].filter((y): y is AdimAdayi => y !== undefined))));
+    if (tutar(sayfa) || (sayfa.yer !== '' && sayfa.yer.toLocaleLowerCase('tr').includes(a))) return [{ sayfa, altlar }];
+    const tutanlar = altlar.filter(tutar);
+    return tutanlar.length === 0 ? [] : [{ sayfa, altlar: tutanlar }];
+  });
+}
+
 export interface GorunenAdim extends AkisAdimi {
   // Görünen adımlar içinde 1'den başlayan sıra.
   sira: number;

@@ -19,23 +19,40 @@ export interface PatlamisSatir { d: OnizlemeDugumu; a: Adim; bekler: string | nu
 
 const sayiMi = (v: string | null | undefined) => (v === null || v === undefined ? null : Number(v));
 const dk = (v: string | null | undefined) => { const n = sayiMi(v); return n === null ? YOK : sayi(n); };
-const kodu = (m: { stokKodu: string | null; ad: string }) => m.stokKodu ?? m.ad;
+// 4340: malzeme her yerde kodu ve adıyla yazılır (kodsuz kartta yalnız ad).
+const kodu = (m: { stokKodu: string | null; ad: string }) => (m.stokKodu === null || m.stokKodu === m.ad ? m.ad : `${m.stokKodu} ${m.ad}`);
 const EKIPMAN = { aparat: 'Aparat', olcu_aleti: 'Ölçü aleti', takim: 'Takım' } as const;
 
-function girdiMetni(a: Adim, dugumler: readonly OnizlemeDugumu[]): string {
+// 4340: ara hâlin adı: çıktı kartı ya da statüdeki taşınan malzeme (kodu ve adıyla), statü adı yanında.
+function araHalAdi(a: Adim): string | null {
+  const h = a.araHal;
+  if (a.cikti !== 'ara-hal' || h === null) return null;
+  if (h.kart) return `${kodu(h.kart)}${h.statu ? ` (${h.statu.ad})` : ''}`;
+  return h.statu?.ad ?? null;
+}
+const komsu = (s: PatlamisSatir, fark: number): Adim | null => s.d.adimlar[s.d.adimlar.indexOf(s.a) + fark] ?? null;
+
+// 4340: önceki adımın çıktısı (ara hâl, çıktıya eklenen yarı mamul dahil) bu adımın ilk girdisidir; rotadaki bileşenler ardından gelir.
+// Varsayım: parça içinde önceki adım emir sırasındaki öncekidir (önizleme dal öncüllerini taşımaz).
+function girdiMetni(s: PatlamisSatir, dugumler: readonly OnizlemeDugumu[]): string {
+  const p = komsu(s, -1);
+  const gelen = p === null ? null : araHalAdi(p);
+  return [...(gelen === null ? [] : [`${gelen} ← OP ${String(p!.emirOpNo)}`]), ...girenMetinleri(s.a, dugumler)].join(' · ');
+}
+function girenMetinleri(a: Adim, dugumler: readonly OnizlemeDugumu[]): string[] {
   return a.girenler.map((g) => {
     const alt = g.altDugum === null ? null : dugumler.find((x) => x.dugum === g.altDugum);
     const fire = Number(g.fireYuzde) > 0 ? ` fire %${sayi(Number(g.fireYuzde))}` : '';
     return alt ? `${kodu(g.malzeme)} (${alt.dal ?? 'Kök'} alt parça)` : `${kodu(g.malzeme)} ${miktarMetni(Number(g.miktar), g.malzeme.stokBirimi)}/ad${fire}`;
-  }).join(' · ');
+  });
 }
 
 function ciktiMetni(s: PatlamisSatir): string {
   const t = s.d.tuketen;
   if (s.a.cikti === 'urun') return t === null ? 'Mamul çıkar' : `Parça çıkar → ${t.dal === null ? '' : `${t.dal} `}OP ${String(t.emirOpNo)}`;
-  const k = s.a.araHal?.kart ?? null;
-  if (k) return `Ara hâl: ${kodu(k)}`;
-  return s.a.araHal?.statu ? `Ara hâl: ${s.a.araHal.statu.ad}` : 'Ara hâl';
+  const ad = araHalAdi(s.a);
+  const sonraki = komsu(s, 1);
+  return `Ara hâl${ad === null ? '' : `: ${ad}`}${sonraki === null ? '' : ` → OP ${String(sonraki.emirOpNo)}`}`;
 }
 
 const ekipmanMetni = (a: Adim) => (a.ayrinti?.ekipman ?? []).map((e) => `${e.malzeme ? kodu(e.malzeme) : e.aletTuru?.ad ?? EKIPMAN[e.tur]}${e.adet > 1 ? ` x${String(e.adet)}` : ''}`).join(' · ');
@@ -81,9 +98,10 @@ function sutunlar(dugumler: readonly OnizlemeDugumu[], k: Anahtar): Sutun<Patlam
       anahtar: 'teorik', baslik: 'Teorik süre', hizala: 'sag', kirilmaz: true, sirala: true, csv: (s) => sayiMi(s.a.ayrinti?.teorikSureDk),
       hucre: (s) => { const t = sayiMi(s.a.ayrinti?.teorikSureDk); const g = s.a.ayrinti?.terminGun ?? null; return t !== null ? sureMetni(t) : g !== null ? `${String(g)} gün` : YOK; },
     },
-    metin('girdi', 'Girdiler', (s) => girdiMetni(s.a, dugumler) || null),
+    // 4340: girdi ve çıktı kod ve adla uzundur; kesilmez, alt satıra iner (kullanıcı adı görmek istedi). Çıktı girdinin hemen yanındadır.
+    metin('girdi', 'Girdiler', (s) => girdiMetni(s, dugumler) || null, { kes: false }),
+    metin('cikti', 'Çıktı', ciktiMetni, { kes: false }),
     metin('yan', 'Yan ürün', (s) => s.a.yanUrunler.map((y) => `${kodu(y.malzeme)} ${miktarMetni(Number(y.miktar), y.malzeme.stokBirimi)}/ad`).join(' · ') || null),
-    metin('cikti', 'Çıktı', ciktiMetni),
     sayiSutunu('hedef', 'Planlı hedef', (s) => sayiMi(s.a.hedef?.[k]), 'Emrin bu adımdaki planlı hedef adedi (firesiz)'),
     sayiSutunu('fireli', 'Fire payıyla', (s) => sayiMi(s.a.adet?.[k]), 'Adıma giren parça: adımla ardıllarının fire payı dahil'),
     sayiSutunu('cikan', 'Çıkan', (s) => sayiMi(s.a.cikanAdet?.[k]), 'Adımın kendi firesinden sonra kalan sağlam parça'),
@@ -104,7 +122,7 @@ const gorunen = (l: readonly string[]) => ({ gizli: TUM_ANAHTARLAR.filter((a) =>
 const HAZIR = [
   { ad: 'Tümü', deger: { gizli: [] } },
   { ad: 'Planlama', deger: gorunen(['eop', 'dal', 'op', 'ad', 'yer', 'hazirlik', 'ayar', 'birim', 'teorik', 'hedef', 'cikan']) },
-  { ad: 'Malzeme', deger: gorunen(['eop', 'dal', 'op', 'ad', 'girdi', 'yan', 'cikti', 'hedef', 'fireli', 'fire']) },
+  { ad: 'Malzeme', deger: gorunen(['eop', 'dal', 'op', 'ad', 'girdi', 'cikti', 'yan', 'hedef', 'fireli', 'fire']) },
   { ad: 'Kalite', deger: gorunen(['eop', 'dal', 'op', 'ad', 'yer', 'kontrol', 'ilk', 'ekipman', 'talimat', 'sartname']) },
 ] as const;
 
