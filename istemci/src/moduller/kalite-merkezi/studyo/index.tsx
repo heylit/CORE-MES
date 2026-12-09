@@ -81,11 +81,12 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   };
   // Parça çekmecesi resmin üstündedir: Tablo kipinde açılınca Balonlama kipine geçilir.
   const cekmeceDegistir = (c: Cekmece) => { if (kip === 'tablo') { kipSec('balon'); cekmeceYaz(c); return; } cekmeceYaz((a) => (a === c ? null : c)); };
-  // Çekmece araç şeridinin altından başlar; şerit dar ekranda iki üç satıra sarabilir, yüksekliği ölçülür (görüntüleyici geç yüklenir).
+  // Çekmece ve Okuma ayarları araç şeridinin altından başlar; şerit dar ekranda iki üç satıra sarabilir, yüksekliği ölçülür (görüntüleyici geç yüklenir).
+  const [okumaAcik, okumaAcikYaz] = useState(false);
   const resimRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const k = resimRef.current;
-    if (!k || cekmece === null) return undefined;
+    if (!k || (cekmece === null && !okumaAcik)) return undefined;
     let kare = 0;
     const olc = () => {
       kare = 0;
@@ -103,7 +104,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     const mo = new MutationObserver(sira);
     mo.observe(k, { childList: true, subtree: true });
     return () => { ro.disconnect(); mo.disconnect(); if (kare !== 0) cancelAnimationFrame(kare); };
-  }, [cekmece]);
+  }, [cekmece, okumaAcik]);
   useEffect(() => {
     if (cekmece === null) return undefined;
     const tus = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) cekmeceYaz(null); };
@@ -150,7 +151,6 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const planDuzenler = duzenler && resim?.eski !== true;
   // Okuma ayarları çekmecesi (2038 a): resim değişince yeniden okuma isteği ve tanı sıfırlanır (eski resmin sonucu yenisine karışmasın).
   const okuma = useOkumaAyari();
-  const [okumaAcik, okumaAcikYaz] = useState(false);
   const okumaSifirla = okuma.sifirla;
   useEffect(() => { okumaSifirla(); }, [resim?.id, okumaSifirla]);
   const [taslak, taslakYaz] = useState<Balon[] | null>(null);

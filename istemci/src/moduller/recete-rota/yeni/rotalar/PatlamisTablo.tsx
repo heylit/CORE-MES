@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { csvHucresi, GorunumSekmeleri, Simge, sutunSuzgeciUygula, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { csvHucresi, GorunumSekmeleri, Rozet, Simge, sutunSuzgeciUygula, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { duzenCoz, useGizliSutunlar, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
 import type { PatlatmaOnizlemeCevabi } from '#paylasilan/sozlesme/rota.ts';
@@ -34,17 +34,37 @@ const komsu = (s: PatlamisSatir, fark: number): Adim | null => s.d.adimlar[s.d.a
 
 // 4340: önceki adımın çıktısı (ara hâl, çıktıya eklenen yarı mamul dahil) bu adımın ilk girdisidir; rotadaki bileşenler ardından gelir.
 // Varsayım: parça içinde önceki adım emir sırasındaki öncekidir (önizleme dal öncüllerini taşımaz).
-function girdiMetni(s: PatlamisSatir, dugumler: readonly OnizlemeDugumu[]): string {
+export function girdiMetni(s: PatlamisSatir, dugumler: readonly OnizlemeDugumu[]): string {
   const p = komsu(s, -1);
   const gelen = p === null ? null : araHalAdi(p);
   return [...(gelen === null ? [] : [`${gelen} ← OP ${String(p!.emirOpNo)}`]), ...girenMetinleri(s.a, dugumler)].join(' · ');
 }
+const girenMetni = (g: Adim['girenler'][number], dugumler: readonly OnizlemeDugumu[]): string => {
+  const alt = g.altDugum === null ? null : dugumler.find((x) => x.dugum === g.altDugum);
+  const fire = Number(g.fireYuzde) > 0 ? ` fire %${sayi(Number(g.fireYuzde))}` : '';
+  return alt ? `${kodu(g.malzeme)} (${alt.dal ?? 'Kök'} alt parça)` : `${kodu(g.malzeme)} ${miktarMetni(Number(g.miktar), g.malzeme.stokBirimi)}/ad${fire}`;
+};
+// 4309: seviye sınırında açılmayan alt parça tek kalem girdidir (sunucu `kesildi` işaretler); süzgeç ve CSV bu metni görür.
 function girenMetinleri(a: Adim, dugumler: readonly OnizlemeDugumu[]): string[] {
-  return a.girenler.map((g) => {
-    const alt = g.altDugum === null ? null : dugumler.find((x) => x.dugum === g.altDugum);
-    const fire = Number(g.fireYuzde) > 0 ? ` fire %${sayi(Number(g.fireYuzde))}` : '';
-    return alt ? `${kodu(g.malzeme)} (${alt.dal ?? 'Kök'} alt parça)` : `${kodu(g.malzeme)} ${miktarMetni(Number(g.miktar), g.malzeme.stokBirimi)}/ad${fire}`;
-  });
+  return a.girenler.map((g) => `${girenMetni(g, dugumler)}${g.kesildi ? ' · patlatılmadı, tek kalem' : ''}`);
+}
+
+// 4309: girdiler hücrede satır satır; açılmayan alt parça kısa "tek kalem" rozetiyle (metin kesilmez, ayrıntı ipucunda).
+function GirdiHucresi({ s, dugumler }: { s: PatlamisSatir; dugumler: readonly OnizlemeDugumu[] }) {
+  const p = komsu(s, -1);
+  const gelen = p === null ? null : araHalAdi(p);
+  if (gelen === null && s.a.girenler.length === 0) return <>{YOK}</>;
+  return (
+    <span className="tc-rr1-pr-girdi">
+      {gelen !== null && <span>{`${gelen} ← OP ${String(p!.emirOpNo)}`}</span>}
+      {s.a.girenler.map((g, i) => (
+        <span key={`${String(i)}-${String(g.malzeme.id)}`}>
+          {girenMetni(g, dugumler)}
+          {g.kesildi && <span title="Seviye sınırında patlatılmadı: tek kalem girdi, stoktan gelir"><Rozet ton="uyari" gorunum="cizgi">tek kalem</Rozet></span>}
+        </span>
+      ))}
+    </span>
+  );
 }
 
 function ciktiMetni(s: PatlamisSatir): string {
@@ -99,7 +119,7 @@ function sutunlar(dugumler: readonly OnizlemeDugumu[], k: Anahtar): Sutun<Patlam
       hucre: (s) => { const t = sayiMi(s.a.ayrinti?.teorikSureDk); const g = s.a.ayrinti?.terminGun ?? null; return t !== null ? sureMetni(t) : g !== null ? `${String(g)} gün` : YOK; },
     },
     // 4340: girdi ve çıktı kod ve adla uzundur; kesilmez, alt satıra iner (kullanıcı adı görmek istedi). Çıktı girdinin hemen yanındadır.
-    metin('girdi', 'Girdiler', (s) => girdiMetni(s, dugumler) || null, { kes: false }),
+    metin('girdi', 'Girdiler', (s) => girdiMetni(s, dugumler) || null, { kes: false, hucre: (s) => <GirdiHucresi s={s} dugumler={dugumler} /> }),
     metin('cikti', 'Çıktı', ciktiMetni, { kes: false }),
     metin('yan', 'Yan ürün', (s) => s.a.yanUrunler.map((y) => `${kodu(y.malzeme)} ${miktarMetni(Number(y.miktar), y.malzeme.stokBirimi)}/ad`).join(' · ') || null),
     sayiSutunu('hedef', 'Planlı hedef', (s) => sayiMi(s.a.hedef?.[k]), 'Emrin bu adımdaki planlı hedef adedi (firesiz)'),
@@ -135,7 +155,15 @@ export function PatlamisTablo({ c, satirlar, k, ust }: { c: PatlatmaOnizlemeCeva
   const [duzen, duzenYaz] = useTabloDuzeni(PATLAMIS_IZGARA);
   const [suzgec, suzgecYaz] = useState<Readonly<Record<string, string>>>(BOS);
   const [siralama, siralamaYaz] = useState<Siralama | null>(null);
-  const tum = useMemo(() => sutunlar(c.dugumler, k), [c.dugumler, k]);
+  // 4309 (Arayüz bakışı): patlatma sınırı varken Girdiler her genişlikte ilk ekranda, Emir OP'nin hemen yanında durur.
+  const kesikVar = c.dugumler.some((d) => d.adimlar.some((a) => a.girenler.some((g) => g.kesildi)));
+  const tum = useMemo(() => {
+    const l = sutunlar(c.dugumler, k);
+    const [ilk, ...kalan] = l;
+    const girdi = l.find((x) => x.anahtar === 'girdi');
+    if (!kesikVar || ilk === undefined || girdi === undefined) return l;
+    return [ilk, girdi, ...kalan.filter((x) => x !== girdi)];
+  }, [c.dugumler, k, kesikVar]);
   const suzulen = useMemo(() => {
     const l = sutunSuzgeciUygula(tum, satirlar, suzgec, (s, r) => String(csvHucresi(s, r) ?? ''));
     const sutun = siralama === null ? undefined : tum.find((s) => s.anahtar === siralama.alan);

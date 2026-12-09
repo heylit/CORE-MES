@@ -1147,6 +1147,46 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.deepEqual(o2.dugumler.map((d) => [d.dal, d.kokBasina]), [['K1', '0.5'], [null, '1']]);
   });
 
+  test('4309: seviye sınırlı önizleme kesilen alt parçayı tek kalem girdi bırakır ve stoktan gelen toplama katar; emir açılışı değişmez', async () => {
+    const ust = await mamulAc();
+    const alt = await mamulAc();
+    const alt2 = await mamulAc();
+    const alt3 = await mamulAc();
+    const hm = await hammaddeAc();
+    await yururlugeAlinmisRota(alt3, [yeniAdim({ bilesenler: [{ malzemeId: hm, miktar: 1, fireYuzde: 0 }] })]);
+    await yururlugeAlinmisRota(alt2, [yeniAdim({ bilesenler: [{ malzemeId: alt3, miktar: 1, fireYuzde: 0 }] })]);
+    await yururlugeAlinmisRota(alt, [yeniAdim({ bilesenler: [{ malzemeId: alt2, miktar: 3, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [] })]);
+    const id = await yururlugeAlinmisRota(ust, [yeniAdim({ bilesenler: [{ malzemeId: hm, miktar: 1, fireYuzde: 0 }] }), yeniAdim({ bilesenler: [{ malzemeId: alt, miktar: 2, fireYuzde: 0 }] })]);
+    const yol = `/rota/revizyonlar/${id}/patlatma-onizleme`;
+    for (const cerez of [c.operator, c.cam]) assert.equal((await istek(cerez, 'GET', `${yol}?seviye=1`)).statusCode, 403);
+    const tum = await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', yol);
+    assert.deepEqual([tum.derinlik, tum.seviye], [3, null]);
+    assert.ok(tum.dugumler.every((d) => d.adimlar.every((a) => a.girenler.every((g) => !g.kesildi))));
+    const s1 = await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', `${yol}?seviye=1`);
+    assert.deepEqual([s1.ileti, s1.engel, s1.derinlik, s1.seviye], [null, null, 3, 1]);
+    assert.deepEqual(s1.dugumler.map((d) => [d.dugum, d.katman]), [['0.1', 1], ['0', 0]]);
+    const girenler = s1.dugumler.flatMap((d) => d.adimlar.flatMap((a) => a.girenler.map((g) => [d.dugum, a.kaynakOpNo, g.malzeme.id, g.altDugum, g.kesildi, g.toplam?.kokBasina])));
+    assert.deepEqual(girenler, [['0.1', 10, alt2, null, true, '6'], ['0', 10, hm, null, false, '1'], ['0', 20, alt, '0.1', false, '2']]);
+    assert.deepEqual(s1.hammaddeToplami.map((t) => [t.malzeme.id, t.toplam.kokBasina]), [[hm, '1'], [alt2, '6']].sort((x, y) => Number(x[0]) - Number(y[0])));
+    const s2 = await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', `${yol}?seviye=2`);
+    assert.deepEqual(s2.dugumler.map((d) => d.dugum), ['0.1.1', '0.1', '0']);
+    assert.deepEqual(s2.dugumler.flatMap((d) => d.adimlar.flatMap((a) => a.girenler.filter((g) => g.kesildi).map((g) => g.malzeme.id))), [alt3]);
+    // Derinlikten küçük olmayan seviye bütün katlarla aynıdır; uygulanan seviye yoktur.
+    assert.deepEqual(await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', `${yol}?seviye=5`), tum);
+    for (const v of ['0', '6', 'metin', '1.5']) assert.equal((await istek(c.planlama, 'GET', `${yol}?seviye=${v}`)).statusCode, 400);
+    // Emir açılışı seviyeyi bilmez: bütün katlar açılır.
+    const k = await tamam<{ uretimEmriId: number }>(c.planlama, 'POST', `/rota/revizyonlar/${id}/emre-kopyala`, { projeId: denemeProjeId, adet: 1, teslim: null, taslak: true, cokKatmanli: true });
+    const nolar = await vt().tx((db) => db.sorgu<{ opNo: number }>('SELECT op_no AS "opNo" FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [k.uretimEmriId]));
+    assert.deepEqual(nolar.map((x) => x.opNo), tum.dugumler.flatMap((d) => d.adimlar.map((a) => a.emirOpNo)));
+    // Alt parçasız ürün: derinlik 0, seviye uygulanmaz (sıfır uydurulmaz).
+    const tek = await mamulAc();
+    const idTek = await yururlugeAlinmisRota(tek, [yeniAdim({ bilesenler: [{ malzemeId: hm, miktar: 1, fireYuzde: 0 }] })]);
+    for (const ek of ['', '?seviye=1']) {
+      const o = await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', `/rota/revizyonlar/${idTek}/patlatma-onizleme${ek}`);
+      assert.deepEqual([o.derinlik, o.seviye, o.dugumler.length], [0, null, 1]);
+    }
+  });
+
   test('2557: patlamış rota önizlemesinde adım adedi ve malzemeler açılan emrin malzeme ihtiyacıyla aynıdır; dal çarpanı adedi büyütür, malzemeyi büyütmez', async () => {
     const ust = await mamulAc();
     const alt = await mamulAc();

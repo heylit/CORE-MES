@@ -90,12 +90,16 @@ export async function patlatmaGetir(db: Db, id: number): Promise<PatlatmaCevabi>
 // 2557: adım adedi ve malzeme, açılacak emrin adımları üzerinde emir kuralıyla (uretim-emirleri malzemeIhtiyaci) hesaplanır: adım miktarı
 // sipariş x düğümün kök başına adedi x fire çarpanı, bileşen bunun miktar x (1 + bileşen firesi) katı. Adet dal çarpanıyla büyür, malzeme
 // büyümez (1333 a). Emir açılamıyorsa (engel) emir adımı yoktur; sayılar null kalır, uydurulmaz.
-export async function patlatmaOnizlemesi(db: Db, revizyonId: number, miktar = 1): Promise<PatlatmaOnizlemeCevabi> {
+// 4309: seviye verilirse patlatma o katta durur; kesilen parça tüketen adımda tek kalem girdi kalır ve stoktan gelen toplama girer.
+export async function patlatmaOnizlemesi(db: Db, revizyonId: number, miktar = 1, seviye?: number): Promise<PatlatmaOnizlemeCevabi> {
   const kok = await revizyonGetir(db, revizyonId);
   if (kok === null) throw bulunamadi('Rota revizyonu bulunamadı.');
   const kokRevizyon = { id: kok.id, harf: kok.harf };
-  const p = await patlatmaKur(db, kok.id, kok.malzemeId);
-  if ('ileti' in p) return { kokRevizyon, miktar: ondalikMetin(miktar), ileti: p.ileti, engel: null, dugumler: [], hammaddeToplami: [] };
+  const p = await patlatmaKur(db, kok.id, kok.malzemeId, null, seviye);
+  if ('ileti' in p) {
+    return { kokRevizyon, miktar: ondalikMetin(miktar), ileti: p.ileti, engel: null, derinlik: null, seviye: null, dugumler: [], hammaddeToplami: [] };
+  }
+  const uygulanan = seviye !== undefined && seviye < p.derinlik ? seviye : null;
   const bas = [...new Map(p.satirlar.map((x) => [x.dugum, x])).values()];
   const rotalar = new Map<string, RotaRevizyonu>();
   const girdiler = new Map<string, Awaited<ReturnType<typeof isEmriGirdileri>>>();
@@ -170,10 +174,12 @@ export async function patlatmaOnizlemesi(db: Db, revizyonId: number, miktar = 1)
       const malzemeCarpani = fc === undefined ? null : d.birimCarpani * fc;
       const girenler = (a?.bilesenler ?? []).map((b) => {
         const alt = altlar.find((c2) => c2.tuketenOpNo === x.kaynakOpNo && c2.malzemeId === b.malzemeId);
+        const kesildi = alt === undefined
+          && p.kesilenler.some((k) => k.tuketenDugum === d.dugum && k.tuketenOpNo === x.kaynakOpNo && k.malzemeId === b.malzemeId);
         const toplam = malzemeCarpani === null ? null : malzemeCarpani * Number(b.miktar) * (1 + Number(b.fireYuzde) / 100);
         if (alt === undefined && toplam !== null) hammadde.set(b.malzemeId, (hammadde.get(b.malzemeId) ?? 0) + toplam);
         return {
-          malzeme: ozet(b.malzemeId), altDugum: alt?.dugum ?? null, miktar: ondalikMetin(Number(b.miktar)), fireYuzde: ondalikMetin(Number(b.fireYuzde), 2),
+          malzeme: ozet(b.malzemeId), altDugum: alt?.dugum ?? null, kesildi, miktar: ondalikMetin(Number(b.miktar)), fireYuzde: ondalikMetin(Number(b.fireYuzde), 2),
           toplam: toplam === null ? null : ikili(toplam),
         };
       });
@@ -198,7 +204,7 @@ export async function patlatmaOnizlemesi(db: Db, revizyonId: number, miktar = 1)
     });
   }
   return {
-    kokRevizyon, miktar: ondalikMetin(miktar), ileti: null, engel: 'ileti' in c ? c.ileti : null, dugumler,
+    kokRevizyon, miktar: ondalikMetin(miktar), ileti: null, engel: 'ileti' in c ? c.ileti : null, derinlik: p.derinlik, seviye: uygulanan, dugumler,
     hammaddeToplami: [...hammadde].map(([mid, t]) => ({ malzeme: ozet(mid), toplam: ikili(t) })).sort((x, y) => x.malzeme.id - y.malzeme.id),
   };
 }

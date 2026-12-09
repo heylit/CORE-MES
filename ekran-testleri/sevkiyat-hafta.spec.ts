@@ -2,7 +2,8 @@ import type { Page } from '@playwright/test';
 import type { HaftaCevabi, HaftaOgesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
-// Sevk planı haftayla açılır (4316): yedi gün, her günde Gidecek/Gelecek sayısı ve plan durumu; gün başlığı günün planını açar.
+// Sevk planı haftayla açılır (4316): yedi gün, her günde Gidecek/Gelecek sayısı, plan durumu ve kartlar; gün başlığı günün planını açar.
+// 899 px ve altında aynı günler alt alta açılır kapanır listedir; bugün açık gelir.
 // Hafta ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz. Bugün haftanın çarşambasıdır.
 test.use({ hesap: 'ornek.yonetici' });
 
@@ -34,18 +35,24 @@ async function ac(page: Page, git: (yol: string) => Promise<void>): Promise<stri
 }
 
 test.describe('Sevk planı · Hafta', () => {
-  test('hafta açılır: yedi gün, sayılar ve plan durumu; yatay taşma yok', async ({ page, ac: git, ag }) => {
+  test('hafta açılır: yedi gün, sayılar, plan durumu ve kartlar; yatay taşma yok', async ({ page, ac: git, ag }) => {
     const istenen = await ac(page, git);
     const pano = page.getByRole('region', { name: 'Haftalık sevk planı' });
     await expect(pano.locator('.tc-hf-sutun')).toHaveCount(7, { timeout: 20_000 });
     await expect(page.getByRole('button', { name: 'Hafta', exact: true, pressed: true })).toBeVisible();
     const car = pano.locator('.tc-hf-sutun').nth(2);
-    await expect(car.getByTitle('Gidecek')).toHaveText('1');
-    await expect(car.getByTitle('Gelecek')).toHaveText('1');
+    await expect(car.locator('.tc-hf-gun-sayi [title="Gidecek"]')).toHaveText('1');
+    await expect(car.locator('.tc-hf-gun-sayi [title="Gelecek"]')).toHaveText('1');
     await expect(car).toContainText('Bugün');
     await expect(car).toContainText('Taslak · 1 araç');
-    await expect(pano.locator('.tc-hf-sutun').nth(4)).toContainText('İş yok');
+    await expect(pano.locator('.tc-hf-sutun').nth(4).locator('.tc-hf-kart')).toHaveCount(0);
     await expect(pano).toContainText('Plana alınacak 1');
+    // Geniş ekranda kartlar gün sütununda, dar ekranda (899 ve altı) açık gelen bugünün listesinde görünür.
+    const genis = (page.viewportSize()?.width ?? 1280) >= 900;
+    const bugunYeri = genis ? car : pano.locator('.tc-hf-gun').nth(2);
+    await expect(bugunYeri.locator('.tc-hf-kart').filter({ hasText: 'ORN-P1' })).toBeVisible();
+    await expect(bugunYeri.locator('.tc-hf-bolum[data-yon="gelis"] .tc-hf-kart')).toContainText('Yolda');
+    await expect(pano.locator(genis ? '.tc-hf-gunler' : '.tc-hf-pano')).toBeHidden();
     expect(istenen[0]).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.yazmalar).toEqual([]);
@@ -56,12 +63,18 @@ test.describe('Sevk planı · Hafta', () => {
     const pano = page.getByRole('region', { name: 'Haftalık sevk planı' });
     await expect(pano.locator('.tc-hf-sutun')).toHaveCount(7, { timeout: 20_000 });
     const per = gun(istenen[0]!, 3);
-    await pano.locator('.tc-hf-sutun').nth(3).getByRole('button').click();
+    if ((page.viewportSize()?.width ?? 1280) >= 900) await pano.locator('.tc-hf-sutun').nth(3).locator('.tc-hf-gun-baslik').click();
+    else {
+      const per = pano.locator('.tc-hf-gun').nth(3);
+      await per.locator('summary').click();
+      await per.getByRole('button', { name: 'Günün planı' }).click();
+    }
     await expect(page).toHaveURL(new RegExp(`tarih=${per}`));
     await expect(page.getByRole('button', { name: 'Gün', exact: true, pressed: true })).toBeVisible();
     await expect(pano).toHaveCount(0);
     await page.getByRole('button', { name: 'Hafta', exact: true, pressed: false }).click();
     await expect(page.getByRole('region', { name: 'Haftalık sevk planı' }).locator('.tc-hf-sutun')).toHaveCount(7);
+    await expect(page.getByRole('region', { name: 'Haftalık sevk planı' }).locator('.tc-hf-gun-sayi').first()).toBeAttached();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
 
