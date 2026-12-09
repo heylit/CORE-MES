@@ -72,14 +72,7 @@
 .sa-talep-baslik > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-kip="kart"] .sa-talep-baslik > b { white-space: normal; }
 .sa-talep-baslik > small { color: var(--muted); font-size: var(--yazi-xs); }
-.sa-talep-durum { display: flex; flex-direction: column; align-items: flex-start; gap: var(--b-1); min-width: 0; }
-.sa-talep-rozetler { display: flex; flex-wrap: wrap; gap: var(--b-1); }
-.sa-talep-durum-alt { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--b-2); row-gap: var(--b-1); }
 .sa-talep-uyari { color: var(--hold); font-size: var(--yazi-xs); font-weight: 600; }
-.sa-talep-ilerleme { display: grid; grid-template-columns: repeat(5, var(--b-5)); gap: var(--cizgi-kalin); }
-.sa-talep-ilerleme > span { height: var(--b-1); border-radius: var(--b-1); background: var(--edge2); }
-.sa-talep-ilerleme > span[data-durum="bitti"] { background: var(--run); }
-.sa-talep-ilerleme > span[data-durum="simdi"] { background: var(--hazard); }
 .sa-talep-gecikti { color: var(--stop); font-size: var(--yazi-xs); font-weight: 600; }
 .sa-talep-acik { display: grid; gap: var(--b-2); padding-top: var(--b-2); min-width: 0; }
 .sa-talep-acik > p { margin: 0; }
@@ -334,3 +327,28 @@
 .sa-talep-kalem-tablo .tc-tablo-sag .sa-talep-kalem-hucre { align-items: flex-end; }
 /* 4088: kart arama kutusu hatayı kendisi işaretlemez; hata satırı varsa kutu kırmızı kenarlı olur. */
 .sa-talep-tablo .tc-tablo td.sa-talep-malzeme:has(> .sa-talep-alan-hata) .tc-alan-kutu { border-color: var(--stop); }
+
+/* Taleplerim kalem kalem: Nerede noktaları ve telefondaki kalem kartları. */
+.sa-nerede { display: inline-flex; flex-direction: column; gap: var(--pay-ince); }
+.sa-nerede-noktalar { display: inline-flex; gap: var(--b-1); }
+.sa-nerede-noktalar > span { width: var(--b-3); height: var(--b-2); border-radius: var(--yari-tam); background: var(--edge2); }
+.sa-nerede-noktalar > span[data-durum="bitti"] { background: var(--done); }
+.sa-nerede-noktalar > span[data-durum="simdi"] { background: var(--hazard); box-shadow: 0 0 0 var(--cizgi-ince) var(--hazard-ink); }
+.sa-nerede b { font-size: var(--yazi-xs); }
+.sa-kalemler-kart { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.sa-kalemler-kart > .tc-tablo-arac { min-width: 0; max-width: 100%; }
+.sa-kalem-kart .sa-talep-baslik > b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.sa-kalem-grup { display: flex; flex-direction: column; gap: var(--b-2); }
+.sa-kalem-grup h3 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); }
+.sa-kalem-grup[data-grup="sizde"] h3 { color: var(--hold); }
+.sa-kalem-kartlar { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.sa-kalem-kart {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-1) var(--b-2); padding: var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel-solid);
+}
+.sa-kalem-grup[data-grup="sizde"] .sa-kalem-kart { border-left: var(--cizgi) solid var(--hold); }
+.sa-kalem-miktar { align-self: start; font-size: var(--yazi-s); }
+.sa-kalem-kart .sa-nerede { grid-column: 1 / -1; }
+.sa-kalem-alt { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 var(--b-3); color: var(--muted); font-size: var(--yazi-xs); }
+.sa-kalem-alt .sa-talep-kalem-hucre { display: inline-flex; flex-direction: row; gap: var(--b-1); }
+.sa-kalem-ayrinti-dugme, .sa-kalem-ayrinti { grid-column: 1 / -1; min-width: 0; }
