@@ -41,7 +41,7 @@ function cevap(saatBasi: number, gizli: boolean, butce: number | null): Maskelen
     katkiPayi: g.katkiPayi, katkiOrani: g.katkiOrani, planlananKatkiOrani: g.planlananKatkiOrani,
     karRiski: { gecikmeGunu: 4, gunlukOran: 0.3, tutar: karRiski(g.katkiPayi, 0.3, 4), ceza: gecikmeCezasi(gelir, 0.1, null, 4) },
     kalemler: kalemKirilimi(tum), haftalar: haftalikBirikim(tum, dahil), sapanIsEmirleri: sapanIsEmirleri(tum, dahil),
-    genelGiderGizli: genelGiderGizliMi(tum),
+    genelGiderGizli: genelGiderGizliMi(tum), telafi: null,
   };
 }
 
@@ -98,7 +98,7 @@ describe('2663 genel gider gizli maskesi', () => {
   test('alan listesi sözleşmeyle bağlı: cevaba yeni alan eklenirse bu test maske kararını ister', () => {
     const bilinen = ['proje', 'siparis', 'fiyatGorunur', 'bugun', 'gelir', 'kurFarki', 'butce', 'hedef', 'plan', 'gerceklesen', 'bugunePlan', 'kalanPlan',
       'sapma', 'katkiPayi', 'katkiOrani', 'planlananKatkiOrani', 'karRiski', 'kalemler', 'haftalar', 'sapanIsEmirleri', 'eksikKalemler', 'eksikler',
-      'genelGiderGizli', 'ozet', 'fiyatsizMalzemeler'];
+      'genelGiderGizli', 'ozet', 'fiyatsizMalzemeler', 'telafi'];
     assert.deepEqual(Object.keys(projeMaliyetCevabi.shape).sort(), [...bilinen].sort());
   });
 
@@ -107,6 +107,12 @@ describe('2663 genel gider gizli maskesi', () => {
     const m = { malzemeNo: 7, stokKodu: 'ORN-HM-1', ad: null, miktar: 2, birim: 'kg' };
     assert.deepEqual(genelGiderGizliMaskesi({ ...gercek, fiyatsizMalzemeler: [m] }).fiyatsizMalzemeler, []);
     assert.equal('fiyatsizMalzemeler' in genelGiderGizliMaskesi(gercek), false);
+  });
+
+  test('4322 D3: gizli ayda telafi payının tutarları null, emir sayısı kalır; telafi yoksa null kalır', () => {
+    const gercek = cevap(120, true, null);
+    assert.deepEqual(genelGiderGizliMaskesi({ ...gercek, telafi: { emirSayisi: 2, plan: 300, gerceklesen: 450 } }).telafi, { emirSayisi: 2, plan: null, gerceklesen: null });
+    assert.equal(genelGiderGizliMaskesi(gercek).telafi, null);
   });
 
   test('gizli olmayan ayda cevap değişmez; gizlilik yalnız yük alan adımda (kişi ve fason adımı oran almaz)', () => {

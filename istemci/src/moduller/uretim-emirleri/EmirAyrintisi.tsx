@@ -30,6 +30,7 @@ import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGec
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ParcaGecmisi } from './Ogrenilenler.tsx';
 import { EmirDersSeridi } from './DersSeridi.tsx';
+import { TelafiBagi, TelafiPenceresi, useTelafiOgesi } from './Telafi.tsx';
 import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, saglamSayisi, zamanMetni } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
@@ -240,6 +241,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
   const bekleme = emir?.bekletme ?? null;
   const bekletOgesi = useBekletOgesi(emir);
   const gecmisOgesi = useGecmisGirisOgesi(emir);
+  const telafiOgesi = useTelafiOgesi(emir);
   const durum = emir ? durumGosterimi(emir) : { etiket: '', ton: 'bilgi' as const };
   const kontrolAdimlari = ayrinti.data?.adimlar ?? [];
   const malzemeNo = emir?.malzemeNo ?? null;
@@ -293,7 +295,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
     <Kart
       baslik={emir ? emir.emirNo : 'Üretim emri'}
       baslikEki={emir && <><Rozet ton={durum.ton}>{durum.etiket}</Rozet>{bekleme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{emir.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}{satirEki.smartes.gorunur && <> <SmartesEmirBasligi bilgi={satirEki.smartes.bilgi} hata={satirEki.smartes.hata} /></>}</>}
-      sag={emir && parcalar ? <div className="tc-emir-ust tc-emir-ust-sag">{parcalar.islemler(emir.id, [...bekletOgesi, ...gecmisOgesi])}</div> : undefined}
+      sag={emir && parcalar ? <div className="tc-emir-ust tc-emir-ust-sag">{parcalar.islemler(emir.id, [...bekletOgesi, ...gecmisOgesi, ...telafiOgesi])}</div> : undefined}
     >
       {ayrinti.isPending && <DurumKutusu durum="yukleniyor" />}
       {ayrinti.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(ayrinti.error, 'Emir alınamadı.')} yenile={() => { void ayrinti.refetch(); }} />}
@@ -313,6 +315,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             </div>
           </div>
           <TeslimBagi emirId={emir.id} />
+          <TelafiBagi emir={emir} />
           <EmrinTerminOnerisi emirId={emir.id} />
           {bekleme && <BeklemeSeridi emirId={emir.id} bilgi={bekleme} />}
           {emir.rotaBekliyor === true && <RotaBekliyorSeridi emirId={emir.id} />}
@@ -325,6 +328,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
           <YasamSeridi emir={emir} bekleme={bekleme} />
           <OzetKutulari emir={emir} veri={ayrinti.data} statu={satirEki.statu} bekleme={bekleme} kayitlariAc={() => { sekmeSec('kayitlar'); }} sonDurum={sonDurum} />
           <BekletPenceresi emirId={emir.id} emirNo={emir.emirNo} />
+          <TelafiPenceresi emir={emir} />
           {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}
           {emir.malzemeNo != null && <EmirDersSeridi emirId={emir.id} gecmisAc={() => { sekmeSec('gecmis'); }} />}
           {gecmisOgesi.length > 0 && <GecmisGirisPenceresi emirId={emir.id} emirNo={emir.emirNo} adet={emir.adet} />}

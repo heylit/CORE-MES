@@ -89,6 +89,26 @@ export function kayitToplami(k: MaliyetKaydi, dahil: readonly MaliyetKalemi[]): 
   return { plan, gerceklesen, bugunePlan: plan * oran, kalanPlan: plan * (1 - oran) };
 }
 
+// 4322 D3: telafi emirlerinin (hurda/red yeniden üretimi) payı; toplamlara dahildir, yalnız ayrıca gösterilir. Telafi emri yoksa null;
+// toplam bilinmiyorsa (gostergeler null) tutarlar da null. Bekleme finansmanı proje düzeyindedir, paya girmez.
+export function telafiPayi(
+  kayitlar: readonly MaliyetKaydi[], isEmriEmri: ReadonlyMap<number, number>, telafiEmirleri: ReadonlySet<number>, dahil: readonly MaliyetKalemi[],
+  toplamBilinir: boolean,
+): { emirSayisi: number; plan: number | null; gerceklesen: number | null } | null {
+  if (telafiEmirleri.size === 0) return null;
+  const emri = (k: MaliyetKaydi): number | undefined => (k.isEmri === null ? k.uretimEmriId : isEmriEmri.get(k.isEmri.isEmriId));
+  let plan = 0;
+  let gerceklesen = 0;
+  for (const k of kayitlar) {
+    const e = emri(k);
+    if (e === undefined || !telafiEmirleri.has(e)) continue;
+    const t = kayitToplami(k, dahil);
+    plan += t.plan;
+    gerceklesen += t.gerceklesen;
+  }
+  return { emirSayisi: telafiEmirleri.size, plan: toplamBilinir ? plan : null, gerceklesen: toplamBilinir ? gerceklesen : null };
+}
+
 const bolum = (pay: number, payda: number): number | null => (payda > 0 ? pay / payda : null);
 
 // PM-05: kalem kırılımı. Kalemin planı ya da gerçekleşeni bir kayıtta bilinmiyorsa o taraf null; sapma oranı bugüne kadarki plana göre.
@@ -680,7 +700,7 @@ export function aramaKalibi(ara: string): string | null {
 // ceza oranla değişmez, kalır. Genel gider bekleme finansmanının tabanına girmediği için (FINANSMAN_TABANI) finansman kalemi de kalır.
 export type MaskelenecekMaliyet = Pick<ProjeMaliyetCevabi,
   'butce' | 'hedef' | 'plan' | 'gerceklesen' | 'bugunePlan' | 'kalanPlan' | 'sapma' | 'katkiPayi' | 'katkiOrani' | 'planlananKatkiOrani'
-  | 'karRiski' | 'kalemler' | 'haftalar' | 'sapanIsEmirleri' | 'fiyatsizMalzemeler'>;
+  | 'karRiski' | 'kalemler' | 'haftalar' | 'sapanIsEmirleri' | 'fiyatsizMalzemeler' | 'telafi'>;
 export function genelGiderGizliMaskesi<T extends MaskelenecekMaliyet>(h: T): T {
   return {
     ...h,
@@ -697,6 +717,7 @@ export function genelGiderGizliMaskesi<T extends MaskelenecekMaliyet>(h: T): T {
     kalemler: h.kalemler.map((k) => (k.kalem === 'genel_gider' ? { ...k, plan: null, gerceklesen: null, sapmaOrani: null } : k)),
     haftalar: [],
     sapanIsEmirleri: [],
+    telafi: h.telafi === null ? null : { ...h.telafi, plan: null, gerceklesen: null },
     // 3384-c a: gizli ayda fiyatı bilinmeyen malzeme listesi ve Logo önerisi de gösterilmez.
     ...(h.fiyatsizMalzemeler === undefined ? {} : { fiyatsizMalzemeler: [] }),
   };

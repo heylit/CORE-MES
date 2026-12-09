@@ -1,6 +1,6 @@
 // Excel ile toplu emir (2627): "Yeni üretim emri" formunun alanları. Her satır yeni emirdir; ürünün yürürlükteki rotasından açılır
 // (`/rota/emre-kopyala-toplu`, tek transaction). Bölme, çok katmanlı emir ve sipariş satırı seçimi sayfada tek tek yapılır.
-import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TUR_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { AcilisSecenekleri, EmirTopluGuncelleCevabi, EmirTopluGuncelleSatiri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { EmreKopyalaTopluCevabi, EmreKopyalaTopluSatiri } from '#paylasilan/sozlesme/rota.ts';
 import { TOPLU_EN_COK, YazimReddi, gonderimNumaralari, sayfaTanimi, type ExcelTanimi, type ListeSecenegi, type PlanSatiri } from '../../../../ortak/excel/kurallar.ts';
@@ -61,7 +61,7 @@ export function emirTanimi(d: RrDurumu, secenekler: AcilisSecenekleri | null): E
         { anahtar: 'teslim', baslik: 'Teslim', tur: 'tarih', zorunlu: true },
         { anahtar: 'oncelik', baslik: 'Öncelik', tur: 'liste', liste: Object.entries(ONCELIK_ADI).map(([kod, ad]) => ({ kod, ad })), not: 'Boşsa Normal.' },
         { anahtar: 'durum', baslik: 'Durum', tur: 'liste', liste: [{ kod: 'serbest', ad: 'Planlı (plana girer)' }, { kod: 'taslak', ad: 'Taslak' }], not: 'Boşsa Planlı.' },
-        { anahtar: 'tur', baslik: 'Emir türü', tur: 'liste', liste: Object.entries(EMIR_TURU_ADLARI).map(([kod, ad]) => ({ kod, ad })), not: 'Boşsa Seri.' },
+        { anahtar: 'tur', baslik: 'Emir türü', tur: 'liste', liste: ELLE_SECILEN_TUR_ADLARI.map(([kod, ad]) => ({ kod, ad })), not: 'Boşsa Seri.' },
         { anahtar: 'proje', baslik: 'Proje', tur: 'liste', liste: (secenekler?.projeler ?? []).map((p) => ({ kod: p.kod, ad: p.ad })), genislik: 28 },
         { anahtar: 'rezerve', baslik: 'Stoktan rezerve', tur: 'evet-hayir', not: 'Boşsa Evet (formdaki gibi).' },
         { anahtar: 'aciklama', baslik: 'Açıklama', tur: 'metin', enUzun: 300, genislik: 36 },

@@ -32,3 +32,5 @@ export {
 } from './terminal-kurallari.ts';
 // 4320 D3: emir açma formu seçilen parçanın uygulanmalı notlarını gösterir; işaretliler açılan emrin onayı olarak yazılır.
 export { AcilisDersSeridi, useAcilisDersleri, type AcilisDersleri } from './DersSeridi.tsx';
+// 4322 a: Kalite Merkezi hurda ve red kararından sonra telafi açılışına emir sayfasının penceresiyle gider (tek pencere, tek kural).
+export { TELAFI_YETKISI, telafiAdresi } from './Telafi.tsx';

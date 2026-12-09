@@ -35,7 +35,7 @@ import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gore
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
-  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
+  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, muayeneBeklemesi, adimAdetleri,
@@ -145,6 +145,8 @@ export interface UretimEmriGirdisi {
   parcaCizimRevizyonId?: number | null;
   // 3438 a: kart ailesinin yürürlükteki revizyonu değilse ve emir sipariş kalemine bağlı değilse zorunlu neden.
   eskiRevizyonGerekcesi?: string | null;
+  // 4322 a: yalnız telafi açılışı verir (telafi.ts); kaynak kök emir, proje kaynağınkidir.
+  telafiKaynakEmirId?: number | null;
 }
 
 // Dışa açık komut işlemi kendisi arar: üst modülün ucunda aranan işlem bu komutun işlemi değildir.
@@ -347,7 +349,9 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
   if (!EMIR_TURLERI.includes(emirTuru)) throw dogrulama(EMIR_TURU_GECERSIZ, 'emirTuru');
   const projeId = g.projeId ?? null;
   const proje = projeId === null ? null : await projeGetir(db, projeId);
-  if (projeId === null && projeZorunluMu(emirTuru)) throw dogrulama(PROJE_ZORUNLU, 'projeId');
+  if (emirTuru === 'telafi' && (g.telafiKaynakEmirId ?? null) === null) throw dogrulama(EMIR_TURU_GECERSIZ, 'emirTuru');
+  // 4322 a (Risk x6): telafinin projesi kaynağınkidir; projesiz kaynağın telafisi projesiz açılır.
+  if (projeId === null && projeZorunluMu(emirTuru) && emirTuru !== 'telafi') throw dogrulama(PROJE_ZORUNLU, 'projeId');
   if (projeId !== null && proje?.durum !== 'aktif') throw dogrulama(PROJE_GECERSIZ, 'projeId');
   let siparisSatiriId = g.siparisSatiriId ?? null;
   // 2217 (2103-3 a): projenin siparişleri emir eklenene dek kilitli okunur (kimlik sırasıyla); eşzamanlı sipariş iptali bekler, sonra bu
@@ -414,7 +418,7 @@ async function basligiYaz(
     durum: g.taslak === true ? 'taslak' : 'planli', emirTuru: b.emirTuru, emirNo, projeId: b.proje?.id ?? null,
     siparisSatiriId: b.siparisSatiriId, patlatmaId: g.patlatmaId ?? null, teslimBagli: b.teslimBagli, siparisPartiId: b.siparisPartiId,
     acilisKaynagi: ek?.acilisKaynagi ?? null, rotaBekliyor: ek?.rotaBekliyor ?? false, eskiRevizyonGerekcesi: b.eskiRevizyonGerekcesi,
-    parcaRevizyonu: parca.yazi,
+    parcaRevizyonu: parca.yazi, telafiKaynakEmirId: g.telafiKaynakEmirId ?? null,
   }, acanId);
   return { id, parcaUyarisi: parca.uyari };
 }
@@ -1484,7 +1488,7 @@ export interface BolmeRotasi {
   revizyonunRotasi: (db: Db, revizyonId: number) => Promise<number | null>;
   emreKopyala: (db: Db, kullanici: Kullanici, revizyonId: number, g: {
     adet: number; teslim: string | null; baslangic?: string | null; oncelik: number; taslak: boolean; projeId: number | null; siparisSatiriId: number | null;
-    siparisPartiId: number | null; emirTuru: EmirTuru; aciklama?: string | null;
+    siparisPartiId: number | null; emirTuru: EmirTuru; aciklama?: string | null; telafiKaynakEmirId?: number | null;
   }) => Promise<{ uretimEmriId: number }>;
   rezervesiVar?: (db: Db, emirId: number) => Promise<boolean>;
 }
@@ -1505,6 +1509,8 @@ export async function partiyiBol(
   if ((g.birlesmeOpNo ?? null) === null) throw gecersiz(PARTI_BOL_KAPALI);
   await cokKatmanliDegil(db, id, COK_KATMANLI_DEGISMEZ);
   // 3099 (224): projesiz emirden proje isteyen türde parti açılmaz; türsüz bölme üstün türünü alır, denetim gerekmez.
+  const turIhlali = partiTuruIhlali(e.emirTuru, g.emirTuru);
+  if (turIhlali !== null) throw cakisma(turIhlali);
   if (g.emirTuru !== undefined && e.projeId === null && projeZorunluMu(g.emirTuru)) throw cakisma(TUR_PROJESIZ);
   // 3578: elle rota verildiyse tür aynı olsa da karşılaştırılır; geçersiz rota sessizce türün rotasına düşmez.
   const turFarkli = g.emirTuru !== undefined && g.emirTuru !== e.emirTuru;
@@ -1634,6 +1640,8 @@ async function dagit(
   // Partilerin türü ve rotası önce çözülür: ayrı emir olacak parti, yazmadan önce bütün koşullarıyla denetlenir.
   const kararlar: { adet: number; emirTuru: EmirTuru; ayri: { ad: string; revizyonId: number | null } | null }[] = [];
   for (const p of g.partiler) {
+    const turIhlali = partiTuruIhlali(e.emirTuru, p.emirTuru);
+    if (turIhlali !== null) throw cakisma(turIhlali);
     if (p.emirTuru !== undefined && e.projeId === null && projeZorunluMu(p.emirTuru)) throw cakisma(TUR_PROJESIZ);
     if (p.rotaId !== undefined && rota === undefined) throw gecersiz(PARTI_ROTASI_GECERSIZ);
     const tur = p.emirTuru ?? e.emirTuru;
@@ -1661,6 +1669,8 @@ async function dagit(
       const { uretimEmriId } = await rota.emreKopyala(db, kullanici, k.ayri.revizyonId!, {
         adet: k.adet, teslim: e.teslim, baslangic: e.baslangic, oncelik: e.oncelik, taslak: e.durum === 'taslak', projeId: e.projeId,
         siparisSatiriId: e.siparisSatiriId, siparisPartiId: null, emirTuru: k.emirTuru, aciklama: e.aciklama,
+        // 4322 (Risk n4): rotası seçilen telafi partisi de aynı kaynağın telafisidir (telafi türü kaynaksız yazılmaz).
+        telafiKaynakEmirId: k.emirTuru === 'telafi' ? e.telafiKaynakEmirId : null,
       });
       ayriEmirIdleri.push(uretimEmriId);
       partiEmirleri.push(uretimEmriId);
@@ -1736,6 +1746,8 @@ async function altPartiyiAc(
     // 4304: çok katmanlı emrin kolu (hatalı parça) üstün patlatmasıyla açılır: adımları düğümlerini taşır, alt düğüm adımı alt parçanın
     // donmuş rotasıyla çözülür. Kol böylece bölünmez, birleştirilmez (cokKatmanliDegil); hatalı parça katılımı bundan etkilenmez.
     patlatmaId: await s.emrinPatlatmasi(db, id),
+    // 4322 (Risk n1): telafinin kolu telafidir ve aynı kaynağı taşır (telafi türü kaynaksız yazılmaz).
+    telafiKaynakEmirId: (g.emirTuru ?? e.emirTuru) === 'telafi' ? e.telafiKaynakEmirId : null,
     // 3755: parti üst emrin parça revizyonuyla üretilir.
     parcaRevizyonu: e.parcaCizimRevizyonId === null || e.parcaCizimBelgeId === null ? null
       : { kod: e.parcaRevizyonKodu, belgeId: e.parcaCizimBelgeId, revizyonId: e.parcaCizimRevizyonId },
@@ -2759,6 +2771,8 @@ export interface ProjeIsEmri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null; istasyonAd: string | null;
   kaynakTur: 'makine' | 'kisi' | 'fason' | null; adet: number; saglam: number | null; birimSureDk: string | null; ayarSureDk: string | null;
   durum: 'bekliyor' | 'calisiyor' | 'tamam'; emirDurumu: s.ProjeIsEmriSatiri['emirDurumu']; bitis: string | null; siparisSatiriId: number | null;
+  // 4322 D3: proje maliyeti telafi emrini ayrı gösterir ve gelire saymaz.
+  emirTuru: EmirTuru;
 }
 export async function projeninIsEmirleri(db: Db, projeId: number): Promise<ProjeIsEmri[]> {
   const satirlar = await s.projeninIsEmirleriGetir(db, projeId);

@@ -57,6 +57,7 @@ const cevap = (fiyatGorunur: boolean, o: Partial<ProjeMaliyetCevabi> = {}): Proj
   eksikKalemler: ['fason'],
   eksikler: [],
   genelGiderGizli: false,
+  telafi: null,
   ozet: BOS_OZET,
   ...o,
 });
@@ -301,6 +302,25 @@ describe('Proje maliyet sekmesi', () => {
     expect(await screen.findByText('Gerçekleşen maliyet')).toBeTruthy();
     expect(screen.queryByText('Fiyatı bilinmeyen malzemeler')).toBeNull();
     expect(yollar.some((y) => y.includes('/logo/son-alislar'))).toBe(false);
+  });
+
+  it('4322 D3: telafi emirlerinin maliyeti ayrı kartta, toplamlara dahil yazısıyla; telafi yoksa kart yok, gizli ayda tutar "Gizli"', async () => {
+    sunucuKur(() => json(200, cevap(false, { telafi: { emirSayisi: 2, plan: 300, gerceklesen: 450 } })), { id: 1, ad: 'Deneme Planlamacı', islemler: ['finans.maliyet-oku'] });
+    cizdir();
+    const kart = (await screen.findByText('Telafi emirleri')).closest('div')!;
+    expect(kart.textContent).toContain('450 TL');
+    expect(kart.textContent).toContain('2 emir · plan 300 TL · toplamlara dahil');
+    cleanup();
+    sunucuKur(() => json(200, cevap(true)), { id: 1, ad: 'Deneme Müdür', islemler: ['finans.maliyet-oku'] });
+    cizdir();
+    expect(await screen.findByText('Gerçekleşen maliyet')).toBeTruthy();
+    expect(screen.queryByText('Telafi emirleri')).toBeNull();
+    cleanup();
+    sunucuKur(() => json(200, cevap(true, { genelGiderGizli: true, telafi: { emirSayisi: 1, plan: null, gerceklesen: null } })), { id: 1, ad: 'Deneme Müdür', islemler: ['finans.maliyet-oku'] });
+    cizdir();
+    const gizli = (await screen.findByText('Telafi emirleri')).closest('div')!;
+    expect(gizli.textContent).toContain('Gizli');
+    expect(gizli.textContent).toContain('1 emir · plan Gizli · toplamlara dahil');
   });
 
   it('sunucu hatasında iletiyi gösterir', async () => {

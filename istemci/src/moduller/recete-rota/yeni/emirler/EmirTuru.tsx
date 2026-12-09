@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TUR_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { Dugme, Secim } from '../../../../ortak/arayuz/index.ts';
 import type { useEmirKomutu } from './komut.ts';
 import { turAdi } from './gorunum.ts';
 import type { Emir } from './kurallar.ts';
 
-const TURLER = Object.entries(EMIR_TURU_ADLARI).map(([deger, baslik]) => ({ deger, baslik }));
+const TURLER = ELLE_SECILEN_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
 
 // Bölündükten sonra alt emrin (parti ya da kol) türü (3099): yalnız etiket ve kapanış maddesi değişir; adım, adet ve plan değişmez.
 // Geçerliliğe (açık emir, projesiz emirde proje isteyen tür) sahibinin ucu karar verir.

@@ -120,6 +120,17 @@ export async function denemeIsaretle(db: Db, kokler: readonly { tur: string; kim
   return satirlar.length;
 }
 
+// Türetilen kayıt (telafi emri gibi) kaynağının deneme işaretini alır: işaretli kaynak temizlenirken bağlı kayıt onu kilitlemez.
+export async function denemeIsaretiniDevret(db: Db, tur: string, kaynak: number, yeni: number): Promise<boolean> {
+  const satirlar = await db.sorgu<{ tur: string }>(
+    `INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id)
+     SELECT tur, $3, isaretleyen_id FROM ayarlar_deneme_isareti WHERE tur = $1 AND kimlik = $2
+     ON CONFLICT DO NOTHING RETURNING tur`,
+    [tur, kaynak, yeni],
+  );
+  return satirlar.length > 0;
+}
+
 export async function denemeIsaretiniKaldir(db: Db, kokler: readonly { tur: string; kimlik: number }[]): Promise<number> {
   const satirlar = await db.sorgu<{ tur: string }>(
     `DELETE FROM ayarlar_deneme_isareti i USING jsonb_to_recordset($1::jsonb) AS k(tur text, kimlik bigint)
