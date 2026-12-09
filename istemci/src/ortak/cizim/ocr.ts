@@ -150,10 +150,19 @@ async function yenidenOku(pdf: PdfBelgesi, n: number, P: OcrSayfasi, ilk: OcrOge
     const [x0, y0, w0, h0] = yenidenOkumaBolgesi(o), x = Math.max(0, x0), y = Math.max(0, y0);
     const b = [x, y, Math.min(P.w - x, w0 - (x - x0)), Math.min(P.h - y, h0 - (y - y0))];
     if (b[2]! < 8 || b[3]! < 8) continue;
-    const R = await pdfBolge(pdf, n, P.scale, b, f);
-    const it = await ocrGoruntu(R.img, { rotate: Math.abs(o.a) > 0.05 });
-    for (const q of it) { q.x = b[0]! + q.x / R.f; q.y = b[1]! + q.y / R.f; q.w /= R.f; q.h /= R.f; }
-    const yeni = satirBirlestir(it, o);
+    // Büyük yazı yüksek çarpanla OCR'ın en iyi okuduğu boydan çok büyür ("6 ±0.3" iki katta "6403" okunur): önce yazı boyu ~48 piksel olacak
+    // çarpan, okunmazsa genel çarpan denenir.
+    const fler = [...new Set([Math.max(0.5, Math.min(4, 48 / o.h)), f].map((k) => Math.round(k * 4) / 4))];
+    let yeni: MetinOgesi | null = null;
+    for (const k of fler) {
+      const R = await pdfBolge(pdf, n, P.scale, b, k);
+      const it = await ocrGoruntu(R.img, { rotate: Math.abs(o.a) > 0.05 });
+      for (const q of it) { q.x = b[0]! + q.x / R.f; q.y = b[1]! + q.y / R.f; q.w /= R.f; q.h /= R.f; }
+      yeni = satirBirlestir(it, o);
+      if (yeni) break;
+    }
+    // Yeniden okuma ilkinden kötü çıkabilir (dikey "19.9" ve "+0.1" ilk okumada ayrı ama doğru sözcüklerdi): o zaman ilk okumanın satırı.
+    yeni ??= satirBirlestir(out, o);
     if (yeni) out = satirlaDegistir(out, { ...yeni, conf: yeni.conf ?? 0 });
   }
   return out;

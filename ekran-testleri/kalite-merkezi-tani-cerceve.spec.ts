@@ -3,9 +3,9 @@ import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 4342: çerçeveli yazılar. Kutulu temel ölçü referans gibi seçilmemiş gelir; altıgen sınıf işareti ölçü sayılmaz, yanındaki ölçüye "Sınıf"
 // notu olur; "(2 YERDE)" ölçü değildir. Resim testte üretilen sentetik PDF'tir (ORN- yazılar, çerçeveler çizgi).
-function sentetikPdf(): Buffer {
+function sentetikPdf(ek: readonly [number, number, number, string][] = []): Buffer {
   // En az 8 yazı: daha azında okuyucu metin katmanını yok sayıp görüntüden (OCR) okur.
-  const yazilar: [number, number, number, string][] = [
+  const yazilar: [number, number, number, string][] = [...ek,
     [620, 60, 9, 'MALZEME: ORN-AL6061'], [620, 45, 9, 'ORN-PRC-0002 REV A'], [620, 30, 9, 'OLCEK 2:1'], [60, 80, 8, 'NOTLAR'],
     [60, 68, 8, '1. KESKIN KENARLARI KIR'], [200, 420, 11, '52 ±0,1'], [244, 420, 11, '(104)'], [420, 420, 11, '24.5'], [420, 300, 11, '(2 YERDE)'],
     [200, 300, 11, 'Ø12 H7'],
@@ -33,7 +33,7 @@ function sentetikPdf(): Buffer {
   return Buffer.concat(parcalar);
 }
 
-async function sahte(page: Page): Promise<void> {
+async function sahte(page: Page, ek: readonly [number, number, number, string][] = []): Promise<void> {
   const resim = {
     id: 1, malzemeNo: 900001, tur: 'resim', merkezBelgeId: 11, ozet: 'c'.repeat(64), ad: 'ORN- çerçeveli resim', revizyon: 'A', aktif: true, surum: 1,
     eklendi: '2026-12-01T08:00:00.000Z', gruplarSurum: 1, karakteristikSurum: 1, kontrolAsamasi: 'on_seri', kontrolTablosuSurum: 1,
@@ -42,7 +42,7 @@ async function sahte(page: Page): Promise<void> {
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: { pfmea: null, bagli: false } }));
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: 'ORN-PRC-0002', ad: 'Deneme kapak', aktif: true }] } }));
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: { resimler: [resim], alinmamis: 0, operasyonlar: [], numunePlanlari: [] } }));
-  await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: sentetikPdf(), contentType: 'application/pdf' }));
+  await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: sentetikPdf(ek), contentType: 'application/pdf' }));
   await page.route('**/api/kalite-merkezi/msa?*', (r) => r.fulfill({ json: { calismalar: [], esikler: { yeterli: 10, sinir: 30, ndcEnAz: 5 } } }));
   await page.route('**/api/kalite-merkezi/yeterlilik?*', (r) => r.fulfill({ json: { balonlar: [], esikler: { ppkEnAz: 1.67, enAzOlcum: 25 } } }));
 }
@@ -90,6 +90,37 @@ test('öneri listesi büyük yazıda da yer kaplar; Okuma ayarları araç şerid
     expect(await panel.evaluate((e) => getComputedStyle(e).backgroundColor), 'panel zemini opak').toMatch(/^rgb\(/);
     await page.screenshot({ path: bilgi.outputPath('okuma-ayarlari.png') });
   }
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
+});
+
+// Kullanıcı bulgusu (4342 dilim 4): not listesi parça parça okunuyordu. Numaralı madde devam satırıyla tek öğe olur, tek balon önerilir;
+// içindeki ölçü sözcüğü ("R0.5") ayrı ölçü gelmez.
+const NOTLAR: [number, number, number, string][] = [
+  [60, 160, 8, '1- HAM MALZEME ORN-STANDART PLAKADAN ISLENECEKTIR, KALINLIK'], [72, 148, 8, 'TOLERANSI TEDARIKCI BELGESINDEN ALINACAKTIR.'],
+  [60, 136, 8, '2- ORN KAPLAMA SONRASI OLCULER GECERLIDIR.'], [60, 124, 8, '3- AKSI BELIRTILMEDIKCE IC KOSELER'], [300, 124, 8, 'R0.5'],
+  [330, 124, 8, 'OLACAKTIR.'],
+];
+test('not maddeleri devam satırlarıyla tek öğe olur, içindeki ölçü ayrı önerilmez', async ({ page, ac, ag }, bilgi) => {
+  await sahte(page, NOTLAR);
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
+  await expect(oneriler).toBeVisible({ timeout: 20_000 });
+  const goster = oneriler.getByRole('button', { name: 'Göster' });
+  if (await goster.count()) await goster.first().click();
+  await expect(oneriler.getByText(/^Not 1 · HAM MALZEME .*KALINLIK TOLERANSI/)).toHaveCount(1);
+  await expect(oneriler.getByText(/^Not 2 · ORN KAPLAMA/)).toHaveCount(1);
+  await expect(oneriler.getByText(/^Not 3 · AKSI .* R0\.5 OLACAKTIR\.$/)).toHaveCount(1);
+  await expect(oneriler.getByText('not maddesi · 2 satır')).toHaveCount(1);
+  // Toleransı olmayan satırda boş ayraç kalmaz ("Not · " değil).
+  await expect(oneriler.getByText('Not', { exact: true })).toHaveCount(3);
+  await expect(oneriler.getByText('R0.5', { exact: true })).toHaveCount(0);
+  await expect(oneriler.getByText(/^TOLERANSI TEDARIKCI/)).toHaveCount(0);
+  // Uzun madde tek satıra kesilmez: Not 1 iki satırdan uzun yazı alanı kaplar.
+  const not1 = oneriler.getByText(/^Not 1 ·/);
+  expect((await not1.boundingBox())?.height ?? 0, 'madde sarar').toBeGreaterThan(30);
+  await not1.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
+  await page.screenshot({ path: bilgi.outputPath('not-maddeleri.png') });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });

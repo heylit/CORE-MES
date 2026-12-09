@@ -63,10 +63,10 @@ export function kutuluOlcu(s: string): string | null {
 export function artiEksiDuzelt(s: string): string {
   return s.replace(/^(\S*\d)\s*[+£±]\s?0(\d)$/, '$1 ±0.$2').replace(/^(\S*\d)\s*[+£±]\s?(\d*[.,]\d+)$/, '$1 ±$2');
 }
-// 4342: ± okunamayan yazı (+, £ ya da sayıya katılmış "20.5202") bölgesi yüksek çözünürlükte yeniden okunur.
+// 4342: ± okunamayan yazı (+, £ ya da sayıya katılmış "20.5202"; "6 ±0.3" yerine "§:03") bölgesi yüksek çözünürlükte yeniden okunur.
 export const yenidenOkunmali = (o: Pick<MetinOgesi, 's' | 'a'>): boolean => {
   const t = o.s.trim();
-  return /\d/.test(t) && (Math.abs(o.a) < 0.05 || Math.abs(o.a + Math.PI / 2) < 0.05) && (/[+£±]/.test(t) || /\d[.,]\d{3,}$/.test(t));
+  return /\d/.test(t) && (Math.abs(o.a) < 0.05 || Math.abs(o.a + Math.PI / 2) < 0.05) && (/[+£±§$¢]/.test(t) || /\d[.,]\d{3,}$/.test(t));
 };
 // Sayı ile hemen sağındaki sapma ayrı sözcük okunmuşsa ("6" ve "0.3"; ± kaybolmuş) sayı da yeniden okunur.
 export function yenidenOkunacaklar<T extends MetinOgesi>(ogeler: readonly T[]): T[] {
@@ -89,14 +89,18 @@ export function satirBirlestir(ogeler: readonly MetinOgesi[], asil: MetinOgesi):
   const ca = Math.cos(asil.a), sa = Math.sin(asil.a);
   const yerel = (o: MetinOgesi) => ({ o, u: o.x * ca + o.y * sa, v: o.x * sa - o.y * ca });
   const a0 = yerel(asil), um = a0.u + asil.w / 2;
-  const satir = ogeler.filter((o) => Math.abs(o.a - asil.a) < 0.05).map(yerel).filter((q) => Math.abs(q.v - a0.v) < 0.5 * asil.h).sort((p, q) => p.u - q.u);
+  const aday = ogeler.filter((o) => Math.abs(o.a - asil.a) < 0.05).map(yerel).filter((q) => Math.abs(q.v - a0.v) < 0.5 * asil.h);
+  // Ölçü okunun uçları küçük "2" ya da "2." okunur: satırın en büyük yazısının yarısından küçükler düşer.
+  const hEn = aday.reduce((m, q) => Math.max(m, q.o.h), 0);
+  const satir = aday.filter((q) => q.o.h >= 0.45 * hEn).sort((p, q) => p.u - q.u);
   let i = satir.findIndex((q) => q.u <= um && q.u + q.o.w >= um);
   if (i < 0) i = satir.findIndex((q) => q.u + q.o.w >= a0.u);
   if (i < 0) return null;
   let bas = i, son = i;
   while (bas > 0 && satir[bas]!.u - (satir[bas - 1]!.u + satir[bas - 1]!.o.w) < 1.2 * asil.h) bas--;
   while (son < satir.length - 1 && satir[son + 1]!.u - (satir[son]!.u + satir[son]!.o.w) < 1.2 * asil.h) son++;
-  const grup = satir.slice(bas, son + 1), metin = artiEksiDuzelt(grup.map((q) => q.o.s).join(' ').replace(/\s+/g, ' ').trim());
+  // Yüksek çözünürlükte "±0" çoğu zaman "Ø" okunur ("19.9 Ø.1").
+  const grup = satir.slice(bas, son + 1), metin = artiEksiDuzelt(grup.map((q) => q.o.s).join(' ').replace(/\s+/g, ' ').trim().replace(/(\d) [Øø]\.(\d+)$/, '$1 ±0.$2'));
   if (!/^\S*\d ±\d*[.,]\d+$/.test(metin)) return null;
   const ilk = grup[0]!, sonu = grup[grup.length - 1]!;
   return {
@@ -207,6 +211,47 @@ export const olcuTuruAdi = (p: Pick<TolSonucu, 'kind' | 'gdtName'>): string =>
 const enKucuk = (l: readonly number[]): number => Math.min.apply(null, l as number[]);
 const enBuyuk = (l: readonly number[]): number => Math.max.apply(null, l as number[]);
 
+// Not maddeleri (4342): yatay parçalar satır olur (aynı taban çizgisi, yakın boy); madde numarasıyla başlayan düz yazı satırı maddeyi açar,
+// altındaki numarasız satırlar (satır aralığı en çok 1.9 yazı boyu, madde başından solda değil) maddeye eklenir. Tek başına numaralı satır
+// not sayılmaz: hizalı en az iki madde gerekir.
+interface NotParcasi { txt: string; u0: number; u1: number; cy: number; h: number }
+interface NotSatiri<P extends NotParcasi> { x0: number; x1: number; y: number; h: number; metin: string; segs: P[] }
+export const NOT_MADDESI = /^\[?\s*(\d{1,2})\s*\]?\s*[-.)|]?\s+(?=\S)/;
+const MADDE_NO = /^\[?\s*\d{1,2}\s*\]?\s*[-.)|]?$/;
+export function notMaddeleri<P extends NotParcasi>(parcalar: readonly P[]): { no: string; metin: string; satirlar: NotSatiri<P>[] }[] {
+  const satirlar: NotSatiri<P>[] = [];
+  const ekle = (r: NotSatiri<P>, p: P) => { r.segs.push(p); r.x0 = Math.min(r.x0, p.u0); r.x1 = Math.max(r.x1, p.u1); };
+  const sirali = [...parcalar].sort((a, b) => a.cy - b.cy || a.u0 - b.u0);
+  // Çerçeveli madde numarası ("[8]") satırdan uzun boylu okunur; boy oranına bakılmadan sağındaki satırın başına eklenir.
+  const yalnizNo = (p: P) => MADDE_NO.test(p.txt.trim());
+  for (const p of sirali.filter((q) => !yalnizNo(q))) {
+    const r = satirlar.find((q) => Math.abs(q.y - p.cy) < 0.45 * Math.min(q.h, p.h) && p.h / q.h > 0.6 && p.h / q.h < 1.6);
+    if (r) ekle(r, p); else satirlar.push({ x0: p.u0, x1: p.u1, y: p.cy, h: p.h, metin: '', segs: [p] });
+  }
+  for (const p of sirali.filter(yalnizNo)) {
+    const r = satirlar.filter((q) => Math.abs(q.y - p.cy) < 0.5 * Math.max(q.h, p.h) && q.x0 > p.u0 && q.x0 - p.u1 < 3 * q.h)
+      .sort((a, b) => a.x0 - b.x0)[0];
+    if (r) ekle(r, p); else satirlar.push({ x0: p.u0, x1: p.u1, y: p.cy, h: p.h, metin: '', segs: [p] });
+  }
+  for (const r of satirlar) r.metin = r.segs.sort((a, b) => a.u0 - b.u0).map((q) => q.txt.trim()).join(' ').replace(/\s+/g, ' ');
+  const bas = satirlar.filter((r) => NOT_MADDESI.test(r.metin) && duzyaziMi(r.metin.replace(NOT_MADDESI, '')));
+  const hizali = bas.filter((r) => bas.some((q) => q !== r && Math.abs(q.x0 - r.x0) < 2 * r.h && Math.abs(q.y - r.y) < 6 * r.h));
+  const maddeler: { no: string; metin: string; satirlar: NotSatiri<P>[] }[] = [];
+  for (const r of hizali) {
+    const grup = [r];
+    for (;;) {
+      const son = grup[grup.length - 1]!;
+      const alt = satirlar.filter((q) => q.y > son.y + 0.5 * son.h && q.y - son.y < 1.9 * son.h && q.x0 >= r.x0 - 0.5 * r.h && q.x0 < r.x1)
+        .sort((a, b) => a.y - b.y)[0];
+      if (!alt || bas.includes(alt) || !/[A-Za-zÇĞİÖŞÜçğıöşü]{3,}/.test(alt.metin)) break;
+      grup.push(alt);
+    }
+    const m = NOT_MADDESI.exec(r.metin)!;
+    maddeler.push({ no: m[1]!, metin: grup.map((q, i) => (i ? q.metin : q.metin.slice(m[0].length))).join(' '), satirlar: grup });
+  }
+  return maddeler;
+}
+
 // Metin parçalarından ölçü önerileri (pdfDims).
 export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secenek?: OkumaSecenegi): OlcuListesi {
   const opt = secenek ?? {};
@@ -243,8 +288,16 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     if (!ink) return null;
     const h = sg.h, len = sg.u1 - sg.u0, m0 = sg.u0 + len * 0.3, m1 = sg.u1 - len * 0.3;
     if (len < h * 0.4) return null;
+    // Tek uçta bitmesi yeten (sınıf işareti) kenar, yazıdan sonra kısa bir boşlukla kesiliyorsa da biter: ötede başka bir yazı ya da
+    // altı çizili başlık olabilir (4342: not listesinin yanındaki altıgen).
+    const kesik = (u0: number, u1: number, vo: number) => {
+      const n = Math.max(1, Math.round((u1 - u0) / (h * 0.2)));
+      for (let k = 0; k < n; k++) if (kenar(sg, u0 + (u1 - u0) * k / n, u0 + (u1 - u0) * (k + 1) / n, vo) < 0.15) return true;
+      return false;
+    };
     const bitiyor = (vo: number) => {
-      const sol = kenar(sg, sg.u0 - h * 1.4, sg.u0 - h * 0.7, vo) < 0.3, sag = kenar(sg, sg.u1 + h * 0.7, sg.u1 + h * 1.4, vo) < 0.3;
+      const sol = kenar(sg, sg.u0 - h * 1.4, sg.u0 - h * 0.7, vo) < 0.3 || (!ikiUc && kesik(sg.u0 - h * 1.4, sg.u0, vo));
+      const sag = kenar(sg, sg.u1 + h * 0.7, sg.u1 + h * 1.4, vo) < 0.3 || (!ikiUc && kesik(sg.u1, sg.u1 + h * 1.4, vo));
       return ikiUc ? sol && sag : sol || sag;
     };
     let ust: number | null = null, alt: number | null = null;
@@ -262,8 +315,18 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
   const siniflar: { n: string; cx: number; cy: number; w: number; h: number; a: number }[] = [];
   for (let i = ink ? it.length - 1 : -1; i >= 0; i--) {
     const o = it[i]!, m = SINIF.exec(o.s); if (!m) continue;
-    const L = o.s.length, u0 = o.u + o.w * m.index / L, u1 = o.u + o.w * (m.index + m[0].length) / L;
-    if (cerceve({ a: o, v: o.v, h: o.h, u0, u1 }, false) !== 'altigen') continue;
+    const L = o.s.length;
+    let u0 = o.u + o.w * m.index / L, u1 = o.u + o.w * (m.index + m[0].length) / L, fr = cerceve({ a: o, v: o.v, h: o.h, u0, u1 }, false);
+    // OCR kutusu dikey yazıda bozuk gelebilir (4342: "104)" yalnız son karakterin kutusu): rakam sayısından tahmini boyla, kutunun
+    // çevresinde yazı boyunun yarısı adımlarla kaydırılarak yeniden bakılır.
+    if (fr !== 'altigen' && opt.ocr && o.w < o.h * 0.25 * L) {
+      const c0 = (u0 + u1) / 2, yari = o.h * 0.32 * m[0].replace(/\D/g, '').length;
+      for (const k of [0, -0.5, 0.5, -1, 1, -1.5, 1.5]) {
+        const c = c0 + k * o.h, d = cerceve({ a: o, v: o.v, h: o.h, u0: c - yari, u1: c + yari }, false);
+        if (d === 'altigen') { u0 = c - yari; u1 = c + yari; fr = d; break; }
+      }
+    }
+    if (fr !== 'altigen') continue;
     const c = P({ a: o, v: o.v }, (u0 + u1) / 2, o.h * 0.35);
     siniflar.push({ n: m[0].replace(/\D/g, ''), cx: c[0], cy: c[1], w: u1 - u0, h: o.h, a: o.a });
     const once = o.s.slice(0, m.index).trim(), sonra = o.s.slice(m.index + m[0].length).trim();
@@ -495,17 +558,39 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     if (o.on && (onayIster(o) || tablo)) o.on = false;
     out.push(o);
   }
-  // Sınıf işareti en yakın ölçüye not olarak eklenir (yazı kutusunun kenarına uzaklık, en çok altı yazı boyu).
+  // 4342: not maddeleri ("1- ...", "[8] ...") devam satırlarıyla tek öğe olur ve tek kontrol noktası önerilir (sınırsız, Geçer / Geçmez).
+  // OCR bir satırı boşluklarından parçalara böler; aynı taban çizgisindeki parçalar önce satır olur.
+  // Notun içindeki ölçü sözcükleri ("R0.3") de satıra girer; tek başına ölçü satırı devam satırı sayılmaz (notMaddeleri).
+  const notlar = notMaddeleri(segs.filter((q) => q.ang === 0 && !q.stack && q.tag !== 'border'));
+  for (const n of notlar) {
+    const x0 = enKucuk(n.satirlar.map((q) => q.x0)), x1 = enBuyuk(n.satirlar.map((q) => q.x1)), h = n.satirlar[0]!.h;
+    const y0 = n.satirlar[0]!.y - h / 2, y1 = n.satirlar[n.satirlar.length - 1]!.y + h / 2;
+    for (const q of n.satirlar) for (const sg of q.segs) sg.tag = 'notes';
+    // Notun içindeki sayılar ("3 MM", "0.3±0.1X45°") ayrı ölçü önerilmez.
+    for (let i = out.length - 1; i >= 0; i--) { const o = out[i]!; if (o.tx >= x0 && o.tx <= x1 && o.ty >= y0 && o.ty <= y1) out.splice(i, 1); }
+    const nom = 'Not ' + n.no + ' · ' + n.metin;
+    out.push({
+      x: x0 - h * 1.4, y: n.satirlar[0]!.y, tx: x0 + h, ty: n.satirlar[0]!.y, ar: [(x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) / 2, (y1 - y0) / 2, 0],
+      l: 'Not', nom: nom.length > 80 ? nom.slice(0, 79).trimEnd() + '…' : nom, tol: '', min: 0, max: 0, tool: '', gauge: true, raw: n.metin, unknown: false, note: '',
+      kind: 'note', ref: false, conf: 0.5, lvl: 'mid', why: 'not maddesi' + (n.satirlar.length > 1 ? ' · ' + String(n.satirlar.length) + ' satır' : ''), on: false,
+      ...(opt.ocr ? { ocr: true } : {}),
+    });
+  }
+  // Sınıf işareti en yakın ölçüye not olarak eklenir (yazı kutusunun kenarına uzaklık, en çok altı yazı boyu). Not maddesinin kutusu
+  // satırları kapsar: uzaklık kutunun kenarına ölçülür.
+  const uzaklik = (o: OlcuOnerisi, k: { cx: number; cy: number; w: number }) => (o.kind === 'note'
+    ? Math.hypot(Math.max(0, Math.abs(k.cx - o.ar[0]) - o.ar[2]), Math.max(0, Math.abs(k.cy - o.ar[1]) - o.ar[3])) - k.w / 2
+    : Math.hypot(o.tx - k.cx, o.ty - k.cy) - o.ar[2] - k.w / 2);
   for (const k of siniflar) {
     let en: OlcuOnerisi | null = null, ed = k.h * 6;
-    for (const o of out) { const d = Math.hypot(o.tx - k.cx, o.ty - k.cy) - o.ar[2] - k.w / 2; if (d < ed) { ed = d; en = o; } }
+    for (const o of out) { const d = uzaklik(o, k); if (d < ed) { ed = d; en = o; } }
     if (en) en.note = (en.note ? en.note + ' · ' : '') + 'Sınıf ' + k.n;
   }
   // Eski okuyucuyla eşlik: sınıf işareti yoksa istatistikte alan da yoktur.
   if (siniflar.length) st.sinif = siniflar.length;
-  // Okuma sırası: yukarıdan aşağı, soldan sağa (bantlı).
+  // Okuma sırası: yukarıdan aşağı, soldan sağa (bantlı); alt alta duran not maddeleri bant içinde de satır sırasıyla.
   const band = Math.max(modalH * 6, H / 24);
-  out.sort((p, q) => Math.floor(p.ty / band) - Math.floor(q.ty / band) || p.tx - q.tx);
+  out.sort((p, q) => Math.floor(p.ty / band) - Math.floor(q.ty / band) || (p.kind === 'note' && q.kind === 'note' ? p.ty - q.ty : p.tx - q.tx));
   out.forEach((o) => { st[o.lvl]++; });
   st.found = out.length;
   out.stats = st;
@@ -622,3 +707,4 @@ export function yaziMaskele<G extends { data: { [i: number]: number }; width: nu
   }
   return img;
 }
+
