@@ -59,11 +59,11 @@ const TEK_MADDELI = new Set<string>(['Üretim Terminali']);
 for (const [yol, menuAdi, madde] of SERITLI) {
   test(`${yol}: yeni ekranda kabuğun şeridi durur`, async ({ page, ac }) => {
     await ac(yol);
-    // Telefonda tek maddelik şerit çizilmez (618c); madde DOM'da kalır, seçili madde aynıdır. Üretim Terminali geniş düzende
-    // (900 px ve üstü) kendi şeridini kabuğun üst çubuğuna koyar, tek maddelik şerit orada da çizilmez (2052-1 a).
+    // Telefonda tek maddelik şerit çizilmez (618c); madde DOM'da kalır, seçili madde aynıdır. Üretim Terminali her genişlikte kendi
+    // şeridini kabuğun üst çubuğuna koyar (geniş 2052-1 a, telefon ve dik tablet 4294), tek maddelik şerit orada da çizilmez.
     const menu = page.locator(`nav[aria-label="${menuAdi} menüsü"]`);
     const en = page.viewportSize()?.width ?? 0;
-    if (TEK_MADDELI.has(menuAdi) && (en < 768 || (menuAdi === 'Üretim Terminali' && en >= 900))) await expect(menu, yol).toBeHidden();
+    if (TEK_MADDELI.has(menuAdi) && (en < 768 || menuAdi === 'Üretim Terminali')) await expect(menu, yol).toBeHidden();
     else await expect(menu, yol).toBeVisible();
     await expect(menu.locator('[aria-current="page"]'), yol).toHaveText(new RegExp(`^${madde}`));
     await expect(page.getByRole('tablist', { name: 'Üretim Hazırlık' }), yol).toHaveCount(0);

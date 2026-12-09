@@ -303,9 +303,9 @@ describe('A1 Üretim Terminali', () => {
     try {
       sunucuKur({ ...YONETICI, istasyon: 'IST-1' }, sunucu());
       arkonAc('/uretim-terminali');
-      if (dar) await screen.findAllByRole('button', { name: 'İş kartı okut' }, { timeout: 10000 }); else await ekran();
-      // 3883 madde 8, 9: genişte üst çubukta "İş kartı okut" ve "Çağrı" yok; telefonda simge düğmeleri kalır.
-      expect(screen.queryAllByRole('button', { name: 'İş kartı okut' }).length > 0).toBe(dar);
+      if (dar) await screen.findByRole('navigation', { name: 'Terminal görünümleri' }, { timeout: 10000 }); else await ekran();
+      // 3883 madde 8, 9: genişte üst çubukta "İş kartı okut" ve "Çağrı" yok. 4294: telefonda kart okutma Daha penceresinde ("Refakat kartı okut"), üst çubukta yok.
+      expect(screen.queryByRole('button', { name: 'İş kartı okut' })).toBeNull();
       for (const ad of ['Tema değiştir', 'Menü', 'Vardiya özeti ve devir']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Kartı okut' })).toBeNull();
     } finally {
@@ -1111,14 +1111,15 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
   }, 40000);
 
   // 3155 (3157 a): el okuyucusu olmayan istasyonda aynı okutma "İş kartı okut" düğmesinden, kamera penceresiyle yapılır (3298 adı).
-  // 3883 madde 8: kamerayla okutma düğmesi telefonun üst çubuğundadır (genişte kart el okuyucuyla okunur).
+  // 3883 madde 8: kamerayla okutma telefondadır (genişte kart el okuyucuyla okunur); 4294: Daha penceresinde "Refakat kartı okut".
   const telefonda = () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
   };
   afterEach(() => { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); });
   const pencereyeOkut = async (kod: string) => {
-    fireEvent.click((await screen.findAllByRole('button', { name: 'İş kartı okut' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Daha' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Diğer görünümler' })).getByRole('button', { name: 'Refakat kartı okut' }));
     const kutu = within(await screen.findByRole('dialog', { name: 'Refakat kartını okut' })).getByRole('textbox', { name: 'Kod' });
     fireEvent.change(kutu, { target: { value: kod } });
     fireEvent.submit(kutu.closest('form')!);
@@ -1150,8 +1151,8 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
-  // Düğme iki yerde çizilir (geniş şerit ve dar şerit); ikisi de önizlemede kapalı olmalı.
-  it.each([['geniş ekranda', null], ['telefonda', 360]] as const)('önizleme kipinde "İş kartı okut" düğmesi yok (%s; önizleme teslim almaz, iş açmaz)', async (_ad, en) => {
+  // Düğme iki yerde çizilir (geniş şeritte "İş kartı okut", telefonda Daha penceresinde "Refakat kartı okut"); ikisi de önizlemede yok.
+  it.each([['geniş ekranda', null], ['telefonda', 360]] as const)('önizleme kipinde kart okutma düğmesi yok (%s; önizleme teslim almaz, iş açmaz)', async (_ad, en) => {
     if (en !== null) {
       Object.defineProperty(window, 'innerWidth', { value: en, configurable: true });
       Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
@@ -1165,6 +1166,15 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
       if (en === null) expect((await screen.findAllByRole('button', { name: 'Uzak mod' }, { timeout: 10000 })).length).toBeGreaterThan(0);
       else await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust')).not.toBeNull(); }, { timeout: 10000 });
       expect(screen.queryByRole('button', { name: 'İş kartı okut' })).toBeNull();
+      if (en !== null) {
+        // 4294 P1: önizlemede şerit çerçevenin içinde kalır, kabuğun üst çubuğuna taşınmaz.
+        expect(document.querySelector('.tc-ay1-kabukta')).toBeNull();
+        expect(document.querySelector('.tc-ay1-dar[data-uygulama] > .tc-ay1-mobil-ust')).not.toBeNull();
+        fireEvent.click(within(screen.getByRole('navigation', { name: 'Terminal görünümleri' })).getByRole('button', { name: 'Daha' }));
+        const daha = await screen.findByRole('dialog', { name: 'Diğer görünümler' });
+        expect(within(daha).getAllByRole('button').length).toBeGreaterThan(1);
+        expect(within(daha).queryByRole('button', { name: 'Refakat kartı okut' })).toBeNull();
+      }
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
     }
