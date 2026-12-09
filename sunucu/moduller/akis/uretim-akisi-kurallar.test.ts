@@ -169,6 +169,8 @@ test('4248 G5: üretim satırında Nereden açık isteğin kaynağı, yoksa durd
   const yalin = adimYerleri(satir, o, 5, R);
   assert.deepEqual([yalin.giren?.malzemeId, yalin.cikan, yalin.nereden?.konumId, yalin.nereden?.rota, yalin.nereden?.islem], [7, 5, 20, true, null]);
   assert.deepEqual([yalin.nereye?.konumId, yalin.nereye?.rota, yalin.nereye?.islem], [20, false, null]);
+  // 4338: rota Nereye'si istasyonun kendisiyse teslimsiz çıktı (istasyonda kalan) rota işaretlidir.
+  assert.deepEqual([adimYerleri(satir, o, 5, { girisKonumId: 19, nereyeKonumId: 20 }).nereye?.rota], [true], 'istasyonda kalır rota');
   const istendi = adimYerleri(satir, { ...o, neredenIstek: { id: 8, durum: 'istendi', kaynakIstasyon: null } }, 5, R);
   assert.deepEqual([istendi.nereden?.tur, istendi.nereden?.ad, istendi.nereden?.islem], ['depo', 'Depo', { tur: 'istek', id: 8, durum: 'istendi', hareketId: null }]);
   const baskadan = adimYerleri(satir, { ...o, neredenIstek: { id: 9, durum: 'alindi', kaynakIstasyon: { id: 6, ad: 'ORN-İst 2' } } }, 5, R);

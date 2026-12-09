@@ -2370,6 +2370,8 @@ export interface EmirAdimi {
   // 3705: adımın kendi operasyon tipi (zorunlu alan); rotasız ve plan dışı adımda da dolu.
   operasyonTipiId: number;
   emirDurumu: UstEmirSatiri['durum'];
+  // 1248 a: öncül listeli adımda öncüllerin iş emri kimlikleri (boş: dal başı); listesiz (eski) adımda null, önceki sıra öncüldür.
+  onculIsEmriIdleri: number[] | null;
 }
 export async function emirAdimlari(db: Db, emirIdleri: readonly number[]): Promise<EmirAdimi[]> {
   const tekil = [...new Set(emirIdleri)];
@@ -2379,6 +2381,7 @@ export async function emirAdimlari(db: Db, emirIdleri: readonly number[]): Promi
   return (await s.isEmirleriGetir(db, [...emirler.keys()])).map((i) => ({
     isEmriId: i.id, uretimEmriId: i.uretimEmriId, opNo: i.opNo, ad: i.ad, durum: i.durum, istasyonId: i.istasyonId,
     fason: i.fasonFirmaId !== null || i.fasonFirmasiz, operasyonTipiId: i.operasyonTipiId, emirDurumu: emirler.get(i.uretimEmriId)!,
+    onculIsEmriIdleri: i.onculler === null ? null : i.onculler.map((o) => o.id),
   }));
 }
 

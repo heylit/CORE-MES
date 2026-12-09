@@ -715,7 +715,7 @@ export function rotaFarki(A: readonly Adim[], B: readonly Adim[], ad: FarkAdlari
     else if (fasonMu(s) && o.fasonId !== s.fasonId) ch.push(!s.fasonId ? 'fason firma kaldırıldı' : o.fasonId ? 'fason firma değişti' : 'fason firma seçildi');
     if (adimDali(o) !== adimDali(s)) ch.push(`dal ${adimDali(o) ?? 'ana hat'} → ${adimDali(s) ?? 'ana hat'}`);
     if ((o.ciktiId ?? null) !== (s.ciktiId ?? null)) ch.push(`çıktı ${o.ciktiId ? ad.malzeme(o.ciktiId) : 'statülü'} → ${s.ciktiId ? ad.malzeme(s.ciktiId) : 'statülü'}`);
-    if ((o.girisYeriId ?? null) !== (s.girisYeriId ?? null)) ch.push(s.girisYeriId ? 'giriş yeri seçildi' : 'giriş yeri istasyonun yeri');
+    if ((o.girisYeriId ?? null) !== (s.girisYeriId ?? null)) ch.push(s.girisYeriId ? 'giriş yeri seçildi' : 'giriş yeri varsayılan');
     if ((o.cikisYeriId ?? null) !== (s.cikisYeriId ?? null)) ch.push(s.cikisYeriId ? 'çıkış yeri seçildi' : 'çıkış yeri istasyonun yeri');
     if (J(adimBirlesen(o)) !== J(adimBirlesen(s))) ch.push(`birleşen ${adimBirlesen(o).join(', ') || 'yok'} → ${adimBirlesen(s).join(', ') || 'yok'}`);
     if (ch.length) out.push(`${nm(s)}: ${ch.join('; ')}`);
@@ -738,6 +738,18 @@ export const ciktiEngeli = (m: Malzeme, rotali: (id: string) => boolean): string
 export const ciktiYaz = (a: Adim, id: string | null): Adim => ({ ...a, ciktiId: id });
 // 4248 R: adımın varsayılan giriş ve çıkış yeri (stok konumu); null istasyonun yeri.
 export const adimYeriYaz = (a: Adim, alan: 'girisYeriId' | 'cikisYeriId', id: string | null): Adim => ({ ...a, [alan]: id });
+// 4338: boş giriş yerinin varsayılanı, sunucunun kuralıyla aynı (stok rota-yeri): tek öncül fason değilse onun çıkış yeri, yoksa istasyonu;
+// ilk adım, dal başı, birleşen adım, fason ya da istasyonsuz öncülde adımın kendi istasyonu.
+export function girisVarsayilani(
+  onculler: readonly Pick<Adim, 'fasonId' | 'fason' | 'stationId' | 'machineId' | 'cikisYeriId'>[], kendi: string, istasyonKodu: (id: string) => string | undefined,
+): string {
+  const o = onculler.length === 1 ? onculler[0]! : null;
+  if (o === null || fasonMu(o)) return kendi;
+  if (o.cikisYeriId) return 'Önceki adımın çıkış yeri';
+  if (!o.stationId) return kendi;
+  const kod = istasyonKodu(o.stationId);
+  return `Önceki istasyonun yeri${kod ? ` (${kod})` : ''}`;
+}
 const YER_TURU_ADI: Readonly<Record<string, string>> = { istasyon: 'İstasyon', ara_alan: 'Ara alan', raf_gozu: 'Depo', depo_zemini: 'Depo' };
 export const adimYeriBasligi = (y: { code: string; name: string | null; tur: string }): string =>
   `${YER_TURU_ADI[y.tur] ?? 'Yer'} · ${[y.code, y.name].filter(Boolean).join(' ')}`;

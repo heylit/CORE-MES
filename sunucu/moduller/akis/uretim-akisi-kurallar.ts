@@ -511,8 +511,8 @@ export interface AdimYerGirdisi {
   istasyonKonumId: number | null;
 }
 // Açık istek varsa Nereden isteğin kaynağıdır (seçilen yer ve hali); yoksa girdinin düşüldüğü ya da durduğu konum. Nereye teslim varsa
-// hedefi, yoksa çıktının durduğu istasyon. Rota işareti konuma göredir (4248 R): Nereden adımın giriş yeri (yoksa istasyonu), Nereye
-// adımın çıkış yeri ya da sonraki adımın girişi.
+// hedefi, yoksa çıktının durduğu istasyon. Rota işareti konuma göredir (4248 R, 4338): Nereden adımın giriş yeri (yoksa öncülün yeri),
+// Nereye adımın çıkış yeri, sonraki adımın seçili girişi ya da istasyonun kendisi.
 export interface AdimRotaKonumu { girisKonumId: number | null; nereyeKonumId: number | null }
 export function adimYerleri(
   s: UretimAkisiSatiri, o: AdimYerGirdisi, cikan: number | null, rota: AdimRotaKonumu,
@@ -524,8 +524,10 @@ export function adimYerleri(
     : durdugu === null ? null : { ...durdugu, rota: rota.girisKonumId !== null && o.nereden?.id === rota.girisKonumId };
   const teslim = o.nereyeTeslim;
   const hedef = konumYeri(o.nereye);
-  const nereye = hedef === null || teslim === null ? hedef : {
-    ...hedef, rota: rota.nereyeKonumId !== null && o.nereye?.id === rota.nereyeKonumId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum, hareketId: teslim.hareketId },
+  // 4338: teslim yokken çıktı istasyonda durur; rota Nereye'si istasyonun kendisiyse (parça istasyonda kalır) hücre rota işaretlidir.
+  const nereyeRota = rota.nereyeKonumId !== null && o.nereye?.id === rota.nereyeKonumId;
+  const nereye = hedef === null ? null : teslim === null ? { ...hedef, rota: nereyeRota } : {
+    ...hedef, rota: nereyeRota, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum, hareketId: teslim.hareketId },
   };
   return { ...s, giren: o.giren, nereden, cikan, nereye };
 }
