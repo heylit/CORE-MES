@@ -16,6 +16,9 @@ export interface OpSatiri {
   makineIdleri: number[]; aparat: string; takim: string; takimNotu: string; olcumAleti: string; ayarDk: string; birimDk: string;
   // Katalogdan kalkmış (pasif) tipin künyesi: listede yoksa adı yine görünür.
   eskiTip: { id: number; kod: string; ad: string | null } | null;
+  // İstasyon tipin varsayılanından kendiliğinden doldu (4313-8 m2): tip değişince yenilenir; kullanıcı istasyon ya da makine seçince
+  // düşer ve bir daha ezilmez. Sunucuya gitmez.
+  otoIstasyon: boolean;
 }
 export interface Degerler {
   tanim: string; parca: SeciliKayit | null; hamMalzeme: string; hamOlcu: string; sartnameNotu: string;
@@ -32,7 +35,7 @@ const yeniAnahtar = (): string => { sayac += 1; return `y${String(sayac)}`; };
 export function bosOp(opNo: number): OpSatiri {
   return {
     k: yeniAnahtar(), opNo: String(opNo), sinif: 'diger', operasyonTipiId: '', tanim: '', disTur: '', standart: '', istasyonId: '', makineIdleri: [], aparat: '', takim: '',
-    takimNotu: '', olcumAleti: '', ayarDk: '', birimDk: '', eskiTip: null,
+    takimNotu: '', olcumAleti: '', ayarDk: '', birimDk: '', eskiTip: null, otoIstasyon: false,
   };
 }
 
@@ -54,9 +57,21 @@ export function ilkDegerler(r: OnRota | null, ustId: number | null): Degerler {
       opNo: String(o.opNo), sinif: o.sinif, operasyonTipiId: o.operasyonTipi === null ? '' : String(o.operasyonTipi.id), tanim: o.tanim ?? o.disIslem ?? '',
       eskiTip: o.operasyonTipi, disTur: o.disTur ?? '', standart: o.standart ?? '', istasyonId: o.istasyon === null ? '' : String(o.istasyon.id),
       makineIdleri: o.makineler.map((m) => m.id), aparat: o.aparat ?? '', takim: o.takim ?? '', takimNotu: o.takimNotu ?? '', olcumAleti: o.olcumAleti ?? '',
-      ayarDk: ondalik(o.ayarDk), birimDk: ondalik(o.birimDk),
+      ayarDk: ondalik(o.ayarDk), birimDk: ondalik(o.birimDk), otoIstasyon: false,
     })),
   };
+}
+
+// Tip seçilince istasyon (4313-8): yalnız istasyon ve makine boşsa ya da istasyon önceki tipten kendiliğinden geldiyse tipin varsayılanı
+// yazılır; elle seçilen ezilmez (m1, m2). Yalnız seçeneklerdeki (aktif) istasyon yazılır (m3). Dışarıda istasyon sorulmaz.
+export function tipIstasyonu(
+  o: Pick<OpSatiri, 'istasyonId' | 'makineIdleri' | 'otoIstasyon'>, varsayilan: number | null, istasyonlar: readonly { id: number }[], disarida: boolean,
+): Partial<Pick<OpSatiri, 'istasyonId' | 'makineIdleri' | 'otoIstasyon'>> {
+  const bos = o.istasyonId === '' && o.makineIdleri.length === 0;
+  if (!bos && !o.otoIstasyon) return {};
+  const id = !disarida && varsayilan !== null && istasyonlar.some((i) => i.id === varsayilan) ? String(varsayilan) : '';
+  if (id === '') return o.otoIstasyon ? { istasyonId: '', makineIdleri: [], otoIstasyon: false } : {};
+  return { istasyonId: id, makineIdleri: id === o.istasyonId ? o.makineIdleri : [], otoIstasyon: true };
 }
 
 export function dogrula(d: Degerler): Record<string, string> {

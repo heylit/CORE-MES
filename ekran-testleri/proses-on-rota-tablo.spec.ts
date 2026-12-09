@@ -1,76 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Page, Route } from '@playwright/test';
+import type { Route } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
-// Ön rota operasyon sırası hücre içinde (4208 A): Excel'den yapıştırılan satırlar önce kontrol penceresinden geçer (2 a), hücreye
-// basınca yazılır, Tab sağdaki hücreye geçer; Kaydet parçanın kaydını yazar, yenilemeden sonra durur. Okuyucuda tablo salt okunur.
-
-interface Tip { id: number; kod: string; ad: string; grup: string }
-
-async function talasliTip(page: Page): Promise<Tip> {
-  const c = await page.request.get(`${ADRES}/api/proses/on-rota-secenekleri`);
-  expect(c.ok(), await c.text()).toBe(true);
-  const tip = ((await c.json()) as { operasyonTipleri: Tip[] }).operasyonTipleri.find((t) => t.grup === 'TAL');
-  if (tip === undefined) throw new Error('Örnek veride talaşlı operasyon tipi yok.');
-  return tip;
-}
-
-test.describe('ön rota yazan', () => {
-  test.use({ hesap: 'ornek.yonetici' });
-  test('yapıştır, hücrede yaz, kaydet: hatalı satır eklenmez, Tab sağa geçer, kayıt yenilemeden sonra durur; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
-    const telefon = (page.viewportSize()?.width ?? 0) < 768;
-    const tip = await talasliTip(page);
-    const c = await page.request.post(`${ADRES}/api/proses/on-rotalar/ekle`, {
-      headers: { 'istek-kimligi': randomUUID() },
-      data: { tanim: `ORN-Op ${bilgi.project.name} ${randomUUID().slice(0, 6)}`, malzemeNo: null, hamMalzeme: null, hamOlcu: null, sartnameNotu: null, ustId: null,
-        balonNo: null, miktar: null, teminTipi: 'uretim', sertifikalar: [], notlar: null, operasyonlar: [] },
-    });
-    expect(c.ok(), await c.text()).toBe(true);
-    const { id } = (await c.json()) as { id: number };
-    await ac(`/proses/on-rota?id=${String(id)}`);
-    const bolum = page.getByRole('region', { name: /operasyon sırası$/ });
-    await bolum.getByRole('button', { name: "Excel'den yapıştır" }).click();
-    const d = page.getByRole('dialog', { name: "Excel'den yapıştır" });
-    await d.getByLabel("Excel'den kopyaladığınız satırlar").fill(`OP\tOperasyon tipi\tTanım\tAyar\tBirim\n10\t${tip.kod}\tORN kaba işleme\t30\t8\n20\tORN-YOK\tORN bilinmeyen\t\t`);
-    await expect(d.getByRole('status')).toContainText('2 satır, 5 sütun tanındı (başlıktan) · 1 satır hatalı, eklenmez');
-    // Neden ayrı sütunda tam okunur (telefonda dahil): kesilmez, pencerenin içinde kalır (Arayüz bakışı D1).
-    const neden = d.locator('.tc-dt-neden');
-    await expect(neden).toHaveText('Operasyon tipi listede yok: ORN-YOK');
-    expect(await neden.evaluate((e) => e.scrollWidth <= e.clientWidth), 'neden kesik').toBe(true);
-    const kutu = await neden.boundingBox();
-    expect((kutu?.x ?? 0) + (kutu?.width ?? 0), 'neden ekran dışında').toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
-    await d.getByRole('button', { name: '1 satırı ekle' }).click();
-    await expect(d).toHaveCount(0);
-    await expect(bolum.getByRole('button', { name: /^OP 20 / })).toHaveCount(0);
-    await expect(bolum.getByRole('button', { name: /^OP 10 Operasyon tipi: / })).toContainText(tip.ad);
-
-    await bolum.getByRole('button', { name: /^OP 10 Ayar \(dk\):/ }).click();
-    await page.getByRole('textbox', { name: 'OP 10 Ayar (dk)' }).fill('35');
-    await page.keyboard.press('Tab');
-    const birim = page.getByRole('textbox', { name: 'OP 10 Birim (dk/adet)' });
-    await expect(birim).toBeFocused();
-    await birim.fill('7,5');
-    await page.keyboard.press('Escape');
-    await expect(bolum.getByRole('button', { name: /^OP 10 Birim \(dk\/adet\): 8/ })).toBeVisible();
-
-    const istek = page.waitForRequest((r) => r.method() === 'POST' && new RegExp(`/api/proses/on-rotalar/${String(id)}/kaydet$`).test(r.url()));
-    await bolum.getByRole('button', { name: 'Kaydet (1 değişiklik)' }).click();
-    const govde = (await istek).postDataJSON() as { operasyonlar: { opNo: number; operasyonTipiId: number; ayarDk: number | null; birimDk: number | null }[] };
-    expect(govde.operasyonlar).toEqual([expect.objectContaining({ opNo: 10, operasyonTipiId: tip.id, ayarDk: 35, birimDk: 8 })]);
-    await expect(bolum.getByText(/kaydedilmemiş değişiklik var/)).toHaveCount(0);
-
-    await page.reload();
-    const yeni = page.getByRole('region', { name: /operasyon sırası$/ });
-    await expect(yeni.getByRole('button', { name: /^OP 10 Ayar \(dk\): 35$/ })).toBeVisible();
-    await expect(yeni.getByRole('button', { name: 'Kaydet', exact: true })).toBeDisabled();
-    await yeni.getByRole('button', { name: /Yeni operasyon:/ }).click();
-    await expect(page.getByRole('combobox', { name: 'OP 20 Operasyon tipi' })).toBeFocused();
-    await page.keyboard.press('Escape');
-    expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
-    await yeni.screenshot({ path: bilgi.outputPath(`on-rota-operasyonlar${telefon ? '-telefon' : ''}.png`) });
-    expect(ag.hatalar).toEqual([]);
-  });
-});
+// Ön rota üst tablo (4208): parça satırı hücrede yazılır. Okuyucuda operasyon sırası salt okunur. Yazanın operasyon ve madde
+// tablosu proses-on-rota-tek-tablo.spec.ts'te (4313 B).
 
 test.describe('ön rota yazan, üst tablo', () => {
   test.use({ hesap: 'ornek.yonetici' });

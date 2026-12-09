@@ -12,7 +12,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { useForm } from '../../ortak/veri/form.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { bosOp, dogrula, govdeKur, ilkDegerler, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import { bosOp, dogrula, govdeKur, ilkDegerler, tipIstasyonu, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
 import {
   APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, OPERASYON_GRUP_ADI, OPERASYON_GRUPLARI, SERTIFIKA_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI,
   tiptenDisTur, tiptenSinif, type TipOzeti,
@@ -60,11 +60,11 @@ function OpSatirAlani({ o, i, s, yaz, sil, hata }: {
   const tipSec = (id: string) => {
     const t = s.operasyonTipleri.find((x) => String(x.id) === id);
     const disarida = t === undefined ? dis : disariVarsayilan(t);
-    yaz({ operasyonTipiId: id, sinif: tiptenSinif(t, disarida), disTur: disarida ? tiptenDisTur(t) : '' });
+    yaz({ operasyonTipiId: id, sinif: tiptenSinif(t, disarida), disTur: disarida ? tiptenDisTur(t) : '', ...tipIstasyonu(o, t?.varsayilanIstasyonId ?? null, s.istasyonlar, disarida) });
   };
   const yerSec = (deger: string) => {
     const disarida = deger === 'dis';
-    yaz(disarida ? { sinif: 'dis', disTur: tiptenDisTur(tip), istasyonId: '', makineIdleri: [] } : { sinif: tiptenSinif(tip, false), disTur: '' });
+    yaz(disarida ? { sinif: 'dis', disTur: tiptenDisTur(tip), istasyonId: '', makineIdleri: [], otoIstasyon: false } : { sinif: tiptenSinif(tip, false), disTur: '' });
   };
   return (
     <div className="tc-proses-or-op" role="group" aria-label={ad}>
@@ -90,7 +90,7 @@ function OpSatirAlani({ o, i, s, yaz, sil, hata }: {
           <Secim etiket="Dış işlem türü" value={o.disTur} bosSecenek="Seçilmedi" onChange={(e) => { yaz({ disTur: e.target.value }); }}
             secenekler={ON_ROTA_DIS_TURLERI.map((k) => ({ deger: k, baslik: DIS_TUR_ADI[k] }))} />
         ) : (
-          <Secim etiket="İstasyon" value={o.istasyonId} bosSecenek="Makineden" onChange={(e) => { yaz({ istasyonId: e.target.value, makineIdleri: [] }); }}
+          <Secim etiket="İstasyon" value={o.istasyonId} bosSecenek="Makineden" onChange={(e) => { yaz({ istasyonId: e.target.value, makineIdleri: [], otoIstasyon: false }); }}
             secenekler={s.istasyonlar.map((x) => ({ deger: String(x.id), baslik: `${x.kod} · ${x.ad}` }))} hata={hata(alan('istasyonId'))} />
         )}
         {talasli && (
@@ -117,7 +117,7 @@ function OpSatirAlani({ o, i, s, yaz, sil, hata }: {
           <legend>Makineler (yapılabilecek tezgâhlar)</legend>
           {makineler.length === 0 ? <small>Bu istasyonda makine yok.</small> : makineler.map((m) => (
             <IsaretKutusu key={m.id} etiket={`${m.kod} · ${m.ad}`} checked={o.makineIdleri.includes(m.id)}
-              onChange={(e) => { yaz({ makineIdleri: e.target.checked ? [...o.makineIdleri, m.id] : o.makineIdleri.filter((x) => x !== m.id) }); }} />
+              onChange={(e) => { yaz({ makineIdleri: e.target.checked ? [...o.makineIdleri, m.id] : o.makineIdleri.filter((x) => x !== m.id), otoIstasyon: false }); }} />
           ))}
           {hata(alan('makineIdleri')) !== undefined && <p className="tc-proses-form-hata" role="alert">{hata(alan('makineIdleri'))}</p>}
         </fieldset>

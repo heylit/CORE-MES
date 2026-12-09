@@ -23,7 +23,7 @@ import {
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
   akisSayilari, apKurallariReddi, ncKimlikReddi, ncOnayReddi, ncOnayYeriReddi, onRotaBagReddi, onRotaNcReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
-  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaMaddeReddi, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
+  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaKritiklikReddi, onRotaMaddeReddi, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { OperasyonGirdisi } from './kurallar.ts';
@@ -571,10 +571,15 @@ const ON_ROTA_KISITLARI = {
 // Katalog seçimleri istasyonlar modülünden; ön rota yeni kayıt tanımlamaz. Pasif kayıt seçilemez, eski kaydın adı yine görünür.
 export async function onRotaSecenekleri(db: Db): Promise<OnRotaSecenekleriCevabi> {
   const [istasyonlar, makineler, tipler] = [await aktifIstasyonlar(db), await aktifMakineler(db), await operasyonTipleri(db)];
+  // Pasif istasyon listede olmadığı için varsayılan olarak da verilmez (seçilemeyen kimlik forma yazılmasın, 4313-8 m3).
+  const aktif = new Set(istasyonlar.map((i) => i.id));
   return {
     istasyonlar: istasyonlar.map((i) => ({ id: i.id, kod: i.kod, ad: i.ad })),
     makineler: makineler.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, istasyonId: m.istasyonId })),
-    operasyonTipleri: tipler.map((t) => ({ id: t.id, kod: t.kod, ad: t.ad, grup: t.grup })),
+    operasyonTipleri: tipler.map((t) => ({
+      id: t.id, kod: t.kod, ad: t.ad, grup: t.grup,
+      varsayilanIstasyonId: t.varsayilanIstasyonId !== null && aktif.has(t.varsayilanIstasyonId) ? t.varsayilanIstasyonId : null,
+    })),
   };
 }
 
@@ -792,6 +797,8 @@ export async function onRotaMaddeleriKaydet(
   if (durumRed !== null) throw dogrulama(durumRed, 'durum');
   const maddeRed = onRotaMaddeReddi(govde.maddeler);
   if (maddeRed !== null) throw dogrulama(maddeRed, 'maddeler');
+  const kritiklikRed = onRotaKritiklikReddi(govde.maddeler, await sorgular.onRotaMaddeleri(db, id));
+  if (kritiklikRed !== null) throw dogrulama(kritiklikRed, 'maddeler');
   const s = await sorgular.onRotaSurumIlerlet(db, id, govde.surum, kisiId);
   if (s === null) throw eskiSurum();
   await sorgular.onRotaMaddeleriYaz(db, id, govde.maddeler);
