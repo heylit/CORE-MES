@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
-import { gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planRiski, sapmaGunu, sonrakiHafta } from './kurallar.ts';
+import {
+  gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planRiski, raporBildirimi, raporKaynagi, raporZamaniGeldi, sapmaGunu, sonrakiHafta,
+} from './kurallar.ts';
 
 // 4318: hafta sınırları. An hep dışarıdan verilir.
 describe('haftalık rapor kuralları (4318)', () => {
@@ -55,5 +57,21 @@ describe('haftalık rapor kuralları (4318)', () => {
     assert.equal(planRiski(t('2030-01-16', 1), '2030-01-15'), true);
     assert.equal(planRiski(t('2030-01-15', 23), '2030-01-15'), false);
     assert.equal(planRiski(null, '2030-01-15'), false);
+  });
+
+  test('bildirim zamanı Pazartesi 07:00 tesis saati; hafta boyunca geçerli, Pazar gecesi bir önceki haftanındır', () => {
+    const u = (gun: string, saat: number, dakika = 0) => tesisGunBasi(gun) + saat * 3_600_000 + dakika * 60_000;
+    assert.equal(raporZamaniGeldi(u('2030-01-14', 6, 59)), false);
+    assert.equal(raporZamaniGeldi(u('2030-01-14', 7)), true);
+    assert.equal(raporZamaniGeldi(u('2030-01-20', 23, 59)), true, 'Pazar gecesi');
+    assert.equal(gecenHafta(u('2030-01-20', 23, 59)).hafta, '2030-W02', 'Pazar gecesi hâlâ W02 raporu');
+    assert.equal(raporKaynagi('2030-W02'), 'hafta:2030-W02');
+  });
+
+  test('bildirim metni: sayılar; boş haftada sıfır değil "yok"; oran yoksa yazılmaz', () => {
+    assert.deepEqual(raporBildirimi('2030-W02', { tamamlanan: 14, zamaninda: 0.714, bitenAdim: 63 }),
+      { baslik: 'Haftalık üretim raporu: 2030-W02', metin: '14 emir tamamlandı, %71 termininde, 63 adım bitti.' });
+    assert.equal(raporBildirimi('2030-W02', { tamamlanan: 2, zamaninda: null, bitenAdim: 5 }).metin, '2 emir tamamlandı, 5 adım bitti.');
+    assert.equal(raporBildirimi('2030-W02', { tamamlanan: 0, zamaninda: null, bitenAdim: 0 }).metin, 'Tamamlanan emir yok, 0 adım bitti.');
   });
 });
