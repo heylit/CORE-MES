@@ -357,6 +357,72 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(pencere.getByText('ORN FLANŞ GÖVDESİ ÇİFT TARAFLI YATAK KAPAĞI SAĞ UZUN', { exact: true })).toBeVisible();
   });
 
+  // Arayüz K3 biçim 1-4: İşler kartında makine kodu simgesiyle tek satır (üç nokta); kısaltılmış şeritte ok; Aktif iş satırında ayıraç satır sonunda kalmaz;
+  // kısa ekranda şerit gizliyken ünlem durum hapında kalır.
+  test('%130 yazıda İşler kartında uzun makine kodu simgesiyle aynı satırda, üç noktayla biter', async ({ page, ac: git }) => {
+    await ac(page, git, true, { ...UZUN_IS, mc: 'ORN-CNC-TORNA-T12-YATAY' });
+    await page.getByRole('button', { name: 'Küçült, işlere dön' }).click();
+    const kod = page.locator('.tc-ay1-is').first().locator('.tc-ay1-is-yer-kod');
+    await expect(kod).toHaveText('ORN-CNC-TORNA-T12-YATAY');
+    const o = await kod.evaluate((e) => {
+      const k = e.getBoundingClientRect(), simge = e.parentElement!.querySelector('svg')!.getBoundingClientRect(), kart = e.closest('.tc-ay1-is')!.getBoundingClientRect();
+      return { uc: getComputedStyle(e).textOverflow, satir: k.height / parseFloat(getComputedStyle(e).fontSize), ayniSatir: Math.abs((k.top + k.bottom) / 2 - (simge.top + simge.bottom) / 2), pay: kart.right - k.right };
+    });
+    expect(o.uc).toBe('ellipsis');
+    expect(o.satir, JSON.stringify(o)).toBeLessThan(2);
+    expect(o.ayniSatir, JSON.stringify(o)).toBeLessThan(6);
+    expect(o.pay, JSON.stringify(o)).toBeGreaterThanOrEqual(8);
+  });
+
+  test('uzun notta uyarı şeridinin sonunda dokununca açıldığını gösteren ok var', async ({ page, ac: git }) => {
+    await ac(page, git, false, { note: UZUN_NOT });
+    const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
+    const ok = uyari.locator('.tc-ay1-uyari-ok');
+    await expect(ok).toBeVisible();
+    const k = (await ok.boundingBox())!, s = (await uyari.boundingBox())!;
+    expect(s.x + s.width - (k.x + k.width), 'ok sağ uçta').toBeLessThan(32);
+  });
+
+  test('İş ayrıntısı Aktif iş: alt satırda ayıraç satır sonunda kalmaz', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await ac(page, git, true, UZUN_IS);
+    await page.getByRole('button', { name: /^Aktif iş: .* · bilgileri aç$/ }).click();
+    const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı/ });
+    await pencere.getByRole('tab', { name: /Aktif iş/ }).click();
+    const kopuk = await pencere.locator('.tc-ay1-ai-alt').evaluate((e) => {
+      const n = e.firstChild!, t = n.textContent ?? '', sonuc: number[] = [];
+      const ust = (i: number) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); return Math.round(r.getBoundingClientRect().top); };
+      for (let i = t.indexOf('·'); i >= 0; i = t.indexOf('·', i + 1)) if (i + 2 < t.length && ust(i) !== ust(i + 2)) sonuc.push(i);
+      return sonuc;
+    });
+    expect(kopuk).toEqual([]);
+  });
+
+  // Arayüz K4 biçim: üstteki iş satırında kod satırı ayıraçla bitmez; ayıraç sonraki alanla tek parça, sığmayan alan bütün olarak üç noktaya döner.
+  test('%130 yazıda üstteki iş satırının kod satırında ayıraç sonraki alanla tek parça', async ({ page, ac: git }) => {
+    await ac(page, git, true, UZUN_IS);
+    const kod = page.locator('.tc-ay1-is-baslik .tc-ay1-is-kod');
+    await expect(kod).toBeVisible();
+    const o = await kod.evaluate((e) => ({
+      ilk: [...e.childNodes][0]?.textContent,
+      yalinAyirac: [...e.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').includes('·')).length,
+      parcalar: [...e.querySelectorAll(':scope > span')].map((s) => ({ t: (s.textContent ?? '').slice(0, 2), d: getComputedStyle(s).display })),
+    }));
+    expect(o.ilk).toBe('ORN-MM-000012345-ALT-B');
+    expect(o.yalinAyirac).toBe(0);
+    expect(o.parcalar.length, JSON.stringify(o)).toBeGreaterThanOrEqual(1);
+    for (const p of o.parcalar) expect(p, JSON.stringify(o)).toEqual({ t: '· ', d: 'inline-block' });
+    expect(await kod.getAttribute('title')).toContain('ORN-MM-000012345-ALT-B · Rev B');
+  });
+
+  test('kısa ekranda uyarı şeridi gizliyken durum hapındaki ünlem görünür', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await page.setViewportSize({ width: 360, height: 700 });
+    await ac(page, git, false, { note: UZUN_NOT });
+    await expect(page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])')).toBeHidden();
+    await expect(page.locator('.tc-ay1-c-durum .tc-ay1-ds-unlem')).toBeVisible();
+  });
+
   test('bekleyen işte Şimdi kartında "İşi başlat" tekrarı yok; boş uyarı ve Şimdi yer tutmaz', async ({ page, ac: git }) => {
     await ac(page, git);
     await expect(page.getByRole('button', { name: /İşi Başlat/ }).first()).toBeVisible();
@@ -677,4 +743,22 @@ test('geniş ekranda uygulama düzeni yok (bugünkü terminal)', async ({ page, 
   await expect(page.getByText('Op 60 · Tornalama ve delik delme').first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.tc-ay1-dar[data-uygulama]')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Şimdiki iş' })).toHaveCount(0);
+});
+
+// Gözden geçirme 09.12: genişte "Sıradaki işe hazırlan" şeridinde (numune şeridi yokken) "Hazırla" düğmesi daralıp yazısı kapat düğmesine biniyordu.
+test('geniş ekranda Şimdi şeridinin düğmeleri üst üste binmez, yazıları taşmaz', async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'yalnız geniş');
+  const t = String(Date.now());
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), id: `${t}-${String(n)}` } })) } }));
+  // İlk iş sürüyor ve bitmesine az kaldı: Şimdi şeridi sıradaki işe hazırlanmayı önerir (Hazırla + Sonra hatırlat).
+  await page.route(/\/api\/arkon\/belgeler\/results(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: `${t}-1`, surum: 1,
+    govde: { id: `${t}-1`, no: 'ORN-UE-00291', state: 'running', good: 12, scrap: 0, meas: {}, pins: [], at: Date.now() - 60_000 } }] } }));
+  await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+  await git('/uretim-terminali');
+  const gorev = page.locator('.tc-ay1-simdi > .tc-ay1-gorev').filter({ hasText: 'Sıradaki işe hazırlan' });
+  await expect(gorev.getByRole('button', { name: /Hazırla/ })).toBeVisible({ timeout: 20_000 });
+  const kutular = await gorev.locator(':scope > button, :scope > .tc-dugme').evaluateAll((l) => l.map((b) => ({ ad: b.getAttribute('aria-label') ?? (b.textContent ?? '').trim(), sol: b.getBoundingClientRect().left, sag: b.getBoundingClientRect().right, tasar: b.scrollWidth > b.clientWidth + 1 })));
+  expect(kutular.length, JSON.stringify(kutular)).toBeGreaterThanOrEqual(2);
+  for (const k of kutular) expect(k.tasar, JSON.stringify(k)).toBe(false);
+  for (let i = 1; i < kutular.length; i++) expect(kutular[i]!.sol, JSON.stringify(kutular)).toBeGreaterThanOrEqual(kutular[i - 1]!.sag);
 });

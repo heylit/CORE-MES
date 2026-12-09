@@ -1592,3 +1592,45 @@ describe('A1 Üretim Terminali sekme yarışı (3719)', () => {
     expect(screen.getByRole('tab', { name: /^Talimatlar/ }).getAttribute('aria-selected')).toBe('true');
   });
 });
+
+// 4320 D4: terminalde Talimatlar'ın üstünde önceki üretimden notlar; önizleme (salt okunur terminal) şeridi çizmez, okumaz, onay yazamaz.
+describe('4320 D4 önceki üretimden notlar şeridi', () => {
+  const SERIT = { malzemeNo: 12, bilgiSayisi: 0, onaylayabilir: true, uygulanmali: [{
+    id: 2, malzemeNo: 12, emirId: 40, emirNo: 'UE-DENEME-40', opNo: 10, kategori: 'fikstur', metin: 'ORN pabucu sık.', etki: 'uygulanmali',
+    revizyonKodu: null, yazan: 'Deneme Yazar', zaman: '2026-12-01T08:00:00.000Z', kaldirabilir: false, onay: null,
+  }] };
+  const kur = (kisi: Deneme, yol: string) => {
+    const tmi = { ...PAKET, id: 'tmi-ie-98', no: 'UE-DENEME-98', tmi: { emirId: 98, isEmriId: 980 } };
+    sunucuKur(kisi, { belgeler: { pkgs: [{ kimlik: tmi.id, surum: 1, govde: tmi }], kv: [{ kimlik: 'plant', surum: 1, govde: { v: TESIS } }] } });
+    const asil = globalThis.fetch;
+    const seritIstekleri: string[] = [];
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => {
+      if (String(adres).includes('/ders-')) { seritIstekleri.push(String(adres)); return new Response(JSON.stringify(SERIT), { status: 200 }); }
+      if (String(adres).includes('/adimli-emirler/98/hazirlik')) return new Response(JSON.stringify({ maddeler: [], muafiyetler: [], isEmirleri: [] }), { status: 200 });
+      if (/\/uretim-emirleri\/98$/.test(String(adres))) return new Response(JSON.stringify({ adimlar: [] }), { status: 200 });
+      return asil(adres, istek);
+    });
+    arkonAc(yol);
+    return seritIstekleri;
+  };
+
+  it('terminalde Talimatlar sekmesinde işin adımına ait şerit ve Okudum düğmesi çizilir', async () => {
+    const seritIstekleri = kur(ISTASYONLU, '/uretim-terminali');
+    await ekran();
+    fireEvent.click(screen.getByRole('tab', { name: /^Talimatlar/ }));
+    const serit = await screen.findByRole('region', { name: 'Önceki üretimden notlar' }, { timeout: 10000 });
+    expect(within(serit).getByRole('button', { name: 'Okudum, uygulanacak' })).toBeTruthy();
+    expect(seritIstekleri.some((a) => a.endsWith('/uretim-emirleri/98/is-emirleri/980/ders-seridi'))).toBe(true);
+  }, 40000);
+
+  it('önizlemede şerit çizilmez, şerit okunmaz ve onay yazılamaz', async () => {
+    const seritIstekleri = kur(YONETICI, '/arkon/onizle/tmi-ie-98');
+    await ekran();
+    fireEvent.click(screen.getByRole('tab', { name: /^Talimatlar/ }));
+    expect(await screen.findByRole('button', { name: 'Tam sayfa' }, { timeout: 10000 })).toBeTruthy();
+    await new Promise((r) => setTimeout(r, 700));
+    expect(screen.queryByRole('region', { name: 'Önceki üretimden notlar' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Okudum, uygulanacak' })).toBeNull();
+    expect(seritIstekleri).toEqual([]);
+  }, 40000);
+});

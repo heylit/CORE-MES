@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { Dugme, Orb, OrbGrubu, Simge, type MakineDurumu } from '../../../../ortak/arayuz/index.ts';
 import { adimTuru } from '../../../../../../arkon/web/src/data/adim-turu.ts';
@@ -268,7 +268,7 @@ export function IsYeri({ yer }: { yer: IsYeriBilgisi }) {
   return (
     <span className="tc-ay1-is-yer" title={isYeriMetni(yer)}>
       {yer.istasyon ? <span><Simge ad="layers" boyut="k" />{yer.istasyon}</span> : null}
-      <span data-yok={yer.makine ? undefined : ''}><Simge ad={yer.makine ? 'cpu' : 'alert'} boyut="k" />{yer.makine ? <>{yer.makine}{yer.makineAd ? <small> · {yer.makineAd}</small> : null}</> : 'Makine seçilmedi'}</span>
+      <span data-yok={yer.makine ? undefined : ''}><Simge ad={yer.makine ? 'cpu' : 'alert'} boyut="k" />{yer.makine ? <><span className="tc-ay1-is-yer-kod">{yer.makine}</span>{yer.makineAd ? <small> · {yer.makineAd}</small> : null}</> : 'Makine seçilmedi'}</span>
     </span>
   );
 }
@@ -577,7 +577,7 @@ export function UyariSeridi({ uyarilar, ac }: { uyarilar: readonly TerminalUyari
   return (
     <button type="button" className="tc-ay1-uyari-seridi" data-durum={u.ton} onClick={u.ac ?? ac} title={uyarilar.map((x) => x.metin).join('\n')}
       aria-label={[u.aria ?? u.metin, uyarilar.length > 1 ? `${String(uyarilar.length - 1)} uyarı daha` : null].filter(Boolean).join(' · ')}>
-      <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>{uyarilar.length > 1 ? <b>+{uyarilar.length - 1}</b> : null}
+      <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>{uyarilar.length > 1 ? <b>+{uyarilar.length - 1}</b> : null}<i className="tc-ay1-uyari-ok" aria-hidden="true"><Simge ad="chev-right" boyut="k" /></i>
     </button>
   );
 }
@@ -592,14 +592,15 @@ export function BilgiCipi({ n, ac }: { n: number; ac: () => void }) {
 // 3742: telefonda iş satırı kimliktir; op no ve adı büyük (iki satıra kadar), altında ürün kodu, Rev ve emir no'nun son eki.
 const emirSonEki = (no: string): string => (no.length > 12 ? `…${no.slice(-8)}` : no);
 export function IsSatiri({ is, sira, ac }: { is: Is; sira: string | null; ac: () => void }) {
-  const alt = [is.pkg?.partNo, is.pkg?.rev ? `Rev ${is.pkg.rev}` : null, is.no ? `Emir ${emirSonEki(is.no)}` : null].filter(Boolean).join(' · ');
+  const altlar = [is.pkg?.partNo, is.pkg?.rev ? `Rev ${is.pkg.rev}` : null, is.no ? `Emir ${emirSonEki(is.no)}` : null].filter((x): x is string => !!x);
   return (
     <button type="button" className="tc-ay1-is-satiri" onClick={ac} aria-label={`Aktif iş: ${kimlikMetni(is) || is.no} · bilgileri aç`}>
       <span>
         <span className="tc-ay1-ust-yazi">Aktif iş {is.urgent ? '· ACİL' : ''}</span>
         {is.empty ? <b className="tc-ay1-is-ozet-satir">{is.no}</b> : <>
           <b className="tc-ay1-is-op" title={is.op}>{is.op || is.no}</b>
-          <small className="tc-ay1-is-kod" title={is.no}>{alt}</small>
+          {/* Ayıraç sonraki alanla tek parça: satır kesilince "…ALT-B ·…" diye ayıraçla bitmez, sığmayan alan bütün olarak üç noktaya döner. */}
+          <small className="tc-ay1-is-kod" title={[altlar.join(' · '), is.no].filter(Boolean).join('\n')}>{altlar.map((x, i) => (i === 0 ? x : <Fragment key={x}> <span>· {x}</span></Fragment>))}</small>
         </>}
       </span>
       {sira ? <b className="tc-ay1-mono">{sira}</b> : null}

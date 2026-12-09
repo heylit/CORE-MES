@@ -34,3 +34,5 @@ export {
 export { AcilisDersSeridi, useAcilisDersleri, type AcilisDersleri } from './DersSeridi.tsx';
 // 4322 a: Kalite Merkezi hurda ve red kararından sonra telafi açılışına emir sayfasının penceresiyle gider (tek pencere, tek kural).
 export { TELAFI_YETKISI, telafiAdresi } from './Telafi.tsx';
+// 4320 D4: Üretim Terminali'nde iş emrinin OP'sine ait önceki üretim notları ve operatörün "Okudum" onayı.
+export { EmirDersSeridi } from './DersSeridi.tsx';

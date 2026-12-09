@@ -25,7 +25,7 @@ describe('Emir sayfası şeridi (4320 D3): önceki üretimden notlar', () => {
     const serit = await screen.findByRole('region', { name: 'Önceki üretimden notlar' });
     expect(within(serit).getByText('Önceki üretimden 2 not')).toBeTruthy();
     expect(within(serit).getByText('· Okunmadı')).toBeTruthy();
-    expect(within(serit).getByText('1 bilgi notu Parça geçmişi sekmesinde.')).toBeTruthy();
+    expect(within(serit).getByText('1 bilgi notu emrin Parça geçmişi sekmesinde.')).toBeTruthy();
     fireEvent.click(within(serit).getByRole('button', { name: 'Okudum, uygulanacak' }));
     await waitFor(() => { expect(within(serit).queryByRole('button', { name: 'Okudum, uygulanacak' })).toBeNull(); });
     expect(within(serit).getByText(/Okudu: Deneme Yazar/)).toBeTruthy();
@@ -51,6 +51,22 @@ describe('Emir sayfası şeridi (4320 D3): önceki üretimden notlar', () => {
     ac(emirEkrani, '/emir');
     await new Promise((r) => setTimeout(r, 20));
     expect(screen.queryByRole('region', { name: 'Önceki üretimden notlar' })).toBeNull();
+  });
+});
+
+describe('Üretim Terminali şeridi (4320 D4): iş emrinin OP notları', () => {
+  it('şerit iş emrinin adresinden okunur; Okudum aynı adrese yazar, okunan kişi ve zamanla kalır', async () => {
+    const istekler = sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/7/is-emirleri/21/ders-seridi': () => json(200, SERIT),
+      'POST /uretim-emirleri/7/is-emirleri/21/ders-onayla': () => json(200, { ...SERIT, uygulanmali: [{ ...UYGULANMALI, onay: { kisi: 'Deneme Operatör', zaman: '2026-12-09T09:30:00.000Z' } }] }),
+    });
+    ac([{ yol: '/terminal', ekran: () => <EmirDersSeridi emirId={7} isEmriId={21} /> }], '/terminal');
+    const serit = await screen.findByRole('region', { name: 'Önceki üretimden notlar' });
+    expect(within(serit).queryByRole('button', { name: 'Parça geçmişi' })).toBeNull();
+    fireEvent.click(within(serit).getByRole('button', { name: 'Okudum, uygulanacak' }));
+    expect(await within(serit).findByText(/Okudu: Deneme Operatör/)).toBeTruthy();
+    expect(istekler.find((i) => i.yontem === 'POST')?.govde).toEqual({ dersIdler: [2] });
+    expect(istekler.some((i) => i.yol === '/uretim-emirleri/7/ders-seridi')).toBe(false);
   });
 });
 

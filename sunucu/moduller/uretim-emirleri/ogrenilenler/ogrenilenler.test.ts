@@ -430,4 +430,37 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     assert.equal((await yaz('planlama_proje', `/uretim-emirleri/${String(emir)}/ders-onayla`, { dersIdler: [u], kisiId: 1 })).durum, 400);
     assert.equal((await yaz('planlama_proje', '/uretim-emirleri/2147483000/ders-onayla', { dersIdler: [u] })).durum, 404);
   });
+
+  test('terminal (D4): iş emrinin OP notları ve OP\'siz notlar; onay yalnız üretende, başka OP\'nin notu 400; onay emir sayfasında da görünür', async () => {
+    const no = await kartKur();
+    const emir = await bitmisEmir(no, { adet: 2, saglam: 2, bitis: '2026-11-04T10:00:00Z' });
+    const adimlar = await o().sahip.sorgu<{ id: number; op: number }>('SELECT id, op_no AS op FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [emir]);
+    const [op10, op20] = [adimlar[0]!.id, adimlar[1]!.id];
+    const opNotu = async (op: number | null, etki: string) => (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emirleri_ders (malzeme_no, op_no, kategori, metin, etki, yazan_id) VALUES ($1, $2, 'takim', 'ORN OP notu', $3, $4) RETURNING id",
+      [no, op, etki, kisi('kalite')]))!.id;
+    const a = await opNotu(10, 'uygulanmali');
+    const b = await opNotu(20, 'uygulanmali');
+    const c = await opNotu(null, 'uygulanmali');
+    await opNotu(10, 'bilgi');
+    const yol = (ie: number, son: string) => `/uretim-emirleri/${String(emir)}/is-emirleri/${String(ie)}/${son}`;
+    const oku = async (ad: string, ie: number) => {
+      const r = await istek<DersSeridiCevabi>(ad, yol(ie, 'ders-seridi'));
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      return dersSeridiCevabi.parse(r.govde);
+    };
+    const s10 = await oku('operator', op10);
+    assert.deepEqual([s10.uygulanmali.map((d) => d.id), s10.bilgiSayisi, s10.onaylayabilir], [[c, a], 1, true], 'OP 10 ve OP\'siz');
+    assert.deepEqual((await oku('operator', op20)).uygulanmali.map((d) => d.id), [c, b], 'OP 20 ve OP\'siz');
+    assert.equal((await oku('planlama_proje', op10)).onaylayabilir, false, 'emri okuyan görür, terminalde onaylamaz');
+    const onay = await yaz<DersSeridiCevabi>('operator', yol(op10, 'ders-onayla'), { dersIdler: [a] });
+    assert.equal(onay.durum, 200, JSON.stringify(onay.govde));
+    assert.equal(dersSeridiCevabi.parse(onay.govde).uygulanmali.find((d) => d.id === a)?.onay?.kisi, 'Deneme operator');
+    assert.equal((await yaz('operator', yol(op10, 'ders-onayla'), { dersIdler: [b] })).durum, 400, 'başka OP\'nin notu');
+    assert.equal((await yaz('planlama_proje', yol(op10, 'ders-onayla'), { dersIdler: [c] })).durum, 403);
+    const baskaEmir = await bitmisEmir(no, { adet: 1, saglam: 1, bitis: '2026-11-05T10:00:00Z' });
+    const baskaAdim = (await o().sahip.tek<{ id: number }>('SELECT min(id) AS id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [baskaEmir]))!.id;
+    assert.equal((await istek('operator', yol(baskaAdim, 'ders-seridi'))).durum, 404, 'iş emri bu emrin değil');
+    assert.equal((await serit('planlama_proje', emir)).uygulanmali.find((d) => d.id === a)?.onay?.kisi, 'Deneme operator', 'emir sayfasında da okundu');
+  });
 });
