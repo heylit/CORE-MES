@@ -71,6 +71,16 @@ describe('Bölme komutu sahibinin adımına çevrilir; uygunluğa Üretim Emirle
     for (const rotaId of [undefined, 0, -1, 1.5, '7']) expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, rotaId })).govde).not.toHaveProperty('rotaId');
   });
 
+  it('4282: partilere dağıtım tek istekle gider; tür ve rota yalnız seçildiyse, sürümsüz ya da partisiz gitmez', async () => {
+    const partiler = [{ adet: 50 }, { adet: 30, emirTuru: 'numune', rotaId: 7 }, { adet: 20, emirTuru: '', rotaId: 0 }];
+    expect(await hazirla('emir-partilere-dagit', { id: 4, surum: 2, partiler })).toEqual({
+      yol: '/adimli-emirler/4/partilere-dagit', govde: { surum: 2, partiler: [{ adet: 50 }, { adet: 30, emirTuru: 'numune', rotaId: 7 }, { adet: 20 }] }, tekrarKorumali: true,
+    });
+    await expect(hazirla('emir-partilere-dagit', { id: 4, partiler })).rejects.toThrow('Emrin ekrandaki sürümü bilinmiyor');
+    await expect(hazirla('emir-partilere-dagit', { id: 4, surum: 2, partiler: [] })).rejects.toThrow('Partileri girin.');
+    await expect(hazirla('emir-partilere-dagit', { id: 4, surum: 2, partiler: [{ adet: 0 }, { adet: 5 }] })).rejects.toThrow('Parti 1 adedi');
+  });
+
   it('3099: alt emrin türü değişim komutu tür ve sürümle gider; tür seçilmeden gitmez', async () => {
     expect(await hazirla('emir-turu', { id: 9, emirTuru: 'stok', surum: 4 })).toEqual({ yol: '/adimli-emirler/9/emir-turu', govde: { emirTuru: 'stok', surum: 4 }, tekrarKorumali: true });
     await expect(hazirla('emir-turu', { id: 9, emirTuru: '', surum: 4 })).rejects.toThrow('Emir türünü seçin.');

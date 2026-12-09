@@ -280,15 +280,20 @@ export interface BolmeGirdisi {
   mevcutKollar: readonly MevcutKol[];
   // Bitmiş adım sırası (önizlemede işaretlenir).
   bitti: (sira: number) => boolean;
+  // 4282: partilere dağıtılacak (üretilmemiş) adet ve bölünen adımda sayılmış, ana emirde kalan adet. Verilmezse miktar ve 0 (yeni emir).
+  dagitilacak?: number;
+  islenen?: number;
 }
 export type BolmeSecimi = { tur: 'parti'; partiler: readonly string[] } | { tur: 'kol'; n: number | null; m: number | null; miktar: string };
 // siralar: partiler[i]'nin seçimdeki yeri (boş parti atlanır; parti türü bu yerden okunur). Kolda [0].
+// Partide kalan "dağıtılmayan" adettir (dağıtılacak - partiler; eksi ise partiler fazla). engel: önizleme çizilir ama gönderilmez (neden).
 export interface BolmeSonucu {
   hazir: boolean; ileti: string | null; bilgi: boolean; ipucu: string | null; kalan: number | null; satirlar: BolmeSatiri[]; partiler: number[]; siralar: number[];
+  engel: string | null;
 }
 
 export function bolmeHesapla(g: BolmeGirdisi, s: BolmeSecimi): BolmeSonucu {
-  const r: BolmeSonucu = { hazir: false, ileti: null, bilgi: false, ipucu: null, kalan: null, satirlar: [], partiler: [], siralar: [] };
+  const r: BolmeSonucu = { hazir: false, ileti: null, bilgi: false, ipucu: null, kalan: null, satirlar: [], partiler: [], siralar: [], engel: null };
   if (!(g.miktar > 0)) return { ...r, ileti: 'Emir miktarı sıfırdan büyük olmalı.', bilgi: true };
   const sutunlar = Array.from({ length: g.adimSayisi }, (_, i) => i + 1);
   const yukte = (kollar: readonly MevcutKol[], j: number) => kollar.filter((k) => j > k.n && j < k.m).reduce((t, k) => t + k.miktar, 0);
@@ -318,23 +323,72 @@ export function bolmeHesapla(g: BolmeGirdisi, s: BolmeSecimi): BolmeSonucu {
   for (const [i, t] of s.partiler.entries()) {
     const o = miktarOku(t);
     if (!o.tamam) return { ...r, ileti: `Parti ${String(i + 1)}: ${o.ileti}` };
+    if (o.deger !== null && !Number.isInteger(o.deger)) return { ...r, ileti: `Parti ${String(i + 1)}: adet tam sayı olmalı.` };
+    if (o.deger !== null && o.deger < 1) return { ...r, ileti: `Parti ${String(i + 1)}: adet sıfırdan büyük olmalı.` };
     if (o.deger !== null) { partiler.push(o.deger); sira.push(i); }
   }
-  if (partiler.length === 0) return { ...r, ileti: 'Alt emir miktarını girin.', bilgi: true };
-  const kalan = yuvarla6(g.miktar - partiler.reduce((a, b) => a + b, 0));
+  if (partiler.length === 0) return { ...r, ileti: 'Parti adetlerini girin ya da hızlı doldurun.', bilgi: true };
+  // 4282: emrin bütün (üretilmemiş) adedi partilere dağıtılır; ana emir üretmez, partilerin üst kaydı olur.
+  const hedef = g.dagitilacak ?? g.miktar;
+  const islenen = g.islenen ?? 0;
+  const kalan = yuvarla6(hedef - partiler.reduce((a, b) => a + b, 0));
+  const engel = partiler.length < 2 ? 'En az 2 parti girin.'
+    : partiler.length > AZAMI_PARTI ? `En çok ${String(AZAMI_PARTI)} parti girilir.`
+      : kalan === 0 ? null : dagitimToplamIletisi(hedef, kalan);
+  const ana = satir(g.anaAd, 'ana', (j) => (icinde(j) && islenen > 0 ? islenen : null), true);
+  ana.bos = ana.hucreler.map((_, k) => (icinde(k + 1) && islenen === 0 ? 'partilerde' : null));
   return {
-    ...r, hazir: true, kalan, partiler, siralar: sira,
-    satirlar: [
-      satir(g.anaAd, 'ana', (j) => (icinde(j) ? yuvarla6(kalan - yukte(g.mevcutKollar, j)) : null), true),
-      ...partiler.map((q, i) => satir(`Parti ${String((sira[i] ?? i) + 1)}`, 'parti', (j) => (icinde(j) ? q : null), true)),
-    ],
+    ...r, hazir: true, kalan, partiler, siralar: sira, engel,
+    satirlar: [ana, ...partiler.map((q, i) => satir(`Parti ${String((sira[i] ?? i) + 1)}`, 'parti', (j) => (icinde(j) ? q : null), true))],
   };
 }
 
-// Eşit bölme: her parti tam sayı; artan ana emirde kalır. Bölünemezse null.
-export function esitBol(miktar: number, partiSayisi: number): number | null {
-  const b = Math.floor(miktar / (partiSayisi + 1));
-  return b >= 1 ? b : null;
+// 4282: dağıtılmayan adedin iletisi (kalan = dağıtılacak - partiler); sunucunun iletisiyle aynı anlamda.
+export const dagitimToplamIletisi = (hedef: number, kalan: number): string =>
+  (kalan > 0
+    ? `Dağıtılmayan ${sayiMetni(kalan)} adet; partilerin toplamı ${sayiMetni(hedef)} olmalı.`
+    : `Partiler ${sayiMetni(-kalan)} adet fazla; toplam ${sayiMetni(hedef)} olmalı.`);
+const sayiMetni = (n: number): string => n.toLocaleString('tr-TR', { maximumFractionDigits: 6 });
+
+// 4282: mevcut emirde dağıtılacak adet, sunucunun kuralıyla (bölünen adım bitmemiş ilk adımdır): elde (ilk adımda emir miktarı, sonra
+// önceki biten adımın sağlamı) eksi o adımda sayılmış adet. Sayılmış adet ana emirde kalır. Kesin toplamı sahibi denetler.
+export function dagitimHedefi(
+  o: Pick<Emir, 'id' | 'kol' | 'qty'>, siralar: readonly number[], opStatus: Record<string, 'calisiyor' | 'tamam'>,
+  opProg: Record<string, number>, opSaglam: Record<string, number>,
+): { dagitilacak: number; islenen: number } {
+  const anahtar = (j: number) => `${o.id}|root|${String(o.kol ? j - o.kol.n : j)}`;
+  const bolunen = siralar.find((j) => adimDurumu(o, j, opStatus) !== 'tamam');
+  if (bolunen === undefined) return { dagitilacak: 0, islenen: 0 };
+  const onceki = [...siralar].reverse().find((j) => j < bolunen);
+  const elde = onceki === undefined ? o.qty : opSaglam[anahtar(onceki)] ?? o.qty;
+  const islenen = Math.min(opProg[anahtar(bolunen)] ?? 0, elde);
+  return { dagitilacak: Math.max(elde - islenen, 0), islenen };
+}
+
+// 4282: üst kaydın (partilere dağıtılmış ana emir) özeti: açık ya da kapanmış partileri (iptal ve birleşip kapananlar sayılmaz) ve adetleri.
+// Üst kayıt değilse null.
+export function ustKayitOzeti(orders: readonly Emir[], o: Pick<Emir, 'id' | 'ustKayit'>): { parti: number; adet: number } | null {
+  if (o.ustKayit !== true) return null;
+  const p = orders.filter((x) => x.parentId === o.id && x.kol === null && x.birlestigiId === null && x.status !== 'iptal');
+  return { parti: p.length, adet: p.reduce((t, x) => t + x.qty, 0) };
+}
+
+// 4282 hızlı doldurma. Parti sayısıyla: eşit, artan son partiye (100/3 -> 33, 33, 34). Parti başına adetle: o adet, kalan son partiye
+// (100/30 -> 30, 30, 30, 10). 2'den az ya da 20'den çok parti çıkarsa satır açılmaz, neden döner.
+export type HizliDoldurma = { tamam: true; adetler: number[] } | { tamam: false; ileti: string };
+export function partiSayisiylaDoldur(hedef: number, n: number): HizliDoldurma {
+  if (!Number.isInteger(n) || n < 2) return { tamam: false, ileti: 'En az 2 parti.' };
+  if (n > AZAMI_PARTI) return { tamam: false, ileti: `En çok ${String(AZAMI_PARTI)} parti; parti başına adedi büyütün.` };
+  const pay = Math.floor(hedef / n);
+  if (pay < 1) return { tamam: false, ileti: `${sayiMetni(hedef)} adet ${String(n)} partiye bölünmez; parti sayısını azaltın.` };
+  return { tamam: true, adetler: Array.from({ length: n }, (_, i) => (i === n - 1 ? hedef - pay * (n - 1) : pay)) };
+}
+export function partiBasinaDoldur(hedef: number, k: number): HizliDoldurma {
+  if (!Number.isInteger(k) || k < 1) return { tamam: false, ileti: 'Parti başına adet tam sayı ve en az 1 olmalı.' };
+  const n = Math.ceil(hedef / k);
+  if (n > AZAMI_PARTI) return { tamam: false, ileti: `En çok ${String(AZAMI_PARTI)} parti; parti başına adedi büyütün.` };
+  if (n < 2) return { tamam: false, ileti: 'En az 2 parti; parti başına adedi küçültün.' };
+  return { tamam: true, adetler: Array.from({ length: n }, (_, i) => (i === n - 1 ? hedef - k * (n - 1) : k)) };
 }
 
 // Kol: rotada en az 3 adım olmalı; ayrılma ile birleşme arasında en az bir adım kalır.

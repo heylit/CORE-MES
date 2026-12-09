@@ -497,6 +497,21 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     assert.equal('kapanisSonucu' in (emirleriCevir([emir(4, 'basladi')]).orders[0] ?? {}), false);
   });
 
+  test('4282: üst kayıt (partilere dağıtılmış ana emir) ekrana ustKayit: true ile gider; öbür emirde alan yok', () => {
+    const temel = {
+      malzemeNo: 1, adet: 0, baslangic: null, teslim: null, oncelik: 3, aciklama: null, kaynakRotaRevizyonId: 7, emirTuru: 'seri',
+      acilma: '2030-01-01T00:00:00Z', bitis: null, ustEmirId: null, bolunmeSira: null, birlestigiEmirId: null, birlesmeOpNo: null, surum: 1, isEmirleri: [],
+    };
+    const c = emirleriCevir([
+      { ...temel, id: 1, emirNo: 'E1', durum: 'basladi', ustKayit: true },
+      { ...temel, id: 2, emirNo: 'E2', durum: 'planli', ustKayit: false },
+      { ...temel, id: 3, emirNo: 'E3', durum: 'planli' },
+    ]).orders;
+    assert.equal(c[0]?.ustKayit, true);
+    assert.equal('ustKayit' in (c[1] ?? {}), false);
+    assert.equal('ustKayit' in (c[2] ?? {}), false);
+  });
+
   test('EMR-8: rotalı emrin bitmemiş adımları emirdeki iç ya da dış üretimiyle gider (UE-URY); biten adım ve rotasız emir gitmez', () => {
     const temel = {
       malzemeNo: 1, adet: 5, baslangic: null, teslim: null, oncelik: 3, aciklama: null, durum: 'planli' as const, emirTuru: 'seri', acilma: '2030-01-01T00:00:00Z',
