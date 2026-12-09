@@ -17,12 +17,17 @@ test.describe('satış rolü', () => {
 test.describe('yönetici', () => {
   test.use({ hesap: 'ornek.yonetici' });
 
-  test('düzenleme kipini açar, sayfa arayıcısında sayfa bulur, Vazgeç ile değiştirmeden çıkar', async ({ page, ac }) => {
+  test('düzenleme kipini açar, adım adını düzenler, sayfa arayıcısında sayfa bulur, Vazgeç ile değiştirmeden çıkar', async ({ page, ac }) => {
     await ac('/is-akisi');
     await page.getByRole('button', { name: 'Akışları düzenle' }).click();
     await expect(page.getByRole('region', { name: 'Düzenleme' })).toBeVisible();
     const satis = page.getByRole('region', { name: 'Satış akışı' });
     await expect(satis.getByRole('textbox', { name: 'Akış adı' })).toHaveValue('Satış');
+    // 4311: eklenmiş sayfanın haritadaki adı da düzenlenir.
+    const ilkAdim = satis.getByRole('textbox', { name: '1. sayfanın haritadaki adı' });
+    await expect(ilkAdim).toHaveValue('Müşteri');
+    await ilkAdim.fill('ORN-Müşteri');
+    await expect(ilkAdim).toHaveValue('ORN-Müşteri');
     await satis.getByRole('button', { name: 'Sayfa ekle' }).click();
     const secici = page.getByRole('group', { name: 'Sayfa ekle' });
     await secici.getByRole('textbox', { name: 'Sayfa ara' }).fill('araçlar');

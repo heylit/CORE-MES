@@ -70,6 +70,8 @@ describe('akis tanimi (3874 a)', () => {
     expect(taslakHatasi([{ ...a, ad: '  ' }])).toEqual({ ileti: 'Her akışın bir adı olmalı.', anahtar: 'orn' });
     expect(taslakHatasi([a, { ...a, anahtar: 'b', ad: 'orn-akış' }])).toEqual({ ileti: '"orn-akış" adında iki akış var.', anahtar: 'b' });
     expect(taslakHatasi([{ ...a, adimlar: a.adimlar.slice(0, 1) }])?.ileti).toContain('en az iki sayfa');
+    expect(taslakHatasi([{ ...a, adimlar: a.adimlar.map((d, i) => (i === 1 ? { ...d, ad: ' ' } : d)) }]))
+      .toEqual({ ileti: '"ORN-Akış" akışında 2. sayfanın adı boş.', anahtar: 'orn', adim: 1 });
   });
 });
 
@@ -125,6 +127,27 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Kayıt siz açtıktan sonra değişti.'));
     expect(yazilanlar).toEqual([{ akislar: null, beklenen: TANIM }]);
     expect(screen.getByRole('region', { name: 'Düzenleme' })).toBeTruthy();
+  });
+
+  it('eklenmis sayfanin haritadaki adi sonradan degisir; bos ad kaydedilmez ve o sayfanin ad girdisine odaklanir (4311)', async () => {
+    const yazilanlar = sunucuKur(TANIM);
+    ac(['ayarlar.yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
+    const akis = within(await screen.findByRole('region', { name: 'ORN-Akış akışı' }));
+    const ikinci = akis.getByRole('textbox', { name: '2. sayfanın haritadaki adı' }) as HTMLInputElement;
+    expect(ikinci.value).toBe('Sipariş');
+    fireEvent.change(ikinci, { target: { value: ' ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    expect(screen.getByRole('alert').textContent).toBe('"ORN-Akış" akışında 2. sayfanın adı boş.');
+    expect(document.activeElement).toBe(ikinci);
+    expect(yazilanlar).toHaveLength(0);
+    fireEvent.change(ikinci, { target: { value: ' ORN-Sipariş ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazilanlar).toHaveLength(1));
+    expect(yazilanlar[0]?.akislar?.[0]?.adimlar).toEqual([
+      { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
+      { yol: '/siparisler', ad: 'ORN-Sipariş', simge: 'list' },
+    ]);
   });
 
   it('Vazgec yazmaz, taslagi atar ve kaydedildi iletisi gostermez', async () => {
