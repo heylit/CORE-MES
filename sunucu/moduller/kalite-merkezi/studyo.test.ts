@@ -53,6 +53,13 @@ describe('Kalite Merkezi stüdyo kuralları (saf)', () => {
     assert.deepEqual(olcumSonucu(b, { nitel: 'gecer' }), { ret: 'olcumSayisal' });
     assert.deepEqual(olcumSonucu({ alt: null, ust: null }, { deger: '1' }), { ret: 'olcumNitel' });
     assert.deepEqual(olcumSonucu({ alt: null, ust: null }, { nitel: 'gecmez' }), { uygun: false });
+    // 4207 3b: tek taraflı sınır sayısal ölçülür, boş taraf karşılaştırılmaz (null 0 sayılmaz); sınır dahildir.
+    const ust = { alt: null, ust: '1.6' }, alt = { alt: '7', ust: null };
+    assert.deepEqual([olcumSonucu(ust, { deger: '1.2' }), olcumSonucu(ust, { deger: '1.6' }), olcumSonucu(ust, { deger: '1.600001' }), olcumSonucu(ust, { deger: '-5' })],
+      [{ uygun: true }, { uygun: true }, { uygun: false }, { uygun: true }]);
+    assert.deepEqual([olcumSonucu(alt, { deger: '7' }), olcumSonucu(alt, { deger: '6.999' }), olcumSonucu(alt, { deger: '1000' })],
+      [{ uygun: true }, { uygun: false }, { uygun: true }]);
+    assert.deepEqual([olcumSonucu(ust, { nitel: 'gecer' }), olcumSonucu(alt, { nitel: 'gecer' })], [{ ret: 'olcumSayisal' }, { ret: 'olcumSayisal' }]);
   });
 
   test('KM-S21 numune kararı: red ölçü ve gerekçe ister; onay ve sapma bütün balonların son ölçüsüne bakar', () => {
@@ -77,7 +84,7 @@ describe('Kalite Merkezi stüdyo kuralları (saf)', () => {
     assert.equal(p([{ id: 1, no: 1 }, { no: 1 }]), 'balonNoTekrar');
     assert.equal(p([{ id: 3, no: 1 }]), 'balonResimDisi');
     assert.equal(p([{ id: 1, no: 1 }, { id: 1, no: 2 }]), 'balonResimDisi');
-    assert.equal(p([{ no: 1, alt: '1' }]), 'balonSinirEksik');
+    assert.deepEqual([p([{ no: 1, alt: '1' }]), p([{ no: 1, ust: '1' }])], [null, null], 'tek taraflı sınır (4207 3b)');
     assert.equal(p([{ no: 1, alt: '10.1', ust: '10.05' }]), 'balonSinirTers');
     assert.equal(p([{ no: 1, x: 5 }]), 'balonKonumEksik');
     assert.equal(p([{ id: 1, no: 1 }], [2]), 'balonAcikNumunede');
@@ -590,7 +597,6 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
     await red([tam({ no: 1, nominal: 'a' }), tam({ no: 1, nominal: 'b' })], STUDYO_ILETILER.balonNoTekrar);
     await red([tam({ id: baskaBalon, no: 1, nominal: 'a' })], STUDYO_ILETILER.balonResimDisi);
     await red([tam({ no: 1, nominal: 'a', alt: '2', ust: '1' })], STUDYO_ILETILER.balonSinirTers);
-    await red([tam({ no: 1, nominal: 'a', alt: '2' })], STUDYO_ILETILER.balonSinirEksik);
 
     const kalanlar = yeni.balonlar.map((x) => x.id);
     await o().vt.tx((db) => numuneIste(db, yonId, { uretimEmriId: flansEmri, opNo: 30, balonlar: [kalanlar[0]!], neden: 'Plan denemesi' }));
@@ -685,6 +691,31 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
     await assert.rejects(o().sahip.sorgu(
       "INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, 91, 'x', '1', 'Infinity', $2)", [resimId, yonId],
     ));
+  });
+
+  test('KM-S49 tek taraflı sınır (4207 3b): veritabanı yalnız alt ya da yalnız üstü kabul eder, ters, NaN ve sonsuzu reddeder; ölçüm sayısal ve tek taraflı; mastar sonradan tek taraflı olunca eski nitel ölçüm kalır', async () => {
+    const ekle = (no: number, alt: string | null, ust: string | null) => o().sahip.tek<{ id: number }>(
+      "INSERT INTO kalite_merkezi_balon (resim_id, no, nominal, alt, ust, guncelleyen_id) VALUES ($1, $2, 'ORN', $3, $4, $5) RETURNING id", [resimId, no, alt, ust, yonId]);
+    const enAz = (await ekle(92, '7', null))!.id;
+    const enCok = (await ekle(93, null, '1.6'))!.id;
+    for (const [no, alt, ust] of [[95, 'NaN', null], [96, null, 'Infinity'], [97, '-Infinity', null], [98, '2', '1']] as const) {
+      await assert.rejects(ekle(no, alt, ust), `${String(alt)} / ${String(ust)}`);
+    }
+    const yazilan = await o().vt.tx((db) => olcumYaz(db, kaliteId, 'operator', {
+      uretimEmriId: flansEmri, olcumler: [{ balonId: enAz, deger: '6.99' }, { balonId: enCok, deger: '1.6' }],
+    }));
+    assert.deepEqual(yazilan.map((x) => [x.balonId, x.deger, x.uygun]).sort(), [[enAz, '6.99', false], [enCok, '1.6', true]].sort());
+    await assert.rejects(o().vt.tx((db) => olcumYaz(db, kaliteId, 'operator', { uretimEmriId: flansEmri, olcumler: [{ balonId: enCok, nitel: 'gecer' }] })),
+      (h: UygulamaHatasi) => h.message === STUDYO_ILETILER.olcumSayisal);
+    // Mastar balon nitel ölçülür; sınırı sonradan tek taraflı olunca eski nitel ölçüm ölçüldüğü andaki sonuçla kalır, yenisi sayısaldır.
+    const mastar = (await ekle(94, null, null))!.id;
+    await o().vt.tx((db) => olcumYaz(db, kaliteId, 'operator', { uretimEmriId: flansEmri, olcumler: [{ balonId: mastar, nitel: 'gecer' }] }));
+    await o().sahip.sorgu("UPDATE kalite_merkezi_balon SET ust = '1.6' WHERE id = $1", [mastar]);
+    await o().vt.tx((db) => olcumYaz(db, kaliteId, 'operator', { uretimEmriId: flansEmri, olcumler: [{ balonId: mastar, deger: '1.7' }] }));
+    const kayit = await o().sahip.sorgu<{ deger: string | null; nitel: string | null; uygun: boolean }>(
+      'SELECT deger::text, nitel, uygun FROM kalite_merkezi_olcum WHERE balon_id = $1 ORDER BY id', [mastar]);
+    assert.deepEqual(kayit.map((x) => [x.deger, x.nitel, x.uygun]), [[null, 'gecer', true], ['1.7', null, false]]);
+    await o().sahip.sorgu('UPDATE kalite_merkezi_balon SET aktif = false WHERE id = ANY($1)', [[enAz, enCok, mastar]]);
   });
 
   test('2037 (1080 a): kapanışı onaylanmış emre ölçüm, numune isteği ve numune kararı yazılmaz; kapanış açıkken yazılır', async () => {

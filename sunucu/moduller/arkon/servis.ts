@@ -2659,15 +2659,32 @@ async function yoklamaDenetimi(db: Db, kullanici: Kullanici): Promise<YoklamaGir
   return deger;
 }
 
+// 4214 D2b: Planlama'da canlıya alma iş emirlerinin makinesini ve sırasını değiştirir; plan modülü Arkon'a ileti yazamaz (bağımlılık
+// yönü arkon -> plan). Cihaz (kaynak) başına son görülen plan sürümü tutulur; sürüm değişince o cihazın okumasına istasyonsuz bir paket
+// kaydı iletisi eklenir, terminal paketleri yeniden okur. Süreç belleğinde (tek sunucu); yeniden başlatmada ilk okuma yalnız kaydeder.
+const gorulenPlanSurumleri = new Map<string, number>();
+const AZAMI_PLAN_IZLEYEN = 2000;
+async function planDegistiMi(db: Db, kaynak: string | undefined): Promise<boolean> {
+  if (kaynak === undefined) return false;
+  const { planSurumu } = await canliSira(db, []);
+  const onceki = gorulenPlanSurumleri.get(kaynak);
+  if (onceki === undefined && gorulenPlanSurumleri.size >= AZAMI_PLAN_IZLEYEN) gorulenPlanSurumleri.delete(gorulenPlanSurumleri.keys().next().value!);
+  gorulenPlanSurumleri.set(kaynak, planSurumu);
+  return onceki !== undefined && onceki !== planSurumu;
+}
+const PLAN_DEGISTI_ILETISI = { type: '$db', store: 'pkgs', id: '', plan: true } as const;
+
 export async function iletiler(db: Db, kullanici: Kullanici, son: number | undefined, kaynak: string | undefined): Promise<IletilerCevabi> {
   const giris = await yoklamaDenetimi(db, kullanici);
   const aralik = await sorgular.iletiAraligi(db);
   const tavan = iletiBasi(aralik);
+  const plan = await planDegistiMi(db, kaynak);
+  const ek = plan ? [PLAN_DEGISTI_ILETISI] : [];
   // İlk okumada geçmiş iletiler verilmez: cihaz bundan sonrasını dinler.
   if (son === undefined || son > tavan) return { son: tavan, iletiler: [] };
   if (iletiKacirildi(son, aralik)) return { son: tavan, iletiler: [ILETI_YENIDEN_YUKLE] };
   const satirlar = await sorgular.iletiler(db, son, tavan, kaynak ?? null);
-  if (satirlar.length === 0) return { son: tavan, iletiler: [] };
+  if (satirlar.length === 0) return { son: tavan, iletiler: ek };
   const yarim = satirlar.length === sorgular.AZAMI_ILETI;
   // Kısıtlı kişi yalnız kapsamındaki ve kod taşımayan iletileri alır (kayıt listesinin kuralı).
   if (giris.temel === undefined) giris.temel = await kapsamTemeli(db, kullanici.id);
@@ -2679,7 +2696,7 @@ export async function iletiler(db: Db, kullanici: Kullanici, son: number | undef
     gorunen = [];
     for (const [i, s] of satirlar.entries()) if (!(await sinir.iletiDisinda(konumlar[i]!))) gorunen.push(s);
   }
-  return { son: yarim ? (satirlar.at(-1)?.id ?? tavan) : tavan, iletiler: gorunen.map((s) => s.govde) };
+  return { son: yarim ? (satirlar.at(-1)?.id ?? tavan) : tavan, iletiler: [...gorunen.map((s) => s.govde), ...ek] };
 }
 
 // Kişi başına ileti hızı süreç belleğinde tutulur (tek sunucu; yeniden başlatma sayacı sıfırlar). Reddedilen istek de sayılır.
