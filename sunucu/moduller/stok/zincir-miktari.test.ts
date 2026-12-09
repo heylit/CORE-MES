@@ -14,7 +14,8 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleEngelleriyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { emirlerinNetSarfi, emirlerinZincirdekiMiktari, isEmriMalzemeHazirliklari, sahipsizStatuluStoklar } from './disari.ts';
-import { adimParcasi, adimStatusuCozucusuKaydet, emirBirlestiYansit, istasyonKonumuBul, kilitliYeter, uretimSayimiYansit } from './servis.ts';
+import { adimParcasi, adimStatusuCozucusuKaydet, bakiyeDegistir, emirBirlestiYansit, hareket, istasyonKonumuBul, kilitliYeter, uretimPartisi, uretimSayimiYansit } from './servis.ts';
+import { FASON_GKK_ACIKLAMASI, hareketYaz } from './sorgular.ts';
 
 // B-2482-8 (2527-1): ilk adımın statüye çevirdiği hammadde emrin zincirinde sayılır; net sarfla toplamı emre verilendir. Veriler uydurmadır.
 const PAROLA = 'dogru-parola-1';
@@ -354,6 +355,44 @@ describe('stok: emrin statü zincirindeki miktarı (gerçek PostgreSQL)', () => 
     await sayim(k.e, k.op[0]!, k.ist, '6');
     await sayim(k.e, k.op[1]!, k.ist, '10');
     assert.equal(await k.bakiye(k.ym, null), 10, 'ürün 10 (kolunki ikinci kez girmez)');
+  });
+
+  // 4335 D2 (Risk z1): girdisiz rotada fason dönüşü kabule emrin ürünü olarak, emrin partisinde girer (3871 a). Kolun dönüşü kolun
+  // partisindedir; kol üste birleşince üstün son adımı onu emrinki gibi alır, yeniden girmez. GKK kararı bekleyen kol dönüşü de üstün son
+  // adımını durdurur (3888 a). Dönüşün karantinaya girişi ve GKK kararı burada stok servisinin yazdığı biçimde elle kurulur (fason akışı
+  // akis-sagligi testinde).
+  test('4335 D2: girdisiz rotada birleşmiş kolun fason dönüşünü üstün son adımı alır; kabul 0, ürün emir adedi; geri alma kabule taşır; karar bekleyen durdurur', async () => {
+    const k = await kolKur(null, 20);
+    const kisiId = kisiler.get('yonetici')!;
+    const karantina = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO stok_konum (depo_id, kod, tur) SELECT id, $1, 'karantina' FROM stok_depo WHERE kod = 'ANA' RETURNING id", [`KRN-${String(k.kol)}`]))!.id;
+    const kabul = await kabulKonumu();
+    const partiId = await o().vt.tx(async (db) => {
+      const parti = await uretimPartisi(db, { malzemeId: k.ym, uretimEmriId: k.kol, refakatPartisiId: null, kisiId });
+      await hareketYaz(db, hareket({ tur: 'giris', malzemeId: k.ym, miktar: '4', kisiId, partiId: parti, partiSecimi: 'giris', hedefKonumId: karantina,
+        hedefKaliteDurumu: 'karar_bekliyor', girisKaynagi: 'uretim', uretimEmriId: k.kol, aciklama: 'Deneme fason dönüşü' }));
+      await bakiyeDegistir(db, { malzemeId: k.ym, konumId: karantina, partiId: parti, statuId: null, kaliteDurumu: 'karar_bekliyor', fark: 4000n });
+      return parti;
+    });
+    const gkk = (miktar: string) => o().vt.tx(async (db) => {
+      await hareketYaz(db, hareket({ tur: 'transfer', malzemeId: k.ym, miktar, kisiId, partiId, partiSecimi: 'kisi', kaynakKonumId: karantina, hedefKonumId: kabul,
+        kaynakKaliteDurumu: 'karar_bekliyor', hedefKaliteDurumu: 'serbest', uretimEmriId: k.kol, aciklama: `${FASON_GKK_ACIKLAMASI} · deneme` }));
+      await bakiyeDegistir(db, { malzemeId: k.ym, konumId: karantina, partiId, statuId: null, kaliteDurumu: 'karar_bekliyor', fark: -BigInt(Number(miktar) * 1000) });
+      await bakiyeDegistir(db, { malzemeId: k.ym, konumId: kabul, partiId, statuId: null, kaliteDurumu: 'serbest', fark: BigInt(Number(miktar) * 1000) });
+    });
+    const kabulde = async (): Promise<number> => Number((await o().vt.tek<{ m: string }>(
+      'SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND parti_id = $3', [k.ym, kabul, partiId]))!.m);
+    await gkk('3');
+    await sayim(k.kol, k.kolOp[0]!, k.ist, '4');
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [k.kol, k.e]);
+    await o().vt.tx((db) => emirBirlestiYansit(db, { uretimEmriId: k.kol, hedefEmirId: k.e, kisiId }));
+    await sayim(k.e, k.op[0]!, k.ist, '6');
+    await assert.rejects(sayim(k.e, k.op[1]!, k.ist, '10'), /GKK kararı bekliyor/, 'kolun karar bekleyen dönüşü üstün son adımını durdurur');
+    await gkk('1');
+    await sayim(k.e, k.op[1]!, k.ist, '10');
+    assert.deepEqual([await kabulde(), await k.bakiye(k.ym, null)], [0, 10], 'kolun 4 dönüşü alınır, 6 yeni girer; çift sayım yok');
+    await sayim(k.e, k.op[1]!, k.ist, '-10');
+    assert.deepEqual([await kabulde(), await k.bakiye(k.ym, null)], [4, 0], 'geri alma kolun dönüşünü kabule geri taşır');
   });
 
   test('2534: müdür rezerveyi kaldırınca zincir emirden çıkar; aynı ürünün başka emri statüdeki malzemeyi kullanırsa zinciri eksiye inmez, sarf onun net sarfıdır', async () => {

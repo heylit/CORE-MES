@@ -341,6 +341,16 @@ export function birlesenKollarGetir(db: Db, hedefId: number): Promise<BirlesenKo
   );
 }
 
+// 4335: bu emre birleşmiş kollar (birleşmiş kolun kendisine birleşmiş kolları dahil). Açık kol yoktur: üretimi daha kolda sürer.
+export async function birlesmisKolKimlikleri(db: Db, emirId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE k AS (SELECT id FROM uretim_emri WHERE birlestigi_emir_id = $1
+                          UNION SELECT e.id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id)
+     SELECT id FROM k ORDER BY id`,
+    [emirId],
+  )).map((r) => r.id);
+}
+
 export async function ustEmirVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM uretim_emri WHERE id = $1', [id])) !== null;
 }
