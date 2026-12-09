@@ -27,6 +27,21 @@ export const useSiparisAcilisi = (siparisId: number, acik = true) => useQuery({
   enabled: acik,
 });
 
+// 4323 D3c: 2+ satırlı teslim takvimi; emir onayda satır kadar partiye dağıtılır (sunucu takvimDagitimi). Tek satır ya da takvimsiz kalem bugünkü tek emir.
+const takvimPartileri = (s: SiparisAcilisiSatiri) => (s.takvim !== undefined && s.takvim.length >= 2 ? s.takvim : null);
+const adetMetni = (a: string): string => String(Number(a));
+const partiMetni = (t: readonly { adet: string; termin: string }[]): string => t.map((x) => `${adetMetni(x.adet)} adet ${tarihMetni(x.termin)}`).join(' · ');
+function TeslimHucresi({ s }: { s: SiparisAcilisiSatiri }) {
+  const t = takvimPartileri(s);
+  if (t === null) return s.teslim === null ? '—' : tarihMetni(s.teslim);
+  return (
+    <span className="tc-sp-takvim-hucre" title={partiMetni(t)}>
+      <span>{`${tarihMetni(t[0]!.termin)} – ${tarihMetni(t.at(-1)!.termin)}`}</span>
+      <span className="tc-sp-soluk">{`${String(t.length)} teslim`}</span>
+    </span>
+  );
+}
+
 const malzemeMetni = (s: SiparisAcilisiSatiri): string => [s.malzemeKodu ?? `Kart ${String(s.malzemeNo)}`, s.malzemeAdi].filter(Boolean).join(' · ');
 
 function RotaRozeti({ s }: { s: SiparisAcilisiSatiri }) {
@@ -47,7 +62,7 @@ const sutunlar = (emirli: boolean): Sutun<SiparisAcilisiSatiri>[] => [
   { anahtar: 'malzeme', baslik: 'Malzeme', hucre: malzemeMetni },
   { anahtar: 'tur', baslik: 'Tür', hucre: (s) => EMIR_TURU_ADLARI[s.emirTuru] },
   { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', kirilmaz: true, hucre: (s) => (s.adet === null ? '—' : s.adet) },
-  { anahtar: 'teslim', baslik: 'Teslim', mono: true, kirilmaz: true, hucre: (s) => (s.teslim === null ? '—' : tarihMetni(s.teslim)) },
+  { anahtar: 'teslim', baslik: 'Teslim', mono: true, kirilmaz: true, hucre: (s) => <TeslimHucresi s={s} /> },
   { anahtar: 'durum', baslik: emirli ? 'Durum' : 'Rota', kartTamSatir: true, hucre: (s) => <RotaRozeti s={s} /> },
 ];
 
@@ -96,6 +111,7 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
   const sayi = c === undefined ? 0 : acilacaklar(c).length;
   const bekleyen = c === undefined ? [] : acilacaklar(c).filter((s) => s.rota === null);
   const seriye = c === undefined ? 0 : acilacaklar(c).filter((s) => s.rota?.seriyeDustu === true).length;
+  const takvimli = c === undefined ? [] : acilacaklar(c).filter((s) => takvimPartileri(s) !== null);
   const eksik = c !== undefined && c.acik && c.eksikIslemler.length > 0;
   const onayMetni = c === undefined || !c.acik ? 'Onayla' : `Onayla${yeniProje ? ', proje' : ''}${sayi > 0 ? ` ve ${String(sayi)} emri` : ''}${yeniProje || sayi > 0 ? ' aç' : ''}`;
 
@@ -124,7 +140,9 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
               <Rozet ton="tamam">{`${String(sayi - bekleyen.length)} emir dolu`}</Rozet>
               {bekleyen.length > 0 && <Rozet ton="uyari">{`${String(bekleyen.length)} emir rota bekliyor`}</Rozet>}
               {seriye > 0 && <Rozet ton="uyari">{`${String(seriye)} emir Seri rotasıyla açılır`}</Rozet>}
+              {takvimli.length > 0 && <Rozet ton="bilgi">{`${String(takvimli.length)} emir partilere dağıtılır`}</Rozet>}
             </div>
+            {takvimli.length > 0 && <TakvimNotu satirlar={takvimli} />}
             {projesiz && c.adayProjeler.length > 0 && (
               <Secim
                 etiket="Proje" value={hedef} bosSecenek="Yeni proje aç"
@@ -167,6 +185,40 @@ export function SiparisOnayPenceresi({ siparis, kapat }: { siparis: SiparisAyrin
   );
 }
 
+// 4323 D3c: teslim takvimli kalemin emri onayda satır kadar partiye dağıtılır; rota bekleyen ya da kesirli adetli kalem dağıtılmaz,
+// emir tek açılır ve Bölme'den dağıtılır (sunucu aynı nedenle reddeder, onay yine geçer).
+function TakvimNotu({ satirlar }: { satirlar: readonly SiparisAcilisiSatiri[] }) {
+  return (
+    <div className="tc-sp-bildirim" role="status">
+      <strong>Teslim takvimine göre partiler</strong>
+      <ul className="tc-sp-bildirim-liste">
+        {satirlar.map((s) => {
+          const t = takvimPartileri(s)!;
+          const engel = s.rota === null ? 'rota bekliyor' : t.some((x) => !Number.isInteger(Number(x.adet))) ? 'adet tam sayı değil' : null;
+          return (
+            <li key={`${String(s.kalemId)}-${String(s.partiId ?? 0)}`}>
+              {`Kalem ${String(s.kalemSira)}: ${partiMetni(t)}`}
+              {engel !== null && <span className="tc-sp-soluk">{` (${engel}: emir dağıtılmadan açılır, Bölme'den dağıtın)`}</span>}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+// 4323 D3c: emir açıldı ama takvim partilerine dağıtılamadı; neden ve yol sunucunun iletisidir.
+export function DagitimUyarisi({ satirlar }: { satirlar: readonly SiparisAcilisiSatiri[] }) {
+  const uyarilar = satirlar.flatMap((s) => (s.dagitimUyarisi ? [s.dagitimUyarisi] : []));
+  if (uyarilar.length === 0) return null;
+  return (
+    <div className="tc-sp-bildirim tc-sp-bildirim-uyari" role="status">
+      <strong>Teslim takvimi partileri açılamadı</strong>
+      <ul className="tc-sp-bildirim-liste">{uyarilar.map((u) => <li key={u}>{u}</li>)}</ul>
+    </div>
+  );
+}
+
 // Onaylı siparişte eksik proje ve emir (ayar kapalıyken ya da ayardan önce onaylanmış sipariş) elle açılır; aynı kural, aynı ileti.
 export function useEksikleriAc(siparisId: number) {
   const istemci = useQueryClient();
@@ -176,7 +228,9 @@ export function useEksikleriAc(siparisId: number) {
     onSuccess: (s) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisAcilisi(siparisId) });
       void istemci.invalidateQueries({ queryKey: anahtarlar.siparisProjeleri(siparisId) });
-      bildir('tamam', s.acilan + s.baglanan === 0 ? 'Açılacak emir kalmadı.' : `${String(s.acilan + s.baglanan)} emir açıldı.`);
+      const acilan = s.acilan + s.baglanan === 0 ? 'Açılacak emir kalmadı.' : `${String(s.acilan + s.baglanan)} emir açıldı.`;
+      // 4323 D3c: dağıtılamayan takvim partileri kartta da yazılır; bildirim yalnız haber verir.
+      bildir(s.uyarilar?.length ? 'bilgi' : 'tamam', s.uyarilar?.length ? `${acilan} ${String(s.uyarilar.length)} kalemin teslim takvimi partileri açılamadı; nedeni kartta.` : acilan);
     },
   });
 }

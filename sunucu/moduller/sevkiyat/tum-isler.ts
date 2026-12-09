@@ -9,13 +9,13 @@ import { kisiAdlari } from '../kisiler/disari.ts';
 import { malzemeAdlari, malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAdlari, firmaVarMi } from '../musteri-tedarikci/disari.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
-import { sevkEdilecekKalemler, siparisSatiriOzetleri } from '../siparisler/disari.ts';
+import { sevkEdilecekKalemler, siparisSatiriOzetleri, takvimSatirininKalemi } from '../siparisler/disari.ts';
 import type { SevkEdilecekKalem } from '../siparisler/disari.ts';
 import { adimliEmirListesi, emirNolari, fasonGonderimleri, fasonIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
 import type { FasonGonderimi, FasonIsEmri } from '../uretim-emirleri/disari.ts';
 import {
   adayListede, depoGeriAlIhlali, depoIhlali, elleKalemIhlalleri, emirIlerlemesi, fasonAdayiHazir, kabulTamamMi, kabulGeriAlimi, KALEM_SAHIBI, serbestBirakmaIhlali, tasimaIhlali,
-  teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi,
+  sevkKalanlari, teslimDepoIhlali, tetikGeriAlIhlali, tetikIhlali, tumIsAsamasi, type SevkKalani,
 } from './kurallar.ts';
 import * as sorgu from './sorgular.ts';
 import type { KalemSatiri, SerbestYazisi } from './sorgular.ts';
@@ -152,25 +152,25 @@ async function adaylar(db: Db, bitis: string, fasonlar: readonly FasonIsEmri[]):
     }));
   }
 
-  for (const { k, kalan } of await siparisKalanlari(db, await sevkEdilecekKalemler(db))) {
-    if (!adayListede(k.termin, bitis)) continue;
+  for (const { k, a } of await siparisKalanlari(db, await sevkEdilecekKalemler(db))) {
+    if (!adayListede(a.termin, bitis)) continue;
+    const yol = k.karsilama === 'stok' ? 'Stoktan karşılanır' : 'Satın alınır';
     sonuc.push(bosSatir({
-      anahtar: `siparis:${String(k.siparisSatiriId)}`, kaynak: 'siparis', yon: 'gidis', asama: 'hazir', hazirTarihi: k.termin, istenenTarih: k.termin,
-      siparisNo: k.siparisNo, malzemeNo: k.malzemeNo, adet: String(kalan), firmaId: k.firmaId,
-      ilerleme: k.karsilama === 'stok' ? 'Stoktan karşılanır' : 'Satın alınır',
+      anahtar: a.takvimId === null ? `siparis:${String(k.siparisSatiriId)}` : `takvim:${String(a.takvimId)}`, kaynak: 'siparis', yon: 'gidis', asama: 'hazir',
+      hazirTarihi: a.termin, istenenTarih: a.termin, siparisNo: k.siparisNo, malzemeNo: k.malzemeNo, adet: String(a.kalan), firmaId: k.firmaId,
+      ilerleme: a.sira === null ? yol : `${yol} · teslim ${String(a.sira)}/${String(k.takvim.length)}`,
     }));
   }
   return adlandir(db, sonuc);
 }
 
-// 3429-3 F4: emirsiz satış kaleminin sevke kalanı: kalem miktarı, açık (kaldırılmamış, işi iptal edilmemiş) sipariş kalemlerinin adedi
-// düşülerek. Kalan yoksa aday değildir.
-async function siparisKalanlari(db: Db, kalemler: readonly SevkEdilecekKalem[]): Promise<{ k: SevkEdilecekKalem; kalan: number }[]> {
-  const acilan = await sorgu.siparisKalemiAdetleri(db, kalemler.map((k) => k.siparisSatiriId));
-  return kalemler.flatMap((k) => {
-    const kalan = Number(k.miktar) - (acilan.get(k.siparisSatiriId) ?? 0);
-    return kalan > 1e-9 ? [{ k, kalan: Math.round(kalan * 10_000) / 10_000 }] : [];
-  });
+// 3429-3 F4, 4323 D4a: emirsiz satış kaleminin sevke kalanları (takvimli kalemde satır başına; kural sevkKalanlari). Kalan yoksa aday değildir.
+async function siparisKalanlari(db: Db, kalemler: readonly SevkEdilecekKalem[]): Promise<{ k: SevkEdilecekKalem; a: SevkKalani }[]> {
+  const acilan = new Map<number, { takvimId: number | null; adet: number }[]>();
+  for (const x of await sorgu.siparisTakvimAdetleri(db, kalemler.map((k) => k.siparisSatiriId))) {
+    acilan.set(x.satirId, [...(acilan.get(x.satirId) ?? []), { takvimId: x.takvimId, adet: Number(x.adet) }]);
+  }
+  return kalemler.flatMap((k) => sevkKalanlari(k, acilan.get(k.siparisSatiriId) ?? []).map((a) => ({ k, a })));
 }
 
 export async function tumIsler(db: Db, aralik: { baslangic: string; bitis: string }): Promise<TumIsSatiri[]> {
@@ -205,7 +205,7 @@ export async function serbestBirak(db: Db, yazan: Yazan, govde: SerbestBirakGovd
   const yazi = (hazir: boolean): SerbestYazisi => ({ tasima: govde.tasima, yer, kisiId: yazan.kisiId, erken: !hazir && gerekce !== null ? { kisiId: yazan.kisiId, gerekce } : null });
   const idler: number[] = [];
   for (const anahtar of govde.anahtarlar) {
-    const [tur, no] = anahtar.split(':') as ['kalem' | 'urun' | 'fason' | 'alim' | 'siparis', string];
+    const [tur, no] = anahtar.split(':') as ['kalem' | 'urun' | 'fason' | 'alim' | 'siparis' | 'takvim', string];
     const id = Number(no);
     const kok = tur === 'urun' ? await sorgu.urunKokKalemi(db, id) : null;
     if (tur === 'kalem' || kok !== null) {
@@ -217,7 +217,12 @@ export async function serbestBirak(db: Db, yazan: Yazan, govde: SerbestBirakGovd
       idler.push(k.id);
     } else if (tur === 'urun') idler.push(await urunAdayiniAc(db, id, gerekce, yazan, yazi(false)));
     else if (tur === 'fason') idler.push(await fasonAdayiniAc(db, id, gerekce, yazan, yazi));
-    else if (tur === 'siparis') idler.push(await siparisAdayiniAc(db, id, yazan, yazi(true)));
+    else if (tur === 'siparis') idler.push(await siparisAdayiniAc(db, id, null, yazan, yazi(true)));
+    else if (tur === 'takvim') {
+      const satirId = await takvimSatirininKalemi(db, id);
+      if (satirId === null) throw cakisma('Bu teslim satırı artık yok; listeyi yenileyin.');
+      idler.push(await siparisAdayiniAc(db, satirId, id, yazan, yazi(true)));
+    }
     else idler.push(await alimAdayiniAc(db, id, yazan, yazi(true)));
   }
   return idler;
@@ -285,15 +290,16 @@ async function alimAdayiniAc(db: Db, satirId: number, yazan: Yazan, yazi: Serbes
 
 // 3429-3 F4: onaylı siparişin emirsiz kalemi kalan kadar kalem olur; müşteri siparişin firmasıdır. Satır kilidiyle iki bırakış aynı
 // kalanı iki kez açmaz.
-async function siparisAdayiniAc(db: Db, satirId: number, yazan: Yazan, yazi: SerbestYazisi): Promise<number> {
+// 4323 D4a: takvimli kalemde aday "takvim:<satır>"dır; satırın kalanı kadar kalem açılır, günü satırın termini, kalem satırı tutar.
+async function siparisAdayiniAc(db: Db, satirId: number, takvimId: number | null, yazan: Yazan, yazi: SerbestYazisi): Promise<number> {
   await sorgu.siparisKalemiKilidi(db, satirId);
-  const [aday] = await siparisKalanlari(db, await sevkEdilecekKalemler(db, [satirId]));
+  const aday = (await siparisKalanlari(db, await sevkEdilecekKalemler(db, [satirId]))).find((x) => x.a.takvimId === takvimId);
   if (aday === undefined) throw cakisma('Bu sipariş kaleminin sevk edilecek kalanı yok ya da sipariş onaylı değil; listeyi yenileyin.');
   ihlaliAt(serbestBirakmaIhlali({ kaynak: 'siparis', asama: 'hazir' }, null, yazan.yetkili));
-  const { k, kalan } = aday;
+  const { k, a } = aday;
   return (await sorgu.bekleyenEkle(db, {
     kaynak: 'siparis', yon: 'gidis', uretimEmriId: null, fasonHareketId: null, talepId: null, firmaId: k.firmaId, malzemeNo: k.malzemeNo,
-    adet: String(kalan), istenenTarih: k.termin, isId: null, satisSiparisSatiriId: k.siparisSatiriId, serbest: yazi,
+    adet: String(a.kalan), istenenTarih: a.termin, isId: null, satisSiparisSatiriId: k.siparisSatiriId, satisTakvimId: a.takvimId, serbest: yazi,
   }))!.id;
 }
 

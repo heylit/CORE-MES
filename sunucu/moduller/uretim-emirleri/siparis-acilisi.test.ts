@@ -12,8 +12,9 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  PROJE_KODU_KULLANILIYOR, ROTA_BEKLIYOR_PLANLANMAZ, TAKVIM_ADET_TAM_DEGIL, TAKVIM_COK_SATIR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri,
-  projeKoduOnerisi, rotaBekliyorIhlali, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi,
+  PROJE_KODU_KULLANILIYOR, ROTA_BEKLIYOR_PLANLANMAZ, TAKVIM_ADET_TAM_DEGIL, TAKVIM_COK_SATIR, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_IKI_KEZ, TAKVIM_SATIRI_YABANCI,
+  acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduOnerisi, rotaBekliyorIhlali, takvimAdediFarkli, takvimBagiIhlali, takvimDagitimi, takvimDagitimUyarisi,
+  takvimVarsayilani, yenidenEsle, yetkiEksikIletisi,
 } from './siparis-acilisi-kurallar.ts';
 
 // 3272: sipariş onayında proje ve emirler kendiliğinden açılır. Veriler uydurmadır (ORN- kodlu).
@@ -86,6 +87,25 @@ describe('UE-SA kuralları (saf)', () => {
     const yirmi = takvimDagitimi(cok.slice(0, 20));
     assert.equal(yirmi !== null && 'partiler' in yirmi ? yirmi.partiler.length : null, 20);
     assert.equal(takvimDagitimUyarisi(2, 'Emrin adımı yok; önce adım ekleyin.'), "Kalem 2: teslim takvimi partileri açılamadı (Emrin adımı yok; önce adım ekleyin); emri Bölme'den dağıtın.");
+  });
+
+  test('UE-SA-10 (4323 D3b): Bölme varsayılanı onaydaki dağıtımdır; bağlı satır, tek satır ve kesirli adette yok', () => {
+    const takvim = [{ id: 31, adet: '30', termin: '2027-01-10' }, { id: 32, adet: '60', termin: '2027-01-20' }];
+    assert.deepEqual(takvimVarsayilani(takvim, new Set()), [{ takvimId: 31, adet: 30, termin: '2027-01-10' }, { takvimId: 32, adet: 60, termin: '2027-01-20' }]);
+    assert.deepEqual(takvimVarsayilani(takvim, new Set([32])), []);
+    assert.deepEqual(takvimVarsayilani(takvim.slice(0, 1), new Set()), []);
+    assert.deepEqual(takvimVarsayilani([{ id: 1, adet: '1.5', termin: '2027-01-10' }, { id: 2, adet: '1.5', termin: '2027-01-20' }], new Set()), []);
+  });
+
+  test('UE-SA-10 (4323 D3b): takvim bağı kalemin satırına, satırın adediyle, bir kez ve açık emre bağlı değilse; satırsız parti serbest', () => {
+    const satirlar = new Map([[31, { adet: '30' }], [32, { adet: '60.000' }]]);
+    const bos = new Set<number>();
+    assert.equal(takvimBagiIhlali([{ adet: 30, takvimId: 31 }, { adet: 60, takvimId: 32 }], satirlar, bos), null);
+    assert.equal(takvimBagiIhlali([{ adet: 30, takvimId: 31 }, { adet: 25 }, { adet: 35 }], satirlar, bos), null);
+    assert.equal(takvimBagiIhlali([{ adet: 30, takvimId: 99 }, { adet: 60 }], satirlar, bos), TAKVIM_SATIRI_YABANCI);
+    assert.equal(takvimBagiIhlali([{ adet: 30 }, { adet: 60, takvimId: 32 }], satirlar, new Set([32])), TAKVIM_SATIRI_BAGLI);
+    assert.equal(takvimBagiIhlali([{ adet: 30, takvimId: 31 }, { adet: 30, takvimId: 31 }], satirlar, bos), TAKVIM_SATIRI_IKI_KEZ);
+    assert.equal(takvimBagiIhlali([{ adet: 30 }, { adet: 59, takvimId: 32 }], satirlar, bos), takvimAdediFarkli(2));
   });
 
   test('UE-SA-04: rota bekleyen emir planlanmaz', () => {
