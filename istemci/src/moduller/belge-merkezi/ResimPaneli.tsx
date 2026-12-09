@@ -71,6 +71,8 @@ export interface MalzemeBelgesiGirdisi {
   resimNo?: string | null;
   antetRev?: string | null;
   not?: string | null;
+  // 4343 a: malzeme açılışındaki çizim rafından (ilk 3B model yayına girer).
+  acilis?: boolean;
 }
 
 // Kartın açılışında seçilen dosyalar kart ilk kaydedilince bununla gönderilir: yükler, belgeyi açar, küçük resmini üretir.
@@ -82,7 +84,7 @@ export async function malzemeBelgesiYukle(
   const ozet = await dosyaYukle(veri, ilerleme);
   const govde: MalzemeBelgeEkleGovdesi = {
     ad: g.ad?.trim() || adindan(dosya.name), tur: g.tur, resimNo: g.resimNo ?? null, antetRev: g.antetRev ?? null, not: g.not ?? null,
-    ozet, dosyaAdi: dosya.name.slice(0, 120),
+    ozet, dosyaAdi: dosya.name.slice(0, 120), ...(g.acilis ? { acilis: true } : {}),
   };
   const istekKimligi = yeniIstekKimligi();
   let cevap = await tekrarKorumaliGonder((deneme) => api.post<MalzemeBelgeleriCevabi>(`${kok(no)}/belge-ekle`, govde, deneme), { istekKimligi });

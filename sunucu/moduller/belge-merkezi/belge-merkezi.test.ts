@@ -983,6 +983,23 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.equal((await malzemeBelgesiEkle(malzemeci, no, 'fotograf', pdf())).statusCode, 400, 'foto belgesine PDF girmez');
     });
 
+    test('4343 a: malzeme açılışında (çizim rafı) ilk 3B model yayına girer; yayında model varken ya da açılış dışında eklenen taslak kalır', async () => {
+      const no = await kartAc();
+      const durum = (c: LightMyRequestResponse) => c.json<MalzemeBelgeleriCevabi>().belgeler.filter((b) => b.tur === '3b-model')
+        .sort((x, y) => y.id - x.id)[0]?.revizyonlar[0]?.durum;
+      let c = await malzemeBelgesiEkle(malzemeci, no, '3b-model', step(), { acilis: true });
+      assert.equal(c.statusCode, 200, c.body);
+      assert.equal(durum(c), 'yayinda', 'açılıştaki ilk model teknik resim gibi yayında');
+      c = await malzemeBelgesiEkle(malzemeci, no, '3b-model', step(), { acilis: true });
+      assert.equal(durum(c), 'taslak', 'yayında model varken açılış işareti yürürlükteki modelin yerine geçirmez');
+      const ikinci = await kartAc();
+      c = await malzemeBelgesiEkle(malzemeci, ikinci, '3b-model', step());
+      assert.equal(durum(c), 'taslak', 'sonradan eklenen 3B model taslak (3028 b)');
+      c = await malzemeBelgesiEkle(malzemeci, ikinci, 'fotograf', png(), { acilis: true });
+      assert.equal(c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === 'fotograf')?.revizyonlar[0]?.durum, 'yayinda', 'işaret öteki türleri değiştirmez');
+      assert.equal((await malzemeBelgesiEkle(operator, ikinci, '3b-model', step(), { acilis: true })).statusCode, 403, 'yetki değişmez');
+    });
+
     test('CZ-21 (3242): numarasız eklenen teknik resim ve 3B model kartın teknik resim no\'sunu alır, girilen numara geçer, foto almaz; cevap kartın numarasını taşır', async () => {
       const no = await kartAc({ resim: 'ORN-3242-01', rev: 'B' });
       let c = await malzemeBelgesiEkle(malzemeci, no, 'teknik-resim', pdf(), { antetRev: 'B' });

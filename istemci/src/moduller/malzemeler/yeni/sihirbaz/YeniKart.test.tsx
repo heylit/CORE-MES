@@ -17,7 +17,9 @@ vi.mock('../../../cizimler/disari.ts', async (asil) => ({
   malzemeBelgesiYukle: vi.fn(async (no: number, dosya: File, g: { tur: string }) => {
     yukleme.cagrilar.push({ no, ad: dosya.name, g });
     if (dosya.name.startsWith('BOZUK')) throw new Error('Sunucuya ulaşılamadı.');
-    return { cevap: { belgeler: [{ id: 40 + yukleme.cagrilar.length, tur: g.tur }] }, kareHatasi: null };
+    // 4343 a: açılışta iki tür de yayına girer; sunucu taslak bırakırsa (adı TASLAK ile başlayan) raf onu gösterir.
+    const durum = dosya.name.startsWith('TASLAK') ? 'taslak' : 'yayinda';
+    return { cevap: { belgeler: [{ id: 40 + yukleme.cagrilar.length, tur: g.tur, revizyonlar: [{ durum }] }] }, kareHatasi: null };
   }),
 }));
 
@@ -576,11 +578,12 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Kataloğa kaydet' }));
     await waitFor(() => { expect(yukleme.cagrilar).toHaveLength(2); });
     expect(yukleme.cagrilar.map((c) => [c.no, c.ad, c.g])).toEqual([
-      [100, 'ORN-2045-01_Rev-B.pdf', { tur: 'teknik-resim', resimNo: 'ORN-2045-01', antetRev: 'C' }],
-      [100, 'ORN-2045-01_Rev-B.step', { tur: '3b-model', resimNo: 'ORN-2045-01', antetRev: 'B' }],
+      [100, 'ORN-2045-01_Rev-B.pdf', { tur: 'teknik-resim', resimNo: 'ORN-2045-01', antetRev: 'C', acilis: true }],
+      [100, 'ORN-2045-01_Rev-B.step', { tur: '3b-model', resimNo: 'ORN-2045-01', antetRev: 'B', acilis: true }],
     ]);
-    expect(await within(raf).findByText('Yayında')).toBeTruthy();
-    expect(await within(raf).findByText('Taslak')).toBeTruthy();
+    // 4343 a: açılışta STEP de PDF gibi yayına girer.
+    expect(await within(raf).findAllByText('Yayında')).toHaveLength(2);
+    expect(within(raf).queryByText('Taslak')).toBeNull();
     expect(within(raf).queryByRole('button', { name: /kaldır/ })).toBeNull();
     expect(within(raf).queryByLabelText(/ seç \(/)).toBeNull();
   });
