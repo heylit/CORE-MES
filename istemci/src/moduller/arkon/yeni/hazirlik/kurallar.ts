@@ -263,6 +263,10 @@ export const onayReddedildi = (p: OnayAlanlari | null | undefined): boolean =>
   !!(p && p.approval && p.approval.ok === false && (!p.apReq || p.approval.at >= p.apReq.at));
 export const onayBekliyor = (p: OnayAlanlari | null | undefined): boolean => !!(p && p.apReq && !(p.approval && p.approval.at >= p.apReq.at));
 export const onayGerekir = (p: OnayAlanlari | null | undefined, kurallar: Pick<Policy, 'approval'>): boolean => kurallar.approval && !onayli(p);
+// 4214: onay sayısı süreyle değil iletiyle yenilenir: onay istendi/verildi iletisi ya da bir paketin kaydı değişti (sunucu ya da çevrim dışı
+// kuyruğun birleşmesi). Kaçırılan iletide sayfa zaten yeniden yüklenir ($reload).
+export const onaySayisiIletisi = (m: { type: string; store?: unknown }): boolean =>
+  /^pkg-approv/.test(m.type) || ((m.type === '$db' || m.type === '$merged') && m.store === 'pkgs');
 
 /* ── numune planı: ne zaman, kim ölçer (sırayla döner), hangi ölçüler ── */
 export const NUMUNE_ZAMANLARI: Readonly<Record<NumuneZamani, string>> = {

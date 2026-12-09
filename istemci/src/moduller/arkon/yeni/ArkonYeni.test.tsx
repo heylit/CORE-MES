@@ -271,6 +271,29 @@ describe('Yeni Arkon ekranı (eski düzen)', () => {
     await waitFor(() => { expect(yazilan.at(-1)).toEqual({ kok: '/arkon', sayaclar: { kalite: 2 } }); }, { timeout: 10000 });
   }, 20000);
 
+  it('4214: onay sayısı süreyle okunmaz; başka cihazın paket kaydı iletisiyle yeniden sayılır', async () => {
+    const aralik = vi.spyOn(globalThis, 'setInterval');
+    const paket = (id: string, ek: object) => ({ kimlik: id, surum: 1, govde: { id, no: id, status: 'draft', plan: [], steps: [], files: [], ...ek } });
+    const pkgs = [paket('p1', {})];
+    sunucuKur(YONETICI, { belgeler: { pkgs } });
+    const yazilan: unknown[] = [];
+    arkonAc('/arkon/hazirlik', { sayacYaz: (_kok, sayaclar) => { yazilan.push(sayaclar); } });
+    await waitFor(() => { expect(yazilan.at(-1)).toEqual({ kalite: null }); }, { timeout: 10000 });
+    pkgs.push(paket('p2', { apReq: { at: 5, by: 'x' } }));
+    const kanal = new BroadcastChannel('arkon-mes');
+    try {
+      kanal.postMessage({ type: '$db', store: 'results', id: 'p2', mid: 'onay-1' });
+      await new Promise((r) => setTimeout(r, 700));
+      expect(yazilan.at(-1)).toEqual({ kalite: null });
+      kanal.postMessage({ type: '$db', store: 'pkgs', id: 'p2', mid: 'onay-2' });
+      await waitFor(() => { expect(yazilan.at(-1)).toEqual({ kalite: 1 }); }, { timeout: 5000 });
+    } finally {
+      kanal.close();
+    }
+    expect(aralik.mock.calls.filter((c) => c[1] === 20000)).toEqual([]);
+    aralik.mockRestore();
+  }, 20000);
+
   it('kök ölçeklenmez (3934 b); dar ekranda mobil işareti', async () => {
     sunucuKur(YONETICI);
     arkonAc('/arkon/pano');
