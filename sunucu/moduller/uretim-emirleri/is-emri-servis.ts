@@ -1679,21 +1679,33 @@ export interface EklenenAdim {
   bagimlilik: 'bekleyen' | 'bagimsiz'; kopya?: IsEmriSatiri;
   // 3708: kaynağında muayene adımının sabit süresi (dakika); öteki adımda yok.
   ayarSuresiDk?: string;
-  // 4297: çok katmanlı emirde arkasına girdiği adımın düğümü; verilmezse düğümsüz (tek katmanlı emir).
+  // 4297: çok katmanlı emirde arkasına girdiği adımın düğümü; null düğümsüz demektir (otomatik kontrolün uçuş koşulu). Verilmezse 4303 kuralı.
   dugum?: IsEmriGirdisi['dugum'];
 }
+
+// 4303: çok katmanlı emre sonradan giren adım (hatalı parçanın kalite, rework ve tekrar adımı) arkasına girdiği adımın düğümünü alır; başa
+// giren emrin ilk adımınınkini. Düğümsüz ara adım düğüm zincirini koparır (plan kök adımı alt düğüm bitmeden başlatır, stok mamulle çözer).
+async function eklenenDugumu(db: Db, emirId: number, oncekiOpNo: number | null, kendi: readonly IsEmriSatiri[]): Promise<IsEmriGirdisi['dugum']> {
+  if ((await s.emrinPatlatmasi(db, emirId)) === null) return null;
+  const opNo = oncekiOpNo ?? [...kendi].sort((a, b) => a.sira - b.sira)[0]?.opNo;
+  const d = (await s.dugumleriGetir(db, [emirId])).find((x) => x.opNo === opNo);
+  return d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
+}
+
 export async function adimlariKoy(db: Db, kisiId: number, emirId: number, oncekiOpNo: number | null, adimlar: readonly EklenenAdim[]): Promise<number[]> {
   const tipler = await tipKimlikleri(db);
   const idler: number[] = [];
   const kopyalar: { kaynak: IsEmriSatiri; yeniId: number }[] = [];
   let onceki = oncekiOpNo;
+  const kalitim = adimlar.every((a) => a.dugum !== undefined) ? null : await eklenenDugumu(db, emirId, oncekiOpNo, await s.isEmirleriGetir(db, [emirId]));
   for (const a of adimlar) {
     const kendi = await s.isEmirleriGetir(db, [emirId]);
+    const dugum = a.dugum === undefined ? kalitim : a.dugum;
     const yeniId = await adimiYerineKoy(db, emirId, kendi, onceki, async (sira) => {
-      if (a.kopya !== undefined) return { ...isEmriYazisi(a.kopya, true, sira), opNo: a.opNo, tur: a.tur, ekAciklama: a.ekAciklama };
+      if (a.kopya !== undefined) return { ...isEmriYazisi(a.kopya, true, sira), opNo: a.opNo, tur: a.tur, ekAciklama: a.ekAciklama, dugum };
       const girdi: IsEmriGirdisi = {
         sira, opNo: a.opNo, ad: a.ad, operasyonTipiId: a.operasyonTipiId, kaynak: null, istasyonId: a.istasyonId, ayarSuresiDk: a.ayarSuresiDk ?? null, birimSureDk: null,
-        terminGun: null, bagimlilik: a.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], dugum: a.dugum ?? null,
+        terminGun: null, bagimlilik: a.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], dugum,
       };
       return { ...(await yaziyaCevir(db, girdi, sira, tipler)), tur: a.tur, ekAciklama: a.ekAciklama };
     });
