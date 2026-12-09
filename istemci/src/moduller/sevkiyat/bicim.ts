@@ -10,7 +10,7 @@ export const AMAC_ACIKLAMASI: Record<Amac, string> = {
 };
 export const AMAC_KISA: Record<Amac, string> = { sure: 'En az süre', mesafe: 'En az km', maliyet: 'En az gider' };
 export const ARAC_TURU_ADI: Record<AracTuru, string> = { binek: 'Binek', kamyonet: 'Kamyonet', kamyon: 'Kamyon' };
-export const IS_TURU_ADI: Record<IsTuru, string> = { teslimat: 'Bırakılacak', alim: 'Alınacak', aktarma: 'Al → Bırak' };
+export const IS_TURU_ADI: Record<IsTuru, string> = { teslimat: 'Gidecek', alim: 'Gelecek', aktarma: 'Al → Bırak' };
 export const IS_TURU_ACIKLAMASI: Record<IsTuru, string> = {
   teslimat: 'Fabrikadan yüklenir, noktaya bırakılır.',
   alim: 'Noktadan alınır, fabrikaya getirilir.',

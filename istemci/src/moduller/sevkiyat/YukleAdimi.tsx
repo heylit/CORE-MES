@@ -134,7 +134,7 @@ export function YukleAdimi({ veri, isler, noktalar, kalemler, aracsiz, onayli, i
               <li key={k.anahtar} className="tc-sevkiyat-durak" data-tur={k.yon === 'gelis' ? 'alim' : 'teslimat'}>
                 <span className="tc-sevkiyat-durak-no">{k.yon === 'gelis' ? '↑' : '↓'}</span>
                 <span className="tc-sevkiyat-durak-adi">{k.malzemeAd ?? k.aciklama ?? 'Kalem'}<em>{[k.adet === null ? '' : miktarMetni(k.adet, k.birim), k.firmaAd ?? ''].filter(Boolean).join(' · ')}</em></span>
-                <Rozet ton={k.asama === 'tamamlandi' ? 'tamam' : 'uyari'}>{k.asama === 'tamamlandi' ? (k.yon === 'gelis' ? 'Kabul edildi' : 'Çıktı') : (k.yon === 'gelis' ? 'Kabul bekliyor' : 'Çıkış bekliyor')}</Rozet>
+                <Rozet ton={k.asama === 'tamamlandi' ? 'tamam' : 'uyari'}>{k.asama === 'tamamlandi' ? (k.yon === 'gelis' ? 'Kabul edildi' : 'Çıktı') : (k.yon === 'gelis' ? 'Depo kabulü bekliyor' : 'Depo çıkışı bekliyor')}</Rozet>
                 {k.asama === 'depoda' && k.yon === 'gidis' && cikisYapar && <Dugme simge="upload" onClick={() => cikisYap(k)}>Çıkış yap</Dugme>}
               </li>
             ))}
