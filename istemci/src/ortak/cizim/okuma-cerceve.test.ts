@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { olcuOnerileri, type MetinOgesi, type OlcuOnerisi } from './okuma.ts';
+import { olcuOnerileri, satirBirlestir, satirlaDegistir, yenidenOkunacaklar, yenidenOkunmali, type MetinOgesi, type OlcuOnerisi } from './okuma.ts';
 
 // Çerçeveli yazılar (4342): kutulu temel ölçü, altıgen sınıf işareti, yer sayısı ve OCR'ın tek sözcüklü not satırı. Yazılar ve çizgiler
 // uydurmadır; mürekkep haritası yalnız çerçeve kenarlarını taşır.
@@ -41,6 +41,16 @@ describe('kutulu temel ölçü', () => {
     expect(bul(l, '18.5').l).toContain('(temel)');
     expect(l.some((x) => x.raw === '8')).toBe(false);
   });
+  it('kutulu ölçünün güveni çerçevesiz aynı ölçüden düşüktür (Test önerisi)', () => {
+    const ink = new Uint8Array(W * H), yansiz = new Uint8Array(W * H), a = yazi('18.5', 300, 300), b = yazi('Ø30 ±0.1', 600, 300);
+    cerceve(ink, a, 'kutu');
+    // Karşılaştırma: aynı üst ve alt kenar, yan kenarlar yok (çerçeve değil; kenarlar iki okumada da ölçü çizgisi sayılır).
+    cizgi(yansiz, a.x - 3, Math.round(a.y - 0.9 * Y), a.x + a.w + 3, Math.round(a.y - 0.9 * Y));
+    cizgi(yansiz, a.x - 3, Math.round(a.y + 0.2 * Y), a.x + a.w + 3, Math.round(a.y + 0.2 * Y));
+    const kutulu = bul(oku([a, b], ink), '18.5'), duz = bul(oku([a, b], yansiz), '18.5');
+    expect(kutulu.why).toContain('temel ölçü (kutulu)');
+    expect(duz.conf - kutulu.conf).toBeCloseTo(0.25, 2);
+  });
 });
 
 describe('altıgen sınıf işareti', () => {
@@ -51,6 +61,13 @@ describe('altıgen sınıf işareti', () => {
     expect(l.some((x) => x.raw.includes('103'))).toBe(false);
     expect(bul(l, '39').note).toContain('Sınıf 103');
     expect(l.diag?.segs.find((q) => q.t.includes('103'))?.z).toBe('sinif');
+    expect(l.stats?.sinif).toBe(1);
+  });
+  it('altı yazı boyundan uzaktaki ölçüye sınıf notu eklenmez (Test önerisi)', () => {
+    const ink = new Uint8Array(W * H), s = yazi('(105)', 300 + 4 * 0.6 * Y + 7 * Y, 300);
+    cerceve(ink, s, 'altigen');
+    const l = oku([yazi('39.5', 300, 300), s], ink);
+    expect(bul(l, '39.5').note).not.toContain('Sınıf');
     expect(l.stats?.sinif).toBe(1);
   });
   it('OCR sınıf işaretini komşu yazıyla tek sözcük okusa da ayrılır; geometrik tolerans çerçevesine bitişik altıgen de bulunur', async () => {
@@ -85,5 +102,29 @@ describe('ölçü olmayan yazılar', () => {
     const l = oku([yazi('3.5+0.3', 300, 300), yazi('8.3+03', 600, 300)], null, true);
     expect([bul(l, '3.5').min, bul(l, '3.5').max]).toEqual([3.2, 3.8]);
     expect(bul(l, '8.3').tol).toBe('±0.3');
+  });
+});
+
+describe('± yeniden okuma', () => {
+  const s = (t: string, x: number, y = 300, a = 0): MetinOgesi => ({ s: t, x, y, h: Y, a, w: t.length * Y * 0.6, conf: 90, font: 'ocr' });
+  it('+, £ ya da sayıya katılmış ± yeniden okunur; düzgün ölçü ve dik olmayan açı okunmaz', () => {
+    expect(['20.5202', '8.3+03', '£0.2', '19 ±0.1'].map((t) => yenidenOkunmali(s(t, 0)))).toEqual([true, true, true, true]);
+    expect([yenidenOkunmali(s('20.5', 0)), yenidenOkunmali(s('M3x0.5', 0)), yenidenOkunmali(s('8.3+03', 0, 300, 0.5))]).toEqual([false, false, false]);
+  });
+  it('± kaybolup sapması ayrı okunan sayı da yeniden okunur; uzaktaki ya da başka satırdaki sayı okunmaz', () => {
+    const l = [s('6', 300), s('0.3', 330), s('40', 600), s('0.2', 700), s('12', 300, 340)];
+    expect(yenidenOkunacaklar(l).map((o) => o.s)).toEqual(['6']);
+  });
+  it('yeniden okunan satır ölçü ve sapmayı birleştirir, + ve £ ± olur; komşu yazı satıra girmez', () => {
+    const asil = s('20.5202', 300);
+    const y = satirBirlestir([s('A', 120), s('20.5', 300), s('£0.2', 360), s('B', 600)], asil);
+    expect(y?.s).toBe('20.5 ±0.2');
+    expect(satirBirlestir([s('20.5', 300), s('KAPLAMA', 360)], asil)).toBeNull();
+    const dik = s('19.9+0.1', 300, 400, -Math.PI / 2);
+    expect(satirBirlestir([s('19.9', 300, 400, -Math.PI / 2), s('+0.1', 300, 340, -Math.PI / 2)], dik)?.s).toBe('19.9 ±0.1');
+  });
+  it('birleşen satır ilk okumanın o yerdeki sözcüklerinin yerine geçer, başka satırdakiler kalır', () => {
+    const l = satirlaDegistir([s('20.5202', 300), s('+0.2', 360), s('40', 300, 400)], { ...s('20.5 ±0.2', 300), w: 140 });
+    expect(l.map((o) => o.s).sort()).toEqual(['20.5 ±0.2', '40']);
   });
 });

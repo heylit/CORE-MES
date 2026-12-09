@@ -59,9 +59,59 @@ export function kutuluOlcu(s: string): string | null {
   const m = KUTULU.exec(s.replace(/\s+/g, ' ').trim());
   return m ? (m[1] ? m[1] + 'X ' : '') + m[2]! : null;
 }
-// OCR'da ± çoğu zaman + okunur ("3.5+0.3", "8.3+03"); tek sapmalı ölçü OCR'da tek yazı gelmez, istif olur.
+// OCR'da ± çoğu zaman + ya da £ okunur ("3.5+0.3", "8.3+03", "20.5 £0.2"); tek sapmalı ölçü OCR'da tek yazı gelmez, istif olur.
 export function artiEksiDuzelt(s: string): string {
-  return s.replace(/^(\S*\d)\s*\+\s?0(\d)$/, '$1 ±0.$2').replace(/^(\S*\d)\s*\+\s?(\d*[.,]\d+)$/, '$1 ±$2');
+  return s.replace(/^(\S*\d)\s*[+£±]\s?0(\d)$/, '$1 ±0.$2').replace(/^(\S*\d)\s*[+£±]\s?(\d*[.,]\d+)$/, '$1 ±$2');
+}
+// 4342: ± okunamayan yazı (+, £ ya da sayıya katılmış "20.5202") bölgesi yüksek çözünürlükte yeniden okunur.
+export const yenidenOkunmali = (o: Pick<MetinOgesi, 's' | 'a'>): boolean => {
+  const t = o.s.trim();
+  return /\d/.test(t) && (Math.abs(o.a) < 0.05 || Math.abs(o.a + Math.PI / 2) < 0.05) && (/[+£±]/.test(t) || /\d[.,]\d{3,}$/.test(t));
+};
+// Sayı ile hemen sağındaki sapma ayrı sözcük okunmuşsa ("6" ve "0.3"; ± kaybolmuş) sayı da yeniden okunur.
+export function yenidenOkunacaklar<T extends MetinOgesi>(ogeler: readonly T[]): T[] {
+  const sapma = /^[+£±]?\d*[.,]\d+$/;
+  return ogeler.filter((o) => {
+    if (yenidenOkunmali(o)) return true;
+    if (!/^\d+(?:[.,]\d+)?$/.test(o.s.trim()) || !(Math.abs(o.a) < 0.05 || Math.abs(o.a + Math.PI / 2) < 0.05)) return false;
+    const ca = Math.cos(o.a), sa = Math.sin(o.a), u1 = o.x * ca + o.y * sa + o.w, v = o.x * sa - o.y * ca;
+    return ogeler.some((q) => q !== o && Math.abs(q.a - o.a) < 0.05 && sapma.test(q.s.trim()) && Math.abs(q.x * sa - q.y * ca - v) < 0.5 * o.h
+      && (q.x * ca + q.y * sa) - u1 > 0 && (q.x * ca + q.y * sa) - u1 < 2.5 * o.h);
+  });
+}
+// Yeniden okuma bölgesi (sayfa pikseli, x y genişlik yükseklik): yazının iki yanında sapmaya ve ölçüye yer kalır.
+export function yenidenOkumaBolgesi(o: MetinOgesi): [number, number, number, number] {
+  const h = o.h;
+  return Math.abs(o.a) < 0.05 ? [o.x - 4 * h, o.y - 1.4 * h, o.w + 8 * h, 2 * h] : [o.x - 1.4 * h, o.y - o.w - 4 * h, 2 * h, o.w + 8 * h];
+}
+// Yeniden okunan sözcüklerden asıl yazının satırı: aynı açı ve taban çizgisi, aralığı yazı boyundan küçük komşular. Sonuç yalnız ± ölçüyse alınır.
+export function satirBirlestir(ogeler: readonly MetinOgesi[], asil: MetinOgesi): MetinOgesi | null {
+  const ca = Math.cos(asil.a), sa = Math.sin(asil.a);
+  const yerel = (o: MetinOgesi) => ({ o, u: o.x * ca + o.y * sa, v: o.x * sa - o.y * ca });
+  const a0 = yerel(asil), um = a0.u + asil.w / 2;
+  const satir = ogeler.filter((o) => Math.abs(o.a - asil.a) < 0.05).map(yerel).filter((q) => Math.abs(q.v - a0.v) < 0.5 * asil.h).sort((p, q) => p.u - q.u);
+  let i = satir.findIndex((q) => q.u <= um && q.u + q.o.w >= um);
+  if (i < 0) i = satir.findIndex((q) => q.u + q.o.w >= a0.u);
+  if (i < 0) return null;
+  let bas = i, son = i;
+  while (bas > 0 && satir[bas]!.u - (satir[bas - 1]!.u + satir[bas - 1]!.o.w) < 1.2 * asil.h) bas--;
+  while (son < satir.length - 1 && satir[son + 1]!.u - (satir[son]!.u + satir[son]!.o.w) < 1.2 * asil.h) son++;
+  const grup = satir.slice(bas, son + 1), metin = artiEksiDuzelt(grup.map((q) => q.o.s).join(' ').replace(/\s+/g, ' ').trim());
+  if (!/^\S*\d ±\d*[.,]\d+$/.test(metin)) return null;
+  const ilk = grup[0]!, sonu = grup[grup.length - 1]!;
+  return {
+    s: metin, x: ilk.o.x, y: ilk.o.y, a: asil.a, h: Math.max(...grup.map((q) => q.o.h)), w: sonu.u + sonu.o.w - ilk.u,
+    conf: Math.min(...grup.map((q) => q.o.conf ?? 100)), font: 'ocr',
+  };
+}
+// Birleşen satırın yerindeki ilk okuma sözcükleri (aynı açı, merkezi satırın kutusunda) düşer, yerine satır girer.
+export function satirlaDegistir<T extends MetinOgesi>(ogeler: readonly T[], yeni: T): T[] {
+  const ca = Math.cos(yeni.a), sa = Math.sin(yeni.a), u0 = yeni.x * ca + yeni.y * sa, v0 = yeni.x * sa - yeni.y * ca;
+  const icinde = (o: T) => {
+    const u = (o.x * ca + o.y * sa) + o.w / 2, v = o.x * sa - o.y * ca;
+    return Math.abs(o.a - yeni.a) < 0.05 && u >= u0 - 0.3 * yeni.h && u <= u0 + yeni.w + 0.3 * yeni.h && Math.abs(v - v0) < 0.6 * yeni.h;
+  };
+  return [...ogeler.filter((o) => !icinde(o)), yeni];
 }
 
 export interface TabloBlogu { x0: number; x1: number; y0: number; y1: number }
