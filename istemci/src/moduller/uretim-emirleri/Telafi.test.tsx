@@ -1,0 +1,141 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import type { Emir, EmirAyrintiCevabi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { Menu, type MenuOgesi } from '../../ortak/arayuz/index.ts';
+import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
+import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
+
+// 4322 a: emir sayfasında "Telafi emri aç" menü maddesi, pencere ve telafi bağı satırı. Sayılar sunucudandır; veriler uydurmadır.
+const TEMEL = {
+  parcaNo: 'ORN-001', parcaAd: 'Deneme mil', adet: 20, istasyon: { id: 3, ad: 'Deneme Tezgah 1' }, acan: { id: 7, ad: 'Deneme Planlamaci' },
+  acilma: '2026-10-06T08:00:00+00:00', baslama: null, bitis: null, iptal: null, saglamAdet: null, malzemeNo: 41,
+};
+const KAYNAK = { ...TEMEL, id: 1, emirNo: 'ORN-1', durum: 'basladi' } satisfies Emir;
+const TELAFI = { ...TEMEL, id: 5, emirNo: 'ORN-5', durum: 'planli', adet: 5 } satisfies Emir;
+const DURUM: TelafiDurumuCevabi = {
+  kaynak: { id: 1, emirNo: 'ORN-1' }, hurda: 3, red: 2, onceki: 0, onerilen: 5, teslim: '2027-03-10', engel: null, telafiler: [], telafiKaynagi: null,
+};
+
+const parcalar: EmirParcalari = {
+  sar: (i) => i,
+  islemler: (_id, ek: readonly MenuOgesi[]) => (ek.length > 0 ? <Menu etiket="Emir işlemleri" metin="İşlemler" ogeler={[...ek]} /> : <p>Ek işlem yok</p>),
+  adimlar: () => null,
+  malzeme: () => null,
+};
+const AyrintiR = () => <EmirAyrintisi parcalar={parcalar} />;
+const ekran = [{ yol: '/uretim-emirleri/:id', ekran: AyrintiR }];
+const ayrinti = (emir: Emir) => json(200, { emir, kayitlar: [] } satisfies EmirAyrintiCevabi);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+async function menuAc(): Promise<HTMLElement> {
+  fireEvent.click(await screen.findByRole('button', { name: 'Emir işlemleri' }));
+  return screen.findByRole('menuitem', { name: 'Telafi emri aç' });
+}
+
+describe('4322 telafi emri: emir sayfası', () => {
+  it('menüden pencere açılır; hurda, red ve önerilen sunucudan; açılış tekrar korumalı komutla önerilen adet ve kaynağın teslimiyle gider', async () => {
+    const istekler = sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/1': () => ayrinti(KAYNAK),
+      'GET /adimli-emirler/1/telafi': () => json(200, DURUM),
+      'POST /adimli-emirler/1/telafi-ac': () => json(200, { uretimEmriId: 5, emirNo: 'ORN-5' }),
+    });
+    ac(ekran, '/uretim-emirleri/1');
+    fireEvent.click(await menuAc());
+    const pencere = await screen.findByRole('dialog', { name: 'ORN-1 için telafi emri' });
+    expect(within(pencere).getByText('Hurda 3')).toBeTruthy();
+    expect(within(pencere).getByText('Red 2')).toBeTruthy();
+    expect((within(pencere).getByLabelText('Adet') as HTMLInputElement).value).toBe('5');
+    expect((within(pencere).getByLabelText('Teslim') as HTMLInputElement).value).toBe('2027-03-10');
+    expect(within(pencere).queryByRole('checkbox')).toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Telafi emrini aç' }));
+    await screen.findByText('Telafi emri açıldı: ORN-5.');
+    const komut = istekler.find((i) => i.yontem === 'POST')!;
+    expect(komut.govde).toEqual({ adet: 5, teslim: '2027-03-10', fazlaOnay: false });
+    expect(komut.kimlik).toBeTruthy();
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('önerilenden fazla adet onay kutusu ister; işaretsiz gönderilmez, işaretlenince fazlaOnay ile gider', async () => {
+    const istekler = sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/1': () => ayrinti(KAYNAK),
+      'GET /adimli-emirler/1/telafi': () => json(200, DURUM),
+      'POST /adimli-emirler/1/telafi-ac': () => json(200, { uretimEmriId: 5, emirNo: 'ORN-5' }),
+    });
+    ac(ekran, '/uretim-emirleri/1');
+    fireEvent.click(await menuAc());
+    const pencere = await screen.findByRole('dialog', { name: 'ORN-1 için telafi emri' });
+    fireEvent.change(within(pencere).getByLabelText('Adet'), { target: { value: '7' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Telafi emrini aç' }));
+    expect(within(pencere).getByText('Önerilenden fazla adet için onay kutusunu işaretleyin.')).toBeTruthy();
+    expect(istekler.some((i) => i.yontem === 'POST')).toBe(false);
+    fireEvent.click(within(pencere).getByRole('checkbox', { name: 'Önerilenden (5) fazla adetle açılacağını onaylıyorum' }));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Telafi emrini aç' }));
+    await screen.findByText('Telafi emri açıldı: ORN-5.');
+    expect(istekler.find((i) => i.yontem === 'POST')!.govde).toEqual({ adet: 7, teslim: '2027-03-10', fazlaOnay: true });
+  });
+
+  it('sunucu arada açılan telafiyle onay isterse kutu görünür, ileti tekrarlanmaz', async () => {
+    let deneme = 0;
+    sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/1': () => ayrinti(KAYNAK),
+      'GET /adimli-emirler/1/telafi': () => json(200, DURUM),
+      'POST /adimli-emirler/1/telafi-ac': (g) => {
+        deneme += 1;
+        return (g as { fazlaOnay: boolean }).fazlaOnay
+          ? json(200, { uretimEmriId: 6, emirNo: 'ORN-6' })
+          : json(409, { kod: 'CAKISMA', mesaj: 'Önerilen 0 adetten fazla.', alan: 'fazlaOnay' });
+      },
+    });
+    ac(ekran, '/uretim-emirleri/1');
+    fireEvent.click(await menuAc());
+    const pencere = await screen.findByRole('dialog', { name: 'ORN-1 için telafi emri' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Telafi emrini aç' }));
+    const kutu = await within(pencere).findByRole('checkbox');
+    fireEvent.click(kutu);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Telafi emrini aç' }));
+    await screen.findByText('Telafi emri açıldı: ORN-6.');
+    expect(deneme).toBe(2);
+  });
+
+  it('telafi edilecek adet yoksa ya da kaynak rotasızsa madde pasif ve nedeni yazılı; okuyucu maddeyi görmez', async () => {
+    sunucuKur(YAZAR, { 'GET /uretim-emirleri/1': () => ayrinti(KAYNAK), 'GET /adimli-emirler/1/telafi': () => json(200, { ...DURUM, hurda: 0, red: 0, onerilen: 0 }) });
+    ac(ekran, '/uretim-emirleri/1');
+    const madde = await menuAc();
+    expect(madde.getAttribute('aria-disabled')).toBe('true');
+    expect(within(madde).getByText(/Telafi edilecek adet yok/)).toBeTruthy();
+    cleanup();
+    sunucuKur(YAZAR, { 'GET /uretim-emirleri/1': () => ayrinti(KAYNAK), 'GET /adimli-emirler/1/telafi': () => json(200, { ...DURUM, engel: 'Deneme engel iletisi.' }) });
+    ac(ekran, '/uretim-emirleri/1');
+    expect(within(await menuAc()).getByText('Deneme engel iletisi.')).toBeTruthy();
+    cleanup();
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri/1': () => ayrinti(KAYNAK), 'GET /adimli-emirler/1/telafi': () => json(200, DURUM) });
+    ac(ekran, '/uretim-emirleri/1');
+    expect(await screen.findByText('Ek işlem yok')).toBeTruthy();
+  });
+
+  it('iptal emirde madde yok', async () => {
+    sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/1': () => ayrinti({ ...KAYNAK, durum: 'iptal', iptal: '2026-10-07T08:00:00+00:00' }),
+      'GET /adimli-emirler/1/telafi': () => json(200, { ...DURUM, engel: 'İptal.' }),
+    });
+    ac(ekran, '/uretim-emirleri/1');
+    expect(await screen.findByText('Ek işlem yok')).toBeTruthy();
+  });
+
+  it('kaynak emirde açılmış telafiler, telafi emrinde kaynağı bağlantıyla görünür', async () => {
+    sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri/1': () => ayrinti(KAYNAK),
+      'GET /adimli-emirler/1/telafi': () => json(200, { ...DURUM, onceki: 5, onerilen: 0, telafiler: [{ id: 5, emirNo: 'ORN-5', adet: 5, durum: 'planli' }] }),
+      'GET /uretim-emirleri/5': () => ayrinti(TELAFI),
+      'GET /adimli-emirler/5/telafi': () => json(200, { ...DURUM, kaynak: { id: 5, emirNo: 'ORN-5' }, hurda: 0, red: 0, onerilen: 0, telafiKaynagi: { id: 1, emirNo: 'ORN-1' } }),
+    });
+    ac(ekran, '/uretim-emirleri/1');
+    const bag = await screen.findByLabelText('Telafi bağı');
+    expect(bag.textContent).toBe('Telafi emirleri: ORN-5 5 adet');
+    expect(within(bag).getByRole('link', { name: 'ORN-5' }).getAttribute('href')).toBe('/uretim-emirleri/5');
+    cleanup();
+    ac(ekran, '/uretim-emirleri/5');
+    const kaynak = await screen.findByLabelText('Telafi bağı');
+    expect(kaynak.textContent).toBe('Telafi emri, kaynağı ORN-1');
+  });
+});

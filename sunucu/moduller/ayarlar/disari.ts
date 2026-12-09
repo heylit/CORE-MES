@@ -38,4 +38,4 @@ export {
   MEDYA_AYNA_KLASORU, dosyasiOlmayanlar, medyaAynala, medyaDiziniOku, medyaGeriYukle, type MedyaAynaSonucu, type MedyaGeriYuklemeSonucu,
 } from './medya-yedek.ts';
 // Deneme işaretli kayıt kimlikleri: sahibi modül listesinden gizler (3395 madde 2).
-export { denemeIsaretiKalkmaAni, denemeIsaretliKimlikler } from './veri-temizleme.ts';
+export { denemeIsaretiKalkmaAni, denemeIsaretiniDevret, denemeIsaretliKimlikler } from './veri-temizleme.ts';
