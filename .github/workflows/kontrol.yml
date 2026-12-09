@@ -513,7 +513,8 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
             -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
+            -c "SELECT pg_reload_conf()"
       # Fark kapsam işindeki gibi HEAD^1'e göre ve --no-renames ile. Tohum günlükte yazılır; kırmızıda yerelde aynı sıra:
       # TMIV2_TESLIM_SIRA_TOHUMU=<tohum> npm run teslim-denetle -- --vt --tam <klasör>
       - name: Değişen yerin testleri iki kez rastgele sırayla

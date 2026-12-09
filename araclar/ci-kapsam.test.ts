@@ -125,6 +125,8 @@ test('kontrol.yml: sıra denetimi yalnız çekme isteğinde, iki tohumla iki mak
   assert.match(blok, /\n {6}matrix:\n {8}kosu: \[1, 2\]\n/, 'iki koşu ayrı makinede');
   assert.match(blok, /\n {6}fail-fast: false\n/, 'bir koşu kırmızıysa öteki yarıda kesilmez');
   assert.match(blok, /DROP DATABASE IF EXISTS \$TMIV2_PG_TEST_DATABASE WITH \(FORCE\)/);
+  // Sıra işi testleri tek tek ve sırayla koşar; denetim noktası sunucu-test işindeki gibi seyrek tutulur (4339).
+  assert.match(blok, /-c "ALTER SYSTEM SET max_wal_size = '4GB'"/);
   assert.match(blok, /TMIV2_TESLIM_SIRA_TOHUMU=\$tohum node araclar\/ci-sira\.ts < "\$RUNNER_TEMP\/degisenler\.txt"/);
   assert.match(isBlogu(is, 'kontrol'), /\n {4}needs: \[[^\]]*\bsira\b[^\]]*\]\n/, 'toplayıcı sıra işini bekler');
 });
