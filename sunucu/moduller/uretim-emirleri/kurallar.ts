@@ -787,6 +787,12 @@ export const OTOMATIK_MUAYENE = 'Otomatik kaynağında muayene';
 export const otomatikMuayeneMi = (i: { tur: string; ekAciklama: string | null }): boolean => i.tur === 'ek' && i.ekAciklama === OTOMATIK_MUAYENE;
 // Rota emre yeniden uygulanırken bekleyen otomatik kontrol adımı (GKK ya da muayene) kalkar ve seçime göre yeniden konur.
 export const otomatikKontrolMu = (i: { tur: string; ekAciklama: string | null }): boolean => otomatikGkkMi(i) || otomatikMuayeneMi(i);
+// 4298: rotadan gelen dış kontrol adımı (GKK ya da KYM tipli, kaynaksız) otomatik kontrol adımıyla aynı yoldan yürür: terminalden
+// başlamaz, Kalite Merkezi'nin kararıyla kapanır. Türü operasyon tipinden okunur (bayrak yalnız bu iki tipte durur).
+export const kontrolAdimiMi = (i: { tur: string; ekAciklama: string | null; kontrolDisi?: boolean }): boolean => otomatikKontrolMu(i) || i.kontrolDisi === true;
+type KontrolAdayi = { tur: string; ekAciklama: string | null; kontrolDisi?: boolean; operasyonTipiId: number };
+export const gkkAdimiMi = (i: KontrolAdayi, gkkTipiId: number | null): boolean => otomatikGkkMi(i) || (i.kontrolDisi === true && i.operasyonTipiId === gkkTipiId);
+export const muayeneAdimiMi = (i: KontrolAdayi, kymTipiId: number | null): boolean => otomatikMuayeneMi(i) || (i.kontrolDisi === true && i.operasyonTipiId === kymTipiId);
 export function muayeneTipiSec<T extends { kod: string; grup: string; aktif: boolean }>(tipler: readonly T[]): T | null {
   return tipler.find((t) => t.aktif && t.grup === 'KAL' && t.kod === KAYNAKTA_MUAYENE_TIPI) ?? null;
 }
@@ -1816,6 +1822,17 @@ export function adetOnculleri<T extends { id?: number; sira: number }>(
   return onceki === undefined ? [] : [onceki];
 }
 
+// 4298: fasonun ardındaki dış kontrol adımı: tek adet öncülü bu fason olan kontrolDisi adım (Risk r1 başka biçimi kayda almaz).
+export function disKontrolArdili<T extends { id: number; sira: number; kontrolDisi?: boolean; onculler?: readonly { id: number }[] | null }>(
+  adimlar: readonly T[], fason: { id: number },
+): T | undefined {
+  return adimlar.find((a) => {
+    if (a.kontrolDisi !== true) return false;
+    const o = adetOnculleri(adimlar, a);
+    return o.length === 1 && o[0]!.id === fason.id;
+  });
+}
+
 // Adımın en yakın öncülü (adimOnculleri'nin son öğesi): eski emirde sırası bir küçük olan adım; bağımsız adımın ve dal başının öncülü yoktur.
 export function oncekiParalelAdim<T extends ParalelAdim>(adimlar: readonly T[], adim: T): T | null {
   return adimOnculleri(adimlar, adim).at(-1)?.adim ?? null;
@@ -1866,10 +1883,11 @@ export function baslatilabilirAdimlar<T extends ParalelAdim & { istasyonId: numb
 // 3708: kaynağında muayene parça firmadayken yapılır; fason adımı muayenenin kararıyla (aktarım) ya da ondan sonraki dönüşle kapanır.
 // Muayene adımını kendi fason öncülü beklerse ikisi de kapanamaz: o öncül bitirme sırasından düşer. Muayeneden sonraki adım ise
 // muayeneyle birlikte o fasonu da bekler: parça firmadayken (dönüş girmeden) iç adım bitmez.
-type SiraAdimi = ParalelAdim & { tur?: string; ekAciklama?: string | null; fasonFirmaId?: number | null; fasonFirmasiz?: boolean; kontrolTuru?: string };
-const muayeneMi = (a: SiraAdimi): boolean => a.tur !== undefined && otomatikMuayeneMi({ tur: a.tur, ekAciklama: a.ekAciklama ?? null });
+// 4298: rotadaki dış kontrol adımı (öncülü tek fason) da böyledir: GKK zaten fason bitmeden kapanmaz, muayene parça firmadayken onaylanır.
+type SiraAdimi = ParalelAdim & { tur?: string; ekAciklama?: string | null; fasonFirmaId?: number | null; fasonFirmasiz?: boolean; kontrolTuru?: string; kontrolDisi?: boolean };
+const muayeneMi = (a: SiraAdimi): boolean => a.kontrolDisi === true || (a.tur !== undefined && otomatikMuayeneMi({ tur: a.tur, ekAciklama: a.ekAciklama ?? null }));
 const muayeneninFasonu = (adim: SiraAdimi, oncul: SiraAdimi): boolean =>
-  muayeneMi(adim) && fasonMu({ fasonFirmaId: oncul.fasonFirmaId ?? null, fasonFirmasiz: oncul.fasonFirmasiz }) && oncul.kontrolTuru === 'kaynakta';
+  muayeneMi(adim) && fasonMu({ fasonFirmaId: oncul.fasonFirmaId ?? null, fasonFirmasiz: oncul.fasonFirmasiz }) && (oncul.kontrolTuru === 'kaynakta' || adim.kontrolDisi === true);
 export function oncekiBitmediIhlali<T extends SiraAdimi>(adimlar: readonly T[], adim: T): string | null {
   const dogrudan = adimOnculleri(adimlar, adim).map((o) => o.adim);
   const muayeneFasonlari = dogrudan.filter(muayeneMi).flatMap((m) => adimOnculleri(adimlar, m).map((o) => o.adim).filter((f) => muayeneninFasonu(m, f)));

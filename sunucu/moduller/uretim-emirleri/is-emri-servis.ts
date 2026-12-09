@@ -40,7 +40,7 @@ import {
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, muayeneBeklemesi, adimAdetleri,
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
-  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
+  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
 import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
@@ -1295,7 +1295,7 @@ const MUAYENE_BITTI_BELGE_KALMAZ = 'Muayene bitti; onaylı muayenenin belgesi ka
 async function muayeneBelgeleriOku(db: Db, emirId: number, isEmriId: number): Promise<MuayeneBelgeleriCevabi> {
   const adim = (await s.isEmirleriGetir(db, [emirId])).find((i) => i.id === isEmriId);
   if (adim === undefined) throw bulunamadi(IS_EMRI_YOK);
-  if (!otomatikMuayeneMi(adim)) throw cakisma(MUAYENE_ADIMI_DEGIL);
+  if (!(await muayeneAdimiOku(db, adim))) throw cakisma(MUAYENE_ADIMI_DEGIL);
   const tip = (await operasyonTipleri(db, { pasiflerDahil: true })).find((t) => t.id === adim.operasyonTipiId);
   const zorunlu = tip?.zorunluBelgeler ?? [];
   const belgeler = await belgeTutamagi.bagliDosyalar(db, belgeKaydi(isEmriId));
@@ -1306,7 +1306,7 @@ async function muayeneBelgeleriOku(db: Db, emirId: number, isEmriId: number): Pr
 // Bitirme kapısı: muayene adımı olmayan ya da zorunlu belgesi tanımsız adımda bir şey yapmaz.
 // 4271: alışma kipinde belge eksik onay geçer, iz kalır; belge sonradan bağlanır.
 export async function muayeneBelgeKapisi(db: Db, adim: IsEmriSatiri, iz: { kisiId: number; eylem: 'onay' | 'bitir' }): Promise<void> {
-  if (!otomatikMuayeneMi(adim)) return;
+  if (!(await muayeneAdimiOku(db, adim))) return;
   const { zorunlu, eksik } = await muayeneBelgeleriOku(db, adim.uretimEmriId, adim.id);
   const ihlal = muayeneOnayIhlali(zorunlu, zorunlu.filter((z) => !eksik.includes(z)));
   if (ihlal === null) return;
@@ -1353,8 +1353,12 @@ export async function fasonDonusuKaydet(db: Db, kisiId: number, emirId: number, 
   // 3708: sonraki adımı fason olan kaynağında muayene ve kontrolsüz seçimde parça TMI'ye dönmez; adım aktarımla kapanır.
   const yolIhlali = donusYoluIhlali(yol);
   if (yolIhlali !== null) throw cakisma(yolIhlali);
-  if (isEmri.kontrolTuru === 'kaynakta') {
-    const muayene = (await s.isEmirleriGetir(db, [emirId])).filter((i) => i.sira > isEmri.sira && otomatikMuayeneMi(i)).sort((a, b) => a.sira - b.sira)[0];
+  // 4298: rotadaki dış muayene adımı da aynı kapıdır (eski kontrol türünden bağımsız; adım tek öncülü bu fason olandır).
+  const hepsi = await s.isEmirleriGetir(db, [emirId]);
+  const dis = disKontrolArdili(hepsi, isEmri);
+  const disMuayene = dis !== undefined && (await muayeneAdimiOku(db, dis)) ? dis : undefined;
+  if (isEmri.kontrolTuru === 'kaynakta' || disMuayene !== undefined) {
+    const muayene = disMuayene ?? hepsi.filter((i) => i.sira > isEmri.sira && otomatikMuayeneMi(i)).sort((a, b) => a.sira - b.sira)[0];
     const kapi = muayeneDonusIhlali(muayene === undefined ? null : { durum: muayene.durum, saglamAdet: muayene.saglamAdet }, durum.donenSaglam, saglamAdet);
     if (kapi !== null) throw cakisma(kapi);
   }
@@ -1827,6 +1831,12 @@ export async function adimlariKoy(db: Db, kisiId: number, emirId: number, onceki
 // Tanıma pasif tip de girer: tip sonradan pasif yapılsa da emirdeki GKK adımı GKK kalır.
 const gkkTipiId = async (db: Db): Promise<number | null> =>
   (await operasyonTipleri(db, { pasiflerDahil: true })).find((t) => t.kod === GKK_TIPI && t.grup === 'KAL')?.id ?? null;
+// 4298: rotadaki dış kontrol adımının muayene olduğu tipinden okunur (otomatik muayene ek açıklamasından).
+export const kymTipiId = async (db: Db): Promise<number | null> =>
+  (await operasyonTipleri(db, { pasiflerDahil: true })).find((t) => t.kod === KAYNAKTA_MUAYENE_TIPI && t.grup === 'KAL')?.id ?? null;
+// Tip yalnız dış kontrol adımında okunur: otomatik muayene ek açıklamasından bilinir.
+export const muayeneAdimiOku = async (db: Db, adim: IsEmriSatiri): Promise<boolean> =>
+  otomatikMuayeneMi(adim) || (adim.kontrolDisi && muayeneAdimiMi(adim, await kymTipiId(db)));
 
 // 3809: otomatik GKK ve muayene adımı Kalite Merkezi'nin kararıyla ilerler (terminalden başlamaz); istasyonu tipin varsayılanıdır, yoksa
 // istasyonsuz girer. Tip yoksa adım girmez; emir ayrıntısı ve rota bunu uyarı olarak gösterir (kontrolAdimiUyarilari).
@@ -1837,7 +1847,9 @@ async function kontrolUyarilariOku(db: Db, adimlar: readonly IsEmriSatiri[]): Pr
   return kontrolAdimiUyarilari(adimlar, { gkk: gkkTipiSec(tipler) !== null, kaynakta: muayeneTipiSec(tipler) !== null });
 }
 
+// 4298: 'rota' emirde kontrol adımı rotadan gelir; dört çağrı yeri (açılış, üretim yeri fason x2, ilk gidiş) hiçbir adım koymaz.
 export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Promise<void> {
+  if ((await s.kontrolModeliGetir(db, emirId)) === 'rota') return;
   const tipler = await operasyonTipleri(db);
   const gkk = gkkTipiSec(tipler);
   const muayene = muayeneTipiSec(tipler);
@@ -2648,7 +2660,8 @@ export async function fasonDonusuAdimlari(db: Db, isler: readonly { id: number; 
     const fasonOncul = (a: typeof adim): boolean => adimOnculleri(emrin, a).some((o) => {
       if (gorulen.has(o.adim.id)) return false;
       gorulen.add(o.adim.id);
-      return otomatikGkkMi(o.adim) ? fasonOncul(o.adim) : fasonMu(o.adim) && o.adim.durum !== 'tamam';
+      // 4298: rotadaki dış kontrol adımı (GKK ya da muayene) da atlanır: parça fasondan onun ardındaki adıma döner.
+      return otomatikGkkMi(o.adim) || o.adim.kontrolDisi ? fasonOncul(o.adim) : fasonMu(o.adim) && o.adim.durum !== 'tamam';
     });
     if (fasonOncul(adim)) sonuc.add(id);
   }

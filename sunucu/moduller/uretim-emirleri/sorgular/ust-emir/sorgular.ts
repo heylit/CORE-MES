@@ -110,6 +110,11 @@ export function ustEmirBul(db: Db, id: number, kilit = false): Promise<UstEmirSa
   return db.tek<UstEmirSatiri>(`SELECT ${UST} FROM uretim_emri e WHERE e.id = $1${kilit ? ' FOR UPDATE' : ''}`, [id]);
 }
 
+// 4298: 'eski' emirde fason arkasına kendiliğinden kontrol adımı girer, 'rota' emirde kontrol rotadan gelir.
+export async function kontrolModeliGetir(db: Db, id: number): Promise<'eski' | 'rota' | null> {
+  return (await db.tek<{ m: 'eski' | 'rota' }>('SELECT kontrol_modeli AS m FROM uretim_emri WHERE id = $1', [id]))?.m ?? null;
+}
+
 export function ustEmirlerBul(db: Db, idler: readonly number[]): Promise<UstEmirSatiri[]> {
   return db.sorgu<UstEmirSatiri>(`SELECT ${UST} FROM uretim_emri e WHERE e.id = ANY($1::int[]) ORDER BY e.id`, [[...idler]]);
 }
