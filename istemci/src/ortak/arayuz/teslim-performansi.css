@@ -12,3 +12,5 @@
 .tc-tp-pareto > li { display: flex; justify-content: space-between; align-items: center; gap: var(--b-3); }
 .tc-tp-pareto-sayi { color: var(--muted); white-space: nowrap; }
 .tc-tp-not { color: var(--muted); margin: 0 0 var(--b-3); }
+/* Kök neden penceresi: iki alan alt alta, form aralığıyla. */
+.tc-tp-alanlar { display: grid; gap: var(--b-4); }

@@ -229,15 +229,17 @@ function KokNedenPenceresi({ satir, uc, kapat, yenile }: {
       {satir.kokNeden?.terminDegisti === true && (
         <p className="tc-tp-not">Kök neden yazıldıktan sonra termin değişti; neden hâlâ geçerliyse yeniden kaydedin.</p>
       )}
-      <Secim
-        etiket="Kök neden" required secenekler={NEDEN_SECENEKLERI} bosSecenek="Seçiniz" value={kod}
-        onChange={(e) => { kodYaz(e.target.value); }} hata={denendi && secili === null ? 'Kök neden seçin.' : undefined}
-      />
-      <CokSatir
-        etiket="Açıklama" required={aciklamaGerekli} maxLength={500} value={aciklama} onChange={(e) => { aciklamaYaz(e.target.value); }}
-        ipucu={aciklamaGerekli ? '"Diğer" seçildiğinde açıklama zorunludur.' : 'İsteğe bağlı.'}
-        hata={denendi && aciklamaGerekli && metin === '' ? 'Açıklama yazın.' : undefined}
-      />
+      <div className="tc-tp-alanlar">
+        <Secim
+          etiket="Kök neden" required secenekler={NEDEN_SECENEKLERI} bosSecenek="Seçiniz" value={kod}
+          onChange={(e) => { kodYaz(e.target.value); }} hata={denendi && secili === null ? 'Kök neden seçin.' : undefined}
+        />
+        <CokSatir
+          etiket="Açıklama" required={aciklamaGerekli} maxLength={500} value={aciklama} onChange={(e) => { aciklamaYaz(e.target.value); }}
+          ipucu={aciklamaGerekli ? '"Diğer" seçildiğinde açıklama zorunludur.' : 'İsteğe bağlı.'}
+          hata={denendi && aciklamaGerekli && metin === '' ? 'Açıklama yazın.' : undefined}
+        />
+      </div>
     </Pencere>
   );
 }
