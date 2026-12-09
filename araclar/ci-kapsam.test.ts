@@ -148,7 +148,8 @@ test('kontrol.yml: Windows yeşili etiketi yalnız ana dalda, Windows ve kontrol
   assert.match(blok, /\n {4}needs: \[windows, windows-butunluk, kontrol\]\n/);
   for (const kosul of ["needs.windows.result == 'success'", "needs['windows-butunluk'].result == 'success'", "needs.kontrol.result == 'success'", "github.ref == 'refs/heads/main'",
     "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"]) assert.ok(blok.includes(kosul), kosul);
-  assert.ok(!/always\(\)|failure\(\)|cancelled\(\)/.test(blok), 'iptal ya da kırmızı koşuda iş açılmamalı');
+  assert.match(blok, /\n {4}if: >-\n {6}!cancelled\(\)\n/, 'durum işlevi yoksa örtük success() atlanan atada (sira) yeşil koşuyu da atlar');
+  assert.ok(!/always\(\)|failure\(\)|[^!]cancelled\(\)/.test(blok), 'iptal ya da kırmızı koşuda iş açılmamalı');
   assert.match(blok, /\n {4}permissions:\n {6}contents: write\n {4}steps:/);
   assert.match(is, /\npermissions:\n {2}contents: read\n {2}pull-requests: read\n\n/, 'üst düzey yetki yalnız okuma');
   const yazanlar = is.split('\n').filter((s) => /:\s*write\b/.test(s));
