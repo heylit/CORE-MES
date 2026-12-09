@@ -190,13 +190,15 @@ export function BolmePaneli({
               onChange={(o) => { setDoldurma({ kip: o.target.value === 'basina' ? 'basina' : 'sayi', deger: '', hata: null }); }}
             />
             <Girdi
-              etiket={doldurma.kip === 'sayi' ? 'Parti sayısı' : 'Parti başına adet'} inputMode="numeric" value={doldurma.deger} hata={doldurma.hata ?? undefined}
+              etiket={doldurma.kip === 'sayi' ? 'Parti sayısı' : 'Parti başına adet'} inputMode="numeric" value={doldurma.deger}
               onChange={(o) => { setDoldurma({ ...doldurma, deger: o.target.value, hata: null }); }}
               onKeyDown={(o) => { if (o.key === 'Enter') { o.preventDefault(); doldur(); } }}
             />
             <Dugme simge="layers" onClick={doldur}>Doldur</Dugme>
             {dagitilmayan}
           </div>
+          {/* Hata satırın altında durur: alanın altında dursa yalnız o alan uzar, satırdaki öbür alanlar hizadan kayar. */}
+          {doldurma.hata !== null && <p className="tc-rr3-uyari" role="alert"><Simge ad="alert" boyut="k" />{doldurma.hata}</p>}
           <div className="tc-rr3-partiler">
             {b.partiler.map((t, i) => {
               const n = String(i + 1);
@@ -334,7 +336,7 @@ export function BolmePaneli({
       )}
       {r && !ayrilamaz && (
         <BolmeOnizleme
-          sonuc={r} adimlar={adimlar} opdefs={opdefs} yeni={yeni} turler={[anaTur, ...altEmirTurleri(b, r.siralar, anaTur).map((t) => t ?? anaTur)]}
+          sonuc={r} engel={gondermeEngeli} adimlar={adimlar} opdefs={opdefs} yeni={yeni} turler={[anaTur, ...altEmirTurleri(b, r.siralar, anaTur).map((t) => t ?? anaTur)]}
           ayri={(k) => (b.tur === 'parti' && k > 0 && farkliPartiler.includes(r.siralar[k - 1] ?? -1) ? cozulen(r.siralar[k - 1]!) : null)}
         />
       )}
@@ -394,19 +396,20 @@ function PartiSonucu({ girdi, anaTur, ana, partiler }: {
 
 // turler: satırların emir türü, satirlar sırasıyla (ilk satır ana emir). ayri: türün rotası farklıysa o rota; satır ayrı emir olur ve
 // kendi rotasının adımlarını yazar (3296-2 a).
-function BolmeOnizleme({ sonuc: r, adimlar, opdefs, yeni, turler, ayri }: {
-  sonuc: BolmeSonucu; adimlar: readonly EmirAdimi[]; opdefs: DurumCevabi['opdefs']; yeni: boolean; turler: readonly string[];
+function BolmeOnizleme({ sonuc: r, engel, adimlar, opdefs, yeni, turler, ayri }: {
+  sonuc: BolmeSonucu; engel: string | null; adimlar: readonly EmirAdimi[]; opdefs: DurumCevabi['opdefs']; yeni: boolean; turler: readonly string[];
   ayri: (satir: number) => BolmeTurRotasi | null;
 }) {
   return (
     <>
-      {r.ipucu && <p className="tc-rr3-ipucu">{r.ipucu}</p>}
-      {r.ileti && (
+      {r.ipucu && r.ipucu !== engel && <p className="tc-rr3-ipucu">{r.ipucu}</p>}
+      {r.ileti && r.ileti !== engel && (
         <p className="tc-rr3-uyari" role="status" data-bilgi={r.bilgi ? '' : undefined}><Simge ad="alert" boyut="k" />{r.ileti}</p>
       )}
       {r.hazir && (
         <div className="tc-rr3-onizleme">
           <h4>Bölünce ne olacak</h4>
+          <p className="tc-rr3-ipucu tc-rr3-kaydir-ipucu">Adımların hepsini görmek için tabloyu yana kaydırın.</p>
           <div className="tc-rr3-kaydir">
             <table className="tc-rr3-bltablo" aria-label="Bölme önizlemesi">
               <thead>
