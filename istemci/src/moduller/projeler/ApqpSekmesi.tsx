@@ -15,9 +15,9 @@ import { ApqpGantt } from './ApqpGantt.tsx';
 import { KunyeKarti } from './ApqpKunye.tsx';
 import { SartSatiri } from './SartSatiri.tsx';
 import { KapiPenceresi, KapiYenidenAc, useApqpKomutu } from './KapiPenceresi.tsx';
-import { bugun, tarihMetni } from './gosterim.ts';
+import { atamaMetni, bugun, tarihMetni } from './gosterim.ts';
 import { useIslemVar } from './komut.ts';
-import { GorevFormu } from './ProjeGorevleri.tsx';
+import { GorevFormu, type ApqpSatirOnerisi } from './ProjeGorevleri.tsx';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 
 export function useApqp(projeId: number, etkin = true) {
@@ -193,14 +193,15 @@ function PswSecimi({ projeId, apqp, acik }: { projeId: number; apqp: ApqpCevabi;
 
 // 4205 D3: görevi olmayan satırdan görev verilir (proje görevi ekleme yetkisiyle); pencere proje yönetimindeki görev formudur.
 // Hedef önerisi PPAP sunumu, yoksa SOP (VARSAYIM; fazdan geriye gün dayanağı D4'te).
-function GorevVer({ projeId, kayit, t, kapat }: { projeId: number; kayit: NonNullable<ApqpCevabi['apqp']>; t: Teslimat; kapat: () => void }) {
+type Verilen = Omit<ApqpSatirOnerisi, 'hedef'>;
+function GorevVer({ projeId, kayit, t, kapat }: { projeId: number; kayit: NonNullable<ApqpCevabi['apqp']>; t: Verilen; kapat: () => void }) {
   const yonetim = useQuery({
     queryKey: anahtarlar.yonetim(projeId),
     queryFn: () => api.get<ProjeYonetimiCevabi>(`/projeler/${String(projeId)}/yonetim`),
   });
   if (!yonetim.data) {
     return (
-      <Pencere acik kapat={kapat} baslik={`Görev ver: ${t.ad}`}>
+      <Pencere acik kapat={kapat} baslik={t.teslimat === null ? `Faza görev ver: Faz ${String(t.faz)}` : `Görev ver: ${t.ad}`}>
         {yonetim.isError
           ? <DurumKutusu durum="hata" mesaj={hataIletisi(yonetim.error, 'Görevler alınamadı')} yenile={() => { void yonetim.refetch(); }} />
           : <DurumKutusu durum="yukleniyor" />}
@@ -209,7 +210,7 @@ function GorevVer({ projeId, kayit, t, kapat }: { projeId: number; kayit: NonNul
   }
   return (
     <GorevFormu projeId={projeId} yonetim={yonetim.data} gorev={null} kapat={kapat}
-      apqp={{ teslimat: t.anahtar, ad: t.ad, faz: t.faz, hedef: kayit.ppapSunumTarihi ?? kayit.sopTarihi ?? '' }} />
+      apqp={{ ...t, hedef: kayit.ppapSunumTarihi ?? kayit.sopTarihi ?? '' }} />
   );
 }
 
@@ -218,7 +219,12 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
   const gorevVerir = useIslemVar('projeler.gorev-yaz');
   const dagitir = useIslemVar('projeler.hazirlik-dagit');
   const yonlendir = useNavigate();
-  const [verilen, verYaz] = useState<Teslimat | null>(null);
+  const [verilen, verYaz] = useState<Verilen | null>(null);
+  // 4314: teslimat satırına bağlı olmayan, faza verilmiş görevler (Planlama fazının teslimatı yoktur) fazın altında sorumlusuyla görünür.
+  const yonetim = useQuery({
+    queryKey: anahtarlar.yonetim(projeId),
+    queryFn: () => api.get<ProjeYonetimiCevabi>(`/projeler/${String(projeId)}/yonetim`),
+  });
   const kapici = useIslemVar(APQP_KAPI);
   const benimId = useOturum().data?.id ?? null;
   const gun = bugun();
@@ -238,6 +244,8 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
     return k === null ? null : `${KARAR_METNI[k.karar]} · ${tarihMetni(k.kararAn.slice(0, 10))}`;
   });
   const parca = apqp.parcalar[0];
+  const fazAsamasi = `Faz ${String(faz)} · ${FAZ_ADLARI[faz - 1] ?? ''}`;
+  const fazGorevleri = (yonetim.data?.gorevler ?? []).filter((g) => g.apqpTeslimat === null && g.asama === fazAsamasi && g.durum !== 'iptal');
   const isiklar = fazTeslimatlari.reduce<Partial<Record<Isik, number>>>((m, t) => { const i = isik(t, gun); m[i] = (m[i] ?? 0) + 1; return m; }, {});
 
   const sutunlar: Sutun<Teslimat>[] = [
@@ -266,7 +274,7 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
         <span className="tc-prj-eylemler tc-prj-apqp-eylem">
           {t.gorev !== null && <Link to={`/proje-gorevlerim/${String(t.gorev.id)}`}>Görevi aç</Link>}
           {t.gorev === null && gorevVerir && acik && t.durum !== 'tamam' && t.durum !== 'gerekmez' && (
-            <Dugme simge="plus" aria-label={`${t.ad}: görev ver`} onClick={() => { verYaz(t); }}>Görev ver</Dugme>
+            <Dugme simge="plus" aria-label={`${t.ad}: görev ver`} onClick={() => { verYaz({ teslimat: t.anahtar, ad: t.ad, faz: t.faz }); }}>Görev ver</Dugme>
           )}
           {t.yol !== null && t.yolAdi !== null && <Link to={t.yol}>{t.yolAdi}</Link>}
           {yazar && t.ppapOge !== null && t.kaynak !== 'psw' && <OgeSecimi projeId={projeId} apqp={apqp} t={t} acik={acik} />}
@@ -310,7 +318,12 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
       </div>
 
       <Kart baslik={`Faz ${String(faz)}: ${FAZ_ADLARI[faz - 1] ?? ''}`} simge="list"
-        sag={dagitir && acik ? <Dugme simge="users" onClick={() => { void yonlendir(`/projeler/${String(projeId)}/gorev-dagit`); }}>Şablondan kur</Dugme> : undefined}>
+        sag={(gorevVerir || dagitir) && acik ? (
+          <span className="tc-prj-eylemler">
+            {gorevVerir && <Dugme simge="plus" onClick={() => { verYaz({ teslimat: null, ad: '', faz }); }}>Faza görev ver</Dugme>}
+            {dagitir && <Dugme simge="users" onClick={() => { void yonlendir(`/projeler/${String(projeId)}/gorev-dagit`); }}>Şablondan kur</Dugme>}
+          </span>
+        ) : undefined}>
         {fazTeslimatlari.length > 0 && (
           <p className="tc-prj-apqp-isiklar" aria-label="Faz ışıkları">
             {(['kirmizi', 'sari', 'yesil', 'baslamadi', 'na'] as const).filter((i) => (isiklar[i] ?? 0) > 0)
@@ -319,6 +332,19 @@ export function ApqpSekmesi({ projeId, apqp, acik }: { projeId: number; apqp: Ap
         )}
         <Tablo etiket="Faz teslimatları" sutunlar={sutunlar} satirlar={fazTeslimatlari} satirAnahtari={(t) => t.anahtar}
           bosMesaj="Bu fazın teslimatı yok; kapı kararıyla kapanır." />
+        {fazGorevleri.length > 0 && (
+          <section className="tc-prj-apqp-faz-gorevleri" aria-label={`Faz ${String(faz)} görevleri`}>
+            <strong>Fazın görevleri</strong>
+            <ul className="tc-prj-liste">
+              {fazGorevleri.map((g) => (
+                <li key={g.id}>
+                  <Link to={`/proje-gorevlerim/${String(g.id)}`}>{g.ad}</Link>
+                  <span className="tc-prj-soluk">{`${atamaMetni(g.sorumluAd, g.yapanRolAd, 'Atanmadı')} · ${tarihMetni(g.planBitis)}`}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </Kart>
 
       <Kart baslik="Kapı geçmişi" simge="clock">

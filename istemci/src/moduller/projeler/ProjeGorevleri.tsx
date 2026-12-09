@@ -229,7 +229,8 @@ export const asamaKipi = (asama: string | null): string =>
   asama === null || asama === '' ? '' : FAZ_SECENEKLERI.some((s) => s.deger === asama && s.deger !== BASKA_ASAMA) ? asama : BASKA_ASAMA;
 
 // 4205 D3: APQP satırından verilen yeni görev. Ad, faz ve hedef satırdan önerilir; kanıt zorunlu açık gelir; satır bağı sonradan değişmez.
-export interface ApqpSatirOnerisi { teslimat: string; ad: string; faz: number; hedef: string }
+// 4314: teslimat null ise görev yalnız faza verilir (teslimatı olmayan Planlama fazı gibi): aşama fazdır, satıra bağlanmaz, kanıt zorunlu gelmez.
+export interface ApqpSatirOnerisi { teslimat: string | null; ad: string; faz: number; hedef: string }
 
 export function GorevFormu({ projeId, yonetim, gorev, kapat, apqp = null }: {
   projeId: number; yonetim: ProjeYonetimiCevabi; gorev: Gorev | null; kapat: () => void; apqp?: ApqpSatirOnerisi | null;
@@ -252,7 +253,7 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat, apqp = null }: {
   const [gercekBitis, gercekBitisYaz] = useState(gorev?.gercekBitis ?? '');
   const [ilerleme, ilerlemeYaz] = useState(gorev === null ? '0' : String(gorev.ilerleme));
   const [durum, durumYaz] = useState<GorevDurumu>(gorev?.durum ?? 'yapilacak');
-  const [kanitZorunlu, kanitZorunluYaz] = useState(gorev?.kanitZorunlu ?? satir !== null);
+  const [kanitZorunlu, kanitZorunluYaz] = useState(gorev?.kanitZorunlu ?? (satir !== null && satir.teslimat !== null));
   // Sunucu da reddeder (409): kontrolde bekleyen görevin kontrol edeni iş bittikten sonra seçilmez.
   const kontrolKilitli = gorev?.durum === 'kontrolde';
   const atamalar = useAtamaSecenekleri();
@@ -289,7 +290,7 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat, apqp = null }: {
       yedekKontrolRolId: yd.rolId,
       kanitZorunlu,
     };
-    komut.mutate(gorev === null ? (satir === null ? plan : { ...plan, apqpTeslimat: satir.teslimat }) satisfies GorevEkleGovdesi : {
+    komut.mutate(gorev === null ? (satir === null || satir.teslimat === null ? plan : { ...plan, apqpTeslimat: satir.teslimat }) satisfies GorevEkleGovdesi : {
       ...plan,
       gercekBaslangic: gercekBaslangic === '' ? null : gercekBaslangic,
       gercekBitis: gercekBitis === '' ? null : gercekBitis,
@@ -304,7 +305,7 @@ export function GorevFormu({ projeId, yonetim, gorev, kapat, apqp = null }: {
       acik
       kapat={kapat}
       tur="yan"
-      baslik={gorev !== null ? `Görev: ${gorev.ad}` : satir !== null ? `Görev ver: ${satir.ad}` : 'Yeni görev'}
+      baslik={gorev !== null ? `Görev: ${gorev.ad}` : satir === null ? 'Yeni görev' : satir.teslimat === null ? `Faza görev ver: ${satirAsamasi ?? ''}` : `Görev ver: ${satir.ad}`}
       alt={(
         <>
           <Dugme onClick={kapat} disabled={komut.isPending}>Vazgeç</Dugme>

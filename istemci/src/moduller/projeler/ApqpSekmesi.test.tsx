@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { Proje, ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
+import type { Gorev, Proje, ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.ts';
 import type { ApqpCevabi, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ProjeAyrinti } from './ProjeAyrinti.tsx';
@@ -43,7 +43,7 @@ const apqp = (ek: Partial<ApqpCevabi> = {}): ApqpCevabi => ({
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Cagri { yontem: string; yol: string; govde: unknown }
 
-function sunucuKur(kullanici: Kullanici, kayit: ApqpCevabi) {
+function sunucuKur(kullanici: Kullanici, kayit: ApqpCevabi, yonetim: ProjeYonetimiCevabi = YONETIM) {
   const cagrilar: Cagri[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const yol = adres.replace('/api', '');
@@ -51,7 +51,7 @@ function sunucuKur(kullanici: Kullanici, kayit: ApqpCevabi) {
     cagrilar.push({ yontem, yol, govde: typeof ayar?.body === 'string' ? JSON.parse(ayar.body) : undefined });
     if (yol === '/oturum') return json(200, { kullanici } satisfies OturumCevabi);
     if (yontem === 'GET' && yol === '/projeler/1') return json(200, PROJE);
-    if (yontem === 'GET' && yol === '/projeler/1/yonetim') return json(200, YONETIM);
+    if (yontem === 'GET' && yol === '/projeler/1/yonetim') return json(200, yonetim);
     if (yontem === 'GET' && yol === '/projeler/1/apqp') return json(200, kayit);
     if (yontem === 'GET' && yol === '/projeler/sorumlu-secenekleri') return json(200, { kisiler: [{ id: 7, ad: 'ORN- Proses' }] });
     if (yontem === 'GET' && yol === '/projeler/rol-secenekleri') return json(200, { roller: [] });
@@ -445,6 +445,45 @@ describe('APQP satırdan görev (4205 D3)', () => {
       govde: { ad: 'Müşteri mühendislik onayı', apqpTeslimat: 'ppap-3', sorumluKisiId: 7, planBaslangic: '2027-03-01', planBitis: '2027-03-16', kanitZorunlu: true },
     });
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('4314: teslimatı olmayan Planlama fazına görev verilir (sorumlu sistemden seçilir); fazın görevleri sorumlusuyla görünür', async () => {
+    const g = (id: number, ad: string, ek: Partial<Gorev>): Gorev => ({
+      id, kilometreTasiId: null, ad, aciklama: null, sorumluKisiId: 7, sorumluAd: 'ORN- Proses', planBaslangic: '2027-01-04', planBitis: '2027-01-08',
+      gercekBaslangic: null, gercekBitis: null, ilerleme: 0, durum: 'yapilacak', oncekiGorevId: null, asama: 'Faz 1 · Planlama', yapanRolId: null, yapanRolAd: null,
+      kontrolKisiId: null, kontrolKisiAd: null, kontrolRolId: null, kontrolRolAd: null, yedekKontrolKisiId: null, yedekKontrolKisiAd: null, yedekKontrolRolId: null,
+      yedekKontrolRolAd: null, onaylandi: false, hazirlikMaddesi: null, kanitZorunlu: false, kabulSon: null, apqpTeslimat: null, kanitNo: null, kanitRev: null,
+      riskNotu: null, adimToplam: 0, adimYapilan: 0, surum: 1, ...ek,
+    });
+    const yonetim: ProjeYonetimiCevabi = { ...YONETIM, gorevler: [
+      g(41, 'ORN- Fizibilite', {}),
+      g(42, 'ORN- Satıra bağlı', { apqpTeslimat: 'siparis' }),
+      g(43, 'ORN- İptal edilen', { durum: 'iptal' }),
+      g(44, 'ORN- Resim fazında', { asama: 'Faz 2 · Resim ve gereksinim' }),
+    ] };
+    const cagrilar = sunucuKur(YONETEN, apqp({ teslimatlar: [t('siparis', 1, 'Müşteri siparişi', 'tamam')] }), yonetim);
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Faz 1' }));
+    const liste = await screen.findByRole('region', { name: 'Faz 1 görevleri' });
+    expect(within(liste).getAllByRole('listitem').map((l) => l.textContent)).toEqual([expect.stringMatching(/^ORN- FizibiliteORN- Proses · /)]);
+    fireEvent.click(screen.getByRole('button', { name: 'Faza görev ver' }));
+    const pencere = await screen.findByRole('dialog', { name: /Faza görev ver: Faz 1 · Planlama/ });
+    expect((within(pencere).getByLabelText(/^Faz/) as HTMLSelectElement).value).toBe('Faz 1 · Planlama');
+    expect((within(pencere).getByLabelText(/Görev adı/) as HTMLInputElement).value).toBe('');
+    expect((within(pencere).getByLabelText('Bitirmek için kanıt zorunlu') as HTMLInputElement).checked).toBe(false);
+    await within(pencere).findAllByRole('option', { name: 'Kişi: ORN- Proses' });
+    fireEvent.change(within(pencere).getByLabelText(/Görev adı/), { target: { value: 'ORN- Kapasite planı' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Yapan/), { target: { value: 'k:7' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Plan başlangıç/), { target: { value: '2027-01-04' } });
+    fireEvent.change(within(pencere).getByLabelText(/^Plan bitiş/), { target: { value: '2027-01-15' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(cagrilar.some((c) => c.yontem === 'POST')).toBe(true); });
+    const gonderilen = cagrilar.find((c) => c.yontem === 'POST');
+    expect(gonderilen).toMatchObject({
+      yol: '/projeler/1/gorevler', govde: { ad: 'ORN- Kapasite planı', asama: 'Faz 1 · Planlama', sorumluKisiId: 7, planBitis: '2027-01-15', kanitZorunlu: false },
+    });
+    expect(gonderilen?.govde).not.toHaveProperty('apqpTeslimat');
   });
 
   it('görev ekleme yetkisi olmayan "Görev ver" görmez; dağıtan "Şablondan kur" ile görev dağıtma ekranına gider', async () => {
