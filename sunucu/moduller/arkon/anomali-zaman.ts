@@ -13,7 +13,7 @@ import { canliSira, planSapmalari, tabanPlani } from '../plan/disari.ts';
 import type { Kaynak } from '../plan/disari.ts';
 import { isEmriTeslimleri } from '../stok/disari.ts';
 import { bitenIsEmirleri, isEmriPlanBilgileri, isEmriZamanlari, planlanacakIsEmirleri, uretimEmriOzeti } from '../uretim-emirleri/disari.ts';
-import { basladigiGunTakvimleri } from '../vardiya/disari.ts';
+import { basladigiGunTakvimleri, takvimAnahtari } from '../vardiya/disari.ts';
 import {
   araliklariBirlestir, ardilEtkisiDk, durusAraliklari, esikHukmu, gecikmeHukmu, girdiAni, girisAni, gunEkle, netFarkDk, netIleri, olayEylemi, sureAsimDk, tahminiBitis, teslimRiskiDk, topluAsimDk,
 } from './kurallar.ts';
@@ -49,7 +49,8 @@ export const zamanEsikleri = async (db: Db): Promise<ZamanEsikleri> => ({
   sureAsimYuzde: await sistemAyariOku(db, 'arkon.anomali-sure-asim-yuzde'),
 });
 
-const kaynakAnahtari = (k: Kaynak): string => `${k.tur}:${k.id}`;
+// Toplu takvim cevabının anahtarı vardiya modülününkidir (4300): bu dosya kendi biçimini kurmaz.
+const kaynakAnahtari = (k: Kaynak): string => takvimAnahtari({ tur: k.tur, id: k.id });
 
 // 769 a: olay açılınca iş emri ve tür başına bir bildirim (okunmamışken yinelenen olay yeni satır açmaz). Gerçekleşmiş halde açılan gecikme
 // (iş zaten girdi, girdi geldi, iş bitti) bildirilmez; toplu giriş ve süre aşımı bulgudur, bildirilir.

@@ -1888,12 +1888,15 @@ export interface TerminTakipGirdisi {
   kalemler: readonly TerminKalemi[];
   kartlar: ReadonlyMap<number, { kod: string; ad: string | null; birim: string | null; tur: string }>;
   isEmirleri: ReadonlyMap<number, string>;
+  // 4321: ayar satin-alma.erken-geliyor-gun; boş (null) "Erken geliyor"u kapatır.
+  erkenEsikGun: number | null;
 }
 
 // Sıra önemlidir: önce tarih sorunları, sonra miktar, sonra bilgi.
 export function terminDurumu(g: {
   bugun: string; gerekenTarih: string | null; ihtiyacVar: boolean; eksik: string | null;
   siparisTarihleri: readonly (string | null)[]; talepVar: boolean; elleTermin: string | null; karsilayanTarih: string | null;
+  erkenEsikGun: number | null;
 }): TerminDurumu {
   const siparisVar = g.siparisTarihleri.length > 0;
   if (g.gerekenTarih !== null && g.gerekenTarih < g.bugun) return 'gecikti';
@@ -1904,7 +1907,15 @@ export function terminDurumu(g: {
   if (g.eksik !== null && ondalikKiyas(g.eksik, '0') > 0) return 'eksik';
   if (!siparisVar && g.talepVar) return 'talep_yolda';
   if (!g.ihtiyacVar) return 'plan_istemiyor';
+  // 4321 a: yalnız başka sorun yokken; eşik dahil (gün farkı eşiğe eşitse erken sayılır).
+  if (erkenGunu(g.gerekenTarih, g.karsilayanTarih, g.erkenEsikGun) !== null) return 'erken_geliyor';
   return 'zamaninda';
+}
+
+export function erkenGunu(gerekenTarih: string | null, karsilayanTarih: string | null, esikGun: number | null): number | null {
+  if (esikGun === null || gerekenTarih === null || karsilayanTarih === null) return null;
+  const fark = gunFarki(karsilayanTarih, gerekenTarih);
+  return fark >= esikGun && fark > 0 ? fark : null;
 }
 
 export function terminTakibi(g: TerminTakipGirdisi): TerminTakipSatiri[] {
@@ -1945,6 +1956,10 @@ export function terminTakibi(g: TerminTakipGirdisi): TerminTakipSatiri[] {
     const karsilayanTarih = siparisler.length > 0 ? (tarihli.at(-1) ?? null) : (elle?.termin ?? null);
     const emirler = plan ? [...plan.emirler]
       : [...new Set(x.kalemler.flatMap((k) => (k.isEmriId === null ? [] : [g.isEmirleri.get(k.isEmriId) ?? `#${k.isEmriId}`])))];
+    const durum = terminDurumu({
+      bugun: g.bugun, gerekenTarih, ihtiyacVar: plan !== undefined || gerekenTarih !== null, eksik, siparisTarihleri,
+      talepVar: talepler.length > 0, elleTermin: elle?.termin ?? null, karsilayanTarih, erkenEsikGun: g.erkenEsikGun,
+    });
     return {
       anahtar, tur: x.tur, malzemeNo: x.malzemeNo, kod: kart?.kod ?? null, ad: kart?.ad ?? ilk?.ad ?? '', birim,
       ihtiyacMiktari, gerekenTarih, emirler,
@@ -1953,10 +1968,7 @@ export function terminTakibi(g: TerminTakipGirdisi): TerminTakipSatiri[] {
         tarih: k.kaynak === 'siparis' ? k.beklenenTeslim : k.ihtiyacTarihi, miktar: k.miktar, birim: k.birim,
       })),
       karsilanan, eksik, karsilayanTarih, elleTermin: elle,
-      durum: terminDurumu({
-        bugun: g.bugun, gerekenTarih, ihtiyacVar: plan !== undefined || gerekenTarih !== null, eksik, siparisTarihleri,
-        talepVar: talepler.length > 0, elleTermin: elle?.termin ?? null, karsilayanTarih,
-      }),
+      durum, erkenGun: durum === 'erken_geliyor' ? erkenGunu(gerekenTarih, karsilayanTarih, g.erkenEsikGun) : null,
     };
   });
   return satirlar.sort((a, b) => Number(b.durum === 'gecikti') - Number(a.durum === 'gecikti')

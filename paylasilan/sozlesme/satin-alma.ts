@@ -1592,7 +1592,7 @@ export const terminSiparisiSemasi = z.object({ siparisNo: z.string(), tarih: tar
 // 2433: termin takibi. Satır ihtiyaç kalemidir: malzemede malzeme başına (canlı plan ihtiyacı, açık talep, açık sipariş ve elle termin
 // birleşir; 2433-2 a), hizmet ve fasonda talep kalemi başına. Durumu sunucu verir; ekran kodu rozete eşler.
 export const TERMIN_TAKIP_TURLERI = ['malzeme', 'hizmet', 'fason'] as const;
-export const TERMIN_DURUMLARI = ['gecikti', 'gec_kaliyor', 'teslim_tarihi_yok', 'eksik', 'termin_bekleniyor', 'talep_yolda', 'zamaninda', 'plan_istemiyor'] as const;
+export const TERMIN_DURUMLARI = ['gecikti', 'gec_kaliyor', 'teslim_tarihi_yok', 'eksik', 'termin_bekleniyor', 'talep_yolda', 'erken_geliyor', 'zamaninda', 'plan_istemiyor'] as const;
 export type TerminDurumu = (typeof TERMIN_DURUMLARI)[number];
 // Karşılayan: açık siparişin kalanı (tarih beklenen teslim; eski tarihsiz siparişte boş) ya da siparişi verilmemiş açık talep (tarih ihtiyaç tarihi).
 export const terminKarsilayaniSemasi = z.object({
@@ -1615,6 +1615,8 @@ export const terminTakipSatiri = z.object({
   // Elle termin (2433-3 a): yalnız malzemede ve sipariş yokken; sipariş gelince boş döner (kayıt silinmez).
   elleTermin: tedarikTerminiSemasi.nullable(),
   durum: z.enum(TERMIN_DURUMLARI),
+  // 4321: yalnız "Erken geliyor"da dolu; karşılayan tarihin gereken tarihten kaç gün önce olduğu.
+  erkenGun: z.number().int().positive().nullable(),
 });
 export const tedarikTerminleriCevabi = z.object({
   terminler: z.array(tedarikTerminiSemasi.extend({

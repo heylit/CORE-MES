@@ -64,9 +64,12 @@ describe('3798 Talepler açılır satır ve gruplama', () => {
     expect(within(kalemler).getAllByText('30.11.2026')).toHaveLength(2);
   });
 
-  it('Grupla varsayılanı Yok; Üretim emri seçilince grup başlıkları çizilir', () => {
+  it('Grupla varsayılanı Sıradaki iş; Üretim emri seçilince grup başlıkları emre göre çizilir', () => {
     const { container } = sarmala(<Talepler />);
-    expect(container.querySelector('tr.tc-tablo-grup')).toBeNull();
+    const ilk = [...container.querySelectorAll('tr.tc-tablo-grup')].map((x) => x.textContent ?? '');
+    expect(ilk.some((b) => b.startsWith('Teklif bekleniyor'))).toBe(true);
+    expect(ilk.some((b) => b.startsWith('Teslimat bekleniyor'))).toBe(true);
+    expect((screen.getByRole('radio', { name: 'Sıradaki iş' }) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(screen.getByRole('radio', { name: 'Üretim emri' }));
     const basliklar = [...container.querySelectorAll('tr.tc-tablo-grup')].map((x) => x.textContent ?? '');
     expect(basliklar.some((b) => b.startsWith('Emir ORN-E1'))).toBe(true);

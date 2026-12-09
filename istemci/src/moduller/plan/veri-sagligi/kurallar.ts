@@ -32,4 +32,5 @@ export const DUZELTME_YERI: Partial<Record<VeriSagligiKategorisi['anahtar'], { y
   'arizali-makine': { yol: '/istasyonlar/makineler', ad: 'İstasyonlar > Makineler', islem: 'sayfa.istasyonlar' },
   'elle-tezgah-ucreti': { yol: '/plan/maliyet', ad: 'Planlama > Maliyetler', islem: 'finans.maliyet-oku' },
   'ayarcisiz-tezgah': { yol: '/vardiya/personel', ad: 'Vardiya > Vardiya başına personel', islem: 'sayfa.vardiya' },
+  'kisi-vardiyasi-merkezde-yok': { yol: '/vardiya/personel', ad: 'Vardiya > Vardiya başına personel', islem: 'sayfa.vardiya' },
 };
