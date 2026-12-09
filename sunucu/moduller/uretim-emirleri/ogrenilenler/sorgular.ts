@@ -48,9 +48,11 @@ export function parcaGecmisi(db: Db, malzemeNo: number, sinir: number): Promise<
 }
 
 // Not yazılırken emrin parçası ve sabitlenmiş parça (çizim) revizyonu.
-export function dersEmri(db: Db, emirId: number): Promise<{ malzemeNo: number | null; revizyonId: number | null; revizyonKodu: string | null } | null> {
+export function dersEmri(db: Db, emirId: number): Promise<{ malzemeNo: number | null; revizyonId: number | null; revizyonKodu: string | null; oplar: number[] } | null> {
   return db.tek(
-    `SELECT malzeme_no AS "malzemeNo", parca_cizim_revizyon_id AS "revizyonId", parca_revizyon_kodu AS "revizyonKodu" FROM uretim_emri WHERE id = $1`,
+    `SELECT e.malzeme_no AS "malzemeNo", e.parca_cizim_revizyon_id AS "revizyonId", e.parca_revizyon_kodu AS "revizyonKodu",
+            ARRAY(SELECT i.op_no FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id) AS oplar
+       FROM uretim_emri e WHERE e.id = $1`,
     [emirId],
   );
 }

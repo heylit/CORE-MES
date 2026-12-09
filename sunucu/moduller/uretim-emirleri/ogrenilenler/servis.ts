@@ -32,6 +32,8 @@ export async function dersYaz(db: Db, kullanici: Kullanici, g: DersYazGovdesi): 
     const e = await s.dersEmri(db, g.emirId);
     if (e === null) throw bulunamadi(DERS_ILETILERI.emirYok);
     if (e.malzemeNo !== g.malzemeNo) throw dogrulama(DERS_ILETILERI.baskaParca);
+    // Emirli notun OP'si o emrin adımlarından biridir; yoksa not yanlış adımda görünür (Risk D2 n1).
+    if (g.opNo !== null && !e.oplar.includes(g.opNo)) throw dogrulama(DERS_ILETILERI.opYok, 'opNo');
     revizyon = e.revizyonId === null ? null : { id: e.revizyonId, kod: e.revizyonKodu };
   } else {
     const y = (await acilisParcaRevizyonu(db, g.malzemeNo, null, null)).yazi;

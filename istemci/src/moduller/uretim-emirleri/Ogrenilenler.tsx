@@ -98,14 +98,14 @@ function OgrenilenEkle({ malzemeNo, emirId, kapat }: { malzemeNo: number; emirId
         </>
       )}>
       <FormIzgara>
-        <FormHucre genislik="orta">
+        <FormHucre genislik="yarim">
           <Secim etiket="Konu" value={kategori} onChange={(o) => { kategoriYaz(o.target.value as DersKategorisi); }}
             secenekler={KATEGORILER.map((k) => ({ deger: k, baslik: DERS_KATEGORI_ADI[k] }))} />
         </FormHucre>
-        <FormHucre genislik="kisa">
+        <FormHucre genislik="yarim">
           <Girdi etiket="OP (isteğe bağlı)" inputMode="numeric" value={op} onChange={(o) => { opYaz(o.target.value); }} hata={opGecersiz ? 'OP pozitif tam sayı olmalı.' : undefined} />
         </FormHucre>
-        <FormHucre genislik="orta">
+        <FormHucre genislik="tam">
           <Secim etiket="Etki" value={etki} onChange={(o) => { etkiYaz(o.target.value as DersEtkisi); }}
             secenekler={(['bilgi', 'uygulanmali'] as const).map((e) => ({ deger: e, baslik: e === 'uygulanmali' ? 'Sonraki üretimde uygulanmalı' : 'Bilgi' }))} />
         </FormHucre>
@@ -156,7 +156,7 @@ export function ParcaGecmisi({ malzemeNo, emirId = null }: { malzemeNo: number |
       <OnayPenceresi acik={kaldirilacak !== null} baslik="Not kaldırılsın mı?" onayMetni="Kaldır" tehlikeli yukleniyor={kaldiriliyor}
         onayla={() => { if (kaldirilacak !== null) void kaldir(kaldirilacak); }} vazgec={() => { kaldirilacakYaz(null); }}>
         <p>Not listeden kalkar; kaydı ve kimin kaldırdığı izde kalır.</p>
-        {kaldirilacak !== null && <blockquote>{kaldirilacak.metin}</blockquote>}
+        {kaldirilacak !== null && <p><b>{kaldirilacak.metin}</b></p>}
         {hata !== null && <p role="alert"><Simge ad="alert" boyut="k" /> {hata}</p>}
       </OnayPenceresi>
     </>

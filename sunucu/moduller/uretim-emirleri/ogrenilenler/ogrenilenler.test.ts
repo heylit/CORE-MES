@@ -336,7 +336,9 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2)", [ozet, yoneticiId]);
     const rv = (await o().sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, \"not\", antet_rev, yukleyen_id) VALUES ($1, 1, $2, 'pdf', NULL, 'B', $3) RETURNING id", [belge, ozet, yoneticiId]))!.id;
     await o().sahip.sorgu("UPDATE uretim_emri SET parca_revizyon_kodu = 'B', parca_cizim_belge_id = $2, parca_cizim_revizyon_id = $3 WHERE id = $1", [emir, belge, rv]);
-    const c = await yaz<ParcaOgrenilenleriCevabi>('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no, { emirId: emir }));
+    const yokOp = await yaz<{ mesaj: string }>('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no, { emirId: emir, opNo: 30 }));
+    assert.deepEqual([yokOp.durum, yokOp.govde.mesaj], [400, 'Bu OP emrin adımlarında yok.'], 'emrin adımlarında olmayan OP');
+    const c = await yaz<ParcaOgrenilenleriCevabi>('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no, { emirId: emir, opNo: 20 }));
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     const d = parcaOgrenilenleriCevabi.parse(c.govde).dersler[0];
     assert.deepEqual([d?.revizyonKodu, d?.emirId], ['B', emir]);
@@ -346,6 +348,26 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     assert.equal((await okunan('planlama_proje', no)).dersler[0]?.revizyonKodu, 'B', 'Rev B\'de yazıldı');
     assert.equal((await yaz('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(await kartKur(), { emirId: emir }))).durum, 400);
     assert.equal((await yaz('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no, { emirId: 2147483000 }))).durum, 404);
+  });
+
+  test('emirsiz not kartın yayındaki çizim revizyonunu taşır; çizimsiz kartta revizyon boş', async () => {
+    const no = await kartKur();
+    const bos = await yaz<ParcaOgrenilenleriCevabi>('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no));
+    assert.equal(bos.durum, 200, JSON.stringify(bos.govde));
+    assert.equal(parcaOgrenilenleriCevabi.parse(bos.govde).dersler[0]?.revizyonKodu, null, 'çizimsiz kart');
+    const belge = (await o().sahip.tek<{ id: number }>("INSERT INTO belge_merkezi_belge (ad, tur, olusturan_id) VALUES ('ORN-RES-4320-K', 'teknik-resim', $1) RETURNING id", [yoneticiId]))!.id;
+    await o().sahip.sorgu("INSERT INTO belge_merkezi_bag (belge_id, hedef_modul, hedef_id, ekleyen_id) VALUES ($1, 'malzemeler', $2, $3)", [belge, no, yoneticiId]);
+    const ozet = randomUUID().replaceAll('-', '').padEnd(64, '0');
+    await o().sahip.sorgu("INSERT INTO dosya (ozet, boyut, tur, ilk_yukleyen_id) VALUES ($1, 1, 'pdf', $2)", [ozet, yoneticiId]);
+    const rv = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO belge_merkezi_revizyon (belge_id, sira, ozet, dosya_turu, \"not\", antet_rev, yukleyen_id) VALUES ($1, 1, $2, 'pdf', NULL, 'C', $3) RETURNING id", [belge, ozet, yoneticiId]))!.id;
+    await o().sahip.sorgu('INSERT INTO belge_merkezi_onizleme (revizyon_id, kare, ozet, kisi_id) VALUES ($1, 0, $2, $3)', [rv, ozet, yoneticiId]);
+    await o().sahip.sorgu("UPDATE belge_merkezi_revizyon SET durum = 'yayinda', yayinlayan_id = $2, yayinlandi = '2026-11-01T08:00:00Z' WHERE id = $1", [rv, yoneticiId]);
+    const c = await yaz<ParcaOgrenilenleriCevabi>('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no, { metin: 'Kart revizyonunda yazıldı' }));
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const d = parcaOgrenilenleriCevabi.parse(c.govde).dersler.find((x) => x.metin === 'Kart revizyonunda yazıldı');
+    assert.deepEqual([d?.revizyonKodu, d?.emirId], ['C', null]);
+    assert.equal((await o().sahip.tek<{ r: number }>('SELECT revizyon_id AS r FROM uretim_emirleri_ders WHERE id = $1', [d?.id]))?.r, rv);
   });
 
   test('kaldırma: yazan ya da yönetici; başkası 403; satır kalır, listede yok, kaldıran yazılı; ikinci kez 409, olmayan 404', async () => {

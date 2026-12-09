@@ -10,6 +10,7 @@ export const DERS_ILETILERI = {
   malzemeYok: 'Malzeme kartı bulunamadı.',
   emirYok: 'Üretim emri bulunamadı.',
   baskaParca: 'Seçilen emir bu parçanın değil.',
+  opYok: 'Bu OP emrin adımlarında yok.',
   dersYok: 'Öğrenilen not bulunamadı.',
   kaldiramaz: 'Notu yalnız yazan ya da yönetici kaldırır.',
   zatenKaldirildi: 'Not zaten kaldırılmış.',
