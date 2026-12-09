@@ -1,0 +1,44 @@
+import { z } from 'zod';
+import { zamanSemasi } from '../zaman.ts';
+
+// 4320 (B): parçaya bağlı "öğrenilen" notları. Not malzeme kartına bağlıdır; isteğe bağlı olarak yazıldığı emir ve OP'yi, yazıldığı andaki
+// parça (çizim) revizyonunu taşır. Metin sonradan değişmez; kaldırma yumuşaktır (satır ve iz kalır).
+export const DERS_KATEGORILERI = ['sure', 'fikstur', 'takim', 'olcu', 'malzeme', 'fason', 'diger'] as const;
+export type DersKategorisi = (typeof DERS_KATEGORILERI)[number];
+export const DERS_ETKILERI = ['bilgi', 'uygulanmali'] as const;
+export type DersEtkisi = (typeof DERS_ETKILERI)[number];
+export const DERS_METIN_EN_COK = 500;
+
+// Okuma: emri okuyabilen herkes (ADIMLI_OKUMA_ISLEMLERI). Yazma: emir düzenleme ya da kalite kaydı girme. Kaldırma: yazan ya da yönetici.
+export const DERS_YAZMA_ISLEMLERI = ['uretim-emirleri.duzenle', 'kalite-merkezi.yaz'] as const;
+
+const TAM_SAYI_UST = 2147483647;
+const KIMLIK = z.number().int().positive().max(TAM_SAYI_UST);
+
+export const parcaOgrenilenleriSorgusu = z.object({ malzemeNo: z.coerce.number<number>().int().positive().max(TAM_SAYI_UST) });
+
+export const dersSemasi = z.object({
+  id: KIMLIK,
+  malzemeNo: KIMLIK,
+  emirId: KIMLIK.nullable(),
+  emirNo: z.string().nullable(),
+  opNo: z.number().int().positive().nullable(),
+  kategori: z.enum(DERS_KATEGORILERI),
+  metin: z.string(),
+  etki: z.enum(DERS_ETKILERI),
+  // Yazıldığı andaki parça revizyonu ("Rev B"); kartın çizimi yoksa null.
+  revizyonKodu: z.string().nullable(),
+  yazan: z.string(),
+  zaman: zamanSemasi,
+  // Oturumdaki kişi bu notu kaldırabilir mi (yazan ya da yönetici); ekran düğmeyi buna göre gösterir, sunucu yine denetler.
+  kaldirabilir: z.boolean(),
+});
+export type Ders = z.output<typeof dersSemasi>;
+
+export const parcaOgrenilenleriCevabi = z.object({
+  malzemeNo: KIMLIK,
+  dersler: z.array(dersSemasi),
+  // Oturumdaki kişi not yazabilir mi; ekran "Öğrenilen ekle" düğmesini buna göre gösterir.
+  yazabilir: z.boolean(),
+});
+export type ParcaOgrenilenleriCevabi = z.output<typeof parcaOgrenilenleriCevabi>;

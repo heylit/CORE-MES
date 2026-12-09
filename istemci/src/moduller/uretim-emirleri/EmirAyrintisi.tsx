@@ -28,6 +28,7 @@ import { RotaBekliyorSeridi } from './RotaBekliyor.tsx';
 import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
 import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
+import { ParcaGecmisi } from './Ogrenilenler.tsx';
 import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, saglamSayisi, zamanMetni } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
@@ -66,8 +67,8 @@ export interface EmirParcalari {
   malzeme: (emirId: number) => ReactNode;
 }
 
-type SekmeAdi = 'adimlar' | 'malzeme' | 'fisler' | 'stok' | 'kayitlar';
-const SEKME_ADLARI: readonly SekmeAdi[] = ['adimlar', 'malzeme', 'fisler', 'stok', 'kayitlar'];
+type SekmeAdi = 'adimlar' | 'malzeme' | 'fisler' | 'stok' | 'kayitlar' | 'gecmis';
+const SEKME_ADLARI: readonly SekmeAdi[] = ['adimlar', 'malzeme', 'fisler', 'stok', 'kayitlar', 'gecmis'];
 
 // Yaşam döngüsü: emir bu sırayla ilerler; iptal yan yoldur. "Kapanış onayı" üretimi biten emrin kalite ve müdür onayıdır (1082 a).
 type AsamaAdi = 'taslak' | 'planli' | 'uretimde' | 'bitti' | 'kapanis' | 'kapandi';
@@ -263,6 +264,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
     ...(fislerGorur ? [{ anahtar: 'fisler', baslik: 'Fişler', simge: 'file' } as const] : []),
     { anahtar: 'stok', baslik: 'Stok ve kapanış', simge: 'pallet' },
     { anahtar: 'kayitlar', baslik: 'Kayıtlar', simge: 'list' },
+    { anahtar: 'gecmis', baslik: 'Parça geçmişi', simge: 'clock' },
   ] as const;
 
   return (
@@ -349,6 +351,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
                 <StokTamamlama emir={emir} islenir ikincil />
               </>
             )}
+            {sekme === 'gecmis' && <ParcaGecmisi malzemeNo={emir.malzemeNo ?? null} />}
             {sekme === 'kayitlar' && (
               <>
                 <div className="tc-emir-ust">
