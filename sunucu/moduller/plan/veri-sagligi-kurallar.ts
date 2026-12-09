@@ -58,6 +58,29 @@ function ayarcisizTezgahlar(d: ReceteRotaDurumCevabi, k: VeriSagligiGirdisi['kay
   return { eksik, toplam: adaylar.length };
 }
 
+// 4300: el işi istasyonun iş merkezi haftasında ve kişinin vardiyasında dizilir (girdi.js rrCevir; tezgâhın haftası merkezin, vardiyası
+// kişinin). Kişinin vardiyası yetkin olduğu insanlı istasyonun merkez haftasında hiç yoksa o istasyonun işi kişiye düşmez. Haftası okunmayan
+// merkezde tezgâh atölyenin takvimiyle çalışır, sayılmaz. Toplam: vardiyalı kişi x yetkin insanlı istasyon çifti.
+function merkezdeKapaliKisiler(k: VeriSagligiGirdisi['kaynak']): { eksik: Ornek[]; toplam: number } | null {
+  if (k === null || k.istasyon === null || k.takvim === null || k.kisiler === null) return null;
+  const merkezler = new Set(k.istasyon.merkezler.map((m) => m.id));
+  const insanli = new Map(k.istasyon.istasyonlar.filter((i) => i.insanli === true).map((i) => [i.id, i]));
+  const vardiya = new Map(k.takvim.kisiVardiyasi.map((x) => [x.kisiId, x.vardiyaId]));
+  const acik = new Set(k.takvim.hafta.map((h) => `${String(h.merkezId)}|${String(h.vardiyaId)}`));
+  let toplam = 0;
+  const eksik = k.kisiler.flatMap((x) => {
+    const v = vardiya.get(x.id);
+    if (v === undefined) return [];
+    return x.yetkinlikler.flatMap((g) => {
+      const i = insanli.get(g);
+      if (i === undefined || i.merkezId === null || !merkezler.has(i.merkezId)) return [];
+      toplam += 1;
+      return acik.has(`${String(i.merkezId)}|${String(v)}`) ? [] : [{ kod: String(x.id), ad: `${x.ad}: vardiyası ${i.ad} iş merkezinde açık değil` }];
+    });
+  });
+  return { eksik, toplam };
+}
+
 const PLANA_GIREN_EMIR: ReadonlySet<string> = new Set(['serbest', 'uretimde']);
 
 function kategori(anahtar: Kategori['anahtar'], baslik: string, etki: string, eksikler: Ornek[] | null, toplam: number | null): Kategori {
@@ -127,6 +150,7 @@ export function veriSagligi(g: VeriSagligiGirdisi): VeriSagligiCevabi {
     : makineler.filter((x) => x.status !== 'aktif').map((x) => ({ kod: x.code, ad: `${x.name} (${x.status === 'ariza' ? 'arıza' : 'bakım'})` }));
 
   const ayarcisiz = ayarcisizTezgahlar(d, g.kaynak);
+  const merkezdeKapali = merkezdeKapaliKisiler(g.kaynak);
 
   const elle = g.tezgahlar === null ? null
     : g.tezgahlar.filter((t) => t.ucretIst !== undefined && t.ucret !== t.ucretIst).map((t) => ({ kod: t.id, ad: t.ad }));
@@ -153,6 +177,9 @@ export function veriSagligi(g: VeriSagligiGirdisi): VeriSagligiCevabi {
       kategori('ayarcisiz-tezgah', 'Açık saatlerinde ayarcı olmayan tezgâh',
         'Ayar isteyen adım bu tezgâha yerleşmez ("ayarcı yok"); ayarcının vardiyasını tezgâhın iş merkezi vardiyasıyla eşleyin.',
         ayarcisiz?.eksik ?? null, ayarcisiz?.toplam ?? null),
+      kategori('kisi-vardiyasi-merkezde-yok', 'Vardiyası istasyonunun iş merkezinde açık olmayan kişi',
+        'Bu istasyonun el işi kişiye verilmez: el işi istasyonun iş merkezi ve kişinin vardiyası aynı anda açıkken dizilir. Kişinin vardiyasını ya da merkezin haftasını düzeltin.',
+        merkezdeKapali?.eksik ?? null, merkezdeKapali?.toplam ?? null),
     ],
   };
 }

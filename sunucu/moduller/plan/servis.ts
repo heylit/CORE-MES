@@ -34,7 +34,7 @@ import {
   adimOnculleri, baslatmaYetkinlikIhlali, bekleyenEmirler, emirDugumleri, emirlerinIsEmriIdleri, emirOnceligiYaz, isEmriKaynagiYaz, isEmriVarliklari, makineYetkinlikIhlali,
   planlanacakIsEmirleri, rotadanAdimAdetleri,
 } from '../uretim-emirleri/disari.ts';
-import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari, kisiVardiyalari, takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
+import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari, kisiVardiyalari, takvimAnahtari, takvimGunleri, vardiyaTanimlari } from '../vardiya/disari.ts';
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
@@ -186,9 +186,18 @@ const gunEkle = (tarih: string, gun: number): string => new Date(Date.parse(`${t
 // Vardiya takvimi tek okumada. Takvimi null olan (iş merkezine bağlanamayan) ya da vardiyası tanımlanmamış kaynağın takvimi null'dır; ne
 // sayılacağı anahtarTakvimi'ndedir (motor kayıtlıyken makine ve kişi çalışmaz, motorsuz kurulumda sürekli çalışır) ve plan uyarısı alır.
 // Tanımsızda tatil ve kapalı günler yine çalışma vermez, yoksa tek tatil günü bütün ufku boşaltırdı.
+// 4300: kişinin el işi işin istasyonunun iş merkezi ve kişinin vardiyasıyla çalışır; kişi yetkin olduğu her insanlı istasyon için ayrıca
+// okunur (anahtar kisi:<kişi>@<istasyon>, isTakvimi). Plan motorunun el tezgâhı aynı kuralladır (girdi.js rrCevir).
+async function kisiIstasyonIstekleri(db: Db, kaynaklar: Map<string, KaynakBilgisi>): Promise<{ tur: 'kisi'; id: number; istasyonId: number }[]> {
+  const yetkin = (await istasyonYetkinlikleri(db)).filter((y) => kaynaklar.get(`kisi:${String(y.kisiId)}`)?.aktif === true);
+  if (yetkin.length === 0) return [];
+  const insanli = new Set([...await kapasiteKaynaklari(db, [...new Set(yetkin.map((y) => y.istasyonId))])].filter(([, k]) => k === 'insan').map(([id]) => id));
+  return yetkin.filter((y) => insanli.has(y.istasyonId)).map((y) => ({ tur: 'kisi' as const, id: y.kisiId, istasyonId: y.istasyonId }));
+}
 async function vardiyaOku(db: Db, simdi: number, kaynaklar: Map<string, KaynakBilgisi>) {
   const merkezIdleri = [...new Set([...kaynaklar.values()].flatMap((k) => (k.isMerkeziId === null ? [] : [k.isMerkeziId])))];
-  const istekler = [...[...kaynaklar.values()].map((k) => ({ tur: k.tur, id: k.id })), ...merkezIdleri.map((id) => ({ tur: 'is-merkezi' as const, id }))];
+  const istekler = [...[...kaynaklar.values()].map((k) => ({ tur: k.tur, id: k.id })), ...merkezIdleri.map((id) => ({ tur: 'is-merkezi' as const, id })),
+    ...await kisiIstasyonIstekleri(db, kaynaklar)];
   const baslangic = tesisGunu(simdi);
   const okunan = await calismaTakvimleri(db, istekler, { baslangic, bitis: gunEkle(baslangic, TAKVIM_GUN) });
   const takvimler = new Map<string, Aralik[] | null>();
@@ -949,6 +958,16 @@ function anahtarTakvimi(b: Baglam): (anahtar: string) => Takvim {
   };
 }
 const takvim = (b: Baglam): ((k: Kaynak) => Takvim) => { const t = anahtarTakvimi(b); return (k) => t(kaynakAnahtari(k)); };
+// 4300: işin takvimi. Kişideki el işi işin istasyonunun iş merkezi ve kişinin vardiyasıyla çalışır (kisi:<kişi>@<istasyon>); istasyonsuz iş,
+// okunmamış ya da merkezsiz (null) istasyon takvimi kişinin kendi takvimidir (bugünkü).
+const isTakvimi = (b: Baglam): ((k: Kaynak, isEmriId: number) => Takvim) => {
+  const t = anahtarTakvimi(b);
+  return (k, isEmriId) => {
+    const ist = k.tur === 'kisi' ? b.isler.get(isEmriId)?.istasyonId ?? null : null;
+    const a = ist === null ? null : takvimAnahtari({ tur: 'kisi', id: k.id, istasyonId: ist });
+    return t(a !== null && (b.takvimler.get(a) ?? null) !== null ? a : kaynakAnahtari(k));
+  };
+};
 const gunDakikalari = (b: Baglam, t: Takvim): number[] =>
   Array.from({ length: UFUK_GUN }, (_, g) => Math.round(kesisimDk(t, b.gun0 + g * GUN_DK, b.gun0 + (g + 1) * GUN_DK)));
 
@@ -1054,7 +1073,7 @@ function onculBaslangici(b: Baglam, x: Is, oy: OnculYeri): number {
 function onculSinirlari(b: Baglam, isEmriId: number, yerler: readonly Yer[], kaynak: Kaynak): { enErken: number | null; enErkenBitis: number | null } {
   const is = b.isler.get(isEmriId);
   if (!is) return { enErken: null, enErkenBitis: null };
-  const t = takvim(b);
+  const t = isTakvimi(b);
   let enErken: number | null = null;
   let bitis: number | null = null;
   for (const o of icOnculler(b.isler, is)) {
@@ -1062,7 +1081,7 @@ function onculSinirlari(b: Baglam, isEmriId: number, yerler: readonly Yer[], kay
     if (!oy) continue;
     const x = onculeGore(is, o);
     const bas = onculBaslangici(b, x, oy);
-    const son = enErkenBitis(x, oy, t(kaynak), verimi(b)(kaynak));
+    const son = enErkenBitis(x, oy, t(kaynak, is.id), verimi(b)(kaynak));
     enErken = Math.max(enErken ?? bas, bas);
     if (son !== null && son !== Number.NEGATIVE_INFINITY) bitis = Math.max(bitis ?? son, son);
   }
@@ -1682,6 +1701,19 @@ function ustUsteBinen(b: Baglam, yerler: readonly Yer[], odak: ReadonlySet<numbe
 const kaynakMetni = (b: Baglam, k: Kaynak) => { const v = b.kaynaklar.get(kaynakAnahtari(k)); return v ? (v.kod ?? v.ad) : `${k.tur} ${k.id}`; };
 const zamanMetni = (b: Baglam, d: number) => tesisSaati(tarih(b, d));
 const isMetni = (b: Baglam, id: number) => { const i = b.isler.get(id); return i ? `${i.emirNo} OP ${i.opNo}` : `İş emri ${id}`; };
+// 4300: kuyruk yazımında sığmayan işlerin tek reddi. Tek iş bugünkü iletidir; birden çoksa sayısı ve ilk SIGMAYAN_ILETIDE kadarı iletide,
+// tamamı ayrıntıda (kaynak, iş emri no, OP).
+const SIGMAYAN_ILETIDE = 10;
+// Eski kurala göre kurulmuş plan (4300 öncesi kişi takvimi) yeni kuralla sığmayabilir: ileti planı yeniden kurmayı söyler.
+const YENIDEN_KUR = 'Planı yeniden kurup tekrar deneyin.';
+function sigmayanlarReddi(b: Baglam, l: readonly { kaynak: Kaynak; isEmriId: number }[]) {
+  const satir = (x: (typeof l)[number]) => `${kaynakMetni(b, x.kaynak)}: ${isMetni(b, x.isEmriId)}`;
+  const ayrinti = { sigmayan: l.map((x) => ({ kaynak: kaynakMetni(b, x.kaynak), emirNo: b.isler.get(x.isEmriId)?.emirNo ?? null, opNo: b.isler.get(x.isEmriId)?.opNo ?? null })) };
+  if (l.length === 1) return cakisma(`${kaynakMetni(b, l[0]!.kaynak)} için planlama ufkunda ${isMetni(b, l[0]!.isEmriId)} sığmıyor. ${YENIDEN_KUR}`, ayrinti);
+  const ilk = l.slice(0, SIGMAYAN_ILETIDE).map(satir).join(', ');
+  const kalan = l.length > SIGMAYAN_ILETIDE ? ` ve ${String(l.length - SIGMAYAN_ILETIDE)} iş daha` : '';
+  return cakisma(`${String(l.length)} iş planlama ufkunda sığmıyor: ${ilk}${kalan}. ${YENIDEN_KUR}`, ayrinti);
+}
 
 // Yerleşimin kendi kaynağının takviminde tükettiği çalışma dakikası; takvim dışına düşmüş eski yerleşimde duvar saati süresi.
 function calismaDakikasi(b: Baglam, y: YerlesimSatiri): number {
@@ -1950,13 +1982,13 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
         // kabul edilir; dışındaysa kaynağın takvim ve veriminden gelen tam süre kullanılır.
         const tam = sureOf(i, q.kaynak);
         if (tam === null) throw gecersiz(`${isMetni(b, i.is.id)} süresi bilinmiyor; rotada süreyi gir.`);
-        const calismaSuresi = kesisimDk(takvim(b)(q.kaynak), bas, dk(b, new Date(i.x.onizleme!.bitis)));
+        const calismaSuresi = kesisimDk(isTakvimi(b)(q.kaynak, i.is.id), bas, dk(b, new Date(i.x.onizleme!.bitis)));
         const sure = calismaSuresi >= tam - (i.is.ayarDk ?? 0) - YUVARLAMA_DK && calismaSuresi <= tam ? calismaSuresi : tam;
         const dolu: (Aralik & { isEmriId: number })[] = [
           ...isgal(plandakiler(b, yerler)).filter((y) => ayniKaynak(y.kaynak, q.kaynak) && !tasinacak.has(y.isEmriId) && !sabitYer.has(y.isEmriId)),
           ...[...sabitYer].map(([isEmriId, y]) => ({ ...y, isEmriId })).filter((y) => ayniKaynak(y.kaynak, q.kaynak)),
         ];
-        const sabit = sabitYeri(dolu, takvim(b)(q.kaynak), bas, sure);
+        const sabit = sabitYeri(dolu, isTakvimi(b)(q.kaynak, i.is.id), bas, sure);
         if (sabit.tur !== 'yer') {
           // 3793 (6): üst üste binilen iş adıyla, canlıdaki saatiyle ve neden yerinde kaldığıyla söylenir; planlamacı neyi düzelteceğini bilir.
           const ust = sabit.tur === 'vardiya-disi' ? undefined : dolu.filter((y) => y.baslangic < bas + sure && y.bitis > bas).sort((x, y) => y.bitis - x.bitis)[0];
@@ -2018,7 +2050,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
           const o = i.x.onizleme;
           const itilir = o !== undefined && sinir !== null && sinirdanOnce(dk(b, new Date(o.baslangic)), sinir);
           const sure = sureOf(i, q.kaynak);
-          const y = !itilir ? onizlemeYeri(b, dolu, o) : sure === null ? null : uzayanBosluk(dolu, takvim(b)(q.kaynak), Math.max(sinir, dk(b, new Date(o!.baslangic))), sure, Number.NEGATIVE_INFINITY);
+          const y = !itilir ? onizlemeYeri(b, dolu, o) : sure === null ? null : uzayanBosluk(dolu, isTakvimi(b)(q.kaynak, isId), Math.max(sinir, dk(b, new Date(o!.baslangic))), sure, Number.NEGATIVE_INFINITY);
           if (y === null) return false;
           if (itilir) itilenBu.push({ emirNo: i.is.emirNo, opNo: i.is.opNo, parca: parca.no, onizleme: new Date(o!.baslangic).toISOString(), yeni: tarih(b, y.baslangic).toISOString() });
           if (sure !== null) calisanPaylari.set(isId, [...calisanPaylari.get(isId) ?? [], { no: parca.no, kaynak: q.kaynak, sure, onizleme: o?.baslangic ?? null }]);
@@ -2102,16 +2134,18 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
           });
           const fason = icOnculler(b.isler, is).length === 0 ? 0 : (is.fasonBekleGun ?? 0) * GUN_DK;
           if (fason > 0) return { enErken: Math.max(0, ...l.map(({ a }) => a.bitis)) + fason, bitisSiniri: Number.NEGATIVE_INFINITY };
-          const t = takvim(b);
+          const t = isTakvimi(b);
           let enErken = Number.NEGATIVE_INFINITY;
           let bitisSiniri = Number.NEGATIVE_INFINITY;
           for (const { a, x } of l) {
             enErken = Math.max(enErken, onculBaslangici(b, x, a));
-            bitisSiniri = Math.max(bitisSiniri, enErkenBitis(x, a, t(kaynak), verimi(b)(kaynak)) ?? Number.NEGATIVE_INFINITY);
+            bitisSiniri = Math.max(bitisSiniri, enErkenBitis(x, a, t(kaynak, is.id), verimi(b)(kaynak)) ?? Number.NEGATIVE_INFINITY);
           }
           return { enErken, bitisSiniri };
         };
         const yerlesen: { i: (typeof kuyruklar)[number]['isler'][number]; q: (typeof kuyruklar)[number]['q']; yer: Aralik; itildi: boolean }[] = [];
+        // 4300: sığmayan iş yazımı ilk işte durdurmaz; bütün sığmayanlar toplanır ve tek iletide döner (hiçbiri yazılmaz, işlem geri alınır).
+        const sigmayan: { kaynak: Kaynak; isEmriId: number }[] = [];
         for (const { q, isler } of kuyruklar) {
           const dolu: Aralik[] = [
             ...isgal(plandakiler(b, yerler)).filter((y) => ayniKaynak(y.kaynak, q.kaynak) && !tasinacak.has(y.isEmriId) && !sabitYer.has(y.isEmriId)),
@@ -2142,8 +2176,8 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
             const sinir = onculSiniri(i.is, q.kaynak);
             const hazir = onizlemede.get(i);
             const itilen = itilecek.get(i);
-            const yer = hazir ?? uzayanBosluk(dolu, takvim(b)(q.kaynak), itilen ?? Math.max(enErken, sinir.enErken), sure, i.x.parca ? Number.NEGATIVE_INFINITY : sinir.bitisSiniri);
-            if (yer === null) throw cakisma(`${kaynakMetni(b, q.kaynak)} için planlama ufkunda ${isMetni(b, i.is.id)} sığmıyor.`);
+            const yer = hazir ?? uzayanBosluk(dolu, isTakvimi(b)(q.kaynak, i.is.id), itilen ?? Math.max(enErken, sinir.enErken), sure, i.x.parca ? Number.NEGATIVE_INFINITY : sinir.bitisSiniri);
+            if (yer === null) { sigmayan.push({ kaynak: q.kaynak, isEmriId: i.is.id }); continue; }
             if (hazir === undefined) dolu.push(yer);
             const o = yeniYer.get(i.is.id);
             const parcalar = i.x.parca ? [...o?.parcalar ?? [], { baslangic: yer.baslangic, bitis: yer.bitis, kaynak: q.kaynak }] : undefined;
@@ -2157,6 +2191,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
             yerlesen.push({ i, q, yer, itildi: itilen !== undefined });
           }
         }
+        if (sigmayan.length > 0) throw sigmayanlarReddi(b, sigmayan);
         return { yeniYer, yerlesen };
       };
       // Parça ya da kişi kuyruğu varsa öncülün yeri başka kuyrukta sonradan belli olur: turlar yeri değişmeyene kadar yinelenir.
@@ -2264,7 +2299,7 @@ export async function kuyruklariYazIc(db: Db, k: Kullanici, g: KuyrukYazGovdesi,
               ...isgal(plandakiler(b, sonYerler)).filter((y) => ayniKaynak(y.kaynak, p.kaynak) && y.isEmriId !== isId),
               ...konan.filter((y) => ayniKaynak(y.kaynak, p.kaynak)),
             ];
-            const y = uzayanBosluk(dolu, takvim(b)(p.kaynak), sinir, pay.sure, Number.NEGATIVE_INFINITY);
+            const y = uzayanBosluk(dolu, isTakvimi(b)(p.kaynak, isId), sinir, pay.sure, Number.NEGATIVE_INFINITY);
             if (y === null) throw cakisma(`${kaynakMetni(b, p.kaynak)} için planlama ufkunda ${isMetni(b, isId)} parça ${String(p.no)} sığmıyor.`);
             konan.push({ ...y, kaynak: p.kaynak });
             yeniParcalar.push({ ...p, baslangic: tarih(b, y.baslangic), bitis: tarih(b, y.bitis) });
