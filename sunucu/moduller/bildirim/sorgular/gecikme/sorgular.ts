@@ -51,3 +51,49 @@ export function ozetler(db: Db, anahtarlar: readonly { kaynak: string; kayit: st
     [anahtarlar.map((a) => a.kaynak), anahtarlar.map((a) => a.kayit)],
   );
 }
+
+// Yazmalar (4319 D2). Motor kapanışı ve kullanıcı yazması önce satırı kilitler (Risk g5); satır yoksa ilk yazma açar.
+export async function kilitle(db: Db, kaynak: string, kayit: string): Promise<{ surum: number; kapandi: string | null } | null> {
+  return db.tek<{ surum: number; kapandi: string | null }>(
+    `SELECT surum, ${ZAMAN('kapandi')} AS kapandi FROM bildirim_gecikme WHERE kaynak = $1 AND kayit = $2 FOR UPDATE`, [kaynak, kayit]);
+}
+export async function takipKilitle(db: Db, kaynak: string, kayit: string): Promise<TakipBilgisi | null> {
+  return db.tek<TakipBilgisi>(
+    `SELECT no, baslik, to_char(son_gun, 'YYYY-MM-DD') AS son_gun, kademe, gecikme_gun, yapanlar, ustler
+       FROM bildirim_kademe_takip WHERE kaynak = $1 AND kayit = $2 FOR SHARE`,
+    [kaynak, kayit],
+  );
+}
+export async function ac(db: Db, kaynak: string, kayit: string, t: { no: string; baslik: string; son_gun: string | null }): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO bildirim_gecikme (kaynak, kayit, no, baslik, son_gun) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT ON CONSTRAINT bildirim_gecikme_tekil DO NOTHING`,
+    [kaynak, kayit, t.no, t.baslik.slice(0, 200), t.son_gun],
+  );
+}
+export async function nedenYaz(db: Db, kaynak: string, kayit: string, kokNeden: string | null, aciklama: string, surum: number, kisiId: number): Promise<boolean> {
+  return (await db.sorgu(
+    `UPDATE bildirim_gecikme SET kok_neden = $3, aciklama = $4, surum = surum + 1, degistiren_id = $6, degisti = now()
+      WHERE kaynak = $1 AND kayit = $2 AND surum = $5 RETURNING 1`,
+    [kaynak, kayit, kokNeden, aciklama, surum, kisiId],
+  )).length === 1;
+}
+export async function surumArtir(db: Db, kaynak: string, kayit: string, kisiId: number): Promise<void> {
+  await db.sorgu('UPDATE bildirim_gecikme SET surum = surum + 1, degistiren_id = $3, degisti = now() WHERE kaynak = $1 AND kayit = $2', [kaynak, kayit, kisiId]);
+}
+export async function aksiyonEkle(db: Db, kaynak: string, kayit: string, a: { metin: string; sorumluId: number; hedef: string | null }, kisiId: number): Promise<void> {
+  await db.sorgu(
+    'INSERT INTO bildirim_gecikme_aksiyonu (kaynak, kayit, metin, sorumlu_id, hedef, yazan_id) VALUES ($1, $2, $3, $4, $5, $6)',
+    [kaynak, kayit, a.metin, a.sorumluId, a.hedef, kisiId],
+  );
+}
+export function aksiyonKilitle(db: Db, id: number): Promise<{ kaynak: string; kayit: string; sorumlu_id: number; surum: number } | null> {
+  return db.tek('SELECT kaynak, kayit, sorumlu_id, surum FROM bildirim_gecikme_aksiyonu WHERE id = $1 FOR UPDATE', [id]);
+}
+export async function aksiyonYapildi(db: Db, id: number, yapildi: boolean, surum: number): Promise<boolean> {
+  return (await db.sorgu(
+    `UPDATE bildirim_gecikme_aksiyonu SET yapildi = CASE WHEN $2 THEN coalesce(yapildi, now()) END, surum = surum + 1
+      WHERE id = $1 AND surum = $3 RETURNING 1`,
+    [id, yapildi, surum],
+  )).length === 1;
+}
