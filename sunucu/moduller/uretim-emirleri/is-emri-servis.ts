@@ -1405,8 +1405,12 @@ async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: re
   const idler = kaynak.map((i) => i.id);
   const [adaylar, bilesenler, liste] = [await s.adaylariGetir(db, idler), await s.bilesenleriGetir(db, idler), await s.kontrolListesiGetir(db, idler)];
   const kopyalar: { kaynak: IsEmriSatiri; yeniId: number }[] = [];
+  // 4304: çok katmanlı emirde kopya adım düğümünü taşır; tek katmanlıda harita boştur.
+  const dugumler = new Map((await s.dugumleriGetir(db, [...new Set(kaynak.map((i) => i.uretimEmriId))])).map((d) => [d.isEmriId, d]));
   for (const [n, i] of kaynak.entries()) {
-    const yeni = await s.isEmriEkle(db, kolId, isEmriYazisi(i, n === 0 && !fasonMu(i) && !ilkAtamaKalir, ilkSira + n));
+    const d = dugumler.get(i.id);
+    const dugum = d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
+    const yeni = await s.isEmriEkle(db, kolId, { ...isEmriYazisi(i, n === 0 && !fasonMu(i) && !ilkAtamaKalir, ilkSira + n), dugum });
     for (const a of adaylar.filter((x) => x.isEmriId === i.id)) await s.adayEkle(db, yeni, a);
     for (const b of bilesenler.filter((x) => x.isEmriId === i.id)) await s.bilesenEkle(db, yeni, b);
     for (const m of liste.filter((x) => x.isEmriId === i.id)) await s.adimEkle(db, kolId, m.sira, m.ad, m.aciklama, yeni, m.asama, m.kontrol, m.zorunlu);
@@ -1663,6 +1667,9 @@ async function altPartiyiAc(
     oncelik: e.oncelik, baslangic: e.baslangic, teslim: e.teslim, aciklama: e.aciklama, durum: e.durum === 'taslak' ? 'taslak' : 'planli',
     ustEmirId: id, bolunmeSira: g.adimSira, birlesmeOpNo, emirTuru: g.emirTuru ?? e.emirTuru, emirNo: kolEmirNo(e.emirNo, (await s.kolSayisi(db, id)) + 1), projeId: e.projeId,
     siparisSatiriId: e.siparisSatiriId,
+    // 4304: çok katmanlı emrin kolu (hatalı parça) üstün patlatmasıyla açılır: adımları düğümlerini taşır, alt düğüm adımı alt parçanın
+    // donmuş rotasıyla çözülür. Kol böylece bölünmez, birleştirilmez (cokKatmanliDegil); hatalı parça katılımı bundan etkilenmez.
+    patlatmaId: await s.emrinPatlatmasi(db, id),
     // 3755: parti üst emrin parça revizyonuyla üretilir.
     parcaRevizyonu: e.parcaCizimRevizyonId === null || e.parcaCizimBelgeId === null ? null
       : { kod: e.parcaRevizyonKodu, belgeId: e.parcaCizimBelgeId, revizyonId: e.parcaCizimRevizyonId },

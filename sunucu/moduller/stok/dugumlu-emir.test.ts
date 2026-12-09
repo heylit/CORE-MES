@@ -13,7 +13,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirMalzemeIhtiyaci, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
+import { adimCiktisiCozucusuKaydet, adimStatusu, adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // 1476-C: çok katmanlı emirde alt düğümün adımı statüsünü ve çıktısını düğümün malzemesi ve rotadaki op numarasıyla alır; düğümün son
@@ -171,6 +171,28 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     await sayim(k, 20, k.ist.c, '-10');
     await sayim(k, 10, k.ist.c, '-4');
     assert.deepEqual([await bakiye(k.alt, k.ist.c, null), await bakiye(k.hm1, k.ist.c, null), await bakiye(k.urun, k.ist.c, k.s.kok)], [8, 2, 6]);
+  });
+
+  // 4304: hatalı parça kolu (alt düğüm ortasındaki adımdan) üstün patlatması ve düğümleriyle açılır: kol adımı üstteki adımla aynı statüye
+  // çözülür (alt parçanın rotası ve kaynak op), malzeme ihtiyacı kol + üst toplamı değişmez. Kol burada uretim-emirleri'nin açtığı biçimde
+  // elle kurulur (açılış uretim-emirleri hatalı parça testinde sınanır).
+  test('izinli (4304): kol alt düğüm adımı üstteki adımın statüsüyle çözülür; malzeme ihtiyacı toplamı değişmez', async () => {
+    const k = await kur();
+    const kol = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, malzeme_no, kaynak_rota_revizyonu_id, patlatma_id, durum, ust_emir_id, bolunme_sira, birlesme_op_no, proje_id)
+       SELECT parca_no, parca_ad, 4, acan_id, malzeme_no, kaynak_rota_revizyonu_id, patlatma_id, 'planli', id, 1, 1020, proje_id FROM uretim_emri WHERE id = $1 RETURNING id`, [k.e]))!.id;
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = 6 WHERE id = $1', [k.e]);
+    const kolAdimi = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, makine_id, bagimlilik, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani)
+       SELECT $2, 1, op_no, operasyon_tipi_id, ad, makine_id, bagimlilik, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani FROM uretim_emirleri_is_emri WHERE id = $1 RETURNING id`,
+      [k.ie[1010], kol]))!.id;
+    await o().sahip.sorgu("INSERT INTO uretim_emirleri_is_emri_dali (is_emri_id, dal, adet_carpani) VALUES ($1, 'K1', 2)", [kolAdimi]);
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar, fire_yuzde) VALUES ($1, $2, 1, 0)', [kolAdimi, k.hm2]);
+    // Çözücü kolu üstün patlatmasıyla çözer (Reçete ve Rota emrin patlatmasındaki donmuş revizyonu okur).
+    adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === k.alt && g.opNo === 10 && (g.uretimEmriId === k.e || g.uretimEmriId === kol) ? k.s.alt : null));
+    assert.equal(await o().vt.tx((db) => adimStatusu!(db, { malzemeNo: k.urun, opNo: 1010, uretimEmriId: kol })), k.s.alt, 'kol adımı ALT rotasının OP 10 statüsünde');
+    const ihtiyac = async (e: number) => (await o().vt.tx((db) => emirMalzemeIhtiyaci(db, e)))?.filter((m) => m.malzemeNo === k.hm2).map((m) => Number(m.brut)) ?? [];
+    assert.equal([...await ihtiyac(k.e), ...await ihtiyac(kol)].reduce((x, y) => x + y, 0), 20, 'kol + üst ihtiyacı bölmeden önceki 20');
   });
 
   test('izinli: malzeme ihtiyacı alt düğümün hammaddesini kök başına adetle sayar', async () => {
