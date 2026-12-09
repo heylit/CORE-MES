@@ -77,13 +77,49 @@ describe('Taleplerim masaüstü: satır kalemdir', () => {
     expect(screen.getByRole('button', { name: /^Satın almada 2/, pressed: false })).toBeTruthy();
   });
 
-  it('fiyat, teklif tutarı ve tedarikçi bu ekranda yoktur (liste ve ayrıntı)', async () => {
+  it('fiyat, teklif tutarı ve tedarikçi bu ekranda yoktur (liste ve yan pencere)', async () => {
     liste = [talep(1, 'siparis_verildi', [kalem('Deneme çubuk', { siparisTermini: '2026-12-12' })])];
     sunucu(); telefon(false);
-    const { container } = sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Aç: Deneme çubuk' }));
-    await screen.findByRole('table', { name: 'ST-2026-001 kalemleri' });
-    expect(container.textContent).not.toMatch(/fiyat|tedarikçi|tutar|₺/i);
+    sar(<Taleplerim tam />);
+    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
+    const pencere = screen.getByRole('dialog', { name: 'Deneme çubuk' });
+    await within(pencere).findByRole('table', { name: 'ST-2026-001 kalemleri' });
+    expect(document.body.textContent).not.toMatch(/fiyat|tedarikçi|tutar|₺/i);
+  });
+
+  it('satıra basınca kalemin yan penceresi açılır: adım şeridinde şimdiki adım, istenen gün, beklenen geliş, gecikme ve firma sayısı; satır içi açma oku yoktur', async () => {
+    liste = [talep(1, 'onayda', [kalem('Deneme çubuk'), kalem('Deneme levha', { siparisTermini: '2026-12-20', siparisPayAdedi: 2, uretimEmriNo: 'UE-ORN-0412' })])];
+    sunucu(); telefon(false);
+    sar(<Taleplerim tam />);
+    const tablo = await screen.findByRole('table', { name: 'Taleplerim kalemleri' });
+    expect(within(tablo).queryByRole('button', { name: /^Aç: / })).toBeNull();
+    fireEvent.click(within(tablo).getByText('Deneme levha', { selector: 'td b' }));
+    const p = within(screen.getByRole('dialog', { name: 'Deneme levha' }));
+    const serit = p.getByRole('list', { name: 'Kalemin adımları' });
+    expect(within(serit).getAllByRole('listitem').map((li) => li.getAttribute('aria-current'))).toEqual([null, null, null, 'step', null]);
+    expect(serit.querySelector('[aria-current="step"]')!.textContent).toBe('SiparişSiparişte');
+    const bilgi = (ad: string) => p.getByText(ad, { selector: 'dt' }).nextElementSibling!.textContent;
+    expect(bilgi('Miktar')).toBe('4 adet');
+    expect(bilgi('Beklenen geliş')).toContain('+10 gün');
+    expect(bilgi('Beklenen geliş')).toContain('2 firmada');
+    expect(bilgi('Üretim emri')).toBe('UE-ORN-0412');
+    expect(p.getByRole('table', { name: 'ST-2026-001 kalemleri' })).toBeTruthy();
+    fireEvent.click(p.getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(within(tablo).getByText('Deneme çubuk', { selector: 'td b' }));
+    const q = within(screen.getByRole('dialog', { name: 'Deneme çubuk' }));
+    expect(q.getByRole('list', { name: 'Kalemin adımları' }).querySelector('[aria-current="step"]')!.textContent).toBe('OnayOnayda');
+    expect(q.getByText('Beklenen geliş', { selector: 'dt' }).nextElementSibling!.textContent).toBe('—');
+  });
+
+  it('iptal edilen kalemin penceresinde adım şeridi yoktur, uydurulmaz; "Talep iptal edildi." yazar', async () => {
+    liste = [talep(1, 'iptal', [kalem('Deneme çubuk')])];
+    sunucu(); telefon(false);
+    sar(<Taleplerim tam suzgec="hepsi" suzgecYaz={() => undefined} />);
+    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
+    const p = within(screen.getByRole('dialog', { name: 'Deneme çubuk' }));
+    expect(p.queryByRole('list', { name: 'Kalemin adımları' })).toBeNull();
+    expect(p.getByText(/Talep iptal edildi\./)).toBeTruthy();
   });
 
   it('arama kalem adı, talep no, başlık ve emir noktasına göre süzer', async () => {
@@ -133,14 +169,17 @@ describe('Taleplerim telefon: kalem kartı', () => {
     expect(kart.textContent).toContain('2 firmada');
   });
 
-  it('kartın Ayrıntı düğmesi talebin ayrıntısını açar; Düzenle orada kalır', async () => {
+  it('kartın Ayrıntı düğmesi kalemin yan penceresini açar; Düzenle ve adım şeridi orada, kartın içinde ayrıntı açılmaz', async () => {
     liste = [talep(1, 'taslak', [kalem('Deneme çubuk')], { duzenlenebilir: true, surum: 1 })];
     sunucu(); telefon(true);
     sar(<Taleplerim tam duzenle={() => undefined} />);
     expect(screen.queryByRole('button', { name: 'Düzenle' })).toBeNull();
-    fireEvent.click(await screen.findByRole('button', { name: 'Ayrıntı' }));
-    expect(screen.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Ayrıntıyı kapat' }).getAttribute('aria-expanded')).toBe('true');
+    const kart = (await screen.findByText('Deneme çubuk')).closest('li')!;
+    fireEvent.click(within(kart).getByRole('button', { name: 'Ayrıntı' }));
+    const p = within(screen.getByRole('dialog', { name: 'Deneme çubuk' }));
+    expect(p.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
+    expect(p.getByRole('list', { name: 'Kalemin adımları' })).toBeTruthy();
+    expect(within(kart).queryByRole('button', { name: 'Düzenle' })).toBeNull();
   });
 
   it('telefonda gruba göre süzme ve arama çalışır', async () => {
