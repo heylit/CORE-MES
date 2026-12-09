@@ -21,6 +21,8 @@
   content: attr(data-baslik); flex: none; text-align: left;
   font-size: var(--yazi-xs); font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--muted);
 }
-/* Çok parçalı hücre (`kartTamSatir`): değer başlığın altında, kartın tam genişliğinde durur. */
-[data-kip="kart"] .tc-tablo td.tc-tablo-tam { flex-wrap: wrap; row-gap: var(--b-1); }
-[data-kip="kart"] .tc-tablo td.tc-tablo-tam > * { flex: 1 1 100%; text-align: left; }
+/* Uzun ya da çok parçalı hücre (`kartTamSatir`): değer başlığın altında, kartın tam genişliğinde durur. Blok akış düz metne de
+   uygulanır; esnek kutuda öğesiz metin başlığın yanında kalıyordu. */
+[data-kip="kart"] .tc-tablo td.tc-tablo-tam { display: block; text-align: left; }
+[data-kip="kart"] .tc-tablo td.tc-tablo-tam::before { display: block; margin-bottom: var(--b-1); }
+[data-kip="kart"] .tc-tablo td.tc-tablo-tam > * { width: 100%; }
