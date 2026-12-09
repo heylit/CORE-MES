@@ -127,6 +127,33 @@ describe('plan: veri sağlığı kuralı', () => {
     const c = veriSagligi(girdi({ durum: durum({ routes: { 3: { base: null, steps } } }), kaynak: kaynak([1], 2) }));
     assert.deepEqual([bul(c, 'ayarcisiz-tezgah').sayi, bul(c, 'ayarcisiz-tezgah').toplam], [0, 0]);
   });
+  // İstasyon 2'nin merkezi (20) yalnız gündüz açık: akşamcı ayarcı onun tezgâhıyla da örtüşmez.
+  const gunduz20 = (k: Kaynak): Kaynak => ({ ...k, takvim: { ...k.takvim!, hafta: k.takvim!.hafta.filter((h) => h.merkezId !== 20 || h.vardiyaId === 1) } });
+  const rotaEk = (...ek: ReturnType<typeof adim>[]) => durum({ routes: { 3: { base: null, steps: [...durum().routes![3]!.steps, ...ek] } } });
+  test('4301: hazırlıklı fason adım (firmalı ya da firması seçilmemiş) ayarcı istemez; istasyonunun tezgâhı listelenmez', () => {
+    for (const f of [{ fasonId: '9' }, { fasonId: null, fason: true }]) {
+      const c = veriSagligi(girdi({ durum: rotaEk(adim({ id: 'o40', seq: 40, opNo: 40, name: 'Boya', stationId: '2', setup: 30, ...f })), kaynak: gunduz20(kaynak([1], 2)) }));
+      assert.deepEqual(bul(c, 'ayarcisiz-tezgah').ornekler.map((x) => x.kod), ['M-5'], JSON.stringify(f));
+    }
+  });
+  test('4301: alternatif istasyonu olan hazırlıklı adım alternatifin tezgâhını da aday sayar', () => {
+    const c = veriSagligi(girdi({ durum: rotaEk(adim({ id: 'o40', seq: 40, opNo: 40, stationId: '1', alts: ['2'] })), kaynak: gunduz20(kaynak([1], 2)) }));
+    assert.deepEqual([bul(c, 'ayarcisiz-tezgah').sayi, bul(c, 'ayarcisiz-tezgah').toplam], [2, 2]);
+    assert.deepEqual(bul(c, 'ayarcisiz-tezgah').ornekler.map((x) => x.kod), ['M-5', 'M-6']);
+  });
+  test('4301: haftası olmayan iş merkezindeki tezgâh atölyenin açık vardiyalarıyla çalışır: ayarcı onlarda yoksa listelenir, varsa listelenmez', () => {
+    const haftasiz = (ayarci: number): Kaynak => {
+      const k = kaynak([1], ayarci);
+      return {
+        ...k,
+        istasyon: { ...k.istasyon!, istasyonlar: k.istasyon!.istasyonlar.map((i) => (i.id === 2 ? { ...i, merkezId: null } : i)) },
+        takvim: { ...k.takvim!, hafta: k.takvim!.hafta.filter((h) => h.merkezId === 10) },
+      };
+    };
+    const d = rotaEk(adim({ id: 'o40', seq: 40, opNo: 40, stationId: '2' }));
+    assert.deepEqual(bul(veriSagligi(girdi({ durum: d, kaynak: haftasiz(2) })), 'ayarcisiz-tezgah').ornekler.map((x) => x.kod), ['M-5', 'M-6']);
+    assert.deepEqual(bul(veriSagligi(girdi({ durum: d, kaynak: haftasiz(1) })), 'ayarcisiz-tezgah').ornekler, []);
+  });
   test('4301: kaynak dilimi okunamazsa kategori boş sayıdır; yanıt sözleşmeye uyar', () => {
     const c = veriSagligi(girdi());
     assert.deepEqual([bul(c, 'ayarcisiz-tezgah').sayi, bul(c, 'ayarcisiz-tezgah').toplam], [null, null]);

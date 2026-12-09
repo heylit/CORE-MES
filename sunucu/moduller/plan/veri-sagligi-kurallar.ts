@@ -151,7 +151,7 @@ export function veriSagligi(g: VeriSagligiGirdisi): VeriSagligiCevabi {
       kategori('elle-tezgah-ucreti', 'Planda elle değiştirilmiş tezgâh ücreti',
         "Finans'tan farklı elle ücret yok sayıldı; planda Finans istasyon saat maliyeti kullanılır.", elle, g.tezgahlar?.length ?? null),
       kategori('ayarcisiz-tezgah', 'Açık saatlerinde ayarcı olmayan tezgâh',
-        'Ayar isteyen adım bu tezgâha yerleşmez; plan nedenini "ayarcı yok" diye yazar. Ayarcının vardiyasını tezgâhın iş merkezi vardiyasıyla eşleyin.',
+        'Ayar isteyen adım bu tezgâha yerleşmez ("ayarcı yok"); ayarcının vardiyasını tezgâhın iş merkezi vardiyasıyla eşleyin.',
         ayarcisiz?.eksik ?? null, ayarcisiz?.toplam ?? null),
     ],
   };
