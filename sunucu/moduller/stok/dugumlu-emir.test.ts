@@ -255,6 +255,33 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     assert.equal(await eksiSatir(k), 0);
   });
 
+  // 4335 D2 (Risk 1, 2): kolun ürettiği ALT kolun partisindedir; üst yalnız BİRLEŞMİŞ kolunkini tüketir, geri alma kolun partisine iade eder.
+  test('izinli (4335 D2): üstün kök adımı birleşmiş kolun ALT partisini tüketir, açık kolunkini tüketmez; geri alma kolun partisine iade eder', async () => {
+    const k = await kur();
+    const { kol, ie } = await kolAc(k, 10, [1010, 1020]);
+    await hm2Teslim(k, k.ist.b, '20');
+    await kolSayim(kol, ie[1010]!, k.ist.b, '8');
+    await kolSayim(kol, ie[1020]!, k.ist.b, '8');
+    await sayim(k, 1010, k.ist.b, '12');
+    await sayim(k, 1020, k.ist.b, '12');
+    await malKabul(k.hm1, '5');
+    await teslimEt({ malzemeId: k.hm1, miktar: '5', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: k.ist.c } });
+    // ALT iki partidedir (kolun ve üstün); teslim parti başına.
+    for (const m of ['8', '12']) await teslimEt({ malzemeId: k.alt, miktar: m, kaynak: { istasyonId: k.ist.b }, hedef: { istasyonId: k.ist.c } });
+    const kolunAlti = async (): Promise<number> => Number((await o().vt.tek<{ m: string }>(
+      `SELECT COALESCE(sum(b.miktar), 0)::text AS m FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
+        WHERE b.malzeme_id = $1 AND b.konum_id = $2 AND p.uretim_emri_id = $3`, [k.alt, await konumu(k.ist.c), kol]))!.m);
+    await assert.rejects(sayim(k, 10, k.ist.c, '10'), /yetmiyor; 8 eksik/, 'açık kolun ALT partisi üstün sarfına girmez');
+    assert.equal(await kolunAlti(), 8);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [kol, k.e]);
+    await birles(k, kol);
+    assert.equal((await sayim(k, 10, k.ist.c, '10')).uyari, null);
+    assert.deepEqual([await bakiye(k.alt, k.ist.c, null), await kolunAlti(), await bakiye(k.urun, k.ist.c, k.s.kok)], [0, 0, 10]);
+    assert.equal(await eksiSatir(k), 0);
+    await sayim(k, 10, k.ist.c, '-10');
+    assert.deepEqual([await bakiye(k.alt, k.ist.c, null), await kolunAlti()], [20, 8], 'geri alma kolun partisine 8 iade eder');
+  });
+
   test('izinli (4335 z3): kolun son adımı başka istasyonda sayılırsa parça orada kalır; teslimle gelince üstün birleşme adımı eksisiz tüketir', async () => {
     const k = await kur();
     const { kol, ie } = await kolAc(k, 1020, [1010]);
