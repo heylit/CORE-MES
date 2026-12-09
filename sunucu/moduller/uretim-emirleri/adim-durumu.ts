@@ -471,6 +471,14 @@ const etiketOku = (x: string | null): SonDurum['etiket'] => (x === null || !ELLE
 function sonDurumOku(r: s.SonDurumSatiri | undefined, adlar: ReadonlyMap<number, string>): SonDurum | null {
   return r === undefined ? null : { id: r.id, metin: r.metin, etiket: etiketOku(r.etiket), kisiAdi: adlar.get(r.kisiId) ?? null, zaman: r.zaman };
 }
+// 4293-2: Kokpit'in emir notları için emirlerin güncel son durumu, tek toplu okuma (Risk s7). Temizlenmiş (metinsiz) not gelmez; not
+// yalnız kendi emrinindir, üst kayda ya da partiye taşınmaz (Risk s6).
+export async function emirlerinSonDurumu(db: Db, emirIdler: readonly number[]): Promise<Map<number, SonDurum>> {
+  if (emirIdler.length === 0) return new Map();
+  const satirlar = (await s.sonDurumlar(db, emirIdler)).filter((x) => x.metin !== null);
+  const adlar = await kisiAdlari(db, [...new Set(satirlar.map((x) => x.kisiId))]);
+  return new Map(satirlar.flatMap((x) => { const d = sonDurumOku(x, adlar); return d === null ? [] : [[x.emirId, d] as const]; }));
+}
 export async function sonDurumGecmisiOku(db: Db, emirId: number): Promise<SonDurumGecmisiCevabi> {
   if ((await s.ustEmirBul(db, emirId)) === null) throw bulunamadi(EMIR_YOK);
   const satirlar = await s.sonDurumGecmisi(db, emirId, SON_DURUM_GECMIS_SINIRI);

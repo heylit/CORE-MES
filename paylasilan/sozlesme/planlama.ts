@@ -4,6 +4,7 @@ import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { PLAN_KURALLARI, itilenPay, planCanliOzeti, senaryolarCevabi } from './plan.ts';
 import { PLANLAMA_ANAHTARI_BICIMI, receteRotaDurumCevabi, yazGovdesi } from './recete-rota.ts';
 import { isTasiGovdesi, planaAlGovdesi } from './planlama-atolye.ts';
+import { sonDurumSemasi } from './uretim-emirleri.ts';
 
 // Planlama sözleşmesi (658 b): planlama sayfası, çalışma kaydı ve plan motoru plan modülünün uçlarıdır (/plan/...). Reçete ve Rota yalnız
 // veri verir (receteRotaDurumCevabi); planın alanlarını plan modülü ekler.
@@ -173,6 +174,9 @@ export const durumCevabi = receteRotaDurumCevabi.extend({
   siparisBaglari: z.record(z.string(), z.object({
     siparis: z.string(), no: z.string().nullable(), musteri: z.string().nullable(), kalem: z.number().int().nullable(),
   })).nullable().optional(),
+  // 4293-2: emrin Adım Durumu'nda yazılan son durum notu; Kokpit emrin notlarında ilk satırda gösterir. Anahtar emir kimliği; notu olmayan
+  // ya da temizlenmiş emir listede yoktur. Adım Durumu'nu ya da emirleri okuyamayana null (not Adım Durumu'yla aynı yetkiyle okunur).
+  sonDurumlar: z.record(z.string(), sonDurumSemasi).nullable().optional(),
 });
 
 // Plan kapasitesi (kart #1324): Vardiya takviminden prototipin kendi vardiya hesabına eklediği farklar; bugünden KAPASITE_GUNU gün.
