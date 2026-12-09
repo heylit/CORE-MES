@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
@@ -29,6 +30,8 @@ describe('siparisler teslim performansı (4324 D1, gerçek PostgreSQL)', () => {
   };
   const tek = async (sql: string, p: unknown[]): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
   const oku = (cerez: string, q: string) => app.inject({ method: 'GET', url: `/api/siparisler/teslim-performansi?${q}`, headers: { cookie: cerez } });
+  const yaz = (cerez: string, govde: unknown) =>
+    app.inject({ method: 'POST', url: '/api/siparisler/teslim-performansi/kok-neden', payload: govde as object, headers: { cookie: cerez, 'istek-kimligi': randomUUID() } });
   async function performans(q: string): Promise<TeslimPerformansiCevabi> {
     const r = await oku(yonetici, q);
     assert.equal(r.statusCode, 200, r.body);
@@ -160,6 +163,43 @@ describe('siparisler teslim performansı (4324 D1, gerçek PostgreSQL)', () => {
     await ayar('10');
     assert.deepEqual(await otd(), [['evet', -10]]);
     await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'siparisler.teslim-erken-sinir-gun'");
+  });
+
+  test('kural 4 (D4): kök neden yazılır, değişir, kaldırılır; Pareto yalnız OTIF Hayır satırlardan; termin değişince işaret; Diğer açıklama ister', async () => {
+    const f = await firma('ORN-Musteri TP-7');
+    const s = await siparis(f, '2027-08-10');
+    const k1 = await kalem(s, 1, '10');
+    const k2 = await kalem(s, 2, '20');
+    const t1 = await takvim(k2, 1, '10', '2027-08-05');
+    const t2 = await takvim(k2, 2, '10', '2027-08-25');
+    const q = `baslangic=2027-08-01&bitis=2027-08-31&rapor=2027-08-20&firmaId=${String(f)}`;
+    const ok = async (govde: unknown) => { const r = await yaz(yonetici, govde); assert.equal(r.statusCode, 200, r.body); return r.json() as unknown; };
+    assert.deepEqual(await ok({ anahtar: `kalem:${String(k1)}`, kod: 'malzeme' }), { kokNeden: { kod: 'malzeme', aciklama: null, terminDegisti: false } });
+    await ok({ anahtar: `takvim:${String(t1)}`, kod: 'fason' });
+    await ok({ anahtar: `takvim:${String(t1)}`, kod: 'malzeme' });
+    // Beklemede satırın kök nedeni kaydedilir ama Pareto'ya girmez.
+    await ok({ anahtar: `takvim:${String(t2)}`, kod: 'kapasite' });
+    let c = await performans(q);
+    assert.deepEqual(c.satirlar.map((x) => [x.anahtar, x.otif, x.kokNeden?.kod ?? null]), [
+      [`kalem:${String(k1)}`, 'hayir', 'malzeme'], [`takvim:${String(t1)}`, 'hayir', 'malzeme'], [`takvim:${String(t2)}`, 'beklemede', 'kapasite'],
+    ]);
+    assert.deepEqual(c.pareto, { nedenler: [{ kod: 'malzeme', sayi: 2 }], secilmedi: 0 });
+    // Kaldırma ve termin değişikliği.
+    assert.deepEqual(await ok({ anahtar: `kalem:${String(k1)}`, kod: null }), { kokNeden: null });
+    await o().sahip.sorgu("UPDATE siparisler_teslim_takvimi SET termin = '2027-08-06' WHERE id = $1", [t1]);
+    c = await performans(q);
+    assert.deepEqual(c.pareto, { nedenler: [{ kod: 'malzeme', sayi: 1 }], secilmedi: 1 });
+    assert.equal(c.satirlar.find((x) => x.anahtar === `takvim:${String(t1)}`)?.kokNeden?.terminDegisti, true);
+    // Diğer açıklamasız 400, açıklamalı yazılır; bilinmeyen kod 400; bilinmeyen ya da ölçülmeyen (taslak) satır 404; yazamayan 403.
+    assert.equal((await yaz(yonetici, { anahtar: `kalem:${String(k1)}`, kod: 'diger' })).statusCode, 400);
+    assert.equal((await ok({ anahtar: `kalem:${String(k1)}`, kod: 'diger', aciklama: 'ORN-açıklama' }) as { kokNeden: { aciklama: string } }).kokNeden.aciklama, 'ORN-açıklama');
+    assert.equal((await yaz(yonetici, { anahtar: `kalem:${String(k1)}`, kod: 'uydurma' })).statusCode, 400);
+    assert.equal((await yaz(yonetici, { anahtar: 'kalem:999999', kod: 'malzeme' })).statusCode, 404);
+    assert.equal((await yaz(yonetici, { anahtar: 'siparis:1', kod: 'malzeme' })).statusCode, 404);
+    const taslak = await kalem(await siparis(f, '2027-08-10', 'taslak'), 1, '1');
+    assert.equal((await yaz(yonetici, { anahtar: `kalem:${String(taslak)}`, kod: 'malzeme' })).statusCode, 404);
+    assert.equal((await yaz(operator, { anahtar: `kalem:${String(k1)}`, kod: 'malzeme' })).statusCode, 403);
+    assert.deepEqual(c.satirlar.filter((x) => x.kokNeden !== null && x.kokNeden.kod === 'diger'), []);
   });
 
   test('siparis okuma yetkisi olmayan 403; geçersiz dönem 400', async () => {

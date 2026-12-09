@@ -17,8 +17,8 @@ import {
 import type { AdetDenemesiCevabi, AtolyeTaslagi, PlanTaslagi, SiparisAyrintisi, TeklifAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
 import { FIYAT_YETKISI_YOK, denemeSuzgeci, siparisAyrintisiFiyatsiz, siparisFiyatsiz, teklifFiyatsiz } from './kurallar.ts';
 import * as servis from './servis.ts';
-import { teslimPerformansi } from './teslim-performansi.ts';
-import { teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
+import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
+import { kokNedenYazCevabi, kokNedenYazGovdesi, teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
 import * as birimler from './birim-servis.ts';
 import * as toplu from './toplu-yukleme.ts';
 import * as deneme from './teklif-deneme.ts';
@@ -93,6 +93,15 @@ export const uclar = [
     sorgu: teslimPerformansiSorgusu,
     cevap: teslimPerformansiCevabi,
     isle: ({ db, sorgu }) => teslimPerformansi(db, sorgu),
+  }),
+  // 4324 D4: "Hayır" satırın kök nedeni (4319 listesi); kod boş kaydı kaldırır.
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/teslim-performansi/kok-neden',
+    yetki: 'siparisler.yaz',
+    govde: kokNedenYazGovdesi,
+    cevap: kokNedenYazCevabi,
+    isle: ({ db, kullanici, govde }) => kokNedenYazIsle(db, kullanici, govde),
   }),
   // Ana sayfa özeti (76 a): yalnız sayı, fiyat taşımaz; listeyi okuyan görür.
   uc({

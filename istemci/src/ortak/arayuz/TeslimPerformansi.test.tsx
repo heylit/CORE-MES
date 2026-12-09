@@ -9,7 +9,7 @@ afterEach(cleanup);
 const satir = (x: Partial<TeslimPerformansiSatiri>): TeslimPerformansiSatiri => ({
   anahtar: 's1', belgeId: 9, belgeNo: 'ORN-SIP-1', kalemSira: 1, takvimSira: null, firma: { id: 4, ad: 'ORN-Müşteri A' },
   malzeme: { no: 3, kod: 'ORN-GOVDE', ad: null }, miktar: '100', termin: '2026-12-01', fiiliGun: '2026-11-29', teslimEdilen: '100',
-  sapmaGun: -2, otd: 'evet', inFull: 'evet', otif: 'evet', ...x,
+  sapmaGun: -2, otd: 'evet', inFull: 'evet', otif: 'evet', kokNeden: null, ...x,
 });
 const oran = (evet: number, payda: number) => ({ evet, payda, oran: payda === 0 ? null : evet / payda });
 const CEVAP: TeslimPerformansiCevabi = {
@@ -19,7 +19,7 @@ const CEVAP: TeslimPerformansiCevabi = {
     satir({ anahtar: 's2', belgeNo: 'ORN-SIP-2', kalemSira: 2, takvimSira: 3, teslimEdilen: '60.5', fiiliGun: '2026-12-04', sapmaGun: 3, otd: 'hayir', inFull: 'hayir', otif: 'hayir' }),
     satir({ anahtar: 's3', belgeNo: 'ORN-SIP-3', termin: '2026-12-20', fiiliGun: null, teslimEdilen: '0', sapmaGun: null, otd: 'beklemede', inFull: 'beklemede', otif: 'beklemede' }),
   ],
-  ozet: { otd: oran(2, 3), inFull: oran(1, 2), otif: oran(1, 2), degerlendirilen: 2, beklemede: 1 },
+  ozet: { otd: oran(2, 3), inFull: oran(1, 2), otif: oran(1, 2), degerlendirilen: 2, beklemede: 1 }, pareto: { nedenler: [], secilmedi: 0 },
 };
 
 describe('Teslim performansı dönemi', () => {
@@ -71,7 +71,7 @@ describe('Teslim performansı görünümü', () => {
     fireEvent.click(screen.getAllByText('ORN-SIP-3 / 1')[0]!);
     expect(sec).toHaveBeenCalledWith(expect.objectContaining({ belgeId: 9, anahtar: 's3' }));
     cleanup();
-    const bos: TeslimPerformansiCevabi = { rapor: '2026-12-10', satirlar: [], ozet: { otd: oran(0, 0), inFull: oran(0, 0), otif: oran(0, 0), degerlendirilen: 0, beklemede: 0 } };
+    const bos: TeslimPerformansiCevabi = { rapor: '2026-12-10', satirlar: [], ozet: { otd: oran(0, 0), inFull: oran(0, 0), otif: oran(0, 0), degerlendirilen: 0, beklemede: 0 }, pareto: { nedenler: [], secilmedi: 0 } };
     render(<TeslimPerformansiGorunumu cevap={bos} yukleniyor={false} hata={null} firmaBasligi="Müşteri" />);
     expect(screen.getByText('Bu dönemde termini olan sipariş satırı yok.')).toBeTruthy();
     expect(within(screen.getByRole('group', { name: 'Teslim performansı özeti' })).getAllByText('—')).toHaveLength(3);

@@ -15,9 +15,9 @@ const CEVAP: TeslimPerformansiCevabi = {
   satirlar: [{
     anahtar: 'satir:7', belgeId: TALEP, belgeNo: 'ORN-SA-7', kalemSira: 2, takvimSira: null, firma: { id: null, ad: 'ORN-Tedarikçi A' },
     malzeme: { no: null, kod: null, ad: 'ORN-Kalem' }, miktar: '10', termin: '2026-11-20', fiiliGun: null, teslimEdilen: '0',
-    sapmaGun: 20, otd: 'hayir', inFull: 'hayir', otif: 'hayir',
+    sapmaGun: 20, otd: 'hayir', inFull: 'hayir', otif: 'hayir', kokNeden: null,
   }],
-  ozet: { otd: { evet: 0, payda: 1, oran: 0 }, inFull: { evet: 0, payda: 1, oran: 0 }, otif: { evet: 0, payda: 1, oran: 0 }, degerlendirilen: 1, beklemede: 0 },
+  ozet: { otd: { evet: 0, payda: 1, oran: 0 }, inFull: { evet: 0, payda: 1, oran: 0 }, otif: { evet: 0, payda: 1, oran: 0 }, degerlendirilen: 1, beklemede: 0 }, pareto: { nedenler: [], secilmedi: 0 },
 };
 
 function Adres() { const l = useLocation(); return <output aria-label="adres">{l.pathname + l.search}</output>; }

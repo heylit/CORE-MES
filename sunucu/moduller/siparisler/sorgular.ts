@@ -1802,3 +1802,40 @@ export function performansKalemleri(db: Db, g: { baslangic: string; bitis: strin
   );
 }
 
+
+// 4324 D4: teslim satırının kök nedeni. Anahtar siparişin doğal anahtarıdır (sipariş, kalem sırası, takvim sırası; 0 = takvimsiz).
+export interface KokNedenKaydi { siparisId: number; kalemSira: number; takvimSira: number; termin: string; kod: string; aciklama: string | null }
+export function kokNedenleriOku(db: Db, siparisIdleri: readonly number[]): Promise<KokNedenKaydi[]> {
+  if (siparisIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<KokNedenKaydi>(
+    `SELECT siparis_id AS "siparisId", kalem_sira AS "kalemSira", takvim_sira AS "takvimSira", to_char(termin, 'YYYY-MM-DD') AS termin, kod, aciklama
+       FROM siparisler_teslim_kok_neden WHERE siparis_id = ANY($1::int[])`,
+    [[...new Set(siparisIdleri)]],
+  );
+}
+// Cevaptaki satır anahtarı ('kalem:<satır>' ya da 'takvim:<takvim satırı>') ölçülen siparişin birimine çözülür; ölçülmeyen (taslak, iptal) yok sayılır.
+export interface PerformansBirimi { siparisId: number; kalemSira: number; takvimSira: number; termin: string | null }
+export function performansBirimiBul(db: Db, tur: 'kalem' | 'takvim', id: number): Promise<PerformansBirimi | null> {
+  return db.tek<PerformansBirimi>(
+    tur === 'kalem'
+      ? `SELECT s.id AS "siparisId", k.sira AS "kalemSira", 0 AS "takvimSira", to_char(COALESCE(k.termin, s.termin), 'YYYY-MM-DD') AS termin
+           FROM siparisler_siparis_satiri k JOIN siparisler_siparis s ON s.id = k.siparis_id
+          WHERE k.id = $1 AND s.durum IN ('onayli', 'kapandi')`
+      : `SELECT s.id AS "siparisId", k.sira AS "kalemSira", t.sira AS "takvimSira", to_char(t.termin, 'YYYY-MM-DD') AS termin
+           FROM siparisler_teslim_takvimi t JOIN siparisler_siparis_satiri k ON k.id = t.satir_id JOIN siparisler_siparis s ON s.id = k.siparis_id
+          WHERE t.id = $1 AND s.durum IN ('onayli', 'kapandi')`,
+    [id],
+  );
+}
+export async function kokNedenYaz(db: Db, b: PerformansBirimi & { termin: string }, kod: string, aciklama: string | null, yazanId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO siparisler_teslim_kok_neden (siparis_id, kalem_sira, takvim_sira, termin, kod, aciklama, yazan_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (siparis_id, kalem_sira, takvim_sira)
+     DO UPDATE SET termin = EXCLUDED.termin, kod = EXCLUDED.kod, aciklama = EXCLUDED.aciklama, yazan_id = EXCLUDED.yazan_id, zaman = now()`,
+    [b.siparisId, b.kalemSira, b.takvimSira, b.termin, kod, aciklama, yazanId],
+  );
+}
+export async function kokNedenSil(db: Db, b: PerformansBirimi): Promise<void> {
+  await db.sorgu('DELETE FROM siparisler_teslim_kok_neden WHERE siparis_id = $1 AND kalem_sira = $2 AND takvim_sira = $3', [b.siparisId, b.kalemSira, b.takvimSira]);
+}

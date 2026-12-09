@@ -1341,3 +1341,11 @@ export function teslimBirimleri(
   return birimler.map((b) => ({ takvimId: b.t.id, takvimSira: b.t.sira, miktar: b.t.adet, termin: b.t.termin, teslimler: b.teslimler }));
 }
 
+
+// 4324 D4: teslim performansı satırının anahtarı ('kalem:<satır>' ya da 'takvim:<takvim satırı>'); başka biçim null.
+export function performansAnahtariCoz(anahtar: string): { tur: 'kalem' | 'takvim'; id: number } | null {
+  const m = /^(kalem|takvim):([1-9]\d{0,9})$/.exec(anahtar);
+  if (m === null) return null;
+  const id = Number(m[2]);
+  return id > 2_147_483_647 ? null : { tur: m[1] as 'kalem' | 'takvim', id };
+}

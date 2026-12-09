@@ -69,3 +69,15 @@ export function otifOzeti(sonuclar: readonly OtifSatirSonucu[]): OtifOzeti {
   const degerlendirilen = sonuclar.filter((x) => x.otd !== 'beklemede').length;
   return { otd: orani('otd'), inFull: orani('inFull'), otif: orani('otif'), degerlendirilen, beklemede: sonuclar.length - degerlendirilen };
 }
+
+// 4324 kural 4: Pareto yalnız OTIF "Hayır" satırlardan sayılır (Beklemede ve Evet satırın kök nedeni sayılmaz); kod başına satır, çoktan aza,
+// eşitlikte listedeki sıra. Kök nedeni yazılmamış Hayır satırları ayrı sayıdır.
+export function kokNedenParetosu<K extends string>(
+  satirlar: readonly { otif: OtifSonucu; kokNeden: { kod: K } | null }[], sira: readonly K[],
+): { nedenler: { kod: K; sayi: number }[]; secilmedi: number } {
+  const hayir = satirlar.filter((s) => s.otif === 'hayir');
+  const sayac = new Map<K, number>();
+  for (const s of hayir) if (s.kokNeden !== null) sayac.set(s.kokNeden.kod, (sayac.get(s.kokNeden.kod) ?? 0) + 1);
+  const nedenler = [...sayac].map(([kod, sayi]) => ({ kod, sayi })).sort((a, b) => b.sayi - a.sayi || sira.indexOf(a.kod) - sira.indexOf(b.kod));
+  return { nedenler, secilmedi: hayir.filter((s) => s.kokNeden === null).length };
+}

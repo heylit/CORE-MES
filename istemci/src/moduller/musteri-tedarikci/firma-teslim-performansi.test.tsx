@@ -9,7 +9,7 @@ import { FirmaTeslimPerformansi } from './FirmaTeslimPerformansi.tsx';
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const oran = (evet: number, payda: number) => ({ evet, payda, oran: payda === 0 ? null : evet / payda });
-const cevap = (otd: number, payda: number) => ({ rapor: '2026-12-10', satirlar: [], ozet: { otd: oran(otd, payda), inFull: oran(payda, payda), otif: oran(0, payda), degerlendirilen: payda, beklemede: 2 } });
+const cevap = (otd: number, payda: number) => ({ rapor: '2026-12-10', satirlar: [], ozet: { otd: oran(otd, payda), inFull: oran(payda, payda), otif: oran(0, payda), degerlendirilen: payda, beklemede: 2 }, pareto: { nedenler: [], secilmedi: 0 } });
 
 function ciz(tur: Firma['tur'], islemler: string[]) {
   const istekler: string[] = [];

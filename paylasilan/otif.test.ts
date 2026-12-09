@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { otifOzeti, otifSatiri, type OtifAyari, type OtifSatiri } from './otif.ts';
+import { kokNedenParetosu, otifOzeti, otifSatiri, type OtifAyari, type OtifSatiri } from './otif.ts';
 
 // 4324: kullanıcının tarifi (rapor 10.12.2026, 10 satır) ve dört kuralı. Rapor günü girdidir; saat okunmaz.
 const AYAR: OtifAyari = { rapor: '2026-12-10', erkenSinirGun: null };
@@ -108,5 +108,14 @@ describe('OTD, In-Full, OTIF (4324, kullanıcının tarifi)', () => {
     const bos = otifOzeti([]);
     assert.deepEqual([bos.otd.oran, bos.inFull.oran, bos.otif.oran, bos.degerlendirilen], [null, null, null, 0]);
     assert.equal(otifOzeti([otifSatiri(satir('5', '2026-12-15'), AYAR)]).otif.oran, null);
+  });
+});
+
+describe('kök neden Paretosu (4324 D4)', () => {
+  test('yalnız Hayır satırlar; çoktan aza, eşitlikte liste sırası; kök nedensiz Hayır ayrı sayılır', () => {
+    const s = (otif: 'evet' | 'hayir' | 'beklemede', kod: 'a' | 'b' | 'c' | null) => ({ otif, kokNeden: kod === null ? null : { kod } });
+    const p = kokNedenParetosu([s('hayir', 'c'), s('hayir', 'b'), s('hayir', 'c'), s('hayir', 'a'), s('hayir', null), s('evet', 'a'), s('beklemede', 'b')], ['a', 'b', 'c']);
+    assert.deepEqual(p, { nedenler: [{ kod: 'c', sayi: 2 }, { kod: 'a', sayi: 1 }, { kod: 'b', sayi: 1 }], secilmedi: 1 });
+    assert.deepEqual(kokNedenParetosu([], ['a']), { nedenler: [], secilmedi: 0 });
   });
 });

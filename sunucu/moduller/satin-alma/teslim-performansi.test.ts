@@ -28,6 +28,8 @@ describe('satin-alma teslim performansı (4324 D2, gerçek PostgreSQL)', () => {
     return ortam;
   };
   const oku = (cerez: string, q: string) => app.inject({ method: 'GET', url: `/api/satin-alma/teslim-performansi?${q}`, headers: { cookie: cerez } });
+  const yaz = (cerez: string, govde: unknown) =>
+    app.inject({ method: 'POST', url: '/api/satin-alma/teslim-performansi/kok-neden', payload: govde as object, headers: { cookie: cerez, 'istek-kimligi': randomUUID() } });
   async function performans(q: string): Promise<TeslimPerformansiCevabi> {
     const r = await oku(yonetici, q);
     assert.equal(r.statusCode, 200, r.body);
@@ -144,6 +146,30 @@ describe('satin-alma teslim performansı (4324 D2, gerçek PostgreSQL)', () => {
     await ayar('10');
     assert.deepEqual(await otd(), [['evet', -10]]);
     await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.teslim-erken-sinir-gun'");
+  });
+
+  test('kural 4 (D4): tedarikçi satırına kök neden; Pareto yalnız OTIF Hayır; termin değişince işaret; iptal talep 404; yazamayan 403', async () => {
+    const f = await tedarikci('ORN-Tedarikçi D');
+    const s = await siparis(f, '2026-12-05', [['10', null, true], ['10', '2026-12-06', true], ['10', '2026-12-28', true]]);
+    const [a, b, c] = s.satirlar as [number, number, number];
+    const ok = async (govde: unknown) => { const r = await yaz(yonetici, govde); assert.equal(r.statusCode, 200, r.body); return r.json() as unknown; };
+    await ok({ anahtar: `satir:${String(a)}`, kod: 'kalite' });
+    await ok({ anahtar: `satir:${String(c)}`, kod: 'malzeme' });
+    const q = `baslangic=2026-12-01&bitis=2026-12-31&rapor=2026-12-10&firmaId=${String(f)}`;
+    let r = await performans(q);
+    assert.deepEqual(r.satirlar.map((x) => [x.otif, x.kokNeden?.kod ?? null]), [['hayir', 'kalite'], ['hayir', null], ['beklemede', 'malzeme']]);
+    assert.deepEqual(r.pareto, { nedenler: [{ kod: 'kalite', sayi: 1 }], secilmedi: 1 });
+    await o().sahip.sorgu("UPDATE satin_alma_siparis SET beklenen_teslim = '2026-12-04' WHERE talep_id = $1", [s.talep]);
+    r = await performans(q);
+    assert.equal(r.satirlar[0]?.kokNeden?.terminDegisti, true);
+    assert.deepEqual(await ok({ anahtar: `satir:${String(b)}`, kod: null }), { kokNeden: null });
+    assert.deepEqual(await ok({ anahtar: `satir:${String(a)}`, kod: null }), { kokNeden: null });
+    assert.deepEqual((await performans(q)).pareto, { nedenler: [], secilmedi: 2 });
+    const iptal = await siparis(f, '2026-12-05', [['1', null, true]], 'iptal');
+    assert.equal((await yaz(yonetici, { anahtar: `satir:${String(iptal.satirlar[0]!)}`, kod: 'kalite' })).statusCode, 404);
+    assert.equal((await yaz(yonetici, { anahtar: `kalem:${String(a)}`, kod: 'kalite' })).statusCode, 404);
+    assert.equal((await yaz(yonetici, { anahtar: `satir:${String(a)}`, kod: 'diger' })).statusCode, 400);
+    assert.equal((await yaz(operator, { anahtar: `satir:${String(a)}`, kod: 'kalite' })).statusCode, 403);
   });
 
   test('satın almayı okumayan 403; ters dönem 400', async () => {
