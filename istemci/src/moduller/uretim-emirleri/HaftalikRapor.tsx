@@ -17,9 +17,12 @@ const yuzde = (n: number | null): string | null => (n === null ? null : `%${Stri
 const sapmaMetni = (g: number | null): string | null => (g === null ? null : g > 0 ? `+${String(g)} gün` : g < 0 ? `${String(g)} gün` : 'zamanında');
 const adet = (n: number | null): string | null => (n === null ? null : n.toLocaleString('tr-TR'));
 
+// Kart kipinde tam satır kuralı yalnız öğeye uygulanır; düz metin dar ekranda değer sütununda kalıp sağdan taşar.
+const metin = (m: string | null) => (m === null ? null : <span>{m}</span>);
+
 const TAMAM_SUTUN: Sutun<Tamamlanan>[] = [
   { anahtar: 'emir', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (s) => <Link to={`/uretim-emirleri/${String(s.emirId)}`}>{s.emirNo}</Link>, csv: (s) => s.emirNo },
-  { anahtar: 'parca', baslik: 'Parça', kartTamSatir: true, hucre: (s) => s.parca },
+  { anahtar: 'parca', baslik: 'Parça', kartTamSatir: true, hucre: (s) => metin(s.parca), csv: (s) => s.parca ?? '' },
   { anahtar: 'adet', baslik: 'Adet', hizala: 'sag', hucre: (s) => adet(s.adet), csv: (s) => s.adet },
   { anahtar: 'saglam', baslik: 'Sağlam', hizala: 'sag', hucre: (s) => adet(s.saglam), csv: (s) => s.saglam ?? '' },
   { anahtar: 'hurda', baslik: 'Hurda', hizala: 'sag', hucre: (s) => (s.hurda !== null && s.hurda > 0 ? <Rozet ton="uyari">{adet(s.hurda)}</Rozet> : adet(s.hurda)), csv: (s) => s.hurda ?? '' },
@@ -32,14 +35,14 @@ const TAMAM_SUTUN: Sutun<Tamamlanan>[] = [
 ];
 const GECIKEN_SUTUN: Sutun<Geciken>[] = [
   { anahtar: 'no', baslik: 'Kayıt', mono: true, kirilmaz: true, hucre: (s) => <Link to={s.yol}>{s.no}</Link>, csv: (s) => s.no },
-  { anahtar: 'baslik', baslik: 'İş', kartTamSatir: true, hucre: (s) => s.baslik },
+  { anahtar: 'baslik', baslik: 'İş', kartTamSatir: true, hucre: (s) => metin(s.baslik), csv: (s) => s.baslik },
   { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (s) => s.kaynakAdi },
   { anahtar: 'gecikme', baslik: 'Gecikme', hizala: 'sag', hucre: (s) => (s.gecikmeGun === null ? null : `${String(s.gecikmeGun)} iş günü`) },
   { anahtar: 'neden', baslik: 'Neden', hucre: (s) => s.neden ?? <Rozet ton="pasif">Girilmedi</Rozet>, csv: (s) => s.neden ?? '' },
 ];
 const GELECEK_SUTUN: Sutun<Gelecek>[] = [
   { anahtar: 'emir', baslik: 'Emir', mono: true, kirilmaz: true, hucre: (s) => <Link to={`/uretim-emirleri/${String(s.emirId)}`}>{s.emirNo}</Link>, csv: (s) => s.emirNo },
-  { anahtar: 'parca', baslik: 'Parça', kartTamSatir: true, hucre: (s) => s.parca },
+  { anahtar: 'parca', baslik: 'Parça', kartTamSatir: true, hucre: (s) => metin(s.parca), csv: (s) => s.parca ?? '' },
   { anahtar: 'termin', baslik: 'Termin', kirilmaz: true, hucre: (s) => tarihMetni(s.termin), csv: (s) => s.termin },
   { anahtar: 'kalan', baslik: 'Kalan adım', hizala: 'sag', hucre: (s) => String(s.kalanAdim) },
   {
