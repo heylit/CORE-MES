@@ -280,7 +280,9 @@ export const alternatifSeti = z.object({
   uyanlar: z.array(setUyanKarti),
   // 4280: koşul ve müşteri onayları (iptal edilenler dahil, yeniden eskiye).
   kosul: setKosuluOkuma,
+  // D6a (Risk d3-1): ayrıntı yalnız tanım yazana ya da emirde alternatif seçene; ötekine boş liste ve geçerli onay sayısı.
   onaylar: z.array(alternatifOnayi),
+  onaySayisi: z.number().int(),
   // 4089 a: ortak alternatif kartına bağlıysa kartın kimliği ve adı; bağlı set yalnız ortak karttan değişir.
   ortakKart: z.object({ id: z.number().int(), ad: z.string() }).nullable(),
   surum: surumSemasi,

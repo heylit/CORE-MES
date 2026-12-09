@@ -10,6 +10,7 @@ import { bag, kablola, sunucununBaglari } from './kablolama.ts';
 import { emirIptalBildir } from './moduller/uretim-emirleri/emir-olaylari.ts';
 import { kapanisCozucusuKaydet } from './moduller/uretim-emirleri/kapanis.ts';
 import { logodaCariAra } from './moduller/musteri-tedarikci/servis.ts';
+import { alternatifCozuculeriBagli } from './moduller/uretim-emirleri/disari.ts';
 
 // Dinleyicinin koştuğu, gönderdiği sorgulardan anlaşılır: sahte bağlantı her sorguyu sayar, boş sonuç döner.
 function sayanDb(): { db: Db; sayi: () => number } {
@@ -67,6 +68,12 @@ test('kablolanmadan bütün modüller yüklenince hiçbir dinleyici kendiliğind
 
 test('sunucunun bütün bağlarının iki ucu da çalışma anında var', () => {
   assert.deepEqual(sunucununBaglari().filter((b) => b.eksik).map((b) => b.ad), []);
+});
+
+// 4280 D6a (Risk q3): çözücü bağlanmazsa PPAP uyarısı ve koşula uymayan sipariş satırı sessizce çıkmazdı.
+test('kablola: emirde alternatif seçiminin stok, PPAP ve satın alma çözücüleri bağlıdır', () => {
+  kablola();
+  assert.deepEqual(alternatifCozuculeriBagli(), { kullanim: true, ppap: true, siparis: true });
 });
 
 test('kablola: müşteri-tedarikçinin Logo cari araması logo modülüne ulaşır (2118); ayar kapalıyken köprüye gitmez', async () => {

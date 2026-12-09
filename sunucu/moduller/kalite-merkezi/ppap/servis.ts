@@ -85,6 +85,13 @@ export async function parcaninSonPpapDosyasi(
   return { id: son.id, revizyon: son.revizyon, pswDurumu: son.pswDurumu, sonPaket };
 }
 
+// 4280 D6a: parçanın onaylı ya da şartlı PSW'li herhangi bir PPAP dosyası var mı (yeni revizyon hazırlanırken eskisi geçerli kalır; Risk notu).
+// Onaylı varsa 'onaylandi', yalnız şartlı varsa 'sartli', yoksa null.
+export async function parcaninOnayliPpapDurumu(db: Db, malzemeNo: number): Promise<'onaylandi' | 'sartli' | null> {
+  const l = (await sorgular.dosyalar(db, malzemeNo)).map((d) => d.pswDurumu);
+  return l.includes('onaylandi') ? 'onaylandi' : l.includes('sartli') ? 'sartli' : null;
+}
+
 async function halkalar(db: Db, malzemeNo: number): Promise<ReadonlyMap<string, PpapProsesHalkasi> | null> {
   if (prosesCozucusu === null) return null;
   return new Map((await prosesCozucusu(db, malzemeNo)).halkalar.map((h) => [h.anahtar, h]));

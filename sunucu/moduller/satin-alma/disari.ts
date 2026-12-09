@@ -230,3 +230,8 @@ export { logoyaGidecekSiparisGruplari, siparisGrubuLogoSonucu } from './servis.t
 // 4217 D2b-2: Logo'daki grubun ayrılması (fiş iptali kuyruğu ve sonucu; yalnız logo modülü çağırır).
 export { logoyaIptalGidecekSiparisGruplari, siparisGrubuLogoIptalSonucu } from './servis.ts';
 export const siparisLogoIzCozucusu = (cozucu: servis.SiparisLogoIzCozucusu): void => servis.siparisLogoIzCozucusuKaydet(cozucu);
+
+// 4280 D6a (Risk r5): emre bağlı, alternatifle sipariş verilmiş satırlar; emirde koşula uymayıp bağlanmayan alternatifi göstermek için
+// (kablolama bağlar). Yetki denetlemez.
+export const emrinAlternatifSiparisleri = (db: Db, emirId: number): Promise<{ talepNo: string; anaNo: number; alternatifNo: number }[]> =>
+  sorgu.emrinAlternatifSiparisleri(db, emirId);

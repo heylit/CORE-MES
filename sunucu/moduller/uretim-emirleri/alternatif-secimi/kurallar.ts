@@ -31,12 +31,20 @@ export const ALT = {
   geriAlKaynak: 'Bu alternatif satın alma siparişinden geldi; siparişten geri alınır.',
   geriAlKullanildi: 'Emirde alternatif karttan çıkış ya da ayırma var; önce iade edin ya da ayırmayı kaldırın.',
   ikameYok: 'Emirde bu alternatif yok.',
+  ppap: 'Mamulün onaylı PPAP\'ı var; müşteri onayı olmadan malzeme değişikliği PPAP\'ı etkileyebilir. Yine de seçmek için onaylayın.',
 } as const;
 
 // Elle seçimin kaynağı; geri alma yalnız bu kaynaktan gelen ikameyi kaldırır (Risk r2).
 export const ELLE_KAYNAK = 'Üretim emri';
 export const IZ_BELIRSIZ = 'koşul doğrulanamadı';
 export const IZ_KAPSAM = 'onay kapsamı değişti';
+export const IZ_PPAP = 'PPAP uyarısı';
+
+// UE-ALT-12 (D6-V1): mamulün son PPAP dosyası onaylı ya da şartlıysa müşteri onayına dayanmayan malzeme değişikliği uyarıyla geçer.
+// PPAP okunamazsa (null) uyarı çıkmaz (D6-V3).
+export function ppapUyarir(pswDurumu: string | null): boolean {
+  return pswDurumu === 'onaylandi' || pswDurumu === 'sartli';
+}
 export function elleKaynak(izler: readonly string[]): string {
   return izler.length === 0 ? ELLE_KAYNAK : `${ELLE_KAYNAK}: ${izler.join('; ')}`;
 }
@@ -82,6 +90,8 @@ export interface SecimGirdisi {
   anaKullanilan: number;
   kart: { onayli: boolean; birim: string | null };
   anaBirim: string | null;
+  ppap: boolean;
+  ppapKabul: boolean;
 }
 export type SecimSonucu = { tamam: false; ileti: string } | { tamam: true; izler: string[]; onayId: number | null };
 
@@ -116,6 +126,10 @@ export function secimDenetle(g: SecimGirdisi): SecimSonucu {
     if (kalanSet !== null && kalanSet < g.miktar) return red(ALT.setSiniri(sayi(kalanSet), sayi(g.miktar)));
   }
   if (g.anaKullanilan > 0) return red(ALT.anaKullanildi);
+  if (g.ppap && onayId === null) {
+    if (!g.ppapKabul) return red(ALT.ppap);
+    izler.push(IZ_PPAP);
+  }
   return { tamam: true, izler, onayId };
 }
 
