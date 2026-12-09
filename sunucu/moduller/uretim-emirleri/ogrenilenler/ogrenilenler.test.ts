@@ -192,6 +192,9 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('INSERT INTO uretim_emirleri_ders_onay (ders_id, emir_id, kisi_id) VALUES ($1, $2, $3)', [id, emir, yoneticiId]);
     await reddedilir('INSERT INTO uretim_emirleri_ders_onay (ders_id, emir_id, kisi_id) VALUES ($1, $2, $3)', [id, emir, yoneticiId], /uretim_emirleri_ders_onay_tek/);
     await reddedilir('UPDATE uretim_emirleri_ders SET emir_id = NULL, metin = $2 WHERE id = $1', [id, 'x'], /değişmez/);
+    const baska = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, malzeme_no) VALUES ('ORN-P', 'Deneme', 1, $1, $2) RETURNING id", [yoneticiId, no]))!.id;
+    await reddedilir('UPDATE uretim_emirleri_ders SET emir_id = $2 WHERE id = $1', [id, baska], /değişmez/);
     await o().sahip.sorgu('DELETE FROM uretim_emri WHERE id = $1', [emir]);
     const kalan = await o().sahip.tek<{ emir: number | null; metin: string }>('SELECT emir_id AS emir, metin FROM uretim_emirleri_ders WHERE id = $1', [id]);
     assert.deepEqual(kalan, { emir: null, metin: 'Emirde yazıldı' }, 'not kalır, bağ boşalır');
@@ -251,6 +254,20 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     const e = g[1]!;
     assert.deepEqual([e.hurda, e.fireYuzde, e.gercekDk, e.sonDurum], [null, null, null, null], 'sayım ve makine süresi yok: null, sıfır değil');
     assert.equal(e.planDk, 70, '10 + 0,5 x 40 ve 1 x 40');
+  });
+
+  test('geçmiş: fason adım plan ve gerçek süreye girmez; kapanmamış makine kullanımı gerçek süreye girmez', async () => {
+    const no = await kartKur();
+    const id = await bitmisEmir(no, { adet: 10, saglam: 10, bitis: '2026-11-01T15:00:00Z', makineDk: [40, 90] });
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Fason', 'tedarikci', $1) RETURNING id", [yoneticiId]))!.id;
+    const adimlar = await o().sahip.sorgu<{ id: number; istasyon: number; makine: number }>(
+      'SELECT i.id, k.istasyon_id AS istasyon, k.makine_id AS makine FROM uretim_emirleri_is_emri i JOIN uretim_emirleri_makine_kullanimi k ON k.is_emri_id = i.id WHERE i.uretim_emri_id = $1 ORDER BY i.sira', [id]);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firma_id = $2, istasyon_id = NULL, makine_id = NULL, kisi_id = NULL, ayar_suresi_dk = NULL, birim_sure_dk = NULL WHERE id = $1', [adimlar[1]!.id, firma]);
+    await o().sahip.sorgu(`INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, baslama)
+      VALUES ($1, $2, $3, $4, $5, '2026-01-02T08:00:00Z')`, [id, adimlar[0]!.id, adimlar[0]!.istasyon, adimlar[0]!.makine, yoneticiId]);
+    const g = (await okunan('planlama_proje', no)).gecmis[0]!;
+    assert.deepEqual(g.oplar.map((x) => [x.opNo, x.planDk, x.gercekDk]), [[10, 15, 40], [20, null, null]], 'fason adım tire; açık kullanım sayılmaz');
+    assert.deepEqual([g.planDk, g.gercekDk], [15, 40]);
   });
 
   test('geçmiş: partilere dağıtılmış emrin üst kaydı sayılmaz, partileri sayılır; en çok 20 emir', async () => {

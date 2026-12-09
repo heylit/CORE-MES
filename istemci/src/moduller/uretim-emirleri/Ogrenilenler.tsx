@@ -19,6 +19,8 @@ export const DERS_KATEGORI_ADI: Record<DersKategorisi, string> = {
 
 export function dakikaMetni(dk: number | null): string {
   if (dk === null) return BOS_ZAMAN;
+  // Ölçülmüş ama yarım dakikanın altındaki süre sıfır yazılmaz; ölçülmemiş süre tiredir.
+  if (dk === 0) return '1 dk altı';
   const sa = Math.floor(dk / 60), kalan = dk % 60;
   return sa === 0 ? `${String(kalan)} dk` : `${String(sa)} sa ${String(kalan).padStart(2, '0')} dk`;
 }
@@ -26,7 +28,7 @@ const fireMetni = (y: number | null): string => (y === null ? BOS_ZAMAN : `%${y.
 const gunMetni = (iso: string): string => tarihSaatMetni(iso).split(' ')[0] ?? iso;
 
 const gecmisSutunlari: Sutun<OncekiUretim>[] = [
-  { anahtar: 'emir', baslik: 'Emir', kirilmaz: true, hucre: (u) => <span className="mono">{u.emirNo}</span> },
+  { anahtar: 'emir', baslik: 'Emir', hucre: (u) => <span className="mono">{u.emirNo}</span> },
   { anahtar: 'bitis', baslik: 'Bitiş', kirilmaz: true, kartta: true, hucre: (u) => gunMetni(u.bitis) },
   { anahtar: 'adet', baslik: 'Sağlam / adet', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (u) => `${u.saglam === null ? BOS_ZAMAN : String(u.saglam)} / ${String(u.adet)}` },
   { anahtar: 'fire', baslik: 'Fire', hizala: 'sag', kirilmaz: true, kartta: true, hucre: (u) => fireMetni(u.fireYuzde) },
