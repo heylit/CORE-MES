@@ -60,22 +60,33 @@ test('balonlu resim yeniden okununca balonu olmayan ölçüler önerilir; ham ya
   await expect(resim.getByRole('button', { name: /^Kontrol 1 / })).toBeVisible({ timeout: 20_000 });
   // Balonlu resim açılınca öneri listesi kendiliğinden gelmez (eskisi gibi).
   await expect(page.getByRole('dialog', { name: 'Ölçü önerileri' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Daha' }).first().click();
-  await page.getByRole('menuitem', { name: 'Okuma ayarları' }).or(page.getByRole('button', { name: 'Okuma ayarları' })).first().click();
-  await page.getByRole('tab', { name: /Tanı/ }).click();
+  const okumaAc = async () => {
+    await page.getByRole('button', { name: 'Daha' }).first().click();
+    await page.getByRole('menuitem', { name: 'Okuma ayarları' }).or(page.getByRole('button', { name: 'Okuma ayarları' })).first().click();
+    await page.getByRole('tab', { name: /Tanı/ }).click();
+  };
+  await okumaAc();
   ag.sifirla();
   await page.getByRole('button', { name: 'Önbelleği atlayıp baştan işle' }).click();
+  // Öneriler gelince çekmece kapanır; liste çekmecenin altında kalmaz.
+  await expect(page.getByText(/5 yeni ölçü önerisi/).first()).toBeVisible({ timeout: 20_000 });
+  const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
   const panel = page.getByRole('complementary', { name: 'Okuma ayarları' });
-  await expect(panel.locator('.tc-ay5-ham-satir').first()).toBeVisible({ timeout: 20_000 });
+  await expect(oneriler).toBeVisible();
+  await expect(panel).toHaveCount(0);
+  await expect(oneriler.getByText('Ø25 h7')).toBeVisible();
+  await page.screenshot({ path: bilgi.outputPath('tani-oneriler.png') });
+  // Çekmece yeniden açılınca öneri listesi gizlenir (silinmez), Tanı sonucu durur; ham yazılar okuma sırasıyla.
+  await okumaAc();
+  await expect(oneriler).toHaveCount(0);
   await expect(panel.getByText('Metin katmanı')).toBeVisible();
   const ham = await panel.locator('.tc-ay5-ham-satir .tc-ay5-mono').allInnerTexts();
   expect(ham.slice(0, 5)).toEqual(['120 ±0,2', 'Ø25 h7', '30 ±0,1', 'M8x1.25', '40']);
   expect(ham.slice(5), 'ölçü olmayanlar ölçülerden sonra').toEqual(expect.arrayContaining(['MALZEME: ORN-C45', 'NOTLAR']));
-  await expect(page.getByText(/5 yeni ölçü önerisi/).first()).toBeVisible();
-  const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
+  await panel.locator('.tc-ay5-ham').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: bilgi.outputPath('tani-ham-yazilar.png') });
+  await panel.getByRole('button', { name: 'Okuma ayarlarını kapat' }).click();
   await expect(oneriler).toBeVisible();
-  await expect(oneriler.getByText('Ø25 h7')).toBeVisible();
-  await page.screenshot({ path: bilgi.outputPath('tani-yeniden-okuma.png') });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });

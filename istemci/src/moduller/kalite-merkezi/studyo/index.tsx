@@ -357,7 +357,8 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
           {resim ? (
             <Resim ekAraclar={cubukDugmeleri} resim={resim} yerYaz={planDuzenler && taslak === null} okuma={okuma.okuma} kontrol={{
               ...okuma.kontrol(okumaAcik), aracYeri: 'ust', ekAraclar: cubukDugmeleri,
-              oneriGizli: cekmece !== null, oneriDegisti: (acik) => { if (acik) cekmeceYaz(null); },
+              // Öneri listesi açılınca Okuma ayarları da kapanır: yeniden okumanın önerileri çekmecenin altında kalıyordu (4306).
+              oneriGizli: cekmece !== null || okumaAcik, oneriDegisti: (acik) => { if (acik) { cekmeceYaz(null); okumaAcikYaz(false); } },
               grupKodlari, secimBildir: seciliYaz, secimAnahtari, saltOkunurNedeni: balonEkleNedeni,
               secildi: (id) => { seciliBalonYaz((a) => (a === id ? null : id)); }, odak,
               altSeritEylemi: taslak !== null ? <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme> : null,
