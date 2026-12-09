@@ -242,4 +242,21 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('UPDATE siparisler_teslim_takvimi SET adet = 2 WHERE id = $1', [t2]);
     assert.deepEqual([ozet(await satir(`takvim:${t1}`)), await satir(`takvim:${t2}`)], [['4', gun(2), 'Stoktan karşılanır · teslim 1/2'], undefined]);
   });
+
+  test('4323 D4a (4324 D1 ile): iptal edilen işin takvimli kalemi açık kayda satırıyla döner; satır yeniden aday olmaz', async () => {
+    const m = await malzeme();
+    const s = await siparis([{ malzemeNo: m, miktar: 6, karsilama: 'stok' }]);
+    const satirId = s.satirlar[0]!;
+    const t1 = await tek('INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, 1, 2, $2) RETURNING id', [satirId, gun(2)]);
+    const t2 = await tek('INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, 2, 4, $2) RETURNING id', [satirId, gun(5)]);
+    assert.equal((await komut(s.id, 'onayla')).durum, 200);
+    const [kalemId] = (await birak(`takvim:${t2}`)).govde.kalemIdleri as [number];
+    const isId = await iseCevir(kalemId);
+    assert.equal((await istek('POST', `/sevkiyat/isler/${isId}/iptal-et`)).durum, 200);
+    const acik = await o().sahip.sorgu<{ takvim: number | null }>(
+      "SELECT satis_takvim_id AS takvim FROM sevkiyat_bekleyen WHERE satis_siparis_satiri_id = $1 AND is_id IS NULL AND kaldirildi IS NULL", [satirId]);
+    assert.deepEqual(acik, [{ takvim: t2 }]);
+    assert.equal(await satir(`takvim:${t2}`), undefined, 'satır yeniden aday değil');
+    assert.equal((await satir(`takvim:${t1}`))?.adet, '2');
+  });
 });

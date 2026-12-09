@@ -22,7 +22,7 @@ import { emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTak
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
-  tasinanGirdiGetir, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
+  tasinanGirdiGetir, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, satirlarinEmirTakvimleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
   bitenEmirler as bitenEmirlerGetir, bitenIsEmirleriGetir, calismayaGecisAnlari as gecisAnlariGetir, istasyonDurusSureleri as istasyonDuruslariGetir, acikDuruslar as acikDuruslarGetir, kisininIsEmirleriGetir, makineIsAraliklariGetir, makineKullanimAraliklariGetir, makinelerdekiIslerGetir, makineSayimAnlariGetir, makineSureleriGetir, sonGirisleriGetir, standartSureleriGetir,
 } from './sorgular.ts';
 import type {
@@ -251,6 +251,12 @@ export async function siparisSatirlarininEmirleri(db: Db, satirIdleri: readonly 
   const tekil = [...new Set(satirIdleri)];
   if (tekil.length === 0) return new Map();
   return new Map((await siparisSatiriEmirleriGetir(db, tekil)).map((r) => [r.satirId, r.emirIdleri]));
+}
+
+// 4324 D1: satış satırlarının emirleri ve bağlı teslim takvimi satırları (teslim performansı ürün sevkini satıra ve satıra bağlar).
+export async function siparisSatirlarininEmirTakvimleri(db: Db, satirIdleri: readonly number[]): Promise<{ emirId: number; satirId: number; takvimId: number | null }[]> {
+  const tekil = [...new Set(satirIdleri)];
+  return tekil.length === 0 ? [] : satirlarinEmirTakvimleriGetir(db, tekil);
 }
 
 // Plan katkı payı (1379 a): emrin bütün iş emirleri, durumu ve kaynağı ne olursa olsun (bitmiş ve fason dahil), sıra düzeniyle.

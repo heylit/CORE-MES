@@ -1779,3 +1779,26 @@ export function siparisBirimiGuncelle(
 export async function siparisBirimiVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek<{ id: number }>('SELECT id FROM siparisler_siparis_birimi WHERE id = $1', [id])) !== null;
 }
+
+// 4324 D1: teslim performansının kalemleri: onaylı ya da kapanmış siparişin, ölçü termini (takvim satırının termini; takvimsiz kalemde
+// kalemin, yoksa siparişin termini) dönemde olan kalemleri. Takvim satırları kalemle gelir; dönem dışındaki satır servis süzer.
+export interface PerformansKalemi {
+  id: number; siparisId: number; siparisNo: string; firmaId: number; sira: number; malzemeNo: number; miktar: string; termin: string;
+  takvim: { id: number; sira: number; adet: string; termin: string }[];
+}
+export function performansKalemleri(db: Db, g: { baslangic: string; bitis: string; firmaId: number | null }): Promise<PerformansKalemi[]> {
+  return db.sorgu<PerformansKalemi>(
+    `SELECT k.id, s.id AS "siparisId", s.no AS "siparisNo", s.firma_id AS "firmaId", k.sira, k.malzeme_no AS "malzemeNo", k.miktar::text AS miktar,
+            to_char(COALESCE(k.termin, s.termin), 'YYYY-MM-DD') AS termin,
+            COALESCE(json_agg(json_build_object('id', t.id, 'sira', t.sira, 'adet', t.adet::text, 'termin', to_char(t.termin, 'YYYY-MM-DD')) ORDER BY t.sira)
+              FILTER (WHERE t.id IS NOT NULL), '[]') AS takvim
+       FROM siparisler_siparis s JOIN siparisler_siparis_satiri k ON k.siparis_id = s.id
+       LEFT JOIN siparisler_teslim_takvimi t ON t.satir_id = k.id
+      WHERE s.durum IN ('onayli', 'kapandi') AND ($3::int IS NULL OR s.firma_id = $3)
+      GROUP BY s.id, k.id
+     HAVING (count(t.id) = 0 AND COALESCE(k.termin, s.termin) BETWEEN $1::date AND $2::date) OR bool_or(t.termin BETWEEN $1::date AND $2::date)
+      ORDER BY s.no, k.sira`,
+    [g.baslangic, g.bitis, g.firmaId],
+  );
+}
+
