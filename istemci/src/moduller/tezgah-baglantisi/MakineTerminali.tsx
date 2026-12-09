@@ -67,6 +67,16 @@ function kapaliNedeni(g: { yetkili: boolean; smartesli: boolean; isVar: boolean 
 }
 
 export const DURUS_TEZGAH_CALISIYOR = 'Tezgâh durunca sorulur.';
+// Sayım yazımı kipi (4289 D3, Sistem Ayarları > Tezgâh: sayım yazımı).
+export const KIP_METNI: Record<TerminalDurumCevabi['kip'], string> = {
+  onayla: 'Sayım operatör onayıyla yazılır.',
+  dogrudan: 'Sayım kendiliğinden yazılıyor (Doğrudan).',
+  kapali: 'Makine adedi yazılmıyor (sayım yazımı kapalı).',
+};
+export const ONAY_DOGRUDAN = 'Doğrudan kip: sayım kendiliğinden yazılıyor.';
+export const ONAY_KIP_KAPALI = 'sayım yazımı kapalı.';
+// Doğrudan kipte onay yalnız insan kararı bekleyen makinede açılır (sunucu da yalnız bunlarda kabul eder).
+const ONAYLA_ACAR: readonly (TerminalDurumCevabi['bekleme'])[] = ['buyuk-fark', 'asim'];
 export const FARK_YOK_NOTU = 'Onaylanacak fark yok.';
 
 function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDurumu; t: Tezgah | null }) {
@@ -82,6 +92,10 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
   });
   const devam = useDogrudanKomut(cihaz, 'devam');
   const bitir = useDogrudanKomut(cihaz, 'bitir');
+  const yeniden = useDogrudanKomut(cihaz, 'yeniden-dene');
+  const kip = td.data?.kip ?? 'onayla';
+  const bekleme = td.data?.bekleme ?? null;
+  const kipKapatir = kip === 'kapali' ? ONAY_KIP_KAPALI : kip === 'dogrudan' && !ONAYLA_ACAR.includes(bekleme) ? ONAY_DOGRUDAN : null;
   const durdu = td.data?.is?.durdu === true;
   const kapali = kapaliNedeni({ yetkili: yetki.var('terminal.uret'), smartesli: t?.smartes != null, isVar: (td.data?.is ?? null) !== null });
   const fark = td.data?.fark ?? null;
@@ -92,13 +106,13 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
     : { tezgah: is?.tezgahAdedi ?? null, terminal: is?.saglam ?? null, fark: is?.farkAdet ?? null };
   const gosterilenFark = gosterilen.fark;
   const duruyor = t !== null && t.durum !== 'calisiyor';
-  const onayKapali = kapali !== null || durdu || fark === null || fark <= 0;
+  const onayKapali = kapali !== null || durdu || kipKapatir !== null || fark === null || fark <= 0;
   // Tek tek kapalı düğmenin nedeni düğme adıyla yazar (Arayüz b1); hepsini kapatan neden varsa yalnız o.
   const notlar = kapali !== null ? [kapali] : [
-    ...(onayKapali ? [`Sayımı onayla: ${td.data?.neden ?? FARK_YOK_NOTU}`] : []),
+    ...(onayKapali ? [`Sayımı onayla: ${kipKapatir ?? td.data?.neden ?? FARK_YOK_NOTU}`] : []),
     ...(!durdu && !duruyor ? [`Duruş nedeni: ${DURUS_TEZGAH_CALISIYOR}`] : []),
   ];
-  const komutHatasi = devam.error ?? bitir.error;
+  const komutHatasi = devam.error ?? bitir.error ?? yeniden.error;
   const kapat = () => pencereYaz(null);
   return (
     <CamYuzey duzen="sahne" etiket="Aktif iş">
@@ -125,6 +139,13 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
         <Orb simge="x" etiket="Fire" ton="durdu" disabled={kapali !== null || durdu} tetikle={() => pencereYaz('fire')} />
         <Orb simge="stop" etiket="Bitir" ton="bitti" basiliTutMs={1200} disabled={kapali !== null || durdu || bitir.isPending} tetikle={() => bitir.mutate({})} />
       </OrbGrubu></div>
+      {td.data !== undefined && <p className="tc-tzb-alt">{KIP_METNI[kip]}</p>}
+      {bekleme !== null && (
+        <div className="tc-tzb-mt-bekleme" role="status">
+          <p className="tc-tzb-eski">{td.data?.beklemeMetni}{td.data?.hata ? ` (${td.data.hata})` : ''}</p>
+          {kapali === null && <Dugme simge="rotate" yukleniyor={yeniden.isPending} onClick={() => yeniden.mutate({})}>Yeniden dene</Dugme>}
+        </div>
+      )}
       {notlar.map((n) => <p key={n} className="tc-tzb-not" role="note">{n}</p>)}
       {komutHatasi !== null && <p className="tc-tzb-eski" role="alert">{hataIletisi(komutHatasi, 'Kayıt yazılamadı')}</p>}
       {td.data !== undefined && fark !== null && (
