@@ -1004,3 +1004,34 @@ export async function soforKimlikleriniTemizle(db: Db, sinirTarih: string): Prom
   return (await db.sorgu(
     `DELETE FROM sevkiyat_sofor_kimligi k USING sevkiyat_isi i WHERE i.id = k.sevkiyat_isi_id AND i.tarih < $1::date RETURNING 1`, [sinirTarih])).length;
 }
+
+// ---------- hafta (4316) ----------
+export interface KalemsizIsSatiri {
+  id: number; tarih: string; istenenTarih: string; tur: 'teslimat' | 'alim' | 'aktarma'; durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi';
+  belgeNo: string | null; aciklama: string | null; firmaId: number | null; noktaAd: string | null;
+}
+// Kalemi olmayan (Sevk planında elle açılan) iptal edilmemiş işler: aralıktakiler ve aralıktan önce kalmış açık olanlar (gecikmiş).
+// Firma, işin fabrika dışındaki ucunun noktasından: alımda alış, ötekilerde bırakış.
+export function kalemsizIsler(db: Db, aralik: { baslangic: string; bitis: string }): Promise<KalemsizIsSatiri[]> {
+  return db.sorgu<KalemsizIsSatiri>(
+    `SELECT i.id, to_char(i.tarih, 'YYYY-MM-DD') AS tarih, to_char(i.istenen_tarih, 'YYYY-MM-DD') AS "istenenTarih", i.tur, i.durum,
+            i.belge_no AS "belgeNo", i.aciklama, n.firma_id AS "firmaId", n.ad AS "noktaAd"
+       FROM sevkiyat_isi i
+       LEFT JOIN sevkiyat_noktasi n ON n.id = CASE WHEN i.tur = 'alim' THEN i.alis_noktasi_id ELSE i.birakis_noktasi_id END
+      WHERE i.iptal_edildi IS NULL
+        AND NOT EXISTS (SELECT 1 FROM sevkiyat_bekleyen b WHERE b.is_id = i.id)
+        AND (i.tarih BETWEEN $1::date AND $2::date OR (i.durum IN ('havuzda', 'planlandi') AND i.tarih < $1::date))
+      ORDER BY i.tarih, i.id`,
+    [aralik.baslangic, aralik.bitis],
+  );
+}
+export interface HaftaPlanSatiri { tarih: string; onayli: boolean; aracSayisi: number }
+// Aralıktaki günlerin planı: onaylı mı, kaç araçta durak var.
+export function haftaPlanlari(db: Db, aralik: { baslangic: string; bitis: string }): Promise<HaftaPlanSatiri[]> {
+  return db.sorgu<HaftaPlanSatiri>(
+    `SELECT to_char(p.tarih, 'YYYY-MM-DD') AS tarih, p.onaylandi IS NOT NULL AS onayli,
+            (SELECT count(DISTINCT d.arac_id)::int FROM sevkiyat_plan_duragi d WHERE d.plan_id = p.id AND d.is_id IS NOT NULL) AS "aracSayisi"
+       FROM sevkiyat_plani p WHERE p.tarih BETWEEN $1::date AND $2::date`,
+    [aralik.baslangic, aralik.bitis],
+  );
+}
