@@ -10,7 +10,7 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { haftaCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { HaftaCevabi, HaftaOgesi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { hafta } from './hafta.ts';
 import { gunPlaniDurumu, haftaBasi, haftaDurumu, haftaGecikti, haftaGunu } from './kurallar.ts';
@@ -67,6 +67,7 @@ describe('hafta ucu (gerçek PostgreSQL)', () => {
   let cerez = '';
   let firmaId = 0;
   let noktaId = 0;
+  let yoneticiId = 0;
 
   const o = (): TestVeritabani => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
@@ -99,7 +100,7 @@ describe('hafta ucu (gerçek PostgreSQL)', () => {
   before(async () => {
     ortam = await testVeritabaniKur('sevkiyat_hafta');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), tekrar: tekrarDeposu });
-    const yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
     assert.equal(giris.statusCode, 200, giris.body);
     cerez = String(giris.headers['set-cookie']).split(';')[0] ?? '';
@@ -159,5 +160,19 @@ describe('hafta ucu (gerçek PostgreSQL)', () => {
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.equal(haftaCevabi.parse(c.govde).baslangic, '2026-12-07');
     assert.equal((await iste('GET', '/sevkiyat/hafta?baslangic=2026-02-30')).durum, 400);
+  });
+
+  test('yetki: sevkiyat.oku olmayan haftayı göremez (403)', async () => {
+    const rol = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'operator'");
+    const yoneticiRolu = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+    await o().vt.tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: 'Deneme Operatör', kullaniciAdi: 'operator', parola: PAROLA });
+      await rolAta(db, yoneticiId, yeni, rol!.id);
+      await rolAl(db, yoneticiId, yeni, yoneticiRolu!.id);
+    });
+    const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'operator', parola: PAROLA } });
+    assert.equal(giris.statusCode, 200, giris.body);
+    const c = await app.inject({ method: 'GET', url: '/api/sevkiyat/hafta?baslangic=2026-12-07', headers: { cookie: String(giris.headers['set-cookie']).split(';')[0] ?? '' } });
+    assert.equal(c.statusCode, 403, c.body);
   });
 });
