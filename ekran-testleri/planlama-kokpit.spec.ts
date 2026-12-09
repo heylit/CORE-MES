@@ -3349,7 +3349,7 @@ test('Kokpit 3618: Emir sütunu uzun emir numarasını taşır, yer yoksa ortada
   }
 });
 
-// 3808: kart ölçüsü. Kart seçili çubuğun satırını örtmez; satırdan sonra gelen satırlardan en çok ikisiyle kesişir (kart yüksekliği en çok iki satır); içerik 3 satırdır ve
+// 3808: kart ölçüsü. Kart seçili çubuğun satırını örtmez; satırdan sonra gelen satırlardan en çok ikisiyle kesişir (kart yüksekliği en çok iki satır); içerik 3 sıradır ve
 // satırlarda yatay taşma yoktur. Ölçü gerçek ekranda alınır (jsdom'da yerleşim yoktur).
 const kartOlc = (page: Page, isId: string) => page.evaluate((id) => {
   const k = document.querySelector<HTMLElement>('.tc-pyq-pano[data-kip="kart"]'), c = document.querySelector(`.tc-pyq-tahta [data-is="${id}"]`);
@@ -3367,8 +3367,17 @@ const kartOlc = (page: Page, isId: string) => page.evaluate((id) => {
     kesisen, kesik, satirSayisi: siralar.length, tasma: Math.max(...siralar.map((r) => r.tasma)), farkliSira: new Set(siralar.map((r) => Math.round(r.ust))).size,
     en: innerWidth, boy: innerHeight, renk: getComputedStyle(k).backgroundColor, yazi: getComputedStyle(k).fontSize,
     solTablo: (document.querySelector('.tc-pyq-tahta .tc-pyq-bas') as HTMLElement | null)?.getBoundingClientRect().right ?? 0,
+    // Görünen alt kenar: tahtanın altı, ekranın ve kaydırma kaplarının altından aşağıda değil.
+    serit: k.hasAttribute('data-serit'), tahtaAlt: ((t) => { let a = Math.min(t.getBoundingClientRect().bottom, document.documentElement.clientHeight); for (let e = t.parentElement; e && e !== document.body; e = e.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(e).overflowY)) a = Math.min(a, e.getBoundingClientRect().bottom); return a; })(document.querySelector<HTMLElement>('.tc-pyq-tahta')!),
+    eksenAlt: document.querySelector('.tc-pyq-tahta .tc-pyq-eksen')?.getBoundingClientRect().bottom ?? 0,
   };
 }, isId);
+// 4344: kart tahtanın görünen alt kenarına oturur; seçili satır oradaysa saat ekseninin hemen altına; ikisine de sığmazsa çubuğun satırına bitişik.
+type KartOlcu = NonNullable<Awaited<ReturnType<typeof kartOlc>>>;
+const kartYeri = (o: KartOlcu): 'alt' | 'eksen' | 'bitisik' | null =>
+  Math.abs(o.b - (o.tahtaAlt - 8)) <= 2 ? 'alt' : Math.abs(o.y - (o.eksenAlt + 8)) <= 2 ? 'eksen' : Math.min(Math.abs(o.y - o.satirB), Math.abs(o.satirY - o.b)) <= 8 ? 'bitisik' : null;
+// Geniş Gantt alanında kart tek satırlık şerittir (sığmazsa en çok iki satıra kırılır); dar alanda bugünkü üç satırlık kart.
+const kartSatiriUygun = (o: KartOlcu): boolean => o.satirSayisi === 3 && (o.serit ? o.farkliSira <= 2 : o.farkliSira === 3);
 
 for (const buyukYazi of [false, true]) {
   test(`Kokpit 3808: seçili adımın kartı çubuğun satırını örtmez, en çok 2 satırla kesişir, 3 satırdır; ipucu, Esc / boş tık kuralı, Ayrıntı kenarı, sürükleme${buyukYazi ? ' (%130 yazı)' : ''}; yatay taşma yok`, async ({ page, ac, ag }, bilgi) => {
@@ -3425,7 +3434,8 @@ for (const buyukYazi of [false, true]) {
       if (o.satirOrter || o.cubukOrter) return 'seçili satırı örtüyor';
       if (o.kesisen > 2) return `${String(o.kesisen)} satırla kesişiyor`;
       if (o.h > 2 * o.satirH + 1) return `kart ${String(o.h)} px, satır ${String(o.satirH)} px`;
-      if (o.satirSayisi !== 3 || o.farkliSira !== 3) return 'içerik 3 satır değil';
+      if (!kartSatiriUygun(o)) return `içerik düzeni bozuk ${JSON.stringify([o.serit, o.satirSayisi, o.farkliSira])}`;
+      if (!kartYeri(o)) return `kart alt kenarda / eksen altında değil ${JSON.stringify([o.y, o.b, o.tahtaAlt, o.eksenAlt])}`;
       if (o.tasma > 0) return 'satırda yatay taşma';
       if (o.kesik > 0) return 'satırda kesilmiş yazı';
       if ((o.x < o.solTablo - 1 && o.r < o.en - 9) || o.r > o.en || o.b > o.boy || o.y < 0) return 'ekran dışı veya sol tabloyu örtüyor';
@@ -3536,18 +3546,17 @@ async function tabloKartiniSina(page: Page, ac: (yol: string) => Promise<void>, 
   await satir.click();
   const pano = page.locator('.tc-pyq-pano[data-kip="kart"]');
   await expect(pano).toBeVisible();
-  // Düzgün kaydırma bitince çubuk sol tablonun sağında görünür; kart opaktır, çubuğa bitişiktir (satırın hemen altında ya da üstünde), çubuğu, satırı ve sol tabloyu örtmez, ekranın içindedir.
+  // Düzgün kaydırma bitince çubuk sol tablonun sağında görünür; kart opaktır, tahtanın alt kenarında ya da eksenin altındadır (4344), çubuğu, satırı ve sol tabloyu örtmez, ekranın içindedir.
   await expect.poll(async () => {
     const o = await kartOlc(page, id);
     if (!o) return 'yok';
-    const bitisik = Math.min(Math.abs(o.y - o.satirB), Math.abs(o.satirY - o.b)) <= 8;
     if (/rgba|\//.test(o.renk)) return 'opak değil';
     if (o.satirOrter || o.cubukOrter) return 'çubuğu ya da satırı örtüyor';
-    if (!bitisik) return `çubuğa bitişik değil ${JSON.stringify([o.y, o.b, o.satirY, o.satirB])}`;
+    if (!kartYeri(o)) return `kart alt kenarda / eksen altında değil ${JSON.stringify([o.y, o.b, o.tahtaAlt, o.eksenAlt, o.satirY, o.satirB])}`;
     // Kart Gantt alanına sığmazsa (768) ekranın sağ kenarına yaslanır ve tablonun sağ kenarına biner; sığıyorsa tabloyu örtmez.
     if (o.cubuk.x < o.solTablo - 1 || (o.x < o.solTablo - 1 && o.r < o.en - 9)) return `sol tabloyu örtüyor ${JSON.stringify([o.cubuk.x, o.x, o.solTablo])}`;
     if (o.r > o.en || o.b > o.boy || o.y < 0) return 'ekran dışı';
-    if (o.kesisen > 2 || o.satirSayisi !== 3 || o.tasma > 0 || o.kesik > 0) return `kesişen ${String(o.kesisen)}, satır ${String(o.satirSayisi)}, taşma ${String(o.tasma)}, kesik ${String(o.kesik)}`;
+    if (o.kesisen > 2 || !kartSatiriUygun(o) || o.tasma > 0 || o.kesik > 0) return `kesişen ${String(o.kesisen)}, satır ${String(o.satirSayisi)}/${String(o.farkliSira)}, taşma ${String(o.tasma)}, kesik ${String(o.kesik)}`;
     return 'tamam';
   }, { timeout: 5_000 }).toBe('tamam');
   // Çubuk sol tablonun altına kayarsa kart gizlenir; çubuk dönünce geri gelir.
@@ -3581,7 +3590,7 @@ async function tabloKartiniSina(page: Page, ac: (yol: string) => Promise<void>, 
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 }
 
-test('Kokpit 3808: tablo kipinde adım satırına basınca kart çubuğun satırının altında (yer yoksa üstünde) açılır, çubuğu ve sol tabloyu örtmez; çubuk sol tablonun altında kalırsa gizlenir', async ({ page, ac }, bilgi) => {
+test('Kokpit 3808: tablo kipinde adım satırına basınca kart tahtanın alt kenarında (seçili satır oradaysa eksenin altında) açılır, çubuğu ve sol tabloyu örtmez; çubuk sol tablonun altında kalırsa gizlenir', async ({ page, ac }, bilgi) => {
   await tabloKartiniSina(page, ac, bilgi, 'kart-tablo', false);
 });
 

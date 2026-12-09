@@ -170,6 +170,8 @@ const ETKI_BEKLE = 150;
 // Bu genişlikten (px) dar iş okunur genişlikte çizilir; satır en çok bu kadar şeride açılır.
 const PAY_DAR_EN = 96;
 const KISA_IS = 40, OKUNUR_EN = 64, EN_COK_SERIT = 4, HUCRE_SAYI_EN = 28;
+// 4344: Gantt alanı bu kadar (px) genişse adım kartı tek satırlık şerittir; darsa bugünkü üç satırlık kart.
+const SERIT_EN_AZ = 560;
 const hucreEtkin = (g: { yuzde: number | null; isSay: number }): boolean => g.yuzde !== null || g.isSay > 0;
 // Önizlemede yeni bitişi emrin terminini aşan işler; yalnız henüz gecikmemiş emirde (emrin bitişi terminde ya da önce). Emir başına bir kez,
 // termine göre sıralı. Zaten geç emrin işi kayınca yeniden "gecikir" denmez.
@@ -721,13 +723,20 @@ export function Tahta(o: TahtaOzellikleri) {
     const c = cubuk.getBoundingClientRect(), gl = Math.max(c.left, listeSag), gr = Math.min(c.right, kr.right, ekranEn), gt = Math.max(c.top, kr.top, gd.ust), gb = Math.min(c.bottom, kr.bottom, ekranBoy);
     if (gr - gl < pay || gb - gt < pay) { el.hidden = true; return; }
     const satir = (cubuk.closest('.tc-pyq-satir') ?? cubuk).getBoundingClientRect();
-    const sag = Math.min(kr.right, ekranEn) - pay, sol = listeSag + pay, en = el.offsetWidth, boy = el.offsetHeight;
-    // Kart Gantt alanına sığıyorsa sol tabloyu örtmez; sığmıyorsa (768) ekranın içinde kalır ve tablonun sağ kenarına biner.
-    const solX = sag - en >= sol ? Math.max(sol, Math.min(gl, sag - en)) : Math.max(pay, ekranEn - pay - en);
+    const sag = Math.min(kr.right, ekranEn) - pay, sol = listeSag + pay;
+    // 4344: kart Gantt alanının görünen enine yayılan ince şerittir (geniş alanda tek satır); çubuğun yanına değil tahtanın görünen alt
+    // kenarına oturur, seçili satır oradaysa saat ekseninin hemen altına. Seçili çubuğu, oklarını ve hiza çizgilerinin tarihlerini örtmez.
+    const seritEn = sag - sol;
+    el.toggleAttribute('data-serit', seritEn >= SERIT_EN_AZ);
+    if (seritEn >= SERIT_EN_AZ) el.style.setProperty('--kart-en', `${String(Math.round(seritEn))}px`); else el.style.removeProperty('--kart-en');
+    const en = el.offsetWidth, boy = el.offsetHeight;
+    // Gantt alanı karta dar ise (768) kart ekranın içinde kalır ve tablonun sağ kenarına biner.
+    const solX = sag - en >= sol ? sol : Math.max(pay, ekranEn - pay - en);
     const eksen = k.querySelector<HTMLElement>('.tc-pyq-eksen')?.offsetHeight ?? 0;
-    const ust = Math.max(kr.top, gd.ust) + eksen + pay, alt = ekranBoy - pay;
-    const altta = satir.bottom + 2, ustte = satir.top - 2 - boy;
-    const y = altta + boy <= alt ? altta : ustte >= ust ? ustte : Math.max(gd.ust + pay, Math.min(altta, alt - boy));
+    const ust = Math.max(kr.top, gd.ust) + eksen + pay, alt = Math.min(kr.bottom, ekranBoy) - pay;
+    // Tahta kısaysa (az satır) kart satırın altında ekranın içinde kalır; eksenin üstüne çıkmaz (tarihleri örtmez).
+    const altKenar = alt - boy, ekranAlt = ekranBoy - pay;
+    const y = satir.bottom + pay <= altKenar ? altKenar : satir.top - pay >= ust + boy ? ust : satir.bottom + 2 + boy <= ekranAlt ? satir.bottom + 2 : Math.max(ust, Math.min(satir.bottom + 2, ekranAlt - boy));
     el.style.setProperty('--x', `${String(Math.round(solX))}px`);
     el.style.setProperty('--y', `${String(Math.round(y))}px`);
   };

@@ -8,16 +8,19 @@ import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts'
 test.use({ hesap: 'ornek.yonetici' });
 
 type Is = { job: string; m: string; S: number; C: number };
-// S1: Torna (T1) -> Freze (T2, bitince) -> Taşlama (T1, bitince; Freze bitmeden başlar: ters bağ). S2 tek adımlı.
+// S1: Torna (T1) -> Freze (T2, bitince) -> Taşlama (T1, bitince; Freze bitmeden başlar: ters bağ). S2 tek adımlı. S3-S8 tek adımlı dolgu
+// (tahta ekranın altına kadar uzar; kartın alt kenar yerleşimi ölçülebilir).
+const EK = ['S3', 'S4', 'S5', 'S6', 'S7', 'S8'] as const;
 const ILK: Record<string, Is> = {
   'S1.a1': { job: 'S1', m: '1', S: 8, C: 11 }, 'S1.a2': { job: 'S1', m: '2', S: 12, C: 16 }, 'S1.a3': { job: 'S1', m: '1', S: 15, C: 20 },
   'S2.a1': { job: 'S2', m: '2', S: 18, C: 22 },
+  ...Object.fromEntries(EK.map((id, i) => [`${id}.a1`, { job: id, m: String(1 + (i % 2)), S: 22 + 4 * i, C: 25 + 4 * i }])),
 };
 const calisma = (ops: Record<string, Is>) => ({
   surum: 2, dataVer: 3, w: { dondurma: 4 }, locks: {}, down: [], ekMesai: [],
   D: {
     meta: { baslangic: '2026-10-19' },
-    siparisler: [{ id: 'S1', urun: 'U1', adet: 8, termin: '2026-10-22 17:00' }, { id: 'S2', urun: 'U2', adet: 4, termin: '2026-10-22 17:00' }],
+    siparisler: [{ id: 'S1', urun: 'U1', adet: 8, termin: '2026-10-22 17:00' }, ...['S2', ...EK].map((id) => ({ id, urun: 'U2', adet: 4, termin: '2026-10-22 17:00' }))],
     urunler: [
       { id: 'U1', ad: 'ORN-Deneme mil', rota: [
         { k: 'a1', ad: 'Torna', tezgahlar: [{ id: '1', cevrim: 60 }] },
@@ -30,10 +33,10 @@ const calisma = (ops: Record<string, Is>) => ({
     vardiyalar: [{ id: '1', bas: '08:00', bit: '16:00', molalar: [] }, { id: '2', bas: '16:00', bit: '00:00', molalar: [] }],
     calismaGunleri: { pzt: ['1', '2'], sal: ['1', '2'], car: ['1', '2'], per: ['1', '2'], cum: ['1', '2'], cmt: ['1'], paz: [] },
   },
-  plan: { dataVer: 3, ops, warn: [], ozet: { wT: 0, T: 0, late: 0 }, J: { S1: { C: 20, T: 0 }, S2: { C: 22, T: 0 } } },
+  plan: { dataVer: 3, ops, warn: [], ozet: { wT: 0, T: 0, late: 0 }, J: Object.fromEntries(['S1', 'S2', ...EK].map((id) => [id, { C: Math.max(...Object.values(ops).filter((x) => x.job === id).map((x) => x.C)), T: 0 }])) },
 });
 const json = (r: Route, v: unknown) => r.fulfill({ json: v });
-const EMIRLER = [['S1', 'ORN-EM-201'], ['S2', 'ORN-EM-202']] as const;
+const EMIRLER = [['S1', 'ORN-EM-201'], ['S2', 'ORN-EM-202'], ...EK.map((id, i) => [id, `ORN-EM-${String(203 + i)}`] as const)] as const;
 const kaynak = (): DurumCevabi => durumCevabi.parse({
   items: [], units: [], opdefs: [], wcs: [], stations: [], machines: [], people: [], routes: {}, routeRevs: [], fasonFirms: [],
   cal: { shifts: [{ id: '1', name: 'Örnek Gündüz', start: '08:00', end: '16:00', breaks: [], netDakika: 480 }], holidays: [] },
@@ -151,4 +154,67 @@ test('Kokpit 4344: Ay ölçeğinde odak çizilmez', async ({ page, ac: yol }, bi
   if (await c.count()) await c.first().hover({ position: { x: 1, y: 1 }, force: true });
   await expect(cizgi(page)).toHaveCount(0);
   await expect(page.locator('.tc-pyq-tahta [data-odak-et]')).toHaveCount(0);
+  const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+  if (klasor) await page.screenshot({ path: `${klasor}/4344-ay-olcegi-${bilgi.project.name}.png` });
+});
+
+// D2: kart Gantt'ın görünen alt kenarında ince şerittir (geniş alanda tek satır); seçili çubuğu, odak oklarını ve eksendeki tarihleri örtmez.
+// Seçili satır alt kenardaysa kart saat ekseninin hemen altına geçer. Dar Gantt alanında (768) bugünkü üç satırlık kart kalır.
+const kesisir = (a: { x: number; y: number; width: number; height: number } | null, b: { x: number; y: number; width: number; height: number } | null): boolean =>
+  !!a && !!b && a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+async function kartYeri(page: Page, id: string) {
+  const pano = page.locator('.tc-pyq-pano[data-kip="kart"]');
+  const [p, c, bas, bit, oklar] = await Promise.all([pano.boundingBox(), cubuk(page, id).boundingBox(), et(page, 'bas').boundingBox(), et(page, 'bit').boundingBox(),
+    page.locator('.tc-pyq-oklar [data-ok][data-odak] path').evaluateAll((y) => y.map((e) => { const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }))]);
+  const alan = await page.evaluate(() => {
+    const t = document.querySelector('.tc-pyq-tahta')!.getBoundingClientRect(), e = document.querySelector('.tc-pyq-tahta .tc-pyq-eksen')!.getBoundingClientRect();
+    const b = document.querySelector('.tc-pyq-tahta .tc-pyq-bas')!.getBoundingClientRect();
+    let alt = Math.min(t.bottom, document.documentElement.clientHeight);
+    for (let a = document.querySelector('.tc-pyq-tahta')!.parentElement; a && a !== document.body; a = a.parentElement) if (/auto|scroll|hidden/.test(getComputedStyle(a).overflowY)) alt = Math.min(alt, a.getBoundingClientRect().bottom);
+    return { alt, eksenAlt: e.bottom, gantEn: Math.min(t.right, document.documentElement.clientWidth) - b.right - 16 };
+  });
+  return { p, c, serit: await pano.getAttribute('data-serit') !== null, alan, orter: [kesisir(p, c), kesisir(p, bas), kesisir(p, bit), oklar.some((o) => kesisir(p, o))] };
+}
+
+test('Kokpit 4344: adım kartı tahtanın alt kenarında şerittir, seçili çubuğu, okları ve eksen tarihlerini örtmez; seçili satır alttaysa eksenin altına geçer', async ({ page, ac: yol }, bilgi) => {
+  if (bilgi.project.name === 'g360') return;
+  await ac(page, yol);
+  // Kullanıcı Gantt'a kaydırmış olsun (768'de tahta ilk ekranda yalnız bir satır gösterir).
+  await page.locator('.tc-pyq-tahta').evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
+  await cubuk(page, 'S1.a2').click({ position: { x: 6, y: 6 } });
+  const pano = page.locator('.tc-pyq-pano[data-kip="kart"]');
+  await expect(pano).toBeVisible();
+  await bosaGel(page);
+  await expect.poll(async () => {
+    const o = await kartYeri(page, 'S1.a2');
+    if (o.orter.some(Boolean)) return `örtüyor ${JSON.stringify(o.orter)}`;
+    if (o.serit !== (o.alan.gantEn >= 560)) return `şerit ${String(o.serit)}, alan ${String(o.alan.gantEn)}`;
+    if (Math.abs((o.p?.y ?? 0) + (o.p?.height ?? 0) - (o.alan.alt - 8)) > 2) return `alt kenarda değil ${JSON.stringify([o.p, o.alan])}`;
+    return 'tamam';
+  }, { timeout: 5_000 }).toBe('tamam');
+  if (bilgi.project.name === 'g1280') expect((await kartYeri(page, 'S1.a2')).serit).toBe(true);
+  const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
+  if (klasor) await page.screenshot({ path: `${klasor}/4344-kart-alt-${bilgi.project.name}.png` });
+
+  // Seçili satır görünen alt kenardaysa kart eksenin hemen altına geçer; yine seçili çubuğu örtmez.
+  const altSatir = await page.evaluate(() => {
+    const ekranAlt = document.documentElement.clientHeight;
+    const s = [...document.querySelectorAll<HTMLElement>('.tc-pyq-tahta .tc-pyq-satir:not(.tc-pyq-eksen)')].filter((x) => x.querySelector('[data-is]') && x.getBoundingClientRect().bottom <= ekranAlt - 8 && x.getBoundingClientRect().top > 0).at(-1);
+    return s?.querySelector('[data-is]')?.getAttribute('data-is') ?? null;
+  });
+  expect(altSatir).not.toBeNull();
+  await cubuk(page, altSatir!).click({ position: { x: 6, y: 6 } });
+  await bosaGel(page);
+  const satirAlt = await cubuk(page, altSatir!).evaluate((e) => e.closest('.tc-pyq-satir')!.getBoundingClientRect().bottom);
+  const ekran = page.viewportSize()!;
+  await page.setViewportSize({ width: ekran.width, height: Math.ceil(satirAlt + 30) });
+  await expect.poll(async () => {
+    const o = await kartYeri(page, altSatir!);
+    if (!o.p) return 'yok';
+    if (o.orter[0]) return 'seçili çubuğu örtüyor';
+    if (Math.abs(o.p.y - (o.alan.eksenAlt + 8)) > 2) return `eksen altında değil ${JSON.stringify([o.p, o.alan, o.c])}`;
+    return 'tamam';
+  }, { timeout: 5_000 }).toBe('tamam');
+  if (klasor) await page.screenshot({ path: `${klasor}/4344-kart-eksen-alti-${bilgi.project.name}.png` });
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
 });
