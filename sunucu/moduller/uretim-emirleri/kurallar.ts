@@ -555,6 +555,9 @@ export function telafiEngeli(e: { durum: string; arsiv: boolean; kaynakRotaReviz
 }
 // Telafi bir öncelik üstte açılır (1 en yüksek); 1'deki kaynak 1'de kalır.
 export const telafiOnceligi = (oncelik: number): number => Math.max(1, oncelik - 1);
+// 4322 (Risk n3): telafinin partisi ve kolu telafi kalır; başka türe ayrılan parti telafi sayımından ve kaynağından kopardı.
+export const partiTuruIhlali = (anaTur: string, partiTur: string | undefined): string | null =>
+  partiTur !== undefined && partiTur !== anaTur && (anaTur === 'telafi' || partiTur === 'telafi') ? TUR_TELAFI : null;
 export function turDegisimIhlali(
   e: { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null; projeId: number | null; emirTuru?: string }, yeniTur: string,
 ): string | null {

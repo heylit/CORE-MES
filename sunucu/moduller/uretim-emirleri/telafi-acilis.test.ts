@@ -12,7 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { TELAFI_IPTAL, telafiFazlaIletisi } from './kurallar.ts';
+import { TELAFI_IPTAL, TUR_TELAFI, telafiFazlaIletisi } from './kurallar.ts';
 
 // 4322 a (D1): telafi emri açılışı uçtan (UE-TF-1..4). Tarihler sabittir (now() yok); veriler uydurmadır (ORN- kodlu).
 const PAROLA = 'dogru-parola-1';
@@ -167,6 +167,7 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [a.uretimEmriId]))!.surum;
     const r = await istek(c.yazan, 'POST', `/adimli-emirler/${a.uretimEmriId}/emir-turu`, { emirTuru: 'seri', surum });
     assert.equal(r.statusCode, 409, r.body);
+    assert.equal(r.json<{ mesaj: string }>().mesaj, TUR_TELAFI);
     assert.equal((await emir(a.uretimEmriId)).tur, 'telafi');
   });
 
@@ -249,5 +250,48 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     const kollar = await o().sahip.sorgu<{ tur: string; kaynak: number | null }>(
       'SELECT emir_turu AS tur, telafi_kaynak_emir_id AS kaynak FROM uretim_emri WHERE ust_emir_id = $1', [a.uretimEmriId]);
     assert.deepEqual(kollar, [{ tur: 'telafi', kaynak: k }]);
+  });
+
+  // Telafi emri (6 adet, 4 adım, hiçbiri başlamamış) ve kaynağı.
+  async function telafiEmri(): Promise<{ k: number; t: number; surum: number }> {
+    const k = await kaynakEmir();
+    await hatali(k, 6, 'hurda');
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 6, teslim: null });
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [a.uretimEmriId]))!.surum;
+    return { k, t: a.uretimEmriId, surum };
+  }
+  const altlar = (ust: number) => o().sahip.sorgu<{ tur: string; kaynak: number | null; adet: number }>(
+    'SELECT emir_turu AS tur, telafi_kaynak_emir_id AS kaynak, adet FROM uretim_emri WHERE ust_emir_id = $1 ORDER BY id', [ust]);
+
+  test('Risk n3: telafinin partisi ve kolu başka türe ayrılamaz (409 TUR_TELAFI, emir değişmez); türsüz dağıtımda partiler telafi ve kaynaklı', async () => {
+    const { k, t, surum } = await telafiEmri();
+    const dagit = await istek(c.yazan, 'POST', `/adimli-emirler/${t}/partilere-dagit`, { surum, partiler: [{ adet: 2, emirTuru: 'seri' }, { adet: 4 }] });
+    assert.equal(dagit.statusCode, 409, dagit.body);
+    assert.equal(dagit.json<{ mesaj: string }>().mesaj, TUR_TELAFI);
+    const bol = await istek(c.yazan, 'POST', `/adimli-emirler/${t}/bol`, { adimSira: 1, adet: 2, surum, birlesmeOpNo: 30, emirTuru: 'seri' });
+    assert.equal(bol.statusCode, 409, bol.body);
+    assert.equal(bol.json<{ mesaj: string }>().mesaj, TUR_TELAFI);
+    assert.deepEqual([(await emir(t)).adet, (await altlar(t)).length], [6, 0]);
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${t}/partilere-dagit`, { surum, partiler: [{ adet: 2 }, { adet: 4 }] });
+    assert.deepEqual(await altlar(t), [{ tur: 'telafi', kaynak: k, adet: 2 }, { tur: 'telafi', kaynak: k, adet: 4 }]);
+    // Dağıtım telafi toplamını değiştirmez: önerilen 0 kalır (üst kayıt 0 adet, partiler 6).
+    assert.equal((await durum(c.yazan, k)).onerilen, 0);
+  });
+
+  test('Risk n4: başka rota seçilen telafi partisi ayrı telafi emri olur, aynı kaynakla (CHECK 500 değil); önerilen değişmez', async () => {
+    const { k, t, surum } = await telafiEmri();
+    const urun = (await o().sahip.tek<{ no: number }>('SELECT malzeme_no AS no FROM uretim_emri WHERE id = $1', [k]))!.no;
+    const r = await tamam<{ rotalar: { id: number; standart: boolean }[] }>(c.yazan, 'POST', `/rota/urunler/${urun}/rotalar`, { emirTuru: 'fai' });
+    const ikinci = r.rotalar.find((x) => !x.standart)!.id;
+    const { id: rev } = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/urunler/${urun}/taslak-ac`, { kaynak: { tur: 'bos' }, rotaId: ikinci });
+    const kd = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/revizyonlar/${rev}/kaydet`, { surum: 1, aciklama: null, adimlar: [adim(), adim()] });
+    const g = await tamam<KomutCevabi>(c.yazan, 'POST', `/rota/revizyonlar/${rev}/onaya-gonder`, { surum: kd.surum });
+    await tamam(c.onayci, 'POST', `/rota/revizyonlar/${rev}/onayla`, { surum: g.surum, yururlugeAl: true });
+    const d = await tamam<{ altEmirIdleri: number[]; ayriEmirIdleri: number[] }>(c.yazan, 'POST', `/adimli-emirler/${t}/partilere-dagit`,
+      { surum, partiler: [{ adet: 2, rotaId: ikinci }, { adet: 4 }] });
+    assert.equal(d.ayriEmirIdleri.length, 1);
+    const ayri = await emir(d.ayriEmirIdleri[0]!);
+    assert.deepEqual([ayri.tur, ayri.kaynak, ayri.adet, ayri.revizyon, ayri.ust], ['telafi', k, 2, rev, null]);
+    assert.equal((await durum(c.yazan, k)).onerilen, 0);
   });
 });

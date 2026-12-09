@@ -8,7 +8,7 @@ import { emirTuruGovdesi, partiBolGovdesi, partilereDagitGovdesi, rotasizEmirGov
 import { partiGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { rotaEkleGovdesi, rotaTurleriGovdesi } from '#paylasilan/sozlesme/rota.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
-import { TELAFI_ARSIV, TELAFI_IPTAL, TELAFI_ROTASIZ, TUR_TELAFI, telafiEngeli, telafiOnceligi, telafiOnerisi, turDegisimIhlali } from './kurallar.ts';
+import { partiTuruIhlali, TELAFI_ARSIV, TELAFI_IPTAL, TELAFI_ROTASIZ, telafiEngeli, telafiOnceligi, telafiOnerisi, TUR_TELAFI, turDegisimIhlali } from './kurallar.ts';
 
 // 4322 a (D0): "Telafi" emir türü ve kaynak bağı. Telafi yalnız kendi açılış ucundan doğar (D1); elle seçilen hiçbir listede yoktur.
 // Veriler uydurmadır (ORN- kodlu).
@@ -38,6 +38,14 @@ describe('4322 telafi türü (saf)', () => {
     assert.equal(turDegisimIhlali(alt, 'telafi'), TUR_TELAFI);
     assert.equal(turDegisimIhlali({ ...alt, emirTuru: 'telafi' }, 'seri'), TUR_TELAFI);
     assert.equal(turDegisimIhlali({ ...alt, emirTuru: 'seri' }, 'fai'), null);
+  });
+
+  test('telafinin partisi ve kolu telafi kalır; türsüz parti ana emrin türünü alır (Risk n3)', () => {
+    assert.equal(partiTuruIhlali('telafi', 'seri'), TUR_TELAFI);
+    assert.equal(partiTuruIhlali('seri', 'telafi'), TUR_TELAFI);
+    assert.equal(partiTuruIhlali('telafi', undefined), null);
+    assert.equal(partiTuruIhlali('telafi', 'telafi'), null);
+    assert.equal(partiTuruIhlali('seri', 'fai'), null);
   });
 });
 

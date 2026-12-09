@@ -35,7 +35,7 @@ import { emrinHazirlikGorevleriniAc, isEmriHazirligiEkle } from './hazirlik-gore
 import { kalemTakviminiKilitle, siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
-  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
+  gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, muayeneBeklemesi, adimAdetleri,
@@ -1509,6 +1509,8 @@ export async function partiyiBol(
   if ((g.birlesmeOpNo ?? null) === null) throw gecersiz(PARTI_BOL_KAPALI);
   await cokKatmanliDegil(db, id, COK_KATMANLI_DEGISMEZ);
   // 3099 (224): projesiz emirden proje isteyen türde parti açılmaz; türsüz bölme üstün türünü alır, denetim gerekmez.
+  const turIhlali = partiTuruIhlali(e.emirTuru, g.emirTuru);
+  if (turIhlali !== null) throw cakisma(turIhlali);
   if (g.emirTuru !== undefined && e.projeId === null && projeZorunluMu(g.emirTuru)) throw cakisma(TUR_PROJESIZ);
   // 3578: elle rota verildiyse tür aynı olsa da karşılaştırılır; geçersiz rota sessizce türün rotasına düşmez.
   const turFarkli = g.emirTuru !== undefined && g.emirTuru !== e.emirTuru;
@@ -1638,6 +1640,8 @@ async function dagit(
   // Partilerin türü ve rotası önce çözülür: ayrı emir olacak parti, yazmadan önce bütün koşullarıyla denetlenir.
   const kararlar: { adet: number; emirTuru: EmirTuru; ayri: { ad: string; revizyonId: number | null } | null }[] = [];
   for (const p of g.partiler) {
+    const turIhlali = partiTuruIhlali(e.emirTuru, p.emirTuru);
+    if (turIhlali !== null) throw cakisma(turIhlali);
     if (p.emirTuru !== undefined && e.projeId === null && projeZorunluMu(p.emirTuru)) throw cakisma(TUR_PROJESIZ);
     if (p.rotaId !== undefined && rota === undefined) throw gecersiz(PARTI_ROTASI_GECERSIZ);
     const tur = p.emirTuru ?? e.emirTuru;
@@ -1665,6 +1669,8 @@ async function dagit(
       const { uretimEmriId } = await rota.emreKopyala(db, kullanici, k.ayri.revizyonId!, {
         adet: k.adet, teslim: e.teslim, baslangic: e.baslangic, oncelik: e.oncelik, taslak: e.durum === 'taslak', projeId: e.projeId,
         siparisSatiriId: e.siparisSatiriId, siparisPartiId: null, emirTuru: k.emirTuru, aciklama: e.aciklama,
+        // 4322 (Risk n4): rotası seçilen telafi partisi de aynı kaynağın telafisidir (telafi türü kaynaksız yazılmaz).
+        telafiKaynakEmirId: k.emirTuru === 'telafi' ? e.telafiKaynakEmirId : null,
       });
       ayriEmirIdleri.push(uretimEmriId);
       partiEmirleri.push(uretimEmriId);
