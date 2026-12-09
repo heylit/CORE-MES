@@ -1,4 +1,4 @@
-import type { Db } from '#cekirdek/db.ts';
+import { kayitNoktasi, type Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
@@ -11,11 +11,11 @@ import { projeKoduIleBul, projeSecenekleri, projeyeSiparisEkle, siparisinProjele
 import { siparisAyrintisi, siparisKilitliAyrinti } from '../siparisler/disari.ts';
 import type { SiparisDurumOlayi, SiparisOnaylandiOlayi } from '../siparisler/disari.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
-import { rotaBekleyenEmirAc } from './is-emri-servis.ts';
+import { rotaBekleyenEmirAc, takvimPartilerineDagit } from './is-emri-servis.ts';
 import * as s from './sorgular.ts';
 import {
-  PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduGecerliMi, projeKoduOnerisi,
-  yenidenEsle, yetkiEksikIletisi, type AcilisPartisi,
+  PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, TAKVIM_ROTA_BEKLIYOR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduGecerliMi,
+  projeKoduOnerisi, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi, type AcilisPartisi,
 } from './siparis-acilisi-kurallar.ts';
 
 // 3272: sipariş onaylanınca proje ve her kalem partisi için taslak emir. Rota modülü bu modülün üstündedir (ADR 0006); emrin rotası ve
@@ -83,6 +83,25 @@ function partininEmri(d: Durum, p: AcilisPartisi): s.SiparisEmriSatiri | null {
   return kalemin.find((e) => e.siparisPartiId === p.partiId) ?? kalemin.find((e) => e.siparisPartiId === null) ?? null;
 }
 
+// 4323 a: açılmış, açık ve dağıtılmamış (açık alt partisi yok) emrin takvimi dağıtılacak durumdaysa uyarı; neden okumadan çıkar.
+function dagitimUyarisi(p: AcilisPartisi, e: s.SiparisEmriSatiri): string | null {
+  const d = takvimDagitimi(p.takvim);
+  if (d === null || e.altVar || e.durum === 'iptal' || e.durum === 'bitti') return null;
+  return takvimDagitimUyarisi(p.kalemSira, 'ihlal' in d ? d.ihlal : e.rotaBekliyor ? TAKVIM_ROTA_BEKLIYOR : 'emir dağıtılmadı');
+}
+
+// 4323 a: takvimli kalemin emri açılış işleminde partilere dağıtılır; ret kayıt noktasıyla geri alınır, onay ve emir kalır, uyarı döner.
+async function takvimeDagit(db: Db, kullanici: Kullanici, emirId: number, p: AcilisPartisi, rotaBekliyor: boolean, uyarilar: string[]): Promise<void> {
+  const d = takvimDagitimi(p.takvim);
+  if (d === null) return;
+  if ('ihlal' in d || rotaBekliyor) {
+    uyarilar.push(takvimDagitimUyarisi(p.kalemSira, 'ihlal' in d ? d.ihlal : TAKVIM_ROTA_BEKLIYOR));
+    return;
+  }
+  const r = await kayitNoktasi(db, () => takvimPartilerineDagit(db, kullanici, emirId, d.partiler, bolmeCozuculeri()));
+  if (!r.tamam) uyarilar.push(takvimDagitimUyarisi(p.kalemSira, r.hata.message));
+}
+
 const projeAdi = (d: Durum): string => `${d.siparis.firmaAd ?? ''} ${d.siparis.no}`.trim().slice(0, 200);
 
 // Onay penceresi ve "Proje ve emirler" kartı: açılacak ya da açılmış proje ve her partinin emri, rotası ve atlama nedeni.
@@ -101,6 +120,8 @@ export async function siparisAcilisiDurumu(db: Db, kullanici: Kullanici, siparis
       rota: rota?.revizyonId == null ? null : { ad: rota.ad, harf: rota.harf ?? '', elle: rota.elle, elleDustu: p.rotaId !== null && !rota.elle, seriyeDustu: rota.seriyeDustu === true },
       emir: emir === null ? null : { id: emir.id, no: emir.emirNo, durum: emir.durum, rotaBekliyor: emir.rotaBekliyor },
       atlama: p.atlama,
+      takvim: p.takvim.map((t) => ({ id: t.id, adet: t.adet, termin: t.termin })),
+      dagitimUyarisi: emir === null ? null : dagitimUyarisi(p, emir),
     });
   }
   return {
@@ -135,7 +156,7 @@ interface ProjeSecimi { projeKodu?: string | undefined; projeId?: number | undef
 async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, projeId: secilen }: ProjeSecimi): Promise<SiparisAcilisiSonucu> {
   const d = await durumOku(db, siparisId);
   const eksikler = d.partiler.filter((p): p is AcilisPartisi & { adet: number } => p.atlama === null && p.adet !== null && partininEmri(d, p) === null);
-  if (d.proje !== null && eksikler.length === 0) return { projeId: d.proje.id, acilan: 0, baglanan: 0 };
+  if (d.proje !== null && eksikler.length === 0) return { projeId: d.proje.id, acilan: 0, baglanan: 0, uyarilar: [] };
   const eksik = eksikAcmaIslemleri((i) => islemVarMi(kullanici, i as Islem));
   if (eksik.length > 0) throw yetkiYok(yetkiEksikIletisi(eksik));
   const r = cozuculer();
@@ -152,21 +173,26 @@ async function ac(db: Db, kullanici: Kullanici, siparisId: number, { projeKodu, 
   }
   const cozulmus = d.emirler.filter((e) => e.siparisSatiriId === null && e.durum === 'taslak' && !e.arsiv && e.projeId === projeId);
   const esle = yenidenEsle(eksikler, cozulmus);
+  const uyarilar: string[] = [];
   for (const b of esle.bagla) {
     await s.kalemeBagla(db, b.emirId, { satirId: b.parti.kalemId, partiId: b.parti.partiId, adet: b.parti.adet, teslim: b.parti.teslim });
+    const [e] = await s.siparisEmirleriKilitle(db, [b.emirId]);
+    await takvimeDagit(db, kullanici, b.emirId, b.parti, e?.rotaBekliyor ?? false, uyarilar);
   }
   for (const id of esle.iptal) await iptalEt(db, kullanici, id);
   for (const p of esle.ac) {
     const rota = await r.turunRotasi(db, p.malzemeNo, p.emirTuru, p.rotaId);
     const baslik = { adet: p.adet, teslim: null, oncelik: 3, taslak: true as const, projeId, siparisSatiriId: p.kalemId, siparisPartiId: p.partiId, emirTuru: p.emirTuru };
     if (rota?.revizyonId == null) {
-      await rotaBekleyenEmirAc(db, kullanici, { ...baslik, malzemeNo: p.malzemeNo });
+      const { uretimEmriId } = await rotaBekleyenEmirAc(db, kullanici, { ...baslik, malzemeNo: p.malzemeNo });
+      await takvimeDagit(db, kullanici, uretimEmriId, p, true, uyarilar);
     } else {
       const { uretimEmriId } = await r.emreKopyala(db, kullanici, rota.revizyonId, baslik);
       await s.acilisKaynagiYaz(db, uretimEmriId);
+      await takvimeDagit(db, kullanici, uretimEmriId, p, false, uyarilar);
     }
   }
-  return { projeId, acilan: esle.ac.length, baglanan: esle.bagla.length };
+  return { projeId, acilan: esle.ac.length, baglanan: esle.bagla.length, uyarilar };
 }
 
 // Sipariş onaylandı olayı (kablolama.ts bağlar). Ayar kapalıysa hiçbir şey açılmaz.

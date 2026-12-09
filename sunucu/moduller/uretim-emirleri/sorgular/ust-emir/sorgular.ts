@@ -376,12 +376,45 @@ export function teslimBagla(db: Db, id: number, surum: number, teslim: string): 
 export function bagliTeslimleriKaydir(db: Db, satirId: number, termin: string): Promise<{ id: number }[]> {
   return db.sorgu<{ id: number }>(
     `UPDATE uretim_emri e SET teslim = $2::date, surum = e.surum + 1
-      WHERE e.siparis_satiri_id = $1 AND e.teslim_bagli AND NOT e.arsiv AND e.durum IN ('taslak', 'planli')
+      WHERE e.siparis_satiri_id = $1 AND e.siparis_takvim_id IS NULL AND e.teslim_bagli AND NOT e.arsiv AND e.durum IN ('taslak', 'planli')
         AND e.teslim IS DISTINCT FROM $2::date AND (e.baslangic IS NULL OR e.baslangic <= $2::date)
         AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor')
       RETURNING e.id`,
     [satirId, termin],
   );
+}
+
+// 4323 a: teslim takvimi satırına bağlı parti emri kalemin değil satırın terminine kayar; koşullar kalemdekiyle aynıdır (bağlı, başlamamış,
+// arşivsiz, başlangıcı yeni terminden sonra değil). Elle değişmiş teslim bağsızdır, kaymaz.
+export function takvimTeslimleriniKaydir(db: Db, takvimId: number, termin: string): Promise<{ id: number }[]> {
+  return db.sorgu<{ id: number }>(
+    `UPDATE uretim_emri e SET teslim = $2::date, surum = e.surum + 1
+      WHERE e.siparis_takvim_id = $1 AND e.teslim_bagli AND NOT e.arsiv AND e.durum IN ('taslak', 'planli')
+        AND e.teslim IS DISTINCT FROM $2::date AND (e.baslangic IS NULL OR e.baslangic <= $2::date)
+        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor')
+      RETURNING e.id`,
+    [takvimId, termin],
+  );
+}
+
+// 4323 a: sipariş onayında dağıtılan parti takvim satırına bağlanır; teslimi satırın terminidir ve ona bağlıdır.
+export function takvimBagla(db: Db, id: number, takvimId: number, teslim: string): Promise<{ id: number } | null> {
+  return db.tek(
+    'UPDATE uretim_emri SET siparis_takvim_id = $2, teslim = $3::date, teslim_bagli = true, surum = surum + 1 WHERE id = $1 RETURNING id',
+    [id, takvimId, teslim],
+  );
+}
+
+export async function emrinTakvimSatiri(db: Db, id: number): Promise<number | null> {
+  return (await db.tek<{ takvim: number | null }>('SELECT siparis_takvim_id AS takvim FROM uretim_emri WHERE id = $1', [id]))?.takvim ?? null;
+}
+
+// 4323 a: açık (iptal ve bitmiş olmayan) emre bağlı teslim takvimi satırları; sipariş düzenlemesi bunların adedini değiştirmez.
+export async function emreBagliTakvimSatirlari(db: Db, takvimIdleri: readonly number[]): Promise<ReadonlySet<number>> {
+  if (takvimIdleri.length === 0) return new Set();
+  const satirlar = await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT siparis_takvim_id AS id FROM uretim_emri WHERE siparis_takvim_id = ANY($1::int[]) AND durum <> 'iptal'`, [[...new Set(takvimIdleri)]]);
+  return new Set(satirlar.map((x) => x.id));
 }
 
 export function oncelikYaz(db: Db, id: number, surum: number, oncelik: number): Promise<{ id: number } | null> {
@@ -519,11 +552,13 @@ export function dilimUstEmirleri(db: Db, gun: number, dahil: readonly number[]):
 // 3429-3 G: sipariş satırlarına bağlı emirler (öneri listesi): teslim, durum, başlamışlık, sürüm.
 export interface SatirEmriSatiri {
   id: number; emirNo: string; siparisSatiriId: number; teslim: string | null; durum: string; arsiv: boolean; baslangic: string | null; baslamis: boolean; surum: number;
+  // 4323 a: teslim takvimi satırına bağlı parti emri; öneri o satırın terminiyle karşılaştırılır.
+  siparisTakvimId: number | null;
 }
 export function satirlarinEmirleri(db: Db, satirIdleri: readonly number[]): Promise<SatirEmriSatiri[]> {
   return db.sorgu<SatirEmriSatiri>(
     `SELECT e.id, e.emir_no AS "emirNo", e.siparis_satiri_id AS "siparisSatiriId", to_char(e.teslim, 'YYYY-MM-DD') AS teslim, e.durum, e.arsiv,
-            to_char(e.baslangic, 'YYYY-MM-DD') AS baslangic, e.surum,
+            to_char(e.baslangic, 'YYYY-MM-DD') AS baslangic, e.surum, e.siparis_takvim_id AS "siparisTakvimId",
             (e.durum NOT IN ('taslak', 'planli') OR EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor')) AS baslamis
        FROM uretim_emri e WHERE e.siparis_satiri_id = ANY($1::int[]) ORDER BY e.siparis_satiri_id, e.id`,
     [[...new Set(satirIdleri)]],

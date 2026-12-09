@@ -1,5 +1,6 @@
+import { TAKVIM_TERMINI_TAKVIMDEN, takvimReddi, takvimTermini } from '#paylasilan/teslim-takvimi.ts';
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, gecersiz, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
@@ -21,9 +22,9 @@ import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
-  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, TAKVIM_BAGLI_SATIR, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
 } from './kurallar.ts';
-import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku } from './bagli-emirler.ts';
+import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
 import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisRevizeEdildiBildir, siparisOnaylandiBildir, siparisOnayiGeriAlindiBildir } from './siparis-olaylari.ts';
 import { kalemBirimleriniUygula, kalemSiparisBirimi, korunanBirimFiyatlari, revizyonBirimleriniUygula } from './birim-servis.ts';
@@ -43,6 +44,19 @@ async function kalemPartileri(db: Db, satirIdleri: number[]): Promise<Map<number
   return harita;
 }
 
+async function kalemTakvimleri(db: Db, satirIdleri: number[]): Promise<Map<number, sorgular.TakvimSatiri[]>> {
+  const harita = new Map<number, sorgular.TakvimSatiri[]>();
+  for (const t of await sorgular.takvimleriGetir(db, satirIdleri)) harita.set(t.satir_id, [...(harita.get(t.satir_id) ?? []), t]);
+  return harita;
+}
+
+const takvimCevabi = (l: readonly sorgular.TakvimSatiri[] | undefined) => (l ?? []).map((t) => ({ id: t.id, sira: t.sira, adet: t.adet, termin: t.termin }));
+
+// 4323 a: emre bağlı takvim satırı silinemez; FK metni yerine kullanıcının yapacağını söyleyen ileti.
+const TAKVIM_KISITLARI = {
+  uretim_emri_siparis_takvim: { ileti: TAKVIM_BAGLI_SATIR, alan: 'satirlar' },
+} as const;
+
 async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
   const adlar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
   const arsivleyenler = await kisiAdlari(db, satirlar.flatMap((s) => (s.arsivleyen_id === null ? [] : [s.arsivleyen_id])));
@@ -61,6 +75,7 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
   const kartlar = await malzemeOzetleri(db, nolar);
   const ayrintilar = await malzemeSatinAlmaAyrintilari(db, nolar);
   const partiler = await kalemPartileri(db, kalemler.map((k) => k.id));
+  const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
   const bagli = await emreBagliKalemlerOku(db, kalemler.map((k) => k.id));
   const revizyonlar = await revizyonBilgileri(db, nolar);
   return kalemler.map((k) => {
@@ -70,6 +85,7 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
       aciklamalar: ayrintilar.get(k.malzeme_no)?.aciklamalar ?? [], birim: kart?.birim ?? null,
       miktar: k.miktar, birimFiyat: k.birim_fiyat, tutar: k.tutar, termin: k.termin, aciklama: k.aciklama,
       partiler: (partiler.get(k.id) ?? []).map((p) => ({ id: p.id, emirTuru: p.emir_turu, adet: p.adet, rotaId: p.rota_id })),
+      teslimTakvimi: takvimCevabi(takvimler.get(k.id)),
       karsilama: k.karsilama,
       emreBagli: bagli.has(k.id),
       revizyon: kalemRevizyonu(k.malzeme_no, revizyonlar.get(k.malzeme_no)),
@@ -131,9 +147,13 @@ async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>
     const r = kalemRevizyonu(s.malzemeNo, revizyonlar.get(s.malzemeNo));
     const rev = eskiRevizyonReddi(r === null ? null : { ...r, kod: kart?.kod ?? null }, s.eskiRevizyonGerekcesi ?? null, kayitliKartlar.has(s.malzemeNo));
     if (rev !== null) throw dogrulama(rev, `satirlar.${i}.eskiRevizyonGerekcesi`);
-    return { ...s, karsilama };
+    // 4323 a (Risk t2): takvimli kalemin termini kayıtta en geç takvim günü olarak yazılır; plan, sevkiyat ve raporlar sütunu okur.
+    const takvim = s.teslimTakvimi ?? [];
+    const takvimRet = takvimReddi(s.miktar, takvim, s.termin ?? null);
+    if (takvimRet !== null) throw dogrulama(takvimRet, `satirlar.${i}.teslimTakvimi`);
+    return { ...s, karsilama, ...(takvim.length === 0 ? {} : { termin: takvimTermini(takvim) }) };
   });
-  const tarih = tarihAraligiReddi(tesisGunu(Date.now()), g);
+  const tarih = tarihAraligiReddi(tesisGunu(Date.now()), { ...g, satirlar });
   if (tarih !== null) throw dogrulama(tarih.mesaj, tarih.alan);
   const tasma = tutarTasmaReddi(g.kdvOrani, g.satirlar);
   if (tasma !== null) throw dogrulama(tasma.mesaj, tasma.alan);
@@ -228,6 +248,9 @@ export async function siparisGuncelle(
     }));
     const kilit = kilitliKalemReddi(kayitli, kilitli, satirlar);
     if (kilit !== null) throw cakisma(kilit.mesaj);
+    const takvim = [...(await kalemTakvimleri(db, [...kilitli])).values()].flat();
+    const bagliTakvim = bagliTakvimReddi(takvim, await emreBagliTakvimSatirlari(db, takvim.map((t) => t.id)), satirlar);
+    if (bagliTakvim !== null) throw new UygulamaHatasi('CAKISMA', bagliTakvim.mesaj, { alan: bagliTakvim.alan });
   }
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)));
@@ -236,7 +259,7 @@ export async function siparisGuncelle(
     varMi: () => sorgular.siparisVarMi(db, id),
     bulunamadiIletisi: SIPARIS_YOK,
   }));
-  await sorgular.kalemleriYaz(db, id, denetli, kilitli);
+  await kisitKorumali(TAKVIM_KISITLARI, () => sorgular.kalemleriYaz(db, id, denetli, kilitli));
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   return siparisAyrintisi(db, id);
 }
@@ -320,7 +343,15 @@ export async function siparisRevizeEt(
   const kayitliFiyat = new Map(onceki.kalemler.map((k) => [k.id, k.birimFiyat]));
   // 3996 a: sipariş birimli kalemin miktarı ve fiyatı kayıtlı katsayıyla kartın birimine çevrilir; birim değişmez.
   const birimli = revizyonBirimleriniUygula(await sorgular.kalemler(db, id), g.satirlar, fiyatYazar);
-  const satirlar = fiyatYazar ? birimli : birimli.map((s) => ({ ...s, birimFiyat: s.id === undefined ? null : (kayitliFiyat.get(s.id) ?? null) }));
+  // 4323 a: onaylı siparişte takvim değişmez (önce onay geri alınır, 3253 b); takvimli kalemin termini takvimden gelir, yeni sürümde değişmez.
+  const takvimliTermin = new Map(once.satirlar.flatMap((k) => ((k.teslimTakvimi ?? []).length === 0 ? [] : [[k.id, k.termin] as const])));
+  const birimliTakvim = birimli.map((s, i) => {
+    const kayitli = s.id === undefined ? undefined : takvimliTermin.get(s.id);
+    if (kayitli === undefined) return s;
+    if (s.termin !== null && s.termin !== undefined && s.termin !== kayitli) throw dogrulama(TAKVIM_TERMINI_TAKVIMDEN, `satirlar.${i}.termin`);
+    return { ...s, termin: kayitli };
+  });
+  const satirlar = fiyatYazar ? birimliTakvim : birimliTakvim.map((s) => ({ ...s, birimFiyat: s.id === undefined ? null : (kayitliFiyat.get(s.id) ?? null) }));
   const baslikYeni = fiyatYazar ? baslik(g) : { ...baslik(g), ...kayitliTicariSart(mevcut) };
   const girdi = { baslik: baslikYeni, kalemler: satirlar };
   const girdiRet = revizyonGirdiReddi(onceki, girdi);
@@ -431,6 +462,8 @@ export interface SiparisSatiriOzeti {
   // 3244 b: kalemin partileri; boşsa kalem tek seri partidir (çağıran öyle sayar).
   // 3296-3 a: rotaId partide elle seçilen rota; boşsa çeşidin rotası.
   partiler: { id: number; emirTuru: EmirTuru; adet: string; rotaId: number | null }[];
+  // 4323 a: kalemin teslim takvimi, sırasıyla; boşsa kalem tek terminlidir. id emrin siparis_takvim_id bağıdır.
+  teslimTakvimi: { id: number; sira: number; adet: string; termin: string }[];
   // 3429-3 F: yalnız "uret" kalemi emir açar.
   karsilama: KarsilamaYolu;
 }
@@ -439,6 +472,7 @@ export interface SiparisSatiriOzeti {
 async function satirOzetleri(db: Db, kalemler: KalemSatiri[]): Promise<SiparisSatiriOzeti[]> {
   const basliklar = new Map((await sorgular.siparisleriGetir(db, [...new Set(kalemler.map((k) => k.siparis_id))])).map((b) => [b.id, b]));
   const partiler = await kalemPartileri(db, kalemler.map((k) => k.id));
+  const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
   return kalemler.flatMap((k) => {
     const b = basliklar.get(k.siparis_id);
     return b === undefined ? [] : [{
@@ -446,6 +480,7 @@ async function satirOzetleri(db: Db, kalemler: KalemSatiri[]): Promise<SiparisSa
       sira: k.sira, malzemeNo: k.malzeme_no, miktar: k.miktar, termin: k.termin ?? b.termin, birimFiyat: k.birim_fiyat,
       tutar: k.tutar, paraBirimi: b.para_birimi, cezaOraniGun: b.gecikme_ceza_orani, cezaTavaniOrani: b.ceza_tavani_orani, odemeVadesiGun: b.odeme_vadesi_gun,
       terminElle: k.termin !== null, partiler: (partiler.get(k.id) ?? []).map((p) => ({ id: p.id, emirTuru: p.emir_turu, adet: p.adet, rotaId: p.rota_id })),
+      teslimTakvimi: takvimCevabi(takvimler.get(k.id)),
       karsilama: k.karsilama,
     }];
   });

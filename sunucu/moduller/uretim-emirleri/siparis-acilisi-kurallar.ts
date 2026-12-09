@@ -1,4 +1,4 @@
-import type { EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { AZAMI_DAGITIM_PARTISI, type EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { SiparisAcilisiAtlamasi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { PROJE_KODU_BICIMI, PROJE_KODU_EN_COK } from '#paylasilan/sozlesme/projeler.ts';
 
@@ -25,12 +25,17 @@ export interface AcilisKalemi {
   partiler: readonly { id: number; emirTuru: EmirTuru; adet: string; rotaId?: number | null | undefined }[];
   // 3429-3 F: "uret" dışındaki kalem emir açmaz (stoktan ya da satın alınarak karşılanır); verilmezse "uret".
   karsilama?: 'uret' | 'stok' | 'satin-al' | undefined;
+  // 4323 a: kalemin teslim takvimi (sırasıyla); boşsa kalem tek terminlidir.
+  teslimTakvimi?: readonly AcilisTakvimSatiri[] | undefined;
 }
+export interface AcilisTakvimSatiri { id: number; adet: string; termin: string }
 export interface AcilisPartisi {
   kalemId: number; kalemSira: number; partiId: number | null; malzemeNo: number; emirTuru: EmirTuru; adet: number | null; teslim: string | null;
   // 3296-3 a: partide elle seçilen rota; boşsa türün rotası.
   rotaId: number | null;
   atlama: SiparisAcilisiAtlamasi | null;
+  // 4323 a: partisiz kalemin teslim takvimi; emir onayda bu satırlarla partilere dağıtılır (takvimDagitimi). Partili eski kalemde boş.
+  takvim: readonly AcilisTakvimSatiri[];
 }
 const tamSayi = (m: string): number | null => {
   const n = Number(m);
@@ -45,11 +50,34 @@ export function acilacakPartiler(kalemler: readonly AcilisKalemi[], siparisTermi
         : !uretilir(k.malzemeNo) ? 'uretilmez' : adet === null ? 'tam-sayi-degil' : null;
       return {
         kalemId: k.id, kalemSira: k.sira, partiId: p.id, malzemeNo: k.malzemeNo, emirTuru: p.emirTuru, adet, teslim: k.termin ?? siparisTermini,
-        rotaId: p.rotaId ?? null, atlama,
+        rotaId: p.rotaId ?? null, atlama, takvim: k.partiler.length === 0 ? k.teslimTakvimi ?? [] : [],
       };
     });
   });
 }
+
+// UE-SA-08 (4323 a): partisiz kalemin iki ya da daha çok satırlı teslim takvimi onayda açılan tek emri satır kadar partiye dağıtır; her
+// parti satırın adedi ve terminidir, satıra bağlıdır. Tek satır ya da boş takvim dağıtılmaz (bugünkü tek emir). Tam sayı olmayan adet ve
+// dağıtım sınırını aşan satır sayısı dağıtılamaz: onay geçer, emir dağıtılmadan kalır ve uyarı döner (yarım dağıtım yok).
+export interface TakvimPartisi { takvimId: number; adet: number; termin: string }
+export const TAKVIM_ADET_TAM_DEGIL = 'teslim takviminde tam sayı olmayan adet var';
+export const TAKVIM_COK_SATIR = `teslim takviminde ${String(AZAMI_DAGITIM_PARTISI)} satırdan çok satır var`;
+export const TAKVIM_ROTA_BEKLIYOR = 'emir rota bekliyor';
+// Dağıtılan partilerden biri ayrı emir olarak açıldıysa (rota farkı) satırlar partilerle eşlenemez; dağıtım bütünüyle geri alınır.
+export const TAKVIM_DAGITIMI_TUTMADI = 'takvim partileri emrin kendi partisi olarak açılamadı';
+export function takvimDagitimi(takvim: readonly AcilisTakvimSatiri[]): { partiler: TakvimPartisi[] } | { ihlal: string } | null {
+  if (takvim.length < 2) return null;
+  if (takvim.length > AZAMI_DAGITIM_PARTISI) return { ihlal: TAKVIM_COK_SATIR };
+  const partiler: TakvimPartisi[] = [];
+  for (const t of takvim) {
+    const adet = tamSayi(t.adet);
+    if (adet === null) return { ihlal: TAKVIM_ADET_TAM_DEGIL };
+    partiler.push({ takvimId: t.id, adet, termin: t.termin });
+  }
+  return { partiler };
+}
+export const takvimDagitimUyarisi = (kalemSira: number, neden: string): string =>
+  `Kalem ${String(kalemSira)}: teslim takvimi partileri açılamadı (${neden.replace(/[.\s]+$/u, '')}); emri Bölme'den dağıtın.`;
 
 // UE-SA-03 (3272-3 a): kendiliğinden açılmış emir işi başlamadıkça siparişi kilitlemez. Ölçüt durum değil emrin üstündeki iştir
 // (Atölye): taslak, arşivlenmemiş, satın alma siparişi ya da stok hareketi bağlanmamış emir dokunulmamıştır (talep kilitlemez). Satın alma ya da stok

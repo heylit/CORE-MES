@@ -18,7 +18,7 @@ import { kapanisCozucusuKaydet } from './kapanis.ts';
 import type { KapanisCozucusu } from './kapanis.ts';
 // 3596: adım ve emir bitince Bildirim Merkezi'ne giden dinleyiciler kendini kaydeder (kapanış açılışı gibi).
 import './is-olayi-bildirimi.ts';
-import { emrinSonAni as emrinSonAniOku } from './sorgular.ts';
+import { emrinSonAni as emrinSonAniOku, emreBagliTakvimSatirlari as emreBagliTakvimSatirlariOku } from './sorgular.ts';
 import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
@@ -534,6 +534,8 @@ export const emirPlanBilgisiYaz = isEmri.planBilgisiYaz;
 // 3244 b, 3254 a: sipariş yeniden onaylanınca bağlı ve başlamamış emirlerin teslimi yeni termine kayar (kablolama.ts bağlar).
 export const emirTeslimleriniSiparisTermineKaydir = isEmri.siparisTerminiYansit;
 // SIP-19 (3254 a): emre bağlı sipariş kalemleri (siparişler onayı geri alınmış siparişte bunları kilitler).
+// 4323 a: açık emre bağlı teslim takvimi satırları (sipariş düzenlemesi adedini değiştirmez).
+export const emreBagliTakvimSatirlari = emreBagliTakvimSatirlariOku;
 export async function emreBagliSiparisSatirlari(db: Db, satirIdleri: readonly number[]): Promise<ReadonlySet<number>> {
   return new Set((await siparisSatirlarininEmirleri(db, satirIdleri)).keys());
 }

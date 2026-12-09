@@ -47,7 +47,7 @@ import type { FasonHareketiOlayi } from './emir-olaylari.ts';
 import type { AdimOnculu, BolmeDurumu, FasonDurumu, IsEmriKaynakTuru, KolDurumu, OnculTuru, UretimYeri } from './kurallar.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
-import { rotaBekliyorIhlali } from './siparis-acilisi-kurallar.ts';
+import { TAKVIM_DAGITIMI_TUTMADI, rotaBekliyorIhlali } from './siparis-acilisi-kurallar.ts';
 import { dilimUstEmirleri } from './sorgular/ust-emir/sorgular.ts';
 import { etkinGirisler as gecmisGirisleri } from './sorgular/gecmis-giris/sorgular.ts';
 import { kuralEtkisiyleGec } from './kural-gecisi.ts';
@@ -897,19 +897,23 @@ export async function teslimBagla(db: Db, kullanici: Kullanici, id: number, suru
   if (ihlal !== null) throw cakisma(ihlal);
   const satir = e.siparisSatiriId === null ? null : (await siparisSatiriOzetleri(db, [e.siparisSatiriId])).get(e.siparisSatiriId) ?? null;
   if (satir === null) throw cakisma(TESLIM_KALEMSIZ);
-  const tarih = teslimIhlali(e.baslangic, satir.termin);
+  // 4323 a: takvim satırına bağlı parti satırın terminine bağlanır.
+  const takvimId = await s.emrinTakvimSatiri(db, id);
+  const termin = satir.teslimTakvimi.find((t) => t.id === takvimId)?.termin ?? satir.termin;
+  const tarih = teslimIhlali(e.baslangic, termin);
   if (tarih !== null) throw dogrulama(tarih, 'teslim');
-  if ((await s.teslimBagla(db, id, e.surum, satir.termin)) === null) throw eskiSurum();
+  if ((await s.teslimBagla(db, id, e.surum, termin)) === null) throw eskiSurum();
   await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId: kullanici.id });
 }
 
 // 3244 b, 3254 a: sipariş onaylandı olayı (geri alınmış onayın yenilenmesi dahil). Satırına bağlı, başlamamış emrin teslimi satırın güncel
 // terminine kayar; başlamış emir ve elle değişmiş (bağsız) teslim olduğu gibi kalır. Değişen emir planı bayat işaretler (yeniden dizilir).
+// 4323 a: takvim satırına bağlı parti emri satırın terminine kayar (kalemin terminine değil); kalemin üst kaydı kalemin terminine.
 export async function siparisTerminiYansit(db: Db, olay: { siparisId: number; kullanici: Kullanici }): Promise<void> {
   for (const satir of await siparisinSatirOzetleri(db, olay.siparisId)) {
-    for (const { id } of await s.bagliTeslimleriKaydir(db, satir.id, satir.termin)) {
-      await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId: olay.kullanici.id });
-    }
+    const kayan = await s.bagliTeslimleriKaydir(db, satir.id, satir.termin);
+    for (const t of satir.teslimTakvimi) kayan.push(...await s.takvimTeslimleriniKaydir(db, t.id, t.termin));
+    for (const { id } of kayan) await isEmirleriDegistiBildir(db, { uretimEmriId: id, kisiId: olay.kullanici.id });
   }
 }
 
@@ -1533,6 +1537,32 @@ export async function partilereDagit(
   rota?: BolmeRotasi,
 ): Promise<{ altEmirIdleri: number[]; ayriEmirIdleri: number[]; anaIptal: boolean }> {
   const acanId = islemDenetle(kullanici, ['uretim-emirleri.bol-birlestir', 'plan.canliya-al']);
+  return dagit(db, kullanici, acanId, id, g, rota);
+}
+
+// 4323 a: sipariş onayında takvimli kalemin emri, açılışla aynı işlemde takvim satırları kadar partiye dağıtılır; her parti satırın adedi ve
+// terminiyle açılır, satıra ve onun terminine bağlanır. Dağıtım açılışın parçasıdır: yetkisi emir açmanındır (çağıran denetler), bölme
+// yetkisi aranmaz. Kural bugünkü dağıtımındır (dagit); reddi çağıran kayıt noktasıyla uyarıya çevirir, yarım dağıtım kalmaz.
+export async function takvimPartilerineDagit(
+  db: Db, kullanici: Kullanici, id: number, partiler: readonly { takvimId: number; adet: number; termin: string }[], rota?: BolmeRotasi,
+): Promise<number[]> {
+  const e = await kilitliUstEmir(db, id);
+  const sonuc = await dagit(db, kullanici, kullanici.id, id, { surum: e.surum, partiler: partiler.map((p) => ({ adet: p.adet })) }, rota);
+  if (sonuc.ayriEmirIdleri.length > 0 || sonuc.altEmirIdleri.length !== partiler.length) throw cakisma(TAKVIM_DAGITIMI_TUTMADI);
+  for (const [i, altId] of sonuc.altEmirIdleri.entries()) {
+    const p = partiler[i]!;
+    const ihlal = teslimIhlali(e.baslangic, p.termin);
+    if (ihlal !== null) throw dogrulama(ihlal, 'teslim');
+    if ((await s.takvimBagla(db, altId, p.takvimId, p.termin)) === null) throw bulunamadi(EMIR_YOK);
+  }
+  return sonuc.altEmirIdleri;
+}
+
+async function dagit(
+  db: Db, kullanici: Kullanici, acanId: number, id: number,
+  g: { surum: number; partiler: readonly { adet: number; emirTuru?: EmirTuru | undefined; rotaId?: number | undefined }[] },
+  rota?: BolmeRotasi,
+): Promise<{ altEmirIdleri: number[]; ayriEmirIdleri: number[]; anaIptal: boolean }> {
   const e = await kilitliUstEmir(db, id);
   surumDenetle(e, g.surum);
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
