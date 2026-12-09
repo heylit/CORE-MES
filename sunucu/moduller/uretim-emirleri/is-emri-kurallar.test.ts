@@ -13,7 +13,7 @@ import {
   BIRLESME_PLANI_VAR, BIRLESME_PLANI_YOK, BIRLESTIRME_EK_ADIM, BOLME_BIRLESME_ADIMI, EK_ADIM_BASLAMIS, EK_ADIM_KALDIR_BASLAMIS,
   EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmePlaniIhlali,
   birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
-  DAGITIM_ADET, DAGITIM_EN_AZ, DAGITIM_EN_COK, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, dagitilacakAdet, ustKaydinGorunenDurumu, ustKaydinKapanisi,
+  DAGITIM_ADET, DAGITIM_EN_AZ, DAGITIM_EN_COK, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, dagitilacakAdet, ustKaydinGorunenDurumu, ustKaydinKapanisi, ustKaydinOzeti,
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
 } from './kurallar.ts';
 import type { UstKaydinPartisi } from './kurallar.ts';
@@ -471,4 +471,9 @@ test('4282 üst kaydın görünen durumu: planlıyken partisi başladıysa Başl
   assert.equal(ustKaydinGorunenDurumu('planli', false), 'planli');
   assert.equal(ustKaydinGorunenDurumu('bitti', true), 'bitti');
   assert.equal(ustKaydinGorunenDurumu('taslak', true), 'taslak');
+  // 4282 D7: "N parti, X adet": iptal ve birleşip kapanan parti sayılmaz; bitmiş parti sayılır.
+  assert.deepEqual(ustKaydinOzeti([
+    { durum: 'planli', birlesti: false, adet: 40 }, { durum: 'bitti', birlesti: false, adet: 30 }, { durum: 'iptal', birlesti: false, adet: 20 }, { durum: 'bitti', birlesti: true, adet: 10 },
+  ]), { parti: 2, adet: 70 });
+  assert.deepEqual(ustKaydinOzeti([]), { parti: 0, adet: 0 });
 });

@@ -73,6 +73,11 @@ test('partilere dağıtım: hızlı doldurma, dağıtılmayan engeli ve üst kay
   const adimTablosu = ana.getByRole('table', { name: 'Adımlar ve hazırlık' });
   await expect(adimTablosu.getByText('Partilerde').first()).toBeVisible();
   await expect(adimTablosu.getByText('Terminale gönderilmedi')).toHaveCount(0);
+  // 4282 D7: sayfa özeti üst kayıtta partileri gösterir; emir adedine sağlam sayımı, adım ilerlemesi ve terminal durumu yok.
+  const ozet = ana.getByRole('group', { name: 'Emrin özeti' });
+  await expect(ozet.getByText('2 parti, 100 adet')).toBeVisible();
+  await expect(ozet.getByText('Partilerde üretilir')).toBeVisible();
+  await expect(ozet.getByText(/Terminale gönderilmedi|Sağlam \/ emir adedi/)).toHaveCount(0);
   await ana.getByRole('button', { name: /işlemleri$/ }).first().click();
   await expect(page.getByRole('menuitem', { name: 'Böl (parti ya da kol)' })).toHaveCount(0);
   await page.keyboard.press('Escape');

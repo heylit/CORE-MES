@@ -243,3 +243,33 @@ describe('üst kayıtta adım tablosu (4282)', () => {
     expect(await within(satirAl(tablo, 30)).findByRole('button', { name: /işlemleri$/ })).toBeTruthy();
   });
 });
+
+// 4282 D7: üretim emri sayfasının kimlik satırı ve özet kartları üst kayıtta adedi ve ilerlemeyi partilerden yazar; "Şu an" bir adımı göstermez.
+describe('üst kayıtta emir sayfası özeti (4282 D7)', () => {
+  const kur = async (ustKayit: boolean) => {
+    const emir = ustKayit ? { ...EMIR, adet: 0, ustKayit: true } : EMIR;
+    sunucuKur(OKUYUCU, {
+      ...yollar,
+      'GET /uretim-emirleri/5': () => json(200, { emir, kayitlar: [], ilerleme: ILERLEME, partiOzeti: ustKayit ? { parti: 2, adet: 40 } : null } satisfies EmirAyrintiCevabi),
+    });
+    ac(ekran, '/uretim-emirleri/5');
+    return screen.findByRole('group', { name: 'Emrin özeti' });
+  };
+  it('üst kayıt: "2 parti, 40 adet", rota ilerlemesi partilerde, şu an "Partilerde üretilir"; sağlam/emir adedi ve OP yok', async () => {
+    const ozet = await kur(true);
+    expect(screen.getByText(/^2 parti, 40 adet · Üst kayıt, partilerde üretilir · Açan/)).toBeTruthy();
+    expect(within(ozet).getByText('2 parti, 40 adet')).toBeTruthy();
+    expect(within(ozet).getByText('Adımlar partilerde yürür')).toBeTruthy();
+    expect(within(ozet).getByText('Partilerde üretilir')).toBeTruthy();
+    expect(within(ozet).getByText('Partilerden biri başladı')).toBeTruthy();
+    expect(within(ozet).queryByText(/Sağlam \/ emir adedi/)).toBeNull();
+    expect(within(ozet).queryByText(/^OP /)).toBeNull();
+  });
+  it('öbür emir değişmez: sağlam / emir adedi, rota yüzdesi ve şu anki adım', async () => {
+    const ozet = await kur(false);
+    expect(screen.getByText(/^40 adet · Deneme Tezgah 1 · Açan/)).toBeTruthy();
+    expect(within(ozet).getByText(/Sağlam \/ emir adedi/)).toBeTruthy();
+    expect(within(ozet).getByText('%33')).toBeTruthy();
+    expect(within(ozet).queryByText('Partilerde üretilir')).toBeNull();
+  });
+});
