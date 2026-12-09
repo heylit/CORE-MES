@@ -112,7 +112,7 @@ import { BekleyenPenceresi, bekleyenBildirimi, cipGorunur, SayacCipi, bekleyenSa
 import { MalzemeCipi } from './MalzemeCipi.tsx';
 import {
   alismaKisiKartiYaz, EKSIK_BITIRME_AYARI, gevsekKuralSayisi, HAZIRLIK_MADDE_BILGISI, HEDEF_ASIMI_AYARI, kisiKartiUyarir, MAKINE_AYRIMI_AYARI, maddeEtkisi, TALIMAT_EKSIGI_AYARI,
-  TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari,
+  EmirDersSeridi, TALIMAT_OKUNDU_MADDESI, kartsizSorarakMi, terminalKipi, useTerminalKurallari,
 } from '../../../uretim-emirleri/disari.ts';
 import { GerekceliOnay } from './GerekceliOnay.tsx';
 import { TalimatTamSayfa } from './TalimatTamSayfa.tsx';
@@ -1582,11 +1582,15 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
   };
   const tamSayfaAc = () => { talimatBekleyen.current = null; ovYaz('talimattam'); };
   const talimatlaraGit = () => { ovYaz(null); if (dar) mvYaz('tl'); else tabYaz('tl'); };
+  // 4320 D4: önceki üretimden notlar talimatların üstünde; önizlemede (salt okunur terminal) okunmaz.
+  const dersEmri = pv ? null : tmiEmirId(o.pkg);
+  const dersIsEmri = pv ? null : tmiIsEmriId(o.pkg);
   const talimatlar = b
     ? <YerelAdimlar key={'oniz:' + siraAnahtari(b)} adimlar={b.pkg && b.pkg.steps} />
     : (
       <>
         <Dugme className="tc-ay1-tl-tamsayfa" simge="expand" onClick={tamSayfaAc}>Tam sayfa</Dugme>
+        {dersEmri !== null && dersIsEmri !== null && <EmirDersSeridi key={`ders:${String(dersIsEmri)}`} emirId={dersEmri} isEmriId={dersIsEmri} />}
         <TalimatListesi key={siraAnahtari(o)} t={tl} durum={o.state} kapali={!uretir} adimlar={o.pkg && o.pkg.steps} isEmriId={tmiIsEmriId(o.pkg)} onizleme={pv} />
       </>
     );

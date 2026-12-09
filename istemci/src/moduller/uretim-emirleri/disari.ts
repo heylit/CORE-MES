@@ -32,3 +32,5 @@ export {
 } from './terminal-kurallari.ts';
 // 4320 D3: emir açma formu seçilen parçanın uygulanmalı notlarını gösterir; işaretliler açılan emrin onayı olarak yazılır.
 export { AcilisDersSeridi, useAcilisDersleri, type AcilisDersleri } from './DersSeridi.tsx';
+// 4320 D4: Üretim Terminali'nde iş emrinin OP'sine ait önceki üretim notları ve operatörün "Okudum" onayı.
+export { EmirDersSeridi } from './DersSeridi.tsx';
