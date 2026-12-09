@@ -69,3 +69,21 @@ export function ozetle(emirler: readonly SayimGirdisi[]): Ozet {
 
 // Plan bitişi (tesis günü) termini aşıyorsa gelecek hafta satırı uyarı taşır; plan yoksa uyarı yok.
 export const planRiski = (planBitis: string | null, termin: string): boolean => planBitis !== null && tesisGunu(Date.parse(planBitis)) > termin;
+
+// --- Bildirim (D3) ---
+
+// Rapor Pazartesi 07:00'de (tesis saati) geçen hafta için hazırdır; o andan sonraki ilk tur gönderir, kaçan tur hafta içinde telafi eder.
+export const RAPOR_SAATI = 7;
+export const raporZamaniGeldi = (an: number | Date): boolean =>
+  +an >= tesisGunBasi(gununHaftasi(tesisGunu(an)).baslangic) + RAPOR_SAATI * 3_600_000;
+
+// Hafta başına tek bildirim: tekil anahtar haftadır.
+export const raporKaynagi = (hafta: string): string => `hafta:${hafta}`;
+
+// Bildirimde yalnız sayılar; e-postaya yalnız başlık ve bağlantı gider (Risk 4318 n2). Boş haftada sıfır değil "yok" yazılır.
+export function raporBildirimi(hafta: string, o: { tamamlanan: number; zamaninda: number | null; bitenAdim: number }): { baslik: string; metin: string } {
+  const parcalar = o.tamamlanan === 0
+    ? ['Tamamlanan emir yok']
+    : [`${String(o.tamamlanan)} emir tamamlandı`, ...(o.zamaninda === null ? [] : [`%${String(Math.round(o.zamaninda * 100))} termininde`])];
+  return { baslik: `Haftalık üretim raporu: ${hafta}`, metin: `${[...parcalar, `${String(o.bitenAdim)} adım bitti`].join(', ')}.` };
+}
