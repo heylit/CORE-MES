@@ -18,6 +18,7 @@ import { isGrubu, isSatirlari, siradakiDugme, type IsSatiri } from '../merkez/is
 import { TalepKalemleri } from './SatirAyrintisi.tsx';
 import { TalepTarihi } from './TalepTarihi.tsx';
 import { useSaIzgara } from './izgara.tsx';
+import { darSirala, useDarEkran } from './dar-ekran.ts';
 import { TalepAlmaPaneli } from './TalepLogodanAl.tsx';
 import { gelisGunu } from '../merkez/kimlik.ts';
 import { STATUS_FILTERS, filteredRequests, kimde, nextStep, render, reqValue } from '../merkez/views.ts';
@@ -127,6 +128,9 @@ export function Talepler() {
   const isler = new Map(isSatirlari().map((s) => [s.r.id, s]));
   // Telefonda sütun dar: hücrede yalnız düğme kalır, işin cümlesi düğmenin başlığında ve ekran okuyucu adındadır.
   const telefon = useTelefon();
+  // 1023 ve altında No sütunu çizilmez (seçim ve açma düğmesi ile birlikte ilk ekranın yarısını alırdı): talep no Talep sütununun alt satırındadır,
+  // Talep ile Sıradaki iş öne gelir.
+  const dar = useDarEkran();
   // Satır adı (seçim ve açma düğmesinin adı) ilk sütundur: talep no ilk kalır.
   const tumSutunlar: Sutun<PurchaseRequest>[] = [
     { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sirala: true, sabit: 'sol', kartta: false, csv: (r) => r.no, hucre: (r) => r.no },
@@ -178,7 +182,7 @@ export function Talepler() {
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu çizilmez; üstte tek kilit notu durur.
   // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); No sütunu solda yapışık kalır, telefonda kart yoktur.
-  const sutunlar = tumSutunlar.filter((x) => !(kilit && x.anahtar === 'value'));
+  const sutunlar = darSirala(tumSutunlar, dar).filter((x) => !(kilit && x.anahtar === 'value'));
   const izgara = useSaIzgara('satin-alma-talepler', sutunlar, {
     simdiki: () => ({ status: V.status, q: V.q, prio: V.prio, dept: V.dept, sort: V.sort, dir: V.dir }),
     uygula: (d) => degistir(() => {

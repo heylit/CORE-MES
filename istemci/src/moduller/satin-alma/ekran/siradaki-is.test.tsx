@@ -25,6 +25,8 @@ const sarmala = () => {
   return render(<QueryClientProvider client={istemci}><MemoryRouter><Talepler /></MemoryRouter></QueryClientProvider>);
 };
 const telefon = (acik: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: acik, media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
+// 768-1023 arası: yalnız dar ekran sorgusu (1023) tutar, telefon sorgusu (767) tutmaz.
+const tablet = () => vi.stubGlobal('matchMedia', (q: string) => ({ matches: q === '(max-width: 1023px)', media: q, addEventListener: () => undefined, removeEventListener: () => undefined }));
 beforeEach(() => {
   document.body.innerHTML = '<main id="main"></main><div id="gres" hidden></div>';
   S.requests = {
@@ -92,10 +94,20 @@ describe('Talepler: Sıradaki iş', () => {
     expect(screen.getByRole('button', { name: 'Aç: ORN-1' })).toBeTruthy();
   });
 
+  it('768-1023 arasında No sütunu yoktur; Talep ilk, Sıradaki iş ikinci, Talep eden ve İstenen termin onu izler; talep no Talep altındadır', () => {
+    tablet();
+    sarmala();
+    const sutunlar = screen.getAllByRole('columnheader').map((h) => h.getAttribute('data-sutun')).filter(Boolean);
+    expect(sutunlar.slice(0, 4)).toEqual(['title', 'is', 'requester', 'need']);
+    expect(sutunlar).not.toContain('no');
+    expect(screen.getByText(/^ORN-1 · ORN Birim/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Aç: ORN talep ORN-1/ })).toBeTruthy();
+  });
+
   it('telefonda hücrede yalnız düğme kalır; işin cümlesi düğmenin başlığında ve adında tam yazılır', () => {
     telefon(true);
     sarmala();
-    const r1 = within(satir('ORN-1'));
+    const r1 = within(screen.getAllByRole('row').find((r) => within(r).queryByText('ORN talep ORN-1', { exact: false }) !== null)!);
     expect(r1.queryByText('Tedarikçilerden teklif isteyin')).toBeNull();
     const dugme = r1.getByRole('button', { name: /^Teklif iste:/ });
     expect(dugme.getAttribute('title')).toBe('Tedarikçilerden teklif isteyin');
