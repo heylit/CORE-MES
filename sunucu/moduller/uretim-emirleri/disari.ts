@@ -46,7 +46,8 @@ export async function acikEmirler(db: Db): Promise<Emir[]> {
 export async function talepEmirSecenekleri(db: Db): Promise<{ id: number; emirNo: string; parcaNo: string; parcaAd: string }[]> {
   const l: { id: number; emirNo: string; parcaNo: string; parcaAd: string }[] = [];
   for (const durum of ACIK_EMIR_DURUMLARI) {
-    for (const e of await emirleriGetir(db, durum, false)) l.push({ id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd });
+    // 4282: üst kayda talep bağlanmaz; ayrılan malzemesi partilere geçmiştir.
+    for (const e of await emirleriGetir(db, durum, false)) if (!e.ustKayit) l.push({ id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd });
   }
   return l;
 }

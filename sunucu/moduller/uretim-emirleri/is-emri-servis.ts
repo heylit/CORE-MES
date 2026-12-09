@@ -1384,13 +1384,14 @@ const isEmriYazisi = (i: IsEmriSatiri, kaynaksiz: boolean, sira = i.sira): IsEmr
 });
 
 // Üst emrin iş emirleri (aday, bileşen ve kontrol listesiyle) kola kopyalanır. İlk kopyalananın makinesi ya da kişisi boş başlar
-// (ilk sistemde ikinci parça atamasızdır); fason firması kalır.
-async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: readonly IsEmriSatiri[], ilkSira: number): Promise<void> {
+// (ilk sistemde ikinci parça atamasızdır); fason firması kalır. 4282: ana emir üst kayıt olunca bölünen adımda kimse kalmaz; partiler
+// o adımın atamasını alır (`ilkAtamaKalir`), yoksa hiçbir parti plan atamadan başlayamazdı.
+async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: readonly IsEmriSatiri[], ilkSira: number, ilkAtamaKalir = false): Promise<void> {
   const idler = kaynak.map((i) => i.id);
   const [adaylar, bilesenler, liste] = [await s.adaylariGetir(db, idler), await s.bilesenleriGetir(db, idler), await s.kontrolListesiGetir(db, idler)];
   const kopyalar: { kaynak: IsEmriSatiri; yeniId: number }[] = [];
   for (const [n, i] of kaynak.entries()) {
-    const yeni = await s.isEmriEkle(db, kolId, isEmriYazisi(i, n === 0 && !fasonMu(i), ilkSira + n));
+    const yeni = await s.isEmriEkle(db, kolId, isEmriYazisi(i, n === 0 && !fasonMu(i) && !ilkAtamaKalir, ilkSira + n));
     for (const a of adaylar.filter((x) => x.isEmriId === i.id)) await s.adayEkle(db, yeni, a);
     for (const b of bilesenler.filter((x) => x.isEmriId === i.id)) await s.bilesenEkle(db, yeni, b);
     for (const m of liste.filter((x) => x.isEmriId === i.id)) await s.adimEkle(db, kolId, m.sira, m.ad, m.aciklama, yeni, m.asama, m.kontrol, m.zorunlu);
@@ -1541,6 +1542,7 @@ export async function partilereDagit(
     }
     kararlar.push({ adet: p.adet, emirTuru: tur, ayri });
   }
+  const ana = dagitimSonrasiAna(durum, adim.sira, adetler.reduce((t, a) => t + a, 0));
   const altEmirIdleri: number[] = [];
   const ayriEmirIdleri: number[] = [];
   const altPartiler: { emirId: number; adet: number }[] = [];
@@ -1553,12 +1555,13 @@ export async function partilereDagit(
       ayriEmirIdleri.push(uretimEmriId);
       continue;
     }
-    const altEmirId = await altPartiyiAc(db, acanId, e, kendi, { adimSira: adim.sira, adet: k.adet, emirTuru: k.emirTuru === e.emirTuru ? undefined : k.emirTuru });
+    const altEmirId = await altPartiyiAc(db, acanId, e, kendi, {
+      adimSira: adim.sira, adet: k.adet, emirTuru: k.emirTuru === e.emirTuru ? undefined : k.emirTuru, ilkAtamaKalir: ana.ustKayit,
+    });
     await siradakiIstasyonuYaz(db, altEmirId);
     altEmirIdleri.push(altEmirId);
     altPartiler.push({ emirId: altEmirId, adet: k.adet });
   }
-  const ana = dagitimSonrasiAna(durum, adim.sira, adetler.reduce((t, a) => t + a, 0));
   if ((await s.dagitimYaz(db, e.id, ana.adet, ana.ustKayit, e.surum)) === null) throw eskiSurum();
   const anaIptal = ana.ustKayit && altEmirIdleri.length === 0;
   // Ayrılan malzeme alt partilere aynı işlemde geçer (Risk p6). Rotası farklı ayrı emir
@@ -1634,7 +1637,7 @@ export async function kilitliEmriBol(
 // Alt partiyi (ya da kolu) açar ve adımlarını kopyalar; ana emrin adedine dokunmaz (çağıran yazar).
 async function altPartiyiAc(
   db: Db, acanId: number, e: UstEmirSatiri, kendi: readonly IsEmriSatiri[],
-  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined },
+  g: { adimSira: number; adet: number; birlesmeOpNo?: number | null | undefined; emirTuru?: EmirTuru | undefined; ilkAtamaKalir?: boolean },
 ): Promise<number> {
   const id = e.id;
   const birlesmeOpNo = g.birlesmeOpNo ?? null;
@@ -1649,7 +1652,7 @@ async function altPartiyiAc(
       : { kod: e.parcaRevizyonKodu, belgeId: e.parcaCizimBelgeId, revizyonId: e.parcaCizimRevizyonId },
   }, acanId);
   const birlesmeSira = birlesmeOpNo === null ? null : kendi.find((i) => i.opNo === birlesmeOpNo)?.sira ?? null;
-  await adimlariKopyala(db, acanId, altEmirId, kolAdimlari(kendi, g.adimSira, birlesmeSira), g.adimSira);
+  await adimlariKopyala(db, acanId, altEmirId, kolAdimlari(kendi, g.adimSira, birlesmeSira), g.adimSira, g.ilkAtamaKalir === true);
   return altEmirId;
 }
 

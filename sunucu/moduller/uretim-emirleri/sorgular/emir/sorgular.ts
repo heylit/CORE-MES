@@ -26,6 +26,8 @@ export interface EmirSatiri {
   saglamAdet: number | null;
   surum: number;
   rotaBekliyor: boolean;
+  // 4282: partilere dağıtılmış ana emir (üst kayıt) üretmez; terminal komutları ve açık emir okumaları onu dışarıda bırakır.
+  ustKayit: boolean;
 }
 
 export interface KayitSatiri {
@@ -46,7 +48,7 @@ export interface KayitSatiri {
 const EMIR = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", e.adet,
   e.istasyon_id AS "istasyonId", e.durum, e.acan_id AS "acanId", ${ISO('e.acilma')} AS acilma,
   ${NULLU_ISO('e.baslama')} AS baslama, ${NULLU_ISO('e.bitis')} AS bitis, ${NULLU_ISO('e.iptal')} AS iptal,
-  e.saglam_adet AS "saglamAdet", e.malzeme_no AS "malzemeNo", e.surum, e.rota_bekliyor AS "rotaBekliyor"`;
+  e.saglam_adet AS "saglamAdet", e.malzeme_no AS "malzemeNo", e.surum, e.rota_bekliyor AS "rotaBekliyor", e.ust_kayit AS "ustKayit"`;
 
 // Birleşmiş partilerin hedef emri (kart #262); birleşmemiş emir listede yoktur.
 export function birlesmeHedefleri(db: Db, emirIdleri: readonly number[]): Promise<{ id: number; hedefId: number; hedefNo: string }[]> {

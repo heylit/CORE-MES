@@ -26,7 +26,7 @@ import {
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
-import { ATAMA_DURUSTA, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, kartsizBaslatmaIhlali, otomatikKontrolMu } from './kurallar.ts';
+import { ATAMA_DURUSTA, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, kartsizBaslatmaIhlali, otomatikKontrolMu } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
@@ -455,9 +455,13 @@ async function emirdenCevap(db: Db, id: number, yedekIstasyonId: number | null =
   return { emir };
 }
 
-async function kilitliEmir(db: Db, id: number): Promise<EmirSatiri> {
+// 4282 Risk p2: partilere dağıtılmış ana emir üretmez; üretim yazan her terminal ve SmartES komutu (başlat, devam, devral, sayım, hurda,
+// bitir) emri burada kilitler ve tek yerde reddedilir. Üretim yazmayan komut (bekletmeyi kaldırma, eski sayımın kalite kararı, adım notu)
+// `uretim` false ile gelir.
+async function kilitliEmir(db: Db, id: number, uretim = true): Promise<EmirSatiri> {
   const satir = await sorgular.emirKilitle(db, id);
   if (satir === null) throw bulunamadi(EMIR_YOK);
+  if (uretim && satir.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
   return satir;
 }
 
@@ -615,8 +619,10 @@ async function emirEksiBitisUyarisi(db: Db, emir: EmirSatiri): Promise<string | 
   return emirEksiUyarisi(adimlar);
 }
 
+// 4282: üst kayıt açık emir değildir (işi partilerdedir); Arkon paketi, takımhane, stok panosu, kalite, atölye, markalama, toplantı ve plan
+// bu listeden okur.
 export async function emirleriListele(db: Db, durum: EmirDurumu | undefined): Promise<{ emirler: Emir[] }> {
-  return { emirler: await emirlereCevir(db, await sorgular.emirleriGetir(db, durum ?? null, true)) };
+  return { emirler: await emirlereCevir(db, (await sorgular.emirleriGetir(db, durum ?? null, true)).filter((e) => !e.ustKayit)) };
 }
 
 // Salt okunur liste: istasyonsuz emirler yalnız istenirse gelir; Atölye, Stok ve Arkon'un açık emir okuması istasyonlu kalır.
@@ -625,7 +631,9 @@ export async function izlemeListesi(
 ): Promise<{ emirler: IzlemeEmri[] }> {
   // Adımlar arasında satır 'planli' iken görünen durum 'basladi'dir: açık durumlarla süzme görünen durumla yapılır.
   const acikSuzgec = durum === 'planli' || durum === 'basladi';
-  const emirler = await izlemeyeCevir(db, await gizlileriAyikla(db, await sorgular.emirleriGetir(db, acikSuzgec ? null : durum ?? null, !istasyonsuzDahil, hepsi)));
+  const satirlar = await sorgular.emirleriGetir(db, acikSuzgec ? null : durum ?? null, !istasyonsuzDahil, hepsi);
+  // 4282: üst kaydın açık adımları çalışmaz; haritada ve atölye listesinde partileri görünür.
+  const emirler = await izlemeyeCevir(db, await gizlileriAyikla(db, satirlar.filter((e) => !e.ustKayit || !(ACIK_EMIR_DURUMLARI as readonly EmirDurumu[]).includes(e.durum))));
   return { emirler: acikSuzgec ? emirler.filter((e) => e.durum === durum) : emirler };
 }
 
@@ -654,7 +662,7 @@ export async function bitenEmirler(
 // Tek açık emir, listedeki biçimiyle (acikEmirler'in tek kayıtlık karşılığı); açık değilse, terminale düşmemişse ya da yoksa null.
 export async function acikEmir(db: Db, id: number): Promise<Emir | null> {
   const satir = await sorgular.emirBul(db, id);
-  if (satir === null || satir.istasyonId === null || !(ACIK_EMIR_DURUMLARI as readonly EmirDurumu[]).includes(satir.durum)) return null;
+  if (satir === null || satir.istasyonId === null || satir.ustKayit || !(ACIK_EMIR_DURUMLARI as readonly EmirDurumu[]).includes(satir.durum)) return null;
   return (await emirlereCevir(db, [satir]))[0] ?? null;
 }
 
@@ -685,7 +693,7 @@ export async function emirBeklet(db: Db, kisiId: number, id: number, g: BekletGo
 }
 
 export async function emirBekletmeKaldir(db: Db, kisiId: number, id: number): Promise<EmirAyrintiCevabi> {
-  await kilitliEmir(db, id);
+  await kilitliEmir(db, id, false);
   const ihlal = bekletmeKaldirmaIhlali((await sorgular.aktifBekletmeler(db, [id])).length > 0);
   if (ihlal !== null) throw cakisma(ihlal);
   await sorgular.bekletmeOlayiEkle(db, { uretimEmriId: id, olay: 'devam', neden: null, not: null, kisiId, an: await sorgular.anAl(db) });
@@ -1272,7 +1280,7 @@ export async function emirSayim(
 export async function kararliSayimiSonuclandir(
   db: Db, kisiId: number, id: number, karar: KaliteKarari, isEmriId: number | null = null,
 ): Promise<{ emir: Emir; adet: number }> {
-  await kilitliEmir(db, id);
+  await kilitliEmir(db, id, false);
   // 1080 a: iki onayla tamamlanan emrin sayımı değişmez; önce müdür geri açar.
   if ((await sorgular.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const an = await sorgular.anAl(db);
@@ -1527,7 +1535,7 @@ export async function terminalSartnameleri(db: Db, kullanici: Kullanici, emirId:
 
 // 2098-9 a: "sonraki sefere not". Not ürün + OP + adım sırasına yazılır; aynı adımda sonraki emirde "geçen sefer" olarak okunur.
 export async function adimNotuYaz(db: Db, kisiId: number, emirId: number, adimId: number, metin: string): Promise<AdimCevabi> {
-  const emir = await kilitliEmir(db, emirId);
+  const emir = await kilitliEmir(db, emirId, false);
   await kapsaminda(db, kisiId, istasyonu(emir), { emirId: emir.id });
   const adim = (await sorgular.adimlariGetir(db, emirId)).find((a) => a.id === adimId);
   if (adim === undefined) throw bulunamadi(ADIM_YOK);
