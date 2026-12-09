@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { otifOzeti, otifSatiri, type OtifSatirSonucu } from '#paylasilan/otif.ts';
 import type { TeslimPerformansiCevabi, TeslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { teslimBirimleri } from './kurallar.ts';
@@ -15,8 +16,6 @@ export type TeslimSevkiCozucusu = (db: Db, satirIdleri: readonly number[]) => Pr
 let cozucu: TeslimSevkiCozucusu | null = null;
 export function teslimSevkiCozucusuKaydet(c: TeslimSevkiCozucusu | null): void { cozucu = c; }
 
-// Kural 2 (erken sınır) ayarı D1'de tek ayardır ve boştur: sınır yok (kullanıcının varsayılanı).
-const ERKEN_SINIR_GUN: number | null = null;
 
 export async function teslimPerformansi(db: Db, q: TeslimPerformansiSorgusu, simdi: number = Date.now()): Promise<TeslimPerformansiCevabi> {
   if (cozucu === null) throw new Error('Teslim performansı için sevk çözücüsü kayıtlı değil (kablolama.ts).');
@@ -25,7 +24,8 @@ export async function teslimPerformansi(db: Db, q: TeslimPerformansiSorgusu, sim
   const sevkler = await cozucu(db, kalemler.map((k) => k.id));
   const firmalar = await firmaAdlari(db, kalemler.map((k) => k.firmaId));
   const kartlar = await malzemeOzetleri(db, kalemler.map((k) => k.malzemeNo));
-  const ayar = { rapor, erkenSinirGun: ERKEN_SINIR_GUN };
+  // Kural 2: erken sınır sistem ayarıdır; boş (varsayılan) = sınır yok.
+  const ayar = { rapor, erkenSinirGun: await sistemAyariOku(db, 'siparisler.teslim-erken-sinir-gun') };
   const sonuclar: OtifSatirSonucu[] = [];
   const satirlar = kalemler.flatMap((k) => {
     const kart = kartlar.get(k.malzemeNo);

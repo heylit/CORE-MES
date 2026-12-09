@@ -146,6 +146,22 @@ describe('siparisler teslim performansı (4324 D1, gerçek PostgreSQL)', () => {
     assert.deepEqual(c.satirlar.map((x) => [x.takvimSira, x.termin]), [[2, '2027-06-05']]);
   });
 
+  test('kural 2: erken sınır ayarı boşken erken sevk zamanında; ayarı aşan erken sevk OTD Hayır, sınırdaki Evet (4324 D1c)', async () => {
+    const f = await firma('ORN-Musteri TP-6');
+    const k = await kalem(await siparis(f, '2027-07-15'), 1, '10');
+    await kalemCikisi(k, f, null, '10', '2027-07-05T10:00:00+03:00');
+    const otd = async () => (await performans(`baslangic=2027-07-01&bitis=2027-07-31&rapor=2027-07-20&firmaId=${String(f)}`)).satirlar.map((x) => [x.otd, x.sapmaGun]);
+    const ayar = (deger: string) => o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('siparisler.teslim-erken-sinir-gun', $1::jsonb, $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [deger, yoneticiId]);
+    assert.deepEqual(await otd(), [['evet', -10]]);
+    await ayar('9');
+    assert.deepEqual(await otd(), [['hayir', -10]]);
+    await ayar('10');
+    assert.deepEqual(await otd(), [['evet', -10]]);
+    await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'siparisler.teslim-erken-sinir-gun'");
+  });
+
   test('siparis okuma yetkisi olmayan 403; geçersiz dönem 400', async () => {
     const r = await oku(operator, 'baslangic=2027-01-01&bitis=2027-01-31');
     assert.equal(r.statusCode, 403, r.body);

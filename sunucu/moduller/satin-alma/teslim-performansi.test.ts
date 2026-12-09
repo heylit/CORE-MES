@@ -130,6 +130,22 @@ describe('satin-alma teslim performansı (4324 D2, gerçek PostgreSQL)', () => {
     assert.deepEqual(hepsi.satirlar.filter((x) => x.firma.id === b).map(ozet), [[1, '2026-12-06', '2026-12-06', '4', 0, 'evet', 'evet', 'evet']]);
   });
 
+  test('kural 2: erken sınır ayarı boşken erken kabul zamanında; ayarı aşan erken kabul OTD Hayır, sınırdaki Evet (4324 D1c)', async () => {
+    const f = await tedarikci('ORN-Tedarikçi C');
+    const s = await siparis(f, '2026-12-15', [['10', null, true]]);
+    await kabul(s.satirlar[0]!, '10', '2026-12-05T10:00:00+03:00');
+    const otd = async () => (await performans(`baslangic=2026-12-01&bitis=2026-12-31&rapor=2026-12-20&firmaId=${String(f)}`)).satirlar.map((x) => [x.otd, x.sapmaGun]);
+    const ayar = (deger: string) => o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.teslim-erken-sinir-gun', $1::jsonb, $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [deger, kisiId]);
+    assert.deepEqual(await otd(), [['evet', -10]]);
+    await ayar('9');
+    assert.deepEqual(await otd(), [['hayir', -10]]);
+    await ayar('10');
+    assert.deepEqual(await otd(), [['evet', -10]]);
+    await o().sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.teslim-erken-sinir-gun'");
+  });
+
   test('satın almayı okumayan 403; ters dönem 400', async () => {
     assert.equal((await oku(operator, 'baslangic=2026-12-01&bitis=2026-12-31')).statusCode, 403);
     assert.equal((await oku(yonetici, 'baslangic=2026-12-31&bitis=2026-12-01')).statusCode, 400);

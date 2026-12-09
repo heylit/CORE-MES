@@ -2,21 +2,21 @@ import type { Db } from '#cekirdek/db.ts';
 import { otifOzeti, otifSatiri, type OtifSatirSonucu } from '#paylasilan/otif.ts';
 import type { TeslimPerformansiCevabi, TeslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { performansSatirlari } from './sorgular.ts';
 
 // 4324 a (D2): tedarikçi teslim performansı, müşteri tarafıyla aynı kural (paylasilan/otif.ts). Fiili gün mal kabul günüdür (satın alma
 // teslim kaydı, tesis günü); eksi kayıt (düzeltme, iade) net teslimi düşürür, fiili günü taşımaz.
-// Kural 2 (erken sınır) ayarı müşteri tarafıyla birlikte gelir; şimdilik boş: sınır yok (kullanıcının varsayılanı).
-const ERKEN_SINIR_GUN: number | null = null;
 
 export async function teslimPerformansi(db: Db, q: TeslimPerformansiSorgusu, simdi: number = Date.now()): Promise<TeslimPerformansiCevabi> {
   const rapor = q.rapor ?? tesisGunu(simdi);
   const satirlar = await performansSatirlari(db, { baslangic: q.baslangic, bitis: q.bitis, firmaId: q.firmaId ?? null });
   const firmalar = await firmaAdlari(db, satirlar.flatMap((s) => (s.firmaId === null ? [] : [s.firmaId])));
   const kartlar = await malzemeOzetleri(db, satirlar.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo])));
-  const ayar = { rapor, erkenSinirGun: ERKEN_SINIR_GUN };
+  // Kural 2: erken sınır sistem ayarıdır; boş (varsayılan) = sınır yok.
+  const ayar = { rapor, erkenSinirGun: await sistemAyariOku(db, 'satin-alma.teslim-erken-sinir-gun') };
   const sonuclar: OtifSatirSonucu[] = [];
   const cikti = satirlar.map((s) => {
     const teslimler = s.teslimler.map((x) => ({ gun: tesisGunu(Date.parse(x.zaman)), adet: x.miktar }));
