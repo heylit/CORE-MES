@@ -235,6 +235,28 @@ async function urunAdayiniAc(db: Db, emirId: number, gerekce: string | null, yaz
   return k.id;
 }
 
+// 4315: fason hizmet siparişinin alımı (dönüş) açılırken adımın gidişi de kalem olur; satın almanın yazdığı serbest kalemdir, hazırlığı
+// adımın sırasından. Açık gidiş varsa yenisi açılmaz; bağ yalnız gidişin dönüşü yoksa kurulur (sevkiyat_bekleyen_donus_tek). Adımın bir
+// kısmı daha önce gönderildiyse kalan için gidiş açılır ama alım bağlanmaz: gönderilmiş parçanın dönüşü yeni gidişi beklemez. Adım
+// bulunamazsa ya da gidecek parça kalmadıysa gidiş yoktur, alım bugünkü gibi bağsız açılır.
+export async function fasonAlimininGidisi(db: Db, a: { isEmriId: number; firmaId: number; tasima: Tasima; kisiId: number }): Promise<number | null> {
+  const acik = await sorgu.acikFasonGidisi(db, a.isEmriId);
+  if (acik !== null) return acik.donusVar ? null : acik.id;
+  const fasonlar = await fasonIsEmirleri(db);
+  const f = fasonlar.find((x) => x.isEmriId === a.isEmriId);
+  if (f === undefined) return null;
+  const g = (await fasonGonderimiOku(db, [a.isEmriId], fasonlar)).get(a.isEmriId);
+  // Adaylarla aynı ölçü: sırası gelmiş adımın gönderilebilir parçası bittiyse gidiş yok.
+  if (g === undefined || g.gonderilen >= g.gonderilebilir && g.siradaki) return null;
+  const adet = fasonAdayiHazir(g) ? g.gonderilebilir - g.gonderilen : f.adet - g.gonderilen;
+  if (adet <= 0) return null;
+  const gidis = await sorgu.bekleyenEkle(db, {
+    kaynak: 'fason', yon: 'gidis', uretimEmriId: f.uretimEmriId, fasonHareketId: null, talepId: null, firmaId: a.firmaId, malzemeNo: f.malzemeNo,
+    adet: String(adet), istenenTarih: null, isId: null, isEmriId: a.isEmriId, serbest: { tasima: a.tasima, yer: 'satin-alma', kisiId: a.kisiId, erken: null },
+  });
+  return g.gonderilen > 0 ? null : gidis?.id ?? null;
+}
+
 async function fasonAdayiniAc(db: Db, isEmriId: number, gerekce: string | null, yazan: Yazan, yazi: (hazir: boolean) => SerbestYazisi): Promise<number> {
   const fasonlar = await fasonIsEmirleri(db);
   const f = fasonlar.find((x) => x.isEmriId === isEmriId);
