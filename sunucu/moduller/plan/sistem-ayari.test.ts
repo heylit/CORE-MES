@@ -20,10 +20,10 @@ describe('plan (gerçek PostgreSQL): sistem ayarları', () => {
   const satir = (l: PlanSistemAyarlariCevabi, anahtar: string): PlanSistemAyariSatiri => l.ayarlar.find((x) => x.ayar.anahtar === anahtar)!;
   const yaz = (k: string, anahtar: string, deger: unknown, beklenen: unknown) => istek(k, 'POST', `/plan/sistem-ayarlari/${anahtar}/degistir`, { deger, beklenen });
 
-  test('okuma yalnız beş plan. ayarını verir; planlama sayfasını gören herkes okur, görmeyen okuyamaz', async () => {
+  test('okuma yalnız altı plan. ayarını verir; planlama sayfasını gören herkes okur, görmeyen okuyamaz', async () => {
     for (const k of [cerez.plMudur, cerez.uMudur, c.planlama, c.yonetici]) {
       assert.deepEqual((await oku(k)).ayarlar.map((x) => x.ayar.anahtar),
-        ['plan.dort-goz', 'plan.motor-ufuk-gun', 'plan.motor-dilim-dk', 'plan.tipli-girdi', 'plan.bakim-girdisi']);
+        ['plan.dort-goz', 'plan.motor-ufuk-gun', 'plan.motor-dilim-dk', 'plan.tipli-girdi', 'plan.bakim-girdisi', 'plan.hesap-suresi-sn']);
     }
     assert.equal((await istek(c.operator, 'GET', '/plan/sistem-ayarlari')).statusCode, 403);
     const ufuk = satir(await oku(cerez.plMudur), 'plan.motor-ufuk-gun');
@@ -56,6 +56,22 @@ describe('plan (gerçek PostgreSQL): sistem ayarları', () => {
     // Yönetici dört göze yazar ve geri alır.
     assert.equal((await yaz(c.yonetici, 'plan.dort-goz', true, false)).statusCode, 200);
     assert.equal((await yaz(c.yonetici, 'plan.dort-goz', false, true)).statusCode, 200);
+  });
+
+  test('4299 a: plan hesap süresi yalnız yöneticide; 30 ile 600 arası tam saniye, varsayılan 120', async () => {
+    const s = satir(await oku(cerez.plMudur), 'plan.hesap-suresi-sn');
+    assert.deepEqual([s.ayar.deger, s.guncelleyen], [120, null], 'hiç yazılmamış süre varsayılandadır');
+    for (const k of [cerez.plMudur, cerez.uMudur, c.planlama, c.mudur]) assert.equal((await yaz(k, 'plan.hesap-suresi-sn', 300, 120)).statusCode, 403);
+    assert.equal(satir(await oku(c.yonetici), 'plan.hesap-suresi-sn').ayar.deger, 120, 'reddedilen yazma değeri değiştirmez');
+    assert.equal((await yaz(c.yonetici, 'plan.hesap-suresi-sn', 29, 120)).statusCode, 400, 'en az 30');
+    assert.equal((await yaz(c.yonetici, 'plan.hesap-suresi-sn', 601, 120)).statusCode, 400, 'en çok 600');
+    assert.equal((await yaz(c.yonetici, 'plan.hesap-suresi-sn', null, 120)).statusCode, 400, 'boş');
+    assert.equal((await yaz(c.yonetici, 'plan.hesap-suresi-sn', 'yüz', 120)).statusCode, 400, 'metin');
+    assert.equal((await yaz(c.yonetici, 'plan.hesap-suresi-sn', 90.5, 120)).statusCode, 400, 'ondalıklı');
+    assert.equal((await yaz(c.yonetici, 'plan.hesap-suresi-sn', 30, 120)).statusCode, 200, 'alt sınır');
+    assert.equal((await yaz(c.yonetici, 'plan.hesap-suresi-sn', 600, 30)).statusCode, 200, 'üst sınır');
+    assert.equal(satir(await oku(cerez.plMudur), 'plan.hesap-suresi-sn').ayar.deger, 600);
+    assert.equal((await yaz(c.yonetici, 'plan.hesap-suresi-sn', 120, 600)).statusCode, 200);
   });
 
   test('D2: yalnız plan. anahtarları; başka modülün ayarına bu uçtan yazılmaz, ayarlar.yaz hiçbir planlama rolünde yoktur', async () => {
