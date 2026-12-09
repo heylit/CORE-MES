@@ -1813,14 +1813,15 @@ export function kokNedenleriOku(db: Db, siparisIdleri: readonly number[]): Promi
     [[...new Set(siparisIdleri)]],
   );
 }
-// Cevaptaki satır anahtarı ('kalem:<satır>' ya da 'takvim:<takvim satırı>') ölçülen siparişin birimine çözülür; ölçülmeyen (taslak, iptal) yok sayılır.
+// Cevaptaki satır anahtarı ('kalem:<satır>' ya da 'takvim:<takvim satırı>') ölçülen siparişin birimine çözülür; ölçülmeyen (taslak, iptal) ve takvimli kalemin kalem anahtarı (birimi takvim satırıdır) yok sayılır.
 export interface PerformansBirimi { siparisId: number; kalemSira: number; takvimSira: number; termin: string | null }
 export function performansBirimiBul(db: Db, tur: 'kalem' | 'takvim', id: number): Promise<PerformansBirimi | null> {
   return db.tek<PerformansBirimi>(
     tur === 'kalem'
       ? `SELECT s.id AS "siparisId", k.sira AS "kalemSira", 0 AS "takvimSira", to_char(COALESCE(k.termin, s.termin), 'YYYY-MM-DD') AS termin
            FROM siparisler_siparis_satiri k JOIN siparisler_siparis s ON s.id = k.siparis_id
-          WHERE k.id = $1 AND s.durum IN ('onayli', 'kapandi')`
+          WHERE k.id = $1 AND s.durum IN ('onayli', 'kapandi')
+            AND NOT EXISTS (SELECT 1 FROM siparisler_teslim_takvimi t WHERE t.satir_id = k.id)`
       : `SELECT s.id AS "siparisId", k.sira AS "kalemSira", t.sira AS "takvimSira", to_char(t.termin, 'YYYY-MM-DD') AS termin
            FROM siparisler_teslim_takvimi t JOIN siparisler_siparis_satiri k ON k.id = t.satir_id JOIN siparisler_siparis s ON s.id = k.siparis_id
           WHERE t.id = $1 AND s.durum IN ('onayli', 'kapandi')`,

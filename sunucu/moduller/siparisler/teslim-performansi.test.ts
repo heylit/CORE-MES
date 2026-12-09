@@ -195,6 +195,8 @@ describe('siparisler teslim performansı (4324 D1, gerçek PostgreSQL)', () => {
     assert.equal((await ok({ anahtar: `kalem:${String(k1)}`, kod: 'diger', aciklama: 'ORN-açıklama' }) as { kokNeden: { aciklama: string } }).kokNeden.aciklama, 'ORN-açıklama');
     assert.equal((await yaz(yonetici, { anahtar: `kalem:${String(k1)}`, kod: 'uydurma' })).statusCode, 400);
     assert.equal((await yaz(yonetici, { anahtar: 'kalem:999999', kod: 'malzeme' })).statusCode, 404);
+    // Takvimli kalemin ölçü birimi takvim satırıdır: kalem anahtarı okunmayan (yetim) kayıt yazmaz (Risk bilgi notu).
+    assert.equal((await yaz(yonetici, { anahtar: `kalem:${String(k2)}`, kod: 'malzeme' })).statusCode, 404);
     assert.equal((await yaz(yonetici, { anahtar: 'siparis:1', kod: 'malzeme' })).statusCode, 404);
     const taslak = await kalem(await siparis(f, '2027-08-10', 'taslak'), 1, '1');
     assert.equal((await yaz(yonetici, { anahtar: `kalem:${String(taslak)}`, kod: 'malzeme' })).statusCode, 404);
