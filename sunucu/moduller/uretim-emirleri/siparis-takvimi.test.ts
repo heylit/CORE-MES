@@ -2,12 +2,10 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { after, before, describe, test } from 'node:test';
 import type { FastifyInstance } from 'fastify';
-import { kayitNoktasi } from '#cekirdek/db.ts';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { ISLEMLER } from '#paylasilan/islemler.ts';
 import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SiparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import type { TerminOnerileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -15,8 +13,6 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { takvimPartilerineDagit } from './is-emri-servis.ts';
-import { bolmeCozuculeri } from './siparis-acilisi.ts';
 import { TAKVIM_ADET_TAM_DEGIL, TAKVIM_ROTA_BEKLIYOR, takvimDagitimUyarisi } from './siparis-acilisi-kurallar.ts';
 
 // 4323 a (D2): sipariş kaleminin teslim takvimi onayda emri partilere dağıtır; termin zinciri satır başına yürür. Tarihler sabittir (now() yok),
@@ -74,7 +70,7 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
   }
   interface Kalem { malzemeNo: number; miktar: string; termin: string; takvim?: readonly (readonly [string, string])[] }
   // Sipariş taslak yazılır (takvim satırı adet ve termin; kalem termini en geç satırdır, D1 kuralı), sonra uçtan onaylanır.
-  async function siparisOnayla(kalemler: readonly Kalem[]): Promise<{ id: number; satirlar: number[]; takvim: number[][] }> {
+  async function siparisOnayla(kalemler: readonly Kalem[], onayOncesi?: (takvim: number[][]) => Promise<void>): Promise<{ id: number; satirlar: number[]; takvim: number[][] }> {
     sayac += 1;
     const id = await tek(
       `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
@@ -91,6 +87,7 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
       satirlar.push(satir);
       takvim.push(idler);
     }
+    await onayOncesi?.(takvim);
     await tamam(c.yazan, 'POST', `/siparisler/${id}/onayla`, { surum: 1 });
     return { id, satirlar, takvim };
   }
@@ -151,17 +148,27 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     assert.deepEqual(a.satirlar.map((x) => x.dagitimUyarisi), [takvimDagitimUyarisi(1, TAKVIM_ROTA_BEKLIYOR), takvimDagitimUyarisi(2, TAKVIM_ADET_TAM_DEGIL)]);
   });
 
-  test('4323 dağıtım reddi, yarım parti yok: dağıtımın son yazısı reddedilirse kayıt noktası bütün partileri geri alır, emir dağıtılmamış kalır', async () => {
+  test('4323 dağıtım reddi, yarım parti yok: onay yolunda dağıtımın son yazısı reddedilirse kayıt noktası bütün partileri geri alır; onay geçer, emir dağıtılmamış kalır, uyarı okunur', async () => {
     const urun = await rotaliUrun();
-    const s = await siparisOnayla([{ malzemeNo: urun, miktar: '10', termin: '2027-01-20' }]);
-    const [e] = await emirler(s.satirlar[0]!);
-    const kullanici = { id: yoneticiId, ad: 'Deneme Yönetici', islemler: [...ISLEMLER] };
-    const sonuc = await o().vt.tx((db) => kayitNoktasi(db, () => takvimPartilerineDagit(db, kullanici, e!.id, [
-      { takvimId: 2147483000, adet: 4, termin: '2027-01-10' }, { takvimId: 2147483001, adet: 6, termin: '2027-01-20' },
-    ], bolmeCozuculeri())));
-    assert.equal(sonuc.tamam, false);
-    assert.deepEqual((await emirler(s.satirlar[0]!)).map((x) => [x.ust, x.adet, x.ustKayit, x.takvim]), [[null, 10, false, null]]);
-    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [e!.id]))?.n, 0);
+    // İkinci takvim satırına bağlama kısıt hatasıyla reddedilir (ilk parti yazılmış olur); tetikleyici yalnız bu testte durur.
+    const ret = async (takvim: number[][]) => {
+      await o().sahip.sorgu(`CREATE FUNCTION orn_takvim_reddi() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.siparis_takvim_id = ${String(takvim[0]![1])} THEN RAISE EXCEPTION 'deneme reddi' USING ERRCODE = '23514'; END IF; RETURN NEW; END $$`);
+      await o().sahip.sorgu('CREATE TRIGGER orn_takvim_reddi BEFORE UPDATE OF siparis_takvim_id ON uretim_emri FOR EACH ROW EXECUTE FUNCTION orn_takvim_reddi()');
+    };
+    let s: Awaited<ReturnType<typeof siparisOnayla>>;
+    try {
+      s = await siparisOnayla([{ malzemeNo: urun, miktar: '10', termin: '2027-01-20', takvim: [['4', '2027-01-10'], ['6', '2027-01-20']] }], ret);
+    } finally {
+      await o().sahip.sorgu('DROP TRIGGER IF EXISTS orn_takvim_reddi ON uretim_emri');
+      await o().sahip.sorgu('DROP FUNCTION IF EXISTS orn_takvim_reddi()');
+    }
+    assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM siparisler_siparis WHERE id = $1', [s.id]))?.durum, 'onayli');
+    const liste = await emirler(s.satirlar[0]!);
+    assert.deepEqual(liste.map((x) => [x.ust, x.adet, x.ustKayit, x.takvim]), [[null, 10, false, null]]);
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [liste[0]!.id]))?.n, 0);
+    const a = await acilis(s.id);
+    assert.deepEqual(a.satirlar.map((x) => x.dagitimUyarisi), [takvimDagitimUyarisi(1, 'emir dağıtılmadı')]);
   });
 
   test('4323 zincir (3253 b): onay geri alınır, takvim terminleri kayar, yeniden onay; bağlı başlamamış parti kayar, başlamış ve elle değişmiş kaymaz, öneri satırın termini', async () => {
