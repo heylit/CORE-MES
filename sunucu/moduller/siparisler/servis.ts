@@ -43,6 +43,19 @@ async function kalemPartileri(db: Db, satirIdleri: number[]): Promise<Map<number
   return harita;
 }
 
+async function kalemTakvimleri(db: Db, satirIdleri: number[]): Promise<Map<number, sorgular.TakvimSatiri[]>> {
+  const harita = new Map<number, sorgular.TakvimSatiri[]>();
+  for (const t of await sorgular.takvimleriGetir(db, satirIdleri)) harita.set(t.satir_id, [...(harita.get(t.satir_id) ?? []), t]);
+  return harita;
+}
+
+const takvimCevabi = (l: readonly sorgular.TakvimSatiri[] | undefined) => (l ?? []).map((t) => ({ id: t.id, sira: t.sira, adet: t.adet, termin: t.termin }));
+
+// 4323 a: emre bağlı takvim satırı silinemez; FK metni yerine kullanıcının yapacağını söyleyen ileti.
+const TAKVIM_KISITLARI = {
+  uretim_emri_siparis_takvim: { ileti: 'Bu teslim satırının emri açıldı; önce emirde değiştirin.', alan: 'satirlar' },
+} as const;
+
 async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
   const adlar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
   const arsivleyenler = await kisiAdlari(db, satirlar.flatMap((s) => (s.arsivleyen_id === null ? [] : [s.arsivleyen_id])));
@@ -61,6 +74,7 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
   const kartlar = await malzemeOzetleri(db, nolar);
   const ayrintilar = await malzemeSatinAlmaAyrintilari(db, nolar);
   const partiler = await kalemPartileri(db, kalemler.map((k) => k.id));
+  const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
   const bagli = await emreBagliKalemlerOku(db, kalemler.map((k) => k.id));
   const revizyonlar = await revizyonBilgileri(db, nolar);
   return kalemler.map((k) => {
@@ -70,6 +84,7 @@ async function kalemleriCevir(db: Db, kalemler: KalemSatiri[]): Promise<SiparisS
       aciklamalar: ayrintilar.get(k.malzeme_no)?.aciklamalar ?? [], birim: kart?.birim ?? null,
       miktar: k.miktar, birimFiyat: k.birim_fiyat, tutar: k.tutar, termin: k.termin, aciklama: k.aciklama,
       partiler: (partiler.get(k.id) ?? []).map((p) => ({ id: p.id, emirTuru: p.emir_turu, adet: p.adet, rotaId: p.rota_id })),
+      teslimTakvimi: takvimCevabi(takvimler.get(k.id)),
       karsilama: k.karsilama,
       emreBagli: bagli.has(k.id),
       revizyon: kalemRevizyonu(k.malzeme_no, revizyonlar.get(k.malzeme_no)),
@@ -236,7 +251,7 @@ export async function siparisGuncelle(
     varMi: () => sorgular.siparisVarMi(db, id),
     bulunamadiIletisi: SIPARIS_YOK,
   }));
-  await sorgular.kalemleriYaz(db, id, denetli, kilitli);
+  await kisitKorumali(TAKVIM_KISITLARI, () => sorgular.kalemleriYaz(db, id, denetli, kilitli));
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   return siparisAyrintisi(db, id);
 }
@@ -431,6 +446,8 @@ export interface SiparisSatiriOzeti {
   // 3244 b: kalemin partileri; boşsa kalem tek seri partidir (çağıran öyle sayar).
   // 3296-3 a: rotaId partide elle seçilen rota; boşsa çeşidin rotası.
   partiler: { id: number; emirTuru: EmirTuru; adet: string; rotaId: number | null }[];
+  // 4323 a: kalemin teslim takvimi, sırasıyla; boşsa kalem tek terminlidir. id emrin siparis_takvim_id bağıdır.
+  teslimTakvimi: { id: number; sira: number; adet: string; termin: string }[];
   // 3429-3 F: yalnız "uret" kalemi emir açar.
   karsilama: KarsilamaYolu;
 }
@@ -439,6 +456,7 @@ export interface SiparisSatiriOzeti {
 async function satirOzetleri(db: Db, kalemler: KalemSatiri[]): Promise<SiparisSatiriOzeti[]> {
   const basliklar = new Map((await sorgular.siparisleriGetir(db, [...new Set(kalemler.map((k) => k.siparis_id))])).map((b) => [b.id, b]));
   const partiler = await kalemPartileri(db, kalemler.map((k) => k.id));
+  const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
   return kalemler.flatMap((k) => {
     const b = basliklar.get(k.siparis_id);
     return b === undefined ? [] : [{
@@ -446,6 +464,7 @@ async function satirOzetleri(db: Db, kalemler: KalemSatiri[]): Promise<SiparisSa
       sira: k.sira, malzemeNo: k.malzeme_no, miktar: k.miktar, termin: k.termin ?? b.termin, birimFiyat: k.birim_fiyat,
       tutar: k.tutar, paraBirimi: b.para_birimi, cezaOraniGun: b.gecikme_ceza_orani, cezaTavaniOrani: b.ceza_tavani_orani, odemeVadesiGun: b.odeme_vadesi_gun,
       terminElle: k.termin !== null, partiler: (partiler.get(k.id) ?? []).map((p) => ({ id: p.id, emirTuru: p.emir_turu, adet: p.adet, rotaId: p.rota_id })),
+      teslimTakvimi: takvimCevabi(takvimler.get(k.id)),
       karsilama: k.karsilama,
     }];
   });
