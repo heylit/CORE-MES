@@ -94,7 +94,7 @@ describe('Talepler: Sıradaki iş', () => {
     expect(screen.getByRole('button', { name: 'Aç: ORN-1' })).toBeTruthy();
   });
 
-  it('768-1023 arasında No sütunu yoktur; Talep ilk, Sıradaki iş ikinci, Talep eden ve İstenen termin onu izler; talep no Talep altındadır', () => {
+  it('768-1023 arasında No sütunu yoktur ve Sıradaki iş hücresinde yalnız düğme vardır; Talep ilk, Sıradaki iş ikinci, Talep eden ve İstenen termin onu izler; talep no Talep altındadır', () => {
     tablet();
     sarmala();
     const sutunlar = screen.getAllByRole('columnheader').map((h) => h.getAttribute('data-sutun')).filter(Boolean);
@@ -102,6 +102,9 @@ describe('Talepler: Sıradaki iş', () => {
     expect(sutunlar).not.toContain('no');
     expect(screen.getByText(/^ORN-1 · ORN Birim/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /^Aç: ORN talep ORN-1/ })).toBeTruthy();
+    // Sıradaki iş hücresinde yalnız düğme: cümle genişlik yer, düğmenin başlığında ve adında tam kalır.
+    expect(screen.queryByText('Tedarikçilerden teklif isteyin')).toBeNull();
+    expect(screen.getAllByRole('button', { name: /^Teklif iste: Tedarikçilerden teklif isteyin$/ }).length).toBeGreaterThan(0);
   });
 
   it('telefonda hücrede yalnız düğme kalır; işin cümlesi düğmenin başlığında ve adında tam yazılır', () => {

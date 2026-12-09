@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, tabloCsvSatirlari, useTelefon, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, tabloCsvSatirlari, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
 import { api } from '../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
@@ -126,10 +126,8 @@ export function Talepler() {
   const birimler = [...new Set([...(settings().departments || []).map((d) => d.name), ...hepsi.map((r) => r.department).filter(Boolean)])] as string[];
   const kilit = fiyatKilitli();
   const isler = new Map(isSatirlari().map((s) => [s.r.id, s]));
-  // Telefonda sütun dar: hücrede yalnız düğme kalır, işin cümlesi düğmenin başlığında ve ekran okuyucu adındadır.
-  const telefon = useTelefon();
-  // 1023 ve altında No sütunu çizilmez (seçim ve açma düğmesi ile birlikte ilk ekranın yarısını alırdı): talep no Talep sütununun alt satırındadır,
-  // Talep ile Sıradaki iş öne gelir.
+  // 1023 ve altında sütun dardır: No sütunu çizilmez (seçim ve açma düğmesiyle ilk ekranın yarısını alırdı; talep no Talep sütununun alt satırındadır),
+  // Talep ile Sıradaki iş öne gelir ve Sıradaki iş hücresinde yalnız düğme kalır; işin cümlesi düğmenin başlığında ve ekran okuyucu adındadır.
   const dar = useDarEkran();
   // Satır adı (seçim ve açma düğmesinin adı) ilk sütundur: talep no ilk kalır.
   const tumSutunlar: Sutun<PurchaseRequest>[] = [
@@ -141,7 +139,7 @@ export function Talepler() {
         const n = nextStep(r); const d = siradakiDugme(n.b);
         return (
           <span className="sa-ekran-govde sa-siradaki" data-ton={n.cls || undefined}>
-            {!(telefon && d !== null) && <b>{n.t}</b>}
+            {!(dar && d !== null) && <b>{n.t}</b>}
             {d !== null && (
               <Dugme tur="ikincil" className="sa-siradaki-dugme" title={n.t} aria-label={`${d.etiket}: ${n.t}`} onClick={(e) => { e.stopPropagation(); go('request', r.id, d.sekme); }}>{d.etiket}</Dugme>
             )}
@@ -181,7 +179,7 @@ export function Talepler() {
     }] : []),
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu çizilmez; üstte tek kilit notu durur.
-  // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); No sütunu solda yapışık kalır, telefonda kart yoktur.
+  // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); No sütunu geniş ekranda solda yapışık kalır, telefonda kart yoktur.
   const sutunlar = darSirala(tumSutunlar, dar).filter((x) => !(kilit && x.anahtar === 'value'));
   const izgara = useSaIzgara('satin-alma-talepler', sutunlar, {
     simdiki: () => ({ status: V.status, q: V.q, prio: V.prio, dept: V.dept, sort: V.sort, dir: V.dir }),
