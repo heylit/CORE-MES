@@ -531,7 +531,12 @@ export function farkliRotaliBolmeIhlali(
   if (g.kolVeyaEk) return farkliRotaKolIletisi(g.turAdi);
   return null;
 }
-export function turDegisimIhlali(e: { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null; projeId: number | null }, yeniTur: string): string | null {
+// 4322 a (Risk x5): telafi yalnız kendi açılış ucundan doğar ve kaynağına bağlıdır; hiçbir emir telafiye ya da telafiden döndürülmez.
+export const TUR_TELAFI = 'Telafi türü değişmez; telafi emri hatalı parça kaynağından açılır.';
+export function turDegisimIhlali(
+  e: { durum: EmirDurumu; arsiv: boolean; ustEmirId: number | null; projeId: number | null; emirTuru?: string }, yeniTur: string,
+): string | null {
+  if (yeniTur === 'telafi' || e.emirTuru === 'telafi') return TUR_TELAFI;
   if (e.ustEmirId === null) return TUR_ANA_EMIR;
   const acik = acikEmirIhlali(e.durum, e.arsiv);
   if (acik !== null) return acik;

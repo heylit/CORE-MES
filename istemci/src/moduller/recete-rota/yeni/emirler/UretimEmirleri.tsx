@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TUR_ADLARI, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -22,7 +22,7 @@ import {
 } from './kurallar.ts';
 
 const PROJELER_YOLU = '/projeler';
-const TUR_SECENEKLERI = Object.entries(EMIR_TURU_ADLARI).map(([deger, baslik]) => ({ deger, baslik }));
+const TUR_SECENEKLERI = ELLE_SECILEN_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
 
 const URUN_ONEKI = 'urun:';
 

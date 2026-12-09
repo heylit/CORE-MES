@@ -6,7 +6,7 @@ import { beklenenSurum, surumSemasi } from '../surum.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { PARA_BIRIMLERI } from './satin-alma.ts';
-import { EMIR_TURLERI } from './emir-turleri.ts';
+import { ELLE_SECILEN_TURLER, EMIR_TURLERI } from './emir-turleri.ts';
 
 // Satış siparişi (soru 144 a, karar 56): sipariş başlığı ve satırları ilişkisel tutulur; üretim emri ve sevk satırı sipariş satırına bağlanır.
 
@@ -47,7 +47,7 @@ const istege = (azami: number) =>
 // de öyle okunur). Tür emir türü listesidir (uretim-emirleri sahibi); toplam kalem miktarıdır (SIP-30). 3296-3 a: aynı türden birden
 // çok parti olabilir; rotaId partide elle seçilen rotadır (boşsa çeşidin rotası; ürün ve yürürlük onayda rota sahibince denetlenir).
 export const PARTI_EN_COK = 8;
-export const partiGovdesi = z.object({ emirTuru: z.enum(EMIR_TURLERI), adet: miktarSemasi, rotaId: z.number().int().positive().max(2147483647).nullish().transform((r) => r ?? null) });
+export const partiGovdesi = z.object({ emirTuru: z.enum(ELLE_SECILEN_TURLER), adet: miktarSemasi, rotaId: z.number().int().positive().max(2147483647).nullish().transform((r) => r ?? null) });
 export const partiListesiSemasi = z.array(partiGovdesi).max(PARTI_EN_COK, `Kalemde en çok ${PARTI_EN_COK} parti olabilir.`);
 
 // 4323 a: kalem farklı günlerde teslim edilebilir (teslim takvimi: adet + termin, kartın biriminde). Boş ya da verilmemiş liste tek
