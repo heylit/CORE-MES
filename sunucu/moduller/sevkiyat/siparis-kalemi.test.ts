@@ -235,6 +235,9 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     assert.deepEqual([ozet(await satir(`takvim:${t1}`)), await satir(`takvim:${t2}`)], [['4', gun(2), 'Stoktan karşılanır · teslim 1/2'], undefined]);
     assert.equal((await birak(`takvim:${t2}`)).durum, 409);
     assert.equal((await birak(`siparis:${satirId}`)).durum, 409);
+    // Liste açıkken silinmiş teslim satırı: anahtar bulunamaz, 409 ve yenileme iletisi (Test bakışı danışma).
+    const yok = await birak(`takvim:${String(t2 + 1000)}`);
+    assert.deepEqual([yok.durum, yok.govde.mesaj], [409, 'Bu teslim satırı artık yok; listeyi yenileyin.']);
     // Risk n2: satırın adedi bağlı kalemin altına inerse o satır 0'dır, öteki satırın kalanı değişmez.
     await o().sahip.sorgu('UPDATE siparisler_teslim_takvimi SET adet = 2 WHERE id = $1', [t2]);
     assert.deepEqual([ozet(await satir(`takvim:${t1}`)), await satir(`takvim:${t2}`)], [['4', gun(2), 'Stoktan karşılanır · teslim 1/2'], undefined]);

@@ -348,5 +348,8 @@ test('4323 D4a: sevkKalanlari satır başına; bağlı kalem kendi satırından,
     [[1, 2, '2027-01-10', 4]], 'Risk n2: satır adedi bağlı kalemin altında, eksiye inmez');
   assert.deepEqual(ozet(sevkKalanlari({ ...kalem, miktar: '6' }, [])), [[1, 2, '2027-01-10', 4], [2, 1, '2027-01-20', 2]], 'toplam kalem kalanını geçmez');
   assert.deepEqual(ozet(sevkKalanlari({ ...kalem, takvim: [] }, [{ takvimId: null, adet: 2 }])), [[null, null, '2027-01-20', 7]], 'takvimsiz kalem bugünkü gibi');
+  // Test bakışı (Risk n2): adedi düşen satır en erken olunca fazla açılan eksi kalan sonraki satırları bozmaz (miktar = takvim toplamı).
+  const uclu = { miktar: '3', termin: '2027-01-30', takvim: [{ id: 1, adet: '1', termin: '2027-01-10' }, { id: 2, adet: '1', termin: '2027-01-20' }, { id: 3, adet: '1', termin: '2027-01-30' }] };
+  assert.deepEqual(ozet(sevkKalanlari(uclu, [{ takvimId: 1, adet: 2 }])), [[2, 2, '2027-01-20', 1]], 'satır 1 fazlası eksiye inmez, kalan satır 2');
   assert.deepEqual(sevkKalanlari({ ...kalem, takvim: [] }, [{ takvimId: null, adet: 9 }]), []);
 });
