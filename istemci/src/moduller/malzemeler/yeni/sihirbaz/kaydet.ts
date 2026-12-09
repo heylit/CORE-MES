@@ -13,9 +13,11 @@ export function yeniKimlik(on: string, ek = ''): string {
   return on + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) + ek;
 }
 
-// Odak, adım çizildikten sonra verilir (prototipte setTimeout ile).
+// Odak, adım çizildikten sonra verilir (prototipte setTimeout ile). Sayfa bu arada kapanmış olabilir (test ortamı da kapanınca
+// belgeyi kaldırır): belge yoksa odak verilmez.
 export function odakla(id: string, kaydir = false): void {
   window.setTimeout(() => {
+    if (typeof document === 'undefined') return;
     const e = document.getElementById(id);
     if (!e) return;
     if (kaydir) e.scrollIntoView({ block: 'center', behavior: 'smooth' });

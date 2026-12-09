@@ -1,6 +1,13 @@
 import type { AyarTanimi } from '../ayar-tanimi.ts';
 
+// 4275 (kart madde 6): elle üretim girişinde engel başına iki kip; varsayılan Uyarıyla geç (kullanıcı 08.12: "varsayılan durdur olmasın serbest olsun").
+const ELLE_KIPLERI = [{ deger: 'durdur', etiket: 'Durdur' }, { deger: 'uyar', etiket: 'Uyarıyla geç' }];
+const ELLE_GIRISI_EKRANI = 'Arkon › Ayarlar › Üretim › Elle üretim girişi';
 const TERMINAL_KURALLARI_EKRANI = 'Arkon › Ayarlar › Üretim › Üretim Terminali';
+// 4273 (karar 07.12 madde 1): satır etkisi Durdurur / Gerekçeyle geç / Uyarır; saklanan değerler 4213 kipleriyle aynıdır.
+const GECIS_KIPLERI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'sor', etiket: 'Gerekçeyle geç' }, { deger: 'gec', etiket: 'Uyarır' }];
+// Gerekçe penceresi olmayan komutlardaki engeller (sayım, muayene onayı, ortak cihaz kişi kartı) yalnız iki etkilidir.
+const IKI_ETKI = [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'gec', etiket: 'Uyarır' }];
 
 export const URETIM_EMIRLERI_AYARLARI = {
   'uretim-emirleri.emir-no': {
@@ -28,8 +35,9 @@ export const URETIM_EMIRLERI_AYARLARI = {
     baslik: 'Sipariş onayında proje ve emir aç',
     aciklama: 'Açıkken sipariş onaylanınca projesi ve her kalem partisi için taslak üretim emri açılır. Yürürlükte rotası olmayan kalemin emri "Rota bekliyor" diye adımsız açılır, rota yürürlüğe girince dolar. Kapalıyken proje ve emir elle açılır.',
   },
-  // 4213 (karar 1, 3, 4, 6): Üretim Terminali başlatma ve bitirme engelleri. Varsayılan bugünkü davranıştır; hiçbir kural kendiliğinden
-  // gevşemez. Arkon Ayarlar › Üretim'den yönetici ve üretim müdürü (`uretim-emirleri.terminal-kural`) değiştirir; Sistem Ayarları salt okunur.
+  // 4213 (karar 1, 3, 4, 6): Üretim Terminali başlatma ve bitirme engelleri. Arkon Ayarlar › Üretim › Terminal kuralları'ndan yalnız
+  // yönetici değiştirir (4273 madde 4); Sistem Ayarları salt okunur. 4273: 4271 alışma anahtarı kalktı, yerini yedi satır aldı (aşağıda);
+  // hazırlık maddelerinin etkisi (CNC dahil) madde tablosundadır.
   'uretim-emirleri.terminal-kartsiz-baslatma': {
     modul: 'uretim-emirleri',
     tur: 'secim',
@@ -39,6 +47,100 @@ export const URETIM_EMIRLERI_AYARLARI = {
     aciklama: 'Durdur: kart okutulmadan iş başlamaz; yalnız kartsız başlatma yetkisi olan kişi gerekçeyle başlatır ya da telefondan izin verir. Sorarak geç: operatör de gerekçe yazarak başlatır; gerekçe, kişi ve an kart listesinde "Gerekçeli" olarak kalır.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
   },
+  // 4213-2 (karar 4213 madde 1 ve 5, teyit kartı 06.12 a; Direkt geç kullanıcının ek isteği): sunucunun denetlediği engeller. Gerekçeyle
+  // geç'te operatör gerekçe yazar; Uyarır'da sorulmadan geçer. Her geçiş iş geçmişine kişi, an ve aşılan engelle yazılır. Varsayılan Uyarır
+  // (kullanıcı 06.12): ayar satırı olmayan her kurulumda, canlı dahil, güncellemeyle bu engeller gerekçesiz aşılır; Durdur seçilebilir.
+  'uretim-emirleri.terminal-makine-ayrimi': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: makine bu saatte başka işe ayrılmış',
+    aciklama: 'Durdurur: planda o makine başka işe ayrılmışken iş o makinede başlamaz ve sürmez. Gerekçeyle geç: operatör gerekçe yazarak başlatır. Uyarır: sorulmadan başlar. Geçiş, kişi, an ve ayrım iş geçmişinde kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-atama-disi': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: iş başka kişiye ya da makineye atanmış',
+    aciklama: 'Durdurur: Üretim Hazırlık\'ın verdiği yer dışında iş başlamaz ve sürmez. Gerekçeyle geç: operatör gerekçe yazarak başlatır. Uyarır: sorulmadan başlar. Geçiş, kişi, an ve atama iş geçmişinde kalır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  // 4213-3 (karar 4213 madde 1 ve 2; kullanıcı 07.12 "alışma süresince engellerle yavaşlatmak istemiyorum"): terminalin kendi sorduğu
+  // üç engel. Sunucu bunları denetlemez (hedef aşımı 647 a ile zaten yalnız uyarır); kip yalnız terminalin davranışını seçer.
+  'uretim-emirleri.terminal-hedef-asimi': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: hedefi aşan sağlam sayım',
+    aciklama: 'Durdurur: hedefe varınca sağlam +1 kapanır. Gerekçeyle geç: hedef aşılırken operatör bir kez gerekçe yazar. Uyarır: sayım sorulmadan sürer, fazla adet sayıma girer. Malzeme istasyona gelmeden sayım kuralı her kipte geçerlidir.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-eksik-bitirme': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: hedefe ulaşmadan bitirme',
+    aciklama: 'Durdurur: hedef adede ulaşmadan iş terminalden bitirilmez. Gerekçeyle geç: "Hedefe ulaşılmadı" penceresi gerekçe ister. Uyarır: sorulmadan biter. Eksik adet her kipte sonraki adımda eksik olarak görünür.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-talimat-eksigi': {
+    modul: 'uretim-emirleri',
+    tur: 'secim',
+    varsayilan: 'gec',
+    secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: zorunlu talimat maddesi işaretlenmemiş',
+    aciklama: 'Durdurur: zorunlu "Başlamadan önce" maddeleri işaretlenmeden iş başlamaz, "Bitince" maddeleri işaretlenmeden bitmez. Gerekçeyle geç: eksik maddeler gösterilir, gerekçeyle geçilir. Uyarır: sorulmadan geçer. Geçilen maddeler her kipte adımın geçmişine yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  // 4273 (karar 07.12 madde 1, 2, 4): 4271 alışma kipinin yedi engeli satır başına. Varsayılan Uyarır (4271 karar madde 1: alışma
+  // varsayılan açık); "Kurulum varsayılanları" Durdurur'a döndürür. Her geçiş kişi, an ve kuralla "Geçilen kurallar" listesine yazılır.
+  'uretim-emirleri.terminal-kapsam-disi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: istasyon kapsamı dışında',
+    aciklama: 'Kişi, kapsamına girmeyen istasyonda iş başlatır, sürdürür ya da işe katılır. Durdurur: iş başlamaz. Gerekçeyle geç: başlatırken gerekçe yazılır. Uyarır: iş başlar, geçiş listeye yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-yetkinlik': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: istasyon yetkinliği yok',
+    aciklama: 'Kişinin istasyon için yetkinlik kaydı yok. Durdurur: iş başlamaz. Gerekçeyle geç: başlatırken gerekçe yazılır. Uyarır: iş başlar, geçiş listeye yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-makine-yetkinligi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: makine yetkinliği yok',
+    aciklama: 'Kişinin seçilen makine için yetkinlik kaydı yok. Durdurur: iş başlamaz. Gerekçeyle geç: başlatırken gerekçe yazılır. Uyarır: iş başlar, geçiş listeye yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-makine-secilmeli': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: GECIS_KIPLERI,
+    baslik: 'Üretim Terminali: makine seçilmemiş',
+    aciklama: 'Makineli istasyonda makine seçmeden başlatma. Durdurur: makine seçilmeden başlamaz. Gerekçeyle geç: gerekçe yazılır. Uyarır: makinesiz başlar. SmartES makinesi olan istasyonda her etkide durur (çift sayım olur).',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-durusta-sayim': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
+    baslik: 'Üretim Terminali: duruştaki işte sayım',
+    aciklama: 'Durdurur: duruştaki işe sayım yazılmaz. Uyarır: sayım yazılır, geçiş listeye yazılır. Başlamamış işte sayım her etkide durur.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-muayene-belgesi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
+    baslik: 'Üretim Terminali: muayene adımında zorunlu belge eksik',
+    aciklama: 'Durdurur: belge eklenmeden muayene onaylanmaz. Uyarır: onaylanır, geçiş listeye yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  'uretim-emirleri.terminal-kisi-karti': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'gec', secenekler: IKI_ETKI,
+    baslik: 'Üretim Terminali: ortak cihazda kişi kartı',
+    aciklama: 'Durdurur: ortak cihazda başlat, sürdür, bitir, duruş ve hurda kişi kartı ister. Uyarır: kart istenmez, kayıt oturumdaki kişiye yazılır ve geçiş listeye yazılır.',
+    degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
   'uretim-emirleri.terminal-otomatik-malzeme-istegi': {
     modul: 'uretim-emirleri',
     tur: 'boolean',
@@ -46,5 +148,75 @@ export const URETIM_EMIRLERI_AYARLARI = {
     baslik: 'Üretim Terminali: başlatırken eksik malzeme için otomatik istek',
     aciklama: 'Açıkken iş başlatılırken istasyonda olmayan her girdi için depoya malzeme isteği açılır. Kapalıyken istek açılmaz; iş yine uyarıyla başlar, eksik malzeme uyarıda kalır ve gerekirse "Malzeme iste" ile elle istenir. Malzeme istasyona gelmeden sayım yazılmaz kuralı değişmez.',
     degistirenEkran: TERMINAL_KURALLARI_EKRANI,
+  },
+  // 4275 (kart madde 6; karar 07.12 SM3 "c" ilk parça ve SmartES makinesi dahil): Üretim akışından elle üretim girişinin engelleri.
+  // Terminal satırlarından bağımsızdır. Malzeme yok (Risk e4) ayarsızdır: 4213-4 gelene kadar bugünkü kuralla çalışır.
+  'uretim-emirleri.elle-engel-ilk-parca': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: ilk parça kararı bekleniyor',
+    aciklama: `Durdur: ilk parça kararı gelmeden adım elle girişle bitmez (sayım yazılır, adım açık kalır). Uyarıyla geç: adım biter, sağlam adet karar beklemeye devam eder; Kalite reddederse parçalar sonraki adıma geçmiş olur.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  'uretim-emirleri.elle-engel-makine-dolu': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: makine o saatte dolu',
+    aciklama: `Durdur: girişin saat aralığı makinenin kayıtlı başka çalışmasıyla kesişirse giriş yazılmaz. Uyarıyla geç: sayım yazılır, makine kullanımı yazılmaz (makine süresi ve OEE iki kez sayılmaz).`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  'uretim-emirleri.elle-engel-istasyon-dolu': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: istasyon o saatte dolu',
+    aciklama: `Durdur: makinesiz girişin saat aralığı istasyonun kayıtlı başka çalışmasıyla kesişirse giriş yazılmaz. Uyarıyla geç: sayım yazılır, istasyon kullanımı yazılmaz.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  'uretim-emirleri.elle-engel-yetkinlik': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: üretenin istasyon ya da makine yetkinliği yok',
+    aciklama: `Durdur: üreten kişinin istasyon ya da makine yetkinliği yoksa giriş yazılmaz. Uyarıyla geç: giriş yazılır.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  // Kullanıcı 08.12: üretenin istasyon kapsamı da ayarlıdır. Girişi yapanın kendi kapsamı (elle giriş yetkisi) geçilmez.
+  'uretim-emirleri.elle-engel-kapsam': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: üreten istasyonun kapsamı dışında',
+    aciklama: `Durdur: üreten kişinin iş merkezi kapsamı dışındaki istasyona giriş yazılmaz. Uyarıyla geç: giriş yazılır. Girişi yapanın kendi kapsamı her kipte aranır.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  'uretim-emirleri.elle-engel-smartes-makinesi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: makine SmartES\'ten üretiyor',
+    aciklama: `Durdur: üretimi SmartES'ten aktarılan makineye elle giriş yazılmaz. Uyarıyla geç: giriş yazılır; aynı üretim SmartES'ten de gelirse iki kez sayılır. Makinede elle giriş kapalıysa her kipte yazılmaz.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  'uretim-emirleri.elle-engel-hazirlik': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: hazırlık eksik',
+    aciklama: `Durdur: başlatmayı durduran hazırlık maddesi eksikse adım elle girişle başlamaz. Uyarıyla geç: başlar. Hazırlık'ta elle "eksik" işaretlenen madde her kipte durdurur; çizimin kendi ayarı vardır.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  // Kullanıcı 08.12: terminalde kilitli çizim elle girişte kendi ayarıyla geçilir (terminal kilidi değişmez).
+  'uretim-emirleri.elle-engel-cizim': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: çizim revizyonu eksik',
+    aciklama: `Durdur: çizim revizyonu onaylanmadan adım elle girişle başlamaz. Uyarıyla geç: başlar; üretim yanlış revizyonla yapılmış olabilir.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  'uretim-emirleri.elle-engel-malzeme-yok': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: malzeme ya da önceki adımın parçası istasyonda yok',
+    aciklama: `Durdur: girdi (hammadde ya da önceki adımın parçası) istasyonda yoksa elle giriş yazılmaz. Uyarıyla geç: giriş yazılır, eksik girdi istasyonda eksiye düşer ve stokta eksi bakiye olarak görünür; hangi partiden geldiği sonradan elle bağlanır (o zamana kadar parti izi boştur).`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  'uretim-emirleri.elle-engel-atama-disi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: iş başka kişiye ya da makineye atanmış',
+    aciklama: `Durdur: Üretim Hazırlık'ın verdiği yer dışında giriş yazılmaz. Uyarıyla geç: giriş yazılır.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
+  },
+  'uretim-emirleri.elle-engel-makine-ayrimi': {
+    modul: 'uretim-emirleri', tur: 'secim', varsayilan: 'uyar', secenekler: ELLE_KIPLERI,
+    baslik: 'Elle üretim girişi: makine bu saatte başka işe ayrılmış',
+    aciklama: `Durdur: planda makine başka işe ayrılmışken giriş yazılmaz. Uyarıyla geç: giriş yazılır.`,
+    degistirenEkran: ELLE_GIRISI_EKRANI,
   },
 } as const satisfies Record<string, AyarTanimi>;

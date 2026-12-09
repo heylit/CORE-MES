@@ -16,12 +16,12 @@ const M = {
   tezgahlar: [{ id: 'ORN-F1', kod: 'F1', ad: '', fason: false }, { id: 'ORN-F2', kod: 'F2', ad: '', fason: false }, { id: 'ORN-F3', kod: 'F3', ad: '', fason: false }],
 } as unknown as Pick<KokpitModeli, 'isler' | 'emirler' | 'tezgahlar'>;
 
-function kur({ yazabilir = true, kayitli = null as { adet: number; m: string }[] | null } = {}) {
+function kur({ yazabilir = true, kayitli = null as { adet: number; m: string }[] | null, parca = null as number | null } = {}) {
   const c = ornekCalisma() as unknown as PlanlamaCalismasi;
   if (kayitli !== null) (c as unknown as Record<string, unknown>)['elleBol'] = { 'ORN-1.20': kayitli };
   const { t, yazilan } = sahteTaslak(c.dataVer);
   const kapat = vi.fn();
-  render(<ElleBol c={c} m={M} isId="ORN-1.20" taslak={t} yazabilir={yazabilir} kapat={kapat} />);
+  render(<ElleBol c={c} m={M} isId="ORN-1.20" taslak={t} yazabilir={yazabilir} kapat={kapat} parca={parca} />);
   return { t, yazilan, kapat, panel: screen.getByRole('complementary', { name: 'Planda böl' }) };
 }
 const adetler = (panel: HTMLElement) => within(panel).getAllByLabelText('Adet') as HTMLInputElement[];
@@ -71,6 +71,18 @@ describe('Kokpit adımı elle böl (3488 c)', () => {
     fireEvent.click(within(panel).getByRole('button', { name: "Parça 6'i sil" }));
     expect(adetler(panel).length).toBe(5);
     fireEvent.click(within(panel).getByRole('button', { name: 'Bölmeyi kaldır' }));
+    await screen.findByRole('region', { name: 'Bölmenin etkisi' });
+    expect(yazilan).toEqual([{ tur: 'elle-bol-sil', isId: 'ORN-1.20' }]);
+  });
+
+  it('4288 Plan sırasında seçilen parça sayısıyla açılır: 3 parça eşit, Bölünmez tek parça ve Etkisini gör bölmeyi kaldırır', async () => {
+    const uc = kur({ parca: 3 });
+    expect(adetler(uc.panel).map((x) => x.value)).toEqual(['3', '3', '3']);
+    expect(tezgahlar(uc.panel).map((x) => x.value)).toEqual(['ORN-F1', 'ORN-F2', 'ORN-F3']);
+    cleanup();
+    const { yazilan, panel } = kur({ parca: 1, kayitli: [{ adet: 6, m: 'ORN-F2' }, { adet: 3, m: 'ORN-F1' }] });
+    expect(adetler(panel).map((x) => x.value)).toEqual(['9']);
+    fireEvent.click(within(panel).getByRole('button', { name: 'Etkisini gör' }));
     await screen.findByRole('region', { name: 'Bölmenin etkisi' });
     expect(yazilan).toEqual([{ tur: 'elle-bol-sil', isId: 'ORN-1.20' }]);
   });

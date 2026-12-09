@@ -3,6 +3,7 @@ import { islemKilidiAl, islemKilidiDene } from '#cekirdek/kilit.ts';
 import type { Dilim } from '#cekirdek/liste.ts';
 import { zamanMetni } from '#cekirdek/zaman.ts';
 import type { AnomaliOlayTuru, ArkonDeposu, ArkonKayitTuru } from '#paylasilan/sozlesme/arkon.ts';
+import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts';
 import type { HazirVeriIslemi, IletiAraligi, KayitSutunlari, KonumKimlikleri } from './kurallar.ts';
 
 export interface BelgeSatiri {
@@ -217,6 +218,13 @@ export async function reddedilenBaslatmaGovdesi(db: Db, cid: string, kisiId: num
   return (await db.tek<{ govde: Record<string, unknown> }>(
     `SELECT k.govde FROM arkon_tmi_yansima y JOIN arkon_kayit k ON k.id = y.kayit_id
       WHERE k.tur = 'events' AND k.cid = $1 AND y.kisi_id = $2 AND y.emir_id = $3 AND y.sonuc = 'reddedildi' ORDER BY y.id DESC LIMIT 1`, [cid, kisiId, emirId]))?.govde ?? null;
+}
+// 4213-2: gerekçe onayı yalnız kişinin kendi, reddedilmiş ve çözülmemiş başlatma kaydı içindir. Kaydın son yansıması (kişi ve sonuç)
+// ayrımı verir: yok, başkasının, zaten çözülmüş. Satır kilitlenir: aynı kayda iki onay sırayla görülür, ikincisi çözülmüş bulur.
+export async function baslatmaYansimasiHali(db: Db, cid: string, emirId: number): Promise<{ kisiId: number; sonuc: string } | null> {
+  return db.tek<{ kisiId: number; sonuc: string }>(
+    `SELECT y.kisi_id AS "kisiId", y.sonuc FROM arkon_tmi_yansima y JOIN arkon_kayit k ON k.id = y.kayit_id
+      WHERE k.tur = 'events' AND k.cid = $1 AND y.emir_id = $2 ORDER BY y.id DESC LIMIT 1 FOR UPDATE OF y`, [cid, emirId]);
 }
 export async function yansimaDevralindi(db: Db, cid: string, kisiId: number, emirId: number): Promise<number> {
   const satirlar = await db.sorgu<{ id: number }>(
@@ -468,6 +476,27 @@ export function yansimalar(db: Db, suzgec: YansimaSuzgeci, dilim: Dilim): Promis
             y.emir_id, k.tur, k.cid, ${zamanMetni('k.zaman')} AS kayit_zamani, k.paket_id, k.emir_no, ${GIZLI_TUR} AS gizli_tur
      ${YANSIMA_SUZGECI} ORDER BY y.id DESC LIMIT $13 OFFSET $14`,
     [...yansimaParametreleri(suzgec), dilim.sinir, dilim.atla],
+  );
+}
+
+// 4248 G4: Üretim akışının terminal satırları: listeyle aynı süzgeç (kapsam, gizli türler gösterilmez), kaydın anı pencere içinde, en yeni
+// `sinir` satır. Gövde dönmez; kişi kaydın kişisidir (akış yazılan kaydın kişisini de gösterir).
+export interface YansimaAkisSatiri {
+  id: number; sonuc: string; neden: string | null; son_hata: string | null; emir_id: number | null; emir_no: string | null; tur: string;
+  istasyon_id: number | null; istasyon_kodu: string | null; makine_kodu: string | null; kisi_id: number; zaman: string;
+  imlec_ani: string; imlec_id: string;
+}
+// 4276: pencere ($13 bas dahil, $14 bit hariç; Tümü'de boş), imleçten sonrası ($15 an, $16 kimlik metni), en yeni $17 satır. Sıra ve imleç
+// akışın öteki kaynaklarıyla aynı kalıptır (an, kimlik metni bayt sırasıyla, azalan; uretim-emirleri AKIS_KOLU).
+export function yansimaPenceresi(db: Db, suzgec: YansimaSuzgeci, p: UretimAkisiPenceresi): Promise<YansimaAkisSatiri[]> {
+  return db.sorgu<YansimaAkisSatiri>(
+    `SELECT y.id::float8 AS id, y.sonuc, y.neden, y.son_hata, y.emir_id, k.emir_no, k.tur, k.istasyon_id, k.makine AS istasyon_kodu, k.govde->>'mc' AS makine_kodu, k.kisi_id,
+            ${zamanMetni('k.zaman')} AS zaman, to_char(k.zaman AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS imlec_ani, y.id::text AS imlec_id
+     ${YANSIMA_SUZGECI}
+       AND k.zaman IS NOT NULL AND ($13::timestamptz IS NULL OR k.zaman >= $13::timestamptz) AND ($14::timestamptz IS NULL OR k.zaman < $14::timestamptz)
+       AND ($15::timestamptz IS NULL OR k.zaman < $15::timestamptz OR (k.zaman = $15::timestamptz AND (y.id::text) COLLATE "C" < $16::text))
+     ORDER BY k.zaman DESC, (y.id::text) COLLATE "C" DESC LIMIT $17`,
+    [...yansimaParametreleri(suzgec), p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir],
   );
 }
 
@@ -868,4 +897,28 @@ export async function hazirlikMaddesiKilitle(db: Db, isEmriId: number): Promise<
 
 export async function cihazBagiEkle(db: Db, cihaz: string, istasyonId: number, makineId: number | null, kisiId: number): Promise<void> {
   await db.sorgu('INSERT INTO arkon_cihaz_bagi (cihaz, istasyon_id, makine_id, kisi_id) VALUES ($1, $2, $3, $4)', [cihaz, istasyonId, makineId, kisiId]);
+}
+
+// 4272: operatör hazırlığı. Tanımlar küçük tablodur; işaretlerin hâli (iş emri, madde) başına son olaydır.
+export interface OperatorHazirlikMaddeSatiri {
+  id: number; ad: string; aciklama: string | null; simge: string; sira: number; acik: boolean; tur: string | null; surum: number;
+}
+export function operatorHazirlikMaddeleri(db: Db): Promise<OperatorHazirlikMaddeSatiri[]> {
+  return db.sorgu<OperatorHazirlikMaddeSatiri>(
+    `SELECT id, ad, aciklama, simge, sira, acik, istasyon_turu AS tur, surum FROM arkon_operator_hazirlik_maddesi
+      ORDER BY istasyon_turu NULLS FIRST, sira, id`);
+}
+export interface OperatorHazirlikOlaySatiri { id: number; isEmriId: number; maddeId: number; olay: 'isaretle' | 'kaldir'; kisiId: number; zaman: string }
+export function operatorHazirlikSonOlaylari(db: Db, isEmriIdleri: readonly number[]): Promise<OperatorHazirlikOlaySatiri[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<OperatorHazirlikOlaySatiri>(
+    `SELECT DISTINCT ON (is_emri_id, madde_id) id, is_emri_id AS "isEmriId", madde_id AS "maddeId", olay, kisi_id AS "kisiId", ${zamanMetni('zaman')} AS zaman
+       FROM arkon_operator_hazirlik_olayi WHERE is_emri_id = ANY($1::int[]) ORDER BY is_emri_id, madde_id, id DESC`, [[...isEmriIdleri]]);
+}
+// Aynı iş emrine iki cihazın yazması sırayla girer (beklenen son olay kilitten sonra okunur).
+export async function operatorHazirlikKilitle(db: Db, isEmriId: number): Promise<void> {
+  await islemKilidiAl(db, 'arkon-operator-hazirligi', isEmriId);
+}
+export async function operatorHazirlikOlayiEkle(db: Db, isEmriId: number, maddeId: number, olay: 'isaretle' | 'kaldir', kisiId: number): Promise<void> {
+  await db.sorgu('INSERT INTO arkon_operator_hazirlik_olayi (is_emri_id, madde_id, olay, kisi_id) VALUES ($1, $2, $3, $4)', [isEmriId, maddeId, olay, kisiId]);
 }

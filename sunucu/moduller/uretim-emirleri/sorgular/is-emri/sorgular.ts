@@ -105,7 +105,7 @@ export interface AcikIsEmri {
 const ACIK_IS_EMRI = `SELECT i.id, e.id AS "uretimEmriId", e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS "parcaAd", e.adet,
          i.op_no AS "opNo", i.ad, i.durum, i.istasyon_id AS "istasyonId"
     FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-   WHERE NOT e.arsiv AND e.durum IN ('planli', 'basladi') AND i.durum IN ('bekliyor', 'calisiyor')`;
+   WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum IN ('planli', 'basladi') AND i.durum IN ('bekliyor', 'calisiyor')`;
 
 export function acikIsEmirleri(db: Db): Promise<AcikIsEmri[]> {
   return db.sorgu<AcikIsEmri>(`${ACIK_IS_EMRI} ORDER BY e.id, i.sira`);
@@ -143,7 +143,7 @@ export function planlanacakIsEmirleriGetir(db: Db, taslakDahil: boolean): Promis
               'bolunmeSira', e.bolunme_sira, 'birlesmeOpNo', e.birlesme_op_no, 'emirTuru', e.emir_turu, 'durum', e.durum, 'siparisSatiriId', e.siparis_satiri_id,
               'baslamis', EXISTS (SELECT 1 FROM uretim_emirleri_is_emri b WHERE b.uretim_emri_id = e.id AND b.durum <> 'bekliyor')) AS emir
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
-      WHERE NOT e.arsiv AND e.malzeme_no IS NOT NULL AND (e.durum IN ('planli', 'basladi') OR ($1 AND e.durum = 'taslak'))
+      WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.malzeme_no IS NOT NULL AND (e.durum IN ('planli', 'basladi') OR ($1 AND e.durum = 'taslak'))
         AND i.durum <> 'tamam' AND i.fason_firma_id IS NULL AND NOT i.fason_firmasiz
       ORDER BY e.id, i.sira`,
     [taslakDahil],

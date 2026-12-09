@@ -16,7 +16,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  AZAMI_DEGISIKLIK, CALISAN_SURUM_DOSYASI, GUNCELLEYICI_DOSYASI, PAKET_IMLECI, SILME_REDDI_ILETISI, SURUMLER_KLASORU, UYGULAMA_GECMISI_DOSYASI,
+  AZAMI_DEGISIKLIK, AZAMI_DEGISIKLIK_METNI, AZAMI_GOC, CALISAN_SURUM_DOSYASI, GUNCELLEYICI_DOSYASI, PAKET_IMLECI, SILME_REDDI_ILETISI, SURUMLER_KLASORU, UYGULAMA_GECMISI_DOSYASI,
   UYGULAMA_ISTEGI_DOSYASI, UYGULAMA_REDDI_ILETISI, UYGULAMA_SONUCU_DOSYASI, UYGULANIYOR_DOSYASI,
 } from './kurallar.ts';
 import { UYGULAMA_DURUMU_DOSYASI, calisanPaketiOku } from './guncelleme.ts';
@@ -245,6 +245,19 @@ describe('ayarlar güncelleme kanalı (gerçek PostgreSQL, geçici dizin)', () =
     assert.deepEqual(await calisanPaketiOku(), { surum: '0.0.9', tarih: '2026-10-01T10:00:00.000Z', tarama: null });
     delete process.env['TMIV2_GUNCELLEME_DIZINI'];
     assert.deepEqual(await calisanPaketiOku(), { surum: null, tarih: null, tarama: null });
+  });
+
+  // Göç klasörü 1000'i geçti (07.12): sınırdaki göç sayısı ve en uzun değişiklik listesi başlığa sığar; sınırın bir fazlası reddedilir.
+  test('sınır: AZAMI_GOC göç adı ve dolu değişiklik listesiyle paket kabul edilir; bir fazla göç reddedilir', async () => {
+    const goc = (i: number) => `2026${String(i).padStart(10, '0')}_ornek_modul_uzun_konu_adi.sql`;
+    const gocler = Array.from({ length: AZAMI_GOC }, (_, i) => goc(i));
+    const degisiklikler = Array.from({ length: AZAMI_DEGISIKLIK }, () => 'ç'.repeat(AZAMI_DEGISIKLIK_METNI));
+    const cevap = await bitir(await hepsiniGonder(paketKur(anahtar, YUK, { gocler, degisiklikler })));
+    assert.equal(cevap.statusCode, 200, cevap.body.slice(0, 300));
+    assert.equal((cevap.json() as GuncellemePaketi).gocler.length, AZAMI_GOC);
+    const fazla = await bitir(await hepsiniGonder(paketKur(anahtar, YUK, { gocler: [...gocler, goc(AZAMI_GOC)] })));
+    assert.equal(fazla.statusCode, 422, fazla.body);
+    assert.match((fazla.json() as { mesaj: string }).mesaj, /bildirimi okunamıyor/);
   });
 
   test('başka anahtarla imzalı, değiştirilmiş ya da paket olmayan dosya reddedilir ve saklanmaz', async () => {

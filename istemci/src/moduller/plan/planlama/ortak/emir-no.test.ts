@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { kayitliPlan, siparisIsisi } from '../siparis/kurallar.ts';
 import { calismaKur } from '../siparis/test-veri.ts';
-import { emirNoOkuyucu, emirNoParcalari, isAdi } from './emir-no.ts';
+import { emirKisaltici, emirNoOkuyucu, emirNoParcalari, isAdi } from './emir-no.ts';
 
 describe('emir no gösterimi (2693 a)', () => {
   const no = emirNoOkuyucu({ orders: [{ id: 'S1', no: 'MM-ORN-00001-26-11-001' }] });
@@ -34,5 +34,29 @@ describe('emir no baş ve kuyruk (3618)', () => {
     expect(emirNoParcalari('MM-ORN-00001-26-11-030')).toEqual(['MM-ORN-', '00001-26-11-030']);
     expect(emirNoParcalari('ORN-7')).toEqual(['ORN-7', '']);
     expect(emirNoParcalari('S1')).toEqual(['S1', '']);
+  });
+});
+
+describe('emirKisaltici (4233 D1)', () => {
+  it('çakışma yoksa sondan iki parça', () => {
+    const k = emirKisaltici(['MM-ORN-00002-26-12-038', 'MM-ORN-00002-26-12-039']);
+    expect(k('MM-ORN-00002-26-12-038')).toBe('…12-038');
+    expect(k('MM-ORN-00002-26-12-039')).toBe('…12-039');
+  });
+  it('iki numara aynı kısaltmaya düşerse ayrılana kadar uzar; çakışmayan iki parçada kalır', () => {
+    const k = emirKisaltici(['MM-ORN-00002-26-12-001', 'MM-ORN-00009-26-12-001', 'MM-ORN-00002-26-12-002']);
+    expect(k('MM-ORN-00002-26-12-001')).toBe('…00002-26-12-001');
+    expect(k('MM-ORN-00009-26-12-001')).toBe('…00009-26-12-001');
+    expect(k('MM-ORN-00002-26-12-002')).toBe('…12-002');
+  });
+  it('listede olmayan ya da kısa numara eski kurala döner', () => {
+    const k = emirKisaltici(['ORN-7']);
+    expect(k('ORN-7')).toBe('ORN-7');
+    expect(k('MM-ORN-00004-26-11-033')).toBe('…11-033');
+  });
+  it('baştan farklı numara tam yazılır', () => {
+    const k = emirKisaltici(['A-26-12-001', 'B-26-12-001']);
+    expect(k('A-26-12-001')).toBe('A-26-12-001');
+    expect(k('B-26-12-001')).toBe('B-26-12-001');
   });
 });

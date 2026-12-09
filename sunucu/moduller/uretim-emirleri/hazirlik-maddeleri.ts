@@ -21,8 +21,11 @@ const SAHIP: Readonly<Record<string, string>> = {
   ...Object.fromEntries(OPERASYONA_OZGU_MADDELER.map((m) => [m, 'Elle onay'])),
   [TALIMAT_OKUNDU]: 'Terminal (okuma defteri)',
 };
-const tanim = (x: s.HazirlikMaddeSatiri): HazirlikMaddeTanimi => ({
-  ...x, sahip: x.sistem ? SAHIP[x.kod] ?? 'Sistem' : 'Hazırlık görevi', isEmriDuzeyi: !x.sistem || IS_EMRI_DUZEYI.has(x.kod),
+// 4273: tablonun durduran sütunu okunmaz; kapatılamayan (emirde "gerekmez" denemeyen, ayarda kapanmayan) maddeler koddaki üç maddedir.
+// Başlatmadaki etki ayrıdır (etki sütunu, Terminal kuralları).
+export const KAPATILAMAZ_MADDELER: ReadonlySet<string> = new Set(['cnc', 'cizim', 'yayin']);
+const tanim = ({ durduran: _eski, ...x }: s.HazirlikMaddeSatiri): HazirlikMaddeTanimi => ({
+  ...x, durduran: KAPATILAMAZ_MADDELER.has(x.kod), sahip: x.sistem ? SAHIP[x.kod] ?? 'Sistem' : 'Hazırlık görevi', isEmriDuzeyi: !x.sistem || IS_EMRI_DUZEYI.has(x.kod),
   elle: !ELLE_DEGISMEZ_MADDELER.includes(x.kod),
 });
 
@@ -39,21 +42,20 @@ export async function hazirlikMaddeleri(db: Db, kullanici: Kullanici | null): Pr
 // Risk K2 (fail-closed): kapalı sayılan yalnız tabloda açıkça kapatılmış uyaran sistem maddesidir. Satır yoksa madde açıktır;
 // durduran madde hiçbir durumda kapalı dönmez.
 export async function kapaliSistemMaddeleri(db: Db): Promise<ReadonlySet<string>> {
-  const durduran = new Set<string>(['cnc', 'cizim', 'yayin']);
   return new Set((await s.hazirlikMaddeSatirlari(db))
-    .filter((x) => x.sistem && !x.acik && !durduran.has(x.kod) && (HAZIRLIK_MADDELERI as readonly string[]).includes(x.kod))
+    .filter((x) => x.sistem && !x.acik && !KAPATILAMAZ_MADDELER.has(x.kod) && (HAZIRLIK_MADDELERI as readonly string[]).includes(x.kod))
     .map((x) => x.kod));
 }
 
-// 3642: "Bu emirde gerekmez" ile kapatılamayan maddeler: kodla durduran üç madde ve tabloda durduran işaretli özel madde.
-export async function durduranMaddeKodlari(db: Db): Promise<ReadonlySet<string>> {
-  return new Set(['cnc', 'cizim', 'yayin', ...ELLE_DEGISMEZ_MADDELER, ...(await s.hazirlikMaddeSatirlari(db)).filter((x) => x.durduran).map((x) => x.kod)]);
+// 3642: "Bu emirde gerekmez" ile kapatılamayan maddeler: kodla kapatılamayan üç madde ve talimat okundu (4273: tablo sütunu okunmaz).
+export async function durduranMaddeKodlari(_db: Db): Promise<ReadonlySet<string>> {
+  return new Set([...KAPATILAMAZ_MADDELER, ...ELLE_DEGISMEZ_MADDELER]);
 }
 
 export async function hazirlikMaddesiDegistir(db: Db, kullanici: Kullanici, kod: string, g: HazirlikMaddesiDegistirGovdesi): Promise<HazirlikMaddeleriCevabi> {
   const mevcut = (await s.hazirlikMaddeSatirlari(db)).find((x) => x.kod === kod);
   if (mevcut === undefined) throw bulunamadi(MADDE_YOK);
-  if (mevcut.durduran && !g.acik) throw dogrulama(DURDURAN_KAPANMAZ, 'acik');
+  if (KAPATILAMAZ_MADDELER.has(mevcut.kod) && !g.acik) throw dogrulama(DURDURAN_KAPANMAZ, 'acik');
   if ((await s.hazirlikMaddesiYaz(db, kod, g, kullanici.id)) === null) throw cakisma(MADDE_DEGISTI);
   return hazirlikMaddeleri(db, kullanici);
 }

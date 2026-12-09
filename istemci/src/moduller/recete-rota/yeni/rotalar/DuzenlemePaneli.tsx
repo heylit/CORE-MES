@@ -5,6 +5,7 @@ import { useKurumAdi } from '../../../../ortak/veri/kurum.ts';
 import { KONTROL_TIPI_KODU, KONTROLSUZ_SONRAKI_FASON_DEGIL, fasonKontrolAdlari, kontrolTipiEksikIletisi, fasonKontrolDuzelt, fasonKontrolSecilebilir, type FasonKontrol } from '#paylasilan/fason-kontrol.ts';
 import { miktar as miktarMetni, sayi, YOK } from '../bicim.ts';
 import {
+  adimYeriBasligi, adimYeriYaz,
   seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSil, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, degisimOrani, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
@@ -234,6 +235,11 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const eksik = rotaEksikleri(liste, dz.malzemeVar, dz.opAdi).find((x) => x.adimId === a.id);
   const istasyonlar = [...h.istasyon.values()].filter((x) => x.aktif || x.id === a.stationId);
   const makineler = h.makineler(a.stationId).filter((x) => x.status === 'aktif' || x.id === a.machineId);
+  // 4248 R: kayıtlı yer artık kullanımda değilse seçicide kendi satırıyla kalır (sunucu var olan seçimi taslakta tutar).
+  const yerler = (dz.durum.adimYerleri ?? []).map((y) => ({ deger: y.id, baslik: adimYeriBasligi(y) }));
+  const yerSecenekleri = (secili: string | null | undefined) =>
+    (secili == null || yerler.some((y) => y.deger === secili) ? yerler : [...yerler, { deger: secili, baslik: 'Kullanımda olmayan yer' }]);
+  const istasyonYeri = `İstasyonun yeri${ist ? ` (${ist.code})` : ''}`;
   const onceki = tuketilenAdimlar(liste, idx);
   const onculler = adimOnculleri(liste)[idx] ?? null;
   const birlesebilen = [...new Set([...birlesebilenDallar(liste, idx), ...adimBirlesen(a)])].sort();
@@ -390,6 +396,13 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
                 </small>
               </div>
             )}
+            <div className="tc-rr1-alan">
+              <SecimAlani etiket="Giriş yeri" deger={a.girisYeriId ?? ''} kapali={!duzen} bos={istasyonYeri}
+                secenekler={yerSecenekleri(a.girisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'girisYeriId', v || null), 'Giriş yeri değişti'); }} />
+              <SecimAlani etiket="Çıkış yeri" deger={a.cikisYeriId ?? ''} kapali={!duzen} bos={istasyonYeri}
+                secenekler={yerSecenekleri(a.cikisYeriId)} yaz={(v) => { yaz((x) => adimYeriYaz(x, 'cikisYeriId', v || null), 'Çıkış yeri değişti'); }} />
+              <small className="tc-rr1-ipucu">Varsayılan: üretim akışında Nereden ve Nereye bu yerle dolar; boşsa istasyonun yeri.</small>
+            </div>
             </div>
             <span className="tc-rr1-lbl">Süreler (dk)</span>
             {/* Hazırlık bölümü (1310 a): toplam hazırlık = hazırlık + ayar; ayar süresi yalnız "Ayarcı gerekir" işaretliyken girilir. */}

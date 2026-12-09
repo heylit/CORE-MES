@@ -161,8 +161,12 @@ test.describe('rota şeridi elle kayar', () => {
     await kur(page);
     await ac('/uretim-terminali');
     await expect(page.getByRole('region', { name: /^Rota(: 4\/9 adım bitti|$)/ }).first()).toBeVisible({ timeout: 15_000 });
-    const sekme = page.getByRole('tab', { name: /^Talimatlar/ }).or(page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: /Talimat/ })).first();
-    await sekme.click();
+    // 4294: telefonda ve dik tablette Talimat Daha penceresinde.
+    const daha = page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: 'Daha' });
+    if (await daha.isVisible()) {
+      await daha.click();
+      await page.getByRole('dialog', { name: 'Diğer görünümler' }).getByRole('button', { name: /Talimat/ }).click();
+    } else await page.getByRole('tab', { name: /^Talimatlar/ }).first().click();
     const once = page.getByRole('button', { name: /^Başlamadan önce/ });
     await expect(once).toBeVisible();
     await expect(page.getByRole('button', { name: /^Üretim sırasında/ })).toBeVisible();

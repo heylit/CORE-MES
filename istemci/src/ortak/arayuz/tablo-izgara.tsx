@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useId, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
 import type { Siralama } from '../veri/liste-durumu.ts';
 import type { SutunSabiti, TabloDuzeni } from '../veri/tablo-tercihi.ts';
 import { Menu, type MenuOgesi } from './Menu.tsx';
@@ -15,9 +15,28 @@ export interface TabloIzgarasi {
   gizle?: (sutun: string) => void;
   // Sütun anahtarı -> menü metni ("Türe göre grupla"); seçilince ekran gruplamayı değiştirir.
   grupla?: { secenekler: Readonly<Record<string, string>>; sec: (sutun: string) => void };
-  // Verilince süzülebilen her sütunun başlık menüsünde süzgeç girdisi çıkar.
-  suzgec?: { degerler: Readonly<Record<string, string>>; degistir: (sutun: string, deger: string) => void };
+  // Verilince süzülebilen her sütunun başlık menüsünde süzgeç girdisi çıkar. Yalnız bütün listeye (istemcide) ya da sunucuya
+  // uygulanan süzgeç verilir; eldeki sayfaya uygulanacaksa ekran `suzgec` vermez (çip ve sayaç bütün kayıtlar diye okunur, 4284 r1).
+  suzgec?: TabloSutunSuzgeci;
 }
+
+// 4284: bütün listesi istemcide olan tabloda süzgeç girdisinin altında sütunun değer listesi (Excel gibi) de çıkar.
+// `secim` sütunun işaretli değerleridir; sütunun anahtarı yoksa hepsi işaretlidir (süzülmez), boş dizi hiçbiri demektir.
+// Sunucuda süzülen tablo yalnız metin verir (`secim`, `secimDegistir`, `secenekler` yok).
+export interface TabloSutunSuzgeci {
+  degerler: Readonly<Record<string, string>>;
+  degistir: (sutun: string, deger: string) => void;
+  secim?: Readonly<Record<string, readonly string[]>>;
+  secimDegistir?: (sutun: string, secili: readonly string[] | null) => void;
+  secenekler?: (sutun: string) => readonly SuzgecSecenegi[];
+}
+
+export interface SuzgecSecenegi { deger: string; sayi: number }
+
+// Boş hücrenin değer listesindeki adı; süzgeç değeri boş metindir.
+export const BOS_DEGER_ADI = '(Boş)';
+// Değer listesinde en çok bu kadar satır çizilir; fazlası aramayla daraltılır.
+export const DEGER_SINIRI = 100;
 
 export interface IzgaraSutunu { anahtar: string; sabit?: 'sol' | 'sag' }
 
@@ -71,16 +90,39 @@ export function duzenSabit(duzen: TabloDuzeni, sutun: string, sabit: SutunSabiti
 const tlc = (s: string) => s.toLocaleLowerCase('tr-TR');
 
 // Süzgeç değeri hücrenin metninde (CSV değeri) geçen satırlar kalır; büyük-küçük harf ve Türkçe i/ı ayrımı gözetilmez.
+// 4284: değer listesinde seçim varsa hücre metni seçili değerlerden biri olmalıdır (tam eşleşme, baş ve son boşluk sayılmaz).
+// `haric` sütunun süzgeci uygulanmaz: değer listesi o sütunun dışındaki süzgeçlerden kalan satırlardan kurulur.
 export function sutunSuzgeciUygula<S, T extends { anahtar: string }>(
   sutunlar: readonly T[], satirlar: readonly S[], degerler: Readonly<Record<string, string>>, metin: (sutun: T, satir: S) => string,
+  secim: Readonly<Record<string, readonly string[]>> = {}, haric?: string,
 ): S[] {
   const etkin = sutunlar.flatMap((s) => {
+    if (s.anahtar === haric) return [];
     const v = tlc((degerler[s.anahtar] ?? '').trim());
-    return v ? [{ s, v }] : [];
+    const sec = secim[s.anahtar];
+    return v || sec ? [{ s, v, sec: sec ? new Set(sec) : null }] : [];
   });
   if (etkin.length === 0) return [...satirlar];
-  return satirlar.filter((satir) => etkin.every(({ s, v }) => tlc(metin(s, satir)).includes(v)));
+  return satirlar.filter((satir) => etkin.every(({ s, v, sec }) => {
+    const m = metin(s, satir);
+    return (!v || tlc(m).includes(v)) && (!sec || sec.has(m.trim()));
+  }));
 }
+
+// Sütunun değer listesi: farklı değerler ve satır sayıları, Türkçe ve sayı sırasıyla; boş değer en sonda.
+export function suzgecSecenekleri<S>(satirlar: readonly S[], metin: (satir: S) => string): SuzgecSecenegi[] {
+  const sayilar = new Map<string, number>();
+  for (const satir of satirlar) {
+    const d = metin(satir).trim();
+    sayilar.set(d, (sayilar.get(d) ?? 0) + 1);
+  }
+  return [...sayilar].map(([deger, sayi]) => ({ deger, sayi }))
+    .sort((a, z) => (a.deger === '' ? 1 : z.deger === '' ? -1 : a.deger.localeCompare(z.deger, 'tr', { numeric: true })));
+}
+
+// Sütunda metin süzgeci ya da değer seçimi var mı.
+export const suzgecEtkin = (sz: TabloSutunSuzgeci | undefined, sutun: string): boolean =>
+  sz !== undefined && ((sz.degerler[sutun] ?? '').trim() !== '' || sz.secim?.[sutun] !== undefined);
 
 // Genişlik verilmiş sütun varsa tablo sabit düzene geçer: önce doğal genişlikler ölçülür, saklananlar üstüne yazılır.
 // Birden çok sabit sütunun yapışık kenarı öncekilerin genişliğinden hesaplanır.
@@ -239,8 +281,8 @@ export interface BaslikMenusuSecenekleri {
   sigdir: () => void;
   gizle?: () => void;
   grupla?: { metin: string; sec: () => void };
-  // Sütun süzgeci: menünün üstünde girdi; dolu süzgeç menüde "Süzgeci temizle" öğesi de verir.
-  suzgec?: { deger: string; degistir: (deger: string) => void };
+  // Sütun süzgeci: menünün üstünde girdi (ve varsa değer listesi); dolu süzgeç menüde "Süzgeci temizle" öğesi de verir.
+  suzgec?: SutunSuzgeciOzellikleri;
   // Sabitlenince yerinde durmayacak taraf (yapışık pay dolu ya da dar ekranda sağ sütun yapışmaz): öğe pasif görünür.
   sigmaz?: { sol: boolean; sag: boolean };
 }
@@ -248,7 +290,9 @@ export interface BaslikMenusuSecenekleri {
 export function baslikMenusuOgeleri(m: BaslikMenusuSecenekleri): MenuOgesi[] {
   const o: MenuOgesi[] = [];
   const sz = m.suzgec;
-  if (sz && sz.deger !== '') o.push({ anahtar: 'suzgec-temizle', baslik: 'Süzgeci temizle', simge: 'x', sec: () => { sz.degistir(''); } });
+  if (sz && (sz.deger !== '' || (sz.secili ?? null) !== null)) {
+    o.push({ anahtar: 'suzgec-temizle', baslik: 'Süzgeci temizle', simge: 'x', sec: () => { sz.degistir(''); sz.secimDegistir?.(null); } });
+  }
   if (m.siralanir && m.siralamaDegistir) {
     const d = m.siralamaDegistir;
     o.push({ anahtar: 'artan', baslik: 'Artan sırala', simge: 'up', sec: () => { d({ alan: m.sutun, yon: 'artan' }); } });
@@ -282,30 +326,91 @@ export function sabitSigmaz(oge: HTMLElement): { sol: boolean; sag: boolean } | 
   return { sol: sigmaz, sag: sigmaz || darSag };
 }
 
+// Menü düğmesinin ipucu menüdeki komutları sayar (sabitle her sütunda vardır); süzülmeyen sütunda nedeni de yazar.
+export function baslikMenusuIpucu(m: Pick<BaslikMenusuSecenekleri, 'ilk' | 'siralanir' | 'siralamaDegistir' | 'sola' | 'saga' | 'gizle' | 'suzgec'>): string {
+  const sirala = m.siralanir && m.siralamaDegistir !== undefined;
+  if (m.suzgec) return sirala ? 'Süz, sırala' : 'Süz';
+  const isler = [sirala && 'sırala', 'sabitle', !m.ilk && (m.sola || m.saga) && 'taşı', !m.ilk && m.gizle && 'gizle'].filter((x): x is string => typeof x === 'string');
+  const metin = isler.join(', ');
+  return `${metin.charAt(0).toLocaleUpperCase('tr-TR')}${metin.slice(1)} (bu sütun süzülmez)`;
+}
+
 export function BaslikMenusu(m: BaslikMenusuSecenekleri) {
   const [sigmaz, sigmazYaz] = useState<{ sol: boolean; sag: boolean } | undefined>(undefined);
   const olc = (o: { currentTarget: HTMLElement }) => { sigmazYaz(sabitSigmaz(o.currentTarget)); };
   const sz = m.suzgec;
+  // 4284: süzülebilen sütunun menü düğmesi süzgeç simgesidir (süzgeç başlıkta görünsün); süzülmeyende üç nokta ve nedeni ipucunda.
+  // Menünün adı değişmez ("X sütunu"): modül ve ekran testleri onu arar.
   return (
     <span className="tc-tablo-sutun-menu" onPointerDownCapture={olc} onKeyDownCapture={olc}>
       <Menu
-        etiket={`${m.baslik} sütunu`} ogeler={baslikMenusuOgeleri({ ...m, sigmaz })}
-        ust={sz ? () => <SutunSuzgeci baslik={m.baslik} deger={sz.deger} degistir={sz.degistir} /> : undefined}
+        etiket={`${m.baslik} sütunu`} simge={sz ? 'suzgec' : 'more'} ipucu={baslikMenusuIpucu(m)}
+        ogeler={baslikMenusuOgeleri({ ...m, sigmaz })}
+        ust={sz ? () => <SutunSuzgeci baslik={m.baslik} {...sz} /> : undefined}
       />
     </span>
   );
 }
 
+export interface SutunSuzgeciOzellikleri {
+  deger: string;
+  degistir: (deger: string) => void;
+  // 4284: değer listesi; verilmezse yalnız metin girdisi çıkar. `secili` null: hepsi işaretli.
+  secili?: readonly string[] | null;
+  secimDegistir?: (secili: readonly string[] | null) => void;
+  secenekler?: () => readonly SuzgecSecenegi[];
+}
+
 // Menü açılınca odak girdidedir; yazdıkça liste süzülür, Enter ya da Esc menüyü kapatır, süzgeç kalır.
-function SutunSuzgeci({ baslik, deger, degistir }: { baslik: string; deger: string; degistir: (deger: string) => void }) {
+// 4284: değer listesi girdideki yazıyla daralır; işareti kaldırılan değerin satırları gizlenir, "Tümü" seçimi kaldırır.
+// Bütün değerler yeniden işaretlenince seçim kendiliğinden kalkar (süzgeç etkin görünmez).
+export function SutunSuzgeci({ baslik, deger, degistir, secili = null, secimDegistir, secenekler }: SutunSuzgeciOzellikleri & { baslik: string }) {
+  const kimlik = useId();
+  const liste = secenekler && secimDegistir ? secenekler() : null;
+  const v = tlc(deger.trim());
+  const gorunen = liste ? liste.filter((o) => !v || tlc(o.deger).includes(v)) : [];
+  const isaretli = (d: string) => secili === null || secili.includes(d);
+  const hepsi = liste?.map((o) => o.deger) ?? [];
+  const degis = (d: string, acik: boolean) => {
+    const simdi = secili ?? hepsi;
+    const yeni = acik ? [...simdi.filter((x) => x !== d), d] : simdi.filter((x) => x !== d);
+    secimDegistir?.(hepsi.every((x) => yeni.includes(x)) ? null : yeni);
+  };
   return (
-    <label className="tc-tablo-menu-suzgec">
-      <Simge ad="search" boyut="k" />
-      <input
-        type="search" className="tc-tablo-suzgec-girdi" aria-label={`${baslik} süzgeci`} placeholder="Bu sütunda süz" data-ilk-odak
-        value={deger} onChange={(o) => { degistir(o.target.value); }}
-      />
-    </label>
+    <div className="tc-tablo-suzgec-kutu">
+      <label className="tc-tablo-menu-suzgec">
+        <Simge ad="search" boyut="k" />
+        <input
+          type="search" className="tc-tablo-suzgec-girdi" aria-label={`${baslik} süzgeci`} placeholder="Bu sütunda süz" data-ilk-odak
+          value={deger} onChange={(o) => { degistir(o.target.value); }}
+        />
+      </label>
+      {liste && (
+        <fieldset className="tc-tablo-suzgec-liste" aria-describedby={gorunen.length > DEGER_SINIRI ? `${kimlik}-fazla` : undefined}>
+          <legend className="tc-gizli-etiket">{baslik} değerleri</legend>
+          <label className="tc-tablo-suzgec-deger tc-tablo-suzgec-tumu">
+            <input
+              type="checkbox" checked={secili === null}
+              ref={(el) => { if (el) el.indeterminate = secili !== null && secili.length > 0; }}
+              onChange={(o) => { secimDegistir?.(o.target.checked ? null : []); }}
+            />
+            <span>Tümü</span>
+            <span className="tc-tablo-suzgec-sayi">{liste.reduce((t, o) => t + o.sayi, 0)}</span>
+          </label>
+          {gorunen.slice(0, DEGER_SINIRI).map((o) => (
+            <label key={o.deger} className="tc-tablo-suzgec-deger">
+              <input type="checkbox" checked={isaretli(o.deger)} onChange={(e) => { degis(o.deger, e.target.checked); }} />
+              <span className={o.deger === '' ? 'tc-tablo-suzgec-bos' : undefined}>{o.deger === '' ? BOS_DEGER_ADI : o.deger}</span>
+              <span className="tc-tablo-suzgec-sayi">{o.sayi}</span>
+            </label>
+          ))}
+          {gorunen.length === 0 && <p className="tc-tablo-suzgec-not">Eşleşen değer yok</p>}
+          {gorunen.length > DEGER_SINIRI && (
+            <p id={`${kimlik}-fazla`} className="tc-tablo-suzgec-not">{gorunen.length - DEGER_SINIRI} değer daha; aramayla daraltın</p>
+          )}
+        </fieldset>
+      )}
+    </div>
   );
 }
 

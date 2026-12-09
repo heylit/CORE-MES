@@ -70,7 +70,7 @@ export function oncekiVardiyadaBitti(x: Pick<Is, 'state'>, sonuc: Pick<Result, '
 
 export function paketleriBirlestir(
   liste: readonly Is[], paketler: readonly Pkg[], sonuclar: Readonly<Record<string, Result>> | null, istasyon: string, onizleme: string | null,
-  vardiyaBasi: number | null = null,
+  vardiyaBasi: number | null = null, makine: string | null = null,
 ): Is[] {
   const benim = onizleme ? paketler.filter((p) => p.id === onizleme) : istasyonPaketleri(paketler, istasyon);
   let cikti: Is[] = liste.filter((x) => !x.pkg || benim.some((p) => p.id === x.pkg?.id));
@@ -98,9 +98,20 @@ export function paketleriBirlestir(
   // 3131: bekletilen emrin başlamamış işi listede görünmez; emir devam edince paket yine gelir (önizleme gösterir).
   if (!onizleme) cikti = cikti.filter((x) => !operatordeGizli(x));
   if (!onizleme && vardiyaBasi !== null) cikti = cikti.filter((x) => !oncekiVardiyadaBitti(x, x.pkg ? sonuclar?.[x.pkg.id] : undefined, vardiyaBasi));
+  if (!onizleme) cikti = cikti.filter((x) => x.state !== 'queued' || makineninIsiMi(x.pkg, makine));
   // Sıra: canlı plandaki TMI işleri plan sırasıyla, öteki işler Planlama'daki sırayla (pkg.seq).
   return cikti.map((x, i): [Is, number] => [x, x.pkg && x.pkg.seq != null ? x.pkg.seq : 1e9 + i])
     .sort((a, b) => planOnce(a[0].pkg, b[0].pkg) || a[1] - b[1]).map((x) => x[0]);
+}
+
+// 4214 D2c (karar a, 04.12 12:13:46Z): çok makineli istasyonda makineye bağlı cihaz yalnız o makinenin işini gösterir; işin makinesi saha
+// atamasının hedefi, yoksa planın makinesi (mc). Makinesi boş iş ve makineye bağlı olmayan cihaz: iş istasyonun bütün terminallerinde kalır.
+// Başlamış iş (sırada değil) gizlenmez: bu cihazda başlatılan iş planı başka makinede olsa da ekrandan düşmez.
+export function makineninIsiMi(pkg: (Parameters<typeof sahaAtamasi>[0] & { mc?: string }) | null | undefined, makine: string | null): boolean {
+  if (!makine || !pkg) return true;
+  const s = sahaAtamasi(pkg);
+  const isinMakinesi = s ? (s.tur === 'makine' ? s.hedef : '') : (pkg.mc ?? '');
+  return isinMakinesi === '' || isinMakinesi === makine;
 }
 
 // Başka istasyona yayınlanan paket bu terminalin listesini değiştirmez; atölyedeki her tablet aynı anda bütün paketleri yeniden
@@ -258,14 +269,12 @@ export function kontrolTakvimi(o: TakvimIsi | null | undefined, simdi: number, v
   return { due: liste, next, who, why };
 }
 
-/* ── sonraki işe hazırlık (operator-parcalar.ts READY) ── */
-export const HAZIRLIK_MADDELERI: readonly { k: string; l: string; d: string; simge: SimgeAdi }[] = [
-  { k: 'mat', l: 'Malzeme hazır', d: 'Ham madde ve kasa makine yanında', simge: 'truck' },
-  { k: 'tool', l: 'Takımlar hazır', d: 'Takım listesi ve ofsetler', simge: 'tool' },
-  { k: 'prog', l: 'Program yüklendi', d: 'Program no iş paketi ile aynı', simge: 'cpu' },
-  { k: 'draw', l: 'Resim incelendi', d: 'Revizyon ve kritik ölçüler', simge: 'ruler' },
-];
-export const hazirlikSayisi = (o: Pick<Is, 'ready'>): number => HAZIRLIK_MADDELERI.filter((r) => (o.ready || {})[r.k]).length;
+/* ── sonraki işe hazırlık (4272: liste ve işaretler sunucuda, operator-hazirligi.ts) ── */
+// Liste boşsa ya da okunamadıysa (CORE dışı iş, bağlantı yok) hazırlık metni yazılmaz.
+export const hazirlikMetni = (o: Pick<Is, 'hazirlik'>): string | null => (o.hazirlik && o.hazirlik.y > 0 ? `${String(o.hazirlik.x)}/${String(o.hazirlik.y)}` : null);
+const hazirlikEki = (o: Pick<Is, 'hazirlik'>): string => { const m = hazirlikMetni(o); return m === null ? '' : ` · hazırlık ${m}`; };
+// D-01: işaretli maddeler listenin yarısından azsa (bugünkü 2/4 oranı).
+export const hazirlikYarimdanAz = (o: Pick<Is, 'hazirlik'>): boolean => !!o.hazirlik && o.hazirlik.y > 0 && o.hazirlik.x * 2 < o.hazirlik.y;
 
 /* ── "Şimdi" kartı (nextTask) ── */
 type GorevIsi = Is & { _skip?: boolean };
@@ -302,7 +311,7 @@ export function siradakiGorev(o: GorevIsi | null | undefined, D: KontrolTakvimi,
   if (ilk && ilk.acik && ilk.sayilan < 1 && o.state === 'running') return { tone: 'hazard', icon: 'plus', t: 'İlk parçayı say', d: 'İlk parça bitince İyi +1 · sonra kaliteye gönder', act: null, quiet: true, key: 'ilk' };
   const kalanDk = kalanAdet(o.target, o.good, o.scrap) * (o.cycle || 30) / 60;
   const nx = D.next ? `Sıradaki kontrol: ${D.next.b.nom} · ${D.next.v} ${D.next.u} sonra${D.next.who ? ` · ${D.next.who === 'op' ? 'sen ölçeceksin' : 'kaliteye'}` : ''}` : null;
-  if (o.state === 'done') return { tone: 'done', icon: 'next', t: 'Sıradaki işe geç', d: siradaki ? `${siradaki.no} · ${siradaki.part} · hazırlık ${hazirlikSayisi(siradaki)}/4` : 'Kuyrukta iş yok', act: 'next', btn: 'Geç' };
+  if (o.state === 'done') return { tone: 'done', icon: 'next', t: 'Sıradaki işe geç', d: siradaki ? `${siradaki.no} · ${siradaki.part}${hazirlikEki(siradaki)}` : 'Kuyrukta iş yok', act: 'next', btn: 'Geç' };
   if (o.state === 'stopped') return { tone: 'stop', icon: 'rotate', t: 'Makine duruşta', d: 'Sorun giderildiyse yeniden başlat · yardım gerekiyorsa çağrı aç', act: 'restart', btn: 'Yeniden başlat', act2: 'call', btn2: 'Çağrı' };
   if (asinan && o.state !== 'queued') return { tone: 'stop', icon: 'tool', t: `Takım ömrü doldu · ${asinan.name}`, d: `${sayi(asinan.life)} parça işlendi · takımı değiştir, ofseti doğrula`, act: 'tool', btn: 'Değiştirildi', toolId: asinan.id, key: `tool:${asinan.id}:${(o.toolsAt || {})[asinan.id] || 0}` };
   const qd = D.due.filter((b) => D.who[b.id] !== 'op');
@@ -330,7 +339,7 @@ export function siradakiGorev(o: GorevIsi | null | undefined, D: KontrolTakvimi,
       ? { tone: 'hazard', icon: 'wrench', t: 'Hazırlık yapılıyor', d: 'İlk parçayı işle, sonra kaliteye gönder', act: 'sample', btn: 'İlk parçayı gönder' }
       : { tone: 'run', icon: 'check', t: 'İlk parça onaylandı', d: 'Kalite onayı geldi · üretime geçebilirsin', act: 'start', btn: 'Üretime geç' };
   }
-  if (siradaki && kalanDk < 45) return { tone: 'done', icon: 'layers', t: 'Sıradaki işe hazırlan', d: `${siradaki.no} · ${siradaki.part} · ${Math.round(kalanDk)} dk sonra · hazırlık ${hazirlikSayisi(siradaki)}/4`, act: 'prepnext', btn: 'Hazırla', dismiss: true, key: 'prep' };
+  if (siradaki && kalanDk < 45) return { tone: 'done', icon: 'layers', t: 'Sıradaki işe hazırlan', d: `${siradaki.no} · ${siradaki.part} · ${Math.round(kalanDk)} dk sonra${hazirlikEki(siradaki)}`, act: 'prepnext', btn: 'Hazırla', dismiss: true, key: 'prep' };
   return { tone: 'run', icon: 'gauge', t: 'Üretim sürüyor', d: nx || 'Planlı kontrol yok', act: siradaki ? 'prepnext' : null, btn: siradaki ? 'Sonraki iş' : null, quiet: true };
 }
 
@@ -391,7 +400,7 @@ export function durusOnerileri(g: OneriGirdisi): { code: string; why: string }[]
   if (g.planliDurus && g.planliDurus.reason) cikti.unshift({ code: g.planliDurus.reason, why: `Takvimde planlı: ${g.planliDurus.title || ''}` });
   if (g.molada) cikti.push({ code: 'D-08', why: 'Mola saati' });
   if (g.sonDurusNedeni) cikti.push({ code: g.sonDurusNedeni, why: 'Son duruş nedeni' });
-  if (g.siradaki && hazirlikSayisi(g.siradaki) < 2 && Math.max(0, o.target - o.good) < 30) cikti.push({ code: 'D-01', why: 'Sıradaki iş için malzeme hazır değil' });
+  if (g.siradaki && hazirlikYarimdanAz(g.siradaki) && Math.max(0, o.target - o.good) < 30) cikti.push({ code: 'D-01', why: 'Sıradaki iş için malzeme hazır değil' });
   return cikti;
 }
 
@@ -512,6 +521,23 @@ export function mobilGorunumler(
   l.push({ id: 'steps', l: 'Adımlar', simge: 'check' });
   l.push({ id: 'ana', l: 'Analiz', simge: 'chart' });
   return l;
+}
+
+// 4294 (sürüm 3 a): telefon ve dik tablette alt sekmeler İşler, Rota, Bildirimler, Daha. Tam ekran iş (Üretim) sekme değildir, şimdiki iş
+// çubuğundan açılır; Daha penceresi kalan görünümleri (Özetim, tur paneli, Resim ya da Ölçüler, Talimat, Analiz) gelen sırayla taşır.
+// Rozet yalnız sayı varken: İşler açılmamış yeni iş (ekrandaki iş hariç, çağıran sayar), Bildirimler işin bildirim satırı sayısı.
+export interface TelefonSekmesi { id: 'queue' | 'steps' | 'bild' | 'daha'; l: string; simge: SimgeAdi; n: number | null }
+export function telefonSekmeleri(tum: readonly EkranSekmesi[], bildirimSayisi: number): { sekmeler: TelefonSekmesi[]; daha: EkranSekmesi[] } {
+  const isler = tum.find((x) => x.id === 'queue');
+  return {
+    sekmeler: [
+      { id: 'queue', l: 'İşler', simge: 'list', n: isler?.n || null },
+      { id: 'steps', l: 'Rota', simge: 'route', n: null },
+      { id: 'bild', l: 'Bildirimler', simge: 'bell', n: bildirimSayisi > 0 ? bildirimSayisi : null },
+      { id: 'daha', l: 'Daha', simge: 'grid', n: null },
+    ],
+    daha: tum.filter((x) => x.id !== 'prod' && x.id !== 'queue' && x.id !== 'steps'),
+  };
 }
 
 // Telefondaki ölçü listesi: operatörün ölçtüğü noktalar önce, onların içinde sırası gelenler (kontrol takvimi) önce; kalitenin ölçtüğü
@@ -680,5 +706,12 @@ export function uzakKendiligindenAcilir(d: { onizleme: boolean; rol: string | nu
 // üstteki Bildirimler satırında görünür. Eylemli görev ve istasyonun boş hâli Şimdi'de kalır.
 export const bildirimGorevi = (g: { quiet?: boolean; act?: unknown; key?: string } | null | undefined): boolean =>
   !!g && g.quiet === true && !g.act && typeof g.key === 'string';
+// 4240 D5: İş ayrıntısı Bildirimler sekmesinin satırları. Planlı duruş ve vardiya notu kendi bandında (geç ve kapat eylemleriyle) yazar,
+// tabloda tekrarlanmaz. Emir bekletmesi görev olarak bildirildiyse de "Bekleme" satırı tabloda bir kez vardır (bugünkü Bilgiler gibi).
+const PENCEREDE_YAZAN = new Set(['plan', 'devir']);
+export function pencereBildirimleri<T extends { anahtar: string }>(liste: readonly T[], bekletmeSatiri: T | null): T[] {
+  const bekletmeVar = liste.some((u) => u.anahtar === 'beklet');
+  return [...(bekletmeSatiri && !bekletmeVar ? [bekletmeSatiri] : []), ...liste.filter((u) => !PENCEREDE_YAZAN.has(u.anahtar))];
+}
 export const numuneBildirimi = (o: { pendingReq?: unknown; pendingItems?: readonly unknown[] | null }): string | null =>
   o.pendingReq ? `Numune kalitede · ${String((o.pendingItems ?? []).length)} ölçü` : null;

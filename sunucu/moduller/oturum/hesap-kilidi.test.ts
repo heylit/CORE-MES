@@ -13,7 +13,6 @@ import { HESAP_KILIDI_DK, HESAP_KILIDI_ESIGI, SURESIZ_KILIT_ILETISI } from './ku
 import { oturumUclari } from './uclar.ts';
 
 const PAROLA = 'dogru-parola-1';
-const GECICI = '482913';
 const KENDI = '730514';
 const HATALI_ILETI = 'Kullanıcı adı, PIN ya da parola hatalı.';
 const kilitIletisi = (dk: number): string => `Çok sayıda hatalı deneme. Giriş ${dk} dk sonra yeniden denenebilir.`;
@@ -60,20 +59,25 @@ describe('hesap kilidi (gerçek PostgreSQL, gerçek giriş)', () => {
   };
   const giris = (kullaniciAdi: string, sir: { parola: string } | { pin: string }, ip = yeniIp(), uygulama = app) =>
     uygulama.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi, ...sir }, remoteAddress: ip });
-  const pinVer = async (kisiId: number, pin: string): Promise<void> => {
-    const satir = await vt().tek<{ surum: number }>('SELECT surum FROM kisi WHERE id = $1', [kisiId]);
-    const cevap = await app.inject({
-      method: 'POST', url: `/api/kisiler/${kisiId}/pin-ver`, headers: { cookie: yoneticiCerezi }, payload: { pin, surum: satir?.surum ?? 1 },
-    });
-    assert.equal(cevap.statusCode, 200, cevap.body);
+  // Geçici PIN sunucuda üretilir (4245 a); kendi PIN'iyle aynı çıkarsa yeniden istenir, sonuç rastgeleliğe bağlı kalmaz.
+  const pinVer = async (kisiId: number): Promise<string> => {
+    for (;;) {
+      const satir = await vt().tek<{ surum: number }>('SELECT surum FROM kisi WHERE id = $1', [kisiId]);
+      const cevap = await app.inject({
+        method: 'POST', url: `/api/kisiler/${kisiId}/pin-ver`, headers: { cookie: yoneticiCerezi }, payload: { surum: satir?.surum ?? 1 },
+      });
+      assert.equal(cevap.statusCode, 200, cevap.body);
+      const { pin } = cevap.json() as { pin: string };
+      if (pin !== KENDI) return pin;
+    }
   };
   const pinBelirle = (kullaniciAdi: string, geciciPin: string, yeniPin: string) =>
     app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi, geciciPin, yeniPin }, remoteAddress: yeniIp() });
   // Kişi kendi PIN'ini belirlemiş, PIN ile girebilir.
   const pinliOperator = async (): Promise<{ id: number; ad: string }> => {
     const kisi = await operatorEkle();
-    await pinVer(kisi.id, GECICI);
-    assert.equal((await pinBelirle(kisi.ad, GECICI, KENDI)).statusCode, 200);
+    const gecici = await pinVer(kisi.id);
+    assert.equal((await pinBelirle(kisi.ad, gecici, KENDI)).statusCode, 200);
     return kisi;
   };
   const hataliSeri = async (kullaniciAdi: string, kez: number, uygulama = app): Promise<void> => {
@@ -147,14 +151,14 @@ describe('hesap kilidi (gerçek PostgreSQL, gerçek giriş)', () => {
 
   test('kilitliyken doğru geçici PIN ile PIN belirleme ve doğru eski parolayla parola ve PIN değişimi reddedilir', async () => {
     const pinsiz = await operatorEkle();
-    await pinVer(pinsiz.id, GECICI);
+    const gecici = await pinVer(pinsiz.id);
     await hataliSeri(pinsiz.ad, 10);
-    const belirle = await pinBelirle(pinsiz.ad, GECICI, KENDI);
+    const belirle = await pinBelirle(pinsiz.ad, gecici, KENDI);
     assert.equal(belirle.statusCode, 401);
     assert.equal(belirle.json().mesaj, kilitIletisi(15));
     // Geçici PIN değişmedi: kilit açılınca hâlâ geçerli olmalı.
     await vt().sorgu('UPDATE oturum_hesap_kilidi SET acildi = now(), acan_kisi_id = $2 WHERE kullanici_adi = $1 AND acildi IS NULL', [pinsiz.ad, yoneticiId]);
-    assert.equal((await pinBelirle(pinsiz.ad, GECICI, KENDI)).statusCode, 200);
+    assert.equal((await pinBelirle(pinsiz.ad, gecici, KENDI)).statusCode, 200);
 
     const parolali = await operatorEkle();
     const oturum = cerezAl(await giris(parolali.ad, { parola: PAROLA }));

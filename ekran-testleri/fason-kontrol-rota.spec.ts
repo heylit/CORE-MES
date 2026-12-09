@@ -3,6 +3,8 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 
 // 3708: rota adımının "Kontrol" seçimi (fason adımı). Düzenleme panelinde adım fasona çevrilir; üç seçenek, kapalı seçeneğin nedeni ve
 // muayene süresi alanı 360, 768 ve 1280 genişlikte görünür; yatay taşma yok, rota içeriği kaydedilmez (değişiklik taslakta kalır).
+// Düzenleyici her değişikliği 800 ms sonra kendisi kaydeder (useRotaDuzeni KAYIT_GECIKMESI); yavaş koşuda adımlar arası 800 ms'yi aşınca
+// kayıt giderdi. Sayfa saati ilk değişiklikten önce durdurulur: otomatik kayıt koşu hızından bağımsız olarak hiç çalışmaz.
 // Görüntü klasörü TMIV2_EKRAN_GORUNTU ile verilirse üç genişliğin çekimi oraya yazılır.
 const GORUNTU = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
 
@@ -11,6 +13,7 @@ test.describe('3708 fason kontrol türü', () => {
     // Kontrol seçimi taslakta kalır: rota içeriğini kaydeden istek yoktur.
     const kayitlar: string[] = [];
     page.on('request', (r) => { if (r.method() !== 'GET' && /\/api\/rota\/.*(icerik|kaydet|onaya)/.test(r.url())) kayitlar.push(r.url()); });
+    await page.clock.install();
     await ac('/recete-rota/schema');
     const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
     await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 15_000 });
@@ -26,6 +29,8 @@ test.describe('3708 fason kontrol türü', () => {
     await expect(panel).toBeVisible();
     const fasonDugmesi = panel.getByRole('button', { name: /Dış üretim \(fason\)/ });
     await expect(fasonDugmesi).toBeEnabled();
+    // pauseAt yalnız ileri gider; 5 sn pay, sayfa saati çağrı sürerken ilerlese de hedefi geçmesin diye (değişiklik henüz yok, kayıt zamanlayıcısı yok).
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 5_000));
     await fasonDugmesi.click();
     const grup = panel.getByRole('radiogroup', { name: 'Kontrol' });
     await expect(grup).toBeVisible();

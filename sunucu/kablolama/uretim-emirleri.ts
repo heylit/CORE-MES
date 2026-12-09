@@ -34,6 +34,8 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('emir bitti -> stok', uretimEmirleri.emirBittiDinle, stok.emirBittiYansit),
     bag('emir iptal -> stok', uretimEmirleri.emirIptalDinle, stok.emirIptalYansit),
     bag('emir birleşti -> stok', uretimEmirleri.emirBirlestiDinle, stok.emirBirlestiYansit),
+    // 4282 (Risk p6): dağıtılan emrin ayrılanı partilere aynı işlemde geçer.
+    bag('emir partilere dağıtıldı -> stok', uretimEmirleri.emirDagitildiDinle, stok.emirDagitildiYansit),
     bag('fason hareketi -> stok', uretimEmirleri.fasonHareketiDinle, stok.fasonHareketiYansit),
     bag('fason tamamlandı -> kalite merkezi GKK adımı', uretimEmirleri.fasonTamamlandiDinle, kaliteMerkezi.fasonTamamlandiYansit),
     bag('rota operasyon kodu -> plan iş emri satırı', uretimEmirleri.operasyonKoduCozucusu, isEmriOperasyonKodlari),
@@ -49,6 +51,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 3784 dilim 2: Hazırlık'ın parça ataması planın payını ezer (sayım ve makine ekleme atanana bakar).
     bag('plan payları -> üretim emirleri terminali', uretimEmirleri.planPaylariCozucusu, async (db: Db, isEmriId: number) => arkon.sahaliPaylar(db, isEmriId, await canliPaylar(db, isEmriId))),
     bag('arkon saha ataması -> üretim emirleri başlatma', uretimEmirleri.sahaAtamasiCozucusu, arkon.sahaAtamasiHedefi),
+    bag('arkon ilk parça isteği -> üretim akışı elle giriş', uretimEmirleri.elleIlkParcaCozucusu, arkon.adimIlkParcaIstegi),
     bag('rota, satın alma ve stok -> sipariş açılışı', (emirBaglari: typeof siparisEmirBaglari) => uretimEmirleri.siparisAcilisiCozuculeriKaydet({
       turunRotasi: rotaSiparisAcilisiRotasi, revizyonunRotasi: rotaRevizyonunRotasi, emreKopyala: rotaEmreKopyala, emirBaglari,
       rezervesiVar: async (db, emirId) => (await stok.emrinRezerveleri(db, emirId)).size > 0,

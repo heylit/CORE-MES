@@ -12,6 +12,8 @@ import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 
 // Adım Durumu okuması (2893-5 a): kendi sayfası olan okuma; emri gören de okur. Ortak Dosyalar fotoğraf grubu da bununla süzer.
 export const ADIM_DURUMU_OKUMA_ISLEMLERI = [...ADIMLI_OKUMA_ISLEMLERI, 'sayfa.adim-durumu'] as const;
+// Onaylı kapanış (1072 a, 1078 a): listeyi ve ayrıntıyı onay verenler de okur. Üretim akışı kapanış defterini de bu işlemlerle gösterir (4248 G1).
+export const KAPANIS_OKUMA_ISLEMLERI = ['uretim-emirleri.kapanis-oku', 'uretim-emirleri.kapanis-kalite', 'uretim-emirleri.kapanis-onay'] as const;
 
 export type IstasyonDurumu = 'yok' | 'pasif' | 'aktif';
 
@@ -142,6 +144,10 @@ export const makineDoluIhlali = (
   return makineli ? MAKINE_DOLU : ISTASYON_DOLU;
 };
 
+// 4274: geçmişe elle girilen çalışma aynı makinede kayıtlı başka çalışmayla üst üste binemez.
+export const elleAralikCakismasi = (makineAd: string | null, emirNo: string, baslama: string): string =>
+  `${makineAd ?? 'Bu istasyon'} girilen aralıkta başka bir işte çalışıyor: ${emirNo} (başlangıç ${baslama}). Aralığı değiştirin.`;
+
 // 393 d: operatör planınkinden başka makine seçebilir; seçtiği makinede başka emre ayrılmış, önümüzdeki 4 saat içinde başlayan ve henüz
 // başlamamış bir iş varsa başlatamaz (o emrin yeri korunur). Ayrım canlı plandandır; aynı emrin adımı ayrım sayılmaz.
 export const MAKINE_AYRIM_UFKU_DK = 240;
@@ -171,6 +177,22 @@ export const DURUSTA_SAYIM = 'Duruşta sayım yapılamaz; önce devam edin.';
 export const SMARTES_ISTASYONU_SAYIMI = 'Bu istasyonda sağlam adet SmartES’ten gelir; terminalden sayılmaz.';
 // 3760: SmartES'ten üretilen makinede (ya da bütün makineleri SmartES'te olan istasyonda) iş hareketi, sayım, hurda ve duruş yalnız SmartES'ten gelir.
 export const SMARTES_URETIMI = 'Bu makinede üretim SmartES’ten gelir; başlat, bitir, sayım, hurda ve duruş SmartES’ten girilir.';
+// 4248 K2: üretim kaynağı istasyon ya da makine başına Terminal, SmartES ve Elle'den seçilir ('ikisi' = Terminal + SmartES, 'yok' = yalnız
+// elle). Terminal + SmartES'te çalışmanın sahibi onu başlatan kaynaktır; öteki kaynağın komutu o çalışmada reddedilir (sahip bilinmiyorsa
+// bugünkü kural). Komutun gelen kaynağı: SmartES aktarımı, terminal ya da Üretim akışındaki elle giriş.
+export type SayimKanali = 'terminal' | 'smartes' | 'elle';
+export interface EtkinUretimKaynagi { kaynak: 'terminal' | 'smartes' | 'ikisi' | 'yok'; elle: boolean }
+export const TERMINAL_KAYNAK = 'Bu makinede terminal üretim kaynağı değil; giriş Üretim akışından elle yapılır (İstasyonlar > Üretim kaynağı).';
+export const ELLE_KAYNAK = 'Bu makinede elle giriş kapalı (İstasyonlar > Üretim kaynağı).';
+const KANAL_ADI: Record<SayimKanali, string> = { terminal: 'terminal', smartes: 'SmartES', elle: 'elle giriş' };
+export const sahipReddiMetni = (sahip: SayimKanali): string =>
+  `Bu çalışmayı ${KANAL_ADI[sahip]} başlattı; sayım, duruş ve bitiş de ${KANAL_ADI[sahip]} ile girilir.`;
+export function kaynakReddi(etkin: EtkinUretimKaynagi, gelen: SayimKanali, sahip: SayimKanali | null): string | null {
+  if (gelen === 'elle' && !etkin.elle) return ELLE_KAYNAK;
+  if (gelen === 'terminal' && etkin.kaynak === 'yok') return TERMINAL_KAYNAK;
+  if (etkin.kaynak === 'ikisi' && sahip !== null && sahip !== gelen) return sahipReddiMetni(sahip);
+  return null;
+}
 export const CALISAN_DEGIL_DURAKLAT = 'Yalnız çalışan iş duraklatılır.';
 // 3784: Üretim Hazırlık'ın saha ataması bağlayıcıdır; hedef dışında başlatma ve devam reddedilir.
 export const atamaDisiMetni = (hedef: string): string => `Üretim Hazırlık bu işi ${hedef} için verdi; iş yalnız orada başlar ve sürer.`;
@@ -1003,6 +1025,47 @@ export function bolmeIhlali(d: BolmeDurumu, adimSira: number, adet: number, birl
   return adet <= elde - islenen ? null : BOLME_URETILMIS;
 }
 
+// 4282 (kullanıcı kararı 08.12): partilere bölmede emrin bölünen adımdaki üretilmemiş bütün adedi 2-20 partiye dağıtılır; ana emirde
+// yalnız o adımda sayılmış adet kalır. Sayılmış adet yoksa ana emrin o adımdan sonra işi kalmaz, partilerin üst kaydı olur.
+export const DAGITIM_ASGARI_PARTI = 2;
+export const DAGITIM_AZAMI_PARTI = 20;
+export const DAGITIM_EN_AZ = 'En az 2 parti girin.';
+export const DAGITIM_EN_COK = 'En çok 20 parti; parti başına adedi büyütün.';
+export const DAGITIM_ADET = 'Her partinin adedi 1 ya da daha büyük tam sayı olmalı.';
+export const dagitimToplamIletisi = (hedef: number, toplam: number): string =>
+  toplam < hedef
+    ? `Partilerin toplamı ${String(hedef)} olmalı; dağıtılmayan ${String(hedef - toplam)} adet.`
+    : `Partilerin toplamı ${String(hedef)} olmalı; partiler ${String(toplam - hedef)} adet fazla.`;
+export const UST_KAYIT_ISLEM = 'Bu emir partilere dağıtıldı; ana emir üretmez. İşlemi partilerden birinde yapın.';
+
+// Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
+export function dagitilacakAdet(d: BolmeDurumu, adimSira: number): number {
+  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
+  const islenen = bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
+  return Math.max(eldekiAdet(d, adimSira) - islenen, 0);
+}
+
+export function dagitimIhlali(d: BolmeDurumu, adimSira: number, adetler: readonly number[]): string | null {
+  const acik = acikEmirIhlali(d.durum, d.arsiv);
+  if (acik !== null) return acik;
+  if (adetler.length < DAGITIM_ASGARI_PARTI) return DAGITIM_EN_AZ;
+  if (adetler.length > DAGITIM_AZAMI_PARTI) return DAGITIM_EN_COK;
+  if (adetler.some((a) => !Number.isInteger(a) || a < 1)) return DAGITIM_ADET;
+  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
+  if (bolunen === undefined) return BOLME_ADIM_YOK;
+  if (bolunen.durum === 'tamam' || d.isEmirleri.some((i) => i.sira > adimSira && i.durum !== 'bekliyor')) return BOLME_BASLAMIS;
+  const hedef = dagitilacakAdet(d, adimSira);
+  const toplam = adetler.reduce((t, a) => t + a, 0);
+  return toplam === hedef ? null : dagitimToplamIletisi(hedef, toplam);
+}
+
+// Dağıtımdan sonra ana emrin adedi ve üst kayıt olup olmadığı: bölünen adımda sayılmış adet ana emirde üretilmeye devam eder.
+export function dagitimSonrasiAna(d: BolmeDurumu, adimSira: number, toplam: number): { adet: number; ustKayit: boolean } {
+  const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);
+  const islenen = bolunen === undefined || bolunen.durum === 'bekliyor' ? 0 : Math.max(d.bolunenIslenen ?? 0, 0);
+  return { adet: d.adet - toplam, ustKayit: islenen === 0 };
+}
+
 export interface BirlestirmeTarafi {
   id: number;
   durum: EmirDurumu;
@@ -1394,7 +1457,7 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
 // Hazırlık durdurucuları (120-122 a, denetim #14). Madde emirde seçiliyse (sahibi modül söyler) ve tamam değilse, muafiyeti yoksa iş emri
 // başlamaz. Çizim muaf tutulamaz (121 a).
 export const HAZIRLIK_ADI: Readonly<Record<HazirlikMaddesi, string>> = {
-  cnc: 'CNC kurulumu (NC)', cizim: 'Çizim revizyonu', rota: 'Rota yürürlükte', malzeme: 'Malzeme', 'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', yayin: 'Terminale gönderildi',
+  cnc: 'NC program', cizim: 'Çizim revizyonu', rota: 'Rota yürürlükte', malzeme: 'Malzeme', 'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', yayin: 'Terminale gönderildi',
   talimat: 'Hazırlık talimatı', 'ek-madde': 'Ek hazırlık maddesi', aparat: 'Aparat', 'olcu-aleti': 'Ölçü aleti', [TALIMAT_OKUNDU]: 'Talimat okundu',
   ...Object.fromEntries(OPERASYONA_OZGU_MADDELER.map((m) => [m, OPERASYONA_OZGU_MADDE_ADI[m].ad])) as Record<(typeof OPERASYONA_OZGU_MADDELER)[number], string>,
 };
@@ -1425,8 +1488,10 @@ export function hazirlikHali(bilgi: HazirlikBilgisi | undefined, muaf: boolean):
 }
 // Uyaran madde (2146-1 a) eksik olsa da engel değildir.
 // UE-B13 (3870): uyaran madde eksikken iş emri başlar, başlatma cevabı uyarıyı taşır (terminal gösterir). Yalnız uyaran maddeler sayılır.
-export function hazirlikUyarisi(tumEksikler: readonly HazirlikMaddesi[]): string | null {
-  const eksikler = tumEksikler.filter((m) => hazirlikUyarirMi(m));
+// 4273: hangi maddenin uyardığını madde tablosundaki etki söyler (`uyarir`); verilmezse kod listesi.
+export type UyarirMi = (m: HazirlikMaddesi) => boolean;
+export function hazirlikUyarisi(tumEksikler: readonly HazirlikMaddesi[], uyarir: UyarirMi = hazirlikUyarirMi): string | null {
+  const eksikler = tumEksikler.filter((m) => uyarir(m));
   if (eksikler.length === 0) return null;
   return `Hazırlık uyarısı: ${eksikler.map((m) => HAZIRLIK_ADI[m]).join(', ')} eksik. İş başladı; eksik maddeyi tamamla.`;
 }
@@ -1439,8 +1504,8 @@ export function talimatOkumaHazirligi(o: { tamam: boolean } | undefined): Hazirl
 }
 // 3968: yalnız talimat okuması eksikse terminal bu iletiyi tanır ve talimatı tam sayfa açar.
 export const TALIMAT_OKUNMADI = 'Talimat okunmadı: talimatı açıp "Okudum, anladım" deyin; onaysız iş başlamaz.';
-export function hazirlikEngeli(tumEksikler: readonly HazirlikMaddesi[]): string | null {
-  const eksikler = tumEksikler.filter((m) => !hazirlikUyarirMi(m));
+export function hazirlikEngeli(tumEksikler: readonly HazirlikMaddesi[], uyarir: UyarirMi = hazirlikUyarirMi): string | null {
+  const eksikler = tumEksikler.filter((m) => !uyarir(m));
   if (eksikler.length === 0) return null;
   if (eksikler.length === 1 && eksikler[0] === TALIMAT_OKUNDU) return TALIMAT_OKUNMADI;
   const adlar = eksikler.map((m) => HAZIRLIK_ADI[m]).join(', ');
@@ -2196,8 +2261,8 @@ export function elleEksikReddi(hal: HazirlikHali, zatenEksik: boolean): string |
 }
 // Risk K5: operatör engeli kimin koyduğunu ve nereden kalkacağını tek satırda görür.
 // Uyaran ve yalnız görünüm maddesinde (yayın, 3322 V3) elle değer işi durdurmaz, yalnız bildirir.
-export const elleEksikNedeni = (madde: HazirlikMaddesi, kisiAdi: string | null): string =>
-  hazirlikUyarirMi(madde) || (YALNIZ_GORUNUM_MADDELERI as readonly string[]).includes(madde)
+export const elleEksikNedeni = (madde: HazirlikMaddesi, kisiAdi: string | null, uyarir: UyarirMi = hazirlikUyarirMi): string =>
+  uyarir(madde) || (YALNIZ_GORUNUM_MADDELERI as readonly string[]).includes(madde)
   ? `${HAZIRLIK_ADI[madde]} elle "hazır değil" yazıldı (${kisiAdi ?? 'kişi'}); Adım Durumu'ndan kaldırılır.`
   : `${HAZIRLIK_ADI[madde]} elle durduruldu (${kisiAdi ?? 'kişi'}); Adım Durumu'ndan kaldırılır.`;
 // Sürümle yazılan onay yalnız aynı sürümde geçer: güncel sürüm okunamıyorsa (revizyon yayından kalktı, çizim çıkarıldı) madde değişmiş sayılır.
@@ -2280,10 +2345,10 @@ export function kanitMetni(k: { olcum: number | null; secim: string | null; foto
 // 3968: talimat okuması yalnız operatörün terminaldeki onayıyla yazılır; Adım Durumu'nda elle onaylanmaz ve "hazır değil" yazılmaz.
 export const ELLE_DEGISMEZ = 'Bu madde elle değiştirilmez: operatör talimatı terminalde onaylar.';
 // 2893-2 b: elle onay durduran maddede başlatmayı açar; bu yüzden gerekçe zorunludur. Tamam, muaf ya da gerekmeyen madde onaylanmaz.
-export function hazirlikOnayiReddi(madde: HazirlikMaddesi, hal: HazirlikHali, gerekce: string | null): string | null {
+export function hazirlikOnayiReddi(madde: HazirlikMaddesi, hal: HazirlikHali, gerekce: string | null, uyarir: UyarirMi = hazirlikUyarirMi): string | null {
   if (ELLE_DEGISMEZ_MADDELER.includes(madde)) return ELLE_DEGISMEZ;
   if (hal === 'tamam' || hal === 'gerekmez' || hal === 'muaf') return ONAY_GEREKSIZ;
-  if (!hazirlikUyarirMi(madde) && (gerekce?.trim().length ?? 0) < GEREKCE_EN_AZ) return GEREKCE_GEREK;
+  if (!uyarir(madde) && (gerekce?.trim().length ?? 0) < GEREKCE_EN_AZ) return GEREKCE_GEREK;
   return null;
 }
 
@@ -2432,4 +2497,21 @@ export function terminalSartnamesi(s: SabitSartname): TerminalSartnameGorunumu {
     degerler: s.surum.parametreler.map((p) => ({ ad: p.ad, deger: sartnameDegerMetni(s.degerler[p.anahtar]), birim: p.birim })),
     sabitleyen: s.sabitleyen.ad, sabitlenme: s.sabitlenme,
   };
+}
+
+// 4270: Üreten adayları üretim yapan kişilerdir: Arkon operatör işlemini taşıyıp rol yönetmeyen kişi (bildirim BIL-2 ile aynı tanım;
+// yönetici bütün işlemleri aldığı için yalnız `arkon.operator` ona bakmak yöneticiyi de sayardı). Rolü kurulmamış tesiste kimse bu
+// tanıma uymazsa bütün etkin kişiler döner (giriş durmasın). islemler: kişinin rol işlemleri (giriş hesabı olmayan kişi haritada yok).
+export function uretenAdaylariSec<K extends { id: number }>(kisiler: readonly K[], islemler: ReadonlyMap<number, readonly string[]>): K[] {
+  const operatorler = kisiler.filter((k) => {
+    const i = islemler.get(k.id);
+    return i !== undefined && i.includes('arkon.operator') && !i.includes('kisiler.rol-yonet');
+  });
+  return operatorler.length > 0 ? operatorler : [...kisiler];
+}
+
+// Adımın Üreten listesi: istasyonun iş merkezinde çalışabilen adaylar. İş merkezi bilinmiyorsa (istasyonsuz ya da bulunamayan
+// istasyon) süzülmez: liste boş kalıp girişi kapatmasın; kesin denetim kayıttadır.
+export function adimUretenleri(adaylar: readonly { id: number }[], isMerkeziId: number | null, izinliMi: (kisiId: number, isMerkeziId: number) => boolean): number[] {
+  return adaylar.filter((k) => isMerkeziId === null || izinliMi(k.id, isMerkeziId)).map((k) => k.id);
 }

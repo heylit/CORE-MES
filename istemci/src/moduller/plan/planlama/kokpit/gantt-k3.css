@@ -1,0 +1,37 @@
+/* 4236 K3: sürüklerken tezgâh satırının nedeni. Neden, satırın durum yazısının yerine aynı yükseklikte tek satırdır (satır boyu ve tahta
+   kaymaz); sığmazsa kesilir, tam yazı ipucunda ve okuyucu etiketinde. Aday olmayan satır soluk ve gridir; uyarı ünlem, uygun onay simgesiyle
+   ayrılır (renk tek başına anlam taşımaz). */
+.tc-pyq-kisit {
+  display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; max-width: 100%; overflow: hidden; padding: 0 var(--b-1);
+  border-radius: var(--yari-tam); font-size: var(--yazi-xs); font-weight: 700; white-space: nowrap;
+  /* Durum yazısıyla aynı satır yüksekliği (künyenin 1.2'si): satır boyu sürüklerken değişmez. */
+  line-height: 1.2; height: 1.2em; vertical-align: top;
+  background: color-mix(in oklab, var(--run) 14%, transparent); color: var(--run);
+}
+.tc-pyq-kisit > svg { flex: none; width: 1em; height: 1em; }
+.tc-pyq-kisit > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tc-pyq-kisit[data-kisit="uyari"] { background: color-mix(in oklab, var(--d-risk) 16%, transparent); color: var(--d-risk); }
+.tc-pyq-kisit[data-kisit="degil"] { background: var(--panel2); color: var(--muted); font-weight: 600; }
+/* Sürüklerken tezgâh başı kapsayıcı olur: dar başta kısa yazı, genişletilmiş başta tam yazı. Tabloda neden Yük sütununun yerini de alır
+   (bırakınca geri gelir). */
+.tc-pyq-satir[data-kisit] > .tc-pyq-bas { container: tc-pyq-kisit / inline-size; }
+.tc-pyq-satir[data-kisit] .tc-pyq-tablo-satir { grid-template-columns: minmax(0, 1fr); }
+.tc-pyq-satir[data-kisit] .tc-pyq-tablo-satir > .tc-pyq-h:not([data-sutun="tezgah"]) { display: none; }
+.tc-pyq-kisit-tam { display: none; }
+@container tc-pyq-kisit (min-width: 280px) {
+  .tc-pyq-kisit-tam { display: inline; }
+  .tc-pyq-kisit-dar { display: none; }
+}
+.tc-pyq-satir[data-aday="evet"][data-kisit="uyari"] { background: color-mix(in oklab, var(--d-risk) 10%, transparent); }
+
+/* "Buraya olmaz" hayaletinde neden ikinci satırdır. */
+.tc-pyq-hayalet[data-gecersiz] { flex-wrap: wrap; align-content: center; column-gap: var(--b-1); }
+.tc-pyq-hayalet-neden { flex-basis: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+
+/* Aday olmayan satır sürüklerken bütünüyle saydam olmaz: baş ve neden okunur kalır (kontrast), yalnız şeritteki işler soluklaşır. */
+.tc-pyq-satir[data-aday="hayir"][data-kisit] { opacity: 1; }
+.tc-pyq-satir[data-aday="hayir"][data-kisit] > .tc-pyq-bas { color: var(--muted); }
+.tc-pyq-satir[data-aday="hayir"][data-kisit] > .tc-pyq-alan > :not(.tc-pyq-hayalet) { opacity: var(--saydam-45); }
+
+/* Bırakma ipucu sağ alttaki "Taşınıyor" kartının altına girmez. */
+.tc-pyq-tahta[data-tasima] .tc-pyq-ipucu[role="status"] { max-width: calc(100% - min(var(--kuyruk-genis), 100vw - var(--b-6)) - var(--b-6)); }

@@ -139,11 +139,11 @@ describe('uretim-emirleri hazırlık şablonu (3688, gerçek PostgreSQL)', () =>
     const onceki = hazirlikCozucusuKaydet('cnc', eksik);
     try {
       const olay = (isEmriId: number) => ({ uretimEmriId: emir.uretimEmriId, isEmriId, istasyonId: ist, kisiId: kisi.id });
-      assert.match(String(await v.okumaTx((db) => hazirlikDenetimi(db, olay(idler[0]!)))), /CNC/, 'şablonda gerekli: durdurur');
+      assert.match(String(await v.okumaTx((db) => hazirlikDenetimi(db, olay(idler[0]!)))), /NC program/, 'şablonda gerekli: durdurur');
       const surum = (await tur(tipId)).surum;
       await yaz(String(tipId), [{ madde: 'cnc', gerekli: false, rolId: null, gun: 3 }, { madde: 'aparat', gerekli: false, rolId: null, gun: 0 }], surum, 'Bu türde program yok');
       assert.equal(await v.okumaTx((db) => hazirlikDenetimi(db, olay(idler[0]!))), null, 'şablonda kapalı: durdurmaz');
-      assert.match(String(await v.okumaTx((db) => hazirlikDenetimi(db, olay(idler[1]!)))), /CNC/, 'başka tür etkilenmez');
+      assert.match(String(await v.okumaTx((db) => hazirlikDenetimi(db, olay(idler[1]!)))), /NC program/, 'başka tür etkilenmez');
       assert.equal((await v.okumaTx((db) => hazirlik(db, emir.uretimEmriId))).isEmirleri[0]?.maddeler.find((x) => x.madde === 'cnc')?.durum, 'gerekmez');
       await assert.rejects(ozel(false, 'cnc'), (e: Error) => e.message === OZEL_DURDURAN, 'emre özel fark durduranı yine kapatamaz');
     } finally { hazirlikCozucusuKaydet('cnc', onceki); }

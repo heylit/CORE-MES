@@ -4,24 +4,25 @@ import { expect, tasmaOlc, test } from './ortak.ts';
 // Yeni Reçete ve Rota ekranı (TS geçişi). Menü maddesinin adresinde açılır (541); bölümler kabuğun ikinci menü şeridindedir, ekran kendi
 // sekmesini çizmez (553 1 a). Parça yazarları (R1-R3) kendi describe bloğunu ekler.
 // Bölümler parçalarca doldurulur: iskelet testi yer tutucu metnine değil, bölgeye ve parçanın işaretine bakar.
-const BOLUMLER = [
-  { sekme: 'Üretim emirleri', parca: 'R3' }, { sekme: 'Ürün ve rotalar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' },
-] as const;
+const BOLUMLER = [{ sekme: 'Ürün ve rotalar', parca: 'R1' }, { sekme: 'Süreler', parca: 'R2' }] as const;
 // 4101-2: menüden kalkan bölümler. İşlevi taşınmayanlar adresle açılır; Operasyonlar, Kapanış onayları, Planlanabilirlik ve Ayarlar
 // içeriklerinin yerine yönlenir.
 const GIZLI = [
   { yol: 'stock', sekme: 'Stok', parca: 'R3' }, { yol: 'items', sekme: 'Malzemeler', parca: 'R2' }, { yol: 'res', sekme: 'Kaynaklar', parca: 'R2' },
 ] as const;
-const KALKAN = ['Stok', 'Operasyonlar', 'Malzemeler', 'Kaynaklar', 'Planlanabilirlik', 'Kapanış onayları', 'Ayarlar'];
+const KALKAN = ['Üretim emirleri', 'Stok', 'Operasyonlar', 'Malzemeler', 'Kaynaklar', 'Planlanabilirlik', 'Kapanış onayları', 'Ayarlar'];
 
-// Şerit maddesinin adı sayı rozeti taşıyabilir (Üretim emirleri 2): ad baştan eşlenir.
+// Şerit maddesinin adı sayı rozeti taşıyabilir (Ürün ve rotalar 2): ad baştan eşlenir.
 const seritte = (page: Page, ad: string) => page.getByRole('navigation', { name: 'Reçete ve Rota menüsü' }).getByRole('link', { name: new RegExp(`^${ad}`) });
 
 test.describe('R0 iskelet', () => {
   test('yönetici açar: başlık, şeritteki bölümler ve her bölüm; kalkan bölümler şeritte yok ama adresle açılır; yatay taşma yok', async ({ page, ag, ac }) => {
+    // 4287 a: kök Ürün ve rotalar'a yönlenir; emir bölümü yoktur.
     await ac('/recete-rota');
+    await expect(page).toHaveURL(/\/recete-rota\/schema$/);
     const ekran = page.locator('.tc-rry');
-    await expect(ekran.getByRole('heading', { name: 'Üretim emirleri', level: 2 })).toBeVisible();
+    const ilkBolum = ekran.getByRole('region', { name: 'Ürün ve rotalar' });
+    await expect(ilkBolum).toBeVisible();
     // Eski ekranın plan şeridi her sekmenin üstündedir; "Onaya gönder" plan yazdığından görünür ama pasiftir (357 b).
     const serit = ekran.getByRole('status', { name: 'Plan durumu' });
     await expect(serit).toBeVisible();
@@ -40,8 +41,8 @@ test.describe('R0 iskelet', () => {
     // Eski ekranın sırası (497/1 a): kabuğun şeridi en üstte, altında plan şeridi, sonra bölüm başlığı.
     const ust = async (l: typeof serit) => (await l.boundingBox())?.y ?? Number.NaN;
     expect(await ust(menu)).toBeLessThan(await ust(serit));
-    expect(await ust(serit)).toBeLessThan(await ust(ekran.getByRole('heading', { name: 'Üretim emirleri', level: 2 })));
-    await expect(seritte(page, 'Üretim emirleri')).toHaveAttribute('aria-current', 'page');
+    expect(await ust(serit)).toBeLessThan(await ust(ilkBolum));
+    await expect(seritte(page, 'Ürün ve rotalar')).toHaveAttribute('aria-current', 'page');
     // Planlama ayrı sayfadır (658 b): şeritte planlama maddesi yoktur.
     await expect(seritte(page, 'Planlama motoru')).toHaveCount(0);
     for (const b of BOLUMLER) {
@@ -61,9 +62,9 @@ test.describe('R0 iskelet', () => {
     await expect(page).toHaveURL(/\/istasyonlar\/operasyon-tipleri$/);
     await ac('/recete-rota/kapanis');
     await expect(page).toHaveURL(/\/uretim-emirleri\/kapanis$/);
-    // 4109 B: planlanamayan emirler Plan > Veri sağlığı sayfasının bölümüdür.
+    // 4109 B: planlanamayan emirler Plan > Veri sağlığı sayfasının bölümüdür; Veri sağlığı Raporlar'ın sekmesidir (4246).
     await ac('/recete-rota/planlanabilirlik');
-    await expect(page).toHaveURL(/\/plan\/veri-sagligi$/);
+    await expect(page).toHaveURL(/\/plan\/raporlar\?bolum=veri-sagligi$/);
     await expect(page.getByRole('region', { name: 'Planlanamayan emirler' })).toBeVisible({ timeout: 15_000 });
     // 4108 a: elle statü tanımı ekranı kalktı; eski adres Stok ayarlarını açar.
     await ac('/recete-rota/ayarlar');
@@ -147,46 +148,11 @@ test.describe('R1 Ürün ve rotalar', () => {
   });
 });
 
-test.describe('R3 Üretim emirleri ve Stok', () => {
-  // Veri tabanı boş da olabilir: test bölgeye ve parçanın işaretine bakar, varsa ilk emri açar. GET dışı istek ag.hatalar'a düşer.
-  test('iki bölüm açılır, emir ayrıntısı açılır; yatay taşma yok', async ({ page, ag, ac }) => {
-    await ac('/recete-rota');
-    const emirler = page.getByRole('region', { name: 'Üretim emirleri' });
-    await expect(emirler.locator('[data-parca="R3"]')).toBeVisible({ timeout: 15_000 });
-    // Süzgeç (1101 a): durum tek satırlık bölümlü çubuk, tür açılır liste; emir no hiçbir genişlikte kırılmaz.
-    // Sayılar veri tabanındaki emirlere bağlıdır (tam koşudan sonra büyür, 3850): ölçüm en kötü sayıyla (dört hane) yapılır.
-    const cubuk = emirler.getByRole('group', { name: 'Durum' });
-    await expect(cubuk.locator('button')).toHaveCount(4);
-    const olcum = await cubuk.evaluate((g) => {
-      for (const s of g.querySelectorAll('small')) s.textContent = '9999';
-      const tepeler = [...g.querySelectorAll('button')].map((d) => Math.round(d.getBoundingClientRect().top));
-      const kesik = [...g.querySelectorAll('button')].filter((d) => d.scrollWidth > d.clientWidth + 1).length;
-      return { satir: new Set(tepeler).size, kesik, tasma: g.scrollWidth - g.clientWidth };
-    });
-    expect(olcum).toEqual({ satir: 1, kesik: 0, tasma: 0 });
-    await expect(emirler.getByRole('combobox', { name: 'Tür' })).toBeVisible();
-    const satirSayilari = await emirler.locator('.tc-rr3-emirno').evaluateAll((l) => l.map((b) => {
-      const r = document.createRange(); r.selectNodeContents(b); return new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size;
-    }));
-    expect(satirSayilari.filter((n) => n > 1)).toEqual([]);
-    const ilk = emirler.locator('.tc-rr3-emir').first();
-    if (await ilk.count()) {
-      // Liste ve yan panel (1100 B): dar ekranda ayrıntı listenin yerine geçer, "Emirler" ile dönülür.
-      await ilk.click();
-      const no = (await ilk.locator('.tc-rr3-emirno').textContent()) ?? '';
-      const panel = emirler.getByRole('region', { name: `${no} ayrıntısı` });
-      await expect(panel).toBeVisible();
-      // Dar ya da geniş, kabın genişliğine bağlıdır (kap sorgusu); geri düğmesi yalnız darda görünür.
-      const geri = panel.getByRole('button', { name: 'Emirler', exact: true });
-      if (await geri.isVisible()) {
-        await expect(ilk).toBeHidden();
-        await geri.click();
-        await expect(ilk).toBeVisible();
-      } else {
-        await expect(ilk).toHaveAttribute('aria-pressed', 'true');
-      }
-    }
-    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+test.describe('R3 Stok', () => {
+  // 4287 a: emir bölümü Reçete ve Rota'da yoktur; eski emir bağlantısı emrin sayfasına gider. Stok bölümü adresle açılır.
+  test('eski emir bağlantısı Üretim Emirleri\'ne gider; Stok bölümü açılır; yatay taşma yok', async ({ page, ag, ac }) => {
+    await ac('/recete-rota?kayit=2');
+    await expect(page).toHaveURL(/\/uretim-emirleri\/2$/);
     await ac('/recete-rota/stock');
     const stok = page.getByRole('region', { name: 'Stok' });
     await expect(stok.locator('[data-parca="R3"]')).toBeVisible({ timeout: 15_000 });

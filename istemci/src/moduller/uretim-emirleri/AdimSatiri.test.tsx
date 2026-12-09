@@ -21,10 +21,10 @@ const DURUM = {
   adimlar: [
     ADIM,
     {
-      ...ADIM, isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'bekliyor', yapilan: 0, yuzde: 0, sistemStatusu: 'program', nedenler: ['CNC kurulumu (NC) eksik'],
+      ...ADIM, isEmriId: 52, opNo: 20, ad: 'CNC freze', durum: 'bekliyor', yapilan: 0, yuzde: 0, sistemStatusu: 'program', nedenler: ['NC program eksik'],
       elle: { statu: 'malzeme', not: 'Çubuk bekleniyor', kisiAdi: 'Deneme Müdür', zaman: '2026-11-11T07:00:00.000Z' },
     },
-    { ...ADIM, isEmriId: 53, opNo: 30, ad: 'Taşlama', durum: 'bekliyor', yapilan: 0, yuzde: 0, sistemStatusu: 'program', nedenler: ['CNC kurulumu (NC) eksik'] },
+    { ...ADIM, isEmriId: 53, opNo: 30, ad: 'Taşlama', durum: 'bekliyor', yapilan: 0, yuzde: 0, sistemStatusu: 'program', nedenler: ['NC program eksik'] },
   ],
 } satisfies AdimDurumuCevabi;
 const isEmri = (opNo: number, ek: Partial<IsEmri> = {}): IsEmri => ({
@@ -80,10 +80,10 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(await within(satirAl(tablo, 20)).findByText('Malzeme bekliyor')).toBeTruthy();
     expect(within(satirAl(tablo, 20)).getByRole('img', { name: 'Elle yazıldı: Deneme Müdür' })).toBeTruthy();
     expect(within(satirAl(tablo, 10)).getByText('Bitti')).toBeTruthy();
-    expect(within(tablo).queryByText('CNC kurulumu (NC) eksik')).toBeNull();
+    expect(within(tablo).queryByText('NC program eksik')).toBeNull();
     expect(within(tablo).queryByText('yedek rozet')).toBeNull();
     fireEvent.click(within(satirAl(tablo, 30)).getByRole('button', { name: 'OP 30 Adım 30 ayrıntısı' }));
-    expect(within(await screen.findByRole('region', { name: 'OP 30 Adım 30 ayrıntısı' })).getByText(/CNC kurulumu \(NC\) eksik/)).toBeTruthy();
+    expect(within(await screen.findByRole('region', { name: 'OP 30 Adım 30 ayrıntısı' })).getByText(/NC program.*eksik/)).toBeTruthy();
     fireEvent.click(within(satirAl(tablo, 10)).getByRole('button', { name: 'OP 10 Adım 10 ayrıntısı' }));
     expect(within(await screen.findByRole('region', { name: 'OP 10 Adım 10 ayrıntısı' })).queryByText('Bitmiş adımda gürültü')).toBeNull();
   });

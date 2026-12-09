@@ -1,5 +1,30 @@
 .tc-tk-kip { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+@media (max-width: 599px) {
+  .tc-tk-kip { display: grid; grid-template-columns: 1fr 1fr; }
+}
 .tc-tk-kilitli summary { display: flex; align-items: center; gap: var(--b-2); cursor: pointer; color: var(--muted); font-size: var(--yazi-s); padding-block: var(--b-2); }
 .tc-tk-kilitli ul { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
 .tc-tk-kilitli li { display: grid; gap: var(--b-1); }
 .tc-tk-kilitli small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-tk-bos { color: var(--muted); font-size: var(--yazi-s); margin: 0; }
+.tc-tk-sayfa { display: flex; gap: var(--b-2); padding-block: var(--b-2); }
+.tc-tk-kilitli small.tc-tk-alismada { color: var(--done); }
+/* 4273: bölüm bandı, kilitli rozet, gevşek işareti, darda seçim kutusu. */
+.tc-tk-bolum { background: var(--panel2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); padding: var(--b-3); margin-block-start: var(--b-4); }
+.tc-tk-bolum h3 { margin: 0; font-size: var(--yazi-l); }
+.tc-tk-kilitli-rozet {
+  display: inline-flex; align-items: center; gap: var(--b-1); padding: var(--b-1) var(--b-3); border-radius: var(--yari-3);
+  background: var(--panel2); color: var(--muted); font-size: var(--yazi-s); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase;
+}
+.tc-ay6-metin small.tc-tk-gevsek { color: var(--hold); font-weight: 600; }
+.tc-tk-etki { display: flex; flex-wrap: wrap; gap: var(--b-1); }
+.tc-tk-etki-secim { display: none; }
+@media (max-width: 599px) {
+  .tc-tk-etki { display: none; }
+  .tc-tk-etki-secim { display: block; width: 100%; min-height: var(--dokunma); font: inherit; padding-inline: var(--b-2); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); color: var(--ink); }
+}
+.tc-tk-degisim { display: grid; margin: 0; padding: 0; list-style: none; }
+.tc-tk-degisim li { display: flex; justify-content: space-between; gap: var(--b-3); padding-block: var(--b-2); border-block-end: var(--cizgi-ince) solid var(--edge); }
+@media (max-width: 599px) {
+  .tc-tk-degisim li { display: grid; gap: var(--b-1); justify-content: stretch; }
+}

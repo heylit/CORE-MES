@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import type { KartAlternatifleriCevabi, KartZarfiCevabi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import type { KatalogKarti } from '../tipler.ts';
@@ -40,7 +41,7 @@ const BOLUM: KartAlternatifleriCevabi = {
 };
 // 3572-1: bir set (iki uyan kart, biri tekil satırlı), bir elle kart, bir önerilmeyen.
 const SET: KartAlternatifleriCevabi['setler'][number] = {
-  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: 'ORN fazla talaş', genisOnay: false, ortakKart: null,
+  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: 'ORN fazla talaş', genisOnay: false, kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null }, onaylar: [], ortakKart: null,
   nitelikler: [{ nitelik: 'form', kip: null, degerler: ['cubuk'], alt: null, ust: null, payAlt: null, payUst: null }, { nitelik: 'd', kip: null, degerler: null, alt: 50, ust: 56, payAlt: null, payUst: null }],
   uyanSayisi: 2, surum: 2, guncelleme: '2026-11-22T18:00:00Z',
   uyanlar: [
@@ -58,11 +59,17 @@ const yollar = (ek = {}) => ({
   'GET /malzeme-alternatifleri/kart/1': () => json(200, BOLUM),
   ...ek,
 });
-const ac = (yetki: MalzemeYetkisi) => render(
-  <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici>
-    <KartAlternatifleri kart={ANA} kartlar={[ANA, KOPYA]} yetki={yetki} ac={vi.fn()} />
-  </BildirimSaglayici></QueryClientProvider>,
+// 4280: Alternatif aç ve Düzenle sihirbaza gider; varılan adres ve durum ekrana yazılır.
+function Varis() {
+  const k = useLocation();
+  return <p data-testid="varis">{`${k.pathname}${k.search} ${String((k.state as { alternatifSeti?: { id: number } } | null)?.alternatifSeti?.id ?? '')}`}</p>;
+}
+const sar = (icerik: React.ReactNode) => (
+  <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici><MemoryRouter initialEntries={['/malzemeler']}>
+    <Routes><Route path="/malzemeler" element={icerik} /><Route path="/malzemeler/yeni" element={<Varis />} /></Routes>
+  </MemoryRouter></BildirimSaglayici></QueryClientProvider>
 );
+const ac = (yetki: MalzemeYetkisi) => render(sar(<KartAlternatifleri kart={ANA} kartlar={[ANA, KOPYA]} yetki={yetki} ac={vi.fn()} />));
 const TANIM: MalzemeYetkisi = { ...YETKISIZ, oku: true, yaz: true, tanimYaz: true };
 
 const satirKodlari = () => screen.getAllByRole('row').slice(1).map((r) => within(r).queryAllByText(/^ORN-HM-|^ORN Kalın/)[0]?.textContent ?? '');
@@ -80,7 +87,7 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     expect(screen.getAllByText('Kuraldan')).toHaveLength(5);
     expect(screen.queryByRole('button', { name: /sınırını düzenle/ })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Kart bağla' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Ana karttan başlat' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Alternatif aç' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Önerilmesin' })).toBeNull();
   });
 
@@ -124,83 +131,17 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     }));
   });
 
-  test('set penceresi canlı sayar, eşik üstünde işaret ister ve seti gövdesiyle kaydeder', async () => {
-    const istekler = sunucuKur(YONETICI, yollar({
-      'GET /malzeme-alternatifleri/kart/1/set-onizleme': () => json(200, { uyanSayisi: 60, uyanlar: [], sartli: false, hesap: '2026-11-22T18:00:00Z' }),
-      'POST /malzeme-alternatifleri/setler/kaydet': () => json(200, { id: 8, tur: 'tam', uyanSayisi: 60 }),
-    }));
+  test('4280: Alternatif aç sihirbazı ana kartla açar; Düzenle seti adres durumuyla sihirbaza taşır', async () => {
+    sunucuKur(YONETICI, yollar({ 'GET /malzeme-alternatifleri/kart/1': () => json(200, { ...BOLUM, setler: [SET] }) }));
     ac(TANIM);
-    fireEvent.click(await screen.findByRole('button', { name: 'Boş alternatif kartı' }));
-    const pencere = await screen.findByRole('dialog');
-    fireEvent.change(within(pencere).getByLabelText('Ad'), { target: { value: 'ORN Geniş' } });
-    fireEvent.click(within(within(pencere).getByRole('radiogroup', { name: 'Ø kipi' })).getByRole('radio', { name: 'Aralık' }));
-    fireEvent.change(within(pencere).getByLabelText('Ø en az (mm)'), { target: { value: '50' } });
-    expect(await within(pencere).findByText('Uyan kart: 60')).toBeTruthy();
-    expect(within(pencere).getByText(/işlem serbest · Ø en az 50/)).toBeTruthy();
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    expect(await within(pencere).findByText('Geniş kart için işaret gerekir.')).toBeTruthy();
-    expect(istekler.some((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')).toBe(false);
-    fireEvent.click(within(pencere).getByLabelText('Bu kadar geniş olduğunu biliyorum'));
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Üretim' }));
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')?.govde).toEqual({
-      anaNo: 1, ad: 'ORN Geniş', tur: 'tam', kullanimYerleri: ['talep', 'satin_alma'], notu: null, genisOnay: true,
-      nitelikler: [{ nitelik: 'd', kip: 'aralik', degerler: null, alt: 50, ust: null, payAlt: null, payUst: null }],
-    }));
-  });
-
-  test('3593: Ana karttan başlat her alanı Birebir açar; çap Pay yapılınca özet ve gövde ana ölçüyü izler', async () => {
-    const ana = { ...ANA, kayit: { ...ANA.kayit, grade: 'ORN-6082', dims: { d: 40, l: 3000 }, opts: { durum: 'T6' } } } as unknown as KatalogKarti;
-    const istekler = sunucuKur(YONETICI, yollar({
-      'GET /malzeme-alternatifleri/kart/1/set-onizleme': () => json(200, { uyanSayisi: 0, uyanlar: [], sartli: false, hesap: '2026-11-22T18:00:00Z' }),
-      'POST /malzeme-alternatifleri/setler/kaydet': () => json(200, { id: 8, tur: 'tam', uyanSayisi: 0 }),
-    }));
-    render(
-      <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici>
-        <KartAlternatifleri kart={ana} kartlar={[ana, KOPYA]} yetki={TANIM} ac={vi.fn()} />
-      </BildirimSaglayici></QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Ana karttan başlat' }));
-    const pencere = await screen.findByRole('dialog');
-    fireEvent.change(within(pencere).getByLabelText('Ad'), { target: { value: 'ORN Pay' } });
-    fireEvent.click(within(within(pencere).getByRole('radiogroup', { name: 'Ø kipi' })).getByRole('radio', { name: 'Pay' }));
-    fireEvent.change(within(pencere).getByLabelText('Ø yukarı pay (mm)'), { target: { value: '5' } });
-    expect(within(pencere).getByText(/ORN-6082 · T6 · işlem yok · .*Ø 40–45 \(−0\/\+5\) · boy birebir 3\.000/)).toBeTruthy();
-    expect(await within(pencere).findByText('Uyan kart yok')).toBeTruthy();
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    const birebir = (nitelik: string) => ({ nitelik, kip: 'birebir', degerler: null, alt: null, ust: null, payAlt: null, payUst: null });
-    await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')?.govde).toMatchObject({
-      ad: 'ORN Pay',
-      nitelikler: [
-        birebir('form'), birebir('kalite'), birebir('durum'), birebir('islem'), birebir('tolerans'), birebir('standart'), birebir('yuzey'),
-        { nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 5 }, birebir('l'),
-      ],
-    }));
-  });
-
-  test('4089 (1b): ölçü toleransı Bunlardan biri; katalogdaki değer ve elle yazılan tolerans özete ve gövdeye girer', async () => {
-    const ana = { ...ANA, kayit: { ...ANA.kayit, grade: 'ORN-6082', dims: { d: 40, l: 3000 }, tol: 'h9' } } as unknown as KatalogKarti;
-    const istekler = sunucuKur(YONETICI, yollar({
-      'GET /malzeme-alternatifleri/kart/1/set-onizleme': () => json(200, { uyanSayisi: 0, uyanlar: [], sartli: false, hesap: '2026-11-22T18:00:00Z' }),
-      'POST /malzeme-alternatifleri/setler/kaydet': () => json(200, { id: 9, tur: 'tam', uyanSayisi: 0 }),
-    }));
-    render(
-      <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici>
-        <KartAlternatifleri kart={ana} kartlar={[ana, KOPYA]} yetki={TANIM} ac={vi.fn()} />
-      </BildirimSaglayici></QueryClientProvider>,
-    );
-    fireEvent.click(await screen.findByRole('button', { name: 'Ana karttan başlat' }));
-    const pencere = await screen.findByRole('dialog');
-    fireEvent.change(within(pencere).getByLabelText('Ad'), { target: { value: 'ORN Tolerans' } });
-    expect(within(pencere).getByText(/tol birebir h9/)).toBeTruthy();
-    fireEvent.click(within(within(pencere).getByRole('radiogroup', { name: 'Ölçü toleransı kipi' })).getByRole('radio', { name: 'Bunlardan biri' }));
-    fireEvent.click(within(pencere).getByRole('button', { name: 'h9' }));
-    fireEvent.change(within(pencere).getByLabelText('Katalogda olmayan toleransı elle yaz'), { target: { value: 'h11' } });
-    fireEvent.click(within(within(pencere).getByLabelText('Katalogda olmayan toleransı elle yaz').closest('.tc-kalt-bagla') as HTMLElement).getByRole('button', { name: 'Ekle' }));
-    expect(within(pencere).getByText(/tol h9 ya da h11/)).toBeTruthy();
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
-    await waitFor(() => expect((istekler.find((i) => i.yol === '/malzeme-alternatifleri/setler/kaydet')?.govde as { nitelikler: { nitelik: string }[] } | undefined)
-      ?.nitelikler.find((n) => n.nitelik === 'tolerans')).toMatchObject({ nitelik: 'tolerans', kip: null, degerler: ['h9', 'h11'] }));
+    expect(screen.queryByRole('button', { name: 'Boş alternatif kartı' })).toBeNull();
+    fireEvent.click(await screen.findByRole('button', { name: 'Alternatif aç' }));
+    expect((await screen.findByTestId('varis')).textContent).toBe('/malzemeler/yeni?alternatif=k1 ');
+    cleanup();
+    ac(TANIM);
+    fireEvent.click(await screen.findByRole('button', { name: 'ORN Kalın çubuk düzenle' }));
+    expect((await screen.findByTestId('varis')).textContent).toBe('/malzemeler/yeni?alternatif=k1&set=7 7');
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 
   test('3593: uyanı olmayan alternatif kartı sınır olarak gider yazar; Kopyala aynı formdaki kartlara gönderir', async () => {
@@ -221,12 +162,8 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
   test('hammadde dışı kartta Set ekle kapalı ve nedenli; Kart ekle sınır dışı kartı uyarıyla ekler', async () => {
     const sarf = { ...ANA, kayit: { ...ANA.kayit, tur: 'sarf' } } as unknown as KatalogKarti;
     const istekler = sunucuKur(YONETICI, yollar({ 'POST /malzeme-alternatifleri/secili/kaydet': () => json(200, { tamam: true }) }));
-    render(
-      <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici>
-        <KartAlternatifleri kart={sarf} kartlar={[sarf, KOPYA]} yetki={TANIM} ac={vi.fn()} />
-      </BildirimSaglayici></QueryClientProvider>,
-    );
-    expect(((await screen.findByRole('button', { name: 'Ana karttan başlat' })) as HTMLButtonElement).disabled).toBe(true);
+    render(sar(<KartAlternatifleri kart={sarf} kartlar={[sarf, KOPYA]} yetki={TANIM} ac={vi.fn()} />));
+    expect(((await screen.findByRole('button', { name: 'Alternatif aç' })) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(/alternatif kartı kurulamaz/)).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: 'Kart ekle' })[0]!);
     const pencere = await screen.findByRole('dialog');

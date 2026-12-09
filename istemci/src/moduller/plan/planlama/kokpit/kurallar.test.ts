@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { derle, girdiKur, planOku, plandanBitenler } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import {
+  acilisAni,
   firmaYazilari, adimBaglari, baslamaSaatleri, adimBeklemesi, aralikYuku, bagimlilik, okUcu, okYolu, aramaUyar, darbogaz, emirGunleri, enCokBekleyen, tezgahGunundeMi, durumYazisi, ilkBosluk, matrisSirasi, modelKur, olcekKomsusu, onizlemeBitisi, satirKimligi, sayim, sorunlular, sureYaz,
   acigaOtur, agacAdimBasligi, agacNotlari, emirNotlari, kolNotlari, durusOkunmadi, DURUS_OKUNMADI, durdurmaBekleyenler, durusYazisi, ekMesaiYazisi, mesaiButcesi, operatorSorunu, uygunOperatorler, vardiyaAdi, planliDurusYazisi, hucreler3B, suAndakiDurus, onayliGecSayisi, yeriDegisti, tasimaSaati, tasinabilir, turAdaylari, yukSinifi, yukYuzdesi, SAAT_ENI, YAKIN_EN_AZ, YAKIN_EN_COK, sigdirma, surguDegeri, surgudenEn, yakinOlcegi, yakinSinirla, ustBeklemeleri, ustEmirNotu, type AdimBeklemesi, type KokpitEmri, type KokpitIsi, type KokpitModeli,
 } from './kurallar.ts';
@@ -489,9 +490,10 @@ describe('Kokpit bağ okları (3330)', () => {
     // Örtüşmeli: öncülün alt kenarından, ardılın başlangıç hizasında (150) çıkar; ardıl yukarıdaysa üst kenarından.
     expect(okYolu(a, kutu(150, 240, 60), 'o').startsWith('M150,35 ')).toBe(true);
     expect(okYolu(a, kutu(150, 240, -20), 'o').startsWith('M150,5 ')).toBe(true);
-    // Aynı satırda art arda iki iş arasında düz; araya iş girebilecek kadar uzaksa satırın alt sınırından dolaşır.
+    // Aynı satırda aralarında iş yoksa uzak da olsa düz; arada iş varsa satırın alt sınırından dolaşır.
     expect(okYolu(a, kutu(210, 260, 20), 'b')).toBe('M200,20 L210,20');
-    expect(yataylar(okYolu(a, kutu(400, 460, 20), 'b'))).toEqual([40]);
+    expect(okYolu(a, kutu(400, 460, 20), 'b')).toBe('M200,20 L400,20');
+    expect(yataylar(okYolu(a, kutu(400, 460, 20), 'b', [{ x1: 250, x2: 300, y: 20 }]))).toEqual([40]);
     expect(okUcu(kutu(260, 320, 70))).toBe('M260,70 l-6,-3.5 v7 z');
   });
 });
@@ -689,5 +691,24 @@ describe('ağaçta açılan emrin not satırı (3525)', () => {
   it('başlamış adımda bekleme ve parti notu yazmaz, uzama yazar; planda yeri olmayan adımın notu yoktur', () => {
     const n = { kol: { emir: {}, adim: { '2.10': 'bekliyor: parti E-2/1', '2.40': 'bekliyor: parti E-2/2' } }, adimBekle: { '2.10': { kadar: 50, neden: 'malzeme' as const }, '2.40': { kadar: 50, neden: 'kisi' as const } }, adimEk: { '2.10': 2, '2.40': 3 } };
     expect(agacNotlari(m, e, n, zaman)).toEqual(['1. Torna: uzadı +2 sa']);
+  });
+});
+
+describe('Kokpit açılış anı (4233 D2)', () => {
+  // Pzt 08-16 ve 16-24 açık, Sal 08-16 açık (saat, plan başından).
+  const acik = { M1: [[8, 16], [16, 24], [32, 40]] as const, M2: [[10, 16]] as const };
+  it('şimdi bir tezgâhın açık saatindeyse şimdi', () => {
+    expect(acilisAni(acik, 12)).toBe(12);
+    expect(acilisAni(acik, 8)).toBe(8);
+  });
+  it('kapalı saatte ilk açılan vardiyanın başı (tezgâhlar arasında en erken)', () => {
+    expect(acilisAni(acik, 2)).toBe(8);
+    expect(acilisAni(acik, 25)).toBe(32);
+    expect(acilisAni({ M1: [[20, 30]], M2: [[12, 14]] }, 5)).toBe(12);
+  });
+  it('7 gün içinde açık saat yoksa ya da açık saat bilinmiyorsa şimdi', () => {
+    expect(acilisAni(acik, 41)).toBe(41);
+    expect(acilisAni({ M1: [[300, 310]] }, 0)).toBe(0);
+    expect(acilisAni({}, 5)).toBe(5);
   });
 });

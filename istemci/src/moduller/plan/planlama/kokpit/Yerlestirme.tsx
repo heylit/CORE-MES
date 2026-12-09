@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Dugme, Rozet, Simge, type RozetTonu } from '../../../../ortak/arayuz/index.ts';
 import { isTasiOnizle } from '../motor/atolye/gonder.ts';
-import type { OkunanPlan } from '../motor/kurallar.ts';
+import type { Derleme, OkunanPlan } from '../motor/kurallar.ts';
 import { bolunemezNedeni } from './ElleBol.tsx';
 import { EmirYonu, type EmirYonuOzellikleri } from './EmirYonu.tsx';
 import { MalzemeSatirlari } from './MalzemeSatiri.tsx';
@@ -10,6 +10,7 @@ import { OdakPaneli } from './OdakPaneli.tsx';
 import { planaAlOnizle, type PlanaAlOnizlemesi } from './plana-al.ts';
 import { DURUS_OKUNMADI, adimBeklemeYazisi, adimSecimleri, adimUzamaYazisi, bagimlilik, durumYazisi, durusOkunmadi, eksikAdimlar, eksikNedeni, enCokBekleyen, fasonMu, ilkBosluk, kismiPlanli, onizlemeBitisi, sureYaz, tasimaSaati, tasinabilir, DURDURMA_BEKLIYOR, SUREN_TASIMA, type AdimBeklemesi, type AdimSecimi, type EmirDurumu, type FirmaYazisi, type KokpitEmri, type KokpitModeli, type KolNotlari, type TurAdayi } from './kurallar.ts';
 import { adimYeri, bosYerler, siradakiAdim, tasimaAdaylari, uygunTezgahlar, type BosYer, type SiraKarti } from './yerlestirme.ts';
+import { kisitYazisi, tezgahKisitlari, uyarisizlarOnce } from './kisit.ts';
 import './yerlestirme.css';
 
 // Kokpit'in yukarıdan aşağı düzeninin üst iki bölümü (3297 a): 1 sıra kartları, 2 seçilen kartın emirleri ve adımları. Plansız emirde
@@ -348,6 +349,8 @@ export interface EmirAdimlariOzellikleri {
   firma?: Record<string, FirmaYazisi> | null;
   // Çalışmanın planı: yeri olmayan adımın nedeni buradan okunur.
   plan?: Pick<OkunanPlan, 'fail' | 'failNeden'> | null;
+  // 4236 K3: verilince taşınacak yerlerde uyarı (aparat, operatör) ve katlı "Uygun olmayan" bölümü (motor girdisi: kaynak ve kişi).
+  cx?: Derleme | null;
   // "Planla" menüsünden gelen istek (3335-2): sıradaki plansız emre uygulanır. n her istekte artar; aynı istek bir kez işlenir.
   planla?: PlanlaIstegi | null;
   // Sıradaki plansız emrin durumu menüye bildirilir (işaretli adım sayısı; önizleme hazır mı). Plansız emir yoksa null.
@@ -373,7 +376,7 @@ export interface SaatGirdisi { yaz: (t: number) => string; oku: (v: string) => n
 export type OperasyonGorunumu = 'tablo' | 'akis';
 const GORUNUMLER: readonly (readonly [OperasyonGorunumu, string])[] = [['tablo', 'Tablo'], ['akis', 'Akış']];
 
-export function EmirAdimlari({ m, kart, zaman, uygula, surum, adimAc, hedef, taslakVar = false, secIs = null, tasi = null, birak, yon, vurgu = null, neden = false, saatGirdisi, ilkGorunum = 'tablo', planla = null, planlaDurumu, firma = null, adimSorunu = null, bol = null, bolAcik = null, bolunmus, adimEk, adimBekle, kol, malzeme = null, plan = null }: EmirAdimlariOzellikleri) {
+export function EmirAdimlari({ m, kart, zaman, uygula, surum, adimAc, hedef, taslakVar = false, secIs = null, tasi = null, birak, yon, vurgu = null, neden = false, saatGirdisi, ilkGorunum = 'tablo', planla = null, planlaDurumu, firma = null, adimSorunu = null, bol = null, bolAcik = null, bolunmus, adimEk, adimBekle, kol, malzeme = null, plan = null, cx }: EmirAdimlariOzellikleri) {
   const [gorunum, setGorunum] = useState<OperasyonGorunumu>(ilkGorunum);
   // Kartta birden çok plansız emir varsa (çok katmanlı emir) sırayla çalışılır: etkin olan, kişinin dokunduğu ya da ilk plansız emirdir.
   const [dokunulan, setDokunulan] = useState<string | null>(null);
@@ -395,7 +398,7 @@ export function EmirAdimlari({ m, kart, zaman, uygula, surum, adimAc, hedef, tas
       </h2>
       <div className="tc-pyq-emirler">
         {kart.emirler.map((e) => (
-          <EmirSatiri key={e.id} m={m} e={e} firma={firma} zaman={zaman} uygula={uygula} surum={surum} adimAc={adimAc} etkin={etkin === e.id} etkinlestir={() => { setDokunulan(e.id); birak?.(); }} taslakVar={taslakVar} secIs={tasinan === e.id ? secIs : null} tasi={tasi} vurgu={vurgu} neden={neden} gorunum={gorunum} planla={etkin === e.id ? planla : null} {...(etkin === e.id && planlaDurumu ? { planlaDurumu } : {})} {...(saatGirdisi ? { saatGirdisi } : {})} {...(yon ? { yon } : {})} {...(hedef ? { hedef } : {})} adimSorunu={adimSorunu} bol={bol} bolAcik={bolAcik} {...(bolunmus ? { bolunmus } : {})} {...(adimEk ? { adimEk } : {})} {...(adimBekle ? { adimBekle } : {})} {...(kol ? { kol } : {})} malzeme={malzeme} plan={plan} />
+          <EmirSatiri key={e.id} m={m} e={e} cx={cx} firma={firma} zaman={zaman} uygula={uygula} surum={surum} adimAc={adimAc} etkin={etkin === e.id} etkinlestir={() => { setDokunulan(e.id); birak?.(); }} taslakVar={taslakVar} secIs={tasinan === e.id ? secIs : null} tasi={tasi} vurgu={vurgu} neden={neden} gorunum={gorunum} planla={etkin === e.id ? planla : null} {...(etkin === e.id && planlaDurumu ? { planlaDurumu } : {})} {...(saatGirdisi ? { saatGirdisi } : {})} {...(yon ? { yon } : {})} {...(hedef ? { hedef } : {})} adimSorunu={adimSorunu} bol={bol} bolAcik={bolAcik} {...(bolunmus ? { bolunmus } : {})} {...(adimEk ? { adimEk } : {})} {...(adimBekle ? { adimBekle } : {})} {...(kol ? { kol } : {})} malzeme={malzeme} plan={plan} />
         ))}
       </div>
     </section>
@@ -420,7 +423,7 @@ function useGenis(): boolean {
   return v;
 }
 
-function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinlestir, taslakVar = false, secIs = null, tasi = null, yon, vurgu = null, neden = false, gorunum, saatGirdisi, planla = null, planlaDurumu, firma = null, adimSorunu = null, bol = null, bolAcik = null, bolunmus, adimEk, adimBekle, kol, malzeme = null, plan = null }: EmirSatiriOzellikleri) {
+function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinlestir, taslakVar = false, secIs = null, tasi = null, yon, vurgu = null, neden = false, gorunum, saatGirdisi, planla = null, planlaDurumu, firma = null, adimSorunu = null, bol = null, bolAcik = null, bolunmus, adimEk, adimBekle, kol, malzeme = null, plan = null, cx }: EmirSatiriOzellikleri) {
   const y = useYerlestirme(m, e, surum, etkin);
   // Tabloda yerleşmiş operasyonun tezgâhı ya da saati değiştirilince (3318) önce sunucuya sorulur; uygunsa "Taşı", değilse nedeni satırda.
   const [duzen, setDuzen] = useState<{ isId: string; tezgah: string; baslangic: number } | null>(null);
@@ -440,6 +443,18 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
   const tasima = useTasima(m, e, tasinanIs && engel === null && tasi ? tasinanIs.id : null, surum);
   const kod = useMemo(() => new Map(m.tezgahlar.map((t) => [t.id, t.kod])), [m]);
   const tz = (id: string): string => kod.get(id) ?? id;
+  // 4236 K3: taşınacak yerlerin uyarısı ve bu adımı yapmayan tezgâhlar (cx verilmezse liste bugünkü gibi).
+  const kisit = useMemo(() => {
+    if (cx === undefined || !tasinanIs || engel !== null) return null;
+    const l = tezgahKisitlari(m, cx, e, tasinanIs, m.tezgahlar.map((t) => t.id));
+    const uyari = new Map<string, string>();
+    for (const [t, k] of l) {
+      const u = k.tur === 'uyari' ? kisitYazisi(k, zaman, (id) => kod.get(id) ?? id, (j) => m.emirler.find((x) => x.id === j)?.no ?? j).uyariCumlesi : null;
+      if (u) uyari.set(t, u);
+    }
+    return { uyari, degil: [...l].filter(([, k]) => k.tur === 'degil').map(([t]) => t) };
+  }, [cx, tasinanIs, engel, m, e, zaman, kod]);
+  const tasimaSirali = tasima === null || kisit === null ? tasima : uyarisizlarOnce(tasima, kisit.uyari);
   const an = (a: number, b: number): string => `${zaman(a).slice(6)} → ${zaman(b).slice(-5)}`;
   // Kısmen planlı emirde seç-yerleştir kapalıdır: eksik adımları yeniden planlama yerleştirir.
   const kismi = kismiPlanli(m, e), eksik = kismi ? eksikAdimlar(m, e) : [];
@@ -704,16 +719,23 @@ function EmirSatiri({ m, e, zaman, uygula, surum, adimAc, hedef, etkin, etkinles
                       {tasinanIs.basladi && !tasinanIs.bitti && <p className="tc-pyq-not" data-suren-tasima="">{SUREN_TASIMA}</p>}
                       <p className="tc-pyq-not"><b>{tasinanIs.ad}</b> seçili ({tz(tasinanIs.m)} · {an(tasinanIs.S, tasinanIs.C)}). Taşımak için bir yer seçin.</p>
                       <ul>
-                        {tasima.map((b) => (
+                        {(tasimaSirali ?? tasima).map((b) => (
                           <li key={b.tezgah} data-ilk={b.enErken ? '' : undefined}>
                             <span><b className="tc-pyq-mono">{tz(b.tezgah)}</b> · {an(b.S, b.C)}</span>
                             <small>{b.tezgah === tasinanIs.m ? 'Aynı tezgâh' : 'Başka tezgâh'}{b.enErken ? ' · en erken biten yer' : ''}{etki(b.bitis)}</small>
+                            {kisit?.uyari.has(b.tezgah) && <small className="tc-pyq-yer-uyari" data-yer-uyari={b.tezgah}><Simge ad="alert" boyut="k" />{kisit.uyari.get(b.tezgah)}</small>}
                             <Dugme tur="ikincil" simge="check" data-tasi-tezgah={b.tezgah} onClick={() => { tasiYere(b.tezgah); }}>Taşı</Dugme>
                           </li>
                         ))}
                       </ul>
                     </>
                   )}
+          {tasi && engel === null && kisit !== null && kisit.degil.length > 0 && (
+            <details className="tc-pyq-uygun-olmayan" data-uygun-olmayan="">
+              <summary>Uygun olmayan {kisit.degil.length} tezgâh</summary>
+              <p><Simge ad="x" boyut="k" /><span><b className="tc-pyq-mono">{kisit.degil.map(tz).join(', ')}</b><small>Bu adımı yapmaz: rotada bu tezgâhlar aday değil.</small></span></p>
+            </details>
+          )}
           {tasi && engel === null && taslakVar && <p className="tc-pyq-not" data-taslak-notu="">Taslağınızdaki değişiklikler bu yerlerde hesaba katılmadı; taşıyınca plan taslağınızla yeniden dizilir ve sonucu tahtada görünür.</p>}
         </div>
       )}

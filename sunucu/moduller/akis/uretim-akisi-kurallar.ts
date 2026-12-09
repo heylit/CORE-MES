@@ -1,8 +1,15 @@
 import type {
-  UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu,
+  UretimAkisiAsamasi, UretimAkisiKaynagi, UretimAkisiSahibi, UretimAkisiSatiri, UretimAkisiSonucu, UretimAkisiYerSecimi, UretimAkisiYerTuru,
 } from '#paylasilan/sozlesme/uretim-akisi.ts';
-import { SORUNLU_SONUCLAR, URETIM_AKISI_ASAMALARI } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import {
+  SORUNLU_SONUCLAR, URETIM_AKISI_ASAMA_ADLARI, URETIM_AKISI_ASAMALARI, URETIM_AKISI_KAYNAK_ADLARI, URETIM_AKISI_SAHIP_ADLARI, URETIM_AKISI_SONUC_ADLARI,
+  URETIM_AKISI_SUZULEN_SUTUNLAR,
+} from '#paylasilan/sozlesme/uretim-akisi.ts';
+import type { UretimAkisiSuzulenSutun } from '#paylasilan/sozlesme/uretim-akisi.ts';
+import { GECIS_KURALI_ADI, OPERASYONA_OZGU_MADDE_ADI, TALIMAT_OKUNDU } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HazirlikMaddesi, KapanisMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { aramaMetni } from './kurallar.ts';
+import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
 
 // 4218 dilim 1: üretim akışı satırının saf kuralları. Kaynak satır üretim emirleri modülünün defterlerinden gelir
 // (başlat/bitir, olay, sayım, reddedilen komut); adlar çözülmüş olarak verilir.
@@ -12,6 +19,9 @@ export type KaynakTuru =
   | 'saglam' | 'hurda' | 'duzeltme' | 'kalite_onay' | 'kalite_red' | 'ret';
 
 export interface AdliKimlik { id: number; ad: string }
+
+// 4274: reddedilen elle girişin girilen değerleri (Üretim Emirleri ret izinden).
+export interface RetGirilen { baslangic?: string; bitis?: string; saglam?: number; hurda?: number }
 
 export interface AkisKaynagi {
   id: string;
@@ -26,9 +36,13 @@ export interface AkisKaynagi {
   adet: number | null;
   kaynak: string | null;
   baslangic: string | null;
+  // 4276: çalışan adımın başlama anı; yoksa boş.
+  adimBaslama?: string | null;
+  // 4276: saatsiz elle sayım.
+  saatsiz?: boolean;
   // Duruş ya da hurda nedeninin adı.
   nedenAdi: string | null;
-  ret: { kod: string; neden: string; modul: string; yol: string } | null;
+  ret: { kod: string; neden: string; modul: string; yol: string; girilen?: RetGirilen | null } | null;
 }
 
 // Sahiplik reddinin iletileri (4219 D4): sahibi modülün sabitleridir, servis verir.
@@ -91,21 +105,37 @@ export function sureDakika(baslangic: string | null, bitis: string | null): numb
   return Number.isFinite(fark) && fark >= 0 ? Math.floor(fark / DAKIKA) : null;
 }
 
+// Yalnız tarihli girdi tesis gününün başı (başlangıç) ya da sonu (bitiş) olarak gösterilir.
+const GUN = /^\d{4}-\d{2}-\d{2}$/;
+const gunAni = (z: string | undefined, son: boolean): string | null =>
+  z === undefined ? null : !GUN.test(z) ? z : new Date(son ? tesisGunBasi(sonrakiTesisGunu(z)) - 1 : tesisGunBasi(z)).toISOString();
+const sonrakiTesisGunu = (z: string): string => new Date(Date.parse(`${z}T12:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+
+function retDegerleri(g: RetGirilen | null) {
+  const baslangic = gunAni(g?.baslangic, false);
+  const bitis = gunAni(g?.bitis, true);
+  return { baslangic, bitis, sureDk: sureDakika(baslangic, bitis), saglam: g?.saglam ?? null, hurda: g?.hurda ?? null };
+}
+
 export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimAkisiSatiri {
   const ortak = {
     id: k.id, zaman: k.zaman, emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
     kaynak: kaynakTuru(k.kaynak),
+    // 4248 G5: Giren/Nereden/Çıkan/Nereye adım düzeyinde sonraki dilimde dolar.
+    giren: null, nereden: null, cikan: null, nereye: null,
   };
   if (k.ret !== null) {
     const { islem, asama } = retIslemi(k.ret);
     return {
-      ...ortak, asama, islem, baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null,
+      // 4274: reddedilen elle girişte girilen aralık ve adetler satırda kalır (kullanıcı neyin reddedildiğini görür).
+      ...ortak, asama, islem, ...retDegerleri(k.ret.girilen ?? null),
       sonuc: 'reddedildi', sahip: sahiplikSahibi(k.ret.neden, iletiler), neden: k.ret.neden,
     };
   }
   const tur = k.tur === 'ret' ? 'saglam' : k.tur;
   const bitis = tur === 'bitir' ? k.zaman : null;
-  const baslangic = tur === 'bitir' ? k.baslangic : tur === 'baslat' ? k.zaman : null;
+  // 4276: süren adımın öteki satırları (duraklatma, devam, sayım) adımın başlama anını gösterir; başlatma satırı aralık dışında kalsa da.
+  const baslangic = tur === 'bitir' ? k.baslangic : tur === 'baslat' ? k.zaman : k.adimBaslama ?? null;
   const saglamTuru = tur === 'saglam' || tur === 'duzeltme' || tur === 'kalite_onay' || tur === 'bitir';
   const hurdaTuru = tur === 'hurda' || tur === 'kalite_red';
   const gecmis = k.kaynak === 'gecmis';
@@ -119,35 +149,444 @@ export function akisSatiri(k: AkisKaynagi, iletiler: SahiplikIletileri): UretimA
     hurda: hurdaTuru ? k.adet : null,
     sonuc: 'yazildi', sahip: null,
     neden: nedenler.length === 0 ? null : nedenler.join(' · '),
+    ...(k.saatsiz === true ? { saatsiz: true as const } : {}),
   };
+}
+
+// ---- 4248 G1: Emir, Hazırlık, Fason ve Kapanış satırları (üretim emirleri modülünün defterleri) -----------------------------------
+export type AsamaTuru =
+  | 'emir_acildi' | 'emir_iptal'
+  | 'hazirlik_onay' | 'hazirlik_eksik' | 'hazirlik_kaldir'
+  | 'fason_gidis' | 'fason_donus'
+  | 'kapanis_kalite_onay' | 'kapanis_mudur_onay' | 'kapanis_kalite_ret' | 'kapanis_mudur_ret' | 'kapanis_muaf' | 'kapanis_tamamlandi'
+  | 'kapanis_geri_acildi'
+  // 4248 G3: Kalite aşaması (ilk parça ve numune Kalite Merkezi'nden, hatalı parça üretim emirlerinden).
+  | 'ilk_parca_onay' | 'ilk_parca_ret' | 'numune_istendi' | 'numune_onay' | 'numune_ret' | 'numune_sapma'
+  | 'hatali_ayrildi' | 'hatali_rework' | 'hatali_hurda' | 'hatali_red' | 'hatali_kabul' | 'hatali_sartli_kabul';
+export interface AsamaAkisKaynagi {
+  id: string;
+  tur: AsamaTuru;
+  zaman: string;
+  emir: { id: number; no: string };
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+  adet: number | null;
+  hurda: number | null;
+  madde: string | null;
+  gerekce: string | null;
+  // Fason satırında firma (adıyla); firmasız fason adımında null.
+  firma: AdliKimlik | null;
+  // 4248 G3: hatalı parçanın neden adı; numunede ölçülecek balon sayısı ve kritik işareti.
+  nedenAdi?: string | null;
+  balon?: number | null;
+  kritik?: boolean;
+}
+
+const ASAMA_ISLEMLERI: Readonly<Record<AsamaTuru, readonly [UretimAkisiAsamasi, string]>> = {
+  emir_acildi: ['emir', 'Emir açıldı'], emir_iptal: ['emir', 'Emir iptal edildi'],
+  hazirlik_onay: ['hazirlik', 'Hazırlık onaylandı'], hazirlik_eksik: ['hazirlik', 'Hazırlık eksik işaretlendi'],
+  hazirlik_kaldir: ['hazirlik', 'Hazırlık onayı kaldırıldı'],
+  fason_gidis: ['fason', 'Fasona gönderildi'], fason_donus: ['fason', 'Fasondan döndü'],
+  kapanis_kalite_onay: ['kapanis', 'Kalite onayı'], kapanis_mudur_onay: ['kapanis', 'Müdür onayı'],
+  kapanis_kalite_ret: ['kapanis', 'Kalite geri çevirdi'], kapanis_mudur_ret: ['kapanis', 'Müdür geri çevirdi'],
+  kapanis_muaf: ['kapanis', 'Madde muaf tutuldu'], kapanis_tamamlandi: ['kapanis', 'Emir kapandı'], kapanis_geri_acildi: ['kapanis', 'Emir geri açıldı'],
+  ilk_parca_onay: ['kalite', 'İlk parça onaylandı'], ilk_parca_ret: ['kalite', 'İlk parça reddedildi'],
+  numune_istendi: ['kalite', 'Numune istendi'], numune_onay: ['kalite', 'Numune onaylandı'], numune_ret: ['kalite', 'Numune reddedildi'],
+  numune_sapma: ['kalite', 'Numune sapmayla kabul edildi'],
+  hatali_ayrildi: ['kalite', 'Hatalı parça ayrıldı'], hatali_rework: ['kalite', 'Hatalı parça: yeniden işleme'],
+  hatali_hurda: ['kalite', 'Hatalı parça: hurda'], hatali_red: ['kalite', 'Hatalı parça: red'], hatali_kabul: ['kalite', 'Hatalı parça: kabul'],
+  hatali_sartli_kabul: ['kalite', 'Hatalı parça: şartlı kabul'],
+};
+// Kapanışta onayın geri çevrilmesi kişinin bakması gereken satırdır (Reddedildi); geri açılış ve onayı kaldırma Geri alındı.
+// 4248 G3: ilk parça ve numune reddi, hatalı parçada red kararı da Reddedildi.
+const ASAMA_SONUCU: Partial<Readonly<Record<AsamaTuru, UretimAkisiSonucu>>> = {
+  kapanis_kalite_ret: 'reddedildi', kapanis_mudur_ret: 'reddedildi', kapanis_geri_acildi: 'geri_alindi', hazirlik_kaldir: 'geri_alindi',
+  ilk_parca_ret: 'reddedildi', numune_ret: 'reddedildi', hatali_red: 'reddedildi',
+};
+// Adedi Neden'de yazılan satırlar ("N adet"): emir açılışı, ilk parça kararı ve hatalı parça. Hatalı parça kararı sayı sütunu taşımaz:
+// karar kendi sayımını (sağlam ya da hurda) yazar ve o sayım Üretim satırıdır; burada da sayılsa toplam iki kez sayardı (Risk G3).
+const adetNedende = (t: AsamaTuru): boolean => t === 'emir_acildi' || t.startsWith('ilk_parca_') || t.startsWith('hatali_');
+
+// Madde adları ekrandaki adlarla aynıdır (hazırlık ve kapanış ekranları); bilinmeyen kod olduğu gibi görünür.
+const HAZIRLIK_MADDE_ADI: Readonly<Record<Exclude<HazirlikMaddesi, keyof typeof OPERASYONA_OZGU_MADDE_ADI>, string>> = {
+  cnc: 'CNC kurulumu', cizim: 'Çizim revizyonu', yayin: 'Terminale gönderildi', rota: 'Rota yürürlükte', malzeme: 'Malzeme (girdi stoğu)',
+  'takim-omru': 'Takım ömrü', 'takim-hazirla': 'Takım hazırla', makine: 'Makine durumu', talimat: 'Hazırlık talimatı', 'ek-madde': 'Ek hazırlık maddesi',
+  aparat: 'Aparat', 'olcu-aleti': 'Ölçü aleti (kalibrasyon)', [TALIMAT_OKUNDU]: 'Talimat okundu',
+};
+const KAPANIS_MADDE_ADI: Readonly<Record<KapanisMaddesi, string>> = {
+  'is-emirleri': 'Bütün iş emirleri bitti', 'ilk-parca': 'İlk parça kararı', hatali: 'Karar bekleyen parça ve hatalı kaydı yok',
+  olcum: 'Ölçüm ve numune kararları', izlenebilirlik: 'Malzeme izlenebilirliği (lot, sertifika no)', fason: 'Fason dönüşleri ve özel proses belgesi',
+  stok: 'Stoğa işlendi (kalan sarf, çıktı)', sevkiyat: 'Sevkiyat: sipariş adedi depodan çıktı', ncr: 'Açık uygunsuzluk (NCR) yok',
+};
+const hazirlikMaddeAdi = (kod: string): string =>
+  (HAZIRLIK_MADDE_ADI as Readonly<Record<string, string>>)[kod] ?? (OPERASYONA_OZGU_MADDE_ADI as Readonly<Record<string, { ad: string }>>)[kod]?.ad ?? kod;
+const kapanisMaddeAdi = (kod: string): string => (KAPANIS_MADDE_ADI as Readonly<Record<string, string>>)[kod] ?? kod;
+
+export function asamaAkisSatiri(k: AsamaAkisKaynagi): UretimAkisiSatiri {
+  const [asama, islem] = ASAMA_ISLEMLERI[k.tur];
+  const fasonYeri: UretimAkisiYerSecimi | null = k.tur === 'fason_gidis' || k.tur === 'fason_donus'
+    ? { tur: 'fason', ad: k.firma?.ad ?? 'Fason firması', konumId: null, istasyonId: null, firmaId: k.firma?.id ?? null, rota: false, islem: null }
+    : null;
+  const adet = adetNedende(k.tur) && k.adet !== null ? `${String(k.adet)} adet` : null;
+  const madde = k.madde === null ? null : k.tur.startsWith('kapanis_') ? kapanisMaddeAdi(k.madde) : hazirlikMaddeAdi(k.madde);
+  const kritik = k.kritik === true ? 'Kritik' : null;
+  const balon = k.balon == null ? null : `${String(k.balon)} balon`;
+  const nedenler = [kritik, adet, balon, madde, k.nedenAdi ?? null, k.gerekce].filter((x): x is string => x != null && x !== '');
+  return {
+    id: k.id, zaman: k.zaman, asama, islem, emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null,
+    // Emir açılışında adet emrin adedidir; fason dönüşünde gelen sağlam ve hurda.
+    saglam: k.tur === 'fason_donus' ? k.adet : null,
+    hurda: k.tur === 'fason_donus' ? k.hurda : null,
+    kaynak: null, sonuc: ASAMA_SONUCU[k.tur] ?? 'yazildi', sahip: null,
+    neden: nedenler.length === 0 ? null : nedenler.join(' · '),
+    giren: null,
+    nereden: k.tur === 'fason_donus' ? fasonYeri : null,
+    cikan: k.tur === 'fason_gidis' ? k.adet : null,
+    nereye: k.tur === 'fason_gidis' ? fasonYeri : null,
+  };
+}
+
+// ---- 4248 G4: CORE'a yazılamayan terminal kaydı (Arkon yansıması) ---------------------------------------------------------------
+export interface YansimaAkisKaynagi {
+  id: string;
+  // Arkon kayıt türü: events (olay), counts (sayım); öteki türler genel adla.
+  tur: string;
+  sonuc: 'bekliyor' | 'reddedildi' | 'eslenemedi' | 'hatali';
+  neden: string | null;
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  makine: AdliKimlik | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+}
+const YANSIMA_ISLEMI: Readonly<Record<string, string>> = { events: 'Terminal olayı', counts: 'Terminal sayımı' };
+// Yazılamayan "hatali" kayıt kişinin bakması gerekendir: Eşlenemedi (yönetici yeniden dener). Satır sayı taşımaz: yazılmamış kayıt
+// emrin sayısına girmemiştir; yazılınca kendi Üretim satırı olur (Risk G4 b).
+const YANSIMA_SONUCU: Readonly<Record<YansimaAkisKaynagi['sonuc'], UretimAkisiSonucu>> = {
+  bekliyor: 'bekliyor', reddedildi: 'reddedildi', eslenemedi: 'eslenemedi', hatali: 'eslenemedi',
+};
+export function yansimaAkisSatiri(k: YansimaAkisKaynagi): UretimAkisiSatiri {
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: YANSIMA_ISLEMI[k.tur] ?? 'Terminal kaydı',
+    emir: k.emir, parca: k.parca, adim: null, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'terminal',
+    sonuc: YANSIMA_SONUCU[k.sonuc], sahip: null, neden: k.neden,
+    giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
+// ---- 4248 G4c: paket yayını (Gönderim) -----------------------------------------------------------------------------------------
+export interface GonderimAkisKaynagi {
+  id: string;
+  yayinda: boolean;
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+}
+// Paket terminale gönderildi ya da geri çekildi: komut yazılmıştır (Yazıldı); sayı taşımaz. Kaynak alanı üretimin kanalıdır, boş.
+export function gonderimAkisSatiri(k: GonderimAkisKaynagi): UretimAkisiSatiri {
+  return {
+    id: k.id, zaman: k.zaman, asama: 'gonderim', islem: k.yayinda ? 'Terminale gönderildi' : 'Paket geri çekildi',
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null,
+    sonuc: 'yazildi', sahip: null, neden: null, giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
+// ---- 4248 G6: aşılan engel (4213 kural geçişi izi; Sorarak geç, Direkt geç ve alışma kipi) -------------------------------------
+export interface KuralGecisiAkisKaynagi {
+  id: string;
+  zaman: string;
+  kural: string;
+  kip: 'sor' | 'gec' | 'alisma' | 'elle';
+  eylem: string;
+  gerekce: string | null;
+  ayrinti: string;
+  emir: { id: number; no: string };
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  makine: AdliKimlik | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+}
+// 4273: ad listesi terminal gerekçe penceresi, Terminal kuralları sayfası ve geçilen kurallar listesiyle tek kaynaktır; tanınmayan kod kendisiyle görünür.
+const KURAL_ADI: Readonly<Record<string, string>> = GECIS_KURALI_ADI;
+const KIP_ADI: Readonly<Record<KuralGecisiAkisKaynagi['kip'], string>> = {
+  sor: 'Gerekçeyle geçti', gec: 'Uyarıyla geçti', alisma: 'Alışma kipi', elle: 'Elle girişte uyarıyla geçti',
+};
+const EYLEM_ADI: Readonly<Record<string, string>> = {
+  baslat: 'Başlatma', devam: 'Devam', devral: 'Devralma', ayar: 'Ayar', katil: 'Katılma', sayim: 'Sayım', onay: 'Onay', bitir: 'Bitirme',
+  durus: 'Duruş', hurda: 'Hurda',
+};
+// Geçiş sayı taşımaz: geçilen komutun kendi satırı (başlatma, sayım) ayrıca yazılır, adet orada sayılır.
+export function kuralGecisiAkisSatiri(k: KuralGecisiAkisKaynagi): UretimAkisiSatiri {
+  const neden = [KURAL_ADI[k.kural] ?? k.kural, KIP_ADI[k.kip], k.gerekce === null ? null : `Gerekçe: ${k.gerekce}`, k.ayrinti]
+    .filter((x): x is string => x !== null && x.trim() !== '').join(' · ');
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: EYLEM_ADI[k.eylem] ?? 'Terminal komutu',
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: k.kip === 'elle' ? 'elle' : 'terminal',
+    sonuc: 'engel_asildi', sahip: null, neden,
+    giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
+// ---- 4248 G4: SmartES hareketi (yazılmamış ya da duruş nedeni eşlenmeden yazılmış) -----------------------------------------------
+export interface SmartesAkisKaynagi {
+  id: string;
+  tur: string;
+  durum: 'bekliyor' | 'kisi-bekliyor' | 'yazildi' | 'hata' | 'inceleme';
+  durusEslenmemis: boolean;
+  aktiviteAdi: string | null;
+  smartesKullanici: string | null;
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  makine: AdliKimlik | null;
+  istasyon: AdliKimlik | null;
+  ureten: AdliKimlik | null;
+}
+const SMARTES_HAREKETI: Readonly<Record<string, string>> = {
+  ayar: 'Ayar', baslat: 'Başlatıldı', duraklat: 'Duraklatıldı', devam: 'Devam edildi', durdur: 'Durduruldu', bitir: 'Bitirildi',
+  'zaman-degisti': 'Zaman değişti',
+};
+export const SMARTES_KISI_ESLENMEDI = 'SmartES kullanıcısı CORE kişisine eşlenmedi';
+export const SMARTES_DURUS_ESLENMEDI = 'Duruş nedeni eşlenmedi';
+export const SMARTES_YAZILAMADI = 'CORE bu hareketi yazamadı; SmartES ekranından yeniden deneyin';
+export const SMARTES_ZAMAN_DEGISTI = "SmartES'te zamanı değişti; CORE kaydı değişmedi";
+// Kişi ya da duruş nedeni eşlenmemiş hareket Eşlenemedi, CORE'un reddettiği Reddedildi, sırası gelmemiş ve zamanı değişmiş Bekliyor.
+// Satır sayı taşımaz: duruş nedeni eşlenmeden yazılan hareketin kendi Üretim satırı vardır (Risk G4 b).
+export function smartesAkisSatiri(k: SmartesAkisKaynagi): UretimAkisiSatiri {
+  const ekle = (ana: string, ad: string | null): string => (ad === null || ad === '' ? ana : `${ana}: ${ad}`);
+  const [sonuc, neden]: [UretimAkisiSonucu, string | null] =
+    k.durum === 'kisi-bekliyor' ? ['eslenemedi', ekle(SMARTES_KISI_ESLENMEDI, k.smartesKullanici)]
+    : k.durum === 'hata' ? ['reddedildi', SMARTES_YAZILAMADI]
+    : k.durum === 'inceleme' ? ['bekliyor', SMARTES_ZAMAN_DEGISTI]
+    : k.durum === 'yazildi' ? ['eslenemedi', ekle(SMARTES_DURUS_ESLENMEDI, k.aktiviteAdi)]
+    : ['bekliyor', null];
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: SMARTES_HAREKETI[k.tur] ?? 'SmartES hareketi',
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'smartes',
+    sonuc, sahip: null, neden, giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
+// ---- 4277 D4: yazılamayan SmartES sayımı (doğrudan kip) --------------------------------------------------------------------------
+export interface SmartesSayimAkisKaynagi {
+  id: string;
+  tur: string;
+  adet: number;
+  // Hata (CORE reddi) ya da bekleme (kişi/fire eşlemesi); tür smartes modülünün tanıdığı türdür.
+  hataMi: boolean;
+  neden: 'kisi-eslenmedi' | 'fire-eslenmedi' | 'adim-calismiyor' | 'emir-kapali' | 'is-emri-yok' | 'kaynak-degisti' | 'eksi-fire' | 'diger';
+  smartesKullanici: string | null;
+  fireAdi: string | null;
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  makine: AdliKimlik | null;
+  istasyon: AdliKimlik | null;
+}
+export const SMARTES_SAYIM_YAZILAMADI = 'SmartES kaydı: yazılamadı';
+const SAYIM_ISLEMI: Readonly<Record<string, string>> = {
+  saglam: 'Sayım', hurda: 'Hurda', hatali: 'Hatalı parça', 'sayim-duzeltme': 'Sayım düzeltmesi', red: 'Fire',
+};
+const SAYIM_NEDENI: Readonly<Record<SmartesSayimAkisKaynagi['neden'], string>> = {
+  'kisi-eslenmedi': 'SmartES kullanıcısı CORE kişisine eşlenmedi', 'fire-eslenmedi': 'Fire adı eşlenmedi', 'adim-calismiyor': 'adım çalışmıyor',
+  'emir-kapali': 'emir kapalı', 'is-emri-yok': 'iş emri bulunamadı', 'kaynak-degisti': 'sayım kaynağı SmartES değil',
+  'eksi-fire': 'azalan fire geri alınmaz, kaydı reddedin', diger: 'CORE kaydı reddetti',
+};
+// Satır sayı taşımaz (Risk G4 b): adet nedende yazılır; sayım yazılınca kendi Üretim satırı doğar ve bu satır akıştan düşer.
+export function smartesSayimAkisSatiri(k: SmartesSayimAkisKaynagi): UretimAkisiSatiri {
+  const ad = k.neden === 'kisi-eslenmedi' ? k.smartesKullanici : k.neden === 'fire-eslenmedi' ? k.fireAdi : null;
+  const tur = SAYIM_NEDENI[k.neden] + (ad === null || ad === '' ? '' : `: ${ad}`);
+  return {
+    id: k.id, zaman: k.zaman, asama: 'uretim', islem: SAYIM_ISLEMI[k.tur] ?? 'Sayım',
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: k.makine, istasyon: k.istasyon, ureten: null,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: 'smartes',
+    sonuc: k.hataMi ? 'reddedildi' : 'eslenemedi', sahip: null,
+    neden: `${SMARTES_SAYIM_YAZILAMADI} · ${tur} · ${String(k.adet)} adet`,
+    giren: null, nereden: null, cikan: null, nereye: null,
+  };
+}
+
+// ---- 4248 G2: Malzeme ve Stok satırları (stok modülünün emre bağlı istek, teslim ve hareketi) ------------------------------------
+export interface StokAkisKonumGirdisi { id: number; kod: string; ad: string | null; tur: string; istasyonId: number | null }
+export interface StokAkisKaynagi {
+  id: string;
+  tur: 'istek_acildi' | 'istek_kapandi' | 'teslim_gonderildi' | 'teslim_kapandi' | 'hareket';
+  zaman: string;
+  emir: { id: number; no: string } | null;
+  parca: { no: string; ad: string } | null;
+  adim: { id: number; opNo: number; ad: string } | null;
+  ureten: AdliKimlik | null;
+  malzeme: { id: number; ad: string; birim: string | null };
+  miktar: string;
+  karsilanan: string | null;
+  kaynak: StokAkisKonumGirdisi | null;
+  hedef: StokAkisKonumGirdisi | null;
+  // İstekte konum yoktur: hedef istasyon ve (varsa) kaynak istasyon adıyla verilir.
+  istasyon: AdliKimlik | null;
+  kaynakIstasyon: AdliKimlik | null;
+  durum: string;
+  cikisNedeni: string | null;
+  girisKaynagi: string | null;
+  statuDegisti: boolean;
+  geriAlindi: boolean;
+  neden: string | null;
+}
+
+const KONUM_YER_TURU: Readonly<Record<string, UretimAkisiYerTuru>> = {
+  istasyon: 'istasyon', raf_gozu: 'depo', depo_zemini: 'depo', ara_alan: 'ara_alan', kabul: 'kabul', fason: 'fason',
+};
+export function konumYeri(k: StokAkisKonumGirdisi | null): UretimAkisiYerSecimi | null {
+  if (k === null) return null;
+  return { tur: KONUM_YER_TURU[k.tur] ?? 'diger', ad: k.ad ?? k.kod, konumId: k.id, istasyonId: k.istasyonId, firmaId: null, rota: false, islem: null };
+}
+const istasyonYeri = (i: AdliKimlik | null): UretimAkisiYerSecimi | null =>
+  (i === null ? null : { tur: 'istasyon', ad: i.ad, konumId: null, istasyonId: i.id, firmaId: null, rota: false, islem: null });
+const DEPO_YERI: UretimAkisiYerSecimi = { tur: 'depo', ad: 'Depo', konumId: null, istasyonId: null, firmaId: null, rota: false, islem: null };
+
+function hareketIslemi(k: StokAkisKaynagi): string {
+  if (k.durum === 'cikis') return k.cikisNedeni === 'uretime_sarf' ? 'Sarf' : k.cikisNedeni === 'fire' ? 'Fire' : 'Çıkış';
+  if (k.durum === 'giris') return k.girisKaynagi === 'uretim' ? 'Üretim girişi' : 'Giriş';
+  if (k.durum === 'transfer') return k.statuDegisti ? 'Statü değişimi' : 'Taşıma';
+  if (k.durum === 'geri_alma') return 'Geri alma';
+  return 'Sayım düzeltmesi';
+}
+function stokIslemi(k: StokAkisKaynagi): string {
+  switch (k.tur) {
+    case 'istek_acildi': return 'Malzeme istendi';
+    case 'istek_kapandi': return k.durum === 'teslim' ? 'İstek teslim edildi' : k.neden !== null ? 'İstek reddedildi' : 'İstek iptal edildi';
+    case 'teslim_gonderildi': return k.durum === 'yolda' ? 'Teslim gönderildi' : 'Taşındı';
+    case 'teslim_kapandi': return k.durum === 'teslim' ? 'Teslim alındı' : k.durum === 'red' ? 'Teslim reddedildi' : 'Teslim iptal edildi';
+    case 'hareket': return hareketIslemi(k);
+  }
+}
+function stokSonucu(k: StokAkisKaynagi): UretimAkisiSonucu {
+  if (k.geriAlindi) return 'geri_alindi';
+  if ((k.tur === 'teslim_kapandi' || k.tur === 'teslim_gonderildi') && k.durum === 'red') return 'reddedildi';
+  if (k.tur === 'istek_kapandi' && k.durum === 'iptal') return k.neden !== null ? 'reddedildi' : 'geri_alindi';
+  if (k.tur === 'teslim_kapandi' && k.durum === 'iptal') return 'geri_alindi';
+  return 'yazildi';
+}
+// Üretimden giriş adet olarak Çıkan'da da görünür (tam sayıysa); öteki satırda taşınan malzeme Giren'dir.
+function cikanAdet(k: StokAkisKaynagi): number | null {
+  if (k.tur !== 'hareket' || k.durum !== 'giris' || k.girisKaynagi !== 'uretim') return null;
+  return /^\d+(\.0+)?$/.test(k.miktar) ? Number.parseInt(k.miktar, 10) : null;
+}
+
+export function stokAkisSatiri(k: StokAkisKaynagi): UretimAkisiSatiri {
+  const istek = k.tur === 'istek_acildi' || k.tur === 'istek_kapandi';
+  const miktar = k.tur === 'istek_kapandi' || k.tur === 'teslim_kapandi' ? (k.karsilanan ?? k.miktar) : k.miktar;
+  return {
+    id: k.id, zaman: k.zaman, asama: k.tur === 'hareket' ? 'stok' : 'malzeme', islem: stokIslemi(k),
+    emir: k.emir, parca: k.parca, adim: k.adim, makine: null, istasyon: istek ? k.istasyon : null, ureten: k.ureten,
+    baslangic: null, bitis: null, sureDk: null, saglam: null, hurda: null, kaynak: null,
+    sonuc: stokSonucu(k), sahip: null, neden: k.neden,
+    giren: { malzemeId: k.malzeme.id, ad: k.malzeme.ad, miktar, birim: k.malzeme.birim },
+    nereden: istek ? (istasyonYeri(k.kaynakIstasyon) ?? DEPO_YERI) : konumYeri(k.kaynak),
+    cikan: cikanAdet(k),
+    nereye: istek ? istasyonYeri(k.istasyon) : konumYeri(k.hedef),
+  };
+}
+
+// ---- 4248 G5: üretim satırında adımın Giren/Nereden/Çıkan/Nereye hücreleri (adım düzeyinde, varsayım 1) ----------------------------
+export interface AdimYerGirdisi {
+  giren: { malzemeId: number; ad: string; miktar: string | null; birim: string | null } | null;
+  nereden: StokAkisKonumGirdisi | null;
+  neredenIstek: { id: number; durum: 'istendi' | 'alindi'; kaynakIstasyon: AdliKimlik | null } | null;
+  nereye: StokAkisKonumGirdisi | null;
+  nereyeTeslim: { id: number; durum: 'yolda' | 'alindi'; hareketId: number | null } | null;
+  istasyonKonumId: number | null;
+}
+// Açık istek varsa Nereden isteğin kaynağıdır (seçilen yer ve hali); yoksa girdinin düşüldüğü ya da durduğu konum. Nereye teslim varsa
+// hedefi, yoksa çıktının durduğu istasyon. Rota işareti konuma göredir (4248 R): Nereden adımın giriş yeri (yoksa istasyonu), Nereye
+// adımın çıkış yeri ya da sonraki adımın girişi.
+export interface AdimRotaKonumu { girisKonumId: number | null; nereyeKonumId: number | null }
+export function adimYerleri(
+  s: UretimAkisiSatiri, o: AdimYerGirdisi, cikan: number | null, rota: AdimRotaKonumu,
+): UretimAkisiSatiri {
+  const istek = o.neredenIstek;
+  const durdugu = konumYeri(o.nereden);
+  const nereden = istek !== null
+    ? { ...(istasyonYeri(istek.kaynakIstasyon) ?? DEPO_YERI), islem: { tur: 'istek' as const, id: istek.id, durum: istek.durum, hareketId: null } }
+    : durdugu === null ? null : { ...durdugu, rota: rota.girisKonumId !== null && o.nereden?.id === rota.girisKonumId };
+  const teslim = o.nereyeTeslim;
+  const hedef = konumYeri(o.nereye);
+  const nereye = hedef === null || teslim === null ? hedef : {
+    ...hedef, rota: rota.nereyeKonumId !== null && o.nereye?.id === rota.nereyeKonumId, islem: { tur: 'teslim' as const, id: teslim.id, durum: teslim.durum, hareketId: teslim.hareketId },
+  };
+  return { ...s, giren: o.giren, nereden, cikan, nereye };
 }
 
 export const sorunluMu = (s: { sonuc: UretimAkisiSonucu }): boolean => SORUNLU_SONUCLAR.includes(s.sonuc);
 
-export interface AkisSuzgeci {
+export type AkisSuzgeci = {
   asama?: UretimAkisiAsamasi | undefined;
   kaynak?: UretimAkisiKaynagi | undefined;
   sorunlu: boolean;
   ara?: string | undefined;
+} & { [K in UretimAkisiSuzulenSutun as `s_${K}`]?: string | undefined };
+
+// 4276-3: sütunun ekranda yazılan metni (istemci sütunlarıyla aynı; ad eşlemeleri paylaşılan sabitlerde). Sütun süzgeci bunun içinde arar.
+export function akisSutunMetni(s: UretimAkisiSatiri, sutun: UretimAkisiSuzulenSutun): string {
+  switch (sutun) {
+    case 'emir': return s.emir?.no ?? '';
+    case 'parca': return s.parca === null ? '' : `${s.parca.no} ${s.parca.ad}`;
+    case 'asama': return URETIM_AKISI_ASAMA_ADLARI[s.asama];
+    case 'durum': return s.sahip === null ? URETIM_AKISI_SONUC_ADLARI[s.sonuc] : `${URETIM_AKISI_SONUC_ADLARI[s.sonuc]} · sahip ${URETIM_AKISI_SAHIP_ADLARI[s.sahip]}`;
+    case 'kaynak': return s.kaynak === null ? '' : URETIM_AKISI_KAYNAK_ADLARI[s.kaynak];
+    case 'makine': return s.makine?.ad ?? '';
+    case 'istasyon': return s.istasyon?.ad ?? '';
+    case 'ureten': return s.ureten?.ad ?? '';
+  }
 }
 
-function suzgectenGecer(s: UretimAkisiSatiri, suzgec: AkisSuzgeci, aranan: string): boolean {
+function suzgectenGecer(s: UretimAkisiSatiri, suzgec: AkisSuzgeci, aranan: string, sutunlar: readonly [UretimAkisiSuzulenSutun, string][]): boolean {
   if (suzgec.kaynak !== undefined && s.kaynak !== suzgec.kaynak) return false;
   if (suzgec.sorunlu && !sorunluMu(s)) return false;
+  for (const [sutun, metin] of sutunlar) if (!aramaMetni(akisSutunMetni(s, sutun)).includes(metin)) return false;
   if (aranan === '') return true;
   return aramaMetni([s.emir?.no, s.parca?.no, s.parca?.ad, s.ureten?.ad, s.makine?.ad, s.istasyon?.ad].filter(Boolean).join(' ')).includes(aranan);
 }
 
 // Aşama çipinin sayıları aşama süzgecinden önce sayılır: çip öteki aşamalarda kaç satır olduğunu da gösterir.
+// 4276: satırlar en yeniden geriye tek tek verilir; süzgeçten geçen satır aşama sayısına girer, aşama süzgecinden de geçerse eşleşir (true).
+// Aşama çipleri aşama süzgecinden önceki sayılardır (bugünkü kural); bellek yalnız sayıları tutar.
+export function akisSayaci(suzgec: AkisSuzgeci): {
+  ekle: (s: UretimAkisiSatiri) => boolean; asamalar: Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
+} {
+  const aranan = aramaMetni(suzgec.ara ?? '');
+  const sutunlar = URETIM_AKISI_SUZULEN_SUTUNLAR.flatMap((k): [UretimAkisiSuzulenSutun, string][] => {
+    const m = aramaMetni(suzgec[`s_${k}`] ?? '');
+    return m === '' ? [] : [[k, m]];
+  });
+  const asamalar = Object.fromEntries(URETIM_AKISI_ASAMALARI.map((a) => [a, { toplam: 0, sorunlu: 0 }])) as Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
+  return {
+    asamalar,
+    ekle: (s) => {
+      if (!suzgectenGecer(s, suzgec, aranan, sutunlar)) return false;
+      asamalar[s.asama].toplam += 1;
+      if (sorunluMu(s)) asamalar[s.asama].sorunlu += 1;
+      return suzgec.asama === undefined || s.asama === suzgec.asama;
+    },
+  };
+}
+
 export function akisiSuz(satirlar: readonly UretimAkisiSatiri[], suzgec: AkisSuzgeci): {
   satirlar: UretimAkisiSatiri[]; asamalar: Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
 } {
-  const aranan = aramaMetni(suzgec.ara ?? '');
-  const gecen = satirlar.filter((s) => suzgectenGecer(s, suzgec, aranan));
-  const asamalar = Object.fromEntries(URETIM_AKISI_ASAMALARI.map((a) => [a, { toplam: 0, sorunlu: 0 }])) as Record<UretimAkisiAsamasi, { toplam: number; sorunlu: number }>;
-  for (const s of gecen) {
-    asamalar[s.asama].toplam += 1;
-    if (sorunluMu(s)) asamalar[s.asama].sorunlu += 1;
-  }
-  return { satirlar: suzgec.asama === undefined ? gecen : gecen.filter((s) => s.asama === suzgec.asama), asamalar };
+  const sayac = akisSayaci(suzgec);
+  return { satirlar: satirlar.filter((s) => sayac.ekle(s)), asamalar: sayac.asamalar };
 }

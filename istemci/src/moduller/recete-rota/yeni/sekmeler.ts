@@ -43,7 +43,6 @@ function tembel<M>(yukle: () => Promise<M>, sec: (m: M) => ComponentType<EkranOz
   return (ozellik) => createElement(Suspense, { fallback: createElement(DurumKutusu, { durum: 'yukleniyor' }) }, createElement(Ekran, ozellik));
 }
 
-const UretimEmirleri = tembel(yukleyiciler.emirler, (m) => m.UretimEmirleri);
 const Stok = tembel(yukleyiciler.emirler, (m) => m.Stok);
 const UrunVeRotalar = tembel(yukleyiciler.rotalar, (m) => m.UrunVeRotalar);
 const OPERASYON_TIPLERI = '/istasyonlar/operasyon-tipleri';
@@ -84,7 +83,6 @@ export type SekmeAnahtari = Madde['anahtar'] | (typeof GIZLI_SEKMELER)[number]['
 
 // Sekme -> ekran ve sahibi parça. Anahtarlar bugünkü çerçevenin sekme kimlikleridir.
 export const EKRANLAR: Record<SekmeAnahtari, { ekran: ComponentType<EkranOzellikleri>; parca: 'R1' | 'R2' | 'R3' }> = {
-  orders: { ekran: UretimEmirleri, parca: 'R3' },
   stock: { ekran: Stok, parca: 'R3' },
   schema: { ekran: UrunVeRotalar, parca: 'R1' },
   ops: { ekran: Operasyonlar, parca: 'R1' },
@@ -102,7 +100,7 @@ export interface YeniSekme {
   islem: string;
   yol: string;
 }
-// Kök adres ilk maddedir (Üretim emirleri). Gizli bölümler menüde yoktur ama adresle açılır.
+// Gizli bölümler menüde yoktur ama adresle açılır. Kök adres bölüm değildir (4287): rotalar.tsx onu Ürün ve rotalar'a yönlendirir.
 const maddeler: readonly { anahtar: SekmeAnahtari; baslik: string; simge: string; islem: string; yol: string }[] = [...menu.gruplar[0].maddeler, ...GIZLI_SEKMELER];
 export const SEKMELER: readonly YeniSekme[] = maddeler.map((m) => ({
   anahtar: m.anahtar, baslik: m.baslik, simge: m.simge as SimgeAdi, islem: m.islem, yol: m.yol,

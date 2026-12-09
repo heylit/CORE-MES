@@ -5,6 +5,7 @@ import type { HataliGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { hurdaNedeniYokIletisi } from '../../../../../../arkon/web/src/data/hurda-nedeni.ts';
 import { tmiEmirId, type TmiPaketi } from '../../../../../../arkon/web/src/data/tmi-adim.ts';
 import { sure } from '../cekirdek/bicim.ts';
+import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import type { DurusNedeni } from '../cekirdek/ayarlar.ts';
 import { CAGRI_EKIPLERI } from '../cekirdek/sabitler.ts';
 import type { ScrapReason } from '../cekirdek/tipler.ts';
@@ -12,8 +13,9 @@ import { yerel } from '../cekirdek/yerel.ts';
 import { useSimdi } from '../veri/baglam.ts';
 import { Cubuk } from '../hazirlik/index.tsx';
 import type { NumuneIstegi } from '../kalite/index.tsx';
-import { CAGRI_ASAMALARI, HAZIRLIK_MADDELERI, HIZLI_YANITLAR, cagriTonu, hazirlikSayisi, simgeSec, tonDurumu, type VardiyaOzeti } from './kurallar.ts';
-import { MiniHalka } from './Parcalar.tsx';
+import { CAGRI_ASAMALARI, HIZLI_YANITLAR, cagriTonu, simgeSec, tonDurumu, type VardiyaOzeti } from './kurallar.ts';
+import type { IsHazirligi } from './operator-hazirligi.ts';
+import type { TmiAdim } from '../veri/depo.ts';
 import type { Cagri, Is } from './tipler.ts';
 
 // Operatör ekranının pencereleri (operator-parcalar.ts ScrapOv, ReasonOv, CallOv, CallTrackOv, NextPrepOv, ShiftOv).
@@ -210,30 +212,57 @@ export function CagriTakibi({ cagri, kapat, yanitla, bitir }: {
   );
 }
 
-/* ── sonraki işe ön hazırlık ── */
-export function SonrakiHazirlik({ is, kapat, degistir }: { is: Is; kapat: () => void; degistir: (k: string) => void }) {
-  const r = (is.ready || {}) as Record<string, boolean>;
-  const n = hazirlikSayisi(is);
+/* ── sonraki işe ön hazırlık (4272: liste ve işaretler sunucuda; ön hazırlık talimatları ayrı bölüm, sayaca girmez) ── */
+export function SonrakiHazirlik({ is, hazirlik, bagli, ileti, talimatlar, kapat, degistir }: {
+  is: Is; hazirlik: IsHazirligi | null; bagli: boolean; ileti: string | null; talimatlar: readonly TmiAdim[] | null;
+  kapat: () => void; degistir: (maddeId: number) => void;
+}) {
+  const [acik, acikYaz] = useState<number | null>(null);
+  const onHazirlik = (talimatlar ?? []).filter((t) => t.asama === 'on_hazirlik');
+  const bekleyen = hazirlik?.maddeler.some((m) => m.gonderiliyor) ?? false;
   return (
-    <Pencere acik kapat={kapat} baslik={is.no} alt={<Dugme onClick={kapat}>Tamam</Dugme>}>
-      <p className="tc-ay1-soluk">Sonraki iş · ön hazırlık · {is.part} · {is.op}{is.pkg ? ` · Rev ${is.pkg.rev}` : ''} · Termin {is.due}</p>
-      <div className="tc-ay1-hazirlik-ozet">
-        <MiniHalka oran={n / 4} />
-        <div><b>{n === 4 ? 'Her şey hazır · iş bitince hemen başlayabilirsin' : 'Mevcut iş sürerken hazırla, hazırlık süresi kısalsın'}</b><small>{n}/4 tamamlandı</small></div>
-      </div>
-      <div className="tc-ay1-hazirlik">
-        {HAZIRLIK_MADDELERI.map((x) => (
-          <button key={x.k} type="button" role="checkbox" aria-checked={!!r[x.k]} className="tc-ay1-hazirlik-madde" onClick={() => degistir(x.k)}>
-            <span className="tc-ay1-kutu" aria-hidden="true"><Simge ad="check" /></span><Simge ad={x.simge} /><span><b>{x.l}</b><small>{x.d}</small></span>
-          </button>
-        ))}
-      </div>
-      {is.pkg ? (
-        <div className="tc-ay1-dosyalar">
-          <span className="tc-ay1-ust-yazi">Paketteki dokümanlar</span>
-          {is.pkg.files.map((f) => <span key={f.name} className="tc-ay1-cip" data-durum={f.kind === 'pdf' ? 'durdu' : 'calisiyor'}><i aria-hidden="true" />{f.name}</span>)}
-          <span className="tc-ay1-cip" data-durum="bitti"><i aria-hidden="true" />{is.pkg.plan.length} kontrol · {is.pkg.steps.length} adım</span>
-        </div>
+    <Pencere acik kapat={kapat} baslik={`${is.no} · Sıradaki işe hazırlan`} alt={<Dugme onClick={kapat}>Tamam</Dugme>}>
+      <p className="tc-ay1-soluk">Sonraki iş · {is.op} · {is.part}{is.pkg ? ` · Rev ${is.pkg.rev}` : ''}{is.due ? ` · Termin ${tarihMetni(is.due)}` : ''}</p>
+      {!bagli && bekleyen ? <p className="tc-ay1-alisma-serit" role="status"><Simge ad="alert" />Bağlantı yok · işaretler bağlantı gelince gönderilir</p> : null}
+      {ileti ? <p className="tc-ay1-alisma-serit" role="status"><Simge ad="alert" />{ileti}</p> : null}
+      {hazirlik === null ? <p className="tc-ay1-soluk">Hazırlık listesi okunamadı.</p> : hazirlik.y === 0 ? (
+        <>
+          <span className="tc-ay1-ust-yazi">Operatör hazırlığı</span>
+          <p className="tc-ay1-soluk">Bu istasyon türü için hazırlık maddesi tanımlı değil. Yönetici Ayarlar › Üretim › Operatör hazırlığı'ndan ekler.</p>
+        </>
+      ) : (
+        <>
+          <div className="tc-ay1-hazirlik-ozet">
+            <div><b>Hazırlık {hazirlik.x}/{hazirlik.y}</b><small>Mevcut iş sürerken hazırla; işaretler kaydedilir, başka cihazda da görünür. Başlatmayı durdurmaz.</small></div>
+          </div>
+          <span className="tc-ay1-ust-yazi">Operatör hazırlığı</span>
+          <div className="tc-ay1-hazirlik">
+            {hazirlik.maddeler.map((m) => (
+              <button key={m.madde.id} type="button" role="checkbox" aria-checked={m.isaretli} aria-busy={m.gonderiliyor || undefined} className="tc-ay1-hazirlik-madde"
+                data-gidiyor={m.gonderiliyor || undefined} onClick={() => degistir(m.madde.id)}>
+                <span className="tc-ay1-kutu" aria-hidden="true"><Simge ad="check" /></span><Simge ad={simgeSec(m.madde.simge, 'check')} />
+                <span><b>{m.madde.ad}</b><small>{[m.madde.aciklama, m.kisi && m.zaman ? `${m.kisi} · ${saatDakika(Date.parse(m.zaman))}` : null, m.gonderiliyor ? 'Gönderiliyor' : null]
+                  .filter(Boolean).join(' · ')}</small></span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {onHazirlik.length > 0 ? (
+        <>
+          <span className="tc-ay1-ust-yazi">Ön hazırlık talimatları (Proses) · sayaca girmez</span>
+          <div className="tc-ay1-hazirlik">
+            {onHazirlik.map((t) => (
+              <div key={t.id} className="tc-ay1-hazirlik-talimat">
+                <button type="button" className="tc-ay1-hazirlik-madde" aria-expanded={acik === t.id} onClick={() => acikYaz(acik === t.id ? null : t.id)}>
+                  <Simge ad="file" /><span><b>{t.ad}</b><small>{t.zorunlu ? 'Zorunlu · ' : ''}ön hazırlık</small></span>
+                  <span className="tc-ay1-hazirlik-ac">Talimatı aç<Simge ad="chev-right" /></span>
+                </button>
+                {acik === t.id ? <p className="tc-ay1-soluk">{t.aciklama ?? 'Açıklama yok · ayrıntı iş başlayınca Talimatlar sekmesinde.'}</p> : null}
+              </div>
+            ))}
+          </div>
+        </>
       ) : null}
     </Pencere>
   );

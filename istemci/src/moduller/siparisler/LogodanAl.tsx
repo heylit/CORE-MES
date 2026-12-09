@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import type { LogodanAlmaDurumu, LogodanAlmaKaydi, LogodanSiparisAlCevabi, LogodanSiparisAlmaCevabi } from '#paylasilan/sozlesme/logo.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Sekmeler, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { paraMetni, tarihMetni } from './gorunum.ts';
@@ -92,13 +92,12 @@ function Onizleme({ k }: { k: LogodanAlmaKaydi }) {
   );
 }
 
-export function LogodanAl() {
+// 4291: arama "Logo'da ara" penceresinde; bu parça sonucu, durumu ve satırın yanında "Al"ı çizer.
+export function SiparisAlmaPaneli({ aranan }: { aranan: string }) {
   const yazabilir = useYazabilir();
   const fiyatGorur = useFiyatGorur();
   const istemci = useQueryClient();
   const gonder = useKorumaliGonderim();
-  const [metin, metinYaz] = useState('');
-  const [aranan, arananYaz] = useState('');
   const [sekme, sekmeYaz] = useState<LogodanAlmaDurumu>('alinabilir');
   const [secili, seciliYaz] = useState<ReadonlySet<number> | null>(null);
   const [onizlenen, onizlenenYaz] = useState<number | null>(null);
@@ -124,28 +123,21 @@ export function LogodanAl() {
     if (onizlenen !== null && window.matchMedia?.('(max-width: 767px)').matches) onizlemeYeri.current?.scrollIntoView?.({ block: 'start' });
   }, [onizlenen]);
 
+  useEffect(() => { seciliYaz(null); onizlenenYaz(null); sonuclarYaz([]); }, [aranan]);
+  // Alınan kayıt yeniden arama gelene dek listede "Alındı" rozetiyle kalır; seçimden ve sayaçtan düşer.
+  const alinanlar = new Set(sonuclar.filter((x) => x.tur === 'alindi').map((x) => x.no));
   if (!yetkili) {
     return <DurumKutusu durum="hata" mesaj="Logo'dan sipariş almak için sipariş açma ve sipariş fiyatını görme yetkisi gerekir." />;
   }
 
-  const ara = (o: FormEvent) => {
-    o.preventDefault();
-    const q = metin.trim();
-    if (q.length < ARAMA_EN_AZ) return;
-    seciliYaz(null);
-    onizlenenYaz(null);
-    sonuclarYaz([]);
-    if (q === aranan) void sorgu.refetch();
-    else arananYaz(q);
-  };
   const degistir = (no: number) => {
     const yeni = new Set(secim);
     if (yeni.has(no)) yeni.delete(no);
     else if (yeni.size < ALMA_EN_COK) yeni.add(no);
     seciliYaz(yeni);
   };
-  const al = async () => {
-    const alinacak = kayitlar.filter((k) => k.durum === 'alinabilir' && secim.has(k.logoKayitNo)).slice(0, ALMA_EN_COK);
+  const al = async (tek?: LogodanAlmaKaydi) => {
+    const alinacak = tek !== undefined ? [tek] : kayitlar.filter((k) => k.durum === 'alinabilir' && secim.has(k.logoKayitNo) && !alinanlar.has(k.no)).slice(0, ALMA_EN_COK);
     aliniyorYaz(true);
     const biten: Sonuc[] = [];
     // Sırayla: her kayıt ayrı komut ve kendi transaction'ı; biri alınamazsa ötekiler sürer.
@@ -158,25 +150,26 @@ export function LogodanAl() {
       sonuclarYaz([...biten]);
     }
     aliniyorYaz(false);
-    seciliYaz(new Set());
+    if (tek === undefined) seciliYaz(new Set());
     void istemci.invalidateQueries({ queryKey: anahtarlar.siparisListeleri });
     void sorgu.refetch();
   };
 
-  const secilenSayi = kayitlar.filter((k) => k.durum === 'alinabilir' && secim.has(k.logoKayitNo)).length;
+  const secilenSayi = kayitlar.filter((k) => k.durum === 'alinabilir' && secim.has(k.logoKayitNo) && !alinanlar.has(k.no)).length;
   const sutunlar: Sutun<LogodanAlmaKaydi>[] = [
     ...(sekme === 'alinabilir' ? [{
-      anahtar: 'sec', baslik: '', kirilmaz: true, kartta: true,
+      anahtar: 'sec', baslik: '', kirilmaz: true, kartta: false,
       hucre: (k: LogodanAlmaKaydi) => (
         <label className="tc-la-kutu-alan" onClick={(o) => o.stopPropagation()}>
           <input
             type="checkbox"
             className="tc-la-kutu"
             aria-label={`${k.no} seç`}
-            checked={secim.has(k.logoKayitNo)}
-            disabled={aliniyor}
+            checked={secim.has(k.logoKayitNo) && !alinanlar.has(k.no)}
+            disabled={aliniyor || alinanlar.has(k.no)}
             onChange={() => degistir(k.logoKayitNo)}
           />
+          <span>Seç</span>
         </label>
       ),
     }] : []),
@@ -194,20 +187,25 @@ export function LogodanAl() {
         </span>
       ),
     },
+    ...(sekme === 'alinabilir' ? [{
+      anahtar: 'al', baslik: '', kirilmaz: true, kartta: true,
+      hucre: (k: LogodanAlmaKaydi) => (alinanlar.has(k.no) ? <Rozet ton="tamam">Alındı</Rozet> : (
+        <span className="tc-la-al" onClick={(o) => o.stopPropagation()}>
+          {/* Kart kipinde seçim kutusu Al'ın yanında durur (ayrı satırda boşluk bırakmasın). */}
+          <label className="tc-la-kutu-alan tc-la-kart-secim">
+            <input type="checkbox" className="tc-la-kutu" aria-label={`${k.no} seç (kart)`} checked={secim.has(k.logoKayitNo)} disabled={aliniyor} onChange={() => degistir(k.logoKayitNo)} />
+            <span>Seç</span>
+          </label>
+          <Dugme simge="download" disabled={aliniyor} onClick={() => { void al(k); }}>Al</Dugme>
+        </span>
+      )),
+    }] : []),
   ];
   const veri = sorgu.data;
 
   return (
-    <section className="tc-sp tc-la">
-      <Kart baslik="Satış siparişleri › Logo'dan al">
+    <section className="tc-sp tc-la tc-la-pencerede">
         <div className="tc-sp-yigin">
-          <p className="tc-sp-ipucu">
-            {`Eksiği olmayanlar seçili gelir; en çok ${String(ALMA_EN_COK)} kayıt tek seferde alınır, her biri kendi işleminde. Logo'ya bir şey yazılmaz.`}
-          </p>
-          <form className="tc-la-ara" onSubmit={ara}>
-            <Girdi etiket="Sipariş no, cari, proje ya da malzeme" value={metin} maxLength={100} autoComplete="off" onChange={(o) => metinYaz(o.target.value)} />
-            <Dugme simge="search" type="submit" yukleniyor={sorgu.isFetching} disabled={metin.trim().length < ARAMA_EN_AZ}>Logo'da ara</Dugme>
-          </form>
           {sorgu.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Logo\'da aranamadı.')} yenile={() => { void sorgu.refetch(); }} />}
           {veri !== undefined && veri.durum !== 'tamam' && <p className="tc-sp-hata" role="alert">{veri.ileti}</p>}
           {veri?.durum === 'tamam' && (
@@ -230,9 +228,9 @@ export function LogodanAl() {
                 kip="kayit"
               />
               </div>
-              {sekme === 'alinabilir' && (
+              {sekme === 'alinabilir' && gorunen.length > 0 && (
                 <div className="tc-la-cubuk">
-                  <span className="tc-sp-soluk">{`${String(secilenSayi)} kayıt seçili`}</span>
+                  <span className="tc-sp-soluk">{`${String(secilenSayi)} kayıt seçili; en çok ${String(ALMA_EN_COK)}, her biri kendi işleminde`}</span>
                   <Dugme tur="birincil" simge="download" disabled={secilenSayi === 0} yukleniyor={aliniyor} onClick={() => { void al(); }}>
                     {`Seçilenleri al (${String(secilenSayi)})`}
                   </Dugme>
@@ -241,7 +239,6 @@ export function LogodanAl() {
             </>
           )}
         </div>
-      </Kart>
       {sonuclar.length > 0 && (
         <Kart baslik="Alma sonucu" sag={<span className="tc-sp-soluk">{`${String(sonuclar.filter((s) => s.tur === 'alindi').length)} alındı, ${String(sonuclar.filter((s) => s.tur === 'alinamadi').length)} alınamadı`}</span>}>
           <ul className="tc-la-sonuc" aria-live="polite">
@@ -249,7 +246,7 @@ export function LogodanAl() {
               <li key={s.no}>
                 <span className="mono">{s.no}</span>
                 {s.tur === 'alindi'
-                  ? <><Rozet ton="tamam">{s.cevap.onayli ? 'Alındı, onaylı' : 'Alındı, taslak'}</Rozet><Link to={`/siparisler/${String(s.cevap.siparisId)}`}>{s.cevap.siparisNo}</Link></>
+                  ? <><Rozet ton="tamam">{s.cevap.onayli ? 'Alındı, onaylı' : 'Alındı, taslak'}</Rozet><Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`/siparisler/${String(s.cevap.siparisId)}`}>{`${s.cevap.siparisNo} siparişini aç`}</Link></>
                   : <><Rozet ton="hata">Alınamadı</Rozet><span className="tc-sp-soluk">{s.neden}</span></>}
               </li>
             ))}
@@ -259,4 +256,9 @@ export function LogodanAl() {
       {onizleme !== null && <div ref={onizlemeYeri} className="tc-la-onizleme"><Onizleme k={onizleme} /></div>}
     </section>
   );
+}
+
+// 4291: ayrı sayfa kalktı; eski adres listeye döner (pencere orada).
+export function LogodanAl() {
+  return <Navigate to="/siparisler" replace />;
 }
