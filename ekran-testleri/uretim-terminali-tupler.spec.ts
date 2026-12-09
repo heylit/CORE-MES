@@ -94,11 +94,14 @@ async function olc(page: Page): Promise<void> {
   for (const [i, a] of kutular.entries()) for (const b of kutular.slice(i + 1)) expect(kesisir(a, b), 'kutular birbirine biniyor').toBe(false);
   for (const d of [al, et]) expect((await d.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   // Adlar tam görünür (kısaltma yok) ve yazı kutusundan, panel yazısı panelden taşmaz.
-  // Ad öğesi uzun ve kısa iki yazı taşır; görünen uzun addır.
-  await expect(al.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toBeVisible();
-  await expect(al.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toHaveText('Gelecek');
-  await expect(et.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toBeVisible();
-  await expect(et.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toHaveText('Teslim edilecek');
+  // Ad öğesi uzun ve kısa iki yazı taşır; genişte görünen uzun addır. 4294 (sürüm 3 a, V5): telefon ve dik tablette dört tüp tek sırada,
+  // görünen kısa addır (Teslim ed.).
+  const dar = (await page.locator('.tc-ay1-dar').count()) > 0;
+  const ad = dar ? '.tc-ay1-gosterge-ad .tc-ay1-tup-kisa' : '.tc-ay1-gosterge-ad .tc-ay1-tup-uzun';
+  await expect(al.locator(ad)).toBeVisible();
+  await expect(al.locator(ad)).toHaveText('Gelecek');
+  await expect(et.locator(ad)).toBeVisible();
+  await expect(et.locator(ad)).toHaveText(dar ? 'Teslim ed.' : 'Teslim edilecek');
   expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
   expect(await ortulme(page), 'panel ya da kutu başka öğenin altında').toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
