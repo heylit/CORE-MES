@@ -6,9 +6,10 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { SiparisAyrintisi } from '#paylasilan/sozlesme/siparisler.ts';
+import { TAKVIM_TERMINI_TAKVIMDEN, TAKVIM_TOPLAMI_TUTMUYOR } from '#paylasilan/teslim-takvimi.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { yoneticiOlustur } from '../kisiler/disari.ts';
+import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { siparisSatiriOzetleri } from './disari.ts';
 import { kaydir } from './test-tarihi.ts';
@@ -20,6 +21,7 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yonetici = '';
+  let operator = '';
   let yoneticiId = 0;
   let musteriId = 0;
   let mamulNo = 0;
@@ -32,8 +34,10 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
     app.inject({ method: 'POST', url: `/api${yol}`, payload: govde as object, headers: { cookie: yonetici, 'istek-kimligi': randomUUID() } });
   const oku = (yol: string): Promise<LightMyRequestResponse> => app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: yonetici } });
 
+  // Takvimli kalemde termin boş gider (form da öyle gönderir; kalem termini takvimden gelir).
   const kalem = (degisen: Record<string, unknown> = {}): Record<string, unknown> => ({
-    malzemeNo: mamulNo, miktar: '90', birimFiyat: '10', termin: kaydir('2027-01-20'), aciklama: null, ...degisen,
+    malzemeNo: mamulNo, miktar: '90', birimFiyat: '10', termin: Array.isArray(degisen['teslimTakvimi']) && degisen['teslimTakvimi'].length > 0 ? null : kaydir('2027-01-20'),
+    aciklama: null, ...degisen,
   });
   const takvim = [{ adet: '30', termin: kaydir('2027-01-10') }, { adet: '60', termin: kaydir('2027-01-20') }];
   const govde = (satirlar: unknown[]): Record<string, unknown> => ({
@@ -87,6 +91,17 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
     const f = await gonder('/musteri-tedarikci/firmalar/ekle', { ad: 'ORN-Musteri Takvim', tur: 'musteri' });
     assert.equal(f.statusCode, 200, f.body);
     musteriId = f.json<{ firma: { id: number } }>().firma.id;
+    const opId = await ortam.vt.tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: 'Deneme takvim operator', kullaniciAdi: 'takvim-op', parola: PAROLA });
+      const rol = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'operator'");
+      const yon = await db.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+      await rolAta(db, yoneticiId, yeni, rol?.id ?? 0);
+      await rolAl(db, yoneticiId, yeni, yon?.id ?? 0);
+      return yeni;
+    });
+    assert.ok(opId > 0);
+    const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'takvim-op', parola: PAROLA } });
+    operator = String(g.headers['set-cookie']).split(';')[0] ?? '';
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
@@ -152,21 +167,21 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
       `SELECT t.id, t.sira, t.adet::text AS adet, t.termin::text AS termin FROM uretim_emri e JOIN siparisler_teslim_takvimi t ON t.id = e.siparis_takvim_id
         WHERE e.id = $1`, [emirId]))!;
     const araya = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [
-      { id: takvimIdleri[0], adet: '30', termin: kaydir('2027-01-10') },
+      { id: takvimIdleri[0], adet: '25', termin: kaydir('2027-01-10') },
       { adet: '5', termin: kaydir('2027-01-15') },
       { id: takvimIdleri[1], adet: '60', termin: kaydir('2027-01-20') },
     ] })]);
     assert.equal(araya.statusCode, 200, araya.body);
     const a = araya.json<SiparisAyrintisi>();
-    assert.deepEqual((a.satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.sira, t.id === takvimIdleri[1], Number(t.adet)]), [[1, false, 30], [2, false, 5], [3, true, 60]]);
+    assert.deepEqual((a.satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.sira, t.id === takvimIdleri[1], Number(t.adet)]), [[1, false, 25], [2, false, 5], [3, true, 60]]);
     assert.deepEqual(await bagliSatir(), { id: takvimIdleri[1], sira: 3, adet: '60', termin: kaydir('2027-01-20') });
     const araId = a.satirlar[0]!.teslimTakvimi![1]!.id;
     const ilkiSil = await guncelle(a, [kalem({ id: satirId, teslimTakvimi: [
-      { id: araId, adet: '35', termin: kaydir('2027-01-15') },
+      { id: araId, adet: '30', termin: kaydir('2027-01-15') },
       { id: takvimIdleri[1], adet: '60', termin: kaydir('2027-01-20') },
     ] })]);
     assert.equal(ilkiSil.statusCode, 200, ilkiSil.body);
-    assert.deepEqual((ilkiSil.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.id, t.sira, Number(t.adet)]), [[araId, 1, 35], [takvimIdleri[1], 2, 60]]);
+    assert.deepEqual((ilkiSil.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.id, t.sira, Number(t.adet)]), [[araId, 1, 30], [takvimIdleri[1], 2, 60]]);
     assert.deepEqual(await bagliSatir(), { id: takvimIdleri[1], sira: 2, adet: '60', termin: kaydir('2027-01-20') });
   });
 
@@ -186,6 +201,70 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
       { id: takvimIdleri[0], adet: '30', termin: kaydir('2027-01-10') }, { id: takvimIdleri[0], adet: '60', termin: kaydir('2027-01-20') },
     ] })]);
     assert.equal(cift.statusCode, 400, cift.body);
+  });
+
+  test('4323 D1: kalem termini kayıtta en geç takvim günü (sütun); takvim sırası önemsiz; kalem termini boş gönderilebilir', async () => {
+    const ters = [{ adet: '60', termin: kaydir('2027-01-25') }, { adet: '30', termin: kaydir('2027-01-10') }];
+    const s = await siparisAc([kalem({ termin: null, teslimTakvimi: ters })]);
+    assert.equal(s.satirlar[0]?.termin, kaydir('2027-01-25'));
+    const sutun = await o().sahip.tek<{ termin: string }>('SELECT termin::text AS termin FROM siparisler_siparis_satiri WHERE id = $1', [s.satirlar[0]!.id]);
+    assert.equal(sutun?.termin, kaydir('2027-01-25'));
+    const ozetTermin = (await o().vt.tx((db) => siparisSatiriOzetleri(db, [s.satirlar[0]!.id]))).get(s.satirlar[0]!.id)?.termin;
+    assert.equal(ozetTermin, kaydir('2027-01-25'));
+  });
+
+  test('4323 D1: toplam kalem miktarına eşit değilse 400; takvim doluyken başka kalem termini 400; sipariş değişmez', async () => {
+    const s = await siparisAc([kalem({ teslimTakvimi: takvim })]);
+    const toplam = await guncelle(s, [kalem({ teslimTakvimi: [{ adet: '30', termin: kaydir('2027-01-10') }, { adet: '50', termin: kaydir('2027-01-20') }] })]);
+    assert.deepEqual([toplam.statusCode, toplam.json().mesaj, toplam.json().alan], [400, TAKVIM_TOPLAMI_TUTMUYOR, 'satirlar.0.teslimTakvimi']);
+    const termin = await guncelle(s, [kalem({ termin: kaydir('2027-01-15'), teslimTakvimi: takvim })]);
+    assert.deepEqual([termin.statusCode, termin.json().mesaj], [400, TAKVIM_TERMINI_TAKVIMDEN]);
+    const okunan = (await oku(`/siparisler/${s.id}`)).json<SiparisAyrintisi>();
+    assert.deepEqual([okunan.surum, ozet(okunan)], [s.surum, ozet(s)]);
+  });
+
+  test('4323 D1: sipariş tarihinden önceki teslim günü durdurmaz (Uyarıyla geç, ekran uyarır); beş yıl dışı 400', async () => {
+    const erken = await siparisAc([kalem({ termin: null, teslimTakvimi: [{ adet: '30', termin: kaydir('2026-11-20') }, { adet: '60', termin: kaydir('2027-01-20') }] })]);
+    assert.deepEqual(ozet(erken)[0], [1, 30, kaydir('2026-11-20')]);
+    const uzak = await gonder('/siparisler/ekle', govde([kalem({ termin: null, teslimTakvimi: [{ adet: '30', termin: kaydir('2027-01-10') }, { adet: '60', termin: kaydir('2032-01-20') }] })]));
+    assert.equal(uzak.statusCode, 400, uzak.body);
+  });
+
+  test('4323 D1: işlemi olmayan rol takvimli sipariş açamaz ve değiştiremez (403); takvim değişmez', async () => {
+    const s = await siparisAc([kalem({ teslimTakvimi: takvim })]);
+    const yaz = (yol: string, g: unknown) => app.inject({ method: 'POST', url: `/api${yol}`, payload: g as object, headers: { cookie: operator, 'istek-kimligi': randomUUID() } });
+    assert.equal((await yaz('/siparisler/ekle', govde([kalem({ teslimTakvimi: takvim })]))).statusCode, 403);
+    assert.equal((await yaz(`/siparisler/${s.id}/guncelle`, { ...govde([kalem({ teslimTakvimi: [{ adet: '90', termin: kaydir('2027-01-20') }] })]), surum: s.surum })).statusCode, 403);
+    assert.deepEqual(ozet((await oku(`/siparisler/${s.id}`)).json<SiparisAyrintisi>()), ozet(s));
+  });
+
+  test('4323 D1 (Risk d1): emre bağlı kalemde ekranın gönderdiği gövde (okunan satır kimlikleriyle) yalnız termini değiştirir: 200, bağ aynı satırda', async () => {
+    const { s, satirId, takvimIdleri, emirId } = await kilitliSiparis();
+    // Formun kurduğu gövde: okunan takvim satırları kimlikleriyle geri gider, kalem termini boş (takvimden gelir).
+    const okunan = (s.satirlar[0]?.teslimTakvimi ?? []).map((t) => ({ id: t.id, adet: t.adet, termin: t.termin }));
+    const yeni = okunan.map((t, i) => (i === 0 ? { ...t, termin: kaydir('2027-01-12') } : t));
+    const c = await guncelle(s, [kalem({ id: satirId, termin: null, teslimTakvimi: yeni })]);
+    assert.equal(c.statusCode, 200, c.body);
+    const g = c.json<SiparisAyrintisi>();
+    assert.deepEqual((g.satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.id, t.termin]), [[takvimIdleri[0], kaydir('2027-01-12')], [takvimIdleri[1], kaydir('2027-01-20')]]);
+    const bag = await o().sahip.tek<{ t: number }>('SELECT siparis_takvim_id AS t FROM uretim_emri WHERE id = $1', [emirId]);
+    assert.equal(bag?.t, takvimIdleri[0]);
+  });
+
+  test('4323 D1: onaylı siparişin yeni sürümünde takvimli kalemin termini değişmez (400); boş ya da aynı termin geçer, takvim aynı kalır', async () => {
+    const taslak = await siparisAc([kalem({ teslimTakvimi: takvim })]);
+    const onay = await gonder(`/siparisler/${taslak.id}/onayla`, { surum: taslak.surum });
+    assert.equal(onay.statusCode, 200, onay.body);
+    const s = onay.json<SiparisAyrintisi>();
+    const satirId = s.satirlar[0]!.id;
+    const surum = (degisen: Record<string, unknown>, gerekce: string) =>
+      gonder(`/siparisler/${s.id}/yeni-surum`, { ...govde([kalem({ id: satirId, ...degisen })]), surum: s.surum, gerekce });
+    const r = await surum({ termin: kaydir('2027-02-01') }, 'Kalem termini değişti');
+    assert.deepEqual([r.statusCode, r.json().mesaj], [400, TAKVIM_TERMINI_TAKVIMDEN]);
+    const fiyat = await surum({ termin: null, birimFiyat: '11' }, 'Fiyat değişti');
+    assert.equal(fiyat.statusCode, 200, fiyat.body);
+    const y = fiyat.json<SiparisAyrintisi>();
+    assert.deepEqual([y.satirlar[0]?.termin, ozet(y)], [kaydir('2027-01-20'), ozet(s)]);
   });
 
   test('4323 göç: sıra 1-50, adet > 0, (satır, sıra) tekil, kalem silinince takvim silinir, emre bağlı satır silinmez', async () => {

@@ -70,3 +70,10 @@
   /* Dar ekranda ve büyük yazıda termin günü ile tarihi alt alta: yan yana iken tarih kutusu kart kenarını aşıyordu. */
   .tc-spf .tc-sp-termin { grid-template-columns: minmax(0, 1fr); }
 }
+/* 4323: teslim takvimi satırı; dar ekranda gün alt satıra iner, sil düğmesi adetin yanında kalır. */
+.tc-sp-takvim-satir { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--b-2); align-items: end; grid-column: 1 / -1; }
+.tc-sp-takvim-satir > .tc-alan:has(input[type="date"]) { grid-column: 1 / -1; grid-row: 2; }
+@media (min-width: 768px) {
+  .tc-sp-takvim-satir { grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr) auto; }
+  .tc-sp-takvim-satir > .tc-alan:has(input[type="date"]) { grid-column: auto; grid-row: auto; }
+}

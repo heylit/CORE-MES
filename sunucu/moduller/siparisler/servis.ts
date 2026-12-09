@@ -1,3 +1,4 @@
+import { TAKVIM_TERMINI_TAKVIMDEN, takvimReddi, takvimTermini } from '#paylasilan/teslim-takvimi.ts';
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
@@ -146,9 +147,13 @@ async function kalemleriDenetle<T extends SiparisEkleVerisi['satirlar'][number]>
     const r = kalemRevizyonu(s.malzemeNo, revizyonlar.get(s.malzemeNo));
     const rev = eskiRevizyonReddi(r === null ? null : { ...r, kod: kart?.kod ?? null }, s.eskiRevizyonGerekcesi ?? null, kayitliKartlar.has(s.malzemeNo));
     if (rev !== null) throw dogrulama(rev, `satirlar.${i}.eskiRevizyonGerekcesi`);
-    return { ...s, karsilama };
+    // 4323 a (Risk t2): takvimli kalemin termini kayıtta en geç takvim günü olarak yazılır; plan, sevkiyat ve raporlar sütunu okur.
+    const takvim = s.teslimTakvimi ?? [];
+    const takvimRet = takvimReddi(s.miktar, takvim, s.termin ?? null);
+    if (takvimRet !== null) throw dogrulama(takvimRet, `satirlar.${i}.teslimTakvimi`);
+    return { ...s, karsilama, ...(takvim.length === 0 ? {} : { termin: takvimTermini(takvim) }) };
   });
-  const tarih = tarihAraligiReddi(tesisGunu(Date.now()), g);
+  const tarih = tarihAraligiReddi(tesisGunu(Date.now()), { ...g, satirlar });
   if (tarih !== null) throw dogrulama(tarih.mesaj, tarih.alan);
   const tasma = tutarTasmaReddi(g.kdvOrani, g.satirlar);
   if (tasma !== null) throw dogrulama(tasma.mesaj, tasma.alan);
@@ -335,7 +340,15 @@ export async function siparisRevizeEt(
   const kayitliFiyat = new Map(onceki.kalemler.map((k) => [k.id, k.birimFiyat]));
   // 3996 a: sipariş birimli kalemin miktarı ve fiyatı kayıtlı katsayıyla kartın birimine çevrilir; birim değişmez.
   const birimli = revizyonBirimleriniUygula(await sorgular.kalemler(db, id), g.satirlar, fiyatYazar);
-  const satirlar = fiyatYazar ? birimli : birimli.map((s) => ({ ...s, birimFiyat: s.id === undefined ? null : (kayitliFiyat.get(s.id) ?? null) }));
+  // 4323 a: onaylı siparişte takvim değişmez (önce onay geri alınır, 3253 b); takvimli kalemin termini takvimden gelir, yeni sürümde değişmez.
+  const takvimliTermin = new Map(once.satirlar.flatMap((k) => ((k.teslimTakvimi ?? []).length === 0 ? [] : [[k.id, k.termin] as const])));
+  const birimliTakvim = birimli.map((s, i) => {
+    const kayitli = s.id === undefined ? undefined : takvimliTermin.get(s.id);
+    if (kayitli === undefined) return s;
+    if (s.termin !== null && s.termin !== undefined && s.termin !== kayitli) throw dogrulama(TAKVIM_TERMINI_TAKVIMDEN, `satirlar.${i}.termin`);
+    return { ...s, termin: kayitli };
+  });
+  const satirlar = fiyatYazar ? birimliTakvim : birimliTakvim.map((s) => ({ ...s, birimFiyat: s.id === undefined ? null : (kayitliFiyat.get(s.id) ?? null) }));
   const baslikYeni = fiyatYazar ? baslik(g) : { ...baslik(g), ...kayitliTicariSart(mevcut) };
   const girdi = { baslik: baslikYeni, kalemler: satirlar };
   const girdiRet = revizyonGirdiReddi(onceki, girdi);
