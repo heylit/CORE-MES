@@ -139,6 +139,7 @@ interface Parca {
   txt: string; parts: Oge[]; gaps: number[]; u0: number; u1: number; v: number; h: number; ang: number; a: Oge; cx: number; cy: number;
   stack?: boolean; tag?: Bolge;
 }
+interface Kutu { a: Oge; v: number; h: number; u0: number; u1: number }
 interface DislamaBolgesi extends TabloBlogu { why: 'table' | 'notes'; kw?: Parca }
 type Sayac = Required<Pick<OkumaIstatistigi, 'items' | 'rows' | 'segs' | 'table' | 'border' | 'notes' | 'prose' | 'found' | 'high' | 'mid' | 'low' | 'tables' | 'sinif'>>
   & { ocr: boolean };
@@ -169,6 +170,57 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     const a = o.a, dx = Math.cos(a), dy = Math.sin(a), ux = Math.sin(a), uy = -Math.cos(a), h = Math.max(o.h, 1);
     let ang = Math.round(a * 180 / Math.PI / 2) * 2; if (ang <= -180) ang += 360;
     it.push({ s, x: o.x, y: o.y, h, a, w: o.w > 0 ? o.w : h * 0.55 * s.length, dx, dy, ux, uy, ang, u: o.x * dx + o.y * dy, v: o.x * ux + o.y * uy, conf: o.conf == null ? 100 : o.conf });
+  }
+  // Yerelden piksele.
+  const P = (sg: Pick<Parca, 'a' | 'v'>, u: number, vo: number): [number, number] => {
+    const a = sg.a; return [u * a.dx + (sg.v + vo) * a.ux, u * a.dy + (sg.v + vo) * a.uy];
+  };
+  // Yazının çerçevesi (mürekkepten): üstte ve altta yazı boyunda biten düz kenar varsa çerçevelidir; iki yanı dikse kutu (temel ölçü,
+  // not bayrağı), değilse altıgen (sınıf işareti). Ölçü çizgisi yazının ötesine uzadığı için çerçeve sayılmaz; sınıf işareti çoğu zaman geometrik
+  // tolerans çerçevesine bitişiktir, onda kenarın bir uçta bitmesi yeter.
+  const murekkepte = (q: readonly [number, number]): number => {
+    if (!ink) return 0;
+    const x = Math.round(q[0]), y = Math.round(q[1]); if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
+    const o = y * W + x; return ink[o]! || ink[o - W]! || ink[o + W]! || ink[o - 1]! || ink[o + 1]!;
+  };
+  const kenar = (sg: Kutu, u0: number, u1: number, vo: number): number => {
+    let hit = 0; const n = 24; for (let k = 0; k < n; k++) hit += murekkepte(P(sg, u0 + (u1 - u0) * (k + 0.5) / n, vo)); return hit / n;
+  };
+  const dikey = (sg: Kutu, u: number, v0: number, v1: number): number => {
+    let hit = 0; const n = 16; for (let k = 0; k < n; k++) hit += murekkepte(P(sg, u, v0 + (v1 - v0) * (k + 0.5) / n)); return hit / n;
+  };
+  const cerceve = (sg: Kutu, ikiUc = true): 'kutu' | 'altigen' | null => {
+    if (!ink) return null;
+    const h = sg.h, len = sg.u1 - sg.u0, m0 = sg.u0 + len * 0.3, m1 = sg.u1 - len * 0.3;
+    if (len < h * 0.4) return null;
+    const bitiyor = (vo: number) => {
+      const sol = kenar(sg, sg.u0 - h * 1.4, sg.u0 - h * 0.7, vo) < 0.3, sag = kenar(sg, sg.u1 + h * 0.7, sg.u1 + h * 1.4, vo) < 0.3;
+      return ikiUc ? sol && sag : sol || sag;
+    };
+    let ust: number | null = null, alt: number | null = null;
+    for (let vo = 0.55; vo <= 1.6 && ust === null; vo += 0.05) if (kenar(sg, m0, m1, h * vo) >= 0.9 && bitiyor(h * vo)) ust = h * vo;
+    for (let vo = 0.15; vo >= -0.7 && alt === null; vo -= 0.05) if (kenar(sg, m0, m1, h * vo) >= 0.9 && bitiyor(h * vo)) alt = h * vo;
+    if (ust === null || alt === null || ust - alt < h * 0.6) return null;
+    const pay = (ust - alt) * 0.12, yan = (u0: number, u1: number) => {
+      for (let k = 0; k <= 20; k++) if (dikey(sg, u0 + (u1 - u0) * k / 20, alt + pay, ust - pay) >= 0.85) return true;
+      return false;
+    };
+    return yan(sg.u0 - h * 0.6, sg.u0 + h * 0.35) && yan(sg.u1 - h * 0.35, sg.u1 + h * 0.6) ? 'kutu' : 'altigen';
+  };
+  // Sınıf işareti (altıgen içinde sayı) yazı öğesinden ayrılır: OCR onu komşu yazıyla tek sözcük okuyabilir ("9,(103)", "(101 )R76").
+  const SINIF = /\(\s*\d{1,3}\s*\)|\(\s*\d{1,3}\b|\b\d{1,3}\s*\)|^\d{1,3}$/;
+  const siniflar: { n: string; cx: number; cy: number; w: number; h: number; a: number }[] = [];
+  for (let i = ink ? it.length - 1 : -1; i >= 0; i--) {
+    const o = it[i]!, m = SINIF.exec(o.s); if (!m) continue;
+    const L = o.s.length, u0 = o.u + o.w * m.index / L, u1 = o.u + o.w * (m.index + m[0].length) / L;
+    if (cerceve({ a: o, v: o.v, h: o.h, u0, u1 }, false) !== 'altigen') continue;
+    const c = P({ a: o, v: o.v }, (u0 + u1) / 2, o.h * 0.35);
+    siniflar.push({ n: m[0].replace(/\D/g, ''), cx: c[0], cy: c[1], w: u1 - u0, h: o.h, a: o.a });
+    const once = o.s.slice(0, m.index).trim(), sonra = o.s.slice(m.index + m[0].length).trim();
+    const kalan = once.length >= sonra.length ? once : sonra;
+    if (!/[0-9A-Za-zØ]/.test(kalan)) { it.splice(i, 1); continue; }
+    const k0 = kalan === once ? o.u : u1, k1 = kalan === once ? u0 : o.u + o.w;
+    o.s = kalan; o.u = k0; o.w = Math.max(1, k1 - k0); o.x = k0 * o.dx + o.v * o.ux; o.y = k0 * o.dy + o.v * o.uy;
   }
   // 2) Aynı taban çizgisindekiler satır olur; satır içinde boşluğa göre parçalara ayrılır.
   const groups = new Map<number, Oge[]>();
@@ -205,10 +257,6 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     }
   }
   st.segs = segs.length;
-  // Yerelden piksele.
-  const P = (sg: Pick<Parca, 'a' | 'v'>, u: number, vo: number): [number, number] => {
-    const a = sg.a; return [u * a.dx + (sg.v + vo) * a.ux, u * a.dy + (sg.v + vo) * a.uy];
-  };
   for (const sg of segs) { const c = P(sg, (sg.u0 + sg.u1) / 2, sg.h * 0.35); sg.cx = c[0]; sg.cy = c[1]; }
   // 3) İstifli toleranslar (+0.02 / -0.01).
   const small = segs.filter((o) => /^([+\-±]\s*)?\d*[.,]?\d+$/.test(o.txt.replace(/\s/g, '')) || o.txt.trim() === '0');
@@ -289,35 +337,6 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     if (/^\d{1,2}[.)]\s+\S/.test(s.txt) && duzyaziMi(s.txt)) return 'notes';
     return null;
   };
-  // Yazının çerçevesi (mürekkepten): üstte ve altta yazı boyunda biten düz kenar varsa çerçevelidir; iki yanı dikse kutu (temel ölçü,
-  // not bayrağı), değilse altıgen (sınıf işareti). Ölçü çizgisi yazının ötesine uzadığı için çerçeve sayılmaz.
-  const murekkepte = (q: readonly [number, number]): number => {
-    if (!ink) return 0;
-    const x = Math.round(q[0]), y = Math.round(q[1]); if (x < 1 || y < 1 || x >= W - 1 || y >= H - 1) return 0;
-    const o = y * W + x; return ink[o]! || ink[o - W]! || ink[o + W]! || ink[o - 1]! || ink[o + 1]!;
-  };
-  const kenar = (sg: Parca, u0: number, u1: number, vo: number): number => {
-    let hit = 0; const n = 24; for (let k = 0; k < n; k++) hit += murekkepte(P(sg, u0 + (u1 - u0) * (k + 0.5) / n, vo)); return hit / n;
-  };
-  const dikey = (sg: Parca, u: number, v0: number, v1: number): number => {
-    let hit = 0; const n = 16; for (let k = 0; k < n; k++) hit += murekkepte(P(sg, u, v0 + (v1 - v0) * (k + 0.5) / n)); return hit / n;
-  };
-  const cerceve = (sg: Parca): 'kutu' | 'altigen' | null => {
-    if (!ink) return null;
-    const h = sg.h, len = sg.u1 - sg.u0, m0 = sg.u0 + len * 0.3, m1 = sg.u1 - len * 0.3;
-    if (len < h * 0.4) return null;
-    const bitiyor = (vo: number) => kenar(sg, sg.u0 - h * 1.4, sg.u0 - h * 0.7, vo) < 0.3 && kenar(sg, sg.u1 + h * 0.7, sg.u1 + h * 1.4, vo) < 0.3;
-    let ust: number | null = null, alt: number | null = null;
-    for (let vo = 0.55; vo <= 1.6 && ust === null; vo += 0.05) if (kenar(sg, m0, m1, h * vo) >= 0.9 && bitiyor(h * vo)) ust = h * vo;
-    for (let vo = 0.15; vo >= -0.7 && alt === null; vo -= 0.05) if (kenar(sg, m0, m1, h * vo) >= 0.9 && bitiyor(h * vo)) alt = h * vo;
-    if (ust === null || alt === null || ust - alt < h * 0.6) return null;
-    const pay = (ust - alt) * 0.12, yan = (u0: number, u1: number) => {
-      for (let k = 0; k <= 20; k++) if (dikey(sg, u0 + (u1 - u0) * k / 20, alt + pay, ust - pay) >= 0.85) return true;
-      return false;
-    };
-    return yan(sg.u0 - h * 0.6, sg.u0 + h * 0.35) && yan(sg.u1 - h * 0.35, sg.u1 + h * 0.6) ? 'kutu' : 'altigen';
-  };
-  const siniflar: { s: Parca; n: string }[] = [];
   // 5) Ayrıştır: bütün parça, olmazsa alt parçalar.
   const collapse = (s: string) => s.replace(/(\d)\s+(?=[\d.])/g, '$1').replace(/\.\s+(?=\d)/g, '.');
   const tryP = (s: string) => T.parse(s, { cls }) || (/\d\s+[\d.]/.test(s) ? T.parse(collapse(s), { cls }) : null);
@@ -338,7 +357,6 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
   for (const s of segs) {
     if (s.stack) { s.tag = 'stack'; continue; }
     const fr = cerceve(s), ic = s.txt.replace(/^[\s([{|]+|[\s)\]}|]+$/g, '');
-    if (fr === 'altigen' && /^\d{1,3}$/.test(ic)) { s.tag = 'sinif'; siniflar.push({ s, n: ic }); continue; }
     if (fr === 'kutu' && /^\d$/.test(ic)) { s.tag = 'none'; continue; }
     if (YER_SAYISI.test(s.txt.trim())) { s.tag = 'none'; continue; }
     const kutulu = kutuluOlcu(s.txt) ?? (fr === 'kutu' && /^\d+(?:[.,]\d+)?$/.test(ic) ? ic : null);
@@ -429,8 +447,8 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
   }
   // Sınıf işareti en yakın ölçüye not olarak eklenir (yazı kutusunun kenarına uzaklık, en çok altı yazı boyu).
   for (const k of siniflar) {
-    let en: OlcuOnerisi | null = null, ed = k.s.h * 6;
-    for (const o of out) { const d = Math.hypot(o.tx - k.s.cx, o.ty - k.s.cy) - o.ar[2] - (k.s.u1 - k.s.u0) / 2; if (d < ed) { ed = d; en = o; } }
+    let en: OlcuOnerisi | null = null, ed = k.h * 6;
+    for (const o of out) { const d = Math.hypot(o.tx - k.cx, o.ty - k.cy) - o.ar[2] - k.w / 2; if (d < ed) { ed = d; en = o; } }
     if (en) en.note = (en.note ? en.note + ' · ' : '') + 'Sınıf ' + k.n;
   }
   st.sinif = siniflar.length;
@@ -442,7 +460,8 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
   out.stats = st;
   if (opt.diag) {
     out.diag = {
-      segs: segs.map((q) => ({ t: q.txt, x: q.cx, y: q.cy, w: q.u1 - q.u0, h: q.h, a: Math.atan2(q.a.dy, q.a.dx), z: q.tag || 'none' })),
+      segs: [...segs.map((q) => ({ t: q.txt, x: q.cx, y: q.cy, w: q.u1 - q.u0, h: q.h, a: Math.atan2(q.a.dy, q.a.dx), z: q.tag || 'none' })),
+        ...siniflar.map((k) => ({ t: k.n, x: k.cx, y: k.cy, w: k.w, h: k.h, a: k.a, z: 'sinif' }))],
       zones: zones.map((z) => ({ why: z.why, x0: z.x0, y0: z.y0, x1: z.x1, y1: z.y1 })),
     };
   }

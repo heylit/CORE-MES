@@ -53,6 +53,19 @@ describe('altıgen sınıf işareti', () => {
     expect(l.diag?.segs.find((q) => q.t.includes('103'))?.z).toBe('sinif');
     expect(l.stats?.sinif).toBe(1);
   });
+  it('OCR sınıf işaretini komşu yazıyla tek sözcük okusa da ayrılır; geometrik tolerans çerçevesine bitişik altıgen de bulunur', async () => {
+    const ink = new Uint8Array(W * H), t = yazi('(101 )R75', 300, 300), u = yazi('(102)', 300, 500);
+    cerceve(ink, { ...t, w: 6 * Y * 0.6 }, 'altigen');
+    cerceve(ink, u, 'altigen');
+    // Çerçevenin üst ve alt kenarı altıgenin sağ ucundan devam eder.
+    cizgi(ink, u.x + u.w + 3, Math.round(u.y - 0.9 * Y), u.x + u.w + 200, Math.round(u.y - 0.9 * Y));
+    cizgi(ink, u.x + u.w + 3, Math.round(u.y + 0.2 * Y), u.x + u.w + 200, Math.round(u.y + 0.2 * Y));
+    const l = oku([t, u, yazi('19 ±0.1', 380, 500)], ink, true);
+    const r = bul(l, 'R75');
+    expect([r.raw, r.note]).toEqual(['R75', 'Sınıf 101']);
+    expect(l.some((x) => x.raw.includes('102'))).toBe(false);
+    expect(l.stats?.sinif).toBe(2);
+  });
   it('çerçevesiz ayraçlı sayı referans ölçü kalır; altındaki uzun ölçü çizgisi çerçeve sayılmaz', () => {
     const ink = new Uint8Array(W * H), s = yazi('(3.5)', 400, 300);
     cizgi(ink, 100, 305, 1000, 305);
