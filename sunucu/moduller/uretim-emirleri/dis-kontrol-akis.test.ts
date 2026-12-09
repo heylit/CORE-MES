@@ -10,10 +10,10 @@ import { adimDurumu } from './adim-durumu.ts';
 import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import {
-  fasonDonusuAdimlari, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
+  adimliAyrinti, isEmirleriniYenile, istasyondaParcaOkuyucusuKaydet, fasonDonusuAdimlari, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
 } from './is-emri-servis.ts';
 import { fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
-import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK } from './kurallar.ts';
+import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL } from './kurallar.ts';
 import { emirBaslat, emirBitir } from './servis.ts';
 import { isEmirleriGetir } from './sorgular/is-emri/sorgular.ts';
 
@@ -187,6 +187,37 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     assert.deepEqual(await tx((db) => fasonGkkKarariniIsle(db, yonetici.id, e.adimlar[1]!, { saglamToplam: 10, bekleyen: 0 })), { adimId: gkk.id, kapandi: false });
     await tx((db) => fasonTamamla(db, yonetici, e.id, e.adimlar[1]!));
     assert.equal(await durum(gkk.id), 'tamam');
+  });
+
+  // D2b: ekran adımı bayrağıyla okur; yeri emirde değişmez (kaynaksız kısıt satırı reddederdi, 500 yerine 409).
+  test('dış kontrol adımı ayrıntıda bayrağıyla gelir; emirde içeriye ya da fasona alınmaz', async () => {
+    const e = await ac([ic(10), fason(20), dis(30, gkkTipi), ic(40)]);
+    const a = await tx((db) => adimliAyrinti(db, e.id));
+    assert.deepEqual(a.isEmirleri.map((i) => i.kontrolDisi), [false, false, true, false]);
+    for (const yer of ['fason', 'ic'] as const) {
+      await assert.rejects(tx((db) => uretimYeriDegistir(db, yonetici, e.id, { opNo: 30, yer, firmaId: yer === 'fason' ? firma : null, terminGun: null, surum: a.surum })),
+        (h: unknown) => h instanceof UygulamaHatasi && h.durum === 409 && h.message === URETIM_YERI_DIS_KONTROL);
+    }
+  });
+
+  // Risk n2: rota yeniden uygulanırken istasyonunda parça olan bekleyen adım dış kontrole (kaynaksız) çevrilmez; parça sahipsiz kalırdı.
+  test('rota uygulamada istasyonunda parça olan bekleyen adım dış kontrole çevrilmez ve söylenir; parçasız adım çevrilir', async () => {
+    const yeni = [ic(10), fason(20), dis(30, gkkTipi), ic(40)];
+    const op30 = async (id: number) => (await tx((db) => isEmirleriGetir(db, [id]))).find((i) => i.opNo === 30)!;
+    const parcali = await ac([ic(10), fason(20), ic(30), ic(40)]);
+    const onceki = istasyondaParcaOkuyucusuKaydet(async (_db, a) => new Set(a.map((x) => x.isEmriId)));
+    try {
+      const r = await tx((db) => isEmirleriniYenile(db, yonetici, parcali.id, { kaynakRotaRevizyonId: rev, isEmirleri: yeni }));
+      assert.ok(r.degisenler.includes('OP 30: parça istasyonda, dış kontrole çevrilmedi'), JSON.stringify(r.degisenler));
+    } finally { istasyondaParcaOkuyucusuKaydet(onceki); }
+    const kalan = await op30(parcali.id);
+    assert.deepEqual([kalan.kontrolDisi, kalan.operasyonTipiId, kalan.makineId !== null, kalan.sira], [false, tipId, true, 3]);
+    // Kablolu stok okuyucusu: istasyonda parça yok, adım çevrilir.
+    const bos = await ac([ic(10), fason(20), ic(30), ic(40)]);
+    const r2 = await tx((db) => isEmirleriniYenile(db, yonetici, bos.id, { kaynakRotaRevizyonId: rev, isEmirleri: yeni }));
+    assert.ok(!r2.degisenler.some((d) => d.includes('parça istasyonda')));
+    const donen = await op30(bos.id);
+    assert.deepEqual([donen.kontrolDisi, donen.operasyonTipiId, donen.makineId, donen.istasyonId, donen.terminGun], [true, gkkTipi, null, null, 1]);
   });
 
   // Test notu (D1a): istasyonlu dış kontrol adımı emre girmez; doğrulama hatası uçta 400 olur.

@@ -11,6 +11,7 @@ import * as sorgular from './sorgular.ts';
 import * as malzemeFisi from './malzeme-fisi.ts';
 import * as kapanis from './kapanis.ts';
 import * as etiket from './sorgular/etiket/sorgular.ts';
+import * as akis from './uretim-akisi.ts';
 
 // Akışın yazdığı hareket (1388 a) fişinde akış adını taşır; Stok Merkezi'nden elle geri alınmaz. Ayar işlem yereldir ve yazıcı
 // bitince boşaltılır: aynı işlemde sonradan yazılan elle hareket akışa sayılmaz.
@@ -520,3 +521,10 @@ export type { IadeDurumu } from './kurallar.ts';
 // 4248 G2: üretim akışı listesinin Malzeme ve Stok satırları (akış modülü birleştirir).
 export { adimGirdisi, adimNeredenYerleri, adimRotaYerleri, adimYerOzetleri, akisGonderilecek, akisHedefKonumlari, akisKonumlariOku, istasyonKonumuOku, stokAkisKayitlari, type AdimRotaYeri } from './uretim-akisi.ts';
 export type { AdimAnahtari, AdimGirdisi, AdimYerOzeti, StokAkisKonumu, StokAkisSatiri, StokAkisTuru, StokAkisYeri } from './uretim-akisi.ts';
+// 4298 (Risk n2): istasyonunda parçası olan adımlar: girdisi sarf edilmiş, istasyona istek teslim alınmış ya da girdi istasyonda serbest.
+// Üretim emirleri bekleyen adımı dış kontrole (kaynaksız) çevirirken bunu sorar. Yetki denetlemez.
+export async function istasyondaParcaOlanAdimlar(db: Db, adimlar: readonly akis.AdimAnahtari[]): Promise<Set<number>> {
+  const ozet = await akis.adimYerOzetleri(db, adimlar);
+  return new Set([...ozet].flatMap(([id, y]) => (
+    y.giren?.miktar != null || y.neredenIstek?.durum === 'alindi' || (y.nereden !== null && y.nereden.id === y.istasyonKonumId) ? [id] : [])));
+}

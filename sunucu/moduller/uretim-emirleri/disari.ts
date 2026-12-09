@@ -510,6 +510,8 @@ export type { AdimOnculu, OnculTuru, OnculluAdim } from './kurallar.ts';
 // "Emirlere uygula" çağıranı okuduğu emrin sürümünü verir (surum): kilit altında denetlenir, arada değişen emir ESKI_SURUM ile reddedilir.
 export const uretimEmriAc = isEmri.uretimEmriAc;
 export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
+// 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.
+export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
 export const adimliEmirListesi = isEmri.adimliListe;
 export const adimliEmirAyrintisi = isEmri.adimliAyrinti;
 // Reçete ve Rota'nın emir ilerlemesi (kart #1185): iş emirlerinin durumu ve sağlam adedi; arşivdeki eski (adımsız) emir yoktur.

@@ -40,7 +40,7 @@ import {
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, muayeneBeklemesi, adimAdetleri,
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
-  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
+  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, URETIM_YERI_DIS_KONTROL, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
 import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
@@ -475,6 +475,16 @@ export async function rotaBekleyenEmirAc(db: Db, kullanici: Kullanici, g: EmirBa
   return { uretimEmriId: (await basligiYaz(db, acanId, { ...g, taslak: true }, b, null, null, { acilisKaynagi: 'siparis_onayi', rotaBekliyor: true })).id };
 }
 
+// 4298 (Risk n2): istasyonunda parça olan bekleyen adım dış kontrole (kaynaksız) çevrilmez; parça sahipsiz kalırdı. Stok bağlar;
+// bağlı değilse hiçbir adım parçalı sayılmaz (yalnız testte ve stoksuz kurulumda).
+export type IstasyondaParcaOkuyucusu = (db: Db, adimlar: readonly { isEmriId: number; uretimEmriId: number; istasyonId: number | null }[]) => Promise<Set<number>>;
+let istasyondaParca: IstasyondaParcaOkuyucusu | null = null;
+export function istasyondaParcaOkuyucusuKaydet(o: IstasyondaParcaOkuyucusu | null): IstasyondaParcaOkuyucusu | null {
+  const onceki = istasyondaParca;
+  istasyondaParca = o;
+  return onceki;
+}
+
 // UE-02 "emirlere uygula": rotanın yeni hâli güvenli kipte uygulanır. Başlamış ya da bitmiş iş emri korunur.
 // surum: çağıranın kararını verdiği emrin sürümü; satır kilidi alındıktan sonra denetlenir, arada değişen emir yenilenmez.
 export async function isEmirleriniYenile(
@@ -503,6 +513,11 @@ export async function isEmirleriniYenile(
     return { degisenler: ['Bölünmüş parti değiştirilmedi'] };
   }
   const plan = guvenliUygula(mevcut, g.isEmirleri);
+  // Korunan adım yerinde (sırasıyla) kalır, yalnız güncellenmez; başlamış adım gibi sayılmaz (önüne yeni adım girebilir).
+  const disaDonen = mevcut.filter((i) => !i.kontrolDisi && plan.guncelle.includes(i.opNo) && g.isEmirleri.some((r) => r.opNo === i.opNo && r.kontrolDisi === true));
+  const parcali = disaDonen.length === 0 || istasyondaParca === null ? new Set<number>()
+    : await istasyondaParca(db, disaDonen.map((i) => ({ isEmriId: i.id, uretimEmriId, istasyonId: i.istasyonId })));
+  const korunan = disaDonen.filter((i) => parcali.has(i.id)).map((i) => i.opNo);
   const onde = oneDusenYeniAdimlar(plan, g.isEmirleri);
   if (onde.length > 0) throw cakisma(yeniAdimOndeIletisi(onde));
   for (const i of bekleyenGkk) await bekleyeniSil(db, i.id);
@@ -520,7 +535,7 @@ export async function isEmirleriniYenile(
   for (const [i, op] of plan.sira.entries()) {
     const ie = rotada.get(op);
     const id = kimlik.get(op);
-    if (plan.koru.includes(op)) {
+    if (plan.koru.includes(op) || korunan.includes(op)) {
       if (id !== undefined) await s.isEmriSirasiYaz(db, id, i + 1);
     } else if (plan.guncelle.includes(op) && ie !== undefined && id !== undefined) {
       const yazi = await yaziyaCevir(db, ie, i + 1, tipler);
@@ -538,6 +553,7 @@ export async function isEmirleriniYenile(
     }
   }
   if (plan.koru.some((op) => !rotada.has(op))) degisenler.push('Başlamış ya da bitmiş iş emirleri korundu');
+  for (const op of korunan) degisenler.push(`OP ${String(op)}: parça istasyonda, dış kontrole çevrilmedi`);
   await onculleriKopyala(db, g.isEmirleri, new Map((await s.isEmirleriGetir(db, [uretimEmriId])).map((i) => [i.opNo, i.id])));
   await s.emirKaynakRevizyonuYaz(db, uretimEmriId, g.kaynakRotaRevizyonId);
   await otomatikGkkKoy(db, kisiId, uretimEmriId);
@@ -794,7 +810,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
     const sonYer = yerDegisimleri.filter((d) => d.isEmriId === i.id).at(-1);
     return {
       id: i.id, opNo: i.opNo, sira: i.sira, tip: ad.tip.get(i.operasyonTipiId) ?? { id: i.operasyonTipiId, ad: `#${i.operasyonTipiId}`, kod: '' }, ad: i.ad,
-      tur: i.tur, ekAciklama: i.ekAciklama, fasonFirmasiz: i.fasonFirmasiz,
+      tur: i.tur, ekAciklama: i.ekAciklama, fasonFirmasiz: i.fasonFirmasiz, kontrolDisi: i.kontrolDisi,
       kaynak: kaynakAdi(ad, i), istasyon: istasyonAdi(ad, i.istasyonId), ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
       terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi, talimatSurumu: i.talimatSurumu, durum: i.durum,
       baslama: i.baslama, bitis: i.bitis, saglamAdet: i.saglamAdet, eksik: eksikler.get(i.id) ?? null,
@@ -1088,6 +1104,7 @@ export async function uretimYeriDegistir(
   if (acik !== null) throw cakisma(acik);
   const isEmri = (await s.isEmirleriGetir(db, [id])).find((i) => i.opNo === g.opNo);
   if (isEmri === undefined) throw bulunamadi(IS_EMRI_YOK);
+  if (isEmri.kontrolDisi) throw cakisma(URETIM_YERI_DIS_KONTROL);
   const fasonHareketiVar = (await s.fasonHareketleriGetir(db, [isEmri.id])).length > 0;
   const ihlal = uretimYeriIhlali({ durum: isEmri.durum, fasonHareketiVar }, g);
   if (ihlal !== null) throw (isEmri.durum !== 'bekliyor' || fasonHareketiVar ? cakisma(ihlal) : dogrulama(ihlal, g.yer === 'fason' ? 'firmaId' : 'yer'));

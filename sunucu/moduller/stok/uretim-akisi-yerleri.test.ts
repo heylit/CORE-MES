@@ -13,7 +13,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { adimNeredenYerleri, adimYerOzetleri } from './disari.ts';
+import { adimNeredenYerleri, adimYerOzetleri, istasyondaParcaOlanAdimlar } from './disari.ts';
 import { adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -179,6 +179,24 @@ describe('stok: üretim akışı adım yerleri (4248 G5, gerçek PostgreSQL)', (
       `INSERT INTO stok_teslim (no, kaynak_kimligi, malzeme_id, miktar, kaynak_konum_id, hedef_konum_id, statu_id, gonderen_kisi_id)
        VALUES ($1, $1, $2, 1, $3, $4, $5, $6)`, [`T-ORN-${String(x.e)}`, x.hm, x.kb, x.ka, x.s10, kisiler.get('operator')]);
     assert.equal((await ozet(x, 'op20')).nereden, null);
+  });
+
+  // 4298 (Risk n2): üretim emirleri bekleyen adımı dış kontrole çevirmeden önce istasyonunda parça olup olmadığını sorar.
+  test('istasyonda parça: girdisi istasyonda serbest ya da istasyona istekle teslim alınmış adım parçalıdır; kalite bekleyen ve boş istasyon değil (4298 n2)', async () => {
+    const sor = (x: Awaited<ReturnType<typeof emirKur>>) => o().vt.tx((db) => istasyondaParcaOlanAdimlar(db, [{ isEmriId: x.op20, uretimEmriId: x.e, istasyonId: x.b }]));
+    const x = await emirKur();
+    assert.deepEqual([...await sor(x)], [], 'OP 20 istasyonu boş');
+    await bakiye(x, x.kb, 'karar_bekliyor', '2');
+    assert.deepEqual([...await sor(x)], [], 'kalite bekleyen parça serbest değil');
+    await bakiye(x, x.kb, 'serbest', '1');
+    assert.deepEqual([...await sor(x)], [x.op20]);
+    const y = await emirKur();
+    await o().sahip.sorgu(
+      "INSERT INTO stok_malzeme_istegi (no, kaynak_kimligi, malzeme_id, miktar, istasyon_id, uretim_emri_id, kisi_id) VALUES ($1, $1, $2, 2, $3, $4, $5)",
+      [`MI-ORN-N2-${String(y.e)}`, y.hm, y.b, y.e, kisiler.get('operator')]);
+    assert.deepEqual([...await sor(y)], [], 'açık istek parça değil');
+    await o().sahip.sorgu("UPDATE stok_malzeme_istegi SET durum = 'teslim', karsilanan = 2, kapatan_kisi_id = $2 WHERE uretim_emri_id = $1", [y.e, kisiler.get('depo')]);
+    assert.deepEqual([...await sor(y)], [y.op20], 'teslim alınmış istek');
   });
 
   test('Nereden yer listesi: istasyonda yalnız red varsa "Red (karantinada)", yalnız kalite bekleyen varsa "Kalite kararı bekliyor"; serbest varsa etkin (Test 6)', async () => {
