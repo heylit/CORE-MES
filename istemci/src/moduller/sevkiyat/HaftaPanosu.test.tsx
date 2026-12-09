@@ -76,7 +76,8 @@ describe('HaftaPanosu', () => {
     const gelis = car.querySelector<HTMLElement>('.tc-hf-bolum[data-yon="gelis"]')!;
     expect(kartlar(gidis)).toHaveLength(1);
     expect(gidis.textContent).toContain('ORN Gidecek Firma');
-    expect(gidis.textContent).toContain('ORN-P1 · 1.250 adet');
+    expect(gidis.textContent).toContain('ORN-P1');
+    expect(gidis.querySelector('.tc-hf-miktar')?.textContent).toBe('1.250 adet');
     expect(gidis.textContent).toContain('ORN-EMR-1');
     expect(gidis.textContent).toContain('Planda');
     expect(kartlar(gelis).map((k) => k.textContent)).toEqual([expect.stringContaining('Hazır olunca'), expect.stringContaining('Firma getirir')]);

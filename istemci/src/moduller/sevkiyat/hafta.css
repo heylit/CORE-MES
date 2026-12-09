@@ -36,6 +36,7 @@
 .tc-hf-alt { display: flex; flex-wrap: wrap; gap: 0 var(--b-2); min-width: 0; color: var(--muted); font-size: var(--yazi-xs); }
 .tc-hf-alt > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-hf-tasima { font-weight: 700; color: var(--ink); }
+.tc-hf-miktar { color: var(--ink); }
 .tc-hf-rozet { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pay-ince) var(--b-2); margin-top: var(--pay-ince); }
 .tc-hf-kart .tc-rozet { max-width: 100%; white-space: normal; padding-inline: var(--b-2); }
 .tc-hf-gecikti { color: var(--stop); font-size: var(--yazi-xs); font-weight: 700; }

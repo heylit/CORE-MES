@@ -38,9 +38,13 @@ function Kart({ o }: { o: HaftaOgesi }) {
       <span className="tc-hf-kart-yon" title={YON[o.yon].ad}><Simge ad={YON[o.yon].simge} boyut="k" /></span>
       <span className="tc-hf-kart-govde">
         <b className="tc-hf-firma" title={o.firmaAd ?? undefined}>{o.firmaAd ?? 'Firma yok'}</b>
-        <span className="tc-hf-parca" title={o.parca ?? undefined}>{o.parca ?? 'Parça yok'}{m && <span className="mono"> · {m}</span>}</span>
-        {(o.belge || t) && (
-          <span className="tc-hf-alt">{o.belge && <span className="mono">{o.belge}</span>}{t && <span className="tc-hf-tasima">{t}</span>}</span>
+        <span className="tc-hf-parca" title={o.parca ?? undefined}>{o.parca ?? 'Parça yok'}</span>
+        {(m || o.belge || t) && (
+          <span className="tc-hf-alt">
+            {m && <span className="mono tc-hf-miktar">{m}</span>}
+            {o.belge && <span className="mono" title={o.belge}>{o.belge}</span>}
+            {t && <span className="tc-hf-tasima">{t}</span>}
+          </span>
         )}
         <span className="tc-hf-rozet">
           <Rozet ton={d.ton} {...(d.cizgi ? { gorunum: 'cizgi' as const } : {})}>{d.ad}</Rozet>
