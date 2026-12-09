@@ -432,7 +432,7 @@ export interface BekleyenYazisi {
   kaynak: KalemKaynagi; yon: 'gidis' | 'gelis'; uretimEmriId: number | null; fasonHareketId: number | null; talepId: string | null;
   firmaId: number | null; malzemeNo: number | null; adet: string | null; istenenTarih: string | null; isId: number | null;
   isEmriId?: number | null; siparisSatiriId?: number | null; gidisBekleyenId?: number | null; elleTuru?: BekleyenSatiri['elleTuru']; aciklama?: string | null;
-  satisSiparisSatiriId?: number | null;
+  satisSiparisSatiriId?: number | null; satisTakvimId?: number | null;
   serbest: SerbestYazisi | null;
 }
 // Aynı emrin ürünü ikinci kez düşmez (sevkiyat_bekleyen_urun_tek, kök kayıt). Emir bitmeden önceden bırakılmış (adedi boş) kök kayda
@@ -442,16 +442,16 @@ export function bekleyenEkle(db: Db, b: BekleyenYazisi): Promise<BekleyenSatiri 
   return db.tek<BekleyenSatiri>(
     `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, fason_hareket_id, talep_id, firma_id, malzeme_no, adet, istenen_tarih, is_id,
        is_emri_id, siparis_satiri_id, gidis_bekleyen_id, elle_turu, aciklama, serbest_zamani, tasima, son_yazan_kisi_id, son_yazan_yer, son_yazan_zamani,
-       erken_zamani, erken_kisi_id, erken_gerekce, satis_siparis_satiri_id)
+       erken_zamani, erken_kisi_id, erken_gerekce, satis_siparis_satiri_id, satis_takvim_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CASE WHEN $16::text IS NULL THEN NULL ELSE now() END, $16, $17, $18,
-       CASE WHEN $18::text IS NULL THEN NULL ELSE now() END, CASE WHEN $19::int IS NULL THEN NULL ELSE now() END, $19, $20, $21)
+       CASE WHEN $18::text IS NULL THEN NULL ELSE now() END, CASE WHEN $19::int IS NULL THEN NULL ELSE now() END, $19, $20, $21, $22)
      ON CONFLICT (uretim_emri_id) WHERE kaynak = 'urun' AND ust_bekleyen_id IS NULL
        DO UPDATE SET adet = EXCLUDED.adet, istenen_tarih = COALESCE(sevkiyat_bekleyen.istenen_tarih, EXCLUDED.istenen_tarih), hazir_zamani = now()
        WHERE sevkiyat_bekleyen.adet IS NULL AND EXCLUDED.adet IS NOT NULL
      RETURNING ${BEKLEYEN_ALANLARI}`,
     [b.kaynak, b.yon, b.uretimEmriId, b.fasonHareketId, b.talepId, b.firmaId, b.malzemeNo, b.adet, b.istenenTarih, b.isId,
       b.isEmriId ?? null, b.siparisSatiriId ?? null, b.gidisBekleyenId ?? null, b.elleTuru ?? null, b.aciklama ?? null,
-      s?.tasima ?? null, s?.kisiId ?? null, s?.yer ?? null, s?.erken?.kisiId ?? null, s?.erken?.gerekce ?? null, b.satisSiparisSatiriId ?? null],
+      s?.tasima ?? null, s?.kisiId ?? null, s?.yer ?? null, s?.erken?.kisiId ?? null, s?.erken?.gerekce ?? null, b.satisSiparisSatiriId ?? null, b.satisTakvimId ?? null],
   );
 }
 // Sevkiyatın bekleme listesi: araçla taşınacak, serbest, işe çevrilmemiş ve çıkabilir kalemler. Ürün emri bitince (adet dolar), dönüş
@@ -652,6 +652,17 @@ export async function siparisKalemiAdetleri(db: Db, satirIdleri: readonly number
     [[...new Set(satirIdleri)]],
   );
   return new Map(satirlar.map((x) => [x.id, Number(x.adet)]));
+}
+// 4323 D4a: aynı açık sipariş kalemleri takvim satırına göre (satırsız eski kalem null).
+export function siparisTakvimAdetleri(db: Db, satirIdleri: readonly number[]): Promise<{ satirId: number; takvimId: number | null; adet: string }[]> {
+  if (satirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT b.satis_siparis_satiri_id AS "satirId", b.satis_takvim_id AS "takvimId", sum(b.adet)::text AS adet
+       FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
+      WHERE b.kaynak = 'siparis' AND b.satis_siparis_satiri_id = ANY($1::int[]) AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
+      GROUP BY b.satis_siparis_satiri_id, b.satis_takvim_id`,
+    [[...new Set(satirIdleri)]],
+  );
 }
 // Sipariş artık onaylı değilse ya da kalem emirsiz değilse işe girmemiş sipariş kalemleri kaldırılır; işteki kaleme dokunulmaz.
 export function siparisKalemleriniKaldir(db: Db, satirIdleri: readonly number[], kisiId: number): Promise<{ id: number }[]> {

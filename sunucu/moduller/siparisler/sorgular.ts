@@ -317,6 +317,9 @@ async function takvimiYerindeYaz(db: Db, satirId: number, takvim: readonly { id?
 
 export interface TakvimSatiri { id: number; satir_id: number; sira: number; adet: string; termin: string }
 
+export async function takvimSatirininKalemi(db: Db, takvimId: number): Promise<number | null> {
+  return (await db.tek<{ satir: number }>('SELECT satir_id AS satir FROM siparisler_teslim_takvimi WHERE id = $1', [takvimId]))?.satir ?? null;
+}
 export function takvimleriGetir(db: Db, satirIdleri: readonly number[]): Promise<TakvimSatiri[]> {
   if (satirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<TakvimSatiri>(

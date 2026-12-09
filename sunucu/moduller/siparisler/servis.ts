@@ -504,10 +504,20 @@ export async function satinAlinacakKalemler(db: Db): Promise<SatinAlinacakKalem[
   return (await sorgular.satinAlinacakKalemler(db)).map(emirsizKalem);
 }
 // 3429-3 F4: sevkiyatın emirsiz kalem adayları ("Stoktan" ve "Satın al"); emri olmadığı için sevk siparişe kalemden bağlanır.
-export interface SevkEdilecekKalem extends SatinAlinacakKalem { karsilama: 'stok' | 'satin-al' }
-export async function sevkEdilecekKalemler(db: Db, idler: readonly number[] | null = null): Promise<SevkEdilecekKalem[]> {
-  return (await sorgular.emirsizKalemler(db, ['stok', 'satin-al'], idler)).map((k) => ({ ...emirsizKalem(k), karsilama: k.karsilama }));
+// 4323 D4a: takvimli kalemin teslim satırları sırasıyla (takvimsizde boş); sevkiyat adayı satır başınadır.
+export interface SevkEdilecekKalem extends SatinAlinacakKalem {
+  karsilama: 'stok' | 'satin-al';
+  takvim: { id: number; adet: string; termin: string }[];
 }
+export async function sevkEdilecekKalemler(db: Db, idler: readonly number[] | null = null): Promise<SevkEdilecekKalem[]> {
+  const kalemler = await sorgular.emirsizKalemler(db, ['stok', 'satin-al'], idler);
+  const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
+  return kalemler.map((k) => ({
+    ...emirsizKalem(k), karsilama: k.karsilama, takvim: (takvimler.get(k.id) ?? []).map((t) => ({ id: t.id, adet: t.adet, termin: t.termin })),
+  }));
+}
+// 4323 D4a: takvim satırının kalemi (sevkiyat "takvim:<satır>" adayını açarken); satır yoksa null.
+export const takvimSatirininKalemi = sorgular.takvimSatirininKalemi;
 
 export const siparisOzeti = async (db: Db): Promise<SiparisOzetiCevabi> =>
   sorgular.siparisOzetiSay(db, YAKLASAN_TERMIN_GUN, SIPARIS_OZETI_AY, await denemeIsaretliKimlikler(db, 'siparis'));

@@ -174,8 +174,8 @@ export const ELLE_TURU = z.enum(['numune', 'tamir', 'kalibrasyon', 'iade', 'dige
 // havuzda, planlandi, yolda: sevkiyat işinin durumu; depoda: tetiklendi, depo çıkış ya da kabul bekliyor; tamamlandi: depo yaptı.
 export const TUM_IS_ASAMASI = z.enum(['hazir-degil', 'hazir', 'bekliyor', 'havuzda', 'planlandi', 'yolda', 'depoda', 'tamamlandi']);
 // Kalemin anahtarı "kalem:<id>"; adayınki kaynağın kaydıdır: "urun:<emir>", "fason:<fason iş emri>", "alim:<sipariş satırı>",
-// "siparis:<satış sipariş satırı>".
-export const TUM_IS_ANAHTARI = /^(kalem|urun|fason|alim|siparis):[1-9]\d{0,9}$/;
+// "siparis:<satış sipariş satırı>"; teslim takvimli kalemde satır başına "takvim:<takvim satırı>" (4323 D4a).
+export const TUM_IS_ANAHTARI = /^(kalem|urun|fason|alim|siparis|takvim):[1-9]\d{0,9}$/;
 const anahtar = z.string().regex(TUM_IS_ANAHTARI, 'Kalem anahtarı okunamadı.');
 
 export const tumIslerSorgusu = z.object({ baslangic: tarih, bitis: tarih });

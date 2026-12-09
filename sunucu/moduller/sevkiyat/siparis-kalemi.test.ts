@@ -210,5 +210,33 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     await assert.rejects(ekle('siparis', s.satirlar[0]!, firmaId, null), /sevkiyat_bekleyen_kaynak_alanlari/);
     await assert.rejects(ekle('elle', s.satirlar[0]!, firmaId, 1), /sevkiyat_bekleyen_satis_siparisinde/);
     await ekle('siparis', s.satirlar[0]!, firmaId, 1);
+    await assert.rejects(o().sahip.sorgu(
+      "INSERT INTO sevkiyat_bekleyen (kaynak, yon, firma_id, malzeme_no, adet, aciklama, elle_turu, satis_takvim_id) VALUES ('elle', 'gidis', $1, $2, 1, 'Deneme', 'diger', 7)",
+      [firmaId, m]), /sevkiyat_bekleyen_satis_takvimi/);
+  });
+
+  test('4323 D4a: takvimli kalemde aday satır başına, günü satırın termini; satır bırakılınca öteki kalır; aynı satır ve kalem anahtarı 409; satır adedi düşünce kalan eksiye inmez', async () => {
+    const m = await malzeme();
+    const s = await siparis([{ malzemeNo: m, miktar: 9, karsilama: 'stok' }]);
+    const satirId = s.satirlar[0]!;
+    const takvim = async (sira: number, adet: number, termin: string) => tek(
+      'INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, $2, $3, $4) RETURNING id', [satirId, sira, adet, termin]);
+    const t1 = await takvim(1, 4, gun(2));
+    const t2 = await takvim(2, 5, gun(5));
+    assert.equal((await komut(s.id, 'onayla')).durum, 200);
+    const ozet = (x: TumIsSatiri | undefined) => (x === undefined ? undefined : [x.adet, x.istenenTarih, x.ilerleme]);
+    assert.deepEqual([ozet(await satir(`takvim:${t1}`)), ozet(await satir(`takvim:${t2}`)), await satir(`siparis:${satirId}`)],
+      [['4', gun(2), 'Stoktan karşılanır · teslim 1/2'], ['5', gun(5), 'Stoktan karşılanır · teslim 2/2'], undefined]);
+    const b = await birak(`takvim:${t2}`);
+    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const acilan = await o().sahip.tek<{ adet: string; takvim: number; gun: string }>(
+      "SELECT adet::text AS adet, satis_takvim_id AS takvim, to_char(istenen_tarih, 'YYYY-MM-DD') AS gun FROM sevkiyat_bekleyen WHERE id = $1", [b.govde.kalemIdleri[0]]);
+    assert.deepEqual([Number(acilan?.adet), acilan?.takvim, acilan?.gun], [5, t2, gun(5)]);
+    assert.deepEqual([ozet(await satir(`takvim:${t1}`)), await satir(`takvim:${t2}`)], [['4', gun(2), 'Stoktan karşılanır · teslim 1/2'], undefined]);
+    assert.equal((await birak(`takvim:${t2}`)).durum, 409);
+    assert.equal((await birak(`siparis:${satirId}`)).durum, 409);
+    // Risk n2: satırın adedi bağlı kalemin altına inerse o satır 0'dır, öteki satırın kalanı değişmez.
+    await o().sahip.sorgu('UPDATE siparisler_teslim_takvimi SET adet = 2 WHERE id = $1', [t2]);
+    assert.deepEqual([ozet(await satir(`takvim:${t1}`)), await satir(`takvim:${t2}`)], [['4', gun(2), 'Stoktan karşılanır · teslim 1/2'], undefined]);
   });
 });
