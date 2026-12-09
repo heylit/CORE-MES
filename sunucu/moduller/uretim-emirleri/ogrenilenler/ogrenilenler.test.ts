@@ -4,24 +4,39 @@ import type { FastifyInstance } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { HAZIRLIK_MADDELERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { parcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
 import type { ParcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
 import { kimlikCozucu } from '../../oturum/disari.ts';
+import { uretimEmriAc } from '../disari.ts';
+import type { IsEmriGirdisi } from '../disari.ts';
+import { hazirlikCozucusuKaydet } from '../hazirlik.ts';
+import type { HazirlikCozucusu } from '../hazirlik.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
 
-// 4320 D0: öğrenilen tabloları (kısıtlar, yalnız bir kez kaldırma, onay izi tekliği) ve parçanın öğrenilenlerini okuma ucu.
+// 4320: öğrenilen tabloları (kısıtlar, yalnız bir kez kaldırma, onay izi tekliği), parçanın öğrenilenlerini ve geçmişini okuma ucu.
 describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
   let ortam: TestVeritabani | undefined;
   let app: FastifyInstance;
   let yoneticiId = 0;
   let sayac = 0;
+  let projeId = 0;
+  let tipId = 0;
+  const gercekCozuculer = new Map<HazirlikMaddesi, HazirlikCozucusu | null>();
   const cerezler = new Map<string, string>();
   const kisiler = new Map<string, number>();
+  let planlama: Kullanici | null = null;
+  const planlamaci = (): Kullanici => {
+    if (planlama === null) throw new Error('planlamacı yok');
+    return planlama;
+  };
 
   const o = (): TestVeritabani => {
     if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
@@ -49,7 +64,9 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
       const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: PAROLA });
       await rolAta(db, yoneticiId, yeni, rol.id);
       await rolAl(db, yoneticiId, yeni, yoneticiRolu.id);
-      if ((await kullaniciYukle(db, yeni)) === null) throw new Error('kullanıcı yüklenemedi');
+      const k = await kullaniciYukle(db, yeni);
+      if (k === null) throw new Error('kullanıcı yüklenemedi');
+      if (rolKodu === 'planlama_proje') planlama = k;
       return yeni;
     });
     kisiler.set(kullaniciAdi, id);
@@ -79,7 +96,47 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     await assert.rejects(o().sahip.sorgu(sql, degerler), (h: unknown) => kisit.test(String((h as { constraint?: string; message?: string }).constraint ?? (h as Error).message)));
   };
 
+  async function makineKur(): Promise<{ makine: number; istasyon: number }> {
+    sayac += 1;
+    const im = await o().sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`OGM${String(sayac)}`, 'Deneme Merkezi']);
+    const ist = await o().sahip.tek<{ id: number }>('INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ($1, $2, $3) RETURNING id', [`OGI${String(sayac)}`, `Deneme ${String(sayac)}`, im?.id]);
+    if (!ist) throw new Error('istasyon kurulamadı');
+    await o().sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi ON CONFLICT DO NOTHING', [ist.id]);
+    const m = await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`OGMK${String(sayac)}`, 'Tezgah', ist.id]);
+    if (!m) throw new Error('makine kurulamadı');
+    return { makine: m.id, istasyon: ist.id };
+  }
+  const adim = (sira: number, makineId: number, ayar: string | null, birim: string): IsEmriGirdisi => ({
+    sira, opNo: sira * 10, ad: `Adım ${String(sira)}`, operasyonTipiId: tipId, kaynak: { tur: 'makine', id: makineId },
+    ayarSuresiDk: ayar, birimSureDk: birim, terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+  });
+  // Emir açılır, sonra sahip rolüyle "bitti" yapılır: sayım, makine süresi ve son durum doğrudan yazılır (geçmiş yalnız okur).
+  async function bitmisEmir(malzemeNo: number, b: {
+    adet: number; saglam: number; bitis: string; sayim?: { tur: 'saglam' | 'hurda'; adet: number }[]; makineDk?: number[]; not?: string;
+  }): Promise<number> {
+    const { makine, istasyon } = await makineKur();
+    const rev = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', $2, 'iptal', $3, $3, now()) RETURNING id",
+      [malzemeNo, `Z${String.fromCharCode(65 + (sayac % 26))}`, yoneticiId]))!.id;
+    const r = await o().vt.tx((db) => uretimEmriAc(db, planlamaci(), {
+      malzemeNo, adet: b.adet, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: [adim(1, makine, '10.00', '0.5'), adim(2, makine, null, '1.0')], projeId,
+    }));
+    const id = r.uretimEmriId;
+    for (const s of b.sayim ?? []) {
+      await o().sahip.sorgu("INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id) VALUES ($1, $2, $3, $4, $5, (SELECT min(id) FROM hurda_nedeni WHERE $4 = 'hurda'))",
+        [id, yoneticiId, istasyon, s.tur, s.adet]);
+    }
+    for (const [i, dk] of (b.makineDk ?? []).entries()) {
+      await o().sahip.sorgu(`INSERT INTO uretim_emirleri_makine_kullanimi (emir_id, is_emri_id, istasyon_id, makine_id, kisi_id, kapatan_id, baslama, bitis)
+        VALUES ($1, $2, $3, $4, $5, $5, '2026-01-01T08:00:00Z', '2026-01-01T08:00:00Z'::timestamptz + make_interval(mins => $6))`, [id, r.isEmriIdleri[i], istasyon, makine, yoneticiId, dk]);
+    }
+    if (b.not !== undefined) await o().sahip.sorgu('INSERT INTO uretim_emri_son_durum (emir_id, metin, kisi_id) VALUES ($1, $2, $3)', [id, b.not, yoneticiId]);
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'bitti', istasyon_id = NULL, saglam_adet = $2, baslama = '2026-01-01T07:00:00Z', bitis = $3 WHERE id = $1", [id, b.saglam, b.bitis]);
+    return id;
+  }
+
   before(async () => {
+    for (const m of HAZIRLIK_MADDELERI) gercekCozuculer.set(m, hazirlikCozucusuKaydet(m, null));
     ortam = await testVeritabaniKur('uretim_ogrenilen');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
@@ -87,8 +144,13 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     await giris('yonetici');
     for (const r of ['planlama_proje', 'operator', 'kalite']) await kisiEkle(r, r);
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('OG-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    projeId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.OGR', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
+    tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('OG-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
   });
-  after(async () => { await ortam?.kaldir(); });
+  after(async () => {
+    for (const [m, c] of gercekCozuculer) hazirlikCozucusuKaydet(m, c);
+    await ortam?.kaldir();
+  });
 
   test('göç: tablolar boş kurulur; metin, kategori, etki, OP ve malzeme kısıtları reddeder, geçerli satır girer', async () => {
     assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_ders'))?.n, 0);
@@ -169,5 +231,37 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     assert.equal((await app.inject({ method: 'GET', url: `/api/uretim-emirleri/parca-ogrenilenleri?malzemeNo=${String(no)}` })).statusCode, 401);
     assert.equal((await istek('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri?malzemeNo=abc')).durum, 400);
     assert.equal((await istek('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri')).durum, 400);
+  });
+
+  test('geçmiş: ilk üretimde boş; bitmiş emirler yeniden eskiye, başka parçanın emri gelmez', async () => {
+    const no = await kartKur();
+    assert.deepEqual((await okunan('planlama_proje', no)).gecmis, [], 'ilk üretim: geçmiş boş');
+    const eski = await bitmisEmir(no, { adet: 40, saglam: 40, bitis: '2026-10-02T15:00:00Z' });
+    const yeni = await bitmisEmir(no, {
+      adet: 50, saglam: 47, bitis: '2026-11-14T15:00:00Z', sayim: [{ tur: 'saglam', adet: 47 }, { tur: 'hurda', adet: 3 }], makineDk: [40, 90], not: 'ORN bağlamada titreşim',
+    });
+    await bitmisEmir(await kartKur(), { adet: 5, saglam: 5, bitis: '2026-11-20T15:00:00Z' });
+    const g = (await okunan('kalite', no)).gecmis;
+    assert.deepEqual(g.map((x) => x.emirId), [yeni, eski]);
+    const y = g[0]!;
+    assert.deepEqual([y.adet, y.saglam, y.hurda, y.fireYuzde, y.sonDurum, y.hataliKayit], [50, 47, 3, 6, 'ORN bağlamada titreşim', 0]);
+    assert.deepEqual(y.oplar.map((o) => [o.opNo, o.planDk, o.gercekDk]), [[10, 35, 40], [20, 50, 90]], 'OP başına plan ve gerçek');
+    assert.deepEqual([y.planDk, y.gercekDk], [85, 130]);
+    assert.equal(Date.parse(y.bitis), Date.parse('2026-11-14T15:00:00Z'));
+    const e = g[1]!;
+    assert.deepEqual([e.hurda, e.fireYuzde, e.gercekDk, e.sonDurum], [null, null, null, null], 'sayım ve makine süresi yok: null, sıfır değil');
+    assert.equal(e.planDk, 70, '10 + 0,5 x 40 ve 1 x 40');
+  });
+
+  test('geçmiş: partilere dağıtılmış emrin üst kaydı sayılmaz, partileri sayılır; en çok 20 emir', async () => {
+    const no = await kartKur();
+    const ust = await bitmisEmir(no, { adet: 10, saglam: 0, bitis: '2026-09-01T15:00:00Z' });
+    const parti = await bitmisEmir(no, { adet: 10, saglam: 10, bitis: '2026-09-02T15:00:00Z' });
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $2, bolunme_sira = 1 WHERE id = $1', [parti, ust]);
+    assert.deepEqual((await okunan('planlama_proje', no)).gecmis.map((x) => x.emirId), [parti]);
+    for (let i = 0; i < 20; i += 1) await bitmisEmir(no, { adet: 1, saglam: 1, bitis: `2026-10-${String(i + 1).padStart(2, '0')}T15:00:00Z` });
+    const g = (await okunan('planlama_proje', no)).gecmis;
+    assert.equal(g.length, 20);
+    assert.ok(!g.some((x) => x.emirId === parti), 'en eskisi sınırın dışında');
   });
 });

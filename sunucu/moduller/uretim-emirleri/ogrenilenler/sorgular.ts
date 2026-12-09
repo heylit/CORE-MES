@@ -18,3 +18,31 @@ export function parcaDersleri(db: Db, malzemeNo: number): Promise<DersSatiri[]> 
     [malzemeNo],
   );
 }
+
+// Parça geçmişi (Risk d4): parçanın son bitmiş emirleri tek sorguda; adım, sayım, makine süresi ve son durum emir başına alt sorgudur,
+// emir başına ayrı okuma yoktur. Partilere dağıtılmış emrin üst kaydı üretim yapmaz, sayılmaz (partileri sayılır).
+export interface GecmisSatiri {
+  emirId: number; emirNo: string; bitis: string; adet: number; saglam: number | null; sayimVar: boolean; hurda: number;
+  hataliKayit: number; sonDurum: string | null;
+  oplar: { opNo: number; ad: string; ayarDk: string | null; birimDk: string | null; fason: boolean; gercekSn: number | null }[];
+}
+export function parcaGecmisi(db: Db, malzemeNo: number, sinir: number): Promise<GecmisSatiri[]> {
+  return db.sorgu<GecmisSatiri>(
+    `SELECT e.id AS "emirId", e.emir_no AS "emirNo", ${ISO('e.bitis')} AS bitis, e.adet, e.saglam_adet AS saglam,
+            EXISTS (SELECT 1 FROM uretim_sayimi s WHERE s.emir_id = e.id) AS "sayimVar",
+            COALESCE((SELECT sum(s.adet) FROM uretim_sayimi s WHERE s.emir_id = e.id AND s.tur = 'hurda'), 0)::int AS hurda,
+            (SELECT count(*) FROM uretim_emirleri_hatali_kaydi h WHERE h.uretim_emri_id = e.id)::int AS "hataliKayit",
+            (SELECT sd.metin FROM uretim_emri_son_durum sd WHERE sd.emir_id = e.id ORDER BY sd.id DESC LIMIT 1) AS "sonDurum",
+            COALESCE((SELECT json_agg(json_build_object(
+                        'opNo', i.op_no, 'ad', i.ad, 'ayarDk', i.ayar_suresi_dk::text, 'birimDk', i.birim_sure_dk::text, 'fason', i.fason_firma_id IS NOT NULL,
+                        'gercekSn', (SELECT sum(extract(epoch FROM (k.bitis - k.baslama)))::float8 FROM uretim_emirleri_makine_kullanimi k
+                                      WHERE k.is_emri_id = i.id AND k.bitis IS NOT NULL)) ORDER BY i.sira)
+                        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id), '[]'::json) AS oplar
+       FROM uretim_emri e
+      WHERE e.malzeme_no = $1 AND e.durum = 'bitti' AND e.bitis IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM uretim_emri p WHERE p.ust_emir_id = e.id)
+      ORDER BY e.bitis DESC, e.id DESC
+      LIMIT $2`,
+    [malzemeNo, sinir],
+  );
+}

@@ -35,8 +35,30 @@ export const dersSemasi = z.object({
 });
 export type Ders = z.output<typeof dersSemasi>;
 
+// Parça geçmişi (A): aynı parçanın son bitmiş emirleri, hesaplanır, saklanmaz. Veri yoksa null; sıfır uydurulmaz.
+export const PARCA_GECMISI_EN_COK = 20;
+const dakika = z.number().nonnegative().nullable();
+export const oncekiUretimSemasi = z.object({
+  emirId: KIMLIK,
+  emirNo: z.string(),
+  bitis: zamanSemasi,
+  adet: z.number().int().positive(),
+  saglam: z.number().int().nullable(),
+  // Hiç sayım yoksa (örneğin fasonla biten emir) hurda ve fire bilinmez: null.
+  hurda: z.number().int().nullable(),
+  fireYuzde: z.number().nullable(),
+  // Plan: adımların ayar + birim süre x adet toplamı; gerçek: makine kullanım süreleri toplamı. Fason adım ikisine de girmez.
+  planDk: dakika,
+  gercekDk: dakika,
+  oplar: z.array(z.object({ opNo: z.number().int().positive(), ad: z.string(), planDk: dakika, gercekDk: dakika })),
+  hataliKayit: z.number().int().nonnegative(),
+  sonDurum: z.string().nullable(),
+});
+export type OncekiUretim = z.output<typeof oncekiUretimSemasi>;
+
 export const parcaOgrenilenleriCevabi = z.object({
   malzemeNo: KIMLIK,
+  gecmis: z.array(oncekiUretimSemasi),
   dersler: z.array(dersSemasi),
   // Oturumdaki kişi not yazabilir mi; ekran "Öğrenilen ekle" düğmesini buna göre gösterir.
   yazabilir: z.boolean(),
