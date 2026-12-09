@@ -23,7 +23,8 @@ test.describe('dar ekranda Bitir alt çubukta (4160)', () => {
       await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [{ kimlik: p.id, surum: 1, govde: p }] } }));
       await ac('/uretim-terminali');
       const cubuk = page.getByRole('group', { name: 'İş eylemleri' });
-      await expect(cubuk.getByRole('button', { name: /Bitir/ })).toBeDisabled();
+      // 4294 D3 (M14): bekleyen işte Bitir yoktur; iş başlayınca alt satırda basılı tutulur.
+      await expect(cubuk.getByRole('button', { name: /Bitir/ })).toHaveCount(0);
       await cubuk.getByRole('button', { name: /İşi Başlat/ }).click();
       await expect(cubuk.getByRole('button', { name: /Durdur/ })).toBeVisible();
       const bitir = cubuk.getByRole('button', { name: 'Bitir, basılı tutun' });
