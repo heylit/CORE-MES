@@ -338,10 +338,12 @@ export async function vardiyaPersoneli(db: Db, tarih?: string): Promise<VardiyaP
   return { personel: personel.sort((a, b) => a.ad.localeCompare(b.ad, 'tr') || a.kisiId - b.kisiId) };
 }
 
-export interface TakvimKaynagi { tur: KaynakTuru; id: number }
+// 4300: kişi takvimi işin istasyonuyla istenebilir (istasyonId): merkez o istasyonun iş merkezidir, vardiya kişininki. Plan el işini
+// istasyonunun iş merkezi ve kişinin vardiyası aynı anda açıkken dizer; canlıya alma aynı takvimi okur. Anahtar `kisi:<id>@<istasyon>`.
+export interface TakvimKaynagi { tur: KaynakTuru; id: number; istasyonId?: number }
 export interface TakvimAraligiGirdisi { baslangic: string; bitis: string }
 
-const kaynakAnahtari = (k: TakvimKaynagi): string => `${k.tur}:${k.id}`;
+const kaynakAnahtari = (k: TakvimKaynagi): string => `${k.tur}:${k.id}${k.tur === 'kisi' && k.istasyonId !== undefined ? `@${String(k.istasyonId)}` : ''}`;
 
 function araligiDenetle(a: TakvimAraligiGirdisi): number {
   const gun = gunFarki(a.baslangic, a.bitis);
@@ -443,7 +445,8 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
       istasyonId = makineIstasyonu.has(k.id) ? makineIstasyonu.get(k.id)! : (await makineGetir(db, k.id))?.istasyonId ?? null;
       isMerkeziId = istasyonId === null ? null : merkez(istasyonMerkezi.get(istasyonId));
     } else {
-      const kisininIstasyonId = kisininIstasyonu(kisininAtamalari(atamalar, k.id)) ?? yetkinIstasyonu.get(k.id) ?? null;
+      // Kişinin kendi bağı (atama, istasyonların takvim vermesi, duruş) değişmez: istasyonId yalnız iş merkezini seçer.
+      const kisininIstasyonId = k.istasyonId ?? kisininIstasyonu(kisininAtamalari(atamalar, k.id)) ?? yetkinIstasyonu.get(k.id) ?? null;
       isMerkeziId = kisininIstasyonId === null ? null : merkez(istasyonMerkezi.get(kisininIstasyonId));
     }
     if (isMerkeziId === null) return null;
