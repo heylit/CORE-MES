@@ -6,6 +6,7 @@ import type { cihazDurumuCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
   AcikTakiplerCevabi, GecikenlerimCevabi, KademeAyarDegistirGovdesi, KademeAyarlariCevabi, KademeAyarSatiri, KademeTakipSatiri,
 } from '#paylasilan/sozlesme/bildirim-kademe.ts';
+import { GECIKME_NEDENI_ADLARI } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
 import { KADEME_ADLARI, KADEME_GUN_EN_COK, KADEME_KAYNAKLARI, varsayilandanFarkli, type Kademe } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
 import {
   AcKapa, Dugme, DurumKutusu, Girdi, IsaretKutusu, KademeRozeti, Kart, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
@@ -188,6 +189,9 @@ export function KademeAyarPenceresi({ satir, roller, kapat }: { satir: KademeAya
   );
 }
 
+const aksiyonAlti = (a: NonNullable<KademeTakipSatiri['aksiyon']>): string =>
+  [a.sorumlu ?? 'Kişi yok', a.hedef === null ? null : tarihMetni(a.hedef), a.digerAcik > 0 ? `+${String(a.digerAcik)}` : null].filter((x) => x !== null).join(' · ');
+
 function takipSutunlari(kaynakla: boolean): Sutun<KademeTakipSatiri>[] {
   const sutunlar: Sutun<KademeTakipSatiri>[] = [
     { anahtar: 'kademe', baslik: 'Kademe', hucre: (s) => <KademeRozeti kademe={s.kademe} />, csv: (s) => kademeAdi(s.kademe), kirilmaz: true },
@@ -195,6 +199,22 @@ function takipSutunlari(kaynakla: boolean): Sutun<KademeTakipSatiri>[] {
     { anahtar: 'baslik', baslik: 'İş', hucre: (s) => s.baslik, kartTamSatir: true },
     { anahtar: 'sonGun', baslik: 'Son gün', kirilmaz: true, hucre: (s) => (s.sonGun === null ? null : tarihMetni(s.sonGun)), csv: (s) => s.sonGun ?? '' },
     { anahtar: 'gecikme', baslik: 'Gecikme', hizala: 'sag', hucre: (s) => (s.gecikmeGun === null ? null : `${String(s.gecikmeGun)} iş günü`), csv: (s) => s.gecikmeGun ?? '' },
+    // 4319: gecikme tablosu. Neden yalnız Gecikti ve sonrasında sorulur; aksiyon son açık olanı ve kalan açık sayısını gösterir.
+    {
+      anahtar: 'neden', baslik: 'Neden', kirilmaz: true,
+      hucre: (s) => (s.kokNeden !== null ? GECIKME_NEDENI_ADLARI[s.kokNeden] : s.kademe >= 3 ? <Rozet ton="pasif">Girilmedi</Rozet> : null),
+      csv: (s) => (s.kokNeden === null ? '' : GECIKME_NEDENI_ADLARI[s.kokNeden]),
+    },
+    {
+      anahtar: 'aksiyon', baslik: 'Aksiyon', kartTamSatir: true,
+      hucre: (s) => (s.aksiyon === null ? (s.kademe >= 3 ? <span className="tc-bildirim-not">Aksiyon yok</span> : null) : (
+        <span className="tc-gecikme-hucre">
+          <span>{s.aksiyon.metin}</span>
+          <span className="tc-bildirim-not">{aksiyonAlti(s.aksiyon)}</span>
+        </span>
+      )),
+      csv: (s) => (s.aksiyon === null ? '' : `${s.aksiyon.metin} (${aksiyonAlti(s.aksiyon)})`),
+    },
   ];
   if (kaynakla) sutunlar.splice(1, 0, { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (s) => kaynakAdi(s.kaynak) });
   return sutunlar;

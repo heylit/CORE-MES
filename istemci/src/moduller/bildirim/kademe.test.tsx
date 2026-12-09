@@ -32,7 +32,7 @@ const SATIR: KademeAyarSatiri = {
 const AYARLAR: KademeAyarlariCevabi = { kaynaklar: [SATIR], roller: [{ id: 3, ad: 'ORN-Müdür' }] };
 const KAYIT = {
   kaynak: 'kalibrasyon.vade', kayit: '7:2026-11-10', no: 'ORN-ALET-7', baslik: 'Kumpas', yol: '/kalibrasyon/7', sonGun: '2026-11-10',
-  baslangic: null, kademe: 4, gecikmeGun: 5,
+  baslangic: null, kademe: 4, gecikmeGun: 5, kokNeden: null, aksiyon: null,
 } as const satisfies GecikenlerimCevabi['kayitlar'][number];
 
 describe('Kademeli uyarı (3405)', () => {

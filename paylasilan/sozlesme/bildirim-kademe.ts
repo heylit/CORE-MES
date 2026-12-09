@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { gecikmeSatirOzeti } from './bildirim-gecikme.ts';
 import { KADEME_BIRIMLERI, KADEME_GUN_EN_COK, KADEME_KAYNAK_ANAHTARLARI, KADEME_SAYACLARI } from './kademe-sabitleri.ts';
 
 export * from './kademe-sabitleri.ts';
@@ -75,6 +76,8 @@ export const kademeTakipSatiri = z.object({
   kademe: kademeNo,
   // İş günü; gecikmenin ilk günü 1. Gecikmemiş kayıtta null.
   gecikmeGun: z.number().int().nonnegative().nullable(),
+  // 4319: gecikme tablosu özeti (kök neden, son açık aksiyon).
+  ...gecikmeSatirOzeti.shape,
 });
 export type KademeTakipSatiri = z.output<typeof kademeTakipSatiri>;
 
