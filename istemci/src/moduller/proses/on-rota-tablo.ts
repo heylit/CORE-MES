@@ -4,7 +4,7 @@ import {
 import type { OnRotaKaydetGovdesi, OnRotaListeCevabi, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { sayiCoz, type DuzenSutunu } from '../../ortak/arayuz/index.ts';
 import { APARAT_ADI, DIS_TUR_ADI, disariVarsayilan, OLCUM_ADI, SINIF_ADI, TAKIM_ADI, TALASLI_SINIFLAR, talasliMi, TEMIN_ADI, tiptenDisTur, tiptenSinif } from './on-rota.ts';
-import { bosOp, dogrula, govdeKur, ilkDegerler, ondalik, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import { bosOp, dogrula, govdeKur, ilkDegerler, ondalik, tipIstasyonu, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
 
 // Ön rota operasyon tablosu hücre içinde (4208 A): sütunlar, hücre okuma/yazma ve 4183 kuralları (tip -> sınıf ve yer, talaşlı
 // olmayanda tezgâh ve takım kapalı). Form (OnRotaFormu) ile aynı taslağı yazar; kayıt gövdesi on-rota-taslak.ts'ten.
@@ -61,7 +61,8 @@ export function opOku(o: OpSatiri, sutun: string, s: Secenekler): string {
 }
 
 // Formdaki seçimle aynı sonuç: tip seçilince sınıf ve yer tipten (ISL/KAP/FAS dışarıda başlar), yer değişince sınıf yeniden kurulur.
-export function opYaz(o: OpSatiri, sutun: string, deger: string, s: Secenekler): OpSatiri {
+// Hücrede tip seçilince boş istasyon tipin varsayılanıyla dolar (formla aynı yardımcı, 4313-8); Excel yapıştırması doldurmaz (m4).
+export function opYaz(o: OpSatiri, sutun: string, deger: string, s: Secenekler, { istasyonDoldur = true }: { istasyonDoldur?: boolean } = {}): OpSatiri {
   const tip = tipi(o, s);
   switch (sutun as OpSutunu) {
     case 'opNo': return { ...o, opNo: deger.trim() };
@@ -69,17 +70,21 @@ export function opYaz(o: OpSatiri, sutun: string, deger: string, s: Secenekler):
       const t = s.operasyonTipleri.find((x) => x.kod === deger);
       if (t === undefined) return { ...o, operasyonTipiId: '' };
       const disarida = disariVarsayilan(t);
-      return { ...o, operasyonTipiId: String(t.id), sinif: tiptenSinif(t, disarida), disTur: disarida ? tiptenDisTur(t) : '', ...(disarida ? { istasyonId: '', makineIdleri: [] } : {}) };
+      return {
+        ...o, operasyonTipiId: String(t.id), sinif: tiptenSinif(t, disarida), disTur: disarida ? tiptenDisTur(t) : '',
+        ...(istasyonDoldur ? tipIstasyonu(o, t.varsayilanIstasyonId, s.istasyonlar, disarida) : {}),
+        ...(disarida ? { istasyonId: '', makineIdleri: [], otoIstasyon: false } : {}),
+      };
     }
     case 'tanim': return { ...o, tanim: deger };
     case 'yer':
-      if (deger === 'dis') return { ...o, sinif: 'dis', disTur: tiptenDisTur(tip), istasyonId: '', makineIdleri: [] };
+      if (deger === 'dis') return { ...o, sinif: 'dis', disTur: tiptenDisTur(tip), istasyonId: '', makineIdleri: [], otoIstasyon: false };
       return o.sinif === 'dis' ? { ...o, sinif: tiptenSinif(tip, false), disTur: '' } : o;
     case 'sinif': return TALASLI_SINIFLAR.includes(deger as OnRotaSinifi) ? { ...o, sinif: deger as OnRotaSinifi } : o;
     case 'disTur': return { ...o, disTur: deger };
     case 'istasyon': {
       const x = s.istasyonlar.find((i) => i.kod === deger);
-      return { ...o, istasyonId: x === undefined ? '' : String(x.id), makineIdleri: [] };
+      return { ...o, istasyonId: x === undefined ? '' : String(x.id), makineIdleri: [], otoIstasyon: false };
     }
     case 'makineler': return o;
     case 'aparat': return { ...o, aparat: deger };
@@ -132,7 +137,7 @@ export function yapistirilanOp(r: Record<string, string>, opNo: number, s: Secen
   const sira: OpSutunu[] = ['tip', 'yer', 'opNo', 'tanim', 'sinif', 'disTur', 'istasyon', 'aparat', 'takim', 'takimNotu', 'olcum', 'standart', 'ayarDk', 'birimDk'];
   return sira.reduce((o, sutun) => {
     const v = r[sutun];
-    return v === undefined || (v === '' && sutun === 'opNo') ? o : opYaz(o, sutun, v, s);
+    return v === undefined || (v === '' && sutun === 'opNo') ? o : opYaz(o, sutun, v, s, { istasyonDoldur: false });
   }, bosOp(opNo));
 }
 

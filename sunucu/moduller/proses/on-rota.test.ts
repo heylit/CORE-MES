@@ -191,6 +191,18 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
     assert.equal(r.ozet.yeniNc, 1);
   });
 
+  test('seçenekler (4313-8): tipin varsayılan istasyonu verilir; varsayılansız tipte ve pasif istasyonda null', async () => {
+    const pasif = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) SELECT 'OR-PASIF', 'Deneme pasif', is_merkezi_id, false FROM istasyon WHERE id = $1 RETURNING id", [istasyonA]))!.id;
+    for (const [kod, varsayilan] of [['ORN-VI-A', istasyonA], ['ORN-VI-YOK', null], ['ORN-VI-PAS', pasif]] as const) {
+      await o().sahip.sorgu("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup, aktif, varsayilan_istasyon_id) VALUES ($1, $1, 'TAL', true, $2)", [kod, varsayilan]);
+    }
+    const s = onRotaSecenekleriCevabi.parse(await tamam('proses', 'GET', '/proses/on-rota-secenekleri'));
+    assert.deepEqual(s.operasyonTipleri.filter((t) => t.kod.startsWith('ORN-VI-')).map((t) => [t.kod, t.varsayilanIstasyonId]).sort(),
+      [['ORN-VI-A', istasyonA], ['ORN-VI-PAS', null], ['ORN-VI-YOK', null]]);
+    assert.equal(s.istasyonlar.some((i) => i.id === pasif), false, 'pasif istasyon seçenek değildir');
+  });
+
   test('rotaya aktarım (3958-6 b): yalnız onaylı ve kartlı; önizleme taslağın kendisi; aktarınca rota taslağı açılır, ön rota donar', async () => {
     const tip = onRotaSecenekleriCevabi.parse(await tamam('proses', 'GET', '/proses/on-rota-secenekleri')).operasyonTipleri[0];
     assert.ok(tip !== undefined, 'katalogda operasyon tipi olmalı');

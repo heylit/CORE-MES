@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { disariVarsayilan, karttanTanim, talasliMi, tiptenDisTur, tiptenSinif, type TipOzeti } from './on-rota.ts';
+import { tipIstasyonu } from './on-rota-taslak.ts';
 
 // Ön rota satırının tipten türeyen değerleri (4183): kaydedilen sınıf ve dış işlem türü bunlardan gelir.
 const t = (kod: string, grup: TipOzeti['grup']): TipOzeti => ({ kod, grup });
@@ -41,5 +42,22 @@ describe('ön rota tip eşlemesi (4183)', () => {
     expect(karttanTanim({ kod: 'ORN-PRC-1', ad: ' ORN flanş ' })).toBe('ORN flanş');
     expect(karttanTanim({ kod: 'ORN-PRC-1', ad: '  ' })).toBe('ORN-PRC-1');
     expect(karttanTanim({ kod: 'K', ad: 'x'.repeat(250) })).toHaveLength(200);
+  });
+});
+
+describe('tip seçilince istasyon (4313-8)', () => {
+  const ist = [{ id: 1 }, { id: 2 }];
+  const bos = { istasyonId: '', makineIdleri: [] as number[], otoIstasyon: false };
+  it('yalnız seçeneklerdeki istasyon yazılır; listede olmayan varsayılan boş bırakır (m3)', () => {
+    expect(tipIstasyonu(bos, 1, ist, false)).toEqual({ istasyonId: '1', makineIdleri: [], otoIstasyon: true });
+    expect(tipIstasyonu(bos, 99, ist, false)).toEqual({});
+    expect(tipIstasyonu(bos, null, ist, false)).toEqual({});
+  });
+  it('elle seçilen ya da makinesi seçili satır ezilmez; kendiliğinden dolan yenilenir, dışarıda boşalır (m1, m2)', () => {
+    expect(tipIstasyonu({ istasyonId: '2', makineIdleri: [], otoIstasyon: false }, 1, ist, false)).toEqual({});
+    expect(tipIstasyonu({ istasyonId: '', makineIdleri: [5], otoIstasyon: false }, 1, ist, false)).toEqual({});
+    expect(tipIstasyonu({ istasyonId: '1', makineIdleri: [5], otoIstasyon: true }, 2, ist, false)).toEqual({ istasyonId: '2', makineIdleri: [], otoIstasyon: true });
+    expect(tipIstasyonu({ istasyonId: '1', makineIdleri: [5], otoIstasyon: true }, 1, ist, false)).toEqual({ istasyonId: '1', makineIdleri: [5], otoIstasyon: true });
+    expect(tipIstasyonu({ istasyonId: '1', makineIdleri: [], otoIstasyon: true }, 1, ist, true)).toEqual({ istasyonId: '', makineIdleri: [], otoIstasyon: false });
   });
 });

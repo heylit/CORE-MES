@@ -571,10 +571,15 @@ const ON_ROTA_KISITLARI = {
 // Katalog seçimleri istasyonlar modülünden; ön rota yeni kayıt tanımlamaz. Pasif kayıt seçilemez, eski kaydın adı yine görünür.
 export async function onRotaSecenekleri(db: Db): Promise<OnRotaSecenekleriCevabi> {
   const [istasyonlar, makineler, tipler] = [await aktifIstasyonlar(db), await aktifMakineler(db), await operasyonTipleri(db)];
+  // Pasif istasyon listede olmadığı için varsayılan olarak da verilmez (seçilemeyen kimlik forma yazılmasın, 4313-8 m3).
+  const aktif = new Set(istasyonlar.map((i) => i.id));
   return {
     istasyonlar: istasyonlar.map((i) => ({ id: i.id, kod: i.kod, ad: i.ad })),
     makineler: makineler.map((m) => ({ id: m.id, kod: m.kod, ad: m.ad, istasyonId: m.istasyonId })),
-    operasyonTipleri: tipler.map((t) => ({ id: t.id, kod: t.kod, ad: t.ad, grup: t.grup })),
+    operasyonTipleri: tipler.map((t) => ({
+      id: t.id, kod: t.kod, ad: t.ad, grup: t.grup,
+      varsayilanIstasyonId: t.varsayilanIstasyonId !== null && aktif.has(t.varsayilanIstasyonId) ? t.varsayilanIstasyonId : null,
+    })),
   };
 }
 
