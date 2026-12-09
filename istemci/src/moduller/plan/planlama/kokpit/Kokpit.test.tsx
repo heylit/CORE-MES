@@ -2943,6 +2943,32 @@ describe('Kokpit personel kısıtı uyarısı (4302)', () => {
     expect(screen.queryByText(UYARI)).toBeNull();
   });
 
+  it('plan yokken de uyarı görünür', async () => {
+    sunucu(['personel']);
+    ac({ calisma: { ...kapaliCalisma(['personel']), plan: null } as ReturnType<typeof ornekCalisma> });
+    expect(await screen.findByText(UYARI)).toBeTruthy();
+  });
+
+  it('plan yazma yetkisi olup taslak yazamayan kişide uyarı var, kısayol yok', async () => {
+    sunucu(['personel']);
+    ac({ calisma: kapaliCalisma(['personel']), komut: null });
+    const kutu = (await screen.findByText(UYARI)).closest('[data-personel-uyari]') as HTMLElement;
+    expect(within(kutu).queryByRole('button')).toBeNull();
+  });
+
+  it('kısıt yazılırken kısayol kilitlidir; ikinci basış ikinci komut göndermez', async () => {
+    const { post } = sunucu(['personel']);
+    post.mockImplementation(() => new Promise(() => undefined));
+    ac({ calisma: kapaliCalisma(['personel']) });
+    const kutu = (await screen.findByText(UYARI)).closest('[data-personel-uyari]') as HTMLElement;
+    const dugme = within(kutu).getByRole('button', { name: 'Kısıtı aç' }) as HTMLButtonElement;
+    expect(dugme.disabled).toBe(false);
+    fireEvent.click(dugme);
+    await waitFor(() => { expect(dugme.disabled).toBe(true); });
+    fireEvent.click(dugme);
+    expect(post.mock.calls.filter(([y]) => y === '/plan/taslagim/komut')).toHaveLength(1);
+  });
+
   it('Kısıtları aç iki kısıtı taslağa yazar, planı kendiliğinden dizmez; uyarı kalkar', async () => {
     const { post } = sunucu(['personel', 'yetkin', 'tatil']);
     ac({ calisma: kapaliCalisma(['personel', 'yetkin', 'tatil']) });
