@@ -89,7 +89,7 @@ import {
 import {
   IstasyonEylemi, IstasyonKarti, MakineEylemi, MakineKarti, type CarkMakinesi,
 } from './Cark.tsx';
-import { SiraOnizleme } from './SiradakiIsler.tsx';
+import { SiraOnizleme } from './SiraOnizleme.tsx';
 import { eylemGorunur, sayimArtiEtiketi, sayimArtiIletisi, sayimEksiAria, sayimEksiEtiketi, sayimEksiIletisi, type EylemKimligi } from './eylemler.ts';
 import { DurumSuresi } from './DurumSuresi.tsx';
 import {
