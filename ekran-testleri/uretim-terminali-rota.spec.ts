@@ -86,7 +86,7 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
 
 test.describe('rota şeridi elle kayar', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('9 adımda bu adım ortada, kart yazısı kesilmez, sayfa taşmaz; iş kartında istasyon ve makine', async ({ page, ag, ac }, bilgi) => {
+  test('9 adımda: genişte bu adım ortada, kart yazısı kesilmez, iş kartında istasyon ve makine; telefonda rota tek satır, dilimler taşmaz; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
     await expect(page.getByRole('region', { name: /^Rota(: 4\/9 adım bitti|$)/ }).or(page.getByRole('button', { name: /^Rota: 4\/9 / })).first()).toBeVisible({ timeout: 15_000 });

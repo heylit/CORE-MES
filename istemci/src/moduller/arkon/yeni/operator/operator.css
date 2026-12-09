@@ -1932,8 +1932,11 @@ body:has(.tc-ay1-dar[data-uygulama]):not(:has([hidden] .tc-ay1-dar[data-uygulama
 .tc-ay1-dar[data-uygulama] .tc-ay1-kimlik-alt > .tc-ay1-rota-seridi { flex-basis: 100%; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-rota-seridi { min-block-size: var(--dokunma); padding-block: var(--b-1); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-rota-ust { display: none; }
-.tc-ay1-c-durum { display: flex; flex-wrap: wrap; align-items: stretch; gap: var(--b-2); }
-.tc-ay1-c-durum > .tc-ay1-ds { flex: 1 1 10rem; min-inline-size: 0; }
+/* Durum ve çipler %130 yazıda da tek satır: çipler sabit, durum kalan genişliği alır, sığmayan yazısı üç noktayla kısalır. */
+.tc-ay1-c-durum { display: flex; flex-wrap: nowrap; align-items: stretch; gap: var(--b-2); }
+.tc-ay1-c-durum > .tc-ay1-ds { flex: 1 1 0; min-inline-size: 0; overflow: hidden; }
+.tc-ay1-c-durum .tc-ay1-ds-durum, .tc-ay1-c-durum .tc-ay1-ds-alt { min-inline-size: 0; overflow: hidden; }
+.tc-ay1-c-durum .tc-ay1-ds-durum b { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
 .tc-ay1-c-durum > :not(.tc-ay1-ds) { flex: none; min-block-size: var(--dokunma); }
 .tc-ay1-alisma-cip {
   display: inline-flex; align-items: center; gap: var(--b-1); padding-inline: var(--b-2);
@@ -1969,7 +1972,8 @@ body:has(.tc-ay1-dar[data-uygulama]):not(:has([hidden] .tc-ay1-dar[data-uygulama
 .tc-ay1-dar[data-uygulama] .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > b { font-size: var(--yazi-m); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > :is(small, .tc-ay1-tup-eylem) { justify-self: start; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: var(--b-2); }
-.tc-ay1-dar[data-uygulama] .tc-ay1-tus { justify-content: center; min-block-size: var(--dokunma); padding-inline: var(--b-2); font-size: var(--yazi-s); text-align: center; white-space: nowrap; }
+/* %130 yazıda düğme yazısı iki satıra iner, kutudan taşmaz. */
+.tc-ay1-dar[data-uygulama] .tc-ay1-tus { justify-content: center; min-block-size: var(--dokunma); padding-inline: var(--b-2); font-size: var(--yazi-s); line-height: 1.1; text-align: center; white-space: normal; }
 @media (min-width: 600px) {
   .tc-ay1-dar[data-uygulama] .tc-ay1-uretim > .tc-ay1-sayac:has(> .tc-sp-alan) { flex: 1 0 auto; }
   .tc-ay1-dar[data-uygulama] .tc-sp-alan { flex: 1 1 auto; justify-content: stretch; }
