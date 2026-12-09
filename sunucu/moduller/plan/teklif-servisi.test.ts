@@ -79,6 +79,19 @@ describe('teklif denemesi servisi (gerçek PostgreSQL)', () => {
   });
   after(async () => { await ortam?.kaldir(); });
 
+  test('4299 a: teklif denemesi plan hesap süresini Sistem Ayarları\'ndan alır; satır yoksa 120 sn', async () => {
+    const sureler: (number | undefined)[] = [];
+    const deneme = (_i: unknown, sureMs?: number) => { sureler.push(sureMs); return Promise.resolve(null); };
+    await vt().tx((db) => teklifDene(db, kullanici, girdi(), SIMDI, deneme));
+    await ortam!.sahip.sorgu("INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('plan.hesap-suresi-sn', '45', $1)", [kullanici.id]);
+    try {
+      await vt().tx((db) => teklifDene(db, kullanici, girdi(), SIMDI, deneme));
+    } finally {
+      await ortam!.sahip.sorgu("DELETE FROM ayar WHERE anahtar = 'plan.hesap-suresi-sn'");
+    }
+    assert.deepEqual(sureler, [120_000, 45_000]);
+  });
+
   test('plan saati ile tesis anı birbirine döner', () => {
     assert.equal(planAni('2026-10-19', 24 + 9.5), '2026-10-20T06:30:00.000Z');
     assert.equal(planSaati('2026-10-19', '2026-10-20T06:30:00.000Z'), 33.5);

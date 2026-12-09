@@ -25,3 +25,5 @@ export { isGunuFarki } from './kurallar.ts';
 export { butunOlaylariVeEskiKademeleriAc } from './olay-anahtari.ts';
 // 3478-3: kural alanı "... kalan gün" olayı yayan modülde bu kuralla sayılır (tesis günü; bugün 0, dün -1).
 export { kalanGun } from './kurallar.ts';
+// 4318: dönemsel olay (hafta başına rapor) daha önce yazıldı mı; okunmuş satır da sayılır.
+export { bildirimYazildiMi } from './gonderim.ts';

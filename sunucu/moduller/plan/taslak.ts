@@ -5,7 +5,8 @@ import {
   TASLAK_KOMUTU_EN_COK, taslakKomutu, type DegerlendirmeIstegi, type TaslakCevabi, type TaslakKomutu, type TaslakSatirKomutu, type TaslakUygulaCevabi,
 } from '#paylasilan/sozlesme/planlama.ts';
 import { degerCokBuyukMu } from '../recete-rota/disari.ts';
-import { DEGERLENDIRME_SURESI_MS, degerlendirmeBaslat, degerlendirmeYap } from './degerlendirme.ts';
+import { degerlendirmeBaslat, degerlendirmeYap } from './degerlendirme.ts';
+import { HESAP_SURESI_EN_COK_MS } from './hesap-suresi.ts';
 import { planaAlmaHesabi } from './plana-al.ts';
 import { gorunum as okuyanGorunumu, PLANLAMA_ANAHTARI, planlamaCalismasi, planlamaCalismasiVeGirdisi, planlamaYaz, planlamaYazmaDenetimi } from './planlama-servis.ts';
 import * as sorgular from './sorgular.ts';
@@ -211,13 +212,13 @@ export async function taslagiUygula(db: Db, kullanici: Kullanici, g: { taslakSur
 const DIZ_OMRU_MS = 5 * 60_000;
 interface DizIsi { kisi: number; basla: number; taslakSurumu: number; isler: string[]; onceki: DizKomutu['onceki']; plan: Record<string, unknown> | null; bitis: number | null }
 const dizler = new Map<string, DizIsi>();
-// Hatayla biten değerlendirmenin dizmesi bitişsiz kalır; değerlendirme süresinden sonra o da silinir.
-const dizTemizle = (simdi: number): void => { for (const [k, d] of dizler) if (simdi - (d.bitis ?? d.basla + DEGERLENDIRME_SURESI_MS) > DIZ_OMRU_MS) dizler.delete(k); };
+// Hatayla biten değerlendirmenin dizmesi bitişsiz kalır; en uzun hesap süresinden (ayarın üst sınırı) sonra o da silinir; süren hesabınki silinmez.
+const dizTemizle = (simdi: number): void => { for (const [k, d] of dizler) if (simdi - (d.bitis ?? d.basla + HESAP_SURESI_EN_COK_MS) > DIZ_OMRU_MS) dizler.delete(k); };
 export function taslakDizleriniSifirla(): void { dizler.clear(); }
 
 export async function taslakDegerlendirmesi(
   db: Db, kullanici: Kullanici, g: { taslakSurumu: number; istek: DegerlendirmeIstegi }, simdi: number = Date.now(), yap: typeof degerlendirmeYap = degerlendirmeYap,
-): Promise<{ is: string }> {
+): Promise<{ is: string; sureSn: number }> {
   planlamaYazmaDenetimi(kullanici, PLANLAMA_ANAHTARI);
   dizTemizle(simdi);
   const t = await sorgular.taslakOku(db, kullanici.id);
