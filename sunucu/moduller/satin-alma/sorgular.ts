@@ -1759,6 +1759,38 @@ export async function planIhtiyaclariYaz(db: Db, l: readonly PlanIhtiyaciYazimi[
       l.map((x) => x.stokBilinmiyor)],
   );
 }
+// 4321 (D2): plan ihtiyacının gereken tarih izi. Yalnız plan ihtiyacı yazılırken çağrılır; planın istemediği malzemenin satırı gider,
+// tarihi değişen satırda eski "son" "önceki" olur, değişmeyen satıra dokunulmaz. D3: bu yazımda tarihi değişen satırlar döner
+// (ilk görülen dönmez); bugunBildirildi bildirimin günde bir sınırı içindir (Risk k5, tesis günü current_date).
+export interface IhtiyacIziDegisimi { malzemeNo: number; sonGereken: string; oncekiGereken: string; bugunBildirildi: boolean }
+export async function ihtiyacIziniYaz(db: Db, l: readonly { malzemeNo: number; gerekenTarih: string }[]): Promise<IhtiyacIziDegisimi[]> {
+  const nolar = l.map((x) => x.malzemeNo);
+  await db.sorgu('DELETE FROM satin_alma_ihtiyac_izi WHERE malzeme_no <> ALL($1::int[])', [nolar]);
+  if (l.length === 0) return [];
+  return db.sorgu<IhtiyacIziDegisimi>(
+    `WITH y AS (
+       INSERT INTO satin_alma_ihtiyac_izi AS i (malzeme_no, son_gereken)
+       SELECT * FROM unnest($1::int[], $2::date[])
+       ON CONFLICT (malzeme_no) DO UPDATE SET onceki_gereken = i.son_gereken, son_gereken = EXCLUDED.son_gereken, degisim_zamani = now()
+       WHERE i.son_gereken <> EXCLUDED.son_gereken
+       RETURNING i.malzeme_no, i.son_gereken, i.onceki_gereken, i.son_bildirilen)
+     SELECT malzeme_no AS "malzemeNo", to_char(son_gereken, 'YYYY-MM-DD') AS "sonGereken", to_char(onceki_gereken, 'YYYY-MM-DD') AS "oncekiGereken",
+            coalesce(son_bildirilen::date = current_date, false) AS "bugunBildirildi"
+       FROM y WHERE onceki_gereken IS NOT NULL ORDER BY malzeme_no`,
+    [nolar, l.map((x) => x.gerekenTarih)],
+  );
+}
+export async function ihtiyacBildirildiIsaretle(db: Db, nolar: readonly number[]): Promise<void> {
+  await db.sorgu('UPDATE satin_alma_ihtiyac_izi SET son_bildirilen = now() WHERE malzeme_no = ANY($1::int[])', [nolar]);
+}
+export interface IhtiyacIziSatiri { malzemeNo: number; sonGereken: string; oncekiGereken: string | null; degisim: Date }
+export function ihtiyacIzleriOku(db: Db): Promise<IhtiyacIziSatiri[]> {
+  return db.sorgu<IhtiyacIziSatiri>(
+    `SELECT malzeme_no AS "malzemeNo", to_char(son_gereken, 'YYYY-MM-DD') AS "sonGereken", to_char(onceki_gereken, 'YYYY-MM-DD') AS "oncekiGereken",
+            degisim_zamani AS degisim
+       FROM satin_alma_ihtiyac_izi WHERE onceki_gereken IS NOT NULL`,
+  );
+}
 export function planIhtiyaclariOku(db: Db): Promise<PlanIhtiyaciSatiri[]> {
   return db.sorgu<PlanIhtiyaciSatiri>(
     `SELECT malzeme_no AS "malzemeNo", miktar::text AS miktar, to_char(gereken_tarih, 'YYYY-MM-DD') AS "gerekenTarih", emirler, dagilim,
@@ -2024,6 +2056,11 @@ export function fasonSiparisSatirlari(db: Db, isEmriIdleri: readonly number[]): 
     [isEmriIdleri]);
 }
 
+// Termin takibinde "açık" sayılan talep ve sipariş satırı; 4321 D3 talep sahiplerini aynı koşulla bulur.
+const ACIK_TALEP = "t.durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')";
+const ACIK_SIPARIS_SATIRI = "t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL AND coalesce(m.toplam, 0) < s.miktar";
+const SIPARIS_SATIRI_TESLIMI = 'LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true';
+
 // ---- 2433 termin takibi: siparişi verilmemiş açık talep kalemleri ve açık sipariş satırlarının kalanı (net teslim düşülür; Logo'da
 // kapatılan ya da tamamı gelen satır gelmez). Fiyat taşımaz.
 export interface TerminKalemiOkuma {
@@ -2037,7 +2074,7 @@ export function terminKalemleriOku(db: Db): Promise<TerminKalemiOkuma[]> {
         k.id AS "kalemId", k.ad, k.birim, k.miktar::text AS miktar, c.malzeme_no AS "malzemeNo", k.is_emri_id AS "isEmriId",
         NULL::uuid AS "teklifId", NULL::text AS "siparisNo", NULL::text AS "beklenenTeslim", t.yil, t.sira, k.sira AS ksira
        FROM satin_alma_talep_kalemi k JOIN satin_alma_talep t ON t.id = k.talep_id LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
-      WHERE t.durum IN ('taslak', 'teklif_isteniyor', 'degerlendirme', 'onayda')
+      WHERE ${ACIK_TALEP}
      UNION ALL
      SELECT 'siparis', t.id, t.no, t.durum, to_char(${KALEM_TERMINI}, 'YYYY-MM-DD'),
         k.id, k.ad, s.birim, (s.miktar - coalesce(m.toplam, 0))::text, ${ALTERNATIF_KARTI('s')}, k.is_emri_id,
@@ -2047,10 +2084,41 @@ export function terminKalemleriOku(db: Db): Promise<TerminKalemiOkuma[]> {
        JOIN satin_alma_talep t ON t.id = s.talep_id
        JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
        LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
-       LEFT JOIN LATERAL (SELECT sum(x.miktar) AS toplam FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id) m ON true
-      WHERE t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL AND coalesce(m.toplam, 0) < s.miktar
+       ${SIPARIS_SATIRI_TESLIMI}
+      WHERE ${ACIK_SIPARIS_SATIRI}
       ORDER BY yil, sira, ksira`,
   );
+}
+// 4321 D2b: termin takibinin açık sipariş koşulu (Logo'da kapatılmamış, teslimi tamamlanmamış satırı olan); null: açık sipariş yok.
+export function acikSiparisNo(db: Db, talepId: string, teklifId: string): Promise<{ no: string | null } | null> {
+  return db.tek<{ no: string | null }>(
+    `SELECT coalesce(p.no, p.siparis_no) AS no
+       FROM satin_alma_siparis p JOIN satin_alma_talep t ON t.id = p.talep_id
+      WHERE p.talep_id = $1 AND p.teklif_id = $2 AND t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL
+        AND EXISTS (SELECT 1 FROM satin_alma_siparis_satiri s ${SIPARIS_SATIRI_TESLIMI}
+                     WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id AND coalesce(m.toplam, 0) < s.miktar)`,
+    [talepId, teklifId]);
+}
+// 4321 a (D3): malzemenin açık talebini açan ve talep eden kişiler (termin takibiyle aynı açık koşulu; siparişte alternatif kart sayılır).
+export function ihtiyacTalepSahipleri(db: Db, nolar: readonly number[]): Promise<{ malzemeNo: number; kisiId: number }[]> {
+  return db.sorgu<{ malzemeNo: number; kisiId: number }>(
+    `SELECT DISTINCT y.malzeme_no AS "malzemeNo", u.kisi AS "kisiId"
+       FROM (SELECT c.malzeme_no, t.acan_kisi_id, t.talep_eden_kisi_id
+               FROM satin_alma_talep_kalemi k JOIN satin_alma_talep t ON t.id = k.talep_id JOIN satin_alma_katalog c ON c.id = k.katalog_id
+              WHERE ${ACIK_TALEP}
+             UNION ALL
+             SELECT ${ALTERNATIF_KARTI('s')}, t.acan_kisi_id, t.talep_eden_kisi_id
+               FROM satin_alma_siparis_satiri s
+               JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+               JOIN satin_alma_talep t ON t.id = s.talep_id
+               JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+               LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+               ${SIPARIS_SATIRI_TESLIMI}
+              WHERE ${ACIK_SIPARIS_SATIRI}) y
+      CROSS JOIN LATERAL unnest(ARRAY[y.acan_kisi_id, y.talep_eden_kisi_id]) AS u(kisi)
+      WHERE y.malzeme_no = ANY($1::int[]) AND u.kisi IS NOT NULL
+      ORDER BY 1, 2`,
+    [nolar]);
 }
 
 // 2432: hatırlatma adayları. İptal ve teslim alınmış talep aday değildir; sipariş verilmiş talepte yalnız açık siparişler gelir

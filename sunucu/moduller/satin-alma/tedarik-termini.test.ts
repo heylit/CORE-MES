@@ -7,6 +7,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
+import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
@@ -251,5 +252,151 @@ describe('satin-alma tedarik termini (533 a, gerçek PostgreSQL)', () => {
     assert.deepEqual(await satir(), ['zamaninda', null]);
     await s.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.erken-geliyor-gun'");
     await vt().tx((db) => planIhtiyaclariniYaz(db, []));
+  });
+
+  test('4321 D2: kayma izi yalnız plan ihtiyacı yazımında; iki yayında tek satır, önceki = eski son; ilk görülmede ve eşik altında kayma yok; okuma yazmaz; planın istemediği iz gider', async () => {
+    const s = ortam!.sahip;
+    const m4 = await kartAc('tt-kart-4', 'HM-SAT-00004', 50);
+    const m5 = await kartAc('tt-kart-5', 'HM-SAT-00005', 60);
+    const yaz = (l: { m: number; t: string }[]) => vt().tx((db) => planIhtiyaclariniYaz(db, l.map((x) => ({ malzemeNo: x.m, miktar: 3, gerekenTarih: x.t, emirler: ['UE-4'], stokBilinmiyor: false }))));
+    const izler = () => s.sorgu<{ m: number; son: string; onceki: string | null }>(
+      "SELECT malzeme_no AS m, to_char(son_gereken, 'YYYY-MM-DD') AS son, to_char(onceki_gereken, 'YYYY-MM-DD') AS onceki FROM satin_alma_ihtiyac_izi ORDER BY malzeme_no");
+    const kayma = async (m: number) => (await vt().tx((db) => tedarikTerminleriListesi(db))).takip!.find((y) => y.anahtar === `malzeme:${m}`)?.kayma ?? null;
+    // Tarihler sabit ve ileridedir (bugüne bağlı değil).
+    await yaz([{ m: m4, t: '2099-03-01' }, { m: m5, t: '2099-03-01' }]);
+    assert.deepEqual(await izler(), [{ m: m4, son: '2099-03-01', onceki: null }, { m: m5, son: '2099-03-01', onceki: null }]);
+    assert.equal(await kayma(m4), null);
+    // D2 Test danışması: tarih değişince değişim anı yenilenir (bir saat geriye alınmış an ileri gelir).
+    await s.sorgu("UPDATE satin_alma_ihtiyac_izi SET degisim_zamani = now() - interval '1 hour'");
+    const eskiAn = (await s.tek<{ an: Date }>('SELECT degisim_zamani AS an FROM satin_alma_ihtiyac_izi WHERE malzeme_no = $1', [m4]))!.an;
+    await yaz([{ m: m4, t: '2099-03-11' }, { m: m5, t: '2099-03-03' }]);
+    assert.deepEqual(await izler(), [{ m: m4, son: '2099-03-11', onceki: '2099-03-01' }, { m: m5, son: '2099-03-03', onceki: '2099-03-01' }]);
+    assert.ok((await s.tek<{ an: Date }>('SELECT degisim_zamani AS an FROM satin_alma_ihtiyac_izi WHERE malzeme_no = $1', [m4]))!.an > eskiAn);
+    assert.deepEqual([(await kayma(m4))?.gun, (await kayma(m4))?.onceki, await kayma(m5)], [10, '2099-03-01', null]);
+    // Aynı tarihle ikinci yayın izi değiştirmez; okuma tabloya yazmaz.
+    const once = await s.sorgu('SELECT * FROM satin_alma_ihtiyac_izi ORDER BY malzeme_no');
+    await yaz([{ m: m4, t: '2099-03-11' }, { m: m5, t: '2099-03-03' }]);
+    await kayma(m4);
+    assert.deepEqual(await s.sorgu('SELECT * FROM satin_alma_ihtiyac_izi ORDER BY malzeme_no'), once);
+    // Öne kayma eksidir; eşik ayardan.
+    await yaz([{ m: m4, t: '2099-03-05' }, { m: m5, t: '2099-03-03' }]);
+    assert.equal((await kayma(m4))?.gun, -6);
+    await s.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.ihtiyac-kayma-gun', '7'::jsonb, $1)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [yonetici.id]);
+    assert.equal(await kayma(m4), null);
+    await s.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.ihtiyac-kayma-gun'");
+    // Planın istemediği malzemenin izi gider; kısıt: önceki ile son aynı olamaz.
+    await yaz([{ m: m4, t: '2099-03-05' }]);
+    assert.deepEqual((await izler()).map((x) => x.m), [m4]);
+    await assert.rejects(s.sorgu("UPDATE satin_alma_ihtiyac_izi SET onceki_gereken = son_gereken WHERE malzeme_no = $1", [m4]), (h: { constraint?: string }) => h.constraint === 'satin_alma_ihtiyac_izi_degisti');
+    await yaz([]);
+    assert.deepEqual(await izler(), []);
+  });
+
+  test('4321 D3: kayma eşiği iki yönde bildirim; satın almacıya termin takibi, açık talebin sahibine Taleplerim; malzeme başına günde bir; ilk görülmede, eşik altında ve ayar boşken yok', async () => {
+    const s = ortam!.sahip;
+    await vt().tx((db) => butunOlaylariVeEskiKademeleriAc(db, null));
+    const m6 = await kartAc('tt-kart-6', 'HM-SAT-00006', 70);
+    await kisiKur('tt_satinalmaci', ['satin-alma.yaz', 'satin-alma.oku']);
+    await kisiKur('tt_talep_sahibi', ['sayfa.taleplerim']);
+    await kisiKur('tt_ilgisiz', ['stok.oku']);
+    const kim = async (k: string) => (await s.tek<{ id: number }>('SELECT id FROM kisi WHERE kullanici_adi = $1', [k]))!.id;
+    const [satinalmaci, sahibi, ilgisiz] = [await kim('tt_satinalmaci'), await kim('tt_talep_sahibi'), await kim('tt_ilgisiz')];
+    // Açık talep: açan yönetici, talep eden talep sahibi. İptal edilmiş talebin sahibi (ilgisiz) almaz.
+    const talep = async (sira: number, durum: string, eden: number) => {
+      const [tid, kl, katalog] = [randomUUID(), randomUUID(), randomUUID()];
+      await s.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, m6]);
+      await s.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, ihtiyac_tarihi, iptal_nedeni) VALUES ($1, 2099, $2, 'Deneme kayma', $3, $4, $5, NULL, $6)",
+        [tid, sira, eden, yonetici.id, durum, durum === 'iptal' ? 'Deneme iptal' : '']);
+      await s.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id, miktar, birim) VALUES ($1, $2, 1, 'Deneme kalem', $3, '2', 'adet')", [tid, kl, katalog]);
+    };
+    await talep(79101, 'teklif_isteniyor', sahibi);
+    await talep(79102, 'iptal', ilgisiz);
+    const yaz = (t: string) => vt().tx((db) => planIhtiyaclariniYaz(db, [{ malzemeNo: m6, miktar: 2, gerekenTarih: t, emirler: ['UE-6'], stokBilinmiyor: false }]));
+    const bildirimler = () => s.sorgu<{ tur: string; kisi: number; baslik: string; yol: string }>(
+      `SELECT tur, kisi_id AS kisi, baslik, yol FROM bildirim_kaydi WHERE tur IN ('satin-alma.ihtiyac-kaydi', 'satin-alma.talep-ihtiyaci-kaydi') ORDER BY id`);
+    const alicilar = async (tur: string) => [...new Set((await bildirimler()).filter((b) => b.tur === tur).map((b) => b.kisi))].sort((a, b) => a - b);
+    const ertesiGun = () => s.sorgu("UPDATE satin_alma_ihtiyac_izi SET son_bildirilen = now() - interval '1 day' WHERE malzeme_no = $1", [m6]);
+    // Tarihler sabit ve ileridedir (bugüne bağlı değil). İlk görülme ve eşik altı (2 gün, varsayılan eşik 3) bildirmez.
+    await yaz('2099-04-01');
+    await yaz('2099-04-03');
+    assert.deepEqual(await bildirimler(), []);
+    // İleri 10 gün: satın almacı ve yönetici (satin-alma.yaz) termin takibine, talep sahibi ve açan Taleplerim'e.
+    await yaz('2099-04-13');
+    const ilk = await bildirimler();
+    // Önceki testlerin satın almayı yazan kişileri de alır; talep sahibi ve ilgisiz kişi almaz.
+    const satinAlma = await alicilar('satin-alma.ihtiyac-kaydi');
+    assert.ok(satinAlma.includes(yonetici.id) && satinAlma.includes(satinalmaci) && !satinAlma.includes(sahibi) && !satinAlma.includes(ilgisiz), JSON.stringify(satinAlma));
+    assert.deepEqual(await alicilar('satin-alma.talep-ihtiyaci-kaydi'), [yonetici.id, sahibi].sort((a, b) => a - b));
+    assert.ok(ilk.every((b) => b.kisi !== ilgisiz));
+    // Kod sunucudan verilir; başlık kod ve kartın adıyla.
+    assert.ok(ilk.every((b) => /^İhtiyaç tarihi 10 gün ileri kaydı: \S+ Deneme HM-SAT-00006$/.test(b.baslik)), JSON.stringify(ilk));
+    assert.deepEqual([...new Set(ilk.map((b) => `${b.tur} ${b.yol}`))].sort(),
+      ['satin-alma.ihtiyac-kaydi /satin-alma/siparisler?bolum=termin', 'satin-alma.talep-ihtiyaci-kaydi /taleplerim']);
+    // Aynı gün ikinci kayma bildirmez (günde bir), iz yine yazılır.
+    await yaz('2099-04-23');
+    assert.equal((await bildirimler()).length, ilk.length);
+    assert.equal((await s.tek<{ son: string }>("SELECT to_char(son_gereken, 'YYYY-MM-DD') AS son FROM satin_alma_ihtiyac_izi WHERE malzeme_no = $1", [m6]))!.son, '2099-04-23');
+    // Ertesi gün öne kayma (6 gün) yeniden bildirir.
+    await ertesiGun();
+    await yaz('2099-04-17');
+    const one = (await bildirimler()).slice(ilk.length);
+    assert.ok(one.length > 0 && one.every((b) => b.baslik.startsWith('İhtiyaç tarihi 6 gün öne kaydı')), JSON.stringify(one));
+    // Ayar boşken bildirim yok.
+    await ertesiGun();
+    await s.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.ihtiyac-kayma-gun', 'null'::jsonb, $1)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [yonetici.id]);
+    const sayi = (await bildirimler()).length;
+    await yaz('2099-05-30');
+    assert.equal((await bildirimler()).length, sayi);
+    await s.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.ihtiyac-kayma-gun'");
+    await vt().tx((db) => planIhtiyaclariniYaz(db, []));
+  });
+
+  test('4321 D2b: firmaya erteleme notu talebin geçmişine yazılır; siparişin tarihi ve talebin sürümü değişmez; yalnız satın almayı yazan; kapanmış sipariş 404', async () => {
+    const s = ortam!.sahip;
+    const m7 = await kartAc('tt-kart-7', 'HM-SAT-00007', 80);
+    const [t, kl, tk, katalog] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await s.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, m7]);
+    await s.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, ihtiyac_tarihi, iptal_nedeni) VALUES ($1, 2099, 79201, 'Deneme erteleme', $2, $2, 'siparis_verildi', NULL, '')", [t, yonetici.id]);
+    await s.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id, miktar, birim) VALUES ($1, $2, 1, 'Deneme kalem', $3, '5', 'adet')", [t, kl, katalog]);
+    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', '2099-01-01')", [t, tk]);
+    await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', '2099-01-01')", [t]);
+    await s.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, beklenen_teslim, no) VALUES ($1, $2, '2099-01-20', 'SP-DEN-77')", [t, tk]);
+    await s.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, '5', 'adet')", [t, tk, kl]);
+    const durum = async () => s.tek<{ teslim: string; surum: number; notlar: string[] }>(
+      `SELECT to_char(p.beklenen_teslim, 'YYYY-MM-DD') AS teslim, t.surum,
+              coalesce((SELECT array_agg(h.metin ORDER BY h.zaman) FROM satin_alma_hareket h WHERE h.talep_id = t.id), '{}') AS notlar
+         FROM satin_alma_talep t JOIN satin_alma_siparis p ON p.talep_id = t.id WHERE t.id = $1`, [t]);
+    const once = (await durum())!;
+    const govde = { talepId: t, teklifId: tk, onerilenTarih: '2099-02-01', not: 'Teslimi ertelemeniz mümkün mü?' };
+    const yol = '/satin-alma-tedarik-terminleri/erteleme-notu';
+    const satinalmaci = await kisiKur('tt_erteleme', ['satin-alma.yaz', 'satin-alma.oku']);
+    const planci = await kisiKur('tt_erteleme_plan', ['plan.yaz', 'satin-alma.oku']);
+    const okuyucu = await kisiKur('tt_erteleme_oku', ['satin-alma.oku']);
+    for (const c of [planci, okuyucu]) assert.equal((await istek(c, 'POST', yol, govde)).statusCode, 403);
+    assert.equal((await istek(satinalmaci, 'POST', yol, { ...govde, not: '  ' })).statusCode, 400);
+    // Aynı istek kimliğiyle yinelenen gönderim (çift tıklama, yeniden deneme) notu ikinci kez yazmaz.
+    const kimlik = randomUUID();
+    const gonder = () => app.inject({ method: 'POST', url: `/api${yol}`, headers: { cookie: satinalmaci, 'istek-kimligi': kimlik }, payload: govde });
+    const r = await gonder();
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal((await gonder()).statusCode, 200);
+    const sonra = (await durum())!;
+    assert.deepEqual([sonra.teslim, sonra.surum], [once.teslim, once.surum]);
+    assert.deepEqual(sonra.notlar.slice(once.notlar.length), ['Firmaya erteleme notu (sipariş SP-DEN-77): Önerilen teslim 01.02.2099. Teslimi ertelemeniz mümkün mü?']);
+    // Başka teklifin siparişi açık sipariş değildir.
+    assert.equal((await istek(satinalmaci, 'POST', yol, { ...govde, teklifId: randomUUID() })).statusCode, 404);
+    // Her koşul tek başına ölçülür: teslim alınmış talep, Logo'da kapatılan sipariş, tamamı gelmiş sipariş açık değildir.
+    await s.sorgu("UPDATE satin_alma_talep SET durum = 'teslim_alindi' WHERE id = $1", [t]);
+    assert.equal((await istek(satinalmaci, 'POST', yol, govde)).statusCode, 404);
+    await s.sorgu("UPDATE satin_alma_talep SET durum = 'siparis_verildi' WHERE id = $1", [t]);
+    await s.sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = 'DEN-79201', logo_kapatma_durumu = 'bekliyor' WHERE talep_id = $1", [t]);
+    assert.equal((await istek(satinalmaci, 'POST', yol, govde)).statusCode, 404);
+    await s.sorgu('UPDATE satin_alma_siparis SET logo_kapatma_durumu = NULL WHERE talep_id = $1', [t]);
+    const satir = (await s.tek<{ id: number }>('SELECT id FROM satin_alma_siparis_satiri WHERE talep_id = $1', [t]))!.id;
+    await s.sorgu('INSERT INTO satin_alma_teslim (siparis_satiri_id, mal_kabul_satiri_id, miktar, kisi_id) VALUES ($1, 979201, 5, $2)', [satir, yonetici.id]);
+    assert.equal((await istek(satinalmaci, 'POST', yol, govde)).statusCode, 404);
+    assert.equal((await durum())!.notlar.length, once.notlar.length + 1);
   });
 });

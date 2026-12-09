@@ -63,6 +63,14 @@ const ELLE_TANIMLI_TURLER = {
   'satin-alma.talep-reddedildi': {
     baslik: 'Satın alma talebin reddedildi', onem: 'uyari', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4321 a (D3): plan canlıya alınırken malzemenin gereken tarihi ayardaki eşik kadar (satin-alma.ihtiyac-kayma-gun) ileri ya da öne kayınca;
+  // malzeme başına günde bir. Satın almacıya termin takibi; malzemenin açık talebini açana ve talep edene ayrı tür (yolu Taleplerim).
+  'satin-alma.ihtiyac-kaydi': {
+    baslik: 'Malzemenin ihtiyaç tarihi kaydı', onem: 'uyari', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/siparisler', varsayilan: { mesaj: false, eposta: false },
+  },
+  'satin-alma.talep-ihtiyaci-kaydi': {
+    baslik: 'Talebindeki malzemenin ihtiyaç tarihi kaydı', onem: 'bilgi', alanIslemler: [], yol: '/taleplerim', varsayilan: { mesaj: false, eposta: false },
+  },
   // 2432: satın alma hatırlatmaları. Satın almanın periyodik işi açar, koşul kalkınca kapatır (tek kayıt tek hatırlatma).
   'satin-alma.hatirlatma-ihtiyac-yaklasiyor': { baslik: 'Talebin ihtiyaç tarihi yaklaşıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
   'satin-alma.hatirlatma-taslak-bekliyor': { baslik: 'Talep taslakta bekliyor', onem: 'bilgi', sinif: 'hatirlatma', alanIslemler: ['satin-alma.yaz'], yol: '/satin-alma/talepler', varsayilan: { mesaj: false, eposta: false } },
