@@ -82,7 +82,7 @@ export function HaftalikRapor() {
       <OzetSeridi etiket="Haftanın özeti">
         <SayiKarti baslik="Tamamlanan emir" simge="check" sayi={o.tamamlanan} altMetin={`${String(o.bitenAdim)} adım bitti`} />
         <SayiKarti
-          baslik="Zamanında" simge="clock" sayi={o.zamaninda === null ? null : undefined} metin={yuzde(o.zamaninda) ?? undefined}
+          baslik="Termininde biten" simge="clock" sayi={o.zamaninda === null ? null : undefined} metin={yuzde(o.zamaninda) ?? undefined}
           altMetin={o.terminiYok > 0 ? `termini olmayan ${String(o.terminiYok)} emir sayılmadı` : 'bitiş günü termine göre'}
         />
         <SayiKarti baslik="Sağlam adet" simge="box" sayi={o.saglam} altMetin={hurdaMetni(r)} />
@@ -93,7 +93,7 @@ export function HaftalikRapor() {
       </OzetSeridi>
       <Kart baslik="Gecikmedeki işler (hafta sonu)">
         {r.gecikenGruplari.length > 0 && <p className="tc-haftalik-gruplar">{r.gecikenGruplari.map((g) => <Rozet key={g.ad} ton="pasif">{`${g.ad} ${String(g.sayi)}`}</Rozet>)}</p>}
-        <Tablo etiket="Gecikmedeki işler" sutunlar={GECIKEN_SUTUN} satirlar={r.gecikenler} satirAnahtari={(s) => `${s.yol}:${s.no}`} bosMesaj="Gecikmede iş yok." />
+        <Tablo etiket="Gecikmedeki işler" sutunlar={GECIKEN_SUTUN} satirlar={r.gecikenler} satirAnahtari={(s) => `${s.yol}:${s.no}`} bosMesaj={r.ozet.geciken === null ? 'Gecikme verisi yok.' : 'Gecikmede iş yok.'} />
         <p className="tc-haftalik-baglanti"><Link to="/bildirim-merkezi/acik-takipler">Gecikme tablosunun tamamı</Link></p>
       </Kart>
       <Kart baslik="Tamamlanan emirler">

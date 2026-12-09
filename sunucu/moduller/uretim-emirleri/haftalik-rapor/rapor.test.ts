@@ -70,4 +70,70 @@ describe('haftalık rapor (4318, gerçek PostgreSQL)', () => {
     const h = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2026-W48' }, an));
     assert.equal(h.sonraki, '2026-W49');
   });
+
+  // 2030-W02: Pazartesi 2030-01-07 ... Pazar 2030-01-13 (tesis saati). Gelecek hafta 2030-01-14 ... 2030-01-20.
+  test('sayım: tamamlanan, zamanında, termini yok, sağlam ve hurda; hafta sınırı tesis saatiyle; iptal, açık ve deneme emri yok', async () => {
+    const sahip = vt().sahip;
+    const t = (gun: string, saat: number, dakika = 0) => new Date(tesisGunBasi(gun) + saat * 3_600_000 + dakika * 60_000);
+    const im = (await sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('HR-IM', 'Deneme merkezi') RETURNING id"))!.id;
+    const ist = (await sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ('HR-IST', 'ORN-Torna 1', $1, true) RETURNING id", [im]))!.id;
+    await sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('HR-', 0) ON CONFLICT (onek) DO NOTHING");
+    const kart = (await sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('hr-1', 'mamul', 'HR-', 1, 'aktif', $1, $2, $2) RETURNING no`, [JSON.stringify({ id: 'hr-1', com: { ad: 'ORN-Mamul' } }), yoneticiId]))!.no;
+    const tip = (await sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('HRT', 'Torna', 'TAL') RETURNING id"))!.id;
+    interface Emir { no: string; durum?: string; teslim?: string | null; bitis?: Date | null; saglam?: number | null; ust?: number | null; ustKayit?: boolean; adet?: number }
+    const emir = async (e: Emir): Promise<number> => {
+      const durum = e.durum ?? 'bitti';
+      const bitti = durum === 'bitti';
+      return (await sahip.tek<{ id: number }>(
+        `INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no, istasyon_id, durum, teslim, baslama, bitis, iptal, saglam_adet, ust_emir_id,
+                                  bolunme_sira, ust_kayit)
+         VALUES ($1, 'ORN-P', $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15) RETURNING id`,
+        [e.no, `ORN-Parça ${e.no}`, e.adet ?? 10, yoneticiId, kart, ist, durum, e.teslim ?? null, durum === 'bitti' || durum === 'basladi' ? t('2030-01-02', 8) : null,
+          bitti ? e.bitis ?? null : null, durum === 'iptal' ? t('2030-01-08', 9) : null, bitti ? e.saglam ?? 10 : null, e.ust ?? null, e.ust ? 1 : null, e.ustKayit ?? false]))!.id;
+    };
+    const neden = (await sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('HR-H', 'Deneme hurdası', 950) RETURNING id"))!.id;
+    const hurda = (emirId: number, adet: number) => sahip.sorgu(
+      "INSERT INTO uretim_sayimi (emir_id, kisi_id, istasyon_id, tur, adet, hurda_nedeni_id, duzeltme) VALUES ($1, $2, $3, 'hurda', $4, $5, $6)",
+      [emirId, yoneticiId, ist, adet, neden, adet < 0]);
+    const adim = (emirId: number, sira: number, bitis: Date | null, istasyonId: number | null = ist) => sahip.sorgu(
+      `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, istasyon_id, durum, baslama, bitis, saglam_adet)
+       VALUES ($1, $2, $3, $4, 'Adım', $5, $6, $7, $8, $9)`,
+      [emirId, sira, sira * 10, tip, istasyonId, bitis === null ? 'bekliyor' : 'tamam', bitis === null ? null : t('2030-01-02', 8), bitis, bitis === null ? null : 10]);
+
+    const e1 = await emir({ no: 'HR-1', teslim: '2030-01-09', bitis: t('2030-01-09', 10), saglam: 9 });
+    await hurda(e1, 2);
+    await hurda(e1, -1);
+    await adim(e1, 1, t('2030-01-08', 15));
+    await adim(e1, 2, t('2030-01-09', 10));
+    await adim(e1, 3, t('2030-01-09', 11), null);
+    await emir({ no: 'HR-2', teslim: '2030-01-08', bitis: t('2030-01-09', 1), saglam: 5 });
+    await emir({ no: 'HR-3', teslim: null, bitis: t('2030-01-13', 23, 30), saglam: 7 });
+    await emir({ no: 'HR-4', teslim: '2030-01-13', bitis: t('2030-01-14', 0, 30) });
+    await emir({ no: 'HR-5', durum: 'iptal', teslim: '2030-01-09' });
+    await emir({ no: 'HR-6', durum: 'planli', teslim: '2030-01-09' });
+    const ana = await emir({ no: 'HR-7', teslim: '2030-01-12', bitis: t('2030-01-12', 9), saglam: 20, ustKayit: true, adet: 0 });
+    const parti = await emir({ no: 'HR-7/1', teslim: '2030-01-12', bitis: t('2030-01-11', 9), saglam: 20, ust: ana });
+    await hurda(parti, 3);
+    await adim(parti, 1, t('2030-01-11', 9));
+    const deneme = await emir({ no: 'HR-8', teslim: '2030-01-09', bitis: t('2030-01-09', 12) });
+    await sahip.sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [String(deneme), yoneticiId]);
+    await adim(e1, 4, t('2030-01-14', 9));
+    // Gelecek hafta: açık emir (biri bitmiş iki adım), taslak gelmez, termini bu hafta olan gelmez.
+    const g1 = await emir({ no: 'HR-9', durum: 'planli', teslim: '2030-01-15' });
+    await adim(g1, 1, t('2030-01-10', 9));
+    await adim(g1, 2, null);
+    await adim(g1, 3, null);
+    await emir({ no: 'HR-10', durum: 'taslak', teslim: '2030-01-15' });
+
+    const r = await vt().vt.tx((db) => haftalikRapor(db, { hafta: '2030-W02' }, t('2030-01-20', 9)));
+    assert.deepEqual(r.tamamlananlar.map((e) => [e.emirNo, e.bitis, e.sapma]), [
+      ['HR-2', '2030-01-09', 1], ['HR-1', '2030-01-09', 0], ['HR-7', '2030-01-12', 0], ['HR-3', '2030-01-13', null],
+    ], 'partisi ayrı sayılmaz; Pazar 23:30 bu hafta, Pazartesi 00:30 sonraki hafta; termin+1 01:00 geç');
+    assert.deepEqual(r.tamamlananlar.map((e) => [e.saglam, e.hurda]), [[5, 0], [9, 1], [20, 3], [7, 0]], 'partinin hurdası kök emre');
+    assert.deepEqual(r.ozet, { tamamlanan: 4, zamaninda: 2 / 3, terminiYok: 1, saglam: 41, hurda: 4, bitenAdim: 5, geciken: null, nedensiz: null });
+    assert.deepEqual(r.istasyonlar, [{ ad: 'ORN-Torna 1', adim: 4 }, { ad: 'İstasyonsuz adım', adim: 1 }]);
+    assert.deepEqual(r.gelecek.map((e) => [e.emirNo, e.termin, e.kalanAdim, e.planBitis, e.risk]), [['HR-9', '2030-01-15', 2, null, false]]);
+  });
 });

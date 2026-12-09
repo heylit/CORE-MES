@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
-import { gecenHafta, gununHaftasi, haftaAraligi, komsuHaftalar } from './kurallar.ts';
+import { gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planRiski, sapmaGunu, sonrakiHafta } from './kurallar.ts';
 
 // 4318: hafta sınırları. An hep dışarıdan verilir.
 describe('haftalık rapor kuralları (4318)', () => {
@@ -29,5 +29,31 @@ describe('haftalık rapor kuralları (4318)', () => {
     assert.deepEqual(komsuHaftalar(gununHaftasi('2026-12-02'), an), { onceki: '2026-W48', sonraki: null });
     assert.deepEqual(komsuHaftalar(gununHaftasi('2026-11-25'), an), { onceki: '2026-W47', sonraki: '2026-W49' });
     assert.equal(komsuHaftalar(gununHaftasi('2026-01-01'), an).onceki, '2025-W52');
+  });
+
+  test('sapma ve pencere: termin+1 günü 01:00 geç, Pazar 23:30 o haftada; pencere tesis gün başlarıdır', () => {
+    const t = (gun: string, saat: number, dakika = 0) => new Date(tesisGunBasi(gun) + saat * 3_600_000 + dakika * 60_000).toISOString();
+    assert.equal(sapmaGunu(t('2030-01-09', 1), '2030-01-08'), 1);
+    assert.equal(sapmaGunu(t('2030-01-08', 23, 59), '2030-01-08'), 0);
+    assert.equal(sapmaGunu(t('2030-01-07', 9), '2030-01-08'), -1);
+    assert.equal(sapmaGunu(t('2030-01-07', 9), null), null);
+    const p = haftaPenceresi(gununHaftasi('2030-01-09'));
+    assert.deepEqual([p.bas.getTime(), p.son.getTime()], [tesisGunBasi('2030-01-07'), tesisGunBasi('2030-01-14')]);
+    const pazar = Date.parse(t('2030-01-13', 23, 30));
+    assert.ok(pazar >= p.bas.getTime() && pazar < p.son.getTime());
+    assert.equal(sonrakiHafta(gununHaftasi('2030-01-09')).hafta, '2030-W03');
+  });
+
+  test('özet: oran yalnız terminli emirden, boş hafta null; bilinmeyen sağlam toplamı boşaltmaz; plan bitişi termini aşınca risk', () => {
+    const t = (gun: string, saat: number) => new Date(tesisGunBasi(gun) + saat * 3_600_000).toISOString();
+    assert.deepEqual(ozetle([]), { tamamlanan: 0, zamaninda: null, terminiYok: 0, saglam: null, hurda: null });
+    assert.deepEqual(ozetle([{ saglam: null, hurda: 0, termin: null, bitis: t('2030-01-09', 9) }]), { tamamlanan: 1, zamaninda: null, terminiYok: 1, saglam: null, hurda: 0 });
+    assert.deepEqual(ozetle([
+      { saglam: 5, hurda: 1, termin: '2030-01-09', bitis: t('2030-01-09', 9) },
+      { saglam: null, hurda: 2, termin: '2030-01-08', bitis: t('2030-01-09', 1) },
+    ]), { tamamlanan: 2, zamaninda: 0.5, terminiYok: 0, saglam: 5, hurda: 3 });
+    assert.equal(planRiski(t('2030-01-16', 1), '2030-01-15'), true);
+    assert.equal(planRiski(t('2030-01-15', 23), '2030-01-15'), false);
+    assert.equal(planRiski(null, '2030-01-15'), false);
   });
 });

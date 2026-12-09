@@ -28,7 +28,7 @@ describe('haftalık rapor (4318)', () => {
   it('boş hafta: bölümler boş metinle, sonraki hafta kapalı; önceki hafta adresle istenir', async () => {
     const yollar = kur((yol) => (yol.includes('W48') ? { ...BOS, hafta: '2026-W48', baslangic: '2026-11-23', bitis: '2026-11-29', onceki: '2026-W47', sonraki: '2026-W49' } : BOS));
     expect(await screen.findByText('Bu hafta tamamlanan emir yok.')).toBeTruthy();
-    expect(screen.getByText('Gecikmede iş yok.')).toBeTruthy();
+    expect(screen.getByText('Gecikme verisi yok.'), 'gecikme sayısı null iken "yok" denmez').toBeTruthy();
     expect(screen.getByText('Gelecek hafta termini olan açık emir yok.')).toBeTruthy();
     expect((screen.getByRole('button', { name: 'Sonraki hafta' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: 'Önceki hafta' }));
