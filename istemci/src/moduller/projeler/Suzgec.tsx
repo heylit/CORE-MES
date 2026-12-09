@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { OperasyonTipleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { EMIR_TURLERI, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TURLER, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { IsaretKutusu } from '../../ortak/arayuz/index.ts';
 import { ApiHatasi, api } from '../../ortak/veri/api.ts';
 import './projeler.css';
@@ -33,7 +33,7 @@ export function SuzgecAlanlari({ deger, degisti, isEmriDuzeyi }: { deger: Suzgec
       <fieldset className="tc-form-tam tc-prj-suzgec">
         <legend>Hangi emir türlerinde açılsın</legend>
         <div className="tc-prj-bag">
-          {EMIR_TURLERI.map((t) => (
+          {ELLE_SECILEN_TURLER.map((t) => (
             <IsaretKutusu
               key={t} etiket={EMIR_TURU_ADLARI[t]} checked={deger.emirTurleri.includes(t)}
               onChange={(e) => { degisti({ ...deger, emirTurleri: ac(deger.emirTurleri, t, e.target.checked) }); }}

@@ -8,12 +8,12 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SiparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
-import type { TerminOnerileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliListeCevabi, TakvimPartileriCevabi, TerminOnerileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { TAKVIM_ADET_TAM_DEGIL, TAKVIM_ROTA_BEKLIYOR, takvimDagitimUyarisi } from './siparis-acilisi-kurallar.ts';
+import { TAKVIM_ADET_TAM_DEGIL, TAKVIM_ROTA_BEKLIYOR, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_IKI_KEZ, TAKVIM_SATIRI_YABANCI, takvimAdediFarkli, takvimDagitimUyarisi } from './siparis-acilisi-kurallar.ts';
 
 // 4323 a (D2): sipariş kaleminin teslim takvimi onayda emri partilere dağıtır; termin zinciri satır başına yürür. Tarihler sabittir (now() yok),
 // veriler uydurmadır (ORN- kodlu).
@@ -131,6 +131,11 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     }
     const a = await acilis(s.id);
     assert.deepEqual(a.satirlar.map((x) => [x.kalemSira, x.takvim?.length, x.dagitimUyarisi]), [[1, 2, null], [2, 0, null], [3, 1, null]]);
+    // 4323 D4b: emir listesi partinin takvim satırını taşır (proje "Siparişler" kartı partiyi satırın termininden ölçer).
+    const liste = await tamam<AdimliListeCevabi>(c.yazan, 'GET', '/adimli-emirler');
+    const idler = (await emirler(s.satirlar[0]!)).map((e) => e.id);
+    assert.deepEqual(liste.emirler.filter((e) => idler.includes(e.id)).map((e) => [e.id, e.siparisTakvimId]).sort((x, y) => Number(x[0]) - Number(y[0])),
+      idler.map((id, i) => [id, i === 0 ? null : s.takvim[0]![i - 1]]));
   });
 
   test('4323 dağıtım reddi: rota bekleyen emir ve tam sayı olmayan takvim adedi; onay geçer, tek emir dağıtılmadan kalır, uyarı nedeniyle okunur', async () => {
@@ -194,5 +199,107 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     // Elle değişmiş parti yeniden bağlanınca kalemin değil satırın terminine bağlanır.
     await tamam(c.yazan, 'POST', `/adimli-emirler/${p3!.id}/teslim-bagla`, { surum: await surum('uretim_emri', p3!.id) });
     assert.deepEqual((await emirler(s.satirlar[0]!)).find((e) => e.id === p3!.id)?.teslim, '2027-01-22');
+  });
+  // 4323 D3b: Bölme penceresinden takvime bağlanan dağıtım. Onaydaki dağıtım yalnız bu kurulumda tetikleyiciyle reddedilir; emir takvimli
+  // kalemde dağıtılmamış kalır (bugün rota sonradan gelen ya da dağıtımı reddedilen emrin durumu).
+  async function dagitilmamis(takvim: readonly (readonly [string, string])[], ekKalem = false): Promise<{ s: Awaited<ReturnType<typeof siparisOnayla>>; ana: Emir }> {
+    const urun = await rotaliUrun();
+    const ret = async () => {
+      await o().sahip.sorgu(`CREATE FUNCTION orn_bag_reddi() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN IF NEW.siparis_takvim_id IS NOT NULL THEN RAISE EXCEPTION 'deneme reddi' USING ERRCODE = '23514'; END IF; RETURN NEW; END $$`);
+      await o().sahip.sorgu('CREATE TRIGGER orn_bag_reddi BEFORE UPDATE OF siparis_takvim_id ON uretim_emri FOR EACH ROW EXECUTE FUNCTION orn_bag_reddi()');
+    };
+    const toplam = takvim.reduce((t, [a]) => t + Number(a), 0);
+    const kalemler: Kalem[] = [{ malzemeNo: urun, miktar: String(toplam), termin: takvim.at(-1)![1], takvim }];
+    if (ekKalem) kalemler.push({ malzemeNo: urun, miktar: '4', termin: '2027-01-25', takvim: [['2', '2027-01-21'], ['2', '2027-01-25']] });
+    try {
+      const s = await siparisOnayla(kalemler, ret);
+      const [ana] = await emirler(s.satirlar[0]!);
+      return { s, ana: ana! };
+    } finally {
+      await o().sahip.sorgu('DROP TRIGGER IF EXISTS orn_bag_reddi ON uretim_emri');
+      await o().sahip.sorgu('DROP FUNCTION IF EXISTS orn_bag_reddi()');
+    }
+  }
+  const takvimPartileri = (id: number) => tamam<TakvimPartileriCevabi>(c.yazan, 'GET', `/adimli-emirler/${String(id)}/takvim-partileri`);
+  type Parti = { adet: number; takvimId?: number; teslim?: string | null };
+  const dagit = async (id: number, partiler: readonly Parti[]) => istek(c.yazan, 'POST', `/adimli-emirler/${String(id)}/partilere-dagit`, { surum: await surum('uretim_emri', id), partiler });
+
+  test('4323 D3b Bölme: varsayılan partiler takvimden; satıra bağlı parti satırın termini ve bağlı, elle teslim bağsız, boş teslim ana emrinki (bugünkü gibi bağsız); dağıtılmış emirde varsayılan yok', async () => {
+    const { s, ana } = await dagitilmamis([['4', '2027-01-10'], ['6', '2027-01-20'], ['5', '2027-01-24']]);
+    assert.deepEqual([ana.ustKayit, ana.takvim, ana.teslim], [false, null, '2027-01-24']);
+    const [t1, t2, t3] = s.takvim[0]!;
+    assert.deepEqual((await takvimPartileri(ana.id)).partiler, [
+      { takvimId: t1, adet: 4, termin: '2027-01-10' }, { takvimId: t2, adet: 6, termin: '2027-01-20' }, { takvimId: t3, adet: 5, termin: '2027-01-24' },
+    ]);
+    const r = await dagit(ana.id, [{ adet: 4, takvimId: t1! }, { adet: 6, takvimId: t2!, teslim: '2027-01-18' }, { adet: 3, teslim: '2027-01-22' }, { adet: 2, teslim: null }]);
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(await partiler(s.satirlar[0]!), [
+      [4, '2027-01-10', t1, true], [6, '2027-01-18', t2, false], [3, '2027-01-22', null, false], [2, '2027-01-24', null, false],
+    ]);
+    assert.deepEqual((await takvimPartileri(ana.id)).partiler, [], 'üst kayıt');
+    // Bağı kopan partinin satırı açık emre bağlı sayılır; yeniden bağlanınca satırın terminine döner (D2 ucu).
+    const p2 = (await emirler(s.satirlar[0]!)).find((e) => e.takvim === t2)!;
+    await tamam(c.yazan, 'POST', `/adimli-emirler/${String(p2.id)}/teslim-bagla`, { surum: await surum('uretim_emri', p2.id) });
+    assert.equal((await emirler(s.satirlar[0]!)).find((e) => e.id === p2.id)?.teslim, '2027-01-20');
+  });
+
+  test('4323 D3b Bölme redleri: adet satırdan farklı, başka kalemin satırı ve aynı satır iki kez 400; açık emre bağlı satır 409 ve varsayılan yok; başlangıçtan önceki parti teslimi 400; red emri dağıtmaz', async () => {
+    const { s, ana } = await dagitilmamis([['4', '2027-01-10'], ['6', '2027-01-20']], true);
+    const [t1, t2] = s.takvim[0]!;
+    const yabanci = s.takvim[1]![0]!;
+    const red = async (partiler: readonly Parti[], kod: number, ileti: string) => {
+      const r = await dagit(ana.id, partiler);
+      assert.equal(r.statusCode, kod, r.body);
+      assert.match(r.body, new RegExp(ileti.slice(0, 30).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    };
+    await red([{ adet: 5, takvimId: t1! }, { adet: 5 }], 400, takvimAdediFarkli(1));
+    await red([{ adet: 2, takvimId: yabanci }, { adet: 8 }], 400, TAKVIM_SATIRI_YABANCI);
+    await red([{ adet: 4, takvimId: t1! }, { adet: 4, takvimId: t1! }, { adet: 2 }], 400, TAKVIM_SATIRI_IKI_KEZ);
+    // İkinci kalemin emri dağıtılmamış; onun satırını elle bu kalemin satırına bağlamak yabancıdır, açık emre bağlı satır için ana emrin kendisi bağlanır.
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_takvim_id = $2 WHERE id = $1', [ana.id, t2]);
+    assert.deepEqual((await takvimPartileri(ana.id)).partiler, []);
+    await red([{ adet: 4 }, { adet: 6, takvimId: t2! }], 409, TAKVIM_SATIRI_BAGLI);
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_takvim_id = NULL WHERE id = $1', [ana.id]);
+    // Test bakışı (D3b danışma): parti teslimi emrin başlangıcından önce olamaz; satırsız ve satırlı partide aynı ret, alan adıyla.
+    await o().sahip.sorgu("UPDATE uretim_emri SET baslangic = '2027-01-15' WHERE id = $1", [ana.id]);
+    const once = await dagit(ana.id, [{ adet: 4, teslim: '2027-01-12' }, { adet: 6 }]);
+    assert.equal(once.statusCode, 400, once.body);
+    assert.match(once.body, /Parti 1: /);
+    assert.equal((await dagit(ana.id, [{ adet: 4, takvimId: t1! }, { adet: 6 }])).statusCode, 400, 'satırın termini 10.01 başlangıçtan önce');
+    await o().sahip.sorgu('UPDATE uretim_emri SET baslangic = NULL WHERE id = $1', [ana.id]);
+    assert.deepEqual((await emirler(s.satirlar[0]!)).map((e) => [e.ust, e.adet, e.ustKayit]), [[null, 10, false]], 'red dağıtmaz');
+    assert.equal((await takvimPartileri(ana.id)).partiler.length, 2);
+  });
+
+  test('4323 D3b sıra (Risk n1, k1): kalem takvimi değişirken Bölme emri kilitlemeden sipariş kilidini bekler, değişen satırı okur; eski adetle bağlanmaz', async () => {
+    const { s, ana } = await dagitilmamis([['4', '2027-01-10'], ['6', '2027-01-20']]);
+    const [t1, t2] = s.takvim[0]!;
+    let bolme: ReturnType<typeof dagit> | undefined;
+    const govde = [{ adet: 4, takvimId: t1! }, { adet: 6, takvimId: t2! }];
+    const emirSurumu = await surum('uretim_emri', ana.id);
+    await o().vt.tx(async (db) => {
+      // Kalem yazısı siparişi FOR UPDATE kilitler (siparisGuncelle); burada aynı kilit ve takvim yazısı elle tutulur.
+      await db.sorgu('SELECT id FROM siparisler_siparis WHERE id = $1 FOR UPDATE', [s.id]);
+      await db.sorgu('UPDATE siparisler_teslim_takvimi SET adet = 5 WHERE id = ANY($1::int[])', [[t1, t2]]);
+      bolme = app.inject({
+        method: 'POST', url: `/api/adimli-emirler/${String(ana.id)}/partilere-dagit`, payload: { surum: emirSurumu, partiler: govde },
+        headers: { cookie: c.yazan, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() },
+      }) as unknown as ReturnType<typeof dagit>;
+      for (let tur = 0; ; tur += 1) {
+        // Uygulama rolü yalnız kendi oturumlarının sorgusunu görür; bekleyen Bölme isteği de o roldedir.
+        const bekleyen = await o().vt.tek<{ sayi: number }>(
+          "SELECT count(*)::int AS sayi FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%FOR SHARE OF s%'");
+        if ((bekleyen?.sayi ?? 0) > 0) break;
+        if (tur > 400) throw new Error('Bölme sipariş kilidini beklemedi');
+        await new Promise((bitti) => setTimeout(bitti, 10));
+      }
+      // Risk k1: sipariş onayı gibi bu işlem de sipariş kilidinin altında emre yazar; Bölme emri kilitlememiş olmalı (yoksa kilitlenme döngüsü).
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE NOWAIT', [ana.id]);
+    });
+    const r = await bolme!;
+    assert.equal(r.statusCode, 400, r.body);
+    assert.match(r.body, /Parti 1 adedi teslim satırının adedinden farklı/);
+    assert.deepEqual((await emirler(s.satirlar[0]!)).map((e) => [e.ust, e.ustKayit, e.takvim]), [[null, false, null]]);
   });
 });

@@ -392,7 +392,7 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await gonder(operator, `/projeler/${p.id}/bitis-bagla`, { surum: 1 })).statusCode, 403);
   });
 
-  test('3244 projenin sipariş kalemleri: termin siparişten (bağlı), parti ve malzeme; fiyat gelmez; siparişsiz projede boş', async () => {
+  test('3244 projenin sipariş kalemleri: termin siparişten (bağlı), parti, malzeme ve teslim takvimi (4323 D4b); fiyat gelmez; siparişsiz projede boş', async () => {
     const s = await siparisAc(await firmaAc('Deneme Müşteri KL'), true);
     const p = (await siparistenAc(yonetici, s.id, { kod: 'KLM.1', ad: 'Kalemli' })).json<Proje>();
     const c = await oku(yonetici, `/projeler/${p.id}/siparis-kalemleri`);
@@ -402,6 +402,11 @@ describe('projeler (gerçek PostgreSQL, gerçek giriş)', () => {
     const [kalem] = k.siparisler[0]?.kalemler ?? [];
     assert.deepEqual([kalem?.termin, kalem?.terminElle, kalem?.partiler, kalem?.miktar], [s.termin, false, [], '10.000']);
     assert.equal(kalem !== undefined && 'birimFiyat' in kalem, false, 'fiyat taşınmaz');
+    assert.deepEqual(kalem?.takvim, [], '4323 D4b: takvimsiz kalem');
+    // 4323 D4b: kalemin teslim takvimi sırasıyla gelir (adet ve termin; ekran satır başına gösterir).
+    await ortam!.sahip.sorgu("INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin) VALUES ($1, 1, 4, '2027-01-10'), ($1, 2, 6, '2027-01-20')", [kalem!.id]);
+    const t = (await oku(yonetici, `/projeler/${p.id}/siparis-kalemleri`)).json<ProjeSiparisKalemleriCevabi>().siparisler[0]?.kalemler[0]?.takvim;
+    assert.deepEqual(t?.map((x) => [x.sira, Number(x.adet), x.termin]), [[1, 4, '2027-01-10'], [2, 6, '2027-01-20']]);
     const elle = await eskiProjeAc('KLM.ELLE', 'Siparişsiz');
     const bos = await oku(yonetici, `/projeler/${elle.id}/siparis-kalemleri`);
     assert.deepEqual(bos.json(), { enGecTermin: null, siparisler: [] });

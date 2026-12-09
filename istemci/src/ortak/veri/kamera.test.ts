@@ -75,3 +75,25 @@ describe('goruntudenOku', () => {
     expect(await oku()).toBeNull();
   });
 });
+
+describe('useKamera', () => {
+  it('4345: yeniden çizim akışı videoya yeniden atamaz (görüntü her okutmada baştan yüklenmez)', async () => {
+    const { renderHook, act } = await import('@testing-library/react');
+    vi.resetModules();
+    const { useKamera } = await import('./kamera.ts');
+    const akis = { getTracks: () => [] } as unknown as MediaStream;
+    vi.stubGlobal('navigator', { mediaDevices: { getUserMedia: vi.fn(() => Promise.resolve(akis)) } });
+    let atama = 0;
+    let deger: MediaStream | null = null;
+    const video = { readyState: 0, play: () => Promise.resolve(),
+      get srcObject() { return deger; }, set srcObject(a: MediaStream | null) { atama += 1; deger = a; } } as unknown as HTMLVideoElement;
+    // Çağıran her çizimde yeni `okundu` verir (KodOkuyucu böyle).
+    const { result, rerender } = renderHook(({ n }: { n: number }) => useKamera(() => n), { initialProps: { n: 0 } });
+    result.current.video.current = video;
+    await act(async () => { await result.current.ac(); });
+    expect(atama).toBe(1);
+    for (let n = 1; n <= 5; n += 1) rerender({ n });
+    expect(atama).toBe(1);
+    act(() => { result.current.kapat(); });
+  });
+});

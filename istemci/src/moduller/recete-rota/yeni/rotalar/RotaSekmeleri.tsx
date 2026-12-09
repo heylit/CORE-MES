@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { EMIR_TURLERI, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import type { EMIR_TURLERI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TURLER, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Simge } from '../../../../ortak/arayuz/index.ts';
@@ -102,7 +103,7 @@ export function useRotaSekmeleri(r: RotaEkrani, urunId: string): Parcalar {
   const turSecimi = (
     <>
       <span className="tc-rr1-rv-row" role="group" aria-label="Bu rotayı kullanan emir türleri">
-        {EMIR_TURLERI.map((t) => (
+        {ELLE_SECILEN_TURLER.map((t) => (
           <IsaretKutusu key={t} etiket={EMIR_TURU_ADLARI[t]} checked={turler.includes(t)}
             onChange={(e) => { setTurler(e.target.checked ? [...turler, t] : turler.filter((x) => x !== t)); }} />
         ))}

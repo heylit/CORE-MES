@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { EMIR_TURU_ADLARI, type EMIR_TURLERI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { EMIR_TURU_ADLARI, type ELLE_SECILEN_TURLER } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useParams } from 'react-router-dom';
 import type { KarsilamaYolu, SiparisAyrintisi, SiparisBirimi, SiparisBirimleriCevabi, SiparisEkleGovdesi, SiparisGuncelleGovdesi, SiparisRevizyonGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
@@ -25,7 +25,7 @@ import './siparisler.css';
 
 // 3429-4 (3429-2 E b): kalem siparişte partilere bölünmez; onayda tek seri emir açılır, bölme üretim emrinde yapılır. Eski kayıtların
 // partileri değişmeden geri gider (rotaId null: emir türünün rotası; elle seçilmiş eski rota korunur).
-type EmirTuru = (typeof EMIR_TURLERI)[number];
+type EmirTuru = (typeof ELLE_SECILEN_TURLER)[number];
 interface PartiDegeri { anahtar: number; emirTuru: EmirTuru; adet: string; rotaId: number | null }
 let partiSayaci = 0;
 const partiAnahtari = (): number => ++partiSayaci;
@@ -107,7 +107,8 @@ function ilkDegerler(s: SiparisAyrintisi | null): Degerler {
       birimFiyat: m.siparisBirimi !== null ? (m.siparisBirimi.birimFiyat === null ? '' : girdiMetni(m.siparisBirimi.birimFiyat)) : m.birimFiyat === null ? '' : girdiMetni(m.birimFiyat),
       termin: m.termin === null || m.termin === s.termin ? '' : m.termin,
       aciklama: m.aciklama ?? '',
-      partiler: m.partiler.map((p) => ({ anahtar: partiAnahtari(), emirTuru: p.emirTuru, adet: girdiMetni(p.adet), rotaId: p.rotaId })),
+      // 4322: kalem partisi kısıtı telafiyi kabul etmez; okunan tür elle seçilen türlerdendir.
+      partiler: m.partiler.map((p) => ({ anahtar: partiAnahtari(), emirTuru: p.emirTuru as EmirTuru, adet: girdiMetni(p.adet), rotaId: p.rotaId })),
       takvim: (m.teslimTakvimi ?? []).map((t) => ({ anahtar: takvimAnahtari(), id: t.id, adet: girdiMetni(t.adet), termin: t.termin })),
       karsilama: m.karsilama,
       eskiRevizyonGerekcesi: m.eskiRevizyonGerekcesi ?? '',
