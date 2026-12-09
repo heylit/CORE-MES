@@ -18,12 +18,14 @@ const oranSemasi = z.object({ evet: z.number().int().nonnegative(), payda: z.num
 export const teslimPerformansiSatiri = z.object({
   // Ölçü birimi: teslim takvimi satırı; takvimsiz kalemde kalem (takvimSira null).
   anahtar: z.string(),
-  belgeId: KIMLIK,
+  // Müşteri siparişi sayı kimlik, satın almada talep kimliği (uuid); ekran adresi taraf kurar.
+  belgeId: z.union([KIMLIK, z.uuid()]),
   belgeNo: z.string(),
   kalemSira: z.number().int().positive(),
   takvimSira: z.number().int().positive().nullable(),
-  firma: z.object({ id: KIMLIK, ad: z.string().nullable() }),
-  malzeme: z.object({ no: KIMLIK, kod: z.string().nullable(), ad: z.string().nullable() }),
+  // Satın almada firması kartsız teklif ve kataloğu olmayan kalem olabilir: kimlik boş, ad metinden.
+  firma: z.object({ id: KIMLIK.nullable(), ad: z.string().nullable() }),
+  malzeme: z.object({ no: KIMLIK.nullable(), kod: z.string().nullable(), ad: z.string().nullable() }),
   miktar: z.string(),
   termin: tarihSemasi.nullable(),
   fiiliGun: tarihSemasi.nullable(),

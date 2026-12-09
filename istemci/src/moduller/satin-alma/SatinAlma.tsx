@@ -11,6 +11,7 @@ import { OnayliListe } from './tedarikciler/OnayliListe.tsx';
 import { DisOperasyonlar } from './dis-operasyon/DisOperasyonlar.tsx';
 import { KgFiyatlari } from './kg-fiyat/KgFiyatlari.tsx';
 import { TedarikTerminleri } from './tedarik-termin/TedarikTerminleri.tsx';
+import { TeslimPerformansiEkrani } from '../../ortak/arayuz/TeslimPerformansi.tsx';
 import { SatinAlmaAnalizi } from './analiz/SatinAlmaAnalizi.tsx';
 import { acilisOku, merkezAdresi, merkeziBagla, type MerkezSayfasi } from './merkez/bagla.ts';
 import type { Role } from './merkez/roles.ts';
@@ -90,6 +91,11 @@ export function SiparislerSayfasi() {
       { anahtar: 'siparisler', baslik: 'Siparişler', simge: 'cart', ekran: () => <Merkez rol="buyer" sayfa="orders" yol="/satin-alma/siparisler" /> },
       // 2433: plandaki ihtiyaç, açık talep ve sipariş kalemi başına termin durumu (534 2 a, 533 a).
       { anahtar: 'termin', baslik: 'Termin takibi', simge: 'calendar', ekran: () => <TedarikTerminleri /> },
+      // 4324 D2: tedarikçi OTD / In-Full / OTIF; satış siparişleriyle aynı parça. Satır siparişin talebini sipariş bölümünde açar.
+      { anahtar: 'performans', baslik: 'Teslim performansı', simge: 'chart', ekran: () => (
+        <TeslimPerformansiEkrani uc="/satin-alma/teslim-performansi" anahtar={(q) => ['satin-alma', 'teslim-performansi', q]} firmaBasligi="Tedarikçi"
+          belgeAdresi={(x) => `/satin-alma/talepler?talep=${String(x.belgeId)}&bolum=order`} />
+      ) },
     ]} />
   );
 }

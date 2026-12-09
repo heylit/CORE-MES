@@ -1,7 +1,14 @@
 import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import type { TeslimPerformansiCevabi, TeslimPerformansiSatiri } from '#paylasilan/sozlesme/teslim-performansi.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { api } from '../veri/api.ts';
+import { sorguMetni } from '../veri/liste-durumu.ts';
 import { tarihMetni } from '../veri/zaman-metni.ts';
+import { Girdi } from './Alan.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
+import { FiltreCipleri } from './FiltreCipleri.tsx';
 import { Kart } from './Kart.tsx';
 import { OzetSeridi } from './OzetSeridi.tsx';
 import { Rozet, type RozetTonu } from './Rozet.tsx';
@@ -112,6 +119,62 @@ export function TeslimPerformansiGorunumu({ cevap, yukleniyor, hata, firmaBaslig
           />
         )}
       </Kart>
+    </>
+  );
+}
+
+// Ekran: dönem ve firma adreste durur (firma detayı "Ayrıntı" ile firmaId vererek açar; geri tuşu süzgeci geri getirir). Ters aralıkta
+// uç çağrılmaz. Taraf yalnız ucu, önbellek anahtarını ve belgenin adresini verir.
+const GUN = /^\d{4}-\d{2}-\d{2}$/;
+const donemOku = (x: string | null): Donem => DONEM_SECENEKLERI.find((d) => d.deger === x)?.deger ?? 'bu-ay';
+
+export function TeslimPerformansiEkrani({ uc, anahtar, firmaBasligi, belgeAdresi }: {
+  uc: string;
+  anahtar: (sorgu: object) => readonly unknown[];
+  firmaBasligi: string;
+  belgeAdresi: (s: TeslimPerformansiSatiri) => string;
+}) {
+  const [p, setP] = useSearchParams();
+  const git = useNavigate();
+  const bugun = tesisGunu(Date.now());
+  const donem = donemOku(p.get('donem'));
+  const elle = { baslangic: p.get('baslangic') ?? '', bitis: p.get('bitis') ?? '' };
+  const aralik = donem === 'aralik'
+    ? (GUN.test(elle.baslangic) && GUN.test(elle.bitis) && elle.baslangic <= elle.bitis ? elle : null)
+    : donemAraligi(donem, bugun);
+  const firmaId = Number(p.get('firmaId'));
+  const sorgu = aralik === null ? null : { ...aralik, ...(Number.isInteger(firmaId) && firmaId > 0 ? { firmaId } : {}) };
+  const cevap = useQuery({
+    queryKey: anahtar(sorgu ?? {}),
+    queryFn: () => api.get<TeslimPerformansiCevabi>(`${uc}${sorguMetni(sorgu ?? {})}`),
+    enabled: sorgu !== null,
+  });
+  const yaz = (degisen: Record<string, string>) => {
+    const y = new URLSearchParams(p);
+    for (const [k, v] of Object.entries(degisen)) { if (v === '') y.delete(k); else y.set(k, v); }
+    setP(y, { replace: true });
+  };
+  const donemSec = (d: Donem) => {
+    // Aralığa geçerken o anki dönem başlangıç olarak kalır; kullanıcı yalnız değiştirdiği ucu yazar.
+    const once = donem === 'aralik' ? elle : donemAraligi(donem, bugun);
+    yaz(d === 'aralik' ? { donem: d, ...once } : { donem: d === 'bu-ay' ? '' : d, baslangic: '', bitis: '' });
+  };
+  return (
+    <>
+      <div className="tc-tp-suzgec">
+        <FiltreCipleri etiket="Dönem" secenekler={DONEM_SECENEKLERI} secili={donem} sec={donemSec} />
+        {donem === 'aralik' && (
+          <>
+            <Girdi etiket="Başlangıç" type="date" value={elle.baslangic} onChange={(e) => { yaz({ baslangic: e.target.value }); }} />
+            <Girdi etiket="Bitiş" type="date" value={elle.bitis} onChange={(e) => { yaz({ bitis: e.target.value }); }}
+              hata={aralik === null && elle.baslangic !== '' && elle.bitis !== '' ? 'Bitiş başlangıçtan önce olamaz.' : undefined} />
+          </>
+        )}
+      </div>
+      <TeslimPerformansiGorunumu
+        cevap={sorgu === null ? undefined : cevap.data} yukleniyor={sorgu !== null && cevap.isPending} hata={cevap.error}
+        firmaBasligi={firmaBasligi} satirSec={(s) => { void git(belgeAdresi(s)); }} arac={{ csv: { ad: 'teslim-performansi' } }}
+      />
     </>
   );
 }

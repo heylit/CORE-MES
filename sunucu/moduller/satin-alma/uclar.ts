@@ -17,6 +17,8 @@ import { satinAlmaAnalizi } from './analiz.ts';
 import { CIZIM_OKUYAN_ISLEMLER, CIZIM_YAZAN_ISLEMLER, FIYAT_GOREN_ISLEMLER, KG_FIYATI_OKUR } from './kurallar.ts';
 import * as servis from './servis.ts';
 import * as istekFormu from './teklif-istek-formu.ts';
+import { teslimPerformansi } from './teslim-performansi.ts';
+import { teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
 
 const katalogParametresi = z.object({ id: z.guid() });
 
@@ -33,6 +35,9 @@ const FATURA_BAGLAR = ['satin-alma.yaz', 'satin-alma.fatura-bagla'] as const;
 export const uclar = [
   // İkinci menü sayaçları (şartname): oturum yeter, sayıyı kullanıcının yetkisine göre sunucu süzer.
   // Ana sayfa pano kartları (kart #489): oturum yeter, sayıyı kullanıcının işlemlerine göre sunucu süzer.
+  // 4324 D2: tedarikçi teslim performansı (OTD, In-Full, OTIF); fiyat taşımaz, satın almayı okuyan görür.
+  uc({ yontem: 'GET', yol: '/satin-alma/teslim-performansi', yetki: 'satin-alma.oku', sorgu: teslimPerformansiSorgusu, cevap: teslimPerformansiCevabi,
+    isle: ({ db, sorgu }) => teslimPerformansi(db, sorgu) }),
   uc({ yontem: 'GET', yol: '/satin-alma/ozet', yetki: 'oturum', sahiplik: 'yok', cevap: satinAlmaOzetiCevabi, isle: ({ db, kullanici }) => servis.panoOzeti(db, kullanici) }),
   // Dış operasyonlar sayfası (kart #542, D1 a): satın almayı okuyan ya da yazan görür.
   uc({

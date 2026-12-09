@@ -287,5 +287,3 @@
 
 /* 3996 a: sipariş birimli kalemde miktar iki satır: girilen birim, altında kartın birimindeki karşılığı. */
 .tc-sp-birimli { display: inline-grid; justify-items: end; gap: var(--b-1); }
-/* 4324: dönem çipleri ve aralık günleri tek satırda; dar ekranda alt satıra iner. */
-.tc-sp-tp-suzgec { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); margin-bottom: var(--b-3); }
