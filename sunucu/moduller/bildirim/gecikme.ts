@@ -6,8 +6,8 @@ import {
   GECIKME_KAPANIS_NEDENLERI, type GecikmeAksiyonEkleGovdesi, type GecikmeAksiyonYapildiGovdesi, type GecikmeKapanisNedeni, type GecikmeKaydiCevabi,
   type GecikmeNedenYazGovdesi, type GecikmeSorgusu,
 } from '#paylasilan/sozlesme/bildirim-gecikme.ts';
-import { KADEME_KAYNAKLARI, type KademeKaynagi } from '#paylasilan/sozlesme/bildirim-kademe.ts';
-import { gecikmeNedeniMi } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
+import { KADEME_KAYNAK_ANAHTARLARI, KADEME_KAYNAKLARI, type KademeKaynagi } from '#paylasilan/sozlesme/bildirim-kademe.ts';
+import { gecikmeNedeniMi, type GecikmeNedeni } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
 import { kisiAdlari, kisilerinIslemleri } from '../kisiler/disari.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { gecikmeNedenHatasi, gecikmeOnerisi, gecikmeyiGorebilir, hedefGecti } from './gecikme-kurallar.ts';
@@ -109,4 +109,53 @@ export async function gecikmeAksiyonuIsaretle(db: Db, kullanici: Kullanici, id: 
   if (!(await sg.aksiyonYapildi(db, id, g.yapildi, g.surum))) throw eskiSurum();
   await sg.surumArtir(db, kaynak, a.kayit, kullanici.id);
   return gecikmeKaydi(db, kullanici, { kaynak, kayit: a.kayit });
+}
+
+// --- Başka modüle özet (4318 haftalık rapor, 4324 OTD; disari.ts) ---
+
+export interface GecikmeOzetiSatiri {
+  kaynak: KademeKaynagi; kayit: string; kaynakAdi: string; grup: string; no: string; baslik: string; yol: string | null; sonGun: string | null;
+  gecikmeGun: number | null; kokNeden: GecikmeNedeni | null; acildi: string; kapandi: string | null; kapanisNedeni: GecikmeKapanisNedeni | null;
+}
+export interface GecikmeOzeti {
+  toplam: number;
+  nedensiz: number;
+  gruplar: { grup: string; sayi: number; nedensiz: number }[];
+  // En eski son günden başlayarak en çok `enCok` satır.
+  satirlar: GecikmeOzetiSatiri[];
+}
+export interface GecikmeOzetiSecenekleri {
+  // Bu anda açık olan gecikmeler (geçmiş hafta için haftanın sonu); verilmezse şimdi.
+  an?: Date;
+  enCok?: number;
+  kaynak?: KademeKaynagi;
+  kayitlar?: readonly string[];
+}
+
+// Sayılar da satırlar da yalnız okuyanın kaynağını okuyabildiği gecikmelerdendir (Risk g2, 4318 n1); başka modül kendi süzgecini kurmaz.
+// Gecikme günü ve yol takip sürerken takipten gelir (bugünkü değer), takip düşmüşse null.
+export async function gecikmeOzeti(db: Db, kullanici: Kullanici, s: GecikmeOzetiSecenekleri = {}): Promise<GecikmeOzeti> {
+  const kaynaklar = (s.kaynak === undefined ? KADEME_KAYNAK_ANAHTARLARI : [s.kaynak]).filter((k) => kaynagiOkuyabilir(kullanici, k));
+  const kayitlar = await sg.anindaAcik(db, kaynaklar, s.an ?? new Date(), s.kayitlar ?? null);
+  const satirlar = kayitlar.map((r): GecikmeOzetiSatiri => {
+    const kaynak = r.kaynak as KademeKaynagi;
+    return {
+      kaynak, kayit: r.kayit, kaynakAdi: KADEME_KAYNAKLARI[kaynak].ad, grup: KADEME_KAYNAKLARI[kaynak].grup, no: r.no, baslik: r.baslik, yol: r.yol,
+      sonGun: r.son_gun, gecikmeGun: r.gecikme_gun, kokNeden: r.kok_neden !== null && gecikmeNedeniMi(r.kok_neden) ? r.kok_neden : null,
+      acildi: r.acildi, kapandi: r.kapandi, kapanisNedeni: kapanisNedeni(r.kapanis_nedeni),
+    };
+  });
+  const gruplar = new Map<string, { grup: string; sayi: number; nedensiz: number }>();
+  for (const r of satirlar) {
+    const g = gruplar.get(r.grup) ?? { grup: r.grup, sayi: 0, nedensiz: 0 };
+    g.sayi += 1;
+    if (r.kokNeden === null) g.nedensiz += 1;
+    gruplar.set(r.grup, g);
+  }
+  return {
+    toplam: satirlar.length,
+    nedensiz: satirlar.filter((r) => r.kokNeden === null).length,
+    gruplar: [...gruplar.values()].sort((a, b) => b.sayi - a.sayi || a.grup.localeCompare(b.grup, 'tr')),
+    satirlar: satirlar.slice(0, s.enCok ?? 10),
+  };
 }

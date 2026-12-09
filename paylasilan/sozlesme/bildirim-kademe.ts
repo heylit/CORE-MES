@@ -86,7 +86,11 @@ export type GecikenlerimCevabi = z.output<typeof gecikenlerimCevabi>;
 
 // Açık takipler en çok 500 satırdır (en geciken önde); kesik true ise liste tam değildir.
 // Kimde: işi yapanlar, K4 ve sonrasında yöneticiler de (ad); kişi listesi yalnız bütün takipleri görene döner.
-export const acikTakiplerCevabi = z.object({ kayitlar: z.array(kademeTakipSatiri.extend({ kimde: z.array(z.string()) })), kesik: z.boolean() });
+export const acikTakiplerCevabi = z.object({
+  kayitlar: z.array(kademeTakipSatiri.extend({ kimde: z.array(z.string()) })), kesik: z.boolean(),
+  // Kişinin okuyabildiği, bağlı ama ayardan kapalı kademe kaynağı sayısı (boş tabloda ayar bağlantısı).
+  kapaliKaynak: z.number().int().nonnegative(),
+});
 export type AcikTakiplerCevabi = z.output<typeof acikTakiplerCevabi>;
 
 export const ACIK_TAKIP_EN_COK = 500;

@@ -237,3 +237,5 @@
 .tc-gecikme-defter li { display: flex; gap: var(--b-2); align-items: center; flex-wrap: wrap; }
 .tc-gecikme-yeni { display: grid; gap: var(--b-2); padding: var(--b-3); border: 1px solid var(--line); border-radius: var(--r-2); }
 .tc-gecikme-yeni-eylem { display: flex; gap: var(--b-2); justify-content: flex-end; }
+/* Boş Açık takipler: kapalı kaynak sayısı ve ayar bağlantısı (4319). */
+.tc-gecikme-kapali { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; margin: var(--b-3) 0 0; color: var(--muted); font-size: var(--yazi-s); }

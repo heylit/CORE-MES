@@ -12,7 +12,7 @@ const satir = (kayit: string, kademe: number, ek: object = {}) => ({
   kaynak: 'malzemeler.kart-onay', kayit, no: `ORN-MK-${kayit}`, baslik: `ORN-Kart onayı ${kayit}`, yol: '/malzemeler', sonGun: null, baslangic: '2030-01-02', kademe,
   gecikmeGun: kademe >= 3 ? kademe - 2 : null, kimde: ['ORN-Kişi 1'], kokNeden: null, aksiyon: null, ...ek,
 });
-const LISTE = { kesik: false, kayitlar: [
+const LISTE = { kesik: false, kapaliKaynak: 0, kayitlar: [
   satir('a', 4, { kokNeden: 'malzeme', aksiyon: { metin: 'ORN-Tedarikçi aranacak', sorumlu: 'ORN-Kişi 1', hedef: '2030-01-10', digerAcik: 1 } }),
   satir('b', 3), satir('c', 2),
 ] };

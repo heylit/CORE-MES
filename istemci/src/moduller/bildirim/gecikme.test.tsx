@@ -50,7 +50,7 @@ describe('gecikme tablosu sütunları (4319)', () => {
   });
 
   it('Açık takipler: Neden ve Aksiyon sütun başlıkları tabloda', async () => {
-    const cevap: AcikTakiplerCevabi = { kayitlar: [{ ...satir('a', {}), kimde: ['ORN-Kişi'] }], kesik: false };
+    const cevap: AcikTakiplerCevabi = { kayitlar: [{ ...satir('a', {}), kimde: ['ORN-Kişi'] }], kesik: false, kapaliKaynak: 0 };
     kur(<AcikTakipler />, (yol) => (yol === '/bildirim-kademe/acik-takipler' ? json(200, cevap) : json(404, {})));
     await screen.findByText('ORN-MK-a');
     expect(screen.getByRole('columnheader', { name: 'Neden' })).toBeTruthy();
@@ -114,7 +114,7 @@ describe('gecikme tablosu sütunları (4319)', () => {
   });
 
   it('Açık takipler: "Nedeni girilmemiş" cipi geciken nedensiz satırları sayar ve süzer', async () => {
-    const cevap: AcikTakiplerCevabi = { kesik: false, kayitlar: [
+    const cevap: AcikTakiplerCevabi = { kesik: false, kapaliKaynak: 0, kayitlar: [
       { ...satir('a', {}), kimde: [] }, { ...satir('b', { kokNeden: 'kalite' }), kimde: [] }, { ...satir('c', { kademe: 2, gecikmeGun: null }), kimde: [] },
     ] };
     kur(<AcikTakipler />, (yol) => (yol === '/bildirim-kademe/acik-takipler' ? json(200, cevap) : json(404, {})));
@@ -123,5 +123,15 @@ describe('gecikme tablosu sütunları (4319)', () => {
     fireEvent.click(cip);
     expect(screen.queryByText('ORN-MK-b')).toBeNull();
     expect(screen.getByText('ORN-MK-a')).toBeTruthy();
+  });
+
+  it('boş Açık takipler kapalı kaynak sayısını ve ayar bağlantısını gösterir; kapalı kaynak yoksa göstermez', async () => {
+    kur(<AcikTakipler />, () => json(200, { kesik: false, kapaliKaynak: 3, kayitlar: [] } satisfies AcikTakiplerCevabi));
+    expect((await screen.findByText(/Kapalı kaynak: 3\./)).textContent).toContain('takibe girmez');
+    expect(screen.getByRole('link', { name: 'Bildirim ayarları' }).getAttribute('href')).toBe('/bildirim-merkezi/yonetim?sekme=kademe');
+    cleanup();
+    kur(<AcikTakipler />, () => json(200, { kesik: false, kapaliKaynak: 0, kayitlar: [] } satisfies AcikTakiplerCevabi));
+    await screen.findByText('Takipte kayıt yok.');
+    expect(screen.queryByText(/Kapalı kaynak/)).toBeNull();
   });
 });

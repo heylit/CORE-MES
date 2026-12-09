@@ -295,6 +295,12 @@ export function AcikTakipler() {
               arac={{ arama: { deger: arama, degistir: aramaYaz, etiket: 'Kayıt, iş ya da kimde ara' }, csv: { ad: 'acik-takipler', satirlar } }}
               satirSec={(s) => seciliYaz({ kaynak: s.kaynak, kayit: s.kayit })}
             />
+            {d.isSuccess && kayitlar.length === 0 && d.data.kapaliKaynak > 0 && (
+              <p className="tc-gecikme-kapali">
+                <Simge ad="gear" boyut="k" />{`Kapalı kaynak: ${String(d.data.kapaliKaynak)}. Kapalı kaynağın gecikmesi takibe girmez. `}
+                <Link to="/bildirim-merkezi/yonetim?sekme=kademe">Bildirim ayarları</Link>
+              </p>
+            )}
             {secili && <GecikmePenceresi kaynak={secili.kaynak} kayit={secili.kayit} kapat={() => seciliYaz(null)} />}
           </>
         )}

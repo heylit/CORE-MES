@@ -111,6 +111,8 @@ export async function kademeleriIlerlet(db: Db, simdi: Date = new Date()): Promi
       for (const kayit of takipte) await kademeBildirimleriniKapat(db, kaynak, kayit);
       sonuc.kapanan += takipte.size;
       await sk.kaynakTakibiniSil(db, kaynak);
+      // Kaynak kapatmak gecikmeyi çözmez (Risk g3): gecikme satırı "kaynak-kapali" nedeniyle kapanır, silinmez.
+      await sg.kapat(db, kaynak, null, 'kaynak-kapali', simdi);
       continue;
     }
     const okunan = await sk.kaynakKorumali(db, () => okuyucu(db));
@@ -121,6 +123,7 @@ export async function kademeleriIlerlet(db: Db, simdi: Date = new Date()): Promi
     const rolKisileri = ayar.yoneticiRolId === null ? [] : await rollerdekiKisiler(db, [ayar.yoneticiRolId]);
     const bildirenKademeler: readonly number[] = kaynakKademeleri(kaynak);
     const acikKalan = new Set<string>();
+    const terminIleri = new Set<string>();
     for (const r of okunan.deger) {
       const { kademeler, gecikme } = gerekenKademeler(
         { sonGun: r.sonGun ?? null, baslangic: r.baslangic ?? null, baslangicAni: r.baslangicAni ?? null, yapanVar: r.yapanlar.length > 0 }, kural, bugun, tatiller,
@@ -162,16 +165,22 @@ export async function kademeleriIlerlet(db: Db, simdi: Date = new Date()): Promi
       }
       // Takip yalnız yaklaşan ve geciken kayıttır; süresi uzayan kayıt takipten düşer, açık kademe bildirimleri kapanır.
       const simdiki = Math.max(0, ...kademeler);
-      if (simdiki < 2) continue;
+      if (simdiki < 2) { terminIleri.add(r.kayit); continue; }
       acikKalan.add(r.kayit);
+      const kopya = { no: r.no, baslik: r.baslik.slice(0, 200), son_gun: r.sonGun ?? null };
       await sk.takipYaz(db, {
-        kaynak, kayit: r.kayit, no: r.no, baslik: r.baslik.slice(0, 200), yol: r.yol, son_gun: r.sonGun ?? null, baslangic: r.baslangic ?? null,
+        kaynak, kayit: r.kayit, ...kopya, yol: r.yol, baslangic: r.baslangic ?? null,
         kademe: simdiki, gecikme_gun: gecikme, yapanlar: [...r.yapanlar], ustler: tekil([ustler, r.devralanlar ?? []]),
       });
+      // 4319: Gecikti'de gecikme satırı doğar; nedeni girilmeden kapanan gecikme de iz bırakır (Risk g4). Takip satırından sonra (kilit sırası).
+      if (simdiki >= 3) await sg.dogur(db, kaynak, r.kayit, kopya, simdi);
     }
     const kapanan = [...takipte].filter((k) => !acikKalan.has(k));
     for (const kayit of kapanan) await kademeBildirimleriniKapat(db, kaynak, kayit);
     await sk.takipSil(db, kaynak, kapanan);
+    // Okuyucu kaydı hâlâ veriyor ama süresi uzadıysa termin ileri alınmıştır; vermiyorsa iş bitmiş (ya da iptal) sayılır.
+    await sg.kapat(db, kaynak, kapanan.filter((k) => terminIleri.has(k)), 'termin-ileri', simdi);
+    await sg.kapat(db, kaynak, kapanan.filter((k) => !terminIleri.has(k)), 'is-bitti', simdi);
     sonuc.kapanan += kapanan.length;
     if (ilk) await sk.baslangicYaz(db, kaynak);
     await gunlukOzet(db, kaynak, bugun, saat);
@@ -261,7 +270,10 @@ export async function seridim(db: Db, kullanici: Kullanici): Promise<Gecikenleri
 
 export async function acikTakipler(db: Db, kullanici: Kullanici): Promise<AcikTakiplerCevabi> {
   const ayarlar = await gecerliAyarlar(db);
-  const kaynaklar = KADEME_KAYNAK_ANAHTARLARI.filter((k) => ayarlar.get(k)?.acik === true && kaynagiOkuyabilir(kullanici, k));
+  const okunan = KADEME_KAYNAK_ANAHTARLARI.filter((k) => kaynagiOkuyabilir(kullanici, k));
+  const kaynaklar = okunan.filter((k) => ayarlar.get(k)?.acik === true);
+  // Kablosuz kaynak (okuyucusu bağlanmamış) açılsa da takibe girmez; sayıya katılmaz.
+  const kapaliKaynak = okunan.filter((k) => ayarlar.get(k)?.acik !== true && okuyucular.has(k)).length;
   const satirlar = await sk.tumTakipler(db, kaynaklar);
   // İşin kimde olduğu: yapanlar; K4 ve sonrasında üstler de (alıcılarla aynı kural).
   const kimler = (t: sk.TakipSatiri): number[] => [...new Set([...t.yapanlar, ...(t.kademe >= 4 ? t.ustler : [])])];
@@ -270,6 +282,8 @@ export async function acikTakipler(db: Db, kullanici: Kullanici): Promise<AcikTa
   return {
     kayitlar: satirlar.map((t) => ({ ...satir(t, ozet(t)), kimde: kimler(t).flatMap((id) => adlar.get(id) ?? []) })),
     kesik: satirlar.length >= ACIK_TAKIP_EN_COK,
+    // 3478-2 a: kaynaklar kapalı başlar; boş tablo "kapalı kaynak" sayısıyla ayara yönlendirir (yalnız kişinin okuyabildikleri).
+    kapaliKaynak,
   };
 }
 
