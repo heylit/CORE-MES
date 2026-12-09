@@ -148,7 +148,7 @@ export function Talepler() {
       },
     },
     {
-      anahtar: 'title', baslik: 'Talep', sirala: true, kes: true,
+      anahtar: 'title', baslik: 'Talep', sirala: true, kes: !dar,
       hucre: (r) => (
         <span className="sa-ekran-govde">
           <b>{r.priority === 'urgent' && <Rozet ton="hata">Acil</Rozet>} {r.title}</b>
@@ -158,7 +158,7 @@ export function Talepler() {
       ),
       csv: (r) => r.title,
     },
-    { anahtar: 'requester', baslik: 'Talep eden', kes: true, sirala: true, hucre: (r) => r.requester || '–', csv: (r) => r.requester || '' },
+    { anahtar: 'requester', baslik: 'Talep eden', kes: !dar, sirala: true, hucre: (r) => r.requester || '–', csv: (r) => r.requester || '' },
     { anahtar: 'need', baslik: 'İstenen termin', kirilmaz: true, sirala: true, hucre: (r) => ihtiyac(r, bugun), csv: (r) => r.needDate || '' },
     {
       anahtar: 'kimde', baslik: 'Kimde bekliyor', kirilmaz: true,
