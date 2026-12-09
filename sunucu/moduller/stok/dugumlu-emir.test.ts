@@ -13,9 +13,14 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirMalzemeIhtiyaci, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { adimCiktisiCozucusuKaydet, adimStatusu, adimStatusuCozucusuKaydet, emirBirlestiYansit, uretimSayimiYansit } from './servis.ts';
+import { adimNeredenYerleri, adimYerOzetleri, isEmriMalzemeHazirliklari } from './disari.ts';
+import {
+  adimCiktisiCozucusuKaydet, adimStatusu, adimStatusuCozucusuKaydet, bakiyeDegistir, emirBirlestiYansit, hareket, isMalzemeleri, istasyonKonumuBul, isMalzemesiIste, uretimHazirligi, uretimPartisi,
+  uretimSayimiYansit,
+} from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
+import { hareketYaz } from './sorgular.ts';
 
 // 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
 testAcilisKontrolModeli('eski');
@@ -313,6 +318,68 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     assert.equal((await sayim(k, 10, k.ist.c, '10')).uyari, null);
     assert.deepEqual([await bakiye(k.alt, k.ist.c, null), await bakiye(k.urun, k.ist.c, k.s.kok)], [0, 10]);
     assert.equal(await eksiSatir(k), 0);
+  });
+
+  // 4337 (Risk n1): sarf birleşmiş kolun partisini üstünkü sayar (4335 D2); Teslim al, nereden, akış özeti, hazırlık ve başlatma uyarısı da
+  // aynı kümeyi okur. Açık kolunki sayılmaz.
+  test('izinli (4337): birleşmiş kolun ALT partisi Teslim al, nereden ve başlatma yerlerinde üstün sayılır, oradan alınır; açık kolunki sayılmaz', async () => {
+    const k = await kur();
+    const { kol, ie } = await kolAc(k, 10, [1010, 1020]);
+    await hm2Teslim(k, k.ist.b, '20');
+    await kolSayim(kol, ie[1010]!, k.ist.b, '8');
+    await kolSayim(kol, ie[1020]!, k.ist.b, '8');
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 12 WHERE uretim_emri_id = $1 AND op_no IN (1010, 1020)", [k.e]);
+    const b = await konumu(k.ist.b);
+    const c = await o().vt.tx((db) => istasyonKonumuBul(db, k.ist.c, 'istasyonId'));
+    const operator = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('operator')!)))!;
+    const adim = { isEmriId: k.ie[10]!, uretimEmriId: k.e, istasyonId: k.ist.c };
+    const gorunum = () => o().vt.tx(async (db) => {
+      const m = (await isMalzemeleri(db, operator, k.ist.c)).isler.find((x) => x.uretimEmriId === k.e && x.opNo === 10)?.malzemeler.find((x) => x.malzemeId === k.alt);
+      const h = (await uretimHazirligi(db, operator, { uretimEmriId: k.e, istasyonId: k.ist.c })).eksikler.find((x) => x.malzemeId === k.alt);
+      return {
+        istasyonda: m?.istasyonda, yerler: m?.yerler.map((y) => [y.konumId, y.buEmrin, y.miktar]),
+        nereden: (await adimNeredenYerleri(db, adim, { malzemeId: k.alt, statuId: null })).filter((y) => y.serbest !== null).map((y) => [y.konum.id, y.serbest]),
+        baslatma: h === undefined ? null : h.yerler.map((y) => [y.konumId, y.miktar]),
+      };
+    });
+    const al = () => o().vt.tx((db) => isMalzemesiIste(db, operator, {
+      istasyonId: k.ist.c, uretimEmriId: k.e, opNo: 10, malzemeId: k.alt, kaynakKonumId: b, buEmrin: true, kaynakKimligi: randomUUID(),
+    }));
+    assert.deepEqual(await gorunum(), { istasyonda: '0', yerler: [], nereden: [], baslatma: null }, 'açık kolun partisi üstün görünümüne girmez');
+    await assert.rejects(al(), /serbest malzeme yok/, 'açık kolun partisi üste alınmaz');
+    await birlesmisYaz(kol, k.e);
+    await birles(k, kol);
+    assert.deepEqual(await gorunum(), { istasyonda: '0', yerler: [[b, true, '8']], nereden: [[b, '8']], baslatma: [[b, '8']] });
+    await teslimEt({ malzemeId: k.alt, miktar: '4', kaynak: { istasyonId: k.ist.b }, hedef: { istasyonId: k.ist.c } });
+    assert.deepEqual(await gorunum(), { istasyonda: '4', yerler: [[b, true, '4']], nereden: [[c, '4'], [b, '4']], baslatma: null });
+    await al();
+    assert.deepEqual([await bakiye(k.alt, k.ist.b, null), await bakiye(k.alt, k.ist.c, null)], [0, 8], 'ekranın "bu emrin" dediği yer alınır');
+    assert.equal(await eksiSatir(k), 0);
+  });
+
+  test('izinli (4337): hazırlık, başlatma uyarısı ve akış özeti birleşmiş kolun partisindeki rota girdisini sayar; açık kolunkini saymaz', async () => {
+    const k = await kur();
+    const c = await o().vt.tx((db) => istasyonKonumuBul(db, k.ist.c, 'istasyonId'));
+    const { kol } = await kolAc(k, 10, [1010, 1020]);
+    // Rota girdisi (HM1) kolun partisinde istasyonda (stok servisinin yazdığı biçimde elle): üstün kök adımı (10 x 0.5) yeter.
+    await o().vt.tx(async (db) => {
+      const kisiId = kisiler.get('yonetici')!;
+      const parti = await uretimPartisi(db, { malzemeId: k.hm1, uretimEmriId: kol, refakatPartisiId: null, kisiId });
+      await hareketYaz(db, hareket({ tur: 'giris', malzemeId: k.hm1, miktar: '5', kisiId, partiId: parti, partiSecimi: 'giris', hedefKonumId: c,
+        hedefKaliteDurumu: 'serbest', girisKaynagi: 'uretim', uretimEmriId: kol, aciklama: 'Deneme kol partisi' }));
+      await bakiyeDegistir(db, { malzemeId: k.hm1, konumId: c, partiId: parti, statuId: null, kaliteDurumu: 'serbest', fark: 5000n });
+    });
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 12 WHERE uretim_emri_id = $1 AND op_no IN (1010, 1020)", [k.e]);
+    const operator = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('operator')!)))!;
+    const gorunum = () => o().vt.tx(async (db) => ({
+      hazirlik: (await isEmriMalzemeHazirliklari(db, [k.ie[10]!])).get(k.ie[10]!)?.durum,
+      eksik: (await uretimHazirligi(db, operator, { uretimEmriId: k.e, istasyonId: k.ist.c })).eksikler.map((e) => e.malzemeId),
+      ozet: (await adimYerOzetleri(db, [{ isEmriId: k.ie[10]!, uretimEmriId: k.e, istasyonId: k.ist.c }])).get(k.ie[10]!)?.nereden?.id ?? null,
+    }));
+    assert.deepEqual(await gorunum(), { hazirlik: 'yok', eksik: [k.hm1], ozet: null }, 'açık kolun partisi üstün hazırlığına girmez');
+    await birlesmisYaz(kol, k.e);
+    await birles(k, kol);
+    assert.deepEqual(await gorunum(), { hazirlik: 'tamam', eksik: [], ozet: c });
   });
 
   test('izinli (4335 z3): kolun son adımı başka istasyonda sayılırsa parça orada kalır; teslimle gelince üstün birleşme adımı eksisiz tüketir', async () => {
