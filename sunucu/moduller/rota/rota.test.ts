@@ -1063,6 +1063,14 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.deepEqual((yalniz.altEmirler ?? []).map((x) => x.dugum), ['0.2.1.1']);
     const y = await emirOku(yalniz.altEmirler![0]!.uretimEmriId);
     assert.deepEqual([y.besledigiEmirId, y.besledigiDugum, y.teslim], [yalniz.uretimEmriId, '0.2.1.1', '2027-02-01']);
+    // T2: ana emir stoktan rezerve isterse alt emirler de ister (stok isteği emir başına yazar); istemezse hiçbiri istemez.
+    const rezerveIsteyen = (idler: number[]) => vt().tx(async (db) => (await db.sorgu<{ id: number }>(
+      'SELECT uretim_emri_id AS id FROM stok_emir_rezerve_istegi WHERE uretim_emri_id = ANY($1) ORDER BY uretim_emri_id', [idler])).map((x) => x.id));
+    const rez = await tamam<AltEmirCevabi>(c.planlama, 'POST', f.yol, { ...govde, baslangic: null, stoktanRezerve: true, ayriEmirDugumleri: ['0.1.1', '0.2.1'] });
+    const rezIdler = [rez.uretimEmriId, ...(rez.altEmirler ?? []).map((x) => x.uretimEmriId)];
+    assert.equal(rezIdler.length, 3);
+    assert.deepEqual(await rezerveIsteyen(rezIdler), [...rezIdler].sort((a, b) => a - b));
+    assert.deepEqual(await rezerveIsteyen([k.uretimEmriId, a11.id, a21.id, a211.id]), []);
   });
 
   test('4309 D2 seçimsiz, derinlikte ve seviyesiz açılış alt emir açmaz; kesilmeyen, rotasız, seviyesiz ve tekrar eden seçim hiçbir emir açmaz', async () => {
