@@ -8,6 +8,7 @@ import {
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
+import { tarihMetni, zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
 import { SURE, cagri } from '../talep/ortak.ts';
 import './termin-takibi.css';
 import { useSaIzgara } from '../ekran/izgara.tsx';
@@ -63,11 +64,29 @@ const talepAdresi = (k: TerminKarsilayani) => `/satin-alma/talepler?talep=${k.ta
 // Arayüz (2433): eksik rozeti miktarı da söyler; dar ekranda ayrı sütun yoktur. 4321: erken rozeti gün sayısını söyler.
 const durumAdi = (x: Satir): string => (x.durum === 'eksik' && x.eksik !== null ? `Eksik ${miktar(x.eksik, x.birim)}`
   : x.durum === 'erken_geliyor' && x.erkenGun !== null ? `${String(x.erkenGun)} gün erken` : DURUM[x.durum].ad);
-function durumRozeti(x: Satir) {
-  return <Rozet ton={DURUM[x.durum].ton}>{durumAdi(x)}</Rozet>;
+// 4321 D2: plan ihtiyaç tarihini eşikten çok kaydırdıysa söylenir; öne kayma talebi sıkıştırdığı için uyarı tonundadır.
+const kaymaAdi = (k: NonNullable<Satir['kayma']>): string => `İhtiyaç ${String(Math.abs(k.gun))} gün ${k.gun > 0 ? 'ileri' : 'öne'} kaydı`;
+// Dar ekranda rozet satıra sarar (ortak rozet); kısa metin iki satırı geçmesin, tam metin ipucunda.
+const kisaKayma = (k: NonNullable<Satir['kayma']>): string => `İhtiyaç ${k.gun > 0 ? '+' : '-'}${String(Math.abs(k.gun))} gün`;
+function kaymaRozeti(x: Satir, kisa = false) {
+  if (!x.kayma) return null;
+  const k = x.kayma;
+  return (
+    <span title={`${kaymaAdi(k)}: önceki ihtiyaç tarihi ${tarihMetni(k.onceki)}, plan ${zamanMetni(k.zaman)} tarihinde değiştirdi`}>
+      <Rozet ton={k.gun > 0 ? 'bilgi' : 'uyari'}>{kisa ? kisaKayma(k) : kaymaAdi(k)}</Rozet>
+    </span>
+  );
 }
-// Arayüz 4321: 360'ta Durum sütunu ekran dışında kalır; erken rozeti kalemin altında da görünür (geniş ekranda gizli).
-const darErken = (x: Satir) => (x.durum === 'erken_geliyor' ? <span className="sa-tt-dar"><Rozet ton="bilgi">{durumAdi(x)}</Rozet></span> : null);
+function durumRozeti(x: Satir) {
+  const rozet = <Rozet ton={DURUM[x.durum].ton}>{durumAdi(x)}</Rozet>;
+  return x.kayma ? <span className="sa-tt-durum">{rozet}{kaymaRozeti(x)}</span> : rozet;
+}
+// Arayüz 4321: 360'ta Durum sütunu ekran dışında kalır; erken ve kayma rozeti kalemin altında da görünür (geniş ekranda gizli).
+function darEk(x: Satir) {
+  const erken = x.durum === 'erken_geliyor';
+  if (!erken && !x.kayma) return null;
+  return <span className="sa-tt-dar">{erken && <Rozet ton="bilgi">{durumAdi(x)}</Rozet>}{kaymaRozeti(x, true)}</span>;
+}
 
 function karsilayanHucresi(x: Satir) {
   const k = enGec(x);
@@ -179,13 +198,13 @@ export function TedarikTerminleri() {
   };
 
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', hucre: (x) => <>{ikili(x.kod ? <span className="mono">{x.kod}</span> : x.ad, `${x.kod ? `${x.ad} · ` : ''}${TUR_ADI[x.tur]}`)}{darErken(x)}</>, csv: (x) => `${x.kod ?? ''} ${x.ad}`.trim() },
+    { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', hucre: (x) => <>{ikili(x.kod ? <span className="mono">{x.kod}</span> : x.ad, `${x.kod ? `${x.ad} · ` : ''}${TUR_ADI[x.tur]}`)}{darEk(x)}</>, csv: (x) => `${x.kod ?? ''} ${x.ad}`.trim() },
     { anahtar: 'ihtiyac', baslik: 'İhtiyaç', kirilmaz: true, hucre: (x) => ikili(
       `${miktar(x.ihtiyacMiktari, x.birim)}${x.gerekenTarih ? `, ${kisaGun(x.gerekenTarih)}` : ''}`,
       x.emirler.length === 0 ? null : x.emirler.length === 1 ? x.emirler[0] : `${x.emirler[0]} +${x.emirler.length - 1}`,
     ), csv: (x) => `${x.ihtiyacMiktari ?? ''} ${x.birim ?? ''} ${x.gerekenTarih ?? ''}`.trim() },
     { anahtar: 'karsilayan', baslik: 'Karşılayan', hucre: karsilayanHucresi, csv: (x) => x.karsilayanTarih ?? '' },
-    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: durumRozeti, csv: durumAdi },
+    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: durumRozeti, csv: (x) => (x.kayma ? `${durumAdi(x)}; ${kaymaAdi(x.kayma)}` : durumAdi(x)) },
     ...(yazar || talepAcar ? [{ anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, hucre: islem, csv: false as const }] : []),
   ];
   // 3906 b: Malzeme Kataloğu ızgarası; Kalem sütunu solda yapışık kalır.

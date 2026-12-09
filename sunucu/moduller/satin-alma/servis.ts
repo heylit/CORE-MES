@@ -3463,6 +3463,8 @@ async function terminTakibiKur(db: Db, elleTerminler: readonly TedarikTermini[],
   const ozetler = await isEmriOzetleri(db, kalemler.flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId])));
   return terminTakibi({
     bugun, planlar, elleTerminler, erkenEsikGun: await sistemAyariOku(db, 'satin-alma.erken-geliyor-gun'),
+    izler: new Map((await s.ihtiyacIzleriOku(db)).map((i) => [i.malzemeNo, { son: i.sonGereken, onceki: i.oncekiGereken!, zaman: i.degisim.toISOString() }])),
+    kaymaEsikGun: await sistemAyariOku(db, 'satin-alma.ihtiyac-kayma-gun'),
     kalemler: kalemler.map((k) => ({ ...k, talepDurumu: k.talepDurumu as TalepDurumu, miktar: sade(k.miktar) })),
     kartlar: new Map([...kartlar].map(([no, k]) => [no, { kod: k.kod, ad: k.ad, birim: k.birim, tur: k.tur }])),
     isEmirleri: new Map([...ozetler].map(([id, o]) => [id, `${o.emirNo} · Op ${o.opNo}`])),
@@ -3483,6 +3485,7 @@ export async function planIhtiyaclariniYaz(db: Db, l: readonly s.PlanIhtiyaciYaz
   const kartlar = await malzemeOzetleri(db, nolar);
   const yok = nolar.filter((n) => !kartlar.has(n));
   if (yok.length > 0) throw gecersiz(`${ILETILER.terminMalzemesiYok} (${yok.join(', ')})`);
+  await s.ihtiyacIziniYaz(db, l);
   await s.planIhtiyaclariYaz(db, l);
 }
 export async function tedarikIhtiyaclariniYaz(db: Db, ihtiyaclar: readonly { malzemeNo: number; gerekenTarih: string }[]): Promise<void> {

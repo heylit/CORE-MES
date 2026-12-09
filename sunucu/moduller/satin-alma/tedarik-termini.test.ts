@@ -252,4 +252,39 @@ describe('satin-alma tedarik termini (533 a, gerçek PostgreSQL)', () => {
     await s.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.erken-geliyor-gun'");
     await vt().tx((db) => planIhtiyaclariniYaz(db, []));
   });
+
+  test('4321 D2: kayma izi yalnız plan ihtiyacı yazımında; iki yayında tek satır, önceki = eski son; ilk görülmede ve eşik altında kayma yok; okuma yazmaz; planın istemediği iz gider', async () => {
+    const s = ortam!.sahip;
+    const m4 = await kartAc('tt-kart-4', 'HM-SAT-00004', 50);
+    const m5 = await kartAc('tt-kart-5', 'HM-SAT-00005', 60);
+    const yaz = (l: { m: number; t: string }[]) => vt().tx((db) => planIhtiyaclariniYaz(db, l.map((x) => ({ malzemeNo: x.m, miktar: 3, gerekenTarih: x.t, emirler: ['UE-4'], stokBilinmiyor: false }))));
+    const izler = () => s.sorgu<{ m: number; son: string; onceki: string | null }>(
+      "SELECT malzeme_no AS m, to_char(son_gereken, 'YYYY-MM-DD') AS son, to_char(onceki_gereken, 'YYYY-MM-DD') AS onceki FROM satin_alma_ihtiyac_izi ORDER BY malzeme_no");
+    const kayma = async (m: number) => (await vt().tx((db) => tedarikTerminleriListesi(db))).takip!.find((y) => y.anahtar === `malzeme:${m}`)?.kayma ?? null;
+    // Tarihler sabit ve ileridedir (bugüne bağlı değil).
+    await yaz([{ m: m4, t: '2099-03-01' }, { m: m5, t: '2099-03-01' }]);
+    assert.deepEqual(await izler(), [{ m: m4, son: '2099-03-01', onceki: null }, { m: m5, son: '2099-03-01', onceki: null }]);
+    assert.equal(await kayma(m4), null);
+    await yaz([{ m: m4, t: '2099-03-11' }, { m: m5, t: '2099-03-03' }]);
+    assert.deepEqual(await izler(), [{ m: m4, son: '2099-03-11', onceki: '2099-03-01' }, { m: m5, son: '2099-03-03', onceki: '2099-03-01' }]);
+    assert.deepEqual([(await kayma(m4))?.gun, (await kayma(m4))?.onceki, await kayma(m5)], [10, '2099-03-01', null]);
+    // Aynı tarihle ikinci yayın izi değiştirmez; okuma tabloya yazmaz.
+    const once = await s.sorgu('SELECT * FROM satin_alma_ihtiyac_izi ORDER BY malzeme_no');
+    await yaz([{ m: m4, t: '2099-03-11' }, { m: m5, t: '2099-03-03' }]);
+    await kayma(m4);
+    assert.deepEqual(await s.sorgu('SELECT * FROM satin_alma_ihtiyac_izi ORDER BY malzeme_no'), once);
+    // Öne kayma eksidir; eşik ayardan.
+    await yaz([{ m: m4, t: '2099-03-05' }, { m: m5, t: '2099-03-03' }]);
+    assert.equal((await kayma(m4))?.gun, -6);
+    await s.sorgu(`INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.ihtiyac-kayma-gun', '7'::jsonb, $1)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [yonetici.id]);
+    assert.equal(await kayma(m4), null);
+    await s.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.ihtiyac-kayma-gun'");
+    // Planın istemediği malzemenin izi gider; kısıt: önceki ile son aynı olamaz.
+    await yaz([{ m: m4, t: '2099-03-05' }]);
+    assert.deepEqual((await izler()).map((x) => x.m), [m4]);
+    await assert.rejects(s.sorgu("UPDATE satin_alma_ihtiyac_izi SET onceki_gereken = son_gereken WHERE malzeme_no = $1", [m4]), (h: { constraint?: string }) => h.constraint === 'satin_alma_ihtiyac_izi_degisti');
+    await yaz([]);
+    assert.deepEqual(await izler(), []);
+  });
 });

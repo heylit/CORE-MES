@@ -10,7 +10,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 // Kodlar, numaralar ve kişi uydurmadır.
 const satir = (ek: Partial<TerminTakipSatiri>): TerminTakipSatiri => ({
   anahtar: 'malzeme:11', tur: 'malzeme', malzemeNo: 11, kod: 'HM-DEN-00001', ad: 'Deneme mil', birim: 'kg', ihtiyacMiktari: '120', gerekenTarih: '2026-11-06',
-  emirler: ['UE-DEN-001', 'UE-DEN-002'], karsilayanlar: [], karsilanan: '0', eksik: '120', karsilayanTarih: null, elleTermin: null, durum: 'termin_bekleniyor', erkenGun: null, ...ek,
+  emirler: ['UE-DEN-001', 'UE-DEN-002'], karsilayanlar: [], karsilanan: '0', eksik: '120', karsilayanTarih: null, elleTermin: null, durum: 'termin_bekleniyor', erkenGun: null, kayma: null, ...ek,
 });
 const siparis = (ek: Partial<TerminKarsilayani>): TerminKarsilayani => ({
   tur: 'siparis', talepId: '00000000-0000-4000-8000-000000000001', talepNo: 'ST-DEN-001', talepDurumu: 'siparis_verildi', teklifId: null,
@@ -204,5 +204,22 @@ describe('Termin takibi (2433)', () => {
     expect(rozetler).toHaveLength(2);
     expect(rozetler.every((r) => r.closest('.tc-rozet')?.className.includes('bilgi'))).toBe(true);
     expect(rozetler.filter((r) => r.closest('.sa-tt-dar') !== null)).toHaveLength(1);
+  });
+
+  it('4321 D2: plan ihtiyacı kaydırdıysa yönü ve gün sayısı durum rozetinin altında; ileri bilgi, öne uyarı; dar ekranda kalem altında', async () => {
+    ac([
+      satir({ anahtar: 'k', kod: 'HM-DEN-K', kayma: { gun: 5, onceki: '2026-11-01', zaman: '2026-11-08T09:00:00.000Z' } }),
+      satir({ anahtar: 'l', kod: 'HM-DEN-L', malzemeNo: 12, kayma: { gun: -4, onceki: '2026-11-10', zaman: '2026-11-08T09:00:00.000Z' } }),
+      satir({ anahtar: 'm', kod: 'HM-DEN-M', malzemeNo: 13 }),
+    ]);
+    await tablo();
+    const ileri = within(satirOf('HM-DEN-K')).getByText('İhtiyaç 5 gün ileri kaydı');
+    const ileriDar = within(satirOf('HM-DEN-K')).getByText('İhtiyaç +5 gün');
+    expect([ileri, ileriDar].every((r) => r.closest('.tc-rozet')?.className.includes('bilgi'))).toBe(true);
+    expect([ileri.closest('.sa-tt-dar'), ileriDar.closest('.sa-tt-dar') !== null]).toEqual([null, true]);
+    expect(ileriDar.closest('[title]')?.getAttribute('title')).toContain('İhtiyaç 5 gün ileri kaydı: önceki ihtiyaç tarihi 01.11.2026');
+    const one = [within(satirOf('HM-DEN-L')).getByText('İhtiyaç 4 gün öne kaydı'), within(satirOf('HM-DEN-L')).getByText('İhtiyaç -4 gün')];
+    expect(one.every((r) => r.closest('.tc-rozet')?.className.includes('uyari'))).toBe(true);
+    expect(within(satirOf('HM-DEN-M')).queryByText(/^İhtiyaç /)).toBeNull();
   });
 });

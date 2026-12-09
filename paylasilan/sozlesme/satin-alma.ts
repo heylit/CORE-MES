@@ -1617,6 +1617,8 @@ export const terminTakipSatiri = z.object({
   durum: z.enum(TERMIN_DURUMLARI),
   // 4321: yalnız "Erken geliyor"da dolu; karşılayan tarihin gereken tarihten kaç gün önce olduğu.
   erkenGun: z.number().int().positive().nullable(),
+  // 4321 (D2): son canlıya almada gereken tarih kaydıysa gün farkı (artı ileri, eksi öne) ve kaymanın anı; eşik altında ya da ilk görülmede null.
+  kayma: z.object({ gun: z.number().int(), onceki: tarihSemasi, zaman: zamanSemasi }).nullable(),
 });
 export const tedarikTerminleriCevabi = z.object({
   terminler: z.array(tedarikTerminiSemasi.extend({

@@ -1759,6 +1759,28 @@ export async function planIhtiyaclariYaz(db: Db, l: readonly PlanIhtiyaciYazimi[
       l.map((x) => x.stokBilinmiyor)],
   );
 }
+// 4321 (D2): plan ihtiyacının gereken tarih izi. Yalnız plan ihtiyacı yazılırken çağrılır; planın istemediği malzemenin satırı gider,
+// tarihi değişen satırda eski "son" "önceki" olur, değişmeyen satıra dokunulmaz.
+export async function ihtiyacIziniYaz(db: Db, l: readonly { malzemeNo: number; gerekenTarih: string }[]): Promise<void> {
+  const nolar = l.map((x) => x.malzemeNo);
+  await db.sorgu('DELETE FROM satin_alma_ihtiyac_izi WHERE malzeme_no <> ALL($1::int[])', [nolar]);
+  if (l.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO satin_alma_ihtiyac_izi AS i (malzeme_no, son_gereken)
+     SELECT * FROM unnest($1::int[], $2::date[])
+     ON CONFLICT (malzeme_no) DO UPDATE SET onceki_gereken = i.son_gereken, son_gereken = EXCLUDED.son_gereken, degisim_zamani = now()
+     WHERE i.son_gereken <> EXCLUDED.son_gereken`,
+    [nolar, l.map((x) => x.gerekenTarih)],
+  );
+}
+export interface IhtiyacIziSatiri { malzemeNo: number; sonGereken: string; oncekiGereken: string | null; degisim: Date }
+export function ihtiyacIzleriOku(db: Db): Promise<IhtiyacIziSatiri[]> {
+  return db.sorgu<IhtiyacIziSatiri>(
+    `SELECT malzeme_no AS "malzemeNo", to_char(son_gereken, 'YYYY-MM-DD') AS "sonGereken", to_char(onceki_gereken, 'YYYY-MM-DD') AS "oncekiGereken",
+            degisim_zamani AS degisim
+       FROM satin_alma_ihtiyac_izi WHERE onceki_gereken IS NOT NULL`,
+  );
+}
 export function planIhtiyaclariOku(db: Db): Promise<PlanIhtiyaciSatiri[]> {
   return db.sorgu<PlanIhtiyaciSatiri>(
     `SELECT malzeme_no AS "malzemeNo", miktar::text AS miktar, to_char(gereken_tarih, 'YYYY-MM-DD') AS "gerekenTarih", emirler, dagilim,

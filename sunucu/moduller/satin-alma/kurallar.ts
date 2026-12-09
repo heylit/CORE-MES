@@ -1890,7 +1890,11 @@ export interface TerminTakipGirdisi {
   isEmirleri: ReadonlyMap<number, string>;
   // 4321: ayar satin-alma.erken-geliyor-gun; boş (null) "Erken geliyor"u kapatır.
   erkenEsikGun: number | null;
+  // 4321 (D2): plan ihtiyacının gereken tarih izi (yalnız önceki tarihi olan malzeme) ve ayar satin-alma.ihtiyac-kayma-gun (boş = kapalı).
+  izler: ReadonlyMap<number, IhtiyacIzi>;
+  kaymaEsikGun: number | null;
 }
+export interface IhtiyacIzi { son: string; onceki: string; zaman: string }
 
 // Sıra önemlidir: önce tarih sorunları, sonra miktar, sonra bilgi.
 export function terminDurumu(g: {
@@ -1916,6 +1920,14 @@ export function erkenGunu(gerekenTarih: string | null, karsilayanTarih: string |
   if (esikGun === null || gerekenTarih === null || karsilayanTarih === null) return null;
   const fark = gunFarki(karsilayanTarih, gerekenTarih);
   return fark >= esikGun && fark > 0 ? fark : null;
+}
+
+// İz yalnız satırın bugünkü gereken tarihine aitse anlamlıdır (iz plan yazımıyla, satır aynı plan okumasıyla kurulur); fark eşik altındaysa
+// ya da eşik kapalıysa kayma yok. Artı ileri (ihtiyaç gecikti), eksi öne.
+export function ihtiyacKaymasi(gerekenTarih: string | null, iz: IhtiyacIzi | undefined, esikGun: number | null): TerminTakipSatiri['kayma'] {
+  if (esikGun === null || gerekenTarih === null || iz === undefined || iz.son !== gerekenTarih) return null;
+  const gun = gunFarki(iz.onceki, iz.son);
+  return Math.abs(gun) >= esikGun ? { gun, onceki: iz.onceki, zaman: iz.zaman } : null;
 }
 
 export function terminTakibi(g: TerminTakipGirdisi): TerminTakipSatiri[] {
@@ -1969,6 +1981,7 @@ export function terminTakibi(g: TerminTakipGirdisi): TerminTakipSatiri[] {
       })),
       karsilanan, eksik, karsilayanTarih, elleTermin: elle,
       durum, erkenGun: durum === 'erken_geliyor' ? erkenGunu(gerekenTarih, karsilayanTarih, g.erkenEsikGun) : null,
+      kayma: x.malzemeNo === null || plan === undefined ? null : ihtiyacKaymasi(gerekenTarih, g.izler.get(x.malzemeNo), g.kaymaEsikGun),
     };
   });
   return satirlar.sort((a, b) => Number(b.durum === 'gecikti') - Number(a.durum === 'gecikti')
