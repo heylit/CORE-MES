@@ -19,6 +19,7 @@ import { adimDurumu, adimDurumuTerminal, adimMatrisi, sonDurumGecmisiOku, sonDur
 import { aramaUclari } from './arama/uclar.ts';
 import { alternatifSecimiUclari } from './alternatif-secimi/uclar.ts';
 import { haftalikRaporUclari } from './haftalik-rapor/uclar.ts';
+import { ogrenilenUclari } from './ogrenilenler/uclar.ts';
 import { kartsizIzinAcikCevabi, kartsizIzinAcikSorgusu, kartsizIzinCevabi, kartsizIzinIsteGovdesi, kartsizIzinKararGovdesi, kartsizIzinParametresi } from '#paylasilan/sozlesme/kartsiz-izin.ts';
 import { kartsizIzinAcik, kartsizIzinIptal, kartsizIzinIste, kartsizIzinKarari, kartsizIzinOku } from './kartsiz-izin.ts';
 import { gecmisGeriAl, gecmisGir } from './gecmis-giris.ts';
@@ -1464,5 +1465,5 @@ const terminalKuraliUclari = [
 
 export const uclar = [
   ...aramaUclari, ...alternatifSecimiUclari, ...haftalikRaporUclari, ...emirUclari, ...adimliUclar, ...katilimUclari, ...adimKomutUclari, ...hataliUclari, ...kapanisUclari, ...disIslemEmriUclari,
-  ...terminalKuraliUclari,
+  ...terminalKuraliUclari, ...ogrenilenUclari,
 ];
