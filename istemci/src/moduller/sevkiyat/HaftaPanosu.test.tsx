@@ -38,7 +38,10 @@ function ac() {
   render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><HaftaPanosu gunuAc={gunuAc} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return gunuAc;
 }
-const sutunlar = () => within(screen.getByRole('list')).getAllByRole('listitem');
+const sutunlar = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.tc-hf-pano > li')];
+const gunListesi = (): HTMLDetailsElement[] => [...document.querySelectorAll<HTMLDetailsElement>('.tc-hf-gunler > details')];
+const sayilar = (sutun: HTMLElement): HTMLElement => sutun.querySelector<HTMLElement>('.tc-hf-gun-sayi')!;
+const kartlar = (yer: HTMLElement) => [...yer.querySelectorAll<HTMLElement>('.tc-hf-kart')];
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('haftaBasi ve haftaAdi', () => {
@@ -52,32 +55,71 @@ describe('haftaBasi ve haftaAdi', () => {
 });
 
 describe('HaftaPanosu', () => {
-  it('yedi gün sütunu; başlıkta Gidecek/Gelecek sayısı, plan durumu ve Bugün', async () => {
+  it('yedi gün sütunu; başlıkta Gidecek/Gelecek sayısı, plan durumu ve Bugün; kartlar kendi gününde ve yönünde', async () => {
     const istenen = sunucuKur((b) => [
-      oge(gunKaydir(b, 2)), oge(gunKaydir(b, 2), { yon: 'gelis' }), oge(gunKaydir(b, 2), { yon: 'gelis', durum: 'yolda' }),
-      oge(gunKaydir(b, 4), { durum: 'plana-alinacak' }), oge(gunKaydir(b, 0), { gecikti: true }),
+      oge(gunKaydir(b, 2), { firmaAd: 'ORN Gidecek Firma', parca: 'ORN-P1', adet: '1250', belge: 'ORN-EMR-1' }),
+      oge(gunKaydir(b, 2), { yon: 'gelis', tasima: 'firma', parca: 'ORN-P2' }),
+      oge(gunKaydir(b, 2), { yon: 'gelis', durum: 'hazir-olunca', parca: 'ORN-P3' }),
+      oge(gunKaydir(b, 4), { durum: 'plana-alinacak', parca: 'ORN-SERIT' }),
+      oge(gunKaydir(b, 0), { gecikti: true, parca: 'ORN-GEC' }),
     ]);
     ac();
-    await waitFor(() => expect(within(sutunlar()[2]!).getByTitle('Gelecek').textContent).toBe('2'));
+    await waitFor(() => expect(within(sayilar(sutunlar()[2]!)).getByTitle('Gelecek').textContent).toBe('2'));
     const bas = istenen[0]!;
     expect(sutunlar()).toHaveLength(7);
-    const car = within(sutunlar()[2]!);
-    expect(car.getByTitle('Gidecek').textContent).toBe('1');
-    expect(car.getByText('Bugün')).toBeTruthy();
-    expect(car.getByText('Taslak')).toBeTruthy();
+    const car = sutunlar()[2]!;
+    expect(within(sayilar(car)).getByTitle('Gidecek').textContent).toBe('1');
+    expect(within(car).getByText('Bugün')).toBeTruthy();
+    expect(within(car).getByText('Taslak')).toBeTruthy();
     expect(within(sutunlar()[1]!).getByText('Onaylı · 2 araç')).toBeTruthy();
-    // Şerit ve gecikmiş gün sütununda sayılmaz; üstte toplam olarak görünür.
-    expect(within(sutunlar()[4]!).getByText('İş yok')).toBeTruthy();
-    expect(within(sutunlar()[0]!).getByText('İş yok')).toBeTruthy();
+    const gidis = car.querySelector<HTMLElement>('.tc-hf-bolum[data-yon="gidis"]')!;
+    const gelis = car.querySelector<HTMLElement>('.tc-hf-bolum[data-yon="gelis"]')!;
+    expect(kartlar(gidis)).toHaveLength(1);
+    expect(gidis.textContent).toContain('ORN Gidecek Firma');
+    expect(gidis.textContent).toContain('ORN-P1 · 1.250 adet');
+    expect(gidis.textContent).toContain('ORN-EMR-1');
+    expect(gidis.textContent).toContain('Planda');
+    expect(kartlar(gelis).map((k) => k.textContent)).toEqual([expect.stringContaining('Hazır olunca'), expect.stringContaining('Firma getirir')]);
+    // Şerit ve gecikmiş gün sütununda yer almaz.
+    expect(kartlar(sutunlar()[4]!)).toHaveLength(0);
+    expect(kartlar(sutunlar()[0]!)).toHaveLength(0);
     expect(screen.getByText(/Plana alınacak/).textContent).toBe('Plana alınacak 1');
-    expect(screen.getByText(/Gecikmiş/).textContent).toBe('Gecikmiş 1');
+    const gecikmis = screen.getByRole('group', { name: 'Gecikmiş' });
+    expect(kartlar(gecikmis)).toHaveLength(1);
+    expect(gecikmis.textContent).toContain('ORN-GEC');
+    expect(gecikmis.textContent).toContain(`${kisaTarih(bas)} günüydü`);
     expect(screen.getByText(haftaAdi(bas))).toBeTruthy();
+  });
+
+  it('yön düğmesi o yönü her yerden gizler; son açık yön kapanmaz', async () => {
+    sunucuKur((b) => [oge(gunKaydir(b, 2)), oge(gunKaydir(b, 2), { yon: 'gelis' }), oge(gunKaydir(b, 3), { yon: 'gelis', gecikti: true })]);
+    ac();
+    const gelecek = await screen.findByRole('button', { name: /^Gelecek/, pressed: true });
+    await waitFor(() => expect(gelecek.textContent).toContain('2'));
+    fireEvent.click(gelecek);
+    expect(sutunlar()[2]!.querySelector('.tc-hf-bolum[data-yon="gelis"]')).toBeNull();
+    expect(within(sayilar(sutunlar()[2]!)).queryByTitle('Gelecek')).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Gecikmiş' })).toBeNull();
+    const gidecek = screen.getByRole('button', { name: /^Gidecek/, pressed: true });
+    fireEvent.click(gidecek);
+    expect(gidecek.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('dar ekran listesi: aynı günler, yalnız bugün açık; boş günde "İş yok" ve Günün planı düğmesi', async () => {
+    const istenen = sunucuKur((b) => [oge(gunKaydir(b, 2))]);
+    const gunuAc = ac();
+    await waitFor(() => expect(kartlar(gunListesi()[2]!)).toHaveLength(1));
+    expect(gunListesi()).toHaveLength(7);
+    expect(gunListesi().map((d) => d.open)).toEqual([false, false, true, false, false, false, false]);
+    expect(within(gunListesi()[5]!).getAllByText('İş yok')).toHaveLength(2);
+    fireEvent.click(within(gunListesi()[5]!).getByRole('button', { name: 'Günün planı' }));
+    expect(gunuAc).toHaveBeenCalledWith(gunKaydir(istenen[0]!, 5));
   });
 
   it('gün başlığına basınca o günün planı açılır', async () => {
     const istenen = sunucuKur(() => []);
     const gunuAc = ac();
-    await waitFor(() => expect(within(sutunlar()[0]!).queryByText('İş yok')).toBeTruthy());
+    await waitFor(() => expect(within(sayilar(sutunlar()[0]!)).getByTitle('Gidecek').textContent).toBe('0'));
     const bas = istenen[0]!;
     fireEvent.click(screen.getByRole('button', { name: `Per ${kisaTarih(gunKaydir(bas, 3))} günün planını aç` }));
     expect(gunuAc).toHaveBeenCalledWith(gunKaydir(bas, 3));
@@ -103,6 +145,6 @@ describe('HaftaPanosu', () => {
     sunucuKur(() => [], 500);
     ac();
     expect(await screen.findByText(/Hafta yüklenemedi|Sunucu hatası/)).toBeTruthy();
-    expect(screen.queryByRole('list')).toBeNull();
+    expect(sutunlar()).toHaveLength(0);
   });
 });
