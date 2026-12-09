@@ -224,3 +224,7 @@
 .tc-merdiven-dikey-adim.tc-merdiven-yok { color: var(--faint); }
 .tc-merdiven-dikey-metin { display: flex; flex-direction: column; gap: var(--b-1); }
 .tc-merdiven-dikey-metin span { color: var(--muted); font-size: var(--yazi-xs); }
+
+/* 4319: gecikme tablosu aksiyon hücresi (metin, altında sorumlu ve hedef). Asgari genişlik verilmez: dokuz sütunlu tablo
+   1280'de yan menü açıkken kart kipine geçer. */
+.tc-gecikme-hucre { display: grid; gap: var(--b-1); }

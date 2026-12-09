@@ -4,6 +4,8 @@ import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { BildirimTuru } from '#paylasilan/sozlesme/bildirim.ts';
+import type { GecikmeSatirOzeti } from '#paylasilan/sozlesme/bildirim-gecikme.ts';
+import { gecikmeNedeniMi } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
 import {
   ACIK_TAKIP_EN_COK, KADEME_KAYNAKLARI, KADEME_KAYNAK_ANAHTARLARI, kademeTuru, kaynakKademeleri,
   type AcikTakiplerCevabi, type GecikenlerimCevabi, type KademeAyarDegistirGovdesi, type KademeAyarlariCevabi, type KademeKaynagi, type KademeKaynagiTanimi,
@@ -14,6 +16,7 @@ import { kisiAdlari, kisilerinIslemleri, rolSecenekleri, rollerdekiKisiler } fro
 import { bildirilecekKademe, gerekenKademeler, kademeAliciKumeleri, kademeAyarHatasi, kademeBildirimMetni, type KademeAliciTuru, type KademeKurali } from './kurallar.ts';
 import { bildirimGonder, bildirimKapat, yalnizKisilerAlicilari } from './servis.ts';
 import * as sk from './sorgular/kademe/sorgular.ts';
+import * as sg from './sorgular/gecikme/sorgular.ts';
 import { gecerliAyarlar, type GecerliAyar } from './kademe-ayar.ts';
 
 
@@ -219,21 +222,34 @@ export async function kademeAyariYaz(db: Db, kullanici: Kullanici, kaynak: Kadem
   return kademeAyarlari(db);
 }
 
-const satir = (t: sk.TakipSatiri): KademeTakipSatiri => ({
+const BOS_OZET: GecikmeSatirOzeti = { kokNeden: null, aksiyon: null };
+const satir = (t: sk.TakipSatiri, ozet: GecikmeSatirOzeti = BOS_OZET): KademeTakipSatiri => ({
   kaynak: t.kaynak as KademeKaynagi, kayit: t.kayit, no: t.no, baslik: t.baslik, yol: t.yol, sonGun: t.son_gun, baslangic: t.baslangic, kademe: t.kademe,
-  gecikmeGun: t.gecikme_gun,
+  gecikmeGun: t.gecikme_gun, ...ozet,
 });
 
+// 4319: takip satırlarının gecikme özeti (kök neden, son açık aksiyon); gecikme satırı yoksa boş özet.
+async function gecikmeOzetleri(db: Db, satirlar: readonly sk.TakipSatiri[]): Promise<(t: sk.TakipSatiri) => GecikmeSatirOzeti> {
+  const ozetler = await sg.ozetler(db, satirlar);
+  const adlar = await kisiAdlari(db, ozetler.flatMap((o) => (o.sorumlu_id === null ? [] : [o.sorumlu_id])));
+  const harita = new Map(ozetler.map((o): [string, GecikmeSatirOzeti] => [`${o.kaynak}\u0000${o.kayit}`, {
+    kokNeden: o.kok_neden !== null && gecikmeNedeniMi(o.kok_neden) ? o.kok_neden : null,
+    aksiyon: o.metin === null ? null : { metin: o.metin, sorumlu: o.sorumlu_id === null ? null : adlar.get(o.sorumlu_id) ?? null, hedef: o.hedef, digerAcik: Math.max(0, o.acik_aksiyon - 1) },
+  }]));
+  return (t) => harita.get(`${t.kaynak}\u0000${t.kayit}`) ?? BOS_OZET;
+}
+
 // Risk K2: satır yalnız kaynağı okuyabilene döner (alıcı listesi kayıt anındadır; rolü sonradan değişen görmesin).
-const okuyabilir = (kullanici: Kullanici, kaynak: string): boolean =>
+export const kaynagiOkuyabilir = (kullanici: Kullanici, kaynak: string): boolean =>
   Object.hasOwn(KADEME_KAYNAKLARI, kaynak) && (KADEME_KAYNAKLARI[kaynak as KademeKaynagi].okumaIslemleri as readonly Islem[]).some((i) => kullanici.islemler.includes(i));
 
 // Kişinin Gecikti ve sonrasındaki kayıtları: yaptığı iş ya da Yöneticide kademesinden beri üstü olduğu iş.
 export async function gecikenlerim(db: Db, kullanici: Kullanici): Promise<GecikenlerimCevabi> {
   const ayarlar = await gecerliAyarlar(db);
   const kayitlar = (await sk.kisininTakipleri(db, kullanici.id, 3))
-    .filter((t) => okuyabilir(kullanici, t.kaynak) && ayarlar.get(t.kaynak as KademeKaynagi)?.acik === true);
-  return { kayitlar: kayitlar.map(satir) };
+    .filter((t) => kaynagiOkuyabilir(kullanici, t.kaynak) && ayarlar.get(t.kaynak as KademeKaynagi)?.acik === true);
+  const ozet = await gecikmeOzetleri(db, kayitlar);
+  return { kayitlar: kayitlar.map((t) => satir(t, ozet(t))) };
 }
 
 // Kırmızı şerit: Gecikenlerim'in şeritli kaynaklardaki kısmı (kapatılamaz; kayıt bitince kalkar).
@@ -245,13 +261,14 @@ export async function seridim(db: Db, kullanici: Kullanici): Promise<Gecikenleri
 
 export async function acikTakipler(db: Db, kullanici: Kullanici): Promise<AcikTakiplerCevabi> {
   const ayarlar = await gecerliAyarlar(db);
-  const kaynaklar = KADEME_KAYNAK_ANAHTARLARI.filter((k) => ayarlar.get(k)?.acik === true && okuyabilir(kullanici, k));
+  const kaynaklar = KADEME_KAYNAK_ANAHTARLARI.filter((k) => ayarlar.get(k)?.acik === true && kaynagiOkuyabilir(kullanici, k));
   const satirlar = await sk.tumTakipler(db, kaynaklar);
   // İşin kimde olduğu: yapanlar; K4 ve sonrasında üstler de (alıcılarla aynı kural).
   const kimler = (t: sk.TakipSatiri): number[] => [...new Set([...t.yapanlar, ...(t.kademe >= 4 ? t.ustler : [])])];
   const adlar = await kisiAdlari(db, satirlar.flatMap(kimler));
+  const ozet = await gecikmeOzetleri(db, satirlar);
   return {
-    kayitlar: satirlar.map((t) => ({ ...satir(t), kimde: kimler(t).flatMap((id) => adlar.get(id) ?? []) })),
+    kayitlar: satirlar.map((t) => ({ ...satir(t, ozet(t)), kimde: kimler(t).flatMap((id) => adlar.get(id) ?? []) })),
     kesik: satirlar.length >= ACIK_TAKIP_EN_COK,
   };
 }

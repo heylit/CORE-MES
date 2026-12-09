@@ -23,6 +23,8 @@ import {
 import {
   acikTakiplerCevabi, gecikenlerimCevabi, kademeAyarDegistirGovdesi, kademeAyarlariCevabi, kademeKaynagiParametresi,
 } from '#paylasilan/sozlesme/bildirim-kademe.ts';
+import { gecikmeKaydiCevabi, gecikmeSorgusu } from '#paylasilan/sozlesme/bildirim-gecikme.ts';
+import { gecikmeKaydi } from './gecikme.ts';
 import { acikTakipler, gecikenlerim, kademeAyarlari, kademeAyariYaz, seridim } from './kademe.ts';
 import {
   bildirimKuralDegistirGovdesi, bildirimKuralEkleGovdesi, bildirimKuralOnIzlemeCevabi, bildirimKuralParametresi, bildirimKuralSilGovdesi,
@@ -220,5 +222,10 @@ export const uclar = [
   uc({
     yontem: 'GET', yol: '/bildirim-kademe/seridim', yetki: { biri: ['sayfa.bildirim-merkezi'] }, cevap: gecikenlerimCevabi,
     isle: ({ db, kullanici }) => seridim(db, kullanici),
+  }),
+  // 4319: gecikme tablosu. Satırı Açık takipler ya da Gecikenlerim'de görebilen okur; servis göremeyene 403 verir.
+  uc({
+    yontem: 'GET', yol: '/bildirim-kademe/gecikme', yetki: { biri: ['sayfa.bildirim-merkezi', 'bildirim.kademe-yonet'] }, sorgu: gecikmeSorgusu,
+    cevap: gecikmeKaydiCevabi, isle: ({ db, kullanici, sorgu }) => gecikmeKaydi(db, kullanici, sorgu),
   }),
 ];
