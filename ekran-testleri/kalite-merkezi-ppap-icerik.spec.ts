@@ -334,6 +334,16 @@ test('PPAP 2 değişiklik kayıtları: tablo, durum adı, sınır notu; okuyamay
     for (let x = e.parentElement; x !== null && x !== document.body; x = x.parentElement) if (x.scrollWidth > x.clientWidth + 1) tasan.push(`${x.tagName}.${x.className}`);
     return tasan;
   }), 'uzun başlık kabını kaydırmaz').toEqual([]);
+  // Kart kipinde `kartTamSatir` düz metin hücresi: metin başlığın yanında değil altında, hücrenin sol kenarından başlar.
+  expect(await t.getByText(/^ORN- Ø45 yatak yerinin/).evaluate((e) => {
+    if (e.closest('[data-kip="kart"]') === null) return 0;
+    const metin = [...e.childNodes].find((n) => n.nodeType === Node.TEXT_NODE);
+    if (metin === undefined) return -1;
+    const r = document.createRange();
+    r.selectNodeContents(metin);
+    const sol = e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft);
+    return Math.round((r.getClientRects()[0]?.left ?? -1) - sol);
+  }), 'kart kipinde düz metin başlığın altında').toBe(0);
   expect((await tasmaOlc(page)).belge, 'yatay taşma (değişiklik)').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('ppap-degisiklik.png'), fullPage: true });
   await page.route(/\/api\/kalite-merkezi\/ppap\/7\/ogeler\/2\/icerik$/, (r) => r.fulfill({ json: { icerik: { tur: 'degisiklik', bagli: true, toplam: 51 } } }));
