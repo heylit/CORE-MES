@@ -90,3 +90,4 @@
 | SIP-TT-4 (4323 a D2, Risk v1) açık emre bağlı takvim satırının adedi değişmez, satır çıkarılmaz: 409 anlamlı ileti ve satırın yeri; termini değişir; bağsız satır serbest; iptal emre bağlı satırı yabancı anahtar korur (aynı ileti) | `kurallar.test.ts` `4323 D2 ...`, `teslim-takvimi.test.ts` `4323 (Risk v1, D2) ...` |
 | ODM-1 (4341) ödeme seçeneği adı türünde tekil, büyük-küçük harf farkı sayılmaz (`siparisler_odeme_secenegi_ad_tek`, 409 alanlı ileti); başka türde aynı ad olur; ad 1-60 harf | `odeme.test.ts` `T6 ...`, `ODM-2 ...` (400) |
 | ODM-2 (4341) yalnız çeşit vadeli olur (`siparisler_odeme_secenegi_vadeli_cesit`); yöntem vadeli yazılamaz (ekleme ve düzenleme), 500 değil alanlı hata | `odeme.test.ts` `ODM-2 ...` |
+| ODM-3 (4341) ilk liste göçle gelir (bugünkü 4 çeşit ve 4 yöntem, adlar bugünkü metinle aynı); yalnız tablo boşsa yazar, var olan satıra dokunmaz | `odeme.test.ts` `T7 (göç C) ...`, `ilk-liste-goc.test.ts` |
