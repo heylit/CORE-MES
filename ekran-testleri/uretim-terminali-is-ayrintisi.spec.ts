@@ -29,6 +29,10 @@ async function kur(page: Page): Promise<void> {
   await page.route('**/api/uretim-emirleri/9902/is-emirleri/*/sartnameler', (r) => r.fulfill({ json: { isEmriId: 0, sartnameler: [] } }));
 }
 
+// 4294 (sürüm 3 a): telefon ve dik tablette sıra şeridi yoktur; pencere iş satırından açılır, sekmesi pencerede seçilir.
+const isSatiri = (page: Page) => page.getByRole('button', { name: /^Aktif iş: .* · bilgileri aç$/ });
+const sekmeSec = (page: Page, ad: RegExp) => page.getByRole('dialog', { name: /^İş ayrıntısı · / }).getByRole('tab', { name: ad }).click();
+
 const yatayTasma = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 
 test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
@@ -36,11 +40,13 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
   test('Sıradaki işler başlığı tabloyu açar; satır yalnız seçer; Bu işe geç ekrandaki işi değiştirir', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    const ac1 = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    const dar = bilgi.project.name !== 'g1280';
+    const ac1 = dar ? isSatiri(page) : page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    const tabloyuAc = async () => { await ac1.click(); if (dar) await sekmeSec(page, /İşler/); };
     await expect(ac1).toBeVisible({ timeout: 15_000 });
     const kutu = await ac1.boundingBox();
     expect(kutu!.height).toBeGreaterThanOrEqual(44);
-    await ac1.click();
+    await tabloyuAc();
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere).toBeVisible();
     const satir = (no: string) => pencere.locator('tr', { hasText: no });
@@ -70,7 +76,7 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     if (klasor) await page.screenshot({ path: `${klasor}/is-ayrintisi-${bilgi.project.name}.png` });
     await gec.click();
     await expect(pencere).toBeHidden();
-    await ac1.click();
+    await tabloyuAc();
     await expect(satir(hedef)).toContainText('Ekranda');
     await expect(satir(ekrandaki)).not.toContainText('Ekranda');
     expect(ag.hatalar).toEqual([]);
@@ -80,12 +86,12 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await kur(page);
     await ac('/uretim-terminali');
     const proje = page.getByRole('button', { name: 'Proje bilgileri · aktif işin ayrıntısını aç' });
-    const sira = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    const sira = isSatiri(page);
     await expect(proje.or(sira).first()).toBeVisible({ timeout: 15_000 });
     // Genişte üst panelin Proje bilgileri başlığı açar; telefonda panel yoktur, pencere içi sekmeyle gelinir.
     if (bilgi.project.name === 'g1280') await expect(proje).toBeVisible();
     if (await proje.isVisible()) await proje.click();
-    else { await sira.click(); await page.getByRole('tab', { name: /Aktif iş/ }).click(); }
+    else { await sira.click(); await sekmeSec(page, /Aktif iş/); }
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     const kimlik = pencere.getByRole('region', { name: 'Kimlik' });
     await expect(kimlik).toBeVisible();
@@ -112,12 +118,12 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await kur(page);
     await ac('/uretim-terminali');
     const bas = page.getByRole('button', { name: 'Bildirimler · bildirim tablosunu aç' });
-    const sira = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    const sira = isSatiri(page);
     await expect(bas.or(sira).first()).toBeVisible({ timeout: 15_000 });
     // Genişte Bildirimler başlığı açar (1280'de zorunlu); telefonda sekmeyle gelinir.
     if (bilgi.project.name === 'g1280') await expect(bas).toBeVisible();
     if (await bas.isVisible()) await bas.click();
-    else { await sira.click(); await page.getByRole('tab', { name: /Bildirimler/ }).click(); }
+    else { await sira.click(); await sekmeSec(page, /Bildirimler/); }
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere.getByRole('tab', { name: /Bildirimler/ })).toHaveAttribute('aria-selected', 'true');
     const tablo = pencere.getByRole('table', { name: 'İşin bildirimleri' });
@@ -143,13 +149,13 @@ test.describe('İş ayrıntısı penceresi (4240 D1)', () => {
     await kur(page);
     await ac('/uretim-terminali');
     const rotaBas = page.getByRole('button', { name: 'Rota · adım tablosunu aç' });
-    const sira = page.getByRole('button', { name: /^Sıradaki işler · .*iş tablosunu aç$/ });
+    const sira = isSatiri(page);
     await expect(rotaBas.or(sira).first()).toBeVisible({ timeout: 15_000 });
     // Genişte üst panelin Rota başlığı açar; telefonda sekmeyle gelinir (alt gezinmenin Adımlar görünümü değişmez).
     // Genişte (1280) panel vardır; başlık düğmesi yoksa yedek yola düşülmez, test kırmızı olur.
     if (bilgi.project.name === 'g1280') await expect(rotaBas).toBeVisible();
     if (await rotaBas.isVisible()) await rotaBas.click();
-    else { await sira.click(); await page.getByRole('tab', { name: /Rota/ }).click(); }
+    else { await sira.click(); await sekmeSec(page, /Rota/); }
     const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı · / });
     await expect(pencere.getByRole('tab', { name: /Rota/ })).toHaveAttribute('aria-selected', 'true');
     const satir = (ad: string) => pencere.locator('tr', { hasText: ad });
