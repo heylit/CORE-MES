@@ -1,0 +1,4 @@
+/* İki tarih alt alta, ikisi de etiketli ve aynı boyda (Arayüz 4324 tur 3): hangisinin termin olduğu sıradan değil metinden okunur. */
+.tc-tp-tarihler, .tc-tp-belge { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-tp-tarihler > span { white-space: nowrap; }
+.tc-tp-belge small { color: var(--muted); }
