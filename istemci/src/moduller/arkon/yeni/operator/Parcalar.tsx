@@ -268,7 +268,7 @@ export function IsYeri({ yer }: { yer: IsYeriBilgisi }) {
   return (
     <span className="tc-ay1-is-yer" title={isYeriMetni(yer)}>
       {yer.istasyon ? <span><Simge ad="layers" boyut="k" />{yer.istasyon}</span> : null}
-      <span data-yok={yer.makine ? undefined : ''}><Simge ad={yer.makine ? 'cpu' : 'alert'} boyut="k" />{yer.makine ? <>{yer.makine}{yer.makineAd ? <small> · {yer.makineAd}</small> : null}</> : 'Makine seçilmedi'}</span>
+      <span data-yok={yer.makine ? undefined : ''}><Simge ad={yer.makine ? 'cpu' : 'alert'} boyut="k" />{yer.makine ? <><span className="tc-ay1-is-yer-kod">{yer.makine}</span>{yer.makineAd ? <small> · {yer.makineAd}</small> : null}</> : 'Makine seçilmedi'}</span>
     </span>
   );
 }
@@ -577,7 +577,7 @@ export function UyariSeridi({ uyarilar, ac }: { uyarilar: readonly TerminalUyari
   return (
     <button type="button" className="tc-ay1-uyari-seridi" data-durum={u.ton} onClick={u.ac ?? ac} title={uyarilar.map((x) => x.metin).join('\n')}
       aria-label={[u.aria ?? u.metin, uyarilar.length > 1 ? `${String(uyarilar.length - 1)} uyarı daha` : null].filter(Boolean).join(' · ')}>
-      <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>{uyarilar.length > 1 ? <b>+{uyarilar.length - 1}</b> : null}
+      <Simge ad={u.simge} boyut="k" /><span>{u.metin}</span>{uyarilar.length > 1 ? <b>+{uyarilar.length - 1}</b> : null}<i className="tc-ay1-uyari-ok" aria-hidden="true"><Simge ad="chev-right" boyut="k" /></i>
     </button>
   );
 }
