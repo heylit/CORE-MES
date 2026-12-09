@@ -53,6 +53,11 @@ export function donemAraligi(donem: Exclude<Donem, 'aralik'>, bugun: string): { 
   return { baslangic: gunMetni(yil, bas, 1), bitis: gunMetni(yil, bas + uzunluk, 0) };
 }
 
+// Firma detayındaki kısa özet "son N gün" ister: rapor günü dahil N gün.
+export function sonGunler(bugun: string, n: number): { baslangic: string; bitis: string } {
+  return { baslangic: gunMetni(Number(bugun.slice(0, 4)), Number(bugun.slice(5, 7)) - 1, Number(bugun.slice(8, 10)) - (n - 1)), bitis: bugun };
+}
+
 const ikiTarih = (s: TeslimPerformansiSatiri) => (
   <span className="tc-tp-tarihler">
     <span>{`Termin ${tarihMetni(s.termin)}`}</span>
