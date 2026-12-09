@@ -2136,7 +2136,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               </div>
               <div className="tc-ay1-c-durum">
                 <DurumSeridi oz={oz} is={o} since={since} uyari={uyariVar && !o.empty ? bilgiAc : null} />
-                {gevsek > 0 ? <button type="button" className="tc-ay1-alisma-cip" onClick={() => say(gevsekYazi, 'alert', 'hold')} title={gevsekYazi} aria-label={gevsekYazi}><Simge ad="alert" boyut="k" />{gevsek} kural</button> : null}
+                {gevsek > 0 ? <button type="button" className="tc-ay1-alisma-cip" onClick={() => say(gevsekYazi, 'alert', 'hold')} title={gevsekYazi} aria-label={gevsekYazi}><Simge ad="alert" boyut="k" />{gevsek}<span className="tc-ay1-alisma-cip-yazi"> kural</span></button> : null}
                 {uyariCipi(false)}{bilgiCipi}
               </div>
               {uyariSeridi}

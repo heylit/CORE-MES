@@ -289,6 +289,9 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 .tc-ay1-is-yer > span { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; font-family: var(--font-mono); }
 .tc-ay1-is-yer small { font-family: var(--font-ana); font-weight: 400; color: var(--muted); }
 .tc-ay1-is-yer > span[data-yok] { color: var(--hold); font-family: inherit; }
+/* Telefonda kod tireden bölünmez: makine adı sığmazsa alt satıra iner, kod tek parça kalır. */
+.tc-ay1-dar .tc-ay1-is-yer > span { flex-wrap: wrap; white-space: nowrap; }
+.tc-ay1-dar .tc-ay1-is-yer small { white-space: normal; }
 .tc-ay1-is-ayrinti { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ay1-is-rozetler { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-start: var(--b-2); }
 .tc-ay1-is-govde .tc-ay1-adimtur { margin-block-start: var(--b-1); }
@@ -1933,7 +1936,9 @@ body:has(.tc-ay1-dar[data-uygulama]):not(:has([hidden] .tc-ay1-dar[data-uygulama
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-rota-seridi { min-block-size: var(--dokunma); padding-block: var(--b-1); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-rota-ust { display: none; }
 /* Durum ve çipler %130 yazıda da tek satır: çipler sabit, durum kalan genişliği alır, sığmayan yazısı üç noktayla kısalır. */
-.tc-ay1-c-durum { display: flex; flex-wrap: nowrap; align-items: stretch; gap: var(--b-2); }
+.tc-ay1-c-durum { display: flex; flex-wrap: nowrap; align-items: stretch; gap: var(--b-2); container: c-durum / inline-size; }
+/* Dar satırda (%130 yazı) kural çipi yalnız simge ve sayı: durum kelimesi kesilmez; erişilebilir adı aynı. */
+@container c-durum (max-width: 18rem) { .tc-ay1-alisma-cip-yazi { display: none; } }
 .tc-ay1-c-durum > .tc-ay1-ds { flex: 1 1 0; min-inline-size: 0; overflow: hidden; }
 .tc-ay1-c-durum .tc-ay1-ds-durum, .tc-ay1-c-durum .tc-ay1-ds-alt { min-inline-size: 0; overflow: hidden; }
 .tc-ay1-c-durum .tc-ay1-ds-durum b { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1971,7 +1976,10 @@ body:has(.tc-ay1-dar[data-uygulama]):not(:has([hidden] .tc-ay1-dar[data-uygulama
 .tc-ay1-dar[data-uygulama] .tc-sp-kutular .tc-ay1-tup-kisa { display: inline; }
 .tc-ay1-dar[data-uygulama] .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > b { font-size: var(--yazi-m); }
 .tc-ay1-dar[data-uygulama] .tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge > :is(small, .tc-ay1-tup-eylem) { justify-self: start; }
-.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar { grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: var(--b-2); }
+.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar { display: flex; gap: var(--b-2); }
+/* Düzeltme satırı: düğme yazısı kadar yer alır, kalan pay eşit dağılır; eksi yazıda var, simge ikinci eksi olmaz. */
+.tc-ay1-dar[data-uygulama] .tc-ay1-uretim .tc-ay1-tuslar > .tc-ay1-tus { flex: 1 1 auto; min-inline-size: 0; }
+.tc-ay1-dar[data-uygulama] .tc-ay1-tus[data-duzeltme] > .tc-simge { display: none; }
 /* %130 yazıda düğme yazısı iki satıra iner, kutudan taşmaz. */
 .tc-ay1-dar[data-uygulama] .tc-ay1-tus { justify-content: center; min-block-size: var(--dokunma); padding-inline: var(--b-2); font-size: var(--yazi-s); line-height: 1.1; text-align: center; white-space: normal; }
 @media (min-width: 600px) {
