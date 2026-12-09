@@ -10,7 +10,7 @@ import { ORNEK_DURUS, ORNEK_SAYIM } from './fikstur-deneme.ts';
 import type { TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { act, waitFor } from '@testing-library/react';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
-import { DURUS_TEZGAH_CALISIYOR, FARK_YOK_NOTU, MakineTerminali, ORNEK_TERMINAL_NOTU } from './MakineTerminali.tsx';
+import { DURUS_TEZGAH_CALISIYOR, FARK_YOK_NOTU, KIP_METNI, MakineTerminali, ONAY_DOGRUDAN, ONAY_KIP_KAPALI, ORNEK_TERMINAL_NOTU } from './MakineTerminali.tsx';
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
@@ -149,13 +149,14 @@ describe('Örnek makine terminali (kart 4286)', () => {
   });
 });
 
-// Kart 4289: düğmeler üretim emrine yazar. Sunucu sahte; yazma yalnız bu beş komut ucuna gider.
-const KOMUT_UCU = /\/api\/tezgah-baglantisi\/terminal\/ORN-T01\/(sayim-onayla|fire|durdur|devam|bitir)$/;
+// Kart 4289: düğmeler üretim emrine yazar. Sunucu sahte; yazma yalnız beş komut ucuna ve Doğrudan kipin Yeniden dene ucuna gider.
+const KOMUT_UCU = /\/api\/tezgah-baglantisi\/terminal\/ORN-T01\/(sayim-onayla|fire|durdur|devam|bitir|yeniden-dene)$/;
 const IS = { emirId: 11, isEmriId: 21, durdu: false };
+const ONAYLA = { kip: 'onayla' as const, bekleme: null, beklemeMetni: null, hata: null };
 interface Yazan {
   terminal?: TerminalDurumCevabi[]; yetkili?: boolean; smartesli?: boolean; tezgahDurumu?: TezgahDurumu; komut?: { durum: number; govde: unknown };
 }
-function yazan({ terminal = [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null }], yetkili = true, smartesli = false, tezgahDurumu = 'calisiyor', komut = { durum: 200, govde: { emirId: 11, isEmriId: 21 } } }: Yazan = {}) {
+function yazan({ terminal = [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null, ...ONAYLA }], yetkili = true, smartesli = false, tezgahDurumu = 'calisiyor', komut = { durum: 200, govde: { emirId: 11, isEmriId: 21 } } }: Yazan = {}) {
   const istekler: { yontem: string; adres: string; govde: unknown; kimlik?: string }[] = [];
   const durum = ORNEK_DURUM();
   const t = durum.tezgahlar.find((x) => x.cihazAdi === 'ORN-T01')!;
@@ -205,7 +206,7 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
   });
 
   it('kadran onay penceresiyle aynı sunucu sayılarını gösterir', async () => {
-    yazan({ terminal: [{ is: IS, fark: 5, tezgah: 41, terminal: 36, neden: null }] });
+    yazan({ terminal: [{ is: IS, fark: 5, tezgah: 41, terminal: 36, neden: null, ...ONAYLA }] });
     const bolge = await screen.findByRole('region', { name: 'Aktif iş' });
     expect(await within(bolge).findByText('+5')).toBeTruthy();
     expect(within(bolge).getByText('41')).toBeTruthy();
@@ -213,14 +214,14 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
   });
 
   it('fark 0 ya da sunucu farkı yoksa onay pasif ve nedeni yazar; tezgâh çalışırken duruş nedeni pasif ve nedeni yazar', async () => {
-    yazan({ terminal: [{ is: IS, fark: 0, tezgah: 7, terminal: 7, neden: null }] });
+    yazan({ terminal: [{ is: IS, fark: 0, tezgah: 7, terminal: 7, neden: null, ...ONAYLA }] });
     expect(await screen.findByText(`Sayımı onayla: ${FARK_YOK_NOTU}`)).toBeTruthy();
     expect(dugme('Sayımı onayla').disabled).toBe(true);
     expect(screen.getByText(`Duruş nedeni: ${DURUS_TEZGAH_CALISIYOR}`)).toBeTruthy();
     expect(dugme('Duruş nedeni').disabled).toBe(true);
     await etkin('Fire');
     cleanup();
-    yazan({ terminal: [{ is: IS, fark: null, tezgah: null, terminal: null, neden: 'ORN sayaç sıfırlandı' }] });
+    yazan({ terminal: [{ is: IS, fark: null, tezgah: null, terminal: null, neden: 'ORN sayaç sıfırlandı', ...ONAYLA }] });
     expect(await screen.findByText('Sayımı onayla: ORN sayaç sıfırlandı')).toBeTruthy();
     expect(dugme('Sayımı onayla').disabled).toBe(true);
   });
@@ -242,7 +243,7 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
 
   it('ret (fark değişti) mesajı pencerede kalır, sayılar ve düğme etiketi yenilenir', async () => {
     yazan({
-      terminal: [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null }, { is: IS, fark: 2, tezgah: 10, terminal: 8, neden: null }],
+      terminal: [{ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null, ...ONAYLA }, { is: IS, fark: 2, tezgah: 10, terminal: 8, neden: null, ...ONAYLA }],
       komut: { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'ORN fark değişti' } },
     });
     await etkin('Sayımı onayla');
@@ -283,7 +284,7 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
     await waitFor(() => { expect(k.yazmalar()).toHaveLength(1); });
     expect(k.yazmalar()[0]!.govde).toEqual({ durusNedeniId: 6 });
     cleanup();
-    const d = yazan({ terminal: [{ is: { ...IS, durdu: true }, fark: null, tezgah: null, terminal: null, neden: 'İş durdu; sayım için önce devam edin.' }] });
+    const d = yazan({ terminal: [{ is: { ...IS, durdu: true }, fark: null, tezgah: null, terminal: null, neden: 'İş durdu; sayım için önce devam edin.', ...ONAYLA }] });
     await etkin('Devam');
     expect(dugme('Fire').disabled).toBe(true);
     expect(dugme('Bitir').disabled).toBe(true);
@@ -310,7 +311,7 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
 
   it('Devam reddi düğmelerin altında uyarı olarak yazar', async () => {
     yazan({
-      terminal: [{ is: { ...IS, durdu: true }, fark: null, tezgah: null, terminal: null, neden: 'İş durdu; sayım için önce devam edin.' }],
+      terminal: [{ is: { ...IS, durdu: true }, fark: null, tezgah: null, terminal: null, neden: 'İş durdu; sayım için önce devam edin.', ...ONAYLA }],
       komut: { durum: 409, govde: { kod: 'CAKISMA', mesaj: 'ORN devam reddedildi' } satisfies HataGovdesi },
     });
     await etkin('Devam');
@@ -336,7 +337,7 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
     expect(new Set(kimlikler).size).toBe(2);
   });
 
-  it('ekran yalnız beş komut ucuna yazar', async () => {
+  it('ekran yalnız komut uçlarına yazar', async () => {
     const k = yazan({ tezgahDurumu: 'bekliyor' });
     await etkin('Fire');
     fireEvent.click(dugme('Sayımı onayla'));
@@ -344,5 +345,61 @@ describe('Örnek makine terminali yazar (kart 4289)', () => {
     await waitFor(() => { expect(k.yazmalar().length).toBeGreaterThan(0); });
     expect(k.yazmalar().every((y) => KOMUT_UCU.test(y.adres))).toBe(true);
     expect(k.istekler.filter((i) => i.yontem !== 'GET' && !KOMUT_UCU.test(i.adres))).toEqual([]);
+  });
+});
+
+// Kart 4289 D3: sayım yazımı kipi ve Doğrudan kipte bekleyen makine.
+describe('Örnek makine terminali sayım yazımı kipi (kart 4289 D3)', () => {
+  const durumu = (ek: Partial<TerminalDurumCevabi>): TerminalDurumCevabi => ({ is: IS, fark: 3, tezgah: 10, terminal: 7, neden: null, ...ONAYLA, ...ek });
+
+  it('kip satırı sunucunun kipini yazar; Onayla kipinde onay açık', async () => {
+    yazan();
+    expect(await screen.findByText(KIP_METNI.onayla)).toBeTruthy();
+    await etkin('Sayımı onayla');
+  });
+
+  it('Kapalı kipte onay pasif ve nedeni yazar; öteki düğmeler açık', async () => {
+    yazan({ terminal: [durumu({ kip: 'kapali' })] });
+    expect(await screen.findByText(KIP_METNI.kapali)).toBeTruthy();
+    expect(screen.getByText(`Sayımı onayla: ${ONAY_KIP_KAPALI}`)).toBeTruthy();
+    expect(dugme('Sayımı onayla').disabled).toBe(true);
+    await etkin('Fire');
+  });
+
+  it('Doğrudan kipte beklemeyen makinede onay pasif; bekleme kutusu yok', async () => {
+    yazan({ terminal: [durumu({ kip: 'dogrudan' })] });
+    expect(await screen.findByText(KIP_METNI.dogrudan)).toBeTruthy();
+    expect(screen.getByText(`Sayımı onayla: ${ONAY_DOGRUDAN}`)).toBeTruthy();
+    expect(dugme('Sayımı onayla').disabled).toBe(true);
+    expect(screen.queryByRole('button', { name: /Yeniden dene/ })).toBeNull();
+  });
+
+  it('Doğrudan kipte büyük farkta onay açılır; bekleme nedeni ve Yeniden dene görünür', async () => {
+    yazan({ terminal: [durumu({ kip: 'dogrudan', bekleme: 'buyuk-fark', beklemeMetni: 'ORN büyük fark; onay bekliyor.' })] });
+    expect(await screen.findByText('ORN büyük fark; onay bekliyor.')).toBeTruthy();
+    await etkin('Sayımı onayla');
+    expect(screen.getByRole('button', { name: /Yeniden dene/ })).toBeTruthy();
+  });
+
+  it('hata bekleyen makinede hata metni yazar; Yeniden dene gövdesiz, istek kimliğiyle gider ve durum yeniden okunur', async () => {
+    const k = yazan({
+      terminal: [durumu({ kip: 'dogrudan', bekleme: 'hata', beklemeMetni: 'ORN yazılamadı.', hata: 'ORN ret' }), durumu({ kip: 'dogrudan' })],
+      komut: { durum: 200, govde: { bekleme: null } },
+    });
+    expect(await screen.findByText('ORN yazılamadı. (ORN ret)')).toBeTruthy();
+    expect(dugme('Sayımı onayla').disabled).toBe(true);
+    const once = k.okumalar();
+    fireEvent.click(screen.getByRole('button', { name: /Yeniden dene/ }));
+    await waitFor(() => { expect(k.yazmalar()).toHaveLength(1); });
+    expect(k.yazmalar()[0]!.adres).toMatch(/\/yeniden-dene$/);
+    expect(typeof k.yazmalar()[0]!.kimlik).toBe('string');
+    await waitFor(() => { expect(k.okumalar()).toBeGreaterThan(once); });
+    await waitFor(() => { expect(screen.queryByText('ORN yazılamadı. (ORN ret)')).toBeNull(); });
+  });
+
+  it('terminal yetkisi yoksa bekleme nedeni görünür, Yeniden dene görünmez', async () => {
+    yazan({ yetkili: false, terminal: [durumu({ kip: 'dogrudan', bekleme: 'kisi-yok', beklemeMetni: 'ORN kişi yok.' })] });
+    expect(await screen.findByText('ORN kişi yok.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Yeniden dene/ })).toBeNull();
   });
 });

@@ -9,7 +9,7 @@ import { adetMetni } from './deneme-ortak.tsx';
 
 // Örnek makine terminalinin kayıt pencereleri (kart 4289): her biri Üretim Terminali'nin kullandığı üretim emri komutuna giden
 // tezgâh bağlantısı komutunu çağırır; kural, ret ve uyarı o komutundur.
-export type TerminalKomutu = 'sayim-onayla' | 'fire' | 'durdur' | 'devam' | 'bitir';
+export type TerminalKomutu = 'sayim-onayla' | 'fire' | 'durdur' | 'devam' | 'bitir' | 'yeniden-dene';
 
 interface HurdaNedeni { id: number; kod: string; ad: string; aktif: boolean }
 
@@ -83,7 +83,7 @@ export function DurusPenceresi({ acik, kapat, cihazAdi }: { acik: boolean; kapat
   );
 }
 
-// Devam ve Bitir pencere açmaz; sonuç ya da ret bildirimle döner.
-export function useDogrudanKomut(cihazAdi: string, komut: 'devam' | 'bitir') {
+// Devam, Bitir ve Yeniden dene (4289 D3) pencere açmaz; sonuç ya da ret bildirimle döner.
+export function useDogrudanKomut(cihazAdi: string, komut: 'devam' | 'bitir' | 'yeniden-dene') {
   return useKomut(cihazAdi, komut, () => undefined);
 }

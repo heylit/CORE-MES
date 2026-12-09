@@ -4,12 +4,14 @@ import { ORNEK_DURUM } from '../istemci/src/moduller/tezgah-baglantisi/fikstur.t
 import { ORNEK_DURUS, ORNEK_SAYIM } from '../istemci/src/moduller/tezgah-baglantisi/fikstur-deneme.ts';
 
 // Örnek makine terminali (kart 4286): pano ve terminal her genişlikte taşmaz; kadranın altındaki göstergeler büyük yazıda da ayrık ve alttaki satıra binmez.
-// Uçlar ORN fikstürüyle sahte. Kart 4289: yazma yalnız beş terminal komut ucuna gider; pencereler her genişlikte taşmaz.
+// Uçlar ORN fikstürüyle sahte. Kart 4289: yazma yalnız terminal komut uçlarına gider; pencereler her genişlikte taşmaz.
+// Kart 4289 D3: Doğrudan kipte kip satırı ve bekleme kutusu (Yeniden dene) her genişlikte taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
 
-const KOMUT_UCU = /\/api\/tezgah-baglantisi\/terminal\/ORN-T01\/(sayim-onayla|fire|durdur|devam|bitir)$/;
+const KOMUT_UCU = /\/api\/tezgah-baglantisi\/terminal\/ORN-T01\/(sayim-onayla|fire|durdur|devam|bitir|yeniden-dene)$/;
+const ONAYLA = { kip: 'onayla', bekleme: null, beklemeMetni: null, hata: null };
 
-async function kur(page: Page, smartessiz = false): Promise<string[]> {
+async function kur(page: Page, smartessiz = false, kipBilgisi: Record<string, unknown> = ONAYLA): Promise<string[]> {
   const yazmalar: string[] = [];
   page.on('request', (r) => { if (r.url().includes('/api/tezgah-baglantisi') && r.method() !== 'GET') yazmalar.push(r.url()); });
   const sayim = ORNEK_SAYIM();
@@ -22,7 +24,7 @@ async function kur(page: Page, smartessiz = false): Promise<string[]> {
   let yazildi = false;
   await page.route('**/api/tezgah-baglantisi/terminal/ORN-T01**', (r) => {
     if (r.request().method() !== 'GET') { yazildi = true; return r.fulfill({ json: { emirId: 11, isEmriId: 21 } }); }
-    return r.fulfill({ json: { is: { emirId: 11, isEmriId: 21, durdu: false }, fark: yazildi ? 0 : 3, tezgah: 10, terminal: yazildi ? 10 : 7, neden: null } });
+    return r.fulfill({ json: { is: { emirId: 11, isEmriId: 21, durdu: false }, fark: yazildi ? 0 : 3, tezgah: 10, terminal: yazildi ? 10 : 7, neden: null, ...(yazildi ? ONAYLA : kipBilgisi) } });
   });
   await page.route('**/api/hurda-nedenleri**', (r) => r.fulfill({ json: { nedenler: [{ id: 4, kod: 'ORN-H', ad: 'ORN Ölçü dışı', aktif: true }] } }));
   return yazmalar;
@@ -69,5 +71,23 @@ test('makine terminali: sayım onayı ve fire penceresi taşmaz, yazma yalnız k
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   expect(yazmalar).toHaveLength(1);
   expect(yazmalar[0]).toMatch(KOMUT_UCU);
+  expect(ag.hatalar).toEqual([]);
+});
+
+test('makine terminali: Doğrudan kipte kip satırı ve bekleme kutusu taşmaz; Yeniden dene yalnız kendi ucuna yazar', async ({ page, ac, ag }) => {
+  const yazmalar = await kur(page, true, {
+    kip: 'dogrudan', bekleme: 'hata', beklemeMetni: 'Sayım yazılamadı; yeniden denenecek.', hata: 'ORN uzun bir ret iletisi: adımın kabul edebileceği adet aşıldı ve kayıt geri alındı',
+  });
+  await ac('/tezgah-baglantisi/terminal?tezgah=ORN-T01');
+  const is = page.getByRole('region', { name: 'Aktif iş' });
+  await expect(is.getByText('Sayım kendiliğinden yazılıyor (Doğrudan).')).toBeVisible();
+  const yeniden = is.getByRole('button', { name: /Yeniden dene/ });
+  await expect(yeniden).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Operatör düğmeleri' }).getByRole('button', { name: /^Sayımı onayla/ })).toBeDisabled();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await yeniden.click();
+  await expect(yeniden).toBeHidden();
+  expect(yazmalar).toHaveLength(1);
+  expect(yazmalar[0]).toMatch(/\/yeniden-dene$/);
   expect(ag.hatalar).toEqual([]);
 });

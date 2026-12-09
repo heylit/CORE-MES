@@ -306,7 +306,7 @@ async function varliklariTazele(vt: Pick<Veritabani, 'tx'>, istemci: TezgahIstem
   b.varlikDurumu = 'okundu';
 }
 
-async function aralikSaniye(db: Db): Promise<number> {
+export async function aralikSaniye(db: Db): Promise<number> {
   return (await sistemAyariOku(db, ARALIK_AYARI)) ?? VARSAYILAN_ARALIK_SN;
 }
 

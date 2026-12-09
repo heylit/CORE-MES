@@ -184,5 +184,11 @@ export const terminalDurumCevabi = z.object({
   tezgah: z.number().int().nullable(),
   terminal: z.number().int().nullable(),
   neden: z.string().nullable(),
+  // 4289 D3: sayım yazımı kipi (Sistem Ayarları) ve Doğrudan kipte makinenin bekleme nedeni; bekleme yoksa null.
+  kip: z.enum(['kapali', 'onayla', 'dogrudan']),
+  bekleme: z.enum(['buyuk-fark', 'asim', 'kisi-yok', 'smartes', 'okuma-yok', 'sayac-sifirlandi', 'baska-makine', 'hata']).nullable(),
+  beklemeMetni: z.string().nullable(),
+  hata: z.string().nullable(),
 });
 export type TerminalDurumCevabi = z.output<typeof terminalDurumCevabi>;
+export const terminalYenidenDeneCevabi = z.object({ bekleme: z.string().nullable() });
