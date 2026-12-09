@@ -67,6 +67,8 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 @media (max-width: 767px) {
   .tc-ay1-ai-izgara { grid-template-columns: minmax(0, 1fr); }
   .tc-ay1-ai-sayac { flex-basis: 100%; }
+  /* Başlık altındaki parça, kod ve emir satırı telefonda düz yazıyla en çok iki satır; her alan aşağıda Kimlik'te tam yazar. */
+  .tc-ay1-ai-alt.tc-ay1-mono { font-family: var(--font-ana); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
   /* Telefonda Aktif iş alt çubuğu üç eşit sütun (Arayüz ön bakışı 4240-D2); uzun ad iki satıra iner, düğme taşmaz. */
   .tc-pencere:has(.tc-ay1-ai) .tc-pencere-alt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-2); }
   .tc-pencere:has(.tc-ay1-ai) .tc-pencere-alt .tc-dugme { flex-direction: column; gap: var(--b-1); min-width: 0; padding: var(--b-1) var(--b-2); white-space: normal; line-height: 1.15; }
