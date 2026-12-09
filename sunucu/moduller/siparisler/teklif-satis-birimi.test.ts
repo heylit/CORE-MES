@@ -5,12 +5,13 @@ import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
-import type { SiparisBirimleriCevabi, TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { SiparisAyrintisi, SiparisBirimleriCevabi, SiparisDonusumCevabi, TeklifAyrintiCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { KATSAYI_DEGISMEZ, SIPARIS_BIRIMI_YOK, YALNIZ_YENI_TEKLIF, birimFiyatiBolunmez } from './kurallar.ts';
+import { kaydir } from './test-tarihi.ts';
 
 const PAROLA = 'dogru-parola-1';
 
@@ -76,6 +77,19 @@ describe('4341: teklif kaleminde satış birimi (gerçek PostgreSQL)', () => {
     return c.json<TeklifAyrintiCevabi>();
   }
   const hata = (c: LightMyRequestResponse) => c.json<{ mesaj: string; alan?: string }>();
+  async function komut(t: Pick<TeklifAyrintiCevabi, 'id' | 'surum'>, yol: string, govde: Record<string, unknown>): Promise<TeklifAyrintiCevabi> {
+    const c = await gonder(yonetici, `/siparisler/teklifler/${t.id}/${yol}`, { surum: t.surum, ...govde });
+    assert.equal(c.statusCode, 200, c.body);
+    return c.json<TeklifAyrintiCevabi>();
+  }
+  const donusum = { siparisTarihi: kaydir('2026-10-19'), termin: kaydir('2026-11-20'), kdvOrani: '20', musteriSiparisNo: null };
+  async function siparisAc(t: TeklifAyrintiCevabi): Promise<{ teklif: TeklifAyrintiCevabi; siparis: SiparisAyrintisi }> {
+    const c = await gonder(yonetici, `/siparisler/teklifler/${t.id}/siparise-donustur`, { surum: t.surum, ...donusum });
+    assert.equal(c.statusCode, 200, c.body);
+    const d = c.json<SiparisDonusumCevabi>();
+    return { teklif: d.teklif, siparis: (await oku(yonetici, `/siparisler/${d.siparisId}`)).json<SiparisAyrintisi>() };
+  }
+  const kalemOzeti = (s: SiparisAyrintisi) => s.satirlar.map((k) => [k.miktar, k.birimFiyat, k.siparisBirimi]);
 
   before(async () => {
     ortam = await testVeritabaniKur('siparisler_teklif_birim');
@@ -178,5 +192,62 @@ describe('4341: teklif kaleminde satış birimi (gerçek PostgreSQL)', () => {
     const g = await gonder(yonetici, `/siparisler/teklifler/${t.id}/guncelle`, { ...talep([{ malzemeNo: adetKart, tanim: 'ORN koli', miktar: '5', siparisBirimiId: birim }]), surum: t.surum });
     assert.equal(g.statusCode, 200, g.body);
     assert.equal(g.json<TeklifAyrintiCevabi>().satirlar[0]?.miktar, '20.000');
+  });
+
+  test('D5 T4 (Risk r2): siparişe dönüşte satış birimi teklif satırındaki katsayı kopyasıyla geçer; tanım pasif ya da katsayısı farklı olsa da', async () => {
+    const birim = await birimEkle('ORN Paket (10)', '10');
+    let t = await teklifAc([
+      { malzemeNo: adetKart, tanim: 'ORN paketli', miktar: '5', siparisBirimiId: birim },
+      { malzemeNo: adetKart, tanim: 'ORN birimsiz', miktar: '7' },
+    ]);
+    t = await komut(t, 'surum-ver', { fiyatlar: [{ satirId: t.satirlar[0]?.id ?? 0, birimFiyat: '1250' }, { satirId: t.satirlar[1]?.id ?? 0, birimFiyat: '3' }], kdvOrani: '20' });
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    // Tanım teklif verildikten sonra pasife alınır; katsayısı (kullanılan birimde uçtan değişmez) VT'de elle değiştirilir: kopya esas.
+    await o().sahip.sorgu('UPDATE siparisler_siparis_birimi SET aktif = false, katsayi = 12 WHERE id = $1', [birim]);
+    const { siparis } = await siparisAc(t);
+    assert.deepEqual(kalemOzeti(siparis), [
+      ['50.000', '125.0000', { id: birim, ad: 'ORN Paket (10)', katsayi: '10.000000', miktar: '5.000', birimFiyat: '1250.0000' }],
+      ['7.000', '3.0000', null],
+    ]);
+    const ham = await o().sahip.tek<{ k: string }>('SELECT birim_katsayisi::text AS k FROM siparisler_siparis_satiri WHERE siparis_id = $1 AND sira = 1', [siparis.id]);
+    assert.equal(ham?.k, '10.000000');
+  });
+
+  test('D5: iskontolu sürümde satış birimindeki fiyat iskontoludur; Siparişe uygula (Rev) birimi korur, fiyatı satış biriminde yazar', async () => {
+    let t = await teklifAc([{ malzemeNo: adetKart, tanim: 'ORN iskontolu', miktar: '4', siparisBirimiId: set10 }]);
+    const satirId = t.satirlar[0]?.id ?? 0;
+    t = await komut(t, 'surum-ver', { fiyatlar: [{ satirId, birimFiyat: '1200' }], kdvOrani: '20', iskontoOrani: '5' });
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    const acilis = await siparisAc(t);
+    t = acilis.teklif;
+    assert.deepEqual(kalemOzeti(acilis.siparis), [['40.000', '114.0000', { id: set10, ad: 'ORN Set (10)', katsayi: '10.000000', miktar: '4.000', birimFiyat: '1140.0000' }]]);
+
+    t = await komut(t, 'surum-ver', { fiyatlar: [{ satirId, birimFiyat: '1300' }], kdvOrani: '20', iskontoOrani: '5' });
+    t = await komut(t, 'kabul', { surumNo: 2 });
+    let s = acilis.siparis;
+    assert.equal((await gonder(yonetici, `/siparisler/${s.id}/onayla`, { surum: s.surum })).statusCode, 200);
+    s = (await oku(yonetici, `/siparisler/${s.id}`)).json<SiparisAyrintisi>();
+    await komut(t, 'siparise-uygula', { siparisSurum: s.surum, surumNo: 2, gerekce: 'ORN yeni fiyat' });
+    s = (await oku(yonetici, `/siparisler/${s.id}`)).json<SiparisAyrintisi>();
+    assert.deepEqual(kalemOzeti(s), [['40.000', '123.5000', { id: set10, ad: 'ORN Set (10)', katsayi: '10.000000', miktar: '4.000', birimFiyat: '1235.0000' }]]);
+  });
+
+  test('D5: kartsız kaleme sonradan bağlanan kartın birimi satış birimine uymazsa sipariş kalemin biriminde açılır (uyarıyla geç)', async () => {
+    let t = await teklifAc([{ malzemeNo: null, tanim: 'ORN sonradan kartlı', miktar: '3', birim: 'adet', siparisBirimiId: set10 }]);
+    const satirId = t.satirlar[0]?.id ?? 0;
+    t = await komut(t, 'surum-ver', { fiyatlar: [{ satirId, birimFiyat: '100' }], kdvOrani: '20' });
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    t = await komut(t, `satirlar/${satirId}/kart-bagla`, { malzemeNo: kgKart });
+    const { siparis } = await siparisAc(t);
+    assert.deepEqual(kalemOzeti(siparis), [['30.000', '10.0000', null]]);
+  });
+
+  test('D5: sipariş ekleme gövdesindeki teklifBirimi yok sayılır (yalnız dönüşüm taşır)', async () => {
+    const c = await gonder(yonetici, '/siparisler/ekle', {
+      firmaId: musteriId, siparisTarihi: donusum.siparisTarihi, termin: donusum.termin, kdvOrani: '20',
+      satirlar: [{ malzemeNo: adetKart, miktar: '5', birimFiyat: '1', teklifBirimi: { id: set10, katsayi: '10', miktar: '0.5', birimFiyat: '10' } }],
+    });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.deepEqual(kalemOzeti(c.json<SiparisAyrintisi>()), [['5.000', '1.0000', null]]);
   });
 });

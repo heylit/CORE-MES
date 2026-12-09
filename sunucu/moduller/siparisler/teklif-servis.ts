@@ -22,6 +22,7 @@ import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import {
   ARSIVDE_DEGIL, UYGULA_KALEM_UYUMSUZ, arsivdeReddi, arsivReddi, silmeReddi, silmeYetkisiReddi, BIRIM_LISTEDE_YOK, FIRMA_YOK, NUMARA_UZUN, ONAYLANACAK_ISKONTO_YOK, ONAYLANACAK_TERMIN_YOK, SURUM_YOK, TEKLIF_YOK, aramaKalibi, fiyatReddi, firmaReddi, iskontoOnayiGerekir,
   formMetniReddi, kartBaglamaReddi, kartsizSatirReddi, malzemeReddi, miktarReddi, onayHedefi, talepDuzenlemeReddi, talepKalemi, dortGozReddi, surumHedefi, surumDurumu, kabulSonrasiPlanReddi, yenidenKabulReddi, siparisUygulaReddi, teklifGecisReddi, teklifHedefi,
+  siparisBirimiFiyati, teklifSatisFiyati,
 } from './kurallar.ts';
 import type { TeklifKomutu } from './kurallar.ts';
 import { talepSatisBirimi, teklifBirimleriniUygula, teklifFiyatBirimleri } from './birim-servis.ts';
@@ -338,7 +339,7 @@ export async function siparisDonustur(
   if (kartsiz !== null) throw gecersiz(kartsiz);
   const kabul = teklif.surumler.find((v) => v.surumNo === teklif.kabulSurumu);
   if (kabul === undefined) throw new Error('Kabul edilen sürüm bulunamadı');
-  const fiyat = new Map(kabul.fiyatlar.map((f) => [f.satirId, f.iskontoluFiyat]));
+  const fiyat = new Map(kabul.fiyatlar.map((f) => [f.satirId, f]));
   // Liste kuralından (SIP-4 a) önce açılmış teklif listede olmayan kodla kalmış olabilir; sipariş o kodla açılmaz.
   const paraBirimi = paraBirimiSemasi.safeParse(mevcut.para_birimi);
   if (!paraBirimi.success) throw dogrulama(PARA_BIRIMI_LISTEDE_YOK, 'paraBirimi');
@@ -346,11 +347,19 @@ export async function siparisDonustur(
     firmaId: mevcut.firma_id, firmaKodu: mevcut.firma_kodu, musteriSiparisNo: g.musteriSiparisNo, siparisTarihi: g.siparisTarihi, termin: g.termin,
     paraBirimi: paraBirimi.data, kdvOrani: g.kdvOrani, odemeKosulu: kabul.odemeKosulu, aciklama: `${teklif.no} teklifinden (sürüm ${kabul.surumNo}).`,
     cezaOraniGun: g.cezaOraniGun, cezaTavaniOrani: g.cezaTavaniOrani, odemeVadesiGun: g.odemeVadesiGun,
-    satirlar: teklif.satirlar.map((s) => ({
-      malzemeNo: s.malzemeNo ?? 0, miktar: s.miktar, birimFiyat: fiyat.get(s.id) ?? null, termin: null, aciklama: null,
-      // 3438 a: müşteri teklifteki kartı kabul etti; kart sonradan eskiye düştüyse sipariş o revizyonla açılır. Yürürlükteki kartta silinir.
-      eskiRevizyonGerekcesi: `${teklif.no} teklifinde kabul edilen revizyon.`,
-    })),
+    satirlar: teklif.satirlar.map((s) => {
+      const f = fiyat.get(s.id);
+      const sb = s.siparisBirimi;
+      return {
+        malzemeNo: s.malzemeNo ?? 0, miktar: s.miktar, birimFiyat: f?.iskontoluFiyat ?? null, termin: null, aciklama: null,
+        // 3438 a: müşteri teklifteki kartı kabul etti; kart sonradan eskiye düştüyse sipariş o revizyonla açılır. Yürürlükteki kartta silinir.
+        eskiRevizyonGerekcesi: `${teklif.no} teklifinde kabul edilen revizyon.`,
+        // 4341 D5 (Risk r2): satış birimi teklif satırındaki katsayı kopyasıyla geçer.
+        teklifBirimi: sb === null ? null : {
+          id: sb.id, katsayi: sb.katsayi, miktar: sb.miktar, birimFiyat: f === undefined ? null : teklifSatisFiyati(f, s.miktar, sb),
+        },
+      };
+    }),
   }, true, mevcut.firma_kodu);
   await surumluYaz(db, id, () => sorgular.teklifDurumYaz(db, id, {
     hedef: teklifHedefi('siparis'), surum: g.surum, kisiId: kullanici.id, not: null, kabulSurumu: null, siparisId: siparis.id,
@@ -378,12 +387,17 @@ export async function siparisUygula(
   const teklif = await teklifAyrintisi(db, id);
   const surum = teklif.surumler.find((v) => v.surumNo === g.surumNo);
   if (surum === undefined) throw dogrulama(SURUM_YOK, 'surumNo');
-  const fiyat = new Map(surum.fiyatlar.map((f) => [f.satirId, f.iskontoluFiyat]));
+  const fiyat = new Map(surum.fiyatlar.map((f) => [f.satirId, f]));
   const siparis = await siparisAyrintisi(db, siparisId);
   const satirlar = siparis.satirlar.map((k) => {
     const t = teklif.satirlar.find((x) => x.sira === k.sira && x.malzemeNo === k.malzemeNo);
     const yeni = t === undefined ? undefined : fiyat.get(t.id);
-    return { id: k.id, malzemeNo: k.malzemeNo, miktar: k.miktar, birimFiyat: yeni ?? null, termin: k.termin, aciklama: k.aciklama, eslesti: yeni !== undefined };
+    const ortak = { id: k.id, malzemeNo: k.malzemeNo, termin: k.termin, aciklama: k.aciklama, eslesti: yeni !== undefined };
+    // 4341 D5: satış birimli kalemin Rev gövdesi o birimdedir (siparisRevizeEt kayıtlı katsayıyla çevirir); birim değişmez.
+    const sb = k.siparisBirimi;
+    if (sb === null || yeni === undefined || t === undefined) return { ...ortak, miktar: k.miktar, birimFiyat: yeni?.iskontoluFiyat ?? null };
+    const girilen = teklifSatisFiyati(yeni, t.miktar, sb) ?? siparisBirimiFiyati(yeni.iskontoluFiyat, sb.katsayi);
+    return { ...ortak, miktar: sb.miktar, birimFiyat: girilen, siparisBirimiId: sb.id };
   });
   if (satirlar.length !== teklif.satirlar.length || satirlar.some((k) => !k.eslesti)) throw gecersiz(UYGULA_KALEM_UYUMSUZ);
   const gerekce = `${teklif.no} sürüm ${String(g.surumNo)}: ${g.gerekce}`;
