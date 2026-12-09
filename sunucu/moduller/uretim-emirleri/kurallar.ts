@@ -1064,6 +1064,12 @@ export function ustKaydinGorunenDurumu<D extends string>(durum: D, partiBasladi:
   return durum === 'planli' && partiBasladi ? 'basladi' : durum;
 }
 
+// 4282: üst kaydın "N parti, X adet" özeti; iptal edilen ve başka partiye birleşip kapanan parti sayılmaz (adedi birleştiği partidedir).
+export function ustKaydinOzeti(partiler: readonly { durum: string; birlesti: boolean; adet: number }[]): { parti: number; adet: number } {
+  const sayilan = partiler.filter((p) => p.durum !== 'iptal' && !p.birlesti);
+  return { parti: sayilan.length, adet: sayilan.reduce((t, p) => t + p.adet, 0) };
+}
+
 // Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
 export function dagitilacakAdet(d: BolmeDurumu, adimSira: number): number {
   const bolunen = d.isEmirleri.find((i) => i.sira === adimSira);

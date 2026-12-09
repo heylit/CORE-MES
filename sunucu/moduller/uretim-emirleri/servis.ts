@@ -26,7 +26,7 @@ import {
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
   bekletmeBaslatmaIhlali, bekletmeIhlali, bekletmeKaldirmaIhlali, listeKontrolu, atlamaIhlali,
 } from './kurallar.ts';
-import { ATAMA_DURUSTA, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, kartsizBaslatmaIhlali, otomatikKontrolMu } from './kurallar.ts';
+import { ATAMA_DURUSTA, UST_KAYIT_ISLEM, KARTSIZ_BASLATMA_ISLEMI, KONTROL_ADIMI_KALITEDEN, atamaDisiMetni, kartsizBaslatmaIhlali, otomatikKontrolMu, ustKaydinGorunenDurumu, ustKaydinOzeti } from './kurallar.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { IstasyonDurumu, MakineAyrimi, OnculTuru, PlanPayi } from './kurallar.ts';
@@ -670,14 +670,19 @@ export async function acikEmir(db: Db, id: number): Promise<Emir | null> {
 export async function emirAyrintisi(db: Db, id: number): Promise<EmirAyrintiCevabi> {
   const satir = await sorgular.emirBul(db, id);
   if (satir === null) throw bulunamadi(EMIR_YOK);
-  const [emir] = await izlemeyeCevir(db, [satir]);
-  if (emir === undefined) throw bulunamadi(EMIR_YOK);
+  const [cevrilen] = await izlemeyeCevir(db, [satir]);
+  if (cevrilen === undefined) throw bulunamadi(EMIR_YOK);
+  // 4282: üst kaydın kendi adımları çalışmaz; görünen durumu partilerinden gelir (emir dilimiyle aynı kural).
+  const emir = satir.ustKayit
+    ? { ...cevrilen, durum: ustKaydinGorunenDurumu(cevrilen.durum, (await sorgular.partisiBaslamisUstKayitlar(db, [id])).has(id)) }
+    : cevrilen;
   const kayitlar = await kayitlariCevir(db, await sorgular.kayitlariGetir(db, id));
   const kollar = (await sorgular.altPartilerGetir(db, [id])).map((k) => k.id);
   const kolHurdasi = kollar.length === 0 ? null : (await sorgular.hurdaToplamlariGetir(db, kollar)).reduce((t, x) => t + x.hurda, 0);
   const adlar = await adlariAl(db);
   const bekletmeler = (await sorgular.bekletmeOlaylari(db, id)).map(({ kisiId, ...b }) => ({ ...b, kisi: adli(adlar.kisi, kisiId, 'Kişi') }));
-  return { emir, kayitlar, adimlar: await adimlariCevir(db, id), kolHurdasi, ilerleme: await emrinIlerlemesi(db, satir.id, satir.adet), bekletmeler };
+  const partiOzeti = satir.ustKayit ? ustKaydinOzeti(await sorgular.ustKaydinPartileri(db, id)) : null;
+  return { emir, kayitlar, adimlar: await adimlariCevir(db, id), kolHurdasi, ilerleme: await emrinIlerlemesi(db, satir.id, satir.adet), bekletmeler, partiOzeti };
 }
 
 /* ---------------- bekletme (3050 a) ---------------- */

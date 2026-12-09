@@ -23,7 +23,7 @@ import { elleHareketGir, elleHareketSecenekleri } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { hataliKaydet } from './hatali-parca.ts';
 import { PARTI_BOL_KAPALI, UST_KAYIT_ISLEM } from './kurallar.ts';
-import { emirBeklet, izlemeListesi } from './servis.ts';
+import { emirAyrintisi, emirBeklet, izlemeListesi } from './servis.ts';
 import * as s from './sorgular.ts';
 import { eskiPartiBol } from './test-eski-parti.ts';
 
@@ -202,6 +202,20 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     // Durum saklanmadığı için partinin adımı yeniden beklemeye dönünce görünen durum da döner.
     await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL WHERE id = $1", [await ilkAdim(altlar[0]!)]);
     assert.equal((await gorunen())?.durum, 'planli');
+  });
+
+  // 4282 D7: üretim emri sayfası (GET /uretim-emirleri/:id) üst kaydı bildirir; durumu emir dilimiyle aynı kuralla partilerinden türer.
+  test('emir ayrıntısı üst kaydı ustKayit ile verir; partisi başlayınca durum "basladi", öbür emirde alan false', async () => {
+    const { id, altlar } = await ustKayitAc(10);
+    const ayrinti = async (x: number) => (await tx((db) => emirAyrintisi(db, x))).emir;
+    assert.deepEqual([(await ayrinti(id)).ustKayit, (await ayrinti(id)).durum], [true, 'planli']);
+    assert.equal((await ayrinti(altlar[0]!)).ustKayit, false);
+    assert.deepEqual((await tx((db) => emirAyrintisi(db, id))).partiOzeti, { parti: 2, adet: 10 });
+    assert.equal((await tx((db) => emirAyrintisi(db, altlar[0]!))).partiOzeti, null);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [await ilkAdim(altlar[0]!)]);
+    assert.equal((await ayrinti(id)).durum, 'basladi');
+    const http = await istek<{ emir: { ustKayit?: boolean; durum: string } }>('yonetici', 'GET', `/uretim-emirleri/${id}`);
+    assert.deepEqual([http.durum, http.govde.emir.ustKayit, http.govde.emir.durum], [200, true, 'basladi'], 'şema alanı geçirir');
   });
 
   test('beklemedeki emir dağıtılınca bekletme uyarısı üst kayıttan gelmez', async () => {

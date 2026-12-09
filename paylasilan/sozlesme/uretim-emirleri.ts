@@ -291,6 +291,9 @@ export const emirSemasi = z.object({
   // İsteğe bağlı: yalnız izleme listeleri (GET /uretim-emirleri, bitenler, ayrıntı) yazar; iş emirsiz emirde yok, bu alandan önce yazılmış istemci verisi geçerli kalır.
   parcaRevizyonu: z.string().nullable().optional(),
   parcaRevizyonuSecimGerekli: z.boolean().optional(),
+  // 4282: partilere dağıtılmış ana emir (üst kayıt); üretmez, adımları partilerde yürür. Ayrıntıda durumu partilerinden türer.
+  // İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
+  ustKayit: z.boolean().optional(),
 });
 
 export const adimSemasi = z.object({
@@ -363,6 +366,9 @@ export const emirAyrintiCevabi = z.object({
   // 283 a: emirden ayrılan kolların (torunlar, katılmış kollar dahil) hurda toplamı; emrin kendi hurdasına karışmaz. Kolu yoksa null.
   // İsteğe bağlı: sunucu her zaman yazar, bu alandan önce yazılmış istemci verisi geçerli kalır.
   kolHurdasi: z.number().int().nullable().optional(),
+  // 4282: üst kaydın partileri (iptal ve başka partiye birleşip kapananlar sayılmaz) ve adetleri toplamı; üst kayıt değilse null.
+  // İsteğe bağlı: bu alandan önce yazılmış istemci verisi geçerli kalır.
+  partiOzeti: z.object({ parti: z.number().int().nonnegative(), adet: z.number().int().nonnegative() }).nullable().optional(),
   // 1944: rota ve adım ilerlemesi (yüzde, tam sayı, aşağı yuvarlanır; 100 yalnız adım bitince). esas rota yüzdesinin hesabıdır (1945):
   // sure planlı süreyle ağırlıklı, adet adım yüzdelerinin ortalaması, adim biten adım oranı. İş emri olmayan emirde null.
   // İsteğe bağlı: sunucu her zaman yazar, bu alandan önce yazılmış istemci verisi geçerli kalır.
