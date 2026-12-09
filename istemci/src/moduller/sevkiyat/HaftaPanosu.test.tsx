@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { HaftaCevabi, HaftaOgesi, PlanaAlCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { HaftaCevabi, HaftaOgesi, Is, PlanaAlCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { gunKaydir } from './bicim.ts';
 import { HaftaPanosu, haftaAdi, haftaBasi } from './HaftaPanosu.tsx';
@@ -24,7 +24,12 @@ function hafta(bas: string, ogeler: (b: string) => HaftaOgesi[]): HaftaCevabi {
   };
 }
 const ISLEMLER: Kullanici['islemler'] = ['sayfa.sevkiyat', 'sevkiyat.oku', 'sevkiyat.is-yaz'];
-function sunucuKur(ogeler: (b: string) => HaftaOgesi[], durum = 200, ayar: { islemler?: Kullanici['islemler']; planaAl?: PlanaAlCevabi } = {}) {
+const IS = (id: number, tarih: string): Is => ({
+  id, tarih, tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId: 4, agirlikKilogram: '12.5', paletSayisi: 2, durakSuresiDakika: null,
+  alisEnErken: null, alisEnGec: null, birakisEnErken: '09:00', birakisEnGec: null, belgeNo: 'ORN-IRS-1', aciklama: 'ORN açıklama', sabitAracId: null,
+  istenenTarih: tarih, durum: 'havuzda', yapilamadiSayisi: 0, sonNot: null, surum: 3,
+});
+function sunucuKur(ogeler: (b: string) => HaftaOgesi[], durum = 200, ayar: { islemler?: Kullanici['islemler']; planaAl?: PlanaAlCevabi; tasindigiGun?: (hedef: string) => string } = {}) {
   const istenen: string[] = [];
   const yazilan: unknown[] = [];
   const kullanici: Kullanici = { id: 5, ad: 'Deneme Sevkiyatçı', islemler: ayar.islemler ?? ['sayfa.sevkiyat', 'sevkiyat.oku'] };
@@ -34,6 +39,14 @@ function sunucuKur(ogeler: (b: string) => HaftaOgesi[], durum = 200, ayar: { isl
     if (u.pathname === '/api/sevkiyat/tum-isler/plana-al' && istek?.method === 'POST') {
       yazilan.push(JSON.parse(String(istek.body)));
       return json(ayar.planaAl ?? { isIdleri: [1], noktasiz: [] });
+    }
+    const plan = /^\/api\/sevkiyat\/planlar\/(.+)$/.exec(u.pathname);
+    if (plan) return json({ tarih: plan[1], isler: [IS(11, plan[1]!), IS(12, plan[1]!)] });
+    const guncelle = /^\/api\/sevkiyat\/isler\/(\d+)\/guncelle$/.exec(u.pathname);
+    if (guncelle && istek?.method === 'POST') {
+      const g = JSON.parse(String(istek.body)) as { tarih: string };
+      yazilan.push({ yol: u.pathname, govde: g });
+      return json({ is: { ...IS(Number(guncelle[1]), ayar.tasindigiGun?.(g.tarih) ?? g.tarih), surum: 4 } });
     }
     if (u.pathname !== '/api/sevkiyat/hafta') return json({ kod: 'BULUNAMADI', mesaj: 'yok' }, 404);
     const bas = u.searchParams.get('baslangic')!;
@@ -164,6 +177,58 @@ describe('HaftaPanosu', () => {
     fireEvent.click(within(serit).getByRole('button', { name: 'Seçilenleri güne al' }));
     fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Per / }));
     expect(await screen.findByText(/sevk noktası yok/)).toBeTruthy();
+  });
+
+  it('Taşı: havuzdaki iş menüden başka güne; gövde işin alanları, yeni gün ve sürüm; araçtaki ve onaylı gündeki işte menü yok', async () => {
+    const istenen = sunucuKur((b) => [
+      oge(gunKaydir(b, 3), { parca: 'ORN-TASI', isId: 11 }),
+      oge(gunKaydir(b, 3), { parca: 'ORN-ARAC', isId: 12, durum: 'aracta' }),
+      oge(gunKaydir(b, 1), { parca: 'ORN-ONAYLI', isId: 13 }),
+    ], 200, { islemler: ISLEMLER });
+    ac();
+    await waitFor(() => expect(kartlar(sutunlar()[3]!)).toHaveLength(2));
+    const bas = istenen[0]!;
+    expect(within(sutunlar()[3]!).queryByRole('button', { name: 'ORN-ARAC: başka güne taşı' })).toBeNull();
+    expect(within(sutunlar()[1]!).queryByRole('button', { name: 'ORN-ONAYLI: başka güne taşı' })).toBeNull();
+    fireEvent.click(within(sutunlar()[3]!).getByRole('button', { name: 'ORN-TASI: başka güne taşı' }));
+    const menu = await screen.findByRole('menu');
+    for (const [i, ad] of [[0, 'Pzt'], [1, 'Sal'], [3, 'Per']] as const) {
+      expect(within(menu).getByRole('menuitem', { name: new RegExp(`${ad} ${kisaTarih(gunKaydir(bas, i))}`) }).getAttribute('aria-disabled')).toBe('true');
+    }
+    fireEvent.click(within(menu).getByRole('menuitem', { name: new RegExp(`Cum ${kisaTarih(gunKaydir(bas, 4))}`) }));
+    await waitFor(() => expect(istenen.yazilan).toHaveLength(1));
+    expect(istenen.yazilan[0]).toEqual({ yol: '/api/sevkiyat/isler/11/guncelle', govde: {
+      tarih: gunKaydir(bas, 4), tur: 'teslimat', alisNoktasiId: null, birakisNoktasiId: 4, agirlikKilogram: 12.5, paletSayisi: 2, durakSuresiDakika: null,
+      alisEnErken: null, alisEnGec: null, birakisEnErken: '09:00', birakisEnGec: null, belgeNo: 'ORN-IRS-1', aciklama: 'ORN açıklama', sabitAracId: null, surum: 3,
+    } });
+    expect(await screen.findByText(/ORN-TASI Cum .* gününe taşındı/)).toBeTruthy();
+  });
+
+  it('Taşı: yetkisi olmayanda menü ve sürükleme yok', async () => {
+    sunucuKur((b) => [oge(gunKaydir(b, 3), { parca: 'ORN-TASI', isId: 11 })]);
+    ac();
+    await waitFor(() => expect(kartlar(sutunlar()[3]!)).toHaveLength(1));
+    expect(screen.queryByRole('button', { name: 'ORN-TASI: başka güne taşı' })).toBeNull();
+    expect(kartlar(sutunlar()[3]!)[0]!.getAttribute('draggable')).toBeNull();
+  });
+
+  it('Taşı: sürüklenen kart bırakılabilecek güne gider; geçmiş güne bırakılmaz; planda kalan iş için uyarı', async () => {
+    const istenen = sunucuKur((b) => [oge(gunKaydir(b, 3), { parca: 'ORN-TASI', isId: 11 })], 200, { islemler: ISLEMLER, tasindigiGun: () => '2000-01-01' });
+    ac();
+    await waitFor(() => expect(kartlar(sutunlar()[3]!)).toHaveLength(1));
+    const bas = istenen[0]!;
+    const veri = new Map<string, string>();
+    const dataTransfer = { setData: (t: string, v: string) => veri.set(t, v), getData: (t: string) => veri.get(t) ?? '', get types() { return [...veri.keys()]; }, effectAllowed: '', dropEffect: '' };
+    fireEvent.dragStart(kartlar(sutunlar()[3]!)[0]!, { dataTransfer });
+    expect(sutunlar()[0]!.hasAttribute('data-birakilir')).toBe(false);
+    expect(sutunlar()[5]!.hasAttribute('data-birakilir')).toBe(true);
+    fireEvent.drop(sutunlar()[0]!, { dataTransfer });
+    expect(istenen.yazilan).toHaveLength(0);
+    fireEvent.dragStart(kartlar(sutunlar()[3]!)[0]!, { dataTransfer });
+    fireEvent.drop(sutunlar()[5]!, { dataTransfer });
+    await waitFor(() => expect(istenen.yazilan).toHaveLength(1));
+    expect((istenen.yazilan[0] as { govde: { tarih: string } }).govde.tarih).toBe(gunKaydir(bas, 5));
+    expect(await screen.findByText(/günün planında olduğu için günü değişmedi/)).toBeTruthy();
   });
 
   it('şerit boşsa "Plana alınacak kalem yok"', async () => {

@@ -1,14 +1,15 @@
 // Sevkiyat · Hafta (4316): haftanın yedi günü tek bakışta; her günde Gidecek ve Gelecek ayrı kartlarla, gün başlığında sayılar ve
 // plan durumu. Başlığa basınca o günün planı açılır. Geçmiş günden kalmış açık iş ayrı "Gecikmiş" bölümündedir, gün sütununda değil.
-// 899 px ve altında günler alt alta açılır kapanır; bugün açık gelir.
-import { useMemo, useState, type MouseEvent } from 'react';
-import type { HaftaDurumu, HaftaGunu, HaftaOgesi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
+// 899 px ve altında günler alt alta açılır kapanır; bugün açık gelir. Havuzdaki iş başka güne sürüklenir ya da kartın "Taşı" menüsüyle
+// taşınır (dokunmatikte ve klavyede menü).
+import { useMemo, useState, type DragEvent, type MouseEvent } from 'react';
+import type { HaftaDurumu, HaftaGunu, HaftaOgesi, HaftaPlani, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, Menu, Rozet, Simge, useBildirim, type MenuOgesi, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
 import { bugun as bugunGetir, gunKaydir } from './bicim.ts';
-import { haftaGorunumu } from './hafta-gorunumu.ts';
+import { haftaGorunumu, hedefPasifNedeni, tasinabilirMi } from './hafta-gorunumu.ts';
 import { haftaGunu, kisaTarih } from './tum-isler.ts';
-import { useHafta, usePlanaAl, useYetki } from './veri.ts';
+import { IsBulunamadi, useHafta, useIsTasi, usePlanaAl, useYetki } from './veri.ts';
 import './hafta.css';
 
 const GUN_KISA = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz'];
@@ -30,12 +31,18 @@ const YONLER: readonly KalemYonu[] = ['gidis', 'gelis'];
 const tasimaAdi = (o: HaftaOgesi): string | null => (o.tasima !== 'firma' ? null : o.yon === 'gidis' ? 'Firma alır' : 'Firma getirir');
 const miktar = (o: HaftaOgesi): string | null => (o.adet === null ? null : `${Number(o.adet).toLocaleString('tr-TR')} ${o.birim ?? ''}`.trim());
 
-function Kart({ o, secim }: { o: HaftaOgesi; secim?: { secili: boolean; degistir: () => void } }) {
+interface Tasima { ogeler: MenuOgesi[]; basla: () => void; bitir: () => void }
+const SURUKLE_TURU = 'application/x-tmi-sevk-isi';
+
+function Kart({ o, secim, tasi }: { o: HaftaOgesi; secim?: { secili: boolean; degistir: () => void }; tasi?: Tasima | undefined }) {
   const d = DURUM[o.durum];
   const t = tasimaAdi(o);
   const m = miktar(o);
   return (
-    <li className="tc-hf-kart" data-yon={o.yon} data-gecikti={o.gecikti || undefined}>
+    <li className="tc-hf-kart" data-yon={o.yon} data-gecikti={o.gecikti || undefined} data-tasinir={tasi ? true : undefined}
+      draggable={tasi ? true : undefined} title={tasi ? 'Sürükleyip başka güne bırakın' : undefined}
+      onDragStart={tasi ? (e) => { e.dataTransfer.setData(SURUKLE_TURU, o.anahtar); e.dataTransfer.effectAllowed = 'move'; tasi.basla(); } : undefined}
+      onDragEnd={tasi?.bitir}>
       {secim && <input type="checkbox" className="tc-hf-sec" aria-label={`${o.parca ?? o.firmaAd ?? 'Kalem'} seç`} checked={secim.secili} onChange={secim.degistir} />}
       <span className="tc-hf-kart-yon" title={YON[o.yon].ad}><Simge ad={YON[o.yon].simge} boyut="k" /></span>
       <span className="tc-hf-kart-govde">
@@ -52,13 +59,14 @@ function Kart({ o, secim }: { o: HaftaOgesi; secim?: { secili: boolean; degistir
         {!secim && <span className="tc-hf-rozet">
           <Rozet ton={d.ton} {...(d.cizgi ? { gorunum: 'cizgi' as const } : {})}>{d.ad}</Rozet>
           {o.gecikti && o.gun && <span className="tc-hf-gecikti">{kisaTarih(o.gun)} günüydü</span>}
+          {tasi && <span className="tc-hf-tasi tc-hf-menu-yeri" onClickCapture={menuYeriAc}><Menu etiket={`${o.parca ?? o.firmaAd ?? 'İş'}: başka güne taşı`} simge="calendar" ogeler={tasi.ogeler} /></span>}
         </span>}
       </span>
     </li>
   );
 }
-const Liste = ({ ogeler, bos }: { ogeler: HaftaOgesi[]; bos: string }) =>
-  ogeler.length === 0 ? <p className="tc-hf-bos">{bos}</p> : <ul className="tc-hf-liste">{ogeler.map((o) => <Kart key={o.anahtar} o={o} />)}</ul>;
+const Liste = ({ ogeler, bos, tasi }: { ogeler: HaftaOgesi[]; bos: string; tasi: (o: HaftaOgesi) => Tasima | undefined }) =>
+  ogeler.length === 0 ? <p className="tc-hf-bos">{bos}</p> : <ul className="tc-hf-liste">{ogeler.map((o) => <Kart key={o.anahtar} o={o} tasi={tasi(o)} />)}</ul>;
 
 // Açılır liste düğmenin altına sığmazsa yukarı açılır ve dar ekranda üst çubuğu örter (Arayüz 4316 D3 tur 1 madde 2): ekranın alt
 // yarısındaki düğme açılmadan önce görünümün üstüne kaydırılır, liste altına açılır.
@@ -113,6 +121,39 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
     ...(g.tarih < bugun ? { pasifNedeni: 'Geçmiş gün' } : g.plan === 'onayli' ? { pasifNedeni: 'Plan onaylı' } : {}),
     sec: () => guneAl(g, i),
   }));
+  const isTasi = useIsTasi();
+  const [suruklenen, setSuruklenen] = useState<HaftaOgesi | null>(null);
+  const planOf = (tarih: string | null): HaftaPlani | null => gunler.find((g) => g.tarih === tarih)?.plan ?? null;
+  const tasi = (o: HaftaOgesi, g: HaftaGunu) => {
+    if (o.isId === null || o.gun === null || hedefPasifNedeni(o, g, bugun) !== null) return;
+    const i = gunler.indexOf(g);
+    isTasi.mutate({ isId: o.isId, kaynak: o.gun, hedef: g.tarih }, {
+      // Taslak planda duran iş güncellemede planın gününde kalır (sunucu kuralı); kullanıcıya nedeni söylenir.
+      onSuccess: (is) => is.tarih === g.tarih
+        ? bildir('tamam', `${o.parca ?? o.firmaAd ?? 'İş'} ${GUN_KISA[i] ?? ''} ${kisaTarih(g.tarih)} gününe taşındı.`)
+        : bildir('hata', 'İş günün planında olduğu için günü değişmedi; önce günün planından çıkarın.'),
+      onError: (h) => bildir('hata', h instanceof IsBulunamadi ? h.message : hataIletisi(h, 'Taşınamadı')),
+    });
+  };
+  const tasima = (o: HaftaOgesi): Tasima | undefined => (!yetki.isYaz || !veri || !tasinabilirMi(o, planOf(o.gun))) ? undefined : {
+    basla: () => setSuruklenen(o), bitir: () => setSuruklenen(null),
+    ogeler: gunler.map((g, i) => {
+      const neden = hedefPasifNedeni(o, g, bugun);
+      return {
+        anahtar: g.tarih, baslik: `${GUN_KISA[i] ?? ''} ${kisaTarih(g.tarih)}${g.tarih === bugun ? ' (bugün)' : ''}`, simge: 'calendar' as const,
+        pasif: neden !== null || isTasi.isPending, ...(neden ? { pasifNedeni: neden } : {}), sec: () => tasi(o, g),
+      };
+    }),
+  };
+  const birakilir = (g: HaftaGunu) => suruklenen !== null && hedefPasifNedeni(suruklenen, g, bugun) === null;
+  const birakma = (g: HaftaGunu) => ({
+    onDragOver: (e: DragEvent) => { if (birakilir(g) && e.dataTransfer.types.includes(SURUKLE_TURU)) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } },
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      const o = suruklenen; setSuruklenen(null);
+      if (o && o.anahtar === e.dataTransfer.getData(SURUKLE_TURU)) tasi(o, g);
+    },
+  });
   const acikSayisi = (y: KalemYonu) => (veri?.ogeler ?? []).filter((o) => o.yon === y && o.durum !== 'tamamlandi').length;
 
   const baslik = (gun: HaftaGunu, i: number, gidis: number, gelis: number, dugme: boolean) => {
@@ -136,7 +177,7 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
   const bolumler = (gidis: HaftaOgesi[], gelis: HaftaOgesi[], bos: string) => YONLER.filter((y) => yonler.has(y)).map((y) => (
     <div key={y} className="tc-hf-bolum" data-yon={y}>
       <span className="tc-hf-bolum-ad"><Simge ad={YON[y].simge} boyut="k" />{YON[y].ad}</span>
-      <Liste ogeler={y === 'gidis' ? gidis : gelis} bos={bos} />
+      <Liste ogeler={y === 'gidis' ? gidis : gelis} bos={bos} tasi={tasima} />
     </div>
   ));
 
@@ -181,7 +222,7 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
       {gorunum.gecikmis.length > 0 && (
         <div className="tc-hf-gecikmis" role="group" aria-label="Gecikmiş">
           <span className="tc-hf-serit-baslik"><Simge ad="alert" boyut="k" /><b>Gecikmiş</b> <span className="mono">{gorunum.gecikmis.length}</span></span>
-          <ul className="tc-hf-liste tc-hf-liste-yatay">{gorunum.gecikmis.map((o) => <Kart key={o.anahtar} o={o} />)}</ul>
+          <ul className="tc-hf-liste tc-hf-liste-yatay">{gorunum.gecikmis.map((o) => <Kart key={o.anahtar} o={o} tasi={tasima(o)} />)}</ul>
         </div>
       )}
 
@@ -191,7 +232,8 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
         <>
           <ol className="tc-hf-pano" aria-busy={!veri || undefined}>
             {gorunum.gunler.map(({ gun, gidis, gelis }, i) => (
-              <li key={gun.tarih} className="tc-hf-sutun" data-bugun={gun.tarih === bugun || undefined} data-gecmis={gun.tarih < bugun || undefined}>
+              <li key={gun.tarih} className="tc-hf-sutun" data-bugun={gun.tarih === bugun || undefined} data-gecmis={gun.tarih < bugun || undefined}
+                data-birakilir={birakilir(gun) || undefined} {...birakma(gun)}>
                 {baslik(gun, i, gidis.length, gelis.length, true)}
                 {veri && bolumler(gidis, gelis, '—')}
               </li>
