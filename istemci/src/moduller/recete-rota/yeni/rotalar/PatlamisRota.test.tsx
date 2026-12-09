@@ -152,7 +152,9 @@ describe('2557 patlamış rotada malzemeler', () => {
       { ...ilk, emirOpNo: 10, cikti: 'ara-hal', araHal: { statu: null, kart: oz(20, 'YM-0020', 'Örnek gövde', 'yari'), stok: null } },
       { ...ilk, kaynakOpNo: 20, emirOpNo: 20, ad: 'Frezeleme', cikti: 'ara-hal', girenler: [], yanUrunler: [],
         araHal: { statu: { id: 7, ad: 'OP 20' }, kart: oz(20, 'YM-0020', 'Örnek gövde', 'yari'), stok: null } },
-      { ...ilk, kaynakOpNo: 30, emirOpNo: 30, ad: 'Kontrol', cikti: 'urun', araHal: null, girenler: [], yanUrunler: [] },
+      { ...ilk, kaynakOpNo: 30, emirOpNo: 30, ad: 'Taşlama', cikti: 'ara-hal', girenler: [], yanUrunler: [],
+        araHal: { statu: { id: 8, ad: 'Taşlama öncesi' }, kart: null, stok: null } },
+      { ...ilk, kaynakOpNo: 40, emirOpNo: 40, ad: 'Kontrol', cikti: 'urun', araHal: null, girenler: [], yanUrunler: [] },
     ];
     sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, o) } });
     rrAc('/recete-rota/schema');
@@ -163,7 +165,10 @@ describe('2557 patlamış rotada malzemeler', () => {
     expect(hucre(tablo, '20', 'girdi').textContent).toBe('YM-0020 Örnek gövde ← OP 10');
     expect(hucre(tablo, '20', 'cikti').textContent).toBe('Ara hâl: YM-0020 Örnek gövde (OP 20) → OP 30');
     expect(hucre(tablo, '30', 'girdi').textContent).toBe('YM-0020 Örnek gövde (OP 20) ← OP 20');
-    expect(hucre(tablo, '30', 'cikti').textContent).toBe('Mamul çıkar');
+    // Kartsız ara hâl yalnız statü adıyla yazılır.
+    expect(hucre(tablo, '30', 'cikti').textContent).toBe('Ara hâl: Taşlama öncesi → OP 40');
+    expect(hucre(tablo, '40', 'girdi').textContent).toBe('Taşlama öncesi ← OP 30');
+    expect(hucre(tablo, '40', 'cikti').textContent).toBe('Mamul çıkar');
   });
 
   it('baz kipte miktar parametresi hiç gönderilmez, sayılar kök başınadır ve sipariş sütunu yoktur', async () => {

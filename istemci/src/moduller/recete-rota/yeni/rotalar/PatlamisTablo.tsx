@@ -98,10 +98,10 @@ function sutunlar(dugumler: readonly OnizlemeDugumu[], k: Anahtar): Sutun<Patlam
       anahtar: 'teorik', baslik: 'Teorik süre', hizala: 'sag', kirilmaz: true, sirala: true, csv: (s) => sayiMi(s.a.ayrinti?.teorikSureDk),
       hucre: (s) => { const t = sayiMi(s.a.ayrinti?.teorikSureDk); const g = s.a.ayrinti?.terminGun ?? null; return t !== null ? sureMetni(t) : g !== null ? `${String(g)} gün` : YOK; },
     },
-    // 4340: girdi ve çıktı kod ve adla uzundur; kesilmez, alt satıra iner (kullanıcı adı görmek istedi).
+    // 4340: girdi ve çıktı kod ve adla uzundur; kesilmez, alt satıra iner (kullanıcı adı görmek istedi). Çıktı girdinin hemen yanındadır.
     metin('girdi', 'Girdiler', (s) => girdiMetni(s, dugumler) || null, { kes: false }),
-    metin('yan', 'Yan ürün', (s) => s.a.yanUrunler.map((y) => `${kodu(y.malzeme)} ${miktarMetni(Number(y.miktar), y.malzeme.stokBirimi)}/ad`).join(' · ') || null),
     metin('cikti', 'Çıktı', ciktiMetni, { kes: false }),
+    metin('yan', 'Yan ürün', (s) => s.a.yanUrunler.map((y) => `${kodu(y.malzeme)} ${miktarMetni(Number(y.miktar), y.malzeme.stokBirimi)}/ad`).join(' · ') || null),
     sayiSutunu('hedef', 'Planlı hedef', (s) => sayiMi(s.a.hedef?.[k]), 'Emrin bu adımdaki planlı hedef adedi (firesiz)'),
     sayiSutunu('fireli', 'Fire payıyla', (s) => sayiMi(s.a.adet?.[k]), 'Adıma giren parça: adımla ardıllarının fire payı dahil'),
     sayiSutunu('cikan', 'Çıkan', (s) => sayiMi(s.a.cikanAdet?.[k]), 'Adımın kendi firesinden sonra kalan sağlam parça'),
@@ -122,7 +122,7 @@ const gorunen = (l: readonly string[]) => ({ gizli: TUM_ANAHTARLAR.filter((a) =>
 const HAZIR = [
   { ad: 'Tümü', deger: { gizli: [] } },
   { ad: 'Planlama', deger: gorunen(['eop', 'dal', 'op', 'ad', 'yer', 'hazirlik', 'ayar', 'birim', 'teorik', 'hedef', 'cikan']) },
-  { ad: 'Malzeme', deger: gorunen(['eop', 'dal', 'op', 'ad', 'girdi', 'yan', 'cikti', 'hedef', 'fireli', 'fire']) },
+  { ad: 'Malzeme', deger: gorunen(['eop', 'dal', 'op', 'ad', 'girdi', 'cikti', 'yan', 'hedef', 'fireli', 'fire']) },
   { ad: 'Kalite', deger: gorunen(['eop', 'dal', 'op', 'ad', 'yer', 'kontrol', 'ilk', 'ekipman', 'talimat', 'sartname']) },
 ] as const;
 
