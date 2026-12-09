@@ -234,9 +234,10 @@ export function duzenlemeMetni(b: Pick<Balon, 'nom' | 'tol'>): string {
   return b.nom.replace(/^(\d+)× /, '$1x ') + (/^[±+−-]/.test(tol) && !/2768/.test(tol) && !/ [A-Za-z]{1,2}\d/.test(b.nom) ? ' ' + tol.replace(/−/g, '-').replace(' / ', '/') : '');
 }
 // Yeni öneriler, listede ya da resimde aynı yerde aynı ölçü yoksa eklenir.
+// Yazı kutusu olmayan (elle ya da eski) balon ölçünün kendi noktasıyla eşlenir; yoksa yeniden okumada aynı ölçü ikinci kez önerilirdi.
 export function yeniOneriler<O extends Oneri>(oneriler: readonly O[], mevcut: readonly Oneri[], bal: readonly Balon[], W: number): O[] {
   return oneriler.filter((p) => !mevcut.some((q) => q.nom === p.nom && Math.hypot(q.tx - p.tx, q.ty - p.ty) < W * 0.01)
-    && !bal.some((q) => q.ar && q.nom === p.nom && Math.hypot(q.ar[0] - p.tx, q.ar[1] - p.ty) < W * 0.01));
+    && !bal.some((q) => q.nom === p.nom && (q.ar ? Math.hypot(q.ar[0] - p.tx, q.ar[1] - p.ty) : Math.hypot(q.x - p.x, q.y - p.y)) < W * 0.01));
 }
 export const OLCUM_RAPORU_BASLIKLARI = ['No', 'Etiket', 'Ölçü', 'Tolerans', 'Min', 'Max', 'Ölçü aleti', 'Yöntem', 'Ölçülen', 'Sonuç', 'Zaman'];
 // Ölçülen değer metin de olabilir.
@@ -305,6 +306,18 @@ export function enYakinYazi<Y extends { ar: YaziKutusu }>(yazilar: readonly Y[],
   let en: Y | null = null, ed = esik;
   for (const d of yazilar) { const p = kutuNoktasi(d.ar, x, y), q = Math.hypot(p[0] - x, p[1] - y); if (q < ed) { ed = q; en = d; } }
   return en;
+}
+
+// Kılavuz ucu bırakılınca (4308): eşik içinde yazı varsa balon o yazıya bağlanır (ar, x, y yazınınki); yoksa uç bırakılan noktaya taşınır,
+// balonun ölçüsü ve yazısı değişmez (ar sıfır boyutlu kutu: kılavuz tam o noktaya iner). Aynı yere bırakılan uç değişiklik değildir.
+export type UcSonucu<Y> = { tur: 'yazi'; yazi: Y } | { tur: 'serbest'; ar: YaziKutusu } | null;
+export function ucuBirak<Y extends { ar: YaziKutusu }>(
+  b: { ar?: YaziKutusu | null | undefined }, yazilar: readonly Y[], x: number, y: number, esik: number,
+): UcSonucu<Y> {
+  const yz = enYakinYazi(yazilar, x, y, esik);
+  if (yz) return b.ar && yz.ar[0] === b.ar[0] && yz.ar[1] === b.ar[1] ? null : { tur: 'yazi', yazi: yz };
+  if (b.ar && Math.hypot(b.ar[0] - x, b.ar[1] - y) < esik / 4) return null;
+  return { tur: 'serbest', ar: [x, y, 0, 0, 0] };
 }
 
 // Ölçünün resimdeki yazımı parçalarına ayrılır: adet, tür öneki, sayı, tolerans ve kalan (THRU, derinlik gibi). Form tolerans ve türü

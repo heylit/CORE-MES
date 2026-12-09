@@ -244,7 +244,7 @@ export const motorUyarilariCevabi = z.object({ uyarilar: z.array(z.string()) });
 export const VERI_SAGLIGI_ORNEK = 20;
 export const VERI_SAGLIGI_KATEGORILERI = [
   'stok-bos', 'sure-bos', 'istasyon-plan-ayari-yok', 'vardiyasiz-istasyon', 'istasyon-maliyet-yok', 'maliyet-doviz', 'terminsiz-emir',
-  'arizali-makine', 'elle-tezgah-ucreti',
+  'arizali-makine', 'elle-tezgah-ucreti', 'ayarcisiz-tezgah',
 ] as const;
 export const veriSagligiCevabi = z.object({
   calismaVar: z.boolean(),

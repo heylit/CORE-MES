@@ -249,4 +249,36 @@ describe('Malzemeler ortak alternatif kartı (4089)', () => {
     assert.deepEqual(s2.uyanlar.map((u) => u.no), [h7b], 'birebir: yalnız ana kartın toleransı (h7)');
     await ret(400, 'DOGRULAMA', yonetici, 'POST', KAYDET, govde({ kip: 'pay', degerler: null, payAlt: 0, payUst: 1 }, 'ORN Tolerans payı'));
   });
+
+  test('OAK-9 (4280 D6b): ortak kartın koşulu bağlı setlere aynı işlemde yazılır; müşteri onayı şartı reddedilir; Ayır sonrası kopya kalır', async () => {
+    const m1 = await kartAc(mil('304', 110));
+    const m2 = await kartAc(mil('304', 120));
+    const kosul = (operasyon: string, ek: Record<string, unknown> = {}) => ({
+      kosullar: [{ tur: 'operasyon', mamulNo: null, firmaId: null, operasyon }], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null, ...ek,
+    });
+    const onayli = ortakGovdesi({ ad: 'ORN Koşullu ortak', kosul: kosul('ORN kaba tornalama', { onayGerekir: true }) });
+    assert.equal((await ret(400, 'DOGRULAMA', yonetici, 'POST', KAYDET, onayli)).alan, 'kosul.onayGerekir');
+    const o = await tamam<OrtakKartKaydetCevabi>(yonetici, 'POST', KAYDET, ortakGovdesi({
+      ad: 'ORN Koşullu ortak', kosul: kosul('ORN kaba tornalama', { ekIslem: 'ORN alın tornala', bitis: '2099-12-31', miktarSiniri: 50 }),
+    }));
+    await tamam(yonetici, 'POST', bagla(o.id), { surum: 1, hedefler: [await hedef(m1), await hedef(m2)], genisOnay: false });
+    const beklenen = (operasyon: string, ek: Record<string, unknown> = {}) => ({
+      kosullar: [{ tur: 'operasyon', mamulNo: null, firmaId: null, operasyon, ad: operasyon }], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null, ...ek,
+    });
+    const ilk = beklenen('ORN kaba tornalama', { ekIslem: 'ORN alın tornala', bitis: '2099-12-31', miktarSiniri: 50 });
+    assert.deepEqual([(await bolum(m1)).setler[0]!.kosul, (await bolum(m2)).setler[0]!.kosul], [ilk, ilk], 'Bağla yeni setlere koşulu yazar');
+    assert.deepEqual((await tamam<OrtakKartlarCevabi>(okuyucu, 'GET', '/malzeme-alternatifleri/ortak-kartlar')).kartlar.find((x) => x.id === o.id)?.kosul, ilk);
+    // Koşul değişince bağlı her set aynı işlemde değişir.
+    await tamam(yonetici, 'POST', KAYDET, ortakGovdesi({ ad: 'ORN Koşullu ortak', id: o.id, surum: 1, kosul: kosul('ORN taşlama') }));
+    assert.deepEqual([(await bolum(m1)).setler[0]!.kosul, (await bolum(m2)).setler[0]!.kosul], [beklenen('ORN taşlama'), beklenen('ORN taşlama')]);
+    // Koşulsuz gövde var olan koşulu korur.
+    await tamam(yonetici, 'POST', KAYDET, ortakGovdesi({ ad: 'ORN Koşullu ortak 2', id: o.id, surum: 2 }));
+    assert.deepEqual((await bolum(m2)).setler[0]!.kosul, beklenen('ORN taşlama'));
+    // Ayır: koşul kopya kalır, sonraki değişiklik ona geçmez.
+    const s1 = (await bolum(m1)).setler[0]!;
+    await tamam(yonetici, 'POST', `/malzeme-alternatifleri/setler/${String(s1.id)}/ayir`, { surum: s1.surum });
+    await tamam(yonetici, 'POST', KAYDET, ortakGovdesi({ ad: 'ORN Koşullu ortak 2', id: o.id, surum: 3, kosul: { ...kosul('x'), kosullar: [] } }));
+    assert.deepEqual((await bolum(m1)).setler[0]!.kosul, beklenen('ORN taşlama'), 'ayrılan kart kendi koşulunu korur');
+    assert.deepEqual((await bolum(m2)).setler[0]!.kosul.kosullar, [], 'bağlı kart koşulsuz kaldı');
+  });
 });

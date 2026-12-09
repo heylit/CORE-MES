@@ -45,13 +45,13 @@ describe('Bölme komutu sahibinin adımına çevrilir; uygunluğa Üretim Emirle
   });
 
 
-  it('kolsuz parti bitmemiş ilk adımdan ayrılır; sonraki adım başlamış olsa da istek gider, karar sahibinindir', async () => {
-    oku([kur(['tamam', 'calisiyor', 'calisiyor'])]);
-    expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3 })).govde).toEqual({ adimSira: 2, adet: 2, surum: 3, birlesmeOpNo: null });
-    oku([kur(['tamam', 'tamam'])]);
-    expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3 })).govde).toMatchObject({ adimSira: 2 });
+  it('4282 D6: kolsuz bölme (eski parti yolu) istek göndermez; partiye bölme dağıtımladır', async () => {
+    oku([kur(['bekliyor', 'bekliyor', 'bekliyor'])]);
+    for (const g of [{}, { kolN: null }, { emirTuru: 'numune' }, { rotaId: 7 }]) {
+      await expect(hazirla('emir-bol', { id: 1, adet: 2, surum: 3, ...g })).rejects.toThrow('Partilere bölme "Partilere dağıt" ile yapılır');
+    }
     oku([kur([])]);
-    await expect(hazirla('emir-bol', { id: 1, adet: 2, surum: 3 })).rejects.toThrow('Emrin adımı yok');
+    await expect(hazirla('emir-bol', { id: 1, adet: 2, surum: 3, kolN: 1, kolM: 2 })).rejects.toThrow('Emrin adımı yok');
   });
 
   it('kol ayrılma adımından sonraki adımdan bölünür, katılma op numarası emrin adımındandır; çalışan adım ekranda engellenmez', async () => {
@@ -60,15 +60,11 @@ describe('Bölme komutu sahibinin adımına çevrilir; uygunluğa Üretim Emirle
     await expect(hazirla('emir-bol', { id: 1, adet: 2, surum: 3, kolN: 1, kolM: 9 })).rejects.toThrow('Kolun katılma adımı bu emirde yok.');
   });
 
-  it('3099: bölmede seçilen tür gövdeye girer; seçilmezse alan gitmez ve sahibi üstün türünü yazar', async () => {
+  it('3099: kolda seçilen tür gövdeye girer; seçilmezse alan gitmez ve sahibi üstün türünü yazar; kolda rota gitmez', async () => {
     oku([kur(['bekliyor', 'bekliyor', 'bekliyor'])]);
-    expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, emirTuru: 'numune' })).govde).toMatchObject({ adimSira: 1, emirTuru: 'numune' });
     expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, kolN: 1, kolM: 3, emirTuru: 'fai' })).govde).toMatchObject({ birlesmeOpNo: 30, emirTuru: 'fai' });
-    expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, emirTuru: '' })).govde).not.toHaveProperty('emirTuru');
-    // 3578: elle seçilen parti rotası gövdeye girer; kolda rota yoktur, geçersiz değer gönderilmez.
-    expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, rotaId: 7 })).govde).toMatchObject({ adimSira: 1, rotaId: 7 });
+    expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, kolN: 1, kolM: 3, emirTuru: '' })).govde).not.toHaveProperty('emirTuru');
     expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, kolN: 1, kolM: 3, rotaId: 7 })).govde).not.toHaveProperty('rotaId');
-    for (const rotaId of [undefined, 0, -1, 1.5, '7']) expect((await hazirla('emir-bol', { id: 1, adet: 2, surum: 3, rotaId })).govde).not.toHaveProperty('rotaId');
   });
 
   it('4282: partilere dağıtım tek istekle gider; tür ve rota yalnız seçildiyse, sürümsüz ya da partisiz gitmez', async () => {

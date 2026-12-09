@@ -28,7 +28,7 @@ const bos = { degerler: null, alt: null, ust: null, payAlt: null, payUst: null }
 const ONIZLEME: SetOnizlemeCevabi = { uyanSayisi: 0, sartli: false, hesap: '2026-12-08T07:00:00Z', uyanlar: [], yakinlar: [] };
 const KOSULSUZ = { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null };
 const SET: AlternatifSeti = {
-  id: 7, ad: 'ORN Koşullu', tur: 'sartli', sira: 0, kullanimYerleri: ['talep'], notu: null, genisOnay: false, ortakKart: null, surum: 3,
+  id: 7, ad: 'ORN Koşullu', tur: 'sartli', sira: 0, kullanimYerleri: ['talep'], notu: null, genisOnay: false, ortakKart: null, surum: 3, onaySayisi: 1,
   uyanSayisi: 0, uyanlar: [], guncelleme: '2026-12-08T07:00:00Z', nitelikler: [{ nitelik: 'kalite', kip: 'birebir', ...bos }],
   kosul: { kosullar: [{ tur: 'musteri', mamulNo: null, firmaId: 31, operasyon: null, ad: 'ORN Musteri A' }], ekIslem: null, onayGerekir: true, bitis: null, miktarSiniri: null },
   onaylar: [{
