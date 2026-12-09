@@ -23,7 +23,7 @@ const tasi = <T,>(liste: readonly T[], i: number, yon: -1 | 1): T[] => {
 const aramaMetni = (s: string): string => s.toLocaleLowerCase('tr');
 
 // Kaydetmeden önce ekranda söylenen eksik ve eksiğin akışı (ekran oraya götürür); sunucu aynısını yine denetler.
-export function taslakHatasi(akislar: readonly IsAkisi[]): { ileti: string; anahtar: string } | null {
+export function taslakHatasi(akislar: readonly IsAkisi[]): { ileti: string; anahtar: string; adim?: number } | null {
   const adlar = new Set<string>();
   for (const a of akislar) {
     const ad = a.ad.trim();
@@ -31,12 +31,15 @@ export function taslakHatasi(akislar: readonly IsAkisi[]): { ileti: string; anah
     if (adlar.has(aramaMetni(ad))) return { ileti: `"${ad}" adında iki akış var.`, anahtar: a.anahtar };
     adlar.add(aramaMetni(ad));
     if (a.adimlar.length < 2) return { ileti: `"${ad}" akışında en az iki sayfa olmalı.`, anahtar: a.anahtar };
+    const adsiz = a.adimlar.findIndex((d) => d.ad.trim() === '');
+    if (adsiz >= 0) return { ileti: `"${ad}" akışında ${String(adsiz + 1)}. sayfanın adı boş.`, anahtar: a.anahtar, adim: adsiz };
   }
   return null;
 }
 
 const ayniTanim = (a: readonly IsAkisi[], b: readonly IsAkisi[]): boolean => JSON.stringify(tanimaCevir(a)) === JSON.stringify(tanimaCevir(b));
 const adKimligi = (anahtar: string): string => `akis-ad-${anahtar}`;
+const adimAdKimligi = (anahtar: string, sira: number): string => `akis-ad-${anahtar}-${String(sira)}`;
 
 // Akış haritası düzenleme kipi (3874 a): yönetici akışları yerinde düzenler; liste bütün kaydedilir. Görünürlük değişmez:
 // kişi yine yalnız açabildiği sayfaları görür.
@@ -66,13 +69,13 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
     const eksik = taslakHatasi(taslak);
     if (eksik !== null) {
       hataYaz(eksik.ileti);
-      const girdi = document.getElementById(adKimligi(eksik.anahtar));
+      const girdi = document.getElementById(eksik.adim === undefined ? adKimligi(eksik.anahtar) : adimAdKimligi(eksik.anahtar, eksik.adim));
       girdi?.scrollIntoView?.({ block: 'center' });
       girdi?.focus({ preventScroll: true });
       return;
     }
     // Varsayılana dönülüp dokunulmadıysa tanım silinir (kod güncellenince harita da güncellenir).
-    gonder(ayniTanim(taslak, IS_AKISLARI) ? null : tanimaCevir(taslak).map((a) => ({ ...a, ad: a.ad.trim() })));
+    gonder(ayniTanim(taslak, IS_AKISLARI) ? null : tanimaCevir(taslak).map((a) => ({ ...a, ad: a.ad.trim(), adimlar: a.adimlar.map((d) => ({ ...d, ad: d.ad.trim() })) })));
   };
   const yeniAkis = () => {
     const anahtar = `akis-${Date.now().toString(36)}`;
@@ -110,7 +113,12 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
               <li key={d.yol} className="tc-akis-harita-adim">
                 <div className="tc-akis-duzen-adim">
                   <span className="tc-akis-harita-ust"><span className="mono">{j + 1}</span><Simge ad={d.simge} /></span>
-                  <span className="tc-akis-harita-adim-ad">{d.ad}</span>
+                  {/* Eklenen sayfanın haritadaki adı sonradan da değişir; boş ad kaydetmede yakalanır. */}
+                  <input
+                    id={adimAdKimligi(a.anahtar, j)} className="tc-alan-kutu tc-akis-duzen-adim-ad" aria-label={`${String(j + 1)}. sayfanın haritadaki adı`}
+                    value={d.ad} maxLength={30} title={d.ad}
+                    onChange={(e) => { const ad = e.target.value; akisYaz(a.anahtar, (x) => ({ ...x, adimlar: x.adimlar.map((y, k) => (k === j ? { ...y, ad } : y)) })); }}
+                  />
                   <span className="tc-akis-duzen-adim-eylem">
                     <Dugme className="tc-akis-duzen-mini" simge="chev-left" aria-label={`${d.ad}: öne al`} disabled={j === 0}
                       onClick={() => { akisYaz(a.anahtar, (x) => ({ ...x, adimlar: tasi(x.adimlar, j, -1) })); }} />
