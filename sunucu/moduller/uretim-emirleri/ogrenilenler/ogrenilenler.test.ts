@@ -153,7 +153,7 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
     kisiler.set('yonetici', yoneticiId);
     await giris('yonetici');
-    for (const r of ['planlama_proje', 'operator', 'kalite']) await kisiEkle(r, r);
+    for (const r of ['planlama_proje', 'operator', 'kalite', 'depo']) await kisiEkle(r, r);
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('OG-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     projeId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.OGR', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('OG-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
@@ -406,6 +406,8 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     assert.deepEqual(s1.uygulanmali.map((d) => [d.id, d.onay]), [[u, null]], 'onay satırı yok: uyarı (onay null)');
     assert.equal(s1.bilgiSayisi, 1);
     assert.equal(s1.onaylayabilir, true);
+    const okuyan = await serit('depo', emir);
+    assert.deepEqual([okuyan.uygulanmali.map((d) => d.id), okuyan.onaylayabilir], [[u], false], 'onay yetkisi olmayan notu görür, onaylayamaz');
     assert.equal((await yaz('operator', `/uretim-emirleri/${String(emir)}/ders-onayla`, { dersIdler: [u] })).durum, 403);
   });
 
