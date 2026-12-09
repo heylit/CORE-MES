@@ -141,14 +141,15 @@ export function useSurelerListesi(revizyonIdler: readonly number[]) {
 // Patlamış rota önizlemesi (1476-F): ürünün yürürlükteki revizyonundan çok katmanlı emrin açılış görüntüsü; yazma yoktur. Uç
 // rota.emre-kopyala ister; ekran işlemi olmayana sormaz.
 // miktar null ise sorgu parametresi hiç gönderilmez (sunucu 1 alır); boş ya da geçersiz miktar 400 aldığı için çağıran yalnız geçerli tam sayı verir.
-export function usePatlatmaOnizlemesi(revizyonId: number | null, etkin = true, miktar: number | null = null) {
+export function usePatlatmaOnizlemesi(revizyonId: number | null, etkin = true, miktar: number | null = null, seviye: number | null = null) {
   return useQuery({
-    queryKey: anahtarlar.patlatma(revizyonId ?? 0, miktar),
+    queryKey: [...anahtarlar.patlatma(revizyonId ?? 0, miktar), seviye],
     enabled: etkin && revizyonId !== null,
     // Miktar değişince eski sayılar yenisi gelene dek kalır (tablo titremez); başka revizyonun verisi gösterilmez.
     placeholderData: (onceki, sorgu) => (sorgu?.queryKey[3] === (revizyonId ?? 0) ? onceki : undefined),
     queryFn: async () => {
-      const sorgu = miktar === null ? '' : `?miktar=${String(miktar)}`;
+      const parca = [...(miktar === null ? [] : [`miktar=${String(miktar)}`]), ...(seviye === null ? [] : [`seviye=${String(seviye)}`])];
+      const sorgu = parca.length === 0 ? '' : `?${parca.join('&')}`;
       try { return await api.get<PatlatmaOnizlemeCevabi>(`/rota/revizyonlar/${String(revizyonId)}/patlatma-onizleme${sorgu}`); } catch (h) { throw new RrHatasi(h); }
     },
   });

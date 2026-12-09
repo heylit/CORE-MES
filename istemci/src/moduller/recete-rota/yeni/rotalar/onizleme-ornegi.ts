@@ -14,7 +14,7 @@ export const ORNEK_AYRINTI = {
 const urun = (id: number, kod: string, ad: string, tur: string) => ({ id, stokKodu: kod, ad, tur, stokBirimi: 'adet', onayDurumu: 'onayli' });
 export function onizlemeOrnegi(ek: Partial<PatlatmaOnizlemeCevabi> = {}): PatlatmaOnizlemeCevabi {
   return {
-    kokRevizyon: { id: 71, harf: 'A' }, miktar: '1', ileti: null, engel: null, hammaddeToplami: [],
+    kokRevizyon: { id: 71, harf: 'A' }, miktar: '1', ileti: null, engel: null, derinlik: 2, seviye: null, hammaddeToplami: [],
     dugumler: [
       { dugum: '0.1.1', dal: 'K1.1', katman: 2, malzeme: urun(14, 'YM-0014', 'Örnek burç', 'yari'), revizyon: { id: 91, harf: 'A' }, kokBasina: '6',
         tuketen: { dugum: '0.1', dal: 'K1', kaynakOpNo: 10, emirOpNo: 1020 }, adimlar: [{ kaynakOpNo: 10, emirOpNo: 1010, ad: 'Torna', yer: 'Torna hücresi', ...sayi('6') }] },

@@ -4,6 +4,7 @@ import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { json, KAPI, OKUYAN, rrAc, sunucuKur, type Istek } from '../test-ortak.tsx';
 import { agacSirasi, dugumAdedi, onizlemeMiktari, onizlemeOzeti } from './kurallar.ts';
 import { onizlemeOrnegi } from './onizleme-ornegi.ts';
+import { girdiMetni } from './PatlamisTablo.tsx';
 import { rotaDurumu } from './test-veri.ts';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); try { localStorage.clear(); } catch { /* test ortamında depo yoksa */ } });
@@ -100,8 +101,8 @@ function malzemeliOrnek(miktar: string) {
   const kok = o.dugumler[2]!;
   kok.adimlar = [{ ...kok.adimlar[0]!, hedef: m('1', '25'), adet: m('1.25', '31.25'), cikanAdet: m('1', '25'),
     girenler: [
-      { malzeme: oz(13, 'YM-0013', 'Örnek mil', 'yari'), altDugum: '0.1', miktar: '2', fireYuzde: '0', toplam: m('2.5', '62.5') },
-      { malzeme: oz(51, 'HM-0051', 'Örnek çubuk', 'hammadde', 'kg'), altDugum: null, miktar: '0.8', fireYuzde: '20', toplam: m('1.2', '30') },
+      { malzeme: oz(13, 'YM-0013', 'Örnek mil', 'yari'), altDugum: '0.1', kesildi: false, miktar: '2', fireYuzde: '0', toplam: m('2.5', '62.5') },
+      { malzeme: oz(51, 'HM-0051', 'Örnek çubuk', 'hammadde', 'kg'), altDugum: null, kesildi: false, miktar: '0.8', fireYuzde: '20', toplam: m('1.2', '30') },
     ],
     yanUrunler: [{ malzeme: oz(61, 'YU-0061', 'Örnek talaş', 'hurda', 'kg'), miktar: '0.1', toplam: m('0.125', '3.125') }] }];
   return o;
@@ -234,5 +235,83 @@ describe('2605 a planlı hedef', () => {
     const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
     expect(hucre(tablo, '1010', 'hedef').textContent).toBe('6');
     expect(hucre(tablo, '1010', 'fireli').textContent).toBe('6');
+  });
+});
+
+// 4309: seviye 1 cevabı sunucunundur: K1.1 (YM-0014) açılmaz, K1'in OP 10 adımında tek kalem girdi kalır ve stoktan gelen toplama girer.
+function seviyeliOrnek() {
+  const o = onizlemeOrnegi({ seviye: 1, hammaddeToplami: [{ malzeme: oz(14, 'YM-0014', 'Örnek burç', 'yari'), toplam: m('6', '6') }] });
+  o.dugumler = o.dugumler.filter((d) => d.katman <= 1);
+  const k1 = o.dugumler[0]!;
+  k1.adimlar = [{ ...k1.adimlar[0]!, girenler: [{ malzeme: oz(14, 'YM-0014', 'Örnek burç', 'yari'), altDugum: null, kesildi: true, miktar: '3', fireYuzde: '0', toplam: m('6', '6') }] }];
+  return o;
+}
+// Cevap son isteğin seviyesine göredir (fetch çağrısı işleyiciden önce kaydedilir).
+const seviyeyeGore = () => () => json(200, adresler().at(-1)?.includes('seviye=1') ? seviyeliOrnek() : onizlemeOrnegi());
+const seviyeGrubu = (bolge: HTMLElement) => within(bolge).queryByRole('group', { name: 'Patlatma seviyesi' });
+
+describe('4309 patlatma seviyesi', () => {
+  it('seçim derinlik kadar çizilir; Seviye 1 isteği seviye=1 ile gider, bilgi satırı kesilen kodları yazar, tercih saklanır', async () => {
+    localStorage.setItem('tc-rr1-gorunum', 'patlamis');
+    localStorage.setItem('tc-rr1-miktar-kipi', 'baz');
+    const istekler = sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: seviyeyeGore() } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    const grup = seviyeGrubu(bolge)!;
+    expect(within(grup).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Seviye 1', 'false'], ['Tüm katlar', 'true']]);
+    expect(adresler().some((a) => a.includes('seviye='))).toBe(false);
+    fireEvent.click(within(grup).getByRole('button', { name: 'Seviye 1' }));
+    const bilgi = await within(bolge).findByRole('status');
+    expect(bilgi.textContent).toMatch(/Seviye 1: yalnız 1\. kata kadar patlatıldı\. 1 alt parça \(YM-0014\) açılmadı/);
+    expect(adresler().at(-1)).toMatch(/\/patlatma-onizleme\?seviye=1$/);
+    expect(localStorage.getItem('tc-rr1-patlamis-seviye')).toBe('1');
+    expect(within(seviyeGrubu(bolge)!).getByRole('button', { name: 'Seviye 1' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(bolge).getByText('katman', { exact: false, selector: '.tc-rr1-pr-cip' }).textContent).toBe('katman 2 / 2');
+    const tablo = within(bolge).getByRole('table', { name: 'Patlamış rota' });
+    // Girdiler Emir OP'nin hemen yanındadır; açılmayan parça "tek kalem" rozetiyle.
+    expect(sutunlar(tablo).slice(0, 2)).toEqual(['eop', 'girdi']);
+    expect(within(hucre(tablo, '1020', 'girdi')).getByText('tek kalem')).toBeTruthy();
+    const toplam = within(bolge).getByRole('region', { name: 'Stoktan gelen malzeme toplamı' });
+    expect(toplam.textContent).toMatch(/patlatılmayan alt parçalar dahil/);
+    fireEvent.click(within(seviyeGrubu(bolge)!).getByRole('button', { name: 'Tüm katlar' }));
+    await vi.waitFor(() => { expect(within(bolge).queryByRole('status')).toBeNull(); });
+    expect(localStorage.getItem('tc-rr1-patlamis-seviye')).toBe('');
+    expect(yazmalar(istekler)).toEqual([]);
+  });
+
+  it('saklanan seviye geri okunur: ilk istek seviye=1 ile gider', async () => {
+    localStorage.setItem('tc-rr1-gorunum', 'patlamis');
+    localStorage.setItem('tc-rr1-miktar-kipi', 'baz');
+    localStorage.setItem('tc-rr1-patlamis-seviye', '1');
+    sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: seviyeyeGore() } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    await within(bolge).findByRole('status');
+    expect(adresler()[0]).toMatch(/\?seviye=1$/);
+  });
+
+  it('derinlik 1: seçim çizilmez; ters sıra (saklanan Seviye 2) seviyesiz istekle biter, tablo boş kalmaz', async () => {
+    localStorage.setItem('tc-rr1-gorunum', 'patlamis');
+    localStorage.setItem('tc-rr1-miktar-kipi', 'baz');
+    localStorage.setItem('tc-rr1-patlamis-seviye', '2');
+    const tek = onizlemeOrnegi({ derinlik: 1 });
+    tek.dugumler = tek.dugumler.filter((d) => d.katman <= 1);
+    sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, tek) } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    await vi.waitFor(() => { expect(adresler().at(-1)).not.toMatch(/seviye=/); });
+    expect(seviyeGrubu(bolge)).toBeNull();
+    expect(within(bolge).queryByRole('status')).toBeNull();
+    expect(within(tablo).getByText('1020')).toBeTruthy();
+  });
+
+  it('girdi metni (süzgeç ve CSV) açılmayan parçada "patlatılmadı, tek kalem" der; rotasız bileşende demez', () => {
+    const o = seviyeliOrnek();
+    const k1 = o.dugumler[0]!;
+    expect(girdiMetni({ d: k1, a: k1.adimlar[0]!, bekler: null }, o.dugumler)).toBe('YM-0014 Örnek burç 3 adet/ad · patlatılmadı, tek kalem');
+    const kok = malzemeliOrnek('1').dugumler[2]!;
+    expect(girdiMetni({ d: kok, a: kok.adimlar[0]!, bekler: null }, o.dugumler)).not.toMatch(/tek kalem/);
   });
 });

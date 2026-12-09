@@ -11,7 +11,7 @@ import { kisiAdlari, kisileriListele } from '../../kisiler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
 import { malzemeOperasyonlari, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { PATLATMA_AZAMI_KATMAN, patlatmaOzeti, rotaPatlat, isEmriKaynagi, karttanAdimlar, kisiIstasyonlari, adimMiktarlari, kontrolListesi, akisiCikar, donguBul, komutDenetle, ondalikMetin, isEmriBagimliligi, oncullerCikar, OP_ARALIGI, revizyonHarfi, sayiyaCevir, teorikSure, bekleyenOlcum, degisenTurler, degisimOrani, teorikAyrim, cozulmusDegerler, eksikZorunlular, kapsamUyarMi, sartnameOnayEngeli, adimliKontrolListesi, kontrolKur } from '../kurallar.ts';
-import type { AdimSureleri, GerceklesenSatiri, PatlamisSatir, PatlatmaRotasi } from '../kurallar.ts';
+import type { AdimSureleri, GerceklesenSatiri, KesilenParca, PatlamisSatir, PatlatmaRotasi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import type { AdimKaynagi, Icerik, Kaynak, RevizyonSatiri } from '../sorgular.ts';
 import { ROTALI_TURLER } from './liste.ts';
@@ -302,8 +302,11 @@ async function alturunRevizyonlari(db: Db, urunler: readonly number[], emirTuru:
 }
 
 // Patlatma kurulamazsa ileti ürün kodlarıyla yolu gösterir (döngü ya da katman sınırı).
-export async function patlatmaKur(db: Db, revizyonId: number, kokMalzemeId: number, emirTuru: EmirTuru | null = null): Promise<{ satirlar: PatlamisSatir[] } | { ileti: string }> {
-  const p = rotaPatlat(kokMalzemeId, await patlatmaRotalari(db, kokMalzemeId, revizyonId, emirTuru));
+// Sınır yalnız önizlemededir (4309 D1); emir açılışı (patlat) sınırsız çağırır.
+export async function patlatmaKur(
+  db: Db, revizyonId: number, kokMalzemeId: number, emirTuru: EmirTuru | null = null, sinir?: number,
+): Promise<{ satirlar: PatlamisSatir[]; derinlik: number; kesilenler: KesilenParca[] } | { ileti: string }> {
+  const p = rotaPatlat(kokMalzemeId, await patlatmaRotalari(db, kokMalzemeId, revizyonId, emirTuru), sinir);
   if (!('ileti' in p)) return p;
   if (p.yol === undefined) return { ileti: p.ileti };
   const adlar = await urunOzetleri(db, p.yol);

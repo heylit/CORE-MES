@@ -468,7 +468,7 @@ export const uclar = [
     parametre: revizyonParametresi,
     sorgu: patlatmaOnizlemeSorgusu,
     cevap: patlatmaOnizlemeCevabi,
-    isle: ({ db, parametre, sorgu }) => patlatmaOnizlemesi(db, parametre.id, sorgu.miktar),
+    isle: ({ db, parametre, sorgu }) => patlatmaOnizlemesi(db, parametre.id, sorgu.miktar, sorgu.seviye),
   }),
   uc({
     yontem: 'POST',
