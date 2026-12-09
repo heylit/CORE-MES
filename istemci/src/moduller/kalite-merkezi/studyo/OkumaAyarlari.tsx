@@ -110,6 +110,14 @@ function Deger({ l, v, z }: { l: string; v: ReactNode; z?: string }) {
 }
 const sayi = (n: number) => n.toLocaleString('tr-TR');
 
+// Ham yazılar okuma sırasıyla: önce ölçüler, sonra öteki sınıflar; sınıf içinde yukarıdan aşağı, aynı satırda soldan sağa.
+// Önceden okuyucunun iç sırasıyla (sayfanın altından başlayıp sınıflar karışık) geliyordu.
+const SINIF_SIRASI = Object.keys(BOLGE_SINIFLARI) as BolgeSinifi[];
+export function hamSirasi<T extends Pick<TaniParcasi, 'x' | 'y' | 'h' | 'z'>>(l: readonly T[]): T[] {
+  const sinif = (s: T) => SINIF_SIRASI.indexOf(bolgeSinifi(String(s.z)));
+  return [...l].sort((a, b) => sinif(a) - sinif(b) || (Math.abs(a.y - b.y) < Math.max(a.h, b.h) * 0.6 ? a.x - b.x : a.y - b.y));
+}
+
 // `degistirir` yoksa (kontrol planını düzenleyemeyen) çekmece salt okunurdur: ayar ve tanı görünür, değiştirilemez.
 export function OkumaAyarlari({ d, kapat, degistirir, dosyaVar }: { d: OkumaDurumu; kapat: () => void; degistirir: boolean; dosyaVar: boolean }) {
   const [q, qYaz] = useState('');
@@ -118,7 +126,7 @@ export function OkumaAyarlari({ d, kapat, degistirir, dosyaVar }: { d: OkumaDuru
   const info = d.tani, C = info?.C, S = info?.dims?.stats ?? {}, M = info?.model;
   const segs = useMemo(() => info?.diag?.segs ?? [], [info]), osegs = useMemo(() => info?.ocrDiag?.segs ?? [], [info]);
   const nz = (z: BolgeSinifi) => segs.filter((s) => bolgeSinifi(String(s.z)) === z).length + osegs.filter((s) => bolgeSinifi(String(s.z)) === z).length;
-  const liste = [...segs.map((s) => ({ ...s, src: 'PDF' })), ...osegs.map((s) => ({ ...s, src: 'OCR' }))].filter((s) => !q || katla(s.t).includes(katla(q)));
+  const liste = useMemo(() => hamSirasi([...segs.map((s) => ({ ...s, src: 'PDF' })), ...osegs.map((s) => ({ ...s, src: 'OCR' }))].filter((s) => !q || katla(s.t).includes(katla(q)))), [segs, osegs, q]);
   const elenen = (S.table || 0) + (S.border || 0) + (S.notes || 0) + (S.prose || 0);
 
   const pdfAyari = (

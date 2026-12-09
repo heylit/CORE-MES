@@ -195,7 +195,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const st = useRef<HTMLDivElement>(null), svgRef = useRef<SVGSVGElement | null>(null), dr = useRef<{ x: number; y: number; ox: number; oy: number; moved: boolean } | null>(null);
   const pts = useRef<Record<number, [number, number]>>({});
   const pdfRef = useRef<PdfBelgesi | null>(null), imgRef = useRef<ImageData | null>(null), pdfSrc = useRef<{ bytes: Uint8Array; hash: string } | null>(null);
-  const freshRef = useRef(false), ckSeen = useRef<string | null>(null);
+  const freshRef = useRef(false), yenidenRef = useRef(false), ckSeen = useRef<string | null>(null);
   const U = doc.w / 1000;
   const [balonAyariCihaz, setBalonAyariCihaz] = useState<BalonAyari | null>(() => cihaz.oku<BalonAyari>('balonAyari'));
   const balonAyari: BalonAyari = ctl.balonAyari ?? balonAyariCihaz ?? { carpan: +cfgOf().balS || 1, kip: 'karma' };
@@ -462,7 +462,16 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
         if (!K.diag && !K.textless) { const d = olcuOnerileri(K.items, K.cls, { w: K.w, h: K.h, ink: K.ink, ex: cf.ex, auto: cf.auto, diag: true }).diag; if (d) K.diag = d; }
         ctl.tani({ C: K, dims: found, ...(K.diag ? { diag: K.diag } : {}), ...(K.ocrDiag ? { ocrDiag: K.ocrDiag } : {}), needOcr });
       }
-      if (!needProps()) return;
+      if (!needProps()) {
+        // Balonlu resim yeniden okununca balonu olmayan ölçüler önerilir; önceden sonuç Tanı'da görünüyor ama hiçbiri eklenemiyordu.
+        if (yenidenRef.current && !RO) {
+          const yeni: OlcuListesi = yeniOneriler(found, [], bal, K.w); yeni.stats = found.stats;
+          const balonlu = found.length - yeni.length;
+          if (yeni.length) { setProps(yeni); say(yeni.length + ' yeni ölçü önerisi' + (balonlu ? ' · balonu olan ' + balonlu + ' ölçü listede yok' : ''), 'done'); }
+          else say(found.length ? 'Yeni ölçü yok · bulunan ' + found.length + ' ölçünün hepsinde balon var' : 'Ölçü yazısı tanınmadı', 'hold');
+        }
+        return;
+      }
       if (found.length) setProps(found);
       else say(needOcr ? 'Görüntüden de ölçü okunamadı · ◎ ile noktaları ekleyebilirsin' : 'Ölçü yazısı tanınmadı · "Görüntüden oku" ya da ◎ ile ekle', 'hold');
     }
@@ -527,8 +536,8 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   // Çizim stüdyosu: dosya dışarıdan açılır, ayar değişince yeniden işlenir.
   useEffect(() => {
     const o = ctl.ac; if (!o || !o.bytes) return;
-    freshRef.current = !!o.taze; setSel(null); setEdit(null); setModel3d(null);
-    void openBytes(o.bytes, o.ad, 'lab').finally(() => { freshRef.current = false; });
+    freshRef.current = !!o.taze; yenidenRef.current = true; setSel(null); setEdit(null); setModel3d(null);
+    void openBytes(o.bytes, o.ad, 'lab').finally(() => { freshRef.current = false; yenidenRef.current = false; });
   }, [ctl.ac?.n]); // açma numarası değişince açılır
   const open3d = async (dosya?: CalismaDosyasi) => {
     if (!dosya && doc.kind === 'step') { setMode3d(true); return; }
