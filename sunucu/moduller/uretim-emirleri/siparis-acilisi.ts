@@ -27,7 +27,7 @@ export interface SiparisAcilisiCozuculeri {
   revizyonunRotasi: (db: Db, revizyonId: number) => Promise<number | null>;
   emreKopyala: (db: Db, kullanici: Kullanici, revizyonId: number, g: {
     adet: number; teslim: string | null; baslangic?: string | null; oncelik: number; taslak: boolean; projeId: number | null; siparisSatiriId: number | null;
-    siparisPartiId: number | null; emirTuru: EmirTuru; aciklama?: string | null;
+    siparisPartiId: number | null; emirTuru: EmirTuru; aciklama?: string | null; telafiKaynakEmirId?: number | null;
   }) => Promise<{ uretimEmriId: number }>;
   // tedarik: satın alma siparişi aşamasında (kilitler); talep: yalnız talep aşamasında (uyarır, 3272-2); stok: fişi olan (kilitler).
   emirBaglari: (db: Db, emirIdleri: readonly number[]) => Promise<{ tedarik: ReadonlySet<number>; talep: ReadonlySet<number>; stok: ReadonlySet<number> }>;

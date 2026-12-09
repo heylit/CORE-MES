@@ -911,6 +911,26 @@ export const gecmisGirisAdimi = z.object({
   hurdaNedeniId: KIMLIK.nullable(),
   operatorId: KIMLIK.nullable(),
 }).strict();
+// 4322 a: telafi emri. Kaynak kök emirdir (Risk x4); önerilen = kararlı hurda + red - iptal olmayan önceki telafiler, eksiye inmez.
+// Önerilenden fazla adet "Uyarıyla geç"tir: fazlaOnay olmadan 409, onayla geçer ve denetimde iz kalır.
+export const telafiDurumuCevabi = z.object({
+  kaynak: z.object({ id: z.number().int(), emirNo: z.string() }),
+  hurda: z.number().int(), red: z.number().int(), onceki: z.number().int(), onerilen: z.number().int(),
+  teslim: tarihSemasi.nullable(),
+  // Açılamıyorsa (kaynak iptal, arşiv ya da rotasız) neden; açılabilir emirde null.
+  engel: z.string().nullable(),
+  telafiler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), adet: z.number().int(), durum: z.string() })),
+});
+export const telafiAcGovdesi = z.object({
+  adet: z.number().int().min(1, 'Adet en az 1 olmalı.').max(1_000_000),
+  teslim: tarihSemasi.nullable(),
+  fazlaOnay: z.boolean().prefault(false),
+}).strict();
+export const telafiAcCevabi = z.object({ uretimEmriId: z.number().int(), emirNo: z.string() });
+export type TelafiDurumuCevabi = z.output<typeof telafiDurumuCevabi>;
+export type TelafiAcYazimi = z.input<typeof telafiAcGovdesi>;
+export type TelafiAcCevabi = z.output<typeof telafiAcCevabi>;
+
 export const gecmisGirisGovdesi = z.object({
   surum: surumSemasi,
   baslama: tarihSemasi,
