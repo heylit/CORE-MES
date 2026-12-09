@@ -25,6 +25,9 @@
 | `GET /siparisler/rfq/:id/belgeler` (3829 dilim 4b) | `siparisler.oku` ya da `siparisler.rfq-degerlendir` | Dosyalar Ortak Dosyalar seçicisiyle kişinin kendi düzeyiyle (ADR 0030); sayfa izni ya da klasör görünürlüğü yoksa `belgeler: null`; görünmeyen alt klasör yok sayılır | `rfq-belgeleri.test.ts` `SIP-RFQ-11` | CAM Anlaşmalar'ı görmez, satış görür |
 | `POST /siparisler/rfq/:id/belge-etiketle` (3829 dilim 4b) | `siparisler.rfq-yaz` | RFQ satır kilidi; iptal 422; dosya kişinin RFQ klasöründe gördükleri arasında değilse 404 (varlık sızmaz); yalnız siparisler tablosuna yazar | `rfq-belgeleri.test.ts` `SIP-RFQ-11` | CAM 403, başka RFQ'nun dosyası 404, geçersiz tür ve 21 karakter 400 |
 | `GET /siparisler/teklifler/:id/belgeler` (3829 dilim 4b) | `siparisler.oku` | Teklif izi okuyanın bugün RFQ klasöründe gördüğü dosyalarla süzülür; sonradan eklenen sayısı da aynı süzgeçten | `rfq-belgeleri.test.ts` `SIP-RFQ-12` | Anlaşmalar'ı görmeyen okuyucuya gizli belge adı gitmez |
+| `GET /siparisler/odeme-secenekleri` (4341) | `siparisler.oku` ya da `ayarlar.yaz` | yalnız okuma; pasifler de döner (ayar ekranı), seçici aktifleri süzer | `odeme.test.ts` `T10 ...` | `T10 ...` (operatör 403) |
+| `POST /siparisler/odeme-secenekleri/ekle` (4341) | `ayarlar.yaz` | ODM-1, ODM-2; sıra sunucuda; açan sunucudan | `odeme.test.ts` `ekleme ...` | `T10 ...` (satış 403), `T6 ...` (409), `ODM-2 ...` (400) |
+| `POST /siparisler/odeme-secenekleri/:id/guncelle` (4341) | `ayarlar.yaz` | ODM-1, ODM-2, sürüm; silme yok, pasife alınır; güncelleyen sunucudan | `odeme.test.ts` `ekleme ...` | `T10 ...` (403), eski sürüm 409, olmayan 404 |
 
 | Genel arama kaynağı (`disari.ts` `kayitAramaKaynaklari`, çekirdek `GET /arama`) | `siparisler.oku` (çekirdek denetler) | yalnız okuma; desen kaçırılmış, parametreli SQL; fiyat alanı yok | `arama.test.ts` `sipariş no ...` | `arama.test.ts` `tek kaynak: ...` (yetki listeyle aynı), `% ve _ ...` |
 

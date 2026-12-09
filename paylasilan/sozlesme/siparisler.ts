@@ -928,3 +928,33 @@ export const siparisBirimiGuncelleGovdesi = z.object({
 }).strict();
 export type SiparisBirimiGuncelleGovdesi = z.input<typeof siparisBirimiGuncelleGovdesi>;
 export type SiparisBirimiGuncelleVerisi = z.output<typeof siparisBirimiGuncelleGovdesi>;
+
+// 4341: satış teklifi ve siparişinde seçilen ödeme çeşitleri (peşin, vadeli ...) ve ödeme yöntemleri (çek, havale ...);
+// Sistem Ayarları > Siparişler'de tanımlanır. Kayıtta seçim metin olarak saklanır (3400 a); seçenek değişse de eski metin kalır.
+export const ODEME_SECENEGI_TURLERI = ['cesit', 'yontem'] as const;
+export type OdemeSecenegiTuru = (typeof ODEME_SECENEGI_TURLERI)[number];
+
+const adSemasi = z.string().trim().min(1, 'Ad zorunlu.').max(60, 'En çok 60 karakter.');
+
+export const odemeSecenegiSemasi = z.object({
+  id: z.number().int(),
+  tur: z.enum(ODEME_SECENEGI_TURLERI),
+  ad: adSemasi,
+  // Yalnız çeşitte: vadeli çeşitte süre (gün ya da ay) sorulur, metin "<ad> 30 gün vadeli" olur.
+  vadeli: z.boolean(),
+  aktif: z.boolean(),
+  sira: z.number().int(),
+  surum: surumSemasi,
+});
+export type OdemeSecenegi = z.output<typeof odemeSecenegiSemasi>;
+
+export const odemeSecenekleriCevabi = z.object({ secenekler: z.array(odemeSecenegiSemasi) });
+export type OdemeSecenekleriCevabi = z.output<typeof odemeSecenekleriCevabi>;
+
+export const odemeSecenegiEkleGovdesi = z.object({ tur: z.enum(ODEME_SECENEGI_TURLERI), ad: adSemasi, vadeli: z.boolean() }).strict();
+export type OdemeSecenegiEkleGovdesi = z.input<typeof odemeSecenegiEkleGovdesi>;
+export type OdemeSecenegiEkleVerisi = z.output<typeof odemeSecenegiEkleGovdesi>;
+
+export const odemeSecenegiGuncelleGovdesi = z.object({ ad: adSemasi, vadeli: z.boolean(), aktif: z.boolean(), ...beklenenSurum }).strict();
+export type OdemeSecenegiGuncelleGovdesi = z.input<typeof odemeSecenegiGuncelleGovdesi>;
+export type OdemeSecenegiGuncelleVerisi = z.output<typeof odemeSecenegiGuncelleGovdesi>;

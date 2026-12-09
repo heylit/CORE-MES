@@ -8,3 +8,6 @@
 @media (max-width: 1023px) {
   .tc-sb { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* 4341: Siparişler ayar sayfası iki bölüm alt alta. */
+.tc-sp-ayarlar { display: grid; gap: var(--b-5); }
