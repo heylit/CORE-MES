@@ -8,7 +8,7 @@ import { useTema } from '../veri/tema.ts';
 import { bellegeKoy, cihazAyari, PDF_BELLEGI, saklanacak, type PdfKaydi } from './bellek.ts';
 import { AKTol } from './cekirdek.ts';
 import { bekle, tesseract } from './kitaplik.ts';
-import { BALON_BOYLARI, BALON_KIPI_ADI, BALON_KIPLERI, balonDizimi, kilavuzCizgisi, type BalonKipi, type DizimKonumu } from './balon-dizimi.ts';
+import { BALON_BOYLARI, BALON_KIPI_ADI, BALON_KIPLERI, balonDizimi, kilavuzCizgisi, sayfaYazilari, type BalonKipi, type DizimKonumu } from './balon-dizimi.ts';
 import {
   ayarDuzelt, ayarImzasi, balonCogalt, balonlariCikar, balonYazisi, dosyaBicimi, duzenlemeMetni, enYakinYazi, ucuBirak, gdtdenCevir, GDT_SEMBOLLERI, gdtYazimi,
   gdtYazimiMetni, gdtyeCevir, gecmisGeri, serbestAlanlari, gecmisIleri, gecmisKaydet, GORUNUS_ANAHTARLARI, KONTROL_SIKLIKLARI, modelAdiMi, noktaAlanlari, numaraDegistir,
@@ -190,7 +190,8 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const [ucYeri, setUcYeri] = useState<{ id: number; x: number; y: number } | null>(null);
   const [oneriAktif, setOneriAktif] = useState(0);
   const regRef = useRef<[number, number] | null>(null), selRef = useRef<[number, number] | null>(null);
-  const pageRef = useRef<{ items: MetinOgesi[]; w: number; h: number; ink: Uint8Array; scale: number; n: number; dims: OlcuListesi; ck: string; junk: boolean } | null>(null);
+  // ocrItems: görüntüden okunan yazılar (metin katmanı olmayan resimde balon dizimi bunlardan da kaçar; 4342).
+  const pageRef = useRef<{ items: MetinOgesi[]; ocrItems?: MetinOgesi[]; w: number; h: number; ink: Uint8Array; scale: number; n: number; dims: OlcuListesi; ck: string; junk: boolean } | null>(null);
   const pwRef = useRef<((pw: string | null) => void) | null>(null);
   const st = useRef<HTMLDivElement>(null), svgRef = useRef<SVGSVGElement | null>(null), dr = useRef<{ x: number; y: number; ox: number; oy: number; moved: boolean } | null>(null);
   const pts = useRef<Record<number, [number, number]>>({});
@@ -496,6 +497,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
         items = await ocrPdfSayfasi(pdf, P.n || 1, P, { img: f < 1.2 ? await ensureImg() : null, mask: mask && !P.junk ? P.items : null, dpi: cf.dpi, onProgress });
       } else { const img = await ensureImg(); if (!img) return []; items = await ocrGoruntu(img, { box, onProgress }); }
       setBusy((b) => b && { ...b, i: 2, pct: 1 }); await bekle();
+      if (pageRef.current === P) { P.ocrItems = box ? [...(P.ocrItems ?? []), ...items] : items; setPageTick((t) => t + 1); }
       const cf = cfgOf();
       return olcuOnerileri(items, cls || doc.cls || 'm', { w: P.w, h: P.h, ink: P.ink, ocr: true, region: !!box, ex: cf.ex, auto: cf.auto, diag: !!ctl.tani });
     } catch (e) { console.error(e); say('OCR çalışmadı: ' + (e instanceof Error ? e.message : String(e)), 'stop'); return []; } finally { setBusy(null); }
@@ -662,7 +664,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   // bırakılması); içerik aynıysa ağır dizim yeniden hesaplanmaz.
   const dizimImzasi = useMemo(() => JSON.stringify(bal.map((x) => [x.id, x.x, x.y, x.ar ?? null, x.yer ?? null, x.yerKipi ?? null, x.ar ? null : x.nom])), [bal]);
   const LB = useMemo(() => balonDizimi(bal.map((x) => balonYazisi(x, pdfSayfasi?.dims, doc.w)), {
-    W: doc.w, H: doc.h, carpan: BK, kip: balonAyari.kip, ink: pdfSayfasi?.ink ?? null, yazilar: pdfSayfasi?.dims.map((d) => d.ar), yasak: antet,
+    W: doc.w, H: doc.h, carpan: BK, kip: balonAyari.kip, ink: pdfSayfasi?.ink ?? null, yazilar: sayfaYazilari(pdfSayfasi?.dims, pdfSayfasi ? [...(pdfSayfasi.junk ? [] : pdfSayfasi.items), ...(pdfSayfasi.ocrItems ?? [])] : undefined), yasak: antet,
   }), [dizimImzasi, doc.key, doc.w, doc.h, pageTick, BK, balonAyari.kip, antet]); // sayfa okuması pageTick ile tazelenir
   // Sürüklenen balon bırakılana kadar yalnız ekranda yer değiştirir.
   const konum = (x: Balon): DizimKonumu => {

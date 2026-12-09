@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { balonDizimi, balonYaricapi, kilavuzCizgisi, siraKoruyanEsleme, type DizilecekBalon } from './balon-dizimi.ts';
+import { balonDizimi, balonYaricapi, kilavuzCizgisi, ogeKutusu, sayfaYazilari, siraKoruyanEsleme, type DizilecekBalon } from './balon-dizimi.ts';
 import { kutuNoktasi } from './kurallar.ts';
-import type { YaziKutusu } from './okuma.ts';
+import type { MetinOgesi, YaziKutusu } from './okuma.ts';
 
 const W = 1000, H = 707;
 // Yazı boyu 10 birim: yarı yükseklik 6,2.
@@ -104,5 +104,27 @@ describe('kılavuz ve eşleme', () => {
     expect(siraKoruyanEsleme([12, 14, 50], yuva, 20)).toEqual([0, 20, 50]);
     expect(siraKoruyanEsleme([], yuva, 20)).toEqual([]);
     expect(siraKoruyanEsleme([1, 2, 3, 4, 5], yuva, 20)).toEqual([]);
+  });
+});
+
+// 4342: kullanıcının resminde balon not yazısının üstüne düşüyordu; dizim yalnız ölçü önerilerinin kutularından kaçıyordu.
+describe('balon ölçü olmayan yazıya binmez (4342)', () => {
+  it('metin öğesinin kutusu okumadaki ölçü kutusuyla aynı biçimdedir (yatay ve dikey)', () => {
+    expect(ogeKutusu({ s: 'NOT', x: 100, y: 200, w: 40, h: 10, a: 0 }).map((v) => +v.toFixed(3))).toEqual([120, 196.5, 20, 6.2, 0]);
+    const d = ogeKutusu({ s: 'NOT', x: 100, y: 200, w: 40, h: 10, a: -Math.PI / 2 });
+    expect([d[0], d[1], d[2]].map((v) => +v.toFixed(3))).toEqual([96.5, 180, 20]);
+  });
+  it('balonun yakın yerine bir not yazısı gelince balon o yazıdan kaçar; boş yazı sayılmaz', () => {
+    const olcu = kutu(400, 300);
+    const once = balonDizimi([balon(1, 400, 300, olcu)], { W, H, carpan: 1, kip: 'yakin', yazilar: [olcu] });
+    const p = once.pos[1]!;
+    // Notu balonun bugünkü yerine koy: eski dizim (yalnız ölçü kutuları) balonu onun üstüne bırakır.
+    const not: MetinOgesi = { s: 'ORN NOT YAZISI', x: p.x - 40, y: p.y + 3, w: 80, h: 10, a: 0 };
+    expect(yaziyaDeger(ogeKutusu(not), p.x, p.y, once.R)).toBe(true);
+    const yeni = balonDizimi([balon(1, 400, 300, olcu)], { W, H, carpan: 1, kip: 'yakin', yazilar: sayfaYazilari([{ ar: olcu }], [not, { ...not, s: '  ' }]) });
+    const q = yeni.pos[1]!;
+    expect(yaziyaDeger(ogeKutusu(not), q.x, q.y, yeni.R)).toBe(false);
+    expect(yaziyaDeger(olcu, q.x, q.y, yeni.R)).toBe(false);
+    expect(sayfaYazilari(undefined, [{ ...not, s: ' ' }])).toEqual([]);
   });
 });
