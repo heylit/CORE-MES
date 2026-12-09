@@ -91,6 +91,10 @@ describe('uretim-emirleri otomatik GKK (1205, 1208; gerçek PostgreSQL)', () => 
     assert.deepEqual(adimlar.map((a) => [a.op, a.tur]), [[10, 'rota'], [20, 'rota'], [25, 'ek'], [30, 'rota']]);
     assert.deepEqual([adimlar[2]!.ad, adimlar[2]!.aciklama, adimlar[2]!.ist], [OTOMATIK_GKK_ADI, OTOMATIK_GKK, kalite.ist]);
     assert.deepEqual(e.adimlar, [adimlar[0]!.id, adimlar[1]!.id, adimlar[3]!.id]);
+    // 4297: tek katmanlı emirde düğüm yoktur; GKK da düğümsüz girer.
+    const dugum = await o().sahip.tek<{ d: number }>(
+      'SELECT count(*)::int AS d FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND (dugum IS NOT NULL OR dugum_malzeme_id IS NOT NULL)', [e.id]);
+    assert.equal(dugum?.d, 0, 'tek katmanlı emirde GKK düğümsüz kalır');
     // Emir planlıdır; otomatik GKK plana girmez, fason da girmez: plan yalnız iç adımları görür.
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli' WHERE id = $1", [e.id]);
     const plan = (await tx((db) => planlanacakIsEmirleri(db))).filter((i) => i.uretimEmriId === e.id);

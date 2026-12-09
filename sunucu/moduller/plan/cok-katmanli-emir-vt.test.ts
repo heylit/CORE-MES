@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { KuyrukYazCevabi, MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
+import { emirDugumleri } from '../uretim-emirleri/disari.ts';
 import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
 
 // 1476-D: çok katmanlı emrin alt düğümü plana kendi ürününün rotasıyla girer; tüketen kök adım alt düğümün son adımı bitmeden başlamaz.
@@ -62,6 +63,64 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
     assert.ok(y1 && y3, JSON.stringify(p.yerlesmemis));
     const gun = (Date.parse(y3.baslangic) - Date.parse(y1.bitis)) / 86_400_000;
     assert.ok(gun >= 5 - 1e-6 && gun < 6, `düğümün üçüncü adımı ilkin bitişinden ${String(gun)} gün sonra`);
+  });
+  // 4297: düğümün ortasındaki fasonun arkasına kendiliğinden giren kontrol adımı fasonun düğümünü alır; düğümsüz satır zinciri koparıyor,
+  // kök adım alt düğümün son adımı bitmeden başlıyordu.
+  for (const kontrol of ['gkk', 'kaynakta'] as const) {
+    test(`düğüm ortasında fason + kendiliğinden ${kontrol} adımı: kontrol düğümü alır, kök adım düğümün son adımını bekler (4297)`, async () => {
+      const { makineA, yoneticiId, denemeProjeId } = durum();
+      const firma = (await o.vt().tx((db) => db.tek<{ id: number }>(
+        "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ($1, 'tedarikci', $2, true) RETURNING id", [`Deneme Fason 4297 ${kontrol}`, yoneticiId])))!.id;
+      const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+      const fasonAdimi = a({ kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, bilesenler: [], kontrolTuru: kontrol, muayeneSuresiSaat: kontrol === 'kaynakta' ? 2 : null });
+      const alt = await o.kartAc('yarimamul');
+      await o.yururlugeAlinmisRota(alt, [a(), fasonAdimi, a({ bilesenler: [] })]);
+      const urun = await o.mamulAc();
+      const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: [{ malzemeId: alt, miktar: 1, fireYuzde: 0 }] }), a({ bilesenler: [] })]);
+      const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+      const satirlar = await o.vt().tx((db) => db.sorgu<{ id: number; n: number; tur: string; fason: boolean; dugum: string | null; malzeme: number | null; kaynak: number | null; carpan: string | null }>(
+        `SELECT id, op_no AS n, tur, fason_firma_id IS NOT NULL AS fason, dugum, dugum_malzeme_id AS malzeme, kaynak_op_no AS kaynak, birim_carpani::text AS carpan
+           FROM uretim_emirleri_is_emri WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) ORDER BY sira`, [k.isEmriIdleri[0]]));
+      const fason = satirlar.find((x) => x.fason)!;
+      const kontrolAdimi = satirlar.find((x) => x.tur === 'ek');
+      assert.ok(kontrolAdimi, 'fasonun arkasına kontrol adımı girer');
+      assert.notEqual(fason.dugum, '0');
+      assert.deepEqual([kontrolAdimi.dugum, kontrolAdimi.malzeme, kontrolAdimi.kaynak, kontrolAdimi.carpan], [fason.dugum, fason.malzeme, fason.kaynak, fason.carpan], 'kontrol adımı fasonun düğümünü alır');
+      const son = satirlar.filter((x) => x.dugum === fason.dugum && x.tur === 'rota').at(-1)!;
+      // Düğümün son adımı fason değil, düğümün gerçek son adımıdır (stok çıktısı düğüm malzemesi bu adımdadır).
+      const dugumler = await o.vt().tx(async (db) => emirDugumleri(db, (await db.tek<{ u: number }>('SELECT uretim_emri_id AS u FROM uretim_emirleri_is_emri WHERE id = $1', [fason.id]))!.u));
+      assert.deepEqual([dugumler.get(fason.n)?.dugumSonu, dugumler.get(son.n)?.dugumSonu], [false, true], 'fason düğümün son adımı sayılmaz');
+      const kok = satirlar.filter((x) => x.dugum === '0').sort((x, y) => x.n - y.n)[0]!;
+      const m = await tamam<MotorYerlesimiCevabi>(c.planlama, 'GET', '/plan/motor-yerlesimi');
+      const yk = m.yerlesimler.find((y) => y.isEmriId === kok.id), yd = m.yerlesimler.find((y) => y.isEmriId === son.id);
+      assert.ok(yk && yd, JSON.stringify(m.yerlesmeyen));
+      assert.ok(Date.parse(yk.baslangic) >= Date.parse(yd.bitis), 'kök adım düğümün son adımı bitmeden başlamaz');
+    });
+  }
+  test('kökteki fasonun arkasına giren GKK kök düğümünü alır; ardılı fasonun termin günü kadar bekler (4297)', async () => {
+    const { makineA, yoneticiId, denemeProjeId } = durum();
+    const firma = (await o.vt().tx((db) => db.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fason 4297 kok', 'tedarikci', $1, true) RETURNING id", [yoneticiId])))!.id;
+    const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+    const alt = await o.kartAc('yarimamul');
+    await o.yururlugeAlinmisRota(alt, [a()]);
+    const urun = await o.mamulAc();
+    const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: [{ malzemeId: alt, miktar: 1, fireYuzde: 0 }] }), a({ bilesenler: [] }), a({ bilesenler: [] })]);
+    const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+    const oku = () => o.vt().tx((db) => db.sorgu<{ id: number; u: number; n: number; dugum: string | null }>(
+      'SELECT id, uretim_emri_id AS u, op_no AS n, dugum FROM uretim_emirleri_is_emri WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) ORDER BY sira', [k.isEmriIdleri[0]]));
+    const once = await oku();
+    const [k1, k2, k3] = once.filter((x) => x.dugum === '0').sort((x, y) => x.n - y.n);
+    const ayr = await tamam<{ emir: { surum: number } }>(c.planlama, 'GET', `/adimli-emirler/${k1!.u}`);
+    const uy = await o.istek(c.planlama, 'POST', `/adimli-emirler/${k1!.u}/uretim-yeri`, { opNo: k2!.n, yer: 'fason', firmaId: firma, terminGun: 5, surum: ayr.emir.surum });
+    assert.equal(uy.statusCode, 200, uy.body);
+    const yeni = (await oku()).find((x) => !once.some((y) => y.id === x.id));
+    assert.equal(yeni?.dugum, '0', 'kök fasonun arkasındaki GKK kök düğümündedir');
+    const p = await o.taslaktaOner();
+    const y1 = o.yer(p, k1!.id), y3 = o.yer(p, k3!.id);
+    assert.ok(y1 && y3, JSON.stringify(p.yerlesmemis));
+    const gun = (Date.parse(y3.baslangic) - Date.parse(y1.bitis)) / 86_400_000;
+    assert.ok(gun >= 5 - 1e-6 && gun < 6, `kökün üçüncü adımı ilkin bitişinden ${String(gun)} gün sonra`);
   });
   test('RR-7: istasyonlu alt düğüm adımı motor yerleşiminde istasyonun makinesini alır (kök rotada olmayan op numarası)', async () => {
     const { istasyonA, makineA, denemeProjeId } = durum();
