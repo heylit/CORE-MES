@@ -30,7 +30,7 @@ const eskiYetki = (y: Yetki): Yetki => {
   return eski.length === 1 ? ESKI : { biri: eski };
 };
 // Bölünmeden önce bu uçların hepsi eski işlemi isterdi (açılış seçenekleri onu rota.emre-kopyala ile).
-const YAZMA_UCU = 27;
+const YAZMA_UCU = 29;
 const izinli = (y: Yetki, islemler: ReadonlySet<string>): boolean => yetkiListesi(y).some((i) => islemler.has(i));
 
 // Kartın eşlemesi (3165 a, 3207 a; GUVENLIK-DENETIMI.md ilk madde): her yazma ucu ve eylemi. Eylemler arası takas (ör. plana-al
@@ -52,6 +52,9 @@ const YAZMA_ESLEMESI: Readonly<Record<string, readonly string[]>> = {
   'POST /adimli-emirler/:id/uretim-yeri': [E('duzenle')],
   'POST /adimli-emirler/:id/adim-kaynagi': [E('duzenle')],
   'POST /adimli-emirler/:id/parca-revizyonu': [E('duzenle')],
+  // 4280 D4: emirde alternatif malzeme seçimi ve geri alma.
+  'POST /uretim-emirleri/:id/alternatif-sec': [E('duzenle')],
+  'POST /uretim-emirleri/:id/alternatif-geri-al': [E('duzenle')],
   'POST /adimli-emirler/:id/bol': [E('bol-birlestir')],
   'POST /adimli-emirler/:id/partilere-dagit': [E('bol-birlestir')],
   'POST /adimli-emirler/:id/birlestir': [E('bol-birlestir')],

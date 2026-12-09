@@ -649,6 +649,11 @@ export const bilesenIkamesiGeriAl = isEmri.bilesenIkamesiGeriAl;
 export const bilesenIkameleri = isEmri.bilesenIkameleri;
 export const ikameIcinEmriKilitle = isEmri.ikameIcinEmriKilitle;
 export type { BilesenIkamesi, IkameKarti } from './sorgular.ts';
+// 4280 D4 (madde 11, Risk e3): satın alma siparişinden doğan ikame set kartında koşulu emrin bağlamıyla yeniden denetler; geçmezse
+// ya da onay bulunmazsa ikame yapılmaz ve nedeni döner. Yetki denetlemez; emir çağırandan önce kilitlenir (ikameIcinEmriKilitle).
+export { kosulluIkameYap, type KosulluIkameSonucu } from './alternatif-secimi/servis.ts';
+// Emirde elle alternatif seçimi ana ve alternatif kartın emirdeki kullanımını (net sarf + ayrılan) stoktan sorar (kablolama bağlar).
+export { ikameKullanimCozucusuKaydet as ikameKullanimCozucusu, type IkameKullanimCozucusu } from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.

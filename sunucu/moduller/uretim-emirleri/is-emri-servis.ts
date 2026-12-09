@@ -909,8 +909,9 @@ export async function siparisTerminiYansit(db: Db, olay: { siparisId: number; ku
 // fire aynıdır. Emir kilitlenir, sürüm artar, iş emirleri değişti olayı planı bayat işaretler. İkame kaydı kalıcıdır: bileşen yeniden yazılsa da
 // ana kart alternatifle girer (bilesenEkle). Aynı ikame ikinci kez gelirse değişmez. Yetki denetlemez; çağıran (satın alma siparişi) korur.
 // 4103: alternatif kartla kabul edildiyse kartın kimliği ve adıyla özeti (kopya) kayda girer; boş metin ve 400'den uzunu kısaltılır.
+// 4280 D4: elle seçimde onay (varsa) ve onaydan düşülen miktar da yazılır.
 export async function bilesenIkamesiYap(db: Db, kisiId: number, g: {
-  uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string; kart?: s.IkameKarti | null | undefined;
+  uretimEmriId: number; anaNo: number; alternatifNo: number; kaynak: string; kart?: s.IkameKarti | null | undefined; onayId?: number | null; miktar?: string | null;
 }): Promise<void> {
   const e = await kilitliUstEmir(db, g.uretimEmriId);
   const acik = acikEmirIhlali(e.durum, e.arsiv);
@@ -929,9 +930,14 @@ export async function bilesenIkamesiYap(db: Db, kisiId: number, g: {
   await isEmirleriDegistiBildir(db, { uretimEmriId: g.uretimEmriId, kisiId });
 }
 // İkame geri alınır (sipariş iptali): bileşen ana karta döner. İkame yoksa false; kapanmış emirde dokunulmaz (false).
-export async function bilesenIkamesiGeriAl(db: Db, kisiId: number, g: { uretimEmriId: number; alternatifNo: number }): Promise<boolean> {
+// 4280 D4 (Risk r2): kaynakOnEki verilirse yalnız o kaynaktan gelen ikame silinir (sipariş iptali emirde elle seçileni silmez).
+export async function bilesenIkamesiGeriAl(db: Db, kisiId: number, g: { uretimEmriId: number; alternatifNo: number; kaynakOnEki?: string }): Promise<boolean> {
   const e = await kilitliUstEmir(db, g.uretimEmriId);
   if (acikEmirIhlali(e.durum, e.arsiv) !== null) return false;
+  if (g.kaynakOnEki !== undefined) {
+    const k = (await s.bilesenIkameleri(db, [g.uretimEmriId])).find((x) => x.alternatifMalzemeNo === g.alternatifNo);
+    if (k === undefined || !k.kaynak.startsWith(g.kaynakOnEki)) return false;
+  }
   if ((await s.bilesenIkamesiKaldir(db, g.uretimEmriId, g.alternatifNo)) === null) return false;
   await s.emirSurumuArttir(db, g.uretimEmriId);
   await isEmirleriDegistiBildir(db, { uretimEmriId: g.uretimEmriId, kisiId });
