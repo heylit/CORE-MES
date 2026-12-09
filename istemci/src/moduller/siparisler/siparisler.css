@@ -290,4 +290,6 @@
 /* 4341: teklif kaleminde satış birimi seçilebiliyorsa beşinci sütun. */
 .tc-sp-kalem-izgara.tc-sp-kalem-satis { grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr)); }
 @media (max-width: 900px) { .tc-sp-kalem-izgara.tc-sp-kalem-satis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Dar ekranda uzun satış birimi adı kesilmesin diye seçici tam satırdır. */
+@media (max-width: 600px) { .tc-sp-kalem-izgara.tc-sp-kalem-satis > :nth-child(4) { grid-column: 1 / -1; } }
 .tc-sp-karsilik { margin: 0; font-size: var(--yazi-m); font-weight: 600; font-variant-numeric: tabular-nums; }
