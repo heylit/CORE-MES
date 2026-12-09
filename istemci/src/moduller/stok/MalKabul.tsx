@@ -171,7 +171,7 @@ function DogrudanSevk({ s, degistir }: { s: Satir; degistir: (d: Partial<Satir>)
   return (
     <div className="tc-stok-tam">
       <IsaretKutusu etiket={`Doğrudan sonraki firmaya (${s.dogrudanSevkFirmasi ?? ''})`} checked={s.dogrudanSevk === true} onChange={(e) => degistir({ dogrudanSevk: e.target.checked })} />
-      {s.dogrudanSevk && <p className="tc-stok-bilgi" role="status">Parça depoya gelmez: kayıtta Kabul konumuna girer ve aynı anda <strong>{s.dogrudanSevkFirmasi}</strong> firmasına gönderilir.</p>}
+      {s.dogrudanSevk && <p className="tc-stok-bilgi" role="status"><span>Parça depoya gelmez: kayıtta Kabul konumuna girer ve aynı anda <strong>{s.dogrudanSevkFirmasi}</strong> firmasına gönderilir.</span></p>}
     </div>
   );
 }
