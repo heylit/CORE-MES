@@ -330,6 +330,17 @@ describe('SevkiyatPlani onaylı plan', () => {
     expect(screen.queryByRole('button', { name: /Dağıtım ayarları|Otomatik dağıt|Havuzu yerleştir/ })).toBeNull();
   });
 
+  it('4316 D5: onaylı günde Araca ver adımında "Plana alınacak" kutusu yoktur (sevke hazır kayıt olsa da)', async () => {
+    const onayli: GunPlaniCevabi = { ...GUN_PLANI, onaylandi: '2026-10-08T07:00:00.000+03:00' };
+    const istekler = sunucuKur(PLANCI, undefined, onayli, SEVKE_HAZIR);
+    ac('&adim=dagit');
+    await screen.findByRole('button', { name: 'Onayı kaldır' });
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/sevkiyat/bekleyenler')).toBe(true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(document.querySelector('details.tc-sevkiyat-plana-alinacak')).toBeNull();
+    expect(screen.queryByText('Plana alınacak')).toBeNull();
+  });
+
   it('yoldaki iş teslim edildi ya da yapılamadı olarak işaretlenir; yapılamadı nedeni sorulur ve iş havuza döner', async () => {
     const rota = GUN_PLANI.rotalar.find((r) => r.aracId === 1)!;
     const yolda: GunPlaniCevabi = {
