@@ -141,8 +141,8 @@ interface Parca {
 }
 interface Kutu { a: Oge; v: number; h: number; u0: number; u1: number }
 interface DislamaBolgesi extends TabloBlogu { why: 'table' | 'notes'; kw?: Parca }
-type Sayac = Required<Pick<OkumaIstatistigi, 'items' | 'rows' | 'segs' | 'table' | 'border' | 'notes' | 'prose' | 'found' | 'high' | 'mid' | 'low' | 'tables' | 'sinif'>>
-  & { ocr: boolean };
+type Sayac = Required<Pick<OkumaIstatistigi, 'items' | 'rows' | 'segs' | 'table' | 'border' | 'notes' | 'prose' | 'found' | 'high' | 'mid' | 'low' | 'tables'>>
+  & { ocr: boolean; sinif?: number };
 
 const SEVIYE: Readonly<Record<GuvenSeviyesi, number>> = { high: 2, mid: 1, low: 0 };
 const GENEL_EK = ' (genel tol.)';
@@ -162,7 +162,7 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
   const opt = secenek ?? {};
   const T = AKTol, W = opt.w || 4000, H = opt.h || 3000, ink = opt.ink || null, M = Math.min(W, H);
   const ex: Ayiklama = opt.ex || {}, autoR = SEVIYE[opt.auto || 'mid'];
-  const st: Sayac = { items: items0.length, rows: 0, segs: 0, table: 0, border: 0, notes: 0, prose: 0, found: 0, high: 0, mid: 0, low: 0, ocr: !!opt.ocr, tables: 0, sinif: 0 };
+  const st: Sayac = { items: items0.length, rows: 0, segs: 0, table: 0, border: 0, notes: 0, prose: 0, found: 0, high: 0, mid: 0, low: 0, ocr: !!opt.ocr, tables: 0 };
   // 1) Öğeler, yerel koordinatta (u okuma yönü, v yukarı).
   const it: Oge[] = [];
   for (const o of items0) {
@@ -451,7 +451,8 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     for (const o of out) { const d = Math.hypot(o.tx - k.cx, o.ty - k.cy) - o.ar[2] - k.w / 2; if (d < ed) { ed = d; en = o; } }
     if (en) en.note = (en.note ? en.note + ' · ' : '') + 'Sınıf ' + k.n;
   }
-  st.sinif = siniflar.length;
+  // Eski okuyucuyla eşlik: sınıf işareti yoksa istatistikte alan da yoktur.
+  if (siniflar.length) st.sinif = siniflar.length;
   // Okuma sırası: yukarıdan aşağı, soldan sağa (bantlı).
   const band = Math.max(modalH * 6, H / 24);
   out.sort((p, q) => Math.floor(p.ty / band) - Math.floor(q.ty / band) || p.tx - q.tx);
