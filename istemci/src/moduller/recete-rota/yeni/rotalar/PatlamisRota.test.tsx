@@ -129,9 +129,9 @@ describe('2557 patlamış rotada malzemeler', () => {
     expect(within(toplam).getByText('30 kg')).toBeTruthy();
     const tablo = within(bolge).getByRole('table', { name: 'Patlamış rota' });
     const girdi = hucre(tablo, '10', 'girdi').textContent;
-    expect(girdi).toMatch(/YM-0013 \(K1 alt parça\)/);
-    expect(girdi).toMatch(/HM-0051 0,8 kg\/ad fire %20/);
-    expect(hucre(tablo, '10', 'yan').textContent).toBe('YU-0061 0,1 kg/ad');
+    expect(girdi).toMatch(/YM-0013 Örnek mil \(K1 alt parça\)/);
+    expect(girdi).toMatch(/HM-0051 Örnek çubuk 0,8 kg\/ad fire %20/);
+    expect(hucre(tablo, '10', 'yan').textContent).toBe('YU-0061 Örnek talaş 0,1 kg/ad');
     // 2605 a: ana sayı planlı hedef (firesiz), fire payıyla giren ayrı sütunda; çıkan aynı.
     expect(hucre(tablo, '10', 'hedef').textContent).toBe('25');
     expect(hucre(tablo, '10', 'fireli').textContent).toBe('31,25');
@@ -140,6 +140,30 @@ describe('2557 patlamış rotada malzemeler', () => {
     expect(hucre(tablo, '10', 'cikti').textContent).toBe('Mamul çıkar');
     expect(adresler().every((a) => a.endsWith('/patlatma-onizleme?miktar=25'))).toBe(true);
     expect(yazmalar(istekler)).toEqual([]);
+  });
+
+  it('4340: ara hâl çıktısı (çıktıya eklenen yarı mamul) kodu ve adıyla çıkar, sonraki adımın ilk girdisi olur', async () => {
+    localStorage.setItem('tc-rr1-gorunum', 'patlamis');
+    localStorage.setItem('tc-rr1-miktar-kipi', 'baz');
+    const o = malzemeliOrnek('1');
+    const kok = o.dugumler[2]!;
+    const ilk = kok.adimlar[0]!;
+    kok.adimlar = [
+      { ...ilk, emirOpNo: 10, cikti: 'ara-hal', araHal: { statu: null, kart: oz(20, 'YM-0020', 'Örnek gövde', 'yari'), stok: null } },
+      { ...ilk, kaynakOpNo: 20, emirOpNo: 20, ad: 'Frezeleme', cikti: 'ara-hal', girenler: [], yanUrunler: [],
+        araHal: { statu: { id: 7, ad: 'OP 20' }, kart: oz(20, 'YM-0020', 'Örnek gövde', 'yari'), stok: null } },
+      { ...ilk, kaynakOpNo: 30, emirOpNo: 30, ad: 'Kontrol', cikti: 'urun', araHal: null, girenler: [], yanUrunler: [] },
+    ];
+    sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, o) } });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    const tablo = await within(bolge).findByRole('table', { name: 'Patlamış rota' });
+    expect(hucre(tablo, '10', 'cikti').textContent).toBe('Ara hâl: YM-0020 Örnek gövde → OP 20');
+    expect(hucre(tablo, '10', 'girdi').textContent).toMatch(/^YM-0013 Örnek mil/);
+    expect(hucre(tablo, '20', 'girdi').textContent).toBe('YM-0020 Örnek gövde ← OP 10');
+    expect(hucre(tablo, '20', 'cikti').textContent).toBe('Ara hâl: YM-0020 Örnek gövde (OP 20) → OP 30');
+    expect(hucre(tablo, '30', 'girdi').textContent).toBe('YM-0020 Örnek gövde (OP 20) ← OP 20');
+    expect(hucre(tablo, '30', 'cikti').textContent).toBe('Mamul çıkar');
   });
 
   it('baz kipte miktar parametresi hiç gönderilmez, sayılar kök başınadır ve sipariş sütunu yoktur', async () => {
