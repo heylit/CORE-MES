@@ -97,6 +97,9 @@ export const projeMaliyetCevabi = z.object({
   fiyatsizMalzemeler: z.array(z.object({
     malzemeNo: z.number().int(), stokKodu: z.string(), ad: z.string().nullable(), miktar: z.number(), birim: z.string().nullable(),
   })).optional(),
+  // 4322 D3: telafi emirlerinin (hurda/red yeniden üretimi) payı; plan ve gerçekleşen toplamlara dahildir, burada ayrıca gösterilir.
+  // Telafi emri yoksa null. Telafi emri gelire girmez (kaynak emrin sipariş satırı geliri taşır).
+  telafi: z.object({ emirSayisi: z.number().int().positive(), plan: tutar, gerceklesen: tutar }).nullable(),
   ozet: z.lazy(() => maliyetOzetiSemasi),
 }).strict();
 export type ProjeMaliyetCevabi = z.output<typeof projeMaliyetCevabi>;

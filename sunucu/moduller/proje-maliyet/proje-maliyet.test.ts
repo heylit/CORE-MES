@@ -601,6 +601,36 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.equal((await ok(b.id)).gelir, 0);
   });
 
+  test('4322 D3: telafi emri gelire girmez (aynı satırın geliri kaynak emirde); telafi payı ayrıca döner, telafisiz projede null', async () => {
+    const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 4322', tur: 'musteri' }))).firma.id;
+    const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {
+      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      satirlar: [{ malzemeNo: await mamulAc(), miktar: '10', birimFiyat: '250', termin: null, aciklama: null }],
+    }));
+    const sp = await tamam<SiparisAyrintisi>(gonder(yonetici, `/siparisler/${taslak.id}/onayla`, { surum: taslak.surum }));
+    const satirId = sp.satirlar[0]!.id;
+    const p = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${sp.id}/ac`, { kod: 'PM.4322', ad: 'Telafili' }));
+    const sh = ortam!.sahip;
+    const emri = async (isEmriId: number) => (await sh.tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    const kaynak = await isEmriAc(p.id, { adet: 10, siparisSatiriId: satirId });
+    const ok = () => vt().tx((db) => projeMaliyeti(db, kullanici(['finans.maliyet-oku', FIYAT_ISLEMI]), p.id, SIMDI));
+    const once = await ok();
+    assert.deepEqual([once.gelir, once.telafi], [2500, null]);
+    // Telafi emri tablolara doğrudan yazılır (açılış ucu telafi.test.ts'te); aynı sipariş satırına ve projeye bağlıdır.
+    const telafi = await isEmriAc(p.id, { adet: 3, siparisSatiriId: satirId });
+    await sh.sorgu("UPDATE uretim_emri SET emir_turu = 'telafi', telafi_kaynak_emir_id = $2 WHERE id = $1", [await emri(telafi.isEmriId), await emri(kaynak.isEmriId)]);
+    for (const istasyonId of [kaynak.istasyonId, telafi.istasyonId]) {
+      await sh.sorgu('INSERT INTO finans_istasyon_maliyet (istasyon_id, saat_maliyeti, guncelleyen_id) VALUES ($1, 600, $2)', [istasyonId, yoneticiId]);
+    }
+    const c = await ok();
+    assert.equal(c.gelir, 2500, 'telafinin 3 adedi gelire eklenmez');
+    assert.ok(!c.eksikler.includes('satirsiz_emir'));
+    assert.equal(c.telafi?.emirSayisi, 1);
+    // Telafi işi: işleme 6 dk x 3 adet + ayar 30 dk, saat 600 TL; genel gider oranı önceki testlerden olabilir, payın içindedir.
+    const telafiIsleme = 600 * (6 * 3) / 60 + 600 * 30 / 60;
+    assert.ok(c.telafi !== null && c.telafi.plan !== null && c.plan !== null && c.telafi.plan >= telafiIsleme && c.telafi.plan < c.plan, JSON.stringify(c.telafi));
+  });
+
   test('4118 a (gerçek PostgreSQL): bütün işi bitmiş projede işçiliğin planı yokken katkı gerçekleşenle dolar ve uyarı çıkmaz; bir kalemin gerçeği bilinmiyorsa katkı yok', async () => {
     const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 4118', tur: 'musteri' }))).firma.id;
     const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {

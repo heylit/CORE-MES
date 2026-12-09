@@ -165,9 +165,20 @@ export function kilitliKalemReddi(
 }
 
 // 4323 a (Risk v1): açık emre bağlı teslim satırı silinmez ve adedi değişmez (parti emri o satırın adedidir); termini değişir, bağlı ve
-// başlamamış parti emri yeni termine kayar (3253 b). Takvimi gönderilmeyen kalemin takvimi yazılmaz, denetlenmez. İptal emre bağlı satırı
-// yabancı anahtar korur (aynı ileti, kisitKorumali).
+// başlamamış parti emri yeni termine kayar (3253 b). Takvimi gönderilmeyen kalemin takvimi yazılmaz, denetlenmez. İptal emre bağlı satır
+// silinebilir; emrin bağı boşalır (Risk n1, anahtar ON DELETE SET NULL).
 export const TAKVIM_BAGLI_SATIR = 'Bu teslim satırının emri açıldı; önce emirde değiştirin.';
+// 4323 Risk n1: kilitsiz kalem kayıtta silinip yeniden yazılır, takvimi de onunla silinir. Anahtar bağı sessizce boşalttığı için iptal dışı
+// emre bağlı satırı olan kilitsiz kalem (emri kaleme değil yalnız takvim satırına bağlı) aynı iletiyle durur.
+export function silinenBagliTakvimReddi(
+  silinecek: readonly { id: number; satir_id: number; sira: number }[], bagli: ReadonlySet<number>, yeni: readonly { id?: number | undefined }[],
+): { mesaj: string; alan: string } | null {
+  const r = silinecek.find((t) => bagli.has(t.id));
+  if (r === undefined) return null;
+  const i = yeni.findIndex((k) => k.id === r.satir_id);
+  return { mesaj: TAKVIM_BAGLI_SATIR, alan: i < 0 ? 'satirlar' : `satirlar.${String(i)}.teslimTakvimi.${String(r.sira - 1)}` };
+}
+
 export function bagliTakvimReddi(
   kayitli: readonly { id: number; satir_id: number; sira: number; adet: string }[], bagli: ReadonlySet<number>,
   yeni: readonly { id?: number | undefined; teslimTakvimi?: readonly { id?: number | undefined; adet: string }[] | undefined }[],

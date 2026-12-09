@@ -77,6 +77,13 @@ describe('Bölme komutu sahibinin adımına çevrilir; uygunluğa Üretim Emirle
     await expect(hazirla('emir-partilere-dagit', { id: 4, surum: 2, partiler: [{ adet: 0 }, { adet: 5 }] })).rejects.toThrow('Parti 1 adedi');
   });
 
+  it('4323 D3b: parti teslimi ve teslim satırı yalnız doluysa gider', async () => {
+    const partiler = [{ adet: 4, teslim: '2027-01-10', takvimId: 31 }, { adet: 6, teslim: '', takvimId: 0 }, { adet: 2, teslim: '2027-01-22' }];
+    expect((await hazirla('emir-partilere-dagit', { id: 4, surum: 2, partiler })).govde).toEqual({
+      surum: 2, partiler: [{ adet: 4, teslim: '2027-01-10', takvimId: 31 }, { adet: 6 }, { adet: 2, teslim: '2027-01-22' }],
+    });
+  });
+
   it('3099: alt emrin türü değişim komutu tür ve sürümle gider; tür seçilmeden gitmez', async () => {
     expect(await hazirla('emir-turu', { id: 9, emirTuru: 'stok', surum: 4 })).toEqual({ yol: '/adimli-emirler/9/emir-turu', govde: { emirTuru: 'stok', surum: 4 }, tekrarKorumali: true });
     await expect(hazirla('emir-turu', { id: 9, emirTuru: '', surum: 4 })).rejects.toThrow('Emir türünü seçin.');

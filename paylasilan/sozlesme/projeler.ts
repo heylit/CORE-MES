@@ -153,6 +153,8 @@ export const projeSiparisKalemiSemasi = z.object({
   termin: tarihSemasi,
   terminElle: z.boolean(),
   partiler: z.array(z.object({ id: z.number().int(), emirTuru: z.enum(EMIR_TURLERI), adet: z.string() })),
+  // 4323 D4b: kalemin teslim takvimi (adet + termin, sırasıyla); boşsa kalem tek terminlidir. İsteğe bağlı: sunucu her zaman yazar.
+  takvim: z.array(z.object({ id: z.number().int(), sira: z.number().int(), adet: z.string(), termin: tarihSemasi })).optional(),
 });
 // 4020 c: proje birden çok siparişe bağlanır; ana sipariş önde. emirli: kalemlerine bağlı emir var, sipariş projeden çıkmaz.
 export const projeSiparisiSemasi = z.object({

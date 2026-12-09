@@ -5,7 +5,7 @@ import {
   emirParametresi, izlemeListeCevabi, bitenEmirlerCevabi, bitenEmirlerSorgusu, adimliBitenlerCevabi, adimliBitenlerSorgusu,
   emirlerSorgusu, emirTopluGuncelleCevabi, emirTopluGuncelleGovdesi,
   adimKaynagiGovdesi, uretimYeriGovdesi, fasonFirmalariCevabi, adimliEmirCevabi, adimliIptalGovdesi, iptalOnizlemeCevabi, adimliListeCevabi, adimliListeSorgusu, adimliOzetCevabi, fasonGidisGovdesi, siradakiFasonCevabi,
-  asimlarCevabi, emirTuruGovdesi, teslimBaglaGovdesi, terminOnerisiCevabi, terminOnerileriSorgusu, terminOnerileriCevabi, terminKarariGovdesi, fasonHareketiCevabi, isEmriParametresi, oncelikGovdesi, ozetCevabi, partiBirlestirGovdesi, partiBolCevabi, partiBolGovdesi, partilereDagitCevabi, partilereDagitGovdesi, planaAlGovdesi,
+  asimlarCevabi, emirTuruGovdesi, teslimBaglaGovdesi, terminOnerisiCevabi, terminOnerileriSorgusu, terminOnerileriCevabi, terminKarariGovdesi, fasonHareketiCevabi, isEmriParametresi, oncelikGovdesi, ozetCevabi, partiBirlestirGovdesi, partiBolCevabi, partiBolGovdesi, partilereDagitCevabi, partilereDagitGovdesi, takvimPartileriCevabi, planaAlGovdesi,
   birlesmePlaniGovdesi, ekAdimGovdesi, ekAdimKaldirGovdesi, hazirlikCevabi, hazirlikMaddeleriCevabi, hazirlikMaddeParametresi, hazirlikMaddesiDegistirGovdesi, hazirlikMaddesiEkleGovdesi, hazirlikProjesiCevabi, hazirlikProjesiGovdesi, hazirlikProjesiSecenekleri, hazirlikMatrisiSorgusu, hazirlikMatrisiCevabi, talimatOkunduCevabi, talimatOkunduGovdesi, terminalSartnameleriCevabi, hazirlikDagitGovdesi, hazirlikDagitCevabi, hazirlikMuafiyetiGovdesi, hazirlikGerekmezCevabi, hazirlikGerekmezGovdesi, hazirlikGerekmezKaldirGovdesi, hazirlikOzetiCevabi, hazirlikOzetiSorgusu, refakatKartiCevabi, katilimCevabi, rotasizAdimDuzenleGovdesi, rotasizAdimEkleGovdesi, rotasizAdimSilGovdesi, rotasizEmirCevabi, rotasizEmirGovdesi, acilisSecenekleriCevabi, acilisSecenekleriSorgusu, makineDevralGovdesi, makineEkleGovdesi, adimPaylariCevabi, durusDagilimiCevabi, sonOlaylarCevabi, sonOlaylarSorgusu, gunlukUretimCevabi, panelSorgusu, sureOzetiCevabi,
   hataliCevabi, hataliGovdesi, hataliListeCevabi, hataliListeSorgusu, reworkAdimiGovdesi,
   disIslemEmriAcGovdesi, disIslemEmriCevabi, disIslemEmriIptalGovdesi, disIslemEmriParametresi,
@@ -29,6 +29,8 @@ import {
 } from '#paylasilan/sozlesme/elle-hareket.ts';
 import { parcaRevizyonlari, parcaRevizyonuSec } from './parca-revizyonu.ts';
 import { parcaRevizyonlariCevabi, parcaRevizyonlariSorgusu, parcaRevizyonuSecGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { telafiAcCevabi, telafiAcGovdesi, telafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { telafiAc, telafiDurumu } from './telafi.ts';
 import { gecmisGeriAlGovdesi, gecmisGirisCevabi, gecmisGirisGovdesi, muayeneBelgeBaglaGovdesi, muayeneBelgeParametresi, muayeneBelgeleriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { siparisAcilisiCevabi, siparisAcilisiGovdesi, siparisAcilisiParametresi, siparisAcilisiSonucu } from '#paylasilan/sozlesme/siparis-acilisi.ts';
 import { bolmeCozuculeri, siparisAcilisiDurumu, siparisAcilisiYap } from './siparis-acilisi.ts';
@@ -909,6 +911,15 @@ const adimliUclar = [
       return { emir: await isEmri.adimliAyrinti(db, parametre.id), altEmirId, ayriEmir: ayriEmir === true };
     },
   }),
+  // 4323 D3b: Bölme penceresinin varsayılan partileri (siparişin teslim takvimi); okuma, emri okuyan görür.
+  uc({
+    yontem: 'GET',
+    yol: '/adimli-emirler/:id/takvim-partileri',
+    yetki: ADIMLI_OKUMA,
+    parametre: emirParametresi,
+    cevap: takvimPartileriCevabi,
+    isle: async ({ db, parametre }) => isEmri.takvimPartileri(db, parametre.id),
+  }),
   // 4282: bütün partiler tek istekte açılır; yinelenirse ikinci kez dağıtılmasın diye istek kimliği zorunludur.
   uc({
     yontem: 'POST',
@@ -949,6 +960,25 @@ const adimliUclar = [
       await isEmri.ekAdimEkle(db, kullanici, parametre.id, govde);
       return { emir: await isEmri.adimliAyrinti(db, parametre.id) };
     },
+  }),
+  // 4322 a: telafi emri (UE-TF-1..4). Okuma emir okumasıyla, açılış emir açma yetkisiyle; iki açılış yeri (emir sayfası, Kalite Merkezi) bu uçtur.
+  uc({
+    yontem: 'GET',
+    yol: '/adimli-emirler/:id/telafi',
+    yetki: ADIMLI_OKUMA,
+    parametre: emirParametresi,
+    cevap: telafiDurumuCevabi,
+    isle: ({ db, parametre }) => telafiDurumu(db, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/adimli-emirler/:id/telafi-ac',
+    yetki: 'uretim-emirleri.emir-ac',
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: telafiAcGovdesi,
+    cevap: telafiAcCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => telafiAc(db, kullanici, parametre.id, govde),
   }),
   // 3455-1: geçmiş adım girişi ve son girişin geri alınması; 3455-S2 a: yalnız yönetici (işlemin rol satırı yok).
   uc({

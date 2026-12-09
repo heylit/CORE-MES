@@ -81,8 +81,12 @@ export function useKamera(okundu: (kod: string) => void) {
   useEffect(() => {
     if (!acik || !video.current || !akis.current) return;
     const v = video.current;
-    v.srcObject = akis.current;
-    void v.play().catch(() => undefined);
+    // Etki her çizimde yeniden koşar (`okundu` her çizimde yenidir). Aynı akışı yeniden atamak görüntüyü baştan yükler: her okutmada
+    // kamera bir an kararır ve okuma durur. Yalnız yeni video öğesine (sık hâle geçiş) ya da yeni akışa atanır.
+    if (v.srcObject !== akis.current) {
+      v.srcObject = akis.current;
+      void v.play().catch(() => undefined);
+    }
     let bitti = false;
     const dongu = async () => {
       if (bitti) return;

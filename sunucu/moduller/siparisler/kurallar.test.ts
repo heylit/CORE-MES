@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import {
   FIRMA_MUSTERI_DEGIL, FIRMA_PASIF, FIRMA_YOK, MALZEME_AKTIF_DEGIL, MALZEME_SATILMAZ, MALZEME_YOK, YALNIZ_TASLAK,
   MIKTAR_TAM_SAYI, PARTI_TOPLAMI_TUTMUYOR, partiReddi, SIPARIS_TARIHI_ARALIK_DISI, TERMIN_COK_UZAK, TUTAR_COK_BUYUK, miktarReddi, tarihAraligiReddi, tutarTasmaReddi,
-  BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi,
+  BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, silinenBagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi,
   FIYAT_EKSIK, KARTSIZ_SATIR, KART_BAGLANAMAZ, YALNIZ_YENI_TEKLIF, fiyatReddi, kartBaglamaReddi, kartsizSatirReddi, talepDuzenlemeReddi,
   KABUL_ONAYSIZ_ESKI_SURUM, KABUL_ONAYSIZ_ISKONTO, KABUL_SONRASI_PLAN, KABUL_ZATEN, UYGULA_KABULSUZ, UYGULA_SIPARIS_YOK, UYGULA_ZATEN, kabulSonrasiMi, kabulSonrasiPlanReddi, siparisUygulaReddi, surumDurumu, yenidenKabulReddi,
   dortGozReddi, surumHedefi, teklifGecisReddi, teklifHedefi, terminAraligi, terminDagilimi,
@@ -759,5 +759,11 @@ describe('4323 D2: emre bağlı teslim takvimi satırı (saf)', () => {
     assert.equal(bagliTakvimReddi(kayitli, bagli, [{ id: 5, teslimTakvimi: [{ adet: '30' }, { id: 12, adet: '60.000' }] }]), null, 'bağsız satır yenilenir; 60 = 60.000');
     assert.equal(bagliTakvimReddi(kayitli, bagli, [{ id: 5 }]), null, 'takvim gönderilmezse yazılmaz, denetlenmez');
     assert.equal(bagliTakvimReddi(kayitli, new Set(), [{ id: 5, teslimTakvimi: [] }]), null, 'bağsız takvim serbest');
+  });
+  test('Risk n1: silinecek kilitsiz kalemin bağlı satırı 409; kalem gövdedeyse satırın yeri, değilse satirlar; bağsız silinir', () => {
+    assert.deepEqual(silinenBagliTakvimReddi(kayitli, bagli, [{ id: 9 }, { id: 5 }]), { mesaj: TAKVIM_BAGLI_SATIR, alan: 'satirlar.1.teslimTakvimi.1' });
+    assert.deepEqual(silinenBagliTakvimReddi(kayitli, bagli, [{ id: 9 }]), { mesaj: TAKVIM_BAGLI_SATIR, alan: 'satirlar' });
+    assert.equal(silinenBagliTakvimReddi(kayitli, new Set([99]), [{ id: 5 }]), null);
+    assert.equal(silinenBagliTakvimReddi([], bagli, []), null);
   });
 });

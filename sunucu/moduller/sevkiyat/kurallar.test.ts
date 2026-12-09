@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  sevkKalanlari,
   adresAramaMetinleri, firmaNoktaTuru, kabulGeriAlimi, otomatikKonumSec, otomatikNoktaAdi,
   aracIhlalleri, araDonusleriTemizle, bolmeIhlali, durumGecisiIhlali, ileriSonucIhlali, gunTipi, isDegistirilebilir, isDuzenlenebilir, isIhlalleri, onayEngelleri, planDegistirilebilir, yeniIsDurumu,
   planYapisiIhlalleri, rotalariTamamla, saattenDakika, tekRotaIhlalleri, yinelemeButcesi,
@@ -334,4 +335,21 @@ test('G6: yol ağına bağlanamayan iş pasif noktalı sayılmaz; neden adıyla 
   const n = 'Fabrika konumu yol ağına bağlanamıyor';
   assert.deepEqual(onayEngelleri([{ aracAdi: 'Araç 1', kurallaraUygun: true }], true, true, 0, true, [n, n]), [`${n}: planda 2 iş.`]);
   assert.deepEqual(onayEngelleri([{ aracAdi: 'Araç 1', kurallaraUygun: true }], true, true, 1, true, [n]), ['Planda noktası pasifleştirilmiş 1 iş var.', `${n}: planda 1 iş.`]);
+});
+
+test('4323 D4a: sevkKalanlari satır başına; bağlı kalem kendi satırından, satırsız en erken satırdan düşer; satır eksiye inmez; toplam kalem kalanını geçmez', () => {
+  const kalem = { miktar: '9', termin: '2027-01-20', takvim: [{ id: 2, adet: '5', termin: '2027-01-20' }, { id: 1, adet: '4', termin: '2027-01-10' }] };
+  const ozet = (l: ReturnType<typeof sevkKalanlari>) => l.map((x) => [x.takvimId, x.sira, x.termin, x.kalan]);
+  assert.deepEqual(ozet(sevkKalanlari(kalem, [])), [[1, 2, '2027-01-10', 4], [2, 1, '2027-01-20', 5]]);
+  assert.deepEqual(ozet(sevkKalanlari(kalem, [{ takvimId: 2, adet: 5 }])), [[1, 2, '2027-01-10', 4]]);
+  assert.deepEqual(ozet(sevkKalanlari(kalem, [{ takvimId: null, adet: 6 }])), [[2, 1, '2027-01-20', 3]], 'satırsız 6: en erken satır 4, sonraki 2');
+  assert.deepEqual(ozet(sevkKalanlari(kalem, [{ takvimId: 99, adet: 1 }])), [[1, 2, '2027-01-10', 3], [2, 1, '2027-01-20', 5]], 'silinmiş satırın kalemi satırsız sayılır');
+  assert.deepEqual(ozet(sevkKalanlari({ ...kalem, takvim: [{ id: 2, adet: '2', termin: '2027-01-20' }, { id: 1, adet: '4', termin: '2027-01-10' }] }, [{ takvimId: 2, adet: 5 }])),
+    [[1, 2, '2027-01-10', 4]], 'Risk n2: satır adedi bağlı kalemin altında, eksiye inmez');
+  assert.deepEqual(ozet(sevkKalanlari({ ...kalem, miktar: '6' }, [])), [[1, 2, '2027-01-10', 4], [2, 1, '2027-01-20', 2]], 'toplam kalem kalanını geçmez');
+  assert.deepEqual(ozet(sevkKalanlari({ ...kalem, takvim: [] }, [{ takvimId: null, adet: 2 }])), [[null, null, '2027-01-20', 7]], 'takvimsiz kalem bugünkü gibi');
+  // Test bakışı (Risk n2): adedi düşen satır en erken olunca fazla açılan eksi kalan sonraki satırları bozmaz (miktar = takvim toplamı).
+  const uclu = { miktar: '3', termin: '2027-01-30', takvim: [{ id: 1, adet: '1', termin: '2027-01-10' }, { id: 2, adet: '1', termin: '2027-01-20' }, { id: 3, adet: '1', termin: '2027-01-30' }] };
+  assert.deepEqual(ozet(sevkKalanlari(uclu, [{ takvimId: 1, adet: 2 }])), [[2, 2, '2027-01-20', 1]], 'satır 1 fazlası eksiye inmez, kalan satır 2');
+  assert.deepEqual(sevkKalanlari({ ...kalem, takvim: [] }, [{ takvimId: null, adet: 9 }]), []);
 });

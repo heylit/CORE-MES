@@ -423,6 +423,33 @@ describe('Satış siparişi ayrıntısı', () => {
     expect(await within(pencere).findByText('1 emir Seri rotasıyla açılır')).toBeTruthy();
   });
 
+  it('4323 D3c: onay penceresi teslim takvimli kalemin partilerini sayar ve listeler; rota bekleyen takvimli kalem dağıtılmadan açılır diye söylenir', async () => {
+    const takvim = [{ id: 401, adet: '30', termin: '2026-10-10' }, { id: 402, adet: '70.000', termin: '2026-10-30' }];
+    const acilis = { ...ACILIS, satirlar: [{ ...ACILIS_SATIRI, takvim }, { ...ACILIS.satirlar[1]!, takvim: [{ id: 403, adet: '2', termin: '2026-10-20' }, { id: 404, adet: '3', termin: '2026-10-30' }] }, ACILIS.satirlar[2]!] };
+    sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, acilis) : undefined));
+    ac('/siparisler/5');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Siparişi onayla' });
+    expect(await within(pencere).findByText('2 emir partilere dağıtılır')).toBeTruthy();
+    const not = within(pencere).getByText('Teslim takvimine göre partiler').closest('div')!;
+    const maddeler = within(not).getAllByRole('listitem').map((l) => l.textContent);
+    expect(maddeler).toEqual([
+      'Kalem 1: 30 adet 10.10.2026 · 70 adet 30.10.2026',
+      "Kalem 2: 2 adet 20.10.2026 · 3 adet 30.10.2026 (rota bekliyor: emir dağıtılmadan açılır, Bölme'den dağıtın)",
+    ]);
+  });
+
+  it('4323 D3c: takvimsiz ve tek satırlı takvimli kalemde not ve sayı yok (bugünkü tek emir)', async () => {
+    const acilis = { ...ACILIS, satirlar: [{ ...ACILIS_SATIRI, takvim: [{ id: 401, adet: '100', termin: '2026-10-30' }] }, ACILIS.satirlar[1]!] };
+    sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, acilis) : undefined));
+    ac('/siparisler/5');
+    fireEvent.click(await screen.findByRole('button', { name: 'Onayla' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Siparişi onayla' });
+    await within(pencere).findByText('1 emir dolu');
+    expect(within(pencere).queryByText(/partilere dağıtılır/)).toBeNull();
+    expect(within(pencere).queryByText('Teslim takvimine göre partiler')).toBeNull();
+  });
+
   it('3272: onay penceresi açılacak projeyi, emir sayısını ve rota bekleyeni gösterir (3427-3 b: emir tablosu yok); proje no değişince gövdeye girer', async () => {
     const istekler = sunucuKur(YONETICI, (yontem, yol) => (yontem === 'POST' && yol === '/siparisler/5/onayla' ? json(200, AYRINTI_ONAYLI) : undefined));
     ac('/siparisler/5');
@@ -460,6 +487,25 @@ describe('Satış siparişi ayrıntısı', () => {
     expect(within(tablo).getByText('Üretilmez, emir açılmaz')).toBeTruthy();
     expect(within(tablo).getByText('ORN-A-SS_2026_0006-DNM001-26-11-001')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Proje ve emirleri aç' })).toBeNull();
+  });
+
+  it('4323 D3c: "Proje ve emirler" kartı takvimli kalemin teslim aralığını ve satır sayısını, dağıtılamayan kalemin uyarısını gösterir', async () => {
+    const takvim = [{ id: 401, adet: '30', termin: '2026-10-10' }, { id: 402, adet: '70', termin: '2026-10-30' }];
+    const uyari = "Kalem 2: teslim takvimi partileri açılamadı (Emrin rotası bekleniyor); emri Bölme'den dağıtın.";
+    const emirli = {
+      ...ACILIS, proje: { id: 9, kod: 'SS_2026_0006', ad: 'Deneme', bitis: null },
+      satirlar: [
+        { ...ACILIS_SATIRI, takvim, emir: { id: 70, no: 'ORN-A-SS_2026_0006-DNM001-26-11-001', durum: 'taslak', rotaBekliyor: false } },
+        { ...ACILIS.satirlar[1]!, takvim, dagitimUyarisi: uyari, emir: { id: 71, no: 'ORN-A-SS_2026_0006-DNM002-26-11-002', durum: 'taslak', rotaBekliyor: true } },
+      ],
+    } satisfies SiparisAcilisiCevabi;
+    sunucuKur(YONETICI, (yontem, yol) => (yontem === 'GET' && yol === '/uretim-emirleri/siparis-acilisi/5' ? json(200, emirli) : undefined));
+    ac('/siparisler/6');
+    const tablo = await screen.findByRole('table', { name: 'Siparişin emirleri' });
+    expect(within(tablo).getAllByText('10.10.2026 – 30.10.2026')).toHaveLength(2);
+    expect(within(tablo).getAllByText('2 teslim')).toHaveLength(2);
+    const kutu = screen.getByText('Teslim takvimi partileri açılamadı').closest('div')!;
+    expect(within(kutu).getByRole('listitem').textContent).toBe(uyari);
   });
 
   it('3272-1 b: proje ve emir açma yetkisi eksikse pencere eksik yetkiyi söyler ve onay düğmesi pasiftir', async () => {

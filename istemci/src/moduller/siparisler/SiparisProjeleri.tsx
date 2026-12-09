@@ -8,7 +8,7 @@ import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { tarihMetni } from './gorunum.ts';
-import { AcilisTablosu, eksikVar, useEksikleriAc, useSiparisAcilisi } from './SiparisAcilisi.tsx';
+import { AcilisTablosu, DagitimUyarisi, eksikVar, useEksikleriAc, useSiparisAcilisi } from './SiparisAcilisi.tsx';
 
 // Proje no sınırı Projeler sözleşmesindeki PROJE_KODU_EN_COK'tur (istemci sözleşmeden değer ithal etmez); aşan girdiyi sunucu reddeder.
 const PROJE_KODU_EN_COK = 24;
@@ -77,6 +77,7 @@ export function SiparisProjeleri({ siparis }: { siparis: SiparisAyrintisi }) {
           ))}
         {eksikleriAc.isError && <p className="tc-sp-hata" role="alert">{hataIletisi(eksikleriAc.error, 'Proje ve emirler açılamadı.')}</p>}
         {acilis.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(acilis.error, 'Emirler alınamadı')} yenile={() => { void acilis.refetch(); }} />}
+        <DagitimUyarisi satirlar={acilis.data?.satirlar ?? []} />
         {emirliSatirlar.length > 0 && <AcilisTablosu satirlar={acilis.data?.satirlar ?? []} emirli />}
       </div>
       {form && <ProjeAcmaFormu siparis={siparis} kapat={() => formYaz(false)} />}

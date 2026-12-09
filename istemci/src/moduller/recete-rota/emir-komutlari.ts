@@ -295,7 +295,13 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
         const p = (x ?? {}) as Nesne;
         const emirTuru = typeof p['emirTuru'] === 'string' && p['emirTuru'] !== '' ? p['emirTuru'] : undefined;
         const rotaId = typeof p['rotaId'] === 'number' && Number.isInteger(p['rotaId']) && p['rotaId'] > 0 ? p['rotaId'] : undefined;
-        return { adet: pozitifAdet(p['adet'], `Parti ${String(i + 1)} adedi`), ...(emirTuru === undefined ? {} : { emirTuru }), ...(rotaId === undefined ? {} : { rotaId }) };
+        // 4323 D3b: parti teslimi (boşsa ana emrinki) ve sipariş teslim satırı; satıra bağ ve adet eşitliği sahibinde denetlenir.
+        const teslim = typeof p['teslim'] === 'string' && p['teslim'] !== '' ? p['teslim'] : undefined;
+        const takvimId = typeof p['takvimId'] === 'number' && Number.isInteger(p['takvimId']) && p['takvimId'] > 0 ? p['takvimId'] : undefined;
+        return {
+          adet: pozitifAdet(p['adet'], `Parti ${String(i + 1)} adedi`), ...(emirTuru === undefined ? {} : { emirTuru }), ...(rotaId === undefined ? {} : { rotaId }),
+          ...(teslim === undefined ? {} : { teslim }), ...(takvimId === undefined ? {} : { takvimId }),
+        };
       });
       return { yol: `/adimli-emirler/${String(id)}/partilere-dagit`, govde: { surum: ekranSurumu(girdi), partiler }, tekrarKorumali: true };
     },

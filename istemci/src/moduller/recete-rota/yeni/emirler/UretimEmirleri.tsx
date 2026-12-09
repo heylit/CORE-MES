@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TUR_ADLARI, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
@@ -11,7 +11,7 @@ import { sayi, tarih } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { RR_ANAHTARI, usePatlatmaOnizlemesi, type RrDurumu } from '../veri.ts';
 import { oneriAdaylari, oneriDegerleri, teslimBagsizMi, type OneriAdayi } from './oneri.ts';
-import { altEmirRotalari, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, type BolmeDurumu, type PartiRotaKaynagi } from './Bolme.tsx';
+import { altEmirRotalari, altEmirTeslimleri, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, type BolmeDurumu, type PartiRotaKaynagi } from './Bolme.tsx';
 import { bosCokKatman, CokKatmanPaneli, type CokKatmanSecimi } from './CokKatman.tsx';
 import { EmirAyrintisi, PlanHucresi } from './EmirAyrintisi.tsx';
 import { revizyonSecenegi, revMetni, useParcaRevizyonlari } from './ParcaRevizyonu.tsx';
@@ -23,7 +23,7 @@ import {
 } from './kurallar.ts';
 
 const PROJELER_YOLU = '/projeler';
-const TUR_SECENEKLERI = Object.entries(EMIR_TURU_ADLARI).map(([deger, baslik]) => ({ deger, baslik }));
+const TUR_SECENEKLERI = ELLE_SECILEN_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
 
 const URUN_ONEKI = 'urun:';
 
@@ -415,12 +415,13 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     // Bölme açılıştan sonra sahibinin bölme ucuyla yapılır; reddedilirse emir bölünmemiş kalır, iletisi uyarı satırındadır.
     const turler = b ? altEmirTurleri(bolme, b.siralar, tur) : [];
     const rotaIdleri = b ? altEmirRotalari(bolme, b.siralar) : [];
+    const teslimler = b ? altEmirTeslimleri(bolme, b.siralar) : [];
     if (b && bolme.tur === 'parti') {
       // 4282: bütün partiler tek istekte açılır; biri reddedilirse hiçbiri açılmaz, emir bölünmemiş kalır.
       const partiler = b.partiler.map((adet, i) => {
         const tur = turler[i];
         const rotaId = rotaIdleri[i];
-        return { adet, ...(tur === undefined ? {} : { emirTuru: tur }), ...(rotaId === undefined ? {} : { rotaId }) };
+        return { adet, ...(tur === undefined ? {} : { emirTuru: tur }), ...(rotaId === undefined ? {} : { rotaId }), ...teslimler[i] };
       });
       tamam = (await komut.calistir('emir-partilere-dagit', { id, surum: guncelSurum(durum, id), partiler })).tamam;
     } else if (b && bolme.tur === 'kol') {
@@ -582,7 +583,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
           {!cokAcik && (
             <BolmePaneli
               yeni anaTur={tur} girdi={girdi} adimlar={adimlar} baslamis={[]} opdefs={d.opdefs} istasyonlar={d.stations} deger={bolme} degistir={setBolme}
-              rota={rotaKaynagi}
+              rota={rotaKaynagi} anaTeslim={f.teslim === '' ? null : f.teslim}
             />
           )}
         </section>

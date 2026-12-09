@@ -1,8 +1,8 @@
 import { useId, useState } from 'react';
-import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TUR_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Girdi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
-import { sayi } from '../bicim.ts';
+import { sayi, tarih as tarihMetni } from '../bicim.ts';
 import { turAdi } from './gorunum.ts';
 import {
   AZAMI_EK_ADIM, AZAMI_PARTI, bolmeHesapla, kolAdimiSec, kolOlur, partiBasinaDoldur, partiSayisiylaDoldur, type BolmeGirdisi, type BolmeSecimi, type BolmeSonucu, type BolmeTurRotasi,
@@ -17,13 +17,34 @@ export interface EkAdimSecimi { tur: 'rework' | 'tamir' | 'ek'; sonra: number | 
 // turler[i] Parti i+1'in emir türüdür, kolTuru kolun; boş metin ana emrin türünü alır (sunucu da türsüz bölmede üstün türünü yazar).
 // rotalar[i] (3578) Parti i+1'in elle seçilen rotasının kimliğidir; boş metin türün (ya da ana emrin) rotasıdır. rotaHatasi sunucunun
 // "seçilen rota geçerli değil" cevabıdır: Parti rotası alanının altında kalır, seçim değişince ya da "Türün rotasına dön" ile kalkar.
+// 4323 D3b: teslimler[i] Parti i+1'in teslimidir (boş: ana emrin teslimi); takvimler[i] bağlı olduğu sipariş teslim satırıdır. Bağlı partinin
+// adedi değişince bağ kalkar (sunucu satırın adedinden farklı partiyi bağlamaz); teslimi satırın termininden farklı girilirse sunucu bağı koparır.
+export interface TakvimBagi { takvimId: number; sira: number; adet: number; termin: string }
 export interface BolmeDurumu {
-  tur: BolmeTuru | null; partiler: string[]; turler: string[]; rotalar: string[]; n: number | null; m: number | null; kolMiktar: string; kolTuru: string;
-  ekler: EkAdimSecimi[]; rotaHatasi: { parti: number; ileti: string } | null;
+  tur: BolmeTuru | null; partiler: string[]; turler: string[]; rotalar: string[]; teslimler: string[]; takvimler: (TakvimBagi | null)[];
+  n: number | null; m: number | null; kolMiktar: string; kolTuru: string; ekler: EkAdimSecimi[]; rotaHatasi: { parti: number; ileti: string } | null;
 }
 export const bosBolme = (yeni: boolean): BolmeDurumu => ({
-  tur: yeni ? 'tek' : null, partiler: ['', ''], turler: ['', ''], rotalar: ['', ''], n: null, m: null, kolMiktar: '', kolTuru: '', ekler: [], rotaHatasi: null,
+  tur: yeni ? 'tek' : null, partiler: ['', ''], turler: ['', ''], rotalar: ['', ''], teslimler: ['', ''], takvimler: [null, null],
+  n: null, m: null, kolMiktar: '', kolTuru: '', ekler: [], rotaHatasi: null,
 });
+// 4323 D3b: siparişin teslim takviminden gelen varsayılan partiler (satır başına bir parti, adedi ve termini satırdan).
+export function takvimliBolme(takvim: readonly { takvimId: number; adet: number; termin: string }[]): BolmeDurumu {
+  const bagi = takvim.map((t, i) => ({ ...t, sira: i + 1 }));
+  return {
+    ...bosBolme(false), tur: 'parti', partiler: bagi.map((t) => String(t.adet)), turler: bagi.map(() => ''), rotalar: bagi.map(() => ''),
+    teslimler: bagi.map((t) => t.termin), takvimler: bagi,
+  };
+}
+// Açılan partilerin teslimi ve takvim satırı, bolmeSonucu().siralar sırasıyla; boş teslim gönderilmez (ana emrin teslimi kalır).
+export function altEmirTeslimleri(b: BolmeDurumu, siralar: readonly number[]): { teslim?: string; takvimId?: number }[] {
+  if (b.tur !== 'parti') return siralar.map(() => ({}));
+  return siralar.map((i) => {
+    const teslim = b.teslimler[i] ?? '';
+    const bag = b.takvimler[i] ?? null;
+    return { ...(teslim === '' ? {} : { teslim }), ...(bag === null ? {} : { takvimId: bag.takvimId }) };
+  });
+}
 // Sunucunun parti rotası reddi (422): yeni parti için sorulan ileti bununla eşleşir.
 export const partiRotasiReddi = (ileti: string): boolean => ileti === PARTI_ROTASI_GECERSIZ;
 // Açılan alt emirlerin elle seçilen rotaları, bolmeSonucu().siralar sırasıyla; seçilmediyse undefined (kolda rota yoktur).
@@ -39,7 +60,7 @@ export function altEmirTurleri(b: BolmeDurumu, siralar: readonly number[], anaTu
   const sec = (t: string | undefined) => (t === undefined || t === '' || t === anaTur ? undefined : t);
   return b.tur === 'kol' ? [sec(b.kolTuru)] : siralar.map((i) => sec(b.turler[i]));
 }
-const TUR_SECENEKLERI = Object.entries(EMIR_TURU_ADLARI).map(([deger, baslik]) => ({ deger, baslik }));
+const TUR_SECENEKLERI = ELLE_SECILEN_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
 
 export const EK_TURLERI = [{ deger: 'rework', baslik: 'Rework' }, { deger: 'tamir', baslik: 'Tamir' }, { deger: 'ek', baslik: 'Ek adım' }] as const;
 
@@ -70,6 +91,9 @@ interface Ozellikler {
   rota?: PartiRotaKaynagi;
   // Adımı başlamış emirden ayrılamayan farklı rotalı parti için yeni emir formunu tür, adet ve rota dolu açar.
   yeniEmirAc?: (tur: string, adet: string, rotaId: number | null) => void;
+  // 4323 D3b: ana emrin teslimi (boş parti teslimi bunu alır) ve siparişin teslim takvimi (varsa "Teslim takviminden doldur").
+  anaTeslim?: string | null;
+  takvim?: readonly { takvimId: number; adet: number; termin: string }[];
 }
 // durum: ürünün rotaları (yeni emir formundaki ve ayrıntıdaki aynı sorgu). tekRota: ürünün tek rotası varsa salt okunur metin.
 // ana: ana emrin rotası ve revizyonu (sonuç tablosunun ilk satırı). coz: partinin türü ve elle seçimi için sunucunun kuralıyla çözülmüş rota.
@@ -86,7 +110,7 @@ const adimKisaltmasi = (opdefs: DurumCevabi['opdefs'], a: EmirAdimi | undefined)
   (a ? opdefs?.find((d) => d.id === a.opId)?.abbr ?? a.ad : '?');
 
 export function BolmePaneli({
-  yeni, anaTur, girdi, adimlar, baslamis, opdefs, istasyonlar, deger: b, degistir, gonder, vazgec, mesgul = false, rota, yeniEmirAc,
+  yeni, anaTur, girdi, adimlar, baslamis, opdefs, istasyonlar, deger: b, degistir, gonder, vazgec, mesgul = false, rota, yeniEmirAc, anaTeslim = null, takvim = [],
 }: Ozellikler) {
   const nedenKimligi = useId();
   // Tür değişince rotası boşa dönen partiler: satırda canlı not (sessiz sıfırlama olmaz).
@@ -115,6 +139,7 @@ export function BolmePaneli({
     setSifirlanan(new Set());
     degistir({
       ...b, partiler: c.adetler.map(String), turler: c.adetler.map((_, k) => b.turler[k] ?? ''), rotalar: c.adetler.map((_, k) => b.rotalar[k] ?? ''),
+      teslimler: c.adetler.map((_, k) => (b.takvimler[k] ? '' : b.teslimler[k] ?? '')), takvimler: c.adetler.map(() => null),
       rotaHatasi: b.rotaHatasi !== null && b.rotaHatasi.parti < c.adetler.length ? b.rotaHatasi : null,
     });
   };
@@ -125,6 +150,12 @@ export function BolmePaneli({
   const ekGorunur = !yeni && b.tur === 'kol' && b.n !== null && b.m !== null;
   const ekDegistir = (i: number, alan: Partial<EkAdimSecimi>) => { degistir({ ...b, ekler: b.ekler.map((e, k) => (k === i ? { ...e, ...alan } : e)) }); };
   const anaGibi = `Ana emirle aynı (${turAdi(anaTur)})`;
+  const teslimIpucu = (i: number): string => {
+    const bag = b.takvimler[i] ?? null;
+    const t = b.teslimler[i] ?? '';
+    if (bag !== null) return t === '' || t === bag.termin ? `Teslim satırı ${String(bag.sira)}, ${tarihMetni(bag.termin)}` : `Satırın termini ${tarihMetni(bag.termin)}; bu tarihle bağsız açılır`;
+    return t === '' ? (anaTeslim === null ? 'Boşsa ana emrin teslimi' : `Boşsa ana emrin teslimi, ${tarihMetni(anaTeslim)}`) : '';
+  };
   // 3578: partinin rotası ve ayrı emir mi olacağı. Türü boş ya da ana emirle aynı olan parti da elle seçilen rotayla ayrı emir olabilir.
   const partiTuru = (i: number) => (b.turler[i] ?? '') === '' ? anaTur : b.turler[i]!;
   const rotaHazir = rota !== undefined && rota.durum === 'hazir' && rota.tekRota === null;
@@ -195,8 +226,17 @@ export function BolmePaneli({
               onKeyDown={(o) => { if (o.key === 'Enter') { o.preventDefault(); doldur(); } }}
             />
             <Dugme simge="layers" onClick={doldur}>Doldur</Dugme>
+            {takvim.length > 0 && (
+              <Dugme simge="calendar" onClick={() => { setSifirlanan(new Set()); degistir({ ...takvimliBolme(takvim), ekler: b.ekler }); }}>Teslim takviminden doldur</Dugme>
+            )}
             {dagitilmayan}
           </div>
+          {b.takvimler.some((t) => t !== null) && (
+            <p className="tc-rr3-ipucu">
+              Partiler siparişin teslim takviminden geldi: her parti bir teslim satırına bağlıdır, satırın termini değişirse partinin teslimi de kayar.
+              Adedi değişen partinin bağı kalkar; teslimi satırdan farklı girilen parti bağsız açılır.
+            </p>
+          )}
           {/* Hata satırın altında durur: alanın altında dursa yalnız o alan uzar, satırdaki öbür alanlar hizadan kayar. */}
           {doldurma.hata !== null && <p className="tc-rr3-uyari" role="alert"><Simge ad="alert" boyut="k" />{doldurma.hata}</p>}
           <div className="tc-rr3-partiler">
@@ -214,7 +254,13 @@ export function BolmePaneli({
                 <div key={i} className="tc-rr3-parti" role="group" aria-label={`Parti ${n} adet, tür ve rota`} data-engel={engel ? '' : undefined}>
                   <Girdi
                     etiket={`Parti ${n}`} inputMode="decimal" value={t}
-                    onChange={(o) => { degistir({ ...b, partiler: b.partiler.map((x, k) => (k === i ? o.target.value : x)) }); }}
+                    onChange={(o) => {
+                      const v = o.target.value;
+                      degistir({
+                        ...b, partiler: b.partiler.map((x, k) => (k === i ? v : x)),
+                        takvimler: b.partiler.map((_, k) => { const g = b.takvimler[k] ?? null; return k === i && g !== null && Number(v.replace(',', '.')) !== g.adet ? null : g; }),
+                      });
+                    }}
                   />
                   {turSecimi('Emir türü', b.turler[i] ?? '', (tur) => {
                     if ((b.rotalar[i] ?? '') !== '') setSifirlanan((s) => new Set(s).add(i));
@@ -223,6 +269,10 @@ export function BolmePaneli({
                       rotalar: b.partiler.map((_, k) => (k === i ? '' : b.rotalar[k] ?? '')), rotaHatasi: b.rotaHatasi?.parti === i ? null : b.rotaHatasi,
                     });
                   }, `Parti ${n} emir türü`)}
+                  <Girdi
+                    etiket="Teslim" type="date" aria-label={`Parti ${n} teslim`} value={b.teslimler[i] ?? ''} ipucu={teslimIpucu(i)}
+                    onChange={(o) => { degistir({ ...b, teslimler: b.partiler.map((_, k) => (k === i ? o.target.value : b.teslimler[k] ?? '')) }); }}
+                  />
                   {rota !== undefined && rota.durum === 'yukleniyor' && (
                     <Secim etiket="Parti rotası" disabled value="" bosSecenek="Rotalar yükleniyor" secenekler={[]} />
                   )}
@@ -253,7 +303,12 @@ export function BolmePaneli({
           <div className="tc-rr3-satir">
             <Dugme
               simge="plus" disabled={b.partiler.length >= AZAMI_PARTI}
-              onClick={() => { degistir({ ...b, partiler: [...b.partiler, ''], turler: [...b.partiler.map((_, k) => b.turler[k] ?? ''), ''], rotalar: [...b.partiler.map((_, k) => b.rotalar[k] ?? ''), ''] }); }}
+              onClick={() => {
+                degistir({
+                  ...b, partiler: [...b.partiler, ''], turler: [...b.partiler.map((_, k) => b.turler[k] ?? ''), ''], rotalar: [...b.partiler.map((_, k) => b.rotalar[k] ?? ''), ''],
+                  teslimler: [...b.partiler.map((_, k) => b.teslimler[k] ?? ''), ''], takvimler: [...b.partiler.map((_, k) => b.takvimler[k] ?? null), null],
+                });
+              }}
             >
               Parti ekle
             </Dugme>
@@ -262,6 +317,7 @@ export function BolmePaneli({
               onClick={() => {
                 degistir({
                   ...b, partiler: b.partiler.slice(0, -1), turler: b.turler.slice(0, b.partiler.length - 1), rotalar: b.rotalar.slice(0, b.partiler.length - 1),
+                  teslimler: b.teslimler.slice(0, b.partiler.length - 1), takvimler: b.takvimler.slice(0, b.partiler.length - 1),
                   rotaHatasi: b.rotaHatasi?.parti === b.partiler.length - 1 ? null : b.rotaHatasi,
                 });
               }}

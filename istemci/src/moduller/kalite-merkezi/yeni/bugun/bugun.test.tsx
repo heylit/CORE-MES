@@ -289,6 +289,36 @@ describe('Hatalı parça kararı', () => {
     expect(within(pencere).getByText('Emir arşivde; rework verilemez, hurda, red ya da kabul verin.')).toBeTruthy();
   });
 
+  // 4322 a: hurda ve red eksik adet bırakır; emir açabilen kişiye bildirim telafi açılışını önerir (emir sayfasının penceresi).
+  const EMIR_ACAN: TestKullanicisi = { ...MUHENDIS, kullanici: { ...MUHENDIS.kullanici, islemler: [...MUHENDIS.kullanici.islemler, 'uretim-emirleri.emir-ac'] } };
+  async function kararVer(karar: string) {
+    const bolum = await screen.findByRole('region', { name: 'Hatalı parça kararı' });
+    fireEvent.click(within(bolum).getByRole('button', { name: 'Karar ver' }));
+    const pencere = screen.getByRole('dialog', { name: 'Hatalı parça kararı' });
+    fireEvent.change(within(pencere).getByLabelText(/^Karar/), { target: { value: karar } });
+    fireEvent.change(within(pencere).getByLabelText(/^Ciddiyet/), { target: { value: 'Majör' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kararı yaz' }));
+    await screen.findByText(/UE-0007: 2 adet/);
+  }
+
+  it('4322: hurda kararından sonra emir açabilene "Telafi emri aç" önerilir; emir sayfasında telafi penceresine gider', async () => {
+    ac(EMIR_ACAN, { ncr: [] }, { emirler: [] }, { kayitlar: [HATALI] });
+    await kararVer('hurda');
+    fireEvent.click(screen.getByRole('button', { name: 'Telafi emri aç' }));
+    // Adres arama kısmı (islem=telafi) Telafi.test.tsx'te pencereyi açar; burada yol okunur.
+    await waitFor(() => { expect(kmAdresi()).toBe('/uretim-emirleri/7'); });
+  });
+
+  it('4322: emir açamayana ve eksik bırakmayan kararda (kabul) telafi önerilmez', async () => {
+    ac(MUHENDIS, { ncr: [] }, { emirler: [] }, { kayitlar: [HATALI] });
+    await kararVer('red');
+    expect(screen.queryByRole('button', { name: 'Telafi emri aç' })).toBeNull();
+    cleanup();
+    ac(EMIR_ACAN, { ncr: [] }, { emirler: [] }, { kayitlar: [HATALI] });
+    await kararVer('kabul');
+    expect(screen.queryByRole('button', { name: 'Telafi emri aç' })).toBeNull();
+  });
+
   it('arşivde olmayan emrin hatalı kaydında rework seçilebilir', async () => {
     ac(MUHENDIS, { ncr: [] }, { emirler: [] }, { kayitlar: [{ ...HATALI, arsivde: false }] });
     const bolum = await screen.findByRole('region', { name: 'Hatalı parça kararı' });

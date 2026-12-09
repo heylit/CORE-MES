@@ -4,7 +4,7 @@ import { ondalikMetinSemasi } from '../ondalik.ts';
 import { TOPLU_EN_COK_SATIR } from '../toplu.ts';
 import { tarihSemasi } from '../zaman.ts';
 import { OPERASYON_GRUP_KODLARI } from './istasyonlar.ts';
-import { EMIR_TURLERI } from './uretim-emirleri.ts';
+import { ELLE_SECILEN_TURLER, EMIR_TURLERI } from './uretim-emirleri.ts';
 import { HAM_STOK_NEDENLERI, hamStokOnerisi } from './geometri.ts';
 import { TALIMAT_ASAMALARI, VARSAYILAN_TALIMAT_ASAMASI } from './talimat-asamasi.ts';
 
@@ -376,12 +376,12 @@ const rotaAdi = z.string().trim().min(1).max(ROTA_ADI_EN_COK);
 // 3411 a: yeni rota emir türüyle açılır. 3482-1 b: ad serbesttir; verilmezse türün adı olur. Seri'nin rotası ürünün Standart rotasıdır, ayrıca açılmaz.
 export const rotaEkleGovdesi = z.object({
   // 3647: 'seri' yalnız rotası olmayan ürünün ilk (Standart) rotasını verilen adla açar; rotası olan üründe sunucu 409 verir.
-  emirTuru: z.enum(EMIR_TURLERI),
+  emirTuru: z.enum(ELLE_SECILEN_TURLER),
   ad: rotaAdi.optional(),
 }).strict();
 export const rotaAdiGovdesi = z.object({ ad: rotaAdi, surum: KIMLIK });
 // Rotaya bağlı emir türleri bütünüyle yazılır; başka rotaya bağlı tür bu rotaya taşınır. Standart rotaya tür yazılmaz.
-export const rotaTurleriGovdesi = z.object({ emirTurleri: z.array(z.enum(EMIR_TURLERI)).max(EMIR_TURLERI.length), surum: KIMLIK });
+export const rotaTurleriGovdesi = z.object({ emirTurleri: z.array(z.enum(ELLE_SECILEN_TURLER)).max(ELLE_SECILEN_TURLER.length), surum: KIMLIK });
 export const rotaParametresi = urunParametresi.extend({ rotaId: yolKimligi });
 
 export const urunRevizyonlariCevabi = z.object({
@@ -674,8 +674,8 @@ export const emreKopyalaGovdesi = z.object({
   siparisPartiId: KIMLIK.nullish(),
   // Girdiler serbest stoktan emre ayrılsın (rezerve); yetmeyen kısım mal kabulde öncelik sırasıyla gelir. Formda varsayılan açık.
   stoktanRezerve: z.boolean().optional(),
-  // Emrin türü (kart #699, borç R13): ekranda seçilen etiket; verilmezse uretim-emirleri varsayılanı (seri).
-  emirTuru: z.enum(EMIR_TURLERI).optional(),
+  // Emrin türü (kart #699, borç R13): ekranda seçilen etiket; verilmezse uretim-emirleri varsayılanı (seri). Telafi burada açılmaz (4322).
+  emirTuru: z.enum(ELLE_SECILEN_TURLER).optional(),
   // 1476: tek emir çok katmanlı reçetenin tamamını taşır (patlamış rota). Stoktan karşılanacak düğümler (1483 a) emre girmez.
   cokKatmanli: z.boolean().optional(),
   stoktanDugumler: z.array(DUGUM_YOLU).max(200).optional(),

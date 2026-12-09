@@ -164,6 +164,37 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
     assert.deepEqual([yeni[0]?.id, yeni[1]?.id === takvimIdleri[1], Number(yeni[1]?.adet)], [takvimIdleri[0], false, 60]);
   });
 
+  test('4323 Risk n1: iptal edilmiş emre bağlı takvim satırı siparişten çıkarılır; emir kalır, bağı boşalır; açık emre bağlı satır yine 409', async () => {
+    const { s, satirId, takvimIdleri, emirId } = await kilitliSiparis();
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = '2026-12-05T08:00:00Z' WHERE id = $1", [emirId]);
+    const c = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [{ adet: '30', termin: kaydir('2027-01-12') }, { id: takvimIdleri[1], adet: '60', termin: kaydir('2027-01-20') }] })]);
+    assert.equal(c.statusCode, 200, c.body);
+    const yeni = c.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi ?? [];
+    assert.deepEqual([yeni.some((t) => t.id === takvimIdleri[0]), yeni[1]?.id], [false, takvimIdleri[1]]);
+    const emir = await o().sahip.tek<{ durum: string; takvim: number | null }>('SELECT durum, siparis_takvim_id AS takvim FROM uretim_emri WHERE id = $1', [emirId]);
+    assert.deepEqual(emir, { durum: 'iptal', takvim: null });
+    const acik = await kilitliSiparis(1);
+    const red = await guncelle(acik.s, [kalem({ id: acik.satirId, teslimTakvimi: [{ adet: '90', termin: kaydir('2027-01-20') }] })]);
+    assert.deepEqual([red.statusCode, red.json().mesaj], [409, 'Bu teslim satırının emri açıldı; önce emirde değiştirin.']);
+    const bag = await o().sahip.tek<{ takvim: number | null }>('SELECT siparis_takvim_id AS takvim FROM uretim_emri WHERE id = $1', [acik.emirId]);
+    assert.equal(bag?.takvim, acik.takvimIdleri[1]);
+  });
+
+  test('4323 Risk n1: emri yalnız takvim satırına bağlı (kaleme bağsız) kilitsiz kalem silinemez ve takvimi yeniden yazılamaz (409); bağ yerinde', async () => {
+    const s = await siparisAc([kalem({ teslimTakvimi: takvim }), kalem({ miktar: '5' })]);
+    const takvimId = s.satirlar[0]!.teslimTakvimi![1]!.id;
+    const emirId = await emirAc(s.satirlar[1]!.id, null);
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = NULL, siparis_takvim_id = $2 WHERE id = $1', [emirId, takvimId]);
+    const kalemiSil = await guncelle(s, [kalem({ id: s.satirlar[1]!.id, miktar: '5' })]);
+    assert.deepEqual([kalemiSil.statusCode, kalemiSil.json().mesaj, kalemiSil.json().alan], [409, 'Bu teslim satırının emri açıldı; önce emirde değiştirin.', 'satirlar']);
+    const yenidenYaz = await guncelle(s, [kalem({ id: s.satirlar[0]!.id, teslimTakvimi: takvim }), kalem({ id: s.satirlar[1]!.id, miktar: '5' })]);
+    assert.deepEqual([yenidenYaz.statusCode, yenidenYaz.json().alan], [409, 'satirlar.0.teslimTakvimi.1']);
+    const bag = await o().sahip.tek<{ takvim: number | null }>('SELECT siparis_takvim_id AS takvim FROM uretim_emri WHERE id = $1', [emirId]);
+    assert.equal(bag?.takvim, takvimId);
+    const okunan = (await oku(`/siparisler/${s.id}`)).json<SiparisAyrintisi>();
+    assert.deepEqual([okunan.surum, okunan.satirlar.length, ozet(okunan)], [s.surum, 2, ozet(s)]);
+  });
+
   test('4323 (Risk r1): emre bağlı kalemde araya satır eklemek ya da önceki satırı silmek emrin bağlı satırını değiştirmez', async () => {
     const { s, satirId, takvimIdleri, emirId } = await kilitliSiparis(1);
     const bagliSatir = async () => (await o().sahip.tek<{ id: number; sira: number; adet: string; termin: string }>(
@@ -270,7 +301,7 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
     assert.deepEqual([y.satirlar[0]?.termin, ozet(y)], [kaydir('2027-01-20'), ozet(s)]);
   });
 
-  test('4323 göç: sıra 1-50, adet > 0, (satır, sıra) tekil, kalem silinince takvim silinir, emre bağlı satır silinmez', async () => {
+  test('4323 göç: sıra 1-50, adet > 0, (satır, sıra) tekil, kalem silinince takvim silinir; satır silinince emrin bağı boşalır (Risk n1)', async () => {
     const s = await siparisAc([kalem({ teslimTakvimi: takvim })]);
     const satirId = s.satirlar[0]!.id;
     const ekle = (sira: number, adet: string) => o().sahip.sorgu(
@@ -283,8 +314,9 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
     await ekle(50, '1');
     const takvimId = s.satirlar[0]!.teslimTakvimi![0]!.id;
     const emirId = await emirAc(satirId, takvimId);
-    await assert.rejects(o().sahip.sorgu('DELETE FROM siparisler_teslim_takvimi WHERE id = $1', [takvimId]), kisit('uretim_emri_siparis_takvim'));
-    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_takvim_id = NULL WHERE id = $1', [emirId]);
+    await o().sahip.sorgu('DELETE FROM siparisler_teslim_takvimi WHERE id = $1', [takvimId]);
+    const bag = await o().sahip.tek<{ takvim: number | null }>('SELECT siparis_takvim_id AS takvim FROM uretim_emri WHERE id = $1', [emirId]);
+    assert.equal(bag?.takvim, null);
     await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = NULL WHERE id = $1', [emirId]);
     await o().sahip.sorgu('DELETE FROM siparisler_siparis_satiri WHERE id = $1', [satirId]);
     const kalan = await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM siparisler_teslim_takvimi WHERE satir_id = $1', [satirId]);

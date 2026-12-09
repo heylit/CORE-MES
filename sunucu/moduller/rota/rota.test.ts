@@ -9,7 +9,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { isiBirKezCalistir } from '#cekirdek/zamanlayici.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { OPERASYON_GRUP_ADLARI } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { EMIR_TURLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ELLE_SECILEN_TURLER } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
   AdimGirdisi, AgacCevabi, PatlatmaCevabi, PatlatmaOnizlemeCevabi, GerceklesenKabulCevabi, KomutCevabi, SurelerCevabi, KullanimCevabi, RevizyonAyrintisi, RotaListesiCevabi, SablonCevabi, SablonlarCevabi, SeceneklerCevabi, TalimatlarCevabi, UrunRevizyonlariCevabi,
 } from '#paylasilan/sozlesme/rota.ts';
@@ -2102,10 +2102,11 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(await altRevizyonu(), altSeri);
   });
 
-  test('3247 K3: rota türü listesi emir türü sabitiyle aynıdır', async () => {
+  // 4322: telafi kaynağın rotasını kullanır, rota türü olamaz; liste elle seçilen türlerdir.
+  test('3247 K3: rota türü listesi elle seçilen emir türleriyle aynıdır', async () => {
     const tanim = await vt().tek<{ d: string }>("SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = 'rota_tanimi_turu_deger' AND conrelid = 'rota_tanimi_turu'::regclass");
     const turler = [...(tanim?.d ?? '').matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]).sort();
-    assert.deepEqual(turler, [...EMIR_TURLERI].sort());
+    assert.deepEqual(turler, [...ELLE_SECILEN_TURLER].sort());
   });
 
   test('#459: yürürlükteki rota emre uygulanır; künye harfi ve yürürlüğü verir; aynı rotada 409, yetkisiz 403, istek kimliği ister', async () => {
