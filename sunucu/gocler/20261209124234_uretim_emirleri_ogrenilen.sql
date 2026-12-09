@@ -1,11 +1,11 @@
 -- 4320 (kart "a", B): parçaya bağlı "öğrenilen" notları ve "uygulanmalı" notun yeni emirde geçildiği iz. İki yeni ve boş tablo; var olan
 -- veri dönüşmez. Not metni sonradan değişmez (düzeltme yeni not + eskiyi kaldır); kaldırma yumuşaktır, satır kalır (Risk d3). Notun
--- yazıldığı andaki parça (çizim) revizyonu satırda durur; sonradan doldurulamaz (Risk d1). Emir silinince (bekleyen emir, deneme
--- verisi temizleme) o emre bağlı notlar ve onay izleri de gider.
+-- yazıldığı andaki parça (çizim) revizyonu satırda durur; sonradan doldurulamaz (Risk d1). Not parçanındır: emir silinince (bekleyen emir,
+-- deneme verisi temizleme) not kalır, yalnız emir bağı boşalır (Risk n1); o emirdeki onay izleri emirle gider.
 CREATE TABLE uretim_emirleri_ders (
   id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   malzeme_no int NOT NULL CONSTRAINT uretim_emirleri_ders_malzeme REFERENCES malzeme_katalog_karti (no),
-  emir_id int CONSTRAINT uretim_emirleri_ders_emir REFERENCES uretim_emri ON DELETE CASCADE,
+  emir_id int CONSTRAINT uretim_emirleri_ders_emir REFERENCES uretim_emri ON DELETE SET NULL,
   op_no int CONSTRAINT uretim_emirleri_ders_op CHECK (op_no IS NULL OR op_no > 0),
   kategori text NOT NULL CONSTRAINT uretim_emirleri_ders_kategori CHECK (kategori IN (
     'sure', 'fikstur', 'takim', 'olcu', 'malzeme', 'fason', 'diger')),
@@ -27,15 +27,19 @@ CREATE INDEX uretim_emirleri_ders_revizyon_fk_idx ON uretim_emirleri_ders (reviz
 CREATE INDEX uretim_emirleri_ders_yazan_fk_idx ON uretim_emirleri_ders (yazan_id);
 CREATE INDEX uretim_emirleri_ders_kaldiran_fk_idx ON uretim_emirleri_ders (kaldiran_id);
 
--- Satır güncellenmez; tek istisna kaldırılmamış satırın bir kez kaldırılmasıdır (yalnız kaldıran ve kaldırma zamanı dolar).
+-- Satır güncellenmez; iki istisna: kaldırılmamış satır bir kez kaldırılır (yalnız kaldıran ve kaldırma zamanı dolar) ve emir silinince
+-- yabancı anahtar emir bağını boşaltır.
 CREATE FUNCTION uretim_emirleri_ders_yalniz_kaldirma() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  kaldirma boolean := (OLD.kaldiran_id, OLD.kaldirma_zamani) IS DISTINCT FROM (NEW.kaldiran_id, NEW.kaldirma_zamani);
+  emir boolean := OLD.emir_id IS DISTINCT FROM NEW.emir_id;
 BEGIN
-  IF OLD.kaldiran_id IS NOT NULL OR NEW.kaldiran_id IS NULL
-     OR (OLD.id, OLD.malzeme_no, OLD.emir_id, OLD.op_no, OLD.kategori, OLD.metin, OLD.etki, OLD.revizyon_id, OLD.revizyon_kodu,
-         OLD.yazan_id, OLD.zaman)
-        IS DISTINCT FROM
-        (NEW.id, NEW.malzeme_no, NEW.emir_id, NEW.op_no, NEW.kategori, NEW.metin, NEW.etki, NEW.revizyon_id, NEW.revizyon_kodu,
-         NEW.yazan_id, NEW.zaman) THEN
+  IF (OLD.id, OLD.malzeme_no, OLD.op_no, OLD.kategori, OLD.metin, OLD.etki, OLD.revizyon_id, OLD.revizyon_kodu, OLD.yazan_id, OLD.zaman)
+       IS DISTINCT FROM
+     (NEW.id, NEW.malzeme_no, NEW.op_no, NEW.kategori, NEW.metin, NEW.etki, NEW.revizyon_id, NEW.revizyon_kodu, NEW.yazan_id, NEW.zaman)
+     OR (emir AND NEW.emir_id IS NOT NULL)
+     OR (kaldirma AND (OLD.kaldiran_id IS NOT NULL OR NEW.kaldiran_id IS NULL))
+     OR NOT (kaldirma OR emir) THEN
     RAISE EXCEPTION 'uretim_emirleri_ders: not değişmez; yalnız kaldırılmamış not bir kez kaldırılır' USING ERRCODE = 'P0001';
   END IF;
   RETURN NEW;

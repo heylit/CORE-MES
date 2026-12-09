@@ -117,6 +117,23 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     const satir = await o().sahip.tek<{ metin: string; kaldiran: number }>('SELECT metin, kaldiran_id AS kaldiran FROM uretim_emirleri_ders WHERE id = $1', [id]);
     assert.deepEqual(satir, { metin: 'İlk metin', kaldiran: yoneticiId }, 'satır kalır, kaldıran yazılı');
     await reddedilir('TRUNCATE uretim_emirleri_ders CASCADE', [], /./);
+    await reddedilir('UPDATE uretim_emirleri_ders SET emir_id = NULL WHERE id = $1', [id], /değişmez/);
+  });
+
+  test('göç (Risk n1): emir silinince not kalır, emir bağı boşalır; o emrin onay izi emirle gider', async () => {
+    const no = await kartKur();
+    const emir = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, malzeme_no) VALUES ('ORN-P', 'Deneme', 1, $1, $2) RETURNING id", [yoneticiId, no]))!.id;
+    const id = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO uretim_emirleri_ders (malzeme_no, emir_id, kategori, metin, etki, yazan_id) VALUES ($1, $2, 'diger', 'Emirde yazıldı', 'uygulanmali', $3) RETURNING id",
+      [no, emir, yoneticiId]))!.id;
+    await o().sahip.sorgu('INSERT INTO uretim_emirleri_ders_onay (ders_id, emir_id, kisi_id) VALUES ($1, $2, $3)', [id, emir, yoneticiId]);
+    await reddedilir('INSERT INTO uretim_emirleri_ders_onay (ders_id, emir_id, kisi_id) VALUES ($1, $2, $3)', [id, emir, yoneticiId], /uretim_emirleri_ders_onay_tek/);
+    await reddedilir('UPDATE uretim_emirleri_ders SET emir_id = NULL, metin = $2 WHERE id = $1', [id, 'x'], /değişmez/);
+    await o().sahip.sorgu('DELETE FROM uretim_emri WHERE id = $1', [emir]);
+    const kalan = await o().sahip.tek<{ emir: number | null; metin: string }>('SELECT emir_id AS emir, metin FROM uretim_emirleri_ders WHERE id = $1', [id]);
+    assert.deepEqual(kalan, { emir: null, metin: 'Emirde yazıldı' }, 'not kalır, bağ boşalır');
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_ders_onay WHERE ders_id = $1', [id]))?.n, 0, 'onay izi emirle gider');
   });
 
   test('okuma: not yokken boş liste; notlar yeniden eskiye, kaldırılan görünmez; yazan ve revizyon döner', async () => {
