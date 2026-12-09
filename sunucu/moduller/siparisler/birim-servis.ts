@@ -60,18 +60,32 @@ export async function siparisBirimiGuncelle(
   return siparisBirimleri(db);
 }
 
-type GirilenSatir = { malzemeNo: number; miktar: string; birimFiyat: string | null; siparisBirimiId?: number | null | undefined };
+// 4341 D5: tekliften gelen kalemin satış birimi. Miktar ve fiyat kalemin birimindedir (teklifte çevrildi); katsayı teklif satırındaki
+// kopyadır (tanım sonradan pasife alınmış ya da yeni katsayılı olsa da). birimFiyat: satış birimindeki fiyat, bilinmiyorsa null.
+export type TeklifBirimi = { id: number; katsayi: string; miktar: string; birimFiyat: string | null };
+type GirilenSatir = {
+  malzemeNo: number; miktar: string; birimFiyat: string | null; siparisBirimiId?: number | null | undefined; teklifBirimi?: TeklifBirimi | null | undefined;
+};
 
 // Taslak kayıt (ekle, güncelle): sipariş birimi seçilen kalemin miktarı ve fiyatı kartın birimine çevrilir, girilen hal birimGirdisi'nde
 // kalır. `kayitliBirimler`: siparişte zaten kullanılan birimler; pasife alınmış olsalar da o siparişte kalabilir.
 export async function kalemBirimleriniUygula<T extends GirilenSatir>(
   db: Db, satirlar: readonly T[], kayitliBirimler: ReadonlySet<number> = new Set(),
 ): Promise<(T & Pick<KalemAlanlari, 'birimGirdisi'>)[]> {
-  const idler = [...new Set(satirlar.flatMap((s) => (s.siparisBirimiId == null ? [] : [s.siparisBirimiId])))];
+  const idler = [...new Set(satirlar.flatMap((s) => {
+    const id = s.teklifBirimi?.id ?? s.siparisBirimiId;
+    return id == null ? [] : [id];
+  }))];
   if (idler.length === 0) return satirlar.map((s) => ({ ...s, birimGirdisi: null }));
   const birimler = new Map((await sorgular.siparisBirimleriGetir(db, idler)).map((b) => [b.id, tanim(b)]));
   const kartlar = await malzemeOzetleri(db, satirlar.map((s) => s.malzemeNo));
   return satirlar.map((s, i) => {
+    const tb = s.teklifBirimi;
+    if (tb != null) {
+      // Kart teklifte sonradan bağlandıysa birimi satış biriminin temel birimine uymayabilir: sipariş kalemin biriminde açılır (uyarıyla geç).
+      const uymaz = siparisBirimiReddi(birimler.get(tb.id), kartlar.get(s.malzemeNo)?.birim ?? null, true) !== null;
+      return { ...s, birimGirdisi: uymaz ? null : { siparisBirimiId: tb.id, miktar: tb.miktar, katsayi: tb.katsayi, birimFiyat: tb.birimFiyat } };
+    }
     if (s.siparisBirimiId == null) return { ...s, birimGirdisi: null };
     const birim = birimler.get(s.siparisBirimiId);
     const ret = siparisBirimiReddi(birim, kartlar.get(s.malzemeNo)?.birim ?? null, kayitliBirimler.has(s.siparisBirimiId));
