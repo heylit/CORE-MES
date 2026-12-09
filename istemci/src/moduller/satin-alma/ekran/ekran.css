@@ -204,3 +204,9 @@
   border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-2); background: var(--panel); }
 .sa-ekran-birlesik > .sa-ekran-govde { flex: 1 1 var(--ikinci-sutun); min-width: 0; }
 .sa-ekran-birlesik small { overflow-wrap: anywhere; }
+
+/* Sıradaki iş sütunu: işin cümlesi, altında o adımı açan düğme. */
+.sa-siradaki { min-width: calc(var(--b-6) * 4); }
+.sa-siradaki[data-ton="bad"] > b { color: var(--stop); }
+.sa-siradaki[data-ton="warn"] > b { color: var(--hold); }
+.sa-siradaki-dugme { align-self: flex-start; margin-top: var(--b-1); }
