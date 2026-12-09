@@ -1444,6 +1444,10 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(g.statusCode, 200, g.body);
     const o = await komut(id, 'onayla', { surum: g.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur);
     assert.equal(o.statusCode, 200, o.body);
+    // 4298 D1b: patlatma önizlemesinde dış kontrol adımının yeri "Dış kontrol"dür (eksik yer gibi boş değil), ayrıntı bayrağı taşır.
+    const po = await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', `/rota/revizyonlar/${id}/patlatma-onizleme`);
+    assert.deepEqual(po.dugumler[0]!.adimlar.map((x) => [x.ayrinti?.kontrolDisi, x.yer === 'Dış kontrol']),
+      [[false, false], [false, false], [true, true], [false, false], [true, true]]);
     const emirAdimlari = (emir: number) => vt().tx((db) => db.sorgu<{ d: boolean; g: number | null; k: number }>(
       `SELECT kontrol_disi AS d, termin_gun AS g, num_nonnulls(makine_id, kisi_id, istasyon_id, fason_firma_id) AS k
          FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira`, [emir]));

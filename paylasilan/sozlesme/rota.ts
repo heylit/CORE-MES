@@ -816,7 +816,7 @@ export const patlatmaOnizlemeCevabi = z.object({
       // miktarında düğümün adedi içindir. Şartname yalnız bağdır (kod, ad); değerler adım ekranındadır. Adım rotada bulunamazsa null.
       ayrinti: adimSemasi.pick({
         operasyonTipi: true, hazirlikDk: true, ayarSuresiDk: true, birimSureDk: true, islemSuresiDk: true, degisimSuresiDk: true, teorikSureDk: true,
-        terminGun: true, firePayiYuzde: true, cevrimdeParca: true, kontrolTuru: true, ilkParca: true, ekipman: true, talimat: true,
+        terminGun: true, firePayiYuzde: true, cevrimdeParca: true, kontrolTuru: true, kontrolDisi: true, ilkParca: true, ekipman: true, talimat: true,
       }).extend({ sartnameler: z.array(z.object({ id: KIMLIK, kod: z.string(), ad: z.string() })) }).nullable(),
     })),
   })),

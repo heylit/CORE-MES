@@ -1004,6 +1004,7 @@ function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIst
     ilkParca: a.ilkParca,
     kontrolTuru: a.kontrolTuru,
     muayeneSuresiSaat: metindenSayi(a.muayeneSuresiSaat),
+    kontrolDisi: a.kontrolDisi,
     dal: a.dal,
     birlesen: a.birlesen,
     adetCarpani: a.adetCarpani,
