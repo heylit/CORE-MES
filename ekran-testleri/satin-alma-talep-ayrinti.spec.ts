@@ -73,6 +73,8 @@ test.describe('4317 D4 satın alma talep ayrıntısı', () => {
     const genislik = page.viewportSize()?.width ?? 1280;
     const kutu = await serit.boundingBox();
     expect(kutu !== null && kutu.x >= 0 && kutu.x + kutu.width <= genislik + 1).toBe(true);
+    // Adım adı hiçbir genişlikte üç noktayla kesilmez ("Kale..." olmaz).
+    expect(await serit.locator('.sa-adim > span').evaluateAll((es) => es.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent))).toEqual([]);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   });
 });

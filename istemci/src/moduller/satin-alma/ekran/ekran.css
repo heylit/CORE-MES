@@ -66,9 +66,17 @@
 .sa-adim:hover:not(:disabled) { background: var(--panel2); }
 .sa-adim:focus-visible { outline: var(--cizgi-kalin) solid var(--hazard-ink); outline-offset: calc(-1 * var(--cizgi-kalin)); }
 .sa-adim:disabled { color: var(--faint); font-weight: 400; cursor: default; }
+/* Dar ve orta ekranda "Diğer" şeridin altına iner: şerit bütün genişliği alır, adım adları kesilmez. */
+@media (max-width: 1023px) {
+  .sa-adim-serit-kap { flex-wrap: wrap; justify-content: flex-end; }
+  .sa-adim-serit { flex-basis: 100%; }
+}
 @media (max-width: 767px) {
-  .sa-adim-serit-kap { align-items: flex-start; }
+  /* Telefonda kimlik şeridi iki satırdır; Kalemler açılışında şeridin ilk sırası onun altında kalmasın. */
+  .sa-adim-serit-kap { align-items: flex-start; scroll-margin-top: calc(var(--dokunma) * 2); }
   .sa-adim-serit { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  /* Simge adın üstünde: büyük yazıda da ad sütunun bütün genişliğini alır ("Kalemler" kesilmez). */
+  .sa-adim { flex-direction: column; gap: 0; }
   .sa-adim-serit > li:nth-child(3n) { border-right: none; }
   .sa-adim-serit > li:nth-child(-n + 3) { border-bottom: var(--cizgi-ince) solid var(--edge); }
 }
