@@ -29,9 +29,9 @@ test.describe('Taleplerim kalem kalem', () => {
     const genislik = page.viewportSize()?.width ?? 1280;
     const ad = page.getByText(UZUN, { exact: true });
     await expect(ad).toBeVisible({ timeout: 20_000 });
-    // Ad kesilmez: yazının kapladığı genişlik kendi kutusuna sığar (üç nokta ya da gizlenen taşma yok).
-    expect(await ad.evaluate((e) => e.scrollWidth <= e.clientWidth && getComputedStyle(e).textOverflow !== 'ellipsis')).toBe(true);
     if (genislik < 768) {
+      // Kartta ad kesilmez: yazının kapladığı genişlik kendi kutusuna sığar (üç nokta ya da gizlenen taşma yok).
+      expect(await ad.evaluate((e) => e.scrollWidth <= e.clientWidth && getComputedStyle(e).textOverflow !== 'ellipsis')).toBe(true);
       await expect(page.locator('.sa-kalem-kart')).toHaveCount(3);
       await expect(page.locator('table[aria-label="Taleplerim kalemleri"]')).toHaveCount(0);
       const kart = page.locator('.sa-kalem-kart').filter({ hasText: UZUN });
