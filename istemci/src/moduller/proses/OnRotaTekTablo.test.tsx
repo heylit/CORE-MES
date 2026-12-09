@@ -3,7 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { OnRotaCevabi, OnRotaMaddeleriCevabi, OnRotaOzeti, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
 import { OnRotaTekTablo } from './OnRotaTekTablo.tsx';
+
+vi.mock('../../ortak/veri/csv.ts', async (asil) => ({ ...await asil<object>(), csvIndir: vi.fn() }));
 
 // Biçim sunucunun cevaplarından (on-rota.test.ts, on-rota-madde.test.ts); örnek veri uydurmadır.
 const OZET: OnRotaOzeti = {
@@ -71,7 +74,7 @@ async function sira(): Promise<string[]> {
   });
 }
 
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.mocked(csvIndir).mockClear(); });
 
 describe('Ön rota tek tablo (4313 B, madde 6)', () => {
   it('gruplama: her operasyonun altında ona bağlı maddeler ("OP 30" yazısı da), tabloda olmayan OP ve boş OP Genel maddelerde, uyarılı', async () => {
@@ -228,6 +231,57 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     expect(hucre('OP 40', 'İstasyon / tezgâh').textContent, 'tip hücresi formla aynı kuralla istasyonu doldurur (4313-8 m4)').toContain('Torna');
     expect(hucre('OP 40', 'Tip / tür').textContent).toContain('CNC torna');
     expect(screen.queryByText('Operasyon tabloda yok'), 'yeni OP 40 yetim maddeyi bağlar').toBeNull();
+  });
+
+  it("Excel'den yapıştır (madde 7): operasyon ve madde satırları birlikte; hatalı satır eklenmez; eklenen madde operasyonunun altına geçer", async () => {
+    const istekler = sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: "Excel'den yapıştır" }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Excel'den kopyaladığınız satırlar" }), {
+      target: { value: 'Satır türü\tNo\tOP\tKritiklik\tTip / tür\tTanım / açıklama\nOperasyon\t20\t\t\tCNC torna\tORN ince torna\nMadde\t\t20\tÖnemli\tÖlçü\tORN- çap\nMadde\t\t10\t37\t\tORN- liste dışı\nOperasyon\t40\t\t\tORN-YOK\tORN bilinmeyen' },
+    });
+    const pencere = screen.getByRole('dialog', { name: "Excel'den yapıştır" });
+    const durum = within(pencere).getByRole('status');
+    expect(durum.textContent).toContain('4 satır (2 operasyon, 2 madde)');
+    expect(durum.textContent).toContain('2 satır hatalı, eklenmez');
+    expect(within(pencere).getByText('Operasyon tipi listede yok: ORN-YOK')).toBeTruthy();
+    expect(within(pencere).getByText(/^Kritiklik listede yok \(37\)/)).toBeTruthy();
+    fireEvent.click(within(pencere).getByRole('button', { name: '2 satırı ekle' }));
+    expect(await sira()).toEqual(['[OP 10]', 'OP 10', 'Madde 1', '[OP 30]', 'OP 30', 'Madde 2', '[OP 20]', 'OP 20', 'Madde 5', '[Genel]', 'Madde 3', 'Madde 4']);
+    expect(hucre('Madde 5', 'Kritiklik').textContent).toContain('2 · Önemli');
+    expect(screen.queryByRole('button', { name: /^OP 40 No:/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (2 değişiklik)' }));
+    await waitFor(() => { expect(istekler).toHaveLength(2); });
+  });
+
+  it("yeni satır girişinde Ctrl+V yapıştırma penceresini panodaki satırlarla açar", async () => {
+    sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.paste(screen.getByRole('button', { name: /Yeni madde/ }), { clipboardData: { getData: () => 'Madde\tAçıklama\n9\tORN- panodan' } });
+    expect((screen.getByRole('textbox', { name: "Excel'den kopyaladığınız satırlar" }) as HTMLTextAreaElement).value).toBe('Madde\tAçıklama\n9\tORN- panodan');
+    expect(within(screen.getByRole('dialog', { name: "Excel'den yapıştır" })).getByRole('status').textContent).toContain('1 satır (0 operasyon, 1 madde)');
+  });
+
+  it("Excel'e indir: tek sayfa, satır türü önde, ekrandaki sırayla; seçmeli hücre adıyla, sorulmayan hücre boş", async () => {
+    sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: "Excel'e indir" }));
+    expect(csvIndir).toHaveBeenCalledTimes(1);
+    const [ad, basliklar, satirlar] = vi.mocked(csvIndir).mock.lastCall!;
+    expect(ad).toBe('ORN gövde operasyonlar ve maddeler');
+    expect(basliklar.slice(0, 6)).toEqual(['Satır türü', 'No', 'OP', 'Kritiklik', 'Tip / tür', 'Tanım / açıklama']);
+    expect(satirlar.map((x) => x.slice(0, 6))).toEqual([
+      ['Operasyon', 10, null, null, 'CNC torna', 'Kaba torna'],
+      ['Madde', 1, 'OP 10', '1 · Kritik', null, 'ORN- madde 1'],
+      ['Operasyon', 30, null, null, 'Sertleştirme', 'Sertleştirme'],
+      ['Madde', 2, 'OP 30', '37 (eski)', null, 'ORN- madde 2'],
+      ['Madde', 3, null, null, null, 'ORN- madde 3'],
+      ['Madde', 4, '40', null, null, 'ORN- madde 4'],
+    ]);
+    expect(satirlar[0]?.[basliklar.indexOf('Ayar (dk)')]).toBe(30);
   });
 
   it('boş veri: operasyon ve madde yoksa boş iletisi', async () => {

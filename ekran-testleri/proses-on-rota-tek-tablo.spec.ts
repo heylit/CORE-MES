@@ -113,3 +113,52 @@ test('tek tablo: gruplu sıra, açılır kritiklik, tek Kaydet iki uca sırayla,
   await page.getByRole('region', { name: /operasyonlar ve maddeler$/ }).screenshot({ path: bilgi.outputPath(`on-rota-tek-tablo${telefon ? '-telefon' : ''}.png`) });
   expect(ag.hatalar).toEqual([]);
 });
+
+// Excel'den yapıştırma tek tabloda (4313 D3, madde 7; Test bakışı: eski "hatalı satır eklenmez, Tab sağa geçer" testi buraya geldi).
+test('Excel\'den yapıştır: operasyon ve madde birlikte, hatalı satır eklenmez, neden okunur; Tab sağdaki hücreye geçer', async ({ page, ag, ac }, bilgi) => {
+  const telefon = (page.viewportSize()?.width ?? 0) < 768;
+  const { id, tip } = await onRotaKur(page, `ORN-Yap ${bilgi.project.name} ${randomUUID().slice(0, 6)}`);
+  await ac(`/proses/on-rota?id=${String(id)}`);
+  const bolum = page.getByRole('region', { name: /operasyonlar ve maddeler$/ });
+  const tablo = bolum.getByRole('table', { name: 'Operasyonlar ve maddeler' });
+  await expect(tablo).toBeVisible();
+  await bolum.getByRole('button', { name: "Excel'den yapıştır" }).click();
+  const d = page.getByRole('dialog', { name: "Excel'den yapıştır" });
+  await d.getByLabel("Excel'den kopyaladığınız satırlar").fill([
+    'Satır türü\tNo\tOP\tKritiklik\tTip / tür\tTanım / açıklama\tAyar (dk)',
+    `Operasyon\t30\t\t\t${tip.kod}\tORN yapıştırılan torna\t12`,
+    'Madde\t\tOP 30\tKritik\tÖlçü\tORN- yapıştırılan madde\t',
+    'Madde\t\t30\t37\t\tORN- liste dışı kritiklik\t',
+    'Operasyon\t40\t\t\tORN-YOK\tORN bilinmeyen tip\t',
+  ].join('\n'));
+  const durum = d.getByRole('status');
+  await expect(durum).toContainText('4 satır (2 operasyon, 2 madde)');
+  await expect(durum).toContainText('2 satır hatalı, eklenmez');
+  // Neden tam okunur: kesilmez, pencerenin içinde kalır (telefonda dahil).
+  const neden = d.getByText('Operasyon tipi listede yok: ORN-YOK');
+  await expect(neden).toBeVisible();
+  expect(await neden.evaluate((e) => e.scrollWidth <= e.clientWidth), 'neden kesik').toBe(true);
+  const kutu = await neden.boundingBox();
+  expect((kutu?.x ?? 0) + (kutu?.width ?? 0), 'neden ekran dışında').toBeLessThanOrEqual(page.viewportSize()?.width ?? 0);
+  await d.getByRole('button', { name: '2 satırı ekle' }).click();
+  await expect(d).toHaveCount(0);
+  await expect(tablo.getByRole('button', { name: /^OP 40 No:/ })).toHaveCount(0);
+  const sira = await tablo.locator('tbody tr').evaluateAll((l) => l.map((r) => {
+    const no = r.querySelector('button[aria-label*=" No: "]')?.getAttribute('aria-label');
+    if (no) return no.split(' No: ')[0]!;
+    return `[${/^(OP \d+|Genel maddeler)/.exec((r.textContent ?? '').trim())?.[1] ?? '?'}]`;
+  }));
+  expect(sira.slice(sira.indexOf('[OP 30]'), sira.indexOf('[OP 30]') + 3), 'yapıştırılan madde OP 30 altında').toEqual(['[OP 30]', 'OP 30', 'Madde 3']);
+  await expect(tablo.getByRole('button', { name: /^Madde 3 Kritiklik: 1 · Kritik/ })).toBeVisible();
+
+  if (!telefon) {
+    await tablo.getByRole('button', { name: /^OP 30 Ayar \(dk\):/ }).click();
+    await page.getByRole('textbox', { name: 'OP 30 Ayar (dk)' }).fill('35');
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('textbox', { name: 'OP 30 Birim (dk/ad)' }), 'Tab sağdaki hücreye geçer').toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(tablo.getByRole('button', { name: /^OP 30 Ayar \(dk\): 35/ })).toBeVisible();
+  }
+  expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});

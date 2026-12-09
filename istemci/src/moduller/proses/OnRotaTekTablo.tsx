@@ -4,9 +4,10 @@ import type {
   OnRotaKaydetGovdesi, OnRotaMaddeleriCevabi, OnRotaMaddeleriKaydetGovdesi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi,
 } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import {
-  degisenHucreler, DurumKutusu, Dugme, hucreMetni, secenekEsle, Simge, Tablo, useBildirim, useHucreDuzeni, type DuzenSutunu, type Sutun,
+  CokSatir, degisenHucreler, DurumKutusu, Dugme, hucreMetni, Pencere, secenekEsle, Simge, Tablo, useBildirim, useHucreDuzeni, type DuzenSutunu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { csvIndir } from '../../ortak/veri/csv.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
@@ -14,7 +15,8 @@ import {
   MADDE_SUTUNLARI, MADDE_TURLERI, opBagi, sonrakiNo, taslaktan, type MaddeAlani, type MaddeTaslagi,
 } from './on-rota-madde.ts';
 import { opHatalari, opKapali, opOku, opSutunlari, opYaz, sonrakiOpNo, type OpSutunu } from './on-rota-tablo.ts';
-import { bosOp, govdeKur, ilkDegerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import { excelSatiri, MADDE_ALANI, OP_ALANI, SATIR_TURU_BASLIGI, TEK_TABLO_SUTUNLARI, tekTabloYapistir, type Ortak } from './tek-tablo.ts';
+import { bosOp, govdeKur, ilkDegerler, type Degerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
 import { IslemTuruPenceresi, MaddeFormu } from './OnRotaMaddeleri.tsx';
 import './proses.css';
 
@@ -23,31 +25,66 @@ import './proses.css';
 // sırayla yazar: önce operasyonlar, dönen sürümle maddeler; ilki reddedilirse ikincisi gönderilmez.
 type Satir = { k: string; tur: 'op'; o: OpSatiri } | { k: string; tur: 'madde'; t: MaddeTaslagi };
 
-type Ortak = 'no' | 'opBag' | 'kritiklik' | 'tip' | 'tanim' | 'yer' | 'sinif' | 'disTur' | 'istasyon' | 'makineler' | 'islem' | 'adet' | 'stok' | 'aparat'
-  | 'takim' | 'takimNotu' | 'olcum' | 'standart' | 'ayar' | 'birim' | 'notlar' | 'talimat';
-const OP_ALANI: Partial<Record<Ortak, OpSutunu>> = {
-  no: 'opNo', tip: 'tip', tanim: 'tanim', yer: 'yer', sinif: 'sinif', disTur: 'disTur', istasyon: 'istasyon', makineler: 'makineler', aparat: 'aparat',
-  takim: 'takim', takimNotu: 'takimNotu', olcum: 'olcum', standart: 'standart', ayar: 'ayarDk', birim: 'birimDk',
-};
-const MADDE_ALANI: Partial<Record<Ortak, MaddeAlani>> = {
-  no: 'maddeNo', opBag: 'operasyon', kritiklik: 'kritiklik', tip: 'tur', tanim: 'aciklama', yer: 'islemTuru', istasyon: 'tezgah', islem: 'islem', adet: 'adet',
-  stok: 'stokOlculeri', standart: 'standart', ayar: 'ayarDk', birim: 'islemDk', notlar: 'notlar', talimat: 'talimat',
-};
-const SUTUNLAR: readonly { anahtar: Ortak; baslik: string; sayi?: true; uzun?: true }[] = [
-  { anahtar: 'no', baslik: 'No', sayi: true }, { anahtar: 'opBag', baslik: 'OP' }, { anahtar: 'kritiklik', baslik: 'Kritiklik' },
-  { anahtar: 'tip', baslik: 'Tip / tür' }, { anahtar: 'tanim', baslik: 'Tanım / açıklama', uzun: true }, { anahtar: 'yer', baslik: 'Yer / işlem türü' },
-  { anahtar: 'disTur', baslik: 'Dış işlem türü' }, { anahtar: 'sinif', baslik: 'Tezgâh sınıfı' }, { anahtar: 'istasyon', baslik: 'İstasyon / tezgâh' },
-  { anahtar: 'makineler', baslik: 'Makineler' }, { anahtar: 'islem', baslik: 'İşlem' }, { anahtar: 'adet', baslik: 'Adet', sayi: true },
-  { anahtar: 'stok', baslik: 'Stok ölçüleri' }, { anahtar: 'aparat', baslik: 'Aparat' }, { anahtar: 'takim', baslik: 'Takım' },
-  { anahtar: 'takimNotu', baslik: 'Takım notu' }, { anahtar: 'olcum', baslik: 'Ölçüm aleti' }, { anahtar: 'standart', baslik: 'Standart' },
-  { anahtar: 'ayar', baslik: 'Ayar (dk)', sayi: true }, { anahtar: 'birim', baslik: 'Birim (dk/ad)', sayi: true },
-  { anahtar: 'notlar', baslik: 'Notlar', uzun: true }, { anahtar: 'talimat', baslik: 'Talimat', uzun: true },
-];
+const SUTUNLAR = TEK_TABLO_SUTUNLARI;
 const liste = (l: readonly string[]) => l.map((x) => ({ deger: x, baslik: x }));
 const alanOf = (x: Satir, sutun: string): string | undefined => (x.tur === 'op' ? OP_ALANI[sutun as Ortak] : MADDE_ALANI[sutun as Ortak]);
 
 let sayac = 0;
 const yeniAnahtar = (): string => { sayac += 1; return `t${String(sayac)}`; };
+
+// Excel'den yapıştırma (madde 7): operasyon ve madde satırları birlikte; önce kontrol, hatalı satır işaretlenir ve eklenmez.
+function YapistirPenceresi({ ilk, d, kapat, ekle }: {
+  ilk: string;
+  d: { ilk: Degerler; ops: readonly OpSatiri[]; maddeler: readonly MaddeTaslagi[]; kayitli: ReadonlyMap<string, string>; s: OnRotaSecenekleriCevabi };
+  kapat: () => void; ekle: (ops: OpSatiri[], maddeler: MaddeTaslagi[]) => void;
+}) {
+  const [metin, metinYaz] = useState(ilk);
+  const sonuc = metin.trim() === '' ? null : tekTabloYapistir(metin, { ops: d.ops, maddeler: d.maddeler, s: d.s, yeniAnahtar });
+  const yeniOp = sonuc?.satirlar.flatMap((x) => (x.tur === 'op' ? [x.o] : [])) ?? [];
+  const yeniMadde = sonuc?.satirlar.flatMap((x) => (x.tur === 'madde' ? [x.t] : [])) ?? [];
+  const opH = opHatalari({ ...d.ilk, operasyonlar: [...d.ops, ...yeniOp] }).hucre;
+  const mH = maddeHatalari([...d.maddeler, ...yeniMadde], d.kayitli);
+  type Y = NonNullable<typeof sonuc>['satirlar'][number] & { k: string; e: string | null };
+  const satirlar: Y[] = (sonuc?.satirlar ?? []).map((x, i) => ({
+    ...x, k: String(i),
+    e: x.neden ?? (x.tur === 'op' ? Object.values(opH.get(x.o.k) ?? {})[0] : Object.values(mH.get(x.t.anahtar) ?? {})[0]) ?? null,
+  }));
+  const gecerli = satirlar.filter((x) => x.e === null);
+  const hatali = satirlar.length - gecerli.length;
+  const SUT: Sutun<Y>[] = [
+    { anahtar: 'tur', baslik: SATIR_TURU_BASLIGI, kirilmaz: true, kartta: true, hucre: (x) => (x.tur === 'op' ? 'Operasyon' : 'Madde') },
+    { anahtar: 'no', baslik: 'No', kirilmaz: true, kartta: true, hucre: (x) => (x.tur === 'op' ? `OP ${x.o.opNo}` : x.t.maddeNo) },
+    // Neden tanımdan önce: telefonda kart kipinde de tam okunur, ekran dışında kalmaz.
+    { anahtar: 'neden', baslik: 'Neden', kartta: true, hucre: (x) => (x.e === null ? '—' : <span className="tc-proses-om-hatali" role="alert">{x.e}</span>) },
+    { anahtar: 'tanim', baslik: 'Tanım / açıklama', kartta: true, hucre: (x) => (x.tur === 'op' ? x.o.tanim : x.t.aciklama) || '—' },
+  ];
+  return (
+    <Pencere acik kapat={kapat} tur="tam" baslik="Excel'den yapıştır"
+      alt={(
+        <>
+          <Dugme onClick={kapat}>Vazgeç</Dugme>
+          <Dugme tur="birincil" simge="check" disabled={gecerli.length === 0}
+            onClick={() => { ekle(gecerli.flatMap((x) => (x.tur === 'op' ? [x.o] : [])), gecerli.flatMap((x) => (x.tur === 'madde' ? [x.t] : []))); }}>
+            {gecerli.length} satırı ekle
+          </Dugme>
+        </>
+      )}>
+      <div className="tc-proses-om-yapistir">
+        <CokSatir etiket="Excel'den kopyaladığınız satırlar" rows={4} value={metin} onChange={(o) => { metinYaz(o.target.value); }}
+          ipucu={`Başlık satırını da kopyalayın. "${SATIR_TURU_BASLIGI}" sütunu (Operasyon ya da Madde) ya da ayrı "Madde" sütunu satırın türünü söyler; ikisi de yoksa kritiklik, adet, işlem gibi madde alanı dolu satır maddedir.`} />
+        {sonuc !== null && (
+          <>
+            <p className="tc-proses-not" role="status">
+              {satirlar.length} satır ({yeniOp.length} operasyon, {yeniMadde.length} madde), {sonuc.sutunSayisi} sütun tanındı{sonuc.baslikli ? ' (başlıktan)' : ''}
+              {hatali > 0 ? ` · ${String(hatali)} satır hatalı, eklenmez` : ''}{sonuc.tekrarlanan.length > 0 ? ` · aynı sütuna iki başlık: ${sonuc.tekrarlanan.join(', ')}` : ''}
+            </p>
+            <Tablo<Y> etiket="Yapıştırılan satırlar" sutunlar={SUT} satirlar={satirlar} satirAnahtari={(x) => x.k} />
+          </>
+        )}
+      </div>
+    </Pencere>
+  );
+}
 
 export function OnRotaTekTablo({ r }: { r: OnRota }) {
   const istemci = useQueryClient();
@@ -60,6 +97,7 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
   const [mad, madYaz] = useState<MaddeTaslagi[] | null>(null);
   const [form, formYaz] = useState<string | null>(null);
   const [turSecili, turSeciliYaz] = useState<readonly MaddeTaslagi[] | null>(null);
+  const [yapistirilan, yapistirilanYaz] = useState<string | null>(null);
   const [gonderiliyor, gonderiliyorYaz] = useState(false);
   const [kismi, kismiYaz] = useState<string | null>(null);
   const [opKimlik, opKimlikYaz] = useState(yeniIstekKimligi);
@@ -284,6 +322,12 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
   const ilkEski = maddeListe.find((t) => eskiKritiklik(t, kayitli));
   const yetim = maddeListe.filter((t) => t.operasyon.trim() !== '' && !opNolari.has(opBagi(t.operasyon))).length;
   const formdaki = form === null ? undefined : maddeListe.find((t) => t.anahtar === form);
+  // Excel Türkçe açar (noktalı virgül, BOM); tek sayfa, satırlar ekrandaki sırayla.
+  const excelIndir = () => {
+    csvIndir(`${r.tanim} operasyonlar ve maddeler`, [SATIR_TURU_BASLIGI, ...SUTUNLAR.map((x) => x.baslik)],
+      satirlar.map((y) => excelSatiri(y.tur, (x) => (satirSutunu(y, x) === null ? null : duzenOku(y, x)))));
+  };
+  const yapistirAc = (m: string) => { if (m.trim() !== '') yapistirilanYaz(m); };
   const yeniOp = () => {
     const o = bosOp(sonrakiOpNo(opListe));
     opDegistir((l) => [...l, o]);
@@ -300,6 +344,8 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
         <h4>Operasyonlar ve eBOM maddeleri</h4>
         <small>{opListe.length} operasyon · {maddeListe.length} madde{kirli ? ' · kaydedilmemiş değişiklik var' : ''}</small>
         <div className="tc-proses-nc-eylem">
+          <Dugme simge="upload" onClick={() => { yapistirilanYaz(''); }}>Excel'den yapıştır</Dugme>
+          <Dugme simge="download" disabled={satirlar.length === 0} onClick={excelIndir}>Excel'e indir</Dugme>
           {kirli && <Dugme simge="x" onClick={geriAl}>Değişiklikleri geri al</Dugme>}
           <Dugme tur="birincil" simge="check" disabled={!kirli} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
             {kirli ? `Kaydet (${String(degisiklik)} değişiklik)` : 'Kaydet'}
@@ -308,7 +354,7 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
       </div>
       {r.durum === 'onayli' && kirli && <p className="tc-proses-not">Onaylı ön rota kaydedilince taslağa döner ve yeniden onay ister.</p>}
       <p className="tc-proses-om-ipucu" data-genis="">
-        Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Madde, OP hücresinde seçilen operasyonun altına geçer; boş hücre o satırda sorulmaz.
+        Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Madde, OP hücresinde seçilen operasyonun altına geçer; boş hücre o satırda sorulmaz. Yeni satır girişinde Ctrl+V Excel'den yapıştırır.
       </p>
       <p className="tc-proses-om-ipucu" data-dar="">Maddeyi kalem düğmesiyle formda düzenleyin; operasyonu "Düzenle" ile.</p>
       {kismi !== null && <p className="tc-proses-uyari" data-ton="hata" role="alert">{kismi}</p>}
@@ -342,16 +388,20 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
           bosMesaj="Operasyon ve madde yok. Aşağıdan ekleyin." />
       </div>
       <div className="tc-proses-tt-giris">
-        <button type="button" className="tc-proses-om-giris" onClick={yeniOp}>
+        <button type="button" className="tc-proses-om-giris" onClick={yeniOp} onPaste={(o) => { const m = o.clipboardData.getData('text/plain'); if (m.trim() !== '') { o.preventDefault(); yapistirAc(m); } }}>
           <Simge ad="plus" /><span className="tc-proses-om-giris-no">OP {sonrakiOpNo(opListe)}</span><span>Yeni operasyon</span>
         </button>
-        <button type="button" className="tc-proses-om-giris" onClick={yeniMadde}>
+        <button type="button" className="tc-proses-om-giris" onClick={yeniMadde} onPaste={(o) => { const m = o.clipboardData.getData('text/plain'); if (m.trim() !== '') { o.preventDefault(); yapistirAc(m); } }}>
           <Simge ad="plus" /><span className="tc-proses-om-giris-no">{sonrakiNo(maddeListe)}</span><span>Yeni madde</span>
         </button>
       </div>
       {formdaki !== undefined && (
         <MaddeFormu t={formdaki} hata={mH.get(formdaki.anahtar) ?? {}} eski={eskiKritiklik(formdaki, kayitli)} kapat={() => { formYaz(null); }}
           yaz={(a, deger) => { maddeHucresi(formdaki.anahtar, a, deger); }} />
+      )}
+      {yapistirilan !== null && (
+        <YapistirPenceresi ilk={yapistirilan} d={{ ilk, ops: opListe, maddeler: maddeListe, kayitli, s }} kapat={() => { yapistirilanYaz(null); }}
+          ekle={(o, m) => { if (o.length > 0) opDegistir((l) => [...l, ...o]); if (m.length > 0) maddeDegistir((l) => [...l, ...m]); yapistirilanYaz(null); }} />
       )}
       {turSecili !== null && (
         <IslemTuruPenceresi sayi={turSecili.length} kapat={() => { turSeciliYaz(null); }}
