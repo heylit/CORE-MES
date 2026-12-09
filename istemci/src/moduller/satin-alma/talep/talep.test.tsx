@@ -172,7 +172,7 @@ describe('Ana sayfadan talep (#375)', () => {
       k('Deneme burç', {}),
     ] })], toplam: 1 } satisfies TaleplerimCevabi)));
     sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Aç: Deneme çubuk' }));
+    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
     const kalemTablosu = within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' }));
     const hucre = (ad: string) => within(kalemTablosu.getByText(ad).closest('tr')!).getByText((_, e) => e?.getAttribute('data-baslik') === 'Termin' && e.tagName === 'TD').textContent;
     expect(hucre('Deneme çubuk')).toBe(`${g('2026-12-20')}sipariş · istenen ${g('2026-12-10')} · 10 gün geç`);
@@ -272,6 +272,39 @@ describe('Ana sayfadan talep (#375)', () => {
       id: undefined, surum: 5, ihtiyacTarihi: '2026-12-01', aciklama: 'Eski not',
       kalemler: [{ id: '00000000-0000-4000-8000-0000000000a1', malzemeNo: null, ad: '', birim: '', miktar: '6', aciklama: '', ihtiyacTarihi: '2026-12-01' }],
     });
+  });
+
+  it('4317 D2: yan pencerede Düzenle yalnız düzenlenebilir talepte, Güncelleme talebi aç yalnız teklif toplanırken; onaydaki talepte ikisi de yok', async () => {
+    const kalemli = (ad: string) => [{ ad, miktar: '3', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null }];
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, { talepler: [
+      talep(1, { durum: 'taslak', duzenlenebilir: true, guncellenebilir: false, kalemler: kalemli('Deneme taslak') }),
+      talep(2, { durum: 'teklif_isteniyor', duzenlenebilir: false, guncellenebilir: true, kalemler: kalemli('Deneme teklifte') }),
+      talep(3, { durum: 'onayda', duzenlenebilir: false, guncellenebilir: false, kalemler: kalemli('Deneme onayda') }),
+    ], toplam: 3 } satisfies TaleplerimCevabi)));
+    const duzenle = vi.fn();
+    sar(<Taleplerim tam duzenle={duzenle} />);
+    const pencere = async (ad: string) => {
+      fireEvent.click(await screen.findByText(ad, { selector: 'td b' }));
+      return within(screen.getByRole('dialog', { name: ad }));
+    };
+    const kapat = async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    };
+    const taslak = await pencere('Deneme taslak');
+    expect(taslak.queryByRole('button', { name: 'Güncelleme talebi aç' })).toBeNull();
+    fireEvent.click(taslak.getByRole('button', { name: 'Düzenle' }));
+    expect(duzenle).toHaveBeenLastCalledWith(expect.objectContaining({ no: 'ST-2026-001' }), 'duzenle');
+    await kapat();
+    const teklifte = await pencere('Deneme teklifte');
+    expect(teklifte.queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    fireEvent.click(teklifte.getByRole('button', { name: 'Güncelleme talebi aç' }));
+    expect(duzenle).toHaveBeenLastCalledWith(expect.objectContaining({ no: 'ST-2026-002' }), 'guncelle');
+    await kapat();
+    const onayda = await pencere('Deneme onayda');
+    expect(onayda.queryByRole('button', { name: 'Düzenle' })).toBeNull();
+    expect(onayda.queryByRole('button', { name: 'Güncelleme talebi aç' })).toBeNull();
+    expect(onayda.getByRole('table', { name: 'ST-2026-003 kalemleri' })).toBeTruthy();
   });
 
   it('#1192: kalem alanı odaklanınca açılır liste olur; ok ve Enter ile seçilir, satırda kategori ve birim görünür', async () => {
@@ -706,16 +739,18 @@ describe('Planlama menüsünde Taleplerim sayfası (12.10.2026)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Geldi/, pressed: false }));
     expect(await screen.findByText('Bu süzgeçle kalem yok.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /^Açık/ }));
-    const satir = await screen.findByRole('button', { name: 'Aç: Deneme serbest' });
+    const satir = await screen.findByText('Deneme serbest', { selector: 'td b' });
     expect(screen.getByText(/işlenen Deneme flanş · UE-000031 · Op 30/)).toBeTruthy();
     fireEvent.click(satir);
-    // 4086: işlenen malzeme (parça, kod, Rev), fason adım ve miktar kalem tablosunda ayrı sütunlardır.
-    const kalem = within(screen.getByRole('table', { name: 'ST-2026-001 kalemleri' }));
+    // 4086: işlenen malzeme (parça, kod, Rev), fason adım ve miktar kalem tablosunda ayrı sütunlardır; tablo kalemin yan penceresindedir.
+    const kalem = within(within(screen.getByRole('dialog', { name: 'Deneme serbest' })).getByRole('table', { name: 'ST-2026-001 kalemleri' }));
     expect(hucre(kalem, 'Deneme serbest', 'islenen')).toBe('Deneme flanşMM-00009 · Rev B');
     expect(hucre(kalem, 'Deneme serbest', 'fason')).toBe('UE-000031 · Op 30');
     expect(hucre(kalem, 'Deneme serbest', 'miktar')).toBe('2 adet');
+    fireEvent.click(screen.getByRole('button', { name: 'Kapat' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     fireEvent.change(screen.getByLabelText('Ara'), { target: { value: 'talep 12' } });
-    await waitFor(() => expect(screen.getAllByRole('button', { name: /^(Aç|Kapat): / })).toHaveLength(1));
+    await waitFor(() => expect(within(screen.getByRole('table', { name: 'Taleplerim kalemleri' })).getAllByRole('row').filter((r) => r.querySelector('td[data-sutun="kalem"]'))).toHaveLength(1));
   });
 });
 
@@ -780,7 +815,7 @@ describe('4086: ön talepler ve kalem listesi tablodur', () => {
       { id: '00000000-0000-4000-8000-000000000802', ad: 'Deneme lama', miktar: '1', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null },
     ] })], toplam: 1 } satisfies TaleplerimCevabi)));
     sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Aç: Deneme çubuk' }));
+    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
     const kalem = within(await screen.findByRole('table', { name: 'ST-2026-005 kalemleri' }));
     expect(basliklar(kalem)).toEqual(['kalem', 'miktar', 'alternatif']);
     expect(hucre(kalem, 'Deneme çubuk', 'alternatif')).toBe('Onayınızda');
@@ -794,7 +829,7 @@ describe('4086: ön talepler ve kalem listesi tablodur', () => {
       { id: '00000000-0000-4000-8000-000000000811', ad: 'Deneme çubuk', miktar: '24', birim: 'kg', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzeme, malzemeNo: 21, karsilik: { miktar: '9.7', birim: 'adet' } },
     ] })], toplam: 1 } satisfies TaleplerimCevabi)));
     sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByRole('button', { name: 'Aç: Deneme çubuk' }));
+    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
     const kalem = within(await screen.findByRole('table', { name: 'ST-2026-006 kalemleri' }));
     expect(hucre(kalem, 'Deneme çubuk', 'karsilik')).toBe(karsilikYaz({ miktar: '9.7', birim: 'adet' }));
     expect(kalem.queryByText('ORN-EN 573')).toBeNull();
