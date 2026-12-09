@@ -80,7 +80,7 @@ import {
   hataliNedenleri, hataliUstSiniri, sekmeKarari,
   isBasladiMi, basladiIletisi, BASLADI_ILETI_SURESI_MS, paketIletisiYenilemeIster, kayitIletisiYenilemeIster, KAYIT_ILETISI_BEKLEME_MS, GIZLI_SAAT_MS, sahaDevriIletisi,
   bildirimGorevi, numuneBildirimi, pencereBildirimleri,
-  cubukDugmeleri, telefonSekmeleri,
+  cubukDugmeleri, simdiTekrariMi, tekTusDuzeni, telefonSekmeleri,
 } from './kurallar.ts';
 import {
   BilgiCipi, CagriCipi, etiketSayisi, DurumDugmeleri, EtkinKart, GorevKarti, IsEtiketleri, IsSatiri, Konfeti, numuneBildirimleri, NumuneSeridi, PlanBandi,
@@ -99,7 +99,7 @@ import {
 import { KaliteGorunumu } from './KaliteGorunumu.tsx';
 import { DepoIsi, DepoSekmeleri, type DepoSekmesi } from './DepoIsleri.tsx';
 import { Ozetim, ozetimGorunur } from './Ozetim.tsx';
-import { EylemCubugu } from './EylemCubugu.tsx';
+import { TekTus } from './TekTus.tsx';
 import { BenimIslerimDugmesi, useIslerim } from './BenimIslerim.tsx';
 import { IsListesi, type ListeSuzgeci } from './IsListesi.tsx';
 import { IsAyrintisi, type AyrintiSekmesi } from './IsAyrintisi.tsx';
@@ -2087,9 +2087,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         </div>
       );
     })();
-    const cubuk = gor === 'prod' && uretir && !kaliteGorunumu
-      ? <EylemCubugu durum={o.state} pasif={!!o.empty || smartesIs} beklemede={bekletme !== null} eylem={(d) => act(d.eylem)} erken={erkenBirakti} tuslar={tuslar.filter((t) => t.simge !== 'minus' && t.simge !== 'layers' && !((smartesIs || smartesSayimi(o)) && t.ton === 'iyi'))} bilgi={smartesIs ? 'Üretim SmartES’ten' : smartesSayimi(o) ? 'Sayım SmartES’ten' : undefined} />
-      : null;
+    // 4294 (M14): tam ekran işte tek tuş; düzen (hangi düğme nerede, hangisi çizilmez) kurallar.ts tekTusDuzeni'nde.
+    const iyiTusu = tuslar.find((t) => t.ton === 'iyi') ?? null;
+    const hurdaTusu = tuslar.find((t) => t.simge === 'trash') ?? null;
+    const tekTus = tekTusDuzeni(o.state, { beklemede: bekletme !== null, hedefDolu: o.target > 0 && o.good >= o.target, hedefKipi, iyiVar: iyiTusu !== null, hurdaVar: hurdaTusu !== null, smartesSayim: smartesSayimi(o) });
+    const cubuk = gor === 'prod' && uretir && !kaliteGorunumu ? (
+      <TekTus pasif={!!o.empty || smartesIs} iyi={iyiTusu} hurda={hurdaTusu} eylem={(d) => act(d.eylem)} erken={erkenBirakti}
+        bilgi={smartesIs ? 'Üretim SmartES’ten' : smartesSayimi(o) ? 'Sayım SmartES’ten' : undefined} duzen={tekTus} />
+    ) : null;
     return (
       <div className="tc-ay1 tc-ay1-dar" data-durum={IS_DURUM_RENGI(o.state)} data-dokunmatik="" data-cubuk={cubuk || depoIsi ? '' : undefined} data-uygulama="">
         {(() => { const ust = (<header className="tc-ay1-mobil-ust">
@@ -2141,7 +2146,7 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
               </div>
               {uyariSeridi}
               {/* 685, 702: sayaç ilk ekrandadır; üstünde yalnız tek satırlık Şimdi ve numune şeridi. Bekleyen işte Şimdi'deki "İşi başlat" tekrarı yok (çubukta var). */}
-              {o.state === 'queued' && task?.act === 'start' ? null : simdiSeridi(true)}
+              {(o.state === 'queued' && task?.act === 'start') || (cubuk !== null && simdiTekrariMi(tekTus, task?.act)) ? null : simdiSeridi(true)}
               {kaliteGorunumu ?? sayac}
               {durumDugmeleri(true)}
             </div>

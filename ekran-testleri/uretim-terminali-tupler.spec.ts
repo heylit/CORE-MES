@@ -211,12 +211,13 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     await olc(page);
   });
 
-  test('telefonda ileti İyi +1 ve Hatalı düğmelerini örtmez', async ({ page, ac }, bilgi) => {
+  // 4294 D3 (M14): bekleyen işte İyi +1 ve Hatalı yoktur (tek tuş); ileti alt bölgedeki eylem düğmelerinin hiçbirini örtmez.
+  test('telefonda ileti alt bölgedeki eylem düğmelerini örtmez', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon düzeni');
     await kur(page, true);
     await ac('/uretim-terminali');
-    const iyi = page.getByRole('button', { name: /İyi \+1/ }).first();
-    await expect(iyi).toBeVisible({ timeout: 15_000 });
+    const eylemler = page.getByRole('group', { name: 'İş eylemleri' });
+    await expect(eylemler.getByRole('button', { name: /İşi Başlat/ })).toBeVisible({ timeout: 15_000 });
     // Bildirim kutusunun yerini ortak bildirim stili verir; içerik uzun bir iletiyle doldurulur.
     await page.evaluate(() => {
       let k = document.querySelector('.tc-bildirimler');
@@ -225,9 +226,11 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     });
     const ileti = await page.locator('.tc-bildirim').first().boundingBox();
     expect(ileti).not.toBeNull();
-    for (const ad of [/İyi \+1/, /^Hatalı/]) {
-      const d = await page.getByRole('button', { name: ad }).first().boundingBox();
-      expect(ileti !== null && d !== null && kesisir(ileti, d), 'ileti sayım düğmesini örtüyor').toBe(false);
+    const dugmeler = await eylemler.getByRole('button').all();
+    expect(dugmeler.length).toBeGreaterThan(0);
+    for (const dg of dugmeler) {
+      const d = await dg.boundingBox();
+      expect(ileti !== null && d !== null && kesisir(ileti, d), `ileti ${await dg.getAttribute('aria-label') ?? await dg.textContent() ?? ''} düğmesini örtüyor`).toBe(false);
     }
   });
 });

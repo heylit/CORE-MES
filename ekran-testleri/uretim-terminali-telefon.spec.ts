@@ -447,6 +447,100 @@ test.describe('tam ekran iş (sürüm 3)', () => {
   });
 });
 
+// 4294 (M14) tek tuş: üst sırada geniş tuş (iş sürerken yanında yuvarlak Duraklat), altında ikincil küçük düğmeler; çalışmayan düğme yok.
+test.describe('tek tuş (M14)', () => {
+  test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name === 'g1280', 'geniş ekran düzeni değişmez'); });
+  const grup = (page: Page) => page.locator('.tc-ay1-alt').getByRole('group', { name: 'İş eylemleri' });
+  const adlar = (page: Page, sira: string) => grup(page).locator(`${sira} button`).evaluateAll((l) => l.map((b) => b.getAttribute('aria-label') ?? (b.textContent ?? '').trim()));
+
+  test('bekleyen işte yalnız geniş İşi Başlat ve Hazırlık; geniş tuş üstte büyük, ikincil düğme dokunma ölçüsünde', async ({ page, ac: git }) => {
+    await ac(page, git);
+    expect(await adlar(page, '.tc-ay1-tektus-genis')).toEqual(['İşi Başlat']);
+    expect(await adlar(page, '.tc-ay1-tektus-alt')).toEqual(['Hazırlık']);
+    await expect(grup(page).getByRole('button', { name: /Bitir|İyi \+1|Hurda/ })).toHaveCount(0);
+    const genis = (await grup(page).getByRole('button', { name: 'İşi Başlat' }).boundingBox())!;
+    const ikincil = (await grup(page).getByRole('button', { name: 'Hazırlık' }).boundingBox())!;
+    expect(genis.height).toBeGreaterThanOrEqual(56);
+    expect(genis.height).toBeGreaterThan(ikincil.height);
+    expect(ikincil.height).toBeGreaterThanOrEqual(44);
+    expect(genis.y + genis.height).toBeLessThanOrEqual(ikincil.y);
+  });
+
+  for (const buyuk of [false, true]) test(`iş sürerken geniş İyi +1, sağında yuvarlak Duraklat, altta Hurda +1, Bitir, Durdur; taşma yok${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+    await ac(page, git, buyuk);
+    await grup(page).getByRole('button', { name: 'İşi Başlat' }).click();
+    const iyi = grup(page).locator('.tc-ay1-tektus-genis').getByRole('button', { name: 'İyi +1' });
+    await expect(iyi).toBeVisible({ timeout: 10_000 });
+    expect(await adlar(page, '.tc-ay1-tektus-yuvarlak')).toEqual(['Duraklat']);
+    expect(await adlar(page, '.tc-ay1-tektus-alt')).toEqual(['Hurda +1', 'Bitir, basılı tutun', 'Durdur']);
+    const i = (await iyi.boundingBox())!, d = (await grup(page).getByRole('button', { name: 'Duraklat' }).boundingBox())!;
+    expect(d.x, 'Duraklat İyi +1\'in sağında').toBeGreaterThanOrEqual(i.x + i.width);
+    expect(i.width, 'geniş tuş Duraklat\'tan geniş').toBeGreaterThan(d.width);
+    // Yuvarlak tuşun yazısı kenara değmez (%130'da tuş genişler).
+    const yp = await grup(page).locator('.tc-ay1-tektus-yuvarlak button').evaluate((b) => {
+      const r = document.createRange(); r.selectNodeContents(b); const y = r.getBoundingClientRect(), k = b.getBoundingClientRect();
+      return Math.min(y.left - k.left, k.right - y.right);
+    });
+    expect(yp, 'Duraklat yazısının iç payı').toBeGreaterThanOrEqual(4);
+    // Geniş tuş ile yuvarlak Duraklat üst satırı doldurur: Duraklat satırın sağ ucunda.
+    const ust = (await grup(page).locator('.tc-ay1-tektus-ust').boundingBox())!;
+    expect(ust.x + ust.width - (d.x + d.width), 'Duraklat sağ uçta').toBeLessThanOrEqual(2);
+    // Etiketler düğmeden taşmaz (%130'da iki satıra iner), düğmeler ekranın içinde.
+    const tasan = await grup(page).locator('button').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent));
+    expect(tasan).toEqual([]);
+    for (const b of await grup(page).locator('button').all()) {
+      const k = (await b.boundingBox())!;
+      expect(k.x).toBeGreaterThanOrEqual(0);
+      expect(k.x + k.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    }
+    // Geniş tuş sayımı gönderir. Örnek paketin emir bağı yok: sunucu sayımı reddeder ve sayı geri alınır; ölçülen sayım isteğidir.
+    const sayim = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/kayitlar/counts/ekle'));
+    await iyi.click();
+    await sayim;
+  });
+
+  test('duraklamış işte geniş Devam Et; Duraklat dokunuşla duraklatır', async ({ page, ac: git }) => {
+    await ac(page, git);
+    await grup(page).getByRole('button', { name: 'İşi Başlat' }).click();
+    await grup(page).getByRole('button', { name: 'Duraklat' }).click();
+    await expect(grup(page).locator('.tc-ay1-tektus-genis').getByRole('button', { name: 'Devam Et' })).toBeVisible({ timeout: 10_000 });
+    expect(await adlar(page, '.tc-ay1-tektus-yuvarlak')).toEqual([]);
+    await expect(grup(page).getByRole('button', { name: 'İyi +1' })).toHaveCount(0);
+    // Şimdi bandı "Devam et"i ikinci kez söylemez (geniş tuşta var).
+    await expect(page.locator('.tc-ay1-uretim .tc-ay1-simdi:visible')).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Devam [Ee]t$/ })).toHaveCount(1);
+  });
+
+  // Arayüz b1: emir bağlı işte hatalı sayısı okunmadıysa "—" nötr renkte (kırmızı değil), nedeni ipucunda.
+  test('hatalı sayısı okunmadığında "—" nötr renkte ve ipucu taşır', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await emirliAc(page, git);
+    const yan = page.locator('.tc-ay1-uretim .tc-sp-yan[data-bos]');
+    await expect(yan).toHaveAttribute('title', 'Hatalı sayısı okunamadı');
+    const renk = await yan.locator('b').evaluate((b) => {
+      const ol = (r: string) => { const e = document.createElement('span'); e.style.color = r; b.append(e); const c = getComputedStyle(e).color; e.remove(); return c; };
+      return { b: getComputedStyle(b).color, soluk: ol('var(--muted)'), kirmizi: ol('var(--stop)') };
+    });
+    expect(renk.b).toBe(renk.soluk);
+    expect(renk.b).not.toBe(renk.kirmizi);
+  });
+
+  // Arayüz b2: 360'ta "Teslim ed." tüpün iç kenarına değmez (iç pay).
+  test('tüp adı tüpün iç kenarına değmez', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await emirliAc(page, git);
+    const tupler = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
+    await expect.poll(() => tupler.count(), { timeout: 15_000 }).toBe(4);
+    const pay = await tupler.evaluateAll((l) => l.map((t) => {
+      const ad = t.querySelector('.tc-ay1-tup-kisa, .tc-ay1-gosterge-ad')!;
+      const r = document.createRange(); r.selectNodeContents(ad);
+      const yazi = r.getBoundingClientRect(), kutu = t.getBoundingClientRect(), kenar = parseFloat(getComputedStyle(t).borderRightWidth);
+      return Math.round((kutu.right - kenar - yazi.right) * 10) / 10;
+    }));
+    for (const p of pay) expect(p, JSON.stringify(pay)).toBeGreaterThanOrEqual(4);
+  });
+});
+
 test('dik tablette büyük sayı paneli doldurur, sayı büyür', async ({ page, ac: git }, bilgi) => {
   test.skip(bilgi.project.name !== 'g768', 'yalnız dik tablet');
   await ac(page, git);
