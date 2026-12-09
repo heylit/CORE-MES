@@ -762,3 +762,23 @@ test('geniş ekranda Şimdi şeridinin düğmeleri üst üste binmez, yazıları
   for (const k of kutular) expect(k.tasar, JSON.stringify(k)).toBe(false);
   for (let i = 1; i < kutular.length; i++) expect(kutular[i]!.sol, JSON.stringify(kutular)).toBeGreaterThanOrEqual(kutular[i - 1]!.sag);
 });
+
+// Gözden geçirme 09.12: 1280'de (kabuk menüsü açık) terminal şeridi kabuğun üst çubuğundaki zil ve hesap düğmelerine taşıyordu; saat zilin üstüne biniyordu.
+for (const mc of [null, 'ORN-CNC-TORNA-T12-YATAY']) test(`geniş ekranda üst şerit kabuğun düğmelerine taşmaz, saat zile binmez${mc ? ' (uzun makine kodu)' : ''}`, async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'yalnız geniş');
+  if (mc) {
+    const t = String(Date.now());
+    await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), mc, id: `${t}-${String(n)}` } })) } }));
+  }
+  await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+  await git('/uretim-terminali');
+  const saat = page.locator('.tc-ay1-kabukta .tc-ay1-saat');
+  await expect(saat).toBeVisible({ timeout: 20_000 });
+  if (mc) await expect(page.locator('.tc-ay1-kabukta').getByText(mc)).toBeVisible({ timeout: 15_000 });
+  const o = await saat.evaluate((e) => {
+    const serit = e.closest('header')!, zil = document.querySelector('.tc-bildirim-zil');
+    return { tasma: serit.scrollWidth - serit.clientWidth, saatSag: e.getBoundingClientRect().right, zilSol: zil ? zil.getBoundingClientRect().left : Infinity };
+  });
+  expect(o.tasma, JSON.stringify(o)).toBeLessThanOrEqual(0);
+  expect(o.saatSag, JSON.stringify(o)).toBeLessThanOrEqual(o.zilSol);
+});
