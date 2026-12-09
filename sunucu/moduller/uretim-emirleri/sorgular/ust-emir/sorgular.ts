@@ -576,6 +576,10 @@ export function terminKarariYaz(db: Db, k: { emirId: number; termin: string; kar
 }
 // Teslim termine yazılır ve bağ işaretlenir; kendiliğinden kayma yalnız başlamamış emirde çalışır (3244 b), başlamış emirde işaret
 // yalnız "teslim kalem terminidir" bilgisidir.
+// 4323 D3b: Bölme'de elle verilen parti teslimi; kalemin terminine bağlı değildir (elle değişen teslim gibi).
+export function teslimElleYaz(db: Db, id: number, teslim: string): Promise<{ id: number } | null> {
+  return db.tek('UPDATE uretim_emri SET teslim = $2::date, teslim_bagli = false, surum = surum + 1 WHERE id = $1 RETURNING id', [id, teslim]);
+}
 export function teslimYaz(db: Db, id: number, surum: number, teslim: string): Promise<{ id: number } | null> {
   return db.tek('UPDATE uretim_emri SET teslim = $3::date, teslim_bagli = true, surum = surum + 1 WHERE id = $1 AND surum = $2 RETURNING id', [id, surum, teslim]);
 }

@@ -518,6 +518,7 @@ export async function sevkEdilecekKalemler(db: Db, idler: readonly number[] | nu
 }
 // 4323 D4a: takvim satırının kalemi (sevkiyat "takvim:<satır>" adayını açarken); satır yoksa null.
 export const takvimSatirininKalemi = sorgular.takvimSatirininKalemi;
+export const kalemTakviminiKilitle = sorgular.kalemTakviminiKilitle;
 
 export const siparisOzeti = async (db: Db): Promise<SiparisOzetiCevabi> =>
   sorgular.siparisOzetiSay(db, YAKLASAN_TERMIN_GUN, SIPARIS_OZETI_AY, await denemeIsaretliKimlikler(db, 'siparis'));

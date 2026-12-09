@@ -540,6 +540,12 @@ export const partilereDagitCevabi = z.object({
   emir: z.lazy(() => adimliEmirAyrintisi), altEmirIdleri: z.array(KIMLIK), ayriEmirIdleri: z.array(KIMLIK), anaIptal: z.boolean(),
 });
 
+// 4323 D3b: Bölme penceresinin varsayılan partileri: emrin sipariş kaleminin teslim takvimi (2+ satır, açık emre bağlı satır yok, tam adet).
+export const takvimPartileriCevabi = z.object({
+  partiler: z.array(z.object({ takvimId: KIMLIK, adet: z.number().int().positive(), termin: tarihSemasi })),
+});
+export type TakvimPartileriCevabi = z.output<typeof takvimPartileriCevabi>;
+
 export const planaAlGovdesi = z.object({ surum: surumSemasi }).strict();
 // 3576: `altlariyla` alt emirleriyle tek seferde iptaldir. Pencerede görülen açık alt emirler (`altEmirIdleri`, bütün ağaç) sunucudaki
 // ağaçla eşit olmalıdır; bayraksız çağrı bugünkü gibidir (açık kollu emir reddedilir).
@@ -622,6 +628,10 @@ export const partilereDagitGovdesi = z.object({
     emirTuru: z.enum(EMIR_TURLERI).optional(),
     // 3578: partinin elle seçilen rotası; rotası emrinkinden farklıysa parti ayrı emir olarak açılır.
     rotaId: KIMLIK.optional(),
+    // 4323 D3b: partinin teslimi; boşsa ana emrin teslimi (takvim satırına bağlıysa satırın termini).
+    teslim: tarihSemasi.nullable().optional(),
+    // 4323 D3b: siparişin teslim takvimi satırı; parti o satırın adedi kadardır, satıra ve terminine bağlanır.
+    takvimId: KIMLIK.optional(),
   }).strict()).min(2, 'En az 2 parti girin.').max(AZAMI_DAGITIM_PARTISI, `En çok ${String(AZAMI_DAGITIM_PARTISI)} parti girilir.`),
 }).strict();
 export const ekAdimGovdesi = ekAdimSemasi.extend({ surum: surumSemasi }).strict();

@@ -320,6 +320,15 @@ export interface TakvimSatiri { id: number; satir_id: number; sira: number; adet
 export async function takvimSatirininKalemi(db: Db, takvimId: number): Promise<number | null> {
   return (await db.tek<{ satir: number }>('SELECT satir_id AS satir FROM siparisler_teslim_takvimi WHERE id = $1', [takvimId]))?.satir ?? null;
 }
+// 4323 D3b (Risk n1): Bölme takvim satırına parti bağlarken siparişi paylaşımlı kilitler; sipariş düzenlemesi (FOR UPDATE) bağdan önce
+// ya da sonra sıraya girer, bağlı satırı görmeden silip bağı boşaltamaz. Sipariş kalemsizse boş.
+export async function kalemTakviminiKilitle(db: Db, satirId: number): Promise<{ id: number; adet: string; termin: string }[]> {
+  const s = await db.tek<{ id: number }>(
+    'SELECT s.id FROM siparisler_siparis s JOIN siparisler_siparis_satiri k ON k.siparis_id = s.id WHERE k.id = $1 FOR SHARE OF s', [satirId]);
+  if (s === null) return [];
+  return db.sorgu(
+    "SELECT id, adet::text AS adet, to_char(termin, 'YYYY-MM-DD') AS termin FROM siparisler_teslim_takvimi WHERE satir_id = $1 ORDER BY sira", [satirId]);
+}
 export function takvimleriGetir(db: Db, satirIdleri: readonly number[]): Promise<TakvimSatiri[]> {
   if (satirIdleri.length === 0) return Promise.resolve([]);
   return db.sorgu<TakvimSatiri>(
