@@ -250,6 +250,9 @@
   position: absolute; inset-inline: 0; inset-block-start: var(--b-3); block-size: var(--b-1); border-radius: var(--yari-1); opacity: .8;
   background: linear-gradient(90deg, var(--stop) 0 15%, var(--run) 15% 85%, var(--stop) 85%);
 }
+/* Tek taraflı sınırda (4207 3b) boş taraf sınırsızdır: o uç kırmızı değil. */
+.tc-ay5-tolcubugu[data-tek="ust"] .tc-ay5-bant { background: linear-gradient(90deg, var(--run) 0 85%, var(--stop) 85%); }
+.tc-ay5-tolcubugu[data-tek="alt"] .tc-ay5-bant { background: linear-gradient(90deg, var(--stop) 0 15%, var(--run) 15%); }
 .tc-ay5-sinir { position: absolute; inset-block-end: 0; font-family: var(--font-mono); font-size: var(--yazi-xs); color: var(--muted); transform: translateX(-50%); }
 .tc-ay5-alt-sinir { inset-inline-start: 15%; } .tc-ay5-ust-sinir { inset-inline-start: 85%; }
 .tc-ay5-imlec {
