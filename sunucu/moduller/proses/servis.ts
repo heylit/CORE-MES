@@ -23,7 +23,7 @@ import {
 import { acikEmirler, malzemelerinAcikEmirleri } from '../uretim-emirleri/disari.ts';
 import {
   akisSayilari, apKurallariReddi, ncKimlikReddi, ncOnayReddi, ncOnayYeriReddi, onRotaBagReddi, onRotaNcReddi, ncYazimDurumu, pfmeaPanoOzeti, yayinEksikleri, YAYIN_EKSIK_ILETISI, pfmeaYapiReddi, zincirOgeReddi, ayniRevizyon, cizimHalkasi, eylemOnceligi, pfmeaReddi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar, revizyonKoduGecerliMi,
-  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaMaddeReddi, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
+  revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi, onRotaIstasyonu, onRotaKritiklikReddi, onRotaMaddeReddi, onRotaNcGerekir, onRotaOnayReddi, onRotaOzeti, onRotaReddi, onRotaYazimReddi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 import type { OperasyonGirdisi } from './kurallar.ts';
@@ -797,6 +797,8 @@ export async function onRotaMaddeleriKaydet(
   if (durumRed !== null) throw dogrulama(durumRed, 'durum');
   const maddeRed = onRotaMaddeReddi(govde.maddeler);
   if (maddeRed !== null) throw dogrulama(maddeRed, 'maddeler');
+  const kritiklikRed = onRotaKritiklikReddi(govde.maddeler, await sorgular.onRotaMaddeleri(db, id));
+  if (kritiklikRed !== null) throw dogrulama(kritiklikRed, 'maddeler');
   const s = await sorgular.onRotaSurumIlerlet(db, id, govde.surum, kisiId);
   if (s === null) throw eskiSurum();
   await sorgular.onRotaMaddeleriYaz(db, id, govde.maddeler);

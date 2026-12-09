@@ -115,6 +115,22 @@ describe('proses: ön rota eBOM maddeleri (gerçek PostgreSQL)', () => {
     assert.deepEqual((await maddeler(id)).maddeler.map((x) => x.maddeNo), [1], 'reddedilen yazım listeyi bozmaz');
   });
 
+  test('kritiklik düzeyi (4313 madde 4): yeni maddede 4 reddedilir; kayıtlı eski 37 değişmedikçe kayıt geçer, 50 yapılırsa reddedilir (400)', async () => {
+    const { id } = await tamam<{ id: number }>('proses', 'POST', '/proses/on-rotalar/ekle', govde());
+    const yol = `/proses/on-rotalar/${String(id)}/maddeler/kaydet`;
+    const yeni = await istek('proses', 'POST', yol, { surum: 1, maddeler: [madde(1, { kritiklik: 4 })] });
+    assert.equal(yeni.durum, 400);
+    assert.match(JSON.stringify(yeni.govde), /Madde 1: kritiklik 1, 2 ya da 3 olmalı/);
+    await tamam('proses', 'POST', yol, { surum: 1, maddeler: [madde(1, { kritiklik: 2 }), madde(4)] });
+    await o().sahip.sorgu('UPDATE proses_on_rota_maddesi SET kritiklik = 37 WHERE on_rota_id = $1 AND madde_no = 4', [id]);
+    await tamam('proses', 'POST', yol, { surum: 2, maddeler: [madde(1, { kritiklik: 3 }), madde(4, { kritiklik: 37, tur: 'Ölçü' })] });
+    assert.deepEqual((await maddeler(id)).maddeler.map((x) => [x.maddeNo, x.kritiklik, x.tur]), [[1, 3, null], [4, 37, 'Ölçü']], 'eski değer aynen kalır');
+    const degisen = await istek('proses', 'POST', yol, { surum: 3, maddeler: [madde(1, { kritiklik: 3 }), madde(4, { kritiklik: 50 })] });
+    assert.equal(degisen.durum, 400, 'eski değer değişince yeni kurala uyar');
+    assert.match(JSON.stringify(degisen.govde), /Madde 4: kritiklik/);
+    assert.deepEqual((await maddeler(id)).maddeler.map((x) => x.kritiklik), [3, 37], 'reddedilen yazım listeyi bozmaz');
+  });
+
   test('durum: onaylı ön rotanın maddesi değişince taslağa döner; rotaya aktarılmış ön rotanın maddesi yazılmaz', async () => {
     const { id } = await tamam<{ id: number }>('proses', 'POST', '/proses/on-rotalar/ekle', govde());
     await tamam('proses', 'POST', `/proses/on-rotalar/${String(id)}/onayla`, { surum: 1 });

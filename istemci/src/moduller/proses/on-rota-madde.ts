@@ -23,6 +23,27 @@ export const MADDE_SUTUNLARI: readonly MaddeSutunu[] = [
   { anahtar: 'talimat', baslik: 'Talimat', tur: 'metin', azami: 2000, uzun: true },
 ];
 
+// Kritiklik düzeyi (4313 madde 1): seçim listesi; kayıtta sayı durur. Sunucu kuralı (kurallar.ts ON_ROTA_KRITIKLIKLERI) aynı listeyi tutar.
+export const KRITIKLIKLER: readonly { deger: string; baslik: string }[] = [{ deger: '1', baslik: 'Kritik' }, { deger: '2', baslik: 'Önemli' }, { deger: '3', baslik: 'Standart' }];
+export const kritiklikAdi = (deger: string): string | null => {
+  const k = KRITIKLIKLER.find((x) => x.deger === deger.trim());
+  return k === undefined ? null : `${k.deger} · ${k.baslik}`;
+};
+// Excel'den gelen "2", "Önemli" ya da "2 · Önemli" aynı düzeydir; tanınmayan yazı olduğu gibi kalır (hatalı hücre olur).
+export function kritiklikCoz(x: string): string {
+  const t = x.trim();
+  const ad = KRITIKLIKLER.find((k) => k.baslik.toLocaleLowerCase('tr') === t.replace(/^\d+\s*·\s*/, '').toLocaleLowerCase('tr'));
+  if (ad !== undefined) return ad.deger;
+  const n = sayiCoz(t);
+  return n !== null && Number.isInteger(n) ? String(n) : t;
+}
+// Kayıtlı eski serbest sayı (4-99) aynı satırda değişmeden duruyor: kayıt geçer, satırda uyarı (madde 3).
+export function eskiKritiklik(t: MaddeTaslagi, kayitli: ReadonlyMap<string, string>): boolean {
+  const k = t.kritiklik.trim();
+  return k !== '' && kritiklikAdi(k) === null && kayitli.get(t.anahtar) === k;
+}
+export const kayitliKritiklikler = (sunucu: readonly MaddeTaslagi[]): ReadonlyMap<string, string> => new Map(sunucu.map((t) => [t.anahtar, t.kritiklik.trim()]));
+
 // Ekranda düzenlenen satır: her hücre metindir (yarım yazılmış sayı da tutulur); `anahtar` madde no değişse de satırı izler.
 export type MaddeTaslagi = { anahtar: string } & Record<MaddeAlani, string>;
 export type MaddeHatalari = Partial<Record<MaddeAlani, string>>;
@@ -53,6 +74,7 @@ export function sayiCoz(x: string): number | null {
 function hucreHatasi(s: MaddeSutunu, deger: string): string | undefined {
   const t = deger.trim();
   if (t === '') return s.zorunlu ? `${s.baslik} boş olamaz.` : undefined;
+  if (s.anahtar === 'kritiklik') return kritiklikAdi(t) === null ? `Kritiklik listede yok (${t}): 1 Kritik, 2 Önemli ya da 3 Standart seçin.` : undefined;
   if (s.tur === 'metin') return t.length > s.azami ? `${s.baslik} en çok ${String(s.azami)} karakter.` : undefined;
   const n = sayiCoz(t);
   if (n === null || Number.isNaN(n)) return `${s.baslik} sayı olmalı.`;
@@ -64,15 +86,16 @@ function hucreHatasi(s: MaddeSutunu, deger: string): string | undefined {
   return undefined;
 }
 
-// Satırın hücre hataları ve listedeki tekrar eden madde numarası (sunucu da reddeder; ekran kaydetmeden gösterir).
-export function hatalar(liste: readonly MaddeTaslagi[]): Map<string, MaddeHatalari> {
+// Satırın hücre hataları ve listedeki tekrar eden madde numarası (sunucu da reddeder; ekran kaydetmeden gösterir). Kayıtlı eski
+// kritiklik değişmedikçe hata değildir (eskiKritiklik uyarısı).
+export function hatalar(liste: readonly MaddeTaslagi[], kayitli: ReadonlyMap<string, string> = new Map()): Map<string, MaddeHatalari> {
   const sonuc = new Map<string, MaddeHatalari>();
   const sayac = new Map<string, number>();
   for (const t of liste) sayac.set(t.maddeNo.trim(), (sayac.get(t.maddeNo.trim()) ?? 0) + 1);
   for (const t of liste) {
     const h: MaddeHatalari = {};
     for (const s of MADDE_SUTUNLARI) {
-      const e = hucreHatasi(s, t[s.anahtar]);
+      const e = s.anahtar === 'kritiklik' && eskiKritiklik(t, kayitli) ? undefined : hucreHatasi(s, t[s.anahtar]);
       if (e !== undefined) h[s.anahtar] = e;
     }
     if (h.maddeNo === undefined && (sayac.get(t.maddeNo.trim()) ?? 0) > 1) h.maddeNo = `Madde ${t.maddeNo.trim()} tekrar ediyor.`;
@@ -165,7 +188,7 @@ export function yapistir(metin: string, mevcut: readonly MaddeTaslagi[], yeniAna
   let no = sonrakiNo(mevcut);
   const satirlar = veri.map((hucreler) => {
     const t = bosTaslak(yeniAnahtar(), 0);
-    sutunlar.forEach((a, i) => { if (a !== null) t[a] = (hucreler[i] ?? '').trim(); });
+    sutunlar.forEach((a, i) => { if (a !== null) t[a] = a === 'kritiklik' ? kritiklikCoz(hucreler[i] ?? '') : (hucreler[i] ?? '').trim(); });
     if (t.maddeNo === '' || t.maddeNo === '0') { t.maddeNo = String(Math.min(no, 9999)); no += 1; }
     return t;
   });

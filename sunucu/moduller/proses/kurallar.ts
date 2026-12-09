@@ -545,6 +545,23 @@ export function onRotaMaddeReddi(maddeler: readonly { maddeNo: number }[]): stri
   return null;
 }
 
+// Ön rota kritiklik düzeyi (4313 madde 1-4): 1 Kritik, 2 Önemli, 3 Standart (Kalite Merkezi'nin adları). Sözleşme ve vt 1-99 tutar;
+// daraltma burada: yeni ya da değişen maddede yalnız 1-3. Eski serbest sayı (4-99) aynı madde no'da aynen kalırsa kabul edilir
+// (engel varsayılanı uyarıyla geç; kayıtlı veri dönüştürülmez).
+export const ON_ROTA_KRITIKLIKLERI: readonly { deger: number; ad: string }[] = [{ deger: 1, ad: 'Kritik' }, { deger: 2, ad: 'Önemli' }, { deger: 3, ad: 'Standart' }];
+
+export function onRotaKritiklikReddi(
+  maddeler: readonly { maddeNo: number; kritiklik: number | null }[], kayitli: readonly { maddeNo: number; kritiklik: number | null }[],
+): string | null {
+  const eski = new Map(kayitli.map((m) => [m.maddeNo, m.kritiklik]));
+  for (const m of maddeler) {
+    if (m.kritiklik === null || ON_ROTA_KRITIKLIKLERI.some((k) => k.deger === m.kritiklik)) continue;
+    if (eski.get(m.maddeNo) === m.kritiklik) continue;
+    return `Madde ${String(m.maddeNo)}: kritiklik 1, 2 ya da 3 olmalı (1 Kritik, 2 Önemli, 3 Standart).`;
+  }
+  return null;
+}
+
 export function onRotaOnayReddi(durum: OnRotaDurumu, operasyonSayisi: number): string | null {
   if (durum !== 'taslak') return 'Yalnız taslak ön rota onaylanır.';
   if (operasyonSayisi === 0) return 'Operasyonu olmayan ön rota onaylanmaz.';

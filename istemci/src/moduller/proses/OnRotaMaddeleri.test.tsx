@@ -162,6 +162,92 @@ describe('eBOM madde listesi (4187 a)', () => {
     expect(screen.getByRole('button', { name: 'Kaydet (2 değişiklik)' })).toBeTruthy();
   });
 
+  it('kritiklik hücresi seçimdir (4313 madde 1-2): adıyla görünür, 2 · Önemli seçilince Kaydet 2 gönderir', async () => {
+    const govdeler = sunucuKur();
+    cizdir(true);
+    await tablo();
+    expect(hucre(1, 'Kritiklik').textContent).toBe('1 · Kritik');
+    expect(hucre(2, 'Kritiklik').textContent).toBe('—');
+    fireEvent.click(hucre(2, 'Kritiklik'));
+    const secim = screen.getByRole('combobox', { name: 'Madde 2 Kritiklik' });
+    expect(within(secim).getAllByRole('option').map((o) => o.textContent)).toEqual(['—', '1 · Kritik', '2 · Önemli', '3 · Standart']);
+    expect(screen.queryByRole('textbox', { name: 'Madde 2 Kritiklik' }), 'serbest sayı girdisi yok').toBeNull();
+    fireEvent.change(secim, { target: { value: '2' } });
+    fireEvent.blur(secim);
+    expect(hucre(2, 'Kritiklik').textContent).toBe('2 · Önemli');
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (1 değişiklik)' }));
+    await waitFor(() => { expect(govdeler).toHaveLength(1); });
+    const g = govdeler[0] as { maddeler: { maddeNo: number; kritiklik: number | null }[] };
+    expect(g.maddeler.map((m) => [m.maddeNo, m.kritiklik])).toEqual([[1, 1], [2, 2]]);
+  });
+
+  it('kayıtlı eski kritiklik (4313 madde 3): "(eski)" görünür, uyarı satırı çıkar, değişmeden kayıt geçer; başka değer seçilince listede kalır', async () => {
+    const govdeler = sunucuKur({ ...CEVAP, maddeler: [madde(1, { kritiklik: 37 }), madde(2)] });
+    cizdir(true);
+    await tablo();
+    expect(hucre(1, 'Kritiklik').textContent).toBe('37 (eski)');
+    expect(hucre(1, 'Kritiklik').getAttribute('data-hata'), 'eski değer hata sayılmaz').toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('1 maddede eski serbest kritiklik sayısı var');
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(hucre(2, 'Açıklama'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Madde 2 Açıklama' }), { target: { value: 'ORN- değişti' } });
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Madde 2 Açıklama' }), { key: 'Escape' });
+    fireEvent.click(hucre(2, 'Açıklama'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Madde 2 Açıklama' }), { target: { value: 'ORN- değişti' } });
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Madde 2 Açıklama' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (1 değişiklik)' }));
+    await waitFor(() => { expect(govdeler).toHaveLength(1); });
+    expect((govdeler[0] as { maddeler: { kritiklik: number | null }[] }).maddeler.map((m) => m.kritiklik)).toEqual([37, null]);
+    fireEvent.click(hucre(1, 'Kritiklik'));
+    const secim = screen.getByRole('combobox', { name: 'Madde 1 Kritiklik' });
+    expect(within(secim).getAllByRole('option').map((o) => o.textContent)).toEqual(['—', '1 · Kritik', '2 · Önemli', '3 · Standart', '37 (eski)']);
+    fireEvent.change(secim, { target: { value: '3' } });
+    fireEvent.blur(secim);
+    expect(hucre(1, 'Kritiklik').textContent).toBe('3 · Standart');
+    expect(screen.queryByText(/eski serbest kritiklik/), 'eski kalmadı, uyarı gider').toBeNull();
+  });
+
+  it('yapıştırılan kritiklik (4313 madde 2): ad tanınır, liste dışı satır eklenmez; boş seçilebilir', async () => {
+    const govdeler = sunucuKur();
+    cizdir(true);
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: "Excel'den yapıştır" }));
+    fireEvent.change(screen.getByRole('textbox', { name: "Excel'den kopyaladığınız satırlar" }), {
+      target: { value: 'MADDE\tKRİTİKLİK\tAÇIKLAMA\n8\tÖnemli\tORN- yüzey\n9\t37\tORN- kaplama' },
+    });
+    expect(screen.getByRole('status').textContent).toContain('1 satır hatalı, eklenmez');
+    fireEvent.click(screen.getByRole('button', { name: '1 satırı ekle' }));
+    expect(hucre(8, 'Kritiklik').textContent).toBe('2 · Önemli');
+    expect(screen.queryByRole('button', { name: /^Madde 9 / })).toBeNull();
+    fireEvent.click(hucre(8, 'Kritiklik'));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Madde 8 Kritiklik' }), { target: { value: '' } });
+    fireEvent.blur(screen.getByRole('combobox', { name: 'Madde 8 Kritiklik' }));
+    expect(hucre(8, 'Kritiklik').textContent, 'boş seçilebilir').toBe('—');
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet/ }));
+    await waitFor(() => { expect(govdeler).toHaveLength(1); });
+    expect((govdeler[0] as { maddeler: { maddeNo: number; kritiklik: number | null }[] }).maddeler.map((m) => [m.maddeNo, m.kritiklik])).toEqual([[1, 1], [2, null], [8, null]]);
+  });
+
+  it('geri al ve boş veri (4313 Test bakışı): geri al taslağı siler, kayıtlı liste döner; madde yoksa boş iletisi', async () => {
+    sunucuKur();
+    cizdir(true);
+    await tablo();
+    fireEvent.click(hucre(1, 'Kritiklik'));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Madde 1 Kritiklik' }), { target: { value: '3' } });
+    fireEvent.blur(screen.getByRole('combobox', { name: 'Madde 1 Kritiklik' }));
+    fireEvent.click(screen.getByRole('button', { name: /Yeni madde:/ }));
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Madde 3 Açıklama' }), { key: 'Escape' });
+    expect(hucre(3, 'Kritiklik').textContent, 'yeni satırda kritiklik sıfır değil boş').toBe('—');
+    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri geri al' }));
+    expect(hucre(1, 'Kritiklik').textContent).toBe('1 · Kritik');
+    expect(screen.queryByRole('button', { name: /^Madde 3 / })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Kaydet \(/ })).toBeNull();
+    cleanup();
+    sunucuKur({ ...CEVAP, maddeler: [] });
+    cizdir(true);
+    expect(await screen.findByText('Madde yok. Excel tablonuzu yapıştırın ya da tek tek ekleyin.')).toBeTruthy();
+  });
+
   it('rotaya aktarılmış ön rotanın maddeleri yazana da salt okunur', async () => {
     sunucuKur({ ...CEVAP, durum: 'aktarildi' });
     cizdir(true);

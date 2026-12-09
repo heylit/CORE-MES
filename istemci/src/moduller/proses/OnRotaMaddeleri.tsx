@@ -1,36 +1,56 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { OnRotaMaddeleriCevabi, OnRotaMaddeleriKaydetGovdesi, OnRotaYazmaCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
-import { CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, Simge, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
+import { CokSatir, DurumKutusu, Dugme, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun, type TabloAraci } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { csvIndir } from '../../ortak/veri/csv.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import {
-  bosTaslak, degisiklikSayisi, govdeye, hatalar as hatalariBul, kopyala, MADDE_SUTUNLARI, sayiCoz, sonrakiNo, taslaktan, yapistir, type MaddeAlani, type MaddeSutunu, type MaddeTaslagi,
-  type Yapistirma,
+  bosTaslak, degisiklikSayisi, eskiKritiklik, govdeye, hatalar as hatalariBul, kayitliKritiklikler, kopyala, KRITIKLIKLER, kritiklikAdi, MADDE_SUTUNLARI, sayiCoz, sonrakiNo,
+  taslaktan, yapistir, type MaddeAlani, type MaddeSutunu, type MaddeTaslagi, type Yapistirma,
 } from './on-rota-madde.ts';
 import './proses.css';
 
 let sayac = 0;
 const yeniAnahtar = (): string => { sayac += 1; return `y${String(sayac)}`; };
-const SAYISAL: ReadonlySet<MaddeAlani> = new Set(['kritiklik', 'maddeNo', 'adet', 'ayarDk', 'islemDk']);
+const SAYISAL: ReadonlySet<MaddeAlani> = new Set(['maddeNo', 'adet', 'ayarDk', 'islemDk']);
+
+// Kritiklik seçenekleri (4313 madde 1); kayıtlı eski serbest sayı yalnız o satırda "(eski)" seçeneği olarak kalır (madde 3).
+const kritiklikSecenekleri = (eski: string | null) => [
+  ...KRITIKLIKLER.map((k) => ({ deger: k.deger, baslik: `${k.deger} · ${k.baslik}` })),
+  ...(eski === null ? [] : [{ deger: eski, baslik: `${eski} (eski)` }]),
+];
 
 interface Duzenleme { anahtar: string; alan: MaddeAlani; deger: string }
 
 // Hücre: yazabilen basınca girdiye döner; Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer, alandan çıkınca yazılır.
-function Hucre({ t, s, hata, yazabilir, duzenleme, basla, yaz, bitir }: {
-  t: MaddeTaslagi; s: MaddeSutunu; hata: string | undefined; yazabilir: boolean; duzenleme: Duzenleme | null;
+function Hucre({ t, s, hata, eski, yazabilir, duzenleme, basla, yaz, bitir }: {
+  t: MaddeTaslagi; s: MaddeSutunu; hata: string | undefined; eski: boolean; yazabilir: boolean; duzenleme: Duzenleme | null;
   basla: (alan: MaddeAlani) => void; yaz: (deger: string) => void; bitir: (yon: 'alt' | 'sag' | 'vazgec' | 'cik') => void;
 }) {
   const acik = duzenleme !== null && duzenleme.anahtar === t.anahtar && duzenleme.alan === s.anahtar;
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const ref = useRef<HTMLTextAreaElement & HTMLSelectElement>(null);
   // Tab ile sağa geçilen hücre yatay kayan tablonun dışında kalabilir; odaklanınca görünür alana gelir.
-  useEffect(() => { if (acik) { ref.current?.focus(); ref.current?.select(); ref.current?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' }); } }, [acik]);
+  useEffect(() => {
+    if (!acik) return;
+    ref.current?.focus();
+    if (ref.current instanceof HTMLTextAreaElement) ref.current.select();
+    ref.current?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+  }, [acik]);
   if (acik) {
-    const tus = (o: KeyboardEvent<HTMLTextAreaElement>) => {
+    const tus = (o: KeyboardEvent<HTMLElement>) => {
       if (o.key === 'Escape') { o.preventDefault(); bitir('vazgec'); } else if (o.key === 'Enter' && !o.shiftKey && !o.altKey) { o.preventDefault(); bitir('alt'); } else if (o.key === 'Tab' && !o.shiftKey) { o.preventDefault(); bitir('sag'); }
     };
+    if (s.anahtar === 'kritiklik') {
+      return (
+        <select ref={ref} className="tc-proses-om-girdi" aria-label={`Madde ${t.maddeNo} ${s.baslik}`} value={duzenleme.deger} aria-invalid={hata !== undefined || undefined}
+          onChange={(o) => { yaz(o.target.value); }} onKeyDown={tus} onBlur={() => { bitir('cik'); }}>
+          <option value="">—</option>
+          {kritiklikSecenekleri(eski ? t.kritiklik.trim() : null).map((k) => <option key={k.deger} value={k.deger}>{k.baslik}</option>)}
+        </select>
+      );
+    }
     return (
       <textarea ref={ref} className="tc-proses-om-girdi" aria-label={`Madde ${t.maddeNo} ${s.baslik}`} value={duzenleme.deger} rows={s.uzun ? 3 : 1}
         inputMode={SAYISAL.has(s.anahtar) ? 'decimal' : undefined} aria-invalid={hata !== undefined || undefined}
@@ -38,22 +58,30 @@ function Hucre({ t, s, hata, yazabilir, duzenleme, basla, yaz, bitir }: {
     );
   }
   const deger = t[s.anahtar];
-  const icerik = deger === '' ? <span className="tc-proses-om-bos">—</span> : s.anahtar === 'kritiklik' ? <Rozet ton="uyari" gorunum="cizgi">{deger}</Rozet> : deger;
+  const icerik = deger === '' ? <span className="tc-proses-om-bos">—</span>
+    : s.anahtar === 'kritiklik' ? <Rozet ton={eski || hata !== undefined ? 'hata' : 'uyari'} gorunum="cizgi">{kritiklikAdi(deger) ?? `${deger.trim()}${eski ? ' (eski)' : ''}`}</Rozet>
+    : deger;
   if (!yazabilir) return <span className="tc-proses-om-deger" data-hata={hata === undefined ? undefined : ''}>{icerik}</span>;
   return (
     <button type="button" className="tc-proses-om-deger" data-hata={hata === undefined ? undefined : ''} title={hata}
-      aria-label={`Madde ${t.maddeNo} ${s.baslik}: ${deger === '' ? 'boş' : deger}${hata === undefined ? '' : `. ${hata}`}`} onClick={() => { basla(s.anahtar); }}>
+      aria-label={`Madde ${t.maddeNo} ${s.baslik}: ${deger === '' ? 'boş' : s.anahtar === 'kritiklik' ? (kritiklikAdi(deger) ?? `${deger.trim()}${eski ? ' (eski)' : ''}`) : deger}${hata === undefined ? '' : `. ${hata}`}`}
+      onClick={() => { basla(s.anahtar); }}>
       {icerik}
     </button>
   );
 }
 
 // Telefonda (ve isteyene) satırın 15 alanı tek formda; değişiklik listeye yazılır, sunucuya Kaydet ile gider.
-function MaddeFormu({ t, hata, kapat, yaz }: { t: MaddeTaslagi; hata: Partial<Record<MaddeAlani, string>>; kapat: () => void; yaz: (alan: MaddeAlani, deger: string) => void }) {
+function MaddeFormu({ t, hata, eski, kapat, yaz }: {
+  t: MaddeTaslagi; hata: Partial<Record<MaddeAlani, string>>; eski: boolean; kapat: () => void; yaz: (alan: MaddeAlani, deger: string) => void;
+}) {
   return (
     <Pencere acik kapat={kapat} tur="yan" baslik={`Madde ${t.maddeNo} düzenle`} alt={<Dugme tur="birincil" simge="check" onClick={kapat}>Tamam</Dugme>}>
       <div className="tc-proses-om-form">
-        {MADDE_SUTUNLARI.map((s) => (s.uzun
+        {MADDE_SUTUNLARI.map((s) => (s.anahtar === 'kritiklik'
+          ? <Secim key={s.anahtar} etiket={s.baslik} value={t.kritiklik.trim()} hata={hata.kritiklik} bosSecenek="—"
+              secenekler={kritiklikSecenekleri(eski ? t.kritiklik.trim() : null)} onChange={(o) => { yaz('kritiklik', o.target.value); }} />
+          : s.uzun
           ? <CokSatir key={s.anahtar} etiket={s.baslik} value={t[s.anahtar]} hata={hata[s.anahtar]} required={s.zorunlu} onChange={(o) => { yaz(s.anahtar, o.target.value); }} />
           : <Girdi key={s.anahtar} etiket={s.baslik} value={t[s.anahtar]} hata={hata[s.anahtar]} required={s.zorunlu} inputMode={SAYISAL.has(s.anahtar) ? 'decimal' : undefined}
               onChange={(o) => { yaz(s.anahtar, o.target.value); }} />))}
@@ -123,7 +151,9 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
   const [istekKimligi, istekKimligiYaz] = useState(yeniIstekKimligi);
   const [arama, aramaYaz] = useState('');
   const gorunen = liste ?? sunucu;
-  const hata = useMemo(() => hatalariBul(gorunen), [gorunen]);
+  const kayitli = useMemo(() => kayitliKritiklikler(sunucu), [sunucu]);
+  const hata = useMemo(() => hatalariBul(gorunen, kayitli), [gorunen, kayitli]);
+  const eskiSayisi = gorunen.filter((t) => eskiKritiklik(t, kayitli)).length;
   const degisiklik = liste === null ? 0 : degisiklikSayisi(liste, sunucu);
   const kirli = degisiklik > 0;
   const aktarildi = sorgu.data?.durum === 'aktarildi';
@@ -188,7 +218,7 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
       kartta: s.anahtar === 'aciklama' || s.anahtar === 'islem' || s.anahtar === 'kritiklik' || s.anahtar === 'islemTuru' || s.anahtar === 'standart' ? true : undefined,
       csv: (t) => t[s.anahtar],
       hucre: (t) => (
-        <Hucre t={t} s={s} hata={hata.get(t.anahtar)?.[s.anahtar]} yazabilir={yazar} duzenleme={duzenleme}
+        <Hucre t={t} s={s} hata={hata.get(t.anahtar)?.[s.anahtar]} eski={s.anahtar === 'kritiklik' && eskiKritiklik(t, kayitli)} yazabilir={yazar} duzenleme={duzenleme}
           basla={(alan) => { duzenlemeYaz({ anahtar: t.anahtar, alan, deger: t[alan] }); }}
           yaz={(deger) => { duzenlemeYaz((d) => (d === null ? d : { ...d, deger })); }} bitir={bitir} />
       ),
@@ -234,6 +264,11 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
       {aktarildi && <p className="tc-proses-not">Rotaya aktarılmış ön rotanın maddeleri değişmez.</p>}
       {yazar && <p className="tc-proses-om-ipucu" data-genis="">Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Sütun kenarı sürüklenince genişler.</p>}
       {yazar && <p className="tc-proses-om-ipucu" data-dar="">Maddeyi kalem düğmesiyle formda düzenleyin.</p>}
+      {eskiSayisi > 0 && (
+        <p className="tc-proses-uyari" data-ton="uyari" role="status">
+          {eskiSayisi} maddede eski serbest kritiklik sayısı var; değişmedikçe kayıt geçer. Hücreden 1 Kritik, 2 Önemli ya da 3 Standart seçince düzelir.
+        </p>
+      )}
       {ilkHata !== null && (
         <p className="tc-proses-uyari" data-ton="hata" role="alert">
           {hata.size} maddede hatalı hücre var; kaydetmeden önce kırmızı hücreleri düzeltin. Madde {ilkHata.no} · {ilkHata.ileti}
@@ -253,7 +288,7 @@ export function OnRotaMaddeleri({ id, tanim, yazabilir }: { id: number; tanim: s
         </button>
       )}
       {formdaki !== undefined && (
-        <MaddeFormu t={formdaki} hata={hata.get(formdaki.anahtar) ?? {}} kapat={() => { formYaz(null); }} yaz={(alan, deger) => { hucreYaz(formdaki.anahtar, alan, deger); }} />
+        <MaddeFormu t={formdaki} hata={hata.get(formdaki.anahtar) ?? {}} eski={eskiKritiklik(formdaki, kayitli)} kapat={() => { formYaz(null); }} yaz={(alan, deger) => { hucreYaz(formdaki.anahtar, alan, deger); }} />
       )}
       {yapistirilan !== null && (
         <YapistirPenceresi mevcut={gorunen} ilk={yapistirilan} kapat={() => { yapistirilanYaz(null); }} ekle={(s) => { degistir((l) => [...l, ...s]); yapistirilanYaz(null); }} />
