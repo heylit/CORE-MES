@@ -3,24 +3,16 @@
 // "Hazır olunca düşecek" grubunda nedeniyle görünür, böylece bırakan kişi kalemi kaybetmez.
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import type { Bekleyen, IsGovdesi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Bekleyen, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, Rozet, Simge, useBildirim } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
-import { BeklemeListesi, bekleyenBasligi } from './BeklemeListesi.tsx';
+import { BeklemeListesi } from './BeklemeListesi.tsx';
 import { bugun, gunAdi, miktarMetni, tarihMetni } from './bicim.ts';
 import { donemAraligi } from './tum-isler.ts';
 import { useBekleyenler, useIsKomutu, useKalemKomutu, useTumIsler } from './veri.ts';
 
-// Noktası belli kayıt formsuz işe çevrilir; yük bilinmez (fason gönderimindeki gibi 1 palet), planlayıcı satırdan düzeltir.
-export function hizliIsGovdesi(b: Bekleyen, tarih: string): IsGovdesi | null {
-  if (b.noktaId === null) return null;
-  const gidis = b.yon === 'gidis';
-  return {
-    tarih, tur: gidis ? 'teslimat' : 'alim', alisNoktasiId: gidis ? null : b.noktaId, birakisNoktasiId: gidis ? b.noktaId : null,
-    agirlikKilogram: 0, paletSayisi: 1, durakSuresiDakika: null, alisEnErken: null, alisEnGec: null, birakisEnErken: null, birakisEnGec: null,
-    belgeNo: null, aciklama: [bekleyenBasligi(b), b.adet === null ? null : miktarMetni(b.adet, b.birim), b.emirNo ?? b.talepNo].filter(Boolean).join(' · ') || null, sabitAracId: null,
-  };
-}
+export { hizliIsGovdesi } from '#paylasilan/sevkiyat-is.ts';
+import { hizliIsGovdesi } from '#paylasilan/sevkiyat-is.ts';
 
 const kalemAdi = (r: TumIsSatiri): string => r.malzemeAd ?? r.aciklama ?? r.emirNo ?? r.siparisNo ?? 'Kalem';
 

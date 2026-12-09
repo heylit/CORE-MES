@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, HaritaCevabi, IsBelgeNoGovdesi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi,
+  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -11,6 +11,7 @@ import { api } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { tasimaGovdesi } from './hafta-gorunumu.ts';
 
 // Sunucuda tekrar korumalı komut (kayıt açan ve durum değiştiren uçlar): cevabı yitirilen gönderim aynı kimlikle yeniden
 // denenir. Sonucu bilinmeden tükenen komutu kullanıcı elle yeniden gönderirse de aynı kimlik gider, yoksa ağ dönünce ikinci
@@ -159,6 +160,36 @@ export type KalemKomutu =
   | { tur: 'elle'; govde: ElleKalemGovdesi }
   | { tur: 'tasima'; kalemId: number; tasima: Tasima }
   | { tur: 'tetikle' | 'tetigi-geri-al'; isId: number };
+
+// 4316 Plana al: kalem serbest bırakılır ve güne iş olur; hafta, tüm işler, bekleme listesi ve gün planı yenilenir.
+export function usePlanaAl() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (govde: PlanaAlGovdesi) => korumaliPost<PlanaAlCevabi>('/sevkiyat/tum-isler/plana-al', govde),
+    onSuccess: () => {
+      for (const anahtar of [['sevkiyat', 'hafta'], ['sevkiyat', 'tum-isler'], anahtarlar.bekleyenler, ['sevkiyat', 'plan']]) void istemci.invalidateQueries({ queryKey: anahtar });
+    },
+  });
+}
+
+// 4316 K4: havuzdaki iş başka güne taşınır. İşin son hali kaynak günün planından okunur (sürüm dahil), var olan güncelleme ucuna gider.
+export function useIsTasi() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ isId, kaynak, hedef }: { isId: number; kaynak: string; hedef: string }) => {
+      const plan = await istemci.fetchQuery({ queryKey: anahtarlar.gunPlani(kaynak), queryFn: () => api.get<GunPlaniCevabi>(`/sevkiyat/planlar/${kaynak}`), staleTime: 0 });
+      const is = plan.isler.find((i) => i.id === isId);
+      if (!is) throw new IsBulunamadi();
+      return (await api.post<IsCevabi>(`/sevkiyat/isler/${String(isId)}/guncelle`, tasimaGovdesi(is, hedef))).is;
+    },
+    onSuccess: () => {
+      for (const anahtar of [['sevkiyat', 'hafta'], ['sevkiyat', 'tum-isler'], ['sevkiyat', 'plan']]) void istemci.invalidateQueries({ queryKey: anahtar });
+    },
+  });
+}
+export class IsBulunamadi extends Error {
+  constructor() { super('İş kaynak günün planında bulunamadı; liste yenilendi, yeniden deneyin.'); }
+}
 
 // Kalem bekleme listesine, işe ve depoya dokunur: tüm işler, bekleme listesi ve gün planları yenilenir.
 export function useKalemKomutu() {

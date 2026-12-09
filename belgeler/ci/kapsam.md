@@ -50,40 +50,47 @@ her parça kendi listesini (`ci-plan/<iş>-<parça>.txt`) indirir. Matris planda
   ulaşan değişiklikte de bütün sunucu ve Windows testleri koşar. Grafikte olmayan başka değişen dosya (kural metni gibi) onu yoluyla
   ya da adıyla anan testi seçer; klasörü `new URL('./<klasör>/', import.meta.url)` ile tarayan test o klasördeki her değişiklikte seçilir.
 - Görmediği bağlar: uç üzerinden HTTP çağrısı, SQL ile başka tabloya bakış, dizgeyle kurulan ithal. Bunların kırığı çekme isteğinde
-  değil saatlik tam koşuda görünür; canlı paket yalnız `windows-yesil` etiketli commit'ten çıktığı için canlıya geçmez.
-- Saatlik ve elle koşu: her dosya koşar. Ana dal gönderiminde yalnız Windows işinin bütün dosyaları koşar (aşağıda).
+  değil sonraki tam koşuda görünür; canlı paket yalnız `windows-yesil` etiketli commit'ten çıktığı için canlıya geçmez.
+- Tam koşu (saat diliminin ilk birleşmesi, zamanlı ve elle koşu): her dosya koşar. Öteki ana dal gönderimlerinde yalnız Windows işinin
+  bütün dosyaları koşar (aşağıda).
 - Bölme: ölçülmüş dosya süresiyle, en uzun dosya en hafif parçaya (LPT); eşitlikte ad sırası, plan her makinede aynıdır. Süreler
   ana daldaki koşularda ölçülür (sunucu ve Windows: `araclar/test-rapor-github.ts`, dosya sürecinin tamamı: açılış, ithal, üst düzey
-  bekleme dahil; ekran: playwright json raporu; gönderimde yalnız Windows, saatlikte hepsi) ve `sureler`
+  bekleme dahil; ekran: playwright json raporu; tam olmayan gönderimde yalnız Windows, tam koşuda hepsi) ve `sureler`
   işi önbelleğe (`ci-sureler-<koşu>`) yazar; plan en yenisini alır. Ölçüsü olmayan dosya bilinenlerin ortancasıdır; hiç ölçü yoksa
   sayıyla bölünür. İstemci süresi ölçülmez (iş kısa), sayıyla bölünür. Parça sayısının üst sınırı `PARCA`'dadır.
 
 ## Daraltılmayan durumlar
 
-- Saatlik koşu (`schedule`, dakika 17) ve elle koşu (`workflow_dispatch`): her iş bütün dosyalarıyla koşar, yalnız belge değişse de (4339).
-  Tam küme son tam koşudan bu yana birleşen her şeyi taşır. Saatlik koşuda ana dalın ucu zaten `windows-yesil` etiketliyse ağır
-  işler (Windows dahil) atlanır; etiket listesi okunamazsa `kapsam` düşer. Elle koşu her zaman tam koşar.
+- Tam koşu (4339): her iş bütün dosyalarıyla koşar, yalnız belge değişse de. Tam küme son tam koşudan bu yana birleşen her şeyi taşır.
+  - Saatte bir, gönderimde: birleşme commit'i ile ilk ebeveyni (önceki ana dal ucu) farklı UTC saat dilimindeyse (`kapsam` çıktısı
+    `tam=true`). Karar commit zamanlarından verilir; yeniden koşu aynı kararı verir.
+  - Zamanlı koşu (`schedule`, dakika 17) yalnız yedektir: bu depoda zamanlı tetikler 8-11 saat gecikiyor (09.12: günlük 03:17
+    akışı 12:05-14:36'da, haftalık 05:00 taraması 13:18-16:36'da başladı; saatlik akış ilk iki saatte hiç başlamadı). Birleşme
+    durunca ucu sonradan dener; uç zaten `windows-yesil` etiketliyse ağır işler (Windows dahil) atlanır; etiket listesi okunamazsa
+    `kapsam` düşer.
+  - Elle koşu (`workflow_dispatch`): her zaman tam. Güncelleme penceresi günü uç etiketsizse kullanılır.
 - Boş fark: her iş koşar.
 
 ## Ana dal gönderimi ve iptal (4339; 3045 a ve 4134 a'nın yerine)
 
 - Çekme isteği: koşunun tamamı iptal edilir. `concurrency.group` ref'tir; `cancel-in-progress` yalnız `pull_request` olayında açıktır.
-- Ana dal: hiçbir koşu ve hiçbir iş iptal edilmez. Grup olay ve commit sha'sıdır: saatlik koşu aynı commit'in gönderim koşusunu
+- Ana dal: hiçbir koşu ve hiçbir iş iptal edilmez. Grup olay ve commit sha'sıdır: zamanlı koşu aynı commit'in gönderim koşusunu
   beklemez. İş düzeyinde iptal grubu yoktur.
 - Ana dal gönderimi (her birleşme): `kapsam`, `tip`, `denetim` (göç damgası dahil), `lint`, `windows` (bütün Windows kümesi),
-  `windows-butunluk` ve `kontrol`. Linux'taki ağır işler (`istemci-test`, `sunucu-test`, `ekran`) koşmaz: birleşmeden hemen sonra
+  `windows-butunluk` ve `kontrol`. Linux'taki ağır işler (`istemci-test`, `sunucu-test`, `ekran`) yalnız saat diliminin ilk
+  birleşmesinde koşar; ötekilerde koşmazlar: birleşmeden hemen sonra
   sıradaki trenin çekme isteğiyle aynı koşucuları (aynı anda en çok 40 iş) paylaşıp onu ~11 dk bekletiyorlardı (09.12 ölçümü).
   Birleşen ağaç çekme isteğinde, güncel ana dalın üstünde (dal koruması strict) daraltılmış seçimle zaten koşmuştur.
 - "Bitti": birleşme commit'inin gönderim koşusu (`kontrol`) yeşil. Canlı paket ise `windows-yesil` etiketli commit'ten çıkar.
 - `windows` (3018 a) en çok altı parçalıdır ve iptal edilmez: her ana dal commit'inin kendi Windows sonucu vardır. Dosyalar plandan gelir; her parça node'a verdiği dosya listesini günlüğe yazar ve yalnız testleri yeşil bitince yükler; `windows-butunluk` her parçanın listesini arar, birleşimini planla, ana dalda ayrıca aynı desenlerin bulduğu tam kümeyle karşılaştırır (eksik, fazla ya da iki parçada koşan dosya kırmızı). Etiket `windows-butunluk` yeşilken konur. Kırmızı Windows'ta bozan birleşme, son yeşilden sonraki ilk kırmızı koşunun commit'idir; aynı kırmızı parçayı yerelde koşmak için o parçanın günlüğündeki dosya listesi kullanılır.
 - Ağır işi elle iptal edilen koşuda `kontrol` kırmızıdır; tam küme için elle koşu başlatılır.
-- Bedel: daraltılmış seçimin görmediği bir kırılma (yukarıda "Görmediği bağlar") en geç saatlik tam koşuda görünür; bozan birleşme son
+- Bedel: daraltılmış seçimin görmediği bir kırılma (yukarıda "Görmediği bağlar") sonraki tam koşuda (en geç bir sonraki saat diliminin ilk birleşmesinde) görünür; bozan birleşme son
   tam yeşilden bu yana birleşenlerin arasındadır, tek commit'e inmez. Eski bir commit'i denemek için elle koşu kullanılır.
 
 ## Windows yeşili etiketi (2964)
 
-- Ana dalda tam kümenin koştuğu koşuda (saatlik ya da elle; gönderim koşusu değil, 4339) `windows`, `windows-butunluk` ve `kontrol` işleri yeşil biterse `windows-yesil` işi o commit'e kalıcı etiket koyar: `windows-yesil/<commit zamanı UTC, YYYYAAGG-SSDD>-<sha ilk 8>`. Etiket açıklamasında koşunun bağlantısı vardır.
-- İptal edilen ya da kırmızı koşuda iş atlanır, etiket konmaz. Etiketi olmayan commit "tam küme o commit'te koşmadı, kırmızı bitti ya da iptal edildi" demektir; saatlik koşu yalnız ana dalın ucunu dener.
+- Ana dalda tam kümenin koştuğu koşuda (saat diliminin ilk birleşmesi, zamanlı ya da elle; 4339) `windows`, `windows-butunluk` ve `kontrol` işleri yeşil biterse `windows-yesil` işi o commit'e kalıcı etiket koyar: `windows-yesil/<commit zamanı UTC, YYYYAAGG-SSDD>-<sha ilk 8>`. Etiket açıklamasında koşunun bağlantısı vardır.
+- İptal edilen ya da kırmızı koşuda iş atlanır, etiket konmaz. Etiketi olmayan commit "tam küme o commit'te koşmadı, kırmızı bitti ya da iptal edildi" demektir; zamanlı ve elle koşu yalnız ana dalın ucunu dener.
 - Etiket commit başına ayrıdır ve taşınmaz: zorla gönderme ya da silme yoktur. Aynı commit'in yeniden koşusu ikinci etiket açmaz.
 - Son Windows yeşili: `git fetch --tags && git describe --tags --abbrev=0 --first-parent --match 'windows-yesil/*' origin/main`. Hepsi: `git tag -l 'windows-yesil/*'` (ad sırası zaman sırasıdır). Canlı ve güncelleme paketi yalnız etiketli commit'ten çıkar.
 - Dosyanın üst düzey yetkisi yalnız okumadır (`contents: read`, `pull-requests: read`); yazma (`contents: write`) yalnız bu iştedir.

@@ -351,4 +351,11 @@
 .sa-kalem-kart .sa-nerede { grid-column: 1 / -1; }
 .sa-kalem-alt { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 var(--b-3); color: var(--muted); font-size: var(--yazi-xs); }
 .sa-kalem-alt .sa-talep-kalem-hucre { display: inline-flex; flex-direction: row; gap: var(--b-1); }
-.sa-kalem-ayrinti-dugme, .sa-kalem-ayrinti { grid-column: 1 / -1; min-width: 0; }
+.sa-kalem-ayrinti-dugme { grid-column: 1 / -1; min-width: 0; }
+/* Kalemin yan penceresi: üstte adım şeridi ve geliş bilgisi, altta talebin ayrıntısı. */
+.sa-kalem-pencere { display: grid; gap: var(--b-3); min-width: 0; }
+.sa-kalem-pencere > h3 { margin: 0; font-size: var(--yazi-s); }
+.sa-kalem-pencere-ozet { display: grid; gap: var(--b-2); min-width: 0; }
+.sa-kalem-pencere-ozet > p { margin: 0; }
+.sa-kalem-pencere-ozet .tc-asamalar { margin: 0; }
+.sa-kalem-pencere-ozet .sa-talep-kalem-hucre { display: inline-flex; flex-flow: row wrap; gap: var(--b-1) var(--b-2); }

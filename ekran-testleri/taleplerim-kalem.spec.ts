@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import type { Talebim, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
+import type { Talebim, TalepCizimleriCevabi, TaleplerimCevabi } from '#paylasilan/sozlesme/satin-alma.ts';
 import { expect, tasmaOlc, test } from './ortak.ts';
 
 // Taleplerim kalem kalemdir. Dar ekranda (1023 ve altı: telefon ve 768) tablo yerine kalem kartı çıkar ve kalem adı kesilmez; geniş ekranda tablo yatay taşmaz.
@@ -20,6 +20,8 @@ const TALEPLER: Talebim[] = [
 ];
 async function ac(page: Page, git: (yol: string) => Promise<void>, talepler = TALEPLER) {
   await page.route('**/api/satin-alma-taleplerim*', (r) => r.fulfill({ json: { talepler, toplam: talepler.length } satisfies TaleplerimCevabi }));
+  // Uydurma talebin çizim listesi de uydurmadır; yan pencere gerçek sunucuya talep kimliği sormaz.
+  await page.route('**/api/satin-alma-talepleri/*/cizimler', (r) => r.fulfill({ json: { cizimler: [], kaldirilanlar: [] } satisfies TalepCizimleriCevabi }));
   await git('/taleplerim?bolum=liste');
 }
 
@@ -58,6 +60,25 @@ test.describe('Taleplerim kalem kalem', () => {
     await expect(page.getByText('ORN-Deneme rulman', { exact: true })).toBeVisible();
     await expect(page.getByText(UZUN, { exact: true })).toHaveCount(0);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  });
+
+  test('kaleme basınca yan pencere açılır; adım şeridi ve beklenen geliş görünür, pencere ekrana sığar, belge yana taşmaz', async ({ page, ac: git, ag }) => {
+    await ac(page, git);
+    const genislik = page.viewportSize()?.width ?? 1280;
+    await expect(page.getByText(UZUN, { exact: true })).toBeVisible({ timeout: 20_000 });
+    if (genislik < 1024) await page.locator('.sa-kalem-kart').filter({ hasText: UZUN }).getByRole('button', { name: 'Ayrıntı' }).click();
+    else await page.getByText(UZUN, { exact: true }).click();
+    const pencere = page.getByRole('dialog', { name: UZUN });
+    await expect(pencere).toBeVisible();
+    await expect(pencere.getByRole('list', { name: 'Kalemin adımları' })).toBeVisible();
+    await expect(pencere).toContainText('+10 gün');
+    await expect(pencere.getByRole('table', { name: 'ORN-ST-2026-001 kalemleri' })).toBeVisible();
+    const kutu = await pencere.boundingBox();
+    expect(kutu !== null && kutu.x >= 0 && kutu.x + kutu.width <= genislik + 1).toBe(true);
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await pencere.getByRole('button', { name: 'Kapat' }).click();
+    await expect(pencere).toHaveCount(0);
+    expect(ag.yazmalar).toEqual([]);
   });
 
   test('talep yokken boş durum ve Yeni talep düğmesi görünür', async ({ page, ac: git }) => {

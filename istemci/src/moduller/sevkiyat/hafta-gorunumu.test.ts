@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import type { HaftaGunu, HaftaOgesi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
-import { haftaGorunumu } from './hafta-gorunumu.ts';
+import type { HaftaGunu, HaftaOgesi, Is, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { haftaGorunumu, hedefPasifNedeni, tasimaGovdesi, tasinabilirMi } from './hafta-gorunumu.ts';
 
 const GUNLER: HaftaGunu[] = Array.from({ length: 7 }, (_, i) => ({ tarih: `2026-12-${String(7 + i).padStart(2, '0')}`, plan: 'yok', aracSayisi: 0 }));
 let no = 0;
@@ -53,5 +53,34 @@ describe('haftaGorunumu', () => {
   it('boş hafta: yedi boş gün', () => {
     const g = haftaGorunumu([], GUNLER, IKI);
     expect(g).toEqual({ serit: [], gecikmis: [], gunler: GUNLER.map((gun) => ({ gun, gidis: [], gelis: [] })) });
+  });
+});
+
+describe('gün taşıma (K4)', () => {
+  it('yalnız işi olan havuzdaki öğe taşınır; onaylı kaynak günde taşınmaz, plan bilinmiyorsa sunucu karar verir', () => {
+    expect(tasinabilirMi(oge({ isId: 5 }), 'taslak')).toBe(true);
+    expect(tasinabilirMi(oge({ isId: 5 }), null)).toBe(true);
+    expect(tasinabilirMi(oge({ isId: 5 }), 'onayli')).toBe(false);
+    expect(tasinabilirMi(oge({ isId: null }), 'yok')).toBe(false);
+    for (const durum of ['plana-alinacak', 'hazir-olunca', 'aracta', 'yolda', 'depoda', 'tamamlandi'] as const) expect(tasinabilirMi(oge({ isId: 5, durum }), 'yok')).toBe(false);
+  });
+  it('hedef gün: kendi günü, geçmiş gün ve onaylı plan pasif ve nedenli', () => {
+    const o = oge({ isId: 5, gun: '2026-12-10' });
+    const g = (tarih: string, plan: HaftaGunu['plan'] = 'yok'): HaftaGunu => ({ tarih, plan, aracSayisi: 0 });
+    expect(hedefPasifNedeni(o, g('2026-12-10'), '2026-12-09')).toBe('İşin şimdiki günü');
+    expect(hedefPasifNedeni(o, g('2026-12-08'), '2026-12-09')).toBe('Geçmiş gün');
+    expect(hedefPasifNedeni(o, g('2026-12-11', 'onayli'), '2026-12-09')).toBe('Plan onaylı');
+    expect(hedefPasifNedeni(o, g('2026-12-09', 'taslak'), '2026-12-09')).toBeNull();
+  });
+  it('taşıma gövdesi işin bütün alanlarını korur, yalnız günü değiştirir, sürümü taşır', () => {
+    const is: Is = {
+      id: 3, tarih: '2026-12-10', tur: 'aktarma', alisNoktasiId: 1, birakisNoktasiId: 2, agirlikKilogram: '7.25', paletSayisi: 3, durakSuresiDakika: 15,
+      alisEnErken: '08:00', alisEnGec: '10:00', birakisEnErken: null, birakisEnGec: '16:00', belgeNo: null, aciklama: 'ORN', sabitAracId: 9,
+      istenenTarih: '2026-12-10', durum: 'havuzda', yapilamadiSayisi: 0, sonNot: null, surum: 7,
+    };
+    expect(tasimaGovdesi(is, '2026-12-12')).toEqual({
+      tarih: '2026-12-12', tur: 'aktarma', alisNoktasiId: 1, birakisNoktasiId: 2, agirlikKilogram: 7.25, paletSayisi: 3, durakSuresiDakika: 15,
+      alisEnErken: '08:00', alisEnGec: '10:00', birakisEnErken: null, birakisEnGec: '16:00', belgeNo: null, aciklama: 'ORN', sabitAracId: 9, surum: 7,
+    });
   });
 });

@@ -7,7 +7,7 @@ import {
   aracCevabi, aracGovdesi, aracGuncelleGovdesi, araclarCevabi, aramaCevabi, aramaSorgusu, bekleyenBolCevabi, bekleyenBolGovdesi, bekleyenKaldirCevabi, bekleyenlerCevabi, dagitGovdesi, gunPlaniCevabi, haritaCevabi, idParametresi, isCevabi,
   isBelgeNoGovdesi, isDurumuGovdesi, isGovdesi, isGuncelleGovdesi, kaydetGovdesi, firmaAramaCevabi, firmaAramaSorgusu, konumOnerisiCevabi, konumOnerisiSorgusu, noktaCevabi, noktaGovdesi, noktaGuncelleGovdesi, noktalarCevabi, onayGovdesi, ozetCevabi, tarihParametresi, tekRotaCevabi, tekRotaSorgusu,
   trafikCevabi, trafikSorgusu, urunSevkleriCevabi, urunSevkleriSorgusu, elleKalemGovdesi, kalemCevabi, serbestBirakCevabi, serbestBirakGovdesi, tasimaGovdesi,
-  tumIslerCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
+  tumIslerCevabi, tumIslerSorgusu, haftaCevabi, haftaSorgusu, planaAlCevabi, planaAlGovdesi, soforKimligiDurumuCevabi, soforKimligiGovdesi, soforKimligiOkuCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { Arac, GunPlaniCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { aracMaliyetsiz, gunPlaniMaliyetsiz, korunanOranlar, MALIYET_OKUMA, SERBEST_BIRAKMA_ISLEMLERI, tekRotaMaliyetsiz } from './kurallar.ts';
@@ -16,6 +16,7 @@ import * as servis from './servis.ts';
 import type { HaritaKaynagi } from './servis.ts';
 import * as tumIsler from './tum-isler.ts';
 import { hafta } from './hafta.ts';
+import { planaAl } from './plana-al.ts';
 
 // Maliyet işlemi uçta değil alan düzeyinde denetlenir: ekran herkese açılır, rakam yalnız yetkiliye gider (180, 200 a).
 const maliyetGorur = (k: Kullanici): boolean => islemVarMi(k, MALIYET_OKUMA);
@@ -97,6 +98,11 @@ export function sevkiyatUclari(kaynak: HaritaKaynagi) {
     uc({
       yontem: 'POST', yol: '/sevkiyat/tum-isler/serbest-birak', yetki: { biri: SERBEST_BIRAKMA_ISLEMLERI }, tekrarKorumali: true, govde: serbestBirakGovdesi, cevap: serbestBirakCevabi,
       isle: async ({ db, govde, kullanici }) => ({ kalemIdleri: await tumIsler.serbestBirak(db, yazan(kullanici), govde) }),
+    }),
+    // 4316: Plana alınacak kalemi tek komutla güne iş yapar (serbest bırak + işe çevir); hazır olmayanda erken çıkış kuralı aynen.
+    uc({
+      yontem: 'POST', yol: '/sevkiyat/tum-isler/plana-al', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, govde: planaAlGovdesi, cevap: planaAlCevabi,
+      isle: ({ db, govde, kullanici }) => planaAl(db, yazan(kullanici), govde),
     }),
     uc({
       yontem: 'POST', yol: '/sevkiyat/tum-isler/elle', yetki: 'sevkiyat.is-yaz', tekrarKorumali: true, govde: elleKalemGovdesi, cevap: serbestBirakCevabi,

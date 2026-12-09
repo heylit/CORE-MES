@@ -1165,7 +1165,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     const y: UretimYazimi = { uretimEmriId: g.uretimEmriId, kisiId: g.kisiId, konumId, malzemeId, aciklama, kalite, isEmriId: g.isEmriId, kart, uyarilar: new Set() };
     const z = bilgi === null ? null : await elleZinciri(db, g.uretimEmriId, malzemeId, bilgi);
     await korumali(async () => { if (fark > 0n) await uretimAdiminiYaz(db, y, plan, z); else await uretimAdiminiGeriAl(db, y, plan, z); });
-    if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId);
+    if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
     return { uyari: y.uyarilar!.size === 0 ? null : [...y.uyarilar!].join(' ') };
   }
   // Girdisiz rotada ara adım ürün girmez: emrin ürünü rotanın sonunda çıkar; yoksa her adımın sayımı mamulü yeniden ekler.
@@ -1207,7 +1207,7 @@ export async function uretimSayimiYansit(db: Db, g: UretimSayimiYansimasi): Prom
     for (const d of plan.donusumler) await statuCevir(db, g.kisiId, { malzemeId, konumId, ...d, aciklama, uretimEmriId: g.uretimEmriId });
     for (const x of plan.geriAlinacaklar) await uretimGirisiniDus(db, g.kisiId, { malzemeId, konumId, uretimEmriId: g.uretimEmriId, ...x, aciklama });
   });
-  if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId);
+  if (fark > 0n && bilgi?.sonAdim === true) await besledigiEmreAyir(db, g.kisiId, emir.besledigiEmirId, malzemeId, fark);
   return yok;
 }
 // ---- Hurdanın girdisi (kart G1) ---------------------------------------------------------------------------------------------------
@@ -1883,11 +1883,13 @@ export async function bekleyenlereDagit(db: Db, kisiId: number, malzemeIdler: re
   }
 }
 // 4309 D2 (Risk r1): kesilen alt parça emrinin çıktısı önce beslediği emre ayrılır; o emir açılışta rezerve istemese de. Yalnız onun
-// bekleyeni kadar ayrılır, fazlası serbest kalır. Üretimden giriş öteki bekleyen emirlere dağıtılmaz (bugünkü gibi).
-async function besledigiEmreAyir(db: Db, kisiId: number, besledigiEmirId: number | null, malzemeId: number): Promise<void> {
-  if (besledigiEmirId === null) return;
+// bekleyeni kadar ve yalnız bu girişin miktarı kadar ayrılır (3977 b: depodaki başka serbest parça kendiliğinden seçilmez); fazlası
+// serbest kalır. Üretimden giriş öteki bekleyen emirlere dağıtılmaz (bugünkü gibi).
+async function besledigiEmreAyir(db: Db, kisiId: number, besledigiEmirId: number | null, malzemeId: number, giris: bigint): Promise<void> {
+  if (besledigiEmirId === null || giris <= 0n) return;
   const [e] = await bekleyenEmirler(db, malzemeId, new Set([besledigiEmirId]));
-  if (e?.uretimEmriId === besledigiEmirId) await serbesttenAyir(db, kisiId, e.uretimEmriId, malzemeId, e.bekleyen, 'Alt parça emri');
+  if (e?.uretimEmriId !== besledigiEmirId) return;
+  await serbesttenAyir(db, kisiId, e.uretimEmriId, malzemeId, giris < e.bekleyen ? giris : e.bekleyen, 'Alt parça emri');
 }
 // Emir açıldı olayı (sunucu/kablolama.ts bağlar).
 export async function emirAcildiYansit(db: Db, olay: { uretimEmriId: number; kisiId: number; stoktanRezerve: boolean }): Promise<void> {

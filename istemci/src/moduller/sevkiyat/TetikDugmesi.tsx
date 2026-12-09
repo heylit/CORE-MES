@@ -7,7 +7,7 @@ export function TetikDugmesi({ kalemler }: { kalemler: readonly TumIsSatiri[] | 
   if (!kalemler?.length || kalemler.some((k) => k.tasima !== 'biz')) return null;
   const gelis = kalemler.every((k) => k.yon === 'gelis');
   if (kalemler.every((k) => k.asama === 'tamamlandi')) return <Rozet ton="tamam">{gelis ? 'Kabul edildi' : 'Depodan çıktı'}</Rozet>;
-  if (kalemler.some((k) => k.is?.tetiklendi)) return <Rozet ton="uyari">{gelis ? 'Kabul bekliyor' : 'Çıkış bekliyor'}</Rozet>;
+  if (kalemler.some((k) => k.is?.tetiklendi)) return <Rozet ton="uyari">{gelis ? 'Depo kabulü bekliyor' : 'Depo çıkışı bekliyor'}</Rozet>;
   return null;
 }
 
