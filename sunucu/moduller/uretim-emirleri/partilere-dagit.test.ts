@@ -292,25 +292,31 @@ describe('4282 partilere bütün adedi dağıtma (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 100)', [m, id]);
     let birak = (): void => undefined;
     const serbest = new Promise<void>((r) => { birak = r; });
-    let tutuldu = (): void => undefined;
-    const kilitte = new Promise<void>((r) => { tutuldu = r; });
+    let tutuldu = (_pid: number): void => undefined;
+    const kilitte = new Promise<number>((r) => { tutuldu = r; });
     const araya = tx(async (db) => {
       await islemKilidiAl(db, 'stok_rezerve', m);
       await db.sorgu('UPDATE stok_rezerve SET miktar = 60 WHERE malzeme_id = $1 AND uretim_emri_id = $2', [m, id]);
-      tutuldu();
+      tutuldu((await db.tek<{ pid: number }>('SELECT pg_backend_pid() AS pid'))!.pid);
       await serbest;
     });
-    await kilitte;
+    const kilitPid = await kilitte;
     const istekte = dagit(id, [5, 5]);
+    // Bekleyen yalnız bu kilidin tutucusuna takılan sayılır: paralel test dosyaları aynı veritabanında koşar, onların
+    // bekleyen danışma kilitleri sayılmamalı. Kilit her durumda bırakılır; yoksa açık transaction dosyayı asılı bırakır.
     let bekleyen = 0;
-    for (let i = 0; i < 2000 && bekleyen === 0; i += 1) {
-      bekleyen = (await o().sahip.tek<{ n: number }>(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
-         AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`))!.n;
+    try {
+      for (let i = 0; i < 500 && bekleyen === 0; i += 1) {
+        bekleyen = (await o().sahip.tek<{ n: number }>(`SELECT count(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+           AND $1 = ANY(pg_blocking_pids(pid))`, [kilitPid]))!.n;
+        if (bekleyen === 0) await new Promise((r) => setTimeout(r, 10));
+      }
+    } finally {
+      birak();
     }
-    assert.equal(bekleyen, 1, 'dağıtım ayırma kilidini bekliyor');
-    birak();
     await araya;
     const c = await istekte;
+    assert.equal(bekleyen, 1, 'dağıtım ayırma kilidini bekliyor');
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.deepEqual(await Promise.all([id, ...c.govde.altEmirIdleri].map(ayrilan)), [[], [[m, '30.000']], [[m, '30.000']]]);
   });
