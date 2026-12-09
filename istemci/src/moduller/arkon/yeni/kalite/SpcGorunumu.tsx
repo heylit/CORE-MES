@@ -3,7 +3,7 @@ import type { LogMeas, Pkg, PlanItem, SampleRequest } from '../../../../../../ar
 import { Dugme, DurumKutusu } from '../../../../ortak/arayuz/index.ts';
 import { useArkon } from '../veri/baglam.ts';
 import { dosyaIndir, type Soyle } from '../pano/index.tsx';
-import { KAYNAK_ADI, YONTEM_ADI, cpkRengi, dortHane, olcumRaporu, spcCizimi, spcOzeti, yontem } from './kurallar.ts';
+import { KAYNAK_ADI, YONTEM_ADI, cpkRengi, dortHane, olcumRaporu, sinirYazisi, spcCizimi, spcOzeti, yontem } from './kurallar.ts';
 
 // Kalite › SPC (giris-ayarlar-spc.ts SpcView, SpcChart, printReport): ölçü başına değer grafiği, Cp ve Cpk, son ölçümler ve ölçüm raporu.
 
@@ -11,6 +11,8 @@ export function SpcGrafigi({ rows, b }: { rows: readonly LogMeas[]; b: PlanItem 
   const c = spcCizimi(rows, b);
   if (c.bos) return <p className="tc-ay3-not">Bu ölçü için sayısal kayıt yok</p>;
   const { W, H, pad, y } = c;
+  // Tek taraflı sınırda (4207 3b) bant boş taraftan grafiğin kenarına uzanır.
+  const bantUst = b.max !== null ? y(b.max) : pad, bantAlt = b.min !== null ? y(b.min) : H - pad;
   const cizgi = (v: number | null, sinif: string, l: string) => (v == null ? null : (
     <g key={sinif + l}>
       <line x1={pad + 30} x2={W - pad} y1={y(v)} y2={y(v)} className={`tc-ay4-spl tc-ay4-${sinif}`} />
@@ -19,10 +21,10 @@ export function SpcGrafigi({ rows, b }: { rows: readonly LogMeas[]; b: PlanItem 
   ));
   return (
     <svg className="tc-ay4-spc" viewBox={`0 0 ${W + 40} ${H}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${b.nom} değer grafiği`}>
-      <rect x={pad + 30} y={y(b.max)} width={W - 2 * pad - 30} height={Math.max(0, y(b.min) - y(b.max))} className="tc-ay4-bant" />
+      <rect x={pad + 30} y={bantUst} width={W - 2 * pad - 30} height={Math.max(0, bantAlt - bantUst)} className="tc-ay4-bant" />
       {cizgi(b.max, 'sinir', 'ÜTS')}{cizgi(b.min, 'sinir', 'ATS')}{cizgi(c.ort, 'ort', 'x̄')}{cizgi(c.ucl, 'kontrol', '+3σ')}{cizgi(c.lcl, 'kontrol', '−3σ')}
-      <text x={pad} y={y(b.max) + 4} className="tc-ay4-spy">{dortHane(b.max)}</text>
-      <text x={pad} y={y(b.min) + 4} className="tc-ay4-spy">{dortHane(b.min)}</text>
+      {b.max !== null && <text x={pad} y={y(b.max) + 4} className="tc-ay4-spy">{dortHane(b.max)}</text>}
+      {b.min !== null && <text x={pad} y={y(b.min) + 4} className="tc-ay4-spy">{dortHane(b.min)}</text>}
       <polyline className="tc-ay4-spp" points={c.noktalar.map((n) => `${n.x},${n.y}`).join(' ')} />
       {c.noktalar.map((n, i) => (
         <circle key={i} cx={n.x} cy={n.y} r="4.5" className={`tc-ay4-spd${n.r.ok ? '' : ' tc-ay4-red'}`}>
@@ -105,7 +107,7 @@ export function SpcGorunumu({ paketler, numuneler, soyle }: { paketler: Record<s
             <div className="tc-ay3-kutu">
               <span className="tc-ay3-ust">{p.no} · {p.part}{emir ? ` · ${emir}` : ''}</span>
               <h3 className="mono">{b.id} · {b.nom}</h3>
-              <small className="tc-ay3-not">{b.tol} · {b.min} – {b.max} · {b.tool} · {YONTEM_ADI[yontem(b)]}</small>
+              <small className="tc-ay3-not">{b.tol} · {sinirYazisi(b)} · {b.tool} · {YONTEM_ADI[yontem(b)]}</small>
               <dl className="tc-ay4-istatistik">
                 {([['n', String(S.n || 0)], ['Ortalama', dortHane(S.mean)], ['σ', dortHane(S.sd)], ['Min / Max', `${dortHane(S.min)} / ${dortHane(S.max)}`],
                   ['Cp', S.cp == null ? '—' : S.cp.toFixed(2)], ['Cpk', S.cpk == null ? '—' : S.cpk.toFixed(2)], ['Tolerans dışı', String(S.out || 0)]] as const).map(([l, v]) => (
