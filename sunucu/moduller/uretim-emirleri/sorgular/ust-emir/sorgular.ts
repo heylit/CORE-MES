@@ -162,7 +162,11 @@ export function dugumleriGetir(db: Db, emirIdleri: readonly number[]): Promise<D
     `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo", i.dugum, i.dugum_malzeme_id AS "malzemeNo", i.kaynak_op_no AS "kaynakOpNo",
             i.birim_carpani::text AS "birimCarpani",
             i.dugum <> '0' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri a ON a.id = o.is_emri_id
-                                            WHERE o.oncul_is_emri_id = i.id AND a.dugum = i.dugum) AS "dugumSonu"
+                                            WHERE o.oncul_is_emri_id = i.id AND a.dugum = i.dugum)
+            -- 4304: kolun ardılsız adımı üstteki birleşme adımına döner; o adım aynı düğümdeyse parça düğümün ortasındadır.
+            AND NOT EXISTS (SELECT 1 FROM uretim_emri k JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = k.ust_emir_id AND b.op_no = k.birlesme_op_no
+                             WHERE k.id = i.uretim_emri_id AND b.dugum = i.dugum
+                               AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o WHERE o.oncul_is_emri_id = i.id)) AS "dugumSonu"
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) AND i.dugum IS NOT NULL ORDER BY i.uretim_emri_id, i.sira`,
     [[...emirIdleri]],
   );
@@ -335,6 +339,16 @@ export function birlesenKollarGetir(db: Db, hedefId: number): Promise<BirlesenKo
        FROM uretim_emri e WHERE e.birlestigi_emir_id = $1 ORDER BY e.id`,
     [hedefId],
   );
+}
+
+// 4335: bu emre birleşmiş kollar (birleşmiş kolun kendisine birleşmiş kolları dahil). Açık kol yoktur: üretimi daha kolda sürer.
+export async function birlesmisKolKimlikleri(db: Db, emirId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE k AS (SELECT id FROM uretim_emri WHERE birlestigi_emir_id = $1
+                          UNION SELECT e.id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id)
+     SELECT id FROM k ORDER BY id`,
+    [emirId],
+  )).map((r) => r.id);
 }
 
 export async function ustEmirVarMi(db: Db, id: number): Promise<boolean> {

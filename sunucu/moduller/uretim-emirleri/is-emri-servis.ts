@@ -1405,8 +1405,12 @@ async function adimlariKopyala(db: Db, kisiId: number, kolId: number, kaynak: re
   const idler = kaynak.map((i) => i.id);
   const [adaylar, bilesenler, liste] = [await s.adaylariGetir(db, idler), await s.bilesenleriGetir(db, idler), await s.kontrolListesiGetir(db, idler)];
   const kopyalar: { kaynak: IsEmriSatiri; yeniId: number }[] = [];
+  // 4304: çok katmanlı emirde kopya adım düğümünü taşır; tek katmanlıda harita boştur.
+  const dugumler = new Map((await s.dugumleriGetir(db, [...new Set(kaynak.map((i) => i.uretimEmriId))])).map((d) => [d.isEmriId, d]));
   for (const [n, i] of kaynak.entries()) {
-    const yeni = await s.isEmriEkle(db, kolId, isEmriYazisi(i, n === 0 && !fasonMu(i) && !ilkAtamaKalir, ilkSira + n));
+    const d = dugumler.get(i.id);
+    const dugum = d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
+    const yeni = await s.isEmriEkle(db, kolId, { ...isEmriYazisi(i, n === 0 && !fasonMu(i) && !ilkAtamaKalir, ilkSira + n), dugum });
     for (const a of adaylar.filter((x) => x.isEmriId === i.id)) await s.adayEkle(db, yeni, a);
     for (const b of bilesenler.filter((x) => x.isEmriId === i.id)) await s.bilesenEkle(db, yeni, b);
     for (const m of liste.filter((x) => x.isEmriId === i.id)) await s.adimEkle(db, kolId, m.sira, m.ad, m.aciklama, yeni, m.asama, m.kontrol, m.zorunlu);
@@ -1642,6 +1646,9 @@ async function altPartiyiAc(
     oncelik: e.oncelik, baslangic: e.baslangic, teslim: e.teslim, aciklama: e.aciklama, durum: e.durum === 'taslak' ? 'taslak' : 'planli',
     ustEmirId: id, bolunmeSira: g.adimSira, birlesmeOpNo, emirTuru: g.emirTuru ?? e.emirTuru, emirNo: kolEmirNo(e.emirNo, (await s.kolSayisi(db, id)) + 1), projeId: e.projeId,
     siparisSatiriId: e.siparisSatiriId,
+    // 4304: çok katmanlı emrin kolu (hatalı parça) üstün patlatmasıyla açılır: adımları düğümlerini taşır, alt düğüm adımı alt parçanın
+    // donmuş rotasıyla çözülür. Kol böylece bölünmez, birleştirilmez (cokKatmanliDegil); hatalı parça katılımı bundan etkilenmez.
+    patlatmaId: await s.emrinPatlatmasi(db, id),
     // 3755: parti üst emrin parça revizyonuyla üretilir.
     parcaRevizyonu: e.parcaCizimRevizyonId === null || e.parcaCizimBelgeId === null ? null
       : { kod: e.parcaRevizyonKodu, belgeId: e.parcaCizimBelgeId, revizyonId: e.parcaCizimRevizyonId },
@@ -1658,19 +1665,33 @@ export interface EklenenAdim {
   bagimlilik: 'bekleyen' | 'bagimsiz'; kopya?: IsEmriSatiri;
   // 3708: kaynağında muayene adımının sabit süresi (dakika); öteki adımda yok.
   ayarSuresiDk?: string;
+  // 4297: çok katmanlı emirde arkasına girdiği adımın düğümü; null düğümsüz demektir (otomatik kontrolün uçuş koşulu). Verilmezse 4303 kuralı.
+  dugum?: IsEmriGirdisi['dugum'];
 }
+
+// 4303: çok katmanlı emre sonradan giren adım (hatalı parçanın kalite, rework ve tekrar adımı) arkasına girdiği adımın düğümünü alır; başa
+// giren emrin ilk adımınınkini. Düğümsüz ara adım düğüm zincirini koparır (plan kök adımı alt düğüm bitmeden başlatır, stok mamulle çözer).
+async function eklenenDugumu(db: Db, emirId: number, oncekiOpNo: number | null, kendi: readonly IsEmriSatiri[]): Promise<IsEmriGirdisi['dugum']> {
+  if ((await s.emrinPatlatmasi(db, emirId)) === null) return null;
+  const opNo = oncekiOpNo ?? [...kendi].sort((a, b) => a.sira - b.sira)[0]?.opNo;
+  const d = (await s.dugumleriGetir(db, [emirId])).find((x) => x.opNo === opNo);
+  return d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
+}
+
 export async function adimlariKoy(db: Db, kisiId: number, emirId: number, oncekiOpNo: number | null, adimlar: readonly EklenenAdim[]): Promise<number[]> {
   const tipler = await tipKimlikleri(db);
   const idler: number[] = [];
   const kopyalar: { kaynak: IsEmriSatiri; yeniId: number }[] = [];
   let onceki = oncekiOpNo;
+  const kalitim = adimlar.every((a) => a.dugum !== undefined) ? null : await eklenenDugumu(db, emirId, oncekiOpNo, await s.isEmirleriGetir(db, [emirId]));
   for (const a of adimlar) {
     const kendi = await s.isEmirleriGetir(db, [emirId]);
+    const dugum = a.dugum === undefined ? kalitim : a.dugum;
     const yeniId = await adimiYerineKoy(db, emirId, kendi, onceki, async (sira) => {
-      if (a.kopya !== undefined) return { ...isEmriYazisi(a.kopya, true, sira), opNo: a.opNo, tur: a.tur, ekAciklama: a.ekAciklama };
+      if (a.kopya !== undefined) return { ...isEmriYazisi(a.kopya, true, sira), opNo: a.opNo, tur: a.tur, ekAciklama: a.ekAciklama, dugum };
       const girdi: IsEmriGirdisi = {
         sira, opNo: a.opNo, ad: a.ad, operasyonTipiId: a.operasyonTipiId, kaynak: null, istasyonId: a.istasyonId, ayarSuresiDk: a.ayarSuresiDk ?? null, birimSureDk: null,
-        terminGun: null, bagimlilik: a.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+        terminGun: null, bagimlilik: a.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], dugum,
       };
       return { ...(await yaziyaCevir(db, girdi, sira, tipler)), tur: a.tur, ekAciklama: a.ekAciklama };
     });
@@ -1705,6 +1726,11 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
   if (gkk === null && muayene === null) return;
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const istasyonlar = await aktifIstasyonlar(db);
+  // 4297: çok katmanlı emirde kontrol adımı fasonun düğümünü alır; düğümsüz satır düğüm zincirini koparır (plan kök adımı alt düğümün
+  // sonundan önce başlatır, stok adımı mamulle çözer). Fason gitmeye başlamışsa adım düğümsüz kalır: düğüm, fasonu düğüm sonu olmaktan
+  // çıkarır ve sonraki dönüşün stok anahtarını değiştirir (önce dönen parça eski anahtarda kalır). Göçle aynı koşul; doldurma işlevi sonra alır.
+  const dugumler = new Map((await s.dugumleriGetir(db, [emirId])).map((d) => [d.opNo, d]));
+  const gitmis = new Set((await s.fasonHareketleriGetir(db, hepsi.filter((a) => dugumler.has(a.opNo)).map((a) => a.id))).map((h) => h.isEmriId));
   // 3708: GKK seçili fason adımın arkasına fiziksel GKK, kaynağında muayene seçilinin arkasına muayene adımı girer; kontrolsüzde adım girmez.
   // Tip yoksa adım konmaz, eksik kontrol rotada uyarı olarak kalır.
   const kurulacak = [
@@ -1716,8 +1742,10 @@ export async function otomatikGkkKoy(db: Db, kisiId: number, emirId: number): Pr
     const fason = hepsi.find((a) => a.opNo === k.y.oncekiOpNo);
     // Muayene süresi saat olarak rotadan gelir; planın girdisi dakikadır (fason adımın bitişinde başlar, kalite kişisinin işi).
     const sureDk = k.aciklama === OTOMATIK_MUAYENE && fason?.muayeneSuresiSaat != null ? String(Number(fason.muayeneSuresiSaat) * 60) : null;
+    const d = fason === undefined || fason.durum !== 'bekliyor' || gitmis.has(fason.id) ? undefined : dugumler.get(k.y.oncekiOpNo);
+    const dugum = d === undefined ? null : { ad: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani };
     await adimlariKoy(db, kisiId, emirId, k.y.oncekiOpNo, [
-      { opNo: k.y.opNo, ad: k.ad, operasyonTipiId: k.tip.id, istasyonId, tur: 'ek', ekAciklama: k.aciklama, bagimlilik: 'bekleyen', ...(sureDk === null ? {} : { ayarSuresiDk: sureDk }) },
+      { opNo: k.y.opNo, ad: k.ad, operasyonTipiId: k.tip.id, istasyonId, tur: 'ek', ekAciklama: k.aciklama, bagimlilik: 'bekleyen', dugum, ...(sureDk === null ? {} : { ayarSuresiDk: sureDk }) },
     ]);
   }
 }
