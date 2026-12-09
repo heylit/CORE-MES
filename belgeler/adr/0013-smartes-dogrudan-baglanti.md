@@ -47,15 +47,19 @@ yazma (iş emri gönderimi, IsErp işareti) tek anahtarla birlikte açılır.
 - Logo ile SmartES arasındaki eski doğrudan bağlantının IsErp işaretini kullanıp kullanmadığı (BİLMİYORUM; kullanıyorsa iki taraf aynı kaydı
   "aktarıldı" sayar, biri kaçırır). Bu yüzden anahtar geçiş gününe kadar kapalı kalır.
 
-## Ek: onaylanan SmartES kaydının üretim emrine ve stoğa işlenmesi (13.11.2026, kart 3173 b, 3193 a)
+## Ek: SmartES kaydının üretim emrine ve stoğa işlenmesi (13.11.2026, kart 3173 b, 3193 a; 08.12.2026, kart 4277)
 
 Kullanıcının yazılı onayıyla (13.11.2026) karar 3'teki "smartes başka modüle yazmaz" cümlesine tek istisna eklenir: SmartES'ten okunan
-adet, fire ve duruş, bir kişi onayladıktan sonra üretim emrine ve stoğa işlenebilir.
+adet, fire ve duruş üretim emrine ve stoğa işlenebilir; adet ve fire için onay ayarla seçilir (kart 4277).
 
-- **Yalnız onaylanan kayıt.** Okunan satır önce smartes modülünün kendi tablosunda "onay bekliyor" olur; kendiliğinden işlenmez ve süreyle
-  onaylanmış sayılmaz. Onay `smartes.adet-onayla` işlemiyle verilir (3193 a: müdür ve planlama rolleri; yönetici her zaman). Reddedilen
-  satır CORE'a yazılmaz.
-- **Yazan sahibi modüldür.** smartes başka modülün tablosuna SQL yazmaz; onaylanan satır sahibi modülün `disari.ts` komutuyla (üretim
+- **Sayım yazımı ayara bağlıdır (08.12.2026, kart 4277; 3173 b ve 3193 a'nın yerini alır).** "SmartES: sayım yazımı" Doğrudan iken
+  (varsayılan) okunan sağlam adet ve eşlenmiş fire onay beklemeden, okuma turunda sahibi modülün komutuyla üretim emrine ve stoğa
+  yazılır; kişi SmartES kullanıcı eşlemesinden gelir, eşlenmemişse yazılmaz, bekler. Yazılamayan adet kaybolmaz, her turda yeniden
+  denenir; aynı satırın "bitir" hareketi sayım yazılana kadar bekler. Adet azalınca fark düzeltme olarak yazılır; değer sıfıra iner ya
+  da düşüş önceki toplamın yarısını aşarsa (sayaç sıfırlanması) yazılmaz, "Onay bekliyor"a düşer. Onayla iken bugünkü onay yolu
+  geçerlidir: satır smartes modülünün kendi tablosunda "onay bekliyor" olur, `smartes.adet-onayla` işlemiyle onaylanır (3193 a: müdür
+  ve planlama rolleri; yönetici her zaman). Reddedilen satır CORE'a yazılmaz. Kip değişince eski kuyruk kendiliğinden yazılmaz.
+- **Yazan sahibi modüldür.** smartes başka modülün tablosuna SQL yazmaz; yazılan (onaylanan ya da doğrudan) satır sahibi modülün `disari.ts` komutuyla (üretim
   emri sayımı, fire, duruş) aynı transaction'da işlenir. Stok etkisi terminal sayımıyla aynı yoldan doğar; ikinci stok yolu yoktur.
 - **Bir kez ve izli.** Her işlenen kayıt SmartES satır kimliğini ve kaynağını ("SmartES") taşır; aynı satır ikinci kez işlenmez. SmartES'te
   sonradan değişen adet yeni bir onay satırı olarak gelir.

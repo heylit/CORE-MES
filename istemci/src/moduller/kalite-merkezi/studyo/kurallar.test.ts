@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KmBalon, KmOlcum } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { cizimBalonu, cizimOlcumleri, numuneKuraliMetni, planGirdileri, satirBalonu, sonOlcumler, studyoKipi, uretimEmriKimligi, yeniOlcumler } from './kurallar.ts';
+import { balonSinirYazisi, cizimBalonu, cizimOlcumleri, numuneKuraliMetni, planGirdileri, satirBalonu, sonOlcumler, studyoKipi, uretimEmriKimligi, yeniOlcumler } from './kurallar.ts';
 
 // Uydurma deneme verisi.
 const balon = (o: Partial<KmBalon> = {}): KmBalon => ({
@@ -19,6 +19,18 @@ describe('stüdyo kuralları', () => {
     });
     const mastar = cizimBalonu(balon({ alt: null, ust: null, tolerans: null, alet: null, yontem: null, tur: null, x: null, y: null, yaziKutusu: [1, 2, 3, 4, 0] }));
     expect(mastar).toEqual({ id: 1, x: 0, y: 0, nom: 'Ø10', min: 0, max: 0, gauge: true, crit: false, ar: [1, 2, 3, 4, 0] });
+  });
+
+  it('tek taraflı sınır (4207 3b): boş taraf boş kalır, balon sayıyla ölçülür, plan geri çevirisi tek tarafı korur', () => {
+    const ust = cizimBalonu(balon({ alt: null, ust: '1.6' }));
+    const alt = cizimBalonu(balon({ no: 2, alt: '7', ust: null }));
+    expect([ust.min, ust.max, ust.gauge, alt.min, alt.max, alt.gauge]).toEqual([null, 1.6, false, 7, null, false]);
+    const b = [balon({ id: 8, no: 1, alt: null, ust: '1.6' })];
+    expect(yeniOlcumler(b, {}, { 1: { v: 1.7, ok: false, at: 2 } })).toEqual([{ balonId: 8, deger: '1.7' }]);
+    const [g1, g2] = planGirdileri([balon({ id: 8, alt: null, ust: '1.6' })], [ust, { ...alt, id: 2 }]);
+    expect([g1?.alt, g1?.ust, g2?.alt, g2?.ust]).toEqual([null, '1.6', '7', null]);
+    expect([balonSinirYazisi({ alt: null, ust: '1.6' }), balonSinirYazisi({ alt: '7', ust: null }), balonSinirYazisi({ alt: '9.9', ust: '10.1' }), balonSinirYazisi({ alt: null, ust: null })])
+      .toEqual(['≤ 1.6', '≥ 7', '9.9 – 10.1', null]);
   });
 
   it('son ölçümler balon numarasıyla; mastar sonucu Geçer/Geçmez', () => {

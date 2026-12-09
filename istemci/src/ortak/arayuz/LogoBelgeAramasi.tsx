@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { Fragment, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import type { Islem } from '#paylasilan/islemler.ts';
@@ -58,8 +58,9 @@ function eslesenIcerik(b: LogoBelgeBulgusu): string | null {
 export type LogoBaglanacakHedef = NonNullable<LogoBelgeAramaCevabi['baglanacak']>;
 // Ayrıntıdan açılınca (baglanacak, yalnız yazabilene LogoBagi verir) arama o belge için yapılır: her kayıtta bağlanabilir mi ve nedeni
 // gelir, uyanda "Bağla" seçimi LogoBagi'ya döner (onay ve komut orada).
-export function LogoBelgeAramasi({ tur, baglanacak, dugmeMetni = "Logo'da ara" }: {
-  tur: LogoBelgeAramaTuru; dugmeMetni?: string;
+// 4291: alma verilirse (yalnız alabilene) pencere aynı aramayı modülün alma parçasıyla gösterir: durum ve satırın yanında "Al".
+export function LogoBelgeAramasi({ tur, baglanacak, alma, dugmeMetni = "Logo'da ara" }: {
+  tur: LogoBelgeAramaTuru; dugmeMetni?: string; alma?: (aranan: string) => ReactNode;
   baglanacak?: { tur: LogoBaglanabilirTur; id: number; sec: (b: LogoBelgeBulgusu, hedef: LogoBaglanacakHedef) => void };
 }) {
   const durum = useQuery({
@@ -81,13 +82,15 @@ export function LogoBelgeAramasi({ tur, baglanacak, dugmeMetni = "Logo'da ara" }
   const [ayrinti, ayrintiYaz] = useState<number | null>(null);
   const [metin, metinYaz] = useState('');
   const [aranan, arananYaz] = useState('');
+  // Alma kipinde her "Ara" parçayı yeniden kurar: aynı metinde de sonuç yeniden okunur, seçim ve "Alındı" sıfırlanır.
+  const [aramaNo, aramaNoYaz] = useState(0);
   const baglar = baglanacak !== undefined;
   const sonuc = useQuery({
     queryKey: ['logo', 'belge-ara', tur, aranan, baglanacak?.id ?? null],
     queryFn: () => api.get<LogoBelgeAramaCevabi>(
       `/logo/belge-ara?tur=${tur}&q=${encodeURIComponent(aranan)}${baglanacak === undefined ? '' : `&belge=${String(baglanacak.id)}`}`,
     ),
-    enabled: acik && aranan.length >= LOGO_BELGE_ARAMA_EN_AZ,
+    enabled: acik && alma === undefined && aranan.length >= LOGO_BELGE_ARAMA_EN_AZ,
     staleTime: 0,
     refetchOnWindowFocus: false,
   });
@@ -95,7 +98,8 @@ export function LogoBelgeAramasi({ tur, baglanacak, dugmeMetni = "Logo'da ara" }
     o.preventDefault();
     const q = metin.trim();
     if (q.length >= LOGO_BELGE_ARAMA_EN_AZ) {
-      if (q === aranan) void sonuc.refetch();
+      if (alma !== undefined) aramaNoYaz((n) => n + 1);
+      if (q === aranan && alma === undefined) void sonuc.refetch();
       else arananYaz(q);
     }
   };
@@ -177,6 +181,7 @@ export function LogoBelgeAramasi({ tur, baglanacak, dugmeMetni = "Logo'da ara" }
           {baglar && hedef !== null && (hedef.engel !== null
             ? <p className="tc-logo-ara-ileti" role="status">{hedef.engel}</p>
             : <p className="tc-logo-rozet-neden" role="status">{`${hedef.no ?? 'Bu belge'} Logo'ya gitmedi. ${tur === 'proje' ? 'Yalnız aynı kodlu Logo projesi' : 'Yalnız aynı carinin Logo kaydı'} bağlanır.`}</p>)}
+          {alma !== undefined && aranan.length >= LOGO_BELGE_ARAMA_EN_AZ && <Fragment key={aramaNo}>{alma(aranan)}</Fragment>}
           {sonuc.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sonuc.error, 'Logo\'da aranamadı.')} yenile={() => { void sonuc.refetch(); }} />}
           {sonuc.data && sonuc.data.durum !== 'tamam' && <p className="tc-logo-ara-ileti" role="alert">{sonuc.data.ileti}</p>}
           {sonuc.data?.durum === 'tamam' && (
@@ -189,7 +194,7 @@ export function LogoBelgeAramasi({ tur, baglanacak, dugmeMetni = "Logo'da ara" }
             />
           )}
         </div>
-        <p className="tc-logo-rozet-neden">{baglar ? "Bağlamak Logo'ya bir şey yazmaz; yalnız CORE belgesini bu kayda bağlar." : "Yalnız okur; Logo'ya bir şey yazılmaz."}</p>
+        <p className="tc-logo-rozet-neden">{alma !== undefined ? "Almak CORE'da kayıt açar; Logo'ya bir şey yazılmaz." : baglar ? "Bağlamak Logo'ya bir şey yazmaz; yalnız CORE belgesini bu kayda bağlar." : "Yalnız okur; Logo'ya bir şey yazılmaz."}</p>
       </Pencere>
     </>
   );

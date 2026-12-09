@@ -5,7 +5,8 @@ import type { OnTalep, Talebim } from '#paylasilan/sozlesme/satin-alma.ts';
 import { Sekmeler, type Sekme } from '../../../ortak/arayuz/index.ts';
 import { OnTalepler } from './OnTalepler.tsx';
 import { TalepAc } from './TalepAc.tsx';
-import { HEPSI, Taleplerim, suzgeceUyar, type DurumSuzgeci, type Duzenleme } from './Taleplerim.tsx';
+import { HEPSI, Taleplerim, acikTalepMi, type Duzenleme } from './Taleplerim.tsx';
+import type { KalemSuzgeci } from './nerede.ts';
 import { SURE, anahtarlar, cagri } from './ortak.ts';
 import './talep.css';
 
@@ -20,7 +21,7 @@ export function TaleplerimSayfasi() {
   const [taslakEmri, taslakEmriYaz] = useState<number | null>(null);
   const [duzenlenen, duzenlenenYaz] = useState<Talebim | null>(null);
   const [kip, kipYaz] = useState<Duzenleme>('duzenle');
-  const [suzgec, suzgecYaz] = useState<DurumSuzgeci>('acik');
+  const [suzgec, suzgecYaz] = useState<KalemSuzgeci>('acik');
   // Ctrl K komutu ve arama sonucu (1237) bölümü adresle seçer; adres temizlenir ki geri gelince bölüm yeniden zorlanmasın.
   const [adres, adresYaz] = useSearchParams();
   // Termin takibinden (2433) "Talep aç": eksik miktarla dolu taslak adresin durumunda gelir; ön talep gibi forma düşer.
@@ -37,10 +38,9 @@ export function TaleplerimSayfasi() {
   }, [adres, adresYaz, konum.state]);
   const on = useQuery({ queryKey: anahtarlar.onTalepler, queryFn: () => cagri.get('/satin-alma-on-talepleri', SURE) });
   const talepler = useQuery({ queryKey: anahtarlar.taleplerim(HEPSI), queryFn: () => cagri.get('/satin-alma-taleplerim', { sorgu: { sinir: HEPSI }, ...SURE }) });
-  const say = (s: DurumSuzgeci) => talepler.data?.talepler.filter((t) => suzgeceUyar(t, s)).length;
   const onSayisi = on.data?.onTalepler.length;
   // Özet kutuları yerine (3797) açık talep sayısı sekmede, durum sayıları listenin süzgeç çiplerinde yazar.
-  const acikSayisi = say('acik');
+  const acikSayisi = talepler.data?.talepler.filter(acikTalepMi).length;
   const sekmeler: Sekme<Bolum>[] = [
     { anahtar: 'on', baslik: 'Ön talepler', simge: 'rotate', ...(onSayisi === undefined ? {} : { sayi: onSayisi }) },
     { anahtar: 'liste', baslik: 'Taleplerim', simge: 'list', ...(acikSayisi === undefined ? {} : { sayi: acikSayisi }) },
@@ -51,7 +51,7 @@ export function TaleplerimSayfasi() {
       <Sekmeler etiket="Taleplerim bölümleri" sekmeler={sekmeler} secili={bolum} sec={bolumYaz} />
       {bolum === 'on' && <OnTalepler talepler={talepler.data?.talepler ?? []} talepteGit={() => { suzgecYaz('hepsi'); bolumYaz('liste'); }}
         cevir={(l) => { taslakYaz(l); taslakEmriYaz(null); bolumYaz('yeni'); }} />}
-      {bolum === 'liste' && <Taleplerim tam suzgec={suzgec} suzgecYaz={suzgecYaz} duzenle={(t, k) => { kipYaz(k); duzenlenenYaz(t); bolumYaz('yeni'); }} />}
+      {bolum === 'liste' && <Taleplerim tam suzgec={suzgec} suzgecYaz={suzgecYaz} yeniTalep={() => bolumYaz('yeni')} duzenle={(t, k) => { kipYaz(k); duzenlenenYaz(t); bolumYaz('yeni'); }} />}
       {/* Form bölüm değişse de bağlı kalır ki yarım kalan talep kaybolmasın. */}
       <div hidden={bolum !== 'yeni'}>
         <TalepAc taslak={taslak} taslakEmri={taslakEmri} taslakBitti={(gonderildi) => { taslakYaz(null); taslakEmriYaz(null); bolumYaz(gonderildi ? 'liste' : 'on'); suzgecYaz('acik'); }}

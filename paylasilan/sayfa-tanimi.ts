@@ -69,6 +69,16 @@ export interface IkinciMenuMaddesi<S extends string = string, I extends string =
   // menüde görünüp verisi 403 veren sayfa olmasın (195 a). Yetkisizde boş kalan isteğe bağlı okuma buraya yazılmaz. Test
   // sunucudadır (`sunucu/menu-okuma.test.ts`): rolleri göçlerden, uç yetkisini uç tanımından okur.
   okur?: readonly `/${string}`[];
+  // Madde sekmeli bir sayfaysa sekmeleri (4246). Menü çizmez, sayfa kendisi çizer; genel arama sekmeyi adıyla bulur ve açar. Sekme maddenin
+  // yetkisiyle görünür. İlk sekmenin yolu maddenin yoludur.
+  bolumler?: readonly IkinciMenuBolumu<S>[];
+}
+
+export interface IkinciMenuBolumu<S extends string = string> {
+  anahtar: string;
+  baslik: string;
+  yol: `/${string}`;
+  simge: S;
 }
 
 export const maddeGorunurMu = (madde: Pick<IkinciMenuMaddesi, 'islem' | 'veya'>, islemler: readonly string[]): boolean =>

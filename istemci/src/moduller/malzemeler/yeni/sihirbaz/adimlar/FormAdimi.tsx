@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { fmt, fmtD, kgFmt, parseNum, perM2Fmt, perMFmt, r4 } from '../../bicim.ts';
 import * as K from '../../kurallar/index.ts';
 import * as S from '../../sabitler/index.ts';
@@ -87,6 +87,7 @@ export function FormAdimi() {
             ))}
             <MetinAlani etiket="Tolerans" deger={d.tol} ipucu="ör. EN 10029 sınıf A, h9, ±0,1 mm" yaz={(v) => { degistir((t) => { t.tol = String(v); }); }} />
           </Alanlar>
+          {!vm && <VarsayilanOlcuUyarisi def={fm.def} />}
           <ToleransCipleri />
           <OlcuNotlari />
           {!vm && <><CanliAgirlik d={d} /><BenzerIpucu /><KesitBlogu /></>}
@@ -273,4 +274,25 @@ export function VaryantTablosu() {
       </div>
     </>
   );
+}
+
+// Form seçilince gelen varsayılan ölçü değiştirilmeden kalmışsa söylenir (yanlış ölçülü kart açılmasın). "Bu ölçü doğru"
+// onayı o form içindir ve ölçü varsayılandan çıkınca düşer; varsayılana yeniden dönülürse yeniden sorulur.
+function VarsayilanOlcuUyarisi({ def }: { def: Readonly<Record<string, unknown>> | undefined }) {
+  const { taslak: d, secim, secimYaz } = useSihirbaz();
+  const varsayilan = varsayilanOlcu(d.dims, def);
+  const form = d.form ?? '';
+  useEffect(() => { if (!varsayilan && secim.olcuOnay !== null) secimYaz({ olcuOnay: null }); }, [varsayilan, secim.olcuOnay, secimYaz]);
+  if (!varsayilan || secim.olcuOnay === form) return null;
+  return (
+    <Uyari ton="dikkat">
+      Ölçüler formun varsayılanı; kendi ölçünü yaz ya da yukarıdan seç.{' '}
+      <BagDugmesi tikla={() => { secimYaz({ olcuOnay: form }); }}>Bu ölçü doğru</BagDugmesi>
+    </Uyari>
+  );
+}
+
+function varsayilanOlcu(dims: Readonly<Record<string, unknown>>, def: Readonly<Record<string, unknown>> | undefined): boolean {
+  const k = Object.keys(def ?? {});
+  return k.length > 0 && k.every((x) => String(dims[x] ?? '') === String(def?.[x] ?? ''));
 }

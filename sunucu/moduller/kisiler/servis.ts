@@ -631,19 +631,20 @@ function pinDenetle(pin: string, alan: string): void {
   if (sorun !== null) throw dogrulama(sorun, alan);
 }
 
-// Yöneticinin verdiği PIN geçicidir: kişi onunla oturum açamaz, ilk girişte kendi PIN'ini belirler. Açık oturumları kapanır.
+// Yöneticinin verdiği PIN geçicidir ve sunucuda üretilir (4245 a), cevapla bir kez döner: kişi onunla oturum açamaz, ilk girişte
+// kendi PIN'ini belirler. Açık oturumları kapanır.
 export async function baskasinaPinVer(
-  db: Db, aktorId: number, kisiId: number, pin: string, beklenen: number | null = null,
-): Promise<void> {
+  db: Db, aktorId: number, kisiId: number, beklenen: number | null = null,
+): Promise<string> {
   await surumDenetle(db, kisiId, beklenen);
   const [hedef] = await kisiSatirlari(db, kisiId);
   if (hedef === undefined) throw bulunamadi(ILETILER.kisiYok);
   const ret = pinVermeReddi({ kendiKendine: aktorId === kisiId, hedefBayrakli: hedef.roller.some((r) => r.yonetici) });
   if (ret !== null) reddet(ret);
   if (!hedef.giris_var) throw gecersiz(ILETILER.girisYok);
-  pinDenetle(pin, 'pin');
-  if (!(await pinYaz(db, kisiId, await parolaOzetle(pin), true))) throw gecersiz(ILETILER.girisYok);
+  const pin = await geciciPinYaz(db, kisiId);
   await oturumlariGecersizKil(db, kisiId);
+  return pin;
 }
 
 // Yeni PIN'in kuralı geçici PIN doğrulanmadan sınanır (oturum): doğrulamadan sonra gelen ret geçici PIN'in doğru

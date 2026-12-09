@@ -26,6 +26,7 @@ export interface OnRotaOnizlemeAdimi {
   islemDk: number | null;
   makineIdleri: number[];
   bilesenler: { malzemeId: number; miktar: number }[];
+  kontrolDisi: boolean;
 }
 
 export interface OnRotaOnizlemesi {
@@ -52,7 +53,7 @@ async function hazirla(db: Db, g: OnRotaAktarimi): Promise<{ onizleme: OnRotaOni
   const acikTaslakVar = await s.rotadaAcikRevizyonVarMi(db, hedefRota);
   if (acikTaslakVar) hatalar.push({ alan: 'rotaId', ileti: TASLAK_ACIK });
   const sonrakiHarf = revizyonHarfi(await s.rotaHarfleri(db, hedefRota));
-  const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, { ad: t.ad, aktif: t.aktif }]));
+  const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, { ad: t.ad, aktif: t.aktif, kod: t.kod, grup: t.grup }]));
   const bilesenler = g.bilesenler ?? [];
   const kurulan = onRotaAdimlariniKur(g.adimlar, bilesenler, g.urunId, tipler);
   hatalar.push(...kurulan.hatalar);
@@ -65,7 +66,7 @@ async function hazirla(db: Db, g: OnRotaAktarimi): Promise<{ onizleme: OnRotaOni
     return {
       opNo: null, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: a.kaynak, ayarSuresiDk: ayar, birimSureDk: null,
       islemSuresiDk: a.islemDk, degisimSuresiDk: null, terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: 0,
-      makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, ilkParca: 'yok', kontrolTuru: 'gkk', muayeneSuresiSaat: null,
+      makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, ilkParca: 'yok', kontrolTuru: 'gkk', muayeneSuresiSaat: null, kontrolDisi: a.kontrolDisi,
       // Ayar süresi ayar bölümüne yazılır (şablondan açmayla aynı kural).
       ...(ayar !== null && ayar > 0 ? { hazirlikDk: 0, ayar: true, ayarDk: ayar } : { hazirlikDk: ayar, ayar: false, ayarDk: null }),
       adaylar: a.makineIdleri.map((id) => ({ kaynak: { tur: 'makine' as const, id }, ayarSuresiDk: null, birimSureDk: null, islemSuresiDk: null, degisimSuresiDk: null })),

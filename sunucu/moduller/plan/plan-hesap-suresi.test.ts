@@ -118,16 +118,18 @@ describe('plan hesabı işlem süresine sığar (3724)', () => {
     assert.equal(sqller.length, ilk, 'ikinci tur veritabanını okumaz');
     assert.equal(oturum.sonAn, sonAn);
     assert.deepEqual((await sunucuPlanCozucusu(d, istek({ oturum, simdi: new Date('2026-10-20T05:00:00Z') }))).yerlesimler, []);
-    assert.equal(sqller.length, 2 * ilk, 'başka an girdiyi yeniden okur');
+    // Süre ayarı (4299 a) oturumda bir kez okunur: başka an yalnız girdiyi yeniden okur.
+    assert.equal(sqller.length, 2 * ilk - 1, 'başka an girdiyi yeniden okur');
+    assert.equal(sqller.filter((s) => s.includes('FROM ayar WHERE')).length >= 1, true);
     assert.deepEqual((await sunucuPlanCozucusu(d, istek())).yerlesimler, []);
-    assert.equal(sqller.length, 3 * ilk, 'oturumsuz istek her seferinde okur');
+    assert.equal(sqller.length, 3 * ilk - 1, 'oturumsuz istek her seferinde okur');
   });
 });
 
 describe('motor süresi ve yerleşmeme ölçüsü (3724, saf)', () => {
   const KUYRUK: Partial<PlanMotoruIstegi> = { kip: 'yeni', taslakId: 1, kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10'] }] };
-  test('HS-04: süre sınırı geçmişse iş parçacığı açılmadan aynı meşgul iletisiyle reddedilir', async () => {
-    await assert.rejects(coz(kaynak(30), { ...istek(KUYRUK), sonAn: Date.now() - 1 }), /Plan 60 saniyede hesaplanamadı; plan değişmedi\./);
+  test('HS-04: süre sınırı geçmişse iş parçacığı açılmadan aynı meşgul iletisiyle reddedilir; iletideki süre ayarınkidir (4299)', async () => {
+    await assert.rejects(coz(kaynak(30), { ...istek(KUYRUK), sonAn: Date.now() - 1, sureMs: 45_000 }), /Plan hesabı 45 sn'de bitmedi\..*Plan değişmedi\./);
   });
   test('HS-05: iş yerleşirse ölçü iletide yoktur', async () => {
     let p: Awaited<ReturnType<typeof planCoz>> | null = null;
@@ -141,7 +143,7 @@ describe('motor süresi ve yerleşmeme ölçüsü (3724, saf)', () => {
     const sira: string[] = [];
     const onde = planCoz({ durum: durum!, kip: 'yeni', taban: null }).then(() => sira.push('onde'));
     const arkada = planCoz({ durum: durum!, kip: 'yeni', taban: null, sonAn: Date.now() + 1 }).catch((e: Error) => { sira.push('arkada'); throw e; });
-    await assert.rejects(arkada, /Plan 60 saniyede hesaplanamadı/);
+    await assert.rejects(arkada, /Başka bir plan hesabı sürüyor; o bitince yeniden deneyin\. Plan değişmedi\.$/);
     await onde;
     assert.deepEqual(sira, ['arkada', 'onde']);
   });

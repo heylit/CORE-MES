@@ -12,11 +12,12 @@ const belge = (tur: string, ref: number, no: string, core: number | null, ek: Re
   core: core === null ? null : { id: core }, ...ek,
 });
 const LISTELER = [
-  { yol: '/siparisler', tur: 'satis-siparisi', baslik: "Logo'da satış siparişi ara" },
-  { yol: '/siparisler/teklifler', tur: 'teklif', baslik: "Logo'da teklif ara" },
-  { yol: '/projeler', tur: 'proje', baslik: "Logo'da proje ara" },
-  { yol: '/satin-alma/talepler', tur: 'talep', baslik: "Logo'da satın alma talebi ara" },
-  { yol: '/satin-alma/siparisler', tur: 'satin-alma-siparisi', baslik: "Logo'da satın alma siparişi ara" },
+  // 4291: alma ucu olan listelerde alabilen (yönetici) pencerede alma aramasını görür; yalnız okuyan görünümü istemci testlerinde.
+  { yol: '/siparisler', tur: 'satis-siparisi', baslik: "Logo'da satış siparişi ara", alma: 'satis-siparisi-alma' },
+  { yol: '/siparisler/teklifler', tur: 'teklif', baslik: "Logo'da teklif ara", alma: null },
+  { yol: '/projeler', tur: 'proje', baslik: "Logo'da proje ara", alma: 'proje-alma' },
+  { yol: '/satin-alma/talepler', tur: 'talep', baslik: "Logo'da satın alma talebi ara", alma: 'talep-alma' },
+  { yol: '/satin-alma/siparisler', tur: 'satin-alma-siparisi', baslik: "Logo'da satın alma siparişi ara", alma: null },
 ] as const;
 
 for (const l of LISTELER) {
@@ -30,6 +31,13 @@ for (const l of LISTELER) {
         belge(l.tur, 43, 'ORN-SS-139', null, { satirlar: [], satirSayisi: 0, aciklama: 'ORN-MLZ-0042 numune', iptal: true }),
       ] } });
     });
+    const almaSorulan: string[] = [];
+    if (l.alma !== null) {
+      await page.route(`**/api/logo/${l.alma}?*`, (r) => {
+        almaSorulan.push(l.alma ?? '');
+        return r.fulfill({ json: { durum: 'tamam', ileti: null, onayliAcilir: true, kayitlar: [] } });
+      });
+    }
     await ac(l.yol);
     const dugme = page.getByRole('button', { name: "Logo'da ara" });
     // Satın alma listeleri düğmeyi merkezin ilk yüklemesi (açılış + onaylı liste) bitince çizer; CI yükünde bu `ac`
@@ -46,8 +54,14 @@ for (const l of LISTELER) {
     await expect(pencere).toBeVisible();
     await pencere.getByLabel('Aranan').fill('ORN-MLZ-0042');
     await pencere.getByRole('button', { name: 'Ara', exact: true }).click();
-    await expect(pencere.getByText(`${ONEK[l.tur] ?? ''}-141`)).toBeVisible();
-    expect(sorulan).toEqual([l.tur]);
+    if (l.alma === null) {
+      await expect(pencere.getByText(`${ONEK[l.tur] ?? ''}-141`)).toBeVisible();
+      expect(sorulan).toEqual([l.tur]);
+    } else {
+      await expect(pencere.getByRole('tab', { name: /Alınabilir/ })).toBeVisible();
+      expect(almaSorulan, 'alma araması').toEqual([l.alma]);
+      expect(sorulan, 'belge araması yapılmaz').toEqual([]);
+    }
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.screenshot({ path: test.info().outputPath(`logo-ara-${l.tur}.png`) });
     expect(ag.yazmalar).toEqual([]);

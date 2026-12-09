@@ -1437,6 +1437,9 @@ export const teslimGonderGovdesi = z.object({
   // Bırakınca teslim (Soru 133): taşıyan varışta bırakır; teslim anında kapanır, yolda olmaz. Hedef taraf süre içinde itiraz eder.
   // Depo rafına yalnız depo bırakır; başkasının depoya bıraktığı kabul alanına düşer.
   birak: z.boolean().optional(),
+  // 4248 G5: üretim akışından gönderilen adım çıktısı. Sunucu adımın emre ait olduğunu, parçanın adımın çıktısı olduğunu denetler ve rota
+  // hedefini (sonraki adımın istasyonu) gerçek hedefe göre hesaplar; rota dışında gerekçe zorunludur, rota içinde yazılmaz.
+  akis: z.object({ isEmriId: kimlik, gerekce: z.string().trim().min(3, 'Gerekçe en az 3 karakter.').max(200).nullable().optional() }).strict().optional(),
 });
 export type TeslimGonderGovdesi = z.input<typeof teslimGonderGovdesi>;
 // Teslim alan eksi onay veremez (STK-T6): kaynakta yetmezse teslim reddedilir, gönderen düzeltir.

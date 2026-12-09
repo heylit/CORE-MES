@@ -209,6 +209,8 @@ export const malzemeBelgeEkleGovdesi = z.object({
   ad: zorunluMetin('Belge adı zorunlu.', 120),
   tur: z.enum(MALZEME_BELGE_TURLERI),
   resimNo,
+  // 4343 a: malzeme açılışındaki çizim rafı; ilk 3B model teknik resim gibi doğrudan yayına girer.
+  acilis: z.boolean().optional(),
   ...dosyaGirdisi,
 });
 export const malzemeRevizyonEkleGovdesi = z.object({ ...dosyaGirdisi, ...beklenenSurum });

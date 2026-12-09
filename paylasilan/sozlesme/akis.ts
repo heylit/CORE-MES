@@ -103,7 +103,7 @@ export const emirAkisiCevabi = z.object({
   emir: z.object({
     id: KIMLIK,
     emirNo: z.string(),
-    adet: z.number().int().positive(),
+    adet: z.number().int().nonnegative(),
     durum: emirDurumu,
     teslim: tarihSemasi.nullable(),
   }),
@@ -262,7 +262,7 @@ export const emirListesiCevabi = listeCevapSemasi(z.object({
   id: KIMLIK,
   emirNo: z.string(),
   urun: z.string(),
-  adet: z.number().int().positive(),
+  adet: z.number().int().nonnegative(),
   durum: emirDurumu,
   teslim: tarihSemasi.nullable(),
   ozet: listeOzetiSemasi,

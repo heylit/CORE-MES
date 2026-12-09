@@ -35,6 +35,7 @@
 .tc-akis-duzen-adim {
   display: flex; flex-direction: column; gap: var(--b-1); block-size: 100%; padding: var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); background: var(--panel2);
 }
+.tc-akis-duzen-adim-ad { inline-size: 100%; min-inline-size: 0; padding-inline: var(--b-2); font-size: var(--yazi-s); font-weight: 600; }
 .tc-akis-duzen-adim-eylem { display: flex; flex-wrap: wrap; gap: var(--b-1); margin-block-start: auto; }
 /* Kare simge düğmesi: üçü dar adım kutusuna tek satırda sığar. */
 .tc-dugme.tc-akis-duzen-mini { flex: none; inline-size: var(--dugme-boy); padding: 0; }
@@ -52,6 +53,18 @@
 }
 .tc-akis-duzen-adaylar button:hover, .tc-akis-duzen-adaylar button[aria-pressed="true"] { border-color: var(--edge2); background: var(--panel-solid); }
 .tc-akis-duzen-adaylar small { margin-inline-start: auto; color: var(--muted); font-size: var(--yazi-xs); }
+/* Sayfa ve alt sayfaları gruplu, sınırsız liste (4312): kutu kendi içinde kayar, alt sayfa girintili. */
+.tc-akis-duzen-adaylar { max-block-size: min(calc(var(--dokunma) * 12), 60vh); overflow-y: auto; overscroll-behavior: contain; }
+.tc-akis-duzen-aday-grup > ul { display: grid; gap: var(--b-1); margin: 0; padding: 0; list-style: none; }
+.tc-akis-duzen-aday-grup + .tc-akis-duzen-aday-grup { padding-block-start: var(--b-1); border-block-start: var(--cizgi-ince) solid var(--edge); }
+.tc-akis-duzen-aday-sayfa > button { font-weight: 700; }
+.tc-akis-duzen-aday-sayfa small:not(.tc-akis-duzen-akista) { margin-inline-start: 0; font-weight: 400; }
+.tc-akis-duzen-aday-sayfa small:not(.tc-akis-duzen-akista)::before { content: "· "; }
+.tc-akis-duzen-aday-alt > button { padding-inline-start: var(--b-5); }
+.tc-akis-duzen-adaylar .tc-akis-duzen-akista { color: var(--hold); font-size: var(--yazi-s); font-weight: 600; }
+.tc-akis-duzen-adaylar mark { background: var(--hazard); color: inherit; border-radius: var(--yari-1); }
+.tc-akis-duzen-uyari { display: flex; align-items: center; gap: var(--b-2); margin: 0; color: var(--hold); font-weight: 600; }
+.tc-akis-duzen-tekrar { color: var(--hold); font-size: var(--yazi-s); font-weight: 600; }
 @media (max-width: 1023px) {
   .tc-akis-harita-adimlar { grid-auto-flow: row; grid-auto-columns: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--b-2); }
   .tc-akis-harita-adim + .tc-akis-harita-adim::before { display: none; }
@@ -60,7 +73,13 @@
   .tc-akis-duzen-ad { flex-basis: 100%; }
   /* Yapışkan şerit dar ekranda kısa kalır: açıklama gizlenir, dört düğme iki satır. */
   .tc-akis-duzen-aciklama { display: none; }
-  .tc-akis-duzen-serit .tc-akis-duzen-eylemler { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* 4312: dört düğme tek satır; Yeni akış ve Varsayılana dön yalnız simge (ad aria-label'da), şerit listeyi örtmez. */
+  .tc-akis-duzen-serit { padding: var(--b-2) var(--b-3); }
+  .tc-akis-duzen-serit .tc-akis-duzen-eylemler { display: grid; grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr); }
+  .tc-akis-duzen-serit .tc-akis-duzen-etiket { display: none; }
+  /* Telefonda sayfa satırı sıkışmasın: ikinci menü adı ve "Akışta N. adım" notu alt satıra iner. */
+  .tc-akis-duzen-adaylar button { flex-wrap: wrap; }
+  .tc-akis-duzen-adaylar .tc-akis-duzen-akista { flex-basis: 100%; margin-inline-start: 0; padding-inline-start: var(--b-5); }
   .tc-akis-duzen-serit .tc-dugme { white-space: normal; }
   /* Dar ekranda düzenlenen adım tam satırdır: üç düğme ve ad sığsın. */
   .tc-akis-haritasi[data-duzenleniyor] .tc-akis-harita-adimlar { grid-template-columns: minmax(0, 1fr); }

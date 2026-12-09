@@ -26,6 +26,10 @@ export const istasyonKonumuAc = async (db: Db, k: { depoId: number; kod: string;
 export const teslimUclari = (db: Db, konumIdler: number[]): Promise<{ konumId: number; kod: string; ad: string | null; istasyonId: number | null; tur: KonumTuru; aktif: boolean }[]> =>
   konumIdler.length === 0 ? Promise.resolve([]) : db.sorgu(
     'SELECT id AS "konumId", kod, ad, istasyon_id AS "istasyonId", tur, aktif FROM stok_konum WHERE id = ANY($1::int[])', [konumIdler]);
+// 4248 R: rota adımının yer seçicisi; verilen türlerdeki kullanımdaki konumlar, türe ve koda göre.
+export const turdekiAktifKonumlar = (db: Db, turler: readonly string[]): Promise<{ id: number; kod: string; ad: string | null; tur: KonumTuru }[]> =>
+  turler.length === 0 ? Promise.resolve([]) : db.sorgu(
+    'SELECT id, kod, ad, tur FROM stok_konum WHERE aktif AND tur = ANY($1::text[]) ORDER BY array_position($1::text[], tur), kod, id', [[...turler]]);
 // İstek seçicisi: depo konumlarındaki (raf, kabul, zemin) kullanılabilir ve statülü miktar.
 export const istekStoklari = (db: Db, malzemeIdler: number[]): Promise<{ malzemeId: number; statuId: number | null; miktar: string }[]> =>
   malzemeIdler.length === 0 ? Promise.resolve([]) : db.sorgu(

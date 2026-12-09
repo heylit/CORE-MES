@@ -2,7 +2,7 @@ import { ISTASYON_KISI_SECEN_ISLEMLER } from '#paylasilan/islemler.ts';
 import { uc } from '#cekirdek/uc.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import {
-  eksikBilgiOzetiCevabi, hesapAcCevabi, hesapGovdesi, kisiSecimCevabi, kisiSecimSorgusu, kisiDuzenleGovdesi, kisiEkIslemleriCevabi, kisiIslemKisitiGovdesi, kisiGovdesi, kisiParametresi, kisiTopluKaydetCevabi, kisiTopluKaydetGovdesi, kisiSemasi, kisilerCevabi, parolaGovdesi, rolGovdesi,
+  eksikBilgiOzetiCevabi, hesapAcCevabi, hesapGovdesi, kisiSecimCevabi, kisiSecimSorgusu, kisiDuzenleGovdesi, kisiEkIslemleriCevabi, kisiIslemKisitiGovdesi, kisiGovdesi, kisiParametresi, kisiTopluKaydetCevabi, kisiTopluKaydetGovdesi, kisiSemasi, kisilerCevabi, parolaGovdesi, pinVerCevabi, rolGovdesi,
   pinVerGovdesi, rolIslemiGovdesi, sinirliHesapGovdesi, rolIslemleriCevabi, rolParametresi, rollerCevabi, surumGovdesi, tamamCevabi,
   raciCevabi, raciFaaliyetGovdesi, raciFaaliyetGuncelleGovdesi, raciFaaliyetSemasi, raciKapsamSorgusu, raciKaydetGovdesi,
 } from '#paylasilan/sozlesme/kisiler.ts';
@@ -149,11 +149,9 @@ export const uclar = [
     yetki: 'kisiler.parola-degistir',
     parametre: kisiParametresi,
     govde: pinVerGovdesi,
-    cevap: tamamCevabi,
-    isle: async ({ db, kullanici, parametre, govde }) => {
-      await baskasinaPinVer(db, kullanici.id, parametre.id, govde.pin, govde.surum);
-      return { tamam: true as const };
-    },
+    cevap: pinVerCevabi,
+    // Tekrar korumalı değildir (Risk 4245 a): koruma ilk cevabı veritabanında düz saklar, geçici PIN orada açık kalırdı.
+    isle: async ({ db, kullanici, parametre, govde }) => ({ pin: await baskasinaPinVer(db, kullanici.id, parametre.id, govde.surum) }),
   }),
   uc({
     yontem: 'POST',

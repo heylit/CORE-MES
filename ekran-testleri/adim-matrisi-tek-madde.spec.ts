@@ -45,7 +45,7 @@ test('Tek madde: tek dokunuş uyaran maddeyi onaylar, Geri al ikinci istektir; d
 
   // Durduran madde: tek dokunuş gerekçe ister, istek gitmez; toplu seçimde sayım yazmadan önce görünür.
   await page.getByLabel('Madde', { exact: true }).selectOption('cnc');
-  await page.getByRole('table').getByRole('button', { name: /UE-9002, OP 10 Kesim: CNC kurulumu/ }).click();
+  await page.getByRole('table').getByRole('button', { name: /UE-9002, OP 10 Kesim: NC program/ }).click();
   const onay = page.getByRole('region', { name: 'Yazma onayı' });
   await expect(onay.getByRole('button', { name: '1 adımı onayla' })).toBeDisabled();
   expect(govdeler).toHaveLength(2);
@@ -54,7 +54,7 @@ test('Tek madde: tek dokunuş uyaran maddeyi onaylar, Geri al ikinci istektir; d
   await expect(page.getByRole('region', { name: 'Yazma onayı' })).toContainText(/\d+ seçili: \d+ yazılır/);
   await page.getByRole('region', { name: 'Yazma onayı' }).getByLabel('Gerekçe').fill('Revizyon sorgusu bekliyor');
   await page.getByRole('region', { name: 'Yazma onayı' }).getByRole('button', { name: /adımı onayla$/ }).click();
-  await expect(page.getByText(/^Son yazım \(CNC kurulumu\): \d+ adım yazıldı\./)).toBeVisible();
+  await expect(page.getByText(/^Son yazım \(NC program\): \d+ adım yazıldı\./)).toBeVisible();
   expect(govdeler).toHaveLength(3);
   expect(govdeler[2]?.kalemler.every((k) => k.gerekce === 'Revizyon sorgusu bekliyor')).toBe(true);
   await sayfaTasmaz(page);

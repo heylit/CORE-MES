@@ -15,12 +15,13 @@ const BORC: Readonly<Record<string, number>> = {
   // Motor'un borcu; kök adres (/plan) Kokpit'tir ve sınırdadır.
   '/plan/plan': 3,
   // Planlama'nın ikinci menü görünümleri (B-2483-48): ekranlar teslim olduğu gibidir; sayı yalnız düşebilir.
-  '/plan/ysiparis': 3,
+  // Siparişler, Malzeme ve Maliyet sekmeli sayfadır (4246): sayfa adresi açılış sekmesini, eski adres kendi sekmesini açar.
+  '/plan/siparisler': 3,
   '/plan/terminler': 3,
   '/plan/denge': 3,
-  '/plan/maliyet': 2,
+  '/plan/maliyetler': 2,
   '/plan/giderler': 2,
-  '/plan/malzplan': 2,
+  '/plan/malzeme': 2,
   // Ek mesai, Fason, Yıllık plan ve Ufuk tek Kapasite sayfasıdır (3038); açılış bölümü Yük haritası, bugünkü Ufuk borcuyla aynı.
   '/plan/kapasite': 2,
   '/plan/sevkiyat': 2,
@@ -58,8 +59,12 @@ test('her sayfada en çok bir birincil düğme; bugünkü aşımlar borç listes
   const planlama = await page.evaluate(() => [...new Set(
     [...document.querySelectorAll('a[href^="/plan/"]')].map((a) => (a.getAttribute('href') ?? '').split(/[?#]/)[0] ?? ''),
   )]);
-  expect(planlama.length).toBeGreaterThan(10);
-  for (const y of planlama) if (!yollar.includes(y)) yollar.push(y);
+  expect(planlama.length).toBeGreaterThan(6);
+  // Sekmeli sayfaların (4246) açılış dışındaki sekmeleri menüde bağlantı değildir: eski adresleriyle ölçülür (adres sekmesine yönlenir).
+  const sekmeler = ['/plan/sevkiyat', '/plan/terminler', '/plan/denge', '/plan/giderler', '/plan/plan-sagligi', '/plan/analiz'];
+  // Motor menüde değildir (4246), Kokpit'in Diğer menüsünden açılır: adresiyle ölçülür.
+  const menuDisi = ['/plan/plan'];
+  for (const y of [...planlama, ...sekmeler, ...menuDisi]) if (!yollar.includes(y)) yollar.push(y);
 
   const asan: string[] = [];
   for (const yol of ['/', ...yollar.filter((y) => y !== '/')]) {

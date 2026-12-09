@@ -159,7 +159,7 @@ export const gecmisSatiri = kisiZamani.extend({
 // Etki analizi: her bölüm sahibi modülden okunur; bağlı değilse null (bilinmiyor), boş dizi "etkilenen yok" demektir.
 export const etkiEmri = z.object({
   uretimEmriId: KIMLIK, emirNo: z.string(), malzeme: malzemeOzeti, revizyon: z.string().nullable(), durum: z.string(),
-  donmus: z.boolean().nullable(), seriAraligi: z.string().nullable(), adet: z.number().int().positive(),
+  donmus: z.boolean().nullable(), seriAraligi: z.string().nullable(), adet: z.number().int().nonnegative(),
   onerilenKod: kararKodu, mod: kararModu, gerekce: z.string(),
 });
 export const etkiAnalizi = z.object({
@@ -394,7 +394,7 @@ export const konfigurasyonGecmisSatiri = z.object({
 });
 // Parçanın son üretim emirleri ve emre sabitlenen revizyonlar (3827). Rota uyumu: emrin rotası yürürlükteki revizyon mu; rotasız emirde null.
 export const konfigurasyonEmri = z.object({
-  id: KIMLIK, emirNo: z.string(), durum: z.enum(['taslak', 'planli', 'basladi', 'bitti', 'iptal']), adet: z.number().int().positive(),
+  id: KIMLIK, emirNo: z.string(), durum: z.enum(['taslak', 'planli', 'basladi', 'bitti', 'iptal']), adet: z.number().int().nonnegative(),
   rotaRevizyonu: z.string().nullable(), rotaYururlukte: z.boolean().nullable(), cizimRevizyonu: z.string().nullable(),
 });
 export const acikDegisiklik = z.discriminatedUnion('tur', [

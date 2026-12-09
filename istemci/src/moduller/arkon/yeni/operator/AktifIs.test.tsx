@@ -25,7 +25,7 @@ const is = (ek: Partial<Is> = {}, tmi: Record<string, unknown> = {}): Is => ({
 } as unknown as Is);
 function ciz(ek: Partial<AktifIsBilgisi> = {}) {
   const bilgi: AktifIsBilgisi = {
-    is: is(), durum: <span>Çalışıyor</span>, adim: { sira: 5, toplam: 9 }, yer: { istasyon: 'ORN-TORNA-1', makine: 'ORN-CNC-01', makineAd: 'ORN Freze' },
+    is: is({ hazirlik: { x: 3, y: 5 } }), durum: <span>Çalışıyor</span>, adim: { sira: 5, toplam: 9 }, yer: { istasyon: 'ORN-TORNA-1', makine: 'ORN-CNC-01', makineAd: 'ORN Freze' },
     operator: 'ORN Operatör', hatali: 2, sonCevrim: 32_000, ilk: { acik: false, sayilan: 0 }, since: SIMDI - 30 * 60_000, simdi: SIMDI, ...ek,
   };
   render(<AktifIs bilgi={bilgi} />);
@@ -50,7 +50,7 @@ describe('Aktif iş formu (4240 D2)', () => {
     expect(deger('Termin')).toBe('09.12.2026');
     expect(deger('Makine')).toBe('ORN-CNC-01 · ORN Freze');
     expect(deger('Plan sırası')).toBe('2. sıra · ORN-CNC-01');
-    expect(deger('Hazırlık')).toMatch(/^\d+\/4$/);
+    expect(deger('Hazırlık')).toBe('3/5');
     expect(deger('İlk parça')).toBe('Açık değil');
     expect(deger('Açık not')).toBe('Yok');
     expect(screen.getByText('ORN bağlama notu')).toBeTruthy();

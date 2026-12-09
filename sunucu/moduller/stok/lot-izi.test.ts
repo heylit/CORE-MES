@@ -12,7 +12,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { uretimEmriAc } from '../uretim-emirleri/disari.ts';
+import { elleEngelleriyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import * as sorgular from './sorgular.ts';
 import { uretimSayimiYansit } from './servis.ts';
 import { refakatKartiKapsami, urunSevkiYansit } from './disari.ts';
@@ -172,5 +172,48 @@ describe('stok: lot izi (gerçek PostgreSQL)', () => {
     assert.deepEqual(k.teslimler.map((t) => [t.id, t.durum, t.partiId, t.miktar, t.alinan, t.kapanis !== null]), [[g.govde.teslim.id, 'teslim', lot.id, '10.000', '10.000', true]]);
     assert.deepEqual(k.teslimler.map((t) => [t.gonderenKisiId, t.kapatanKisiId]), [[kisiler.get('depo'), kisiler.get('operator')]], 'gönderen ve teslim alan (kart #708)');
     assert.equal(await o().vt.tx((db) => refakatKartiKapsami(db, 2147483000)), null);
+  });
+  // 4275 D2c (Test bakışı): elle girişte eksiye düşen girdi emrin rezervesinden de düşer; kartlı sayımda partisiz eksi payı kartın kendi
+  // payına sayılır: kart dışından gelen lot çoğunluğu alıp çıktıyı başka karta taşımaz (Risk D2c R1: eksi lot izine yanlış lot yazmaz).
+  test('4275 D2c: elle eksi sarf rezerveden düşer; kartlı sayımda çıktı kartın kendisinde kalır', async () => {
+    const [mm, hm] = [await kart('mamul'), await kart('hammadde')];
+    const a = await istasyon();
+    const tip = (await o().sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ($1, 'Deneme tipi', 'TAL') RETURNING id", [`LT-${sira}`]))!.id;
+    const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
+    const revizyon = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme)
+       VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id`, [mm, kisiler.get('yonetici')]))!.id;
+    const e = (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
+      projeId: denemeProjeId, malzemeNo: mm, adet: 10, teslim: null, kaynakRotaRevizyonId: revizyon, isEmirleri: [{
+        sira: 1, opNo: 10, ad: 'Adım 1', operasyonTipiId: tip, kaynak: { tur: 'makine', id: a.makine }, ayarSuresiDk: '10', birimSureDk: '1',
+        terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [], bilesenler: [{ malzemeNo: hm, miktar: '1' }],
+      }],
+    }))).uretimEmriId;
+    const ilk = (await o().vt.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [e]))!.id;
+    const kabul = (await o().vt.tek<{ id: number }>("SELECT id FROM stok_konum WHERE kod = 'KABUL'"))!.id;
+    const teslim = async (miktar: string, refakatPartisiId?: number) => {
+      const g = await istek<TeslimCevabi>('depo', 'POST', '/stok/teslimler/gonder', {
+        statuId: null, not: null, kaynakKimligi: randomUUID(), malzemeId: hm, miktar, kaynak: { konumId: kabul }, hedef: { istasyonId: a.id }, ...(refakatPartisiId === undefined ? {} : { refakatPartisiId }),
+      });
+      assert.equal(g.durum, 200, JSON.stringify(g.govde));
+      assert.equal((await istek('operator', 'POST', `/stok/teslimler/${g.govde.teslim.id}/teslim-al`, { surum: g.govde.teslim.surum, alinan: miktar })).durum, 200);
+    };
+    // Kartın lotu 1, kart dışı lot 2 istasyonda; 6 adet 6 ister: 1 kartın lotundan, 2 öteki lottan, 3 partisiz eksi.
+    const lotX = await malKabul(hm, '1');
+    const r = (await istek<RefakatPartisiCevabi>('depo', 'POST', '/stok/refakat-partileri/ac', { uretimEmriId: e, lotKodu: `LOT:${lotX.lot_no}` })).govde.refakat;
+    await teslim('1', r.id);
+    await malKabul(hm, '2');
+    await teslim('2');
+    await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2', [hm, e]);
+    await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 10)', [hm, e]);
+    const { engeller } = await o().vt.tx((db) => elleEngelleriyle(db, () => uretimSayimiYansit(db, {
+      uretimEmriId: e, isEmriId: ilk, istasyonId: a.id, kisiId: kisiler.get('operator')!, fark: '6', refakatPartisiId: r.id,
+    })));
+    assert.deepEqual(engeller.map((x) => x.kod), ['malzeme-yok']);
+    const rezerve = await o().vt.tek<{ m: string }>('SELECT miktar::text AS m FROM stok_rezerve WHERE malzeme_id = $1 AND uretim_emri_id = $2', [hm, e]);
+    assert.equal(Number(rezerve?.m ?? 0), 4, 'rezerve 10: lotlardan 3 ve eksiden 3 düştü');
+    const ciktilar = await o().vt.sorgu<{ kart: number | null }>('SELECT refakat_partisi_id AS kart FROM stok_parti WHERE malzeme_id = $1', [mm]);
+    assert.deepEqual(ciktilar.map((x) => x.kart), [r.id], 'çıktı kartın kendisinde; kart dışı lot için yeni kart açılmadı');
+    assert.equal((await o().vt.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_refakat_partisi WHERE uretim_emri_id = $1', [e]))?.n, 1);
   });
 });

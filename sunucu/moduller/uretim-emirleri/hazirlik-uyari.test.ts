@@ -36,7 +36,7 @@ describe('uretim-emirleri hazırlık kuralları, uyaran maddeler (2146-1 a)', ()
 
   test('engel yalnız durduran maddeden çıkar; uyaran madde engel değildir', () => {
     assert.equal(hazirlikEngeli(['malzeme', 'makine', 'rota', 'takim-omru']), null);
-    assert.equal(hazirlikEngeli(['malzeme', 'cnc']), 'Hazırlık eksik: CNC kurulumu (NC). Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.');
+    assert.equal(hazirlikEngeli(['malzeme', 'cnc']), 'Hazırlık eksik: NC program. Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.');
     assert.equal(hazirlikEngeli(['cizim', 'makine']), 'Hazırlık eksik: Çizim revizyonu. Tamamlanmadan başlamaz.');
   });
 
@@ -150,9 +150,9 @@ describe('uretim-emirleri hazırlık, uyaran maddeler (2146-1 a, gerçek Postgre
 
       hazirlikCozucusuKaydet('cnc', async (_db, idler) => new Map(idler.map((x) => [x, { durum: 'suruyor', secildi: true } as const])));
       assert.equal(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay)),
-        'Hazırlık eksik: CNC kurulumu (NC). Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', 'engelde uyaran madde adı geçmez');
+        'Hazırlık eksik: NC program. Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', 'engelde uyaran madde adı geçmez');
       assert.deepEqual(await o().vt.okumaTx((db) => baslatmaDenetimi(db, olay)),
-        { engel: 'Hazırlık eksik: CNC kurulumu (NC). Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', uyarilar: [] }, 'engel varken uyarı gelmez');
+        { engel: 'Hazırlık eksik: NC program. Tamamlanınca ya da müdür gerekçeyle muaf tutunca başlar.', uyarilar: [] }, 'engel varken uyarı gelmez');
 
       await assert.rejects(o().vt.tx((db) => muafiyetVer(db, mudur, id, { madde: 'ozel-proses', isEmriId: null, gerekce: 'Deneme' })),
         (h: Error) => h.message === MUAF_MADDE_YOK, 'özel proses artık muaf tutulmaz');

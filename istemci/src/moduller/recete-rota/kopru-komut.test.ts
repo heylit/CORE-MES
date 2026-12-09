@@ -436,6 +436,32 @@ describe('köprü: emir açılışında proje ve sipariş satırı (224)', () =>
     expect(yazmalar(istekler)[0]?.govde).not.toHaveProperty('projeId');
   });
 
+  // 4283: proje formda seçilir; seçim güncel seçeneklerde varsa pencere açılmaz, yoksa pencere eskisi gibi sorar.
+  it('4283: formun geçerli seçimiyle pencere açılmaz; proje, satır ve parti gövdeye girer, projeSecimi yazılmaz', async () => {
+    const partili = { projeZorunlu: true, projeler: [{ ...SECENEK.projeler[0]!, satirlar: [{ ...SECENEK.projeler[0]!.satirlar[0]!, partiler: [{ id: 9, emirTuru: 'fai', adet: '4' }] }, SECENEK.projeler[0]!.satirlar[1]!] }] };
+    let istekler = sunucu(SECENEK);
+    let emirSecimi = vi.fn();
+    await kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: { ...EMIR, projeSecimi: { projeId: 5, siparisSatiriId: 52 } } });
+    expect(emirSecimi).not.toHaveBeenCalled();
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ projeId: 5, siparisSatiriId: 52 });
+    expect(yazmalar(istekler)[0]?.govde).not.toHaveProperty('projeSecimi');
+    istekler = sunucu(partili);
+    emirSecimi = vi.fn();
+    await kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: { ...EMIR, projeSecimi: { projeId: 5, siparisSatiriId: 51, parti: { id: 9, emirTuru: 'fai' } } } });
+    expect(emirSecimi).not.toHaveBeenCalled();
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ emirTuru: 'fai', projeId: 5, siparisSatiriId: 51, siparisPartiId: 9 });
+  });
+
+  it('4283: formun seçimi güncel seçeneklerle uyuşmazsa (proje yok, satırsız çok satır, parti yok) pencere sorar', async () => {
+    for (const projeSecimi of [{ projeId: 99, siparisSatiriId: null }, { projeId: 5, siparisSatiriId: null }, { projeId: 5, siparisSatiriId: 51, parti: { id: 77, emirTuru: 'fai' } }, { projeId: 5, siparisSatiriId: 53 }]) {
+      const istekler = sunucu(SECENEK);
+      const emirSecimi = vi.fn(() => Promise.resolve({ projeId: 5, siparisSatiriId: 52 }));
+      await kopruKur([], { emirSecimi })('komut', { ad: 'emir-ac', govde: { ...EMIR, projeSecimi } });
+      expect(emirSecimi).toHaveBeenCalledWith(SECENEK);
+      expect(yazmalar(istekler)[0]?.govde).toMatchObject({ projeId: 5, siparisSatiriId: 52 });
+    }
+  });
+
   it('EP-3: vazgeçilirse ya da açık proje yoksa emir yazılmaz ve nedeni çerçeveye gider', async () => {
     let istekler = sunucu(SECENEK);
     expect(await kopruKur([], { emirSecimi: () => Promise.resolve(null) })('komut', { ad: 'emir-ac', govde: EMIR }).then(() => null, sorun))

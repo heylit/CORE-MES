@@ -32,6 +32,20 @@ describe('aramaDizini', () => {
     expect(yollar(aramaDizini(rotasiz, [MENU], ['ornek.oku', 'ornek.yonet']))).toEqual(['/recete-rota']);
   });
 
+  it('4246: sekmeli maddenin sekmeleri adıyla dizine girer ve sekmenin yolunu açar; maddenin işlemi yoksa sekmeleri de girmez', () => {
+    const sekmeli: IkinciMenu = { ...MENU, gruplar: [{ maddeler: [
+      { anahtar: 'is', baslik: 'İş kutusu', yol: '/stok', simge: 'dash', islem: 'ornek.oku' },
+      { anahtar: 'mal', baslik: 'Maliyet', yol: '/stok/mal', simge: 'lira', islem: 'ornek.yonet', bolumler: [
+        { anahtar: 'mal-liste', baslik: 'Maliyetler', yol: '/stok/mal', simge: 'lira' },
+        { anahtar: 'gider', baslik: 'Genel gider', yol: '/stok/mal?bolum=gider', simge: 'layers' },
+      ] },
+    ] }] };
+    const dizin = aramaDizini(STOK, [sekmeli], ['ornek.oku', 'ornek.yonet']);
+    expect(ara(dizin, 'genel gider')[0]).toMatchObject({ baslik: 'Genel gider', ust: 'Stok Merkezi', grup: 'Maliyet', yol: '/stok/mal?bolum=gider' });
+    expect(new Set(dizin.map((d) => d.anahtar)).size).toBe(dizin.length);
+    expect(yollar(aramaDizini(STOK, [sekmeli], ['ornek.oku']))).not.toContain('/stok/mal?bolum=gider');
+  });
+
   it('reddedilen: menüde gizli (bekletilen) sayfa dizinde yoktur', () => {
     const gizli = STOK.map((s) => (s.yol === '/recete-rota' ? { ...s, menudeGizli: true as const } : s));
     expect(yollar(aramaDizini(gizli, [], []))).toEqual(['/stok']);

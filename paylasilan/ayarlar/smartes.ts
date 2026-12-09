@@ -37,7 +37,16 @@ export const SMARTES_AYARLARI = {
     tur: 'boolean',
     varsayilan: false,
     baslik: 'SmartES: sayım aktarımı',
-    aciklama: 'Açıkken sayım kaynağı SmartES seçilen istasyonların sağlam adetleri SmartES > Onay bekliyor listesine düşer ve o istasyonlarda terminalden sağlam sayım yapılmaz. Hiçbir adet onaylanmadan üretim emrine ve stoğa yazılmaz. Kapatılınca aktarım durur, terminal yeniden sayar; kapalıyken başlamış SmartES kayıtları sonradan aktarılmaz.',
+    aciklama: 'Açıkken sayım kaynağı SmartES seçilen istasyonların sağlam adetleri SmartES\'ten alınır ve o istasyonlarda terminalden sağlam sayım yapılmaz. Adetin onaysız mı onayla mı yazılacağını "SmartES: sayım yazımı" seçer. Kapatılınca aktarım durur, terminal yeniden sayar; kapalıyken başlamış SmartES kayıtları sonradan aktarılmaz.',
+  },
+  // 4277 (kullanıcı kararı 08.12, 3173 b ve 3193 a yerine): adet varsayılan olarak onaysız yazılır; Onayla bugünkü onay yoludur.
+  'smartes.sayim-yazimi': {
+    modul: 'smartes',
+    tur: 'secim',
+    varsayilan: 'dogrudan',
+    secenekler: [{ deger: 'dogrudan', etiket: 'Doğrudan' }, { deger: 'onayla', etiket: 'Onayla' }],
+    baslik: 'SmartES: sayım yazımı',
+    aciklama: 'Doğrudan: SmartES\'ten okunan sağlam adet ve eşlenmiş fire onay beklemeden, okuma turunda üretim emrine ve stoğa yazılır; kişi SmartES kullanıcı eşlemesinden gelir. Yazılamayan adet kaybolmaz, her turda yeniden denenir. Sayaç sıfırlanması gibi büyük düşüş ve eşlenmemiş fire Onay bekliyor listesine düşer. Onayla: her adet SmartES > Onay bekliyor listesine düşer, biri onaylamadan yazılmaz. Kip değişince listede bekleyen eski satırlar kendiliğinden yazılmaz.',
   },
   // 3445 a: zamanlanmış okumaların sıklığı (SmartES sayfası); varsayılanlar bugünkü aralıklardır.
   'smartes.is-emri-durumu-sikligi': {

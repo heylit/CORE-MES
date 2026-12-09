@@ -13,7 +13,6 @@ import { beklemeIletisi } from './kurallar.ts';
 import { oturumUclari } from './uclar.ts';
 
 const PAROLA = 'dogru-parola-1';
-const GECICI = '482913';
 const KENDI = '730514';
 const YENI = '615203';
 const YOL = '/api/hesabim/pin-degistir';
@@ -53,13 +52,18 @@ describe('kendi PIN\'ini değiştirme (gerçek PostgreSQL, gerçek giriş, saat 
       await rolAl(db, yoneticiId, yeni, yonetici);
       return yeni;
     });
-    const surum = (await vt().tek<{ surum: number }>('SELECT surum FROM kisi WHERE id = $1', [id]))?.surum ?? 1;
-    const verildi = await app.inject({
-      method: 'POST', url: `/api/kisiler/${id}/pin-ver`, headers: { cookie: yoneticiCerezi }, payload: { pin: GECICI, surum },
-    });
-    assert.equal(verildi.statusCode, 200, verildi.body);
+    // Geçici PIN sunucuda üretilir (4245 a); kendi PIN'iyle aynı çıkarsa yeniden istenir, sonuç rastgeleliğe bağlı kalmaz.
+    let gecici = KENDI;
+    while (gecici === KENDI) {
+      const surum = (await vt().tek<{ surum: number }>('SELECT surum FROM kisi WHERE id = $1', [id]))?.surum ?? 1;
+      const verildi = await app.inject({
+        method: 'POST', url: `/api/kisiler/${id}/pin-ver`, headers: { cookie: yoneticiCerezi }, payload: { surum },
+      });
+      assert.equal(verildi.statusCode, 200, verildi.body);
+      gecici = (verildi.json() as { pin: string }).pin;
+    }
     const belirlendi = await saatli.inject({
-      method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: ad, geciciPin: GECICI, yeniPin: KENDI },
+      method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: ad, geciciPin: gecici, yeniPin: KENDI },
     });
     assert.equal(belirlendi.statusCode, 200, belirlendi.body);
     return { id, ad, cerez: cerezAl(belirlendi) };

@@ -44,6 +44,24 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     expect((within(bolge2).getByRole('combobox', { name: 'Şemadaki ürün' }) as HTMLSelectElement).value).toBe('11');
   });
 
+  // 4287 a: emir Reçete ve Rota'da açılmaz; düğme Üretim Emirleri'nin yeni emir penceresini ürünle açar.
+  it('"Üretim emri oluştur" Üretim Emirleri\'nde yeni emir penceresini ürünle açar (4287 a)', async () => {
+    sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu()) });
+    rrAc('/recete-rota/schema?urun=11');
+    const bolge = await bolumAc();
+    fireEvent.click(within(bolge).getByRole('button', { name: 'Üretim emri oluştur' }));
+    expect(await screen.findByText('Gidilen adres: /uretim-emirleri?yeni=1&urun=11')).toBeTruthy();
+  });
+
+  it('emrin "Rotasını gör" bağlantısı rotası olmayan ürünü de seçili açar (4287 a)', async () => {
+    const d = rotaDurumu();
+    const rotasiz = { ...d.items![0]!, id: '14', kayitNo: 14, code: 'ORN-0014', name: 'Örnek rotasız' };
+    sunucuKur(YONETICI, { durum: () => json(200, { ...d, items: [...d.items!, rotasiz] }) });
+    rrAc('/recete-rota/schema?urun=14');
+    const bolge = await bolumAc();
+    expect((within(bolge).getByRole('combobox', { name: 'Şemadaki ürün' }) as HTMLSelectElement).value).toBe('14');
+  });
+
   it('tam ekran düğmesi şemada ve tabloda durur; "Tam ekrandan çık" ve Esc tam ekrandan çıkarır (B-2482-R3)', async () => {
     sunucuKur(YONETICI, { durum: () => json(200, rotaDurumu()) });
     rrAc('/recete-rota/schema');

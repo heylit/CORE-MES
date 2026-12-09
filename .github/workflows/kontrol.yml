@@ -10,16 +10,22 @@ on:
   # iki ayrı yeşil isteğin birlikte ana dalı kırması (4155 ile 4148) burada yakalanır. Kuyruk koşusu çekme isteği gibi
   # daraltılır; tabanı kuyrukta önündeki commit'tir. Kuyruk birleştirme yöntemi Squash ya da Merge olmalı (aşağıda denetlenir).
   merge_group:
-  # Ana dalda ya da bir dalda elle yeniden koşu: boş commit ya da istek kapatıp açma gerekmez.
+  # Ana dalda ya da bir dalda elle yeniden koşu: boş commit ya da istek kapatıp açma gerekmez. Tam küme koşar; ana dalda etiket koyar.
   workflow_dispatch:
+  # Tam küme saatte bir (4339) asıl olarak gönderimde, her saat diliminin ilk birleşmesinde koşar (`kapsam` tam çıktısı): zamanlı
+  # tetik bu depoda 8-11 saat gecikiyor. Bu tetik yedektir: birleşme durunca ucu sonradan dener; uç etiketliyse ağır işler atlanır.
+  schedule:
+    - cron: '17 * * * *'
 
-# Çekme isteğinde yeni gönderim eski koşuyu iptal eder. Ana dalda hiçbir koşu iptal edilmez: her commit kendi grubundadır,
-# hızlı işler (kapsam, tip, denetim ve göç damgası, lint) ve Windows (3018 a) her birleşmede koşar. Linux'taki ağır test işleri
-# (istemci, sunucu, ekran), koşu açılırken ana dal ilerlemişse atlanır (3045 a); ana dal gönderiminde kapsam daraltılmadığı için
-# son koşu ondan önceki atlanan birleşmelerin testlerini de koşar. Elle koşu ve kuyruk koşusu iptal etmez: kuyruk girdisi kendi
-# geçici dalındadır (gh-readonly-queue/...), grubu tektir; kuyruk yeniden kurulunca eski koşuyu GitHub kendisi bırakır.
+# Çekme isteğinde yeni gönderim eski koşuyu iptal eder. Ana dalda hiçbir koşu iptal edilmez: her olay ve commit kendi grubundadır,
+# zamanlı tam koşu aynı commit'in gönderim koşusunu beklemez. Ana dal gönderiminde hızlı işler (kapsam, tip, denetim ve göç damgası,
+# lint) ve Windows (3018 a) her birleşmede koşar; Linux'taki ağır test işleri (istemci, sunucu, ekran) yalnız tam koşuda: saat
+# diliminin ilk birleşmesi, zamanlı ve elle koşu (4339), çünkü her birleşmeden hemen sonra sıradaki trenin çekme isteğiyle aynı
+# koşucuları (en çok 40 iş) paylaşıyorlardı. Elle koşu ve
+# kuyruk koşusu iptal etmez: kuyruk girdisi kendi geçici dalındadır (gh-readonly-queue/...), grubu tektir; kuyruk yeniden kurulunca
+# eski koşuyu GitHub kendisi bırakır.
 concurrency:
-  group: kontrol-${{ github.ref == 'refs/heads/main' && github.sha || github.ref }}
+  group: kontrol-${{ github.ref == 'refs/heads/main' && format('{0}-{1}', github.event_name, github.sha) || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Belirteç varsayılan olarak yalnız okur; depo ayarı değişse de böyle kalır. Çekme isteği okuması başlıktaki kart numarası
@@ -50,8 +56,8 @@ env:
   TMIV2_TEST_ESZAMANLI: 8
 
 # Tek iş 21 dakika sürüyordu; işler ayrı makinelerde aynı anda koşar (#1219). Dal korumasının beklediği `kontrol` en sondaki
-# toplayıcı iştir: bir iş bile yeşil değilse kırmızı biter. `kapsam` işinin atladığı test işi "atlandı" sayılır. Ana dala
-# gönderimde ve elle koşuda her iş koşar.
+# toplayıcı iştir: bir iş bile yeşil değilse kırmızı biter. `kapsam` işinin atladığı test işi "atlandı" sayılır. Saatlik ve elle
+# koşuda her iş koşar; ana dal gönderiminde Linux'taki ağır test işleri atlanır (4339).
 jobs:
   # Değişen dosyalara göre hangi ağır işlerin koşacağı (araclar/ci-kapsam.sh; eşleme tablosu belgeler/ci/kapsam.md).
   # Bilinmeyen yol ve ortak parçalar (paylasilan, istemci/src/ortak, sunucu/cekirdek, paketler, iş akışı, araclar) her
@@ -69,29 +75,11 @@ jobs:
       istemci_matris: ${{ steps.plan.outputs.istemci_matris }}
       ekran_matris: ${{ steps.plan.outputs.ekran_matris }}
       windows_matris: ${{ steps.plan.outputs.windows_matris }}
-      eski: ${{ steps.uc.outputs.eski }}
+      tam: ${{ steps.sec.outputs.tam }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      # Ana dalda koşular birbirini iptal etmez (3045 a): iptal grubu sırayı commit'e göre değil gruba giriş anına göre kurar,
-      # aynı anda açılan eski koşu yeniyi iptal edebilir. Koşu açılırken ana dalın ucu bu commit değilse (arkadan birleşme
-      # geldiyse) ağır işler atlanır, testlerini yeni koşu taşır. Yarışta karar zararsız yöndedir: eski koşu ucu göremezse iki
-      # koşu da tam koşar; yeni koşu, ondan da yeni bir birleşme yoksa atlanmaz.
-      - id: uc
-        if: github.event_name == 'push'
-        shell: bash
-        env:
-          SHA: ${{ github.sha }}
-        run: |
-          uc=$(git ls-remote origin refs/heads/main | cut -f1)
-          [ -n "$uc" ] || { echo '::error::Ana dalın ucu okunamadı'; exit 1; }
-          if [ "$uc" = "$SHA" ]; then
-            echo 'eski=false' >> "$GITHUB_OUTPUT"
-          else
-            echo "Ana dal ilerlemiş ($uc); bu koşunun ağır test işleri atlanır."
-            echo 'eski=true' >> "$GITHUB_OUTPUT"
-          fi
       # Kuyruk koşusunun tabanı HEAD^1'dir; bu yalnız Squash ve Merge yönteminde doğrudur (Rebase istekteki her commit'i ayrı
       # yazar, HEAD^1 son commit'in öncesi olur ve fark eksik kalırdı). Yöntem yanlışsa koşu sessizce daralmaz, kırmızı biter.
       - name: Kuyruk tabanı HEAD^1 mi
@@ -110,11 +98,35 @@ jobs:
         shell: bash
         env:
           OLAY: ${{ github.event_name == 'merge_group' && 'pull_request' || github.event_name }}
+          SHA: ${{ github.sha }}
         run: |
           hepsi() { printf 'sunucu=true\nistemci=true\nekran=true\n' | tee -a "$GITHUB_OUTPUT"; exit 0; }
-          # Ana dalda daraltılmaz: önceki birleşmenin ağır işleri atlanmış olabilir, testleri bu koşu taşır (2705 a, 3045 a).
+          hicbiri() { printf 'sunucu=false\nistemci=false\nekran=false\n' | tee -a "$GITHUB_OUTPUT"; exit 0; }
+          # Ana dalda daraltılmaz: tam küme son tam koşudan bu yana birleşen her şeyi taşır (4339). Saatlik koşuda uç zaten Windows
+          # yeşili etiketliyse ağır işler (Windows dahil) atlanır. Etiket listesi önce değişkene alınır: borudaki erken çıkış (SIGPIPE)
+          # ls-remote'u düşürür; liste okunamazsa iş düşer, ağır işler sessizce atlanmaz.
+          # Gönderimde tam küme, birleşme commit'i ile ilk ebeveyni (önceki ana dal ucu) farklı UTC saat dilimindeyse koşar: her saatin
+          # ilk birleşmesi. Karar commit zamanlarından; durum ya da API gerekmez, aynı commit'in yeniden koşusu aynı kararı verir.
           case "$OLAY" in
             pull_request) taban=HEAD^1 ;;
+            push)
+              simdi=$(git show -s --format=%ct HEAD)
+              once=$(git show -s --format=%ct HEAD^1)
+              if [ $((simdi / 3600)) -ne $((once / 3600)) ]; then
+                echo "Saat diliminin ilk birleşmesi: tam küme koşar."
+                echo 'tam=true' >> "$GITHUB_OUTPUT"
+              else
+                echo "Bu saat diliminde tam küme koştu: yalnız hızlı işler ve Windows."
+                echo 'tam=false' >> "$GITHUB_OUTPUT"
+              fi
+              hepsi ;;
+            schedule)
+              etiketler=$(git ls-remote --tags origin 'refs/tags/windows-yesil/*')
+              if grep -q "^$SHA"$'\t'"refs/tags/windows-yesil/.*\^{}$" <<< "$etiketler"; then
+                echo "Uç zaten Windows yeşili etiketli: $SHA"
+                hicbiri
+              fi
+              hepsi ;;
             *) hepsi ;;
           esac
           # Süreç ikamesindeki hata yutulur ve testler sessizce atlanırdı: liste önce alınır, alınamazsa iş düşer. Yeniden
@@ -317,11 +329,11 @@ jobs:
           key: node-modules-${{ runner.os }}-${{ steps.node.outputs.node-version }}-${{ hashFiles('package-lock.json') }}
       - if: steps.paketler.outputs.cache-hit != 'true'
         run: npm ci
-      - run: node --max-old-space-size=4096 araclar/lint-parcala.ts --parca ${{ matrix.parca }}/5
+      - run: node --max-old-space-size=6144 araclar/lint-parcala.ts --parca ${{ matrix.parca }}/5
 
   istemci-test:
     needs: kapsam
-    if: needs.kapsam.outputs.istemci == 'true' && needs.kapsam.outputs.eski != 'true'
+    if: needs.kapsam.outputs.istemci == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -362,7 +374,7 @@ jobs:
   # kısa parça 6:09, en uzunu 9:39 sürdü (16.11 ölçümü). Parça sayısı üst sınırı araçtadır (PARCA).
   sunucu-test:
     needs: kapsam
-    if: needs.kapsam.outputs.sunucu == 'true' && needs.kapsam.outputs.eski != 'true'
+    if: needs.kapsam.outputs.sunucu == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -453,7 +465,7 @@ jobs:
           path: ci-plan
       - run: npm run test:sunucu
       - name: Dosya süreleri
-        if: github.event_name == 'push' && success()
+        if: github.ref == 'refs/heads/main' && success()
         uses: actions/upload-artifact@v4
         with:
           name: sure-sunucu-${{ matrix.parca }}
@@ -513,7 +525,8 @@ jobs:
         run: |
           psql -X -v ON_ERROR_STOP=1 -h "$TMIV2_PG_HOST" -p "$TMIV2_PG_PORT" -U postgres -d postgres \
             -c "ALTER SYSTEM SET fsync = off" -c "ALTER SYSTEM SET synchronous_commit = off" \
-            -c "ALTER SYSTEM SET full_page_writes = off" -c "SELECT pg_reload_conf()"
+            -c "ALTER SYSTEM SET full_page_writes = off" -c "ALTER SYSTEM SET max_wal_size = '4GB'" \
+            -c "SELECT pg_reload_conf()"
       # Fark kapsam işindeki gibi HEAD^1'e göre ve --no-renames ile. Tohum günlükte yazılır; kırmızıda yerelde aynı sıra:
       # TMIV2_TESLIM_SIRA_TOHUMU=<tohum> npm run teslim-denetle -- --vt --tam <klasör>
       - name: Değişen yerin testleri iki kez rastgele sırayla
@@ -537,7 +550,7 @@ jobs:
   # dosya olarak ve ölçülmüş süreyle bölünür, her parça kendi dosyalarını üç genişlikte koşar (araclar/ci-plan.ts, 3310 a).
   ekran:
     needs: kapsam
-    if: needs.kapsam.outputs.ekran == 'true' && needs.kapsam.outputs.eski != 'true'
+    if: needs.kapsam.outputs.ekran == 'true' && (github.event_name != 'push' || needs.kapsam.outputs.tam == 'true')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -607,9 +620,9 @@ jobs:
           [ "${#suzgec[@]}" -gt 0 ] || { echo 'Parça boş'; exit 1; }
           npm run ekran -- "${suzgec[@]}"
       - name: Dosya süreleri
-        if: github.event_name == 'push' && success()
+        if: github.ref == 'refs/heads/main' && success()
         run: node araclar/ci-plan.ts ekran-sure "$RUNNER_TEMP/ekran-rapor.json" "sure-ekran-${{ matrix.parca }}.json"
-      - if: github.event_name == 'push' && success()
+      - if: github.ref == 'refs/heads/main' && success()
         uses: actions/upload-artifact@v4
         with:
           name: sure-ekran-${{ matrix.parca }}
@@ -751,7 +764,7 @@ jobs:
           grep -qx '# skipped 0' sunucu-test-cikti.txt && grep -qx '# todo 0' sunucu-test-cikti.txt \
             || { echo 'Atlanan ya da yapılacak test var; Windows işinde kırmızı sayılır.'; exit 1; }
       - name: Dosya süreleri
-        if: github.event_name == 'push' && success()
+        if: github.ref == 'refs/heads/main' && success()
         uses: actions/upload-artifact@v4
         with:
           name: sure-windows-${{ matrix.parca }}
@@ -824,7 +837,7 @@ jobs:
   # Kırmızı ya da atlanan parçanın süresi yoktur; o dosyalar eski ölçüyle kalır. Sonuç kapıya girmez.
   sureler:
     needs: [sunucu-test, ekran, windows]
-    if: always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: always() && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -863,11 +876,10 @@ jobs:
           path: .ci-sureler
           key: ci-sureler-${{ github.run_id }}
 
-  # Ana dal ilerlediği için ağır testleri atlanan eski koşuda toplayıcı da atlanır (4134 a): koşu "başarısız"
-  # bitip e-posta göndermez, commit yeşil de sayılmaz; etiket işi `kontrol` yeşili beklediği için bu commit etiketlenmez.
-  # Testleri ana daldaki sonraki koşudadır. Kapsam düşerse çıktı boştur, toplayıcı koşar ve kırmızı biter.
+  # Toplayıcı her koşuda koşar; kapsam düşerse çıktı boştur ve kırmızı biter. Ana dal gönderiminde yeşil "hızlı işler ve Windows
+  # yeşil" demektir (4339); tam küme saat diliminin ilk birleşmesinde, zamanlı ve elle koşudadır, etiketi o koyar.
   kontrol:
-    if: always() && needs.kapsam.outputs.eski != 'true'
+    if: always()
     needs: [kapsam, tip, denetim, lint, istemci-test, sunucu-test, sira, ekran, windows, windows-butunluk]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -879,7 +891,7 @@ jobs:
           echo "$SONUCLAR" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
           # Elle iptal edilen ağır iş de yeşil sayılmaz.
           if echo "$SONUCLAR" | jq -e 'any(.[]; .result == "cancelled")' > /dev/null; then
-            echo "::error::Ağır test işi iptal edildi; bu commit'in testleri ana daldaki sonraki koşudadır. O koşunun sonucuna bakın."
+            echo "::error::Bir iş iptal edildi; koşu yeşil sayılmaz. Ana dalda tam küme için elle koşu (workflow_dispatch) başlatın."
             exit 1
           fi
           # Atlanan iş yalnız kapsam yeşilse kabul edilir; kapsam düşerse ona bağlı işler de atlanır.
@@ -887,17 +899,22 @@ jobs:
             and .lint.result == "success"
             and all(.[]; .result == "success" or .result == "skipped")' > /dev/null
 
-  # Windows dahil bütün işleri yeşil biten ana dal commit'i etiketlenir (2964). Dört Windows parçasının yeşili matris sonucuna
+  # Windows dahil bütün işleri yeşil biten ana dal commit'i etiketlenir (2964); yalnız tam kümenin koştuğu koşuda (saat diliminin ilk birleşmesi, zamanlı, elle; 4339). Dört Windows parçasının yeşili matris sonucuna
   # bırakılmaz: `windows-butunluk` bütün parçalar yeşil bitince yüklediği listeyi arar ve birleşimini tam kümeyle karşılaştırır: canlı ve güncelleme paketi yalnız etiketli
   # commit'ten çıkar. Etiket commit başına ayrıdır ve hiç taşınmaz, zorla gönderme gerekmez; var olan etiket yeniden yazılmaz.
   # İptal edilen ya da kırmızı koşuda iş atlanır, etiket konmaz. Son yeşil (belgeler/ci/kapsam.md):
   # git fetch --tags && git describe --tags --abbrev=0 --first-parent --match 'windows-yesil/*' origin/main
+  # `!cancelled()` gerekir: koşulda durum işlevi yoksa GitHub örtük success() ekler, o da atalardan biri atlandıysa
+  # (`sira` ana dalda hep atlanır, `kontrol` onu bekler) yanlış döner ve iş yeşil koşuda da atlanır. Tam olmayan gönderim koşusu etiket
+  # koymaz: Linux'taki ağır işleri koşmaz, canlı paket yalnız tam yeşilden çıkar.
   windows-yesil:
-    needs: [windows, windows-butunluk, kontrol]
+    needs: [kapsam, windows, windows-butunluk, kontrol]
     if: >-
-      needs.windows.result == 'success' && needs['windows-butunluk'].result == 'success' && needs.kontrol.result == 'success'
+      !cancelled()
+      && needs.windows.result == 'success' && needs['windows-butunluk'].result == 'success' && needs.kontrol.result == 'success'
       && github.ref == 'refs/heads/main'
-      && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+      && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        || (github.event_name == 'push' && needs.kapsam.outputs.tam == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # Yalnız bu iş etiket yazar; öteki işler üst düzeydeki okuma yetkisiyle kalır.

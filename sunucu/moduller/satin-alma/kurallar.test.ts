@@ -4,7 +4,7 @@ import type { TalepKaydi as Talep, TalepYazimi } from '#paylasilan/sozlesme/sati
 import {
   VARSAYILAN_ONAY_LIMITLERI, talebinAlimlari,
   FIYAT_IZI_SINIRI, GECISLER, ISLEM, degisiklikReddi, degisiklikTuru, dortGozSonucu, fazlaTeslim, finanstanEklenenKurlar, fiyatIzleri, kullanilanParaBirimleri, gecisVarMi, gkkKalitesi, gkkSonucu, gorunenDurum, izi,
-  ILETILER, askidakiTedarikciReddi, kaliteSiparisReddi, kartBirimiReddi, yeniSiparisFirmalari, gecikmeGunu, satinAlinabilirKartReddi, hizliBaslik, hizliKalemReddi, kararDegistiMi, kartsizSiparisReddi, talepKartiReddi, kararOnayliMi, talepFisiGiderMi, ondalikKiyas, ondalikTopla, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisReddi, terminsizSiparisReddi, terminDurumu, terminTakibi, type TerminKalemi, talepEdenGorunumu, birlesikTalep, tamGorurMu, teklifKuru, teslimDurumu,
+  ILETILER, askidakiTedarikciReddi, kaliteSiparisReddi, kartBirimiReddi, yeniSiparisFirmalari, gecikmeGunu, satinAlinabilirKartReddi, hizliBaslik, hizliKalemReddi, kararDegistiMi, kartsizSiparisReddi, talepKartiReddi, kararOnayliMi, talepFisiGiderMi, ondalikKiyas, ondalikTopla, siparisFaturaFirmasi, faturaEslesmeUyarilari, siparisReddi, terminsizSiparisReddi, terminDurumu, erkenGunu, terminTakibi, type TerminKalemi, talepEdenGorunumu, birlesikTalep, tamGorurMu, teklifKuru, teslimDurumu,
 } from './kurallar.ts';
 import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kurallar.ts';
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
@@ -738,7 +738,7 @@ test('2433-4 a: tarihsiz yeni sipariş ve tarihi boşaltılan sipariş reddedili
 });
 
 test('2433: terminDurumu sırası: gecikti, teslim tarihi yok, geç kalıyor, termin bekleniyor, eksik, talep yolda, plan istemiyor, zamanında', () => {
-  const g = { bugun: '2026-11-10', gerekenTarih: '2026-11-20', ihtiyacVar: true, eksik: '0', siparisTarihleri: ['2026-11-15'], talepVar: false, elleTermin: null, karsilayanTarih: '2026-11-15' };
+  const g = { bugun: '2026-11-10', gerekenTarih: '2026-11-20', ihtiyacVar: true, eksik: '0', siparisTarihleri: ['2026-11-15'], talepVar: false, elleTermin: null, karsilayanTarih: '2026-11-15', erkenEsikGun: null };
   assert.equal(terminDurumu(g), 'zamaninda');
   assert.equal(terminDurumu({ ...g, gerekenTarih: '2026-11-09' }), 'gecikti');
   assert.equal(terminDurumu({ ...g, siparisTarihleri: ['2026-11-09'] }), 'gecikti');
@@ -761,13 +761,49 @@ test('2433: terminTakibi fason kalemi emriyle ayrı satırdır; hizmet kartı hi
     elleTerminler: [{ malzemeNo: 5, termin: '2026-11-30', gerekenTarih: null, aciklama: '', surum: 1, guncelleme: '2026-11-01T00:00:00Z' }],
     kalemler: [kalem({ kalemId: 'f', isEmriId: 7, malzemeNo: 9 }), kalem({ kalemId: 'h', malzemeNo: 9 })],
     kartlar: new Map([[9, { kod: 'HZ-1', ad: 'Kaplama', birim: 'adet', tur: 'hizmet' }], [5, { kod: 'HM-5', ad: 'Mil', birim: 'kg', tur: 'hammadde' }]]),
-    isEmirleri: new Map([[7, 'UE-1 · Op 30']]),
+    isEmirleri: new Map([[7, 'UE-1 · Op 30']]), erkenEsikGun: 7,
   });
   // Sıra: gereken tarih (iki kalem 20.11), sonra ad, sonra anahtar; tarihsiz satır sonda.
   assert.deepEqual(satirlar.map((x) => [x.anahtar, x.tur, x.emirler, x.durum]), [
     ['kalem:t1:f', 'fason', ['UE-1 · Op 30'], 'talep_yolda'], ['kalem:t1:h', 'hizmet', [], 'talep_yolda'], ['malzeme:5', 'malzeme', [], 'plan_istemiyor'],
   ]);
   assert.equal(satirlar.find((x) => x.anahtar === 'malzeme:5')?.elleTermin?.termin, '2026-11-30');
+});
+
+test('4321: erken_geliyor: karşılayan gereken tarihten eşik kadar ya da daha önce; eşik dahil, eşik altı zamanında', () => {
+  const g = { bugun: '2026-11-10', gerekenTarih: '2026-11-30', ihtiyacVar: true, eksik: '0', siparisTarihleri: ['2026-11-20'], talepVar: false, elleTermin: null, karsilayanTarih: '2026-11-20', erkenEsikGun: 7 };
+  assert.equal(terminDurumu(g), 'erken_geliyor');
+  assert.equal(erkenGunu(g.gerekenTarih, g.karsilayanTarih, 7), 10);
+  assert.equal(terminDurumu({ ...g, erkenEsikGun: 10 }), 'erken_geliyor');
+  assert.equal(terminDurumu({ ...g, erkenEsikGun: 11 }), 'zamaninda');
+  assert.equal(terminDurumu({ ...g, siparisTarihleri: ['2026-11-25'], karsilayanTarih: '2026-11-25' }), 'zamaninda');
+  // Elle termin de karşılayandır (sipariş yokken).
+  assert.equal(terminDurumu({ ...g, siparisTarihleri: [], elleTermin: '2026-11-15', karsilayanTarih: '2026-11-15' }), 'erken_geliyor');
+});
+
+test('4321: erken_geliyor yalnız başka durum yokken: gecikti, tarih yok, eksik, talepte, plan istemiyor önce gelir', () => {
+  const g = { bugun: '2026-11-10', gerekenTarih: '2026-11-30', ihtiyacVar: true, eksik: '0', siparisTarihleri: ['2026-11-20'], talepVar: false, elleTermin: null, karsilayanTarih: '2026-11-20', erkenEsikGun: 7 };
+  assert.equal(terminDurumu({ ...g, siparisTarihleri: ['2026-11-09', '2026-11-20'] }), 'gecikti');
+  assert.equal(terminDurumu({ ...g, siparisTarihleri: ['2026-11-20', null] }), 'teslim_tarihi_yok');
+  assert.equal(terminDurumu({ ...g, eksik: '3' }), 'eksik');
+  assert.equal(terminDurumu({ ...g, siparisTarihleri: [], karsilayanTarih: null, talepVar: true }), 'talep_yolda');
+  assert.equal(terminDurumu({ ...g, ihtiyacVar: false, gerekenTarih: null, eksik: null }), 'plan_istemiyor');
+});
+
+test('4321: ayar boş (null) erken_geliyor hiç çıkmaz; satırda erkenGun yalnız erken_geliyor iken dolu', () => {
+  const g = { bugun: '2026-11-10', gerekenTarih: '2026-12-30', ihtiyacVar: true, eksik: '0', siparisTarihleri: ['2026-11-20'], talepVar: false, elleTermin: null, karsilayanTarih: '2026-11-20', erkenEsikGun: null };
+  assert.equal(terminDurumu(g), 'zamaninda');
+  assert.equal(erkenGunu('2026-12-30', '2026-11-20', null), null);
+  const girdi = (erkenEsikGun: number | null) => terminTakibi({
+    bugun: '2026-11-10', planlar: [{ malzemeNo: 4, miktar: '2', gerekenTarih: '2026-11-30', emirler: ['UE-1'] }], elleTerminler: [],
+    kalemler: [{
+      kaynak: 'siparis', talepId: 't1', talepNo: 'T-1', talepDurumu: 'siparis_verildi', ihtiyacTarihi: '2026-11-30', kalemId: 'k1', ad: 'Mil', birim: 'adet', miktar: '2',
+      malzemeNo: 4, isEmriId: null, teklifId: 'q1', siparisNo: 'SP-1', beklenenTeslim: '2026-11-18',
+    }],
+    kartlar: new Map([[4, { kod: 'HM-4', ad: 'Mil', birim: 'adet', tur: 'hammadde' }]]), isEmirleri: new Map(), erkenEsikGun,
+  });
+  assert.deepEqual(girdi(7).map((x) => [x.durum, x.erkenGun]), [['erken_geliyor', 12]]);
+  assert.deepEqual(girdi(null).map((x) => [x.durum, x.erkenGun]), [['zamaninda', null]]);
 });
 
 // 2432: hatırlatmalar.

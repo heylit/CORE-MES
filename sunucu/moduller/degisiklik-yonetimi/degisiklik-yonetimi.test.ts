@@ -23,7 +23,7 @@ import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { ecoKapisi, ecoKapisiKur, kontrolPlaniCozucusuKaydet, kontrolPlaniKapisiKur, markalamaCozucusuKaydet, markalamaKapisiKur, ncProgramCozucusuKaydet, olaylar, pfmeaYayinCozucusuKaydet, prosesKapisiKur, yayinla } from './servis.ts';
 import type { KontrolPlaniYayinlari, MarkalamaSurumu } from './servis.ts';
-import { sonKonfigurasyon } from './sorgular.ts';
+import { malzemeninDegisiklikleri, sonKonfigurasyon } from './sorgular.ts';
 import type { EtkiCozucusu } from './servis.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -1237,5 +1237,35 @@ describe('degisiklik-yonetimi (gerçek PostgreSQL)', () => {
     } finally {
       markalamaCozucusuKaydet(onceki);
     }
+  });
+  test('4206 D2b-2b malzemenin değişiklikleri: emir her durumda (kapanan ve son ürün geçerliliği dahil), talep yalnız açıkken; başka malzeme yok; toplam ve liste aynı küme, sınırlı', async () => {
+    const burc = (await vt().tx((db) => ornekMalzemeNo(db, 'burc'))) ?? 0;
+    const sahip = ortam!.sahip;
+    const e1 = await emreKadar('P2', [burc]);
+    const e2 = await emreKadar('P2', [burc]);
+    // Kapanış akışı başka testlerde; burada yalnız kapanmış emrin listelendiği ölçülür (yayın alanları kısıt gereği dolu).
+    await sahip.sorgu(`UPDATE degisiklik_yonetimi_emir SET durum = 'kapandi', kapanis = current_date, gecerlilik_turu = 'tum', yayin_zamani = now(),
+      karar_kaynagi_bagli = false WHERE id = $1`, [e2.id]);
+    const e3 = await emreKadar('P2', [mil]);
+    await sahip.sorgu("UPDATE degisiklik_yonetimi_emir SET gecerlilik_turu = 'seri', gecerlilik_son_urun_id = $2, gecerlilik_ilk_seri = 1 WHERE id = $1", [e3.id, burc]);
+    const acik = await talepAc({ malzemeIdleri: [burc], baslik: 'ORN- açık talep' });
+    let ret = await talepAc({ malzemeIdleri: [burc] });
+    ret = await tamam(acan, 'POST', `${K}/talepler/${ret.id}/siniflandir`, { sinif: 'P2', aciliyet: 'normal', cevaplar: { cizim: 'hayir', fff: null, proses: 'hayir', sure: 'hayir' }, surum: ret.surum });
+    ret = await tamam(acan, 'POST', `${K}/talepler/${ret.id}/etki-analizi`, { surum: ret.surum });
+    await tamam(onaylayan, 'POST', `${K}/talepler/${ret.id}/ccb`, { karar: 'ret', aciklama: 'ORN- gerek yok', surum: ret.surum });
+    const geri = await talepAc({ malzemeIdleri: [burc] });
+    await tamam(acan, 'POST', `${K}/talepler/${geri.id}/geri-cek`, { aciklama: 'ORN- vazgeçildi', surum: geri.surum });
+    await emreKadar('P2', [mil]);
+    const tum = await vt().tx((db) => malzemeninDegisiklikleri(db, burc, 50));
+    // Emir sonra talep, en yeni önce; emre dönen talepler (emir_acildi) emir satırıyla görünür, ayrıca yok.
+    assert.deepEqual(tum.kayitlar.map((x) => [x.tur, x.no, x.durum, x.kapanis !== null]), [
+      ['emir', e3.no, e3.durum, false], ['emir', e2.no, 'kapandi', true], ['emir', e1.no, e1.durum, false], ['talep', acik.no, 'gonderildi', false],
+    ]);
+    assert.equal(tum.toplam, 4);
+    assert.ok(tum.kayitlar.every((x) => /^\d{4}-\d{2}-\d{2}T/.test(x.acilis)));
+    assert.equal(tum.kayitlar.find((x) => x.tur === 'talep')?.baslik, 'ORN- açık talep');
+    const iki = await vt().tx((db) => malzemeninDegisiklikleri(db, burc, 2));
+    assert.deepEqual([iki.toplam, iki.kayitlar.map((x) => x.no)], [4, [e3.no, e2.no]]);
+    assert.deepEqual(await vt().tx((db) => malzemeninDegisiklikleri(db, cubuk, 50)), { toplam: 0, kayitlar: [] });
   });
 });

@@ -1,0 +1,88 @@
+// 4213-2: kural geçişinin zod'suz sabitleri (istemci gerekçe penceresi değer olarak ithal eder; şema uretim-emirleri.ts'te).
+
+// 4273 (karar 07.12 madde 1-6): gerekçeyle geçilebilen sunucu engelleri. Terminal "Gerekçeyle geç" penceresinde bu kuralları gerekçeyle onaylar.
+// hazirlik-maddesi: CNC dışındaki hazırlık maddeleri (madde kodu izde ayrı alanda, Risk t).
+export const KURAL_GECISI_KURALLARI = [
+  'makine-ayrimi', 'atama-disi', 'cnc-kurulumu', 'hazirlik-maddesi', 'kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli',
+] as const;
+export type KuralGecisiKurali = (typeof KURAL_GECISI_KURALLARI)[number];
+export const KURAL_GECISI_GEREKCE_EN_AZ = 10;
+export const KURAL_GECISI_GEREKCE_EN_COK = 500;
+
+// 4271 (karar 07.12 madde 1 ve 2): alışma kipinde veri bozmadan geçilen engeller. 4273'ten sonra her biri kendi satırıyla Uyarır/Durdurur
+// (ilk dördü Gerekçeyle geç de) olur; eski izler 'alisma' kipiyle kalır.
+export const ALISMA_KURALLARI = ['kapsam-disi', 'yetkinlik-yok', 'makine-yetkinligi-yok', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti'] as const;
+export type AlismaKurali = (typeof ALISMA_KURALLARI)[number];
+
+// 4273 madde 6: terminalin kendi sorduğu engeller (sunucu denetlemez). Gerekçeyle geç'te gerekçe ve iz sunucuya yazılır; yazılamazsa iş durur.
+export const ISTEMCI_GECIS_KURALLARI = ['hedef-asimi', 'eksik-bitirme', 'talimat-eksigi'] as const;
+export type IstemciGecisKurali = (typeof ISTEMCI_GECIS_KURALLARI)[number];
+
+// 4275 (kart madde 6; karar 07.12 SM3 "c"): Üretim akışından elle üretim girişinde engel başına Durdur ya da Uyarıyla geç. Terminal
+// satırlarından ayrıdır: elle girişte terminal etkisi okunmaz. Kullanıcı 08.12: üretenin istasyon kapsamı, çizim ve malzeme yok da
+// ayarlıdır (varsayılan Uyarıyla geç); girenin kendi kapsamı ve elle giriş yetkisi geçilmez. Yayın başlatmada sorulmaz (yalnız görünüm),
+// elle girişi zaten durdurmaz. Malzeme yok (kart "a"; kullanıcı 08.12 07:35 önceki adımın parçası da): yalnız elle girişte eksik girdi
+// istasyonda eksiye düşer (karar 3340 terminalde sürer).
+export const ELLE_ENGELLERI = [
+  'ilk-parca', 'makine-dolu', 'istasyon-dolu', 'yetkinlik', 'kapsam', 'smartes-makinesi', 'hazirlik', 'cizim', 'malzeme-yok', 'atama-disi', 'makine-ayrimi',
+] as const;
+export type ElleEngeli = (typeof ELLE_ENGELLERI)[number];
+export const ELLE_ENGEL_KILITLI: readonly ElleEngeli[] = [];
+export type AyarliElleEngeli = ElleEngeli;
+// Ayar anahtarı tek noktalıdır (ayar_anahtar_bicimi).
+export const elleEngelAyari = <K extends AyarliElleEngeli>(kod: K) => `uretim-emirleri.elle-engel-${kod}` as const;
+export type ElleEngelAyari = ReturnType<typeof elleEngelAyari<AyarliElleEngeli>>;
+export const ELLE_ENGEL_KIPLERI = ['durdur', 'uyar'] as const;
+export type ElleEngelKipi = (typeof ELLE_ENGEL_KIPLERI)[number];
+export const ELLE_ENGEL_ADI: Readonly<Record<ElleEngeli, string>> = {
+  'ilk-parca': 'İlk parça kararı bekleniyor', 'makine-dolu': 'Makine o saatte dolu', 'istasyon-dolu': 'İstasyon o saatte dolu',
+  yetkinlik: 'Yetkinlik yok', kapsam: 'İstasyon kapsamı dışında', 'smartes-makinesi': 'SmartES makinesi', hazirlik: 'Hazırlık eksik',
+  cizim: 'Çizim revizyonu', 'malzeme-yok': 'Malzeme istasyonda yok',
+  'atama-disi': 'İş başka yere atanmış', 'makine-ayrimi': 'Makine başka işe ayrılmış',
+};
+// Elle girişin geçiş defterine yazdığı, terminalde karşılığı olmayan kurallar (öteki elle engelleri terminal kuralının adıyla yazılır).
+export const ELLE_GECIS_KURALLARI = ['ilk-parca', 'makine-dolu', 'istasyon-dolu', 'smartes-makinesi', 'malzeme-yok'] as const;
+export type ElleGecisKurali = (typeof ELLE_GECIS_KURALLARI)[number];
+
+// Geçiş defterinin bütün kuralları (Geçilen kurallar listesi).
+export const GECIS_DEFTERI_KURALLARI = [...new Set([...KURAL_GECISI_KURALLARI, ...ALISMA_KURALLARI, ...ISTEMCI_GECIS_KURALLARI, ...ELLE_GECIS_KURALLARI])] as
+  readonly (KuralGecisiKurali | AlismaKurali | IstemciGecisKurali | ElleGecisKurali)[];
+export type GecisDefteriKurali = KuralGecisiKurali | AlismaKurali | IstemciGecisKurali | ElleGecisKurali;
+
+// 4273: satır etkisi. Değerler 4213 kipleriyle aynıdır (durdur: Durdurur, sor: Gerekçeyle geç, gec: Uyarır).
+export const TERMINAL_ETKILERI = ['durdur', 'sor', 'gec'] as const;
+export type TerminalEtkisi = (typeof TERMINAL_ETKILERI)[number];
+export const TERMINAL_ETKI_ADI: Readonly<Record<TerminalEtkisi, string>> = { durdur: 'Durdurur', sor: 'Gerekçeyle geç', gec: 'Uyarır' };
+// Sıkılık sırası: kurulum varsayılanından daha gevşek satır sayılır (Risk y).
+export const ETKI_SIKILIGI: Readonly<Record<TerminalEtkisi, number>> = { durdur: 2, sor: 1, gec: 0 };
+
+// Terminal penceresi, iş geçmişi ve Geçilen kurallar listesi aynı adları okur.
+export const GECIS_KURALI_ADI: Readonly<Record<GecisDefteriKurali, string>> = {
+  'makine-ayrimi': 'Makine başka işe ayrılmış', 'atama-disi': 'İş başka yere atanmış', 'cnc-kurulumu': 'NC program eksik',
+  'hazirlik-maddesi': 'Hazırlık maddesi eksik', 'kapsam-disi': 'İstasyon kapsamı dışında', 'yetkinlik-yok': 'İstasyon yetkinliği yok',
+  'makine-yetkinligi-yok': 'Makine yetkinliği yok', 'makine-secilmeli': 'Makine seçilmedi', 'durusta-sayim': 'Duruşta sayım',
+  'muayene-belgesi': 'Muayene belgesi eksik', 'kisi-karti': 'Kişi kartı okutulmadı', 'hedef-asimi': 'Hedefi aşan sayım',
+  'eksik-bitirme': 'Hedefe ulaşmadan bitirme', 'talimat-eksigi': 'Zorunlu talimat maddesi eksik',
+  'ilk-parca': 'İlk parça kararı bekleniyor', 'makine-dolu': 'Makine o saatte dolu', 'istasyon-dolu': 'İstasyon o saatte dolu',
+  'smartes-makinesi': 'SmartES makinesi', 'malzeme-yok': 'Malzeme istasyonda yok',
+};
+// 4273 (karar 07.12 madde 1, 2): etki satırları ve kurulum varsayılanı (4271 öncesi davranış, Risk z). Alışma ön ayarı yalnız 4271'in yedi
+// satırını Uyarır yapar; "Kurulum varsayılanları" her satırı buradaki değere döndürür.
+export const TERMINAL_ETKI_KURULUMU = {
+  'uretim-emirleri.terminal-makine-ayrimi': 'gec', 'uretim-emirleri.terminal-atama-disi': 'gec',
+  'uretim-emirleri.terminal-kapsam-disi': 'durdur', 'uretim-emirleri.terminal-yetkinlik': 'durdur', 'uretim-emirleri.terminal-makine-yetkinligi': 'durdur',
+  'uretim-emirleri.terminal-makine-secilmeli': 'durdur', 'uretim-emirleri.terminal-hedef-asimi': 'gec', 'uretim-emirleri.terminal-eksik-bitirme': 'gec',
+  'uretim-emirleri.terminal-talimat-eksigi': 'gec', 'uretim-emirleri.terminal-durusta-sayim': 'durdur', 'uretim-emirleri.terminal-muayene-belgesi': 'durdur',
+  'uretim-emirleri.terminal-kisi-karti': 'durdur',
+} as const;
+export type TerminalEtkiAyari = keyof typeof TERMINAL_ETKI_KURULUMU;
+export const ALISMA_ON_AYARI: readonly TerminalEtkiAyari[] = [
+  'uretim-emirleri.terminal-kapsam-disi', 'uretim-emirleri.terminal-yetkinlik', 'uretim-emirleri.terminal-makine-yetkinligi',
+  'uretim-emirleri.terminal-makine-secilmeli', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi',
+  'uretim-emirleri.terminal-kisi-karti',
+];
+// Satırın bölümü: Başlatırken (dilim 1) ya da Üretim sırasında. Gönderme bölümü 4273-2'dedir.
+export const TERMINAL_URETIM_SIRASINDA: readonly TerminalEtkiAyari[] = [
+  'uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi',
+  'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-muayene-belgesi', 'uretim-emirleri.terminal-kisi-karti',
+];

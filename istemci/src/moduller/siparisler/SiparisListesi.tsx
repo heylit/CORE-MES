@@ -12,6 +12,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { SIPARIS_DURUMU, SIPARIS_SEKMELERI, kalanGun, paraMetni, tarihMetni, zamanMetni, type SiparisSekmesi } from './gorunum.ts';
 import { AsamaRozeti } from './SiparisAkisi.tsx';
+import { SiparisAlmaPaneli } from './LogodanAl.tsx';
 import { FirmaSuzgeci, SAYFA_BOYLARI, useListeIzgarasi } from './liste-izgarasi.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import './siparisler.css';
@@ -162,8 +163,7 @@ export function SiparisListesi() {
         baslik="Satış siparişleri"
         sag={(
           <span className="tc-sp-islemler">
-            <LogoBelgeAramasi tur="satis-siparisi" />
-            {yazabilir && fiyatGorur && logoAramaAcik && <Dugme simge="download" onClick={() => { void gezin('/siparisler/logodan-al'); }}>Logo'dan al</Dugme>}
+            <LogoBelgeAramasi tur="satis-siparisi" alma={yazabilir && fiyatGorur && logoAramaAcik ? (q) => <SiparisAlmaPaneli aranan={q} /> : undefined} />
             {yazabilir && <Dugme tur="birincil" simge="plus" onClick={() => { void gezin('/siparisler/yeni'); }}>Yeni sipariş</Dugme>}
             <Dugme simge="rotate" aria-label="Yenile" onClick={() => { void siparisler.refetch(); }} yukleniyor={siparisler.isFetching} />
           </span>

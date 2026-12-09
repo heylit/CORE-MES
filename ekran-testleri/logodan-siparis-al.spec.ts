@@ -1,9 +1,20 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './ortak.ts';
 
-// 4174 (madde 1 C): Satış siparişleri > Logo'dan al toplu kuyruğu. Logo okuması sahte cevapla denenir (Logo ve ortak veritabanına bağlı
+// 4174 (madde 1 C), 4291 (karar a): Satış siparişleri, tek "Logo'da ara" penceresinde toplu alma kuyruğu. Logo okuması sahte cevapla denenir (Logo ve ortak veritabanına bağlı
 // olmasın); ekran gerçek bileşendir. Kurallar: eksiksizler seçili gelir, eksikli kayıtta seçim yok, her kayıt ayrı istek, kısmi başarı listelenir.
 test.use({ hesap: 'ornek.yonetici' });
+
+// 4291: arama ve alma listedeki tek "Logo'da ara" penceresinde.
+const penceredeAra = async (page: Page, ac: (yol: string) => Promise<void>, yol: string, metin: string): Promise<void> => {
+  await page.route('**/api/logo/belge-arama-durumu', (r) => r.fulfill({ json: { acik: true, neden: null } }));
+  await ac(yol);
+  await page.getByRole('button', { name: 'Logo\'da ara' }).click();
+  const p = page.getByRole('dialog');
+  await p.getByLabel('Aranan').fill(metin);
+  await p.getByRole('button', { name: 'Ara', exact: true }).click();
+};
+const araDugmesi = (page: Page) => page.getByRole('dialog').getByRole('button', { name: 'Ara', exact: true });
 
 const sayfaTasmaz = async (page: Page): Promise<void> => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
@@ -48,9 +59,7 @@ test('Logo\'dan al: eksiksizler seçili gelir, eksiklide seçim yok, her kayıt 
     if (no === 'ORN-SS-2') await r.fulfill({ status: 409, json: { kod: 'CAKISMA', mesaj: 'Bu Logo kaydı CORE\'a daha önce alınmış.' } });
     else await r.fulfill({ json: { siparisId: 501, siparisNo: 'SS-2026-501', onayli: true } });
   });
-  await ac('/siparisler/logodan-al');
-  await page.getByLabel('Sipariş no, cari, proje ya da malzeme').fill('ORN-SS');
-  await page.getByRole('button', { name: 'Logo\'da ara' }).click();
+  await penceredeAra(page, ac, '/siparisler', 'ORN-SS');
 
   const sekmeler = page.getByRole('tablist', { name: 'Logo kayıtları' });
   await expect(sekmeler.getByRole('tab', { name: /Alınabilir/ })).toContainText('2');
@@ -64,8 +73,8 @@ test('Logo\'dan al: eksiksizler seçili gelir, eksiklide seçim yok, her kayıt 
   expect(await satirlar.evaluate((e) => e.scrollWidth - e.clientWidth), 'önizleme satırları yatay kaymaz').toBeLessThanOrEqual(0);
   expect(await satirlar.evaluate((e) => e.getBoundingClientRect().right - document.documentElement.clientWidth), 'önizleme satırları ekrandan taşmaz').toBeLessThanOrEqual(0);
   await expect(page.getByRole('columnheader', { name: 'Durum' }).or(page.locator('.tc-la-kayitlar [data-kip="kart"]')).first()).toBeVisible();
-  await dokunmaBoyu(page, page.getByRole('button', { name: 'Logo\'da ara' }), page.getByRole('button', { name: 'Seçilenleri al (2)' }),
-    page.locator('.tc-la-kutu-alan').first());
+  await dokunmaBoyu(page, araDugmesi(page), page.getByRole('button', { name: 'Seçilenleri al (2)' }),
+    page.locator('.tc-la-kutu-alan:visible').first());
 
   // Eksikli sekmede seçim kutusu yok; önizleme eksikleri gösterir.
   await sekmeler.getByRole('tab', { name: /Eksikli/ }).click();
@@ -96,11 +105,27 @@ test('Logo\'dan al: kutu kaldırılınca o kayıt gönderilmez', async ({ page, 
     alinan.push((r.request().postDataJSON() as { no: string }).no);
     await r.fulfill({ json: { siparisId: 502, siparisNo: 'SS-2026-502', onayli: true } });
   });
-  await ac('/siparisler/logodan-al');
-  await page.getByLabel('Sipariş no, cari, proje ya da malzeme').fill('ORN-SS');
-  await page.getByRole('button', { name: 'Logo\'da ara' }).click();
+  await penceredeAra(page, ac, '/siparisler', 'ORN-SS');
   await page.getByRole('checkbox', { name: 'ORN-SS-2 seç' }).uncheck();
   await page.getByRole('button', { name: 'Seçilenleri al (1)' }).click();
   await expect(page.getByText('1 alındı, 0 alınamadı')).toBeVisible();
   expect(alinan).toEqual(['ORN-SS-1']);
+});
+
+test('4291: başlıkta ayrı "Logo\'dan al" yok; pencerede satırdaki Al yalnız o kaydı alır, satır "Alındı" olur', async ({ page, ac }) => {
+  const alinan: string[] = [];
+  await page.route('**/api/logo/satis-siparisi-alma?*', (r) => r.fulfill({ json: CEVAP }));
+  await page.route('**/api/logo/satis-siparisi-alma/al', async (r) => {
+    alinan.push((r.request().postDataJSON() as { no: string }).no);
+    await r.fulfill({ json: { siparisId: 501, siparisNo: 'SS-2026-501', onayli: true } });
+  });
+  await penceredeAra(page, ac, '/siparisler', 'ORN-SS');
+  await expect(page.getByRole('button', { name: 'Logo\'dan al' })).toHaveCount(0);
+  const pencere = page.getByRole('dialog');
+  await pencere.getByRole('button', { name: 'Al', exact: true }).first().click();
+  await expect(pencere.locator('.tc-la-sonuc')).toContainText('SS-2026-501');
+  await expect(pencere.locator('.tc-la-kayitlar').getByText('Alındı', { exact: true })).toBeVisible();
+  await expect(pencere.getByRole('button', { name: 'Seçilenleri al (1)' })).toBeVisible();
+  expect(alinan).toEqual(['ORN-SS-1']);
+  await sayfaTasmaz(page);
 });

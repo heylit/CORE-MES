@@ -222,20 +222,28 @@ describe('EmirAyrintisi', () => {
     expect(screen.getByRole('tab', { name: 'Adımlar ve hazırlık' }).getAttribute('aria-selected')).toBe('true');
   });
 
-  it('3039: ayrıntıda iptal düğmesi yok; Reçete ve Rota bağlantısı "Bağlantılar" menüsünde, sayfa yetkisine bağlı', async () => {
-    sunucuKur({ ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.recete-rota'] }, { 'GET /uretim-emirleri/1': () => ayrinti(PLANLI) });
-    const Ev = () => <p>Ev: {useLocation().search}</p>;
-    ac([...ekran, { yol: '/recete-rota', ekran: Ev }], '/uretim-emirleri/1');
-    await screen.findByRole('heading', { name: 'EM-1' });
-    expect(screen.queryByRole('button', { name: 'İptal et' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Emri başka ekranda aç' }));
-    fireEvent.click(screen.getByRole('menuitem', { name: "Reçete ve Rota'da gör" }));
-    expect(await screen.findByText(`Ev: ?kayit=${String(PLANLI.id)}`)).toBeTruthy();
-    cleanup();
+  // 4287 a: emir Reçete ve Rota'da listelenmez; bağlantı emrin ürününün rotasını Ürün ve rotalar'da açar.
+  it('3039: ayrıntıda iptal düğmesi yok; "Rotasını gör" bağlantısı "Bağlantılar" menüsünde, sayfa yetkisine bağlı', async () => {
+    const Ev = () => { const yer = useLocation(); return <p>Ev: {yer.pathname}{yer.search}</p>; };
+    const rotayaGit = async (emir: Emir, hedef: string) => {
+      sunucuKur({ ...YAZAR, islemler: [...YAZAR.islemler, 'sayfa.recete-rota'] }, { 'GET /uretim-emirleri/1': () => ayrinti(emir) });
+      ac([...ekran, { yol: '/recete-rota/schema', ekran: Ev }], '/uretim-emirleri/1');
+      await screen.findByRole('heading', { name: emir.emirNo });
+      expect(screen.queryByRole('button', { name: 'İptal et' })).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Emri başka ekranda aç' }));
+      expect(screen.queryByRole('menuitem', { name: "Reçete ve Rota'da gör" })).toBeNull();
+      fireEvent.click(screen.getByRole('menuitem', { name: 'Rotasını gör' }));
+      expect(await screen.findByText(`Ev: ${hedef}`)).toBeTruthy();
+      cleanup();
+    };
+    await rotayaGit({ ...PLANLI, malzemeNo: 40 } as Emir, '/recete-rota/schema?urun=40');
+    // İstasyonlu (kartsız) emirde ürün yoktur: Ürün ve rotalar seçimsiz açılır.
+    await rotayaGit({ ...PLANLI, malzemeNo: null } as Emir, '/recete-rota/schema');
     sunucuKur(YAZAR, { 'GET /uretim-emirleri/1': () => ayrinti(PLANLI) });
     ac(ekran, '/uretim-emirleri/1');
     await screen.findByRole('heading', { name: 'EM-1' });
     expect(screen.queryByRole('button', { name: 'Emri başka ekranda aç' })).toBeNull();
+    expect(screen.queryByRole('menuitem', { name: 'Rotasını gör' })).toBeNull();
   });
 
   it('bulunamayan emirde sunucu iletisi gosterilir', async () => {

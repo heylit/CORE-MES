@@ -17,7 +17,8 @@ export interface Is extends Order {
   pkg?: Pkg;
   meas?: Record<string, Meas>;
   lastDecision?: KaliteKarari | null;
-  ready?: Record<string, boolean>;
+  // 4272: operatör hazırlığının x/y'si (sunucudan; terminal ekler, saklanmaz).
+  hazirlik?: { x: number; y: number } | undefined;
   toolEvt?: number;
   acks?: Record<string, UyariOnayi>;
   kart?: number | null;

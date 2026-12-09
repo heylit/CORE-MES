@@ -9,9 +9,9 @@ import {
   acmaIstasyonIhlali, adimDegisiyorMu, adimIhlali, adimNotuIhlali, baslatmaIhlali, baslatmaIstasyonIhlali, bitirmeIhlali, calismaDurumu, devamIhlali, duraklatmaIhlali,
   durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, calisilacakMakineler, makineDoluIhlali, saglamToplamIhlali, sayimIhlali, toplamAsimiIhlali,
   KAYIT_ANI_ESKI, KAYIT_ANI_GECERSIZ, KAYIT_ANI_ILERI, kayitAniIhlali, ADIM_GIRDI_ASIMI, adimGirdiAsimiIhlali, kartAdimi, kartDagilimi, kartSiniri,
-  SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, siradakiFasonAdimi,
-} from './kurallar.ts';
+  SAYIM_KATILIMSIZ, sayimYetkiIhlali, kararAnlari, fasonSirasindaMi, siradakiFasonAdimi, ELLE_KAYNAK, TERMINAL_KAYNAK, kaynakReddi, sahipReddiMetni } from './kurallar.ts';
 import { terminKarariAnahtari, terminOnerisiVarMi } from './kurallar.ts';
+import { adimUretenleri, uretenAdaylariSec } from './kurallar.ts';
 import { DUGUM_GECERSIZ, dugumGirdisiIhlali, kaynakSuresi, kararBekleyenBitisIhlali, malzemeIhtiyaci } from './kurallar.ts';
 import { LISTE_ADIM_BITTI, LISTE_DOLU, LISTE_ZATEN, kanitMetni, listeEkleReddi, listeIsaretReddi, ATLAMA_TEK_IS_EMRI, atlamaIhlali } from './kurallar.ts';
 import type { SureGirdisi, SureSayimi } from './kurallar.ts';
@@ -457,4 +457,33 @@ test('3771 a: kartsız izin, izinden önce tarihli başlatmada ve süre dolunca 
   assert.equal(kartsizIzinKullanimIhlali({ ...z, isEmriId: null }, { ...b('2026-11-27T08:05:00+03:00'), isEmriId: 42 }), null, 'adımsız istek emrin her adımında');
   assert.equal(kartsizIzinKullanimIhlali(z, b('2026-11-27T08:01:00+03:00')), KARTSIZ_IZIN_GECERSIZ);
   assert.equal(kartsizIzinKullanimIhlali(z, b('2026-11-27T08:13:00+03:00')), KARTSIZ_IZIN_GECERSIZ);
+});
+
+test('4248 K2: kaynak reddi: elle kapalıda elle, yok makinesinde terminal; Terminal + SmartES\'te sahibi olmayan kaynak; sahip bilinmiyorsa serbest', () => {
+  const ikisi = { kaynak: 'ikisi' as const, elle: true };
+  assert.equal(kaynakReddi({ kaynak: 'terminal', elle: false }, 'elle', null), ELLE_KAYNAK);
+  assert.equal(kaynakReddi({ kaynak: 'terminal', elle: false }, 'terminal', null), null);
+  assert.equal(kaynakReddi({ kaynak: 'yok', elle: true }, 'terminal', null), TERMINAL_KAYNAK);
+  assert.equal(kaynakReddi({ kaynak: 'yok', elle: true }, 'elle', null), null);
+  assert.equal(kaynakReddi(ikisi, 'smartes', 'terminal'), sahipReddiMetni('terminal'));
+  assert.equal(kaynakReddi(ikisi, 'terminal', 'smartes'), sahipReddiMetni('smartes'));
+  assert.equal(kaynakReddi(ikisi, 'elle', 'smartes'), sahipReddiMetni('smartes'));
+  assert.equal(kaynakReddi(ikisi, 'terminal', 'terminal'), null);
+  assert.equal(kaynakReddi(ikisi, 'smartes', null), null, 'eski başlatma: bugünkü kural');
+  assert.equal(kaynakReddi({ kaynak: 'smartes', elle: false }, 'terminal', 'smartes'), null, 'tek kaynakta sahip kuralı yok (SmartES engeli ayrı)');
+});
+
+test('4270 Üreten adayları: yalnız rol yönetmeyen Arkon operatörü; kimse uymazsa bütün kişiler', () => {
+  const kisiler = [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }];
+  const islemler = new Map<number, string[]>([[1, ['arkon.operator']], [2, ['arkon.operator', 'kisiler.rol-yonet']], [3, ['stok.oku']]]);
+  assert.deepEqual(uretenAdaylariSec(kisiler, islemler).map((k) => k.id), [1], 'yönetici, depocu ve girişsiz kişi yok');
+  assert.deepEqual(uretenAdaylariSec(kisiler, new Map([[3, ['stok.oku']]])).map((k) => k.id), [1, 2, 3, 4], 'operatör rolü kurulmamış tesiste bütün kişiler');
+});
+
+test('4270 adımın Üreten listesi: iş merkezine izinli adaylar; iş merkezi bilinmiyorsa bütün adaylar', () => {
+  const adaylar = [{ id: 1 }, { id: 2 }];
+  const izinli = (k: number, m: number) => k === 1 || m === 9;
+  assert.deepEqual(adimUretenleri(adaylar, 5, izinli), [1]);
+  assert.deepEqual(adimUretenleri(adaylar, 9, izinli), [1, 2]);
+  assert.deepEqual(adimUretenleri(adaylar, null, () => false), [1, 2], 'istasyonsuz ya da bulunamayan istasyonda liste boş kalmaz');
 });

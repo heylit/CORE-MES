@@ -79,7 +79,7 @@ describe('Satın Alma menüsünün plan sayfaları (546 a)', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Deneme kaplama, 05\.01 Pzt: 1 iş fasoncuda/ }));
     const acilim = screen.getByRole('region', { name: 'Deneme kaplama · 05.01 Pzt' });
     expect(within(acilim).queryByLabelText(/Dönüş günü/)).toBeNull();
-    expect(within(acilim).queryByText(/çizelgede/)).toBeNull();
+    expect(within(acilim).queryByText(/Kokpit'te$/)).toBeNull();
     // 2717: emir no sunucunun çalışmasında siparişle gelir; adım adı tam no yazar.
     expect(within(acilim).getByText(/DN-0001-26-01-001\.20 /)).toBeTruthy();
     expect(within(acilim).queryByText(/\bS1\.20\b/)).toBeNull();

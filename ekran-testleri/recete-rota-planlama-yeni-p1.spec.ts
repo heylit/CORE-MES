@@ -158,7 +158,7 @@ const VERI_BOLUMLERI = ['Siparişler', 'Kısıtlar', 'Tezgâhlar', 'Ürün ve ro
 test.describe('3308 Veri sayfası', () => {
   test('Veri: ikinci menüden açılır, on bölüm ve geçmişin iki bölümü gezilir; sayfa taşmaz, yazma gitmez', async ({ page, ac, ag }) => {
     await ac('/plan/sevkiyat');
-    await page.getByRole('navigation', { name: 'Planlama menüsü' }).getByRole('link', { name: /^Veri$/ }).click();
+    await page.getByRole('navigation', { name: 'Planlama menüsü' }).getByRole('link', { name: /^Plan verisi$/ }).click();
     await expect(page).toHaveURL(/\/plan\/veri$/);
     await expect(page.locator('[data-parca="veri"]')).toBeVisible();
     const menu = page.getByRole('navigation', { name: 'Veri ve kısıtlar' });
@@ -189,8 +189,14 @@ test.describe('Motordan sonra öteki sayfalar', () => {
   test('Motor açıldıktan sonra maliyet sayfalarının başlığı plan çubuğunun altında kalır ve tıklanır', async ({ page, ac }) => {
     await ac('/plan');
     const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
-    for (const ad of ['Maliyetler', 'Genel gider', 'Kapasite']) {
-      await serit.getByRole('link', { name: new RegExp(`^${ad}`) }).click();
+    // Maliyet sekmeli sayfadır (4246): Genel gider onun sekmesidir.
+    const tikla = {
+      Maliyet: () => serit.getByRole('link', { name: /^Maliyet/ }),
+      'Genel gider': () => page.getByRole('tablist', { name: 'Maliyet bölümleri' }).getByRole('tab', { name: /^Genel gider/ }),
+      Kapasite: () => serit.getByRole('link', { name: /^Kapasite/ }),
+    };
+    for (const ad of ['Maliyet', 'Genel gider', 'Kapasite'] as const) {
+      await tikla[ad]().click();
       // Kapasite'nin başlığı bölüm sekmeleridir; çalışma yokken Yük haritası yalnız durum iletisi çizer.
       const baslik = ad === 'Kapasite' ? page.getByRole('tablist', { name: 'Kapasite bölümleri' })
         : page.locator('.tc-py-gorunum').getByRole('heading', { level: 2 }).first();

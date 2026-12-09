@@ -24,6 +24,13 @@ describe('Kalite Merkezi resminden taslak planı', () => {
     assert.equal(plan[1]!['tool'], 'Mikrometre');
     assert.deepEqual(kmTaslakDoldur(taslak(), [resim()]), d, 'aynı girdi aynı içerik');
   });
+
+  test('tek taraflı sınır (4207 3b): boş taraf Arkon planında boş, balon mastar değil; iki taraf boşsa mastar 0/0', () => {
+    const r = resim();
+    const tek = { ...r, balonlar: [{ ...r.balonlar[0]!, alt: null, ust: '1.6' }, { ...r.balonlar[1]!, alt: '7', ust: null }, r.balonlar[2]!] };
+    const plan = kmTaslakDoldur(taslak(), [tek])!['plan'] as Record<string, unknown>[];
+    assert.deepEqual(plan.map((k) => [k['min'], k['max'], k['gauge']]), [[null, 1.6, false], [7, null, false], [0, 0, true]]);
+  });
   test('operasyona bağlı grup varsa yalnız grubun balonları gelir', () => {
     const gruplar = [{ id: 1, ad: 'Torna', balonlar: [1, 3], operasyonlar: [{ operasyonId: 5, opNo: 10 }] }];
     const d = kmTaslakDoldur(taslak(), [resim({ gruplar })])!;

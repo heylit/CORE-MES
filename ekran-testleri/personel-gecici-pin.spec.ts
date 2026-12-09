@@ -30,3 +30,32 @@ test('Personel > Hesap aç: parola sorulmaz, geçici PIN bir kez gösterilir; t�
   await expect(sonuc).toHaveCount(0);
   expect(ag.hatalar).toEqual([]);
 });
+
+test('Personel > PIN ver: PIN yazılmaz, sistem yeni geçici PIN üretip bir kez gösterir', async ({ page, ag, ac }) => {
+  const ad = `ORN-Pin ${randomUUID().slice(0, 6)}`;
+  const ekle = await page.request.post(`${ADRES}/api/kisiler`, { headers: { 'istek-kimligi': randomUUID() }, data: { ad } });
+  expect(ekle.status(), await ekle.text()).toBe(200);
+  const kisi = await ekle.json() as { id: number; surum: number };
+  const roller = await (await page.request.get(`${ADRES}/api/roller`)).json() as { roller: { id: number; ad: string }[] };
+  const operator = roller.roller.find((r) => r.ad === 'Operatör');
+  const hesap = await page.request.post(`${ADRES}/api/kisiler/${String(kisi.id)}/hesap-ac`, {
+    data: { kullaniciAdi: `orn.pin.${randomUUID().slice(0, 6)}`, rolId: operator?.id, surum: kisi.surum },
+  });
+  expect(hesap.status(), await hesap.text()).toBe(200);
+  const ilk = (await hesap.json() as { geciciPin: string }).geciciPin;
+
+  await ac('/personel');
+  await page.getByRole('button', { name: `${ad} için PIN ver` }).first().click();
+  const pencere = page.getByRole('dialog', { name: `Yeni PIN ver: ${ad}` });
+  await expect(pencere).toBeVisible();
+  await expect(pencere.getByRole('textbox')).toHaveCount(0);
+  await pencere.getByRole('button', { name: 'Geçici PIN üret' }).click();
+
+  const sonuc = page.getByRole('dialog', { name: `Geçici PIN: ${ad}` });
+  const pinYazisi = sonuc.locator('.tc-personel-pin');
+  await expect(pinYazisi).toHaveText(/^[0-9]{3} [0-9]{3}$/);
+  expect(ilk).toMatch(/^[0-9]{6}$/);
+  await sonuc.getByRole('button', { name: 'Tamam' }).click();
+  await expect(sonuc).toHaveCount(0);
+  expect(ag.hatalar).toEqual([]);
+});

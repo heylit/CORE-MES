@@ -120,7 +120,7 @@ export const kmPlanBagsiz = (p: Readonly<Pick<Pkg, 'malzemeNo' | 'plan'>>): bool
 
 // Önizleme: balon numarası (plan maddesi kimliği) üzerinden eski ve yeni satır; ölçü nominal ve sınırlarıyla yazılır.
 export interface KmPlanFarki { eski: number; yeni: number; degisen: { no: number; once: string | null; sonra: string | null }[] }
-const olcuMetni = (x: PlanItem): string => (x.gauge || (x.min === 0 && x.max === 0) ? `${x.nom} (mastar)` : `${x.nom} [${String(x.min)} … ${String(x.max)}]`);
+const olcuMetni = (x: PlanItem): string => (x.gauge || (x.min === null && x.max === null) || (x.min === 0 && x.max === 0) ? `${x.nom} (mastar)` : `${x.nom} [${x.min === null ? '' : String(x.min)} … ${x.max === null ? '' : String(x.max)}]`);
 export function kmPlanFarki(eski: readonly PlanItem[], yeni: readonly PlanItem[]): KmPlanFarki {
   const once = new Map(eski.map((x) => [x.id, olcuMetni(x)]));
   const sonra = new Map(yeni.map((x) => [x.id, olcuMetni(x)]));

@@ -3,6 +3,7 @@ import { Durus } from './Durus.tsx';
 import { Esleme } from './Esleme.tsx';
 import { GecisHazirligi } from './GecisHazirligi.tsx';
 import { Karsilastirma } from './Karsilastirma.tsx';
+import { MakineTerminali } from './MakineTerminali.tsx';
 import { Oee } from './Oee.tsx';
 import { Sayim } from './Sayim.tsx';
 import { TezgahAyrintisi } from './TezgahAyrintisi.tsx';
@@ -16,4 +17,5 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/tezgah-baglantisi/durus', ekran: Durus },
   { yol: '/tezgah-baglantisi/oee', ekran: Oee },
   { yol: '/tezgah-baglantisi/gecis', ekran: GecisHazirligi },
+  { yol: '/tezgah-baglantisi/terminal', ekran: MakineTerminali },
 ];

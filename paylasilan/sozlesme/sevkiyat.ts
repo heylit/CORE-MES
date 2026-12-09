@@ -217,6 +217,24 @@ export const elleKalemGovdesi = z.object({
 export const tasimaGovdesi = z.object({ tasima: TASIMA });
 export const kalemCevabi = z.object({ satir: tumIsSatiri });
 
+// ---------- hafta (4316) ----------
+// Haftanın yedi günü tek bakışta. Öğe, Sevk taleplerindeki satırın sevkiyatçıya göre durumu: "plana alınacak" hazır ama
+// günü verilmemiş kalemdir (gün sütununda değil şeritte görünür); "hazır olunca" kaynağı hazır olmayan kalemdir.
+export const HAFTA_DURUMU = z.enum(['plana-alinacak', 'hazir-olunca', 'planda', 'aracta', 'yolda', 'depoda', 'tamamlandi']);
+export const haftaSorgusu = z.object({ baslangic: tarih });
+export const haftaOgesi = z.object({
+  // Sevk talebi satırının anahtarı; kalemsiz işte (Sevk planında elle açılan) "is:<id>".
+  anahtar: z.string(), kalemId: z.number().int().nullable(), isId: z.number().int().nullable(),
+  gun: tarih.nullable(), yon: KALEM_YONU, kaynak: KALEM_KAYNAGI.nullable(), durum: HAFTA_DURUMU, tasima: TASIMA.nullable(),
+  firmaAd: z.string().nullable(), parca: z.string().nullable(), adet: ondalikMetinSemasi.nullable(), birim: z.string().nullable(),
+  // Emir, sipariş ya da işin belge numarası.
+  belge: z.string().nullable(), istenenTarih: tarih.nullable(), gecikti: z.boolean(),
+});
+export const HAFTA_PLANI = z.enum(['yok', 'taslak', 'onayli']);
+export const haftaGunuSemasi = z.object({ tarih, plan: HAFTA_PLANI, aracSayisi: z.number().int().min(0) });
+// baslangic haftanın pazartesisidir (istenen gün haftanın hangi günü olursa olsun).
+export const haftaCevabi = z.object({ baslangic: tarih, bugun: tarih, gunler: z.array(haftaGunuSemasi).length(7), ogeler: z.array(haftaOgesi) });
+
 // ---------- gün planı ----------
 export const rotaOgesiSemasi = z.union([
   z.object({ isId: z.number().int().positive(), alis: z.boolean() }).strict(),
@@ -383,6 +401,12 @@ export type SerbestBirakCevabi = z.output<typeof serbestBirakCevabi>;
 export type ElleKalemGovdesi = z.input<typeof elleKalemGovdesi>;
 export type TasimaGovdesi = z.input<typeof tasimaGovdesi>;
 export type KalemCevabi = z.output<typeof kalemCevabi>;
+export type HaftaDurumu = z.output<typeof HAFTA_DURUMU>;
+export type HaftaPlani = z.output<typeof HAFTA_PLANI>;
+export type HaftaSorgusu = z.input<typeof haftaSorgusu>;
+export type HaftaOgesi = z.output<typeof haftaOgesi>;
+export type HaftaGunu = z.output<typeof haftaGunuSemasi>;
+export type HaftaCevabi = z.output<typeof haftaCevabi>;
 export type RotaOgesi = z.output<typeof rotaOgesiSemasi>;
 export type DagitGovdesi = z.input<typeof dagitGovdesi>;
 export type KaydetGovdesi = z.input<typeof kaydetGovdesi>;

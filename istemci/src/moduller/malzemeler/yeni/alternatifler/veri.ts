@@ -3,6 +3,7 @@ import type {
   AlternatifSetiKaydetGovdesi, AlternatifSetiKopyalaCevabi, AlternatifSetiKopyalaGovdesi, AlternatifSirasiGovdesi, OnerilmesinGovdesi, SeciliAlternatifKaydetGovdesi, SetNiteligiYazimi, SetOnizlemeCevabi,
   AlternatifKuraliKaydetGovdesi, AlternatifTanimlariCevabi, GrupSinirlariCevabi, KabulSiniriKaydetGovdesi, KartAlternatifleriCevabi, KartZarfiCevabi, MuadilTuru,
   OrtakKartBaglaCevabi, OrtakKartBaglaGovdesi, OrtakKartKaydetCevabi, OrtakKartKaydetGovdesi, OrtakKartlarCevabi,
+  AlternatifOnayiEkleGovdesi, KosulSecenekleriCevabi,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { MALZEMELER_YENI } from '../veri.ts';
@@ -11,7 +12,7 @@ import { MALZEMELER_YENI } from '../veri.ts';
 const ANAHTAR = [...MALZEMELER_YENI, 'alternatifler'] as const;
 export const alternatifAnahtari = {
   tanimlar: [...ANAHTAR, 'tanimlar'] as const, zarf: (no: number) => [...ANAHTAR, 'zarf', no] as const, kart: (no: number) => [...ANAHTAR, 'kart', no] as const,
-  grupSinirlari: [...ANAHTAR, 'grup-sinirlari'] as const,
+  grupSinirlari: [...ANAHTAR, 'grup-sinirlari'] as const, kosulSecenekleri: (ara: string) => [...ANAHTAR, 'kosul-secenekleri', ara] as const,
 };
 
 export function useAlternatifTanimlari() {
@@ -111,6 +112,27 @@ export function useSetKaydet() {
 export function useSetKaldir() {
   const tazele = useAlternatifTazele();
   return useMutation({ mutationFn: (g: { id: number; surum: number }) => api.post(`/malzeme-alternatifleri/setler/${String(g.id)}/kaldir`, { surum: g.surum }), onSettled: tazele });
+}
+
+// 4280: Koşullar adımının müşteri ve üretim adımı seçenekleri; yalnız tanım yazanda sorulur (uç tanım yetkisi ister).
+export function useKosulSecenekleri(ara: string, acik: boolean) {
+  return useQuery({
+    queryKey: alternatifAnahtari.kosulSecenekleri(ara), enabled: acik, placeholderData: keepPreviousData, staleTime: 60_000,
+    queryFn: () => api.get<KosulSecenekleriCevabi>(`/malzeme-alternatifleri/kosul-secenekleri?ara=${encodeURIComponent(ara)}`),
+  });
+}
+
+// 4280 (M2 b): müşteri onayı var olan alternatife tanım yetkisiyle girilir ve iptal edilir.
+export function useOnayEkle() {
+  const tazele = useAlternatifTazele();
+  return useMutation({
+    mutationFn: ({ setId, ...g }: AlternatifOnayiEkleGovdesi & { setId: number }) => api.post<{ id: number }>(`/malzeme-alternatifleri/setler/${String(setId)}/onay-ekle`, g),
+    onSettled: tazele,
+  });
+}
+export function useOnayIptal() {
+  const tazele = useAlternatifTazele();
+  return useMutation({ mutationFn: (g: { id: number; surum: number }) => api.post(`/malzeme-alternatifleri/onaylar/${String(g.id)}/iptal`, { surum: g.surum }), onSettled: tazele });
 }
 
 export type SeciliIslemi =

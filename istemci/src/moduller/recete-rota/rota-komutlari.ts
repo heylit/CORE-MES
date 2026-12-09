@@ -92,11 +92,16 @@ function adim(a: Nesne): Nesne {
     ...(a['kontrolTuru'] === undefined ? {} : {
       kontrolTuru: secenek(a['kontrolTuru'], FASON_KONTROLLERI, 'fason kontrolü'), muayeneSuresiSaat: sayiVeyaBos(a['muayeneSuresiSaat'], 'muayene süresi'),
     }),
+    // 4298: dış kontrol seçimini taşımayan adımda alan gönderilmez: sunucu kayıtlı seçimi korur.
+    ...(a['kontrolDisi'] === undefined ? {} : { kontrolDisi: a['kontrolDisi'] === true }),
     ...(a['dal'] === undefined ? {} : { dal: a['dal'] === null ? null : dal(a['dal'], 'dal') }),
     ...(a['birlesen'] === undefined ? {} : { birlesen: dallar(a['birlesen']) }),
     ...(a['adetCarpani'] === undefined ? {} : { adetCarpani: tamSayiVeyaBos(a['adetCarpani'], 'adet çarpanı') }),
     ...(a['cevrimdeParca'] === undefined ? {} : { cevrimdeParca: tamSayi(a['cevrimdeParca'], 'çevrimde parça') }),
     ...(a['ciktiMalzemeId'] === undefined ? {} : { ciktiMalzemeId: tamSayiVeyaBos(a['ciktiMalzemeId'], 'adım çıktısı') }),
+    // 4248 R: yeri taşımayan adımda alan gönderilmez: sunucu kayıtlı yeri korur.
+    ...(a['girisKonumId'] === undefined ? {} : { girisKonumId: tamSayiVeyaBos(a['girisKonumId'], 'giriş yeri') }),
+    ...(a['cikisKonumId'] === undefined ? {} : { cikisKonumId: tamSayiVeyaBos(a['cikisKonumId'], 'çıkış yeri') }),
     // Hazırlık bölümü (1310 a); bölümü taşımayan adımda alanlar gönderilmez, sunucu toplamdan kurar.
     ...(a['ayar'] === undefined ? {} : {
       hazirlikDk: sayiVeyaBos(a['hazirlikDk'], 'hazırlık süresi'), ayar: a['ayar'] === true, ayarDk: sayiVeyaBos(a['ayarDk'], 'ayar süresi'),

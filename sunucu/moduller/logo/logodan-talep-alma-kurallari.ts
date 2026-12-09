@@ -1,0 +1,79 @@
+import type { LogoBelgeIcerigi } from '#paylasilan/sozlesme/logo-belge-icerigi.ts';
+import type { LogodanTalepKaydi } from '#paylasilan/sozlesme/logo.ts';
+import type { AlmaKarti } from './logodan-alma-kurallari.ts';
+
+// 4268 (saf): Logo talep fişinin CORE satın alma talebine alınabilirliği. Kalem = CORE kartının Logo kodu (eşlemesi yoksa aynı stok kodu,
+// satış almasındaki kural); kart satın alma talebine uygun olmalı (malzeme talebi), birim aynı olmalı. Miktar Logo miktarı eksi karşılanan;
+// kalanı olmayan satır alınmaz (eksik sayılmaz). Proje = aynı kodlu etkin CORE projesi; yoksa talep projesiz açılır (bilgi).
+
+export interface TalepAlmaBaglami {
+  // Logo malzeme kodu -> CORE kartı.
+  kartlar: ReadonlyMap<string, AlmaKarti>;
+  // CORE kart no -> talebe uygun değilse nedeni (null uygun).
+  kartReddi: ReadonlyMap<number, string | null>;
+  core: { talepId: string; no: string } | null;
+  proje: { id: number; kod: string } | null;
+}
+export interface TalepAlmaSonucu {
+  kayit: LogodanTalepKaydi;
+  // Alınabilir fişte açılacak kalemler (Logo satır sırasıyla) ve proje.
+  kalemler: { malzemeNo: number; miktar: string; logoSatirRef: number }[] | null;
+  projeId: number | null;
+}
+
+export const LOGODAN_TALEP_ILETILERI_KURAL = {
+  kodYok: (sira: number) => `${sira}. satırda malzeme kodu yok.`,
+  kartYok: (kod: string) => `Malzeme ${kod} CORE'da yok. Önce Logo geçişinden alın.`,
+  kartUygunDegil: (kod: string, neden: string) => `Malzeme ${kod}: ${neden}`,
+  birim: (kod: string, logo: string | null, core: string | null) => `Malzeme ${kod}: Logo birimi ${logo ?? '-'}, CORE kartının birimi ${core ?? '-'}; birimler aynı olmalı.`,
+  acikSatirYok: 'Fişte alınacak satır yok (hepsi karşılanmış).',
+  iptal: 'Talep fişi Logo\'da iptal edilmiş; alınmaz.',
+  noYok: 'Talep fişinin Logo numarası yok.',
+  projeYok: (kod: string) => `Proje ${kod} CORE'da yok ya da etkin değil; talep projesiz açılır.`,
+  kismen: (sira: number, miktar: string, karsilanan: string, kalan: string, birim: string | null) =>
+    `${sira}. satır Logo'da ${miktar}${birim === null ? '' : ` ${birim}`} istenmiş, ${karsilanan} karşılanmış; kalan ${kalan} alınır.`,
+} as const;
+
+const birimEsit = (a: string | null, b: string | null): boolean =>
+  a !== null && b !== null && a.trim().toLocaleUpperCase('tr') === b.trim().toLocaleUpperCase('tr');
+// Talep kalemi numeric(18,4): kalan dört basamakta yuvarlanır, sondaki sıfırlar atılır.
+export function kalanMiktar(miktar: string, karsilanan: string | null): string {
+  const k = Math.round((Number(miktar) - Number(karsilanan ?? '0')) * 10000) / 10000;
+  return k > 0 ? String(k) : '0';
+}
+
+export function logodanTalepDegerlendir(f: LogoBelgeIcerigi, b: TalepAlmaBaglami): TalepAlmaSonucu {
+  const eksikler: string[] = [];
+  const bilgiler: string[] = [];
+  const kalemler: { malzemeNo: number; miktar: string; logoSatirRef: number }[] = [];
+  const I = LOGODAN_TALEP_ILETILERI_KURAL;
+  const satirlar: LogodanTalepKaydi['satirlar'] = f.satirlar.map((s, i) => {
+    const sira = i + 1;
+    const karsilanan = s.karsilanan !== null && Number(s.karsilanan) > 0 ? s.karsilanan : '0';
+    const kalan = kalanMiktar(s.miktar, karsilanan);
+    const kart = s.kod === null ? undefined : b.kartlar.get(s.kod);
+    const ortak = {
+      logoKayitNo: s.logoKayitNo, logoKodu: s.kod, logoAdi: s.ad, malzemeNo: kart?.no ?? null, malzemeKodu: kart?.kod ?? null, malzemeAdi: kart?.ad ?? null,
+      miktar: s.miktar, karsilanan, kalan, birim: s.birim,
+    };
+    if (kalan === '0') return { ...ortak, durum: 'karsilandi' as const };
+    if (s.kod === null) { eksikler.push(I.kodYok(sira)); return { ...ortak, durum: 'kodsuz' as const }; }
+    if (kart === undefined) { eksikler.push(I.kartYok(s.kod)); return { ...ortak, durum: 'kart-yok' as const }; }
+    const red = b.kartReddi.get(kart.no) ?? null;
+    if (red !== null) { eksikler.push(I.kartUygunDegil(s.kod, red)); return { ...ortak, durum: 'kart-uygun-degil' as const }; }
+    if (!birimEsit(s.birim, kart.birim)) { eksikler.push(I.birim(s.kod, s.birim, kart.birim)); return { ...ortak, durum: 'birim-farkli' as const }; }
+    if (karsilanan !== '0') bilgiler.push(I.kismen(sira, s.miktar, karsilanan, kalan, s.birim));
+    kalemler.push({ malzemeNo: kart.no, miktar: kalan, logoSatirRef: s.logoKayitNo });
+    return { ...ortak, durum: 'eslesti' as const };
+  });
+  if (f.no === null) eksikler.push(I.noYok);
+  if (eksikler.length === 0 && kalemler.length === 0) eksikler.push(I.acikSatirYok);
+  if (f.projeKodu !== null && b.proje === null) bilgiler.push(I.projeYok(f.projeKodu));
+  const durum = f.iptal ? 'iptal' : b.core !== null ? 'core' : eksikler.length > 0 ? 'eksikli' : 'alinabilir';
+  if (f.iptal) eksikler.unshift(I.iptal);
+  const kayit: LogodanTalepKaydi = {
+    logoKayitNo: f.logoKayitNo, no: f.no ?? `#${String(f.logoKayitNo)}`, tarih: f.tarih, projeKodu: f.projeKodu, proje: b.proje, durum, core: b.core,
+    eksikler, bilgiler, satirlar,
+  };
+  return { kayit, kalemler: durum === 'alinabilir' ? kalemler : null, projeId: durum === 'alinabilir' ? (b.proje?.id ?? null) : null };
+}

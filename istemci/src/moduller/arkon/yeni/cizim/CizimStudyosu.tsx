@@ -26,7 +26,7 @@ type Katman = Record<BolgeSinifi | 'zones' | 'ocr', boolean>;
 type Tani = TaniBilgisi & { at: number };
 
 const yeni = () => yeniCalisma(Date.now(), Math.random().toString(36).slice(2, 6));
-const KATMAN_VARSAYILANI: Katman = { dim: true, table: true, border: true, notes: true, prose: true, stack: false, none: true, zones: true, ocr: true };
+const KATMAN_VARSAYILANI: Katman = { dim: true, table: true, border: true, notes: true, prose: true, stack: false, sinif: true, none: true, zones: true, ocr: true };
 const KIPLER: readonly [Kip, string][] = [['files', 'Dosya'], ['view', 'Önizleme'], ['set', 'Ayarlar']];
 const SEKMELER: readonly [Sekme, string][] = [['pdf', 'PDF'], ['3d', '3B model'], ['diag', 'Tanı']];
 const BALON_BOYU: readonly [number, string][] = [[0.8, 'S'], [1, 'M'], [1.25, 'L'], [1.5, 'XL']];

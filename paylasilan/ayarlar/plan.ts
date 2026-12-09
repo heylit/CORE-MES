@@ -45,4 +45,16 @@ export const PLAN_AYARLARI = {
     baslik: 'Periyodik bakım plana girsin',
     aciklama: 'Açıkken (varsayılan) Üretim Hazırlık\'taki periyodik bakımlar, makinenin çalışma saatine denk gelen ilk dilimde plan duruşu olarak eklenir; planlamacı silebilir. Kapalıyken bakım plana girmez.',
   },
+  // 4299 a: plan hesabının süre sınırı; Planı kur, Plan seçenekleri, Malzeme terminleri, sunucunun kuyruk turu ve teklif denemesi bu süreyi
+  // paylaşır. Ekran sonucu bu süre ve 30 sn pay kadar bekler.
+  'plan.hesap-suresi-sn': {
+    modul: 'plan',
+    tur: 'sayi',
+    varsayilan: 120,
+    enAz: 30,
+    enCok: 600,
+    ondalik: 0,
+    baslik: 'Plan hesap süresi (sn)',
+    aciklama: 'Bir plan hesabının en uzun süresi. Süre dolarsa hesap durur ve plan değişmez. Kısıtlar çoksa ve hesap yetişmiyorsa artırın.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

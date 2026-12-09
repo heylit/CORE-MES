@@ -228,6 +228,26 @@ describe('proses: ön rota (gerçek PostgreSQL)', () => {
     assert.equal((await istek('proses', 'POST', `${yol}/aktar`, { surum: a.surum })).durum, 400, 'ikinci kez aktarılmaz');
   });
 
+  // 4298 D1c: GKK ve kaynağında muayene ön rotada dış tür olarak kaydedilir (göç kısıtı genişledi); aktarımda "Dış kontrol" görünür.
+  test('4298 D1c: dış kontrol türlü operasyon kaydedilir ve aktarım önizlemesinde dış kontrol olarak görünür; bilinmeyen tür reddedilir', async () => {
+    const tipler = onRotaSecenekleriCevabi.parse(await tamam('proses', 'GET', '/proses/on-rota-secenekleri')).operasyonTipleri;
+    const gkk = tipler.find((t) => t.kod === 'GKK');
+    const kym = tipler.find((t) => t.kod === 'KYM');
+    assert.ok(gkk !== undefined && kym !== undefined, 'katalogda GKK ve KYM olmalı');
+    const ops = [
+      op({ opNo: 10, sinif: 'torna', operasyonTipiId: tipler[0]!.id, tanim: 'Kaba torna', istasyonId: istasyonA, makineIdleri: [makineA1], ayarDk: 30, birimDk: 4.5 }),
+      op({ opNo: 20, sinif: 'dis', operasyonTipiId: gkk.id, disIslem: 'ORN giriş kontrol', disTur: 'gkk' }),
+      op({ opNo: 30, sinif: 'dis', operasyonTipiId: kym.id, disIslem: 'ORN muayene', disTur: 'kaynaginda-muayene' }),
+    ];
+    assert.equal((await istek('proses', 'POST', '/proses/on-rotalar/ekle', govde({ tanim: 'ORN tür', operasyonlar: [{ ...ops[1]!, disTur: 'bilinmez' as never }] }))).durum, 400);
+    const e = await tamam<{ id: number; surum: number }>('proses', 'POST', '/proses/on-rotalar/ekle', govde({ tanim: 'ORN dış kontrol', malzemeNo: parca, operasyonlar: ops }));
+    const yol = `/proses/on-rotalar/${String(e.id)}`;
+    assert.deepEqual(onRotaCevabi.parse(await tamam('proses', 'GET', yol)).onRota.operasyonlar.map((x) => x.disTur), [null, 'gkk', 'kaynaginda-muayene']);
+    await tamam('proses', 'POST', `${yol}/onayla`, { surum: e.surum });
+    const on = onRotaAktarimCevabi.parse(await tamam('proses', 'GET', `${yol}/aktarim`));
+    assert.deepEqual(on.adimlar.map((a) => [a.kaynak, a.ayarDk, a.islemDk]), [['OR-TORNA', 30, 4.5], ['Dış kontrol', null, null], ['Dış kontrol', null, null]]);
+  });
+
   test('APQP özeti (4205-D5b): kartın en son ön rotası sürüm ve durumla, tarih tesis günü; ön rotası olmayan kart null', async () => {
     const kart = (await o().sahip.tek<{ no: number }>(
       `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)

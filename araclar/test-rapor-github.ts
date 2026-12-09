@@ -1,5 +1,5 @@
 import { writeFileSync } from 'node:fs';
-import { relative } from 'node:path';
+import { relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // CI günlüğünün başı (kırmızı testin adı) GitHub dışından okunamıyor; uyarı satırı (annotation) ise API'den okunur.
@@ -41,24 +41,48 @@ export function hataSatiri(veri: KirmiziVeri): string | null {
   return `::error ${ozellikler.join(',')}::${veriKodla(govde)}\n`;
 }
 
-interface BitenVeri { nesting?: number; file?: string; details?: { duration_ms?: number } }
+interface BitenVeri { nesting?: number; name?: string; file?: string; details?: { duration_ms?: number } }
 
-// Dosya süresi: dosyadaki en üst düzey test ve takımların süreleri toplamı. Parçaları süreye göre bölmek içindir
-// (araclar/ci-plan.ts); dosya kurulumu takımın süresine girer, en üst düzeydeki kancalar girmez.
+const dosyaAdi = (dosya: string): string =>
+  relative(KOK, dosya.startsWith('file:') ? fileURLToPath(dosya) : dosya).replaceAll('\\', '/');
+
+// Dosyadaki en üst düzey test ve takımların süreleri toplamı: dosya olayı gelmezse kullanılır. Dosya kurulumu takımın süresine
+// girer; sürecin açılışı, ithal ve en üst düzeydeki bekleme girmez.
 export function sureEkle(sureler: Map<string, number>, veri: BitenVeri): void {
   if (veri.nesting !== 0 || veri.file === undefined || typeof veri.details?.duration_ms !== 'number') return;
-  const dosya = relative(KOK, veri.file.startsWith('file:') ? fileURLToPath(veri.file) : veri.file).replaceAll('\\', '/');
+  const dosya = dosyaAdi(veri.file);
   sureler.set(dosya, (sureler.get(dosya) ?? 0) + veri.details.duration_ms);
 }
 
+// Süreç yalıtımında node her dosya için adı dosyanın yolu olan en üst düzey `test:complete` olayı verir; süresi dosyanın bütün
+// sürecidir (açılış, ithal, üst düzey bekleme). Parçaları süreye göre bölmek içindir (araclar/ci-plan.ts, 4339): yalnız testleri
+// sayan toplam, ithali ağır kısa dosyaları hafif gösterip çok küçük dosyalı parçayı uzatıyordu.
+export function dosyaOlayiMi(veri: BitenVeri, cwd = process.cwd()): boolean {
+  if (veri.nesting !== 0 || veri.file === undefined || veri.name === undefined) return false;
+  return resolve(cwd, veri.name) === resolve(veri.file.startsWith('file:') ? fileURLToPath(veri.file) : veri.file);
+}
+
+export function dosyaSuresiYaz(sureler: Map<string, number>, veri: BitenVeri): void {
+  if (veri.file === undefined || typeof veri.details?.duration_ms !== 'number') return;
+  sureler.set(dosyaAdi(veri.file), veri.details.duration_ms);
+}
+
+// Dosya olayının süresi önceliklidir; olayı gelmeyen dosyada testlerin toplamı kalır.
+export function sureleriSec(toplamlar: ReadonlyMap<string, number>, dosyaSureleri: ReadonlyMap<string, number>): Record<string, number> {
+  const birlesik = new Map([...toplamlar, ...dosyaSureleri]);
+  return Object.fromEntries([...birlesik].map(([d, ms]) => [d, Math.round(ms)]));
+}
+
 export default async function* raporla(olaylar: AsyncIterable<Olay>): AsyncGenerator<string> {
-  const sureler = new Map<string, number>();
+  const toplamlar = new Map<string, number>();
+  const dosyaSureleri = new Map<string, number>();
   for await (const olay of olaylar) {
-    if (olay.type === 'test:pass' || olay.type === 'test:fail') sureEkle(sureler, olay.data as BitenVeri);
+    if (olay.type === 'test:pass' || olay.type === 'test:fail') sureEkle(toplamlar, olay.data as BitenVeri);
+    if (olay.type === 'test:complete' && dosyaOlayiMi(olay.data as BitenVeri)) dosyaSuresiYaz(dosyaSureleri, olay.data as BitenVeri);
     if (olay.type !== 'test:fail') continue;
     const satir = hataSatiri(olay.data as KirmiziVeri);
     if (satir !== null) yield satir;
   }
   const hedef = process.env['TMIV2_TEST_SURE_DOSYASI']?.trim();
-  if (hedef) writeFileSync(hedef, `${JSON.stringify(Object.fromEntries([...sureler].map(([d, ms]) => [d, Math.round(ms)])), null, 0)}\n`);
+  if (hedef) writeFileSync(hedef, `${JSON.stringify(sureleriSec(toplamlar, dosyaSureleri), null, 0)}\n`);
 }

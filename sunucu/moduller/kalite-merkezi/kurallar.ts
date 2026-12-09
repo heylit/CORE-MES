@@ -836,7 +836,6 @@ export const STUDYO_ILETILER = {
   kopyaKaynakUygunsuz: 'Plan yalnız aynı belgenin bu parçadaki eski revizyonundan kopyalanır.',
   balonNoTekrar: 'Aynı balon numarası planda bir kez kullanılır.',
   balonResimDisi: 'Balon bu resmin etkin balonu değil.',
-  balonSinirEksik: 'Alt ve üst sınır birlikte verilir ya da ikisi de boş kalır (geçer/geçmez).',
   balonSinirTers: 'Alt sınır üst sınırdan büyük olamaz.',
   balonKonumEksik: 'Balon konumu x ve y ile birlikte verilir.',
   balonAcikNumunede: 'Kararı verilmemiş numunede istenen balon kaldırılamaz.',
@@ -908,13 +907,19 @@ export function ondalikKarsilastir(a: string, b: string): -1 | 0 | 1 {
   return x.isaret < 0 ? (-mutlak as -1 | 0 | 1) : mutlak;
 }
 
+// 4207 3b: sınır tek taraflı olabilir ("en az 7", "en çok 1,6"); boş taraf karşılaştırılmaz. İki tarafı boş balon mastardır.
+export const sinirliMi = (b: { alt: string | null; ust: string | null }): boolean => b.alt !== null || b.ust !== null;
+export function sinirIcinde(b: { alt: string | null; ust: string | null }, deger: string): boolean {
+  return (b.alt === null || ondalikKarsilastir(b.alt, deger) <= 0) && (b.ust === null || ondalikKarsilastir(deger, b.ust) <= 0);
+}
+
 // Sınırı olan balon sayısal değerle, sınırı olmayan (geçer/geçmez mastarı) nitel sonuçla ölçülür; uygunluk sınırdan hesaplanır.
 export function olcumSonucu(
   balon: { alt: string | null; ust: string | null }, girdi: { deger?: string | undefined; nitel?: 'gecer' | 'gecmez' | undefined },
 ): { uygun: boolean } | { ret: StudyoIletisi } {
-  if (balon.alt !== null && balon.ust !== null) {
+  if (sinirliMi(balon)) {
     if (girdi.deger === undefined) return { ret: 'olcumSayisal' };
-    return { uygun: ondalikKarsilastir(balon.alt, girdi.deger) <= 0 && ondalikKarsilastir(girdi.deger, balon.ust) <= 0 };
+    return { uygun: sinirIcinde(balon, girdi.deger) };
   }
   if (girdi.nitel === undefined) return { ret: 'olcumNitel' };
   return { uygun: girdi.nitel === 'gecer' };
@@ -982,7 +987,6 @@ export function balonPlaniReddi(i: {
   const idler = i.girdiler.flatMap((g) => (g.id === undefined ? [] : [g.id]));
   if (new Set(idler).size !== idler.length || idler.some((id) => !etkin.has(id))) return 'balonResimDisi';
   for (const g of i.girdiler) {
-    if ((g.alt == null) !== (g.ust == null)) return 'balonSinirEksik';
     if (g.alt != null && g.ust != null && ondalikKarsilastir(g.alt, g.ust) > 0) return 'balonSinirTers';
     if ((g.x == null) !== (g.y == null)) return 'balonKonumEksik';
     const yer = balonYeriReddi(g);

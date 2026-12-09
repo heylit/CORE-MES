@@ -144,3 +144,41 @@ export async function listeMaddeSayisi(db: Db, isEmriId: number): Promise<number
     `SELECT count(*)::int AS n FROM emir_adimi a WHERE a.is_emri_id = $1 AND a.asama IN ('on_hazirlik', 'hazirlik') AND ${KALDIRILMAMIS('a')}`, [isEmriId],
   ))?.n ?? 0;
 }
+
+// 4293: emir başına son durum notu (yalnız ekleme). Güncel not emrin son satırıdır; metni null olan satır temizlemedir.
+export interface SonDurumSatiri { id: number; emirId: number; metin: string | null; etiket: string | null; kisiId: number; zaman: string }
+const SON_DURUM = `id, emir_id AS "emirId", metin, etiket, kisi_id AS "kisiId", ${ISO('zaman')} AS zaman`;
+export function sonDurumlar(db: Db, emirIdler: readonly number[]): Promise<SonDurumSatiri[]> {
+  return db.sorgu<SonDurumSatiri>(
+    `SELECT DISTINCT ON (emir_id) ${SON_DURUM} FROM uretim_emri_son_durum WHERE emir_id = ANY($1::int[]) ORDER BY emir_id, id DESC`,
+    [[...emirIdler]],
+  );
+}
+export function sonDurumGecmisi(db: Db, emirId: number, sinir: number): Promise<SonDurumSatiri[]> {
+  return db.sorgu<SonDurumSatiri>(`SELECT ${SON_DURUM} FROM uretim_emri_son_durum WHERE emir_id = $1 ORDER BY id DESC LIMIT $2`, [emirId, sinir]);
+}
+// Aynı önceki satırın üstüne ikinci yazım tekillikten döner (null): araya başka yazım girmiştir.
+export async function sonDurumEkle(
+  db: Db, s: { emirId: number; oncekiId: number | null; metin: string | null; etiket: string | null; kisiId: number },
+): Promise<number | null> {
+  const r = await db.tek<{ id: number }>(
+    `INSERT INTO uretim_emri_son_durum (emir_id, onceki_id, metin, etiket, kisi_id) VALUES ($1, $2, $3, $4, $5)
+     ON CONFLICT ON CONSTRAINT uretim_emri_son_durum_sira DO NOTHING RETURNING id`,
+    [s.emirId, s.oncekiId, s.metin, s.etiket, s.kisiId],
+  );
+  return r?.id ?? null;
+}
+// 4293: emrin son hareketi: sayım, adımın elle statüsü, hazırlık onayı ve son durum notunun en yenisi; hiçbiri yoksa satır yok.
+export function emirlerinSonHareketi(db: Db, emirIdler: readonly number[]): Promise<{ emirId: number; zaman: string }[]> {
+  return db.sorgu<{ emirId: number; zaman: string }>(
+    `SELECT emir_id AS "emirId", ${ISO('max(zaman)')} AS zaman FROM (
+       SELECT emir_id, zaman FROM uretim_sayimi WHERE emir_id = ANY($1::int[])
+       UNION ALL SELECT i.uretim_emri_id, a.zaman FROM uretim_emirleri_adim_statusu a JOIN uretim_emirleri_is_emri i ON i.id = a.is_emri_id
+         WHERE i.uretim_emri_id = ANY($1::int[])
+       UNION ALL SELECT i.uretim_emri_id, h.zaman FROM uretim_emirleri_hazirlik_onayi h JOIN uretim_emirleri_is_emri i ON i.id = h.is_emri_id
+         WHERE i.uretim_emri_id = ANY($1::int[])
+       UNION ALL SELECT emir_id, zaman FROM uretim_emri_son_durum WHERE emir_id = ANY($1::int[])
+     ) x GROUP BY emir_id`,
+    [[...emirIdler]],
+  );
+}

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, Navigate } from 'react-router-dom';
 import type { LogodanProjeAlmaCevabi, LogodanProjeCevabi, LogodanProjeKaydi } from '#paylasilan/sozlesme/logo.ts';
-import { Dugme, DurumKutusu, Girdi, Kart, Rozet, Sekmeler, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
+import { Dugme, DurumKutusu, Kart, Rozet, Sekmeler, Tablo, type RozetTonu, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder, yeniIstekKimligi, yenidenDenenebilirMi } from '../../ortak/veri/istek-kimligi.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -67,7 +67,7 @@ function Ayrinti({ k, sonuc, calisiyor, al, bagla }: {
         {sonuc?.tur === 'tamam' && (
           <p className="tc-pla-bildirim tc-pla-bildirim-tamam" role="status">
             {`Proje ${sonuc.c.kod} CORE'da açık ve Logo kaydına bağlı. `}
-            <Link to={`/projeler/${String(sonuc.c.projeId)}`}>Projeyi aç</Link>
+            <Link className="tc-dugme tc-dugme-ikincil tc-dugme-normal" to={`/projeler/${String(sonuc.c.projeId)}`}>Projeyi aç</Link>
           </p>
         )}
         {sonuc?.tur === 'hata' && <p className="tc-pla-hata" role="alert">{sonuc.ileti}</p>}
@@ -123,13 +123,12 @@ function Ayrinti({ k, sonuc, calisiyor, al, bagla }: {
   );
 }
 
-export function LogodanAl() {
+// 4291: arama "Logo'da ara" penceresinde; bu parça sonucu, durumu ve satırın yanında "Al"/"Bağla"yı çizer.
+export function ProjeAlmaPaneli({ aranan }: { aranan: string }) {
   const oturum = useOturum();
   const yazabilir = oturum.data?.islemler.includes('projeler.yaz') === true;
   const istemci = useQueryClient();
   const gonder = useGonderim();
-  const [metin, metinYaz] = useState('');
-  const [aranan, arananYaz] = useState('');
   const [sekme, sekmeYaz] = useState<Durum>('alinabilir');
   const [secilen, secilenYaz] = useState<number | null>(null);
   const [calisiyor, calisiyorYaz] = useState(false);
@@ -147,6 +146,7 @@ export function LogodanAl() {
     refetchOnWindowFocus: false,
   });
 
+  useEffect(() => { secilenYaz(null); sonucYaz(null); }, [aranan]);
   if (oturum.data !== undefined && !yazabilir) {
     return <DurumKutusu durum="hata" mesaj="Logo'dan proje almak için proje yazma yetkisi gerekir." />;
   }
@@ -155,15 +155,6 @@ export function LogodanAl() {
   const gorunen = kayitlar.filter((k) => k.durum === sekme);
   const acik = kayitlar.find((k) => k.logoKayitNo === secilen) ?? gorunen[0] ?? null;
 
-  const ara = (o: FormEvent) => {
-    o.preventDefault();
-    const q = metin.trim();
-    if (q.length < ARAMA_EN_AZ) return;
-    secilenYaz(null);
-    sonucYaz(null);
-    if (q === aranan) void sorgu.refetch();
-    else arananYaz(q);
-  };
   const calistir = async (k: LogodanProjeKaydi, yol: string, govde: object) => {
     calisiyorYaz(true);
     try {
@@ -189,18 +180,32 @@ export function LogodanAl() {
         </span>
       ),
     },
+    {
+      anahtar: 'al', baslik: '', kirilmaz: true, kartta: true,
+      hucre: (k) => {
+        const onaylilar = k.siparisler.filter((s) => s.onayli);
+        if (sonuc?.kayit === k.logoKayitNo && sonuc.tur === 'tamam') return <Rozet ton="tamam">Alındı</Rozet>;
+        if (k.durum === 'bagla') return <span onClick={(o) => o.stopPropagation()}><Dugme simge="check" disabled={calisiyor} onClick={() => { secilenYaz(k.logoKayitNo); void calistir(k, '/logo/proje-alma/bagla', { logoKayitNo: k.logoKayitNo, kod: k.kod }); }}>Bağla</Dugme></span>;
+        if (k.durum !== 'alinabilir') return null;
+        // Tek onaylı siparişte doğrudan alınır; birden çoksa sipariş seçimi ayrıntıda.
+        return (
+          <span onClick={(o) => o.stopPropagation()}>
+            <Dugme simge="download" disabled={calisiyor} onClick={() => {
+              secilenYaz(k.logoKayitNo);
+              const tek = onaylilar.length === 1 ? onaylilar[0] : undefined;
+              if (tek !== undefined) void calistir(k, '/logo/proje-alma/al', { logoKayitNo: k.logoKayitNo, kod: k.kod, siparisId: tek.siparisId });
+            }}>{onaylilar.length > 1 ? 'Al…' : 'Al'}</Dugme>
+          </span>
+        );
+      },
+    },
   ];
   const veri = sorgu.data;
 
   return (
-    <section className="tc-pla">
-      <Kart baslik="Projeler › Logo'dan al">
+    <section className="tc-pla tc-pla-pencerede">
         <div className="tc-pla-yigin">
-          <p className="tc-pla-ipucu">Proje, Logo'dan alınmış onaylı siparişiyle açılır. CORE'da aynı kodlu proje varsa yalnız bağlanır. Logo'ya bir şey yazılmaz.</p>
-          <form className="tc-pla-ara" onSubmit={ara}>
-            <Girdi etiket="Proje kodu ya da adı" value={metin} maxLength={80} autoComplete="off" onChange={(o) => metinYaz(o.target.value)} />
-            <Dugme simge="search" type="submit" yukleniyor={sorgu.isFetching} disabled={metin.trim().length < ARAMA_EN_AZ}>Logo'da ara</Dugme>
-          </form>
+          <p className="tc-pla-ipucu">Proje, Logo'dan alınmış onaylı siparişiyle açılır; birden çok sipariş varsa seçim aşağıda. CORE'da aynı kodlu proje varsa yalnız bağlanır.</p>
           {sorgu.isError && <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Logo\'da aranamadı.')} yenile={() => { void sorgu.refetch(); }} />}
           {veri !== undefined && veri.durum !== 'tamam' && <p className="tc-pla-hata" role="alert">{veri.ileti}</p>}
           {veri?.durum === 'tamam' && (
@@ -225,7 +230,6 @@ export function LogodanAl() {
             </>
           )}
         </div>
-      </Kart>
       {acik !== null && (
         <div ref={ayrintiYeri} className="tc-pla-ayrinti">
         <Ayrinti
@@ -240,4 +244,9 @@ export function LogodanAl() {
       )}
     </section>
   );
+}
+
+// 4291: ayrı sayfa kalktı; eski adres listeye döner (pencere orada).
+export function LogodanAl() {
+  return <Navigate to="/projeler" replace />;
 }

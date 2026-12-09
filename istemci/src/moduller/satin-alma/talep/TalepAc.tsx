@@ -244,8 +244,8 @@ export const kabulOzeti = (k: KabulSiniri | null): string => (k === null ? 'Kart
 const zarfKarti = (tur: TalepTuru, k: KalemTaslagi): number | null =>
   (tur !== 'malzeme' ? null : k.mevcut !== null ? k.zarfNo : k.kart?.hammadde === true ? k.kart.no : null);
 
-function AlternatifOzeti({ no, sira, kabul, isaretSayisi, ac }: { no: number; sira: number; kabul: KabulSiniri | null; isaretSayisi: number | null; ac: () => void }) {
-  const veri = useKabulZarfi(no).data;
+function AlternatifOzeti({ no, emir, sira, kabul, isaretSayisi, ac }: { no: number; emir: number | null; sira: number; kabul: KabulSiniri | null; isaretSayisi: number | null; ac: () => void }) {
+  const veri = useKabulZarfi(no, emir).data;
   const z = veri?.zarf;
   const toplam = veri?.alternatifKartlari?.length ?? null;
   if (z?.kapali) return <span className="sa-talep-not">{kapaliZarfNotu(z.gerekce)}</span>;
@@ -290,7 +290,8 @@ function KalemSatiri({ tur, sira, k, emirSecenekleri, emirDegisir, degistir, kal
   const ad = k.mevcut?.id ?? k.anahtar;
   const sutunSayisi = 7 + (tur === 'malzeme' ? 1 : 0);
   const alternatifDegistir = useCallback((l: number[]) => degistir({ alternatifKartlari: l }), [degistir]);
-  useVarsayilanIsaretler(zarf, k.mevcut === null, k.alternatifKartlari, alternatifDegistir);
+  const emir = k.emirId === '' ? null : Number(k.emirId);
+  useVarsayilanIsaretler(zarf, k.mevcut === null, k.alternatifKartlari, alternatifDegistir, emir);
   const secilenEmir = emirSecenekleri.find((e) => e.deger === k.emirId);
   return (
     <>
@@ -319,7 +320,7 @@ function KalemSatiri({ tur, sira, k, emirSecenekleri, emirDegisir, degistir, kal
         </td>
         {tur === 'malzeme' && (
           <td className="sa-talep-alternatif" data-etiket="Alternatif">
-            {zarf === null ? <span className="sa-talep-not">Yalnız aynı malzeme</span> : <AlternatifOzeti no={zarf} sira={sira} kabul={k.kabul} ac={() => acikYaz(true)}
+            {zarf === null ? <span className="sa-talep-not">Yalnız aynı malzeme</span> : <AlternatifOzeti no={zarf} emir={emir} sira={sira} kabul={k.kabul} ac={() => acikYaz(true)}
               isaretSayisi={k.alternatifKartlari?.length ?? (k.mevcut === null ? null : k.alternatifOnceki.length)} />}
           </td>
         )}
@@ -374,7 +375,7 @@ function KalemSatiri({ tur, sira, k, emirSecenekleri, emirDegisir, degistir, kal
               ))}
               {zarf !== null && <KabulSinirlari no={zarf} kabul={k.kabul} degistir={(kabul, kabulHatali) => degistir({ kabul, kabulHatali })} />}
               {zarf !== null && (
-                <AlternatifKartlari no={zarf} sira={sira} secili={k.alternatifKartlari} onceki={k.alternatifOnceki} yeni={k.mevcut === null} degistir={alternatifDegistir}
+                <AlternatifKartlari no={zarf} sira={sira} secili={k.alternatifKartlari} onceki={k.alternatifOnceki} yeni={k.mevcut === null} degistir={alternatifDegistir} emir={emir}
                   yenile={k.alternatifYenile} yenileDegistir={(l) => degistir({ alternatifYenile: l })} />
               )}
             </div>

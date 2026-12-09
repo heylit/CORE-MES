@@ -32,17 +32,17 @@ test.describe('yönetici', () => {
     await page.getByRole('button', { name: 'Daha fazla' }).click();
     await expect(page.getByRole('menuitem', { name: 'CMM ölçüm planı' })).toBeVisible();
     await page.keyboard.press('Escape');
-    if (bilgi.project.name === 'g1280') await expect(page.getByRole('button', { name: 'Parça' }).getByText('Parça')).toBeVisible();
-    await page.getByRole('button', { name: 'Parça' }).click();
+    // 4307 c: parça düğmesi sayfa şeridinde parça kodunu gösterir (üç genişlikte).
+    await expect(page.getByRole('button', { name: 'Parça ve resimler', exact: true })).toContainText('ORN-');
+    await page.getByRole('button', { name: 'Parça ve resimler', exact: true }).click();
     await expect(page.getByRole('complementary', { name: 'Parça ve resimler' })).toBeVisible();
     await expect(oneri).toHaveCount(0);
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     await page.getByRole('button', { name: 'Parça ve resimler kapat' }).click();
     await expect(oneri).toBeVisible();
-    // 4207 C: gruplar Tablo kipindeki çalışma alanında sekmedir.
-    await page.getByRole('button', { name: 'Tablo' }).click();
+    // 4207 C, 4307 c: gruplar Tablo kipindeki çalışma alanında sekmedir; sekme resmin üstündeki tek sıradadır.
+    await page.getByRole('tablist', { name: 'Çalışma alanı' }).getByRole('tab', { name: 'Gruplar', exact: true }).click();
     const alan = page.getByRole('region', { name: 'Çalışma alanı' });
-    await alan.getByRole('tab', { name: 'Gruplar', exact: true }).click();
     await expect(alan.getByRole('tabpanel', { name: 'Gruplar' }).getByLabel('Grup adı')).toHaveValue('Çaplar');
     expect(ag.hatalar).toEqual([]);
   });

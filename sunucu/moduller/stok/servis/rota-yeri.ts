@@ -1,0 +1,72 @@
+import type { Db } from '#cekirdek/db.ts';
+import { ADIM_YERI_TURLERI, isEmriYerleri } from '../../rota/disari.ts';
+import { emirAdimlari, type EmirAdimi } from '../../uretim-emirleri/disari.ts';
+import * as sorgular from '../sorgular.ts';
+
+// 4248 R (D7c), 4338: adımın rota yerleri, emrin rota kopyasından (rota_is_emri_yeri). Rotada seçilen yer her zaman geçer.
+// - Giriş: adımın giriş yeri; yoksa tek öncülü (fason değilse) parçayı bıraktığı yerden verir: öncülün çıkış yeri, yoksa istasyonu.
+//   İlk adım, dal başı, birleşen adım (birden çok öncül), fason ya da istasyonsuz öncülde adımın kendi istasyonu.
+// - Nereye: adımın çıkış yeri; yoksa sonraki adım fasonsa firma (sonrakiFasonIsEmriId), sonraki adımın giriş yeri seçiliyse o, yoksa
+//   adımın kendi istasyonu (parça istasyonda kalır, sonraki adım oradan alır). Son adımda çıkış yeri yoksa yok.
+// - Tüketim adayları (STK-UA6 genişlemesi): adımın giriş yeri ve öncüllerin çıkış yeri, yalnız istasyon ve ara alan türünde (depo türü
+//   rota yeri yalnız varsayılandır, tüketimde aday değil; Risk g). Çıkış yeri seçilmemiş öncülün istasyonu ayrı listededir: orada
+//   yalnız emrin partisi alınır (4338 Risk r1; aynı istasyondaki başka emrin partisiz parçası bu emre düşülmez).
+// - Rota içi hedefler: çıkış yeri seçiliyse yalnız o (4248 R); değilse Nereye ve sonraki (fason olmayan) adımın girişi ya da istasyonu.
+// Kopya okunurken konum bugün kullanımda ve türü izinli değilse yok sayılır, bugünkü kurala düşülür (Risk j).
+export interface AdimRotaYeri {
+  girisKonumId: number | null;
+  nereyeKonumId: number | null;
+  sonrakiFasonIsEmriId: number | null;
+  tuketimKonumlari: number[];
+  oncekiIstasyonKonumlari: number[];
+  rotaIciHedefler: number[];
+}
+const TUKETIM_TURLERI: readonly string[] = ['istasyon', 'ara_alan'];
+
+// Adımın öncülleri aynı emirde aranır (Risk r3: başka emirdeki adım öncül sayılmaz). Listesiz (eski) adımda öncül bir önceki sıradır.
+function oncullerBul(sirali: readonly EmirAdimi[], i: number): EmirAdimi[] {
+  const a = sirali[i]!;
+  if (a.onculIsEmriIdleri === null) {
+    const p = sirali[i - 1];
+    return p?.uretimEmriId === a.uretimEmriId ? [p] : [];
+  }
+  return a.onculIsEmriIdleri.flatMap((id) => sirali.find((x) => x.isEmriId === id && x.uretimEmriId === a.uretimEmriId) ?? []);
+}
+
+export async function adimRotaYerleri(db: Db, adimlar: readonly { isEmriId: number; uretimEmriId: number }[]): Promise<Map<number, AdimRotaYeri>> {
+  if (adimlar.length === 0) return new Map();
+  const sirali = await emirAdimlari(db, [...new Set(adimlar.map((a) => a.uretimEmriId))]);
+  const kopya = new Map((await isEmriYerleri(db, sirali.map((a) => a.isEmriId))).map((y) => [y.isEmriId, y]));
+  const konumIdleri = [...new Set([...kopya.values()].flatMap((y) => [y.girisKonumId, y.cikisKonumId]).filter((x): x is number => x !== null))];
+  const turu = new Map((await sorgular.teslimUclari(db, konumIdleri)).filter((k) => k.aktif && ADIM_YERI_TURLERI.includes(k.tur)).map((k) => [k.konumId, k.tur]));
+  const yer = (id: number | null | undefined): number | null => (id != null && turu.has(id) ? id : null);
+  const istasyonlar = [...new Set(sirali.flatMap((a) => (a.istasyonId === null ? [] : [a.istasyonId])))];
+  const istKonum = new Map((istasyonlar.length === 0 ? [] : await sorgular.istasyonKonumlari(db, istasyonlar)).map((r) => [r.istasyonId, r.konumId]));
+  const istasyonu = (a: { istasyonId: number | null }): number | null => (a.istasyonId === null ? null : istKonum.get(a.istasyonId) ?? null);
+  const tuketilir = (x: number | null): x is number => x !== null && TUKETIM_TURLERI.includes(turu.get(x) ?? '');
+  const istenen = new Set(adimlar.map((a) => a.isEmriId));
+  const sonuc = new Map<number, AdimRotaYeri>();
+  sirali.forEach((a, i) => {
+    if (!istenen.has(a.isEmriId)) return;
+    const b = sirali[i + 1];
+    const sonraki = b?.uretimEmriId === a.uretimEmriId ? b : undefined;
+    const onculler = oncullerBul(sirali, i);
+    const tekOncul = onculler.length === 1 && !onculler[0]!.fason ? onculler[0]! : null;
+    const giris = yer(kopya.get(a.isEmriId)?.girisKonumId);
+    const cikis = yer(kopya.get(a.isEmriId)?.cikisKonumId);
+    const kendi = istasyonu(a);
+    const oncekiCikis = (p: EmirAdimi): number | null => yer(kopya.get(p.isEmriId)?.cikisKonumId);
+    const sonrakiSecili = sonraki === undefined || sonraki.fason ? null : yer(kopya.get(sonraki.isEmriId)?.girisKonumId);
+    const nereye = cikis ?? (sonraki === undefined || sonraki.fason ? null : sonrakiSecili ?? kendi);
+    const sonrakiYeri = sonraki === undefined || sonraki.fason ? null : sonrakiSecili ?? istasyonu(sonraki);
+    sonuc.set(a.isEmriId, {
+      girisKonumId: giris ?? (tekOncul === null ? null : oncekiCikis(tekOncul) ?? istasyonu(tekOncul)) ?? kendi,
+      nereyeKonumId: nereye,
+      sonrakiFasonIsEmriId: cikis === null && sonraki?.fason === true ? sonraki.isEmriId : null,
+      tuketimKonumlari: [...new Set([giris, ...onculler.map(oncekiCikis)].filter(tuketilir))],
+      oncekiIstasyonKonumlari: giris !== null ? [] : [...new Set(onculler.flatMap((p) => (p.fason || oncekiCikis(p) !== null ? [] : istasyonu(p) ?? [])))].filter((k) => k !== kendi),
+      rotaIciHedefler: [...new Set((cikis !== null ? [cikis] : [nereye, sonrakiYeri]).filter((x): x is number => x !== null))],
+    });
+  });
+  return sonuc;
+}

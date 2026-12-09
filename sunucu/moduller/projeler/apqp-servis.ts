@@ -26,7 +26,7 @@ let parcaCozucusu: ApqpParcaCozucusu | null = null;
 export const apqpParcaCozucusuKaydet = (c: ApqpParcaCozucusu | null): void => { parcaCozucusu = c; };
 
 // 3975-2: parçanın en yeni PPAP dosyası Kalite Merkezi'nden okunur (Kalite Merkezi üst kattadır; bağ kablolamada). Bağ yoksa bilinmez.
-export type ApqpPpapCozucusu = (db: Db, malzemeNo: number) => Promise<{ id: number; revizyon: string | null; pswDurumu: PswDurumu } | null>;
+export type ApqpPpapCozucusu = (db: Db, malzemeNo: number) => Promise<NonNullable<ApqpCevabi['parcalar'][number]['ppap']>['dosya']>;
 let ppapCozucusu: ApqpPpapCozucusu | null = null;
 export const apqpPpapCozucusuKaydet = (c: ApqpPpapCozucusu | null): void => { ppapCozucusu = c; };
 

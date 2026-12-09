@@ -2,12 +2,14 @@ import { ikiliCevap, ikiliCevapYaDaBos, uc } from '#cekirdek/uc.ts';
 import {
   anomaliCevabi, anomaliIstatistikCevabi, eksikIslerCevabi, eksikIslerimCevabi, anomaliOlaylariCevabi, anomaliIstatistikSorgusu, operatorOzetiCevabi, operatorOzetiSorgusu, arkonBenCevabi, arkonKisilerCevabi, arkonMalzemelerCevabi, malzemeAramaSorgusu, belgeCevabi, belgeParametresi, belgeSilGovdesi, belgeYazCevabi, belgeYazGovdesi,
   belgelerCevabi, belgelerSorgusu, depoParametresi, dosyaParametresi, dosyaParcasiCevabi, dosyaParcasiGovdesi,
-  eksikDosyaCevabi, eksikDosyaGovdesi, hazirVeriBulCevabi, hazirVeriBulGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, makineDevralGovdesi, calismaDevralGovdesi,
+  eksikDosyaCevabi, eksikDosyaGovdesi, hazirVeriBulCevabi, hazirVeriBulGovdesi, iletiGovdesi, iletiSorgusu, iletilerCevabi, kayitEkleCevabi, kayitEkleGovdesi, makineDevralGovdesi, kuralGecisiOnayGovdesi, calismaDevralGovdesi,
   cihazBagiGovdesi, kayitParametresi, kayitSorgusu, kayitlarCevabi, islerimCevabi, makineAyrimlariCevabi, makineAyrimlariSorgusu, planSiralaCevabi, planSiraSurumuCevabi, arkonOzetiCevabi, planSiralaGovdesi, tamamCevabi, kendiSayimParametresi, yansimaParametresi, yansimaSorgusu, yansimaYenidenCevabi, yansimalarCevabi,
   kuyrukPlanaDonCevabi, kuyrukPlanaDonGovdesi, kuyrukSiralaCevabi, kuyrukSiralaGovdesi, sahaAtamasiCevabi, sahaAtamasiGovdesi, sahaAtamasiPlanaDonGovdesi,
   hazirlikMaddeleriCevabi, hazirlikMaddeleriSorgusu, hazirlikMaddesiEkleGovdesi, hazirlikMaddesiIsaretleGovdesi, hazirlikMaddesiParametresi,
+  operatorHazirligiCevabi, operatorHazirligiSorgusu, operatorHazirlikIsaretleCevabi, operatorHazirlikIsaretleGovdesi, operatorHazirlikParametresi,
   numuneOlcumuGovdesi, numuneParametresi, merkezBelgeParametresi, merkezBelgeSorgusu, refakatKartlariCevabi, refakatKartlariSorgusu, sonOlaylarCevabi, sonOlaylarSorgusu, merkezBelgelerCevabi, merkezEkleCevabi, merkezKontrolCevabi, merkezKontrolSorgusu,
 } from '#paylasilan/sozlesme/arkon.ts';
+import { ARKON_SAYFA_ISLEMLERI } from '#paylasilan/sozlesme/arkon.ts';
 import { anomaliOlaylari } from './anomali-zaman.ts';
 import { eksikIsler, eksikIslerim } from './eksik-is/servis.ts';
 import * as servis from './servis.ts';
@@ -18,7 +20,7 @@ import { pdfGoruntusu } from './pdf-goruntu/servis.ts';
 // kullanıcının yazılı onayı (17.10.2026, ADR 0007 madde 2): oturumu olan ama bu sayfaları görmeyen kişi yazamasın.
 // Arkon rolü (hangi rol) her uçta servis katmanında denetlenir: rolü olmayan 403 alır. Arkon'un kendi sayfa yetkileri Arkon arayüzünde uygulanır.
 // Üretim Terminali ve Kuyruk Arkon'u ayrı TMI sayfası olarak açar ve verisini bu uçlardan okur ve yazar: o sayfayı gören, Arkon MES sayfası olmadan da çalışır (#722).
-const ARKON_SAYFASI = { biri: ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] } as const;
+const ARKON_SAYFASI = { biri: ARKON_SAYFA_ISLEMLERI } as const;
 // Fabrika Haritası "Son hareketler" (#1122): haritayı gören de okur; veri kapsamı serviste uygulanır.
 const SON_OLAY_OKUMA = { biri: [...ARKON_SAYFASI.biri, 'sayfa.atolye'] } as const;
 // Anomali panosunu görenler: hazırlık, planlama ve yönetici (kart #1149 kararı).
@@ -112,7 +114,7 @@ export const uclar = [
     parametre: belgeParametresi,
     govde: belgeYazGovdesi,
     cevap: belgeYazCevabi,
-    isle: ({ db, kullanici, parametre, govde }) => servis.belgeYaz(db, kullanici, parametre.depo, parametre.kimlik, govde),
+    isle: ({ db, kullanici, parametre, govde, denetimEki }) => servis.belgeYaz(db, kullanici, parametre.depo, parametre.kimlik, govde, denetimEki),
   }),
   uc({
     yontem: 'POST',
@@ -152,6 +154,17 @@ export const uclar = [
     cevap: tamamCevabi,
     isle: async ({ db, kullanici, govde }) => {
       await servis.makineDevralOnayla(db, kullanici, govde);
+      return { tamam: true as const };
+    },
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/kural-gecisi',
+    yetki: ARKON_SAYFASI,
+    govde: kuralGecisiOnayGovdesi,
+    cevap: tamamCevabi,
+    isle: async ({ db, kullanici, govde }) => {
+      await servis.kuralGecisiOnayla(db, kullanici, govde);
       return { tamam: true as const };
     },
   }),
@@ -450,6 +463,24 @@ export const uclar = [
     govde: hazirlikMaddesiIsaretleGovdesi,
     cevap: hazirlikMaddeleriCevabi,
     isle: ({ db, kullanici, parametre, govde }) => servis.hazirlikMaddesiIsaretle(db, kullanici, parametre.id, govde.olay),
+  }),
+  // 4272 (karar 07.12 madde 2, Risk 3): operatör hazırlığı terminalindir; okuma Arkon sayfası, yazma terminalde üretim girmeyi ister.
+  uc({
+    yontem: 'GET',
+    yol: '/arkon/operator-hazirligi',
+    yetki: ARKON_SAYFASI,
+    sorgu: operatorHazirligiSorgusu,
+    cevap: operatorHazirligiCevabi,
+    isle: ({ db, kullanici, sorgu }) => servis.operatorHazirligi(db, kullanici, sorgu.isEmriIdleri),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/arkon/operator-hazirligi/:isEmriId/isaretle',
+    yetki: 'terminal.uret',
+    parametre: operatorHazirlikParametresi,
+    govde: operatorHazirlikIsaretleGovdesi,
+    cevap: operatorHazirlikIsaretleCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => servis.operatorHazirlikIsaretle(db, kullanici, parametre.isEmriId, govde),
   }),
 ];
 

@@ -875,6 +875,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     };
     // İş 556: teslim edilmemiş önceki adım parçası başlatmada ve sayımda söylenir; teslim alınınca kalkar.
     const op20 = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [e]))[0]!.id;
+    // 4338: giriş yeri seçilmemiş OP 20 parçayı önceki istasyondan da alır; teslim kuralını sınamak için giriş B'nin kendisi seçilir.
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
     const tasinanUyarisi = (stokYok: boolean) => o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: op20, istasyonId: b.id, stokYok }));
     assert.match((await tasinanUyarisi(false)) ?? '', /^OP 20: OP 10 parçası \(.+\) bu istasyona teslim edilmedi; teslim alınmadan sayım yazılmaz/);
     assert.match((await tasinanUyarisi(true)) ?? '', /OP 10 parçası/, 'sayımda da söylenir');
@@ -1116,6 +1119,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await saglam(op10!, a.id, '10');
     const ka = (await istasyonKonumu(a.id))!;
     assert.deepEqual([Number(await bakiye(hm, ka, s10)), await toplam()], [6, 100], 'OP 10: 10 x 0,6 kg statüye çevrilir, toplam değişmez');
+    // 4338: giriş yeri seçilmemiş OP 20 parçayı önceki istasyondan da alır; teslim kuralını sınamak için giriş B'nin kendisi seçilir.
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
     assert.match((await o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: op20!, istasyonId: b.id, stokYok: true }))) ?? '', /OP 10 parçası .+ bu istasyona teslim edilmedi/);
 
     // Parça OP 20'ye teslim edilmeden sayılmaz: başka istasyondan düşülmez (K2), eksiye de düşülmez (3340); hurda da yazılmaz.
@@ -2225,9 +2231,10 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const ust = (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
       projeId: denemeProjeId, malzemeNo: ym, adet: 4, oncelik: 2, teslim: null, kaynakRotaRevizyonId: await revizyon(ym), isEmirleri: adimlar, stoktanRezerve: false }))).uretimEmriId;
     const surum = async (id: number) => (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
-    const bol = await istek<{ altEmirId: number } & Hata>('planlama_proje', 'POST', `/adimli-emirler/${ust}/bol`, { adimSira: 1, adet: 2, surum: await surum(ust) });
+    // 4282: emrin bütün adedi iki partiye dağıtılır; parti üst kayda birleşince üst yeniden üretir.
+    const bol = await istek<{ altEmirIdleri: number[] } & Hata>('planlama_proje', 'POST', `/adimli-emirler/${ust}/partilere-dagit`, { partiler: [{ adet: 2 }, { adet: 2 }], surum: await surum(ust) });
     assert.equal(bol.durum, 200, JSON.stringify(bol.govde));
-    const alt = bol.govde.altEmirId;
+    const alt = bol.govde.altEmirIdleri[0]!;
     // Fikstür: alt partiye ayrılmış serbest stok ve bekleme isteği.
     await malKabul(hm, '3');
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 3)', [hm, alt]);
@@ -3067,10 +3074,11 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     }))).uretimEmriId;
     const [e, baska] = [await emirAc(), await emirAc()];
     const surum = async (id: number) => (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
-    const bol = async (adet: number) => {
-      const c = await istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${e}/bol`, { adimSira: 1, adet, surum: await surum(e) });
+    // 4282: emrin bütün adedi partilere dağıtılır (4 + 2 + 4); üçüncü partinin kartı açılmaz.
+    const dagit = async (adetler: number[]) => {
+      const c = await istek<{ altEmirIdleri: number[] }>('planlama_proje', 'POST', `/adimli-emirler/${e}/partilere-dagit`, { partiler: adetler.map((adet) => ({ adet })), surum: await surum(e) });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      return c.govde.altEmirId;
+      return c.govde.altEmirIdleri;
     };
     const adimlari = async (emir: number) => (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [emir])).map((x) => x.id);
     const operator = kisiler.get('operator')!;
@@ -3084,7 +3092,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${kartla.govde.teslim.id}/teslim-al`, { surum: kartla.govde.teslim.surum, alinan: '10' })).durum, 200);
     const kolAc = (kartId: number, uretimEmriId: number) => istek<RefakatPartisiCevabi & { hata?: { mesaj: string } }>('depo', 'POST', `/stok/refakat-partileri/${kartId}/kol-ac`, { uretimEmriId });
 
-    const [kol, kol2] = [await bol(4), await bol(2)];
+    const [kol, kol2] = (await dagit([4, 2, 4])) as [number, number, number];
     // Kol üst kartla sayamaz; kol kartı yalnız bu emrin kolu için açılır.
     const [k10, k20] = await adimlari(kol);
     await assert.rejects(saglam(kol, k10!, '1', r.id), /üst partinin/);
@@ -3554,6 +3562,11 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const makine = async () => (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`T4213M-${sira}-${++m}`, 'Tezgah', a.id]))!.id;
     if (!kisiler.has('planlama_proje')) await kisiEkle('planlama_proje', 'planlama_proje');
     if (!kisiler.has('uretim_muduru_4213')) await kisiEkle('uretim_muduru_4213', 'uretim_muduru');
+    if (!cerezler.has('yonetici')) {
+      const g = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+      assert.equal(g.statusCode, 200);
+      cerezler.set('yonetici', String(g.headers['set-cookie']).split(';')[0] ?? '');
+    }
     if (!kisiler.has('operator')) await kisiEkle('operator', 'operator');
     const planlamaci = (await o().vt.tx((db) => kullaniciYukle(db, kisiler.get('planlama_proje')!)))!;
     const ac = async () => (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
@@ -3578,9 +3591,12 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const ilk = await kurallar('operator');
     assert.deepEqual([deger(ilk, KARTSIZ), deger(ilk, OTOMATIK), ilk.yazabilir], ['durdur', true, false], 'varsayılan bugünkü davranış; operatör yalnız okur');
     assert.equal((await yaz('operator', KARTSIZ, 'sor', 'durdur')).durum, 403, 'operatör kipi değiştiremez');
-    assert.equal((await kurallar('uretim_muduru_4213')).yazabilir, true);
-    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'gevset', 'durdur')).durum, 400, 'listede olmayan kip yazılmaz');
-    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'uyar')).durum, 409, 'ekranın gördüğü değer eskiyse yazılmaz');
+    // 4273 madde 4: yazma yalnız yönetici; üretim müdürü görür.
+    assert.equal((await kurallar('uretim_muduru_4213')).yazabilir, false);
+    assert.equal((await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'durdur')).durum, 403, 'üretim müdürü kipi değiştiremez');
+    assert.equal((await kurallar('yonetici')).yazabilir, true);
+    assert.equal((await yaz('yonetici', KARTSIZ, 'gevset', 'durdur')).durum, 400, 'listede olmayan kip yazılmaz');
+    assert.equal((await yaz('yonetici', KARTSIZ, 'sor', 'uyar')).durum, 409, 'ekranın gördüğü değer eskiyse yazılmaz');
     const genel = await istek<Hata>('uretim_muduru_4213', 'POST', `/ayarlar/${KARTSIZ}/degistir`, { deger: 'sor', beklenen: 'durdur' });
     assert.ok(genel.durum === 403 || genel.durum === 409 || genel.durum === 404, `genel ayar ucu yazmaz: ${String(genel.durum)}`);
 
@@ -3589,7 +3605,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       const e1 = await ac();
       const durdur = await baslat('operator', e1, { refakatPartisiId: null, gerekce: 'Kart basılamadı' });
       assert.equal(durdur.durum, 403, 'Durdur kipinde operatör gerekçeyle başlatamaz');
-      const sor = await yaz('uretim_muduru_4213', KARTSIZ, 'sor', 'durdur');
+      const sor = await yaz('yonetici', KARTSIZ, 'sor', 'durdur');
       assert.equal(sor.durum, 200, JSON.stringify(sor.govde));
       assert.equal(deger(await kurallar('operator'), KARTSIZ), 'sor');
       assert.equal((await baslat('operator', e1, { refakatPartisiId: null, gerekce: null })).durum, 409, 'Sorarak geçte de kartsız ve gerekçesiz başlamaz');
@@ -3602,7 +3618,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       const istekSayisi = async (e: number) => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM stok_malzeme_istegi WHERE uretim_emri_id = $1', [e]))!.n;
       assert.equal(await istekSayisi(e1), 1, 'otomatik istek açıkken eksik girdiye istek açılır');
 
-      assert.equal((await yaz('uretim_muduru_4213', OTOMATIK, false, true)).durum, 200);
+      assert.equal((await yaz('yonetici', OTOMATIK, false, true)).durum, 200);
       const e2 = await ac();
       const hazirlik = await istek<UretimHazirligiCevabi>('operator', 'POST', '/stok/uretim-hazirligi', { uretimEmriId: e2, istasyonId: a.id });
       assert.equal(hazirlik.durum, 200, JSON.stringify(hazirlik.govde));
@@ -3615,8 +3631,8 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
       assert.equal(sayim.durum, 400, 'malzeme gelmeden sayım kuralı (3340) değişmez');
     } finally {
       const son = await kurallar('uretim_muduru_4213');
-      if (deger(son, KARTSIZ) !== 'durdur') await yaz('uretim_muduru_4213', KARTSIZ, 'durdur', deger(son, KARTSIZ) as string);
-      if (deger(son, OTOMATIK) !== true) await yaz('uretim_muduru_4213', OTOMATIK, true, false);
+      if (deger(son, KARTSIZ) !== 'durdur') await yaz('yonetici', KARTSIZ, 'durdur', deger(son, KARTSIZ) as string);
+      if (deger(son, OTOMATIK) !== true) await yaz('yonetici', OTOMATIK, true, false);
     }
   });
 });

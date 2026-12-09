@@ -6,8 +6,11 @@ import { BOS_DUZEN, duzenCoz, tabloTercihleriniSifirla } from '../veri/tablo-ter
 import type { Siralama } from '../veri/liste-durumu.ts';
 import { GorunumSekmeleri } from './GorunumSekmeleri.tsx';
 import { Menu } from './Menu.tsx';
+import { SIMGELER } from '../tasarim/simgeler.ts';
 import { Tablo, type Sutun } from './Tablo.tsx';
-import { baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi } from './tablo-izgara.tsx';
+import {
+  baslikMenusuIpucu, baslikMenusuOgeleri, duzenGenislik, sabitSigmaz, EN_DAR, EN_GENIS, izgaraSirasi, sutunSuzgeciUygula, sutunTasi, suzgecEtkin, suzgecSecenekleri,
+} from './tablo-izgara.tsx';
 
 const s = (anahtar: string, sabit?: 'sol' | 'sag') => ({ anahtar, sabit });
 const adlar = (l: readonly { anahtar: string }[]) => l.map((x) => x.anahtar);
@@ -82,6 +85,37 @@ describe('ızgara düzeni (saf)', () => {
     expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, { ad: 'İNCE' }, metin).map((r) => r.ad)).toEqual(['İnce Mil', 'ince boru']);
     expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, { ad: 'ince', tur: 'ham' }, metin).map((r) => r.ad)).toEqual(['ince boru']);
     expect(sutunSuzgeciUygula([s('ad')], satirlar, { ad: '  ' }, metin)).toHaveLength(3);
+  });
+  // 4284 T1-T3: değer listesi ve seçim.
+  it('değer listesi: farklı değerler sayılarıyla, Türkçe ve sayı sırasıyla; boş değer en sonda (T1)', () => {
+    const l = ['UE-10', 'Çark', '', 'UE-9', 'cıvata', 'UE-10', '  ', 'Ana'];
+    expect(suzgecSecenekleri(l, (x) => x)).toEqual([
+      { deger: 'Ana', sayi: 1 }, { deger: 'cıvata', sayi: 1 }, { deger: 'Çark', sayi: 1 }, { deger: 'UE-9', sayi: 1 }, { deger: 'UE-10', sayi: 2 },
+      { deger: '', sayi: 2 },
+    ]);
+    expect(suzgecSecenekleri([], (x: string) => x)).toEqual([]);
+  });
+  it('seçim tam eşleşmedir; metin süzgeciyle birlikte uygulanır; boş seçim hiçbiri, boş değer seçilebilir (T2)', () => {
+    const satirlar = [{ ad: 'Mil', tur: 'Mamul' }, { ad: 'Mil 2', tur: 'Mamul ' }, { ad: 'Boru', tur: 'Hammadde' }, { ad: 'Blok', tur: '' }];
+    const metin = (k: { anahtar: string }, r: Record<string, string>) => r[k.anahtar] ?? '';
+    const ad = (l: readonly { ad: string }[]) => l.map((r) => r.ad);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, { tur: ['Mamul'] })), 'baş/son boşluk sayılmaz').toEqual(['Mil', 'Mil 2']);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, { tur: ['Mam'] })), 'parça eşleşmez').toEqual([]);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, { ad: '2' }, metin, { tur: ['Mamul'] })), 'metin VE seçim').toEqual(['Mil 2']);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, { tur: [] })), 'hiçbiri').toEqual([]);
+    expect(ad(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, { tur: [''] })), '(Boş)').toEqual(['Blok']);
+  });
+  it('hariç sütunun süzgeci uygulanmaz; öbürleri uygulanır (değer listesi öbür süzgeçlerden kalan satırlardan, T3)', () => {
+    const satirlar = [{ ad: 'Mil', tur: 'Mamul' }, { ad: 'Boru', tur: 'Hammadde' }, { ad: 'Blok', tur: 'Hammadde' }];
+    const metin = (k: { anahtar: string }, r: Record<string, string>) => r[k.anahtar] ?? '';
+    const sec = { tur: ['Hammadde'], ad: ['Boru'] };
+    expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, sec, 'tur').map((r) => r.tur), 'tur hariç: yalnız ad seçimi').toEqual(['Hammadde']);
+    expect(sutunSuzgeciUygula([s('ad'), s('tur')], satirlar, {}, metin, sec, 'ad').map((r) => r.ad), 'ad hariç: yalnız tür seçimi').toEqual(['Boru', 'Blok']);
+  });
+  it('süzgeç etkin: metin ya da seçim (boş seçim dahil); boşluk etkin sayılmaz', () => {
+    const sz = { degerler: { a: ' ', b: 'x' }, degistir: () => undefined, secim: { c: [] } };
+    expect(['a', 'b', 'c', 'd'].map((k) => suzgecEtkin(sz, k))).toEqual([false, true, true, false]);
+    expect(suzgecEtkin(undefined, 'b')).toBe(false);
   });
 });
 
@@ -380,5 +414,133 @@ describe('Menü üst alanı', () => {
   it('öğesi ve üst alanı olmayan menü çizilmez', () => {
     render(<Menu etiket="Hiç" ogeler={[]} />);
     expect(screen.queryByRole('button', { name: 'Hiç' })).toBeNull();
+  });
+});
+
+// 4284 D2: başlık menüsünde süzgeç simgesi, değer listesi ve klavye.
+function DegerListeli({ satirlar = SATIRLAR }: { satirlar?: readonly Satir[] }) {
+  const [degerler, degerYaz] = useState<Record<string, string>>({});
+  const [secim, secimYaz] = useState<Readonly<Record<string, readonly string[]>>>({});
+  const metin = (k: Sutun<Satir>, r: Satir) => String(k.hucre(r));
+  const gorunen = sutunSuzgeciUygula(SUTUNLAR, satirlar, degerler, metin, secim);
+  return (
+    <Tablo
+      etiket="Parçalar" sutunlar={SUTUNLAR} satirlar={gorunen} satirAnahtari={(r) => r.no} kip="kaydir" bosMesaj="Eşleşen parça yok"
+      izgara={{
+        anahtar: 'deneme-liste',
+        suzgec: {
+          degerler, degistir: (a, v) => { degerYaz((o) => ({ ...o, [a]: v })); }, secim,
+          secimDegistir: (a, x) => { secimYaz((o) => { const y = { ...o }; if (x === null) delete y[a]; else y[a] = x; return y; }); },
+          secenekler: (a) => {
+            const k = SUTUNLAR.find((x) => x.anahtar === a);
+            return k ? suzgecSecenekleri(sutunSuzgeciUygula(SUTUNLAR, satirlar, degerler, metin, secim, a), (r) => metin(k, r)) : [];
+          },
+        },
+      }}
+    />
+  );
+}
+const satirNolari = () => within(screen.getByRole('table', { name: 'Parçalar' })).getAllByRole('row')
+  .filter((r) => r.hasAttribute('data-satir')).map((r) => r.getAttribute('data-satir'));
+const kutu = (ad: string) => screen.getByRole('checkbox', { name: new RegExp(`^${ad}`) }) as HTMLInputElement;
+const baslikTh = (ad: string) => within(screen.getByRole('table', { name: 'Parçalar' })).getAllByRole('columnheader').find((h) => h.getAttribute('aria-label') === ad);
+
+describe('4284 başlık menüsünde değer listesi', () => {
+  it('süzülebilir sütunun menü düğmesi süzgeç ipucu taşır; süzülmeyende üç nokta ve neden (T4)', () => {
+    const sutunlar: readonly Sutun<Satir>[] = [...SUTUNLAR, { anahtar: 'not', baslik: 'Not', hucre: () => '-', suzgecsiz: true }];
+    render(
+      <Tablo etiket="Parçalar" sutunlar={sutunlar} satirlar={SATIRLAR} satirAnahtari={(r) => r.no} kip="kaydir"
+        izgara={{ anahtar: 'deneme-simge', suzgec: { degerler: {}, degistir: () => undefined } }} />,
+    );
+    expect(screen.getByRole('button', { name: 'Tür sütunu' }).getAttribute('title'), 'sıralama verilmedi').toBe('Süz');
+    expect(screen.getByRole('button', { name: 'Not sütunu' }).getAttribute('title'), 'ipucu menüdeki komutları sayar').toBe('Sabitle, taşı (bu sütun süzülmez)');
+    const yol = (ad: string) => screen.getByRole('button', { name: ad }).querySelector('svg path')?.getAttribute('d');
+    expect(yol('Tür sütunu'), 'süzülebilir: süzgeç simgesi').toBe(SIMGELER.suzgec);
+    expect(yol('Not sütunu'), 'süzülmez: üç nokta').toBe(SIMGELER.more);
+  });
+
+  it('ipucu menüdeki komutları sayar: ilk sütunda taşı ve gizle yok, sıralanmayan sütunda sırala yok (Arayüz D3 biçim 1)', () => {
+    const t = { sola: false, saga: true } as const;
+    expect(baslikMenusuIpucu({ ...t, ilk: true, siralanir: false, gizle: () => undefined })).toBe('Sabitle (bu sütun süzülmez)');
+    expect(baslikMenusuIpucu({ ...t, ilk: false, siralanir: true, siralamaDegistir: () => undefined, gizle: () => undefined })).toBe('Sırala, sabitle, taşı, gizle (bu sütun süzülmez)');
+    expect(baslikMenusuIpucu({ ...t, ilk: false, siralanir: true, suzgec: { deger: '', degistir: () => undefined } })).toBe('Süz');
+  });
+
+  it('işaret kaldırılan değerin satırı gizlenir; hepsi yeniden işaretlenince süzgeç kalkar; girdi listeyi daraltır (T5)', () => {
+    render(<DegerListeli />);
+    menuAc('Tür');
+    expect(kutu('Tümü').checked).toBe(true);
+    expect(screen.getByRole('group', { name: 'Tür değerleri' }).textContent).toContain('Hammadde1Mamul1');
+    fireEvent.click(kutu('Mamul'));
+    expect(satirNolari()).toEqual(['2']);
+    expect(kutu('Tümü').indeterminate).toBe(true);
+    expect(menuOgeleri()[0]).toBe('Süzgeci temizle');
+    expect(baslikTh('Tür')?.hasAttribute('data-suzuluyor')).toBe(true);
+    fireEvent.click(kutu('Mamul'));
+    expect(satirNolari()).toEqual(['1', '2']);
+    expect(baslikTh('Tür')?.hasAttribute('data-suzuluyor'), 'hepsi işaretli: seçim yok').toBe(false);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { target: { value: 'ham' } });
+    expect(screen.queryByRole('checkbox', { name: /^Mamul/ })).toBeNull();
+    expect(kutu('Hammadde')).toBeTruthy();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { target: { value: 'yok' } });
+    expect(screen.getByText('Eşleşen değer yok')).toBeTruthy();
+  });
+
+  it('100 değerden fazlası çizilmez, kalanı aramayla daraltılır; boş değer "(Boş)" en sondadır (T5)', () => {
+    const cok = Array.from({ length: 120 }, (_, i) => ({ no: i + 1, ad: `P-${String(i + 1)}`, tur: i === 0 ? '' : 'Mamul', kg: 1 }));
+    render(<DegerListeli satirlar={cok} />);
+    menuAc('Ad');
+    expect(within(screen.getByRole('group', { name: 'Ad değerleri' })).getAllByRole('checkbox')).toHaveLength(101);
+    expect(screen.getByText('20 değer daha; aramayla daraltın')).toBeTruthy();
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Ad süzgeci' }), { key: 'Escape' });
+    menuAc('Tür');
+    const etiketler = within(screen.getByRole('group', { name: 'Tür değerleri' })).getAllByRole('checkbox').map((k) => k.closest('label')?.textContent);
+    expect(etiketler).toEqual(['Tümü120', 'Mamul119', '(Boş)1']);
+  });
+
+  it('Tümü kaldırılınca hiçbiri: boş iletisi gövdede, başlık ve açık menü yerinde; menüden temizlenir (T6)', () => {
+    render(<DegerListeli />);
+    menuAc('Tür');
+    fireEvent.click(kutu('Tümü'));
+    const tablo = screen.getByRole('table', { name: 'Parçalar' });
+    expect(tablo.querySelector('tbody tr.tc-tablo-bos-satir')?.textContent).toContain('Eşleşen parça yok');
+    expect(baslikTh('Tür')).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Tür sütunu' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Süzgeci temizle' }));
+    expect(satirNolari()).toEqual(['1', '2']);
+  });
+
+  it('klavye: Tab girdiler arasında kalır, son girdiden Tab ve ilkten geri Tab kapatır; Enter işaret kutusunu değiştirir; Esc süzgeci bırakır (T7)', () => {
+    render(<DegerListeli />);
+    menuAc('Tür');
+    const girdi = screen.getByRole('searchbox', { name: 'Tür süzgeci' });
+    expect(fireEvent.keyDown(girdi, { key: 'Tab' }), 'ilk girdiden ileri Tab engellenmez').toBe(true);
+    expect(screen.getByRole('dialog', { name: 'Tür sütunu' })).toBeTruthy();
+    const mamul = kutu('Mamul');
+    mamul.focus();
+    fireEvent.keyDown(mamul, { key: 'Enter' });
+    expect(mamul.checked).toBe(false);
+    expect(screen.getByRole('dialog', { name: 'Tür sütunu' }), 'Enter menüyü kapatmaz').toBeTruthy();
+    expect(satirNolari()).toEqual(['2']);
+    fireEvent.keyDown(mamul, { key: 'Tab' });
+    expect(screen.queryByRole('dialog', { name: 'Tür sütunu' }), 'son girdiden Tab kapatır').toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Tür sütunu' }));
+    menuAc('Tür');
+    const ilk = screen.getByRole('searchbox', { name: 'Tür süzgeci' });
+    ilk.focus();
+    fireEvent.keyDown(ilk, { key: 'Tab', shiftKey: true });
+    expect(screen.queryByRole('dialog', { name: 'Tür sütunu' }), 'ilkten geri Tab kapatır').toBeNull();
+    menuAc('Tür');
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Tür süzgeci' }), { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Tür sütunu' })).toBeNull();
+    expect(satirNolari(), 'Esc süzgeci bırakır').toEqual(['2']);
+  });
+
+  it('üst alansız menüde Tab bugünkü gibi menüyü kapatır (T8)', () => {
+    render(<Menu etiket="İşlemler" ogeler={[{ anahtar: 'a', baslik: 'Aç', sec: () => undefined }, { anahtar: 'b', baslik: 'Kapat', sec: () => undefined }]} />);
+    fireEvent.click(screen.getByRole('button', { name: 'İşlemler' }));
+    const oge = screen.getAllByRole('menuitem')[0]!;
+    expect(fireEvent.keyDown(oge, { key: 'Tab' })).toBe(false);
+    expect(screen.queryByRole('menu', { name: 'İşlemler' })).toBeNull();
   });
 });

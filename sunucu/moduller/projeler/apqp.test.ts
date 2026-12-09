@@ -341,11 +341,14 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
     apqpPpapCozucusuKaydet(null);
     assert.ok((await apqp(p)).parcalar.every((x) => x.ppap === null), 'bağ yokken bilinmez');
     const istenen: number[] = [];
-    apqpPpapCozucusuKaydet(async (_db, no) => { istenen.push(no); return Promise.resolve(no % 2 === 0 ? { id: 77, revizyon: 'C', pswDurumu: 'gonderildi' as const } : null); });
+    let ilk: number | null = null;
+    // 4206 D6: son paket dosyayla aynı gizlemeden geçer (Risk 24). İlk parça dosyalı, ötekiler dosyasız.
+    const DOSYA = { id: 77, revizyon: 'C', pswDurumu: 'gonderildi' as const, sonPaket: { no: 2, onayli: true, pdfVar: true, gonderme: '2026-12-06T10:05:00.000+03:00', musteriKarari: 'sartli' as const } };
+    apqpPpapCozucusuKaydet(async (_db, no) => { istenen.push(no); ilk ??= no; return Promise.resolve(no === ilk ? DOSYA : null); });
     try {
       const tam = await apqp(p);
       assert.ok(tam.parcalar.length > 0);
-      assert.deepEqual(tam.parcalar.map((x) => x.ppap), tam.parcalar.map((x) => ({ dosya: x.no % 2 === 0 ? { id: 77, revizyon: 'C', pswDurumu: 'gonderildi' } : null })));
+      assert.deepEqual(tam.parcalar.map((x) => x.ppap), tam.parcalar.map((x) => ({ dosya: x.no === ilk ? DOSYA : null })));
       assert.deepEqual(istenen, tam.parcalar.map((x) => x.no));
       const k = await oku(kalite, `/projeler/${p}/apqp`);
       assert.equal(k.statusCode, 200, k.body);
@@ -353,6 +356,8 @@ describe('APQP kaydı ve faz kapısı (3845 dilim 3; gerçek PostgreSQL, gerçek
       const s = await oku(satinAlma, `/projeler/${p}/apqp`);
       assert.equal(s.statusCode, 200, s.body);
       assert.ok(s.json<ApqpCevabi>().parcalar.every((x) => x.ppap === null), 'Kalite okuması olmayan görmez');
+      assert.ok(tam.parcalar.some((x) => x.ppap?.dosya?.sonPaket?.no === 2), 'fikstür son paketi taşır');
+      assert.ok(!s.body.includes('sonPaket'), 'Kalite okuması olmayana son paket gitmez');
       assert.deepEqual(s.json<ApqpCevabi>().teslimatlar.map((t) => t.durum), tam.teslimatlar.map((t) => t.durum), 'APQP teslimatı PPAP dosyasından etkilenmez');
       // Gizleme Kalite okumasına bağlıdır, Proses okumasına değil: iki işlemi ayıran rollerle ayrı ayrı denenir.
       const ayiranRol = async (var_: string, yok: string): Promise<string | null> => (await vt().tek<{ kod: string }>(

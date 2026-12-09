@@ -10,6 +10,7 @@ import {
 } from '../../../../../../arkon/web/src/data/paket-suzgec.ts';
 import { KM_BAGSIZ_ILK_PARCA_UYARISI } from '../../../../../../arkon/web/src/data/numune.ts';
 import { ilkParcaKalemleri } from '../operator/kurallar.ts';
+import { paketiYerineKoy, sonOkumaSayaci } from './liste.ts';
 import { ISTASYONSUZ_GONDERIM, gonderimUyarisi, istasyonsuzMu, rotaEksigi, type GonderimUyarisi } from '../../../../../../arkon/web/src/data/tmi-plan.ts';
 import { sablonUygula, tmiPaketiMi } from '../../../../../../arkon/web/src/data/yeni-paket.ts';
 import { YOK, sayi } from '../cekirdek/bicim.ts';
@@ -270,14 +271,20 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   seciliRef.current = secili;
   const Folder = klasorOf(depo);
 
+  const okuma = useRef(sonOkumaSayaci()).current;
   const yenile = useCallback(async (): Promise<Pkg[]> => {
+    const k = okuma.baslat();
     const hepsi = ((await depo.DB.all('pkgs')) as Pkg[]).sort((a, b) => b.updatedAt - a.updatedAt);
-    paketlerYaz(hepsi);
+    if (okuma.gecerli(k)) paketlerYaz(hepsi);
     const rs = (await depo.DB.all('results')) as Result[];
-    sonuclarYaz(Object.fromEntries(rs.map((r) => [r.id, r])));
-    isteklerYaz(((await depo.DB.all('requests').catch(() => [])) as SampleRequest[]));
+    if (okuma.gecerli(k)) sonuclarYaz(Object.fromEntries(rs.map((r) => [r.id, r])));
+    const ist = (await depo.DB.all('requests').catch(() => [])) as SampleRequest[];
+    if (okuma.gecerli(k)) isteklerYaz(ist);
     return hepsi;
-  }, [depo]);
+  }, [depo, okuma]);
+  // 4214 (KOK-NEDEN Dilim 2): gönderimden sonra liste yerinde güncellenir ve sonuç hemen söylenir; bütün paket, sonuç ve istek okuması
+  // arka planda gelir (büyük listede gönderen ekran saniyelerce beklemesin). Okuma düşerse sonraki ileti ya da açılış yeniden okur.
+  const yerindeGuncelle = (n: Pkg) => { paketlerYaz((l) => paketiYerineKoy(l, n)); void yenile().catch(() => [] as Pkg[]); };
 
   useEffect(() => {
     let canli = true;
@@ -507,7 +514,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
   const benAdi = () => { const kisi = depo.Auth.current(); return (kisi && kisi.name) || ''; };
   const kaliteyeYolla = async (x: Pkg) => {
     const n: Pkg = { ...x, apReq: { at: Date.now(), by: benAdi(), version: (x.version || 0) + 1 } };
-    await depo.DB.put('pkgs', n); seciliYaz((c) => (c && c.id === n.id ? n : c)); await yenile();
+    await depo.DB.put('pkgs', n); seciliYaz((c) => (c && c.id === n.id ? n : c)); yerindeGuncelle(n);
     depo.Bus.send({ type: 'pkg-approval', id: n.id, no: n.no });
   };
   // Tek paket ve toplu gönderim (3362-1) aynı yazmayı yapar; kapıları çağıran geçirir. Dönen metin sonuç bildirimidir.
@@ -525,7 +532,7 @@ export function Hazirlik({ kimlik }: ArkonEkranOzellikleri) {
       eksikle ? { eksikle } : {},
     );
     n.history = [...(x.history || []), gecmis].slice(-60);
-    await depo.DB.put('pkgs', n); seciliYaz((c) => (c && c.id === n.id ? n : c)); await yenile();
+    await depo.DB.put('pkgs', n); seciliYaz((c) => (c && c.id === n.id ? n : c)); yerindeGuncelle(n);
     depo.Bus.send({ type: 'pkg', id: n.id, no: n.no, rev: n.rev, version: n.version, machine: n.machine });
     let msg = n.no + ' · Rev ' + n.rev + (eksikle ? ' operatöre eksikle gönderildi' : ' operatöre gönderildi');
     if (klasor && Folder) {

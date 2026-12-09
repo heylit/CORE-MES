@@ -321,10 +321,16 @@ describe('saat eşleşmesi ve belirteci (gerçek PostgreSQL)', () => {
     assert.equal((await belirtecli(b, 'GET', '/saat/istasyonlar')).durum, 401);
 
     const kisiId = kimlikler.get('planci2');
-    const surum = (await o().vt.tek<{ surum: number }>('SELECT surum FROM kisi WHERE id = $1', [kisiId]))?.surum ?? 1;
-    assert.equal((await cerezli('yonetici', 'POST', `/kisiler/${kisiId}/pin-ver`, { pin: '482913', surum })).durum, 200);
+    // Geçici PIN sunucuda üretilir (4245 a); kendi PIN'iyle aynı çıkarsa yeniden istenir, sonuç rastgeleliğe bağlı kalmaz.
+    let gecici = '730514';
+    while (gecici === '730514') {
+      const surum = (await o().vt.tek<{ surum: number }>('SELECT surum FROM kisi WHERE id = $1', [kisiId]))?.surum ?? 1;
+      const verildi = await cerezli('yonetici', 'POST', `/kisiler/${kisiId}/pin-ver`, { surum });
+      assert.equal(verildi.durum, 200, JSON.stringify(verildi.govde));
+      gecici = (verildi.govde as { pin: string }).pin;
+    }
     const pb = await app.inject({
-      method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: 'planci2', geciciPin: '482913', yeniPin: '730514' }, remoteAddress: yeniIp(),
+      method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: 'planci2', geciciPin: gecici, yeniPin: '730514' }, remoteAddress: yeniIp(),
     });
     assert.equal(pb.statusCode, 200, pb.body);
     cerezler.set('planci2', String(pb.headers['set-cookie']).split(';')[0] ?? '');

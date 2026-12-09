@@ -2,7 +2,7 @@
 // Algoritma dosyaları (yol-agi.ts, cozucu.ts) kural sabitlerini buradan alır.
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { Arac, ElleTuru, GunPlaniCevabi, KalemKaynagi, KalemYonu, Tasima, TekRotaCevabi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Arac, ElleTuru, GunPlaniCevabi, HaftaDurumu, HaftaPlani, KalemKaynagi, KalemYonu, Tasima, TekRotaCevabi, TumIsAsamasi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RotaOgesi } from './cozucu.ts';
 import { sadelestir } from './arama.ts';
 
@@ -571,3 +571,53 @@ function adetMetni(b: bigint): string {
   const kesir = (b % olcek).toString().padStart(ADET_ONDALIK, '0').replace(/0+$/, '');
   return kesir === '' ? String(b / olcek) : `${String(b / olcek)},${kesir}`;
 }
+
+// ---------- hafta (4316) ----------
+// Gün aritmetiği takvim günüyle (saat dilimi yok): "YYYY-AA-GG" UTC gece yarısı olarak okunur.
+export function gunKaydir(gun: string, fark: number): string {
+  const t = new Date(`${gun}T00:00:00Z`);
+  t.setUTCDate(t.getUTCDate() + fark);
+  return t.toISOString().slice(0, 10);
+}
+// Hafta pazartesi başlar.
+export function haftaBasi(gun: string): string {
+  const haftaGunu = (new Date(`${gun}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return gunKaydir(gun, -haftaGunu);
+}
+
+// Sevkiyatçının sorusu "bu kalem için ne yapacağım": günü verilmemiş hazır kalem plana alınır (şerit), kaynağı hazır olmayan
+// bekler; işi olan kalem işin durumuyla. Havuzdaki kalem işsizse bekleme listesindedir, yani o da plana alınacaktır.
+export function haftaDurumu(asama: TumIsAsamasi, isVar: boolean): HaftaDurumu {
+  switch (asama) {
+    case 'hazir': return 'plana-alinacak';
+    case 'hazir-degil': case 'bekliyor': return 'hazir-olunca';
+    case 'havuzda': return isVar ? 'planda' : 'plana-alinacak';
+    case 'planlandi': return 'aracta';
+    case 'yolda': return 'yolda';
+    case 'depoda': return 'depoda';
+    case 'tamamlandi': return 'tamamlandi';
+  }
+}
+
+export interface HaftaSatiri { asama: TumIsAsamasi; isTarihi: string | null; depoGunu: string | null; hazirTarihi: string | null; istenenTarih: string | null }
+// Sevk talepleriyle aynı gün: işin günü; kapanmışta depo günü; yoksa kaynağın hazır ya da istenen günü.
+export function haftaGunu(s: HaftaSatiri): string | null {
+  if (s.isTarihi !== null) return s.isTarihi;
+  if (s.asama === 'tamamlandi' && s.depoGunu !== null) return s.depoGunu;
+  return s.hazirTarihi ?? s.istenenTarih;
+}
+// Gecikmiş: plana alınacak kalemde istenen gün geçti; işi olan açık kalemde günü geçti. Kaynağı hazır olmayan gecikmiş sayılmaz
+// (sevkiyatın elinde değil; Sevk taleplerindeki "geç kalacak" uyarısı onu söyler).
+export function haftaGecikti(s: HaftaSatiri, durum: HaftaDurumu, bugun: string): boolean {
+  if (durum === 'tamamlandi' || durum === 'hazir-olunca') return false;
+  if (durum === 'plana-alinacak') return s.istenenTarih !== null && s.istenenTarih < bugun;
+  const gun = haftaGunu(s);
+  return gun !== null && gun < bugun;
+}
+
+// Kalemsiz iş (Sevk planında elle açılan): alım fabrikaya gelir, teslimat ve aktarma gider.
+export const isYonu = (tur: IsTuru): KalemYonu => (tur === 'alim' ? 'gelis' : 'gidis');
+export function kalemsizIsDurumu(durum: 'havuzda' | 'planlandi' | 'yolda' | 'tamamlandi'): HaftaDurumu {
+  return durum === 'havuzda' ? 'planda' : durum === 'planlandi' ? 'aracta' : durum;
+}
+export const gunPlaniDurumu = (p: { var: boolean; onayli: boolean }): HaftaPlani => (!p.var ? 'yok' : p.onayli ? 'onayli' : 'taslak');

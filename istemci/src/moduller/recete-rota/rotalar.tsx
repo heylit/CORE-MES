@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, useLocation, useParams } from 'react-router-dom';
+import { Navigate, useLocation, useParams, useSearchParams } from 'react-router-dom';
 import { DurumKutusu } from '../../ortak/arayuz/index.ts';
 import type { ModulRotasi } from '../../ortak/rota/kesif.ts';
 import { PLANLAMA_ANAHTARLARI } from './planlama-menusu.ts';
@@ -31,12 +31,24 @@ const TalimatCalismasi = lazy(async () => ({ default: (await import('./yeni/sahn
 function TalimatSayfasi() {
   return <Suspense fallback={<DurumKutusu durum="yukleniyor" />}><TalimatCalismasi /></Suspense>;
 }
+// 4287: Reçete ve Rota'nın kökü bölüm değildir; Ürün ve rotalar açılır. Üretim emri burada listelenmez: eski emir bağlantısı (`?kayit=<emir>`)
+// ve eski açma bağlantısı (`?yeni=1`) Üretim Emirleri'ne gider. Sayı olmayan kayıt emir sayılmaz, liste açılır.
+function KokuYonlendir() {
+  const [sorgu] = useSearchParams();
+  const kayit = sorgu.get('kayit');
+  if (kayit !== null) return <Navigate to={/^[1-9]\d{0,9}$/.test(kayit) ? `/uretim-emirleri/${kayit}` : '/uretim-emirleri'} replace />;
+  if (sorgu.get('yeni') === '1') return <Navigate to="/uretim-emirleri?yeni=1" replace />;
+  const kalan = sorgu.toString();
+  return <Navigate to={kalan === '' ? '/recete-rota/schema' : `/recete-rota/schema?${kalan}`} replace />;
+}
+
 function SartnamelereYonlen() {
   const { search } = useLocation();
   return <Navigate to={`/proses/sartnameler${search}`} replace />;
 }
 
 export const rotalar: ModulRotasi[] = [
+  { yol: '/recete-rota', ekran: KokuYonlendir },
   ...SEKMELER.map((s) => ({ yol: s.yol, ekran: ReceteRotaYeni })),
   // 4101-2: menüden kalkan ve içeriği başka sayfada olan bölümlerin eski adresleri.
   ...Object.entries(YONLENENLER).map(([a, hedef]) => ({ yol: `/recete-rota/${a}`, ekran: () => <Navigate to={hedef} replace /> })),

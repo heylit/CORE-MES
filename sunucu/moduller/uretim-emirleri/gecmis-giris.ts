@@ -11,7 +11,7 @@ import {
 } from './gecmis-giris-kurallar.ts';
 import { siradakiIstasyonuYaz } from './is-emri-servis.ts';
 import { smartesSahibiAdimlar } from './smartes-sahibi.ts';
-import { EMIR_YOK, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
+import { EMIR_YOK, UST_KAYIT_ISLEM, fasonMu, hurdaNedeniIhlali } from './kurallar.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import * as s from './sorgular.ts';
 import type { IsEmriSatiri, UstEmirSatiri } from './sorgular.ts';
@@ -21,9 +21,11 @@ import * as g from './sorgular/gecmis-giris/sorgular.ts';
 // görmez. Sayım 'gecmis' kaynağıyla yazılır, adet akışı (sonraki adıma giren) olağan sürer. Stok hareketi yalnız kişi seçerse (3455-S1 c).
 // Adım bitti olayı verilmez (rota gerçekleşen süreyi ölçerdi); plan "iş emirleri değişti" ile haber alır.
 
+// 4282 Risk p2: partilere dağıtılmış ana emre geçmiş girilmez ve girişi geri alınmaz (partilerin toplamı ana emrin elde kalanından gelir).
 async function kilitliEmir(db: Db, id: number): Promise<UstEmirSatiri> {
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
+  if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
   return e;
 }
 

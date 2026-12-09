@@ -19,7 +19,6 @@ import { oturumUclari } from './uclar.ts';
 
 // Kart #1326, 1897 b: istasyonda kart tek başına girer, PIN sorulmaz. Kişi, kart ve cihaz adları uydurmadır.
 const PAROLA = 'dogru-parola-1';
-const GECICI = '482913';
 const PIN = '730514';
 const YOL = '/api/oturum/kart-giris';
 
@@ -44,7 +43,7 @@ describe('istasyonda PIN\'siz kart girişi (gerçek PostgreSQL, saat elde)', () 
     app.inject({ method: 'POST', url: `/api${yol}`, payload, headers: { cookie: yoneticiCerezi, [ISTEK_KIMLIGI_BASLIGI]: randomUUID() } });
 
   // Her test kendi operatörünü ve kartını kullanır: bekleme ve kilit kullanıcı adına bağlıdır. belirle false ise kişi geçici PIN'de kalır.
-  async function kartliOperator(belirle = true): Promise<{ id: number; ad: string; kart: string }> {
+  async function kartliOperator(belirle = true): Promise<{ id: number; ad: string; kart: string; gecici: string }> {
     const ad = `kartli-${++sayac}`;
     const kart = `00041234${String(sayac).padStart(2, '0')}`;
     const id = await vt().tx(async (db) => {
@@ -53,14 +52,20 @@ describe('istasyonda PIN\'siz kart girişi (gerçek PostgreSQL, saat elde)', () 
       await rolAl(db, yoneticiId, yeni, await rolId('yonetici'));
       return yeni;
     });
-    const surum = (await vt().tek<{ surum: number }>('SELECT surum FROM kisi WHERE id = $1', [id]))!.surum;
-    assert.equal((await yonetici(`/kisiler/${id}/pin-ver`, { pin: GECICI, surum })).statusCode, 200);
+    // Geçici PIN sunucuda üretilir (4245 a); kendi PIN'iyle aynı çıkarsa yeniden istenir, sonuç rastgeleliğe bağlı kalmaz.
+    let gecici = PIN;
+    while (gecici === PIN) {
+      const surum = (await vt().tek<{ surum: number }>('SELECT surum FROM kisi WHERE id = $1', [id]))!.surum;
+      const verildi = await yonetici(`/kisiler/${id}/pin-ver`, { surum });
+      assert.equal(verildi.statusCode, 200, verildi.body);
+      gecici = (verildi.json() as { pin: string }).pin;
+    }
     if (belirle) {
-      const c = await app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: ad, geciciPin: GECICI, yeniPin: PIN } });
+      const c = await app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: ad, geciciPin: gecici, yeniPin: PIN } });
       assert.equal(c.statusCode, 200, c.body);
     }
     await vt().tx((db) => personelKartiVer(db, yoneticiId, id, kart));
-    return { id, ad, kart };
+    return { id, ad, kart, gecici };
   }
   const kartGiris = (kart: string, cihaz: string | null = istasyon, ip = '10.8.0.1', oturum = '') =>
     saatli.inject({
@@ -178,14 +183,14 @@ describe('istasyonda PIN\'siz kart girişi (gerçek PostgreSQL, saat elde)', () 
     try {
       const kart = await kartGiris(kartli.kart, istasyon, '10.8.4.1');
       assert.deepEqual({ statusCode: kart.statusCode, govde: kart.json() }, bekleyen);
-      const pin = await app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: pinsiz.ad, geciciPin: GECICI, yeniPin: PIN }, remoteAddress: '10.8.4.2' });
+      const pin = await app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: pinsiz.ad, geciciPin: pinsiz.gecici, yeniPin: PIN }, remoteAddress: '10.8.4.2' });
       assert.deepEqual({ statusCode: pin.statusCode, govde: pin.json() }, bekleyen);
       assert.deepEqual([await oturumSayisi(kartli.id), await oturumSayisi(pinsiz.id)], once);
     } finally {
       cihazEngelleriniSifirla();
     }
     // Engel kalkınca geçici PIN hâlâ geçerlidir: reddedilen istek PIN'i değiştirmemişti.
-    const sonra = await app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: pinsiz.ad, geciciPin: GECICI, yeniPin: PIN }, remoteAddress: '10.8.4.2' });
+    const sonra = await app.inject({ method: 'POST', url: '/api/oturum/pin-belirle', payload: { kullaniciAdi: pinsiz.ad, geciciPin: pinsiz.gecici, yeniPin: PIN }, remoteAddress: '10.8.4.2' });
     assert.equal(sonra.statusCode, 200, sonra.body);
     assert.equal((await kartGiris(kartli.kart, istasyon, '10.8.4.1')).statusCode, 200);
   });

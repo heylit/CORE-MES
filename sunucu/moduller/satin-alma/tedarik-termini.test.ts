@@ -220,4 +220,36 @@ describe('satin-alma tedarik termini (533 a, gerçek PostgreSQL)', () => {
     assert.ok(bugun.length === 10);
     await vt().tx((db) => planIhtiyaclariniYaz(db, []));
   });
+
+  test('4321: sipariş planın gereken tarihinden eşik kadar önce gelirse erken_geliyor (ayar varsayılanı 7, eşit dahil); ayar boşsa zamanında', async () => {
+    const s = ortam!.sahip;
+    const m3 = await kartAc('tt-kart-3', 'HM-SAT-00003', 40);
+    const [t, kl, tk] = [randomUUID(), randomUUID(), randomUUID()];
+    // Tarihler sabit ve ileridedir (bugüne bağlı değil): gereken 01.02.2099, sipariş 20.01.2099, fark 12 gün.
+    await vt().tx((db) => planIhtiyaclariniYaz(db, [{ malzemeNo: m3, miktar: 5, gerekenTarih: '2099-02-01', emirler: ['UE-3'], stokBilinmiyor: false }]));
+    const katalog = randomUUID();
+    await s.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, m3]);
+    await s.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, ihtiyac_tarihi, iptal_nedeni) VALUES ($1, 2099, 79001, 'Deneme erken', $2, $2, 'siparis_verildi', NULL, '')", [t, yonetici.id]);
+    await s.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id, miktar, birim) VALUES ($1, $2, 1, 'Deneme kalem', $3, '5', 'adet')", [t, kl, katalog]);
+    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', '2099-01-01')", [t, tk]);
+    await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', '2099-01-01')", [t]);
+    await s.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, beklenen_teslim) VALUES ($1, $2, '2099-01-20')", [t, tk]);
+    await s.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, '5', 'adet')", [t, tk, kl]);
+    const satir = async () => {
+      const x = (await vt().tx((db) => tedarikTerminleriListesi(db))).takip!.find((y) => y.anahtar === `malzeme:${m3}`)!;
+      return [x.durum, x.erkenGun];
+    };
+    const ayar = (deger: string) => s.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ('satin-alma.erken-geliyor-gun', $1::jsonb, $2)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [deger, yonetici.id]);
+    assert.deepEqual(await satir(), ['erken_geliyor', 12]);
+    await ayar('12');
+    assert.deepEqual(await satir(), ['erken_geliyor', 12]);
+    await ayar('13');
+    assert.deepEqual(await satir(), ['zamaninda', null]);
+    await ayar('null');
+    assert.deepEqual(await satir(), ['zamaninda', null]);
+    await s.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.erken-geliyor-gun'");
+    await vt().tx((db) => planIhtiyaclariniYaz(db, []));
+  });
 });

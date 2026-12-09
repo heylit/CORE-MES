@@ -199,3 +199,10 @@
 .tc-ist-durum-metni[data-durum='girilmemis'] { color: var(--muted); }
 .tc-ist-onizleme { display: flex; flex-direction: column; gap: var(--b-2); }
 .tc-ist-uyari { margin: 0; padding: var(--b-3); border: 1px solid var(--hold); border-radius: var(--yari-2); background: var(--panel2); font-size: var(--yazi-s); }
+.tc-ist-kaynak { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); min-width: 0; }
+.tc-ist-kaynak-etiket { color: var(--muted); font-size: var(--yazi-s); flex-basis: 100%; }
+.tc-ist-kaynak-deger { font-weight: 700; min-width: 0; overflow-wrap: anywhere; }
+.tc-ist-kaynak-form { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-ist-kaynak-kutular { display: flex; flex-direction: column; gap: var(--b-1); margin: 0; padding: var(--b-3); border: 1px solid var(--edge); border-radius: var(--yari-1); min-width: 0; }
+.tc-ist-kaynak-kutular legend { padding: 0 var(--b-1); font-weight: 700; }
+.tc-ist-kaynak-not { margin: 0; color: var(--muted); font-size: var(--yazi-s); }

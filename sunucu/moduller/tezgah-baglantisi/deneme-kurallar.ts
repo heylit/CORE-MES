@@ -1,4 +1,4 @@
-import { CEVRIM_ESIKLERI, GECIS_ESIKLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import { CEVRIM_ESIKLERI, GECIS_ESIKLERI, SAYIM_BEKLEMELERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { AlarmKaynagi, DenemePenceresi, GecisOlcutu, ProgramEslesmesi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { adAnahtari, uretimArtisiMi } from './kurallar.ts';
@@ -372,3 +372,96 @@ export const ALARM_KAYNAGI_ADI: Record<AlarmKaynagi, string> = { smartes: 'Smart
 // Hazır: her ölçüt tamam; ölçülemeyen ölçüt yalnız başka kaynak seçildiyse geçer.
 export const hazirMi = (olcutler: readonly Olcut[], alarmKaynagi: AlarmKaynagi | null): boolean =>
   olcutler.every((o) => o.tamam || (o.olculemez && o.olcut === 'alarm-okunuyor' && alarmKaynagi !== null));
+
+/* ---------------- örnek makine terminali farkı (4289, Risk t1-t2) ---------------- */
+export interface TerminalFarki { fark: number | null; tezgah: number | null; terminal: number | null; neden: string | null }
+export const SAYAC_SIFIRLANDI = 'Sayaç adım başladıktan sonra sıfırlandı; fark hesaplanamaz, sayımı Üretim Terminali\'nden girin.';
+export const SAYAC_OKUNMADI = 'Tezgâh sayacı bu adımda okunmadı; fark hesaplanamaz.';
+export const BASKA_MAKINE_PAYI = 'Bu adıma başka makine de sayım yazdı; tezgâh farkı ayrılamaz, sayımı Üretim Terminali\'nden girin.';
+
+// Fark, adımın bu makinede başladığı andan bu yana sayacın üretim artışı (çevrimde parça katıyla) eksi aynı aralıkta adıma yazılmış
+// bütün parçalardır (bu makine ve makinesiz satırlar: elle giriş dahil). Gün penceresi kullanılmaz. Sayaç geri gittiyse ya da adıma
+// başka makine yazdıysa ya da sayaç hiç okunmadıysa fark yoktur (null, neden); eksi fark olduğu gibi döner, yazılmaz.
+export function terminalFarki(g: {
+  artislar: readonly Artis[]; baslangic: number; cevrimdeParca: number; makineId: number; sayimlar: readonly { makineId: number | null; adet: number }[];
+  okumaVar: boolean;
+}): TerminalFarki {
+  if (!g.okumaVar) return { fark: null, tezgah: null, terminal: null, neden: SAYAC_OKUNMADI };
+  const icerde = g.artislar.filter((a) => a.zaman >= g.baslangic);
+  if (icerde.some((a) => a.geriGitti)) return { fark: null, tezgah: null, terminal: null, neden: SAYAC_SIFIRLANDI };
+  if (g.sayimlar.some((s) => s.makineId !== null && s.makineId !== g.makineId && s.adet !== 0)) {
+    return { fark: null, tezgah: null, terminal: null, neden: BASKA_MAKINE_PAYI };
+  }
+  const tezgah = icerde.filter((a) => a.uretim).reduce((t, a) => t + a.adet, 0) * g.cevrimdeParca;
+  const terminal = g.sayimlar.reduce((t, s) => t + s.adet, 0);
+  return { fark: tezgah - terminal, tezgah, terminal, neden: null };
+}
+
+// Duruş başı (Risk t5): son örnekler çalışmıyorsa, çalışmayan son dizinin ilk örneğinin anı (sunucunun okuma anı). Tezgâh çalışıyorsa
+// ya da örnek yoksa null.
+export function durusBasi(ornekler: readonly { zaman: number; durum: string }[]): number | null {
+  let bas: number | null = null;
+  for (let i = ornekler.length - 1; i >= 0; i -= 1) {
+    const o = ornekler[i]!;
+    if (o.durum === 'calisiyor') break;
+    bas = o.zaman;
+  }
+  return bas;
+}
+
+/* ---------------- Doğrudan kip (4289 D3) ---------------- */
+export type SayimYazimiKipi = 'kapali' | 'onayla' | 'dogrudan';
+// Tanınmayan ya da yazılmamış değer Onayla'dır (varsayılan, kart 4289 madde 5).
+export const sayimYazimiKipi = (deger: string | null): SayimYazimiKipi => (deger === 'dogrudan' || deger === 'kapali' ? deger : 'onayla');
+
+export const DOGRUDAN_BEKLEMELERI = SAYIM_BEKLEMELERI;
+export type DogrudanBekleme = (typeof DOGRUDAN_BEKLEMELERI)[number];
+// Operatörün Doğrudan kipte "Sayımı onayla" ile yazabildiği beklemeler (Risk d2, s3): ikisinde de karar insanındır.
+export const ONAYLA_ACAR: readonly DogrudanBekleme[] = ['buyuk-fark', 'asim'];
+
+// Risk d5: çevrimde parça yanlış girilmişse stok sessizce şişmesin; tek yazımda bundan çok çevrim insan onayına düşer.
+export const BUYUK_FARK_CEVRIMI = 20;
+// Risk d5: son okuma bu kadar okuma aralığından eskiyse sayaç güncel değildir, yazılmaz.
+export const OKUMA_ESKILIGI_ARALIK = 3;
+
+export type DogrudanKarari =
+  | { tur: 'yok' }
+  | { tur: 'ilerlet'; bit: number }
+  | { tur: 'yaz'; adet: number; bit: number }
+  | { tur: 'bekle'; bekleme: DogrudanBekleme };
+
+// Risk d8: yazılan, imleçten bu yana yeni üretim artışıyla (A) sunucu farkının (F) küçüğüdür. Operatörün eksi düzeltmesi tur tarafından geri
+// eklenmez (A yalnız yeni artış); operatör aynı parçayı elle saydıysa F küçüktür, çift yazılmaz. F sıfır ya da eksiyse artış sayılmış
+// demektir: imleç ilerler, yazı olmaz.
+export function dogrudanKarari(g: { artislar: readonly Artis[]; cevrimdeParca: number; fark: TerminalFarki }): DogrudanKarari {
+  if (g.artislar.some((a) => a.geriGitti)) return { tur: 'bekle', bekleme: 'sayac-sifirlandi' };
+  const uretim = g.artislar.filter((a) => a.uretim && a.adet > 0);
+  if (uretim.length === 0) return { tur: 'yok' };
+  const bit = uretim.reduce((en, a) => Math.max(en, a.zaman), 0);
+  const artis = uretim.reduce((t, a) => t + a.adet, 0) * g.cevrimdeParca;
+  if (g.fark.fark === null) {
+    return { tur: 'bekle', bekleme: g.fark.neden === SAYAC_SIFIRLANDI ? 'sayac-sifirlandi' : g.fark.neden === BASKA_MAKINE_PAYI ? 'baska-makine' : 'okuma-yok' };
+  }
+  const adet = Math.min(artis, g.fark.fark);
+  if (adet <= 0) return { tur: 'ilerlet', bit };
+  if (adet > BUYUK_FARK_CEVRIMI * g.cevrimdeParca) return { tur: 'bekle', bekleme: 'buyuk-fark' };
+  return { tur: 'yaz', adet, bit };
+}
+
+// Risk d6: CORE reddinden sonra 1 dk, ardışık her hatada iki katı, en çok 15 dk beklenir.
+export function denemeBeklemesiMs(deneme: number): number {
+  return Math.min(15, 2 ** Math.max(0, deneme - 1)) * 60_000;
+}
+
+// 4289 D4: iş açılmadan çalışan tezgâh. Tezgâh çalışıyor, son 5 dakikada en az bir üretim artışı var (deneme, ayar, Dryrun sayılmaz),
+// okuma taze ve makinede açık iş yok. Başı, makinenin son kullanımının bitişinden (yoksa bakılan pencerenin başından) sonraki ilk
+// üretim artışıdır. Uyarı yoksa null.
+export const IS_ACILMADAN_PENCERE_MS = 5 * 60_000;
+export function isAcilmadan(g: {
+  durum: string; okumaTaze: boolean; acikIsVar: boolean; artislar: readonly Artis[]; simdi: number;
+}): { bas: number } | null {
+  if (g.durum !== 'calisiyor' || !g.okumaTaze || g.acikIsVar) return null;
+  const uretim = g.artislar.filter((a) => a.uretim && a.adet > 0 && a.zaman <= g.simdi);
+  if (!uretim.some((a) => a.zaman > g.simdi - IS_ACILMADAN_PENCERE_MS)) return null;
+  return { bas: Math.min(...uretim.map((a) => a.zaman)) };
+}

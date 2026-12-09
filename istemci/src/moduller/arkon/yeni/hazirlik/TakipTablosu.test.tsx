@@ -60,9 +60,9 @@ describe('3111 Hazırlık takip tablosu', () => {
   it('3816: madde sütunu hâli yazar; emir satırı operasyonların en kötüsü; eksik hücre paketin Terminale gönder sekmesini açar; emir geneli madde "emirle aynı"', async () => {
     kur(YONETICI, 'M');
     const t = await tablo();
-    const cip = await within(t).findByRole('button', { name: /^ORN-UE-M Op 10 NC: CNC kurulumu eksik/ }, { timeout: 10000 });
+    const cip = await within(t).findByRole('button', { name: /^ORN-UE-M Op 10 NC: NC program eksik/ }, { timeout: 10000 });
     expect(cip.textContent).toBe('Eksik');
-    expect(within(t).getByRole('button', { name: /^ORN-UE-M NC: CNC kurulumu eksik/ })).toBeTruthy();
+    expect(within(t).getByRole('button', { name: /^ORN-UE-M NC: NC program eksik/ })).toBeTruthy();
     expect(within(t).queryByRole('button', { name: /Rota yürürlükte/ })).toBeNull();
     expect(within(t).getAllByText('↑ emirle aynı').length).toBeGreaterThan(0);
     expect(within(t).getByText('Eksik · 1/3')).toBeTruthy();

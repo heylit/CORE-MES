@@ -1,0 +1,608 @@
+import assert from 'node:assert/strict';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import { UygulamaHatasi } from '#cekirdek/hata.ts';
+import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import type { TestVeritabani } from '#cekirdek/test-vt.ts';
+import type { Kullanici } from '#cekirdek/yetki.ts';
+import { kuralGecisiAyrintisi, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import {
+  emirBaslat, emirDevam, emirDuraklat, kuralGecisleri, makineDevral, planAyrimiCozucusu, sahaAtamasiCozucusu, smartesHareketi, uretimEmriAc,
+} from './disari.ts';
+import type { IsEmriGirdisi } from './disari.ts';
+import { hazirlikCozucusuKaydet, type HazirlikCozucusu } from './hazirlik.ts';
+import { ozelHazirlikMaddesiEkle } from './hazirlik-maddeleri.ts';
+import { alismaIziVarMi } from './sorgular.ts';
+import { MADDE_DEGISTI } from './kurallar.ts';
+import {
+  GEREKCE_ISTENMIYOR, KILITLI_MADDE, YALNIZ_YONETICI, alismaKisiKartiYaz, maddeEtkisiniDegistir, onAyarUygula, terminalGecisYaz, terminalKuraliniDegistir, terminalKurallari,
+} from './terminal-kurallari.ts';
+import { sistemAyariOku } from '../ayarlar/disari.ts';
+
+// 4213-2 (karar 4213 madde 1): makine ayrımı (B3) ve atama dışı (B4) "Durdur / Sorarak geç". Durdur bugünkü 409; Sorarak geç'te
+// gerekçesiz başlatma bütün geçilebilir engelleri tek 409 ayrıntısında döner; gerekçeyle geçer ve iz yazılır.
+describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
+  let ortam: TestVeritabani | undefined;
+  let yoneticiId = 0;
+  let projeId = 0;
+  let tipId = 0;
+  let urunNo = 0;
+  let revId = 0;
+  let istasyonId = 0;
+  let sayac = 0;
+  let planlamaci: Kullanici;
+  let operator: Kullanici;
+  let canli: { makineId: number; isEmriId: number; baslangic: string }[] = [];
+  let atamalar = new Map<number, { tur: 'makine' | 'kisi'; id: number; hedef: string; istasyonId: number | null }>();
+
+  const o = (): TestVeritabani => {
+    if (!ortam) throw new Error('Test veritabanı açılamadı (TMIV2_PG_* ve TMIV2_PG_TEST_DATABASE ayarlarını denetleyin).');
+    return ortam;
+  };
+  async function kisiEkle(kullaniciAdi: string, rolKodu: string): Promise<Kullanici> {
+    const rol = await o().vt.tek<{ id: number }>('SELECT id FROM rol WHERE kod = $1', [rolKodu]);
+    const yoneticiRolu = await o().vt.tek<{ id: number }>("SELECT id FROM rol WHERE kod = 'yonetici'");
+    if (!rol || !yoneticiRolu) throw new Error('rol yok');
+    const k = await o().vt.tx(async (db) => {
+      const yeni = await yoneticiOlustur(db, { ad: `Deneme ${kullaniciAdi}`, kullaniciAdi, parola: 'dogru-parola-1' });
+      await rolAta(db, yoneticiId, yeni, rol.id);
+      await rolAl(db, yoneticiId, yeni, yoneticiRolu.id);
+      return kullaniciYukle(db, yeni);
+    });
+    if (k === null) throw new Error('kullanıcı yüklenemedi');
+    return k;
+  }
+  async function makineKur(): Promise<number> {
+    sayac += 1;
+    return (await o().sahip.tek<{ id: number }>('INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [`KGM${sayac}`, 'Tezgah', istasyonId]))!.id;
+  }
+  const adim = (sira: number, makineId: number): IsEmriGirdisi => ({
+    sira, opNo: sira * 10, ad: `Adım ${sira}`, operasyonTipiId: tipId, kaynak: { tur: 'makine', id: makineId },
+    ayarSuresiDk: '10', birimSureDk: '1.5', terminGun: null, bagimlilik: 'bekleyen', devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+  });
+  const ac = (...makineler: number[]) => o().vt.tx((db) => uretimEmriAc(db, planlamaci, {
+    malzemeNo: urunNo, adet: 10, teslim: null, kaynakRotaRevizyonId: revId, projeId, isEmirleri: makineler.map((m, i) => adim(i + 1, m)),
+  }));
+  // saat-serbest: ayrım aralıkları şimdiye göre dakika; yalnız çakışma sınanır
+  const dk = (n: number) => new Date(Date.now() + n * 60_000).toISOString();
+  const CNC = 'hazirlik-maddesi:cnc';
+  // 4273 (G1): CNC'nin etkisi hazırlık maddesi tablosundadır.
+  const kip = async (anahtar: string, deger: 'durdur' | 'sor' | 'gec') => {
+    if (anahtar === CNC) { await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET etki = $1 WHERE kod = 'cnc'", [deger]); return; }
+    await o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, to_jsonb($2::text), $3)
+       ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`, [anahtar, deger, yoneticiId]);
+  };
+  const AYRIM = 'uretim-emirleri.terminal-makine-ayrimi';
+  const ATAMA = 'uretim-emirleri.terminal-atama-disi';
+  const gecis = (...kurallar: KuralGecisi['kurallar']): KuralGecisi => ({ kurallar, gerekce: '  ORN-TEZGAH arızalı, bakım bekleniyor  ' });
+  const izler = (emirId: number) => o().vt.tx((db) => kuralGecisleri(db, [emirId]));
+  const duzCakisma = (h: unknown): boolean => h instanceof UygulamaHatasi && h.kod === 'CAKISMA' && h.ayrinti === undefined;
+  const gecisReddi = (beklenen: string[]) => (h: unknown): boolean => {
+    if (!(h instanceof UygulamaHatasi) || h.kod !== 'CAKISMA') return false;
+    const a = kuralGecisiAyrintisi.safeParse(h.ayrinti);
+    assert.ok(a.success, 'ayrıntı kuralGecisi listesi');
+    assert.deepEqual(a.data.kuralGecisi.map((x) => x.kural).sort(), [...beklenen].sort());
+    return true;
+  };
+
+  before(async () => {
+    ortam = await testVeritabaniKur('uretim_kural_gecisi');
+    // 4271/4273: alışmanın yedi satırı varsayılan Uyarır; bu dosya engellerin durdurduğunu sınar.
+    await ortam.sahip.sorgu(`WITH k AS (INSERT INTO kisi (ad) VALUES ('Deneme ayar sahibi') RETURNING id)
+      INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT 'uretim-emirleri.terminal-' || a, '"durdur"'::jsonb, id
+        FROM k, unnest(ARRAY['kapsam-disi', 'yetkinlik', 'makine-yetkinligi', 'makine-secilmeli', 'durusta-sayim', 'muayene-belgesi', 'kisi-karti']) a`);
+    yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: 'dogru-parola-1' }));
+    projeId = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.KGEC', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
+    planlamaci = await kisiEkle('planlama_proje', 'planlama_proje');
+    operator = await kisiEkle('operator', 'operator');
+    tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('KGM-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
+    await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('KGM-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
+    urunNo = (await ortam.sahip.tek<{ no: number }>(
+      `INSERT INTO malzeme_katalog_karti (kimlik, tur, onek, sira_no, onay_durumu, kayit, acan_kisi_id, guncelleyen_kisi_id)
+       VALUES ('kgm-dnm-1', 'mamul', 'KGM-DNM-', 1, 'aktif', $1, $2, $2) RETURNING no`,
+      [JSON.stringify({ id: 'kgm-dnm-1', com: { ad: 'Deneme mamul' } }), yoneticiId]))!.no;
+    revId = (await ortam.sahip.tek<{ id: number }>(
+      "INSERT INTO rota_revizyonu (malzeme_id, malzeme_turu, harf, durum, acan_kisi_id, iptal_eden_kisi_id, iptal_etme) VALUES ($1, 'mamul', 'ZZ', 'iptal', $2, $2, now()) RETURNING id",
+      [urunNo, yoneticiId]))!.id;
+    const im = await ortam.sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('KGMM', 'Deneme Merkezi') RETURNING id");
+    istasyonId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyon (kod, ad, is_merkezi_id) VALUES ('KGMI', 'Deneme İstasyonu', $1) RETURNING id", [im?.id]))!.id;
+    await ortam.sahip.sorgu('INSERT INTO istasyonlar_yetkinlik (kisi_id, istasyon_id) SELECT id, $1 FROM kisi', [istasyonId]);
+    planAyrimiCozucusu(async (_db, makineIdleri) => canli.filter((x) => makineIdleri.includes(x.makineId)));
+    sahaAtamasiCozucusu(async (_db, isEmriId) => atamalar.get(isEmriId) ?? null);
+  });
+  beforeEach(async () => {
+    canli = [];
+    atamalar = new Map();
+    await kip(AYRIM, 'durdur');
+    await kip(ATAMA, 'durdur');
+    await kip(CNC, 'durdur');
+  });
+  after(async () => {
+    planAyrimiCozucusu(null);
+    sahaAtamasiCozucusu(null);
+    await ortam?.kaldir();
+  });
+
+  async function ayrimliEmir(): Promise<{ emir: number; i1: number; planlanan: number; ayrilmis: number }> {
+    const planlanan = await makineKur(), ayrilmis = await makineKur();
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(planlanan);
+    const { isEmriIdleri: [j1] } = await ac(ayrilmis);
+    canli = [{ makineId: ayrilmis, isEmriId: j1!, baslangic: dk(20) }];
+    return { emir, i1: i1!, planlanan, ayrilmis };
+  }
+
+  test('B3 Durdur: bugünkü 409, gerekçe verilse de geçmez ve iz yazılmaz (ters sıra)', async () => {
+    const { emir, ayrilmis } = await ayrimliEmir();
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis])), duzCakisma);
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis], undefined, undefined, undefined, gecis('makine-ayrimi'))), duzCakisma);
+    assert.deepEqual(await izler(emir), []);
+  });
+
+  test('B3 Sorarak geç: gerekçesiz 409 + kuralGecisi; gerekçeyle başlar, iz emir, adım, makine ve metinle yazılır; devamda da', async () => {
+    await kip(AYRIM, 'sor');
+    const { emir, i1, planlanan, ayrilmis } = await ayrimliEmir();
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis])), gecisReddi(['makine-ayrimi']));
+    assert.deepEqual(await izler(emir), [], 'red izi bırakmaz');
+    await o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis], undefined, undefined, undefined, gecis('makine-ayrimi')));
+    const [iz] = await izler(emir);
+    assert.ok(iz);
+    assert.equal(iz.uretimEmriId, emir);
+    assert.equal(iz.isEmriId, i1);
+    assert.equal(iz.kisiId, operator.id);
+    assert.equal(iz.kural, 'makine-ayrimi');
+    assert.equal(iz.eylem, 'baslat');
+    assert.equal(iz.gerekce, 'ORN-TEZGAH arızalı, bakım bekleniyor', 'gerekçe kırpılır');
+    assert.match(iz.ayrinti, /başka işe ayrılmış/);
+    assert.deepEqual(iz.makineIdleri, [ayrilmis]);
+    await o().vt.tx((db) => emirDuraklat(db, operator, emir));
+    await assert.rejects(o().vt.tx((db) => emirDevam(db, operator, emir, [ayrilmis])), gecisReddi(['makine-ayrimi']));
+    await o().vt.tx((db) => emirDevam(db, operator, emir, [ayrilmis], undefined, undefined, gecis('makine-ayrimi')));
+    assert.deepEqual((await izler(emir)).map((x) => x.eylem), ['baslat', 'devam']);
+    await o().vt.tx((db) => emirDuraklat(db, operator, emir));
+    await o().vt.tx((db) => emirDevam(db, operator, emir, [planlanan]));
+    assert.equal((await izler(emir)).length, 2, 'engel yoksa gerekçesiz geçer, iz yazılmaz');
+  });
+
+  test('B3 makine devral: Sorarak geç gerekçesiz 409 + kuralGecisi (öteki iş durmaz); gerekçeyle devralır, iz eylem devral', async () => {
+    await kip(AYRIM, 'sor');
+    const planlanan = await makineKur(), ayrilmis = await makineKur();
+    const { uretimEmriId: emir } = await ac(planlanan);
+    const { uretimEmriId: tutan } = await ac(ayrilmis);
+    const { isEmriIdleri: [k1] } = await ac(ayrilmis);
+    // Makineyi ayıran iş başlamamış üçüncü iştir; başlamış iş ayırmaz (makine-ayrimlari.test.ts).
+    canli = [{ makineId: ayrilmis, isEmriId: k1!, baslangic: dk(20) }];
+    await o().vt.tx((db) => emirBaslat(db, operator, tutan, [ayrilmis], undefined, undefined, undefined, gecis('makine-ayrimi')));
+    const kullanim = (await o().sahip.tek<{ id: number }>(
+      'SELECT id FROM uretim_emirleri_makine_kullanimi WHERE makine_id = $1 AND bitis IS NULL', [ayrilmis]))!.id;
+    await assert.rejects(o().vt.tx((db) => makineDevral(db, operator, emir, kullanim)), gecisReddi(['makine-ayrimi']));
+    assert.ok(await o().sahip.tek('SELECT 1 FROM uretim_emirleri_makine_kullanimi WHERE id = $1 AND bitis IS NULL', [kullanim]), 'red ötekinin kullanımını kapatmaz');
+    await o().vt.tx((db) => makineDevral(db, operator, emir, kullanim, undefined, undefined, undefined, gecis('makine-ayrimi')));
+    const iz = await izler(emir);
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_makine_kullanimi WHERE id = $1 AND bitis IS NULL', [kullanim]))?.n, 0, 'devralınca ötekinin kullanımı kapanır');
+    assert.deepEqual(iz.map((x) => [x.kural, x.eylem, x.gerekce, x.makineIdleri]), [['makine-ayrimi', 'devral', 'ORN-TEZGAH arızalı, bakım bekleniyor', [ayrilmis]]]);
+  });
+
+  test('B4 ve B3 birlikte: gerekçesiz tek 409 iki engeli taşır; yalnız biri listede ise yine 409; ikisiyle iki iz', async () => {
+    await kip(AYRIM, 'sor');
+    await kip(ATAMA, 'sor');
+    const { emir, i1, planlanan, ayrilmis } = await ayrimliEmir();
+    atamalar.set(i1, { tur: 'makine', id: planlanan, hedef: 'ORN-HEDEF', istasyonId });
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis])), gecisReddi(['atama-disi', 'makine-ayrimi']));
+    await assert.rejects(
+      o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis], undefined, undefined, undefined, gecis('atama-disi'))),
+      gecisReddi(['atama-disi', 'makine-ayrimi']),
+    );
+    assert.deepEqual(await izler(emir), []);
+    await o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis], undefined, undefined, undefined, gecis('atama-disi', 'makine-ayrimi')));
+    assert.deepEqual((await izler(emir)).map((x) => x.kural).sort(), ['atama-disi', 'makine-ayrimi']);
+  });
+
+  test('B4 kişi ataması Durdur iken bugünkü 409; Sorarak geç gerekçeyle başkasına atanmış işi başlatır', async () => {
+    const m = await makineKur();
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(m);
+    atamalar.set(i1!, { tur: 'kisi', id: planlamaci.id, hedef: 'ORN-KISI', istasyonId: null });
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir)), duzCakisma);
+    await kip(ATAMA, 'sor');
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir)), gecisReddi(['atama-disi']));
+    await o().vt.tx((db) => emirBaslat(db, operator, emir, undefined, undefined, undefined, undefined, gecis('atama-disi')));
+    const [iz] = await izler(emir);
+    assert.equal(iz?.kural, 'atama-disi');
+    assert.match(iz?.ayrinti ?? '', /ORN-KISI/);
+  });
+
+  test('geçilebilir engelden sonra gelen geçilemez engel kendi hatasını döner (makine yetkinliği 403), kuralGecisi dönmez', async () => {
+    await kip(ATAMA, 'sor');
+    const planlanan = await makineKur(), oteki = await makineKur();
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(planlanan);
+    atamalar.set(i1!, { tur: 'makine', id: planlanan, hedef: 'ORN-HEDEF', istasyonId });
+    await o().sahip.sorgu('INSERT INTO istasyonlar_makine_yetkinlik (kisi_id, makine_id, veren_kisi_id) VALUES ($1, $2, $3)', [planlamaci.id, oteki, yoneticiId]);
+    const yetkisiz = (h: unknown): boolean => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK';
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [oteki])), yetkisiz);
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [oteki], undefined, undefined, undefined, gecis('atama-disi'))), yetkisiz);
+    assert.deepEqual(await izler(emir), []);
+  });
+
+  test('varsayılan Direkt geç (ayar satırı yok): B3 ve B4 sorulmadan geçer, iz gerekçesiz yazılır; Sorarak geç ile karışıkta yalnız sorulan listelenir', async () => {
+    await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = ANY($1::text[])', [[AYRIM, ATAMA]]);
+    const { emir, i1, planlanan, ayrilmis } = await ayrimliEmir();
+    atamalar.set(i1, { tur: 'makine', id: planlanan, hedef: 'ORN-HEDEF', istasyonId });
+    await o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis]));
+    const iz = await izler(emir);
+    assert.deepEqual(iz.map((x) => [x.kural, x.kip, x.gerekce]).sort(), [['atama-disi', 'gec', null], ['makine-ayrimi', 'gec', null]]);
+    await o().vt.tx((db) => emirDuraklat(db, operator, emir));
+    await kip(AYRIM, 'sor');
+    await assert.rejects(o().vt.tx((db) => emirDevam(db, operator, emir, [ayrilmis])), gecisReddi(['makine-ayrimi']));
+    await o().vt.tx((db) => emirDevam(db, operator, emir, [ayrilmis], undefined, undefined, gecis('makine-ayrimi')));
+    assert.deepEqual((await izler(emir)).slice(2).map((x) => [x.kural, x.kip, x.gerekce === null]).sort(),
+      [['atama-disi', 'gec', true], ['makine-ayrimi', 'sor', false]]);
+  });
+
+  test('B5 CNC kurulumu: Durdur 409; Sorarak geç gerekçeyle geçer; çizim de eksikse hiçbir kipte geçilmez', async () => {
+    const m = await makineKur();
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(m);
+    const eksik: HazirlikCozucusu = async (_db, idler) => new Map(idler.filter((x) => x === i1).map((x) => [x, { durum: 'suruyor' as const, secildi: true }]));
+    const oncekiCnc = hazirlikCozucusuKaydet('cnc', eksik);
+    const oncekiCizim = hazirlikCozucusuKaydet('cizim', null);
+    try {
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir)), (h: unknown) => duzCakisma(h) && /Hazırlık eksik/.test((h as Error).message));
+      await kip(CNC, 'sor');
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir)), gecisReddi(['cnc-kurulumu']));
+      hazirlikCozucusuKaydet('cizim', eksik);
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, undefined, undefined, undefined, undefined, gecis('cnc-kurulumu'))), duzCakisma);
+      await kip(CNC, 'gec');
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir)), duzCakisma, 'çizim Direkt geç kipinde de kilitli');
+      hazirlikCozucusuKaydet('cizim', null);
+      await kip(CNC, 'sor');
+      await o().vt.tx((db) => emirBaslat(db, operator, emir, undefined, undefined, undefined, undefined, gecis('cnc-kurulumu')));
+      const [iz] = await izler(emir);
+      assert.equal(iz?.kural, 'cnc-kurulumu');
+      assert.equal(iz?.kip, 'sor');
+      assert.match(iz?.ayrinti ?? '', /Hazırlık eksik/);
+    } finally {
+      hazirlikCozucusuKaydet('cnc', oncekiCnc);
+      hazirlikCozucusuKaydet('cizim', oncekiCizim);
+    }
+  });
+
+  test('SmartES hareketi gerekçe yazamaz: Sorarak geç Durdur gibi 409; Direkt geç geçer, iz hareketin kişisiyle yazılır', async () => {
+    await kip(AYRIM, 'sor');
+    const { emir, i1, ayrilmis } = await ayrimliEmir();
+    const an = new Date().toISOString(); // saat-serbest: hareket anı yalnız ayrım aralığı (dk) içinde kalsın diye şimdi; gün ya da takvim sınanmaz
+    await assert.rejects(o().vt.tx((db) => smartesHareketi(db, operator.id, emir, i1, { tur: 'baslat', an, makineIdleri: [ayrilmis] }, 1)), gecisReddi(['makine-ayrimi']));
+    await kip(AYRIM, 'gec');
+    await o().vt.tx((db) => smartesHareketi(db, operator.id, emir, i1, { tur: 'baslat', an, makineIdleri: [ayrilmis] }, 1));
+    const [iz] = await izler(emir);
+    assert.deepEqual([iz?.kural, iz?.kip, iz?.gerekce, iz?.kisiId], ['makine-ayrimi', 'gec', null, operator.id]);
+  });
+
+  test('iz tablosu yalnız eklenir; kısa gerekçe veritabanında da reddedilir', async () => {
+    await kip(AYRIM, 'sor');
+    const { emir, ayrilmis } = await ayrimliEmir();
+    await o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis], undefined, undefined, undefined, gecis('makine-ayrimi')));
+    await assert.rejects(o().sahip.sorgu('UPDATE emir_adimi_kural_gecisi SET gerekce = gerekce WHERE uretim_emri_id = $1', [emir]));
+    await assert.rejects(o().sahip.sorgu('DELETE FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1', [emir]));
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti) VALUES ($1, $2, 'atama-disi', 'sor', 'baslat', '   kisa    ', 'x')`,
+      [emir, operator.id]));
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti) VALUES ($1, $2, 'atama-disi', 'gec', 'baslat', 'yeterince uzun gerekçe', 'x')`,
+      [emir, operator.id]), /gerekce_kipi/, 'Direkt geç gerekçe taşımaz');
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti) VALUES ($1, $2, 'atama-disi', 'sor', 'baslat', NULL, 'x')`,
+      [emir, operator.id]), /gerekce_kipi/, 'Sorarak geç gerekçesiz olmaz');
+  });
+
+  // ---------------- 4273 (karar 07.12 madde 1-6): satır başına Durdurur / Gerekçeyle geç / Uyarır ----------------
+  const etkiYaz = (kod: string, etki: 'durdur' | 'sor' | 'gec') => o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET etki = $2 WHERE kod = $1', [kod, etki]);
+  const hamIzler = (emirId: number) => o().sahip.sorgu<{ kural: string; kip: string; hazirlikMaddesi: string | null; gerekce: string | null }>(
+    'SELECT kural, kip, hazirlik_maddesi AS "hazirlikMaddesi", gerekce FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 ORDER BY id', [emirId]);
+  const yonetici = async () => (await o().vt.tx((db) => kullaniciYukle(db, yoneticiId)))!;
+
+  test('4273 hazırlık maddesi: uyaran madde Gerekçeyle geç iken gerekçesiz 409 (hazirlik-maddesi), gerekçeyle başlar; iz kodu ayrı alanda', async () => {
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+    const eksik: HazirlikCozucusu = async (_db, idler) => new Map(idler.filter((x) => x === i1).map((x) => [x, { durum: 'yok' as const, secildi: true }]));
+    const onceki = hazirlikCozucusuKaydet('takim-omru', eksik);
+    try {
+      await etkiYaz('takim-omru', 'sor');
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir)), gecisReddi(['hazirlik-maddesi']));
+      await o().vt.tx((db) => emirBaslat(db, operator, emir, undefined, undefined, undefined, undefined, gecis('hazirlik-maddesi')));
+      assert.deepEqual((await hamIzler(emir)).map((x) => [x.kural, x.kip, x.hazirlikMaddesi, x.gerekce]),
+        [['hazirlik-maddesi', 'sor', 'takim-omru', 'ORN-TEZGAH arızalı, bakım bekleniyor']]);
+    } finally { hazirlikCozucusuKaydet('takim-omru', onceki); await etkiYaz('takim-omru', 'gec'); }
+  });
+
+  test('4273 hazırlık maddesi: uyaran madde Durdurur iken düz 409; Uyarır iken bugünkü gibi uyarıyla başlar, iz yok', async () => {
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+    const eksik: HazirlikCozucusu = async (_db, idler) => new Map(idler.filter((x) => x === i1).map((x) => [x, { durum: 'yok' as const, secildi: true }]));
+    const onceki = hazirlikCozucusuKaydet('takim-omru', eksik);
+    try {
+      await etkiYaz('takim-omru', 'durdur');
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, undefined, undefined, undefined, undefined, gecis('hazirlik-maddesi'))), duzCakisma);
+      await etkiYaz('takim-omru', 'gec');
+      const r = await o().vt.tx((db) => emirBaslat(db, operator, emir));
+      assert.match(r.uyari ?? '', /Takım ömrü/);
+      assert.deepEqual(await hamIzler(emir), []);
+    } finally { hazirlikCozucusuKaydet('takim-omru', onceki); }
+  });
+
+  test('4273 talimat okundu Uyarır iken iz gec ve madde kodu; çizim ve yayın hiçbir yoldan gevşemez', async () => {
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+    const eksik: HazirlikCozucusu = async (_db, idler) => new Map(idler.filter((x) => x === i1).map((x) => [x, { durum: 'yok' as const, secildi: true }]));
+    const onceki = hazirlikCozucusuKaydet('talimat-okundu', eksik);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = true WHERE kod = 'talimat-okundu'");
+    try {
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir)), duzCakisma, 'kurulum varsayılanı Durdurur');
+      await etkiYaz('talimat-okundu', 'gec');
+      await o().vt.tx((db) => emirBaslat(db, operator, emir));
+      assert.deepEqual((await hamIzler(emir)).map((x) => [x.kural, x.kip, x.hazirlikMaddesi]), [['hazirlik-maddesi', 'gec', 'talimat-okundu']]);
+    } finally {
+      hazirlikCozucusuKaydet('talimat-okundu', onceki); await etkiYaz('talimat-okundu', 'durdur');
+      await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = false WHERE kod = 'talimat-okundu'");
+    }
+    await assert.rejects(etkiYaz('cizim', 'gec'), /uretim_emirleri_hazirlik_maddesi_etki_kilit/);
+    await assert.rejects(etkiYaz('yayin', 'sor'), /uretim_emirleri_hazirlik_maddesi_etki_kilit/);
+    const y = await yonetici();
+    const surum = (await o().sahip.tek<{ surum: number }>("SELECT surum FROM uretim_emirleri_hazirlik_maddesi WHERE kod = 'cizim'"))!.surum;
+    await assert.rejects(o().vt.tx((db) => maddeEtkisiniDegistir(db, y, 'cizim', 'gec', surum)), (h: unknown) => h instanceof UygulamaHatasi && h.message === KILITLI_MADDE);
+  });
+
+  test('4273 özel hazırlık maddesi (Risk u): Durdurur iken bitmemiş görevi 409, görev bitince başlar; Uyarır iken sorulmaz', async () => {
+    const y = await yonetici();
+    const ozel = (await o().vt.tx((db) => ozelHazirlikMaddesiEkle(db, y, { ad: 'ORN özel madde', kisa: 'ORN', sira: 900, acik: true }))).maddeler.find((m) => !m.sistem)!;
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+    const gorev = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id, hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id)
+       VALUES ($1, 'ORN özel', current_date, current_date + 3, $2, $3, $4, $5) RETURNING id`, [projeId, yoneticiId, ozel.kod, emir, i1]))!.id;
+    await o().vt.tx(async (db) => emirBaslat(db, operator, emir)).then(async () => {
+      await o().vt.tx((db) => emirDuraklat(db, operator, emir));
+    });
+    const { uretimEmriId: emir2, isEmriIdleri: [j1] } = await ac(await makineKur());
+    await o().sahip.sorgu(
+      `INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id, hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id)
+       VALUES ($1, 'ORN özel', current_date, current_date + 3, $2, $3, $4, $5)`, [projeId, yoneticiId, ozel.kod, emir2, j1]);
+    await etkiYaz(ozel.kod, 'durdur');
+    try {
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir2)), (h: unknown) => duzCakisma(h) && /ORN özel madde/.test((h as Error).message));
+      await etkiYaz(ozel.kod, 'sor');
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir2)), gecisReddi(['hazirlik-maddesi']));
+      // Görev kapanınca (burada iptal; bitti hâli görev akışının alanlarını ister) madde eksik sayılmaz.
+      await o().sahip.sorgu("UPDATE projeler_gorev SET durum = 'iptal' WHERE hazirlik_emri_id = $1", [emir2]);
+      await o().vt.tx((db) => emirBaslat(db, operator, emir2));
+      assert.ok(gorev > 0);
+    } finally { await etkiYaz(ozel.kod, 'gec'); }
+  });
+
+  test('4273 yetkinlik Gerekçeyle geç: yetkinliksiz kişi gerekçesiz 409 (yetkinlik-yok), gerekçeyle başlar ve sonraki komut izle geçer', async () => {
+    const yetkinsiz = await kisiEkle('yetkinsiz4273', 'operator');
+    const { uretimEmriId: emir } = await ac(await makineKur());
+    await kip('uretim-emirleri.terminal-yetkinlik', 'sor');
+    try {
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, yetkinsiz, emir)), gecisReddi(['yetkinlik-yok']));
+      await o().vt.tx((db) => emirBaslat(db, yetkinsiz, emir, undefined, undefined, undefined, undefined, gecis('yetkinlik-yok')));
+      assert.deepEqual((await hamIzler(emir)).map((x) => [x.kural, x.kip]), [['yetkinlik-yok', 'sor']]);
+      assert.equal(await o().vt.okumaTx((db) => alismaIziVarMi(db, yetkinsiz.id, emir, 'yetkinlik-yok')), true, 'sor izi sonraki komutta geçer (Risk s)');
+      await kip('uretim-emirleri.terminal-yetkinlik', 'durdur');
+      const emir2 = (await ac(await makineKur())).uretimEmriId;
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, yetkinsiz, emir2, undefined, undefined, undefined, undefined, gecis('yetkinlik-yok'))),
+        (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK', 'Durdurur: bugünkü 403');
+    } finally { await kip('uretim-emirleri.terminal-yetkinlik', 'durdur'); }
+  });
+
+  test('4273 Risk s: eski alisma izi de sonraki komutta geçer; alışma kipi yalnız yedi kuralı taşır', async () => {
+    const { uretimEmriId: emir } = await ac(await makineKur());
+    await o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, 'kapsam-disi', 'alisma', 'baslat', 'ORN')`, [emir, operator.id]);
+    assert.equal(await o().vt.okumaTx((db) => alismaIziVarMi(db, operator.id, emir, 'kapsam-disi')), true);
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, 'hedef-asimi', 'alisma', 'sayim', 'ORN')`, [emir, operator.id]),
+    /emir_adimi_kural_gecisi_alisma_kurali/);
+    await assert.rejects(o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, ayrinti) VALUES ($1, $2, 'hazirlik-maddesi', 'gec', 'baslat', 'ORN')`, [emir, operator.id]),
+    /emir_adimi_kural_gecisi_hazirlik_maddesi/, 'madde kodu zorunlu');
+  });
+
+  test('4273 ön ayar ve özet: kurulum her satırı varsayılana, alışma yedi satırı Uyarır yapar; gevşek sayısı; yazma yalnız yönetici', async () => {
+    const y = await yonetici();
+    const kurulum = await o().vt.tx((db) => onAyarUygula(db, y, 'kurulum'));
+    assert.ok(kurulum.degisen.includes('uretim-emirleri.terminal-makine-ayrimi') && kurulum.degisen.includes('cnc'), JSON.stringify(kurulum));
+    const k1 = await o().vt.okumaTx((db) => terminalKurallari(db, y));
+    assert.equal(k1.gevsek, 0);
+    assert.equal(k1.yazabilir, true);
+    assert.deepEqual(k1.maddeler.filter((m) => m.kilitli).map((m) => m.kod).sort(), ['cizim', 'yayin']);
+    assert.equal(k1.maddeler.find((m) => m.kod === 'cnc')?.ad, 'NC program', 'G2');
+    const alis = await o().vt.tx((db) => onAyarUygula(db, y, 'alisma'));
+    assert.equal(alis.degisen.length, 7);
+    assert.equal((await o().vt.okumaTx((db) => terminalKurallari(db, y))).gevsek, 7);
+    assert.deepEqual((await o().vt.tx((db) => onAyarUygula(db, y, 'alisma'))).degisen, [], 'ikinci kez değişiklik yok');
+    const mudur = await kisiEkle('mudur4273', 'uretim_muduru');
+    assert.equal((await o().vt.okumaTx((db) => terminalKurallari(db, mudur))).yazabilir, false, 'üretim müdürü yalnız görür');
+    await assert.rejects(o().vt.tx((db) => onAyarUygula(db, mudur, 'kurulum')), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK');
+    await o().vt.tx((db) => onAyarUygula(db, y, 'kurulum'));
+    await kip(AYRIM, 'durdur'); await kip(ATAMA, 'durdur'); await kip(CNC, 'durdur');
+  });
+
+  test('4273 madde 6 ve kişi kartı: terminal geçişi yalnız satırı Gerekçeyle geç iken yazılır; kişi kartı izi yalnız Uyarır iken', async () => {
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+    const { isEmriIdleri: [baska] } = await ac(await makineKur());
+    const g = { isEmriId: i1!, kural: 'hedef-asimi' as const, eylem: 'sayim' as const, gerekce: 'ORN fazla parça çıktı, onaylı', ayrinti: 'Hedef 10, sayım 11' };
+    await kip('uretim-emirleri.terminal-hedef-asimi', 'gec');
+    await assert.rejects(o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, g)), (h: unknown) => h instanceof UygulamaHatasi && h.message === GEREKCE_ISTENMIYOR);
+    await kip('uretim-emirleri.terminal-hedef-asimi', 'sor');
+    try {
+      await assert.rejects(o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, { ...g, isEmriId: baska! })), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'BULUNAMADI');
+      await o().vt.tx((db) => terminalGecisYaz(db, operator.id, emir, g));
+      assert.deepEqual((await hamIzler(emir)).map((x) => [x.kural, x.kip, x.gerekce]), [['hedef-asimi', 'sor', 'ORN fazla parça çıktı, onaylı']]);
+    } finally { await kip('uretim-emirleri.terminal-hedef-asimi', 'gec'); }
+    await assert.rejects(o().vt.tx((db) => alismaKisiKartiYaz(db, operator.id, emir, { isEmriId: i1!, eylem: 'baslat' })), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'CAKISMA');
+    await kip('uretim-emirleri.terminal-kisi-karti', 'gec');
+    try {
+      await o().vt.tx((db) => alismaKisiKartiYaz(db, operator.id, emir, { isEmriId: i1!, eylem: 'baslat' }));
+      assert.deepEqual((await hamIzler(emir)).slice(1).map((x) => [x.kural, x.kip]), [['kisi-karti', 'gec']]);
+    } finally { await kip('uretim-emirleri.terminal-kisi-karti', 'durdur'); }
+  });
+
+  test('4273 G1: kurulum varsayılanları (çizim, yayın, talimat okundu Durdurur; öteki maddeler Uyarır)', async () => {
+    const satirlar = await o().sahip.sorgu<{ kod: string; etki: string }>("SELECT kod, etki FROM uretim_emirleri_hazirlik_maddesi WHERE sistem AND kod <> 'cnc' ORDER BY kod");
+    for (const x of satirlar) assert.equal(x.etki, ['cizim', 'yayin', 'talimat-okundu'].includes(x.kod) ? 'durdur' : 'gec', x.kod);
+  });
+
+  // ---------------- 4273 Test bakışı (tur 1) ----------------
+  test('4273 S1: okunamayan etki değeri gevşemez; gerekçe verilse de başlamaz, iz yok', async () => {
+    for (const ham of ['"xyz"', '5']) {
+      await o().sahip.sorgu('UPDATE ayar SET deger = $2::jsonb WHERE anahtar = $1', [AYRIM, ham]);
+      const { emir, ayrilmis } = await ayrimliEmir();
+      // Tanıma uymayan değer ayarlar modülünde okunurken hata atar; hiçbir yoldan Uyarır ya da Gerekçeyle geç'e dönmez.
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [ayrilmis], undefined, undefined, undefined, gecis('makine-ayrimi'))), ham);
+      assert.deepEqual(await hamIzler(emir), [], ham);
+      assert.equal((await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [emir]))?.durum, 'planli', ham);
+    }
+  });
+
+  test('4273 T4 + T5: madde etkisi eski sürümle 409; madde etkisi ve satır ucu üretim müdüründe 403 (yalnız yönetici)', async () => {
+    const y = await yonetici();
+    const surum = (await o().sahip.tek<{ surum: number }>("SELECT surum FROM uretim_emirleri_hazirlik_maddesi WHERE kod = 'takim-omru'"))!.surum;
+    await assert.rejects(o().vt.tx((db) => maddeEtkisiniDegistir(db, y, 'takim-omru', 'sor', surum - 1)),
+      (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'CAKISMA' && h.message === MADDE_DEGISTI);
+    assert.equal((await o().sahip.tek<{ etki: string }>("SELECT etki FROM uretim_emirleri_hazirlik_maddesi WHERE kod = 'takim-omru'"))?.etki, 'gec');
+    const mudur = await kisiEkle('mudur4273t5', 'uretim_muduru');
+    const yalnizYonetici = (h: unknown): boolean => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK' && h.message === YALNIZ_YONETICI;
+    await assert.rejects(o().vt.tx((db) => maddeEtkisiniDegistir(db, mudur, 'takim-omru', 'sor', surum)), yalnizYonetici);
+    await assert.rejects(o().vt.tx((db) => terminalKuraliniDegistir(db, mudur, AYRIM, 'gec', 'durdur')), yalnizYonetici);
+    assert.equal(await o().vt.okumaTx((db) => sistemAyariOku(db, AYRIM)), 'durdur');
+  });
+
+  test('4273 T7: gevşek sayısı açık maddeyi sayar (talimat okundu Uyarır +1), kapalı maddeyi saymaz', async () => {
+    const y = await yonetici();
+    const gevsek = async () => (await o().vt.okumaTx((db) => terminalKurallari(db, y))).gevsek;
+    const once = await gevsek();
+    await etkiYaz('talimat-okundu', 'gec');
+    try {
+      await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = false WHERE kod = 'talimat-okundu'");
+      assert.equal(await gevsek(), once, 'kapalı madde sayılmaz');
+      await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = true WHERE kod = 'talimat-okundu'");
+      assert.equal(await gevsek(), once + 1, 'açık madde sayılır');
+    } finally {
+      await etkiYaz('talimat-okundu', 'durdur');
+      await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = false WHERE kod = 'talimat-okundu'");
+    }
+  });
+
+  test('4273 H10: elle "hazır değil" işaretli uyaran madde Durdurur ve Gerekçeyle geç iken başlatmayı durdurur; Uyarır iken durdurmaz', async () => {
+    const eksikYaz = (isEmriId: number) => o().sahip.sorgu(
+      `INSERT INTO uretim_emirleri_hazirlik_onayi (is_emri_id, madde, olay, sistem_hali, gerekce, kisi_id) VALUES ($1, 'takim-omru', 'eksik', 'tamam', 'ORN takım kırık', $2)`,
+      [isEmriId, yoneticiId]);
+    try {
+      for (const etki of ['durdur', 'sor'] as const) {
+        const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+        await eksikYaz(i1!);
+        await etkiYaz('takim-omru', etki);
+        await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, undefined, undefined, undefined, undefined, gecis('hazirlik-maddesi'))), duzCakisma, etki);
+        assert.deepEqual(await hamIzler(emir), [], etki);
+      }
+      await etkiYaz('takim-omru', 'gec');
+      const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+      await eksikYaz(i1!);
+      await o().vt.tx((db) => emirBaslat(db, operator, emir));
+    } finally { await etkiYaz('takim-omru', 'gec'); }
+  });
+
+  // Özel madde (Risk u): görev bu iş emrine düşmüyorsa, bitmişse ya da madde kapalıysa başlatma durmaz; Uyarır'da iz yazılmaz.
+  const ozelMadde = async (ad: string, sira: number) => (await o().vt.tx(async (db) => ozelHazirlikMaddesiEkle(db, await yonetici(), { ad, kisa: 'ORN', sira, acik: true })))
+    .maddeler.find((m) => m.ad === ad)!;
+  const gorevYaz = async (madde: string, emir: number, isEmri: number | null) => (await o().sahip.tek<{ id: number }>(
+    `INSERT INTO projeler_gorev (proje_id, ad, plan_baslangic, plan_bitis, olusturan_id, hazirlik_maddesi, hazirlik_emri_id, hazirlik_is_emri_id)
+     VALUES ($1, 'ORN özel', current_date, current_date + 3, $2, $3, $4, $5) RETURNING id`, [projeId, yoneticiId, madde, emir, isEmri]))!.id;
+
+  test('4273 H4 + H5: Uyarır özel madde bitmemiş görevle başlar ve iz yazmaz; Durdurur iken görev bitti olunca başlar', async () => {
+    const m = await ozelMadde('ORN özel H45', 910);
+    const { uretimEmriId: emir, isEmriIdleri: [i1] } = await ac(await makineKur());
+    await gorevYaz(m.kod, emir, i1!);
+    await o().vt.tx((db) => emirBaslat(db, operator, emir));
+    assert.deepEqual(await hamIzler(emir), [], 'Uyarır: iz yok');
+    const { uretimEmriId: emir2, isEmriIdleri: [j1] } = await ac(await makineKur());
+    const gorev = await gorevYaz(m.kod, emir2, j1!);
+    await etkiYaz(m.kod, 'durdur');
+    try {
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir2)), duzCakisma);
+      await o().sahip.sorgu("UPDATE projeler_gorev SET durum = 'bitti', gercek_baslangic = current_date, gercek_bitis = current_date, ilerleme = 100 WHERE id = $1", [gorev]);
+      await o().vt.tx((db) => emirBaslat(db, operator, emir2));
+    } finally { await etkiYaz(m.kod, 'gec'); }
+  });
+
+  test('4273 H6 + H7 + H8: başka iş emrinin görevi durdurmaz; iş emrisiz görevde bu adım yapıldıysa durdurmaz; kapalı madde durdurmaz', async () => {
+    const m = await ozelMadde('ORN özel H678', 920);
+    await etkiYaz(m.kod, 'durdur');
+    try {
+      const a = await ac(await makineKur(), await makineKur());
+      await gorevYaz(m.kod, a.uretimEmriId, a.isEmriIdleri[1]!);
+      await o().vt.tx((db) => emirBaslat(db, operator, a.uretimEmriId, undefined, undefined, a.isEmriIdleri[0]));
+
+      const b = await ac(await makineKur(), await makineKur());
+      const gorev = await gorevYaz(m.kod, b.uretimEmriId, null);
+      await o().sahip.sorgu(`INSERT INTO projeler_gorev_adimi (gorev_id, sira, ad, hazirlik_is_emri_id) VALUES ($1, 1, 'ORN 1', $2), ($1, 2, 'ORN 2', $3)`,
+        [gorev, b.isEmriIdleri[0], b.isEmriIdleri[1]]);
+      await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, b.uretimEmriId, undefined, undefined, b.isEmriIdleri[0])), duzCakisma, 'adım yapılmadı');
+      await o().sahip.sorgu('UPDATE projeler_gorev_adimi SET yapildi = true, yapan_id = $2, an = now() WHERE gorev_id = $1 AND sira = 1', [gorev, yoneticiId]);
+      await o().vt.tx((db) => emirBaslat(db, operator, b.uretimEmriId, undefined, undefined, b.isEmriIdleri[0]));
+
+      const c = await ac(await makineKur());
+      await gorevYaz(m.kod, c.uretimEmriId, c.isEmriIdleri[0]!);
+      await o().sahip.sorgu('UPDATE uretim_emirleri_hazirlik_maddesi SET acik = false WHERE kod = $1', [m.kod]);
+      await o().vt.tx((db) => emirBaslat(db, operator, c.uretimEmriId));
+      assert.deepEqual(await hamIzler(c.uretimEmriId), []);
+    } finally { await etkiYaz(m.kod, 'gec'); }
+  });
+
+  test('4273 V1: makine devral yetkinlik Gerekçeyle geç iken gerekçesiz 409 (öteki iş durmaz), gerekçeyle devralır; Gerekçeyle geç ve Uyarır tek iz yazar', async () => {
+    const yetkinsiz = await kisiEkle('yetkinsiz4273v1', 'operator');
+    const makine = await makineKur();
+    const { uretimEmriId: tutan } = await ac(makine);
+    const { uretimEmriId: emir } = await ac(makine);
+    await o().vt.tx((db) => emirBaslat(db, operator, tutan, [makine]));
+    const kullanim = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_makine_kullanimi WHERE makine_id = $1 AND bitis IS NULL', [makine]))!.id;
+    await kip('uretim-emirleri.terminal-yetkinlik', 'sor');
+    try {
+      await assert.rejects(o().vt.tx((db) => makineDevral(db, yetkinsiz, emir, kullanim)), gecisReddi(['yetkinlik-yok']));
+      assert.ok(await o().sahip.tek('SELECT 1 FROM uretim_emirleri_makine_kullanimi WHERE id = $1 AND bitis IS NULL', [kullanim]), 'öteki iş sürer');
+      await o().vt.tx((db) => makineDevral(db, yetkinsiz, emir, kullanim, undefined, undefined, undefined, gecis('yetkinlik-yok')));
+      assert.deepEqual((await izler(emir)).map((x) => [x.kural, x.kip, x.eylem]), [['yetkinlik-yok', 'sor', 'devral']], 'ön denetim iz yazmaz, tek iz');
+      // Uyarır'da da devralma tek iz yazar.
+      const { uretimEmriId: ucuncu } = await ac(makine);
+      const kullanim2 = (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_makine_kullanimi WHERE makine_id = $1 AND bitis IS NULL', [makine]))!.id;
+      await kip('uretim-emirleri.terminal-yetkinlik', 'gec');
+      await o().vt.tx((db) => makineDevral(db, yetkinsiz, ucuncu, kullanim2));
+      assert.deepEqual((await hamIzler(ucuncu)).map((x) => [x.kural, x.kip]), [['yetkinlik-yok', 'gec']]);
+    } finally { await kip('uretim-emirleri.terminal-yetkinlik', 'durdur'); }
+  });
+
+  test('4273 V3 + V4: devamda yetkinlik (ve kapsam) Gerekçeyle geç iken gerekçesiz 409, gerekçeyle geçer, iz sor ve devam', async () => {
+    const yetkinsiz = await kisiEkle('yetkinsiz4273v3', 'operator');
+    // Yetkin olunan istasyonun merkezi kapsama girer (istasyonlar izinliIsMerkezleri): kapsam dışı kişi burada yetkinsiz de olur.
+    const kapsamli = await kisiEkle('kapsamli4273v4', 'operator');
+    const baskaMerkez = (await o().sahip.tek<{ id: number }>("INSERT INTO is_merkezi (kod, ad) VALUES ('KGMB', 'Başka merkez') RETURNING id"))!.id;
+    await o().sahip.sorgu('INSERT INTO kisi_is_merkezi (kisi_id, is_merkezi_id) VALUES ($1, $2)', [kapsamli.id, baskaMerkez]);
+    const durmus = async () => {
+      const { uretimEmriId: emir } = await ac(await makineKur());
+      await o().vt.tx((db) => emirBaslat(db, operator, emir));
+      await o().vt.tx((db) => emirDuraklat(db, operator, emir));
+      return emir;
+    };
+    const YETKINLIK = 'uretim-emirleri.terminal-yetkinlik', KAPSAM = 'uretim-emirleri.terminal-kapsam-disi';
+    const durumlar: [Kullanici, KuralGecisi['kurallar']][] = [[yetkinsiz, ['yetkinlik-yok']], [kapsamli, ['kapsam-disi', 'yetkinlik-yok']]];
+    for (const [kisi, kurallar] of durumlar) {
+      const emir = await durmus();
+      await kip(YETKINLIK, 'sor'); await kip(KAPSAM, 'sor');
+      try {
+        await assert.rejects(o().vt.tx((db) => emirDevam(db, kisi, emir)), gecisReddi(kurallar), kurallar.join());
+        await o().vt.tx((db) => emirDevam(db, kisi, emir, undefined, undefined, undefined, gecis(...kurallar)));
+        assert.deepEqual((await hamIzler(emir)).map((x) => [x.kural, x.kip]).sort(), kurallar.map((k) => [k, 'sor']).sort(), kurallar.join());
+        assert.ok((await izler(emir)).every((x) => x.eylem === 'devam'), kurallar.join());
+      } finally { await kip(YETKINLIK, 'durdur'); await kip(KAPSAM, 'durdur'); }
+    }
+    const emir = await durmus();
+    await assert.rejects(o().vt.tx((db) => emirDevam(db, kapsamli, emir, undefined, undefined, undefined, gecis('kapsam-disi', 'yetkinlik-yok'))),
+      (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK', 'Durdurur: bugünkü 403');
+  });
+});

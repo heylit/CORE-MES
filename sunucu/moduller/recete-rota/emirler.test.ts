@@ -351,12 +351,16 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     assert.equal(ip.durum, 200, JSON.stringify(ip.govde));
     assert.equal((await siparis(iptal)).emir.status, 'iptal');
 
-    const ana = await emirAc(20);
-    const parti = await istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${ana}/bol`, { adimSira: 1, adet: 5, surum: (await ayrinti(ana)).surum });
+    // 4282: partiler emrin bütün adedini alır; ana emir üst kayıt olur ve ekrana öyle gider.
+    const dagitilan = await emirAc(20);
+    const parti = await istek<{ altEmirIdleri: number[] }>('planlama_proje', 'POST', `/adimli-emirler/${dagitilan}/partilere-dagit`, { partiler: [{ adet: 5 }, { adet: 15 }], surum: (await ayrinti(dagitilan)).surum });
     assert.equal(parti.durum, 200, JSON.stringify(parti.govde));
-    const p = (await siparis(parti.govde.altEmirId)).emir;
-    assert.deepEqual([p.parentId, p.kol, p.qty], [String(ana), null, 5], 'adımın başından bölünen parti kol değildir');
+    const p = (await siparis(parti.govde.altEmirIdleri[0]!)).emir;
+    assert.deepEqual([p.parentId, p.kol, p.qty], [String(dagitilan), null, 5], 'adımın başından dağıtılan parti kol değildir');
+    const ust = (await siparis(dagitilan)).emir;
+    assert.deepEqual([ust.qty, ust.ustKayit], [0, true], 'ana emir üst kayıt');
 
+    const ana = await emirAc(20);
     const kolBol = await istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${ana}/bol`, { adimSira: 2, adet: 3, birlesmeOpNo: 30, surum: (await ayrinti(ana)).surum });
     assert.equal(kolBol.durum, 200, JSON.stringify(kolBol.govde));
     const k = (await siparis(kolBol.govde.altEmirId)).emir;
@@ -495,6 +499,21 @@ describe('recete-rota emir dilimi (gerçek PostgreSQL)', () => {
     const c = emirleriCevir([emir(1, 'bitti'), emir(2, 'bitti'), emir(3, 'bitti'), emir(4, 'basladi')], new Map([[1, 'tamamlandi'], [2, 'saglamsiz']])).orders;
     assert.deepEqual(c.map((x) => x.kapanisSonucu), ['tamamlandi', 'saglamsiz', null, undefined]);
     assert.equal('kapanisSonucu' in (emirleriCevir([emir(4, 'basladi')]).orders[0] ?? {}), false);
+  });
+
+  test('4282: üst kayıt (partilere dağıtılmış ana emir) ekrana ustKayit: true ile gider; öbür emirde alan yok', () => {
+    const temel = {
+      malzemeNo: 1, adet: 0, baslangic: null, teslim: null, oncelik: 3, aciklama: null, kaynakRotaRevizyonId: 7, emirTuru: 'seri',
+      acilma: '2030-01-01T00:00:00Z', bitis: null, ustEmirId: null, bolunmeSira: null, birlestigiEmirId: null, birlesmeOpNo: null, surum: 1, isEmirleri: [],
+    };
+    const c = emirleriCevir([
+      { ...temel, id: 1, emirNo: 'E1', durum: 'basladi', ustKayit: true },
+      { ...temel, id: 2, emirNo: 'E2', durum: 'planli', ustKayit: false },
+      { ...temel, id: 3, emirNo: 'E3', durum: 'planli' },
+    ]).orders;
+    assert.equal(c[0]?.ustKayit, true);
+    assert.equal('ustKayit' in (c[1] ?? {}), false);
+    assert.equal('ustKayit' in (c[2] ?? {}), false);
   });
 
   test('EMR-8: rotalı emrin bitmemiş adımları emirdeki iç ya da dış üretimiyle gider (UE-URY); biten adım ve rotasız emir gitmez', () => {

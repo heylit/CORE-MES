@@ -57,10 +57,16 @@ async function sunucu(page: Page) {
     for (const { komut: k } of s.satirlar) if (k.tur === 'sira') l = (k['sira'] as string[]).length === 0 ? null : k['sira'] as string[];
     return l;
   };
+  // 4288: taşıma komutu adımı komuttaki tezgâha koyar (saat aynı kalır).
+  const tasinmis = (o: Record<string, Is>): Record<string, Is> => {
+    const y = { ...o };
+    for (const { komut: k } of s.satirlar) if (k.tur === 'tasi' && y[k['isId'] as string]) y[k['isId'] as string] = { ...y[k['isId'] as string]!, m: k['tezgah'] as string };
+    return y;
+  };
   const ops = (): Record<string, Is> => {
     const l = sira();
-    if (l?.[0] !== 'S3') return ILK;
-    return { 'S3.a1': { job: 'S3', m: 'M1', S: 8, C: 14 }, 'S1.a1': { job: 'S1', m: 'M1', S: 14, C: 22 }, 'S2.a1': { job: 'S2', m: 'M2', S: 10, C: 18 } };
+    if (l?.[0] !== 'S3') return tasinmis(ILK);
+    return tasinmis({ 'S3.a1': { job: 'S3', m: 'M1', S: 8, C: 14 }, 'S1.a1': { job: 'S1', m: 'M1', S: 14, C: 22 }, 'S2.a1': { job: 'S2', m: 'M2', S: 10, C: 18 } });
   };
   const gorunum = () => calisma(ops(), sira() === null ? {} : { sira: sira() });
   const cevap = () => (s.satirlar.length === 0 ? { taslak: null, calisma: gorunum(), surum: 1 } : { taslak: { surum: s.surum, tabanSurum: 1, satirlar: s.satirlar }, calisma: gorunum(), surum: 1 });
@@ -74,6 +80,9 @@ async function sunucu(page: Page) {
     s.komutlar.push(k); s.satirlar.push({ komut: k, ne: k.tur === 'sira' ? 'Plan sırası değişti' : k.tur, t: 0, hata: null }); s.surum += 1;
     return json(r, cevap());
   });
+  await page.route('**/api/plan/taslagim/geri-al', (r) => { s.satirlar.pop(); s.surum += 1; return json(r, cevap()); });
+  // Taşıma önizlemesi yoksa Kokpit taşımayı doğrudan taslağa yazar (önizleme ayrı testte).
+  await page.route('**/api/plan/planlama-calismasi/is-tasi-onizlemesi*', (r) => json(r, null));
   await page.route('**/api/plan/taslagim/diz', (r) => { s.dizme += 1; s.satirlar.push({ komut: { tur: 'diz', isler: ['*'] }, ne: 'Plan yeniden dizildi', t: 0, hata: null }); s.surum += 1; return json(r, cevap()); });
   await page.route('**/api/plan/taslagim/degerlendirme', (r) => json(r, { is: '00000000-0000-4000-8000-000000004211' }));
   await page.route('**/api/plan/planlama-degerlendirmesi/*', (r) => json(r, {
@@ -182,3 +191,33 @@ for (const buyukYazi of [false, true]) {
     expect(ag.hatalar).toEqual([]);
   });
 }
+
+// 4288: emir satırı açılınca adımları görünür; adımın makinesi seçilince taşıma taslağa yazılır, Geri al eski makineye döndürür.
+test('Kokpit 4288: Plan sırasında adımın makinesi seçilir, taslağa yazılır; Geri al eski makineye döner; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const proje = bilgi.project.name;
+  test.setTimeout(90_000);
+  await page.addInitScript(() => { try { localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik'); } catch { /* yok */ } });
+  const s = await sunucu(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Emirler' }).click();
+  const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
+  await liste.locator('[data-ps-satir="k:S3"] .tc-tablo-ac-dugme').click();
+  const makine = liste.getByRole('combobox', { name: '1. adım makine' });
+  await expect(makine).toHaveValue('M1');
+  await expect(liste.getByRole('combobox', { name: '1. adım kaç parça' })).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4288-1-adimlar-${proje}.png` });
+  await makine.selectOption('M2');
+  await expect.poll(() => s.komutlar.map((k) => [k.tur, k['isId'], k['tezgah']])).toEqual([['tasi', 'S3.a1', 'M2']]);
+  await expect(kokpit.getByText('1 değişiklik · canlıya alınmadı')).toBeVisible();
+  await expect(makine).toHaveValue('M2');
+  await kokpit.getByLabel('Değişiklikleriniz').getByRole('button', { name: 'Geri al' }).click();
+  await expect(makine).toHaveValue('M1');
+  expect(ag.hatalar).toEqual([]);
+});
+

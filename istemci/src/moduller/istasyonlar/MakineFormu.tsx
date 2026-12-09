@@ -11,6 +11,7 @@ import { BAGLANTI_SECENEKLERI } from './etiketler.ts';
 import { KayitPenceresi } from './KayitPenceresi.tsx';
 import { KisiPaneli } from './KisiPaneli.tsx';
 import { MakineDurumuPaneli } from './MakineDurumuPaneli.tsx';
+import { UretimKaynagiAlani } from './UretimKaynagiAlani.tsx';
 import { useKayitIslemleri } from './kayitIslemleri.ts';
 
 export function MakineFormu({ kayit, kapat }: { kayit: SurumluMakine | null; kapat: () => void }) {
@@ -29,6 +30,8 @@ export function MakineFormu({ kayit, kapat }: { kayit: SurumluMakine | null; kap
     queryKey: anahtarlar.istasyonlar,
     queryFn: () => api.get<IstasyonlarCevabi>('/istasyonlar?pasifler=true'),
   });
+  const istasyonu = (istasyonlar.data?.istasyonlar ?? []).find((i) => i.id === kayit?.istasyonId);
+  const istasyonKaynagi = istasyonu === undefined ? null : { kaynak: istasyonu.sayimKaynagi ?? 'terminal', elle: istasyonu.elleGiris ?? true };
   const secenekler = (istasyonlar.data?.istasyonlar ?? []).map((i) => ({
     deger: String(i.id),
     baslik: `${i.kod} - ${i.ad}${i.aktif ? '' : ' (pasif)'}`,
@@ -55,10 +58,9 @@ export function MakineFormu({ kayit, kapat }: { kayit: SurumluMakine | null; kap
         <Girdi etiket="Tür" value={tur} onChange={(o) => turYaz(o.target.value)} />
         <Girdi etiket="Marka / model" value={markaModel} onChange={(o) => markaModelYaz(o.target.value)} />
         <Girdi etiket="Seri no" value={seriNo} onChange={(o) => seriNoYaz(o.target.value)} />
-        {kayit && (
-          <Girdi etiket="Üretim kaynağı" readOnly
-            value={kayit.uretimKaynagi == null ? 'İstasyona uy' : kayit.uretimKaynagi === 'smartes' ? 'SmartES' : 'Üretim Terminali'}
-            ipucu="Makine başına seçilir; seçilmemişse istasyonun kaynağı geçerlidir. Kaynak SmartES > Geçiş’ten değişir." />
+        {kayit && kayit.istasyonId !== null && (
+          <UretimKaynagiAlani istasyonId={kayit.istasyonId} makineId={kayit.id} kod={kayit.kod}
+            kaynak={kayit.uretimKaynagi ?? null} elle={kayit.uretimElle ?? null} istasyonKaynagi={istasyonKaynagi} />
         )}
         <Secim
           etiket="İstasyon"

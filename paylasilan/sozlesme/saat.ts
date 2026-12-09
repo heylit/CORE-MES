@@ -77,7 +77,7 @@ export const saatEmriCevabi = z.object({
   // Çalışan iş emrinin makinesi; yoksa istasyonun ilk makinesi; ikisi de yoksa null.
   tezgah: tezgahSemasi.nullable(),
   // Bitmemiş ilk iş emri; adet emrin adedidir. Hepsi bitmişse ve iş emirsiz emirde null.
-  siradaki: z.object({ opNo: z.number().int(), ad: z.string(), adet: z.number().int().positive() }).nullable(),
+  siradaki: z.object({ opNo: z.number().int(), ad: z.string(), adet: z.number().int().nonnegative() }).nullable(),
   // Emrin kalan malzeme ihtiyacı kullanılabilir stokla karşılanıyor mu; ihtiyaç verisi yoksa null (hazır diye uydurulmaz).
   malzemeHazir: z.boolean().nullable(),
   // İstasyondaki durumun başlangıcı (saatIstasyonuSemasi.durumBaslangic ile aynı kural).
@@ -163,7 +163,7 @@ export const saatSiradakiCevabi = z.object({
     emirNo: z.string(),
     opNo: z.number().int(),
     ad: z.string(),
-    adet: z.number().int().positive(),
+    adet: z.number().int().nonnegative(),
     baslangic: zamanSemasi,
     tezgah: z.string().nullable(),
   }).nullable(),

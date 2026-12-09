@@ -43,7 +43,7 @@ export function DurumSeridi({ oz, is, since, uyari }: { oz: DurumOzeti; is: Is; 
         </span>
       </span>
       {is.empty ? null : <span className="tc-ay1-ds-adet"><b>{a.adet}</b><small>{a.kalan}</small></span>}
-      {uyari ? <button type="button" className="tc-ay1-ds-unlem" onClick={uyari} aria-label="Uyarı var · Bilgiler'i aç" title="Uyarı var"><Simge ad="alert" boyut="k" /></button> : null}
+      {uyari ? <button type="button" className="tc-ay1-ds-unlem" onClick={uyari} aria-label="Uyarı var · bildirimleri aç" title="Uyarı var"><Simge ad="alert" boyut="k" /></button> : null}
     </div>
   );
 }

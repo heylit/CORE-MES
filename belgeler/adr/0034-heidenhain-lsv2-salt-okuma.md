@@ -89,3 +89,7 @@ yalnız okumayı kapsamalıdır.
   kumandada denenmedi. DIAGNOSTICS düzeyinin parolasız açılıp açılmadığı bilinmiyor (açılmazsa yalnız saat boş kalır).
 - `C_DC` ve `R_DI` biçimi, alt klasör bayrağı (0x20) ve takım tablosu kodu 20'nin (biçim hatası) nedeni pyLSV2 kaynağından alındı;
   gerçek kumandada denenmedi.
+
+## Ek (08.12.2026, kart 4289)
+- Karar 7'nin "üretim kaydına, sayıma işlenmez" bölümü ADR 0033 Ek 3 ile değişir: okunan değer örnek makine terminalinde operatör onayıyla
+  `uretim-emirleri` komutlarından üretim emrine yazılabilir. Kumandaya yazma yoktur; LSV2 salt okuma kuralları aynen geçerlidir.

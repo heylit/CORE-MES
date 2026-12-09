@@ -1,3 +1,5 @@
+import { KONTROL_DISI_TIPI_ILETISI, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
+import { ON_ROTA_KONTROL_DIS_TURLERI } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import { YENI_ADIM_VARSAYILANI } from '#paylasilan/sozlesme/rota.ts';
 import type { Bagimlilik, GerceklesenKaynagi, GerceklesenTuru, KontrolNoktasi, MakineKullanimi, ParametreDegeri, ParametreDegerleri, ParametreTuru, RevizyonDurumu, RevizyonKomutu, SablonSahneHareketi, SartnameKapsami, TalimatAsamasi } from '#paylasilan/sozlesme/rota.ts';
 import { oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
@@ -177,6 +179,8 @@ export interface TaslakAdimi {
   ayarSuresiDk: number | null;
   birimSureDk: number | null;
   terminGun: number | null;
+  // 4298: fason sonrası kontrol dış adımı; gelmeyen alan false.
+  kontrolDisi?: boolean;
   bagimlilik: Bagimlilik;
   devirAdedi: number | null;
   makineKullanimi: MakineKullanimi;
@@ -206,8 +210,16 @@ export function taslakDenetle(
       if (gorulen.has(a.opNo)) return { alan: `${alan}.opNo`, ileti: `OP ${a.opNo} iki kez kullanılamaz.` };
       gorulen.add(a.opNo);
     }
-    // Fason adım dakikayla değil takvim günüyle ölçülür (FS4 a); fason olmayan adımın termini yoktur.
-    if (a.kaynak?.tur === 'fason') {
+    // Fason adım dakikayla değil takvim günüyle ölçülür (FS4 a); fason olmayan adımın termini yoktur. Kontrol dış adımı (4298) da
+    // günle ölçülür: işi kalite ya da firma yapar, atölyede kaynağı ve süresi yoktur.
+    if (a.kontrolDisi === true) {
+      if (a.kaynak !== null) return { alan: `${alan}.kaynak`, ileti: 'Dış kontrol adımında makine, kişi, istasyon ya da fason firma seçilmez.' };
+      if (a.ayarSuresiDk !== null || a.birimSureDk !== null) {
+        return { alan: `${alan}.ayarSuresiDk`, ileti: 'Dış kontrol adımında ayar ve birim süre girilmez; gün girilir.' };
+      }
+      if (a.adaylar.length > 0) return { alan: `${alan}.adaylar`, ileti: 'Dış kontrol adımında aday makine ya da kişi olmaz.' };
+      if (a.makineKullanimi !== 'tek') return { alan: `${alan}.makineKullanimi`, ileti: 'Dış kontrol adımında paralel bölme olmaz.' };
+    } else if (a.kaynak?.tur === 'fason') {
       if (a.ayarSuresiDk !== null || a.birimSureDk !== null) {
         return { alan: `${alan}.ayarSuresiDk`, ileti: 'Fason adımda ayar ve birim süre girilmez; termin günü girilir.' };
       }
@@ -215,7 +227,7 @@ export function taslakDenetle(
       if (a.adaylar.length > 0) return { alan: `${alan}.adaylar`, ileti: 'Fason adımda aday makine ya da kişi olmaz; işi firma yapar.' };
       if (a.makineKullanimi !== 'tek') return { alan: `${alan}.makineKullanimi`, ileti: 'Fason adımda paralel bölme olmaz.' };
     } else if (a.terminGun !== null) {
-      return { alan: `${alan}.terminGun`, ileti: 'Termin günü yalnız fason adımda girilir.' };
+      return { alan: `${alan}.terminGun`, ileti: 'Termin günü yalnız fason ve dış kontrol adımında girilir.' };
     }
     if ((a.bagimlilik === 'akisli') !== (a.devirAdedi !== null)) {
       return { alan: `${alan}.devirAdedi`, ileti: 'Devir adedi yalnız akışlı adımda ve orada zorunludur.' };
@@ -272,6 +284,8 @@ export interface HazirlikAdimi {
   // 1737 c: aday kaynakların kendi süreleri, adaylarAktif ile aynı sırada. Verilmezse aday süresi denetlenmez (eski çağıran).
   adaySureleri?: readonly { ayarSuresiDk: number | null; birimSureDk: number | null }[];
   fason: boolean;
+  // 4298: dış kontrol adımı süresizdir; günü fason gibi isteğe bağlıdır.
+  kontrolDisi?: boolean;
   makineKullanimi: MakineKullanimi;
   ayarSuresiDk: number | null;
   birimSureDk: number | null;
@@ -321,7 +335,7 @@ function adimHatalari(a: HazirlikAdimi): string[] {
   if (a.fason && (a.adaylarAktif.length > 0 || a.makineKullanimi !== 'tek')) h.push(`OP ${a.opNo}: fason adımda aday kaynak ve paralel bölme olmaz.`);
   if (a.adaylarAktif.includes(false)) h.push(`OP ${a.opNo}: aday kaynaklardan biri kullanımda değil.`);
   // Fason adımın termini isteğe bağlıdır: boşsa plan süreyi satın almadaki geçmiş teslimattan ya da varsayılandan alır.
-  if (a.fason) return h;
+  if (a.fason || a.kontrolDisi === true) return h;
   if (a.birimSureDk === null) h.push(`OP ${a.opNo}: işlem süresi girilmeli; hazırlık ve değişim 0 olabilir.`);
   if (a.ayarSuresiDk === null) h.push(`OP ${a.opNo}: hazırlık süresi girilmeli; yoksa 0 yazın.`);
   if (a.ayar === true && (a.ayarDk ?? null) === null) h.push(`OP ${a.opNo}: ayar işaretli; ayar süresi girilmeli.`);
@@ -441,6 +455,31 @@ export function akisiCikar(
     }
     return { opNo: a.opNo, tuketir, cikti };
   });
+}
+
+/* ---------------- adımın giriş ve çıkış yeri (4248 R) ---------------- */
+
+// Varsayılan yer parçanın durduğu fiziksel yerdir: istasyon, ara alan, raf gözü ya da depo zemini. Kabul, fason, hurda, karantina, yolda,
+// sevkiyat ve kişi konumları akışın kendi yerleridir, seçilmez. Yeni seçilen yer kullanımda olmalı; var olan seçimde pasif yer taslakta
+// kalır (akış kopyayı okurken bugünkü durumuna yeniden bakar).
+export const ADIM_YERI_TURLERI: readonly string[] = ['istasyon', 'ara_alan', 'raf_gozu', 'depo_zemini'];
+export interface AdimYeri { kod: string; tur: string; aktif: boolean }
+export function adimYeriDenetle(
+  adimlar: readonly { girisKonumId: number | null; cikisKonumId: number | null }[],
+  g: { yerler: ReadonlyMap<number, AdimYeri>; yeniSecim: (i: number, alan: 'girisKonumId' | 'cikisKonumId') => boolean },
+): CiktiHatasi | null {
+  for (const [i, a] of adimlar.entries()) {
+    for (const alanAdi of ['girisKonumId', 'cikisKonumId'] as const) {
+      const id = a[alanAdi];
+      if (id === null || !g.yeniSecim(i, alanAdi)) continue;
+      const alan = `adimlar.${i}.${alanAdi}`;
+      const y = g.yerler.get(id);
+      if (!y) return { ileti: 'Yer bulunamadı.', alan };
+      if (!ADIM_YERI_TURLERI.includes(y.tur)) return { ileti: `${y.kod}: adımın yeri yalnız istasyon, ara alan, raf gözü ya da depo zemini olur.`, alan };
+      if (!y.aktif) return { ileti: `${y.kod} kullanımda değil.`, alan };
+    }
+  }
+  return null;
 }
 
 /* ---------------- ara adım çıktısı (3320 a) ---------------- */
@@ -1195,7 +1234,12 @@ export interface PatlamisSatir {
 // Kökün rotası, bileşenlerinden rotası verilenlerin rotalarıyla yinelemeli açılır; rotası verilmeyen bileşen satın alınan ya da stoktan
 // gelen malzemedir ve adımın bileşeni olarak kalır. Sıra: her düğümün alt düğümleri (tüketen adım sırasıyla) kendisinden önce gelir.
 // Birim çarpanı kökün 1 adedi için düğümden kaç adettir; bileşen firesi adet çarpanına girmez (fire adımın fire payıyla karşılanır).
-export function rotaPatlat(kokMalzemeId: number, rotalar: ReadonlyMap<number, PatlatmaRotasi>): { satirlar: PatlamisSatir[] } | { ileti: string; yol?: number[] } {
+// Sınır (4309, seçilen seviye) ağacın tamamı kurulduktan sonra uygulanır: döngü ve katman iletisi seviyeden bağımsız aynı kalır. Sınırın
+// altındaki en üst parça açılmaz, tüketen adımın bileşeni olarak kalır (rotası olmayan bileşen gibi); kesilenler bu parçalardır.
+export interface KesilenParca { dugum: string; malzemeId: number; tuketenDugum: string; tuketenOpNo: number }
+export function rotaPatlat(
+  kokMalzemeId: number, rotalar: ReadonlyMap<number, PatlatmaRotasi>, sinir?: number,
+): { satirlar: PatlamisSatir[]; derinlik: number; kesilenler: KesilenParca[] } | { ileti: string; yol?: number[] } {
   const satirlar: Omit<PatlamisSatir, 'sira'>[] = [];
   let hata: { ileti: string; yol?: number[] } | null = null;
   const ac = (malzemeId: number, dugum: string, katman: number, carpan: number, yol: readonly number[], tuketen: { dugum: string; opNo: number } | null): void => {
@@ -1224,7 +1268,17 @@ export function rotaPatlat(kokMalzemeId: number, rotalar: ReadonlyMap<number, Pa
   if (!rotalar.has(kokMalzemeId)) return { ileti: 'Kök ürünün rotası yok.' };
   ac(kokMalzemeId, '0', 0, 1, [kokMalzemeId], null);
   if (hata !== null) return hata;
-  return { satirlar: satirlar.map((x, i) => ({ ...x, sira: i + 1 })) };
+  const derinlik = Math.max(0, ...satirlar.map((x) => x.katman));
+  const kesilenler = new Map<string, KesilenParca>();
+  if (sinir !== undefined) {
+    for (const x of satirlar) {
+      if (x.katman === sinir + 1 && x.tuketenDugum !== null && x.tuketenOpNo !== null) {
+        kesilenler.set(x.dugum, { dugum: x.dugum, malzemeId: x.malzemeId, tuketenDugum: x.tuketenDugum, tuketenOpNo: x.tuketenOpNo });
+      }
+    }
+  }
+  const kalan = sinir === undefined ? satirlar : satirlar.filter((x) => x.katman <= sinir);
+  return { satirlar: kalan.map((x, i) => ({ ...x, sira: i + 1 })), derinlik, kesilenler: [...kesilenler.values()] };
 }
 
 // Aynı revizyon kümesi aynı patlatmayı verir: özet düğümlerin malzeme:revizyon çiftlerinin sıralı listesidir.
@@ -1499,7 +1553,7 @@ export interface OnRotaAdimGirdisi {
   dis: { islem: string; tur: string } | null;
 }
 export interface OnRotaBilesenGirdisi { malzemeId: number; miktar: number }
-export interface OnRotaTipi { ad: string; aktif: boolean }
+export interface OnRotaTipi { ad: string; aktif: boolean; kod: string; grup: string | null }
 export interface OnRotaAdimi {
   // Ön rotadaki OP numarası; rota kendi numarasını verir, eşleme aktarım cevabında döner.
   onRotaOpNo: number;
@@ -1509,6 +1563,8 @@ export interface OnRotaAdimi {
   ayarDk: number | null;
   islemDk: number | null;
   makineIdleri: number[];
+  // 4298: ön rotada dış türü GKK ya da kaynağında muayene olan operasyon; rotada kaynaksız, süresiz dış kontrol adımı olur.
+  kontrolDisi: boolean;
 }
 export interface OnRotaHatasi { alan: string; ileti: string }
 
@@ -1531,15 +1587,19 @@ export function onRotaAdimlariniKur(
     const makineler = [...new Set(a.makineIdleri)];
     if (a.dis !== null && makineler.length > 0) hatalar.push({ alan: `${yer}.makineIdleri`, ileti: `${op}: dış operasyonun makinesi olmaz.` });
     if (makineler.length > ON_ROTA_AZAMI_ADAY) hatalar.push({ alan: `${yer}.makineIdleri`, ileti: `${op}: en çok ${String(ON_ROTA_AZAMI_ADAY)} makine seçilebilir.` });
+    const kontrolDisi = a.dis !== null && (ON_ROTA_KONTROL_DIS_TURLERI as readonly string[]).includes(a.dis.tur);
+    if (kontrolDisi && tip !== undefined && !kontrolTipiMi(tip)) hatalar.push({ alan: `${yer}.operasyonTipiId`, ileti: `${op}: ${KONTROL_DISI_TIPI_ILETISI}` });
     if (a.operasyonTipiId === null || tip === undefined || ad === '') continue;
     sonuc.push({
       onRotaOpNo: a.opNo,
       operasyonTipiId: a.operasyonTipiId,
       ad,
-      kaynak: a.dis !== null ? { tur: 'fason', id: null } : a.istasyonId === null ? null : { tur: 'istasyon', id: a.istasyonId },
-      ayarDk: a.ayarDk,
-      islemDk: a.birimDk,
+      kaynak: kontrolDisi ? null : a.dis !== null ? { tur: 'fason', id: null } : a.istasyonId === null ? null : { tur: 'istasyon', id: a.istasyonId },
+      // Dış kontrol adımının süresi yoktur (ön rotada girilmiş olsa da rotaya geçmez); beklemesi rotada gün olarak girilir.
+      ayarDk: kontrolDisi ? null : a.ayarDk,
+      islemDk: kontrolDisi ? null : a.birimDk,
       makineIdleri: a.dis !== null ? [] : makineler,
+      kontrolDisi,
     });
   }
   const gorulen = new Set<number>();

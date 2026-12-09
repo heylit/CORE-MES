@@ -3,13 +3,14 @@ import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { Dugme, DurumKutusu, Pencere, Rozet, Tablo, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCmmPlani } from './veri.ts';
+import { balonSinirYazisi } from './kurallar.ts';
 
 // CMM-2 ölçüm planı raporu (1439 a): CMM programcısına balonlardan iş listesi. Özellik ve nokta sayısı öneridir; hizalama ve prob seçimi
 // geometri ister, programcıya kalır. Yazdırılır.
 const SUTUNLAR: Sutun<KmCmmPlanSatiri>[] = [
   { anahtar: 'no', baslik: 'Balon', hucre: (s) => s.no, hizala: 'sag', mono: true },
   { anahtar: 'nominal', baslik: 'Nominal', hucre: (s) => s.nominal, mono: true },
-  { anahtar: 'sinir', baslik: 'Sınır', hucre: (s) => (s.alt !== null && s.ust !== null ? `${s.alt} – ${s.ust}` : s.tolerans ?? '—'), mono: true, kirilmaz: true },
+  { anahtar: 'sinir', baslik: 'Sınır', hucre: (s) => (balonSinirYazisi(s) ?? s.tolerans ?? '—'), mono: true, kirilmaz: true },
   { anahtar: 'ozellik', baslik: 'Ölçüm özelliği', hucre: (s) => s.ozellik },
   { anahtar: 'uydurma', baslik: 'Uydurma', hucre: (s) => s.uydurma ?? '—' },
   { anahtar: 'nokta', baslik: 'En az nokta', hucre: (s) => s.enAzNokta ?? '—', hizala: 'sag', mono: true },

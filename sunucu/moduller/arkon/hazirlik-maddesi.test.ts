@@ -128,7 +128,7 @@ describe('arkon iş emrine özel hazırlık maddesi (2227, gerçek PostgreSQL)',
     const hazirlikOku = async (id: number) => hazirlikCevabi.parse((await istek('yonetici', 'GET', `/adimli-emirler/${String(id)}/hazirlik`)).govde);
     const matris = async () => (await hazirlikOku(e.uretimEmriId)).maddeler.find((x) => x.madde === 'talimat');
     assert.equal((await hazirlikOku(e.uretimEmriId)).maddeler.find((x) => x.madde === 'ek-madde')?.durum, 'gerekmez', 'Ek madde sütunu kapalı: sayılmaz');
-    assert.deepEqual(await matris(), { madde: 'talimat', durum: 'eksik', muafTutulur: false, isEmriDuzeyi: true });
+    assert.deepEqual(await matris(), { madde: 'talimat', durum: 'eksik', muafTutulur: false, isEmriDuzeyi: true, etki: 'gec' });
     const adimListesi = async () => adimDurumuCevabi.parse((await istek('yonetici', 'GET', `/adimli-emirler/${String(e.uretimEmriId)}/adim-durumu`)).govde)
       .adimlar[0]?.liste ?? [];
     assert.deepEqual((await adimListesi()).map((x) => [x.ad, x.asama, x.ekleyenAdi]), [

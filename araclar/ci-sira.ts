@@ -14,7 +14,8 @@ import { testPlani } from './teslim-vt.ts';
 // koşar; istemcisi değişen plan modülü 207 sunucu dosyasını iki kez sırayla koşturup işi 30 dk sınırına düşürüyordu (#3031).
 // Sıra denetimi bir yoklamadır: koşu başına en çok SIRA_DOSYA_SINIRI Node dosyası, tohumun karıştırdığı sıranın başından;
 // iki koşu iki tohumla farklı dosyalar seçer. Düz sıradaki tam etki kümesi sunucu-test işinde koşar.
-export const SIRA_DOSYA_SINIRI = 80;
+// Sınır, sıra işini CI'ın en uzun işi olmaktan çıkarır (dosya başına ~13 sn, 4339); iki tohum yine 80'e kadar farklı dosya yoklar.
+export const SIRA_DOSYA_SINIRI = 40;
 
 export const yalnizIstemciMi = (dosyalar: readonly string[]): boolean =>
   dosyalar.length > 0 && dosyalar.every((f) => f.startsWith('istemci/') || f.startsWith('ekran-testleri/'));

@@ -29,8 +29,11 @@ export function aramaDizini(sayfalar: readonly Sayfa[], menuler: readonly Ikinci
     const menuGrubu: string = s.grup;
     dizin.push({ anahtar: s.yol, baslik: s.baslik, ust: null, grup: null, kokAdi: kok, menuGrubu, yol: s.yol, simge: s.simge });
     for (const { m, grup } of maddeler) {
-      if (m.yol === s.yol) continue;
-      dizin.push({ anahtar: `${s.yol}#${m.anahtar}`, baslik: m.baslik, ust: s.baslik, grup, kokAdi: null, menuGrubu, yol: m.yol, simge: m.simge });
+      if (m.yol !== s.yol) dizin.push({ anahtar: `${s.yol}#${m.anahtar}`, baslik: m.baslik, ust: s.baslik, grup, kokAdi: null, menuGrubu, yol: m.yol, simge: m.simge });
+      // Sekmeli maddenin sekmeleri eski sayfa adlarıdır (4246): "Genel gider" yazan Maliyet > Genel gider sekmesini bulur.
+      for (const b of m.bolumler ?? []) {
+        dizin.push({ anahtar: `${s.yol}#${m.anahtar}#${b.anahtar}`, baslik: b.baslik, ust: s.baslik, grup: m.baslik, kokAdi: null, menuGrubu, yol: b.yol, simge: b.simge });
+      }
     }
   }
   return dizin;

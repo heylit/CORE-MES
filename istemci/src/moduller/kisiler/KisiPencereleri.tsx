@@ -2,7 +2,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { eskiSurumMu } from '#paylasilan/hata.ts';
 import type {
-  HesapAcCevabi, HesapGovdesi, KisiDuzenleGovdesi, KisiOzeti, PersonelCevabi, ParolaGovdesi, PinVerGovdesi, RollerCevabi,
+  HesapAcCevabi, HesapGovdesi, KisiDuzenleGovdesi, KisiOzeti, PersonelCevabi, ParolaGovdesi, PinVerCevabi, PinVerGovdesi, RollerCevabi,
 } from '#paylasilan/sozlesme/kisiler.ts';
 import type { KendiParolaGovdesi } from '#paylasilan/sozlesme/oturum.ts';
 import { BilgiListesi, Dugme, DurumKutusu, Girdi, Pencere, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
@@ -212,18 +212,18 @@ function tekrarHatasi(parola: string, tekrar: string): string | undefined {
   return tekrar !== '' && tekrar !== parola ? 'Parolalar aynı değil.' : undefined;
 }
 
-// Verilen PIN geçicidir: kişi ilk girişte kendi PIN'ini belirler. Açık oturumları kapanır.
+// Geçici PIN sunucuda üretilir ve bir kez gösterilir; kişi ilk girişte kendi PIN'ini belirler. Açık oturumları kapanır.
 export function PinPenceresi({ kisi, kapat }: { kisi: KisiOzeti; kapat: () => void }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
-  const [pin, pinYaz] = useState('');
+  const [pin, pinYaz] = useState<string | null>(null);
 
   const ver = useMutation({
-    mutationFn: () => api.post<unknown>(`/kisiler/${kisi.id}/pin-ver`, { pin, surum: kisi.surum } satisfies PinVerGovdesi),
-    onSuccess: () => {
+    mutationFn: () => api.post<PinVerCevabi>(`/kisiler/${kisi.id}/pin-ver`, { surum: kisi.surum } satisfies PinVerGovdesi),
+    onSuccess: (cevap) => {
       void istemci.invalidateQueries({ queryKey: anahtarlar.kisiler });
-      bildir('tamam', 'Geçici PIN verildi. Kişi ilk girişte kendi PIN\'ini belirleyecek.');
-      kapat();
+      bildir('tamam', 'Geçici PIN verildi.');
+      pinYaz(cevap.pin);
     },
     onError: (hata) => {
       eskiyseYenile(istemci, hata);
@@ -231,32 +231,20 @@ export function PinPenceresi({ kisi, kapat }: { kisi: KisiOzeti; kapat: () => vo
     },
   });
 
+  if (pin !== null) return <GeciciPinSonucu baslik={`Geçici PIN: ${kisi.ad}`} kullaniciAdi={kisi.kullaniciAdi} pin={pin} kapat={kapat} />;
+
   return (
     <Form
       baslik={`${kisi.pinVar ? 'Yeni PIN ver' : 'PIN ver'}: ${kisi.ad}`}
-      gonder="PIN ver"
+      gonder="Geçici PIN üret"
       kapat={kapat}
       gonderiliyor={ver.isPending}
-      hazir={/^[0-9]{6}$/.test(pin)}
+      hazir
       onGonder={() => ver.mutate()}
     >
-      {!kisi.pinVar && (
-        <p className="tc-personel-not">
-          Bu kişi şu an parolayla giriyor. PIN verilince parolası çalışmaz; giriş ekranında PIN ile girer ve ilk girişte kendi PIN'ini belirler.
-        </p>
-      )}
-      <Girdi
-        etiket="Geçici PIN"
-        ipucu="6 rakam. Kişiye iletin; ilk girişte kendi PIN'ini belirleyecek. Bundan sonra parolayla giremez."
-        type="password"
-        inputMode="numeric"
-        pattern="[0-9]{6}"
-        maxLength={6}
-        required
-        value={pin}
-        onChange={(o) => pinYaz(o.target.value.replace(/\D/g, '').slice(0, 6))}
-        autoComplete="new-password"
-      />
+      {kisi.pinVar
+        ? <p className="tc-personel-not">Kişinin bugünkü PIN'i çalışmaz olur ve açık oturumları kapanır. Sistem yeni bir geçici PIN üretir; kişi ilk girişte kendi PIN'ini belirler.</p>
+        : <p className="tc-personel-not">Bu kişi şu an parolayla giriyor. PIN verilince parolası çalışmaz; giriş ekranında PIN ile girer. Sistem geçici PIN üretir; kişi ilk girişte kendi PIN'ini belirler.</p>}
     </Form>
   );
 }

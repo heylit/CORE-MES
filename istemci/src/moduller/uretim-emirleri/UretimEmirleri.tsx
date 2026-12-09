@@ -80,7 +80,8 @@ const sutunlar = (resimler: ReadonlyMap<number, KucukResim>, smartes: SmartesSut
       return <><Rozet ton={d.ton}>{d.etiket}</Rozet>{e.bekletme && <> <Rozet ton="uyari">Beklemede</Rozet></>}{e.rotaBekliyor === true && <> <Rozet ton="uyari">Rota bekliyor</Rozet></>}</>;
     } },
   // Planlamada en çok bakılan tarihler ilk ekranda, Durum'un hemen ardından (4081-2); termin telefon kartında da görünür.
-  { anahtar: 'termin', kartta: true, baslik: 'Termin', kirilmaz: true, sirala: true, csv: (e) => e.termin ?? null, hucre: (e) => (e.termin == null ? YOK : tarihMetni(e.termin)) },
+  { anahtar: 'termin', kartta: true, baslik: 'Termin', kirilmaz: true, sirala: true, csv: (e) => e.termin ?? null,
+    suzgecMetni: (e) => (e.termin == null ? null : tarihMetni(e.termin)), hucre: (e) => (e.termin == null ? YOK : tarihMetni(e.termin)) },
   zamanSutunu('planBaslangic', 'Planlanan başlangıç', (e) => e.planBaslangic ?? null),
   zamanSutunu('planBitis', 'Planlanan bitiş', (e) => e.planBitis ?? null),
   { anahtar: 'adet', kartta: true, baslik: 'Emir adedi', hizala: 'sag', mono: true, kirilmaz: true, sirala: true, hucre: (e) => e.adet },
@@ -145,8 +146,13 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const [durum, setDurum] = useState<EmirDurumu | ''>('');
   const [cip, setCip] = useState<AcikCip>('');
   const [sayfa, setSayfa] = useState(1);
-  const araHam = (adres.get('ara') ?? '').trim();
-  const ara = araHam.toLocaleLowerCase('tr-TR');
+  const araGirdi = adres.get('ara') ?? '';
+  const araHam = araGirdi.trim();
+  // 4284: tablo araması adreste tutulur; açık ve biten emirler aynı aramayı paylaşır ("Bitenlerde ara").
+  const araYaz = (d: string) => {
+    setSayfa(1);
+    adresYaz((a) => { const y = new URLSearchParams(a); if (d === '') y.delete('ara'); else y.set('ara', d); return y; }, { replace: true });
+  };
   const gorunumSec = (g: Gorunum) => {
     setDurum('');
     setCip('');
@@ -187,7 +193,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   });
   const tumAcik = liste.data?.emirler ?? [];
   const secilenCip = cip === 'beklemede' ? BEKLEMEDE : cip === 'parca-rev' ? PARCA_REV_SECILMEMIS : ACIK_CIPLER.find((c) => c.deger === cip) ?? ACIK_CIPLER[0]!;
-  const emirler = tumAcik.filter(secilenCip.uyar).filter((e) => ara === '' || `${e.emirNo} ${e.parcaNo} ${e.parcaAd}`.toLocaleLowerCase('tr-TR').includes(ara));
+  const emirler = tumAcik.filter(secilenCip.uyar);
   const sorgu = gorunum === 'acik' ? liste : bitenler;
   const gorunen = gorunum === 'acik' ? emirler : bitenler.data?.satirlar ?? [];
   const resimler = useKucukResimler('malzemeler', gorunen.flatMap((e) => (e.malzemeNo == null ? [] : [e.malzemeNo])));
@@ -195,9 +201,13 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
   const smartesGorur = gorunum === 'acik' && ADIMLI_OKUMA_ISLEMLERI.some((i) => islemler.includes(i));
   const smartes = useSmartesRozetleri(smartesGorur ? emirler.map((e) => e.id) : [], smartesGorur);
   const acikSutunlari = sutunlar(resimler, smartesGorur ? smartes : null, true);
-  const izgara = useIzgaraListesi({ anahtar: IZGARA, sutunlar: acikSutunlari, satirlar: emirler, siraDegeri: SIRA_DEGERLERI });
+  const izgara = useIzgaraListesi({
+    anahtar: IZGARA, sutunlar: acikSutunlari, satirlar: emirler, siraDegeri: SIRA_DEGERLERI, degerListesi: true,
+    arama: { deger: araGirdi, degistir: araYaz, etiket: 'Emirlerde ara', yerTutucu: 'Emir, malzeme, durum, istasyon' },
+  });
 
-  // 4133: durum çipleri ve sayaç tablonun araç satırının solundadır; tablo üstü tek satır kalır.
+  // 4133: durum çipleri ve sayaç tablonun araç satırının solundadır; ayrı süzgeç ya da düğme satırı yoktur. 4284: "Emirlerde ara" da
+  // araç satırındadır, çiplerin yanına sığmazsa altlarına iner.
   const acikCipler = (
     <div className="tc-tablo-cipler tc-emir-durum-cipleri" role="group" aria-label="Duruma göre süz">
       {ACIK_CIPLER.map((c) => (
@@ -260,9 +270,9 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
                   <span className="tc-emir-sayac" role="status">{izgara.satirlar.length === emirler.length ? `${emirler.length} açık emir` : `${izgara.satirlar.length} / ${emirler.length} açık emir`}</span>
                 </>
               ),
-              gorunum: izgara.gorunum, csv: { ad: 'uretim-emirleri', satirlar: izgara.satirlar },
+              gorunum: izgara.gorunum, csv: { ad: 'uretim-emirleri', satirlar: izgara.satirlar }, arama: izgara.arama,
             }} />
-          {ara !== '' && emirler.length === 0 && (
+          {araHam !== '' && izgara.satirlar.length === 0 && (
             <Dugme simge="search" onClick={() => gorunumSec('bitenler')}>Bitenlerde ara</Dugme>
           )}
         </>
@@ -270,7 +280,7 @@ export function UretimEmirleri({ emirAcma }: { emirAcma?: EmirAcmaYuvasi }) {
       {gorunum === 'bitenler' && bitenler.data && (
         // Bitenler sunucuda sayfalıdır: sıralama ve sütun süzgeci yalnız görünen sayfaya uyacağı için yoktur; düzen açık listeyle ortaktır.
         <Tablo etiket="Biten üretim emirleri" kip="kayit" serit={seritTonu} sutunlar={sutunlar(resimler, null, false)} satirlar={bitenler.data.satirlar} satirAnahtari={(e) => e.id}
-          izgara={{ anahtar: IZGARA }} arac={{ sol: bitenCipler, gorunum: { anahtar: IZGARA } }}
+          izgara={{ anahtar: IZGARA }} arac={{ sol: bitenCipler, gorunum: { anahtar: IZGARA }, arama: { deger: araGirdi, degistir: araYaz, etiket: 'Bitenlerde ara', yerTutucu: 'Emir no, malzeme' } }}
           satirSec={(e) => { void yonlendir(`/uretim-emirleri/${e.id}`); }} bosMesaj="Biten emir yok" mesgul={bitenler.isPlaceholderData}
           sayfalama={{ sayfa: bitenler.data.sayfa, sayfaBoyu: bitenler.data.sayfaBoyu, toplam: bitenler.data.toplam, degistir: setSayfa, etiket: 'Biten emir sayfaları' }} />
       )}

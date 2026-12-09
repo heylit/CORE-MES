@@ -5,7 +5,8 @@ import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
 import { planAni } from './planlama-kurallar.ts';
 import { hedef, istasyonKisiVardiyasiz, istasyonPasif, makineYok, yetkinKisiYok, NEDEN_OLCULEMEDI, sureBos, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
 import { cozumGirdisi, type EkAdim, type PlanBenzetimi } from './plan-girdisi.ts';
-import { COZUM_SURESI_MS, planCoz, type MotorDurumu, type MotorPlani } from './plan-motoru.ts';
+import { planCoz, type MotorDurumu, type MotorPlani } from './plan-motoru.ts';
+import { hesapSuresiMs } from './hesap-suresi.ts';
 import { planCozumKaynagi } from './planlama-servis.ts';
 import { baglantiyiYokla } from './sorgular.ts';
 import type { PlanMotoruCozucusu, PlanMotoruIstegi } from './servis.ts';
@@ -16,16 +17,20 @@ import type { PlanMotoruCozucusu, PlanMotoruIstegi } from './servis.ts';
 // Motorun yerleştiremediği iş yerlesmeyen'dedir, nedeni nedenler'de (981 a-1): plan onu yerleşmemiş bırakır, ötekiler yazılır. Vardiyası
 // tanımsız tezgâhın işi vardiyasiz'dadır (168 b): plan onu uyarıyla boş bırakır, komutu durdurmaz.
 // 3724: aynı oturumun turları (servis.ts kol turu) girdiyi bir kez okur ve tek süre sınırını paylaşır: plan kilidi altındaki işlem
-// en çok COZUM_SURESI_MS çözüm bekler. Çözüm sürerken bağlantı sorgusuz kalmaz (canliTut): boşta işlem sınırı işlemi kesmez.
+// en çok plan hesap süresi (Sistem Ayarları, 4299 a) çözüm bekler. Çözüm sürerken bağlantı sorgusuz kalmaz (canliTut): boşta işlem sınırı işlemi kesmez.
 export const sunucuPlanCozucusu: PlanMotoruCozucusu = async (db: Db, istek: PlanMotoruIstegi) => {
   const oturum = istek.oturum ?? {};
-  const sonAn = oturum.sonAn ??= Date.now() + COZUM_SURESI_MS;
+  let sureMs = oturumSuresi.get(oturum);
+  if (sureMs === undefined) { sureMs = await hesapSuresiMs(db); oturumSuresi.set(oturum, sureMs); }
+  const sonAn = oturum.sonAn ??= Date.now() + sureMs;
   const anahtar = `${String(istek.simdi.getTime())}|${String(istek.taslakId)}`;
   if (oturum.girdi?.anahtar !== anahtar) oturum.girdi = { anahtar, deger: await cozumKaynagi(db, istek) };
   const kaynak = oturum.girdi.deger as CozumKaynagi;
-  return canliTut(db, coz(kaynak, { ...istek, sonAn }));
+  return canliTut(db, coz(kaynak, { ...istek, sonAn, sureMs }));
 };
 type CozumKaynagi = Parameters<typeof coz>[0];
+// Oturumun turları ayarı bir kez okur: tur arasında ayar değişse de iletideki süre ve sınır aynı kalır.
+const oturumSuresi = new WeakMap<object, number>();
 
 // Hesap sürerken bağlantı aralıkla sorgulanır; hesap bitince süren yoklama beklenir, bağlantı sonraki sorguya boş döner. Yoklama hatası
 // (işlem kesildi) hesabın sonucunu bekletmez, sonraki sorguda yüzeye çıkar. 5 sn: varsayılan boşta işlem sınırının (30 sn) çok altı.
@@ -45,7 +50,7 @@ async function cozumKaynagi(db: Db, istek: PlanMotoruIstegi): Promise<CozumKayna
 // 686 a: ek adım alanı plan modülünün isteğine ayrıca girer; çözücü alanı olan ve olmayan isteği aynı okur.
 export async function coz(
   kaynak: { calisma: unknown; kayit: unknown; kaynak: Parameters<typeof cozumGirdisi>[0]['kaynak'] },
-  istek: PlanMotoruIstegi & { ekAdimlar?: readonly EkAdim[]; sonAn?: number } & PlanBenzetimi,
+  istek: PlanMotoruIstegi & { ekAdimlar?: readonly EkAdim[]; sonAn?: number; sureMs?: number } & PlanBenzetimi,
   cozucu: typeof planCoz = planCoz,
 ): Promise<Awaited<ReturnType<PlanMotoruCozucusu>> & { vardiyasiz: string[]; malzemeBekleyen: string[]; nedenler: Record<string, YerlesmemeNedeni> }> {
   // 1952 iş 2b: paralel bölme yalnız motor önerisindedir ('yeni'); sabit kip kuyruğun tezgâh sırasını korur, pay oraya sığmaz.
@@ -77,7 +82,7 @@ export async function coz(
   const malzemeBekleyen: string[] = [];
   const kisiYerlesimleri: KisiYerlesimi[] = [];
   if (g.sira.length === 0) return { yerlesimler: [], yerlesmeyen, vardiyasiz, malzemeBekleyen, nedenler };
-  const plan = await cozucu({ durum: g.st, kip: istek.kip, taban: g.taban, olcu: true, ...(istek.sonAn === undefined ? {} : { sonAn: istek.sonAn }) });
+  const plan = await cozucu({ durum: g.st, kip: istek.kip, taban: g.taban, olcu: true, ...(istek.sonAn === undefined ? {} : { sonAn: istek.sonAn }) }, istek.sureMs);
   const basarisiz = new Set((plan.fail ?? []).map(String));
   const gelmeyen = new Set(plan.olcu?.gelmeyen ?? []);
   const neden = (id: string): MotorNedeni | undefined => (plan.failNeden ?? {})[id];

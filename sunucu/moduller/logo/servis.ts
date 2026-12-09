@@ -138,8 +138,10 @@ export type TurSonucu =
   | { tur: 'liste'; sonuc: 'okundu' | OkumaBasarisizligi['tur'] }
   | { tur: 'niyet'; no: number }
   | { tur: 'gonderim'; no: number; sonuc: GidenSonucu }
+  // 4217 D2b: grubun fişi; no grubun sayı kimliğidir (sipariş kimliğiyle karışmasın diye ayrı tür, günlük nedeni 'siparis-grubu' satırından).
+  | { tur: 'grup-gonderim'; no: number; sonuc: GidenSonucu }
   | { tur: 'satin-alma-kapali' }
-  | { tur: 'guncelleme' | 'pasif' | 'kapatma' | 'bekletme' | 'iptal' | 'karsilama'; no: number; sonuc: GidenSonucu }
+  | { tur: 'guncelleme' | 'pasif' | 'kapatma' | 'bekletme' | 'iptal' | 'grup-iptal' | 'karsilama'; no: number; sonuc: GidenSonucu }
   | { tur: 'pasif-niyet'; no: number }
   | { tur: 'satis-kapali' }
   | { tur: 'mal-kabul-kapali' | 'liste-kapali' | 'fatura-kapali' | 'malzeme-fisi-kapali' | 'malzeme-karti-kapali' | 'stok-kapali' | 'kullanim-kapali' | 'irsaliye-kapali' | 'son-alis-kapali' | 'fatura-listesi-kapali' | 'cari-hareket-kapali' }
@@ -494,6 +496,12 @@ export interface SatinAlmaKaynagi {
   talepGonderilmeyecek(db: Db, idler: readonly number[]): Promise<void>;
   karsilamaGidecekler(db: Db, sinir: number): Promise<LogoyaGidecekKarsilama[]>;
   karsilamaSonucu(db: Db, siparisSatirId: number, sonuc: { karsilamaRef: string } | { hata: string }): Promise<void>;
+  // 4217 D2b: sipariş grubu tek fiş (kimlik grubun sayı kimliği, no grup no). Kaynak vermezse grup gitmez.
+  grupGidecekler?(db: Db, sinir: number): Promise<LogoyaGidecekSiparis[]>;
+  grupSonucu?(db: Db, id: number, sonuc: SiparisLogoSonucu): Promise<void>;
+  // 4217 D2b-2: Logo'daki grubun ayrılması, grubun fişinin iptaliyle başlar. kesin: Logo isteği reddetti (bağlantı ya da belirsiz sonuç değil).
+  grupIptalGidecekler?(db: Db, sinir: number): Promise<LogoyaIptalGidecekSiparis[]>;
+  grupIptalSonucu?(db: Db, id: number, sonuc: Tamam, kesin: boolean): Promise<void>;
 }
 
 export interface SatinAlmaTurOrtami extends TurOrtami {
@@ -515,8 +523,9 @@ export function satinAlmaTuru(vt: TxAcan, o: SatinAlmaTurOrtami): Promise<TurSon
     const talepAcik = await sistemAyariOku(db, 'logo.satin-alma-talebi-gonderimi');
     if (!talepAcik) await gonderilmeyecekYap(db, o, 'talep', await o.kaynak.talepGidecekler(db, KUYRUK_SINIRI), (idler) => o.kaynak.talepGonderilmeyecek(db, idler));
     const talep = talepAcik ? await talepTuru(db, o, kopru) : null;
-    return talep ?? (await siparisAcmaTuru(db, o, kopru)) ?? (await siparisGuncellemeTuru(db, o, kopru))
-      ?? (await kapatmaTuru(db, o, kopru)) ?? (await bekletmeTuru(db, o, kopru)) ?? (await iptalTuru(db, o, kopru)) ?? (await karsilamaTuru(db, o, kopru)) ?? { tur: 'bos' };
+    return talep ?? (await siparisAcmaTuru(db, o, kopru)) ?? (await siparisAcmaTuru(db, o, kopru, 'siparis-grubu')) ?? (await siparisGuncellemeTuru(db, o, kopru))
+      ?? (await kapatmaTuru(db, o, kopru)) ?? (await bekletmeTuru(db, o, kopru)) ?? (await iptalTuru(db, o, kopru)) ?? (await iptalTuru(db, o, kopru, 'siparis-grubu-iptal'))
+      ?? (await karsilamaTuru(db, o, kopru)) ?? { tur: 'bos' };
   });
 }
 
@@ -541,8 +550,11 @@ async function gonderilmeyecekYap(
 // Satış işinin belleği ayrıdır; içinde teklif ve sipariş kimlikleri aynı yolla ayrılır.
 // Malzeme fişleri stoğun tek sayacıdır (türden bağımsız tekil kimlik): çok büyük artı taraftadır (kimlikler bunun altındadır).
 const FIS_ANAHTAR_KAYMASI = 1_000_000_000;
+// 4217 D2b: sipariş grubunun sayı kimliği sipariş kimlikleriyle aynı sayaç değildir; fişlerin de üstünde ayrı aralıktadır.
+const GRUP_ANAHTAR_KAYMASI = 4_000_000_000;
 const bellekAnahtari = (belge: BelgeTuru, id: number): number =>
-  (LOGO_FIS_TURLERI as readonly string[]).includes(belge) ? FIS_ANAHTAR_KAYMASI + id : belge === 'talep' || belge === 'siparisler-siparisi' ? -id : id;
+  belge === 'siparis-grubu' ? GRUP_ANAHTAR_KAYMASI + id
+    : (LOGO_FIS_TURLERI as readonly string[]).includes(belge) ? FIS_ANAHTAR_KAYMASI + id : belge === 'talep' || belge === 'siparisler-siparisi' ? -id : id;
 
 // 3313: sahibi modül belgeyi yeniden "bekliyor"a aldıysa (düzenlendi, yeniden verildi) durdurma kalkar; "hata"da kalan belge durur.
 async function yenidenVerilenleriAc(
@@ -637,45 +649,50 @@ async function acmaSonucuYaz(
   return sonuc;
 }
 
-async function siparisAcmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): Promise<TurSonucu | KopruAdimi | null> {
-  const kuyruk = await o.kaynak.gidecekler(db, KUYRUK_SINIRI);
+// 4217 D2b: sipariş grubu aynı yoldan tek fiş gider (belge 'siparis-grubu'): niyet, numarayla "var mı", ekle, sonuç grubun kaynağına.
+async function siparisAcmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi, belge: 'siparis' | 'siparis-grubu' = 'siparis'): Promise<TurSonucu | KopruAdimi | null> {
+  const grup = belge === 'siparis-grubu';
+  const gidecekler = grup ? o.kaynak.grupGidecekler?.bind(o.kaynak) : o.kaynak.gidecekler.bind(o.kaynak);
+  const sonucYazici = grup ? o.kaynak.grupSonucu?.bind(o.kaynak) : o.kaynak.sonuc.bind(o.kaynak);
+  if (gidecekler === undefined || sonucYazici === undefined) return null;
+  const kuyruk = await gidecekler(db, KUYRUK_SINIRI);
   if (kuyruk.length === 0) return null;
   const satirlar = new Map<number, GidenSatiri>();
-  for (const g of await s.gidenSatirlari(db, 'siparis', kuyruk.map((k) => k.id))) satirlar.set(g.belgeNo, g);
-  await yenidenVerilenleriAc(db, o.saat(), 'siparis', kuyruk, satirlar);
+  for (const g of await s.gidenSatirlari(db, belge, kuyruk.map((k) => k.id))) satirlar.set(g.belgeNo, g);
+  await yenidenVerilenleriAc(db, o.saat(), belge, kuyruk, satirlar);
   const kdv = await sistemAyariOku(db, 'logo.kdv-orani');
   const hizmetKdv = await sistemAyariOku(db, 'logo.hizmet-kdv-orani');
   const durum = siparisDurumuAyardan(await sistemAyariOku(db, SIPARIS_DURUM_AYARI));
   for (const sip of kuyruk) {
     const g = satirlar.get(sip.id) ?? null;
-    const { anahtar, eylem } = await kalkanEylemi(o, 'siparis', sip.id, g);
+    const { anahtar, eylem } = await kalkanEylemi(o, belge, sip.id, g);
     if (eylem === 'bekle') continue;
-    const bildir: Bildir<SiparisLogoSonucu> = (yazDb, x) => o.kaynak.sonuc(yazDb, sip.id, x);
+    const bildir: Bildir<SiparisLogoSonucu> = (yazDb, x) => sonucYazici(yazDb, sip.id, x);
     if (eylem === 'niyet-yaz') {
       const { eksik } = await satirKartlari(db, sip);
-      if (eksik.length > 0) { await kartBekliyor(db, o, 'siparis', sip.id, anahtar, eksik, bildir); continue; }
+      if (eksik.length > 0) { await kartBekliyor(db, o, belge, sip.id, anahtar, eksik, bildir); continue; }
     }
     const pj = await belgeProjesi(db, sip.projeId ?? null);
-    if ('bekliyor' in pj) { await projeBekliyor(db, o, 'siparis', sip.id, anahtar, pj.bekliyor, bildir); continue; }
-    kartBekleyenBelgeler.delete(kartKaydiAnahtari('siparis', sip.id));
+    if ('bekliyor' in pj) { await projeBekliyor(db, o, belge, sip.id, anahtar, pj.bekliyor, bildir); continue; }
+    kartBekleyenBelgeler.delete(kartKaydiAnahtari(belge, sip.id));
     const cariKodu = (await firmaOzeti(db, sip.firmaId))?.logoCariKodu ?? null;
     const r = projeliGovde(siparisGovdesi(await logoKoduyla(db, sip), { cariKodu, kdv, hizmetKdv, durum }), pj.kod);
-    if ('hata' in r) return { tur: 'gonderim', no: sip.id, sonuc: await basarisizAcma(db, o, 'siparis', sip.id, g, bildir, 'reddedildi', r.hata, undefined) };
+    if ('hata' in r) return { tur: grup ? 'grup-gonderim' : 'gonderim', no: sip.id, sonuc: await basarisizAcma(db, o, belge, sip.id, g, bildir, 'reddedildi', r.hata, undefined) };
     if (eylem === 'niyet-yaz') {
       // Saat bir kez okunur: belleğe yazılan değer kalıcı niyetle aynı olmazsa niyet sonraki turda taze sayılmaz.
       const niyet = o.saat();
-      await s.niyetYaz(db, 'siparis', sip.id, niyet);
+      await s.niyetYaz(db, belge, sip.id, niyet);
       o.bellek.niyetler.set(anahtar, niyet.getTime());
       return { tur: 'niyet', no: sip.id };
     }
     o.bellek.niyetler.delete(anahtar);
     return async () => {
-      const yaz = await siparisGonder(o, kopru, sip, g, r.govde, cariKodu ?? '');
+      const yaz = await siparisGonder(o, kopru, sip, g, r.govde, cariKodu ?? '', belge, bildir);
       return async (yazDb) => {
         const sonuc = await yaz(yazDb);
-        // Fatura okuması siparişi numarasıyla arar; numara Logo'da açılan siparişin yanına yazılır.
-        if (sonuc === 'gonderildi' || sonuc === 'zaten-vardi') await s.siparisNoYaz(yazDb, sip.id, sip.no.trim());
-        return { tur: 'gonderim', no: sip.id, sonuc };
+        // Fatura okuması siparişi numarasıyla arar; numara Logo'da açılan siparişin ya da grup fişinin (4247) yanına yazılır.
+        if (sonuc === 'gonderildi' || sonuc === 'zaten-vardi') await (grup ? s.grupSiparisNoYaz : s.siparisNoYaz)(yazDb, sip.id, sip.no.trim());
+        return { tur: grup ? 'grup-gonderim' : 'gonderim', no: sip.id, sonuc };
       };
     };
   }
@@ -684,16 +701,15 @@ async function siparisAcmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemc
 
 async function siparisGonder(
   o: SatinAlmaTurOrtami, kopru: KopruIstemcisi, sip: LogoyaGidecekSiparis, g: GidenSatiri | null,
-  govde: Record<string, unknown>, cariKodu: string,
+  govde: Record<string, unknown>, cariKodu: string, belge: 'siparis' | 'siparis-grubu', bildir: Bildir<SiparisLogoSonucu>,
 ): Promise<Yazici<GidenSonucu>> {
   const no = sip.no.trim();
-  const bildir: Bildir<SiparisLogoSonucu> = (db, x) => o.kaynak.sonuc(db, sip.id, x);
   const basarisiz = (sonuc: GidenSonucu, hata: string, niyet: Date | null | undefined, bekleme?: number): Yazici<GidenSonucu> =>
-    (db) => basarisizAcma(db, o, 'siparis', sip.id, g, bildir, sonuc, hata, niyet, bekleme);
+    (db) => basarisizAcma(db, o, belge, sip.id, g, bildir, sonuc, hata, niyet, bekleme);
   const okumaHatasi = (adim: string, r: Exclude<KopruSonucu, { tur: 'basarili' }>): Yazici<GidenSonucu> =>
     basarisiz(r.tur === 'reddedildi' ? 'reddedildi' : r.tur, `${adim}: ${r.ileti}`, undefined, kopruBeklemesi(r));
   const sonucYaz = (sonuc: 'gonderildi' | 'zaten-vardi', ref: number, refler: number[] | null): Yazici<GidenSonucu> =>
-    (db) => acmaSonucuYaz(db, o, 'siparis', sip.id, g, sip.satirlar, bildir, sonuc, ref, refler);
+    (db) => acmaSonucuYaz(db, o, belge, sip.id, g, sip.satirlar, bildir, sonuc, ref, refler);
 
   const bul = await kopru.siparisBul(no);
   if (bul.tur !== 'basarili') return okumaHatasi('Numarayla bulma', bul);
@@ -706,7 +722,7 @@ async function siparisGonder(
   if (cari.tur !== 'basarili') return okumaHatasi('Cari okuması', cari);
   if (cari.logicalRef === null) return basarisiz('reddedildi', kirp(`Cari kodu ${cariKodu} Logo'da yok.`), null);
 
-  const anahtar = bellekAnahtari('siparis', sip.id);
+  const anahtar = bellekAnahtari(belge, sip.id);
   o.bellek.acmaIstekleri.set(anahtar, o.saat());
   const ekle: SatirliSonuc = await kopru.siparisEkle(govde);
   if (ekle.tur === 'basarili') {
@@ -903,12 +919,17 @@ async function kapatmaTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi)
 
 // İptal Logo'da fişi silmez, başlığı iptal işaretler (not 2.3 "cancel"); önce siparişin talep karşılamaları geri alınır (peg/byOrder: köprü
 // önce miktarı 0 yazar, sonra siler; not 3b). İkisinin yinelenmesi zararsız sayıldı (VARSAYIM), bu yüzden niyet yazılmaz.
-async function iptalTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): Promise<KopruAdimi | null> {
-  const sira = await sirasiGelen(db, o, 'siparis-iptal', await o.kaynak.iptalGidecekler(db, KUYRUK_SINIRI));
+// 4217 D2b-2: grubun fişi aynı yoldan iptal edilir (belge 'siparis-grubu-iptal', kimlik grubun sayı kimliği, numara grup no).
+async function iptalTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi, belge: 'siparis-iptal' | 'siparis-grubu-iptal' = 'siparis-iptal'): Promise<KopruAdimi | null> {
+  const grup = belge === 'siparis-grubu-iptal';
+  const gidecekler = grup ? o.kaynak.grupIptalGidecekler?.bind(o.kaynak) : o.kaynak.iptalGidecekler.bind(o.kaynak);
+  const grupSonucu = o.kaynak.grupIptalSonucu?.bind(o.kaynak);
+  if (gidecekler === undefined || (grup && grupSonucu === undefined)) return null;
+  const sira = await sirasiGelen(db, o, belge, await gidecekler(db, KUYRUK_SINIRI));
   if (sira === null) return null;
   const { is: sip, g } = sira;
   const adim = tekAdim<Tamam>(o, g, {
-    belge: 'siparis-iptal', id: sip.id,
+    belge, id: sip.id,
     calis: async () => {
       const ref = Number(sip.logoKayitNo);
       if (!Number.isSafeInteger(ref) || ref <= 0) return { sonuc: 'reddedildi', hata: 'Siparişin Logo kayıt numarası geçersiz.' };
@@ -917,9 +938,9 @@ async function iptalTuru(db: Db, o: SatinAlmaTurOrtami, kopru: KopruIstemcisi): 
       const c = await kopru.siparisIptal(sip.no.trim());
       return c.tur === 'basarili' ? { tamam: true, kayitNo: sip.logoKayitNo, deger: { tamam: true } } : { sonuc: c.tur, hata: `İptal: ${c.ileti}` };
     },
-    bildir: (yazDb, x) => o.kaynak.iptalSonucu(yazDb, sip.id, x),
+    bildir: (yazDb, x, sonuc) => (grup && grupSonucu ? grupSonucu(yazDb, sip.id, x, sonuc === 'reddedildi') : o.kaynak.iptalSonucu(yazDb, sip.id, x)),
   });
-  return turla(adim, (sonuc) => ({ tur: 'iptal', no: sip.id, sonuc }));
+  return turla(adim, (sonuc) => ({ tur: grup ? 'grup-iptal' : 'iptal', no: sip.id, sonuc }));
 }
 
 // Karşılama: önce siparişin karşılama listesi okunur (yinelenen istek ikinci kayıt açmasın), yoksa yazılır. Talep fişi onaylı açıldığı için
@@ -2026,4 +2047,13 @@ export async function belgeRozetleri(db: Db, tur: LogoRozetTuru, idler: readonly
     }
   }
   return { durumlar };
+}
+
+// 4217 D2b: verilen belgelerden Logo'da fişi olabilecekler: niyet ya da kayıt numarası var, ya da denenmiş ve son sonuç kesin ret değil
+// (D2b-2: kesin ret numarayla bulmadan sonra gelir; Logo'da o numarayla fiş yoktur).
+export async function logoGidenIzleri(db: Db, belge: 'siparis' | 'siparis-grubu', nolar: readonly number[]): Promise<Set<number>> {
+  if (nolar.length === 0) return new Set();
+  return new Set((await s.gidenSatirlari(db, belge, nolar))
+    .filter((g) => g.niyetZamani !== null || g.logoKayitNo !== null || (g.denemeSayisi > 0 && g.sonSonuc !== 'reddedildi'))
+    .map((g) => g.belgeNo));
 }

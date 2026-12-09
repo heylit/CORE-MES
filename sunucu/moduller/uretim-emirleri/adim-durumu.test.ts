@@ -114,6 +114,12 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
     ortam = await testVeritabaniKur('uretim_adim_durumu');
     app = await uygulamaKur({ vt: ortam.vt, ayar: ortam.ayar, kimlik: kimlikCozucu(ortam.vt), denetle: denetimYaz, tekrar: tekrarDeposu });
     yoneticiId = await ortam.vt.tx((db) => yoneticiOlustur(db, { ad: 'Deneme Yönetici', kullaniciAdi: 'yonetici', parola: PAROLA }));
+    // 4213-2: B3/B4/B5 varsayılanı Direkt geç; bu dosya Durdur davranışını sınar.
+    await ortam.sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) SELECT a, to_jsonb('durdur'::text), $1
+       FROM unnest(ARRAY['uretim-emirleri.terminal-makine-ayrimi', 'uretim-emirleri.terminal-atama-disi']) a`, [yoneticiId]);
+    // 4273 (G1): CNC'nin etkisi hazırlık maddesi tablosundadır.
+    await ortam.sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET etki = 'durdur' WHERE kod = 'cnc'");
     projeId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.ADIM', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
     for (const r of ['planlama_proje', 'operator', 'kalite', 'mudur']) await kisiEkle(r, r);
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('AD-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
@@ -139,7 +145,7 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
     try {
       const d = await oku(id);
       assert.deepEqual(d.adimlar.map((a) => [a.opNo, a.sistemStatusu]), [[10, 'program'], [20, 'onceki']]);
-      assert.deepEqual(d.adimlar[0]?.nedenler, ['CNC kurulumu (NC) eksik']);
+      assert.deepEqual(d.adimlar[0]?.nedenler, ['NC program eksik']);
       assert.equal(d.adimlar[0]?.maddeler.find((m) => m.madde === 'cnc')?.hal, 'eksik');
       assert.equal((await istek('operator', 'GET', `/adimli-emirler/${id}/adim-durumu`)).durum, 403, 'operatör ayrıntıyı okumaz');
 
@@ -183,6 +189,26 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
     } finally {
       hazirlikCozucusuKaydet('cnc', onceki);
     }
+  });
+
+  test('4240 D4: terminal adımın istasyonunu, makinesini ve sağlam/hedef adedini okur; fasonda makine ve firma gitmez', async () => {
+    const m = await makineKur();
+    const firma = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('ORN Fasoncu D4', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
+    const fason: IsEmriGirdisi = { ...adim(2, m), kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: 2 };
+    const r = await o().vt.tx((db) => uretimEmriAc(db, kim('planlama_proje'), {
+      malzemeNo: urunNo, adet: 4, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: [adim(1, m), fason], projeId,
+    }));
+    const t = await istek<AdimDurumuTerminalCevabi>('operator', 'GET', `/adimli-emirler/${r.uretimEmriId}/adim-durumu/terminal`);
+    assert.equal(t.durum, 200, JSON.stringify(t.govde));
+    const terminal = adimDurumuTerminalCevabi.parse(t.govde);
+    assert.deepEqual(terminal.adimlar.map((a) => [a.opNo, a.istasyon, a.makine, a.fason, a.yapilan, a.hedef]), [
+      [10, `Deneme ${sayac}`, 'Tezgah', false, 0, 4],
+      [20, null, null, true, 0, 4],
+      // Fason dönüşünün otomatik kontrol adımı: yeri atanmamış, "—" yazılır.
+      [25, null, null, false, 0, 4],
+    ]);
+    assert.equal(JSON.stringify(t.govde).includes('ORN Fasoncu D4'), false, 'fason firmasının adı terminale gitmez');
   });
 
   test('2893-2 b: elle onay durduran maddede gerekçeyle başlatmayı açar; sürüm değişince düşer; kaldırınca yeniden eksik', async () => {
@@ -265,7 +291,7 @@ describe('uretim-emirleri adım durumu (2893, gerçek PostgreSQL)', () => {
       assert.deepEqual(a?.maddeler.find((m) => m.madde === 'cnc'), { madde: 'cnc', hal: 'eksik', ham: 'tamam' }, 'kaynağın dediği ham olarak kalır');
       assert.deepEqual(a?.elleEksikler.map((x) => [x.madde, x.gerekce, x.sistemHali, x.kisiAdi]), [['cnc', null, 'tamam', 'Deneme mudur']]);
       assert.equal(a?.sistemStatusu, 'program');
-      assert.equal(a?.nedenler[0], 'CNC kurulumu (NC) elle durduruldu (Deneme mudur); Adım Durumu\'ndan kaldırılır.');
+      assert.equal(a?.nedenler[0], 'NC program elle durduruldu (Deneme mudur); Adım Durumu\'ndan kaldırılır.');
       assert.equal(a?.gecmis[0]?.olay, 'eksik');
       const zaten = await eksik({ madde: 'cnc', gerekce: null, sistemHali: 'eksik' });
       assert.deepEqual([zaten.durum, zaten.govde.mesaj], [409, ELLE_EKSIK_ZATEN]);
