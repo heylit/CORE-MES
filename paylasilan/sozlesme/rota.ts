@@ -766,7 +766,11 @@ export type PatlatmaCevabi = z.output<typeof patlatmaCevabi>;
 // Patlatma kurulamazsa (döngü, katman sınırı) `ileti` dolu, düğümler boştur. Kurulur ama çok katmanlı emir açılamazsa (kesirli ya da 1000 üstü
 // kök başına adet, uzun dal adı) `engel` doludur; düğümler yine gösterilir. Emir op numarası alt düğümlerde açılıştakiyle aynıdır.
 // 2557: önizleme sipariş miktarıyla da hesaplanır (boş: 1); her sayı kökün 1 adedi için ve bu miktar için verilir.
-export const patlatmaOnizlemeSorgusu = z.object({ miktar: z.coerce.number<number>().int().positive().max(1_000_000).prefault(1) });
+// 4309: seviye verilirse patlatma o katta durur; altındaki parça açılmaz, tüketen adımın girdisi kalır. Boş: bütün katlar.
+export const patlatmaOnizlemeSorgusu = z.object({
+  miktar: z.coerce.number<number>().int().positive().max(1_000_000).prefault(1),
+  seviye: z.coerce.number<number>().int().min(1).max(5).optional(),
+});
 const onizlemeMiktari = z.object({ kokBasina: ondalikMetinSemasi, siparis: ondalikMetinSemasi });
 // 2610 a: ara adımın çıktısı. Çıktı kartlı adımda kart o karttır ve statu null; statülü adımda kart statüdeki taşınan malzemedir. statu null:
 // statü henüz açılmadı (hiç sayım yok). stok: statüdeki (çıktı kartında statüsüz) bakiye; toplam bütün kalite, planaSayilan yalnız plana sayılan
@@ -781,6 +785,10 @@ export const patlatmaOnizlemeCevabi = z.object({
   miktar: ondalikMetinSemasi,
   ileti: z.string().nullable(),
   engel: z.string().nullable(),
+  // 4309: derinlik ağacın tamamının en derin katıdır (alt parçasız ürün 0; ileti varken null). seviye uygulanan sınırdır: istenmediyse ya da
+  // derinlikten küçük değilse (hiçbir parça kesilmez) null.
+  derinlik: z.number().int().min(0).nullable(),
+  seviye: z.number().int().min(1).nullable(),
   dugumler: z.array(z.object({
     dugum: DUGUM_YOLU,
     // Emirdeki dal adı ("K1.2"); kök null.
@@ -808,8 +816,10 @@ export const patlatmaOnizlemeCevabi = z.object({
       // Ara halde statülü kart ve stoğu (2610 a); ürün adımında ve çıktısı çözülemeyen adımda null.
       araHal: araHalSemasi.nullable(),
       // Girenler rotadaki bileşenlerdir; altDugum dolu olan alt düğümün ürünüdür, stoktan gelmez. miktar ve fireYuzde rotadaki gibi bir adet içindir.
+      // kesildi: rotası olan alt parça seviye sınırı yüzünden açılmadı; tek kalem girdi olarak stoktan gelir (rotasız bileşende false).
       girenler: z.array(z.object({
-        malzeme: urunOzeti, altDugum: DUGUM_YOLU.nullable(), miktar: ondalikMetinSemasi, fireYuzde: ondalikMetinSemasi, toplam: onizlemeMiktari.nullable(),
+        malzeme: urunOzeti, altDugum: DUGUM_YOLU.nullable(), kesildi: z.boolean(), miktar: ondalikMetinSemasi, fireYuzde: ondalikMetinSemasi,
+        toplam: onizlemeMiktari.nullable(),
       })),
       yanUrunler: z.array(z.object({ malzeme: urunOzeti, miktar: ondalikMetinSemasi, toplam: onizlemeMiktari.nullable() })),
       // 3960: rotada adıma girilen ayrıntı (patlamış rota tablosu). Rota revizyonu ayrıntısındaki adımla aynı alanlar; teorik süre sipariş
@@ -820,7 +830,8 @@ export const patlatmaOnizlemeCevabi = z.object({
       }).extend({ sartnameler: z.array(z.object({ id: KIMLIK, kod: z.string(), ad: z.string() })) }).nullable(),
     })),
   })),
-  // Stoktan gelen girenlerin malzeme başına toplamı (alt düğüm ürünleri hariç); engelde ya da ileti varken boş.
+  // Stoktan gelen girenlerin malzeme başına toplamı (açılan alt düğüm ürünleri hariç, seviye sınırıyla kesilen parçalar dahil); engelde ya da
+  // ileti varken boş.
   hammaddeToplami: z.array(z.object({ malzeme: urunOzeti, toplam: onizlemeMiktari })),
 });
 export type PatlatmaOnizlemeCevabi = z.output<typeof patlatmaOnizlemeCevabi>;

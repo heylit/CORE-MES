@@ -26,11 +26,12 @@ const Urun = ({ m }: { m: Adim['girenler'][number]['malzeme'] }) => (
 const toplamMetni = (t: Sayi, k: Anahtar, birim: string | null) => (t === null ? '—' : miktarMetni(Number(t[k]), birim));
 
 // Stoktan gelen girenlerin toplamı (2482 notu: yarı mamul ve sarf da girer, yalnız hammadde değildir); türe göre sıralı.
+// 4309: seviye sınırıyla açılmayan alt parça stoktan gelir ve toplama girer (sunucu ekler; ekran yalnız alt başlığı değiştirir).
 function MalzemeToplami({ c, k, siparisMetni }: { c: PatlatmaOnizlemeCevabi; k: Anahtar; siparisMetni: string | null }) {
   const satirlar = [...c.hammaddeToplami].sort((x, y) => yerelTur(x.malzeme.tur).localeCompare(yerelTur(y.malzeme.tur), 'tr') || (x.malzeme.stokKodu ?? '').localeCompare(y.malzeme.stokKodu ?? '', 'tr'));
   return (
     <section className="tc-rr1-pr-toplam" aria-label="Stoktan gelen malzeme toplamı">
-      <h4><Simge ad="box" boyut="k" /> Stoktan gelen malzeme toplamı <small>alt parçalar hariç; bileşen firesi dahil</small></h4>
+      <h4><Simge ad="box" boyut="k" /> Stoktan gelen malzeme toplamı <small>{c.seviye === null ? 'alt parçalar hariç' : 'patlatılmayan alt parçalar dahil'}; bileşen firesi dahil</small></h4>
       <div className="tc-rr1-pr-kaydir">
         <table className="tc-tablo">
           <thead><tr><th>Malzeme</th><th className="tc-tablo-sag">Kök başına</th>{siparisMetni !== null && <th className="tc-tablo-sag">{siparisMetni}</th>}</tr></thead>
@@ -51,8 +52,15 @@ function MalzemeToplami({ c, k, siparisMetni }: { c: PatlatmaOnizlemeCevabi; k: 
 
 export function PatlamisRota({ revizyonId, miktar, baz }: { revizyonId: number | null; miktar: number; baz: boolean }) {
   const [sira, setSira] = useState(() => tercihOku('patlamis-sira', 'emir'));
+  // 4309: patlatma seviyesi (Seviye 1, 2, ..., Tüm katlar); sunucu yalnız bu kata kadar açar, altı tek kalem girdidir. Saklanan seviye
+  // ürünün derinliğinden küçük değilse gönderilmez (Tüm katlar ile aynı); derinlik ürünün son cevabından bilinir.
+  const [seviye, setSeviye] = useState<number | null>(() => { const v = Number(tercihOku('patlamis-seviye', '')); return Number.isInteger(v) && v > 0 ? v : null; });
+  const [bilinen, setBilinen] = useState<{ revizyonId: number; derinlik: number } | null>(null);
   const gonder = onizlemeMiktari(baz, miktar);
-  const o = usePatlatmaOnizlemesi(revizyonId, true, gonder.gonderilen);
+  const fazla = seviye !== null && bilinen !== null && bilinen.revizyonId === revizyonId && seviye >= bilinen.derinlik;
+  const o = usePatlatmaOnizlemesi(revizyonId, true, gonder.gonderilen, fazla ? null : seviye);
+  const gelen = o.data?.kokRevizyon.id === revizyonId ? o.data?.derinlik ?? null : null;
+  if (revizyonId !== null && gelen !== null && (bilinen?.revizyonId !== revizyonId || bilinen.derinlik !== gelen)) setBilinen({ revizyonId, derinlik: gelen });
   if (revizyonId === null) return <DurumKutusu durum="bos" mesaj="Ürünün yürürlükte rotası yok; patlamış rota yürürlükteki rotadan kurulur." />;
   if (o.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (o.isError) return <DurumKutusu durum="hata" mesaj={o.error.message} yenile={() => { void o.refetch(); }} />;
@@ -60,6 +68,10 @@ export function PatlamisRota({ revizyonId, miktar, baz }: { revizyonId: number |
   const ozet = onizlemeOzeti(c.dugumler);
   const gosterilen = sira === 'agac' ? agacSirasi(c.dugumler) : c.dugumler;
   const sec = (v: string) => { setSira(v); tercihYaz('patlamis-sira', v); };
+  const seviyeSec = (v: number | null) => { setSeviye(v); tercihYaz('patlamis-seviye', v === null ? '' : String(v)); };
+  const derinlik = c.derinlik ?? 0;
+  const uygulanan = c.seviye;
+  const kesilen = c.dugumler.flatMap((d) => d.adimlar.flatMap((a) => a.girenler.filter((g) => g.kesildi)));
   // Sayılar sunucunun hesapladığı miktar içindir (c.miktar); kesirli siparişte kök başına gösterilir.
   const sipariste = !baz && !gonder.kesirli;
   const k: Anahtar = sipariste ? 'siparis' : 'kokBasina';
@@ -77,15 +89,34 @@ export function PatlamisRota({ revizyonId, miktar, baz }: { revizyonId: number |
       {c.dugumler.length > 0 && (
         <>
           <div className="tc-rr1-pr-ozet">
-            <span className="tc-rr1-pr-cip">katman <b>{ozet.katman}</b></span>
+            <span className="tc-rr1-pr-cip">katman <b>{ozet.katman}</b>{uygulanan !== null && ` / ${String(derinlik)}`}</span>
             <span className="tc-rr1-pr-cip">parça <b>{ozet.parca}</b> (alt {ozet.parca - 1})</span>
             <span className="tc-rr1-pr-cip">adım <b>{ozet.adim}</b></span>
             <span className="tc-rr1-grow" />
+            {derinlik >= 2 && (
+              <span className="tc-rr1-seg" role="group" aria-label="Patlatma seviyesi">
+                <span className="tc-rr1-seg-etiket"><Simge ad="layers" boyut="k" /> Patlat</span>
+                {Array.from({ length: derinlik }, (_, i) => i + 1).filter((n) => n < derinlik).map((n) => (
+                  <button key={n} type="button" aria-pressed={uygulanan === n} onClick={() => { seviyeSec(n); }}>Seviye {n}</button>
+                ))}
+                <button type="button" aria-pressed={uygulanan === null} onClick={() => { seviyeSec(null); }}>Tüm katlar</button>
+              </span>
+            )}
             <span className="tc-rr1-seg" role="group" aria-label="Sıra">
               <button type="button" aria-pressed={sira !== 'agac'} onClick={() => { sec('emir'); }}><Simge ad="list" boyut="k" /> Emir sırası</button>
               <button type="button" aria-pressed={sira === 'agac'} onClick={() => { sec('agac'); }}><Simge ad="layers" boyut="k" /> Ağaç</button>
             </span>
           </div>
+          {uygulanan !== null && (
+            <p className="tc-rr1-pr-bilgi" role="status">
+              <Simge ad="layers" />
+              <span>
+                Seviye {uygulanan}: yalnız {uygulanan}. kata kadar patlatıldı. {kesilen.length} alt parça ({kesilen.map((g) => g.malzeme.stokKodu ?? g.malzeme.ad).join(', ')}) açılmadı;
+                üst parçanın girdisi olarak tek kalem kalır ve stoktan gelen malzeme toplamına girer.
+                <span className="tc-rr1-pr-uzun"> Çok katmanlı emir açılışı şimdilik bütün katmanları açar.</span>
+              </span>
+            </p>
+          )}
           <PatlamisTablo c={c} k={k} satirlar={gosterilen.flatMap((d) => {
             const altlar = c.dugumler.filter((x) => x.tuketen?.dugum === d.dugum);
             return d.adimlar.map((a) => {

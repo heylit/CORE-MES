@@ -1234,7 +1234,12 @@ export interface PatlamisSatir {
 // Kökün rotası, bileşenlerinden rotası verilenlerin rotalarıyla yinelemeli açılır; rotası verilmeyen bileşen satın alınan ya da stoktan
 // gelen malzemedir ve adımın bileşeni olarak kalır. Sıra: her düğümün alt düğümleri (tüketen adım sırasıyla) kendisinden önce gelir.
 // Birim çarpanı kökün 1 adedi için düğümden kaç adettir; bileşen firesi adet çarpanına girmez (fire adımın fire payıyla karşılanır).
-export function rotaPatlat(kokMalzemeId: number, rotalar: ReadonlyMap<number, PatlatmaRotasi>): { satirlar: PatlamisSatir[] } | { ileti: string; yol?: number[] } {
+// Sınır (4309, seçilen seviye) ağacın tamamı kurulduktan sonra uygulanır: döngü ve katman iletisi seviyeden bağımsız aynı kalır. Sınırın
+// altındaki en üst parça açılmaz, tüketen adımın bileşeni olarak kalır (rotası olmayan bileşen gibi); kesilenler bu parçalardır.
+export interface KesilenParca { dugum: string; malzemeId: number; tuketenDugum: string; tuketenOpNo: number }
+export function rotaPatlat(
+  kokMalzemeId: number, rotalar: ReadonlyMap<number, PatlatmaRotasi>, sinir?: number,
+): { satirlar: PatlamisSatir[]; derinlik: number; kesilenler: KesilenParca[] } | { ileti: string; yol?: number[] } {
   const satirlar: Omit<PatlamisSatir, 'sira'>[] = [];
   let hata: { ileti: string; yol?: number[] } | null = null;
   const ac = (malzemeId: number, dugum: string, katman: number, carpan: number, yol: readonly number[], tuketen: { dugum: string; opNo: number } | null): void => {
@@ -1263,7 +1268,17 @@ export function rotaPatlat(kokMalzemeId: number, rotalar: ReadonlyMap<number, Pa
   if (!rotalar.has(kokMalzemeId)) return { ileti: 'Kök ürünün rotası yok.' };
   ac(kokMalzemeId, '0', 0, 1, [kokMalzemeId], null);
   if (hata !== null) return hata;
-  return { satirlar: satirlar.map((x, i) => ({ ...x, sira: i + 1 })) };
+  const derinlik = Math.max(0, ...satirlar.map((x) => x.katman));
+  const kesilenler = new Map<string, KesilenParca>();
+  if (sinir !== undefined) {
+    for (const x of satirlar) {
+      if (x.katman === sinir + 1 && x.tuketenDugum !== null && x.tuketenOpNo !== null) {
+        kesilenler.set(x.dugum, { dugum: x.dugum, malzemeId: x.malzemeId, tuketenDugum: x.tuketenDugum, tuketenOpNo: x.tuketenOpNo });
+      }
+    }
+  }
+  const kalan = sinir === undefined ? satirlar : satirlar.filter((x) => x.katman <= sinir);
+  return { satirlar: kalan.map((x, i) => ({ ...x, sira: i + 1 })), derinlik, kesilenler: [...kesilenler.values()] };
 }
 
 // Aynı revizyon kümesi aynı patlatmayı verir: özet düğümlerin malzeme:revizyon çiftlerinin sıralı listesidir.

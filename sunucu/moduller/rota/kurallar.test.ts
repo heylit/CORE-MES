@@ -753,6 +753,57 @@ describe('1476 patlamış rota ve çok katmanlı emir', () => {
     assert.deepEqual(p.satirlar.map((x) => [x.sira, x.dugum, x.birimCarpani, x.tuketenOpNo]), [[1, '0.1', 2, 20], [2, '0', 1, null], [3, '0', 1, null]]);
     assert.equal(patlatmaOzeti(p.satirlar), '1:10,2:20');
   });
+  // 4309: kök 1 > alt 2 (OP 10) ve 3 (OP 20) > 2'nin altı 4 > 4'ün altı 5; 99 rotasız satın alınan bileşen. Derinlik 3.
+  const dortKat = () => new Map([
+    [1, rota(10, [[10, [[2, 2], [99, 1]]], [20, [[3, 1]]]])],
+    [2, rota(20, [[10, [[4, 3]]]])],
+    [3, rota(30, [[10, []]])],
+    [4, rota(40, [[10, [[5, 1]]]])],
+    [5, rota(50, [[10, []]])],
+  ]);
+  const dugumler = (p: ReturnType<typeof rotaPatlat>) => ('satirlar' in p ? [...new Set(p.satirlar.map((x) => x.dugum))] : p.ileti);
+  test('4309 seviye sınırı: seviye 1 yalnız ilk katı açar, alt parça tüketen adımın bileşeni kalır; sınırsız bugünkü patlatmadır', () => {
+    const tum = rotaPatlat(1, dortKat());
+    assert.ok('satirlar' in tum);
+    assert.deepEqual(dugumler(tum), ['0.1.1.1', '0.1.1', '0.1', '0.2', '0']);
+    assert.equal(tum.derinlik, 3);
+    assert.deepEqual(tum.kesilenler, []);
+    const s1 = rotaPatlat(1, dortKat(), 1);
+    assert.ok('satirlar' in s1);
+    assert.deepEqual(dugumler(s1), ['0.1', '0.2', '0']);
+    assert.ok(s1.satirlar.every((x) => x.katman <= 1));
+    assert.deepEqual(s1.satirlar.map((x) => x.sira), [1, 2, 3, 4]);
+    assert.equal(s1.derinlik, 3);
+    assert.deepEqual(s1.kesilenler, [{ dugum: '0.1.1', malzemeId: 4, tuketenDugum: '0.1', tuketenOpNo: 10 }]);
+  });
+  test('4309 seviye 2 ara kattır: 2. kat açık, 3. kat kesilir', () => {
+    const s2 = rotaPatlat(1, dortKat(), 2);
+    assert.ok('satirlar' in s2);
+    assert.deepEqual(dugumler(s2), ['0.1.1', '0.1', '0.2', '0']);
+    assert.deepEqual(s2.kesilenler, [{ dugum: '0.1.1.1', malzemeId: 5, tuketenDugum: '0.1.1', tuketenOpNo: 10 }]);
+  });
+  test('4309 derinliğe eşit ya da büyük sınır sınırsızla aynıdır; döngü ve katman iletisi sınırla da aynı', () => {
+    const tum = rotaPatlat(1, dortKat());
+    assert.deepEqual(rotaPatlat(1, dortKat(), 3), tum);
+    assert.deepEqual(rotaPatlat(1, dortKat(), 5), tum);
+    const donguluAgac = new Map([[1, rota(10, [[10, [[2, 1]]]])], [2, rota(20, [[10, [[3, 1]]]])], [3, rota(30, [[10, [[2, 1]]]])]]);
+    const dongu = rotaPatlat(1, donguluAgac, 1);
+    assert.ok('ileti' in dongu && /döngüsü/.test(dongu.ileti));
+    assert.deepEqual('yol' in dongu ? dongu.yol : null, [1, 2, 3, 2]);
+    const zincir = new Map(Array.from({ length: PATLATMA_AZAMI_KATMAN + 2 }, (_, i) => [i + 1, rota(i + 1, [[10, [[i + 2, 1]]]])] as const));
+    const katman = rotaPatlat(1, zincir, 1);
+    assert.ok('ileti' in katman && katman.ileti === `Reçete en çok ${String(PATLATMA_AZAMI_KATMAN)} katman açılır.`);
+  });
+  test('4309 kesilen yalnız rotası olan alt parçadır: rotasız bileşen hiçbir seviyede kesilenlerde yok', () => {
+    const s1 = rotaPatlat(1, dortKat(), 1);
+    assert.ok('satirlar' in s1);
+    assert.ok(!s1.kesilenler.some((x) => x.malzemeId === 99));
+    assert.ok(s1.kesilenler.some((x) => x.malzemeId === 4));
+    const tek = rotaPatlat(99, new Map([[99, rota(90, [[10, [[98, 1]]]])]]), 1);
+    assert.ok('satirlar' in tek);
+    assert.equal(tek.derinlik, 0);
+    assert.deepEqual(tek.kesilenler, []);
+  });
   test('çok katmana çevirme: kesirli ya da 1000 üstü düğüm adedi ve kök düğümü stoktan reddedilir; alt düğümsüz emir tek hatlı kalır', () => {
     const adim = (opNo: number, sira: number) => ({ sira, opNo, bagimlilik: 'bekleyen' as const, devirAdedi: null, dal: null, onculler: null, adetCarpani: null, bilesenler: [] });
     const p = rotaPatlat(1, new Map([[1, rota(10, [[10, [[2, 0.5]]]])], [2, rota(20, [[10, []]])]]));
