@@ -102,8 +102,9 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       setGozOkutuldu(false);
       // Stok okuması olana tam çözüm aynı cevapla gelir; Mal kabul ve Sevk bölümleri ikinci kez istemez.
       if ((c.tur === 'malzeme' || c.tur === 'yer') && c.stok) sorgu.setQueryData(stokKodCozAnahtari(kod), c.stok);
-      // Göz seçimi açıkken okutulan başka malzeme ya da lot yeni okutmadır (Arayüz v2 K1): seçim bırakılır, akış baştan.
-      const d = sepetli && durum.adim === 'kaynak-sec' && c.tur === 'malzeme' ? OKUT_BASI : durum;
+      // Göz seçimi açıkken okutulan her kod yeni okutmadır (Arayüz v2 K1): seçim bırakılır, akış baştan. Yer etiketi de öyle: yoksa
+      // ekranda önceki malzemenin kartı dururken kaynak sessizce okutulan yerin içeriği olurdu ve yanlış kalem taşınırdı.
+      const d = durum.adim === 'kaynak-sec' ? OKUT_BASI : durum;
       if (d !== durum) setDurum(d);
       setZatenSepette(null);
       if (sepetli && d.adim === 'ne') {
