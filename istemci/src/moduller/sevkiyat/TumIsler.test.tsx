@@ -298,17 +298,20 @@ describe('Sevk talepleri: güne alma ve gönderen (4085 a)', () => {
 
   it('4316 dil birliği: yön Gidecek/Gelecek, taşıma Bizim araç / Firma getirir; eski adlar (Alınacak, Sevk edilecek, Sevk yok, Giden, Gelen) yok', async () => {
     sunucuKur(OKUYUCU, { satirlar: [...SATIRLAR.satirlar,
-      satir({ anahtar: 'kalem:44', kalemId: 44, kaynak: 'alim', yon: 'gelis', asama: 'planlandi', siparisNo: 'DENEME-SA-44', tasima: 'firma', is: is(9) })] });
+      satir({ anahtar: 'kalem:44', kalemId: 44, kaynak: 'alim', yon: 'gelis', asama: 'planlandi', siparisNo: 'DENEME-SA-44', tasima: 'firma', is: is(9) }),
+      satir({ anahtar: 'kalem:45', kalemId: 45, kaynak: 'alim', yon: 'gelis', asama: 'depoda', siparisNo: 'DENEME-SA-45', tasima: 'biz', is: is(10, `${BUGUN}T09:00:00+03:00`) })] });
     ac();
     fireEvent.click(await screen.findByRole('tab', { name: /Sevkiyattaki/ }));
     const tablo = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
     expect(within(satirOf(tablo, 'DENEME-UE-13')).getByText('Bizim araç')).toBeTruthy();
     expect(within(satirOf(tablo, 'DENEME-SA-44')).getByText('Firma getirir')).toBeTruthy();
     expect(within(satirOf(tablo, 'DENEME-SA-44')).getByText('Satın alınan malzeme')).toBeTruthy();
+    expect(within(satirOf(tablo, 'DENEME-UE-15')).getByText('Depo çıkışı bekliyor')).toBeTruthy();
+    expect(within(satirOf(tablo, 'DENEME-SA-45')).getByText('Depo kabulü bekliyor')).toBeTruthy();
     const yonler = screen.getByRole('group', { name: 'Gidecek ya da gelecek' });
     expect(within(yonler).getByRole('button', { name: /Gidecek/ })).toBeTruthy();
     expect(within(yonler).getByRole('button', { name: /Gelecek/ })).toBeTruthy();
-    for (const eski of [/Alınacak/, /Sevk edilecek/, /Sevk yok/, /\bGiden\b/, /\bGelen\b/]) expect(document.body.textContent).not.toMatch(eski);
+    for (const eski of [/Alınacak/, /Sevk edilecek/, /Sevk yok/, /\bGiden\b/, /\bGelen\b/, /Son çıkış bekliyor/, /Kabul bekliyor/]) expect(document.body.textContent).not.toMatch(eski);
   });
 
   it('iş yazamayan "Bugüne al" görmez', async () => {
