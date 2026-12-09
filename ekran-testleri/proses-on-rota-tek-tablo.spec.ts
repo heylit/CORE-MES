@@ -58,6 +58,15 @@ test('tek tablo: gruplu sıra, açılır kritiklik, tek Kaydet iki uca sırayla,
   await expect(op10.locator('td[data-sutun="opBag"]')).toHaveText('');
   await expect(op10.locator('td[data-sutun="kritiklik"]')).toHaveText('');
 
+  // Sağda görünmeyen sütun varken kaydırma düğmesi çıkar ve tabloyu sağa kaydırır (Arayüz D2 b1).
+  const sag = bolum.getByRole('button', { name: 'Sağdaki sütunlar' });
+  await expect(sag, 'sağda sütun varken kaydırma ipucu').toBeVisible();
+  const kap = bolum.locator('.tc-proses-tt-kap .tc-tablo-kap');
+  const once = await kap.evaluate((e) => e.scrollLeft);
+  await sag.click();
+  await expect.poll(() => kap.evaluate((e) => e.scrollLeft)).toBeGreaterThan(once);
+  await kap.evaluate((e) => { e.scrollLeft = 0; });
+
   if (telefon) {
     await expect(bolum.getByText(/^Maddeyi kalem düğmesiyle formda düzenleyin/)).toBeVisible();
     await bolum.getByRole('button', { name: 'Madde 2 formda düzenle' }).click();

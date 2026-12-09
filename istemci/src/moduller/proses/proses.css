@@ -438,3 +438,8 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-tt-giris { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--b-6) * 8), 1fr)); gap: var(--b-2); }
 /* Tek tablo: uzun tanım ve açıklama sınırlı genişlikte alt satıra iner; sağdaki sabit düğme sütununun altına kaymaz (Arayüz bakışı). */
 .tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) td[data-sutun="tanim"] :is(.tc-dt-deger, .tc-dt-girdi) { max-inline-size: calc(var(--b-6) * 8); }
+/* 4313 D2 Arayüz b1-b2: sağda görünmeyen sütun varken kaydırma düğmesi; eski kritiklik uyarısında satıra git. */
+.tc-proses-tt-kap { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-proses-tt-kayar { display: flex; justify-content: flex-end; }
+.tc-proses-uyari:has(> .tc-dugme) { flex-wrap: wrap; align-items: center; }
+.tc-proses-uyari > .tc-dugme { flex: none; }

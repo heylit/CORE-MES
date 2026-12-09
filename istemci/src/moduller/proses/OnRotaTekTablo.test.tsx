@@ -121,6 +121,16 @@ describe('Ön rota tek tablo (4313 B, madde 6)', () => {
     expect((secim as HTMLSelectElement).value).toBe('37 (eski)');
   });
 
+  it('eski kritiklik uyarısındaki "satırına git" o maddenin kritiklik seçimini açar (Arayüz D2 b2)', async () => {
+    sunucuKur();
+    cizdir();
+    await tablo();
+    expect(screen.queryByRole('combobox', { name: 'Madde 2 Kritiklik' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Madde 2 satırına git' }));
+    const secim = await screen.findByRole('combobox', { name: 'Madde 2 Kritiklik' });
+    expect((secim as HTMLSelectElement).value).toBe('37 (eski)');
+  });
+
   it('tek Kaydet: önce operasyonlar, dönen sürümle maddeler; ikisi de yazılınca taslak kapanır', async () => {
     const istekler = sunucuKur();
     cizdir();

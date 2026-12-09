@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   OnRotaKaydetGovdesi, OnRotaMaddeleriCevabi, OnRotaMaddeleriKaydetGovdesi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi,
@@ -135,6 +135,24 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
   });
   // Yeni satır çizildikten sonra ilk hücresi açılır (hücre düzeni satırı ancak listede görünce açar).
   const [acilacak, acilacakYaz] = useState<{ k: string; sutun: Ortak } | null>(null);
+  // Tablo 22 sütunla yana kayar; sağda görünmeyen sütun varken ipucu düğmesi çıkar (Arayüz bakışı D2 b1).
+  const kapRef = useRef<HTMLDivElement>(null);
+  const [sagdaVar, sagdaVarYaz] = useState(false);
+  const hazir = !secenekler.isPending && !maddeler.isPending;
+  useEffect(() => {
+    const kap = kapRef.current?.querySelector<HTMLElement>('.tc-tablo-kap');
+    if (!hazir || !kap) return undefined;
+    const olc = () => { sagdaVarYaz(kap.scrollLeft + kap.clientWidth < kap.scrollWidth - 2); };
+    olc();
+    kap.addEventListener('scroll', olc, { passive: true });
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(olc);
+    ro?.observe(kap);
+    return () => { kap.removeEventListener('scroll', olc); ro?.disconnect(); };
+  }, [hazir]);
+  const sagaKaydir = () => {
+    const kap = kapRef.current?.querySelector<HTMLElement>('.tc-tablo-kap');
+    kap?.scrollBy?.({ left: Math.round(kap.clientWidth * 0.8), behavior: 'smooth' });
+  };
   useEffect(() => {
     if (acilacak !== null && satirlar.some((x) => x.k === acilacak.k)) { duzen.ac(acilacak.k, acilacak.sutun); acilacakYaz(null); }
   }, [acilacak, satirlar, duzen]);
@@ -263,6 +281,7 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
   };
   const ilkHata = satirlar.map((y) => ({ y, e: SUTUNLAR.map((x) => hataOf(y, x.anahtar)).find((e) => e !== undefined) })).find((x) => x.e !== undefined);
   const eskiSayisi = maddeListe.filter((t) => eskiKritiklik(t, kayitli)).length;
+  const ilkEski = maddeListe.find((t) => eskiKritiklik(t, kayitli));
   const yetim = maddeListe.filter((t) => t.operasyon.trim() !== '' && !opNolari.has(opBagi(t.operasyon))).length;
   const formdaki = form === null ? undefined : maddeListe.find((t) => t.anahtar === form);
   const yeniOp = () => {
@@ -304,12 +323,24 @@ export function OnRotaTekTablo({ r }: { r: OnRota }) {
             eskiSayisi > 0 ? `${String(eskiSayisi)} maddede eski serbest kritiklik sayısı var; değişmedikçe kayıt geçer, 1 Kritik, 2 Önemli ya da 3 Standart seçince düzelir.` : null,
             yetim > 0 ? `${String(yetim)} maddenin operasyonu tabloda yok; Genel maddelerde duruyor, OP hücresinden seçin.` : null,
           ].filter(Boolean).join(' ')}
+          {ilkEski !== undefined && (
+            <Dugme simge="chev-right" onClick={() => { acilacakYaz({ k: `m-${ilkEski.anahtar}`, sutun: 'kritiklik' }); }}>
+              Madde {ilkEski.maddeNo} satırına git
+            </Dugme>
+          )}
         </p>
       )}
-      <Tablo<Satir> etiket="Operasyonlar ve maddeler" kip="kaydir" sutunlar={SUT} satirlar={satirlar} satirAnahtari={(y) => y.k}
-        grup={{ yol: grupYolu, baslik: grupBasligi }} toplu={toplu}
-        serit={(y) => ((y.tur === 'op' ? opH.hucre.has(y.o.k) : mH.has(y.t.anahtar)) ? 'hata' : y.tur === 'op' ? 'bilgi' : null)}
-        bosMesaj="Operasyon ve madde yok. Aşağıdan ekleyin." />
+      <div ref={kapRef} className="tc-proses-tt-kap">
+        {sagdaVar && (
+          <div className="tc-proses-tt-kayar">
+            <Dugme simge="chev-right" onClick={sagaKaydir}>Sağdaki sütunlar</Dugme>
+          </div>
+        )}
+        <Tablo<Satir> etiket="Operasyonlar ve maddeler" kip="kaydir" sutunlar={SUT} satirlar={satirlar} satirAnahtari={(y) => y.k}
+          grup={{ yol: grupYolu, baslik: grupBasligi }} toplu={toplu}
+          serit={(y) => ((y.tur === 'op' ? opH.hucre.has(y.o.k) : mH.has(y.t.anahtar)) ? 'hata' : y.tur === 'op' ? 'bilgi' : null)}
+          bosMesaj="Operasyon ve madde yok. Aşağıdan ekleyin." />
+      </div>
       <div className="tc-proses-tt-giris">
         <button type="button" className="tc-proses-om-giris" onClick={yeniOp}>
           <Simge ad="plus" /><span className="tc-proses-om-giris-no">OP {sonrakiOpNo(opListe)}</span><span>Yeni operasyon</span>
