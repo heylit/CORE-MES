@@ -113,6 +113,14 @@ describe('plana al (gerçek PostgreSQL)', () => {
     assert.deepEqual(await satir(k), { isId: null, serbest: null, tasima: null });
   });
 
+  test('hurda: kaldırılmış kalem 409, kalem ve iş yazılmaz', async () => {
+    const k = await kalem('ORN kaldırılmış');
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2 WHERE id = $1', [k, yoneticiId]);
+    await reddedilir(al([`kalem:${String(k)}`], '2099-03-16'), ADAY_DEGIL);
+    assert.deepEqual(await satir(k), { isId: null, serbest: null, tasima: null });
+    assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM sevkiyat_isi WHERE tarih = '2099-03-16'"))!.n, 0);
+  });
+
   test('K3: noktasız firmanın kalemi serbest kalır, iş açılmaz ve noktasız listesinde döner', async () => {
     const k = await kalem('ORN noktasız', noktasizFirmaId);
     const c = await al([`kalem:${String(k)}`]);

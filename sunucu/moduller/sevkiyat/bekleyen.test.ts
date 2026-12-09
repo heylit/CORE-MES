@@ -1037,6 +1037,27 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.equal(sayi!.n, 0);
   });
 
+  test('4316 plana al K2 erken çıkış (Test D3): hazır olmayan kalem onayla yetkisizken 403, gerekçesiz 409 ve hiçbir şey yazılmaz; onayla ve gerekçeyle geçer, gerekçe izde', async () => {
+    const id = await tekAdimliEmir();
+    const T = '2099-03-09', B = '2099-03-08';
+    const kisiId = kullanici('planlama_proje').id;
+    const al = (yetkili: (i: string) => boolean, erkenGerekce: string | null) =>
+      o().vt.tx((db) => planaAl(db, { kisiId, yetkili }, { anahtarlar: [`urun:${id}`], tarih: T, erkenGerekce }, B));
+    const yazilmadi = async () => {
+      assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM sevkiyat_bekleyen WHERE kaynak = 'urun' AND uretim_emri_id = $1", [id]))!.n, 0);
+      assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM sevkiyat_isi WHERE tarih = $1', [T]))!.n, 0);
+    };
+    await assert.rejects(al((i) => i !== 'sevkiyat.onayla', 'ORN erken gerekçe'), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK');
+    await yazilmadi();
+    await assert.rejects(al(() => true, null), (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'CAKISMA');
+    await yazilmadi();
+    const c = await al(() => true, 'ORN erken gerekçe');
+    assert.equal(c.isIdleri.length + c.noktasiz.length, 1);
+    const k = (await o().sahip.tek<{ gerekce: string | null; kisi: number | null; tasima: string | null }>(
+      "SELECT erken_gerekce AS gerekce, erken_kisi_id AS kisi, tasima FROM sevkiyat_bekleyen WHERE kaynak = 'urun' AND uretim_emri_id = $1", [id]))!;
+    assert.deepEqual(k, { gerekce: 'ORN erken gerekçe', kisi: kisiId, tasima: 'biz' });
+  });
+
   test('kısıt: ürün kaydı emirsiz yazılamaz, aynı emrin kök kaydı iki kez yazılamaz, bölünen parça yalnız üründe', async () => {
     await assert.rejects(o().sahip.sorgu("INSERT INTO sevkiyat_bekleyen (kaynak, yon, adet) VALUES ('urun', 'gidis', 1)"), (h: { constraint?: string }) => h.constraint === 'sevkiyat_bekleyen_kaynak_alanlari');
     const emir = (await o().sahip.tek<{ id: number }>("SELECT uretim_emri_id AS id FROM sevkiyat_bekleyen WHERE kaynak = 'urun' LIMIT 1"))!;

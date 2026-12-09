@@ -27,8 +27,9 @@ export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, veril
   // Ürün anahtarının (emir) kök kalemi varsa serbest bırakma o kalemi yazar; o da aynı denetimden geçer (K5, K8; Risk D3 m1):
   // firma taşımalı kök kalem 'biz'e çevrilmez, işli kök kalem ikinci işe dönmez.
   const kokler = new Map<string, number>();
-  for (const a of govde.anahtarlar) {
-    if (!a.startsWith('urun:')) continue;
+  // Emir numarası sırasıyla kilitlenir: ters sırada gelen iki istek birbirini kilitlemez.
+  const urunler = govde.anahtarlar.filter((a) => a.startsWith('urun:')).sort((x, y) => Number(x.slice(5)) - Number(y.slice(5)));
+  for (const a of urunler) {
     const kok = await sorgu.urunKokKalemi(db, Number(a.slice(5)));
     if (kok !== null) kokler.set(a, kok.id);
   }
