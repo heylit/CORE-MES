@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import type { KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
 import { kmAc, kmDaha, MUHENDIS, OKUYAN, type SunucuSecenegi } from '../yeni/test-ortak.tsx';
-import { useOkumaAyari } from './OkumaAyarlari.tsx';
+import { hamSirasi, useOkumaAyari } from './OkumaAyarlari.tsx';
 
 // Okuma ayarları çekmecesi (2038 a, kart 2042); 3907 a'dan beri "Daha fazla" menüsünden açılır. Uydurma deneme verisi.
 const KART = { malzemeNo: 7, kod: 'DNM-07', ad: 'Deneme gövde', aktif: true };
@@ -85,5 +85,14 @@ describe('useOkumaAyari', () => {
     act(() => { result.current.sifirla(); });
     expect(result.current.okuma).toBeNull();
     expect(result.current.kontrol(true)).not.toHaveProperty('balonlarYaz');
+  });
+});
+
+// 4306: Tanı'nın ham yazıları okuyucunun iç sırasıyla (sayfa altından, sınıflar karışık) geliyordu.
+describe('hamSirasi', () => {
+  it('önce ölçüler, sonra öteki sınıflar; sınıf içinde yukarıdan aşağı, aynı satırda soldan sağa', () => {
+    const p = (t: string, x: number, y: number, z: string) => ({ t, x, y, h: 10, w: 20, a: 0, z });
+    const l = [p('ORN-NOT', 10, 900, 'notes'), p('30', 700, 420, 'dim'), p('Ra 1,6', 200, 800, 'dim'), p('Ø25', 120, 424, 'dim'), p('ORN-ANTET', 10, 950, 'table'), p('120', 380, 100, 'dim')];
+    expect(hamSirasi(l).map((s) => s.t)).toEqual(['120', 'Ø25', '30', 'Ra 1,6', 'ORN-ANTET', 'ORN-NOT']);
   });
 });

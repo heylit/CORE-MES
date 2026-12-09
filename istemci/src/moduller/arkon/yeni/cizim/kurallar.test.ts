@@ -179,6 +179,10 @@ describe('Kontrol noktaları', () => {
     expect(noktaAlanlari('anlamsız yazı', '', 'm')).toBeNull();
     expect(yeniOneriler([o('Ø1', true), o('Ø9', true)], [o('Ø1', true)], [], 1000).map((p) => p.nom)).toEqual(['Ø9']);
     expect(yeniOneriler([o('Ø9', true)], [], [{ id: 1, x: 0, y: 0, nom: 'Ø9', min: 0, max: 1, ar: [10, 20, 1, 1, 0] }], 1000)).toEqual([]);
+    // 4306: yazı kutusu olmayan balon ölçünün noktasıyla eşlenir; balonlu resim yeniden okununca aynı ölçü ikinci kez önerilmez.
+    const noktali = { ...o('Ø9', true), x: 40, y: 50 };
+    expect(yeniOneriler([noktali], [], [{ id: 1, x: 40, y: 51, nom: 'Ø9', min: 0, max: 1 }], 1000)).toEqual([]);
+    expect(yeniOneriler([noktali], [], [{ id: 1, x: 400, y: 51, nom: 'Ø9', min: 0, max: 1 }], 1000)).toHaveLength(1);
     const csv = olcumRaporu(c.bal, { 1: { v: 0.5, ok: true, at: 0 } }, () => 'zaman');
     expect(csv.split('\r\n')[1]).toBe('"1";"undefined";"A";"undefined";"0";"1";"undefined";"Elle";"0.5";"UYGUN";"zaman"');
     expect(csv.split('\r\n')[2]).toContain('"ÖLÇÜLMEDİ"');

@@ -234,9 +234,10 @@ export function duzenlemeMetni(b: Pick<Balon, 'nom' | 'tol'>): string {
   return b.nom.replace(/^(\d+)× /, '$1x ') + (/^[±+−-]/.test(tol) && !/2768/.test(tol) && !/ [A-Za-z]{1,2}\d/.test(b.nom) ? ' ' + tol.replace(/−/g, '-').replace(' / ', '/') : '');
 }
 // Yeni öneriler, listede ya da resimde aynı yerde aynı ölçü yoksa eklenir.
+// Yazı kutusu olmayan (elle ya da eski) balon ölçünün kendi noktasıyla eşlenir; yoksa yeniden okumada aynı ölçü ikinci kez önerilirdi.
 export function yeniOneriler<O extends Oneri>(oneriler: readonly O[], mevcut: readonly Oneri[], bal: readonly Balon[], W: number): O[] {
   return oneriler.filter((p) => !mevcut.some((q) => q.nom === p.nom && Math.hypot(q.tx - p.tx, q.ty - p.ty) < W * 0.01)
-    && !bal.some((q) => q.ar && q.nom === p.nom && Math.hypot(q.ar[0] - p.tx, q.ar[1] - p.ty) < W * 0.01));
+    && !bal.some((q) => q.nom === p.nom && (q.ar ? Math.hypot(q.ar[0] - p.tx, q.ar[1] - p.ty) : Math.hypot(q.x - p.x, q.y - p.y)) < W * 0.01));
 }
 export const OLCUM_RAPORU_BASLIKLARI = ['No', 'Etiket', 'Ölçü', 'Tolerans', 'Min', 'Max', 'Ölçü aleti', 'Yöntem', 'Ölçülen', 'Sonuç', 'Zaman'];
 // Ölçülen değer metin de olabilir.
