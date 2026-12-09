@@ -52,7 +52,7 @@ const SATIR = {
 const AYRINTI_TASLAK = { ...SIPARIS_TASLAK, satirlar: [SATIR] } satisfies SiparisAyrintisi;
 const AYRINTI_ONAYLI = { ...AYRINTI_TASLAK, durum: 'onayli', onayZamani: '2026-10-02T10:00:00+03:00', surum: 3 } satisfies SiparisAyrintisi;
 
-const TEKLIF_SATIR = { id: 11, sira: 1, malzemeNo: null, malzemeKodu: null, malzemeAdi: null, aciklamalar: [] as string[], tanim: 'Deneme Mil 20mm', birim: null, miktar: '40', yerlilikOrani: null };
+const TEKLIF_SATIR = { id: 11, sira: 1, malzemeNo: null, malzemeKodu: null, malzemeAdi: null, aciklamalar: [] as string[], tanim: 'Deneme Mil 20mm', birim: null, miktar: '40', yerlilikOrani: null, siparisBirimi: null };
 const TEKLIF = {
   id: 21, no: 'TK-2026-0021', durum: 'verildi', firmaId: 7, firmaAd: 'Deneme Musteri A', firmaKodu: null, baslik: 'Deneme braket ihtiyacı', paraBirimi: 'TRY',
   istenenTarih: '2026-11-15', aciklama: 'Deneme açıklaması', not: null, kabulSurumu: null, siparisId: null, sonSurumNo: 1,
@@ -61,7 +61,7 @@ const TEKLIF = {
 const SURUM_1 = {
   surumNo: 1, iskontoOrani: '10.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2099-01-01', aciklama: 'Kaplama dahil',
   olusturma: '2026-10-02T09:00:00+03:00',
-  fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '9.0000', tutar: '360.00' }], toplam: '360.00',
+  fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '9.0000', tutar: '360.00', birimFiyati: null }], toplam: '360.00',
   iskontoOnaylayan: null, iskontoOnayAni: null, kdvOrani: null, kdvTutari: null, genelToplam: null,
 };
 const KDV_SECENEKLERI = { oranlar: ['0.00', '1.00', '10.00', '20.00'], genel: '20.00' };
@@ -71,7 +71,7 @@ const TEKLIF_KABUL = { ...TEKLIF_VERILDI, durum: 'kabul', kabulSurumu: 1, surum:
 // Sunucunun fiyat yetkisi olmayana döndüğü biçim.
 const AYRINTI_FIYATSIZ = { ...AYRINTI_TASLAK, araToplam: null, kdvTutari: null, genelToplam: null, satirlar: [{ ...SATIR, birimFiyat: null, tutar: null }] } satisfies SiparisAyrintisi;
 const TEKLIF_FIYATSIZ = {
-  ...TEKLIF_VERILDI, surumler: [{ ...SURUM_1, iskontoOrani: null, toplam: null, kdvTutari: null, genelToplam: null, fiyatlar: [{ satirId: 11, birimFiyat: null, iskontoluFiyat: null, tutar: null }] }],
+  ...TEKLIF_VERILDI, surumler: [{ ...SURUM_1, iskontoOrani: null, toplam: null, kdvTutari: null, genelToplam: null, fiyatlar: [{ satirId: 11, birimFiyat: null, iskontoluFiyat: null, tutar: null, birimFiyati: null }] }],
 } satisfies TeklifAyrintiCevabi;
 const TEKLIF_LISTESI = { satirlar: [TEKLIF], toplam: 1, sayfa: 1, sayfaBoyu: 50 } satisfies TeklifListesiCevabi;
 
@@ -2842,7 +2842,7 @@ describe('3438 a: kalem yürürlükteki revizyonu seçer', () => {
     const SATIR_KARTLI = { ...TEKLIF_SATIR, malzemeNo: 31, malzemeKodu: 'DNM-001', malzemeAdi: 'Deneme Braket' };
     const SURUM_2 = {
       ...SURUM_1, surumNo: 2, iskontoOrani: '10.00', odemeKosulu: '45 gün', olusturma: '2026-10-05T09:00:00+03:00',
-      fiyatlar: [{ satirId: 11, birimFiyat: '9.0000', iskontoluFiyat: '8.1000', tutar: '324.00' }], toplam: '324.00', kdvOrani: '20.00', kdvTutari: '64.80', genelToplam: '388.80',
+      fiyatlar: [{ satirId: 11, birimFiyat: '9.0000', iskontoluFiyat: '8.1000', tutar: '324.00', birimFiyati: null }], toplam: '324.00', kdvOrani: '20.00', kdvTutari: '64.80', genelToplam: '388.80',
     };
     const KABUL_1 = { ...TEKLIF_KABUL, satirlar: [SATIR_KARTLI], surumler: [SURUM_1, SURUM_2] } satisfies TeklifAyrintisi;
     const SIPARISTE = { ...KABUL_1, durum: 'siparis', siparisId: 6, siparisteSurumNo: 1, surum: 6 } satisfies TeklifAyrintisi;

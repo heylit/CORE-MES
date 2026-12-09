@@ -311,7 +311,7 @@ export async function rfqTeklifHazirla(db: Db, kullanici: Kullanici, id: number,
     paraBirimi: paraBirimi.data,
     istenenTarih: satir.istenen_tarih,
     aciklama: rfqTeklifAciklamasi(satir.aciklama, d?.acik_sorular ?? null),
-    satirlar: kalemler.map((k) => ({ malzemeNo: k.malzeme_no, tanim: k.tanim, miktar: k.miktar, birim: k.birim, yerlilikOrani: null })),
+    satirlar: kalemler.map((k) => ({ malzemeNo: k.malzeme_no, tanim: k.tanim, miktar: k.miktar, birim: k.birim, yerlilikOrani: null, siparisBirimiId: null })),
   });
   if (!(await sorgular.teklifRfqBagla(db, teklif.id, id))) throw new Error('Yeni teklif RFQ\'ya bağlanamadı');
   await surumluYaz(db, id, () => sorgular.rfqDurumYaz(db, id, { beklenen: RFQ_GECIS_KAYNAKLARI.teklif, yeni: 'teklife-dondu', surum: g.surum, kisiId: kullanici.id }));
