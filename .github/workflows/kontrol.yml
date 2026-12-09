@@ -892,10 +892,13 @@ jobs:
   # commit'ten çıkar. Etiket commit başına ayrıdır ve hiç taşınmaz, zorla gönderme gerekmez; var olan etiket yeniden yazılmaz.
   # İptal edilen ya da kırmızı koşuda iş atlanır, etiket konmaz. Son yeşil (belgeler/ci/kapsam.md):
   # git fetch --tags && git describe --tags --abbrev=0 --first-parent --match 'windows-yesil/*' origin/main
+  # `!cancelled()` gerekir: koşulda durum işlevi yoksa GitHub örtük success() ekler, o da atalardan biri atlandıysa
+  # (`sira` ana dalda hep atlanır, `kontrol` onu bekler) yanlış döner ve iş yeşil koşuda da atlanır.
   windows-yesil:
     needs: [windows, windows-butunluk, kontrol]
     if: >-
-      needs.windows.result == 'success' && needs['windows-butunluk'].result == 'success' && needs.kontrol.result == 'success'
+      !cancelled()
+      && needs.windows.result == 'success' && needs['windows-butunluk'].result == 'success' && needs.kontrol.result == 'success'
       && github.ref == 'refs/heads/main'
       && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
