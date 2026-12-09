@@ -97,6 +97,21 @@ test.describe('telefon ve dik tablet', () => {
     await expect(mini).toHaveCount(0);
   });
 
+  // Arayüz tur 2 (b2): %130 yazıda İşler kartında istasyon ve makine kodu tireden bölünmez (tek satır, gerekirse makine adı alta iner).
+  test('%130 yazıda İşler kartında kodlar tireden bölünmez', async ({ page, ac: git }) => {
+    await ac(page, git, true);
+    await page.getByRole('button', { name: 'Küçült, işlere dön' }).click();
+    const yer = page.locator('.tc-ay1-is-yer').first();
+    await expect(yer).toBeVisible();
+    const bolunen = await yer.locator(':scope > span').evaluateAll((l) => l.flatMap((sp) => [...sp.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => {
+      const r = document.createRange(); r.selectNodeContents(n);
+      return { kod: n.textContent, satir: new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.y / 4))).size };
+    })).filter((x) => x.satir > 1));
+    expect(bolunen).toEqual([]);
+    const tasan = await yer.evaluate((y) => y.scrollWidth > y.clientWidth + 1);
+    expect(tasan).toBe(false);
+  });
+
   for (const buyuk of [false, true]) test(`içerik alt bölgenin üstünde biter (en alta kaydırınca son öğe görünür)${buyuk ? ', %130 yazı' : ''}`, async ({ page, ac: git }) => {
     await ac(page, git, buyuk);
     for (const gorunum of ['tam ekran', 'İşler']) {
@@ -227,6 +242,28 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     for (const k of kutular) expect(k.sag).toBeLessThanOrEqual(satir.x + satir.width + 1);
   });
 
+  // V1 tur 3: %130 yazıda durum kelimesi kesilmez (en uzun kelimeler dahil); kural çipi dar satırda yalnız simge ve sayı, adı aynı.
+  test('%130 yazıda durum kelimesi kesilmez; kural çipi telefonda yalnız sayı, erişilebilir adı tam', async ({ page, ac: git }, bilgi) => {
+    await ac(page, git, true);
+    const durum = page.locator('.tc-ay1-c-durum');
+    const cip = durum.locator('.tc-ay1-alisma-cip');
+    await expect(cip).toBeVisible();
+    // Dik tablette satır geniştir, "kural" yazısı kalır.
+    if (bilgi.project.name === 'g360') await expect(cip.locator('.tc-ay1-alisma-cip-yazi')).toBeHidden();
+    else await expect(cip.locator('.tc-ay1-alisma-cip-yazi')).toBeVisible();
+    await expect(cip).toHaveAttribute('aria-label', /kural/);
+    await expect(durum.locator('.tc-ay1-ds-durum b')).toHaveText('Başlamadı');
+    const kesik = await durum.locator('.tc-ay1-ds-durum b').evaluate((b) => {
+      const sonuc: string[] = [];
+      for (const k of ['Başlamadı', 'Çalışıyor', 'Duraklatıldı', 'Tamamlandı', 'Beklemede']) {
+        b.textContent = k;
+        if (b.scrollWidth > b.clientWidth + 1) sonuc.push(`${k} ${String(b.scrollWidth)}>${String(b.clientWidth)}`);
+      }
+      return sonuc;
+    });
+    expect(kesik).toEqual([]);
+  });
+
   // M8 ters yönü: uyarısı olan işte uyarı şeridi görünür ve yer tutar (boş uyarı gizlenir, dolu gizlenmez).
   test('uyarısı olan işte uyarı şeridi görünür', async ({ page, ac: git }) => {
     await ac(page, git, false, { note: 'ORN bağlama notu' });
@@ -355,6 +392,19 @@ test.describe('tam ekran iş (sürüm 3)', () => {
       expect(tasan).toEqual([]);
       const s = (await satir.boundingBox())!;
       for (const b of await satir.getByRole('button').all()) { const k = (await b.boundingBox())!; expect(k.x + k.width).toBeLessThanOrEqual(s.x + s.width + 1); }
+      // Arayüz tur 2 (b1): eksi yazıda var, simgesi gizli (çift eksi yok); normal yazıda her düğme tek satır, yükseklikleri eşit.
+      await expect(satir.locator('.tc-ay1-tus[data-duzeltme] .tc-simge:visible')).toHaveCount(0);
+      if (!buyuk) {
+        const satirlar = await satir.getByRole('button').evaluateAll((l) => l.map((b) => {
+          // Yalnız yazı düğümleri: simgenin kutusu satır sayılmaz.
+          const ust = new Set([...b.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).flatMap((n) => {
+            const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()];
+          }).filter((k) => k.width > 1).map((k) => Math.round(k.y / 4)));
+          return { yazi: b.textContent, satir: ust.size, h: Math.round(b.getBoundingClientRect().height) };
+        }));
+        for (const x of satirlar) expect(x.satir, JSON.stringify(satirlar)).toBe(1);
+        expect(new Set(satirlar.map((x) => x.h)).size, JSON.stringify(satirlar)).toBe(1);
+      }
     });
   });
 
