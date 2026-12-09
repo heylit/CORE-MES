@@ -3462,7 +3462,7 @@ async function terminTakibiKur(db: Db, elleTerminler: readonly TedarikTermini[],
     ...kalemler.flatMap((k) => (k.malzemeNo === null ? [] : [k.malzemeNo]))]);
   const ozetler = await isEmriOzetleri(db, kalemler.flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId])));
   return terminTakibi({
-    bugun, planlar, elleTerminler,
+    bugun, planlar, elleTerminler, erkenEsikGun: await sistemAyariOku(db, 'satin-alma.erken-geliyor-gun'),
     kalemler: kalemler.map((k) => ({ ...k, talepDurumu: k.talepDurumu as TalepDurumu, miktar: sade(k.miktar) })),
     kartlar: new Map([...kartlar].map(([no, k]) => [no, { kod: k.kod, ad: k.ad, birim: k.birim, tur: k.tur }])),
     isEmirleri: new Map([...ozetler].map(([id, o]) => [id, `${o.emirNo} · Op ${o.opNo}`])),

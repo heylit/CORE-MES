@@ -29,12 +29,14 @@ const DURUM: Record<TerminDurumu, { ton: RozetTonu | undefined; ad: string }> = 
   eksik: { ton: 'uyari', ad: 'Eksik' },
   termin_bekleniyor: { ton: 'uyari', ad: 'Talep yok' },
   talep_yolda: { ton: undefined, ad: 'Talepte' },
+  erken_geliyor: { ton: 'bilgi', ad: 'Erken geliyor' },
   zamaninda: { ton: 'tamam', ad: 'Zamanında' },
   plan_istemiyor: { ton: 'pasif', ad: 'Plan istemiyor' },
 };
 const SORUNLU: readonly TerminDurumu[] = ['gecikti', 'gec_kaliyor', 'eksik', 'termin_bekleniyor', 'teslim_tarihi_yok'];
-type Bolum = 'sorunlu' | 'gecikti' | 'gec' | 'eksik' | 'talep-yok' | 'tarih-yok' | 'talepte' | 'hepsi';
-// Sorunlu bölümlerin sayıları toplamı Sorunlu'ya eşittir. Sekme rozeti iş bekler gibi okunur; Talepte sorun değildir, sayısı başlıkta düz yazılır.
+type Bolum = 'sorunlu' | 'gecikti' | 'gec' | 'eksik' | 'talep-yok' | 'tarih-yok' | 'talepte' | 'erken' | 'hepsi';
+// Sorunlu bölümlerin sayıları toplamı Sorunlu'ya eşittir. Sekme rozeti iş bekler gibi okunur; Talepte ve Erken geliyor sorun değildir, sayısı başlıkta
+// düz yazılır. Erken geliyor geniş ekranda şeridi kesmesin diye sonda ve kısa adla (Arayüz 4321).
 const BOLUMLER: readonly { anahtar: Bolum; baslik: string; uyar: (d: TerminDurumu) => boolean; rozetsiz?: true }[] = [
   { anahtar: 'sorunlu', baslik: 'Sorunlu', uyar: (d) => SORUNLU.includes(d) },
   { anahtar: 'gecikti', baslik: 'Gecikti', uyar: (d) => d === 'gecikti' },
@@ -43,6 +45,7 @@ const BOLUMLER: readonly { anahtar: Bolum; baslik: string; uyar: (d: TerminDurum
   { anahtar: 'talep-yok', baslik: 'Talep yok', uyar: (d) => d === 'termin_bekleniyor' },
   { anahtar: 'tarih-yok', baslik: 'Siparişte tarih yok', uyar: (d) => d === 'teslim_tarihi_yok' },
   { anahtar: 'talepte', baslik: 'Talepte', uyar: (d) => d === 'talep_yolda', rozetsiz: true },
+  { anahtar: 'erken', baslik: 'Erken', uyar: (d) => d === 'erken_geliyor', rozetsiz: true },
   { anahtar: 'hepsi', baslik: 'Tümü', uyar: () => true },
 ];
 const TUR_ADI: Record<Tur, string> = { malzeme: 'Malzeme', hizmet: 'Hizmet', fason: 'Fason' };
@@ -57,12 +60,14 @@ const enGec = (x: Satir): TerminKarsilayani | undefined =>
   [...x.karsilayanlar].sort((a, b) => (b.tarih ?? '9999').localeCompare(a.tarih ?? '9999'))[0];
 const talepAdresi = (k: TerminKarsilayani) => `/satin-alma/talepler?talep=${k.talepId}${k.tur === 'siparis' ? '&bolum=order' : ''}`;
 
+// Arayüz (2433): eksik rozeti miktarı da söyler; dar ekranda ayrı sütun yoktur. 4321: erken rozeti gün sayısını söyler.
+const durumAdi = (x: Satir): string => (x.durum === 'eksik' && x.eksik !== null ? `Eksik ${miktar(x.eksik, x.birim)}`
+  : x.durum === 'erken_geliyor' && x.erkenGun !== null ? `${String(x.erkenGun)} gün erken` : DURUM[x.durum].ad);
 function durumRozeti(x: Satir) {
-  const d = DURUM[x.durum];
-  // Arayüz (2433): eksik rozeti miktarı da söyler; dar ekranda ayrı sütun yoktur.
-  const ad = x.durum === 'eksik' && x.eksik !== null ? `Eksik ${miktar(x.eksik, x.birim)}` : d.ad;
-  return <Rozet ton={d.ton}>{ad}</Rozet>;
+  return <Rozet ton={DURUM[x.durum].ton}>{durumAdi(x)}</Rozet>;
 }
+// Arayüz 4321: 360'ta Durum sütunu ekran dışında kalır; erken rozeti kalemin altında da görünür (geniş ekranda gizli).
+const darErken = (x: Satir) => (x.durum === 'erken_geliyor' ? <span className="sa-tt-dar"><Rozet ton="bilgi">{durumAdi(x)}</Rozet></span> : null);
 
 function karsilayanHucresi(x: Satir) {
   const k = enGec(x);
@@ -174,13 +179,13 @@ export function TedarikTerminleri() {
   };
 
   const sutunlar: Sutun<Satir>[] = [
-    { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', hucre: (x) => ikili(x.kod ? <span className="mono">{x.kod}</span> : x.ad, `${x.kod ? `${x.ad} · ` : ''}${TUR_ADI[x.tur]}`), csv: (x) => `${x.kod ?? ''} ${x.ad}`.trim() },
+    { anahtar: 'kalem', baslik: 'Kalem', sabit: 'sol', hucre: (x) => <>{ikili(x.kod ? <span className="mono">{x.kod}</span> : x.ad, `${x.kod ? `${x.ad} · ` : ''}${TUR_ADI[x.tur]}`)}{darErken(x)}</>, csv: (x) => `${x.kod ?? ''} ${x.ad}`.trim() },
     { anahtar: 'ihtiyac', baslik: 'İhtiyaç', kirilmaz: true, hucre: (x) => ikili(
       `${miktar(x.ihtiyacMiktari, x.birim)}${x.gerekenTarih ? `, ${kisaGun(x.gerekenTarih)}` : ''}`,
       x.emirler.length === 0 ? null : x.emirler.length === 1 ? x.emirler[0] : `${x.emirler[0]} +${x.emirler.length - 1}`,
     ), csv: (x) => `${x.ihtiyacMiktari ?? ''} ${x.birim ?? ''} ${x.gerekenTarih ?? ''}`.trim() },
     { anahtar: 'karsilayan', baslik: 'Karşılayan', hucre: karsilayanHucresi, csv: (x) => x.karsilayanTarih ?? '' },
-    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: durumRozeti, csv: (x) => DURUM[x.durum].ad },
+    { anahtar: 'durum', baslik: 'Durum', kirilmaz: true, hucre: durumRozeti, csv: durumAdi },
     ...(yazar || talepAcar ? [{ anahtar: 'islem', baslik: 'İşlem', kirilmaz: true, hucre: islem, csv: false as const }] : []),
   ];
   // 3906 b: Malzeme Kataloğu ızgarası; Kalem sütunu solda yapışık kalır.
