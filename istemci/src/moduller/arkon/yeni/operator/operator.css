@@ -292,6 +292,10 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
 /* Telefonda kod tireden bölünmez: makine adı sığmazsa alt satıra iner, kod tek parça kalır. */
 .tc-ay1-dar .tc-ay1-is-yer > span { flex-wrap: wrap; white-space: nowrap; }
 .tc-ay1-dar .tc-ay1-is-yer small { white-space: normal; }
+/* Uzun makine kodu simgesinin yanında tek satır kalır, sığmazsa üç noktayla biter; makine adı alt satıra iner. Tamamı kartın başlığında (title). */
+.tc-ay1-dar .tc-ay1-is-yer-kod { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-ay1-dar .tc-ay1-is-yer > span:has(> .tc-ay1-is-yer-kod) { flex: 1 1 100%; }
+.tc-ay1-dar .tc-ay1-is-yer > span:has(> .tc-ay1-is-yer-kod) > small { flex-basis: 100%; }
 .tc-ay1-is-ayrinti { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-3); font-size: var(--yazi-xs); color: var(--muted); }
 /* Telefonda iş kartı kısa: parça adı en çok iki satır, ayrıntıların her biri tek satır (sonu üç nokta); tamamı İş ayrıntısında. */
 .tc-ay1-dar .tc-ay1-is-parca { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
@@ -961,6 +965,10 @@ p.tc-ay1-adim-durumu { display: flex; align-items: center; gap: var(--b-2); marg
 }
 .tc-ay1-uyari-seridi svg { flex: none; color: var(--c); }
 .tc-ay1-uyari-seridi span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-ay1-uyari-ok { display: none; }
+/* Telefonda kısaltılan şeridin dokununca açıldığı ok simgesiyle belli olur. */
+.tc-ay1-dar .tc-ay1-uyari-seridi > .tc-ay1-uyari-ok { display: inline-flex; flex: none; color: var(--muted); }
+.tc-ay1-dar .tc-ay1-uyari-seridi > .tc-ay1-uyari-ok svg { color: inherit; }
 .tc-ay1-uyari-seridi b { flex: none; padding: 0 var(--b-2); border-radius: var(--yari-tam); background: var(--c); color: var(--on-sig); font-size: var(--yazi-xs); }
 .tc-ay1-uyari-seridi[data-durum="durdu"] { --c: var(--stop); }
 .tc-ay1-uyari-seridi[data-durum="durakli"] { --c: var(--hold); }

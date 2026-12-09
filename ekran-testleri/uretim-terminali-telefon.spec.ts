@@ -357,6 +357,55 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(pencere.getByText('ORN FLANŞ GÖVDESİ ÇİFT TARAFLI YATAK KAPAĞI SAĞ UZUN', { exact: true })).toBeVisible();
   });
 
+  // Arayüz K3 biçim 1-4: İşler kartında makine kodu simgesiyle tek satır (üç nokta); kısaltılmış şeritte ok; Aktif iş satırında ayıraç satır sonunda kalmaz;
+  // kısa ekranda şerit gizliyken ünlem durum hapında kalır.
+  test('%130 yazıda İşler kartında uzun makine kodu simgesiyle aynı satırda, üç noktayla biter', async ({ page, ac: git }) => {
+    await ac(page, git, true, { ...UZUN_IS, mc: 'ORN-CNC-TORNA-T12-YATAY' });
+    await page.getByRole('button', { name: 'Küçült, işlere dön' }).click();
+    const kod = page.locator('.tc-ay1-is').first().locator('.tc-ay1-is-yer-kod');
+    await expect(kod).toHaveText('ORN-CNC-TORNA-T12-YATAY');
+    const o = await kod.evaluate((e) => {
+      const k = e.getBoundingClientRect(), simge = e.parentElement!.querySelector('svg')!.getBoundingClientRect(), kart = e.closest('.tc-ay1-is')!.getBoundingClientRect();
+      return { uc: getComputedStyle(e).textOverflow, satir: k.height / parseFloat(getComputedStyle(e).fontSize), ayniSatir: Math.abs((k.top + k.bottom) / 2 - (simge.top + simge.bottom) / 2), pay: kart.right - k.right };
+    });
+    expect(o.uc).toBe('ellipsis');
+    expect(o.satir, JSON.stringify(o)).toBeLessThan(2);
+    expect(o.ayniSatir, JSON.stringify(o)).toBeLessThan(6);
+    expect(o.pay, JSON.stringify(o)).toBeGreaterThanOrEqual(8);
+  });
+
+  test('uzun notta uyarı şeridinin sonunda dokununca açıldığını gösteren ok var', async ({ page, ac: git }) => {
+    await ac(page, git, false, { note: UZUN_NOT });
+    const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
+    const ok = uyari.locator('.tc-ay1-uyari-ok');
+    await expect(ok).toBeVisible();
+    const k = (await ok.boundingBox())!, s = (await uyari.boundingBox())!;
+    expect(s.x + s.width - (k.x + k.width), 'ok sağ uçta').toBeLessThan(32);
+  });
+
+  test('İş ayrıntısı Aktif iş: alt satırda ayıraç satır sonunda kalmaz', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await ac(page, git, true, UZUN_IS);
+    await page.getByRole('button', { name: /^Aktif iş: .* · bilgileri aç$/ }).click();
+    const pencere = page.getByRole('dialog', { name: /^İş ayrıntısı/ });
+    await pencere.getByRole('tab', { name: /Aktif iş/ }).click();
+    const kopuk = await pencere.locator('.tc-ay1-ai-alt').evaluate((e) => {
+      const n = e.firstChild!, t = n.textContent ?? '', sonuc: number[] = [];
+      const ust = (i: number) => { const r = document.createRange(); r.setStart(n, i); r.setEnd(n, i + 1); return Math.round(r.getBoundingClientRect().top); };
+      for (let i = t.indexOf('·'); i >= 0; i = t.indexOf('·', i + 1)) if (i + 2 < t.length && ust(i) !== ust(i + 2)) sonuc.push(i);
+      return sonuc;
+    });
+    expect(kopuk).toEqual([]);
+  });
+
+  test('kısa ekranda uyarı şeridi gizliyken durum hapındaki ünlem görünür', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await page.setViewportSize({ width: 360, height: 700 });
+    await ac(page, git, false, { note: UZUN_NOT });
+    await expect(page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])')).toBeHidden();
+    await expect(page.locator('.tc-ay1-c-durum .tc-ay1-ds-unlem')).toBeVisible();
+  });
+
   test('bekleyen işte Şimdi kartında "İşi başlat" tekrarı yok; boş uyarı ve Şimdi yer tutmaz', async ({ page, ac: git }) => {
     await ac(page, git);
     await expect(page.getByRole('button', { name: /İşi Başlat/ }).first()).toBeVisible();
