@@ -374,9 +374,16 @@ describe('Örnek makine terminali sayım yazımı kipi (kart 4289 D3)', () => {
     expect(screen.queryByRole('button', { name: /Yeniden dene/ })).toBeNull();
   });
 
-  it('Doğrudan kipte büyük farkta onay açılır; bekleme nedeni ve Yeniden dene görünür', async () => {
+  it('Doğrudan kipte büyük farkta onay açılır; bekleme nedeni görünür, Yeniden dene yok (her turda yeniden bakılır)', async () => {
     yazan({ terminal: [durumu({ kip: 'dogrudan', bekleme: 'buyuk-fark', beklemeMetni: 'ORN büyük fark; onay bekliyor.' })] });
     expect(await screen.findByText('ORN büyük fark; onay bekliyor.')).toBeTruthy();
+    await etkin('Sayımı onayla');
+    expect(screen.queryByRole('button', { name: /Yeniden dene/ })).toBeNull();
+  });
+
+  it('aşımda onay açık ve Yeniden dene görünür', async () => {
+    yazan({ terminal: [durumu({ kip: 'dogrudan', bekleme: 'asim', beklemeMetni: 'ORN aşım.' })] });
+    expect(await screen.findByText('ORN aşım.')).toBeTruthy();
     await etkin('Sayımı onayla');
     expect(screen.getByRole('button', { name: /Yeniden dene/ })).toBeTruthy();
   });

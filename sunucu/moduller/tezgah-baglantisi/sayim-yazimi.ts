@@ -4,7 +4,7 @@ import { islemKilidiAl } from '#cekirdek/kilit.ts';
 import { islemVarMi } from '#cekirdek/yetki.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kullaniciYukle } from '../kisiler/disari.ts';
-import { asimlar, emirSayim, KOMUT_ISLEMI, makineAdimKullanimi, makinelerdekiIsler, SMARTES_URETIMI } from '../uretim-emirleri/disari.ts';
+import { asimlar, dalBasiKalani, emirSayim, KOMUT_ISLEMI, makineAdimKullanimi, makinelerdekiIsler, SMARTES_URETIMI } from '../uretim-emirleri/disari.ts';
 import {
   artislar, DOGRUDAN_BEKLEMELERI, denemeBeklemesiMs, dogrudanKarari, OKUMA_ESKILIGI_ARALIK, sayimYazimiKipi,
 } from './deneme-kurallar.ts';
@@ -72,6 +72,9 @@ export async function makineyiYaz(db: Db, m: DogrudanMakinesi, simdi: Date, zorl
   // Kişi (Risk d4): makinedeki işi açan; veritabanından yüklenir, pasif ya da terminal yetkisi olmayan kişiyle yazılmaz.
   const kullanici = ku.acikKisiId === null ? null : await kullaniciYukle(db, ku.acikKisiId);
   if (kullanici === null || !islemVarMi(kullanici, KOMUT_ISLEMI)) return bekle('kisi-yok');
+  // İlk adımda ve dal başında aşım uyarısı yoktur (Risk 2. tur): emir adedini aşan yazı kendiliğinden yazılmaz, aşım bekler.
+  const kalan = await dalBasiKalani(db, is.isEmriId);
+  if (kalan !== null && k.adet > kalan) return bekle('asim');
   const asimOnce = (await asimlar(db, is.emirId, is.isEmriId)).asimlar.length;
   await emirSayim(db, kullanici, is.emirId, { tur: 'saglam', adet: k.adet, makineId: m.makineId }, { isEmriId: is.isEmriId });
   if ((await asimlar(db, is.emirId, is.isEmriId)).asimlar.length > asimOnce) throw new AsimVar();
@@ -156,12 +159,13 @@ export async function dogrudanTuru(vt: Veritabani, simdi: Date): Promise<Dogruda
       await vt.tx(async (db) => {
         const im = await s.imlecKilitle(db, m.makineId);
         if (im === null) return;
-        const deneme = bekleme === 'hata' ? im.deneme + 1 : 0;
+        // Yazıp geri alınan her bekleme (aşım, SmartES reddi, hata) deneme beklemesi alır: her turda yeniden yazılıp geri alınmaz (Risk 2. tur a).
+        const deneme = im.deneme + 1;
         await s.imlecBeklet(db, m.makineId, {
           bekleme,
           hata: bekleme === 'hata' ? kirp(e instanceof Error ? e.message : String(e)) : null,
           deneme,
-          sonrakiDeneme: bekleme === 'hata' ? new Date(simdi.getTime() + denemeBeklemesiMs(deneme)) : null,
+          sonrakiDeneme: new Date(simdi.getTime() + denemeBeklemesiMs(deneme)),
         }, simdi);
       });
       if (bekleme === 'hata') sonuc.hatali += 1;

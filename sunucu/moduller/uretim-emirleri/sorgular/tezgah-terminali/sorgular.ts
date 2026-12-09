@@ -42,3 +42,21 @@ export const makineSonKullanimiGetir = (db: Db, makineId: number): Promise<{ isE
       LIMIT 1`,
     [makineId],
   );
+
+// 4289 D3 (Risk 2. tur): öncülü olmayan adıma (ilk adım, dal başı) aşım uyarısı yoktur; Doğrudan yazım kalanı emir adedinden sınırlar.
+// Öncül kuralı adimaGiren ile aynı: dal satırı olan adımda öncül listesi, olmayanda emirde sırası küçük adım. Sayılan: sağlam ve karar bekleyen.
+export interface DalBasiDurumu { adet: number; adetCarpani: number | null; onculVar: boolean; sayilan: number }
+export const dalBasiDurumuGetir = (db: Db, isEmriId: number): Promise<DalBasiDurumu | null> =>
+  db.tek<DalBasiDurumu>(
+    `SELECT e.adet, d.adet_carpani AS "adetCarpani",
+            CASE WHEN d.is_emri_id IS NOT NULL
+                 THEN EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o WHERE o.is_emri_id = i.id)
+                 ELSE EXISTS (SELECT 1 FROM uretim_emirleri_is_emri p WHERE p.uretim_emri_id = i.uretim_emri_id AND p.sira < i.sira) END AS "onculVar",
+            (SELECT coalesce(sum(s.adet), 0)::int FROM uretim_sayimi s WHERE s.is_emri_id = i.id AND s.tur IN ('saglam', 'karar_bekliyor')) AS sayilan
+       FROM uretim_emirleri_is_emri i
+       JOIN uretim_emri e ON e.id = i.uretim_emri_id
+       LEFT JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id
+      WHERE i.id = $1`,
+    [isEmriId],
+  );
+

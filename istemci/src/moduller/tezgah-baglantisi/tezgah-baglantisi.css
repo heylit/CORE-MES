@@ -205,6 +205,7 @@
 .tc-tzb-mt-dugmeler { width: 100%; }
 .tc-tzb-mt-dugmeler .tc-orblar { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); justify-items: center; }
 .tc-tzb-mt-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
-.tc-tzb-mt-bekleme { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
+.tc-tzb-mt-durum { display: flex; flex-direction: column; align-items: center; gap: var(--b-2); text-align: center; }
+.tc-tzb-mt-bekleme { display: flex; flex-direction: column; align-items: center; gap: var(--b-2); }
 /* Kadranın altındaki iki gösterge: iki uca yaslı, sığmazsa alt alta (büyük yazıda birbirine değmez). */
 .tc-tzb-mt-kadran-alt { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--b-2) var(--b-4); width: 100%; }
