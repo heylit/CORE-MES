@@ -13,7 +13,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { siparisSatiriOzetleri } from './disari.ts';
 import { kaydir } from './test-tarihi.ts';
 
-// 4323 D0: kalemin teslim takvimi (adet + termin) yazılır ve okunur; emre bağlı kalemde takvim yerinde yazılır, emre bağlı satır silinmez.
+// 4323 D0: kalemin teslim takvimi (adet + termin) yazılır ve okunur; emre bağlı kalemde takvim satır kimliğiyle yerinde yazılır, emre bağlı satır silinmez.
 const PAROLA = 'dogru-parola-1';
 
 describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
@@ -56,19 +56,19 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
     ))!.id;
   }
   // Onaylanıp emre bağlanmış, sonra onayı geri alınmış sipariş: kalem kilitlidir (SIP-19), takvim yerinde yazılır.
-  async function kilitliSiparis(): Promise<{ s: SiparisAyrintisi; satirId: number; takvimIdleri: number[] }> {
+  async function kilitliSiparis(bagliSira = 0): Promise<{ s: SiparisAyrintisi; satirId: number; takvimIdleri: number[]; emirId: number }> {
     const taslak = await siparisAc([kalem({ teslimTakvimi: takvim })]);
     const onayli = await gonder(`/siparisler/${taslak.id}/onayla`, { surum: taslak.surum });
     assert.equal(onayli.statusCode, 200, onayli.body);
     const o1 = onayli.json<SiparisAyrintisi>();
     const satir = o1.satirlar[0]!;
     const takvimIdleri = (satir.teslimTakvimi ?? []).map((t) => t.id);
-    await emirAc(satir.id, takvimIdleri[0]!);
+    const emirId = await emirAc(satir.id, takvimIdleri[bagliSira]!);
     const geri = await gonder(`/siparisler/${o1.id}/onay-geri-al`, { surum: o1.surum, neden: 'Teslim takvimi değişti' });
     assert.equal(geri.statusCode, 200, geri.body);
     const s = geri.json<SiparisAyrintisi>();
     assert.equal(s.satirlar[0]?.emreBagli, true);
-    return { s, satirId: satir.id, takvimIdleri };
+    return { s, satirId: satir.id, takvimIdleri, emirId };
   }
 
   before(async () => {
@@ -123,7 +123,7 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
 
   test('4323 (Risk v1): emre bağlı kalemde takvim yerinde yazılır, satır kimlikleri ve emrin bağı korunur; takvim verilmezse dokunulmaz', async () => {
     const { s, satirId, takvimIdleri } = await kilitliSiparis();
-    const yeni = [{ adet: '30', termin: kaydir('2027-01-12') }, { adet: '60', termin: kaydir('2027-01-22') }];
+    const yeni = [{ id: takvimIdleri[0], adet: '30', termin: kaydir('2027-01-12') }, { id: takvimIdleri[1], adet: '60', termin: kaydir('2027-01-22') }];
     const c = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: yeni })]);
     assert.equal(c.statusCode, 200, c.body);
     const g = c.json<SiparisAyrintisi>();
@@ -141,9 +141,51 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
     assert.deepEqual([ilkiCikar.statusCode, ilkiCikar.json().mesaj], [409, 'Bu teslim satırının emri açıldı; önce emirde değiştirin.']);
     const okunan = (await oku(`/siparisler/${s.id}`)).json<SiparisAyrintisi>();
     assert.deepEqual([okunan.surum, (okunan.satirlar[0]?.teslimTakvimi ?? []).map((t) => t.id)], [s.surum, takvimIdleri]);
-    const ikinciyiCikar = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [{ adet: '90', termin: kaydir('2027-01-10') }] })]);
+    const ikinciyiCikar = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [{ id: takvimIdleri[0], adet: '90', termin: kaydir('2027-01-10') }] })]);
     assert.equal(ikinciyiCikar.statusCode, 200, ikinciyiCikar.body);
     assert.deepEqual((ikinciyiCikar.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.id, Number(t.adet)]), [[takvimIdleri[0], 90]]);
+  });
+
+  test('4323 (Risk r1): emre bağlı kalemde araya satır eklemek ya da önceki satırı silmek emrin bağlı satırını değiştirmez', async () => {
+    const { s, satirId, takvimIdleri, emirId } = await kilitliSiparis(1);
+    const bagliSatir = async () => (await o().sahip.tek<{ id: number; sira: number; adet: string; termin: string }>(
+      `SELECT t.id, t.sira, t.adet::text AS adet, t.termin::text AS termin FROM uretim_emri e JOIN siparisler_teslim_takvimi t ON t.id = e.siparis_takvim_id
+        WHERE e.id = $1`, [emirId]))!;
+    const araya = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [
+      { id: takvimIdleri[0], adet: '30', termin: kaydir('2027-01-10') },
+      { adet: '5', termin: kaydir('2027-01-15') },
+      { id: takvimIdleri[1], adet: '60', termin: kaydir('2027-01-20') },
+    ] })]);
+    assert.equal(araya.statusCode, 200, araya.body);
+    const a = araya.json<SiparisAyrintisi>();
+    assert.deepEqual((a.satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.sira, t.id === takvimIdleri[1], Number(t.adet)]), [[1, false, 30], [2, false, 5], [3, true, 60]]);
+    assert.deepEqual(await bagliSatir(), { id: takvimIdleri[1], sira: 3, adet: '60', termin: kaydir('2027-01-20') });
+    const araId = a.satirlar[0]!.teslimTakvimi![1]!.id;
+    const ilkiSil = await guncelle(a, [kalem({ id: satirId, teslimTakvimi: [
+      { id: araId, adet: '35', termin: kaydir('2027-01-15') },
+      { id: takvimIdleri[1], adet: '60', termin: kaydir('2027-01-20') },
+    ] })]);
+    assert.equal(ilkiSil.statusCode, 200, ilkiSil.body);
+    assert.deepEqual((ilkiSil.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.id, t.sira, Number(t.adet)]), [[araId, 1, 35], [takvimIdleri[1], 2, 60]]);
+    assert.deepEqual(await bagliSatir(), { id: takvimIdleri[1], sira: 2, adet: '60', termin: kaydir('2027-01-20') });
+  });
+
+  test('4323 (Risk r1): başka kalemin takvim kimliği bu kalemde yeni satır sayılır, o kalemin takvimine dokunulmaz; aynı kimlik iki kez 400', async () => {
+    const baska = await siparisAc([kalem({ teslimTakvimi: takvim })]);
+    const baskaIdleri = (baska.satirlar[0]?.teslimTakvimi ?? []).map((t) => t.id);
+    const { s, satirId, takvimIdleri } = await kilitliSiparis();
+    const c = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [
+      { id: takvimIdleri[0], adet: '30', termin: kaydir('2027-01-10') },
+      { id: baskaIdleri[1], adet: '60', termin: kaydir('2027-01-25') },
+    ] })]);
+    assert.equal(c.statusCode, 200, c.body);
+    const g = c.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi ?? [];
+    assert.deepEqual([g[0]?.id, g[1]?.id === baskaIdleri[1], g[1]?.termin], [takvimIdleri[0], false, kaydir('2027-01-25')]);
+    assert.deepEqual((await oku(`/siparisler/${baska.id}`)).json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi, baska.satirlar[0]?.teslimTakvimi);
+    const cift = await guncelle(c.json<SiparisAyrintisi>(), [kalem({ id: satirId, teslimTakvimi: [
+      { id: takvimIdleri[0], adet: '30', termin: kaydir('2027-01-10') }, { id: takvimIdleri[0], adet: '60', termin: kaydir('2027-01-20') },
+    ] })]);
+    assert.equal(cift.statusCode, 400, cift.body);
   });
 
   test('4323 göç: sıra 1-50, adet > 0, (satır, sıra) tekil, kalem silinince takvim silinir, emre bağlı satır silinmez', async () => {
