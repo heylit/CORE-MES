@@ -211,11 +211,12 @@ export function ustKaydinPartileri(db: Db, id: number): Promise<{ durum: EmirDur
 // Üst kaydın kapanışı: bitti sağlamsız (üretim partilerde sayılır), iptal; yalnız açık üst kayıt yazılır. Bitiş olayı verilmez (kapanış
 // listesine düşmez, stok ve sevkiyat partilerin bitişinden yazar).
 export function ustKaydiKapanisYaz(
-  db: Db, id: number, k: { durum: 'bitti'; baslama: string; bitis: string } | { durum: 'iptal' },
+  db: Db, id: number, k: { durum: 'bitti'; baslama: string | null; bitis: string | null } | { durum: 'iptal' },
 ): Promise<{ id: number } | null> {
   return k.durum === 'bitti'
     ? db.tek(
-      `UPDATE uretim_emri SET durum = 'bitti', istasyon_id = NULL, saglam_adet = 0, baslama = $2::timestamptz, bitis = $3::timestamptz, surum = surum + 1
+      `UPDATE uretim_emri SET durum = 'bitti', istasyon_id = NULL, saglam_adet = 0, baslama = COALESCE($2::timestamptz, $3::timestamptz, now()),
+              bitis = COALESCE($3::timestamptz, now()), surum = surum + 1
         WHERE id = $1 AND ust_kayit AND durum IN ('taslak', 'planli', 'basladi') RETURNING id`,
       [id, k.baslama, k.bitis],
     )

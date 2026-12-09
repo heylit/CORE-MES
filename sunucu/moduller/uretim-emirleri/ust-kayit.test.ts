@@ -128,6 +128,8 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.USTK', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
     await kisiEkle('planlama', 'planlama_proje');
     await kisiEkle('operator', 'operator');
+    const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'yonetici', parola: PAROLA } });
+    cerezler.set('yonetici', String(giris.headers['set-cookie']).split(';')[0] ?? '');
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('UK-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('UK-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     urunNo = (await ortam.sahip.tek<{ no: number }>(
@@ -167,6 +169,23 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     assert.deepEqual(idler(await tx((db) => istasyondaEmirAra(db, no, ist, 20, []))), partiler, 'operatörün istasyonda araması');
     assert.deepEqual(idler(await tx((db) => s.takvimEmirSatirlari(db, '2031-06-01', '2031-07-31'))), partiler, 'akış takvimi');
     assert.equal(ozetSonra.acik - ozetOnce.acik, 1, 'özet: iki parti açık sayılır, üst kayıt düşer');
+  });
+
+  test('terminal (Arkon) paketi: üst kaydın adımlarının paketi listeden çıkar, partilerin adımları paket olur', async () => {
+    const id = await ac(10, 1);
+    type Paket = { govde: { tmi?: { isEmriId?: number } } };
+    const paketler = async (): Promise<number[]> => {
+      const c = await istek<{ belgeler: Paket[] }>('yonetici', 'GET', '/arkon/belgeler/pkgs');
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      return c.govde.belgeler.flatMap((b) => (b.govde.tmi?.isEmriId === undefined ? [] : [b.govde.tmi.isEmriId]));
+    };
+    const ustAdimi = await ilkAdim(id);
+    assert.ok((await paketler()).includes(ustAdimi), 'dağıtımdan önce emrin adımı paket');
+    const c = await dagit(id, [6, 4]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const sonra = await paketler();
+    assert.equal(sonra.includes(ustAdimi), false, 'üst kaydın adımı paket değil');
+    for (const x of c.govde.altEmirIdleri) assert.ok(sonra.includes(await ilkAdim(x)), `parti ${String(x)} adımı paket`);
   });
 
   test('beklemedeki emir dağıtılınca bekletme uyarısı üst kayıttan gelmez', async () => {
