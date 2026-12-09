@@ -51,10 +51,12 @@ export const partiGovdesi = z.object({ emirTuru: z.enum(EMIR_TURLERI), adet: mik
 export const partiListesiSemasi = z.array(partiGovdesi).max(PARTI_EN_COK, `Kalemde en çok ${PARTI_EN_COK} parti olabilir.`);
 
 // 4323 a: kalem farklı günlerde teslim edilebilir (teslim takvimi: adet + termin, kartın biriminde). Boş ya da verilmemiş liste tek
-// termin demektir (eski kalemler de öyle okunur). Emre bağlı kalemde takvim (satır, sıra) ile yerinde yazılır; verilmezse dokunulmaz.
+// termin demektir (eski kalemler de öyle okunur). id kayıtlı satırdır (cevaptaki id): emre bağlı kalemde satır kimlikle yerinde yazılır,
+// böylece araya ekleme ya da silme emrin bağını başka satıra kaydırmaz; id'siz satır yenidir. Takvim verilmezse dokunulmaz.
 export const TAKVIM_EN_COK = 50;
-export const teslimTakvimiSatiri = z.object({ adet: miktarSemasi, termin: tarihSemasi });
-export const teslimTakvimiSemasi = z.array(teslimTakvimiSatiri).max(TAKVIM_EN_COK, `Kalemde en çok ${TAKVIM_EN_COK} teslim satırı olabilir.`);
+export const teslimTakvimiSatiri = z.object({ id: z.number().int().positive().max(2147483647).optional(), adet: miktarSemasi, termin: tarihSemasi });
+export const teslimTakvimiSemasi = z.array(teslimTakvimiSatiri).max(TAKVIM_EN_COK, `Kalemde en çok ${TAKVIM_EN_COK} teslim satırı olabilir.`)
+  .refine((l) => { const idler = l.flatMap((t) => (t.id === undefined ? [] : [t.id])); return new Set(idler).size === idler.length; }, 'Aynı teslim satırı iki kez yazılamaz.');
 
 // 3429-3 F (kart 3429 a): kalem nasıl karşılanır. Onayda yalnız "uret" kalemi emir açar; "stok" depodan ayrılır, "satin-al" satın
 // alınır. Verilmezse "uret" (bugünkü davranış).
