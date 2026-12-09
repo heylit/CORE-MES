@@ -2210,14 +2210,14 @@ function OperatorEkrani({ onizleme, onizlemeIstasyonu, yenidenKur }: { onizleme:
         {makineKalemi}
         <DurumSuresi durum={o.state} since={since} />
         {pv ? <Rozet ton="uyari">Önizleme · kayıt yapılmaz</Rozet> : null}
-        {gevsek > 0 ? <span title={gevsekYazi}><Rozet ton="uyari">{gevsek} kural gevşek</Rozet></span> : null}
+        {gevsek > 0 ? <span className="tc-ay1-gevsek" title={gevsekYazi}><Rozet ton="uyari"><span data-uzun="">{gevsek} kural gevşek</span><span data-kisa="">{gevsek} kural</span></Rozet></span> : null}
         <span className="tc-ay1-bosluk" />
         <CagriCipi cagri={call} ac={() => ovYaz('calltrack')} />
         {benimIslerim}
         {ozetVar ? <button type="button" className="tc-ay1-simge-dugme" onClick={() => ovYaz('ozetim')} title="Özetim" aria-label="Özetim"><Simge ad="user" /></button> : null}
         <button type="button" className="tc-ay1-simge-dugme" onClick={() => awayYaz(true)} title="Uzak mod" aria-label="Uzak mod"><Simge ad="expand" /></button>
         {/* 1999 a: çark görünürken iş listesi çarkın İşler şerididir; düğme tekrar olur. */}
-        {siraSeridiVar ? null : <span className="tc-ay1-isler-dugme"><Dugme tur="ikincil" simge="list" onClick={() => ovYaz('isler')}>İşler · {isler.filter((x) => !x.empty && x.state !== 'done').length}</Dugme></span>}
+        {siraSeridiVar ? null : (() => { const n = String(isler.filter((x) => !x.empty && x.state !== 'done').length); return <span className="tc-ay1-isler-dugme"><Dugme tur="ikincil" simge="list" onClick={() => ovYaz('isler')} aria-label={`İşler · ${n}`}><span data-uzun="">İşler · {n}</span><span data-kisa="">{n}</span></Dugme></span>; })()}
         {/* 3883 madde 8, 9: kart el okuyucuyla ya da başlatma penceresindeki "Kamerayla okut" ile okunur; çağrı düğmesi üst çubukta yok. */}
         {/* 2052-1 a (prototip v5): bağlantı durumu saatin altında; vardiya satırı yer varsa yanında. */}
         <span className="tc-ay1-saat"><b>{iki(saat.getHours())}:{iki(saat.getMinutes())}</b><span className="tc-ay1-saat-alt"><BaglantiDurumu /><small>{GUN_ADLARI[saat.getDay()]} {saat.getDate()} {AYLAR[saat.getMonth()]} · {vardiyaMetni}</small></span></span>
