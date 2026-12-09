@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { EMIR_TURU_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TUR_ADLARI, PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Girdi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi, tarih as tarihMetni } from '../bicim.ts';
@@ -60,7 +60,7 @@ export function altEmirTurleri(b: BolmeDurumu, siralar: readonly number[], anaTu
   const sec = (t: string | undefined) => (t === undefined || t === '' || t === anaTur ? undefined : t);
   return b.tur === 'kol' ? [sec(b.kolTuru)] : siralar.map((i) => sec(b.turler[i]));
 }
-const TUR_SECENEKLERI = Object.entries(EMIR_TURU_ADLARI).map(([deger, baslik]) => ({ deger, baslik }));
+const TUR_SECENEKLERI = ELLE_SECILEN_TUR_ADLARI.map(([deger, baslik]) => ({ deger, baslik }));
 
 export const EK_TURLERI = [{ deger: 'rework', baslik: 'Rework' }, { deger: 'tamir', baslik: 'Tamir' }, { deger: 'ek', baslik: 'Ek adım' }] as const;
 
