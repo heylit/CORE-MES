@@ -13,7 +13,7 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disar
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirMalzemeIhtiyaci, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { adimCiktisiCozucusuKaydet, adimStatusu, adimStatusuCozucusuKaydet, uretimSayimiYansit } from './servis.ts';
+import { adimCiktisiCozucusuKaydet, adimStatusu, adimStatusuCozucusuKaydet, emirBirlestiYansit, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // 1476-C: çok katmanlı emirde alt düğümün adımı statüsünü ve çıktısını düğümün malzemesi ve rotadaki op numarasıyla alır; düğümün son
@@ -193,6 +193,81 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     assert.equal(await o().vt.tx((db) => adimStatusu!(db, { malzemeNo: k.urun, opNo: 1010, uretimEmriId: kol })), k.s.alt, 'kol adımı ALT rotasının OP 10 statüsünde');
     const ihtiyac = async (e: number) => (await o().vt.tx((db) => emirMalzemeIhtiyaci(db, e)))?.filter((m) => m.malzemeNo === k.hm2).map((m) => Number(m.brut)) ?? [];
     assert.equal([...await ihtiyac(k.e), ...await ihtiyac(kol)].reduce((x, y) => x + y, 0), 20, 'kol + üst ihtiyacı bölmeden önceki 20');
+  });
+
+  // 4335: birleşmeli kolun son adımı emrin son adımı değildir. Kol uretim-emirleri'nin açtığı biçimde (üstün patlatması, kopya adımlar
+  // düğümleriyle, dal satırı, kol içi öncül) elle kurulur; kol 4, üst 6 adet.
+  async function kolAc(k: Kurulum, birlesmeOpNo: number, opNolari: number[]): Promise<{ kol: number; ie: Record<number, number> }> {
+    const kol = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, malzeme_no, kaynak_rota_revizyonu_id, patlatma_id, durum, ust_emir_id, bolunme_sira, birlesme_op_no, proje_id)
+       SELECT parca_no, parca_ad, 4, acan_id, malzeme_no, kaynak_rota_revizyonu_id, patlatma_id, 'planli', id, 1, $2, proje_id FROM uretim_emri WHERE id = $1 RETURNING id`, [k.e, birlesmeOpNo]))!.id;
+    await o().sahip.sorgu('UPDATE uretim_emri SET adet = 6 WHERE id = $1', [k.e]);
+    const ie: Record<number, number> = {};
+    for (const [i, opNo] of opNolari.entries()) {
+      ie[opNo] = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, makine_id, bagimlilik, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani)
+         SELECT $2, $3, op_no, operasyon_tipi_id, ad, makine_id, bagimlilik, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani FROM uretim_emirleri_is_emri WHERE id = $1 RETURNING id`,
+        [k.ie[opNo], kol, i + 1]))!.id;
+      await o().sahip.sorgu("INSERT INTO uretim_emirleri_is_emri_dali (is_emri_id, dal, adet_carpani) VALUES ($1, 'K1', 2)", [ie[opNo]]);
+      if (i === 0) await o().sahip.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar, fire_yuzde) VALUES ($1, $2, 1, 0)', [ie[opNo], k.hm2]);
+      else await o().sahip.sorgu("INSERT INTO uretim_emirleri_is_emri_onculu (is_emri_id, oncul_is_emri_id, tur) VALUES ($1, $2, 'bekleyen')", [ie[opNo], ie[opNolari[i - 1]!]]);
+    }
+    adimStatusuCozucusuKaydet(async (_db, g) => {
+      if (g.uretimEmriId !== k.e && g.uretimEmriId !== kol) return null;
+      if (g.malzemeNo === k.urun && g.opNo === 10) return k.s.kok;
+      return g.malzemeNo === k.alt && g.opNo === 10 ? k.s.alt : null;
+    });
+    return { kol, ie };
+  }
+  const kolSayim = (kol: number, isEmriId: number, istasyonId: number, fark: string) =>
+    o().vt.tx((db) => uretimSayimiYansit(db, { uretimEmriId: kol, isEmriId, istasyonId, kisiId: kisiler.get('operator')!, fark }));
+  const birles = (k: Kurulum, kol: number) => o().vt.tx((db) => emirBirlestiYansit(db, { uretimEmriId: kol, hedefEmirId: k.e, kisiId: kisiler.get('yonetici')! }));
+  async function hm2Teslim(k: Kurulum, istasyonId: number, miktar: string): Promise<void> {
+    await malKabul(k.hm2, miktar);
+    await teslimEt({ malzemeId: k.hm2, miktar, kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId } });
+  }
+
+  test('izinli (4335 b, c): kolun son adımı (birleşme aynı düğümde) alt parçanın statüsüne çevirir, ürün girmez; eksi sayım aynı statüden düşer; ALT üstün düğüm sonunda tek kez', async () => {
+    const k = await kur();
+    const { kol, ie } = await kolAc(k, 1020, [1010]);
+    await hm2Teslim(k, k.ist.b, '20');
+    assert.equal((await kolSayim(kol, ie[1010]!, k.ist.b, '8')).uyari, null);
+    assert.deepEqual([await bakiye(k.hm2, k.ist.b, k.s.alt), await bakiye(k.urun, k.ist.b, null), await bakiye(k.alt, k.ist.b, null)], [8, 0, 0],
+      'kolun son adımı ALT rotasının OP 10 statüsüne çevirir; ürün ve ALT girmez');
+    await kolSayim(kol, ie[1010]!, k.ist.b, '-3');
+    assert.deepEqual([await bakiye(k.hm2, k.ist.b, k.s.alt), await bakiye(k.hm2, k.ist.b, null), await bakiye(k.urun, k.ist.b, null)], [5, 15, 0],
+      'c: eksi sayım aynı statüden HM2\'ye döner, ürüne dokunmaz');
+    await kolSayim(kol, ie[1010]!, k.ist.b, '3');
+    await birles(k, kol);
+    assert.equal((await sayim(k, 1010, k.ist.b, '12')).uyari, null);
+    assert.equal((await sayim(k, 1020, k.ist.b, '20')).uyari, null);
+    assert.deepEqual([await bakiye(k.hm2, k.ist.b, k.s.alt), await bakiye(k.alt, k.ist.b, null), await bakiye(k.urun, k.ist.b, null)], [0, 20, 0], 'b: ALT tek kez, 20');
+    assert.equal(await eksiSatir(k), 0);
+  });
+
+  test('izinli (4335 b2): kolun son adımı düğüm sonuysa (birleşme kökte) ALT girer, ürün girmez', async () => {
+    const k = await kur();
+    const { kol, ie } = await kolAc(k, 10, [1010, 1020]);
+    await hm2Teslim(k, k.ist.b, '20');
+    await kolSayim(kol, ie[1010]!, k.ist.b, '8');
+    assert.equal((await kolSayim(kol, ie[1020]!, k.ist.b, '8')).uyari, null);
+    assert.deepEqual([await bakiye(k.alt, k.ist.b, null), await bakiye(k.urun, k.ist.b, null), await bakiye(k.hm2, k.ist.b, k.s.alt)], [8, 0, 0]);
+    assert.equal(await eksiSatir(k), 0);
+  });
+
+  test('izinli (4335 z3): kolun son adımı başka istasyonda sayılırsa parça orada kalır; teslimle gelince üstün birleşme adımı eksisiz tüketir', async () => {
+    const k = await kur();
+    const { kol, ie } = await kolAc(k, 1020, [1010]);
+    await hm2Teslim(k, k.ist.a, '8');
+    await hm2Teslim(k, k.ist.b, '12');
+    await kolSayim(kol, ie[1010]!, k.ist.a, '8');
+    assert.deepEqual([await bakiye(k.hm2, k.ist.a, k.s.alt), await bakiye(k.urun, k.ist.a, null)], [8, 0]);
+    await birles(k, kol);
+    await sayim(k, 1010, k.ist.b, '12');
+    await teslimEt({ malzemeId: k.hm2, miktar: '8', statuId: k.s.alt, kaynak: { istasyonId: k.ist.a }, hedef: { istasyonId: k.ist.b } });
+    assert.equal((await sayim(k, 1020, k.ist.b, '20')).uyari, null);
+    assert.deepEqual([await bakiye(k.hm2, k.ist.a, k.s.alt), await bakiye(k.hm2, k.ist.b, k.s.alt), await bakiye(k.alt, k.ist.b, null)], [0, 0, 20]);
+    assert.equal(await eksiSatir(k), 0);
   });
 
   test('izinli: malzeme ihtiyacı alt düğümün hammaddesini kök başına adetle sayar', async () => {

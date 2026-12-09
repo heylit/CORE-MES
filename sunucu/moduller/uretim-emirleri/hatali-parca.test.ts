@@ -15,7 +15,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { acikEmir, emirBaslat, emirBitir, emirDugumleri, emirSayim, kararliSayimiSonuclandir, planPaylariCozucusu, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
+import { acikEmir, adimUretimBilgileri, adimUretimBilgisi, emirBaslat, emirBitir, emirDugumleri, emirSayim, kararliSayimiSonuclandir, planPaylariCozucusu, sahaAtamasiCozucusu, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hataliKarariVer } from './hatali-parca.ts';
 import { adimlariKoy, birlesmePlani, isEmirleriniYenile, kilitliEmriBol, partileriBirlestir, partiyiBol, reworkAdimiYaz } from './is-emri-servis.ts';
@@ -238,11 +238,20 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     const plan = async (birlesmeOpNo: number | null) =>
       istek('planlama_proje', 'POST', `/adimli-emirler/${kolId}/birlesme-plani`, { birlesmeOpNo, surum: (await ayrinti(kolId)).surum });
     assert.equal((await ayrinti(kolId)).parti?.birlesmeOpNo, 30, 'varsayılan: ana kola katılır');
+    // 4335: stok son adımda emrin ürününü girer; birleşmeli kolun son adımı (OP 20, OP 30'da katılır) son adım değildir. Tekli ve toplu
+    // okuma ayrı sorgudur, ikisi de ölçülür.
+    const sonAdimlar = async (): Promise<[boolean[], boolean[]]> => {
+      const idler = [...(await adimlari(kolId)), ...(await adimlari(id))].map((x) => x.id);
+      const toplu = await tx((db) => adimUretimBilgileri(db, idler));
+      return [await Promise.all(idler.map(async (i) => (await tx((db) => adimUretimBilgisi(db, i)))!.sonAdim)), idler.map((i) => toplu.get(i)!.sonAdim)];
+    };
+    assert.deepEqual(await sonAdimlar(), [[false, false, false, false, false, true], [false, false, false, false, false, true]], 'kol 15, 16, 20; üst 10, 20, 30');
 
     const ayri = await plan(null);
     assert.equal(ayri.durum, 200, JSON.stringify(ayri.govde));
     assert.equal((await ayrinti(kolId)).parti?.birlesmeOpNo, null);
     assert.deepEqual((await adimlari(kolId)).map((x) => [x.op, x.tur]), [[15, 'ek'], [16, 'rework'], [20, 'rota'], [30, 'rota']], 'ana rotanın kalanı kola kopyalanır');
+    assert.deepEqual(await sonAdimlar(), [[false, false, false, true, false, false, true], [false, false, false, true, false, false, true]], 'birleşmesiz kolun son adımı (OP 30) son adımdır');
 
     const geri = await plan(30);
     assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
