@@ -15,8 +15,8 @@ const AYRINTI = {
   bakiyeler: [], ayar: { kritikSeviye: null, varsayilanAmbalaj: null, varsayilanKonum: null, ambalajlar: [], surum: null }, sonHareketler: [], statuKirilimi: [], tanimliStatuler: [], rezerveler: [], bekleyenler: [],
 };
 
-async function malKabulBesle(page: Page, yol: 'adet-hasar' | 'aktarim'): Promise<void> {
-  const is = { isEmriId: 5, emirNo: 'ORN-UE-001', opNo: 30, adim: 'Kaplama', gonderilen: 20, donen: 4, hurda: 1, donenKart: { malzemeId: 904, kod: 'K-904', ad: 'Deneme mil kaplamalı', birim: 'adet' }, statulu: false, donusYolu: yol, sonrakiFirma: yol === 'aktarim' ? 'Deneme İkinci Firma' : null };
+async function malKabulBesle(page: Page, yol: 'adet-hasar' | 'aktarim', ek: Record<string, unknown> = {}): Promise<void> {
+  const is = { isEmriId: 5, emirNo: 'ORN-UE-001', opNo: 30, adim: 'Kaplama', gonderilen: 20, donen: 4, hurda: 1, donenKart: { malzemeId: 904, kod: 'K-904', ad: 'Deneme mil kaplamalı', birim: 'adet' }, statulu: false, donusYolu: yol, sonrakiFirma: yol === 'aktarim' ? 'Deneme İkinci Firma' : null, ...ek };
   const acik = { satirlar: [{ id: 51, siparisNo: 'SA-F', talepNo: 'ST-2026-009', tedarikciAdi: 'Deneme Kaplama', malzemeId: 903, malzemeTur: 'hizmet', kalemAdi: 'Kaplama', miktar: '20', kalanMiktar: '20', birim: 'adet', beklenenTeslim: null }] };
   await page.route('**/api/stok/**', async (r) => {
     const u = new URL(r.request().url());
@@ -73,6 +73,19 @@ test.describe('3708 fason ekranları', () => {
     await expect(page.getByText(/12 sağlam, 3 hurda adet/)).toBeVisible();
     await cek(page, 'mal-kabul-fason-aktarim-onay', bilgi);
     await page.getByRole('button', { name: 'Vazgeç' }).or(page.getByRole('button', { name: 'Vazgeç', exact: true })).first().click();
+  });
+
+  // 4298: yeni kontrol modelli emirde ardılı GKK olmayan dönüş sonraki firmaya doğrudan sevk edilebilir; kutu dar ekranda taşmaz.
+  test('mal kabul: yeni kontrol modelinde doğrudan sevk kutusu sonraki firmayı yazar, işaretlenince ne olacağını söyler', async ({ page, ac }, bilgi) => {
+    await malKabulBesle(page, 'adet-hasar', { kontrolModeli: 'rota', dogrudanSevkFirmasi: 'Deneme İkinci Firma' });
+    await ac('/stok/mal-kabul?fasonIsEmri=5&siparisSatiri=51&konum=77');
+    const kutu = page.getByLabel('Doğrudan sonraki firmaya (Deneme İkinci Firma)');
+    await expect(kutu).toBeVisible({ timeout: 15_000 });
+    await kutu.check();
+    await expect(page.getByText(/Parça depoya gelmez/)).toBeVisible();
+    await kutu.evaluate((el) => { el.scrollIntoView({ block: 'center' }); });
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+    await cek(page, 'mal-kabul-fason-dogrudan', bilgi);
   });
 
   test('Dış operasyonlar: teslim yeri ve kaynağında muayene notu satırda görünür', async ({ page, ac }, bilgi) => {
