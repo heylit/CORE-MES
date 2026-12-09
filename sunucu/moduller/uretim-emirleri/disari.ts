@@ -19,6 +19,7 @@ import type { KapanisCozucusu } from './kapanis.ts';
 // 3596: adım ve emir bitince Bildirim Merkezi'ne giden dinleyiciler kendini kaydeder (kapanış açılışı gibi).
 import './is-olayi-bildirimi.ts';
 import { emrinSonAni as emrinSonAniOku } from './sorgular.ts';
+import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
   tasinanGirdiGetir, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
@@ -912,6 +913,13 @@ export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';
 export { adimMakineSayimlariGetir as adimMakineSayimlari } from './sorgular/tezgah-terminali/sorgular.ts';
 // 4289 D3: makinede adımın kullanımları dar pencereyle (ilk kullanım başı, açık kullanımın kişisi) ve makinenin son kullanımı.
 export { makineAdimKullanimiGetir as makineAdimKullanimi, makineSonKullanimiGetir as makineSonKullanimi, type MakineAdimKullanimi } from './sorgular/tezgah-terminali/sorgular.ts';
+// 4289 D3 (Risk 2. tur): öncülü olmayan adımda (ilk adım, dal başı) aşım uyarısı yoktur; kalan = emir adedi × çarpan − sağlam ve karar bekleyen.
+// Öncülü olan adımda null (aşım uyarısı sınırı tutar).
+export async function dalBasiKalani(db: Db, isEmriId: number): Promise<number | null> {
+  const d = await dalBasiDurumuGetir(db, isEmriId);
+  if (d === null || d.onculVar) return null;
+  return isEmri.dalBasiAdedi(d.adet, d) - d.sayilan;
+}
 
 // 4275 D2c (kart "a"): stok, elle girişte istasyonda yetmeyen statüsüz girdiyi eksiye düşmeden önce sorar; bağlam dışında false.
 export { elleEngelleriyle, elleKanalindaMi, elleMalzemeYokGec } from './kural-gecisi.ts';

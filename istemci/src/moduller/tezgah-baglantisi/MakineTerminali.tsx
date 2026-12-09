@@ -77,6 +77,8 @@ export const ONAY_DOGRUDAN = 'Doğrudan kip: sayım kendiliğinden yazılıyor.'
 export const ONAY_KIP_KAPALI = 'sayım yazımı kapalı.';
 // Doğrudan kipte onay yalnız insan kararı bekleyen makinede açılır (sunucu da yalnız bunlarda kabul eder).
 const ONAYLA_ACAR: readonly (TerminalDurumCevabi['bekleme'])[] = ['buyuk-fark', 'asim'];
+// Yeniden dene yalnız deneme beklemesi alan nedenlerde anlamlıdır (ötekiler her turda kendiliğinden yeniden bakılır).
+const YENIDEN_DENENIR: readonly (TerminalDurumCevabi['bekleme'])[] = ['hata', 'asim', 'smartes'];
 export const FARK_YOK_NOTU = 'Onaylanacak fark yok.';
 
 function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDurumu; t: Tezgah | null }) {
@@ -139,15 +141,18 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
         <Orb simge="x" etiket="Fire" ton="durdu" disabled={kapali !== null || durdu} tetikle={() => pencereYaz('fire')} />
         <Orb simge="stop" etiket="Bitir" ton="bitti" basiliTutMs={1200} disabled={kapali !== null || durdu || bitir.isPending} tetikle={() => bitir.mutate({})} />
       </OrbGrubu></div>
-      {td.data !== undefined && <p className="tc-tzb-alt">{KIP_METNI[kip]}</p>}
-      {bekleme !== null && (
-        <div className="tc-tzb-mt-bekleme" role="status">
-          <p className="tc-tzb-eski">{td.data?.beklemeMetni}{td.data?.hata ? ` (${td.data.hata})` : ''}</p>
-          {kapali === null && <Dugme simge="rotate" yukleniyor={yeniden.isPending} onClick={() => yeniden.mutate({})}>Yeniden dene</Dugme>}
-        </div>
-      )}
-      {notlar.map((n) => <p key={n} className="tc-tzb-not" role="note">{n}</p>)}
-      {komutHatasi !== null && <p className="tc-tzb-eski" role="alert">{hataIletisi(komutHatasi, 'Kayıt yazılamadı')}</p>}
+      {/* Düğmelerin altındaki durum metinleri her ölçüde ortalı ve alt alta (Arayüz D3 b1). */}
+      <div className="tc-tzb-mt-durum">
+        {td.data !== undefined && <p className="tc-tzb-alt">{KIP_METNI[kip]}</p>}
+        {bekleme !== null && (
+          <div className="tc-tzb-mt-bekleme" role="status">
+            <p className="tc-tzb-eski">{td.data?.beklemeMetni}{td.data?.hata ? ` (${td.data.hata})` : ''}</p>
+            {kapali === null && YENIDEN_DENENIR.includes(bekleme) && <Dugme simge="rotate" yukleniyor={yeniden.isPending} onClick={() => yeniden.mutate({})}>Yeniden dene</Dugme>}
+          </div>
+        )}
+        {notlar.map((n) => <p key={n} className="tc-tzb-not" role="note">{n}</p>)}
+        {komutHatasi !== null && <p className="tc-tzb-eski" role="alert">{hataIletisi(komutHatasi, 'Kayıt yazılamadı')}</p>}
+      </div>
       {td.data !== undefined && fark !== null && (
         <SayimOnayPenceresi acik={pencere === 'onay'} kapat={kapat} cihazAdi={cihaz} tezgah={td.data.tezgah ?? 0} terminal={td.data.terminal ?? 0} fark={fark} />
       )}

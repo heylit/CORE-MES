@@ -18,7 +18,7 @@ import { BUYUK_FARK_CEVRIMI, denemeBeklemesiMs, dogrudanKarari, SAYAC_SIFIRLANDI
 import type { Artis } from './deneme-kurallar.ts';
 import { DOGRUDAN_YAZIYOR, dogrudanMakineleri, dogrudanTuru, KIP_KAPALI, makineyiYaz } from './sayim-yazimi.ts';
 import { eslemeYaz, sayacDegisimiYaz } from './sorgular.ts';
-import { SMARTES_MAKINESI } from './terminal-hedef.ts';
+import { farkOku, SMARTES_MAKINESI, terminalHedefi } from './terminal-hedef.ts';
 import { yenidenDene } from './terminal-komut.ts';
 
 // Kart 4289 D3: Doğrudan kip. Gerçek PostgreSQL; makine, cihaz ve emir adları uydurmadır (ORN-). Anlar sabittir (2026-04-10) ve tura
@@ -99,19 +99,19 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
   let sira = 0;
   const yeniMakine = async (kod: string) => (await o().sahip.tek<{ id: number }>(
     'INSERT INTO makine (kod, ad, istasyon_id) VALUES ($1, $2, $3) RETURNING id', [kod, 'ORN tezgah', istasyonId]))!.id;
-  const emirAc = (adimlar: IsEmriGirdisi[]) => o().vt.tx((db) => uretimEmriAc(db, yonetici, {
-    malzemeNo: urunNo, adet: 100, teslim: null, kaynakRotaRevizyonId: revId, projeId, isEmirleri: adimlar,
+  const emirAc = (adimlar: IsEmriGirdisi[], adet = 100) => o().vt.tx((db) => uretimEmriAc(db, yonetici, {
+    malzemeNo: urunNo, adet, teslim: null, kaynakRotaRevizyonId: revId, projeId, isEmirleri: adimlar,
   }));
   const adim = (makineId: number, s = 1, bagimlilik: IsEmriGirdisi['bagimlilik'] = 'bekleyen'): IsEmriGirdisi => ({
     sira: s, opNo: s * 10, ad: `Adım ${s}`, operasyonTipiId: tipId, kaynak: { tur: 'makine', id: makineId },
     ayarSuresiDk: '10', birimSureDk: '1', terminGun: null, bagimlilik, devirAdedi: bagimlilik === 'akisli' ? 1 : null, talimatSurumu: null, kontrolListesi: [],
   });
   // Eşlenmiş makine, 08:00'de başlamış tek adımlı emir, 07:59 sayaç tabanı ve taze okuma.
-  async function kur(o2: { cevrimdeParca?: number; baslatan?: Kullanici; basla?: string } = {}): Promise<Makine> {
+  async function kur(o2: { cevrimdeParca?: number; baslatan?: Kullanici; basla?: string; adet?: number } = {}): Promise<Makine> {
     sira += 1;
     const cihaz = `ORN-D${String(sira).padStart(2, '0')}`;
     const makineId = await yeniMakine(`ORN-MD-${String(sira)}`);
-    const acilan = await emirAc([adim(makineId)]);
+    const acilan = await emirAc([adim(makineId)], o2.adet);
     const m: Makine = { cihaz, makineId, emirId: acilan.uretimEmriId, isEmriId: acilan.isEmriIdleri[0]!, sayac: 100 };
     // Çevrimde parça adımda durur (eşlemedeki yalnız adım değeri yoksa); adım rotadan gelir, test doğrudan yazar.
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET cevrimde_parca = $2 WHERE id = $1', [m.isEmriId, o2.cevrimdeParca ?? 1]);
@@ -242,14 +242,19 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     await tazeTur('08:27');
     assert.equal(await toplam(m), 2, 'Onayla aralığındaki 3 yazılmadı');
     // Sonradan eşlenen makine: tur ilk gördüğünde imleç şimdidir.
-    const y = await kur({ basla: '08:00' });
+    const y = await kur({ basla: '08:05' });
+    // Adım başlamadan önceki 25 çevrim: pencere imleçten başlasaydı tek turda büyük fark sayılır, yazılmazdı.
+    await artir(y, '08:01', 25);
     await artir(y, '08:10', 4);
     await tazeTur('08:28');
     assert.equal(await toplam(y), 0);
     // İmleç başka adımdaysa ve adımdan eskiyse pencere adımın bu makinedeki ilk kullanımıdır.
     await o().sahip.sorgu("UPDATE tezgah_sayim_imleci SET imlec = $2, is_emri_id = NULL WHERE makine_id = $1", [y.makineId, z('07:00')]);
     await tazeTur('08:29');
-    assert.equal(await toplam(y), 4, 'adım başından (08:00) sonraki artış; 07:59 tabanı sayılmaz');
+    assert.equal(await toplam(y), 4, 'adım başından (08:05) sonraki artış; öncesi ve 07:59 tabanı sayılmaz');
+    // İzdeki pencere de adım başından açılır (Risk s1): imleçten (07:00) değil.
+    const iz = await o().sahip.tek<{ bas: Date }>('SELECT bas FROM tezgah_sayim_yazimi WHERE makine_id = $1', [y.makineId]);
+    assert.equal(iz?.bas.toISOString(), new Date(z('08:05').getTime() - 1).toISOString());
   });
 
   test('eş zamanlı iki yazım tek yazar; aynı pencere ikinci kez eklenemez (kısıt)', async () => {
@@ -445,11 +450,91 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     await artir(m, '09:51', 3);
     await tazeTur('09:52');
     assert.equal(await toplam(m), 0);
-    assert.equal((await imlec(m))?.bekleme, 'asim');
+    const im = await imlec(m);
+    assert.equal(im?.bekleme, 'asim');
+    // Yazıp geri alınan aşım deneme beklemesi alır (Risk 2. tur a): bekleme dolmadan yeniden yazılıp geri alınmaz.
+    assert.equal(im?.deneme, 1);
+    assert.equal(im?.sonraki?.toISOString(), z('09:53').toISOString());
+    await tazeTur('09:52:30');
+    assert.equal((await imlec(m))?.deneme, 1);
     const onay = await komut('yonetici', cihaz, 'sayim-onayla', { fark: 3 });
     assert.equal(onay.statusCode, 200, onay.body);
     assert.equal(await toplam(m), 3);
     assert.deepEqual((await yazimlar(m)).map((y) => y.kaynak), ['onay']);
+  });
+
+  test('ters sıra: makinede açık iş yokken (bitmiş adım) tur dokunmaz, imleç ve bekleme değişmez; eşlenmemiş tezgâh yazılmaz', async () => {
+    await kip('dogrudan');
+    const m = await kur();
+    await tazeTur('10:10');
+    await artir(m, '10:11', 2);
+    await tazeTur('10:12');
+    assert.equal(await toplam(m), 2);
+    await o().vt.tx((db) => kararliSayimiSonuclandir(db, yoneticiId, m.emirId, 'onay', m.isEmriId));
+    const b = await komut('yonetici', m.cihaz, 'bitir');
+    assert.equal(b.statusCode, 200, b.body);
+    const once = await imlec(m);
+    await artir(m, '10:13', 3);
+    await tazeTur('10:14');
+    assert.equal(await toplam(m), 2, 'bitmiş adıma yazılmadı');
+    // İmleç yerinde; iş kalmadığı için bekleyen neden de kalmaz (Bitir'in gerçek saatli yazımı okumayı eski bulmuş olabilir).
+    const sonra = await imlec(m);
+    assert.equal(sonra?.imlec.toISOString(), once?.imlec.toISOString(), 'imleç yerinde');
+    assert.equal(sonra?.bekleme, null);
+    assert.equal(sonra?.deneme, once?.deneme);
+    assert.equal((await yazimlar(m)).length, 1);
+    // Eşlenmemiş tezgâh: sayaç artsa da tur yazmaz, imleç açmaz (Risk d11, boş veri).
+    await o().vt.tx(async (db) => {
+      await eslemeYaz(db, 'ORN-DX', { makineId: null, cevrimdeParca: 1, durusEsigiDk: 5 }, yoneticiId);
+      await sayacDegisimiYaz(db, 'ORN-DX', z('10:00'), null, 500, BICIM);
+      await sayacDegisimiYaz(db, 'ORN-DX', z('10:15'), 500, 504, BICIM);
+    });
+    const yazimOnce = (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM tezgah_sayim_yazimi'))!.n;
+    const sayimOnce = (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_sayimi'))!.n;
+    await tazeTur('10:16');
+    assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM tezgah_sayim_yazimi WHERE cihaz_adi = 'ORN-DX'"))!.n, 0);
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM tezgah_sayim_yazimi'))!.n, yazimOnce);
+    assert.equal((await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_sayimi'))!.n, sayimOnce);
+  });
+
+  test('dar pencere (Risk d10): makinedeki eski kullanımın artışı ve sayımı yeni adımın farkını değiştirmez', async () => {
+    await kip('onayla');
+    const m = await kur({ basla: '11:00' });
+    await artir(m, '11:01', 5);
+    const onay = await komut('yonetici', m.cihaz, 'sayim-onayla', { fark: 5 });
+    assert.equal(onay.statusCode, 200, onay.body);
+    await o().vt.tx((db) => kararliSayimiSonuclandir(db, yoneticiId, m.emirId, 'onay', m.isEmriId));
+    assert.equal((await komut('yonetici', m.cihaz, 'bitir')).statusCode, 200);
+    // Aynı makinede yeni emrin adımı: eski adımın 5 artışı ve 5 sayımı bu farka girmez.
+    const yeni = await emirAc([adim(m.makineId)]);
+    const isEmriId = yeni.isEmriIdleri[0]!;
+    await o().vt.tx((db) => emirBaslat(db, yonetici, yeni.uretimEmriId, [m.makineId], z('11:10').toISOString(), isEmriId));
+    const oku = () => o().vt.tx(async (db) => farkOku(db, await terminalHedefi(db, m.cihaz), z('11:20')));
+    const f0 = await oku();
+    assert.equal(Date.parse(f0.baslangic), z('11:10').getTime(), 'pencere yeni adımın ilk kullanımı');
+    assert.equal(f0.fark, null, 'pencerede okuma yok: eski adımın artışı sayılmadı');
+    await artir(m, '11:11', 2);
+    const f1 = await oku();
+    assert.deepEqual({ fark: f1.fark, tezgah: f1.tezgah, terminal: f1.terminal }, { fark: 2, tezgah: 2, terminal: 0 });
+    assert.deepEqual((await durum(m.cihaz)).is, { emirId: yeni.uretimEmriId, isEmriId, durdu: false });
+  });
+
+  test('ilk adımda emir adedini aşan yazı kendiliğinden yazılmaz, aşım bekler; adet içindeki yazılır; onay yazar', async () => {
+    await kip('dogrudan');
+    const m = await kur({ adet: 3 });
+    await tazeTur('10:20');
+    await artir(m, '10:21', 2);
+    await tazeTur('10:22');
+    assert.equal(await toplam(m), 2);
+    await artir(m, '10:23', 2);
+    await tazeTur('10:24');
+    assert.equal(await toplam(m), 2, 'kalan 1, artış 2: yazılmadı');
+    assert.equal((await imlec(m))?.bekleme, 'asim');
+    assert.equal((await durum(m.cihaz)).bekleme, 'asim');
+    const onay = await komut('yonetici', m.cihaz, 'sayim-onayla', { fark: 2 });
+    assert.equal(onay.statusCode, 200, onay.body);
+    assert.equal(await toplam(m), 4);
+    assert.equal((await imlec(m))?.bekleme, null);
   });
 
   test('Yeniden dene ucu: terminal.uret ister, istek kimliği tekrarı tek kez işler', async () => {
