@@ -145,7 +145,7 @@ describe('3593: teklif girişinde alternatif kartı', () => {
       await vi.waitFor(() => expect(q(`[data-alt-kart="${K1}"]`)).not.toBeNull());
       const sec = q<HTMLSelectElement>(`[data-alt-kart="${K1}"]`)!;
       expect([...sec.options].map((o) => [o.textContent, o.disabled])).toEqual([
-        ['Kabul sınırı (ana malzeme)', false], ['ORN AK-1 · tam', false], ['ORN AK-2 · tam (değişti; talep eden güncellemeli)', true]]);
+        ['Kabul sınırı (ana malzeme)', false], ['ORN AK-1 · tam', false], ['ORN AK-2 · tam · değişti', true]]);
       sec.value = '31';
       sec.dispatchEvent(new Event('change', { bubbles: true }));
       await vi.waitFor(() => expect(q('[data-alt-birebir="l"]')).not.toBeNull());
@@ -181,7 +181,7 @@ describe('4280 D5: teklifte öneri ve koşul', () => {
   const ISARETLI = { setId: 41, ad: 'ORN Isaretli', tur: 'tam' as const, ozet: 'ORN ozet 1', degisti: false, kosul: { sonuc: 'gecmez' as const, nedenler: ['Yalnız belirli mamullerde'] }, sinir };
   const ONERI = { setId: 42, ad: 'ORN Oneri', tur: 'tam' as const, ozet: 'ORN ozet 2', degisti: false, oneri: true, kosul: { sonuc: 'onay-ister' as const, nedenler: ['Müşteri onayı gerekir'] }, sinir };
   const BELIRSIZ = { setId: 43, ad: 'ORN Belirsiz', tur: 'tam' as const, ozet: 'ORN ozet 3', degisti: false, kosul: { sonuc: 'belirsiz' as const, nedenler: ['Üretim adımı bilinmiyor'] }, sinir };
-  it('öneri kart "(öneri; talep eden onaylar)", eski işaret "(koşul dışı)" ile seçilir; özet öneriyi ve koşulu söyler', async () => {
+  it('öneri kart "· öneri", eski işaret "· koşul dışı" kısa ekiyle seçilir (360); özet öneriyi ve koşulu söyler', async () => {
     const k0 = ZARFLAR.kalemler[0]!;
     ZARFLAR.kalemler[0] = { ...k0, islem: [], alternatifKartlari: [ISARETLI, ONERI, BELIRSIZ] };
     try {
@@ -192,12 +192,12 @@ describe('4280 D5: teklifte öneri ve koşul', () => {
       await vi.waitFor(() => expect(q(`[data-alt-kart="${K1}"]`)).not.toBeNull());
       const sec = q<HTMLSelectElement>(`[data-alt-kart="${K1}"]`)!;
       expect([...sec.options].map((o) => [o.textContent, o.disabled])).toEqual([
-        ['Kabul sınırı (ana malzeme)', false], ['ORN Isaretli · tam (koşul dışı)', false], ['ORN Oneri · tam (öneri; talep eden onaylar) (müşteri onayıyla)', false],
-        ['ORN Belirsiz · tam (koşullu)', false]]);
+        ['Kabul sınırı (ana malzeme)', false], ['ORN Isaretli · tam · koşul dışı', false], ['ORN Oneri · tam · öneri · müşteri onaylı', false],
+        ['ORN Belirsiz · tam · koşullu', false]]);
       sec.value = '42';
       sec.dispatchEvent(new Event('change', { bubbles: true }));
       await vi.waitFor(() => expect(q('[data-alt-kart-ozet]')).not.toBeNull());
-      expect(q('[data-alt-kart-ozet]')!.textContent).toBe('ORN Oneri: ORN ozet 2 · Satın alma önerisi: teklif şartlı kaydedilir, talep eden onaylayınca geçer. · Koşul: Müşteri onayı gerekir');
+      expect(q('[data-alt-kart-ozet]')!.textContent).toBe('ORN Oneri: ORN ozet 2 · Satın alma önerisi: teklif şartlı kaydedilir, talep eden onaylayınca geçer. · Müşteri onayı üretimde aranır. · Koşul: Müşteri onayı gerekir');
       kapat();
     } finally {
       ZARFLAR.kalemler[0] = k0;

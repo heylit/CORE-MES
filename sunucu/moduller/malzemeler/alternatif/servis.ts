@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type {
   AlternatifBaglami, AlternatifKarti, AlternatifKuraliKaydetGovdesi, AlternatifSeti, AlternatifSetiKaydetGovdesi, AlternatifSetiKopyalaCevabi,
   AlternatifSetiKopyalaGovdesi, AlternatifSirasiGovdesi,
@@ -274,8 +274,12 @@ async function alternatifGirdisi(db: Db, r: s.ZarfKartSatiri) {
   return { esdeger, secili, setler, kuraldan, ana };
 }
 
+// 4280 D6a (Risk d3-1, D6-V4): müşteri onayının ayrıntısı (firma, onay no, özet) yalnız tanım yazana ya da emirde alternatif seçene gider;
+// sayfayı okuyan yalnız geçerli onay sayısını görür. Süzgeç sunucudadır.
+export const onayAyrintisiGorur = (k: Kullanici): boolean => islemVarMi(k, 'malzemeler.tanim-yaz') || islemVarMi(k, 'uretim-emirleri.duzenle');
+
 // 3463: kartın Alternatifler bölümü: karta uyan sınırlar (her nitelik için en dar kapsam) ve eşdeğer kartlar.
-export async function kartAlternatifleri(db: Db, no: number): Promise<KartAlternatifleriCevabi> {
+export async function kartAlternatifleri(db: Db, no: number, onayGorur: boolean): Promise<KartAlternatifleriCevabi> {
   const r = await s.zarfKarti(db, no);
   if (!r) throw bulunamadi('Kart bulunamadı.');
   const tum = await s.siniri(db);
@@ -295,7 +299,8 @@ export async function kartAlternatifleri(db: Db, no: number): Promise<KartAltern
         ...c, ad: c.tur === 'mamul' ? mamulKod ?? `#${String(c.mamulNo)}` : c.tur === 'musteri' ? firmaAdi(c.firmaId!) : c.operasyon ?? '',
       })),
     },
-    onaylar: onaylar.map((o) => ({ ...o, firmaAd: firmaAdi(o.firmaId), ozetDegisti: o.ozet !== onayOzeti(t.ad, t.nitelikler, g.ana) })),
+    onaylar: !onayGorur ? [] : onaylar.map((o) => ({ ...o, firmaAd: firmaAdi(o.firmaId), ozetDegisti: o.ozet !== onayOzeti(t.ad, t.nitelikler, g.ana) })),
+    onaySayisi: onaylar.filter((o) => o.iptalZamani === null).length,
   }));
   const secili: SeciliAlternatif[] = g.secili.map(({ no: alternatifNo, ...x }) => ({
     alternatifNo, ...x, setler: g.setler.filter((t) => t.uyanlar.some((u) => u.no === alternatifNo)).map((t) => t.id), kuraldan: kuraldan.has(alternatifNo),

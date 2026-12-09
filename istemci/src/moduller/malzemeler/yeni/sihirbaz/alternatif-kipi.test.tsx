@@ -117,7 +117,7 @@ describe('Alternatif kipi: sihirbaz (4280)', () => {
 
   test('Düzenle eski seti doğru kipte açar (satırı olmayan Serbest, eski standart korunur); sürümüyle kaydeder; eşik üstünde işaret ister', async () => {
     const set: AlternatifSeti = {
-      id: 7, ad: 'ORN Kalın çubuk', tur: 'ust', sira: 0, kullanimYerleri: ['talep'], notu: 'ORN not', genisOnay: false, kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null }, onaylar: [], ortakKart: null, surum: 3,
+      id: 7, ad: 'ORN Kalın çubuk', tur: 'ust', sira: 0, kullanimYerleri: ['talep'], notu: 'ORN not', genisOnay: false, kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null }, onaylar: [], onaySayisi: 0, ortakKart: null, surum: 3,
       uyanSayisi: 0, uyanlar: [], guncelleme: '2026-12-08T07:00:00Z',
       nitelikler: [
         { nitelik: 'kalite', kip: 'birebir', ...bos },

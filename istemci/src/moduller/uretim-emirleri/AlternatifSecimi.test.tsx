@@ -11,10 +11,10 @@ import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const secenek = (x: Partial<EmirAlternatifSecenegi> & { no: number; kod: string }): EmirAlternatifSecenegi => ({
-  ad: null, setId: 3, setAdi: 'ORN-SET', kosul: { sonuc: 'gecer', nedenler: [] }, ekIslem: null, onaylar: [], engel: null, ...x,
+  ad: null, setId: 3, setAdi: 'ORN-SET', kosul: { sonuc: 'gecer', nedenler: [] }, ekIslem: null, onaylar: [], engel: null, ppap: false, ...x,
 });
 const bilesen = (x: Partial<EmirAlternatifBileseni> = {}): EmirAlternatifBileseni => ({
-  anaNo: 10, anaKod: 'ORN-HAM-1', anaAd: 'Ornek hammadde', birim: 'kg', ihtiyac: '12.000', ikame: null, secenekler: [], ...x,
+  anaNo: 10, anaKod: 'ORN-HAM-1', anaAd: 'Ornek hammadde', birim: 'kg', ihtiyac: '12.000', ikame: null, secenekler: [], satinAlmaUymayan: null, ...x,
 });
 const cevap = (b: EmirAlternatifBileseni[], acik = true): EmirAlternatifleriCevabi => ({ emirId: 7, surum: 4, acik, bilesenler: b });
 
@@ -78,7 +78,7 @@ describe('4280 D4: emirde alternatif seçimi', () => {
     expect(gonder.disabled).toBe(false);
     fireEvent.click(gonder);
     await waitFor(() => expect(post).toHaveBeenCalledWith('/uretim-emirleri/7/alternatif-sec',
-      { anaNo: 10, alternatifNo: 21, onayId: 51, belirsizKabul: false, kapsamDegistiKabul: false, surum: 4 }, expect.anything()));
+      { anaNo: 10, alternatifNo: 21, onayId: 51, belirsizKabul: false, kapsamDegistiKabul: false, ppapKabul: false, surum: 4 }, expect.anything()));
   });
 
   it('belirsiz koşul ve kapsamı değişen onay teyit ister; teyitle gider', async () => {
@@ -94,7 +94,7 @@ describe('4280 D4: emirde alternatif seçimi', () => {
     fireEvent.click(within(pencere).getByLabelText('Okudum, yine de seç'));
     fireEvent.click(gonder);
     await waitFor(() => expect(post).toHaveBeenCalledWith('/uretim-emirleri/7/alternatif-sec',
-      { anaNo: 10, alternatifNo: 21, onayId: null, belirsizKabul: true, kapsamDegistiKabul: false, surum: 4 }, expect.anything()));
+      { anaNo: 10, alternatifNo: 21, onayId: null, belirsizKabul: true, kapsamDegistiKabul: false, ppapKabul: false, surum: 4 }, expect.anything()));
   });
 
   it('kapsamı değişen onay seçilince uyarı ve teyit gelir', async () => {
@@ -119,7 +119,7 @@ describe('4280 D4: emirde alternatif seçimi', () => {
       bilesen({ anaNo: 10, ikame: { ...ikame, kaynak: 'Üretim emri', geriAlinir: true } }),
       bilesen({ anaNo: 11, anaKod: 'ORN-HAM-2', ikame: { ...ikame, alternatifNo: 22, kod: 'ORN-ALT-2', kaynak: 'Satın alma ORN-SA-1', onayNo: null, miktar: null, geriAlinir: false } }),
     ]));
-    expect(await screen.findByText('Müşteri onayı ORN-ONAY-1 · 12,000 düşüldü')).toBeTruthy();
+    expect(await screen.findByText('Müşteri onayı ORN-ONAY-1 · 12 düşüldü')).toBeTruthy();
     const dugmeler = screen.getAllByRole('button', { name: /Geri al/ });
     expect(dugmeler).toHaveLength(1);
     fireEvent.click(dugmeler[0]!);
@@ -130,5 +130,26 @@ describe('4280 D4: emirde alternatif seçimi', () => {
     ac(cevap([bilesen({ secenekler: [secenek({ no: 21, kod: 'ORN-ALT-1' })] })], false));
     expect(await screen.findByText('Kapanmış emirde alternatif değiştirilmez.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Alternatif seç/ })).toBeNull();
+  });
+
+  it('D6a: onaylı PPAP uyarısı teyit ister ve ppapKabul ile gider', async () => {
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ surum: 5 } as never);
+    ac(cevap([bilesen({ secenekler: [secenek({ no: 21, kod: 'ORN-ALT-1', ppap: true })] })]));
+    fireEvent.click(await screen.findByRole('button', { name: /Alternatif seç/ }));
+    const pencere = await screen.findByRole('dialog');
+    expect(within(pencere).getByRole('alert').textContent).toContain('onaylı PPAP');
+    const gonder = within(pencere).getByRole('button', { name: /Alternatifle değiştir/ }) as HTMLButtonElement;
+    expect(gonder.disabled).toBe(true);
+    expect(within(pencere).getByText('Uyarıyı okuyup onaylayın.')).toBeTruthy();
+    fireEvent.click(within(pencere).getByLabelText('Okudum, yine de seç'));
+    fireEvent.click(gonder);
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/uretim-emirleri/7/alternatif-sec',
+      { anaNo: 10, alternatifNo: 21, onayId: null, belirsizKabul: false, kapsamDegistiKabul: false, ppapKabul: true, surum: 4 }, expect.anything()));
+  });
+
+  it('D6a r5: satın almadan gelip koşula uymayan alternatif bileşen satırında yazar; ihtiyaç Türkçe sayıyla', async () => {
+    ac(cevap([bilesen({ ihtiyac: '12.500', satinAlmaUymayan: { talepNo: 'ORN-T-9', alternatifKod: 'ORN-ALT-2', neden: 'mamul kapsam dışı' } })]));
+    expect(await screen.findByText('Satın alma ORN-T-9 ile ORN-ALT-2 alındı; bu emrin koşuluna uymadı (mamul kapsam dışı). Alternatif stokta.')).toBeTruthy();
+    expect(screen.getByText('12,5 kg')).toBeTruthy();
   });
 });

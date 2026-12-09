@@ -7,6 +7,7 @@ import { tarihMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { CipAlani, KipSecici } from '../alternatifler/set-parcalari.tsx';
 import { useKosulSecenekleri, useOnayEkle, useOnayIptal } from '../alternatifler/veri.ts';
+import { kullanimMetni, onayKullanimlari, useAlternatifKullanimlari } from '../alternatifler/KullanimIzi.tsx';
 
 // 4280 (M1 a): alternatifin sabit koşul türleri. Boş bırakılan tür her yerde geçerlidir; türler arasında hepsi, tür içinde biri yeter.
 // Koşullar sunucuda talepte, siparişte, emir değişiminde ve stok çıkışında denetlenir.
@@ -184,6 +185,8 @@ function OnayListesi({ set, mamuller, musteriler, bildir }: {
 }) {
   const ekle = useOnayEkle();
   const iptal = useOnayIptal();
+  // 4280 D6a iz: onaydan düşülen kullanım, emirlerdeki ikamelerden (kalan hesabıyla aynı).
+  const kullanilan = onayKullanimlari(useAlternatifKullanimlari(set.id).data);
   const gun = bugun();
   const [form, formYaz] = useState<null | { onayNo: string; firmaId: string; mamulNo: string; miktar: string; baslangic: string; bitis: string }>(null);
   const eksik = form === null ? null
@@ -212,7 +215,7 @@ function OnayListesi({ set, mamuller, musteriler, bildir }: {
             <li key={o.id} className="tc-kalt-satir">
               <span className={gecerli ? 'mono' : 'mono tc-kalt-cizili'}>{o.onayNo}</span>
               <span className="tc-kalt-ad-metin">{[o.firmaAd, o.mamulKod ?? 'bütün mamuller', `${tarihMetni(o.baslangic)} – ${o.bitis === null ? 'süresiz' : tarihMetni(o.bitis)}`,
-                o.miktarSiniri === null ? 'miktar sınırsız' : `en çok ${String(o.miktarSiniri)} kg`].join(' · ')}</span>
+                o.miktarSiniri === null ? 'miktar sınırsız' : `en çok ${String(o.miktarSiniri)} kg`, `kullanılan ${kullanimMetni(kullanilan.get(o.id) ?? 0)}`].join(' · ')}</span>
               <Rozet ton={gecerli ? 'tamam' : 'pasif'}>{o.iptalZamani !== null ? 'İptal' : gecerli ? 'Geçerli' : 'Süresi bitti'}</Rozet>
               {gecerli && o.ozetDegisti && <span className="tc-kalt-hata" role="note">{`Kapsam değişti: onay eski özete göre (${o.ozet})`}</span>}
               {o.iptalZamani === null && (

@@ -28,7 +28,9 @@ test.describe('4280 talepte alternatif koşulu', () => {
     const grup = page.getByRole('group', { name: 'Kalem 1: kabul edilen alternatif kartları' });
     const satir = grup.locator('label', { hasText: ad });
     await expect(satir.getByText('Müşteri onayıyla')).toBeVisible();
-    await expect(satir.getByText(/Müşteri onayı üretimde aranır/)).toBeVisible();
+    // Arayüz D5 notu: onay açıklaması listenin altında bir kez.
+    await expect(grup.getByText(/Müşteri onayı üretimde aranır/)).toHaveCount(1);
+    await expect(satir.getByText(/Müşteri onayı üretimde aranır/)).toHaveCount(0);
     await expect(satir.getByRole('checkbox')).not.toBeChecked();
     await satir.scrollIntoViewIfNeeded();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);

@@ -999,6 +999,23 @@ export function alternatifSiparisSatirlari(db: Db, talepId: string): Promise<Alt
   );
 }
 
+// 4280 D6a (Risk r5): emre bağlı, sipariş verilmiş ve alternatifle kabul edilmiş satırlar (fason hariç); emir ekranı koşula uymayıp
+// bağlanmayanı gösterir. Kalan tarafı ve teslim burada önemsizdir: ikame sipariş anında yazılır.
+export function emrinAlternatifSiparisleri(db: Db, emirId: number): Promise<{ talepNo: string; anaNo: number; alternatifNo: number }[]> {
+  return db.sorgu<{ talepNo: string; anaNo: number; alternatifNo: number }>(
+    `SELECT DISTINCT t.no AS "talepNo", c.malzeme_no AS "anaNo", s.alternatif_malzeme_no AS "alternatifNo"
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN satin_alma_talep kt ON kt.id = k.kaynak_talep_id
+       JOIN satin_alma_katalog c ON c.id = k.katalog_id
+      WHERE ${KALEM_EMRI} = $1 AND t.durum = 'siparis_verildi' AND s.alternatif_malzeme_no IS NOT NULL
+        AND s.is_emri_id IS NULL AND k.is_emri_id IS NULL
+      ORDER BY 1, 2, 3`,
+    [emirId],
+  );
+}
+
 // ---- Plan için: açık siparişte gelecek malzeme. Kalan = sipariş miktarı - net teslim (> 0); kalanı kapatılmış sipariş gelmez.
 // satirId: sipariş satırının kimliği (talepGelisleriOku ile aynı anahtar); tedarikciAdi: siparişin teklifindeki ad, yazılmadıysa boş.
 // Satış siparişi kalemi için alınan (3429-3 F3) müşterinindir: plana gelmez (Risk D1).

@@ -82,4 +82,4 @@ export {
   type KartsizIzinKayitDurumu, type KartsizIzinSatiri, kartsizIzinGetir, acikKartsizIzin, bekleyenKartsizIzniIptalEt, kartsizIzinEkle, kartsizIzinKarariYaz,
   kartsizIzniIptalEt, kartsizIzniKullan, simdi as kartsizIzinAni,
 } from './sorgular/kartsiz-izin/sorgular.ts';
-export { type IkameSatiri, emrinIkameSatirlari, dayananIkameler, bilesenOperasyonTipleri, kurumGunu } from './sorgular/ikame/sorgular.ts';
+export { type IkameSatiri, emrinIkameSatirlari, dayananIkameler, setinIkameleri, bilesenOperasyonTipleri, kurumGunu } from './sorgular/ikame/sorgular.ts';

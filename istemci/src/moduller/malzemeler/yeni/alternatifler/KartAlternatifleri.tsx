@@ -12,6 +12,8 @@ import type { MalzemeYetkisi } from '../yetki.ts';
 import { STOK_METNI, StokMiktari, StokOkumaBilgisi, stokVarMi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
 import { kaynakMetni } from './index.tsx';
 import { KopyaPenceresi } from './KopyaPenceresi.tsx';
+import { KullanimIzi, useIzGorur } from './KullanimIzi.tsx';
+import { kosulDurumu, kosulOzeti } from '../sihirbaz/kosullar.tsx';
 import { OrtakSecPenceresi } from './OrtakSecPenceresi.tsx';
 import { KartEklePenceresi, OnerilmesinPenceresi } from './secili-pencereler.tsx';
 import { TUR_ADI, anaOzetKarti, setOzetMetni, siraDegisimi, tabloSatirlari, yerMetni, type TabloSatiri } from './tablo.ts';
@@ -122,6 +124,8 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
   const [pencere, pencereYaz] = useState<Pencereler | null>(null);
   const git = useNavigate();
   const [acikSet, acikSetYaz] = useState<number | null>(null);
+  const [acikIz, acikIzYaz] = useState<number | null>(null);
+  const izGorur = useIzGorur();
   const sira = useSiraKaydet();
   const secili = useSeciliIslemi();
   const esdeger = useEsdegerIslemi();
@@ -177,6 +181,12 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
                     {stok.durum === 'hazir' && s.set.uyanlar.length > 0 && <span className="tc-alt-soluk">{` · ${setStokOzeti(stok, s.set).ozet}`}</span>}
                   </span>
                 )}
+                {izGorur && (
+                  <span>
+                    <button type="button" className="tc-mk-bag" aria-expanded={acikIz === s.set.id} onClick={() => acikIzYaz(acikIz === s.set.id ? null : s.set.id)}>Kullanım izi</button>
+                  </span>
+                )}
+                {acikIz === s.set.id && <KullanimIzi setId={s.set.id} onaylar={s.set.onaylar} />}
                 {acikSet === s.set.id && (
                   <ul className="tc-kalt-liste">
                     {s.set.uyanlar.map((u) => (
@@ -236,8 +246,17 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
       csv: (s: TabloSatiri) => (s.tur === 'set' || s.tur === 'onerilmez' ? '' : stok.miktar(stokNolari(s)[0]!)?.kullanilabilir ?? ''),
     } satisfies Sutun<TabloSatiri>] : []),
     {
-      anahtar: 'nerede', baslik: 'Nerede', hucre: (s) => (s.tur === 'set' ? yerMetni(s.set.kullanimYerleri) : s.tur === 'elle' ? yerMetni(s.secili.kullanimYerleri)
-        : s.tur === 'onerilmez' ? 'Hiçbir yerde' : 'Hepsi'),
+      anahtar: 'nerede', baslik: 'Nerede', hucre: (s) => {
+        if (s.tur !== 'set') return s.tur === 'elle' ? yerMetni(s.secili.kullanimYerleri) : s.tur === 'onerilmez' ? 'Hiçbir yerde' : 'Hepsi';
+        // 4280 D6a: yerin altında koşul özeti; onay ayrıntısını görmeyene yalnız geçerli onay sayısı (d3-1).
+        const ozet = [...kosulOzeti(kosulDurumu(s.set.kosul)), ...(s.set.onaySayisi > 0 ? [`${String(s.set.onaySayisi)} müşteri onayı`] : [])];
+        return (
+          <span className="tc-kalt-hucre">
+            <span>{yerMetni(s.set.kullanimYerleri)}</span>
+            {ozet.length > 0 && <span className="tc-alt-soluk" data-alan="kosul-ozeti">{ozet.join(' · ')}</span>}
+          </span>
+        );
+      },
     },
     {
       anahtar: 'not', baslik: 'Not', hucre: (s) => {

@@ -651,7 +651,10 @@ export type { BilesenIkamesi, IkameKarti } from './sorgular.ts';
 // ya da onay bulunmazsa ikame yapılmaz ve nedeni döner. Yetki denetlemez; emir çağırandan önce kilitlenir (ikameIcinEmriKilitle).
 export { kosulluIkameYap, type KosulluIkameSonucu } from './alternatif-secimi/servis.ts';
 // Emirde elle alternatif seçimi ana ve alternatif kartın emirdeki kullanımını (net sarf + ayrılan) stoktan sorar (kablolama bağlar).
-export { ikameKullanimCozucusuKaydet as ikameKullanimCozucusu, type IkameKullanimCozucusu } from './alternatif-secimi/servis.ts';
+export {
+  alternatifCozuculeriBagli, emirAlternatifSiparisleriKaydet as emirAlternatifSiparisleriCozucusu, ikameKullanimCozucusuKaydet as ikameKullanimCozucusu,
+  ppapDurumuCozucusuKaydet as ppapDurumuCozucusu, type EmirAlternatifSiparisleri, type IkameKullanimCozucusu, type PpapDurumuCozucusu,
+} from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.

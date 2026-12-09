@@ -6,7 +6,7 @@ import type { KartAlternatifleriCevabi, KartZarfiCevabi } from '#paylasilan/sozl
 import { BildirimSaglayici } from '../../../../ortak/arayuz/index.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { YETKISIZ, type MalzemeYetkisi } from '../yetki.ts';
-import { YONETICI, json, sunucuKur, yeniIstemci } from '../test-ortak.tsx';
+import { OKUYAN, YONETICI, json, sunucuKur, yeniIstemci } from '../test-ortak.tsx';
 import { KartAlternatifleri } from './KartAlternatifleri.tsx';
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -41,7 +41,7 @@ const BOLUM: KartAlternatifleriCevabi = {
 };
 // 3572-1: bir set (iki uyan kart, biri tekil satırlı), bir elle kart, bir önerilmeyen.
 const SET: KartAlternatifleriCevabi['setler'][number] = {
-  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: 'ORN fazla talaş', genisOnay: false, kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null }, onaylar: [], ortakKart: null,
+  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: 'ORN fazla talaş', genisOnay: false, kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null }, onaylar: [], onaySayisi: 0, ortakKart: null,
   nitelikler: [{ nitelik: 'form', kip: null, degerler: ['cubuk'], alt: null, ust: null, payAlt: null, payUst: null }, { nitelik: 'd', kip: null, degerler: null, alt: 50, ust: 56, payAlt: null, payUst: null }],
   uyanSayisi: 2, surum: 2, guncelleme: '2026-11-22T18:00:00Z',
   uyanlar: [
@@ -212,5 +212,63 @@ describe('Kart föyünde alternatifler (3463-1, 3572-1)', () => {
     expect(within(pencere).getByText(/birbirinin yerine sınırsız kabul edilir/)).toBeTruthy();
     fireEvent.click(within(pencere).getByRole('button', { name: 'Bağla' }));
     await waitFor(() => expect(istekler.find((i) => i.yol === '/malzeme-alternatifleri/esdeger/bagla')?.govde).toEqual({ kartNo: 1, esdegerNo: 2 }));
+  });
+});
+
+// 4280 D6a: koşullu set; Nerede altında koşul özeti, kullanım izi (onay ayrıntısı yalnız tanım yazana).
+const ONAY: KartAlternatifleriCevabi['setler'][number]['onaylar'][number] = {
+  id: 31, setId: 7, firmaId: 3, firmaAd: 'ORN Firma', mamulNo: null, mamulKod: null, onayNo: 'ORN-ONAY-1', baslangic: '2026-12-01', bitis: null,
+  miktarSiniri: 100, ozet: 'ORN özet', ozetDegisti: false, iptalZamani: null, surum: 1,
+};
+const KOSULLU = { ...SET, kosul: { kosullar: [{ tur: 'musteri' as const, mamulNo: null, firmaId: 3, operasyon: null, ad: 'ORN Firma' }], ekIslem: null, onayGerekir: true, bitis: null, miktarSiniri: null }, onaylar: [ONAY], onaySayisi: 1 };
+const IZ = {
+  setId: 7, toplam: '17.5', satirlar: [
+    { emirId: 41, emirNo: 'ORN-UE-0041', anaKod: 'ORN-HM-0142', alternatifKod: 'ORN-HM-0130', onayId: 31, kullanim: '12', kaynak: 'emir', zaman: '2026-12-02T08:00:00Z' },
+    { emirId: 42, emirNo: 'ORN-UE-0042', anaKod: 'ORN-HM-0142', alternatifKod: 'ORN-HM-0130', onayId: null, kullanim: '5.5', kaynak: 'satın alma', zaman: '2026-12-03T08:00:00Z' },
+  ],
+};
+
+describe('Kart föyünde koşul özeti ve kullanım izi (4280 D6a)', () => {
+  test('Nerede altında koşul özeti ve onay sayısı; Kullanım izi emir listesini onay numarasıyla açar', async () => {
+    const istekler = sunucuKur(YONETICI, yollar({
+      'GET /malzeme-alternatifleri/kart/1': () => json(200, { ...BOLUM, setler: [KOSULLU] }),
+      'GET /uretim-emirleri/alternatif-kullanimlari': () => json(200, IZ),
+    }));
+    ac(TANIM);
+    const ozet = await screen.findByText('müşteri ORN Firma · müşteri onayıyla · 1 müşteri onayı');
+    expect(ozet.getAttribute('data-alan')).toBe('kosul-ozeti');
+    // İz kapalıyken sorgu gitmez.
+    expect(istekler.some((i) => i.yol.startsWith('/uretim-emirleri/alternatif-kullanimlari'))).toBe(false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kullanım izi' }));
+    expect(await screen.findByText('2 emirde kullanıldı · toplam 17,5')).toBeTruthy();
+    expect(istekler.find((i) => i.yol.startsWith('/uretim-emirleri/alternatif-kullanimlari'))?.yol).toBe('/uretim-emirleri/alternatif-kullanimlari?setId=7');
+    const liste = screen.getByRole('list', { name: 'Kullanım izi' });
+    expect(within(liste).getByText('ORN-UE-0041')).toBeTruthy();
+    expect(within(liste).getByText(/ORN-HM-0142 yerine ORN-HM-0130 · 12 · onay ORN-ONAY-1 · emir/)).toBeTruthy();
+    expect(within(liste).getByText(/5,5 · satın alma/).textContent).not.toMatch(/onay/);
+  });
+
+  test('kullanılmamış sette iz "Henüz kullanılmadı" der', async () => {
+    sunucuKur(YONETICI, yollar({
+      'GET /malzeme-alternatifleri/kart/1': () => json(200, { ...BOLUM, setler: [SET] }),
+      'GET /uretim-emirleri/alternatif-kullanimlari': () => json(200, { setId: 7, toplam: '0', satirlar: [] }),
+    }));
+    ac(TANIM);
+    fireEvent.click(await screen.findByRole('button', { name: 'Kullanım izi' }));
+    expect(await screen.findByText('Henüz kullanılmadı.')).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Kullanım izi' })).toBeNull();
+  });
+
+  test('onay ayrıntısını görmeyen okuyan yalnız onay sayısını görür; Kullanım izi düğmesi yok (d3-1)', async () => {
+    const istekler = sunucuKur(OKUYAN, yollar({
+      'GET /malzeme-alternatifleri/kart/1': () => json(200, { ...BOLUM, setler: [{ ...KOSULLU, onaylar: [] }] }),
+    }));
+    ac({ ...YETKISIZ, oku: true });
+    expect(await screen.findByText(/1 müşteri onayı/)).toBeTruthy();
+    expect(screen.queryByText('ORN-ONAY-1')).toBeNull();
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/oturum')).toBe(true));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByRole('button', { name: 'Kullanım izi' })).toBeNull();
+    expect(istekler.some((i) => i.yol.startsWith('/uretim-emirleri/alternatif-kullanimlari'))).toBe(false);
   });
 });

@@ -44,10 +44,11 @@ const sayi = (v: number): string => v.toLocaleString("tr-TR", { maximumFractionD
 const islemListesi = (v: string): string[] => [...new Set(v.split(/[,+]/).map((x) => x.trim()).filter(Boolean))];
 // 4280 D5 (karar a): talep edenin işaretlemediği "satın almada önerilsin" kartı öneri olarak seçilir; teklif şartlı gelir, talep eden onaylar.
 // Koşul sonucu kalemin emrine göredir: koşul dışı kalmış eski işaret uyarıyla geçer.
-const kartEki = (k: KartSiniri): string => (k.degisti ? " (değişti; talep eden güncellemeli)" : "")
-  + (k.oneri ? " (öneri; talep eden onaylar)" : "")
-  + (k.kosul?.sonuc === "gecmez" ? " (koşul dışı)" : k.kosul?.sonuc === "onay-ister" ? " (müşteri onayıyla)" : k.kosul?.sonuc === "belirsiz" ? " (koşullu)" : "");
+// Arayüz D5 notu: seçenek metni 360'ta kesilmesin diye ek kısa işarettir; açıklama seçilen kartın özet satırındadır.
+const kartEki = (k: KartSiniri): string => (k.degisti ? " · değişti" : "") + (k.oneri ? " · öneri" : "")
+  + (k.kosul?.sonuc === "gecmez" ? " · koşul dışı" : k.kosul?.sonuc === "onay-ister" ? " · müşteri onaylı" : k.kosul?.sonuc === "belirsiz" ? " · koşullu" : "");
 const kartNotu = (k: KartSiniri): string => (k.oneri ? " · Satın alma önerisi: teklif şartlı kaydedilir, talep eden onaylayınca geçer." : "")
+  + (k.kosul?.sonuc === "onay-ister" ? " · Müşteri onayı üretimde aranır." : "")
   + (k.kosul !== undefined && k.kosul.sonuc !== "gecer" && k.kosul.nedenler.length > 0 ? ` · Koşul: ${k.kosul.nedenler.join(", ")}` : "");
 const secilenKart = (kz: KalemZarfi, a: TeklifAlternatifi | null): KartSiniri | undefined =>
   a?.kartId == null ? undefined : kz.alternatifKartlari?.find((k) => k.setId === a.kartId);
