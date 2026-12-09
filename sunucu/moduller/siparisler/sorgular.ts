@@ -294,8 +294,8 @@ export async function kalemleriYaz(
 }
 
 // 4323 a: emre bağlı kalemin takvimi satır kimliğiyle yerinde yazılır (Risk r1): kimlikli satır yeni sırasına, adedine ve terminine
-// güncellenir, emrin bağı aynı satırda kalır; gövdede olmayan satır silinir (emre bağlıysa uretim_emri_siparis_takvim kısıtı, çağıran
-// anlamlı iletiye çevirir); kimliksiz ya da bu kaleme ait olmayan kimlikli satır yeni eklenir. Sıra tekliği cümle sonunda denetlenir.
+// güncellenir, emrin bağı aynı satırda kalır; gövdede olmayan satır silinir (açık emre bağlıysa servis önce 409 verir, iptal emrin bağı
+// boşalır); kimliksiz ya da bu kaleme ait olmayan kimlikli satır yeni eklenir. Sıra tekliği cümle sonunda denetlenir.
 async function takvimiYerindeYaz(db: Db, satirId: number, takvim: readonly { id?: number | undefined; adet: string; termin: string }[]): Promise<void> {
   const satirlar = takvim.map((t, i) => ({ ...t, sira: i + 1 }));
   const kimlikli = satirlar.flatMap((t) => (t.id === undefined ? [] : [{ ...t, id: t.id }]));

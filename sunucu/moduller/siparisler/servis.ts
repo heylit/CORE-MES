@@ -22,7 +22,7 @@ import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
-  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, TAKVIM_BAGLI_SATIR, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
 } from './kurallar.ts';
 import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
@@ -51,11 +51,6 @@ async function kalemTakvimleri(db: Db, satirIdleri: number[]): Promise<Map<numbe
 }
 
 const takvimCevabi = (l: readonly sorgular.TakvimSatiri[] | undefined) => (l ?? []).map((t) => ({ id: t.id, sira: t.sira, adet: t.adet, termin: t.termin }));
-
-// 4323 a: emre bağlı takvim satırı silinemez; FK metni yerine kullanıcının yapacağını söyleyen ileti.
-const TAKVIM_KISITLARI = {
-  uretim_emri_siparis_takvim: { ileti: TAKVIM_BAGLI_SATIR, alan: 'satirlar' },
-} as const;
 
 async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
   const adlar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
@@ -252,6 +247,9 @@ export async function siparisGuncelle(
     const bagliTakvim = bagliTakvimReddi(takvim, await emreBagliTakvimSatirlari(db, takvim.map((t) => t.id)), satirlar);
     if (bagliTakvim !== null) throw new UygulamaHatasi('CAKISMA', bagliTakvim.mesaj, { alan: bagliTakvim.alan });
   }
+  const silinecek = [...(await kalemTakvimleri(db, kayitlilar.flatMap((k) => (kilitli.has(k.id) ? [] : [k.id])))).values()].flat();
+  const silinenBagli = silinenBagliTakvimReddi(silinecek, await emreBagliTakvimSatirlari(db, silinecek.map((t) => t.id)), satirlar);
+  if (silinenBagli !== null) throw new UygulamaHatasi('CAKISMA', silinenBagli.mesaj, { alan: silinenBagli.alan });
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)));
   await kisitKorumali(KISITLAR, () => surumluGuncelle({
@@ -259,7 +257,7 @@ export async function siparisGuncelle(
     varMi: () => sorgular.siparisVarMi(db, id),
     bulunamadiIletisi: SIPARIS_YOK,
   }));
-  await kisitKorumali(TAKVIM_KISITLARI, () => sorgular.kalemleriYaz(db, id, denetli, kilitli));
+  await sorgular.kalemleriYaz(db, id, denetli, kilitli);
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   return siparisAyrintisi(db, id);
 }
