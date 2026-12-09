@@ -639,7 +639,6 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
   const ipuclari = [
     ...(o.status === 'taslak' ? ['Taslak emirler plana girmez. Plana alınca yerleşir.'] : []),
     ...(o.status === 'iptal' ? ['Bu emir iptal edildi.'] : []),
-    ...(o.ustKayit === true ? ['Partilerde üretilir: bu emir partilere dağıtıldı; adımlar partilerde yürür, bu emir üst kayıttır.'] : []),
     ...(o.kol && planda ? ['Bu kol ana emre bağlıdır; ana emirle birlikte stoğa işlenir.'] : []),
     ...(plan.tur === 'plan' && plan.gecikiyor ? [`Plan bitişi teslimden sonra (${tarih(plan.bitis)}, teslim ${tarih(o.due)}).`] : []),
     ...(plan.tur === 'planlanamiyor' ? plan.adimlar.map((a) => `OP ${String(a.opNo)} planlanamadı: ${a.neden}`) : []),

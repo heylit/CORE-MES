@@ -56,18 +56,23 @@ describe('4282 D5 partilere tam dağıtım ekranı', () => {
     expect(adetler(ayrinti)).toEqual(['4', '4', '2']);
     fireEvent.change(within(kutu).getByLabelText('Parti başına adet', { selector: 'input' }), { target: { value: '10' } });
     fireEvent.click(within(kutu).getByRole('button', { name: 'Doldur' }));
-    expect(within(kutu).getByText('En az 2 parti; parti başına adedi küçültün.')).toBeTruthy();
+    // Hata satırın altında okunur (alanın altında dursa yalnız o alan uzar, satır hizadan kayar).
+    expect(within(ayrinti).getAllByRole('alert').map((a) => a.textContent)).toContain('En az 2 parti; parti başına adedi küçültün.');
+    expect(within(kutu).queryByText('En az 2 parti; parti başına adedi küçültün.')).toBeNull();
     expect(adetler(ayrinti)).toEqual(['4', '4', '2']);
   });
 
   it('dağıtılmayan adet varken ya da partiler fazlayken gönderme kapalı, nedeni yanında; tek parti gönderilmez; tam toplamda tek istek gider', async () => {
     const { istekler, ayrinti } = await partiPaneli();
+    // Engel bir kez, gönder düğmesinin yanında yazılır; önizleme aynı iletiyi yinelemez.
+    expect(within(ayrinti).getAllByText('Parti adetlerini girin ya da hızlı doldurun.')).toHaveLength(1);
     fireEvent.change(within(ayrinti).getByLabelText('Parti 1', { selector: 'input' }), { target: { value: '5' } });
     fireEvent.change(within(ayrinti).getByLabelText('Parti 2', { selector: 'input' }), { target: { value: '4' } });
     expect(dagitilmayan(ayrinti)).toBe('1');
     const d = gonder(ayrinti);
     expect(d.getAttribute('aria-disabled')).toBe('true');
     expect(document.getElementById(d.getAttribute('aria-describedby')!)?.textContent).toBe('Dağıtılmayan 1 adet; partilerin toplamı 10 olmalı.');
+    expect(within(ayrinti).getAllByText('Dağıtılmayan 1 adet; partilerin toplamı 10 olmalı.')).toHaveLength(1);
     fireEvent.click(d);
     fireEvent.change(within(ayrinti).getByLabelText('Parti 2', { selector: 'input' }), { target: { value: '8' } });
     expect(document.getElementById(gonder(ayrinti).getAttribute('aria-describedby')!)?.textContent).toBe('Partiler 3 adet fazla; toplam 10 olmalı.');
@@ -126,11 +131,32 @@ describe('4282 D5 partilere tam dağıtım ekranı', () => {
     expect(ayrinti.textContent).toContain('2 parti, 10 adet');
   });
 
-  it('üst kayıt sayfasında not ve "Partilerde üretilir" satırı; Böl ve Adım ekle yoktur', async () => {
+  // Durumu sahibi türetir (uretim-emirleri emirDilimi: partisi başlamış üst kayıt 'basladi'); ekran gelen durumu rozetler, kendi adımlarına bakmaz.
+  it('üst kaydın durum rozeti partilerinden gelen durumdur: partisi başlamışsa Başladı, hiçbiri başlamamışsa Planlı', async () => {
+    const satir = async (durum: 'serbest' | 'uretimde') => {
+      const d = ustKayitli();
+      d.emirler = { ...d.emirler!, orders: d.emirler!.orders.map((o) => (o.id === '61' || o.id === '62' ? { ...o, status: durum } : o)) };
+      sunucuKur(YONETICI, { durum: d });
+      rrAc(EMIR_LISTESI);
+      const b = await screen.findByRole('region', { name: 'Üretim emirleri' });
+      await waitFor(() => { expect(b.textContent).toContain('2 parti, 10 adet'); });
+      const metin = within(b).getAllByRole('button', { name: /UE-0001/ })[0]!.closest('[role=row],tr,li,div')!.textContent;
+      cleanup();
+      return metin;
+    };
+    const baslamis = await satir('uretimde');
+    expect(baslamis).toContain('Başladı');
+    expect(baslamis).not.toContain('Planlı');
+    const baslamamis = await satir('serbest');
+    expect(baslamamis).toContain('Planlı');
+    expect(baslamamis).not.toContain('Başladı');
+  });
+
+  it('üst kayıt sayfasında not bir kez yazılır; plan yerleşimi uyarısı, Böl ve Adım ekle yoktur', async () => {
     sunucuKur(YONETICI, { durum: ustKayitli(), yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir: emir61 }) } });
     const ayrinti = await sayfa();
+    expect(within(ayrinti).getAllByText(/partilere dağıtıldı/)).toHaveLength(1);
     expect(within(ayrinti).getByText(/Bu emir partilere dağıtıldı: üretmez, partilerin üst kaydıdır\./)).toBeTruthy();
-    expect(within(ayrinti).getByText(/^Partilerde üretilir:/)).toBeTruthy();
     expect(within(ayrinti).queryByText(/plan motorunun yerleşiminde yok/)).toBeNull();
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'UE-0001 işlemleri' }));
     expect(screen.queryByRole('menuitem', { name: 'Böl (parti ya da kol)' })).toBeNull();

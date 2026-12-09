@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // 4282 D5: partilere tam dağıtım. Böl panelinde hızlı doldurma, "Dağıtılmayan" ve gönderme engeli; dağıtılan emir üst kayıt olur
-// (listede "N parti, X adet", sayfada "Partilerde üretilir", Böl yok). 360, 768 ve 1280 genişlikte yatay taşma yok.
+// (listede "N parti, X adet", sayfada "partilere dağıtıldı" notu bir kez, plan yerleşimi uyarısı ve Böl yok). 360, 768 ve 1280 genişlikte yatay taşma yok.
 // Test kendi Stoğa üretim emrini API'den açar (100 adet) ve ekrandan dağıtır; örnek veriye başka yazmaz.
 interface Rotalar { rotalar: { id: number; standart: boolean }[]; revizyonlar: { id: number; rotaId: number; durum: string }[] }
 // saat-serbest: teslim yalnız ileride olsun diye bugünden sayılır; test sonucu tarihe bağlı değil.
@@ -64,9 +64,11 @@ test('partilere dağıtım: hızlı doldurma, dağıtılmayan engeli ve üst kay
   await expect.poll(() => ag.yazmalar).toContain(`POST /api/adimli-emirler/${String(id)}/partilere-dagit`);
   expect(ag.yazmalar.filter((y) => y.endsWith('/bol'))).toEqual([]);
 
-  // Üst kayıt: sayfada "Partilerde üretilir", Böl yok; taşma yok.
+  // Üst kayıt: sayfada not bir kez, plan yerleşimi uyarısı yok (gerçek sayfa ölçülür), Böl yok; taşma yok.
   await ac(`/uretim-emirleri/${String(id)}`);
-  await expect(ana.getByText(/^Partilerde üretilir:/)).toBeVisible();
+  await expect(ana.getByText(/^Bu emir partilere dağıtıldı: üretmez/)).toBeVisible();
+  await expect(ana.getByText(/partilere dağıtıldı/)).toHaveCount(1);
+  await expect(ana.getByText(/plan motorunun yerleşiminde yok/)).toHaveCount(0);
   await ana.getByRole('button', { name: /işlemleri$/ }).first().click();
   await expect(page.getByRole('menuitem', { name: 'Böl (parti ya da kol)' })).toHaveCount(0);
   await page.keyboard.press('Escape');

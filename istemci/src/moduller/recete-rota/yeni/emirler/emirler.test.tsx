@@ -642,6 +642,29 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     expect(dagitim(istekler)[0]!.partiler).toEqual([{ adet: 3, emirTuru: 'fai' }, { adet: 7 }]);
   });
 
+  it('4282: başlamış emirde sonuç tablosunun ana satırı sayılmış adedin ana emirde kaldığını yazar; dağıtılacak elde eksi sayılan', async () => {
+    const d = ikiRotali(true);
+    d.emirler = { ...d.emirler!, opProg: { '61|root|1': 4 } } as typeof d.emirler;
+    const istekler = sunucuKur(YONETICI, {
+      durum: d,
+      yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir: emir61 }), 'GET /rota/urunler/11': () => json(200, ROTALAR), 'POST /adimli-emirler/61/partilere-dagit': () => json(200, DAGITILDI) },
+    });
+    const ayrinti = await sayfa();
+    fireEvent.click(within(ayrinti).getByRole('button', { name: 'UE-0001 işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Böl (parti ya da kol)' }));
+    fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl' }));
+    expect(within(ayrinti).getByText(/^Dağıtılacak 6 adet\./)).toBeTruthy();
+    fireEvent.change(within(ayrinti).getByLabelText('Parti 1'), { target: { value: '3' } });
+    fireEvent.change(within(ayrinti).getByLabelText('Parti 2'), { target: { value: '3' } });
+    await rotaHazir(parti1(ayrinti));
+    const ana = within(within(ayrinti).getByRole('table', { name: 'Bölme sonucu' })).getByRole('rowheader', { name: 'UE-0001' }).closest('tr')!;
+    expect(ana.textContent).toContain('Üst kayıt; üretilmiş 4 adet ana emirde kalır');
+    expect(ana.textContent).not.toContain('Üst kayıt; üretmez');
+    fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl ve onaya gönder' }));
+    await waitFor(() => { expect(dagitim(istekler)).toHaveLength(1); });
+    expect(dagitim(istekler)[0]!.partiler).toEqual([{ adet: 3 }, { adet: 3 }]);
+  });
+
   it('3578 Y2: boş seçenek gerçek sonucu yazar (ana emirle aynı rota ana emrin revizyonuyla), bu rota listede tekrar etmez; elle seçilen rota gövdeye girer', async () => {
     const { istekler, ayrinti } = await bolAc(false);
     const grup = parti1(ayrinti);
