@@ -251,8 +251,9 @@ describe('üretim akışı listesi (4218 dilim 1, gerçek PostgreSQL)', () => {
     const once = await satir();
     assert.equal(once.adim?.id, op10);
     assert.equal(once.cikan, 4);
-    assert.deepEqual([once.nereye?.konumId, once.nereye?.rota, once.nereye?.islem], [kA, false, null], 'teslim yokken çıktı istasyonda durur');
-    // Rota hedefi önde: sonraki adımın istasyonu; adımın kendi istasyonu listede yok.
+    // 4338: seçili yer yokken Nereye istasyonun kendisidir (parça istasyonda kalır); teslimsiz çıktı rota işaretli.
+    assert.deepEqual([once.nereye?.konumId, once.nereye?.rota, once.nereye?.islem], [kA, true, null], 'teslim yokken çıktı istasyonda durur');
+    // Rota hedefi önde: sonraki adımın istasyonu (4338: rota içi); adımın kendi istasyonu listede yok.
     const yerler = await istek<{ yerler: { konumId: number | null; istasyonId: number | null; rota: boolean }[] }>(
       'planlama_proje', 'GET', `/akis/uretim-akisi/yerler?isEmriId=${String(op10)}&yon=nereye`);
     assert.equal(yerler.durum, 200, JSON.stringify(yerler.govde));
