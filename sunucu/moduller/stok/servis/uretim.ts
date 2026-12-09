@@ -348,6 +348,14 @@ function yerToplamlari(kaynaklar: readonly { konumId: number; partiEmriId: numbe
   }
   return [...toplam.values()];
 }
+// Emir başına üste birleşmiş kollar (iç içe dahil; emrinBirlesmisKollari'nın dilimden karşılığı).
+function birlesmisKolHaritasi(dilim: readonly { id: number; birlestigiEmirId: number | null }[]): Map<number, readonly number[]> {
+  const altlar = new Map<number, number[]>();
+  for (const e of dilim) if (e.birlestigiEmirId !== null) altlar.set(e.birlestigiEmirId, [...(altlar.get(e.birlestigiEmirId) ?? []), e.id]);
+  const topla = (id: number, gorulen: Set<number>): number[] =>
+    (altlar.get(id) ?? []).filter((k) => !gorulen.has(k)).flatMap((k) => { gorulen.add(k); return [k, ...topla(k, gorulen)]; });
+  return new Map([...altlar.keys()].map((id) => [id, topla(id, new Set([id])).sort((a, b) => a - b)]));
+}
 // Bütün yer listeleri tek konum ve istasyon okumasıyla adlandırılır (1868).
 async function yerleriAdlandir(db: Db, listeler: readonly YerToplami[]): Promise<IsMalzemeleriCevabi['isler'][number]['malzemeler'][number]['yerler'][]> {
   const uclar = new Map((await sorgular.teslimUclari(db, [...new Set(listeler.flatMap((l) => l.map((x) => x.konumId)))])).map((u) => [u.konumId, u]));
@@ -364,7 +372,8 @@ export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): P
   const ist = await istasyonGetir(db, istasyonId);
   if (!ist) throw bulunamadi('İstasyon bulunamadı.');
   kapsamDisiysaReddet(await kapsamOku(db, k.id), ist.isMerkeziId);
-  const emirler = (await emirDilimi(db)).filter((e) => e.durum !== 'bitti' && e.durum !== 'iptal' && e.durum !== 'taslak');
+  const dilim = await emirDilimi(db);
+  const emirler = dilim.filter((e) => e.durum !== 'bitti' && e.durum !== 'iptal' && e.durum !== 'taslak');
   const adimlar = emirler.flatMap((e) => e.isEmirleri.filter((i) => i.istasyonId === ist.id && i.durum !== 'tamam').map((i) => ({ e, i })));
   const kartlar = await malzemeOzetleri(db, [...new Set(adimlar.flatMap(({ i }) => i.bilesenler.map((b) => b.malzemeId)))]);
   const konumId = await sorgular.istasyonKonumu(db, ist.id);
@@ -386,9 +395,9 @@ export async function isMalzemeleri(db: Db, k: Kullanici, istasyonId: number): P
     satirlar.push({ e, i, kalan, birim, tasinanlar });
   }
   // Başka emrin partisi bu iş için kullanılamaz (K2): istasyondaki ve yerler emir başına hesaplanır. Aynı anahtar bir kez okunur.
-  // 4337: üste birleşmiş kolun partisi üstün kendi parçası sayılır (sarf 4335 D2 ile aynı); kollar emir başına bir kez okunur.
-  const kolHaritasi = new Map<number, readonly number[]>();
-  for (const id of new Set(satirlar.map(({ e }) => e.id))) kolHaritasi.set(id, await emrinBirlesmisKollari(db, id));
+  // 4337: üste birleşmiş kolun partisi üstün kendi parçası sayılır (sarf 4335 D2 ile aynı). Kollar okunmuş dilimden çıkar: terminal dakikada
+  // bir çağırır, emir başına sorgu eklenmez (1868).
+  const kolHaritasi = birlesmisKolHaritasi(dilim);
   const anahtarlar = new Map<string, sorgular.GirdiKaynagiAnahtari>();
   for (const { e, birim, tasinanlar } of satirlar) {
     const kollar = kolHaritasi.get(e.id) ?? [];
