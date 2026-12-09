@@ -1870,6 +1870,9 @@ body:has(.tc-ay1-dar) .tc-bildirim-mesaj { display: -webkit-box; -webkit-box-ori
 .tc-ay1-kabukta.tc-ay1-dar .tc-ay1-mobil-ust { position: static; flex: 1 1 auto; min-inline-size: 0; padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 .tc-ay1-kabukta.tc-ay1-dar .tc-ay1-istasyon { flex: 1 1 auto; min-inline-size: 0; min-block-size: var(--dokunma); }
 .tc-ay1-kabukta.tc-ay1-dar .tc-ay1-istasyon b { font-size: var(--yazi-s); }
+/* P6: büyük yazıda istasyon adı ve makine kodu kutuya sığacak kadar küçülür (kutu kendi genişliğinin kabıdır); kesilme en son çaredir. */
+.tc-ay1-kabukta.tc-ay1-dar .tc-ay1-istasyon > b:not(.tc-ay1-istasyon-makine) { font-size: clamp(var(--yazi-xs), 14cqi, var(--yazi-s)); }
+.tc-ay1-kabukta.tc-ay1-dar .tc-ay1-istasyon .tc-ay1-istasyon-makine { font-size: clamp(var(--yazi-xs), 12cqi, var(--yazi-s)); }
 /* Bağlıyken rozet yer kaplamaz; Yerel, Kayıt riski, gönderiliyor ve bekleyen kayıt çipi olduğu gibi görünür. */
 .tc-ay1-kabukta.tc-ay1-dar .tc-ay-baglanti:has(.tc-rozet-tamam) { display: none; }
 .tc-ay1-dar[data-uygulama]:not(.tc-ay1-kabukta) { padding-block-end: calc(var(--tc-ay1-alt-pay, calc(var(--dokunma-ana) * 2.1 + var(--dokunma-ana) * 0.25 + var(--b-4) - var(--b-2))) + var(--b-2)); }

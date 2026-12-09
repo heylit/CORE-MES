@@ -1151,8 +1151,8 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
-  // Düğme iki yerde çizilir (geniş şerit ve dar şerit); ikisi de önizlemede kapalı olmalı.
-  it.each([['geniş ekranda', null], ['telefonda', 360]] as const)('önizleme kipinde "İş kartı okut" düğmesi yok (%s; önizleme teslim almaz, iş açmaz)', async (_ad, en) => {
+  // Düğme iki yerde çizilir (geniş şeritte "İş kartı okut", telefonda Daha penceresinde "Refakat kartı okut"); ikisi de önizlemede yok.
+  it.each([['geniş ekranda', null], ['telefonda', 360]] as const)('önizleme kipinde kart okutma düğmesi yok (%s; önizleme teslim almaz, iş açmaz)', async (_ad, en) => {
     if (en !== null) {
       Object.defineProperty(window, 'innerWidth', { value: en, configurable: true });
       Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
@@ -1166,6 +1166,15 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
       if (en === null) expect((await screen.findAllByRole('button', { name: 'Uzak mod' }, { timeout: 10000 })).length).toBeGreaterThan(0);
       else await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust')).not.toBeNull(); }, { timeout: 10000 });
       expect(screen.queryByRole('button', { name: 'İş kartı okut' })).toBeNull();
+      if (en !== null) {
+        // 4294 P1: önizlemede şerit çerçevenin içinde kalır, kabuğun üst çubuğuna taşınmaz.
+        expect(document.querySelector('.tc-ay1-kabukta')).toBeNull();
+        expect(document.querySelector('.tc-ay1-dar[data-uygulama] > .tc-ay1-mobil-ust')).not.toBeNull();
+        fireEvent.click(within(screen.getByRole('navigation', { name: 'Terminal görünümleri' })).getByRole('button', { name: 'Daha' }));
+        const daha = await screen.findByRole('dialog', { name: 'Diğer görünümler' });
+        expect(within(daha).getAllByRole('button').length).toBeGreaterThan(1);
+        expect(within(daha).queryByRole('button', { name: 'Refakat kartı okut' })).toBeNull();
+      }
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
     }
