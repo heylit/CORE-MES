@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { DurumKutusu, Dugme, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import * as K from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
 import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { sonaEkle, useBirimSistemi, useSonKullanilanlar, useYarimAlternatif, useYarimTaslak, type YarimTaslak } from '../tercihler.ts';
-import type { AlternatifSeti } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import type { AlternatifSeti, OrtakAlternatifKarti } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { KatalogKarti, Sablon } from '../tipler.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useKartlar, useSablonlar } from '../veri.ts';
@@ -22,8 +22,9 @@ import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
 import { baslangicTaslagi, duzenlemeTaslagi, kopyaTaslagi, revizyonTaslagi, sablonTaslagi, type Acilis } from './acilis.ts';
 import { odakla, useKaydet } from './kaydet.ts';
 import {
-  ALT_ADIM_ADLARI, ALT_YARDIM, alternatifEksigi, alternatifKayitEksigi, useAlternatifKaydet, AlternatifAdimi, AlternatifBandi, alternatifBag, alternatifDegerleri, alternatifTaslagi, setTaslagi,
+  ALTERNATIF, ALT_ADIM_ADLARI, ALT_YARDIM, alternatifEksigi, alternatifKayitEksigi, useAlternatifKaydet, AlternatifAdimi, AlternatifBandi, alternatifBag, alternatifDegerleri, alternatifTaslagi, setTaslagi,
 } from './alternatif.tsx';
+import { ORTAK_YARDIM, ortakListesi, OrtakAdimi, ortakTaslagi, useOrtakKaydet } from './ortak.tsx';
 import './sihirbaz.css';
 
 const ACILIS_SORGUSU = ['kopya', 'sablon', 'sablonYap', 'tur', 'revizyon', 'ana'] as const;
@@ -97,7 +98,8 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const oncekiKonum = useRef(konum);
   useEffect(() => {
     // 4280: alternatif, kart gibi adreste kalır (yenilenince yarım alternatif sürer); değişince taslak yeniden kurulur.
-    const kart = arama.get('kart') ?? (arama.has('alternatif') ? `alternatif:${arama.get('alternatif') ?? ''}:${arama.get('set') ?? ''}` : null);
+    const kart = arama.get('kart') ?? (arama.has('alternatif') ? `alternatif:${arama.get('alternatif') ?? ''}:${arama.get('set') ?? ''}` : null)
+      ?? (arama.has('ortak') ? `ortak:${arama.get('ortak') ?? ''}` : null);
     const uygulanan = ACILIS_SORGUSU.filter((k) => arama.has(k));
     const yeniIstek = konum !== oncekiKonum.current && kart === null && uygulanan.length === 0 && !!kimlik.current;
     oncekiKonum.current = konum;
@@ -187,6 +189,11 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   useCizimYukleme({ taslak: d, kartlar, cizimler, cizimlerYaz, bildir, tazeleArttir });
   const kaydet = useKaydet(s, adimlar);
   const altKaydet = useAlternatifKaydet(bildir, (k) => { yarimAltYaz(null); git.katalog(k); });
+  const yonlendir = useNavigate();
+  const ortakKaydet = useOrtakKaydet(bildir, () => { yarimAltYaz(null); void yonlendir(ortakListesi()); }, () => {
+    degistir((t) => { const a = alternatifBag(t); if (a?.ortak) t[ALTERNATIF] = { ...a, ortak: { ...a.ortak, genisSor: true } }; });
+  });
+  const ortak = alternatif?.ortak !== undefined;
   const altIstendi = arama.has('alternatif');
   useEffect(() => {
     if (!altIstendi || alternatif) return;
@@ -199,7 +206,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
       const ae = etkinAdim === son ? alternatifKayitEksigi(alternatif) : alternatifEksigi(alternatif);
       if (ae !== null) { bildir(ae); return; }
     }
-    if (etkinAdim === son && alternatif) { altKaydet.calistir(alternatif); return; }
+    if (etkinAdim === son && alternatif) { if (ortak) ortakKaydet.calistir(d, alternatif); else altKaydet.calistir(alternatif); return; }
     if (etkinAdim === son) { void kaydet.calistir(); return; }
     const e = eksikMetni(etkinAdim, d, b);
     if (e !== null) {
@@ -210,9 +217,9 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   };
 
   const varyantSayisi = K.variantList(d, b).filter((v) => !K.dimsErr(v, b)).length;
-  const kaydetMetni = alternatif ? 'Alternatifi kaydet' : d.id ? 'Değişiklikleri kaydet' : varyantSayisi ? `${Math.min(varyantSayisi, S.VMAX)} varyantı kataloğa kaydet` : 'Kataloğa kaydet';
+  const kaydetMetni = ortak ? 'Ortak kartı kaydet' : alternatif ? 'Alternatifi kaydet' : d.id ? 'Değişiklikleri kaydet' : varyantSayisi ? `${Math.min(varyantSayisi, S.VMAX)} varyantı kataloğa kaydet` : 'Kataloğa kaydet';
   const eksik = alternatif ? (etkinAdim === son ? alternatifKayitEksigi(alternatif) : alternatifEksigi(alternatif)) : etkinAdim === son ? null : eksikMetni(etkinAdim, d, b);
-  const orta = alternatif ? `${alternatif.anaKod} alternatifi` : ortaSatir(d, b);
+  const orta = ortak ? alternatif.ad.trim() || 'Yeni ortak kart' : alternatif ? `${alternatif.anaKod} alternatifi` : ortaSatir(d, b);
   const SD = adimlar[etkinAdim];
 
   // 4158 a: tek sütun; adımlar üstte şerit, altında seçim özeti, en altta yapışık Geri / İleri. Föy paneli yoktur; tam teknik tanım Özet adımındadır.
@@ -224,7 +231,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
         <section className="tc-my-govde" aria-labelledby="tc-my-adim-baslik">
           <header className="tc-my-adim-ust">
             <h2 id="tc-my-adim-baslik">{SD?.ad}</h2>
-            {alternatif ? <p className="tc-my-yardim">{ALT_YARDIM[etkinAdim]}</p> : SD?.help && <p className="tc-my-yardim">{SD.help}</p>}
+            {alternatif ? <p className="tc-my-yardim">{(ortak ? ORTAK_YARDIM : ALT_YARDIM)[etkinAdim]}</p> : SD?.help && <p className="tc-my-yardim">{SD.help}</p>}
             {!alternatif && (!K.isGen(d, b) || d.tur === 'hizmet') && (
               <div className="tc-myeni-araclar" role="group" aria-label="Bu kartta durum ve işlem adlarının standardı">
                 {(['astm', 'en'] as const).map((x) => (
@@ -239,7 +246,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
           </header>
           {alternatif && <AlternatifBandi />}
           <KategoriUyarisi />
-          {alternatif ? <AlternatifAdimi /> : eksenli ? <EksenAdimi /> : <AdimGovdesi />}
+          {ortak ? <OrtakAdimi /> : alternatif ? <AlternatifAdimi /> : eksenli ? <EksenAdimi /> : <AdimGovdesi />}
           {!alternatif && <CizimRafi serit />}
         </section>
         <nav className="tc-my-alt" aria-label="Sihirbaz">
@@ -248,7 +255,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
           {/* Zorunlu adımlar tamamsa isteğe bağlı adımlar atlanıp Özet'e gidilir; kayıt yine Özet'te kontrolden sonra. */}
           {etkinAdim > 1 && etkinAdim < son && K.canGo(d, son, b) && <Dugme onClick={() => { adimaGit(son); }}>Özete geç</Dugme>}
           {etkinAdim === son
-            ? yetki.yaz && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor || altKaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
+            ? (ortak ? yetki.tanimYaz : yetki.yaz) && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor || altKaydet.suruyor || ortakKaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
             : <Dugme tur="birincil" onClick={ileri}>İleri</Dugme>}
         </nav>
       </div>
@@ -311,6 +318,16 @@ function acilisTaslagi(
     return { ...alternatifTaslagi(alt, b), ileti: 'Düzenlenecek alternatif bulunamadı; yeni alternatif açıldı. Alternatifler bölümünden Düzenle ile açın.' };
   }
   if (arama.get('alternatif') !== null) return bozukAlternatif();
+  const ortakNo = arama.get('ortak');
+  if (ortakNo !== null) {
+    // 4280 D6b: ortak kart. Aynı kartın yarımı sürüyorsa o açılır; düzenlenecek kart Ortak kartlar listesinden adres durumuyla gelir.
+    const yb = yarimAltHam ? alternatifBag(yarimAltHam.d as Taslak) : null;
+    if (yarimAltHam && yb?.ortak && String(yb.ortak.id ?? 'yeni') === ortakNo) return { taslak: yarimAltHam.d as Taslak, adim: yarimAltHam.adim, ileti: null };
+    if (ortakNo === 'yeni') return ortakTaslagi(b, kartlar, null);
+    const kayit = (durum as { ortakKart?: OrtakAlternatifKarti } | null)?.ortakKart;
+    if (kayit && String(kayit.id) === ortakNo) return ortakTaslagi(b, kartlar, kayit);
+    return { ...ortakTaslagi(b, kartlar, null), ileti: 'Düzenlenecek ortak kart bulunamadı; yeni ortak kart açıldı. Ortak kartlar listesinden Düzenle ile açın.' };
+  }
   const kopya = bul(arama.get('kopya'));
   if (kopya) return kopyaTaslagi(kopya, b);
   const sablonYap = bul(arama.get('sablonYap'));

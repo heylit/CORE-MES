@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { alternatifOzeti } from '#paylasilan/malzeme-alternatif-ozeti.ts';
 import type { OrtakAlternatifKarti } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { useNavigate } from 'react-router-dom';
+import { Dugme, DurumKutusu, Girdi, IsaretKutusu, OnayPenceresi, Pencere, Rozet, Tablo, useBildirim, type RozetTonu, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { ApiHatasi, hataIletisi } from '../../../../ortak/veri/api.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
-import { OrtakKartPenceresi } from './OrtakKartPenceresi.tsx';
+import { YENI_KOK } from '../sekmeler.ts';
+import { kosulDurumu, kosulOzeti } from '../sihirbaz/kosullar.tsx';
 import { TUR_ADI, formAdi, yerMetni } from './tablo.ts';
-import { useOrtakKartBagla, useOrtakKartlar } from './veri.ts';
+import { useOrtakKartBagla, useOrtakKartKaldir, useOrtakKartlar } from './veri.ts';
 
 // 4089 a (elle bağlama): ortak alternatif kartları. Kart bir kez yazılır, Bağla ile seçilen malzemelere bağlanır; yeni malzeme
 // kendiliğinden bağlanmaz. Bağlı malzemenin kartı ortak karttan değişir; malzeme kartında Ayır ile kendi kopyasına döner.
@@ -16,25 +18,37 @@ export const ortakOzetMetni = (o: Pick<OrtakAlternatifKarti, 'nitelikler'>): str
 const kartKodu = (k: KatalogKarti) => k.kayit.com.kod || `#${String(k.no)}`;
 const GOSTERILEN = 50;
 
-type Pencereler = { tur: 'duzenle'; kayit: OrtakAlternatifKarti | null } | { tur: 'bagla'; kayit: OrtakAlternatifKarti } | null;
+// 4280 D6b: ekleme ve düzenleme alternatifle aynı sihirbazdadır (`?ortak=`); düzenlenecek kart adres durumuyla gider.
+type Pencereler = { tur: 'bagla' | 'kaldir'; kayit: OrtakAlternatifKarti } | null;
+export const ortakSihirbazYolu = (id: number | 'yeni') => `${YENI_KOK}/yeni?ortak=${String(id)}`;
 
 export function OrtakKartlar({ yaz }: { yaz: boolean }) {
   const ortak = useOrtakKartlar();
   const kartlar = useKartlar();
   const [pencere, pencereYaz] = useState<Pencereler>(null);
+  const git = useNavigate();
   if (ortak.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (ortak.isError) return <DurumKutusu durum="hata" yenile={() => { void ortak.refetch(); }} />;
   const sutunlar: Sutun<OrtakAlternatifKarti>[] = [
     { anahtar: 'ad', baslik: 'Ortak kart', hucre: (o) => <b>{o.ad}</b> },
     { anahtar: 'durum', baslik: 'Tür', kartRozet: true, hucre: (o) => <Rozet ton={TUR_TONU[o.tur]}>{TUR_ADI[o.tur]}</Rozet>, csv: (o) => TUR_ADI[o.tur] },
     { anahtar: 'kosul', baslik: 'Koşullar', kartta: true, kartTamSatir: true, hucre: ortakOzetMetni },
-    { anahtar: 'nerede', baslik: 'Nerede', kartta: true, hucre: (o) => yerMetni(o.kullanimYerleri) },
+    {
+      anahtar: 'nerede', baslik: 'Nerede', kartta: true, hucre: (o) => {
+        const k = kosulOzeti(kosulDurumu(o.kosul));
+        return k.length === 0 ? yerMetni(o.kullanimYerleri) : (
+          <span className="tc-kalt-hucre"><span>{yerMetni(o.kullanimYerleri)}</span><span className="tc-alt-soluk" data-alan="kosul-ozeti">{k.join(' · ')}</span></span>
+        );
+      },
+      csv: (o) => [yerMetni(o.kullanimYerleri), ...kosulOzeti(kosulDurumu(o.kosul))].join(' · '),
+    },
     { anahtar: 'bagli', baslik: 'Bağlı', kartta: true, hizala: 'sag', hucre: (o) => `${String(o.bagli.length)} malzeme`, csv: (o) => o.bagli.length },
     ...(yaz ? [{
       anahtar: 'eylem', baslik: '', sabit: 'sag' as const, csv: false as const, hucre: (o: OrtakAlternatifKarti) => (
         <span className="tc-alt-eylem">
-          <Dugme simge="edit" onClick={() => pencereYaz({ tur: 'duzenle', kayit: o })} aria-label={`${o.ad} düzenle`}>Düzenle</Dugme>
+          <Dugme simge="edit" onClick={() => { void git(ortakSihirbazYolu(o.id), { state: { ortakKart: o } }); }} aria-label={`${o.ad} düzenle`}>Düzenle</Dugme>
           <Dugme simge="plus" onClick={() => pencereYaz({ tur: 'bagla', kayit: o })} aria-label={`${o.ad} malzemelere bağla`}>Bağla</Dugme>
+          <Dugme simge="trash" onClick={() => pencereYaz({ tur: 'kaldir', kayit: o })} aria-label={`${o.ad} kaldır`}>Kaldır</Dugme>
         </span>
       ),
     }] : []),
@@ -45,7 +59,7 @@ export function OrtakKartlar({ yaz }: { yaz: boolean }) {
         Ortak kart bir kez yazılır ve Bağla ile seçtiğiniz malzemelere bağlanır; değişince bağlı her malzemede aynı anda değişir.
         Birebir ve Pay her malzemenin kendi değerini izler. Yeni açılan malzeme kendiliğinden bağlanmaz.
       </p>
-      {yaz && <div className="tc-alt-eylem"><Dugme tur="birincil" simge="plus" onClick={() => pencereYaz({ tur: 'duzenle', kayit: null })}>Ortak kart ekle</Dugme></div>}
+      {yaz && <div className="tc-alt-eylem"><Dugme tur="birincil" simge="plus" onClick={() => { void git(ortakSihirbazYolu('yeni')); }}>Ortak kart ekle</Dugme></div>}
       <Tablo
         etiket="Ortak alternatif kartları" kip="kayit" sutunlar={sutunlar} satirlar={ortak.data.kartlar} satirAnahtari={(o) => o.id}
         bosMesaj="Ortak kart yok. Aynı alternatif kuralını birden çok malzemeye vermek için ortak kart ekleyin."
@@ -62,9 +76,26 @@ export function OrtakKartlar({ yaz }: { yaz: boolean }) {
           </ul>
         ))}
       />
-      {pencere?.tur === 'duzenle' && <OrtakKartPenceresi kartlar={kartlar.data ?? []} kayit={pencere.kayit} kapat={() => pencereYaz(null)} />}
+      {pencere?.tur === 'kaldir' && <KaldirPenceresi kayit={pencere.kayit} kapat={() => pencereYaz(null)} />}
       {pencere?.tur === 'bagla' && <BaglaPenceresi kayit={pencere.kayit} kartlar={kartlar.data ?? []} kapat={() => pencereYaz(null)} />}
     </section>
+  );
+}
+
+function KaldirPenceresi({ kayit, kapat }: { kayit: OrtakAlternatifKarti; kapat: () => void }) {
+  const kaldir = useOrtakKartKaldir();
+  const { bildir } = useBildirim();
+  const bagli = kayit.bagli.length;
+  const sil = () => {
+    kaldir.mutate({ id: kayit.id, surum: kayit.surum }, {
+      onSuccess: () => { bildir('tamam', 'Ortak kart kaldırıldı'); kapat(); },
+      onError: (e) => { bildir('hata', hataIletisi(e, 'Ortak kart kaldırılamadı')); kapat(); },
+    });
+  };
+  return (
+    <OnayPenceresi acik baslik={`${kayit.ad} kaldırılsın mı?`} onayMetni="Kaldır" tehlikeli yukleniyor={kaldir.isPending} onayla={sil} vazgec={kapat}>
+      <p>{bagli > 0 ? `Bağlı ${String(bagli)} malzemenin alternatif kartı silinmez; her biri bugünkü haliyle malzemenin kendi kartı olarak kalır.` : 'Ortak kart hiçbir malzemeye bağlı değil.'}</p>
+    </OnayPenceresi>
   );
 }
 
