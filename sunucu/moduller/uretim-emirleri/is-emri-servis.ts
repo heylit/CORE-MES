@@ -11,7 +11,7 @@ import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import type { FasonKontrol, FasonYolu } from '#paylasilan/fason-kontrol.ts';
-import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
+import { fasonYolu, fasonYoluRota } from '#paylasilan/fason-kontrol.ts';
 
 const FASON_DONUS_SAATI_MS = 8 * 60 * 60_000;
 import type {
@@ -40,7 +40,7 @@ import {
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, muayeneBeklemesi, adimAdetleri,
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
-  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
+  SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
 import { emirAcildiBildir, emirBirlestiBildir, emirBittiBildir, emirDagitildiBildir, emirIptalBildir, fasonHareketiBildir, fasonTamamlandiBildir, isEmirleriDegistiBildir, isEmriKopyalandiBildir } from './emir-olaylari.ts';
 import type { FasonHareketiOlayi } from './emir-olaylari.ts';
@@ -321,7 +321,9 @@ export async function uretimEmriAc(db: Db, kullanici: Kullanici, g: UretimEmriGi
   // 3396 a: projeye uygulanmış şablonun hazırlık kalemleri emirle birlikte görev olur.
   if (baslik.proje !== null) await emrinHazirlikGorevleriniAc(db, acanId, id, baslik.proje.id, null);
   await emirAcildiBildir(db, { uretimEmriId: id, kisiId: acanId, stoktanRezerve: g.stoktanRezerve === true });
-  return { uretimEmriId: id, isEmriIdleri, uyarilar: parcaUyarisi === null ? [] : [parcaUyarisi] };
+  // 4298 madde 7: yeni emir 'rota'dır; eski kontrol seçimi kalan fasonlar açılışta uyarılır (emir açılır).
+  const kontrolUyarilari = (await s.kontrolModeliGetir(db, id)) === 'rota' ? eskiKontrolAyariUyarilari(await s.isEmirleriGetir(db, [id])) : [];
+  return { uretimEmriId: id, isEmriIdleri, uyarilar: [...(parcaUyarisi === null ? [] : [parcaUyarisi]), ...kontrolUyarilari] };
 }
 
 type EmirBasligi = Omit<UretimEmriGirdisi, 'kaynakRotaRevizyonId' | 'isEmirleri'>;
@@ -414,6 +416,10 @@ async function emirRevizyonu(db: Db, malzemeNo: number): Promise<EmirRevizyonu |
   };
 }
 
+// 4298 madde 6: yeni emir 'rota' modelinde açılır. Geçiş öncesi açılmış (eski) emri kuran testler bu yolu çağırır; uygulama kodu çağırmaz.
+let acilisKontrolModeli: 'eski' | 'rota' = 'rota';
+export function testAcilisKontrolModeli(m: 'eski' | 'rota'): void { acilisKontrolModeli = m; }
+
 async function basligiYaz(
   db: Db, acanId: number, g: EmirBasligi, b: DenetlenmisBaslik, kaynakRotaRevizyonId: number | null, istasyonId: number | null,
   ek: { acilisKaynagi: 'siparis_onayi'; rotaBekliyor: boolean } | null = null,
@@ -429,7 +435,7 @@ async function basligiYaz(
   const id = await s.ustEmirEkle(db, {
     parcaNo, parcaAd: (b.urun.ad ?? b.urun.kod).slice(0, 120), adet: g.adet, istasyonId,
     malzemeNo: g.malzemeNo, kaynakRotaRevizyonId, oncelik: b.oncelik, baslangic: b.baslangic, teslim: b.teslim, aciklama: b.aciklama,
-    durum: g.taslak === true ? 'taslak' : 'planli', emirTuru: b.emirTuru, emirNo, projeId: b.proje?.id ?? null,
+    durum: g.taslak === true ? 'taslak' : 'planli', kontrolModeli: acilisKontrolModeli, emirTuru: b.emirTuru, emirNo, projeId: b.proje?.id ?? null,
     siparisSatiriId: b.siparisSatiriId, patlatmaId: g.patlatmaId ?? null, teslimBagli: b.teslimBagli, siparisPartiId: b.siparisPartiId,
     acilisKaynagi: ek?.acilisKaynagi ?? null, rotaBekliyor: ek?.rotaBekliyor ?? false, eskiRevizyonGerekcesi: b.eskiRevizyonGerekcesi,
     parcaRevizyonu: parca.yazi, telafiKaynakEmirId: g.telafiKaynakEmirId ?? null, besledigiEmirId: g.besledigiEmirId ?? null, besledigiDugum: g.besledigiDugum ?? null,
@@ -859,7 +865,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
     isEmirleri,
     hataliDurdu: hataliDurduMu(kendi, hataliKayitlar),
     parcaRevizyonuDurumu: await parcaRevizyonuDurumu(db, e),
-    kontrolUyarilari: await kontrolUyarilariOku(db, kendi),
+    kontrolUyarilari: await kontrolUyarilariOku(db, kendi, e.kontrolModeli),
     besleme: e.besledigiDugum === null ? null : {
       emir: e.besledigiEmirId === null ? null : await s.ustEmirBul(db, e.besledigiEmirId).then((b) => (b === null ? null : { id: b.id, emirNo: b.emirNo })),
       dugum: e.besledigiDugum,
@@ -1181,12 +1187,33 @@ export async function fasonBaglami(db: Db, emirId: number, isEmriId: number, don
   const ozetler = fasonOzeti(await s.fasonHareketleriGetir(db, [isEmriId]));
   const gkk = hepsi.filter((i) => i.sira > isEmri.sira).sort((a, b) => a.sira - b.sira)[0];
   const durum: FasonDurumu = {
-    durum: isEmri.durum, fason: fasonMu(isEmri), firmaBekleniyor: isEmri.fasonFirmasiz, siradaki: fasonSirasindaMi(hepsi, isEmri), ...ozetler,
+    durum: isEmri.durum, fason: fasonMu(isEmri), firmaBekleniyor: isEmri.fasonFirmasiz, siradaki: await fasonSirasinda(db, e.kontrolModeli, hepsi, isEmri), ...ozetler,
     gonderilebilir: (await adimaGiren(db, emirId, hepsi, isEmri)) ?? dalBasiAdedi(e.adet, isEmri),
     firmadaHatali: gkk === undefined ? 0 : (await gkkHesabi(db, hepsi, gkk))?.firmadaHatali ?? 0,
   };
   const sonraki = hepsi.filter((i) => i.sira > isEmri.sira && i.tur === 'rota').sort((a, b) => a.sira - b.sira)[0];
-  return { e, isEmri, durum, oncekiIsEmriId: onceki?.id ?? null, sonraki, yol: fasonYolu(isEmri.kontrolTuru, sonraki !== undefined && fasonMu(sonraki)) };
+  return { e, isEmri, durum, oncekiIsEmriId: onceki?.id ?? null, sonraki, yol: await emrinFasonYolu(db, e.kontrolModeli, hepsi, isEmri, sonraki) };
+}
+
+// 3708 tablosu 'eski' emirde rotadaki kontrol türünden; 4298 'rota' emirde kontrol türü okunmaz, dönüşün kalitesi fasonun dış kontrol ardılından.
+async function emrinFasonYolu(
+  db: Db, model: 'eski' | 'rota', hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri, sonraki: IsEmriSatiri | undefined,
+): Promise<FasonYolu> {
+  if (model === 'eski') return fasonYolu(isEmri.kontrolTuru, sonraki !== undefined && fasonMu(sonraki));
+  const dis = disKontrolArdili(hepsi, isEmri);
+  if (dis === undefined) return fasonYoluRota(null);
+  if (gkkAdimiMi(dis, await gkkTipiId(db))) return fasonYoluRota('gkk');
+  return fasonYoluRota((await muayeneAdimiOku(db, dis)) ? 'kaynakta' : null);
+}
+
+// 4298 (D4 d): 'rota' emirde önceki fasonun girişi başladıysa sonraki fason kısmi gönderilebilir (adet giriş sağlamıyla sınırlı, adimaGiren);
+// öteki durumda bugünkü sıra kuralı.
+async function fasonSirasinda(db: Db, model: 'eski' | 'rota', hepsi: readonly IsEmriSatiri[], isEmri: IsEmriSatiri): Promise<boolean> {
+  if (fasonSirasindaMi(hepsi, isEmri)) return true;
+  if (model !== 'rota' || isEmri.durum === 'tamam') return false;
+  const gkk = await gkkTipiId(db);
+  const f = girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, gkk));
+  return f !== undefined && f.durum !== 'bekliyor';
 }
 
 // Eski emirde sırası bir küçük olan adım (bağımsız adımda da); öncül listeli adımda en yakın öncülü.
@@ -1204,6 +1231,14 @@ export async function adimaGiren(db: Db, emirId: number, hepsi: readonly IsEmriS
   const onceki = onculler.at(-1);
   if (onceki === undefined) return null;
   const gkk = onculler.length === 1 && (await gkkFasonuBul(db, hepsi, isEmri)) !== null;
+  // 4298 (D4 d): 'rota' emirde sonraki fasona giren, önceki fasonun TMI girişinin sağlamıdır (fire düşülmüş; fason bitmeden de).
+  const gkkTipiDegeri = fasonMu(isEmri) ? await gkkTipiId(db) : null;
+  const girisli = fasonMu(isEmri) && onculler.length === 1 && (await s.kontrolModeliGetir(db, emirId)) === 'rota'
+    ? girisliFasonOnculu(hepsi, isEmri, (a) => gkkAdimiMi(a, gkkTipiDegeri)) : undefined;
+  if (girisli !== undefined) {
+    const bolunen = dogrudanAltPartiler(await s.altPartilerGetir(db, [emirId]), emirId).filter((p) => p.bolunmeSira === isEmri.sira).reduce((t, p) => t + p.adet, 0);
+    return fasonOzeti(await s.fasonHareketleriGetir(db, [girisli.id])).donenSaglam + (await birlesenGelen(db, emirId, isEmri)) - bolunen;
+  }
   const sayac = new Map((await s.adimSayaclariGetir(db, onculler.filter((o) => o.durum !== 'tamam').map((o) => o.id))).map((x) => [x.isEmriId, x.saglam]));
   const oncekiSaglam = gkk
     ? fasonOzeti(await s.fasonHareketleriGetir(db, [onceki.id])).gonderilen
@@ -1294,7 +1329,8 @@ export async function fasonYoluOku(db: Db, emirId: number, isEmriId: number): Pr
   const isEmri = hepsi.find((i) => i.id === isEmriId);
   if (isEmri === undefined) throw bulunamadi(IS_EMRI_YOK);
   const sonraki = hepsi.filter((i) => i.sira > isEmri.sira && i.tur === 'rota').sort((a, b) => a.sira - b.sira)[0];
-  return { ...fasonYolu(isEmri.kontrolTuru, sonraki !== undefined && fasonMu(sonraki)), sonrakiFirmaId: sonraki?.fasonFirmaId ?? null };
+  const model = (await s.kontrolModeliGetir(db, emirId)) ?? 'eski';
+  return { ...(await emrinFasonYolu(db, model, hepsi, isEmri, sonraki)), sonrakiFirmaId: sonraki?.fasonFirmaId ?? null };
 }
 
 // 3708: kaynağında muayene adımı bitince karar fason adımını kapatır. Sonraki adım da fasonsa aktarım kaydı yazılır: sağlam, muayenenin sağlam
@@ -1797,7 +1833,7 @@ async function altPartiyiAc(
   const altEmirId = await s.ustEmirEkle(db, {
     parcaNo: e.parcaNo, parcaAd: e.parcaAd, adet: g.adet, istasyonId: null, malzemeNo: e.malzemeNo, kaynakRotaRevizyonId: e.kaynakRotaRevizyonId,
     oncelik: e.oncelik, baslangic: e.baslangic, teslim: e.teslim, aciklama: e.aciklama, durum: e.durum === 'taslak' ? 'taslak' : 'planli',
-    ustEmirId: id, bolunmeSira: g.adimSira, birlesmeOpNo, emirTuru: g.emirTuru ?? e.emirTuru, emirNo: kolEmirNo(e.emirNo, (await s.kolSayisi(db, id)) + 1), projeId: e.projeId,
+    kontrolModeli: e.kontrolModeli, ustEmirId: id, bolunmeSira: g.adimSira, birlesmeOpNo, emirTuru: g.emirTuru ?? e.emirTuru, emirNo: kolEmirNo(e.emirNo, (await s.kolSayisi(db, id)) + 1), projeId: e.projeId,
     siparisSatiriId: e.siparisSatiriId,
     // 4304: çok katmanlı emrin kolu (hatalı parça) üstün patlatmasıyla açılır: adımları düğümlerini taşır, alt düğüm adımı alt parçanın
     // donmuş rotasıyla çözülür. Kol böylece bölünmez, birleştirilmez (cokKatmanliDegil); hatalı parça katılımı bundan etkilenmez.
@@ -1874,7 +1910,8 @@ export const muayeneAdimiOku = async (db: Db, adim: IsEmriSatiri): Promise<boole
 // 3809: otomatik GKK ve muayene adımı Kalite Merkezi'nin kararıyla ilerler (terminalden başlamaz); istasyonu tipin varsayılanıdır, yoksa
 // istasyonsuz girer. Tip yoksa adım girmez; emir ayrıntısı ve rota bunu uyarı olarak gösterir (kontrolAdimiUyarilari).
 // 3809: fason adımı GKK ya da kaynağında muayene seçmiş ama tip eksik olduğundan kontrol adımı konamamışsa emirde uyarı çıkar.
-async function kontrolUyarilariOku(db: Db, adimlar: readonly IsEmriSatiri[]): Promise<string[]> {
+async function kontrolUyarilariOku(db: Db, adimlar: readonly IsEmriSatiri[], model: 'eski' | 'rota'): Promise<string[]> {
+  if (model === 'rota') return eskiKontrolAyariUyarilari(adimlar);
   if (!adimlar.some((a) => a.tur === 'rota' && fasonMu(a) && (a.kontrolTuru === 'gkk' || a.kontrolTuru === 'kaynakta'))) return [];
   const tipler = await operasyonTipleri(db);
   return kontrolAdimiUyarilari(adimlar, { gkk: gkkTipiSec(tipler) !== null, kaynakta: muayeneTipiSec(tipler) !== null });
@@ -2719,7 +2756,7 @@ export async function fasonGonderimleri(db: Db, isler: readonly { isEmriId: numb
     if (isEmri === undefined) continue;
     const { gonderilen } = fasonOzeti(hareketler.filter((h) => h.isEmriId === x.isEmriId));
     sonuc.set(x.isEmriId, {
-      siradaki: fasonSirasindaMi(emrin, isEmri), gonderilen, gonderilebilir: (await adimaGiren(db, x.uretimEmriId, emrin, isEmri)) ?? dalBasiAdedi(x.adet, isEmri),
+      siradaki: await fasonSirasinda(db, (await s.kontrolModeliGetir(db, x.uretimEmriId)) ?? 'eski', emrin, isEmri), gonderilen, gonderilebilir: (await adimaGiren(db, x.uretimEmriId, emrin, isEmri)) ?? dalBasiAdedi(x.adet, isEmri),
     });
   }
   return sonuc;

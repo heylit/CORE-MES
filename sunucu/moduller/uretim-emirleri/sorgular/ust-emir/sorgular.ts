@@ -52,6 +52,8 @@ export interface UstEmirSatiri {
   // 4309 D2: bu emir seviyede patlatılan emrin kesilen alt parçası için açıldıysa beslediği emir ve düğüm; ana emir silinince emir null, düğüm kalır.
   besledigiEmirId: number | null;
   besledigiDugum: string | null;
+  // 4298: 'eski' emirde fason arkasına kendiliğinden kontrol adımı ve aktarım; 'rota' emirde kontrol rotadan gelir, dönüş hep girişle.
+  kontrolModeli: 'eski' | 'rota';
   surum: number;
 }
 
@@ -64,7 +66,7 @@ const UST = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS
   e.teslim_bagli AS "teslimBagli", e.siparis_parti_id AS "siparisPartiId", e.siparis_takvim_id AS "siparisTakvimId",
   e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor",
   e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.ust_kayit AS "ustKayit",
-  e.telafi_kaynak_emir_id AS "telafiKaynakEmirId", e.besledigi_emir_id AS "besledigiEmirId", e.besledigi_dugum AS "besledigiDugum", e.surum`;
+  e.telafi_kaynak_emir_id AS "telafiKaynakEmirId", e.besledigi_emir_id AS "besledigiEmirId", e.besledigi_dugum AS "besledigiDugum", e.kontrol_modeli AS "kontrolModeli", e.surum`;
 
 // Liste iş emirli emirleri ya da arşivi verir; bugünkü adımsız (istasyonlu) emir bu listede yoktur.
 // Arşiv ve proje listesi bütün durumları verir; ana liste `hepsi` değilse yalnız açık emirleri (kart #1323).
@@ -132,6 +134,8 @@ export interface UstEmirYazisi {
   teslim: string | null;
   aciklama: string | null;
   durum: 'taslak' | 'planli';
+  // 4298 madde 6: yeni emir 'rota'; türetilen emir (parti, kol) kaynağınınkini taşır. Zorunlu: her açılış yeri seçer.
+  kontrolModeli: 'eski' | 'rota';
   // Yalnız bölünen alt partide dolu.
   ustEmirId?: number;
   bolunmeSira?: number;
@@ -159,13 +163,13 @@ export async function ustEmirEkle(db: Db, e: UstEmirYazisi, acanId: number): Pro
     `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, kaynak_rota_revizyonu_id, oncelik, baslangic, teslim,
        aciklama, durum, ust_emir_id, bolunme_sira, birlesme_op_no, emir_turu, emir_no, proje_id, siparis_satiri_id, patlatma_id,
        teslim_bagli, siparis_parti_id, acilis_kaynagi, rota_bekliyor, eski_revizyon_gerekcesi, parca_revizyon_kodu, parca_cizim_belge_id, parca_cizim_revizyon_id,
-       telafi_kaynak_emir_id, besledigi_emir_id, besledigi_dugum)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31) RETURNING id`,
+       telafi_kaynak_emir_id, besledigi_emir_id, besledigi_dugum, kontrol_modeli)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32) RETURNING id`,
     [e.parcaNo, e.parcaAd, e.adet, e.istasyonId, acanId, e.malzemeNo, e.kaynakRotaRevizyonId, e.oncelik, e.baslangic, e.teslim, e.aciklama, e.durum,
       e.ustEmirId ?? null, e.bolunmeSira ?? null, e.birlesmeOpNo ?? null, e.emirTuru, e.emirNo ?? null, e.projeId ?? null,
       e.siparisSatiriId ?? null, e.patlatmaId ?? null, e.teslimBagli ?? false, e.siparisPartiId ?? null, e.acilisKaynagi ?? null, e.rotaBekliyor ?? false,
       e.eskiRevizyonGerekcesi ?? null, e.parcaRevizyonu?.kod ?? null, e.parcaRevizyonu?.belgeId ?? null, e.parcaRevizyonu?.revizyonId ?? null,
-      e.telafiKaynakEmirId ?? null, e.besledigiEmirId ?? null, e.besledigiDugum ?? null],
+      e.telafiKaynakEmirId ?? null, e.besledigiEmirId ?? null, e.besledigiDugum ?? null, e.kontrolModeli],
   );
   if (satir === null) throw new Error('Üretim emri eklenemedi.');
   return satir.id;

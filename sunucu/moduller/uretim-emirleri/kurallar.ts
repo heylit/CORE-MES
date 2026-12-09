@@ -1,4 +1,4 @@
-import { KONTROL_TIPI_KODU, fasonYolu, kontrolTipiEksikIletisi } from '#paylasilan/fason-kontrol.ts';
+import { KONTROL_TIPI_KODU, eskiKontrolAyariIletisi, fasonYolu, kontrolTipiEksikIletisi } from '#paylasilan/fason-kontrol.ts';
 import type { FasonKontrol, FasonYolu } from '#paylasilan/fason-kontrol.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
@@ -1852,6 +1852,20 @@ export function disKontrolArdili<T extends { id: number; sira: number; kontrolDi
   });
 }
 
+// 4298 (D4 d): 'rota' emirde fason adımına parça bir önceki fasonun TMI girişinden gelir. Adımın tek öncülü fason ya da GKK olmayan dış
+// kontrol (onun tek öncülü fason) ise o fason döner; GKK arada ise karar yolu (adimaGiren GKK kolu) geçerlidir, undefined.
+export function girisliFasonOnculu<T extends { id: number; sira: number; kontrolDisi?: boolean; fasonFirmaId: number | null; fasonFirmasiz?: boolean;
+  onculler?: readonly { id: number }[] | null }>(adimlar: readonly T[], adim: T, gkkMi: (a: T) => boolean): T | undefined {
+  if (!fasonMu(adim)) return undefined;
+  const o = adetOnculleri(adimlar, adim);
+  if (o.length !== 1) return undefined;
+  const onceki = o[0]!;
+  if (fasonMu(onceki)) return onceki;
+  if (onceki.kontrolDisi !== true || gkkMi(onceki)) return undefined;
+  const fason = adetOnculleri(adimlar, onceki);
+  return fason.length === 1 && fasonMu(fason[0]!) ? fason[0] : undefined;
+}
+
 // Adımın en yakın öncülü (adimOnculleri'nin son öğesi): eski emirde sırası bir küçük olan adım; bağımsız adımın ve dal başının öncülü yoktur.
 export function oncekiParalelAdim<T extends ParalelAdim>(adimlar: readonly T[], adim: T): T | null {
   return adimOnculleri(adimlar, adim).at(-1)?.adim ?? null;
@@ -2042,6 +2056,19 @@ export function kontrolAdimiUyarilari(
     uyarilar.push(kontrolTipiEksikIletisi(k, a.opNo));
   });
   return uyarilar;
+}
+
+// 4298 madde 7: 'rota' emirde rotası eski kontrol türünü (GKK, kaynağında muayene) taşıyan fason adımının arkasında dış kontrol adımı yoksa
+// uyarı; emir açılır (Uyarıyla geç), kendiliğinden adım konmaz. Uyarı veriden hesaplanır: emir ayrıntısında da aynı satır kalır.
+export function eskiKontrolAyariUyarilari(
+  adimlar: readonly { id: number; sira: number; opNo: number; tur: string; fasonFirmaId: number | null; fasonFirmasiz?: boolean; kontrolTuru?: FasonKontrol;
+    kontrolDisi?: boolean; onculler?: readonly { id: number }[] | null }[],
+): string[] {
+  return [...adimlar].sort((a, b) => a.sira - b.sira).flatMap((a) => {
+    const k = a.kontrolTuru;
+    if (a.tur !== 'rota' || !fasonMu(a) || k === undefined || k === 'kontrolsuz' || disKontrolArdili(adimlar, a) !== undefined) return [];
+    return [eskiKontrolAyariIletisi(k, a.opNo)];
+  });
 }
 
 // alt ile ust arasında (ikisi hariç) art arda n op numarası; aralığın ortasından başlar (OP 20 ile 30 arasında iki adım 25, 26).

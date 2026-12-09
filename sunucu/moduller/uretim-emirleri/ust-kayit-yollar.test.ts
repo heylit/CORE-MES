@@ -10,6 +10,10 @@ import { hataliKaydet } from './hatali-parca.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { adimliIptal, fasonDonusuKaydet, fasonGidis, fasonTamamla, partilereDagit } from './is-emri-servis.ts';
 import { emirKapat } from './kapanis.ts';
+import { testAcilisKontrolModeli } from './disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 // 4282 D3 (Risk p3/p4, Test bakışı 1-2): partinin durumunu bitti yapan her yol sonunda üst kaydı kapatır. Her testte üst kaydın bir
 // partisi iptal edilir, son parti incelenen yolla biter: üst kayıt sağlamsız biter ve bitiş olayı yalnız partide verilir (üst kayıt için

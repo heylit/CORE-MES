@@ -10,6 +10,10 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from './moduller/kisil
 import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
 import { uygulamaSecenekleri } from './uygulama-secenekleri.ts';
+import { testAcilisKontrolModeli } from './moduller/uretim-emirleri/disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 // Uçtan uca iş akışları (4230): A üretim (A1 karttan bitişe, A2 eksik sayım ve ret izi, A3 yetkisiz başlatma), C tedarik (C1 talepten
 // stoğa, C2 fason gidiş/dönüş ve farkı, C3 sarf ve üretimden giriş). Gerçek kablolama (ret kancası dahil), göçün verdiği rollerle;

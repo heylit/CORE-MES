@@ -625,6 +625,8 @@ export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
 // 3708: kaynağında muayene ve kontrolsüz geçişte fason adımını sonraki firmaya aktarım kaydıyla kapatır (stok hareketi yok).
 export const fasonAktarimiKaydet = isEmri.fasonAktarimiKaydet;
 export const fasonYoluOku = isEmri.fasonYoluOku;
+// 4298: geçiş öncesi (eski kontrol modelli) emri kuran testler içindir; uygulama kodu çağırmaz.
+export const testAcilisKontrolModeli = isEmri.testAcilisKontrolModeli;
 export type { FasonYolu } from '#paylasilan/fason-kontrol.ts';
 // Sevkiyat Tüm işler (960): depo çıkışı fason gidişini emre yazar (aynı transaction); yetki denetlemez, çağıran korur.
 export const fasonGidisYaz = isEmri.fasonGidisYaz;
