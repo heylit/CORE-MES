@@ -25,12 +25,18 @@ const TESIS = { wcs: [{ id: 'TAL', name: 'Deneme merkez' }], sts: [{ id: 'IST-1'
 const olaylar = (l: Istek[]) => l.filter((i) => i.yol === '/arkon/kayitlar/events/ekle').flatMap((i) => (i.govde as { satirlar?: { state?: string }[] }).satirlar ?? []);
 
 type Belge = { kimlik: string; surum: number; govde: unknown };
-function kur(paketler: object[], ek: Belge[] = [], diger: { results?: Belge[]; kisi?: Deneme; tesis?: typeof TESIS; kayitEkle?: (tur: string, satirlar: Record<string, unknown>[]) => unknown } = {}): Istek[] {
+function kur(paketler: object[], ek: Belge[] = [], diger: { results?: Belge[]; kisi?: Deneme; tesis?: typeof TESIS; kayitEkle?: (tur: string, satirlar: Record<string, unknown>[]) => unknown; uclar?: (adres: string) => Response | null } = {}): Istek[] {
   const istekler = sunucuKur(diger.kisi ?? ISTASYONLU, { belgeler: {
     pkgs: paketler.map((p) => ({ kimlik: (p as { id: string }).id, surum: 1, govde: p })),
     kv: [{ kimlik: 'plant', surum: 1, govde: { v: diger.tesis ?? TESIS } }, ...ek],
     ...(diger.results ? { results: diger.results } : {}),
   }, ...(diger.kayitEkle ? { kayitEkle: diger.kayitEkle } : {}) });
+  // Arkon dışı uçlar (sahte sunucu kurulduktan sonra sarılır; önce sarılırsa sunucuKur ezer).
+  const uclar = diger.uclar;
+  if (uclar) {
+    const asil = globalThis.fetch;
+    vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => uclar(String(adres)) ?? asil(adres, istek));
+  }
   arkonAc('/uretim-terminali');
   return istekler;
 }
@@ -109,6 +115,21 @@ describe('4294 telefon uygulama düzeni', () => {
     await sekme('İşler');
     expect(await screen.findByText('Bu istasyonda iş yok', undefined, { timeout: 10000 })).toBeTruthy();
     expect(mini()).toBeNull();
+  }, 40000);
+
+  it('gevşek kural varken tam ekranda "1 kural" çipi durum satırında, tam şerit yok; çipe dokununca açıklama', async () => {
+    const ayar = { anahtar: 'uretim-emirleri.terminal-kisi-karti', tur: 'secim', deger: 'gec', baslik: 'B', aciklama: 'A', secenekler: [] };
+    kur([paket(1)], [], { uclar: (a) => (a.endsWith('/uretim-emirleri/terminal-kurallari')
+      ? new Response(JSON.stringify({ ayarlar: [{ ayar, guncelleyen: null, zaman: null }], maddeler: [], yazabilir: false, gevsek: 1, sonYediGunGecis: 0 }), { status: 200 })
+      : null) });
+    const cip = await screen.findByRole('button', { name: '1 kural gevşek · geçişler kayda yazılır' }, { timeout: 10000 });
+    expect(cip.textContent).toBe('1 kural');
+    expect(cip.parentElement?.classList.contains('tc-ay1-c-durum')).toBe(true);
+    expect(document.querySelector('.tc-ay1-alisma-serit')).toBeNull();
+    // Dokununca açıklama tam yazıyla bildirim olarak gelir.
+    expect(screen.queryByText('1 kural gevşek · geçişler kayda yazılır')).toBeNull();
+    fireEvent.click(cip);
+    expect(await screen.findByText('1 kural gevşek · geçişler kayda yazılır')).toBeTruthy();
   }, 40000);
 
   it('İşler rozeti açılmamış yeni iş sayısıdır; ekrandaki iş sayılmaz', async () => {
@@ -235,5 +256,23 @@ describe('4294 telefon uygulama düzeni', () => {
     fireEvent.click(arti);
     expect(await within(ust()).findByRole('button', { name: /1 işlem reddedildi/ }, { timeout: 15000 })).toBeTruthy();
     expect(ust().querySelector('.tc-ay-baglanti')?.closest('[hidden]')).not.toBeNull();
+  }, 40000);
+
+  // V6 / W3: düzeltme (−1) ve Toplu giriş sayacın altında, tam ekranda; −1 yalnız düzeltme yetkisinde (prod.fix), hiçbiri üretim yetkisi yokken.
+  it.each([
+    ['düzeltme yetkili kişi', { ...YONETICI, istasyon: 'IST-1' }, [], ['İyi parça eksi bir', 'Hurda eksi bir', 'Toplu giriş']],
+    ['operatör (düzeltme yetkisi yok)', ISTASYONLU, [], ['Toplu giriş']],
+    ['üretim kaydı yapamayan rol', ISTASYONLU, [{ kimlik: 'perms', surum: 1, govde: { v: { operator: ['page.op'] } } }], []],
+  ] as const)('tam ekranda %s: sayacın altındaki düğmeler', async (_ad, kisi, ek, beklenen) => {
+    kur([paket(1)], [...ek], { kisi });
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-uretim .tc-ay1-sayac')).not.toBeNull(); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    const uretim = document.querySelector<HTMLElement>('.tc-ay1-uretim')!;
+    const adlar = within(uretim).queryAllByRole('button').map((b) => b.getAttribute('aria-label') ?? b.textContent ?? '')
+      .filter((a) => /eksi bir|Toplu giriş/.test(a));
+    expect(adlar).toEqual(beklenen);
+    // Alt çubukta (tek tuş öncesi beş düğme) −1 ve Toplu giriş yok: tek yer sayacın altı.
+    const alt = document.querySelector<HTMLElement>('.tc-ay1-alt')!;
+    expect(within(alt).queryAllByRole('button').filter((b) => /eksi bir|Toplu giriş/.test(b.getAttribute('aria-label') ?? b.textContent ?? ''))).toEqual([]);
   }, 40000);
 });
