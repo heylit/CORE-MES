@@ -26,7 +26,7 @@ import {
 } from './kurallar.ts';
 import { MASRAF_YOK, aramaKalibi, bilesenTutariBilinmiyor, gercekBilesenFiyatlari, gercekCiftTutarlari, butceTl, maliyetFarki, masrafReddi, masrafSayilmaz, tabanKarari } from './kurallar.ts';
 import { faturaDurumu, genelGiderGizliMaskesi, genelGiderGizliMi, tabanMaskesi } from './kurallar.ts';
-import { MASRAF_KALDIRMA_YETKISI, projeMasrafReddi } from './kurallar.ts';
+import { MASRAF_KALDIRMA_YETKISI, projeMasrafReddi, telafiPayi } from './kurallar.ts';
 import type { FaturaDurumu, FaturaKaydi, GelirPayi, MalzemeBileseni, MaliyetKaydi, ProjeGeliri as ProjeGeliriSonucu, TalasAdedi } from './kurallar.ts';
 
 // Sipariş tutarı ve kâr için ayrıca bu işlem gerekir (180 cevabı: yalnız yönetici ve müdür). İşlem Çekirdek'in göçüyle gelir;
@@ -204,8 +204,9 @@ export async function uretimEmriMalzemeMaliyetleri(db: Db, uretimEmriIdleri: rea
 
 // PM-36, 1398 a: emirlerin sipariş satırı payları; siparişin faturalanan kısmı fatura kuruyla, kalanı para birimi başına bugünün kuruyla.
 // Satırsız emir gelire girmez ve bildirilir.
+// 4322 D3: telafi emri gelire girmez; eksik adedi yeniden üretir, satırın geliri kaynak emirdedir (aynı satır iki kez sayılmaz).
 async function gelirHesapla(db: Db, isler: readonly ProjeIsEmri[], bugun: string, eksikler: EksikVeri[]): Promise<ProjeGeliriSonucu> {
-  const emirler = new Map(isler.map((i) => [i.uretimEmriId, i]));
+  const emirler = new Map(isler.filter((i) => i.emirTuru !== 'telafi').map((i) => [i.uretimEmriId, i]));
   if ([...emirler.values()].some((e) => e.siparisSatiriId === null)) eksikler.push('satirsiz_emir');
   const bagli = [...emirler.values()].filter((e) => e.siparisSatiriId !== null);
   const satirlar = await siparisSatiriOzetleri(db, bagli.map((e) => e.siparisSatiriId!));
@@ -338,6 +339,8 @@ async function hesapla(db: Db, kullanici: Kullanici, projeId: number, simdi: num
     eksikKalemler: eksik,
     eksikler,
     genelGiderGizli: genelGiderGizliMi(kayitlar),
+    telafi: telafiPayi(kayitlar, new Map(isler.map((i) => [i.isEmriId, i.uretimEmriId])),
+      new Set(isler.filter((i) => i.emirTuru === 'telafi').map((i) => i.uretimEmriId)), dahil, g.plan !== null),
     isEmriSayisi: isler.length,
     fiyatsizMalzemeler: await fiyatsizMalzemeler(db, fiyatsiz),
   };

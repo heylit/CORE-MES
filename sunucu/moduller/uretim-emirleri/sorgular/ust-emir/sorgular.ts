@@ -47,6 +47,8 @@ export interface UstEmirSatiri {
   ustKayit: boolean;
   // 4323 a: partinin bağlı olduğu sipariş teslim takvimi satırı.
   siparisTakvimId: number | null;
+  // 4322 a: telafi emrinin kaynağı (kök emir); telafi değilse null.
+  telafiKaynakEmirId: number | null;
   surum: number;
 }
 
@@ -58,7 +60,8 @@ const UST = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS
   e.birlesme_op_no AS "birlesmeOpNo", e.emir_turu AS "emirTuru", e.proje_id AS "projeId", e.siparis_satiri_id AS "siparisSatiriId",
   e.teslim_bagli AS "teslimBagli", e.siparis_parti_id AS "siparisPartiId", e.siparis_takvim_id AS "siparisTakvimId",
   e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor",
-  e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.ust_kayit AS "ustKayit", e.surum`;
+  e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.ust_kayit AS "ustKayit",
+  e.telafi_kaynak_emir_id AS "telafiKaynakEmirId", e.surum`;
 
 // Liste iş emirli emirleri ya da arşivi verir; bugünkü adımsız (istasyonlu) emir bu listede yoktur.
 // Arşiv ve proje listesi bütün durumları verir; ana liste `hepsi` değilse yalnız açık emirleri (kart #1323).
@@ -136,6 +139,8 @@ export interface UstEmirYazisi {
   acilisKaynagi?: 'siparis_onayi' | null;
   rotaBekliyor?: boolean;
   eskiRevizyonGerekcesi?: string | null;
+  // 4322 a: telafi emrinin kaynağı (kök emir); yalnız telafi türünde dolu (CHECK uretim_emri_telafi_kaynakli).
+  telafiKaynakEmirId?: number | null;
   parcaRevizyonu?: { kod: string | null; belgeId: number; revizyonId: number } | null;
 }
 
@@ -143,12 +148,14 @@ export async function ustEmirEkle(db: Db, e: UstEmirYazisi, acanId: number): Pro
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO uretim_emri (parca_no, parca_ad, adet, istasyon_id, acan_id, malzeme_no, kaynak_rota_revizyonu_id, oncelik, baslangic, teslim,
        aciklama, durum, ust_emir_id, bolunme_sira, birlesme_op_no, emir_turu, emir_no, proje_id, siparis_satiri_id, patlatma_id,
-       teslim_bagli, siparis_parti_id, acilis_kaynagi, rota_bekliyor, eski_revizyon_gerekcesi, parca_revizyon_kodu, parca_cizim_belge_id, parca_cizim_revizyon_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28) RETURNING id`,
+       teslim_bagli, siparis_parti_id, acilis_kaynagi, rota_bekliyor, eski_revizyon_gerekcesi, parca_revizyon_kodu, parca_cizim_belge_id, parca_cizim_revizyon_id,
+       telafi_kaynak_emir_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::date, $10::date, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29) RETURNING id`,
     [e.parcaNo, e.parcaAd, e.adet, e.istasyonId, acanId, e.malzemeNo, e.kaynakRotaRevizyonId, e.oncelik, e.baslangic, e.teslim, e.aciklama, e.durum,
       e.ustEmirId ?? null, e.bolunmeSira ?? null, e.birlesmeOpNo ?? null, e.emirTuru, e.emirNo ?? null, e.projeId ?? null,
       e.siparisSatiriId ?? null, e.patlatmaId ?? null, e.teslimBagli ?? false, e.siparisPartiId ?? null, e.acilisKaynagi ?? null, e.rotaBekliyor ?? false,
-      e.eskiRevizyonGerekcesi ?? null, e.parcaRevizyonu?.kod ?? null, e.parcaRevizyonu?.belgeId ?? null, e.parcaRevizyonu?.revizyonId ?? null],
+      e.eskiRevizyonGerekcesi ?? null, e.parcaRevizyonu?.kod ?? null, e.parcaRevizyonu?.belgeId ?? null, e.parcaRevizyonu?.revizyonId ?? null,
+      e.telafiKaynakEmirId ?? null],
   );
   if (satir === null) throw new Error('Üretim emri eklenemedi.');
   return satir.id;

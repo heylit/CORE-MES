@@ -13,7 +13,7 @@ import { TALIMAT_ASAMALARI } from './talimat-asamasi.ts';
 import { SON_DURUM_EN_COK, TOPLU_EN_COK_KALEM } from './adim-matrisi-kurali.ts';
 import { KOD_DESENI as NEDEN_KODU } from './durus-nedenleri.ts';
 import { ayarSemasi } from './ayarlar.ts';
-import { EMIR_TURLERI, EMIR_TURU_ADLARI } from './emir-turleri.ts';
+import { ELLE_SECILEN_TURLER, EMIR_TURLERI, EMIR_TURU_ADLARI } from './emir-turleri.ts';
 import { bagliDosyaSemasi } from './dosya.ts';
 
 // Taslak planlanmamış emirdir ("Plana al" planlı yapar). Ekrandaki adlar: taslak, serbest (planlı), üretimde (başladı), tamamlanan (bitti).
@@ -503,7 +503,7 @@ export const FASON_YONLERI = ['gidis', 'donus'] as const;
 // Rotadan gelen adım 'rota'dır; kola sonradan konan adım rework, tamir ya da ek adımdır (PB-K1).
 export const IS_EMRI_TURLERI = ['rota', 'rework', 'tamir', 'ek'] as const;
 export const EK_ADIM_TURLERI = ['rework', 'tamir', 'ek'] as const;
-export { EMIR_TURLERI, EMIR_TURU_ADLARI };
+export { ELLE_SECILEN_TURLER, EMIR_TURLERI, EMIR_TURU_ADLARI };
 
 export const isEmriDurumu = z.enum(IS_EMRI_DURUMLARI);
 export const atanabilirKaynak = z.object({ tur: z.enum(ATANABILIR_KAYNAK_TURLERI), id: KIMLIK });
@@ -578,7 +578,7 @@ export type AdimliIptalGovdesi = z.input<typeof adimliIptalGovdesi>;
 // 3099: bölünmüş alt emrin (parti ya da kol) türü sonradan değişir; ana emrin türü açılıştaki kalır.
 // 3244 b: teslim satırın güncel terminine yeniden bağlanır.
 export const teslimBaglaGovdesi = z.object({ surum: surumSemasi }).strict();
-export const emirTuruGovdesi = z.object({ emirTuru: z.enum(EMIR_TURLERI), surum: surumSemasi }).strict();
+export const emirTuruGovdesi = z.object({ emirTuru: z.enum(ELLE_SECILEN_TURLER), surum: surumSemasi }).strict();
 export const oncelikGovdesi = z.object({ oncelik: z.number().int().min(1, 'Öncelik 1-4 olmalı.').max(4, 'Öncelik 1-4 olmalı.'), surum: surumSemasi }).strict();
 // Bekleyen iş emrine kaynak atanır ya da kaldırılır (null: atanmamış, ilk sistemdeki "Tezgahsız").
 export const adimKaynagiGovdesi = z.object({ opNo: KIMLIK, kaynak: atanabilirKaynak.nullable(), surum: surumSemasi }).strict();
@@ -612,7 +612,7 @@ export const partiBolGovdesi = z.object({
   adimSira: z.number().int().positive(), adet: z.number().int('Adet tam sayı olmalı.').positive('Adet sıfırdan büyük olmalı.'), surum: surumSemasi,
   birlesmeOpNo: KIMLIK.nullable().optional(),
   // Verilmezse kol üstün türünü alır.
-  emirTuru: z.enum(EMIR_TURLERI).optional(),
+  emirTuru: z.enum(ELLE_SECILEN_TURLER).optional(),
   // 3578: partinin elle seçilen rotası (ürünün, yürürlükte revizyonu olan). Verilmezse parti türün rotasını alır; rotası emrinkinden
   // farklıysa ayrı emir olarak açılır.
   rotaId: KIMLIK.optional(),
@@ -625,7 +625,7 @@ export const partilereDagitGovdesi = z.object({
   partiler: z.array(z.object({
     adet: z.number().int('Adet tam sayı olmalı.').positive('Adet sıfırdan büyük olmalı.').max(TAM_SAYI_UST),
     // Verilmezse parti ana emrin türünü alır.
-    emirTuru: z.enum(EMIR_TURLERI).optional(),
+    emirTuru: z.enum(ELLE_SECILEN_TURLER).optional(),
     // 3578: partinin elle seçilen rotası; rotası emrinkinden farklıysa parti ayrı emir olarak açılır.
     rotaId: KIMLIK.optional(),
     // 4323 D3b: partinin teslimi; boşsa ana emrin teslimi (takvim satırına bağlıysa satırın termini).
@@ -649,7 +649,7 @@ export const rotasizEmirGovdesi = z.object({
   baslangic: gunMetni('Başlangıç').nullish(),
   aciklama: z.string().trim().max(300, 'Açıklama en çok 300 karakter.').nullish(),
   taslak: z.boolean().optional(),
-  emirTuru: z.enum(EMIR_TURLERI).optional(),
+  emirTuru: z.enum(ELLE_SECILEN_TURLER).optional(),
   projeId: KIMLIK.nullish(),
   // Projenin siparişindeki onaylı, aynı malzemeli satır (176 a); verilirse proje zorunludur.
   siparisSatiriId: KIMLIK.nullish(),
@@ -664,7 +664,7 @@ export const rotasizEmirCevabi = z.object({ uretimEmriId: KIMLIK });
 
 // E-1, 224: emir açma ekranlarının (rotasız emir, Emre kopyala) proje ve sipariş satırı seçenekleri. Satırlar sunucunun bağlayacağı
 // satırlardır (projenin onaylı siparişi, aynı malzeme). Tek satırlı projede seçim gerekmez, sunucu bağlar; birden çoksa seçilir. Fiyat yok.
-export const acilisSecenekleriSorgusu = z.object({ malzemeNo: z.coerce.number<number>().int().positive(), emirTuru: z.enum(EMIR_TURLERI).optional() });
+export const acilisSecenekleriSorgusu = z.object({ malzemeNo: z.coerce.number<number>().int().positive(), emirTuru: z.enum(ELLE_SECILEN_TURLER).optional() });
 // 3438 a: açılacak kartın revizyonu ve ailenin yürürlükteki kartı; kart revizyon ailesinde değilse null.
 export const emirRevizyonuSemasi = z.object({
   etiket: z.string().nullable(), yururlukte: z.boolean(), yururluktekiNo: KIMLIK, yururluktekiKodu: z.string(), yururluktekiEtiketi: z.string().nullable(),
@@ -911,6 +911,28 @@ export const gecmisGirisAdimi = z.object({
   hurdaNedeniId: KIMLIK.nullable(),
   operatorId: KIMLIK.nullable(),
 }).strict();
+// 4322 a: telafi emri. Kaynak kök emirdir (Risk x4); önerilen = kararlı hurda + red - iptal olmayan önceki telafiler, eksiye inmez.
+// Önerilenden fazla adet "Uyarıyla geç"tir: fazlaOnay olmadan 409, onayla geçer ve denetimde iz kalır.
+export const telafiDurumuCevabi = z.object({
+  kaynak: z.object({ id: z.number().int(), emirNo: z.string() }),
+  hurda: z.number().int(), red: z.number().int(), onceki: z.number().int(), onerilen: z.number().int(),
+  teslim: tarihSemasi.nullable(),
+  // Açılamıyorsa (kaynak iptal, arşiv ya da rotasız) neden; açılabilir emirde null.
+  engel: z.string().nullable(),
+  telafiler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), adet: z.number().int(), durum: z.string() })),
+  // Kaynak kendisi telafi emriyse onun kaynağı (emir sayfasında "Telafi emri, kaynağı X"); değilse null.
+  telafiKaynagi: z.object({ id: z.number().int(), emirNo: z.string() }).nullable(),
+});
+export const telafiAcGovdesi = z.object({
+  adet: z.number().int().min(1, 'Adet en az 1 olmalı.').max(1_000_000),
+  teslim: tarihSemasi.nullable(),
+  fazlaOnay: z.boolean().prefault(false),
+}).strict();
+export const telafiAcCevabi = z.object({ uretimEmriId: z.number().int(), emirNo: z.string() });
+export type TelafiDurumuCevabi = z.output<typeof telafiDurumuCevabi>;
+export type TelafiAcYazimi = z.input<typeof telafiAcGovdesi>;
+export type TelafiAcCevabi = z.output<typeof telafiAcCevabi>;
+
 export const gecmisGirisGovdesi = z.object({
   surum: surumSemasi,
   baslama: tarihSemasi,

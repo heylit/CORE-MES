@@ -8,7 +8,7 @@ import type { FaturaDurumu, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kur
 import { butceTl, iscilikPlaniEksik, planTarihiEksik, beklemeFinansmani, genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir, gercekTalasAdedi, gunlukFaizOrani, malzemePlani, tahminiIsEmriMaliyeti } from './kurallar.ts';
 import { MALIYET_KALEMLERI, PROJE_MASRAF_KATEGORILERI } from '#paylasilan/sozlesme/proje-maliyet.ts';
 import type { MalzemeBileseni } from './kurallar.ts';
-import { MASRAF_KAPALI_PROJE, dondurulacakMalzemeler, katkiKalemleri, projeMasrafReddi } from './kurallar.ts';
+import { MASRAF_KAPALI_PROJE, dondurulacakMalzemeler, katkiKalemleri, projeMasrafReddi, telafiPayi } from './kurallar.ts';
 
 const isEmri = (id: number, bitisZamani: string | null = null) => ({ isEmriId: id, emirNo: `UE-${id}`, opNo: 10, istasyonAd: null, bitisZamani });
 const kayit = (k: Partial<MaliyetKaydi>): MaliyetKaydi => ({
@@ -516,4 +516,19 @@ test('4116: bitmiş üretim emrinin malzeme kaydı dondurulur ve defterden okunu
   const defter = new Map([[7, { uretimEmriId: 7, plan: { malzeme: 200 }, gercek: { malzeme: 250 } }], [8, { uretimEmriId: 8, plan: { malzeme: 1 }, gercek: { malzeme: 1 } }]]);
   const uygulanan = defteriUygula([biten, acik, isKaydi], new Map(), defter);
   assert.deepEqual(uygulanan.map((k) => [k.plan, k.gercek]), [[{ malzeme: 200 }, { malzeme: 250 }], [acik.plan, acik.gercek], [isKaydi.plan, isKaydi.gercek]]);
+});
+
+test('4322 D3 telafi payı: telafi emrinin iş emri ve malzeme kayıtları toplanır, dahil olmayan kalem ve finansman girmez; telafi yoksa null; toplam bilinmiyorsa tutar null', () => {
+  const kayitlar = [
+    kayit({ isEmri: isEmri(11), plan: { isleme: 100, ayar: 20 }, gercek: { isleme: 120 } }),
+    kayit({ isEmri: isEmri(21), plan: { isleme: 30, ayar: 10, fason: 5 }, gercek: { isleme: 40 } }),
+    kayit({ isEmri: null, uretimEmriId: 2, plan: { malzeme: 15 }, gercek: { malzeme: 25 } }),
+    kayit({ isEmri: null, uretimEmriId: 1, plan: { malzeme: 50 }, gercek: { malzeme: 60 } }),
+    kayit({ isEmri: null, plan: { finansman: 7 }, gercek: { finansman: 9 } }),
+  ];
+  const isEmriEmri = new Map([[11, 1], [21, 2]]);
+  const dahil = MALIYET_KALEMLERI.filter((k) => k !== 'fason');
+  assert.deepEqual(telafiPayi(kayitlar, isEmriEmri, new Set([2]), dahil, true), { emirSayisi: 1, plan: 55, gerceklesen: 65 });
+  assert.equal(telafiPayi(kayitlar, isEmriEmri, new Set(), dahil, true), null);
+  assert.deepEqual(telafiPayi(kayitlar, isEmriEmri, new Set([2]), dahil, false), { emirSayisi: 1, plan: null, gerceklesen: null });
 });

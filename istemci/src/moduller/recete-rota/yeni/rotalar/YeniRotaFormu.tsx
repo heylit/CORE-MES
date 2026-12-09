@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { EMIR_TURLERI, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import type { EMIR_TURLERI } from '#paylasilan/sozlesme/emir-turleri.ts';
+import { ELLE_SECILEN_TURLER, EMIR_TURU_ADLARI } from '#paylasilan/sozlesme/emir-turleri.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { yeniIstekKimligi } from '../../../../ortak/veri/istek-kimligi.ts';
@@ -37,7 +38,7 @@ export function YeniRotaFormu({ r, urunId, rotalar, kapat }: { r: RotaEkrani; ur
   useEffect(() => { kap.current?.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus(); }, []);
   const turSec = (t: EmirTuru) => { setTur(t); if (t !== 'seri') window.setTimeout(() => { adAlani.current?.focus(); }, 0); };
   const turVar = (t: EmirTuru): boolean => (t === 'seri' ? !ilk : rotalar.some((x) => x.emirTurleri.includes(t)));
-  const tumTurler: readonly (EmirTuru)[] = ['seri', ...EMIR_TURLERI.filter((t) => t !== 'seri')];
+  const tumTurler: readonly (EmirTuru)[] = ['seri', ...ELLE_SECILEN_TURLER.filter((t) => t !== 'seri')];
   // Standart rota adsız ya da "Seri" adlıysa düğme yalnız "Seri" yazar; başka adlıysa adı da gösterir.
   const standartAdi = standart?.ad ?? 'Standart';
   const turAdi = (t: EmirTuru) => (t === 'seri' && !ilk && standartAdi !== 'Standart' && standartAdi !== EMIR_TURU_ADLARI.seri ? `Seri · ${standartAdi}` : EMIR_TURU_ADLARI[t]);
