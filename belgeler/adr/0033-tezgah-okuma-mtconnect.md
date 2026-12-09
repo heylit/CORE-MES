@@ -103,3 +103,8 @@ değişmez; sayfa yalnız `sayfa.tezgah-baglantisi` yetkisiyle açılır; progra
 - Sayım farkı sunucuda, emir kilidi altında yeniden hesaplanır; operatörün onayladığı fark değiştiyse yazılmaz (409). SmartES'e bağlı
   makinede düğmeler kapalıdır.
 - Onaysız kendiliğinden yazma ("Doğrudan" kip) ayrı dilimdir, varsayılan "Onayla". Makineyi durdurma yapılmaz.
+
+## Ek 4 (09.12.2026, kart 4289 D3, 4296 a): Doğrudan kip
+- Doğrudan kipte okunan sayaç artışı operatör onayı beklemeden sunucu turunda aynı `emirSayim` komutuyla yazılır; kişi makinedeki
+  işi açan kişidir; yazım izi ve tekillik `tezgah_sayim_yazimi`, bekleyen `tezgah_sayim_imleci` tablosundadır (Ek 3'teki "ayrı kayıt
+  tablosu yoktur" bu iki tablo için geçmez). SmartES'e bağlı makinede yazmaz. Varsayılan Onayla.
