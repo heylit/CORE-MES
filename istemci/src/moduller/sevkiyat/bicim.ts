@@ -37,9 +37,7 @@ const ONDALIK = new Intl.NumberFormat('tr-TR', { maximumFractionDigits: 1 });
 const PARA = new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 });
 export const kilometreMetni = (kilometre: number) => `${ONDALIK.format(kilometre)} km`;
 export const paraMetni = (tutar: number) => PARA.format(tutar);
-export const sayiMetni = (deger: number | string) => ONDALIK.format(Number(deger));
-// Kalemin miktarı kartın birimiyle (30 kg); birimi bilinmeyen kalem adet sayılır.
-export const miktarMetni = (adet: number | string, birim: string | null) => `${sayiMetni(adet)} ${birim?.trim() || 'adet'}`;
+export { miktarMetni, sayiMetni } from '#paylasilan/sevkiyat-is.ts';
 export const isaretli = (fark: number, bicim: (deger: number) => string) => `${fark >= 0 ? '+' : '−'}${bicim(Math.abs(fark))}`;
 
 // Yerel saatle bugünün tarihi (YYYY-AA-GG).

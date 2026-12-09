@@ -85,4 +85,23 @@ test.describe('Sevk planı · Hafta', () => {
     await expect.poll(() => istenen.includes(gun(istenen[0]!, 7))).toBe(true);
     await expect(page.getByRole('button', { name: 'Bu hafta' })).toBeEnabled();
   });
+
+  test('Güne al: şeritteki kalem seçilip bir güne alınır (tek komut)', async ({ page, ac: git }) => {
+    const govdeler: unknown[] = [];
+    await page.route('**/api/sevkiyat/tum-isler/plana-al', (r) => { govdeler.push(r.request().postDataJSON()); return r.fulfill({ json: { isIdleri: [41], noktasiz: [] } }); });
+    const istenen = await ac(page, git);
+    const serit = page.getByRole('group', { name: 'Plana alınacak' });
+    await expect(serit.locator('.tc-hf-kart')).toHaveCount(1, { timeout: 20_000 });
+    await serit.getByRole('checkbox', { name: 'ORN-P4 seç' }).check();
+    await serit.getByRole('button', { name: 'Seçilenleri güne al' }).click();
+    const menu = page.getByRole('menu', { name: 'Seçilenleri güne al' });
+    await expect(menu).toBeVisible();
+    // Menü üst çubuğun altında kalır (Arayüz tur 1, madde 2).
+    const kutu = await menu.boundingBox();
+    expect(kutu?.y ?? 0).toBeGreaterThan(56);
+    await menu.getByRole('menuitem', { name: /^Per / }).click();
+    await expect.poll(() => govdeler.length).toBe(1);
+    expect(govdeler[0]).toEqual({ anahtarlar: ['k:4'], tarih: gun(istenen[0]!, 3), erkenGerekce: null });
+    expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  });
 });

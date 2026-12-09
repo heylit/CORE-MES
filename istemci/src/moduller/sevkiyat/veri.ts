@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, HaritaCevabi, IsBelgeNoGovdesi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi,
+  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi, PlanaAlCevabi, PlanaAlGovdesi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -159,6 +159,17 @@ export type KalemKomutu =
   | { tur: 'elle'; govde: ElleKalemGovdesi }
   | { tur: 'tasima'; kalemId: number; tasima: Tasima }
   | { tur: 'tetikle' | 'tetigi-geri-al'; isId: number };
+
+// 4316 Plana al: kalem serbest bırakılır ve güne iş olur; hafta, tüm işler, bekleme listesi ve gün planı yenilenir.
+export function usePlanaAl() {
+  const istemci = useQueryClient();
+  return useMutation({
+    mutationFn: (govde: PlanaAlGovdesi) => korumaliPost<PlanaAlCevabi>('/sevkiyat/tum-isler/plana-al', govde),
+    onSuccess: () => {
+      for (const anahtar of [['sevkiyat', 'hafta'], ['sevkiyat', 'tum-isler'], anahtarlar.bekleyenler, ['sevkiyat', 'plan']]) void istemci.invalidateQueries({ queryKey: anahtar });
+    },
+  });
+}
 
 // Kalem bekleme listesine, işe ve depoya dokunur: tüm işler, bekleme listesi ve gün planları yenilenir.
 export function useKalemKomutu() {

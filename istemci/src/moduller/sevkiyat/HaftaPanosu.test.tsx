@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
-import type { HaftaCevabi, HaftaOgesi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { Kullanici } from '#paylasilan/kullanici.ts';
+import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
+import type { HaftaCevabi, HaftaOgesi, PlanaAlCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { gunKaydir } from './bicim.ts';
 import { HaftaPanosu, haftaAdi, haftaBasi } from './HaftaPanosu.tsx';
@@ -21,16 +23,24 @@ function hafta(bas: string, ogeler: (b: string) => HaftaOgesi[]): HaftaCevabi {
     ogeler: ogeler(bas),
   };
 }
-function sunucuKur(ogeler: (b: string) => HaftaOgesi[], durum = 200) {
+const ISLEMLER: Kullanici['islemler'] = ['sayfa.sevkiyat', 'sevkiyat.oku', 'sevkiyat.is-yaz'];
+function sunucuKur(ogeler: (b: string) => HaftaOgesi[], durum = 200, ayar: { islemler?: Kullanici['islemler']; planaAl?: PlanaAlCevabi } = {}) {
   const istenen: string[] = [];
-  vi.stubGlobal('fetch', vi.fn(async (adres: string) => {
+  const yazilan: unknown[] = [];
+  const kullanici: Kullanici = { id: 5, ad: 'Deneme Sevkiyatçı', islemler: ayar.islemler ?? ['sayfa.sevkiyat', 'sevkiyat.oku'] };
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
     const u = new URL(adres, 'http://x');
+    if (u.pathname === '/api/oturum') return json({ kullanici } satisfies OturumCevabi);
+    if (u.pathname === '/api/sevkiyat/tum-isler/plana-al' && istek?.method === 'POST') {
+      yazilan.push(JSON.parse(String(istek.body)));
+      return json(ayar.planaAl ?? { isIdleri: [1], noktasiz: [] });
+    }
     if (u.pathname !== '/api/sevkiyat/hafta') return json({ kod: 'BULUNAMADI', mesaj: 'yok' }, 404);
     const bas = u.searchParams.get('baslangic')!;
     istenen.push(bas);
     return durum === 200 ? json(hafta(bas, ogeler)) : json({ kod: 'HATA', mesaj: 'Sunucu hatası' }, durum);
   }));
-  return istenen;
+  return Object.assign(istenen, { yazilan });
 }
 function ac() {
   const gunuAc = vi.fn();
@@ -84,7 +94,12 @@ describe('HaftaPanosu', () => {
     // Şerit ve gecikmiş gün sütununda yer almaz.
     expect(kartlar(sutunlar()[4]!)).toHaveLength(0);
     expect(kartlar(sutunlar()[0]!)).toHaveLength(0);
-    expect(screen.getByText(/Plana alınacak/).textContent).toBe('Plana alınacak 1');
+    const serit = screen.getByRole('group', { name: 'Plana alınacak' });
+    expect(kartlar(serit)).toHaveLength(1);
+    expect(serit.textContent).toContain('ORN-SERIT');
+    // Yazma yetkisi yoksa seçim ve Güne al yok.
+    expect(within(serit).queryByRole('checkbox')).toBeNull();
+    expect(within(serit).queryByRole('button', { name: /Güne al/ })).toBeNull();
     const gecikmis = screen.getByRole('group', { name: 'Gecikmiş' });
     expect(kartlar(gecikmis)).toHaveLength(1);
     expect(gecikmis.textContent).toContain('ORN-GEC');
@@ -115,6 +130,47 @@ describe('HaftaPanosu', () => {
     expect(within(gunListesi()[5]!).getAllByText('İş yok')).toHaveLength(2);
     fireEvent.click(within(gunListesi()[5]!).getByRole('button', { name: 'Günün planı' }));
     expect(gunuAc).toHaveBeenCalledWith(gunKaydir(istenen[0]!, 5));
+  });
+
+  it('Güne al: seçilen şerit kalemleri tek komutla seçilen güne gider; geçmiş gün ve onaylı plan pasif', async () => {
+    const istenen = sunucuKur((b) => [
+      oge(gunKaydir(b, 3), { durum: 'plana-alinacak', parca: 'ORN-S1', istenenTarih: gunKaydir(b, 3) }),
+      oge(gunKaydir(b, 4), { durum: 'plana-alinacak', parca: 'ORN-S2', yon: 'gelis' }),
+    ], 200, { islemler: ISLEMLER });
+    ac();
+    const serit = await screen.findByRole('group', { name: 'Plana alınacak' });
+    await waitFor(() => expect(kartlar(serit)).toHaveLength(2));
+    const dugme = await within(serit).findByRole('button', { name: 'Seçilenleri güne al' });
+    expect((dugme as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(serit).getByRole('checkbox', { name: 'ORN-S1 seç' }));
+    fireEvent.click(within(serit).getByRole('checkbox', { name: 'ORN-S2 seç' }));
+    expect(dugme.textContent).toContain('Güne al (2)');
+    fireEvent.click(dugme);
+    const bas = istenen[0]!;
+    const menu = await screen.findByRole('menu');
+    expect(within(menu).getByRole('menuitem', { name: new RegExp(`Pzt ${kisaTarih(bas)}`) }).getAttribute('aria-disabled')).toBe('true');
+    expect(within(menu).getByRole('menuitem', { name: new RegExp(`Sal ${kisaTarih(gunKaydir(bas, 1))}`) }).getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(within(menu).getByRole('menuitem', { name: new RegExp(`Per ${kisaTarih(gunKaydir(bas, 3))}`) }));
+    await waitFor(() => expect(istenen.yazilan).toHaveLength(1));
+    expect(istenen.yazilan[0]).toEqual({ anahtarlar: [`${gunKaydir(bas, 3)}:gidis:plana-alinacak`, `${gunKaydir(bas, 4)}:gelis:plana-alinacak`], tarih: gunKaydir(bas, 3), erkenGerekce: null });
+    expect(await screen.findByText(/2 kalem|1 kalem/)).toBeTruthy();
+  });
+
+  it('Güne al: noktası olmayan firmanın kalemi için kalıcı uyarı', async () => {
+    sunucuKur((b) => [oge(gunKaydir(b, 3), { durum: 'plana-alinacak', parca: 'ORN-S1' })], 200, { islemler: ISLEMLER, planaAl: { isIdleri: [], noktasiz: [7] } });
+    ac();
+    const serit = await screen.findByRole('group', { name: 'Plana alınacak' });
+    fireEvent.click(await within(serit).findByRole('checkbox', { name: 'ORN-S1 seç' }));
+    fireEvent.click(within(serit).getByRole('button', { name: 'Seçilenleri güne al' }));
+    fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitem', { name: /^Per / }));
+    expect(await screen.findByText(/sevk noktası yok/)).toBeTruthy();
+  });
+
+  it('şerit boşsa "Plana alınacak kalem yok"', async () => {
+    sunucuKur(() => [], 200, { islemler: ISLEMLER });
+    ac();
+    expect(await screen.findByText('Plana alınacak kalem yok.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Seçilenleri güne al' })).toBeNull();
   });
 
   it('gün başlığına basınca o günün planı açılır', async () => {
