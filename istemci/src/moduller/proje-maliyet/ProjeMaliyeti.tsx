@@ -148,6 +148,11 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
         <SayiKarti baslik="Gerçekleşen maliyet" simge="chart" metin={gizliVeyaDeger(tl(m.gerceklesen), g)}
           altMetin={g ? `${m.butce === null ? 'Hedef (plan)' : 'Bütçe'} ${gizliVeyaDeger(tl(m.hedef), m.butce === null)}`
             : planaOran === null ? `Hedef ${tl(m.hedef)}` : `Hedefin ${yuzde(planaOran)}'i · ${m.butce === null ? 'plan' : 'bütçe'} ${tl(m.hedef)}`} />
+        {m.telafi !== null && (
+          // 4322 D3: hurda/red sonrası yeniden üretimin maliyeti; gerçekleşene ve plana dahildir, ayrıca görünür.
+          <SayiKarti baslik="Telafi emirleri" simge="tool" metin={gizliVeyaDeger(tl(m.telafi.gerceklesen), g)}
+            altMetin={`${m.telafi.emirSayisi} emir · plan ${gizliVeyaDeger(tl(m.telafi.plan), g)} · toplamlara dahil`} />
+        )}
         {m.fiyatGorunur && (
           <SayiKarti baslik="Tahmini katkı payı" simge="target"
             metin={g ? GIZLI : m.katkiPayi === null && m.eksikler.includes('iscilik_plani_yok') ? ISCILIK_PLANI_YOK : tl(m.katkiPayi)}

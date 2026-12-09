@@ -2771,6 +2771,8 @@ export interface ProjeIsEmri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null; istasyonAd: string | null;
   kaynakTur: 'makine' | 'kisi' | 'fason' | null; adet: number; saglam: number | null; birimSureDk: string | null; ayarSureDk: string | null;
   durum: 'bekliyor' | 'calisiyor' | 'tamam'; emirDurumu: s.ProjeIsEmriSatiri['emirDurumu']; bitis: string | null; siparisSatiriId: number | null;
+  // 4322 D3: proje maliyeti telafi emrini ayrı gösterir ve gelire saymaz.
+  emirTuru: EmirTuru;
 }
 export async function projeninIsEmirleri(db: Db, projeId: number): Promise<ProjeIsEmri[]> {
   const satirlar = await s.projeninIsEmirleriGetir(db, projeId);

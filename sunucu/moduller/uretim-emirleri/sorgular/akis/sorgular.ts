@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import type { EmirDurumu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { EmirDurumu, EmirTuru } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { AdimOnculu } from '../../kurallar.ts';
 import { DAL_VE_ONCUL, ISO, NULLU_ISO, TARIH } from '../ortak/sorgular.ts';
 import type { OlaySatiri } from '../emir/sorgular.ts';
@@ -185,14 +185,14 @@ export interface ProjeIsEmriSatiri {
   isEmriId: number; uretimEmriId: number; emirNo: string; opNo: number; istasyonId: number | null;
   makineId: number | null; kisiId: number | null; fasonFirmaId: number | null; adet: number; saglam: number | null;
   birimSureDk: string | null; ayarSureDk: string | null; durum: 'bekliyor' | 'calisiyor' | 'tamam'; emirDurumu: EmirDurumu; bitis: string | null;
-  siparisSatiriId: number | null;
+  siparisSatiriId: number | null; emirTuru: EmirTuru;
 }
 export function projeninIsEmirleriGetir(db: Db, projeId: number): Promise<ProjeIsEmriSatiri[]> {
   return db.sorgu(
     `SELECT i.id AS "isEmriId", e.id AS "uretimEmriId", e.emir_no AS "emirNo", i.op_no AS "opNo", i.istasyon_id AS "istasyonId",
             i.makine_id AS "makineId", i.kisi_id AS "kisiId", i.fason_firma_id AS "fasonFirmaId", e.adet, i.saglam_adet AS saglam,
             i.birim_sure_dk::text AS "birimSureDk", i.ayar_suresi_dk::text AS "ayarSureDk", i.durum, e.durum AS "emirDurumu", ${NULLU_ISO('i.bitis')} AS bitis,
-            e.siparis_satiri_id AS "siparisSatiriId"
+            e.siparis_satiri_id AS "siparisSatiriId", e.emir_turu AS "emirTuru"
        FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
       WHERE e.proje_id = $1 AND e.durum <> 'iptal'
       ORDER BY e.id, i.sira`,
