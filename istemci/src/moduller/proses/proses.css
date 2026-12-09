@@ -414,6 +414,8 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-om-giris-no { min-width: var(--b-6); font-variant-numeric: tabular-nums; color: var(--ink); }
 /* Tam pencerenin gövdesi düzenleyiciler için boşluksuzdur; yapıştırma formu kendi boşluğunu verir, önizleme tablosu kendi içinde kayar. */
 .tc-proses-om-yapistir { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--b-3); padding: var(--b-5); min-width: 0; }
+/* Tek tablonun yapıştırma penceresi içerik boyunda (büyük pencere); gövdenin kendi boşluğu yeter. */
+.tc-proses-tt-yapistir.tc-proses-om-yapistir { padding: 0; }
 .tc-proses-om-ipucu[data-dar] { display: none; }
 @media (max-width: 767px) {
   .tc-proses-om-yapistir { padding: var(--b-4); }
@@ -430,3 +432,16 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-or-cubuk > .tc-proses-uyari { flex-basis: 100%; }
 .tc-proses-or-hucre { display: block; min-width: calc(var(--b-6) * 3); }
 .tc-proses-or-cubuk > .tc-proses-not { flex-basis: 100%; margin: 0; }
+/* Tek tablo (4313 B): satır türü No hücresinde simgeyle; madde satırı içeriden başlar. Yeni operasyon ve yeni madde girişleri yan yana. */
+.tc-proses-tt-no { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-proses-tt-no[data-tur="madde"] { padding-inline-start: var(--b-3); color: var(--muted); }
+.tc-proses-tt-uyari { display: inline-flex; flex-direction: column; gap: var(--b-1); }
+.tc-proses-tt-uyari > small { color: var(--hold); font-size: var(--yazi-s); }
+.tc-proses-tt-giris { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--b-6) * 8), 1fr)); gap: var(--b-2); }
+/* Tek tablo: uzun tanım ve açıklama sınırlı genişlikte alt satıra iner; sağdaki sabit düğme sütununun altına kaymaz (Arayüz bakışı). */
+.tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) td[data-sutun="tanim"] :is(.tc-dt-deger, .tc-dt-girdi) { max-inline-size: calc(var(--b-6) * 8); }
+/* 4313 D2 Arayüz b1-b2: sağda görünmeyen sütun varken kaydırma düğmesi; eski kritiklik uyarısında satıra git. */
+.tc-proses-tt-kap { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-proses-tt-kayar { display: flex; justify-content: flex-end; }
+.tc-proses-uyari:has(> .tc-dugme) { flex-wrap: wrap; align-items: center; }
+.tc-proses-uyari > .tc-dugme { flex: none; }

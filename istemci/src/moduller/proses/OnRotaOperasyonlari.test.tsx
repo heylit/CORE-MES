@@ -13,7 +13,10 @@ const OZET = {
 const SECENEKLER: OnRotaSecenekleriCevabi = {
   istasyonlar: [{ id: 1, kod: 'ORN-TRN', ad: 'Torna' }],
   makineler: [{ id: 3, kod: 'ORN-T1', ad: 'ORN T1', istasyonId: 1 }],
-  operasyonTipleri: [{ id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL' }, { id: 2, kod: 'SRT', ad: 'Sertleştirme', grup: 'ISL' }, { id: 3, kod: 'MNT', ad: 'Montaj', grup: 'MON' }],
+  operasyonTipleri: [
+    { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', varsayilanIstasyonId: null }, { id: 2, kod: 'SRT', ad: 'Sertleştirme', grup: 'ISL', varsayilanIstasyonId: 1 },
+    { id: 3, kod: 'MNT', ad: 'Montaj', grup: 'MON', varsayilanIstasyonId: null }, { id: 4, kod: 'FRZ', ad: 'CNC freze', grup: 'TAL', varsayilanIstasyonId: 1 },
+  ],
 };
 const ON_ROTA: OnRotaCevabi['onRota'] = {
   id: 10, tanim: 'ORN gövde', malzeme: null, hamMalzeme: 'ORN-C45', hamOlcu: null, sartnameNotu: null, ustId: null, seviye: 0, balonNo: null, miktar: null,
@@ -127,6 +130,20 @@ describe('Ön rota operasyon sırası hücre içinde (4208)', () => {
     expect(within(pencere).getByRole('columnheader', { name: 'Neden' })).toBeTruthy();
     expect(within(pencere).getByText(/Takım notu için takım durumu seçin\./).className).toBe('tc-dt-neden');
     expect(within(pencere).getByRole('button', { name: '1 satırı ekle' })).toBeTruthy();
+  });
+
+  it('hücrede tip seçilince boş istasyon tipin varsayılanıyla dolar; Excel yapıştırması istasyonu doldurmaz (4313-8 m4)', async () => {
+    sunucuKur();
+    cizdir();
+    fireEvent.click(await screen.findByRole('button', { name: /Yeni operasyon:/ }));
+    const tip = screen.getByRole('combobox', { name: 'OP 20 Operasyon tipi' });
+    fireEvent.change(tip, { target: { value: 'frz' } });
+    fireEvent.keyDown(tip, { key: 'Enter' });
+    expect(hucre('OP 20 İstasyon: Torna, değişti')).toBeTruthy();
+    const giris = screen.getByRole('button', { name: /Yeni operasyon:/ });
+    fireEvent.paste(giris, { clipboardData: { getData: () => 'OP\tOperasyon tipi\n30\tFRZ\n' } });
+    fireEvent.click(within(await screen.findByRole('dialog', { name: "Excel'den yapıştır" })).getByRole('button', { name: '1 satırı ekle' }));
+    expect(hucre(/^OP 30 İstasyon: boş/)).toBeTruthy();
   });
 
   it('satır silinince değişiklik sayılır ve kayıtta o operasyon yok', async () => {

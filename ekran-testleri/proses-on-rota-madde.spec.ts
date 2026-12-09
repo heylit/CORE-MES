@@ -4,12 +4,13 @@ import { ADRES, expect, tasmaOlc, test } from './ortak.ts';
 
 // eBOM madde listesi (4187 a): parçanın maddeleri Excel tablosu gibi geniş ızgarada; hücre basınca yazılır, Enter alttaki satıra geçer,
 // Excel'den yapıştırılan hatalı satır eklenmez, Kaydet bütün listeyi yazar. Telefonda madde kart olur, düzenleme formla. Sayfa yana taşmaz.
+// Ayrı madde tablosu yazanda yalnız alım parçasında kalır; üretim parçasında operasyonlarla tek tablodadır (4313 B, tek-tablo spec'i).
 test.use({ hesap: 'ornek.yonetici' });
 
 async function onRotaAc(page: Page, ac: (yol: string) => Promise<void>, ad: string): Promise<void> {
   const c = await page.request.post(`${ADRES}/api/proses/on-rotalar/ekle`, {
     headers: { 'istek-kimligi': randomUUID() },
-    data: { tanim: ad, malzemeNo: null, hamMalzeme: null, hamOlcu: null, sartnameNotu: null, ustId: null, balonNo: null, miktar: null, teminTipi: 'uretim', sertifikalar: [], notlar: null, operasyonlar: [] },
+    data: { tanim: ad, malzemeNo: null, hamMalzeme: null, hamOlcu: null, sartnameNotu: null, ustId: null, balonNo: null, miktar: null, teminTipi: 'alim', sertifikalar: [], notlar: null, operasyonlar: [] },
   });
   expect(c.ok(), await c.text()).toBe(true);
   const { id } = (await c.json()) as { id: number };

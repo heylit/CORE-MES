@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { PROSES_HALKALARI } from '#paylasilan/sozlesme/proses.ts';
 import {
-  onRotaMaddeReddi,
+  onRotaKritiklikReddi, onRotaMaddeReddi,
   akisSayilari, ayniRevizyon, cizimHalkasi, gecerliProgramlar, ilkParcaHalkasi, kontrolHalkasi, ncHalkalari, operasyonlar, planKarakteristigi, plansizOperasyonlar,
   ncOnayReddi, ncYazimDurumu, revizyonKoduGecerliMi, revizyonListesi, revizyonSec, rotaHalkasi, zincir, zincirNolariVer, onRotaIstasyonu, onRotaNcGerekir, onRotaOzeti, agacReddi, agacSirasi, aktarimGirdisi, aktarimReddi,
 } from './kurallar.ts';
@@ -244,5 +244,16 @@ describe('proses: eBOM madde listesi (4187 a)', () => {
     assert.equal(onRotaMaddeReddi([]), null);
     assert.equal(onRotaMaddeReddi([{ maddeNo: 3 }, { maddeNo: 1 }, { maddeNo: 2 }]), null);
     assert.equal(onRotaMaddeReddi([{ maddeNo: 1 }, { maddeNo: 2 }, { maddeNo: 1 }]), 'Madde numarası tekrar ediyor: 1.');
+  });
+});
+
+describe('proses: ön rota kritiklik düzeyi (4313 madde 4)', () => {
+  test('yeni ya da değişen maddede yalnız 1-3 ve boş; aynı madde no\'da aynen kalan eski serbest sayı geçer', () => {
+    const ileti = (no: number) => `Madde ${String(no)}: kritiklik 1, 2 ya da 3 olmalı (1 Kritik, 2 Önemli, 3 Standart).`;
+    assert.equal(onRotaKritiklikReddi([{ maddeNo: 1, kritiklik: 1 }, { maddeNo: 2, kritiklik: 3 }, { maddeNo: 3, kritiklik: null }], []), null);
+    assert.equal(onRotaKritiklikReddi([{ maddeNo: 1, kritiklik: 4 }], []), ileti(1));
+    assert.equal(onRotaKritiklikReddi([{ maddeNo: 4, kritiklik: 37 }], [{ maddeNo: 4, kritiklik: 37 }]), null);
+    assert.equal(onRotaKritiklikReddi([{ maddeNo: 4, kritiklik: 50 }], [{ maddeNo: 4, kritiklik: 37 }]), ileti(4));
+    assert.equal(onRotaKritiklikReddi([{ maddeNo: 5, kritiklik: 37 }], [{ maddeNo: 4, kritiklik: 37 }]), ileti(5));
   });
 });

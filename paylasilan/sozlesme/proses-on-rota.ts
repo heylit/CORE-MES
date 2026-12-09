@@ -159,7 +159,10 @@ export const onRotaSecenekleriCevabi = z.object({
   istasyonlar: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string() })),
   makineler: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), istasyonId: z.number().int().nullable() })),
   // Grup formda listeyi böler ve talaşlıya özgü alanları (sınıf, takım, makine) yalnız talaşlı imalatta gösterir (4183).
-  operasyonTipleri: z.array(z.object({ id: z.number().int(), kod: z.string(), ad: z.string(), grup: z.enum(OPERASYON_GRUP_KODLARI) })),
+  // Varsayılan istasyon (4313-8): tip seçilince boş istasyon bununla dolar; tipin varsayılanı yoksa ya da istasyon pasifse null.
+  operasyonTipleri: z.array(z.object({
+    id: z.number().int(), kod: z.string(), ad: z.string(), grup: z.enum(OPERASYON_GRUP_KODLARI), varsayilanIstasyonId: z.number().int().nullable(),
+  })),
 });
 
 // eBOM madde listesi (4187 a): sütunlar kullanıcının Excel tablosunun sırasıyla. Operasyon değildir; matris sayılarına girmez.
