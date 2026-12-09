@@ -18,7 +18,7 @@ export const APARAT_ADI: Readonly<Record<OnRotaAparati, string>> = { mevcut: 'Me
 export const TAKIM_ADI: Readonly<Record<OnRotaTakimi, string>> = { mevcut: 'Mevcut', yeni: 'Yeni gerekli', bilinmiyor: 'Bilinmiyor' };
 export const TEMIN_ADI: Readonly<Record<OnRotaTeminTipi, string>> = { uretim: 'Üretim', alim: 'Alım', fason: 'Fason' };
 export const DIS_TUR_ADI: Readonly<Record<OnRotaDisTuru, string>> = {
-  'isil-islem': 'Isıl işlem', 'yuzey-kaplama': 'Yüzey / kaplama', diger: 'Diğer', gkk: 'GKK (dış kontrol)', 'kaynaginda-muayene': 'Kaynağında muayene',
+  'isil-islem': 'Isıl işlem', 'yuzey-kaplama': 'Yüzey / kaplama', diger: 'Diğer', gkk: 'GKK', 'kaynaginda-muayene': 'Kaynağında muayene',
 };
 export const SERTIFIKA_ADI: Readonly<Record<OnRotaSertifikasi, string>> = {
   'en10204-3.1': 'EN 10204 3.1', 'en10204-3.2': 'EN 10204 3.2', fai: 'FAI (AS9102)', ppap: 'PPAP', 'rohs-reach': 'RoHS / REACH',
