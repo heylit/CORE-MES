@@ -21,6 +21,7 @@
 .tc-hf-serit-ust { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3); }
 .tc-hf-serit-ust .tc-hf-not { flex: 1 1 calc(var(--b-6) * 6); min-width: 0; }
 .tc-hf-sec { flex: none; margin: 0; width: var(--b-4); height: var(--b-4); }
+.tc-hf-menu-yeri { display: inline-flex; scroll-margin-top: var(--b-3); }
 .tc-hf-serit-baslik { display: inline-flex; align-items: center; gap: var(--b-1); }
 .tc-hf-liste.tc-hf-liste-yatay { flex-direction: row; align-items: stretch; gap: var(--b-2); overflow-x: auto; padding: 0 0 var(--b-1); }
 .tc-hf-liste-yatay .tc-hf-kart { flex: 0 0 calc(var(--b-6) * 7); max-width: 85%; }

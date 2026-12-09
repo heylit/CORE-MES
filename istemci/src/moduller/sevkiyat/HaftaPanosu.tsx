@@ -1,7 +1,7 @@
 // Sevkiyat · Hafta (4316): haftanın yedi günü tek bakışta; her günde Gidecek ve Gelecek ayrı kartlarla, gün başlığında sayılar ve
 // plan durumu. Başlığa basınca o günün planı açılır. Geçmiş günden kalmış açık iş ayrı "Gecikmiş" bölümündedir, gün sütununda değil.
 // 899 px ve altında günler alt alta açılır kapanır; bugün açık gelir.
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type MouseEvent } from 'react';
 import type { HaftaDurumu, HaftaGunu, HaftaOgesi, KalemYonu } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { Dugme, DurumKutusu, Menu, Rozet, Simge, useBildirim, type MenuOgesi, type RozetTonu } from '../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../ortak/veri/api.ts';
@@ -59,6 +59,13 @@ function Kart({ o, secim }: { o: HaftaOgesi; secim?: { secili: boolean; degistir
 }
 const Liste = ({ ogeler, bos }: { ogeler: HaftaOgesi[]; bos: string }) =>
   ogeler.length === 0 ? <p className="tc-hf-bos">{bos}</p> : <ul className="tc-hf-liste">{ogeler.map((o) => <Kart key={o.anahtar} o={o} />)}</ul>;
+
+// Açılır liste düğmenin altına sığmazsa yukarı açılır ve dar ekranda üst çubuğu örter (Arayüz 4316 D3 tur 1 madde 2): ekranın alt
+// yarısındaki düğme açılmadan önce görünümün üstüne kaydırılır, liste altına açılır.
+export function menuYeriAc(e: MouseEvent<HTMLElement>): void {
+  const kap = e.currentTarget;
+  if (kap.getBoundingClientRect().top > window.innerHeight / 3) kap.scrollIntoView?.({ block: 'start' });
+}
 
 export const haftaBasi = (iso: string): string => gunKaydir(iso, -haftaGunu(iso));
 
@@ -157,8 +164,10 @@ export function HaftaPanosu({ gunuAc }: { gunuAc: (tarih: string) => void }) {
             <span className="tc-hf-serit-baslik"><Simge ad="layers" boyut="k" /><b>Plana alınacak</b> <span className="mono">{gorunum.serit.length}</span></span>
             <span className="tc-hf-not">Hazır, günü verilmemiş kalemler. Seçip bir güne alın; araca verme günün planında.</span>
             {yetki.isYaz && gorunum.serit.length > 0 && (
-              <Menu etiket="Seçilenleri güne al" metin={seritSecili.length > 0 ? `Güne al (${String(seritSecili.length)})` : 'Güne al'} simge="calendar"
-                pasif={seritSecili.length === 0 || planaAl.isPending} ogeler={gunMenusu} />
+              <span className="tc-hf-menu-yeri" onClickCapture={menuYeriAc}>
+                <Menu etiket="Seçilenleri güne al" metin={seritSecili.length > 0 ? `Güne al (${String(seritSecili.length)})` : 'Güne al'} simge="calendar"
+                  pasif={seritSecili.length === 0 || planaAl.isPending} ogeler={gunMenusu} />
+              </span>
             )}
           </div>
           {gorunum.serit.length === 0 ? <p className="tc-hf-bos">Plana alınacak kalem yok.</p> : (
