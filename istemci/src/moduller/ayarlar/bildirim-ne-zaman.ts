@@ -45,6 +45,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'siparisler.termin-onay-bekliyor': 'Teklifin istenen termini başka siparişi geciktirince',
   'ik.izin-onay-bekliyor': 'İzin talebi onaya gelince',
   'istasyonlar.makine-durdu': 'Makineye arıza girilince',
+  'tezgah-baglantisi.is-acilmadan-calisiyor': 'Eşlenmiş tezgâh üretim sayarken makinede açık iş yoksa (iş açılınca kapanır)',
   'cnc-kurulum.takim-omru': 'Takım ömrü %20 altına inince ve bitince',
   'arkon.ekip-cagrisi': 'İstasyondan ekip çağrılınca',
   'stok.okutarak-alindi': 'Malzeme başka istasyondan okutarak alınınca',

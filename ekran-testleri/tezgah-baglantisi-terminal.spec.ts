@@ -91,3 +91,26 @@ test('makine terminali: Doğrudan kipte kip satırı ve bekleme kutusu taşmaz; 
   expect(yazmalar[0]).toMatch(/\/yeniden-dene$/);
   expect(ag.hatalar).toEqual([]);
 });
+
+// Kart 4289 D4: iş açılmadan çalışan tezgâhın pano rozeti ve terminal üst satırı her genişlikte taşmaz.
+test('makine terminali: iş açılmadan çalışıyor rozeti ve terminal uyarısı taşmaz', async ({ page, ac, ag }) => {
+  const yazmalar = await kur(page, true);
+  const durum = ORNEK_DURUM();
+  durum.tezgahlar.find((t) => t.cihazAdi === 'ORN-T01')!.smartes = null;
+  durum.makineUyarilari = [
+    { cihazAdi: 'ORN-T01', isAcilmadan: null, bekleme: 'hata', beklemeMetni: 'Sayım yazılamadı; yeniden denenecek.' },
+    { cihazAdi: 'ORN-T05', isAcilmadan: { bas: '2026-12-08T08:40:00Z' }, bekleme: null, beklemeMetni: null },
+  ];
+  await page.route('**/api/tezgah-baglantisi/durum', (r) => r.fulfill({ json: durum }));
+  await page.route('**/api/tezgah-baglantisi/terminal/ORN-T05', (r) => r.fulfill({ json: { is: null, fark: null, tezgah: null, terminal: null, neden: null, ...ONAYLA } }));
+  await ac('/tezgah-baglantisi/terminal');
+  const kart = page.getByRole('button', { name: /ORN-T05/ });
+  await expect(kart.getByText('İş açılmadan çalışıyor')).toBeVisible();
+  await expect(page.getByRole('button', { name: /ORN-T01/ }).getByText('Sayım bekliyor')).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await kart.click();
+  await expect(page.getByRole('region', { name: 'Aktif iş' }).getByText(/İş açılmadan çalışıyor \(.+ itibarıyla\)/)).toBeVisible();
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(yazmalar).toEqual([]);
+  expect(ag.hatalar).toEqual([]);
+});

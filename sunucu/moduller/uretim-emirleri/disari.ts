@@ -913,8 +913,8 @@ export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';
 export { adimMakineSayimlariGetir as adimMakineSayimlari } from './sorgular/tezgah-terminali/sorgular.ts';
 // 4289 D3: makinede adımın kullanımları dar pencereyle (ilk kullanım başı, açık kullanımın kişisi) ve makinenin son kullanımı.
 export { makineAdimKullanimiGetir as makineAdimKullanimi, makineSonKullanimiGetir as makineSonKullanimi, type MakineAdimKullanimi } from './sorgular/tezgah-terminali/sorgular.ts';
-// 4289 D3 (Risk 2. tur): öncülü olmayan adımda (ilk adım, dal başı) aşım uyarısı yoktur; kalan = emir adedi × çarpan − sağlam ve karar bekleyen.
-// Öncülü olan adımda null (aşım uyarısı sınırı tutar).
+// 4289 D3 (Risk 2. tur): öncülü olmayan adımda (ilk adım, dal başı, bağımsız adım) aşım uyarısı yoktur; kalan = emir adedi × çarpan −
+// sağlam ve karar bekleyen. Öncülü olan adımda null (aşım uyarısı sınırı tutar).
 export async function dalBasiKalani(db: Db, isEmriId: number): Promise<number | null> {
   const d = await dalBasiDurumuGetir(db, isEmriId);
   if (d === null || d.onculVar) return null;

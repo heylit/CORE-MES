@@ -23,3 +23,7 @@ export const GECIS_ESIKLERI = { veriBoslugu: 0.02, sayacFarki: 0.01, enAzIs: 3, 
 // o bilgiyi hiç vermiyor; eksik sayılmaz.
 export const GECIS_OLCUTLERI = ['esleme', 'veri-boslugu', 'sayac-farki', 'program-eslesmesi', 'alarm-okunuyor', 'saat-farki', 'is-eslesmesi', 'uyusmazlik'] as const;
 export type GecisOlcutu = (typeof GECIS_OLCUTLERI)[number];
+
+// 4289 D3: Doğrudan kipte makinenin sayım yazımını bekleten neden (terminal durumu ve pano uyarısı).
+export const SAYIM_BEKLEMELERI = ['buyuk-fark', 'asim', 'kisi-yok', 'smartes', 'okuma-yok', 'sayac-sifirlandi', 'baska-makine', 'hata'] as const;
+export type SayimBeklemesi = (typeof SAYIM_BEKLEMELERI)[number];

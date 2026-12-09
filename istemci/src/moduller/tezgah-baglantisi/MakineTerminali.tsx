@@ -80,8 +80,12 @@ const ONAYLA_ACAR: readonly (TerminalDurumCevabi['bekleme'])[] = ['buyuk-fark', 
 // Yeniden dene yalnız deneme beklemesi alan nedenlerde anlamlıdır (ötekiler her turda kendiliğinden yeniden bakılır).
 const YENIDEN_DENENIR: readonly (TerminalDurumCevabi['bekleme'])[] = ['hata', 'asim', 'smartes'];
 export const FARK_YOK_NOTU = 'Onaylanacak fark yok.';
+// 4289 D4: pano kartı ve terminal üst satırı (sunucunun makine uyarısı).
+export const IS_ACILMADAN_METNI = 'İş açılmadan çalışıyor';
+export const SAYIM_BEKLIYOR_METNI = 'Sayım bekliyor';
+type MakineUyarisi = TezgahBaglantisiDurumCevabi['makineUyarilari'][number];
 
-function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDurumu; t: Tezgah | null }) {
+function IsBolmesi({ m, durum, t, uyari }: { m: SayimMakinesi | null; durum: MakineDurumu; t: Tezgah | null; uyari: MakineUyarisi | null }) {
   const is = m?.isler.find((i) => i.bitis === null) ?? null;
   const yetki = useYetki();
   const [pencere, pencereYaz] = useState<Pencereler>(null);
@@ -118,6 +122,9 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
   const kapat = () => pencereYaz(null);
   return (
     <CamYuzey duzen="sahne" etiket="Aktif iş">
+      {uyari?.isAcilmadan != null && (
+        <p className="tc-tzb-eski" role="alert">{`${IS_ACILMADAN_METNI} (${gunSaatMetni(uyari.isAcilmadan.bas)} itibarıyla). İşi Üretim Terminali'nden açın.`}</p>
+      )}
       {is === null
         ? <p className="tc-tzb-not">{durdu ? 'İş durdu. Tezgâh yeniden çalışınca "Devam" ile sürer.' : 'Bu tezgâhta terminalde açılmış iş yok. Tezgâh çalışırsa sayım işsiz artış olarak görünür.'}</p>
         : (
@@ -199,7 +206,9 @@ function DurusBolmesi({ m }: { m: DurusMakinesi | null }) {
 }
 
 // Pano: eşlenmiş bütün tezgâhlar küçük kart; karta basınca o tezgâhın terminali açılır.
-function Pano({ makineler, durum, durus, sec }: { makineler: SayimMakinesi[]; durum: Tezgah[]; durus: DurusMakinesi[]; sec: (c: string) => void }) {
+function Pano({ makineler, durum, durus, uyarilar, sec }: {
+  makineler: SayimMakinesi[]; durum: Tezgah[]; durus: DurusMakinesi[]; uyarilar: MakineUyarisi[]; sec: (c: string) => void;
+}) {
   return (
     <ul className="tc-tzb-mt-pano">
       {makineler.map((m) => {
@@ -207,6 +216,7 @@ function Pano({ makineler, durum, durus, sec }: { makineler: SayimMakinesi[]; du
         const d = t === null ? DURUM.bilinmiyor : DURUM[t.durum];
         const is = m.isler.find((i) => i.bitis === null) ?? null;
         const sorulacak = (durus.find((x) => x.cihazAdi === m.cihazAdi)?.adaylar ?? []).filter((a) => a.sinif === 'neden-sorulacak').length;
+        const u = uyarilar.find((x) => x.cihazAdi === m.cihazAdi) ?? null;
         return (
           <li key={m.cihazAdi}>
             <button type="button" className="tc-tzb-mt-pano-kart" data-durum={d.renk} onClick={() => sec(m.cihazAdi)}>
@@ -215,6 +225,8 @@ function Pano({ makineler, durum, durus, sec }: { makineler: SayimMakinesi[]; du
               <span className="tc-tzb-mono">{is === null ? 'İş yok' : `${is.isEmriNo ?? YOK} · OP ${is.op ?? YOK}`}</span>
               {is !== null && <span>Tezgâh {adetMetni(is.tezgahAdedi)} · operatör {adetMetni(is.saglam)}</span>}
               {sorulacak > 0 && <span className="tc-tzb-alt tc-tzb-eski">{sorulacak} duruşun nedeni sorulacak</span>}
+              {u?.isAcilmadan != null && <Rozet ton="uyari">{IS_ACILMADAN_METNI}</Rozet>}
+              {u?.bekleme != null && <Rozet ton="uyari">{SAYIM_BEKLIYOR_METNI}</Rozet>}
             </button>
           </li>
         );
@@ -250,7 +262,9 @@ export function MakineTerminali() {
         <SorguDurumu sorgu={sayim} baslik="Sayım" />
         {sayim.data && <Eksikler eksikler={sayim.data.eksikler} />}
         {sayim.data && secenekler.length === 0 && <p className="tc-tzb-not">Makineyle eşlenmiş tezgâh yok. Önce Eşleme bölümünde tezgâhı terminaldeki makineyle eşleyin.</p>}
-        {secili === null && secenekler.length > 0 && <Pano makineler={secenekler} durum={durum.data?.tezgahlar ?? []} durus={durus.data?.makineler ?? []} sec={sec} />}
+        {secili === null && secenekler.length > 0 && (
+          <Pano makineler={secenekler} durum={durum.data?.tezgahlar ?? []} durus={durus.data?.makineler ?? []} uyarilar={durum.data?.makineUyarilari ?? []} sec={sec} />
+        )}
         {secili !== null && (
           <>
             <div className="tc-tzb-mt-ust">
@@ -260,7 +274,7 @@ export function MakineTerminali() {
             <TerminalYerlesimi
               durum={renk}
               sol={<MakineBolmesi t={t} />}
-              orta={<IsBolmesi m={secili} durum={renk} t={t} />}
+              orta={<IsBolmesi m={secili} durum={renk} t={t} uyari={durum.data?.makineUyarilari.find((x) => x.cihazAdi === secili.cihazAdi) ?? null} />}
               sag={<DurusBolmesi m={dm} />}
               oran="orta-genis"
             />

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
-import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI } from './tezgah-deneme-sabitleri.ts';
+import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
 
@@ -186,7 +186,7 @@ export const terminalDurumCevabi = z.object({
   neden: z.string().nullable(),
   // 4289 D3: sayım yazımı kipi (Sistem Ayarları) ve Doğrudan kipte makinenin bekleme nedeni; bekleme yoksa null.
   kip: z.enum(['kapali', 'onayla', 'dogrudan']),
-  bekleme: z.enum(['buyuk-fark', 'asim', 'kisi-yok', 'smartes', 'okuma-yok', 'sayac-sifirlandi', 'baska-makine', 'hata']).nullable(),
+  bekleme: z.enum(SAYIM_BEKLEMELERI).nullable(),
   beklemeMetni: z.string().nullable(),
   hata: z.string().nullable(),
 });

@@ -16,6 +16,7 @@ import {
 } from './kurallar.ts';
 import type { GecmisKaydi, GecmisKategorisi, GecmisOgeDurumu, SatirSayaci, SuzulecekOge, TezgahOgeleriHaritasi, TezgahOgesi, TezgahOkumasi, TezgahOzeti } from './kurallar.ts';
 import * as s from './sorgular.ts';
+import { makineUyarilari } from './is-acilmadan.ts';
 
 // Alarm olayları (3811): okuma yazılınca açık olaylarla karşılaştırılır; bitenler kapanır, yeniler açılır. O anki iş emri okurken
 // makine kullanımından bulunur.
@@ -360,6 +361,8 @@ export async function durum(db: Db, istemci: TezgahIstemcisi | null, bellek: Tur
     sonOkuma,
     sonHata: bellek.sonHata,
     doluluk: await doluluk(db, bellek, simdi),
+    // 4289 D4: iş açılmadan çalışan tezgâh ve Doğrudan kipte bekleyen sayım (pano rozeti, terminal satırı).
+    makineUyarilari: await makineUyarilari(db, simdi),
     tezgahlar: satirlar.map((t) => {
       const m = koddan.get(t.cihazAdi.toLowerCase()) ?? null;
       const tanimli = tanimlilar.get(t.cihazAdi) ?? null;

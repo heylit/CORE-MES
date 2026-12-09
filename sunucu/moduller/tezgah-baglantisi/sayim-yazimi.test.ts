@@ -10,11 +10,14 @@ import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { TerminalDurumCevabi } from '#paylasilan/sozlesme/tezgah-deneme.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
+import { butunOlaylariVeEskiKademeleriAc } from '../bildirim/disari.ts';
+import type { TezgahBaglantisiDurumCevabi } from '#paylasilan/sozlesme/tezgah-baglantisi.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirSayim, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
-import { BUYUK_FARK_CEVRIMI, denemeBeklemesiMs, dogrudanKarari, SAYAC_SIFIRLANDI, sayimYazimiKipi } from './deneme-kurallar.ts';
+import { BUYUK_FARK_CEVRIMI, denemeBeklemesiMs, dogrudanKarari, isAcilmadan, SAYAC_SIFIRLANDI, sayimYazimiKipi } from './deneme-kurallar.ts';
+import { IS_ACILMADAN_TURU, isAcilmadanTuru, makineUyarilari, yeniIsAcilmadanBellegi } from './is-acilmadan.ts';
 import type { Artis } from './deneme-kurallar.ts';
 import { DOGRUDAN_YAZIYOR, dogrudanMakineleri, dogrudanTuru, KIP_KAPALI, makineyiYaz } from './sayim-yazimi.ts';
 import { eslemeYaz, sayacDegisimiYaz } from './sorgular.ts';
@@ -45,6 +48,18 @@ describe('Doğrudan kip kuralları (kart 4289 D3, saf)', () => {
   test('deneme beklemesi 1, 2, 4, 8, en çok 15 dakika; tanınmayan kip Onayla', () => {
     assert.deepEqual([1, 2, 3, 4, 5, 9].map((d) => denemeBeklemesiMs(d) / 60_000), [1, 2, 4, 8, 15, 15]);
     assert.deepEqual(['dogrudan', 'kapali', 'onayla', 'baska', null].map(sayimYazimiKipi), ['dogrudan', 'kapali', 'onayla', 'onayla', 'onayla']);
+  });
+  // 4289 D4 (plan satırı 46).
+  test('iş açılmadan çalışma: çalışıyor + son 5 dk üretim artışı + taze okuma + açık iş yok; başı ilk üretim artışı', () => {
+    const simdi = z('08:10').getTime();
+    const g = { durum: 'calisiyor', okumaTaze: true, acikIsVar: false, artislar: [art(2, 1), art(7, 1)], simdi };
+    assert.deepEqual(isAcilmadan(g), { bas: z('08:02').getTime() });
+    assert.equal(isAcilmadan({ ...g, artislar: [art(2, 1), art(7, 1, { uretim: false })] }), null, 'son 5 dk yalnız deneme/Dryrun');
+    assert.equal(isAcilmadan({ ...g, artislar: [art(7, 1, { uretim: false })] }), null);
+    assert.equal(isAcilmadan({ ...g, acikIsVar: true }), null);
+    assert.equal(isAcilmadan({ ...g, okumaTaze: false }), null);
+    assert.equal(isAcilmadan({ ...g, durum: 'bekliyor' }), null);
+    assert.equal(isAcilmadan({ ...g, artislar: [] }), null);
   });
 });
 
@@ -535,6 +550,23 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     assert.equal(onay.statusCode, 200, onay.body);
     assert.equal(await toplam(m), 4);
     assert.equal((await imlec(m))?.bekleme, null);
+    // Bağımsız adım (önceki adımı var ama ondan beslenmez): aşım uyarısı yoktur, sınır yine emir adedidir (Risk D3 2. tur notu, D4).
+    sira += 1;
+    const onceki = await yeniMakine(`ORN-MD-${String(sira)}`);
+    const cihaz = `ORN-D${String(sira).padStart(2, '0')}`;
+    const makineId = await yeniMakine(`ORN-MD-${String(sira)}C`);
+    const acilan = await emirAc([adim(onceki, 1), adim(makineId, 2, 'bagimsiz')], 3);
+    const b: Makine = { cihaz, makineId, emirId: acilan.uretimEmriId, isEmriId: acilan.isEmriIdleri[1]!, sayac: 100 };
+    await o().vt.tx((db) => emirBaslat(db, yonetici, b.emirId, [makineId], z('10:30').toISOString(), b.isEmriId));
+    await o().vt.tx(async (db) => {
+      await eslemeYaz(db, cihaz, { makineId, cevrimdeParca: 1, durusEsigiDk: 5 }, yoneticiId);
+      await sayacDegisimiYaz(db, cihaz, z('10:29'), null, b.sayac, BICIM);
+    });
+    await tazeTur('10:31');
+    await artir(b, '10:32', 4);
+    await tazeTur('10:33');
+    assert.equal(await toplam(b), 0, 'emir adedi 3, artış 4');
+    assert.equal((await imlec(b))?.bekleme, 'asim');
   });
 
   test('Yeniden dene ucu: terminal.uret ister, istek kimliği tekrarı tek kez işler', async () => {
@@ -552,5 +584,53 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     await kip('onayla');
     const onaylada = await komut('yonetici', m.cihaz, 'yeniden-dene');
     assert.equal(onaylada.statusCode, 409, onaylada.body);
+  });
+  // 4289 D4 (plan satırları 47, 48 sunucu tarafı): olay başına tek bildirim, iş açılınca kapanır; pano uyarısı durum cevabında.
+  test('iş açılmadan çalışan tezgâh: uyarı ve tek bildirim; Dryrun, duran ve eski okumalı tezgâh uyarmaz; iş açılınca bildirim kapanır', async () => {
+    await kip('onayla');
+    await o().vt.tx((db) => butunOlaylariVeEskiKademeleriAc(db, yoneticiId));
+    const yeni = async (cihaz: string) => {
+      sira += 1;
+      const makineId = await yeniMakine(`ORN-MA-${String(sira)}`);
+      await o().vt.tx(async (db) => {
+        await eslemeYaz(db, cihaz, { makineId, cevrimdeParca: 1, durusEsigiDk: 5 }, yoneticiId);
+        await sayacDegisimiYaz(db, cihaz, z('11:59'), null, 100, BICIM);
+      });
+      return { cihaz, makineId, emirId: 0, isEmriId: 0, sayac: 100 } satisfies Makine;
+    };
+    const a = await yeni('ORN-DA1');
+    const d = await yeni('ORN-DA2');
+    const k = await yeni('ORN-DA3');
+    await artir(a, '12:01');
+    await artir(a, '12:04');
+    await artir(d, '12:04', 1, { dryrun: true });
+    await artir(k, '12:04');
+    await tazeTur('12:05');
+    await o().sahip.sorgu("UPDATE tezgah_okuma SET durum = 'bekliyor' WHERE cihaz_adi = $1", [k.cihaz]);
+    const bellek = yeniIsAcilmadanBellegi();
+    const bildirimler = () => o().sahip.sorgu<{ okundu: Date | null }>('SELECT okundu FROM bildirim_kaydi WHERE tur = $1 AND kisi_id = $2', [IS_ACILMADAN_TURU, yoneticiId]);
+    assert.deepEqual(await isAcilmadanTuru(o().vt, z('12:05'), bellek), { yeni: 1, kapanan: 0 });
+    assert.equal((await bildirimler()).length, 1);
+    // Durum ucu gerçek saatle okur (ORN okumaları eski): uç alanı taşır, değeri sabit anla servisten.
+    const c = await app.inject({ method: 'GET', url: '/api/tezgah-baglantisi/durum', headers: { cookie: cerez.get('yonetici') ?? '' } });
+    assert.equal(c.statusCode, 200, c.body);
+    assert.ok(Array.isArray(c.json<TezgahBaglantisiDurumCevabi>().makineUyarilari));
+    const uyarilar = (await o().vt.tx((db) => makineUyarilari(db, z('12:05')))).filter((u) => u.cihazAdi.startsWith('ORN-DA'));
+    assert.deepEqual(uyarilar.map((u) => [u.cihazAdi, u.isAcilmadan === null ? null : Date.parse(u.isAcilmadan.bas)]), [['ORN-DA1', z('12:01').getTime()]]);
+    // Aynı olay ikinci turda yeniden bildirilmez.
+    await artir(a, '12:06');
+    await tazeTur('12:07');
+    assert.deepEqual(await isAcilmadanTuru(o().vt, z('12:07'), bellek), { yeni: 0, kapanan: 0 });
+    assert.equal((await bildirimler()).length, 1);
+    // Eski okuma uyarmaz (boş veri).
+    await o().sahip.sorgu('UPDATE tezgah_okuma SET okundu = $2 WHERE cihaz_adi = $1', [a.cihaz, z('12:00')]);
+    assert.deepEqual(await isAcilmadanTuru(o().vt, z('12:07'), yeniIsAcilmadanBellegi()), { yeni: 0, kapanan: 0 });
+    // İş açılınca bildirim kapanır, uyarı kalkar.
+    await tazeTur('12:08');
+    const acilan = await emirAc([adim(a.makineId)]);
+    await o().vt.tx((db) => emirBaslat(db, yonetici, acilan.uretimEmriId, [a.makineId], z('12:08').toISOString(), acilan.isEmriIdleri[0]));
+    assert.deepEqual(await isAcilmadanTuru(o().vt, z('12:08:30'), bellek), { yeni: 0, kapanan: 1 });
+    assert.ok((await bildirimler())[0]?.okundu instanceof Date, 'bildirim kapandı');
+    assert.deepEqual((await o().vt.tx((db) => makineUyarilari(db, z('12:08:30')))).filter((u) => u.cihazAdi.startsWith('ORN-DA')), []);
   });
 });

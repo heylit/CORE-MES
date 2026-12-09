@@ -30,6 +30,7 @@ export const ORNEK_DURUM = (): TezgahBaglantisiDurumCevabi => ({
       okundu: once(1700), eski: true, smartes: { durum: 'kapali', durumKodu: null, tanimliSayacFarki: null, program: null, sayac: null, isMiliHizi: null, isMiliYuku: null, okundu: once(30) },
     }),
   ],
+  makineUyarilari: [],
 });
 
 // Heidenhain (LSV2) makinesi: oranlar hız değildir, iş mili hızı ve yükü gelmez; sayaç için PLC yetkisi yok.
