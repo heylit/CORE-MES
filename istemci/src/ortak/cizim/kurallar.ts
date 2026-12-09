@@ -453,7 +453,7 @@ export const paketCalismasi = (p: PaketOzeti, bos: Calisma): Calisma => ({
 
 // Tanı katmanının bölge sınıfları: ad ve renk sınıfı (tc-ay5-z-<anahtar>).
 export const BOLGE_SINIFLARI = {
-  dim: 'Ölçü', table: 'Antet / tablo', border: 'Pafta kenarı', notes: 'Not', prose: 'Açıklama', stack: 'Üst üste', none: 'Ölçü değil',
+  dim: 'Ölçü', table: 'Antet / tablo', border: 'Pafta kenarı', notes: 'Not', prose: 'Açıklama', stack: 'Üst üste', sinif: 'Sınıf işareti', none: 'Ölçü değil',
 } as const;
 export type BolgeSinifi = keyof typeof BOLGE_SINIFLARI;
 export const bolgeSinifi = (z: string): BolgeSinifi => (Object.hasOwn(BOLGE_SINIFLARI, z) ? z as BolgeSinifi : 'none');
