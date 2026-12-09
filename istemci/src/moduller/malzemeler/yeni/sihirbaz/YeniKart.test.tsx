@@ -561,7 +561,8 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     expect(within(raf).getAllByText('ORN-2045-01 · Rev B')).toHaveLength(2);
     expect(yukleme.cagrilar).toHaveLength(0);
     fireEvent.click(within(raf).getByRole('button', { name: 'ORN-2045-01_Rev-B.step kaldır' }));
-    fireEvent.change(girdi, { target: { files: [new File(['y'], 'ORN-2045-01_Rev-B.step')] } });
+    // 4343 a: ikinci STEP'i sunucu taslak bırakır (ilk model yayında); raf onu Taslak gösterir.
+    fireEvent.change(girdi, { target: { files: [new File(['y'], 'ORN-2045-01_Rev-B.step'), new File(['t'], 'TASLAK-ORN-2045-02.step')] } });
     // 3479: dosya başına no ve revizyon karttan dolu açılır; düzenlenen yalnız o dosyayla gider, "Karttan al" geri döndürür.
     const pdfKare = within(resimGrubu).getByRole('listitem', { name: 'ORN-2045-01_Rev-B.pdf' });
     fireEvent.click(within(pdfKare).getByRole('button', { name: 'ORN-2045-01_Rev-B.pdf teknik resim no ve revizyonu düzenle' }));
@@ -576,14 +577,16 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     expect(within(pdfKare).getByText('ORN-2045-01 · Rev C')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Kataloğa kaydet' }));
-    await waitFor(() => { expect(yukleme.cagrilar).toHaveLength(2); });
-    expect(yukleme.cagrilar.map((c) => [c.no, c.ad, c.g])).toEqual([
+    await waitFor(() => { expect(yukleme.cagrilar).toHaveLength(3); });
+    expect(yukleme.cagrilar.slice(0, 2).map((c) => [c.no, c.ad, c.g])).toEqual([
       [100, 'ORN-2045-01_Rev-B.pdf', { tur: 'teknik-resim', resimNo: 'ORN-2045-01', antetRev: 'C', acilis: true }],
       [100, 'ORN-2045-01_Rev-B.step', { tur: '3b-model', resimNo: 'ORN-2045-01', antetRev: 'B', acilis: true }],
     ]);
-    // 4343 a: açılışta STEP de PDF gibi yayına girer.
+    expect(yukleme.cagrilar[2]?.ad).toBe('TASLAK-ORN-2045-02.step');
+    // 4343 a: açılışta STEP de PDF gibi yayına girer; rozet sunucunun durumudur (taslak bırakılan Taslak).
     expect(await within(raf).findAllByText('Yayında')).toHaveLength(2);
-    expect(within(raf).queryByText('Taslak')).toBeNull();
+    expect(within(within(raf).getByRole('listitem', { name: 'TASLAK-ORN-2045-02.step' })).getByText('Taslak')).toBeTruthy();
+    expect(within(raf).getAllByText('Taslak')).toHaveLength(1);
     expect(within(raf).queryByRole('button', { name: /kaldır/ })).toBeNull();
     expect(within(raf).queryByLabelText(/ seç \(/)).toBeNull();
   });

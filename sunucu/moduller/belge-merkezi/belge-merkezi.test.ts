@@ -995,6 +995,8 @@ describe('çizim merkezi (gerçek PostgreSQL, gerçek giriş)', () => {
       const ikinci = await kartAc();
       c = await malzemeBelgesiEkle(malzemeci, ikinci, '3b-model', step());
       assert.equal(durum(c), 'taslak', 'sonradan eklenen 3B model taslak (3028 b)');
+      c = await malzemeBelgesiEkle(malzemeci, ikinci, '3b-model', step(), { acilis: true });
+      assert.equal(durum(c), 'taslak', 'taslak model varken açılış işareti yeni modeli ilk model diye yayına almaz (Risk n1)');
       c = await malzemeBelgesiEkle(malzemeci, ikinci, 'fotograf', png(), { acilis: true });
       assert.equal(c.json<MalzemeBelgeleriCevabi>().belgeler.find((b) => b.tur === 'fotograf')?.revizyonlar[0]?.durum, 'yayinda', 'işaret öteki türleri değiştirmez');
       assert.equal((await malzemeBelgesiEkle(operator, ikinci, '3b-model', step(), { acilis: true })).statusCode, 403, 'yetki değişmez');

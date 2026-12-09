@@ -530,11 +530,12 @@ export async function malzemeBelgeEkle(
   return malzemeBelgeleri(db, no);
 }
 
-// 4343 a: malzeme açılışında (çizim rafı) yüklenen STEP, teknik resim gibi yayına girer; yalnız malzemenin yayında 3B modeli yoksa (ilk model):
-// yürürlükteki bir modelin yerine geçemez. Sonradan eklenen 3B model ve 3D Atölyesi taslak kalır (3028 b).
+// 4343 a: malzeme açılışında (çizim rafı) yüklenen STEP, teknik resim gibi yayına girer; yalnız malzemenin hiç 3B modeli yoksa (taslak dahil;
+// yeni belge bu denetimden sonra bağlanır): açılış işareti istemcinin beyanıdır, sonradan eklenen modeli ilk model diye yayına alamaz ve
+// yürürlükteki bir modelin yerine geçemez (Risk n1). Sonradan eklenen 3B model ve 3D Atölyesi taslak kalır (3028 b).
 async function acilistaModelYayinda(db: Db, no: number, g: Pick<MalzemeBelgeEkleGovdesi, 'tur' | 'acilis'>): Promise<boolean> {
   if (g.acilis !== true || g.tur !== '3b-model') return false;
-  return !(await sorgular.malzemeninBelgeRevizyonlari(db, no, '3b-model')).some((r) => r.durum !== 'taslak');
+  return (await sorgular.malzemeninBelgeRevizyonlari(db, no, '3b-model')).length === 0;
 }
 
 export async function malzemeRevizyonEkle(
