@@ -151,6 +151,8 @@ export const adimGirdisi = z.object({
   // 3708: fason adımın kontrolü; gelmeyen alan adımın kayıtlı seçimini korur (yeni adımda GKK). Muayene süresi yalnız kaynağında muayenede (saat).
   kontrolTuru: z.enum(FASON_KONTROLLERI).optional(),
   muayeneSuresiSaat: z.number().positive('Muayene süresi sıfırdan büyük olmalı.').max(999).nullable().optional(),
+  // 4298: fason sonrası kontrol dış adımı (GKK ya da kaynağında muayene tipi; kaynaksız, süresiz, günlü). Gelmeyen alan kayıtlı seçimi korur.
+  kontrolDisi: z.boolean().optional(),
   // Gelmeyen dal ve birleşen (alanı bilmeyen eski görünüm) adımın kayıtlı değerini korur; yeni adımda ana hat, birleştirme yok.
   dal: dalAdi.nullable().optional(),
   birlesen: z.array(dalAdi).max(26).optional(),
@@ -158,6 +160,10 @@ export const adimGirdisi = z.object({
   adetCarpani: z.number().int().min(1, 'Adet çarpanı en az 1.').max(1000, 'Adet çarpanı en çok 1000.').nullable().optional(),
   // Tezgâhın bir çevrimde işlediği parça (3814 a); birim süre parça başı kalır. Gelmeyen alan kayıtlı değeri korur, yeni adımda 1.
   cevrimdeParca: z.number().int('Çevrimde parça tam sayı olmalı.').min(1, 'Çevrimde parça en az 1.').max(1000, 'Çevrimde parça en çok 1000.').optional(),
+  // 4248 R: varsayılan giriş ve çıkış yeri (stok konumu; boş = istasyonun yeri). Gelmeyen alan kayıtlı değeri korur. Kabul, karantina, fason ve
+  // yolda konumu seçilemez (sunucu denetler).
+  girisKonumId: KIMLIK.nullable().optional(),
+  cikisKonumId: KIMLIK.nullable().optional(),
   // Hazırlık bölümü (1310 a): ayarSuresiDk = hazırlık + ayar olarak sunucuda hesaplanır. Gelmeyen bölüm (eski görünüm) yalnız toplamı yollar;
   // ayar kapalıyken gelen ayar süresi yok sayılır.
   hazirlikDk: sure(99_999).nullable().optional(),
@@ -278,6 +284,7 @@ export const adimSemasi = z.object({
   ilkParca: z.enum(ILK_PARCA_SECIMLERI),
   kontrolTuru: z.enum(FASON_KONTROLLERI),
   muayeneSuresiSaat: ondalikMetinSemasi.nullable(),
+  kontrolDisi: z.boolean(),
   // ayarSuresiDk toplamdır: hazırlık + (ayar işaretliyse) ayar.
   hazirlikDk: ondalikMetinSemasi.nullable(),
   ayar: z.boolean(),
@@ -287,6 +294,9 @@ export const adimSemasi = z.object({
   // Boş: 1 (ana hat ve çarpansız dal adımı).
   adetCarpani: z.number().int().nullable(),
   cevrimdeParca: z.number().int(),
+  // 4248 R: varsayılan giriş ve çıkış yeri; boş = istasyonun yeri. İsteğe bağlı: sunucu her zaman yazar.
+  girisKonumId: KIMLIK.nullable().optional(),
+  cikisKonumId: KIMLIK.nullable().optional(),
   // Türetilmiş öncüller: null tek hatlı rotadır (bağımlılık kuralı), boş dizi hiçbir adımı beklemez.
   onculler: z.array(oncul).nullable(),
   adaylar: z.array(z.object({
@@ -756,7 +766,11 @@ export type PatlatmaCevabi = z.output<typeof patlatmaCevabi>;
 // Patlatma kurulamazsa (döngü, katman sınırı) `ileti` dolu, düğümler boştur. Kurulur ama çok katmanlı emir açılamazsa (kesirli ya da 1000 üstü
 // kök başına adet, uzun dal adı) `engel` doludur; düğümler yine gösterilir. Emir op numarası alt düğümlerde açılıştakiyle aynıdır.
 // 2557: önizleme sipariş miktarıyla da hesaplanır (boş: 1); her sayı kökün 1 adedi için ve bu miktar için verilir.
-export const patlatmaOnizlemeSorgusu = z.object({ miktar: z.coerce.number<number>().int().positive().max(1_000_000).prefault(1) });
+// 4309: seviye verilirse patlatma o katta durur; altındaki parça açılmaz, tüketen adımın girdisi kalır. Boş: bütün katlar.
+export const patlatmaOnizlemeSorgusu = z.object({
+  miktar: z.coerce.number<number>().int().positive().max(1_000_000).prefault(1),
+  seviye: z.coerce.number<number>().int().min(1).max(5).optional(),
+});
 const onizlemeMiktari = z.object({ kokBasina: ondalikMetinSemasi, siparis: ondalikMetinSemasi });
 // 2610 a: ara adımın çıktısı. Çıktı kartlı adımda kart o karttır ve statu null; statülü adımda kart statüdeki taşınan malzemedir. statu null:
 // statü henüz açılmadı (hiç sayım yok). stok: statüdeki (çıktı kartında statüsüz) bakiye; toplam bütün kalite, planaSayilan yalnız plana sayılan
@@ -771,6 +785,10 @@ export const patlatmaOnizlemeCevabi = z.object({
   miktar: ondalikMetinSemasi,
   ileti: z.string().nullable(),
   engel: z.string().nullable(),
+  // 4309: derinlik ağacın tamamının en derin katıdır (alt parçasız ürün 0; ileti varken null). seviye uygulanan sınırdır: istenmediyse ya da
+  // derinlikten küçük değilse (hiçbir parça kesilmez) null.
+  derinlik: z.number().int().min(0).nullable(),
+  seviye: z.number().int().min(1).nullable(),
   dugumler: z.array(z.object({
     dugum: DUGUM_YOLU,
     // Emirdeki dal adı ("K1.2"); kök null.
@@ -798,19 +816,22 @@ export const patlatmaOnizlemeCevabi = z.object({
       // Ara halde statülü kart ve stoğu (2610 a); ürün adımında ve çıktısı çözülemeyen adımda null.
       araHal: araHalSemasi.nullable(),
       // Girenler rotadaki bileşenlerdir; altDugum dolu olan alt düğümün ürünüdür, stoktan gelmez. miktar ve fireYuzde rotadaki gibi bir adet içindir.
+      // kesildi: rotası olan alt parça seviye sınırı yüzünden açılmadı; tek kalem girdi olarak stoktan gelir (rotasız bileşende false).
       girenler: z.array(z.object({
-        malzeme: urunOzeti, altDugum: DUGUM_YOLU.nullable(), miktar: ondalikMetinSemasi, fireYuzde: ondalikMetinSemasi, toplam: onizlemeMiktari.nullable(),
+        malzeme: urunOzeti, altDugum: DUGUM_YOLU.nullable(), kesildi: z.boolean(), miktar: ondalikMetinSemasi, fireYuzde: ondalikMetinSemasi,
+        toplam: onizlemeMiktari.nullable(),
       })),
       yanUrunler: z.array(z.object({ malzeme: urunOzeti, miktar: ondalikMetinSemasi, toplam: onizlemeMiktari.nullable() })),
       // 3960: rotada adıma girilen ayrıntı (patlamış rota tablosu). Rota revizyonu ayrıntısındaki adımla aynı alanlar; teorik süre sipariş
       // miktarında düğümün adedi içindir. Şartname yalnız bağdır (kod, ad); değerler adım ekranındadır. Adım rotada bulunamazsa null.
       ayrinti: adimSemasi.pick({
         operasyonTipi: true, hazirlikDk: true, ayarSuresiDk: true, birimSureDk: true, islemSuresiDk: true, degisimSuresiDk: true, teorikSureDk: true,
-        terminGun: true, firePayiYuzde: true, cevrimdeParca: true, kontrolTuru: true, ilkParca: true, ekipman: true, talimat: true,
+        terminGun: true, firePayiYuzde: true, cevrimdeParca: true, kontrolTuru: true, kontrolDisi: true, ilkParca: true, ekipman: true, talimat: true,
       }).extend({ sartnameler: z.array(z.object({ id: KIMLIK, kod: z.string(), ad: z.string() })) }).nullable(),
     })),
   })),
-  // Stoktan gelen girenlerin malzeme başına toplamı (alt düğüm ürünleri hariç); engelde ya da ileti varken boş.
+  // Stoktan gelen girenlerin malzeme başına toplamı (açılan alt düğüm ürünleri hariç, seviye sınırıyla kesilen parçalar dahil); engelde ya da
+  // ileti varken boş.
   hammaddeToplami: z.array(z.object({ malzeme: urunOzeti, toplam: onizlemeMiktari })),
 });
 export type PatlatmaOnizlemeCevabi = z.output<typeof patlatmaOnizlemeCevabi>;

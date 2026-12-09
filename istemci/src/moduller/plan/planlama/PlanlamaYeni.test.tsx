@@ -1,14 +1,26 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { YENI_EKRAN_ILETISI } from '../../../ortak/rota/yeni-ekran.tsx';
 import { MALIYET_ANAHTARLARI, ONERILEN_IKINCI_MENU } from '../planlama-menusu.ts';
 import { GORUNUM_KAYITLARI } from './gorunumler.ts';
+import { KOKPITTE_KUR_NOTU } from './kokpitte.ts';
 import { CALISMA_KAYDI, KAPISIZ, MALIYETSIZ, PLANLAMASIZ, YONETICI, ac, sunucuKur } from './test-ortak.tsx';
 
 // Testler yer tutucu metnine bağlı değildir: görünüm kabın `data-gorunum`'undan, şerit sekmelerden okunur (parça teslim edilince değişmezler).
 const MENU = ONERILEN_IKINCI_MENU.gruplar[0].maddeler;
+// Ayrı rotalı raporlar dışındaki her madde iskeletin görünümüdür (4246).
+const RAPORLAR: readonly string[] = ['raporlar'];
+interface Madde { anahtar: string; baslik: string; islem: string; bolumler?: readonly { anahtar: string }[] }
+const TUM_MADDELER = ONERILEN_IKINCI_MENU.gruplar.flatMap((g): readonly Madde[] => g.maddeler);
 const kap = () => document.querySelector('[data-gorunum]');
 
+// Sekmeli sayfaların bölümleri aynı parçadan yüklenir (Siparişler ve Termin riski siparis/index'ten). Bir test bittiğinde parça hâlâ
+// yükleniyorsa sonraki testin aynı parçayı istemesi test koşucusunda (vitest modül yükleyicisi) yarım modül döndürebilir; tarayıcıda olmaz.
+// Parçalar testlerden önce bir kez yüklenir.
+beforeAll(async () => {
+  await Promise.all([import('./bolumlu-sayfalar.tsx'), import('./siparis/index.tsx'), import('./sevkiyat/index.tsx'), import('./malzeme/index.tsx'),
+    import('./maliyet/index.tsx'), import('./ufuk/index.tsx')]);
+}, 30000);
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('PlanlamaYeni', () => {
@@ -17,7 +29,9 @@ describe('PlanlamaYeni', () => {
     ac('/plan/plan');
     await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('plan'); }, { timeout: 10000 });
     expect(screen.getByTestId('adres').textContent).toBe('/plan/plan');
-    expect(GORUNUM_KAYITLARI.map((k) => k.baslik)).toEqual([...MENU.map((m) => m.baslik), 'Planlama ayarları']);
+    // Motor menüde değildir (4246): görünümü menünün sonunda menü dışı kayıttır, adresi yine açılır.
+    expect(GORUNUM_KAYITLARI.map((k) => k.baslik)).toEqual([...TUM_MADDELER.filter((m) => !RAPORLAR.includes(m.anahtar)).map((m) => m.baslik), 'Motor tahtası']);
+    expect(TUM_MADDELER.map((m) => m.anahtar)).not.toContain('plan');
     expect(istekler.filter((i) => !i.startsWith('GET'))).toEqual([]);
     expect(istekler).toEqual(expect.arrayContaining(['GET /recete-rota/ben', 'GET /recete-rota/kayitlar', 'GET /plan/planlama-kaynagi', 'GET /plan/senaryolar']));
   }, 20000);
@@ -60,6 +74,40 @@ describe('PlanlamaYeni', () => {
     expect(screen.getAllByRole('toolbar', { name: 'Plan çubuğu' })).toHaveLength(1);
   }, 20000);
 
+  it('4246: Siparişler, Malzeme ve Maliyet sekmeli maddedir; eski adres yeni sekmesini açar, sekme adresi değiştirir', async () => {
+    for (const eski of ['ysiparis', 'sevkiyat', 'malzplan', 'terminler', 'maliyet', 'giderler', 'denge']) expect(MENU.map((m) => m.anahtar as string)).not.toContain(eski);
+    sunucuKur(YONETICI);
+    ac('/plan/terminler');
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/malzeme'); }, { timeout: 10000 });
+    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('terminler'); }, { timeout: 10000 });
+    const sekmeler = await screen.findByRole('tablist', { name: 'Malzeme bölümleri' }, { timeout: 10000 });
+    expect(within(sekmeler).getByRole('tab', { name: /Malzeme ve fason terminleri/ }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(within(sekmeler).getByRole('tab', { name: /İhtiyaç ve satın alma/ }));
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/malzeme'); }, { timeout: 10000 });
+    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('malzplan'); }, { timeout: 10000 });
+    cleanup(); vi.unstubAllGlobals();
+    sunucuKur(YONETICI);
+    ac('/plan/giderler');
+    await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('giderler'); }, { timeout: 10000 });
+    expect(await screen.findByRole('tablist', { name: 'Maliyet bölümleri' }, { timeout: 10000 })).toBeTruthy();
+  }, 30000);
+
+  // 4246: Plan Kokpit'te kurulur; boş sayfalardaki "Planı kur" salt okunur Motor'a değil Kokpit'e gider.
+  it("4246: Siparişler, Terminler ve Termin ve kâr'da Planı kur Kokpit'i açar", async () => {
+    for (const [adres, parca] of [['/plan/siparisler', 'ysiparis'], ['/plan/malzeme?bolum=terminler', 'terminler'], ['/plan/maliyetler?bolum=denge', 'denge']] as const) {
+      sunucuKur(YONETICI);
+      ac(adres);
+      const kap_ = await waitFor(() => { const e = document.querySelector<HTMLElement>(`[data-parca="${parca}"]`); expect(e).not.toBeNull(); return e!; }, { timeout: 10000 });
+      const kur = within(kap_).getByRole('button', { name: 'Planı kur' });
+      // Düğme planı kendisi kurmaz; ipucu Kokpit'e gittiğini söyler (Arayüz D4a).
+      expect(kur.getAttribute('title')).toBe(KOKPITTE_KUR_NOTU);
+      fireEvent.click(kur);
+      await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan'); }, { timeout: 10000 });
+      await waitFor(() => { expect(kap()?.getAttribute('data-gorunum')).toBe('kokpit'); }, { timeout: 10000 });
+      cleanup(); vi.unstubAllGlobals();
+    }
+  }, 40000);
+
   it('3038: Kapasite tek menü maddesidir; eski Ek mesai, Fason, Ufuk ve Yıllık plan adresleri onun bölümünü açar, bölüm sekmeyle değişir', async () => {
     expect(MENU.map((m) => m.anahtar)).toContain('kapasite');
     for (const eski of ['mesaiplan', 'fasonplan', 'ufuk', 'yillik']) expect(MENU.map((m) => m.anahtar as string)).not.toContain(eski);
@@ -84,7 +132,11 @@ describe('PlanlamaYeni', () => {
     sunucuKur(MALIYETSIZ);
     ac('/plan/maliyet');
     expect(await screen.findByText('Bu sayfayı görme yetkiniz yok.', {}, { timeout: 10000 })).toBeTruthy();
-    for (const a of MALIYET_ANAHTARLARI) expect(MENU.find((m) => m.anahtar === a)?.islem).toBe('finans.maliyet-oku');
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/plan/maliyetler'); }, { timeout: 10000 });
+    // Maliyet maddesi ve sekmeleri (4246) maliyet okuması ister.
+    for (const a of MALIYET_ANAHTARLARI) {
+      expect(TUM_MADDELER.find((m) => m.anahtar === a || m.bolumler?.some((b) => b.anahtar === a) === true)?.islem).toBe('finans.maliyet-oku');
+    }
   }, 20000);
 
   it('planlama okuması olmayan kişi ekranı açamaz ve hiçbir planlama ucunu sormaz', async () => {

@@ -10,7 +10,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 // Kodlar, numaralar ve kişi uydurmadır.
 const satir = (ek: Partial<TerminTakipSatiri>): TerminTakipSatiri => ({
   anahtar: 'malzeme:11', tur: 'malzeme', malzemeNo: 11, kod: 'HM-DEN-00001', ad: 'Deneme mil', birim: 'kg', ihtiyacMiktari: '120', gerekenTarih: '2026-11-06',
-  emirler: ['UE-DEN-001', 'UE-DEN-002'], karsilayanlar: [], karsilanan: '0', eksik: '120', karsilayanTarih: null, elleTermin: null, durum: 'termin_bekleniyor', ...ek,
+  emirler: ['UE-DEN-001', 'UE-DEN-002'], karsilayanlar: [], karsilanan: '0', eksik: '120', karsilayanTarih: null, elleTermin: null, durum: 'termin_bekleniyor', erkenGun: null, ...ek,
 });
 const siparis = (ek: Partial<TerminKarsilayani>): TerminKarsilayani => ({
   tur: 'siparis', talepId: '00000000-0000-4000-8000-000000000001', talepNo: 'ST-DEN-001', talepDurumu: 'siparis_verildi', teklifId: null,
@@ -187,5 +187,22 @@ describe('Termin takibi (2433)', () => {
     fireEvent.change(within(screen.getByRole('dialog')).getByLabelText(/^Termin$/), { target: { value: '2026-11-04' } });
     fireEvent.click(screen.getByRole('button', { name: /Kaydet/ }));
     expect((await screen.findByRole('alert')).textContent).toContain('başka biri');
+  });
+
+  it('4321: erken geliyor bilgi tonunda gün sayısıyla; sorunlu sayılmaz, kendi sekmesinde sonda rozetsiz sayıyla; dar ekran için kalem altında da', async () => {
+    ac([...KARISIK, satir({ anahtar: 'i', kod: 'HM-DEN-I', durum: 'erken_geliyor', erkenGun: 12, karsilayanlar: [siparis({ siparisNo: 'SP-DEN-009', tarih: '2026-11-18' })], eksik: '0', karsilayanTarih: '2026-11-18', gerekenTarih: '2026-11-30' })]);
+    const t = await tablo();
+    expect(within(t).queryByText('HM-DEN-I')).toBeNull();
+    expect(within(screen.getByRole('tab', { name: /Sorunlu/ })).getByText('5')).toBeTruthy();
+    const sekmeler = screen.getAllByRole('tab').map((x) => x.textContent ?? '');
+    expect(sekmeler.at(-2)).toBe('Erken · 1');
+    expect(within(screen.getByRole('tab', { name: /^Erken/ })).queryByText(/^\d+$/)).toBeNull();
+    fireEvent.click(screen.getByRole('tab', { name: /^Erken/ }));
+    const e = await tablo();
+    expect(within(e).queryByText('HM-DEN-A')).toBeNull();
+    const rozetler = within(satirOf('HM-DEN-I')).getAllByText('12 gün erken');
+    expect(rozetler).toHaveLength(2);
+    expect(rozetler.every((r) => r.closest('.tc-rozet')?.className.includes('bilgi'))).toBe(true);
+    expect(rozetler.filter((r) => r.closest('.sa-tt-dar') !== null)).toHaveLength(1);
   });
 });

@@ -189,7 +189,7 @@ describe('uretim-emirleri hazırlık görevi (3396, gerçek PostgreSQL)', () => 
     assert.equal(v.acikGorev, 0);
     const sb = v.sablonlar.find((x) => x.id === sablonId);
     assert.equal(sb?.dogacak, 3);
-    assert.match(sb?.ozet ?? '', /^CNC kurulumu, Boya onayı \(emir başına tek görev, 2 iş emri adım\) ve emir başına Çizim/);
+    assert.match(sb?.ozet ?? '', /^NC program, Boya onayı \(emir başına tek görev, 2 iş emri adım\) ve emir başına Çizim/);
     assert.ok(v.projeler.some((x) => x.id === projeId));
   });
 
@@ -214,11 +214,11 @@ describe('uretim-emirleri hazırlık görevi (3396, gerçek PostgreSQL)', () => 
     const v = c.json<{ sablonlar: { id: number; dogacak: number; ozet: string }[] }>().sablonlar;
     const al = (id: number) => v.find((x) => x.id === id);
     assert.equal(al(turde)?.dogacak, 1, 'seri emirde yalnız FAI olan CNC kalemi sayılmaz');
-    assert.doesNotMatch(al(turde)?.ozet ?? '', /CNC/);
+    assert.doesNotMatch(al(turde)?.ozet ?? '', /NC program/);
     assert.equal(al(uyan)?.dogacak, 1);
-    assert.match(al(uyan)?.ozet ?? '', /CNC kurulumu \(emir başına tek görev, 2 iş emri adım\)/);
+    assert.match(al(uyan)?.ozet ?? '', /NC program \(emir başına tek görev, 2 iş emri adım\)/);
     assert.equal(al(uymayan)?.dogacak, 1, 'operasyonu uymayan CNC sayılmaz, çizim sayılır');
-    assert.doesNotMatch(al(uymayan)?.ozet ?? '', /CNC/);
+    assert.doesNotMatch(al(uymayan)?.ozet ?? '', /NC program/);
   });
 
   test('Proje > Hazırlık: deneme hiçbir şey yazmaz ve alıcıyı rol üye sayısıyla verir; dağıt aynı sayıda görev açar; matris hücreleri görevden', async () => {
@@ -364,13 +364,14 @@ describe('uretim-emirleri hazırlık görevi (3396, gerçek PostgreSQL)', () => 
     assert.equal(d.durum, 200, JSON.stringify(d.govde));
     assert.deepEqual([d.govde.gorevSayisi, d.govde.atanmamis], [3, 2], 'cnc rolde; ozel-a ve çizim atanmamış');
     assert.equal(d.govde.toplamKisi, 1, 'toplam kişi rolün tek üyesi; atanmamış görev kişi saymaz');
-    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hazirlik_maddesi DROP CONSTRAINT uretim_emirleri_hazirlik_maddesi_durduran_kilit');
+    await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hazirlik_maddesi DROP CONSTRAINT uretim_emirleri_hazirlik_maddesi_durduran_kilit, DROP CONSTRAINT uretim_emirleri_hazirlik_maddesi_kapanmaz');
     try {
       await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = false WHERE kod = 'cnc'");
       assert.equal((await dagitIstek(proje, sablon, true)).govde.gorevSayisi, 3, 'durduran madde kapatılamaz sayılır');
     } finally {
       await o().sahip.sorgu("UPDATE uretim_emirleri_hazirlik_maddesi SET acik = true WHERE kod = 'cnc'");
-      await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hazirlik_maddesi ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_durduran_kilit CHECK (NOT durduran OR acik)');
+      await o().sahip.sorgu('ALTER TABLE uretim_emirleri_hazirlik_maddesi ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_durduran_kilit CHECK (NOT durduran OR acik), '
+        + "ADD CONSTRAINT uretim_emirleri_hazirlik_maddesi_kapanmaz CHECK (kod NOT IN ('cnc', 'cizim', 'yayin') OR acik)");
     }
   });
 

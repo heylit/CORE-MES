@@ -11,7 +11,7 @@ import { kisiAdlari, kisileriListele } from '../../kisiler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
 import { malzemeOperasyonlari, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { PATLATMA_AZAMI_KATMAN, patlatmaOzeti, rotaPatlat, isEmriKaynagi, karttanAdimlar, kisiIstasyonlari, adimMiktarlari, kontrolListesi, akisiCikar, donguBul, komutDenetle, ondalikMetin, isEmriBagimliligi, oncullerCikar, OP_ARALIGI, revizyonHarfi, sayiyaCevir, teorikSure, bekleyenOlcum, degisenTurler, degisimOrani, teorikAyrim, cozulmusDegerler, eksikZorunlular, kapsamUyarMi, sartnameOnayEngeli, adimliKontrolListesi, kontrolKur } from '../kurallar.ts';
-import type { AdimSureleri, GerceklesenSatiri, PatlamisSatir, PatlatmaRotasi } from '../kurallar.ts';
+import type { AdimSureleri, GerceklesenSatiri, KesilenParca, PatlamisSatir, PatlatmaRotasi } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import type { AdimKaynagi, Icerik, Kaynak, RevizyonSatiri } from '../sorgular.ts';
 import { ROTALI_TURLER } from './liste.ts';
@@ -171,7 +171,8 @@ export function adimlariKur(b: AdimGorunumuBaglami, urunMiktari = 1): RevizyonAy
       ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, islemSuresiDk: ayrim.islem, degisimSuresiDk: ayrim.degisim,
       degisimOraniYuzde: oran === null ? null : ondalikMetin(oran, 2), terminGun: a.terminGun, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi,
       firePayiYuzde: a.firePayiYuzde, makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca,
-      kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat === null ? null : ondalikMetin(Number(a.muayeneSuresiSaat), 2),
+      girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
+      kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat === null ? null : ondalikMetin(Number(a.muayeneSuresiSaat), 2), kontrolDisi: a.kontrolDisi,
       hazirlikDk: a.hazirlikDk, ayar: a.ayar, ayarDk: a.ayarDk, dal: a.dal, birlesen: a.birlesen, adetCarpani: a.adetCarpani, onculler: onculler[i] ?? null,
       adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
         .map((x) => {
@@ -301,8 +302,11 @@ async function alturunRevizyonlari(db: Db, urunler: readonly number[], emirTuru:
 }
 
 // Patlatma kurulamazsa ileti ürün kodlarıyla yolu gösterir (döngü ya da katman sınırı).
-export async function patlatmaKur(db: Db, revizyonId: number, kokMalzemeId: number, emirTuru: EmirTuru | null = null): Promise<{ satirlar: PatlamisSatir[] } | { ileti: string }> {
-  const p = rotaPatlat(kokMalzemeId, await patlatmaRotalari(db, kokMalzemeId, revizyonId, emirTuru));
+// Sınır yalnız önizlemededir (4309 D1); emir açılışı (patlat) sınırsız çağırır.
+export async function patlatmaKur(
+  db: Db, revizyonId: number, kokMalzemeId: number, emirTuru: EmirTuru | null = null, sinir?: number,
+): Promise<{ satirlar: PatlamisSatir[]; derinlik: number; kesilenler: KesilenParca[] } | { ileti: string }> {
+  const p = rotaPatlat(kokMalzemeId, await patlatmaRotalari(db, kokMalzemeId, revizyonId, emirTuru), sinir);
   if (!('ileti' in p)) return p;
   if (p.yol === undefined) return { ileti: p.ileti };
   const adlar = await urunOzetleri(db, p.yol);
@@ -327,6 +331,7 @@ export function icerikYazimlari(icerik: Icerik): (YeniAdim & { opNo: number })[]
     birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk, degisimSuresiDk: a.degisimSuresiDk, terminGun: a.terminGun,
     bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: a.firePayiYuzde,
     makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat,
+    kontrolDisi: a.kontrolDisi, girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId,
     adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
       .map(({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk }) => ({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk })),
     bilesenler: icerik.bilesenler.filter((x) => x.adimId === a.id).map(({ malzemeId, miktar, fireYuzde }) => ({ malzemeId, miktar, fireYuzde })),
@@ -404,24 +409,34 @@ export async function baskaUruneAdimlar(db: Db, kaynakRevizyonId: number, hedefU
 
 export const ROTA_BASKA_URUNUN = 'Rota bu ürünün değil.';
 
-// Şablon adımı istasyon ve süreyi operasyon tipinin katalog değerinden alır (3273 a; çalışma alanında paletten eklemeyle aynı kural).
-// Katalogda değer yoksa alan boş kalır: sıfır uydurulmaz. Ayar süresi ayar bölümüne yazılır (toplamdanBolum ile aynı).
+// Şablondan ya da karttan açılan adım istasyon ve süreyi operasyon tipinin katalog değerinden alır (3273 a; çalışma alanında paletten
+// eklemeyle aynı kural; 4310 kart yolu). Katalogda değer yoksa alan boş kalır: sıfır uydurulmaz. Ayar süresi ayar bölümüne yazılır
+// (toplamdanBolum ile aynı).
+type KatalogTipi = Awaited<ReturnType<typeof operasyonTipleri>>[number];
+function katalogdanAdim(t: KatalogTipi | undefined, a: { opNo: number | null; operasyonTipiId: number; ad: string }): YeniAdim {
+  const ayar = sayiyaCevir(t?.varsayilanAyarDk ?? null);
+  const birim = sayiyaCevir(t?.varsayilanBirimDk ?? null);
+  const istasyon = t?.varsayilanIstasyonId ?? null;
+  return {
+    opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: istasyon === null ? null : { tur: 'istasyon', id: istasyon },
+    ayarSuresiDk: ayar, birimSureDk: null, islemSuresiDk: birim !== null && birim > 0 ? birim : null, degisimSuresiDk: null, terminGun: null,
+    bagimlilik: 'bekleyen' as Bagimlilik, devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek' as MakineKullanimi,
+    enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, ilkParca: 'yok', kontrolTuru: 'gkk' as const, muayeneSuresiSaat: null,
+    ...(ayar !== null && ayar > 0 ? { hazirlikDk: 0, ayar: true, ayarDk: ayar } : { hazirlikDk: ayar, ayar: false, ayarDk: null }),
+    adaylar: [], bilesenler: [], yanUrunler: [], dal: null, birlesen: [], adetCarpani: null, ciktiMalzemeId: null,
+  };
+}
+
 export async function sablonAdimlariniKur(db: Db, sablonId: number): Promise<YeniAdim[]> {
   const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, t]));
-  return (await s.sablonAdimlari(db, [sablonId])).map((st) => {
-    const t = tipler.get(st.operasyonTipiId);
-    const ayar = sayiyaCevir(t?.varsayilanAyarDk ?? null);
-    const birim = sayiyaCevir(t?.varsayilanBirimDk ?? null);
-    const istasyon = t?.varsayilanIstasyonId ?? null;
-    return {
-      opNo: null, operasyonTipiId: st.operasyonTipiId, ad: st.ad, kaynak: istasyon === null ? null : { tur: 'istasyon', id: istasyon },
-      ayarSuresiDk: ayar, birimSureDk: null, islemSuresiDk: birim !== null && birim > 0 ? birim : null, degisimSuresiDk: null, terminGun: null,
-      bagimlilik: 'bekleyen' as Bagimlilik, devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek' as MakineKullanimi,
-      enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, ilkParca: 'yok', kontrolTuru: 'gkk' as const, muayeneSuresiSaat: null,
-      ...(ayar !== null && ayar > 0 ? { hazirlikDk: 0, ayar: true, ayarDk: ayar } : { hazirlikDk: ayar, ayar: false, ayarDk: null }),
-      adaylar: [], bilesenler: [], yanUrunler: [], dal: null, birlesen: [], adetCarpani: null, ciktiMalzemeId: null,
-    };
-  });
+  return (await s.sablonAdimlari(db, [sablonId])).map((st) => katalogdanAdim(tipler.get(st.operasyonTipiId), { opNo: null, operasyonTipiId: st.operasyonTipiId, ad: st.ad }));
+}
+
+// Kartın operasyonlarından ilk taslak: şablon adımıyla aynı katalog kuralı (4310: kartta istasyon yoktur, operasyon tipinin
+// varsayılan istasyonu gelir).
+async function karttanTaslakAdimlari(db: Db, kart: readonly { opNo: number | null; operasyonTipiId: number; ad: string }[]): Promise<YeniAdim[]> {
+  const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, t]));
+  return kart.map((a) => katalogdanAdim(tipler.get(a.operasyonTipiId), a));
 }
 
 // Taslak verilen rotada açılır; rota verilmezse ürünün Standart rotasında (3247 a). Açık revizyon ve harf rota başınadır.
@@ -460,12 +475,7 @@ export async function taslagiAc(db: Db, acanKisiId: number, urunId: number, kayn
     if ((await s.harfler(db, urunId)).length > 0) throw cakisma('Bu ürünün rotası var; karttan yalnız ilk rota açılır.');
     const kart = await kartAdimlari(db, urunId);
     if (!kart) throw gecersiz('Kartta operasyon yok.');
-    adimlar = kart.map((a) => ({
-      opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: null, ayarSuresiDk: null, birimSureDk: null, islemSuresiDk: null, degisimSuresiDk: null, terminGun: null,
-      bagimlilik: 'bekleyen' as Bagimlilik, devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek' as MakineKullanimi,
-      enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, ilkParca: 'yok', kontrolTuru: 'gkk' as const, muayeneSuresiSaat: null, hazirlikDk: null, ayar: false, ayarDk: null, adaylar: [], bilesenler: [], yanUrunler: [], dal: null, birlesen: [], adetCarpani: null,
-      ciktiMalzemeId: null,
-    }));
+    adimlar = await karttanTaslakAdimlari(db, kart);
   } else if (kaynak.tur === 'urun') {
     if ((await s.harfler(db, urunId)).length > 0) throw cakisma(ROTA_VAR);
     kaynakId = await s.yururluktekiRevizyonId(db, kaynak.urunId);
@@ -540,7 +550,9 @@ export async function isEmriGirdileri(db: Db, malzemeId: number, rota: NonNullab
   return rota.adimlar.map((a) => ({
     sira: a.sira, opNo: a.opNo, operasyonId: a.operasyonId as number, ad: a.ad, operasyonTipiId: a.operasyonTipiId,
     ...isEmriKaynagi(a), ayarSuresiDk: a.ayarSuresiDk,
-    birimSureDk: a.birimSureDk, terminGun: a.fason?.terminGun ?? null, talimatSurumu: a.talimatSurumu,
+    birimSureDk: a.birimSureDk, terminGun: a.fason?.terminGun ?? a.kontrolDisi?.terminGun ?? null, talimatSurumu: a.talimatSurumu,
+    // 4298: kontrol dış adımı emre bayrağıyla gelir (emirde de kaynaksız ve günlüdür; bayraksız gelse günlü adım emir kısıtını kırardı).
+    kontrolDisi: a.kontrolDisi !== null,
     ...isEmriBagimliligi(a),
     adetCarpani: a.adetCarpani,
     kontrolListesi: listeler.get(a.operasyonId) ?? (a.operasyonTipiId === null ? undefined : sablonlar.get(a.operasyonTipiId)) ?? [],
@@ -631,6 +643,7 @@ export function adimSabitleri(b: Awaited<ReturnType<typeof sartnameBaglami>>, ba
 
 export async function isEmirlerineSabitle(db: Db, kisiId: number, revizyonId: number, isEmirleri: readonly { id: number; opNo: number }[]): Promise<void> {
   await isEmirlerineEkipmanYaz(db, revizyonId, isEmirleri);
+  await isEmirlerineYerYaz(db, revizyonId, isEmirleri);
   const baglar = await s.adimSartnameleri(db, [revizyonId]);
   if (baglar.length === 0) return;
   const b = await sartnameBaglami(db, baglar.map((x) => x.sartnameId));
@@ -641,6 +654,15 @@ export async function isEmirlerineSabitle(db: Db, kisiId: number, revizyonId: nu
   }
 }
 
+// 4248 R (Risk f, k, m): adımın giriş ve çıkış yeri emir açılırken iş emrine kopyalanır (bütün açma yolları buradan geçer); iki yer de boşsa
+// satır yok, iş emri bugünkü kuralda (istasyonun yeri) kalır.
+async function isEmirlerineYerYaz(db: Db, revizyonId: number, isEmirleri: readonly { id: number; opNo: number }[]): Promise<void> {
+  const adimi = new Map((await s.icerikOku(db, revizyonId)).adimlar.map((a) => [a.opNo, a]));
+  for (const ie of isEmirleri) {
+    const a = adimi.get(ie.opNo);
+    if (a !== undefined) await s.isEmriYeriYaz(db, ie.id, { girisKonumId: a.girisKonumId, cikisKonumId: a.cikisKonumId });
+  }
+}
 // Adım ekipmanı (2893-4 a) emir açılırken rota adımından iş emrine kopyalanır; revizyon sonradan değişse de iş emrinin listesi kalır.
 async function isEmirlerineEkipmanYaz(db: Db, revizyonId: number, isEmirleri: readonly { id: number; opNo: number }[]): Promise<void> {
   const icerik = await s.icerikOku(db, revizyonId);

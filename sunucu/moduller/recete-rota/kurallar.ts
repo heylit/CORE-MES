@@ -309,6 +309,8 @@ export interface EmirKaydi {
   surum: number;
   // 3050 a: bekletilen emrin nedeninin adı (uretim-emirleri verir); yoksa null ya da yok.
   bekletme?: string | null;
+  // 4282: partilere dağıtılmış ana emir (üst kayıt).
+  ustKayit?: boolean | undefined;
   // Adım alanları rotasız emrin adımlarını göstermek içindir (uretim-emirleri B13).
   isEmirleri: readonly {
     sira: number; opNo: number; durum: 'bekliyor' | 'calisiyor' | 'tamam'; saglamAdet: number | null; canliAdet: number | null;
@@ -509,6 +511,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       ...(ekAdimlar.length === 0 ? {} : { ekAdimlar }),
       ...(e.durum === 'bitti' ? { kapanisSonucu: kapanislar.get(e.id) ?? null } : {}),
       ...(e.bekletme ? { bekletme: e.bekletme } : {}),
+      ...(e.ustKayit === true ? { ustKayit: true as const } : {}),
     };
   });
   return { orders, opStatus, opProg, opSaglam, opYer };
@@ -1001,11 +1004,15 @@ function adimCevir(a: DurumRotaAdimi, sira: number, malzemeId: number, makineIst
     ilkParca: a.ilkParca,
     kontrolTuru: a.kontrolTuru,
     muayeneSuresiSaat: metindenSayi(a.muayeneSuresiSaat),
+    kontrolDisi: a.kontrolDisi,
     dal: a.dal,
     birlesen: a.birlesen,
     adetCarpani: a.adetCarpani,
     cevrimdeParca: a.cevrimdeParca,
     ...(a.ciktiYazili ? { ciktiId: kimlik(a.ciktiMalzemeId) } : {}),
+    // 4248 R: varsayılan giriş ve çıkış yeri; yoksa alan yok (istasyonun yeri, ekran göndermez, sunucu korur).
+    ...(a.girisKonumId === null ? {} : { girisYeriId: String(a.girisKonumId) }),
+    ...(a.cikisKonumId === null ? {} : { cikisYeriId: String(a.cikisKonumId) }),
     onculler: a.onculler === null ? null : a.onculler.flatMap((o) => {
       const seq = seqOf.get(o.opNo);
       return seq === undefined ? [] : [{ seq, tur: o.tur }];

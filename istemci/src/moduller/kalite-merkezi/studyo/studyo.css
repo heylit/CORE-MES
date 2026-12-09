@@ -25,10 +25,13 @@
   scrollbar-width: thin; scrollbar-color: var(--muted) transparent;
 }
 .km-st-cek-ic > * { min-width: 0; }
+/* Okuma ayarları da araç şeridinin altından başlar; şeridi örtünce yakınlaştırma ve Balon ekle kullanılamıyordu. */
 .km-st-okuma {
-  position: absolute; inset-block: 0; inset-inline-end: 0; z-index: var(--z-ust); inline-size: min(100%, var(--cekmece-genis));
+  position: absolute; inset-block: calc(var(--km-st-ust, 0px) + var(--b-2)) 0; inset-inline-end: 0; z-index: var(--z-ust); inline-size: min(100%, var(--cekmece-genis));
   overflow: hidden; background: var(--panel-solid); box-shadow: var(--shadow);
 }
+/* Ortak panel sınıfı (tc-ay5-panel) yarı saydam zemin verir; çizim çizgileri panelin içinden görünüyordu. */
+.km-st-okuma.tc-ay5-panel { background: var(--panel-solid); }
 .km-st-taslak {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); border-radius: var(--yari-2);
   background: color-mix(in srgb, var(--hazard) 10%, var(--panel)); border: var(--cizgi-ince) solid color-mix(in srgb, var(--hazard) 50%, transparent);
@@ -212,13 +215,6 @@
 /* 4207 C: iki kip. Balonlama kipinde resim, Tablo kipinde sekmeli çalışma alanı sayfanın tamamıdır; öteki gizli kalır (taslağı kaybolmaz).
    Tablo kendi içinde kayar. Resimde seçili balonun satırı işaretlidir; balonlu tabloda satır resmi seçtiği için el imleci alır. */
 .km-st > [hidden] { display: none; }
-.km-st-kip { display: inline-flex; border-radius: var(--yari-2); }
-.km-st-kip > .tc-dugme:first-child { border-start-end-radius: 0; border-end-end-radius: 0; }
-.km-st-kip > .tc-dugme:last-child { border-start-start-radius: 0; border-end-start-radius: 0; margin-inline-start: calc(var(--cizgi-ince) * -1); }
-.km-st-kip > .tc-dugme.on { background: var(--ink); color: var(--panel-solid); border-color: var(--ink); }
-.km-st-is-ust { flex: none; display: flex; flex-wrap: wrap-reverse; align-items: end; justify-content: space-between; gap: var(--b-2); padding: var(--b-2) var(--b-2) 0; }
-.km-st-is-ust > [role="tablist"] { flex: 1 1 auto; min-width: 0; }
-.km-st-is-ust > .km-st-cubuk { margin-inline-start: auto; }
 .km-st-is {
   flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
   border-radius: var(--yari-3); background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge);
@@ -240,6 +236,20 @@
 .km-st-kp-hata:empty { display: none; }
 /* 4207 dilim 6b: sınıfa göre sıklık önerisi şeridi (metin ve uygula düğmesi). */
 .km-st-kp-oneri { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); color: var(--muted); font-size: var(--yazi-s); }
+.km-st-sinif-uyari { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.km-st-kp-arac { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+/* 4207-7b Arayüz bakışı: uzun listede seçimden sonra çubuğa dönmek için yukarı kaydırılmasın; kayan panelin üstüne yapışır.
+   Dar ekranda çubuk birkaç satıra kırılır ve panelin yarısını kapatırdı: orada yapışmaz. */
+.km-st-toplu {
+  display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-2) var(--b-3); padding: var(--b-2) var(--b-3);
+  border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3); background: var(--panel-solid);
+}
+@media (min-width: 768px) {
+  .km-st-toplu { position: sticky; inset-block-start: 0; z-index: 2; }
+}
+.km-st-toplu .tc-alan { margin: 0; min-width: 0; flex: 1 1 calc(var(--b-6) * 6); }
+.km-st-toplu-sayi { align-self: center; font-weight: 600; }
+.km-st-sec { inline-size: var(--b-4); block-size: var(--b-4); accent-color: var(--run); }
 @media (max-width: 767px) {
   .km-st-is-alt[data-yapiskan] { inset-block-end: calc(var(--b-2) * -1); margin-inline: calc(var(--b-2) * -1); padding: var(--b-2); }
 }
@@ -260,3 +270,45 @@
 /* 4207 dilim 6a: matris düzenlemesinde Kaydet kapalıyken neden düğmelerin solunda görünür. */
 .km-st-matris-hata { flex: 1 1 calc(var(--b-6) * 6); margin: 0; color: var(--stop); font-size: var(--yazi-s); font-weight: 700; }
 .km-st-matris-hata:empty { display: none; }
+/* 4307 c: sayfa şeridi (parça kimliği, resim seçimi, yeni, daha) resmin araç şeridinden ayrı; altında resim ve tabloların tek sekme sırası. */
+.km-st-serit {
+  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin-block-end: var(--b-2); padding: var(--b-1) var(--b-2);
+  border-radius: var(--yari-3); background: var(--panel-solid); border: var(--cizgi-ince) solid var(--edge);
+}
+.km-st-kimlik {
+  display: inline-flex; align-items: center; gap: var(--b-2); min-width: 0; max-inline-size: 100%; padding: var(--b-1) var(--b-2);
+  border: 0; border-radius: var(--yari-2); background: none; color: inherit; font: inherit; cursor: pointer;
+}
+.km-st-kimlik:hover, .km-st-kimlik[aria-pressed="true"] { background: var(--panel2); }
+.km-st-kimlik > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: var(--yazi-s); }
+.km-st-kimlik .km-st-kod { font-size: var(--yazi-m); }
+.km-st-serit-resim { display: inline-flex; align-items: center; gap: var(--b-1); min-width: 0; }
+.km-st-serit-resim small { padding: 0 var(--b-1); border-radius: var(--yari-tam); background: var(--panel2); font-family: var(--font-mono); font-size: var(--yazi-xs); }
+.km-st-serit-ad { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.km-st-serit-rev { flex: none; color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; }
+.km-st-serit-bosluk { flex: 1 1 0; }
+.km-st-tek-sekme { flex: none; padding-inline: var(--b-2); }
+/* Seçili resmin adı sayfa şeridinde yazar; resim şeridinde tekrarlanmaz (sayfa ve 3B geçişleri kalır). */
+.km-st .tc-ay5-yatay .tc-ay5-baslik > b { display: none; }
+/* Birincil eylem "Balon ekle" her genişlikte yazısıyla (telefondaki alt düğmeyle aynı dil). */
+.km-st .tc-ay5-araclar [aria-label="Balon ekle"] .tc-ay5-yazi { display: inline; }
+/* Telefon: şerit iki satır; üstte parça kodu, yeni, daha; altta resim seçimi tam genişlikte, adı iki satıra sarar. */
+@media (max-width: 767px) {
+  .km-st-kimlik > span, .km-st-serit-resim small, .km-st-serit-bosluk { display: none; }
+  .km-st-serit { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: "kimlik yeni daha" "resim resim resim"; gap: var(--b-1); }
+  .km-st-serit > .km-st-kimlik { grid-area: kimlik; justify-self: start; padding-inline: var(--b-1); }
+  .km-st-serit > [aria-label="Yeni kayıt"] { grid-area: yeni; }
+  .km-st-serit > [aria-label="Daha fazla"] { grid-area: daha; }
+  .km-st-serit > [aria-label="Resim ve modeller"] { grid-area: resim; min-width: 0; max-inline-size: 100%; block-size: auto; justify-content: flex-start; text-align: start; }
+  .km-st-serit > [aria-label="Resim ve modeller"] > * { min-width: 0; }
+  .km-st-serit-ad { white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  /* Resmin araçları tek satır, yana kayar; son araç (Sığdır) satır sonunda sabit kalır, altından kayan araçlar kaydırılabildiğini gösterir. */
+  .km-st .tc-ay5-yatay .tc-ay5-araclar { flex: 1 1 100%; flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+  .km-st .tc-ay5-yatay .tc-ay5-araclar > [aria-label="Sığdır"] {
+    position: sticky; inset-inline-end: 0; flex: none; background: var(--panel-solid);
+    box-shadow: calc(-1 * var(--b-2)) 0 var(--b-2) calc(-1 * var(--b-1)) var(--edge2);
+  }
+  .km-st .tc-ay5-yatay .tc-ay5-ust { padding-block: 0; }
+  /* Resim ve tablolar ekranın yarısından fazlasını alır (şerit iki satır olunca sayfa kayar, alan daralmaz). */
+  .km-st-orta, .km-st-is { min-block-size: var(--ekran-boy-60); }
+}

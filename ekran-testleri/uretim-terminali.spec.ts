@@ -12,14 +12,16 @@ test.describe('operatör', () => {
     const terminal = page.getByRole('region', { name: 'Üretim Terminali' });
     // Makine ataması istasyon yetkisi sayılır (#1433): operatör 1 ORN-TORNA-1 ile açılır. Genişte terminal şeridi (istasyon,
     // Özetim) kabuğun üst çubuğundadır (2052-1 a).
-    const serit = bilgi.project.name === 'g1280' ? page.locator('.tc-kabuk-ust') : terminal;
+    // 4294: telefonda ve dik tablette de şerit üst çubukta; Özetim Daha penceresinde.
+    const serit = page.locator('.tc-kabuk-ust');
     await expect(serit.getByText('ORN-TORNA-1').first()).toBeVisible();
     if (bilgi.project.name === 'g1280') {
       await expect(terminal.getByRole('button', { name: 'İyi +1' })).toBeDisabled();
       await expect(terminal.getByRole('button', { name: 'Hurda +1' })).toBeDisabled();
       await serit.getByRole('button', { name: 'Özetim' }).click();
     } else {
-      await terminal.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: 'Özetim' }).click();
+      await terminal.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: 'Daha' }).click();
+      await page.getByRole('dialog', { name: 'Diğer görünümler' }).getByRole('button', { name: 'Özetim' }).click();
     }
     await expect(page.getByText('Kendi özetin').first()).toBeVisible();
     await expect(page.getByRole('group', { name: 'Dönem' }).getByRole('button', { name: 'Bugün' })).toHaveAttribute('aria-pressed', 'true');

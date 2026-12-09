@@ -9,6 +9,7 @@ import { OrtusmeKarti, PartiBolmeKarti, PartiTaramasiKarti, useGorunumDegerlendi
 import { KarTablosu } from './KarTablosu.tsx';
 import { kayitliPlan, siparisAcilimi, siparisIsisi, type SiparisSatiri } from './kurallar.ts';
 import { useEmirNo } from '../ortak/emir-no.ts';
+import { KOKPITTE_GOSTER_NOTU, KOKPITTE_KUR_NOTU, KOKPITTE_PLANLA, KOKPITTE_PLANLA_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
 // Siparişler (ysiparis): sipariş × hafta termin riski (zz30-isi ISI.ysiparis), satırın altında açılım (zz24-sade SADE.ysiparis,
 // ortak sade kabuğu), "Tüm satırlar"da asıl sayfa (zz10 partiyi böl, zz11 parti taraması, zz16 örtüşme, zu-yan-sayfalar sSiparisKar). Motor isteyen araçlar
@@ -17,7 +18,7 @@ import { useEmirNo } from '../ortak/emir-no.ts';
 
 const TERMIN_SAHIBI = 'Termin Üretim emirlerinde değiştirilir.';
 
-export function Siparisler({ calisma, komut, yetki, git, depo, yenile }: PlanlamaEkranOzellikleri) {
+export function Siparisler({ calisma, komut, yetki, git, sec, depo, yenile }: PlanlamaEkranOzellikleri) {
   const [secim, secimYaz] = useState<HucreSecimi | null>(null);
   const p = kayitliPlan(calisma);
   const fg = yetki.maliyetOku;
@@ -42,7 +43,7 @@ export function Siparisler({ calisma, komut, yetki, git, depo, yenile }: Planlam
       <div className="tc-pys" data-parca="ysiparis">
         <GorunumBasligi simge="list" baslik="Siparişler" />
         <BosHarita metin="Plan kurulunca her siparişin hangi hafta biteceği burada görünür.">
-          {yetki.planYaz && <Dugme tur="birincil" simge="play" onClick={() => { git('plan'); }}>Planı kur</Dugme>}
+          {yetki.planYaz && <Dugme tur="birincil" simge="play" title={KOKPITTE_KUR_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
         </BosHarita>
         {tum}
       </div>
@@ -61,7 +62,7 @@ export function Siparisler({ calisma, komut, yetki, git, depo, yenile }: Planlam
       <FormluAcilim
         key={`${s.id}|${ck}`} baslik={A.baslik} simge="flag" ton={r.ton} neden={A.neden} bilgi={A.bilgi} formlar={formlar} kapat={() => { secimYaz(null); }}
         planEski={c.plan !== null && !planGuncel(c)} iyilestirYetkisi={yetki.planYaz}
-        secenekler={[{ ad: `${r.ad} çizelgede`, etki: 'Siparişin adımlarını tezgâh çizelgesinde gösterir.', simge: 'gantt', yap: () => { git('plan'); } }]}
+        secenekler={[{ ad: `${r.ad} Kokpit'te`, etki: KOKPITTE_GOSTER_NOTU, simge: 'target', yap: () => { kokpitteGoster({ git, sec }, s.id); } }]}
       />
     );
   };
@@ -70,7 +71,7 @@ export function Siparisler({ calisma, komut, yetki, git, depo, yenile }: Planlam
     <div className="tc-pys" data-parca="ysiparis">
       <GorunumBasligi
         simge="list" baslik="Siparişler" alt="Sipariş × hafta, termin riski" ust={V.ust}
-        eylem={!planGuncel(c) && yetki.planYaz ? <Dugme tur="birincil" simge="play" onClick={() => { git('plan'); }}>Plan iyileştirme ara</Dugme> : undefined}
+        eylem={!planGuncel(c) && yetki.planYaz ? <Dugme tur="birincil" simge="target" title={KOKPITTE_PLANLA_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>{KOKPITTE_PLANLA}</Dugme> : undefined}
       />
       <section className="tc-pys-ana" aria-label="Isı haritası">
         <Lejant ogeler={[

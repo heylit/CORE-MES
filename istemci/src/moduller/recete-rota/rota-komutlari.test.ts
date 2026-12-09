@@ -96,6 +96,16 @@ describe('rota köprü komutları', () => {
     expect(adimlar[1]).not.toHaveProperty('hazirlikDk');
   });
 
+  it('4298: dış kontrol bayrağı kaydet gövdesinde gider; gelmeyen alan gönderilmez (sahibi kayıtlıyı korur)', async () => {
+    const istekler = sunucuKur(tamam);
+    const dis = { ...ADIM, kaynak: null, ayarSuresiDk: null, islemSuresiDk: null, degisimSuresiDk: null, terminGun: 3, adaylar: [], makineKullanimi: 'tek', enKucukParca: null };
+    await kopruKur()('komut', { ad: 'rota-kaydet', govde: { revizyonId: 101, surum: 2, aciklama: null, adimlar: [{ ...dis, kontrolDisi: true }, { ...ADIM, kontrolDisi: false }, ADIM] } });
+    const adimlar = (istekler[0]?.govde as { adimlar: Record<string, unknown>[] }).adimlar;
+    expect(adimlar[0]).toMatchObject({ kontrolDisi: true, kaynak: null, terminGun: 3 });
+    expect(adimlar[1]).toMatchObject({ kontrolDisi: false });
+    expect(adimlar[2]).not.toHaveProperty('kontrolDisi');
+  });
+
   it('ROK-3: geçersiz gövde hiçbir istek atmadan 400 ile reddedilir', async () => {
     const istekler = sunucuKur(tamam);
     const isle = kopruKur();

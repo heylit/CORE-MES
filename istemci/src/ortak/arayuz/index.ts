@@ -27,7 +27,7 @@ export { Kabuk } from './Kabuk.tsx';
 export { PinPenceresi } from './PinPenceresi.tsx';
 export { Karsilama } from './Karsilama.tsx';
 export { AcilisGosterisi, AcilisOnizleme } from './Acilis.tsx';
-export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
+export { csvHucresi, Tablo, tabloCsvSatirlari, type Sutun, type TabloAraci, type TabloGrubu, type TabloGrupSecenegi, type TabloSuzgeci } from './Tablo.tsx';
 export { sutunSuzgeciUygula, type TabloIzgarasi } from './tablo-izgara.tsx';
 export { ExcelYapistirPenceresi, useHucreDuzeni, type HucreDuzeni, type HucreEki, type SatirHatalari } from './DuzenlenirTablo.tsx';
 export { basliktanSutun, belirsizSayi, degisenHucreler, hucreMetni, sayiCoz, secenekEsle, sonrakiKonum, tsvCoz, yapistirmaEsle, type DuzenSecenegi, type DuzenSutunu, type DuzenTuru, type GecisYonu, type HucreKonumu, type YapistirmaEslemesi } from './duzenlenir-tablo.ts';

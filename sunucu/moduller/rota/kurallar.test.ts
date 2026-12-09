@@ -5,6 +5,7 @@ import {
   durumGecisiGecerliMi, etkinSure, kisiIstasyonlari, rotaOzeti, ilkAdimiDuzenle, kaynaktakiSure, izinliKomutlar, komutDenetle, ondalikMetin, onayaHazirMi,
   fasonTerminToplami, revizyonFarki, revizyonHarfi, rotasizMamuller, taslakDenetle, teorikSure, yeniOpNo,
 } from './kurallar.ts';
+import { adimYeriDenetle } from './kurallar.ts';
 import { emreKopyalanabilirMi, karttanAdimlar, kontrolListesi, operasyonKodlari, turunRotasiSec } from './kurallar.ts';
 import { PATLATMA_AZAMI_KATMAN, cokKatmanaCevir, dugumDalAdi, emirFireCarpanlari, emirOpNumaralari, patlatmaOzeti, rotaPatlat } from './kurallar.ts';
 import type { PatlatmaRotasi } from './kurallar.ts';
@@ -96,6 +97,10 @@ describe('revizyon', () => {
     assert.equal(onayaHazirMi([{ ...tam, ayar: false, ayarDk: null }]), null);
     assert.match(onayaHazirMi([{ ...tam, ayarSuresiDk: null }]) ?? '', /hazırlık süresi/);
     assert.doesNotMatch(onayaHazirMi([{ ...tam, birimSureDk: null }]) ?? '', /ayar/, 'eski "ayar" adı iletide kalmaz');
+    // 4298: dış kontrol adımı süresiz onaya gider; işaretsiz aynı adım süre ister.
+    const disKontrol = { ...tam, kaynakAktif: null, adaylarAktif: [], ayarSuresiDk: null, birimSureDk: null, terminGun: 2 };
+    assert.equal(onayaHazirMi([{ ...disKontrol, kontrolDisi: true }]), null);
+    assert.match(onayaHazirMi([disKontrol]) ?? '', /işlem süresi/);
   });
 
   test('ROT-4: onaya hazırlık bütün sorunları sırasıyla toplar; ileti tek sorunda aynı kalır, uzun listede ilk on yazılır', () => {
@@ -182,6 +187,20 @@ describe('revizyon', () => {
     assert.equal(taslakDenetle([fason], { urunId: 99, taslaktakiOpNolari: [] }), null);
     assert.equal(taslakDenetle([{ ...fason, birimSureDk: 2 }], { urunId: 99, taslaktakiOpNolari: [] })?.alan, 'adimlar.0.ayarSuresiDk');
     assert.equal(taslakDenetle([adim({ terminGun: 7 })], { urunId: 99, taslaktakiOpNolari: [] })?.alan, 'adimlar.0.terminGun');
+  });
+
+  test('4298: dış kontrol adımı kaynaksız, süresiz, adaysız ve tek; günü isteğe bağlı', () => {
+    const b = { urunId: 99, taslaktakiOpNolari: [] };
+    const dk = adim({ kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: 2, kontrolDisi: true });
+    assert.equal(taslakDenetle([dk], b), null);
+    assert.equal(taslakDenetle([{ ...dk, terminGun: null }], b), null);
+    assert.equal(taslakDenetle([{ ...dk, kaynak: { tur: 'istasyon', id: 3 } }], b)?.alan, 'adimlar.0.kaynak');
+    assert.equal(taslakDenetle([{ ...dk, kaynak: { tur: 'fason', id: null } }], b)?.alan, 'adimlar.0.kaynak');
+    assert.equal(taslakDenetle([{ ...dk, birimSureDk: 2 }], b)?.alan, 'adimlar.0.ayarSuresiDk');
+    assert.equal(taslakDenetle([{ ...dk, ayarSuresiDk: 0 }], b)?.alan, 'adimlar.0.ayarSuresiDk');
+    assert.equal(taslakDenetle([{ ...dk, adaylar: [{ kaynak: { tur: 'makine' as const, id: 2 } }] }], b)?.alan, 'adimlar.0.adaylar');
+    assert.equal(taslakDenetle([{ ...dk, makineKullanimi: 'paralel' }], b)?.alan, 'adimlar.0.makineKullanimi');
+    assert.equal(taslakDenetle([{ ...dk, kontrolDisi: false }], b)?.alan, 'adimlar.0.terminGun');
   });
 
   test('RT-69: fason adımda aday makine ya da kişi ve paralel bölme reddedilir; makine adımında ikisi de geçer', () => {
@@ -734,6 +753,57 @@ describe('1476 patlamış rota ve çok katmanlı emir', () => {
     assert.deepEqual(p.satirlar.map((x) => [x.sira, x.dugum, x.birimCarpani, x.tuketenOpNo]), [[1, '0.1', 2, 20], [2, '0', 1, null], [3, '0', 1, null]]);
     assert.equal(patlatmaOzeti(p.satirlar), '1:10,2:20');
   });
+  // 4309: kök 1 > alt 2 (OP 10) ve 3 (OP 20) > 2'nin altı 4 > 4'ün altı 5; 99 rotasız satın alınan bileşen. Derinlik 3.
+  const dortKat = () => new Map([
+    [1, rota(10, [[10, [[2, 2], [99, 1]]], [20, [[3, 1]]]])],
+    [2, rota(20, [[10, [[4, 3]]]])],
+    [3, rota(30, [[10, []]])],
+    [4, rota(40, [[10, [[5, 1]]]])],
+    [5, rota(50, [[10, []]])],
+  ]);
+  const dugumler = (p: ReturnType<typeof rotaPatlat>) => ('satirlar' in p ? [...new Set(p.satirlar.map((x) => x.dugum))] : p.ileti);
+  test('4309 seviye sınırı: seviye 1 yalnız ilk katı açar, alt parça tüketen adımın bileşeni kalır; sınırsız bugünkü patlatmadır', () => {
+    const tum = rotaPatlat(1, dortKat());
+    assert.ok('satirlar' in tum);
+    assert.deepEqual(dugumler(tum), ['0.1.1.1', '0.1.1', '0.1', '0.2', '0']);
+    assert.equal(tum.derinlik, 3);
+    assert.deepEqual(tum.kesilenler, []);
+    const s1 = rotaPatlat(1, dortKat(), 1);
+    assert.ok('satirlar' in s1);
+    assert.deepEqual(dugumler(s1), ['0.1', '0.2', '0']);
+    assert.ok(s1.satirlar.every((x) => x.katman <= 1));
+    assert.deepEqual(s1.satirlar.map((x) => x.sira), [1, 2, 3, 4]);
+    assert.equal(s1.derinlik, 3);
+    assert.deepEqual(s1.kesilenler, [{ dugum: '0.1.1', malzemeId: 4, tuketenDugum: '0.1', tuketenOpNo: 10 }]);
+  });
+  test('4309 seviye 2 ara kattır: 2. kat açık, 3. kat kesilir', () => {
+    const s2 = rotaPatlat(1, dortKat(), 2);
+    assert.ok('satirlar' in s2);
+    assert.deepEqual(dugumler(s2), ['0.1.1', '0.1', '0.2', '0']);
+    assert.deepEqual(s2.kesilenler, [{ dugum: '0.1.1.1', malzemeId: 5, tuketenDugum: '0.1.1', tuketenOpNo: 10 }]);
+  });
+  test('4309 derinliğe eşit ya da büyük sınır sınırsızla aynıdır; döngü ve katman iletisi sınırla da aynı', () => {
+    const tum = rotaPatlat(1, dortKat());
+    assert.deepEqual(rotaPatlat(1, dortKat(), 3), tum);
+    assert.deepEqual(rotaPatlat(1, dortKat(), 5), tum);
+    const donguluAgac = new Map([[1, rota(10, [[10, [[2, 1]]]])], [2, rota(20, [[10, [[3, 1]]]])], [3, rota(30, [[10, [[2, 1]]]])]]);
+    const dongu = rotaPatlat(1, donguluAgac, 1);
+    assert.ok('ileti' in dongu && /döngüsü/.test(dongu.ileti));
+    assert.deepEqual('yol' in dongu ? dongu.yol : null, [1, 2, 3, 2]);
+    const zincir = new Map(Array.from({ length: PATLATMA_AZAMI_KATMAN + 2 }, (_, i) => [i + 1, rota(i + 1, [[10, [[i + 2, 1]]]])] as const));
+    const katman = rotaPatlat(1, zincir, 1);
+    assert.ok('ileti' in katman && katman.ileti === `Reçete en çok ${String(PATLATMA_AZAMI_KATMAN)} katman açılır.`);
+  });
+  test('4309 kesilen yalnız rotası olan alt parçadır: rotasız bileşen hiçbir seviyede kesilenlerde yok', () => {
+    const s1 = rotaPatlat(1, dortKat(), 1);
+    assert.ok('satirlar' in s1);
+    assert.ok(!s1.kesilenler.some((x) => x.malzemeId === 99));
+    assert.ok(s1.kesilenler.some((x) => x.malzemeId === 4));
+    const tek = rotaPatlat(99, new Map([[99, rota(90, [[10, [[98, 1]]]])]]), 1);
+    assert.ok('satirlar' in tek);
+    assert.equal(tek.derinlik, 0);
+    assert.deepEqual(tek.kesilenler, []);
+  });
   test('çok katmana çevirme: kesirli ya da 1000 üstü düğüm adedi ve kök düğümü stoktan reddedilir; alt düğümsüz emir tek hatlı kalır', () => {
     const adim = (opNo: number, sira: number) => ({ sira, opNo, bagimlilik: 'bekleyen' as const, devirAdedi: null, dal: null, onculler: null, adetCarpani: null, bilesenler: [] });
     const p = rotaPatlat(1, new Map([[1, rota(10, [[10, [[2, 0.5]]]])], [2, rota(20, [[10, []]])]]));
@@ -828,5 +898,21 @@ describe('türetilmiş operasyon kodu ve adı (3381)', () => {
   test('tipi bilinmeyen adımın kodu null; sayacı başka tipi kaydırmaz', () => {
     assert.deepEqual(operasyonKodlari([{ sira: 1, operasyonTipiId: 9 }, { sira: 2, operasyonTipiId: 2 }], tipler), [null, { kod: 'FRZ10', ad: 'Freze 1. operasyon' }]);
     assert.deepEqual(operasyonKodlari([], tipler), []);
+  });
+});
+
+describe('adım yeri denetimi (4248 R)', () => {
+  const yerler = new Map([
+    [1, { kod: 'ORN-ARA', tur: 'ara_alan', aktif: true }], [2, { kod: 'ORN-KABUL', tur: 'kabul', aktif: true }], [3, { kod: 'ORN-PASIF', tur: 'raf_gozu', aktif: false }],
+  ]);
+  const hepsiYeni = () => true;
+  test('boş yer ve izinli tür geçer; kabul türü ve pasif yer alanıyla reddedilir; olmayan yer reddedilir', () => {
+    assert.equal(adimYeriDenetle([{ girisKonumId: null, cikisKonumId: 1 }], { yerler, yeniSecim: hepsiYeni }), null);
+    assert.deepEqual(adimYeriDenetle([{ girisKonumId: null, cikisKonumId: null }, { girisKonumId: 2, cikisKonumId: null }], { yerler, yeniSecim: hepsiYeni })?.alan, 'adimlar.1.girisKonumId');
+    assert.match(adimYeriDenetle([{ girisKonumId: null, cikisKonumId: 3 }], { yerler, yeniSecim: hepsiYeni })?.ileti ?? '', /kullanımda değil/);
+    assert.equal(adimYeriDenetle([{ girisKonumId: 9, cikisKonumId: null }], { yerler, yeniSecim: hepsiYeni })?.ileti, 'Yer bulunamadı.');
+  });
+  test('var olan seçim pasifleşse de geçer (yeni seçim değil)', () => {
+    assert.equal(adimYeriDenetle([{ girisKonumId: 3, cikisKonumId: null }], { yerler, yeniSecim: () => false }), null);
   });
 });

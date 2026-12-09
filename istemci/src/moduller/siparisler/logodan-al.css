@@ -22,3 +22,7 @@
 /* Önizleme satırları ızgarayı germesin; CORE kartı ezilmesin, sığmayınca tablo kart kipine geçsin. */
 .tc-la-satirlar { min-width: 0; }
 .tc-la-satirlar [data-sutun="kart"] { min-inline-size: 12rem; }
+
+/* 4291: kart kipinde seçim kutusu Al'ın yanında; tablo kipinde öndeki sütunda. */
+.tc-la-al { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.tc-tablo-kap:not([data-kip="kart"]) .tc-la-kart-secim { display: none; }

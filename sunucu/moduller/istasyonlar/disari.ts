@@ -13,8 +13,9 @@ import * as sorgular from './sorgular.ts';
 export type {
   AparatKapasitesi, Ekip, IsMerkezi, Istasyon, IstasyonPlanAyari, KapasiteKaynagi, Makine, MakineDurumu, MakineDurumuDegeri, OperasyonTipi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
-import { MAKINE_DURUMU_ISLEMLERI, etkinUretimKaynagi, kapasiteKaynagiCoz, sentYuzdeMetni, smartesUretirMi, yuzdeSente, type EtkinKaynak, type UretimKaynagi } from './kurallar.ts';
+import { KAYNAK_BOS, KAYNAK_SUREN_IS, MAKINE_DURUMU_ISLEMLERI, etkinUretimKaynagi, ikisiGecisiMi, kanalKisitiVarMi, kaynakSecimiIhlali, istasyonElleKapanisIhlali, kapasiteKaynagiCoz, sentYuzdeMetni, smartesUretirMi, yuzdeSente, type EtkinKaynak, type UretimKaynagi } from './kurallar.ts';
 export type { EtkinKaynak, UretimKaynagi } from './kurallar.ts';
+export { KAYNAK_BOS, KAYNAK_SUREN_IS, ikisiGecisiMi, kaynakSecimiIhlali };
 export { isMerkeziIzinliMi } from './kurallar.ts';
 
 interface PasifSecenegi {
@@ -63,14 +64,16 @@ export async function smartesSayimIstasyonlari(db: Db, idler?: readonly number[]
 export interface UretimKaynaklari {
   smartesUretirMi(istasyonId: number, makineIdleri: readonly number[]): boolean;
   etkin(istasyonId: number, makineId: number | null): EtkinKaynak;
+  kanalKisitiVarMi(istasyonId: number, gelen: 'terminal' | 'smartes' | 'elle'): boolean;
 }
 export async function uretimKaynaklari(db: Db, istasyonIdleri?: readonly number[]): Promise<UretimKaynaklari> {
   const ist = new Map((await sorgular.istasyonKaynaklari(db, istasyonIdleri ?? null)).map((i) => [i.id, i]));
   const mak = new Map((await sorgular.makineKaynaklari(db, istasyonIdleri ?? null)).map((m) => [m.id, m]));
-  const istasyonu = (id: number) => ist.get(id) ?? { kaynak: 'terminal' as const, gecerlilik: null };
+  const istasyonu = (id: number) => ist.get(id) ?? { kaynak: 'terminal' as const, elle: true, gecerlilik: null };
   return {
     smartesUretirMi: (istasyonId, makineIdleri) => smartesUretirMi(istasyonu(istasyonId), mak, istasyonId, makineIdleri),
     etkin: (istasyonId, makineId) => etkinUretimKaynagi(istasyonu(istasyonId), makineId === null ? null : (mak.get(makineId) ?? null)),
+    kanalKisitiVarMi: (istasyonId, gelen) => kanalKisitiVarMi(istasyonu(istasyonId), mak, istasyonId, gelen),
   };
 }
 
@@ -81,19 +84,28 @@ export async function uretimKaynakSecimleri(db: Db, istasyonIdleri?: readonly nu
   return { istasyonlar: await sorgular.istasyonKaynaklari(db, istasyonIdleri ?? null), makineler: await sorgular.makineKaynaklari(db, istasyonIdleri ?? null) };
 }
 
-// Kaynağı değiştirir: makine verilmişse makinenin seçimi (null: istasyona uy), verilmemişse istasyonun. Makine o istasyonun olmalı.
-// Değişmediyse null; değiştiyse yeni geçerlilik.
+// Kaynak değişikliği istasyon satırını kilitler (komutun işlemi sonuna dek).
+export const uretimKaynagiKilitle = (db: Db, istasyonId: number): Promise<void> => sorgular.istasyonKaynakKilitle(db, istasyonId);
+
+// Kaynağı değiştirir: makine verilmişse makinenin seçimi (kaynak ve elle birlikte yazılır; null: istasyona uy), verilmemişse istasyonun. Makine o
+// istasyonun olmalı. Elle verilmezse (eski çağıran) kaynağın varsayılanı: terminalde açık, ötekilerde kapalı. Değişmediyse null; değiştiyse
+// yeni geçerlilik.
 export async function uretimKaynagiDegistir(
-  db: Db, g: { istasyonId: number; makineId: number | null; kaynak: UretimKaynagi | null },
+  db: Db, g: { istasyonId: number; makineId: number | null; kaynak: UretimKaynagi | null; elle?: boolean | null },
 ): Promise<Date | null> {
+  const elle = g.kaynak === null ? null : (g.elle ?? (g.kaynak === 'terminal' || g.kaynak === 'yok'));
+  const ihlal = kaynakSecimiIhlali(g.kaynak, elle);
+  if (ihlal !== null) throw dogrulama(ihlal, 'elle');
   if (g.makineId === null) {
-    if (g.kaynak === null) throw dogrulama('İstasyonun kaynağı Terminal ya da SmartES olur.', 'kaynak');
+    if (g.kaynak === null || elle === null) throw dogrulama('İstasyonun kaynağı Terminal, SmartES ya da Elle\'den seçilir.', 'kaynak');
     if ((await sorgular.istasyonKaynaklari(db, [g.istasyonId])).length === 0) throw bulunamadi('İstasyon bulunamadı.');
-    return sorgular.istasyonUretimKaynagiYaz(db, g.istasyonId, g.kaynak);
+    const kapanis = istasyonElleKapanisIhlali(elle, await sorgular.makineKaynaklari(db, [g.istasyonId]));
+    if (kapanis !== null) throw dogrulama(kapanis, 'elle');
+    return sorgular.istasyonUretimKaynagiYaz(db, g.istasyonId, g.kaynak, elle);
   }
   const makine = (await sorgular.makineKaynaklari(db, [g.istasyonId])).find((m) => m.id === g.makineId);
   if (makine === undefined) throw bulunamadi('Makine bu istasyonda bulunamadı.');
-  return sorgular.makineUretimKaynagiYaz(db, g.makineId, g.kaynak);
+  return sorgular.makineUretimKaynagiYaz(db, g.makineId, g.kaynak, elle);
 }
 
 // Aktif istasyon: kendisi de iş merkezi de aktif. Pasif iş merkezinin aktif istasyonu burada dönmez.

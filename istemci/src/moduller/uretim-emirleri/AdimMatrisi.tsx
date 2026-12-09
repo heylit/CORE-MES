@@ -5,7 +5,7 @@ import { ATLAMA_METNI, TOPLU_EK_ONAY_ESIGI, ADIM_NOTU_EN_COK } from '#paylasilan
 import type { AdimMatrisiCevabi, AdimStatusu, ElleYazilanStatu, HazirlikMaddesi, StatuTopluCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Secim, Simge } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
-import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
+import { tarihMetni, zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 import { ELLE_YAZILIR, STATU } from './adim-durumu.ts';
 import {
   BOS_SUZGEC, adimMaddesi, adimSayisi, aralik, bul, gerekceIsteyenSayisi, maddeOku, tekDokunusEylemi, type MaddeEylemi, duzKalemler, elleSayisi, emirKapali, emirleriSuz, emrinKalemleri, geriAlGovdeleri, gecerliSecim, gorunenStatu,
@@ -17,6 +17,7 @@ import { FarkRozeti, HazirlikCubugu } from './HazirlikCubugu.tsx';
 import { HucrePaneli } from './HucrePaneli.tsx';
 import { KimlikDefteri, topluGonder } from './kimlik-defteri.ts';
 import { useMaddeYazimi } from './madde-yazimi.ts';
+import { SonDurumPenceresi, SonDurumSatiri } from './SonDurum.tsx';
 import { MaddeSeridi, MaddeSonSeridi, TekMaddeBari, TekMaddeHucresi } from './TekMadde.tsx';
 import './adim-matrisi.css';
 
@@ -78,6 +79,8 @@ export function AdimMatrisi() {
   const [secili, seciliYaz] = useState<ReadonlySet<string>>(new Set());
   const [aktif, aktifYaz] = useState<string | null>(null);
   const [coklu, cokluYaz] = useState(false);
+  // 4293: emir satırına basınca son durum notu açılır; emrin bütün adımlarını seçmek yalnız Çoklu seç açıkken.
+  const [notEmri, notEmriYaz] = useState<number | null>(null);
   const [suzgecAcik, suzgecAcikYaz] = useState(false);
   const [statu, statuYaz] = useState<ElleYazilanStatu | ''>('');
   const [not, notYaz] = useState('');
@@ -285,6 +288,10 @@ export function AdimMatrisi() {
         <thead>
           <tr>
             <th scope="col" className="tc-am-sabit">Emir</th>
+            <th scope="col" className="tc-am-bilgi tc-am-bilgi-ek">Adet</th>
+            <th scope="col" className="tc-am-bilgi tc-am-bilgi-ek">Rev.</th>
+            <th scope="col" className="tc-am-bilgi tc-am-bilgi-ek tc-am-guncel">Son güncelleme</th>
+            <th scope="col" className="tc-am-bilgi tc-am-sd-sutun">Son durum</th>
             {sutunlar.map((c) => (
               <th scope="col" key={c.opNo}>
                 <button type="button" className="tc-am-baslik" disabled={!yazabilir} onClick={() => { topluSec(opKalemleri(gorunen, c.opNo)); }}
@@ -301,8 +308,8 @@ export function AdimMatrisi() {
             return (
               <tr key={e.emirId}>
                 <th scope="row" className="tc-am-sabit">
-                  <button type="button" className="tc-am-satir" disabled={!yazabilir} onClick={() => { topluSec(emrinKalemleri(e)); }}
-                    aria-label={`${e.emirNo}: bu emrin adımlarını seç`}>
+                  <button type="button" className="tc-am-satir" disabled={coklu && !yazabilir} onClick={() => { if (coklu) topluSec(emrinKalemleri(e)); else notEmriYaz(e.emirId); }}
+                    aria-label={coklu ? `${e.emirNo}: bu emrin adımlarını seç` : `${e.emirNo}: son durum notu`}>
                     <span className="tc-am-satir-ust">
                       <span className="tc-emir-kod" title={e.emirNo}>{e.emirNo}</span>
                       <span className="tc-am-ilerleme">{bitenSayi}/{e.adimlar.length}</span>
@@ -314,6 +321,14 @@ export function AdimMatrisi() {
                     <progress className="tc-am-cubuk" max={e.adimlar.length} value={bitenSayi} aria-hidden="true" />
                   </button>
                 </th>
+                <td className="tc-am-bilgi tc-am-bilgi-ek tc-am-sayi">{e.adet ?? '-'}</td>
+                <td className="tc-am-bilgi tc-am-bilgi-ek">{e.revizyon ?? '-'}</td>
+                <td className="tc-am-bilgi tc-am-bilgi-ek tc-am-guncel">{e.sonGuncelleme == null ? '-' : zamanMetni(e.sonGuncelleme)}</td>
+                <td className="tc-am-bilgi tc-am-sd-sutun">
+                  <button type="button" className="tc-am-sd-dugme" onClick={() => { notEmriYaz(e.emirId); }} aria-label={`${e.emirNo}: son durum notu`}>
+                    <SonDurumSatiri sonDurum={e.sonDurum} yazabilir={yazabilir} />
+                  </button>
+                </td>
                 {sutunlar.map((c) => {
                   const a = e.adimlar.find((x) => x.opNo === c.opNo);
                   return <td key={c.opNo}>{a === undefined ? <span className="tc-am-yok" aria-label="Bu emirde bu OP yok">-</span> : hucre({ anahtar: kalemAnahtari(e.emirId, a.isEmriId), emir: e, adim: a }, kisa)}</td>;
@@ -496,6 +511,10 @@ export function AdimMatrisi() {
         </div>
         {genislik !== 'dar' && panel()}
       </div>
+      {notEmri !== null && (() => {
+        const e = emirler.find((x) => x.emirId === notEmri);
+        return e === undefined ? null : <SonDurumPenceresi emirId={e.emirId} emirNo={e.emirNo} sonDurum={e.sonDurum} yazabilir={yazabilir} kapat={() => { notEmriYaz(null); }} />;
+      })()}
     </div>
   );
 }

@@ -751,7 +751,7 @@ export async function onRotaAktarimOnizlemesi(db: Db, id: number): Promise<OnRot
     red: null, hedef: o.hedef, hatalar: o.hatalar, uyarilar,
     adimlar: o.adimlar.map((a) => ({
       opNo: a.opNo, ad: a.ad, ayarDk: a.ayarDk, islemDk: a.islemDk,
-      kaynak: a.kaynak === null ? null : a.kaynak.tur === 'fason' ? 'Fason' : istasyonlar.get(a.kaynak.id) ?? `#${String(a.kaynak.id)}`,
+      kaynak: a.kontrolDisi ? 'Dış kontrol' : a.kaynak === null ? null : a.kaynak.tur === 'fason' ? 'Fason' : istasyonlar.get(a.kaynak.id) ?? `#${String(a.kaynak.id)}`,
       makineler: a.makineIdleri.map((m) => makineler.get(m) ?? `#${String(m)}`),
       bilesenler: a.bilesenler.map((b) => ({ kod: kartlar.get(b.malzemeId)?.kod ?? `#${String(b.malzemeId)}`, miktar: b.miktar })),
     })),

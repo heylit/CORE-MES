@@ -22,10 +22,15 @@ export function rulesOf(p) {
 }
 /** ölçü toleransın kenarına yakın mı: band=80 → aralığın orta noktasından uzaklık, yarı aralığın %80'ini geçerse */
 export function nearEdge(b, v, band) {
-  if (!band || !b || b.gauge || typeof v !== 'number' || !(b.max > b.min) || b.max > b.min + 500) return 0;
+  if (!band || !b || b.gauge || typeof v !== 'number' || b.min == null || b.max == null || !(b.max > b.min) || b.max > b.min + 500) return 0;
   const mid = (b.min + b.max) / 2, half = (b.max - b.min) / 2, r = Math.abs(v - mid) / half;
   return r >= band / 100 && r <= 1 + 1e-9 ? Math.round(r * 100) : 0;
 }
+/** 4207 3b: tek taraflı sınırın boş tarafı (null) sınırsızdır ("en az 7", "en çok 1,6"); iki taraf da boşsa balon mastardır */
+export const inTol = (b, v) => (b.min == null || v >= b.min - 1e-9) && (b.max == null || v <= b.max + 1e-9);
+export const limText = b => (b.min != null && b.max != null ? b.min + ' – ' + b.max : b.min != null ? '≥ ' + b.min : b.max != null ? '≤ ' + b.max : '');
+/** tolerans çubuğunun iki ucu: tek taraflıda boş uç sınırın büyüklüğü kadar öteye (en az 1) konur; yalnız çizim içindir */
+export const barEnds = b => (b.min != null && b.max != null ? [b.min, b.max] : b.max != null ? [b.max - (Math.abs(b.max) || 1), b.max] : b.min != null ? [b.min, b.min + (Math.abs(b.min) || 1)] : [0, 1]);
 export const famOf = p => ((p.partNo || p.part || '').match(/^[A-Za-zÇĞİÖŞÜçğıöşü]+/) || [''])[0].toUpperCase();
 export const rulesSummary = R => [R.warns.length + ' uyarı', R.prod.tools.length + ' takım', R.q.who === 'operator' ? 'operatör ölçer' : 'kalite ölçer', R.q.nok === 'stop' ? 'redde dur' : R.q.nok === 'call' ? 'redde kalite çağır' : 'redde uyar'].join(' · ');
 export const cloneRules = R => ({ warns: R.warns.map(w => Object.assign({}, w, { id: uidg() })), q: Object.assign({}, R.q), prod: Object.assign({}, R.prod, { tools: R.prod.tools.map(t => Object.assign({}, t, { id: uidg() })) }) });

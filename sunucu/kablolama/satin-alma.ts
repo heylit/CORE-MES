@@ -1,7 +1,8 @@
 import { yururluktekiParcaRevizyonlari } from '../moduller/degisiklik-yonetimi/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { bayatSatinAlmaTerminiYansit, canliPlan } from '../moduller/plan/disari.ts';
-import { satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu } from '../moduller/satin-alma/disari.ts';
+import { satisSiparisiKalemCozucusu, alimDinle, terminDinle as satinAlmaTerminDinle, gkkKarariCozucusu, gkkDurumuCozucusu, kaliteDurumuCozucusu, onayliListeCozucusu, parcaRevizyonuCozucusu as siparisParcaRevizyonuCozucusu, fasonKonumuCozucusu, fasonDonenKartCozucusu, planlananGidisCozucusu, emirKartKullanimiCozucusu, stokMiktariCozucusu, stokYokCozucusu, tuketimSerisiCozucusu, siparisLogoIzCozucusu } from '../moduller/satin-alma/disari.ts';
+import { logoGidenIzleri } from '../moduller/logo/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { satinAlinacakKalemler } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
@@ -31,5 +32,7 @@ export function satinAlmaBaglari(): Bag[] {
     bag('canlı plan -> dış operasyonlarda planlanan gidiş', planlananGidisCozucusu, canliPlan),
     bag('stok fason kutusu -> dış operasyondan mal kabul', fasonKonumuCozucusu, stok.firmaFasonKonumlari),
     bag('fason adımından dönen kart -> satın alma fason ön talebi', fasonDonenKartCozucusu, stok.fasonDonenKartlari),
+    // 4217 D2b (Risk 7): gönderimi başlamış sipariş gruplanmaz, giden izi olan grup ayrılmaz.
+    bag('Logo giden izi -> satın alma sipariş grubu', siparisLogoIzCozucusu, logoGidenIzleri),
   ];
 }

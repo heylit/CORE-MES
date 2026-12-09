@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import type { IsAkisiTanimi } from '#paylasilan/sozlesme/ayarlar.ts';
-import { IS_AKISLARI, adimAdaylari, adimKur, akislariKur, tanimaCevir, type AdimAdayi, type IsAkisi } from '../rota/is-akislari.ts';
+import { IS_AKISLARI, adayGruplari, adimKur, akislariKur, tanimaCevir, type AdimAdayi, type AkisAdimi, type IsAkisi } from '../rota/is-akislari.ts';
 import { hataIletisi } from '../veri/api.ts';
 import { useIsAkislariDegistir, useIsAkislariDurumu } from '../veri/is-akislari.ts';
 import { Girdi } from './Alan.tsx';
@@ -10,7 +10,6 @@ import { Simge } from './Simge.tsx';
 
 const EN_COK_AKIS = 12;
 const EN_COK_ADIM = 12;
-const ARAMA_SINIRI = 8;
 
 const tasi = <T,>(liste: readonly T[], i: number, yon: -1 | 1): T[] => {
   const j = i + yon;
@@ -23,20 +22,24 @@ const tasi = <T,>(liste: readonly T[], i: number, yon: -1 | 1): T[] => {
 const aramaMetni = (s: string): string => s.toLocaleLowerCase('tr');
 
 // Kaydetmeden önce ekranda söylenen eksik ve eksiğin akışı (ekran oraya götürür); sunucu aynısını yine denetler.
-export function taslakHatasi(akislar: readonly IsAkisi[]): { ileti: string; anahtar: string } | null {
+export function taslakHatasi(akislar: readonly IsAkisi[]): { ileti: string; anahtar: string; adim?: number } | null {
   const adlar = new Set<string>();
   for (const a of akislar) {
     const ad = a.ad.trim();
     if (ad === '') return { ileti: 'Her akışın bir adı olmalı.', anahtar: a.anahtar };
     if (adlar.has(aramaMetni(ad))) return { ileti: `"${ad}" adında iki akış var.`, anahtar: a.anahtar };
     adlar.add(aramaMetni(ad));
-    if (a.adimlar.length < 2) return { ileti: `"${ad}" akışında en az iki sayfa olmalı.`, anahtar: a.anahtar };
+    // Aynı sayfa iki kez eklenebilir (4312); tek sayfanın tekrarı akış değildir (Risk r3).
+    if (new Set(a.adimlar.map((d) => d.yol)).size < 2) return { ileti: `"${ad}" akışında en az iki farklı sayfa olmalı.`, anahtar: a.anahtar };
+    const adsiz = a.adimlar.findIndex((d) => d.ad.trim() === '');
+    if (adsiz >= 0) return { ileti: `"${ad}" akışında ${String(adsiz + 1)}. sayfanın adı boş.`, anahtar: a.anahtar, adim: adsiz };
   }
   return null;
 }
 
 const ayniTanim = (a: readonly IsAkisi[], b: readonly IsAkisi[]): boolean => JSON.stringify(tanimaCevir(a)) === JSON.stringify(tanimaCevir(b));
 const adKimligi = (anahtar: string): string => `akis-ad-${anahtar}`;
+const adimAdKimligi = (anahtar: string, sira: number): string => `akis-ad-${anahtar}-${String(sira)}`;
 
 // Akış haritası düzenleme kipi (3874 a): yönetici akışları yerinde düzenler; liste bütün kaydedilir. Görünürlük değişmez:
 // kişi yine yalnız açabildiği sayfaları görür.
@@ -52,7 +55,6 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
   const [ekleyen, ekleyenYaz] = useState<string | null>(null);
   const [hata, hataYaz] = useState<string | null>(null);
   const degistir = useIsAkislariDegistir();
-  const adaylar = useMemo(() => adimAdaylari(), []);
 
   const akisYaz = (anahtar: string, f: (a: IsAkisi) => IsAkisi) => { taslakYaz((o) => o.map((a) => (a.anahtar === anahtar ? f(a) : a))); };
   const gonder = (akislar: IsAkisiTanimi[] | null) => {
@@ -66,13 +68,13 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
     const eksik = taslakHatasi(taslak);
     if (eksik !== null) {
       hataYaz(eksik.ileti);
-      const girdi = document.getElementById(adKimligi(eksik.anahtar));
+      const girdi = document.getElementById(eksik.adim === undefined ? adKimligi(eksik.anahtar) : adimAdKimligi(eksik.anahtar, eksik.adim));
       girdi?.scrollIntoView?.({ block: 'center' });
       girdi?.focus({ preventScroll: true });
       return;
     }
     // Varsayılana dönülüp dokunulmadıysa tanım silinir (kod güncellenince harita da güncellenir).
-    gonder(ayniTanim(taslak, IS_AKISLARI) ? null : tanimaCevir(taslak).map((a) => ({ ...a, ad: a.ad.trim() })));
+    gonder(ayniTanim(taslak, IS_AKISLARI) ? null : tanimaCevir(taslak).map((a) => ({ ...a, ad: a.ad.trim(), adimlar: a.adimlar.map((d) => ({ ...d, ad: d.ad.trim() })) })));
   };
   const yeniAkis = () => {
     const anahtar = `akis-${Date.now().toString(36)}`;
@@ -85,9 +87,9 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
       <div className="tc-akis-duzen-serit" role="region" aria-label="Düzenleme">
         <p><strong>Düzenleme kipi.</strong> <span className="tc-akis-duzen-aciklama">Kaydedince herkesin haritası değişir; kişi yine yalnız açabildiği sayfaları görür.</span></p>
         <div className="tc-akis-duzen-eylemler">
-          <Dugme simge="plus" onClick={yeniAkis} disabled={taslak.length >= EN_COK_AKIS}>Yeni akış</Dugme>
+          <Dugme simge="plus" aria-label="Yeni akış" title="Yeni akış" onClick={yeniAkis} disabled={taslak.length >= EN_COK_AKIS}><span className="tc-akis-duzen-etiket">Yeni akış</span></Dugme>
           {/* Yalnız taslağı değiştirir; yazmak Kaydet'in işidir. */}
-          <Dugme simge="rotate" onClick={() => { hataYaz(null); ekleyenYaz(null); taslakYaz(IS_AKISLARI); }} disabled={degistir.isPending || ayniTanim(taslak, IS_AKISLARI)}>Varsayılana dön</Dugme>
+          <Dugme simge="rotate" onClick={() => { hataYaz(null); ekleyenYaz(null); taslakYaz(IS_AKISLARI); }} aria-label="Varsayılana dön" title="Varsayılana dön" disabled={degistir.isPending || ayniTanim(taslak, IS_AKISLARI)}><span className="tc-akis-duzen-etiket">Varsayılana dön</span></Dugme>
           <Dugme onClick={() => { kapat(false); }} disabled={degistir.isPending}>Vazgeç</Dugme>
           <Dugme tur="birincil" simge="check" onClick={kaydet} yukleniyor={degistir.isPending}>Kaydet</Dugme>
         </div>
@@ -107,17 +109,25 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
           </div>
           <ol className="tc-akis-harita-adimlar">
             {a.adimlar.map((d, j) => (
-              <li key={d.yol} className="tc-akis-harita-adim">
+              <li key={`${String(j)}-${d.yol}`} className="tc-akis-harita-adim">
                 <div className="tc-akis-duzen-adim">
                   <span className="tc-akis-harita-ust"><span className="mono">{j + 1}</span><Simge ad={d.simge} /></span>
-                  <span className="tc-akis-harita-adim-ad">{d.ad}</span>
+                  {/* Eklenen sayfanın haritadaki adı sonradan da değişir; boş ad kaydetmede yakalanır. */}
+                  <input
+                    id={adimAdKimligi(a.anahtar, j)} className="tc-alan-kutu tc-akis-duzen-adim-ad" aria-label={`${String(j + 1)}. sayfanın haritadaki adı`}
+                    value={d.ad} maxLength={30} title={d.ad}
+                    onChange={(e) => { const ad = e.target.value; akisYaz(a.anahtar, (x) => ({ ...x, adimlar: x.adimlar.map((y, k) => (k === j ? { ...y, ad } : y)) })); }}
+                  />
+                  {a.adimlar.some((y, k) => k !== j && y.yol === d.yol) && (
+                    <span className="tc-akis-duzen-tekrar">Aynı sayfa {a.adimlar.flatMap((y, k) => (y.yol === d.yol ? [k + 1] : [])).join(' ve ')}. adımda</span>
+                  )}
                   <span className="tc-akis-duzen-adim-eylem">
-                    <Dugme className="tc-akis-duzen-mini" simge="chev-left" aria-label={`${d.ad}: öne al`} disabled={j === 0}
+                    <Dugme className="tc-akis-duzen-mini" simge="chev-left" aria-label={`${String(j + 1)}. ${d.ad}: öne al`} disabled={j === 0}
                       onClick={() => { akisYaz(a.anahtar, (x) => ({ ...x, adimlar: tasi(x.adimlar, j, -1) })); }} />
-                    <Dugme className="tc-akis-duzen-mini" simge="chev-right" aria-label={`${d.ad}: sona al`} disabled={j === a.adimlar.length - 1}
+                    <Dugme className="tc-akis-duzen-mini" simge="chev-right" aria-label={`${String(j + 1)}. ${d.ad}: sona al`} disabled={j === a.adimlar.length - 1}
                       onClick={() => { akisYaz(a.anahtar, (x) => ({ ...x, adimlar: tasi(x.adimlar, j, 1) })); }} />
-                    <Dugme className="tc-akis-duzen-mini tc-akis-duzen-cikar" simge="trash" aria-label={`${d.ad}: çıkar`}
-                      onClick={() => { akisYaz(a.anahtar, (x) => ({ ...x, adimlar: x.adimlar.filter((y) => y.yol !== d.yol) })); }} />
+                    <Dugme className="tc-akis-duzen-mini tc-akis-duzen-cikar" simge="trash" aria-label={`${String(j + 1)}. ${d.ad}: çıkar`}
+                      onClick={() => { akisYaz(a.anahtar, (x) => ({ ...x, adimlar: x.adimlar.filter((_, k) => k !== j) })); }} />
                   </span>
                 </div>
               </li>
@@ -132,7 +142,7 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
           </ol>
           {ekleyen === a.anahtar && (
             <SayfaEkle
-              adaylar={adaylar.filter((x) => !a.adimlar.some((d) => d.yol === x.yol))}
+              mevcut={a.adimlar}
               vazgec={() => { ekleyenYaz(null); }}
               ekle={(x, ad) => {
                 akisYaz(a.anahtar, (o) => ({ ...o, adimlar: [...o.adimlar, adimKur({ yol: x.yol, ad, simge: x.simge })] }));
@@ -146,28 +156,54 @@ function Duzenleyici({ tanim, kapat }: { tanim: IsAkisiTanimi[] | null; kapat: (
   );
 }
 
-function SayfaEkle({ adaylar, ekle, vazgec }: { adaylar: readonly AdimAdayi[]; ekle: (aday: AdimAdayi, ad: string) => void; vazgec: () => void }) {
+// Sayfa ve alt sayfaları gruplu, sınırsız, kaydırılır liste (4312). Akışta zaten olan sayfa da seçilir; seçilince uyarı satırı
+// yazar (engel değil, 08.12 Uyarıyla geç): aynı sayfa ikinci adım olur, ayırt etmek için ad değiştirilebilir.
+function SayfaEkle({ mevcut, ekle, vazgec }: { mevcut: readonly AkisAdimi[]; ekle: (aday: AdimAdayi, ad: string) => void; vazgec: () => void }) {
   const [arama, aramaYaz] = useState('');
   const [secili, seciliYaz] = useState<AdimAdayi | null>(null);
   const [ad, adYaz] = useState('');
   const listeKimligi = useId();
-  const bulunan = useMemo(() => {
+  const gruplar = useMemo(() => adayGruplari(arama), [arama]);
+  const sayi = gruplar.reduce((t, g) => t + 1 + g.altlar.length, 0);
+  const sirasi = (yol: string): number[] => mevcut.flatMap((d, i) => (d.yol === yol ? [i + 1] : []));
+  const seciliSira = secili === null ? [] : sirasi(secili.yol);
+  // Aranan metin adın içinde işaretlenir: bir grubun neden listede olduğu (yalnız bir alt sayfası tutsa da) satırda görünür.
+  const vurgula = (metin: string) => {
     const a = aramaMetni(arama.trim());
-    return (a === '' ? adaylar : adaylar.filter((x) => aramaMetni(`${x.baslik} ${x.yer}`).includes(a))).slice(0, ARAMA_SINIRI);
-  }, [arama, adaylar]);
+    const i = a === '' ? -1 : aramaMetni(metin).indexOf(a);
+    return i < 0 ? metin : <>{metin.slice(0, i)}<mark>{metin.slice(i, i + a.length)}</mark>{metin.slice(i + a.length)}</>;
+  };
+  const satir = (x: AdimAdayi, alt: boolean) => {
+    const s = sirasi(x.yol);
+    return (
+      <li key={x.yol} className={alt ? 'tc-akis-duzen-aday-alt' : 'tc-akis-duzen-aday-sayfa'}>
+        <button type="button" aria-pressed={secili?.yol === x.yol} onClick={() => { seciliYaz(x); adYaz(x.baslik.slice(0, 30)); }}>
+          <Simge ad={x.simge} /><span>{vurgula(x.baslik)}</span>{!alt && x.yer !== '' && <small>{vurgula(x.yer)}</small>}
+          {s.length > 0 && <small className="tc-akis-duzen-akista">Akışta {s.join(', ')}. adım</small>}
+        </button>
+      </li>
+    );
+  };
   return (
     <div className="tc-akis-duzen-secici" role="group" aria-label="Sayfa ekle">
-      <Girdi etiket="Sayfa ara" value={arama} autoFocus onChange={(e) => { aramaYaz(e.target.value); }} aria-controls={listeKimligi} />
+      <Girdi etiket="Sayfa ara" value={arama} autoFocus onChange={(e) => { aramaYaz(e.target.value); }} aria-controls={listeKimligi}
+        ipucu={`${String(sayi)} sayfa ve alt sayfa`} />
       <ul id={listeKimligi} className="tc-akis-duzen-adaylar" aria-label="Bulunan sayfalar">
-        {bulunan.length === 0 && <li className="tc-akis-harita-bilgi">Bu adla sayfa yok</li>}
-        {bulunan.map((x) => (
-          <li key={x.yol}>
-            <button type="button" aria-pressed={secili?.yol === x.yol} onClick={() => { seciliYaz(x); adYaz(x.baslik.slice(0, 30)); }}>
-              <Simge ad={x.simge} /><span>{x.baslik}</span><small>{x.yer}</small>
-            </button>
+        {gruplar.length === 0 && <li className="tc-akis-harita-bilgi">Bu adla sayfa yok</li>}
+        {gruplar.map((g) => (
+          <li key={g.sayfa.yol} className="tc-akis-duzen-aday-grup">
+            <ul aria-label={`${g.sayfa.baslik} ve alt sayfaları`}>
+              {satir(g.sayfa, false)}
+              {g.altlar.map((x) => satir(x, true))}
+            </ul>
           </li>
         ))}
       </ul>
+      {secili !== null && seciliSira.length > 0 && (
+        <p className="tc-akis-duzen-uyari" role="status">
+          <Simge ad="alert" /> Bu sayfa akışta zaten {seciliSira.join(', ')}. adımda. Yine de eklenebilir; ayırt etmek için farklı bir ad verin.
+        </p>
+      )}
       {secili !== null && <Girdi etiket="Haritada görünecek ad" value={ad} maxLength={30} onChange={(e) => { adYaz(e.target.value); }} />}
       <div className="tc-akis-duzen-eylemler">
         <Dugme onClick={vazgec}>Vazgeç</Dugme>

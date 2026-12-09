@@ -411,10 +411,15 @@ export interface AdimSatiri {
   makineKullanimi: MakineKullanimi;
   enKucukParca: number | null;
   cevrimdeParca: number;
+  // 4248 R: varsayılan giriş ve çıkış yeri (stok konumu); boş = istasyonun yeri.
+  girisKonumId: number | null;
+  cikisKonumId: number | null;
   yenidenAyar: boolean;
   ilkParca: IlkParcaSecimi;
   kontrolTuru: FasonKontrol;
   muayeneSuresiSaat: string | null;
+  // 4298: fason sonrası kontrol dış adımı (GKK ya da kaynağında muayene tipi; kaynaksız, süresiz, takvim günlü). Fason sayılmaz.
+  kontrolDisi: boolean;
   // Hazırlık süresi (ayarSuresiDk) hazırlık ile ayarın toplamıdır; ayar süresi yalnız ayar işaretliyken vardır (1310 a).
   hazirlikDk: string | null;
   ayar: boolean;
@@ -461,9 +466,9 @@ export async function iceriklerOku(db: Db, revizyonIdleri: readonly number[]): P
             istasyon_id AS "istasyonId", fason_firma_id AS "fasonFirmaId", fason_firmasiz AS "fasonFirmasiz", ayar_suresi_dk AS "ayarSuresiDk", birim_sure_dk AS "birimSureDk", termin_gun AS "terminGun",
             islem_suresi_dk AS "islemSuresiDk", degisim_suresi_dk AS "degisimSuresiDk",
             bagimlilik, devir_adedi AS "devirAdedi",
-            fire_payi_yuzde AS "firePayiYuzde", makine_kullanimi AS "makineKullanimi", en_kucuk_parca AS "enKucukParca", cevrimde_parca AS "cevrimdeParca",
+            fire_payi_yuzde AS "firePayiYuzde", makine_kullanimi AS "makineKullanimi", en_kucuk_parca AS "enKucukParca", cevrimde_parca AS "cevrimdeParca", giris_konum_id AS "girisKonumId", cikis_konum_id AS "cikisKonumId",
             yeniden_ayar AS "yenidenAyar", ilk_parca AS "ilkParca", kontrol_turu AS "kontrolTuru", muayene_suresi_saat AS "muayeneSuresiSaat", hazirlik_dk AS "hazirlikDk", ayar, ayar_dk AS "ayarDk",
-            d.dal, coalesce(d.birlesen, '{}') AS birlesen, d.adet_carpani AS "adetCarpani",
+            kontrol_disi AS "kontrolDisi", d.dal, coalesce(d.birlesen, '{}') AS birlesen, d.adet_carpani AS "adetCarpani",
             c.cikti_malzeme_id AS "ciktiMalzemeId", c.adim_id IS NOT NULL AS "ciktiYazili"
        FROM rota_adimi LEFT JOIN rota_adim_dali d ON d.adim_id = rota_adimi.id LEFT JOIN rota_adim_ciktisi c ON c.adim_id = rota_adimi.id
       WHERE revizyon_id = ANY($1::int[]) ORDER BY revizyon_id, sira`,
@@ -555,10 +560,13 @@ export interface AdimYazimi {
   makineKullanimi: MakineKullanimi;
   enKucukParca: number | null;
   cevrimdeParca: number;
+  girisKonumId?: number | null;
+  cikisKonumId?: number | null;
   yenidenAyar: boolean;
   ilkParca: IlkParcaSecimi;
   kontrolTuru: FasonKontrol;
   muayeneSuresiSaat: number | string | null;
+  kontrolDisi?: boolean;
   hazirlikDk: number | string | null;
   ayar: boolean;
   ayarDk: number | string | null;
@@ -579,11 +587,12 @@ export async function adimYaz(db: Db, revizyonId: number, malzemeId: number, a: 
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO rota_adimi (revizyon_id, malzeme_id, op_no, sira, operasyon_tipi_id, ad, makine_id, kisi_id, fason_firma_id, ayar_suresi_dk,
                              birim_sure_dk, termin_gun, bagimlilik, devir_adedi, fire_payi_yuzde, makine_kullanimi, en_kucuk_parca, yeniden_ayar,
-                             islem_suresi_dk, degisim_suresi_dk, istasyon_id, ilk_parca, hazirlik_dk, ayar, ayar_dk, fason_firmasiz, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30) RETURNING id`,
+                             islem_suresi_dk, degisim_suresi_dk, istasyon_id, ilk_parca, hazirlik_dk, ayar, ayar_dk, fason_firmasiz, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, giris_konum_id, cikis_konum_id, kontrol_disi)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33) RETURNING id`,
     [revizyonId, malzemeId, a.opNo, a.sira, a.operasyonTipiId, a.ad, makineSutunu(a.kaynak), kisiSutunu(a.kaynak), fasonSutunu(a.kaynak),
       a.ayarSuresiDk, a.birimSureDk, a.terminGun, a.bagimlilik, a.devirAdedi, a.firePayiYuzde, a.makineKullanimi, a.enKucukParca, a.yenidenAyar,
-      a.islemSuresiDk, a.degisimSuresiDk, istasyonSutunu(a.kaynak), a.ilkParca, a.hazirlikDk, a.ayar, a.ayarDk, firmasizSutunu(a.kaynak), a.operasyonId, a.kontrolTuru, a.muayeneSuresiSaat, a.cevrimdeParca],
+      a.islemSuresiDk, a.degisimSuresiDk, istasyonSutunu(a.kaynak), a.ilkParca, a.hazirlikDk, a.ayar, a.ayarDk, firmasizSutunu(a.kaynak), a.operasyonId, a.kontrolTuru, a.muayeneSuresiSaat, a.cevrimdeParca, a.girisKonumId ?? null, a.cikisKonumId ?? null,
+      a.kontrolDisi ?? false],
   );
   const adimId = satir!.id;
   if (a.adaylar.length) {
@@ -1703,4 +1712,31 @@ export function talimatOkumalari(db: Db, ciftler: readonly { isEmriId: number; t
 
 export async function talimatOkunduMu(db: Db, talimatId: number, isEmriId: number): Promise<boolean> {
   return (await db.tek('SELECT 1 FROM rota_talimat_okuma WHERE talimat_id = $1 AND is_emri_id = $2 LIMIT 1', [talimatId, isEmriId])) !== null;
+}
+
+// ---- 4248 R: iş emrinin yer kopyası (emir açılırken rota adımından; yalnız ekler) ------------------------------------------------
+export async function isEmriYeriYaz(db: Db, isEmriId: number, y: { girisKonumId: number | null; cikisKonumId: number | null }): Promise<void> {
+  if (y.girisKonumId === null && y.cikisKonumId === null) return;
+  await db.sorgu(
+    'INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, $3) ON CONFLICT (is_emri_id) DO NOTHING',
+    [isEmriId, y.girisKonumId, y.cikisKonumId],
+  );
+}
+// Rota yeniden uygulanınca bekleyen iş emrinin yer kopyası silinip yeni revizyondan yazılır (kopya UPDATE almaz; silme serbest).
+export async function isEmriYeriniSil(db: Db, isEmriIdleri: readonly number[]): Promise<void> {
+  await db.sorgu('DELETE FROM rota_is_emri_yeri WHERE is_emri_id = ANY($1::int[])', [[...isEmriIdleri]]);
+}
+export async function isEmriYeriniKopyala(db: Db, kaynakIsEmriId: number, yeniIsEmriId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id)
+     SELECT $2, giris_konum_id, cikis_konum_id FROM rota_is_emri_yeri WHERE is_emri_id = $1 ON CONFLICT (is_emri_id) DO NOTHING`,
+    [kaynakIsEmriId, yeniIsEmriId],
+  );
+}
+export function isEmriYerleri(db: Db, isEmriIdleri: readonly number[]): Promise<{ isEmriId: number; girisKonumId: number | null; cikisKonumId: number | null }[]> {
+  if (isEmriIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    'SELECT is_emri_id AS "isEmriId", giris_konum_id AS "girisKonumId", cikis_konum_id AS "cikisKonumId" FROM rota_is_emri_yeri WHERE is_emri_id = ANY($1::int[])',
+    [[...new Set(isEmriIdleri)]],
+  );
 }

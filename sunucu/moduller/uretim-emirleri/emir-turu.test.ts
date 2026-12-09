@@ -94,8 +94,13 @@ describe('UE-TUR parti türü (gerçek PostgreSQL)', () => {
   };
   const degistir = (kisi: string, id: number, govde: Record<string, unknown>) =>
     istek<{ emir: AdimliEmirAyrintisi } & Hata>(kisi, 'POST', `/adimli-emirler/${id}/emir-turu`, govde, true);
-  const bol = (id: number, govde: Record<string, unknown>) =>
-    istek<{ emir: AdimliEmirAyrintisi; altEmirId: number } & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/bol`, { adimSira: 1, ...govde }, true);
+  // 4282: partiler emrin bütün adedini (10) tek istekte alır; ilk partinin adedi ve türü verilir, kalan ikinci partiye.
+  const bol = async (id: number, govde: { adet: number; surum: number; emirTuru?: string }) => {
+    const { adet, surum, ...tur } = govde;
+    const c = await istek<{ emir: AdimliEmirAyrintisi; altEmirIdleri: number[] } & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/partilere-dagit`,
+      { surum, partiler: [{ adet, ...tur }, { adet: 10 - adet }] }, true);
+    return { ...c, govde: { ...c.govde, altEmirId: c.govde.altEmirIdleri?.[0] ?? 0, ikinciId: c.govde.altEmirIdleri?.[1] ?? 0 } };
+  };
   const kayitlar = async (id: number) => (await o().sahip.sorgu<{ eski: string; yeni: string; kisi: number }>(
     'SELECT eski_tur AS eski, yeni_tur AS yeni, kisi_id AS kisi FROM uretim_emirleri_tur_degisimi WHERE uretim_emri_id = $1 ORDER BY id', [id]))
     .map((r) => [r.eski, r.yeni, r.kisi]);
@@ -123,16 +128,12 @@ describe('UE-TUR parti türü (gerçek PostgreSQL)', () => {
 
   test('izinli: bölerken parti kendi türünü alır, türsüz parti ana emrin türünü alır', async () => {
     const id = await ac();
-    let e = await ayrinti(id);
-    const p1 = await bol(id, { adet: 2, surum: e.surum, emirTuru: 'numune' });
-    assert.equal(p1.durum, 200, JSON.stringify(p1.govde));
-    e = p1.govde.emir;
-    const p2 = await bol(id, { adet: 3, surum: e.surum });
-    assert.equal(p2.durum, 200, JSON.stringify(p2.govde));
-    assert.equal(await turu(p1.govde.altEmirId), 'numune');
-    assert.equal(await turu(p2.govde.altEmirId), 'seri');
+    const p = await bol(id, { adet: 2, surum: (await ayrinti(id)).surum, emirTuru: 'numune' });
+    assert.equal(p.durum, 200, JSON.stringify(p.govde));
+    assert.equal(await turu(p.govde.altEmirId), 'numune');
+    assert.equal(await turu(p.govde.ikinciId), 'seri');
     assert.equal(await turu(id), 'seri');
-    assert.deepEqual(await kayitlar(p1.govde.altEmirId), []);
+    assert.deepEqual(await kayitlar(p.govde.altEmirId), []);
   });
 
   test('reddedilen: projesiz emirden proje isteyen türde parti açılmaz 409; projesiz türde açılır', async () => {

@@ -36,13 +36,18 @@ export function kaliteKurali(p: Pick<Pkg, 'rules'> | null | undefined): KaliteKu
 }
 /** Toleransın kenarına yakınlık: band=80 iken orta noktadan uzaklık yarı aralığın %80'ini geçerse yüzdesi, değilse 0 (nearEdge). */
 export function kenaraYakin(b: Pick<PlanItem, 'min' | 'max' | 'gauge'> | null | undefined, v: unknown, band: number): number {
-  if (!band || !b || b.gauge || typeof v !== 'number' || !(b.max > b.min) || b.max > b.min + 500) return 0;
+  // Tek taraflı sınırda (4207 3b) orta nokta yoktur; kenar uyarısı yalnız iki taraflıda.
+  if (!band || !b || b.gauge || typeof v !== 'number' || b.min === null || b.max === null || !(b.max > b.min) || b.max > b.min + 500) return 0;
   const orta = (b.min + b.max) / 2;
   const yari = (b.max - b.min) / 2;
   const r = Math.abs(v - orta) / yari;
   return r >= band / 100 && r <= 1 + 1e-9 ? Math.round(r * 100) : 0;
 }
-export const toleransta = (b: Pick<PlanItem, 'min' | 'max'>, v: number): boolean => v >= b.min - 1e-9 && v <= b.max + 1e-9;
+// Boş taraf sınırsızdır (4207 3b: "en az 7", "en çok 1,6").
+export const toleransta = (b: Pick<PlanItem, 'min' | 'max'>, v: number): boolean => (b.min === null || v >= b.min - 1e-9) && (b.max === null || v <= b.max + 1e-9);
+
+export const sinirYazisi = (b: Pick<PlanItem, 'min' | 'max'>): string =>
+  b.min !== null && b.max !== null ? `${String(b.min)} – ${String(b.max)}` : b.min !== null ? `≥ ${String(b.min)}` : b.max !== null ? `≤ ${String(b.max)}` : '';
 
 export type OlcumSonucu = { tur: 'oneri'; v: number; alt: number } | { tur: 'kayit'; v: number | string; ok: boolean } | { tur: 'yok' };
 // Girilen değer (save): mastar geçer/geçmez; sayı toleransta değilse 10'un katlarıyla toleransa giren ilk değer önerilir (virgül unutuldu).
@@ -107,7 +112,8 @@ export function cmmOku(metin: string, olculer: readonly PlanItem[]): CmmSonucu {
   const kullanilan = new Set<number>();
   const havuz = olculer.filter((b) => !b.gauge);
   const cmmOnce = [...havuz].sort((p, q) => Number(yontem(q) === 'cmm') - Number(yontem(p) === 'cmm'));
-  const anma = (b: PlanItem) => (b.min + b.max) / 2;
+  // Anma eşlemesi yalnız iki taraflı sınırda: tek taraflıda orta nokta yoktur, balon yalnız numarasıyla eşleşir.
+  const anma = (b: PlanItem): number | null => (b.min !== null && b.max !== null ? (b.min + b.max) / 2 : null);
   for (const r of veri) {
     let act: number | null;
     if (cAct >= 0) act = sayi(r[cAct]);
@@ -124,7 +130,9 @@ export function cmmOku(metin: string, olculer: readonly PlanItem[]): CmmSonucu {
       let bd = 1e9;
       for (const x of cmmOnce) {
         if (kullanilan.has(x.id)) continue;
-        const w = Math.max(0.02, x.max - x.min), d = Math.abs(anma(x) - nom);
+        const a = anma(x);
+        if (a === null || x.min === null || x.max === null) continue;
+        const w = Math.max(0.02, x.max - x.min), d = Math.abs(a - nom);
         if (d <= w && d < bd) { bd = d; b = x; }
       }
       if (b) how = 'anma';
@@ -143,7 +151,8 @@ export function cmmOku(metin: string, olculer: readonly PlanItem[]): CmmSonucu {
 // ---- SPC -------------------------------------------------------------------------------------------------------------
 export interface SpcOzeti { n: number; mean?: number; sd?: number; cp?: number | null; cpk?: number | null; min?: number; max?: number; out?: number }
 /** Ölçü başına ortalama, standart sapma, Cp ve Cpk (spcStats). */
-export function spcOzeti(vals: readonly number[], lsl: number, usl: number): SpcOzeti {
+export function spcOzeti(vals: readonly number[], alt: number | null, ust: number | null): SpcOzeti {
+  const lsl = alt ?? -Infinity, usl = ust ?? Infinity;
   const n = vals.length;
   if (!n) return { n: 0 };
   const mean = vals.reduce((a, b) => a + b, 0) / n;
@@ -165,11 +174,12 @@ export function spcCizimi(rows: readonly LogMeas[], b: Pick<PlanItem, 'min' | 'm
   const W = 760, H = 260, pad = 34;
   const vals = rows.filter((r) => r.value != null);
   const S = spcOzeti(vals.map((r) => r.value!), b.min, b.max);
-  const span = b.max - b.min || 1;
+  const [sAlt, sUst] = b.min !== null && b.max !== null ? [b.min, b.max] : b.max !== null ? [b.max - (Math.abs(b.max) || 1), b.max] : b.min !== null ? [b.min, b.min + (Math.abs(b.min) || 1)] : [0, 1];
+  const span = sUst - sAlt || 1;
   const ucl = S.sd ? S.mean! + 3 * S.sd : null;
   const lcl = S.sd ? S.mean! - 3 * S.sd : null;
-  const lo = Math.min(b.min - span * 0.25, S.min ?? Infinity, lcl ?? Infinity);
-  const hi = Math.max(b.max + span * 0.25, S.max ?? -Infinity, ucl ?? -Infinity);
+  const lo = Math.min(sAlt - span * 0.25, S.min ?? Infinity, lcl ?? Infinity);
+  const hi = Math.max(sUst + span * 0.25, S.max ?? -Infinity, ucl ?? -Infinity);
   const y = (v: number) => H - pad - ((v - lo) / (hi - lo || 1)) * (H - 2 * pad);
   const x = (i: number) => pad + 30 + i * ((W - 2 * pad - 30) / Math.max(1, vals.length - 1));
   return { bos: !vals.length, W, H, pad, ucl, lcl, ort: S.mean ?? null, y, x, noktalar: vals.map((r, i) => ({ x: x(i), y: y(r.value!), r })) };

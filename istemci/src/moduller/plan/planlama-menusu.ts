@@ -10,6 +10,6 @@ export const ONERILEN_IKINCI_MENU: typeof PLAN_IKINCI_MENU = menu;
 // Planlama sayfalarını görme işlemi; yönetici, müdür ve planlamadadır (195 a, 663 a).
 export const PLANLAMA_ISLEMI = 'plan.planlama-oku';
 
-// Maliyet ve kâr gösteren planlama sayfaları birim maliyet okumasını da ister: planlama rolü maliyet görmez (200 a), 195 a bunu korur.
+// Maliyet ve kâr gösteren planlama sayfası (Maliyet, 4246) ve sekmeleri birim maliyet okumasını da ister: planlama rolü maliyet görmez (200 a), 195 a bunu korur.
 export const MALIYET_ISLEMI = 'finans.maliyet-oku';
-export const MALIYET_ANAHTARLARI: readonly string[] = ['maliyet', 'giderler', 'denge'];
+export const MALIYET_ANAHTARLARI: readonly string[] = ['maliyetler', 'maliyet', 'giderler', 'denge'];

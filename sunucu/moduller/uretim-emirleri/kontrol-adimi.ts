@@ -7,6 +7,7 @@ import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
 import { fasonBaglami, gkkFasonuBul, kolSonuysaKatil, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
 import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
+import { ustKaydiKapat } from './ust-kayit.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
 
 // 3809: otomatik kontrol adımları (fason arkasındaki GKK ve kaynağında muayene) terminalden değil Kalite Merkezi'nin kararıyla yürür.
@@ -33,6 +34,7 @@ async function kontrolAdiminiBitir(
   if (e.durum === 'basladi') await s.bitisiYaz(db, emirId, saglamAdet, an);
   else await s.fasonlaBitir(db, emirId, saglamAdet, an);
   await emirBittiBildir(db, { uretimEmriId: emirId, saglamAdet, kisiId });
+  await ustKaydiKapat(db, emirId);
 }
 
 // Fason GKK kararı stoğu kilitlemeden önce emri kilitler: dönüş ve tamamlama yolları da önce emri, sonra stoğu kilitler (kilit sırası tek).
@@ -85,7 +87,7 @@ export async function kaynaktaMuayeneOnayla(
   const { durum } = await fasonBaglami(db, emirId, fason.id);
   const ihlal = muayeneOnayAdetIhlali(durum.gonderilen, g.saglam, g.red);
   if (ihlal !== null) throw ihlal === MUAYENE_ADET_YOK || ihlal === MUAYENE_GONDERILEN_ASIMI ? dogrulama(ihlal, 'saglam') : cakisma(ihlal);
-  await muayeneBelgeKapisi(db, adim);
+  await muayeneBelgeKapisi(db, adim, { kisiId: kullanici.id, eylem: 'onay' });
   const an = await s.anAl(db);
   if (adim.durum === 'bekliyor') await s.isEmriBaslat(db, adim.id, an);
   await kontrolAdiminiBitir(db, kullanici.id, emirId, adim, g.saglam, an, () => muayeneKarariniYaz(db, kullanici.id, emirId, adim, g.saglam, g.red));

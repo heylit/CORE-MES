@@ -688,6 +688,16 @@ const backend: Backend = {
       return false;
     }
   },
+  async siparisGrubuAyirmaGeriAl(grupId) {
+    try {
+      await uc.post('/satin-alma-siparis-gruplari/:id/ayirma-geri-al', { parametre: { id: grupId }, govde: {}, ...sure });
+      try { await yukle(); } catch { scheduleRender(); }
+      return true;
+    } catch (h) {
+      await hata(h);
+      return false;
+    }
+  },
   async siparisGrubu(grupId) {
     try {
       return await uc.get('/satin-alma-siparis-gruplari/:id', { parametre: { id: grupId }, ...sure });

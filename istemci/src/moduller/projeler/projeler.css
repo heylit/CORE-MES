@@ -231,6 +231,8 @@ button.tc-prj-pano-kart { cursor: pointer; }
 .tc-prj-apqp-ppap a { font-weight: 600; text-decoration: underline; }
 /* Dar ekranda dosya satırı tam genişlikte: rozet ve bağlantı etiket sütununa sıkışmaz. */
 @media (max-width: 767px) { .tc-prj-bilgi .tc-prj-apqp-ppap-alan { grid-column: 1 / -1; } }
+/* 4206 D6: dar ekranda paket metni hep kendi satırında (rozetin yanına bazen sığıp bazen inmesin). */
+@media (max-width: 767px) { .tc-prj-apqp-ppap .tc-prj-apqp-paket { flex-basis: 100%; } }
 .tc-prj-apqp-oge .tc-alan-etiket { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .tc-prj-apqp-sart { display: grid; gap: var(--b-3); grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-1); padding: var(--b-3); margin: 0; }
 .tc-prj-apqp-teslimat { display: flex; flex-direction: column; align-items: flex-start; text-align: start; }

@@ -183,8 +183,10 @@ namespace LogoYardimcisi
             BelgeAraTalep = "SELECT TOP (@enCok) H.LOGICALREF, H.FICHENO, H.DOCODE, H.DATE_, NULL, NULL, PR.CODE, PR.NAME, NULL, NULL, NULL, 0 FROM " + d("DEMANDFICHE")
                 + " H LEFT JOIN " + f("PROJECT") + " PR ON PR.LOGICALREF = H.PROJECTREF"
                 + " WHERE 1 = 1" + baslikAramasi("", d("DEMANDLINE"), talepBirlesimi, "DEMANDFICHEREF", talepSatiri);
-            BelgeAraProje = "SELECT TOP (@enCok) LOGICALREF, CODE, NULL, NULL, NULL, NULL, CODE, NAME, NULL, NULL, NULL, ACTIVE FROM " + f("PROJECT")
-                + " WHERE " + benzer("CODE") + " OR " + benzer("NAME") + " ORDER BY CODE";
+            // 4290: aynı kod iki kez seçilir (belge no ve proje kodu sütunu); ikincisi takma adlı, sütunlar önekli. Takma adsız tekrar ORDER BY'da
+            // SQL Server'da "Ambiguous column name" (209) verir; Testler T_sorgu_secim_listesinde_takma_adsiz_ayni_sutun_yok bunu tutar.
+            BelgeAraProje = "SELECT TOP (@enCok) P.LOGICALREF, P.CODE, NULL, NULL, NULL, NULL, P.CODE AS PROJE_KODU, P.NAME, NULL, NULL, NULL, P.ACTIVE FROM " + f("PROJECT")
+                + " P WHERE " + benzer("P.CODE") + " OR " + benzer("P.NAME") + " ORDER BY P.CODE";
             var satirAlanlari = "SELECT L.{0}, L.LOGICALREF, " + satirKodu + ", CASE WHEN L.LINETYPE = 4 THEN S.DEFINITION_ ELSE I.NAME END, L.AMOUNT, U.CODE, L.LINEEXP FROM ";
             var birimBirlesimi = " LEFT JOIN " + f("UNITSETL") + " U ON U.LOGICALREF = L.UOMREF";
             BelgeSatirSiparis = string.Format(CultureInfo.InvariantCulture, satirAlanlari, "ORDFICHEREF") + d("ORFLINE") + " L" + kodBirlesimi + birimBirlesimi

@@ -11,6 +11,7 @@ import {
   dengeAcilimi, dengeAdi, dengeEtkin, dengeIsisi, dengeKatYazi, kayitliPlan, planDengesi, siparisMaliyetleri, type DengeSatiri,
 } from './kurallar.ts';
 import { useEmirNo } from '../ortak/emir-no.ts';
+import { KOKPITTE_GOSTER_NOTU, KOKPITTE_KUR_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
 // Termin ve kâr (denge): sipariş × termin uzatması (zz30-isi ISI.denge), "Tüm satırlar"da plan dengesi çubuğu ve motorla hesaplanan kartlar
 // (zw-denge sDenge). Plan seçenekleri, teklif ve uzatma önerisi motoru birkaç kez koşturur; hesap sunucunun değerlendirme ucundadır.
@@ -57,7 +58,7 @@ function DengeCubugu({ c, komut, yazabilir }: { c: PlanlamaCalismasi; komut: Cal
   );
 }
 
-export function TerminVeKar({ calisma, komut, yetki, git, depo, yenile }: PlanlamaEkranOzellikleri) {
+export function TerminVeKar({ calisma, komut, yetki, git, sec, depo, yenile }: PlanlamaEkranOzellikleri) {
   const [secim, secimYaz] = useState<Secim | null>(null);
   const p = kayitliPlan(calisma);
   // Dengeyi eski sayfada müdür ve yönetici değiştirirdi (fiyat görür ve plan.kilitle); 223 a: fiyat görme maliyet okuma, sayfa içi kilit plan.yaz.
@@ -87,7 +88,7 @@ export function TerminVeKar({ calisma, komut, yetki, git, depo, yenile }: Planla
       <div className="tc-pys" data-parca="denge">
         <GorunumBasligi simge="gauge" baslik="Termin ve kâr dengesi" />
         <BosHarita metin="Plan kurulunca geç biten siparişler ve termin uzatmasının etkisi burada görünür.">
-          {yetki.planYaz && <Dugme tur="birincil" simge="play" onClick={() => { git('plan'); }}>Planı kur</Dugme>}
+          {yetki.planYaz && <Dugme tur="birincil" simge="play" title={KOKPITTE_KUR_NOTU} onClick={() => { kokpitteGoster({ git, sec }); }}>Planı kur</Dugme>}
         </BosHarita>
         {tum}
       </div>
@@ -103,7 +104,7 @@ export function TerminVeKar({ calisma, komut, yetki, git, depo, yenile }: Planla
         formlar={[{ ad: `Termini ${String(A.gun)} gün uzat`, etki: 'Müşterinin kabul ettiği uzatma termine yazılır.', simge: 'flag', tanim: null, deg: { sip: r.ad, gun: String(A.gun) }, kapali: UZAT_SAHIBI }]}
         secenekler={[
           { ad: MOTORLA_OLC, etki: 'Her siparişe uzatmayı tek tek dener, diğerlerinin yeniden yerleşmesiyle ölçer.', simge: 'play', yap: () => { secimYaz(null); olc(); } },
-          { ad: `${r.ad} çizelgede`, etki: 'Siparişin adımlarını tezgâh çizelgesinde gösterir.', simge: 'gantt', yap: () => { git('plan'); } },
+          { ad: `${r.ad} Kokpit'te`, etki: KOKPITTE_GOSTER_NOTU, simge: 'target', yap: () => { kokpitteGoster({ git, sec }, r.s.id); } },
         ]}
       />
     );

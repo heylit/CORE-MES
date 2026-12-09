@@ -45,9 +45,9 @@ describe('Tek madde merceği (3738 dilim 2)', () => {
     const tablo = await screen.findByRole('table');
     expect(screen.getByRole('button', { name: 'Tek madde' }).getAttribute('aria-pressed')).toBe('true');
     expect((screen.getByLabelText('Madde') as HTMLSelectElement).value).toBe('cnc');
-    expect(screen.getByText('eksik: CNC kurulumu', { exact: false }).textContent).toBe('3 eksik: CNC kurulumu');
-    expect(within(tablo).getByRole('button', { name: /UE-1, OP 10 Kesim: CNC kurulumu Eksik \(dokununca onaylanır\)/ })).toBeTruthy();
-    expect(within(tablo).getByRole('button', { name: /UE-1, OP 20 Tornalama: CNC kurulumu Tamam \(dokununca hazır değil olur\)/ })).toBeTruthy();
+    expect(screen.getByText('eksik: NC program', { exact: false }).textContent).toBe('3 eksik: NC program');
+    expect(within(tablo).getByRole('button', { name: /UE-1, OP 10 Kesim: NC program Eksik \(dokununca onaylanır\)/ })).toBeTruthy();
+    expect(within(tablo).getByRole('button', { name: /UE-1, OP 20 Tornalama: NC program Tamam \(dokununca hazır değil olur\)/ })).toBeTruthy();
     expect(screen.getByRole('list', { name: 'Madde simgeleri' })).toBeTruthy();
     // Madde değişince adres ve hücreler değişir: malzemede UE-2 OP10 gerekmez ve dokunuş yoktur.
     fireEvent.change(screen.getByLabelText('Madde'), { target: { value: 'malzeme' } });
@@ -73,7 +73,7 @@ describe('Tek madde merceği (3738 dilim 2)', () => {
 
   it('durduran maddede tek dokunuş önce gerekçe ister (en az 5 karakter); yazmadan önce istek gitmez', async () => {
     const istekler = kur('/adim-durumu?mercek=tek&madde=cnc');
-    fireEvent.click(await screen.findByRole('button', { name: /UE-2, OP 10 Kesim: CNC kurulumu/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /UE-2, OP 10 Kesim: NC program/ }));
     const onay = await screen.findByRole('region', { name: 'Yazma onayı' });
     expect(within(onay).getByText('1 seçili: 1 yazılır')).toBeTruthy();
     expect(posts(istekler)).toHaveLength(0);
@@ -119,7 +119,7 @@ describe('Tek madde merceği (3738 dilim 2)', () => {
     expect(govde.kalemler.map((k) => [k.emirId, k.isEmriId, k.islem, k.gerekce])).toEqual([
       [1, 11, 'onayla', 'Revizyon sorgusu bekliyor'], [2, 21, 'onayla', 'Revizyon sorgusu bekliyor'], [2, 22, 'onayla', 'Revizyon sorgusu bekliyor'],
     ]);
-    expect(await screen.findByText('Son yazım (CNC kurulumu): 3 adım yazıldı.')).toBeTruthy();
+    expect(await screen.findByText('Son yazım (NC program): 3 adım yazıldı.')).toBeTruthy();
     // Son toplu yazım geri alınır: üç kalem de elle değeri kaldırır.
     fireEvent.click(screen.getByRole('button', { name: 'Geri al' }));
     await waitFor(() => { expect(posts(istekler)).toHaveLength(2); });
@@ -151,7 +151,7 @@ describe('Tek madde merceği (3738 dilim 2)', () => {
   it('yazma yetkisi yok: hücreler yalnız okunur, düğme ve toplu eylem yoktur', async () => {
     const istekler = kur('/adim-durumu?mercek=tek&madde=cnc', TAMAM, VERI(false));
     const tablo = await screen.findByRole('table');
-    const hucre = within(tablo).getByRole('button', { name: /UE-1, OP 10 Kesim: CNC kurulumu Eksik/ }) as HTMLButtonElement;
+    const hucre = within(tablo).getByRole('button', { name: /UE-1, OP 10 Kesim: NC program Eksik/ }) as HTMLButtonElement;
     expect(hucre.disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Hepsini onayla…' }) as HTMLButtonElement).disabled).toBe(true);
     expect((screen.getByRole('button', { name: 'Çoklu seç' }) as HTMLButtonElement).disabled).toBe(true);

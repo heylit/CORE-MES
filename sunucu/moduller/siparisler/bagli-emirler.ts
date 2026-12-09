@@ -35,6 +35,19 @@ export async function emreBagliKalemlerOku(db: Db, satirIdleri: readonly number[
   return kalemCozucusu === null || satirIdleri.length === 0 ? new Set() : kalemCozucusu(db, satirIdleri);
 }
 
+// 4323 a: açık emre bağlı teslim takvimi satırları (parti emri satıra bağlıdır). Bağlı satırın adedi değişmez, satır silinmez (409).
+// Karşılık kablolama.ts'te kaydedilir; yazma yolu kayıtsız çözücüyle geçmez.
+export type TakvimEmirCozucusu = (db: Db, takvimIdleri: readonly number[]) => Promise<ReadonlySet<number>>;
+
+let takvimCozucusu: TakvimEmirCozucusu | null = null;
+export function takvimEmirCozucusuKaydet(c: TakvimEmirCozucusu | null): void { takvimCozucusu = c; }
+
+export async function emreBagliTakvimSatirlari(db: Db, takvimIdleri: readonly number[]): Promise<ReadonlySet<number>> {
+  if (takvimIdleri.length === 0) return new Set();
+  if (takvimCozucusu === null) throw new Error('Teslim takvimi için emre bağlı satır çözücüsü kayıtlı değil (kablolama.ts).');
+  return takvimCozucusu(db, takvimIdleri);
+}
+
 // 3429-1 (SIP-41): kapatma kapısı. Siparişin eksikleri (sevk, fatura) siparişin akışını hesaplayan modüldedir (akis, üst katta);
 // karşılık kablolama.ts'te kaydedilir. Kayıtsızken kapatma sessizce geçmez.
 export type KapanisEksigiCozucusu = (db: Db, siparisId: number) => Promise<string[]>;

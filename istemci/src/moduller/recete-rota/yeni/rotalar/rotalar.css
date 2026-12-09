@@ -827,6 +827,10 @@
 
 /* 3960: patlamış rota ızgarası; parça satırı grup başlığıdır. Hücreler tek satırdır, ikinci satır yalnız Operasyon'da (bekler notu). */
 .tc-rr1-pr-izgara { display: flex; flex-direction: column; gap: var(--b-2); min-width: 0; }
+/* 4340: dar ve orta ekranda girdi ve çıktı (kod + ad) sabit Emir OP sütununun yanına sığacak genişlikte alt satıra iner. */
+@media (max-width: 1023px) {
+  .tc-rr1-pr-izgara .tc-tablo-kap[data-kaydir] .tc-tablo:not([data-genislikli]) :is(td[data-sutun="girdi"], td[data-sutun="cikti"]) .tc-tablo-sinir { max-inline-size: calc(var(--acilir-enaz) - var(--b-5)); }
+}
 .tc-rr1-pr-opad { display: flex; flex-direction: column; min-width: 0; }
 .tc-rr1-pr-eksik { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--stop); font-weight: 600; }
 .tc-rr1-pr-rev { font-size: var(--yazi-xs); font-weight: 700; color: var(--hazard-ink); border: 1px solid currentColor; border-radius: var(--yari-1); padding: 0 var(--b-1); }
@@ -1088,3 +1092,18 @@
 /* 4209: Proses SOP'sinde operasyonun şartnameleri (yalnız okunur). */
 .tc-rr1-op-sartname { display: flex; flex-direction: column; gap: var(--b-2); }
 .tc-rr1-op-sartname h4 { margin: 0; font-size: var(--yazi-s); }
+/* 4309: patlatma seviyesi seçimi ve Girdiler hücresi ("tek kalem" rozeti). */
+.tc-rr1-seg-etiket {
+  display: inline-flex; align-items: center; gap: var(--b-1); padding: 0 var(--b-2); font-size: var(--yazi-xs); font-weight: 600;
+  color: var(--muted); border-right: 1px solid var(--edge); background: var(--panel2);
+}
+.tc-rr1-pr-girdi { display: flex; flex-direction: column; gap: var(--b-1); min-width: calc(var(--b-6) * 7); white-space: normal; }
+.tc-rr1-pr-girdi > span { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+@media (max-width: 767px) {
+  /* Patlat: etiket üst satırda, seviye düğmeleri altta eşit genişlikte tek satır; "Tüm katlar" tek başına kalmaz. */
+  /* Telefonda Girdiler ilk ekrana sığar: kalem ve "tek kalem" rozeti hücre içinde alt satıra sarar. */
+  .tc-rr1-pr-girdi { min-width: 0; max-width: calc(var(--b-6) * 5); }
+  .tc-rr1-seg[aria-label="Patlatma seviyesi"] { display: flex; flex-wrap: wrap; width: 100%; }
+  .tc-rr1-seg[aria-label="Patlatma seviyesi"] .tc-rr1-seg-etiket { flex: 1 1 100%; border-right: 0; border-bottom: 1px solid var(--edge); padding: var(--b-1) var(--b-2); }
+  .tc-rr1-seg[aria-label="Patlatma seviyesi"] button { flex: 1 1 0; white-space: nowrap; }
+}

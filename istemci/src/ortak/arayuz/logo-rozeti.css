@@ -40,3 +40,8 @@
   }
 }
 .tc-logo-icerik-toplam > div:last-child dd { font-weight: 700; }
+
+/* 4291: pencerede ara ve al dokunmatik ekranda parmak boyunda (alma listeleriyle aynı). */
+@media (max-width: 1279px) {
+  .tc-logo-ara-form .tc-dugme { min-block-size: var(--dokunma); }
+}

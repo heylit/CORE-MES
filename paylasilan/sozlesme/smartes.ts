@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { SMARTES_URETIM_KAYNAKLARI } from './uretim-kaynagi-sabitleri.ts';
 
 // SmartES bağlantısı (kart #778): kod eşlemesi, okunan makine gerçekleşenleri ve iş emri giden kutusu.
 export const SMARTES_ESLEME_TURLERI = ['istasyon', 'is-merkezi', 'makine', 'operasyon-tipi', 'durus-nedeni', 'kullanici'] as const;
@@ -108,7 +109,7 @@ export const isEmriDurumlariCevabi = listeCevapSemasi(z.object({
   sonOkuma: zamanSemasi,
   // Satırın adet onayı (3173 b): bekleyeni varsa bekliyor, yoksa son kararı. Onaya hiç girmemiş satırda (istasyon terminalden sayılıyor
   // ya da satır SmartES'e geçilmeden önce başlamış) null.
-  onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi']).nullable().optional(),
+  onay: z.enum(['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata']).nullable().optional(),
 }));
 
 export const duruslarCevabi = listeCevapSemasi(z.object({
@@ -473,14 +474,18 @@ export type GelenAdKaldirGovdesi = z.input<typeof gelenAdKaldirGovdesi>;
 export type GelenAdOnerileriOnaylaGovdesi = z.input<typeof gelenAdOnerileriOnaylaGovdesi>;
 
 // Adet onayı (3173 b, 3193 a; ADR 0013 eki): SmartES'ten okunan adet onaylanınca üretim emrine yazılır; red CORE'a yazmaz, SmartES'e dokunmaz.
-export const SMARTES_ADET_ONAY_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi'] as const;
+// 4277: doğrudan kipte satır kendiliğinden yazılır (yazildi) ya da CORE reddiyle yeniden denenir (hata).
+export const SMARTES_ADET_ONAY_DURUMLARI = ['bekliyor', 'onaylandi', 'reddedildi', 'yazildi', 'hata'] as const;
 export type SmartesAdetOnayDurumu = (typeof SMARTES_ADET_ONAY_DURUMLARI)[number];
 
 // 3760: tür onaylanınca yazılacak kaydı söyler. Hurda türleri SmartES red kaydından gelir; fireAdi o kaydın SmartES fire adıdır.
 export const SMARTES_ONAY_TURLERI = ['saglam', 'red', 'hurda', 'sayim-duzeltme', 'hatali'] as const;
 export type SmartesOnayTuru = (typeof SMARTES_ONAY_TURLERI)[number];
 
-export const adetOnaySorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.enum(['bekliyor', 'karar']).prefault('bekliyor') });
+// 4277: bekliyor kişi kararı isteyenler (kipe göre), yazilamayan doğrudan kipte CORE'un reddettiği ya da kişi eşlemesi bekleyen adetler.
+export const SMARTES_ONAY_GORUNUMLERI = ['bekliyor', 'karar', 'yazilamayan'] as const;
+export const adetOnaySorgusu = z.object({ ...sayfaSorguAlanlari, gorunum: z.enum(SMARTES_ONAY_GORUNUMLERI).prefault('bekliyor') });
+export const SMARTES_SAYIM_BEKLEMELERI = ['kisi-eslenmedi', 'fire-eslenmedi', 'eksi-fark'] as const;
 
 export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   id: z.number().int(),
@@ -490,6 +495,10 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   // SmartES'te sonradan değişen adedin farkı.
   duzeltme: z.boolean(),
   durum: z.enum(SMARTES_ADET_ONAY_DURUMLARI),
+  // 4277: satır doğrudan kipte doğdu; bekleme yazılmayı bekleme nedeni, hata CORE'un ret iletisi.
+  dogrudan: z.boolean(),
+  bekleme: z.enum(SMARTES_SAYIM_BEKLEMELERI).nullable(),
+  hata: z.string().nullable(),
   olusma: zamanSemasi,
   isEmriNo: z.string().nullable(),
   // CORE iş emri eşleşmediyse null: onaylanamaz.
@@ -506,7 +515,10 @@ export const adetOnaylariCevabi = listeCevapSemasi(z.object({
   kararZamani: zamanSemasi.nullable(),
   redNedeni: z.string().nullable(),
   fireAdi: z.string().nullable(),
-}));
+})).extend({
+  // 4277 D5: ekran metni ve "Yazılamayan sayımlar" kartı kipe göredir ("SmartES: sayım yazımı").
+  kip: z.enum(['dogrudan', 'onayla']),
+});
 
 const onayKimlikleri = z.array(z.number().int().positive()).min(1).max(200);
 // turler: ekranın gördüğü tür (satır kimliği -> tür); fire satırında yazılacak türle tutmazsa onay çakışmayla döner.
@@ -518,6 +530,9 @@ export const adetKarariCevabi = z.object({
   hatalar: z.array(z.object({ id: z.number().int(), ileti: z.string() })),
 });
 export type AdetOnaylariCevabi = z.output<typeof adetOnaylariCevabi>;
+// 4277: "Yeniden dene" doğrudan kipte yazılamayan adetleri bekleme süresine bakmadan dener; Onayla kipinde hiçbir şey yazmaz.
+export const sayimYenidenDeneCevabi = z.object({ yazilan: z.number().int(), bekleyen: z.number().int(), hatali: z.number().int() });
+export type SayimYenidenDeneCevabi = z.output<typeof sayimYenidenDeneCevabi>;
 export type AdetKarariCevabi = z.output<typeof adetKarariCevabi>;
 
 // 3346: üretim emrinde SmartES gönderim rozeti. Yalnız CORE'daki iz okunur; emir başına adımların toplamı ve adım başına rozet.
@@ -599,8 +614,7 @@ export type GidenEmirleriCevabi = z.output<typeof gidenEmirleriCevabi>;
 
 // 3760: Geçiş tablosu. Üretim kaynağı makine başına seçilir, istasyon varsayılanı verir; makinenin seçimi null ise "istasyona uy".
 // Satırlar istasyon başınadır, makineleri altındadır; izleme sütunları makinenin SmartES kayıtlarından (makine eşlemesiyle) gelir.
-export const SMARTES_URETIM_KAYNAKLARI = ['terminal', 'smartes'] as const;
-export type SmartesUretimKaynagi = (typeof SMARTES_URETIM_KAYNAKLARI)[number];
+export { SMARTES_URETIM_KAYNAKLARI, type SmartesUretimKaynagi } from './uretim-kaynagi-sabitleri.ts';
 const gecisIzlemesi = {
   sonHareket: z.object({ zaman: zamanSemasi, tur: z.string() }).nullable(),
   sonSayim: z.object({ zaman: zamanSemasi, adet: z.number().int() }).nullable(),
@@ -614,10 +628,11 @@ export const gecisCevabi = z.object({
   aktarimAcik: z.boolean(),
   satirlar: z.array(z.object({
     istasyonId: z.number().int(), kod: z.string(), ad: z.string(),
-    kaynak: z.enum(SMARTES_URETIM_KAYNAKLARI), gecerlilik: zamanSemasi.nullable(),
+    kaynak: z.enum(SMARTES_URETIM_KAYNAKLARI), elle: z.boolean(), gecerlilik: zamanSemasi.nullable(),
     makineler: z.array(z.object({
       id: z.number().int(), kod: z.string(), ad: z.string(), smartesKodu: z.string().nullable(),
-      secim: z.enum(SMARTES_URETIM_KAYNAKLARI).nullable(), etkin: z.enum(SMARTES_URETIM_KAYNAKLARI), gecerlilik: zamanSemasi.nullable(),
+      secim: z.enum(SMARTES_URETIM_KAYNAKLARI).nullable(), secimElle: z.boolean().nullable(), etkin: z.enum(SMARTES_URETIM_KAYNAKLARI), etkinElle: z.boolean(),
+      gecerlilik: zamanSemasi.nullable(),
       ...gecisIzlemesi,
     })),
   })),
@@ -629,17 +644,19 @@ export const gecisCevabi = z.object({
   kisiBekleyenHareket: z.number().int(),
 });
 export type GecisCevabi = z.output<typeof gecisCevabi>;
-// makineId null: istasyonun kaynağı (kaynak null olamaz). Makinede kaynak null: istasyona uy. onizleme: yazmadan etkileneni döner.
+// makineId null: istasyonun kaynağı (kaynak null olamaz). Makinede kaynak null: istasyona uy (elle de). onizleme: yazmadan etkileneni döner.
+// elle verilmezse kaynağın varsayılanı (terminal ve yok'ta açık); 'yok' elle kapalıyken reddedilir.
 export const gecisDegistirGovdesi = z.object({
   istasyonId: z.number().int().positive(), makineId: z.number().int().positive().nullable(),
-  kaynak: z.enum(SMARTES_URETIM_KAYNAKLARI).nullable(), onizleme: z.boolean().prefault(false),
+  kaynak: z.enum(SMARTES_URETIM_KAYNAKLARI).nullable(), elle: z.boolean().nullable().optional(), onizleme: z.boolean().prefault(false),
 }).strict();
 export type GecisDegistirGovdesi = z.input<typeof gecisDegistirGovdesi>;
 export const gecisDegistirCevabi = z.object({
   uygulandi: z.boolean(),
   gecerlilik: zamanSemasi.nullable(),
   etkilenen: z.array(z.object({
-    makineId: z.number().int(), kod: z.string(), once: z.enum(SMARTES_URETIM_KAYNAKLARI), sonra: z.enum(SMARTES_URETIM_KAYNAKLARI), calisanIs: z.string().nullable(),
+    makineId: z.number().int(), kod: z.string(), once: z.enum(SMARTES_URETIM_KAYNAKLARI), sonra: z.enum(SMARTES_URETIM_KAYNAKLARI),
+    elleOnce: z.boolean(), elleSonra: z.boolean(), calisanIs: z.string().nullable(),
   })),
   bekleyenOnay: z.number().int(),
 });

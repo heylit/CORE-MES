@@ -3,6 +3,19 @@ export const ISO = (sutun: string) => `to_json(${sutun}) #>> '{}'`;
 export const NULLU_ISO = (sutun: string) => `CASE WHEN ${sutun} IS NULL THEN NULL ELSE ${ISO(sutun)} END`;
 export const TARIH = (sutun: string) => `to_char(${sutun}, 'YYYY-MM-DD')`;
 
+// 4276: üretim akışı kaynağının bir kolu: pencere ($1 bas dahil, $2 bit hariç), imleçten sonrası ($3 an, $4 kimlik) ve en yeni $5 satır.
+// Sıra kolda ve birleşimde aynıdır (an, kimlik metni bayt sırasıyla, azalan); aynı anda iki satır imleçte ne tekrar eder ne atlanır.
+// Aynı kalıp stok, kalite-merkezi, smartes ve arkon akış sorgularındadır; birini değiştiren ötekileri de değiştirir (akış parti testleri).
+export const AKIS_KOLU = (an: string, kimlik: string) =>
+  `${an} IS NOT NULL AND ($1::timestamptz IS NULL OR ${an} >= $1::timestamptz) AND ($2::timestamptz IS NULL OR ${an} < $2::timestamptz)
+   AND ($3::timestamptz IS NULL OR ${an} < $3::timestamptz OR (${an} = $3::timestamptz AND (${kimlik}) COLLATE "C" < $4::text))
+   ORDER BY ${an} DESC, (${kimlik}) COLLATE "C" DESC LIMIT $5`;
+export const AKIS_SIRASI = (an: string, kimlik: string) => `ORDER BY ${an} DESC, (${kimlik}) COLLATE "C" DESC LIMIT $5`;
+// İmleç anı: UTC, mikro saniyeli, sabit genişlik; sözlük sırası zaman sırasıdır.
+export const AKIS_IMLEC_ANI = (an: string) => `to_char(${an} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+export const akisParametreleri = (p: { bas: string | null; bit: string | null; imlec: { an: string; id: string } | null; sinir: number }) =>
+  [p.bas, p.bit, p.imlec?.an ?? null, p.imlec?.id ?? null, p.sinir];
+
 // 3455: geçmiş girişin sayımı (kaynak 'gecmis') giriş anında yazılır ama o anda üretilmemiştir; zaman penceresiyle okunan süre,
 // OEE, kişi ve gün toplamları onu saymaz. Adet akışı (adıma giren, sayaç, ilerleme) bu süzgeci kullanmaz, geçmiş adet orada gerçektir.
 export const CANLI_SAYIM = "(SELECT * FROM uretim_sayimi WHERE kaynak IS DISTINCT FROM 'gecmis')";

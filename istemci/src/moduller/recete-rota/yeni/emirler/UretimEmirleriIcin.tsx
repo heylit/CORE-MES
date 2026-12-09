@@ -59,7 +59,7 @@ export function YeniEmirPenceresi({ acik, kapat, ilkUrun, ilkTur = null, ilkAdet
     void yonlen(kayitNo === undefined ? '/uretim-emirleri' : `/uretim-emirleri/${String(kayitNo)}`);
   };
   return (
-    <Pencere acik={acik} kapat={kapat} baslik="Yeni üretim emri">
+    <Pencere acik={acik} kapat={kapat} baslik="Yeni üretim emri" tur="yan">
       {veri.isPending && <DurumKutusu durum="yukleniyor" />}
       {veri.isError && <DurumKutusu durum="hata" mesaj="Ürün ve rota listesi alınamadı." yenile={() => { void veri.refetch(); }} />}
       {d && !d.emirler && <DurumKutusu durum="bos" mesaj="Üretim emirlerini okuma yetkiniz yok; emir açılamaz." />}
@@ -72,7 +72,7 @@ export function YeniEmirPenceresi({ acik, kapat, ilkUrun, ilkTur = null, ilkAdet
               <Dugme onClick={komut.uyariKapat}>Tamam</Dugme>
             </div>
           )}
-          <YeniEmirFormu durum={d} yetki={yetki} komut={komut} git={(a) => { kapat(); sekmeyeGit(a); }} ilkUrun={ilkUrun} ilkTur={ilkTur} ilkAdet={ilkAdet} ilkRota={ilkRota} acildi={acildi} />
+          <YeniEmirFormu durum={d} yetki={yetki} komut={komut} git={(a) => { kapat(); sekmeyeGit(a); }} ilkUrun={ilkUrun} ilkTur={ilkTur} ilkAdet={ilkAdet} ilkRota={ilkRota} acildi={acildi} vazgec={kapat} />
         </div>
       )}
     </Pencere>

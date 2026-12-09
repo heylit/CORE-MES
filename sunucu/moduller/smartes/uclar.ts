@@ -7,7 +7,7 @@ import {
   smartesKontrolCevabi, gelenAdEsleGovdesi, gelenAdKaldirGovdesi, gelenAdlarCevabi, gelenAdOnerileriOnaylaGovdesi, gelenAdSorgusu, listeOkuCevabi, gelenAdAktarimCevabi, gelenAdAktarGovdesi, gelenAdAktarSonucu,
   onerileriOnaylaCevabi, onerileriOnaylaGovdesi, ambarHareketleriCevabi, fireHareketleriCevabi, gelenlerCevabi, hamKayitCevabi, hamKayitParametresi,
   kaliteOlcumleriCevabi, hesaplarCevabi, adetKarariCevabi, adetOnaylaGovdesi, adetOnaylariCevabi, adetOnaySorgusu, adetReddetGovdesi,
-  gecisCevabi, gecisDegistirCevabi, gecisDegistirGovdesi, hareketYenidenDeneCevabi,
+  gecisCevabi, gecisDegistirCevabi, gecisDegistirGovdesi, hareketYenidenDeneCevabi, sayimYenidenDeneCevabi,
 } from '#paylasilan/sozlesme/smartes.ts';
 import { ortamIstemcisi, ortamOzeti } from './baglanti.ts';
 import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -185,6 +185,14 @@ export const uclar = [
     govde: adetReddetGovdesi,
     cevap: adetKarariCevabi,
     isle: ({ db, kullanici, govde }) => servis.adetReddet(db, kullanici.id, govde.idler, govde.neden),
+  }),
+  // 4277: doğrudan kipte yazılamayan adetler beklemeden yeniden denenir; kişi kararı değildir ama adetin kaderini belirler, onay yetkisi ister.
+  uc({
+    yontem: 'POST',
+    yol: '/smartes/adet-onaylari/yeniden-dene',
+    yetki: 'smartes.adet-onayla',
+    cevap: sayimYenidenDeneCevabi,
+    isle: ({ db }) => servis.sayimlariYaz(db, new Date(), { yeniden: true }),
   }),
   // 3760: Geçiş tablosu. Kaynak değiştirmek istasyon ve makine verisini değiştirir; Aşama 1'de yalnız yönetici (ayarlar.yaz).
   uc({

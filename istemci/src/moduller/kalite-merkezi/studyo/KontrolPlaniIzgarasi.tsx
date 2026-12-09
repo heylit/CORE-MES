@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type Dispatch, type SetStateAction } from 'react';
 import type { KmPfmeaKaynagi, KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
-import { degisenHucreler, Dugme, Tablo, useHucreDuzeni, type DuzenSutunu, type Sutun } from '../../../ortak/arayuz/index.ts';
+import { degisenHucreler, Dugme, ExcelYapistirPenceresi, hucreMetni, Tablo, useHucreDuzeni, type DuzenSutunu, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { KONTROL_SIKLIKLARI, OLCU_ALETLERI } from '../../../ortak/cizim/kurallar.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
+import { TopluDoldur } from './TopluDoldur.tsx';
 import {
-  BIRIMLER, SINIF_SIKLIK_ONERISI, balonHatalari, kontrolTaslagiKur, prosesHatalari, prosesTaslagi, prosesZincirleri, siklikOnerileri,
-  type BalonAlani, type BalonTaslagi, type KontrolSatiri, type KontrolTaslagi, type ProsesTaslagi,
+  BIRIMLER, KARAKTERISTIK_TIPLERI, SINIF_SIKLIK_ONERISI, balonHatalari, kontrolTaslagiKur, prosesHatalari, prosesTaslagi, prosesZincirleri, siklikOnerileri,
+  aralikSec, topluYaz, yapistirilanBalon, yapistirmaHatalari, yapistirmayiUygula, type YapistirilanBalon, type YapistirmaAlani, type BalonAlani, type BalonTaslagi, type KontrolSatiri, type KontrolTaslagi, type ProsesTaslagi,
 } from './kontrol-plani.ts';
 
 // 4207 dilim 4: kontrol planının düzenleme kipi. Balonun Excel alanları, tepki planı ve proses satırları hücre içinde yazılır (ortak hücre
@@ -18,7 +19,7 @@ const BALON_SUTUNLARI: readonly DuzenSutunu[] = [
   { anahtar: 'sinif', baslik: 'Sınıf', kilitli: true },
   { anahtar: 'tanim', baslik: 'Tanım', esAdlar: ['Teknik Resim Tanımı'] },
   { anahtar: 'detay', baslik: 'Sayfa / detay', esAdlar: ['Detay'] },
-  { anahtar: 'tur', baslik: 'Tip' },
+  { anahtar: 'tur', baslik: 'Tip', tur: 'secim', secenekler: secim(KARAKTERISTIK_TIPLERI) },
   { anahtar: 'nominal', baslik: 'Nominal' },
   { anahtar: 'tolerans', baslik: 'Tolerans' },
   { anahtar: 'alt', baslik: 'Alt sınır', tur: 'sayi', esAdlar: ['Alt Limit', 'LSL'] },
@@ -34,6 +35,15 @@ const BALON_SUTUNLARI: readonly DuzenSutunu[] = [
   { anahtar: 'olusturan', baslik: 'Oluşturan op', kilitli: true },
   { anahtar: 'kontrol', baslik: 'Kontrol eden op', kilitli: true },
 ];
+
+// 4207-7a: yapıştırmada balon numarası satırı resimdeki balona bağlar (ızgarada kilitli); sınıf ve op sütunları yapıştırılmaz.
+// Başlıksız yapıştırmada sıra: Balon, Tanım, Sayfa / detay, Tip, Nominal, ... (Excel'e ver dosyasının sırası).
+// 4207-7d: Tip listesi yalnız öneridir; yapıştırma ve toplu yazmada listede olmayan tip reddedilmez (serbest metin).
+const serbestTip = (s: DuzenSutunu): DuzenSutunu => (s.anahtar === 'tur' ? { anahtar: s.anahtar, baslik: s.baslik } : s);
+const YAPISTIRMA_SUTUNLARI: readonly DuzenSutunu[] = BALON_SUTUNLARI.filter((s) => s.anahtar === 'no' || !s.kilitli)
+  .map((s) => (s.anahtar === 'no' ? { ...s, kilitli: false, esAdlar: ['Balon No', 'No'] } : serbestTip(s)));
+const TOPLU_SUTUNLAR: readonly DuzenSutunu[] = BALON_SUTUNLARI.filter((x) => !x.kilitli).map(serbestTip);
+const yapistirmaOku = (y: YapistirilanBalon, sutun: string): string => (sutun === 'no' ? y.noMetni : y.alanlar[sutun as BalonAlani] ?? '');
 
 function balonOku(s: BalonSatiri, sutun: string): string {
   if (sutun === 'no') return String(s.no);
@@ -72,11 +82,42 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
     satirlar: balonlar, sutunlar: BALON_SUTUNLARI, satirAnahtari: (s) => String(s.no), oku: balonOku, yaz: balonYaz,
     yazabilir: !yaziyor, etiket: (s) => `Balon ${String(s.no)}`,
   });
-  const balonTablosu: Sutun<BalonSatiri>[] = BALON_SUTUNLARI.map((x): Sutun<BalonSatiri> => ({
+  // 4207-7b: çoklu seçim (Shift ile aralık) ve seçilenlere toplu yazma; yazılan taslağa girer, hücreler "değişti" işaretli.
+  const [secili, seciliYaz] = useState<ReadonlySet<number>>(new Set());
+  const [sonSecilen, sonSecilenYaz] = useState<number | null>(null);
+  const [topluSonuc, topluSonucYaz] = useState<string | null>(null);
+  const sira = balonlar.map((b) => b.no);
+  const sec = (no: number, shift: boolean) => { seciliYaz((x) => aralikSec(sira, x, sonSecilen, no, shift)); sonSecilenYaz(no); };
+  // Yapıştırılan ya da toplu yazılan ilk hücre görünür alana getirilir (tablo kıvrımın altında ya da sütun yatay kaymada olabilir).
+  const tabloKabi = useRef<HTMLDivElement>(null);
+  const [odak, odakYaz] = useState<{ no: number; baslik: string } | null>(null);
+  useEffect(() => {
+    if (odak === null) return;
+    const hucre = [...(tabloKabi.current?.querySelectorAll('[aria-label]') ?? [])].find((e) => e.getAttribute('aria-label')?.startsWith(`Balon ${String(odak.no)} ${odak.baslik}:`) === true);
+    hucre?.scrollIntoView?.({ block: 'center', inline: 'center' });
+    odakYaz(null);
+  }, [odak]);
+  const topluUygula = (sutun: DuzenSutunu, deger: string) => {
+    const nolar = sira.filter((n) => secili.has(n));
+    balonDuzeni.kapat();
+    taslakYaz((t) => (t === null ? t : topluYaz(t, nolar, sutun.anahtar as YapistirmaAlani, deger)));
+    const metin = deger === '' ? 'boşaltıldı' : `yazıldı: ${hucreMetni(sutun, deger)}`;
+    topluSonucYaz(`${String(nolar.length)} balonda ${sutun.baslik} ${metin}. Kaydet ile yazılır.`);
+    // Değişen sütun yatay kaymada ya da kıvrımın altında olabilir: ilk seçili balonun hücresi görünür alana gelir (7a yapıştırmasıyla aynı).
+    if (nolar[0] !== undefined) odakYaz({ no: nolar[0], baslik: sutun.baslik });
+  };
+  const secimSutunu: Sutun<BalonSatiri> = {
+    anahtar: 'sec', baslik: 'Seç', csv: false, kirilmaz: true, kartta: true,
+    hucre: (b) => (
+      <input type="checkbox" className="km-st-sec" checked={secili.has(b.no)} aria-label={`Balon ${String(b.no)} seç`} disabled={yaziyor}
+        onClick={(o) => { sec(b.no, o.shiftKey); }} onChange={() => {}} />
+    ),
+  };
+  const balonTablosu: Sutun<BalonSatiri>[] = [secimSutunu, ...BALON_SUTUNLARI.map((x): Sutun<BalonSatiri> => ({
     anahtar: x.anahtar, baslik: x.baslik, csv: false, sabit: x.anahtar === 'no' ? 'sol' : undefined, kirilmaz: x.anahtar === 'no' ? true : undefined,
     kartta: x.anahtar === 'no' ? undefined : true, kartTamSatir: x.tur === 'uzun' ? true : undefined, hizala: x.tur === 'sayi' ? 'sag' : undefined,
     hucre: (s) => balonDuzeni.hucre(s, x, { hata: balonHata.get(s.no)?.[x.anahtar as BalonAlani], degisti: balonDegisen.get(String(s.no))?.has(x.anahtar) ?? false }),
-  }));
+  }))];
 
   const zincirler = prosesZincirleri(pfmea);
   const zincirSecenekleri = [
@@ -150,6 +191,17 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
     }));
   };
   const tablo = Object.entries(SINIF_SIKLIK_ONERISI).map(([k, v]) => `${k} ${v.toLocaleLowerCase('tr')}`).join(', ');
+  // 4207-7a: Excel'den panoyla yapıştırma. Düğme ya da tablo üstünde Ctrl+V (açık hücre girdisi kendi yapıştırmasını alır).
+  const [yapistirilan, yapistirilanYaz] = useState<string | null>(null);
+  const [yapistirildi, yapistirildiYaz] = useState<string | null>(null);
+  const panodan = (o: ClipboardEvent<HTMLDivElement>) => {
+    if (yaziyor || (o.target instanceof HTMLElement && o.target.closest('input, textarea, select') !== null)) return;
+    const m = o.clipboardData.getData('text/plain');
+    if (m.trim() === '') return;
+    o.preventDefault();
+    balonDuzeni.kapat();
+    yapistirilanYaz(m);
+  };
 
   return (
     <>
@@ -157,13 +209,41 @@ export function KontrolPlaniIzgarasi({ resim, rota, pfmea, satirlar, taslak, tas
         Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Kilitli sütunlar Karakteristik matrisi ve Gruplar sekmesinde değişir.
       </p>
       {oneriler.size > 0 && (
-        <div className="km-st-kp-oneri" role="status">
-          <span>{oneriler.size} sınıflı balonun sıklığı boş. Taslak öneri tablosu ({tablo}); kalite rehberi gelince değişir.</span>
-          <Dugme tur="ikincil" simge="check" disabled={yaziyor} onClick={oneriUygula}>Sınıfa göre sıklık öner</Dugme>
-        </div>
+        <p className="km-st-kp-oneri" role="status">{oneriler.size} sınıflı balonun sıklığı boş. Taslak öneri tablosu ({tablo}); kalite rehberi gelince değişir.</p>
       )}
       {onerilen !== null && oneriler.size === 0 && <p className="km-st-kp-oneri" role="status">{onerilen}</p>}
-      <Tablo etiket="Balonlama listesi" kip="kayit" sutunlar={balonTablosu} satirlar={balonlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
+      {/* 4207-7a Arayüz bakışı: tablo işlemleri tek düğme satırında, ipucu tek kısa satır (tablo kıvrımın üstünde kalsın). */}
+      <div className="km-st-kp-arac" role="group" aria-label="Tablo işlemleri">
+        {oneriler.size > 0 && <Dugme tur="ikincil" simge="check" disabled={yaziyor} onClick={oneriUygula}>Sınıfa göre sıklık öner</Dugme>}
+        <Dugme tur="ikincil" simge="upload" disabled={yaziyor || balonlar.length === 0} onClick={() => { balonDuzeni.kapat(); yapistirilanYaz(''); }}>Excel'den yapıştır</Dugme>
+        <Dugme tur="ikincil" simge="check" disabled={yaziyor || balonlar.length === 0}
+          onClick={() => { seciliYaz(secili.size === sira.length ? new Set() : new Set(sira)); sonSecilenYaz(null); }}>
+          {secili.size === sira.length && sira.length > 0 ? 'Seçimi kaldır' : 'Hepsini seç'}
+        </Dugme>
+        <span className="km-st-soluk">Ctrl+V: Excel satırları balon numarasıyla eşlenir. Shift ile aralık seçilir. Tip: listeden seçilir ya da serbest yazılır.</span>
+      </div>
+      {yapistirildi !== null && <p className="km-st-kp-oneri" role="status">{yapistirildi}</p>}
+      <TopluDoldur sutunlar={TOPLU_SUTUNLAR} secili={secili.size} devreDisi={yaziyor} yaz={topluUygula}
+        temizle={() => { seciliYaz(new Set()); sonSecilenYaz(null); }} />
+      {topluSonuc !== null && <p className="km-st-kp-oneri" role="status">{topluSonuc}</p>}
+      <div onPaste={panodan} ref={tabloKabi}>
+        <Tablo etiket="Balonlama listesi" kip="kayit" sutunlar={balonTablosu} satirlar={balonlar} satirAnahtari={(s) => s.no} bosMesaj="Resimde balon yok." />
+      </div>
+      {yapistirilan !== null && (
+        <ExcelYapistirPenceresi<YapistirilanBalon> ilk={yapistirilan} sutunlar={YAPISTIRMA_SUTUNLARI} satirAnahtari={(y) => y.k} oku={yapistirmaOku}
+          ipucu="Balon sütunu zorunlu. Başlık satırını da kopyalarsanız sütunlar adından eşlenir (Balon, Nominal, Alt sınır, Ölçüm ekipmanı...); yoksa Balon, Tanım, Sayfa / detay, Tip, Nominal sırası kullanılır."
+          donustur={yapistirilanBalon} hatalar={(yeni) => yapistirmaHatalari(yeni, taslak)}
+          kapat={() => { yapistirilanYaz(null); }}
+          ekle={(satirlar) => {
+            taslakYaz((t) => (t === null ? t : yapistirmayiUygula(t, satirlar)));
+            const alanlar = [...new Set(satirlar.flatMap((y) => Object.keys(y.alanlar)))];
+            const adlar = alanlar.map((a) => BALON_SUTUNLARI.find((x) => x.anahtar === a)?.baslik ?? a);
+            yapistirildiYaz(`${String(satirlar.length)} balon Excel'den yapıştırıldı: ${satirlar.map((y) => `Balon ${y.noMetni}`).join(', ')} (${adlar.join(', ')}). Kaydet ile yazılır.`);
+            const ilk = satirlar[0];
+            if (ilk !== undefined && ilk.no !== null && adlar[0] !== undefined) odakYaz({ no: ilk.no, baslik: adlar[0] });
+            yapistirilanYaz(null);
+          }} />
+      )}
       <h3 className="km-st-kp-alt-baslik">Proses karakteristikleri</h3>
       {taslak.proses.length === 0 ? <p className="km-st-soluk">Proses karakteristiği yok. Takım ömrü, fırın sıcaklığı gibi balonsuz parametreler burada yazılır.</p> : (
         <Tablo etiket="Proses karakteristikleri" kip="kayit" sutunlar={prosesTablosu} satirlar={taslak.proses} satirAnahtari={(p) => p.anahtar} />

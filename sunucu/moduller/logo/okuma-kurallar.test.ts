@@ -263,6 +263,8 @@ describe('3736 yazma hatasının nedeni günlük satırında', () => {
     assert.deepEqual(gunlukGidenKaynagi('logo-satin-alma-gonderimi', 'gonderim'), { kutu: 'giden', belgeler: ['siparis'], islem: 'gonder' });
     assert.deepEqual(gunlukGidenKaynagi('logo-satin-alma-gonderimi', 'talep'), { kutu: 'giden', belgeler: ['talep'], islem: 'gonder' });
     assert.deepEqual(gunlukGidenKaynagi('logo-satin-alma-gonderimi', 'bekletme'), { kutu: 'giden', belgeler: ['siparis-bekletme'], islem: 'gonder' });
+    // 4217 D2b: grubun fişi kendi satırından okunur; aynı numaralı siparişin nedeni yazılmaz.
+    assert.deepEqual(gunlukGidenKaynagi('logo-satin-alma-gonderimi', 'grup-gonderim'), { kutu: 'giden', belgeler: ['siparis-grubu'], islem: 'gonder' });
     assert.deepEqual(gunlukGidenKaynagi('logo-satis-gonderimi', 'siparisler-teklifi'), { kutu: 'giden', belgeler: ['siparisler-teklifi'], islem: 'gonder' });
     assert.deepEqual(gunlukGidenKaynagi('logo-malzeme-gonderimi', 'pasif'), { kutu: 'giden', belgeler: ['malzeme', 'hizmet'], islem: 'pasif' });
     assert.deepEqual(gunlukGidenKaynagi('logo-malzeme-gonderimi', 'guncelleme'), { kutu: 'giden', belgeler: ['malzeme-guncelleme'], islem: 'gonder' });

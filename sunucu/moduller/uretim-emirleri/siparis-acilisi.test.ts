@@ -12,8 +12,8 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  PROJE_KODU_KULLANILIYOR, ROTA_BEKLIYOR_PLANLANMAZ, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduOnerisi,
-  rotaBekliyorIhlali, yenidenEsle, yetkiEksikIletisi,
+  PROJE_KODU_KULLANILIYOR, ROTA_BEKLIYOR_PLANLANMAZ, TAKVIM_ADET_TAM_DEGIL, TAKVIM_COK_SATIR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri,
+  projeKoduOnerisi, rotaBekliyorIhlali, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi,
 } from './siparis-acilisi-kurallar.ts';
 
 // 3272: sipariş onayında proje ve emirler kendiliğinden açılır. Veriler uydurmadır (ORN- kodlu).
@@ -60,11 +60,32 @@ describe('UE-SA kuralları (saf)', () => {
   });
 
   test('UE-SA-03: yalnız siparişten açılmış, taslak, arşivsiz ve satın alma siparişi ya da stok bağı olmayan emir dokunulmamıştır', () => {
-    const e = { acilisKaynagi: 'siparis_onayi' as const, durum: 'taslak', arsiv: false, tedarikVar: false, stokVar: false };
+    const e = { acilisKaynagi: 'siparis_onayi' as const, durum: 'taslak', arsiv: false, tedarikVar: false, stokVar: false, altVar: false };
     assert.equal(dokunulmamisMi(e), true);
-    for (const d of [{ acilisKaynagi: null }, { durum: 'planli' }, { arsiv: true }, { tedarikVar: true }, { stokVar: true }]) {
+    for (const d of [{ acilisKaynagi: null }, { durum: 'planli' }, { arsiv: true }, { tedarikVar: true }, { stokVar: true }, { altVar: true }]) {
       assert.equal(dokunulmamisMi({ ...e, ...d }), false, JSON.stringify(d));
     }
+  });
+
+  test('UE-SA-08 (4323 a): partisiz kalemin takvimi partiye taşınır; 2+ satır satır kadar parti (adet, termin, satır kimliği); tek satır ve partili eski kalem dağıtılmaz', () => {
+    const takvim = [{ id: 31, adet: '30', termin: '2027-01-10' }, { id: 32, adet: '60.000', termin: '2027-01-20' }];
+    const p = acilacakPartiler([
+      { id: 1, sira: 1, malzemeNo: 10, miktar: '90', termin: '2027-01-20', partiler: [], teslimTakvimi: takvim },
+      { id: 2, sira: 2, malzemeNo: 10, miktar: '90', termin: '2027-01-20', partiler: [{ id: 7, emirTuru: 'seri' as const, adet: '90' }], teslimTakvimi: takvim },
+    ], '2027-02-01', () => true);
+    assert.deepEqual(p.map((x) => [x.kalemId, x.teslim, x.takvim.length]), [[1, '2027-01-20', 2], [2, '2027-01-20', 0]]);
+    assert.deepEqual(takvimDagitimi(p[0]!.takvim), { partiler: [{ takvimId: 31, adet: 30, termin: '2027-01-10' }, { takvimId: 32, adet: 60, termin: '2027-01-20' }] });
+    assert.equal(takvimDagitimi(takvim.slice(0, 1)), null);
+    assert.equal(takvimDagitimi([]), null);
+  });
+
+  test('UE-SA-08 (4323 a): tam sayı olmayan adet ya da dağıtım sınırını aşan satır sayısı dağıtılamaz; uyarı kalemi, nedeni ve yolu söyler', () => {
+    assert.deepEqual(takvimDagitimi([{ id: 1, adet: '1.5', termin: '2027-01-10' }, { id: 2, adet: '1.5', termin: '2027-01-20' }]), { ihlal: TAKVIM_ADET_TAM_DEGIL });
+    const cok = Array.from({ length: 21 }, (_, i) => ({ id: i + 1, adet: '1', termin: '2027-01-10' }));
+    assert.deepEqual(takvimDagitimi(cok), { ihlal: TAKVIM_COK_SATIR });
+    const yirmi = takvimDagitimi(cok.slice(0, 20));
+    assert.equal(yirmi !== null && 'partiler' in yirmi ? yirmi.partiler.length : null, 20);
+    assert.equal(takvimDagitimUyarisi(2, 'Emrin adımı yok; önce adım ekleyin.'), "Kalem 2: teslim takvimi partileri açılamadı (Emrin adımı yok; önce adım ekleyin); emri Bölme'den dağıtın.");
   });
 
   test('UE-SA-04: rota bekleyen emir planlanmaz', () => {
@@ -387,6 +408,22 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     const ip = await iptal(s.id);
     assert.equal(ip.durum, 200, JSON.stringify(ip.govde));
     assert.deepEqual((await emirler(s.satirlar)).map((x) => x.durum), ['iptal']);
+  });
+
+  test('4282: partilere dağıtılmış (açık alt emirli) emir dokunulmuştur: sipariş iptalini kilitler, üst kayıt ve partisi açık kalır', async () => {
+    const s = await siparis([{ malzemeNo: await malzeme(), miktar: 2 }, { malzemeNo: await malzeme(), miktar: 3 }]);
+    assert.equal((await onayla('yonetici', s.id)).durum, 200);
+    const [ust, parti] = await emirler(s.satirlar);
+    // Dağıtımın sonucu (üst kayıt adedi 0, partisi bağlı) veriyle kurulur: siparişten açılan emir rota bekler, adımı yoktur.
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1 WHERE id = $2', [ust!.id, parti!.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [ust!.id]);
+    const ip = await iptal(s.id);
+    assert.equal(ip.durum, 409, JSON.stringify(ip.govde));
+    assert.equal(await siparisDurumu(s.id), 'onayli');
+    assert.deepEqual((await emirler(s.satirlar)).map((x) => x.durum), ['taslak', 'taslak']);
+    // Parti kapanınca (alt emir açık değil) emir yeniden dokunulmamış sayılır.
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [parti!.id]);
+    assert.equal((await iptal(s.id)).durum, 200);
   });
 
   test('3272-3 a, Risk K4: plana alınmış (dokunulmuş) emir sipariş iptalini kilitler', async () => {

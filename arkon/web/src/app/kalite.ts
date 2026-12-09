@@ -8,7 +8,7 @@ import { fold } from './pdf-okuma';
 import { BlueprintM, methOf } from './teknik-resim';
 import { beep, ilkParcaKalemleri } from './operator-parcalar';
 import { KALITE_MERKEZI_KARARI_ILETISI, kaliteMerkeziKarariBekler } from '../data/ilk-parca';
-import { Sw, nearEdge, rulesOf } from './kurallar';
+import { Sw, barEnds, inTol, limText, nearEdge, rulesOf } from './kurallar';
 import { Bus, DB, apPending, seedIfEmpty } from './hazirlik';
 import { SpcView } from './giris-ayarlar-spc';
 import { ApprovalView, GaugeView } from './bakim-raporlar';
@@ -61,7 +61,7 @@ export function parseCmm(text, items): any {
   const data = hi >= 0 ? rows.slice(hi + 1) : rows;
   const out = [], used = new Set();
   const pool = items.filter(b => !b.gauge), cmmFirst = pool.slice().sort((p, q) => Number(methOf(q) === 'cmm') - Number(methOf(p) === 'cmm'));
-  const nomOf = b => (b.min + b.max) / 2;
+  const nomOf = b => (b.min != null && b.max != null ? (b.min + b.max) / 2 : null);
   for (const r of data) {
     let act;
     if (cAct >= 0) act = num(r[cAct]);
@@ -72,7 +72,7 @@ export function parseCmm(text, items): any {
     const im = String(idTxt).match(/^\s*(?:B|#|K|balon|balloon|char\.?)?\s*-?\s*(\d{1,3})\s*$/i) || String(nameTxt).match(/^\s*(?:B|#|balon|balloon)\s*-?\s*(\d{1,3})\s*$/i);
     if (im) { b = pool.find(x => x.id === +im[1] && !used.has(x.id)); if (b) how = 'no'; }
     const nom = cNom >= 0 ? num(r[cNom]) : null;
-    if (!b && nom != null) { let bd = 1e9; for (const x of cmmFirst) { if (used.has(x.id)) continue; const w = Math.max(0.02, x.max - x.min), d = Math.abs(nomOf(x) - nom); if (d <= w && d < bd) { bd = d; b = x; } } if (b) how = 'anma'; }
+    if (!b && nom != null) { let bd = 1e9; for (const x of cmmFirst) { if (used.has(x.id) || nomOf(x) == null) continue; const w = Math.max(0.02, x.max - x.min), d = Math.abs(nomOf(x) - nom); if (d <= w && d < bd) { bd = d; b = x; } } if (b) how = 'anma'; }
     if (!b && nameTxt) { const t = fold(nameTxt); b = pool.find(x => !used.has(x.id) && (fold(x.nom).replace(/\s/g, '') === t.replace(/\s/g, '') || (x.l && fold(x.l) === t))); if (b) how = 'ad'; }
     out.push({ key: [idTxt, nameTxt].filter(Boolean).join(' · ') || '—', act, nom, b, how });
     if (b) used.add(b.id);
@@ -121,8 +121,8 @@ export function QualityApp() {
     if (b.gauge) { ok = override === 'ok'; v = ok ? 'Geçer' : 'Geçmez'; }
     else {
       v = override != null ? override : parseFloat(String(vals[b.id] || '').replace(',', '.')); if (isNaN(v)) return;
-      ok = v >= b.min - 1e-9 && v <= b.max + 1e-9;
-      if (!ok && override == null) { const alts = [10, 0.1, 100, 0.01, 1000, 0.001].map(f => +(v * f).toFixed(4)).filter(x => x >= b.min - 1e-9 && x <= b.max + 1e-9); if (alts.length) { setSug(Object.assign({}, sug, { [b.id]: { v, alt: alts[0] } })); beep('nok'); return; } }
+      ok = inTol(b, v);
+      if (!ok && override == null) { const alts = [10, 0.1, 100, 0.01, 1000, 0.001].map(f => +(v * f).toFixed(4)).filter(x => inTol(b, x)); if (alts.length) { setSug(Object.assign({}, sug, { [b.id]: { v, alt: alts[0] } })); beep('nok'); return; } }
     }
     beep(ok ? 'ok' : 'nok'); setSug(Object.assign({}, sug, { [b.id]: null }));
     const edge = ok ? nearEdge(b, v, rulesOf(p).q.band) : 0;
@@ -137,7 +137,7 @@ export function QualityApp() {
     const R = cmmImp; if (!R) return; const add: Record<string, any> = {}; const band = rulesOf(p).q.band;
     const aletsiz = R.rows.find(x => x.b && !olcumAletiBul(aletler, x.b.tool));
     if (aletsiz) { beep('nok'); say(ALET_ZORUNLU_ILETISI + ' · ' + aletsiz.b.tool, 'alert', 'var(--stop)'); return; }
-    R.rows.filter(x => x.b).forEach(x => { const b = x.b, v = +x.act.toFixed(5), ok = v >= b.min - 1e-9 && v <= b.max + 1e-9, edge = ok ? nearEdge(b, v, band) : 0; add[b.id] = Object.assign({ v, ok, at: Date.now(), cnt: r.cnt, by: 'CMM', src: 'cmm', file: R.file }, olcumAletDamgasi(olcumAletiBul(aletler, b.tool)), edge ? { edge } : null); });
+    R.rows.filter(x => x.b).forEach(x => { const b = x.b, v = +x.act.toFixed(5), ok = inTol(b, v), edge = ok ? nearEdge(b, v, band) : 0; add[b.id] = Object.assign({ v, ok, at: Date.now(), cnt: r.cnt, by: 'CMM', src: 'cmm', file: R.file }, olcumAletDamgasi(olcumAletiBul(aletler, b.tool)), edge ? { edge } : null); });
     const n = Object.assign({}, r, { results: Object.assign({}, results, add) }); await DB.put('requests', n); R.rows.filter(x => x.b).forEach(x => logMeas(p, x.b, add[x.b.id], { src: 'cmm', orderNo: r.no, machine: r.machine, reqId: r.id })); await reload(); setCmmImp(null);
     const bad = Object.values<any>(add).filter(x => !x.ok).length; beep(bad ? 'nok' : 'ok');
     say('CMM sonucu yüklendi · ' + Object.keys(add).length + ' ölçü' + (bad ? ' · ' + bad + ' RED' : ''), bad ? 'alert' : 'check', bad ? 'var(--stop)' : 'var(--run)');
@@ -185,9 +185,9 @@ export function QualityApp() {
             <input ref=${cmmRef} type="file" accept=".csv,.txt,.tsv,text/csv,text/plain" style=${{ display: 'none' }} onChange=${e => { loadCmm(e.target.files[0]); e.target.value = ''; }} /></div>`; })()}
           ${cmmImp ? html`<div className="glass cmmimp"><div className="dh" style=${{ margin: 0 }}><div><span className="over" style=${{ color: 'var(--cmm)' }}>CMM sonucu · ${cmmImp.file}</span><b style=${{ display: 'block' }}>${cmmImp.matched}/${cmmImp.rows.length} satır eşleşti</b></div><button className="x" onClick=${() => setCmmImp(null)} aria-label="Kapat"><${I} n="x" s=${18} /></button></div>
             <small className="muted">Ayraç: ${cmmImp.dl} · ${cmmImp.header ? 'başlık satırı bulundu' : 'başlık yok · ilk sütun balon no, son sayı ölçülen'} · eşleştirme sırası: balon no → anma değeri → ad</small>
-            <div style=${{ maxHeight: 220, overflow: 'auto' }}><table><thead><tr><th>Satır</th><th>Ölçülen</th><th>Balon</th><th>Sonuç</th></tr></thead><tbody>${cmmImp.rows.map((x, i) => { const ok = x.b && x.act >= x.b.min - 1e-9 && x.act <= x.b.max + 1e-9; return html`<tr key=${i}><td>${x.key}</td><td className="mono">${x.act}</td><td>${x.b ? html`<b>${x.b.id}</b> <span className="mono">${x.b.nom}</span> <small className="muted">(${x.how})</small>` : html`<span className="muted">eşleşmedi</span>`}</td><td className=${x.b ? (ok ? 'ok' : 'nok') : ''}>${x.b ? (ok ? 'Uygun' : 'RED') : '—'}</td></tr>`; })}</tbody></table></div>
+            <div style=${{ maxHeight: 220, overflow: 'auto' }}><table><thead><tr><th>Satır</th><th>Ölçülen</th><th>Balon</th><th>Sonuç</th></tr></thead><tbody>${cmmImp.rows.map((x, i) => { const ok = x.b && inTol(x.b, x.act); return html`<tr key=${i}><td>${x.key}</td><td className="mono">${x.act}</td><td>${x.b ? html`<b>${x.b.id}</b> <span className="mono">${x.b.nom}</span> <small className="muted">(${x.how})</small>` : html`<span className="muted">eşleşmedi</span>`}</td><td className=${x.b ? (ok ? 'ok' : 'nok') : ''}>${x.b ? (ok ? 'Uygun' : 'RED') : '—'}</td></tr>`; })}</tbody></table></div>
             <div className="measure"><button className="btn" onClick=${() => setCmmImp(null)}>Vazgeç</button><button className="btn pri" style=${{ flex: 1 }} disabled=${!cmmImp.matched} onClick=${applyCmm}><${I} n="check" s=${18} />${cmmImp.matched} ölçüyü kaydet</button></div></div>` : null}
-          <div className="glass qitems">${items.filter(b => mf === 'all' || methOf(b) === mf).sort((p, q) => mf === 'all' ? Number(methOf(p) === 'cmm') - Number(methOf(q) === 'cmm') : 0).map((b, i, arr) => { const m = results[b.id], sg = sug[b.id], grp = mf === 'all' && arr.some(x => methOf(x) === 'cmm') && arr.some(x => methOf(x) !== 'cmm') && (i === 0 || methOf(arr[i - 1]) !== methOf(b)) ? methOf(b) : null; const span = b.max - b.min || 1e-6, lo = b.min - span * .2 / .7, hi = b.max + span * .2 / .7, pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+          <div className="glass qitems">${items.filter(b => mf === 'all' || methOf(b) === mf).sort((p, q) => mf === 'all' ? Number(methOf(p) === 'cmm') - Number(methOf(q) === 'cmm') : 0).map((b, i, arr) => { const m = results[b.id], sg = sug[b.id], grp = mf === 'all' && arr.some(x => methOf(x) === 'cmm') && arr.some(x => methOf(x) !== 'cmm') && (i === 0 || methOf(arr[i - 1]) !== methOf(b)) ? methOf(b) : null; const [ba, bu] = barEnds(b), span = bu - ba || 1e-6, lo = ba - span * .2 / .7, hi = bu + span * .2 / .7, pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
             return html`<${Fragment} key=${b.id}>${grp ? html`<div className=${'qgrp ' + grp}><${I} n=${grp === 'cmm' ? 'hex' : 'ruler'} s=${15} />${grp === 'cmm' ? 'CMM ile ölçülecek' : 'Elle ölçülecek'}<span>${arr.filter(x => methOf(x) === grp).length}</span></div>` : null}<div className=${'qi ' + (focus && focus.id === b.id ? 'cur ' : '') + (m ? (m.ok ? 'ok' : 'nok') : '')} onClick=${() => setFocus({ id: b.id, n: Date.now() })}>
               <div className="qi-h"><span className=${'n ' + (methOf(b) === 'cmm' ? 'hx' : '')}>${b.id}</span><div><b className="mono">${b.nom}${methOf(b) === 'cmm' ? html`<span className="cmmtag">CMM</span>` : null}</b><small>${b.tol} · ${b.tool}${b.crit ? ' · KRİTİK' : ''}${m && m.src === 'cmm' ? ' · CMM dosyasından' : ''}${m && m.gno ? ' · ' + m.gno : ''}</small></div>${m ? html`<span className=${'qv ' + (m.ok ? (m.edge ? 'edge' : 'ok') : 'nok')}>${m.v}${m.edge ? html`<small>sınırda %${m.edge}</small>` : null}</span>` : null}</div>
               ${!b.gauge ? html`<div className="tolbar" style=${{ height: 26 }}><div className="band" style=${{ top: 8 }}></div>${m && typeof m.v === 'number' ? html`<i className="mk" style=${{ left: pos(m.v) + '%', top: 0, height: 22 }}></i>` : null}</div>` : null}
@@ -195,7 +195,7 @@ export function QualityApp() {
               ${sg ? html`<div className="suggest"><${I} n="alert" s=${18} /><div><b>${sg.v} tolerans dışında</b><span><b className="mono">${sg.alt}</b> mi demek istedin?</span></div></div><div className="measure"><button className="btn pri" style=${{ flex: 1 }} onClick=${() => save(b, sg.alt)}>${sg.alt} kaydet</button><button className="btn" onClick=${() => save(b, sg.v)}>${sg.v} doğru</button></div>`
                 : !dugme.olcum ? null
                 : b.gauge ? html`<div className="measure"><button className="btn" style=${{ flex: 1, color: 'var(--run)' }} onClick=${() => save(b, 'ok')}>Geçer</button><button className="btn" style=${{ flex: 1, color: 'var(--stop)' }} onClick=${() => save(b, 'nok')}>Geçmez</button></div>`
-                : html`<div className="measure"><input ref=${el => { inputs.current[b.id] = el; }} inputMode="decimal" placeholder=${b.min + ' – ' + b.max} value=${vals[b.id] || ''} onChange=${e => setVals(Object.assign({}, vals, { [b.id]: e.target.value }))} onKeyDown=${e => e.key === 'Enter' && save(b)} aria-label=${'Ölçülen ' + b.nom} /><button className="btn pri" onClick=${() => save(b)}><${I} n="check" s=${18} /></button></div>`}
+                : html`<div className="measure"><input ref=${el => { inputs.current[b.id] = el; }} inputMode="decimal" placeholder=${limText(b)} value=${vals[b.id] || ''} onChange=${e => setVals(Object.assign({}, vals, { [b.id]: e.target.value }))} onKeyDown=${e => e.key === 'Enter' && save(b)} aria-label=${'Ölçülen ' + b.nom} /><button className="btn pri" onClick=${() => save(b)}><${I} n="check" s=${18} /></button></div>`}
             </div></${Fragment}>`; })}</div>
           ${r.status === 'waiting' || r.status === 'measuring' ? (dugme.karar ? html`<div className="glass qdec">
             <input className="qnote" placeholder="Not · Red için gerekçe zorunlu · örn. takım değişimi önerilir" value=${note} onChange=${e => setNote(e.target.value)} />

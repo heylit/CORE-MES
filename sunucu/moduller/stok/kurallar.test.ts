@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { irsaliyeBelgeAdi } from './kurallar.ts';
+import { irsaliyeBelgeAdi, rezervePaylari } from './kurallar.ts';
 import {
   fisNoKimligi, hareketinFisBagi, malzemeFisiGonderilebilir, malzemeFisiNo,
   refakatBaglamaEngeli, refakatEtiketi, refakatIptalEngeli, refakatKolEngeli, refakatLotEngeli, refakatSayimEngeli, refakatTeslimEngeli, kartGerekir, refakatAnaEylemi, baslatmaKartiEngeli, kartAdediOnerisi, kartAdediEngeli, KART_ADEDI_FAZLA, KARTSIZ_BASLATMA, BASLATMA_KARTI_YOK, BASLATMA_KARTI_KAPALI, BASLATMA_KARTI_BASKA,
@@ -1143,5 +1143,23 @@ describe('fason gidişinde taşınan adet (4000 R1)', () => {
     assert.equal(tasinanAdet(0n, 3, '1'), 0);
     assert.equal(tasinanAdet(adetMiktari(1000n, '0.3333'), 3, '0.3333'), 1);
     assert.equal(tasinanAdet(adetMiktari(1000n, '0.3333') - 1n, 3, '0.3333'), 0);
+  });
+});
+
+describe('stok kuralları: 4282 ayrılanın partilere paylaştırılması (Risk p6)', () => {
+  test('adet oranında; adet biriminde tam sayı, diğerinde binde bir; artan son paya, toplam korunur', () => {
+    assert.deepEqual(rezervePaylari(100_000n, [0, 33, 33, 34], true), [0n, 33_000n, 33_000n, 34_000n]);
+    assert.deepEqual(rezervePaylari(10_000n, [0, 3, 3, 3], true), [0n, 3_000n, 3_000n, 4_000n], 'adette kesir yok, artan son partiye');
+    assert.deepEqual(rezervePaylari(10_000n, [0, 3, 3, 3], false), [0n, 3_333n, 3_333n, 3_334n]);
+    assert.deepEqual(rezervePaylari(10_500n, [0, 33, 33, 34], false), [0n, 3_465n, 3_465n, 3_570n]);
+    assert.deepEqual(rezervePaylari(100_000n, [30, 35, 35], true), [30_000n, 35_000n, 35_000n], 'başlamış emirde ana emrin kalan payı');
+    assert.deepEqual(rezervePaylari(1_000n, [0, 50, 50], true), [0n, 0n, 1_000n], '1 adet bölünmez; son partiye');
+    assert.deepEqual(rezervePaylari(5_000n, [2, 0], true), [5_000n, 0n], 'artan ağırlığı olan son paya, 0 ağırlığa değil');
+    assert.deepEqual(rezervePaylari(0n, [0, 1, 1], true), [0n, 0n, 0n]);
+    for (const [m, a, t] of [[7_777n, [1, 2, 3, 4], false], [99_000n, [0, 7, 11, 13], true]] as const) {
+      const p = rezervePaylari(m, a, t);
+      assert.equal(p.reduce((x, y) => x + y, 0n), m, 'toplam ayrılana eşit');
+      assert.ok(p.every((x) => x >= 0n));
+    }
   });
 });

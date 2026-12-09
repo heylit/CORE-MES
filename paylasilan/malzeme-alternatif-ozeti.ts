@@ -8,10 +8,17 @@ export interface OzetAnaKarti {
   form: string | null; kalite: string | null; durum: string | null; yuzey: string | null;
   standartlar: readonly string[]; islemler: readonly string[]; olcu: Readonly<Record<string, number>>;
   tolerans?: string | null;
+  // 4280: ayrı standart alanları, UT ve sertifikalar (yoksa boş sayılır).
+  kimstd?: string | null; mekstd?: string | null; olcustd?: string | null; kaplamastd?: string | null; ut?: string | null; sertifikalar?: readonly string[];
 }
 
-const LISTE_SIRASI = ['form', 'kalite', 'durum', 'islem', 'yuzey', 'standart'] as const;
-const LISTE_ADI: Readonly<Record<(typeof LISTE_SIRASI)[number], string>> = { form: 'form', kalite: 'kalite', durum: 'durum', islem: 'işlem', yuzey: 'yüzey', standart: 'std' };
+const LISTE_SIRASI = ['form', 'kalite', 'durum', 'islem', 'yuzey', 'standart', 'kimstd', 'mekstd', 'olcustd', 'kaplamastd', 'ut', 'sertifika'] as const;
+const LISTE_ADI: Readonly<Record<(typeof LISTE_SIRASI)[number], string>> = {
+  form: 'form', kalite: 'kalite', durum: 'durum', islem: 'işlem', yuzey: 'yüzey', standart: 'std',
+  kimstd: 'kimyasal std', mekstd: 'mekanik std', olcustd: 'ölçü std', kaplamastd: 'kaplama std', ut: 'UT', sertifika: 'sertifika',
+};
+// Ön ekle yazılanlar (değer tek başına alanını söylemez).
+const ON_EKLI = new Set<string>(['yuzey', 'standart', 'kimstd', 'mekstd', 'olcustd', 'kaplamastd', 'ut', 'sertifika']);
 const OLCU_SIRASI = ['d', 's', 'a', 'b', 't', 'D', 'h', 'l'] as const;
 const OLCU_ETIKETI: Readonly<Record<string, string>> = { d: 'Ø', l: 'boy' };
 const sayi = (v: number) => v.toLocaleString('tr-TR', { maximumFractionDigits: 3 });
@@ -21,7 +28,8 @@ export const olcuEtiketi = (k: string): string => OLCU_ETIKETI[k] ?? k;
 function anaListesi(a: OzetAnaKarti, n: (typeof LISTE_SIRASI)[number]): readonly string[] {
   if (n === 'standart') return a.standartlar;
   if (n === 'islem') return a.islemler;
-  const v = a[n];
+  if (n === 'sertifika') return a.sertifikalar ?? [];
+  const v = a[n] ?? null;
   return v === null ? [] : [v];
 }
 
@@ -36,7 +44,7 @@ function listeParcasi(x: OzetNiteligi, ana: OzetAnaKarti | null, formAdi: (f: st
   }
   if (degerler === null) return `${LISTE_ADI[n]} birebir`;
   if (degerler.length === 0) return `${LISTE_ADI[n]} yok`;
-  const on = n === 'yuzey' || n === 'standart' ? `${LISTE_ADI[n]} ` : '';
+  const on = ON_EKLI.has(n) ? `${LISTE_ADI[n]} ` : '';
   return `${on}${degerler.map(ad).join(' ya da ')}`;
 }
 

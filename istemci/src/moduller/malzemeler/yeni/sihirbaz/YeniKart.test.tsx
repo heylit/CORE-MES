@@ -17,7 +17,9 @@ vi.mock('../../../cizimler/disari.ts', async (asil) => ({
   malzemeBelgesiYukle: vi.fn(async (no: number, dosya: File, g: { tur: string }) => {
     yukleme.cagrilar.push({ no, ad: dosya.name, g });
     if (dosya.name.startsWith('BOZUK')) throw new Error('Sunucuya ulaşılamadı.');
-    return { cevap: { belgeler: [{ id: 40 + yukleme.cagrilar.length, tur: g.tur }] }, kareHatasi: null };
+    // 4343 a: açılışta iki tür de yayına girer; sunucu taslak bırakırsa (adı TASLAK ile başlayan) raf onu gösterir.
+    const durum = dosya.name.startsWith('TASLAK') ? 'taslak' : 'yayinda';
+    return { cevap: { belgeler: [{ id: 40 + yukleme.cagrilar.length, tur: g.tur, revizyonlar: [{ durum }] }] }, kareHatasi: null };
   }),
 }));
 
@@ -332,7 +334,7 @@ describe('M1 yeni kart sihirbazı', () => {
     expect(within(secim).queryByText(/Rotasız ürün/)).toBeNull();
     fireEvent.click(within(benzer).getByRole('button', { name: 'Kopyala' }));
     expect(await screen.findByText(/Reçete ve rota MM-DNM-00007 · Deneme ürün ürününden alınacak/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /Özet/ }));
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: /Özet/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Değişiklikleri kaydet' }));
     expect(await screen.findByText(/Kart onaylanınca MM-DNM-00007 · Deneme ürün reçete ve rotası/)).toBeTruthy();
     const kayit = istekler.find((i) => i.yol === '/malzeme-katalogu-kartlari/mym3/kaydet');
@@ -559,7 +561,8 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     expect(within(raf).getAllByText('ORN-2045-01 · Rev B')).toHaveLength(2);
     expect(yukleme.cagrilar).toHaveLength(0);
     fireEvent.click(within(raf).getByRole('button', { name: 'ORN-2045-01_Rev-B.step kaldır' }));
-    fireEvent.change(girdi, { target: { files: [new File(['y'], 'ORN-2045-01_Rev-B.step')] } });
+    // 4343 a: ikinci STEP'i sunucu taslak bırakır (ilk model yayında); raf onu Taslak gösterir.
+    fireEvent.change(girdi, { target: { files: [new File(['y'], 'ORN-2045-01_Rev-B.step'), new File(['t'], 'TASLAK-ORN-2045-02.step')] } });
     // 3479: dosya başına no ve revizyon karttan dolu açılır; düzenlenen yalnız o dosyayla gider, "Karttan al" geri döndürür.
     const pdfKare = within(resimGrubu).getByRole('listitem', { name: 'ORN-2045-01_Rev-B.pdf' });
     fireEvent.click(within(pdfKare).getByRole('button', { name: 'ORN-2045-01_Rev-B.pdf teknik resim no ve revizyonu düzenle' }));
@@ -574,13 +577,16 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     expect(within(pdfKare).getByText('ORN-2045-01 · Rev C')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Kataloğa kaydet' }));
-    await waitFor(() => { expect(yukleme.cagrilar).toHaveLength(2); });
-    expect(yukleme.cagrilar.map((c) => [c.no, c.ad, c.g])).toEqual([
-      [100, 'ORN-2045-01_Rev-B.pdf', { tur: 'teknik-resim', resimNo: 'ORN-2045-01', antetRev: 'C' }],
-      [100, 'ORN-2045-01_Rev-B.step', { tur: '3b-model', resimNo: 'ORN-2045-01', antetRev: 'B' }],
+    await waitFor(() => { expect(yukleme.cagrilar).toHaveLength(3); });
+    expect(yukleme.cagrilar.slice(0, 2).map((c) => [c.no, c.ad, c.g])).toEqual([
+      [100, 'ORN-2045-01_Rev-B.pdf', { tur: 'teknik-resim', resimNo: 'ORN-2045-01', antetRev: 'C', acilis: true }],
+      [100, 'ORN-2045-01_Rev-B.step', { tur: '3b-model', resimNo: 'ORN-2045-01', antetRev: 'B', acilis: true }],
     ]);
-    expect(await within(raf).findByText('Yayında')).toBeTruthy();
-    expect(await within(raf).findByText('Taslak')).toBeTruthy();
+    expect(yukleme.cagrilar[2]?.ad).toBe('TASLAK-ORN-2045-02.step');
+    // 4343 a: açılışta STEP de PDF gibi yayına girer; rozet sunucunun durumudur (taslak bırakılan Taslak).
+    expect(await within(raf).findAllByText('Yayında')).toHaveLength(2);
+    expect(within(within(raf).getByRole('listitem', { name: 'TASLAK-ORN-2045-02.step' })).getByText('Taslak')).toBeTruthy();
+    expect(within(raf).getAllByText('Taslak')).toHaveLength(1);
     expect(within(raf).queryByRole('button', { name: /kaldır/ })).toBeNull();
     expect(within(raf).queryByLabelText(/ seç \(/)).toBeNull();
   });
@@ -629,5 +635,124 @@ describe('1882 yeni kart kayıtlı kartın kimliğini taşımaz', () => {
     ac('?kart=mornek1');
     await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
     expect(screen.queryByRole('region', { name: 'Çizimler' })).toBeNull();
+  });
+});
+
+describe('Özete geç ve ölçülü hızlı arama (4281)', () => {
+  const adimlar = () => within(screen.getByRole('navigation', { name: 'Adımlar' }));
+  const altCubuk = () => within(screen.getByRole('navigation', { name: 'Sihirbaz' }));
+  const ozeteGec = () => altCubuk().queryByRole('button', { name: 'Özete geç' });
+  const adimaGec = (ad: RegExp) => { fireEvent.click(adimlar().getByRole('button', { name: ad })); };
+  const dugme = (bas: string) => screen.getAllByRole('button').find((x) => x.textContent?.trim().startsWith(bas))!;
+  const hizliYaz = async (metin: string) => {
+    const ara = await screen.findByRole('searchbox', { name: 'Katalogda ara' });
+    fireEvent.change(ara, { target: { value: metin } });
+    return ara;
+  };
+
+  test('"Özete geç" yalnız zorunlular tamamken ve Form adımından itibaren görünür; Özet\'e götürür', async () => {
+    sunucuKur(YAZAN);
+    ac();
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    adimaGec(/Kalite ve standart/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Islah, otomat/ }));
+    fireEvent.click(dugme('C45'));
+    expect(ozeteGec()).toBeNull();
+    adimaGec(/Form, ölçü, tolerans/);
+    expect(ozeteGec()).toBeNull();
+    fireEvent.click(dugme('Yuvarlak çubuk'));
+    fireEvent.click(ozeteGec()!);
+    expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
+    expect(ozeteGec()).toBeNull();
+    expect(altCubuk().getByRole('button', { name: 'Kataloğa kaydet' })).toBeTruthy();
+  });
+
+  test('Özet\'e atladıktan sonra Geri bir önceki adıma (Ticari ve sertifika) gider', async () => {
+    sunucuKur(YAZAN);
+    ac('?kopya=mornek1');
+    await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
+    adimaGec(/Form, ölçü, tolerans/);
+    fireEvent.click(ozeteGec()!);
+    await screen.findByRole('heading', { name: 'Özet ve kayıt' });
+    fireEvent.click(altCubuk().getByRole('button', { name: /Geri/ }));
+    expect(await screen.findByRole('heading', { name: 'Ticari ve sertifika' })).toBeTruthy();
+  });
+
+  test('kayıtlı kart düzenlenirken "Özete geç" görünür; Özet\'te "Değişiklikleri kaydet"', async () => {
+    sunucuKur(YAZAN);
+    ac('?kart=mornek1');
+    await screen.findByRole('button', { name: 'Değişiklikleri kaydet' });
+    adimaGec(/Kondisyon, üretim, yüzey/);
+    fireEvent.click(ozeteGec()!);
+    await screen.findByRole('heading', { name: 'Özet ve kayıt' });
+    expect(altCubuk().getByRole('button', { name: 'Değişiklikleri kaydet' })).toBeTruthy();
+  });
+
+  test('yazma yetkisi olmayan kayıtlı kartı sihirbazda açamaz; "Özete geç" yeni bir yol açmaz', async () => {
+    sunucuKur(OKUYAN);
+    ac('?kart=mornek1');
+    expect(await screen.findByText('Bu bölümü görme yetkin yok.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Özete geç' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /kaydet/i })).toBeNull();
+  });
+
+  test('ölçülü metinde Enter kartı doğrudan Özet\'te dolu açar; bildirim çıkmaz', async () => {
+    sunucuKur(YAZAN);
+    ac();
+    const ara = await hizliYaz('42CrMo4 Ø50x1000 ıslah');
+    await screen.findByRole('button', { name: 'Bu bilgilerle yeni kart aç' });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
+    expect(screen.getAllByText(/42CrMo4 yuvarlak çubuk Ø50×1000 mm/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Bilgiler dolduruldu/)).toBeNull();
+  });
+
+  test('"Bu bilgilerle yeni kart aç" düğmesi de Özet\'e götürür', async () => {
+    sunucuKur(YAZAN);
+    ac();
+    await hizliYaz('42CrMo4 Ø50x1000 ıslah');
+    fireEvent.click(await screen.findByRole('button', { name: 'Bu bilgilerle yeni kart aç' }));
+    expect(await screen.findByRole('heading', { name: 'Özet ve kayıt' })).toBeTruthy();
+  });
+
+  test('ölçünün bir kısmı varsayılandan gelirse Form adımı açılır ve bildirim söyler', async () => {
+    sunucuKur(YAZAN);
+    ac();
+    const ara = await hizliYaz('42CrMo4 Ø50');
+    await screen.findByRole('button', { name: 'Bu bilgilerle yeni kart aç' });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(await screen.findByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
+    expect(await screen.findByText(/Bilgiler dolduruldu; varsayılan ölçüleri kontrol et/)).toBeTruthy();
+  });
+
+  test('ölçüsüz (formsuz) metinde Enter Özet\'e değil Form adımına gider', async () => {
+    sunucuKur(YAZAN);
+    ac();
+    const ara = await hizliYaz('42CrMo4');
+    await screen.findByRole('button', { name: 'Bu kaliteyle yeni kart aç' });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(await screen.findByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Özet ve kayıt' })).toBeNull();
+  });
+
+  test('kalitesi tanınmayan metinde Enter kart açmaz', async () => {
+    sunucuKur(YAZAN);
+    ac();
+    const ara = await hizliYaz('ORN-tanimsiz 40x40');
+    await waitFor(() => { expect(screen.queryByRole('button', { name: /yeni kart aç/ })).toBeNull(); });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(screen.getByRole('heading', { name: 'Tür ve aile' })).toBeTruthy();
+  });
+
+  test('katalogda aynı kart varken Enter kart açmaz; "Bu malzeme katalogda var" görünür', async () => {
+    sunucuKur(YAZAN);
+    ac();
+    const ara = await hizliYaz('C45 Ø50x1000');
+    expect(await screen.findByText('Bu malzeme katalogda var')).toBeTruthy();
+    await screen.findByRole('button', { name: 'Yine de yeni kart aç' });
+    fireEvent.keyDown(ara, { key: 'Enter' });
+    expect(screen.getByRole('heading', { name: 'Tür ve aile' })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Özet ve kayıt' })).toBeNull();
   });
 });

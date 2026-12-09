@@ -132,7 +132,9 @@ const M_ISLEM = ['Gerilim giderme', 'Yumuşak tavlama', 'Tam tavlama', 'Küresel
     'PVD / CVD kaplama', 'DLC kaplama', 'Termal sprey (HVOF / plazma)', 'PTFE kaplama', 'Toz boya', 'Yaş boya', 'Kataforez (KTL)'];
 const M_KESIM = ['Testere kesim', 'Lazer kesim', 'Plazma kesim', 'Oksijen kesim', 'Su jeti kesim', 'Giyotin kesim', 'Dilme (slitting)', 'Boy kesme (rulodan levha)', 'Doğrultma', 'Kenar frezeleme', '6 yüzey frezeleme', 'Pah kırma', 'Delik delme', 'Büküm'];
 const M_UT = ['EN 10160 S0/E0', 'EN 10160 S1/E1', 'EN 10160 S2/E2', 'EN 10160 S3/E3', 'EN 10308 Kalite 3', 'EN 10308 Kalite 4', 'SEP 1921 Sınıf C/c', 'SEP 1921 Sınıf D/d', 'SEP 1921 Sınıf E/e', 'EN 10228-3 Kalite 2', 'EN 10228-3 Kalite 3', 'EN 10228-3 Kalite 4', 'ASTM A578 Seviye A', 'ASTM A578 Seviye B', 'ASTM A578 Seviye C', 'ASTM A388', 'ASTM E2375 Sınıf AA', 'ASTM E2375 Sınıf A', 'EN 10228-4 Kalite 3', 'EN 10228-4 Kalite 4', 'EN ISO 10893-10 U2', 'EN ISO 10893-10 U3'];
-const M_TEST = ['Penetrant (PT)', 'Manyetik parçacık (MT)', 'Radyografi (RT)', 'Girdap akımı (ET)', 'Görsel muayene (VT)', 'PMI (pozitif malzeme tanıma)', 'Kimyasal analiz (spektro)', 'Çekme testi', 'Darbe testi (Charpy)', 'Sertlik testi', 'Taneler arası korozyon (IGC)', 'Mikroyapı / tane boyutu', 'Ferrit ölçümü', 'Hidrostatik test', 'Boyut kontrol raporu'];
+const M_TEST = ['Penetrant (PT)', 'Manyetik parçacık (MT)', 'Radyografi (RT)', 'Girdap akımı (ET)', 'Görsel muayene (VT)', 'PMI (pozitif malzeme tanıma)', 'Kimyasal analiz (spektro)', 'Çekme testi', 'Darbe testi (Charpy)', 'Sertlik testi', 'Taneler arası korozyon (IGC)', 'Mikroyapı / tane boyutu', 'Ferrit ölçümü', 'Hidrostatik test', 'Boyut kontrol raporu',
+    'Temizlik derecesi ISO 4967 / EN 10247', 'Uçak kalitesi temizlik AMS 2301', 'Premium uçak kalitesi AMS 2300', 'Tane boyutu ASTM E112 / ISO 643',
+    'Yüzey kusuru EN 10163 (levha)', 'Yüzey kusuru EN 10221 (çubuk)', 'Sertleşebilirlik (Jominy) EN ISO 642 / ASTM A255'];
 const M_AMB = ['Dökme', 'Bağ / demet', 'Paletli', 'Ahşap sandık', 'Rulo (coil)', 'Ara kağıtlı', 'Folyo sarılı', 'VCI korozyon önleyici ambalaj'];
 const FAMS: Sozluk<Aile> = {
     metal: { ad: 'Metal', kod: 'MET', c: '#4F6E8C', desc: 'Yapı, ıslah, takım ve paslanmaz çelikler; alüminyum, bakır, titanyum, nikel, döküm', sert: 'HB', yanma: null,
@@ -1171,6 +1173,12 @@ const R: Sozluk<Sozluk<UyumKurali[]>> = {
             (v, c) => v === 'Darbe testi (Charpy)' && icerir(['S355', 'S690QL', 'P265GH'], c.g) ? REC : null,
             (v, c) => ['ASTM E45 kalıntı derecelendirme', 'ASTM E381 makro dağlama'].includes(v) && !(c.steel || c.custom) ? NO('Bu muayene çelikler içindir.') : null,
             (v, c) => ['ASTM E45 kalıntı derecelendirme', 'ASTM E381 makro dağlama'].includes(v) && AERO.has(c.g) ? REC : null,
+            // 4279: temizlik, Jominy ve yüzey kusuru standartları çeliğe aittir; yüzey kusuru standardı ürün formuna bağlıdır.
+            (v, c) => ['Temizlik derecesi ISO 4967 / EN 10247', 'Uçak kalitesi temizlik AMS 2301', 'Premium uçak kalitesi AMS 2300', 'Yüzey kusuru EN 10163 (levha)', 'Yüzey kusuru EN 10221 (çubuk)'].includes(v) && !(c.steel || c.cls === 'paslanmaz' || c.custom) ? NO('Bu standart çelik ve paslanmaz çelik içindir.') : null,
+            (v, c) => v === 'Sertleşebilirlik (Jominy) EN ISO 642 / ASTM A255' && !(c.steel || c.custom) ? NO('Jominy deneyi su verilebilir çelikler içindir.') : null,
+            (v, c) => v === 'Yüzey kusuru EN 10163 (levha)' && c.form && !inF(c, F_SHEET, 'lama', 'kosebent') ? NO('EN 10163 sıcak haddelenmiş levha, geniş lama ve profil içindir; çubukta EN 10221.') : null,
+            (v, c) => v === 'Yüzey kusuru EN 10221 (çubuk)' && c.form && !inF(c, 'cubuk', 'altigen', 'tel') ? NO('EN 10221 sıcak haddelenmiş çubuk ve filmaşin içindir; levhada EN 10163.') : null,
+            (v, c) => ['Uçak kalitesi temizlik AMS 2301', 'Premium uçak kalitesi AMS 2300'].includes(v) && AERO.has(c.g) ? REC : null,
             (v, c) => v === 'Balistik kabul testi' && !(ARMOR.has(c.g) || c.custom) ? NO('Balistik kabul testi zırh malzemeleri içindir.') : null,
             (v, c) => v === 'Balistik kabul testi' && ARMOR_ST.has(c.g) ? REC : null,
             (v, c) => v === 'PMI (pozitif malzeme tanıma)' && icerir(['paslanmaz', 'nikel', 'titanyum'], c.cls) ? REC : null

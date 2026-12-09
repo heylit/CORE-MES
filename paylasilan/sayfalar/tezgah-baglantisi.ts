@@ -21,6 +21,7 @@ export const TEZGAH_BAGLANTISI_IKINCI_MENU = {
       { anahtar: 'durus', baslik: 'Duruş ve alarm', yol: '/tezgah-baglantisi/durus', simge: 'alert', islem: 'sayfa.tezgah-baglantisi' },
       { anahtar: 'oee', baslik: 'OEE', yol: '/tezgah-baglantisi/oee', simge: 'chart', islem: 'sayfa.tezgah-baglantisi' },
       { anahtar: 'gecis', baslik: 'Geçiş hazırlığı', yol: '/tezgah-baglantisi/gecis', simge: 'clipboard-check', islem: 'sayfa.tezgah-baglantisi' },
+      { anahtar: 'terminal', baslik: 'Makine terminali (örnek)', yol: '/tezgah-baglantisi/terminal', simge: 'cpu', islem: 'sayfa.tezgah-baglantisi' },
     ] },
   ],
 } as const satisfies IkinciMenuTanimi;

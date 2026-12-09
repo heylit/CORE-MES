@@ -259,34 +259,42 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
       govde: { opNo: kimlik(girdi['opNo'], 'op numarası'), surum: ekranSurumu(girdi) },
     }),
   },
-  // Parti bölme: adet ayrılır; kolN/kolM verilirse kol ayrılma adımından (kolN. adımdan sonra) katılma adımına (kolM. adım) yürür.
-  // Verilmezse bölünebilen ilk adımdan bütün rota yeni partiye geçer.
+  // Kol ayırma: adet kolN. adımdan sonraki adımdan ayrılır, kolM. adımda ana emre katılır. Partiye bölme emir-partilere-dagit iledir (4282 D6);
+  // kolsuz istek gönderilmez.
   'emir-bol': {
     hazirla: async (girdi) => {
       const id = kimlik(girdi['id'], 'emir');
       const adet = pozitifAdet(girdi['adet'], 'adet');
+      if (girdi['kolN'] === undefined || girdi['kolN'] === null) throw hata(422, 'Partilere bölme "Partilere dağıt" ile yapılır; burada yalnız kol ayrılır.');
       const d = await emirOku(id);
-      const kol = girdi['kolN'] !== undefined && girdi['kolN'] !== null;
-      // Kolsuz parti emrin bulunduğu adımdan (bitmemiş ilk adım) ayrılır; bitmemiş adım yoksa son adım gider ve sahibi reddeder.
-      const sirali = sirala(d.isEmirleri);
-      const adimSira = kol ? pozitifAdet(girdi['kolN'], 'ayrılma adımı') + 1 : (sirali.find((a) => a.durum !== 'tamam') ?? sirali.at(-1))?.sira;
-      if (adimSira === undefined) throw hata(422, 'Emrin adımı yok; önce adım ekleyin.');
-      let birlesmeOpNo: number | null = null;
-      if (kol) {
-        const katilma = siradaki(d, pozitifAdet(girdi['kolM'], 'katılma adımı'));
-        if (katilma === undefined) throw hata(422, 'Kolun katılma adımı bu emirde yok.');
-        birlesmeOpNo = katilma.opNo;
-      }
+      if (d.isEmirleri.length === 0) throw hata(422, 'Emrin adımı yok; önce adım ekleyin.');
+      const adimSira = pozitifAdet(girdi['kolN'], 'ayrılma adımı') + 1;
+      const katilma = siradaki(d, pozitifAdet(girdi['kolM'], 'katılma adımı'));
+      if (katilma === undefined) throw hata(422, 'Kolun katılma adımı bu emirde yok.');
+      const birlesmeOpNo = katilma.opNo;
       const ekAdimlar = kolaEkAdimlar(girdi['ekAdimlar'], d, adimSira, birlesmeOpNo);
-      // Tür verilmezse alt emir üstün türünü alır (sahibinin kuralı); değerin geçerliliğine sahibinin şeması karar verir.
+      // Tür verilmezse kol üstün türünü alır (sahibinin kuralı); değerin geçerliliğine sahibinin şeması karar verir. Kolda rota seçimi yoktur.
       const emirTuru = typeof girdi['emirTuru'] === 'string' && girdi['emirTuru'] !== '' ? girdi['emirTuru'] : undefined;
-      // 3578: kolda rota seçimi yoktur (kol ana emrin rotasında kalır); parti elle rota seçtiyse sahibi geçerliliğine karar verir (422).
-      const rotaId = !kol && typeof girdi['rotaId'] === 'number' && Number.isInteger(girdi['rotaId']) && girdi['rotaId'] > 0 ? girdi['rotaId'] : undefined;
       return {
         yol: `/adimli-emirler/${String(id)}/bol`,
-        govde: { adimSira, adet, surum: ekranSurumu(girdi), birlesmeOpNo, ...(ekAdimlar.length ? { ekAdimlar } : {}), ...(emirTuru === undefined ? {} : { emirTuru }), ...(rotaId === undefined ? {} : { rotaId }) },
+        govde: { adimSira, adet, surum: ekranSurumu(girdi), birlesmeOpNo, ...(ekAdimlar.length ? { ekAdimlar } : {}), ...(emirTuru === undefined ? {} : { emirTuru }) },
         tekrarKorumali: true,
       };
+    },
+  },
+  // 4282: partilere dağıtım tek istektir; bütün partiler birlikte açılır ya da hiçbiri açılmaz. Toplamı ve parti sayısını sahibi denetler.
+  'emir-partilere-dagit': {
+    hazirla: async (girdi) => {
+      const id = kimlik(girdi['id'], 'emir');
+      const liste = Array.isArray(girdi['partiler']) ? (girdi['partiler'] as unknown[]) : [];
+      if (liste.length === 0) throw hata(422, 'Partileri girin.');
+      const partiler = liste.map((x, i) => {
+        const p = (x ?? {}) as Nesne;
+        const emirTuru = typeof p['emirTuru'] === 'string' && p['emirTuru'] !== '' ? p['emirTuru'] : undefined;
+        const rotaId = typeof p['rotaId'] === 'number' && Number.isInteger(p['rotaId']) && p['rotaId'] > 0 ? p['rotaId'] : undefined;
+        return { adet: pozitifAdet(p['adet'], `Parti ${String(i + 1)} adedi`), ...(emirTuru === undefined ? {} : { emirTuru }), ...(rotaId === undefined ? {} : { rotaId }) };
+      });
+      return { yol: `/adimli-emirler/${String(id)}/partilere-dagit`, govde: { surum: ekranSurumu(girdi), partiler }, tekrarKorumali: true };
     },
   },
   // 3099: bölünmüş alt emrin türü sonradan değişir; açık emir ve proje şartı sahibinde denetlenir.

@@ -71,30 +71,22 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   // Resimde seçili balon (satırı işaretlenir) ve tablodan resme gönderilen odak (numara değişince görüntüleyici balonu seçer).
   const [seciliBalon, seciliBalonYaz] = useState<number | null>(null);
   const [odak, odakYaz] = useState<{ id: number; n: number } | null>(null);
-  // Tablodan Balonlama kipine geçince seçili balon resimde seçilir ve görünür alana gelir.
-  // Kip düğmesinin kendi bölümü gizlenir: odak düğmedeyse (ya da kaybolmuşsa) yeni görünen şeritteki aynı düğmeye taşınır.
-  const kipOdagi = useRef<StudyoKipi | null>(null);
+  // Tablodan Resim sekmesine geçince seçili balon resimde seçilir ve görünür alana gelir. Sekme şeridi iki kipte de görünür kalır (4307 c): odak taşınmaz.
   const kipSec = (k: StudyoKipi) => {
     if (k === kip) return;
-    const etkin = document.activeElement;
-    kipOdagi.current = etkin === null || etkin === document.body || etkin.closest('[data-kip-dugme]') !== null ? k : null;
     const y = new URLSearchParams(adres);
     if (k === 'tablo') { y.set('kip', 'tablo'); cekmeceYaz(null); } else y.delete('kip');
     adresYaz(y, { replace: true });
     if (k === 'balon' && seciliBalon !== null) odakYaz((o) => ({ id: seciliBalon, n: (o?.n ?? 0) + 1 }));
   };
-  useEffect(() => {
-    if (kipOdagi.current !== kip) return;
-    kipOdagi.current = null;
-    [...document.querySelectorAll<HTMLElement>(`[data-kip-dugme="${kip}"]`)].find((d) => d.closest('[hidden]') === null)?.focus();
-  }, [kip]);
   // Parça çekmecesi resmin üstündedir: Tablo kipinde açılınca Balonlama kipine geçilir.
   const cekmeceDegistir = (c: Cekmece) => { if (kip === 'tablo') { kipSec('balon'); cekmeceYaz(c); return; } cekmeceYaz((a) => (a === c ? null : c)); };
-  // Çekmece araç şeridinin altından başlar; şerit dar ekranda iki üç satıra sarabilir, yüksekliği ölçülür (görüntüleyici geç yüklenir).
+  // Çekmece ve Okuma ayarları araç şeridinin altından başlar; şerit dar ekranda iki üç satıra sarabilir, yüksekliği ölçülür (görüntüleyici geç yüklenir).
+  const [okumaAcik, okumaAcikYaz] = useState(false);
   const resimRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     const k = resimRef.current;
-    if (!k || cekmece === null) return undefined;
+    if (!k || (cekmece === null && !okumaAcik)) return undefined;
     let kare = 0;
     const olc = () => {
       kare = 0;
@@ -112,7 +104,7 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     const mo = new MutationObserver(sira);
     mo.observe(k, { childList: true, subtree: true });
     return () => { ro.disconnect(); mo.disconnect(); if (kare !== 0) cancelAnimationFrame(kare); };
-  }, [cekmece]);
+  }, [cekmece, okumaAcik]);
   useEffect(() => {
     if (cekmece === null) return undefined;
     const tus = (e: KeyboardEvent) => { if (e.key === 'Escape' && !e.defaultPrevented) cekmeceYaz(null); };
@@ -159,7 +151,6 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   const planDuzenler = duzenler && resim?.eski !== true;
   // Okuma ayarları çekmecesi (2038 a): resim değişince yeniden okuma isteği ve tanı sıfırlanır (eski resmin sonucu yenisine karışmasın).
   const okuma = useOkumaAyari();
-  const [okumaAcik, okumaAcikYaz] = useState(false);
   const okumaSifirla = okuma.sifirla;
   useEffect(() => { okumaSifirla(); }, [resim?.id, okumaSifirla]);
   const [taslak, taslakYaz] = useState<Balon[] | null>(null);
@@ -254,6 +245,8 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
       { anahtar: 'cpk' as const, baslik: 'Cp / Cpk', simge: 'chart' as const },
     ] : []),
   ];
+  // Resim de çalışma alanının bir sekmesidir (4307 c): sekmeler resmin üstünde tek sırada.
+  const tekSekmeler: Sekme<'resim' | IsSekmesi>[] = [{ anahtar: 'resim', baslik: 'Resim', simge: 'file' }, ...isSekmeleri];
   // Seçili sekme adreste kalır (yenileyince ve geri gelince aynı tablo); resim olmayan belgede resim sekmeleri yoktur.
   const isAdres = adres.get('is');
   const isIstenen = IS_SEKMELERI.find((k) => k === isAdres) ?? null;
@@ -264,9 +257,13 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
   else if (!ziyaret.sekmeler.includes(isSekme)) ziyaretYaz({ resim: ziyaret.resim, sekmeler: [...ziyaret.sekmeler, isSekme] });
   const acikPaneller = ziyaret.sekmeler.filter((k) => resimMi || !RESIM_SEKMELERI.includes(k));
   const isRef = useRef<HTMLElement>(null);
-  const isSec = (k: IsSekmesi) => {
+  // Resim ve tablolar tek sekme sırasıdır (4307 c): "Resim" Balonlama kipidir, öteki sekmeler Tablo kipinde açılır; adres (kip, is) eskisi gibi kalır.
+  const sekmeSec = (k: 'resim' | IsSekmesi) => {
+    if (k === 'resim') { kipSec('balon'); return; }
     const y = new URLSearchParams(adres);
+    y.set('kip', 'tablo');
     y.set('is', k);
+    cekmeceYaz(null);
     adresYaz(y, { replace: true });
   };
 
@@ -319,21 +316,35 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
     { anahtar: 'okuma', baslik: okumaAcik ? 'Okuma ayarlarını kapat' : 'Okuma ayarları', simge: 'gear', sec: () => { okumaAcikYaz((a) => !a); } },
     ...(ustEylem ? [{ anahtar: 'atolye', baslik: atolye ? 'Atölye modunu kapat' : 'Atölye modu', simge: 'tool' as const, sec: ustEylem.atolyeDegistir }] : []),
   ];
-  const kipDugmeleri = malzemeNo === null ? null : (
-    <div className="km-st-kip" role="group" aria-label="Görünüm">
-      <Dugme tur="ikincil" simge="file" className={kip === 'balon' ? 'on' : undefined} aria-pressed={kip === 'balon'} title="Balonlama" aria-label="Balonlama" data-kip-dugme="balon"
-        onClick={() => { kipSec('balon'); }}><span className="km-st-yazi">Balonlama</span></Dugme>
-      <Dugme tur="ikincil" simge="grid" className={kip === 'tablo' ? 'on' : undefined} aria-pressed={kip === 'tablo'} title="Tablo" aria-label="Tablo" data-kip-dugme="tablo"
-        onClick={() => { kipSec('tablo'); }}><span className="km-st-yazi">Tablo</span></Dugme>
-    </div>
-  );
+  // Parça seçilmemişken sayfa şeridi yoktur: parça seçimi, yeni kayıt ve "Daha" resmin yerindeki şeritte kalır.
   const cubukDugmeleri = (
     <>
-      {kipDugmeleri}
       {cekmeceDugmesi('parca', 'box', 'Parça')}
       {ustEylem?.yeni ? <Menu etiket="Yeni kayıt" simge="plus" ogeler={ustEylem.yeni} /> : null}
       <Menu etiket="Daha fazla" simge="more" ogeler={dahaOgeleri} />
     </>
+  );
+  // Sayfa şeridi (4307 c): sayfanın kendi işleri (parça kimliği, resim seçimi, yeni, daha) resmin araçlarından ayrıdır; resim şeridinde yalnız çizim araçları kalır.
+  const resimOgeleri: MenuOgesi[] = [
+    ...resimler.map((r) => ({
+      anahtar: `r${String(r.id)}`, baslik: `${r.id === resim?.id ? '● ' : ''}${r.ad}${r.revizyon ? ` · Rev ${r.revizyon}` : ''}${r.eski ? ' (eski)' : ''}`,
+      simge: r.tur === 'resim' ? 'file' as const : 'cube' as const, sec: () => { resimIdYaz(r.id); },
+    })),
+    ...(duzenler && kart ? [{ anahtar: 'al', baslik: 'Belge merkezinden al', simge: 'plus' as const, sec: () => { merkezYaz(true); } }] : []),
+  ];
+  const sayfaSeridi = malzemeNo === null ? null : (
+    <div className="km-st-serit" role="toolbar" aria-label="Parça ve görünüm">
+      <button type="button" className="km-st-kimlik" aria-label="Parça ve resimler" aria-pressed={cekmece === 'parca'} onClick={() => { cekmeceDegistir('parca'); }}>
+        <Simge ad="box" boyut="k" /><b className="km-st-kod">{kart?.kod ?? String(malzemeNo)}</b><span>{kart?.ad ?? ''}</span>
+      </button>
+      {resim ? (
+        <Menu etiket="Resim ve modeller" simge={resim.tur === 'resim' ? 'file' : 'cube'} ogeler={resimOgeleri}
+          metin={<span className="km-st-serit-resim"><span className="km-st-serit-ad">{resim.ad}</span>{resim.revizyon ? <span className="km-st-serit-rev">Rev {resim.revizyon}</span> : null}<small>{String(resimler.length)}</small></span>} />
+      ) : null}
+      <span className="km-st-serit-bosluk" />
+      {ustEylem?.yeni ? <Menu etiket="Yeni kayıt" simge="plus" ogeler={ustEylem.yeni} /> : null}
+      <Menu etiket="Daha fazla" simge="more" ogeler={dahaOgeleri} />
+    </div>
   );
   const cekmeceBasligi = (ad: string) => (
     <div className="km-st-cek-ust">
@@ -344,6 +355,10 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
 
   return (
     <div className="km-st" data-kip={kip}>
+      {sayfaSeridi}
+      {malzemeNo !== null ? (
+        <div className="km-st-tek-sekme"><Sekmeler etiket="Çalışma alanı" kimlik="km-st-is" sekmeler={tekSekmeler} secili={kip === 'balon' ? 'resim' : isSekme} sec={sekmeSec} /></div>
+      ) : null}
       {taslak !== null ? (
         <div className="km-st-taslak" role="status">
           <Simge ad="edit" boyut="k" />
@@ -352,18 +367,19 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
           <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme>
         </div>
       ) : null}
-      <section className="km-st-orta" aria-label="Teknik resim" hidden={kip === 'tablo'}>
+      <section className="km-st-orta" id={panelKimligi('km-st-is', 'resim')} aria-label="Teknik resim" hidden={kip === 'tablo'}>
         <div ref={resimRef} className="km-st-resim" onKeyDownCapture={balonTusu}>
           {resim ? (
-            <Resim ekAraclar={cubukDugmeleri} resim={resim} yerYaz={planDuzenler && taslak === null} okuma={okuma.okuma} kontrol={{
-              ...okuma.kontrol(okumaAcik), aracYeri: 'ust', ekAraclar: cubukDugmeleri,
-              oneriGizli: cekmece !== null, oneriDegisti: (acik) => { if (acik) cekmeceYaz(null); },
+            <Resim resim={resim} yerYaz={planDuzenler && taslak === null} okuma={okuma.okuma} kontrol={{
+              ...okuma.kontrol(okumaAcik), aracYeri: 'ust',
+              // Öneri listesi açılınca Okuma ayarları da kapanır: yeniden okumanın önerileri çekmecenin altında kalıyordu (4306).
+              oneriGizli: cekmece !== null || okumaAcik, oneriDegisti: (acik) => { if (acik) { cekmeceYaz(null); okumaAcikYaz(false); } },
               grupKodlari, secimBildir: seciliYaz, secimAnahtari, saltOkunurNedeni: balonEkleNedeni,
               secildi: (id) => { seciliBalonYaz((a) => (a === id ? null : id)); }, odak,
               altSeritEylemi: taslak !== null ? <Dugme tur="birincil" simge="check" disabled={planYaz.isPending} onClick={planKaydet}>Planı kaydet</Dugme> : null,
               balonlar: taslak ?? balonlar, balonlarYaz: (b) => { taslakYaz(b); }, olcumler: gosterilen, olcumlerYaz, saltOkunur: !planDuzenler,
             }} />
-          ) : <><div className="km-st-cubuk" role="toolbar" aria-label="Resim araçları">{cubukDugmeleri}</div><DurumKutusu durum="bos" mesaj={bos ?? 'Resimler alınamadı.'} /></>}
+          ) : <>{malzemeNo === null ? <div className="km-st-cubuk" role="toolbar" aria-label="Resim araçları">{cubukDugmeleri}</div> : null}<DurumKutusu durum="bos" mesaj={bos ?? 'Resimler alınamadı.'} /></>}
           {okumaAcik ? <OkumaAyarlari d={okuma} kapat={() => { okumaAcikYaz(false); }} degistirir={duzenler} dosyaVar={resim !== null} /> : null}
           {cekmece === 'parca' ? (
             <aside role="complementary" id="km-st-cek-parca" className="km-st-cekmece km-st-cek-sol" aria-label="Parça ve resimler">
@@ -423,10 +439,6 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
       {malzemeNo !== null ? (
         <>
           <section ref={isRef} className="km-st-is" aria-label="Çalışma alanı" hidden={kip === 'balon'}>
-            <div className="km-st-is-ust">
-              <Sekmeler etiket="Çalışma alanı" kimlik="km-st-is" sekmeler={isSekmeleri} secili={isSekme} sec={isSec} />
-              <div className="km-st-cubuk" role="toolbar" aria-label="Tablo araçları">{cubukDugmeleri}</div>
-            </div>
             {/* Satıra basmak resimde balonu seçer; aynı iş klavyede satırdaki ilk düğmeyle ya da balon numarasıyla resimden yapılır. */}
             {acikPaneller.map((k) => (
             <div key={k} role="tabpanel" id={panelKimligi('km-st-is', k)} aria-labelledby={sekmeKimligi('km-st-is', k)} className="km-st-is-panel" hidden={k !== isSekme}

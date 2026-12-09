@@ -20,6 +20,11 @@ export function zamanMetni(iso: string | null): string | null {
   return iso === null ? null : new Date(iso).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+// 4276: saat girilmeden yazılmış elle sayımın anı üretim saati değildir (giriş anı ya da günün sonu); yalnız tarih gösterilir.
+export function akisZamanMetni(s: { zaman: string; saatsiz?: true | undefined }): string | null {
+  return s.saatsiz === true ? new Date(s.zaman).toLocaleDateString('tr-TR', { dateStyle: 'medium' }) : zamanMetni(s.zaman);
+}
+
 // Bitmemiş emirde sağlam adet yoktur; fark yalnız bitince anlamlıdır.
 export function farkMetni(adet: number, saglamAdet: number | null): string | null {
   if (saglamAdet === null) return null;

@@ -3,7 +3,7 @@ import type { SiparisLogoOzeti } from '#paylasilan/sozlesme/logo.ts';
 import { faturaOzeti, iptalFaturaOzeti, irsaliyeOzeti, logoOzetleriniOku } from './logo-ozeti.ts';
 
 const ozet = (o: Partial<SiparisLogoOzeti>): SiparisLogoOzeti => ({
-  siparisNo: 'SP-DEN-1', logoda: true, irsaliyeler: [], irsaliyeliKalem: 0, farkliKalem: 0, faturalar: null, iptalFaturalar: [],
+  siparisNo: 'SP-DEN-1', logoda: true, irsaliyeler: [], irsaliyeliKalem: 0, farkliKalem: 0, faturalar: null, iptalFaturalar: [], grupFisi: null,
   kalemler: [{ siparisSatiriId: 1, kalemAdi: 'Deneme', siparisMiktari: '10', birim: 'adet', coreMiktari: '0', logoMiktari: '0', logoBirimi: 'adet', durum: 'bekliyor', fark: '0' }],
   ...o,
 });
@@ -17,6 +17,9 @@ describe('3384 a: Logo özeti metni', () => {
     expect(faturaOzeti(ozet({ faturalar: [] }))).toBe('Fatura yok');
     expect(faturaOzeti(ozet({ faturalar: ['ORN-F-1', 'ORN-F-2'] }))).toBe('Fatura ORN-F-1 +1');
     expect(faturaOzeti(ozet({ logoda: false, faturalar: [] }))).toBeNull();
+    // 4247 a: grup fişinin faturası "Grup faturası" diye yazılır.
+    expect(faturaOzeti(ozet({ faturalar: ['ORN-F-G'], grupFisi: 'SP-2026-G01' }))).toBe('Grup faturası ORN-F-G');
+    expect(faturaOzeti(ozet({ faturalar: [], grupFisi: 'SP-2026-G01' }))).toBe('Fatura yok');
   });
 
   it('3472 b: iptal fatura ayrı yazılır, sipariş onunla faturalandı sayılmaz', () => {

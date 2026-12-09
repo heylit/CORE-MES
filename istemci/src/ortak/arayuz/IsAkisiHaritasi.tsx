@@ -31,7 +31,7 @@ export function IsAkisiHaritasi() {
               {g.adimlar.map((a) => {
                 const sayi = sayilar.get(a.yol) ?? 0;
                 return (
-                  <li key={a.yol} className="tc-akis-harita-adim">
+                  <li key={`${String(a.sira)}-${a.yol}`} className="tc-akis-harita-adim">
                     <Link to={a.yol} aria-label={sayi > 0 ? `${String(a.sira)}. ${a.ad}, ${String(sayi)} bekleyen` : `${String(a.sira)}. ${a.ad}`}>
                       <span className="tc-akis-harita-ust" aria-hidden="true">
                         <span className="mono">{a.sira}</span>

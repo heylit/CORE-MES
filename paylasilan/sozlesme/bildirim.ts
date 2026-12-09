@@ -99,6 +99,10 @@ const ELLE_TANIMLI_TURLER = {
   'ik.izin-onay-bekliyor': {
     baslik: 'İzin talebi onay bekliyor', onem: 'uyari', sinif: 'gorev', alanIslemler: ['ik.izin-onay'], yol: '/ik-islemlerim/onaylar', varsayilan: { mesaj: false, eposta: true },
   },
+  // 4289 D4: eşlenmiş tezgâh üretim sayıyor ama makinede açık iş yok; olay başına tek, iş açılınca kapanır.
+  'tezgah-baglantisi.is-acilmadan-calisiyor': {
+    baslik: 'Tezgâh iş açılmadan çalışıyor', onem: 'uyari', sinif: 'hatirlatma', alanIslemler: ['sayfa.tezgah-baglantisi'], yol: '/tezgah-baglantisi/terminal', varsayilan: { mesaj: false, eposta: false },
+  },
   'istasyonlar.makine-durdu': {
     baslik: 'Makine durdu', onem: 'acil', alanIslemler: ['arkon.bakim', 'arkon.amir'], yol: '/istasyonlar', varsayilan: { mesaj: false, eposta: false },
   },
@@ -175,6 +179,11 @@ const ELLE_TANIMLI_TURLER = {
   },
   'uretim-emirleri.emir-tamamlandi': {
     baslik: 'Üretim emri tamamlandı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
+  },
+  // 4318: yöneticiye haftalık rapor, Pazartesi 07:00 (tesis saati) geçen haftanın raporu; hafta başına tek bildirim. Alıcılar raporu
+  // okuyabilenlerle süzülür (uç yetkisi; Risk h1).
+  'uretim-emirleri.haftalik-rapor': {
+    baslik: 'Haftalık üretim raporu', onem: 'bilgi', alanIslemler: ['arkon.yonetici'], yol: '/uretim-emirleri/haftalik-rapor', varsayilan: { mesaj: false, eposta: false },
   },
   // Kart 764 (769 a): üretim anomalisinin zaman olayları, iş emri ve tür başına bir kez; alıcı bugünkü işlemlerdir, Bildirim yönetimi'nden
   // role ya da kişiye yönlendirilebilir (760 c). Gerçekleşmiş halde açılan gecikme sayfada kalır, bildirilmez.

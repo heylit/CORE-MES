@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import type {
   AlternatifSeti, AlternatifZarfi, KabulSiniri, KartAlternatifleriCevabi, MuadilTuru, SeciliAlternatif, SinirDegeri, SinirNiteligi, ZarfKarti,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
@@ -11,8 +12,9 @@ import type { MalzemeYetkisi } from '../yetki.ts';
 import { STOK_METNI, StokMiktari, StokOkumaBilgisi, stokVarMi, useStokMiktarlari, type StokMiktarlari } from '../stok-miktari.tsx';
 import { kaynakMetni } from './index.tsx';
 import { KopyaPenceresi } from './KopyaPenceresi.tsx';
+import { KullanimIzi, useIzGorur } from './KullanimIzi.tsx';
+import { kosulDurumu, kosulOzeti } from '../sihirbaz/kosullar.tsx';
 import { OrtakSecPenceresi } from './OrtakSecPenceresi.tsx';
-import { SetPenceresi } from './SetPenceresi.tsx';
 import { KartEklePenceresi, OnerilmesinPenceresi } from './secili-pencereler.tsx';
 import { TUR_ADI, anaOzetKarti, setOzetMetni, siraDegisimi, tabloSatirlari, yerMetni, type TabloSatiri } from './tablo.ts';
 import { useEsdegerIslemi, useKartAlternatifleri, useKartZarfi, useSeciliIslemi, useSetAyir, useSinirKaldir, useSinirKaydet, useSiraKaydet } from './veri.ts';
@@ -107,7 +109,6 @@ const SONUC_ADI = { ayni: 'Aynı nitelik', icinde: 'Sınır içinde', sartli: '�
 const SONUC_TONU = { ayni: 'tamam', icinde: 'bilgi', sartli: 'uyari' } as const;
 const kartKodu = (k: { no: number; kod: string | null }) => k.kod ?? `#${String(k.no)}`;
 type Pencereler =
-  | { tur: 'set'; kayit: AlternatifSeti | null; anadan?: boolean }
   | { tur: 'kopya'; kayit: AlternatifSeti }
   | { tur: 'ayir'; kayit: AlternatifSeti }
   | { tur: 'ortak' }
@@ -121,7 +122,10 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
 }) {
   const hammadde = kart.kayit.tur === 'hammadde';
   const [pencere, pencereYaz] = useState<Pencereler | null>(null);
+  const git = useNavigate();
   const [acikSet, acikSetYaz] = useState<number | null>(null);
+  const [acikIz, acikIzYaz] = useState<number | null>(null);
+  const izGorur = useIzGorur();
   const sira = useSiraKaydet();
   const secili = useSeciliIslemi();
   const esdeger = useEsdegerIslemi();
@@ -177,6 +181,12 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
                     {stok.durum === 'hazir' && s.set.uyanlar.length > 0 && <span className="tc-alt-soluk">{` · ${setStokOzeti(stok, s.set).ozet}`}</span>}
                   </span>
                 )}
+                {izGorur && (
+                  <span>
+                    <button type="button" className="tc-mk-bag" aria-expanded={acikIz === s.set.id} onClick={() => acikIzYaz(acikIz === s.set.id ? null : s.set.id)}>Kullanım izi</button>
+                  </span>
+                )}
+                {acikIz === s.set.id && <KullanimIzi setId={s.set.id} onaylar={s.set.onaylar} />}
                 {acikSet === s.set.id && (
                   <ul className="tc-kalt-liste">
                     {s.set.uyanlar.map((u) => (
@@ -236,8 +246,17 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
       csv: (s: TabloSatiri) => (s.tur === 'set' || s.tur === 'onerilmez' ? '' : stok.miktar(stokNolari(s)[0]!)?.kullanilabilir ?? ''),
     } satisfies Sutun<TabloSatiri>] : []),
     {
-      anahtar: 'nerede', baslik: 'Nerede', hucre: (s) => (s.tur === 'set' ? yerMetni(s.set.kullanimYerleri) : s.tur === 'elle' ? yerMetni(s.secili.kullanimYerleri)
-        : s.tur === 'onerilmez' ? 'Hiçbir yerde' : 'Hepsi'),
+      anahtar: 'nerede', baslik: 'Nerede', hucre: (s) => {
+        if (s.tur !== 'set') return s.tur === 'elle' ? yerMetni(s.secili.kullanimYerleri) : s.tur === 'onerilmez' ? 'Hiçbir yerde' : 'Hepsi';
+        // 4280 D6a: yerin altında koşul özeti; onay ayrıntısını görmeyene yalnız geçerli onay sayısı (d3-1).
+        const ozet = [...kosulOzeti(kosulDurumu(s.set.kosul)), ...(s.set.onaySayisi > 0 ? [`${String(s.set.onaySayisi)} müşteri onayı`] : [])];
+        return (
+          <span className="tc-kalt-hucre">
+            <span>{yerMetni(s.set.kullanimYerleri)}</span>
+            {ozet.length > 0 && <span className="tc-alt-soluk" data-alan="kosul-ozeti">{ozet.join(' · ')}</span>}
+          </span>
+        );
+      },
     },
     {
       anahtar: 'not', baslik: 'Not', hucre: (s) => {
@@ -255,7 +274,7 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
             <span className="tc-kalt-eylem">
               {s.set.ortakKart
                 ? <Dugme simge="x" onClick={() => pencereYaz({ tur: 'ayir', kayit: s.set })} aria-label={`${s.set.ad} ortak karttan ayır`}>Ayır</Dugme>
-                : <Dugme simge="edit" onClick={() => pencereYaz({ tur: 'set', kayit: s.set })} aria-label={`${s.set.ad} düzenle`}>Düzenle</Dugme>}
+                : <Dugme simge="edit" onClick={() => { void git(`/malzemeler/yeni?alternatif=${encodeURIComponent(kart.kimlik)}&set=${String(s.set.id)}`, { state: { alternatifSeti: s.set } }); }} aria-label={`${s.set.ad} düzenle`}>Düzenle</Dugme>}
               <Dugme simge="layers" onClick={() => pencereYaz({ tur: 'kopya', kayit: s.set })} aria-label={`${s.set.ad} başka malzemelere kopyala`}>Kopyala</Dugme>
             </span>
           );
@@ -282,9 +301,8 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
         {yaz && (
           <span className="tc-kalt-sag">
             <span title={hammadde ? undefined : 'Bu kart türünde alternatif kartı tanımlanamaz; alternatifi Kart ekle ile seçin.'}>
-              <Dugme simge="plus" tur="birincil" disabled={!hammadde} onClick={() => pencereYaz({ tur: 'set', kayit: null, anadan: true })}>Ana karttan başlat</Dugme>
+              <Dugme simge="plus" tur="birincil" disabled={!hammadde} onClick={() => { void git(`/malzemeler/yeni?alternatif=${encodeURIComponent(kart.kimlik)}`); }}>Alternatif aç</Dugme>
             </span>
-            <Dugme simge="plus" disabled={!hammadde} onClick={() => pencereYaz({ tur: 'set', kayit: null })}>Boş alternatif kartı</Dugme>
             <Dugme simge="layers" disabled={!hammadde} onClick={() => pencereYaz({ tur: 'ortak' })}>Ortak kart bağla</Dugme>
             <Dugme simge="plus" onClick={() => pencereYaz({ tur: 'kart', kayit: null })}>Kart ekle</Dugme>
           </span>
@@ -305,9 +323,6 @@ function AlternatifTablosu({ kart, kartlar, bolum, kuraldan, yaz, ac }: {
           Öncelik: &quot;Önerilmesin&quot; her şeyden ağırdır; tekil kart satırı, uyduğu alternatif kartının türünü ve yerini ezer; alternatif kartı, kuraldan geleni ezer.
           Alternatif kartında dolu alanların hepsi tutmalı, kartlar arasında herhangi biri yeter. Sıra, talepte ve üretimde listenin sırasıdır.
         </p>
-      )}
-      {pencere?.tur === 'set' && (
-        <SetPenceresi ana={kart} kartlar={kartlar} kayit={pencere.kayit} anadan={pencere.anadan === true} esik={bolum.genisEsik} kapat={() => pencereYaz(null)} />
       )}
       {pencere?.tur === 'kopya' && <KopyaPenceresi ana={kart} kartlar={kartlar} kayit={pencere.kayit} kapat={() => pencereYaz(null)} />}
       {pencere?.tur === 'ortak' && (

@@ -612,6 +612,28 @@ export function malzemeninAcikDegisiklikleri(db: Db, malzemeId: number): Promise
   );
 }
 
+// 4206 D2b-2b: PPAP öğe 2 için malzemenin değişiklik kayıtları. Emir her durumda (kapanan yürürlüğe girmiştir); talep yalnız açıkken
+// (emre dönen emir satırıyla görünür; reddedilen ve geri çekilen gösterilmez). Toplam ve liste aynı kümeden; en yeni önce, sınırlı.
+export interface MalzemeDegisikligi {
+  tur: 'talep' | 'emir'; no: string; baslik: string; sinif: Sinif | null; durum: string; acilis: string; kapanis: string | null;
+}
+export async function malzemeninDegisiklikleri(db: Db, malzemeId: number, sinir: number): Promise<{ toplam: number; kayitlar: MalzemeDegisikligi[] }> {
+  const satirlar = await db.sorgu<MalzemeDegisikligi & { toplam: number }>(
+    `WITH k AS (
+       SELECT 'emir' AS tur, 0 AS sira, e.id, e.no, e.baslik, e.sinif, e.durum, ${zamanMetni('e.acilis')} AS acilis, e.kapanis::text AS kapanis
+         FROM degisiklik_yonetimi_emir e
+        WHERE e.gecerlilik_son_urun_id = $1 OR EXISTS (SELECT 1 FROM degisiklik_yonetimi_emir_kalemi x WHERE x.emir_id = e.id AND x.malzeme_id = $1)
+       UNION ALL
+       SELECT 'talep', 1, t.id, t.no, t.baslik, t.sinif, t.durum, ${zamanMetni('t.acilis')}, NULL
+         FROM degisiklik_yonetimi_talep t
+        WHERE ${TALEP_ACIK} AND EXISTS (SELECT 1 FROM degisiklik_yonetimi_talep_kalemi x WHERE x.talep_id = t.id AND x.malzeme_id = $1)
+     )
+     SELECT tur, no, baslik, sinif, durum, acilis, kapanis, (count(*) OVER ())::int AS toplam FROM k ORDER BY sira, id DESC LIMIT $2`,
+    [malzemeId, sinir],
+  );
+  return { toplam: satirlar[0]?.toplam ?? 0, kayitlar: satirlar.map(({ toplam: _t, ...x }) => x) };
+}
+
 export function seriGecerlilikleri(db: Db, sonUrunId: number): Promise<{ emirId: number; emirNo: string; ilkSeri: number; durum: EmirDurumu }[]> {
   return db.sorgu(
     `SELECT id AS "emirId", no AS "emirNo", gecerlilik_ilk_seri AS "ilkSeri", durum FROM degisiklik_yonetimi_emir

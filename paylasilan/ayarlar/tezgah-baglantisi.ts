@@ -78,4 +78,13 @@ export const TEZGAH_BAGLANTISI_AYARLARI = {
     baslik: 'Heidenhain seyrek okuma aralığı (dakika)',
     aciklama: 'Takım tablosunun iki okuması arasındaki süre. Seyrek okuma kapalıyken etkisizdir.',
   },
+  // Kart 4289 madde 5 (kart "a" 08.12): örnek makine terminalinde tezgâh sayacının üretim emrine yazılışı; varsayılan Onayla.
+  'tezgah-baglantisi.sayim-yazimi': {
+    modul: 'tezgah-baglantisi',
+    tur: 'secim',
+    varsayilan: 'onayla',
+    secenekler: [{ deger: 'kapali', etiket: 'Kapalı' }, { deger: 'onayla', etiket: 'Onayla' }, { deger: 'dogrudan', etiket: 'Doğrudan' }],
+    baslik: 'Tezgâh: sayım yazımı',
+    aciklama: 'Örnek makine terminalinde tezgâh sayacından gelen sağlam adedin üretim emrine yazılışı. Onayla: operatör "Sayımı onayla" ile yazar. Doğrudan: okunan yeni üretim artışı onay beklemeden, yaklaşık 10 saniyede bir, makinedeki işi açan kişi adına yazılır; geçişten önce birikmiş fark yazılmaz. Çok büyük artış, adıma girenden fazla sayım, eşlenmemiş ya da yetkisiz kişi ve SmartES\'ten sayılan makine yazılmaz, terminalde nedeniyle bekler. Kapalı: makine adedi yazılmaz; fire, duruş ve bitir yine çalışır. Tezgâha hiçbir şey gönderilmez.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

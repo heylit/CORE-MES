@@ -152,9 +152,9 @@ describe('3437-2: talep formunda kabul sınırları', () => {
       { ad: 'Deneme lama', miktar: '1', birim: 'adet', kartBekliyor: false, uygulanan: null, fasonAdim: null, malzemeNo: 22, kabul: null },
     ])], toplam: 1 } satisfies TaleplerimCevabi)));
     sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByRole('button', { name: /^Aç: / }));
+    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
     // 4086: sınır kalem tablosunda kendi sütunundadır; sınırsız kalemin hücresi boştur.
-    const satirlar = (await screen.findByRole('table', { name: /kalemleri$/ })).querySelectorAll('td[data-sutun="kabul"]');
+    const satirlar = (await screen.findByRole('table', { name: /^ST-.* kalemleri$/ })).querySelectorAll('td[data-sutun="kabul"]');
     expect([...satirlar].map((td) => td.textContent)).toEqual(['kalite muadili 6061 · durum yalnız istenen · ölçü en çok +2 mm', '—Girilmemiş']);
   });
 });
@@ -168,8 +168,8 @@ describe('3462 a: Taleplerim kalem termini ve üretim emri', () => {
         ihtiyacTarihi: null, uretimEmriId: null, uretimEmriNo: null },
     ])], toplam: 1 } satisfies TaleplerimCevabi)));
     sar(<Taleplerim tam />);
-    fireEvent.click(await screen.findByRole('button', { name: /^Aç: / }));
-    const satirlar = within(await screen.findByRole('table', { name: /kalemleri$/ })).getAllByRole('row').slice(1);
+    fireEvent.click(await screen.findByText('Deneme çubuk', { selector: 'td b' }));
+    const satirlar = within(await screen.findByRole('table', { name: /^ST-.* kalemleri$/ })).getAllByRole('row').slice(1);
     const hucre = (satir: HTMLElement, etiket: string) => satir.querySelector(`td[data-baslik="${etiket}"]`)!.textContent;
     expect(hucre(satirlar[0]!, 'Üretim emri')).toBe('UE-ORN-0412');
     expect(hucre(satirlar[0]!, 'Termin')).toMatch(/12\.2026|Ara/);

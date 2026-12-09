@@ -51,10 +51,11 @@ test('ci-kapsam: yalnız belge değişince ağır işler atlanır; modül klasö
   assert.deepEqual(kapsam('pull_request', ['istemci/src/moduller/stok/NOT.md']), { sunucu: false, istemci: true, ekran: true });
 });
 
-test('ci-kapsam: ana dal gönderimi yalnız belgeyle de daraltılmaz (2705 a), elle koşu ve boş fark daraltılmaz', () => {
+test('ci-kapsam: ana dal, saatlik ve elle koşu yalnız belgeyle de daraltılmaz, boş fark daraltılmaz', () => {
   assert.deepEqual(kapsam('push', ['belgeler/a.md']), HEPSI);
   assert.deepEqual(kapsam('push', ['belgeler/a.md', 'istemci/src/moduller/stok/StokSayfa.tsx']), HEPSI);
   assert.deepEqual(kapsam('workflow_dispatch', ['belgeler/a.md']), HEPSI);
+  assert.deepEqual(kapsam('schedule', ['belgeler/a.md']), HEPSI);
   assert.deepEqual(kapsam('pull_request', []), HEPSI);
 });
 
@@ -65,29 +66,78 @@ test('ci-kapsam: taşımada eski ve yeni yol birlikte gelir, kontrol.yml farkı 
   assert.match(is, /degisenler=\$\(git diff --name-only --no-renames "\$taban" HEAD\)/);
 });
 
-test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; ana dal ilerlemişse ağır işler ve toplayıcı atlanır (3045 a, 4134 a)', () => {
+test('kontrol.yml: ana dalda hiçbir iş iptal edilmez; gönderimde hızlı işler ve Windows, tam küme saatlik ve elle koşuda (4339)', () => {
   const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
-  assert.match(is, /^concurrency:\n {2}group: kontrol-\$\{\{ github\.ref == 'refs\/heads\/main' && github\.sha \|\| github\.ref \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+  assert.match(is, /^concurrency:\n {2}group: kontrol-\$\{\{ github\.ref == 'refs\/heads\/main' && format\('\{0\}-\{1\}', github\.event_name, github\.sha\) \|\| github\.ref \}\}\n {2}cancel-in-progress: \$\{\{ github\.event_name == 'pull_request' \}\}$/m);
+  assert.match(is, /\n {2}schedule:\n {4}- cron: '17 \* \* \* \*'\n/, 'tam küme saatte bir');
+  assert.match(is, /\n {2}workflow_dispatch:\n/);
   for (const ad of ['kapsam', 'tip', 'denetim', 'lint', 'istemci-test', 'sunucu-test', 'ekran', 'windows', 'windows-butunluk', 'kontrol']) {
     assert.ok(!isBlogu(is, ad).includes('concurrency:'), `${ad} iş düzeyinde iptal grubu taşımamalı`);
   }
-  const kapsam = isBlogu(is, 'kapsam');
-  assert.match(kapsam, /\n {6}eski: \$\{\{ steps\.uc\.outputs\.eski \}\}\n/, 'kapsam eski çıktısını verir');
-  assert.match(kapsam, /- id: uc\n {8}if: github\.event_name == 'push'\n/, 'uç denetimi yalnız ana dal gönderiminde');
-  assert.match(kapsam, /uc=\$\(git ls-remote origin refs\/heads\/main \| cut -f1\)\n {10}\[ -n "\$uc" \] \|\| \{/, 'uç okunamazsa iş düşer');
-  assert.match(kapsam, /if \[ "\$uc" = "\$SHA" \]; then\n {12}echo 'eski=false' >> "\$GITHUB_OUTPUT"\n {10}else\n[^\n]*\n {12}echo 'eski=true' >> "\$GITHUB_OUTPUT"\n/, 'uç bu commit değilse eski');
-  assert.match(kapsam, /\n {10}SHA: \$\{\{ github\.sha \}\}\n/);
+  assert.ok(!is.includes('outputs.eski'), 'ana dal ilerleyince atlama düzeni kalktı');
   for (const [ad, cikti] of [['istemci-test', 'istemci'], ['sunucu-test', 'sunucu'], ['ekran', 'ekran']] as const) {
-    assert.match(isBlogu(is, ad), new RegExp(`\\n {4}if: needs\\.kapsam\\.outputs\\.${cikti} == 'true' && needs\\.kapsam\\.outputs\\.eski != 'true'\\n`), ad);
+    assert.match(isBlogu(is, ad), new RegExp(`\\n {4}if: needs\\.kapsam\\.outputs\\.${cikti} == 'true' && \\(github\\.event_name != 'push' \\|\\| needs\\.kapsam\\.outputs\\.tam == 'true'\\)\\n`), `${ad} gönderimde yalnız tam koşuda`);
   }
-  // Windows ana dal ilerlese de koşar: her commit'in kendi Windows sonucu vardır (3018 a).
-  assert.ok(!isBlogu(is, 'windows').includes('outputs.eski'), 'windows atlanmamalı');
+  // Windows her ana dal commit'inde koşar: her commit'in kendi Windows sonucu vardır (3018 a).
+  assert.match(isBlogu(is, 'windows'), /\n {4}if: needs\.kapsam\.outputs\.windows == 'true'\n/);
   const kontrol = isBlogu(is, 'kontrol');
-  // Eski koşuda toplayıcı atlanır, kırmızı bitmez (4134 a); etiket işi toplayıcının yeşilini bekler, eski commit etiketlenmez.
-  assert.match(kontrol, /\n {4}if: always\(\) && needs\.kapsam\.outputs\.eski != 'true'\n/, 'eski koşuda toplayıcı atlanır');
-  assert.ok(!kontrol.includes('ESKI'), 'eski koşu adımda kırmızı bitirilmemeli');
-  assert.match(isBlogu(is, 'windows-yesil'), /needs\.kontrol\.result == 'success'/, 'atlanan toplayıcıyla etiket konmaz');
+  assert.match(kontrol, /\n {4}if: always\(\)\n/, 'toplayıcı her koşuda');
   assert.match(kontrol, /any\(\.\[\]; \.result == "cancelled"\)/, 'elle iptal de kırmızı');
+});
+
+test('kontrol.yml: gönderimde saat diliminin ilk birleşmesi tam koşar; zamanlı koşu ucu etiketliyse atlar, etiket okunamazsa düşer (4339)', () => {
+  const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
+  const satirlar = isBlogu(is, 'kapsam').split('\n');
+  const bas = satirlar.findIndex((s) => s === '      - id: sec');
+  const run = satirlar.findIndex((s, i) => i > bas && s === '        run: |');
+  assert.ok(bas >= 0 && run > bas, 'sec adımı yok');
+  const son = satirlar.findIndex((s, i) => i > run && s.startsWith('      - '));
+  // Adımın yalnız olaya göre karar veren başı (fark alınmadan önceki case bloğu) koşulur.
+  const betik = satirlar.slice(run + 1, son).map((s) => s.slice(10)).join('\n');
+  const karar = betik.slice(0, betik.indexOf('esac') + 4);
+  const kok = mkdtempSync(join(tmpdir(), 'kapsam-saatlik-'));
+  try {
+    const git = (cwd: string, ...a: string[]): string => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd, encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      return r.stdout.trim();
+    };
+    // Commit zamanı sabit verilir: karar yalnız birleşme commit'i ile ilk ebeveyninin zamanına bakar.
+    const commit = (cwd: string, mesaj: string, an: string): void => {
+      const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', mesaj],
+        { cwd, encoding: 'utf8', env: { ...process.env, GIT_COMMITTER_DATE: an, GIT_AUTHOR_DATE: an } });
+      assert.equal(r.status, 0, r.stderr);
+    };
+    const uzak = join(kok, 'uzak');
+    const yerel = join(kok, 'yerel');
+    git(kok, 'init', '-q', '--bare', uzak);
+    git(kok, 'init', '-q', yerel);
+    commit(yerel, 'bir', '2026-01-01T10:05:00Z');
+    commit(yerel, 'iki', '2026-01-01T10:40:00Z');
+    git(yerel, 'remote', 'add', 'origin', uzak);
+    const dosya = join(kok, 'sec.sh');
+    writeFileSync(dosya, `set -eo pipefail\n${karar}\n`);
+    let sha = git(yerel, 'rev-parse', 'HEAD');
+    const kos = (olay: string): { status: number | null; cikti: string } => {
+      const cikti = join(kok, `cikti-${olay}`);
+      writeFileSync(cikti, '');
+      const r = spawnSync('bash', [dosya], { cwd: yerel, encoding: 'utf8', env: { ...process.env, OLAY: olay, SHA: sha, GITHUB_OUTPUT: cikti } });
+      return { status: r.status, cikti: readFileSync(cikti, 'utf8') };
+    };
+    assert.deepEqual(kos('push'), { status: 0, cikti: 'tam=false\nsunucu=true\nistemci=true\nekran=true\n' }, 'aynı saat diliminde ikinci birleşme tam koşmaz');
+    commit(yerel, 'uc', '2026-01-01T11:02:00Z');
+    assert.deepEqual(kos('push'), { status: 0, cikti: 'tam=true\nsunucu=true\nistemci=true\nekran=true\n' }, 'yeni saat diliminin ilk birleşmesi tam koşar');
+    sha = git(yerel, 'rev-parse', 'HEAD');
+    assert.deepEqual(kos('schedule'), { status: 0, cikti: 'sunucu=true\nistemci=true\nekran=true\n' }, 'etiketsiz uç tam koşar');
+    git(yerel, 'tag', '-a', 'windows-yesil/20990101-0000-x', '-m', 'm', sha);
+    git(yerel, 'push', '-q', 'origin', '--tags');
+    assert.deepEqual(kos('schedule'), { status: 0, cikti: 'sunucu=false\nistemci=false\nekran=false\n' }, 'etiketli uç tekrar koşmaz');
+    assert.deepEqual(kos('workflow_dispatch'), { status: 0, cikti: 'sunucu=true\nistemci=true\nekran=true\n' }, 'elle koşu her zaman tam');
+    git(yerel, 'remote', 'set-url', 'origin', join(kok, 'yok'));
+    assert.notEqual(kos('schedule').status, 0, 'etiket listesi okunamazsa iş düşer');
+  } finally {
+    rmSync(kok, { recursive: true, force: true });
+  }
 });
 
 test('kontrol.yml: ağır işlerin parçaları plandan; Windows birleşimi plana, ana dalda tam kümeye eşit (3018 a, 3310 a)', () => {
@@ -125,6 +175,8 @@ test('kontrol.yml: sıra denetimi yalnız çekme isteğinde, iki tohumla iki mak
   assert.match(blok, /\n {6}matrix:\n {8}kosu: \[1, 2\]\n/, 'iki koşu ayrı makinede');
   assert.match(blok, /\n {6}fail-fast: false\n/, 'bir koşu kırmızıysa öteki yarıda kesilmez');
   assert.match(blok, /DROP DATABASE IF EXISTS \$TMIV2_PG_TEST_DATABASE WITH \(FORCE\)/);
+  // Sıra işi testleri tek tek ve sırayla koşar; denetim noktası sunucu-test işindeki gibi seyrek tutulur (4339).
+  assert.match(blok, /-c "ALTER SYSTEM SET max_wal_size = '4GB'"/);
   assert.match(blok, /TMIV2_TESLIM_SIRA_TOHUMU=\$tohum node araclar\/ci-sira\.ts < "\$RUNNER_TEMP\/degisenler\.txt"/);
   assert.match(isBlogu(is, 'kontrol'), /\n {4}needs: \[[^\]]*\bsira\b[^\]]*\]\n/, 'toplayıcı sıra işini bekler');
 });
@@ -142,13 +194,14 @@ function isBlogu(is: string, ad: string): string {
   return sonraki === -1 ? is.slice(bas) : is.slice(bas, bas + 1 + sonraki);
 }
 
-test('kontrol.yml: Windows yeşili etiketi yalnız ana dalda, Windows ve kontrol yeşilken, zorlamasız (2964)', () => {
+test('kontrol.yml: Windows yeşili etiketi yalnız ana dalda, tam küme koşusunda, Windows ve kontrol yeşilken, zorlamasız (2964, 4339)', () => {
   const is = readFileSync(`${KOK}.github/workflows/kontrol.yml`, 'utf8').replaceAll('\r\n', '\n');
   const blok = isBlogu(is, 'windows-yesil');
-  assert.match(blok, /\n {4}needs: \[windows, windows-butunluk, kontrol\]\n/);
+  assert.match(blok, /\n {4}needs: \[kapsam, windows, windows-butunluk, kontrol\]\n/);
   for (const kosul of ["needs.windows.result == 'success'", "needs['windows-butunluk'].result == 'success'", "needs.kontrol.result == 'success'", "github.ref == 'refs/heads/main'",
-    "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')"]) assert.ok(blok.includes(kosul), kosul);
-  assert.ok(!/always\(\)|failure\(\)|cancelled\(\)/.test(blok), 'iptal ya da kırmızı koşuda iş açılmamalı');
+    "(github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'\n        || (github.event_name == 'push' && needs.kapsam.outputs.tam == 'true'))"]) assert.ok(blok.includes(kosul), kosul);
+  assert.match(blok, /\n {4}if: >-\n {6}!cancelled\(\)\n/, 'durum işlevi yoksa örtük success() atlanan atada (sira) yeşil koşuyu da atlar');
+  assert.ok(!/always\(\)|failure\(\)|[^!]cancelled\(\)/.test(blok), 'iptal ya da kırmızı koşuda iş açılmamalı');
   assert.match(blok, /\n {4}permissions:\n {6}contents: write\n {4}steps:/);
   assert.match(is, /\npermissions:\n {2}contents: read\n {2}pull-requests: read\n\n/, 'üst düzey yetki yalnız okuma');
   const yazanlar = is.split('\n').filter((s) => /:\s*write\b/.test(s));

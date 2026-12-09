@@ -9,7 +9,10 @@ test.describe('P4 malzeme planı', () => {
     await ac('/plan/malzplan');
     await expect(page.locator('[data-gorunum="malzplan"]')).toBeVisible();
     const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
-    await expect(serit.getByRole('link', { name: /^Malzeme ihtiyacı ve satın alma/ })).toHaveAttribute('aria-current', 'page');
+    // Malzeme sekmeli sayfadır (4246): eski adres İhtiyaç ve satın alma sekmesini açar.
+    await expect(page).toHaveURL(/\/plan\/malzeme$/);
+    await expect(serit.getByRole('link', { name: /^Malzeme/ })).toHaveAttribute('aria-current', 'page');
+    await expect(page.getByRole('tablist', { name: 'Malzeme bölümleri' }).getByRole('tab', { name: /^İhtiyaç ve satın alma/ })).toHaveAttribute('aria-selected', 'true');
     // 3666: Matris başta (satır malzeme, sütun gün, satırda durum, Stok yeter ve Talep; süzgeç, arama, talebi topla); Liste malzeme başına tek satır, açılımda neden ve
     // termin; Bütçe sayaç, grafik, dağılım ve öne çekme. Plan yoksa "Önce plan kurulmalı." ve Kokpit bağlantısı.
     const plan = page.getByRole('heading', { name: /Malzeme ihtiyacı ve satın alma/ });

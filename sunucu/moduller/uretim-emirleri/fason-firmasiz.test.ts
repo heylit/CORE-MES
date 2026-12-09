@@ -191,6 +191,24 @@ describe('2874 firmasız fason iş emri (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET termin_gun = 9 WHERE id = $1', [ie]);
   });
 
+  // 4298 D0: kontrol dış adımı kaynaksız ve süresiz, gün süresi alabilir; fason bayrağıyla birlikte olmaz. Emrin kontrol modeli 'eski' açılır.
+  test('kısıt (4298 D0): kontrol dış adımı kaynaksız, süresiz, günlü; fasonsuz iç adım günsüz kalır; emir kontrol modeli eski', async () => {
+    const m = await makineKur();
+    const { uretimEmriId: id, isEmriIdleri } = await ac([firmasizAdim(1), icAdim(2, m)]);
+    const [fason, ic] = [isEmriIdleri[0]!, isEmriIdleri[1]!];
+    const modeli = await o().sahip.tek<{ k: string }>('SELECT kontrol_modeli AS k FROM uretim_emri WHERE id = $1', [id]);
+    assert.equal(modeli?.k, 'eski');
+    await assert.rejects(o().sahip.sorgu("UPDATE uretim_emri SET kontrol_modeli = 'yeni' WHERE id = $1", [id]), /uretim_emri_kontrol_modeli_degeri/);
+    await o().sahip.sorgu("UPDATE uretim_emri SET kontrol_modeli = 'rota' WHERE id = $1", [id]);
+    const bayrak = await o().sahip.tek<{ k: boolean }>('SELECT kontrol_disi AS k FROM uretim_emirleri_is_emri WHERE id = $1', [ic]);
+    assert.equal(bayrak?.k, false, 'var olan ve yeni adım kontrol dışı değildir');
+    await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET kontrol_disi = true WHERE id = $1', [fason]), /uretim_emirleri_is_emri_kontrol_disi_kaynaksiz/);
+    await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET fason_firmasiz = false, kontrol_disi = true, termin_gun = 3 WHERE id = $1', [fason]);
+    await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $2 WHERE id = $1', [fason, m]), /uretim_emirleri_is_emri_kontrol_disi_kaynaksiz/);
+    await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET birim_sure_dk = 1 WHERE id = $1', [fason]), /uretim_emirleri_is_emri_kontrol_disi_suresiz/);
+    await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET termin_gun = 3 WHERE id = $1', [ic]), /uretim_emirleri_is_emri_termin_fasonda/);
+  });
+
   test('reddedilen: firma seçilmeden fasona gidiş, dış işlem emri ve fason belgesi; ekrandan makine atanamaz; siradaki fason firma bekler', async () => {
     const { uretimEmriId: id, isEmriIdleri } = await ac([firmasizAdim(1)]);
     const ie = isEmriIdleri[0]!;

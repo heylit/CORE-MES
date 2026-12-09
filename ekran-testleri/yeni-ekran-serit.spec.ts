@@ -25,7 +25,8 @@ for (const yol of YENI_EKRANLAR) {
 test('Planlama ekranında kabuğun Planlama şeridi durur, seçili madde görünümdür', async ({ page, ac }) => {
   await ac('/plan/terminler');
   const menu = page.getByRole('navigation', { name: 'Planlama menüsü' });
-  await expect(menu.locator('[aria-current="page"]')).toHaveText(/^Terminler/);
+  // 4246: eski Terminler sayfası Malzeme maddesinin sekmesidir.
+  await expect(menu.locator('[aria-current="page"]')).toHaveText(/^Malzeme/);
   await expect(page.locator('.tc-ikinci')).toHaveCount(1);
 });
 
@@ -36,7 +37,7 @@ test('eski ekranda kabuğun ikinci menü şeridi durur', async ({ page, ac }) =>
 });
 
 // Reçete ve Rota'nın yeni ekranı kendi sekmesini çizmez, kabuğun şeridi durur (553 1 a).
-for (const [yol, madde] of [['/recete-rota', 'Üretim emirleri'], ['/recete-rota/sureler', 'Süreler']] as const) {
+for (const [yol, madde] of [['/recete-rota', 'Ürün ve rotalar'], ['/recete-rota/sureler', 'Süreler']] as const) {
   test(`${yol}: Reçete ve Rota yeni ekranında kabuğun şeridi durur, tek şerit vardır`, async ({ page, ac }) => {
     await ac(yol);
     const menu = page.getByRole('navigation', { name: 'Reçete ve Rota menüsü' });
@@ -58,11 +59,11 @@ const TEK_MADDELI = new Set<string>(['Üretim Terminali']);
 for (const [yol, menuAdi, madde] of SERITLI) {
   test(`${yol}: yeni ekranda kabuğun şeridi durur`, async ({ page, ac }) => {
     await ac(yol);
-    // Telefonda tek maddelik şerit çizilmez (618c); madde DOM'da kalır, seçili madde aynıdır. Üretim Terminali geniş düzende
-    // (900 px ve üstü) kendi şeridini kabuğun üst çubuğuna koyar, tek maddelik şerit orada da çizilmez (2052-1 a).
+    // Telefonda tek maddelik şerit çizilmez (618c); madde DOM'da kalır, seçili madde aynıdır. Üretim Terminali her genişlikte kendi
+    // şeridini kabuğun üst çubuğuna koyar (geniş 2052-1 a, telefon ve dik tablet 4294), tek maddelik şerit orada da çizilmez.
     const menu = page.locator(`nav[aria-label="${menuAdi} menüsü"]`);
     const en = page.viewportSize()?.width ?? 0;
-    if (TEK_MADDELI.has(menuAdi) && (en < 768 || (menuAdi === 'Üretim Terminali' && en >= 900))) await expect(menu, yol).toBeHidden();
+    if (TEK_MADDELI.has(menuAdi) && (en < 768 || menuAdi === 'Üretim Terminali')) await expect(menu, yol).toBeHidden();
     else await expect(menu, yol).toBeVisible();
     await expect(menu.locator('[aria-current="page"]'), yol).toHaveText(new RegExp(`^${madde}`));
     await expect(page.getByRole('tablist', { name: 'Üretim Hazırlık' }), yol).toHaveCount(0);

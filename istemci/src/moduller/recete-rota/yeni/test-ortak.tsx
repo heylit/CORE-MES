@@ -2,14 +2,17 @@ import { beforeAll, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { render } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Link, MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, MemoryRouter, Route, Routes, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type { KayitlarCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { BildirimSaglayici } from '../../../ortak/arayuz/index.ts';
-import { ReceteRotaYeni } from './ReceteRotaYeni.tsx';
-import { SEKMELER } from './sekmeler.ts';
+import { ReceteRotaYeni, RrSaglayici } from './ReceteRotaYeni.tsx';
+import { SEKMELER, sekmeAdresi } from './sekmeler.ts';
+import { UretimEmirleri as EmirListesi } from './emirler/UretimEmirleri.tsx';
+import { useRrVerisi } from './veri.ts';
+import { useRrYetkisi } from './yetki.ts';
 import { ProsesSartnameleri } from './sartnameler/ProsesSartnameleri.tsx';
 import { rotalar } from '../rotalar.tsx';
 import { EmirAlani, EmirParcasi, YeniEmirPenceresi } from './emirler/UretimEmirleriIcin.tsx';
@@ -104,6 +107,22 @@ export function sunucuKur(kullanici: Kullanici, s: SunucuSecenegi = {}) {
   return istekler;
 }
 
+// 4287 a: Reçete ve Rota'nın emir listesi menüden ve adresten kalktı; bileşen 4282 ve 4283 birleşince silinir (KURGU madde 8). O güne dek
+// listeden açılan ortak emir parçalarının (ayrıntı, malzeme ihtiyacı, kol, süre özeti) testleri listeyi bu deneme adresinde çizer.
+export const EMIR_LISTESI = '/deneme/emir-listesi';
+function EmirListesiDenemesi() {
+  const yetki = useRrYetkisi();
+  const veri = useRrVerisi(yetki.oku);
+  const [sorgu] = useSearchParams();
+  const yonlen = useNavigate();
+  const git = (anahtar: Parameters<typeof sekmeAdresi>[0]) => { const hedef = sekmeAdresi(anahtar); if (hedef !== null) void yonlen(hedef); };
+  return (
+    <section aria-label="Üretim emirleri" data-bolum="orders">
+      {veri.data && <EmirListesi veri={veri.data} yetki={yetki} git={git} kimlik={sorgu.get('kayit')} />}
+    </section>
+  );
+}
+
 export function rrAc(adres = '/recete-rota') {
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   render(
@@ -117,9 +136,10 @@ export function rrAc(adres = '/recete-rota') {
             {/* 4099: Şartname ve talimatlar Proses menüsündedir; sayfa bu modülün bileşenidir. */}
             <Route path="/proses/sartnameler" element={<ProsesSartnameleri />} />
             {/* Eski adres modülün gerçek yönlendirmesiyle (rotalar.tsx) sınanır. */}
-            {rotalar.filter((r) => r.yol === '/recete-rota/sartnameler').map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}
+            {rotalar.filter((r) => r.yol === '/recete-rota/sartnameler' || r.yol === '/recete-rota').map((r) => <Route key={r.yol} path={r.yol} element={<r.ekran />} />)}
             {/* Yönlendiricide bölümü olmayan adres yoktur; ekranın kendi reddi bununla sınanır. */}
             <Route path="/recete-rota/bilinmeyen" element={<ReceteRotaYeni />} />
+            <Route path={EMIR_LISTESI} element={<RrSaglayici>{() => <EmirListesiDenemesi />}</RrSaglayici>} />
             {/* Emrin ana yeri Üretim Emirleri'dir (3039): oraya giden yönlendirme adresiyle görünür. */}
             <Route path="/uretim-emirleri/*" element={<GidilenAdres />} />
             <Route path="/taleplerim" element={<GidilenAdres />} />
@@ -164,11 +184,11 @@ function GidilenAdres() {
   );
 }
 
-export function yeniEmirAc(ilkUrun: string | null = null) {
+export function yeniEmirAc(ilkUrun: string | null = null, kapat: () => void = () => undefined) {
   return ueSar('/uretim-emirleri', (
     <EmirAlani>
       <section aria-label="Üretim emirleri">
-        <YeniEmirPenceresi acik kapat={() => undefined} ilkUrun={ilkUrun} />
+        <YeniEmirPenceresi acik kapat={kapat} ilkUrun={ilkUrun} />
       </section>
     </EmirAlani>
   ));

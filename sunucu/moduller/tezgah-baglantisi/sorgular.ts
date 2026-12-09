@@ -442,3 +442,64 @@ export function sayiDegerleri(db: Db, cihazAdi: string, kimlikler: readonly stri
     [cihazAdi, [...kimlikler], baslangic, bitis],
   );
 }
+
+/* ---------------- Doğrudan kip (4289 D3) ---------------- */
+export interface ImlecSatiri {
+  makineId: number; isEmriId: number | null; imlec: string; bekleme: string | null; hata: string | null; deneme: number; sonrakiDeneme: string | null;
+}
+const IMLEC_SUTUNLARI = `makine_id AS "makineId", is_emri_id AS "isEmriId", ${zamanMetni('imlec')} AS imlec, bekleme, hata, deneme,
+  ${zamanMetni('sonraki_deneme')} AS "sonrakiDeneme"`;
+
+export async function imlecVarMi(db: Db): Promise<boolean> {
+  return (await db.tek('SELECT 1 AS var FROM tezgah_sayim_imleci LIMIT 1')) !== null;
+}
+// Kip Doğrudan'dan çıkınca: bekleyen eski fark kendiliğinden yazılmasın (Risk d8, s2).
+export async function imlecleriBosalt(db: Db): Promise<void> {
+  await db.sorgu('DELETE FROM tezgah_sayim_imleci');
+}
+// Geçiş anı işareti: satırı olmayan makinede imleç şimdidir; o ana kadar birikmiş fark yazılmaz.
+export async function imlecIsaretle(db: Db, makineIdleri: readonly number[], zaman: Date): Promise<void> {
+  if (makineIdleri.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO tezgah_sayim_imleci (makine_id, imlec, degisti) SELECT unnest($1::int[]), $2, $2 ON CONFLICT (makine_id) DO NOTHING`,
+    [[...makineIdleri], zaman],
+  );
+}
+export function imlecler(db: Db, makineIdleri: readonly number[]): Promise<ImlecSatiri[]> {
+  return db.sorgu<ImlecSatiri>(`SELECT ${IMLEC_SUTUNLARI} FROM tezgah_sayim_imleci WHERE makine_id = ANY($1::int[])`, [[...makineIdleri]]);
+}
+// Tur ve onay aynı makine kilidinin altında okur; satır kilidi "Yeniden dene" ile yarışı da kapatır.
+export function imlecKilitle(db: Db, makineId: number): Promise<ImlecSatiri | null> {
+  return db.tek<ImlecSatiri>(`SELECT ${IMLEC_SUTUNLARI} FROM tezgah_sayim_imleci WHERE makine_id = $1 FOR UPDATE`, [makineId]);
+}
+export async function imlecIlerlet(db: Db, makineId: number, isEmriId: number, imlec: Date, zaman: Date): Promise<void> {
+  await db.sorgu(
+    `UPDATE tezgah_sayim_imleci SET is_emri_id = $2, imlec = $3, bekleme = NULL, hata = NULL, deneme = 0, sonraki_deneme = NULL, degisti = $4
+      WHERE makine_id = $1`,
+    [makineId, isEmriId, imlec, zaman],
+  );
+}
+export async function imlecBeklet(
+  db: Db, makineId: number, b: { bekleme: string | null; hata?: string | null; deneme?: number; sonrakiDeneme?: Date | null }, zaman: Date,
+): Promise<void> {
+  await db.sorgu(
+    `UPDATE tezgah_sayim_imleci SET bekleme = $2, hata = $3, deneme = $4, sonraki_deneme = $5, degisti = $6 WHERE makine_id = $1`,
+    [makineId, b.bekleme, b.hata ?? null, b.deneme ?? 0, b.sonrakiDeneme ?? null, zaman],
+  );
+}
+// "Yeniden dene": bekleme süresi sıfırlanır; neden kalır, sonraki turda yeniden değerlendirilir.
+export async function imlecYenidenDene(db: Db, makineId: number, zaman: Date): Promise<boolean> {
+  return (await db.tek(
+    'UPDATE tezgah_sayim_imleci SET sonraki_deneme = NULL, degisti = $2 WHERE makine_id = $1 AND bekleme IS NOT NULL RETURNING 1 AS var', [makineId, zaman],
+  )) !== null;
+}
+export async function sayimYazimiEkle(db: Db, y: {
+  makineId: number; cihazAdi: string; isEmriId: number; uretimEmriId: number; kisiId: number; kaynak: 'dogrudan' | 'onay';
+  bas: Date; bit: Date; sayac: number | null; tezgahAdedi: number; terminalAdedi: number; adet: number; olusma: Date;
+}): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO tezgah_sayim_yazimi (makine_id, cihaz_adi, is_emri_id, uretim_emri_id, kisi_id, kaynak, bas, bit, sayac, tezgah_adedi, terminal_adedi, adet, olusma)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+    [y.makineId, y.cihazAdi, y.isEmriId, y.uretimEmriId, y.kisiId, y.kaynak, y.bas, y.bit, y.sayac, y.tezgahAdedi, y.terminalAdedi, y.adet, y.olusma],
+  );
+}

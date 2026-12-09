@@ -113,10 +113,13 @@ export function sunucuKur(k: TestKullanicisi, kayitlar: TestKayitlari = {}, sece
 
 // Kabuğun ikinci menü şeridinin yerine: seçili görünümü adresten gösterir (ekran kendi bölüm sekmesini çizmez, 553 1 a).
 export const kmAdresi = (): string => screen.getByTestId('km-adres').textContent ?? '';
+// Adresin sorgu kısmı (ör. kip ve sekme adreste kalır, 4207 C ve 4307 c).
+export const kmAramasi = (): string => screen.getByTestId('km-arama').textContent ?? '';
 let gezgin: NavigateFunction | null = null;
 function Adres() {
   gezgin = useNavigate();
-  return <output data-testid="km-adres" hidden>{useLocation().pathname}</output>;
+  const yer = useLocation();
+  return <><output data-testid="km-adres" hidden>{yer.pathname}</output><output data-testid="km-arama" hidden>{yer.search}</output></>;
 }
 // Şeritteki maddeye tıklamanın yerine: görünümü adresle açar (ekran aynı kalır, durumu korunur).
 export function kmGit(gorunum: string): void {
@@ -149,28 +152,25 @@ export function kmAc(gorunum: string, k: TestKullanicisi = YONETICI, kayitlar: T
 export const kayitYazmalari = (yazmalar: readonly Yazma[], koleksiyon?: string) =>
   yazmalar.filter((y) => /\/kalite-merkezi\/kayitlar\/[^/]+\/[^/]+\/(yaz|onayla)$/.test(y.yol) && (!koleksiyon || y.yol.includes(`/kayitlar/${koleksiyon}/`)));
 
-// Resim ve modeller (3907 a): Parça, Gruplar ve Numune araç şeridinden açılan çekmecelerdir; seyrek işler "Daha fazla" menüsündedir.
+// Resim ve modeller (3907 a): Parça çekmecesi parça seçiliyken sayfa şeridindeki parça kimliğinden ("Parça ve resimler", 4307 c), parça
+// seçilmemişken resim yerindeki şeritteki "Parça" düğmesinden açılır; seyrek işler "Daha fazla" menüsündedir.
 const CEKMECE_ADI = { Parça: 'Parça ve resimler' } as const;
 // Sayfa veri gelince yeniden kurulabilir (açık çekmece ya da menü düşer); düğme her denemede yeniden bulunur ve gerekirse yeniden basılır.
 export async function kmCekmece(ad: keyof typeof CEKMECE_ADI): Promise<HTMLElement> {
   return waitFor(() => {
-    const dugme = screen.getByRole('button', { name: ad });
+    const dugme = screen.queryByRole('button', { name: ad }) ?? screen.getByRole('button', { name: CEKMECE_ADI[ad] });
     if (dugme.getAttribute('aria-pressed') !== 'true') fireEvent.click(dugme);
     return screen.getByRole('complementary', { name: CEKMECE_ADI[ad] });
   });
 }
-// Resim ve modeller'in çalışma alanında sekmeyi açar, sekme panelini döner. Balonlama kipindeyse önce Tablo kipine geçer (4207 C).
+// Resim ve modeller'in çalışma alanında sekmeyi açar, sekme panelini döner. Resim ve tablolar tek sekme sırasıdır (4307 c): sekme resmin
+// üstündeki "Çalışma alanı" sekme listesinde, paneli "Çalışma alanı" bölümündedir; Resim sekmesindeyken bölüm gizlidir (4207 C kipleri).
 export async function kmIsSekmesi(ad: string): Promise<HTMLElement> {
-  // Düğme resim yüklenince yeniden çizilir; tıklama ve arama aynı denemede yapılır.
-  await waitFor(() => {
-    if (!screen.queryByRole('region', { name: 'Çalışma alanı' })) fireEvent.click(screen.getByRole('button', { name: 'Tablo' }));
-    screen.getByRole('region', { name: 'Çalışma alanı' });
-  });
-  const alan = await screen.findByRole('region', { name: 'Çalışma alanı' });
+  // Sekmeler resim yüklenince yeniden çizilir; tıklama ve arama aynı denemede yapılır.
   return waitFor(() => {
-    const sekme = within(alan).getByRole('tab', { name: ad });
+    const sekme = within(screen.getByRole('tablist', { name: 'Çalışma alanı' })).getByRole('tab', { name: ad });
     if (sekme.getAttribute('aria-selected') !== 'true') fireEvent.click(sekme);
-    return within(alan).getByRole('tabpanel', { name: ad });
+    return within(screen.getByRole('region', { name: 'Çalışma alanı' })).getByRole('tabpanel', { name: ad });
   });
 }
 export async function kmDahaMenusu(): Promise<HTMLElement> {

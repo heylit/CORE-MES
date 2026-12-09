@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_TURLERI, onaySayisiIletisi, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
 import { takimKullanimi } from './TakimKarti.tsx';
@@ -31,6 +31,7 @@ describe('A2 istasyon paneli hesapları', () => {
     expect(torkUygun({ nm: 25, tol: 2 }, null)).toBe(false);
     expect(olcuUygun({ min: 9.9, max: 10.1 }, 10.1)).toBe(true);
     expect(olcuUygun({ min: 9.9, max: 10.1 }, 9.89)).toBe(false);
+    expect([olcuUygun({ min: null, max: 1.6 }, 1.6), olcuUygun({ min: null, max: 1.6 }, 1.61), olcuUygun({ min: 7, max: null }, 1e6), olcuUygun({ min: 7, max: null }, 6.99)]).toEqual([true, false, true, false]);
     expect(olcumYontemi({ tool: 'CMM' })).toBe('cmm');
     expect(olcumYontemi({ tool: 'CMM', m: 'man' })).toBe('man');
     expect(olcumYontemi({ tool: 'Kumpas' })).toBe('man');
@@ -186,6 +187,18 @@ describe('4212 eksikle gönderim', () => {
     expect(eksikleGonderildi(paket({ history: [ek, { v: 2, rev: 'A', at: 2, by: 'D' }] }))).toBe(false);
     expect(eksikleGonderildi(paket({}))).toBe(false);
     expect(eksikleGonderildi(undefined)).toBe(false);
+  });
+});
+
+describe('4214 onay sayısı iletisi', () => {
+  it('onay iletisi ve paket kaydı (sunucu ya da çevrim dışı birleşme) sayar; başka depo ve tür saymaz', () => {
+    expect(onaySayisiIletisi({ type: 'pkg-approval-req' })).toBe(true);
+    expect(onaySayisiIletisi({ type: 'pkg-approved' })).toBe(true);
+    expect(onaySayisiIletisi({ type: '$db', store: 'pkgs' })).toBe(true);
+    expect(onaySayisiIletisi({ type: '$merged', store: 'pkgs' })).toBe(true);
+    expect(onaySayisiIletisi({ type: '$merged', store: 'results' })).toBe(false);
+    expect(onaySayisiIletisi({ type: '$db', store: 'results' })).toBe(false);
+    expect(onaySayisiIletisi({ type: 'pkg', store: 'pkgs' })).toBe(false);
   });
 });
 

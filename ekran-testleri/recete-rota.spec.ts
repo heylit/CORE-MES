@@ -38,7 +38,7 @@ test.describe('planlama rolü', () => {
     await expect(page.locator('[data-gorunum="kokpit"]')).toBeVisible();
     const menu = page.getByRole('navigation', { name: 'Planlama menüsü' });
     await expect(menu.locator('a[href="/plan"]').first()).toBeAttached();
-    await expect(menu.locator('a[href="/plan/maliyet"]')).toHaveCount(0);
+    await expect(menu.locator('a[href="/plan/maliyetler"]')).toHaveCount(0);
   });
 });
 

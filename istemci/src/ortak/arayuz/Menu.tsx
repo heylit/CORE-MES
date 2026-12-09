@@ -85,9 +85,16 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
       o.preventDefault();
       return;
     }
-    if (o.key === 'Tab') {
+    // 4284: üst alanlı menüde Tab girdiler arasında gezer (sınırda `sinirTabi`); üst alansız menü Tab'da bugünkü gibi kapanır.
+    if (o.key === 'Tab' && !ust) {
       o.preventDefault();
       kapat();
+      return;
+    }
+    // Değer listesindeki işaret kutusunda Enter kutuyu değiştirir, menüyü kapatmaz.
+    if (o.target instanceof HTMLInputElement && o.target.type === 'checkbox' && o.key === 'Enter') {
+      o.preventDefault();
+      o.target.click();
       return;
     }
     // Girdide Home, End ve oklar yazının içinde gezer; aşağı ok öğelere geçer.
@@ -109,6 +116,17 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
     if (hedef === null) return;
     o.preventDefault();
     dugmeler[hedef]?.focus();
+  };
+  // 4284: üst alanlı menüde son girdiden ileri (ilkten geri) Tab menüyü kapatır, odak düğmeye döner. Yakalama evresindedir:
+  // katmanın odak tuzağı (useKatman) odağı öbür uca taşımadan önce karar verilir; menü açık asılı kalmaz.
+  const sinirTabi = (o: KeyboardEvent) => {
+    if (o.key !== 'Tab') return;
+    const alanlar = [...(kutu.current?.querySelectorAll<HTMLElement>('input') ?? [])];
+    const sinir = o.shiftKey ? alanlar[0] : alanlar[alanlar.length - 1];
+    if (!sinir || document.activeElement !== sinir) return;
+    o.preventDefault();
+    kapat();
+    document.getElementById(dugmeKimlik)?.focus();
   };
   const sec = (oge: MenuOgesi) => {
     if (oge.pasif) return;
@@ -169,6 +187,7 @@ export function Menu({ etiket, ogeler, metin, simge = 'more', ipucu, pasif = fal
           aria-label={etiket}
           tabIndex={-1}
           onKeyDown={menuTusu}
+          onKeyDownCapture={ust ? sinirTabi : undefined}
           onClick={(o) => { o.stopPropagation(); }}
         >
           {ust ? (

@@ -18,6 +18,16 @@ export interface RetKaydiSatiri {
   isEmriId: number | null;
   istasyonId: number | null;
   makineId: number | null;
+  girilen: RetGirilen | null;
+}
+
+// 4274: reddedilen elle girişin satırda görünen değerleri. Yalnız bu alanlar, yalnız sütuna sığan biçimde alınır; serbest metin
+// (not, neden) ve öteki gövde alanları saklanmaz.
+export interface RetGirilen {
+  baslangic?: string;
+  bitis?: string;
+  saglam?: number;
+  hurda?: number;
 }
 
 const NEDEN_EN_COK = 500;
@@ -25,6 +35,8 @@ const ALAN_EN_COK = 200;
 const YOL_EN_COK = 200;
 const INT_EN_COK = 2147483647;
 const EMIR_YOLU = '/adimli-emirler/:id';
+const ELLE_GIRIS_YOLU = '/adimli-emirler/:id/elle-hareket';
+const ZAMAN_EN_COK = 40;
 
 const nesne = (deger: unknown): Record<string, unknown> =>
   typeof deger === 'object' && deger !== null && !Array.isArray(deger) ? deger as Record<string, unknown> : {};
@@ -38,6 +50,25 @@ function kimlik(...degerler: unknown[]): number | null {
   return null;
 }
 
+function adet(deger: unknown): number | undefined {
+  return typeof deger === 'number' && Number.isInteger(deger) && deger >= 0 && deger <= INT_EN_COK ? deger : undefined;
+}
+
+// 4275: yalnız tarihli girdi (GGGG-AA-GG) metin olarak kalır; saatli girdi ISO'ya çevrilir.
+function zaman(deger: unknown): string | undefined {
+  if (typeof deger !== 'string' || deger.length > ZAMAN_EN_COK) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(deger)) return Number.isFinite(Date.parse(deger)) && new Date(Date.parse(deger)).toISOString().startsWith(deger) ? deger : undefined;
+  const t = Date.parse(deger);
+  return Number.isFinite(t) ? new Date(t).toISOString() : undefined;
+}
+
+export function retGirilen(yol: string, govde: Record<string, unknown>): RetGirilen | null {
+  if (yol !== ELLE_GIRIS_YOLU) return null;
+  const g = { baslangic: zaman(govde['baslangic']), bitis: zaman(govde['bitis']), saglam: adet(govde['saglam']), hurda: adet(govde['hurda']) };
+  const dolu = Object.fromEntries(Object.entries(g).filter(([, v]) => v !== undefined)) as RetGirilen;
+  return Object.keys(dolu).length === 0 ? null : dolu;
+}
+
 // Terminal komutları Arkon'dan ya da yolu `/terminal` ile biten uçtan gelir; SmartES kendi modülündendir; gerisi web'den elle.
 export function retKaynagi(modul: string, yol: string): RetKaynagi {
   if (modul === 'smartes') return 'smartes';
@@ -45,7 +76,7 @@ export function retKaynagi(modul: string, yol: string): RetKaynagi {
   return 'elle';
 }
 
-// Reddedilen değer saklanmaz: gövdeden yalnız kayıt kimlikleri alınır. Arkon toplu kayıtta reddedilen satır `alan`dadır.
+// Reddedilen değer saklanmaz: gövdeden yalnız kayıt kimlikleri ve elle girişin zaman/adet alanları (retGirilen) alınır. Arkon toplu kayıtta reddedilen satır `alan`dadır.
 export function retKaydiSatiri(girdi: RetGirdisi): RetKaydiSatiri | null {
   const modul = girdi.modul;
   if (modul === undefined || !RET_KAYDI_MODULLERI.includes(modul)) return null;
@@ -66,5 +97,6 @@ export function retKaydiSatiri(girdi: RetGirdisi): RetKaydiSatiri | null {
     isEmriId: kimlik(parametre['isEmriId'], govde['isEmriId']),
     istasyonId: kimlik(parametre['istasyonId'], govde['istasyonId']),
     makineId: kimlik(parametre['makineId'], govde['makineId']),
+    girilen: retGirilen(girdi.yol, govde),
   };
 }

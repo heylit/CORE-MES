@@ -51,7 +51,7 @@ export function PlanSeridi(o: PlanlamaEkranOzellikleri & { gorunum: PlanlamaGoru
   return (
     <div className="tc-pym" data-serit="">
       <Cubuk plan={!!p} guncel={c ? planGuncel(c) : false} planYaz={o.yetki.planYaz} nabiz={nabiz} nabizAcik={acik} nabizAc={setAcik}
-        ozeteGit={() => o.git('plan')} planKur={planKur} bekleyenUygula={bekleyenUygula} kokpiteGit={kokpiteGit} olaylar={c?.olaylar ?? []} yuva={o.yuva ?? null} {...y} />
+        ozeteGit={() => { o.git('kokpit'); }} planKur={planKur} bekleyenUygula={bekleyenUygula} kokpiteGit={kokpiteGit} olaylar={c?.olaylar ?? []} yuva={o.yuva ?? null} {...y} />
     </div>
   );
 }

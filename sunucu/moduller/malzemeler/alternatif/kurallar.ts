@@ -2,7 +2,7 @@
 // aday kart zarfa göre "ayni", "icinde", "sartli" (izin ister) ya da "disi" çıkar. Kesit ölçüsü istenenden küçük olamaz, en çok pay kadar
 // büyük olabilir; lama ve blokta ölçüler sıralanıp eşlenir, boruda iç çap istenenden büyük olamaz (3398 stok kontrolüyle aynı kural).
 import type {
-  AlternatifKarti, AlternatifZarfi, DurumMuadili, KaliteMuadili, KapsamTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi, ZarfSonucu,
+  AlternatifKarti, AlternatifZarfi, DurumMuadili, KaliteMuadili, KapsamTuru, KosulTuru, KullanimYeri, MuadilTuru, SetKipi, SetNiteligi, SinirDegeri, SinirNiteligi, ZarfSonucu,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { SET_LISTE_NITELIKLERI } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { olcuEtiketi } from '#paylasilan/malzeme-alternatif-ozeti.ts';
@@ -310,9 +310,15 @@ export interface SetKarti {
   islemler: readonly string[]; olcu: Readonly<Record<string, number>>;
   // 4089: tolerans eklenmeden dondurulmuş teklif sınırında alan yoktur; yok, toleransı boş kart gibi okunur.
   tolerans?: string | null;
+  // 4280: ayrı standart alanları, UT sınıfı ve sertifikalar; bu alanlardan önce dondurulmuş sınırda yoktur, boş kart gibi okunur.
+  kimstd?: string | null; mekstd?: string | null; olcustd?: string | null; kaplamastd?: string | null; ut?: string | null;
+  sertifikalar?: readonly string[];
 }
 const SET_LISTESI = new Set<string>(SET_LISTE_NITELIKLERI);
-const SET_ADI: Record<string, string> = { form: 'form', kalite: 'kalite', durum: 'durum', standart: 'standart', yuzey: 'yüzey', islem: 'işlem', tolerans: 'tolerans' };
+const SET_ADI: Record<string, string> = {
+  form: 'form', kalite: 'kalite', durum: 'durum', standart: 'standart', yuzey: 'yüzey', islem: 'işlem', tolerans: 'tolerans',
+  kimstd: 'kimyasal standart', mekstd: 'mekanik standart', olcustd: 'ölçü standardı', kaplamastd: 'kaplama standardı', ut: 'UT', sertifika: 'sertifika',
+};
 
 export function setHatasi(n: readonly SetNiteligiSatiri[]): { ileti: string; alan: string } | null {
   if (n.length === 0) return { ileti: 'Sette en az bir alan doldurun.', alan: 'nitelikler' };
@@ -351,6 +357,8 @@ const tek = (v: string | null): readonly string[] => (v === null ? [] : [v]);
 const LISTE_DEGERI: Record<(typeof SET_LISTE_NITELIKLERI)[number], (k: SetKarti) => readonly string[]> = {
   form: (k) => tek(k.form), kalite: (k) => tek(k.kalite), durum: (k) => tek(k.durum), yuzey: (k) => tek(k.yuzey), standart: (k) => k.standartlar,
   islem: (k) => k.islemler, tolerans: (k) => tek(k.tolerans ?? null),
+  kimstd: (k) => tek(k.kimstd ?? null), mekstd: (k) => tek(k.mekstd ?? null), olcustd: (k) => tek(k.olcustd ?? null),
+  kaplamastd: (k) => tek(k.kaplamastd ?? null), ut: (k) => tek(k.ut ?? null), sertifika: (k) => k.sertifikalar ?? [],
 };
 const ayniKume = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((x) => b.includes(x)) && b.every((x) => a.includes(x));
 
@@ -380,6 +388,14 @@ export function setUyumu(n: readonly SetNiteligiSatiri[], k: SetKarti, ana: SetK
         if (v.length > 0) parca.push(`işlem ${v.join(' + ')}`);
         continue;
       }
+      // 4280: birebir sertifikada ana kartın bütün sertifikaları kartta olmalı (fazlası olabilir): eksik belge yanlış kabuldür, fazla belge
+      // değil. Ana kartta sertifika yoksa her kart uyar.
+      if (ad === 'sertifika' && birebir) {
+        const eksik = istenen.filter((d) => !v.includes(d));
+        if (eksik.length > 0) return { uyar: false, neden: `sertifika ${v.join(', ') || 'yok'} (istenen ${istenen.join(', ')})` };
+        if (istenen.length > 0) parca.push(`sertifika ${istenen.join(', ')}`);
+        continue;
+      }
       if (birebir && istenen.length === 0) {
         if (v.length > 0) return { uyar: false, neden: `${SET_ADI[ad]} ${v.join(', ')}` };
         continue;
@@ -397,6 +413,18 @@ export function setUyumu(n: readonly SetNiteligiSatiri[], k: SetKarti, ana: SetK
     }
   }
   return { uyar: true, neden: parca.join(' · ') || 'Bütün alanlar serbest' };
+}
+
+// 4280 (Risk b4): uymayan yakın kartlar. Her alan ayrı denenir; en az alanı tutmayan önce, eşitte kart no. Neden tutmayan alanlardır.
+export function setYakinlari<T extends { no: number; kod: string | null; ad: string | null; kart: SetKarti }>(
+  n: readonly SetNiteligiSatiri[], anaKart: { no: number }, adaylar: readonly T[], ana: SetKarti | null, enCok: number,
+): { no: number; kod: string | null; ad: string | null; neden: string }[] {
+  if (n.length === 0) return [];
+  return adaylar.flatMap((a) => {
+    if (a.no === anaKart.no) return [];
+    const tutmayan = n.map((x) => setUyumu([x], a.kart, ana)).filter((u) => !u.uyar).map((u) => u.neden);
+    return tutmayan.length === 0 ? [] : [{ no: a.no, kod: a.kod, ad: a.ad, neden: tutmayan.join(' · '), sayi: tutmayan.length }];
+  }).sort((x, y) => x.sayi - y.sayi || x.no - y.no).slice(0, enCok).map(({ sayi: _s, ...y }) => y);
 }
 
 // Z4: setin türü tek başına belirler; şartlı muadil bir değer işaretliyse set şartlı kaydedilir.
@@ -498,4 +526,42 @@ export function sinirCoz(d: DondurulmusSinir): CozulmusSinir[] {
     const s = olcuSiniri(x, d.ana);
     return s === null ? [] : [{ nitelik: x.nitelik, birebir, degerler: null, alt: s.alt, ust: s.ust }];
   });
+}
+
+// 4280 (M1 a): alternatifin koşulları. Aynı koşul iki kez yazılmaz.
+export interface KosulGirdisi { tur: KosulTuru; mamulNo: number | null; firmaId: number | null; operasyon: string | null }
+export function kosulHatasi(k: readonly KosulGirdisi[]): string | null {
+  const anahtar = (x: KosulGirdisi) => `${x.tur}|${String(x.mamulNo ?? '')}|${String(x.firmaId ?? '')}|${(x.operasyon ?? '').toLocaleLowerCase('tr')}`;
+  return new Set(k.map(anahtar)).size === k.length ? null : 'Aynı koşul iki kez girilmiş.';
+}
+
+// Kullanım yerinin bilinen bağlamı. Bilinmeyen (null) değer o türün koşulunu karşılamaz ama "belirsiz" sayılır: talep emre bağlı değilse
+// koşullu alternatif "koşullu" diye seçilir, bağlanırken yeniden denetlenir. Tarih kurum saat dilimindeki bugündür (GGGG-AA-GG).
+export interface KosulBaglami { mamulNo: number | null; firmaId: number | null; operasyonlar: readonly string[] | null; bugun: string }
+export interface KosulAlanlari { kosullar: readonly KosulGirdisi[]; onayGerekir: boolean; bitis: string | null }
+export type KosulSonucu = 'gecer' | 'onay-ister' | 'belirsiz' | 'gecmez';
+
+// Türler arasında VE, tür içinde biri yeter. Süresi biten her yerde geçmez; onay gerekiyorsa geçerli olsa da onay ister.
+export function kosulDegerlendir(k: KosulAlanlari, b: KosulBaglami): { sonuc: KosulSonucu; nedenler: string[] } {
+  if (k.bitis !== null && b.bugun > k.bitis) return { sonuc: 'gecmez', nedenler: [`Süresi ${k.bitis} tarihinde bitti`] };
+  const nedenler: string[] = [];
+  let belirsiz = false;
+  for (const tur of ['mamul', 'musteri', 'operasyon'] as const) {
+    const l = k.kosullar.filter((x) => x.tur === tur);
+    if (l.length === 0) continue;
+    if (tur === 'mamul') {
+      if (b.mamulNo === null) { belirsiz = true; nedenler.push('Mamul bilinmiyor'); continue; }
+      if (!l.some((x) => x.mamulNo === b.mamulNo)) return { sonuc: 'gecmez', nedenler: ['Yalnız belirli mamullerde'] };
+    } else if (tur === 'musteri') {
+      if (b.firmaId === null) { belirsiz = true; nedenler.push('Müşteri bilinmiyor'); continue; }
+      if (!l.some((x) => x.firmaId === b.firmaId)) return { sonuc: 'gecmez', nedenler: ['Yalnız belirli müşterilerde'] };
+    } else {
+      if (b.operasyonlar === null) { belirsiz = true; nedenler.push('Üretim adımı bilinmiyor'); continue; }
+      const kucuk = new Set(b.operasyonlar.map((o) => o.toLocaleLowerCase('tr')));
+      if (!l.some((x) => kucuk.has((x.operasyon ?? '').toLocaleLowerCase('tr')))) return { sonuc: 'gecmez', nedenler: ['Yalnız belirli üretim adımlarında'] };
+    }
+  }
+  if (belirsiz) return { sonuc: 'belirsiz', nedenler };
+  if (k.onayGerekir) return { sonuc: 'onay-ister', nedenler: ['Müşteri onayı gerekir'] };
+  return { sonuc: 'gecer', nedenler: [] };
 }

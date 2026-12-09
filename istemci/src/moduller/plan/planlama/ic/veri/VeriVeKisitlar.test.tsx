@@ -27,7 +27,7 @@ describe('Veri ve kısıtlar', () => {
     expect(satirlar('Siparişler').map((r) => within(r).getAllByRole('cell')[0]?.textContent)).toEqual(['S1', 'S2', 'S3']);
   });
 
-  it('Siparişler: süzgeç ve arama; sahibin verisi pasif (222 a); Çizelgede göster planı açar', () => {
+  it("Siparişler: süzgeç ve arama; sahibin verisi pasif (222 a); Kokpit'te göster Kokpit'i sipariş seçili açar (4246)", () => {
     const { sec, git, degisiklikler } = ekranAc();
     fireEvent.click(screen.getByRole('button', { name: 'Gecikenler' }));
     expect(satirlar('Siparişler')).toHaveLength(1);
@@ -39,9 +39,9 @@ describe('Veri ve kısıtlar', () => {
     fireEvent.click(screen.getByRole('button', { name: /Yeni sipariş/ }));
     fireEvent.click(within(satirlar('Siparişler')[0]!).getByRole('button', { name: 'Sil' }));
     expect(degisiklikler).toEqual([]);
-    fireEvent.click(within(satirlar('Siparişler')[0]!).getByRole('button', { name: 'Çizelgede göster' }));
+    fireEvent.click(within(satirlar('Siparişler')[0]!).getByRole('button', { name: "Kokpit'te göster" }));
     expect(sec).toHaveBeenCalledWith({ siparis: 'S2', adim: null });
-    expect(git).toHaveBeenCalledWith('plan');
+    expect(git).toHaveBeenCalledWith('kokpit');
   });
 
   it('Kısıtlar: aparat ve ölçü aleti Açık | Uyarı | Kapalı olarak seçilir, Açık/Kapalı anahtarı yoktur (3650)', () => {

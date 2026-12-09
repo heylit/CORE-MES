@@ -23,6 +23,15 @@ export interface EmirBirlestiOlayi {
   kisiId: number;
 }
 
+// 4282: emrin üretilmemiş adedi partilere dağıtıldı. Stok emrin ayrılanını partilere adet oranında paylaştırır; aynı işlemde gelir,
+// stoğun reddi dağıtımı da geri alır. ustKayit: ana emir artık üretmez (başlamış emirde sayılan adedi üretmeye devam eder).
+export interface EmirDagitildiOlayi {
+  uretimEmriId: number;
+  ustKayit: boolean;
+  partiler: readonly { emirId: number; adet: number }[];
+  kisiId: number;
+}
+
 // Emir açıldı: stok, istendiyse emrin girdilerini serbest stoktan ayırır (rezerve); yetmeyen kısım gelen malzemeyi bekler.
 export interface EmirAcildiOlayi {
   uretimEmriId: number;
@@ -88,6 +97,7 @@ export type FasonHareketiDinleyicisi = Dinleyici<FasonHareketiOlayi>;
 export type EmirIptalDinleyicisi = Dinleyici<EmirIptalOlayi>;
 export type EmirAcildiDinleyicisi = Dinleyici<EmirAcildiOlayi>;
 export type EmirBirlestiDinleyicisi = Dinleyici<EmirBirlestiOlayi>;
+export type EmirDagitildiDinleyicisi = Dinleyici<EmirDagitildiOlayi>;
 export type HazirlikTamamlandiDinleyicisi = Dinleyici<HazirlikTamamlandiOlayi>;
 export type IsEmriKopyalandiDinleyicisi = Dinleyici<IsEmriKopyalandiOlayi>;
 export type IsEmirleriDegistiDinleyicisi = Dinleyici<IsEmirleriDegistiOlayi>;
@@ -114,6 +124,7 @@ const fason = kayit<FasonHareketiOlayi>();
 const iptal = kayit<EmirIptalOlayi>();
 const acildi = kayit<EmirAcildiOlayi>();
 const birlesti = kayit<EmirBirlestiOlayi>();
+const dagitildi = kayit<EmirDagitildiOlayi>();
 const hazirlik = kayit<HazirlikTamamlandiOlayi>();
 const kopyalandi = kayit<IsEmriKopyalandiOlayi>();
 const degisti = kayit<IsEmirleriDegistiOlayi>();
@@ -130,6 +141,8 @@ export const emirAcildiDinle = acildi.dinle;
 export const emirAcildiBildir = acildi.bildir;
 export const emirBirlestiDinle = birlesti.dinle;
 export const emirBirlestiBildir = birlesti.bildir;
+export const emirDagitildiDinle = dagitildi.dinle;
+export const emirDagitildiBildir = dagitildi.bildir;
 export const hazirlikTamamlandiDinle = hazirlik.dinle;
 export const hazirlikTamamlandiBildir = hazirlik.bildir;
 export const isEmriKopyalandiDinle = kopyalandi.dinle;

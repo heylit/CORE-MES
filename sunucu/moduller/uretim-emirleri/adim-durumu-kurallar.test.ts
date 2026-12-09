@@ -26,7 +26,7 @@ describe('uretim-emirleri adım durumu kuralları (2893)', () => {
     assert.equal(adimSistemStatusu(g({ durum: 'calisiyor', calisma: 'durakli', fasonda: true })).statu, 'duraklatildi');
     assert.equal(adimSistemStatusu(g({ durum: 'tamam', fasonda: true })).statu, 'bitti');
     assert.deepEqual(adimSistemStatusu(g({ oncekiBekleniyor: true }, [['malzeme', 'eksik'], ['cnc', 'eksik']])),
-      { statu: 'program', nedenler: ['CNC kurulumu (NC) eksik', 'Malzeme eksik', 'Önceki adım bitmedi'] });
+      { statu: 'program', nedenler: ['NC program eksik', 'Malzeme eksik', 'Önceki adım bitmedi'] });
     assert.equal(adimSistemStatusu(g({}, [['cizim', 'eksik'], ['makine', 'eksik']])).statu, 'cizim');
     assert.equal(adimSistemStatusu(g({}, [['malzeme', 'eksik']])).statu, 'malzeme');
     assert.equal(adimSistemStatusu(g({}, [['cnc', 'muaf'], ['rota', 'eksik']])).statu, 'baslayabilir', 'muaf ve elle onaylı madde eksik değil; rota statü vermez');
@@ -53,7 +53,7 @@ describe('uretim-emirleri adım durumu kuralları (2893)', () => {
 
   test('3050 a: beklemedeki emirde başlamamış adım "Beklemede"; çalışan, fasondaki ve biten adım kendi hâlinde', () => {
     assert.deepEqual(adimSistemStatusu(g({ bekletme: 'malzeme' }, [['cnc', 'eksik']])),
-      { statu: 'beklemede', nedenler: ['Emir beklemede: Malzeme bekleniyor', 'CNC kurulumu (NC) eksik'] });
+      { statu: 'beklemede', nedenler: ['Emir beklemede: Malzeme bekleniyor', 'NC program eksik'] });
     assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', oncekiBekleniyor: true })).statu, 'beklemede');
     assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', durum: 'calisiyor', calisma: 'durakli' })).statu, 'duraklatildi');
     assert.equal(adimSistemStatusu(g({ bekletme: 'kalite', fasonda: true })).statu, 'fasonda');

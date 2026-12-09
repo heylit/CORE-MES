@@ -16,6 +16,10 @@ import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
 import { OnayRozeti } from '../OnayRozeti.tsx';
 import { BagDugmesi, Cip, CipGrubu, Tamam, Yardim } from '../parcalar.tsx';
 
+const OZET_ADIMI = 6;
+// Enter, katalogda aynı kart varken yeni kart açmaz (mükerrer kart açılmasın); kalitesiz metni yeniKart kendisi geri çevirir.
+const enterIleAc = (metin: string, b: KuralBaglami) => K.hizliAra(metin, undefined, b).ayni.length === 0;
+
 // Hammadde ilk adımı (prototipte `s0`): katalogda hızlı arama, tür kartları, son kullanılan kaliteler, aile kartları.
 export function Baslangic() {
   const s = useSihirbaz();
@@ -172,8 +176,11 @@ export function HizliArama() {
     }
     if (d.fam && d.grade) sonaKoy(d.fam, d.cls, d.grade);
     metinYaz('');
-    yenisiniKur(d, d.form ? (p.varsayilanOlcu.length ? 2 : 3) : 2);
-    bildir(p.varsayilanOlcu.length ? 'Bilgiler dolduruldu; varsayılan ölçüleri kontrol et.' : 'Bilgiler dolduruldu; kontrol edip devam et.');
+    // Ölçüsü metinden gelen kart doğrudan Özet'e (kontrol ve kayıt); varsayılan ölçü varsa Form'da düzeltilir.
+    const ozete = Boolean(d.form) && !p.varsayilanOlcu.length;
+    yenisiniKur(d, ozete ? OZET_ADIMI : 2);
+    // Özet'te bildirim alttaki "Kataloga kaydet" düğmesinin üstüne düşer; Özet zaten doldurulanı gösterir.
+    if (!ozete) bildir(p.varsayilanOlcu.length ? 'Bilgiler dolduruldu; varsayılan ölçüleri kontrol et.' : 'Bilgiler dolduruldu; kontrol edip devam et.');
   };
 
   return (
@@ -185,6 +192,7 @@ export function HizliArama() {
           type="search" aria-label="Katalogda ara" value={metin} autoComplete="off" enterKeyHint="search"
           placeholder="ör. 316L 2B 3x1250x2500 · 42CrMo4 Ø50 ıslah · ST37 lama 40x5 · 304 boru 48,3x2"
           onChange={(e) => { metinYaz(e.target.value); }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && gecikmeli === metin && enterIleAc(metin, b)) { e.preventDefault(); yeniKart(); } }}
         />
       </span>
       <div aria-live="polite">

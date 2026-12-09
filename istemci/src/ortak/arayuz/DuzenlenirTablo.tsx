@@ -11,7 +11,8 @@ import { hucreMetni, secenekEsle, sonrakiKonum, yapistirmaEsle, type DuzenSutunu
 // çıkınca yazılır. Girdi kapanınca (Esc, tablonun sonu) odak hücrenin düğmesine döner. Seçimli sütunda yazdıkça liste süzülür; yazılan kod ya da başlıkla seçeneğe eşlenir. Kayıt ekranın işidir:
 // hücre yalnız `yaz` ile taslağa yazar (tek taslak, tek Kaydet).
 
-interface Acik { anahtar: string; sutun: string; deger: string }
+// fare: hücre fareyle (dokunarak) açıldı; açılır liste hücresi listesini hemen açar. Klavyeyle gezerken liste kendiliğinden açılmaz.
+interface Acik { anahtar: string; sutun: string; deger: string; fare?: boolean }
 type Bitis = GecisYonu | 'vazgec' | 'cik';
 
 export interface HucreEki {
@@ -48,11 +49,11 @@ export function useHucreDuzeni<T>({ satirlar, sutunlar, satirAnahtari, oku, yaz,
   const geriOdak = useRef<{ anahtar: string; sutun: string } | null>(null);
   const acilir = (t: T, s: DuzenSutunu) => yazabilir && !s.kilitli && !(kapali?.(t, s.anahtar) ?? false);
 
-  const ac = (anahtar: string, sutun: string) => {
+  const ac = (anahtar: string, sutun: string, fare = false) => {
     const t = satirlar.find((x) => satirAnahtari(x) === anahtar);
     const s = sutunlar.find((x) => x.anahtar === sutun);
     if (t === undefined || s === undefined || !acilir(t, s)) return;
-    acikYaz({ anahtar, sutun, deger: hucreMetni(s, oku(t, sutun)) });
+    acikYaz({ anahtar, sutun, deger: hucreMetni(s, oku(t, sutun)), fare });
   };
 
   // Aynı yönde sonraki açılabilir hücre (kapalı hücreler atlanır); yoksa null.
@@ -93,7 +94,7 @@ export function useHucreDuzeni<T>({ satirlar, sutunlar, satirAnahtari, oku, yaz,
     const ad = `${etiket(t)} ${s.baslik}`;
     if (acik !== null && acik.anahtar === anahtar && acik.sutun === s.anahtar) {
       return (
-        <HucreGirdisi s={s} ad={ad} deger={acik.deger} hata={ek.hata}
+        <HucreGirdisi s={s} ad={ad} deger={acik.deger} hata={ek.hata} fare={acik.fare === true}
           yaz={(v) => { acikYaz((d) => (d === null ? d : { ...d, deger: v })); }}
           bitir={(yon) => { bitir({ anahtar, sutun: s.anahtar }, yon); }} />
       );
@@ -107,23 +108,25 @@ export function useHucreDuzeni<T>({ satirlar, sutunlar, satirAnahtari, oku, yaz,
     }
     const kapaliMi = kapali?.(t, s.anahtar) ?? false;
     if (!yazabilir || kapaliMi) return <span className="tc-dt-deger" data-kapali={kapaliMi ? '' : undefined} {...ortak}>{icerik}</span>;
+    const acilirMi = s.tur === 'secim' && s.acilir === true;
     const odakla = (el: HTMLButtonElement | null) => {
       const g = geriOdak.current;
       if (el !== null && g !== null && g.anahtar === anahtar && g.sutun === s.anahtar) { geriOdak.current = null; el.focus(); }
     };
     return (
-      <button ref={odakla} type="button" className="tc-dt-deger" {...ortak} onClick={() => { ac(anahtar, s.anahtar); }}
+      <button ref={odakla} type="button" className="tc-dt-deger" {...ortak} data-acilir={acilirMi ? '' : undefined} aria-haspopup={acilirMi ? 'listbox' : undefined}
+        onClick={(o) => { ac(anahtar, s.anahtar, o.detail > 0); }}
         aria-label={`${ad}: ${metin === '' ? 'boş' : metin}${ek.degisti ? ', değişti' : ''}${ek.hata === undefined ? '' : `. ${ek.hata}`}`}>
-        {icerik}
+        {acilirMi ? <><span className="tc-dt-metin">{icerik}</span><Simge ad="down" boyut="k" /></> : icerik}
       </button>
     );
   };
 
-  return { hucre, ac, kapat: () => { son.current = null; acikYaz(null); }, acik: acik === null ? null : { anahtar: acik.anahtar, sutun: acik.sutun } };
+  return { hucre, ac: (anahtar, sutun) => { ac(anahtar, sutun); }, kapat: () => { son.current = null; acikYaz(null); }, acik: acik === null ? null : { anahtar: acik.anahtar, sutun: acik.sutun } };
 }
 
-function HucreGirdisi({ s, ad, deger, hata, yaz, bitir }: {
-  s: DuzenSutunu; ad: string; deger: string; hata: string | undefined; yaz: (v: string) => void; bitir: (yon: Bitis) => void;
+function HucreGirdisi({ s, ad, deger, hata, fare, yaz, bitir }: {
+  s: DuzenSutunu; ad: string; deger: string; hata: string | undefined; fare: boolean; yaz: (v: string) => void; bitir: (yon: Bitis) => void;
 }) {
   const ref = useRef<HTMLTextAreaElement & HTMLInputElement>(null);
   const liste = useId();
@@ -146,6 +149,7 @@ function HucreGirdisi({ s, ad, deger, hata, yaz, bitir }: {
     className: 'tc-dt-girdi', 'aria-label': ad, value: deger, 'aria-invalid': hata === undefined ? undefined : true,
     onKeyDown: tus, onBlur: () => { bitir('cik'); },
   };
+  if (s.tur === 'secim' && s.acilir === true) return <HucreListesi s={s} ad={ad} deger={deger} hata={hata} fare={fare} yaz={yaz} tus={tus} bitir={bitir} />;
   if (s.tur === 'secim') {
     return (
       <>
@@ -157,6 +161,36 @@ function HucreGirdisi({ s, ad, deger, hata, yaz, bitir }: {
   return (
     <textarea ref={ref} {...ortak} rows={s.tur === 'uzun' ? 3 : 1} inputMode={s.tur === 'sayi' ? 'decimal' : undefined}
       onChange={(o) => { yaz(o.target.value); }} />
+  );
+}
+
+// Açılır seçim hücresi: tarayıcının kendi listesi (dokunmatikte tam ekran seçici). Değer başlıktır; eşleme `bitir`de yazılı
+// hücreyle aynı yoldan (secenekEsle) yapılır. Fareyle açılınca liste de hemen açılır (tek dokunuş); klavyeyle gelince kutu odakta
+// kalır, liste Alt+Aşağı ya da Boşluk ile açılır (açık liste Tab'ı yutar, gezinti kesilmesin).
+function HucreListesi({ s, ad, deger, hata, fare, yaz, tus, bitir }: {
+  s: DuzenSutunu; ad: string; deger: string; hata: string | undefined; fare: boolean; yaz: (v: string) => void;
+  tus: (o: KeyboardEvent<HTMLElement>) => void; bitir: (yon: Bitis) => void;
+}) {
+  const ref = useRef<HTMLSelectElement>(null);
+  useEffect(() => {
+    const g = ref.current;
+    if (!g) return;
+    g.focus();
+    g.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
+    if (fare) {
+      try { g.showPicker(); } catch { /* tarayıcı izin vermezse kutu odakta kalır */ }
+    }
+    // Yalnız ilk çizimde: liste açıkken yeniden açılmaz.
+  }, []);
+  const secenekler = s.secenekler ?? [];
+  const bilinen = deger === '' || secenekler.some((x) => x.baslik === deger);
+  return (
+    <select ref={ref} className="tc-dt-girdi" data-acilir="" aria-label={ad} value={deger} aria-invalid={hata === undefined ? undefined : true}
+      onKeyDown={tus} onBlur={() => { bitir('cik'); }} onChange={(o) => { yaz(o.target.value); }}>
+      <option value="">—</option>
+      {bilinen ? null : <option value={deger}>{deger}</option>}
+      {secenekler.map((x) => <option key={x.deger} value={x.baslik}>{x.baslik}</option>)}
+    </select>
   );
 }
 

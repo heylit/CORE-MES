@@ -2,16 +2,17 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type {
   IsMerkezleriCevabi, KapasiteKaynagi, KisiSecenekleriCevabi, SurumluIstasyon, IstasyonGovdesi,
-  IstasyonTipi, SayimKaynagi,
+  IstasyonTipi,
 } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { Girdi, IsaretKutusu, OnayPenceresi, Secim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
-import { KAPASITE_KAYNAGI_SECENEKLERI, SAYIM_KAYNAGI_SECENEKLERI, TIP_SECENEKLERI } from './etiketler.ts';
+import { KAPASITE_KAYNAGI_SECENEKLERI, TIP_SECENEKLERI } from './etiketler.ts';
 import { KayitPenceresi } from './KayitPenceresi.tsx';
 import { KisiPaneli } from './KisiPaneli.tsx';
 import { PlanAyariOzeti } from './PlanAyariOzeti.tsx';
+import { UretimKaynagiAlani } from './UretimKaynagiAlani.tsx';
 import { useKayitIslemleri } from './kayitIslemleri.ts';
 
 export function IstasyonFormu({ kayit, kapat }: { kayit: SurumluIstasyon | null; kapat: () => void }) {
@@ -23,8 +24,6 @@ export function IstasyonFormu({ kayit, kapat }: { kayit: SurumluIstasyon | null;
   const [kapasiteKaynagi, kapasiteKaynagiYaz] = useState<KapasiteKaynagi | ''>(kayit?.kapasiteKaynagi ?? '');
   const [aktif, aktifYaz] = useState(kayit?.aktif ?? true);
   const [uretimAlani, uretimAlaniYaz] = useState(kayit?.uretimAlani ?? false);
-  // 3760: üretim kaynağı yalnız SmartES > Geçiş'ten değişir (makine başına, zaman damgalı); burada salt okunur görünür ve gövdeye girmez.
-  const sayimKaynagi: SayimKaynagi = kayit?.sayimKaynagi ?? 'terminal';
   const [silOnayi, silOnayiYaz] = useState(false);
   const { kaydet, sil, hata, mesgul } = useKayitIslemleri('/istasyonlar', kapat);
   const kisiler = useQuery({
@@ -91,14 +90,10 @@ export function IstasyonFormu({ kayit, kapat }: { kayit: SurumluIstasyon | null;
         <IsaretKutusu etiket="Aktif" checked={aktif} onChange={(o) => aktifYaz(o.target.checked)} />
         {/* Stok yalnız işaretli istasyonda üretim alanı konumu açar (SH5 b). */}
         <IsaretKutusu etiket="Üretim alanı" checked={uretimAlani} onChange={(o) => uretimAlaniYaz(o.target.checked)} />
-        <Girdi
-          etiket="Üretim kaynağı"
-          readOnly
-          value={SAYIM_KAYNAGI_SECENEKLERI.find((x) => x.deger === sayimKaynagi)?.baslik ?? sayimKaynagi}
-          ipucu={`${sayimKaynagi === 'smartes'
-            ? 'Hareket, sağlam sayım, hurda ve duruş SmartES’ten gelir; terminalde bu düğmeler kapalıdır. Makine kendi kaynağını seçebilir.'
-            : 'Operatör işi Üretim Terminali’nde başlatır, sayar ve bitirir.'} Kaynak SmartES > Geçiş’ten değişir.`}
-        />
+        {kayit && (
+          <UretimKaynagiAlani istasyonId={kayit.id} makineId={null} kod={kayit.kod}
+            kaynak={kayit.sayimKaynagi ?? 'terminal'} elle={kayit.elleGiris ?? true} istasyonKaynagi={null} />
+        )}
         {kayit && <div className="tc-form-tam"><GecmisDugmesi kayitlar={[{ tablo: 'istasyon', anahtar: { id: kayit.id } }]} /></div>}
       </KayitPenceresi>
       <OnayPenceresi

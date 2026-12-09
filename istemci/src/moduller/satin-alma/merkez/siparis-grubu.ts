@@ -4,8 +4,9 @@ import type { SiparisSatiri } from './calc.ts';
 // burası düğmeyi boşuna basılmaz kılar ve nedenini söyler.
 export const SIPARIS_GRUBU_EN_AZ = 2;
 export const SIPARIS_GRUBU_EN_COK = 20;
-// Grup kartında ve gruplama bildiriminde: grubun tek Logo fişi sonraki dilimdedir (D2b).
-export const GRUP_LOGO_NOTU = "Gruptaki sipariş Logo'ya tek başına gitmez; grubun Logo fişi sonraki sürümde. Gerekirse Ayır.";
+// Grup kartında ve gruplama bildiriminde (4217 D2b): Logo'ya grup kendi numarasıyla tek fiş olarak gider.
+export const GRUP_LOGO_DURDU_NOTU = 'Gönderim kendiliğinden yeniden denenir; sorun sürerse grubu ayırıp siparişleri tek başına gönderin.';
+export const GRUP_LOGO_NOTU = "Gruptaki siparişler Logo'ya tek başına gitmez; grup kendi numarasıyla tek fiş olarak gider.";
 
 const ad = (s: Pick<SiparisSatiri, 'orderNo' | 'poNo'>): string => s.orderNo || s.poNo || 'Sipariş';
 
@@ -34,9 +35,12 @@ export function siparisGrubuNedeni(secilen: readonly SiparisSatiri[]): string | 
   return null;
 }
 
-/** Grup ayrılabilir mi: null evet. Logo'ya gönderilmiş (kuyrukta ya da kayıtlı) grup yalnız Logo iptal akışıyla kalkar. */
-export function grupAyirmaNedeni(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null }): string | null {
+/** Grup ayrılabilir mi: null evet. 4217 D2b-2: Logo'daki grup da ayrılır (önce fişi iptal edilir); ayırma sürerken ikinci istek yok.
+ *  Gönderimi başlamış grup ve teslimli üye sunucuda reddedilir (karar sunucuda). */
+export function grupAyirmaNedeni(g: { durum: 'acik' | 'iptal'; logoDurumu: string | null; logoIptalDurumu?: string | null }): string | null {
   if (g.durum === 'iptal') return 'Bu grup zaten ayrılmış.';
-  if (g.logoDurumu !== null) return "Logo'ya gönderilmiş grup buradan ayrılamaz; Logo iptal akışıyla kaldırılır.";
+  if (g.logoIptalDurumu === 'bekliyor') return "Ayırma sürüyor: Logo fişinin iptali bekleniyor.";
   return null;
 }
+/** Logo'daki grubun ayrılması iki aşamalıdır: onay penceresi ve bildirim bunu söyler. */
+export const logodaMi = (g: { logoDurumu: string | null }): boolean => g.logoDurumu === 'gonderildi';

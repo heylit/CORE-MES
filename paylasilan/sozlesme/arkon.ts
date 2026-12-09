@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { listeCevapSemasi, sayfaSorguAlanlari } from '../liste.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { kmOlcumGovdesi } from './kalite-merkezi-studyo.ts';
-import { makineDoluAyrintisi } from './uretim-emirleri.ts';
+import { OPERATOR_HAZIRLIK_TURLERI } from '../operator-hazirligi.ts';
+import { kuralGecisiEngeli, kuralGecisiSemasi, makineDoluAyrintisi } from './uretim-emirleri.ts';
 
 // Arkon MES, TMI içinde değiştirilmeden çalışır; kendi sunucu sözleşmesini istemcideki bağlantı katmanı bu uçlara çevirir.
 // Belge gövdeleri Arkon'un biçimidir ve TMI'de yorumlanmaz: olduğu gibi saklanır, olduğu gibi döner.
@@ -16,6 +17,8 @@ export const DOSYA_PARCASI = 512 * 1024;
 export const AZAMI_DOSYA = 200 * 1024 * 1024;
 const AZAMI_PARCA_SAYISI = Math.ceil(AZAMI_DOSYA / DOSYA_PARCASI);
 
+// Arkon belge ve kayıt okumasını açan sayfa işlemleri (biri yeter); Üretim akışının Gönderim satırları da bu listeyle (4248 G4c).
+export const ARKON_SAYFA_ISLEMLERI = ['sayfa.arkon', 'sayfa.uretim-terminali', 'sayfa.kuyruk'] as const;
 export const arkonRolu = z.enum(ARKON_ROLLERI);
 export const arkonDeposu = z.enum(ARKON_DEPOLARI);
 export const arkonKayitTuru = z.enum(ARKON_KAYIT_TURLERI);
@@ -86,6 +89,10 @@ export const kayitEkleGovdesi = z.object({ satirlar: z.array(kayitSatiri).min(1)
 // "<kişi> <iş> başlattı, önce durdurulmalı" diye sorar; onay `makineDevralGovdesi` ile gelir. Aynı işin kendi makinesinde başlaması devralınamaz,
 // bu alan o ret için dolmaz.
 export const makineDoluRedAyrintisi = z.object({ devralEmirId: z.number().int().positive(), doluOlan: makineDoluAyrintisi });
+// 4213-2: "Sorarak geç" engeli; eylem pencerenin düğmesidir (başlat ya da devam et).
+export const kuralGecisiRedAyrintisi = z.object({
+  emirId: z.number().int().positive(), eylem: z.enum(['baslat', 'devam']), engeller: z.array(kuralGecisiEngeli).min(1),
+});
 // ARK-5 b: makineli istasyonda aynı iş başkasının açık çalışmasıyla sürerken reddedilen başlatma. Ekran "<adlar> çalışıyor, devralınsın mı?"
 // diye sorar; onay `calismaDevralGovdesi` ile gelir. İş durmaz; ötekilerin çalışması duraklatılmış olarak kapanır.
 export const calismaDevralRedAyrintisi = z.object({
@@ -97,6 +104,8 @@ export const kayitEkleCevabi = z.object({
   // tmiDurum: reddedilen durum kaydında işin TMI'deki hâli (Arkon durumu); ekran kendi gösterdiğini buna eşitler.
   reddedilen: z.array(z.object({
     cid: z.string(), ileti: z.string(), makineDolu: makineDoluRedAyrintisi.optional(), calismaDevral: calismaDevralRedAyrintisi.optional(),
+    // 4213-2: "Sorarak geç" kipli engeller; terminal gerekçe penceresini açar, gerekçeyle yeni başlatma kaydı yazar.
+    kuralGecisi: kuralGecisiRedAyrintisi.optional(),
     tmiDurum: z.enum(['running', 'paused', 'stopped', 'queued', 'done']).optional(),
   })),
   // TMI'nin yazdığı ama kullanıcıya söylenmesi gereken kayıtlar (insanlı istasyonda başkası da çalışıyor).
@@ -104,6 +113,11 @@ export const kayitEkleCevabi = z.object({
 });
 // cid: devralmayı doğuran reddedilmiş başlatma kaydı; devralma yazılınca o yansıma satırı çözülmüş sayılır.
 // durdurulanEmirId: makineyi tutan iş (`doluOlan.emir.id`); verilirse onun yeni hâli de istasyonun tabletlerine iletilir.
+// 4213-2: "Sorarak geç" engeline takılan başlatmanın gerekçeyle onayı. cid reddedilen başlatma kaydıdır; komut o kaydın makine ve kart
+// seçimiyle yeniden yürür, yazılınca yansıma çözülmüş sayılır. Gerekçe kartsız başlatma gerekçesinden ayrıdır.
+export const kuralGecisiOnayGovdesi = z.object({
+  emirId: z.number().int().positive(), cid: z.string().min(1).max(200), kuralGecisi: kuralGecisiSemasi,
+}).strict();
 export const makineDevralGovdesi = z.object({
   emirId: z.number().int().positive(), kullanimId: z.number().int().positive(), cid: z.string().min(1).max(200).optional(),
   durdurulanEmirId: z.number().int().positive().optional(),
@@ -111,6 +125,8 @@ export const makineDevralGovdesi = z.object({
   refakatPartisiId: z.number().int().positive().max(2147483647).optional(), kartsizGerekce: z.string().max(500).optional(),
   // 3771 a: yetkilinin telefondan verdiği kartsız başlatma izni.
   kartsizIzinId: z.number().int().positive().max(2147483647).optional(),
+  // 4213-2: "Sorarak geç" kipli engelin gerekçesi (kartsız gerekçeden ayrı).
+  kuralGecisi: kuralGecisiSemasi.optional(),
 }).strict();
 // cid: devralmayı doğuran reddedilmiş başlatma kaydı; devralma yazılınca o yansıma satırı çözülmüş sayılır.
 export const calismaDevralGovdesi = z.object({
@@ -233,8 +249,10 @@ export type YansimaSorgusu = z.input<typeof yansimaSorgusu>;
 export type YansimaSatiri = z.output<typeof yansimaSatiri>;
 export type YansimalarCevabi = z.output<typeof yansimalarCevabi>;
 export type MakineDoluRedAyrintisi = z.output<typeof makineDoluRedAyrintisi>;
+export type KuralGecisiRedAyrintisi = z.output<typeof kuralGecisiRedAyrintisi>;
 export type KayitEkleCevabi = z.output<typeof kayitEkleCevabi>;
 export type MakineDevralGovdesi = z.input<typeof makineDevralGovdesi>;
+export type KuralGecisiOnayGovdesi = z.input<typeof kuralGecisiOnayGovdesi>;
 export type CalismaDevralRedAyrintisi = z.output<typeof calismaDevralRedAyrintisi>;
 export type CalismaDevralGovdesi = z.input<typeof calismaDevralGovdesi>;
 export type YansimaYenidenCevabi = z.output<typeof yansimaYenidenCevabi>;
@@ -717,3 +735,47 @@ export const hazirlikMaddeleriCevabi = z.object({
 });
 export type HazirlikMaddeleriCevabi = z.output<typeof hazirlikMaddeleriCevabi>;
 export type HazirlikMaddesiOlayi = (typeof HAZIRLIK_MADDESI_OLAYLARI)[number];
+
+// 4272 (karar 07.12 madde 1, 2): "Sıradaki işe hazırlan" penceresindeki operatör hazırlığı. Liste istasyon türüne göredir (türde açık madde
+// yoksa genel liste, tür null); işaret iş emri düzeyinde son olaydır. Planlama hazırlığına bağlanmaz, başlatmayı durdurmaz.
+export const AZAMI_OPERATOR_HAZIRLIK_ISI = 50;
+export const operatorHazirlikMaddesi = z.object({
+  id: z.number().int().positive(),
+  ad: z.string(),
+  aciklama: z.string().nullable(),
+  simge: z.string(),
+  sira: z.number().int(),
+  acik: z.boolean(),
+  tur: z.enum(OPERATOR_HAZIRLIK_TURLERI).nullable(),
+  surum: z.number().int().positive(),
+});
+export type OperatorHazirlikMaddesi = z.output<typeof operatorHazirlikMaddesi>;
+const operatorHazirlikIsareti = z.object({
+  maddeId: z.number().int().positive(),
+  isaretli: z.boolean(),
+  // Son olayın kimliği: işaret yazarken beklenen olarak geri gelir (iki cihaz).
+  sonOlay: z.number().int().positive(),
+  kisi: z.string().nullable(),
+  zaman: zamanSemasi,
+});
+export type OperatorHazirlikIsareti = z.output<typeof operatorHazirlikIsareti>;
+export const operatorHazirligiSorgusu = z.object({
+  isEmriIdleri: z.string().regex(/^(\d{1,10}(,\d{1,10}){0,49})?$/, 'İş emri listesi geçersiz.')
+    .transform((x) => (x === '' ? [] : [...new Set(x.split(',').map(Number))])).pipe(z.array(z.number().int().positive().max(2147483647)).max(AZAMI_OPERATOR_HAZIRLIK_ISI)),
+});
+// Açık maddelerin hepsi (türlü ve genel) bir kez gelir; iş başına yalnız işaretler. Hangi listenin gösterileceğini paketin türü seçer.
+export const operatorHazirligiCevabi = z.object({
+  maddeler: z.array(operatorHazirlikMaddesi),
+  isler: z.array(z.object({ isEmriId: z.number().int().positive(), isaretler: z.array(operatorHazirlikIsareti) })),
+});
+export type OperatorHazirligiCevabi = z.output<typeof operatorHazirligiCevabi>;
+export const operatorHazirlikParametresi = z.object({ isEmriId: isEmriKimligi });
+export const operatorHazirlikIsaretleGovdesi = z.object({
+  maddeId: z.number().int().positive().max(2147483647),
+  isaretli: z.boolean(),
+  // Ekranın gördüğü son olay (yoksa null). Hâl zaten istenen ise yazılmaz (yeniden gönderim); başka cihaz değiştirdiyse 409.
+  beklenen: z.number().int().positive().max(2147483647).nullable(),
+});
+export type OperatorHazirlikIsaretleGovdesi = z.infer<typeof operatorHazirlikIsaretleGovdesi>;
+export const operatorHazirlikIsaretleCevabi = z.object({ isEmriId: z.number().int().positive(), isaretler: z.array(operatorHazirlikIsareti) });
+export type OperatorHazirlikIsaretleCevabi = z.output<typeof operatorHazirlikIsaretleCevabi>;

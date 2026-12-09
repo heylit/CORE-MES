@@ -25,3 +25,6 @@ export { pakettekiOzet } from './yardimci-surumu.ts';
 export { YENILEME_KAYDI, yenilemeKaydiSemasi, yenilemeKaydiYolu, type YenilemeKaydi } from './yardimci-yenileme.ts';
 // 3315 madde 7: proje değişti olayı (sunucu/kablolama.ts bağlar); duran proje yeniden sıraya girer.
 export { projeDegisti as logoProjesiDegisti } from './proje.ts';
+// 4217 D2b (Risk 7): satın alma sipariş grubu kurulurken sipariş için Logo giden izi (niyet, deneme ya da kayıt) var mı; varsa gönderim
+// başlamıştır, sipariş gruplanmaz. Bağı kablolama kurar (satın alma logo'yu ithal etmez).
+export { logoGidenIzleri } from './servis.ts';

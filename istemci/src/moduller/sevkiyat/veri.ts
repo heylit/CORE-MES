@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AracCevabi, AracGovdesi, ElleKalemGovdesi, AracGuncelleGovdesi, AraclarCevabi, AramaCevabi, KonumOnerisiCevabi, BekleyenBolCevabi, BekleyenBolGovdesi, BekleyenlerCevabi, DagitGovdesi, FirmaAramaCevabi, GunPlaniCevabi, HaritaCevabi, IsBelgeNoGovdesi, IsCevabi, IsDurumuGovdesi, IsGovdesi, IsGuncelleGovdesi,
   KaydetGovdesi, KalemCevabi, NoktaCevabi, NoktaGovdesi, NoktaGuncelleGovdesi, NoktalarCevabi, SerbestBirakCevabi, SerbestBirakGovdesi, Tasima, TekRotaCevabi,
-  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi,
+  SoforKimligiDurumu, TrafikCevabi, TumIslerCevabi, HaftaCevabi,
 } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { IrsaliyeGonderimDurumuCevabi } from '#paylasilan/sozlesme/logo.ts';
 import type { DepoCikisCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -86,6 +86,7 @@ export function usePlanKomutu(tarih: string) {
     mutationFn: (komut: PlanKomutu) => (komut.tur === 'onayla' || komut.tur === 'onayi-kaldir' ? korumaliPost<GunPlaniCevabi> : api.post<GunPlaniCevabi>)(`/sevkiyat/planlar/${tarih}/${komut.tur}`, komut.govde),
     onSuccess: (plan, komut) => {
       istemci.setQueryData(anahtarlar.gunPlani(tarih), plan);
+      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'hafta'] });
       // G7: onay (ve kaldırılması) işlerin kalemlerini depoya düşürür ya da geri alır; Yükle adımı eski "Hazır değil"i göstermesin.
       if (komut.tur === 'onayla' || komut.tur === 'onayi-kaldir') void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'tum-isler'] });
     },
@@ -113,6 +114,7 @@ export function useIsKomutu() {
               : api.post<IsCevabi>(`/sevkiyat/isler/${komut.id}/guncelle`, komut.govde),
     onSuccess: (_c, komut) => {
       void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'plan'] });
+      void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'hafta'] });
       if (komut.tur === 'durum') void istemci.invalidateQueries({ queryKey: ['sevkiyat', 'urun-sevkleri'] });
       if (komut.tur === 'ise-cevir') void istemci.invalidateQueries({ queryKey: anahtarlar.bekleyenler });
     },
@@ -140,6 +142,12 @@ export function useBekleyenBol() {
 }
 
 // Tüm işler (960): aday ve kalemler; açık kalem aralıktan bağımsız gelir, aralık bitenleri ve adayları süzer.
+// 4316: haftanın yedi günü; baslangic haftanın pazartesisidir (sunucu da öyle hesaplar).
+export const useHafta = (baslangic: string) =>
+  useQuery({
+    queryKey: anahtarlar.hafta(baslangic), placeholderData: (onceki) => onceki,
+    queryFn: () => api.get<HaftaCevabi>(`/sevkiyat/hafta?baslangic=${baslangic}`),
+  });
 export const useTumIsler = (baslangic: string, bitis: string) =>
   useQuery({
     queryKey: anahtarlar.tumIsler(baslangic, bitis), placeholderData: (onceki) => onceki,
@@ -162,7 +170,7 @@ export function useKalemKomutu() {
         : komut.tur === 'tasima' ? api.post<KalemCevabi>(`/sevkiyat/kalemler/${komut.kalemId}/tasima`, { tasima: komut.tasima })
           : korumaliPost<TumIslerCevabi>(`/sevkiyat/isler/${komut.isId}/${komut.tur}`),
     onSuccess: () => {
-      for (const anahtar of [['sevkiyat', 'tum-isler'], anahtarlar.bekleyenler, ['sevkiyat', 'plan']]) void istemci.invalidateQueries({ queryKey: anahtar });
+      for (const anahtar of [['sevkiyat', 'tum-isler'], anahtarlar.bekleyenler, ['sevkiyat', 'plan'], ['sevkiyat', 'hafta']]) void istemci.invalidateQueries({ queryKey: anahtar });
     },
   });
 }

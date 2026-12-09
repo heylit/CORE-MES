@@ -17,6 +17,7 @@ import {
 import { ISTASYON_YAZMA_ISLEMLERI } from '#paylasilan/islemler.ts';
 import { takimOmurleriCevabi } from '#paylasilan/sozlesme/istasyonlar.ts';
 import { planAnaliziCevabi } from '#paylasilan/sozlesme/plan-analiz.ts';
+import { dunkuPlanCevabi, dunkuPlanSorgusu } from '#paylasilan/sozlesme/plan-dunle.ts';
 import { emirParametresi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
   atolyeKomutuCevabi, ekMesaiEkleGovdesi, isTasiGovdesi, isTasiOnizlemeSorgusu, isTasiOnizlemesiCevabi, olayEkleGovdesi, planaAlGovdesi, planaAlOnizlemeSorgusu,
@@ -27,6 +28,7 @@ import { PLAN_OKUMA_ISLEMLERI } from './kurallar.ts';
 import { ekMesaiyiEkle, emriPlanaAl, isiTasi, isTasiOnizlemesi, olayiEkle, planaAlOnizlemesi } from './atolye-komutlari.ts';
 import { calismaGeriAl, calismaOnizlemesi, calismaTaslagi, calismayiCanliyaAl, calismayiOnayaGonder, canliFarki, tabanVeCanli, taslaktanCalismaya } from './calisma-plani.ts';
 import { degerlendirmeBaslat, degerlendirmeDurumu } from './degerlendirme.ts';
+import { dunkuPlan } from './dunle.ts';
 import { taslagim, taslagiUygula, taslakDegerlendirmesi, taslakDiz, taslakGeriAl, taslakKomutuEkle, taslaktanVazgec } from './taslak.ts';
 import { grupSaatMaliyetleri } from './grup-saat-maliyeti.ts';
 import { mesaiGrupSirasi, mesaiMaliyeti, mesaiSaatDegerleri } from './mesai-maliyeti.ts';
@@ -245,6 +247,9 @@ export const uclar = [
   // işleyicide aranır: iki okumanın birleşimi yetkiyi genişletmez.
   uc({ yontem: 'GET', yol: '/plan/planlama-calismasi/canli-farki', yetki: PLANLAMA_OKUR, cevap: canliFarkiCevabi,
     isle: ({ db, kullanici }) => canliFarki(db, kullanici) }),
+  // 4236 K4: seçilen andaki onaylı plan ve sonrasındaki canlıya almalar (Kokpit "Dünle karşılaştır"); canli-farki gibi iki aşamalı yetki.
+  uc({ yontem: 'GET', yol: '/plan/planlama-calismasi/dunku-plan', yetki: PLANLAMA_OKUR, sorgu: dunkuPlanSorgusu, cevap: dunkuPlanCevabi,
+    isle: ({ db, kullanici, sorgu }) => dunkuPlan(db, kullanici, sorgu.an) }),
   // 505 a, 506 a: taban ve son canlı plan, sayfanın anahtarlarıyla; GET /plan'ın yetkisiyle. Sayfanın kimliği yalnız çalışmayı okuyabilene çevrilir.
   uc({ yontem: 'GET', yol: '/plan/projeler/:projeId/plan-gerceklesen', yetki: PROJEYI_OKUR, parametre: projePlaniParametresi, cevap: projePlaniCevabi,
     isle: ({ db, parametre }) => projePlani(db, parametre.projeId) }),

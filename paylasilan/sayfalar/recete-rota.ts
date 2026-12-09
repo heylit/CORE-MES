@@ -14,7 +14,6 @@ export const RECETE_ROTA_IKINCI_MENU = {
   cerceveli: true,
   gruplar: [
     { baslik: 'Reçete ve Rota', maddeler: [
-      { anahtar: 'orders', baslik: 'Üretim emirleri', yol: '/recete-rota', simge: 'list', islem: 'sayfa.recete-rota' },
       { anahtar: 'schema', baslik: 'Ürün ve rotalar', yol: '/recete-rota/schema', simge: 'layers', islem: 'sayfa.recete-rota' },
       { anahtar: 'sureler', baslik: 'Süreler', yol: '/recete-rota/sureler', simge: 'clock', islem: 'sayfa.recete-rota' },
       // 3273 a: hazır rota şablonları; okuma rota okuyan herkesin, yazma rota.sablon-yaz.

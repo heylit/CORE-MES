@@ -12,6 +12,7 @@ import {
 } from './kurallar.ts';
 import { hucreKoy, IsiSayfasi, yazici, type Acilim, type FormTanimi, type Hucre, type IsiBos, type IsiSatiri, type IsiVerisi } from './ortak.tsx';
 import { isAdi, useEmirNo, type EmirNo } from '../ortak/emir-no.ts';
+import { KOKPITTE_GOSTER_NOTU, kokpitteGoster } from '../kokpitte.ts';
 
 interface Satir { f: FasoncuBilgisi; L: FasonIsi[]; kotu: number; ak: Record<string, FasonIsi[]> }
 interface Hazirlik { I: Map<string, IsTanimi>; L: FasonIsi[] }
@@ -68,12 +69,12 @@ export function fasonIsisi(c: PlanlamaCalismasi, h: Hazirlik): IsiVerisi<Satir> 
 
 export function FasonPlani(o: PlanlamaEkranOzellikleri) {
   const emirNo = useEmirNo(o.depo.receteRotaKaydi, o.depo.durum?.emirler);
-  return <FasonPlaniGorunumu c={o.calisma} komut={o.komut} planYaz={o.yetki.planYaz} maliyetOku={o.yetki.maliyetOku} git={o.git} emirNo={emirNo} />;
+  return <FasonPlaniGorunumu c={o.calisma} komut={o.komut} planYaz={o.yetki.planYaz} maliyetOku={o.yetki.maliyetOku} kokpitte={(j) => { kokpitteGoster(o, j); }} emirNo={emirNo} />;
 }
 
-// Satın Alma'nın sayfası (546 a) aynı görünümü daraltılmış çalışmayla, yazmasız çizer: git null ise planlamaya geçiş seçeneği çıkmaz.
-export function FasonPlaniGorunumu({ c, komut, planYaz, maliyetOku, git, emirNo = (j) => j }: {
-  c: PlanlamaCalismasi | null; komut: CalismaKomutu | null; planYaz: boolean; maliyetOku: boolean; git: PlanlamaEkranOzellikleri['git'] | null; emirNo?: EmirNo;
+// Satın Alma'nın sayfası (546 a) aynı görünümü daraltılmış çalışmayla, yazmasız çizer: kokpitte null ise planlamaya geçiş seçeneği çıkmaz.
+export function FasonPlaniGorunumu({ c, komut, planYaz, maliyetOku, kokpitte, emirNo = (j) => j }: {
+  c: PlanlamaCalismasi | null; komut: CalismaKomutu | null; planYaz: boolean; maliyetOku: boolean; kokpitte: ((siparis: string) => void) | null; emirNo?: EmirNo;
 }) {
   const H = useMemo(() => fasonHazirligi(c), [c]);
   const V = useMemo(() => (c && H ? fasonIsisi(c, H) : { bos: 'Plan kurulunca fasona giden işler burada gün gün görünür.' }), [c, H]);
@@ -101,7 +102,7 @@ export function FasonPlaniGorunumu({ c, komut, planYaz, maliyetOku, git, emirNo 
         : `${r.ad} ${gAd}: iş yok.`,
       bilgi: ak.slice(0, 4).map((z) => [isAdi(emirNo, z.id, z.r.job), `${fasonDurumu(z)[0]} · dönüş ${gunYaz(D, z.T ?? z.r.C)}`]),
       formlar: F?.termin ? ak.slice(0, 3).map((z) => ({ tanim: { ...(F.termin as FormTanimi), ad: `${isAdi(emirNo, z.id, z.r.job)} dönüş tarihi` }, deg: { is: z.id }, etki: 'Girilen gün kesin süre sayılır; plan onu kullanır.' })) : [],
-      secenekler: x && git ? [{ ad: `${emirNo(x.r.job)} çizelgede`, etki: 'Planlama motorunun tezgâh çizelgesine gider.', simge: 'gantt', yap: () => { git('plan'); } }] : [],
+      secenekler: x && kokpitte ? [{ ad: `${emirNo(x.r.job)} Kokpit'te`, etki: KOKPITTE_GOSTER_NOTU, simge: 'target', yap: () => { kokpitte(x.r.job); } }] : [],
       kilitli: ak.length > 0 && !yazabilir,
     };
   };

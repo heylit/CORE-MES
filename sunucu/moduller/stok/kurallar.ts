@@ -2034,3 +2034,16 @@ export const fasonGkkKaynagi = (uretimEmriId: number, opNo: number): string => `
 // Stok miktarının adedi: adet başına miktar (dönen kartın biriminde) bilinmiyorsa null.
 export const fasonAdedi = (miktar: bigint, adetBasina: bigint | null): number | null =>
   adetBasina === null || adetBasina <= 0n ? null : Number(miktar / adetBasina);
+
+// 4282 (Risk p6): emrin ayrılanı partilere adet oranında paylaştırılır. Pay malzemenin stok birimi hassasiyetindedir (adet biriminde tam
+// sayı, diğerinde binde bir); yuvarlamadan artan son paya eklenir, toplam ayrılanı aşmaz ve eksik bırakmaz. Ağırlığı 0 olan pay 0'dır.
+export function rezervePaylari(miktar: bigint, agirliklar: readonly number[], tamSayi: boolean): bigint[] {
+  const toplam = agirliklar.reduce((t, a) => t + BigInt(a), 0n);
+  if (toplam <= 0n || miktar <= 0n) return agirliklar.map(() => 0n);
+  const adim = tamSayi ? 1000n : 1n;
+  const paylar = agirliklar.map((a) => ((miktar * BigInt(a)) / toplam / adim) * adim);
+  let son = -1;
+  agirliklar.forEach((a, i) => { if (a > 0) son = i; });
+  paylar[son] = paylar[son]! + miktar - paylar.reduce((t, p) => t + p, 0n);
+  return paylar;
+}

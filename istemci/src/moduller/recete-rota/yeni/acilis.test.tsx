@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, screen, waitFor } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { json, OKUYAN, rrAc, SAYFASIZ, sunucuKur, YONETICI } from './test-ortak.tsx';
 
@@ -21,19 +21,16 @@ describe('Reçete ve Rota adresle açılış: izinli', () => {
     expect(await screen.findByRole('searchbox', { name: 'Ürün ara' })).toBeTruthy();
   });
 
-  it('3039: Üretim emirleri bölümünde yeni emir formu yoktur; ?yeni=1 bölümü salt gösterimle açar (komut Üretim Emirleri\'ne gider)', async () => {
+  // 4287 a: Reçete ve Rota'da emir bölümü yoktur; kök Ürün ve rotalar'ı açar, eski emir bağlantıları Üretim Emirleri'ne gider.
+  it('4287: kök adres Ürün ve rotalar\'ı açar; emir bölümü yoktur, eski emir bağlantısı Üretim Emirleri\'ne gider', async () => {
     sunucuKur(YONETICI);
-    rrAc('/recete-rota?yeni=1');
-    await screen.findByRole('region', { name: 'Üretim emirleri' });
-    expect(screen.queryByRole('button', { name: 'Yeni emir formunu kapat' })).toBeNull();
-    expect(screen.queryByRole('region', { name: 'Yeni üretim emri' })).toBeNull();
-  });
-
-  it('?kayit= seçili emri açar', async () => {
+    rrAc('/recete-rota');
+    expect(await screen.findByRole('region', { name: 'Ürün ve rotalar' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Üretim emirleri' })).toBeNull();
+    cleanup();
     sunucuKur(YONETICI);
     rrAc('/recete-rota?kayit=61');
-    const bolge = await screen.findByRole('region', { name: 'Üretim emirleri' });
-    await waitFor(() => { expect(bolge.querySelector('tr[data-satir="61"][data-acik]')).not.toBeNull(); });
+    expect(await screen.findByText('Gidilen adres: /uretim-emirleri/61')).toBeTruthy();
   });
 
   it('?yeni=sartname ve ?yeni=talimat kendi sekmesinin yeni penceresini açar', async () => {
@@ -68,11 +65,6 @@ describe('Reçete ve Rota adresle açılış: reddedilen', () => {
     rrAc('/recete-rota/schema?yeni=1');
     await screen.findByRole('region', { name: 'Ürün ve rotalar' });
     expect(screen.queryByRole('searchbox', { name: 'Ürün ara' })).toBeNull();
-    cleanup();
-    sunucuKur(OKUYAN);
-    rrAc('/recete-rota?yeni=1');
-    await screen.findByRole('region', { name: 'Üretim emirleri' });
-    expect(screen.queryByRole('button', { name: /Yeni emir formunu kapat|Yeni üretim emri/ })).toBeNull();
     cleanup();
     sunucuKur(YONETICI, { yazmalar: KUTUPHANE });
     rrAc('/proses/sartnameler?yeni=sartname');

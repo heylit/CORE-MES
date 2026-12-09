@@ -138,7 +138,7 @@ describe('recete-rota rota dilimi (gerçek PostgreSQL)', () => {
     const [s1, s2, s3] = rev.data.steps;
     assert.deepEqual(s1, {
       id: `${String(urun)}-o10`, opNo: 10, seq: 10, opId: String(tipId), name: 'Birinci', stationId: String(istA), machineId: String(makineA), kisiId: null, fasonId: null, fason: false, terminGun: null,
-      setup: 10, proc: 3, chg: 1, cycle: 4, dep: 'bagimli', depQty: null, rejectPct: 2, split: 'bol', minLot: 5, resetup: false, hazirlik: 0, ayarli: true, ayarDk: 10, ilkParca: 'yok', kontrolTuru: 'gkk', muayeneSuresiSaat: null, dal: null, birlesen: [], adetCarpani: null, cevrimdeParca: 1, ciktiId: null, onculler: null,
+      setup: 10, proc: 3, chg: 1, cycle: 4, dep: 'bagimli', depQty: null, rejectPct: 2, split: 'bol', minLot: 5, resetup: false, hazirlik: 0, ayarli: true, ayarDk: 10, ilkParca: 'yok', kontrolTuru: 'gkk', muayeneSuresiSaat: null, kontrolDisi: false, dal: null, birlesen: [], adetCarpani: null, cevrimdeParca: 1, ciktiId: null, onculler: null,
       alts: [String(istB)], altTimes: { [String(istB)]: { setup: 5, cycle: 6 } },
       digerAdaylar: [{ tur: 'makine', id: String(makineB), setup: 0, proc: 7, chg: null, cycle: 7 }],
       ins: [{ itemId: String(hammadde), qty: 2, scrap: 5 }], outs: [{ itemId: String(yanUrun), qty: 0.5, kind: 'yan' }],
@@ -288,9 +288,9 @@ describe('recete-rota rota dilimi (gerçek PostgreSQL)', () => {
   test('RRR-6 (2681, Veri V2): firmasız fason adım fason true ve fasonId null çevrilir ("null" metni yok); firmalı fason firmasıyla', () => {
     const adim = (opNo: number, kaynak: DurumRotaAdimi['kaynak']): DurumRotaAdimi => ({
       opNo, operasyonTipiId: 1, ad: 'Kaplama', kaynak, terminGun: 5, ayarSuresiDk: null, birimSureDk: null, islemSuresiDk: null, degisimSuresiDk: null,
-      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: '0', makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, kontrolTuru: 'gkk', muayeneSuresiSaat: null, hazirlikDk: null,
+      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: '0', makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, kontrolTuru: 'gkk', muayeneSuresiSaat: null, kontrolDisi: false, hazirlikDk: null,
       ayar: false, ayarDk: null, ilkParca: 'her_kurulum', adaylar: [], bilesenler: [], yanUrunler: [], dal: null, adetCarpani: null, birlesen: [], onculler: null,
-      ciktiMalzemeId: null, ciktiYazili: false,
+      ciktiMalzemeId: null, ciktiYazili: false, girisKonumId: null, cikisKonumId: null,
     });
     const r = rotaDilimiCevir([{
       id: 1, malzemeId: 2, harf: 'A', durum: 'yururlukte', surum: 1, aciklama: null, acilma: '2030-01-01T00:00:00.000Z', onaylama: null, yururlugeAlma: null,
@@ -299,6 +299,38 @@ describe('recete-rota rota dilimi (gerçek PostgreSQL)', () => {
     const [a, b] = r.routes['2']!.steps;
     assert.deepEqual([a?.fason, a?.fasonId, a?.stationId, a?.machineId, a?.terminGun], [true, null, null, null, 5]);
     assert.deepEqual([b?.fason, b?.fasonId], [true, '7']);
+  });
+
+  test('4298 D1b: dış kontrol adımı ekrana bayrağıyla gelir; istasyon, makine ve firma yok, bekleme günü terminGun', () => {
+    const adim = (opNo: number, kontrolDisi: boolean, terminGun: number | null): DurumRotaAdimi => ({
+      opNo, operasyonTipiId: 1, ad: 'Kalite', kaynak: null, terminGun, ayarSuresiDk: null, birimSureDk: null, islemSuresiDk: null, degisimSuresiDk: null,
+      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: '0', makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, kontrolTuru: 'gkk', muayeneSuresiSaat: null, kontrolDisi, hazirlikDk: null,
+      ayar: false, ayarDk: null, ilkParca: 'her_kurulum', adaylar: [], bilesenler: [], yanUrunler: [], dal: null, adetCarpani: null, birlesen: [], onculler: null,
+      ciktiMalzemeId: null, ciktiYazili: false, girisKonumId: null, cikisKonumId: null,
+    });
+    const r = rotaDilimiCevir([{
+      id: 1, malzemeId: 2, harf: 'A', durum: 'yururlukte', surum: 1, aciklama: null, acilma: '2030-01-01T00:00:00.000Z', onaylama: null, yururlugeAlma: null,
+      geriGondermeNedeni: null, rotaId: 1, rotaStandart: true, adimlar: [adim(10, true, 3), adim(20, true, null), adim(30, false, null)],
+    }], new Map());
+    assert.deepEqual(r.routes['2']!.steps.map((x) => [x.kontrolDisi, x.fason, x.fasonId, x.stationId, x.machineId, x.terminGun]),
+      [[true, false, null, null, null, 3], [true, false, null, null, null, null], [false, false, null, null, null, null]]);
+  });
+
+  test('4248 R: adımın giriş ve çıkış yeri ekrana kimlik metniyle gelir; boş yerde alan yok (ekran göndermez, sunucu korur)', () => {
+    const adim = (opNo: number, girisKonumId: number | null, cikisKonumId: number | null): DurumRotaAdimi => ({
+      opNo, operasyonTipiId: 1, ad: 'Tornalama', kaynak: null, terminGun: null, ayarSuresiDk: null, birimSureDk: null, islemSuresiDk: null, degisimSuresiDk: null,
+      bagimlilik: 'bekleyen', devirAdedi: null, firePayiYuzde: '0', makineKullanimi: 'tek', enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, kontrolTuru: 'gkk', muayeneSuresiSaat: null, kontrolDisi: false, hazirlikDk: null,
+      ayar: false, ayarDk: null, ilkParca: 'her_kurulum', adaylar: [], bilesenler: [], yanUrunler: [], dal: null, adetCarpani: null, birlesen: [], onculler: null,
+      ciktiMalzemeId: null, ciktiYazili: false, girisKonumId, cikisKonumId,
+    });
+    const r = rotaDilimiCevir([{
+      id: 1, malzemeId: 2, harf: 'A', durum: 'yururlukte', surum: 1, aciklama: null, acilma: '2030-01-01T00:00:00.000Z', onaylama: null, yururlugeAlma: null,
+      geriGondermeNedeni: null, rotaId: 1, rotaStandart: true, adimlar: [adim(10, 501, null), adim(20, null, 502), adim(30, null, null)],
+    }], new Map());
+    const [a, b, c] = r.routes['2']!.steps;
+    assert.deepEqual([a?.girisYeriId, 'cikisYeriId' in a!], ['501', false]);
+    assert.deepEqual(['girisYeriId' in b!, b?.cikisYeriId], [false, '502']);
+    assert.deepEqual(['girisYeriId' in c!, 'cikisYeriId' in c!], [false, false]);
   });
 
   test('3320 a (T2-T4, T6, T7, K6): ara adımın çıktı kartı kaydedilir, ekrana ciktiId ile gelir, yeni taslağa kopyalanır; kural ihlali reddedilir', async () => {

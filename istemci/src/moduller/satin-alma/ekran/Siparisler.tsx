@@ -38,6 +38,8 @@ const GRUPLAR: TabloGrupSecenegi<SiparisSatiri>[] = [
 ];
 
 function logoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
+  // 4247 a: gruptaki sipariş Logo'ya tek başına gitmez; kendi kalan kuyruk durumu yerine grubun durumu yazılır.
+  if (s.grup?.logo) return grupLogoDurumu(s);
   const l = s.logo;
   if (!l) return null;
   if (l.iptalDurumu === 'gonderildi') return ['pasif', 'İptal edildi', l.kayitNo ?? ''];
@@ -49,6 +51,14 @@ function logoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
   if (l.durum === 'gonderildi') return [LOGO_DURUM_TONU.logoda, LOGO_DURUM_ADI.logoda, l.kayitNo ?? ''];
   if (l.durum === 'hata') return [LOGO_DURUM_TONU.durdu, LOGO_DURUM_ADI.durdu, l.hata ?? ''];
   return [LOGO_DURUM_TONU.sirada, LOGO_DURUM_ADI.sirada, ''];
+}
+// 4247 a: grup tek fiş olarak gider; satırda grubun durumu yazılır, hata metni grup kartındadır.
+function grupLogoDurumu(s: SiparisSatiri): [RozetTonu, string, string] | null {
+  const g = s.grup?.logo;
+  if (!g || !s.grup) return null;
+  if (g.durum === 'gonderildi') return [LOGO_DURUM_TONU.logoda, LOGO_DURUM_ADI.logoda, `${s.grup.no} grubuyla, Logo kayıt ${g.kayitNo ?? ''}`];
+  if (g.durum === 'hata') return [LOGO_DURUM_TONU.durdu, LOGO_DURUM_ADI.durdu, ''];
+  return [LOGO_DURUM_TONU.sirada, LOGO_DURUM_ADI.sirada, `${s.grup.no} grubuyla`];
 }
 // 2449 kalıbı: üstte gelen / sipariş, altta kalan; tek kalemde miktarla, çok kalemde kalem sayısıyla.
 const gelenUst = (s: SiparisSatiri) => (s.tek ? `${nfm.format(s.tek.gelen)} / ${nfm.format(s.tek.miktar)} ${s.tek.birim}` : `${s.gelenKalem} / ${s.kalem} kalem`);

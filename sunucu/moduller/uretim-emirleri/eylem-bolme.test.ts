@@ -30,7 +30,7 @@ const eskiYetki = (y: Yetki): Yetki => {
   return eski.length === 1 ? ESKI : { biri: eski };
 };
 // Bölünmeden önce bu uçların hepsi eski işlemi isterdi (açılış seçenekleri onu rota.emre-kopyala ile).
-const YAZMA_UCU = 26;
+const YAZMA_UCU = 32;
 const izinli = (y: Yetki, islemler: ReadonlySet<string>): boolean => yetkiListesi(y).some((i) => islemler.has(i));
 
 // Kartın eşlemesi (3165 a, 3207 a; GUVENLIK-DENETIMI.md ilk madde): her yazma ucu ve eylemi. Eylemler arası takas (ör. plana-al
@@ -52,7 +52,11 @@ const YAZMA_ESLEMESI: Readonly<Record<string, readonly string[]>> = {
   'POST /adimli-emirler/:id/uretim-yeri': [E('duzenle')],
   'POST /adimli-emirler/:id/adim-kaynagi': [E('duzenle')],
   'POST /adimli-emirler/:id/parca-revizyonu': [E('duzenle')],
+  // 4280 D4: emirde alternatif malzeme seçimi ve geri alma.
+  'POST /uretim-emirleri/:id/alternatif-sec': [E('duzenle')],
+  'POST /uretim-emirleri/:id/alternatif-geri-al': [E('duzenle')],
   'POST /adimli-emirler/:id/bol': [E('bol-birlestir')],
+  'POST /adimli-emirler/:id/partilere-dagit': [E('bol-birlestir')],
   'POST /adimli-emirler/:id/birlestir': [E('bol-birlestir')],
   'POST /adimli-emirler/:id/birlesme-plani': [E('bol-birlestir')],
   'POST /adimli-emirler/:id/ek-adim': [E('adim-yaz')],
@@ -62,6 +66,9 @@ const YAZMA_ESLEMESI: Readonly<Record<string, readonly string[]>> = {
   'POST /adimli-emirler/:id/adim-sil': [E('adim-yaz')],
   'POST /adimli-emirler/:id/is-emirleri/:isEmriId/rework-adimi': [E('adim-yaz')],
   'POST /adimli-emirler/rotasiz': [E('rotasiz-ac')],
+  'POST /uretim-emirleri/parca-ogrenilenleri': [E('duzenle'), 'kalite-merkezi.yaz'],
+  'POST /uretim-emirleri/parca-ogrenilenleri/:id/kaldir': [E('duzenle'), 'kalite-merkezi.yaz'],
+  'POST /uretim-emirleri/:id/ders-onayla': [E('emir-ac'), E('rotasiz-ac'), 'rota.emre-kopyala', E('duzenle'), 'kalite-merkezi.yaz'],
   // 3272: siparişin eksik proje ve emirleri; rotadan açan da açar (onayla aynı ölçüt, UE-SA-06).
   'POST /uretim-emirleri/siparis-acilisi/:siparisId/ac': [E('emir-ac'), 'rota.emre-kopyala'],
   // Okuma tarafında yalnız kendi eylemine açılanlar.
@@ -76,7 +83,7 @@ describe('üretim emri eylemlerine bölme (saf)', () => {
     const yazma = uclar.filter((u) => u.yontem === 'POST' && yetkiListesi(ucYetkisi(u)).some((i) => YENI.includes(i)));
     assert.equal(yazma.length, YAZMA_UCU);
     // Fason firma listesi (öncelik ya da adım) dışında her yazma ucu tek eylem ister.
-    for (const u of yazma) assert.equal(yetkiListesi(ucYetkisi(u)).filter((i) => YENI.includes(i)).length, u.yol.endsWith('/fason-firmalari') ? 2 : 1, u.yol);
+    for (const u of yazma) assert.equal(yetkiListesi(ucYetkisi(u)).filter((i) => YENI.includes(i)).length, u.yol.endsWith('/fason-firmalari') ? 2 : u.yol.endsWith('/ders-onayla') ? 3 : 1, u.yol);
     // Okuma listesi (ADIMLI_OKUMA) sekiz eylemi birden taşır; sayım yalnız tabloya bakar ki okuma ucu bir eylemin eksiğini örtmesin.
     // Rotadan emir açma bu modülde yalnız açılış seçeneklerini açar; açmanın kendisi rota modülünün kopyalama ucundan servise gelir.
     for (const e of YENI) assert.equal(Object.values(YAZMA_ESLEMESI).some((l) => l.includes(e)), true, e);
@@ -168,11 +175,19 @@ describe('üretim emri eylemleri göçü var olan veritabanında (gerçek Postgr
       const satir = await vt.sorgu<{ islem: string }>('SELECT islem FROM rol_islemi WHERE rol_id = $1 AND islem LIKE $2 ORDER BY islem', [rol_id, 'uretim-emirleri.%']);
       for (const e of [ESKI, ...YENI]) assert.equal(satir.some((x) => x.islem === e), true, `rol ${rol_id}: ${e}`);
     }
-    const ekler = await vt.sorgu<{ islem: string; veren_id: number }>('SELECT islem, veren_id FROM kisi_islemi WHERE kisi_id = $1 ORDER BY islem', [ekli.id]);
+    // Sonraki göç adim-yaz'dan uretim-ekle'yi türetir (4248); yalnız o dışlanır, bölünmenin fazladan kopyaladığı eylem yine yakalanır.
+    const sonraki = E('uretim-ekle');
+    const ekler = (await vt.sorgu<{ islem: string; veren_id: number }>('SELECT islem, veren_id FROM kisi_islemi WHERE kisi_id = $1 ORDER BY islem', [ekli.id]))
+      .filter((e) => e.islem !== sonraki);
     assert.deepEqual(ekler.map((e) => e.islem), [ESKI, ...YENI].sort());
     assert.equal(ekler.every((e) => e.veren_id === veren.id), true, 'veren korunur');
-    const alinan = await vt.sorgu<{ islem: string }>('SELECT islem FROM kisi_islem_kisiti WHERE kisi_id = $1 ORDER BY islem', [kisitli.id]);
+    const alinan = (await vt.sorgu<{ islem: string }>('SELECT islem FROM kisi_islem_kisiti WHERE kisi_id = $1 ORDER BY islem', [kisitli.id]))
+      .filter((e) => e.islem !== sonraki);
     assert.deepEqual(alinan.map((e) => e.islem), [ESKI, ...YENI].sort(), 'alınan yetki bölünmeyle geri gelmez');
+    const kisiIslemleri = async (tablo: string, id: number) =>
+      (await vt.sorgu<{ islem: string }>(`SELECT islem FROM ${tablo} WHERE kisi_id = $1`, [id])).map((e) => e.islem);
+    assert.equal((await kisiIslemleri('kisi_islemi', ekli.id)).includes(E('uretim-ekle')), true, 'ek adim-yaz ile uretim-ekle de gelir (4248)');
+    assert.equal((await kisiIslemleri('kisi_islem_kisiti', kisitli.id)).includes(E('uretim-ekle')), true, 'alınan adim-yaz uretim-ekle de alınmış sayar (4248)');
     // Eski işlem silinmez (ayrı kart); başka işlem satırına dokunulmaz.
     assert.deepEqual(await vt.sorgu<{ rol_id: number }>('SELECT rol_id FROM rol_islemi WHERE islem = $1 ORDER BY rol_id', [ESKI]), rolOnce);
   });

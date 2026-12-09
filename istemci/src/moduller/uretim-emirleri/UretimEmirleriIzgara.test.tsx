@@ -135,3 +135,77 @@ describe('4070 Üretim emirleri ızgarası', () => {
     expect(satir.querySelector('td[data-baslik="Şu an"]')).toBeNull();
   });
 });
+
+// 4284 D4: açık listede değer listesi ve "Emirlerde ara" (adreste, Bitenler ile ortak); Bitenler'de sunucu araması.
+describe('4284 Üretim emirleri süzgeç ve arama', () => {
+  const durumMenusu = () => { fireEvent.click(screen.getByRole('button', { name: 'Durum sütunu' })); };
+
+  it('Durum değer listesinden seçim satırları süzer, sayaç "N / M açık emir" ve çip çıkar (T13)', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [EKIM, KASIM] } satisfies EmirlerCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-1');
+    durumMenusu();
+    const degerler = within(screen.getByRole('group', { name: 'Durum değerleri' })).getAllByRole('checkbox').map((k) => k.closest('label')?.textContent);
+    expect(degerler).toHaveLength(3);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Durum değerleri' })).getAllByRole('checkbox')[1]!);
+    expect(emirSirasi()).toHaveLength(1);
+    expect(screen.getByRole('status').textContent).toBe('1 / 2 açık emir');
+    fireEvent.keyDown(screen.getByRole('searchbox', { name: 'Durum süzgeci' }), { key: 'Escape' });
+    expect(within(screen.getByRole('group', { name: 'Etkin sütun süzgeçleri' })).getByRole('button', { name: /^Durum süzgecini kaldır/ })).toBeTruthy();
+  });
+
+  it('Emirlerde ara bütün süzülebilir sütunlarda arar, süzgeçle birlikte; Termin gün metniyle aranır (T13)', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [EKIM, KASIM] } satisfies EmirlerCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-1');
+    const ara = screen.getByRole('searchbox', { name: 'Emirlerde ara' });
+    fireEvent.change(ara, { target: { value: 'orn planlamaci' } });
+    expect(emirSirasi(), 'Açan sütununda').toEqual(['UE-1', 'UE-2']);
+    fireEvent.change(ara, { target: { value: '10.11.2026' } });
+    expect(emirSirasi(), 'Termin gün metni').toEqual(['UE-2']);
+    fireEvent.change(ara, { target: { value: 'orn-' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Malzeme no sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme no süzgeci' }), { target: { value: '200' } });
+    expect(emirSirasi()).toEqual(['UE-1']);
+  });
+
+  it('arama adreste kalır: Bitenler aynı aramayla açılır, istekte ara gider ve sayfa 1\'e döner (T14)', async () => {
+    const istekler = sunucuKur(OKUYUCU, {
+      'GET /uretim-emirleri': () => json(200, { emirler: [EKIM] } satisfies EmirlerCevabi),
+      'GET /uretim-emirleri/bitenler': () => json(200, { satirlar: [BITMIS], toplam: 120, sayfa: 1, sayfaBoyu: 50 } satisfies BitenEmirlerCevabi),
+    });
+    ac(ekran, '/uretim-emirleri?gorunum=bitenler');
+    await screen.findByText('UE-3');
+    fireEvent.click(screen.getByRole('button', { name: 'Sonraki sayfa' }));
+    await vi.waitFor(() => { expect(istekler.some((i) => i.yol.includes('sayfa=2'))).toBe(true); });
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Bitenlerde ara' }), { target: { value: 'UE-3' } });
+    await vi.waitFor(() => { expect(istekler.some((i) => i.yol === '/uretim-emirleri/bitenler?istasyonsuz=1&sayfa=1&ara=UE-3')).toBe(true); });
+    fireEvent.click(screen.getByRole('tab', { name: /Açık emirler/ }));
+    expect((await screen.findByRole('searchbox', { name: 'Emirlerde ara' }) as HTMLInputElement).value).toBe('UE-3');
+    expect(await screen.findByRole('button', { name: 'Bitenlerde ara' }), 'açıkta yok: Bitenlerde ara').toBeTruthy();
+  });
+
+  it('açık emir yokken araç satırı ve arama yerinde; boş ileti çıkar (T15)', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [] } satisfies EmirlerCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    expect(await screen.findByText('Açık emir yok')).toBeTruthy();
+    expect(screen.getByRole('searchbox', { name: 'Emirlerde ara' })).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Duruma göre süz' })).toBeTruthy();
+  });
+
+  it('yetkiye bağlı SmartES ve Şu an sütunları süzülmez ve aranmaz (T16, Risk r2)', async () => {
+    sunucuKur(OKUYUCU, { 'GET /uretim-emirleri': () => json(200, { emirler: [EKIM, KASIM] } satisfies EmirlerCevabi) });
+    ac(ekran, '/uretim-emirleri');
+    await screen.findByText('UE-1');
+    for (const ad of ['SmartES', 'Şu an']) {
+      expect(screen.getByRole('button', { name: `${ad} sütunu` }).getAttribute('title'), ad).toMatch(/\(bu sütun süzülmez\)$/);
+      fireEvent.click(screen.getByRole('button', { name: `${ad} sütunu` }));
+      expect(screen.queryByRole('searchbox', { name: `${ad} süzgeci` }), ad).toBeNull();
+      fireEvent.keyDown(screen.getAllByRole('menuitem')[0]!, { key: 'Escape' });
+    }
+    const suAn = screen.getByText('UE-2').closest('tr')!.querySelector('td[data-baslik="Şu an"]')?.textContent ?? '';
+    expect(suAn.trim()).not.toBe('');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Emirlerde ara' }), { target: { value: suAn.trim() } });
+    expect(screen.queryByRole('table', { name: 'Üretim emirleri' })?.querySelectorAll('td[data-baslik="Emir no"]').length ?? 0).toBe(0);
+  });
+});

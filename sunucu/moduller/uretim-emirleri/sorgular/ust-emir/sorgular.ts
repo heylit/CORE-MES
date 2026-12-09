@@ -43,6 +43,8 @@ export interface UstEmirSatiri {
   parcaRevizyonKodu: string | null;
   parcaCizimBelgeId: number | null;
   parcaCizimRevizyonId: number | null;
+  // 4282: partilere dağıtılmış ana emir; açık adımları çalışmaz, durumu partilerden gelir.
+  ustKayit: boolean;
   surum: number;
 }
 
@@ -54,7 +56,7 @@ const UST = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS
   e.birlesme_op_no AS "birlesmeOpNo", e.emir_turu AS "emirTuru", e.proje_id AS "projeId", e.siparis_satiri_id AS "siparisSatiriId",
   e.teslim_bagli AS "teslimBagli", e.siparis_parti_id AS "siparisPartiId",
   e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor",
-  e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.surum`;
+  e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.ust_kayit AS "ustKayit", e.surum`;
 
 // Liste iş emirli emirleri ya da arşivi verir; bugünkü adımsız (istasyonlu) emir bu listede yoktur.
 // Arşiv ve proje listesi bütün durumları verir; ana liste `hepsi` değilse yalnız açık emirleri (kart #1323).
@@ -160,7 +162,11 @@ export function dugumleriGetir(db: Db, emirIdleri: readonly number[]): Promise<D
     `SELECT i.id AS "isEmriId", i.uretim_emri_id AS "uretimEmriId", i.op_no AS "opNo", i.dugum, i.dugum_malzeme_id AS "malzemeNo", i.kaynak_op_no AS "kaynakOpNo",
             i.birim_carpani::text AS "birimCarpani",
             i.dugum <> '0' AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o JOIN uretim_emirleri_is_emri a ON a.id = o.is_emri_id
-                                            WHERE o.oncul_is_emri_id = i.id AND a.dugum = i.dugum) AS "dugumSonu"
+                                            WHERE o.oncul_is_emri_id = i.id AND a.dugum = i.dugum)
+            -- 4304: kolun ardılsız adımı üstteki birleşme adımına döner; o adım aynı düğümdeyse parça düğümün ortasındadır.
+            AND NOT EXISTS (SELECT 1 FROM uretim_emri k JOIN uretim_emirleri_is_emri b ON b.uretim_emri_id = k.ust_emir_id AND b.op_no = k.birlesme_op_no
+                             WHERE k.id = i.uretim_emri_id AND b.dugum = i.dugum
+                               AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri_onculu o WHERE o.oncul_is_emri_id = i.id)) AS "dugumSonu"
        FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = ANY($1::int[]) AND i.dugum IS NOT NULL ORDER BY i.uretim_emri_id, i.sira`,
     [[...emirIdleri]],
   );
@@ -195,6 +201,51 @@ export function planaAlYaz(db: Db, id: number, surum: number): Promise<{ id: num
 // Bölme ve birleştirme emrin adedini değiştirir; sürüm denetimlidir.
 export function adetYaz(db: Db, id: number, adet: number, surum: number): Promise<{ id: number } | null> {
   return db.tek('UPDATE uretim_emri SET adet = $2, surum = surum + 1 WHERE id = $1 AND surum = $3 RETURNING id', [id, adet, surum]);
+}
+
+// 4282 madde 6: üst kaydın doğrudan partileri; kapanışı bunlardan çıkar (kural ustKaydinKapanisi).
+export function ustKaydinPartileri(db: Db, id: number): Promise<{ durum: EmirDurumu; birlesti: boolean; adet: number; baslama: string | null; bitis: string | null }[]> {
+  return db.sorgu(
+    `SELECT durum, birlestigi_emir_id IS NOT NULL AS birlesti, adet, ${NULLU_ISO('baslama')} AS baslama, ${NULLU_ISO('bitis')} AS bitis
+       FROM uretim_emri WHERE ust_emir_id = $1 ORDER BY id`,
+    [id],
+  );
+}
+
+// Üst kaydın kapanışı: bitti sağlamsız (üretim partilerde sayılır), iptal; yalnız açık üst kayıt yazılır. Bitiş olayı verilmez (kapanış
+// listesine düşmez, stok ve sevkiyat partilerin bitişinden yazar).
+export function ustKaydiKapanisYaz(
+  db: Db, id: number, k: { durum: 'bitti'; baslama: string | null; bitis: string | null } | { durum: 'iptal' },
+): Promise<{ id: number } | null> {
+  return k.durum === 'bitti'
+    ? db.tek(
+      `UPDATE uretim_emri SET durum = 'bitti', istasyon_id = NULL, saglam_adet = 0, baslama = COALESCE($2::timestamptz, $3::timestamptz, now()),
+              bitis = COALESCE($3::timestamptz, now()), surum = surum + 1
+        WHERE id = $1 AND ust_kayit AND durum IN ('taslak', 'planli', 'basladi') RETURNING id`,
+      [id, k.baslama, k.bitis],
+    )
+    : db.tek(
+      `UPDATE uretim_emri SET durum = 'iptal', iptal = now(), surum = surum + 1
+        WHERE id = $1 AND ust_kayit AND durum IN ('taslak', 'planli', 'basladi') RETURNING id`,
+      [id],
+    );
+}
+
+// Ekranın üst kayıt durumu: verilen üst kayıtlardan partilerinden biri başlamış (ya da bitmiş) olanlar.
+export async function partisiBaslamisUstKayitlar(db: Db, idler: readonly number[]): Promise<Set<number>> {
+  if (idler.length === 0) return new Set();
+  const satirlar = await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT u.id FROM uretim_emri u JOIN uretim_emri p ON p.ust_emir_id = u.id AND p.birlestigi_emir_id IS NULL
+      WHERE u.id = ANY($1::int[]) AND u.ust_kayit
+        AND (p.durum IN ('basladi', 'bitti') OR EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = p.id AND i.durum <> 'bekliyor'))`,
+    [[...idler]],
+  );
+  return new Set(satirlar.map((x) => x.id));
+}
+
+// 4282: dağıtımdan sonra ana emrin adedi ve üst kayıt bayrağı birlikte yazılır (adet 0 yalnız üst kayıtta olur).
+export function dagitimYaz(db: Db, id: number, adet: number, ustKayit: boolean, surum: number): Promise<{ id: number } | null> {
+  return db.tek('UPDATE uretim_emri SET adet = $2, ust_kayit = $3, surum = surum + 1 WHERE id = $1 AND surum = $4 RETURNING id', [id, adet, ustKayit, surum]);
 }
 
 export interface AltPartiSatiri {
@@ -290,6 +341,16 @@ export function birlesenKollarGetir(db: Db, hedefId: number): Promise<BirlesenKo
   );
 }
 
+// 4335: bu emre birleşmiş kollar (birleşmiş kolun kendisine birleşmiş kolları dahil). Açık kol yoktur: üretimi daha kolda sürer.
+export async function birlesmisKolKimlikleri(db: Db, emirId: number): Promise<number[]> {
+  return (await db.sorgu<{ id: number }>(
+    `WITH RECURSIVE k AS (SELECT id FROM uretim_emri WHERE birlestigi_emir_id = $1
+                          UNION SELECT e.id FROM uretim_emri e JOIN k ON e.birlestigi_emir_id = k.id)
+     SELECT id FROM k ORDER BY id`,
+    [emirId],
+  )).map((r) => r.id);
+}
+
 export async function ustEmirVarMi(db: Db, id: number): Promise<boolean> {
   return (await db.tek('SELECT 1 AS var FROM uretim_emri WHERE id = $1', [id])) !== null;
 }
@@ -315,12 +376,45 @@ export function teslimBagla(db: Db, id: number, surum: number, teslim: string): 
 export function bagliTeslimleriKaydir(db: Db, satirId: number, termin: string): Promise<{ id: number }[]> {
   return db.sorgu<{ id: number }>(
     `UPDATE uretim_emri e SET teslim = $2::date, surum = e.surum + 1
-      WHERE e.siparis_satiri_id = $1 AND e.teslim_bagli AND NOT e.arsiv AND e.durum IN ('taslak', 'planli')
+      WHERE e.siparis_satiri_id = $1 AND e.siparis_takvim_id IS NULL AND e.teslim_bagli AND NOT e.arsiv AND e.durum IN ('taslak', 'planli')
         AND e.teslim IS DISTINCT FROM $2::date AND (e.baslangic IS NULL OR e.baslangic <= $2::date)
         AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor')
       RETURNING e.id`,
     [satirId, termin],
   );
+}
+
+// 4323 a: teslim takvimi satırına bağlı parti emri kalemin değil satırın terminine kayar; koşullar kalemdekiyle aynıdır (bağlı, başlamamış,
+// arşivsiz, başlangıcı yeni terminden sonra değil). Elle değişmiş teslim bağsızdır, kaymaz.
+export function takvimTeslimleriniKaydir(db: Db, takvimId: number, termin: string): Promise<{ id: number }[]> {
+  return db.sorgu<{ id: number }>(
+    `UPDATE uretim_emri e SET teslim = $2::date, surum = e.surum + 1
+      WHERE e.siparis_takvim_id = $1 AND e.teslim_bagli AND NOT e.arsiv AND e.durum IN ('taslak', 'planli')
+        AND e.teslim IS DISTINCT FROM $2::date AND (e.baslangic IS NULL OR e.baslangic <= $2::date)
+        AND NOT EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor')
+      RETURNING e.id`,
+    [takvimId, termin],
+  );
+}
+
+// 4323 a: sipariş onayında dağıtılan parti takvim satırına bağlanır; teslimi satırın terminidir ve ona bağlıdır.
+export function takvimBagla(db: Db, id: number, takvimId: number, teslim: string): Promise<{ id: number } | null> {
+  return db.tek(
+    'UPDATE uretim_emri SET siparis_takvim_id = $2, teslim = $3::date, teslim_bagli = true, surum = surum + 1 WHERE id = $1 RETURNING id',
+    [id, takvimId, teslim],
+  );
+}
+
+export async function emrinTakvimSatiri(db: Db, id: number): Promise<number | null> {
+  return (await db.tek<{ takvim: number | null }>('SELECT siparis_takvim_id AS takvim FROM uretim_emri WHERE id = $1', [id]))?.takvim ?? null;
+}
+
+// 4323 a: açık (iptal ve bitmiş olmayan) emre bağlı teslim takvimi satırları; sipariş düzenlemesi bunların adedini değiştirmez.
+export async function emreBagliTakvimSatirlari(db: Db, takvimIdleri: readonly number[]): Promise<ReadonlySet<number>> {
+  if (takvimIdleri.length === 0) return new Set();
+  const satirlar = await db.sorgu<{ id: number }>(
+    `SELECT DISTINCT siparis_takvim_id AS id FROM uretim_emri WHERE siparis_takvim_id = ANY($1::int[]) AND durum <> 'iptal'`, [[...new Set(takvimIdleri)]]);
+  return new Set(satirlar.map((x) => x.id));
 }
 
 export function oncelikYaz(db: Db, id: number, surum: number, oncelik: number): Promise<{ id: number } | null> {
@@ -393,11 +487,12 @@ export function siparisSatiriEmirleriGetir(db: Db, satirIdleri: readonly number[
        FROM uretim_emri WHERE siparis_satiri_id = ANY($1::int[]) GROUP BY siparis_satiri_id`, [[...satirIdleri]]);
 }
 
-// Açılış önerisi: satıra bağlı üst emirlerin adet toplamı (iptal hariç; bölünmüş parçalar üst emirde sayıldığı için ayrıca eklenmez).
+// Açılış önerisi: satıra bağlı bütün emirlerin adet toplamı, iptal hariç. Bölmede ana emrin adedi alt partiye geçtiği için partiler de
+// sayılır (4282 madde 7; üst kayıt 0 adetle girer). Birleşip kapanan parti iptal yazılır, adedi hedefinde sayılır.
 export function satirlarinAcikAdetleri(db: Db, satirIdleri: readonly number[]): Promise<{ satirId: number; adet: string }[]> {
   return db.sorgu(
     `SELECT siparis_satiri_id AS "satirId", sum(adet)::text AS adet FROM uretim_emri
-      WHERE siparis_satiri_id = ANY($1::int[]) AND ust_emir_id IS NULL AND durum <> 'iptal' GROUP BY siparis_satiri_id`,
+      WHERE siparis_satiri_id = ANY($1::int[]) AND durum <> 'iptal' GROUP BY siparis_satiri_id`,
     [[...new Set(satirIdleri)]]);
 }
 
@@ -457,11 +552,13 @@ export function dilimUstEmirleri(db: Db, gun: number, dahil: readonly number[]):
 // 3429-3 G: sipariş satırlarına bağlı emirler (öneri listesi): teslim, durum, başlamışlık, sürüm.
 export interface SatirEmriSatiri {
   id: number; emirNo: string; siparisSatiriId: number; teslim: string | null; durum: string; arsiv: boolean; baslangic: string | null; baslamis: boolean; surum: number;
+  // 4323 a: teslim takvimi satırına bağlı parti emri; öneri o satırın terminiyle karşılaştırılır.
+  siparisTakvimId: number | null;
 }
 export function satirlarinEmirleri(db: Db, satirIdleri: readonly number[]): Promise<SatirEmriSatiri[]> {
   return db.sorgu<SatirEmriSatiri>(
     `SELECT e.id, e.emir_no AS "emirNo", e.siparis_satiri_id AS "siparisSatiriId", to_char(e.teslim, 'YYYY-MM-DD') AS teslim, e.durum, e.arsiv,
-            to_char(e.baslangic, 'YYYY-MM-DD') AS baslangic, e.surum,
+            to_char(e.baslangic, 'YYYY-MM-DD') AS baslangic, e.surum, e.siparis_takvim_id AS "siparisTakvimId",
             (e.durum NOT IN ('taslak', 'planli') OR EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor')) AS baslamis
        FROM uretim_emri e WHERE e.siparis_satiri_id = ANY($1::int[]) ORDER BY e.siparis_satiri_id, e.id`,
     [[...new Set(satirIdleri)]],

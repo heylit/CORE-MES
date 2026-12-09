@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
-import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI } from './tezgah-deneme-sabitleri.ts';
+import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
 
@@ -166,3 +166,29 @@ export const tezgahGecisCevabi = z.object({
   })),
 });
 export type TezgahGecisCevabi = z.output<typeof tezgahGecisCevabi>;
+
+// Örnek makine terminali komutları (4289): Üretim Terminali'nin üretim emri komutlarıyla yazar; tezgâha hiçbir şey gönderilmez.
+const ADET = z.number().int().positive().max(1_000_000);
+const KIMLIK = z.number().int().positive().max(2147483647);
+// İstemci gördüğü farkı gönderir; sunucu farkı yeniden hesaplar, değiştiyse yazmaz (Risk t3).
+export const terminalSayimOnayGovdesi = z.object({ fark: ADET });
+export const terminalFireGovdesi = z.object({ adet: ADET, hurdaNedeniId: KIMLIK });
+// Duruşun anı gövdede yoktur: sunucu kendi okumasından alır (Risk t5).
+export const terminalDurdurGovdesi = z.object({ durusNedeniId: KIMLIK });
+export const terminalKomutCevabi = z.object({ emirId: z.number().int(), isEmriId: z.number().int() });
+export type TerminalKomutCevabi = z.output<typeof terminalKomutCevabi>;
+// Örnek terminalin yazma durumu (4289): sunucunun farkı (Risk t1-t2) ve makinedeki işin hâli; düğmeler bunu okur.
+export const terminalDurumCevabi = z.object({
+  is: z.object({ emirId: z.number().int(), isEmriId: z.number().int(), durdu: z.boolean() }).nullable(),
+  fark: z.number().int().nullable(),
+  tezgah: z.number().int().nullable(),
+  terminal: z.number().int().nullable(),
+  neden: z.string().nullable(),
+  // 4289 D3: sayım yazımı kipi (Sistem Ayarları) ve Doğrudan kipte makinenin bekleme nedeni; bekleme yoksa null.
+  kip: z.enum(['kapali', 'onayla', 'dogrudan']),
+  bekleme: z.enum(SAYIM_BEKLEMELERI).nullable(),
+  beklemeMetni: z.string().nullable(),
+  hata: z.string().nullable(),
+});
+export type TerminalDurumCevabi = z.output<typeof terminalDurumCevabi>;
+export const terminalYenidenDeneCevabi = z.object({ bekleme: z.string().nullable() });

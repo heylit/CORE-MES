@@ -7,11 +7,11 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); localStorage.clear(); });
 
 const adim = (ad: RegExp) => { fireEvent.click(within(screen.getByRole('navigation', { name: 'Adımlar' })).getByRole('button', { name: ad })); };
 const dugme = (bas: string) => screen.getAllByRole('button').find((b) => b.textContent?.trim().startsWith(bas))!;
+const secili = (ad: string) => within(screen.getByRole('radiogroup', { name: ad })).queryAllByRole('radio').find((r) => r.getAttribute('aria-checked') === 'true')?.textContent ?? null;
 const ozet = async () => {
   adim(/Kondisyon, üretim, yüzey/);
-  const bolum = (await screen.findByRole('heading', { name: 'Standartlar', level: 4 })).closest('section')!;
-  const deger = (ad: string) => within(bolum).getByText(ad, { selector: 'dt' }).nextElementSibling?.textContent;
-  return { kim: deger('Kimyasal kompozisyon'), mek: deger('Mekanik dayanım') };
+  await screen.findByRole('heading', { name: 'Standartlar', level: 4 });
+  return { kim: secili('Kimyasal kompozisyon'), mek: secili('Mekanik dayanım') };
 };
 
 describe('3436 boş yeni kartta standartlar', () => {
@@ -52,13 +52,70 @@ describe('3436 boş yeni kartta standartlar', () => {
     yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
     await screen.findAllByRole('heading', { name: /Form, ölçü, tolerans|Özet ve kayıt/ });
     adim(/Kondisyon, üretim, yüzey/);
-    const bolum = (await screen.findByRole('heading', { name: 'Standartlar', level: 4 })).closest('section')!;
-    fireEvent.click(within(bolum).getByRole('button', { name: 'Değiştir' }));
+    await screen.findByRole('heading', { name: 'Standartlar', level: 4 });
     fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Mekanik dayanım' })).getByRole('radio', { name: 'EN 10277' }));
     adim(/Form, ölçü, tolerans/);
     fireEvent.click(dugme('Levha / sac'));
     adim(/Kondisyon, üretim, yüzey/);
     fireEvent.click(await screen.findByRole('button', { name: 'Uyumsuz seçimleri kaldır' }));
     expect((await ozet()).mek).toBe('EN ISO 683-1');
+  });
+
+  test('açıklama 3 seçilen kimyasal ve mekanik standardı yazar (kalitenin eski adını değil); kaplama standardı sona eklenir', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    adim(/Kalite ve standart/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Islah, otomat/ }));
+    fireEvent.click(dugme('C45'));
+    adim(/Form, ölçü, tolerans/);
+    fireEvent.click(dugme('Yuvarlak çubuk'));
+    const ac3 = async () => { adim(/Özet ve kayıt/); return (await screen.findByLabelText('Açıklama 3') as HTMLInputElement).value; };
+    expect(await ac3()).toBe('EN ISO 683-1');
+    adim(/Kalite ve standart/);
+    fireEvent.click(dugme('42CrMo4'));
+    expect(await ac3()).toBe('EN ISO 683-2');
+    adim(/Kondisyon, üretim, yüzey/);
+    fireEvent.click(within(await screen.findByRole('radiogroup', { name: 'Mekanik dayanım' })).getByRole('radio', { name: 'EN 10277' }));
+    fireEvent.click(within(screen.getByRole('radiogroup', { name: 'Kaplama standardı' })).getByRole('radio', { name: 'ISO 2081' }));
+    expect(await ac3()).toBe('EN ISO 683-2 / EN 10277; ISO 2081');
+  });
+
+  test('alüminyumda iki ayrı belge açıklamada ikisi birden görünür', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    adim(/Kalite ve standart/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Alüminyum \(dövme \/ hadde\)/ }));
+    fireEvent.click(dugme('EN AW-6082'));
+    adim(/Form, ölçü, tolerans/);
+    fireEvent.click(dugme('Levha / sac'));
+    adim(/Özet ve kayıt/);
+    expect((await screen.findByLabelText('Açıklama 3') as HTMLInputElement).value).toBe('EN 573-3 / EN 485-2');
+  });
+
+  test('alüminyumda Jominy gizlenir; "uyumsuz seçenekleri göster" ile uyumsuz işaretli görünür', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    adim(/Kalite ve standart/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Alüminyum \(dövme \/ hadde\)/ }));
+    fireEvent.click(dugme('EN AW-6082'));
+    adim(/Form, ölçü, tolerans/);
+    fireEvent.click(dugme('Levha / sac'));
+    adim(/Kondisyon, üretim, yüzey/);
+    const testler = () => screen.getByRole('group', { name: 'Diğer muayene ve testler' });
+    const jominy = () => within(testler()).queryByRole('button', { name: /Jominy/ });
+    await screen.findByRole('group', { name: 'Diğer muayene ve testler' });
+    expect(jominy()).toBeNull();
+    const ara = screen.getByRole('searchbox', { name: 'Durum ve işlemde ara' });
+    fireEvent.change(ara, { target: { value: 'Tane boyutu' } });
+    expect(within(testler()).getByRole('button', { name: /Tane boyutu ASTM E112/ })).toBeTruthy();
+    fireEvent.change(ara, { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: /uyumsuz seçeneği göster/ }));
+    expect(jominy()?.className).toContain('tc-my-cip-uyumsuz');
   });
 });

@@ -51,17 +51,18 @@ describe('3710 talep tarihi', () => {
     expect(container.textContent).toBe('–');
   });
 
-  it('Talepler: "Talep tarihi" sütunu İstenen termin\'den önce; başlığa basınca eskiden yeniye sıralar', () => {
+  it('Talepler: "İstenen termin" Talep\'in yanında, "Talep tarihi" sonda; başlığa basınca eskiden yeniye sıralar', () => {
     render(sorguIle(<MemoryRouter><Talepler /></MemoryRouter>));
     const basliklar = screen.getAllByRole('columnheader').map((h) => h.textContent ?? '');
-    const i = basliklar.findIndex((b) => b.includes('Talep tarihi'));
+    const i = basliklar.findIndex((b) => b.includes('İstenen termin'));
     expect(i).toBeGreaterThan(-1);
-    expect(basliklar[i + 1]).toContain('İstenen termin');
+    expect(basliklar[i - 1]).toContain('Talep eden');
+    expect(basliklar.findIndex((b) => b.includes('Talep tarihi'))).toBeGreaterThan(i);
     expect(screen.getByText('3 gün önce')).toBeTruthy();
     V.sort = 'created'; V.dir = 1; bump();
     cleanup();
     render(sorguIle(<MemoryRouter><Talepler /></MemoryRouter>));
-    const satirlar = screen.getAllByRole('row').slice(1).map((r) => within(r).queryByText(/^ORN-\d$/)?.textContent);
+    const satirlar = screen.getAllByRole('row').slice(1).map((r) => within(r).queryByText(/^ORN-\d$/)?.textContent).filter(Boolean);
     expect(satirlar).toEqual(['ORN-2', 'ORN-1']);
   });
 

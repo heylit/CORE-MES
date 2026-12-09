@@ -196,6 +196,16 @@ describe('planlama değerlendirmesi: hesap', () => {
     assert.equal(mb.sonuc?.tl, null);
   });
 
+  // 4299 a: boş veride (emir yok) hesap süre sınırını beklemeden biter. Zamanlayıcı sahtedir ve hiç ilerletilmez: hesap süreyi beklese ya da
+  // sınır dolsaydı test kendi süresinde kesilirdi; saat okunmaz.
+  test('PD-4299: emirsiz çalışmada plan kur süre sınırını beklemeden biter, meşgul dönmez', { timeout: 60_000 }, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const r = await degerlendirmeYap({ calisma: calismaKur(), kayit: { ...KAYIT, orders: [] }, kaynak: KAYNAK, bugun: '2026-10-19', istek: { tur: 'plan-kur' } }, AN, 600_000);
+    const s = sonuc(r);
+    if (s.tur !== 'plan-kur') return assert.fail(s.tur);
+    assert.deepEqual(s.plan['ops'], {});
+  });
+
   test('PD-18: planı kur (576): kuraldan sıfırdan kurar; iki emir yerleşir, plan çalışmanın veri sürümünde, alt sınır ve ilk gecikme kayıtta', async () => {
     const s = sonuc(await dene({ tur: 'plan-kur' }, calismaKur()));
     if (s.tur !== 'plan-kur') return assert.fail(s.tur);
@@ -668,8 +678,9 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     try {
       const uzun = degerlendirmeYap(g, AN, 1000);
       const sirada = degerlendirmeYap(g, AN, 1);
-      await assert.rejects(uzun, /ms içinde bitmedi/);
-      await assert.rejects(sirada, (e: Error) => e.message === MESGUL);
+      // 4299 a: iletiler ne yapılacağını söyler; süre ayarınkidir, kuyruktan kalan değil.
+      await assert.rejects(uzun, (e: Error) => e.message === "Plan hesabı 1 sn'de bitmedi. Kısıtları azaltın ya da Sistem Ayarları'nda Plan hesap süresini artırın.");
+      await assert.rejects(sirada, (e: Error) => e.message === MESGUL && MESGUL === 'Başka bir plan hesabı sürüyor; o bitince yeniden deneyin.');
     } finally {
       for (const y of dolu) y.birak();
     }

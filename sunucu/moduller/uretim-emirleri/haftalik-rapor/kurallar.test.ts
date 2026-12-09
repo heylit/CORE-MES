@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { tesisGunBasi } from '#paylasilan/tesis-zamani.ts';
+import {
+  gecenHafta, gununHaftasi, haftaAraligi, haftaPenceresi, komsuHaftalar, ozetle, planRiski, raporBildirimi, raporKaynagi, raporZamaniGeldi, sapmaGunu, sonrakiHafta,
+} from './kurallar.ts';
+
+// 4318: hafta sınırları. An hep dışarıdan verilir.
+describe('haftalık rapor kuralları (4318)', () => {
+  test('ISO haftası: Pazartesi-Pazar, yıl dönümü Perşembeye göre', () => {
+    assert.deepEqual(gununHaftasi('2026-12-02'), { hafta: '2026-W49', baslangic: '2026-11-30', bitis: '2026-12-06' });
+    assert.deepEqual(gununHaftasi('2026-12-06'), { hafta: '2026-W49', baslangic: '2026-11-30', bitis: '2026-12-06' });
+    assert.equal(gununHaftasi('2027-01-01').hafta, '2026-W53');
+    assert.equal(gununHaftasi('2025-12-31').hafta, '2026-W01');
+  });
+
+  test('hafta adından aralık; yılda olmayan hafta null', () => {
+    assert.deepEqual(haftaAraligi('2026-W49'), { hafta: '2026-W49', baslangic: '2026-11-30', bitis: '2026-12-06' });
+    assert.deepEqual(haftaAraligi('2026-W01'), { hafta: '2026-W01', baslangic: '2025-12-29', bitis: '2026-01-04' });
+    assert.equal(haftaAraligi('2027-W53'), null);
+  });
+
+  test('geçen hafta tesis saatiyle: Pazartesi 00:30 tesis saati yeni haftadır', () => {
+    const pazartesi = tesisGunBasi('2026-12-07');
+    assert.equal(gecenHafta(pazartesi + 30 * 60_000).hafta, '2026-W49');
+    assert.equal(gecenHafta(pazartesi - 30 * 60_000).hafta, '2026-W48', 'Pazar 23:30 hâlâ önceki hafta');
+  });
+
+  test('gezinme: geçen haftadan ileri gidilmez; yıl dönümünde önceki hafta önceki yılın', () => {
+    const an = tesisGunBasi('2026-12-09');
+    assert.deepEqual(komsuHaftalar(gununHaftasi('2026-12-02'), an), { onceki: '2026-W48', sonraki: null });
+    assert.deepEqual(komsuHaftalar(gununHaftasi('2026-11-25'), an), { onceki: '2026-W47', sonraki: '2026-W49' });
+    assert.equal(komsuHaftalar(gununHaftasi('2026-01-01'), an).onceki, '2025-W52');
+  });
+
+  test('sapma ve pencere: termin+1 günü 01:00 geç, Pazar 23:30 o haftada; pencere tesis gün başlarıdır', () => {
+    const t = (gun: string, saat: number, dakika = 0) => new Date(tesisGunBasi(gun) + saat * 3_600_000 + dakika * 60_000).toISOString();
+    assert.equal(sapmaGunu(t('2030-01-09', 1), '2030-01-08'), 1);
+    assert.equal(sapmaGunu(t('2030-01-08', 23, 59), '2030-01-08'), 0);
+    assert.equal(sapmaGunu(t('2030-01-07', 9), '2030-01-08'), -1);
+    assert.equal(sapmaGunu(t('2030-01-07', 9), null), null);
+    const p = haftaPenceresi(gununHaftasi('2030-01-09'));
+    assert.deepEqual([p.bas.getTime(), p.son.getTime()], [tesisGunBasi('2030-01-07'), tesisGunBasi('2030-01-14')]);
+    const pazar = Date.parse(t('2030-01-13', 23, 30));
+    assert.ok(pazar >= p.bas.getTime() && pazar < p.son.getTime());
+    assert.equal(sonrakiHafta(gununHaftasi('2030-01-09')).hafta, '2030-W03');
+  });
+
+  test('özet: oran yalnız terminli emirden, boş hafta null; bilinmeyen sağlam toplamı boşaltmaz; plan bitişi termini aşınca risk', () => {
+    const t = (gun: string, saat: number) => new Date(tesisGunBasi(gun) + saat * 3_600_000).toISOString();
+    assert.deepEqual(ozetle([]), { tamamlanan: 0, zamaninda: null, terminiYok: 0, saglam: null, hurda: null });
+    assert.deepEqual(ozetle([{ saglam: null, hurda: 0, termin: null, bitis: t('2030-01-09', 9) }]), { tamamlanan: 1, zamaninda: null, terminiYok: 1, saglam: null, hurda: 0 });
+    assert.deepEqual(ozetle([
+      { saglam: 5, hurda: 1, termin: '2030-01-09', bitis: t('2030-01-09', 9) },
+      { saglam: null, hurda: 2, termin: '2030-01-08', bitis: t('2030-01-09', 1) },
+    ]), { tamamlanan: 2, zamaninda: 0.5, terminiYok: 0, saglam: 5, hurda: 3 });
+    assert.equal(planRiski(t('2030-01-16', 1), '2030-01-15'), true);
+    assert.equal(planRiski(t('2030-01-15', 23), '2030-01-15'), false);
+    assert.equal(planRiski(null, '2030-01-15'), false);
+  });
+
+  test('bildirim zamanı Pazartesi 07:00 tesis saati; hafta boyunca geçerli, Pazar gecesi bir önceki haftanındır', () => {
+    const u = (gun: string, saat: number, dakika = 0) => tesisGunBasi(gun) + saat * 3_600_000 + dakika * 60_000;
+    assert.equal(raporZamaniGeldi(u('2030-01-14', 6, 59)), false);
+    assert.equal(raporZamaniGeldi(u('2030-01-14', 7)), true);
+    assert.equal(raporZamaniGeldi(u('2030-01-20', 23, 59)), true, 'Pazar gecesi');
+    assert.equal(gecenHafta(u('2030-01-20', 23, 59)).hafta, '2030-W02', 'Pazar gecesi hâlâ W02 raporu');
+    assert.equal(raporKaynagi('2030-W02'), 'hafta:2030-W02');
+  });
+
+  test('bildirim metni: sayılar; boş haftada sıfır değil "yok"; oran yoksa yazılmaz', () => {
+    assert.deepEqual(raporBildirimi('2030-W02', { tamamlanan: 14, zamaninda: 0.714, bitenAdim: 63 }),
+      { baslik: 'Haftalık üretim raporu: 2030-W02', metin: '14 emir tamamlandı, %71 termininde, 63 adım bitti.' });
+    assert.equal(raporBildirimi('2030-W02', { tamamlanan: 2, zamaninda: null, bitenAdim: 5 }).metin, '2 emir tamamlandı, 5 adım bitti.');
+    assert.equal(raporBildirimi('2030-W02', { tamamlanan: 0, zamaninda: null, bitenAdim: 0 }).metin, 'Tamamlanan emir yok, 0 adım bitti.');
+  });
+});

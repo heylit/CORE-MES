@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
-import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, tabloCsvSatirlari, type RozetTonu, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { Dugme, LogoBelgeAramasi, KilitliSutunNotu, Rozet, SayfaBasligi, Secim, Sekmeler, Simge, Tablo, YETKI_ADI, tabloCsvSatirlari, type Sutun, type TabloGrupSecenegi } from '../../../ortak/arayuz/index.ts';
+import { api } from '../../../ortak/veri/api.ts';
 import { csvIndir } from '../../../ortak/veri/csv.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import type { SimgeAdi } from '../../../ortak/tasarim/simgeler.ts';
@@ -9,21 +11,20 @@ import { PRIO } from '../merkez/constants.ts';
 import { grupMetni } from '../merkez/guncelleme-grubu.ts';
 import { S, V, backend, settings } from '../merkez/store.ts';
 import { birlestirmeNedeni, talepBirlesmeRedi } from '../merkez/birlestirme.ts';
-import type { PurchaseRequest, RequestStatus } from '../merkez/tipler.ts';
+import type { PurchaseRequest } from '../merkez/tipler.ts';
 import { go, toast } from '../merkez/ui.ts';
 import { dayDiff, fiyatKilitli, fmtDate, money, norm, todayStr } from '../merkez/util.ts';
-import { isSatirlari } from '../merkez/is-tablosu.ts';
+import { isGrubu, isSatirlari, siradakiDugme, type IsSatiri } from '../merkez/is-tablosu.ts';
 import { TalepKalemleri } from './SatirAyrintisi.tsx';
 import { TalepTarihi } from './TalepTarihi.tsx';
 import { useSaIzgara } from './izgara.tsx';
+import { darSirala, useDarEkran } from './dar-ekran.ts';
+import { TalepAlmaPaneli } from './TalepLogodanAl.tsx';
 import { gelisGunu } from '../merkez/kimlik.ts';
-import { STATUS_FILTERS, filteredRequests, gecikmisMi, kimde, render, reqValue } from '../merkez/views.ts';
+import { STATUS_FILTERS, filteredRequests, kimde, nextStep, render, reqValue } from '../merkez/views.ts';
 
 // Talepler (2412-2): durum sekmeleri, ortak tablo, "Kimde bekliyor" sütunu ve tek tutar. Süzgeç ve sıra merkezin durumundadır (V);
 // varsayılan sıra 2423 a: önce geciken, sonra öncelik, sonra ihtiyaç tarihi; sütun başlığı değiştirir. Pano görünümü merkezin gövdesindedir.
-const DURUM_TONU: Record<RequestStatus, RozetTonu> = {
-  draft: 'pasif', rfq: 'bilgi', eval: 'uyari', approval: 'uyari', ordered: 'bilgi', received: 'tamam', cancelled: 'pasif',
-};
 const SEKME_SIMGESI: Record<string, SimgeAdi> = {
   open: 'clock', approval: 'clipboard-check', ordered: 'truck', late: 'alert', received: 'check', cancelled: 'x', all: 'layers',
 };
@@ -45,13 +46,14 @@ function ihtiyac(r: PurchaseRequest, bugun: string) {
   );
 }
 
-// 3798: Görünüm menüsünden gruplama; varsayılan Yok (bugünkü düz liste).
+// 3798: Görünüm menüsünden gruplama; varsayılan satın almacının elindeki iş.
 function terminGrubu(r: PurchaseRequest, bugun: string): string {
   if (!r.needDate) return 'Termin yok';
   const d = dayDiff(bugun, r.needDate);
   return d < 0 ? 'Gecikmiş' : d <= 7 ? 'Bu hafta' : 'Sonra';
 }
-const gruplar = (bugun: string): TabloGrupSecenegi<PurchaseRequest>[] => [
+const gruplar = (bugun: string, isler: ReadonlyMap<string, IsSatiri>): TabloGrupSecenegi<PurchaseRequest>[] => [
+  { anahtar: 'is', baslik: 'Sıradaki iş', yol: (r) => [isGrubu(r, isler.get(r.id)?.tur)] },
   { anahtar: 'durum', baslik: 'Durum', yol: (r) => [durumEtiketi(r)] },
   { anahtar: 'kimde', baslik: 'Kimde bekliyor', yol: (r) => [kimde(r) ?? 'Bekleyen yok'] },
   { anahtar: 'emir', baslik: 'Üretim emri', yol: (r) => [r.uretimEmriNo ? `Emir ${r.uretimEmriNo}` : 'Emirsiz'] },
@@ -106,6 +108,14 @@ export function Talepler() {
 
   // 2414 a: birleştirme satin-alma.yaz işlemidir; seçim kutuları ve düğme yalnız yazana görünür.
   const yazar = (useOturum().data?.islemler ?? []).includes('satin-alma.yaz');
+  // 4268: "Logo'dan al" yalnız yazana ve Logo belge araması açıkken (Siparişler > Logo'dan al gibi); "Logo'da ara" yalnız okur.
+  const logoAramaAcik = useQuery({
+    queryKey: ['logo', 'belge-arama-durumu'],
+    queryFn: () => api.get<{ acik: boolean }>('/logo/belge-arama-durumu'),
+    staleTime: 60_000,
+    retry: false,
+    enabled: yazar,
+  }).data?.acik === true;
   const [birlesiyor, birlesiyorYaz] = useState(false);
   // Seçim ortak tablonun içindedir; başarılı birleştirmeden sonra tablo yeniden kurulup seçim sıfırlanır.
   const [tabloSurumu, tabloSurumuYaz] = useState(0);
@@ -116,22 +126,40 @@ export function Talepler() {
   const birimler = [...new Set([...(settings().departments || []).map((d) => d.name), ...hepsi.map((r) => r.department).filter(Boolean)])] as string[];
   const kilit = fiyatKilitli();
   const isler = new Map(isSatirlari().map((s) => [s.r.id, s]));
+  // 1023 ve altında sütun dardır: No sütunu çizilmez (seçim ve açma düğmesiyle ilk ekranın yarısını alırdı; talep no Talep sütununun alt satırındadır),
+  // Talep ile Sıradaki iş öne gelir ve Sıradaki iş hücresinde yalnız düğme kalır; işin cümlesi düğmenin başlığında ve ekran okuyucu adındadır.
+  const dar = useDarEkran();
+  // Satır adı (seçim ve açma düğmesinin adı) ilk sütundur: talep no ilk kalır.
   const tumSutunlar: Sutun<PurchaseRequest>[] = [
+    { anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sirala: true, sabit: 'sol', kartta: false, csv: (r) => r.no, hucre: (r) => r.no },
     {
-      anahtar: 'no', baslik: 'No', mono: true, kirilmaz: true, sirala: true, sabit: 'sol', csv: (r) => r.no, hucre: (r) => r.no,
+      // Satın almacının sorusu "sıradaki işim ne": merkezin "Şimdi yapılacak" hesabı; düğme ayrıntıda o adımı açar.
+      anahtar: 'is', baslik: 'Sıradaki iş', csv: (r) => nextStep(r).t,
+      hucre: (r) => {
+        const n = nextStep(r); const d = siradakiDugme(n.b);
+        return (
+          <span className="sa-ekran-govde sa-siradaki" data-ton={n.cls || undefined}>
+            {!(dar && d !== null) && <b>{n.t}</b>}
+            {d !== null && (
+              <Dugme tur="ikincil" className="sa-siradaki-dugme" title={n.t} aria-label={`${d.etiket}: ${n.t}`} onClick={(e) => { e.stopPropagation(); go('request', r.id, d.sekme); }}>{d.etiket}</Dugme>
+            )}
+          </span>
+        );
+      },
     },
     {
-      anahtar: 'title', baslik: 'Talep', sirala: true, kes: true, kartta: true,
+      anahtar: 'title', baslik: 'Talep', sirala: true, kes: true,
       hucre: (r) => (
         <span className="sa-ekran-govde">
           <b>{r.priority === 'urgent' && <Rozet ton="hata">Acil</Rozet>} {r.title}</b>
-          <small>{[r.department, `${(r.items || []).length} kalem`, r.uretimEmriNo ? `emir ${r.uretimEmriNo}` : ''].filter(Boolean).join(', ')}</small>
+          <small>{[r.no, r.department, `${(r.items || []).length} kalem`, r.uretimEmriNo ? `emir ${r.uretimEmriNo}` : ''].filter(Boolean).join(' · ')}</small>
           {grupMetni(r) && <small><Simge ad="layers" boyut="k" /> {grupMetni(r)}</small>}
         </span>
       ),
       csv: (r) => r.title,
     },
-    { anahtar: 'status', baslik: 'Durum', sirala: true, kirilmaz: true, kartRozet: true, hucre: (r) => <Rozet ton={gecikmisMi(r, bugun) ? 'hata' : DURUM_TONU[r.status]}>{durumEtiketi(r)}</Rozet>, csv: (r) => durumEtiketi(r) },
+    { anahtar: 'requester', baslik: 'Talep eden', kes: true, sirala: true, hucre: (r) => r.requester || '–', csv: (r) => r.requester || '' },
+    { anahtar: 'need', baslik: 'İstenen termin', kirilmaz: true, sirala: true, hucre: (r) => ihtiyac(r, bugun), csv: (r) => r.needDate || '' },
     {
       anahtar: 'kimde', baslik: 'Kimde bekliyor', kirilmaz: true,
       hucre: (r) => { const k = kimde(r); return k === null ? '–' : <span className="sa-ekran-kimde"><Simge ad={kimdeSimgesi(k)} boyut="k" />{k}</span>; },
@@ -144,7 +172,6 @@ export function Talepler() {
       csv: (r) => reqValue(r).v ?? '',
     },
     { anahtar: 'created', baslik: 'Talep tarihi', kirilmaz: true, sirala: true, hucre: (r) => <TalepTarihi r={r} bugun={bugun} />, csv: (r) => gelisGunu(r) },
-    { anahtar: 'need', baslik: 'İstenen termin', kirilmaz: true, sirala: true, kartta: true, hucre: (r) => ihtiyac(r, bugun), csv: (r) => r.needDate || '' },
     ...(yazar ? [{
       anahtar: 'birlesir', baslik: 'Birleşir mi', kirilmaz: true, kartta: false,
       hucre: (r: PurchaseRequest) => { const red = talepBirlesmeRedi(r); return red === null ? 'Evet' : <span title={red.uzun}>Hayır: {red.kisa}</span>; },
@@ -152,8 +179,8 @@ export function Talepler() {
     }] : []),
   ];
   // 3401-1 a: fiyat görmeyen okuyucuda tutar sütunu çizilmez; üstte tek kilit notu durur.
-  // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); No sütunu solda yapışık kalır, telefonda kart yoktur.
-  const sutunlar = tumSutunlar.filter((x) => !(kilit && x.anahtar === 'value'));
+  // 3906 b: her genişlikte ızgara (Malzeme Kataloğu gibi); No sütunu geniş ekranda solda yapışık kalır, telefonda kart yoktur.
+  const sutunlar = darSirala(tumSutunlar, dar).filter((x) => !(kilit && x.anahtar === 'value'));
   const izgara = useSaIzgara('satin-alma-talepler', sutunlar, {
     simdiki: () => ({ status: V.status, q: V.q, prio: V.prio, dept: V.dept, sort: V.sort, dir: V.dir }),
     uygula: (d) => degistir(() => {
@@ -184,7 +211,7 @@ export function Talepler() {
     <div className="sa-ekran sa-ekran-talepler">
       <SayfaBasligi
         baslik="Talepler" simge="list"
-        ek={<LogoBelgeAramasi tur="talep" />}
+        ek={<LogoBelgeAramasi tur="talep" alma={yazar && logoAramaAcik ? (q) => <TalepAlmaPaneli aranan={q} /> : undefined} />}
         eylemler={[pano
           ? { anahtar: 'liste', baslik: 'Liste görünümü', simge: 'list', sec: () => degistir(() => { V.view = 'list'; }) }
           : { anahtar: 'pano', baslik: 'Akış panosu', simge: 'kanban', sec: () => degistir(() => { V.view = 'board'; }) }]}
@@ -210,7 +237,7 @@ export function Talepler() {
             siralamaDegistir={(s) => degistir(() => { V.sort = s?.alan ?? ''; V.dir = s?.yon === 'azalan' ? -1 : 1; })}
             arac={{
               arama: { deger: V.q, degistir: (q) => degistir(() => { V.q = q; }), etiket: 'Taleplerde ara', yerTutucu: 'No, talep, kalem, tedarikçi ya da emir no' },
-              gorunum: { anahtar: 'satin-alma-talepler', gruplar: gruplar(bugun), varsayilanGrup: 'yok' },
+              gorunum: { anahtar: 'satin-alma-talepler-siradaki-is', gruplar: gruplar(bugun, isler), varsayilanGrup: 'is' },
               sag: <>{izgara.araclar}<SuzMenusu birimler={birimler} satirlar={gorunen} sutunlar={sutunlar} /></>,
             }}
           />

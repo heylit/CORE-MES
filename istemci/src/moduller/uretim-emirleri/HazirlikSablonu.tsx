@@ -162,7 +162,7 @@ function Tablo({ veri, maddeler, gorunum }: { veri: HazirlikSablonuCevabi; madde
                     <th scope="row" className="tc-hs-tur">
                       <span className="tc-hs-grup-ust">
                         <button type="button" className="tc-hs-grup-ad" aria-label={`${g.ad}, ${g.turler.length} tür`} aria-expanded={acik} onClick={() => { grupAcKapa(g.ad); }}>
-                          <Simge ad={acik ? 'down' : 'chev-right'} boyut="k" />{g.ad}<small>{g.turler.length} tür</small>
+                          <Simge ad={acik ? 'down' : 'chev-right'} boyut="k" /><span className="tc-hs-grup-metin">{g.ad}<small>{g.turler.length} tür</small></span>
                         </button>
                         {yazar && g.turler.some((t) => t.oneri !== null) && (
                           <Dugme className="tc-hs-oneri-dugme" disabled={mesgul} aria-label={`${g.ad}: önerileni yükle`} title="Önerileni yükle" onClick={() => { oneriAl(g.turler); }}>Öneri</Dugme>

@@ -211,7 +211,7 @@ test('Çoklu seçimde panel kapanır; seçili şerit ve sonuç şeridi aynı yer
 test('Matris: emir sütunu yana kaydırmada sabit, sayfa kaymaz', async ({ page, ac }) => {
   const genislik = page.viewportSize()?.width ?? 0;
   await ac('/adim-durumu');
-  const emir = () => page.getByRole('table').getByRole('button', { name: /: bu emrin adımlarını seç$/ }).first();
+  const emir = () => page.getByRole('table').getByRole('button', { name: /: son durum notu$/ }).first();
   await expect(emir()).toBeVisible();
   const ilk = await emir().boundingBox();
   const klasor = process.env['TMIV2_EKRAN_GORUNTU_KLASORU'];
@@ -337,7 +337,7 @@ test('Matris: hücreler hizalı, statü adı tek satır ve tam adı ipucunda', a
   await ac('/adim-durumu');
   const hucre = page.getByRole('table').getByRole('button', { name: /^\S+, OP \d+/ }).first();
   await expect(hucre).toBeVisible();
-  const olcu = await page.locator('.tc-am-tablo tbody td').evaluateAll((es) => es.map((e) => {
+  const olcu = await page.locator('.tc-am-tablo tbody td:not(.tc-am-bilgi)').evaluateAll((es) => es.map((e) => {
     const r = e.getBoundingClientRect();
     return { en: Math.round(r.width), boy: Math.round(r.height) };
   }));
@@ -371,3 +371,40 @@ test('Mercek: Hazırlık hücresi kare göstermez, sayıyı gösterir; kareler p
   await expect(page.locator('.tc-am-panel-hz .tc-am-kare').first()).toBeVisible();
   await sayfaTasmaz(page);
 });
+
+// 4293: emir satırı son durum notunu açar, adım seçmez; emrin bütün adımları yalnız Çoklu seç açıkken seçilir. Yazım sahte cevapla tek istek.
+test('Son durum: emir satırı not penceresini açar, adım seçmez; Çoklu seç açıkken satır emrin adımlarını seçer; kaydet tek istek', async ({ page, ag, ac }) => {
+  const govdeler: unknown[] = [];
+  await page.route('**/api/uretim-emirleri/*/son-durum', async (r) => {
+    if (r.request().method() !== 'POST') { await r.continue(); return; }
+    govdeler.push(r.request().postDataJSON());
+    await r.fulfill({ json: { kayitlar: [] } });
+  });
+  await ac('/adim-durumu');
+  const tablo = page.getByRole('table');
+  // 360'ta Adet, Rev. ve Son güncelleme gizli; Son durum her genişlikte.
+  const dar = (page.viewportSize()?.width ?? 0) < 768;
+  await expect(tablo.getByRole('columnheader', { name: 'Son durum', exact: true })).toHaveCount(1);
+  for (const b of ['Adet', 'Rev.', 'Son güncelleme']) await expect(tablo.getByRole('columnheader', { name: b, exact: true })).toHaveCount(dar ? 0 : 1);
+  const satir = tablo.getByRole('button', { name: /: son durum notu$/ }).first();
+  await expect(satir).toBeVisible();
+  await satir.click();
+  const pencere = page.getByRole('dialog', { name: /· Son durum$/ });
+  await expect(pencere).toBeVisible();
+  await expect(pencere.getByText('Emrin geneli için not. Adımların statüsü değişmez.')).toBeVisible();
+  await expect(page.getByText(/^\d+ seçili$/)).toBeHidden();
+  await pencere.getByLabel('Not').fill('ORN malzeme pazartesi');
+  await pencere.getByLabel('Neden bekliyor (isteğe bağlı)').selectOption('malzeme');
+  await sayfaTasmaz(page);
+  await pencere.getByRole('button', { name: 'Kaydet' }).click();
+  await expect(pencere).toBeHidden();
+  expect(govdeler).toHaveLength(1);
+  expect(govdeler[0]).toMatchObject({ metin: 'ORN malzeme pazartesi', etiket: 'malzeme' });
+  expect(ag.yazmalar.filter((y) => y.includes('statu-toplu')), 'not yazmak adım statüsü yazmaz').toEqual([]);
+  await page.getByRole('button', { name: 'Çoklu seç' }).click();
+  await tablo.getByRole('button', { name: /: bu emrin adımlarını seç$/ }).first().click();
+  await expect(page.getByText(/^\d+ seçili$/)).toBeVisible();
+  await sayfaTasmaz(page);
+  await page.unrouteAll({ behavior: 'wait' });
+});
+

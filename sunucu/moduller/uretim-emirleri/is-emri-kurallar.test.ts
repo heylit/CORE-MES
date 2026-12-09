@@ -5,7 +5,7 @@ import {
   kolEmirNo,
   ACIK_DEGIL, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, DEVIR_TUTARSIZ, FASON_BITTI, FASON_DEGIL, FASON_DISARIDA, FASON_DONUSSUZ, FASON_DONUS_ASIMI, FASON_GIDIS_ASIMI,
   FASON_KAYNAGI_SABIT, FASON_SIRASI_DEGIL, FASON_TERMINSIZ, IS_EMIRSIZ, KAYNAK_BEKLEYENDE, OP_YINELENDI, PLANA_AL_DURUMU, SIRA_YINELENDI,
-  TERMIN_FASON_DISI, TESLIM_ONCE, acikEmirIhlali, adimliIptalIhlali, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali, gorunenDurum,
+  KONTROL_DISI_KAYNAKLI, TERMIN_FASON_DISI, TESLIM_ONCE, acikEmirIhlali, adimliIptalIhlali, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali, gorunenDurum,
   guvenliUygula, rotayiEmreCevir, isEmriFarki, oneDusenYeniAdimlar, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, malzemeIhtiyaci, planaAlIhlali, siradakiIsEmri, teslimIhlali,
   BIRLESTIRME_ADIM, BIRLESTIRME_ADIMLAR_FARKLI, BIRLESTIRME_AKRABA_DEGIL, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KENDISI, BIRLESTIRME_KOK,
   BIRLESTIRME_TASLAK, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, BOLME_URETILMIS, birlestirmeIhlali, bolmeIhlali, eldekiAdet,
@@ -13,8 +13,10 @@ import {
   BIRLESME_PLANI_VAR, BIRLESME_PLANI_YOK, BIRLESTIRME_EK_ADIM, BOLME_BIRLESME_ADIMI, EK_ADIM_BASLAMIS, EK_ADIM_KALDIR_BASLAMIS,
   EK_ADIM_OP, EK_ADIM_ROTA, EK_ADIM_YERI_YOK, KOL_ALT_PARTILI, KOL_ONCEKI_BITMEDI, birlesmeBeklemeIhlali, birlesmePlaniIhlali,
   birlesmePlaniKaldirIhlali, ekAdimIhlali, ekAdimKaldirIhlali, kolBaslamaIhlali,
+  DAGITIM_ADET, DAGITIM_EN_AZ, DAGITIM_EN_COK, UST_KAYIT_ISLEM, dagitimIhlali, dagitimSonrasiAna, dagitilacakAdet, ustKaydinGorunenDurumu, ustKaydinKapanisi, ustKaydinOzeti,
   IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, adimAdetleri, bilesenOlabilirMi, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali,
 } from './kurallar.ts';
+import type { UstKaydinPartisi } from './kurallar.ts';
 import type { BirlestirmeTarafi, BolmeDurumu, FasonDurumu, IsEmriGirdisiOzeti, KolDurumu } from './kurallar.ts';
 
 const ie = (ek: Partial<IsEmriGirdisiOzeti> = {}): IsEmriGirdisiOzeti => ({
@@ -52,6 +54,19 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(isEmirleriIhlali([ie({ bagimlilik: 'akisli' })]), DEVIR_TUTARSIZ);
     assert.equal(isEmirleriIhlali([ie({ devirAdedi: 5 })]), DEVIR_TUTARSIZ);
     assert.equal(isEmirleriIhlali([ie({ bagimlilik: 'akisli', devirAdedi: 0 })]), DEVIR_TUTARSIZ);
+  });
+
+  test('4298: dış kontrol iş emri kaynaksız ve süresizdir; günü isteğe bağlıdır', () => {
+    const dk = (p: Parameters<typeof ie>[0] = {}) => ie({ kontrolDisi: true, kaynakTuru: null, ayarSuresiDk: null, birimSureDk: null, ...p });
+    assert.equal(isEmirleriIhlali([dk({ terminGun: 3 })]), null);
+    assert.equal(isEmirleriIhlali([dk({ terminGun: null })]), null);
+    assert.equal(isEmirleriIhlali([dk({ kaynakTuru: 'makine' })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ fasonFirmasiz: true })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ istasyonId: 4 })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([ie({ istasyonId: 4 })]), null, 'iç adımın istasyonu serbest');
+    assert.equal(isEmirleriIhlali([dk({ birimSureDk: '2' })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ ayarSuresiDk: '0' })]), KONTROL_DISI_KAYNAKLI);
+    assert.equal(isEmirleriIhlali([dk({ kontrolDisi: false, terminGun: 3 })]), TERMIN_FASON_DISI);
   });
 
   test('teslim başlangıçtan önce olamaz; eşit ya da boş geçer', () => {
@@ -171,6 +186,8 @@ describe('uretim-emirleri iş emri kuralları', () => {
     // 3814 a: çevrimde parça eski ve yeni değeriyle; alanı taşımayan eski kayıt 1 sayılır.
     assert.equal(isEmriFarki(eski, { ...eski, cevrimdeParca: 4 }), 'OP 20 güncellendi (çevrimde parça 1 → 4)');
     assert.equal(isEmriFarki({ ...eski, cevrimdeParca: 1 }, eski), null);
+    assert.equal(isEmriFarki(eski, { ...eski, kontrolDisi: true }), 'OP 20 güncellendi (dış kontrol)');
+    assert.equal(isEmriFarki({ ...eski, kontrolDisi: false }, eski), null);
   });
 
   test('malzeme ihtiyacı: adım miktarı sonraki fire paylarıyla büyür, bileşen firesi eklenir; iş emri olmayan bileşen sayılmaz', () => {
@@ -214,7 +231,40 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.notDeepEqual(malzemeIhtiyaci(6, ie, b, [{ bolunmeSira: 2, adet: 4 }]).map((x) => x.brut), ust.map((x) => x.brut));
   });
 
-  test('parti bölme (Soru 121 a): bölünen bitmemiş, sonrakiler başlamamış; önceki adımın bitmesi gerekmez; adet elde kalandan az, üretilen bölünmez', () => {
+  test('4282 partilere dağıtım: bütün üretilmemiş adet 2-20 partiye dağılır; toplam tutmazsa dağıtılmayan ya da fazla adet söylenir', () => {
+    const d = (ek: Partial<BolmeDurumu> = {}): BolmeDurumu => ({
+      durum: 'planli', arsiv: false, adet: 100, ayniSiradanBolunen: 0,
+      isEmirleri: [{ sira: 1, opNo: 10, durum: 'bekliyor', saglamAdet: null }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }],
+      ...ek,
+    });
+    assert.equal(dagitimIhlali(d(), 1, [50, 50]), null);
+    assert.equal(dagitimIhlali(d(), 1, [100, 100, 50].map((x) => x * 0.4)), null, '40+40+20');
+    assert.equal(dagitimIhlali(d(), 1, [50, 49]), 'Partilerin toplamı 100 olmalı; dağıtılmayan 1 adet.');
+    assert.equal(dagitimIhlali(d(), 1, [50, 51]), 'Partilerin toplamı 100 olmalı; partiler 1 adet fazla.');
+    assert.equal(dagitimIhlali(d(), 1, [100]), DAGITIM_EN_AZ);
+    assert.equal(dagitimIhlali(d(), 1, Array.from({ length: 20 }, () => 5)), null, '20 parti sınırda');
+    assert.equal(dagitimIhlali(d(), 1, Array.from({ length: 21 }, () => 5)), DAGITIM_EN_COK);
+    assert.equal(dagitimIhlali(d(), 1, [100, 0]), DAGITIM_ADET);
+    assert.equal(dagitimIhlali(d(), 1, [50.5, 49.5]), DAGITIM_ADET);
+    assert.equal(dagitimIhlali(d(), 3, [50, 50]), BOLME_ADIM_YOK);
+    assert.equal(dagitimIhlali(d({ durum: 'bitti' }), 1, [50, 50]) !== null, true, 'kapalı emir dağıtılmaz');
+    const bitmis = d({ isEmirleri: [{ sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 96 }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }] });
+    assert.equal(dagitimIhlali(bitmis, 1, [50, 50]), BOLME_BASLAMIS, 'bitmiş adımdan dağıtılmaz');
+    assert.equal(dagitilacakAdet(bitmis, 2), 96, 'önceki adımın sağlamı dağıtılır');
+    assert.deepEqual(dagitimSonrasiAna(bitmis, 2, 96), { adet: 4, ustKayit: true });
+    // Çalışan adımda sayılmış 30 ana emirde kalır; ana emir üretmeye devam eder.
+    const calisan = d({ bolunenIslenen: 30, isEmirleri: [{ sira: 1, opNo: 10, durum: 'calisiyor', saglamAdet: null }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }] });
+    assert.equal(dagitilacakAdet(calisan, 1), 70);
+    assert.equal(dagitimIhlali(calisan, 1, [35, 35]), null);
+    assert.equal(dagitimIhlali(calisan, 1, [50, 50]), 'Partilerin toplamı 70 olmalı; partiler 30 adet fazla.');
+    assert.deepEqual(dagitimSonrasiAna(calisan, 1, 70), { adet: 30, ustKayit: false });
+    assert.deepEqual(dagitimSonrasiAna(d(), 1, 100), { adet: 0, ustKayit: true });
+    assert.equal(dagitimIhlali({ ...calisan, bolunenIslenen: 100 }, 1, [1, 1]), 'Partilerin toplamı 0 olmalı; partiler 2 adet fazla.', 'hepsi sayıldıysa dağıtılacak yok');
+    assert.match(UST_KAYIT_ISLEM, /partilerden birinde/);
+  });
+
+  // 4282 D6: bu kural yalnız kol ayırmada ve hatalı parça ayırmada (kilitliEmriBol) geçer; partiye bölme dağıtımladır (dagitimIhlali).
+  test('kol ve hatalı parça bölmesi (Soru 121 a): bölünen bitmemiş, sonrakiler başlamamış; önceki adımın bitmesi gerekmez; adet elde kalandan az, üretilen bölünmez', () => {
     const d = (ek: Partial<BolmeDurumu> = {}): BolmeDurumu => ({
       durum: 'planli', arsiv: false, adet: 10, ayniSiradanBolunen: 0,
       isEmirleri: [{ sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 9 }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }, { sira: 3, opNo: 30, durum: 'bekliyor', saglamAdet: null }],
@@ -410,4 +460,35 @@ test('adım adedi: bitmiş adımın kaybı sonraki adımlara düşer, bitmemiş 
   // Kol ikinci adımdan sonra ayrılıyor (taban 50 -> 40): birinci adımdaki 2 kayıp ikinci adımdan, kol ayrılınca kalan 40'tan düşer.
   const kollu = (sira: number) => (sira <= 2 ? 50 : 40);
   assert.deepEqual([...adimAdetleri([a(1, 'tamam', 48), a(2, 'bekliyor'), a(3, 'bekliyor')], kollu)], [[1, 50], [2, 48], [3, 38]]);
+});
+
+test('4282 üst kaydın kapanışı: açık parti varken kapanmaz; biri bittiyse bitti (en erken başlama, en geç bitiş), hepsi iptalse iptal; birleşen sayılmaz', () => {
+  const p = (durum: UstKaydinPartisi['durum'], baslama: string | null = null, bitis: string | null = null, birlesti = false): UstKaydinPartisi =>
+    ({ durum, birlesti, baslama, bitis });
+  assert.equal(ustKaydinKapanisi([]), null);
+  assert.equal(ustKaydinKapanisi([p('bitti', '2031-01-01T07:00:00Z', '2031-01-01T08:00:00Z'), p('basladi')]), null);
+  assert.equal(ustKaydinKapanisi([p('planli'), p('iptal')]), null);
+  assert.deepEqual(ustKaydinKapanisi([
+    p('bitti', '2031-01-01T09:00:00Z', '2031-01-01T10:00:00Z'), p('bitti', '2031-01-01T07:00:00Z', '2031-01-01T08:00:00Z'), p('iptal'),
+  ]), { durum: 'bitti', baslama: '2031-01-01T07:00:00Z', bitis: '2031-01-01T10:00:00Z' });
+  assert.deepEqual(ustKaydinKapanisi([p('iptal'), p('iptal')]), { durum: 'iptal' });
+  // Kardeşine katılıp kapanan parti sayılmaz; kalan açıkken üst kayıt da açık kalır.
+  assert.equal(ustKaydinKapanisi([p('bitti', null, null, true), p('basladi')]), null);
+  assert.deepEqual(ustKaydinKapanisi([p('bitti', null, null, true), p('iptal')]), { durum: 'iptal' });
+  // Risk 1: karar durumdandır; anı boş biten parti iptal sayılmaz. Başlaması boşsa en erken bitiş, hepsi boşsa yazan anı kullanır.
+  assert.deepEqual(ustKaydinKapanisi([p('bitti', null, '2031-01-01T09:00:00Z'), p('iptal')]), { durum: 'bitti', baslama: '2031-01-01T09:00:00Z', bitis: '2031-01-01T09:00:00Z' });
+  assert.deepEqual(ustKaydinKapanisi([p('bitti'), p('bitti', '2031-01-01T08:00:00Z', null)]), { durum: 'bitti', baslama: '2031-01-01T08:00:00Z', bitis: null });
+  assert.deepEqual(ustKaydinKapanisi([p('bitti'), p('iptal')]), { durum: 'bitti', baslama: null, bitis: null });
+});
+
+test('4282 üst kaydın görünen durumu: planlıyken partisi başladıysa Başladı; başka durum olduğu gibi', () => {
+  assert.equal(ustKaydinGorunenDurumu('planli', true), 'basladi');
+  assert.equal(ustKaydinGorunenDurumu('planli', false), 'planli');
+  assert.equal(ustKaydinGorunenDurumu('bitti', true), 'bitti');
+  assert.equal(ustKaydinGorunenDurumu('taslak', true), 'taslak');
+  // 4282 D7: "N parti, X adet": iptal ve birleşip kapanan parti sayılmaz; bitmiş parti sayılır.
+  assert.deepEqual(ustKaydinOzeti([
+    { durum: 'planli', birlesti: false, adet: 40 }, { durum: 'bitti', birlesti: false, adet: 30 }, { durum: 'iptal', birlesti: false, adet: 20 }, { durum: 'bitti', birlesti: true, adet: 10 },
+  ]), { parti: 2, adet: 70 });
+  assert.deepEqual(ustKaydinOzeti([]), { parti: 0, adet: 0 });
 });

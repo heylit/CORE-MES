@@ -138,7 +138,7 @@ describe('uretim-emirleri toplu hazırlık (2227, gerçek PostgreSQL)', () => {
     const cizimOnceki = hazirlikCozucusuKaydet('cizim', null);
     try {
       const v = await o().vt.okumaTx((db) => hazirlik(db, e.uretimEmriId));
-      assert.deepEqual(v.maddeler.find((m) => m.madde === 'yayin'), { madde: 'yayin', durum: 'eksik', muafTutulur: false, isEmriDuzeyi: true });
+      assert.deepEqual(v.maddeler.find((m) => m.madde === 'yayin'), { madde: 'yayin', durum: 'eksik', muafTutulur: false, isEmriDuzeyi: true, etki: 'durdur' });
       assert.equal(v.isEmirleri[0]?.maddeler.find((m) => m.madde === 'yayin')?.durum, 'eksik');
       const olay = { uretimEmriId: e.uretimEmriId, isEmriId: ie!, istasyonId: 1, kisiId: yoneticiId };
       assert.equal(await o().vt.okumaTx((db) => hazirlikDenetimi(db, olay)), null, 'yayın başlatma kancasında sorulmaz');
@@ -162,7 +162,7 @@ describe('uretim-emirleri toplu hazırlık (2227, gerçek PostgreSQL)', () => {
     const talimat = async (id: number) => (await o().vt.okumaTx((db) => hazirlik(db, id))).maddeler.find((m) => m.madde === 'talimat');
     const isaretle = (ad: string, olay: 'tamamla' | 'geri-al') => o().sahip.sorgu(
       'INSERT INTO emir_adimi_olayi (adim_id, kisi_id, olay) SELECT id, $3, $2 FROM emir_adimi WHERE is_emri_id = $1 AND ad = $4', [ie, olay, yoneticiId, ad]);
-    assert.deepEqual(await talimat(e.uretimEmriId), { madde: 'talimat', durum: 'eksik', muafTutulur: false, isEmriDuzeyi: true });
+    assert.deepEqual(await talimat(e.uretimEmriId), { madde: 'talimat', durum: 'eksik', muafTutulur: false, isEmriDuzeyi: true, etki: 'gec' });
     assert.equal((await talimat(bos.uretimEmriId))?.durum, 'gerekmez', 'adımı olmayan iş emrinde gerekmez');
     await isaretle('Malzemeyi hazırla', 'tamamla');
     assert.equal((await talimat(e.uretimEmriId))?.durum, 'eksik', 'bir adım kaldı');

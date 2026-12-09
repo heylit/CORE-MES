@@ -41,12 +41,15 @@ export interface TabloSatiri {
 }
 // Ek adım kipi: "Adım ekle" ile etiketli yerler belirir; seçilen yerin altında form açılır.
 export interface EklemeYuvasi { acik: number | null; ac: (yer: number) => void; panel: ReactNode }
-export type AdimTablosuYuvasi = (girdi: { satirlar: readonly TabloSatiri[]; ekleme?: EklemeYuvasi }) => ReactNode;
+// ustKayit (4282): partilere dağıtılmış ana emir; adımları partilerde yürür, satırlar hazırlık ve durum yerine "Partilerde" yazar.
+export type AdimTablosuYuvasi = (girdi: { satirlar: readonly TabloSatiri[]; ekleme?: EklemeYuvasi; ustKayit?: boolean }) => ReactNode;
 
 const SUTUN = 8;
 const kisaZaman = (iso: string): string => new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emirId: number; malzemeNo?: number | null; satirlar?: readonly TabloSatiri[]; ekleme?: EklemeYuvasi }) {
+export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit = false }: {
+  emirId: number; malzemeNo?: number | null; satirlar?: readonly TabloSatiri[]; ekleme?: EklemeYuvasi; ustKayit?: boolean;
+}) {
   const eki = useAdimSatirEki(emirId, malzemeNo);
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const [adres] = useSearchParams();
@@ -106,30 +109,37 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
     if (y.has(opNo) && y.get(opNo) === madde) y.delete(opNo); else y.set(opNo, madde);
     return y;
   });
-  const matrisAdlari = (adimlar[0]?.maddeler ?? []).filter((m) => mg.acik(m.madde)).map((m) => mg.kisa(m.madde, MADDE[m.madde].kisa)).join(' · ');
   const genel = v === undefined ? [] : v.hazirlik.maddeler.filter((m) => !m.isEmriDuzeyi && mg.acik(m.madde) && ['tamam', 'eksik', 'muaf'].includes(m.durum));
 
-  // 3688: tek gösterim, 12 maddelik matris (sabit sıra, geniş ekranda 6x2, dar kapta 4x3). Hücre ayrıntı panelini o maddeye odaklı açar
-  // (işaretleme, kaynak bağlantısı, kim ne zaman: AdimAcilimi). Adlar tablonun üstündeki sıra satırında bir kez yazılır; satırda yalnız sorun özeti.
-  const matris = (a: Adim, opNo: number) => {
-    const l = a.maddeler.filter((m) => mg.acik(m.madde));
-    const sorun = l.filter((m) => m.hal === 'eksik' || elleDegeri(a, m.madde) !== null && cipGorunumu(a, m).ton !== 'tamam').length;
+  // 4285: satırda yalnız o adımda gereken maddeler sayılır; "gerekmez" maddeler satırda yer tutmaz (adım başına 28 maddeden çoğu gerekmez).
+  // Sorunlu madde adıyla çip olur ve ayrıntıyı o maddeye odaklı açar; bitmiş adımın hazırlığı artık iş bekletmez, satırda sorun sayılmaz.
+  const matris = (a: Adim, opNo: number, statu: ReturnType<typeof gecerliStatu> | null) => {
+    const l = a.maddeler.filter((m) => mg.acik(m.madde) && (m.hal !== 'gerekmez' || elleDegeri(a, m.madde) !== null));
+    const sorunlu = l.filter((m) => m.hal === 'eksik' || elleDegeri(a, m.madde) !== null && cipGorunumu(a, m).ton !== 'tamam');
+    const hazir = l.length - sorunlu.length;
+    // Durum sütunu "Terminale gönderilmedi" diyorsa aynı eksik çip olarak yinelenmez; sayıda kalır.
+    const cipler = statu === 'yayin' ? sorunlu.filter((m) => m.madde !== 'yayin') : sorunlu;
+    if (statu === 'bitti') return <span className="tc-at-hz-bitti"><Simge ad="check" boyut="k" />Adım bitti</span>;
+    if (l.length === 0) return <span className="tc-at-hz-bitti">Bu adımda madde yok</span>;
     return (
-      <span className="tc-at-matris-kap">
-        <span className="tc-at-matris" role="group" aria-label={`OP ${String(opNo)} hazırlık matrisi`}>
-          {l.map((m) => {
-            const g = cipGorunumu(a, m);
-            return (
-              <button key={m.madde} type="button" className="tc-at-hucre" data-ton={g.ton} data-elle={g.elle === null ? undefined : ''}
-                aria-expanded={acik.get(opNo) === m.madde} aria-controls={acimId(opNo)} title={`${MADDE[m.madde].ad}: ${g.ad}`}
-                aria-label={`OP ${String(opNo)} ${erisilebilirAd(a, m)}. Ayrıntıyı aç`} onClick={() => ac(opNo, m.madde)}>
-                <Simge ad={g.simge} boyut="k" />
-                {g.elle !== null && <b className="tc-at-elle-e" aria-hidden="true">E</b>}
-              </button>
-            );
-          })}
+      <span className="tc-at-hz">
+        <span className="tc-at-hz-sayi" data-ton={sorunlu.length === 0 ? 'tamam' : 'hata'}>
+          <Simge ad={sorunlu.length === 0 ? 'check' : 'alert'} boyut="k" />{String(hazir)}/{String(l.length)} hazır
         </span>
-        <span className="tc-at-matris-ozet" data-ton={sorun === 0 ? 'tamam' : 'hata'}>{sorun === 0 ? 'Hazırlık tamam' : `${String(sorun)} sorun`}</span>
+        {cipler.length > 0 && (
+          <span className="tc-at-cipler" role="group" aria-label={`OP ${String(opNo)} eksik hazırlık`}>
+            {cipler.map((m) => {
+              const g = cipGorunumu(a, m);
+              return (
+                <button key={m.madde} type="button" className="tc-at-cip" data-ton={g.ton} data-elle={g.elle === null ? undefined : ''}
+                  aria-expanded={acik.get(opNo) === m.madde} aria-controls={acimId(opNo)} title={`${MADDE[m.madde].ad}: ${g.ad}`}
+                  aria-label={`OP ${String(opNo)} ${erisilebilirAd(a, m)}. Ayrıntıyı aç`} onClick={() => ac(opNo, m.madde)}>
+                  <Simge ad={g.simge} boyut="k" />{mg.kisa(m.madde, MADDE[m.madde].kisa)}
+                </button>
+              );
+            })}
+          </span>
+        )}
       </span>
     );
   };
@@ -138,8 +148,9 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
     const a = adimBul(s.opNo);
     const bilgi = eki.satir(s.opNo);
     // Üretim yerini değiştirme emrin ana yerinde (Reçete ve Rota köprüsü) açılır (3003 a); Adım Durumu sayfasında ve köprüsüz emir sayfasında yoktur.
-    const menu = dis === undefined ? [] : bilgi.menu;
-    const acikMi = a !== null && acik.has(s.opNo);
+    // Üst kayıt üretmez: adımının yeri ya da fasonu partilerde değişir.
+    const menu = dis === undefined || ustKayit ? [] : bilgi.menu;
+    const acikMi = !ustKayit && a !== null && acik.has(s.opNo);
     const statu = a === null ? null : gecerliStatu(a);
     const sm = bilgi.smartes;
     const smartesDar = sm !== null && (sm.durum === 'durdu' || sm.durum === 'yeniden-denenecek');
@@ -158,13 +169,14 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
           <th scope="row" className="tc-at-op"><span className="tc-emir-kod">{s.opNo}</span></th>
           <td className="tc-at-adim">
             <span className="tc-at-adim-ad">{s.ad}</span>
+            {(s.yer !== null || s.baslangic !== null) && <small className="tc-at-adim-alt">{[s.yer, s.baslangic].filter((x) => x !== null).join(' · ')}</small>}
             {(s.fason || a?.fason === true) && <Rozet ton="pasif" gorunum="cizgi">Fason</Rozet>}
             {s.ekEtiketi !== null && <Rozet ton="bilgi" gorunum="cizgi">{s.ekEtiketi}</Rozet>}
           </td>
           <td className="tc-at-yer">{s.yer ?? '–'}</td>
           <td className="tc-at-bas">{s.baslangic ?? '–'}</td>
           <td className="tc-at-durum">
-            {a !== null && statu !== null ? (
+            {ustKayit ? <Rozet ton="pasif" gorunum="cizgi"><Simge ad="layers" boyut="k" />Partilerde</Rozet> : a !== null && statu !== null ? (
               <>
                 <Rozet ton={STATU[statu].ton}><Simge ad={STATU[statu].simge} boyut="k" />{STATU[statu].ad}</Rozet>
                 {a.elle !== null && <b className="tc-at-elle-e" role="img" aria-label={`Elle yazıldı: ${a.elle.kisiAdi ?? 'kişi'}`} title={`Elle: ${a.elle.kisiAdi ?? 'kişi'}`}>E</b>}
@@ -179,7 +191,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
             ))}
           </td>
           <td className="tc-at-hazirlik">
-            {a !== null ? matris(a, s.opNo)
+            {ustKayit ? <span className="tc-at-hz-bitti">Hazırlık partilerde</span> : a !== null ? matris(a, s.opNo, statu)
               : okunuyor ? <span className="tc-at-bekle" aria-busy="true" role="status">Okunuyor…</span>
                 : hata ? <span className="tc-at-bekle">Okunamadı</span> : '–'}
           </td>
@@ -189,7 +201,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
               <span className="tc-at-yuva-kaldir">{s.kaldir}</span>
               <span className="tc-at-yuva-menu">{menu.length > 0 && <Menu etiket={`OP ${String(s.opNo)} ${s.adMetni} işlemleri`} ogeler={menu} />}</span>
               <span className="tc-at-yuva-ac">
-                {a !== null && (
+                {a !== null && !ustKayit && (
                   <Dugme simge={acikMi ? 'down' : 'chev-right'} aria-expanded={acikMi} aria-controls={acimId(s.opNo)}
                     aria-label={`OP ${String(s.opNo)} ${s.adMetni} ayrıntısı`} onClick={() => ac(s.opNo, null)} />
                 )}
@@ -214,10 +226,10 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
   return (
     <section className="tc-at" aria-label="Adımlar ve hazırlık">
       {hata && <DurumKutusu durum="hata" mesaj="Adım durumu alınamadı." yenile={eki.durum.refetch} />}
-      {v !== undefined && (
+      {v !== undefined && !ustKayit && (
         <div className="tc-at-ust">
           <ul className="tc-at-sayaclar" aria-label="Adım özeti">
-            {OBEKLER.map((o) => (
+            {OBEKLER.filter((o) => sayac(o.obek) > 0 || filtre === o.obek).map((o) => (
               <li key={o.obek}>
                 <button type="button" className="tc-at-sayac" aria-pressed={filtre === o.obek} disabled={sayac(o.obek) === 0 && filtre !== o.obek}
                   onClick={() => filtreYaz(filtre === o.obek ? null : o.obek)}>
@@ -231,7 +243,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
         </div>
       )}
       {v === undefined && eklenebilir && <div className="tc-at-ust"><Dugme simge={kip ? 'check' : 'plus'} aria-pressed={kip} onClick={() => kipYaz(!kip)}>{kip ? 'Eklemeyi bitir' : 'Adım ekle'}</Dugme></div>}
-      {v !== undefined && (genel.length > 0 || dagitir) && (
+      {v !== undefined && !ustKayit && (genel.length > 0 || dagitir) && (
         <div className="tc-at-genel" role="group" aria-label="Emir geneli hazırlık">
           <b>Emir geneli</b>
           {genel.map((m) => {
@@ -252,7 +264,6 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
           ? <p className="tc-emir-not">Bu süzgece uyan adım yok.</p>
           : (
             <>
-              <p className="tc-at-matris-sira" aria-hidden="true">Matris sırası: {matrisAdlari}</p>
             <div className="tc-at-kap">
               <table className="tc-at-tablo">
                 <caption className="tc-gizli-etiket">Adımlar ve hazırlık</caption>
