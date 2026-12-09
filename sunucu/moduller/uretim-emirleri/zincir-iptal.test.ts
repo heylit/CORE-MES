@@ -17,6 +17,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { emirBaslat, emirIptalDinle, uretimEmriAc } from './disari.ts';
 import { tedarikCozucusuKaydet } from './adim-durumu.ts';
 import type { EmirTedarikSatiri } from './adim-durumu.ts';
+import { eskiPartiBol } from './test-eski-parti.ts';
 import { altlariylaIptal } from './zincir-iptal.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { ADIMLI_IPTAL_KOLLU, ZINCIR_LISTE_DEGISTI } from './kurallar.ts';
@@ -104,12 +105,8 @@ describe('3576 alt emirleriyle tek seferde iptal (gerçek PostgreSQL)', () => {
   };
   const iptal = (id: number, govde: Record<string, unknown>, ad = 'planlama'): Promise<Cevap<{ mesaj?: string }>> =>
     istek<{ mesaj?: string }>(ad, 'POST', `/adimli-emirler/${id}/iptal`, govde);
-  const bol = async (id: number, adimSira: number, adet: number, ek: Record<string, unknown> = {}): Promise<number> => {
-    const surum = (await onizle(id)).surum;
-    const c = await istek<{ altEmirId: number }>('planlama', 'POST', `/adimli-emirler/${id}/bol`, { adimSira, adet, surum, ...ek });
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
-    return c.govde.altEmirId;
-  };
+  // Ağaç dağıtımdan önceki bölmeyle (ana emirde adet kalır) kurulur: zincir iptali o veride de çalışır.
+  const bol = (id: number, adimSira: number, adet: number): Promise<number> => tx((db) => eskiPartiBol(db, kim('planlama').id, id, { adimSira, adet }));
   const sayi = async (sql: string, id: number): Promise<number> => (await o().sahip.tek<{ n: number }>(sql, [id]))!.n;
   // Bölünen alt emrin adımları kaynaksız gelir; başlatılabilsin diye tezgah atanır.
   async function baslat(emirId: number): Promise<void> {

@@ -89,6 +89,15 @@ describe('4294 telefon uygulama düzeni', () => {
     expect(within(mini()!).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Şimdiki işi aç']);
   }, 40000);
 
+  // T6: üretim yetkisi yokken tam ekranda tek tuş (İş eylemleri grubu) çizilmez.
+  it('üretim kaydı yapamayan rolde tam ekranda İş eylemleri grubu yok', async () => {
+    kur([paket(1)], [{ kimlik: 'perms', surum: 1, govde: { v: { operator: ['page.op'] } } }]);
+    await waitFor(() => { expect(document.querySelector('.tc-ay1-uretim .tc-ay1-sayac')).not.toBeNull(); }, { timeout: 10000 });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(screen.queryByRole('group', { name: 'İş eylemleri' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /İşi Başlat/ })).toBeNull();
+  }, 40000);
+
   it('Daha penceresi kalan görünümleri ve Refakat kartı okut\'u taşır; Analiz seçilince Daha düğmesi "Analiz" yazar, seçili', async () => {
     kur([paket(1)]);
     await sekme('Daha');

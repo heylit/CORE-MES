@@ -458,6 +458,39 @@ export function sabitDugmeler(durum: string, beklemede = false): SabitDugme[] {
 export function cubukDugmeleri(durum: string, beklemede = false): SabitDugme[] {
   return sabitDugmeler(durum, beklemede).map((d) => (d.yuva === 'bitir' ? d : (({ tut: _tut, ...g }) => g)(d)));
 }
+// 4294 (M14, sürüm 2b): telefonda tek tuş. Üst sıra "şimdi ne yapılır": geniş tuş (bekleyen işte Başlat, duraklamışta Devam, iş sürerken
+// İyi +1 ve yanında yuvarlak Duraklat, hedef dolunca Bitir); alt sıra ikincil küçük düğmeler (Hurda +1, Bitir, Durdur, Hazırlık). O durumda
+// çalışmayan düğme çizilmez; koşulla kapalı olan (beklemede, sayım kapalı) kapalı çizilir. Bitir her yerde basılı tutulur (4160), Duraklat
+// dokunuşla ve geri alınabilir. Hedef dolunca İyi +1 kaybolmaz: hedef aşımı "Uyarıyla geç"te alt sıraya iner, "Durdur"da çizilmez (T5).
+// SmartES sayımlı işte geniş tuş yoktur, bilgi yazar; Bitir alt sırada kalır (B2).
+export type TekTusOgesi = { tur: 'durum'; d: DurumDugmesi } | { tur: 'iyi' } | { tur: 'hurda' } | { tur: 'bilgi' };
+export interface TekTusDuzeni { genis: TekTusOgesi | null; yuvarlak: DurumDugmesi | null; alt: TekTusOgesi[] }
+// Hurda (hatalı) yalnız başlamış ve durmamış işte sayılır; hazırlık hurdası da sayılır (sayimKapaliNedeni).
+const HURDA_SAYILIR: ReadonlySet<string> = new Set(['running', 'paused', 'setup']);
+export function tekTusDuzeni(durum: string, s: {
+  beklemede: boolean; hedefDolu: boolean; hedefKipi: 'durdur' | 'sor' | 'gec'; iyiVar: boolean; hurdaVar: boolean; smartesSayim: boolean;
+}): TekTusDuzeni {
+  const l = durumDugmeleri(durum, s.beklemede);
+  const bul = (e: GorevEylemi): DurumDugmesi | null => l.find((d) => d.eylem === e) ?? null;
+  const ogeler = (...d: (DurumDugmesi | null)[]): TekTusOgesi[] => d.filter((x): x is DurumDugmesi => x !== null).map((x) => ({ tur: 'durum', d: x }));
+  const hurda: TekTusOgesi[] = s.hurdaVar && HURDA_SAYILIR.has(durum) ? [{ tur: 'hurda' }] : [];
+  const bitir = bul('finish'), durdur = bul('stop');
+  if (durum === 'running') {
+    const ara = bul('pause');
+    const yuvarlak = ara === null ? null : (({ tut: _tut, ...g }) => g)(ara);
+    if (s.smartesSayim) return { genis: { tur: 'bilgi' }, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
+    if (s.hedefDolu && bitir) {
+      const iyi: TekTusOgesi[] = s.iyiVar && s.hedefKipi !== 'durdur' ? [{ tur: 'iyi' }] : [];
+      return { genis: { tur: 'durum', d: bitir }, yuvarlak, alt: [...hurda, ...iyi, ...ogeler(durdur)] };
+    }
+    return { genis: s.iyiVar ? { tur: 'iyi' } : null, yuvarlak, alt: [...hurda, ...ogeler(bitir, durdur)] };
+  }
+  const ana = l.find((d) => d.ana) ?? null;
+  return { genis: ana && { tur: 'durum', d: ana }, yuvarlak: null, alt: [...hurda, ...ogeler(bitir, durdur, bul('setup'))] };
+}
+// Şimdi bandının eylemi geniş tuşla aynıysa (Başlat, Devam Et, Yeniden Başlat) bant ikinci kez söylemez.
+export const simdiTekrariMi = (d: TekTusDuzeni, act: GorevEylemi | null | undefined): boolean =>
+  act != null && d.genis?.tur === 'durum' && d.genis.d.eylem === act;
 // Durum düğmesinin geri alınabilir iletisi ve simgesi (act içindeki sözlükler).
 // 3744: hazırlıkta, çalışan, duraklamış ya da duruştaki iş başlamıştır; refakat kartıyla açılması yeniden başlatma değildir.
 export const isBasladiMi = (durum: string): boolean => durum !== 'queued' && durum !== 'done';

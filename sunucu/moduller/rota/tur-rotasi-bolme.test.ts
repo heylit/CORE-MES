@@ -16,7 +16,7 @@ import { emirIptalDinle } from '../uretim-emirleri/disari.ts';
 import { PARTI_ROTASI_GECERSIZ } from '#paylasilan/sozlesme/emir-turleri.ts';
 import { turunRotasiDegilIletisi } from './kurallar.ts';
 
-const BOLME_ADET_RE = /Bölünen adet 1 ile elde kalan adedin bir eksiği arasında olmalı/;
+const PARTI_BOL_KAPALI_RE = /Partilere bölme "Partilere dağıt" ile yapılır/;
 
 // 3296: emir türü rotası. Siparişte aynı türden birden çok parti ve partiye elle rota (3296-3 a); farklı rotalı türe bölme, emirde adım
 // başlamadıysa o türün rotasıyla ayrı emir açar, başladıysa reddedilir (3296-2 a). Veriler uydurmadır (ORN- kodlu).
@@ -104,6 +104,10 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
   const emir = async (id: number): Promise<Emir> => (await o().sahip.tek<Emir>(`${SECIM} WHERE e.id = $1`, [id]))!;
   const bol = (id: number, g: { adet: number; emirTuru?: string; surum: number; birlesmeOpNo?: number; rotaId?: number }) =>
     istek(c.yazan, 'POST', `/adimli-emirler/${id}/bol`, { adimSira: 1, ...g });
+  // 4282: partiye ayırma yalnız dağıtımla; rotası farklı parti ayrı emir, aynı rotalı parti alt parti olur.
+  const dagit = (id: number, surum: number, partiler: readonly { adet: number; emirTuru?: string; rotaId?: number }[]) =>
+    istek(c.yazan, 'POST', `/adimli-emirler/${id}/partilere-dagit`, { surum, partiler });
+  type Dagitim = { altEmirIdleri: number[]; ayriEmirIdleri: number[]; anaIptal: boolean };
 
   before(async () => {
     ortam = await testVeritabaniKur('rota_tur_bolme');
@@ -131,30 +135,30 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     assert.equal(new Set(e.map((x) => x.parti)).size, 3);
   });
 
-  test('3296-2 a: başlamamış Seri emirden FAI partisi FAI rotasıyla ayrı emir açılır; ana emrin adedi düşer', async () => {
+  test('3296-2 a: başlamamış Seri emirden FAI partisi FAI rotasıyla ayrı emir açılır; ana emrin adedi partilere geçer', async () => {
     const { urun, fai } = await ikiRotaliUrun();
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
     const ana = (await emirler(satir))[0]!;
-    const r = await bol(ana.id, { adet: 3, emirTuru: 'fai', surum: ana.surum });
+    const r = await dagit(ana.id, ana.surum, [{ adet: 3, emirTuru: 'fai' }, { adet: 7 }]);
     assert.equal(r.statusCode, 200, r.body);
-    const cevap = r.json<{ altEmirId: number; ayriEmir: boolean }>();
-    assert.equal(cevap.ayriEmir, true);
-    const yeni = await emir(cevap.altEmirId);
+    const cevap = r.json<Dagitim>();
+    assert.deepEqual([cevap.ayriEmirIdleri.length, cevap.altEmirIdleri.length], [1, 1]);
+    const yeni = await emir(cevap.ayriEmirIdleri[0]!);
     assert.deepEqual([yeni.tur, yeni.adet, yeni.kaynak, yeni.ust, yeni.proje, yeni.satir], ['fai', 3, fai, null, ana.proje, satir]);
     const adim = (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1', [yeni.id]))!.n;
     assert.equal(adim, 3);
-    assert.equal((await emir(ana.id)).adet, 7);
+    assert.equal((await emir(ana.id)).adet, 0);
   });
 
-  test('3296-2 a: aynı rotalı türe bölme bugünkü gibi kol açar', async () => {
+  test('3296-2 a: aynı rotalı türün partisi alt parti açılır', async () => {
     const { urun, standart } = await ikiRotaliUrun();
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
     const ana = (await emirler(satir))[0]!;
-    const r = await bol(ana.id, { adet: 2, emirTuru: 'numune', surum: ana.surum });
+    const r = await dagit(ana.id, ana.surum, [{ adet: 2, emirTuru: 'numune' }, { adet: 8 }]);
     assert.equal(r.statusCode, 200, r.body);
-    const cevap = r.json<{ altEmirId: number; ayriEmir: boolean }>();
-    const kol = await emir(cevap.altEmirId);
-    assert.deepEqual([cevap.ayriEmir, kol.tur, kol.kaynak, kol.ust], [false, 'numune', standart, ana.id]);
+    const cevap = r.json<Dagitim>();
+    const kol = await emir(cevap.altEmirIdleri[0]!);
+    assert.deepEqual([cevap.ayriEmirIdleri, kol.tur, kol.kaynak, kol.ust], [[], 'numune', standart, ana.id]);
   });
 
   test('3296-2 a: adımı başlamış emirden farklı rotalı türe bölme reddedilir, adet değişmez', async () => {
@@ -163,8 +167,8 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     const ana = (await emirler(satir))[0]!;
     await o().sahip.sorgu(
       `UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now()
-        WHERE id = (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira DESC LIMIT 1)`, [ana.id]);
-    const r = await bol(ana.id, { adet: 3, emirTuru: 'fai', surum: ana.surum });
+        WHERE id = (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1)`, [ana.id]);
+    const r = await dagit(ana.id, ana.surum, [{ adet: 3, emirTuru: 'fai' }, { adet: 7 }]);
     assert.equal(r.statusCode, 409, r.body);
     assert.match(r.json<Hata>().mesaj, /FAI türünün rotası bu emrinkinden farklı ve bu emirde adım başladı; FAI partisini yeni emir olarak açın/);
     assert.equal((await emir(ana.id)).adet, 10);
@@ -175,7 +179,7 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
     const ana = (await emirler(satir))[0]!;
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 10)', [hammadde, ana.id]);
-    const r = await bol(ana.id, { adet: 3, emirTuru: 'fai', surum: ana.surum });
+    const r = await dagit(ana.id, ana.surum, [{ adet: 3, emirTuru: 'fai' }, { adet: 7 }]);
     assert.equal(r.statusCode, 409, r.body);
     assert.match(r.json<Hata>().mesaj, /Bu emre stoktan malzeme ayrılmış; FAI partisi ayrı emir olarak ayrılırsa/);
     assert.equal((await emir(ana.id)).adet, 10);
@@ -201,17 +205,17 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     assert.deepEqual([(await emir(ana.id)).adet, (await emirler(satir)).length], [10, 1]);
   });
 
-  test('3411 a: türün rotası yürürlükte değilse parti Seri rotasında kalır; bölme kol açar, sipariş açılışı Seri ile açar', async () => {
+  test('3411 a: türün rotası yürürlükte değilse parti Seri rotasında kalır; dağıtım alt parti açar, sipariş açılışı Seri ile açar', async () => {
     const urun = await kart('mamul');
     const standart = await yururlugeAl(urun, 2);
     await tamam<Rotalar>(c.yazan, 'POST', `/rota/urunler/${urun}/rotalar`, { emirTuru: 'fai' });
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }, { tur: 'fai', adet: 2 }]);
     const [ana, faiEmri] = await emirler(satir);
     assert.deepEqual([faiEmri!.tur, faiEmri!.kaynak], ['fai', standart]);
-    const b = await bol(ana!.id, { adet: 3, emirTuru: 'fai', surum: ana!.surum });
+    const b = await dagit(ana!.id, ana!.surum, [{ adet: 3, emirTuru: 'fai' }, { adet: 7 }]);
     assert.equal(b.statusCode, 200, b.body);
-    const kol = await emir(b.json<{ altEmirId: number }>().altEmirId);
-    assert.deepEqual([b.json<{ ayriEmir: boolean }>().ayriEmir, kol.tur, kol.kaynak, kol.ust], [false, 'fai', standart, ana!.id]);
+    const kol = await emir(b.json<Dagitim>().altEmirIdleri[0]!);
+    assert.deepEqual([b.json<Dagitim>().ayriEmirIdleri, kol.tur, kol.kaynak, kol.ust], [[], 'fai', standart, ana!.id]);
   });
 
   test('Test T1 (3411 a): sipariş açılışı Seri dışı türün rotası yürürlükte değilse ya da yoksa rotayı Seri düştü diye işaretler; Seri ve yürürlükteki tür rotası işaretsiz', async () => {
@@ -236,19 +240,18 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     assert.deepEqual(await dusenler(await taslak()), [['seri', false], ['fai', false], ['numune', true]]);
   });
 
-  test('Test T2: ayrı emir yolunda emrin tüm adedi bölünemez', async () => {
-    const { urun } = await ikiRotaliUrun();
+  test('4282 D6: birleşmesiz bölme (eski parti yolu) kapalıdır, farklı rotalı türde de; adet ve emir sayısı değişmez', async () => {
+    const { urun, faiRota } = await ikiRotaliUrun();
     const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
     const ana = (await emirler(satir))[0]!;
-    const b = await bol(ana.id, { adet: 10, emirTuru: 'fai', surum: ana.surum });
-    assert.notEqual(b.statusCode, 200, b.body);
-    assert.match(b.body, BOLME_ADET_RE);
+    for (const g of [{ emirTuru: 'fai' }, { rotaId: faiRota }, {}]) {
+      const b = await bol(ana.id, { adet: 3, surum: ana.surum, ...g });
+      assert.equal(b.statusCode, 422, b.body);
+      assert.match(b.json<Hata>().mesaj, PARTI_BOL_KAPALI_RE);
+    }
     assert.deepEqual([(await emir(ana.id)).adet, (await emirler(satir)).length], [10, 1]);
   });
 
-  // 4282: partilere dağıtımda rotası farklı parti bugünkü gibi ayrı emir olur; kalan partiler ana emrin alt partisidir.
-  const dagit = (id: number, surum: number, partiler: readonly { adet: number; emirTuru?: string }[]) =>
-    istek(c.yazan, 'POST', `/adimli-emirler/${id}/partilere-dagit`, { surum, partiler });
   const ustKayit = async (id: number): Promise<{ ust: boolean; durum: string }> =>
     (await o().sahip.tek<{ ust: boolean; durum: string }>('SELECT ust_kayit AS ust, durum FROM uretim_emri WHERE id = $1', [id]))!;
 
@@ -317,38 +320,37 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
 
   // 3578: partiye elle rota. Veriler uydurmadır (ORN- kodlu); tür aynı olsa da elle rota emrinkinden farklıysa ayrı emir açılır.
   describe('3578: parti rotası (rotaId)', () => {
-    test('farklı rota seçilen Seri parti, o rotanın yürürlükteki revizyonundan ayrı emir olur; ana emrin adedi düşer', async () => {
+    test('farklı rota seçilen Seri parti, o rotanın yürürlükteki revizyonundan ayrı emir olur; ana emrin adedi partilere geçer', async () => {
       const { urun, fai, faiRota } = await ikiRotaliUrun();
       const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
       const ana = (await emirler(satir))[0]!;
-      const r = await bol(ana.id, { adet: 4, emirTuru: 'seri', rotaId: faiRota, surum: ana.surum });
+      const r = await dagit(ana.id, ana.surum, [{ adet: 4, emirTuru: 'seri', rotaId: faiRota }, { adet: 6 }]);
       assert.equal(r.statusCode, 200, r.body);
-      const yeni = await emir(r.json<{ altEmirId: number }>().altEmirId);
-      assert.equal(r.json<{ ayriEmir: boolean }>().ayriEmir, true);
+      const yeni = await emir(r.json<Dagitim>().ayriEmirIdleri[0]!);
+      assert.equal(r.json<Dagitim>().altEmirIdleri.length, 1);
       assert.deepEqual([yeni.tur, yeni.adet, yeni.kaynak, yeni.ust, yeni.satir], ['seri', 4, fai, null, satir]);
-      assert.equal((await emir(ana.id)).adet, 6);
+      assert.equal((await emir(ana.id)).adet, 0);
     });
 
     test('tür verilmeden yalnız rotaId verilirse emrin türü kullanılır', async () => {
       const { urun, fai, faiRota } = await ikiRotaliUrun();
       const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
       const ana = (await emirler(satir))[0]!;
-      const r = await bol(ana.id, { adet: 4, rotaId: faiRota, surum: ana.surum });
+      const r = await dagit(ana.id, ana.surum, [{ adet: 4, rotaId: faiRota }, { adet: 6 }]);
       assert.equal(r.statusCode, 200, r.body);
-      assert.deepEqual([(await emir(r.json<{ altEmirId: number }>().altEmirId)).kaynak, (await emir(ana.id)).adet], [fai, 6]);
+      const yeni = await emir(r.json<Dagitim>().ayriEmirIdleri[0]!);
+      assert.deepEqual([yeni.tur, yeni.kaynak], ['seri', fai]);
     });
 
-    test('emrin kendi rotası seçilirse parti bugünkü gibi kol olur (ana emrin revizyonundan), tür aynı ya da farklı', async () => {
+    test('emrin kendi rotası seçilirse parti alt parti olur (ana emrin revizyonundan), tür aynı ya da farklı', async () => {
       const { urun, standart, standartRota } = await ikiRotaliUrun();
       const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
       const ana = (await emirler(satir))[0]!;
-      const a = await bol(ana.id, { adet: 2, emirTuru: 'seri', rotaId: standartRota, surum: ana.surum });
+      const a = await dagit(ana.id, ana.surum, [{ adet: 2, emirTuru: 'seri', rotaId: standartRota }, { adet: 2, emirTuru: 'numune', rotaId: standartRota }, { adet: 6 }]);
       assert.equal(a.statusCode, 200, a.body);
-      const kol = await emir(a.json<{ altEmirId: number }>().altEmirId);
-      assert.deepEqual([a.json<{ ayriEmir: boolean }>().ayriEmir, kol.kaynak, kol.ust], [false, standart, ana.id]);
-      const b = await bol(ana.id, { adet: 2, emirTuru: 'numune', rotaId: standartRota, surum: (await emir(ana.id)).surum });
-      assert.equal(b.statusCode, 200, b.body);
-      assert.equal(b.json<{ ayriEmir: boolean }>().ayriEmir, false);
+      assert.deepEqual(a.json<Dagitim>().ayriEmirIdleri, []);
+      const altlar = await Promise.all(a.json<Dagitim>().altEmirIdleri.map(emir));
+      assert.deepEqual(altlar.map((x) => [x.tur, x.kaynak, x.ust]), [['seri', standart, ana.id], ['numune', standart, ana.id], ['seri', standart, ana.id]]);
     });
 
     test('Risk S1: başka ürünün rotası, yürürlükte revizyonu olmayan rota ve olmayan kimlik 422 döner; parti türün rotasına düşmez, adet değişmez', async () => {
@@ -358,13 +360,14 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
       const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
       const ana = (await emirler(satir))[0]!;
       for (const rotaId of [baska.faiRota, taslak.id, 2_000_000_000]) {
-        const r = await bol(ana.id, { adet: 3, emirTuru: 'fai', rotaId, surum: ana.surum });
+        const r = await dagit(ana.id, ana.surum, [{ adet: 3, emirTuru: 'fai', rotaId }, { adet: 7 }]);
         assert.equal(r.statusCode, 422, `${rotaId}: ${r.body}`);
         assert.equal(r.json<Hata>().mesaj, PARTI_ROTASI_GECERSIZ);
       }
-      const dogru = await bol(ana.id, { adet: 3, emirTuru: 'fai', rotaId: faiRota, surum: ana.surum });
+      assert.deepEqual([(await emir(ana.id)).adet, (await emirler(satir)).length], [10, 1]);
+      const dogru = await dagit(ana.id, ana.surum, [{ adet: 3, emirTuru: 'fai', rotaId: faiRota }, { adet: 7 }]);
       assert.equal(dogru.statusCode, 200, dogru.body);
-      assert.deepEqual([(await emir(ana.id)).adet, (await emirler(satir)).length], [7, 2]);
+      assert.deepEqual([(await emir(ana.id)).adet, (await emirler(satir)).length], [0, 3]);
     });
 
     test('Risk S3: adımı başlamış emirde elle farklı rota reddedilir; rezerveli emirde de; adet ve emir sayısı değişmez', async () => {
@@ -372,14 +375,14 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
       const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
       const ana = (await emirler(satir))[0]!;
       await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, uretim_emri_id, miktar) VALUES ($1, $2, 10)', [hammadde, ana.id]);
-      const rez = await bol(ana.id, { adet: 3, emirTuru: 'seri', rotaId: faiRota, surum: ana.surum });
+      const rez = await dagit(ana.id, ana.surum, [{ adet: 3, emirTuru: 'seri', rotaId: faiRota }, { adet: 7 }]);
       assert.equal(rez.statusCode, 409, rez.body);
       assert.match(rez.json<Hata>().mesaj, /Bu emre stoktan malzeme ayrılmış/);
       await o().sahip.sorgu('DELETE FROM stok_rezerve WHERE uretim_emri_id = $1', [ana.id]);
       await o().sahip.sorgu(
         `UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now()
-          WHERE id = (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira DESC LIMIT 1)`, [ana.id]);
-      const basladi = await bol(ana.id, { adet: 3, emirTuru: 'seri', rotaId: faiRota, surum: ana.surum });
+          WHERE id = (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira LIMIT 1)`, [ana.id]);
+      const basladi = await dagit(ana.id, ana.surum, [{ adet: 3, emirTuru: 'seri', rotaId: faiRota }, { adet: 7 }]);
       assert.equal(basladi.statusCode, 409, basladi.body);
       assert.match(basladi.json<Hata>().mesaj, /bu emirde adım başladı; .* yeni emir olarak açın/);
       assert.deepEqual([(await emir(ana.id)).adet, (await emirler(satir)).length], [10, 1]);
@@ -398,7 +401,7 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
       assert.deepEqual([(await emir(ana.id)).adet, (await emirler(satir)).length], [7, 2]);
     });
 
-    test('Risk S2: ayrı emir açılıp adet düşürülemezse yeni emir kalmaz (tek işlem)', async () => {
+    test('Risk S2: ayrı emir açılıp ana emrin adedi düşürülemezse yeni emir kalmaz (tek işlem)', async () => {
       const { urun, faiRota } = await ikiRotaliUrun();
       const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
       const ana = (await emirler(satir))[0]!;
@@ -407,7 +410,7 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
         $$ BEGIN IF OLD.id = ${ana.id} AND NEW.adet < OLD.adet THEN RAISE EXCEPTION 'adet dusmedi'; END IF; RETURN NEW; END $$`);
       await o().sahip.sorgu('CREATE TRIGGER tr_bolme_adet_engel BEFORE UPDATE OF adet ON uretim_emri FOR EACH ROW EXECUTE FUNCTION public.tr_bolme_adet_engel()');
       try {
-        const r = await bol(ana.id, { adet: 4, emirTuru: 'seri', rotaId: faiRota, surum: ana.surum });
+        const r = await dagit(ana.id, ana.surum, [{ adet: 4, emirTuru: 'seri', rotaId: faiRota }, { adet: 6 }]);
         assert.notEqual(r.statusCode, 200, r.body);
       } finally {
         await o().sahip.sorgu('DROP TRIGGER tr_bolme_adet_engel ON uretim_emri');
@@ -415,13 +418,13 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
       assert.deepEqual([(await emir(ana.id)).adet, (await emirler(satir)).length], [10, 1]);
     });
 
-    test('rota seçilmeyen bölme (rotaId yok) önceki davranışta kalır: Seri partisi kol açar', async () => {
+    test('rota seçilmeyen parti (rotaId yok) türün rotasında kalır: Seri partisi alt parti açılır', async () => {
       const { urun, standart } = await ikiRotaliUrun();
       const satir = await siparisOnayla(urun, [{ tur: 'seri', adet: 10 }]);
       const ana = (await emirler(satir))[0]!;
-      const r = await bol(ana.id, { adet: 2, emirTuru: 'seri', surum: ana.surum });
+      const r = await dagit(ana.id, ana.surum, [{ adet: 2, emirTuru: 'seri' }, { adet: 8 }]);
       assert.equal(r.statusCode, 200, r.body);
-      assert.deepEqual([r.json<{ ayriEmir: boolean }>().ayriEmir, (await emir(r.json<{ altEmirId: number }>().altEmirId)).kaynak], [false, standart]);
+      assert.deepEqual([r.json<Dagitim>().ayriEmirIdleri, (await emir(r.json<Dagitim>().altEmirIdleri[0]!)).kaynak], [[], standart]);
     });
   });
 });

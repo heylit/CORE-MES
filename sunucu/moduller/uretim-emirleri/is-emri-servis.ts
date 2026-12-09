@@ -36,7 +36,7 @@ import { siparisAyrintisi, siparisinSatirOzetleri, siparisKilitliAyrinti, sipari
 import {
   adimSonKurulumAni, EMIR_YOK, IKAME_BASKA, IKAME_BILESEN_YOK, IKAME_CAKISMA, IS_EMRI_YOK, KAYNAK_YOK, acikEmirIhlali, arsivdeFasonDonusuAcik, adimliOzetSay, adimliIptalIhlali, hataliDurduMu, kaynakSuresi, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali,
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
-  BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
+  BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, muayeneBeklemesi, adimAdetleri,
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
@@ -1492,6 +1492,7 @@ export async function partiyiBol(
   surumDenetle(e, g.surum);
   // 4282: dağıtılmış emrin işi partilerdedir; yeniden bölme ve kol partiden yapılır.
   if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
+  if ((g.birlesmeOpNo ?? null) === null) throw gecersiz(PARTI_BOL_KAPALI);
   await cokKatmanliDegil(db, id, COK_KATMANLI_DEGISMEZ);
   // 3099 (224): projesiz emirden proje isteyen türde parti açılmaz; türsüz bölme üstün türünü alır, denetim gerekmez.
   if (g.emirTuru !== undefined && e.projeId === null && projeZorunluMu(g.emirTuru)) throw cakisma(TUR_PROJESIZ);
@@ -1502,7 +1503,11 @@ export async function partiyiBol(
     const hedef = await rota.turunRotasi(db, e.malzemeNo, g.emirTuru ?? e.emirTuru, g.rotaId ?? null);
     if (g.rotaId !== undefined && (hedef === null || !hedef.elle || hedef.rotaId !== g.rotaId)) throw gecersiz(PARTI_ROTASI_GECERSIZ);
     if (hedef !== null && hedef.rotaId !== await rota.revizyonunRotasi(db, e.kaynakRotaRevizyonId)) {
-      return { altEmirId: await ayriEmirOlarakBol(db, kullanici, e, { adet: g.adet, emirTuru: g.emirTuru ?? e.emirTuru, kolVeyaEk: (g.birlesmeOpNo ?? null) !== null || (g.ekAdimlar ?? []).length > 0 }, hedef, rota), ayriEmir: true };
+      // Kol ana emrin rotasında kalır; farklı rotalı tür ancak dağıtımda ayrı emir olur (partilere-dagit).
+      const kendi = await s.isEmirleriGetir(db, [e.id]);
+      throw cakisma(farkliRotaliBolmeIhlali({
+        turAdi: EMIR_TURU_ADLARI[g.emirTuru ?? e.emirTuru], adimBasladi: kendi.some((i) => i.durum !== 'bekliyor'), kolVeyaEk: true,
+      })!);
     }
   }
   const altEmirId = await kilitliEmriBol(db, acanId, e, g);
@@ -1594,32 +1599,6 @@ export async function partilereDagit(
     await emirIptalBildir(db, { uretimEmriId: e.id, kisiId: acanId });
   }
   return { altEmirIdleri, ayriEmirIdleri, anaIptal };
-}
-
-// 3296-2 a: farklı rotalı türde parti, emirde adım başlamadıysa o rotanın yürürlükteki revizyonundan ayrı emir olarak açılır (proje,
-// sipariş satırı, teslim ve öncelik emirden); emrin adedi aynı işlemde düşer. Ana emre geri birleşmez (ust_emir bağı yoktur).
-async function ayriEmirOlarakBol(
-  db: Db, kullanici: Kullanici, e: UstEmirSatiri, g: { adet: number; emirTuru: EmirTuru; kolVeyaEk: boolean },
-  hedef: { ad: string; revizyonId: number | null }, rota: BolmeRotasi,
-): Promise<number> {
-  const kendi = await s.isEmirleriGetir(db, [e.id]);
-  const ilk = [...kendi].sort((a, b) => a.sira - b.sira)[0];
-  if (ilk === undefined) throw cakisma('Emrin adımı yok; önce adım ekleyin.');
-  const ihlal = farkliRotaliBolmeIhlali({
-    turAdi: EMIR_TURU_ADLARI[g.emirTuru], adimBasladi: kendi.some((i) => i.durum !== 'bekliyor'), kolVeyaEk: g.kolVeyaEk,
-  });
-  if (ihlal !== null) throw cakisma(ihlal);
-  if (hedef.revizyonId === null) throw cakisma(farkliRotaYururlukteDegilIletisi(EMIR_TURU_ADLARI[g.emirTuru], hedef.ad));
-  if (rota.rezervesiVar !== undefined && await rota.rezervesiVar(db, e.id)) throw cakisma(farkliRotaRezerveliIletisi(EMIR_TURU_ADLARI[g.emirTuru]));
-  const adetIhlali = bolmeIhlali(await bolmeDurumu(db, e, kendi, ilk.sira), ilk.sira, g.adet, null);
-  if (adetIhlali === BOLME_ADET || adetIhlali === BOLME_URETILMIS) throw dogrulama(adetIhlali, 'adet');
-  if (adetIhlali !== null) throw cakisma(adetIhlali);
-  const { uretimEmriId } = await rota.emreKopyala(db, kullanici, hedef.revizyonId, {
-    adet: g.adet, teslim: e.teslim, baslangic: e.baslangic, oncelik: e.oncelik, taslak: e.durum === 'taslak', projeId: e.projeId,
-    siparisSatiriId: e.siparisSatiriId, siparisPartiId: null, emirTuru: g.emirTuru, aciklama: e.aciklama,
-  });
-  if ((await s.adetYaz(db, e.id, e.adet - g.adet, e.surum)) === null) throw eskiSurum();
-  return uretimEmriId;
 }
 
 // Bölünecek adımın elde kalanı için emrin durumu (eldekiAdet): aynı sıradan bölünenler, katılan kollar ve adımda sayılan.

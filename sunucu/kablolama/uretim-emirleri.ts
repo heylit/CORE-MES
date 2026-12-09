@@ -4,7 +4,7 @@ import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import { isEmriTakimHazirlaDurumlari, bayatAdimBittiYansit, bayatEmirBittiYansit, bayatEmirIptalYansit, bayatFasonHareketiYansit, bayatIsEmirleriDegistiYansit, canliMakineAyrimlari, canliPaylar, canliPlan } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { emreKopyala as rotaEmreKopyala, siparisAcilisiRotasi as rotaSiparisAcilisiRotasi, revizyonunRotasi as rotaRevizyonunRotasi, emreGelenSablonOzetleri, emreGelenSablonaAdimEkle, emirBittiYansit as rotaEmirBittiYansit, adimBittiYansit as rotaAdimBittiYansit, emirRotaHazirliklari, isEmriAparatHazirliklari, isEmriOperasyonKodlari, isEmriKopyalandiYansit, isEmriOlcuAletiHazirliklari, revizyonYururlukleri as rotaRevizyonYururlukleri, isEmriSartnameleri as rotaIsEmriSartnameleri, talimatOkumaDurumlari as rotaTalimatOkumaDurumlari, talimatOkunduYaz as rotaTalimatOkunduYaz, type TalimatKunyesi as RotaTalimatKunyesi } from '../moduller/rota/disari.ts';
-import { emirTedarikDurumlari } from '../moduller/satin-alma/disari.ts';
+import { emirTedarikDurumlari, emrinAlternatifSiparisleri } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
@@ -39,6 +39,9 @@ export function uretimEmirleriBaglari(): Bag[] {
     // 4280 D4: emirde elle alternatif seçimi ve geri alma önce emirdeki kullanımı (net sarf + ayrılan) sorar.
     bag('stok emir kart kullanımı -> emirde alternatif seçimi', uretimEmirleri.ikameKullanimCozucusu, async (db: Db, emirId: number, malzemeNo: number) =>
       Number((await stok.emirlerinNetSarfi(db, [emirId])).find((x) => x.malzemeId === malzemeNo)?.miktar ?? '0') + Number((await stok.emrinRezerveleri(db, emirId)).get(malzemeNo) ?? '0')),
+    // 4280 D6a: emirde alternatif seçiminde PPAP uyarısı (kalite merkezi) ve koşula uymayan alternatif siparişi (satın alma, Risk r5).
+    bag('kalite merkezi PPAP durumu -> emirde alternatif seçimi', uretimEmirleri.ppapDurumuCozucusu, kaliteMerkezi.parcaninOnayliPpapDurumu),
+    bag('satın alma alternatif siparişleri -> emirde alternatif seçimi', uretimEmirleri.emirAlternatifSiparisleriCozucusu, emrinAlternatifSiparisleri),
     bag('fason hareketi -> stok', uretimEmirleri.fasonHareketiDinle, stok.fasonHareketiYansit),
     bag('fason tamamlandı -> kalite merkezi GKK adımı', uretimEmirleri.fasonTamamlandiDinle, kaliteMerkezi.fasonTamamlandiYansit),
     bag('rota operasyon kodu -> plan iş emri satırı', uretimEmirleri.operasyonKoduCozucusu, isEmriOperasyonKodlari),

@@ -188,7 +188,7 @@ export const uclar = [
   // 3463: kartın Alternatifler bölümü. Sınır ve eşdeğer bağ tanım yazanın (3463-1 K4 cevabına kadar yeni işlem yok).
   uc({
     yontem: 'GET', yol: '/malzeme-alternatifleri/kart/:no', yetki: OKUMA, parametre: kartZarfiParametresi, cevap: kartAlternatifleriCevabi,
-    isle: ({ db, parametre }) => alternatif.kartAlternatifleri(db, parametre.no),
+    isle: ({ db, kullanici, parametre }) => alternatif.kartAlternatifleri(db, parametre.no, alternatif.onayAyrintisiGorur(kullanici)),
   }),
   uc({ yontem: 'GET', yol: '/malzeme-alternatifleri/siniri', yetki: OKUMA, cevap: grupSinirlariCevabi, isle: ({ db }) => alternatif.grupSinirlari(db) }),
   uc({

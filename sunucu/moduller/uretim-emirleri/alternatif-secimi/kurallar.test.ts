@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { ALT, IZ_BELIRSIZ, IZ_KAPSAM, birimAyni, elleKaynak, ikameKullanimi, kalan, kendiligindenOnay, onayNedeni, secimDenetle, type SecimGirdisi } from './kurallar.ts';
+import { ALT, IZ_BELIRSIZ, IZ_KAPSAM, IZ_PPAP, birimAyni, elleKaynak, ikameKullanimi, kalan, kendiligindenOnay, onayNedeni, ppapUyarir, secimDenetle, type SecimGirdisi } from './kurallar.ts';
 
 // 4280 D4 (UE-ALT 1-7, madde 11): emirde alternatif seçiminin saf kuralları. Tarihler sabit günlerdir.
 const emir = { mamulNo: 10, firmaId: 5, bugun: '2026-06-15' };
@@ -9,7 +9,7 @@ const onay = (ek: Partial<NonNullable<SecimGirdisi['onay']>> = {}): NonNullable<
 });
 const g = (ek: Partial<SecimGirdisi> = {}): SecimGirdisi => ({
   kosul: { sonuc: 'gecer', nedenler: [] }, setId: 7, belirsizKabul: false, kapsamDegistiKabul: false, onay: null, emir, miktar: 10,
-  set: { miktarSiniri: null, kullanilan: 0 }, anaKullanilan: 0, kart: { onayli: true, birim: 'kg' }, anaBirim: 'KG ', ...ek,
+  set: { miktarSiniri: null, kullanilan: 0 }, anaKullanilan: 0, kart: { onayli: true, birim: 'kg' }, anaBirim: 'KG ', ppap: false, ppapKabul: false, ...ek,
 });
 const ileti = (x: ReturnType<typeof secimDenetle>) => (x.tamam ? 'tamam' : x.ileti);
 
@@ -80,5 +80,16 @@ describe('4280 D4: emirde alternatif seçimi kuralları (UE-ALT)', () => {
   test('kaynak: elle seçimin kaynağı izleri taşır', () => {
     assert.equal(elleKaynak([]), 'Üretim emri');
     assert.equal(elleKaynak([IZ_BELIRSIZ, IZ_KAPSAM]), 'Üretim emri: koşul doğrulanamadı; onay kapsamı değişti');
+  });
+
+  test('UE-ALT-12 (D6a): onaylı ya da şartlı PPAP onaysız seçimde teyit ister, onaylı seçimde uyarmaz', () => {
+    assert.equal(ppapUyarir('onaylandi'), true);
+    assert.equal(ppapUyarir('sartli'), true);
+    for (const d of ['hazirlaniyor', 'gonderildi', 'ret', null]) assert.equal(ppapUyarir(d), false, String(d));
+    assert.equal(ileti(secimDenetle(g({ ppap: ppapUyarir('sartli') }))), ALT.ppap);
+    assert.deepEqual(secimDenetle(g({ ppap: true, ppapKabul: true })), { tamam: true, izler: [IZ_PPAP], onayId: null });
+    assert.deepEqual(secimDenetle(g({ ppap: true, kosul: null, setId: null, set: null, ppapKabul: true })), { tamam: true, izler: [IZ_PPAP], onayId: null });
+    const onayli = g({ ppap: true, kosul: { sonuc: 'onay-ister', nedenler: [] }, onay: onay() });
+    assert.deepEqual(secimDenetle(onayli), { tamam: true, izler: [], onayId: 1 });
   });
 });
