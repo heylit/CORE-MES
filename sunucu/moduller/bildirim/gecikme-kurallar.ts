@@ -1,4 +1,4 @@
-import { beklemedenGecikmeNedeni, type GecikmeNedeni } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
+import { ACIKLAMA_ISTEYEN_NEDENLER, beklemedenGecikmeNedeni, type GecikmeNedeni } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
 import { BEKLEME_NEDENLERI, type BeklemeNedeni } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 
 // 4319: gecikme tablosunun saf kuralları.
@@ -23,3 +23,12 @@ export function gecikmeyiGorebilir(g: GorunurlukGirdisi): boolean {
   if (t === null || t.kademe < 3) return false;
   return t.yapanlar.includes(g.kisiId) || (t.kademe >= 4 && t.ustler.includes(g.kisiId));
 }
+
+// "Diğer" kök neden açıklamasız kaydedilmez (veritabanı kısıtı da aynıdır; ileti burada).
+export function gecikmeNedenHatasi(kokNeden: GecikmeNedeni | null, aciklama: string): { mesaj: string; alan: string } | null {
+  if (kokNeden !== null && ACIKLAMA_ISTEYEN_NEDENLER.includes(kokNeden) && aciklama.trim() === '') return { mesaj: '"Diğer" nedeninde açıklama yazılmalı.', alan: 'aciklama' };
+  return null;
+}
+
+// Açık aksiyonun hedef günü geçti mi (tesis günü dışarıdan).
+export const hedefGecti = (hedef: string | null, yapildi: string | null, bugun: string): boolean => hedef !== null && yapildi === null && hedef < bugun;

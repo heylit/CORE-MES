@@ -23,8 +23,10 @@ import {
 import {
   acikTakiplerCevabi, gecikenlerimCevabi, kademeAyarDegistirGovdesi, kademeAyarlariCevabi, kademeKaynagiParametresi,
 } from '#paylasilan/sozlesme/bildirim-kademe.ts';
-import { gecikmeKaydiCevabi, gecikmeSorgusu } from '#paylasilan/sozlesme/bildirim-gecikme.ts';
-import { gecikmeKaydi } from './gecikme.ts';
+import {
+  gecikmeAksiyonEkleGovdesi, gecikmeAksiyonuParametresi, gecikmeAksiyonYapildiGovdesi, gecikmeKaydiCevabi, gecikmeNedenYazGovdesi, gecikmeSorgusu,
+} from '#paylasilan/sozlesme/bildirim-gecikme.ts';
+import { gecikmeAksiyonuEkle, gecikmeAksiyonuIsaretle, gecikmeKaydi, gecikmeNedeniYaz } from './gecikme.ts';
 import { acikTakipler, gecikenlerim, kademeAyarlari, kademeAyariYaz, seridim } from './kademe.ts';
 import {
   bildirimKuralDegistirGovdesi, bildirimKuralEkleGovdesi, bildirimKuralOnIzlemeCevabi, bildirimKuralParametresi, bildirimKuralSilGovdesi,
@@ -44,6 +46,9 @@ const YAYIN_GORME = { biri: ['bildirim.yayinla', 'bildirim.yayin-oku'] } as cons
 
 // Kişinin kendi bildirimleri (222 a): her uç yalnız oturum ister ve yalnız oturumdaki kişinin satırına dokunur; adres ya da
 // gövde başka kişiyi seçemez. Başkasının bildirim kimliği "bulunamadı" döner.
+// 4319: gecikme tablosu uçları; satır düzeyindeki görünürlük serviste (gecikme-kurallar.ts).
+const GECIKME_YETKISI = { biri: ['sayfa.bildirim-merkezi', 'bildirim.kademe-yonet'] } as const;
+
 export const uclar = [
   uc({
     yontem: 'GET', yol: '/bildirimler', yetki: 'oturum', sahiplik: 'kendi', sorgu: bildirimListeSorgusu, cevap: bildirimListeCevabi,
@@ -225,7 +230,20 @@ export const uclar = [
   }),
   // 4319: gecikme tablosu. Satırı Açık takipler ya da Gecikenlerim'de görebilen okur; servis göremeyene 403 verir.
   uc({
-    yontem: 'GET', yol: '/bildirim-kademe/gecikme', yetki: { biri: ['sayfa.bildirim-merkezi', 'bildirim.kademe-yonet'] }, sorgu: gecikmeSorgusu,
+    yontem: 'GET', yol: '/bildirim-kademe/gecikme', yetki: GECIKME_YETKISI, sorgu: gecikmeSorgusu,
     cevap: gecikmeKaydiCevabi, isle: ({ db, kullanici, sorgu }) => gecikmeKaydi(db, kullanici, sorgu),
+  }),
+  // Yazma: satırı gören, iş açıkken; yazan ve an sunucudan, sürümle (409).
+  uc({
+    yontem: 'POST', yol: '/bildirim-kademe/gecikme/neden-yaz', yetki: GECIKME_YETKISI, govde: gecikmeNedenYazGovdesi, cevap: gecikmeKaydiCevabi,
+    isle: ({ db, kullanici, govde }) => gecikmeNedeniYaz(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/bildirim-kademe/gecikme/aksiyon-ekle', yetki: GECIKME_YETKISI, tekrarKorumali: true, govde: gecikmeAksiyonEkleGovdesi, cevap: gecikmeKaydiCevabi,
+    isle: ({ db, kullanici, govde }) => gecikmeAksiyonuEkle(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST', yol: '/bildirim-kademe/gecikme-aksiyonlari/:id/yapildi', yetki: GECIKME_YETKISI, parametre: gecikmeAksiyonuParametresi,
+    govde: gecikmeAksiyonYapildiGovdesi, cevap: gecikmeKaydiCevabi, isle: ({ db, kullanici, parametre, govde }) => gecikmeAksiyonuIsaretle(db, kullanici, parametre.id, govde),
   }),
 ];

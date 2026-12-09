@@ -27,6 +27,8 @@ export const gecikmeAksiyonu = z.object({
   sorumlu: z.string().nullable(),
   hedef: tarihSemasi.nullable(),
   yapildi: zamanSemasi.nullable(),
+  // Açık aksiyonun hedef günü (tesis günü) geçti.
+  hedefGecti: z.boolean(),
   yazan: z.string().nullable(),
   yazildi: zamanSemasi,
   surum: surumSemasi,

@@ -14,6 +14,7 @@ import {
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar, CIHAZ_ANAHTARI } from './anahtarlar.ts';
+import { GecikmePenceresi } from './GecikmePenceresi.tsx';
 import { DikeyMerdiven } from './Merdiven.tsx';
 import './bildirim.css';
 
@@ -220,8 +221,12 @@ function takipSutunlari(kaynakla: boolean): Sutun<KademeTakipSatiri>[] {
   return sutunlar;
 }
 
+// 4319: satıra basınca gecikme kaydı (neden, aksiyon, eskalasyon geçmişi) açılır.
+type Secili = { kaynak: KademeTakipSatiri['kaynak']; kayit: string } | null;
+
 export function Gecikenlerim() {
   const d = useQuery({ queryKey: anahtarlar.gecikenlerim, queryFn: () => api.get<GecikenlerimCevabi>('/bildirim-kademe/gecikenlerim') });
+  const [secili, seciliYaz] = useState<Secili>(null);
   return (
     <div className="tc-bildirim-sayfa">
       <Kart baslik="Gecikenlerim">
@@ -230,8 +235,10 @@ export function Gecikenlerim() {
           <Tablo
             etiket="Geciken işlerim" sutunlar={takipSutunlari(true)} satirlar={d.data?.kayitlar ?? []} yukleniyor={d.isPending}
             satirAnahtari={(s) => `${s.kaynak}:${s.kayit}`} bosMesaj="Yaklaşan ya da geciken işiniz yok."
+            satirSec={(s) => { if (s.kademe >= 3) seciliYaz({ kaynak: s.kaynak, kayit: s.kayit }); }}
           />
         )}
+        {secili && <GecikmePenceresi kaynak={secili.kaynak} kayit={secili.kayit} kapat={() => seciliYaz(null)} />}
       </Kart>
     </div>
   );
@@ -252,7 +259,12 @@ export function AcikTakipler() {
   const kayitlar = d.data?.kayitlar ?? [];
   const kaynaklar = [...new Set(kayitlar.map((s) => s.kaynak))].map((k) => ({ deger: k, baslik: kaynakAdi(k) }));
   const aranan = arama.trim().toLocaleLowerCase('tr');
-  const satirlar = kayitlar.filter((s) => (kademe === null || s.kademe === kademe) && (kaynak === '' || s.kaynak === kaynak)
+  // 4319: "Nedeni girilmemiş" Gecikti ve sonrasında kök nedeni olmayan satırlardır; basınca süzer.
+  const [yalnizNedensiz, yalnizNedensizYaz] = useState(false);
+  const [secili, seciliYaz] = useState<Secili>(null);
+  const nedensizMi = (s: AcikTakip): boolean => s.kademe >= 3 && s.kokNeden === null;
+  const nedensiz = kayitlar.filter(nedensizMi).length;
+  const satirlar = kayitlar.filter((s) => (!yalnizNedensiz || nedensizMi(s)) && (kademe === null || s.kademe === kademe) && (kaynak === '' || s.kaynak === kaynak)
     && (aranan === '' || [s.no, s.baslik, ...s.kimde].some((m) => m.toLocaleLowerCase('tr').includes(aranan))));
   return (
     <div className="tc-bildirim-sayfa">
@@ -270,6 +282,10 @@ export function AcikTakipler() {
                   </button>
                 );
               })}
+              <button type="button" className="tc-bildirim-cip" data-ton={nedensiz === 0 ? 'pasif' : 'uyari'} aria-pressed={yalnizNedensiz}
+                disabled={nedensiz === 0 && !yalnizNedensiz} onClick={() => yalnizNedensizYaz(!yalnizNedensiz)}>
+                <b className="mono">{d.isPending ? '…' : String(nedensiz)}</b> Nedeni girilmemiş
+              </button>
               <span className="tc-bildirim-ara" />
               <Secim etiket="Kaynak" value={kaynak} bosSecenek="Hepsi" secenekler={kaynaklar} onChange={(o) => kaynakYaz(o.target.value)} />
             </div>
@@ -277,7 +293,9 @@ export function AcikTakipler() {
               etiket="Açık takipler" sutunlar={[...takipSutunlari(true), KIMDE]} satirlar={satirlar} yukleniyor={d.isPending}
               satirAnahtari={(s) => `${s.kaynak}:${s.kayit}`} bosMesaj={kayitlar.length === 0 ? 'Takipte kayıt yok.' : 'Bu süzgece uyan kayıt yok.'}
               arac={{ arama: { deger: arama, degistir: aramaYaz, etiket: 'Kayıt, iş ya da kimde ara' }, csv: { ad: 'acik-takipler', satirlar } }}
+              satirSec={(s) => seciliYaz({ kaynak: s.kaynak, kayit: s.kayit })}
             />
+            {secili && <GecikmePenceresi kaynak={secili.kaynak} kayit={secili.kayit} kapat={() => seciliYaz(null)} />}
           </>
         )}
       </Kart>

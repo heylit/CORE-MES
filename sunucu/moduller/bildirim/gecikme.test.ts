@@ -47,6 +47,12 @@ describe('gecikme kaydı (4319, gerçek PostgreSQL)', () => {
     return giris(ad, id);
   }
   const oku = (k: Kisi, yol: string): Promise<LightMyRequestResponse> => app.inject({ method: 'GET', url: `/api${yol}`, headers: { cookie: k.cerez } });
+  const gonder = (k: Kisi, yol: string, govde: object, istek: string = randomUUID()): Promise<LightMyRequestResponse> =>
+    app.inject({ method: 'POST', url: `/api${yol}`, payload: govde, headers: { cookie: k.cerez, 'istek-kimligi': istek } });
+  const neden = (k: Kisi, kayit: string, kokNeden: string | null, aciklama: string, surum: number | null) =>
+    gonder(k, '/bildirim-kademe/gecikme/neden-yaz', { kaynak: KAYNAK, kayit, kokNeden, aciklama, surum });
+  const aksiyon = (k: Kisi, kayit: string, sorumluId: number, istek?: string) =>
+    gonder(k, '/bildirim-kademe/gecikme/aksiyon-ekle', { kaynak: KAYNAK, kayit, metin: 'Tedarikçiyi ara', sorumluId, hedef: '2030-01-10' }, istek);
   const kaydi = (k: Kisi, kayit: string) => oku(k, `/bildirim-kademe/gecikme?kaynak=${KAYNAK}&kayit=${encodeURIComponent(kayit)}`);
   const takip = (kayit: string, kademe: number, yapanlar: number[], ustler: number[]) => vt().sahip.sorgu(
     `INSERT INTO bildirim_kademe_takip (kaynak, kayit, no, baslik, yol, baslangic, kademe, gecikme_gun, yapanlar, ustler)
@@ -136,5 +142,69 @@ describe('gecikme kaydı (4319, gerçek PostgreSQL)', () => {
     assert.deepEqual([a.find((s) => s.kayit === 'g1')?.kokNeden, a.find((s) => s.kayit === 'g1')?.aksiyon], [null, null]);
     const b = (await oku(yapan, '/bildirim-kademe/gecikenlerim')).json<GecikenlerimCevabi>().kayitlar;
     assert.equal(b.find((s) => s.kayit === 't1')?.aksiyon?.metin, 'Son aksiyon');
+  });
+
+  test('yazma: yönetici ve K3 yapanı neden yazar; yazan sunucudan, gövdedeki yazan reddedilir; göremeyen 403, kayıt değişmez', async () => {
+    await takip('w1', 3, [yapan.id], [ust.id]);
+    const r = await neden(yonetici, 'w1', 'malzeme', 'Tedarik gecikti', null);
+    assert.equal(r.statusCode, 200, r.body);
+    const g = r.json<GecikmeKaydiCevabi>();
+    assert.deepEqual([g.kokNeden, g.aciklama, g.surum, g.degistiren !== null], ['malzeme', 'Tedarik gecikti', 2, true]);
+    assert.equal((await neden(yapan, 'w1', 'kalite', '', 2)).statusCode, 200, 'K3 yapanı yazar');
+    assert.equal((await neden(ust, 'w1', 'diger', 'x', 3)).statusCode, 403, 'K3 üstü yazamaz');
+    assert.equal((await neden(okumayanYonetici, 'w1', 'diger', 'x', 3)).statusCode, 403);
+    const sahte = await gonder(yonetici, '/bildirim-kademe/gecikme/neden-yaz', { kaynak: KAYNAK, kayit: 'w1', kokNeden: 'kalite', aciklama: '', surum: 3, degistirenId: ust.id });
+    assert.equal(sahte.statusCode, 400, 'gövdede yazan alanı kabul edilmez');
+    const son = (await kaydi(yonetici, 'w1')).json<GecikmeKaydiCevabi>();
+    assert.deepEqual([son.kokNeden, son.surum], ['kalite', 3]);
+  });
+
+  test('yazma kuralları: "Diğer" açıklamasız 400, eski sürüm 409, satır yokken sürümlü yazma 409', async () => {
+    await takip('w2', 3, [yapan.id], []);
+    const d = await neden(yonetici, 'w2', 'diger', '  ', null);
+    assert.equal(d.statusCode, 400, d.body);
+    assert.equal((await neden(yonetici, 'w2', 'malzeme', '', 4)).statusCode, 409, 'satır yokken sürüm verilmiş');
+    assert.equal((await neden(yonetici, 'w2', 'malzeme', '', null)).statusCode, 200);
+    assert.equal((await neden(yonetici, 'w2', 'fason', '', null)).statusCode, 409, 'satır açıldıktan sonra sürümsüz yazma');
+    assert.equal((await neden(yonetici, 'w2', 'fason', '', 1)).statusCode, 409, 'eski sürüm');
+    assert.equal((await neden(yonetici, 'w2', 'diger', 'Elle yazılan', 2)).statusCode, 200);
+  });
+
+  test('aksiyon: sorumlu etkin ve satırı görebilen olmalı; aynı istek kimliği tek aksiyon; yapıldı ve geri alma sürümle', async () => {
+    await takip('w3', 3, [yapan.id], [ust.id]);
+    assert.equal((await aksiyon(yonetici, 'w3', ust.id)).statusCode, 400, 'K3 üstü satırı görmez');
+    assert.equal((await aksiyon(yonetici, 'w3', okumayan.id)).statusCode, 400);
+    await vt().sahip.sorgu('UPDATE kisi SET aktif = false WHERE id = $1', [ust.id]);
+    await takip('w3', 4, [yapan.id], [ust.id]);
+    assert.equal((await aksiyon(yonetici, 'w3', ust.id)).statusCode, 400, 'etkin olmayan sorumlu');
+    await vt().sahip.sorgu('UPDATE kisi SET aktif = true WHERE id = $1', [ust.id]);
+    const istek = randomUUID();
+    const a = await aksiyon(yonetici, 'w3', yapan.id, istek);
+    assert.equal(a.statusCode, 200, a.body);
+    assert.equal((await aksiyon(yonetici, 'w3', yapan.id, istek)).statusCode, 200);
+    const g = (await kaydi(yonetici, 'w3')).json<GecikmeKaydiCevabi>();
+    assert.equal(g.aksiyonlar.length, 1, 'aynı istek kimliği tek aksiyon');
+    const ak = g.aksiyonlar[0]!;
+    assert.deepEqual([ak.sorumluId, ak.yapildi, ak.hedefGecti, ak.yazan !== null], [yapan.id, null, false, true]);
+    const isaretle = (k: Kisi, yapildi: boolean, surum: number) => gonder(k, `/bildirim-kademe/gecikme-aksiyonlari/${String(ak.id)}/yapildi`, { yapildi, surum });
+    const y = await isaretle(yapan, true, 1);
+    assert.equal(y.statusCode, 200, 'sorumlu kendi aksiyonunu işaretler');
+    assert.notEqual(y.json<GecikmeKaydiCevabi>().aksiyonlar[0]?.yapildi, null);
+    assert.equal((await isaretle(yonetici, false, 1)).statusCode, 409, 'eski sürüm');
+    const geri = await isaretle(yonetici, false, 2);
+    assert.equal(geri.statusCode, 200);
+    assert.deepEqual([geri.json<GecikmeKaydiCevabi>().aksiyonlar[0]?.yapildi, geri.json<GecikmeKaydiCevabi>().aksiyonlar[0]?.surum], [null, 3]);
+    assert.equal((await isaretle(okumayan, true, 3)).statusCode, 403);
+  });
+
+  test('ters sıra: iş kapanınca (takip yok) yazma 409, kapanmış kayıt değişmez; göremeyene 403', async () => {
+    await takip('w4', 3, [yapan.id], []);
+    assert.equal((await neden(yonetici, 'w4', 'malzeme', '', null)).statusCode, 200);
+    await vt().sahip.sorgu("DELETE FROM bildirim_kademe_takip WHERE kaynak = $1 AND kayit = 'w4'", [KAYNAK]);
+    const r = await neden(yonetici, 'w4', 'kalite', '', 2);
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal((await aksiyon(yonetici, 'w4', yonetici.id)).statusCode, 409);
+    assert.equal((await neden(yapan, 'w4', 'kalite', '', 2)).statusCode, 403);
+    assert.equal((await kaydi(yonetici, 'w4')).json<GecikmeKaydiCevabi>().kokNeden, 'malzeme');
   });
 });

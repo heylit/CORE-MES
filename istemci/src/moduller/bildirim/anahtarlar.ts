@@ -10,6 +10,7 @@ export const anahtarlar = {
   gecikenlerim: ['bildirim', 'kademe', 'gecikenlerim'] as const,
   acikTakipler: ['bildirim', 'kademe', 'acik-takipler'] as const,
   seridim: ['bildirim', 'kademe', 'seridim'] as const,
+  gecikme: (kaynak: string, kayit: string) => ['bildirim', 'kademe', 'gecikme', kaynak, kayit] as const,
 };
 
 // Oturumun cihazı (kişisel ya da ortak); kademe şeridi ve zil çekmecesi aynı okumayı paylaşır.
