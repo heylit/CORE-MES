@@ -180,6 +180,11 @@ const ELLE_TANIMLI_TURLER = {
   'uretim-emirleri.emir-tamamlandi': {
     baslik: 'Üretim emri tamamlandı', onem: 'bilgi', alanIslemler: ['uretim-emirleri.plana-al'], yol: '/uretim-emirleri', varsayilan: { mesaj: false, eposta: false },
   },
+  // 4318: yöneticiye haftalık rapor, Pazartesi 07:00 (tesis saati) geçen haftanın raporu; hafta başına tek bildirim. Alıcılar raporu
+  // okuyabilenlerle süzülür (uç yetkisi; Risk h1).
+  'uretim-emirleri.haftalik-rapor': {
+    baslik: 'Haftalık üretim raporu', onem: 'bilgi', alanIslemler: ['arkon.yonetici'], yol: '/uretim-emirleri/haftalik-rapor', varsayilan: { mesaj: false, eposta: false },
+  },
   // Kart 764 (769 a): üretim anomalisinin zaman olayları, iş emri ve tür başına bir kez; alıcı bugünkü işlemlerdir, Bildirim yönetimi'nden
   // role ya da kişiye yönlendirilebilir (760 c). Gerçekleşmiş halde açılan gecikme sayfada kalır, bildirilmez.
   'arkon.gec-giris': {
