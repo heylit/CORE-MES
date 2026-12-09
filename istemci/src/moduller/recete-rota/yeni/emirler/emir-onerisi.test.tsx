@@ -25,18 +25,40 @@ describe('emir önerisi (3657)', () => {
     expect((within(form).getByLabelText('Miktar') as HTMLInputElement).value).toBe('320');
   });
 
-  it('birden çok adayda seçilene kadar öneri yok; satır seçilince dolar, Seçmeden devam elle girileni korur', async () => {
+  // 4283: öneri kartları ve "Seçmeden devam" kalktı; proje ve satır formda seçilir, öneri seçilen satırdan gelir.
+  it('birden çok satırda satır seçilene kadar öneri yok; satır seçilince dolar; öneri kartları yok', async () => {
     const form = await formAc(secenek([satir(1, 1, '500', '180', '2030-12-18'), satir(2, 2, '200', '0', '2031-01-08')]));
     const miktar = () => (within(form).getByLabelText('Miktar') as HTMLInputElement).value;
-    await within(form).findByText('Seçmeden devam');
-    expect(within(form).getByText(/500 adet, açık emirlerde 180, kalan 320/)).toBeTruthy();
+    const satirSecimi = await within(form).findByRole('combobox', { name: /^Sipariş satırı/ });
+    expect(within(form).queryByText('Seçmeden devam')).toBeNull();
+    expect(within(form).queryByText(/Öneri kaynağı/)).toBeNull();
+    expect(within(form).queryAllByRole('radio')).toEqual([]);
+    expect((within(form).getByRole('combobox', { name: /^Proje/ }) as HTMLSelectElement).value).toBe('7');
+    expect(within(satirSecimi).getByRole('option', { name: 'Satır 1 · kalan 320 · 18.12.2030' })).toBeTruthy();
     expect(miktar()).toBe('100');
-    fireEvent.click(within(form).getAllByRole('radio')[1]!);
+    fireEvent.change(satirSecimi, { target: { value: '2' } });
     await waitFor(() => { expect(miktar()).toBe('200'); });
     expect((within(form).getByLabelText('Teslim') as HTMLInputElement).value).toBe('2031-01-08');
-    fireEvent.change(within(form).getByLabelText('Miktar'), { target: { value: '50' } });
-    fireEvent.click(within(form).getAllByRole('radio')[2]!);
-    expect(miktar()).toBe('50');
+    expect(within(form).getByText('Miktar ve teslim ORN-S-0042 / satır 2 satırından önerildi; değiştirebilirsiniz.')).toBeTruthy();
+  });
+
+  it('proje ya da satır seçilmeden emir açılmaz; hata alt çubukta', async () => {
+    const iki = { projeZorunlu: true, rotasizAcik: true, projeler: [
+      { id: 7, kod: 'ORN-P-0007', ad: 'ORN proje', satirlar: [satir(1, 1, '500', '0', '2030-12-18'), satir(2, 2, '200', '0', '2031-01-08')] },
+      { id: 8, kod: 'ORN-P-0008', ad: 'ORN proje iki', satirlar: [satir(3, 1, '50', '0', '2031-02-01')] },
+    ] };
+    const istekler = sunucuKur(YONETICI, { yazmalar: { 'GET /adimli-emirler/acilis-secenekleri': () => json(200, iki) } });
+    yeniEmirAc();
+    const form = await screen.findByRole('dialog', { name: 'Yeni üretim emri' });
+    const proje = await within(form).findByRole('combobox', { name: /^Proje/ });
+    const olustur = within(form).getByRole('button', { name: 'Emri oluştur' });
+    fireEvent.click(olustur);
+    const cubuk = olustur.closest('[data-alt]') as HTMLElement;
+    expect(within(cubuk).getByRole('alert').textContent).toBe('Proje seçin.');
+    fireEvent.change(proje, { target: { value: '7' } });
+    fireEvent.click(olustur);
+    expect(within(cubuk).getByRole('alert').textContent).toBe('Sipariş satırını seçin.');
+    expect(istekler.filter((i) => i.yontem === 'POST')).toEqual([]);
   });
 
   it('aday yoksa bugünkü varsayılanlar kalır', async () => {

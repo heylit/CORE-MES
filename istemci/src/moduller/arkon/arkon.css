@@ -4,3 +4,7 @@
 .tc-arkon-devral p { margin: 0; }
 .tc-arkon-devral-not { font-size: var(--yazi-s); color: var(--muted); }
 .tc-arkon-gizlenenler { display: flex; flex-wrap: wrap; gap: var(--b-2) var(--b-4); margin: 0; padding: 0; list-style: none; font-size: var(--yazi-s); color: var(--muted); }
+
+/* 4213-2: "Sorarak geç" penceresi; engel listesi uzunsa kayar, düğmeler pencerenin altında kalır. */
+.tc-arkon-gecis { display: grid; gap: var(--b-3); }
+.tc-arkon-gecis-liste { display: grid; gap: var(--b-2); max-height: 40vh; overflow-y: auto; }

@@ -6,7 +6,7 @@ import { dosyaOzeti } from './dosya.ts';
 import { SIPARIS_ODEME_YONTEMLERI } from './finans.ts';
 import { KM_TEDARIKCI_DURUMLARI } from './kalite-merkezi.ts';
 import { kmOnayliListeSatiri } from './kalite-merkezi-kategori-onayi.ts';
-import { MUADIL_TURLERI, SET_KIPLERI, SET_NITELIKLERI, ZARF_SONUCLARI, alternatifKartiSecenegi, alternatifZarfi } from './malzeme-alternatifleri.ts';
+import { KOSUL_SONUCLARI, MUADIL_TURLERI, SET_KIPLERI, SET_NITELIKLERI, ZARF_SONUCLARI, alternatifKartiSecenegi, alternatifZarfi } from './malzeme-alternatifleri.ts';
 import { DIS_ISLEM_EMRI_DURUMLARI, disIslemEmriSemasi } from './uretim-emirleri.ts';
 
 // Satın alma (sürüm 6): Satın Alma Merkezi'nin veri modelinin Türkçe karşılığı. Talep bütün olarak, sürümle kaydedilir;
@@ -79,6 +79,8 @@ export const teklifAlternatifKarti = z.object({
     alt: z.number().nullable(), ust: z.number().nullable(), payAlt: z.number().nullable(), payUst: z.number().nullable(),
   })).max(20),
   ana: sinirAnaKarti,
+  // 4280 D5 (karar a): kalemde işaretli olmayan, satın almanın önerdiği kart; teklif şartlı gelir, talep eden onaylayınca kaleme işaretlenir.
+  oneri: z.boolean().optional(),
 });
 export type TeklifAlternatifKarti = z.output<typeof teklifAlternatifKarti>;
 export const alternatifSonucu = z.object({
@@ -231,7 +233,10 @@ export const siparisDegisikligiSemasi = z.object({
 });
 export type SiparisDegisikligi = z.output<typeof siparisDegisikligiSemasi>;
 // 4217-2 D2: siparişin bağlı olduğu grup (üst belge); grupsuz siparişte boş. Eski okuyucu alanı bilmeden derlenir, bu yüzden isteğe bağlıdır.
-export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string() });
+// 4247 a: grup Logo'ya kuyruğa girince üyenin kendi Logo durumu boşalır; satırda grubun durumu gösterilir. Grup Logo'ya hiç girmediyse boş.
+export const siparisGrubuLogoSemasi = z.object({ durum: z.enum(LOGO_DURUMLARI), kayitNo: z.string().nullable(), hata: z.string().nullable() });
+export type SiparisGrubuLogosu = z.output<typeof siparisGrubuLogoSemasi>;
+export const siparisGrubuOzetiSemasi = z.object({ id: uuid, no: z.string(), logo: siparisGrubuLogoSemasi.nullable().optional() });
 export const siparisCikisSemasi = siparisSemasi.extend({
   // Sipariş kaydının sayı kimliği (grup birleştirme siparişi bununla gösterir); sunucu yazar.
   id: z.number().int().optional(),
@@ -272,8 +277,13 @@ export const siparisGrubuSemasi = z.object({
   paraBirimi: z.enum(PARA_BIRIMLERI),
   projeId: z.number().int().nullable(),
   durum: z.enum(SIPARIS_GRUBU_DURUMLARI),
-  // Grubun Logo'daki durumu; grup Logo'ya gönderilmediyse boş. Gönderilmiş grup yalnız Logo iptal akışıyla ayrılır.
+  // Grubun Logo'daki durumu (tek fiş, 4217 D2b); kuyruğa girmediyse boş. Gönderilmiş ya da denenmiş grup ayrılmaz.
   logoDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(),
+  logoKayitNo: z.string().nullable(),
+  logoHata: z.string().nullable(),
+  // 4217 D2b-2: Logo'daki grubun ayrılması (fiş iptali) sürüyor ('bekliyor') ya da Logo reddetti ('hata'); tamamlanınca grup 'iptal'.
+  logoIptalDurumu: z.enum(['bekliyor', 'gonderildi', 'hata']).nullable(),
+  logoIptalHata: z.string().nullable(),
   olusturanKisiId: kisiKimligi,
   olusturanAdi: z.string().nullable(),
   olusturma: zamanSemasi,
@@ -938,6 +948,8 @@ export const kabulSiniriSemasi = z.object({
 }).strict();
 export type KabulSiniri = z.output<typeof kabulSiniriSemasi>;
 export const kabulZarfiParametresi = z.object({ no: z.coerce.number<number>().int().positive().max(2147483647) });
+// 4280 D5: kalemin bağlı olduğu üretim emri; alternatif kartının koşulu bu emre göre değerlendirilir (yoksa koşullu kart "belirsiz").
+export const kabulZarfiSorgusu = z.object({ uretimEmriId: z.coerce.number<number>().int().positive().max(2147483647).optional() });
 // Hammadde dışı ya da kalitesiz kartta zarf yoktur (kalem yalnız aynı malzemeyle karşılanır).
 // 3593: kalemde işaretlenebilen alternatif kartları (kullanım yeri talep); hammadde dışı kartta boş.
 export const kabulZarfiCevabi = z.object({ zarf: alternatifZarfi.nullable(), alternatifKartlari: z.array(alternatifKartiSecenegi).optional() });
@@ -949,8 +961,11 @@ export const kalemZarflariCevabi = z.object({
     // 3593: ana kartın işlemleri ve kalemde işaretli alternatif kartlarının bugünkü sınırı (ekranın ön denetimi; sunucu yeniden denetler).
     // degisti: kart işaretlendikten sonra değişti; talep eden güncellemeden bu kartla teklif kaydedilmez.
     islem: z.array(z.string()).optional(),
+    // 4280 D5 (karar a): oneri, talep edenin işaretlemediği "satın almada önerilsin" kartıdır; teklif bu kartla şartlı gelir, talep eden
+    // onaylarsa geçer. kosul kalemin emrine göre sonuçtur (koşul dışı kalmış eski işaret "gecmez" ile gelir, teklif uyarıyla geçer).
     alternatifKartlari: z.array(z.object({
       setId: z.number().int(), ad: z.string(), tur: z.enum(MUADIL_TURLERI), ozet: z.string(), degisti: z.boolean(),
+      oneri: z.boolean().optional(), kosul: z.object({ sonuc: z.enum(KOSUL_SONUCLARI), nedenler: z.array(z.string()) }).optional(),
       sinir: z.array(z.object({ nitelik: z.enum(SET_NITELIKLERI), birebir: z.boolean(), degerler: z.array(z.string()).nullable(), alt: z.number().nullable(), ust: z.number().nullable() })),
     })).optional(),
   })),
@@ -1197,7 +1212,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-talepleri/proje-secenekleri': { cevap: ProjeSecenekleriCevabi };
   'POST /satin-alma-talepleri/ac': { govde: z.input<typeof talepGovdesi>; cevap: Talep };
   'GET /satin-alma-taleplerim': { sorgu: z.input<typeof taleplerimSorgusu>; cevap: TaleplerimCevabi };
-  'GET /satin-alma-kabul-zarfi/:no': { cevap: KabulZarfiCevabi };
+  'GET /satin-alma-kabul-zarfi/:no': { sorgu: z.input<typeof kabulZarfiSorgusu>; cevap: KabulZarfiCevabi };
   'GET /satin-alma-talepleri/:id/kalem-zarflari': { cevap: KalemZarflariCevabi };
   'POST /satin-alma-talepleri/:id/alternatif-izni': { govde: z.input<typeof alternatifIzniGovdesi>; cevap: Talebim };
   'POST /satin-alma-talepleri/hizli-ac': { govde: z.input<typeof hizliAcGovdesi>; cevap: Talebim };
@@ -1210,6 +1225,7 @@ export interface SatinAlmaUclari {
   'POST /satin-alma-talepleri/:id/iptali-geri-al': { govde: z.input<typeof iptaliGeriAlGovdesi>; cevap: IptaliGeriAlCevabi };
   'POST /satin-alma-siparis-gruplari': { govde: z.input<typeof siparisGrubuBirlestirGovdesi>; cevap: SiparisGrubu };
   'POST /satin-alma-siparis-gruplari/:id/ayir': { govde: z.input<typeof siparisGrubuAyirGovdesi>; cevap: SiparisGrubu };
+  'POST /satin-alma-siparis-gruplari/:id/ayirma-geri-al': { govde: Record<string, never>; cevap: SiparisGrubu };
   'GET /satin-alma-siparis-gruplari/:id': { cevap: SiparisGrubu };
   'POST /satin-alma-talepleri/birlestir': { govde: z.input<typeof talepBirlestirGovdesi>; cevap: Talep };
   'POST /satin-alma-talepleri/:id/ayir': { govde: z.input<typeof talepAyirGovdesi>; cevap: Talep };

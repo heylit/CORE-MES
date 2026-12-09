@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
-  planAcik,
+  paketYayinGecisi, planAcik,
   belgeBicimiHatasi, bitenIsBeklenen, onayEskidiMi, onayIcerigi, onayOzetiDamgala,
   arkonRoluBul, arkonRoluSec, ILETILER, durusNedenleriniCevir, hurdaNedenleriniCevir, icerikSurumu, kayitSutunlari, silmeCakisiyorMu, tesisKur, yazimCakisiyorMu, yazmaReddi, yerelPaketReddi, yeniSurum,
   guvensizCizimleriAyikla, hazirVeriyiAyikla, hazirVeriyiKoru, hizSiniriAsildi, kayitZamani, yuklemeKotasiHatasi, yansimaSirasi, yansimaNedeni, SAYIM_ERTELEME, GECICI_BEKLEME,
@@ -10,7 +10,7 @@ import {
   belgedenDurusa, ISTASYONSUZ_YAYIN, ROTA_EKSIK_YAYIN, yayinEksigi, SIFIR_SAYIM, katilimYolu, tmidekiDurum, makineSecimi, MAKINE_SECIMI_GECERSIZ,
   cagriBildirimi, olcumAletKimligi, olcumAletleri, islemImzasi, yoklamaDenetimiGecerli, YOKLAMA_DENETIM_SURESI_MS, donemBaslangici, donemBasarisi, ekipOrtalamasi, fazlaMesaiSaati, mesaiGunleri, ozetOranlari, ozetRozetleri, tarihEkle,
 } from './kurallar.ts';
-import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
+import { dosyaTuruBul, numuneTeslimAlma, numuneTeslimAlindiDamgala, gelenIsaretiAt, hazirIsaretKaynagi, paketKayitIletisi, hazirVeriyiBol, hazirVeriyiDoldur } from './kurallar.ts';
 import { adimEmirDurumu, ilkParcaGereksinimi, ilkParcaKuraliDegisti, ilkParcaKuraliOku, ilkParcaSecimiCoz, istekKarari, istekKmPlani, kmKarariniAynala, kmOlcumGruplari, kmUyarisiniYaz, KM_UYARILARI, malzemeCizimleri, kaliteIstasyonuSec, tekKaliteIstasyonu, lotKarariDamgala, lotKarariGirdisi, lotKarariKoru, lotPaketi, tmiAqlPlani, eksiAlaniniEkle, hataliAlaniniEkle, saglamAlaniniEkle, kuyrukAlanlariniEkle, kuyrukSirasiReddi, planSaatleri } from './kurallar.ts';
 import type { KatilimDurumu, TmiPlanDurumu } from './kurallar.ts';
 import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
@@ -1514,4 +1514,30 @@ test('planAcik: saha ataması planı ezer; atamasız plansız ve eşleşmeyen i�
   assert.equal(planAcik({ canli: true, sira: 1, eslesiyor: false, kaynak: { tur: 'makine', id: 1 }, zorunlu: true }), false);
   assert.equal(planAcik({ canli: true, sira: 1, eslesiyor: false, kaynak: { tur: 'makine', id: 1 }, zorunlu: true, saha }), true);
   assert.equal(planAcik({ ...PLANSIZ, zorunlu: false }), true);
+});
+
+describe('4214 D2a paket kaydı iletisi', () => {
+  test('istasyonlar tekil ve sıralı; boş ve metin olmayan atılır; hiç yoksa st konmaz', () => {
+    assert.deepEqual(paketKayitIletisi('p1', ['ORN-B', 'ORN-A', 'ORN-B', '', null, undefined, 3]), { type: '$db', store: 'pkgs', id: 'p1', st: ['ORN-A', 'ORN-B'] });
+    assert.deepEqual(paketKayitIletisi('p1', [undefined]), { type: '$db', store: 'pkgs', id: 'p1' });
+    assert.deepEqual(paketKayitIletisi('p1', ['ORN-A'], true), { type: '$db', store: 'pkgs', id: 'p1', del: true, st: ['ORN-A'] });
+  });
+});
+
+test('4248 G4c: paket yazımının yayın geçişi; yalnız durum değişince, durum metin değilse ve iş emri çözülemezse yok', () => {
+  const p = (status: unknown): Record<string, unknown> => ({ status });
+  assert.deepEqual(paketYayinGecisi('tmi-ie-7', p('draft'), p('published')), { olay: 'paket-yayini', yayinda: true, isEmriId: 7 });
+  assert.deepEqual(paketYayinGecisi('tmi-ie-7', p('published'), p('draft')), { olay: 'paket-yayini', yayinda: false, isEmriId: 7 });
+  assert.deepEqual(paketYayinGecisi('tmi-ie-7', undefined, p('published')), { olay: 'paket-yayini', yayinda: true, isEmriId: 7 });
+  assert.equal(paketYayinGecisi('tmi-ie-7', p('published'), p('published')), null);
+  assert.equal(paketYayinGecisi('tmi-ie-7', p('published'), p('released')), null, 'iki yayında durumu arası geçiş değil');
+  assert.equal(paketYayinGecisi('tmi-ie-7', p('draft'), p('draft')), null);
+  assert.equal(paketYayinGecisi('tmi-ie-7', undefined, p('draft')), null);
+  assert.equal(paketYayinGecisi('tmi-ie-7', p('draft'), p(undefined)), null, 'durumsuz gövde yayında sayılmaz');
+  assert.equal(paketYayinGecisi('tmi-ie-7', p(3), p('published')), null, 'önceki durum metin değil');
+  for (const sonraki of [p(5), {}, p(''), null]) assert.equal(paketYayinGecisi('tmi-ie-7', p('draft'), sonraki), null, `sonraki ${JSON.stringify(sonraki)}`);
+  for (const onceki of [p(7), {}, p('')]) for (const sonraki of [p('published'), p('draft')]) {
+    assert.equal(paketYayinGecisi('tmi-ie-7', onceki, sonraki), null, `önceki ${JSON.stringify(onceki)} -> ${JSON.stringify(sonraki)}`);
+  }
+  assert.equal(paketYayinGecisi('orn-paket', p('draft'), p('published')), null, 'iş emrine çözülmeyen kimlik');
 });

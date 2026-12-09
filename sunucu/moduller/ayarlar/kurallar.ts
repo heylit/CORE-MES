@@ -70,8 +70,10 @@ export function oncekiDeger(anahtar: AyarAnahtari, saklanan: { deger: unknown } 
 // Güncelleme paketi (kart #870). Biçim: imleç satırı, başlık satırı (JSON: bildirim metni ve imzası), sonra yük.
 // İmza bildirim metninin baytları üzerindedir; yükü bildirimdeki boyut ve SHA-256 bağlar. Anahtar ed25519 ortak anahtarıdır.
 export const PAKET_IMLECI = 'TMIV2-GUNCELLEME 1\n';
-// Bildirim göç adlarını ve değişiklik listesini taşır; ikisinin üst sınırı bu boya sığar.
-export const AZAMI_PAKET_BASLIGI = 256 * 1024;
+// Bildirim göç adlarını ve değişiklik listesini taşır; ikisinin üst sınırı bu boya sığar (5000 göç adı ~250 KB + 200 değişiklik ~60 KB,
+// guncelleme.test.ts sınır testi). Göç klasörü 1000'i geçti (07.12); sınır büyümeye pay bırakır.
+export const AZAMI_PAKET_BASLIGI = 1024 * 1024;
+export const AZAMI_GOC = 5000;
 export const AZAMI_DEGISIKLIK = 200;
 export const AZAMI_DEGISIKLIK_METNI = 300;
 export const ACIK_GUNCELLEME_YUKLEMESI = 3;
@@ -82,7 +84,7 @@ const paketBildirimi = z.object({
   surum: z.string().min(1).max(50),
   commit: z.string().regex(/^[0-9a-f]{40}$/),
   tarih: zamanSemasi,
-  gocler: z.array(z.string().regex(/^[0-9]{14}_[a-z0-9_]+\.sql$/)).max(1000),
+  gocler: z.array(z.string().regex(/^[0-9]{14}_[a-z0-9_]+\.sql$/)).max(AZAMI_GOC),
   not: z.string().max(2000).nullable(),
   // Önceki yayından bu yana birleşenler; ilk paketlerde yoktu (kart #886).
   degisiklikler: z.array(z.string().max(AZAMI_DEGISIKLIK_METNI)).max(AZAMI_DEGISIKLIK).prefault([]),
@@ -581,7 +583,7 @@ export const SIFIRLAMA_SISTEM = [
   'rota_islem_sartnamesi_surumu', 'rota_sablon_adimi', 'rota_sablonu', 'rota_standart_adim', 'rota_standart_atfi',
   'rota_talimat_sablon_adim_hareketi', 'rota_talimat_sablon_adimi', 'rota_talimat_sablonu', 'satin_alma_ayar', 'satin_alma_kur', 'satin_alma_teklif_istek_formu', 'siparisler_teklif_formu_kurum',
   'siparisler_rfq_form_sablonu', 'siparisler_teklif_formu_sablonu', 'smartes_sayim_aktarimi', 'stok_depo', 'stok_depo_yerlesimi', 'stok_konum',
-  'uretim_emirleri_hazirlik_maddesi',
+  'uretim_emirleri_hazirlik_maddesi', 'arkon_operator_hazirlik_maddesi',
 ] as const;
 // Kişiye bağlı yetki satırları: "kullanıcılar kalsın" seçilmezse yalnız işlemi yapan yöneticinin satırları kalır.
 export const SIFIRLAMA_KISI = ['kisi_rolu', 'kisi_islemi', 'kisi_islem_kisiti'] as const;

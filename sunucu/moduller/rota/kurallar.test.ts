@@ -5,6 +5,7 @@ import {
   durumGecisiGecerliMi, etkinSure, kisiIstasyonlari, rotaOzeti, ilkAdimiDuzenle, kaynaktakiSure, izinliKomutlar, komutDenetle, ondalikMetin, onayaHazirMi,
   fasonTerminToplami, revizyonFarki, revizyonHarfi, rotasizMamuller, taslakDenetle, teorikSure, yeniOpNo,
 } from './kurallar.ts';
+import { adimYeriDenetle } from './kurallar.ts';
 import { emreKopyalanabilirMi, karttanAdimlar, kontrolListesi, operasyonKodlari, turunRotasiSec } from './kurallar.ts';
 import { PATLATMA_AZAMI_KATMAN, cokKatmanaCevir, dugumDalAdi, emirFireCarpanlari, emirOpNumaralari, patlatmaOzeti, rotaPatlat } from './kurallar.ts';
 import type { PatlatmaRotasi } from './kurallar.ts';
@@ -828,5 +829,21 @@ describe('türetilmiş operasyon kodu ve adı (3381)', () => {
   test('tipi bilinmeyen adımın kodu null; sayacı başka tipi kaydırmaz', () => {
     assert.deepEqual(operasyonKodlari([{ sira: 1, operasyonTipiId: 9 }, { sira: 2, operasyonTipiId: 2 }], tipler), [null, { kod: 'FRZ10', ad: 'Freze 1. operasyon' }]);
     assert.deepEqual(operasyonKodlari([], tipler), []);
+  });
+});
+
+describe('adım yeri denetimi (4248 R)', () => {
+  const yerler = new Map([
+    [1, { kod: 'ORN-ARA', tur: 'ara_alan', aktif: true }], [2, { kod: 'ORN-KABUL', tur: 'kabul', aktif: true }], [3, { kod: 'ORN-PASIF', tur: 'raf_gozu', aktif: false }],
+  ]);
+  const hepsiYeni = () => true;
+  test('boş yer ve izinli tür geçer; kabul türü ve pasif yer alanıyla reddedilir; olmayan yer reddedilir', () => {
+    assert.equal(adimYeriDenetle([{ girisKonumId: null, cikisKonumId: 1 }], { yerler, yeniSecim: hepsiYeni }), null);
+    assert.deepEqual(adimYeriDenetle([{ girisKonumId: null, cikisKonumId: null }, { girisKonumId: 2, cikisKonumId: null }], { yerler, yeniSecim: hepsiYeni })?.alan, 'adimlar.1.girisKonumId');
+    assert.match(adimYeriDenetle([{ girisKonumId: null, cikisKonumId: 3 }], { yerler, yeniSecim: hepsiYeni })?.ileti ?? '', /kullanımda değil/);
+    assert.equal(adimYeriDenetle([{ girisKonumId: 9, cikisKonumId: null }], { yerler, yeniSecim: hepsiYeni })?.ileti, 'Yer bulunamadı.');
+  });
+  test('var olan seçim pasifleşse de geçer (yeni seçim değil)', () => {
+    assert.equal(adimYeriDenetle([{ girisKonumId: 3, cikisKonumId: null }], { yerler, yeniSecim: () => false }), null);
   });
 });

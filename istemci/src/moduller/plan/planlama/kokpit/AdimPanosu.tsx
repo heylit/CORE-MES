@@ -2,6 +2,8 @@ import { useLayoutEffect, useRef, useState } from 'react';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { bolunemezNedeni } from './ElleBol.tsx';
 import { adimKimligi, adimPaylari, durumYazisi, payIlerlemeYazisi, payNedeni, payYazisi, sureYaz, type KokpitEmri, type KokpitIsi, type KokpitModeli } from './kurallar.ts';
+import { HazirlikAyrintisi, HazirlikCipi } from './HazirlikPanosu.tsx';
+import { isHazirligi, useHazirlik } from './hazirlik.ts';
 import { ilerlemeOzeti, komsuOzeti, tezgahSecenekleri, type AdimSayimi, type TasimaTahmini } from './pano.ts';
 
 // 3663, 3808: adım bilgi panosu. Seçili adımda çubuğun altında 3 satırlık küçük kart (kip "kart"; "Ayrıntı" ile sağ kenarda tam içerik, kip "kenar"), telefonda alt sayfa (kip "sayfa":
@@ -58,11 +60,13 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
   }, [kip, x.id, adimAnahtari, genis]);
   // 3681: telefon alt sayfasına pay kimliği (S2.a1~2) gelir; paylar ve bölme kaydı adımın kimliğiyle okunur.
   const adimId = adimKimligi(x);
+  // 4236 K2: başlamamış adımın hazırlık eksiği (emir düzeyi).
+  const hz = isHazirligi(useHazirlik().harita, x);
   const surukle = kip === 'surukle' && hedef !== undefined;
   const kod = (id: string): string => m.tezgahlar.find((t) => t.id === id)?.kod ?? id;
   // 3681: adımın sayımı durum okumasında yoksa ama paylar sayım taşıyorsa ilerleme pay sayılanlarının toplamından gelir ("sayım yok" ile "sayılan 5" aynı panoda çelişmesin).
   const payToplam = adimPaylari(m, adimId).reduce<number | null>((t, y) => (y.pay?.sayilan === undefined && y.sayilan === undefined ? t : (t ?? 0) + (y.pay?.sayilan ?? y.sayilan ?? 0)), null);
-  const il = ilerlemeOzeti(x, e.adet, sayim ?? (payToplam !== null ? { say: payToplam, bitti: false } : undefined), m.simdi), komsu = komsuOzeti(m, e, x.id);
+  const il = ilerlemeOzeti(x, e.adet, sayim ?? (payToplam !== null ? { say: payToplam, bitti: false } : x.std?.n !== undefined ? { say: x.std.n, bitti: false } : undefined), m.simdi, x.pay ? undefined : { pencere: m.acik[x.m], zaman }), komsu = komsuOzeti(m, e, x.id);
   const secenek = tezgahSecenekleri(m, e, x);
   const ihlal = surukle ? hedef.neden ?? hedef.tahmin.ihlal : null;
   const adi = e.adimlar.find((a) => a.id === x.id)?.ad ?? x.ad;
@@ -92,6 +96,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
           <div className="tc-pyq-pano-sat" data-pano="ilerleme">
             {il.oran !== null ? <span className="tc-pyq-pano-cubuk" role="img" aria-label={`İlerleme %${String(Math.round(il.oran * 100))}`}><i ref={(el) => { el?.style.setProperty('--oran', String(il.oran)); }} />{il.planOran !== null && <u ref={(el) => { el?.style.setProperty('--plan', String(il.planOran)); }} />}</span> : <span className="tc-pyq-pano-cubuk" aria-hidden="true" />}
             <span data-pano="ilerleme-yazi">{il.kisa}</span>
+            {hz && <HazirlikCipi hz={hz} kimlik={x.id} ac={ayrintiAc || dokunma ? () => { if (dokunma) setGenis(true); else ayrintiAc?.(); } : null} />}
             {bolme && bolAc && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz" data-bol-kart={x.id} onClick={() => { bolAc(adimKimligi(x)); }}><Simge ad="layers" boyut="k" />Böl</button>}
             {(ayrintiAc || dokunma) && <button type="button" className="tc-pyq-pano-dg tc-pyq-pano-yaz" data-pano-ayrinti={x.id} onClick={() => { if (dokunma) setGenis(true); else ayrintiAc?.(); }}><Simge ad="list" boyut="k" />Ayrıntı</button>}
           </div>
@@ -155,6 +160,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
                   : <ul>{secenek.secenekler.map((s) => <li key={s.tezgah} data-pano-tezgah={s.tezgah}>{kod(s.tezgah)} <small>{zaman(s.baslangic)} · {sureYaz(s.kazanc)} erken</small></li>)}</ul>}
           </dd>
         </div>
+        {!surukle && hz && <HazirlikAyrintisi hz={hz} job={x.job} />}
         {!surukle && bolme && (
           <div data-pano="paylar">
             <dt>Paylar</dt>

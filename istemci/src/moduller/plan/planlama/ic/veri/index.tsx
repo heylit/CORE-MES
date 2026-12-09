@@ -15,6 +15,7 @@ import { Rotalar } from './Rotalar.tsx';
 import { Takvim } from './Takvim.tsx';
 import './veri.css';
 import { useAn } from '../../motor/saat.ts';
+import { kokpitteGoster } from '../../kokpitte.ts';
 
 export { VERI_BOLUMLERI, bolumOku, type VeriBolumu } from './kurallar.ts';
 
@@ -73,7 +74,7 @@ export function VeriVeKisitlar(o: VeriEkraniOzellikleri) {
           {(() => {
             const l: ListeOzellikleri = {
               c, p, cx, komut, planYaz: yetki.planYaz, maliyet: yetki.maliyetOku, uyar,
-              cizelgede: (s) => { o.sec({ siparis: s, adim: null }); o.git('plan'); },
+              cizelgede: (s) => { kokpitteGoster(o, s); },
             };
             switch (bolum) {
               case 'siparisler': return <SiparisListesi {...l} />;

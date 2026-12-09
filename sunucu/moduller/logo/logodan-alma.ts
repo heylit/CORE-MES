@@ -29,7 +29,7 @@ async function oku(okuyucu: LogodanAlmaOkuyucusu, vt: TxAcan, no: string): Promi
 }
 
 // Kartlar: Logo kodu eşlemeyle CORE stok koduna çevrilir (eşlemesi yoksa aynı kod), stok kodundan CORE kartı bulunur.
-async function kartlar(db: Db, logoKodlari: readonly string[]): Promise<Map<string, AlmaKarti>> {
+export async function kartlar(db: Db, logoKodlari: readonly string[]): Promise<Map<string, AlmaKarti>> {
   const tekil = [...new Set(logoKodlari)];
   const esleme = await s.tmiKodHaritasi(db, tekil);
   const nolar = new Map<string, number>();

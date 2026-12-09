@@ -287,8 +287,10 @@ test('veritabanisizMi (3221 a): yalnız her dosya istemci/src altındaysa; tanı
   assert.equal(veritabanisizMi([]), false, 'dosyası okunamayan yama kısa yola düşmez');
   // Kısa yolda modülün sunucu testleri plana girmez: veritabanı ister.
   const dosyalar = ['istemci/src/moduller/stok/Liste.tsx'];
-  assert.deepEqual(testPlani(dosyalar, () => true).map((x) => x.ad), ['test:modul stok (sunucu)', 'test:modul stok (istemci)']);
-  assert.deepEqual(testPlani(dosyalar, () => true, true).map((x) => x.ad), ['test:modul stok (istemci)']);
+  // Sınır denetimi veritabanı istemez; kısa yolda da koşar (4253).
+  const sinir = 'eşlik sinir: araclar/sinir-denetimi.ts (istemci/src/moduller/stok/Liste.tsx)';
+  assert.deepEqual(testPlani(dosyalar, () => true).map((x) => x.ad), ['test:modul stok (sunucu)', 'test:modul stok (istemci)', sinir]);
+  assert.deepEqual(testPlani(dosyalar, () => true, true).map((x) => x.ad), ['test:modul stok (istemci)', sinir]);
 });
 
 test('kısa deneme (3221 a): sonuç dosyasına yazılır ve okunur; PostgreSQL sürümü uyarısı verilmez, sha ve sonuç denetimi aynı kalır', () => {

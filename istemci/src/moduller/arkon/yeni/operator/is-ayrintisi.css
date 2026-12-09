@@ -19,16 +19,20 @@
 .tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has([data-ia-secili]) > td { background: none; box-shadow: none; }
 
 .tc-pencere-alt .tc-ay1-ia-alt-yazi { display: inline-flex; align-items: center; gap: var(--b-2); margin-inline-end: auto; min-width: 0; }
+.tc-ay1-ia-alt-kisa { display: none; white-space: nowrap; }
 
 /* Tablet: az kullanılan sütunlar düşer, işlem adı parçanın altına iner; termin ve makine kalır (Arayüz ön bakışı 4240). */
 @media (max-width: 1000px) and (min-width: 768px) {
   .tc-ay1-ia .tc-tablo :is(th, td):is([data-sutun="sira"], [data-sutun="op"], [data-sutun="proje"], [data-sutun="hazirlik"], [data-sutun="rota"]) { display: none; }
   .tc-ay1-ia .tc-ay1-ia-op-alt { display: block; }
+  .tc-ay1-rs .tc-tablo :is(th, td):is([data-sutun="istasyon"], [data-sutun="ilerleme"]) { display: none; }
   .tc-ay1-ia .tc-tablo :is(th, td) { padding-inline: var(--b-2); }
 }
-/* Telefon: pencere tam ekrandır; ipucu ve seçili yazısı düşer, tek düğme kalır. */
+/* Telefon: pencere tam ekrandır; ipucu ve seçili yazısı düşer, tek düğme kalır. Düğme kapalıyken nedeni kalır. */
 @media (max-width: 767px) {
-  .tc-ay1-ia-ipucu, .tc-pencere-alt .tc-ay1-ia-alt-yazi { display: none; }
+  .tc-ay1-ia-ipucu, .tc-pencere-alt .tc-ay1-ia-alt-yazi:not([data-neden]), .tc-ay1-ia-alt-uzun { display: none; }
+  .tc-ay1-ia-alt-kisa { display: inline; }
+  .tc-pencere-alt .tc-ay1-ia-alt-yazi[data-neden] { flex: 0 0 auto; }
 }
 
 /* Şerit başlığı düğme olduğunda (dar düzen) görünüşü bugünkü başlıktır; yalnız dokunma alanı ve imleç eklenir. */
@@ -65,5 +69,46 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
   .tc-ay1-ai-sayac { flex-basis: 100%; }
   /* Telefonda Aktif iş alt çubuğu üç eşit sütun (Arayüz ön bakışı 4240-D2); uzun ad iki satıra iner, düğme taşmaz. */
   .tc-pencere:has(.tc-ay1-ai) .tc-pencere-alt { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--b-2); }
-  .tc-pencere:has(.tc-ay1-ai) .tc-pencere-alt .tc-dugme { min-width: 0; padding-inline: var(--b-2); white-space: normal; line-height: 1.15; }
+  .tc-pencere:has(.tc-ay1-ai) .tc-pencere-alt .tc-dugme { flex-direction: column; gap: var(--b-1); min-width: 0; padding: var(--b-1) var(--b-2); white-space: normal; line-height: 1.15; }
+  /* Süzgeç çipleri pencerede yana kaymaz, alt satıra sarar: iki çip var, ikisi de görünür kalır (Arayüz bakışı 4240-D2). */
+  .tc-ay1-ia .tc-tablo-cipler { flex-wrap: wrap; overflow-x: visible; padding-inline-end: 0; mask-image: none; }
+}
+
+/* 4240 D3: Rota sekmesi. Üstte iş seçici ve özet; tablo ortak. */
+.tc-ay1-rs { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-ay1-rs-ust { display: flex; flex-wrap: wrap; align-items: end; gap: var(--b-3); }
+.tc-ay1-rs-ust > :first-child { flex: 1 1 calc(var(--b-6) * 8); min-width: 0; }
+.tc-ay1-rs-tam { flex-basis: 100%; order: 1; margin-top: calc(var(--b-2) * -1); color: var(--muted); font-size: var(--yazi-s); overflow-wrap: anywhere; }
+.tc-ay1-rs-ozet { display: flex; flex-direction: column; gap: var(--b-1); flex: 0 1 calc(var(--b-6) * 6); min-width: 0; font-size: var(--yazi-s); color: var(--muted); }
+.tc-ay1-rs-adim { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); }
+.tc-ay1-rs-adim .tc-ay1-etiket { white-space: nowrap; }
+.tc-ay1-rs-adim .tc-ay1-etiket[data-bu] { border-color: var(--ink); }
+.tc-ay1-rs-ilerleme { display: inline-flex; align-items: center; gap: var(--b-2); min-width: calc(var(--b-6) * 3); }
+.tc-ay1-rs-ilerleme .tc-ilerleme { flex: 1 1 auto; min-width: calc(var(--b-6) * 2); }
+/* Kart kipinde (telefon) OP sütunu düşer, OP adımın önünde yazar. */
+.tc-ay1-rs-op-kart { display: none; color: var(--muted); }
+.tc-ay1-rs-fason { color: var(--muted); font-style: italic; }
+.tc-ay1-ia [data-kip="kart"] .tc-ay1-rs-op-kart { display: inline; }
+.tc-ay1-ia .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) > td { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+/* Kart kipinde dolgu kartın kendisine verilir; köşeyi izler (Arayüz ön bakışı 4240-D3). */
+.tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) { background: color-mix(in srgb, var(--ink) 5%, var(--panel)); }
+.tc-ay1-ia [data-kip="kart"] .tc-tablo tr:has(.tc-ay1-rs-adim [data-bu]) > td { background: none; }
+
+/* 4240 D5: Bildirimler sekmesi; tablo altında Bilgiler'in öteki parçaları (bant, kart, etiket, çipler) aynı aralıkla. */
+.tc-ay1-bs { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
+.tc-ay1-bs-metin { overflow-wrap: anywhere; }
+.tc-ay1-bs-ek:empty { display: none; }
+/* Kartta eylemsiz bildirimde "Eylem —" satırı yer kaplamasın; tabloda sütun hizası için "—" kalır. */
+.tc-ay1-bs [data-kip="kart"] .tc-tablo td[data-sutun="eylem"]:has(> .tc-ay1-ia-yok) { display: none; }
+.tc-ay1-bs [data-kip="kart"] .tc-tablo td:has(+ td[data-sutun="eylem"] > .tc-ay1-ia-yok) { border-bottom: 0; }
+/* Tür ve Eylem içeriği kadar; kalan yer bildirimin. */
+@media (min-width: 768px) {
+  .tc-ay1-bs .tc-tablo :is(th, td):is([data-sutun="tur"], [data-sutun="eylem"]) { width: 1%; }
+}
+/* Telefonda tablo karttır (İşler ve Rota gibi): bildirim sütunu dar ekrana sığmayacak genişlik ister, tablo karta döner. */
+@media (max-width: 767px) {
+  .tc-ay1-bs .tc-tablo-kap:not([data-kip="kart"]) td[data-sutun="bildirim"] { min-width: calc(var(--b-6) * 10); }
+  /* Dört sekme 360'ta sığsın: simge düşer (yazı ve sayı kalır), dolgu azalır; büyük yazıda şerit bugünkü gibi kayar. */
+  .tc-ay1-ia .tc-sekme > svg { display: none; }
+  .tc-ay1-ia .tc-sekme { padding-inline: var(--b-1); }
 }

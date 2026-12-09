@@ -25,4 +25,8 @@ export { MuayeneBelgeleri, useMuayeneBelgeleri } from './MuayeneBelgeleri.tsx';
 // 3968 a: Üretim Terminali ayarı (Arkon Ayarlar) ve terminalin başlatmadan önceki talimat onayı.
 export { TALIMAT_OKUNDU_MADDESI, TALIMAT_ONAYI_ACIKLAMASI, TALIMAT_ONAYI_ETIKETI, useTalimatOnayAyari } from './talimat-onayi.ts';
 // 4213: Üretim Terminali başlatma ve bitirme kuralları (Arkon Ayarlar › Üretim çizer; terminal kartsız başlatma kipini okur).
-export { KARTSIZ_BASLATMA_AYARI, OTOMATIK_ISTEK_AYARI, kartsizSorarakMi, useTerminalKurallari, useTerminalKuraliYaz } from './terminal-kurallari.ts';
+export {
+  EKSIK_BITIRME_AYARI, KISI_KARTI_AYARI, alismaKisiKartiYaz, gevsekKuralSayisi, kisiKartiUyarir, maddeEtkisi, terminalGecisYaz, useAlismaGecisleri, useMaddeEtkisiYaz, useOnAyar,
+  HEDEF_ASIMI_AYARI, KARTSIZ_BASLATMA_AYARI, TALIMAT_EKSIGI_AYARI, MAKINE_AYRIMI_AYARI, OTOMATIK_ISTEK_AYARI, kartsizSorarakMi, terminalKipi, useTerminalKurallari, useTerminalKuraliYaz,
+  type TerminalKipi,
+} from './terminal-kurallari.ts';

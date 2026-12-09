@@ -8,7 +8,7 @@ import type { Proje, ProjeYonetimiCevabi } from '#paylasilan/sozlesme/projeler.t
 import type { ApqpCevabi, Teslimat } from '#paylasilan/sozlesme/projeler-apqp.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { ProjeAyrinti } from './ProjeAyrinti.tsx';
-import { isik, oncekiAcikSartlar } from './apqp-gorunum.ts';
+import { isik, oncekiAcikSartlar, paketMetni } from './apqp-gorunum.ts';
 
 const KALITE: Kullanici = { id: 4, ad: 'ORN- Kalite', islemler: ['sayfa.projeler', 'projeler.apqp-yaz', 'projeler.apqp-kapi'] };
 const PLANLAMA: Kullanici = { id: 3, ad: 'ORN- Planlama', islemler: ['sayfa.projeler', 'projeler.yaz', 'projeler.apqp-yaz'] };
@@ -134,7 +134,8 @@ describe('APQP sekmesi (3845 dilim 2)', () => {
     const parca = (no: number, kod: string, ppap: ApqpCevabi['parcalar'][number]['ppap']) =>
       ({ no, kod, ad: null, parcaRevizyonu: null, rotaRevizyonu: null, ppap });
     const kayit = apqp({ parcalar: [
-      parca(5, 'ORN-P-001', { dosya: { id: 12, revizyon: 'C', pswDurumu: 'gonderildi' } }),
+      parca(5, 'ORN-P-001', { dosya: { id: 12, revizyon: 'C', pswDurumu: 'gonderildi', sonPaket: { no: 2, onayli: true, pdfVar: true, gonderme: '2026-12-06T10:05:00+03:00', musteriKarari: null } } }),
+      parca(8, 'ORN-P-004', { dosya: { id: 13, revizyon: null, pswDurumu: 'hazirlaniyor', sonPaket: null } }),
       parca(6, 'ORN-P-002', { dosya: null }),
       parca(7, 'ORN-P-003', null),
     ] });
@@ -144,7 +145,11 @@ describe('APQP sekmesi (3845 dilim 2)', () => {
     const baglanti = await screen.findByRole('link', { name: 'PPAP-12 · Rev C' });
     expect(baglanti.getAttribute('href')).toBe('/kalite-merkezi/ppap?ac=12');
     const satirlar = within(baglanti.closest('ul')!).getAllByRole('listitem');
-    expect(satirlar.map((l) => l.textContent)).toEqual(['ORN-P-001PPAP-12 · Rev CGönderildi', "ORN-P-002Kalite'de dosya yokPPAP dosyası aç"]);
+    expect(satirlar.map((l) => l.textContent)).toEqual([
+      'ORN-P-001PPAP-12 · Rev CGönderildiP2 gönderildi · 06.12.2026 10:05', 'ORN-P-004PPAP-13HazırlanıyorPaket yok', "ORN-P-002Kalite'de dosya yokPPAP dosyası aç",
+    ]);
+    // 4206 D6: APQP'den PDF'e doğrudan bağlantı yok (indirme stok ve DY okuması ister); yalnız dosya bağlantıları.
+    expect(within(baglanti.closest('ul')!).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['/kalite-merkezi/ppap?ac=12', '/kalite-merkezi/ppap?ac=13', '/kalite-merkezi/ppap?yeni=1']);
     expect(screen.getByRole('link', { name: 'PPAP dosyası aç' }).getAttribute('href')).toBe('/kalite-merkezi/ppap?yeni=1');
     cleanup();
     sunucuKur(OKUR, kayit);
@@ -152,6 +157,19 @@ describe('APQP sekmesi (3845 dilim 2)', () => {
     fireEvent.click(await screen.findByRole('tab', { name: /APQP/ }));
     expect(await screen.findByRole('link', { name: 'PPAP-12 · Rev C' })).toBeTruthy();
     expect(screen.queryByRole('link', { name: 'PPAP dosyası aç' })).toBeNull();
+  });
+});
+
+describe('4206 D6 APQP paket metni', () => {
+  it('son paketin adımı: yok, onay bekliyor, PDF yok, PDF hazır, gönderildi (karar olsa da gönderim zamanı)', () => {
+    const p = (o: Partial<NonNullable<Parameters<typeof paketMetni>[0]>>) =>
+      paketMetni({ no: 3, onayli: false, pdfVar: false, gonderme: null, musteriKarari: null, ...o });
+    expect(paketMetni(null)).toBe('Paket yok');
+    expect(p({})).toBe('P3 onay bekliyor');
+    expect(p({ onayli: true })).toBe('P3 onaylı, PDF yok');
+    expect(p({ onayli: true, pdfVar: true })).toBe('P3 onaylı, PDF hazır');
+    expect(p({ onayli: true, pdfVar: true, gonderme: '2026-12-06T10:05:00+03:00' })).toBe('P3 gönderildi · 06.12.2026 10:05');
+    expect(p({ onayli: true, pdfVar: true, gonderme: '2026-12-06T10:05:00+03:00', musteriKarari: 'ret' })).toBe('P3 gönderildi · 06.12.2026 10:05');
   });
 });
 

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import type { AdimMatrisiCevabi, StatuTopluCevabi, StatuTopluGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimMatrisiCevabi, SonDurumGovdesi, StatuTopluCevabi, StatuTopluGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { AdimDurumu } from './AdimDurumu.tsx';
 import { OKUYUCU, ac, json, sunucuKur } from './test-ortak.tsx';
+import { zamanMetni } from '../../ortak/veri/zaman-metni.ts';
 
 type Emir = AdimMatrisiCevabi['emirler'][number];
 type Adim = Emir['adimlar'][number];
@@ -51,7 +52,7 @@ describe('Adım Durumu matrisi (3604)', () => {
     expect(screen.getByRole('tab', { name: 'Adımlar' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Adımlar', 'Hazırlık şablonu']);
     const tablo = await screen.findByRole('table');
-    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Emir', 'OP 10Kesim', 'OP 20Tornalama', 'OP 30Frezeleme']);
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Emir', 'Adet', 'Rev.', 'Son güncelleme', 'Son durum', 'OP 10Kesim', 'OP 20Tornalama', 'OP 30Frezeleme']);
     expect(within(tablo).getByRole('button', { name: /UE-1, OP 30 Frezeleme: Malzeme bekliyor, elle yazıldı/ })).toBeTruthy();
     expect(within(tablo).getByRole('button', { name: /UE-1, OP 10 Kesim: Bitti, elle yazılmadı/ })).toBeTruthy();
     expect(screen.getByText('Elle statü, sistem statüsü değişince düşer.')).toBeTruthy();
@@ -91,6 +92,9 @@ describe('Adım Durumu matrisi (3604)', () => {
 
   it('satır seçimi: bekleyen yazılır; beklemedeki emir, biten adım ve çalışan adım atlanır ve nedeni sayımda yazar', async () => {
     kur();
+    // 4293: emrin bütün adımlarını satırdan seçmek yalnız Çoklu seç açıkken.
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Çoklu seç' }));
     fireEvent.click(await screen.findByRole('button', { name: 'UE-1: bu emrin adımlarını seç' }));
     fireEvent.click(screen.getByRole('button', { name: 'UE-2: bu emrin adımlarını seç' }));
     fireEvent.click(screen.getByRole('button', { name: 'UE-3: bu emrin adımlarını seç' }));
@@ -135,6 +139,8 @@ describe('Adım Durumu matrisi (3604)', () => {
 
   it('Otomatiğe dön toplu: elle statüsü olmayan atlanır', async () => {
     const istekler = kur();
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Çoklu seç' }));
     fireEvent.click(await screen.findByRole('button', { name: 'UE-1: bu emrin adımlarını seç' }));
     fireEvent.click(screen.getByRole('button', { name: 'Otomatiğe dön' }));
     const onay = await screen.findByRole('region', { name: 'Yazma onayı' });
@@ -179,7 +185,7 @@ describe('Adım Durumu matrisi (3604)', () => {
     kur();
     const tablo = await screen.findByRole('table');
     expect(screen.queryByRole('list', { name: 'Emirler' })).toBeNull();
-    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Emir', 'OP 10Kesim', 'OP 20Tornalama', 'OP 30Frezeleme']);
+    expect(within(tablo).getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Emir', 'Adet', 'Rev.', 'Son güncelleme', 'Son durum', 'OP 10Kesim', 'OP 20Tornalama', 'OP 30Frezeleme']);
     fireEvent.click(within(tablo).getByRole('button', { name: /UE-1, OP 20 Tornalama/ }));
     const panel = await screen.findByRole('complementary', { name: 'Adım ayrıntısı' });
     expect(within(within(panel).getByRole('region', { name: 'Hazırlık maddeleri' })).getAllByRole('listitem')).toHaveLength(5);
@@ -239,7 +245,7 @@ describe('Adım Durumu matrisi (3604)', () => {
     const liste = within(panel).getByRole('region', { name: 'Hazırlık maddeleri' });
     const satirlar = within(liste).getAllByRole('listitem');
     // 4076-1: gerekmeyen madde gerekli maddelerin altında, katlı ayrı listededir.
-    expect(satirlar.map((x) => x.querySelector('b')?.textContent)).toEqual(['CNC kurulumu', 'Çizim revizyonu', 'Malzeme (girdi stoğu)', 'Takım ömrü', 'Rota yürürlükte']);
+    expect(satirlar.map((x) => x.querySelector('b')?.textContent)).toEqual(['NC program', 'Çizim revizyonu', 'Malzeme (girdi stoğu)', 'Takım ömrü', 'Rota yürürlükte']);
     expect(within(liste).getByText('Hazırlık maddeleri · 4 gerekli')).toBeTruthy();
     const katli = within(liste).getByText('Gerekmeyen 1 madde').closest('details');
     expect(katli?.open).toBe(false);
@@ -273,9 +279,9 @@ describe('Adım Durumu matrisi (3604)', () => {
     ac(ekran, '/adim-durumu');
     fireEvent.click(await screen.findByRole('button', { name: /UE-1, OP 20 Tornalama/ }));
     const panel = await screen.findByRole('complementary', { name: 'Adım ayrıntısı' });
-    fireEvent.click(within(panel).getByRole('button', { name: 'CNC kurulumu: onayla' }));
+    fireEvent.click(within(panel).getByRole('button', { name: 'NC program: onayla' }));
     expect(istekler.filter((i) => i.yontem === 'POST')).toHaveLength(0);
-    const kutu = await within(panel).findByRole('group', { name: 'CNC kurulumu: gerekçe' });
+    const kutu = await within(panel).findByRole('group', { name: 'NC program: gerekçe' });
     const kaydet = within(kutu).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement;
     expect(kaydet.disabled).toBe(true);
     fireEvent.change(within(kutu).getByLabelText('Gerekçe'), { target: { value: 'dört' } });
@@ -348,5 +354,125 @@ describe('Adım Durumu matrisi (3604)', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Otomatiğe dön' }));
     await waitFor(() => { expect(posts(istekler)).toHaveLength(1); });
     expect(posts(istekler)[0]?.govde).toEqual({ kalemler: [{ emirId: 1, isEmriId: 13, statu: null, not: null, sistemStatusu: 'onceki' }], calisanOnay: true });
+  });
+});
+
+// 4293: emir başına son durum notu ve emir sütunları.
+describe('Adım Durumu son durum notu (4293)', () => {
+  const NOT = { id: 7, metin: 'Malzeme pazartesi', etiket: 'malzeme', kisiAdi: 'ORN-Kişi', zaman: '2026-12-08T08:00:00.000Z' } as const;
+  const notluVeri = (yazabilir = true): AdimMatrisiCevabi => {
+    const v = VERI(yazabilir);
+    const [ilk, ...kalan] = v.emirler;
+    if (ilk === undefined) throw new Error('veri yok');
+    return { ...v, emirler: [{ ...ilk, adet: 40, revizyon: 'C', sonGuncelleme: '2026-12-08T08:00:00.000Z', sonDurum: NOT }, ...kalan] };
+  };
+  function notKur(veri: AdimMatrisiCevabi, cevap: (g: SonDurumGovdesi) => Response = () => json(200, { kayitlar: [] })) {
+    const istekler = sunucuKur(veri.yazabilir ? YAZAR : OKU, {
+      'GET /adimli-emirler/adim-matrisi': () => json(200, veri),
+      'GET /uretim-emirleri/1/son-durum': () => json(200, { kayitlar: [NOT, { ...NOT, id: 6, metin: null, etiket: null }] }),
+      'GET /uretim-emirleri/2/son-durum': () => json(200, { kayitlar: [] }),
+      'POST /uretim-emirleri/1/son-durum': (g) => cevap(g as SonDurumGovdesi),
+      'POST /uretim-emirleri/2/son-durum': (g) => cevap(g as SonDurumGovdesi),
+    });
+    ac(ekran, '/adim-durumu');
+    return istekler;
+  }
+  const matrisOkumasi = (istekler: ReturnType<typeof sunucuKur>) => istekler.filter((i) => i.yol.startsWith('/adimli-emirler/adim-matrisi')).length;
+
+  it('emir sütunları: adet, revizyon, son güncelleme ve son not (neden, kişi); notsuz emirde yazana "Son durum yaz", okuyucuya "-"', async () => {
+    notKur(notluVeri());
+    const tablo = await screen.findByRole('table');
+    const satir = within(tablo).getAllByRole('row')[1];
+    if (satir === undefined) throw new Error('satır yok');
+    const hucreler = within(satir).getAllByRole('cell').map((h) => h.textContent);
+    expect(hucreler.slice(0, 2)).toEqual(['40', 'C']);
+    expect(hucreler[2]).toBe(zamanMetni('2026-12-08T08:00:00.000Z'));
+    expect(hucreler[3]).toContain('Malzeme pazartesi');
+    expect(hucreler[3]).toContain('Malzeme bekliyor');
+    expect(hucreler[3]).toContain('ORN-Kişi');
+    expect(within(tablo).getAllByText('Son durum yaz')).toHaveLength(2);
+    cleanup();
+    notKur(notluVeri(false));
+    const okuyucu = await screen.findByRole('table');
+    expect(within(okuyucu).queryByText('Son durum yaz')).toBeNull();
+  });
+
+  it('satır düğmesi Çoklu seç kapalıyken not penceresini açar, adım seçmez; kaydet gördüğü son kaydı taşır, statü yazmaz, matris yenilenir', async () => {
+    const istekler = notKur(notluVeri());
+    await screen.findByRole('table');
+    fireEvent.click(screen.getAllByRole('button', { name: 'UE-1: son durum notu' })[0] as HTMLElement);
+    const pencere = await screen.findByRole('dialog', { name: 'UE-1 · Son durum' });
+    expect(screen.queryByText(/seçili/)).toBeNull();
+    expect(within(pencere).getByText('Emrin geneli için not. Adımların statüsü değişmez.')).toBeTruthy();
+    expect(await within(pencere).findByText('Temizlendi')).toBeTruthy();
+    const okumaOnce = matrisOkumasi(istekler);
+    fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: '  Çizim revizyonu geldi  ' } });
+    fireEvent.change(within(pencere).getByLabelText('Neden bekliyor (isteğe bağlı)'), { target: { value: '' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(posts(istekler)).toHaveLength(1); });
+    expect(posts(istekler)[0]?.yol).toBe('/uretim-emirleri/1/son-durum');
+    expect(posts(istekler)[0]?.govde).toEqual({ metin: 'Çizim revizyonu geldi', etiket: null, oncekiId: 7 });
+    expect(posts(istekler)[0]?.kimlik).toBeTruthy();
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    await waitFor(() => { expect(matrisOkumasi(istekler)).toBeGreaterThan(okumaOnce); });
+    expect(istekler.some((i) => i.yol === '/adimli-emirler/statu-toplu')).toBe(false);
+  });
+
+  it('Temizle metinsiz kayıt gönderir; notsuz emirde Temizle kapalı ve ilk not önceki kayıtsız gider', async () => {
+    const istekler = notKur(notluVeri());
+    await screen.findByRole('table');
+    fireEvent.click(screen.getAllByRole('button', { name: 'UE-1: son durum notu' })[1] as HTMLElement);
+    const pencere = await screen.findByRole('dialog', { name: 'UE-1 · Son durum' });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Temizle' }));
+    await waitFor(() => { expect(posts(istekler)).toHaveLength(1); });
+    expect(posts(istekler)[0]?.govde).toEqual({ metin: null, etiket: null, oncekiId: 7 });
+    await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+    fireEvent.click(screen.getAllByRole('button', { name: 'UE-2: son durum notu' })[1] as HTMLElement);
+    const ikinci = await screen.findByRole('dialog', { name: 'UE-2 · Son durum' });
+    expect((within(ikinci).getByRole('button', { name: 'Temizle' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(ikinci).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(await within(ikinci).findByText('Henüz not yazılmadı.')).toBeTruthy();
+    fireEvent.change(within(ikinci).getByLabelText('Not'), { target: { value: 'Fasona gitti' } });
+    fireEvent.change(within(ikinci).getByLabelText('Neden bekliyor (isteğe bağlı)'), { target: { value: 'fasonda' } });
+    fireEvent.click(within(ikinci).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => { expect(posts(istekler)).toHaveLength(2); });
+    expect(posts(istekler)[1]?.govde).toEqual({ metin: 'Fasona gitti', etiket: 'fasonda', oncekiId: null });
+  });
+
+  it('başkası araya yazdıysa (409) pencere açık kalır ve nedeni yazar', async () => {
+    notKur(notluVeri(), () => json(409, { kod: 'CAKISMA', mesaj: 'Bu sırada başka biri son durumu değiştirdi; güncel notu görüp yeniden yazın.' }));
+    await screen.findByRole('table');
+    fireEvent.click(screen.getAllByRole('button', { name: 'UE-1: son durum notu' })[0] as HTMLElement);
+    const pencere = await screen.findByRole('dialog', { name: 'UE-1 · Son durum' });
+    fireEvent.change(within(pencere).getByLabelText('Not'), { target: { value: 'Yeni' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kaydet' }));
+    expect((await within(pencere).findByRole('alert')).textContent).toContain('başka biri son durumu değiştirdi');
+    expect(screen.getByRole('dialog', { name: 'UE-1 · Son durum' })).toBeTruthy();
+  });
+
+  it('temizlenmiş not satırda not gibi görünmez; okuyucu da satırdan (Çoklu seç kapalı) pencereyi açar', async () => {
+    const v = notluVeri();
+    const [ilk, ...kalan] = v.emirler;
+    if (ilk === undefined) throw new Error('veri yok');
+    notKur({ ...v, emirler: [{ ...ilk, sonDurum: { ...NOT, metin: null, etiket: null } }, ...kalan] });
+    const tablo = await screen.findByRole('table');
+    expect(within(tablo).queryByText('Malzeme pazartesi')).toBeNull();
+    expect(within(tablo).getAllByText('Son durum yaz')).toHaveLength(3);
+    cleanup();
+    notKur(notluVeri(false));
+    await screen.findByRole('table');
+    fireEvent.click(screen.getAllByRole('button', { name: 'UE-1: son durum notu' })[0] as HTMLElement);
+    expect(await screen.findByRole('dialog', { name: 'UE-1 · Son durum' })).toBeTruthy();
+  });
+
+  it('okuyucu: pencere notu ve geçmişi gösterir, yazma alanı ve düğmeler yok', async () => {
+    notKur(notluVeri(false));
+    await screen.findByRole('table');
+    fireEvent.click(screen.getAllByRole('button', { name: 'UE-1: son durum notu' })[1] as HTMLElement);
+    const pencere = await screen.findByRole('dialog', { name: 'UE-1 · Son durum' });
+    expect(within(pencere).queryByLabelText('Not')).toBeNull();
+    expect(within(pencere).queryByRole('button', { name: 'Kaydet' })).toBeNull();
+    expect(within(pencere).getByText("Son durumu yalnız Adım Durumu'na yazabilenler değiştirir.")).toBeTruthy();
+    expect(await within(pencere).findByText('Malzeme pazartesi')).toBeTruthy();
   });
 });

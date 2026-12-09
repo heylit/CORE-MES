@@ -2,7 +2,7 @@
 // Servis, disari.ts ve öteki modül dosyaları yalnız bu dosyayı ithal eder; alt dosyalar birbirini ithal edebilir, bu dosyayı ithal etmez.
 export {
   type EmirSatiri, type KayitSatiri, birlesmeHedefleri, emirleriGetir, yeniKapananEmirleriGetir, type BitenSuzgeci, bitenEmirSay, bitenEmirleriGetir,
-  emirBul, emirKilitle, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, emrinSonAni, baslatmaKaydiVarMi, kayitEkle, type SayimYazisi, sayimEkle,
+  emirBul, emirKilitle, emirEkle, baslamayiYaz, bitisiYaz, iptaliYaz, anAl, emrinSonAni, adiminSonAni, baslamayiOneCek, baslatmaKaydiVarMi, kayitEkle, adimCalismaSahibi, type SayimYazisi, sayimEkle,
   ilkParcaOnaysiz, type KararGrubu, type KararBekleyenSatir, kararBekleyenSatirlari, kararSatirlariEkle, bitmisSaglamaEkle, kararSayaclariGetir,
   adimKararSayaclariGetir, olayDuzeltmesiEkle, olayEkle, type SayacSatiri, type OlaySatiri, sayaclariGetir, islenenAdetleriGetir, kurulumOlaylariGetir, hurdaToplamlariGetir, kartliEmirHurdalari,
   sonHurdaNedeni, sonOlaylariGetir, ayarVarMi, type SureOlaySatiri, isEmriOlaylari, type SureSayimSatiri, isEmriSayimlari, kayitlariGetir,
@@ -17,8 +17,12 @@ export {
   adimNotlari, atlananAdimlar, talimatAtlamaEkle, type TalimatAtlamaSatiri, talimatAtlamalari,
 } from './sorgular/adim/sorgular.ts';
 export {
+  type KuralGecisiEylemi, type KuralGecisiKipi, type KuralGecisiYazisi, kuralGecisiEkle, type KuralGecisiSatiri, kuralGecisleriGetir, alismaIziVarMi, alismaGecisleriGetir, type AlismaGecisiOkumasi, sonYediGunGecisSayisi,
+  uretimAkisiKuralGecisleri, type KuralGecisiAkisSatiri,
+} from './sorgular/kural-gecisi/sorgular.ts';
+export {
   type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle,
-  type DugumSatiri, dugumleriGetir, emrinPatlatmasi, emirNoVarMi, emirIdleri, kolSayisi, planaAlYaz, adetYaz, type AltPartiSatiri, altPartilerGetir,
+  type DugumSatiri, dugumleriGetir, emrinPatlatmasi, emirNoVarMi, emirIdleri, kolSayisi, planaAlYaz, adetYaz, dagitimYaz, type AltPartiSatiri, altPartilerGetir,
   kontrolListesiGetir, ustIptalYaz, birlesenPartiyiKapat, kolKatildi, adetEkle, birlesmePlaniYaz, emirSurumunuArtir, surumArtir, type BirlesenKolSatiri,
   birlesenKollarGetir, ustEmirVarMi, planBilgisiYaz, teslimBagla, bagliTeslimleriKaydir, satirlarinEmirleri, terminKararlari, terminKarariYaz, teslimYaz, type SatirEmriSatiri, oncelikYaz, oncelikDegisimiEkle, emirTuruYaz, parcaRevizyonuYaz, turDegisimiEkle, emirIstasyonuYaz, emirKaynakRevizyonuYaz, sonrakiIsEmrineGec,
   fasonlaBitir, emirDurumlariGetir, siparisSatiriEmirleriGetir, satirlarinAcikAdetleri, emirNolariGetir, type EtkilenenEmirSatiri, malzemelerinAcikEmirleriGetir, type KonfigurasyonEmriSatiri, malzemeninSonEmirleriGetir,
@@ -32,7 +36,7 @@ export {
 } from './sorgular/is-emri/sorgular.ts';
 export {
   type ArsivSatiri, arsivSatiri, type OzetSatiri, ozetGetir, gunlukUretimGetir, durusSureleriGetir, bitenEmirler, istasyonDurusSureleri, type AcikDurusSatiri, acikDuruslar,
-  calismayaGecisAnlari, malzemeninEmirSayisi, type KullanimSatiri, acikKullanimlar, acikMakineleriGetir, kullanimBul, emrinAcikKullanimSayisi, kullanimAc,
+  calismayaGecisAnlari, malzemeninEmirSayisi, type KullanimSatiri, acikKullanimlar, araliktakiKullanimlar, yeriKilitle, elleKatiliminiKapat, adimdaAcikCalismaVarMi, acikMakineleriGetir, kullanimBul, emrinAcikKullanimSayisi, kullanimAc,
   emrinKullanimlariniKapat, kullanimKapat, sonKapananMakineler, type KatilimSatiri, katilimlarGetir, sonKatilim, katilimAc, adimaKatildiMi, katilimKapat,
   katilimAyrildi, emrinKatilimlariniKapat,
 } from './sorgular/kullanim/sorgular.ts';
@@ -63,12 +67,13 @@ export {
 export {
   type ElleStatuSatiri, type HazirlikOnaySatiri, elleStatuDefteri, elleStatuEkle, hazirlikOnayDefteri, hazirlikOnayiEkle, isEmriKilitle,
   type ListeSatiri, listeSatirlari, elleMaddeSayilari, listeOlayiEkle, listeMaddesiEkle, listeFotoKaydi,
+  type SonDurumSatiri, sonDurumlar, sonDurumGecmisi, sonDurumEkle, emirlerinSonHareketi,
 } from './sorgular/adim-durumu/sorgular.ts';
 export {
   type SiparisEmriSatiri, hazirligiTamamlananEmirler, siparisEmirleri, siparisEmirleriKilitle, acilisKaynagiYaz, kalemdenCoz, kalemeBagla, type RotaBekleyenEmir, rotaBekleyenEmirler,
 } from './sorgular/siparis-acilisi/sorgular.ts';
 export {
-  type HazirlikMaddeSatiri, hazirlikMaddeSatirlari, hazirlikMaddesiYaz, ozelMaddeNo, ozelMaddeEkle,
+  type HazirlikMaddeSatiri, hazirlikMaddeSatirlari, hazirlikMaddesiYaz, hazirlikMaddesiEtkiYaz, ozelMaddeNo, ozelMaddeEkle,
 } from './sorgular/hazirlik-maddesi/sorgular.ts';
 export {
   type SablonSurumSatiri, type SablonSatirSatiri, etkinSurumler, surumSatirlari, turuKilitle, sonSurum, surumEkle, satirEkle, type OzelFarkSatiri, ozelFarklar, ozelEkle,

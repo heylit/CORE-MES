@@ -6,7 +6,8 @@ import {
   cagriTonu, cubukDugmeleri, durumDugmeleri, sabitDugmeler, numuneAraligi, durusOnerileri, hurdaUyarisi, kalanSure, kaliteIstasyonuNumuneleri, kontrolTakvimi, lotKarariEksigi, lotKarariOku, lotSayisi, tonDurumu, vardiyaHesabi, vardiyaOzeti, type VardiyaOzetGirdisi,
   uzakKendiligindenAcilir, sekmeKarari,
   isBasladiMi, basladiIletisi, sahaDevriIletisi,
-  numuneBildirimi, bildirimGorevi,
+  numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
+  mobilGorunumler, telefonSekmeleri,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -37,7 +38,7 @@ describe('A1 operatör kuralları', () => {
   it('duruş önerileri: takvimdeki planlı duruş başa gelir', () => {
     const l = durusOnerileri({
       o: is({ good: 95, toolsAt: { t: 0 } }), D: BOS, takimlar: [{ id: 't', name: 'T1', life: 100 }], planliDurus: { reason: 'P-01', title: 'Bakım' }, molada: true,
-      sonDurusNedeni: 'D-02', siradaki: is({ no: 'IE-2', ready: {} }),
+      sonDurusNedeni: 'D-02', siradaki: is({ no: 'IE-2', hazirlik: { x: 0, y: 4 } }),
     });
     expect(l.map((x) => x.code)).toEqual(['P-01', 'D-04', 'D-08', 'D-02', 'D-01']);
     expect(durusOnerileri({ o: is(), D: BOS, takimlar: [], planliDurus: null, molada: false, sonDurusNedeni: null, siradaki: null })).toEqual([]);
@@ -328,5 +329,52 @@ describe('4051: bilgi görevi üstteki Bildirimler satırında', () => {
     expect(bildirimGorevi({ quiet: true, act: 'prepnext', key: 'prep' })).toBe(false);
     expect(bildirimGorevi({ act: null, key: 'beklet' })).toBe(false);
     expect(bildirimGorevi(null)).toBe(false);
+  });
+});
+
+describe('İş ayrıntısı Bildirimler satırları (4240 D5)', () => {
+  const u = (anahtar: string) => ({ anahtar });
+  const BEKLET = { anahtar: 'beklet' };
+  it('emir bekletmesi listede yoksa başa "Bekleme" satırı olarak eklenir; varsa ikinci kez eklenmez', () => {
+    expect(pencereBildirimleri([u('hz'), u('not')], BEKLET).map((x) => x.anahtar)).toEqual(['beklet', 'hz', 'not']);
+    const liste = [u('hz'), u('beklet')];
+    expect(pencereBildirimleri(liste, BEKLET)).toEqual([u('hz'), u('beklet')]);
+    expect(pencereBildirimleri([u('hz')], null).map((x) => x.anahtar)).toEqual(['hz']);
+  });
+  it('planlı duruş ve vardiya notu tabloda tekrarlanmaz (kendi bantlarında yazar); ötekiler sırasıyla kalır', () => {
+    expect(pencereBildirimleri([u('plan'), u('hz'), u('devir'), u('saha'), u('gorev:pend')], null).map((x) => x.anahtar)).toEqual(['hz', 'saha', 'gorev:pend']);
+  });
+});
+
+describe('operatör hazırlığı sayacı (4272-1, Test B2)', () => {
+  it('liste boşsa (y=0) sayaç metni ve görev eki yok, D-01 önerilmez; okunmadıysa da yok', () => {
+    expect(hazirlikMetni({ hazirlik: { x: 0, y: 0 } })).toBeNull();
+    expect(hazirlikMetni({ hazirlik: undefined })).toBeNull();
+    expect(hazirlikMetni({ hazirlik: { x: 1, y: 3 } })).toBe('1/3');
+    expect(hazirlikYarimdanAz({ hazirlik: { x: 0, y: 0 } })).toBe(false);
+    const o = is({ state: 'done' });
+    expect(siradakiGorev(o, kontrolTakvimi(o, 0, 0), is({ no: 'IE-2', part: 'ORN', hazirlik: { x: 0, y: 0 } }), undefined, 0)?.d).toBe('IE-2 · ORN');
+    expect(siradakiGorev(o, kontrolTakvimi(o, 0, 0), is({ no: 'IE-2', part: 'ORN', hazirlik: { x: 1, y: 4 } }), undefined, 0)?.d).toBe('IE-2 · ORN · hazırlık 1/4');
+  });
+});
+
+// 4294 (sürüm 3 a): telefonda alt sekmeler sabit dört; Daha kalan görünümleri taşır, Üretim (tam ekran iş) ikisinde de yok.
+describe('telefon sekmeleri', () => {
+  const D: KontrolTakvimi = { due: [], next: null, who: {}, why: {} };
+  const tum = (ozet: boolean, panel: boolean) => {
+    const l = mobilGorunumler(is(), ozet, panel, 'Tur', 'gauge', D, 2);
+    l.splice(l.findIndex((x) => x.id === 'steps'), 0, { id: 'tl', l: 'Talimat', simge: 'flag', n: null });
+    return l;
+  };
+  it.each([[false, false], [true, false], [false, true], [true, true]])('özetim %s, tur paneli %s', (ozet, panel) => {
+    const { sekmeler, daha } = telefonSekmeleri(tum(ozet, panel), 0);
+    expect(sekmeler.map((x) => x.l)).toEqual(['İşler', 'Rota', 'Bildirimler', 'Daha']);
+    expect(daha.map((x) => x.id)).toEqual([...(ozet ? ['ozet'] : []), ...(panel ? ['st'] : ['draw']), 'tl', 'ana']);
+    expect(daha.some((x) => x.id === 'prod' || x.id === 'queue' || x.id === 'steps')).toBe(false);
+  });
+  it.each([[0, null], [2, 2]] as const)('bildirim sayısı %s -> rozet %s; İşler rozeti yeni iş sayısı', (n, rozet) => {
+    const { sekmeler } = telefonSekmeleri(tum(false, false), n);
+    expect(sekmeler.find((x) => x.id === 'bild')?.n).toBe(rozet);
+    expect(sekmeler.find((x) => x.id === 'queue')?.n).toBe(2);
   });
 });

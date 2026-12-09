@@ -11,6 +11,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { KAYNAK_BOS } from '../istasyonlar/disari.ts';
 import { emirBaslat, emirBitir, emirDevam, emirDuraklat, emirIptalEt, emirSayim, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import { VARSAYILAN_AD_ALANI } from './ayar.ts';
 import { smartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
@@ -102,6 +103,8 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     yonetici = await giris('sm-yonetici');
     okuyucu = await rolluKisi('sm-okuyucu', ['sayfa.smartes']);
     yetkisiz = await rolluKisi('sm-yetkisiz', ['sayfa.malzemeler']);
+    // 4277: bu dosya onay yolunu (Onayla kipi) sınar; doğrudan yazım dogrudan-sayim.test.ts'tedir. Onayla kipinde davranış değişmez.
+    assert.equal((await istek('POST', '/ayarlar/smartes.sayim-yazimi/degistir', { deger: 'onayla' })).statusCode, 200);
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
   beforeEach(async () => {
@@ -1297,6 +1300,92 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.deepEqual(await kaynaklar(), { ist: 'terminal', mak: null });
   });
 
+  test('4248 K: Geçiş elle seçimini yazar; yok yalnız elle açıkken; istasyon elle kapanınca ona uyan yok makinesi 400; süren işte ikisi geçişi 409', async () => {
+    const { uretimEmriId, ilk, istasyonlar } = await emirKur();
+    const sahip = ortam!.sahip;
+    const [makineId] = (await sahip.sorgu<{ id: number }>('SELECT id FROM makine WHERE istasyon_id = $1', [istasyonlar[0]])).map((m) => m.id) as [number];
+    await vt().sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal', elle_giris = true, sayim_kaynagi_gecerlilik = NULL");
+    await vt().sorgu('UPDATE makine SET uretim_kaynagi = NULL, elle_giris = NULL, uretim_kaynagi_gecerlilik = NULL WHERE istasyon_id = $1', [istasyonlar[0]]);
+    const degistir = (g: Record<string, unknown>) => istek('POST', '/smartes/gecis/degistir', { istasyonId: istasyonlar[0], ...g });
+    const secim = () => sahip.tek<{ ist: string; istElle: boolean; mak: string | null; makElle: boolean | null }>(
+      'SELECT i.sayim_kaynagi AS ist, i.elle_giris AS "istElle", m.uretim_kaynagi AS mak, m.elle_giris AS "makElle" FROM makine m JOIN istasyon i ON i.id = m.istasyon_id WHERE m.id = $1', [makineId]);
+
+    // Elle ayrı işarettir: makine SmartES + Elle; önizleme elle farkını da etkilenen sayar.
+    const o = await degistir({ makineId, kaynak: 'smartes', elle: true, onizleme: true });
+    assert.equal(o.statusCode, 200, o.body);
+    assert.deepEqual((o.json() as { etkilenen: { once: string; sonra: string; elleOnce: boolean; elleSonra: boolean }[] }).etkilenen
+      .map((e) => [e.once, e.elleOnce, e.sonra, e.elleSonra]), [['terminal', true, 'smartes', true]]);
+    assert.equal((await degistir({ makineId, kaynak: 'smartes', elle: true })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: true });
+    // İstasyona uymaya dönen makinenin kendi elle seçimi de boşalır (istasyonun elle'sine uyar).
+    assert.equal((await degistir({ makineId, kaynak: null })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: null, makElle: null });
+    assert.equal((await degistir({ makineId, kaynak: 'smartes', elle: true })).statusCode, 200);
+
+    // Yalnız elle değişimi (kaynak aynı) de bir değişikliktir: önizlemede görünür, yazılır.
+    const yalnizElle = await degistir({ makineId, kaynak: 'smartes', elle: false, onizleme: true });
+    assert.deepEqual((yalnizElle.json() as { etkilenen: { once: string; sonra: string; elleOnce: boolean; elleSonra: boolean }[] }).etkilenen
+      .map((e) => [e.once, e.elleOnce, e.sonra, e.elleSonra]), [['smartes', true, 'smartes', false]]);
+    assert.equal((await degistir({ makineId, kaynak: 'smartes', elle: false })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: false });
+    await vt().sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal', elle_giris = false WHERE id = $1", [istasyonlar[0]]);
+    assert.equal((await degistir({ makineId: null, kaynak: 'terminal', elle: true })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: false });
+
+    // Elle verilmezse kaynağın varsayılanı: terminal ve yok'ta açık, SmartES ve Terminal + SmartES'te kapalı.
+    for (const [k, e] of [['terminal', true], ['ikisi', false], ['yok', true], ['smartes', false]] as const) {
+      assert.equal((await degistir({ makineId, kaynak: k })).statusCode, 200, k);
+      assert.deepEqual([(await secim())?.mak, (await secim())?.makElle], [k, e], k);
+    }
+
+    // Geçiş okuması: eşlemesiz ve makine seçimsiz Terminal + SmartES istasyonu da görünür; istasyonun elle'si, makinenin kendi elle'si
+    // (boşsa istasyondan) cevaptadır.
+    const yeniIst = (await sahip.tek<{ id: number }>(
+      "INSERT INTO istasyon (kod, ad, is_merkezi_id, sayim_kaynagi, elle_giris, sayim_kaynagi_gecerlilik) SELECT 'ORN-K2-IKI', 'Deneme', is_merkezi_id, 'ikisi', false, now() FROM istasyon WHERE id = $1 RETURNING id",
+      [istasyonlar[0]]))!.id;
+    const yeniMak = (await sahip.tek<{ id: number }>("INSERT INTO makine (kod, ad, istasyon_id) VALUES ('ORN-K2-M', 'Deneme', $1) RETURNING id", [yeniIst]))!.id;
+    type GecisSatiri = { istasyonId: number; kaynak: string; elle: boolean; makineler: { id: number; secim: string | null; secimElle: boolean | null; etkin: string; etkinElle: boolean }[] };
+    const gecisSatiri = async () => ((await istek('GET', '/smartes/gecis')).json() as { satirlar: GecisSatiri[] }).satirlar.find((x) => x.istasyonId === yeniIst);
+    const ilkSatir = await gecisSatiri();
+    assert.deepEqual([ilkSatir?.kaynak, ilkSatir?.elle], ['ikisi', false], 'ikisi istasyonu görünür');
+    const im = ilkSatir?.makineler.find((x) => x.id === yeniMak);
+    assert.deepEqual([im?.secim, im?.secimElle, im?.etkin, im?.etkinElle], [null, null, 'ikisi', false]);
+    await sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'terminal', elle_giris = true, uretim_kaynagi_gecerlilik = now() WHERE id = $1", [yeniMak]);
+    const ik = (await gecisSatiri())?.makineler.find((x) => x.id === yeniMak);
+    assert.deepEqual([ik?.secim, ik?.secimElle, ik?.etkin, ik?.etkinElle], ['terminal', true, 'terminal', true]);
+    await sahip.sorgu('UPDATE makine SET aktif = false WHERE id = $1', [yeniMak]);
+    await sahip.sorgu("UPDATE istasyon SET sayim_kaynagi = 'terminal', elle_giris = true WHERE id = $1", [yeniIst]);
+    await sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'smartes', elle_giris = true WHERE id = $1", [makineId]);
+
+    // 'yok' elle kapalıyken boş kalır: 400 (sözlü ileti, şemaya düşmeden), yazılmaz; şema da aynı kısıtla reddeder.
+    const bos = await degistir({ makineId, kaynak: 'yok', elle: false });
+    assert.equal(bos.statusCode, 400, bos.body);
+    assert.equal((bos.json() as { mesaj: string }).mesaj, KAYNAK_BOS);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'smartes', makElle: true });
+    await assert.rejects(sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'yok', elle_giris = false WHERE id = $1", [makineId]), /makine_kaynak_bos_degil/);
+    await assert.rejects(sahip.sorgu("UPDATE istasyon SET sayim_kaynagi = 'yok', elle_giris = false WHERE id = $1", [istasyonlar[0]]), /istasyon_kaynak_bos_degil/);
+
+    // Makine 'yok' ve elle'si istasyona uyarken istasyonun elle'si kapatılamaz (makine kaynaksız kalırdı).
+    await sahip.sorgu("UPDATE makine SET uretim_kaynagi = 'yok', elle_giris = NULL WHERE id = $1", [makineId]);
+    assert.equal((await degistir({ makineId: null, kaynak: 'smartes', elle: false })).statusCode, 400);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'yok', makElle: null });
+    assert.equal((await degistir({ makineId, kaynak: null })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: null, makElle: null });
+
+    // Koşul o: süren işi olan makine Terminal + SmartES'e alınamaz (önizleme işi gösterir, uygulama 409); iş yokken alınır.
+    await vt().tx(async (db) => { await emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, uretimEmriId, [makineId], undefined, ilk); });
+    const surenOnizleme = await degistir({ makineId, kaynak: 'ikisi', elle: true, onizleme: true });
+    assert.notEqual((surenOnizleme.json() as { etkilenen: { calisanIs: string | null }[] }).etkilenen[0]?.calisanIs ?? null, null);
+    const suren = await degistir({ makineId, kaynak: 'ikisi', elle: true });
+    assert.equal(suren.statusCode, 409, suren.body);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: null, makElle: null });
+    assert.equal((await degistir({ makineId, kaynak: 'terminal', elle: false })).statusCode, 200, 'ikisi dışı geçiş süren işte açık kalır');
+    await vt().tx(async (db) => { await emirBitir(db, (await kullaniciYukle(db, yoneticiId))!, uretimEmriId, undefined, undefined, ilk); });
+    assert.equal((await degistir({ makineId, kaynak: 'ikisi', elle: true })).statusCode, 200);
+    assert.deepEqual(await secim(), { ist: 'terminal', istElle: true, mak: 'ikisi', makElle: true });
+    await vt().sorgu('UPDATE makine SET uretim_kaynagi = NULL, elle_giris = NULL, uretim_kaynagi_gecerlilik = NULL WHERE istasyon_id = $1', [istasyonlar[0]]);
+  });
+
   test('3760: SmartES hareketleri sırayla CORE emrine yazılır; eşlenmemiş kişi bekler, eşlenince aynı anla yazılır; eski emir ve terminal makinesi aktarılmaz', async () => {
     const { uretimEmriId, ilk, ikinci, istasyonlar } = await emirKur(true);
     await gonderimTuru(vt(), turOrtami());
@@ -1447,5 +1536,37 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
 
     await vt().sorgu('UPDATE makine SET uretim_kaynagi = NULL, uretim_kaynagi_gecerlilik = NULL WHERE istasyon_id = $1', [istasyonlar[0]]);
     await aktarimAc(false);
+  });
+
+  test('4248 K2-3: Terminal + SmartES istasyonunda SmartES satırı aktarım yoluyla onaya girer; çalışmayı terminal başlattıysa onay sahip iletisiyle reddedilir', async () => {
+    const { uretimEmriId, ilk } = await emirKur(true);
+    // Gönderim tur başına en çok GONDERIM_TUR_SINIRI adım gönderir; dosyanın sonunda önceki testlerin adımları sırada olabilir.
+    const giden = () => vt().tek<{ no: string }>('SELECT smartes_is_emri_no AS no FROM smartes_giden WHERE is_emri_id = $1', [ilk]);
+    for (let tur = 0; tur < 10 && (await giden()) === null; tur++) await gonderimTuru(vt(), turOrtami());
+    const no = (await giden())!.no;
+    await vt().tx(async (db) => { await emirBaslat(db, (await kullaniciYukle(db, yoneticiId))!, uretimEmriId, undefined, undefined, ilk); });
+    await aktarimAc();
+    const [, adimMakinesi] = (await vt().sorgu<{ id: number }>('SELECT id FROM makine ORDER BY id DESC LIMIT 2')).map((m) => m.id) as [number, number];
+    const istasyonId = (await vt().tek<{ id: number }>('SELECT istasyon_id AS id FROM makine WHERE id = $1', [adimMakinesi]))!.id;
+    const adimKodu = (await vt().tek<{ kod: string }>("SELECT smartes_kod AS kod FROM smartes_esleme WHERE tur = 'makine' AND tmi_id = $1", [adimMakinesi]))!.kod;
+    const kaynak = (k: string) => vt().sorgu("UPDATE istasyon SET sayim_kaynagi = $2, sayim_kaynagi_gecerlilik = '2026-01-01' WHERE id = $1", [istasyonId, k]);
+    await vt().sorgu('UPDATE makine SET uretim_kaynagi = NULL, elle_giris = NULL WHERE id = $1', [adimMakinesi]);
+    await vt().sorgu(
+      `INSERT INTO smartes_is_emri_durumu (smartes_id, is_emri_no, makine_kodu, saglam, red, baslangic, ham, ilk_okuma, son_okuma) VALUES (7401, $1, $2, 4, 0, now(), '{}', now(), now())`,
+      [no, adimKodu]);
+    const satir = (await vt().tek<{ id: number }>(
+      "INSERT INTO smartes_adet_onayi (smartes_id, tur, adet, duzeltme, olusma) VALUES (7401, 'saglam', 4, false, now()) RETURNING id::int AS id"))!.id;
+    const onayla = async () => (await istek('POST', '/smartes/adet-onaylari/onayla', { idler: [satir] })).json() as { islenen: number; hatalar: { id: number; ileti: string }[] };
+    try {
+      // Terminal: satır aktarılmaz (kaynak değişti); Terminal + SmartES: aktarılır ama çalışmanın sahibi terminal.
+      await kaynak('terminal');
+      assert.deepEqual(await onayla(), { islenen: 0, hatalar: [{ id: satir, ileti: ONAY_ILETILERI.kaynakDegisti }] });
+      await kaynak('ikisi');
+      assert.deepEqual(await onayla(), { islenen: 0, hatalar: [{ id: satir, ileti: 'Bu çalışmayı terminal başlattı; sayım, duruş ve bitiş de terminal ile girilir.' }] });
+      assert.equal((await vt().tek<{ n: number }>("SELECT count(*)::int AS n FROM uretim_sayimi WHERE emir_id = $1 AND kaynak = 'smartes'", [uretimEmriId]))!.n, 0);
+    } finally {
+      await kaynak('terminal');
+      await aktarimAc(false);
+    }
   });
 });

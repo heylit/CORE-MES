@@ -67,12 +67,13 @@ test.describe('yönetici', () => {
     expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
     expect(await kesilenBasliklar(page)).toEqual([]);
     await page.screenshot({ path: bilgi.outputPath('proses-kontrol-plani.png'), fullPage: true });
-    await page.getByRole('button', { name: 'Aşama ve tepki planını düzenle' }).click();
+    await page.getByRole('button', { name: 'Planı düzenle' }).click();
     await expect(page.getByLabel('Aşama')).toHaveValue('seri');
-    // 4181-2: tepki tablosu da plandaki ürün satırı sırasında (3, 1, 2).
-    await expect(page.getByLabel(/^Balon \d+ tepki planı$/)).toHaveCount(3);
-    const tepkiler = await page.getByLabel(/^Balon \d+ tepki planı$/).evaluateAll((l) => l.map((e) => e.getAttribute('aria-label')));
-    expect(tepkiler, 'tepki tablosu PFMEA sırası').toEqual(['Balon 3 tepki planı', 'Balon 1 tepki planı', 'Balon 2 tepki planı']);
+    // 4181-2: düzenleme ızgarası da plandaki ürün satırı sırasında (3, 1, 2).
+    const izgara = page;
+    await expect(izgara.getByRole('button', { name: /^Balon \d+ Tepki planı:/ })).toHaveCount(3);
+    const tepkiler = await izgara.getByRole('button', { name: /^Balon \d+ Tepki planı:/ }).evaluateAll((l) => l.map((e) => /^Balon \d+/.exec(e.getAttribute('aria-label') ?? '')?.[0]));
+    expect(tepkiler, 'ızgara PFMEA sırası').toEqual(['Balon 3', 'Balon 1', 'Balon 2']);
     expect((await tasmaOlc(page)).belge, 'yatay taşma (düzenleme)').toBeLessThanOrEqual(0);
     await page.screenshot({ path: bilgi.outputPath('proses-kontrol-plani-duzenle.png'), fullPage: true });
     await page.getByRole('button', { name: 'Vazgeç' }).click();

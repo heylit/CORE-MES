@@ -128,36 +128,36 @@ describe('Sade kabuk', () => {
     expect(document.activeElement).toBe(screen.getByLabelText(/Oran/));
   });
 
-  it('plan eskiyse kayıt kartı eski notu yazar; yetkiliye Plan iyileştirme ara görünür (yönlendiricisiz çizimde pasif, nedeni yazılı), yetkisize görünmez', () => {
+  it("plan eskiyse kayıt kartı eski notu yazar; yetkiliye Planı Kokpit'te güncelle görünür (yönlendiricisiz çizimde pasif, nedeni yazılı), yetkisize görünmez", () => {
     const t = { ...sayfa([{ ...form(), ilk: () => ({ tur: 'a', oran: '1', ay: '1' }) }]), planEski: true };
     const kaydet = (): void => { fireEvent.click(dugme('Gir')); fireEvent.click(dugme('İleri')); fireEvent.click(dugme('İleri')); fireEvent.click(dugme('Kaydet')); };
     const { unmount } = render(<SadeSayfa tanim={{ ...t, iyilestirYetkisi: true }} />);
     kaydet();
     expect(screen.getByRole('status').textContent).toContain('Plan bu değişikliği henüz içermiyor.');
-    expect((dugme('Plan iyileştirme ara') as HTMLButtonElement).disabled).toBe(true);
+    expect((dugme("Planı Kokpit'te güncelle") as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText(PLANA_GIDILEMEZ_NOTU)).toBeTruthy();
     unmount();
     render(<SadeSayfa tanim={t} />);
     kaydet();
     expect(screen.getByRole('status').textContent).toContain('Plan bu değişikliği henüz içermiyor.');
-    expect(screen.queryByRole('button', { name: 'Plan iyileştirme ara' })).toBeNull();
+    expect(screen.queryByRole('button', { name: "Planı Kokpit'te güncelle" })).toBeNull();
   });
 
-  it('yönlendirici içinde Plan iyileştirme ara plan sayfasına gider (B-2483-36)', () => {
+  it("yönlendirici içinde Planı Kokpit'te güncelle Kokpit'e gider (B-2483-36, 4246)", () => {
     render(
       <MemoryRouter initialEntries={['/plan/ysiparis']}>
         <Routes>
           <Route path="/plan/ysiparis" element={<SonKart metin="Kaydedildi" kapat={() => {}} planEski iyilestirYetkisi />} />
-          <Route path="/plan/plan" element={<p>Plan sayfası</p>} />
-          <Route path="/plan" element={<p>Plan sayfası</p>} />
+          <Route path="/plan/plan" element={<p>Motor</p>} />
+          <Route path="/plan" element={<p>Kokpit</p>} />
         </Routes>
       </MemoryRouter>,
     );
     expect(screen.getByText(PLANDA_ARANIR_NOTU)).toBeTruthy();
-    const d = dugme('Plan iyileştirme ara') as HTMLButtonElement;
+    const d = dugme("Planı Kokpit'te güncelle") as HTMLButtonElement;
     expect(d.disabled).toBe(false);
     fireEvent.click(d);
-    expect(screen.getByText('Plan sayfası')).toBeTruthy();
+    expect(screen.getByText('Kokpit')).toBeTruthy();
   });
 
   it('kayıtta ek kontrol iletisi kaydı durdurur', () => {

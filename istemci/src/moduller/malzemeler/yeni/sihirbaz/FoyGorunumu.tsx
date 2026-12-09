@@ -12,6 +12,6 @@ export function FoyGorunumu({ d }: { d: Taslak }) {
   const veri = K.foyVerisi(d, b, false);
   const kilitli = !!d.id && !yetki.kgFiyatiOkur;
   const foy = !fiyatlar || !d.id ? <Foy veri={veri} kgFiyatiKilitli={kilitli} /> : <Foy veri={veri} kgFiyati={fiyatlar.get(d.id) ?? null} />;
-  // 3215 c: föyün başında hammaddenin ölçüden çizilen modeli (4158 a: sağ panel kalktı, model Özet adımındaki föyde).
-  return <><FoyModeli d={d} />{foy}</>;
+  // 3215 c: hammaddenin ölçüden çizilen modeli Özet adımındaki föyde; kontrol edilecek föy önce, model sonra.
+  return <>{foy}<FoyModeli d={d} /></>;
 }

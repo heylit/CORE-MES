@@ -4,7 +4,7 @@ import type { CagriEkibi, DurusNedeni, HurdaNedeni } from '#paylasilan/sozlesme/
 import { CAGRI_EKIPLERI } from '#paylasilan/sozlesme/durus-nedenleri.ts';
 import type { IsMerkezi, Istasyon, Makine, OperasyonGrubu } from '#paylasilan/sozlesme/istasyonlar.ts';
 import type { IlkParcaSecimi } from '#paylasilan/sozlesme/rota.ts';
-import { AZAMI_MAKINE_SECIMI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { AZAMI_MAKINE_SECIMI, kuralGecisiSemasi, type KuralGecisi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { Emir } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { planliDurusGovdesi } from '#paylasilan/sozlesme/vardiya.ts';
 import type { PlanliDurusGirdisi, PlanliDurusKapsami, PlanliDurusTekrari } from '#paylasilan/sozlesme/vardiya.ts';
@@ -622,6 +622,19 @@ export const yayinlanmamis = (paketDurumu: unknown): boolean => paketDurumu === 
 // 4039 (3991 a): elle yayın onayı yalnız hiç yayınlanmamış taslağı açar; Hazırlık'ta geri çekilen paket (sürümü ya da yayın anı olan
 // taslak) bilerek kapatılmıştır, elle onayla da başlatılmaz. Terminal aynı kuralı uygular (arkon/web tmi-plan.ts `yayinda`).
 export interface PaketYayini { status: unknown; version: unknown; publishedAt: unknown }
+// 4248 G4c: paket yazımı yayın durumunu değiştirdiyse Üretim akışının Gönderim satırı (denetim ekinde). Durum metin değilse (eksik,
+// bozuk) satır yok: yayında diye tahmin edilmez. İş emrine çözülemeyen paket kimliği satır vermez. İlk kayıtta önceki durum taslaktır.
+export const PAKET_YAYINI_OLAYI = 'paket-yayini';
+export function paketYayinGecisi(kimlik: string, onceki: unknown, sonraki: unknown): { olay: string; yayinda: boolean; isEmriId: number } | null {
+  const durum = (g: unknown): unknown => (g !== null && typeof g === 'object' ? (g as Record<string, unknown>)['status'] : undefined);
+  const yeni = durum(sonraki);
+  if (typeof yeni !== 'string' || yeni === '') return null;
+  const eski = onceki === undefined || onceki === null ? 'draft' : durum(onceki);
+  if (typeof eski !== 'string' || eski === '') return null;
+  if (yayinlanmamis(eski) === yayinlanmamis(yeni)) return null;
+  const isEmriId = paketIsEmri(kimlik);
+  return isEmriId === null ? null : { olay: PAKET_YAYINI_OLAYI, yayinda: !yayinlanmamis(yeni), isEmriId };
+}
 export const yayinKapali = (p: PaketYayini, elleOnayli: boolean): boolean =>
   yayinlanmamis(p.status) && (!elleOnayli || (typeof p.version === 'number' && p.version > 0) || p.publishedAt != null);
 // Hazırlık matrisinde iş emrinin yayını (2227): bütün paketin kaydı varsa o, yoksa bölünmüş işin kayıtlı parçaları; hiç kayıt yoksa
@@ -1857,7 +1870,8 @@ export function kodlarAyir(tesis: TesisHaritasi, kapsamdaMi: (merkezId: number) 
 // duraklatmadır: Arkon başka emre geçerken çalışan eskisini duraklatır (paused); duraklamış emir istasyonu kilitlemez (#241). Çalışmayan emirde TMI değişmez ve kayıt "eslenemedi" olur.
 export type YansimaKomutu =
   // kart (3337-2 a): terminalin okuttuğu refakat kartı ya da yetkilinin kartsız gerekçesi; yalnız adımın ilk başlatmasında denetlenir.
-  | { komut: 'basla-ya-da-devam'; makineKodlari: readonly string[]; kart: { refakatPartisiId: number | null; gerekce: string | null; izinId?: number | null } }
+  // kuralGecisi (4213-2): "Sorarak geç" kipli engeller için operatörün gerekçesi; kartsız gerekçeden ayrıdır, başlatmada ve devamda geçer.
+  | { komut: 'basla-ya-da-devam'; makineKodlari: readonly string[]; kart: { refakatPartisiId: number | null; gerekce: string | null; izinId?: number | null }; kuralGecisi?: KuralGecisi }
   | { komut: 'duraklat' }
   // Hazırlık (Arkon `setup`) TMI'de "ayar" olayıdır: başlamamış işte yazılır, Başlat kapatır ve hazırlık süresi ondan ölçülür.
   | { komut: 'ayar' }
@@ -1894,12 +1908,17 @@ export function makineSecimi(mcs: unknown): readonly string[] | null {
   return new Set(mcs).size === mcs.length ? mcs : null;
 }
 
+function baslatmaKomutu(secim: readonly string[], satir: Readonly<Record<string, unknown>>): YansimaKomutu {
+  const kuralGecisi = kayittakiKuralGecisi(satir);
+  return { komut: 'basla-ya-da-devam', makineKodlari: secim, kart: baslatmaKaydiKarti(satir), ...(kuralGecisi === null ? {} : { kuralGecisi }) };
+}
+
 function olayKomutu(satir: Readonly<Record<string, unknown>>): { komut: YansimaKomutu } | { neden: string } {
   const durum = satir['state'];
   switch (durum) {
     case 'running': {
       const secim = makineSecimi(satir['mcs']);
-      return secim === null ? { neden: MAKINE_SECIMI_GECERSIZ } : { komut: { komut: 'basla-ya-da-devam', makineKodlari: secim, kart: baslatmaKaydiKarti(satir) } };
+      return secim === null ? { neden: MAKINE_SECIMI_GECERSIZ } : { komut: baslatmaKomutu(secim, satir) };
     }
     case 'paused': return { komut: { komut: 'duraklat' } };
     case 'setup': return { komut: { komut: 'ayar' } };
@@ -1922,6 +1941,15 @@ export function uyariBirlestir(var_: string | null | undefined, yeni: string | n
   return var_.includes(yeni) ? var_ : `${var_} ${yeni}`;
 }
 export const KARTSIZ_GEREKCE_ALANI = 'kartsizGerekce';
+// 4213-2: başlatma kaydındaki "Sorarak geç" gerekçesi. Biçim dışıysa yok sayılır (üretim emirleri gerekçesiz sayıp yeniden sorar).
+export const KURAL_GECISI_ALANI = 'kuralGecisi';
+export const KURAL_GECISI_KAYDI_YOK = 'Gerekçeyle geçilecek başlatma kaydı bulunamadı; işi yeniden başlatın.';
+export const KURAL_GECISI_BASKASININ = 'Bu başlatma kaydı başka kişinin; gerekçeyi kaydı yazan verir.';
+export const KURAL_GECISI_COZULDU = 'Bu başlatma zaten yazıldı ya da çözüldü; yeniden onaylanmaz.';
+export function kayittakiKuralGecisi(satir: Readonly<Record<string, unknown>>): KuralGecisi | null {
+  const g = kuralGecisiSemasi.safeParse(satir[KURAL_GECISI_ALANI]);
+  return g.success ? g.data : null;
+}
 // Biçim dışı ya da boş gerekçe yok sayılır; uzunluk ve yetkiyi üretim emirleri denetler.
 const kartsizGerekce = (satir: Readonly<Record<string, unknown>>): string | null => {
   const g = satir[KARTSIZ_GEREKCE_ALANI];
@@ -2034,6 +2062,13 @@ export function paketIstasyonuReddi(paketMakinesi: unknown, emirIstasyonu: strin
 
 export const paketMakinesi = (govde: unknown): unknown =>
   (typeof govde === 'object' && govde !== null ? (govde as Record<string, unknown>)['machine'] : undefined);
+
+// 4214 D2a: paket kaydı iletisi ilgili istasyonları taşır; terminal yalnız kendi istasyonuna değen iletide listeyi yeniden okur (atölyedeki
+// her tablet her Hazırlık değişikliğinde bütün paketleri çekmesin). İstasyon bilinmiyorsa `st` konmaz: terminal okur (güvenli taraf).
+export function paketKayitIletisi(kimlik: string, istasyonlar: readonly unknown[], silindi = false): Record<string, unknown> {
+  const st = [...new Set(istasyonlar.filter((x): x is string => typeof x === 'string' && x !== ''))].sort();
+  return { type: '$db', store: 'pkgs', id: kimlik, ...(silindi ? { del: true } : {}), ...(st.length > 0 ? { st } : {}) };
+}
 
 export function yansimaKarari(tur: ArkonKayitTuru, satir: Readonly<Record<string, unknown>>): YansimaKarari {
   const emirId = paketEmri(satir['pkgId']);

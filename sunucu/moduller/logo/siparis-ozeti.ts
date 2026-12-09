@@ -16,8 +16,10 @@ export async function siparisLogoOzeti(db: Db, simdi: Date, nolar: readonly stri
   if (!irsaliye && !fatura) return { okuma, siparisler: [] };
   const kalemler = await logoSiparisKalemleri(db, nolar);
   const var_ = [...new Set(kalemler.map((k) => k.siparisNo))];
-  const satirlar = irsaliye ? await s.siparisIrsaliyeSatirlari(db, var_) : [];
-  const faturalar = fatura ? await s.siparisFaturaNolari(db, var_) : null;
+  // 4247: Logo'daki fiş numaraları (grup üyesinde grup no) aranır.
+  const fisler = [...new Set(kalemler.map((k) => k.logoNo))];
+  const satirlar = irsaliye ? await s.siparisIrsaliyeSatirlari(db, fisler) : [];
+  const faturalar = fatura ? await s.siparisFaturaNolari(db, fisler) : null;
   const ozetler = siparisLogoOzetleri(var_, kalemler, satirlar, faturalar?.gecerli ?? null, irsaliyeBaslangicGunu(simdi), faturalar?.iptal);
   // Okuma kapalıyken o tarafın verisi gösterilmez: kalem karşılaştırması ya da fatura "bilinmiyor"dur.
   return {

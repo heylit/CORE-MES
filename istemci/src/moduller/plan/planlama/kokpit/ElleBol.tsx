@@ -111,9 +111,11 @@ export interface ElleBolOzellikleri {
   yazabilir: boolean;
   kapat: () => void;
   onizleme?: ((o: BolOnizlemeIstegi | null) => void) | null;
+  // 4288: Plan sırasında seçilen parça sayısı; verilince panel bu sayıda eşit parçayla açılır (Eşit N ile aynı).
+  parca?: number | null;
 }
 
-export function ElleBol({ c, m, isId, taslak, yazabilir, kapat, onizleme = null }: ElleBolOzellikleri) {
+export function ElleBol({ c, m, isId, taslak, yazabilir, kapat, onizleme = null, parca = null }: ElleBolOzellikleri) {
   const e = m.emirler.find((x) => x.adimlar.some((a) => a.id === isId));
   const a = e?.adimlar.find((x) => x.id === isId);
   const tezgahlar = (a?.adaylar ?? []).filter((t) => !fasonMu(t));
@@ -128,7 +130,8 @@ export function ElleBol({ c, m, isId, taslak, yazabilir, kapat, onizleme = null 
     if (x !== undefined) for (const y of paylar0) sayimlar[y.m] = y.pay?.sayilan ?? (paylar0.length === 1 ? y.sayilan ?? 0 : 0);
     const bilgi: BaslamisAdim | null = baslamis && x !== undefined ? { calisan: x.m, sayimlar } : null;
     const mevcut = paylar0.map((y): MevcutPay => ({ m: y.m, adet: y.pay?.adet ?? 0, sayilan: y.pay?.sayilan ?? 0 }));
-    return ilkParcalar(adet, tezgahlar, kayitli, bilgi, mevcut);
+    const l0 = ilkParcalar(adet, tezgahlar, kayitli, bilgi, mevcut);
+    return parca !== null && parca >= 1 ? esitParcalar(l0, parca, adet, tezgahlar) : l0;
   });
   const [l, setL] = useState<Parca[]>(ilk);
   const [esitti, setEsitti] = useState(false);

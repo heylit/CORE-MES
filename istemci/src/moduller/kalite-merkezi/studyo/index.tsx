@@ -459,7 +459,8 @@ export function ResimVeModeller({ veri, yetki, gecis, gecisTamam, atolye, ustEyl
               ) : null}
               {resim && resimMi && k === 'kp' ? (
                 <KontrolPlani key={`${String(resim.id)}-${String(resim.kontrolTablosuSurum ?? 0)}`} gomulu acik kapat={bosKapat} resim={resim}
-                  rota={parca.data?.operasyonlar ?? []} planlar={parca.data?.numunePlanlari ?? []} duzenler={duzenler} />
+                  rota={parca.data?.operasyonlar ?? []} planlar={parca.data?.numunePlanlari ?? []} duzenler={duzenler}
+                  kilitNedeni={taslak !== null ? 'Balonlama kipinde kaydedilmemiş değişiklik var; önce onu kaydedin ya da vazgeçin.' : null} />
               ) : null}
               {resim && resimMi && k === 'msa' ? <MsaPenceresi key={resim.id} gomulu acik kapat={bosKapat} resim={resim} duzenler={duzenler} /> : null}
               {resim && resimMi && k === 'cpk' ? <YeterlilikPenceresi key={resim.id} gomulu acik kapat={bosKapat} resim={resim} /> : null}

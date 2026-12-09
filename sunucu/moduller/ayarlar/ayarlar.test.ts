@@ -252,11 +252,22 @@ describe('ayarlar (gerçek PostgreSQL)', () => {
     });
   });
 
+  test('4213-3: terminalin hedef aşımı, eksik bitirme ve talimat eksiği kipleri varsayılan Direkt geç (kullanıcı kararı 07.12)', () => {
+    for (const a of ['uretim-emirleri.terminal-hedef-asimi', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-talimat-eksigi'] as const) {
+      assert.equal(varsayilanDeger(a), 'gec', a);
+    }
+  });
+
   test('3168: değiştiren ekranı bildirilen ayarı genel uç yazmaz (422, değer değişmez), modülün komutu yazar; bayraksız ayarların genel ucu değişmedi', async () => {
     const bayrakli = Object.entries(AYAR_TANIMLARI).flatMap(([a, t]) => ('degistirenEkran' in t ? [a] : []));
     assert.deepEqual([...bayrakli].sort(), [
       'atolye.raf-kodlama', 'guvenlik.engel-mesai-disi', 'guvenlik.mesai-muaf-roller', 'guvenlik.mesai-penceresi', 'logo.satin-alma-irsaliyesi', 'logo.sevk-irsaliyesi',
-      'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-otomatik-malzeme-istegi',
+      'uretim-emirleri.elle-engel-atama-disi', 'uretim-emirleri.elle-engel-cizim', 'uretim-emirleri.elle-engel-hazirlik', 'uretim-emirleri.elle-engel-ilk-parca', 'uretim-emirleri.elle-engel-istasyon-dolu', 'uretim-emirleri.elle-engel-kapsam',
+      'uretim-emirleri.elle-engel-makine-ayrimi', 'uretim-emirleri.elle-engel-makine-dolu', 'uretim-emirleri.elle-engel-malzeme-yok', 'uretim-emirleri.elle-engel-smartes-makinesi', 'uretim-emirleri.elle-engel-yetkinlik',
+      'uretim-emirleri.terminal-atama-disi', 'uretim-emirleri.terminal-durusta-sayim', 'uretim-emirleri.terminal-eksik-bitirme', 'uretim-emirleri.terminal-hedef-asimi',
+      'uretim-emirleri.terminal-kapsam-disi', 'uretim-emirleri.terminal-kartsiz-baslatma', 'uretim-emirleri.terminal-kisi-karti', 'uretim-emirleri.terminal-makine-ayrimi',
+      'uretim-emirleri.terminal-makine-secilmeli', 'uretim-emirleri.terminal-makine-yetkinligi', 'uretim-emirleri.terminal-muayene-belgesi',
+      'uretim-emirleri.terminal-otomatik-malzeme-istegi', 'uretim-emirleri.terminal-talimat-eksigi', 'uretim-emirleri.terminal-yetkinlik',
     ]);
     // 4213: Üretim Terminali kuralları yalnız Arkon Ayarlar › Üretim'den (uretim-emirleri.terminal-kural) yazılır.
     const terminal = await degistir('sor', yonetici, 'uretim-emirleri.terminal-kartsiz-baslatma');

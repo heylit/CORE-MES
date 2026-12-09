@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { maddeGorunurMu } from '#paylasilan/sayfalar.ts';
-import type { ArkonBenCevabi, ArkonRolu, CalismaDevralGovdesi, MakineDevralGovdesi } from '#paylasilan/sozlesme/arkon.ts';
+import type { ArkonBenCevabi, ArkonRolu, CalismaDevralGovdesi, KuralGecisiOnayGovdesi, MakineDevralGovdesi } from '#paylasilan/sozlesme/arkon.ts';
 import { bekleyenKayitIletisi } from '../../../../../arkon/web/src/data/bekleyen-kayit.ts';
 import { Dugme, DurumKutusu, Pencere, Simge, useBildirim } from '../../../ortak/arayuz/index.ts';
 import { useCerceveSayacYazici } from '../../../ortak/rota/cerceve-sayaclari.ts';
@@ -11,8 +11,9 @@ import { api, hataIletisi } from '../../../ortak/veri/api.ts';
 import { useCikis, useOturum } from '../../../ortak/veri/oturum.ts';
 import { useTema } from '../../../ortak/veri/tema.ts';
 import { anahtarlar } from '../anahtarlar.ts';
-import { EMIR_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, tmiRetMetni, type MakineDoluRedi } from '../baglanti.ts';
+import { EMIR_PARAMETRESI, KART_PARAMETRESI, TMI_HEDEFLERI, emirParametresiOku, emirSeciminiGonder, tmiRetMetni, type KuralGecisiRedi, type MakineDoluRedi } from '../baglanti.ts';
 import { MakineDevralPenceresi, devralMetni } from '../MakineDevralPenceresi.tsx';
+import { KuralGecisiPenceresi } from '../KuralGecisiPenceresi.tsx';
 import { CagriBandi } from './ayarlar/index.tsx';
 import { MalKabulPaneli } from './hazirlik/MalKabulPaneli.tsx';
 import { YuklePaneli } from './hazirlik/YuklePaneli.tsx';
@@ -103,6 +104,8 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
 
   // Makine başka işte doluyken reddedilen başlatmalar sırayla sorulur (çerçevedeki gibi).
   const [devralmalar, devralmalarYaz] = useState<MakineDoluRedi[]>([]);
+  // 4213-2: "Sorarak geç" engeline takılan başlatmalar sırayla gerekçe penceresinde sorulur.
+  const [gecisler, gecislerYaz] = useState<KuralGecisiRedi[]>([]);
 
   const kisi = ben.data?.kisi;
   const kisiAnahtari = kisi === undefined ? null : JSON.stringify(kisi);
@@ -127,6 +130,7 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
       },
       uyari: (ileti) => bildirRef.current('bilgi', `CORE: ${ileti}`),
       makineDolu: (red) => devralmalarYaz((l) => [...l, red]),
+      kuralGecisi: (red) => gecislerYaz((l) => [...l, red]),
       saltOkunur: () => saltOkunurRef.current,
     });
     depoyuBaslat({ kisi, tema: temaRef.current, tasiyici }).then(
@@ -151,6 +155,8 @@ function ArkonYeniEkrani({ sabitSayfa }: { sabitSayfa?: SabitSayfa }) {
       onizlemeYaz={onizlemeYaz}
       devralmalar={devralmalar}
       siradakiniKapat={() => devralmalarYaz((l) => l.slice(1))}
+      gecisler={gecisler}
+      siradakiGecisiKapat={() => gecislerYaz((l) => l.slice(1))}
       tmiRetiniUstlen={tmiRetiniUstlen}
     />
   );
@@ -166,10 +172,14 @@ interface AcikEkranOzellikleri {
   onizlemeYaz: (paketId: string | null) => void;
   devralmalar: readonly MakineDoluRedi[];
   siradakiniKapat: () => void;
+  gecisler: readonly KuralGecisiRedi[];
+  siradakiGecisiKapat: () => void;
   tmiRetiniUstlen: (ileti: string) => void;
 }
 
-function AcikEkran({ depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme, onizlemeYaz, devralmalar, siradakiniKapat, tmiRetiniUstlen }: AcikEkranOzellikleri) {
+function AcikEkran({
+  depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme, onizlemeYaz, devralmalar, siradakiniKapat, gecisler, siradakiGecisiKapat, tmiRetiniUstlen,
+}: AcikEkranOzellikleri) {
   const parametreler = useParams();
   const adres = sabitSayfa ?? parametreler.sayfa;
   const kimlik = sabitSayfa === undefined ? parametreler.kimlik : undefined;
@@ -219,6 +229,19 @@ function AcikEkran({ depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme
     onError: (hata) => { bildir('hata', `CORE: ${hataIletisi(hata, 'Devralınamadı.')}`); siradakiniKapat(); },
   });
   const siradaki = devralmalar[0] ?? null;
+  const siradakiGecis = gecisler[0] ?? null;
+  const [gecisHatasi, gecisHatasiYaz] = useState<string | null>(null);
+  const gecisKapat = () => { gecisHatasiYaz(null); siradakiGecisiKapat(); };
+  const gecisOnayi = useMutation({
+    mutationFn: ({ red, gerekce }: { red: KuralGecisiRedi; gerekce: string }) => api.post<{ tamam: true }>('/arkon/kural-gecisi', {
+      emirId: red.emirId, cid: red.cid, kuralGecisi: { kurallar: red.engeller.map((e) => e.kural), gerekce },
+    } satisfies KuralGecisiOnayGovdesi),
+    onSuccess: (_c, { red }) => {
+      bildir('tamam', red.eylem === 'devam' ? 'Gerekçe yazıldı; iş sürüyor.' : 'Gerekçe yazıldı; iş başlatıldı.');
+      gecisKapat();
+    },
+    onError: (hata) => { gecisHatasiYaz(hataIletisi(hata, 'Geçilemedi.')); },
+  });
 
   const maddeler = useMemo(() => sekmeMaddeleri(), []);
   const baglam = useMemo((): ArkonBaglami | null => {
@@ -314,6 +337,16 @@ function AcikEkran({ depo, sabitSayfa, islemler, arkonRolu, saltOkunur, onizleme
       </div>
       </ArkonDarAlanKaynagi.Provider>
       {onizleme !== null && <OnizlemePenceresi paketId={onizleme} baglam={baglam} kapat={() => onizlemeYaz(null)} />}
+      <KuralGecisiPenceresi
+        red={siradakiGecis}
+        yukleniyor={gecisOnayi.isPending}
+        hata={gecisHatasi}
+        onayla={(gerekce) => { if (siradakiGecis !== null) gecisOnayi.mutate({ red: siradakiGecis, gerekce }); }}
+        vazgec={() => {
+          if (siradakiGecis !== null && gecisHatasi === null) bildir('bilgi', `CORE: ${siradakiGecis.ileti} İşiniz başlatılmadı.`);
+          gecisKapat();
+        }}
+      />
       <MakineDevralPenceresi
         red={siradaki}
         yukleniyor={devral.isPending}

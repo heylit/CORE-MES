@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClientProvider } from '@tanstack/react-query';
+import { MemoryRouter } from 'react-router-dom';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { KartAlternatifleriCevabi, KartZarfiCevabi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { MalzemeMiktarlariCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -36,7 +37,7 @@ const ZARF: KartZarfiCevabi = {
 };
 const uyan = (no: number) => ({ no, kod: `ORN-HM-${String(no)}`, ad: `ORN aday ${String(no)}`, neden: 'd 52', yeni: false, durum: 'gecer' as const });
 const SET: KartAlternatifleriCevabi['setler'][number] = {
-  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: null, genisOnay: false, ortakKart: null,
+  id: 7, ad: 'ORN Kalın çubuk', tur: 'tam', sira: 0, kullanimYerleri: ['talep', 'satin_alma', 'uretim'], notu: null, genisOnay: false, kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null }, onaylar: [], ortakKart: null,
   nitelikler: [{ nitelik: 'form', degerler: ['cubuk'], kip: null, alt: null, ust: null, payAlt: null, payUst: null }], uyanSayisi: 2, surum: 1, guncelleme: '2026-11-22T18:00:00Z',
   uyanlar: [uyan(3), uyan(4)],
 };
@@ -63,9 +64,9 @@ const yollar = (ek: Record<string, Yanit> = {}) => ({
   ...ek,
 });
 const ac = () => render(
-  <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici>
+  <QueryClientProvider client={yeniIstemci()}><BildirimSaglayici><MemoryRouter>
     <KartAlternatifleri kart={ANA} kartlar={[ANA]} yetki={{ ...YETKISIZ, oku: true }} ac={vi.fn()} />
-  </BildirimSaglayici></QueryClientProvider>,
+  </MemoryRouter></BildirimSaglayici></QueryClientProvider>,
 );
 const stokIstekleri = (istekler: { yol: string }[]) => istekler.filter((i) => i.yol.startsWith('/stok/malzeme-miktarlari'));
 const satir = (metin: string) => screen.getAllByRole('row').find((r) => within(r).queryAllByText(metin).length > 0)!;

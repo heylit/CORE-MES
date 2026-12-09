@@ -616,6 +616,8 @@ export const siparisLogoOzeti = z.object({
   faturalar: z.array(z.string()).nullable(),
   // 3472 b: Logo'da iptal edilmiş fatura numaraları ("faturalar"a girmez; ekranda "iptal" rozetiyle).
   iptalFaturalar: z.array(z.string()),
+  // 4247: sipariş Logo'ya grubun fişiyle gittiyse grup no (irsaliye ve fatura o fişten okunur); değilse boş.
+  grupFisi: z.string().nullable(),
 });
 export type SiparisLogoOzeti = z.output<typeof siparisLogoOzeti>;
 
@@ -855,3 +857,50 @@ export const logodanProjeBaglaGovdesi = z.object(logodanProjeAnahtari);
 export type LogodanProjeBaglaGovdesi = z.input<typeof logodanProjeBaglaGovdesi>;
 export const logodanProjeCevabi = z.object({ projeId: z.number().int().positive(), kod: z.string() });
 export type LogodanProjeCevabi = z.output<typeof logodanProjeCevabi>;
+
+// 4268 (karar a): Satın alma > Talepler > Logo'dan al. Logo talep fişi CORE satın alma talebi (taslak) olarak açılır ve Logo kaydına bağlanır;
+// CORE onu Logo'ya yeniden göndermez. Logo'ya yazılmaz. Kalem miktarı Logo miktarından karşılanan düşülerek gelir; kalanı olmayan satır alınmaz.
+export const LOGODAN_TALEP_SATIR_DURUMLARI = ['eslesti', 'kart-yok', 'kart-uygun-degil', 'birim-farkli', 'kodsuz', 'karsilandi'] as const;
+export const LOGODAN_TALEP_DURUMLARI = ['alinabilir', 'eksikli', 'core', 'iptal'] as const;
+export type LogodanTalepDurumu = (typeof LOGODAN_TALEP_DURUMLARI)[number];
+export const logodanTalepAlmaSorgusu = z.object({ q: z.string().trim().min(LOGO_BELGE_ARAMA_EN_AZ, `En az ${String(LOGO_BELGE_ARAMA_EN_AZ)} karakter yazın.`).max(80) });
+export const logodanTalepSatiri = z.object({
+  logoKayitNo: z.number().int().positive(),
+  logoKodu: z.string().nullable(),
+  logoAdi: z.string().nullable(),
+  // CORE kartı; eşleşmediyse null.
+  malzemeNo: z.number().int().nullable(),
+  malzemeKodu: z.string().nullable(),
+  malzemeAdi: z.string().nullable(),
+  miktar: z.string(),
+  karsilanan: z.string(),
+  kalan: z.string(),
+  birim: z.string().nullable(),
+  durum: z.enum(LOGODAN_TALEP_SATIR_DURUMLARI),
+});
+export const logodanTalepKaydi = z.object({
+  logoKayitNo: z.number().int().positive(),
+  no: z.string(),
+  tarih: tarihSemasi.nullable(),
+  projeKodu: z.string().nullable(),
+  // Logo proje kodunun CORE'daki etkin projesi; yoksa talep projesiz açılır.
+  proje: z.object({ id: z.number().int(), kod: z.string() }).nullable(),
+  durum: z.enum(LOGODAN_TALEP_DURUMLARI),
+  // Aynı Logo kaydına bağlı CORE talebi (durum 'core').
+  core: z.object({ talepId: z.string(), no: z.string() }).nullable(),
+  eksikler: z.array(z.string()),
+  bilgiler: z.array(z.string()),
+  satirlar: z.array(logodanTalepSatiri),
+});
+export type LogodanTalepKaydi = z.output<typeof logodanTalepKaydi>;
+export const logodanTalepAlmaCevabi = z.object({
+  durum: z.enum(['tamam', 'kapali', 'ortam-degiskeni-yok', 'hata']),
+  ileti: z.string().nullable(),
+  kayitlar: z.array(logodanTalepKaydi).max(LOGO_BELGE_ARAMA_SONUCU),
+});
+export type LogodanTalepAlmaCevabi = z.output<typeof logodanTalepAlmaCevabi>;
+// Sunucu fişi Logo'dan yeniden okur; istemcinin gördüğü önizlemeye güvenilmez.
+export const logodanTalepAlGovdesi = z.object({ logoKayitNo: z.number().int().positive().max(2147483647) });
+export type LogodanTalepAlGovdesi = z.input<typeof logodanTalepAlGovdesi>;
+export const logodanTalepAlCevabi = z.object({ talepId: z.string(), talepNo: z.string(), kalemSayisi: z.number().int() });
+export type LogodanTalepAlCevabi = z.output<typeof logodanTalepAlCevabi>;

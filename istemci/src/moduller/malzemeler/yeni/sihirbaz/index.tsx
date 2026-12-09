@@ -5,7 +5,8 @@ import * as K from '../kurallar/index.ts';
 import * as S from '../sabitler/index.ts';
 import { useKuralBaglami, type KuralBaglami } from '../kurallar/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
-import { sonaEkle, useBirimSistemi, useSonKullanilanlar, useYarimTaslak, type YarimTaslak } from '../tercihler.ts';
+import { sonaEkle, useBirimSistemi, useSonKullanilanlar, useYarimAlternatif, useYarimTaslak, type YarimTaslak } from '../tercihler.ts';
+import type { AlternatifSeti } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import type { KatalogKarti, Sablon } from '../tipler.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { useKartlar, useSablonlar } from '../veri.ts';
@@ -20,12 +21,15 @@ import { EKSEN_ADIM_ADLARI, EksenAdimi, SecimOzeti, adimDegerleri } from './ekse
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
 import { baslangicTaslagi, duzenlemeTaslagi, kopyaTaslagi, revizyonTaslagi, sablonTaslagi, type Acilis } from './acilis.ts';
 import { odakla, useKaydet } from './kaydet.ts';
+import {
+  ALT_ADIM_ADLARI, ALT_YARDIM, alternatifEksigi, alternatifKayitEksigi, useAlternatifKaydet, AlternatifAdimi, AlternatifBandi, alternatifBag, alternatifDegerleri, alternatifTaslagi, setTaslagi,
+} from './alternatif.tsx';
 import './sihirbaz.css';
 
 const ACILIS_SORGUSU = ['kopya', 'sablon', 'sablonYap', 'tur', 'revizyon', 'ana'] as const;
 
 const SECIM_BOS: EkranSecimi = {
-  kaliteArama: '', tumFormlar: false, tumSecenekler: false, sablonAcik: false, sonKayit: null, cokluKayit: null, katUyari: null,
+  kaliteArama: '', tumFormlar: false, tumSecenekler: false, sablonAcik: false, sonKayit: null, cokluKayit: null, katUyari: null, olcuOnay: null,
 };
 
 // Yeni kart sihirbazı (envanter 2.1). Adres sorgusu: kart (düzenle, K6 a), kopya, sablon (uygula), sablonYap, tur.
@@ -51,7 +55,10 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   const { bildir: bildirOrtak } = useBildirim();
   const bildir = useCallback((m: string, ton: 'tamam' | 'bilgi' | 'hata' = 'bilgi') => bildirOrtak(ton, m), [bildirOrtak]);
   const [arama, aramaYaz] = useSearchParams();
+  const konumBilgisi = useLocation();
+  const konumDurumu: unknown = konumBilgisi.state;
   const [yarim, yarimYaz] = useYarimTaslak();
+  const [yarimAlt, yarimAltYaz] = useYarimAlternatif();
   const [sonlar, sonlarYaz] = useSonKullanilanlar();
   const [secim, secimYazHam] = useState<EkranSecimi>(() => ({ ...SECIM_BOS, sablonAcik: arama.get('sablonYap') !== null }));
   const secimYaz = useCallback((s: Partial<EkranSecimi>) => { secimYazHam((e) => ({ ...e, ...s })); }, []);
@@ -64,10 +71,10 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   // (katalogdan başka kartı düzenle, kopya, şablon) taslağı yeniden kurar.
   const acilisIletisi = useRef<string | null>(null);
   const durum = useSihirbazDurumu(() => {
-    const a = acilisTaslagi(arama, kartlar, sablonlar, b, yarim);
+    const a = acilisTaslagi(arama, kartlar, sablonlar, b, yarim, yarimAlt, konumDurumu);
     acilisIletisi.current = a.ileti;
     return { taslak: K.standartlariDoldur(a.taslak, undefined, b), adim: a.adim };
-  }, (t, adim) => { yarimYaz({ d: t, adim }); });
+  }, (t, adim) => { if (alternatifBag(t)) yarimAltYaz({ d: t, adim }); else yarimYaz({ d: t, adim }); });
   const { taslak: d, adim, degistir: hamDegistir, yenisiniKur: hamYenisiniKur, adimaGec } = durum;
   // Yeni kartta kimyasal ve mekanik standart her değişiklikten sonra sınıf, kalite ve forma göre tamamlanır (kurallar: standartlariDoldur).
   const bRef = useRef(b);
@@ -83,13 +90,14 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
 
   // Sorgusuz adres yeni karttır: menüden ya da katalogdan "Yeni kart" yeniden istenince (adres aynı kalsa da) taslak
   // kayıtlı bir kartın kimliğini taşıyorsa bırakılır; yoksa yeni malzeme o karta değişiklik talebi olarak gider.
-  const konum = useLocation().key;
+  const konum = konumBilgisi.key;
   const kimlik = useRef(d.id);
   kimlik.current = d.id;
   const oncekiKart = useRef<string | null | undefined>(undefined);
   const oncekiKonum = useRef(konum);
   useEffect(() => {
-    const kart = arama.get('kart');
+    // 4280: alternatif, kart gibi adreste kalır (yenilenince yarım alternatif sürer); değişince taslak yeniden kurulur.
+    const kart = arama.get('kart') ?? (arama.has('alternatif') ? `alternatif:${arama.get('alternatif') ?? ''}:${arama.get('set') ?? ''}` : null);
     const uygulanan = ACILIS_SORGUSU.filter((k) => arama.has(k));
     const yeniIstek = konum !== oncekiKonum.current && kart === null && uygulanan.length === 0 && !!kimlik.current;
     oncekiKonum.current = konum;
@@ -97,7 +105,7 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
       if (acilisIletisi.current) bildir(acilisIletisi.current);
       acilisIletisi.current = null;
     } else if (uygulanan.length > 0 || (kart !== null && kart !== oncekiKart.current) || yeniIstek) {
-      const a = acilisTaslagi(arama, kartlar, sablonlar, b, null);
+      const a = acilisTaslagi(arama, kartlar, sablonlar, b, null, null, konumDurumu);
       yenisiniKur(a.taslak, a.adim);
       secimYazHam({ ...SECIM_BOS, sablonAcik: arama.has('sablonYap') });
       cizimlerYaz([]);
@@ -109,15 +117,17 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
       uygulanan.forEach((k) => { yeni.delete(k); });
       aramaYaz(yeni, { replace: true });
     }
-  }, [arama, konum, aramaYaz, bildir, kartlar, sablonlar, b, yenisiniKur]);
+  }, [arama, konum, konumDurumu, aramaYaz, bildir, kartlar, sablonlar, b, yenisiniKur]);
 
   const sayi = useMemo(() => adimlariKur(d, b).length, [d, b]);
   const etkinAdim = Math.min(adim, sayi - 1);
   const eksenli = !K.isGen(d, b);
+  const alternatif = alternatifBag(d);
   const adimlar = useMemo(() => {
-    const degerler = eksenli ? adimDegerleri(d, b) : [];
-    return adimlariKur(d, b, etkinAdim).map((x, i) => (eksenli ? { ...x, ad: EKSEN_ADIM_ADLARI[i] ?? x.ad, deger: degerler[i] } : x));
-  }, [d, b, etkinAdim, eksenli]);
+    const degerler = alternatif ? alternatifDegerleri(d, b, alternatif, kartlar) : eksenli ? adimDegerleri(d, b) : [];
+    const adlar = alternatif ? ALT_ADIM_ADLARI : EKSEN_ADIM_ADLARI;
+    return adimlariKur(d, b, etkinAdim).map((x, i) => (eksenli ? { ...x, ad: adlar[i] ?? x.ad, deger: degerler[i] } : x));
+  }, [d, b, etkinAdim, eksenli, alternatif, kartlar]);
   const son = adimlar.length - 1;
 
   const adimaGit = (i: number) => {
@@ -176,8 +186,20 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   };
   useCizimYukleme({ taslak: d, kartlar, cizimler, cizimlerYaz, bildir, tazeleArttir });
   const kaydet = useKaydet(s, adimlar);
+  const altKaydet = useAlternatifKaydet(bildir, (k) => { yarimAltYaz(null); git.katalog(k); });
+  const altIstendi = arama.has('alternatif');
+  useEffect(() => {
+    if (!altIstendi || alternatif) return;
+    bildir('Alternatif açılamadı: ana kart katalogda yok ya da hammadde değil.', 'hata');
+    git.katalog();
+  }, [altIstendi, alternatif, bildir, git]);
 
   const ileri = () => {
+    if (alternatif) {
+      const ae = etkinAdim === son ? alternatifKayitEksigi(alternatif) : alternatifEksigi(alternatif);
+      if (ae !== null) { bildir(ae); return; }
+    }
+    if (etkinAdim === son && alternatif) { altKaydet.calistir(alternatif); return; }
     if (etkinAdim === son) { void kaydet.calistir(); return; }
     const e = eksikMetni(etkinAdim, d, b);
     if (e !== null) {
@@ -188,9 +210,9 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   };
 
   const varyantSayisi = K.variantList(d, b).filter((v) => !K.dimsErr(v, b)).length;
-  const kaydetMetni = d.id ? 'Değişiklikleri kaydet' : varyantSayisi ? `${Math.min(varyantSayisi, S.VMAX)} varyantı kataloğa kaydet` : 'Kataloğa kaydet';
-  const eksik = etkinAdim === son ? null : eksikMetni(etkinAdim, d, b);
-  const orta = ortaSatir(d, b);
+  const kaydetMetni = alternatif ? 'Alternatifi kaydet' : d.id ? 'Değişiklikleri kaydet' : varyantSayisi ? `${Math.min(varyantSayisi, S.VMAX)} varyantı kataloğa kaydet` : 'Kataloğa kaydet';
+  const eksik = alternatif ? (etkinAdim === son ? alternatifKayitEksigi(alternatif) : alternatifEksigi(alternatif)) : etkinAdim === son ? null : eksikMetni(etkinAdim, d, b);
+  const orta = alternatif ? `${alternatif.anaKod} alternatifi` : ortaSatir(d, b);
   const SD = adimlar[etkinAdim];
 
   // 4158 a: tek sütun; adımlar üstte şerit, altında seçim özeti, en altta yapışık Geri / İleri. Föy paneli yoktur; tam teknik tanım Özet adımındadır.
@@ -198,12 +220,12 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
     <SihirbazBaglami.Provider value={s}>
       <div className="tc-my">
         <AdimCubugu adimlar={adimlar} etkin={etkinAdim} git={adimaGit} />
-        {eksenli && <SecimOzeti />}
+        {eksenli && !alternatif && <SecimOzeti />}
         <section className="tc-my-govde" aria-labelledby="tc-my-adim-baslik">
           <header className="tc-my-adim-ust">
             <h2 id="tc-my-adim-baslik">{SD?.ad}</h2>
-            {SD?.help && <p className="tc-my-yardim">{SD.help}</p>}
-            {(!K.isGen(d, b) || d.tur === 'hizmet') && (
+            {alternatif ? <p className="tc-my-yardim">{ALT_YARDIM[etkinAdim]}</p> : SD?.help && <p className="tc-my-yardim">{SD.help}</p>}
+            {!alternatif && (!K.isGen(d, b) || d.tur === 'hizmet') && (
               <div className="tc-myeni-araclar" role="group" aria-label="Bu kartta durum ve işlem adlarının standardı">
                 {(['astm', 'en'] as const).map((x) => (
                   <button
@@ -215,15 +237,18 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
               </div>
             )}
           </header>
+          {alternatif && <AlternatifBandi />}
           <KategoriUyarisi />
-          {eksenli ? <EksenAdimi /> : <AdimGovdesi />}
-          <CizimRafi serit />
+          {alternatif ? <AlternatifAdimi /> : eksenli ? <EksenAdimi /> : <AdimGovdesi />}
+          {!alternatif && <CizimRafi serit />}
         </section>
         <nav className="tc-my-alt" aria-label="Sihirbaz">
           <Dugme simge="back" onClick={() => { adimaGit(etkinAdim - 1); }} disabled={etkinAdim === 0}>Geri</Dugme>
           <span className="tc-my-alt-orta" aria-live="polite">{orta}{orta && eksik && ' · '}{eksik && <b className="tc-my-alt-eksik">{eksik}</b>}</span>
+          {/* Zorunlu adımlar tamamsa isteğe bağlı adımlar atlanıp Özet'e gidilir; kayıt yine Özet'te kontrolden sonra. */}
+          {etkinAdim > 1 && etkinAdim < son && K.canGo(d, son, b) && <Dugme onClick={() => { adimaGit(son); }}>Özete geç</Dugme>}
           {etkinAdim === son
-            ? yetki.yaz && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
+            ? yetki.yaz && <Dugme tur="birincil" simge="check" onClick={ileri} yukleniyor={kaydet.suruyor || altKaydet.suruyor}>{kaydet.suruyor ? kaydet.ilerleme ?? 'Kaydediliyor' : kaydetMetni}</Dugme>
             : <Dugme tur="birincil" onClick={ileri}>İleri</Dugme>}
         </nav>
       </div>
@@ -257,8 +282,11 @@ function ortaSatir(d: Taslak, b: KuralBaglami): string | null {
 
 function acilisTaslagi(
   arama: URLSearchParams, kartlar: readonly KatalogKarti[], sablonlar: readonly Sablon[], b: KuralBaglami, yarimHam: YarimTaslak | null,
+  yarimAltHam: YarimTaslak | null, durum: unknown,
 ): Acilis {
-  const yarim = yarimHam ? { taslak: yarimHam.d as Taslak, adim: yarimHam.adim } : null;
+  const yarim = yarimHam && !alternatifBag(yarimHam.d as Taslak) ? { taslak: yarimHam.d as Taslak, adim: yarimHam.adim } : null;
+  // Ana kart yoksa ya da hammadde değilse sihirbaz kataloğa döner (kabuk); yeni kartın yarım taslağı bozulmasın diye o açık tutulur.
+  const bozukAlternatif = (): Acilis => (yarim && !yarim.taslak.id ? { taslak: kopyala(yarim.taslak), adim: yarim.adim, ileti: null } : baslangicTaslagi(b, null));
   const bul = (k: string | null) => (k === null ? undefined : kartlar.find((x) => x.kimlik === k));
   const kart = bul(arama.get('kart'));
   if (kart) {
@@ -269,6 +297,20 @@ function acilisTaslagi(
   const revizyon = bul(arama.get('revizyon'));
   const ana = bul(arama.get('ana'));
   if (revizyon && ana) return revizyonTaslagi(revizyon, ana, b);
+  const alt = bul(arama.get('alternatif'));
+  if (alt) {
+    const setNo = arama.get('set') === null ? null : Number(arama.get('set'));
+    // Aynı ana kartın (ve aynı setin) yarım alternatifi sürüyorsa o açılır (sayfa yenilendi).
+    const yb = yarimAltHam ? alternatifBag(yarimAltHam.d as Taslak) : null;
+    if (yarimAltHam && yb?.anaKimlik === alt.kimlik && (yb.setId ?? null) === setNo) return { taslak: yarimAltHam.d as Taslak, adim: yarimAltHam.adim, ileti: null };
+    if (alt.kayit.tur !== 'hammadde') return bozukAlternatif();
+    if (setNo === null) return alternatifTaslagi(alt, b);
+    // Düzenlenecek set Alternatifler bölümünden adres durumuyla gelir; yoksa (adres elle yazıldı) yeni alternatif açılır.
+    const set = (durum as { alternatifSeti?: AlternatifSeti } | null)?.alternatifSeti;
+    if (set?.id === setNo) return setTaslagi(alt, set, b);
+    return { ...alternatifTaslagi(alt, b), ileti: 'Düzenlenecek alternatif bulunamadı; yeni alternatif açıldı. Alternatifler bölümünden Düzenle ile açın.' };
+  }
+  if (arama.get('alternatif') !== null) return bozukAlternatif();
   const kopya = bul(arama.get('kopya'));
   if (kopya) return kopyaTaslagi(kopya, b);
   const sablonYap = bul(arama.get('sablonYap'));

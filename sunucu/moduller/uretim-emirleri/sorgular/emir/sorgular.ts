@@ -128,7 +128,10 @@ export function baslamayiYaz(db: Db, id: number, an: string): Promise<unknown> {
 
 export function bitisiYaz(db: Db, id: number, saglamAdet: number, an: string): Promise<unknown> {
   return db.sorgu(
-    `UPDATE uretim_emri SET durum = 'bitti', bitis = $3::timestamptz, saglam_adet = $2, surum = surum + 1 WHERE id = $1`,
+    // 4274: ters sırayla elle girilen adımda emrin bitişi son biten adımdan önce olmaz (terminalde an zaten en büyüktür).
+    `UPDATE uretim_emri SET durum = 'bitti', saglam_adet = $2, surum = surum + 1,
+            bitis = GREATEST($3::timestamptz, (SELECT max(bitis) FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1))
+      WHERE id = $1`,
     [id, saglamAdet, an],
   );
 }
@@ -162,6 +165,22 @@ export async function emrinSonAni(db: Db, emirId: number): Promise<string | null
   return satir?.an ?? null;
 }
 
+// 4274: adımın son anı (elle giriş kayıt anı adım düzeyinde denetlenir; emrin öteki adımlarının olayları sayılmaz).
+export async function adiminSonAni(db: Db, emirId: number, isEmriId: number): Promise<string | null> {
+  const satir = await db.tek<{ an: string | null }>(
+    `SELECT ${NULLU_ISO('GREATEST(i.baslama, i.bitis, k.an, o.an, s.an, m.an, m.bitis, c.an, c.cikis)')} AS an
+       FROM uretim_emirleri_is_emri i,
+            LATERAL (SELECT max(zaman) AS an FROM uretim_kaydi WHERE emir_id = $1 AND is_emri_id = i.id) k,
+            LATERAL (SELECT max(zaman) AS an FROM uretim_olayi WHERE emir_id = $1 AND is_emri_id = i.id) o,
+            LATERAL (SELECT max(zaman) AS an FROM uretim_sayimi WHERE emir_id = $1 AND is_emri_id = i.id) s,
+            LATERAL (SELECT max(baslama) AS an, max(bitis) AS bitis FROM uretim_emirleri_makine_kullanimi WHERE emir_id = $1 AND is_emri_id = i.id) m,
+            LATERAL (SELECT max(giris) AS an, max(cikis) AS cikis FROM uretim_emirleri_katilim WHERE emir_id = $1 AND is_emri_id = i.id) c
+      WHERE i.id = $2 AND i.uretim_emri_id = $1`,
+    [emirId, isEmriId],
+  );
+  return satir?.an ?? null;
+}
+
 // Emrin terminalden başlatma kaydı var mı (hazırlık olayı emir başına bir kez verilir).
 export async function baslatmaKaydiVarMi(db: Db, emirId: number): Promise<boolean> {
   return (await db.tek<{ var: boolean }>("SELECT EXISTS (SELECT 1 FROM uretim_kaydi WHERE emir_id = $1 AND olay = 'baslat') AS var", [emirId]))!.var;
@@ -169,13 +188,25 @@ export async function baslatmaKaydiVarMi(db: Db, emirId: number): Promise<boolea
 
 export function kayitEkle(
   db: Db, emirId: number, kisiId: number, istasyonId: number, olay: 'baslat' | 'bitir', saglamAdet: number | null,
-  an: string, isEmriId: number | null = null,
+  an: string, isEmriId: number | null = null, baslatanKaynak: 'terminal' | 'smartes' | 'elle' | null = null,
 ): Promise<unknown> {
   return db.sorgu(
-    `INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, saglam_adet, zaman, is_emri_id)
-     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, ${ADIM_IS_EMRI('$1', '$7')})`,
-    [emirId, kisiId, istasyonId, olay, saglamAdet, an, isEmriId],
+    `INSERT INTO uretim_kaydi (emir_id, kisi_id, istasyon_id, olay, saglam_adet, zaman, is_emri_id, baslatan_kaynak)
+     VALUES ($1, $2, $3, $4, $5, $6::timestamptz, ${ADIM_IS_EMRI('$1', '$7')}, $8)`,
+    [emirId, kisiId, istasyonId, olay, saglamAdet, an, isEmriId, baslatanKaynak],
   );
+}
+
+// 4248 K2: adımın süren çalışmasının sahibi: son başlatmadan sonra bitiş yoksa o başlatmanın kaynağı. Eski başlatmada boş.
+export async function adimCalismaSahibi(db: Db, isEmriId: number): Promise<'terminal' | 'smartes' | 'elle' | null> {
+  const r = await db.tek<{ kaynak: 'terminal' | 'smartes' | 'elle' | null }>(
+    `SELECT k.baslatan_kaynak AS kaynak FROM uretim_kaydi k
+      WHERE k.is_emri_id = $1 AND k.olay = 'baslat'
+        AND NOT EXISTS (SELECT 1 FROM uretim_kaydi b WHERE b.is_emri_id = $1 AND b.olay = 'bitir' AND (b.zaman, b.id) > (k.zaman, k.id))
+      ORDER BY k.zaman DESC, k.id DESC LIMIT 1`,
+    [isEmriId],
+  );
+  return r?.kaynak ?? null;
 }
 
 export interface SayimYazisi {
@@ -496,4 +527,16 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
        FROM k JOIN uretim_emri t ON t.malzeme_no = k.no GROUP BY k.no`,
     [...malzemeKartiIzParametreleri(kartlar)],
   );
+}
+
+// 4275 madde 3: elle girişin anı adımın (ya da emrin) başlamasından önceyse başlama o ana çekilir; yalnız geriye. Eski başlama iz için döner.
+export async function baslamayiOneCek(db: Db, emirId: number, isEmriId: number, an: string): Promise<string | null> {
+  const adim = await db.tek<{ eski: string }>(
+    `UPDATE uretim_emirleri_is_emri i SET baslama = $2::timestamptz, surum = i.surum + 1
+       FROM (SELECT id, baslama FROM uretim_emirleri_is_emri WHERE id = $1 FOR UPDATE) e
+      WHERE i.id = e.id AND e.baslama > $2::timestamptz RETURNING ${ISO('e.baslama')} AS eski`,
+    [isEmriId, an],
+  );
+  await db.sorgu('UPDATE uretim_emri SET baslama = $2::timestamptz, surum = surum + 1 WHERE id = $1 AND baslama > $2::timestamptz', [emirId, an]);
+  return adim?.eski ?? null;
 }

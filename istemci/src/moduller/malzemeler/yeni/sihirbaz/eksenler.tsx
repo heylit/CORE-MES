@@ -127,7 +127,7 @@ function Baslik({ no, ad }: { no: string; ad: string }) {
 function durumBolumleri(d: Taslak): DurumBolumu[] {
   const metal = metalMi(d);
   const l: DurumBolumu[] = [
-    { no: '2', ad: 'Kondisyon', anahtarlar: metal ? ['kimstd', 'mekstd', 'durum', 'islem'] : ['kimstd', 'mekstd', 'durum'], degerSuz: metal ? (k, v) => k !== 'islem' || ISIL.has(v) : undefined },
+    { no: '2', ad: 'Kondisyon', anahtarlar: metal ? ['durum', 'islem'] : ['durum'], degerSuz: metal ? (k, v) => k !== 'islem' || ISIL.has(v) : undefined },
     { no: '5', ad: 'Üretim ve iç yapı', anahtarlar: ['uretim', 'katki', 'ut', 'test'] },
     { no: '7', ad: 'Yüzey ve kaplama', anahtarlar: metal ? ['yuzey', 'ra', 'kaplamastd', 'islem', 'koruma'] : ['yuzey', 'renk', 'ra', 'kaplamastd', 'koruma'], degerSuz: metal ? (k, v) => k !== 'islem' || !ISIL.has(v) : undefined },
   ];

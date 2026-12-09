@@ -64,6 +64,17 @@ describe('3384 a: sipariş Logo özeti', () => {
     assert.deepEqual(ozet([kalem(1, '901')], [irs(10, '901', '1', { faturaNo: 'ORN-F-3' })], null).faturalar, ['ORN-F-3']);
   });
 
+  test('4247: grup üyesi irsaliye ve faturayı grup fişinin numarasıyla alır, satır eşleşmesi kendi satır kaydıyla; grupsuz sipariş grupFisi boş', () => {
+    const uye = (id: number, ref: string, no: string) => kalem(id, ref, { siparisNo: no, logoNo: 'SP-2026-G01', teslim: '1' });
+    const satirlar = [irs(10, '901', '1', { siparisNo: 'SP-2026-G01' }), irs(10, '902', '1', { siparisNo: 'SP-2026-G01' }), irs(11, '901', '5', { siparisNo: 'SP-2026-001' })];
+    const f = new Map([['SP-2026-G01', ['ORN-F-G']], ['SP-2026-001', ['ORN-F-ESKI']]]);
+    const [a, b] = siparisLogoOzetleri(['SP-2026-001', 'SP-2026-002'], [uye(1, '901', 'SP-2026-001'), uye(2, '902', 'SP-2026-002')], satirlar, f, PENCERE);
+    assert.deepEqual([a!.grupFisi, a!.faturalar, a!.irsaliyeler.map((x) => x.kayitNo), a!.kalemler.map((k) => [k.durum, k.logoMiktari])], ['SP-2026-G01', ['ORN-F-G'], [10], [['ayni', '1']]]);
+    assert.deepEqual([b!.grupFisi, b!.faturalar, b!.kalemler.map((k) => k.siparisSatiriId)], ['SP-2026-G01', ['ORN-F-G'], [2]]);
+    const tek = ozet([kalem(1, '901')], satirlar, f);
+    assert.deepEqual([tek.grupFisi, tek.faturalar, tek.irsaliyeler.map((x) => x.kayitNo)], [null, ['ORN-F-ESKI'], [11]]);
+  });
+
   test('3472 b: iptal fatura ayrı listededir, faturalar\'a girmez; irsaliyenin taşıdığı iptal fatura numarası da girmez', () => {
     const iptal = new Map([['SP-2026-001', ['ORN-F-9']]]);
     const o = siparisLogoOzetleri(['SP-2026-001'], [kalem(1, '901')], [irs(10, '901', '1', { faturaNo: 'ORN-F-9' })], new Map([['SP-2026-001', []]]), PENCERE, iptal)[0]!;
