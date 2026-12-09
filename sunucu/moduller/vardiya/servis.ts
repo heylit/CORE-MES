@@ -343,7 +343,8 @@ export async function vardiyaPersoneli(db: Db, tarih?: string): Promise<VardiyaP
 export interface TakvimKaynagi { tur: KaynakTuru; id: number; istasyonId?: number }
 export interface TakvimAraligiGirdisi { baslangic: string; bitis: string }
 
-const kaynakAnahtari = (k: TakvimKaynagi): string => `${k.tur}:${k.id}${k.tur === 'kisi' && k.istasyonId !== undefined ? `@${String(k.istasyonId)}` : ''}`;
+// Toplu takvim cevabının anahtarı; çağıran kendi anahtarını kurmaz, bunu alır (istasyonlu kişi anahtarı @istasyon taşır, 4300).
+export const takvimAnahtari = (k: TakvimKaynagi): string => `${k.tur}:${k.id}${k.tur === 'kisi' && k.istasyonId !== undefined ? `@${String(k.istasyonId)}` : ''}`;
 
 function araligiDenetle(a: TakvimAraligiGirdisi): number {
   const gun = gunFarki(a.baslangic, a.bitis);
@@ -461,7 +462,7 @@ async function takvimleriHesapla(db: Db, kaynaklar: readonly TakvimKaynagi[], ar
   // kendisi aynı takvimi verir, bir kez hesaplanır. Kişide izin ve son gün kişiye özeldir, ortak hesap yoktur.
   const ortakHesaplar = new Map<string, ReturnType<typeof hesapla>>();
   for (const k of kaynaklar) {
-    const anahtar = kaynakAnahtari(k);
+    const anahtar = takvimAnahtari(k);
     if (sonuc.has(anahtar)) continue;
     // Yer tutucu: haritanın sırası kaynakların sırasıdır.
     sonuc.set(anahtar, null);
@@ -569,7 +570,7 @@ async function izinGunleri(db: Db, kaynaklar: readonly TakvimKaynagi[], baslangi
 }
 
 export async function calismaTakvimi(db: Db, kaynak: TakvimKaynagi, aralik: TakvimAraligiGirdisi): Promise<KaynakTakvimi | null> {
-  return (await calismaTakvimleri(db, [kaynak], aralik)).get(kaynakAnahtari(kaynak)) ?? null;
+  return (await calismaTakvimleri(db, [kaynak], aralik)).get(takvimAnahtari(kaynak)) ?? null;
 }
 
 // GET /calisma-takvimi: kişi kaynağı izin günlerini gösterdiği için VR-27 ile süzülür. Plan, Arkon ve öteki modüller takvimi disari.ts'ten
@@ -592,7 +593,7 @@ async function kisiTakvimiDenetle(db: Db, kullanici: Kullanici, kisiId: number):
 // taşan kısım hariç; molalar ve planlı duruşlar düşülmüş (fazla mesai dahil). bitis o gün başlayan son vardiyanın bitişidir (gün kaydı o
 // ana kadar açık kalır); vardiya yoksa null. Kaynak iş merkezine bağlanamıyorsa null. calismaTakvimi değişmez: Plan ve Kapasite onu okur.
 export async function basladigiGunTakvimi(db: Db, kaynak: TakvimKaynagi, tarih: string): Promise<BasladigiGun | null> {
-  return (await basladigiGunTakvimleri(db, [kaynak], { baslangic: tarih, bitis: tarih })).get(kaynakAnahtari(kaynak))?.get(tarih) ?? null;
+  return (await basladigiGunTakvimleri(db, [kaynak], { baslangic: tarih, bitis: tarih })).get(takvimAnahtari(kaynak))?.get(tarih) ?? null;
 }
 
 // Toplu okuma (emek verimi ayı kişi x gün okur): anahtar `tur:id`, iç anahtar tarih; tek hesap turunda.
@@ -610,7 +611,7 @@ export async function gunlukMesai(db: Db, tarih: string): Promise<GunlukMesaiCev
   return {
     tarih,
     satirlar: personel.map((p) => {
-      const h = hesaplar.get(kaynakAnahtari({ tur: 'kisi', id: p.kisiId })) ?? null;
+      const h = hesaplar.get(takvimAnahtari({ tur: 'kisi', id: p.kisiId })) ?? null;
       const gun = h?.takvim.gunler[0];
       return {
         kisiId: p.kisiId, ad: p.ad, isMerkeziId: p.isMerkeziId, vardiyaId: p.vardiyaId,
