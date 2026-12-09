@@ -2089,6 +2089,16 @@ export function terminKalemleriOku(db: Db): Promise<TerminKalemiOkuma[]> {
       ORDER BY yil, sira, ksira`,
   );
 }
+// 4321 D2b: termin takibinin açık sipariş koşulu (Logo'da kapatılmamış, teslimi tamamlanmamış satırı olan); null: açık sipariş yok.
+export function acikSiparisNo(db: Db, talepId: string, teklifId: string): Promise<{ no: string | null } | null> {
+  return db.tek<{ no: string | null }>(
+    `SELECT coalesce(p.no, p.siparis_no) AS no
+       FROM satin_alma_siparis p JOIN satin_alma_talep t ON t.id = p.talep_id
+      WHERE p.talep_id = $1 AND p.teklif_id = $2 AND t.durum = 'siparis_verildi' AND p.logo_kapatma_durumu IS NULL
+        AND EXISTS (SELECT 1 FROM satin_alma_siparis_satiri s ${SIPARIS_SATIRI_TESLIMI}
+                     WHERE s.talep_id = p.talep_id AND s.teklif_id = p.teklif_id AND coalesce(m.toplam, 0) < s.miktar)`,
+    [talepId, teklifId]);
+}
 // 4321 a (D3): malzemenin açık talebini açan ve talep eden kişiler (termin takibiyle aynı açık koşulu; siparişte alternatif kart sayılır).
 export function ihtiyacTalepSahipleri(db: Db, nolar: readonly number[]): Promise<{ malzemeNo: number; kisiId: number }[]> {
   return db.sorgu<{ malzemeNo: number; kisiId: number }>(

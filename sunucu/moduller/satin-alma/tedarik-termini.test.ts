@@ -266,8 +266,12 @@ describe('satin-alma tedarik termini (533 a, gerçek PostgreSQL)', () => {
     await yaz([{ m: m4, t: '2099-03-01' }, { m: m5, t: '2099-03-01' }]);
     assert.deepEqual(await izler(), [{ m: m4, son: '2099-03-01', onceki: null }, { m: m5, son: '2099-03-01', onceki: null }]);
     assert.equal(await kayma(m4), null);
+    // D2 Test danışması: tarih değişince değişim anı yenilenir (bir saat geriye alınmış an ileri gelir).
+    await s.sorgu("UPDATE satin_alma_ihtiyac_izi SET degisim_zamani = now() - interval '1 hour'");
+    const eskiAn = (await s.tek<{ an: Date }>('SELECT degisim_zamani AS an FROM satin_alma_ihtiyac_izi WHERE malzeme_no = $1', [m4]))!.an;
     await yaz([{ m: m4, t: '2099-03-11' }, { m: m5, t: '2099-03-03' }]);
     assert.deepEqual(await izler(), [{ m: m4, son: '2099-03-11', onceki: '2099-03-01' }, { m: m5, son: '2099-03-03', onceki: '2099-03-01' }]);
+    assert.ok((await s.tek<{ an: Date }>('SELECT degisim_zamani AS an FROM satin_alma_ihtiyac_izi WHERE malzeme_no = $1', [m4]))!.an > eskiAn);
     assert.deepEqual([(await kayma(m4))?.gun, (await kayma(m4))?.onceki, await kayma(m5)], [10, '2099-03-01', null]);
     // Aynı tarihle ikinci yayın izi değiştirmez; okuma tabloya yazmaz.
     const once = await s.sorgu('SELECT * FROM satin_alma_ihtiyac_izi ORDER BY malzeme_no');
@@ -347,5 +351,52 @@ describe('satin-alma tedarik termini (533 a, gerçek PostgreSQL)', () => {
     assert.equal((await bildirimler()).length, sayi);
     await s.sorgu("DELETE FROM ayar WHERE anahtar = 'satin-alma.ihtiyac-kayma-gun'");
     await vt().tx((db) => planIhtiyaclariniYaz(db, []));
+  });
+
+  test('4321 D2b: firmaya erteleme notu talebin geçmişine yazılır; siparişin tarihi ve talebin sürümü değişmez; yalnız satın almayı yazan; kapanmış sipariş 404', async () => {
+    const s = ortam!.sahip;
+    const m7 = await kartAc('tt-kart-7', 'HM-SAT-00007', 80);
+    const [t, kl, tk, katalog] = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
+    await s.sorgu('INSERT INTO satin_alma_katalog (id, malzeme_no) VALUES ($1, $2)', [katalog, m7]);
+    await s.sorgu("INSERT INTO satin_alma_talep (id, yil, sira, baslik, talep_eden_kisi_id, acan_kisi_id, durum, ihtiyac_tarihi, iptal_nedeni) VALUES ($1, 2099, 79201, 'Deneme erteleme', $2, $2, 'siparis_verildi', NULL, '')", [t, yonetici.id]);
+    await s.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, katalog_id, miktar, birim) VALUES ($1, $2, 1, 'Deneme kalem', $3, '5', 'adet')", [t, kl, katalog]);
+    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, para_birimi, teklif_tarihi) VALUES ($1, $2, 'TRY', '2099-01-01')", [t, tk]);
+    await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, karar_tarihi) VALUES ($1, 'bolunmus', '2099-01-01')", [t]);
+    await s.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, beklenen_teslim, no) VALUES ($1, $2, '2099-01-20', 'SP-DEN-77')", [t, tk]);
+    await s.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, '5', 'adet')", [t, tk, kl]);
+    const durum = async () => s.tek<{ teslim: string; surum: number; notlar: string[] }>(
+      `SELECT to_char(p.beklenen_teslim, 'YYYY-MM-DD') AS teslim, t.surum,
+              coalesce((SELECT array_agg(h.metin ORDER BY h.zaman) FROM satin_alma_hareket h WHERE h.talep_id = t.id), '{}') AS notlar
+         FROM satin_alma_talep t JOIN satin_alma_siparis p ON p.talep_id = t.id WHERE t.id = $1`, [t]);
+    const once = (await durum())!;
+    const govde = { talepId: t, teklifId: tk, onerilenTarih: '2099-02-01', not: 'Teslimi ertelemeniz mümkün mü?' };
+    const yol = '/satin-alma-tedarik-terminleri/erteleme-notu';
+    const satinalmaci = await kisiKur('tt_erteleme', ['satin-alma.yaz', 'satin-alma.oku']);
+    const planci = await kisiKur('tt_erteleme_plan', ['plan.yaz', 'satin-alma.oku']);
+    const okuyucu = await kisiKur('tt_erteleme_oku', ['satin-alma.oku']);
+    for (const c of [planci, okuyucu]) assert.equal((await istek(c, 'POST', yol, govde)).statusCode, 403);
+    assert.equal((await istek(satinalmaci, 'POST', yol, { ...govde, not: '  ' })).statusCode, 400);
+    // Aynı istek kimliğiyle yinelenen gönderim (çift tıklama, yeniden deneme) notu ikinci kez yazmaz.
+    const kimlik = randomUUID();
+    const gonder = () => app.inject({ method: 'POST', url: `/api${yol}`, headers: { cookie: satinalmaci, 'istek-kimligi': kimlik }, payload: govde });
+    const r = await gonder();
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal((await gonder()).statusCode, 200);
+    const sonra = (await durum())!;
+    assert.deepEqual([sonra.teslim, sonra.surum], [once.teslim, once.surum]);
+    assert.deepEqual(sonra.notlar.slice(once.notlar.length), ['Firmaya erteleme notu (sipariş SP-DEN-77): Önerilen teslim 01.02.2099. Teslimi ertelemeniz mümkün mü?']);
+    // Başka teklifin siparişi açık sipariş değildir.
+    assert.equal((await istek(satinalmaci, 'POST', yol, { ...govde, teklifId: randomUUID() })).statusCode, 404);
+    // Her koşul tek başına ölçülür: teslim alınmış talep, Logo'da kapatılan sipariş, tamamı gelmiş sipariş açık değildir.
+    await s.sorgu("UPDATE satin_alma_talep SET durum = 'teslim_alindi' WHERE id = $1", [t]);
+    assert.equal((await istek(satinalmaci, 'POST', yol, govde)).statusCode, 404);
+    await s.sorgu("UPDATE satin_alma_talep SET durum = 'siparis_verildi' WHERE id = $1", [t]);
+    await s.sorgu("UPDATE satin_alma_siparis SET logo_gonderim_durumu = 'gonderildi', logo_gonderim_zamani = now(), logo_kayit_no = 'DEN-79201', logo_kapatma_durumu = 'bekliyor' WHERE talep_id = $1", [t]);
+    assert.equal((await istek(satinalmaci, 'POST', yol, govde)).statusCode, 404);
+    await s.sorgu('UPDATE satin_alma_siparis SET logo_kapatma_durumu = NULL WHERE talep_id = $1', [t]);
+    const satir = (await s.tek<{ id: number }>('SELECT id FROM satin_alma_siparis_satiri WHERE talep_id = $1', [t]))!.id;
+    await s.sorgu('INSERT INTO satin_alma_teslim (siparis_satiri_id, mal_kabul_satiri_id, miktar, kisi_id) VALUES ($1, 979201, 5, $2)', [satir, yonetici.id]);
+    assert.equal((await istek(satinalmaci, 'POST', yol, govde)).statusCode, 404);
+    assert.equal((await durum())!.notlar.length, once.notlar.length + 1);
   });
 });

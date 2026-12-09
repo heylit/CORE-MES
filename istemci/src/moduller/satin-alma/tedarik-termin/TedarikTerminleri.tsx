@@ -3,9 +3,10 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type { TALEP_DURUMLARI, TerminDurumu, TerminKarsilayani, TerminTakipSatiri } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
-  DurumKutusu, Dugme, FormPenceresi, Girdi, Menu, Pencere, Rozet, SayfaBasligi, SayiKarti, Secim, Sekmeler, Tablo, useBildirim, type MenuOgesi, type RozetTonu, type Sutun,
+  CokSatir, DurumKutusu, Dugme, FormPenceresi, Girdi, Menu, Pencere, Rozet, SayfaBasligi, SayiKarti, Secim, Sekmeler, Simge, Tablo, useBildirim, type MenuOgesi, type RozetTonu, type Sutun,
 } from '../../../ortak/arayuz/index.ts';
 import { ApiHatasi } from '../../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../../ortak/veri/istek-kimligi.ts';
 import { useForm } from '../../../ortak/veri/form.ts';
 import { useOturum } from '../../../ortak/veri/oturum.ts';
 import { tarihMetni, zamanMetni } from '../../../ortak/veri/zaman-metni.ts';
@@ -79,19 +80,24 @@ function durumRozeti(x: Satir) {
   const rozet = <Rozet ton={DURUM[x.durum].ton}>{durumAdi(x)}</Rozet>;
   return x.kayma ? <span className="sa-tt-durum">{rozet}{kaymaRozeti(x)}</span> : rozet;
 }
-// Arayüz 4321: 360'ta Durum sütunu ekran dışında kalır; erken ve kayma rozeti kalemin altında da görünür (geniş ekranda gizli).
-// Arayüz 4321 (2. tur): dar ekranda rozet değil tek satır kısa yazı; %130 yazıda rozet hücrede kelime ortasından kırılıyordu. Ton renkle,
-// tam metin ipucunda.
+// Arayüz 4321: dar ekranda (899 px altı) Durum sütunu ekran dışında kalır; sorunlu durum, erken ve kayma kalemin altında da görünür
+// (geniş ekranda gizli). Rozet değil tek satır kısa yazı (%130 yazıda rozet kelime ortasından kırılıyordu); tam metin ipucunda.
+// D2b: uyarı ve hata yalnız renkle ayrılmasın diye önünde simge var; kayma yazısı "İhtiyaç" diye başlar.
+const DARDA_DURUMLAR: readonly TerminDurumu[] = ['gecikti', 'gec_kaliyor', 'teslim_tarihi_yok', 'eksik', 'termin_bekleniyor', 'erken_geliyor'];
+function darParca(ton: RozetTonu | undefined, metin: string) {
+  const simgeli = ton === 'uyari' || ton === 'hata';
+  return <span data-ton={ton}>{simgeli && <Simge ad="alert" boyut="k" />}{metin}</span>;
+}
 function darEk(x: Satir) {
-  const erken = x.durum === 'erken_geliyor';
-  if (!erken && !x.kayma) return null;
+  const durum = DARDA_DURUMLAR.includes(x.durum);
   const k = x.kayma;
-  const tam = [erken ? durumAdi(x) : null, k ? `${kaymaAdi(k)} (önceki ihtiyaç tarihi ${tarihMetni(k.onceki)})` : null].filter(Boolean).join('; ');
+  if (!durum && !k) return null;
+  const tam = [durum ? durumAdi(x) : null, k ? `${kaymaAdi(k)} (önceki ihtiyaç tarihi ${tarihMetni(k.onceki)})` : null].filter(Boolean).join('; ');
   return (
     <span className="sa-tt-dar" title={tam}>
-      {erken && <span data-ton="bilgi">{durumAdi(x)}</span>}
-      {erken && k && ' · '}
-      {k && <span data-ton={k.gun > 0 ? 'bilgi' : 'uyari'}>{`${k.gun > 0 ? '+' : '-'}${String(Math.abs(k.gun))} gün`}</span>}
+      {durum && darParca(DURUM[x.durum].ton, durumAdi(x))}
+      {durum && k && ' · '}
+      {k && darParca(k.gun > 0 ? 'bilgi' : 'uyari', `İhtiyaç ${k.gun > 0 ? '+' : '-'}${String(Math.abs(k.gun))} gün`)}
     </span>
   );
 }
@@ -139,6 +145,31 @@ function TerminPenceresi({ x, kapat }: { x: Satir & { malzemeNo: number }; kapat
   );
 }
 
+// 4321 D2b: erken gelen siparişin firmasına erteleme sorulduğu not; talebin geçmişine yazılır, siparişin tarihi değişmez.
+type ErtelemeSatiri = { x: Satir; siparis: TerminKarsilayani & { teklifId: string } };
+function ErtelemePenceresi({ e, kapat }: { e: ErtelemeSatiri; kapat: () => void }) {
+  const { bildir } = useBildirim();
+  const { x, siparis } = e;
+  // Pencere başına tek kimlik: çift tıklama ya da hatadan sonra yeniden gönderim notu ikinci kez yazmaz.
+  const [istekKimligi] = useState(yeniIstekKimligi);
+  const form = useForm({
+    ilk: { onerilenTarih: x.gerekenTarih ?? '', not: `Teslimi ${gun(x.gerekenTarih)} tarihine ertelemeniz mümkün mü?` },
+    kaydet: (d) => tekrarKorumaliGonder((deneme) => cagri.post('/satin-alma-tedarik-terminleri/erteleme-notu', {
+      govde: { talepId: siparis.talepId, teklifId: siparis.teklifId, onerilenTarih: d.onerilenTarih === '' ? null : d.onerilenTarih, not: d.not.trim() }, ...deneme, ...SURE,
+    }), { istekKimligi }),
+    basarili: () => { bildir('tamam', 'Erteleme notu talebin geçmişine yazıldı.'); kapat(); },
+    hataIletisi: 'Kaydedilemedi; yeniden deneyin.',
+  });
+  return (
+    <FormPenceresi acik kapat={kapat} baslik={`Erteleme notu: ${x.kod ?? x.ad}`} form={form}>
+      <p>Sipariş <span className="mono">{siparis.siparisNo ?? siparis.talepNo}</span> {gun(siparis.tarih)} geliyor; plan {gun(x.gerekenTarih)} istiyor.
+        Not talebin geçmişine yazılır, siparişin teslim tarihi değişmez.</p>
+      <Girdi etiket="Önerilen teslim" type="date" {...form.alan('onerilenTarih')} />
+      <CokSatir etiket="Not" required maxLength={500} {...form.alan('not')} autoFocus />
+    </FormPenceresi>
+  );
+}
+
 function EmirPenceresi({ x, kapat }: { x: Satir; kapat: () => void }) {
   return (
     <Pencere acik kapat={kapat} baslik={`Emirler: ${x.kod ?? x.ad}`} alt={<Dugme onClick={kapat}>Kapat</Dugme>}>
@@ -170,6 +201,8 @@ export function TedarikTerminleri() {
   const [ara, araYaz] = useState('');
   const [termin, terminYaz] = useState<(Satir & { malzemeNo: number }) | null>(null);
   const [emir, emirYaz] = useState<Satir | null>(null);
+  const [erteleme, ertelemeYaz] = useState<ErtelemeSatiri | null>(null);
+  const ertelemeYazar = islemler.includes('satin-alma.yaz');
   const l = useQuery({ queryKey: ANAHTAR, queryFn: () => cagri.get('/satin-alma-tedarik-terminleri', SURE) });
   const takip = useMemo(() => l.data?.takip ?? [], [l.data]);
   const turlu = takip.filter((x) => tur === '' || x.tur === tur);
@@ -196,6 +229,12 @@ export function TedarikTerminleri() {
     if (x.tur === 'fason' && siparis) ogeler.push({ anahtar: 'siparis', baslik: 'Siparişe git', simge: 'truck', sec: () => { void git(talepAdresi(siparis)); } });
     if (ana?.anahtar !== 'talep' && talep) ogeler.push({ anahtar: 'talep', baslik: 'Talebe git', simge: 'file', sec: () => { void git(talepAdresi(talep)); } });
     if (ana?.anahtar !== 'termin' && terminGirer) ogeler.push({ anahtar: 'termin', baslik: 'Termin gir', simge: 'edit', sec: () => terminYaz({ ...x, malzemeNo }) });
+    // En erken gelen açık sipariş: erteleme en çok onda anlamlıdır.
+    const erkenSiparis = [...x.karsilayanlar].filter((k): k is TerminKarsilayani & { teklifId: string } => k.tur === 'siparis' && k.teklifId !== null && k.tarih !== null)
+      .sort((a, b) => (a.tarih ?? '').localeCompare(b.tarih ?? ''))[0];
+    if (ertelemeYazar && erkenSiparis && (x.durum === 'erken_geliyor' || (x.kayma?.gun ?? 0) > 0)) {
+      ogeler.push({ anahtar: 'erteleme', baslik: 'Firmaya erteleme notu', simge: 'clock', sec: () => ertelemeYaz({ x, siparis: erkenSiparis }) });
+    }
     if (x.emirler.length > 0) ogeler.push({ anahtar: 'emir', baslik: `Emirleri göster (${x.emirler.length})`, simge: 'list', sec: () => emirYaz(x) });
     return (
       <span className="sa-tt-islem">
@@ -254,6 +293,7 @@ export function TedarikTerminleri() {
           }} />}
       {termin && <TerminPenceresi key={termin.anahtar} x={termin} kapat={() => terminYaz(null)} />}
       {emir && <EmirPenceresi x={emir} kapat={() => emirYaz(null)} />}
+      {erteleme && <ErtelemePenceresi key={erteleme.x.anahtar} e={erteleme} kapat={() => ertelemeYaz(null)} />}
     </div>
   );
 }

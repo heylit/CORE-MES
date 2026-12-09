@@ -820,12 +820,17 @@ test('4321 D2: ihtiyaç kayması ileri artı, öne eksi; eşik dahil, eşik alt�
 
 test('4321 D2: termin takibi satırı kaymayı yalnız plan ihtiyacı olan malzemede taşır', () => {
   const satirlar = terminTakibi({
-    bugun: '2026-11-10', planlar: [{ malzemeNo: 4, miktar: '2', gerekenTarih: '2026-11-30', emirler: ['UE-1'] }], elleTerminler: [], kalemler: [],
+    // Malzeme 5'in planı yok ama açık talebi var: satırı oluşur, izi olsa da kayma taşımaz (D2 Test danışması).
+    bugun: '2026-11-10', planlar: [{ malzemeNo: 4, miktar: '2', gerekenTarih: '2026-11-30', emirler: ['UE-1'] }], elleTerminler: [],
+    kalemler: [{
+      kaynak: 'talep', talepId: 't5', talepNo: 'ST-5', talepDurumu: 'teklif_isteniyor', ihtiyacTarihi: '2026-11-30', kalemId: 'k5', ad: 'Pim', birim: 'adet',
+      miktar: '1', malzemeNo: 5, isEmriId: null, teklifId: null, siparisNo: null, beklenenTeslim: null,
+    }],
     kartlar: new Map([[4, { kod: 'HM-4', ad: 'Mil', birim: 'adet', tur: 'hammadde' }], [5, { kod: 'HM-5', ad: 'Pim', birim: 'adet', tur: 'hammadde' }]]),
     isEmirleri: new Map(), erkenEsikGun: 7, kaymaEsikGun: 3,
     izler: new Map([[4, { son: '2026-11-30', onceki: '2026-11-20', zaman: '2026-11-09T08:00:00.000Z' }], [5, { son: '2026-11-30', onceki: '2026-11-20', zaman: '2026-11-09T08:00:00.000Z' }]]),
   });
-  assert.deepEqual(satirlar.map((x) => [x.malzemeNo, x.kayma?.gun ?? null]), [[4, 10]]);
+  assert.deepEqual(satirlar.map((x) => [x.malzemeNo, x.kayma?.gun ?? null]).sort(), [[4, 10], [5, null]]);
 });
 
 // 2432: hatırlatmalar.

@@ -118,6 +118,7 @@ export const ILETILER = {
   tedarikciYok: 'Tedarikçi bulunamadı.',
   terminMalzemesiYok: 'Malzeme kartı bulunamadı.',
   terminVar: 'Bu malzemenin termini başka biri tarafından girildi; sayfayı yenileyin.',
+  ertelemeSiparisiYok: 'Açık sipariş bulunamadı; sipariş kapanmış ya da teslim alınmış olabilir.',
   katalogYok: 'Katalog kalemi bulunamadı.',
   yetkiYok: 'Bu değişiklik için yetkiniz yok.',
   gecisYok: 'Talep bu durumdan istenen duruma geçemez.',
@@ -1941,6 +1942,11 @@ export function ihtiyacKaymaBildirimleri(
   });
 }
 const gunAyYil = (t: string): string => `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}`;
+// 4321 D2b: talep geçmişindeki erteleme notu satırı.
+export function ertelemeNotuMetni(siparisNo: string | null, onerilenTarih: string | null, not: string): string {
+  const tarih = onerilenTarih === null ? '' : ` Önerilen teslim ${gunAyYil(onerilenTarih)}.`;
+  return `Firmaya erteleme notu (sipariş ${siparisNo ?? 'numarasız'}):${tarih} ${not}`;
+}
 export function ihtiyacKaymaMetni(malzeme: string, k: { gun: number; onceki: string; son: string }): { baslik: string; metin: string } {
   const yon = k.gun > 0 ? 'ileri' : 'öne';
   return {
