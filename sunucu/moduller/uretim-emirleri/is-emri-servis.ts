@@ -1557,12 +1557,21 @@ export async function partilereDagit(
 async function dagitimBaglari(
   db: Db, id: number, partiler: readonly { adet: number; teslim?: string | null | undefined; takvimId?: number | undefined }[],
 ): Promise<{ takvimId: number | null; termin: string | null; teslim: string | null }[]> {
-  const e = await kilitliUstEmir(db, id);
+  // Kilit sırası sipariş -> emir (Risk k1): sipariş onayı ve geri alma siparişi kilitleyip bağlı emrin teslimini yazar; Bölme önce emri
+  // kilitlerse ikisi birbirini bekler. Emir kilitsiz okunur, sipariş paylaşımlı kilitlenir, sonra emir kilitlenir ve kalemi yeniden denetlenir.
   const takvimli = partiler.flatMap((p) => (p.takvimId === undefined ? [] : [p.takvimId]));
   let satirlar = new Map<number, { adet: string; termin: string }>();
+  let kalem: number | null = null;
   if (takvimli.length > 0) {
-    if (e.siparisSatiriId === null) throw dogrulama(TAKVIM_SATIRI_YABANCI, 'partiler');
-    satirlar = new Map((await kalemTakviminiKilitle(db, e.siparisSatiriId)).map((t) => [t.id, t]));
+    const okunan = await s.ustEmirBul(db, id);
+    if (okunan === null) throw bulunamadi(EMIR_YOK);
+    kalem = okunan.siparisSatiriId;
+    if (kalem === null) throw dogrulama(TAKVIM_SATIRI_YABANCI, 'partiler');
+    satirlar = new Map((await kalemTakviminiKilitle(db, kalem)).map((t) => [t.id, t]));
+  }
+  const e = await kilitliUstEmir(db, id);
+  if (takvimli.length > 0) {
+    if (e.siparisSatiriId !== kalem) throw eskiSurum();
     const ihlal = takvimBagiIhlali(partiler, satirlar, await s.emreBagliTakvimSatirlari(db, takvimli));
     if (ihlal !== null) throw ihlal === TAKVIM_SATIRI_BAGLI ? cakisma(ihlal) : dogrulama(ihlal, 'partiler');
   }

@@ -260,7 +260,7 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     assert.equal((await takvimPartileri(ana.id)).partiler.length, 2);
   });
 
-  test('4323 D3b sıra (Risk n1): kalem takvimi değişirken Bölme bekler, değişen satırı okur; eski adetle bağlanmaz', async () => {
+  test('4323 D3b sıra (Risk n1, k1): kalem takvimi değişirken Bölme emri kilitlemeden sipariş kilidini bekler, değişen satırı okur; eski adetle bağlanmaz', async () => {
     const { s, ana } = await dagitilmamis([['4', '2027-01-10'], ['6', '2027-01-20']]);
     const [t1, t2] = s.takvim[0]!;
     let bolme: ReturnType<typeof dagit> | undefined;
@@ -282,6 +282,8 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
         if (tur > 400) throw new Error('Bölme sipariş kilidini beklemedi');
         await new Promise((bitti) => setTimeout(bitti, 10));
       }
+      // Risk k1: sipariş onayı gibi bu işlem de sipariş kilidinin altında emre yazar; Bölme emri kilitlememiş olmalı (yoksa kilitlenme döngüsü).
+      await db.sorgu('SELECT id FROM uretim_emri WHERE id = $1 FOR UPDATE NOWAIT', [ana.id]);
     });
     const r = await bolme!;
     assert.equal(r.statusCode, 400, r.body);
