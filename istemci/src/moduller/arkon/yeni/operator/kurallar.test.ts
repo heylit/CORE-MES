@@ -7,6 +7,7 @@ import {
   uzakKendiligindenAcilir, sekmeKarari,
   isBasladiMi, basladiIletisi, sahaDevriIletisi,
   numuneBildirimi, bildirimGorevi, pencereBildirimleri, hazirlikMetni, hazirlikYarimdanAz,
+  mobilGorunumler, telefonSekmeleri,
 } from './kurallar.ts';
 import type { Is, KontrolTakvimi } from './tipler.ts';
 
@@ -354,5 +355,26 @@ describe('operatör hazırlığı sayacı (4272-1, Test B2)', () => {
     const o = is({ state: 'done' });
     expect(siradakiGorev(o, kontrolTakvimi(o, 0, 0), is({ no: 'IE-2', part: 'ORN', hazirlik: { x: 0, y: 0 } }), undefined, 0)?.d).toBe('IE-2 · ORN');
     expect(siradakiGorev(o, kontrolTakvimi(o, 0, 0), is({ no: 'IE-2', part: 'ORN', hazirlik: { x: 1, y: 4 } }), undefined, 0)?.d).toBe('IE-2 · ORN · hazırlık 1/4');
+  });
+});
+
+// 4294 (sürüm 3 a): telefonda alt sekmeler sabit dört; Daha kalan görünümleri taşır, Üretim (tam ekran iş) ikisinde de yok.
+describe('telefon sekmeleri', () => {
+  const D: KontrolTakvimi = { due: [], next: null, who: {}, why: {} };
+  const tum = (ozet: boolean, panel: boolean) => {
+    const l = mobilGorunumler(is(), ozet, panel, 'Tur', 'gauge', D, 2);
+    l.splice(l.findIndex((x) => x.id === 'steps'), 0, { id: 'tl', l: 'Talimat', simge: 'flag', n: null });
+    return l;
+  };
+  it.each([[false, false], [true, false], [false, true], [true, true]])('özetim %s, tur paneli %s', (ozet, panel) => {
+    const { sekmeler, daha } = telefonSekmeleri(tum(ozet, panel), 0);
+    expect(sekmeler.map((x) => x.l)).toEqual(['İşler', 'Rota', 'Bildirimler', 'Daha']);
+    expect(daha.map((x) => x.id)).toEqual([...(ozet ? ['ozet'] : []), ...(panel ? ['st'] : ['draw']), 'tl', 'ana']);
+    expect(daha.some((x) => x.id === 'prod' || x.id === 'queue' || x.id === 'steps')).toBe(false);
+  });
+  it.each([[0, null], [2, 2]] as const)('bildirim sayısı %s -> rozet %s; İşler rozeti yeni iş sayısı', (n, rozet) => {
+    const { sekmeler } = telefonSekmeleri(tum(false, false), n);
+    expect(sekmeler.find((x) => x.id === 'bild')?.n).toBe(rozet);
+    expect(sekmeler.find((x) => x.id === 'queue')?.n).toBe(2);
   });
 });

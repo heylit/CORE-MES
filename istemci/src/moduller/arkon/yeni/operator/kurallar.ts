@@ -523,6 +523,23 @@ export function mobilGorunumler(
   return l;
 }
 
+// 4294 (sürüm 3 a): telefon ve dik tablette alt sekmeler İşler, Rota, Bildirimler, Daha. Tam ekran iş (Üretim) sekme değildir, şimdiki iş
+// çubuğundan açılır; Daha penceresi kalan görünümleri (Özetim, tur paneli, Resim ya da Ölçüler, Talimat, Analiz) gelen sırayla taşır.
+// Rozet yalnız sayı varken: İşler açılmamış yeni iş (ekrandaki iş hariç, çağıran sayar), Bildirimler işin bildirim satırı sayısı.
+export interface TelefonSekmesi { id: 'queue' | 'steps' | 'bild' | 'daha'; l: string; simge: SimgeAdi; n: number | null }
+export function telefonSekmeleri(tum: readonly EkranSekmesi[], bildirimSayisi: number): { sekmeler: TelefonSekmesi[]; daha: EkranSekmesi[] } {
+  const isler = tum.find((x) => x.id === 'queue');
+  return {
+    sekmeler: [
+      { id: 'queue', l: 'İşler', simge: 'list', n: isler?.n || null },
+      { id: 'steps', l: 'Rota', simge: 'route', n: null },
+      { id: 'bild', l: 'Bildirimler', simge: 'bell', n: bildirimSayisi > 0 ? bildirimSayisi : null },
+      { id: 'daha', l: 'Daha', simge: 'grid', n: null },
+    ],
+    daha: tum.filter((x) => x.id !== 'prod' && x.id !== 'queue' && x.id !== 'steps'),
+  };
+}
+
 // Telefondaki ölçü listesi: operatörün ölçtüğü noktalar önce, onların içinde sırası gelenler (kontrol takvimi) önce; kalitenin ölçtüğü
 // noktalar salt okunur görünür. Sıra kontrol planı numarasıyla bozulmaz.
 export interface OlcuSatiri { b: PlanItem; operator: boolean; sirada: boolean; olcum: Meas | null }
