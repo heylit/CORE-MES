@@ -22,7 +22,7 @@ import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
-  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, TAKVIM_BAGLI_SATIR, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, silinenBagliTakvimReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
 } from './kurallar.ts';
 import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
@@ -51,11 +51,6 @@ async function kalemTakvimleri(db: Db, satirIdleri: number[]): Promise<Map<numbe
 }
 
 const takvimCevabi = (l: readonly sorgular.TakvimSatiri[] | undefined) => (l ?? []).map((t) => ({ id: t.id, sira: t.sira, adet: t.adet, termin: t.termin }));
-
-// 4323 a: emre bağlı takvim satırı silinemez; FK metni yerine kullanıcının yapacağını söyleyen ileti.
-const TAKVIM_KISITLARI = {
-  uretim_emri_siparis_takvim: { ileti: TAKVIM_BAGLI_SATIR, alan: 'satirlar' },
-} as const;
 
 async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
   const adlar = await firmaAdlari(db, satirlar.map((s) => s.firma_id));
@@ -252,6 +247,9 @@ export async function siparisGuncelle(
     const bagliTakvim = bagliTakvimReddi(takvim, await emreBagliTakvimSatirlari(db, takvim.map((t) => t.id)), satirlar);
     if (bagliTakvim !== null) throw new UygulamaHatasi('CAKISMA', bagliTakvim.mesaj, { alan: bagliTakvim.alan });
   }
+  const silinecek = [...(await kalemTakvimleri(db, kayitlilar.flatMap((k) => (kilitli.has(k.id) ? [] : [k.id])))).values()].flat();
+  const silinenBagli = silinenBagliTakvimReddi(silinecek, await emreBagliTakvimSatirlari(db, silinecek.map((t) => t.id)), satirlar);
+  if (silinenBagli !== null) throw new UygulamaHatasi('CAKISMA', silinenBagli.mesaj, { alan: silinenBagli.alan });
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)));
   await kisitKorumali(KISITLAR, () => surumluGuncelle({
@@ -259,7 +257,7 @@ export async function siparisGuncelle(
     varMi: () => sorgular.siparisVarMi(db, id),
     bulunamadiIletisi: SIPARIS_YOK,
   }));
-  await kisitKorumali(TAKVIM_KISITLARI, () => sorgular.kalemleriYaz(db, id, denetli, kilitli));
+  await sorgular.kalemleriYaz(db, id, denetli, kilitli);
   await siparisDegistiBildir(db, { siparisId: id, kullanici });
   return siparisAyrintisi(db, id);
 }
@@ -506,10 +504,21 @@ export async function satinAlinacakKalemler(db: Db): Promise<SatinAlinacakKalem[
   return (await sorgular.satinAlinacakKalemler(db)).map(emirsizKalem);
 }
 // 3429-3 F4: sevkiyatın emirsiz kalem adayları ("Stoktan" ve "Satın al"); emri olmadığı için sevk siparişe kalemden bağlanır.
-export interface SevkEdilecekKalem extends SatinAlinacakKalem { karsilama: 'stok' | 'satin-al' }
-export async function sevkEdilecekKalemler(db: Db, idler: readonly number[] | null = null): Promise<SevkEdilecekKalem[]> {
-  return (await sorgular.emirsizKalemler(db, ['stok', 'satin-al'], idler)).map((k) => ({ ...emirsizKalem(k), karsilama: k.karsilama }));
+// 4323 D4a: takvimli kalemin teslim satırları sırasıyla (takvimsizde boş); sevkiyat adayı satır başınadır.
+export interface SevkEdilecekKalem extends SatinAlinacakKalem {
+  karsilama: 'stok' | 'satin-al';
+  takvim: { id: number; adet: string; termin: string }[];
 }
+export async function sevkEdilecekKalemler(db: Db, idler: readonly number[] | null = null): Promise<SevkEdilecekKalem[]> {
+  const kalemler = await sorgular.emirsizKalemler(db, ['stok', 'satin-al'], idler);
+  const takvimler = await kalemTakvimleri(db, kalemler.map((k) => k.id));
+  return kalemler.map((k) => ({
+    ...emirsizKalem(k), karsilama: k.karsilama, takvim: (takvimler.get(k.id) ?? []).map((t) => ({ id: t.id, adet: t.adet, termin: t.termin })),
+  }));
+}
+// 4323 D4a: takvim satırının kalemi (sevkiyat "takvim:<satır>" adayını açarken); satır yoksa null.
+export const takvimSatirininKalemi = sorgular.takvimSatirininKalemi;
+export const kalemTakviminiKilitle = sorgular.kalemTakviminiKilitle;
 
 export const siparisOzeti = async (db: Db): Promise<SiparisOzetiCevabi> =>
   sorgular.siparisOzetiSay(db, YAKLASAN_TERMIN_GUN, SIPARIS_OZETI_AY, await denemeIsaretliKimlikler(db, 'siparis'));

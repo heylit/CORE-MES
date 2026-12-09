@@ -39,19 +39,27 @@ export function BitisBagi({ proje, yazabilir }: { proje: Proje; yazabilir: boole
   );
 }
 
+// 4323 D4b: teslim takvimi satırına bağlı parti satırın termininden, öteki emir kalemin termininden ölçülür.
+const takvimSatiri = (kalem: ProjeSiparisKalemi, e: AdimliEmirOzeti) =>
+  (e.siparisTakvimId === null || e.siparisTakvimId === undefined ? null : kalem.takvim?.find((t) => t.id === e.siparisTakvimId) ?? null);
+const takvimli = (k: ProjeSiparisKalemi) => (k.takvim !== undefined && k.takvim.length >= 2 ? k.takvim : null);
+
 function KalemEmirleri({ kalem, emirler }: { kalem: ProjeSiparisKalemi; emirler: AdimliEmirOzeti[] }) {
   if (emirler.length === 0) return <span className="tc-prj-soluk">Emir yok</span>;
   return (
     <ul className="tc-prj-kalem-emirleri">
-      {emirler.map((e) => (
-        <li key={e.id}>
-          <Link to={`/uretim-emirleri?ara=${encodeURIComponent(e.emirNo)}`}>{e.emirNo}</Link>
-          {e.emirTuru !== undefined && <span className="tc-prj-soluk">{EMIR_TURU_ADLARI[e.emirTuru]}</span>}
-          <span className="tc-prj-soluk">{e.adet} ad · teslim {tarihMetni(e.teslim)}</span>
-          <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet>
-          {e.teslim !== null && e.teslim !== kalem.termin && <Rozet ton="uyari" gorunum="cizgi">Teslim termin dışı</Rozet>}
-        </li>
-      ))}
+      {emirler.map((e) => {
+        const satir = takvimSatiri(kalem, e);
+        return (
+          <li key={e.id}>
+            <Link to={`/uretim-emirleri?ara=${encodeURIComponent(e.emirNo)}`}>{e.emirNo}</Link>
+            {e.emirTuru !== undefined && <span className="tc-prj-soluk">{EMIR_TURU_ADLARI[e.emirTuru]}</span>}
+            <span className="tc-prj-soluk">{`${String(e.adet)} ad · teslim ${tarihMetni(e.teslim)}${satir === null ? '' : ` · teslim satırı ${String(satir.sira)}`}`}</span>
+            <Rozet ton={EMIR_DURUMU[e.durum].ton}>{EMIR_DURUMU[e.durum].etiket}</Rozet>
+            {e.teslim !== null && e.teslim !== (satir?.termin ?? kalem.termin) && <Rozet ton="uyari" gorunum="cizgi">Teslim termin dışı</Rozet>}
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -149,9 +157,17 @@ export function ProjeKalemleri({ proje, emirleriGorur, yazabilir }: { proje: Pro
     {
       anahtar: 'termin', baslik: 'Termin',
       hucre: (k) => (
-        <span className="tc-prj-bag">
-          <span className="tc-prj-tarih">{tarihMetni(k.termin)}</span>
-          {k.terminElle ? <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Sipariş termini</Rozet>}
+        <span className="tc-prj-termin">
+          <span className="tc-prj-bag">
+            <span className="tc-prj-tarih">{tarihMetni(k.termin)}</span>
+            {takvimli(k) !== null ? <Rozet ton="bilgi" gorunum="cizgi">{`${String(takvimli(k)!.length)} teslim`}</Rozet>
+              : k.terminElle ? <Rozet ton="uyari" gorunum="cizgi">Elle</Rozet> : <Rozet ton="pasif" gorunum="cizgi">Sipariş termini</Rozet>}
+          </span>
+          {takvimli(k) !== null && (
+            <ul className="tc-prj-takvim" aria-label={`Kalem ${String(k.sira)} teslim takvimi`}>
+              {takvimli(k)!.map((t) => <li key={t.id}>{`${String(t.sira)}. ${[miktarMetni(t.adet), k.birim].filter(Boolean).join(' ')} · ${tarihMetni(t.termin)}`}</li>)}
+            </ul>
+          )}
         </span>
       ),
     },

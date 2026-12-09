@@ -107,6 +107,61 @@ describe('4282 D5 partilere tam dağıtım ekranı', () => {
     expect(within(ayrinti).getByLabelText('Ana emirde kalan', { selector: 'input' })).toBeTruthy();
   });
 
+  it('4323 D3b: siparişin teslim takvimi varsayılan partilerdir (adet ve teslim satırdan, bağlı); farklı teslim bağsız, adedi değişen partinin bağı kalkar; gövde teslim ve satırı taşır', async () => {
+    const istekler = sunucuKur(YONETICI, {
+      durum: ucAdimli(),
+      yazmalar: {
+        'GET /adimli-emirler/61': () => json(200, { emir: emir61 }),
+        'GET /adimli-emirler/61/takvim-partileri': () => json(200, { partiler: [{ takvimId: 31, adet: 4, termin: '2027-01-10' }, { takvimId: 32, adet: 6, termin: '2027-01-20' }] }),
+        [`POST ${DAGIT}`]: () => json(200, { emir: emir61, altEmirIdleri: [62, 63], ayriEmirIdleri: [], anaIptal: false }),
+      },
+    });
+    const ayrinti = await sayfa();
+    fireEvent.click(within(ayrinti).getByRole('button', { name: 'UE-0001 işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Böl (parti ya da kol)' }));
+    await waitFor(() => { expect(adetler(ayrinti)).toEqual(['4', '6']); });
+    const teslim = (n: number) => within(ayrinti).getByLabelText(`Parti ${String(n)} teslim`, { selector: 'input' }) as HTMLInputElement;
+    expect([teslim(1).value, teslim(2).value]).toEqual(['2027-01-10', '2027-01-20']);
+    expect(within(ayrinti).getByText(/Partiler siparişin teslim takviminden geldi/)).toBeTruthy();
+    expect(within(ayrinti).getByText('Teslim satırı 1, 10.01.2027')).toBeTruthy();
+    fireEvent.change(teslim(2), { target: { value: '2027-01-18' } });
+    expect(within(ayrinti).getByText('Satırın termini 20.01.2027; bu tarihle bağsız açılır')).toBeTruthy();
+    fireEvent.click(gonder(ayrinti));
+    await waitFor(() => { expect(dagitim(istekler)).toHaveLength(1); });
+    expect(dagitim(istekler)[0]?.govde).toEqual({ surum: 1, partiler: [{ adet: 4, teslim: '2027-01-10', takvimId: 31 }, { adet: 6, teslim: '2027-01-18', takvimId: 32 }] });
+  });
+
+  it('4323 D3b: adedi değişen partinin satır bağı kalkar; "Teslim takviminden doldur" geri getirir, hızlı doldurma bağları kaldırır; takvimsiz emirde düğme yok, boş teslim ana emrinki', async () => {
+    const { ayrinti } = await partiPaneli();
+    expect(within(ayrinti).queryByRole('button', { name: 'Teslim takviminden doldur' })).toBeNull();
+    expect(within(ayrinti).getAllByText(/^Boşsa ana emrin teslimi/).length).toBe(2);
+    cleanup();
+    sunucuKur(YONETICI, {
+      durum: ucAdimli(),
+      yazmalar: {
+        'GET /adimli-emirler/61': () => json(200, { emir: emir61 }),
+        'GET /adimli-emirler/61/takvim-partileri': () => json(200, { partiler: [{ takvimId: 31, adet: 4, termin: '2027-01-10' }, { takvimId: 32, adet: 6, termin: '2027-01-20' }] }),
+      },
+    });
+    const b = await sayfa();
+    fireEvent.click(within(b).getByRole('button', { name: 'UE-0001 işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Böl (parti ya da kol)' }));
+    await waitFor(() => { expect(adetler(b)).toEqual(['4', '6']); });
+    fireEvent.change(within(b).getByLabelText('Parti 1', { selector: 'input' }), { target: { value: '3' } });
+    expect(within(b).queryByText('Teslim satırı 1, 10.01.2027')).toBeNull();
+    fireEvent.click(within(b).getByRole('button', { name: 'Teslim takviminden doldur' }));
+    expect(adetler(b)).toEqual(['4', '6']);
+    expect(within(b).getByText('Teslim satırı 1, 10.01.2027')).toBeTruthy();
+    // Hızlı doldurma satır bağlarını kaldırır (adetler satırlardan gelmez); bağlı partinin teslimi de boşa döner.
+    const kutu = within(b).getByRole('group', { name: 'Hızlı doldur' });
+    fireEvent.change(within(kutu).getByLabelText('Parti sayısı', { selector: 'input' }), { target: { value: '2' } });
+    fireEvent.click(within(kutu).getByRole('button', { name: 'Doldur' }));
+    expect(adetler(b)).toEqual(['5', '5']);
+    expect(within(b).queryByText(/^Teslim satırı/)).toBeNull();
+    expect(within(b).queryByText(/Partiler siparişin teslim takviminden geldi/)).toBeNull();
+    expect((within(b).getByLabelText('Parti 1 teslim', { selector: 'input' }) as HTMLInputElement).value).toBe('');
+  });
+
   const ustKayitli = () => {
     const d = ucAdimli();
     const ana = d.emirler!.orders[0]!;

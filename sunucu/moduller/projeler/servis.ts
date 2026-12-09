@@ -191,6 +191,7 @@ export async function projeSiparisKalemleri(db: Db, id: number): Promise<ProjeSi
       kalemler: s.satirlar.map((k) => ({
         id: k.id, sira: k.sira, malzemeNo: k.malzemeNo, malzemeKodu: k.malzemeKodu, malzemeAdi: k.malzemeAdi, birim: k.birim, miktar: k.miktar,
         termin: k.termin ?? s.termin, terminElle: k.termin !== null, partiler: k.partiler,
+        takvim: (k.teslimTakvimi ?? []).map((t) => ({ id: t.id, sira: t.sira, adet: t.adet, termin: t.termin })),
       })),
     });
   }

@@ -5,7 +5,10 @@ import { Dugme, Girdi, Menu, OnayPenceresi, Rozet, Secim, Simge, Tablo, type Men
 import { miktar, sayi, tarih, YOK, zaman } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { RR_ANAHTARI, useRrBaglami, type RrDurumu } from '../veri.ts';
-import { AdimSeridi, altEmirRotalari, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, EK_TURLERI, partiRotasiReddi, type BolmeDurumu, type PartiRotaKaynagi } from './Bolme.tsx';
+import {
+  AdimSeridi, altEmirRotalari, altEmirTeslimleri, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, EK_TURLERI, partiRotasiReddi, takvimliBolme, type BolmeDurumu,
+  type PartiRotaKaynagi,
+} from './Bolme.tsx';
 import type { useEmirKomutu } from './komut.ts';
 import { EkAdimPaneli, type EkYeri } from './EkAdim.tsx';
 import { EmirTuruPaneli } from './EmirTuru.tsx';
@@ -23,6 +26,7 @@ import {
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { IhtiyacSatinAlma, MalzemeIhtiyaciCevabi, MalzemeIhtiyaciSatiri } from '#paylasilan/sozlesme/recete-rota.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
+import type { TakvimPartileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { planMetni, tamponRozeti, turAdi, type TamponRozeti } from './gorunum.ts';
 import { seriRotasiNotu } from './kurallar.ts';
 import type { AdimTablosuYuvasi, TabloSatiri } from '../../../uretim-emirleri/disari.ts';
@@ -260,6 +264,20 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
 }) {
   const [bolme, setBolme] = useState<BolmeDurumu>(bosBolme(false));
   const yonlen = useNavigate();
+  // 4323 D3b: siparişten gelen emrin teslim takvimi Bölme'nin varsayılan partileridir; panel açılınca bir kez doldurulur, vazgeçince sıfırlanır.
+  const takvimSorgusu = useQuery({
+    queryKey: [...RR_ANAHTARI, 'takvim-partileri', o.id, o.surum] as const,
+    enabled: islem === 'bol' && o.ustKayit !== true,
+    queryFn: () => api.get<TakvimPartileriCevabi>(`/adimli-emirler/${String(o.id)}/takvim-partileri`),
+    retry: false,
+  });
+  const takvim = takvimSorgusu.data?.partiler ?? [];
+  const [takvimUygulandi, setTakvimUygulandi] = useState(false);
+  if (islem === 'bol' && !takvimUygulandi && takvim.length > 0 && bolme.tur === null) {
+    setTakvimUygulandi(true);
+    setBolme(takvimliBolme(takvim));
+  }
+  const bolmeKapat = () => { setBolme(bosBolme(false)); setTakvimUygulandi(false); islemKapat(); };
   // 3296-2 a: ürünün rotaları (yeni emir formuyla aynı önbellek); bölmede partinin türünün rotası buradan okunur, okunamazsa çizilmez.
   const urunNo = Number(o.itemId);
   const urunRotalari = useQuery({
@@ -309,11 +327,12 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
     }));
     const turler = altEmirTurleri(bolme, r.siralar, o.tur);
     const rotalar = altEmirRotalari(bolme, r.siralar);
+    const teslimler = altEmirTeslimleri(bolme, r.siralar);
     const turu = (i: number) => { const t = turler[i]; return t === undefined ? {} : { emirTuru: t }; };
     if (bolme.tur === 'kol') {
       const c = await komut.calistir('emir-bol', { id: o.id, adet: r.partiler[0], kolN: bolme.n, kolM: bolme.m, surum: o.surum, ekAdimlar, ...turu(0) },
         `Kol ${sayi(r.partiler[0])} adetle ${String(bolme.n)}. adımdan sonra ayrıldı, ${String(bolme.m)}. adımda ${o.no} emrine yeniden bağlanır.`);
-      if (c.tamam) { setBolme(bosBolme(false)); islemKapat(); }
+      if (c.tamam) bolmeKapat();
       return;
     }
     if (r.engel !== null) { komut.bildir('hata', r.engel); return; }
@@ -322,7 +341,7 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
     // rotalı partinin alanının altında gösterilir.
     const partiler = r.partiler.map((adet, i) => {
       const rotaId = rotalar[i];
-      return { adet, ...turu(i), ...(rotaId === undefined ? {} : { rotaId }) };
+      return { adet, ...turu(i), ...(rotaId === undefined ? {} : { rotaId }), ...teslimler[i] };
     });
     const c = await komut.calistir('emir-partilere-dagit', { id: o.id, surum: o.surum, partiler });
     if (!c.tamam) {
@@ -333,8 +352,7 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
       }
       return;
     }
-    setBolme(bosBolme(false));
-    islemKapat();
+    bolmeKapat();
     komut.bildir('tamam', `${o.no} ${String(r.partiler.length)} partiye dağıtıldı${hedef.islenen > 0 ? `; sayılmış ${sayi(hedef.islenen)} adet ana emirde kalır` : '; ana emir partilerin üst kaydı oldu'}.`);
   };
 
@@ -404,8 +422,8 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
           <h4>Böl</h4>
           <BolmePaneli
             yeni={false} anaTur={o.tur} girdi={girdi} adimlar={adimlar} baslamis={baslamis} opdefs={d.opdefs} istasyonlar={d.stations} deger={bolme} degistir={setBolme}
-            gonder={() => { void bol(); }} vazgec={() => { setBolme(bosBolme(false)); islemKapat(); }} mesgul={komut.mesgul}
-            rota={rotaKaynagi}
+            gonder={() => { void bol(); }} vazgec={bolmeKapat} mesgul={komut.mesgul}
+            rota={rotaKaynagi} anaTeslim={o.due ?? null} takvim={takvim}
             yeniEmirAc={(t, adet, rotaId) => { void yonlen(`/uretim-emirleri?${new URLSearchParams({ yeni: '1', urun: o.itemId, tur: t, adet, ...(rotaId === null ? {} : { rota: String(rotaId) }) }).toString()}`); }}
           />
         </div>

@@ -91,6 +91,8 @@ button.tc-prj-pano-kart { cursor: pointer; }
 .tc-prj-logo-kod { font-family: var(--font-mono); user-select: all; }
 .tc-prj-logo-not { color: var(--muted); }
 .tc-prj-bag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0; }
+.tc-prj-termin { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-prj-takvim { margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: var(--yazi-s); }
 .tc-prj-tarih { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .tc-prj-parti-cipleri { display: flex; flex-wrap: wrap; gap: var(--b-1); }
 .tc-prj-kalem-emirleri { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--b-1); }

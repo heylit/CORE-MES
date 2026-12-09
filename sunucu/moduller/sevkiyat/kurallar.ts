@@ -621,3 +621,31 @@ export function kalemsizIsDurumu(durum: 'havuzda' | 'planlandi' | 'yolda' | 'tam
   return durum === 'havuzda' ? 'planda' : durum === 'planlandi' ? 'aracta' : durum;
 }
 export const gunPlaniDurumu = (p: { var: boolean; onayli: boolean }): HaftaPlani => (!p.var ? 'yok' : p.onayli ? 'onayli' : 'taslak');
+
+// 4323 D4a: emirsiz satış kaleminin sevke kalanı. Takvimsiz kalemde tek aday (kalem miktarı - açık sevk kalemleri). Takvimli kalemde aday
+// satır başınadır: satıra bağlı açık kalemler o satırdan, satırsız (göç öncesi ya da satırı silinmiş) kalemler en erken satırlardan düşülür.
+// Satır kalanı eksiye inmez (Risk n2: satır adedi bağlı kalemlerin altına inmiş olabilir) ve adaylar toplamı kalemin kalanını geçmez.
+export interface SevkKalani { takvimId: number | null; sira: number | null; termin: string; kalan: number }
+export function sevkKalanlari(
+  kalem: { miktar: string; termin: string; takvim: readonly { id: number; adet: string; termin: string }[] },
+  acilan: readonly { takvimId: number | null; adet: number }[],
+): SevkKalani[] {
+  const yuvarla = (x: number): number => Math.round(x * 10_000) / 10_000;
+  const toplam = (l: readonly { adet: number }[]): number => l.reduce((t, a) => t + a.adet, 0);
+  let butce = Number(kalem.miktar) - toplam(acilan);
+  if (kalem.takvim.length === 0) return butce > 1e-9 ? [{ takvimId: null, sira: null, termin: kalem.termin, kalan: yuvarla(butce) }] : [];
+  const kimlikler = new Set(kalem.takvim.map((t) => t.id));
+  let satirsiz = toplam(acilan.filter((a) => a.takvimId === null || !kimlikler.has(a.takvimId)));
+  const sirali = kalem.takvim.map((t, i) => ({ ...t, sira: i + 1 })).sort((a, b) => a.termin.localeCompare(b.termin) || a.sira - b.sira);
+  const sonuc: SevkKalani[] = [];
+  for (const t of sirali) {
+    let kalan = Math.max(Number(t.adet) - toplam(acilan.filter((a) => a.takvimId === t.id)), 0);
+    const dus = Math.min(kalan, satirsiz);
+    kalan -= dus;
+    satirsiz -= dus;
+    kalan = Math.min(kalan, Math.max(butce, 0));
+    butce -= kalan;
+    if (kalan > 1e-9) sonuc.push({ takvimId: t.id, sira: t.sira, termin: t.termin, kalan: yuvarla(kalan) });
+  }
+  return sonuc;
+}

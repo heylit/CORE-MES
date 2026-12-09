@@ -121,3 +121,32 @@ export const yetkiEksikIletisi = (eksik: readonly string[]): string =>
   `Sipariş onaylanınca proje ve üretim emri açılır; bunun için şu yetkiler gerekir: ${eksik.join(', ')}. Yetkili biri onaylamalı.`;
 export const PROJE_KODU_GECERSIZ = 'Proje numarasında yalnız harf (A-Z), rakam, nokta ve alt çizgi olabilir; en çok 24 karakter.';
 export const PROJE_KODU_KULLANILIYOR = 'Bu proje numarası kullanılıyor; başka bir numara yazın.';
+
+// 4323 D3b: Bölme penceresinin varsayılanı onaydaki dağıtımla aynıdır (takvimDagitimi); satırlardan biri açık emre bağlıysa (dağıtılmış ya da
+// elle bağlanmış) varsayılan yoktur, kullanıcı partileri kendisi girer.
+export function takvimVarsayilani(takvim: readonly AcilisTakvimSatiri[], bagli: ReadonlySet<number>): TakvimPartisi[] {
+  const d = takvimDagitimi(takvim);
+  return d === null || 'ihlal' in d || takvim.some((t) => bagli.has(t.id)) ? [] : d.partiler;
+}
+
+// 4323 D3b: takvim satırına bağlanacak parti emrin sipariş kaleminin satırına, satırın adediyle bağlanır; satır bir partiye bir kez ve açık
+// emre bağlı değilse. Parti teslimi verilmezse satırın terminidir.
+export const TAKVIM_SATIRI_YABANCI = 'Teslim satırı bu emrin sipariş kaleminin değil; Bölme penceresini yeniden açın.';
+export const TAKVIM_SATIRI_BAGLI = 'Bu teslim satırına açık bir emir bağlı; satırı seçmeden dağıtın.';
+export const TAKVIM_SATIRI_IKI_KEZ = 'Aynı teslim satırı iki partiye bağlanamaz.';
+export const takvimAdediFarkli = (parti: number): string => `Parti ${String(parti)} adedi teslim satırının adedinden farklı; satır bağını kaldırın ya da adedi satıra eşitleyin.`;
+export function takvimBagiIhlali(
+  partiler: readonly { adet: number; takvimId?: number | undefined }[], satirlar: ReadonlyMap<number, { adet: string }>, bagli: ReadonlySet<number>,
+): string | null {
+  const gorulen = new Set<number>();
+  for (const [i, p] of partiler.entries()) {
+    if (p.takvimId === undefined) continue;
+    const t = satirlar.get(p.takvimId);
+    if (t === undefined) return TAKVIM_SATIRI_YABANCI;
+    if (bagli.has(p.takvimId)) return TAKVIM_SATIRI_BAGLI;
+    if (gorulen.has(p.takvimId)) return TAKVIM_SATIRI_IKI_KEZ;
+    gorulen.add(p.takvimId);
+    if (Number(t.adet) !== p.adet) return takvimAdediFarkli(i + 1);
+  }
+  return null;
+}
