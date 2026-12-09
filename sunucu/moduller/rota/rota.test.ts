@@ -996,6 +996,135 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     await assert.rejects(vt().tx((db) => db.sorgu('DELETE FROM rota_patlamis_rota WHERE patlatma_id = $1', [emir.patlatmaId])));
   });
 
+  // 4309 D2: kök > K1 (altB, OP 10) ve K2 (alt, OP 20, x2); ikisinin altında aynı yarı mamul (alt2: K1'de x1, K2'de x3), onun altında alt3.
+  // Seviye 1'de 0.1.1, 0.1.1.1, 0.2.1, 0.2.1.1 kesilir.
+  async function besleme() {
+    const ust = await mamulAc();
+    const alt = await mamulAc();
+    const altB = await mamulAc();
+    const alt2 = await mamulAc();
+    const alt3 = await mamulAc();
+    const hm = await hammaddeAc();
+    await yururlugeAlinmisRota(alt3, [yeniAdim({ bilesenler: [{ malzemeId: hm, miktar: 1, fireYuzde: 0 }] })]);
+    await yururlugeAlinmisRota(alt2, [yeniAdim({ bilesenler: [{ malzemeId: alt3, miktar: 1, fireYuzde: 0 }] })]);
+    await yururlugeAlinmisRota(alt, [yeniAdim({ bilesenler: [{ malzemeId: alt2, miktar: 3, fireYuzde: 0 }] }), yeniAdim()]);
+    await yururlugeAlinmisRota(altB, [yeniAdim({ bilesenler: [{ malzemeId: alt2, miktar: 1, fireYuzde: 0 }] })]);
+    const id = await yururlugeAlinmisRota(ust, [
+      yeniAdim({ bilesenler: [{ malzemeId: altB, miktar: 1, fireYuzde: 0 }, { malzemeId: hm, miktar: 1, fireYuzde: 0 }] }),
+      yeniAdim({ bilesenler: [{ malzemeId: alt, miktar: 2, fireYuzde: 0 }] }),
+    ]);
+    return { ust, alt, altB, alt2, alt3, hm, yol: `/rota/revizyonlar/${id}/emre-kopyala` };
+  }
+  const emirSayisi = async () => (await vt().tx((db) => db.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri')))!.n;
+  interface AltEmirCevabi { uretimEmriId: number; isEmriIdleri: number[]; altEmirler?: { uretimEmriId: number; emirNo: string; malzemeNo: number; dugum: string; adet: number }[] }
+  interface EmirSatiri {
+    id: number; emirNo: string; malzemeNo: number; adet: number; projeId: number | null; oncelik: number; baslangic: string | null; teslim: string | null; durum: string;
+    siparisSatiriId: number | null; siparisPartiId: number | null; aciklama: string | null; besledigiEmirId: number | null; besledigiDugum: string | null;
+  }
+  const emirOku = async (id: number) => (await vt().tx((db) => db.tek<EmirSatiri>(
+    `SELECT id, emir_no AS "emirNo", malzeme_no AS "malzemeNo", adet, proje_id AS "projeId", oncelik::int AS oncelik, baslangic::text, teslim::text, durum,
+            siparis_satiri_id AS "siparisSatiriId", siparis_parti_id AS "siparisPartiId", aciklama, besledigi_emir_id AS "besledigiEmirId", besledigi_dugum AS "besledigiDugum"
+       FROM uretim_emri WHERE id = $1`, [id])))!;
+  const isEmirleri = (emirId: number) => vt().tx((db) => db.sorgu<{ id: number; dugum: string | null; dal: string | null; bilesenler: number[] }>(
+    `SELECT i.id, i.dugum, d.dal, coalesce((SELECT array_agg(b.malzeme_no ORDER BY b.malzeme_no) FROM uretim_emirleri_is_emri_bileseni b WHERE b.is_emri_id = i.id), '{}') AS bilesenler
+       FROM uretim_emirleri_is_emri i LEFT JOIN uretim_emirleri_is_emri_dali d ON d.is_emri_id = i.id WHERE i.uretim_emri_id = $1 ORDER BY i.sira`, [emirId]));
+
+  test('4309 D2 seviyede ayrı emir: yalnız seçilen kesilen parçalar emir olur; zincirle beslenen emre bağlanır; alanlar ana emirden; aynı parça iki dalda iki emir', async () => {
+    const f = await besleme();
+    const govde = { projeId: denemeProjeId, adet: 4, teslim: '2027-02-01', baslangic: '2027-01-10', oncelik: 2, taslak: true, cokKatmanli: true, seviye: 1 };
+    const once = await emirSayisi();
+    const k = await tamam<AltEmirCevabi>(c.planlama, 'POST', f.yol, { ...govde, ayriEmirDugumleri: ['0.2.1.1', '0.1.1', '0.2.1'] });
+    assert.equal(await emirSayisi(), once + 4);
+    const ana = await emirOku(k.uretimEmriId);
+    // Ana emir yalnız seviye 1'e kadar: kesilen yarı mamul tüketen adımda bileşen kalır (alt düğümü olmadığı için dalda yok).
+    const anaAdimlari = await isEmirleri(k.uretimEmriId);
+    assert.deepEqual(anaAdimlari.map((x) => x.dugum), ['0.1', '0.2', '0.2', '0', '0']);
+    assert.deepEqual(anaAdimlari.filter((x) => x.dugum === '0.1' || x.dugum === '0.2').map((x) => x.bilesenler.includes(f.alt2)), [true, true, false]);
+    assert.ok(anaAdimlari.every((x) => !x.bilesenler.includes(f.alt3)));
+    assert.equal(ana.besledigiEmirId, null);
+    const alt = new Map((k.altEmirler ?? []).map((x) => [x.dugum, x]));
+    assert.deepEqual((k.altEmirler ?? []).map((x) => [x.dugum, x.malzemeNo, x.adet]), [['0.1.1', f.alt2, 4], ['0.2.1', f.alt2, 24], ['0.2.1.1', f.alt3, 24]]);
+    const a11 = await emirOku(alt.get('0.1.1')!.uretimEmriId);
+    const a21 = await emirOku(alt.get('0.2.1')!.uretimEmriId);
+    const a211 = await emirOku(alt.get('0.2.1.1')!.uretimEmriId);
+    // T1 zincir: 0.2.1.1 seçili atası 0.2.1'i besler; 0.1.1 ve 0.2.1 ana emri besler. T7: aynı malzeme iki dalda iki emir.
+    assert.deepEqual([a11, a21, a211].map((x) => [x.besledigiEmirId, x.besledigiDugum]), [[ana.id, '0.1.1'], [ana.id, '0.2.1'], [a21.id, '0.2.1.1']]);
+    assert.equal(alt.get('0.1.1')!.emirNo, a11.emirNo);
+    // T2: proje, öncelik, taslak anadan; teslim ana emrin başlangıcı; siparişe bağlı değil; açıklama "<ana no> <dal> için".
+    for (const x of [a11, a21, a211]) {
+      assert.deepEqual([x.projeId, x.oncelik, x.durum, x.teslim, x.baslangic, x.siparisSatiriId, x.siparisPartiId], [denemeProjeId, 2, 'taslak', '2027-01-10', null, null, null]);
+    }
+    assert.deepEqual([a11.aciklama, a21.aciklama, a211.aciklama], [`${ana.emirNo} K1.1 için`, `${ana.emirNo} K2.1 için`, `${ana.emirNo} K2.1.1 için`]);
+    // Alt emir tek katmanlıdır (düğüm ve dal yok); kendi alt parçası (seçilmiş olsa da) bileşenidir.
+    const a21Adimlari = await isEmirleri(a21.id);
+    assert.deepEqual(a21Adimlari.map((x) => [x.dugum, x.dal, x.bilesenler]), [[null, null, [f.alt3]]]);
+    // Yalnız 0.2.1.1 seçiliyse ana emri besler; seçilmeyen 0.2.1 emir olmaz.
+    const yalniz = await tamam<AltEmirCevabi>(c.planlama, 'POST', f.yol, { ...govde, baslangic: null, ayriEmirDugumleri: ['0.2.1.1'] });
+    assert.deepEqual((yalniz.altEmirler ?? []).map((x) => x.dugum), ['0.2.1.1']);
+    const y = await emirOku(yalniz.altEmirler![0]!.uretimEmriId);
+    assert.deepEqual([y.besledigiEmirId, y.besledigiDugum, y.teslim], [yalniz.uretimEmriId, '0.2.1.1', '2027-02-01']);
+  });
+
+  test('4309 D2 seçimsiz, derinlikte ve seviyesiz açılış alt emir açmaz; kesilmeyen, rotasız, seviyesiz ve tekrar eden seçim hiçbir emir açmaz', async () => {
+    const f = await besleme();
+    const govde = { projeId: denemeProjeId, adet: 4, teslim: null, taslak: true, cokKatmanli: true };
+    let n = await emirSayisi();
+    const bos = await tamam<AltEmirCevabi>(c.planlama, 'POST', f.yol, { ...govde, seviye: 1 });
+    assert.deepEqual(bos.altEmirler, []);
+    assert.equal(await emirSayisi(), n + 1);
+    // T6: seviye derinliğe eşit ya da büyük: bütün katlar açılır (seviyesizle aynı iş emirleri), alt emir yok.
+    const derin = await tamam<AltEmirCevabi>(c.planlama, 'POST', f.yol, { ...govde, seviye: 3 });
+    const seviyesiz = await tamam<AltEmirCevabi>(c.planlama, 'POST', f.yol, govde);
+    assert.deepEqual(derin.altEmirler, []);
+    assert.equal(seviyesiz.altEmirler, undefined);
+    assert.deepEqual((await isEmirleri(derin.uretimEmriId)).map((x) => [x.dugum, x.dal, x.bilesenler]), (await isEmirleri(seviyesiz.uretimEmriId)).map((x) => [x.dugum, x.dal, x.bilesenler]));
+    n = await emirSayisi();
+    const ret = async (g: object, kod: number, ileti?: RegExp) => {
+      const r = await istek(c.planlama, 'POST', f.yol, { ...govde, ...g });
+      assert.equal(r.statusCode, kod, `${JSON.stringify(g)}: ${r.body}`);
+      if (ileti) assert.match(r.body, ileti);
+    };
+    await ret({ seviye: 1, ayriEmirDugumleri: ['0.1'] }, 422, /seviyenin altında değil/);
+    await ret({ seviye: 1, ayriEmirDugumleri: ['0.1.2'] }, 422, /rotası yok/);
+    await ret({ ayriEmirDugumleri: ['0.1.1'] }, 422, /patlatma seviyesi/);
+    await ret({ cokKatmanli: false, seviye: 1, ayriEmirDugumleri: ['0.1.1'] }, 422);
+    await ret({ cokKatmanli: false, seviye: 1 }, 422, /yalnız çok katmanlı/);
+    await ret({ seviye: 1, ayriEmirDugumleri: ['0.1.1.1'], stoktanDugumler: ['0.1'] }, 422, /stoktan/);
+    await ret({ seviye: 1, ayriEmirDugumleri: ['0.1.1', '0.1.1'] }, 400);
+    await ret({ seviye: 1, ayriEmirDugumleri: ['K1.1'] }, 400);
+    await ret({ seviye: 6 }, 400);
+    await ret({ seviye: 0 }, 400);
+    // Yetkisiz: 403, hiçbir emir.
+    for (const cerez of [c.operator, c.cam]) assert.equal((await istek(cerez, 'POST', f.yol, { ...govde, seviye: 1, ayriEmirDugumleri: ['0.1.1'] })).statusCode, 403);
+    assert.equal(await emirSayisi(), n);
+    // Tekrar korumalı: aynı istek kimliğiyle iki gönderim tek ana ve alt emir kümesi.
+    const kimlik = randomUUID();
+    const bir = await istek(c.planlama, 'POST', f.yol, { ...govde, seviye: 1, ayriEmirDugumleri: ['0.1.1'] }, kimlik);
+    const iki = await istek(c.planlama, 'POST', f.yol, { ...govde, seviye: 1, ayriEmirDugumleri: ['0.1.1'] }, kimlik);
+    assert.equal(bir.statusCode, 200, bir.body);
+    assert.deepEqual(iki.json(), bir.json());
+    assert.equal(await emirSayisi(), n + 2);
+  });
+
+  test('4309 D2 kesirli alt emir adedi bütün işlemi geri alır; tam adette açılır', async () => {
+    const ust = await mamulAc();
+    const ara = await mamulAc();
+    const yarim = await mamulAc();
+    await yururlugeAlinmisRota(yarim, [yeniAdim()]);
+    await yururlugeAlinmisRota(ara, [yeniAdim({ bilesenler: [{ malzemeId: yarim, miktar: 0.5, fireYuzde: 0 }] })]);
+    const id = await yururlugeAlinmisRota(ust, [yeniAdim({ bilesenler: [{ malzemeId: ara, miktar: 1, fireYuzde: 0 }] })]);
+    const yol = `/rota/revizyonlar/${id}/emre-kopyala`;
+    const govde = { projeId: denemeProjeId, teslim: null, taslak: true, cokKatmanli: true, seviye: 1, ayriEmirDugumleri: ['0.1.1'] };
+    const n = await emirSayisi();
+    const r = await istek(c.planlama, 'POST', yol, { ...govde, adet: 3 });
+    assert.equal(r.statusCode, 422, r.body);
+    assert.match(r.body, /0\.1\.1 parçasının adedi/);
+    assert.equal(await emirSayisi(), n);
+    const k = await tamam<AltEmirCevabi>(c.planlama, 'POST', yol, { ...govde, adet: 4 });
+    assert.deepEqual((k.altEmirler ?? []).map((x) => [x.dugum, x.adet]), [['0.1.1', 2]]);
+  });
+
+
   test('3250 aşama 1: adım, talimat ve iş emri operasyonun gizli kimliğini taşır; tek ve çok katmanlı emirde kimlik rotadaki (malzeme, OP) çiftinindir', async () => {
     const ust = await mamulAc();
     const alt = await mamulAc();

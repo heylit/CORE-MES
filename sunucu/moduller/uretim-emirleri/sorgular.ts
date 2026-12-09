@@ -21,7 +21,7 @@ export {
   uretimAkisiKuralGecisleri, type KuralGecisiAkisSatiri,
 } from './sorgular/kural-gecisi/sorgular.ts';
 export {
-  type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle,
+  type UstEmirSatiri, ustEmirler, adimliOzetGruplari, bitenUstEmirSay, bitenUstEmirler, ustEmirBul, ustEmirlerBul, type UstEmirYazisi, ustEmirEkle, besleyenEmirler,
   type DugumSatiri, dugumleriGetir, emrinPatlatmasi, emirNoVarMi, emirIdleri, kolSayisi, planaAlYaz, adetYaz, dagitimYaz, ustKaydinPartileri, ustKaydiKapanisYaz, partisiBaslamisUstKayitlar, type AltPartiSatiri, altPartilerGetir,
   kontrolListesiGetir, ustIptalYaz, birlesenPartiyiKapat, kolKatildi, adetEkle, birlesmePlaniYaz, emirSurumunuArtir, surumArtir, type BirlesenKolSatiri,
   birlesenKollarGetir, birlesmisKolKimlikleri, ustEmirVarMi, planBilgisiYaz, teslimBagla, bagliTeslimleriKaydir, takvimTeslimleriniKaydir, takvimBagla, emrinTakvimSatiri, emreBagliTakvimSatirlari, satirlarinEmirleri, terminKararlari, terminKarariYaz, teslimYaz, type SatirEmriSatiri, oncelikYaz, oncelikDegisimiEkle, emirTuruYaz, parcaRevizyonuYaz, turDegisimiEkle, emirIstasyonuYaz, emirKaynakRevizyonuYaz, sonrakiIsEmrineGec,

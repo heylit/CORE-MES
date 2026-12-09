@@ -1326,17 +1326,21 @@ const DAL_CARPANI_AZAMI = 1000;
 // ("K" + yol, kendi dalı varsa "/" ile), adedi emir adedi x birim çarpanı (dal çarpanı); son adımları tüketen üst adımın öncülüdür.
 // 1482 a: alt düğümün ürünü tüketen adımın bileşeninden çıkar, stoğa girmeden akar. 1483 a: stoktan karşılanan düğüm (alt ağacıyla)
 // emre girmez, ürünü tüketen adımda bileşen olarak kalır.
+// 4309 D2 (Risk r3): seviyede kesilen en üst düğümler (kesilen) stoktanla aynı yoldan emir dışında kalır ve tüketen adımda bileşen olur;
+// ayrı tutulur ki "stoktan" anlamı karışmasın (vt'ye yalnız alt emrin besledigi_dugum'u yazılır).
 export function cokKatmanaCevir<T extends KatmanAdimi>(
   satirlar: readonly PatlamisSatir[],
   dugumGirdileri: ReadonlyMap<string, readonly T[]>,
   stoktan: readonly string[],
+  kesilen: readonly string[] = [],
 ): { girdiler: (T & { dugum: KatmanDugumu })[] } | { ileti: string; alan: string } {
   const dugumler = new Set(satirlar.map((x) => x.dugum));
   for (const d of stoktan) {
     if (d === '0') return { ileti: 'Kök ürün stoktan karşılanmaz.', alan: 'stoktanDugumler' };
     if (!dugumler.has(d)) return { ileti: `${d} düğümü patlatmada yok.`, alan: 'stoktanDugumler' };
   }
-  const disarida = (d: string) => stoktan.some((x) => d === x || d.startsWith(`${x}.`));
+  for (const d of kesilen) if (d === '0' || !dugumler.has(d)) return { ileti: `${d} düğümü patlatmada yok.`, alan: 'seviye' };
+  const disarida = (d: string) => [...stoktan, ...kesilen].some((x) => d === x || d.startsWith(`${x}.`));
   const kalan = satirlar.filter((x) => !disarida(x.dugum));
   const sirali = [...new Set(kalan.map((x) => x.dugum))];
   const altVar = sirali.some((d) => d !== '0');
@@ -1404,6 +1408,62 @@ export function cokKatmanaCevir<T extends KatmanAdimi>(
     }
   }
   return { girdiler };
+}
+
+// 4309 D2: seviyede patlatmada katmanı seviyeden derin her düğüm kesilendir (patlatmada yalnız rotalı parça düğüm olur; rotasız bileşen
+// zaten açılmaz). Her katman ağaç sırasıyla döner; enUst, tüketeni emirde kalan (katmanı seviye + 1) düğümdür.
+export interface KesilenDugum {
+  dugum: string; katman: number; malzemeId: number; revizyonId: number; birimCarpani: number; tuketenDugum: string; tuketenOpNo: number; enUst: boolean;
+}
+export function kesilenDugumler(satirlar: readonly PatlamisSatir[], seviye: number): KesilenDugum[] {
+  const sonuc = new Map<string, KesilenDugum>();
+  for (const x of satirlar) {
+    if (x.katman <= seviye || x.tuketenDugum === null || x.tuketenOpNo === null || sonuc.has(x.dugum)) continue;
+    sonuc.set(x.dugum, {
+      dugum: x.dugum, katman: x.katman, malzemeId: x.malzemeId, revizyonId: x.revizyonId, birimCarpani: x.birimCarpani,
+      tuketenDugum: x.tuketenDugum, tuketenOpNo: x.tuketenOpNo, enUst: x.katman === seviye + 1,
+    });
+  }
+  return [...sonuc.values()].sort((a, b) => dugumSirasi(a.dugum, b.dugum));
+}
+const dugumSirasi = (a: string, b: string): number => {
+  const x = a.split('.').map(Number);
+  const y = b.split('.').map(Number);
+  for (let i = 0; i < Math.min(x.length, y.length); i += 1) if (x[i] !== y[i]) return x[i]! - y[i]!;
+  return x.length - y.length;
+};
+
+// 4309 D2: ayrı emir yalnız seviyeyle çok katmanlı emirde, seviyenin altında kesilen (rotalı) düğüme açılır; stoktan karşılanan düğümün
+// altındaki parçaya açılmaz (beslenecek emir yok).
+export const AYRI_EMIR_SEVIYESIZ = 'Ayrı emir yalnız çok katmanlı emirde, patlatma seviyesi seçilince açılır.';
+export const SEVIYE_COK_KATMANSIZ = 'Patlatma seviyesi yalnız çok katmanlı emirde seçilir.';
+export function ayriEmirDogrula(g: {
+  cokKatmanli: boolean; seviye: number | null; ayriEmirDugumleri: readonly string[]; stoktan: readonly string[]; satirlar: readonly PatlamisSatir[] | null;
+}): { ileti: string; alan: string } | null {
+  if (g.seviye !== null && !g.cokKatmanli) return { ileti: SEVIYE_COK_KATMANSIZ, alan: 'seviye' };
+  if (g.ayriEmirDugumleri.length === 0) return null;
+  if (!g.cokKatmanli || g.seviye === null || g.satirlar === null) return { ileti: AYRI_EMIR_SEVIYESIZ, alan: 'ayriEmirDugumleri' };
+  const kesilen = new Set(kesilenDugumler(g.satirlar, g.seviye).map((x) => x.dugum));
+  const dugumler = new Set(g.satirlar.map((x) => x.dugum));
+  for (const d of g.ayriEmirDugumleri) {
+    if (!dugumler.has(d)) return { ileti: `${d}: bu parçanın rotası yok ya da patlatmada değil; ayrı emir açılmaz.`, alan: 'ayriEmirDugumleri' };
+    if (!kesilen.has(d)) return { ileti: `${d}: bu parça seçilen seviyenin altında değil.`, alan: 'ayriEmirDugumleri' };
+    if (g.stoktan.some((x) => d === x || d.startsWith(`${x}.`))) return { ileti: `${d}: stoktan karşılanan parçanın içinde; ayrı emir açılmaz.`, alan: 'ayriEmirDugumleri' };
+  }
+  return null;
+}
+
+// Zincir kuralı (Akış 4e): seçilen düğümün beslediği, ondan yukarıdaki en yakın seçili düğümdür; seçili ata yoksa ana emir (null).
+export function besledigiDugum(dugum: string, secilen: readonly string[]): string | null {
+  let ata: string | null = null;
+  for (const x of secilen) if (dugum.startsWith(`${x}.`) && (ata === null || x.length > ata.length)) ata = x;
+  return ata;
+}
+
+// Alt emrin adedi: kök başına birim çarpanı x ana emir adedi; tam sayı değilse emir açılmaz (dal çarpanı kuralıyla aynı).
+export function altEmirAdedi(birimCarpani: number, anaAdet: number): number | null {
+  const adet = Math.round(birimCarpani * anaAdet * 10_000) / 10_000;
+  return Number.isInteger(adet) && adet >= 1 ? adet : null;
 }
 
 // Excel ile rota adımları (2627): satırın adıma işlenmesi. Saf; servis okunan taslak adımına uygular, sonra kaydet komutu bütün denetimleri yapar.

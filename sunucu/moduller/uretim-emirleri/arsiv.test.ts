@@ -10,7 +10,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { arsivOnizlemeCevabi, arsiveAlCevabi, hataliCevabi, kapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { ArsivOnizlemeCevabi, KapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirAyrintisi, ArsivOnizlemeCevabi, KapanisCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -206,6 +206,43 @@ describe('2721 başlamış emri arşive alma (gerçek PostgreSQL)', () => {
     assert.ok(sonra.uyarilar.includes('Sayılanlar kalır: sağlam 1 (OP 10), hurda 0.'), JSON.stringify(sonra.uyarilar));
     const ikinci = await arsivle(id, { surum: (await onizle(id)).surum, onay: true });
     assert.equal(ikinci.durum, 409, 'arşivdeki emir yeniden arşive alınmaz');
+  });
+
+  test('4309 D2 (T4): alt parça emrini arşive almak beslediği emri değiştirmez; ana emir arşive alınınca alt emir açık kalır, bağ iz olarak durur', async () => {
+    // Arşive alma başlamış emir içindir: her emir kendi tezgâhında başlatılır.
+    const ana = await ac(4, [await makine()]);
+    await tx((db) => emirBaslat(db, op(), ana.id));
+    const altAc = async (g: { besledigiEmirId?: number | null; besledigiDugum?: string | null }) => tx(async (db) => uretimEmriAc(db, kim('planlama'), {
+      malzemeNo: urunNo, adet: 8, teslim: null, kaynakRotaRevizyonId: rev, isEmirleri: [adim(1, await makine())], projeId, ...g,
+    }));
+    await assert.rejects(altAc({ besledigiEmirId: ana.id }), (h: unknown) => h instanceof UygulamaHatasi && /birlikte/.test(h.message));
+    await assert.rejects(altAc({ besledigiDugum: '0.1' }), (h: unknown) => h instanceof UygulamaHatasi && /birlikte/.test(h.message));
+    const alt = (await altAc({ besledigiEmirId: ana.id, besledigiDugum: '0.1' })).uretimEmriId;
+    await tx((db) => emirBaslat(db, op(), alt));
+    const durumu = (id: number) => o().sahip.tek<{ durum: string; surum: number; adet: number; bag: number | null; dugum: string | null }>(
+      'SELECT durum, surum, adet, besledigi_emir_id AS bag, besledigi_dugum AS dugum FROM uretim_emri WHERE id = $1', [id]);
+    const adimlar = (id: number) => o().sahip.sorgu('SELECT id, durum, op_no FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY id', [id]);
+    const anaOnce = [await durumu(ana.id), await adimlar(ana.id)];
+    assert.equal((await arsivle(alt, { surum: (await onizle(alt)).surum, onay: true })).durum, 200);
+    assert.deepEqual([await durumu(ana.id), await adimlar(ana.id)], anaOnce);
+    assert.deepEqual(await durumu(alt), { durum: 'iptal', surum: (await durumu(alt))!.surum, adet: 8, bag: ana.id, dugum: '0.1' });
+    const ikinci = (await altAc({ besledigiEmirId: ana.id, besledigiDugum: '0.2' })).uretimEmriId;
+    const ikinciOnce = await durumu(ikinci);
+    assert.equal((await arsivle(ana.id, { surum: (await onizle(ana.id)).surum, onay: true })).durum, 200);
+    assert.deepEqual(await durumu(ikinci), ikinciOnce);
+    assert.equal(ikinciOnce?.durum, 'planli');
+    // Ayrıntı: ana emir besleyen alt parça emirlerini (iptal dahil, düğüm sırasıyla), alt emir beslediği emri gösterir.
+    const ayrinti = async (id: number) => {
+      const r = await istek<{ emir: AdimliEmirAyrintisi }>('planlama', 'GET', `/adimli-emirler/${id}`);
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      return r.govde.emir;
+    };
+    const anaAyrinti = await ayrinti(ana.id);
+    assert.deepEqual(anaAyrinti.altParcaEmirleri?.map((x) => [x.id, x.durum, x.dugum]), [[alt, 'iptal', '0.1'], [ikinci, 'planli', '0.2']]);
+    assert.equal(anaAyrinti.besleme, null);
+    const altAyrinti = await ayrinti(ikinci);
+    assert.deepEqual(altAyrinti.besleme, { emir: { id: ana.id, emirNo: anaAyrinti.emirNo }, dugum: '0.2' });
+    assert.deepEqual(altAyrinti.altParcaEmirleri, []);
   });
 
   test('3165 a, 3207 a: üretim emri yazımı sekiz eylemdir; tek eylemi olan yalnız onu yapar, eski toplu anahtar hiçbirini açmaz', async () => {

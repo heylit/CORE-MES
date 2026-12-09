@@ -686,15 +686,24 @@ export const emreKopyalaGovdesi = z.object({
   // 3755: emre sabitlenecek parça (çizim) revizyonu; kartın çiziminin yayına girmiş bir revizyonu olmalı (uretim-emirleri denetler).
   // Verilmezse kartın yayındaki çizimi.
   parcaCizimRevizyonId: KIMLIK.nullish(),
+  // 4309 D2: patlatma bu katta durur (çok katmanlı emirde); altındaki parça emre girmez, tüketen adımda bileşen kalır. Seçilen kesilen
+  // parçalara (ayriEmirDugumleri) aynı işlemde tek katmanlı ayrı emir açılır; kesilmeyen ya da rotasız düğüm 422.
+  seviye: z.number().int().min(1).max(5).optional(),
+  ayriEmirDugumleri: z.array(DUGUM_YOLU).max(200).optional()
+    .refine((x) => x === undefined || new Set(x).size === x.length, 'Aynı parça iki kez seçildi.'),
 });
 // uyarilar (3755): açılışı durdurmayan notlar (ör. rotanın çizimi seçilen parça revizyonundan farklı). İsteğe bağlı: sunucu her zaman yazar.
-export const emreKopyalaCevabi = z.object({ uretimEmriId: KIMLIK, isEmriIdleri: z.array(KIMLIK), uyarilar: z.array(z.string()).optional() });
+// altEmirler (4309 D2): seviyeyle açılan emirde seçilen kesilen parçalar için açılan emirler (seçim yoksa boş); seviyesiz emirde yok.
+export const emreKopyalaCevabi = z.object({
+  uretimEmriId: KIMLIK, isEmriIdleri: z.array(KIMLIK), uyarilar: z.array(z.string()).optional(),
+  altEmirler: z.array(z.object({ uretimEmriId: KIMLIK, emirNo: z.string(), malzemeNo: MALZEME_KIMLIGI, dugum: z.string(), adet: z.number().int().positive() })).optional(),
+});
 
 // Excel ile toplu emir (2627): her satır ürünün yürürlükteki revizyonundan emre-kopyala ile açılır, hepsi tek işlemde; biri reddedilirse
 // hiçbiri açılmaz. Çok katmanlı emir ve stoktan düğüm seçimi sayfada tek tek yapılır. Emir başına iş emirleri ve rezerve açıldığı için
 // satır sınırı genel toplu sınırdan küçüktür.
 export const EMIR_TOPLU_EN_COK = 200;
-export const emreKopyalaTopluSatiri = emreKopyalaGovdesi.omit({ cokKatmanli: true, stoktanDugumler: true, siparisSatiriId: true, siparisPartiId: true, rotaElle: true, parcaCizimRevizyonId: true })
+export const emreKopyalaTopluSatiri = emreKopyalaGovdesi.omit({ cokKatmanli: true, stoktanDugumler: true, seviye: true, ayriEmirDugumleri: true, siparisSatiriId: true, siparisPartiId: true, rotaElle: true, parcaCizimRevizyonId: true })
   .extend({ satir: z.number().int().min(1).max(1_048_576), urunId: KIMLIK }).strict();
 export const emreKopyalaTopluGovdesi = z.object({
   satirlar: z.array(emreKopyalaTopluSatiri).min(1).max(EMIR_TOPLU_EN_COK)
