@@ -12,6 +12,8 @@ import { ADIMLI_OKUMA_ISLEMLERI } from './gorunum.ts';
 // 4322 a: hurda ve red kararlarıyla eksik kalan adet için Telafi emri. Kural sunucudadır (kaynak kök emir, önerilen adet, engel);
 // ekran yalnız sunucunun saydığını gösterir. Önerilenden fazlası "Uyarıyla geç"tir: onay kutusu işaretlenince açılır.
 export const TELAFI_YETKISI = 'uretim-emirleri.emir-ac';
+// Emir sayfasında telafi penceresi açık adres; kaynak kök emri sunucu bulur (koldan ya da partiden gelinse de).
+export const telafiAdresi = (emirId: number): string => `/uretim-emirleri/${String(emirId)}?islem=telafi`;
 
 interface EmirOzu { id: number; durum: string; arsiv?: boolean; malzemeNo?: number | null }
 

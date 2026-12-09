@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useNavigate } from 'react-router-dom';
 import type { KmHataliBekleyenCevabi, KmHataliKararCevabi, KmHataliKararGovdesi } from '#paylasilan/sozlesme/kalite-merkezi.ts';
 import { CokSatir, Dugme, OnayPenceresi, Secim, Simge, useBildirim } from '../../../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../../../ortak/veri/api.ts';
 import { tekrarKorumaliGonder } from '../../../../ortak/veri/istek-kimligi.ts';
+import { useOturum } from '../../../../ortak/veri/oturum.ts';
+import { TELAFI_YETKISI, telafiAdresi } from '../../../uretim-emirleri/disari.ts';
 import { siradakiNo, yeniKimlik } from '../veri.ts';
 
 type Kayit = KmHataliBekleyenCevabi['kayitlar'][number];
@@ -33,6 +36,9 @@ const saat = (zaman: string): string => new Date(zaman).toLocaleString('tr-TR', 
 export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }) {
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
+  const git = useNavigate();
+  // 4322 a: hurda ve red eksik adet bırakır; emir açabilen kişiye telafi açılışı bildirimde önerilir (pencere emir sayfasınındır).
+  const telafiAcar = ((useOturum().data?.islemler ?? []) as readonly string[]).includes(TELAFI_YETKISI);
   const [secili, seciliYaz] = useState<Kayit | null>(null);
   // 2754 a/a: karar ve ciddiyet seçimsiz açılır; ikisi de seçilmeden yazılmaz (yanlış varsayılan dalgınlıkla onaylanmasın).
   const [karar, kararYaz] = useState<Karar | ''>('');
@@ -52,7 +58,9 @@ export function HataliKarari({ ncrler }: { ncrler: readonly { no?: unknown }[] }
     )),
     onSuccess: (cevap, { kayit, govde }) => {
       seciliYaz(null);
-      bildir('tamam', `${kayit.uretimEmri.emirNo}: ${String(kayit.adet)} adet ${KARAR_ADI[govde.karar]}, ${govde.ncrNo} açıldı${cevap.uyari ? `. ${cevap.uyari}` : ''}`);
+      const eksik = govde.karar === 'hurda' || govde.karar === 'red';
+      bildir('tamam', `${kayit.uretimEmri.emirNo}: ${String(kayit.adet)} adet ${KARAR_ADI[govde.karar]}, ${govde.ncrNo} açıldı${cevap.uyari ? `. ${cevap.uyari}` : ''}`,
+        eksik && telafiAcar ? { eylem: { etiket: 'Telafi emri aç', yap: () => { void git(telafiAdresi(kayit.uretimEmri.id)); } } } : undefined);
       istemci.setQueryData<KmHataliBekleyenCevabi>(HATALI_ANAHTARI, (o) => o && { kayitlar: o.kayitlar.filter((k) => k.id !== kayit.id) });
       void istemci.invalidateQueries({ queryKey: HATALI_ANAHTARI });
     },

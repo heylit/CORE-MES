@@ -3,6 +3,7 @@ import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/re
 import type { Emir, EmirAyrintiCevabi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Menu, type MenuOgesi } from '../../ortak/arayuz/index.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
+import { telafiAdresi } from './Telafi.tsx';
 import { OKUYUCU, YAZAR, ac, json, sunucuKur } from './test-ortak.tsx';
 
 // 4322 a: emir sayfasında "Telafi emri aç" menü maddesi, pencere ve telafi bağı satırı. Sayılar sunucudandır; veriler uydurmadır.
@@ -53,6 +54,15 @@ describe('4322 telafi emri: emir sayfası', () => {
     expect(komut.govde).toEqual({ adet: 5, teslim: '2027-03-10', fazlaOnay: false });
     expect(komut.kimlik).toBeTruthy();
     await waitFor(() => { expect(screen.queryByRole('dialog')).toBeNull(); });
+  });
+
+  it('Kalite Merkezi\'nin gittiği adres (koldan da) pencereyi doğrudan açar; kaynak sunucunun bulduğu kök emirdir', async () => {
+    sunucuKur(YAZAR, {
+      'GET /uretim-emirleri/5': () => ayrinti({ ...KAYNAK, id: 5, emirNo: 'ORN-1-K1' }),
+      'GET /adimli-emirler/5/telafi': () => json(200, DURUM),
+    });
+    ac(ekran, telafiAdresi(5));
+    expect(await screen.findByRole('dialog', { name: 'ORN-1 için telafi emri' })).toBeTruthy();
   });
 
   it('önerilenden fazla adet onay kutusu ister; işaretsiz gönderilmez, işaretlenince fazlaOnay ile gider', async () => {
