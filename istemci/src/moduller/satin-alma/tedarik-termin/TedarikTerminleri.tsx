@@ -66,14 +66,12 @@ const durumAdi = (x: Satir): string => (x.durum === 'eksik' && x.eksik !== null 
   : x.durum === 'erken_geliyor' && x.erkenGun !== null ? `${String(x.erkenGun)} gün erken` : DURUM[x.durum].ad);
 // 4321 D2: plan ihtiyaç tarihini eşikten çok kaydırdıysa söylenir; öne kayma talebi sıkıştırdığı için uyarı tonundadır.
 const kaymaAdi = (k: NonNullable<Satir['kayma']>): string => `İhtiyaç ${String(Math.abs(k.gun))} gün ${k.gun > 0 ? 'ileri' : 'öne'} kaydı`;
-// Dar ekranda rozet satıra sarar (ortak rozet); kısa metin iki satırı geçmesin, tam metin ipucunda.
-const kisaKayma = (k: NonNullable<Satir['kayma']>): string => `İhtiyaç ${k.gun > 0 ? '+' : '-'}${String(Math.abs(k.gun))} gün`;
-function kaymaRozeti(x: Satir, kisa = false) {
+function kaymaRozeti(x: Satir) {
   if (!x.kayma) return null;
   const k = x.kayma;
   return (
     <span title={`${kaymaAdi(k)}: önceki ihtiyaç tarihi ${tarihMetni(k.onceki)}, plan ${zamanMetni(k.zaman)} tarihinde değiştirdi`}>
-      <Rozet ton={k.gun > 0 ? 'bilgi' : 'uyari'}>{kisa ? kisaKayma(k) : kaymaAdi(k)}</Rozet>
+      <Rozet ton={k.gun > 0 ? 'bilgi' : 'uyari'}>{kaymaAdi(k)}</Rozet>
     </span>
   );
 }
@@ -82,10 +80,20 @@ function durumRozeti(x: Satir) {
   return x.kayma ? <span className="sa-tt-durum">{rozet}{kaymaRozeti(x)}</span> : rozet;
 }
 // Arayüz 4321: 360'ta Durum sütunu ekran dışında kalır; erken ve kayma rozeti kalemin altında da görünür (geniş ekranda gizli).
+// Arayüz 4321 (2. tur): dar ekranda rozet değil tek satır kısa yazı; %130 yazıda rozet hücrede kelime ortasından kırılıyordu. Ton renkle,
+// tam metin ipucunda.
 function darEk(x: Satir) {
   const erken = x.durum === 'erken_geliyor';
   if (!erken && !x.kayma) return null;
-  return <span className="sa-tt-dar">{erken && <Rozet ton="bilgi">{durumAdi(x)}</Rozet>}{kaymaRozeti(x, true)}</span>;
+  const k = x.kayma;
+  const tam = [erken ? durumAdi(x) : null, k ? `${kaymaAdi(k)} (önceki ihtiyaç tarihi ${tarihMetni(k.onceki)})` : null].filter(Boolean).join('; ');
+  return (
+    <span className="sa-tt-dar" title={tam}>
+      {erken && <span data-ton="bilgi">{durumAdi(x)}</span>}
+      {erken && k && ' · '}
+      {k && <span data-ton={k.gun > 0 ? 'bilgi' : 'uyari'}>{`${k.gun > 0 ? '+' : '-'}${String(Math.abs(k.gun))} gün`}</span>}
+    </span>
+  );
 }
 
 function karsilayanHucresi(x: Satir) {
