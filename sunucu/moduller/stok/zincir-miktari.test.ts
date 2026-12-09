@@ -199,6 +199,9 @@ describe('stok: emrin statü zincirindeki miktarı (gerçek PostgreSQL)', () => 
     await sayim(e, op10!, a.id, '10');
     const s10Bakiye = () => o().vt.tek<{ m: string | null }>('SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2', [hm, s10]);
     assert.equal(Number((await s10Bakiye())?.m), 10, 'OP 10 sayımı hammaddeyi OP 10 statüsüne çevirir (A istasyonunda)');
+    // 4338: giriş yeri seçilmemiş OP 20 parçayı önceki istasyondan (A) da alır; ileti için giriş B'nin kendisi seçilir.
+    const kb = await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'));
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)', [op20, kb]);
     await assert.rejects(sayim(e, op20!, b.id, '4'),
       /^UygulamaHatasi: Önceki adımın parçası \(BIS-DNM-\d+\) bu istasyonda yetmiyor; 4 eksik\. Parçayı bu istasyona teslim ettirin\.$/);
     assert.equal(Number((await s10Bakiye())?.m), 10, 'çevirme yazılmadı; A istasyonundaki parça düşülmedi');
