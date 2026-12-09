@@ -150,15 +150,18 @@ describe('siparisler teslim takvimi (4323, gerçek PostgreSQL)', () => {
     assert.deepEqual(dokunma.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi, g.satirlar[0]?.teslimTakvimi);
   });
 
-  test('4323 (Risk v1): emre bağlı takvim satırını çıkaran kayıt 409 anlamlı ileti; takvim ve sipariş değişmez; bağsız satır çıkarılır', async () => {
+  test('4323 (Risk v1, D2): emre bağlı takvim satırını çıkaran ya da adedini değiştiren kayıt 409 anlamlı ileti; takvim ve sipariş değişmez; bağsız satır çıkarılır', async () => {
     const { s, satirId, takvimIdleri } = await kilitliSiparis();
     const ilkiCikar = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [] })]);
     assert.deepEqual([ilkiCikar.statusCode, ilkiCikar.json().mesaj], [409, 'Bu teslim satırının emri açıldı; önce emirde değiştirin.']);
+    const adedi = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [{ id: takvimIdleri[0], adet: '90', termin: kaydir('2027-01-10') }] })]);
+    assert.deepEqual([adedi.statusCode, adedi.json().mesaj, adedi.json().alan], [409, 'Bu teslim satırının emri açıldı; önce emirde değiştirin.', 'satirlar.0.teslimTakvimi.0']);
     const okunan = (await oku(`/siparisler/${s.id}`)).json<SiparisAyrintisi>();
-    assert.deepEqual([okunan.surum, (okunan.satirlar[0]?.teslimTakvimi ?? []).map((t) => t.id)], [s.surum, takvimIdleri]);
-    const ikinciyiCikar = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [{ id: takvimIdleri[0], adet: '90', termin: kaydir('2027-01-10') }] })]);
+    assert.deepEqual([okunan.surum, (okunan.satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.id, Number(t.adet)])], [s.surum, [[takvimIdleri[0], 30], [takvimIdleri[1], 60]]]);
+    const ikinciyiCikar = await guncelle(s, [kalem({ id: satirId, teslimTakvimi: [{ id: takvimIdleri[0], adet: '30', termin: kaydir('2027-01-10') }, { adet: '60', termin: kaydir('2027-01-25') }] })]);
     assert.equal(ikinciyiCikar.statusCode, 200, ikinciyiCikar.body);
-    assert.deepEqual((ikinciyiCikar.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi ?? []).map((t) => [t.id, Number(t.adet)]), [[takvimIdleri[0], 90]]);
+    const yeni = ikinciyiCikar.json<SiparisAyrintisi>().satirlar[0]?.teslimTakvimi ?? [];
+    assert.deepEqual([yeni[0]?.id, yeni[1]?.id === takvimIdleri[1], Number(yeni[1]?.adet)], [takvimIdleri[0], false, 60]);
   });
 
   test('4323 (Risk r1): emre bağlı kalemde araya satır eklemek ya da önceki satırı silmek emrin bağlı satırını değiştirmez', async () => {

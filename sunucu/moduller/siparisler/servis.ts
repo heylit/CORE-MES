@@ -1,6 +1,6 @@
 import { TAKVIM_TERMINI_TAKVIMDEN, takvimReddi, takvimTermini } from '#paylasilan/teslim-takvimi.ts';
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, cakisma, dogrulama, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, gecersiz, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import { sayfaliListe } from '#cekirdek/liste.ts';
 import { surumluGuncelle } from '#cekirdek/surum.ts';
@@ -22,9 +22,9 @@ import { firmaAdlari, firmaOzeti } from '../musteri-tedarikci/disari.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
 import {
   FIRMA_YOK, MUSTERI_NO_KULLANILIYOR, siparisArsivReddi, NUMARA_UZUN, bagliTalepReddi, SATILAN_TURLER, SIPARIS_YOK, aramaKalibi, bagliEmirReddi, kapanisReddi, duzenlemeReddi, firmaReddi, fiyatEksikReddi, fiyatlariKoru, fiyatYazmaReddi, ticariSartReddi, gecisHedefi, gecisReddi,
-  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
+  TAKVIM_SIPARIS_DURUMU, REVIZYON_DEGISIKLIK_YOK, eskiRevizyonReddi, degisiklikFiyatsiz, kilitliKalemReddi, bagliTakvimReddi, TAKVIM_BAGLI_SATIR, revizyonDegisiklikleri, revizyonGirdiReddi, revizyonReddi, malzemeReddi, miktarReddi, kalemKarsilamasi, karsilamaPartiReddi, partiReddi, tarihAraligiReddi, terminDagilimi as terminAraliklari, tutarTasmaReddi,
 } from './kurallar.ts';
-import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku } from './bagli-emirler.ts';
+import { bagliEmirler, bagliTalepler, kapanisEksikleri, emreBagliKalemler, emreBagliKalemlerOku, emreBagliTakvimSatirlari } from './bagli-emirler.ts';
 import type { DurumKomutu, RevizyonDegisikligi, RevizyonHali } from './kurallar.ts';
 import { siparisDegistiBildir, siparisIptalEdildiBildir, siparisRevizeEdildiBildir, siparisOnaylandiBildir, siparisOnayiGeriAlindiBildir } from './siparis-olaylari.ts';
 import { kalemBirimleriniUygula, kalemSiparisBirimi, korunanBirimFiyatlari, revizyonBirimleriniUygula } from './birim-servis.ts';
@@ -54,7 +54,7 @@ const takvimCevabi = (l: readonly sorgular.TakvimSatiri[] | undefined) => (l ?? 
 
 // 4323 a: emre bağlı takvim satırı silinemez; FK metni yerine kullanıcının yapacağını söyleyen ileti.
 const TAKVIM_KISITLARI = {
-  uretim_emri_siparis_takvim: { ileti: 'Bu teslim satırının emri açıldı; önce emirde değiştirin.', alan: 'satirlar' },
+  uretim_emri_siparis_takvim: { ileti: TAKVIM_BAGLI_SATIR, alan: 'satirlar' },
 } as const;
 
 async function cevir(db: Db, satirlar: BaslikSatiri[]): Promise<Siparis[]> {
@@ -248,6 +248,9 @@ export async function siparisGuncelle(
     }));
     const kilit = kilitliKalemReddi(kayitli, kilitli, satirlar);
     if (kilit !== null) throw cakisma(kilit.mesaj);
+    const takvim = [...(await kalemTakvimleri(db, [...kilitli])).values()].flat();
+    const bagliTakvim = bagliTakvimReddi(takvim, await emreBagliTakvimSatirlari(db, takvim.map((t) => t.id)), satirlar);
+    if (bagliTakvim !== null) throw new UygulamaHatasi('CAKISMA', bagliTakvim.mesaj, { alan: bagliTakvim.alan });
   }
   await firmayiDenetle(db, g.firmaId, mevcut.firma_id);
   const denetli = await kalemleriDenetle(db, { ...g, satirlar }, new Set(kayitlilar.map((k) => k.malzeme_no)));
