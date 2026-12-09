@@ -67,6 +67,15 @@ describe('4341: ödeme seçenekleri', () => {
   });
   after(async () => { await app?.close(); await ortam?.kaldir(); });
 
+  // Test veritabanı bütün göçlerle kurulur: boş tabloya göç C bugünkü sabit listeyi yazmıştır. Dolu tablo hali ilk-liste-goc.test.ts'te.
+  test('T7 (göç C): ilk liste bugünkü 4 çeşit ve 4 yöntemdir, sırasıyla ve aktif', async () => {
+    const ozet = (await liste()).map((s) => `${s.tur}:${s.ad}:${s.vadeli ? 'v' : '-'}:${s.aktif ? 'a' : 'p'}`);
+    assert.deepEqual(ozet, [
+      'cesit:Şimdi peşin:-:a', 'cesit:Terminde peşin:-:a', 'cesit:Terminden itibaren:v:a', 'cesit:Şimdiden itibaren:v:a',
+      'yontem:Açık hesap:-:a', 'yontem:Çek:-:a', 'yontem:Nakit:-:a', 'yontem:Havale / EFT:-:a',
+    ]);
+  });
+
   test('T10 yetki: okuma siparisler.oku ya da ayarlar.yaz ister (operatör 403); yazma yalnız ayarlar.yaz (satış 403)', async () => {
     assert.equal((await oku(operator, '/siparisler/odeme-secenekleri')).statusCode, 403);
     assert.equal((await oku(satis, '/siparisler/odeme-secenekleri')).statusCode, 200, 'teklif ve sipariş yazan listeyi okur');
@@ -102,6 +111,11 @@ describe('4341: ödeme seçenekleri', () => {
     assert.equal(cakisan.statusCode, 409, cakisan.body);
     await ekle('yontem', 'ORN-I');
     assert.equal((await gonder(yonetici, '/siparisler/odeme-secenekleri/ekle', { tur: 'yontem', ad: 'orn-i', vadeli: false })).statusCode, 409);
+    // Test kümesi C.UTF-8'dir; Türkçe harmanlamada I/ı farkını dizin ifadesi kapatır (4045), ifadenin kendisi ölçülür.
+    const dizin = await o().sahip.tek<{ tanim: string }>(
+      "SELECT pg_get_indexdef(i.indexrelid) AS tanim FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid JOIN pg_namespace n ON n.oid = c.relnamespace WHERE c.relname = 'siparisler_odeme_secenegi_ad_tek' AND n.nspname = current_schema()",
+    );
+    assert.match(dizin?.tanim ?? '', /lower\(translate\(ad, 'IİıŞĞÜÖÇ'::text, 'iiişğüöç'::text\)\)/);
   });
 
   test('ODM-2: yöntem vadeli olmaz (ekleme ve düzenleme); boş ve uzun ad gövdede reddedilir', async () => {
