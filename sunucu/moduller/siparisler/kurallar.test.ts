@@ -14,6 +14,7 @@ import {
   KAPANIS_GEREKCESI, kapanisReddi, BAGLI_ACIK_TALEP, bagliTalepReddi, teklifFiyatsiz,
 } from './kurallar.ts';
 import type { DenemeKalemi, DenemeSonucu } from './kurallar.ts';
+import { teslimBirimleri } from './kurallar.ts';
 import {
   RFQ_GECIS_KAYNAKLARI, RFQ_IPTAL_EDILEMEZ, RFQ_DUZENLENMEZ, RFQ_MUSTERI_DEGISMEZ, rfqDegerlendirmeEksikleri, rfqDuzenlemeReddi, rfqEngelVarMi, rfqGecisReddi, rfqTeklifAciklamasi, TEKLIF_ACIKLAMA_EN_COK,
   rfqIptalReddi, rfqKalemTekrari, rfqAgirlikliPuan, rfqFormCevapReddi, rfqFormSablonReddi, rfqKararReddi, rfqMusteriReddi, rfqBelgeDurumu, rfqBelgeEtiketReddi, rfqAramaSiniri,
@@ -765,5 +766,22 @@ describe('4323 D2: emre bağlı teslim takvimi satırı (saf)', () => {
     assert.deepEqual(silinenBagliTakvimReddi(kayitli, bagli, [{ id: 9 }]), { mesaj: TAKVIM_BAGLI_SATIR, alan: 'satirlar' });
     assert.equal(silinenBagliTakvimReddi(kayitli, new Set([99]), [{ id: 5 }]), null);
     assert.equal(silinenBagliTakvimReddi([], bagli, []), null);
+  });
+});
+
+describe('4324 D1 teslim birimleri (saf)', () => {
+  const kalem = { miktar: '30', termin: '2027-01-20', takvim: [{ id: 7, sira: 2, adet: '20', termin: '2027-01-20' }, { id: 5, sira: 1, adet: '10', termin: '2027-01-10' }] };
+  const ozet = (b: ReturnType<typeof teslimBirimleri>) => b.map((x) => [x.takvimSira, x.teslimler.map((t) => `${t.adet}@${t.gun}`).join(' ')]);
+  test('takvimsiz kalem tek birim, kalemin miktarı ve termini, bütün çıkışlar', () => {
+    const b = teslimBirimleri({ miktar: '5', termin: '2027-01-05', takvim: [] }, [{ takvimId: null, adet: '2', gun: '2027-01-03' }, { takvimId: 9, adet: '3', gun: '2027-01-04' }]);
+    assert.deepEqual(b.map((x) => [x.takvimId, x.miktar, x.termin, x.teslimler.length]), [[null, '5', '2027-01-05', 2]]);
+  });
+  test('bağlı çıkış satırına; bağsız ve bilinmeyen satırlı çıkış günü sırasıyla en erken açık satıra bölünür; artan son satıra (fazla teslim)', () => {
+    const b = teslimBirimleri(kalem, [
+      { takvimId: 7, adet: '5', gun: '2027-01-02' },
+      { takvimId: 99, adet: '12', gun: '2027-01-08' },
+      { takvimId: null, adet: '20', gun: '2027-01-06' },
+    ]);
+    assert.deepEqual(ozet(b), [[1, '10@2027-01-06'], [2, '5@2027-01-02 10@2027-01-06 5@2027-01-08 7@2027-01-08']]);
   });
 });

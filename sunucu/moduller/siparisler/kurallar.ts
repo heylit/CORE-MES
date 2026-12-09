@@ -7,6 +7,8 @@ import { DEGERLENDIRME_BASLIKLARI } from '#paylasilan/sozlesme/siparisler-rfq.ts
 import type { BaslikDurumu, DegerlendirmeBasligi, NoGoNedeni, RfqBelgeDurumu, RfqDurumu } from '#paylasilan/sozlesme/siparisler-rfq.ts';
 import { RFQ_FORM_BOLUMLERI, RFQ_FORM_TIPLERI, RFQ_MADDE_ANAHTARI_KALIBI, SORU_DURUMLARI } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
+import { olcekle, olcekliMetin } from '#paylasilan/ondalik.ts';
+import type { OtifTeslimi } from '#paylasilan/otif.ts';
 import type { FormCevabi, FormSablonIcerigi, FormSorusu, RfqFormTuru } from '#paylasilan/sozlesme/siparisler-rfq-formu.ts';
 import type {
   AdetCarpani, AdetDenemesiSatiri, MaliyetKalemi, PlanBloguTuru, PlanSeridi, Siparis, SiparisAyrintisi, SiparisDurumu, TeklifAyrintiCevabi, TeklifAyrintisi, TeklifDurumu, TeklifSatiri, TerminDenemesiCevabi,
@@ -1301,3 +1303,49 @@ export function siparisBirimiDegisiklikReddi(
 }
 export const REVIZYONDA_BIRIM_DEGISMEZ = 'Onaylı siparişte kalemin sipariş birimi değişmez.';
 export const REVIZYONDA_YENI_KALEM_BIRIMSIZ = 'Onaylı siparişin yeni sürümünde eklenen kalem kartın birimiyle girilir.';
+
+// 4324 D1 (Risk o1): teslim performansının ölçü birimi teslim takvimi satırıdır; takvimsiz kalemde kalemdir. Satıra bağlı depo çıkışı
+// (emrin takvim satırı ya da sevk kaleminin satırı) o satıra yazılır; bağsız çıkış (stoktan, satırsız eski kalem, satırı silinmiş) günü
+// sırasıyla termini en erken açık satırdan başlayarak dağıtılır (FIFO); bütün satırlar dolduysa artan en son satıra yazılır (fazla teslim).
+export interface TeslimBirimi { takvimId: number | null; takvimSira: number | null; miktar: string; termin: string | null; teslimler: OtifTeslimi[] }
+const OLCEK = 4;
+export function teslimBirimleri(
+  kalem: { miktar: string; termin: string | null; takvim: readonly { id: number; sira: number; adet: string; termin: string }[] },
+  sevkler: readonly { takvimId: number | null; adet: string; gun: string }[],
+): TeslimBirimi[] {
+  if (kalem.takvim.length === 0) {
+    return [{ takvimId: null, takvimSira: null, miktar: kalem.miktar, termin: kalem.termin, teslimler: sevkler.map((x) => ({ gun: x.gun, adet: x.adet })) }];
+  }
+  const birimler = [...kalem.takvim].sort((a, b) => a.termin.localeCompare(b.termin) || a.sira - b.sira)
+    .map((t) => ({ t, kalan: olcekle(t.adet, OLCEK), teslimler: [] as OtifTeslimi[] }));
+  const metin = (n: bigint): string => olcekliMetin(n, OLCEK).replace(/\.?0+$/, '');
+  const bagsiz: { adet: bigint; gun: string }[] = [];
+  for (const x of sevkler) {
+    const b = x.takvimId === null ? undefined : birimler.find((y) => y.t.id === x.takvimId);
+    if (b === undefined) { bagsiz.push({ adet: olcekle(x.adet, OLCEK), gun: x.gun }); continue; }
+    b.teslimler.push({ gun: x.gun, adet: x.adet });
+    b.kalan -= olcekle(x.adet, OLCEK);
+  }
+  for (const x of [...bagsiz].sort((a, b) => a.gun.localeCompare(b.gun))) {
+    let kalan = x.adet;
+    for (const b of birimler) {
+      if (kalan <= 0n) break;
+      if (b.kalan <= 0n) continue;
+      const pay = kalan < b.kalan ? kalan : b.kalan;
+      b.teslimler.push({ gun: x.gun, adet: metin(pay) });
+      b.kalan -= pay;
+      kalan -= pay;
+    }
+    if (kalan > 0n) birimler.at(-1)!.teslimler.push({ gun: x.gun, adet: metin(kalan) });
+  }
+  return birimler.map((b) => ({ takvimId: b.t.id, takvimSira: b.t.sira, miktar: b.t.adet, termin: b.t.termin, teslimler: b.teslimler }));
+}
+
+
+// 4324 D4: teslim performansı satırının anahtarı ('kalem:<satır>' ya da 'takvim:<takvim satırı>'); başka biçim null.
+export function performansAnahtariCoz(anahtar: string): { tur: 'kalem' | 'takvim'; id: number } | null {
+  const m = /^(kalem|takvim):([1-9]\d{0,9})$/.exec(anahtar);
+  if (m === null) return null;
+  const id = Number(m[2]);
+  return id > 2_147_483_647 ? null : { tur: m[1] as 'kalem' | 'takvim', id };
+}

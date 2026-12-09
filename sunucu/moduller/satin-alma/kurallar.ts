@@ -2510,3 +2510,10 @@ export function logodakiGrupAyirmaReddi(g: { durum: 'acik' | 'iptal'; logoIptalD
   if (teslimVar) return SIPARIS_GRUBU_ILETILERI.ayirmaTeslim(g.no);
   return null;
 }
+
+// 4324 D4: teslim performansı satırının anahtarı ('satir:<sipariş satırı>'); başka biçim null.
+export function performansAnahtariCoz(anahtar: string): number | null {
+  const m = /^satir:([1-9]\d{0,9})$/.exec(anahtar);
+  const id = m === null ? null : Number(m[1]);
+  return id === null || id > 2_147_483_647 ? null : id;
+}

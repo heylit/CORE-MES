@@ -4,11 +4,12 @@ import { acilSiparisOnaylandi, teklifDene } from '../moduller/plan/disari.ts';
 import * as projeler from '../moduller/projeler/disari.ts';
 import { satisSatiriAcikTalepleriKilitle, satisSatiriBagliKalemler } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
-import { bagliTalepCozucusu, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu } from '../moduller/siparisler/disari.ts';
+import { bagliTalepCozucusu, rfqDegistiDinle, rfqKlasorOzeti, bagliEmirCozucusu, kalemEmirCozucusu, takvimEmirCozucusu, kapanisEksigiCozucusu, siparisAyrintisi, siparisDegistiDinle, siparisIptalEdildiDinle, siparisOnayiGeriAlindiDinle, siparisOnaylandiDinle, siparisRevizeEdildiDinle, teklifDenemeCozucusu, rfqToplantiCozucusu, teslimSevkiCozucusu, type TeslimSevki } from '../moduller/siparisler/disari.ts';
 import * as stok from '../moduller/stok/disari.ts';
 import { rfqToplantilari as toplantiRfqToplantilari } from '../moduller/toplantilar/disari.ts';
 import * as uretimEmirleri from '../moduller/uretim-emirleri/disari.ts';
 import type { Db } from '#cekirdek/db.ts';
+import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import type { Bag } from './bag.ts';
 import { bag } from './bag.ts';
 import { type Zincir, musteriMi, firmaBilgisi, siparisBilgisi, siparisOku, esitle } from './ortak.ts';
@@ -22,6 +23,18 @@ const siparisStokAyirmasi = siparisAyrintisi && stok.siparisAyirmalariniEsitle &
     kalemler: sp.satirlar.map((k) => ({
       id: k.id, malzemeNo: k.malzemeNo, ad: k.malzemeAdi ?? k.malzemeKodu ?? `Kart ${String(k.malzemeNo)}`, miktar: k.miktar, birim: k.birim, stoktan: k.karsilama === 'stok',
     })),
+  });
+});
+// 4324 D1: teslim performansının fiili sevki depo çıkışıdır. Ürün çıkışı emrinin satırına ve takvim satırına, sipariş kalemi çıkışı
+// kendi satırına bağlanır; gün tesis günüdür.
+const teslimSevkleri = sevkiyat.siparisDepoCikislari && uretimEmirleri.siparisSatirlarininEmirTakvimleri && (async (db: Db, satirIdleri: readonly number[]): Promise<TeslimSevki[]> => {
+  const emirler = new Map((await uretimEmirleri.siparisSatirlarininEmirTakvimleri(db, satirIdleri)).map((e) => [e.emirId, e]));
+  const cikislar = await sevkiyat.siparisDepoCikislari(db, satirIdleri, [...emirler.keys()]);
+  return cikislar.flatMap((c) => {
+    const emir = c.uretimEmriId === null ? undefined : emirler.get(c.uretimEmriId);
+    const satirId = emir?.satirId ?? c.satisSiparisSatiriId;
+    if (satirId === null) return [];
+    return [{ satirId, takvimId: emir === undefined ? c.satisTakvimId : emir.takvimId, adet: c.adet, gun: tesisGunu(Date.parse(c.depoZamani)) }];
   });
 });
 async function siparisZinciri(db: Db, id: number): Promise<Zincir | null> {
@@ -68,6 +81,7 @@ export function siparislerBaglari(): Bag[] {
     bag('sipariş değişti -> sevkiyat sipariş kalemi', siparisDegistiDinle, sevkiyat.siparisDegistiYansit),
     bag('talebe bağlı kalemler -> sipariş iptali', bagliTalepCozucusu, satisSatiriAcikTalepleriKilitle),
     bag('sipariş akışı eksikleri -> sipariş kapatma', kapanisEksigiCozucusu, akis.siparisKapanisEksikleri),
+    bag('teslim performansı -> depo çıkışları (sevkiyat, emir takvim bağı)', teslimSevkiCozucusu, teslimSevkleri),
     bag('teklif denemesi -> siparişler (planlama motoru)', teklifDenemeCozucusu, teklifDene),
     bag('RFQ toplantıları -> siparişler (4001-7)', rfqToplantiCozucusu, toplantiRfqToplantilari),
     // 2103-2 b: satıra bağlı emirlere siparişten açılan projelerin emirleri eklenir (iş emri olmayan emir proje okumasında yoktur).

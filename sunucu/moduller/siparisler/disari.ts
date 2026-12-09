@@ -28,6 +28,8 @@ export type { BagliEmir, BagliEmirCozucusu } from './bagli-emirler.ts';
 // SIP-19 (3254 a): onayı geri alınmış siparişte emre bağlı kalemler kilitlidir; emirleri üretim emirleri verir, kablolama.ts kaydeder.
 export { kalemEmirCozucusuKaydet as kalemEmirCozucusu } from './bagli-emirler.ts';
 export { takvimEmirCozucusuKaydet as takvimEmirCozucusu } from './bagli-emirler.ts';
+// 4324 D1: teslim performansının depo çıkışları (sevkiyat, emir satırı ve takvim bağıyla; kablolama.ts).
+export { teslimSevkiCozucusuKaydet as teslimSevkiCozucusu, type TeslimSevki } from './teslim-performansi.ts';
 // 4001-7: RFQ'nun toplantıları toplantı modülünden; kablolama.ts kaydeder.
 export { rfqToplantiCozucusuKaydet as rfqToplantiCozucusu } from './rfq-toplantilari.ts';
 export type { KalemEmirCozucusu } from './bagli-emirler.ts';

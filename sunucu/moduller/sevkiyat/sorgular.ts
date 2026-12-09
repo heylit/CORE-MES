@@ -497,9 +497,9 @@ export async function urunFirmalariniYaz(db: Db, isIdleri: readonly number[]): P
 export async function isinBekleyenleriniCoz(db: Db, isId: number, gecerliSatislar: readonly number[] = []): Promise<void> {
   await db.sorgu(
     `INSERT INTO sevkiyat_bekleyen (kaynak, yon, uretim_emri_id, talep_id, firma_id, malzeme_no, adet, istenen_tarih, hazir_zamani, ust_bekleyen_id,
-       siparis_satiri_id, satis_siparis_satiri_id, ${SERBEST_SUTUNLARI})
+       siparis_satiri_id, satis_siparis_satiri_id, satis_takvim_id, ${SERBEST_SUTUNLARI})
      SELECT kaynak, yon, uretim_emri_id, talep_id, CASE WHEN kaynak IN ('alim', 'siparis') THEN firma_id END, malzeme_no, adet, istenen_tarih, hazir_zamani,
-       CASE WHEN kaynak = 'urun' THEN COALESCE(ust_bekleyen_id, id) END, siparis_satiri_id, satis_siparis_satiri_id, ${SERBEST_SUTUNLARI}
+       CASE WHEN kaynak = 'urun' THEN COALESCE(ust_bekleyen_id, id) END, siparis_satiri_id, satis_siparis_satiri_id, satis_takvim_id, ${SERBEST_SUTUNLARI}
        FROM sevkiyat_bekleyen WHERE is_id = $1 AND (kaynak IN ('urun', 'alim') OR (kaynak = 'siparis' AND satis_siparis_satiri_id = ANY($2::int[])))`,
     [isId, [...gecerliSatislar]],
   );
@@ -662,6 +662,21 @@ export function siparisTakvimAdetleri(db: Db, satirIdleri: readonly number[]): P
       WHERE b.kaynak = 'siparis' AND b.satis_siparis_satiri_id = ANY($1::int[]) AND b.kaldirildi IS NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
       GROUP BY b.satis_siparis_satiri_id, b.satis_takvim_id`,
     [[...new Set(satirIdleri)]],
+  );
+}
+// 4324 D1: müşteriye giden ürün ve sipariş kalemlerinin depo çıkışları (teslim performansında fiili sevk). Geri alınan çıkış (depo_zamani
+// boşalır) ve kaldırılan kalem sayılmaz; iptal edilen işte kalan kayıt geçmiştir, yükü yeni kayda geçmiştir (isinBekleyenleriniCoz), sayılmaz.
+export interface DepoCikisiSatiri { satisSiparisSatiriId: number | null; satisTakvimId: number | null; uretimEmriId: number | null; adet: string; depoZamani: string }
+export function depoCikislari(db: Db, satisSatirIdleri: readonly number[], emirIdleri: readonly number[]): Promise<DepoCikisiSatiri[]> {
+  if (satisSatirIdleri.length === 0 && emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<DepoCikisiSatiri>(
+    `SELECT b.satis_siparis_satiri_id AS "satisSiparisSatiriId", b.satis_takvim_id AS "satisTakvimId", b.uretim_emri_id AS "uretimEmriId",
+            b.adet::text AS adet, ${zamanMetni('b.depo_zamani')} AS "depoZamani"
+       FROM sevkiyat_bekleyen b LEFT JOIN sevkiyat_isi i ON i.id = b.is_id
+      WHERE b.yon = 'gidis' AND b.depo_zamani IS NOT NULL AND b.kaldirildi IS NULL AND b.adet IS NOT NULL AND (b.is_id IS NULL OR i.iptal_edildi IS NULL)
+        AND ((b.kaynak = 'siparis' AND b.satis_siparis_satiri_id = ANY($1::int[])) OR (b.kaynak = 'urun' AND b.uretim_emri_id = ANY($2::int[])))
+      ORDER BY b.depo_zamani, b.id`,
+    [[...new Set(satisSatirIdleri)], [...new Set(emirIdleri)]],
   );
 }
 // Sipariş artık onaylı değilse ya da kalem emirsiz değilse işe girmemiş sipariş kalemleri kaldırılır; işteki kaleme dokunulmaz.

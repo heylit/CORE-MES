@@ -63,5 +63,10 @@ export const SATIN_ALMA_AYARLARI = {
     modul: 'satin-alma', tur: 'sayi', varsayilan: 3, enAz: 1, enCok: 90, ondalik: 0, baslik: 'Termin takibi: ihtiyaç kayması eşiği (gün)',
     aciklama: 'Plan canlıya alınırken bir malzemenin gereken tarihi bu kadar gün ya da daha çok ileri ya da öne kayarsa termin takibinde "İhtiyaç N gün ileri/öne kaydı" görünür. Boş bırakılırsa gösterilmez.',
   },
+  // 4324 kural 2: terminden çok erken teslim zamanında sayılmaz; varsayılan kapalı (boş = sınır yok, kullanıcının tarifi).
+  'satin-alma.teslim-erken-sinir-gun': {
+    modul: 'satin-alma', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 90, ondalik: 0, baslik: 'Teslim performansı: erken teslim sınırı (gün)',
+    aciklama: 'Satın alma sipariş satırı terminden bu kadar günden daha erken teslim alınırsa OTD "Hayır" sayılır. Boş bırakılırsa erken teslim her zaman zamanında sayılır.',
+  },
   ...SATIN_ALMA_HATIRLATMA_AYARLARI,
 } as const satisfies Record<string, AyarTanimi>;

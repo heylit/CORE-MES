@@ -2928,3 +2928,66 @@ export async function siparisSatirininAyrilanGrubu(db: Db, siparisSatirId: numbe
      WHERE r.id = $1 FOR SHARE OF g`, [siparisSatirId]);
   return g?.ayriliyor ? { no: g.no, grupNo: g.grupNo } : null;
 }
+
+// 4324 D2: tedarikçi teslim performansı. Ölçü birimi sipariş satırıdır; termin satırın günü, yoksa siparişin (SIPARIS_SATIRI_TERMINI).
+// Verilmiş ve teslim alınmış talepler ölçülür; taslak, onaydaki ve iptal ölçülmez. Teslimler net (eksi düzeltme dahil), gün çağıranda.
+export interface PerformansSatiri {
+  id: number; talepId: string; siparisNo: string; kalemSira: number; kalemAdi: string; firmaId: number | null; tedarikciAdi: string | null;
+  malzemeNo: number | null; miktar: string; termin: string; teslimler: { zaman: string; miktar: string }[];
+}
+export function performansSatirlari(db: Db, q: { baslangic: string; bitis: string; firmaId: number | null }): Promise<PerformansSatiri[]> {
+  return db.sorgu<PerformansSatiri>(
+    `SELECT s.id, s.talep_id AS "talepId", coalesce(p.no, p.siparis_no) AS "siparisNo", k.sira AS "kalemSira", k.ad AS "kalemAdi",
+            q.firma_id AS "firmaId", nullif(q.tedarikci_adi, '') AS "tedarikciAdi", ${ALTERNATIF_KARTI('s')} AS "malzemeNo",
+            s.miktar::text AS miktar, ${SIPARIS_SATIRI_TERMINI}::text AS termin,
+            coalesce((SELECT json_agg(json_build_object('zaman', x.zaman, 'miktar', x.miktar::text) ORDER BY x.zaman, x.id)
+                        FROM satin_alma_teslim x WHERE x.siparis_satiri_id = s.id), '[]'::json) AS teslimler
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+       JOIN satin_alma_teklif q ON q.talep_id = s.talep_id AND q.id = s.teklif_id
+       JOIN satin_alma_talep_kalemi k ON k.talep_id = s.talep_id AND k.id = s.kalem_id
+       LEFT JOIN satin_alma_katalog c ON c.id = k.katalog_id
+      WHERE t.durum IN ('siparis_verildi', 'teslim_alindi')
+        AND ${SIPARIS_SATIRI_TERMINI} BETWEEN $1::date AND $2::date
+        AND ($3::int IS NULL OR q.firma_id = $3)
+      ORDER BY ${SIPARIS_SATIRI_TERMINI}, t.yil, t.sira, k.sira, s.id`,
+    [q.baslangic, q.bitis, q.firmaId],
+  );
+}
+
+// 4324 D4: teslim satırının kök nedeni; anahtar satırın doğal anahtarı (talep, teklif, kalem).
+export interface SaKokNedenKaydi { talepId: string; teklifId: string; kalemId: string; termin: string; kod: string; aciklama: string | null }
+export function kokNedenleriOku(db: Db, satirIdleri: readonly number[]): Promise<(SaKokNedenKaydi & { satirId: number })[]> {
+  if (satirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu(
+    `SELECT s.id AS "satirId", n.talep_id AS "talepId", n.teklif_id AS "teklifId", n.kalem_id AS "kalemId", to_char(n.termin, 'YYYY-MM-DD') AS termin, n.kod, n.aciklama
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_teslim_kok_neden n ON n.talep_id = s.talep_id AND n.teklif_id = s.teklif_id AND n.kalem_id = s.kalem_id
+      WHERE s.id = ANY($1::int[])`,
+    [[...new Set(satirIdleri)]],
+  );
+}
+// Ölçülen (verilmiş ya da teslim alınmış talep) sipariş satırı ve bugünkü ölçü termini; yoksa null.
+export function performansSatiriBul(db: Db, id: number): Promise<{ talepId: string; teklifId: string; kalemId: string; termin: string | null } | null> {
+  return db.tek(
+    `SELECT s.talep_id AS "talepId", s.teklif_id AS "teklifId", s.kalem_id AS "kalemId", ${SIPARIS_SATIRI_TERMINI}::text AS termin
+       FROM satin_alma_siparis_satiri s
+       JOIN satin_alma_siparis p ON p.talep_id = s.talep_id AND p.teklif_id = s.teklif_id
+       JOIN satin_alma_talep t ON t.id = s.talep_id
+      WHERE s.id = $1 AND t.durum IN ('siparis_verildi', 'teslim_alindi')`,
+    [id],
+  );
+}
+export async function kokNedenYaz(db: Db, k: { talepId: string; teklifId: string; kalemId: string; termin: string }, kod: string, aciklama: string | null, yazanId: number): Promise<void> {
+  await db.sorgu(
+    `INSERT INTO satin_alma_teslim_kok_neden (talep_id, teklif_id, kalem_id, termin, kod, aciklama, yazan_id)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (talep_id, teklif_id, kalem_id)
+     DO UPDATE SET termin = EXCLUDED.termin, kod = EXCLUDED.kod, aciklama = EXCLUDED.aciklama, yazan_id = EXCLUDED.yazan_id, zaman = now()`,
+    [k.talepId, k.teklifId, k.kalemId, k.termin, kod, aciklama, yazanId],
+  );
+}
+export async function kokNedenSil(db: Db, k: { talepId: string; teklifId: string; kalemId: string }): Promise<void> {
+  await db.sorgu('DELETE FROM satin_alma_teslim_kok_neden WHERE talep_id = $1 AND teklif_id = $2 AND kalem_id = $3', [k.talepId, k.teklifId, k.kalemId]);
+}
