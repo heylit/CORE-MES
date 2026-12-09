@@ -65,7 +65,7 @@ test('kutulu temel ölçü referans gelir, altıgen sınıf işareti ölçüye n
 });
 
 // Arayüz bulgusu (4342 bakışı): telefonda %130 yazıda öneri penceresinin liste alanı sıfıra iniyordu; Okuma ayarları 1280'de araç şeridini örtüyordu.
-test('öneri listesi büyük yazıda da yer kaplar; Okuma ayarları araç şeridini örtmez', async ({ page, ac, ag }, bilgi) => {
+test('öneri listesi büyük yazıda da yer kaplar; Okuma ayarları araç şeridini örtmez, zemini opak', async ({ page, ac, ag }, bilgi) => {
   await sahte(page);
   await ac('/kalite-merkezi/resimler?parca=900001');
   await page.addStyleTag({ content: YAZI_130 });
@@ -86,6 +86,8 @@ test('öneri listesi büyük yazıda da yer kaplar; Okuma ayarları araç şerid
     const serit = await page.getByRole('toolbar', { name: 'Teknik resim araçları' }).boundingBox();
     const kutu = await panel.boundingBox();
     expect(kutu && serit ? kutu.y - (serit.y + serit.height) : -1, 'panel şeridin altından başlar').toBeGreaterThanOrEqual(0);
+    // Zemin opaktır: yarı saydam zeminde çizim çizgileri panelin içinden görünüyordu.
+    expect(await panel.evaluate((e) => getComputedStyle(e).backgroundColor), 'panel zemini opak').toMatch(/^rgb\(/);
     await page.screenshot({ path: bilgi.outputPath('okuma-ayarlari.png') });
   }
   expect(ag.hatalar).toEqual([]);

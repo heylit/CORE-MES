@@ -30,6 +30,8 @@
   position: absolute; inset-block: calc(var(--km-st-ust, 0px) + var(--b-2)) 0; inset-inline-end: 0; z-index: var(--z-ust); inline-size: min(100%, var(--cekmece-genis));
   overflow: hidden; background: var(--panel-solid); box-shadow: var(--shadow);
 }
+/* Ortak panel sınıfı (tc-ay5-panel) yarı saydam zemin verir; çizim çizgileri panelin içinden görünüyordu. */
+.km-st-okuma.tc-ay5-panel { background: var(--panel-solid); }
 .km-st-taslak {
   display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); padding: var(--b-2) var(--b-3); border-radius: var(--yari-2);
   background: color-mix(in srgb, var(--hazard) 10%, var(--panel)); border: var(--cizgi-ince) solid color-mix(in srgb, var(--hazard) 50%, transparent);
