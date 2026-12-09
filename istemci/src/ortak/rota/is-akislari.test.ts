@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { IKINCI_MENULER, SAYFALAR, menudeGorunur } from '#paylasilan/sayfalar.ts';
 import { IKINCI_MENU_TANIMLARI, menuMaddeleri } from './ikinci-menu.ts';
 import { SIMGELER } from '../tasarim/simgeler.ts';
-import { IS_AKISLARI, gorunenAkislar, type IsAkisi } from './is-akislari.ts';
+import { IS_AKISLARI, adayGruplari, adimAdaylari, gorunenAkislar, type IsAkisi } from './is-akislari.ts';
 import { maddeyiBul } from './hizli-isler.ts';
 
 const AKIS: IsAkisi = { anahtar: 'tedarik', ad: 'Tedarik', simge: 'download', adimlar: [
@@ -70,5 +70,34 @@ describe('gorunenAkislar', () => {
     expect(gorunenAkislar([AKIS], { sayfalar: [{ yol: '/satin-alma' }], menuler: MENU, islemler: ['satin-alma.oku'] })).toEqual([]);
     expect(gorunenAkislar([AKIS], { sayfalar: [{ yol: '/stok', menudeGizli: true }, { yol: '/satin-alma' }], menuler: MENU, islemler: HEPSI })[0]?.adimlar.map((a) => a.ad))
       .toEqual(['Talep', 'Onay']);
+  });
+});
+
+describe('adayGruplari (4312)', () => {
+  const satirlar = (arama = '') => adayGruplari(arama).flatMap((g) => [g.sayfa.yol, ...g.altlar.map((x) => x.yol)]);
+
+  it('bos aramada sinir yok: her aday tam bir kez, alt sayfalar ana sayfasinin altinda', () => {
+    const yollar = satirlar();
+    expect(yollar.length).toBeGreaterThan(8);
+    expect([...yollar].sort()).toEqual(adimAdaylari().map((x) => x.yol).sort());
+    const siparis = adayGruplari().find((g) => g.sayfa.yol === '/siparisler');
+    expect(siparis?.altlar.map((x) => x.yol)).toContain('/siparisler/teklifler');
+    expect(siparis?.altlar.some((x) => x.yol === '/siparisler')).toBe(false);
+  });
+
+  it('yalniz alt sayfa tutarsa grup yalniz o altlarla gelir; sayfa adi tutarsa butun altlari gelir', () => {
+    expect(adayGruplari('teklif').map((g) => [g.sayfa.yol, g.altlar.map((x) => x.baslik)])).toEqual([['/siparisler', ['Teklifler', 'Yeni teklif']]]);
+    const sevk = adayGruplari('sevkiyat').find((g) => g.sayfa.yol === '/sevkiyat');
+    const maddeler = (IKINCI_MENULER.find((m) => m.kok === '/sevkiyat')?.gruplar ?? []).flatMap((g): readonly { yol: string }[] => g.maddeler);
+    expect(sevk?.altlar.map((x) => x.yol)).toEqual(maddeler.map((m) => m.yol).filter((y) => y !== '/sevkiyat'));
+    expect(adayGruplari('ORN-yok-boyle-sayfa')).toEqual([]);
+  });
+
+  it('menude gizli sayfa kendisi sayfa olarak listelenmez; ikinci menusu aday oldugundan sayfanin kendi adiyla grup olur', () => {
+    expect(satirlar()).not.toContain('/emirler');
+    const eski = adayGruplari().find((g) => g.sayfa.yol === '/rota');
+    expect(eski?.sayfa.baslik).toBe('Rota');
+    expect(eski?.sayfa.yer).toBe('Ürün ve rotalar');
+    expect(new Set(adayGruplari().map((g) => `${g.sayfa.baslik} ${g.sayfa.yer}`)).size).toBe(adayGruplari().length);
   });
 });

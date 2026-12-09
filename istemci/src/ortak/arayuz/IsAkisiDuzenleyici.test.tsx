@@ -69,7 +69,12 @@ describe('akis tanimi (3874 a)', () => {
     expect(taslakHatasi([a])).toBeNull();
     expect(taslakHatasi([{ ...a, ad: '  ' }])).toEqual({ ileti: 'Her akışın bir adı olmalı.', anahtar: 'orn' });
     expect(taslakHatasi([a, { ...a, anahtar: 'b', ad: 'orn-akış' }])).toEqual({ ileti: '"orn-akış" adında iki akış var.', anahtar: 'b' });
-    expect(taslakHatasi([{ ...a, adimlar: a.adimlar.slice(0, 1) }])?.ileti).toContain('en az iki sayfa');
+    expect(taslakHatasi([{ ...a, adimlar: a.adimlar.slice(0, 1) }])?.ileti).toBe('"ORN-Akış" akışında en az iki farklı sayfa olmalı.');
+    // 4312 (Risk r3): aynı sayfanın iki adımı tek başına akış değildir; başka sayfa eklenince geçer.
+    const ilk = a.adimlar[0];
+    if (ilk === undefined) throw new Error('adim yok');
+    expect(taslakHatasi([{ ...a, adimlar: [ilk, ilk] }])?.ileti).toBe('"ORN-Akış" akışında en az iki farklı sayfa olmalı.');
+    expect(taslakHatasi([{ ...a, adimlar: [ilk, ...a.adimlar] }])).toBeNull();
     expect(taslakHatasi([{ ...a, adimlar: a.adimlar.map((d, i) => (i === 1 ? { ...d, ad: ' ' } : d)) }]))
       .toEqual({ ileti: '"ORN-Akış" akışında 2. sayfanın adı boş.', anahtar: 'orn', adim: 1 });
   });
@@ -95,7 +100,7 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     fireEvent.click(secici.getAllByRole('button', { name: /Sevk planı/ })[0] as HTMLElement);
     fireEvent.change(secici.getByRole('textbox', { name: 'Haritada görünecek ad' }), { target: { value: 'Sevk' } });
     fireEvent.click(secici.getByRole('button', { name: 'Ekle' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Teklif: sona al' }));
+    fireEvent.click(screen.getByRole('button', { name: '1. Teklif: sona al' }));
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
     await waitFor(() => expect(yazilanlar).toHaveLength(1));
     expect(yazilanlar[0]).toEqual({ beklenen: TANIM, akislar: [{ anahtar: 'orn', ad: 'ORN-Satış', simge: 'layers', adimlar: [
@@ -112,9 +117,9 @@ describe('akis haritasi duzenleme (3874 a)', () => {
     ac(['ayarlar.yaz']);
     fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
     await screen.findByRole('region', { name: 'ORN-Akış akışı' });
-    fireEvent.click(screen.getByRole('button', { name: 'Teklif: çıkar' }));
+    fireEvent.click(screen.getByRole('button', { name: '1. Teklif: çıkar' }));
     fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
-    expect(screen.getByRole('alert').textContent).toContain('en az iki sayfa');
+    expect(screen.getByRole('alert').textContent).toBe('"ORN-Akış" akışında en az iki farklı sayfa olmalı.');
     expect(yazilanlar).toHaveLength(0);
     expect(document.activeElement?.getAttribute('aria-label')).toBe('Akış adı');
     fireEvent.click(screen.getByRole('button', { name: 'Varsayılana dön' }));
@@ -148,6 +153,60 @@ describe('akis haritasi duzenleme (3874 a)', () => {
       { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
       { yol: '/siparisler', ad: 'ORN-Sipariş', simge: 'list' },
     ]);
+  });
+
+  it('sayfa ekle sinirsiz gruplu liste: alt sayfa ana sayfasinin altinda, sayi ipucu, aranan isaretli, bulunamazsa bilgi (4312)', async () => {
+    sunucuKur(TANIM);
+    ac(['ayarlar.yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
+    const akis = within(await screen.findByRole('region', { name: 'ORN-Akış akışı' }));
+    fireEvent.click(akis.getByRole('button', { name: 'Sayfa ekle' }));
+    const secici = within(screen.getByRole('group', { name: 'Sayfa ekle' }));
+    expect(secici.getAllByRole('button', { pressed: false }).length).toBe(adimAdaylari().length);
+    expect(secici.getByText(`${String(adimAdaylari().length)} sayfa ve alt sayfa`)).toBeTruthy();
+    const siparis = within(secici.getByRole('list', { name: 'Siparişler ve alt sayfaları' }));
+    expect(siparis.getByRole('button', { name: /^Teklifler/ })).toBeTruthy();
+    fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'teklif' } });
+    expect(secici.getAllByRole('list', { name: / ve alt sayfaları$/ }).map((x) => x.getAttribute('aria-label'))).toEqual(['Siparişler ve alt sayfaları']);
+    expect(secici.getAllByText('Teklif', { selector: 'mark' }).length).toBeGreaterThan(0);
+    fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'ORN-yok' } });
+    expect(secici.getByText('Bu adla sayfa yok')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Yeni akış' }).getAttribute('title')).toBe('Yeni akış');
+    expect(screen.getByRole('button', { name: 'Varsayılana dön' }).getAttribute('title')).toBe('Varsayılana dön');
+  });
+
+  it('akista olan sayfa uyariyla yine eklenir; iki adim ayri tasinir, cikarilir ve kaydedilir (4312)', async () => {
+    const yazilanlar = sunucuKur(TANIM);
+    ac(['ayarlar.yaz']);
+    fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
+    const akis = within(await screen.findByRole('region', { name: 'ORN-Akış akışı' }));
+    fireEvent.click(akis.getByRole('button', { name: 'Sayfa ekle' }));
+    const secici = within(screen.getByRole('group', { name: 'Sayfa ekle' }));
+    fireEvent.change(secici.getByRole('textbox', { name: 'Sayfa ara' }), { target: { value: 'teklif' } });
+    // Aranan metin <mark> ile bölündüğünden düğme metin içeriğiyle bulunur.
+    const teklif = secici.getAllByRole('button').find((x) => x.textContent.startsWith('Teklifler'));
+    if (teklif === undefined) throw new Error('Teklifler satiri yok');
+    expect(teklif.textContent).toContain('Akışta 1. adım');
+    expect(secici.queryByRole('status')).toBeNull();
+    fireEvent.click(teklif);
+    expect(secici.getByRole('status').textContent).toContain('Bu sayfa akışta zaten 1. adımda. Yine de eklenebilir');
+    fireEvent.change(secici.getByRole('textbox', { name: 'Haritada görünecek ad' }), { target: { value: 'ORN-Teklif 2' } });
+    fireEvent.click(secici.getByRole('button', { name: 'Ekle' }));
+    expect(akis.getAllByText('Aynı sayfa 1 ve 3. adımda')).toHaveLength(2);
+    fireEvent.click(akis.getByRole('button', { name: '3. ORN-Teklif 2: öne al' }));
+    expect(akis.getAllByText('Aynı sayfa 1 ve 2. adımda')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(yazilanlar).toHaveLength(1));
+    expect(yazilanlar[0]?.akislar?.[0]?.adimlar).toEqual([
+      { yol: '/siparisler/teklifler', ad: 'Teklif', simge: 'edit' },
+      { yol: '/siparisler/teklifler', ad: 'ORN-Teklif 2', simge: 'edit' },
+      { yol: '/siparisler', ad: 'Sipariş', simge: 'list' },
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Akışları düzenle' }));
+    const yeni = within(await screen.findByRole('region', { name: 'ORN-Akış akışı' }));
+    fireEvent.click(yeni.getByRole('button', { name: '1. Teklif: çıkar' }));
+    expect((yeni.getByRole('textbox', { name: '1. sayfanın haritadaki adı' }) as HTMLInputElement).value).toBe('ORN-Teklif 2');
+    expect(yeni.queryByText(/^Aynı sayfa/)).toBeNull();
   });
 
   it('Vazgec yazmaz, taslagi atar ve kaydedildi iletisi gostermez', async () => {
