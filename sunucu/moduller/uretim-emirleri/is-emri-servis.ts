@@ -2373,7 +2373,8 @@ async function acikAdimlar<R extends number | null>(
 ): Promise<(Omit<PlanIsEmri, 'kaynakRotaRevizyonId'> & { kaynakRotaRevizyonId: R })[]> {
   // 1208: otomatik GKK plana girmez (fason adımı gibi): kaynaksız ve süresizdir, girse ardılını bekletirdi; fasonun beklemesi ardıla geçer.
   // 4194 a: otomatik muayene de girmez (istasyonu olsa da kapasite aranmaz); süresi fasonun beklemesiyle ardıla geçer (fasonBeklemesi).
-  const satirlar = (await s.planlanacakIsEmirleriGetir(db, taslakDahil)).filter((i) => !otomatikKontrolMu(i));
+  // 4298: rotadan gelen dış kontrol adımı da girmez (kaynaksız, süresiz); günü fasonun beklemesine eklenir.
+  const satirlar = (await s.planlanacakIsEmirleriGetir(db, taslakDahil)).filter((i) => !otomatikKontrolMu(i) && !i.kontrolDisi);
   const emirIdleri = [...new Set(satirlar.map((i) => i.emir.id))];
   const agac = await s.altPartilerGetir(db, emirIdleri);
   const butun = await s.isEmirleriGetir(db, emirIdleri);
@@ -2446,7 +2447,7 @@ async function acikAdimlar<R extends number | null>(
       durum: e.durum === 'taslak' ? 'taslak' : e.baslamis ? 'basladi' : 'planli', adimDurumu: i.durum, ekAciklama: i.ekAciklama,
       fasonBekleGun: fasonBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi,
         (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun),
-      muayeneBekleGun: muayeneBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, simdi),
+      muayeneBekleGun: muayeneBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, simdi, fasonGun),
       ...(i.durum === 'calisiyor' ? { adimBaslama: i.baslama, islenenAdet: islenen.get(i.id)?.adet ?? 0, sonSayimAni: islenen.get(i.id)?.sonAn ?? null, sonKurulumAni: adimSonKurulumAni(i.baslama, kurulumOlaylari.get(i.id) ?? []) } : {}),
       ...(makine === undefined ? {} : { fiiliMakineId: makine }),
     }];

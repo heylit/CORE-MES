@@ -1511,13 +1511,13 @@ export function fasonBeklemesi(
 
 // 4194 a: fasonBeklemesi'nin yalnız kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız bu pay
 // ek bekleme olarak verilir (plan girdisi fasonBekleme.muayeneGun).
-export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, simdi?: number): number {
-  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin: () => null, simdi, siparisGelisi: () => null, varsayilanGun: FASON_VARSAYILAN_GUN, yalnizMuayene: true });
+export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, simdi?: number, varsayilanGun: number = FASON_VARSAYILAN_GUN): number {
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin: () => null, simdi, siparisGelisi: () => null, varsayilanGun, yalnizMuayene: true });
 }
 
 type BeklemeAdimi = {
   id?: number; sira: number; fasonFirmaId: number | null; fasonFirmasiz?: boolean; terminGun: number | null; durum: string; baslama?: string | null; tur?: string;
-  ekAciklama?: string | null; onculler?: readonly { id: number }[] | null; ayarSuresiDk?: string | null;
+  ekAciklama?: string | null; onculler?: readonly { id: number }[] | null; ayarSuresiDk?: string | null; kontrolDisi?: boolean; bitis?: string | null;
 };
 function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o: {
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null; simdi: number | undefined;
@@ -1534,6 +1534,16 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
       const dk = x.ayarSuresiDk == null || x.ayarSuresiDk.trim() === '' ? 0 : Number(x.ayarSuresiDk);
       const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
       return Math.max(0, (Number.isFinite(dk) ? dk : 0) / (24 * 60) - gecen) + bekleme(x);
+    }
+    // 4298: rotadan gelen dış kontrol plana girmez; günü (boşsa fason varsayılanı) fasonun ardında beklenir. Motor onu rotada fason olarak
+    // bilmez: muayene payıyla da gider. Geçen gün adımın başlamasından, yoksa öncüllerinin hepsi bittiyse son bitişten düşülür.
+    if (x.kontrolDisi === true) {
+      if (x.durum === 'tamam') return bekleme(x);
+      const onc = adetOnculleri(emrinIsEmirleri, x);
+      const bitisler = onc.every((y) => y.durum === 'tamam') ? onc.map((y) => (y.bitis ? Date.parse(y.bitis) : Number.NaN)) : [];
+      const bas = x.baslama ? Date.parse(x.baslama) : bitisler.length > 0 && bitisler.every(Number.isFinite) ? Math.max(...bitisler) : null;
+      const gecen = simdi !== undefined && bas !== null ? Math.max(0, (simdi - bas) / GUN_MS) : 0;
+      return Math.max(0, (x.terminGun ?? varsayilanGun) - gecen) + bekleme(x);
     }
     if (!fasonMu(x)) return 0;
     if (x.durum === 'tamam' || o.yalnizMuayene) return bekleme(x);
