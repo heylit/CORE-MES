@@ -939,30 +939,28 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     expect(yuvalar.every((b) => b.disabled)).toBe(true);
   }, 40000);
 
-  it('telefonda tek işte de sıra şeridi yerinde (tek kart); iş satırı Bilgiler\'i açar; üst kutuda istasyonun altında makine kodu (3583)', async () => {
+  // 4294 (sürüm 3 a, 3338-6 a yerine): telefonda sıra şeridi yok; işler İşler sekmesindedir.
+  it('telefonda sıra şeridi yok; iş satırı Bilgiler\'i açar; üst kutuda istasyonun altında makine kodu (3583)', async () => {
     telefon();
     sunucuKur(ISTASYONLU, { belgeler: { pkgs: [{ kimlik: PAKET.id, surum: 1, govde: PAKET }], kv: [{ kimlik: 'plant', surum: 13, govde: { v: { ...TESIS, mcs: [{ id: 'MK-7', name: 'Deneme makine 7', st: 'IST-1' }] } } }] } });
     arkonAc('/uretim-terminali');
     const satir = await screen.findByRole('button', { name: /^Aktif iş: / }, { timeout: 10000 });
-    // 4164: iş satırı şeritten önce çizilebilir (paket ve tesis okumaları ayrı gelir); şerit dolana dek beklenir, anlık okunmaz.
-    await waitFor(() => {
-      const serit = screen.getByRole('region', { name: 'Sıradaki işler' });
-      expect(serit.hasAttribute('data-bos')).toBe(false);
-      expect(within(serit).getAllByRole('listitem')).toHaveLength(1);
-    }, { timeout: 10000 });
     await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon-makine')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
+    expect(screen.queryByRole('region', { name: 'Sıradaki işler' })).toBeNull();
     fireEvent.click(satir);
     // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir.
     const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
     expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
   }, 40000);
 
-  it('telefonda iki işte şerit var, iş satırı sırayı ("1 / 2") yinelemez', async () => {
+  it('telefonda iki işte de tam ekranda şerit ve İşlerim yok, İşler rozeti var; iş satırı sırayı ("1 / 2") yazmaz', async () => {
     telefon();
     ikiIs();
     arkonAc('/uretim-terminali');
-    const serit = await screen.findByRole('region', { name: 'Sıradaki işler' }, { timeout: 10000 });
-    await waitFor(() => { expect(within(serit).getAllByRole('listitem').length).toBe(2); }, { timeout: 10000 });
+    const isler = within(await screen.findByRole('navigation', { name: 'Terminal görünümleri' }, { timeout: 10000 })).getByRole('button', { name: 'İşler' });
+    await waitFor(() => { expect(isler.querySelector('em')?.textContent).toBe('1'); }, { timeout: 10000 });
+    expect(screen.queryByRole('region', { name: 'Sıradaki işler' })).toBeNull();
+    expect(screen.queryByRole('button', { name: /İşlerim/ })).toBeNull();
     expect(screen.getByRole('button', { name: /^Aktif iş: / }).textContent).not.toMatch(/\d+ \/ \d+/);
   }, 40000);
 });
