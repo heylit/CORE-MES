@@ -12,7 +12,7 @@ import {
   siparisBirimiReddi, type SiparisBirimiTanimi,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
-import type { KalemAlanlari, KalemSatiri, SiparisBirimiSatiri } from './sorgular.ts';
+import type { KalemAlanlari, KalemSatiri, SiparisBirimiSatiri, TalepSatiri } from './sorgular.ts';
 
 // 3996 a: sipariş birimi tanımları (Sistem Ayarları > Siparişler) ve kalemin girilen birimden kartın birimine çevrilmesi.
 
@@ -128,4 +128,48 @@ export function revizyonBirimleriniUygula<T extends GirilenSatir & { id?: number
 export const kalemSiparisBirimi = (k: KalemSatiri): SiparisSatiri['siparisBirimi'] =>
   k.siparis_birimi_id === null || k.birim_miktari === null || k.birim_katsayisi === null ? null : {
     id: k.siparis_birimi_id, ad: k.siparis_birimi_adi ?? '', katsayi: k.birim_katsayisi, miktar: k.birim_miktari, birimFiyat: k.birim_fiyati,
+  };
+
+// 4341: teklif kaleminde satış birimi. Miktar satış biriminde gelir, kalemin birimine (kartlıda kartın, kartsızda seçilen birimin)
+// çevrilir; girilen miktar ve katsayının kopyası kalemde kalır. Pasif birim yalnız bu teklifte zaten kullanılıyorsa kalır.
+type TeklifGirilenSatir = { malzemeNo: number | null; birim: string | null; miktar: string; siparisBirimiId: number | null };
+export type TeklifBirimGirdisi = { siparisBirimiId: number; miktar: string; katsayi: string };
+
+export async function teklifBirimleriniUygula<T extends TeklifGirilenSatir>(
+  db: Db, satirlar: readonly T[], kayitliBirimler: ReadonlySet<number> = new Set(),
+): Promise<(T & { birimGirdisi: TeklifBirimGirdisi | null })[]> {
+  const idler = [...new Set(satirlar.flatMap((s) => (s.siparisBirimiId === null ? [] : [s.siparisBirimiId])))];
+  if (idler.length === 0) return satirlar.map((s) => ({ ...s, birimGirdisi: null }));
+  const birimler = new Map((await sorgular.siparisBirimleriGetir(db, idler)).map((b) => [b.id, tanim(b)]));
+  const kartlar = await malzemeOzetleri(db, satirlar.flatMap((s) => (s.malzemeNo === null ? [] : [s.malzemeNo])));
+  return satirlar.map((s, i) => {
+    if (s.siparisBirimiId === null) return { ...s, birimGirdisi: null };
+    const birim = birimler.get(s.siparisBirimiId);
+    const kalemBirimi = s.malzemeNo === null ? s.birim : (kartlar.get(s.malzemeNo)?.birim ?? null);
+    const ret = siparisBirimiReddi(birim, kalemBirimi, kayitliBirimler.has(s.siparisBirimiId));
+    if (ret !== null || birim === undefined) throw dogrulama(ret ?? BIRIM_YOK, `satirlar.${i}.siparisBirimiId`);
+    const c = siparisBirimiCevir(s.miktar, null, birim.katsayi);
+    if ('ret' in c) throw dogrulama(c.ret, `satirlar.${i}.miktar`);
+    return { ...s, miktar: c.miktar, birimGirdisi: { siparisBirimiId: birim.id, miktar: s.miktar, katsayi: birim.katsayi } };
+  });
+}
+
+// Sürüm fiyatı: satış birimli satırda gelen fiyat satış birimindedir; kayıtlı katsayı kopyasıyla kalemin birimine çevrilir. Tam bölünmeyen
+// fiyat kalem tutarını saptıracağı için reddedilir (3996-2 a). birimFiyati: girilen hal (birimsiz satırda null).
+export function teklifFiyatBirimleri(
+  talep: readonly TalepSatiri[], fiyatlar: readonly { satirId: number; birimFiyat: string }[],
+): { satirId: number; birimFiyat: string; birimFiyati: string | null }[] {
+  const satirlar = new Map(talep.map((t) => [t.id, t]));
+  return fiyatlar.map((f, i) => {
+    const t = satirlar.get(f.satirId);
+    if (t === undefined || t.birim_miktari === null || t.birim_katsayisi === null) return { ...f, birimFiyati: null };
+    const c = siparisBirimiCevir(t.birim_miktari, f.birimFiyat, t.birim_katsayisi);
+    if ('ret' in c) throw dogrulama(c.ret, `fiyatlar.${i}.birimFiyat`);
+    return { satirId: f.satirId, birimFiyat: c.birimFiyat ?? f.birimFiyat, birimFiyati: f.birimFiyat };
+  });
+}
+
+export const talepSatisBirimi = (t: TalepSatiri): { id: number; ad: string; katsayi: string; miktar: string } | null =>
+  t.siparis_birimi_id === null || t.birim_miktari === null || t.birim_katsayisi === null ? null : {
+    id: t.siparis_birimi_id, ad: t.siparis_birimi_adi ?? '', katsayi: t.birim_katsayisi, miktar: t.birim_miktari,
   };
