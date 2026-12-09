@@ -496,6 +496,13 @@ export function siparisSatiriEmirleriGetir(db: Db, satirIdleri: readonly number[
        FROM uretim_emri WHERE siparis_satiri_id = ANY($1::int[]) GROUP BY siparis_satiri_id`, [[...satirIdleri]]);
 }
 
+// 4324 D1: satıra bağlı emirler ve bağlı oldukları teslim takvimi satırı (iptal dahil: sevk kaydı emrin durumundan bağımsızdır).
+export function satirlarinEmirTakvimleriGetir(db: Db, satirIdleri: readonly number[]): Promise<{ emirId: number; satirId: number; takvimId: number | null }[]> {
+  return db.sorgu(
+    `SELECT id AS "emirId", siparis_satiri_id AS "satirId", siparis_takvim_id AS "takvimId"
+       FROM uretim_emri WHERE siparis_satiri_id = ANY($1::int[]) ORDER BY id`, [[...satirIdleri]]);
+}
+
 // Açılış önerisi: satıra bağlı bütün emirlerin adet toplamı, iptal hariç. Bölmede ana emrin adedi alt partiye geçtiği için partiler de
 // sayılır (4282 madde 7; üst kayıt 0 adetle girer). Birleşip kapanan parti iptal yazılır, adedi hedefinde sayılır.
 export function satirlarinAcikAdetleri(db: Db, satirIdleri: readonly number[]): Promise<{ satirId: number; adet: string }[]> {

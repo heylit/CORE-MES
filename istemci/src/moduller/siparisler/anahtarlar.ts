@@ -20,6 +20,8 @@ export const anahtarlar = {
   rfqToplantilari: (id: number) => ['siparisler', 'rfq', 'toplantilar', id] as const,
   // 3902: RFQ form şablonları; Sistem Ayarları > Formlar yazınca yerine konur.
   rfqFormSablonlari: ['siparisler', 'rfq', 'form-sablonlari'] as const,
+  // 4324: teslim performansı; yalnız okuma, dönem ve firma ile ayrı önbelleklenir.
+  teslimPerformansi: (sorgu: object) => ['siparisler', 'teslim-performansi', sorgu] as const,
   teklifBelgeleri: (id: number) => ['siparisler', 'teklif', 'belgeler', id] as const,
   teklifDuzenle: (id: number) => ['siparisler', 'teklif', 'duzenle', id] as const,
   teklifListeleri: ['siparisler', 'teklif', 'liste'] as const,

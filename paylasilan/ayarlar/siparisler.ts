@@ -26,4 +26,9 @@ export const SIPARISLER_AYARLARI = {
     modul: 'siparisler', tur: 'boolean', varsayilan: false, baslik: 'Teklif termin onayında dört göz',
     aciklama: 'Açıkken başka siparişi geciktiren termini içeren teklif sürümünü veren kişi aynı termini onaylayamaz; onayı başka bir yetkili verir. Kapalıyken termin onayı yetkisi olan herkes onaylar.',
   },
+  // 4324 kural 2: terminden çok erken teslim zamanında sayılmaz; varsayılan kapalı (boş = sınır yok, kullanıcının tarifi).
+  'siparisler.teslim-erken-sinir-gun': {
+    modul: 'siparisler', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 90, ondalik: 0, baslik: 'Teslim performansı: erken teslim sınırı (gün)',
+    aciklama: 'Satış siparişi satırı terminden bu kadar günden daha erken sevk edilirse OTD "Hayır" sayılır. Boş bırakılırsa erken sevk her zaman zamanında sayılır.',
+  },
 } as const satisfies Record<string, AyarTanimi>;

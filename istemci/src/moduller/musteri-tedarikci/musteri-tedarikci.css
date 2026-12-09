@@ -109,3 +109,7 @@ tr:has(.tc-mt-ad[data-secili]) > td { background: var(--secili-zemin); color: va
 }
 .tc-mt-cari-serit { margin-bottom: var(--b-4); }
 .tc-mt-cari-secim { position: sticky; bottom: var(--b-3); z-index: 1; margin-top: var(--b-4); background: var(--panel-solid); box-shadow: var(--shadow); }
+/* 4324 D3: firma kartında teslim performansı şeridi; başlık ve "Ayrıntı" bir satırda, dar ekranda alt alta. */
+.tc-mt-performans { display: flex; flex-direction: column; gap: var(--b-2); }
+.tc-mt-performans-bas { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--b-2); }
+.tc-mt-performans-bas h3 { margin: 0; font-size: var(--yazi-s); }

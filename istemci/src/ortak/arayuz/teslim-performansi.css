@@ -1,0 +1,16 @@
+/* İki tarih alt alta, ikisi de etiketli ve aynı boyda (Arayüz 4324 tur 3): hangisinin termin olduğu sıradan değil metinden okunur. */
+.tc-tp-tarihler, .tc-tp-belge { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; }
+.tc-tp-tarihler > span { white-space: nowrap; }
+.tc-tp-belge small { color: var(--muted); }
+/* Dönem çipleri ve aralık günleri tek satırda; dar ekranda alt satıra iner. */
+.tc-tp-suzgec { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--b-3); margin-bottom: var(--b-3); }
+/* Kök neden: ad ve "termin değişti" rozeti yan yana, dar hücrede alt satıra iner; düğme içinde de aynı düzen. */
+.tc-tp-kok { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+.tc-tp-kok-dugme { text-align: start; }
+/* Pareto: ad solda, satır sayısı ve payı sağda; çoktan aza sıra sunucudan gelir. */
+.tc-tp-pareto { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--b-2); }
+.tc-tp-pareto > li { display: flex; justify-content: space-between; align-items: center; gap: var(--b-3); }
+.tc-tp-pareto-sayi { color: var(--muted); white-space: nowrap; }
+.tc-tp-not { color: var(--muted); margin: 0 0 var(--b-3); }
+/* Kök neden penceresi: iki alan alt alta, form aralığıyla. */
+.tc-tp-alanlar { display: grid; gap: var(--b-4); }

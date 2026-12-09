@@ -5,6 +5,8 @@ export const anahtarlar = {
   liste: (sorgu: object) => ['musteri-tedarikci', 'liste', sorgu] as const,
   ayrinti: (id: number) => ['musteri-tedarikci', 'ayrinti', id] as const,
   karne: (id: number) => ['musteri-tedarikci', 'karne', id] as const,
+  // 4324 D3: firmanın teslim performansı özeti; uç tarafa göre (satış ya da satın alma).
+  teslimPerformansi: (uc: string, sorgu: object) => ['musteri-tedarikci', 'teslim-performansi', uc, sorgu] as const,
   // Değerlendirme matrisi ve ağırlıkları (2456): elle değerlendirme ve ağırlık değişikliği ikisini de geçersiz kılar.
   degerlendirme: () => ['musteri-tedarikci', 'degerlendirme'] as const,
   agirliklar: () => ['musteri-tedarikci', 'degerlendirme', 'agirliklar'] as const,

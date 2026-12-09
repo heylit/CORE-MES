@@ -11,6 +11,7 @@ import { GecmisDugmesi } from '../denetim/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { AdresFormu } from './AdresFormu.tsx';
 import { FirmaKarnesi } from './FirmaKarnesi.tsx';
+import { FirmaTeslimPerformansi } from './FirmaTeslimPerformansi.tsx';
 import { FirmaFormu } from './FirmaFormu.tsx';
 import { ADRES_TURU_ETIKETI, LOGO_DURUMU, SINIF_ETIKETI, TUR_ETIKETI } from './gorunum.ts';
 import { koordinatMetni } from './koordinat.ts';
@@ -166,6 +167,7 @@ export function FirmaAyrinti({ id, kapat }: Ozellikler) {
               <Rozet>{TUR_ETIKETI[firma.tur]}</Rozet>
               {firma.fason && <Rozet ton="uyari">Fason</Rozet>}
             </div>
+            <FirmaTeslimPerformansi firma={firma} />
             <section aria-label="Firma kartı">
               <dl className="tc-mt-ozellikler">
                 <Satir etiket="Kod">{firma.kod}</Satir>

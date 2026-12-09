@@ -98,3 +98,6 @@ export async function belgeNoluSevkIsleri(db: Db, belgeNolar: readonly string[])
   if (belgeNolar.length === 0) return new Map();
   return new Map((await sorgu.belgeNoluIsler(db, belgeNolar)).map(({ belgeNo, ...x }) => [belgeNo, x]));
 }
+// 4324 D1: satış satırlarının (emirsiz kalem) ve emirlerin (ürün) depo çıkışları; teslim performansı fiili sevk gününü buradan okur.
+export const siparisDepoCikislari = (db: Db, satisSatirIdleri: readonly number[], emirIdleri: readonly number[]): Promise<sorgu.DepoCikisiSatiri[]> =>
+  sorgu.depoCikislari(db, satisSatirIdleri, emirIdleri);

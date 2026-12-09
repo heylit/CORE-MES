@@ -8,6 +8,7 @@ import { SiparisListesi } from './SiparisListesi.tsx';
 import { TeklifAyrinti } from './TeklifAyrinti.tsx';
 import { TeklifListesi } from './TeklifListesi.tsx';
 import { TeklifVer } from './TeklifVer.tsx';
+import { TeslimPerformansi } from './TeslimPerformansi.tsx';
 import { TopluYukleme } from './TopluYukleme.tsx';
 
 const YeniSiparis = () => <SiparisFormu />;
@@ -28,6 +29,7 @@ export const rotalar: ModulRotasi[] = [
   { yol: '/siparisler/rfq/:id', ekran: RfqKaydi },
   { yol: '/siparisler/rfq/:id/duzenle', ekran: RfqDuzenle },
   { yol: '/siparisler/teklifler', ekran: TeklifListesi },
+  { yol: '/siparisler/teslim-performansi', ekran: TeslimPerformansi },
   { yol: '/siparisler/teklifler/yeni', ekran: YeniTeklif },
   { yol: '/siparisler/teklifler/:id', ekran: TeklifAyrinti },
   { yol: '/siparisler/teklifler/:id/duzenle', ekran: TeklifDuzenle },
