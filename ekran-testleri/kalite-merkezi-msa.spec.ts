@@ -45,10 +45,11 @@ async function sahte(page: Page): Promise<void> {
   await page.route('**/api/kalite-merkezi/msa?*', (r) => r.fulfill({ json: MSA }));
 }
 
-// 4207 C: tablolar Tablo kipindeki çalışma alanının sekmeleridir (üç genişlikte aynı yol; sayfa kip=tablo ile açılır).
+// 4207 C, 4307 c: tablolar Tablo kipindeki çalışma alanının sekmeleridir (üç genişlikte aynı yol; sayfa kip=tablo ile açılır).
 async function isSekmesi(page: Page, ad: string): Promise<Locator> {
   const alan = page.getByRole('region', { name: 'Çalışma alanı' });
-  await alan.getByRole('tab', { name: ad, exact: true }).click();
+  // 4307 c: sekmeler resmin üstündeki tek sıradadır, paneller çalışma alanında.
+  await page.getByRole('tablist', { name: 'Çalışma alanı' }).getByRole('tab', { name: ad, exact: true }).click();
   const panel = alan.getByRole('tabpanel', { name: ad, exact: true });
   await expect(panel).toBeVisible();
   return panel;

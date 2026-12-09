@@ -43,7 +43,7 @@ async function sahte(page: Page, pfmea: unknown = { pfmea: null, bagli: false },
   await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: PDF, contentType: 'application/pdf' }));
 }
 
-// 4207 C: tablolar Tablo kipindeki çalışma alanının sekmeleridir (üç genişlikte aynı yol; sayfa kip=tablo ile açılır).
+// 4207 C, 4307 c: tablolar Tablo kipindeki çalışma alanının sekmeleridir (üç genişlikte aynı yol; sayfa kip=tablo ile açılır).
 // 4207 dilim 4: ızgara hücresi; hücreye bas, yaz, alandan çık (Tab ile).
 async function hucreYaz(p: Locator, ad: string, deger: string): Promise<void> {
   await p.getByRole('button', { name: new RegExp(`^${ad}:`) }).click();
@@ -61,7 +61,8 @@ async function acikHucreyiKapat(p: Locator): Promise<void> {
 
 async function isSekmesi(page: Page, ad: string): Promise<Locator> {
   const alan = page.getByRole('region', { name: 'Çalışma alanı' });
-  await alan.getByRole('tab', { name: ad, exact: true }).click();
+  // 4307 c: sekmeler resmin üstündeki tek sıradadır, paneller çalışma alanında.
+  await page.getByRole('tablist', { name: 'Çalışma alanı' }).getByRole('tab', { name: ad, exact: true }).click();
   const panel = alan.getByRole('tabpanel', { name: ad, exact: true });
   await expect(panel).toBeVisible();
   return panel;
