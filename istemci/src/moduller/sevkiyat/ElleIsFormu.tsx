@@ -10,7 +10,7 @@ const TURLER: readonly { deger: ElleTuru; baslik: string }[] = [
   { deger: 'numune', baslik: 'Numune' }, { deger: 'tamir', baslik: 'Tamir' }, { deger: 'kalibrasyon', baslik: 'Kalibrasyon' },
   { deger: 'iade', baslik: 'İade' }, { deger: 'diger', baslik: 'Diğer' },
 ];
-const YONLER: readonly { deger: KalemYonu; baslik: string }[] = [{ deger: 'gidis', baslik: 'Giden (bizden çıkar)' }, { deger: 'gelis', baslik: 'Gelen (bize girer)' }];
+const YONLER: readonly { deger: KalemYonu; baslik: string }[] = [{ deger: 'gidis', baslik: 'Gidecek (bizden çıkar)' }, { deger: 'gelis', baslik: 'Gelecek (bize girer)' }];
 
 interface Taslak { tur: ElleTuru; yon: KalemYonu; firma: FirmaSecenegi | null; adet: string; istenenTarih: string; aciklama: string; donuslu: boolean; donusTarihi: string }
 

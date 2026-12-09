@@ -111,7 +111,7 @@ describe('Tüm işler', () => {
     expect(kapali.title).toBe('Önceki adım bitince açılır (OP 30 bitti)');
     fireEvent.click(within(satirOf(tablo, 'DENEME-UE-12')).getByRole('button', { name: 'Diğer seçenekler' }));
     const pencere = await screen.findByRole('dialog');
-    expect((within(pencere).getByRole('button', { name: /Sevk yok/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(pencere).getByRole('button', { name: /Firma (alır|getirir)/ }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(within(pencere).getByRole('button', { name: 'Vazgeç' }));
 
     fireEvent.click(within(tablo).getByRole('checkbox', { name: 'Hepsini seç' }));
@@ -121,12 +121,12 @@ describe('Tüm işler', () => {
     expect(yazmalar(istekler)[0]!.govde).toMatchObject({ anahtarlar: ['urun:11'], tasima: 'biz' });
   });
 
-  it('3361: toplu "Sevk yok" yalnız hazırı gönderir; yalnız hazır olmayan seçiliyken iki düğme de pasif; ayrıntıdaki düğme pasif', async () => {
+  it('3361: toplu "Firma taşır" yalnız hazırı gönderir; yalnız hazır olmayan seçiliyken iki düğme de pasif; ayrıntıdaki düğme pasif', async () => {
     const istekler = sunucuKur(SEVKIYATCI);
     ac();
     const tablo = await screen.findByRole('table', { name: 'Karar bekleyen kalemler' });
     fireEvent.click(within(tablo).getByRole('checkbox', { name: 'Hepsini seç' }));
-    fireEvent.click(within(screen.getByRole('region', { name: 'Toplu karar' })).getByRole('button', { name: 'Sevk yok (1)' }));
+    fireEvent.click(within(screen.getByRole('region', { name: 'Toplu karar' })).getByRole('button', { name: 'Firma taşır (1)' }));
     await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
     expect(yazmalar(istekler)[0]!.govde).toMatchObject({ anahtarlar: ['urun:11'], tasima: 'firma' });
 
@@ -137,7 +137,7 @@ describe('Tüm işler', () => {
     if (!(hazirDegilKutu as HTMLInputElement).checked) fireEvent.click(hazirDegilKutu);
     const toplu = screen.getByRole('region', { name: 'Toplu karar' });
     expect((within(toplu).getByRole('button', { name: 'Sevke gönder (0)' }) as HTMLButtonElement).disabled).toBe(true);
-    expect((within(toplu).getByRole('button', { name: 'Sevk yok (0)' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(toplu).getByRole('button', { name: 'Firma taşır (0)' }) as HTMLButtonElement).disabled).toBe(true);
 
     fireEvent.click(within(satirOf(tablo2, 'DENEME-UE-12')).getByText('DENEME-UE-12'));
     const yan = await screen.findByRole('dialog');
@@ -294,6 +294,21 @@ describe('Sevk talepleri: güne alma ve gönderen (4085 a)', () => {
     fireEvent.click(within(sat).getByRole('button', { name: 'Bugüne al' }));
     await waitFor(() => expect(yazmalar(istekler).map((i) => i.yol)).toEqual(['/sevkiyat/bekleyenler/51/ise-cevir']));
     expect(yazmalar(istekler)[0]!.govde).toMatchObject({ tarih: BUGUN, tur: 'teslimat', birakisNoktasiId: 3, alisNoktasiId: null, paletSayisi: 1 });
+  });
+
+  it('4316 dil birliği: yön Gidecek/Gelecek, taşıma Bizim araç / Firma getirir; eski adlar (Alınacak, Sevk edilecek, Sevk yok, Giden, Gelen) yok', async () => {
+    sunucuKur(OKUYUCU, { satirlar: [...SATIRLAR.satirlar,
+      satir({ anahtar: 'kalem:44', kalemId: 44, kaynak: 'alim', yon: 'gelis', asama: 'planlandi', siparisNo: 'DENEME-SA-44', tasima: 'firma', is: is(9) })] });
+    ac();
+    fireEvent.click(await screen.findByRole('tab', { name: /Sevkiyattaki/ }));
+    const tablo = await screen.findByRole('table', { name: 'Sevkiyattaki işler' });
+    expect(within(satirOf(tablo, 'DENEME-UE-13')).getByText('Bizim araç')).toBeTruthy();
+    expect(within(satirOf(tablo, 'DENEME-SA-44')).getByText('Firma getirir')).toBeTruthy();
+    expect(within(satirOf(tablo, 'DENEME-SA-44')).getByText('Satın alınan malzeme')).toBeTruthy();
+    const yonler = screen.getByRole('group', { name: 'Gidecek ya da gelecek' });
+    expect(within(yonler).getByRole('button', { name: /Gidecek/ })).toBeTruthy();
+    expect(within(yonler).getByRole('button', { name: /Gelecek/ })).toBeTruthy();
+    for (const eski of [/Alınacak/, /Sevk edilecek/, /Sevk yok/, /\bGiden\b/, /\bGelen\b/]) expect(document.body.textContent).not.toMatch(eski);
   });
 
   it('iş yazamayan "Bugüne al" görmez', async () => {

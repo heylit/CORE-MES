@@ -1,5 +1,5 @@
 // Tüm işler ekranının saf görünüm hesapları (960): gün, süzgeç, rozet ve depo metni. Aşama ve yetki sunucudandır; burada yalnız gösterilir.
-import type { IsGovdesi, KalemKaynagi, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { IsGovdesi, KalemKaynagi, KalemYonu, Tasima, TumIsAsamasi, TumIsSatiri } from '#paylasilan/sozlesme/sevkiyat.ts';
 import type { RozetTonu } from '../../ortak/arayuz/index.ts';
 import type { SimgeAdi } from '../../ortak/tasarim/simgeler.ts';
 import { gunKaydir } from './bicim.ts';
@@ -9,11 +9,16 @@ export type Gruplama = 'gun' | 'duz';
 export type Hazirlik = 'hazir' | 'gelecek';
 export type Yon = TumIsSatiri['yon'];
 
+// 4316 dil birliği: yön Gidecek / Gelecek, taşıma Bizim araç / Firma alır / Firma getirir; bütün sevkiyat ekranlarında aynı ad.
+export const YON_ADLARI: Record<KalemYonu, string> = { gidis: 'Gidecek', gelis: 'Gelecek' };
+export const tasimaAdi = (tasima: Tasima | null, yon: KalemYonu): string =>
+  tasima === 'firma' ? (yon === 'gelis' ? 'Firma getirir' : 'Firma alır') : 'Bizim araç';
+
 export const KAYNAKLAR: readonly { kod: KalemKaynagi; ad: string; simge: SimgeAdi; sahip: string; aciklama: string }[] = [
   { kod: 'urun', ad: 'Ürün', simge: 'box', sahip: 'Planlama', aciklama: 'Üretim emrinin sağlam adedi' },
   { kod: 'fason', ad: 'Fason gidişi', simge: 'upload', sahip: 'Üretim / Planlama', aciklama: 'Rotadaki fason adımına gidecek parça' },
   { kod: 'fason-donus', ad: 'Fason dönüşü', simge: 'download', sahip: 'Üretim / Planlama', aciklama: 'Fasona giden parçanın dönüşü' },
-  { kod: 'alim', ad: 'Alım', simge: 'building', sahip: 'Satın alma', aciklama: 'Satın alma siparişinin malzemesi' },
+  { kod: 'alim', ad: 'Satın alınan malzeme', simge: 'building', sahip: 'Satın alma', aciklama: 'Satın alma siparişinin malzemesi' },
   { kod: 'elle', ad: 'Elle iş', simge: 'list', sahip: 'Sevkiyat', aciklama: 'Elle girilen iş' },
   { kod: 'siparis', ad: 'Satış kalemi', simge: 'tag', sahip: 'Sevkiyat', aciklama: 'Emirsiz satış kalemi (stoktan ya da satın alınan)' },
 ];
@@ -130,12 +135,12 @@ export function depoDurumu(r: TumIsSatiri): { metin: string; alt: string | null;
   const firma = r.tasima === 'firma';
   if (r.yon === 'gidis') {
     if (kapali(r)) return { metin: 'Çıktı', alt: r.kaynak === 'fason' ? (r.firmaAd ? `${r.firmaAd} konumunda` : 'firma konumunda') : r.kaynak === 'urun' ? 'stoktan düştü' : null, ton: 'tamam' };
-    if (r.asama === 'depoda') return { metin: 'Son çıkış bekliyor', alt: firma ? 'firma alır' : null, ton: 'uyari' };
+    if (r.asama === 'depoda') return { metin: 'Depo çıkışı bekliyor', alt: firma ? 'firma alır' : null, ton: 'uyari' };
     return { metin: 'Çıkacak', alt: null, ton: 'bilgi' };
   }
   if (kapali(r)) return { metin: 'Kabul edildi', alt: null, ton: 'tamam' };
   if (r.depo?.kabulAdet != null) return { metin: 'Kısmi', alt: `${r.depo.kabulAdet}${r.adet === null ? '' : `/${r.adet}`} döndü`, ton: 'uyari' };
-  if (r.asama === 'depoda') return { metin: 'Kabul bekliyor', alt: firma ? 'firma getirir' : null, ton: 'uyari' };
+  if (r.asama === 'depoda') return { metin: 'Depo kabulü bekliyor', alt: firma ? 'firma getirir' : null, ton: 'uyari' };
   if (!gidisCiktiMi(r)) return { metin: 'Bekliyor', alt: 'gidiş henüz depodan çıkmadı', ton: 'bilgi' };
   return { metin: 'Girecek', alt: r.kaynak === 'fason-donus' ? 'sarf + üretimden giriş' : 'mal kabul', ton: 'bilgi' };
 }
@@ -146,7 +151,7 @@ export function rozetOf(r: TumIsSatiri, bugun: string): { ad: string; ton: Rozet
   if (r.asama === 'hazir') return { ad: 'Sevkiyata hazır', ton: 'tamam' };
   if (r.asama === 'hazir-degil') return gecKalacakMi(r) ? { ad: 'Geç kalacak', ton: 'uyari' } : { ad: 'Hazır değil', ton: 'pasif', cizgi: true };
   if (r.asama === 'depoda') return { ad: 'Depoda', ton: 'tamam' };
-  if (r.asama === 'tamamlandi') return { ad: r.tasima === 'firma' ? 'Sevk yok' : r.yon === 'gelis' ? 'Kabul edildi' : 'Çıktı', ton: 'tamam' };
+  if (r.asama === 'tamamlandi') return { ad: r.tasima === 'firma' ? (r.yon === 'gelis' ? 'Firma getirdi' : 'Firma aldı') : r.yon === 'gelis' ? 'Kabul edildi' : 'Çıktı', ton: 'tamam' };
   const a = ASAMALAR.find((x) => x.kod === r.asama)!;
   return { ad: a.ad, ton: a.ton, ...(a.cizgi ? { cizgi: true } : {}) };
 }
