@@ -148,6 +148,28 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     assert.equal((await emir(bir.json<TelafiAcCevabi>().uretimEmriId)).oncelik, 1);
   });
 
+  test('UE-TF-8 (Test 1): eşzamanlı iki telafi açılışı kaynak kilidiyle sıralanır; ikisi önerilen kadar onaysız: biri açılır, öteki 409, toplam önerilen', async () => {
+    const k = await kaynakEmir();
+    await hatali(k, 5, 'hurda');
+    const [a, b] = await Promise.all([
+      istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 5, teslim: null }),
+      istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 5, teslim: null }),
+    ]);
+    assert.deepEqual([a.statusCode, b.statusCode].sort(), [200, 409], `${a.body} ${b.body}`);
+    const t = (await durum(c.okur, k)).telafiler;
+    assert.deepEqual([t.length, t.reduce((x, y) => x + y.adet, 0)], [1, 5]);
+  });
+
+  test('UE-TF-9 (Test 2, Risk x5): telafi emrinin türü uçtan başka türe çevrilemez (409), tür telafi kalır', async () => {
+    const k = await kaynakEmir();
+    await hatali(k, 2, 'hurda');
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 2, teslim: null });
+    const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [a.uretimEmriId]))!.surum;
+    const r = await istek(c.yazan, 'POST', `/adimli-emirler/${a.uretimEmriId}/emir-turu`, { emirTuru: 'seri', surum });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal((await emir(a.uretimEmriId)).tur, 'telafi');
+  });
+
   test('UE-TF-3 (Risk x4): koldaki karar köke sayılır; koldan açılan telafinin kaynağı köktür', async () => {
     const k = await kaynakEmir();
     const surum = (await o().sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [k]))!.surum;
