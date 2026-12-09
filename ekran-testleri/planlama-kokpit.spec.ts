@@ -138,14 +138,7 @@ function degerlendirmeOzeti(d: Durum) {
   const itme = Object.keys((d.w['adimBekle'] as Record<string, unknown> | undefined) ?? {}).length > 0 ? Math.max(0, (d.ops['S1.a2']?.C ?? 0) - (ILK['S1.a2']?.C ?? 0)) : 0;
   return ek + itme > 0 ? { wT: 20 + ek + itme, T: 20 + ek + itme, late: 1 } : { wT: 8, T: 8, late: 0 };
 }
-// 4344: çubuk üstündeki işaretler (gelen değişiklik, hazırlık rozeti) yalnız odaktaki çubukta çizilir. Seçim kalıcı odaktır: çubuğa basılır,
-// kart Esc ile kapanır, seçim kalır. Üstüne gelme kaydırmadan yapılır (çubuğun görünen sağ ucu).
-async function cubuguSec(page: Page, cubuk: Locator): Promise<void> {
-  await cubuk.click({ position: { x: 6, y: 6 } });
-  await expect(cubuk).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Escape');
-  await expect(page.locator('.tc-pyq-pano[data-kip="kart"]')).toHaveCount(0);
-}
+// 4344: çubuğun üstünde işaret (gelen değişiklik, hazırlık rozeti) yoktur; üstüne gelmek kaydırmadan yapılır (çubuğun görünen sağ ucu).
 async function cubugaGel(page: Page, cubuk: Locator): Promise<void> {
   const k = await cubuk.boundingBox();
   if (!k) throw new Error('çubuk görünmüyor');
@@ -2681,10 +2674,10 @@ test('Kokpit 3533: sol bölme sütunlu tablo; Sıralama, Sütunlar ve ayraç; ad
   expect(yazilan).toEqual([]);
   expect(ag.hatalar).toEqual([]);
 });
-// 3532 b: gelen değişikliğin çubuktaki işareti gerçek düğmedir (en az 32 px); basınca balon işaretin üstünde açılır ve tahtanın görünen alanından
-// taşmaz (sağ kenara yakın işaret de, 768'de Test bulgusu B1). Esc kapatır. Telefonda listede ikon; satıra basınca cümle satırın altında açılır.
+// 3532 b: gelen değişiklik. Masaüstünde çubukta işaret yoktur (4344, kullanıcı 09.12); değişiklik çubuğun adında ve ipucunda, "iş etkilendi"
+// şeridi etkilenen emri yakar. Telefonda listede ikon; satıra basınca cümle satırın altında açılır.
 // Bekleyen değişiklik uydurmadır (S2'yi etkiler); "Planı güncelle"nin sunucu yolu burada denenmez.
-test('Kokpit 3532: gelen değişiklik işareti ve balonu ekranın içinde; telefonda satır altı cümle; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+test('Kokpit 3532: gelen değişiklik çubuğun adında ve ipucunda, çubukta işaret yok; telefonda satır altı cümle; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   const gelen = [{ id: 'ORN-g', ne: 'Rota değişti ORN-R1', ayrinti: 'ORN-ayrinti', kim: '', t: 0, isler: ['S2', 'S3'], geri: null }];
   await taslakSunucusu(page, (d) => ({ ...calismaKur(d), dataVer: 4, bekleyen: gelen }));
   await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
@@ -2710,62 +2703,13 @@ test('Kokpit 3532: gelen değişiklik işareti ve balonu ekranın içinde; telef
   }
 
   const tahta = kokpit.locator('.tc-pyq-tahta');
-  const isaret = tahta.locator('[data-gelen-is="S2.a1"]');
-  // 4344: odakta olmayan çubukta işaret çizilmez; seçilince görünür.
-  await expect(isaret).toHaveCount(0);
-  await cubuguSec(page, tahta.locator('[data-is="S2.a1"]'));
-  await expect(isaret).toBeVisible();
-  const kutu = await isaret.boundingBox();
-  expect(kutu?.width ?? 0).toBeGreaterThanOrEqual(32);
-  expect(kutu?.height ?? 0).toBeGreaterThanOrEqual(32);
-  // İşaret görünen alanın sağ kenarına gelecek kadar kaydırılır; balon yine tahtanın ve ekranın içinde açılır.
-  await tahta.evaluate((k, id) => {
-    const el = k.querySelector<HTMLElement>(`[data-gelen-is="${id}"]`), ic = k.querySelector<HTMLElement>('.tc-pyq-ic');
-    if (!el || !ic) return;
-    const x = el.getBoundingClientRect().right - ic.getBoundingClientRect().left;
-    k.scrollLeft = Math.max(0, x - k.clientWidth + 4);
-  }, 'S2.a1');
-  for (const kenar of ['sag', 'sol'] as const) {
-    if (kenar === 'sol') {
-      await tahta.evaluate((k, id) => {
-        const el = k.querySelector<HTMLElement>(`[data-gelen-is="${id}"]`), ic = k.querySelector<HTMLElement>('.tc-pyq-ic');
-        if (!el || !ic) return;
-        const bas = k.querySelector<HTMLElement>('.tc-pyq-bas')?.offsetWidth ?? 0;
-        k.scrollLeft = Math.max(0, el.getBoundingClientRect().left - ic.getBoundingClientRect().left - bas - 4);
-      }, 'S2.a1');
-    }
-    await isaret.click();
-    const balon = tahta.locator('[data-balon]');
-    await expect(balon).toContainText('Veri değişti: Rota değişti ORN-R1');
-    const b = await balon.boundingBox(), t = await tahta.boundingBox(), i = await isaret.boundingBox();
-    const en = page.viewportSize()?.width ?? 0;
-    expect(b && t && i).toBeTruthy();
-    if (b && t && i) {
-      expect(b.x).toBeGreaterThanOrEqual(t.x);
-      expect(b.x + b.width).toBeLessThanOrEqual(Math.min(t.x + t.width, en) + 0.5);
-      // Balon işaretin üstündedir: işareti ve çubuğu örtmez.
-      expect(b.y + b.height).toBeLessThanOrEqual(i.y + i.height / 2 + 0.5);
-    }
-    // Yazı kesilmez: balonun içeriği kendi genişliğine sığar.
-    expect(await balon.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
-    await tasma();
-    await page.keyboard.press('Escape');
-    await expect(balon).toHaveCount(0);
-  }
-  // İlk satırdaki işaret (S3, T-01): üstte saat ekseni var, balon aşağı açılır; işareti örtmez, eksenin altında kalır (Arayüz Z3).
-  await tahta.evaluate((k) => { k.scrollTop = 0; });
-  const ilk = tahta.locator('[data-gelen-is="S3.a1"]');
-  await cubuguSec(page, tahta.locator('[data-is="S3.a1"]'));
-  await ilk.scrollIntoViewIfNeeded();
-  await tahta.evaluate((k) => { k.scrollTop = 0; });
-  await ilk.click();
-  const asagi = tahta.locator('[data-balon]');
-  await expect(asagi).toHaveAttribute('data-asagi', '');
-  const ab = await asagi.boundingBox(), ib = await ilk.boundingBox(), eb = await tahta.locator('.tc-pyq-eksen').boundingBox();
-  expect(ab && ib && eb).toBeTruthy();
-  if (ab && ib && eb) { expect(ab.y).toBeGreaterThanOrEqual(ib.y + ib.height / 2 - 0.5); expect(ab.y).toBeGreaterThanOrEqual(eb.y + eb.height - 0.5); }
-  await page.keyboard.press('Escape');
-  await expect(asagi).toHaveCount(0);
+  // 4344: çubukta işaret yok (üstüne gelince ya da seçilince de); değişiklik çubuğun adında (ipucu, ekran okuyucu) ve şeritte.
+  const cubuk = tahta.locator('[data-is="S2.a1"]');
+  await expect(cubuk).toHaveAttribute('aria-label', /Veri değişti: Rota değişti ORN-R1/);
+  await expect(tahta.locator('[data-is="S1.a1"]')).not.toHaveAttribute('aria-label', /Veri değişti/);
+  // İpucu çubuğun adıyla aynı yazıdır (3808); üstüne gelince de işaret çizilmez.
+  await cubuk.hover();
+  await expect(tahta.locator('[data-gelen-is]')).toHaveCount(0);
   // Şeritteki "iş etkilendi" etkilenen emri yakar, ötekini soldurur.
   const etkilenen = page.locator('[data-etkilenen]');
   await expect(etkilenen).toContainText('iş etkilendi');
@@ -2776,7 +2720,7 @@ test('Kokpit 3532: gelen değişiklik işareti ve balonu ekranın içinde; telef
   expect(ag.hatalar).toEqual([]);
 });
 
-// Emirler Gantt'ında çizelge yatay kayınca çubuk ve işaretleri (gelen değişiklik, hiza) yapışık ad sütununun altından geçer; sütunun
+// Emirler Gantt'ında çizelge yatay kayınca çubuk ve işaretleri (termin, şimdi, hiza) yapışık ad sütununun altından geçer; sütunun
 // üstünde görünmez. Saat ekseni de ad sütununun üstünde kalır. Bekleyen değişiklik uydurmadır (S2'yi etkiler).
 test('Kokpit Gantt: kayınca çubuk işaretleri ad sütununun altında kalır, eksen sütunun üstünde; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
   test.skip(bilgi.project.name === 'g360', 'telefonda tahta yerine liste');
@@ -2789,22 +2733,21 @@ test('Kokpit Gantt: kayınca çubuk işaretleri ad sütununun altında kalır, e
   const karsilama = page.getByRole('button', { name: 'Başlayalım' });
   if (await karsilama.isVisible()) await karsilama.click();
   const tahta = kokpit.getByRole('region', { name: 'Emirler' }).locator('.tc-pyq-tahta');
-  const isaret = tahta.locator('[data-gelen-is]').first();
-  await cubuguSec(page, tahta.locator('[data-is="S2.a1"]'));
-  await expect(isaret).toBeVisible();
+  // 4344: çubukta işaret yok; sütunun altından geçişi çubuğun kendisiyle ölçülür.
+  await expect(tahta.locator('[data-gelen-is]')).toHaveCount(0);
   // Plan sırası listesi tahtanın üstündedir; tekerlek ve elementFromPoint yalnız görünen alanda çalışır, tahta görünüme alınır.
   await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
-  // İşaretin ortası ad sütununun sağ kenarının biraz soluna gelecek kadar kaydırılır; o noktada en üstte ad sütunu vardır.
-  const ust = await tahta.evaluate((k, id) => {
-    const el = k.querySelector<HTMLElement>(`[data-gelen-is="${id}"]`), bas = k.querySelector<HTMLElement>('.tc-pyq-satir:not(.tc-pyq-eksen) > .tc-pyq-bas');
+  // Çubuğun sol ucu ad sütununun sağ kenarının biraz soluna gelecek kadar kaydırılır; o noktada en üstte ad sütunu vardır.
+  const ust = await tahta.evaluate((k) => {
+    const el = k.querySelector<HTMLElement>('[data-is="S2.a1"]'), bas = k.querySelector<HTMLElement>('.tc-pyq-satir:not(.tc-pyq-eksen) > .tc-pyq-bas');
     if (!el || !bas) return 'yok';
     const r0 = el.getBoundingClientRect(), b0 = bas.getBoundingClientRect();
-    k.scrollLeft += r0.left + r0.width / 2 - (b0.right - 12);
+    k.scrollLeft += r0.left + 6 - (b0.right - 12);
     const r = el.getBoundingClientRect(), b = bas.getBoundingClientRect();
-    if (r.left + r.width / 2 > b.right - 4) return 'kaymadi';
-    const h = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return h?.closest('.tc-pyq-gelen') ? 'isaret' : h?.closest('.tc-pyq-bas') ? 'sutun' : (h?.className ?? 'bos');
-  }, (await isaret.getAttribute('data-gelen-is')) ?? '');
+    if (r.left + 6 > b.right - 4) return 'kaymadi';
+    const h = document.elementFromPoint(r.left + 6, r.top + r.height / 2);
+    return h?.closest('.tc-pyq-is') ? 'cubuk' : h?.closest('.tc-pyq-bas') ? 'sutun' : (h?.className ?? 'bos');
+  });
   expect(ust).toBe('sutun');
   // Termin işareti, şimdi çizgisi ve öteki işaretler de ad sütununun altından geçer: sütunun içindeki her nokta sütuna aittir.
   const sutunTemiz = await tahta.evaluate((k) => {
@@ -4369,30 +4312,16 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   const tahta = kokpit.getByRole('region', { name: 'Tezgâhlar' }).locator('.tc-pyq-tahta');
   await tahta.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   const cubuk = (id: string) => tahta.locator(`[data-is="${id}"]`);
-  // Çubuk: tür ve ekran okuyucu yazısı; rozet sağ uçta, çubuğun içinde, yazının üstüne binmez.
+  // Çubuk: tür ve ekran okuyucu yazısı.
   await expect(cubuk('11.a1')).toHaveAttribute('data-hazirlik', 'durduran');
   expect(await cubuk('11.a1').getAttribute('aria-label')).toContain('Hazırlık: 3 durduran eksik, 4 uyarı');
   await expect(cubuk('12.a1')).toHaveAttribute('data-hazirlik', 'uyaran');
   await expect(cubuk('13.a1')).not.toHaveAttribute('data-hazirlik');
   await expect(tahta.locator('[data-hz-is="13.a1"]')).toHaveCount(0);
-  const hz = tahta.locator('[data-hz-is="11.a1"]');
-  // 4344: rozet yalnız odaktaki (üstüne gelinen ya da seçili) çubukta; öbür çubuklarda bilgi adda ve kartta.
-  await expect(hz).toHaveCount(0);
+  // 4344: çubukta rozet yok (üstüne gelince de; kullanıcı 09.12); hazırlık çubuğun adında, ipucunda ve kartta.
   await cubugaGel(page, cubuk('11.a1'));
-  await expect(hz).toBeVisible();
-  await expect(hz).toHaveAttribute('data-hz', 'durduran');
-  const yer = await tahta.evaluate((t) => {
-    const c = t.querySelector<HTMLElement>('[data-is="11.a1"]')!, r = c.getBoundingClientRect(), h = t.querySelector<HTMLElement>('[data-hz-is="11.a1"]')!.getBoundingClientRect();
-    const yazilar = [...c.querySelectorAll<HTMLElement>(':scope > b, :scope > span:not(.tc-pyq-pay-simge)')].map((e) => e.getBoundingClientRect()).filter((e) => e.width > 0);
-    // Değişiklik işareti (çubuğun sağ üst köşesindeki yuvarlak) rozetin üstüne binmez.
-    const gelen = t.querySelector<HTMLElement>('[data-gelen-is="11.a1"]')?.getBoundingClientRect();
-    const isaret = gelen ? { l: gelen.left + gelen.width / 2 - 9, r: gelen.left + gelen.width / 2 + 9, u: gelen.top + gelen.height / 2 - 9, a: gelen.top + gelen.height / 2 + 9 } : null;
-    return {
-      ic: h.left >= r.left - 1 && h.right <= r.right + 1, binen: yazilar.filter((e) => e.right > h.left + 1 && e.left < h.right).length,
-      gelen: isaret === null ? 'yok' : isaret.r > h.left && isaret.l < h.right && isaret.a > h.top && isaret.u < h.bottom ? 'biniyor' : 'ayri',
-    };
-  });
-  expect(yer).toEqual({ ic: true, binen: 0, gelen: 'ayri' });
+  await expect(page.locator('.tc-pyq-bar-ipucu')).toContainText('Hazırlık: 3 durduran eksik, 4 uyarı');
+  await expect(tahta.locator('[data-hz-is]')).toHaveCount(0);
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
   await cek('1-cubuk');
   // Adım kartında çip; basınca ayrıntı: ilk beş eksik (durduranlar önce), kalan "+2 daha", sahibinin sayfası ve Emre git.
@@ -4426,8 +4355,7 @@ test('Kokpit 4236 K2: başlamamış işte hazırlık rozeti, üst süzgeç, kart
   await rozet.click();
   await expect(emirTahta.locator('.tc-pyq-satir[data-satir="12"]')).toHaveCount(1);
   await yazi();
-  await cubugaGel(page, emirTahta.locator('[data-is="11.a1"]'));
-  await expect(emirTahta.locator('[data-hz-is="11.a1"]')).toBeVisible();
+  await expect(emirTahta.locator('[data-is="11.a1"]')).toHaveAttribute('data-hazirlik', 'durduran');
   await cek('4-yazi130');
   expect(ag.hatalar).toEqual([]);
   // Hazırlık okunamazsa (sunucu hatası) rozet, çip ve çubuk işareti çizilmez; plan açılır.
