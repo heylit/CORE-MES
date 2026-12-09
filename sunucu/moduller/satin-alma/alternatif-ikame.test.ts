@@ -397,6 +397,82 @@ describe('3437-3b-3b: alternatifli sipariş emrin bileşenini ikame eder (gerçe
     assert.deepEqual(await ikameKarti(e.id), [{ set: setId, kart: 'ORN AIK kartı' }]);
   });
 
+  // 4280 D4 (madde 11, Risk e3): set kartıyla verilen siparişte setin koşulu emrin bağlamıyla yeniden denetlenir.
+  let firma = 0;
+  let siparisSatiri = 0;
+  async function setliSiparis(ad: string, kosul: Record<string, unknown>, musterili: boolean) {
+    if (firma === 0) {
+      firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Musteri AIK', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+      const sp = (await o().sahip.tek<{ id: number }>(
+        `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, para_birimi, kdv_orani, olusturan_id)
+         VALUES ('ORN-SP-AIK', 'taslak', $1, current_date, current_date + 10, 'TRY', 20, $2) RETURNING id`, [firma, yoneticiId]))!.id;
+      siparisSatiri = (await o().sahip.tek<{ id: number }>(
+        "INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat, karsilama) VALUES ($1, 1, $2, 5, 10, 'uret') RETURNING id", [sp, urun]))!.id;
+    }
+    const set = await post(c.yonetici, '/malzeme-alternatifleri/setler/kaydet', { anaNo: ana, ad, tur: 'ust', kullanimYerleri: ['talep', 'satin_alma'], notu: null, genisOnay: false,
+      nitelikler: [{ nitelik: 'd', kip: 'pay', degerler: null, alt: null, ust: null, payAlt: 0, payUst: 5 }],
+      kosul: { kosullar: [], ekIslem: null, onayGerekir: false, bitis: null, miktarSiniri: null, ...kosul } });
+    assert.equal(set.statusCode, 200, set.body);
+    const setId = (set.json() as { id: number }).id;
+    const e = await emir(5, [[1, ana, '2']]);
+    if (musterili) await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [e.id, siparisSatiri]);
+    const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10', alternatifKartlari: [setId] }] })).json() as Talebim;
+    await o().sahip.sorgu('UPDATE satin_alma_talep SET uretim_emri_id = $2 WHERE id = $1', [a.id, e.id]);
+    const t1 = (await kaydet({ ...govde(await satinAlmaGorur(a.id)), durum: 'degerlendirme' })).json() as Talep;
+    const q = teklif([{ kalemId: t1.kalemler[0]!.id, birimFiyat: '12', alternatif: { kalite: null, durum: null, yuzey: null, olcu: { d: 52, l: 3700 + (++sira) }, kartId: setId } }]);
+    const t2 = await kaydet({ ...govde(t1), teklifler: [q] });
+    assert.equal(t2.statusCode, 200, t2.body);
+    const g = await kaydet({ ...govde(t2.json() as Talep), durum: 'onayda', karar: karar(q.id) });
+    assert.equal(g.statusCode, 200, g.body);
+    const r = await post(c.mudur, `/satin-alma-talepleri/${a.id}/kaydet`, { ...govde(g.json() as Talep), onaylar: [{ id: randomUUID(), zaman: '', kisiId: null, kisiAdi: null, sonuc: 'onay', dortGozsuz: false, notlar: '' }] });
+    assert.equal(r.statusCode, 200, r.body);
+    const t = r.json() as Talep;
+    await kartiOnayla(t.teklifler[0]!.fiyatlar[0]!.alternatifSonucu!.kartNo!);
+    return { setId, e, siparis: () => siparisVer({ t, q: q.id }) };
+  }
+  const onayEkle = async (setId: number, bitis: string | null) => {
+    const r = await post(c.yonetici, `/malzeme-alternatifleri/setler/${String(setId)}/onay-ekle`, {
+      firmaId: firma, mamulNo: null, onayNo: `ORN-ONAY-${String(++sira)}`, baslangic: '2020-01-01', bitis, miktarSiniri: null,
+    });
+    assert.equal(r.statusCode, 200, r.body);
+    return (r.json() as { id: number }).id;
+  };
+  const ikameOnayi = (emirId: number) => o().sahip.tek<{ onay: number | null; kaynak: string }>(
+    'SELECT onay_id AS onay, kaynak FROM uretim_emirleri_bilesen_ikamesi WHERE uretim_emri_id = $1', [emirId]);
+
+  test('4280 D4 madde 11: koşul dışı set kartıyla sipariş geçer, ikame yapılmaz, talep hareketinde neden; emir istenen kartı bekler', async () => {
+    const baska = await kartAc({ com: { ad: 'ORN başka mamul', birim: 'adet' } }, 'mamul');
+    const x = await setliSiparis('ORN AIK koşul dışı', { kosullar: [{ tur: 'mamul', mamulNo: baska, firmaId: null, operasyon: null }] }, false);
+    const r = await x.siparis();
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(await bilesenKartlari(x.e.id), [ana]);
+    assert.deepEqual(await ikameler(x.e.id), []);
+    const t = r.json() as Talep;
+    assert.ok(t.hareketler.some((h) => h.metin.includes('Yalnız belirli mamullerde') && h.metin.includes('alternatif stokta kalır')), JSON.stringify(t.hareketler.map((h) => h.metin)));
+  });
+
+  test('4280 D4 madde 11: belirsiz koşulda ikame yapılır, kaynakta iz; onay isteyen sette en erken biten geçerli onay bağlanır, onay yoksa ikame yok', async () => {
+    const b = await setliSiparis('ORN AIK belirsiz', {}, false);
+    // Müşteri koşulu (firma ilk çağrıda açılır) siparişi olmayan emirde doğrulanamaz.
+    await o().sahip.sorgu("INSERT INTO malzeme_alternatif_kosulu (set_id, tur, firma_id) VALUES ($1, 'musteri', $2)", [b.setId, firma]);
+    assert.equal((await b.siparis()).statusCode, 200);
+    assert.equal((await ikameOnayi(b.e.id))!.kaynak.endsWith(': koşul doğrulanamadı'), true);
+
+    const k = await setliSiparis('ORN AIK onaylı', { onayGerekir: true }, true);
+    await onayEkle(k.setId, null);
+    const erken = await onayEkle(k.setId, '2099-06-30');
+    await onayEkle(k.setId, '2099-12-31');
+    assert.equal((await k.siparis()).statusCode, 200);
+    assert.equal((await ikameOnayi(k.e.id))!.onay, erken);
+    assert.deepEqual(await bilesenKartlari(k.e.id), [(await ikameler(k.e.id))[0]!.alt]);
+
+    const y = await setliSiparis('ORN AIK onaysız', { onayGerekir: true }, true);
+    const r = await y.siparis();
+    assert.equal(r.statusCode, 200, r.body);
+    assert.deepEqual(await ikameler(y.e.id), []);
+    assert.ok((r.json() as Talep).hareketler.some((h) => h.metin.includes('geçerli müşteri onayı yok')));
+  });
+
   test('4104 (Test2 T2): aynı kaleme kartlı ve kartsız iki teklif; sipariş kartsızdan verilirse iz boş, ikame ve sipariş satırı tek', async () => {
     const e = await emir(5, [[1, ana, '2']]);
     const a = (await post(c.talep, '/satin-alma-talepleri/hizli-ac', { id: randomUUID(), kalemler: [{ malzemeNo: ana, miktar: '10' }] })).json() as Talebim;

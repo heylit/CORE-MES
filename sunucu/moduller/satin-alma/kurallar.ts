@@ -234,6 +234,9 @@ export const ILETILER = {
     ? `${ad}: ${alt === null ? 'alternatif kartın' : 'istenen malzemenin'} stok birimi tanımlı değil; bu alternatifle sipariş verilemez.`
     : `${ad}: alternatif kartın stok birimi (${alt}) istenen malzemeninkinden (${ana}) farklı; bu alternatifle sipariş verilemez.`),
   alternatifSiparisBirimi: (ad: string, siparis: string, ana: string) => `${ad}: sipariş birimi (${siparis}) istenen malzemenin stok birimi (${ana}) değil; alternatifli sipariş stok birimiyle verilir.`,
+  // 4280 D4 (madde 11): koşul dışı ya da onaysız set kartı emre bağlanmaz; sipariş geçer, alternatif stokta kalır (Risk r5: plan ana kartı ister).
+  alternatifEmreUymuyor: (ad: string, emir: string, kod: string, neden: string) =>
+    `${ad}: ${kod} alternatifi ${emir} emrinin koşuluna uymuyor (${neden}); emir istenen malzemeyi bekler, alternatif stokta kalır.`,
   alternatifEmirdeKullanildi: (ad: string, emir: string) => `${ad}: ${emir} emrine istenen malzemeden sarf ya da ayırma yapılmış; alternatif yalnız hiç kullanılmamış ihtiyaca gelir.`,
   alternatifEksik: (ad: string, emir: string, ihtiyac: string) => `${ad}: alternatif ${emir} emrinin bütün ihtiyacını (${ihtiyac}) karşılamalı; kısmi alternatif alınmaz.`,
   alternatifEmirdeYok: (ad: string, emir: string) => `${ad}: ${emir} emrinin bileşenlerinde istenen malzeme yok; alternatif emre bağlanamaz.`,

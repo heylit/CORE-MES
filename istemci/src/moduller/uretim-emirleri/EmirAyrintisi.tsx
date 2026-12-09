@@ -29,6 +29,7 @@ import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
 import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, saglamSayisi, zamanMetni } from './gorunum.ts';
+import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
 
 type Emir = EmirAyrintiCevabi['emir'];
@@ -335,6 +336,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             {sekme === 'malzeme' && (
               <>
                 {parcalar ? parcalar.malzeme(emir.id) : null}
+                <AlternatifSecimi emirId={emir.id} />
                 {/* 2907 (2912 a): refakat kartları malzemenin nerede olduğunu söyler. */}
                 {emir.malzemeNo != null && <RefakatKartlari emirId={emir.id} />}
                 {!parcalar && emir.malzemeNo == null && <p className="tc-emir-not">Bu emrin malzeme kartı yok.</p>}
