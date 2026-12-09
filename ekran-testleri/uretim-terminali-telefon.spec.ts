@@ -264,6 +264,22 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     expect(kesik).toEqual([]);
   });
 
+  // Arayüz D2 tur 2 küçük işleri: İş ayrıntısı başlığında istasyon kodu tireden bölünmez; Bildirimler'de çip varken "uyarı ya da not yok" yazmaz.
+  test('İş ayrıntısı: başlıkta kod bölünmez (%130); çip varken boş yazısı yok', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await emirliAc(page, git, true);
+    await page.getByRole('button', { name: /^Aktif iş: .* · bilgileri aç$/ }).click();
+    const pencere = page.getByRole('dialog', { name: 'İş ayrıntısı · ORN-TORNA-1' });
+    await expect(pencere).toBeVisible();
+    const kod = pencere.locator('.tc-pencere-baslik .tc-ay1-kod-butun');
+    await expect(kod).toHaveText('ORN-TORNA-1');
+    const satir = await kod.evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.y / 4))).size; });
+    expect(satir, 'istasyon kodu tek satır').toBe(1);
+    await pencere.getByRole('tab', { name: /Bildirimler/ }).click();
+    await expect(pencere.getByRole('button', { name: 'Malzeme 1 eksik' })).toBeVisible({ timeout: 15_000 });
+    await expect(pencere.getByText('Bu iş için uyarı ya da not yok')).toBeHidden();
+  });
+
   // M8 ters yönü: uyarısı olan işte uyarı şeridi görünür ve yer tutar (boş uyarı gizlenir, dolu gizlenmez).
   test('uyarısı olan işte uyarı şeridi görünür', async ({ page, ac: git }) => {
     await ac(page, git, false, { note: 'ORN bağlama notu' });

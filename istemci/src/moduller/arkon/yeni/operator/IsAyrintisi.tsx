@@ -148,8 +148,15 @@ export function IsAyrintisi({ istasyon, isler, ekranda, siradaki, yer, rota, gec
     </>
   );
 
+  // Başlık ortak pencere başlığıyla aynı; istasyon kodu tireden bölünmez (sığmazsa bütün olarak alt satıra iner). Pencerenin adı aynı.
+  const ust = (
+    <header className="tc-pencere-ust">
+      <h2 className="tc-pencere-baslik">İş ayrıntısı · <span className="tc-ay1-kod-butun">{istasyon}</span></h2>
+      <button type="button" className="tc-pencere-kapat" onClick={kapat} aria-label="Kapat"><Simge ad="x" /></button>
+    </header>
+  );
   return (
-    <Pencere acik kapat={kapat} baslik={`İş ayrıntısı · ${istasyon}`} tur="yan" alt={sekme === 'aktif' ? aktifAlt : islerAlt}>
+    <Pencere acik kapat={kapat} baslik={`İş ayrıntısı · ${istasyon}`} tur="yan" ust={ust} alt={sekme === 'aktif' ? aktifAlt : islerAlt}>
       <div className="tc-ay1-ia" data-sekme={sekme}>
         <Sekmeler etiket="İş ayrıntısı bölümü" secili={sekme} sec={sekmeYaz}
           sekmeler={[

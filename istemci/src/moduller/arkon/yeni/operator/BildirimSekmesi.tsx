@@ -42,7 +42,7 @@ export function BildirimSekmesi({ bilgi, kapat }: { bilgi: BildirimSekmesiBilgis
   return (
     <div className="tc-ay1-bs">
       {satirlar.length === 0 && ekSayisi === 0
-        ? <DurumKutusu durum="bos" mesaj="Bu iş için uyarı ya da not yok" />
+        ? <div className="tc-ay1-bs-bos"><DurumKutusu durum="bos" mesaj="Bu iş için uyarı ya da not yok" /></div>
         : satirlar.length ? <Tablo<TerminalUyarisi> etiket="İşin bildirimleri" sutunlar={sutunlar} satirlar={satirlar} satirAnahtari={(u) => u.anahtar} bosMesaj="Bildirim yok" /> : null}
       {ek ? <div className="tc-ay1-bs-ek tc-ay1-bilgiler">{ek}</div> : null}
     </div>

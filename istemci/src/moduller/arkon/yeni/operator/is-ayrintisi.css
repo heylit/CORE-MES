@@ -98,6 +98,10 @@ button.tc-ay1-sira-ust { min-height: var(--dokunma); padding: 0; border: 0; back
 .tc-ay1-bs { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .tc-ay1-bs-metin { overflow-wrap: anywhere; }
 .tc-ay1-bs-ek:empty { display: none; }
+/* Kod tireden bölünmez; satıra sığmazsa bütün olarak alt satıra iner, satırdan uzunsa kırılır. */
+.tc-ay1-kod-butun { display: inline-block; max-inline-size: 100%; overflow-wrap: anywhere; }
+/* Bildirimler: malzeme, pay ve sepet çipi sonradan gelir; biri çizilince "uyarı ya da not yok" yazısı kalkar (çiple çelişmez). */
+.tc-ay1-bs:has(> .tc-ay1-bs-ek .tc-ay1-cip-satiri > *) > .tc-ay1-bs-bos { display: none; }
 /* Kartta eylemsiz bildirimde "Eylem —" satırı yer kaplamasın; tabloda sütun hizası için "—" kalır. */
 .tc-ay1-bs [data-kip="kart"] .tc-tablo td[data-sutun="eylem"]:has(> .tc-ay1-ia-yok) { display: none; }
 .tc-ay1-bs [data-kip="kart"] .tc-tablo td:has(+ td[data-sutun="eylem"] > .tc-ay1-ia-yok) { border-bottom: 0; }
