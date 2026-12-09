@@ -1414,9 +1414,10 @@ function Oneriler({ props, setProps, doc, lowOn, setLowOn, acceptProps, bolgeOku
     <label key={i} className={`tc-ay5-olcum tc-ay5-${p.lvl || 'high'}${i === aktif ? ' tc-ay5-aktif' : ''}`}>
       <input type="checkbox" checked={p.on} onChange={() => tog(i)} />
       <span className="tc-ay5-metin">
-        <b className={p.kind === 'note' ? 'tc-ay5-not-metni' : 'tc-ay5-mono'}>{p.nom}</b>
-        <small>{[p.l, p.tol, p.note].filter(Boolean).join(' · ')}{p.unknown ? ' · tablo dışı geçme!' : ''}</small>
-        {p.why && doc.kind === 'pdf' && <small>{p.why}</small>}
+        {/* Not maddesi tek satır bilgi taşır (tür başlıkta); 80 harfte kesilen metnin tamamı ipucunda. */}
+        <b className={p.kind === 'note' ? 'tc-ay5-not-metni' : 'tc-ay5-mono'} title={p.kind === 'note' ? p.raw : undefined}>{p.nom}</b>
+        <small>{(p.kind === 'note' ? [p.why, p.note] : [p.l, p.tol, p.note]).filter(Boolean).join(' · ')}{p.unknown ? ' · tablo dışı geçme!' : ''}</small>
+        {p.why && doc.kind === 'pdf' && p.kind !== 'note' && <small>{p.why}</small>}
       </span>
       <em>{p.tool}</em>
     </label>

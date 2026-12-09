@@ -112,15 +112,27 @@ test('not maddeleri devam satırlarıyla tek öğe olur, içindeki ölçü ayrı
   await expect(oneriler.getByText(/^Not 2 · ORN KAPLAMA/)).toHaveCount(1);
   await expect(oneriler.getByText(/^Not 3 · AKSI .* R0\.5 OLACAKTIR\.$/)).toHaveCount(1);
   await expect(oneriler.getByText('not maddesi · 2 satır')).toHaveCount(1);
-  // Toleransı olmayan satırda boş ayraç kalmaz ("Not · " değil).
-  await expect(oneriler.getByText('Not', { exact: true })).toHaveCount(3);
+  // Toleransı olmayan satırda boş ayraç kalmaz ("Not · " değil); not maddesi tek bilgi satırı taşır, kesilen metnin tamamı ipucunda.
+  const bilgiSatirlari = await oneriler.locator('.tc-ay5-metin small').allTextContents();
+  expect(bilgiSatirlari.filter((t) => /^\s*·|·\s*$/.test(t)), 'boş ayraç yok').toEqual([]);
+  expect(bilgiSatirlari.filter((t) => t === 'Not'), 'tür satırı tekrarlanmaz').toEqual([]);
+  expect(await oneriler.getByText(/^Not 1 ·/).getAttribute('title')).toContain('TOLERANSI TEDARIKCI BELGESINDEN ALINACAKTIR.');
   await expect(oneriler.getByText('R0.5', { exact: true })).toHaveCount(0);
   await expect(oneriler.getByText(/^TOLERANSI TEDARIKCI/)).toHaveCount(0);
-  // Uzun madde tek satıra kesilmez: Not 1 iki satırdan uzun yazı alanı kaplar.
+  // Uzun madde tek satıra kesilmez, sarar; en çok iki satır yer kaplar.
   const not1 = oneriler.getByText(/^Not 1 ·/);
-  expect((await not1.boundingBox())?.height ?? 0, 'madde sarar').toBeGreaterThan(30);
+  const satirBoyu = await not1.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight));
+  const boy = (await not1.boundingBox())?.height ?? 0;
+  expect(boy / satirBoyu, 'madde iki satıra sarar').toBeGreaterThan(1.5);
+  expect(boy / satirBoyu, 'madde iki satırı geçmez').toBeLessThan(2.5);
   await not1.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
   await page.screenshot({ path: bilgi.outputPath('not-maddeleri.png') });
+  // %130 yazıda da liste alanı bir maddeyi ve sonrakinin başını gösterir (K1'e kadar 360'ta liste yüksekliği sıfırdı).
+  await page.addStyleTag({ content: YAZI_130 });
+  await not1.evaluate((e) => { e.scrollIntoView({ block: 'start' }); });
+  const alan = await oneriler.locator('.tc-ay5-olcumler').boundingBox(), not2 = await oneriler.getByText(/^Not 2 ·/).boundingBox();
+  expect(alan && not2 ? alan.y + alan.height - not2.y : -1, 'ikinci maddenin başı görünür').toBeGreaterThan(10);
+  await page.screenshot({ path: bilgi.outputPath('not-maddeleri-130.png') });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });
