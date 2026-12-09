@@ -96,6 +96,18 @@ describe('4341: teklif kaleminde satış birimi', () => {
     expect(yazmalar(istekler)[0]?.govde).toMatchObject({ satirlar: [{ malzemeNo: null, tanim: 'ORN Mil', miktar: '5', birim: 'adet', siparisBirimiId: 4 }] });
   });
 
+  it('kayıtlı satış birimli talep düzenlemede satış birimindeki miktarla açılır; değiştirmeden kaydedince miktar ikinci kez çevrilmez', async () => {
+    const istekler = sunucuKur(YAZAR);
+    ac('/siparisler/teklifler/21/duzenle');
+    const miktar = await screen.findByLabelText(/^Kalem 1 miktar \(Set\)/) as HTMLInputElement;
+    expect(miktar.value).toBe('4');
+    expect((screen.getByLabelText(/^Kalem 1 satış birimi/) as HTMLSelectElement).value).toBe('4');
+    expect(screen.getAllByRole('status').some((d) => d.textContent === '4 Set (10) = 40 adet')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Talebi kaydet' }));
+    await waitFor(() => expect(yazmalar(istekler)).toHaveLength(1));
+    expect(yazmalar(istekler)[0]?.govde).toMatchObject({ surum: 4, satirlar: [{ tanim: 'ORN Mil', miktar: '4', birim: 'adet', siparisBirimiId: 4 }] });
+  });
+
   it('ayrıntıda miktar satış biriminde, karşılığı altında; fiyat satış biriminde girilir, tutar girilen miktarla hesaplanır', async () => {
     const istekler = sunucuKur(FIYATCI);
     ac('/siparisler/teklifler/21');
