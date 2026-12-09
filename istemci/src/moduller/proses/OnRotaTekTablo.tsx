@@ -1,0 +1,331 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type {
+  OnRotaKaydetGovdesi, OnRotaMaddeleriCevabi, OnRotaMaddeleriKaydetGovdesi, OnRotaSecenekleriCevabi, OnRotaYazmaCevabi,
+} from '#paylasilan/sozlesme/proses-on-rota.ts';
+import {
+  degisenHucreler, DurumKutusu, Dugme, hucreMetni, secenekEsle, Simge, Tablo, useBildirim, useHucreDuzeni, type DuzenSutunu, type Sutun,
+} from '../../ortak/arayuz/index.ts';
+import { api, hataIletisi } from '../../ortak/veri/api.ts';
+import { tekrarKorumaliGonder, yeniIstekKimligi } from '../../ortak/veri/istek-kimligi.ts';
+import { anahtarlar } from './anahtarlar.ts';
+import {
+  bosTaslak, degisiklikSayisi, eskiKritiklik, govdeye, hatalar as maddeHatalari, ISLEM_TURLERI, kayitliKritiklikler, kopyala, KRITIKLIKLER, kritiklikAdi,
+  MADDE_SUTUNLARI, MADDE_TURLERI, opBagi, sonrakiNo, taslaktan, type MaddeAlani, type MaddeTaslagi,
+} from './on-rota-madde.ts';
+import { opHatalari, opKapali, opOku, opSutunlari, opYaz, sonrakiOpNo, type OpSutunu } from './on-rota-tablo.ts';
+import { bosOp, govdeKur, ilkDegerler, type OnRota, type OpSatiri } from './on-rota-taslak.ts';
+import { IslemTuruPenceresi, MaddeFormu } from './OnRotaMaddeleri.tsx';
+import './proses.css';
+
+// Operasyon sırası ve eBOM maddeleri tek tabloda (4313 B, madde 6): madde "OP" hücresinde seçilen operasyonun altında durur, operasyonu
+// tabloda olmayan madde "Genel maddeler"dedir. Satır türünün sormadığı hücre boş kalır (kutu çizilmez). Tek Kaydet bugünkü iki uca
+// sırayla yazar: önce operasyonlar, dönen sürümle maddeler; ilki reddedilirse ikincisi gönderilmez.
+type Satir = { k: string; tur: 'op'; o: OpSatiri } | { k: string; tur: 'madde'; t: MaddeTaslagi };
+
+type Ortak = 'no' | 'opBag' | 'kritiklik' | 'tip' | 'tanim' | 'yer' | 'sinif' | 'disTur' | 'istasyon' | 'makineler' | 'islem' | 'adet' | 'stok' | 'aparat'
+  | 'takim' | 'takimNotu' | 'olcum' | 'standart' | 'ayar' | 'birim' | 'notlar' | 'talimat';
+const OP_ALANI: Partial<Record<Ortak, OpSutunu>> = {
+  no: 'opNo', tip: 'tip', tanim: 'tanim', yer: 'yer', sinif: 'sinif', disTur: 'disTur', istasyon: 'istasyon', makineler: 'makineler', aparat: 'aparat',
+  takim: 'takim', takimNotu: 'takimNotu', olcum: 'olcum', standart: 'standart', ayar: 'ayarDk', birim: 'birimDk',
+};
+const MADDE_ALANI: Partial<Record<Ortak, MaddeAlani>> = {
+  no: 'maddeNo', opBag: 'operasyon', kritiklik: 'kritiklik', tip: 'tur', tanim: 'aciklama', yer: 'islemTuru', istasyon: 'tezgah', islem: 'islem', adet: 'adet',
+  stok: 'stokOlculeri', standart: 'standart', ayar: 'ayarDk', birim: 'islemDk', notlar: 'notlar', talimat: 'talimat',
+};
+const SUTUNLAR: readonly { anahtar: Ortak; baslik: string; sayi?: true; uzun?: true }[] = [
+  { anahtar: 'no', baslik: 'No', sayi: true }, { anahtar: 'opBag', baslik: 'OP' }, { anahtar: 'kritiklik', baslik: 'Kritiklik' },
+  { anahtar: 'tip', baslik: 'Tip / tür' }, { anahtar: 'tanim', baslik: 'Tanım / açıklama', uzun: true }, { anahtar: 'yer', baslik: 'Yer / işlem türü' },
+  { anahtar: 'disTur', baslik: 'Dış işlem türü' }, { anahtar: 'sinif', baslik: 'Tezgâh sınıfı' }, { anahtar: 'istasyon', baslik: 'İstasyon / tezgâh' },
+  { anahtar: 'makineler', baslik: 'Makineler' }, { anahtar: 'islem', baslik: 'İşlem' }, { anahtar: 'adet', baslik: 'Adet', sayi: true },
+  { anahtar: 'stok', baslik: 'Stok ölçüleri' }, { anahtar: 'aparat', baslik: 'Aparat' }, { anahtar: 'takim', baslik: 'Takım' },
+  { anahtar: 'takimNotu', baslik: 'Takım notu' }, { anahtar: 'olcum', baslik: 'Ölçüm aleti' }, { anahtar: 'standart', baslik: 'Standart' },
+  { anahtar: 'ayar', baslik: 'Ayar (dk)', sayi: true }, { anahtar: 'birim', baslik: 'Birim (dk/ad)', sayi: true },
+  { anahtar: 'notlar', baslik: 'Notlar', uzun: true }, { anahtar: 'talimat', baslik: 'Talimat', uzun: true },
+];
+const liste = (l: readonly string[]) => l.map((x) => ({ deger: x, baslik: x }));
+const alanOf = (x: Satir, sutun: string): string | undefined => (x.tur === 'op' ? OP_ALANI[sutun as Ortak] : MADDE_ALANI[sutun as Ortak]);
+
+let sayac = 0;
+const yeniAnahtar = (): string => { sayac += 1; return `t${String(sayac)}`; };
+
+export function OnRotaTekTablo({ r }: { r: OnRota }) {
+  const istemci = useQueryClient();
+  const bildirim = useBildirim();
+  const secenekler = useQuery({ queryKey: anahtarlar.onRotaSecenekleri(), queryFn: () => api.get<OnRotaSecenekleriCevabi>('/proses/on-rota-secenekleri') });
+  const maddeler = useQuery({ queryKey: anahtarlar.onRotaMaddeleri(r.id), queryFn: () => api.get<OnRotaMaddeleriCevabi>(`/proses/on-rotalar/${String(r.id)}/maddeler`) });
+  const ilk = useMemo(() => ilkDegerler(r, null), [r]);
+  const sunucuMadde = useMemo(() => (maddeler.data?.maddeler ?? []).map((m) => taslaktan(m, `s${String(m.maddeNo)}`)), [maddeler.data]);
+  const [ops, opsYaz] = useState<OpSatiri[] | null>(null);
+  const [mad, madYaz] = useState<MaddeTaslagi[] | null>(null);
+  const [form, formYaz] = useState<string | null>(null);
+  const [turSecili, turSeciliYaz] = useState<readonly MaddeTaslagi[] | null>(null);
+  const [gonderiliyor, gonderiliyorYaz] = useState(false);
+  const [kismi, kismiYaz] = useState<string | null>(null);
+  const [opKimlik, opKimlikYaz] = useState(yeniIstekKimligi);
+  const [maddeKimlik, maddeKimlikYaz] = useState(yeniIstekKimligi);
+  const opListe = ops ?? ilk.operasyonlar;
+  const maddeListe = mad ?? sunucuMadde;
+  const s = useMemo(() => secenekler.data ?? { operasyonTipleri: [], istasyonlar: [], makineler: [] }, [secenekler.data]);
+  const opSut = useMemo(() => opSutunlari(s), [s]);
+  const kayitli = useMemo(() => kayitliKritiklikler(sunucuMadde), [sunucuMadde]);
+  const opNolari = useMemo(() => new Map(opListe.map((o) => [o.opNo.trim(), o])), [opListe]);
+
+  // Madde satırının sütun tanımı: seçmeli hücreler listeden; kayıtlı eski kritiklik yalnız kendi satırında "(eski)" seçeneğidir.
+  const maddeSutunu = (t: MaddeTaslagi, a: MaddeAlani, temel: DuzenSutunu): DuzenSutunu => {
+    if (a === 'kritiklik') {
+      return {
+        ...temel, tur: 'secim', acilir: true,
+        secenekler: [...KRITIKLIKLER.map((k) => ({ deger: k.deger, baslik: `${k.deger} · ${k.baslik}` })), ...(eskiKritiklik(t, kayitli) ? [{ deger: t.kritiklik.trim(), baslik: `${t.kritiklik.trim()} (eski)` }] : [])],
+      };
+    }
+    if (a === 'operasyon') return { ...temel, tur: 'secim', acilir: true, secenekler: opListe.map((o) => ({ deger: o.opNo, baslik: `OP ${o.opNo}` })) };
+    if (a === 'tur') return { ...temel, tur: 'secim', secenekler: liste(MADDE_TURLERI) };
+    if (a === 'islemTuru') return { ...temel, tur: 'secim', secenekler: liste(ISLEM_TURLERI) };
+    if (a === 'tezgah') return { ...temel, tur: 'secim', secenekler: s.istasyonlar.map((x) => ({ deger: x.kod, baslik: x.ad })) };
+    const m = MADDE_SUTUNLARI.find((x) => x.anahtar === a);
+    return { ...temel, tur: m?.uzun ? 'uzun' : m?.tur === 'metin' ? 'metin' : 'sayi' };
+  };
+  const satirSutunu = (x: Satir, sutun: Ortak): DuzenSutunu | null => {
+    const b = SUTUNLAR.find((y) => y.anahtar === sutun)!;
+    const temel: DuzenSutunu = { anahtar: sutun, baslik: b.baslik };
+    if (x.tur === 'op') {
+      const a = OP_ALANI[sutun];
+      const o = a === undefined ? undefined : opSut.find((y) => y.anahtar === a);
+      return o === undefined ? null : { ...o, anahtar: sutun, baslik: b.baslik };
+    }
+    const a = MADDE_ALANI[sutun];
+    return a === undefined ? null : maddeSutunu(x.t, a, temel);
+  };
+
+  // Tablo sırası: her operasyonun ardından ona bağlı maddeler; operasyonu tabloda olmayan maddeler en sonda.
+  const satirlar: Satir[] = useMemo(() => {
+    const bagli = (o: OpSatiri) => maddeListe.filter((t) => opNolari.get(opBagi(t.operasyon)) === o).map((t): Satir => ({ k: `m-${t.anahtar}`, tur: 'madde', t }));
+    return [
+      ...opListe.flatMap((o): Satir[] => [{ k: `o-${o.k}`, tur: 'op', o }, ...bagli(o)]),
+      ...maddeListe.filter((t) => !opNolari.has(opBagi(t.operasyon))).map((t): Satir => ({ k: `m-${t.anahtar}`, tur: 'madde', t })),
+    ];
+  }, [opListe, maddeListe, opNolari]);
+
+  const oku = (x: Satir, sutun: string): string => {
+    const a = alanOf(x, sutun);
+    if (a === undefined) return '';
+    return x.tur === 'op' ? opOku(x.o, a, s) : x.t[a as MaddeAlani];
+  };
+  const opDegistir = (f: (l: OpSatiri[]) => OpSatiri[]) => { opsYaz((l) => f(l ?? ilk.operasyonlar)); };
+  const maddeDegistir = (f: (l: MaddeTaslagi[]) => MaddeTaslagi[]) => { madYaz((l) => f(l ?? sunucuMadde)); };
+  const maddeHucresi = (anahtar: string, a: MaddeAlani, deger: string) => { maddeDegistir((l) => l.map((t) => (t.anahtar === anahtar ? { ...t, [a]: deger } : t))); };
+  const duzenSutunlari = useMemo(() => SUTUNLAR.map((x): DuzenSutunu => ({ anahtar: x.anahtar, baslik: x.baslik, ...(x.anahtar === 'makineler' ? { kilitli: true } : {}) })), []);
+  // Hücre düzeni sütun başına tek tanım bilir; seçenekler satır türüne göre değiştiği için düzene seçimli hücrenin başlığı verilir,
+  // yazılan başlık satırın kendi seçenekleriyle değere çevrilir.
+  const duzenOku = (x: Satir, sutun: string): string => { const ss = satirSutunu(x, sutun as Ortak); return ss === null ? '' : hucreMetni(ss, oku(x, sutun)); };
+  const duzen = useHucreDuzeni<Satir>({
+    satirlar, sutunlar: duzenSutunlari, satirAnahtari: (x) => x.k, oku: duzenOku, yazabilir: secenekler.isSuccess,
+    etiket: (x) => (x.tur === 'op' ? `OP ${x.o.opNo}` : `Madde ${x.t.maddeNo}`),
+    kapali: (x, sutun) => { const a = alanOf(x, sutun); return a === undefined || (x.tur === 'op' && opKapali(x.o, a, s)); },
+    yaz: (k, sutun, deger) => {
+      const x = satirlar.find((y) => y.k === k);
+      const a = x === undefined ? undefined : alanOf(x, sutun);
+      const ss = x === undefined ? null : satirSutunu(x, sutun as Ortak);
+      if (x === undefined || a === undefined || ss === null) return;
+      const v = ss.tur === 'secim' ? (secenekEsle(deger, ss.secenekler ?? []) ?? deger.trim()) : deger;
+      if (x.tur === 'op') opDegistir((l) => l.map((o) => (o.k === x.o.k ? opYaz(o, a, v, s) : o)));
+      else maddeHucresi(x.t.anahtar, a as MaddeAlani, v);
+    },
+  });
+  // Yeni satır çizildikten sonra ilk hücresi açılır (hücre düzeni satırı ancak listede görünce açar).
+  const [acilacak, acilacakYaz] = useState<{ k: string; sutun: Ortak } | null>(null);
+  useEffect(() => {
+    if (acilacak !== null && satirlar.some((x) => x.k === acilacak.k)) { duzen.ac(acilacak.k, acilacak.sutun); acilacakYaz(null); }
+  }, [acilacak, satirlar, duzen]);
+
+  const opH = useMemo(() => opHatalari({ ...ilk, operasyonlar: opListe }), [ilk, opListe]);
+  const mH = useMemo(() => maddeHatalari(maddeListe, kayitli), [maddeListe, kayitli]);
+  const hataOf = (x: Satir, sutun: string): string | undefined => {
+    const a = alanOf(x, sutun);
+    if (a === undefined) return undefined;
+    return x.tur === 'op' ? opH.hucre.get(x.o.k)?.[a as OpSutunu] : mH.get(x.t.anahtar)?.[a as MaddeAlani];
+  };
+  const opSutunAdlari = opSut.map((x) => x.anahtar);
+  const opDegisen = ops === null ? new Map<string, Set<string>>() : degisenHucreler(ops, ilk.operasyonlar, (o) => o.k, opSutunAdlari, (o, a) => opOku(o, a, s));
+  const maddeDegisen = mad === null ? new Map<string, Set<string>>()
+    : degisenHucreler(mad, sunucuMadde, (t) => t.anahtar, MADDE_SUTUNLARI.map((x) => x.anahtar), (t, a) => t[a as MaddeAlani]);
+  const degistiMi = (x: Satir, sutun: string): boolean => {
+    const a = alanOf(x, sutun);
+    if (a === undefined) return false;
+    return x.tur === 'op' ? opDegisen.get(x.o.k)?.has(a) ?? false : maddeDegisen.get(x.t.anahtar)?.has(a) ?? false;
+  };
+  const opSilinen = ops === null ? 0 : ilk.operasyonlar.filter((o) => !ops.some((x) => x.k === o.k)).length;
+  const opDegisiklik = opDegisen.size + opSilinen;
+  const maddeDegisiklik = mad === null ? 0 : degisiklikSayisi(mad, sunucuMadde);
+  const degisiklik = opDegisiklik + maddeDegisiklik;
+  const kirli = degisiklik > 0;
+  const hataSayisi = opH.hucre.size + mH.size + (opH.genel === null ? 0 : 1);
+
+  const geriAl = () => { duzen.kapat(); opsYaz(null); madYaz(null); kismiYaz(null); };
+  const kaydet = async () => {
+    if (hataSayisi > 0) { bildirim.bildir('hata', 'Hatalı hücre var; kırmızı hücreleri düzeltin.'); return; }
+    gonderiliyorYaz(true);
+    let opYazildi = false;
+    try {
+      let surum = r.surum;
+      if (opDegisiklik > 0) {
+        const govde: OnRotaKaydetGovdesi = { surum, ...govdeKur({ ...ilk, operasyonlar: opListe }, (id) => s.operasyonTipleri.find((t) => String(t.id) === id)?.ad) };
+        const c = await tekrarKorumaliGonder((d) => api.post<OnRotaYazmaCevabi>(`/proses/on-rotalar/${String(r.id)}/kaydet`, govde,
+          { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) }), { istekKimligi: opKimlik });
+        opKimlikYaz(yeniIstekKimligi());
+        surum = c.surum;
+        opYazildi = true;
+      }
+      if (maddeDegisiklik > 0) {
+        const govde: OnRotaMaddeleriKaydetGovdesi = { surum, maddeler: maddeListe.map(govdeye) };
+        await tekrarKorumaliGonder((d) => api.post<OnRotaYazmaCevabi>(`/proses/on-rotalar/${String(r.id)}/maddeler/kaydet`, govde,
+          { istekKimligi: d.istekKimligi, zamanAsimiMs: d.zamanAsimiMs, ...(d.sinyal ? { sinyal: d.sinyal } : {}) }), { istekKimligi: maddeKimlik });
+        maddeKimlikYaz(yeniIstekKimligi());
+      }
+      await istemci.invalidateQueries({ queryKey: anahtarlar.onRotalar() });
+      geriAl();
+      bildirim.bildir('tamam', `${r.tanim} operasyonları ve maddeleri kaydedildi.`);
+    } catch (e) {
+      if (opYazildi) {
+        // Operasyonlar yazıldı: taslağı kayıtlıya döner; maddeler ekranda kalır, yeni sürümle yeniden Kaydet'e basılır.
+        await istemci.invalidateQueries({ queryKey: anahtarlar.onRotalar() });
+        opsYaz(null);
+        kismiYaz(`Operasyonlar kaydedildi; maddeler kaydedilmedi: ${hataIletisi(e, 'Maddeler kaydedilemedi.')} Maddeler ekranda duruyor, yeniden Kaydet'e basın.`);
+      } else {
+        bildirim.bildir('hata', hataIletisi(e, 'Operasyonlar kaydedilemedi; maddeler gönderilmedi.'));
+      }
+    } finally {
+      gonderiliyorYaz(false);
+    }
+  };
+
+  if (secenekler.isPending || maddeler.isPending) return <DurumKutusu durum="yukleniyor" />;
+  if (secenekler.isError) return <DurumKutusu durum="hata" hata={secenekler.error} yenile={() => { void secenekler.refetch(); }} />;
+  if (maddeler.isError) return <DurumKutusu durum="hata" hata={maddeler.error} yenile={() => { void maddeler.refetch(); }} />;
+
+  const hucreCiz = (y: Satir, x: Ortak): ReactNode => {
+    const ss = satirSutunu(y, x);
+    // Satır türünün sormadığı hücre boştur: tablonun "girilmemiş" tiresi de çizilmez (Arayüz bakışı).
+    if (ss === null) return <span className="tc-proses-tt-sorulmaz" aria-hidden="true" />;
+    const ic = duzen.hucre(y, ss, { hata: hataOf(y, x), degisti: degistiMi(y, x) });
+    if (x === 'no') return <span className="tc-proses-tt-no" data-tur={y.tur}><Simge ad={y.tur === 'op' ? 'route' : 'list'} boyut="k" />{ic}</span>;
+    if (x === 'opBag' && y.tur === 'madde' && y.t.operasyon.trim() !== '' && !opNolari.has(opBagi(y.t.operasyon))) {
+      return <span className="tc-proses-tt-uyari">{ic}<small>Operasyon tabloda yok</small></span>;
+    }
+    if (x === 'kritiklik' && y.tur === 'madde' && eskiKritiklik(y.t, kayitli)) return <span className="tc-proses-tt-uyari">{ic}<small>eski serbest sayı</small></span>;
+    return ic;
+  };
+  const SUT: Sutun<Satir>[] = [
+    ...SUTUNLAR.map((x): Sutun<Satir> => ({
+      anahtar: x.anahtar, baslik: x.baslik, kirilmaz: x.anahtar === 'no' || x.anahtar === 'opBag', sabit: x.anahtar === 'no' ? 'sol' : undefined,
+      hizala: x.sayi ? 'sag' : undefined, kartta: ['no', 'tip', 'tanim', 'kritiklik', 'ayar', 'birim'].includes(x.anahtar) ? true : undefined,
+      csv: (y) => (y.tur === 'madde' && x.anahtar === 'kritiklik' ? kritiklikAdi(y.t.kritiklik) ?? y.t.kritiklik : oku(y, x.anahtar)),
+      hucre: (y) => hucreCiz(y, x.anahtar),
+    })),
+    {
+      anahtar: 'eylem', baslik: '', csv: false, kirilmaz: true, kartta: true, sabit: 'sag',
+      hucre: (y) => (y.tur === 'op'
+        ? <Dugme simge="trash" aria-label={`OP ${y.o.opNo} satırını sil`} onClick={() => { duzen.kapat(); opDegistir((l) => l.filter((o) => o.k !== y.o.k)); }} />
+        : (
+          <span className="tc-proses-nc-eylem">
+            <Dugme simge="edit" aria-label={`Madde ${y.t.maddeNo} formda düzenle`} onClick={() => { duzen.kapat(); formYaz(y.t.anahtar); }} />
+            <Dugme simge="trash" aria-label={`Madde ${y.t.maddeNo} satırını sil`} onClick={() => { duzen.kapat(); maddeDegistir((l) => l.filter((t) => t.anahtar !== y.t.anahtar)); }} />
+          </span>
+        )),
+    },
+  ];
+  const grupYolu = (y: Satir): readonly string[] => {
+    const o = y.tur === 'op' ? y.o : opNolari.get(opBagi(y.t.operasyon));
+    return [o === undefined ? 'genel' : `op-${o.k}`];
+  };
+  const grupBasligi = (yol: readonly string[]): string => {
+    const o = opListe.find((x) => `op-${x.k}` === yol[0]);
+    if (o === undefined) return 'Genel maddeler (operasyona bağlı değil)';
+    const tip = opOku(o, 'tip', s);
+    return [`OP ${o.opNo}`, s.operasyonTipleri.find((t) => t.kod === tip)?.ad ?? (tip || null), o.tanim.trim() || null].filter(Boolean).join(' · ');
+  };
+  const maddeler2 = (secili: readonly Satir[]) => secili.flatMap((y) => (y.tur === 'madde' ? [y.t] : []));
+  const toplu = {
+    eylemler: [
+      { anahtar: 'kopyala', baslik: 'Maddeleri kopyala', simge: 'layers' as const, yap: (x: readonly Satir[]) => { maddeDegistir((l) => kopyala(l, maddeler2(x), yeniAnahtar)); } },
+      { anahtar: 'islem-turu', baslik: 'İşlem türünü değiştir', simge: 'edit' as const, yap: (x: readonly Satir[]) => { if (maddeler2(x).length > 0) turSeciliYaz(maddeler2(x)); } },
+      {
+        anahtar: 'sil', baslik: 'Sil', simge: 'trash' as const, ton: 'tehlike' as const,
+        yap: (x: readonly Satir[]) => {
+          const k = new Set(x.map((y) => y.k));
+          duzen.kapat();
+          opDegistir((l) => l.filter((o) => !k.has(`o-${o.k}`)));
+          maddeDegistir((l) => l.filter((t) => !k.has(`m-${t.anahtar}`)));
+        },
+      },
+    ],
+  };
+  const ilkHata = satirlar.map((y) => ({ y, e: SUTUNLAR.map((x) => hataOf(y, x.anahtar)).find((e) => e !== undefined) })).find((x) => x.e !== undefined);
+  const eskiSayisi = maddeListe.filter((t) => eskiKritiklik(t, kayitli)).length;
+  const yetim = maddeListe.filter((t) => t.operasyon.trim() !== '' && !opNolari.has(opBagi(t.operasyon))).length;
+  const formdaki = form === null ? undefined : maddeListe.find((t) => t.anahtar === form);
+  const yeniOp = () => {
+    const o = bosOp(sonrakiOpNo(opListe));
+    opDegistir((l) => [...l, o]);
+    acilacakYaz({ k: `o-${o.k}`, sutun: 'tip' });
+  };
+  const yeniMadde = () => {
+    const t = bosTaslak(yeniAnahtar(), sonrakiNo(maddeListe));
+    maddeDegistir((l) => [...l, t]);
+    acilacakYaz({ k: `m-${t.anahtar}`, sutun: 'tanim' });
+  };
+  return (
+    <section className="tc-proses-oo" aria-label={`${r.tanim} operasyonlar ve maddeler`}>
+      <div className="tc-proses-om-baslik">
+        <h4>Operasyonlar ve eBOM maddeleri</h4>
+        <small>{opListe.length} operasyon · {maddeListe.length} madde{kirli ? ' · kaydedilmemiş değişiklik var' : ''}</small>
+        <div className="tc-proses-nc-eylem">
+          {kirli && <Dugme simge="x" onClick={geriAl}>Değişiklikleri geri al</Dugme>}
+          <Dugme tur="birincil" simge="check" disabled={!kirli} yukleniyor={gonderiliyor} onClick={() => { void kaydet(); }}>
+            {kirli ? `Kaydet (${String(degisiklik)} değişiklik)` : 'Kaydet'}
+          </Dugme>
+        </div>
+      </div>
+      {r.durum === 'onayli' && kirli && <p className="tc-proses-not">Onaylı ön rota kaydedilince taslağa döner ve yeniden onay ister.</p>}
+      <p className="tc-proses-om-ipucu" data-genis="">
+        Hücreye basınca yazılır: Enter alttaki satıra, Tab sağdaki hücreye geçer, Esc vazgeçer. Madde, OP hücresinde seçilen operasyonun altına geçer; boş hücre o satırda sorulmaz.
+      </p>
+      <p className="tc-proses-om-ipucu" data-dar="">Maddeyi kalem düğmesiyle formda düzenleyin; operasyonu "Düzenle" ile.</p>
+      {kismi !== null && <p className="tc-proses-uyari" data-ton="hata" role="alert">{kismi}</p>}
+      {(ilkHata !== undefined || opH.genel !== null) && (
+        <p className="tc-proses-uyari" data-ton="hata" role="alert">
+          {hataSayisi} satırda hatalı hücre var; kaydetmeden önce kırmızı hücreleri düzeltin. {opH.genel ?? (ilkHata === undefined ? '' : `${ilkHata.y.tur === 'op' ? `OP ${ilkHata.y.o.opNo}` : `Madde ${ilkHata.y.t.maddeNo}`} · ${ilkHata.e ?? ''}`)}
+        </p>
+      )}
+      {(eskiSayisi > 0 || yetim > 0) && (
+        <p className="tc-proses-uyari" data-ton="uyari" role="status">
+          {[
+            eskiSayisi > 0 ? `${String(eskiSayisi)} maddede eski serbest kritiklik sayısı var; değişmedikçe kayıt geçer, 1 Kritik, 2 Önemli ya da 3 Standart seçince düzelir.` : null,
+            yetim > 0 ? `${String(yetim)} maddenin operasyonu tabloda yok; Genel maddelerde duruyor, OP hücresinden seçin.` : null,
+          ].filter(Boolean).join(' ')}
+        </p>
+      )}
+      <Tablo<Satir> etiket="Operasyonlar ve maddeler" kip="kaydir" sutunlar={SUT} satirlar={satirlar} satirAnahtari={(y) => y.k}
+        grup={{ yol: grupYolu, baslik: grupBasligi }} toplu={toplu}
+        serit={(y) => ((y.tur === 'op' ? opH.hucre.has(y.o.k) : mH.has(y.t.anahtar)) ? 'hata' : y.tur === 'op' ? 'bilgi' : null)}
+        bosMesaj="Operasyon ve madde yok. Aşağıdan ekleyin." />
+      <div className="tc-proses-tt-giris">
+        <button type="button" className="tc-proses-om-giris" onClick={yeniOp}>
+          <Simge ad="plus" /><span className="tc-proses-om-giris-no">OP {sonrakiOpNo(opListe)}</span><span>Yeni operasyon</span>
+        </button>
+        <button type="button" className="tc-proses-om-giris" onClick={yeniMadde}>
+          <Simge ad="plus" /><span className="tc-proses-om-giris-no">{sonrakiNo(maddeListe)}</span><span>Yeni madde</span>
+        </button>
+      </div>
+      {formdaki !== undefined && (
+        <MaddeFormu t={formdaki} hata={mH.get(formdaki.anahtar) ?? {}} eski={eskiKritiklik(formdaki, kayitli)} kapat={() => { formYaz(null); }}
+          yaz={(a, deger) => { maddeHucresi(formdaki.anahtar, a, deger); }} />
+      )}
+      {turSecili !== null && (
+        <IslemTuruPenceresi sayi={turSecili.length} kapat={() => { turSeciliYaz(null); }}
+          uygula={(deger) => { const k = new Set(turSecili.map((t) => t.anahtar)); maddeDegistir((l) => l.map((t) => (k.has(t.anahtar) ? { ...t, islemTuru: deger } : t))); turSeciliYaz(null); }} />
+      )}
+    </section>
+  );
+}

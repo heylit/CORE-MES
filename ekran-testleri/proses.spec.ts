@@ -448,7 +448,7 @@ const onRotaYonlendir = async (page: Page) => {
   await page.route('**/api/proses/on-rotalar/10/maddeler', (r) => r.fulfill({ json: OR_MADDELER }));
 };
 
-test('Ön rota: matris ağaç sırasında, satır ayrıntıyı ve operasyon sırasını açar, yazarda düğmeler; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
+test('Ön rota: matris ağaç sırasında, satır ayrıntıyı ve operasyonlar tablosunu açar, yazarda düğmeler; yatay taşma yok', async ({ page, ag, ac }, bilgi) => {
   await onRotaYonlendir(page);
   await ac('/proses/on-rota');
   const tablo = page.getByRole('table', { name: 'Ön rota matrisi' });
@@ -465,7 +465,8 @@ test('Ön rota: matris ağaç sırasında, satır ayrıntıyı ve operasyon sır
   await tablo.getByText('Deneme gövde', { exact: true }).click();
   await expect(page).toHaveURL(/\/proses\/on-rota\?id=10$/);
   const ayrinti = page.getByRole('region', { name: 'Deneme gövde ön rotası' });
-  await expect(ayrinti.getByRole('table', { name: 'Operasyon sırası' }).getByText('Kaba torna')).toBeVisible();
+  // Yazanda operasyonlar ve maddeler tek tablodadır (4313 B).
+  await expect(ayrinti.getByRole('table', { name: 'Operasyonlar ve maddeler' }).getByRole('button', { name: /^OP 10 Tanım \/ açıklama: Kaba torna/ })).toBeVisible();
   await expect(ayrinti.getByRole('button', { name: 'Onayla' })).toBeVisible();
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await page.screenshot({ path: bilgi.outputPath('proses-on-rota-ayrinti.png'), fullPage: true });

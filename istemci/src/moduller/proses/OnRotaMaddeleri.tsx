@@ -72,7 +72,7 @@ function Hucre({ t, s, hata, eski, yazabilir, duzenleme, basla, yaz, bitir }: {
 }
 
 // Telefonda (ve isteyene) satırın 15 alanı tek formda; değişiklik listeye yazılır, sunucuya Kaydet ile gider.
-function MaddeFormu({ t, hata, eski, kapat, yaz }: {
+export function MaddeFormu({ t, hata, eski, kapat, yaz }: {
   t: MaddeTaslagi; hata: Partial<Record<MaddeAlani, string>>; eski: boolean; kapat: () => void; yaz: (alan: MaddeAlani, deger: string) => void;
 }) {
   return (
@@ -125,7 +125,7 @@ function YapistirPenceresi({ mevcut, ilk, kapat, ekle }: { mevcut: readonly Madd
   );
 }
 
-function IslemTuruPenceresi({ sayi, kapat, uygula }: { sayi: number; kapat: () => void; uygula: (deger: string) => void }) {
+export function IslemTuruPenceresi({ sayi, kapat, uygula }: { sayi: number; kapat: () => void; uygula: (deger: string) => void }) {
   const [deger, degerYaz] = useState('');
   return (
     <Pencere acik kapat={kapat} baslik={`${String(sayi)} maddenin işlem türü`}

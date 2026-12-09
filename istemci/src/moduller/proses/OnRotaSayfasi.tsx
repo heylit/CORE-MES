@@ -12,8 +12,8 @@ import { anahtarlar } from './anahtarlar.ts';
 import { OnRotaAktarPenceresi } from './OnRotaAktarPenceresi.tsx';
 import { OnRotaFormu } from './OnRotaFormu.tsx';
 import { OnRotaMaddeleri } from './OnRotaMaddeleri.tsx';
-import { OnRotaOperasyonlari } from './OnRotaOperasyonlari.tsx';
 import { useParcaDuzeni } from './OnRotaParcalari.tsx';
+import { OnRotaTekTablo } from './OnRotaTekTablo.tsx';
 import { APARAT_ADI, DIS_TUR_ADI, makineOzeti, OLCUM_ADI, ON_ROTA_DURUM, SERTIFIKA_ADI, SINIF_ADI, sureOzeti, TAKIM_ADI, TEMIN_ADI } from './on-rota.ts';
 import { adrestekiParca } from './yollar.ts';
 import './proses.css';
@@ -131,12 +131,16 @@ function Ayrinti({ id, liste: tumu, yazabilir, duzenle, altEkle, kapat }: {
         <div><dt>Onay</dt><dd>{r.onay === null ? '—' : `${r.onaylayan ?? '—'} · ${new Date(r.onay).toLocaleString('tr-TR', { dateStyle: 'short', timeStyle: 'short' })}`}</dd></div>
         {r.notlar !== null && <div><dt>Notlar</dt><dd>{r.notlar}</dd></div>}
       </dl>
-      {r.teminTipi === 'alim'
-        ? <p className="tc-proses-not">Alım parçası: operasyonu yoktur, üst parçanın girdisidir.</p>
-        : yazabilir && r.durum !== 'aktarildi'
-          ? <OnRotaOperasyonlari key={r.surum} r={r} />
-          : <Tablo etiket="Operasyon sırası" sutunlar={SUT} satirlar={r.operasyonlar} satirAnahtari={(o) => o.opNo} bosMesaj="Operasyon yazılmadı." />}
-      <OnRotaMaddeleri id={r.id} tanim={r.tanim} yazabilir={yazabilir} />
+      {r.teminTipi !== 'alim' && yazabilir && r.durum !== 'aktarildi'
+        ? <OnRotaTekTablo r={r} />
+        : (
+          <>
+            {r.teminTipi === 'alim'
+              ? <p className="tc-proses-not">Alım parçası: operasyonu yoktur, üst parçanın girdisidir.</p>
+              : <Tablo etiket="Operasyon sırası" sutunlar={SUT} satirlar={r.operasyonlar} satirAnahtari={(o) => o.opNo} bosMesaj="Operasyon yazılmadı." />}
+            <OnRotaMaddeleri id={r.id} tanim={r.tanim} yazabilir={yazabilir} />
+          </>
+        )}
       <OnayPenceresi acik={onayAcik} baslik={`${r.tanim} onayla`} onayMetni="Onayla" yukleniyor={gonderiliyor}
         onayla={() => { void onayla(); }} vazgec={() => { onayAcikYaz(false); }}>
         <p>Ön rota adınızla onaylanır. Onaylı ön rota sonradan kaydedilirse taslağa döner. Gerçek rotayı bu sayfa yazmaz.</p>

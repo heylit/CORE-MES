@@ -44,6 +44,12 @@ export function eskiKritiklik(t: MaddeTaslagi, kayitli: ReadonlyMap<string, stri
 }
 export const kayitliKritiklikler = (sunucu: readonly MaddeTaslagi[]): ReadonlyMap<string, string> => new Map(sunucu.map((t) => [t.anahtar, t.kritiklik.trim()]));
 
+// Tek tablo (4313 B) seçenekleri: listede olmayan eski yazı korunur (yazdıkça süzülen seçim), yalnız kritiklik listeye bağlıdır.
+export const MADDE_TURLERI: readonly string[] = ['Malzeme', 'Ölçü', 'Uyarı', 'Dış operasyon', 'Kaplama', 'Markalama', 'Kalite'];
+export const ISLEM_TURLERI: readonly string[] = ['Üretim', 'Dış operasyon', 'Markalama', 'Kalite'];
+// Maddenin bağlı olduğu operasyon: "20", "OP 20" ve "op20" aynı OP'dir; başka yazı olduğu gibi döner.
+export const opBagi = (x: string): string => x.trim().replace(/^op\s*/i, '');
+
 // Ekranda düzenlenen satır: her hücre metindir (yarım yazılmış sayı da tutulur); `anahtar` madde no değişse de satırı izler.
 export type MaddeTaslagi = { anahtar: string } & Record<MaddeAlani, string>;
 export type MaddeHatalari = Partial<Record<MaddeAlani, string>>;

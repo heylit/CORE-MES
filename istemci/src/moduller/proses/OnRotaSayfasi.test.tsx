@@ -107,15 +107,15 @@ describe('Ön rota sayfası (3958)', () => {
     expect(within(tablo).queryByText('ORN gövde')).toBeNull();
   });
 
-  it('satır ayrıntıyı adresle açar: yazarda operasyon sırası hücre içinde düzenlenir (4208); onay sürümle gider', async () => {
+  it('satır ayrıntıyı adresle açar: yazarda operasyonlar ve maddeler tek tabloda hücre içinde düzenlenir (4208, 4313 B); onay sürümle gider', async () => {
     islemler.liste = ['proses.oku', 'proses.on-rota-yaz'];
     const govdeler = sunucuKur();
     cizdir();
     fireEvent.click(within(await screen.findByRole('table', { name: 'Ön rota matrisi' })).getByText('ORN gövde'));
     const ayrinti = await screen.findByRole('region', { name: 'ORN gövde ön rotası' });
     expect(screen.getByRole('status', { name: 'adres' }).textContent).toBe('/proses/on-rota?id=10');
-    const ops = await within(ayrinti).findByRole('table', { name: 'Operasyon sırası' });
-    expect(within(ops).getByRole('button', { name: 'OP 10 Tanım: Kaba torna' })).toBeTruthy();
+    const ops = await within(ayrinti).findByRole('table', { name: 'Operasyonlar ve maddeler' });
+    expect(within(ops).getByRole('button', { name: 'OP 10 Tanım / açıklama: Kaba torna' })).toBeTruthy();
     expect(within(ops).getByRole('button', { name: 'OP 30 Dış işlem türü: Isıl işlem' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Yeni ön rota' })).toBeTruthy();
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Onayla' }));
@@ -253,6 +253,18 @@ describe('Ön rota sayfası (3958)', () => {
     expect(within(ops).getByText('Kaba torna')).toBeTruthy();
     expect(within(ops).queryByRole('button')).toBeNull();
     expect(within(ayrinti).queryByRole('button', { name: /^Kaydet|Excel'den yapıştır|Yeni operasyon:/ })).toBeNull();
+    expect(within(ayrinti).queryByRole('table', { name: 'Operasyonlar ve maddeler' }), 'aktarılmışta tek tablo yok (4313 B)').toBeNull();
+  });
+
+  it('okuyucu ayrıntıda salt okunur iki tabloyu görür; tek tablo, hücre düğmesi ve Kaydet yok (4313 B)', async () => {
+    sunucuKur();
+    cizdir('/proses/on-rota?id=10');
+    const ayrinti = await screen.findByRole('region', { name: 'ORN gövde ön rotası' });
+    const ops = await within(ayrinti).findByRole('table', { name: 'Operasyon sırası' });
+    expect(within(ops).queryByRole('button')).toBeNull();
+    expect(await within(ayrinti).findByText('Madde yok. Excel tablonuzu yapıştırın ya da tek tek ekleyin.')).toBeTruthy();
+    expect(within(ayrinti).queryByRole('table', { name: 'Operasyonlar ve maddeler' })).toBeNull();
+    expect(within(ayrinti).queryByRole('button', { name: /^Kaydet/ })).toBeNull();
   });
 
   it('kısmi kayıt: biri sürüm çakışmasıyla reddedilirse öbürü yazılır, reddedilen taslakta kalır; onaylı parça uyarısı', async () => {

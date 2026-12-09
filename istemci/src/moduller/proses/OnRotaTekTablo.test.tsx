@@ -1,0 +1,228 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { OnRotaCevabi, OnRotaMaddeleriCevabi, OnRotaOzeti, OnRotaSecenekleriCevabi } from '#paylasilan/sozlesme/proses-on-rota.ts';
+import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
+import { OnRotaTekTablo } from './OnRotaTekTablo.tsx';
+
+// Biçim sunucunun cevaplarından (on-rota.test.ts, on-rota-madde.test.ts); örnek veri uydurmadır.
+const OZET: OnRotaOzeti = {
+  operasyon: 2, torna: 1, freze: 0, besEksen: 0, dis: { sayi: 1, islemler: ['Sertleştirme'] }, isilIslem: ['Sertleştirme'], yuzeyKaplama: [],
+  yeniAparat: 0, yeniTakim: 0, yeniNc: null, olcumAleti: 0, bilinmiyor: 0, ayarDk: null, birimDk: null, sureEksik: 0, makineler: [], standartlar: [],
+};
+const ON_ROTA: OnRotaCevabi['onRota'] = {
+  id: 10, tanim: 'ORN gövde', malzeme: null, hamMalzeme: null, hamOlcu: null, sartnameNotu: null, ustId: null, seviye: 0, balonNo: null, miktar: null,
+  teminTipi: 'uretim', sertifikalar: [], notlar: null, durum: 'taslak', surum: 2, guncelleme: '2026-11-30T05:00:00.000Z', guncelleyen: 'Örnek Mühendis',
+  onay: null, onaylayan: null, ozet: OZET,
+  operasyonlar: [
+    { opNo: 10, sinif: 'torna', operasyonTipi: { id: 1, kod: 'TRN', ad: 'CNC torna' }, tanim: 'Kaba torna', disIslem: null, disTur: null, standart: null, istasyon: { id: 1, kod: 'ORN-TRN', ad: 'Torna' },
+      makineler: [], aparat: 'mevcut', takim: 'mevcut', takimNotu: null, olcumAleti: null, ayarDk: '30', birimDk: '8', ncGerekir: true, onayliNc: null },
+    { opNo: 30, sinif: 'dis', operasyonTipi: { id: 2, kod: 'SRT', ad: 'Sertleştirme' }, tanim: 'Sertleştirme', disIslem: null, disTur: 'isil-islem', standart: null, istasyon: null,
+      makineler: [], aparat: null, takim: null, takimNotu: null, olcumAleti: null, ayarDk: null, birimDk: null, ncGerekir: false, onayliNc: null },
+  ],
+};
+const SECENEKLER: OnRotaSecenekleriCevabi = {
+  istasyonlar: [{ id: 1, kod: 'ORN-TRN', ad: 'Torna' }], makineler: [],
+  operasyonTipleri: [
+    { id: 1, kod: 'TRN', ad: 'CNC torna', grup: 'TAL', varsayilanIstasyonId: 1 }, { id: 2, kod: 'SRT', ad: 'Sertleştirme', grup: 'ISL', varsayilanIstasyonId: null },
+  ],
+};
+const madde = (maddeNo: number, ek: Partial<OnRotaMaddeleriCevabi['maddeler'][number]> = {}): OnRotaMaddeleriCevabi['maddeler'][number] => ({
+  maddeNo, kritiklik: null, tur: null, aciklama: `ORN- madde ${String(maddeNo)}`, islemTuru: null, islem: null, adet: null, stokOlculeri: null, operasyon: null,
+  ayarDk: null, islemDk: null, notlar: null, tezgah: null, standart: null, talimat: null, ...ek,
+});
+const MADDELER: OnRotaMaddeleriCevabi = {
+  id: 10, surum: 2, durum: 'taslak',
+  maddeler: [madde(1, { operasyon: '10', kritiklik: 1 }), madde(2, { operasyon: 'OP 30', kritiklik: 37 }), madde(3), madde(4, { operasyon: '40' })],
+};
+const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
+
+// reddet: yol sonu -> durum (409 sürüm çakışması gibi).
+function sunucuKur(maddeler: OnRotaMaddeleriCevabi = MADDELER, reddet: Record<string, number> = {}) {
+  const istekler: { yol: string; govde: unknown }[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (adres: string, istek?: RequestInit) => {
+    const yol = adres.replace('/api', '');
+    if (istek?.method === 'POST') {
+      istekler.push({ yol, govde: JSON.parse(String(istek.body)) });
+      const red = Object.entries(reddet).find(([son]) => yol.endsWith(son));
+      if (red !== undefined) return json(red[1], { kod: 'SURUM_CAKISMASI', mesaj: 'Kayıt arada değişti; sayfayı yenileyin.' });
+      return json(200, { id: 10, surum: yol.endsWith('/maddeler/kaydet') ? 4 : 3 });
+    }
+    if (yol === '/proses/on-rotalar/10/maddeler') return json(200, maddeler);
+    if (yol === '/proses/on-rota-secenekleri') return json(200, SECENEKLER);
+    return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' });
+  }));
+  return istekler;
+}
+
+function cizdir(r: OnRotaCevabi['onRota'] = ON_ROTA) {
+  const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(<QueryClientProvider client={istemci}><BildirimSaglayici><OnRotaTekTablo r={r} /></BildirimSaglayici></QueryClientProvider>);
+}
+const tablo = () => screen.findByRole('table', { name: 'Operasyonlar ve maddeler' });
+const hucre = (satir: string, sutun: string) => screen.getByRole('button', { name: new RegExp(`^${satir} ${sutun}:`) });
+// Satırlar ekrandaki sırayla; grup başlığı satırı "OP 10 · ..." ya da "Genel maddeler ..." diye başlar.
+async function sira(): Promise<string[]> {
+  const t = await tablo();
+  return within(t).getAllByRole('row').slice(1).map((r) => {
+    const no = within(r).queryByRole('button', { name: /^(OP \d+|Madde \d+) No:/ });
+    if (no !== null) return no.getAttribute('aria-label')!.split(' No:')[0]!;
+    return `[${/^(OP \d+|Genel)/.exec((r.textContent ?? '').trim())?.[1] ?? '?'}]`;
+  });
+}
+
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe('Ön rota tek tablo (4313 B, madde 6)', () => {
+  it('gruplama: her operasyonun altında ona bağlı maddeler ("OP 30" yazısı da), tabloda olmayan OP ve boş OP Genel maddelerde, uyarılı', async () => {
+    sunucuKur();
+    cizdir();
+    expect(await sira()).toEqual(['[OP 10]', 'OP 10', 'Madde 1', '[OP 30]', 'OP 30', 'Madde 2', '[Genel]', 'Madde 3', 'Madde 4']);
+    const m4 = hucre('Madde 4', 'OP').closest('td')!;
+    expect(within(m4).getByText('Operasyon tabloda yok')).toBeTruthy();
+    expect(within(hucre('Madde 3', 'OP').closest('td')!).queryByText('Operasyon tabloda yok'), 'boş OP uyarı değil').toBeNull();
+    expect(screen.getByRole('status').textContent).toContain('1 maddenin operasyonu tabloda yok');
+  });
+
+  it('maddenin OP hücresi değişince satır o operasyonun altına geçer; OP silinince maddesi Genel maddelere düşer', async () => {
+    sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.click(hucre('Madde 3', 'OP'));
+    const secim = screen.getByRole('combobox', { name: 'Madde 3 OP' });
+    expect(within(secim).getAllByRole('option').map((o) => o.textContent)).toEqual(['—', 'OP 10', 'OP 30']);
+    fireEvent.change(secim, { target: { value: 'OP 30' } });
+    fireEvent.blur(secim);
+    expect(await sira()).toEqual(['[OP 10]', 'OP 10', 'Madde 1', '[OP 30]', 'OP 30', 'Madde 2', 'Madde 3', '[Genel]', 'Madde 4']);
+    fireEvent.click(screen.getByRole('button', { name: 'OP 10 satırını sil' }));
+    expect(await sira()).toEqual(['[OP 30]', 'OP 30', 'Madde 2', 'Madde 3', '[Genel]', 'Madde 1', 'Madde 4']);
+    expect(within(hucre('Madde 1', 'OP').closest('td')!).getByText('Operasyon tabloda yok')).toBeTruthy();
+  });
+
+  it('operasyon satırında OP ve kritiklik hücresi boş (kutu yok); madde satırında operasyon alanları boş', async () => {
+    sunucuKur();
+    cizdir();
+    await tablo();
+    expect(screen.queryByRole('button', { name: /^OP 10 (OP|Kritiklik):/ })).toBeNull();
+    const t = await tablo();
+    const basliklar = within(t).getAllByRole('columnheader').map((h) => h.textContent?.trim());
+    const op10 = within(hucre('OP 10', 'No').closest('tr')!).getAllByRole('cell');
+    expect(['OP', 'Kritiklik'].map((b) => op10[basliklar.indexOf(b)]?.textContent), 'boş hücre, gri kutu ve tire yok').toEqual(['', '']);
+    const m1 = within(hucre('Madde 1', 'No').closest('tr')!).getAllByRole('cell');
+    expect(['Tezgâh sınıfı', 'Aparat', 'Makineler'].map((b) => m1[basliklar.indexOf(b)]?.textContent)).toEqual(['', '', '']);
+    expect(screen.queryByRole('button', { name: /^Madde 1 (Tezgâh sınıfı|Aparat|Takım|Ölçüm aleti|Makineler):/ })).toBeNull();
+    expect(hucre('OP 10', 'Aparat')).toBeTruthy();
+    expect(hucre('Madde 1', 'Kritiklik').textContent).toContain('1 · Kritik');
+    expect(hucre('Madde 3', 'Kritiklik').textContent, 'boş kritiklik tire, sıfır değil').toBe('—');
+    expect(within(hucre('Madde 2', 'Kritiklik').closest('td')!).getByText('eski serbest sayı')).toBeTruthy();
+    fireEvent.click(hucre('Madde 2', 'Kritiklik'));
+    const secim = screen.getByRole('combobox', { name: 'Madde 2 Kritiklik' });
+    expect(within(secim).getAllByRole('option').map((o) => o.textContent), 'eski değer yalnız kendi satırında "(eski)" seçeneği').toEqual(['—', '1 · Kritik', '2 · Önemli', '3 · Standart', '37 (eski)']);
+    expect((secim as HTMLSelectElement).value).toBe('37 (eski)');
+  });
+
+  it('tek Kaydet: önce operasyonlar, dönen sürümle maddeler; ikisi de yazılınca taslak kapanır', async () => {
+    const istekler = sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.click(hucre('OP 10', 'Tanım / açıklama'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'OP 10 Tanım / açıklama' }), { target: { value: 'ORN kaba torna' } });
+    fireEvent.blur(screen.getByRole('textbox', { name: 'OP 10 Tanım / açıklama' }));
+    fireEvent.click(hucre('Madde 3', 'Kritiklik'));
+    fireEvent.change(screen.getByRole('combobox', { name: 'Madde 3 Kritiklik' }), { target: { value: '2 · Önemli' } });
+    fireEvent.blur(screen.getByRole('combobox', { name: 'Madde 3 Kritiklik' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (2 değişiklik)' }));
+    expect(screen.queryByText(/hatalı hücre/)?.textContent ?? null).toBeNull();
+    await waitFor(() => { expect(istekler).toHaveLength(2); });
+    expect(istekler.map((x) => x.yol)).toEqual(['/proses/on-rotalar/10/kaydet', '/proses/on-rotalar/10/maddeler/kaydet']);
+    expect((istekler[0]!.govde as { surum: number }).surum).toBe(2);
+    const g = istekler[1]!.govde as { surum: number; maddeler: { maddeNo: number; kritiklik: number | null; operasyon: string | null }[] };
+    expect(g.surum, 'ikinci uç ilkinin döndüğü sürümle').toBe(3);
+    expect(g.maddeler.map((m) => [m.maddeNo, m.kritiklik, m.operasyon])).toEqual([[1, 1, '10'], [2, 37, 'OP 30'], [3, 2, null], [4, null, '40']]);
+    await waitFor(() => { expect(screen.getByRole('button', { name: 'Kaydet' })).toBeTruthy(); });
+  });
+
+  it('yalnız madde değişince yalnız maddeler ucu kayıtlı sürümle gider', async () => {
+    const istekler = sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: 'Madde 4 satırını sil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (1 değişiklik)' }));
+    await waitFor(() => { expect(istekler).toHaveLength(1); });
+    expect(istekler[0]!.yol).toBe('/proses/on-rotalar/10/maddeler/kaydet');
+    expect((istekler[0]!.govde as { surum: number }).surum).toBe(2);
+  });
+
+  it('ters sıra: ilk uç (operasyonlar) 409 ise maddeler ucu çağrılmaz, iki taslak da kalır', async () => {
+    const istekler = sunucuKur(MADDELER, { '/10/kaydet': 409 });
+    cizdir();
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: 'OP 30 satırını sil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Madde 4 satırını sil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (2 değişiklik)' }));
+    await waitFor(() => { expect(screen.getByText(/Kayıt arada değişti/)).toBeTruthy(); });
+    expect(istekler.map((x) => x.yol), 'ilk uç 409: maddeler ucu çağrılmadı').toEqual(['/proses/on-rotalar/10/kaydet']);
+    expect(screen.getByRole('button', { name: 'Kaydet (2 değişiklik)' })).toBeTruthy();
+  });
+
+  it('maddeler 409 ise uyarı: operasyonlar kayıtlı, maddeler ekranda kalır', async () => {
+    const istekler = sunucuKur(MADDELER, { '/maddeler/kaydet': 409 });
+    cizdir();
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: 'OP 30 satırını sil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Madde 4 satırını sil' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kaydet (2 değişiklik)' }));
+    const uyari = await screen.findByText(/^Operasyonlar kaydedildi; maddeler kaydedilmedi/);
+    expect(uyari.getAttribute('role')).toBe('alert');
+    expect(istekler.map((x) => x.yol)).toEqual(['/proses/on-rotalar/10/kaydet', '/proses/on-rotalar/10/maddeler/kaydet']);
+    expect(screen.queryByRole('button', { name: /^Madde 4 / }), 'silinen madde taslakta silinmiş kalır').toBeNull();
+    expect(screen.getByRole('button', { name: 'Kaydet (1 değişiklik)' })).toBeTruthy();
+  });
+
+  it('hatalı hücre kaydı durdurur; geri al iki taslağı da siler, kayıtlı liste döner', async () => {
+    const istekler = sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.click(hucre('Madde 1', 'Tanım / açıklama'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Madde 1 Tanım / açıklama' }), { target: { value: '' } });
+    fireEvent.blur(screen.getByRole('textbox', { name: 'Madde 1 Tanım / açıklama' }));
+    fireEvent.click(screen.getByRole('button', { name: /Yeni operasyon/ }));
+    expect(screen.getByRole('alert').textContent).toContain('Madde 1 · Açıklama boş olamaz.');
+    fireEvent.click(screen.getByRole('button', { name: /^Kaydet \(/ }));
+    expect(istekler).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: 'Değişiklikleri geri al' }));
+    expect(await sira()).toEqual(['[OP 10]', 'OP 10', 'Madde 1', '[OP 30]', 'OP 30', 'Madde 2', '[Genel]', 'Madde 3', 'Madde 4']);
+    expect(hucre('Madde 1', 'Tanım / açıklama').textContent).toBe('ORN- madde 1');
+    expect(screen.queryByText(/satırda hatalı hücre var/)).toBeNull();
+  });
+
+  it('yeni madde ve yeni operasyon girişleri; madde formda düzenlenir (telefon)', async () => {
+    sunucuKur();
+    cizdir();
+    await tablo();
+    fireEvent.click(screen.getByRole('button', { name: /Yeni madde/ }));
+    const yeni = await screen.findByRole('textbox', { name: 'Madde 5 Tanım / açıklama' });
+    fireEvent.change(yeni, { target: { value: 'ORN- çapak alınacak' } });
+    fireEvent.keyDown(yeni, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Madde 2 formda düzenle' }));
+    const pencere = await screen.findByRole('dialog', { name: 'Madde 2 düzenle' });
+    const kritiklik = within(pencere).getByRole('combobox', { name: 'Kritiklik' });
+    expect(within(kritiklik).getAllByRole('option').map((o) => o.textContent)).toEqual(['—', '1 · Kritik', '2 · Önemli', '3 · Standart', '37 (eski)']);
+    fireEvent.change(kritiklik, { target: { value: '3' } });
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Tamam' }));
+    expect(hucre('Madde 2', 'Kritiklik').textContent).toContain('3 · Standart');
+    fireEvent.click(screen.getByRole('button', { name: /Yeni operasyon/ }));
+    const tip = await screen.findByRole('combobox', { name: 'OP 40 Tip / tür' });
+    fireEvent.change(tip, { target: { value: 'CNC torna' } });
+    fireEvent.blur(tip);
+    expect(hucre('OP 40', 'İstasyon / tezgâh').textContent, 'tip hücresi formla aynı kuralla istasyonu doldurur (4313-8 m4)').toContain('Torna');
+    expect(hucre('OP 40', 'Tip / tür').textContent).toContain('CNC torna');
+    expect(screen.queryByText('Operasyon tabloda yok'), 'yeni OP 40 yetim maddeyi bağlar').toBeNull();
+  });
+
+  it('boş veri: operasyon ve madde yoksa boş iletisi', async () => {
+    sunucuKur({ ...MADDELER, maddeler: [] });
+    cizdir({ ...ON_ROTA, operasyonlar: [] });
+    expect(await screen.findByText('Operasyon ve madde yok. Aşağıdan ekleyin.')).toBeTruthy();
+  });
+});

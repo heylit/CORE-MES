@@ -430,3 +430,11 @@ button.tc-proses-om-deger:focus-visible { outline: 2px solid var(--hazard); outl
 .tc-proses-or-cubuk > .tc-proses-uyari { flex-basis: 100%; }
 .tc-proses-or-hucre { display: block; min-width: calc(var(--b-6) * 3); }
 .tc-proses-or-cubuk > .tc-proses-not { flex-basis: 100%; margin: 0; }
+/* Tek tablo (4313 B): satır türü No hücresinde simgeyle; madde satırı içeriden başlar. Yeni operasyon ve yeni madde girişleri yan yana. */
+.tc-proses-tt-no { display: inline-flex; align-items: center; gap: var(--b-1); }
+.tc-proses-tt-no[data-tur="madde"] { padding-inline-start: var(--b-3); color: var(--muted); }
+.tc-proses-tt-uyari { display: inline-flex; flex-direction: column; gap: var(--b-1); }
+.tc-proses-tt-uyari > small { color: var(--hold); font-size: var(--yazi-s); }
+.tc-proses-tt-giris { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(var(--b-6) * 8), 1fr)); gap: var(--b-2); }
+/* Tek tablo: uzun tanım ve açıklama sınırlı genişlikte alt satıra iner; sağdaki sabit düğme sütununun altına kaymaz (Arayüz bakışı). */
+.tc-proses-oo .tc-tablo-kap:not([data-kip="kart"]) td[data-sutun="tanim"] :is(.tc-dt-deger, .tc-dt-girdi) { max-inline-size: calc(var(--b-6) * 8); }
