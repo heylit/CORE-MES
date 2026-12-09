@@ -266,6 +266,9 @@ describe('emir türü rotası: parti ve bölme (gerçek PostgreSQL)', () => {
     assert.deepEqual(altlar.map((x) => [x.tur, x.adet, x.kaynak, x.ust]), [['seri', 4, standart, ana.id], ['seri', 3, standart, ana.id]]);
     assert.equal((await emir(ana.id)).adet, 0);
     assert.deepEqual(await ustKayit(ana.id), { ust: true, durum: 'taslak' });
+    // Risk p5: sipariş satırının açık emir adedi ayrı emri ve alt partileri sayar, üst kayıt 0 (3 + 4 + 3 = satırın 10'u).
+    const secenek = await tamam<{ projeler: { satirlar: { id: number; acikEmirAdedi: string }[] }[] }>(c.yazan, 'GET', `/adimli-emirler/acilis-secenekleri?malzemeNo=${String(urun)}&emirTuru=seri`);
+    assert.deepEqual(secenek.projeler.flatMap((p) => p.satirlar).filter((x) => x.id === satir).map((x) => Number(x.acikEmirAdedi)), [10]);
   });
 
   test('4282: bütün partiler farklı rotalıysa hepsi ayrı emir olur; bağlı partisi kalmayan ana emir iptal olur, iptal olayı yayılır', async () => {

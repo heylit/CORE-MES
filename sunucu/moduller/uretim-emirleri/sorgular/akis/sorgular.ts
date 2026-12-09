@@ -376,14 +376,15 @@ export function asimlarGetir(db: Db, emirId: number, isEmriId: number): Promise<
   );
 }
 
-// Takvim (891): planlı başlangıcı ya da teslimi [baslangic, bitis] içindeki emirler; taslak, iptal ve arşiv gelmez.
+// Takvim (891): planlı başlangıcı ya da teslimi [baslangic, bitis] içindeki emirler; taslak, iptal ve arşiv gelmez. Üst kayıt (4282) gelmez:
+// partileri takvimdedir.
 export interface TakvimEmirSatiri { id: number; emirNo: string; parcaAd: string; baslangic: string | null; teslim: string | null; durum: EmirDurumu; baslamis: boolean }
 export function takvimEmirSatirlari(db: Db, baslangic: string, bitis: string): Promise<TakvimEmirSatiri[]> {
   return db.sorgu<TakvimEmirSatiri>(
     `SELECT e.id, e.emir_no AS "emirNo", e.parca_ad AS "parcaAd", ${TARIH('e.baslangic')} AS baslangic, ${TARIH('e.teslim')} AS teslim, e.durum,
             EXISTS (SELECT 1 FROM uretim_emirleri_is_emri i WHERE i.uretim_emri_id = e.id AND i.durum <> 'bekliyor') AS baslamis
        FROM uretim_emri e
-      WHERE NOT e.arsiv AND e.durum NOT IN ('taslak', 'iptal')
+      WHERE NOT e.arsiv AND NOT e.ust_kayit AND e.durum NOT IN ('taslak', 'iptal')
         AND (e.baslangic BETWEEN $1::date AND $2::date OR e.teslim BETWEEN $1::date AND $2::date)
       ORDER BY e.id`,
     [baslangic, bitis],

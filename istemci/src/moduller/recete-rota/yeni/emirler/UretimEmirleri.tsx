@@ -17,7 +17,7 @@ import { revizyonSecenegi, revMetni, useParcaRevizyonlari } from './ParcaRevizyo
 import { planMetni, tamponRozeti, turAdi } from './gorunum.ts';
 import { acilanEmir, guncelSurum, useEmirKomutu } from './komut.ts';
 import {
-  aramaUyar, bugun, DURUM_ADI, DURUM_SUZGECLERI, durumAdi, durumGosterimi, durumUyar, emirAdimlari, emirAgaci, ilerleme, isGunuEkle, miktarOku, ONCELIK_ADI, planOzeti, planSirasi, seritNo, uretilirMi, cokKatmanOzeti, yururlukteRevizyonId, emirRotasi, tekRotaMetni, bolmeTurRotasi, yeniEmirAnaRotasi, anaRotaMetni,
+  aramaUyar, bugun, DURUM_ADI, DURUM_SUZGECLERI, durumAdi, durumGosterimi, durumUyar, emirAdimlari, emirAgaci, ilerleme, isGunuEkle, miktarOku, ONCELIK_ADI, planOzeti, planSirasi, seritNo, uretilirMi, cokKatmanOzeti, yururlukteRevizyonId, emirRotasi, tekRotaMetni, bolmeTurRotasi, yeniEmirAnaRotasi, anaRotaMetni, ustKayitOzeti,
   type DurumSuzgeci, type Emir,
 } from './kurallar.ts';
 
@@ -187,7 +187,12 @@ function emirSutunlari(d: RrDurumu, sira: ReadonlyMap<string, number>): Sutun<Em
     },
     {
       anahtar: 'adet', baslik: 'Adet', sirala: true, hizala: 'sag', mono: true, kirilmaz: true,
-      hucre: (s) => `${sayi(s.emir.qty)} ${urunBul(s.emir)?.unit ?? ''}`.trim(), csv: (s) => s.emir.qty,
+      // 4282: üst kayıt üretmez; adet yerine partileri ("2 parti, 100 adet").
+      hucre: (s) => {
+        const u = ustKayitOzeti(d.emirler?.orders ?? [], s.emir);
+        return u === null ? `${sayi(s.emir.qty)} ${urunBul(s.emir)?.unit ?? ''}`.trim() : `${String(u.parti)} parti, ${sayi(u.adet)} ${urunBul(s.emir)?.unit ?? 'adet'}`;
+      },
+      csv: (s) => s.emir.qty,
     },
     {
       anahtar: 'ilerleme', baslik: 'İlerleme', sirala: true, kirilmaz: true,
@@ -379,6 +384,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     if (!rotali && bolunur) { setHata('Rotasız emir açılırken bölünmez; adımları ekledikten sonra bölün.'); return; }
     const b = bolunur ? bolmeSonucu(girdi, bolme) : null;
     if (b && !b.hazir) { setHata(b.ileti ?? b.ipucu ?? 'Bölmeyi tamamlayın.'); return; }
+    if (b?.engel) { setHata(b.engel); return; }
     const govde = {
       itemId: f.urun, qty: adet.deger, start: f.baslangic, due: f.teslim, priority: Number(f.oncelik), note: f.not.trim(), tur, taslak: f.durum === 'taslak',
       // Proje penceresi bu satırı önseçili açar (kopru.ts); sunucuya gitmez.
@@ -399,19 +405,19 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     const c = await komut.calistir('emir-ac', govde);
     const id = acilanEmir(c.sonuc);
     if (!c.tamam || id === null) return;
-    let durum = c.durum;
+    const durum = c.durum;
     let tamam = true;
     // Bölme açılıştan sonra sahibinin bölme ucuyla yapılır; reddedilirse emir bölünmemiş kalır, iletisi uyarı satırındadır.
     const turler = b ? altEmirTurleri(bolme, b.siralar, tur) : [];
     const rotaIdleri = b ? altEmirRotalari(bolme, b.siralar) : [];
     if (b && bolme.tur === 'parti') {
-      for (const [i, q] of b.partiler.entries()) {
+      // 4282: bütün partiler tek istekte açılır; biri reddedilirse hiçbiri açılmaz, emir bölünmemiş kalır.
+      const partiler = b.partiler.map((adet, i) => {
         const tur = turler[i];
         const rotaId = rotaIdleri[i];
-        const r = await komut.calistir('emir-bol', { id, adet: q, surum: guncelSurum(durum, id), ...(tur === undefined ? {} : { emirTuru: tur }), ...(rotaId === undefined ? {} : { rotaId }) });
-        if (!r.tamam) { tamam = false; break; }
-        durum = r.durum;
-      }
+        return { adet, ...(tur === undefined ? {} : { emirTuru: tur }), ...(rotaId === undefined ? {} : { rotaId }) };
+      });
+      tamam = (await komut.calistir('emir-partilere-dagit', { id, surum: guncelSurum(durum, id), partiler })).tamam;
     } else if (b && bolme.tur === 'kol') {
       const tur = turler[0];
       tamam = (await komut.calistir('emir-bol', {

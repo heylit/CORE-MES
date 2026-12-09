@@ -11,13 +11,14 @@ import type {
 import { kisiAdlari } from '../kisiler/disari.ts';
 import { emirBittiBildir, emirBittiDinle } from './emir-olaylari.ts';
 import { hataliDurdu } from './hatali-parca.ts';
-import { bekleyeniSil } from './is-emri-servis.ts';
+import { bekleyeniSil, ustuOnceKilitle } from './is-emri-servis.ts';
 import {
   EMIR_YOK, KAPANIS_YOK, KAPAT_DURMADI, gerekmeyenKapanisMaddeleri, kapanisAcikIhlali, kapanisAsamasi, kapanisGeriAcIhlali, kapanisMaddeHali,
   kapanisMuafIhlali, kapanisOnayIhlali, kapanisSonucu, fasonMu,
 } from './kurallar.ts';
 import { kararSayaclari } from './servis.ts';
 import * as s from './sorgular.ts';
+import { ustKaydiKapat } from './ust-kayit.ts';
 import type { KapanisEmirSatiri } from './sorgular.ts';
 
 // Onaylı kapanış (1072 a, 1073 a): emir son adımda biter, kapanış onun üstünde ayrı kayıttır. Dış maddelerin sahipleri (Kalite Merkezi,
@@ -187,6 +188,7 @@ export async function kapanisKilitliMi(db: Db, id: number): Promise<boolean> {
 
 // 1064 ve 1079 a: duran emri planlama tek başına kapatmaz; bekleyen adımlar kalkar, emir sağlamsız biter ve kapanışa düşer.
 export async function emirKapat(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<void> {
+  await ustuOnceKilitle(db, id);
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
   if (e.surum !== surum) throw eskiSurum();
@@ -195,4 +197,5 @@ export async function emirKapat(db: Db, kullanici: Kullanici, id: number, surum:
   for (const a of adimlar) if (a.durum === 'bekliyor') await bekleyeniSil(db, a.id);
   if (!(await s.saglamsizBitir(db, id))) throw cakisma(KAPAT_DURMADI);
   await emirBittiBildir(db, { uretimEmriId: id, saglamAdet: 0, kisiId: kullanici.id });
+  await ustKaydiKapat(db, id);
 }

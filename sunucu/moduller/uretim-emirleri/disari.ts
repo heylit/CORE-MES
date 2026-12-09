@@ -46,7 +46,8 @@ export async function acikEmirler(db: Db): Promise<Emir[]> {
 export async function talepEmirSecenekleri(db: Db): Promise<{ id: number; emirNo: string; parcaNo: string; parcaAd: string }[]> {
   const l: { id: number; emirNo: string; parcaNo: string; parcaAd: string }[] = [];
   for (const durum of ACIK_EMIR_DURUMLARI) {
-    for (const e of await emirleriGetir(db, durum, false)) l.push({ id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd });
+    // 4282: üst kayda talep bağlanmaz; ayrılan malzemesi partilere geçmiştir.
+    for (const e of await emirleriGetir(db, durum, false)) if (!e.ustKayit) l.push({ id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd });
   }
   return l;
 }
@@ -573,6 +574,8 @@ export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
 export { sablonOzetleyiciKaydet, sablonaEkleyiciKaydet } from './adim-durumu.ts';
 export type { EmirTedarikSatiri, TedarikCozucusu } from './adim-durumu.ts';
+// 4293-2: emirlerin güncel son durum notu (Kokpit'in emir notları). Yetki denetlemez; çağıran ADIM_DURUMU_OKUMA_ISLEMLERI ile süzer.
+export { emirlerinSonDurumu } from './adim-durumu.ts';
 // Uyaran maddeler (2146-1 a): eksikken iş başlar; makine durumu bu modülde çözülür (hazirlik.ts).
 export const rotaHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('rota', c); };
 export const malzemeHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('malzeme', c); };
@@ -647,6 +650,11 @@ export const bilesenIkamesiGeriAl = isEmri.bilesenIkamesiGeriAl;
 export const bilesenIkameleri = isEmri.bilesenIkameleri;
 export const ikameIcinEmriKilitle = isEmri.ikameIcinEmriKilitle;
 export type { BilesenIkamesi, IkameKarti } from './sorgular.ts';
+// 4280 D4 (madde 11, Risk e3): satın alma siparişinden doğan ikame set kartında koşulu emrin bağlamıyla yeniden denetler; geçmezse
+// ya da onay bulunmazsa ikame yapılmaz ve nedeni döner. Yetki denetlemez; emir çağırandan önce kilitlenir (ikameIcinEmriKilitle).
+export { kosulluIkameYap, type KosulluIkameSonucu } from './alternatif-secimi/servis.ts';
+// Emirde elle alternatif seçimi ana ve alternatif kartın emirdeki kullanımını (net sarf + ayrılan) stoktan sorar (kablolama bağlar).
+export { ikameKullanimCozucusuKaydet as ikameKullanimCozucusu, type IkameKullanimCozucusu } from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
