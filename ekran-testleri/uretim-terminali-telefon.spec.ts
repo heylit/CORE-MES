@@ -10,9 +10,9 @@ const paket = (n: number) => ({
   material: '', note: '', files: [], primary: null, plan: [], steps: [], seq: n, status: 'published', version: 1, dirty: false, createdAt: n, updatedAt: n + 1, publishedAt: n + 1, by: 'Ekran',
 });
 
-async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false): Promise<void> {
+async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false, ek: { note?: string } = {}): Promise<void> {
   const t = String(Date.now());
-  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), id: `${t}-${String(n)}` } })) } }));
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), ...ek, id: `${t}-${String(n)}` } })) } }));
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
   if (buyuk) await yazi130(page);
   await git('/uretim-terminali');
@@ -20,6 +20,46 @@ async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false
   await expect(page.getByText('Op 60 · Tornalama ve delik delme').first()).toBeVisible({ timeout: 15_000 });
 }
 const gezinme = (page: Page) => page.getByRole('navigation', { name: 'Terminal görünümleri' });
+
+// Emir bağlı iş: rota adımları ve tüpler (malzeme, gelen, çıkan) sahte stok uçlarıyla. İstasyon kimliği örnek veride yoksa eklenir.
+const ADIMLAR = { emirId: 9904, adimlar: [
+  { isEmriId: 99300, opNo: 50, ad: 'Testere kesim', statu: 'bitti', elle: false, yuzde: 100, nedenler: [], tedarik: [] },
+  { isEmriId: 99301, opNo: 60, ad: 'Tornalama ve delik delme', statu: 'uretimde', elle: false, yuzde: 35, nedenler: [], tedarik: [] },
+  { isEmriId: 99302, opNo: 70, ad: 'Frezeleme', statu: 'baslayabilir', elle: false, yuzde: 0, nedenler: [], tedarik: [] },
+] };
+const MALZEME = { isler: [{ uretimEmriId: 9904, emirNo: 'ORN-UE-000121', opNo: 60, adimAd: 'Tornalama ve delik delme', calisiyor: true, kalanAdet: 40,
+  malzemeler: [{ malzemeId: 7701, kod: 'ORN-HM-0001', ad: 'ORN çubuk 40', birim: 'adet', birAdet: '1', gereken: '40', istasyonda: '26', eksik: false, yerler: [], istek: null, tasinan: false }] }] };
+const SEPET = {
+  istasyon: { id: 9901, kod: 'ORN-TORNA-1', ad: 'ORN Torna 1' },
+  gelen: { bekleyen: [{ kaynak: { id: 9900, kod: 'ORN-TESTERE-1', ad: 'ORN Testere 1' }, malzemeId: 7702, kod: 'ORN-MM-00001', ad: 'ORN FLANŞ GÖVDE 1', miktar: '12', partiId: null, statuId: null }], yolda: [] },
+  cikan: [{ malzemeId: 7702, kod: 'ORN-MM-00001', ad: 'ORN FLANŞ GÖVDE 1', miktar: '8', partiId: null, statuId: null }],
+};
+async function emirliAc(page: Page, git: (yol: string) => Promise<void>, buyuk = false): Promise<void> {
+  const t = String(Date.now());
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1,
+    govde: { ...paket(n), id: `${t}-${String(n)}`, tmi: { emirId: 9904, isEmriId: 99300 + n, opNo: 50 + n * 10 } } })) } }));
+  await page.route('**/api/adimli-emirler/9904/adim-durumu/terminal', (r) => r.fulfill({ json: ADIMLAR }));
+  await page.route('**/api/adimli-emirler/9904/hazirlik', (r) => r.fulfill({ json: { maddeler: [], muafiyetler: [], isEmirleri: [] } }));
+  await page.route('**/api/uretim-emirleri/9904', (r) => r.fulfill({ json: { adimlar: [] } }));
+  await page.route(/\/api\/stok\/teslim-kutusu(\?.*)?$/, async (r) => {
+    const c = await r.fetch(); const j = await c.json().catch(() => ({})) as { istasyonlar?: { kod: string }[]; gelenler?: unknown[] };
+    return r.fulfill({ response: c, json: { ...j, istasyonlar: [...(j.istasyonlar ?? []).filter((i) => i.kod !== 'ORN-TORNA-1'), SEPET.istasyon], gelenler: j.gelenler ?? [] } });
+  });
+  await page.route(/\/api\/stok\/teslim-kutusu\/is-malzemeleri(\?.*)?$/, (r) => r.fulfill({ json: MALZEME }));
+  await page.route(/\/api\/stok\/teslim-kutusu\/istasyon-sepetleri(\?.*)?$/, (r) => r.fulfill({ json: SEPET }));
+  await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
+  if (buyuk) await yazi130(page);
+  await git('/uretim-terminali');
+  await expect(page.getByRole('button', { name: /^Rota:/ })).toBeVisible({ timeout: 20_000 });
+}
+// Görünür ve görünüm içinde (kaydırmadan): üst ve alt kenar ekranda, alt bölgenin üstünde.
+async function ilkEkranda(page: Page, oge: ReturnType<Page['locator']>): Promise<void> {
+  const k = await oge.boundingBox();
+  const alt = await page.locator('.tc-ay1-alt').boundingBox();
+  expect(k, 'öğe yok').not.toBeNull();
+  expect(k!.y).toBeGreaterThanOrEqual(0);
+  expect(k!.y + k!.height).toBeLessThanOrEqual((alt?.y ?? page.viewportSize()!.height) + 1);
+}
 
 test.describe('telefon ve dik tablet', () => {
   test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name === 'g1280', 'geniş ekran düzeni değişmez'); });
@@ -55,6 +95,21 @@ test.describe('telefon ve dik tablet', () => {
     await expect(page.getByRole('button', { name: 'Küçült, işlere dön' })).toBeVisible();
     await expect(page.locator('.tc-ay1-is-baslik').first()).toContainText('Op 60');
     await expect(mini).toHaveCount(0);
+  });
+
+  // Arayüz tur 2 (b2): %130 yazıda İşler kartında istasyon ve makine kodu tireden bölünmez (tek satır, gerekirse makine adı alta iner).
+  test('%130 yazıda İşler kartında kodlar tireden bölünmez', async ({ page, ac: git }) => {
+    await ac(page, git, true);
+    await page.getByRole('button', { name: 'Küçült, işlere dön' }).click();
+    const yer = page.locator('.tc-ay1-is-yer').first();
+    await expect(yer).toBeVisible();
+    const bolunen = await yer.locator(':scope > span').evaluateAll((l) => l.flatMap((sp) => [...sp.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => {
+      const r = document.createRange(); r.selectNodeContents(n);
+      return { kod: n.textContent, satir: new Set([...r.getClientRects()].filter((k) => k.width > 1).map((k) => Math.round(k.y / 4))).size };
+    })).filter((x) => x.satir > 1));
+    expect(bolunen).toEqual([]);
+    const tasan = await yer.evaluate((y) => y.scrollWidth > y.clientWidth + 1);
+    expect(tasan).toBe(false);
   });
 
   for (const buyuk of [false, true]) test(`içerik alt bölgenin üstünde biter (en alta kaydırınca son öğe görünür)${buyuk ? ', %130 yazı' : ''}`, async ({ page, ac: git }) => {
@@ -152,6 +207,257 @@ test.describe('telefon ve dik tablet', () => {
     const [a, d] = [(await arti.boundingBox())!, (await ana.boundingBox())!];
     expect(d.x - (a.x + a.width)).toBeGreaterThanOrEqual(20);
   });
+});
+
+test.describe('tam ekran iş (sürüm 3)', () => {
+  test.beforeEach(({}, bilgi) => { test.skip(bilgi.project.name === 'g1280', 'geniş ekran düzeni değişmez'); });
+
+  test('sıra şeridi, 1/2 iş ve İşlerim yok; rota tek satır, erişilebilir adı "Rota:", dokununca Rota sekmesi', async ({ page, ac: git }) => {
+    await emirliAc(page, git);
+    await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /İşlerim/ })).toHaveCount(0);
+    await expect(page.locator('.tc-ay1-is-sayisi')).toHaveCount(0);
+    const rota = page.getByRole('button', { name: /^Rota:/ });
+    const k = (await rota.boundingBox())!;
+    expect(k.height).toBeGreaterThanOrEqual(44);
+    expect(k.height).toBeLessThanOrEqual(60);
+    await expect(page.locator('.tc-ay1-uretim .tc-ay1-rota-ust')).toBeHidden();
+    await rota.click();
+    await expect(gezinme(page).getByRole('button', { name: 'Rota' })).toHaveAttribute('aria-current', 'page');
+  });
+
+  // V1: durum, kural çipi ve işin öteki çipleri (hazırlık) tek satır; %130 yazıda da (durum yazısı kısalır, çip satır değiştirmez).
+  for (const buyuk of [false, true]) test(`durum ve işin çipleri tek satır; durum şeridinde adet yazmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+    await ac(page, git, buyuk);
+    const durum = page.locator('.tc-ay1-c-durum');
+    await expect(durum.locator('.tc-ay1-ds')).toBeVisible();
+    await expect(page.locator('.tc-ay1-c-durum .tc-ay1-ds-adet')).toBeHidden();
+    await expect(page.locator('.tc-ay1-alisma-serit')).toHaveCount(0);
+    // Örnek veride kural çipi ve hazırlık çipi vardır; ikisi de durumla aynı satırda.
+    await expect(durum.locator('.tc-ay1-alisma-cip')).toBeVisible();
+    const kutular = await durum.locator(':scope > *').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).filter((k) => k.height > 0).map((k) => ({ y: k.y, sag: k.right })));
+    expect(kutular.length, 'durum + en az iki çip').toBeGreaterThanOrEqual(3);
+    for (const k of kutular) expect(Math.abs(k.y - kutular[0]!.y), JSON.stringify(kutular)).toBeLessThan(8);
+    const satir = (await durum.boundingBox())!;
+    for (const k of kutular) expect(k.sag).toBeLessThanOrEqual(satir.x + satir.width + 1);
+  });
+
+  // V1 tur 3: %130 yazıda durum kelimesi kesilmez (en uzun kelimeler dahil); kural çipi dar satırda yalnız simge ve sayı, adı aynı.
+  test('%130 yazıda durum kelimesi kesilmez; kural çipi telefonda yalnız sayı, erişilebilir adı tam', async ({ page, ac: git }, bilgi) => {
+    await ac(page, git, true);
+    const durum = page.locator('.tc-ay1-c-durum');
+    const cip = durum.locator('.tc-ay1-alisma-cip');
+    await expect(cip).toBeVisible();
+    // Dik tablette satır geniştir, "kural" yazısı kalır.
+    if (bilgi.project.name === 'g360') await expect(cip.locator('.tc-ay1-alisma-cip-yazi')).toBeHidden();
+    else await expect(cip.locator('.tc-ay1-alisma-cip-yazi')).toBeVisible();
+    await expect(cip).toHaveAttribute('aria-label', /kural/);
+    await expect(durum.locator('.tc-ay1-ds-durum b')).toHaveText('Başlamadı');
+    const kesik = await durum.locator('.tc-ay1-ds-durum b').evaluate((b) => {
+      const sonuc: string[] = [];
+      for (const k of ['Başlamadı', 'Çalışıyor', 'Duraklatıldı', 'Tamamlandı', 'Beklemede']) {
+        b.textContent = k;
+        if (b.scrollWidth > b.clientWidth + 1) sonuc.push(`${k} ${String(b.scrollWidth)}>${String(b.clientWidth)}`);
+      }
+      return sonuc;
+    });
+    expect(kesik).toEqual([]);
+  });
+
+  // M8 ters yönü: uyarısı olan işte uyarı şeridi görünür ve yer tutar (boş uyarı gizlenir, dolu gizlenmez).
+  test('uyarısı olan işte uyarı şeridi görünür', async ({ page, ac: git }) => {
+    await ac(page, git, false, { note: 'ORN bağlama notu' });
+    const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
+    await expect(uyari).toBeVisible();
+    await expect(uyari).toContainText('ORN bağlama notu');
+    expect((await uyari.boundingBox())!.height).toBeGreaterThan(0);
+  });
+
+  test('bekleyen işte Şimdi kartında "İşi başlat" tekrarı yok; boş uyarı ve Şimdi yer tutmaz', async ({ page, ac: git }) => {
+    await ac(page, git);
+    await expect(page.getByRole('button', { name: /İşi Başlat/ }).first()).toBeVisible();
+    await expect(page.locator('.tc-ay1-uretim .tc-ay1-simdi:visible')).toHaveCount(0);
+    // Uyarısız işte boş uyarı öğesi DOM'dadır (yeri hep ayrılır); telefonda kutusu yoktur.
+    const bosUyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi[data-bos]');
+    await expect(bosUyari).toHaveCount(1);
+    expect((await bosUyari.boundingBox())?.height ?? 0).toBe(0);
+    // Boş Şimdi (görevi bildirim olan iş: numune kalitede) örnek veride kurulamaz; aynı sınıflarla öğe eklenip düzenin kuralı ölçülür.
+    const bosSimdi = await page.locator('.tc-ay1-uretim').evaluate((u) => {
+      const d = document.createElement('div'); d.className = 'tc-ay1-simdi'; d.dataset['bos'] = '';
+      d.innerHTML = '<p class="tc-ay1-soluk">Şimdi: görev yok</p>'; u.insertBefore(d, u.querySelector('.tc-ay1-sayac'));
+      const h = d.getBoundingClientRect().height; d.remove(); return h;
+    });
+    expect(bosSimdi, 'boş Şimdi yer tutmaz').toBe(0);
+  });
+
+  // G (Arayüz sürüm 3): emir bağı olmayan işte Elde, Gelecek ve Teslim ed. verisizdir; yer tutmaz, Üretilen sayaç genişliğinde.
+  test('emir bağı olmayan işte verisiz tüpler yer tutmaz, Üretilen tam genişlik', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await ac(page, git);
+    const bos = page.locator('.tc-ay1-sayac .tc-sp-kutular > [data-bos]');
+    await expect.poll(() => bos.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
+    for (const t of await bos.all()) expect((await t.boundingBox())?.width ?? 0).toBe(0);
+    const dolu = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
+    await expect(dolu).toHaveCount(1);
+    const u = (await dolu.boundingBox())!, sayac = (await page.locator('.tc-ay1-uretim .tc-ay1-sayac').boundingBox())!;
+    expect(Math.abs(u.x - sayac.x), 'sol kenar').toBeLessThan(2);
+    expect(Math.abs(u.width - sayac.width), 'genişlik').toBeLessThan(2);
+  });
+
+  // V4: sayaç sayısı ölçülü (başlık yazısı x1,4); hedef ve alt yazı sayıdan küçük.
+  test('telefonda sayaç sayısı başlık yazısının 1,4 katı', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await ac(page, git);
+    const o = await page.locator('.tc-ay1-uretim .tc-sp').first().evaluate((sp) => {
+      const px = (e: Element | null) => (e ? parseFloat(getComputedStyle(e).fontSize) : NaN);
+      const olcu = document.createElement('span'); olcu.style.fontSize = 'calc(var(--yazi-baslik) * 1.4)'; sp.append(olcu);
+      const beklenen = px(olcu); olcu.remove();
+      return { sayi: px(sp.querySelector('.tc-sp-sayi')), beklenen, hedef: px(sp.querySelector('.tc-sp-hedef')), alt: px(sp.querySelector('.tc-sp-alt')) };
+    });
+    expect(Math.abs(o.sayi - o.beklenen), `sayı ${String(o.sayi)} px, beklenen ${String(o.beklenen)} px`).toBeLessThan(1);
+    expect(o.hedef).toBeLessThan(o.sayi);
+    expect(o.alt).toBeLessThan(o.sayi);
+  });
+
+  for (const buyuk of [false, true]) test(`iş sürerken İyi parça sayısı${buyuk ? '' : ', Toplu giriş'} ve Bitir kaydırmadan görünür${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+    await ac(page, git, buyuk);
+    await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
+    await expect(page.getByRole('button', { name: /Bitir/ }).first()).toBeVisible({ timeout: 10_000 });
+    await ilkEkranda(page, page.locator('.tc-sp-sayi').first());
+    // Bitir alt bölgededir (eylem çubuğu): ekranın içinde olması yeter.
+    const bitir = (await page.locator('.tc-ay1-alt').getByRole('button', { name: /Bitir/ }).first().boundingBox())!;
+    expect(bitir.y + bitir.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    if (!buyuk) await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
+  });
+
+  test('tüpler sayacın altında: telefonda tek sıra, %130 yazıda iki sıra; verisi olmayan tüp yer tutmaz', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    for (const buyuk of [false, true]) {
+      if (buyuk) await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await emirliAc(page, git, buyuk);
+      const tupler = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
+      await expect(tupler.first()).toBeVisible({ timeout: 15_000 });
+      await expect.poll(() => tupler.count(), { timeout: 10_000 }).toBeGreaterThanOrEqual(3);
+      const ustler = new Set<number>();
+      for (const t of await tupler.all()) ustler.add(Math.round((await t.boundingBox())!.y));
+      expect(ustler.size, buyuk ? '%130' : 'normal').toBe(buyuk ? 2 : 1);
+      for (const t of await page.locator('.tc-ay1-sayac .tc-sp-kutular > [data-bos]').all()) expect(await t.isVisible()).toBe(false);
+      if (!buyuk) await ilkEkranda(page, tupler.last());
+    }
+  });
+
+  // V5: tüp adları kesilmez (normal ve %130); G: verisi olmayan tüp yer tutmaz, ilk tüp sayaçla aynı sol kenarda.
+  test('tüp adları kesilmez; ilk tüp sayaçla aynı sol kenarda', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    for (const buyuk of [false, true]) {
+      if (buyuk) await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await emirliAc(page, git, buyuk);
+      const tupler = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
+      await expect.poll(() => tupler.count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+      const kesik = await tupler.evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll<HTMLElement>('.tc-ay1-gosterge-ad, :scope > b')])
+        .filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+      expect(await tupler.evaluateAll((l) => l.flatMap((t) => [...t.querySelectorAll('.tc-ay1-gosterge-ad')]).length)).toBeGreaterThanOrEqual(3);
+      expect(kesik, buyuk ? '%130' : 'normal').toEqual([]);
+      const ilk = (await tupler.first().boundingBox())!;
+      const sayac = (await page.locator('.tc-ay1-uretim .tc-ay1-sayac').boundingBox())!;
+      expect(Math.abs(ilk.x - sayac.x), 'sol kenar').toBeLessThan(sayac.width / 4);
+      // Tüpte kısa ad yazar (Teslim ed.); uzun ad yalnız geniş ekranda.
+      await expect(tupler.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun').first()).toBeHidden();
+      for (const u of await tupler.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun').all()) await expect(u).toBeHidden();
+      await expect(tupler.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-kisa').filter({ hasText: 'Teslim ed.' })).toBeVisible();
+    }
+  });
+
+  // V7: tam ekranda hiçbir metin kutusundan taşmaz (360 ve %130).
+  for (const buyuk of [false, true]) test(`tam ekranda metin taşmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+    await emirliAc(page, git, buyuk);
+    await page.waitForTimeout(800);
+    const tasan = await page.locator('.tc-ay1-uretim').evaluate((u) => [...u.querySelectorAll<HTMLElement>('*')]
+      // Kesilmesi bilinçli kutular (üç nokta) kendi testlerinde; burada kutusundan dışarı taşan (görünür taşma) aranır.
+      .filter((e) => { const st = getComputedStyle(e); return (e.textContent ?? '').trim() !== '' && st.overflowX === 'visible' && e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1; })
+      .map((e) => `${e.className}: ${e.textContent ?? ''}`));
+    expect(tasan).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  // V7 düzeltme yetkili rolde: −1 satırı (İyi −1, Hurda −1, Toplu giriş) iş sürerken de taşmaz; %130'da yazı iki satıra iner.
+  test.describe('düzeltme yetkili', () => {
+    test.use({ hesap: 'ornek.yonetici' });
+    for (const buyuk of [false, true]) test(`−1 satırı kutusundan taşmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+      await ac(page, git, buyuk);
+      await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
+      const satir = page.locator('.tc-ay1-uretim .tc-ay1-tuslar');
+      await expect(satir.getByRole('button', { name: 'İyi parça eksi bir' })).toBeVisible({ timeout: 10_000 });
+      const tasan = await satir.getByRole('button').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent));
+      expect(tasan).toEqual([]);
+      const s = (await satir.boundingBox())!;
+      for (const b of await satir.getByRole('button').all()) { const k = (await b.boundingBox())!; expect(k.x + k.width).toBeLessThanOrEqual(s.x + s.width + 1); }
+      // Arayüz tur 2 (b1): eksi yazıda var, simgesi gizli (çift eksi yok); normal yazıda her düğme tek satır, yükseklikleri eşit.
+      await expect(satir.locator('.tc-ay1-tus[data-duzeltme] .tc-simge:visible')).toHaveCount(0);
+      if (!buyuk) {
+        const satirlar = await satir.getByRole('button').evaluateAll((l) => l.map((b) => {
+          // Yalnız yazı düğümleri: simgenin kutusu satır sayılmaz.
+          const ust = new Set([...b.childNodes].filter((n) => n.nodeType === Node.TEXT_NODE).flatMap((n) => {
+            const r = document.createRange(); r.selectNodeContents(n); return [...r.getClientRects()];
+          }).filter((k) => k.width > 1).map((k) => Math.round(k.y / 4)));
+          return { yazi: b.textContent, satir: ust.size, h: Math.round(b.getBoundingClientRect().height) };
+        }));
+        for (const x of satirlar) expect(x.satir, JSON.stringify(satirlar)).toBe(1);
+        expect(new Set(satirlar.map((x) => x.h)).size, JSON.stringify(satirlar)).toBe(1);
+      }
+    });
+  });
+
+  // M15: 360x780'de sayaç, tüpler ve Toplu giriş kaydırmadan görünür. Emir bağlı sahte iş başlatılamaz (refakat kartı ister); iş sürerken
+  // sayaç, Toplu giriş ve Bitir ölçümü yukarıdaki emirsiz işte. Bekleyen ve süren işte tam ekranın yüksekliği aynıdır (Şimdi bandı ince).
+  test('emir bağlı işte sayaç, tüpler ve Toplu giriş ilk ekranda', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await emirliAc(page, git);
+    const tupler = page.locator('.tc-ay1-sayac .tc-sp-kutular > .tc-ay1-gosterge:not([data-bos])');
+    await expect.poll(() => tupler.count(), { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+    await ilkEkranda(page, page.locator('.tc-sp-sayi').first());
+    await ilkEkranda(page, tupler.last());
+    await ilkEkranda(page, page.getByRole('button', { name: /Toplu giriş/ }).first());
+  });
+
+  // W2 (V3): iş sürerken Şimdi bandı (sıradaki işe hazırlan) ince: en çok 52 px, düğmesi bandın sağ yarısında.
+  test('iş sürerken Şimdi bandı ince, düğmesi sağda', async ({ page, ac: git }, bilgi) => {
+    test.skip(bilgi.project.name !== 'g360', 'telefon');
+    await ac(page, git);
+    await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
+    const bant = page.locator('.tc-ay1-uretim .tc-ay1-simdi:not([data-bos])');
+    await expect(bant).toBeVisible({ timeout: 10_000 });
+    const k = (await bant.boundingBox())!;
+    expect(k.height).toBeLessThanOrEqual(52);
+    const d = await bant.getByRole('button').first().boundingBox();
+    expect(d, 'bantta düğme').not.toBeNull();
+    expect(d!.x + d!.width / 2).toBeGreaterThan(k.x + k.width / 2);
+  });
+
+  test('İşler\'de başka işe dokununca tam ekranda önizleme (Dön / Bu işe geç); Dön ekrandaki işe getirir', async ({ page, ac: git }) => {
+    await ac(page, git);
+    await page.getByRole('button', { name: 'Küçült, işlere dön' }).click();
+    await page.getByText('ORN-UE-00292').first().click();
+    const grup = page.getByRole('group', { name: 'Önizleme · ekrandaki iş değişmez' });
+    await expect(grup).toBeVisible({ timeout: 10_000 });
+    await expect(grup.getByRole('button', { name: 'Bu işe geç' })).toBeVisible();
+    await grup.getByRole('button', { name: 'Ekrandakine dön' }).click();
+    await expect(grup).toHaveCount(0);
+    await expect(page.locator('.tc-ay1-is-baslik').first()).toContainText('Op 60');
+  });
+});
+
+test('dik tablette büyük sayı paneli doldurur, sayı büyür', async ({ page, ac: git }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g768', 'yalnız dik tablet');
+  await ac(page, git);
+  const px = await page.locator('.tc-sp-sayi').first().evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+  expect(px).toBeGreaterThanOrEqual(64);
+  // V9: sayaç kalan boyu doldurur (alt bölgeye kadar), büyük sayı paneli sayacın yarısından büyük; boş panel kalmaz.
+  const sayac = (await page.locator('.tc-ay1-uretim .tc-ay1-sayac').boundingBox())!;
+  const sp = (await page.locator('.tc-ay1-uretim .tc-sp').first().boundingBox())!;
+  const alt = (await page.locator('.tc-ay1-alt').boundingBox())!;
+  expect(alt.y - (sayac.y + sayac.height), 'sayaç ile alt bölge arası').toBeLessThanOrEqual(24);
+  expect(sp.height).toBeGreaterThan(sayac.height / 2);
 });
 
 test('dik tablette alt bölge sol menü şeridinin sağından başlar', async ({ page, ac: git }, bilgi) => {

@@ -3,7 +3,7 @@ import type { KmCmmEsleme, KmCmmOnizlemeCevabi, KmCmmSatiri } from '#paylasilan/
 import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { Dugme, DurumKutusu, IsaretKutusu, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../../ortak/arayuz/index.ts';
 import { hataIletisi } from '../../../ortak/veri/api.ts';
-import { CMM_DURUMU, CMM_ESLEME_ANAHTARI, CMM_METIN_SINIRI, cmmBaslikImzasi, cmmMetniCoz } from './kurallar.ts';
+import { balonSinirYazisi, CMM_DURUMU, CMM_ESLEME_ANAHTARI, CMM_METIN_SINIRI, cmmBaslikImzasi, cmmMetniCoz } from './kurallar.ts';
 import { useCmmOnizle, useCmmYaz } from './veri.ts';
 
 // CMM sonucu yükleme (1439 a): dosya seçilir, sunucu önizler (yazmaz), kullanıcı nominal farkı olan satırları tek tek onaylar ve yazar.
@@ -83,7 +83,7 @@ export function CmmYukle({ acik, kapat, uretimEmriId, emirAdi, resim }: {
     { anahtar: 'balon', baslik: 'Balon', hucre: (s) => (s.balonNo === null ? '—' : `${String(s.balonNo)} · ${s.balonNominali ?? ''}`) },
     { anahtar: 'olculen', baslik: 'Ölçülen', hucre: (s) => s.olculen ?? '—', hizala: 'sag', mono: true },
     { anahtar: 'nominal', baslik: 'Dosya nominali', hucre: (s) => s.dosyaNominali ?? '—', hizala: 'sag', mono: true },
-    { anahtar: 'sinir', baslik: 'Sınır', hucre: (s) => (s.alt !== null && s.ust !== null ? `${s.alt} – ${s.ust}` : '—'), mono: true, kirilmaz: true },
+    { anahtar: 'sinir', baslik: 'Sınır', hucre: (s) => (balonSinirYazisi(s) ?? '—'), mono: true, kirilmaz: true },
     {
       anahtar: 'uygun', baslik: 'Sonuç',
       hucre: (s) => (s.uygun === null ? '—' : <Rozet ton={s.uygun ? 'tamam' : 'hata'}>{s.uygun ? 'Uygun' : 'Uygun değil'}</Rozet>),

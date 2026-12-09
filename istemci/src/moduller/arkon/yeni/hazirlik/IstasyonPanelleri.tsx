@@ -10,7 +10,7 @@ import { Cip } from './denetimler.tsx';
 import { etiketSvg, etiketYazdir } from './etiket.ts';
 import { KabulAdimPaneli } from './KabulAdimPaneli.tsx';
 import {
-  cigNoktasi, kaliteAltGorunumu, kalemBitti, kodaUyanKalem, olcuUygun, olcumYontemi, ondalik, seriNo, sinirYakin, toplamaSirasi, torkUygun,
+  cigNoktasi, kaliteAltGorunumu, kalemBitti, kodaUyanKalem, olcuUygun, olcumYontemi, ondalik, seriNo, sinirYakin, sinirYazisi, toplamaSirasi, torkUygun,
   type DepoKalemi, type IstasyonAyari, type MontajKalemi, type TorkAdimi,
 } from './kurallar.ts';
 import type { IsKurallari, OpType, Order, PlanItem, Pkg, Ton } from './tipler.ts';
@@ -557,7 +557,7 @@ export function KalitePaneli({ api, kurallar }: PanelOzellikleri) {
                   </div>
                 ) : (
                   <div className="tc-ay2-olcu-giris">
-                    <input inputMode="decimal" placeholder={b.min + '–' + b.max} aria-label={b.nom + ' ölçüsü'} value={giris[b.id] || ''} onChange={(ev) => girisYaz({ ...giris, [b.id]: ev.target.value })} onKeyDown={(ev) => { if (ev.key === 'Enter') sayiKaydet(b); }} />
+                    <input inputMode="decimal" placeholder={sinirYazisi(b)} aria-label={b.nom + ' ölçüsü'} value={giris[b.id] || ''} onChange={(ev) => girisYaz({ ...giris, [b.id]: ev.target.value })} onKeyDown={(ev) => { if (ev.key === 'Enter') sayiKaydet(b); }} />
                     <button type="button" className="tc-ay2-arac" aria-label="Kaydet" onClick={() => sayiKaydet(b)}><Simge ad="check" /></button>
                   </div>
                 )}

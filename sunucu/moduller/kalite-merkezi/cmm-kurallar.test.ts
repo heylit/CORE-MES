@@ -62,6 +62,11 @@ test('KM-C4 satır kararları: eşleşen, nominal farkı, eşleşmeyen, belirsiz
     [6, 'yinelenen', 104, true], [7, 'yinelenen', 104, true], [8, 'degerYok', 103, null],
   ]);
   assert.equal(s[0]!.balonNominali, 'Ø10');
+  // 4207 3b: tek taraflı balon CMM'de eşleşir, uygunluk yalnız dolu tarafa göre.
+  const tek = satirlariDegerlendir([h(1, 'B1', '1.2'), h(2, 'B2', '1.7'), h(3, 'B3', '6.5'), h(4, 'B4', '7')], [
+    { id: 1, no: 1, nominal: 'Ra 1,6', alt: null, ust: '1.6' }, { id: 2, no: 2, nominal: 'Ra 1,6', alt: null, ust: '1.6' },
+    { id: 3, no: 3, nominal: '7', alt: '7', ust: null }, { id: 4, no: 4, nominal: '7', alt: '7', ust: null }]);
+  assert.deepEqual(tek.map((x) => [x.durum, x.uygun]), [['eslesti', true], ['eslesti', false], ['eslesti', false], ['eslesti', true]]);
   // Yazılacaklar: eşleşenler ve onaylanan nominal farkı; onay nominal farkı olmayan satıra verilemez.
   assert.deepEqual((yazilacakSatirlar(s, []) as { satir: number }[]).map((x) => x.satir), [1]);
   assert.deepEqual((yazilacakSatirlar(s, [3]) as { satir: number }[]).map((x) => x.satir), [1, 3]);

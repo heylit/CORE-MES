@@ -3,7 +3,7 @@ import type { LogCall, LogCount, LogEvent, Maint, Pkg, PlanItem } from '../../..
 import { ayarlariOku, type ArkonAyarlari } from '../cekirdek/ayarlar.ts';
 import type { Plant, Shift } from '../cekirdek/tipler.ts';
 import {
-  aletDurumu, aralik, cmmOku, cpkRengi, dortHane, kaliteKurali, katla, kenaraYakin, raporHesapla, satirBol, spcOzeti,
+  aletDurumu, aralik, cmmOku, cpkRengi, dortHane, kaliteKurali, katla, kenaraYakin, raporHesapla, satirBol, sinirYazisi, spcOzeti, toleransta,
 } from './kurallar.ts';
 
 // A4 hesapları eski ekranın hesaplarıyla aynı sonucu vermeli. Eski modüller (kalite.ts, giris-ayarlar-spc.ts, bakim-raporlar.ts, kurallar.ts,
@@ -38,6 +38,8 @@ interface Eski {
   cpkTone(c: number | null | undefined): string;
   f4(v: number | null | undefined): string;
   nearEdge(b: unknown, v: unknown, band: number): number;
+  inTol(b: unknown, v: number): boolean;
+  limText(b: unknown): string;
   rulesOf(p: unknown): { q: { band: number; critTwice: boolean } };
   rangeOf(k: string, now: number): [number, number];
   gaugeTone(g: unknown, now: number): [string, string];
@@ -117,11 +119,14 @@ describe('A4 hesapları eskisiyle aynı', () => {
   it('kenara yakınlık ve paketin kalite kuralı', () => {
     for (let i = 0; i < 200; i++) {
       const b = sec(OLCULER);
-      const v = b.min + (rastgele() * 1.4 - 0.2) * (b.max - b.min);
+      const min = b.min ?? 0, max = b.max ?? 0;
+      const v = min + (rastgele() * 1.4 - 0.2) * (max - min);
       const band = sec([0, 50, 80, 95]);
       expect(kenaraYakin(b, v, band)).toBe(eski.nearEdge(b, v, band));
     }
     expect(kenaraYakin(null, 1, 80)).toBe(eski.nearEdge(null, 1, 80));
+    // 4207 3b: tek taraflı sınırda kenar uyarısı yoktur; iki ekran aynı.
+    for (const b of [{ min: null, max: 1.6, gauge: false }, { min: 7, max: null, gauge: false }]) for (const v of [0, 1.5, 1.6, 7, 7.1]) expect(kenaraYakin(b, v, 80)).toBe(eski.nearEdge(b, v, 80));
     expect(kenaraYakin(OLCULER[0], '20', 80)).toBe(eski.nearEdge(OLCULER[0], '20', 80));
     for (const p of [null, {}, { rules: {} }, { rules: { q: { band: 60 } } }, { rules: { q: { critTwice: true, band: 90 } } }]) {
       const q = eski.rulesOf(p).q;
@@ -181,5 +186,28 @@ describe('A4 hesapları eskisiyle aynı', () => {
         expect(raporHesapla(D, f, a)).toEqual(eski.reportCalc(D, f));
       }
     }
+  });
+});
+
+describe('tek taraflı sınır (4207 3b)', () => {
+  it('uygunluk ve sınır yazısı eski ve yeni ekranda aynı; boş taraf sınırsız, sınır dahil', () => {
+    const olculer = [{ min: null, max: 1.6 }, { min: 7, max: null }, { min: 9.9, max: 10.1 }];
+    for (const b of olculer) {
+      for (const v of [-1, 0, 1.6, 1.61, 6.99, 7, 9.9, 10.1, 10.2, 1e6]) expect(toleransta(b, v)).toBe(eski.inTol(b, v));
+      expect(sinirYazisi(b)).toBe(eski.limText(b));
+    }
+    expect([toleransta(olculer[0]!, 1.6), toleransta(olculer[0]!, 1.61), toleransta(olculer[1]!, 7), toleransta(olculer[1]!, 6.99)]).toEqual([true, false, true, false]);
+    expect(olculer.map(sinirYazisi)).toEqual(['≤ 1.6', '≥ 7', '9.9 – 10.1']);
+  });
+  it('tek taraflı ölçüde Cpk var olan taraftan, Cp yok; CMM anma eşlemesi tek taraflıyı atlar, numarayla eşleşir', () => {
+    const s = spcOzeti([1.0, 1.2, 1.4], null, 1.6);
+    expect(s.cp).toBeNull();
+    expect(s.cpk).toBeCloseTo((1.6 - 1.2) / (3 * 0.2), 6);
+    expect(s.out).toBe(0);
+    const tek: PlanItem[] = [{ id: 1, nom: 'Ra 1,6', min: null, max: 1.6, gauge: false, m: 'cmm' }, { id: 2, nom: '7', min: 7, max: null, gauge: false, m: 'cmm' }];
+    const d = '"Item";"Name";"Nominal";"Value"\n"";"x";"7";"7,2"\n"1";"Ra";"1,6";"1,1"\n';
+    const o = eski.parseCmm(d, tek) as { rows: { b: unknown }[] };
+    expect(cmmOku(d, tek)).toEqual({ ...o, rows: o.rows.map((x) => ({ ...x, b: x.b ?? null })) });
+    expect(cmmOku(d, tek).rows.map((r) => r.b?.id ?? null)).toEqual([null, 1]);
   });
 });

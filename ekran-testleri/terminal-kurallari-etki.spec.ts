@@ -42,8 +42,10 @@ test.describe('4273 terminal kuralları satır başına etki', () => {
 
 test.describe('4273 terminal gevşek şeridi', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('kurulumda yedi alışma satırı Uyarır: terminal "7 kural gevşek" yazar', async ({ page, ac }) => {
+  test('kurulumda yedi alışma satırı Uyarır: terminal "7 kural gevşek" yazar', async ({ page, ac }, bilgi) => {
     await ac('/uretim-terminali');
-    await expect(page.getByText(/^7 kural gevşek/).first()).toBeVisible({ timeout: 20_000 });
+    // 4294 (sürüm 3 a, V1): telefon ve dik tablette tam şerit yerine durum satırında "7 kural" çipi; tam yazı çipin adında ve dokununca.
+    if (bilgi.project.name === 'g1280') await expect(page.getByText(/^7 kural gevşek/).first()).toBeVisible({ timeout: 20_000 });
+    else await expect(page.getByRole('button', { name: /^7 kural gevşek/ })).toHaveText('7 kural', { timeout: 20_000 });
   });
 });

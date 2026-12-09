@@ -7,11 +7,13 @@ type KmOlcumGirdisi = KmOlcumGovdesi['olcumler'][number];
 type KmPlanGirdisi = KmBalonlarGovdesi['balonlar'][number];
 
 // Ortak çizim parçası Arkon'un balon ve ölçüm biçimini konuşur (616 b); Kalite Merkezi kaydı ona çevrilir. Parçada balonun kimliği ekrandaki
-// numarasıdır (`no`). Sınırı olmayan balon geçer/geçmez mastarıdır (sunucudaki olcumSonucu ile aynı ayrım).
+// numarasıdır (`no`). İki tarafı da boş balon geçer/geçmez mastarıdır (Arkon'daki gibi 0/0); tek taraflı sınırın boş tarafı boştur ve
+// sınırsızdır (sunucudaki sinirliMi ile aynı ayrım, 4207 3b).
 export function cizimBalonu(b: KmBalon): Balon {
-  const sinirli = b.alt !== null && b.ust !== null;
+  const mastar = b.alt === null && b.ust === null;
   return {
-    id: b.no, x: b.x ?? 0, y: b.y ?? 0, nom: b.nominal, min: sinirli ? Number(b.alt) : 0, max: sinirli ? Number(b.ust) : 0, gauge: !sinirli, crit: b.kritik,
+    id: b.no, x: b.x ?? 0, y: b.y ?? 0, nom: b.nominal, min: mastar ? 0 : b.alt === null ? null : Number(b.alt), max: mastar ? 0 : b.ust === null ? null : Number(b.ust),
+    gauge: mastar, crit: b.kritik,
     ...(b.yaziKutusu?.length === 5 ? { ar: b.yaziKutusu as YaziKutusu } : {}),
     ...(b.tolerans !== null ? { tol: b.tolerans } : {}),
     ...(b.alet !== null ? { tool: b.alet } : {}),
@@ -23,8 +25,12 @@ export function cizimBalonu(b: KmBalon): Balon {
   };
 }
 
-// Sınır sunucuya en çok altı ondalıklı metin gider; sonlu olmayan sınır yoktur (balon mastar sayılır).
-const sinirMetni = (n: number): string => String(Number(n.toFixed(6)));
+// Tablolardaki sınır yazısı: iki taraf "alt – üst", tek taraf "≥ alt" ya da "≤ üst" (4207 3b); sınırsızda null.
+export const balonSinirYazisi = (s: { alt: string | null; ust: string | null }): string | null =>
+  s.alt !== null && s.ust !== null ? `${s.alt} – ${s.ust}` : s.alt !== null ? `≥ ${s.alt}` : s.ust !== null ? `≤ ${s.ust}` : null;
+
+// Sınır sunucuya en çok altı ondalıklı metin gider; boş ya da sonlu olmayan taraf sınırsızdır, iki taraf da öyleyse balon mastardır.
+const sinirMetni = (n: number | null): string | null => (n === null || !Number.isFinite(n) ? null : String(Number(n.toFixed(6))));
 
 // Parçanın düzenlediği plan sunucuya bütün gider (603 a): numarası eski balonla aynı olan satır o balonun kimliğini taşır, öteki yeni balondur.
 // Parçanın tutmadığı alanlar (ölçü aleti zorunluluğu, sayfa) eski balondan korunur.
@@ -32,11 +38,10 @@ export function planGirdileri(eski: readonly KmBalon[], balonlar: readonly Balon
   const noIle = new Map(eski.map((b) => [b.no, b]));
   return balonlar.map((b) => {
     const k = noIle.get(b.id);
-    const sinirli = !b.gauge && Number.isFinite(b.min) && Number.isFinite(b.max);
     return {
       ...(k ? { id: k.id } : {}),
       no: b.id, nominal: b.nom, tolerans: b.tol ?? null,
-      alt: sinirli ? sinirMetni(b.min) : null, ust: sinirli ? sinirMetni(b.max) : null,
+      alt: b.gauge ? null : sinirMetni(b.min), ust: b.gauge ? null : sinirMetni(b.max),
       alet: b.tool ?? null, siklik: b.freq ?? null, kritik: b.crit === true,
       yontem: b.m === 'cmm' ? 'cmm' : b.m === 'man' ? 'elle' : null,
       olcuAletiGerekir: k?.olcuAletiGerekir ?? false, tur: b.l ?? null, sayfa: k?.sayfa ?? null,
@@ -62,7 +67,7 @@ export function yeniOlcumler(balonlar: readonly KmBalon[], onceki: Readonly<Reco
   for (const b of balonlar) {
     const o = yeni[b.no];
     if (!o || o === onceki[b.no]) continue;
-    if (b.alt === null || b.ust === null) satirlar.push({ balonId: b.id, nitel: o.ok ? 'gecer' : 'gecmez' });
+    if (b.alt === null && b.ust === null) satirlar.push({ balonId: b.id, nitel: o.ok ? 'gecer' : 'gecmez' });
     else satirlar.push({ balonId: b.id, deger: String(o.v) });
   }
   return satirlar;

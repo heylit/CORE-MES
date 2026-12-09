@@ -1,6 +1,6 @@
 import { KM_CMM_SATIR_SINIRI } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
 import type { KmCmmEsleme, KmCmmPlanSatiri, KmCmmSatiri } from '#paylasilan/sozlesme/kalite-merkezi-cmm.ts';
-import { ondalikKarsilastir } from './kurallar.ts';
+import { ondalikKarsilastir, sinirIcinde, sinirliMi } from './kurallar.ts';
 
 // CMM sonuç dosyası okuma ve balon eşleme (1439 a). Saf: dosya metni ve balonlar girer, satır kararları çıkar. Biçim CMM yazılımına
 // özgü değildir: CSV'de sütunlar eşlenir, QIF 3.0 Results'ta karakteristik ölçümleri okunur.
@@ -283,14 +283,13 @@ export function satirlariDegerlendir(ham: readonly CmmHamSatir[], balonlar: read
   const sayac = new Map<number, number>();
   for (const e of eslesen) if (e.balon && e.h.olculen !== null) sayac.set(e.balon.id, (sayac.get(e.balon.id) ?? 0) + 1);
   return eslesen.map(({ h, no, balon }) => {
-    const uygun = balon && h.olculen !== null && balon.alt !== null && balon.ust !== null
-      ? ondalikKarsilastir(balon.alt, h.olculen) <= 0 && ondalikKarsilastir(h.olculen, balon.ust) <= 0 : null;
+    const uygun = balon && h.olculen !== null && sinirliMi(balon) ? sinirIcinde(balon, h.olculen) : null;
     const balonNominali = balon ? nominalSayisi(balon.nominal) : null;
     const durum: KmCmmSatiri['durum'] = no === 'belirsiz' ? 'belirsiz'
       : balon === null ? 'eslesmedi'
         : h.olculen === null ? 'degerYok'
           : (sayac.get(balon.id) ?? 0) > 1 ? 'yinelenen'
-            : balon.alt === null || balon.ust === null ? 'nitelBalon'
+            : !sinirliMi(balon) ? 'nitelBalon'
               : h.nominal !== null && balonNominali !== null && ondalikKarsilastir(h.nominal, balonNominali) !== 0 ? 'nominalFarki'
                 : 'eslesti';
     return {
@@ -349,7 +348,7 @@ export function planSatiri(b: {
   const o = OZELLIKLER.find((x) => x.kalip.test(metin)) ?? MESAFE;
   const genislik = b.alt !== null && b.ust !== null ? aralik(b.alt, b.ust) : null;
   const dar = genislik !== null && ondalikKarsilastir(genislik, DAR_TOLERANS) <= 0;
-  const notlar = [o.not ?? null, dar && o.nokta !== null ? 'Dar tolerans: nokta sayısı iki katı.' : null, b.alt === null || b.ust === null ? 'Sınırsız ölçü: geçer/geçmez.' : null]
+  const notlar = [o.not ?? null, dar && o.nokta !== null ? 'Dar tolerans: nokta sayısı iki katı.' : null, !sinirliMi(b) ? 'Sınırsız ölçü: geçer/geçmez.' : null]
     .filter((n): n is string => n !== null);
   return {
     no: b.no, tur: b.tur, nominal: b.nominal, tolerans: b.tolerans, alt: b.alt, ust: b.ust, kritik: b.kritik,

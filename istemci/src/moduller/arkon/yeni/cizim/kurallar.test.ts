@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   anaResimSec, ayarDuzelt, ayarImzasi, balonCikar, balonYazisi, balonYerlesimi, calismadanCikar, calismayaEkle, cizimKaydi, dosyaBicimi, dosyaEtiketi,
   dosyaTuru, duzenlemeMetni, GORUNUS_ANAHTARLARI, kutuNoktasi, MODEL_ANAHTARLARI, noktaAlanlari, ocrGerekir, olcumDegerlendir, olcumRaporu,
-  onerileriEkle, paketCalismasi, paketDegisikligi, PDF_ANAHTARLARI, toleransKonumu, yeniCalisma, yeniOneriler, yontem,
+  olcuAltYazisi, onerileriEkle, paketCalismasi, paketDegisikligi, PDF_ANAHTARLARI, toleransKonumu, yeniCalisma, yeniOneriler, yontem,
   type Balon, type Calisma, type CalismaDosyasi, type OkumaAyari,
 } from '../../../../ortak/cizim/kurallar.ts';
 import type { OlcuOnerisi, YaziKutusu } from '../../../../ortak/cizim/okuma.ts';
@@ -144,6 +144,13 @@ describe('Kontrol noktaları', () => {
     expect(olcumDegerlendir(b, '4001', null, 4001)).toEqual({ tur: 'kaydet', v: 4001, ok: false });
     expect(olcumDegerlendir(b, '41')).toEqual({ tur: 'kaydet', v: 41, ok: false });
     expect(olcumDegerlendir(b, 'abc')).toEqual({ tur: 'yok' });
+    // 4207 3b: tek taraflı sınır; boş taraf sınırsız, çubuk var olan sınırı gösterir.
+    expect(olcumDegerlendir({ min: null, max: 1.6 }, '1,6')).toEqual({ tur: 'kaydet', v: 1.6, ok: true });
+    expect(olcumDegerlendir({ min: null, max: 1.6 }, '1,7', null, 1.7)).toEqual({ tur: 'kaydet', v: 1.7, ok: false });
+    expect(olcumDegerlendir({ min: 7, max: null }, '7000')).toEqual({ tur: 'kaydet', v: 7000, ok: true });
+    expect(olcumDegerlendir({ min: 7, max: null }, '0,7')).toEqual({ tur: 'oneri', v: 0.7, alt: 7 });
+    expect(toleransKonumu({ min: null, max: 1.6, gauge: false }, 1.6)).toBe(toleransKonumu({ min: 0, max: 1.6, gauge: false }, 1.6));
+    expect(toleransKonumu({ min: 7, max: null, gauge: false }, 7)).toBe(toleransKonumu({ min: 7, max: 14, gauge: false }, 7));
     expect(olcumDegerlendir({ ...b, gauge: true }, '', 'ok')).toEqual({ tur: 'kaydet', v: 'Geçer', ok: true });
     expect(olcumDegerlendir({ ...b, gauge: true }, '', 'nok')).toEqual({ tur: 'kaydet', v: 'Geçmez', ok: false });
   });
@@ -161,6 +168,13 @@ describe('Kontrol noktaları', () => {
     expect(duzenlemeMetni({ nom: 'Ø40 H7', tol: '+0.025/0' })).toBe('Ø40 H7');
     expect(duzenlemeMetni({ nom: '25', tol: '±0.2 (ISO 2768-m)' })).toBe('25');
     expect(noktaAlanlari('Ø40 H7', '', 'm')).toMatchObject({ nom: 'Ø40 H7', l: 'Çap' });
+    // 4207 3b: "MAX"/"MIN" tek taraflı ölçü; karşı uç boş kalır (ayrıştırıcının uydurma ucu balona geçmez).
+    expect(noktaAlanlari('1,6 MAX', '', 'm')).toMatchObject({ min: null, max: 1.6, gauge: false });
+    expect(noktaAlanlari('7 MIN', '', 'm')).toMatchObject({ min: 7, max: null, gauge: false });
+    // Ölçüm listesi: toleransı yazısız tek taraflı balon sınırını gösterir, baştaki boş "·" kalmaz.
+    expect(olcuAltYazisi({ tol: '', min: null, max: 1.6, gauge: false, tool: 'Pürüzlülük ölçer' })).toBe('≤ 1.6 · Pürüzlülük ölçer · Elle');
+    expect(olcuAltYazisi({ tol: '±0.1', min: 9.9, max: 10.1, gauge: false, tool: 'CMM' })).toBe('±0.1 · CMM · CMM');
+    expect(olcuAltYazisi({ tol: '', min: null, max: null, gauge: true, tool: 'Mastar' })).toBe('Mastar · Elle');
     expect(noktaAlanlari('Ø40 H7', 'Merkez delik', 'm')?.l).toBe('Merkez delik');
     expect(noktaAlanlari('anlamsız yazı', '', 'm')).toBeNull();
     expect(yeniOneriler([o('Ø1', true), o('Ø9', true)], [o('Ø1', true)], [], 1000).map((p) => p.nom)).toEqual(['Ø9']);

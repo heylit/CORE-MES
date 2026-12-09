@@ -58,7 +58,8 @@ export function SiradakiKart({ is, siradaki, ekranda, acik, yer, resim, revUyums
 
 // 3714 Test K4: önizleme eylemi şeridin başlık sütunundadır; şeridin dışına taşıp iş satırını ve kimliği örtmez, şeridin boyunu değiştirmez.
 // 3714 fark kartı: "Önizleme" ibaresi ve sıra sayacı görünür kalır; telefonda dön düğmesi kısa "Dön" yazar.
-function SiraOnizleme({ don, gec, sayac }: { don: () => void; gec: () => void; sayac: { acik: number; sira: string } }) {
+// 4294: telefonda işler şeridi yok; bakılan işin tam ekranında aynı Dön / Bu işe geç grubu durur.
+export function SiraOnizleme({ don, gec, sayac }: { don: () => void; gec: () => void; sayac: { acik: number; sira: string } }) {
   return (
     <span className="tc-ay1-sira-eylem" role="group" aria-label="Önizleme · ekrandaki iş değişmez" title="Önizleme · ekrandaki iş değişmez">
       <Dugme simge="back" onClick={don} aria-label="Ekrandakine dön" title="Ekrandakine dön">
