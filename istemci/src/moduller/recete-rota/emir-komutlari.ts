@@ -165,6 +165,9 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
           ...(secilen === null ? {} : { rotaElle: true }),
           // 1476-F: tek emir çok katmanlı reçetenin tamamını taşır; stoktan karşılanacak düğümler emre girmez (1483 a).
           ...(girdi['cokKatmanli'] === true ? { cokKatmanli: true, stoktanDugumler: dugumYollari(girdi['stoktanDugumler']) } : {}),
+          // 4309 D2: patlatma seviyesi ve seviyenin altında ayrı emir açılacak düğümler; doğrulama sahibindedir (rota).
+          ...(girdi['cokKatmanli'] === true && girdi['seviye'] !== undefined
+            ? { seviye: pozitifAdet(girdi['seviye'], 'seviye'), ayriEmirDugumleri: dugumYollari(girdi['ayriEmirDugumleri']) } : {}),
         },
         tekrarKorumali: true,
       };

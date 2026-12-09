@@ -844,3 +844,98 @@ export function seriRotasiNotu(
   if (rev === undefined || rev.rotaStandart === false) return null;
   return `${turAdi} emri Seri rotasıyla açıldı (Rota ${rev.no}); ${turAdi} türünün kendi rotası kullanılmadı.`;
 }
+
+// 4309 D2b: seviyeyle çok katmanlı emirde seçilen seviyenin altında kalan (kesilen) rotalı parçalar. Patlatma önizlemesi seviyesizdir; katmanı
+// seviyeden derin her düğüm kesilendir (sunucu kesilenDugumler ile aynı kural). Stoktan seçilen düğümün içindekiler ana emre de girmez, ayrı
+// emir de açılamaz (sunucu 422); listede yoktur. Sıra ağaç sırasıdır.
+export const patlatmaDerinligi = (o: Pick<PatlatmaOnizlemeCevabi, 'derinlik' | 'dugumler'>): number =>
+  o.derinlik ?? o.dugumler.reduce((m, d) => Math.max(m, d.katman), 0);
+const yolSayilari = (d: string): number[] => d.split('.').map(Number);
+const agacKarsilastir = (a: OnizlemeDugumu, b: OnizlemeDugumu): number => {
+  const x = yolSayilari(a.dugum); const y = yolSayilari(b.dugum);
+  for (let i = 0; i < Math.min(x.length, y.length); i += 1) if (x[i] !== y[i]) return (x[i] ?? 0) - (y[i] ?? 0);
+  return x.length - y.length;
+};
+export function kesilenDugumler(dugumler: readonly OnizlemeDugumu[], seviye: number | null, stoktan: ReadonlySet<string>): OnizlemeDugumu[] {
+  if (seviye === null) return [];
+  return dugumler.filter((d) => d.katman > seviye && !stoktanCikar(d.dugum, stoktan)).sort(agacKarsilastir);
+}
+// Seviye ya da stoktan seçimi değişince artık kesilmeyen düğümün ayrı emir seçimi düşer; kalanlar korunur.
+export const ayriSecimiSuz = (secim: ReadonlySet<string>, kesilen: readonly OnizlemeDugumu[]): Set<string> =>
+  new Set(kesilen.filter((d) => secim.has(d.dugum)).map((d) => d.dugum));
+
+// Satır başına ara hal (statülü, açık hiçbir emre ayrılmamış, kullanılabilir kalite) stoğu en çok bu kadar statüyle yazılır; fazlası "+N statü".
+export const ARA_HAL_STATU = 3;
+export interface KesilenSatir {
+  dugum: OnizlemeDugumu;
+  // "K1 OP 1020 için": parçayı tüketen dal ve o adımın emirdeki numarası.
+  besledigi: string | null;
+  gereken: number | null;
+  // Direkt stok: kartın serbest (statüsüz, kullanılabilir) stoğu. Ara hal: statü adı ve miktarı. Okunamıyorsa ya da bakiye yoksa null (sıfır
+  // uydurulmaz).
+  direkt: number | null;
+  araHal: { statu: string; miktar: number }[] | null;
+  araHalToplam: number | null;
+  fazlaStatu: number;
+  // Serbest stok gerekeni karşılamıyor: satır uyarı tonunda; kutu kendiliğinden seçilmez (3977 b).
+  yetmez: boolean;
+}
+export function kesilenSatirlar(
+  kesilen: readonly OnizlemeDugumu[], miktar: number | null, direkt: (malzemeId: number) => number | null,
+  sahipsiz: readonly SahipsizSatir[] | null, statuAdi: (statuId: number) => string,
+): KesilenSatir[] {
+  return kesilen.map((d) => {
+    const gereken = miktar === null ? null : dugumGereken(d.kokBasina, miktar);
+    const s = direkt(d.malzeme.id);
+    let araHal: KesilenSatir['araHal'] = null;
+    if (sahipsiz !== null) {
+      const statu = new Map<number, number>();
+      for (const x of sahipsiz) {
+        if (x.malzemeId !== d.malzeme.id || !KULLANILABILIR.has(x.kaliteDurumu)) continue;
+        statu.set(x.statuId, (statu.get(x.statuId) ?? 0) + Number(x.sahipsiz));
+      }
+      const liste = [...statu].filter(([, m]) => m > 0).sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(([id, m]) => ({ statu: statuAdi(id), miktar: m }));
+      araHal = liste.length === 0 ? null : liste;
+    }
+    const t = d.tuketen;
+    return {
+      dugum: d,
+      besledigi: t === null ? null : `${t.dal ?? 'Kök'} OP ${String(t.emirOpNo)} için`,
+      gereken, direkt: s,
+      araHal: araHal === null ? null : araHal.slice(0, ARA_HAL_STATU),
+      araHalToplam: araHal === null ? null : araHal.reduce((x, y) => x + y.miktar, 0),
+      fazlaStatu: araHal === null ? 0 : Math.max(0, araHal.length - ARA_HAL_STATU),
+      yetmez: gereken !== null && s !== null && Math.max(s, 0) < gereken,
+    };
+  });
+}
+
+// Emir açmadan önceki özet (Risk p3 deseni): gövdeye giden ayrı emir kümesiyle aynı satırlardan kurulur. Seçilen parça stokta serbest ya da
+// ara halde varsa uyarı yazılır, açılış durmaz (Uyarıyla geç).
+export interface AyriEmirOzeti { secilen: KesilenSatir[]; secilmeyen: KesilenSatir[]; gonderilecek: string[]; uyarilar: string[] }
+const parcaKodu = (d: OnizlemeDugumu): string => d.malzeme.stokKodu ?? d.malzeme.ad;
+export function ayriEmirOzeti(satirlar: readonly KesilenSatir[], secim: ReadonlySet<string>): AyriEmirOzeti {
+  const secilen = satirlar.filter((s) => secim.has(s.dugum.dugum));
+  const uyarilar = secilen.flatMap((s) => {
+    const bulunan = [
+      ...(s.direkt !== null && s.direkt > 0 ? [`stokta ${sayi(s.direkt)}`] : []),
+      ...(s.araHalToplam !== null && s.araHalToplam > 0 ? [`ara halde ${sayi(s.araHalToplam)}`] : []),
+    ];
+    return bulunan.length === 0 ? [] : [`${parcaKodu(s.dugum)} ${bulunan.join(', ')} var; yine de ayrı emir açılır.`];
+  });
+  return { secilen, secilmeyen: satirlar.filter((s) => !secim.has(s.dugum.dugum)), gonderilecek: secilen.map((s) => s.dugum.dugum), uyarilar };
+}
+export const ayriEmirMetni = (o: AyriEmirOzeti): string =>
+  `${String(o.secilen.length)} parça için ayrı emir açılacak: ${o.secilen.map((s) => parcaKodu(s.dugum)).join(', ')}`;
+
+// Gövde ve ekran aynı hesaptan (Risk p3): seviye seçiliyse ana emre seviyeye kadar olan düğümler girer; stoktan seçimi yalnız onlardan
+// gider (seviyenin altındaki eski seçim gönderilmez, Tüm katlara dönünce yeniden geçerli olur). Ayrı emir kümesi o an kesilen düğümlerle
+// kesişimdir.
+export function cokKatmanGonderimi(
+  dugumler: readonly OnizlemeDugumu[], s: { stoktan: ReadonlySet<string>; seviye?: number | null | undefined; ayri?: ReadonlySet<string> | undefined },
+): { ozet: CokKatmanOzeti; seviye: number | null; kesilen: OnizlemeDugumu[]; ayri: string[] } {
+  const seviye = s.seviye ?? null;
+  const ozet = cokKatmanOzeti(seviye === null ? dugumler : dugumler.filter((d) => d.katman <= seviye), s.stoktan);
+  const kesilen = kesilenDugumler(dugumler, seviye, new Set(ozet.gonderilecek));
+  return { ozet, seviye, kesilen, ayri: [...ayriSecimiSuz(s.ayri ?? new Set(), kesilen)] };
+}

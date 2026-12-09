@@ -26,3 +26,24 @@ export function onizlemeOrnegi(ek: Partial<PatlatmaOnizlemeCevabi> = {}): Patlat
     ...ek,
   };
 }
+
+// 4309 D2b: üç katlı ağaç. K1 (13) altında K1.1 (14) ve onun altında K1.1.1 (15); K2 (16) altında K2.1 (17). Derinlik 3.
+export function ucKatOrnegi(ek: Partial<PatlatmaOnizlemeCevabi> = {}): PatlatmaOnizlemeCevabi {
+  const kok = onizlemeOrnegi().dugumler.find((d) => d.dugum === '0')!;
+  const d = (dugum: string, dal: string, katman: number, id: number, kod: string, ad: string, kokBasina: string, tuketen: { dugum: string; dal: string | null; emirOpNo: number }, opNo: number) => ({
+    dugum, dal, katman, malzeme: urun(id, kod, ad, 'yari'), revizyon: { id: id * 10, harf: 'A' }, kokBasina,
+    tuketen: { ...tuketen, kaynakOpNo: 10 }, adimlar: [{ kaynakOpNo: 10, emirOpNo: opNo, ad: `Adım ${dal}`, yer: null, ...sayi(kokBasina) }],
+  });
+  return {
+    ...onizlemeOrnegi(), derinlik: 3,
+    dugumler: [
+      d('0.1.1.1', 'K1.1.1', 3, 15, 'YM-0015', 'Örnek pim', '12', { dugum: '0.1.1', dal: 'K1.1', emirOpNo: 1110 }, 1111),
+      d('0.1.1', 'K1.1', 2, 14, 'YM-0014', 'Örnek burç', '6', { dugum: '0.1', dal: 'K1', emirOpNo: 1020 }, 1110),
+      d('0.1', 'K1', 1, 13, 'YM-0013', 'Örnek mil', '2', { dugum: '0', dal: null, emirOpNo: 10 }, 1020),
+      d('0.2.1', 'K2.1', 2, 17, 'YM-0017', 'Örnek pul', '4', { dugum: '0.2', dal: 'K2', emirOpNo: 2010 }, 2110),
+      d('0.2', 'K2', 1, 16, 'YM-0016', 'Örnek kapak', '1', { dugum: '0', dal: null, emirOpNo: 10 }, 2010),
+      kok,
+    ],
+    ...ek,
+  };
+}
