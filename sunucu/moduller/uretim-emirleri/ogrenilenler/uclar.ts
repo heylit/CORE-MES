@@ -1,9 +1,10 @@
 import { uc } from '#cekirdek/uc.ts';
-import { ADIMLI_OKUMA_ISLEMLERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { ADIMLI_OKUMA_ISLEMLERI, emirParametresi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import {
-  DERS_YAZMA_ISLEMLERI, dersParametresi, dersYazGovdesi, parcaOgrenilenleriCevabi, parcaOgrenilenleriSorgusu,
+  DERS_ONAY_ISLEMLERI, DERS_YAZMA_ISLEMLERI, dersOnaylaGovdesi, dersParametresi, dersSeridiCevabi, dersYazGovdesi, parcaOgrenilenleriCevabi,
+  parcaOgrenilenleriSorgusu,
 } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
-import { dersKaldirKomutu, dersYaz, parcaOgrenilenleri } from './servis.ts';
+import { dersKaldirKomutu, dersOnayla, dersSeridi, dersYaz, parcaOgrenilenleri } from './servis.ts';
 
 // 4320 (B): parçaya bağlı öğrenilenler. Okuma emri okuyabilen herkes; yeni emir açılırken de (emir henüz yokken) malzeme numarasıyla okunur.
 export const ogrenilenUclari = [
@@ -34,5 +35,24 @@ export const ogrenilenUclari = [
     parametre: dersParametresi,
     cevap: parcaOgrenilenleriCevabi,
     isle: ({ db, kullanici, parametre }) => dersKaldirKomutu(db, kullanici, parametre.id),
+  }),
+  // D3: emrin şeridi (okuma emri okuyan herkes) ve "Okudum" onayı (emir açan, düzenleyen ya da kalite).
+  uc({
+    yontem: 'GET',
+    yol: '/uretim-emirleri/:id/ders-seridi',
+    yetki: { biri: [...ADIMLI_OKUMA_ISLEMLERI] },
+    parametre: emirParametresi,
+    cevap: dersSeridiCevabi,
+    isle: ({ db, kullanici, parametre }) => dersSeridi(db, kullanici, parametre.id),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/uretim-emirleri/:id/ders-onayla',
+    yetki: { biri: [...DERS_ONAY_ISLEMLERI] },
+    tekrarKorumali: true,
+    parametre: emirParametresi,
+    govde: dersOnaylaGovdesi,
+    cevap: dersSeridiCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => dersOnayla(db, kullanici, parametre.id, govde),
   }),
 ];

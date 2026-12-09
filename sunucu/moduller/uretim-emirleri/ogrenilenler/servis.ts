@@ -2,7 +2,8 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, yetkiYok } from '#cekirdek/hata.ts';
 import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import {
-  DERS_YAZMA_ISLEMLERI, PARCA_GECMISI_EN_COK, type Ders, type DersYazGovdesi, type ParcaOgrenilenleriCevabi,
+  DERS_ONAY_ISLEMLERI, DERS_YAZMA_ISLEMLERI, PARCA_GECMISI_EN_COK, type Ders, type DersOnaylaGovdesi, type DersSeridiCevabi, type DersYazGovdesi,
+  type ParcaOgrenilenleriCevabi,
 } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
 import { kisiAdlari, kisininRolleri } from '../../kisiler/disari.ts';
 import { malzemeOzeti } from '../../malzemeler/disari.ts';
@@ -53,4 +54,36 @@ export async function dersKaldirKomutu(db: Db, kullanici: Kullanici, id: number)
   if (!dersKaldirabilirMi(d.yazanId, kullanici.id, d.yazanId !== kullanici.id && await yoneticiMi(db, kullanici))) throw yetkiYok(DERS_ILETILERI.kaldiramaz);
   if (d.kaldirildi || !(await s.dersKaldir(db, id, kullanici.id))) throw cakisma(DERS_ILETILERI.zatenKaldirildi);
   return parcaOgrenilenleri(db, kullanici, d.malzemeNo);
+}
+
+// Emir şeridi (D3): emrin parçasının uygulanmalı notları ve bu emirdeki onayları. Malzemesiz emirde şerit boştur.
+export async function dersSeridi(db: Db, kullanici: Kullanici, emirId: number): Promise<DersSeridiCevabi> {
+  const e = await s.dersEmri(db, emirId);
+  if (e === null) throw bulunamadi(DERS_ILETILERI.emirYok);
+  const onaylayabilir = DERS_ONAY_ISLEMLERI.some((i) => islemVarMi(kullanici, i));
+  if (e.malzemeNo === null) return { malzemeNo: null, bilgiSayisi: 0, uygulanmali: [], onaylayabilir };
+  const satirlar = await s.parcaDersleri(db, e.malzemeNo);
+  const onaylar = new Map((await s.emirDersOnaylari(db, emirId)).map((o) => [o.dersId, o]));
+  const uygulanmali = satirlar.filter((d) => d.etki === 'uygulanmali');
+  const adlar = await kisiAdlari(db, [...uygulanmali.map((d) => d.yazanId), ...[...onaylar.values()].map((o) => o.kisiId)]);
+  return {
+    malzemeNo: e.malzemeNo,
+    bilgiSayisi: satirlar.length - uygulanmali.length,
+    uygulanmali: uygulanmali.map((d) => {
+      const o = onaylar.get(d.id);
+      return { ...dersOku(d, adlar, false), onay: o === undefined ? null : { kisi: adlar.get(o.kisiId) ?? '—', zaman: o.zaman } };
+    }),
+    onaylayabilir,
+  };
+}
+
+// "Okudum" onayı: notun bu emirde geçildiği iz. Başka parçanın, kaldırılmış ya da bilgi etkili notu 400; zaten onaylı not sessizce kalır.
+export async function dersOnayla(db: Db, kullanici: Kullanici, emirId: number, g: DersOnaylaGovdesi): Promise<DersSeridiCevabi> {
+  const e = await s.dersEmri(db, emirId);
+  if (e === null) throw bulunamadi(DERS_ILETILERI.emirYok);
+  if (e.malzemeNo === null) throw dogrulama(DERS_ILETILERI.onaylanamaz);
+  const gecerli = new Set((await s.parcaDersleri(db, e.malzemeNo)).filter((d) => d.etki === 'uygulanmali').map((d) => d.id));
+  if (g.dersIdler.some((id) => !gecerli.has(id))) throw dogrulama(DERS_ILETILERI.onaylanamaz);
+  await s.dersOnayEkle(db, emirId, e.malzemeNo, [...new Set(g.dersIdler)], kullanici.id);
+  return dersSeridi(db, kullanici, emirId);
 }

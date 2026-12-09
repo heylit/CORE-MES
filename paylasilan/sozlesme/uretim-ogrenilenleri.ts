@@ -76,3 +76,16 @@ export const dersYazGovdesi = z.object({
 }).strict();
 export type DersYazGovdesi = z.input<typeof dersYazGovdesi>;
 export const dersParametresi = z.object({ id: z.coerce.number<number>().pipe(KIMLIK) });
+
+// Emir şeridi (D3): emrin parçasının "uygulanmalı" notları ve bu emirde okundu onayı. Onaysız not emri durdurmaz (Uyarıyla geç); emir
+// sayfasında uyarı olarak kalır, onay izi (kim, ne zaman) ders_onay tablosundadır.
+export const DERS_ONAY_ISLEMLERI = ['uretim-emirleri.emir-ac', 'uretim-emirleri.rotasiz-ac', 'rota.emre-kopyala', 'uretim-emirleri.duzenle', 'kalite-merkezi.yaz'] as const;
+export const dersSeridiCevabi = z.object({
+  malzemeNo: KIMLIK.nullable(),
+  bilgiSayisi: z.number().int().nonnegative(),
+  uygulanmali: z.array(dersSemasi.extend({ onay: z.object({ kisi: z.string(), zaman: zamanSemasi }).nullable() })),
+  onaylayabilir: z.boolean(),
+});
+export type DersSeridiCevabi = z.output<typeof dersSeridiCevabi>;
+export const dersOnaylaGovdesi = z.object({ dersIdler: z.array(KIMLIK).min(1).max(100) }).strict();
+export type DersOnaylaGovdesi = z.input<typeof dersOnaylaGovdesi>;

@@ -9,8 +9,8 @@ import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { HAZIRLIK_MADDELERI } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import { parcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
-import type { ParcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
+import { dersSeridiCevabi, parcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
+import type { DersSeridiCevabi, ParcaOgrenilenleriCevabi } from '#paylasilan/sozlesme/uretim-ogrenilenleri.ts';
 import { denetimYaz } from '../../denetim/disari.ts';
 import { tekrarDeposu } from '../../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../../kisiler/disari.ts';
@@ -386,5 +386,46 @@ describe('uretim-emirleri öğrenilenler (4320, gerçek PostgreSQL)', () => {
     const p = parcaOgrenilenleriCevabi.parse((await yaz('planlama_proje', '/uretim-emirleri/parca-ogrenilenleri', not(no))).govde).dersler[0]!.id;
     assert.equal((await yaz('yonetici', `/uretim-emirleri/parca-ogrenilenleri/${String(p)}/kaldir`)).durum, 200, 'yönetici başkasının notunu kaldırır');
     assert.equal((await yaz('kalite', '/uretim-emirleri/parca-ogrenilenleri/2147483000/kaldir')).durum, 404);
+  });
+
+  const serit = async (ad: string, emirId: number): Promise<DersSeridiCevabi> => {
+    const c = await istek<DersSeridiCevabi>(ad, `/uretim-emirleri/${String(emirId)}/ders-seridi`);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    return dersSeridiCevabi.parse(c.govde);
+  };
+
+  test('şerit: yalnız uygulanmalı notlar onay satırıyla; bilgi notu sayılır, onay istemez; kaldırılan gelmez', async () => {
+    const no = await kartKur();
+    const emir = await bitmisEmir(no, { adet: 2, saglam: 2, bitis: '2026-11-02T10:00:00Z' });
+    assert.deepEqual((await serit('planlama_proje', emir)).uygulanmali, [], 'not yokken boş şerit');
+    const u = await dersEkle(no, kisi('kalite'), { etki: 'uygulanmali', metin: 'Uygulanmalı not' });
+    await dersEkle(no, kisi('kalite'), { etki: 'bilgi', metin: 'Bilgi notu' });
+    const k = await dersEkle(no, kisi('kalite'), { etki: 'uygulanmali', metin: 'Kaldırılan' });
+    await o().sahip.sorgu('UPDATE uretim_emirleri_ders SET kaldiran_id = $2, kaldirma_zamani = now() WHERE id = $1', [k, yoneticiId]);
+    const s1 = await serit('planlama_proje', emir);
+    assert.deepEqual(s1.uygulanmali.map((d) => [d.id, d.onay]), [[u, null]], 'onay satırı yok: uyarı (onay null)');
+    assert.equal(s1.bilgiSayisi, 1);
+    assert.equal(s1.onaylayabilir, true);
+    assert.equal((await yaz('operator', `/uretim-emirleri/${String(emir)}/ders-onayla`, { dersIdler: [u] })).durum, 403);
+  });
+
+  test('onay: okundu satırı yazılır, kişi ve zaman sunucudan; ikinci onay ilkini değiştirmez; bilgi, kaldırılmış ya da başka parçanın notu 400', async () => {
+    const no = await kartKur();
+    const emir = await bitmisEmir(no, { adet: 2, saglam: 2, bitis: '2026-11-03T10:00:00Z' });
+    const u = await dersEkle(no, kisi('kalite'), { etki: 'uygulanmali' });
+    const b = await dersEkle(no, kisi('kalite'), { etki: 'bilgi' });
+    const baska = await dersEkle(await kartKur(), kisi('kalite'), { etki: 'uygulanmali' });
+    const c = await yaz<DersSeridiCevabi>('planlama_proje', `/uretim-emirleri/${String(emir)}/ders-onayla`, { dersIdler: [u] });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const onay = dersSeridiCevabi.parse(c.govde).uygulanmali[0]?.onay;
+    assert.equal(onay?.kisi, 'Deneme planlama_proje');
+    assert.equal((await yaz('kalite', `/uretim-emirleri/${String(emir)}/ders-onayla`, { dersIdler: [u] })).durum, 200);
+    assert.equal((await serit('kalite', emir)).uygulanmali[0]?.onay?.kisi, 'Deneme planlama_proje', 'ilk onay kalır');
+    const izler = await o().sahip.sorgu<{ kisi: number }>('SELECT kisi_id AS kisi FROM uretim_emirleri_ders_onay WHERE ders_id = $1 AND emir_id = $2', [u, emir]);
+    assert.deepEqual(izler.map((x) => x.kisi), [kisi('planlama_proje')]);
+    for (const id of [b, baska]) assert.equal((await yaz('planlama_proje', `/uretim-emirleri/${String(emir)}/ders-onayla`, { dersIdler: [id] })).durum, 400);
+    assert.equal((await yaz('planlama_proje', `/uretim-emirleri/${String(emir)}/ders-onayla`, { dersIdler: [] })).durum, 400);
+    assert.equal((await yaz('planlama_proje', `/uretim-emirleri/${String(emir)}/ders-onayla`, { dersIdler: [u], kisiId: 1 })).durum, 400);
+    assert.equal((await yaz('planlama_proje', '/uretim-emirleri/2147483000/ders-onayla', { dersIdler: [u] })).durum, 404);
   });
 });

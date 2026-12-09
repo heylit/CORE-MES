@@ -81,3 +81,21 @@ export async function dersKaldir(db: Db, id: number, kisiId: number): Promise<bo
   );
   return r !== null;
 }
+
+// Bu emirdeki okundu onayları (not başına en çok bir).
+export function emirDersOnaylari(db: Db, emirId: number): Promise<{ dersId: number; kisiId: number; zaman: string }[]> {
+  return db.sorgu(
+    `SELECT ders_id AS "dersId", kisi_id AS "kisiId", ${ISO('zaman')} AS zaman FROM uretim_emirleri_ders_onay WHERE emir_id = $1`, [emirId],
+  );
+}
+// Onay yalnız bu parçanın kaldırılmamış "uygulanmalı" notuna yazılır; aynı not bu emirde ikinci kez yazılmaz (önceki onay kalır).
+export function dersOnayEkle(db: Db, emirId: number, malzemeNo: number, dersIdler: readonly number[], kisiId: number): Promise<{ dersId: number }[]> {
+  return db.sorgu(
+    `INSERT INTO uretim_emirleri_ders_onay (ders_id, emir_id, kisi_id)
+     SELECT d.id, $1, $4 FROM uretim_emirleri_ders d
+      WHERE d.id = ANY($3::int[]) AND d.malzeme_no = $2 AND d.etki = 'uygulanmali' AND d.kaldiran_id IS NULL
+     ON CONFLICT ON CONSTRAINT uretim_emirleri_ders_onay_tek DO NOTHING
+     RETURNING ders_id AS "dersId"`,
+    [emirId, malzemeNo, [...dersIdler], kisiId],
+  );
+}

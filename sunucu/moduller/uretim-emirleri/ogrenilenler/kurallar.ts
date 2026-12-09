@@ -14,6 +14,7 @@ export const DERS_ILETILERI = {
   dersYok: 'Öğrenilen not bulunamadı.',
   kaldiramaz: 'Notu yalnız yazan ya da yönetici kaldırır.',
   zatenKaldirildi: 'Not zaten kaldırılmış.',
+  onaylanamaz: 'Yalnız bu parçanın kaldırılmamış, uygulanmalı notu onaylanır.',
 } as const;
 
 // Notu yazan ya da yönetici kaldırır (Risk d3).
