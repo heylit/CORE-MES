@@ -18,6 +18,7 @@ import {
   malzemeGelisTarihleri, malzemeKgFiyatlari, onayliTalepGelisleri, ortalamaAlisFiyatlari, tedarikIhtiyaclariniYaz, tedarikTerminleri,
 } from '../satin-alma/disari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
+import { hesapSuresiMs } from './hesap-suresi.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
@@ -700,13 +701,14 @@ export async function teklifDene(db: Db, kullanici: Kullanici, g: TeklifDenemeGi
     })),
     yerlesim: Object.fromEntries(t.kalemler.flatMap((k, i) => Object.entries(k.yerlesim).map(([adim, y]) => [`${t.id}-${String(i + 1)}.${adim}`, { m: y.makineId, S: saat(y.baslangic) }]))),
   }));
+  const sureMs = await hesapSuresiMs(db);
   const r: DenemeSonucu | null = await teklifDenemesi({
     calisma, kayit, kaynak, bugun, kaynakDilimi: await tipliKaynakOkumasi(db, kullanici, kaynak),
     kalemler: g.kalemler.map((k, i) => ({ id: `TK-${String(i + 1)}`, urun: String(k.malzemeNo), adet: k.adet, ...adimlar(String(k.malzemeNo), k.adet) })),
     termin: g.istenenTermin === null ? null : `${g.istenenTermin} 23:00`,
     yerlesim: g.yerlesim ?? (g.istenenTermin === null ? 'arkaya' : 'geriye'), baslangic: g.baslangic ?? null,
     taslaklar, haric: g.taslakId, tamponGun: g.tamponGun ?? (await sorgular.ayarOku(db, null)).tamponGun, gecerlilik: g.gecerlilik,
-  });
+  }, sureMs);
   if (r === null) return null;
   const an = (h: number): string => planAni(r.baslangic, h);
   const makine = (m: string): string => (fasonMu(m) ? m.slice(1) : m);

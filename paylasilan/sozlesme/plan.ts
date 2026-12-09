@@ -583,13 +583,13 @@ export const motorAyarlariCevabi = z.object({
 // 776 b, 830 a: Planlama atölyesinde taslağa özel kural; boş verilirse motor ayarı sürümündeki kurala döner.
 export const motorKuraliGovdesi = z.object({ surum: KIMLIK, kural: z.enum(MOTOR_KURALLARI).nullable() });
 
-// 3557 c, 3560: Planlama ayarları sayfasının sistem bölümü yalnız bu beş plan. ayarını okur ve yazar (ayarlar modülünün kayıtları, plan modülünün
-// kapısı). Ufuk ve dilimi plan.sistem-ayari değiştirir; dördüncü göz, tipli girdi ve bakım girdisi ayarlar.yaz'da kalır.
-export const PLAN_SISTEM_AYARLARI = ['plan.dort-goz', 'plan.motor-ufuk-gun', 'plan.motor-dilim-dk', 'plan.tipli-girdi', 'plan.bakim-girdisi'] as const;
+// 3557 c, 3560: Planlama ayarları sayfasının sistem bölümü yalnız bu plan. ayarlarını okur ve yazar (ayarlar modülünün kayıtları, plan modülünün
+// kapısı). Ufuk ve dilimi plan.sistem-ayari değiştirir; dördüncü göz, tipli girdi, bakım girdisi ve hesap süresi (4299 a) ayarlar.yaz'da kalır.
+export const PLAN_SISTEM_AYARLARI = ['plan.dort-goz', 'plan.motor-ufuk-gun', 'plan.motor-dilim-dk', 'plan.tipli-girdi', 'plan.bakim-girdisi', 'plan.hesap-suresi-sn'] as const;
 export type PlanSistemAyari = (typeof PLAN_SISTEM_AYARLARI)[number];
 export const PLAN_SISTEM_AYARI_KAPISI: Record<PlanSistemAyari, 'plan.sistem-ayari' | 'ayarlar.yaz'> = {
   'plan.dort-goz': 'ayarlar.yaz', 'plan.motor-ufuk-gun': 'plan.sistem-ayari', 'plan.motor-dilim-dk': 'plan.sistem-ayari',
-  'plan.tipli-girdi': 'ayarlar.yaz', 'plan.bakim-girdisi': 'ayarlar.yaz',
+  'plan.tipli-girdi': 'ayarlar.yaz', 'plan.bakim-girdisi': 'ayarlar.yaz', 'plan.hesap-suresi-sn': 'ayarlar.yaz',
 };
 export const planSistemAyariParametresi = z.object({ anahtar: z.enum(PLAN_SISTEM_AYARLARI) });
 // Ekranın gördüğü değer `beklenen`dir: arada başkası değiştirdiyse 409 (ayarlar modülünün aynı kuralı).

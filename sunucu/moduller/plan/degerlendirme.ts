@@ -17,6 +17,7 @@ import { planlamaGirdisi, type PlanCozumKaynagi } from './planlama-servis.ts';
 import { mesaiSaatGirdisi } from './mesai-maliyeti.ts';
 import { izlemeIletisi } from './isci-iletisi.ts';
 import { beklerkenBitti, hataSonucu, hesapBasladi, isciSinirlari, isciYeriIste, type HesapSonucu } from './isci-izleme.ts';
+import { HESAP_SURESI_MS, hesapSuresiMs, KUYRUK_DOLU, sureDoldu } from './hesap-suresi.ts';
 
 // Planlama değerlendirmesi (Soru 357 a): planlama sayfasının tarayıcıda motoru koşturan kartları burada, sayfanın motor kancaları
 // (motor/kancalar.js) ve kart hesaplarıyla (motor/degerlendir.js) koşar. Girdi planlama çalışması ucunun birleştirdiğidir (288 a);
@@ -55,9 +56,9 @@ ${ISCI_TIPLI_KAYNAK}
 })();
 `;
 
-// Hesap uç transaction'ının dışında koşar (463 a); süre kuyruğa girişten sayılır.
-export const DEGERLENDIRME_SURESI_MS = 60_000;
-export const MESGUL = 'Planlama değerlendirmesi şu an meşgul; biraz sonra yeniden deneyin.';
+// Hesap uç transaction'ının dışında koşar (463 a); süre kuyruğa girişten sayılır. Süre Sistem Ayarları'ndandır (4299 a); bu varsayılandır.
+export const DEGERLENDIRME_SURESI_MS = HESAP_SURESI_MS;
+export const MESGUL = KUYRUK_DOLU;
 
 // Aynı anda tek değerlendirme: kuyruk sırayla çalışır. Süre kuyruğa girişten sayılır; sırası gelene kalan süre yoksa çağrı koşmadan,
 // süre aşılırsa iş parçacığı durdurularak reddedilir.
@@ -65,7 +66,7 @@ let sira: Promise<unknown> = Promise.resolve();
 export function degerlendirmeYap(girdi: DegerlendirmeGirdisi, simdi: number = Date.now(), sureMs: number = DEGERLENDIRME_SURESI_MS): Promise<DegerlendirmeDonusu> {
   const tam = { ...girdi, bugun: girdi.bugun ?? tesisGunu(simdi) };
   const son = Date.now() + sureMs;
-  const is = sira.then(() => { const kalan = son - Date.now(); return kalan > 0 ? kosustur(tam, simdi, kalan) : Promise.reject(mesgul(MESGUL)); });
+  const is = sira.then(() => { const kalan = son - Date.now(); return kalan > 0 ? kosustur(tam, simdi, kalan, sureMs) : Promise.reject(mesgul(MESGUL)); });
   sira = is.catch(() => undefined);
   return is;
 }
@@ -73,16 +74,17 @@ export function degerlendirmeYap(girdi: DegerlendirmeGirdisi, simdi: number = Da
 // Plan seçeneklerinin denge konumları (en çok dört) birbirinden bağımsızdır: her biri kendi iş parçacığında aynı girdiyle kurulur, sonuç sırayla
 // birleşir. Saat her iş parçacığında sabit adımlı olduğu için sonuç tek iş parçacığındakiyle aynıdır; süre en uzun konum kadardır.
 const SECENEK_EN_COK = 4;
-async function kosustur(girdi: DegerlendirmeGirdisi, simdi: number, sureMs: number): Promise<DegerlendirmeDonusu> {
-  if (girdi.istek.tur !== 'plan-secenekleri') return calistir(girdi, simdi, sureMs);
-  const parcalar = await Promise.all(Array.from({ length: SECENEK_EN_COK }, (_, i) => calistir({ ...girdi, istek: girdi.istek, sira: i }, simdi, sureMs)));
+// ayarMs: iletide görünen süre (ayarın değeri); sureMs kuyruktan sonra kalan süredir.
+async function kosustur(girdi: DegerlendirmeGirdisi, simdi: number, sureMs: number, ayarMs: number): Promise<DegerlendirmeDonusu> {
+  if (girdi.istek.tur !== 'plan-secenekleri') return calistir(girdi, simdi, sureMs, ayarMs);
+  const parcalar = await Promise.all(Array.from({ length: SECENEK_EN_COK }, (_, i) => calistir({ ...girdi, istek: girdi.istek, sira: i }, simdi, sureMs, ayarMs)));
   const ilk = parcalar[0] ?? null;
   if (ilk === null || 'hata' in ilk) return ilk;
   const secenekler = parcalar.flatMap((p) => (p !== null && !('hata' in p) ? (p.sonuc['secenekler'] as unknown[]) : []));
   return { ...ilk, sonuc: { ...ilk.sonuc, secenekler } };
 }
 
-function calistir(girdi: DegerlendirmeGirdisi, simdi: number, sureMs: number): Promise<DegerlendirmeDonusu> {
+function calistir(girdi: DegerlendirmeGirdisi, simdi: number, sureMs: number, ayarMs: number = sureMs): Promise<DegerlendirmeDonusu> {
   const son = Date.now() + sureMs;
   return new Promise((coz, reddet) => {
     // Süre ortak sınırdaki yer beklemesini de kapsar (3723).
@@ -99,7 +101,7 @@ function calistir(girdi: DegerlendirmeGirdisi, simdi: number, sureMs: number): P
       f();
       if (isci !== null) void isci.terminate();
     };
-    const sayac = setTimeout(() => sonlan(() => reddet(mesgul(`Planlama değerlendirmesi ${String(sureMs)} ms içinde bitmedi; daha az seçenekle ya da biraz sonra yeniden deneyin.`)), 'zaman-asimi'), sureMs);
+    const sayac = setTimeout(() => sonlan(() => reddet(mesgul(sureDoldu(ayarMs))), 'zaman-asimi'), sureMs);
     void yer.hazir.then(() => {
       if (bitti) return;
       const w = new Worker(ISCI, { eval: true, resourceLimits: isciSinirlari(), workerData: { kod: degerlendirmeKodu(), dilim: TESIS_SAAT_DILIMI, simdi, girdi, birlestirmeAdresi: BIRLESTIRME_ADRESI } });
@@ -108,7 +110,7 @@ function calistir(girdi: DegerlendirmeGirdisi, simdi: number, sureMs: number): P
       w.on('message', (s: DegerlendirmeDonusu) => { if (!izlemeIletisi(s)) sonlan(() => coz(s), 'tamam'); });
       // 1720: tipli dilimle iş parçacığı hata verirse aynı girdi eski yolla, kalan sürede yeniden koşar (bayrak kapalıymış gibi).
       w.once('error', (e) => sonlan(() => {
-        if (girdi.kaynakDilimi) calistir({ ...girdi, kaynakDilimi: null }, simdi, Math.max(1, son - Date.now())).then(coz, reddet);
+        if (girdi.kaynakDilimi) calistir({ ...girdi, kaynakDilimi: null }, simdi, Math.max(1, son - Date.now()), ayarMs).then(coz, reddet);
         else reddet(e);
       }, hataSonucu(e)));
       w.once('exit', (kodu) => sonlan(() => reddet(new Error(`Planlama değerlendirmesi iş parçacığı ${String(kodu)} koduyla kapandı.`))));
@@ -148,7 +150,7 @@ export async function degerlendirmeBaslat(
   taslak: TaslakDegerlendirmesi | null = null,
   // 3664: çağıran girdiyi aynı istekte zaten okuduysa verir; yeniden okunmaz.
   okunmus: Awaited<ReturnType<typeof planlamaGirdisi>> | null = null,
-): Promise<{ is: string }> {
+): Promise<{ is: string; sureSn: number }> {
   const maliyetGorunur = islemVarMi(kullanici, MALIYET_ISLEMI);
   const fiyatGorunur = islemVarMi(kullanici, FIYAT_ISLEMI);
   temizle(simdi);
@@ -158,7 +160,9 @@ export async function degerlendirmeBaslat(
   const kisi = kullanici.id;
   isler.set(is, { kisi, durum: 'suruyor' });
   let k: Awaited<ReturnType<typeof planlamaGirdisi>>;
+  let sureMs: number;
   try {
+    sureMs = await hesapSuresiMs(db);
     k = okunmus ?? await planlamaGirdisi(db, kullanici);
     if (k.girdi === null || k.surum === null) throw cakisma(CALISMA_YOK);
     if (k.surum !== g.surum) throw eskiSurum();
@@ -171,7 +175,7 @@ export async function degerlendirmeBaslat(
   try {
     if (maliyetGorunur || g.istek.tur === 'plan-secenekleri') girdi = await mesaiSaatliGirdi(db, girdi, simdi);
   } catch (e) { isler.delete(is); throw e; }
-  yap({ ...girdi, bugun: tesisGunu(simdi), istek: g.istek }, simdi).then((r) => {
+  yap({ ...girdi, bugun: tesisGunu(simdi), istek: g.istek }, simdi, sureMs).then((r) => {
     if (r === null) throw cakisma(CALISMA_YOK);
     if ('hata' in r) throw HATALAR[r.hata]();
     const sonuc = r.sonuc as DegerlendirmeSonucu;
@@ -184,7 +188,7 @@ export async function degerlendirmeBaslat(
     const h = e instanceof UygulamaHatasi ? { kod: e.kod, mesaj: e.message } : { kod: 'SUNUCU' as const, mesaj: 'Planlama değerlendirmesi hesaplanamadı.' };
     isler.set(is, { kisi, durum: 'hata', ...h, bitis: Date.now() });
   });
-  return { is };
+  return { is, sureSn: sureMs / 1000 };
 }
 
 // Değer birleşmiş çalışmanın tezgâhlarıyla kurulur ve iş parçacığının girdisindeki D.mesaiSaat'e yazılır (birleşme D'nin bilinmeyen alanını

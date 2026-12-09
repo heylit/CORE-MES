@@ -17,12 +17,12 @@ import { AYAR_ALANLARI, GENEL_KISITLAR, KAYNAK_KISITLARI, KIP_ANAHTARI, alanDege
 export interface TaslakUcu {
   get: <T>(yol: string) => Promise<T>;
   post: <T>(yol: string, govde: unknown) => Promise<T>;
-  bekle: (is: string) => Promise<DegerlendirmeCevabi>;
+  bekle: (is: string, sureSn?: number) => Promise<DegerlendirmeCevabi>;
 }
 const UC: TaslakUcu = {
   get: (yol) => api.get(yol),
   post: (yol, govde) => tekrarKorumaliGonder((d) => api.post(yol, govde, d)),
-  bekle: (is) => degerlendirmeBekle(is),
+  bekle: (is, sureSn) => degerlendirmeBekle(is, undefined, sureSn),
 };
 const YOL = '/plan/taslagim';
 
@@ -113,8 +113,8 @@ export function useTaslak(yazabilir: boolean, bildir: (ileti: string) => void, u
   const degerlendir = useCallback(async (istek: DegerlendirmeIstegi) => {
     const s = surum();
     if (s === null) throw new Error('Taslak yok.');
-    const { is } = await u.post<{ is: string }>(`${YOL}/degerlendirme`, { taslakSurumu: s, istek });
-    return { is, cevap: await u.bekle(is) };
+    const { is, sureSn } = await u.post<{ is: string; sureSn?: number }>(`${YOL}/degerlendirme`, { taslakSurumu: s, istek });
+    return { is, cevap: await u.bekle(is, sureSn) };
   }, [u]);
 
   const dizmeyiYaz = useCallback(async (is: string): Promise<boolean> => {

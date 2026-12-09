@@ -41,7 +41,11 @@ export const DEGERLENDIRME_BEKLEME_MS = 400;
 // Tek hamleden sonra planı yeniden dizmek bir iki saniye sürer: ilk iki saniyede sık yoklanır, uzun işte aralık üst sınıra çıkar.
 const SIK_YOKLAMA = 10;
 export const degerlendirmeBeklemesi = (tur: number): number => (tur < 2 ? 100 : tur < SIK_YOKLAMA ? 200 : DEGERLENDIRME_BEKLEME_MS);
-const SONUC_SINIRI_MS = 120_000;
+// 4299 a: sunucu hesabı ayarın süresinde keser (başlatma cevabındaki sureSn); ekran o süre ve bu pay kadar bekler ki sunucunun iletisi
+// (süre doldu, kuyruk dolu) ekrana ulaşsın. Cevapta süre yoksa ayarın varsayılanı.
+export const SONUC_PAYI_MS = 30_000;
+const VARSAYILAN_SURE_SN = 120;
+export const sonucSiniriMs = (sureSn: number | undefined): number => (sureSn ?? VARSAYILAN_SURE_SN) * 1000 + SONUC_PAYI_MS;
 export interface DegerlendirmeUcu {
   post: <T>(yol: string, govde: unknown) => Promise<T>;
   get: <T>(yol: string) => Promise<T>;
@@ -55,13 +59,13 @@ const UC: DegerlendirmeUcu = {
   simdi: () => Date.now(),
 };
 export async function degerlendirmeIste(surum: number, istek: SunucuIstegi, u: DegerlendirmeUcu = UC): Promise<SunucuCevabi> {
-  const { is } = await u.post<{ is: string }>(DEGERLENDIRME_YOLU, { surum, istek });
-  return degerlendirmeBekle(is, u);
+  const { is, sureSn } = await u.post<{ is: string; sureSn?: number }>(DEGERLENDIRME_YOLU, { surum, istek });
+  return degerlendirmeBekle(is, u, sureSn);
 }
 
 // Başlatılmış işin sonucu (3282 1d-2: taslağın değerlendirmesi kendi ucundan başlar, sonucu aynı uçtan okunur).
-export async function degerlendirmeBekle(is: string, u: DegerlendirmeUcu = UC): Promise<SunucuCevabi> {
-  const son = u.simdi() + SONUC_SINIRI_MS;
+export async function degerlendirmeBekle(is: string, u: DegerlendirmeUcu = UC, sureSn?: number): Promise<SunucuCevabi> {
+  const son = u.simdi() + sonucSiniriMs(sureSn);
   for (let tur = 0; u.simdi() < son; tur++) {
     const d = await u.get<DegerlendirmeDurumuCevabi>(`${DEGERLENDIRME_YOLU}/${is}`);
     if (d.durum === 'bitti') return d.cevap;
@@ -77,6 +81,8 @@ export function degerlendirmeHatasi(h: unknown): { metin: string; yenile: boolea
     if (h.durum === 409) return { metin: 'Çalışma hesap sırasında değişti ya da plan yok. Sayfayı yenileyip yeniden deneyin.', yenile: true };
     if (h.durum === 403) return { metin: 'Bu hesabı görme yetkiniz yok.', yenile: false };
     if (h.durum === 404) return { metin: 'Sipariş çalışmada bulunamadı.', yenile: true };
+    // 4299 a: süre doldu ve kuyruk dolu iletileri ne yapılacağını söyler.
+    if (h.durum === 503 && h.sunucuIletisi !== null) return { metin: h.sunucuIletisi, yenile: false };
   }
   return { metin: 'Hesap yapılamadı. Biraz sonra yeniden deneyin.', yenile: false };
 }

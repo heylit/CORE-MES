@@ -183,7 +183,7 @@ describe('ortak plan motoru, sunucuda çalışma (ADR 0018)', () => {
   test('süre aşılırsa çözüm reddedilir ve sıradaki çözüm yine koşar', async () => {
     const m = motorYukle();
     const st = durum(m, {}, 0, ikiSiparis());
-    await assert.rejects(planCoz({ durum: st, kip: 'yeni', taban: null }, 1), /Plan 1 saniyede hesaplanamadı; plan değişmedi\./);
+    await assert.rejects(planCoz({ durum: st, kip: 'yeni', taban: null }, 1), /Plan hesabı 1 sn'de bitmedi\. Kısıtları azaltın ya da Sistem Ayarları'nda Plan hesap süresini artırın\. Plan değişmedi\./);
     assert.ok((await planCoz({ durum: st, kip: 'yeni', taban: null })).ops['S1.10']);
   });
 

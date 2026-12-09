@@ -7,6 +7,7 @@ import { mesgul } from '#cekirdek/hata.ts';
 import { TESIS_SAAT_DILIMI } from '#paylasilan/zaman.ts';
 import { motorGirdisiDenetle, motorPlaniDenetle, type MotorPlani } from './motor-sinir.ts';
 import { hataSonucu, hesapBasladi, isciSinirlari, type HesapSonucu } from './isci-izleme.ts';
+import { HESAP_SURESI_MS, KUYRUK_DOLU, sureDoldu } from './hesap-suresi.ts';
 
 // Ortak plan motoru (ADR 0018): planlama çerçevesine gömülen dosyaların aynısı sunucuda koşar. Motor tarayıcı nesnesi kullanmaz; boş
 // `vm` bağlamında yüklenir, sunucunun hiçbir nesnesini görmez. Uzun çözüm olay döngüsünü tutmasın diye ayrı iş parçacığında koşar.
@@ -52,7 +53,8 @@ export type SunucuKipi = (typeof SUNUCU_KIPLERI)[number];
 // olcu: yerleşmeyen iş kalırsa yerleşmeme ölçüsü de iş parçacığında alınır (3724); ana iş parçacığı motoru derlemez.
 // sonAn: çağıranın toplam süre sınırı (epoch ms; 3724); çözümün süresi sırada bekledikten sonra kalan süreyi aşmaz.
 export interface PlanIstegi { durum: MotorDurumu; kip: SunucuKipi; taban: MotorPlani | null; olcu?: boolean; sonAn?: number }
-export const COZUM_SURESI_MS = 60_000;
+// Süre Sistem Ayarları'ndandır (4299 a); çağıran vermezse bu varsayılan.
+export const COZUM_SURESI_MS = HESAP_SURESI_MS;
 // 3501 a: takvim büyüdükçe çözüm yeniden koşar. Sonraki turun sürenin bu payından sonra biteceği öngörülürse takvim büyütülmez; plan sığmayan
 // işleriyle döner (motor takvimliCoz). Süre aşılırsa plan hiç yazılmaz; birkaç işin yerleşmemesi ondan hafiftir.
 const BUYUME_PAYI = 0.75;
@@ -94,7 +96,7 @@ export function planCoz(istek: PlanIstegi, sureMs: number = COZUM_SURESI_MS, buy
   } catch (e) { return Promise.reject(e as Error); }
   let basladi = false, vazgecildi = false;
   const is = sira.then(() => {
-    if (vazgecildi) throw yetismedi(sureMs);
+    if (vazgecildi) throw siradaKaldi();
     basladi = true;
     return calistir(istek, sureMs, buyumeMs);
   });
@@ -102,13 +104,13 @@ export function planCoz(istek: PlanIstegi, sureMs: number = COZUM_SURESI_MS, buy
   const { sonAn } = istek;
   if (sonAn === undefined) return is;
   return new Promise((coz, reddet) => {
-    const sayac = setTimeout(() => { if (!basladi) { vazgecildi = true; reddet(yetismedi(sureMs)); } }, Math.max(0, sonAn - Date.now()));
+    const sayac = setTimeout(() => { if (!basladi) { vazgecildi = true; reddet(siradaKaldi()); } }, Math.max(0, sonAn - Date.now()));
     is.then((p) => { clearTimeout(sayac); coz(p); }, (e: unknown) => { clearTimeout(sayac); reddet(e as Error); });
   });
 }
 
-const yetismedi = (sureMs: number): Error =>
-  mesgul(`Plan ${String(Math.max(1, Math.round(sureMs / 1000)))} saniyede hesaplanamadı; plan değişmedi. Biraz sonra yeniden deneyin, yinelenirse yöneticinize bildirin.`);
+const yetismedi = (sureMs: number): Error => mesgul(`${sureDoldu(sureMs)} Plan değişmedi.`);
+const siradaKaldi = (): Error => mesgul(`${KUYRUK_DOLU} Plan değişmedi.`);
 
 function calistir(istek: PlanIstegi, sureMs: number, buyumeMs: number): Promise<MotorPlani> {
   const kalan = istek.sonAn === undefined ? sureMs : Math.min(sureMs, istek.sonAn - Date.now());

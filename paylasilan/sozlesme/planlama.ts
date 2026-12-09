@@ -267,7 +267,8 @@ export const degerlendirmeIstegi = z.discriminatedUnion('tur', [
 ]);
 // İki adım (463 a): başlatma girdiyi okur ve hesabı başlatır, sonuç kimlikle transaction açmadan okunur; hesap uç transaction'ını beklemez.
 export const degerlendirmeGovdesi = z.object({ surum: z.number().int().positive(), istek: degerlendirmeIstegi }).strict();
-export const degerlendirmeBaslatCevabi = z.object({ is: z.guid() });
+// sureSn: hesabın sunucudaki süre sınırı (4299 a, plan.hesap-suresi-sn); ekran sonucu bu kadar ve pay kadar bekler.
+export const degerlendirmeBaslatCevabi = z.object({ is: z.guid(), sureSn: z.number().int().positive() });
 export const degerlendirmeParametresi = z.object({ is: z.guid() });
 
 const tl = z.number().nullable();
