@@ -908,6 +908,8 @@ export const telafiDurumuCevabi = z.object({
   // Açılamıyorsa (kaynak iptal, arşiv ya da rotasız) neden; açılabilir emirde null.
   engel: z.string().nullable(),
   telafiler: z.array(z.object({ id: z.number().int(), emirNo: z.string(), adet: z.number().int(), durum: z.string() })),
+  // Kaynak kendisi telafi emriyse onun kaynağı (emir sayfasında "Telafi emri, kaynağı X"); değilse null.
+  telafiKaynagi: z.object({ id: z.number().int(), emirNo: z.string() }).nullable(),
 });
 export const telafiAcGovdesi = z.object({
   adet: z.number().int().min(1, 'Adet en az 1 olmalı.').max(1_000_000),

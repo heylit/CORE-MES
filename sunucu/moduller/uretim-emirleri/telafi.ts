@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, UygulamaHatasi } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { TelafiAcCevabi, TelafiAcYazimi, TelafiDurumuCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { denemeIsaretiniDevret } from '../ayarlar/disari.ts';
 import { EMIR_YOK, TELAFI_ROTA_YURURLUKTE_DEGIL, telafiEngeli, telafiFazlaIletisi, telafiOnceligi, telafiOnerisi } from './kurallar.ts';
 import { bolmeCozuculeri } from './siparis-acilisi.ts';
 import * as s from './sorgular.ts';
@@ -18,12 +19,17 @@ async function kaynak(db: Db, emirId: number, kilit = false): Promise<UstEmirSat
   return e;
 }
 
+async function telafiKaynagi(db: Db, e: UstEmirSatiri): Promise<{ id: number; emirNo: string } | null> {
+  const k = e.telafiKaynakEmirId === null ? null : await s.ustEmirBul(db, e.telafiKaynakEmirId);
+  return k === null ? null : { id: k.id, emirNo: k.emirNo };
+}
+
 export async function telafiDurumu(db: Db, emirId: number): Promise<TelafiDurumuCevabi> {
   const e = await kaynak(db, emirId);
   const sayim = await s.telafiSayimi(db, e.id);
   return {
     kaynak: { id: e.id, emirNo: e.emirNo }, ...sayim, onerilen: telafiOnerisi(sayim), teslim: e.teslim, engel: telafiEngeli(e),
-    telafiler: await s.kokunTelafileri(db, e.id),
+    telafiler: await s.kokunTelafileri(db, e.id), telafiKaynagi: await telafiKaynagi(db, e),
   };
 }
 
@@ -42,6 +48,8 @@ export async function telafiAc(db: Db, kullanici: Kullanici, emirId: number, g: 
     adet: g.adet, teslim: g.teslim, oncelik: telafiOnceligi(e.oncelik), taslak: false, projeId: e.projeId,
     siparisSatiriId: e.siparisSatiriId, siparisPartiId: null, emirTuru: 'telafi', telafiKaynakEmirId: e.id,
   });
+  // Risk n2: deneme kaynağın telafisi de deneme sayılır; kaynak temizlenirken telafi onu kilitlemez.
+  await denemeIsaretiniDevret(db, 'uretim_emri', e.id, uretimEmriId);
   const acilan = await s.ustEmirBul(db, uretimEmriId);
   return { uretimEmriId, emirNo: acilan?.emirNo ?? '' };
 }

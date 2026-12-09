@@ -9,7 +9,7 @@ import { SIFIRLAMA_SURE_MS, sifirlamaKapsami, sifirlamaSureIletisi, sifirlamaOze
 import { imzaGecerliMi, izniCoz, parmakIzi, sifirlamaDogrulamaAnahtari, sifirlamaIstekMetni, yeniSifirlamaIstegi } from './sifirlama-izni.ts';
 import {
   kurulumKimliginiOku, sifirlamaIsteginiKilitle, sifirlamaIsteginiKullan, sifirlamaIstegiYaz,
-  denemeIsaretiniKaldir, denemeIsaretiniKaldirTarihle, sifirdanBaslat, sifirlamaSayilariniOku, denemeIsaretle, denemeIsaretiKalkmaAniniOku, denemeIsaretliKimlikleriOku, denemeIsaretleTarihle, temizlikTarihSayisiniOku, temizlikAdaylariniOku, temizlikEtkisiniOku, veriyiTemizle, type TemizlikKapsamSatiri,
+  denemeIsaretiniDevret as denemeIsaretiniDevretOku, denemeIsaretiniKaldir, denemeIsaretiniKaldirTarihle, sifirdanBaslat, sifirlamaSayilariniOku, denemeIsaretle, denemeIsaretiKalkmaAniniOku, denemeIsaretliKimlikleriOku, denemeIsaretleTarihle, temizlikTarihSayisiniOku, temizlikAdaylariniOku, temizlikEtkisiniOku, veriyiTemizle, type TemizlikKapsamSatiri,
 } from './sorgular.ts';
 import { yedekOrtaminiKur } from './yedek-dizini.ts';
 import { yedekleriListele } from './yedek.ts';
@@ -117,6 +117,11 @@ export async function veriTemizle(
 // Liste gizleme (3395 madde 2): üretim emri, sipariş ve malzeme listeleri işaretli kökleri göstermez. İşaret kalkınca kayıt döner.
 export function denemeIsaretliKimlikler(db: Db, tur: TemizlikTuru): Promise<number[]> {
   return denemeIsaretliKimlikleriOku(db, tur);
+}
+
+// 4322 Risk n2: kaynağı deneme işaretli olan türetilmiş kayıt da işaretli doğar (kaynak temizlenirken onu kilitlemez, listede gizlenir).
+export function denemeIsaretiniDevret(db: Db, tur: TemizlikTuru, kaynak: number, yeni: number): Promise<boolean> {
+  return denemeIsaretiniDevretOku(db, tur, kaynak, yeni);
 }
 
 // Türde son işaret kalkma anı (yoksa null): önbellekli liste bu andan eski "değişenler" okumasını tam okumaya çevirir.

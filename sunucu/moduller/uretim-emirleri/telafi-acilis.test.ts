@@ -125,7 +125,10 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     const [t, kay] = [await emir(a.uretimEmriId), await emir(k)];
     assert.deepEqual([t.tur, t.kaynak, t.adet, t.teslim, t.oncelik, t.revizyon, t.proje, t.ust], ['telafi', k, 5, '2027-03-05', 2, kay.revizyon, null, null]);
     const sonra = await durum(c.okur, k);
-    assert.deepEqual([sonra.onceki, sonra.onerilen, sonra.telafiler.map((x) => [x.id, x.adet])], [5, 0, [[a.uretimEmriId, 5]]]);
+    assert.deepEqual([sonra.onceki, sonra.onerilen, sonra.telafiler.map((x) => [x.id, x.adet]), sonra.telafiKaynagi], [5, 0, [[a.uretimEmriId, 5]], null]);
+    // Telafi emrinin sayfası kaynağını okur; telafinin kendi hurdası kendi telafisine sayılır.
+    const td = await durum(c.okur, a.uretimEmriId);
+    assert.deepEqual([td.kaynak.id, td.telafiKaynagi?.id, td.onerilen], [a.uretimEmriId, k, 0]);
   });
 
   test('UE-TF-2: önerilenden fazla adet onaysız 409 (alan fazlaOnay), onayla geçer; aynı istek kimliği tek emir açar', async () => {
@@ -167,6 +170,52 @@ describe('4322 telafi emri açılışı (gerçek PostgreSQL)', () => {
     const r = await istek(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 1, teslim: null });
     assert.equal(r.statusCode, 409, r.body);
     assert.equal(r.json<{ mesaj: string }>().mesaj, TELAFI_IPTAL);
+  });
+
+  test('Risk x2: siparişe bağlı kaynağın telafisi aynı kalemin emri olur; kalem miktarı ve parti listesi değişmez', async () => {
+    const k = await kaynakEmir();
+    const urun = (await o().sahip.tek<{ no: number }>('SELECT malzeme_no AS no FROM uretim_emri WHERE id = $1', [k]))!.no;
+    const tek = async (sql: string, p: unknown[]): Promise<number> => (await o().sahip.tek<{ id: number }>(sql, p))!.id;
+    const firma = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Firma', 'musteri', $1) RETURNING id", [yoneticiId]);
+    const siparis = await tek(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ('ORN-SS-TF', 'onayli', $1, '2026-12-01', '2027-03-10', 20, $2, $2, '2026-12-01T08:00:00Z') RETURNING id`, [firma, yoneticiId]);
+    const satir = await tek('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 20, 5) RETURNING id', [siparis, urun]);
+    // Siparişe bağlı emir o siparişin projesindedir (SIPARIS_SATIRI_PROJESIZ); telafi ikisini de devralır.
+    const proje = await tek("INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('ORN.TF', 'Deneme proje', $1) RETURNING id", [yoneticiId]);
+    await o().sahip.sorgu('INSERT INTO projeler_proje_siparis (proje_id, siparis_id, ana, ekleyen_id) VALUES ($1, $2, true, $3)', [proje, siparis, yoneticiId]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2, proje_id = $3 WHERE id = $1', [k, satir, proje]);
+    await hatali(k, 5, 'hurda');
+    await o().sahip.sorgu("INSERT INTO siparisler_siparis_satiri_parti (satir_id, sira, emir_turu, adet) VALUES ($1, 1, 'stok', 20)", [satir]);
+    const partiler = () => o().sahip.sorgu('SELECT * FROM siparisler_siparis_satiri_parti WHERE satir_id = $1 ORDER BY id', [satir]);
+    const once = await partiler();
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 5, teslim: null });
+    const akis = await tamam<{ kalemler: { id: number; miktar: number; emirler: { id: number; adet: number }[] }[] }>(c.yazan, 'GET', `/akis/siparisler/${siparis}`);
+    const kalem = akis.kalemler.find((x) => x.id === satir)!;
+    assert.deepEqual([kalem.miktar, kalem.emirler.map((e) => [e.id, e.adet])], [20, [[k, 20], [a.uretimEmriId, 5]]]);
+    assert.equal(once.length, 1);
+    assert.deepEqual([(await emir(a.uretimEmriId)).proje], [proje]);
+    assert.deepEqual(await partiler(), once);
+    assert.equal((await o().sahip.tek<{ miktar: string }>('SELECT miktar FROM siparisler_siparis_satiri WHERE id = $1', [satir]))!.miktar, '20.000');
+  });
+
+  test('Risk n2: deneme işaretli kaynağın telafisi işaretli doğar; kaynağın temizlik etkisi işaretsiz emir kilidi taşımaz', async () => {
+    const k = await kaynakEmir();
+    await hatali(k, 2, 'red');
+    await o().sahip.sorgu("INSERT INTO ayarlar_deneme_isareti (tur, kimlik, isaretleyen_id) VALUES ('uretim_emri', $1, $2)", [k, yoneticiId]);
+    const a = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${k}/telafi-ac`, { adet: 2, teslim: null });
+    const isaretli = await o().sahip.sorgu<{ kimlik: string }>("SELECT kimlik FROM ayarlar_deneme_isareti WHERE tur = 'uretim_emri' AND kimlik IN ($1, $2) ORDER BY kimlik", [k, a.uretimEmriId]);
+    assert.deepEqual(isaretli.map((x) => Number(x.kimlik)), [k, a.uretimEmriId]);
+    const etki = await tamam<{ kokler: { kimlik: number; kilitler: string[]; tablolar: Record<string, number> }[] }>(
+      c.yazan, 'GET', `/veri-temizleme/etki?secim=uretim_emri:${k}`);
+    const kok = etki.kokler.find((x) => x.kimlik === k)!;
+    assert.ok(!kok.kilitler.some((x) => x.startsWith('İşaretsiz üretim emri')), JSON.stringify(kok.kilitler));
+    assert.equal(kok.tablolar['uretim_emri'], 2, JSON.stringify(kok.tablolar));
+    // İşaretsiz kaynağın telafisi işaretsiz kalır.
+    const g = await kaynakEmir();
+    await hatali(g, 1, 'hurda');
+    const t = await tamam<TelafiAcCevabi>(c.yazan, 'POST', `/adimli-emirler/${g}/telafi-ac`, { adet: 1, teslim: null });
+    assert.equal((await o().sahip.sorgu("SELECT 1 FROM ayarlar_deneme_isareti WHERE tur = 'uretim_emri' AND kimlik = $1", [t.uretimEmriId])).length, 0);
   });
 
   test('Risk n1: telafi bölünürse kol telafi türünde ve aynı kaynakla açılır', async () => {
