@@ -67,7 +67,7 @@ export function EmirDersSeridi({ emirId, gecmisAc }: { emirId: number; gecmisAc?
             ))}
           </ul>
         )}
-        {veri.bilgiSayisi > 0 && <small>{`${String(veri.bilgiSayisi)} bilgi notu Parça geçmişi sekmesinde.`}</small>}
+        {veri.bilgiSayisi > 0 && <p><small>{`${String(veri.bilgiSayisi)} bilgi notu Parça geçmişi sekmesinde.`}</small></p>}
         {hata !== null && <p role="alert">{hata}</p>}
       </Bant>
     </section>
@@ -101,12 +101,13 @@ export function AcilisDersSeridi({ dersler }: { dersler: AcilisDersleri }) {
   return (
     <section aria-label="Önceki üretimden notlar">
       <Bant ton={eksik > 0 ? 'uyari' : 'bilgi'} baslik={notSayisi(toplam)}>
+        {uygulanmali.length > 0 && <p>Okuduğunuz notu işaretleyin; işaretli not açılan emirde okundu olarak yazılır.</p>}
         {uygulanmali.map((d) => (
           <IsaretKutusu key={d.id} etiket={`${dersBasligi(d)}: ${d.metin}`} checked={secili.has(d.id)}
             onChange={(o) => { degistir(d.id, o.target.checked); }} />
         ))}
-        {eksik > 0 && <small>İşaretlenmeyen not emri durdurmaz; emir sayfasında okunmamış uyarısı olarak kalır.</small>}
-        {bilgiSayisi > 0 && <small>{`${String(bilgiSayisi)} bilgi notu emrin Parça geçmişi sekmesinde.`}</small>}
+        {eksik > 0 && <p><small>İşaretlenmeyen not emri durdurmaz; emir sayfasında okunmamış uyarısı olarak kalır.</small></p>}
+        {bilgiSayisi > 0 && <p><small>{`${String(bilgiSayisi)} bilgi notu emrin Parça geçmişi sekmesinde.`}</small></p>}
       </Bant>
     </section>
   );
