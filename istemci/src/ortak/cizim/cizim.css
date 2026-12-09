@@ -87,7 +87,7 @@
 
 /* Tanı katmanı (Çizim stüdyosu): bölge sınıfına göre renk. */
 .tc-ay5-z-dim { --z: var(--run); } .tc-ay5-z-table { --z: var(--hold); } .tc-ay5-z-border { --z: var(--muted); }
-.tc-ay5-z-notes { --z: var(--grafik-2); } .tc-ay5-z-prose { --z: var(--grafik); } .tc-ay5-z-stack { --z: var(--muted); } .tc-ay5-z-none { --z: var(--stop); }
+.tc-ay5-z-notes { --z: var(--grafik-2); } .tc-ay5-z-prose { --z: var(--grafik); } .tc-ay5-z-stack { --z: var(--muted); } .tc-ay5-z-sinif { --z: var(--grafik-3); } .tc-ay5-z-none { --z: var(--stop); }
 .tc-ay5-z-zones { --z: var(--hold); } .tc-ay5-z-ocr { --z: var(--done); }
 .tc-ay5-tani-yazi { fill: none; stroke: var(--z); stroke-width: 1.5px; vector-effect: non-scaling-stroke; opacity: .9; }
 .tc-ay5-tani-ocr { stroke-dasharray: 5 3; }
