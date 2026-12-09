@@ -97,6 +97,10 @@ describe('revizyon', () => {
     assert.equal(onayaHazirMi([{ ...tam, ayar: false, ayarDk: null }]), null);
     assert.match(onayaHazirMi([{ ...tam, ayarSuresiDk: null }]) ?? '', /hazırlık süresi/);
     assert.doesNotMatch(onayaHazirMi([{ ...tam, birimSureDk: null }]) ?? '', /ayar/, 'eski "ayar" adı iletide kalmaz');
+    // 4298: dış kontrol adımı süresiz onaya gider; işaretsiz aynı adım süre ister.
+    const disKontrol = { ...tam, kaynakAktif: null, adaylarAktif: [], ayarSuresiDk: null, birimSureDk: null, terminGun: 2 };
+    assert.equal(onayaHazirMi([{ ...disKontrol, kontrolDisi: true }]), null);
+    assert.match(onayaHazirMi([disKontrol]) ?? '', /işlem süresi/);
   });
 
   test('ROT-4: onaya hazırlık bütün sorunları sırasıyla toplar; ileti tek sorunda aynı kalır, uzun listede ilk on yazılır', () => {
@@ -183,6 +187,20 @@ describe('revizyon', () => {
     assert.equal(taslakDenetle([fason], { urunId: 99, taslaktakiOpNolari: [] }), null);
     assert.equal(taslakDenetle([{ ...fason, birimSureDk: 2 }], { urunId: 99, taslaktakiOpNolari: [] })?.alan, 'adimlar.0.ayarSuresiDk');
     assert.equal(taslakDenetle([adim({ terminGun: 7 })], { urunId: 99, taslaktakiOpNolari: [] })?.alan, 'adimlar.0.terminGun');
+  });
+
+  test('4298: dış kontrol adımı kaynaksız, süresiz, adaysız ve tek; günü isteğe bağlı', () => {
+    const b = { urunId: 99, taslaktakiOpNolari: [] };
+    const dk = adim({ kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: 2, kontrolDisi: true });
+    assert.equal(taslakDenetle([dk], b), null);
+    assert.equal(taslakDenetle([{ ...dk, terminGun: null }], b), null);
+    assert.equal(taslakDenetle([{ ...dk, kaynak: { tur: 'istasyon', id: 3 } }], b)?.alan, 'adimlar.0.kaynak');
+    assert.equal(taslakDenetle([{ ...dk, kaynak: { tur: 'fason', id: null } }], b)?.alan, 'adimlar.0.kaynak');
+    assert.equal(taslakDenetle([{ ...dk, birimSureDk: 2 }], b)?.alan, 'adimlar.0.ayarSuresiDk');
+    assert.equal(taslakDenetle([{ ...dk, ayarSuresiDk: 0 }], b)?.alan, 'adimlar.0.ayarSuresiDk');
+    assert.equal(taslakDenetle([{ ...dk, adaylar: [{ kaynak: { tur: 'makine' as const, id: 2 } }] }], b)?.alan, 'adimlar.0.adaylar');
+    assert.equal(taslakDenetle([{ ...dk, makineKullanimi: 'paralel' }], b)?.alan, 'adimlar.0.makineKullanimi');
+    assert.equal(taslakDenetle([{ ...dk, kontrolDisi: false }], b)?.alan, 'adimlar.0.terminGun');
   });
 
   test('RT-69: fason adımda aday makine ya da kişi ve paralel bölme reddedilir; makine adımında ikisi de geçer', () => {

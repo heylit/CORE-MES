@@ -418,6 +418,8 @@ export interface AdimSatiri {
   ilkParca: IlkParcaSecimi;
   kontrolTuru: FasonKontrol;
   muayeneSuresiSaat: string | null;
+  // 4298: fason sonrası kontrol dış adımı (GKK ya da kaynağında muayene tipi; kaynaksız, süresiz, takvim günlü). Fason sayılmaz.
+  kontrolDisi: boolean;
   // Hazırlık süresi (ayarSuresiDk) hazırlık ile ayarın toplamıdır; ayar süresi yalnız ayar işaretliyken vardır (1310 a).
   hazirlikDk: string | null;
   ayar: boolean;
@@ -466,7 +468,7 @@ export async function iceriklerOku(db: Db, revizyonIdleri: readonly number[]): P
             bagimlilik, devir_adedi AS "devirAdedi",
             fire_payi_yuzde AS "firePayiYuzde", makine_kullanimi AS "makineKullanimi", en_kucuk_parca AS "enKucukParca", cevrimde_parca AS "cevrimdeParca", giris_konum_id AS "girisKonumId", cikis_konum_id AS "cikisKonumId",
             yeniden_ayar AS "yenidenAyar", ilk_parca AS "ilkParca", kontrol_turu AS "kontrolTuru", muayene_suresi_saat AS "muayeneSuresiSaat", hazirlik_dk AS "hazirlikDk", ayar, ayar_dk AS "ayarDk",
-            d.dal, coalesce(d.birlesen, '{}') AS birlesen, d.adet_carpani AS "adetCarpani",
+            kontrol_disi AS "kontrolDisi", d.dal, coalesce(d.birlesen, '{}') AS birlesen, d.adet_carpani AS "adetCarpani",
             c.cikti_malzeme_id AS "ciktiMalzemeId", c.adim_id IS NOT NULL AS "ciktiYazili"
        FROM rota_adimi LEFT JOIN rota_adim_dali d ON d.adim_id = rota_adimi.id LEFT JOIN rota_adim_ciktisi c ON c.adim_id = rota_adimi.id
       WHERE revizyon_id = ANY($1::int[]) ORDER BY revizyon_id, sira`,
@@ -564,6 +566,7 @@ export interface AdimYazimi {
   ilkParca: IlkParcaSecimi;
   kontrolTuru: FasonKontrol;
   muayeneSuresiSaat: number | string | null;
+  kontrolDisi?: boolean;
   hazirlikDk: number | string | null;
   ayar: boolean;
   ayarDk: number | string | null;
@@ -584,11 +587,12 @@ export async function adimYaz(db: Db, revizyonId: number, malzemeId: number, a: 
   const satir = await db.tek<{ id: number }>(
     `INSERT INTO rota_adimi (revizyon_id, malzeme_id, op_no, sira, operasyon_tipi_id, ad, makine_id, kisi_id, fason_firma_id, ayar_suresi_dk,
                              birim_sure_dk, termin_gun, bagimlilik, devir_adedi, fire_payi_yuzde, makine_kullanimi, en_kucuk_parca, yeniden_ayar,
-                             islem_suresi_dk, degisim_suresi_dk, istasyon_id, ilk_parca, hazirlik_dk, ayar, ayar_dk, fason_firmasiz, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, giris_konum_id, cikis_konum_id)
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32) RETURNING id`,
+                             islem_suresi_dk, degisim_suresi_dk, istasyon_id, ilk_parca, hazirlik_dk, ayar, ayar_dk, fason_firmasiz, operasyon_id, kontrol_turu, muayene_suresi_saat, cevrimde_parca, giris_konum_id, cikis_konum_id, kontrol_disi)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33) RETURNING id`,
     [revizyonId, malzemeId, a.opNo, a.sira, a.operasyonTipiId, a.ad, makineSutunu(a.kaynak), kisiSutunu(a.kaynak), fasonSutunu(a.kaynak),
       a.ayarSuresiDk, a.birimSureDk, a.terminGun, a.bagimlilik, a.devirAdedi, a.firePayiYuzde, a.makineKullanimi, a.enKucukParca, a.yenidenAyar,
-      a.islemSuresiDk, a.degisimSuresiDk, istasyonSutunu(a.kaynak), a.ilkParca, a.hazirlikDk, a.ayar, a.ayarDk, firmasizSutunu(a.kaynak), a.operasyonId, a.kontrolTuru, a.muayeneSuresiSaat, a.cevrimdeParca, a.girisKonumId ?? null, a.cikisKonumId ?? null],
+      a.islemSuresiDk, a.degisimSuresiDk, istasyonSutunu(a.kaynak), a.ilkParca, a.hazirlikDk, a.ayar, a.ayarDk, firmasizSutunu(a.kaynak), a.operasyonId, a.kontrolTuru, a.muayeneSuresiSaat, a.cevrimdeParca, a.girisKonumId ?? null, a.cikisKonumId ?? null,
+      a.kontrolDisi ?? false],
   );
   const adimId = satir!.id;
   if (a.adaylar.length) {

@@ -50,6 +50,14 @@ export const PARTI_EN_COK = 8;
 export const partiGovdesi = z.object({ emirTuru: z.enum(EMIR_TURLERI), adet: miktarSemasi, rotaId: z.number().int().positive().max(2147483647).nullish().transform((r) => r ?? null) });
 export const partiListesiSemasi = z.array(partiGovdesi).max(PARTI_EN_COK, `Kalemde en çok ${PARTI_EN_COK} parti olabilir.`);
 
+// 4323 a: kalem farklı günlerde teslim edilebilir (teslim takvimi: adet + termin, kartın biriminde). Boş ya da verilmemiş liste tek
+// termin demektir (eski kalemler de öyle okunur). id kayıtlı satırdır (cevaptaki id): emre bağlı kalemde satır kimlikle yerinde yazılır,
+// böylece araya ekleme ya da silme emrin bağını başka satıra kaydırmaz; id'siz satır yenidir. Takvim verilmezse dokunulmaz.
+export const TAKVIM_EN_COK = 50;
+export const teslimTakvimiSatiri = z.object({ id: z.number().int().positive().max(2147483647).optional(), adet: miktarSemasi, termin: tarihSemasi });
+export const teslimTakvimiSemasi = z.array(teslimTakvimiSatiri).max(TAKVIM_EN_COK, `Kalemde en çok ${TAKVIM_EN_COK} teslim satırı olabilir.`)
+  .refine((l) => { const idler = l.flatMap((t) => (t.id === undefined ? [] : [t.id])); return new Set(idler).size === idler.length; }, 'Aynı teslim satırı iki kez yazılamaz.');
+
 // 3429-3 F (kart 3429 a): kalem nasıl karşılanır. Onayda yalnız "uret" kalemi emir açar; "stok" depodan ayrılır, "satin-al" satın
 // alınır. Verilmezse "uret" (bugünkü davranış).
 export const KARSILAMA_YOLLARI = ['uret', 'stok', 'satin-al'] as const;
@@ -68,6 +76,7 @@ export const siparisSatiriGovdesi = z.object({
   // 3438 a: kart ailesinin yürürlükteki revizyonu değilse yeni kalemde zorunlu (sunucu denetler); yürürlükteki kartta yok sayılır.
   eskiRevizyonGerekcesi: istege(300).optional(),
   partiler: partiListesiSemasi.optional(),
+  teslimTakvimi: teslimTakvimiSemasi.optional(),
   karsilama: z.enum(KARSILAMA_YOLLARI).optional(),
   // 3996 a: tanımlı sipariş birimi seçildiyse miktar ve birim fiyat o birimdedir; sunucu kartın birimine çevirir (partiler kartın
   // birimindedir). Boşsa miktar ve fiyat kartın birimindedir (bugünkü davranış).
@@ -166,6 +175,8 @@ export const siparisSatiriSemasi = z.object({
   aciklama: z.string().nullable(),
   // Kaydedilmiş partiler; boşsa kalem tek seri partidir.
   partiler: z.array(z.object({ id: z.number().int(), emirTuru: z.enum(EMIR_TURLERI), adet: ondalikMetinSemasi, rotaId: z.number().int().nullable() })),
+  // 4323 a: kaydedilmiş teslim takvimi, sırasıyla; boşsa kalem tek terminlidir. Alanı taşımayan cevap (eski sabit cevaplar) takvimsiz sayılır; sunucu her zaman yazar.
+  teslimTakvimi: z.array(z.object({ id: z.number().int(), sira: z.number().int(), adet: ondalikMetinSemasi, termin: tarihSemasi })).optional(),
   karsilama: z.enum(KARSILAMA_YOLLARI),
   // SIP-19 (3254 a): kaleme üretim emri bağlı; onayı geri alınmış siparişte bu kalemde yalnız termin değişir.
   emreBagli: z.boolean(),

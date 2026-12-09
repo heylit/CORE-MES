@@ -20,7 +20,6 @@ export interface PatlamisSatir { d: OnizlemeDugumu; a: Adim; bekler: string | nu
 const sayiMi = (v: string | null | undefined) => (v === null || v === undefined ? null : Number(v));
 const dk = (v: string | null | undefined) => { const n = sayiMi(v); return n === null ? YOK : sayi(n); };
 const kodu = (m: { stokKodu: string | null; ad: string }) => m.stokKodu ?? m.ad;
-const KONTROL = { gkk: 'GKK', kaynakta: 'Kaynakta', kontrolsuz: 'Kontrolsüz' } as const;
 const EKIPMAN = { aparat: 'Aparat', olcu_aleti: 'Ölçü aleti', takim: 'Takım' } as const;
 
 function girdiMetni(a: Adim, dugumler: readonly OnizlemeDugumu[]): string {
@@ -90,7 +89,8 @@ function sutunlar(dugumler: readonly OnizlemeDugumu[], k: Anahtar): Sutun<Patlam
     sayiSutunu('cikan', 'Çıkan', (s) => sayiMi(s.a.cikanAdet?.[k]), 'Adımın kendi firesinden sonra kalan sağlam parça'),
     sayiSutunu('fire', 'Fire payı %', (s) => sayiMi(s.a.ayrinti?.firePayiYuzde)),
     sayiSutunu('cevrim', 'Çevrimde parça', (s) => s.a.ayrinti?.cevrimdeParca ?? null),
-    metin('kontrol', 'Fason kontrol', (s) => (s.a.ayrinti && s.a.ayrinti.terminGun !== null ? KONTROL[s.a.ayrinti.kontrolTuru] : null)),
+    // 4298: fason arkasındaki kontrol ayrı adımdır; sütun dış kontrol adımını ve bekleme gününü gösterir.
+    metin('kontrol', 'Dış kontrol', (s) => (s.a.ayrinti?.kontrolDisi === true ? `Bekleme ${s.a.ayrinti.terminGun === null ? 'varsayılan' : `${String(s.a.ayrinti.terminGun)} gün`}` : null)),
     metin('ilk', 'İlk parça', (s) => (s.a.ayrinti === null ? null : s.a.ayrinti.ilkParca === 'her_kurulum' ? 'Her kurulumda' : 'Yok')),
     metin('ekipman', 'Ekipman', (s) => ekipmanMetni(s.a) || null),
     metin('talimat', 'Talimat', (s) => talimatMetni(s.a)),

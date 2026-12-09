@@ -31,6 +31,8 @@ export interface RotaAdimi {
   // Fason adım: işi yapan finans firması ve takvim günü termini. Plan fason adımı henüz yerleştirmez (F10).
   // fason doluysa adım fasondadır; firmaId null: firma seçilmedi (2681). Fason olup olmadığı yalnız bu alandan okunur (Mimar K2).
   fason: { firmaId: number | null; terminGun: number | null } | null;
+  // 4298: fason sonrası kontrol dış adımı (kaynaksız, takvim günlü); fason değildir. null: değil.
+  kontrolDisi: { terminGun: number | null } | null;
   ayarSuresiDk: OndalikMetin | null;
   birimSureDk: OndalikMetin | null;
   bagimlilik: Bagimlilik;
@@ -116,6 +118,7 @@ function revizyonKur(r: RevizyonSatiri, icerik: Icerik, talimatlar: ReadonlyMap<
       opNo: a.opNo, operasyonId: a.operasyonId, sira: a.sira, operasyonTipiId: a.operasyonTipiId, ad: a.ad,
       kaynak: a.kaynak === null || a.kaynak.tur === 'fason' ? null : (a.kaynak as Kaynak),
       fason: a.kaynak?.tur === 'fason' ? { firmaId: a.kaynak.id, terminGun: a.terminGun } : null,
+      kontrolDisi: a.kontrolDisi ? { terminGun: a.terminGun } : null,
       ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, firePayiYuzde: a.firePayiYuzde,
       makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat,
       adaylar: (yazim[i]?.adaylar ?? []).map(({ kaynak, ayarSuresiDk, birimSureDk }) => ({ kaynak, ayarSuresiDk, birimSureDk })) as RotaAdimi['adaylar'],
@@ -154,6 +157,7 @@ export interface DurumRotaAdimi {
   ilkParca: IlkParcaSecimi;
   kontrolTuru: FasonKontrol;
   muayeneSuresiSaat: OndalikMetin | null;
+  kontrolDisi: boolean;
   adaylar: { kaynak: Kaynak; ayarSuresiDk: OndalikMetin | null; birimSureDk: OndalikMetin | null; islemSuresiDk: OndalikMetin | null; degisimSuresiDk: OndalikMetin | null }[];
   bilesenler: { malzemeId: number; miktar: OndalikMetin; fireYuzde: OndalikMetin }[];
   yanUrunler: { malzemeId: number; miktar: OndalikMetin }[];
@@ -202,6 +206,7 @@ export async function durumRevizyonlari(db: Db, malzemeId: number | null = null,
         opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: a.kaynak, terminGun: a.terminGun, ayarSuresiDk: a.ayarSuresiDk,
         birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk, degisimSuresiDk: a.degisimSuresiDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi,
         firePayiYuzde: a.firePayiYuzde, makineKullanimi: a.makineKullanimi, enKucukParca: a.enKucukParca, cevrimdeParca: a.cevrimdeParca, yenidenAyar: a.yenidenAyar, ilkParca: a.ilkParca, kontrolTuru: a.kontrolTuru, muayeneSuresiSaat: a.muayeneSuresiSaat,
+        kontrolDisi: a.kontrolDisi,
         adaylar: icerik.adaylar.filter((x) => x.adimId === a.id)
           .map(({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk }) => ({ kaynak, ayarSuresiDk, birimSureDk, islemSuresiDk, degisimSuresiDk })),
         bilesenler: icerik.bilesenler.filter((x) => x.adimId === a.id).map(({ malzemeId, miktar, fireYuzde }) => ({ malzemeId, miktar, fireYuzde })),

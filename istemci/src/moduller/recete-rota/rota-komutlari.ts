@@ -92,6 +92,8 @@ function adim(a: Nesne): Nesne {
     ...(a['kontrolTuru'] === undefined ? {} : {
       kontrolTuru: secenek(a['kontrolTuru'], FASON_KONTROLLERI, 'fason kontrolü'), muayeneSuresiSaat: sayiVeyaBos(a['muayeneSuresiSaat'], 'muayene süresi'),
     }),
+    // 4298: dış kontrol seçimini taşımayan adımda alan gönderilmez: sunucu kayıtlı seçimi korur.
+    ...(a['kontrolDisi'] === undefined ? {} : { kontrolDisi: a['kontrolDisi'] === true }),
     ...(a['dal'] === undefined ? {} : { dal: a['dal'] === null ? null : dal(a['dal'], 'dal') }),
     ...(a['birlesen'] === undefined ? {} : { birlesen: dallar(a['birlesen']) }),
     ...(a['adetCarpani'] === undefined ? {} : { adetCarpani: tamSayiVeyaBos(a['adetCarpani'], 'adet çarpanı') }),

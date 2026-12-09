@@ -20,8 +20,10 @@ async function oneriler(db: Db, satirlar: readonly SiparisSatiriOzeti[]): Promis
   }
   return emirler.flatMap((e) => {
     const k = satir.get(e.siparisSatiriId);
-    if (k === undefined || !terminOnerisiVarMi(e, k.termin, kararlar.get(e.id) ?? new Set())) return [];
-    return [{ emirId: e.id, emirNo: e.emirNo, siparisSatiriId: e.siparisSatiriId, kalemSira: k.sira, teslim: e.teslim, termin: k.termin, baslamis: e.baslamis, surum: e.surum }];
+    // 4323 a: takvim satırına bağlı parti satırın terminiyle karşılaştırılır (başlamış parti kaymaz, öneri kalan farkı gösterir).
+    const termin = k?.teslimTakvimi.find((t) => t.id === e.siparisTakvimId)?.termin ?? k?.termin;
+    if (k === undefined || termin === undefined || !terminOnerisiVarMi(e, termin, kararlar.get(e.id) ?? new Set())) return [];
+    return [{ emirId: e.id, emirNo: e.emirNo, siparisSatiriId: e.siparisSatiriId, kalemSira: k.sira, teslim: e.teslim, termin, baslamis: e.baslamis, surum: e.surum }];
   });
 }
 

@@ -12,8 +12,8 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  PROJE_KODU_KULLANILIYOR, ROTA_BEKLIYOR_PLANLANMAZ, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduOnerisi,
-  rotaBekliyorIhlali, yenidenEsle, yetkiEksikIletisi,
+  PROJE_KODU_KULLANILIYOR, ROTA_BEKLIYOR_PLANLANMAZ, TAKVIM_ADET_TAM_DEGIL, TAKVIM_COK_SATIR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri,
+  projeKoduOnerisi, rotaBekliyorIhlali, takvimDagitimi, takvimDagitimUyarisi, yenidenEsle, yetkiEksikIletisi,
 } from './siparis-acilisi-kurallar.ts';
 
 // 3272: sipariş onayında proje ve emirler kendiliğinden açılır. Veriler uydurmadır (ORN- kodlu).
@@ -65,6 +65,27 @@ describe('UE-SA kuralları (saf)', () => {
     for (const d of [{ acilisKaynagi: null }, { durum: 'planli' }, { arsiv: true }, { tedarikVar: true }, { stokVar: true }, { altVar: true }]) {
       assert.equal(dokunulmamisMi({ ...e, ...d }), false, JSON.stringify(d));
     }
+  });
+
+  test('UE-SA-08 (4323 a): partisiz kalemin takvimi partiye taşınır; 2+ satır satır kadar parti (adet, termin, satır kimliği); tek satır ve partili eski kalem dağıtılmaz', () => {
+    const takvim = [{ id: 31, adet: '30', termin: '2027-01-10' }, { id: 32, adet: '60.000', termin: '2027-01-20' }];
+    const p = acilacakPartiler([
+      { id: 1, sira: 1, malzemeNo: 10, miktar: '90', termin: '2027-01-20', partiler: [], teslimTakvimi: takvim },
+      { id: 2, sira: 2, malzemeNo: 10, miktar: '90', termin: '2027-01-20', partiler: [{ id: 7, emirTuru: 'seri' as const, adet: '90' }], teslimTakvimi: takvim },
+    ], '2027-02-01', () => true);
+    assert.deepEqual(p.map((x) => [x.kalemId, x.teslim, x.takvim.length]), [[1, '2027-01-20', 2], [2, '2027-01-20', 0]]);
+    assert.deepEqual(takvimDagitimi(p[0]!.takvim), { partiler: [{ takvimId: 31, adet: 30, termin: '2027-01-10' }, { takvimId: 32, adet: 60, termin: '2027-01-20' }] });
+    assert.equal(takvimDagitimi(takvim.slice(0, 1)), null);
+    assert.equal(takvimDagitimi([]), null);
+  });
+
+  test('UE-SA-08 (4323 a): tam sayı olmayan adet ya da dağıtım sınırını aşan satır sayısı dağıtılamaz; uyarı kalemi, nedeni ve yolu söyler', () => {
+    assert.deepEqual(takvimDagitimi([{ id: 1, adet: '1.5', termin: '2027-01-10' }, { id: 2, adet: '1.5', termin: '2027-01-20' }]), { ihlal: TAKVIM_ADET_TAM_DEGIL });
+    const cok = Array.from({ length: 21 }, (_, i) => ({ id: i + 1, adet: '1', termin: '2027-01-10' }));
+    assert.deepEqual(takvimDagitimi(cok), { ihlal: TAKVIM_COK_SATIR });
+    const yirmi = takvimDagitimi(cok.slice(0, 20));
+    assert.equal(yirmi !== null && 'partiler' in yirmi ? yirmi.partiler.length : null, 20);
+    assert.equal(takvimDagitimUyarisi(2, 'Emrin adımı yok; önce adım ekleyin.'), "Kalem 2: teslim takvimi partileri açılamadı (Emrin adımı yok; önce adım ekleyin); emri Bölme'den dağıtın.");
   });
 
   test('UE-SA-04: rota bekleyen emir planlanmaz', () => {

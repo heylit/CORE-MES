@@ -164,6 +164,25 @@ export function kilitliKalemReddi(
   return null;
 }
 
+// 4323 a (Risk v1): açık emre bağlı teslim satırı silinmez ve adedi değişmez (parti emri o satırın adedidir); termini değişir, bağlı ve
+// başlamamış parti emri yeni termine kayar (3253 b). Takvimi gönderilmeyen kalemin takvimi yazılmaz, denetlenmez. İptal emre bağlı satırı
+// yabancı anahtar korur (aynı ileti, kisitKorumali).
+export const TAKVIM_BAGLI_SATIR = 'Bu teslim satırının emri açıldı; önce emirde değiştirin.';
+export function bagliTakvimReddi(
+  kayitli: readonly { id: number; satir_id: number; sira: number; adet: string }[], bagli: ReadonlySet<number>,
+  yeni: readonly { id?: number | undefined; teslimTakvimi?: readonly { id?: number | undefined; adet: string }[] | undefined }[],
+): { mesaj: string; alan: string } | null {
+  for (const r of kayitli) {
+    if (!bagli.has(r.id)) continue;
+    const i = yeni.findIndex((k) => k.id === r.satir_id);
+    const takvim = yeni[i]?.teslimTakvimi;
+    if (takvim === undefined) continue;
+    const y = takvim.find((t) => t.id === r.id);
+    if (y === undefined || !sayiAyni(y.adet, r.adet)) return { mesaj: TAKVIM_BAGLI_SATIR, alan: `satirlar.${String(i)}.teslimTakvimi.${String(r.sira - 1)}` };
+  }
+  return null;
+}
+
 // SIP-4 a: yanlış yıl girişini yakalayan makul aralık (bugün sunucudan, tesis günü). Geç girilen eski sipariş için iki yıl geri,
 // önceden alınan sipariş için bir yıl ileri; termin sipariş tarihinden en çok beş yıl sonra (VARSAYIM: çerçeve sözleşmesi bu kadar uzun).
 export const SIPARIS_TARIHI_ARALIK_DISI = 'Sipariş tarihi bugünden en çok iki yıl önce, en çok bir yıl sonra olabilir.';
