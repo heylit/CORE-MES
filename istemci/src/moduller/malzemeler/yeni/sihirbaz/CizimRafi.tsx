@@ -60,7 +60,7 @@ export function CizimRafi({ serit = false }: { serit?: boolean }) {
           elleYaz={(a, elle) => { cizimlerYaz((l) => l.map((x) => (x.anahtar === a ? { ...x, elle } : x))); }} kartHedefi={kartHedefi}
         />
       ))}
-      {!kayitli && <p className="tc-my-cz-not">Kayıtta kartın teknik resim no ve revizyonuyla ({hedefMetni(kartHedefi)}) Çizim Merkezi'ne gider; dosyada "Düzenle" ile değiştirilebilir. Teknik resim hemen yayında olur, 3B model taslak girer. Sayfa yenilenirse dosyalar yeniden seçilir.</p>}
+      {!kayitli && <p className="tc-my-cz-not">Kayıtta kartın teknik resim no ve revizyonuyla ({hedefMetni(kartHedefi)}) Çizim Merkezi'ne gider; dosyada "Düzenle" ile değiştirilebilir. Teknik resim ve 3B model hemen yayında olur. Sayfa yenilenirse dosyalar yeniden seçilir.</p>}
     </section>
   );
 }
@@ -162,9 +162,10 @@ export function useCizimYukleme(s: Pick<Sihirbaz, 'taslak' | 'kartlar' | 'ciziml
     yaz({ durum: 'gidiyor', oran: 0 });
     void (async () => {
       try {
-        const { cevap, kareHatasi } = await malzemeBelgesiYukle(no, bekleyen.dosya, { tur: bekleyen.tur, resimNo, antetRev: rev }, (oran) => { yaz({ oran }); });
-        const belge = cevap.belgeler.filter((x) => x.tur === bekleyen.tur).reduce<{ id: number } | null>((e, x) => (e === null || x.id > e.id ? x : e), null);
-        yaz({ durum: bekleyen.tur === 'teknik-resim' ? 'yayinda' : 'taslak', oran: 1, belgeId: belge?.id ?? null });
+        const { cevap, kareHatasi } = await malzemeBelgesiYukle(no, bekleyen.dosya, { tur: bekleyen.tur, resimNo, antetRev: rev, acilis: true }, (oran) => { yaz({ oran }); });
+        const belge = cevap.belgeler.filter((x) => x.tur === bekleyen.tur).reduce<(typeof cevap.belgeler)[number] | null>((e, x) => (e === null || x.id > e.id ? x : e), null);
+        // Sunucunun verdiği durum: ECO kapısındaki teknik resim ya da kartın yayında modeli varken gelen 3B model taslak kalır.
+        yaz({ durum: belge?.revizyonlar.some((r) => r.durum === 'yayinda') ? 'yayinda' : 'taslak', oran: 1, belgeId: belge?.id ?? null });
         if (kareHatasi !== null) bildir(kareHatasi);
       } catch (e) {
         yaz({ durum: 'hata', hata: e instanceof DosyaHatasi ? e.message : hataIletisi(e, 'Dosya Çizim Merkezi\'ne gönderilemedi; kart kaydedildi.') });

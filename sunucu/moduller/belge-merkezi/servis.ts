@@ -525,9 +525,17 @@ export async function malzemeBelgeEkle(
   const id = await sorgular.belgeEkle(db, { ad: g.ad.trim(), tur: g.tur, aciklama: null, resimNo, kisiId: kullanici.id });
   const revizyonId = await revizyonYaz(db, kullanici, { id, tur: g.tur }, g, denetimEki);
   const yayinlanir = await teknikResimKapisi(db, [no], g.tur, { id: revizyonId, sira: 1 }, true);
-  if (yayinlanir && malzemedenYayinda(g.tur)) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
+  if (yayinlanir && (malzemedenYayinda(g.tur) || await acilistaModelYayinda(db, no, g))) await kisitKorumali(BELGE_ISLETILERI, () => sorgular.revizyonYayinla(db, id, revizyonId, kullanici.id));
   await bagYaz(db, kullanici, id, 'malzemeler', no);
   return malzemeBelgeleri(db, no);
+}
+
+// 4343 a: malzeme açılışında (çizim rafı) yüklenen STEP, teknik resim gibi yayına girer; yalnız malzemenin hiç 3B modeli yoksa (taslak dahil;
+// yeni belge bu denetimden sonra bağlanır): açılış işareti istemcinin beyanıdır, sonradan eklenen modeli ilk model diye yayına alamaz ve
+// yürürlükteki bir modelin yerine geçemez (Risk n1). Sonradan eklenen 3B model ve 3D Atölyesi taslak kalır (3028 b).
+async function acilistaModelYayinda(db: Db, no: number, g: Pick<MalzemeBelgeEkleGovdesi, 'tur' | 'acilis'>): Promise<boolean> {
+  if (g.acilis !== true || g.tur !== '3b-model') return false;
+  return (await sorgular.malzemeninBelgeRevizyonlari(db, no, '3b-model')).length === 0;
 }
 
 export async function malzemeRevizyonEkle(
