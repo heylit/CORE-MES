@@ -1930,6 +1930,25 @@ export function ihtiyacKaymasi(gerekenTarih: string | null, iz: IhtiyacIzi | und
   return Math.abs(gun) >= esikGun ? { gun, onceki: iz.onceki, zaman: iz.zaman } : null;
 }
 
+// 4321 a (D3): bildirim eşiği rozetle aynıdır (ayar boş = kapalı, eşik dahil, iki yön); malzeme başına günde bir (Risk k5).
+export function ihtiyacKaymaBildirimleri(
+  degisenler: readonly { malzemeNo: number; sonGereken: string; oncekiGereken: string; bugunBildirildi: boolean }[], esikGun: number | null,
+): { malzemeNo: number; gun: number; onceki: string; son: string }[] {
+  if (esikGun === null) return [];
+  return degisenler.flatMap((d) => {
+    const gun = gunFarki(d.oncekiGereken, d.sonGereken);
+    return d.bugunBildirildi || Math.abs(gun) < esikGun ? [] : [{ malzemeNo: d.malzemeNo, gun, onceki: d.oncekiGereken, son: d.sonGereken }];
+  });
+}
+const gunAyYil = (t: string): string => `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}`;
+export function ihtiyacKaymaMetni(malzeme: string, k: { gun: number; onceki: string; son: string }): { baslik: string; metin: string } {
+  const yon = k.gun > 0 ? 'ileri' : 'öne';
+  return {
+    baslik: `İhtiyaç tarihi ${Math.abs(k.gun)} gün ${yon} kaydı: ${malzeme}`,
+    metin: `Plan bu malzemeyi ${gunAyYil(k.onceki)} yerine ${gunAyYil(k.son)} tarihinde istiyor. ${k.gun > 0 ? 'Sipariş erken gelebilir; firmaya erteleme sorulabilir.' : 'Sipariş geç kalabilir.'}`,
+  };
+}
+
 export function terminTakibi(g: TerminTakipGirdisi): TerminTakipSatiri[] {
   const planlar = new Map(g.planlar.map((p) => [p.malzemeNo, p]));
   const elleler = new Map(g.elleTerminler.filter((t) => t.termin !== null).map((t) => [t.malzemeNo, t]));

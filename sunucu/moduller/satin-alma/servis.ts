@@ -57,7 +57,7 @@ import {
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
+import { SIPARIS_GRUBU_ILETILERI, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni } from './siparis-kurallar.ts';
@@ -3485,8 +3485,27 @@ export async function planIhtiyaclariniYaz(db: Db, l: readonly s.PlanIhtiyaciYaz
   const kartlar = await malzemeOzetleri(db, nolar);
   const yok = nolar.filter((n) => !kartlar.has(n));
   if (yok.length > 0) throw gecersiz(`${ILETILER.terminMalzemesiYok} (${yok.join(', ')})`);
-  await s.ihtiyacIziniYaz(db, l);
+  const degisenler = await s.ihtiyacIziniYaz(db, l);
   await s.planIhtiyaclariYaz(db, l);
+  await ihtiyacKaymasiniBildir(db, degisenler);
+}
+// 4321 a (D3): satın almacıya termin takibi, malzemenin açık talebinin sahibine Taleplerim; iki tür ayrıdır çünkü bildirim yolu alıcının
+// açabildiği ekran olmalı (BIL-6) ve talep sahibi termin takibini görmeyebilir. Bildirim kapalı olsa da gün işaretlenir (tekrar denenmez).
+async function ihtiyacKaymasiniBildir(db: Db, degisenler: readonly s.IhtiyacIziDegisimi[]): Promise<void> {
+  const kaymalar = ihtiyacKaymaBildirimleri(degisenler, await sistemAyariOku(db, 'satin-alma.ihtiyac-kayma-gun'));
+  if (kaymalar.length === 0) return;
+  const nolar = kaymalar.map((k) => k.malzemeNo);
+  const kartlar = await malzemeOzetleri(db, nolar);
+  const sahipler = await s.ihtiyacTalepSahipleri(db, nolar);
+  for (const k of kaymalar) {
+    const kart = kartlar.get(k.malzemeNo);
+    const { baslik, metin } = ihtiyacKaymaMetni(kart === undefined ? `#${k.malzemeNo}` : kart.ad ? `${kart.kod} ${kart.ad}` : kart.kod, k);
+    const kaynakKimlik = `${k.malzemeNo}:${k.son}`;
+    await bildirimGonder(db, { tur: 'satin-alma.ihtiyac-kaydi', baslik, metin, yol: '/satin-alma/siparisler?bolum=termin', kaynakKimlik });
+    const kisiler = sahipler.filter((x) => x.malzemeNo === k.malzemeNo).map((x) => x.kisiId);
+    if (kisiler.length > 0) await bildirimGonder(db, { tur: 'satin-alma.talep-ihtiyaci-kaydi', baslik, metin, yol: '/taleplerim', kaynakKimlik, kisiler });
+  }
+  await s.ihtiyacBildirildiIsaretle(db, nolar);
 }
 export async function tedarikIhtiyaclariniYaz(db: Db, ihtiyaclar: readonly { malzemeNo: number; gerekenTarih: string }[]): Promise<void> {
   const nolar = ihtiyaclar.map((i) => i.malzemeNo);

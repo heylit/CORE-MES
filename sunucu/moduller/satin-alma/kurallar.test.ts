@@ -9,6 +9,7 @@ import {
 import { birimFiyati, ondalikCarp, stokTutari, uygulananKgFiyati } from './kurallar.ts';
 import { bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikBol, sonAlisKgFiyati } from './kurallar.ts';
 import { kalemTerminEmriTuret } from './kurallar.ts';
+import { ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni } from './kurallar.ts';
 import { agirlikliGecikme, fasonKalani, sonDonusGecikmesi } from './kurallar.ts';
 import { fasonKalemReddi, fasonOnTalepAdaylari, hizliBagReddi, planDagilimi, planOnTalepAdaylari, satisBagReddi, uygulananKartReddi } from './kurallar.ts';
 import { onayKademesiReddi, onayKisisiIzleri, onayLimitRolleri, onayLimitleriDegistiMi, onayLimitiReddi } from './kurallar.ts';
@@ -1082,4 +1083,20 @@ test('3462 a kalemTerminEmriTuret: talep termini en erken, emir yalnız ortaksa;
     kalemler: [{ ihtiyacTarihi: null, uretimEmriId: null }, { ihtiyacTarihi: '2026-12-01', uretimEmriId: 5 }],
   });
   assert.deepEqual(kalemTerminEmriTuret([{}], { ihtiyacTarihi: null, uretimEmriId: null }).talep, { ihtiyacTarihi: null, uretimEmriId: null });
+});
+
+const kaymaDegisimi = (onceki: string, son: string, bugunBildirildi = false) => ({ malzemeNo: 1, oncekiGereken: onceki, sonGereken: son, bugunBildirildi });
+test('4321 D3: kayma bildirimi eşik dahil iki yönde; eşik altı, ayar boş ve bugün bildirilmiş malzeme yok', () => {
+  assert.deepEqual(ihtiyacKaymaBildirimleri([kaymaDegisimi('2099-03-01', '2099-03-04')], 3), [{ malzemeNo: 1, gun: 3, onceki: '2099-03-01', son: '2099-03-04' }]);
+  assert.deepEqual(ihtiyacKaymaBildirimleri([kaymaDegisimi('2099-03-04', '2099-03-01')], 3).map((x) => x.gun), [-3]);
+  assert.deepEqual(ihtiyacKaymaBildirimleri([kaymaDegisimi('2099-03-01', '2099-03-03'), kaymaDegisimi('2099-03-03', '2099-03-01')], 3), []);
+  assert.deepEqual(ihtiyacKaymaBildirimleri([kaymaDegisimi('2099-03-01', '2099-03-31')], null), []);
+  assert.deepEqual(ihtiyacKaymaBildirimleri([kaymaDegisimi('2099-03-01', '2099-03-31', true)], 3), []);
+});
+test('4321 D3: kayma bildirimi metni yön ve tarihleri gösterir', () => {
+  assert.deepEqual(ihtiyacKaymaMetni('ORN-MLZ-1', { gun: 10, onceki: '2099-03-01', son: '2099-03-11' }), {
+    baslik: 'İhtiyaç tarihi 10 gün ileri kaydı: ORN-MLZ-1',
+    metin: 'Plan bu malzemeyi 01.03.2099 yerine 11.03.2099 tarihinde istiyor. Sipariş erken gelebilir; firmaya erteleme sorulabilir.',
+  });
+  assert.equal(ihtiyacKaymaMetni('ORN-MLZ-1', { gun: -6, onceki: '2099-03-11', son: '2099-03-05' }).baslik, 'İhtiyaç tarihi 6 gün öne kaydı: ORN-MLZ-1');
 });
