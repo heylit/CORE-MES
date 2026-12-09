@@ -597,7 +597,7 @@ function ozet(e: UstEmirSatiri, kendi: readonly IsEmriSatiri[], ad: Adlar, altEm
     baslangic: e.baslangic, teslim: e.teslim, durum: ustKaydinGorunenDurumu(gorunenDurum(e.durum, kendi.some((i) => i.durum !== 'bekliyor')), partiBasladi), arsiv: e.arsiv,
     parti: { ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, altEmirIdleri, birlestigiEmirId: e.birlestigiEmirId, birlesmeOpNo: e.birlesmeOpNo },
     kaynakRotaRevizyonId: e.kaynakRotaRevizyonId, parcaRevizyonu: parcaRevizyonuOf(e), emirTuru: e.emirTuru, projeId: e.projeId, siparisSatiriId: e.siparisSatiriId,
-    teslimBagli: e.teslimBagli, siparisPartiId: e.siparisPartiId, rotaBekliyor: e.rotaBekliyor, adimSayisi: kendi.length, tamamAdim: kendi.filter((i) => i.durum === 'tamam').length,
+    teslimBagli: e.teslimBagli, siparisPartiId: e.siparisPartiId, siparisTakvimId: e.siparisTakvimId, rotaBekliyor: e.rotaBekliyor, adimSayisi: kendi.length, tamamAdim: kendi.filter((i) => i.durum === 'tamam').length,
     siradaki: sira === null ? null : {
       id: sira.id, opNo: sira.opNo, ad: sira.ad, durum: sira.durum, kaynak: kaynakAdi(ad, sira), istasyon: istasyonAdi(ad, sira.istasyonId),
     },

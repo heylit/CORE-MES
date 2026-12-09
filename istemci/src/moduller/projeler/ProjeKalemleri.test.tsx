@@ -50,7 +50,7 @@ const SIPARISLER = { siparisler: [{ id: 21, no: 'SS-2026-0021', firmaAd: 'ORN M�
 
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, ilk: Proje, kalemler: ProjeSiparisKalemleriCevabi = KALEMLER) {
+function sunucuKur(kullanici: Kullanici, ilk: Proje, kalemler: ProjeSiparisKalemleriCevabi = KALEMLER, emirler: AdimliListeCevabi = EMIRLER) {
   let p = ilk;
   const cagrilar: { yontem: string; yol: string; govde: unknown }[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
@@ -61,7 +61,7 @@ function sunucuKur(kullanici: Kullanici, ilk: Proje, kalemler: ProjeSiparisKalem
     if (yontem === 'GET' && yol === '/projeler/1') return json(200, p);
     if (yontem === 'GET' && yol === '/projeler/1/yonetim') return json(200, YONETIM);
     if (yontem === 'GET' && yol === '/projeler/1/siparis-kalemleri') return json(200, kalemler);
-    if (yontem === 'GET' && yol === '/adimli-emirler?projeId=1') return json(200, EMIRLER);
+    if (yontem === 'GET' && yol === '/adimli-emirler?projeId=1') return json(200, emirler);
     if (yontem === 'GET' && yol.startsWith('/projeler/siparis-secenekleri')) return json(200, SIPARISLER);
     if (yontem === 'POST' && (yol === '/projeler/1/siparisler/ekle' || yol === '/projeler/1/siparisler/22/cikar')) {
       p = { ...p, surum: p.surum + 1 };
@@ -104,6 +104,28 @@ describe('Projede sipariş kalemleri (3244)', () => {
     expect(await within(tablo).findByText('ORN-EMR-11')).toBeTruthy();
     expect(within(tablo).getAllByText('Teslim termin dışı')).toHaveLength(1);
     expect(within(tablo).getByText('Seri')).toBeTruthy();
+  });
+
+  it('4323 D4b: takvimli kalemin teslim satırları Termin sütununda; satıra bağlı parti satırın termininden ölçülür, bağsız farklı teslim işaretlenir', async () => {
+    const [k1] = KALEMLER.siparisler[0]!.kalemler;
+    const takvim = [{ id: 501, sira: 1, adet: '10.000', termin: '2026-11-05' }, { id: 502, sira: 2, adet: '90.000', termin: '2026-11-15' }];
+    const kalemler = { ...KALEMLER, siparisler: [{ ...KALEMLER.siparisler[0]!, kalemler: [{ ...k1!, partiler: [], takvim }] }] } satisfies ProjeSiparisKalemleriCevabi;
+    const emirler = { emirler: [
+      { ...emir(11, 'ORN-EMR-11', '2026-11-15'), siparisTakvimId: 502 },
+      { ...emir(12, 'ORN-EMR-12', '2026-11-05'), siparisTakvimId: 501 },
+      { ...emir(13, 'ORN-EMR-13', '2026-11-10'), siparisTakvimId: null },
+    ] } satisfies AdimliListeCevabi;
+    sunucuKur(YAZAR, proje({}), kalemler, emirler);
+    sar(<ProjeAyrinti />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Siparişler/ }));
+    const tablo = await screen.findByRole('table', { name: 'SS-2026-0021 kalemleri' });
+    expect(await within(tablo).findByText('2 teslim')).toBeTruthy();
+    expect(within(within(tablo).getByRole('list', { name: 'Kalem 1 teslim takvimi' })).getAllByRole('listitem').map((l) => l.textContent))
+      .toEqual(['1. 10 adet · 05.11.2026', '2. 90 adet · 15.11.2026']);
+    expect(await within(tablo).findByText('ORN-EMR-13')).toBeTruthy();
+    expect(within(tablo).getByText(/teslim 05\.11\.2026 · teslim satırı 1/)).toBeTruthy();
+    const disi = within(tablo).getAllByText('Teslim termin dışı');
+    expect(disi.map((r) => r.closest('li')?.textContent?.includes('ORN-EMR-13'))).toEqual([true]);
   });
 
   it('elle değişmiş bitiş "Siparişe bağla" ile termine bağlanır; okuyan bağlayamaz', async () => {

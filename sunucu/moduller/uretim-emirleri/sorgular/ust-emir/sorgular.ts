@@ -45,6 +45,8 @@ export interface UstEmirSatiri {
   parcaCizimRevizyonId: number | null;
   // 4282: partilere dağıtılmış ana emir; açık adımları çalışmaz, durumu partilerden gelir.
   ustKayit: boolean;
+  // 4323 a: partinin bağlı olduğu sipariş teslim takvimi satırı.
+  siparisTakvimId: number | null;
   surum: number;
 }
 
@@ -54,7 +56,7 @@ const UST = `e.id, e.emir_no AS "emirNo", e.parca_no AS "parcaNo", e.parca_ad AS
   ${NULLU_ISO('e.baslama')} AS baslama, ${NULLU_ISO('e.bitis')} AS bitis, e.saglam_adet AS "saglamAdet",
   e.ust_emir_id AS "ustEmirId", e.bolunme_sira AS "bolunmeSira", e.birlestigi_emir_id AS "birlestigiEmirId",
   e.birlesme_op_no AS "birlesmeOpNo", e.emir_turu AS "emirTuru", e.proje_id AS "projeId", e.siparis_satiri_id AS "siparisSatiriId",
-  e.teslim_bagli AS "teslimBagli", e.siparis_parti_id AS "siparisPartiId",
+  e.teslim_bagli AS "teslimBagli", e.siparis_parti_id AS "siparisPartiId", e.siparis_takvim_id AS "siparisTakvimId",
   e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor",
   e.parca_revizyon_kodu AS "parcaRevizyonKodu", e.parca_cizim_belge_id AS "parcaCizimBelgeId", e.parca_cizim_revizyon_id AS "parcaCizimRevizyonId", e.ust_kayit AS "ustKayit", e.surum`;
 

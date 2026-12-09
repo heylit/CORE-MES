@@ -799,6 +799,8 @@ export const adimliEmirOzeti = z.object({
   // İsteğe bağlı: sunucu her zaman yazar.
   teslimBagli: z.boolean().optional(),
   siparisPartiId: KIMLIK.nullable().optional(),
+  // 4323 D4b: partinin bağlı olduğu sipariş teslim takvimi satırı (proje "Siparişler" kartı partiyi satırın altında gösterir). İsteğe bağlı.
+  siparisTakvimId: KIMLIK.nullable().optional(),
   // 3272-2 a: siparişten rotasız açılmış emir rotasının yürürlüğe girmesini bekler; adımı yoktur, planlanmaz. İsteğe bağlı: sunucu her zaman yazar.
   rotaBekliyor: z.boolean().optional(),
   adimSayisi: z.number().int().nonnegative(),

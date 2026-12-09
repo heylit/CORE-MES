@@ -8,7 +8,7 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import type { AdimGirdisi, KomutCevabi, SeceneklerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SiparisAcilisiCevabi } from '#paylasilan/sozlesme/siparis-acilisi.ts';
-import type { TakvimPartileriCevabi, TerminOnerileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliListeCevabi, TakvimPartileriCevabi, TerminOnerileriCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
@@ -131,6 +131,11 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     }
     const a = await acilis(s.id);
     assert.deepEqual(a.satirlar.map((x) => [x.kalemSira, x.takvim?.length, x.dagitimUyarisi]), [[1, 2, null], [2, 0, null], [3, 1, null]]);
+    // 4323 D4b: emir listesi partinin takvim satırını taşır (proje "Siparişler" kartı partiyi satırın termininden ölçer).
+    const liste = await tamam<AdimliListeCevabi>(c.yazan, 'GET', '/adimli-emirler');
+    const idler = (await emirler(s.satirlar[0]!)).map((e) => e.id);
+    assert.deepEqual(liste.emirler.filter((e) => idler.includes(e.id)).map((e) => [e.id, e.siparisTakvimId]).sort((x, y) => Number(x[0]) - Number(y[0])),
+      idler.map((id, i) => [id, i === 0 ? null : s.takvim[0]![i - 1]]));
   });
 
   test('4323 dağıtım reddi: rota bekleyen emir ve tam sayı olmayan takvim adedi; onay geçer, tek emir dağıtılmadan kalır, uyarı nedeniyle okunur', async () => {
