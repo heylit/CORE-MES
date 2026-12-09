@@ -1,7 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import type { IptalOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimliEmirCevabi, IptalOnizlemeCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { Dugme, Pencere, Rozet, Simge, Tablo, type Sutun } from '../../../../ortak/arayuz/index.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { sayi } from '../bicim.ts';
@@ -30,6 +30,14 @@ export function iptalBilgileri(o: IptalOnizlemesi): string[] {
     'Stok rezervleri kalkar, açık depo istekleri kapanır, emirler plandan ve terminalden çıkar.',
     ...(o.hazirlikGorevi > 0 ? [`Bu emirlerin ${sayi(o.hazirlikGorevi)} hazırlık görevi kapanır.`] : []),
   ];
+}
+// 4309 D2: emri besleyen alt parça emirleri (seviyede patlatılan emirde ayrı açılanlar) ana emirle iptal edilmez; açık olanlar uyarıyla
+// sayılır (Uyarıyla geç: iptal sürer). Bitmiş ya da iptal edilmiş alt emir sayılmaz; okunamazsa uyarı yoktur.
+type AltParcaEmri = NonNullable<AdimliEmirCevabi['emir']['altParcaEmirleri']>[number];
+export function besleyenUyarisi(altlar: readonly AltParcaEmri[] | undefined): string | null {
+  const acik = (altlar ?? []).filter((a) => a.durum !== 'bitti' && a.durum !== 'iptal');
+  if (acik.length === 0) return null;
+  return `Bu emri besleyen ${String(acik.length)} açık alt parça emri var: ${acik.map((a) => a.emirNo).join(', ')}. Alt parça emirleri iptal edilmez; gerekirse tek tek iptal edin.`;
 }
 type Talep = IptalOnizlemesi['satinAlmaTalepleri'][number];
 // Uyarının cümlesi parçalara ayrılır: talep numarası bağlantı olur (yeni sekmede açılır; kullanıcı iptalden önce bakabilir).
@@ -81,6 +89,15 @@ export function IptalPenceresi({ emir: o, acik, kapat, komut }: {
       try { return await api.get<IptalOnizlemesi>(`/adimli-emirler/${encodeURIComponent(o.id)}/iptal-onizleme`); } catch (h) { throw new RrHatasi(h); }
     },
   });
+  const besleyen = useQuery({
+    queryKey: [...RR_ANAHTARI, 'iptal-besleyen', o.id],
+    enabled: acik,
+    staleTime: 0,
+    queryFn: async () => {
+      try { return await api.get<AdimliEmirCevabi>(`/adimli-emirler/${encodeURIComponent(o.id)}`); } catch (h) { throw new RrHatasi(h); }
+    },
+  });
+  const besleyenMetni = besleyenUyarisi(besleyen.data?.emir.altParcaEmirleri);
   const { uyariKapat } = komut;
   useEffect(() => {
     if (acik) { setDenendi(false); uyariKapat(); }
@@ -137,6 +154,7 @@ export function IptalPenceresi({ emir: o, acik, kapat, komut }: {
               <ul className="tc-rr3-mesajlar" aria-label="İptalin sonuçları">{iptalBilgileri(data).map((t) => <li key={t}>{t}</li>)}</ul>
             )}
             {uyari !== null && <p className="tc-rr3-uyari-kutu" data-ton="uyari" role="status"><Simge ad="alert" /><TalepUyarisi uyari={uyari} /></p>}
+            {besleyenMetni !== null && <p className="tc-rr3-uyari-kutu" data-ton="uyari" role="status"><Simge ad="alert" /><span>{besleyenMetni}</span></p>}
             {engel !== null && <p className="tc-rr3-uyari-kutu" data-ton="engel" id={engelKimlik}><Simge ad="x" /><span>{engel}</span></p>}
           </>
         )}

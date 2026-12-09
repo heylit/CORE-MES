@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { iptalBilgileri, talepMetni, talepUyarisi, turMetni } from './IptalPenceresi.tsx';
+import { besleyenUyarisi, iptalBilgileri, talepMetni, talepUyarisi, turMetni } from './IptalPenceresi.tsx';
 
 describe('3576 iptal penceresi metinleri', () => {
   it('tür: parti, kol aralığı, birleşmesi olmayan kol; op bilinmiyorsa uydurulmaz', () => {
@@ -19,5 +19,11 @@ describe('3576 iptal penceresi metinleri', () => {
     const o = { surum: 1, altEmirler: [], hazirlikGorevi: 0, satinAlmaTalepleri: [], engel: null };
     expect(iptalBilgileri(o)).toHaveLength(1);
     expect(iptalBilgileri({ ...o, hazirlikGorevi: 2 })).toContain('Bu emirlerin 2 hazırlık görevi kapanır.');
+  });
+  it('4309 D2b: besleyen alt parça emri uyarısı yalnız açık olanları sayar; yoksa ya da okunamadıysa yazılmaz', () => {
+    const a = (emirNo: string, durum: string) => ({ id: 1, emirNo, durum, dugum: '0.1.1' });
+    expect(besleyenUyarisi(undefined)).toBeNull();
+    expect(besleyenUyarisi([a('ORN-1', 'iptal'), a('ORN-2', 'bitti')])).toBeNull();
+    expect(besleyenUyarisi([a('ORN-1', 'basladi'), a('ORN-2', 'bitti')])).toBe('Bu emri besleyen 1 açık alt parça emri var: ORN-1. Alt parça emirleri iptal edilmez; gerekirse tek tek iptal edin.');
   });
 });

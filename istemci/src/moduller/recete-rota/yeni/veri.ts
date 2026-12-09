@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react';
 import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
-import type { Kayit, KayitlarCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
+import type { Kayit, KayitlarCevabi, StatulerCevabi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { HamOnerisiCevabi, PatlatmaOnizlemeCevabi, SurelerCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { SahipsizStatuluCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -30,6 +30,7 @@ export const anahtarlar = {
   patlatma: (revizyonId: number, miktar: number | null = null) => [...RR_ANAHTARI, 'patlatma-onizleme', revizyonId, miktar] as const,
   hamOnerisi: (urunId: string) => [...RR_ANAHTARI, 'ham-onerisi', urunId] as const,
   sahipsizStatulu: [...RR_ANAHTARI, 'sahipsiz-statulu'] as const,
+  stokStatuleri: [...RR_ANAHTARI, 'stok-statuleri'] as const,
 };
 
 // Köprü komutunun adı: tablo kopru.ts IZINLI_KOMUTLAR'dır (rota, emir, kaynak, statü, stok, maliyet). Tabloda olmayan ad gönderilmez.
@@ -186,6 +187,18 @@ export function useSahipsizStatulu(etkin: boolean) {
     enabled: etkin,
     queryFn: async () => {
       try { return await api.get<SahipsizStatuluCevabi>('/stok/sahipsiz-statulu'); } catch (h) { throw new RrHatasi(h); }
+    },
+  });
+}
+
+// 4309 D2b: statü adları (sahibi stok, GET /stok/statuler, stok okuma yetkisiyle); kesilen parçanın ara hal stoğunu adıyla yazmak için.
+export function useStokStatuleri(etkin: boolean) {
+  return useQuery({
+    queryKey: anahtarlar.stokStatuleri,
+    enabled: etkin,
+    staleTime: 60_000,
+    queryFn: async () => {
+      try { return await api.get<StatulerCevabi>('/stok/statuler'); } catch (h) { throw new RrHatasi(h); }
     },
   });
 }

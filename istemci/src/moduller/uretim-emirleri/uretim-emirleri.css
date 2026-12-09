@@ -219,6 +219,12 @@
 .tc-emir-kod.tc-emir-fis-kod { white-space: nowrap; overflow-wrap: normal; }
 .tc-emir-termin-onerisi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0 0 var(--b-3); font-size: var(--yazi-s); }
 .tc-emir-teslim-bagi { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); margin: 0 0 var(--b-3); color: var(--muted); font-size: var(--yazi-s); }
+/* 4309 D2: besleme bağı künyesi (alt parça emirleri / beslediği emir); uzun liste satır içinde sarar. */
+.tc-emir-besleme { display: flex; flex-direction: column; gap: var(--b-1); margin: 0 0 var(--b-3); font-size: var(--yazi-s); min-width: 0; }
+.tc-emir-besleme > div { display: flex; flex-wrap: wrap; gap: 0 var(--b-2); min-width: 0; }
+.tc-emir-besleme dt { color: var(--muted); }
+.tc-emir-besleme dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.tc-emir-besleme small { color: var(--muted); }
 
 /* 3346: SmartES gönderim rozeti. Neden rozetin altında, dar hücrede sarılır; OP ve adım adı kırılmaz. */
 .tc-smartes-rozet { display: inline-flex; min-width: 0; }

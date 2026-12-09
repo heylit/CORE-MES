@@ -3,8 +3,9 @@ import type { DurumRotaAdimi } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { StokOkumasi } from '../../kopru.ts';
 import { planMetni } from './gorunum.ts';
+import { ucKatOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import {
-  adimDurumu, aramaUyar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
+  adimDurumu, aramaUyar, ayriEmirOzeti, cokKatmanGonderimi, kesilenSatirlar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
   emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, emirTalepTaslagi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, sahipsizEkle, statuluSatirlar, stokSurecSirala, seritNo, stokSatirlari, stokVeSurec, surectekiMalzeme, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
 } from './kurallar.ts';
 
@@ -537,5 +538,63 @@ describe('emirTalepTaslagi ve talepGunu', () => {
     expect(talepGunu(new Date(2030, 0, 3, 7, 30).toISOString(), '2030-01-20', simdi)).toBe('2030-01-03');
     expect(talepGunu(null, '2030-01-20', simdi)).toBe('2030-01-20');
     expect(talepGunu(null, null, simdi)).toBe('2030-01-02');
+  });
+});
+
+// 4309 D2b: seviyenin altındaki parçalar (kesilen) ve ayrı emir seçimi.
+describe('4309 D2b kesilen parçalar ve ayrı emir seçimi', () => {
+  const dugumler = ucKatOrnegi().dugumler;
+  const ss = (malzemeId: number, statuId: number, sahipsiz: string, kaliteDurumu: 'serbest' | 'sartli' | 'karar_bekliyor' = 'serbest') => ({
+    malzemeId, malzemeKod: null, malzemeAd: null, statuId, kaliteDurumu, miktar: sahipsiz, ayrilan: '0', sahipsiz, konumlar: [],
+  });
+  const ad = (id: number) => `ST-${String(id)}`;
+
+  it('seviye 1: her katmandaki kesilen parça ağaç sırasıyla; seviyeden sığ düğüm ve kök yok; Tüm katlarda liste yok', () => {
+    expect(cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: 1 }).kesilen.map((d) => d.dugum)).toEqual(['0.1.1', '0.1.1.1', '0.2.1']);
+    expect(cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: 2 }).kesilen.map((d) => d.dugum)).toEqual(['0.1.1.1']);
+    expect(cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: null }).kesilen).toEqual([]);
+    expect(cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: 3 }).kesilen).toEqual([]);
+  });
+
+  it('stoktan seçilen düğümün içindeki parça listede yok ve gönderilmez; seviyenin altındaki eski stoktan seçimi gitmez', () => {
+    const g = cokKatmanGonderimi(dugumler, { stoktan: new Set(['0.1']), seviye: 1, ayri: new Set(['0.1.1', '0.2.1']) });
+    expect(g.kesilen.map((d) => d.dugum)).toEqual(['0.2.1']);
+    expect(g.ayri).toEqual(['0.2.1']);
+    expect(g.ozet.gonderilecek).toEqual(['0.1']);
+    const eski = cokKatmanGonderimi(dugumler, { stoktan: new Set(['0.1.1']), seviye: 1 });
+    expect(eski.ozet.gonderilecek).toEqual([]);
+    expect(eski.kesilen.map((d) => d.dugum)).toContain('0.1.1');
+  });
+
+  it('seviye değişince artık kesilmeyen seçim düşer, kalan korunur', () => {
+    const secim = new Set(['0.1.1', '0.1.1.1']);
+    expect(cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: 2, ayri: secim }).ayri).toEqual(['0.1.1.1']);
+    expect(cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: 1, ayri: secim }).ayri).toEqual(['0.1.1', '0.1.1.1']);
+    expect(cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: null, ayri: secim }).ayri).toEqual([]);
+  });
+
+  it('direkt stok ve sahipsiz statülü stok birleşir: yalnız kendi malzemesi, kullanılabilir kalite, statü adıyla; en çok 3 statü + "+N"', () => {
+    const kesilen = cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: 1 }).kesilen;
+    const sahipsiz = [ss(14, 1, '3'), ss(14, 2, '5'), ss(14, 3, '1'), ss(14, 4, '2'), ss(14, 2, '1', 'sartli'), ss(14, 9, '50', 'karar_bekliyor'), ss(15, 1, '7')];
+    const [k11, k111, k21] = kesilenSatirlar(kesilen, 4, (id) => ({ 14: 30, 15: 0 } as Record<number, number>)[id] ?? null, sahipsiz, ad);
+    expect(k11).toMatchObject({ besledigi: 'K1 OP 1020 için', gereken: 24, direkt: 30, yetmez: false, araHalToplam: 12, fazlaStatu: 1 });
+    expect(k11?.araHal).toEqual([{ statu: 'ST-2', miktar: 6 }, { statu: 'ST-1', miktar: 3 }, { statu: 'ST-4', miktar: 2 }]);
+    expect(k111).toMatchObject({ besledigi: 'K1.1 OP 1110 için', gereken: 48, direkt: 0, yetmez: true, araHal: [{ statu: 'ST-1', miktar: 7 }], fazlaStatu: 0 });
+    expect(k21).toMatchObject({ direkt: null, araHal: null, araHalToplam: null, yetmez: false });
+  });
+
+  it('T10: bakiye yoksa ya da okunamıyorsa stok null kalır (sıfır uydurulmaz); miktar yoksa gereken null', () => {
+    const kesilen = cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: 2 }).kesilen;
+    expect(kesilenSatirlar(kesilen, null, () => null, null, ad)[0]).toMatchObject({ gereken: null, direkt: null, araHal: null, yetmez: false });
+    expect(kesilenSatirlar(kesilen, 1, () => null, [ss(15, 1, '0')], ad)[0]).toMatchObject({ araHal: null, araHalToplam: null });
+  });
+
+  it('özet seçilen kümeden: metin, seçilmeyen ve stokta olan seçilen için uyarı', () => {
+    const kesilen = cokKatmanGonderimi(dugumler, { stoktan: new Set(), seviye: 1 }).kesilen;
+    const satirlar = kesilenSatirlar(kesilen, 1, (id) => (id === 14 ? 12 : null), [ss(14, 1, '8')], ad);
+    const o = ayriEmirOzeti(satirlar, new Set(['0.2.1', '0.1.1']));
+    expect(o.gonderilecek).toEqual(['0.1.1', '0.2.1']);
+    expect(o.secilmeyen.map((s) => s.dugum.dugum)).toEqual(['0.1.1.1']);
+    expect(o.uyarilar).toEqual(['YM-0014 stokta 12, ara halde 8 var; yine de ayrı emir açılır.']);
   });
 });

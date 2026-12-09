@@ -18,7 +18,7 @@ import { revizyonSecenegi, revMetni, useParcaRevizyonlari } from './ParcaRevizyo
 import { planMetni, tamponRozeti, turAdi } from './gorunum.ts';
 import { acilanEmir, guncelSurum, useEmirKomutu } from './komut.ts';
 import {
-  aramaUyar, bugun, DURUM_ADI, DURUM_SUZGECLERI, durumAdi, durumGosterimi, durumUyar, emirAdimlari, emirAgaci, ilerleme, isGunuEkle, miktarOku, ONCELIK_ADI, planOzeti, planSirasi, seritNo, uretilirMi, cokKatmanOzeti, yururlukteRevizyonId, emirRotasi, tekRotaMetni, bolmeTurRotasi, yeniEmirAnaRotasi, anaRotaMetni, ustKayitOzeti,
+  aramaUyar, bugun, DURUM_ADI, DURUM_SUZGECLERI, durumAdi, durumGosterimi, durumUyar, emirAdimlari, emirAgaci, ilerleme, isGunuEkle, miktarOku, ONCELIK_ADI, planOzeti, planSirasi, seritNo, uretilirMi, cokKatmanGonderimi, yururlukteRevizyonId, emirRotasi, tekRotaMetni, bolmeTurRotasi, yeniEmirAnaRotasi, anaRotaMetni, ustKayitOzeti,
   type DurumSuzgeci, type Emir,
 } from './kurallar.ts';
 
@@ -352,7 +352,9 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     return <DurumKutusu durum="bos" mesaj={'Emir açmak için mamul ya da yarı mamul gerekli. "Ürün ve rotalar"dan başlayın.'} />;
   }
   const rotali = uretilirMi(d, f.urun);
-  const cokOzet = cokAcik ? cokKatmanOzeti(onizleme.dugumler, cok.stoktan) : null;
+  // 4309 D2: panelin özeti ve gövde aynı hesaptan (seviye, stoktan ve ayrı emir kümesi).
+  const cokGonder = cokAcik ? cokKatmanGonderimi(onizleme.dugumler, cok) : null;
+  const cokOzet = cokGonder?.ozet ?? null;
   const adet = miktarOku(f.miktar);
   const uyariAdet = miktarOku(odaktakiMiktar ?? f.miktar);
   const uyariAdedi = uyariAdet.tamam && uyariAdet.deger !== null && Number.isInteger(uyariAdet.deger) ? uyariAdet.deger : null;
@@ -403,6 +405,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
       ...(rotali && rotaSecimi && f.rota !== '' ? { rotaId: Number(rotaSecimi.secili) } : {}),
       // Risk N1: çok katmanlı seçim bu revizyonun önizlemesindendir; parti başka türün rotasına düşerse köprü emri açmaz.
       ...(cokOzet ? { cokKatmanli: true, stoktanDugumler: cokOzet.gonderilecek, onizlemeRevizyonId: kokRevizyon } : {}),
+      ...(cokGonder && cokGonder.seviye !== null ? { seviye: cokGonder.seviye, ayriEmirDugumleri: cokGonder.ayri } : {}),
     };
     const c = await komut.calistir('emir-ac', govde);
     const id = acilanEmir(c.sonuc);
@@ -430,8 +433,10 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     acildi(id);
     if (!derslerYazildi) komut.bildir('hata', 'Emir açıldı ama okunan notların onayı yazılamadı; emir sayfasında yeniden onaylayın.');
     const uyarilar = (c.sonuc as { uyarilar?: string[] } | null)?.uyarilar ?? [];
+    const altParcaSayisi = (c.sonuc as { altEmirler?: unknown[] } | null)?.altEmirler?.length ?? 0;
     if (!rotali) komut.bildir('tamam', 'Rotasız emir açıldı: adımlarını emrin içinden ekleyin.');
     else if (tamam && uyarilar.length > 0) komut.bildir('bilgi', `Emir açıldı. ${uyarilar.join(' ')}`);
+    else if (tamam && altParcaSayisi > 0) komut.bildir('tamam', `Ana emir ve ${String(altParcaSayisi)} alt parça emri açıldı.`);
     else if (tamam) komut.bildir('tamam', b ? 'Emir açıldı: alt emirler bağlandı.' : 'Emir açıldı.');
     else komut.bildir('hata', 'Emir açıldı ama bölünemedi; emrin içinden yeniden bölün.');
   };
@@ -571,7 +576,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
         <section className="tc-rr3-bolum" aria-labelledby="yeni-emir-bolme">
           <h3 id="yeni-emir-bolme"><Simge ad="layers" boyut="k" />Bölme</h3>
           {cokKatmanVar && (
-            <CokKatmanPaneli onizleme={onizleme} durum={d} miktar={adet.tamam && adet.deger !== null && Number.isInteger(adet.deger) ? adet.deger : null} uyariMiktari={uyariAdedi} deger={cok} degistir={(s) => { setCok(s); setHata(null); }} git={git} />
+            <CokKatmanPaneli onizleme={onizleme} durum={d} miktar={adet.tamam && adet.deger !== null && Number.isInteger(adet.deger) ? adet.deger : null} uyariMiktari={uyariAdedi} deger={cok} degistir={(s) => { setCok(s); setHata(null); }} git={git} stokOku={yetki.stokOku} />
           )}
           {cokAcik && <p className="tc-rr3-uyari" data-bilgi=""><Simge ad="alert" boyut="k" />Çok katmanlı emir açılırken bölünmez; sunucu bölmeyi bu emirde henüz kabul etmiyor.</p>}
           {!cokAcik && (
