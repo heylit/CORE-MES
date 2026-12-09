@@ -12,6 +12,7 @@ import { siparisAyrintisi, siparisKilitliAyrinti } from '../siparisler/disari.ts
 import type { SiparisDurumOlayi, SiparisOnaylandiOlayi } from '../siparisler/disari.ts';
 import { emirIptalBildir } from './emir-olaylari.ts';
 import { rotaBekleyenEmirAc } from './is-emri-servis.ts';
+import { ustKaydiKapat } from './ust-kayit.ts';
 import * as s from './sorgular.ts';
 import {
   PROJE_KODU_GECERSIZ, PROJE_KODU_KULLANILIYOR, acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduGecerliMi, projeKoduOnerisi,
@@ -207,6 +208,7 @@ async function iptalEt(db: Db, kullanici: Kullanici, id: number): Promise<void> 
   if (e === undefined || e.durum !== 'taslak') return;
   await s.ustIptalYaz(db, id, e.surum);
   await emirIptalBildir(db, { uretimEmriId: id, kisiId: kullanici.id });
+  await ustKaydiKapat(db, id);
 }
 
 // 3272-3 a: onayı geri alınan siparişin dokunulmamış emirleri kalemden çözülür; kalem değişebilir, yeniden onayda eşine bağlanır.
