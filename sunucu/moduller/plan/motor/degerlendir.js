@@ -103,7 +103,10 @@ function malKaydi(p, st) {
 function failNedenKaydi(p, st) {
   const n = { ...(p.failNeden || {}) }; const fail = p.fail || []; if (!fail.length) return n;
   const cx = p.cx || compile(st);
-  for (const id of fail) { const x = n[id]; if (x && x.kod !== 'zaman') continue; const o = cx.byId[id]; if (!o) continue;
+  for (const id of fail) { const x = n[id];
+    /* 4301: ayarcısız tezgâh nedeni ölçülmez, Kokpit'in "ayarcı yok" yazısı için tanısı aynı biçimde eklenir (mevcut 0) */
+    if (x && x.kod === 'ayarci') { n[id] = { ...x, tani: { alt: 'ayarci', m: x.m ?? null, ad: x.ad ?? null, gerek: null, mevcut: 0, ufukGun: HDAYS } }; continue; }
+    if (x && x.kod !== 'zaman') continue; const o = cx.byId[id]; if (!o) continue;
     n[id] = { kod: 'zaman', tani: zamanTanisi(zamanOlcusu(cx, o, p)) }; }
   return n;
 }

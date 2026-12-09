@@ -139,6 +139,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any[]} gen
     @property {Float32Array} capTot
     @property {Float32Array} capAyar
+    @property {Uint8Array} ayarTanim
     @property {Record<string, any>} capG
     @property {any[]} PK
     @property {Record<string, any>} FS
@@ -206,14 +207,16 @@ function compile(st){olcekKur(st.w);
     const pay=st.w.tampon?Math.min(.35,(m.arizaGun>0?(+m.onarimSaat||0)/(m.arizaGun*24):0)+(+st.w.acilPay||0)):0;
     M[m.id]={...m,sw,rw,sblok:sb,smask:mask(sw),rmask:mask(rw),opOran:m.opOran==null?1:+m.opOran,verim:m.verim||1,pay};
   }
-  const capTot=new Float32Array(NS),capAyar=new Float32Array(NS),capG={};
+  /* 4301 (Risk m1): ayarTanim ayarcının vardiya tanımıdır (izin ve eksik düşülmez); "tezgâhta ayarcı hiç yok" kararı bundan verilir,
+     izin bitince gelen ayarcı bugünkü yolla (takvim büyür) bulunur. */
+  const capTot=new Float32Array(NS),capAyar=new Float32Array(NS),ayarTanim=new Uint8Array(NS),capG={};
   const grups=new Set(D.tezgahlar.map(m=>m.grup));grups.forEach(g=>capG[g]=new Float32Array(NS));
   const devam=new Set((D.devamsizlik||[]).map(x=>x.personel+'@'+Math.floor(parseT(D,x.gun)/24)));
   const addW=(arr,w,n)=>{const k0=Math.max(0,Math.ceil(w[0]/SL-1e-9)),k1=Math.min(NS,Math.floor(w[1]/SL+1e-9));for(let k=k0;k<k1;k++)arr[k]+=n;};
   for(const p of D.personel){
     for(let d=-1;d<HDAYS;d++){
       const works=gun(d).vard.includes(p.vardiya);
-      if(!works||devam.has(p.id+'@'+d))continue;const w=inst(d,p.vardiya);if(!w)continue;
+      if(!works)continue;const w=inst(d,p.vardiya);if(!w)continue;if(p.ayar)addW(ayarTanim,w,1);if(devam.has(p.id+'@'+d))continue;
       const gs=(p.gruplar||[]).filter(g=>capG[g]);
       if(gs.length){addW(capTot,w,1);for(const g of gs)addW(capG[g],w,1);}
       if(p.ayar)addW(capAyar,w,1);
@@ -227,7 +230,7 @@ function compile(st){olcekKur(st.w);
     const w=inst(e.gun,e.vardiya);if(!w)return false;
     for(const d of [e.gun-1,e.gun]){if(d<-1||!gun(d).vard.includes(p.vardiya)||devam.has(p.id+'@'+d))continue;const o=inst(d,p.vardiya);if(o&&o[0]<w[1]&&w[0]<o[1])return false;}
     return p;};
-  for(const e of ek){const w=inst(e.gun,e.vardiya);if(!w)continue;const p=ekKisi(e);if(p===false)continue;const g=M[e.m]&&M[e.m].grup;addW(capTot,w,1);if(g)addW(capG[g],w,1);if(p===null||p.ayar)addW(capAyar,w,1);}
+  for(const e of ek){const w=inst(e.gun,e.vardiya);if(!w)continue;const p=ekKisi(e);if(p===false)continue;const g=M[e.m]&&M[e.m].grup;addW(capTot,w,1);if(g)addW(capG[g],w,1);if(p===null||p.ayar){addW(capAyar,w,1);addW(ayarTanim,w,1);}}
   /* 563 c: en az bir kişinin listesinde geçen tezgâh "kayıtlı"dır; çalışırken oranı her dilimde listesinde o tezgâh olan, o dilimde çalışan
      kişilere dağıtılır (kisiDagit). Ek mesai o tezgâha operatörünü, operatör yoksa sanal bir kişi ekler. Kaydı olmayan tezgâh grup ve toplam kapasiteyle hesaplanır. */
   const PK=[];
@@ -345,7 +348,7 @@ function compile(st){olcekKur(st.w);
   const mat=matAlloc(st,jobs);
   // program
   const progRel=A.programSaat?adv(gen,openAt(gen,st.now),A.programSaat):st.now;
-  return {st,D,A,M,days,gen,capTot,capAyar,capG,PK,FS,AP,IK,IKK,ops,byId,jobs,succ,mat,progRel,bolme,otoBolunen};
+  return {st,D,A,M,days,gen,capTot,capAyar,ayarTanim,capG,PK,FS,AP,IK,IKK,ops,byId,jobs,succ,mat,progRel,bolme,otoBolunen};
 }
 /** @param {MotorDurumu} [st] @param {any} [jobs] */
 function matAlloc(st,jobs){
@@ -507,6 +510,11 @@ function kisiDagit(cx,u,M,k){let kalan=M.opOran;const sec=[];
 /* 1310 a: ayarcı yalnız rotada ayarı işaretli adımın hazırlığında aranır; ayarsız adımın hazırlık süresi sayılır, ayarcı kullanmaz */
 /** @param {Derleme} [cx] @param {any} [r] */
 function ayarciIster(cx,r){const o=cx.byId[r.id];return r.su>0&&!(o&&o.ayarsiz)&&!(o&&o.ayarSaat===0);}
+/* 4301: tezgâhın hazırlık yapılabilen hiçbir diliminde (takvimin tamamında) ayarcının vardiya tanımı yoksa ayarlı iş o tezgâha hiç yerleşmez:
+   takvim boyunca aranmaz, takvim büyütülmez (aynı hafta düzeni tekrar eder). İzinle boşalan dilim ayarcısız sayılmaz (ayarTanim).
+   Derleme başına tezgâh başına bir kez bulunur. */
+/** @param {Derleme} [cx] @param {any} [M] */
+function ayarciAcik(cx,M){if(M.ayarciAcik===undefined){let v=false;for(let k=0;k<NS;k++)if(M.smask[k]&&cx.ayarTanim[k]){v=true;break;}M.ayarciAcik=v;}return M.ayarciAcik;}
 /* 2513 a (1310 a): ayarcı hazırlık penceresinin yalnız ayar süresi kadar baştaki kısmında meşguldür; ayar dakikası rotada yoksa (null) bütün
    hazırlık ayarcıdadır (eski kayıt). Hazırlık tezgâhı yine tutar. */
 /** @param {Derleme} [cx] @param {any} [M] @param {any} [r] */
@@ -623,6 +631,7 @@ function tMach(o,c,cx,ctx,b,fast){
   if(o.fai)su+=c.cyc+(+cx.A.faiSaat||0);
   const run=o.fai?Math.max(0,c.run-c.cyc):c.run;
   const lastLot=Math.min(run,c.tbRun);
+  if(ayarciIster(cx,{id:o.id,su})&&!ayarciAcik(cx,M)){((ctx.ayarciRet||(ctx.ayarciRet={}))[o.id]=ctx.ayarciRet[o.id]||new Set()).add(c.m);return null;}
   const tki=takimIhtiyaci(cx,ctx,o,M,c,run),tkEk=tki?tki.ek:0;
   const W0=su>0?M.sw:M.rw;const s_in=s;let ikBas=null;
   for(let it=0;it<600;it++){
@@ -636,7 +645,8 @@ function tMach(o,c,cx,ctx,b,fast){
     const H0=UFUK*24,ufukDisi=C>H0+1e-9?workIn(M.rw,Math.max(Su,H0),C)+(Su>H0?workIn(M.sw,Math.max(s,H0),Su):0):0;
     if(b.fin>-Infinity&&C<b.fin+lastLot-1e-9){const need=b.fin+lastLot-C;s+=Math.max(need,SL);why={t:'rota',r:b.finRef,o:2};continue;}
     const kl=ctx.kilit&&ctx.kilit[c.m]&&ctx.kilit[c.m].find(([a,z])=>s<z-1e-9&&C>a+1e-9);if(kl){s=kl[1];why={t:'tezgah',r:kl[2]};continue;}
-    const r={S:s,Su,C,su};
+    /* 1310 a, 2513 a: kimlik ayarcı denetimi içindir (ayarciIster ayarsız adımı, ayarciBitis ayar süresini adımdan okur) */
+    const r={id:o.id,S:s,Su,C,su};
     const bad=fast?null:checkUse(cx,ctx.u,M,r,o.aparat,o);
     if(bad){let k=bad.k+1;
       if(bad.t==='ikincil'){if(ikBas===null)ikBas=s;if(bad.kalici){const K=cx.IK[bad.r];while(k<NS&&K.cap[k]<bad.n-1e-6)k++;}s=Math.max(s+1e-6,k*SL-bad.off);why={t:'ikincil',r:bad.r};continue;}
@@ -858,7 +868,7 @@ function takvimliCoz(st,mode,base,opt){
 function schedule(st,mode,base,opt={}){
   /* 3793: tek kaynağa düştüğü için bölünmeyen adım (st.tekPay) eski derlemede hâlâ paylıysa yeniden derlenir */
   const cx0=opt.cx||compile(st),cx=st.tekPay&&Object.keys(cx0.otoBolunen||{}).some(id=>st.tekPay[id])?compile(st):cx0;
-  const ctx={P:{},av:{},lastFam:{},lastId:{},ver:{},cache:{},u:newUse(cx),fas:{},kilit:{},rnd:rng(opt.seed||7),fail:[],neden:{}};
+  const ctx={P:{},av:{},lastFam:{},lastId:{},ver:{},cache:{},u:newUse(cx),fas:{},kilit:{},rnd:rng(opt.seed||7),fail:[],neden:{},ayarciRet:{}};
   const all=cx.ops.filter(o=>o.c.length);let ps=0,ss=0,n=0;for(const o of all){const c=o.c.find(x=>!x.fas);if(c){ps+=c.su+c.run;ss+=c.su;n++;}}
   ctx.pbar=n?ps/n:4;ctx.sbar=n?Math.max(.1,ss/n):.5;
   const now=st.now,frz=now+(st.w.dondurma||0);
@@ -974,6 +984,8 @@ function schedule(st,mode,base,opt={}){
       if(fast&&!c.fas){const key=o.id+'|'+c.m,ce=ctx.cache[key];if(ce&&ce.v===(ctx.ver[c.m]||0))r=ce.r;else{r=timing(o,c,cx,ctx,true);ctx.cache[key]={v:ctx.ver[c.m]||0,r};}}
       else r=timing(o,c,cx,ctx,false);
       if(r)rs.push([c,r]);}
+    /* 4301: bütün adaylar ayarcısız tezgâh olduğu için yerleşmediyse neden 'ayarci'dır (takvimDarMi yalnız 'zaman'a bakar, takvim büyümez) */
+    {const y=ctx.ayarciRet&&ctx.ayarciRet[o.id];if(!rs.length&&cs.length&&y&&cs.every(c=>y.has(c.m))){const M=cx.M[cs[0].m];ctx.neden[o.id]={kod:'ayarci',m:String(cs[0].m),ad:M&&M.ad!=null?String(M.ad):null};}}
     const bedelli=rs.every(([,r])=>r.cost!=null);let best=null;const alts=[];
     for(const [c,r] of rs){
       const chg=base&&base.ops[o.id]&&base.ops[o.id].m!==c.m?st.w.lam:0;
@@ -1120,8 +1132,10 @@ function evaluate(plan,st,ref,fast){
 }
 
 /* B-2483-72: plan.failNeden kodu; aday: işi yapabilecek tezgâh ya da fasoncu yok; oncul: öncülü yerleşmedi;
-   zaman: aday var ama ufuk içinde vardiya, kaynak ya da malzeme yeri bulunamadı (eski plan kaydında neden yoksa da bu yazılır) */
+   ayarci (4301): aday tezgâhların hiçbirinin açık saatlerinde ayarcı yok; zaman: aday var ama ufuk içinde vardiya, kaynak ya da malzeme yeri
+   bulunamadı (eski plan kaydında neden yoksa da bu yazılır) */
 function failNedenMetni(n){if(n&&n.kod==='aday')return 'işi yapabilecek tezgâh ya da fasoncu yok';
+  if(n&&n.kod==='ayarci')return 'bu istasyonun açık saatlerinde ayarcı yok';
   if(n&&n.kod==='oncul')return `öncülü ${n.oncul} yerleşmedi`;return 'ufuk içinde tezgâh, vardiya, kaynak ya da malzeme yeri yok';}
 
 const LEX_EPS=[.5,.5,0,.25,1,.25,.1];

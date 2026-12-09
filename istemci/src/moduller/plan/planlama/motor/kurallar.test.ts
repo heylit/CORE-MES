@@ -38,6 +38,15 @@ describe('planlama motoru hesapları', () => {
     expect(n['b']).toEqual({ kod: 'zaman' });
     expect(n['d']).toEqual({ kod: 'aday' });
   });
+  it('4301: ayarcısız tezgâh nedeni (kod ayarci) tanısıyla okunur; yazı "ayarcı yok" der', () => {
+    const c = ornekCalisma();
+    const tani = { alt: 'ayarci', m: '100', ad: 'ORN-Taslama 1', gerek: null, mevcut: 0, ufukGun: 240 };
+    const c2 = { ...c, plan: { ...c.plan!, failNeden: { a: { kod: 'ayarci', m: '100', tani }, d: { kod: 'ayarci' } } } } as typeof c;
+    const n = planOku(c2)!.failNeden!;
+    expect(n['a']).toEqual({ kod: 'ayarci', tani });
+    expect(n['d']).toEqual({ kod: 'ayarci' });
+    expect(zamanTanisiYazisi(n['a']!.tani!)).toBe('ORN-Taslama 1 tezgâhının vardiyalarında ayarcı yok. Vardiyaya ayarcı atayın.');
+  });
   it('Yapılacaklar ve veri denetimi eski sayfanınkiyle aynı', () => {
     const { c, p, cx } = kur();
     expect(sorunlar(c, p, cx, planGuncel(c)).map((s) => [s.ton, s.baslik, s.eylem.tur])).toEqual([

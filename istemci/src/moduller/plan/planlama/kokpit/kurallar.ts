@@ -444,7 +444,10 @@ export function sureYaz(saat: number): string {
 export const kismiPlanli = (m: Pick<KokpitModeli, 'isler'>, e: KokpitEmri): boolean => e.durum === 'plansiz' && e.adimlar.some((a) => m.isler[a.id] !== undefined);
 export const eksikAdimlar = (m: Pick<KokpitModeli, 'isler'>, e: KokpitEmri): KokpitAdimi[] => e.adimlar.filter((a) => m.isler[a.id] === undefined);
 // Planda yeri olmayan adımın nedeni: motor denediyse onun bildirdiği; denemediyse adım son planlamadan sonra gelmiştir.
-const EKSIK_NEDENI = { aday: 'uygun tezgâh ya da fasoncu yok', oncul: 'önceki adım yerleşmedi', zaman: 'ufuk içinde tezgâh, vardiya, kaynak ya da malzeme yeri bulunamadı' } as const;
+const EKSIK_NEDENI = {
+  aday: 'uygun tezgâh ya da fasoncu yok', oncul: 'önceki adım yerleşmedi', zaman: 'ufuk içinde tezgâh, vardiya, kaynak ya da malzeme yeri bulunamadı',
+  ayarci: 'bu istasyonun açık saatlerinde ayarcı yok',
+} as const;
 export function eksikNedeni(p: Pick<OkunanPlan, 'fail' | 'failNeden'> | null, id: string): string {
   const n = p?.failNeden?.[id];
   if (n?.tani) return zamanTanisiYazisi(n.tani);
