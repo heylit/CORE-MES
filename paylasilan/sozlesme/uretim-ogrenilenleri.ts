@@ -80,6 +80,9 @@ export const dersParametresi = z.object({ id: z.coerce.number<number>().pipe(KIM
 // Emir şeridi (D3): emrin parçasının "uygulanmalı" notları ve bu emirde okundu onayı. Onaysız not emri durdurmaz (Uyarıyla geç); emir
 // sayfasında uyarı olarak kalır, onay izi (kim, ne zaman) ders_onay tablosundadır.
 export const DERS_ONAY_ISLEMLERI = ['uretim-emirleri.emir-ac', 'uretim-emirleri.rotasiz-ac', 'rota.emre-kopyala', 'uretim-emirleri.duzenle', 'kalite-merkezi.yaz'] as const;
+// D4: terminalde notu okuyup onaylayan, o işi üreten operatördür.
+export const DERS_TERMINAL_ISLEMI = 'terminal.uret';
+
 export const dersSeridiCevabi = z.object({
   malzemeNo: KIMLIK.nullable(),
   bilgiSayisi: z.number().int().nonnegative(),

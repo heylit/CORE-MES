@@ -9,6 +9,7 @@ const etkiMi = (e: string): e is DersEtkisi => (DERS_ETKILERI as readonly string
 export const DERS_ILETILERI = {
   malzemeYok: 'Malzeme kartı bulunamadı.',
   emirYok: 'Üretim emri bulunamadı.',
+  isEmriYok: 'Bu emrin böyle bir adımı yok.',
   baskaParca: 'Seçilen emir bu parçanın değil.',
   opYok: 'Bu OP emrin adımlarında yok.',
   dersYok: 'Öğrenilen not bulunamadı.',

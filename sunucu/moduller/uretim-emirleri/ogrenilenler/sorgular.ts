@@ -83,6 +83,10 @@ export async function dersKaldir(db: Db, id: number, kisiId: number): Promise<bo
 }
 
 // Bu emirdeki okundu onayları (not başına en çok bir).
+// Terminal (D4): iş emrinin OP numarası; iş emri bu emrin değilse null.
+export function isEmriOpu(db: Db, emirId: number, isEmriId: number): Promise<{ opNo: number } | null> {
+  return db.tek('SELECT op_no AS "opNo" FROM uretim_emirleri_is_emri WHERE id = $1 AND uretim_emri_id = $2', [isEmriId, emirId]);
+}
 export function emirDersOnaylari(db: Db, emirId: number): Promise<{ dersId: number; kisiId: number; zaman: string }[]> {
   return db.sorgu(
     `SELECT ders_id AS "dersId", kisi_id AS "kisiId", ${ISO('zaman')} AS zaman FROM uretim_emirleri_ders_onay WHERE emir_id = $1`, [emirId],
