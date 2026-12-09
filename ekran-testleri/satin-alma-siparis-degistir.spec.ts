@@ -23,7 +23,7 @@ async function talepleAc(page: Page, ac: (yol: string) => Promise<void>, talep: 
   // Sentetik talep veritabanında yok: takip okuması boş cevaplanır (404 bildirimi telefonda pencere alanlarının üstüne düşer).
   await page.route(`**/api/satin-alma-talepleri/${ID}/siparis-takibi`, (r) => r.fulfill({ json: { siparisler: [] } }));
   await ac(`/satin-alma/talepler?talep=${ID}`);
-  await page.getByRole('tab', { name: 'Sipariş' }).click();
+  await page.getByRole('list', { name: 'Talebin adımları' }).getByRole('button', { name: 'Sipariş' }).click();
 }
 
 // Alanın ortasında başka öğe yoksa kullanıcı onu görür ve tıklar (Test bakışı: satırlar alanların arkasında kalıyordu).
