@@ -196,6 +196,16 @@ describe('planlama değerlendirmesi: hesap', () => {
     assert.equal(mb.sonuc?.tl, null);
   });
 
+  // 4299 a: boş veride (emir yok) hesap süre sınırını beklemeden biter. Zamanlayıcı sahtedir ve hiç ilerletilmez: hesap süreyi beklese ya da
+  // sınır dolsaydı test kendi süresinde kesilirdi; saat okunmaz.
+  test('PD-4299: emirsiz çalışmada plan kur süre sınırını beklemeden biter, meşgul dönmez', { timeout: 60_000 }, async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const r = await degerlendirmeYap({ calisma: calismaKur(), kayit: { ...KAYIT, orders: [] }, kaynak: KAYNAK, bugun: '2026-10-19', istek: { tur: 'plan-kur' } }, AN, 600_000);
+    const s = sonuc(r);
+    if (s.tur !== 'plan-kur') return assert.fail(s.tur);
+    assert.deepEqual(s.plan['ops'], {});
+  });
+
   test('PD-18: planı kur (576): kuraldan sıfırdan kurar; iki emir yerleşir, plan çalışmanın veri sürümünde, alt sınır ve ilk gecikme kayıtta', async () => {
     const s = sonuc(await dene({ tur: 'plan-kur' }, calismaKur()));
     if (s.tur !== 'plan-kur') return assert.fail(s.tur);
