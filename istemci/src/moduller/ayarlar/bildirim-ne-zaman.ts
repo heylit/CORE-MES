@@ -62,6 +62,7 @@ const METINLER: Readonly<Record<Exclude<BildirimTuru, KademeTuruAdi>, string>> =
   'uretim-emirleri.kartsiz-izin-istendi': 'Operatör kart olmadan başlatmak için yetkiliyi çağırınca',
   'uretim-emirleri.adim-tamamlandi': 'Adım bitince, sıradaki adımın istasyonuna atananlara',
   'uretim-emirleri.emir-tamamlandi': 'Üretim emri bitince',
+  'uretim-emirleri.haftalik-rapor': 'Her Pazartesi 07:00, geçen haftanın üretim raporu',
   'arkon.gec-giris': 'İş üretime planlanandan geç girince',
   'arkon.gec-teslim': 'İşin girdisi planlanandan geç gelince',
   'arkon.ardil-etkisi': 'Gecikme sonraki işi aksatınca',
