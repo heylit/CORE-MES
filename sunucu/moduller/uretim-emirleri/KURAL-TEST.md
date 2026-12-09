@@ -149,6 +149,8 @@ Bağsız kural: yok.
 | UE-TF-5 | 4322 a (D1b, Risk x2): siparişe bağlı kaynağın telafisi aynı kalemin emri olur (akışta kalemin emirleri arasında); kalem miktarı ve parti listesi değişmez. Kalemin "Üretilen"i biten emirlerin sağlam adedini toplar, planlanan adedi değil (akis servis.ts) | telafi-acilis.test.ts (Risk x2) | GET `/akis/siparisler/:id` |
 | UE-TF-6 | Risk n2: deneme işaretli kaynağın telafisi işaretli doğar (kaynak temizlenirken işaretsiz emir kilidi oluşmaz); işaretsiz kaynağın telafisi işaretsiz | telafi-acilis.test.ts (Risk n2) | `denemeIsaretiniDevret` (ayarlar) |
 | UE-TF-7 | Emir sayfası: "İşlemler > Telafi emri aç" emir açabilen kişide, iptal ve arşiv dışı emirde; önerilen 0 ya da engelde pasif ve nedenli; pencere önerilen adet ve kaynağın teslimiyle; fazlası onay kutusu ister (sunucu onay isterse de); bağ satırı telafileri ve telafinin kaynağını gösterir | Telafi.test.tsx (6), ekran-testleri/telafi-emri.spec.ts | `useTelafiOgesi`, `TelafiPenceresi`, `TelafiBagi` |
+| UE-TF-8 | Eşzamanlı iki telafi açılışı kaynak kilidiyle sıralanır: ikisi önerilen kadar onaysızsa biri açılır, öteki 409; toplam önerileni geçmez | `telafi-acilis.test.ts` UE-TF-8 | – |
+| UE-TF-9 | Telafi emrinin türü uçtan başka türe çevrilemez (409), tür telafi kalır | `telafi-acilis.test.ts` UE-TF-9 | – |
 
 ## 3455-1: geçmiş adım girişi (tarih ve adetle)
 GK: `gecmis-giris-kurallar.test.ts` (saf), GG: `gecmis-giris.test.ts` (gerçek PostgreSQL).
