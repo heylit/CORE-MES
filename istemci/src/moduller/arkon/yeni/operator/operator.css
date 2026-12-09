@@ -836,6 +836,9 @@ button.tc-ay1-kadran-cekirdek { cursor: pointer; }
   .tc-ay1-genis .tc-ay1-simdi .tc-ay1-gorev-metin > small { grid-area: 2 / 2; align-self: start; margin-inline-end: var(--b-2); }
   .tc-ay1-genis .tc-ay1-simdi .tc-ay1-gorev-metin > .tc-ay1-numune-serit { grid-area: 1 / 3 / span 2; margin-block-start: 0; }
   .tc-ay1-genis .tc-ay1-simdi .tc-ay1-gorev > :not(.tc-ay1-gorev-simge, .tc-ay1-gorev-metin) { grid-row: 1 / span 2; }
+  /* Numune şeridi yokken 3. sütun (esnek boşluk) boş kalıyor, düğmeler oraya düşüp daralıyordu ("Hazırla" kapat düğmesine biniyordu):
+     başlık ve açıklama boşluğu da kaplar, düğmeler sağdaki kendi sütunlarına yerleşir. */
+  .tc-ay1-genis .tc-ay1-simdi .tc-ay1-gorev:not(:has(.tc-ay1-numune-serit)) .tc-ay1-gorev-metin > :is(b, small) { grid-column: 2 / 4; }
   .tc-ay1-genis .tc-ay1-aktif { padding-block: var(--b-2); }
 }
 /* Kısa düzeltme tuşunda simge ve yazı tek satırdır; "Hurda −1" iki satıra kırılınca tuş sıradan uzuyordu. */
@@ -1746,6 +1749,7 @@ button.tc-ay1-yer { font: inherit; color: inherit; text-align: start; cursor: po
 /* 3742: telefonda (dar) sıra kartı ve iş satırı opu öne alır; malzeme adı genişte kalır. Yalnız ortak yazı, boşluk ve renk değişkenleri. */
 .tc-ay1-is-satiri .tc-ay1-is-op { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: var(--yazi-l); line-height: 1.2; }
 .tc-ay1-is-satiri .tc-ay1-is-kod { font-family: var(--font-mono); color: var(--muted); font-size: var(--yazi-s); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tc-ay1-is-satiri .tc-ay1-is-kod > span { display: inline-block; }
 .tc-ay1-is-satiri .tc-ay1-is-op { font-family: var(--font-ana); }
 .tc-ay1-dar .tc-ay1-is-baslik > .tc-ay1-is-satiri { flex: 1 1 100%; }
 .tc-ay1-dar .tc-ay1-kimlik-alt .tc-ra-govde { display: none; }
