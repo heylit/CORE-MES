@@ -138,11 +138,12 @@ describe('uretim-emirleri iş emirleri değişti olayı (2327-1 a; gerçek Postg
   test('kola ek adım konunca ve kaldırılınca kolun olayı', async () => {
     const [a, b] = [await istasyon(), await istasyon()];
     const e = await ac(4, [a.makine, b.makine]);
-    const bol = await istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/bol`, { adimSira: 2, adet: 1, surum: (await ayrinti(e.id)).surum });
+    // 4282: parti dağıtımla açılır (1 + 3); ek adım partinin ilk adımından sonra konur.
+    const bol = await istek<{ altEmirIdleri: number[] }>('planlama_proje', 'POST', `/adimli-emirler/${e.id}/partilere-dagit`, { partiler: [{ adet: 1 }, { adet: 3 }], surum: (await ayrinti(e.id)).surum });
     assert.equal(bol.durum, 200, JSON.stringify(bol.govde));
-    const kol = bol.govde.altEmirId;
+    const kol = bol.govde.altEmirIdleri[0]!;
     const ek = {
-      oncekiOpNo: null, opNo: 15, tur: 'rework', ad: 'Ek işlem', operasyonTipiId: tipId, kaynak: { tur: 'makine', id: a.makine },
+      oncekiOpNo: 10, opNo: 15, tur: 'rework', ad: 'Ek işlem', operasyonTipiId: tipId, kaynak: { tur: 'makine', id: a.makine },
       ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, aciklama: null,
     };
     const surum = (await ayrinti(kol)).surum;

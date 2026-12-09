@@ -41,12 +41,15 @@ export interface TabloSatiri {
 }
 // Ek adım kipi: "Adım ekle" ile etiketli yerler belirir; seçilen yerin altında form açılır.
 export interface EklemeYuvasi { acik: number | null; ac: (yer: number) => void; panel: ReactNode }
-export type AdimTablosuYuvasi = (girdi: { satirlar: readonly TabloSatiri[]; ekleme?: EklemeYuvasi }) => ReactNode;
+// ustKayit (4282): partilere dağıtılmış ana emir; adımları partilerde yürür, satırlar hazırlık ve durum yerine "Partilerde" yazar.
+export type AdimTablosuYuvasi = (girdi: { satirlar: readonly TabloSatiri[]; ekleme?: EklemeYuvasi; ustKayit?: boolean }) => ReactNode;
 
 const SUTUN = 8;
 const kisaZaman = (iso: string): string => new Date(iso).toLocaleString('tr-TR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emirId: number; malzemeNo?: number | null; satirlar?: readonly TabloSatiri[]; ekleme?: EklemeYuvasi }) {
+export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit = false }: {
+  emirId: number; malzemeNo?: number | null; satirlar?: readonly TabloSatiri[]; ekleme?: EklemeYuvasi; ustKayit?: boolean;
+}) {
   const eki = useAdimSatirEki(emirId, malzemeNo);
   const islemler = (useOturum().data?.islemler ?? []) as readonly string[];
   const [adres] = useSearchParams();
@@ -145,8 +148,9 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
     const a = adimBul(s.opNo);
     const bilgi = eki.satir(s.opNo);
     // Üretim yerini değiştirme emrin ana yerinde (Reçete ve Rota köprüsü) açılır (3003 a); Adım Durumu sayfasında ve köprüsüz emir sayfasında yoktur.
-    const menu = dis === undefined ? [] : bilgi.menu;
-    const acikMi = a !== null && acik.has(s.opNo);
+    // Üst kayıt üretmez: adımının yeri ya da fasonu partilerde değişir.
+    const menu = dis === undefined || ustKayit ? [] : bilgi.menu;
+    const acikMi = !ustKayit && a !== null && acik.has(s.opNo);
     const statu = a === null ? null : gecerliStatu(a);
     const sm = bilgi.smartes;
     const smartesDar = sm !== null && (sm.durum === 'durdu' || sm.durum === 'yeniden-denenecek');
@@ -172,7 +176,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
           <td className="tc-at-yer">{s.yer ?? '–'}</td>
           <td className="tc-at-bas">{s.baslangic ?? '–'}</td>
           <td className="tc-at-durum">
-            {a !== null && statu !== null ? (
+            {ustKayit ? <Rozet ton="pasif" gorunum="cizgi"><Simge ad="layers" boyut="k" />Partilerde</Rozet> : a !== null && statu !== null ? (
               <>
                 <Rozet ton={STATU[statu].ton}><Simge ad={STATU[statu].simge} boyut="k" />{STATU[statu].ad}</Rozet>
                 {a.elle !== null && <b className="tc-at-elle-e" role="img" aria-label={`Elle yazıldı: ${a.elle.kisiAdi ?? 'kişi'}`} title={`Elle: ${a.elle.kisiAdi ?? 'kişi'}`}>E</b>}
@@ -187,7 +191,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
             ))}
           </td>
           <td className="tc-at-hazirlik">
-            {a !== null ? matris(a, s.opNo, statu)
+            {ustKayit ? <span className="tc-at-hz-bitti">Hazırlık partilerde</span> : a !== null ? matris(a, s.opNo, statu)
               : okunuyor ? <span className="tc-at-bekle" aria-busy="true" role="status">Okunuyor…</span>
                 : hata ? <span className="tc-at-bekle">Okunamadı</span> : '–'}
           </td>
@@ -197,7 +201,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
               <span className="tc-at-yuva-kaldir">{s.kaldir}</span>
               <span className="tc-at-yuva-menu">{menu.length > 0 && <Menu etiket={`OP ${String(s.opNo)} ${s.adMetni} işlemleri`} ogeler={menu} />}</span>
               <span className="tc-at-yuva-ac">
-                {a !== null && (
+                {a !== null && !ustKayit && (
                   <Dugme simge={acikMi ? 'down' : 'chev-right'} aria-expanded={acikMi} aria-controls={acimId(s.opNo)}
                     aria-label={`OP ${String(s.opNo)} ${s.adMetni} ayrıntısı`} onClick={() => ac(s.opNo, null)} />
                 )}
@@ -222,7 +226,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
   return (
     <section className="tc-at" aria-label="Adımlar ve hazırlık">
       {hata && <DurumKutusu durum="hata" mesaj="Adım durumu alınamadı." yenile={eki.durum.refetch} />}
-      {v !== undefined && (
+      {v !== undefined && !ustKayit && (
         <div className="tc-at-ust">
           <ul className="tc-at-sayaclar" aria-label="Adım özeti">
             {OBEKLER.filter((o) => sayac(o.obek) > 0 || filtre === o.obek).map((o) => (
@@ -239,7 +243,7 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme }: { emir
         </div>
       )}
       {v === undefined && eklenebilir && <div className="tc-at-ust"><Dugme simge={kip ? 'check' : 'plus'} aria-pressed={kip} onClick={() => kipYaz(!kip)}>{kip ? 'Eklemeyi bitir' : 'Adım ekle'}</Dugme></div>}
-      {v !== undefined && (genel.length > 0 || dagitir) && (
+      {v !== undefined && !ustKayit && (genel.length > 0 || dagitir) && (
         <div className="tc-at-genel" role="group" aria-label="Emir geneli hazırlık">
           <b>Emir geneli</b>
           {genel.map((m) => {

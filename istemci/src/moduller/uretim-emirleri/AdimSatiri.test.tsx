@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { SmartesEmirDurumlariCevabi } from '#paylasilan/sozlesme/smartes.ts';
 import type { AdimDurumuCevabi, AdimliEmirAyrintisi, Emir, EmirAyrintiCevabi, IsEmri } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { EmirAyrintisi, type EmirParcalari } from './EmirAyrintisi.tsx';
@@ -192,5 +192,54 @@ describe('Emir sayfasında SmartES rozeti (3346)', () => {
     await screen.findByText('UE-0005');
     expect(istekler.some((i) => i.yol.startsWith('/smartes/'))).toBe(false);
     expect(screen.queryByText(/SmartES/)).toBeNull();
+  });
+});
+
+// 4282 D6: partilere dağıtılmış ana emir (üst kayıt) üretmez; adımları partilerde yürür. Tablo satırları durum ve hazırlık yerine
+// "Partilerde" yazar; hazırlık çipleri, adım sayaçları, emir geneli ve ayrıntı açılmaz. Üst kaydı üstteki modül bildirir.
+describe('üst kayıtta adım tablosu (4282)', () => {
+  const ustParcalar = (ustKayit: boolean): EmirParcalari => ({
+    ...parcalar,
+    adimlar: (_id, tablo) => tablo({
+      ustKayit,
+      satirlar: [10, 20, 30].map((op) => ({ opNo: op, ad: `Adım ${String(op)}`, adMetni: `Adım ${String(op)}`, fason: false, ekEtiketi: null, yer: null, baslangic: null, yedek: null, ekle: null })),
+    }),
+  });
+  const DURUM_EKSIK = {
+    ...DURUM,
+    hazirlik: { ...DURUM.hazirlik, maddeler: [{ madde: 'malzeme', durum: 'eksik', isEmriDuzeyi: false }] },
+    adimlar: DURUM.adimlar.map((a) => ({ ...a, maddeler: [{ madde: 'malzeme', hal: 'eksik' }] })),
+  } as unknown as AdimDurumuCevabi;
+  const kur = async (ustKayit: boolean) => {
+    const istekler = sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'uretim-emirleri.duzenle'] }, { ...yollar, 'GET /adimli-emirler/5/adim-durumu': () => json(200, DURUM_EKSIK) });
+    ac([{ yol: '/uretim-emirleri/:id', ekran: () => <EmirAyrintisi parcalar={ustParcalar(ustKayit)} /> }], '/uretim-emirleri/5');
+    const tablo = await tabloAl();
+    await within(satirAl(tablo, 20)).findByText(ustKayit ? 'Partilerde' : 'Malzeme bekliyor');
+    // Satır menüsü ve statü ayrı okumalardan gelir; yokluğu ölçmeden önce ikisi de yanıtlanmış olsun.
+    await waitFor(() => { expect(istekler.filter((i) => i.yol === '/adimli-emirler/5' || i.yol === '/adimli-emirler/5/adim-durumu')).toHaveLength(2); });
+    await act(async () => { await Promise.resolve(); });
+    return tablo;
+  };
+  it('her satır "Partilerde" ve "Hazırlık partilerde"; statü, çip, sayaç, emir geneli ve ayrıntı düğmesi yok', async () => {
+    const tablo = await kur(true);
+    for (const op of [10, 20, 30]) {
+      const s = satirAl(tablo, op);
+      expect(within(s).getByText('Partilerde')).toBeTruthy();
+      expect(within(s).getByText('Hazırlık partilerde')).toBeTruthy();
+      expect(within(s).queryByRole('group', { name: /eksik hazırlık/ })).toBeNull();
+      expect(within(s).queryByRole('button', { name: /ayrıntısı$/ })).toBeNull();
+      expect(within(s).queryByRole('button', { name: /işlemleri$/ })).toBeNull();
+    }
+    expect(within(tablo).queryByText('Malzeme bekliyor')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Adım özeti' })).toBeNull();
+    expect(screen.queryByRole('group', { name: 'Emir geneli hazırlık' })).toBeNull();
+  });
+  it('üst kayıt değilse aynı veriyle statü ve hazırlık çizilir (karşılaştırma)', async () => {
+    const tablo = await kur(false);
+    expect(within(tablo).queryByText('Partilerde')).toBeNull();
+    expect(within(satirAl(tablo, 20)).getByRole('button', { name: /ayrıntısı$/ })).toBeTruthy();
+    expect(screen.getByRole('list', { name: 'Adım özeti' })).toBeTruthy();
+    expect(within(satirAl(tablo, 20)).getByRole('group', { name: 'OP 20 eksik hazırlık' })).toBeTruthy();
+    expect(await within(satirAl(tablo, 30)).findByRole('button', { name: /işlemleri$/ })).toBeTruthy();
   });
 });

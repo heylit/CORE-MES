@@ -195,8 +195,9 @@ describe('rota adım yeri (4248 R, gerçek PostgreSQL)', () => {
     const op = (e: typeof emir, n: number) => e.isEmirleri.find((i) => i.opNo === n)!.id;
     const kopya = await vt().tx((db) => isEmriYerleri(db, [op(emir, 10), op(emir, 20)]));
     assert.deepEqual(kopya, [{ isEmriId: op(emir, 10), girisKonumId: araAlan, cikisKonumId: null }], 'OP 20 boş: satır yok (Risk m)');
-    const bol = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/bol`, { adimSira: 1, adet: 1, surum: emir.surum });
-    const kol = await vt().tx((db) => adimliEmirAyrintisi(db, bol.altEmirId));
+    // 4282: emir (4 adet) partilere dağıtılır; parti adımlarıyla birlikte kopyaları da taşır.
+    const bol = await tamam<{ altEmirIdleri: number[] }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/partilere-dagit`, { partiler: [{ adet: 1 }, { adet: 3 }], surum: emir.surum });
+    const kol = await vt().tx((db) => adimliEmirAyrintisi(db, bol.altEmirIdleri[0]!));
     assert.deepEqual((await vt().tx((db) => isEmriYerleri(db, [op(kol, 10)]))).map((x) => x.girisKonumId), [araAlan], 'kol kopyalar (Risk k)');
     await assert.rejects(ortam!.sahip.sorgu('UPDATE rota_is_emri_yeri SET cikis_konum_id = $1', [zemin]), /yalnız ekleme/);
     await assert.rejects(ortam!.sahip.sorgu('DELETE FROM stok_konum WHERE id = $1', [araAlan]), /rota_adimi_giris_konum_bagi|rota_is_emri_yeri_giris_bagi/);

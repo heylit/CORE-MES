@@ -19,6 +19,7 @@ import { arsiveAl } from './arsiv.ts';
 import { hataliKaydet } from './hatali-parca.ts';
 import { adimliAyrinti, adimliIptal, emirDilimi } from './is-emri-servis.ts';
 import { DAGITIM_ACIK_KOL } from './kurallar.ts';
+import { eskiPartiBol } from './test-eski-parti.ts';
 import * as s from './sorgular.ts';
 import { altlariylaIptal } from './zincir-iptal.ts';
 
@@ -224,8 +225,7 @@ describe('4282 üst kayıt: kapanış, görünen durum, birleşme, sipariş aded
     const dagitilan = await ac(20, 2);
     await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = ANY($2::int[])', [satirId, [eski, dagitilan]]);
     assert.equal(await adet(), '30');
-    const bol = await istek('planlama', 'POST', `/adimli-emirler/${eski}/bol`, { surum: (await satir(eski)).surum, adimSira: 1, adet: 4 });
-    assert.equal(bol.durum, 200, JSON.stringify(bol.govde));
+    await tx((db) => eskiPartiBol(db, kim('planlama').id, eski, { adimSira: 1, adet: 4 }));
     const c = await dagit(dagitilan, [10, 10]);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
     assert.equal(await adet(), '30', 'eski bölme (6 + 4) ve dağıtım (0 + 10 + 10)');

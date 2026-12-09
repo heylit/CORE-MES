@@ -12,8 +12,8 @@ import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
 import { tesisGunu } from '#paylasilan/zaman.ts';
-import { adimCevabi, adimliBitenlerCevabi, adimliEmirCevabi, hazirlikCevabi, adimliListeCevabi, adimliOzetCevabi, emirAyrintiCevabi, emirCevabi, ozetCevabi, durusDagilimiCevabi, emirlerCevabi, izlemeListeCevabi, gunlukUretimCevabi, partiBolCevabi, sonOlaylarCevabi, refakatKartiCevabi, sayimGovdesi, sureOzetiCevabi, siradakiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
-import type { AdimDurumuCevabi, AdimliBitenlerCevabi, AdimliEmirAyrintisi, EmirTuru, HazirlikCevabi, HazirlikMaddesi, AdimliListeCevabi, DurusDagilimiCevabi, Emir, EmirAyrintiCevabi, GunlukUretimCevabi, OzetCevabi, PartiBolCevabi, RefakatKartiCevabi, SureOzetiCevabi, SiradakiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { adimCevabi, adimliBitenlerCevabi, adimliEmirCevabi, hazirlikCevabi, adimliListeCevabi, adimliOzetCevabi, emirAyrintiCevabi, emirCevabi, ozetCevabi, durusDagilimiCevabi, emirlerCevabi, izlemeListeCevabi, gunlukUretimCevabi, sonOlaylarCevabi, refakatKartiCevabi, sayimGovdesi, sureOzetiCevabi, siradakiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import type { AdimDurumuCevabi, AdimliBitenlerCevabi, AdimliEmirAyrintisi, EmirTuru, HazirlikCevabi, HazirlikMaddesi, AdimliListeCevabi, DurusDagilimiCevabi, Emir, EmirAyrintiCevabi, GunlukUretimCevabi, OzetCevabi, PartiBolCevabi, PartilereDagitCevabi, RefakatKartiCevabi, SureOzetiCevabi, SiradakiFasonCevabi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
@@ -26,13 +26,14 @@ import {
 import { emirIptalDinle, fasonGidisYaz, fasonGonderimleri, fasonHareketiDinle, fasonIsEmriBelgesi, isEmriKontrolListesi, refakatKartiSayimlari } from './disari.ts';
 import type { EmirIptalOlayi, FasonHareketiOlayi, IsEmriGirdisi, SayimKirilimi } from './disari.ts';
 import {
-  ADIM_BASLAMAMIS, ADIM_YOK, KAPSAM_DISI, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, HAZIRLIK_AYARSIZ, AYAR_PLANLI_DEGIL, AYAR_YINELENDI, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESTIRME_EK_ADIM, BOLME_ADET, BOLME_BASLAMIS, BOLME_URETILMIS, EK_ADIM_KALDIR_BASLAMIS, EK_ADIM_ROTA, KOL_ALT_PARTILI,
+  ADIM_BASLAMAMIS, ADIM_YOK, KAPSAM_DISI, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, HAZIRLIK_AYARSIZ, AYAR_PLANLI_DEGIL, AYAR_YINELENDI, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KOK, BIRLESME_BEKLENIYOR, BIRLESME_GELMEDI, BIRLESTIRME_EK_ADIM, BOLME_ADET, BOLME_BASLAMIS, BOLME_URETILMIS, PARTI_BOL_KAPALI, EK_ADIM_KALDIR_BASLAMIS, EK_ADIM_ROTA, KOL_ALT_PARTILI,
   FASON_DISARIDA, fasonKarneOlayi, FASON_DONUS_ASIMI, FASON_GIDIS_ASIMI, FASON_KAYNAGI_SABIT, FASON_SIRASI_DEGIL, FASON_TERMINSIZ,
   ISTASYONSUZ_ADIM, ISTASYONSUZ_KISI, KAYNAK_BEKLEYENDE, KOL_ONCEKI_BITMEDI, PLANA_AL_DURUMU, REFAKAT_IPTAL, TERMIN_FASON_DISI,
   BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, IS_EMRI_YOK, ROTALI_EMIR_ADIMI, ROTASIZ_ADIM_BASLAMIS, ROTASIZ_EMIR_KAPALI,
 } from './kurallar.ts';
 import { hazirlikCozucusuKaydet } from './hazirlik.ts';
 import type { HazirlikCozucusu } from './hazirlik.ts';
+import { eskiPartiBol } from './test-eski-parti.ts';
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
@@ -140,6 +141,9 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       projeId: ek.projeId === undefined ? denemeProjeId : ek.projeId, ...(ek.emirTuru ? { emirTuru: ek.emirTuru } : {}),
     }));
   }
+  // 4282 D6: /bol yalnız kol ayırır; dağıtımdan önceki (ana emirde adet kalan) parti verisi sahibinin bölme yoluyla kurulur.
+  const eskiParti = (id: number, adimSira: number, adet: number, emirTuru?: EmirTuru): Promise<number> =>
+    o().vt.tx((db) => eskiPartiBol(db, kim('planlama_proje').id, id, { adimSira, adet, ...(emirTuru === undefined ? {} : { emirTuru }) }));
   const ayrinti = async (id: number): Promise<AdimliEmirAyrintisi> => {
     const c = await istek<{ emir: AdimliEmirAyrintisi }>('planlama_proje', 'GET', `/adimli-emirler/${id}`);
     assert.equal(c.durum, 200, JSON.stringify(c.govde));
@@ -768,11 +772,12 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
 
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
     assert.equal((await terminal(`/${id}/bitir`, { saglamAdet: 9 })).durum, 200);
-    const b = await istek<PartiBolCevabi & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/bol`,
-      { adimSira: 2, adet: 4, surum: (await ayrinti(id)).surum }, randomUUID());
+    const b = await istek<PartilereDagitCevabi & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/partilere-dagit`,
+      { partiler: [{ adet: 4 }, { adet: 5 }], surum: (await ayrinti(id)).surum }, randomUUID());
     assert.equal(b.durum, 200, JSON.stringify(b.govde));
-    const alt = await kart(b.govde.altEmirId);
-    assert.deepEqual([alt.govde.qr, alt.govde.adet, alt.govde.parti], [`UE:${b.govde.altEmirId}`, 4, { ustEmirNo: e.emirNo, bolunmeSira: 2 }]);
+    const altId = b.govde.altEmirIdleri[0]!;
+    const alt = await kart(altId);
+    assert.deepEqual([alt.govde.qr, alt.govde.adet, alt.govde.parti], [`UE:${altId}`, 4, { ustEmirNo: e.emirNo, bolunmeSira: 2 }]);
 
     const { uretimEmriId: iptalId } = await ac([adim(1, null)]);
     const ip = await istek('planlama_proje', 'POST', `/adimli-emirler/${iptalId}/iptal`, { surum: (await ayrinti(iptalId)).surum }, randomUUID());
@@ -785,12 +790,11 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const ist = await istasyonKur();
     const { uretimEmriId: ust } = await ac([adim(1, { tur: 'makine', id: await makineKur(ist) }), adim(2, null)]);
     const iptal = async (id: number) => istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/iptal`, { surum: (await ayrinti(id)).surum }, randomUUID());
-    const b = await istek<PartiBolCevabi & Hata>('planlama_proje', 'POST', `/adimli-emirler/${ust}/bol`, { adimSira: 1, adet: 4, surum: (await ayrinti(ust)).surum }, randomUUID());
-    assert.equal(b.durum, 200, JSON.stringify(b.govde));
+    const alt = await eskiParti(ust, 1, 4);
     const red = await iptal(ust);
     assert.deepEqual([red.durum, red.govde.mesaj], [409, ADIMLI_IPTAL_KOLLU]);
     assert.equal((await ayrinti(ust)).durum, 'planli', 'reddedilen iptal emre yazmaz');
-    assert.equal((await iptal(b.govde.altEmirId)).durum, 200);
+    assert.equal((await iptal(alt)).durum, 200);
     assert.equal((await iptal(ust)).durum, 200);
     assert.equal((await ayrinti(ust)).durum, 'iptal');
   });
@@ -1154,7 +1158,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     };
     // Hiçbir adım başlamadan: 3 adet OP 20'den ayrılıp OP 40'ta katılır, 1 adet OP 30'dan ayrılıp ayrı ilerler; üstte 5 kalır.
     const kol = await bol({ adimSira: 2, adet: 3, birlesmeOpNo: 40 });
-    const ayri = await bol({ adimSira: 3, adet: 1 });
+    const ayri = await eskiParti(id, 3, 1);
     assert.equal((await ayrinti(id)).adet, 5);
     const plan = await o().vt.tx((db) => planlanacakIsEmirleri(db));
     const adetler = (emir: number) => plan.filter((i) => i.uretimEmriId === emir).sort((a, b) => a.sira - b.sira).map((i) => [i.opNo, i.adimAdedi]);
@@ -1185,14 +1189,14 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal((await bol(id, { adimSira: 2, adet: 4, surum: e.surum }, 'operator')).durum, 403);
     assert.equal((await bol(id, { adimSira: 2, adet: 4, surum: e.surum }, 'planlama_proje', null)).durum, 400, 'istek kimliği zorunlu');
     assert.equal((await bol(id, { adimSira: 2, adet: 4, surum: e.surum - 1 })).durum, 409, 'eski sürüm');
-    const asim = await bol(id, { adimSira: 2, adet: 9, surum: e.surum });
-    assert.deepEqual([asim.durum, asim.govde.mesaj], [400, BOLME_ADET], 'önceki adımdan 9 sağlam çıktı; üstte en az bir kalır');
+    const kapali = await bol(id, { adimSira: 2, adet: 4, surum: e.surum });
+    assert.deepEqual([kapali.durum, kapali.govde.mesaj], [422, PARTI_BOL_KAPALI], '4282 D6: /bol yalnız kol ayırır; partiye bölme partilere-dagit');
+    // Dağıtımdan önceki (ana emirde adet kalan) partiler veride durur; kuralları sahibinin bölme yoluyla sınanır.
+    await assert.rejects(eskiParti(id, 2, 9), { message: BOLME_ADET }, 'önceki adımdan 9 sağlam çıktı; üstte en az bir kalır');
 
-    const b1 = await bol(id, { adimSira: 2, adet: 4, surum: e.surum });
-    assert.equal(b1.durum, 200, JSON.stringify(b1.govde));
-    partiBolCevabi.parse(b1.govde);
-    const alt = b1.govde.altEmirId;
-    assert.deepEqual([b1.govde.emir.adet, b1.govde.emir.parti?.altEmirIdleri], [6, [alt]]);
+    const alt = await eskiParti(id, 2, 4);
+    const ustSonra = await ayrinti(id);
+    assert.deepEqual([ustSonra.adet, ustSonra.parti?.altEmirIdleri], [6, [alt]]);
     const a = await ayrinti(alt);
     assert.deepEqual([a.adet, a.durum, a.parti?.ustEmirId, a.parti?.bolunmeSira, a.urun.id], [4, 'planli', id, 2, urunNo]);
     assert.deepEqual(a.isEmirleri.map((i) => [i.opNo, i.durum, i.kaynak?.tur ?? null]), [[20, 'bekliyor', null], [30, 'bekliyor', 'fason']], 'bölünen adım atamasız, fason kalır');
@@ -1203,14 +1207,9 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.deepEqual(await ihtiyac(alt), [], 'alt parti yalnız kendi adımlarını sayar');
     assert.equal((await o().vt.tx((db) => planlanacakIsEmirleri(db))).find((i) => i.uretimEmriId === alt)?.ustEmirId, id, 'plan alt partiyi ayrı emir olarak alır');
 
-    e = await ayrinti(id);
-    assert.equal((await bol(id, { adimSira: 2, adet: 5, surum: e.surum })).govde.mesaj, BOLME_ADET, 'aynı sıradan bölünen 4 elde kalandan düşer');
-    const b2 = await bol(id, { adimSira: 2, adet: 2, surum: e.surum });
-    assert.equal(b2.durum, 200, JSON.stringify(b2.govde));
-    const kardes = b2.govde.altEmirId;
-    const b3 = await bol(alt, { adimSira: 2, adet: 1, surum: (await ayrinti(alt)).surum });
-    assert.equal(b3.durum, 200, JSON.stringify(b3.govde));
-    const torun = b3.govde.altEmirId;
+    await assert.rejects(eskiParti(id, 2, 5), { message: BOLME_ADET }, 'aynı sıradan bölünen 4 elde kalandan düşer');
+    const kardes = await eskiParti(id, 2, 2);
+    const torun = await eskiParti(alt, 2, 1);
     assert.deepEqual(await ihtiyac(id), [[10, '20.0000']], 'torun dahil bütün partiler üstün ilk adımında sayılır');
     const listeCevap = await istek<AdimliListeCevabi>('planlama_proje', 'GET', '/adimli-emirler');
     adimliListeCevabi.parse(listeCevap.govde);
@@ -1280,8 +1279,8 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const ist = await istasyonKur();
     const mk = { tur: 'makine' as const, id: await makineKur(ist) };
     const { uretimEmriId: id } = await ac([adim(1, mk), adim(2, mk), adim(3, mk)], { adet: 10 });
-    const bol = async (adimSira: number, adet: number) => istek<PartiBolCevabi & Hata>(
-      'planlama_proje', 'POST', `/adimli-emirler/${id}/bol`, { adimSira, adet, surum: (await ayrinti(id)).surum }, randomUUID());
+    const dagit = async (adetler: number[]) => istek<PartilereDagitCevabi & Hata>(
+      'planlama_proje', 'POST', `/adimli-emirler/${id}/partilere-dagit`, { partiler: adetler.map((adet) => ({ adet })), surum: (await ayrinti(id)).surum }, randomUUID());
     // Kart stoktadır (kart #123); sayım kartın emrin ve açık olduğunu stokta denetletir (kart #126).
     const lot = (await o().sahip.tek<{ id: number }>(
       'INSERT INTO stok_parti (malzeme_id, tedarikci_parti_no, acan_kisi_id, lot_no) VALUES ($1, $2, $3, $4) RETURNING id', [hammaddeNo, `TP-${id}`, yoneticiId, `LT-UE-${id}`]))!.id;
@@ -1308,17 +1307,21 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       'karar satırları sayımın partisinde kalır');
     assert.deepEqual([saglamPartileri, kararPartileri], [[kart, null], [kart]]);
 
-    // Adım 1 çalışıyor, 4 adet sayıldı: üretilmemiş 6 adet bölünür, üretilen üstte kalır.
-    const fazla = await bol(1, 7);
-    assert.deepEqual([fazla.durum, fazla.govde.mesaj], [400, BOLME_URETILMIS]);
-    const b = await bol(1, 6);
+    // Adım 1 çalışıyor, 4 adet sayıldı: kol da üretilmiş adedi ayıramaz.
+    const kolFazla = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/bol`, { adimSira: 1, adet: 7, birlesmeOpNo: 30, surum: (await ayrinti(id)).surum }, randomUUID());
+    assert.deepEqual([kolFazla.durum, kolFazla.govde.mesaj], [400, BOLME_URETILMIS]);
+    // Üretilmemiş 6 adet partilere dağılır, üretilen üstte kalır (ana emir üst kayıt olmaz).
+    const fazla = await dagit([4, 3]);
+    assert.deepEqual([fazla.durum, fazla.govde.mesaj], [400, 'Partilerin toplamı 6 olmalı; partiler 1 adet fazla.']);
+    const b = await dagit([3, 3]);
     assert.equal(b.durum, 200, JSON.stringify(b.govde));
     assert.equal(b.govde.emir.adet, 4);
-    const kol = await ayrinti(b.govde.altEmirId);
-    assert.deepEqual([kol.adet, kol.parti?.bolunmeSira, kol.isEmirleri.map((i) => [i.opNo, i.durum])], [6, 1, [[10, 'bekliyor'], [20, 'bekliyor'], [30, 'bekliyor']]]);
+    const kol = await ayrinti(b.govde.altEmirIdleri[0]!);
+    assert.deepEqual([kol.adet, kol.parti?.bolunmeSira, kol.isEmirleri.map((i) => [i.opNo, i.durum])], [3, 1, [[10, 'bekliyor'], [20, 'bekliyor'], [30, 'bekliyor']]]);
     const bitti = await terminal(`/${id}/bitir`, {});
     assert.equal(bitti.durum, 200, JSON.stringify(bitti.govde));
-    assert.deepEqual((await bol(1, 1)).govde.mesaj, BOLME_BASLAMIS, 'bitmiş adımdan bölünmez');
+    const kolBitmis = await istek<Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/bol`, { adimSira: 1, adet: 1, birlesmeOpNo: 30, surum: (await ayrinti(id)).surum }, randomUUID());
+    assert.deepEqual(kolBitmis.govde.mesaj, BOLME_BASLAMIS, 'bitmiş adımdan kol ayrılmaz');
   });
 
   test('parti kolu: önceki adım bitmeden bölünür, rework adımıyla yürür, bekleyen birleşme adımında üstü bekletir, son adımında üste katılır', async () => {
@@ -1381,8 +1384,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.equal((await yaz(`${kol}/birlesme-plani`, { birlesmeOpNo: null, surum: k.surum })).durum, 409, 'katılmış kolun planı değişmez');
 
     // Birleşme adımında elde kalan: üstün 7 sağlamı ve kolun getirdiği 3. Gelen sayılmasaydı 9 bölünemezdi.
-    const b2 = await yaz<PartiBolCevabi & Hata>(`${id}/bol`, { adimSira: 3, adet: 9, surum: (await ayrinti(id)).surum });
-    assert.equal(b2.durum, 200, JSON.stringify(b2.govde));
+    const b2 = { govde: { altEmirId: await eskiParti(id, 3, 9) } };
     assert.equal((await ayrinti(b2.govde.altEmirId)).emirNo, `${ustNo}/2`, 'katılan kolun numarası yeniden verilmez');
     const geri = await yaz(`${id}/birlestir`, { kaynakEmirId: b2.govde.altEmirId, surum: (await ayrinti(id)).surum, kaynakSurum: (await ayrinti(b2.govde.altEmirId)).surum });
     assert.equal(geri.durum, 200, JSON.stringify(geri.govde));
@@ -1423,9 +1425,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const [m1, m2] = [await makineKur(await istasyonKur()), await makineKur(await istasyonKur())];
     const { uretimEmriId: id } = await ac([adim(1, mk(m1)), adim(2, mk(m2))], { adet: 10 });
     const neden = (await o().sahip.tek<{ id: number }>("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('IE-H283', 'Çapak', 952) RETURNING id"))!.id;
-    const b = await istek<PartiBolCevabi & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/bol`, { adimSira: 2, adet: 3, surum: (await ayrinti(id)).surum }, randomUUID());
-    assert.equal(b.durum, 200, JSON.stringify(b.govde));
-    const kol = b.govde.altEmirId;
+    const kol = await eskiParti(id, 2, 3);
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
     assert.equal((await terminal(`/${id}/sayim`, { tur: 'hurda', adet: 1, hurdaNedeniId: neden })).durum, 200);
     assert.equal((await terminal(`/${id}/bitir`, { saglamAdet: 9 })).durum, 200);
@@ -1800,19 +1800,19 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
       projeId: denemeProjeId, malzemeNo: urunNo, adet: 1, teslim: null, kaynakRotaRevizyonId: rev1, isEmirleri: [adim(1, mk)], emirTuru: 'baska' as never,
     })), 'Emir türü listede yok.');
 
-    const bol = (govde: unknown) => istek<PartiBolCevabi & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/bol`, govde, randomUUID());
-    const k1 = await bol({ adimSira: 2, adet: 2, surum: (await ayrinti(id)).surum });
-    assert.equal(k1.durum, 200, JSON.stringify(k1.govde));
-    assert.equal((await ayrinti(k1.govde.altEmirId)).emirTuru, 'fai', 'kol üstün türünü alır');
-    const k2 = await bol({ adimSira: 2, adet: 2, surum: (await ayrinti(id)).surum, emirTuru: 'numune' });
-    assert.equal((await ayrinti(k2.govde.altEmirId)).emirTuru, 'numune', 'bölerken seçilen tür');
-    assert.equal((await bol({ adimSira: 2, adet: 1, surum: (await ayrinti(id)).surum, emirTuru: 'baska' })).durum, 400);
+    const dagit = (partiler: unknown) => istek<PartilereDagitCevabi & Hata>('planlama_proje', 'POST', `/adimli-emirler/${id}/partilere-dagit`, partiler, randomUUID());
+    assert.equal((await dagit({ partiler: [{ adet: 2 }, { adet: 8, emirTuru: 'baska' }], surum: (await ayrinti(id)).surum })).durum, 400);
+    const d = await dagit({ partiler: [{ adet: 2 }, { adet: 8, emirTuru: 'numune' }], surum: (await ayrinti(id)).surum });
+    assert.equal(d.durum, 200, JSON.stringify(d.govde));
+    const [k1, k2] = d.govde.altEmirIdleri;
+    assert.equal((await ayrinti(k1!)).emirTuru, 'fai', 'parti üstün türünü alır');
+    assert.equal((await ayrinti(k2!)).emirTuru, 'numune', 'dağıtırken seçilen tür');
     assert.equal((await ayrinti(id)).emirTuru, 'fai', 'üstün türü değişmez');
 
     const liste = await istek<AdimliListeCevabi>('planlama_proje', 'GET', '/adimli-emirler');
-    assert.equal(liste.govde.emirler.find((x) => x.id === k2.govde.altEmirId)?.emirTuru, 'numune');
+    assert.equal(liste.govde.emirler.find((x) => x.id === k2)?.emirTuru, 'numune');
     const plan = await o().vt.tx((db) => planlanacakIsEmirleri(db));
-    assert.equal(plan.find((i) => i.uretimEmriId === id)?.emirTuru, 'fai');
+    assert.equal(plan.find((i) => i.uretimEmriId === k1)?.emirTuru, 'fai', 'üst kayıt planda yok; partisi üstün türüyle');
     await assert.rejects(o().sahip.sorgu("UPDATE uretim_emri SET emir_turu = 'baska' WHERE id = $1", [id]), /uretim_emri_emir_turu/);
   });
 
@@ -1845,8 +1845,7 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     const { uretimEmriId: firmali } = await ac([adim(1, mk)], { projeId: pf });
     assert.match((await ayrinti(firmali)).emirNo, new RegExp(`^ORNB-PRJF-.+-\\d{2}-\\d{2}-001$`), 'firma kodu projeden, sıra firmanın');
 
-    const kol = await istek<PartiBolCevabi & Hata>('planlama_proje', 'POST', `/adimli-emirler/${a}/bol`, { adimSira: 2, adet: 2, surum: (await ayrinti(a)).surum }, randomUUID());
-    assert.equal(kol.durum, 200, JSON.stringify(kol.govde));
+    const kol = { govde: { altEmirId: await eskiParti(a, 2, 2) } };
     const liste = await istek<AdimliListeCevabi>('planlama_proje', 'GET', `/adimli-emirler?projeId=${pa}`);
     assert.equal(liste.durum, 200);
     assert.deepEqual(liste.govde.emirler.map((e) => [e.id, e.projeId]).sort(), [[a, pa], [kol.govde.altEmirId, pa]].sort());
