@@ -319,6 +319,8 @@ export const FIRMASIZ_KAYNAKLI = 'Firması seçilmemiş fason adımın kaynağı
 export const FASON_TERMINSIZ = 'Fason iş emrinin termin günü olmalı; süresi olmaz.';
 export const TERMIN_FASON_DISI = 'Termin günü yalnız fason ve dış kontrol iş emrinde olur.';
 export const KONTROL_DISI_KAYNAKLI = 'Dış kontrol iş emrinde kaynak ve süre olmaz; yalnız gün girilir.';
+// 4298 (Risk r1): dış kontrol fason dönüşünün kararıyla ya da kaynağında muayene onayıyla kapanır; ikisi de tek öncül fasonu arar.
+export const KONTROL_DISI_ONCULSUZ = 'Dış kontrol iş emri yalnız fason iş emrinin hemen ardında olur (tek öncülü fason).';
 export const DEVIR_TUTARSIZ = 'Devir adedi yalnız akışlı iş emrinde ve sıfırdan büyük olur.';
 export const TESLIM_ONCE = 'Teslim başlangıçtan önce olamaz.';
 export const PLANA_AL_DURUMU = 'Yalnız taslak emir plana alınır.';
@@ -410,6 +412,8 @@ export interface IsEmriGirdisiOzeti {
   // 4298: dış kontrol adımı kaynaksız (istasyonsuz da) ve süresizdir; termin günü isteğe bağlıdır.
   kontrolDisi?: boolean;
   istasyonId?: number | null;
+  // Adımın öncüllerinin op numaraları (dallı emir); null ya da yok: bir önceki sıra, adımın bağımlılığıyla.
+  oncullerOpNo?: readonly number[] | null;
 }
 
 // Açılışta iş emirlerinin tutarlılığı; ilk ihlal döner. Tablonun kısıtları aynı kuralları ikinci kez korur.
@@ -430,6 +434,14 @@ export function isEmirleriIhlali(isEmirleri: readonly IsEmriGirdisiOzeti[]): str
       return TERMIN_FASON_DISI;
     }
     if ((i.bagimlilik === 'akisli') !== (i.devirAdedi !== null) || (i.devirAdedi !== null && i.devirAdedi <= 0)) return DEVIR_TUTARSIZ;
+  }
+  for (const i of isEmirleri) {
+    if (i.kontrolDisi !== true) continue;
+    const onceki = [...isEmirleri].filter((x) => x.sira < i.sira).sort((a, b) => b.sira - a.sira)[0];
+    const onculler = i.oncullerOpNo != null ? isEmirleri.filter((x) => i.oncullerOpNo!.includes(x.opNo))
+      : i.bagimlilik === 'bagimsiz' || onceki === undefined ? [] : [onceki];
+    const oncul = onculler.length === 1 ? onculler[0] : undefined;
+    if (oncul === undefined || (oncul.kaynakTuru !== 'fason' && oncul.fasonFirmasiz !== true)) return KONTROL_DISI_ONCULSUZ;
   }
   return null;
 }
@@ -747,7 +759,7 @@ export const otomatikGkkMi = (i: { tur: string; ekAciklama: string | null }): bo
 export function gkkTipiSec<T extends { kod: string; grup: string; aktif: boolean }>(tipler: readonly T[]): T | null {
   return tipler.find((t) => t.aktif && t.grup === 'KAL' && t.kod === GKK_TIPI) ?? null;
 }
-type KontrolAdimi = { sira: number; opNo: number; operasyonTipiId: number; fasonFirmaId: number | null; durum: IsEmriDurumu; kontrolTuru?: FasonKontrol };
+type KontrolAdimi = { sira: number; opNo: number; operasyonTipiId: number; fasonFirmaId: number | null; durum: IsEmriDurumu; kontrolTuru?: FasonKontrol; kontrolDisi?: boolean };
 type KontrolYeri = { oncekiOpNo: number; opNo: number };
 
 // 3708: seçilmemiş kontrol (eski satır) 'gkk' sayılır. Kontrol adımı yalnız seçimi o tür olan fason adımının arkasına konur.
@@ -757,7 +769,8 @@ function kontrolYerleri(adimlar: readonly KontrolAdimi[], tipId: number, tur: Fa
   for (const [n, a] of sirali.entries()) {
     if (a.fasonFirmaId === null || a.durum === 'tamam' || (a.kontrolTuru ?? 'gkk') !== tur) continue;
     const sonraki = sirali[n + 1];
-    if (sonraki !== undefined && (sonraki.operasyonTipiId === tipId || sonraki.durum !== 'bekliyor')) continue;
+    // 4298 (Risk): ardında dış kontrol adımı olan fasona otomatik adım konmaz; araya girse dış kontrolün öncülü fason olmaktan çıkardı.
+    if (sonraki !== undefined && (sonraki.operasyonTipiId === tipId || sonraki.durum !== 'bekliyor' || sonraki.kontrolDisi === true)) continue;
     const op = araOpNolari(a.opNo, sonraki?.opNo ?? null, 1)?.[0];
     if (op !== undefined) yerler.push({ oncekiOpNo: a.opNo, opNo: op });
   }

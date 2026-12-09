@@ -190,6 +190,21 @@ export interface TaslakAdimi {
   yanUrunler: readonly { malzemeId: number }[];
 }
 
+// 4298 (Risk r1): dış kontrol adımı fason dönüşünün kararıyla (GKK) ya da kaynağında muayene onayıyla (KYM) kapanır; ikisi de adımın tek
+// öncülü olan fason adımını bulur. Öncülü fason olmayan ya da birden çok öncüllü dış kontrol hiçbir karar yolunda bulunmaz, kapanmaz.
+export const DIS_KONTROL_ONCUL_ILETISI = 'Dış kontrol adımı yalnız fason adımının hemen ardında olur (tek öncülü fason).';
+type OnculAdimi = Pick<TaslakAdimi, 'kaynak' | 'kontrolDisi' | 'bagimlilik' | 'devirAdedi'> & { dal?: string | null; birlesen?: readonly string[] };
+export function disKontrolOnculIhlali(adimlar: readonly OnculAdimi[]): { alan: string; ileti: string } | null {
+  const dalli = oncullerCikar(adimlar.map((a, i) => ({ opNo: i, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, dal: a.dal ?? null, birlesen: a.birlesen ?? [] })));
+  for (const [i, a] of adimlar.entries()) {
+    if (a.kontrolDisi !== true) continue;
+    const onculler = dalli[i]?.map((o) => o.opNo) ?? (i > 0 && a.bagimlilik !== 'bagimsiz' ? [i - 1] : []);
+    const oncul = onculler.length === 1 ? adimlar[onculler[0]!] : undefined;
+    if (oncul?.kaynak?.tur !== 'fason') return { alan: `adimlar.${String(i)}.kontrolDisi`, ileti: DIS_KONTROL_ONCUL_ILETISI };
+  }
+  return null;
+}
+
 // İlk adımın önceki adımı yoktur: bekleyen sayılır ve devir adedi taşımaz.
 export function ilkAdimiDuzenle<A extends TaslakAdimi>(adimlar: readonly A[]): A[] {
   return adimlar.map((a, i) => (i === 0 ? { ...a, bagimlilik: 'bekleyen', devirAdedi: null } : a));

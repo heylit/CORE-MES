@@ -25,6 +25,13 @@ describe('uretim-emirleri fason kontrol türü kuralları (3708)', () => {
     assert.deepEqual(otomatikMuayeneYerleri(adimlar, MUAYENE), []);
   });
 
+  test('4298 (Risk): ardında dış kontrol adımı olan fasona otomatik GKK ya da muayene konmaz', () => {
+    const dk = { ...adim(2, 30, { tip: GKK }), kontrolDisi: true };
+    assert.deepEqual(otomatikGkkYerleri([adim(1, 10, { firma: 3 }), { ...adim(2, 30), kontrolDisi: true }], GKK), []);
+    assert.deepEqual(otomatikMuayeneYerleri([adim(1, 10, { firma: 3, kontrol: 'kaynakta' }), dk], MUAYENE), []);
+    assert.deepEqual(otomatikGkkYerleri([adim(1, 10, { firma: 3 }), { ...adim(2, 30), kontrolDisi: false }], GKK), [{ oncekiOpNo: 10, opNo: 20 }]);
+  });
+
   test('kaynağında muayene seçimi muayene adımı koyar, GKK koymaz', () => {
     const adimlar = [adim(1, 10, { firma: 3, kontrol: 'kaynakta' }), adim(2, 20, { firma: 4 })];
     assert.deepEqual(otomatikMuayeneYerleri(adimlar, MUAYENE), [{ oncekiOpNo: 10, opNo: 15 }]);
