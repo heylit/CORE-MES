@@ -20,6 +20,7 @@ import {
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
 import { emirBitir, hataliYeri, smartesDenetimsiz } from './servis.ts';
 import * as s from './sorgular.ts';
+import { ustKaydiKapat } from './ust-kayit.ts';
 import { HATALI_LISTE_SINIRI, hataliAdimAdetleri, hataliKayitSayilari } from './sorgular/kapanis/sorgular.ts';
 import type { HataliKaydiSatiri, IsEmriSatiri } from './sorgular.ts';
 
@@ -200,6 +201,7 @@ async function ayrilaniKapat(db: Db, kayit: HataliKaydiSatiri, hedefId: number, 
   const son = [...kalan].sort((a, b) => b.sira - a.sira)[0];
   await s.fasonlaBitir(db, hedefId, son?.saglamAdet ?? 0, an);
   await emirBittiBildir(db, { uretimEmriId: hedefId, saglamAdet: son?.saglamAdet ?? 0, kisiId });
+  await ustKaydiKapat(db, hedefId);
   return kolda || !durur ? null : HATALI_EMIR_DURDU;
 }
 

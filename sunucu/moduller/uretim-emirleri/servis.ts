@@ -42,6 +42,7 @@ import { kartsizBaslatmaSorarakMi } from './terminal-kurallari.ts';
 import { type AlismaIzi, alismaIzindenGec, elleEngel, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
+import { ustKaydiKapat } from './ust-kayit.ts';
 import * as sorgular from './sorgular.ts';
 import { surenBeklemeler } from './bekleme-kademe.ts';
 import { siraDisiBaslatmaEkle, siraDisiBaslatmalarGetir } from './sorgular/sira-disi/sorgular.ts';
@@ -1168,6 +1169,7 @@ export async function emirBitir(
   }
   await sorgular.bitisiYaz(db, id, emirKapanis, an);
   await emirBittiBildir(db, { uretimEmriId: id, saglamAdet: emirKapanis, kisiId });
+  await ustKaydiKapat(db, id);
   return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...uyarilar, await emirEksiBitisUyarisi(db, emir)) };
 }
 

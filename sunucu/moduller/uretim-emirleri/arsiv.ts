@@ -7,6 +7,7 @@ import { emirIptalBildir } from './emir-olaylari.ts';
 import { EMIR_YOK, acikEmirIhlali, arsivIhlali, arsivUyarilari } from './kurallar.ts';
 import { kararSayaclari } from './servis.ts';
 import * as s from './sorgular.ts';
+import { ustKaydiKapat } from './ust-kayit.ts';
 import { acikCalismalar, enIleriSaglam, fasondaKalanlar } from './sorgular/arsiv/sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
 
@@ -76,4 +77,5 @@ export async function arsiveAl(db: Db, kullanici: Kullanici, id: number, surum: 
     await emirIptalBildir(db, { uretimEmriId: kolId, kisiId: kullanici.id });
   }
   await s.kapanisAc(db, id);
+  await ustKaydiKapat(db, id);
 }
