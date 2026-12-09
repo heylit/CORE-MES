@@ -63,11 +63,12 @@ export type IsAcilmadanBellegi = Map<string, string>;
 export const yeniIsAcilmadanBellegi = (): IsAcilmadanBellegi => new Map();
 
 // Tur: yeni olayda tek bildirim; makinede iş açılınca o olayın bildirimi kapanır. Doğrudan kipine bağlı değildir.
+// Bellek yalnız işlem kalıcılaşınca güncellenir: işlem geri dönerse olay sonraki turda yeniden denenir (Risk D4 n1).
 export async function isAcilmadanTuru(vt: Veritabani, simdi: Date, bellek: IsAcilmadanBellegi): Promise<{ yeni: number; kapanan: number }> {
-  return vt.tx(async (db) => {
+  const eklenen: [string, string][] = [];
+  const silinen: string[] = [];
+  await vt.tx(async (db) => {
     const { uyarilar, acikIsli } = await isAcilmadanDurumlari(db, simdi);
-    let yeni = 0;
-    let kapanan = 0;
     for (const u of uyarilar) {
       if (bellek.get(u.cihazAdi) === u.anahtar) continue;
       await bildirimGonder(db, {
@@ -75,16 +76,16 @@ export async function isAcilmadanTuru(vt: Veritabani, simdi: Date, bellek: IsAci
         metin: 'Tezgâh üretim sayıyor ama makinede açık iş yok. İşi Üretim Terminali\'nden açın.',
         yol: `/tezgah-baglantisi/terminal?tezgah=${encodeURIComponent(u.cihazAdi)}`, kaynakKimlik: u.anahtar,
       });
-      bellek.set(u.cihazAdi, u.anahtar);
-      yeni += 1;
+      eklenen.push([u.cihazAdi, u.anahtar]);
     }
     for (const cihaz of acikIsli) {
       const anahtar = bellek.get(cihaz);
       if (anahtar === undefined) continue;
       await bildirimKapat(db, { tur: IS_ACILMADAN_TURU, kaynakKimlik: anahtar });
-      bellek.delete(cihaz);
-      kapanan += 1;
+      silinen.push(cihaz);
     }
-    return { yeni, kapanan };
   });
+  for (const [cihaz, anahtar] of eklenen) bellek.set(cihaz, anahtar);
+  for (const cihaz of silinen) bellek.delete(cihaz);
+  return { yeni: eklenen.length, kapanan: silinen.length };
 }

@@ -123,7 +123,7 @@ function IsBolmesi({ m, durum, t, uyari }: { m: SayimMakinesi | null; durum: Mak
   return (
     <CamYuzey duzen="sahne" etiket="Aktif iş">
       {uyari?.isAcilmadan != null && (
-        <p className="tc-tzb-eski" role="alert">{`${IS_ACILMADAN_METNI} (${gunSaatMetni(uyari.isAcilmadan.bas)} itibarıyla). İşi Üretim Terminali'nden açın.`}</p>
+        <p className="tc-tzb-eski" role="alert">{`${IS_ACILMADAN_METNI} (${gunSaatMetni(uyari.isAcilmadan.bas)} itibarıyla). İşi ${t?.smartes != null ? 'SmartES terminalinden' : 'Üretim Terminali\'nden'} açın.`}</p>
       )}
       {is === null
         ? <p className="tc-tzb-not">{durdu ? 'İş durdu. Tezgâh yeniden çalışınca "Devam" ile sürer.' : 'Bu tezgâhta terminalde açılmış iş yok. Tezgâh çalışırsa sayım işsiz artış olarak görünür.'}</p>

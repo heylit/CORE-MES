@@ -437,7 +437,13 @@ describe('Örnek makine terminali makine uyarıları (kart 4289 D4)', () => {
   it('terminalde iş açılmadan çalışıyorsa üstte uyarı satırı başlangıç anıyla; uyarısız tezgâhta yok', async () => {
     ac({ ...uyarili(), adres: '/tezgah-baglantisi/terminal?tezgah=ORN-T05' });
     const uyari = await screen.findByRole('alert');
-    expect(uyari.textContent).toMatch(new RegExp(`^${IS_ACILMADAN_METNI} \\(.+ itibarıyla\\)\\. İşi Üretim Terminali'nden açın\\.$`));
+    // Örnek tezgâh SmartES'e bağlı: iş SmartES terminalinden açılır (alttaki kapalı nedeniyle aynı yer; Arayüz D4 b1).
+    expect(uyari.textContent).toMatch(new RegExp(`^${IS_ACILMADAN_METNI} \\(.+ itibarıyla\\)\\. İşi SmartES terminalinden açın\\.$`));
+    cleanup();
+    const smartessiz = uyarili();
+    smartessiz.durum.tezgahlar.find((t) => t.cihazAdi === 'ORN-T05')!.smartes = null;
+    ac({ ...smartessiz, adres: '/tezgah-baglantisi/terminal?tezgah=ORN-T05' });
+    expect((await screen.findByRole('alert')).textContent).toMatch(/\. İşi Üretim Terminali'nden açın\.$/);
     cleanup();
     ac({ adres: '/tezgah-baglantisi/terminal?tezgah=ORN-T05', sayim: uyarili().sayim });
     expect(await screen.findByText(/terminalde açılmış iş yok/)).toBeTruthy();

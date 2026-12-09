@@ -605,12 +605,20 @@ describe('Doğrudan kip yazımı (kart 4289 D3, gerçek PostgreSQL)', () => {
     await artir(a, '12:04');
     await artir(d, '12:04', 1, { dryrun: true });
     await artir(k, '12:04');
+    // Eşlenmemiş tezgâh üretim sayıp çalışsa da uyarmaz (plan satırı 46).
+    const e: Makine = { cihaz: 'ORN-DA4', makineId: 0, emirId: 0, isEmriId: 0, sayac: 100 };
+    await o().vt.tx((db) => sayacDegisimiYaz(db, e.cihaz, z('11:59'), null, 100, BICIM));
+    await artir(e, '12:02');
+    await artir(e, '12:04');
+    await o().sahip.sorgu(`INSERT INTO tezgah_okuma (cihaz_adi, durum, ogeler, okundu) VALUES ($1, 'calisiyor', '[]', $2)
+      ON CONFLICT (cihaz_adi) DO UPDATE SET durum = 'calisiyor', okundu = EXCLUDED.okundu`, [e.cihaz, z('12:05')]);
     await tazeTur('12:05');
     await o().sahip.sorgu("UPDATE tezgah_okuma SET durum = 'bekliyor' WHERE cihaz_adi = $1", [k.cihaz]);
     const bellek = yeniIsAcilmadanBellegi();
     const bildirimler = () => o().sahip.sorgu<{ okundu: Date | null }>('SELECT okundu FROM bildirim_kaydi WHERE tur = $1 AND kisi_id = $2', [IS_ACILMADAN_TURU, yoneticiId]);
     assert.deepEqual(await isAcilmadanTuru(o().vt, z('12:05'), bellek), { yeni: 1, kapanan: 0 });
     assert.equal((await bildirimler()).length, 1);
+    assert.equal((await o().sahip.sorgu('SELECT 1 FROM bildirim_kaydi WHERE tur = $1 AND baslik LIKE $2', [IS_ACILMADAN_TURU, `%${e.cihaz}`])).length, 0, 'eşlenmemiş tezgâha bildirim yok');
     // Durum ucu gerçek saatle okur (ORN okumaları eski): uç alanı taşır, değeri sabit anla servisten.
     const c = await app.inject({ method: 'GET', url: '/api/tezgah-baglantisi/durum', headers: { cookie: cerez.get('yonetici') ?? '' } });
     assert.equal(c.statusCode, 200, c.body);
