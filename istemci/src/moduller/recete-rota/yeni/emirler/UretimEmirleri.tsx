@@ -6,6 +6,7 @@ import type { AcilisSecenekleri, EmirRevizyonu } from '#paylasilan/sozlesme/uret
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import { api } from '../../../../ortak/veri/api.ts';
 import { Dugme, DurumKutusu, Girdi, IsaretKutusu, Pencere, Secim, Simge, Tablo, useIzgaraListesi, type Sutun } from '../../../../ortak/arayuz/index.ts';
+import { AcilisDersSeridi, useAcilisDersleri } from '../../../uretim-emirleri/disari.ts';
 import { sayi, tarih } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { RR_ANAHTARI, usePatlatmaOnizlemesi, type RrDurumu } from '../veri.ts';
@@ -295,6 +296,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
     enabled: Number.isInteger(malzemeNo) && malzemeNo > 0,
     queryFn: () => api.get<AcilisSecenekleri & { rotasizAcik?: boolean }>(`/adimli-emirler/acilis-secenekleri?malzemeNo=${String(malzemeNo)}&emirTuru=${encodeURIComponent(f.tur)}`),
   });
+  const dersler = useAcilisDersleri(Number.isInteger(malzemeNo) && malzemeNo > 0 ? malzemeNo : null);
   const projeler = acilis.data?.projeZorunlu === true ? acilis.data.projeler : [];
   const proje = projeler.find((p) => p.id === ps.projeId) ?? (projeler.length === 1 ? projeler[0] : undefined);
   const satirSorulur = (proje?.satirlar.length ?? 0) > 1;
@@ -424,7 +426,9 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
         id, adet: b.partiler[0], kolN: bolme.n, kolM: bolme.m, surum: guncelSurum(durum, id), ...(tur === undefined ? {} : { emirTuru: tur }),
       })).tamam;
     }
+    const derslerYazildi = await dersler.onayla(Number(id));
     acildi(id);
+    if (!derslerYazildi) komut.bildir('hata', 'Emir açıldı ama okunan notların onayı yazılamadı; emir sayfasında yeniden onaylayın.');
     const uyarilar = (c.sonuc as { uyarilar?: string[] } | null)?.uyarilar ?? [];
     if (!rotali) komut.bildir('tamam', 'Rotasız emir açıldı: adımlarını emrin içinden ekleyin.');
     else if (tamam && uyarilar.length > 0) komut.bildir('bilgi', `Emir açıldı. ${uyarilar.join(' ')}`);
@@ -467,6 +471,7 @@ export function YeniEmirFormu({ durum: d, yetki, komut, acildi, git, vazgec, ilk
         {rotali && rotaSecimi?.seriyeDusus && (
           <p className="tc-rr3-uyari-kutu" data-ton="bilgi" role="status"><Simge ad="route" /><span>{rotaSecimi.seriyeDusus}</span></p>
         )}
+        <AcilisDersSeridi dersler={dersler} />
         {rotasizKapali && (
           <p className="tc-rr3-uyari" role="status">
             <Simge ad="alert" boyut="k" />Bu ürünün rotası yok; rotasız üretim emri ayarlardan kapalı. Önce rotasını kurun.{' '}

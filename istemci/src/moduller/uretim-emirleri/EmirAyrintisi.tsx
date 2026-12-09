@@ -29,6 +29,7 @@ import { ParcaRevizyonuSeridi } from './ParcaRevizyonuSeridi.tsx';
 import { GecmisGirisPenceresi, GecmisGirisSeridi, useGecmisGirisOgesi, useSonGecmisGiris } from './GecmisGiris.tsx';
 import { iplikDuraklari, konumDuraklari } from './iplik.ts';
 import { ParcaGecmisi } from './Ogrenilenler.tsx';
+import { EmirDersSeridi } from './DersSeridi.tsx';
 import { ADIMLI_OKUMA_ISLEMLERI, OLAY_ETIKETI, durumGosterimi, farkMetni, kayitAdedi, kayitKisisi, kayitNedeni, parcaRevMetni, saglamSayisi, zamanMetni } from './gorunum.ts';
 import { AlternatifSecimi } from './AlternatifSecimi.tsx';
 import './uretim-emirleri.css';
@@ -310,6 +311,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
           <OzetKutulari emir={emir} veri={ayrinti.data} statu={satirEki.statu} bekleme={bekleme} kayitlariAc={() => { sekmeSec('kayitlar'); }} sonDurum={sonDurum} />
           <BekletPenceresi emirId={emir.id} emirNo={emir.emirNo} />
           {emir.malzemeNo != null && <GecmisGirisSeridi emirId={emir.id} />}
+          {emir.malzemeNo != null && <EmirDersSeridi emirId={emir.id} gecmisAc={() => { sekmeSec('gecmis'); }} />}
           {gecmisOgesi.length > 0 && <GecmisGirisPenceresi emirId={emir.id} emirNo={emir.emirNo} adet={emir.adet} />}
 
           <Sekmeler etiket="Emrin bölümleri" sekmeler={sekmeler} secili={sekme} sec={sekmeSec} />

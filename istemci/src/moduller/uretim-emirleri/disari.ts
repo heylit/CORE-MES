@@ -30,3 +30,5 @@ export {
   HEDEF_ASIMI_AYARI, KARTSIZ_BASLATMA_AYARI, TALIMAT_EKSIGI_AYARI, MAKINE_AYRIMI_AYARI, OTOMATIK_ISTEK_AYARI, kartsizSorarakMi, terminalKipi, useTerminalKurallari, useTerminalKuraliYaz,
   type TerminalKipi,
 } from './terminal-kurallari.ts';
+// 4320 D3: emir açma formu seçilen parçanın uygulanmalı notlarını gösterir; işaretliler açılan emrin onayı olarak yazılır.
+export { AcilisDersSeridi, useAcilisDersleri, type AcilisDersleri } from './DersSeridi.tsx';
