@@ -131,7 +131,7 @@ describe('4282 D5 partilere tam dağıtım ekranı', () => {
     expect(dagitim(istekler)[0]?.govde).toEqual({ surum: 1, partiler: [{ adet: 4, teslim: '2027-01-10', takvimId: 31 }, { adet: 6, teslim: '2027-01-18', takvimId: 32 }] });
   });
 
-  it('4323 D3b: adedi değişen partinin satır bağı kalkar; "Teslim takviminden doldur" geri getirir; takvimsiz emirde düğme yok, boş teslim ana emrinki', async () => {
+  it('4323 D3b: adedi değişen partinin satır bağı kalkar; "Teslim takviminden doldur" geri getirir, hızlı doldurma bağları kaldırır; takvimsiz emirde düğme yok, boş teslim ana emrinki', async () => {
     const { ayrinti } = await partiPaneli();
     expect(within(ayrinti).queryByRole('button', { name: 'Teslim takviminden doldur' })).toBeNull();
     expect(within(ayrinti).getAllByText(/^Boşsa ana emrin teslimi/).length).toBe(2);
@@ -152,6 +152,14 @@ describe('4282 D5 partilere tam dağıtım ekranı', () => {
     fireEvent.click(within(b).getByRole('button', { name: 'Teslim takviminden doldur' }));
     expect(adetler(b)).toEqual(['4', '6']);
     expect(within(b).getByText('Teslim satırı 1, 10.01.2027')).toBeTruthy();
+    // Hızlı doldurma satır bağlarını kaldırır (adetler satırlardan gelmez); bağlı partinin teslimi de boşa döner.
+    const kutu = within(b).getByRole('group', { name: 'Hızlı doldur' });
+    fireEvent.change(within(kutu).getByLabelText('Parti sayısı', { selector: 'input' }), { target: { value: '2' } });
+    fireEvent.click(within(kutu).getByRole('button', { name: 'Doldur' }));
+    expect(adetler(b)).toEqual(['5', '5']);
+    expect(within(b).queryByText(/^Teslim satırı/)).toBeNull();
+    expect(within(b).queryByText(/Partiler siparişin teslim takviminden geldi/)).toBeNull();
+    expect((within(b).getByLabelText('Parti 1 teslim', { selector: 'input' }) as HTMLInputElement).value).toBe('');
   });
 
   const ustKayitli = () => {

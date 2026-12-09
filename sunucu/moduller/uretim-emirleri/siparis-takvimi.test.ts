@@ -244,7 +244,7 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     assert.equal((await emirler(s.satirlar[0]!)).find((e) => e.id === p2.id)?.teslim, '2027-01-20');
   });
 
-  test('4323 D3b Bölme redleri: adet satırdan farklı, başka kalemin satırı ve aynı satır iki kez 400; açık emre bağlı satır 409 ve varsayılan yok; red emri dağıtmaz', async () => {
+  test('4323 D3b Bölme redleri: adet satırdan farklı, başka kalemin satırı ve aynı satır iki kez 400; açık emre bağlı satır 409 ve varsayılan yok; başlangıçtan önceki parti teslimi 400; red emri dağıtmaz', async () => {
     const { s, ana } = await dagitilmamis([['4', '2027-01-10'], ['6', '2027-01-20']], true);
     const [t1, t2] = s.takvim[0]!;
     const yabanci = s.takvim[1]![0]!;
@@ -261,6 +261,13 @@ describe('4323 sipariş teslim takvimi -> partili emir (gerçek PostgreSQL)', ()
     assert.deepEqual((await takvimPartileri(ana.id)).partiler, []);
     await red([{ adet: 4 }, { adet: 6, takvimId: t2! }], 409, TAKVIM_SATIRI_BAGLI);
     await o().sahip.sorgu('UPDATE uretim_emri SET siparis_takvim_id = NULL WHERE id = $1', [ana.id]);
+    // Test bakışı (D3b danışma): parti teslimi emrin başlangıcından önce olamaz; satırsız ve satırlı partide aynı ret, alan adıyla.
+    await o().sahip.sorgu("UPDATE uretim_emri SET baslangic = '2027-01-15' WHERE id = $1", [ana.id]);
+    const once = await dagit(ana.id, [{ adet: 4, teslim: '2027-01-12' }, { adet: 6 }]);
+    assert.equal(once.statusCode, 400, once.body);
+    assert.match(once.body, /Parti 1: /);
+    assert.equal((await dagit(ana.id, [{ adet: 4, takvimId: t1! }, { adet: 6 }])).statusCode, 400, 'satırın termini 10.01 başlangıçtan önce');
+    await o().sahip.sorgu('UPDATE uretim_emri SET baslangic = NULL WHERE id = $1', [ana.id]);
     assert.deepEqual((await emirler(s.satirlar[0]!)).map((e) => [e.ust, e.adet, e.ustKayit]), [[null, 10, false]], 'red dağıtmaz');
     assert.equal((await takvimPartileri(ana.id)).partiler.length, 2);
   });
