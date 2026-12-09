@@ -30,7 +30,7 @@ const eskiYetki = (y: Yetki): Yetki => {
   return eski.length === 1 ? ESKI : { biri: eski };
 };
 // Bölünmeden önce bu uçların hepsi eski işlemi isterdi (açılış seçenekleri onu rota.emre-kopyala ile).
-const YAZMA_UCU = 29;
+const YAZMA_UCU = 31;
 const izinli = (y: Yetki, islemler: ReadonlySet<string>): boolean => yetkiListesi(y).some((i) => islemler.has(i));
 
 // Kartın eşlemesi (3165 a, 3207 a; GUVENLIK-DENETIMI.md ilk madde): her yazma ucu ve eylemi. Eylemler arası takas (ör. plana-al
@@ -66,6 +66,8 @@ const YAZMA_ESLEMESI: Readonly<Record<string, readonly string[]>> = {
   'POST /adimli-emirler/:id/adim-sil': [E('adim-yaz')],
   'POST /adimli-emirler/:id/is-emirleri/:isEmriId/rework-adimi': [E('adim-yaz')],
   'POST /adimli-emirler/rotasiz': [E('rotasiz-ac')],
+  'POST /uretim-emirleri/parca-ogrenilenleri': [E('duzenle'), 'kalite-merkezi.yaz'],
+  'POST /uretim-emirleri/parca-ogrenilenleri/:id/kaldir': [E('duzenle'), 'kalite-merkezi.yaz'],
   // 3272: siparişin eksik proje ve emirleri; rotadan açan da açar (onayla aynı ölçüt, UE-SA-06).
   'POST /uretim-emirleri/siparis-acilisi/:siparisId/ac': [E('emir-ac'), 'rota.emre-kopyala'],
   // Okuma tarafında yalnız kendi eylemine açılanlar.
