@@ -7,11 +7,12 @@ import { hataIletisi } from '../../ortak/veri/api.ts';
 import { miktarMetni, sayiMetni, tarihMetni } from './bicim.ts';
 import { useBekleyenBol, useBekleyenKaldir } from './veri.ts';
 
-const KAYNAK_ADI: Record<BekleyenKaynagi, string> = { urun: 'Sevke hazır', fason: 'Fasona gidecek', 'fason-donus': 'Fasondan alınacak', alim: 'Alınacak malzeme', elle: 'Elle iş', siparis: 'Satış kalemi' };
+const KAYNAK_ADI: Record<BekleyenKaynagi, string> = { urun: 'Sevke hazır', fason: 'Fasona gidecek', 'fason-donus': 'Fasondan gelecek', alim: 'Satın alınan malzeme', elle: 'Elle iş', siparis: 'Satış kalemi' };
 const YON_TURU = { gidis: 'teslimat', gelis: 'alim' } as const;
 const OK = { gidis: '↓', gelis: '↑' } as const;
 
-export const bekleyenBasligi = (b: Bekleyen): string => b.malzemeAd ?? b.aciklama ?? (b.malzemeNo === null ? 'Malzeme' : `Malzeme ${String(b.malzemeNo)}`);
+export { bekleyenBasligi } from '#paylasilan/sevkiyat-is.ts';
+import { bekleyenBasligi } from '#paylasilan/sevkiyat-is.ts';
 
 // Seçim (3348 a, Hazırla adımı): noktası belli kayıt işaretlenip topluca güne eklenir; satırın tamamı dokunma alanıdır.
 export interface BekleyenSecimi { secili: ReadonlySet<number>; degistir: (id: number) => void }
