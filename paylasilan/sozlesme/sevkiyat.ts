@@ -208,6 +208,13 @@ export const serbestBirakGovdesi = z.object({
   erkenGerekce: z.string().trim().min(10, 'Erken çıkış gerekçesi en az 10 karakterdir.').max(400).nullable().prefault(null),
 });
 export const serbestBirakCevabi = z.object({ kalemIdleri: z.array(z.number().int()) });
+// Plana al (4316 K2-K8): Sevk planı haftasındaki "Plana alınacak" kalemleri tek komutla o güne iş olur (serbest bırak + işe çevir).
+// Hepsi ya da hiçbiri; yalnız noktası olmayan firmanın kalemi serbest kalır, iş açılmaz ve noktasiz listesinde döner.
+export const planaAlGovdesi = z.object({
+  anahtarlar: z.array(anahtar).min(1).max(200), tarih,
+  erkenGerekce: z.string().trim().min(10, 'Erken çıkış gerekçesi en az 10 karakterdir.').max(400).nullable().prefault(null),
+});
+export const planaAlCevabi = z.object({ isIdleri: z.array(z.number().int()), noktasiz: z.array(z.number().int()) });
 // Elle iş (958 a): numune, tamir, kalibrasyon gibi gidişler dönüşlü açılabilir; dönüş bağlı geliş kalemidir. İade dönüşsüzdür.
 export const elleKalemGovdesi = z.object({
   tur: ELLE_TURU, yon: KALEM_YONU, firmaId: kimlik, malzemeNo: kimlik.nullable(), adet: ondalikMetinSemasi.nullable(),
@@ -398,6 +405,8 @@ export type TumIsSatiri = z.output<typeof tumIsSatiri>;
 export type TumIslerCevabi = z.output<typeof tumIslerCevabi>;
 export type SerbestBirakGovdesi = z.input<typeof serbestBirakGovdesi>;
 export type SerbestBirakCevabi = z.output<typeof serbestBirakCevabi>;
+export type PlanaAlGovdesi = z.input<typeof planaAlGovdesi>;
+export type PlanaAlCevabi = z.output<typeof planaAlCevabi>;
 export type ElleKalemGovdesi = z.input<typeof elleKalemGovdesi>;
 export type TasimaGovdesi = z.input<typeof tasimaGovdesi>;
 export type KalemCevabi = z.output<typeof kalemCevabi>;

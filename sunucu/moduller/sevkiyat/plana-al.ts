@@ -1,0 +1,55 @@
+// Plana al (4316 K2-K8): Sevk planı haftasındaki "Plana alınacak" kalemler tek komutla bir güne iş olur. Kural kopyalanmaz (K7):
+// serbest bırakma (erken çıkış ve gerekçe izi dahil) tum-isler.ts'in, işe çevirme servis.ts'in, iş gövdesi Hazırla adımıyla ortak
+// paylasilan/sevkiyat-is.ts'in işlevidir. Uç tek işlemdedir: bir kalemin reddi bütün komutu geri alır (K6).
+import type { Db } from '#cekirdek/db.ts';
+import { cakisma, gecersiz } from '#cekirdek/hata.ts';
+import { hizliIsGovdesi } from '#paylasilan/sevkiyat-is.ts';
+import { isGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { PlanaAlCevabi, PlanaAlGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import { isDegistirilebilir } from './kurallar.ts';
+import { bekleyeniIseCevir, bekleyenleriListele } from './servis.ts';
+import * as sorgu from './sorgular.ts';
+import { serbestBirak } from './tum-isler.ts';
+import type { Yazan } from './tum-isler.ts';
+
+export const FIRMA_TASIYOR = 'Bu kalemi firma taşıyor; önce Sevk taleplerinden taşımayı değiştirin.';
+export const ONAYLI_GUN = 'Bu günün planı onaylı; plana almak için önce onayı kaldırın ya da başka gün seçin.';
+export const GECMIS_GUN = 'Geçmiş güne plana alınmaz.';
+export const ADAY_DEGIL = 'Kalem artık plana alınacak durumda değil; listeyi yenileyin.';
+
+export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, verilenBugun?: string): Promise<PlanaAlCevabi> {
+  const tarih = govde.tarih;
+  if (tarih < (verilenBugun ?? await sorgu.bugun(db))) throw gecersiz(GECMIS_GUN);
+  // Gün planı kilitlenir: onay bu komutla aynı anda koşmaz; onaylı güne iş açılmaz (K4, K6).
+  const plan = await sorgu.planKilitle(db, tarih);
+  if (plan !== null && !isDegistirilebilir(plan.onaylandi !== null)) throw gecersiz(ONAYLI_GUN);
+
+  // Var olan kalemler önce kilitlenir, durumları kilitten sonra okunur (K5): aynı kalemi iki istek iki işe çeviremez.
+  const kalemIdleri = govde.anahtarlar.flatMap((a) => (a.startsWith('kalem:') ? [Number(a.slice(6))] : []));
+  const kilitli = new Map((await sorgu.kalemleriKilitle(db, kalemIdleri)).map((k) => [k.id, k]));
+  const birakilacak: string[] = [];
+  const birakilmis: number[] = [];
+  for (const a of govde.anahtarlar) {
+    if (!a.startsWith('kalem:')) { birakilacak.push(a); continue; }
+    const k = kilitli.get(Number(a.slice(6)));
+    if (k === undefined || k.kaldirildi !== null || k.isId !== null || k.depoZamani !== null) throw cakisma(ADAY_DEGIL);
+    if (k.tasima === 'firma') throw gecersiz(FIRMA_TASIYOR);
+    // Serbest bırakılmış (sevke gönderilmiş) kalem yeniden bırakılmaz; yalnız işe çevrilir.
+    if (k.serbestZamani !== null) birakilmis.push(k.id); else birakilacak.push(a);
+  }
+  const yeni = birakilacak.length === 0 ? [] : await serbestBirak(db, yazan, { anahtarlar: birakilacak, tasima: 'biz', erkenGerekce: govde.erkenGerekce ?? null });
+
+  const liste = new Map((await bekleyenleriListele(db)).map((b) => [b.id, b]));
+  const isIdleri: number[] = [];
+  const noktasiz: number[] = [];
+  for (const id of [...birakilmis, ...yeni]) {
+    const b = liste.get(id);
+    // Hazır olmayan kalem gerekçesiz bırakılmaz (serbestBirak reddeder); listede yoksa çıkamaz demektir.
+    if (b === undefined) throw cakisma(ADAY_DEGIL);
+    const is = hizliIsGovdesi(b, tarih);
+    // K3: noktasız firmanın kalemi serbest kalır (bekleme listesinde uyarıyla görünür), iş açılmaz.
+    if (is === null) { noktasiz.push(id); continue; }
+    isIdleri.push((await bekleyeniIseCevir(db, id, isGovdesi.parse(is))).id);
+  }
+  return { isIdleri, noktasiz };
+}
