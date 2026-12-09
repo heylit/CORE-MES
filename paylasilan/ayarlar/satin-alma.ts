@@ -53,5 +53,10 @@ export const SATIN_ALMA_AYARLARI = {
     modul: 'satin-alma', tur: 'sayi', varsayilan: 10, enAz: 1, enCok: 100, ondalik: 0, baslik: 'Kg fiyatı son alış sapma eşiği (%)',
     aciklama: 'Son alışın kg fiyatı listedeki kg fiyatından iki yönde bu yüzde kadar ya da daha çok saparsa satır işaretlenir. Boş bırakılırsa işaretlenmez.',
   },
+  // 4321 a: plan ileri atılınca sipariş gerekenden erken gelir; satın alma firmaya erteleme sorabilsin diye görünür.
+  'satin-alma.erken-geliyor-gun': {
+    modul: 'satin-alma', tur: 'sayi', varsayilan: 7, enAz: 1, enCok: 90, ondalik: 0, baslik: 'Termin takibi: erken geliyor eşiği (gün)',
+    aciklama: 'Sipariş (ya da elle termin) planın gereken tarihinden bu kadar gün ya da daha önce geliyorsa termin takibinde "Erken geliyor" görünür. Boş bırakılırsa bu durum gösterilmez.',
+  },
   ...SATIN_ALMA_HATIRLATMA_AYARLARI,
 } as const satisfies Record<string, AyarTanimi>;
