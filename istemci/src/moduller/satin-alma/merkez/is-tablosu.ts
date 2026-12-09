@@ -1,6 +1,7 @@
 import { awardOrders, evaluate, orderDue } from './calc.ts';
 import { jobs, adimdaGun, type Job } from './roles.ts';
 import type { PurchaseRequest, RequestItem } from './tipler.ts';
+import type { NextBtn } from './views.ts';
 import { addDays, dayDiff, parseNum, todayStr } from './util.ts';
 
 // 3442-1: satın almanın ilk sayfası tablo. Satır, satın almanın elindeki iş (iş kutusuyla aynı sıra) ve onaydaki karar.
@@ -50,3 +51,18 @@ export function isSatirlari(): IsSatiri[] {
 export interface KalemSatiri extends IsSatiri { kalem: RequestItem; sira: number }
 export const kalemSatirlari = (satirlar: IsSatiri[]): KalemSatiri[] =>
   satirlar.flatMap((s) => (s.r.items ?? []).map((kalem, sira) => ({ ...s, kalem, sira })));
+
+// Talepler listesinin "Sıradaki iş" gruplaması: satın almanın elindeki iş (iş kutusuyla aynı ad); işi olmayan talep durumundan adlanır.
+export const isGrubu = (r: PurchaseRequest, tur: IsTuru | undefined): string =>
+  (tur !== undefined ? IS_ADI[tur] : r.status === 'received' ? 'Tamamlandı' : r.status === 'cancelled' ? 'İptal edildi' : 'Diğer');
+
+// Merkezin "Şimdi yapılacak" düğmelerinden listede gösterilen tek düğme: ana düğme ve ayrıntıda açılacak adım. İşlem yapan düğmeler
+// (iptali geri al) listeden çalışmaz; ayrıntıda, bandın içinde kalır. Düğme yalnız adımı açar, yeni iş kuralı yoktur.
+const ADIM_SEKMESI: Readonly<Record<string, string | undefined>> = { rfq: 'rfq', bulk: 'quotes', 'edit-request': 'items' };
+export interface SiradakiDugme { etiket: string; sekme: string }
+export function siradakiDugme(dugmeler: readonly NextBtn[]): SiradakiDugme | null {
+  const ana = dugmeler.find((b) => b[2] === 1);
+  if (ana === undefined) return null;
+  const sekme = ana[0] === 'tab' ? ana[3] ?? 'items' : ADIM_SEKMESI[ana[0]];
+  return sekme === undefined ? null : { etiket: ana[1], sekme };
+}
