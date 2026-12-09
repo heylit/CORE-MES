@@ -25,7 +25,7 @@ function isOgesi(i: KalemsizIsSatiri, firmalar: ReadonlyMap<number, string>, bug
   const s: HaftaSatiri = { asama: i.durum, isTarihi: i.tarih, depoGunu: null, hazirTarihi: null, istenenTarih: i.istenenTarih };
   return {
     anahtar: `is:${String(i.id)}`, kalemId: null, isId: i.id, gun: i.tarih, yon: isYonu(i.tur), kaynak: null, durum, tasima: 'biz',
-    firmaAd: (i.firmaId === null ? null : firmalar.get(i.firmaId) ?? null) ?? i.noktaAd, parca: i.aciklama, adet: null, birim: null, belge: i.belgeNo,
+    firmaAd: (i.firmaId === null ? undefined : firmalar.get(i.firmaId)) ?? i.noktaAd, parca: i.aciklama, adet: null, birim: null, belge: i.belgeNo,
     istenenTarih: i.istenenTarih, gecikti: haftaGecikti(s, durum, bugun),
   };
 }
