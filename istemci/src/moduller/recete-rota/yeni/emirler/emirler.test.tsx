@@ -597,10 +597,14 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     rotalar: [{ id: 1, ad: 'Standart', standart: true, surum: 1, emirTurleri: [], taslakAcilabilir: false }, { id: 2, ad: 'ORN FAI', standart: false, surum: 1, emirTurleri: ['fai'], taslakAcilabilir: false }],
   };
   const emir61 = { id: 61, parti: { ustEmirId: null, bolunmeSira: null, altEmirIdleri: [], birlestigiEmirId: null, birlesmeOpNo: null }, isEmirleri: [{ id: 701, opNo: 10, sira: 1, durum: 'bekliyor' }], surum: 1 };
+  const DAGITILDI = { emir: emir61, altEmirIdleri: [64], ayriEmirIdleri: [63], anaIptal: false };
+  const DAGIT = '/adimli-emirler/61/partilere-dagit';
+  const dagitim = (istekler: readonly Istek[]) => yazmalar(istekler).filter((i) => i.yol === DAGIT).map((i) => i.govde as { surum: number; partiler: Record<string, unknown>[] });
+  // 4282: emrin bütün adedi (10) partilere dağıtılır; Parti 2 kalanı alır ki gönderme açık olsun.
   const bolAc = async (baslamis: boolean) => {
     const istekler = sunucuKur(YONETICI, {
       durum: ikiRotali(baslamis),
-      yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir: emir61 }), 'GET /rota/urunler/11': () => json(200, ROTALAR), 'POST /adimli-emirler/61/bol': () => json(200, { emir: emir61, altEmirId: 63, ayriEmir: true }) },
+      yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir: emir61 }), 'GET /rota/urunler/11': () => json(200, ROTALAR), 'POST /adimli-emirler/61/partilere-dagit': () => json(200, DAGITILDI) },
     });
     const ayrinti = await sayfa();
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'UE-0001 işlemleri' }));
@@ -608,6 +612,7 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl' }));
     fireEvent.change(within(ayrinti).getByLabelText('Parti 1'), { target: { value: '3' } });
     fireEvent.change(within(ayrinti).getByRole('combobox', { name: 'Parti 1 emir türü' }), { target: { value: 'fai' } });
+    fireEvent.change(within(ayrinti).getByLabelText('Parti 2'), { target: { value: '7' } });
     return { istekler, ayrinti };
   };
 
@@ -631,9 +636,10 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     const sonuc = within(ayrinti).getByRole('table', { name: 'Bölme sonucu' });
     expect(within(sonuc).getByRole('rowheader', { name: 'Parti 1' }).closest('tr')?.textContent).toContain('Ayrı emir; ana emre birleşmez');
     expect(within(sonuc).getByRole('rowheader', { name: 'UE-0001' }).closest('tr')?.textContent).toContain('Standart · Rota F');
+    expect(within(sonuc).getByRole('rowheader', { name: 'UE-0001' }).closest('tr')?.textContent).toContain('Üst kayıt; üretmez');
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl ve onaya gönder' }));
-    await waitFor(() => { expect(yazmalar(istekler).some((i) => i.yol === '/adimli-emirler/61/bol')).toBe(true); });
-    expect(yazmalar(istekler).find((i) => i.yol === '/adimli-emirler/61/bol')?.govde).not.toHaveProperty('rotaId');
+    await waitFor(() => { expect(dagitim(istekler)).toHaveLength(1); });
+    expect(dagitim(istekler)[0]!.partiler).toEqual([{ adet: 3, emirTuru: 'fai' }, { adet: 7 }]);
   });
 
   it('3578 Y2: boş seçenek gerçek sonucu yazar (ana emirle aynı rota ana emrin revizyonuyla), bu rota listede tekrar etmez; elle seçilen rota gövdeye girer', async () => {
@@ -647,9 +653,8 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     fireEvent.change(rota, { target: { value: '2' } });
     expect(within(ayrinti).getByRole('table', { name: 'Bölme sonucu' }).textContent).toContain('ORN FAI · Rota A');
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl ve onaya gönder' }));
-    await waitFor(() => { expect(yazmalar(istekler).some((i) => i.yol === '/adimli-emirler/61/bol')).toBe(true); });
-    expect(yazmalar(istekler).find((i) => i.yol === '/adimli-emirler/61/bol')?.govde).toMatchObject({ adet: 3, rotaId: 2 });
-    expect(yazmalar(istekler).find((i) => i.yol === '/adimli-emirler/61/bol')?.govde).not.toHaveProperty('emirTuru');
+    await waitFor(() => { expect(dagitim(istekler)).toHaveLength(1); });
+    expect(dagitim(istekler)[0]!.partiler).toEqual([{ adet: 3, rotaId: 2 }, { adet: 7 }]);
   });
 
   it('3578 Y5: emir türü değişince elle seçilen rota boşa döner ve satırda canlı not çıkar', async () => {
@@ -681,7 +686,7 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     expect(within(ayrinti).getByRole('button', { name: "Parti 1'i yeni emir olarak aç" })).toBeTruthy();
     expect(within(ayrinti).queryByRole('table', { name: 'Bölme önizlemesi' })).toBeNull();
     expect(within(ayrinti).queryByRole('table', { name: 'Bölme sonucu' })).toBeNull();
-    expect(yazmalar(istekler).some((i) => i.yol === '/adimli-emirler/61/bol')).toBe(false);
+    expect(dagitim(istekler)).toHaveLength(0);
   });
 
   it('3578 Y6: sunucu 422 verirse ileti Parti rotası alanının altında kalır, adetler korunur, "Türün rotasına dön" seçimi boşaltır', async () => {
@@ -689,7 +694,7 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
       durum: ikiRotali(false),
       yazmalar: {
         'GET /adimli-emirler/61': () => json(200, { emir: emir61 }), 'GET /rota/urunler/11': () => json(200, ROTALAR),
-        'POST /adimli-emirler/61/bol': () => json(422, { kod: 'GECERSIZ', mesaj: PARTI_ROTASI_GECERSIZ }),
+        'POST /adimli-emirler/61/partilere-dagit': () => json(422, { kod: 'GECERSIZ', mesaj: PARTI_ROTASI_GECERSIZ }),
       },
     });
     const ayrinti = await sayfa();
@@ -698,10 +703,12 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl' }));
     const grup = parti1(ayrinti);
     fireEvent.change(within(grup).getByLabelText('Parti 1'), { target: { value: '3' } });
+    fireEvent.change(within(ayrinti).getByLabelText('Parti 2'), { target: { value: '7' } });
     fireEvent.change(await rotaHazir(grup), { target: { value: '2' } });
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl ve onaya gönder' }));
     await waitFor(() => { expect(within(grup).getAllByRole('alert').some((a) => a.textContent === PARTI_ROTASI_GECERSIZ)).toBe(true); });
     expect((within(grup).getByLabelText('Parti 1') as HTMLInputElement).value).toBe('3');
+    expect((within(ayrinti).getByLabelText('Parti 2') as HTMLInputElement).value).toBe('7');
     expect(istekler.filter((i) => i.yol === '/rota/urunler/11').length).toBeGreaterThan(1);
     fireEvent.click(within(grup).getByRole('button', { name: 'Türün rotasına dön' }));
     expect((within(grup).getByRole('combobox', { name: 'Parti rotası' }) as HTMLSelectElement).value).toBe('');
@@ -711,7 +718,7 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
   it('3578 Y6: rotalar okunamazsa alan pasif, Yenile yanında; parti türün rotasıyla bölünür (gövdede rotaId yok)', async () => {
     const istekler = sunucuKur(YONETICI, {
       durum: ikiRotali(false),
-      yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir: emir61 }), 'GET /rota/urunler/11': () => json(500, { kod: 'SUNUCU', mesaj: 'Okunamadı.' }), 'POST /adimli-emirler/61/bol': () => json(200, { emir: emir61, altEmirId: 63 }) },
+      yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir: emir61 }), 'GET /rota/urunler/11': () => json(500, { kod: 'SUNUCU', mesaj: 'Okunamadı.' }), 'POST /adimli-emirler/61/partilere-dagit': () => json(200, DAGITILDI) },
     });
     const ayrinti = await sayfa();
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'UE-0001 işlemleri' }));
@@ -723,9 +730,10 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     expect(await within(grup).findByText('Rotalar okunamadı; parti türün rotasıyla bölünür.')).toBeTruthy();
     expect(within(grup).getByRole('button', { name: 'Yenile' })).toBeTruthy();
     fireEvent.change(within(grup).getByLabelText('Parti 1'), { target: { value: '3' } });
+    fireEvent.change(within(ayrinti).getByLabelText('Parti 2'), { target: { value: '7' } });
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl ve onaya gönder' }));
-    await waitFor(() => { expect(yazmalar(istekler).some((i) => i.yol === '/adimli-emirler/61/bol')).toBe(true); });
-    expect(yazmalar(istekler).find((i) => i.yol === '/adimli-emirler/61/bol')?.govde).not.toHaveProperty('rotaId');
+    await waitFor(() => { expect(dagitim(istekler)).toHaveLength(1); });
+    expect(dagitim(istekler)[0]!.partiler).toEqual([{ adet: 3 }, { adet: 7 }]);
   });
 
   it('3578 Y6: ürünün tek rotası varsa Parti rotası salt okunur; kol ayırmada rota alanı yoktur ve not yazar', async () => {
@@ -757,7 +765,7 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     };
     const istekler = sunucuKur(YONETICI, {
       durum: adimli('serbest'),
-      yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir }), 'POST /adimli-emirler/61/bol': () => json(200, { emir, altEmirId: 62 }) },
+      yazmalar: { 'GET /adimli-emirler/61': () => json(200, { emir }), 'POST /adimli-emirler/61/partilere-dagit': () => json(200, { emir, altEmirIdleri: [62, 63], ayriEmirIdleri: [], anaIptal: false }) },
     });
     const ayrinti = await sayfa();
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'UE-0001 işlemleri' }));
@@ -768,19 +776,17 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
     const tur1 = within(p1).getByRole('combobox', { name: 'Parti 1 emir türü' });
     expect((tur1 as HTMLSelectElement).value).toBe('');
     expect(within(p1).getByRole('option', { name: 'Ana emirle aynı (Seri)' })).toBeTruthy();
-    fireEvent.change(within(p1).getByLabelText('Parti 1'), { target: { value: '2' } });
+    fireEvent.change(within(p1).getByLabelText('Parti 1'), { target: { value: '4' } });
     fireEvent.change(tur1, { target: { value: 'numune' } });
-    fireEvent.change(within(p2).getByLabelText('Parti 2'), { target: { value: '3' } });
+    fireEvent.change(within(p2).getByLabelText('Parti 2'), { target: { value: '6' } });
     expect(within(ayrinti).getByRole('table', { name: 'Bölme önizlemesi' }).textContent).toContain('Numune');
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl ve onaya gönder' }));
-    await waitFor(() => { expect(istekler.filter((i) => i.yol === '/adimli-emirler/61/bol')).toHaveLength(2); });
-    const [ilk, ikinci] = istekler.filter((i) => i.yol === '/adimli-emirler/61/bol');
-    expect(ilk?.govde).toMatchObject({ adet: 2, emirTuru: 'numune' });
-    expect(ikinci?.govde).toMatchObject({ adet: 3 });
-    expect(ikinci?.govde).not.toHaveProperty('emirTuru');
+    await waitFor(() => { expect(dagitim(istekler)).toHaveLength(1); });
+    expect(dagitim(istekler)[0]).toEqual({ surum: 1, partiler: [{ adet: 4, emirTuru: 'numune' }, { adet: 6 }] });
+    expect(yazmalar(istekler).some((i) => i.yol === '/adimli-emirler/61/bol')).toBe(false);
   });
 
-  it('3099: çok partili bölmede bir parti reddedilirse ileti görünür, açılan parti formdan düşer ve yeniden gönderilmez', async () => {
+  it('4282: dağıtım tek istektir; reddedilirse ileti görünür, hiçbir parti açılmaz, adetler formda kalır ve aynı istek yeniden gider', async () => {
     const emir = {
       id: 61, parti: { ustEmirId: null, bolunmeSira: null, altEmirIdleri: [], birlestigiEmirId: null, birlesmeOpNo: null },
       isEmirleri: [{ id: 701, opNo: 10, sira: 1, durum: 'bekliyor' }], surum: 1,
@@ -790,23 +796,24 @@ describe('R3 Üretim emirleri: Diğer menüsü ve stok (1102 a, 1106 a)', () => 
       durum: adimli('serbest'),
       yazmalar: {
         'GET /adimli-emirler/61': () => json(200, { emir }),
-        'POST /adimli-emirler/61/bol': () => (++n === 1 ? json(200, { emir, altEmirId: 62 }) : json(409, { kod: 'CAKISMA', mesaj: 'Bu tür proje ister; projesiz emir bu türe geçmez.' })),
+        'POST /adimli-emirler/61/partilere-dagit': () => (++n === 1 ? json(409, { kod: 'CAKISMA', mesaj: 'Bu tür proje ister; projesiz emir bu türe geçmez.' }) : json(200, { emir, altEmirIdleri: [62, 63], ayriEmirIdleri: [], anaIptal: false })),
       },
     });
     const ayrinti = await sayfa();
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'UE-0001 işlemleri' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Böl (parti ya da kol)' }));
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl' }));
-    fireEvent.change(within(ayrinti).getByLabelText('Parti 1'), { target: { value: '2' } });
-    fireEvent.change(within(ayrinti).getByLabelText('Parti 2'), { target: { value: '3' } });
+    fireEvent.change(within(ayrinti).getByLabelText('Parti 1'), { target: { value: '4' } });
+    fireEvent.change(within(ayrinti).getByLabelText('Parti 2'), { target: { value: '6' } });
     fireEvent.change(within(ayrinti).getByRole('combobox', { name: 'Parti 2 emir türü' }), { target: { value: 'numune' } });
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl ve onaya gönder' }));
     await waitFor(() => { expect(within(ayrinti).getAllByRole('alert').some((a) => a.textContent.includes('Bu tür proje ister'))).toBe(true); });
-    await waitFor(() => { expect((within(ayrinti).getByLabelText('Parti 1') as HTMLInputElement).value).toBe(''); });
-    expect((within(ayrinti).getByLabelText('Parti 2') as HTMLInputElement).value).toBe('3');
+    expect((within(ayrinti).getByLabelText('Parti 1') as HTMLInputElement).value).toBe('4');
+    expect((within(ayrinti).getByLabelText('Parti 2') as HTMLInputElement).value).toBe('6');
     fireEvent.click(within(ayrinti).getByRole('button', { name: 'Partilere böl ve onaya gönder' }));
-    await waitFor(() => { expect(istekler.filter((i) => i.yol === '/adimli-emirler/61/bol')).toHaveLength(3); });
-    expect(istekler.filter((i) => i.yol === '/adimli-emirler/61/bol').map((i) => (i.govde as { adet: number }).adet)).toEqual([2, 3, 3]);
+    await waitFor(() => { expect(dagitim(istekler)).toHaveLength(2); });
+    expect(dagitim(istekler).map((g) => g.partiler)).toEqual([[{ adet: 4 }, { adet: 6, emirTuru: 'numune' }], [{ adet: 4 }, { adet: 6, emirTuru: 'numune' }]]);
+    expect(yazmalar(istekler).some((i) => i.yol === '/adimli-emirler/61/bol')).toBe(false);
   });
 
   it('3099: emir türü yalnız alt emrin menüsünde değişir; ana emirde menü maddesi yok, seçilen tür sürümle gider', async () => {
