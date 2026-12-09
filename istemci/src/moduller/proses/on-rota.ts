@@ -5,6 +5,7 @@ import {
 } from '#paylasilan/sozlesme/proses-on-rota-sabitleri.ts';
 import type { OnRotaOzeti } from '#paylasilan/sozlesme/proses-on-rota.ts';
 import type { OperasyonGrubu } from '#paylasilan/sozlesme/istasyonlar.ts';
+import { KONTROL_TIPI_KODU } from '#paylasilan/fason-kontrol.ts';
 
 // Ön rota (3958) görünen adları; değerler sözleşmedendir.
 export const ON_ROTA_DURUM: Record<OnRotaDurumu, { metin: string; ton: RozetTonu }> = {
@@ -16,7 +17,9 @@ export const SINIF_ADI: Readonly<Record<OnRotaSinifi, string>> = ON_ROTA_SINIF_A
 export const APARAT_ADI: Readonly<Record<OnRotaAparati, string>> = { mevcut: 'Mevcut', yeni: 'Yeni gerekli', gerekmez: 'Gerekmez', bilinmiyor: 'Bilinmiyor' };
 export const TAKIM_ADI: Readonly<Record<OnRotaTakimi, string>> = { mevcut: 'Mevcut', yeni: 'Yeni gerekli', bilinmiyor: 'Bilinmiyor' };
 export const TEMIN_ADI: Readonly<Record<OnRotaTeminTipi, string>> = { uretim: 'Üretim', alim: 'Alım', fason: 'Fason' };
-export const DIS_TUR_ADI: Readonly<Record<OnRotaDisTuru, string>> = { 'isil-islem': 'Isıl işlem', 'yuzey-kaplama': 'Yüzey / kaplama', diger: 'Diğer' };
+export const DIS_TUR_ADI: Readonly<Record<OnRotaDisTuru, string>> = {
+  'isil-islem': 'Isıl işlem', 'yuzey-kaplama': 'Yüzey / kaplama', diger: 'Diğer', gkk: 'GKK', 'kaynaginda-muayene': 'Kaynağında muayene',
+};
 export const SERTIFIKA_ADI: Readonly<Record<OnRotaSertifikasi, string>> = {
   'en10204-3.1': 'EN 10204 3.1', 'en10204-3.2': 'EN 10204 3.2', fai: 'FAI (AS9102)', ppap: 'PPAP', 'rohs-reach': 'RoHS / REACH',
 };
@@ -72,6 +75,9 @@ export function tiptenSinif(tip: TipOzeti | undefined, disarida: boolean): OnRot
 
 export function tiptenDisTur(tip: TipOzeti | undefined): OnRotaDisTuru {
   if (tip?.grup === 'ISL') return 'isil-islem';
+  // 4298: dışarıda seçilen GKK ve kaynağında muayene rotaya dış kontrol adımı olarak geçer.
+  if (tip?.grup === 'KAL' && tip.kod === KONTROL_TIPI_KODU.gkk) return 'gkk';
+  if (tip?.grup === 'KAL' && tip.kod === KONTROL_TIPI_KODU.kaynakta) return 'kaynaginda-muayene';
   if (tip?.grup === 'KAP' || tip?.grup === 'BOY' || tip?.grup === 'YZY') return 'yuzey-kaplama';
   return 'diger';
 }

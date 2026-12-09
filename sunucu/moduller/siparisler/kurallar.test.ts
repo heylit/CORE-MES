@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import {
   FIRMA_MUSTERI_DEGIL, FIRMA_PASIF, FIRMA_YOK, MALZEME_AKTIF_DEGIL, MALZEME_SATILMAZ, MALZEME_YOK, YALNIZ_TASLAK,
   MIKTAR_TAM_SAYI, PARTI_TOPLAMI_TUTMUYOR, partiReddi, SIPARIS_TARIHI_ARALIK_DISI, TERMIN_COK_UZAK, TUTAR_COK_BUYUK, miktarReddi, tarihAraligiReddi, tutarTasmaReddi,
-  BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi,
+  BAGLI_ACIK_EMIR, KALEM_BASKA_SIPARISIN, KILITLI_KALEM_DEGISMEZ, KILITLI_KALEM_SILINMEZ, KILITLI_KALEM_SIRASI, PARTI_YALNIZ_URETILENDE, kalemKarsilamasi, karsilamaPartiReddi, kilitliKalemReddi, TAKVIM_BAGLI_SATIR, bagliTakvimReddi, bagliEmirReddi, duzenlemeReddi, firmaReddi, fiyatlariKoru, gecisHedefi, gecisReddi, malzemeReddi,
   FIYAT_EKSIK, KARTSIZ_SATIR, KART_BAGLANAMAZ, YALNIZ_YENI_TEKLIF, fiyatReddi, kartBaglamaReddi, kartsizSatirReddi, talepDuzenlemeReddi,
   KABUL_ONAYSIZ_ESKI_SURUM, KABUL_ONAYSIZ_ISKONTO, KABUL_SONRASI_PLAN, KABUL_ZATEN, UYGULA_KABULSUZ, UYGULA_SIPARIS_YOK, UYGULA_ZATEN, kabulSonrasiMi, kabulSonrasiPlanReddi, siparisUygulaReddi, surumDurumu, yenidenKabulReddi,
   dortGozReddi, surumHedefi, teklifGecisReddi, teklifHedefi, terminAraligi, terminDagilimi,
@@ -746,5 +746,18 @@ describe('3902 RFQ formları (saf)', () => {
 describe('RFQ araması sınırı (3902-4)', () => {
   test('SIP-RFQ-19: sınır 1-50 arasına kırpılır, geçersiz sayı 20 olur', () => {
     assert.deepEqual([0, 1, 7.9, 50, 51, -3, Number.NaN, Number.POSITIVE_INFINITY].map(rfqAramaSiniri), [1, 1, 7, 50, 50, 1, 20, 20]);
+  });
+});
+
+describe('4323 D2: emre bağlı teslim takvimi satırı (saf)', () => {
+  const kayitli = [{ id: 11, satir_id: 5, sira: 1, adet: '30' }, { id: 12, satir_id: 5, sira: 2, adet: '60' }];
+  const bagli = new Set([12]);
+  test('bağlı satırın adedi değişirse ya da satır çıkarılırsa 409 iletisi ve satırın yeri; termin değişimi ve bağsız satır serbest', () => {
+    const red = { mesaj: TAKVIM_BAGLI_SATIR, alan: 'satirlar.0.teslimTakvimi.1' };
+    assert.deepEqual(bagliTakvimReddi(kayitli, bagli, [{ id: 5, teslimTakvimi: [{ id: 11, adet: '30' }, { id: 12, adet: '61' }] }]), red);
+    assert.deepEqual(bagliTakvimReddi(kayitli, bagli, [{ id: 5, teslimTakvimi: [{ id: 11, adet: '90' }] }]), red);
+    assert.equal(bagliTakvimReddi(kayitli, bagli, [{ id: 5, teslimTakvimi: [{ adet: '30' }, { id: 12, adet: '60.000' }] }]), null, 'bağsız satır yenilenir; 60 = 60.000');
+    assert.equal(bagliTakvimReddi(kayitli, bagli, [{ id: 5 }]), null, 'takvim gönderilmezse yazılmaz, denetlenmez');
+    assert.equal(bagliTakvimReddi(kayitli, new Set(), [{ id: 5, teslimTakvimi: [] }]), null, 'bağsız takvim serbest');
   });
 });

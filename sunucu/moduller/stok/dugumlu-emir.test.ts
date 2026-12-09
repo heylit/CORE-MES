@@ -326,6 +326,14 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     assert.equal(await eksiSatir(k), 0);
   });
 
+  // 4298 D0: doğrudan sevk bayrağı yeni sütun; var olan ve bugünkü hareketler doğrudan sevk değildir.
+  test('kısıt (4298 D0): stok hareketi doğrudan sevk bayrağı varsayılan false', async () => {
+    const hm = await kart('hammadde');
+    await malKabul(hm, '1');
+    const satirlar = await o().sahip.sorgu<{ d: boolean }>('SELECT dogrudan_sevk AS d FROM stok_hareketi WHERE malzeme_id = $1', [hm]);
+    assert.deepEqual(satirlar.map((x) => x.d), [false]);
+  });
+
   test('izinli: malzeme ihtiyacı alt düğümün hammaddesini kök başına adetle sayar', async () => {
     const k = await kur();
     const ihtiyac = await o().vt.tx((db) => emirMalzemeIhtiyaci(db, k.e));

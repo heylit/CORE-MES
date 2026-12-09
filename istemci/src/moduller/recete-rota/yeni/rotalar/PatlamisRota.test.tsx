@@ -183,6 +183,19 @@ describe('2557 patlamış rotada malzemeler', () => {
 });
 
 describe('2605 a planlı hedef', () => {
+  it('4298: dış kontrol adımı "Dış kontrol" sütununda bekleme günüyle görünür; ayrıntısız adımda boş', async () => {
+    localStorage.setItem('tc-rr1-gorunum', 'patlamis');
+    const o = onizlemeOrnegi();
+    const a = o.dugumler.flatMap((d) => d.adimlar).find((x) => x.emirOpNo === 10)!;
+    Object.assign(a, { yer: 'Dış kontrol', ayrinti: { ...a.ayrinti!, kontrolDisi: true, terminGun: 3 } });
+    sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: () => json(200, o) } });
+    rrAc('/recete-rota/schema');
+    const tablo = await within(await bolumAc()).findByRole('table', { name: 'Patlamış rota' });
+    expect(hucre(tablo, '10', 'kontrol').textContent).toBe('Bekleme 3 gün');
+    expect(hucre(tablo, '10', 'yer').textContent).toMatch(/Dış kontrol/);
+    expect(hucre(tablo, '1010', 'kontrol').textContent).toBe('—');
+  });
+
   it('fire payı yoksa alt satır çıkmaz; baz kipte kök başına hedef gösterilir', async () => {
     localStorage.setItem('tc-rr1-gorunum', 'patlamis');
     localStorage.setItem('tc-rr1-miktar-kipi', 'baz');

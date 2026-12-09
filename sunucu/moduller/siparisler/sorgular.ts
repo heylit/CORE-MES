@@ -222,6 +222,8 @@ export interface KalemAlanlari {
   // 3438 a: kart ailesinin yürürlükteki revizyonu değilse nedeni; yürürlükteki kartta null.
   eskiRevizyonGerekcesi?: string | null | undefined;
   partiler?: readonly { emirTuru: string; adet: string; rotaId?: number | null | undefined }[];
+  // 4323 a: verilmezse kilitli kalemin takvimine dokunulmaz; yeni yazılan kalemde takvimsiz demektir.
+  teslimTakvimi?: readonly { id?: number | undefined; adet: string; termin: string }[] | undefined;
   karsilama?: KarsilamaYolu | undefined;
   // 3996 a: kalem sipariş biriminde girildiyse girilen hal; miktar ve birimFiyat yukarıda kartın birimindedir.
   birimGirdisi?: { siparisBirimiId: number; miktar: string; katsayi: string; birimFiyat: string | null } | null | undefined;
@@ -239,6 +241,7 @@ export async function kalemleriYaz(
   for (const k of kalemListesi) {
     if (k.id === undefined || !kilitliIdler.has(k.id)) continue;
     await db.sorgu('UPDATE siparisler_siparis_satiri SET termin = $3 WHERE id = $1 AND siparis_id = $2', [k.id, siparisId, k.termin]);
+    if (k.teslimTakvimi !== undefined) await takvimiYerindeYaz(db, k.id, k.teslimTakvimi);
   }
   if (yazilacak.length === 0) return;
   await db.sorgu(
@@ -264,6 +267,17 @@ export async function kalemleriYaz(
       yazilacak.map((k) => k.birimGirdisi?.birimFiyat ?? null),
     ],
   );
+  // 4323 a: takvim de kalemin sırasıyla bağlanır; yeniden yazılan kalemin eski takvimi kalemle birlikte silinmiştir (emre bağlı değil).
+  const takvim = yazilacak.flatMap((k) => (k.teslimTakvimi ?? []).map((t, j) => ({ kalemSira: k.sira, sira: j + 1, ...t })));
+  if (takvim.length > 0) {
+    await db.sorgu(
+      `INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin)
+       SELECT s.id, t.sira, t.adet, t.termin
+         FROM unnest($2::int[], $3::int[], $4::numeric[], $5::date[]) AS t (kalem_sira, sira, adet, termin)
+         JOIN siparisler_siparis_satiri s ON s.siparis_id = $1 AND s.sira = t.kalem_sira`,
+      [siparisId, takvim.map((t) => t.kalemSira), takvim.map((t) => t.sira), takvim.map((t) => t.adet), takvim.map((t) => t.termin)],
+    );
+  }
   // 3244 b: partiler kalemin sırasıyla bağlanır; boş liste yazılmaz (kalem tek seri partidir).
   const partiler = yazilacak.flatMap((k) => (k.partiler ?? []).map((p, j) => ({ kalemSira: k.sira, sira: j + 1, ...p })));
   if (partiler.length === 0) return;
@@ -276,6 +290,38 @@ export async function kalemleriYaz(
       siparisId, partiler.map((p) => p.kalemSira), partiler.map((p) => p.sira), partiler.map((p) => p.emirTuru), partiler.map((p) => p.adet),
       partiler.map((p) => p.rotaId ?? null),
     ],
+  );
+}
+
+// 4323 a: emre bağlı kalemin takvimi satır kimliğiyle yerinde yazılır (Risk r1): kimlikli satır yeni sırasına, adedine ve terminine
+// güncellenir, emrin bağı aynı satırda kalır; gövdede olmayan satır silinir (emre bağlıysa uretim_emri_siparis_takvim kısıtı, çağıran
+// anlamlı iletiye çevirir); kimliksiz ya da bu kaleme ait olmayan kimlikli satır yeni eklenir. Sıra tekliği cümle sonunda denetlenir.
+async function takvimiYerindeYaz(db: Db, satirId: number, takvim: readonly { id?: number | undefined; adet: string; termin: string }[]): Promise<void> {
+  const satirlar = takvim.map((t, i) => ({ ...t, sira: i + 1 }));
+  const kimlikli = satirlar.flatMap((t) => (t.id === undefined ? [] : [{ ...t, id: t.id }]));
+  await db.sorgu('DELETE FROM siparisler_teslim_takvimi WHERE satir_id = $1 AND id <> ALL($2::int[])', [satirId, kimlikli.map((t) => t.id)]);
+  const guncellenen = kimlikli.length === 0 ? new Set<number>() : new Set((await db.sorgu<{ id: number }>(
+    `UPDATE siparisler_teslim_takvimi k SET sira = t.sira, adet = t.adet, termin = t.termin
+       FROM unnest($2::int[], $3::int[], $4::numeric[], $5::date[]) AS t (id, sira, adet, termin)
+      WHERE k.satir_id = $1 AND k.id = t.id RETURNING k.id`,
+    [satirId, kimlikli.map((t) => t.id), kimlikli.map((t) => t.sira), kimlikli.map((t) => t.adet), kimlikli.map((t) => t.termin)],
+  )).map((r) => r.id));
+  const yeni = satirlar.filter((t) => t.id === undefined || !guncellenen.has(t.id));
+  if (yeni.length === 0) return;
+  await db.sorgu(
+    `INSERT INTO siparisler_teslim_takvimi (satir_id, sira, adet, termin)
+     SELECT $1, t.sira, t.adet, t.termin FROM unnest($2::int[], $3::numeric[], $4::date[]) AS t (sira, adet, termin)`,
+    [satirId, yeni.map((t) => t.sira), yeni.map((t) => t.adet), yeni.map((t) => t.termin)],
+  );
+}
+
+export interface TakvimSatiri { id: number; satir_id: number; sira: number; adet: string; termin: string }
+
+export function takvimleriGetir(db: Db, satirIdleri: readonly number[]): Promise<TakvimSatiri[]> {
+  if (satirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<TakvimSatiri>(
+    'SELECT id, satir_id, sira, adet, termin FROM siparisler_teslim_takvimi WHERE satir_id = ANY($1::int[]) ORDER BY satir_id, sira',
+    [[...satirIdleri]],
   );
 }
 

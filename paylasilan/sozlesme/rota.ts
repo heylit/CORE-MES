@@ -151,6 +151,8 @@ export const adimGirdisi = z.object({
   // 3708: fason adımın kontrolü; gelmeyen alan adımın kayıtlı seçimini korur (yeni adımda GKK). Muayene süresi yalnız kaynağında muayenede (saat).
   kontrolTuru: z.enum(FASON_KONTROLLERI).optional(),
   muayeneSuresiSaat: z.number().positive('Muayene süresi sıfırdan büyük olmalı.').max(999).nullable().optional(),
+  // 4298: fason sonrası kontrol dış adımı (GKK ya da kaynağında muayene tipi; kaynaksız, süresiz, günlü). Gelmeyen alan kayıtlı seçimi korur.
+  kontrolDisi: z.boolean().optional(),
   // Gelmeyen dal ve birleşen (alanı bilmeyen eski görünüm) adımın kayıtlı değerini korur; yeni adımda ana hat, birleştirme yok.
   dal: dalAdi.nullable().optional(),
   birlesen: z.array(dalAdi).max(26).optional(),
@@ -282,6 +284,7 @@ export const adimSemasi = z.object({
   ilkParca: z.enum(ILK_PARCA_SECIMLERI),
   kontrolTuru: z.enum(FASON_KONTROLLERI),
   muayeneSuresiSaat: ondalikMetinSemasi.nullable(),
+  kontrolDisi: z.boolean(),
   // ayarSuresiDk toplamdır: hazırlık + (ayar işaretliyse) ayar.
   hazirlikDk: ondalikMetinSemasi.nullable(),
   ayar: z.boolean(),
@@ -813,7 +816,7 @@ export const patlatmaOnizlemeCevabi = z.object({
       // miktarında düğümün adedi içindir. Şartname yalnız bağdır (kod, ad); değerler adım ekranındadır. Adım rotada bulunamazsa null.
       ayrinti: adimSemasi.pick({
         operasyonTipi: true, hazirlikDk: true, ayarSuresiDk: true, birimSureDk: true, islemSuresiDk: true, degisimSuresiDk: true, teorikSureDk: true,
-        terminGun: true, firePayiYuzde: true, cevrimdeParca: true, kontrolTuru: true, ilkParca: true, ekipman: true, talimat: true,
+        terminGun: true, firePayiYuzde: true, cevrimdeParca: true, kontrolTuru: true, kontrolDisi: true, ilkParca: true, ekipman: true, talimat: true,
       }).extend({ sartnameler: z.array(z.object({ id: KIMLIK, kod: z.string(), ad: z.string() })) }).nullable(),
     })),
   })),

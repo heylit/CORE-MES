@@ -33,6 +33,10 @@ export const siparisAcilisiSatiri = z.object({
   rota: z.object({ ad: z.string(), harf: z.string(), elle: z.boolean().optional(), elleDustu: z.boolean().optional(), seriyeDustu: z.boolean().optional() }).nullable(),
   emir: z.object({ id: KIMLIK, no: z.string(), durum: z.enum(EMIR_DURUMLARI), rotaBekliyor: z.boolean() }).nullable(),
   atlama: z.enum(SIPARIS_ACILISI_ATLAMALARI).nullable(),
+  // 4323 a: partisiz kalemin teslim takvimi; iki ya da daha çok satırda emir onayda satır kadar partiye dağıtılır (adet ve termin satırdan).
+  takvim: z.array(z.object({ id: KIMLIK, adet: z.string(), termin: tarihSemasi })).optional(),
+  // 4323 a: emir açılmış ama takvim partilerine dağıtılamamış (rota bekliyor, tam sayı olmayan adet ya da dağıtım reddi): neden ve yol.
+  dagitimUyarisi: z.string().nullable().optional(),
 });
 
 export const siparisAcilisiCevabi = z.object({
@@ -52,7 +56,10 @@ export const siparisAcilisiCevabi = z.object({
 export const siparisAcilisiGovdesi = z.object({
   projeKodu: z.string().trim().min(1).max(24).optional(), projeId: KIMLIK.max(2147483647).optional(),
 });
-export const siparisAcilisiSonucu = z.object({ projeId: KIMLIK.nullable(), acilan: z.number().int(), baglanan: z.number().int() });
+// 4323 a: uyarilar takvim partilerine dağıtılamayan kalemlerdir (onay ve açılış yine geçer; emir dağıtılmadan kalır).
+export const siparisAcilisiSonucu = z.object({
+  projeId: KIMLIK.nullable(), acilan: z.number().int(), baglanan: z.number().int(), uyarilar: z.array(z.string()).optional(),
+});
 
 export type SiparisAcilisiCevabi = z.output<typeof siparisAcilisiCevabi>;
 export type SiparisAcilisiSatiri = z.output<typeof siparisAcilisiSatiri>;

@@ -6,7 +6,7 @@ const sayi = (adet: string) => ({ hedef: { kokBasina: adet, siparis: adet }, ade
 // 3960: kökün adımında rotada girilen ayrıntı (süre, talimat, şartname); alt parçalarda ayrıntı yok (null).
 export const ORNEK_AYRINTI = {
   operasyonTipi: { id: 3, kod: 'TOR', ad: 'Tornalama', kisaltma: 'TOR', aktif: true }, hazirlikDk: '15', ayarSuresiDk: '25', birimSureDk: '6.5',
-  islemSuresiDk: '5.9', degisimSuresiDk: '0.6', teorikSureDk: '46.5', terminGun: null, firePayiYuzde: '2', cevrimdeParca: 1, kontrolTuru: 'gkk' as const,
+  islemSuresiDk: '5.9', degisimSuresiDk: '0.6', teorikSureDk: '46.5', terminGun: null, firePayiYuzde: '2', cevrimdeParca: 1, kontrolTuru: 'gkk' as const, kontrolDisi: false,
   ilkParca: 'her_kurulum' as const,
   ekipman: [{ tur: 'olcu_aleti' as const, malzeme: null, aletTuru: { id: 4, ad: 'Kumpas' }, aciklama: null, adet: 1, asama: 'isleme' as const }],
   talimat: { surum: 2, metin: 'Aynayı sıfırla\nİlk parçayı ölç' }, sartnameler: [{ id: 7, kod: 'SRT-0007', ad: 'Genel tolerans' }],

@@ -23,7 +23,10 @@ const girdi = (opNo: number, ek: Partial<OnRotaAdimGirdisi> = {}): OnRotaAdimGir
 
 // 3958-6 b: ön rotanın adımları rotaya eşlenir; aparat, takım ve ölçüm durumu taşınmaz, kaynak yalnız ön rota ve sürümdür.
 describe('ön rotadan taslak eşlemesi (saf kural)', () => {
-  const tipler = new Map<number, OnRotaTipi>([[1, { ad: 'Torna', aktif: true }], [2, { ad: 'Eski', aktif: false }]]);
+  const tipler = new Map<number, OnRotaTipi>([
+    [1, { ad: 'Torna', aktif: true, kod: 'TRN', grup: 'TAL' }], [2, { ad: 'Eski', aktif: false, kod: 'ESK', grup: null }],
+    [3, { ad: 'Giriş kalite kontrol', aktif: true, kod: 'GKK', grup: 'KAL' }], [4, { ad: 'Kaynağında muayene', aktif: true, kod: 'KYM', grup: 'KAL' }],
+  ]);
 
   test('sıra ön rotanın OP numarasıdır; ad tanım, yoksa dış işlem, yoksa tip adı; dış adım firmasız fason', () => {
     const r = onRotaAdimlariniKur([
@@ -33,7 +36,7 @@ describe('ön rotadan taslak eşlemesi (saf kural)', () => {
     ], [], 99, tipler);
     assert.deepEqual(r.hatalar, []);
     assert.deepEqual(r.adimlar.map((a) => a.ad), ['Torna', 'İkinci bağlama', 'Isıl işlem']);
-    assert.deepEqual(r.adimlar[0], { onRotaOpNo: 10, operasyonTipiId: 1, ad: 'Torna', kaynak: { tur: 'istasyon', id: 5 }, ayarDk: 20, islemDk: 3, makineIdleri: [7, 8] });
+    assert.deepEqual(r.adimlar[0], { onRotaOpNo: 10, operasyonTipiId: 1, ad: 'Torna', kaynak: { tur: 'istasyon', id: 5 }, ayarDk: 20, islemDk: 3, makineIdleri: [7, 8], kontrolDisi: false });
     assert.deepEqual(r.adimlar[2]?.kaynak, { tur: 'fason', id: null });
   });
 
@@ -46,6 +49,21 @@ describe('ön rotadan taslak eşlemesi (saf kural)', () => {
     ], [], 99, tipler);
     assert.deepEqual(r.hatalar.map((h) => h.alan), ['adimlar.0.operasyonTipiId', 'adimlar.1.operasyonTipiId', 'adimlar.2.tanim', 'adimlar.3.makineIdleri']);
     assert.equal(onRotaAdimlariniKur([], [], 99, tipler).hatalar[0]?.ileti, 'Ön rotada operasyon yok.');
+  });
+
+  // 4298 D1c: GKK ve kaynağında muayene dış türü rotada kaynaksız, süresiz dış kontrol adımı olur; tipi GKK ya da KYM olmalıdır.
+  test('4298: dış türü GKK ya da kaynağında muayene olan operasyon dış kontrol adımı olur; başka tipte alanıyla reddedilir', () => {
+    const r = onRotaAdimlariniKur([
+      girdi(10, { dis: { islem: 'Isıl işlem', tur: 'isil-islem' } }),
+      girdi(20, { operasyonTipiId: 3, dis: { islem: 'Giriş kontrol', tur: 'gkk' }, ayarDk: 15, birimDk: 2 }),
+      girdi(30, { operasyonTipiId: 4, dis: { islem: 'Muayene', tur: 'kaynaginda-muayene' } }),
+    ], [], 99, tipler);
+    assert.deepEqual(r.hatalar, []);
+    assert.deepEqual(r.adimlar.map((a) => [a.kontrolDisi, a.kaynak, a.ayarDk, a.islemDk]),
+      [[false, { tur: 'fason', id: null }, null, null], [true, null, null, null], [true, null, null, null]]);
+    const red = onRotaAdimlariniKur([girdi(10, { dis: { islem: 'Kontrol', tur: 'gkk' } })], [], 99, tipler);
+    assert.deepEqual(red.hatalar.map((h) => h.alan), ['adimlar.0.operasyonTipiId']);
+    assert.match(red.hatalar[0]?.ileti ?? '', /^OP 10: Dış kontrol yalnız GKK/);
   });
 
   test('ürün kendi bileşeni olamaz; aynı bileşen iki kez verilemez', () => {
@@ -156,6 +174,21 @@ describe('ön rotadan taslak (gerçek PostgreSQL)', () => {
     assert.equal(ayrinti.adimlar[0]?.ayar, true);
     assert.equal(Number(ayrinti.adimlar[0]?.ayarDk), 30);
     assert.equal(Number(ayrinti.adimlar[0]?.islemSuresiDk), 2.5);
+  });
+
+  test('4298 D1c: dış kontrol türlü operasyon rotaya kaynaksız, süresiz dış kontrol adımı olarak açılır', async () => {
+    const urun = await kartAc('mamul');
+    const g = aktarim(urun, { adimlar: [
+      aktarim(urun).adimlar[1]!,
+      { opNo: 9, operasyonTipiId: tip('KYM'), tanim: null, istasyonId: null, makineIdleri: [], ayarDk: 10, birimDk: null, dis: { islem: 'Kaynağında muayene', tur: 'kaynaginda-muayene' } },
+    ] });
+    const onizleme = await vt().tx((db) => onRotadanTaslakOnizle(db, g));
+    assert.deepEqual(onizleme.hatalar, []);
+    assert.deepEqual(onizleme.adimlar.map((a) => [a.kontrolDisi, a.kaynak]), [[false, { tur: 'istasyon', id: istasyon }], [true, null]]);
+    const { revizyonId } = await vt().tx((db) => onRotadanTaslakAc(db, kisi(['rota.taslak-ac']), g));
+    const r = await vt().tx((db) => revizyonGetir(db, revizyonId));
+    assert.deepEqual(r?.adimlar.map((a) => [a.kontrolDisi, a.kaynak, a.fason, a.ayarSuresiDk]),
+      [[null, { tur: 'istasyon', id: istasyon }, null, '30.00'], [{ terminGun: null }, null, null, null]]);
   });
 
   test('rota.taslak-ac olmayan açamaz; açık taslak varken önizleme söyler, açma çakışmadır; tipsiz adım alanıyla reddedilir', async () => {
