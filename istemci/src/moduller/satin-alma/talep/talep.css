@@ -337,7 +337,7 @@
 .sa-nerede b { font-size: var(--yazi-xs); }
 .sa-kalemler-kart { display: flex; flex-direction: column; gap: var(--b-3); min-width: 0; }
 .sa-kalemler-kart > .tc-tablo-arac { min-width: 0; max-width: 100%; }
-.sa-kalem-kart .sa-talep-baslik > b { white-space: normal; overflow-wrap: anywhere; }
+.sa-kalem-kart .sa-talep-baslik > b { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .sa-kalem-grup { display: flex; flex-direction: column; gap: var(--b-2); }
 .sa-kalem-grup h3 { display: flex; align-items: center; gap: var(--b-2); margin: 0; font-size: var(--yazi-s); }
 .sa-kalem-grup[data-grup="sizde"] h3 { color: var(--hold); }
