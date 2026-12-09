@@ -24,14 +24,24 @@ export async function planaAl(db: Db, yazan: Yazan, govde: PlanaAlGovdesi, veril
   const plan = await sorgu.planKilitle(db, tarih);
   if (plan !== null && !isDegistirilebilir(plan.onaylandi !== null)) throw gecersiz(ONAYLI_GUN);
 
+  // Ürün anahtarının (emir) kök kalemi varsa serbest bırakma o kalemi yazar; o da aynı denetimden geçer (K5, K8; Risk D3 m1):
+  // firma taşımalı kök kalem 'biz'e çevrilmez, işli kök kalem ikinci işe dönmez.
+  const kokler = new Map<string, number>();
+  for (const a of govde.anahtarlar) {
+    if (!a.startsWith('urun:')) continue;
+    const kok = await sorgu.urunKokKalemi(db, Number(a.slice(5)));
+    if (kok !== null) kokler.set(a, kok.id);
+  }
+  const kalemIdOf = (a: string): number | undefined => (a.startsWith('kalem:') ? Number(a.slice(6)) : kokler.get(a));
   // Var olan kalemler önce kilitlenir, durumları kilitten sonra okunur (K5): aynı kalemi iki istek iki işe çeviremez.
-  const kalemIdleri = govde.anahtarlar.flatMap((a) => (a.startsWith('kalem:') ? [Number(a.slice(6))] : []));
+  const kalemIdleri = govde.anahtarlar.flatMap((a) => { const id = kalemIdOf(a); return id === undefined ? [] : [id]; });
   const kilitli = new Map((await sorgu.kalemleriKilitle(db, kalemIdleri)).map((k) => [k.id, k]));
   const birakilacak: string[] = [];
   const birakilmis: number[] = [];
   for (const a of govde.anahtarlar) {
-    if (!a.startsWith('kalem:')) { birakilacak.push(a); continue; }
-    const k = kilitli.get(Number(a.slice(6)));
+    const kalemId = kalemIdOf(a);
+    if (kalemId === undefined) { birakilacak.push(a); continue; }
+    const k = kilitli.get(kalemId);
     if (k === undefined || k.kaldirildi !== null || k.isId !== null || k.depoZamani !== null) throw cakisma(ADAY_DEGIL);
     if (k.tasima === 'firma') throw gecersiz(FIRMA_TASIYOR);
     // Serbest bırakılmış (sevke gönderilmiş) kalem yeniden bırakılmaz; yalnız işe çevrilir.

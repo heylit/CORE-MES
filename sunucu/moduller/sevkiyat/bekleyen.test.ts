@@ -22,6 +22,7 @@ import * as servis from './servis.ts';
 import * as sorgu from './sorgular.ts';
 import { onayKalkincaTetikGeriAl, onaydaTetikle } from './tum-isler.ts';
 import { izgaraKaynagi } from './test-agi.ts';
+import { FIRMA_TASIYOR, planaAl } from './plana-al.ts';
 import { emirBaslat, emirBitir, emirNolari, emirSayim, fasonDonusuKaydet, kararliSayimiSonuclandir, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 
@@ -1020,6 +1021,20 @@ describe('sevkiyat bekleme listesi (gerçek PostgreSQL)', () => {
     assert.deepEqual(await durum(), { durum: 'tamam', ayrinti: '9 / 9 depodan çıktı' });
     await o().vt.tx((db) => depoCikisiniGeriAl(db, kokId));
     assert.deepEqual(await durum(), { durum: 'eksik', ayrinti: '4 / 9 depodan çıktı' }, 'geri alınan çıkış sayılmaz');
+  });
+
+  test('4316 plana al (Risk D3 m1): ürün anahtarının kök kalemi firma taşımalıysa 422, kalem ve iş değişmez', async () => {
+    const id = await tekAdimliEmir();
+    await emriBitir(id);
+    const c = await birak('planlama_proje', [`urun:${id}`], null, 'firma');
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const [kokId] = serbestBirakCevabi.parse(c.govde).kalemIdleri as [number];
+    const yazan = { kisiId: kullanici('planlama_proje').id, yetkili: () => true };
+    await assert.rejects(o().vt.tx((db) => planaAl(db, yazan, { anahtarlar: [`urun:${id}`], tarih: '2099-03-02', erkenGerekce: null }, '2099-03-01')),
+      (h: unknown) => h instanceof UygulamaHatasi && h.message === FIRMA_TASIYOR);
+    assert.deepEqual(await o().sahip.tek("SELECT tasima, is_id AS \"isId\" FROM sevkiyat_bekleyen WHERE id = $1", [kokId]), { tasima: 'firma', isId: null });
+    const sayi = await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM sevkiyat_isi WHERE tarih = '2099-03-02'");
+    assert.equal(sayi!.n, 0);
   });
 
   test('kısıt: ürün kaydı emirsiz yazılamaz, aynı emrin kök kaydı iki kez yazılamaz, bölünen parça yalnız üründe', async () => {
