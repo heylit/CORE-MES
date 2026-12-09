@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { akisModulleri, bol, ekranModulleri, onYuklemeyeUlasir, ekranSureleri, PARCA, planKur, secimHesapla, sureleriBirlestir, tumDosyalar } from './ci-plan.ts';
 import type { Etki } from './etki.ts';
-import { sureEkle } from './test-rapor-github.ts';
+import { dosyaOlayiMi, sureEkle, sureleriSec } from './test-rapor-github.ts';
 
 const KOK = fileURLToPath(new URL('../', import.meta.url));
 const MODULLER = new Set(['plan', 'stok', 'siparisler']);
@@ -152,6 +152,36 @@ test('ci-plan: raporcu dosya süresini yalnız en üst düzey test ve takımlard
   sureEkle(sureler, { nesting: 1, file: dosya, details: { duration_ms: 99 } });
   sureEkle(sureler, { nesting: 0, file: dosya, details: { duration_ms: 5 } });
   assert.deepEqual([...sureler], [['sunucu/cekirdek/a.test.ts', 15]]);
+});
+
+test('ci-plan: dosya olayı (adı dosyanın yolu) dosyanın tam süresidir; olayı gelmeyen dosyada toplam kalır (4339)', () => {
+  const dosya = join(KOK, 'sunucu/cekirdek/a.test.ts');
+  assert.equal(dosyaOlayiMi({ nesting: 0, name: 'sunucu/cekirdek/a.test.ts', file: dosya }, KOK), true);
+  assert.equal(dosyaOlayiMi({ nesting: 0, name: 'bir test', file: dosya }, KOK), false, 'en üst düzey test dosya değildir');
+  assert.equal(dosyaOlayiMi({ nesting: 1, name: 'sunucu/cekirdek/a.test.ts', file: dosya }, KOK), false);
+  assert.deepEqual(sureleriSec(new Map([['a', 10.4], ['b', 3]]), new Map([['a', 40.6]])), { a: 41, b: 3 });
+});
+
+// Gerçek node koşusu: üst düzey bekleme (ithal ve kurulum yerine) yalnız testleri sayan toplamda görünmezdi; dosya süresine girmeli.
+test('ci-plan: raporcu gerçek koşuda dosyanın üst düzey beklemesini de ölçer (4339)', () => {
+  const klasor = mkdtempSync(join(tmpdir(), 'rapor-sure-'));
+  try {
+    writeFileSync(join(klasor, 'yavas.test.mjs'), "import { test } from 'node:test';\nawait new Promise((r) => setTimeout(r, 400));\ntest('a', () => {});\n");
+    writeFileSync(join(klasor, 'hizli.test.mjs'), "import { test } from 'node:test';\ntest('b', () => {});\n");
+    const cikti = join(klasor, 'sure.json');
+    const r = spawnSync(process.execPath, ['--test', '--test-concurrency=2', `--test-reporter=${join(KOK, 'araclar/test-rapor-github.ts')}`,
+      `--test-reporter-destination=${join(klasor, 'rapor.txt')}`, 'yavas.test.mjs', 'hizli.test.mjs'],
+    // NODE_TEST_CONTEXT kalırsa iç koşu kendini bu testin alt testi sayar ve raporcuyu hiç çağırmaz.
+    { cwd: klasor, encoding: 'utf8', env: { ...process.env, NODE_TEST_CONTEXT: undefined, TMIV2_TEST_SURE_DOSYASI: cikti } });
+    assert.equal(r.status, 0, r.stderr + r.stdout);
+    const sureler = Object.entries(JSON.parse(readFileSync(cikti, 'utf8')) as Record<string, number>);
+    const sure = (ad: string): number | undefined => sureler.find(([d]) => d.endsWith(`/${ad}`))?.[1];
+    assert.equal(sureler.length, 2, JSON.stringify(sureler));
+    assert.ok((sure('yavas.test.mjs') ?? 0) >= 400, JSON.stringify(sureler));
+    assert.ok(sure('hizli.test.mjs') !== undefined);
+  } finally {
+    rmSync(klasor, { recursive: true, force: true });
+  }
 });
 
 test('ci-plan: ana dalda her test dosyası bir kez, parça sınırını aşmadan plana girer', () => {

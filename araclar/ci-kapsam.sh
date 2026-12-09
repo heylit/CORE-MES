@@ -3,8 +3,9 @@
 # `ad=true|false` satırlarıyla yazar. Değişen her yol önce kendi satırında yazılır, kararlar en sondadır.
 # Süzgeç bu işin içinde kalır, `on.paths`'e taşınmaz: dal koruması `kontrol` işini bekler, hiç açılmayan koşu onu kilitler.
 # Eşleme tablosu belgeler/ci/kapsam.md'dedir; buradaki case sırası o tabloyla aynı tutulur.
-# OLAY: pull_request daraltılır; başka her olay (ana dal gönderimi ve elle koşu dahil) her işi koşturur. Ana dalda daraltma
-# yoktur: önceki birleşmenin ağır işleri iptal edilmiş olabilir ve testlerini sonraki koşu taşır (2705 a). Çalışma dizini depo köküdür.
+# OLAY: pull_request daraltılır; başka her olay (ana dal gönderimi, saatlik ve elle koşu) her işi koşturur. Ana dalda daraltma
+# yoktur: saatlik tam koşu son tam koşudan bu yana birleşen her şeyi taşır (4339; gönderimde Linux'taki ağır işleri kontrol.yml
+# atlar). Çalışma dizini depo köküdür.
 set -euo pipefail
 
 hepsi() { printf 'sunucu=true\nistemci=true\nekran=true\n'; exit 0; }
