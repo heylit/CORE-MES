@@ -27,7 +27,7 @@ describe('Satın Alma > Siparişler > Teslim performansı (4324 D2)', () => {
     const istekler: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (a: string) => {
       const yol = a.replace('/api', '');
-      istekler.push(yol);
+      if (yol !== '/oturum') istekler.push(yol);
       return yol.startsWith('/satin-alma/teslim-performansi') ? new Response(JSON.stringify(CEVAP), { status: 200 }) : new Response('{}', { status: 404 });
     }));
     render(

@@ -8,7 +8,7 @@ export function TeslimPerformansi() {
     <section className="tc-sayfa">
       <SayfaBasligi baslik="Teslim performansı" simge="chart" />
       <TeslimPerformansiEkrani uc="/siparisler/teslim-performansi" anahtar={anahtarlar.teslimPerformansi} firmaBasligi="Müşteri"
-        belgeAdresi={(s) => `/siparisler/${String(s.belgeId)}`} />
+        belgeAdresi={(s) => `/siparisler/${String(s.belgeId)}`} yazmaIslemi="siparisler.yaz" />
     </section>
   );
 }

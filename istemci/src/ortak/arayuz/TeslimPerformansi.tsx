@@ -1,16 +1,22 @@
-import type { ReactNode } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState, type ReactNode } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import type { TeslimPerformansiCevabi, TeslimPerformansiSatiri } from '#paylasilan/sozlesme/teslim-performansi.ts';
+import type { Islem } from '#paylasilan/islemler.ts';
+import { ACIKLAMA_ISTEYEN_NEDENLER, GECIKME_NEDENI_ADLARI, GECIKME_NEDENLERI, gecikmeNedeniMi } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
+import type { KokNedenYazCevabi, KokNedenYazGovdesi, TeslimPerformansiCevabi, TeslimPerformansiSatiri } from '#paylasilan/sozlesme/teslim-performansi.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
 import { api } from '../veri/api.ts';
 import { sorguMetni } from '../veri/liste-durumu.ts';
+import { useYetki } from '../veri/yetki.ts';
 import { tarihMetni } from '../veri/zaman-metni.ts';
-import { Girdi } from './Alan.tsx';
+import { CokSatir, Girdi, Secim } from './Alan.tsx';
+import { useBildirim } from './Bildirim.tsx';
+import { Dugme } from './Dugme.tsx';
 import { DurumKutusu } from './DurumKutusu.tsx';
 import { FiltreCipleri } from './FiltreCipleri.tsx';
 import { Kart } from './Kart.tsx';
 import { OzetSeridi } from './OzetSeridi.tsx';
+import { Pencere } from './Pencere.tsx';
 import { Rozet, type RozetTonu } from './Rozet.tsx';
 import { SayiKarti } from './SayiKarti.tsx';
 import { Tablo, type Sutun, type TabloAraci } from './Tablo.tsx';
@@ -65,7 +71,28 @@ const ikiTarih = (s: TeslimPerformansiSatiri) => (
   </span>
 );
 
-function sutunlar(firmaBasligi: string): Sutun<TeslimPerformansiSatiri>[] {
+// Kural 4: kök neden yalnız OTIF "Hayır" satırda istenir; seçilmemişse uyarı rozeti. Yazabilen düğmeye basar, satır açılmaz.
+const kokNedenMetni = (s: TeslimPerformansiSatiri) => (s.kokNeden === null ? '' : GECIKME_NEDENI_ADLARI[s.kokNeden.kod]);
+function kokNedenHucresi(s: TeslimPerformansiSatiri, ac: ((s: TeslimPerformansiSatiri) => void) | undefined) {
+  if (s.otif !== 'hayir' && s.kokNeden === null) return '—';
+  const icerik = s.kokNeden === null ? <Rozet ton="uyari">Seçilmedi</Rozet> : (
+    <span className="tc-tp-kok">
+      <span>{kokNedenMetni(s)}</span>
+      {s.kokNeden.terminDegisti && <Rozet ton="pasif" gorunum="cizgi">Termin değişti</Rozet>}
+    </span>
+  );
+  if (ac === undefined) return icerik;
+  return (
+    <Dugme
+      className="tc-tp-kok-dugme" simge="edit" aria-label={`Kök neden: ${s.kokNeden === null ? 'seçilmedi' : kokNedenMetni(s)}, değiştir`}
+      onClick={(e) => { e.stopPropagation(); ac(s); }}
+    >
+      {icerik}
+    </Dugme>
+  );
+}
+
+function sutunlar(firmaBasligi: string, kokNedenAc?: (s: TeslimPerformansiSatiri) => void): Sutun<TeslimPerformansiSatiri>[] {
   return [
     {
       anahtar: 'belge', baslik: 'Sipariş / kalem', kirilmaz: true,
@@ -91,10 +118,39 @@ function sutunlar(firmaBasligi: string): Sutun<TeslimPerformansiSatiri>[] {
     { anahtar: 'inFull', baslik: 'In-Full', hucre: (s) => rozet(s.inFull), csv: (s) => SONUC[s.inFull].ad },
     // Telefonda kartta yalnız OTIF kalır; rozet hangi ölçü olduğunu kendisi söyler (Arayüz 4324 tur 1).
     { anahtar: 'otif', baslik: 'OTIF', kartta: true, kartTamSatir: true, hucre: (s) => rozet(s.otif, 'OTIF'), csv: (s) => SONUC[s.otif].ad },
+    {
+      anahtar: 'kokNeden', baslik: 'Kök neden', kartta: true, kartTamSatir: true, hucre: (s) => kokNedenHucresi(s, kokNedenAc),
+      csv: (s) => (s.kokNeden === null ? '' : [kokNedenMetni(s), s.kokNeden.aciklama ?? ''].filter((x) => x !== '').join(': ')),
+    },
   ];
 }
 
-export function TeslimPerformansiGorunumu({ cevap, yukleniyor, hata, firmaBasligi, satirSec, arac, ek }: {
+// Pareto: dönemin OTIF "Hayır" satırları kök nedene göre, çoktan aza. Hayır satırı yoksa kart çizilmez.
+function KokNedenParetosu({ pareto }: { pareto: TeslimPerformansiCevabi['pareto'] }) {
+  const toplam = pareto.nedenler.reduce((t, n) => t + n.sayi, 0) + pareto.secilmedi;
+  if (toplam === 0) return null;
+  const pay = (n: number) => `%${String(Math.round((n / toplam) * 100))}`;
+  return (
+    <Kart baslik="Kök nedenler (OTIF Hayır)">
+      <ol className="tc-tp-pareto" aria-label="Kök nedenler, çoktan aza">
+        {pareto.nedenler.map((n) => (
+          <li key={n.kod}>
+            <span>{GECIKME_NEDENI_ADLARI[n.kod]}</span>
+            <span className="tc-tp-pareto-sayi">{`${String(n.sayi)} satır · ${pay(n.sayi)}`}</span>
+          </li>
+        ))}
+        {pareto.secilmedi > 0 && (
+          <li>
+            <Rozet ton="uyari">Seçilmedi</Rozet>
+            <span className="tc-tp-pareto-sayi">{`${String(pareto.secilmedi)} satır · ${pay(pareto.secilmedi)}`}</span>
+          </li>
+        )}
+      </ol>
+    </Kart>
+  );
+}
+
+export function TeslimPerformansiGorunumu({ cevap, yukleniyor, hata, firmaBasligi, satirSec, arac, ek, kokNedenAc }: {
   cevap: TeslimPerformansiCevabi | undefined;
   yukleniyor: boolean;
   hata: unknown;
@@ -102,6 +158,8 @@ export function TeslimPerformansiGorunumu({ cevap, yukleniyor, hata, firmaBaslig
   satirSec?: (s: TeslimPerformansiSatiri) => void;
   arac?: TabloAraci<TeslimPerformansiSatiri>;
   ek?: ReactNode;
+  // Verilirse Kök neden hücresi düğmedir (yazma yetkisi olan).
+  kokNedenAc?: (s: TeslimPerformansiSatiri) => void;
 }) {
   const o = cevap?.ozet;
   const alt = o === undefined ? undefined : `${String(o.degerlendirilen)} satır değerlendirildi`;
@@ -114,10 +172,11 @@ export function TeslimPerformansiGorunumu({ cevap, yukleniyor, hata, firmaBaslig
         <SayiKarti baslik="Beklemede" simge="clock" sayi={o?.beklemede ?? null} altMetin="Termini gelmedi, ölçü dışı" />
       </OzetSeridi>
       {ek}
+      {cevap !== undefined && <KokNedenParetosu pareto={cevap.pareto} />}
       <Kart baslik="Satırlar">
         {hata !== null && hata !== undefined ? <DurumKutusu durum="hata" hata={hata} mesaj="Teslim performansı okunamadı." /> : (
           <Tablo
-            etiket="Teslim performansı satırları" kip="kayit" sutunlar={sutunlar(firmaBasligi)} satirlar={cevap?.satirlar ?? []}
+            etiket="Teslim performansı satırları" kip="kayit" sutunlar={sutunlar(firmaBasligi, kokNedenAc)} satirlar={cevap?.satirlar ?? []}
             satirAnahtari={(s) => s.anahtar} yukleniyor={yukleniyor} satirSec={satirSec} arac={arac}
             bosMesaj="Bu dönemde termini olan sipariş satırı yok."
             serit={(s) => (s.otif === 'hayir' ? 'hata' : null)}
@@ -128,18 +187,78 @@ export function TeslimPerformansiGorunumu({ cevap, yukleniyor, hata, firmaBaslig
   );
 }
 
+// Kök neden penceresi: "Kaldır" kaydı siler (satır yeniden "Seçilmedi" olur). "Diğer" açıklama ister; sunucu da aynı kuralı tutar.
+const NEDEN_SECENEKLERI = GECIKME_NEDENLERI.map((k) => ({ deger: k, baslik: GECIKME_NEDENI_ADLARI[k] }));
+function KokNedenPenceresi({ satir, uc, kapat, yenile }: {
+  satir: TeslimPerformansiSatiri;
+  uc: string;
+  kapat: () => void;
+  yenile: () => void;
+}) {
+  const { bildir } = useBildirim();
+  const [kod, kodYaz] = useState<string>(satir.kokNeden?.kod ?? '');
+  const [aciklama, aciklamaYaz] = useState(satir.kokNeden?.aciklama ?? '');
+  const yaz = useMutation({
+    mutationFn: (g: KokNedenYazGovdesi) => api.post<KokNedenYazCevabi>(`${uc}/kok-neden`, g),
+    onSuccess: (c) => { yenile(); bildir('tamam', c.kokNeden === null ? 'Kök neden kaldırıldı.' : 'Kök neden kaydedildi.'); kapat(); },
+  });
+  const secili = gecikmeNedeniMi(kod) ? kod : null;
+  const metin = aciklama.trim();
+  const aciklamaGerekli = secili !== null && ACIKLAMA_ISTEYEN_NEDENLER.includes(secili);
+  const [denendi, denendiYaz] = useState(false);
+  const kaydet = () => {
+    denendiYaz(true);
+    if (secili === null || (aciklamaGerekli && metin === '')) return;
+    yaz.mutate({ anahtar: satir.anahtar, kod: secili, aciklama: metin === '' ? null : metin });
+  };
+  const baslik = satir.takvimSira === null ? `${satir.belgeNo} / ${String(satir.kalemSira)}` : `${satir.belgeNo} / ${String(satir.kalemSira)}.${String(satir.takvimSira)}`;
+  return (
+    <Pencere
+      acik kapat={kapat} baslik={`Kök neden: ${baslik}`}
+      alt={(
+        <>
+          {satir.kokNeden !== null && (
+            <Dugme tur="tehlike" simge="trash" disabled={yaz.isPending} onClick={() => { yaz.mutate({ anahtar: satir.anahtar, kod: null }); }}>Kaldır</Dugme>
+          )}
+          <Dugme onClick={kapat}>Vazgeç</Dugme>
+          <Dugme tur="birincil" simge="check" yukleniyor={yaz.isPending} onClick={kaydet}>Kaydet</Dugme>
+        </>
+      )}
+    >
+      {yaz.error !== null && <DurumKutusu durum="hata" hata={yaz.error} mesaj="Kök neden kaydedilemedi." />}
+      {satir.kokNeden?.terminDegisti === true && (
+        <p className="tc-tp-not">Kök neden yazıldıktan sonra termin değişti; neden hâlâ geçerliyse yeniden kaydedin.</p>
+      )}
+      <Secim
+        etiket="Kök neden" required secenekler={NEDEN_SECENEKLERI} bosSecenek="Seçiniz" value={kod}
+        onChange={(e) => { kodYaz(e.target.value); }} hata={denendi && secili === null ? 'Kök neden seçin.' : undefined}
+      />
+      <CokSatir
+        etiket="Açıklama" required={aciklamaGerekli} maxLength={500} value={aciklama} onChange={(e) => { aciklamaYaz(e.target.value); }}
+        ipucu={aciklamaGerekli ? '"Diğer" seçildiğinde açıklama zorunludur.' : 'İsteğe bağlı.'}
+        hata={denendi && aciklamaGerekli && metin === '' ? 'Açıklama yazın.' : undefined}
+      />
+    </Pencere>
+  );
+}
+
 // Ekran: dönem ve firma adreste durur (firma detayı "Ayrıntı" ile firmaId vererek açar; geri tuşu süzgeci geri getirir). Ters aralıkta
 // uç çağrılmaz. Taraf yalnız ucu, önbellek anahtarını ve belgenin adresini verir.
 const GUN = /^\d{4}-\d{2}-\d{2}$/;
 const donemOku = (x: string | null): Donem => DONEM_SECENEKLERI.find((d) => d.deger === x)?.deger ?? 'bu-ay';
 
-export function TeslimPerformansiEkrani({ uc, anahtar, firmaBasligi, belgeAdresi }: {
+export function TeslimPerformansiEkrani({ uc, anahtar, firmaBasligi, belgeAdresi, yazmaIslemi }: {
   uc: string;
   anahtar: (sorgu: object) => readonly unknown[];
   firmaBasligi: string;
   belgeAdresi: (s: TeslimPerformansiSatiri) => string;
+  // Kök neden yazma işlemi; yetkisi olmayan yalnız okur.
+  yazmaIslemi: Islem;
 }) {
   const [p, setP] = useSearchParams();
+  const istemci = useQueryClient();
+  const yetki = useYetki();
+  const [kokSatiri, kokSatiriYaz] = useState<TeslimPerformansiSatiri | null>(null);
   const git = useNavigate();
   const bugun = tesisGunu(Date.now());
   const donem = donemOku(p.get('donem'));
@@ -179,7 +298,14 @@ export function TeslimPerformansiEkrani({ uc, anahtar, firmaBasligi, belgeAdresi
       <TeslimPerformansiGorunumu
         cevap={sorgu === null ? undefined : cevap.data} yukleniyor={sorgu !== null && cevap.isPending} hata={cevap.error}
         firmaBasligi={firmaBasligi} satirSec={(s) => { void git(belgeAdresi(s)); }} arac={{ csv: { ad: 'teslim-performansi' } }}
+        kokNedenAc={yetki.var(yazmaIslemi) ? kokSatiriYaz : undefined}
       />
+      {kokSatiri !== null && (
+        <KokNedenPenceresi
+          satir={kokSatiri} uc={uc} kapat={() => { kokSatiriYaz(null); }}
+          yenile={() => { void istemci.invalidateQueries({ queryKey: anahtar(sorgu ?? {}) }); }}
+        />
+      )}
     </>
   );
 }

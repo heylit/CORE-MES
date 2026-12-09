@@ -94,7 +94,7 @@ export function SiparislerSayfasi() {
       // 4324 D2: tedarikçi OTD / In-Full / OTIF; satış siparişleriyle aynı parça. Satır siparişin talebini sipariş bölümünde açar.
       { anahtar: 'performans', baslik: 'Teslim performansı', simge: 'chart', ekran: () => (
         <TeslimPerformansiEkrani uc="/satin-alma/teslim-performansi" anahtar={(q) => ['satin-alma', 'teslim-performansi', q]} firmaBasligi="Tedarikçi"
-          belgeAdresi={(x) => `/satin-alma/talepler?talep=${String(x.belgeId)}&bolum=order`} />
+          belgeAdresi={(x) => `/satin-alma/talepler?talep=${String(x.belgeId)}&bolum=order`} yazmaIslemi="satin-alma.yaz" />
       ) },
     ]} />
   );
