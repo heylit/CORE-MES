@@ -284,6 +284,18 @@ export function enYakinYazi<Y extends { ar: YaziKutusu }>(yazilar: readonly Y[],
   return en;
 }
 
+// Kılavuz ucu bırakılınca (4308): eşik içinde yazı varsa balon o yazıya bağlanır (ar, x, y yazınınki); yoksa uç bırakılan noktaya taşınır,
+// balonun ölçüsü ve yazısı değişmez (ar sıfır boyutlu kutu: kılavuz tam o noktaya iner). Aynı yere bırakılan uç değişiklik değildir.
+export type UcSonucu<Y> = { tur: 'yazi'; yazi: Y } | { tur: 'serbest'; ar: YaziKutusu } | null;
+export function ucuBirak<Y extends { ar: YaziKutusu }>(
+  b: { ar?: YaziKutusu | null | undefined }, yazilar: readonly Y[], x: number, y: number, esik: number,
+): UcSonucu<Y> {
+  const yz = enYakinYazi(yazilar, x, y, esik);
+  if (yz) return b.ar && yz.ar[0] === b.ar[0] && yz.ar[1] === b.ar[1] ? null : { tur: 'yazi', yazi: yz };
+  if (b.ar && Math.hypot(b.ar[0] - x, b.ar[1] - y) < esik / 4) return null;
+  return { tur: 'serbest', ar: [x, y, 0, 0, 0] };
+}
+
 // Ölçünün resimdeki yazımı parçalarına ayrılır: adet, tür öneki, sayı, tolerans ve kalan (THRU, derinlik gibi). Form tolerans ve türü
 // bu parçalarla değiştirir, sınırları yine okuyucunun ayrıştırıcısı hesaplar.
 export type TolKipi = 'genel' | 'sim' | 'sapma' | 'uyum';

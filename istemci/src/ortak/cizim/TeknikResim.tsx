@@ -10,7 +10,7 @@ import { AKTol } from './cekirdek.ts';
 import { bekle, tesseract } from './kitaplik.ts';
 import { BALON_BOYLARI, BALON_KIPI_ADI, BALON_KIPLERI, balonDizimi, kilavuzCizgisi, type BalonKipi, type DizimKonumu } from './balon-dizimi.ts';
 import {
-  ayarDuzelt, ayarImzasi, balonCogalt, balonlariCikar, balonYazisi, dosyaBicimi, duzenlemeMetni, enYakinYazi, gdtdenCevir, GDT_SEMBOLLERI, gdtYazimi,
+  ayarDuzelt, ayarImzasi, balonCogalt, balonlariCikar, balonYazisi, dosyaBicimi, duzenlemeMetni, enYakinYazi, ucuBirak, gdtdenCevir, GDT_SEMBOLLERI, gdtYazimi,
   gdtYazimiMetni, gdtyeCevir, gecmisGeri, serbestAlanlari, gecmisIleri, gecmisKaydet, GORUNUS_ANAHTARLARI, KONTROL_SIKLIKLARI, modelAdiMi, noktaAlanlari, numaraDegistir,
   numaralariUygula, numaraSirasi, ocrGerekir, OLCU_ALETLERI, OLCU_TURLERI, olcuTuru, olcuTuruSec, olcuYazimi, olcuYazimiMetni, olcumDegerlendir,
   olcumRaporu, onerileriEkle, SIRA_YOLU_ADI, TOL_KIPI_ADI, tolKipiSec, toleransKonumu, yeniOneriler, yontem, YONTEM_ADI,
@@ -705,8 +705,18 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const ucTasi = (e: TepkiIsaretci<SVGRectElement>) => { if (!ucYeri) return; const p = toVB(e.clientX, e.clientY); if (p) setUcYeri({ ...ucYeri, x: p[0], y: p[1] }); };
   const ucBirak = () => {
     const u = ucYeri; setUcYeri(null); if (!u) return;
-    const x = bal.find((y) => y.id === u.id), yz = enYakinYazi(pageRef.current?.dims ?? [], u.x, u.y, doc.w * 0.015);
-    if (!x || !yz || (x.ar && yz.ar[0] === x.ar[0] && yz.ar[1] === x.ar[1])) return;
+    const x = bal.find((y) => y.id === u.id);
+    const r = x ? ucuBirak(x, pageRef.current?.dims ?? [], u.x, u.y, doc.w * 0.015) : null;
+    if (!x || !r) return;
+    if (r.tur === 'serbest') {
+      // Yalnız uç taşınır: balon bulunduğu yerde sabitlenir, yoksa yeniden dizim balonu bırakılan noktanın üstüne getirir.
+      const p = konum(x), yer: [number, number] | null = x.yer ? null : [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10];
+      balYaz(bal.map((y) => (y.id === x.id ? { ...y, ar: r.ar, ...(yer ? { yer, yerKipi: null } : {}) } : y)));
+      if (yer && ctl.balonYeriYaz) ctl.balonYeriYaz(x.id, yer, null);
+      say('Kılavuz ucu taşındı · geri almak için Ctrl+Z', 'done');
+      return;
+    }
+    const yz = r.yazi;
     balYaz(bal.map((y) => (y.id === x.id ? { ...y, ar: yz.ar, x: yz.x, y: yz.y } : y)));
     duzenle({ ...x, ar: yz.ar }, { kaynak: yz.raw });
     say('Kılavuz "' + yz.raw + '" yazısına bağlandı · değerler için "Yazıdan al"', 'done');
@@ -765,20 +775,22 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
         const s = ['tc-ay5-kilavuz', yontem(x) === 'cmm' && 'tc-ay5-cmm', sel === x.id && 'tc-ay5-secili', mm && (mm.ok ? 'tc-ay5-uygun' : 'tc-ay5-red')].filter(Boolean).join(' ');
         return <g key={'l' + x.id} className={s}><line x1={L[0]} y1={L[1]} x2={L[2]} y2={L[3]} /><circle cx={L[2]} cy={L[3]} r={2.6 * BS} /></g>;
       })}
-      {b && !RO && doc.kind === 'pdf' && (() => {
-        const p = konum(b), uc = ucYeri && ucYeri.id === b.id ? [ucYeri.x, ucYeri.y] : p.lead ? [p.lead[2], p.lead[3]] : b.ar ? [b.ar[0], b.ar[1]] : [b.x, b.y];
-        const [ux, uy] = uc as [number, number], r = 5 * BS;
-        return (
-          <g className="tc-ay5-uc-katman">
-            {ucYeri && ucYeri.id === b.id && <line className="tc-ay5-uc-cizgi" x1={p.x} y1={p.y} x2={ux} y2={uy} />}
-            <rect className="tc-ay5-uc" x={ux - r} y={uy - r} width={2 * r} height={2 * r} transform={'rotate(45 ' + ux + ' ' + uy + ')'} role="button" tabIndex={-1}
-              aria-label={'Balon ' + b.id + ' kılavuz ucu · başka yazıya sürükle'} onPointerDown={(e) => ucBasla(e, b)} onPointerMove={ucTasi} onPointerUp={ucBirak}
-              onPointerCancel={() => setUcYeri(null)} />
-          </g>
-        );
-      })()}
     </g>
   ) : null;
+  const ucLayer = showB && onPrimary && b && !RO && doc.kind === 'pdf' ? (() => {
+    const p = konum(b), uc = ucYeri && ucYeri.id === b.id ? [ucYeri.x, ucYeri.y] : p.lead ? [p.lead[2], p.lead[3]] : b.ar ? [b.ar[0], b.ar[1]] : [b.x, b.y];
+    // Kılavuzu olmayan balonda uç balonun altında kalıp tutulamıyordu; tutulabilsin diye balonun kenarına konur.
+    const ustte = !ucYeri && !p.lead && Math.hypot((uc[0] ?? 0) - p.x, (uc[1] ?? 0) - p.y) < LB.R * 1.2;
+    const [ux, uy] = (ustte ? [p.x + LB.R * 1.2, p.y + LB.R * 1.2] : uc) as [number, number], r = 5 * BS;
+    return (
+      <g className="tc-ay5-uc-katman">
+        {ucYeri && ucYeri.id === b.id && <line className="tc-ay5-uc-cizgi" x1={p.x} y1={p.y} x2={ux} y2={uy} />}
+        <rect className="tc-ay5-uc" x={ux - r} y={uy - r} width={2 * r} height={2 * r} transform={'rotate(45 ' + ux + ' ' + uy + ')'} role="button" tabIndex={-1}
+          aria-label={'Balon ' + b.id + ' kılavuz ucu · sürükle: yazıya bağla ya da istediğin yere taşı'} onPointerDown={(e) => ucBasla(e, b)} onPointerMove={ucTasi} onPointerUp={ucBirak}
+          onPointerCancel={() => setUcYeri(null)} />
+      </g>
+    );
+  })() : null;
   const balloonsLayer = showB && onPrimary ? bal.map((x, i) => {
     const ps = konum(x), cm = yontem(x) === 'cmm';
     const gecikme = (Date.now() - pop.current.t < 2500 ? (doc.kind === 'pdf' ? 0.1 : 1.2) + Math.min(i * 0.08, 1.2) : 0) + 's';
@@ -904,6 +916,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
               {ctl.katman && onPrimary ? ctl.katman(doc, U) : null}
               {leadLayer}
               {balloonsLayer}
+              {ucLayer}
               {regRect && <rect className="tc-ay5-cerceve" x={regRect.x} y={regRect.y} width={regRect.w} height={regRect.h} />}
               {onPrimary && ctl.notlar?.map((p) => (
                 <g key={'pin' + p.id} transform={'translate(' + p.x + ' ' + p.y + ') scale(' + U + ')'}>

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { BildirimSaglayici } from '../arayuz/index.ts';
 import { AKTol } from './cekirdek.ts';
 import {
-  balonCikar, balonCogalt, balonlariCikar, enYakinYazi, gdtdenCevir, gdtYazimi, gdtYazimiMetni, gdtyeCevir, gecmisGeri, gecmisIleri, gecmisKaydet,
+  balonCikar, balonCogalt, balonlariCikar, enYakinYazi, ucuBirak, gdtdenCevir, gdtYazimi, gdtYazimiMetni, gdtyeCevir, gecmisGeri, gecmisIleri, gecmisKaydet,
   noktaAlanlari, serbestAlanlari, numaraDegistir, numaralariUygula, numaraSirasi, olcuTuru, olcuTuruSec, olcuYazimi, olcuYazimiMetni, tolKipiSec,
   type Balon, type Gecmis, type Olcum, type OlcuYazimi,
 } from './kurallar.ts';
@@ -68,6 +68,15 @@ describe('silme, çoğaltma, kılavuz', () => {
     const yazilar = [{ raw: 'Ø40 H7', ar: [100, 100, 20, 6, 0] as YaziKutusu }, { raw: '18 ±0.05', ar: [300, 100, 20, 6, 0] as YaziKutusu }];
     expect(enYakinYazi(yazilar, 290, 108, 20)?.raw).toBe('18 ±0.05');
     expect(enYakinYazi(yazilar, 200, 300, 20)).toBeNull();
+  });
+  it('kılavuz ucu yazıya yakın bırakılırsa bağlanır, boş yere bırakılırsa oraya taşınır, yerinde bırakılırsa değişmez (4308)', () => {
+    const yazilar = [{ raw: 'Ø40 H7', ar: [100, 100, 20, 6, 0] as YaziKutusu }, { raw: '18 ±0.05', ar: [300, 100, 20, 6, 0] as YaziKutusu }];
+    const b = { ar: [100, 100, 20, 6, 0] as YaziKutusu };
+    expect(ucuBirak(b, yazilar, 290, 108, 20)).toEqual({ tur: 'yazi', yazi: yazilar[1] });
+    expect(ucuBirak(b, yazilar, 200, 300, 20)).toEqual({ tur: 'serbest', ar: [200, 300, 0, 0, 0] });
+    expect(ucuBirak(b, yazilar, 102, 101, 20)).toBeNull();
+    expect(ucuBirak({ ar: [200, 300, 0, 0, 0] }, yazilar, 201, 300, 20)).toBeNull();
+    expect(ucuBirak({ ar: null }, [], 50, 60, 20)).toEqual({ tur: 'serbest', ar: [50, 60, 0, 0, 0] });
   });
 });
 
