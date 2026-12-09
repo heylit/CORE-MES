@@ -315,7 +315,7 @@ function EmirSayfasi({ parcalar }: { parcalar?: EmirParcalari }) {
             {sekme === 'adimlar' && (
               <>
                 {/* Reçete ve Rota'yı okuyamayan kişi bugünkü salt okunur görünümü alır: ilerleme ve adımların durumu (1787c). */}
-                {parcalar ? parcalar.adimlar(emir.id, (g) => <AdimTablosu emirId={emir.id} malzemeNo={malzemeNo} satirlar={g.satirlar} ekleme={g.ekleme} />)
+                {parcalar ? parcalar.adimlar(emir.id, (g) => <AdimTablosu emirId={emir.id} malzemeNo={malzemeNo} satirlar={g.satirlar} ekleme={g.ekleme} ustKayit={g.ustKayit} />)
                   : (
                     <>
                       <Ilerleme emir={emir} ilerleme={ayrinti.data.ilerleme ?? null} />

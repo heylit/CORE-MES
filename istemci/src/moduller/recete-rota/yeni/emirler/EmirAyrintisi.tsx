@@ -707,7 +707,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
       })()}
       {adimGoster && (<>
       {goster === 'hepsi' && <h4>Adımlar</h4>}
-      {satirEki ? satirEki({ satirlar: tabloSatirlari, ekleme: araya === undefined ? undefined : { acik: araya.acik, ac: araya.ac, panel: araya.panel } }) : (
+      {satirEki ? satirEki({ satirlar: tabloSatirlari, ustKayit: o.ustKayit === true, ekleme: araya === undefined ? undefined : { acik: araya.acik, ac: araya.ac, panel: araya.panel } }) : (
         <ol className="tc-rr3-adimlar" aria-label={`${o.no} operasyonları`}>
           {ops.map((s, i) => {
             // Ek adım ancak başlamamış adımın önüne girer (sahibin kuralı): yer, başlamamış her adımın üstünde tek girişle sunulur.

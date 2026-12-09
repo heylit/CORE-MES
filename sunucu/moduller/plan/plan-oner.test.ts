@@ -356,25 +356,26 @@ describe('plan (gerçek PostgreSQL): öner, taşıma, kilit, stüdyo', () => {
     assert.equal((await taslagaYaz(c.planlama, { id: s.id, surum: s.surum + 1 }, i1!)).statusCode, 409);
   });
 
-  test('#262: bölünmüş alt parti planda ayrı emirdir ve üst emrini taşır; bölünmemiş emirde üst boş', async () => {
+  test('#262, 4282: dağıtılan parti planda ayrı emirdir ve üst emrini taşır; üst kayıt plana girmez, bölünmemiş emirde üst boş', async () => {
     const [ilk, ikinci] = await isEmirleriAc([yeniAdim(), yeniAdim({ kaynak: { tur: 'makine', id: makineB } })], 10);
     await vt().tx((db) => db.sorgu(
       "UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 10 WHERE id = $1", [ilk]));
     const ustId = (await vt().tx((db) => db.tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [ikinci])))!.id;
     const ust = await tamam<{ emir: { surum: number } }>(c.planlama, 'GET', `/adimli-emirler/${ustId}`);
-    const { altEmirId } = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${ustId}/bol`, { adimSira: 2, adet: 4, surum: ust.emir.surum });
-    // Üst emrin kalan adımı çalışıyor ve canlıda yeri yok: öneri onu yerleştirmez, yerleşmemiş satırından gelir.
-    await isEmriDurumu(ikinci!, 'calisiyor');
-    // Alt partinin adımı makinesiz açılır; Planı kur'da makineyi sayfa seçer (ADR 0018), burada istasyonun makinesi verilir.
-    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1 WHERE uretim_emri_id = $2', [makineB, altEmirId]));
+    const { altEmirIdleri } = await tamam<{ altEmirIdleri: number[] }>(c.planlama, 'POST', `/adimli-emirler/${ustId}/partilere-dagit`, { partiler: [{ adet: 4 }, { adet: 6 }], surum: ust.emir.surum });
+    const [altEmirId, ikinciParti] = altEmirIdleri as [number, number];
+    // Partinin adımı makinesiz açılır; Planı kur'da makineyi sayfa seçer (ADR 0018), burada istasyonun makinesi verilir.
+    await vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET makine_id = $1 WHERE uretim_emri_id = ANY($2::int[])', [makineB, altEmirIdleri]));
+    const [bolunmemis] = await isEmirleriAc([yeniAdim()], 3);
+    const bolunmemisId = (await vt().tx((db) => db.tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [bolunmemis])))!.id;
     const p = await taslaktaOner();
-    const emir = (id: number) => p.emirler.find((x) => x.uretimEmriId === id)!;
-    assert.deepEqual([emir(ustId).ustEmirId, emir(altEmirId).ustEmirId, emir(altEmirId).adet], [null, ustId, 4]);
-    // Yerleşim ve yerleşmemiş satırı ayrı yollardan gelir; ikisi de üst emri taşır.
+    const emir = (id: number) => p.emirler.find((x) => x.uretimEmriId === id);
+    assert.deepEqual([emir(altEmirId)?.ustEmirId, emir(altEmirId)?.adet, emir(ikinciParti)?.ustEmirId, emir(ikinciParti)?.adet], [ustId, 4, ustId, 6]);
+    assert.equal(emir(ustId), undefined, 'üst kayıt üretmez, plana girmez');
+    assert.equal(emir(bolunmemisId)?.ustEmirId, null);
+    // Yerleşim satırı da üst emri taşır.
     assert.equal(p.yerlesimler.find((y) => y.uretimEmriId === altEmirId)?.ustEmirId, ustId, 'yerleşim satırı');
-    const ustIsi = p.yerlesmemis.find((y) => y.uretimEmriId === ustId);
-    assert.ok(ustIsi, 'üst emrin adımı bu kurulumda yerleşmemiş gelir');
-    assert.equal(ustIsi.ustEmirId, null);
+    assert.equal(p.yerlesimler.some((y) => y.uretimEmriId === ustId) || p.yerlesmemis.some((y) => y.uretimEmriId === ustId), false);
     await tamam(c.planlama, 'POST', `/plan/senaryolar/${p.taslak!.id}/vazgec`, { surum: p.taslak!.surum });
   });
 

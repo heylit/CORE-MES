@@ -243,8 +243,9 @@ describe('rota adım ekipmanı (2893-4 a, gerçek PostgreSQL)', () => {
     assert.deepEqual(aparatH.get(op(emir, 20)), { durum: 'yok', secildi: false }, 'listesiz adımda madde gerekmez');
     const olcuH = await vt().tx((db) => isEmriOlcuAletiHazirliklari(db, [op(emir, 10)]));
     assert.deepEqual(olcuH.get(op(emir, 10)), { durum: 'yok', secildi: true }, 'türde kalibrasyonu geçerli alet yok');
-    const bol = await tamam<{ altEmirId: number }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/bol`, { adimSira: 1, adet: 1, surum: emir.surum });
-    const kol = await vt().tx((db) => adimliEmirAyrintisi(db, bol.altEmirId));
+    // 4282: emir (4 adet) partilere dağıtılır; parti adımlarıyla birlikte kopyaları da taşır.
+    const bol = await tamam<{ altEmirIdleri: number[] }>(c.planlama, 'POST', `/adimli-emirler/${uretimEmriId}/partilere-dagit`, { partiler: [{ adet: 1 }, { adet: 3 }], surum: emir.surum });
+    const kol = await vt().tx((db) => adimliEmirAyrintisi(db, bol.altEmirIdleri[0]!));
     const kolListe = await vt().tx((db) => isEmriEkipmanlari(db, [op(kol, 10)]));
     assert.deepEqual(kolListe.map((x) => [x.tur, x.malzemeId, x.aletTuruId]), [['aparat', aparat, null], ['olcu_aleti', null, mikrometre]]);
     await assert.rejects(ortam!.sahip.sorgu('UPDATE rota_is_emri_ekipmani SET aciklama = $1', ['x']), /yalnız ekleme/);

@@ -69,6 +69,10 @@ test('partilere dağıtım: hızlı doldurma, dağıtılmayan engeli ve üst kay
   await expect(ana.getByText(/^Bu emir partilere dağıtıldı: üretmez/)).toBeVisible();
   await expect(ana.getByText(/partilere dağıtıldı/)).toHaveCount(1);
   await expect(ana.getByText(/plan motorunun yerleşiminde yok/)).toHaveCount(0);
+  // 4282 D6: adım tablosu üst kayıtta durum ve hazırlık yerine "Partilerde" yazar.
+  const adimTablosu = ana.getByRole('table', { name: 'Adımlar ve hazırlık' });
+  await expect(adimTablosu.getByText('Partilerde').first()).toBeVisible();
+  await expect(adimTablosu.getByText('Terminale gönderilmedi')).toHaveCount(0);
   await ana.getByRole('button', { name: /işlemleri$/ }).first().click();
   await expect(page.getByRole('menuitem', { name: 'Böl (parti ya da kol)' })).toHaveCount(0);
   await page.keyboard.press('Escape');

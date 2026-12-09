@@ -248,7 +248,8 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.match(UST_KAYIT_ISLEM, /partilerden birinde/);
   });
 
-  test('parti bölme (Soru 121 a): bölünen bitmemiş, sonrakiler başlamamış; önceki adımın bitmesi gerekmez; adet elde kalandan az, üretilen bölünmez', () => {
+  // 4282 D6: bu kural yalnız kol ayırmada ve hatalı parça ayırmada (kilitliEmriBol) geçer; partiye bölme dağıtımladır (dagitimIhlali).
+  test('kol ve hatalı parça bölmesi (Soru 121 a): bölünen bitmemiş, sonrakiler başlamamış; önceki adımın bitmesi gerekmez; adet elde kalandan az, üretilen bölünmez', () => {
     const d = (ek: Partial<BolmeDurumu> = {}): BolmeDurumu => ({
       durum: 'planli', arsiv: false, adet: 10, ayniSiradanBolunen: 0,
       isEmirleri: [{ sira: 1, opNo: 10, durum: 'tamam', saglamAdet: 9 }, { sira: 2, opNo: 20, durum: 'bekliyor', saglamAdet: null }, { sira: 3, opNo: 30, durum: 'bekliyor', saglamAdet: null }],

@@ -14,7 +14,7 @@ import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
-  acikEmir, acikEmirler, acikIsEmirleri, emirBaslat, emirBitir, emirDevam, emirlerinMalzemeIhtiyaci, emirSayim, makineDevral, planlanacakIsEmirleri,
+  acikEmir, acikEmirler, acikIsEmirleri, emirBaslat, emirBitir, emirDevam, emirDilimi, emirlerinMalzemeIhtiyaci, emirSayim, makineDevral, planlanacakIsEmirleri,
   smartesHareketi, smartesSayimi, talepEmirSecenekleri, uretimEmriAc,
 } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
@@ -22,9 +22,10 @@ import { istasyondaEmirAra } from './arama/sorgular.ts';
 import { elleHareketGir, elleHareketSecenekleri } from './elle-hareket.ts';
 import { gecmisGir } from './gecmis-giris.ts';
 import { hataliKaydet } from './hatali-parca.ts';
-import { UST_KAYIT_ISLEM } from './kurallar.ts';
+import { PARTI_BOL_KAPALI, UST_KAYIT_ISLEM } from './kurallar.ts';
 import { emirBeklet, izlemeListesi } from './servis.ts';
 import * as s from './sorgular.ts';
+import { eskiPartiBol } from './test-eski-parti.ts';
 
 // 4282 D3: partilere dağıtılmış ana emir (üst kayıt) üretmez. Açık emir okumaları onu dışarıda bırakır, partilerini verir; üretim yazan her
 // komut onu tek yerde reddeder (Risk p2); malzeme ihtiyacı ve iş yükü dağıtımdan önce ve sonra aynıdır (Risk p1). Veriler uydurmadır.
@@ -188,6 +189,21 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     for (const x of c.govde.altEmirIdleri) assert.ok(sonra.includes(await ilkAdim(x)), `parti ${String(x)} adımı paket`);
   });
 
+  // 4282 Ekran: üst kaydın görünen durumu partilerinden türer (veride 'planli' kalır); Reçete ve Rota emir dilimi bunu rozetler.
+  test('emir diliminde üst kayıt partisi başlayınca "basladi", hiçbiri başlamamışken "planli" görünür; veride planlı kalır', async () => {
+    const { id, altlar } = await ustKayitAc(10);
+    const gorunen = async (): Promise<{ durum: string; ustKayit: boolean } | undefined> =>
+      (await tx((db) => emirDilimi(db))).find((e) => e.id === id);
+    const once = await gorunen();
+    assert.deepEqual([once?.durum, once?.ustKayit], ['planli', true]);
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [await ilkAdim(altlar[0]!)]);
+    assert.equal((await gorunen())?.durum, 'basladi', 'bir partisi başlamış üst kayıt');
+    assert.equal((await satir(id)).durum, 'planli', 'veride durum yazılmaz');
+    // Durum saklanmadığı için partinin adımı yeniden beklemeye dönünce görünen durum da döner.
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'bekliyor', baslama = NULL WHERE id = $1", [await ilkAdim(altlar[0]!)]);
+    assert.equal((await gorunen())?.durum, 'planli');
+  });
+
   test('beklemedeki emir dağıtılınca bekletme uyarısı üst kayıttan gelmez', async () => {
     const id = await ac(10, 2);
     await tx((db) => emirBeklet(db, yoneticiId, id, { neden: 'malzeme' }));
@@ -236,10 +252,12 @@ describe('4282 üst kayıt: tüketiciler ve üretim komutları (gerçek PostgreS
     assert.equal(await ihtiyac([id]), 0, 'üst kaydın ihtiyacı kalmaz');
   });
 
-  test('madde 12: eski yoldan bölünmüş emir (ana emirde adet kalmış) üst kayıt değildir, terminalde görünür', async () => {
+  test('madde 12, D6: /bol partiye bölmez (yalnız kol); eski yoldan bölünmüş emir (ana emirde adet kalmış) üst kayıt değildir, terminalde görünür', async () => {
     const id = await ac(10, 2);
-    const c = await istek('planlama', 'POST', `/adimli-emirler/${id}/bol`, { surum: (await satir(id)).surum, adimSira: 1, adet: 4 });
-    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const c = await istek<{ mesaj?: string }>('planlama', 'POST', `/adimli-emirler/${id}/bol`, { surum: (await satir(id)).surum, adimSira: 1, adet: 4 });
+    assert.deepEqual([c.durum, c.govde.mesaj], [422, PARTI_BOL_KAPALI]);
+    assert.deepEqual([(await satir(id)).adet, await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_emri WHERE ust_emir_id = $1', [id])], [10, { n: 0 }]);
+    await tx((db) => eskiPartiBol(db, kim('planlama').id, id, { adimSira: 1, adet: 4 }));
     const ana = await satir(id);
     assert.deepEqual([ana.adet, ana.ustKayit], [6, false]);
     assert.equal((await tx((db) => acikIsEmirleri(db))).filter((r) => r.uretimEmriId === id).length, 2);

@@ -2225,9 +2225,10 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     const ust = (await o().vt.tx(async (db) => uretimEmriAc(db, planlamaci, {
       projeId: denemeProjeId, malzemeNo: ym, adet: 4, oncelik: 2, teslim: null, kaynakRotaRevizyonId: await revizyon(ym), isEmirleri: adimlar, stoktanRezerve: false }))).uretimEmriId;
     const surum = async (id: number) => (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
-    const bol = await istek<{ altEmirId: number } & Hata>('planlama_proje', 'POST', `/adimli-emirler/${ust}/bol`, { adimSira: 1, adet: 2, surum: await surum(ust) });
+    // 4282: emrin bütün adedi iki partiye dağıtılır; parti üst kayda birleşince üst yeniden üretir.
+    const bol = await istek<{ altEmirIdleri: number[] } & Hata>('planlama_proje', 'POST', `/adimli-emirler/${ust}/partilere-dagit`, { partiler: [{ adet: 2 }, { adet: 2 }], surum: await surum(ust) });
     assert.equal(bol.durum, 200, JSON.stringify(bol.govde));
-    const alt = bol.govde.altEmirId;
+    const alt = bol.govde.altEmirIdleri[0]!;
     // Fikstür: alt partiye ayrılmış serbest stok ve bekleme isteği.
     await malKabul(hm, '3');
     await o().sahip.sorgu('INSERT INTO stok_rezerve (malzeme_id, statu_id, uretim_emri_id, miktar) VALUES ($1, NULL, $2, 3)', [hm, alt]);
@@ -3067,10 +3068,11 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     }))).uretimEmriId;
     const [e, baska] = [await emirAc(), await emirAc()];
     const surum = async (id: number) => (await o().vt.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [id]))!.surum;
-    const bol = async (adet: number) => {
-      const c = await istek<{ altEmirId: number }>('planlama_proje', 'POST', `/adimli-emirler/${e}/bol`, { adimSira: 1, adet, surum: await surum(e) });
+    // 4282: emrin bütün adedi partilere dağıtılır (4 + 2 + 4); üçüncü partinin kartı açılmaz.
+    const dagit = async (adetler: number[]) => {
+      const c = await istek<{ altEmirIdleri: number[] }>('planlama_proje', 'POST', `/adimli-emirler/${e}/partilere-dagit`, { partiler: adetler.map((adet) => ({ adet })), surum: await surum(e) });
       assert.equal(c.durum, 200, JSON.stringify(c.govde));
-      return c.govde.altEmirId;
+      return c.govde.altEmirIdleri;
     };
     const adimlari = async (emir: number) => (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY op_no', [emir])).map((x) => x.id);
     const operator = kisiler.get('operator')!;
@@ -3084,7 +3086,7 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     assert.equal((await istek('operator', 'POST', `/stok/teslimler/${kartla.govde.teslim.id}/teslim-al`, { surum: kartla.govde.teslim.surum, alinan: '10' })).durum, 200);
     const kolAc = (kartId: number, uretimEmriId: number) => istek<RefakatPartisiCevabi & { hata?: { mesaj: string } }>('depo', 'POST', `/stok/refakat-partileri/${kartId}/kol-ac`, { uretimEmriId });
 
-    const [kol, kol2] = [await bol(4), await bol(2)];
+    const [kol, kol2] = (await dagit([4, 2, 4])) as [number, number, number];
     // Kol üst kartla sayamaz; kol kartı yalnız bu emrin kolu için açılır.
     const [k10, k20] = await adimlari(kol);
     await assert.rejects(saglam(kol, k10!, '1', r.id), /üst partinin/);

@@ -1036,6 +1036,8 @@ export const dagitimToplamIletisi = (hedef: number, toplam: number): string =>
   toplam < hedef
     ? `Partilerin toplamı ${String(hedef)} olmalı; dağıtılmayan ${String(hedef - toplam)} adet.`
     : `Partilerin toplamı ${String(hedef)} olmalı; partiler ${String(toplam - hedef)} adet fazla.`;
+// 4282 D6: /bol yalnız kol ayırır (birleşme adımı zorunlu); partiye bölme bütün adedi tek işlemde dağıtan ayrı uçtadır.
+export const PARTI_BOL_KAPALI = 'Partilere bölme "Partilere dağıt" ile yapılır: emrin bütün adedi 2-20 partiye dağılır. Burada yalnız kol ayrılır; birleşme adımını seçin.';
 export const UST_KAYIT_ISLEM = 'Bu emir partilere dağıtıldı; ana emir üretmez. İşlemi partilerden birinde yapın.';
 // Açık kolu (planlı birleşmeli ya da hatalı parça kolu) olan emir dağıtılmaz: kol katılınca üst kayda adet düşer, üretilemezdi.
 export const DAGITIM_ACIK_KOL = 'Emrin ana emre katılacak açık kolu var; kol katıldıktan sonra partilere dağıtın.';
