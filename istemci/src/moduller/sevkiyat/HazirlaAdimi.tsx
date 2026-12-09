@@ -1,4 +1,4 @@
-// Sevkiyatın 1. adımı, Hazırla (3348 a): günün işine dönüşecek her şey tek yerde. Sevke hazır kayıtlar (bekleme listesi) seçilip
+// Plana alınacak (3348 a; 4316'dan beri Araca ver adımında kısa liste): günün işine dönüşecek her şey tek yerde. Sevke hazır kayıtlar (bekleme listesi) seçilip
 // topluca güne eklenir; Tüm işler'de hazır olup sevkiyata bırakılmamış kalem buradan alınır; hazır olmadan bırakılan kalem
 // "Hazır olunca düşecek" grubunda nedeniyle görünür, böylece bırakan kişi kalemi kaybetmez.
 import { useMemo, useState } from 'react';
@@ -16,6 +16,7 @@ import { hizliIsGovdesi } from '#paylasilan/sevkiyat-is.ts';
 
 const kalemAdi = (r: TumIsSatiri): string => r.malzemeAd ?? r.aciklama ?? r.emirNo ?? r.siparisNo ?? 'Kalem';
 
+// Gün planında havuzun üstündeki kısa listedir (4316 madde 5): "Güne ekle" ikincildir, adımın birincil düğmesi planındır.
 export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; isYazabilir: boolean; iseCevir: (b: Bekleyen) => void }) {
   const bekleyenler = useBekleyenler();
   const [bas, son] = donemAraligi('yakin', bugun());
@@ -58,7 +59,7 @@ export function HazirlaAdimi({ tarih, isYazabilir, iseCevir }: { tarih: string; 
       {isYazabilir && liste.length > 0 && (
         <div className="tc-sevkiyat-hazirla-cubuk">
           <span>{secilenler.length ? <><b>{secilenler.length}</b> kayıt seçildi</> : 'Güne eklenecekleri seçin'}</span>
-          <Dugme tur="birincil" simge="plus" disabled={!secilenler.length || ekleniyor} yukleniyor={ekleniyor} onClick={() => void gunEkle()}>
+          <Dugme simge="plus" disabled={!secilenler.length || ekleniyor} yukleniyor={ekleniyor} onClick={() => void gunEkle()}>
             {secilenler.length ? `${secilenler.length} seçileni ${tarih === bugun() ? 'bugüne' : gunAdi(tarih)} ekle` : 'Güne ekle'}
           </Dugme>
         </div>

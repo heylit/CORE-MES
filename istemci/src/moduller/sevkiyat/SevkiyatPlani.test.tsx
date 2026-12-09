@@ -6,7 +6,7 @@ import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { GunPlaniCevabi, HaritaCevabi, KaydetGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
+import type { BekleyenlerCevabi, GunPlaniCevabi, HaritaCevabi, KaydetGovdesi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { SevkiyatPlani } from './SevkiyatPlani.tsx';
 import { saatMetni } from './bicim.ts';
 import { GUN_PLANI } from './test-verisi.ts';
@@ -18,7 +18,7 @@ const OKUYUCU: Kullanici = { id: 4, ad: 'Deneme Okuyucu', islemler: ['sayfa.sevk
 interface Istek { yontem: string; yol: string; govde: unknown }
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, yazmaCevabi: (istek: Istek) => Response = () => json(200, GUN_PLANI), plan: GunPlaniCevabi = GUN_PLANI) {
+function sunucuKur(kullanici: Kullanici, yazmaCevabi: (istek: Istek) => Response = () => json(200, GUN_PLANI), plan: GunPlaniCevabi = GUN_PLANI, bekleyenler?: BekleyenlerCevabi) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
@@ -27,6 +27,7 @@ function sunucuKur(kullanici: Kullanici, yazmaCevabi: (istek: Istek) => Response
     if (istek.yol === '/sevkiyat/harita') return json(200, { harita: null } satisfies HaritaCevabi);
     if (istek.yol === `/sevkiyat/planlar/${TARIH}` && istek.yontem === 'GET') return json(200, plan);
     if (istek.yontem === 'POST') return yazmaCevabi(istek);
+    if (bekleyenler && istek.yol === '/sevkiyat/bekleyenler') return json(200, bekleyenler);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));
   return istekler;
@@ -45,7 +46,36 @@ const dagitimSec = async (ad: string | RegExp) => {
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
+const SEVKE_HAZIR = { bekleyenler: [
+  { id: 8, kaynak: 'fason', yon: 'gidis', uretimEmriId: 12, emirNo: 'DENEME-UE-12', talepId: null, talepNo: null, malzemeNo: 5, malzemeAd: 'Deneme mamul', firmaId: 9, firmaAd: 'Örnek Fason B', noktaId: 3,
+    adet: '3.0000', istenenTarih: null, hazirZamani: '2026-10-08T10:00:00+03:00', aciklama: null, birim: null },
+] } satisfies BekleyenlerCevabi;
+
 describe('SevkiyatPlani', () => {
+  it('4316 madde 5: adım şeridi dört adımdır (Hazırla yok); plana alınacak kayıt Araca ver adımında havuzun üstünde kısa listedir', async () => {
+    const bos: GunPlaniCevabi = { ...GUN_PLANI, isler: [], bekleyen: [], rotalar: GUN_PLANI.rotalar.map((r) => ({ ...r, ogeler: [], hesap: null })) };
+    sunucuKur(PLANCI, undefined, bos, SEVKE_HAZIR);
+    ac();
+    const serit = await screen.findByRole('region', { name: 'Sevkiyat adımları' });
+    await waitFor(() => expect(serit.querySelector('[aria-current="step"]')?.textContent).toContain('1 plana alınacak'));
+    expect([...serit.querySelectorAll('li b')].map((b) => b.textContent)).toEqual(['Araca ver', 'Onayla', 'Yükle', 'Teslim']);
+    expect(screen.getByText(/1 kayıt plana alınacak/)).toBeTruthy();
+    const kisa = document.querySelector<HTMLDetailsElement>('details.tc-sevkiyat-plana-alinacak')!;
+    expect(kisa.open).toBe(true);
+    expect(within(kisa).getByText('Plana alınacak')).toBeTruthy();
+    expect(within(await within(kisa).findByRole('region', { name: 'Sevke hazır' })).getAllByText(/Deneme mamul/).length).toBeGreaterThan(0);
+    cleanup();
+    // İşi olan günde liste kapalı gelir; eski bağlantı (?adim=hazirla) açık getirir.
+    sunucuKur(PLANCI, undefined, GUN_PLANI, SEVKE_HAZIR);
+    ac('&adim=hazirla');
+    await waitFor(() => expect(document.querySelector<HTMLDetailsElement>('details.tc-sevkiyat-plana-alinacak')?.open).toBe(true));
+    cleanup();
+    sunucuKur(PLANCI, undefined, GUN_PLANI, SEVKE_HAZIR);
+    ac();
+    await waitFor(() => expect(document.querySelector('details.tc-sevkiyat-plana-alinacak')).not.toBeNull());
+    expect(document.querySelector<HTMLDetailsElement>('details.tc-sevkiyat-plana-alinacak')!.open).toBe(false);
+  });
+
   it('sunucunun planını gösterir: araç rotası saatleriyle, bekleyen iş nedeniyle, yerleşen sayısı', async () => {
     sunucuKur(PLANCI);
     ac();
