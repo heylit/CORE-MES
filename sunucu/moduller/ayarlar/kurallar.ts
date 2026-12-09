@@ -680,12 +680,11 @@ export function isAkisiHatasi(
     const ad = akis.ad.trim().toLocaleLowerCase('tr');
     if (adlar.has(ad)) return { hata: `"${akis.ad}" adında başka akış var.`, alan: `akislar.${String(i)}.ad` };
     adlar.add(ad);
-    const yollar = new Set<string>();
+    // Aynı sayfa bir akışta birden çok adım olabilir (4312): ekran uyarır, sunucu reddetmez; ama akış en az iki farklı sayfadır.
+    if (new Set(akis.adimlar.map((d) => d.yol)).size < 2) return { hata: `"${akis.ad}" akışında en az iki farklı sayfa olmalı.`, alan: `akislar.${String(i)}.adimlar` };
     for (const [j, adim] of akis.adimlar.entries()) {
       const alan = `akislar.${String(i)}.adimlar.${String(j)}.yol`;
       if (!bilinenYollar.has(adim.yol)) return { hata: `Bu sayfa bulunamadı: ${adim.yol}`, alan };
-      if (yollar.has(adim.yol)) return { hata: `"${akis.ad}" akışında aynı sayfa iki kez var.`, alan };
-      yollar.add(adim.yol);
     }
   }
   return null;
