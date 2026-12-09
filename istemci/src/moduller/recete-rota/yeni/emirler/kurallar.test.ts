@@ -4,7 +4,7 @@ import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import type { StokOkumasi } from '../../kopru.ts';
 import { planMetni } from './gorunum.ts';
 import {
-  adimDurumu, aramaUyar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, esitBol, ilerleme, isGunuEkle, kolAdimiSec,
+  adimDurumu, aramaUyar, DURUM_SUZGECLERI, durumUyar, adimPlani, bolmeHesapla, emirAdimlari, emirAgaci, ilerleme, partiBasinaDoldur, partiSayisiylaDoldur, dagitimToplamIletisi, isGunuEkle, kolAdimiSec,
   emirRotasi, partiRotaSecimi, yeniEmirAnaRotasi, emirTalepTaslagi, seriRotasiNotu, turRotasi, miktarOku, planOzeti, planSirasi, rotaFarki, sahipsizEkle, statuluSatirlar, stokSurecSirala, seritNo, stokSatirlari, stokVeSurec, surectekiMalzeme, talepGunu, tamponDurumu, yeniOpNo, type Emir, sureOzetiNedenleri,
 } from './kurallar.ts';
 
@@ -232,16 +232,51 @@ describe('plan sırası', () => {
 describe('bölme', () => {
   const g = { anaAd: 'UE-1', miktar: 100, adimSayisi: 4, aralik: { ilk: 1, son: 4 }, mevcutKollar: [], bitti: (j: number) => j === 1 };
 
-  it('parti: boş kutu açılmaz, kalan ana emirde; geçersiz sayı iletisi', () => {
-    const r = bolmeHesapla(g, { tur: 'parti', partiler: ['30', '', '20,5'] });
-    expect(r.hazir).toBe(true);
-    expect(r.partiler).toEqual([30, 20.5]);
-    expect(r.kalan).toBe(49.5);
+  it('4282 parti: bütün adet partilere; boş kutu açılmaz, ana emir üretmez; dağıtılmayan ve engel', () => {
+    const r = bolmeHesapla(g, { tur: 'parti', partiler: ['30', '', '70'] });
+    expect(r).toMatchObject({ hazir: true, partiler: [30, 70], siralar: [0, 2], kalan: 0, engel: null });
     expect(r.satirlar.map((s) => s.ad)).toEqual(['UE-1', 'Parti 1', 'Parti 3']);
-    expect(r.siralar).toEqual([0, 2]);
-    expect(r.satirlar[0]!.hucreler[0]).toEqual({ miktar: 49.5, bitti: true });
-    expect(bolmeHesapla(g, { tur: 'parti', partiler: ['', ''] })).toMatchObject({ hazir: false, bilgi: true });
+    expect(r.satirlar[0]!.hucreler.every((h) => h === null)).toBe(true);
+    expect(r.satirlar[0]!.bos).toEqual(['partilerde', 'partilerde', 'partilerde', 'partilerde']);
+    const eksik = bolmeHesapla(g, { tur: 'parti', partiler: ['50', '49'] });
+    expect(eksik).toMatchObject({ hazir: true, kalan: 1, engel: 'Dağıtılmayan 1 adet; partilerin toplamı 100 olmalı.' });
+    expect(bolmeHesapla(g, { tur: 'parti', partiler: ['50', '53'] })).toMatchObject({ kalan: -3, engel: 'Partiler 3 adet fazla; toplam 100 olmalı.' });
+    expect(bolmeHesapla(g, { tur: 'parti', partiler: ['100', ''] }).engel).toBe('En az 2 parti girin.');
+    expect(bolmeHesapla(g, { tur: 'parti', partiler: Array.from({ length: 21 }, () => '1') }).engel).toBe('En çok 20 parti girilir.');
+    expect(bolmeHesapla(g, { tur: 'parti', partiler: ['', ''] })).toMatchObject({ hazir: false, bilgi: true, ileti: 'Parti adetlerini girin ya da hızlı doldurun.' });
     expect(bolmeHesapla(g, { tur: 'parti', partiler: ['3x'] })).toMatchObject({ hazir: false, bilgi: false });
+    expect(bolmeHesapla(g, { tur: 'parti', partiler: ['20,5', '79,5'] }).ileti).toBe('Parti 1: adet tam sayı olmalı.');
+    expect(bolmeHesapla(g, { tur: 'parti', partiler: ['0', '100'] }).ileti).toBe('Parti 1: adet sıfırdan büyük olmalı.');
+  });
+
+  it('4282 parti, başlamış emir: üretilmemiş adet dağıtılır, sayılmış adet ana emirde kalır', () => {
+    const r = bolmeHesapla({ ...g, dagitilacak: 60, islenen: 40 }, { tur: 'parti', partiler: ['30', '30'] });
+    expect(r).toMatchObject({ hazir: true, kalan: 0, engel: null });
+    expect(r.satirlar[0]!.hucreler.map((h) => h?.miktar ?? null)).toEqual([40, 40, 40, 40]);
+    expect(bolmeHesapla({ ...g, dagitilacak: 60, islenen: 40 }, { tur: 'parti', partiler: ['50', '50'] }).engel).toBe(dagitimToplamIletisi(60, -40));
+  });
+
+  it('4282 hızlı doldurma: parti sayısıyla artan son partiye, parti başına adetle kalan ayrı son partiye; 2-20 dışı reddedilir', () => {
+    expect(partiSayisiylaDoldur(100, 3)).toEqual({ tamam: true, adetler: [33, 33, 34] });
+    expect(partiSayisiylaDoldur(100, 2)).toEqual({ tamam: true, adetler: [50, 50] });
+    expect(partiBasinaDoldur(100, 30)).toEqual({ tamam: true, adetler: [30, 30, 30, 10] });
+    expect(partiBasinaDoldur(250, 100)).toEqual({ tamam: true, adetler: [100, 100, 50] });
+    expect(partiBasinaDoldur(100, 4)).toEqual({ tamam: false, ileti: 'En çok 20 parti; parti başına adedi büyütün.' });
+    expect(partiSayisiylaDoldur(100, 21)).toEqual({ tamam: false, ileti: 'En çok 20 parti; parti başına adedi büyütün.' });
+    expect(partiSayisiylaDoldur(100, 1)).toEqual({ tamam: false, ileti: 'En az 2 parti.' });
+    expect(partiBasinaDoldur(100, 100)).toEqual({ tamam: false, ileti: 'En az 2 parti; parti başına adedi küçültün.' });
+    expect(partiSayisiylaDoldur(3, 5).tamam).toBe(false);
+    expect(partiBasinaDoldur(100, 2.5).tamam).toBe(false);
+    for (const [h, n] of [[100, 3], [7, 2], [1000, 20]] as const) {
+      const c = partiSayisiylaDoldur(h, n);
+      expect(c.tamam && c.adetler.reduce((a, b) => a + b, 0)).toBe(h);
+    }
+  });
+
+  it('miktar okuma', () => {
+    expect(miktarOku(' 12,5 ')).toEqual({ tamam: true, deger: 12.5 });
+    expect(miktarOku('')).toEqual({ tamam: true, deger: null });
+    expect(miktarOku('-3').tamam).toBe(false);
   });
 
   it('kol: önce ayrılma, sonra birleşme; ara adımlarda ana emir kalanı yapar', () => {
@@ -261,13 +296,6 @@ describe('bölme', () => {
     expect(kolAdimiSec(null, null, 5, 5)).toEqual({ n: null, m: null });
   });
 
-  it('eşit bölme ve miktar okuma', () => {
-    expect(esitBol(100, 2)).toBe(33);
-    expect(esitBol(2, 2)).toBeNull();
-    expect(miktarOku(' 12,5 ')).toEqual({ tamam: true, deger: 12.5 });
-    expect(miktarOku('')).toEqual({ tamam: true, deger: null });
-    expect(miktarOku('-3').tamam).toBe(false);
-  });
 });
 
 describe('tarih ve stok', () => {

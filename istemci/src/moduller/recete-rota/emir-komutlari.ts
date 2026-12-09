@@ -289,6 +289,21 @@ export const EMIR_KOMUTLARI: Readonly<Record<string, EmirKomutu>> = {
       };
     },
   },
+  // 4282: partilere dağıtım tek istektir; bütün partiler birlikte açılır ya da hiçbiri açılmaz. Toplamı ve parti sayısını sahibi denetler.
+  'emir-partilere-dagit': {
+    hazirla: async (girdi) => {
+      const id = kimlik(girdi['id'], 'emir');
+      const liste = Array.isArray(girdi['partiler']) ? (girdi['partiler'] as unknown[]) : [];
+      if (liste.length === 0) throw hata(422, 'Partileri girin.');
+      const partiler = liste.map((x, i) => {
+        const p = (x ?? {}) as Nesne;
+        const emirTuru = typeof p['emirTuru'] === 'string' && p['emirTuru'] !== '' ? p['emirTuru'] : undefined;
+        const rotaId = typeof p['rotaId'] === 'number' && Number.isInteger(p['rotaId']) && p['rotaId'] > 0 ? p['rotaId'] : undefined;
+        return { adet: pozitifAdet(p['adet'], `Parti ${String(i + 1)} adedi`), ...(emirTuru === undefined ? {} : { emirTuru }), ...(rotaId === undefined ? {} : { rotaId }) };
+      });
+      return { yol: `/adimli-emirler/${String(id)}/partilere-dagit`, govde: { surum: ekranSurumu(girdi), partiler }, tekrarKorumali: true };
+    },
+  },
   // 3099: bölünmüş alt emrin türü sonradan değişir; açık emir ve proje şartı sahibinde denetlenir.
   'emir-turu': {
     hazirla: async (girdi) => {

@@ -11,7 +11,7 @@ import {
   DUZELT_DEGISIKLIK_YOK, DUZELT_EKSI, DUZELT_KAYNAKSIZ, DUZELT_SAYIM_YOK, ELLE_BASKASI_ACIK, ELLE_BITMEDI, ELLE_HURDA_NEDENI, ELLE_OPERATOR, elleAdetIhlali,
   elleAdimIhlali, elleEngelOnayiMetni, elleGecilenlerMetni, elleDuzeltmeIhlali, elleDuzeltmeYetkiIhlali, elleGirenAsimi, elleZamanlari, sonrakiAsimIhlali,
 } from './elle-hareket-kurallar.ts';
-import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, uretenAdaylariSec } from './kurallar.ts';
+import { adimTuketimi, adimUretenleri, EMIR_YOK, fasonMu, hurdaNedeniIhlali, IS_EMRI_YOK, KAPANIS_KILITLI, UST_KAYIT_ISLEM, uretenAdaylariSec } from './kurallar.ts';
 import { adimaGiren, adimliListe, dalBasiAdedi } from './is-emri-servis.ts';
 import { elleEngelIzleri, elleEngelleriyle, elleEngelNoktasi, elleEylemi } from './kural-gecisi.ts';
 import { hurdaSayimiBildir, saglamSayimiBildir } from './sayim-olayi.ts';
@@ -38,6 +38,8 @@ const gunlu = (z: string | null): string | null => (z !== null && !z.includes('T
 export async function elleHareketGir(db: Db, kullanici: Kullanici, id: number, g: ElleHareketGirdisi): Promise<{ hareketId: number; uyari: string | null }> {
   const e = await s.ustEmirBul(db, id, true);
   if (e === null || e.malzemeNo === null) throw bulunamadi(EMIR_YOK);
+  // 4282 Risk p2: partilere dağıtılmış ana emre elle üretim girilmez; partiye girilir.
+  if (e.ustKayit) throw cakisma(UST_KAYIT_ISLEM);
   if ((await s.kapanisBul(db, id))?.durum === 'tamam') throw cakisma(KAPANIS_KILITLI);
   const hepsi = await s.isEmirleriGetir(db, [id]);
   const adim = hepsi.find((a) => a.id === g.isEmriId);
@@ -132,7 +134,10 @@ async function uretenAdaylari(db: Db): Promise<{ id: number; ad: string }[]> {
 
 // Açık (planlı ya da başlamış) emirler açık liste kuralıyla (kişiye göre süzülmez; kapsam girişte denetlenir); girilebilir adımı olmayan emir listede yoktur.
 export async function elleHareketSecenekleri(db: Db): Promise<ElleHareketSecenekleri> {
-  const acik = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
+  const acikHam = (await adimliListe(db, false, null, false)).emirler.filter((e) => e.durum === 'planli' || e.durum === 'basladi');
+  // 4282: üst kayda elle üretim girilmez; seçeneklerde yalnız partileri görünür.
+  const ustKayitlar = new Set((await s.ustEmirlerBul(db, acikHam.map((e) => e.id))).filter((e) => e.ustKayit).map((e) => e.id));
+  const acik = acikHam.filter((e) => !ustKayitlar.has(e.id));
   const adimlar = await s.isEmirleriGetir(db, acik.map((e) => e.id));
   const uygun = adimlar.filter((a) => elleAdimIhlali({ durum: a.durum, fason: fasonMu(a), istasyonId: a.istasyonId }) === null);
   const operatorler = await uretenAdaylari(db);

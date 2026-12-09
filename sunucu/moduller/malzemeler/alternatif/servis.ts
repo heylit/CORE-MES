@@ -174,6 +174,53 @@ function kosulBirlestir(k: s.SetKosuluKaydi, b: AlternatifBaglamlari): { sonuc: 
   return { sonuc: 'belirsiz', nedenler: [...new Set(['Bağlı emirlerde koşul sonucu farklı', ...l.flatMap((x) => x.nedenler)])] };
 }
 
+// 4280 D4: kartın üretimde seçilebilen alternatif kartları. Setten gelen kart setin koşul sonucunu (emrin bağlamıyla), ek işlem notunu,
+// miktar sınırını ve müşteri onaylarını (iptaller dahil; kapsamı değişmiş olan işaretli) taşır; set dışı kartta koşul yoktur.
+// Hammadde dışı ya da bulunmayan kartta boş liste. Yetki denetlemez; onay kalanını emrin ikameleri bilir (çağıran hesaplar).
+export interface UretimAlternatifOnayi {
+  id: number; firmaId: number; mamulNo: number | null; onayNo: string; baslangic: string; bitis: string | null; miktarSiniri: number | null;
+  iptal: boolean; ozetDegisti: boolean;
+}
+export interface UretimAlternatifi {
+  no: number; kod: string | null; ad: string | null; setId: number | null; setAdi: string | null; nedenler: string[];
+  kosul: { sonuc: KosulSonucu; nedenler: string[] } | null; ekIslem: string | null; setMiktarSiniri: number | null; onaylar: UretimAlternatifOnayi[];
+}
+export async function uretimAlternatifleri(db: Db, anaNo: number, baglam: AlternatifBaglamlari): Promise<UretimAlternatifi[]> {
+  const r = await s.zarfKarti(db, anaNo);
+  if (!r || r.tur !== 'hammadde') return [];
+  const g = await alternatifGirdisi(db, r);
+  const setler = new Map(g.setler.map((t) => [t.id, t]));
+  return alternatifOnceligi({ ...g, kullanimYeri: 'uretim' }).map((k) => {
+    const t = k.setId === null ? undefined : setler.get(k.setId);
+    if (t === undefined) return { no: k.no, kod: k.kod, ad: k.ad, setId: null, setAdi: null, nedenler: k.nedenler, kosul: null, ekIslem: null, setMiktarSiniri: null, onaylar: [] };
+    const ozet = onayOzeti(t.ad, t.nitelikler, g.ana);
+    return {
+      no: k.no, kod: k.kod, ad: k.ad, setId: t.id, setAdi: t.ad, nedenler: k.nedenler, kosul: kosulBirlestir(t.kosul, baglam),
+      ekIslem: t.kosul.ekIslem, setMiktarSiniri: t.kosul.miktarSiniri,
+      onaylar: t.onaylar.map((o) => ({
+        id: o.id, firmaId: o.firmaId, mamulNo: o.mamulNo, onayNo: o.onayNo, baslangic: o.baslangic, bitis: o.bitis, miktarSiniri: o.miktarSiniri,
+        iptal: o.iptalZamani !== null, ozetDegisti: o.ozet !== ozet,
+      })),
+    };
+  });
+}
+
+// 4280 D4 (madde 11): satın almanın kabul ettiği setin koşul sonucu, miktar sınırı ve onayları (kullanım yerinden bağımsız: koşul setin
+// kendisinindir). Set yoksa ya da başka kartınsa null. Yetki denetlemez.
+export async function setKosulDurumu(db: Db, anaNo: number, setId: number, baglam: AlternatifBaglamlari): Promise<Pick<UretimAlternatifi, 'kosul' | 'setMiktarSiniri' | 'onaylar' | 'ekIslem'> | null> {
+  const t = (await s.setler(db, anaNo)).find((x) => x.id === setId);
+  if (t === undefined) return null;
+  const ana = (await anaSetKartlari(db, [anaNo])).get(anaNo) ?? null;
+  const ozet = onayOzeti(t.ad, t.nitelikler, ana);
+  return {
+    kosul: kosulBirlestir(t.kosul, baglam), setMiktarSiniri: t.kosul.miktarSiniri, ekIslem: t.kosul.ekIslem,
+    onaylar: t.onaylar.map((o) => ({
+      id: o.id, firmaId: o.firmaId, mamulNo: o.mamulNo, onayNo: o.onayNo, baslangic: o.baslangic, bitis: o.bitis, miktarSiniri: o.miktarSiniri,
+      iptal: o.iptalZamani !== null, ozetDegisti: o.ozet !== ozet,
+    })),
+  };
+}
+
 // 3593 (Risk S3, S6): kartın istenen alternatif kartlarının bugünkü sınırı (özet, nitelikler, ana kartın değerleri). Kartın olmayan set ve
 // hammadde dışı kart gelmez. Satın alma teklife bunu dondurur. Yetki denetlemez.
 export interface AlternatifKartiSiniri extends DondurulmusSinir { setId: number; ad: string; tur: MuadilTuru; ozet: string; nitelikler: s.SetNiteligiKaydi[] }

@@ -260,3 +260,19 @@
 /* 3755: emrin parça (çizim) revizyonu; seçilmemişte ("Rev —") kesikli çerçeve. */
 .tc-emir-rev { display: inline-block; padding: 0 var(--b-1); border: thin solid var(--edge); border-radius: var(--yari-1); font-size: var(--yazi-s); font-weight: 600; white-space: nowrap; }
 .tc-emir-rev[data-bos] { border-style: dashed; color: var(--muted); font-weight: 400; }
+/* 4280 D4: emrin Malzeme sekmesinde alternatif seçimi. Seçenekler alt alta; koşul dışı seçenek soluk ve seçilemez. */
+.tc-emir-alt-ikame { display: grid; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
+.tc-emir-alt-ikame small { color: var(--muted); font-size: var(--yazi-s); }
+.tc-emir-alt-ikame small.tc-emir-hata { color: var(--stop); }
+.tc-emir-alt-liste { display: grid; gap: var(--b-2); margin: 0 0 var(--b-3); padding: var(--b-3); min-width: 0; border: thin solid var(--edge); border-radius: var(--yari-1); }
+.tc-emir-alt-liste legend { padding-inline: var(--b-1); }
+.tc-emir-alt-secenek { display: flex; align-items: flex-start; gap: var(--b-2); min-block-size: var(--dokunma); min-width: 0; cursor: pointer; }
+.tc-emir-alt-secenek > span { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-1) var(--b-2); min-width: 0; overflow-wrap: anywhere; }
+.tc-emir-alt-secenek small { flex-basis: 100%; color: var(--muted); font-size: var(--yazi-s); }
+.tc-emir-alt-secenek[data-engelli] { cursor: not-allowed; color: var(--muted); }
+.tc-emir-alt-uyari {
+  display: grid; grid-template-columns: auto 1fr; gap: var(--b-2); margin: 0 0 var(--b-3); padding: var(--b-3); min-width: 0;
+  border: thin solid var(--hazard); border-radius: var(--yari-1); overflow-wrap: anywhere;
+}
+.tc-emir-alt-uyari > svg { color: var(--hazard); }
+.tc-emir-alt-uyari > label { grid-column: 1 / -1; }

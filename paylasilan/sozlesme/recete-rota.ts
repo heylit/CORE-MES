@@ -258,6 +258,8 @@ export const durumEmirSemasi = z.object({
   kapanisSonucu: z.enum(['tamamlandi', 'saglamsiz']).nullable().optional(),
   // 3050 a: emir bekletilmişse nedeninin adı ("Malzeme bekleniyor"); bekletme durum değil işarettir. Bekleyen olmayan emirde alan yok.
   bekletme: z.string().optional(),
+  // 4282: partilere dağıtılmış ana emir (üst kayıt): üretmez; ekran adet yerine partilerini gösterir, durumu partilerinden gelir.
+  ustKayit: z.literal(true).optional(),
   // Milisaniye (epoch). doneAt: bitiş zamanı, bitmemişte null.
   created: z.number(),
   doneAt: z.number().nullable(),

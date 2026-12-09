@@ -6,7 +6,7 @@ import { miktar, sayi, tarih, YOK, zaman } from '../bicim.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import { RR_ANAHTARI, useRrBaglami, type RrDurumu } from '../veri.ts';
 import { AdimSeridi, altEmirRotalari, altEmirTurleri, BolmePaneli, bolmeSonucu, bosBolme, EK_TURLERI, partiRotasiReddi, type BolmeDurumu, type PartiRotaKaynagi } from './Bolme.tsx';
-import { guncelSurum, type useEmirKomutu } from './komut.ts';
+import type { useEmirKomutu } from './komut.ts';
 import { EkAdimPaneli, type EkYeri } from './EkAdim.tsx';
 import { EmirTuruPaneli } from './EmirTuru.tsx';
 import { ReworkSatirlari } from './ReworkAdimi.tsx';
@@ -18,6 +18,7 @@ import { IS_EMRI_DURUMU } from '#paylasilan/sozlesme/emir-durumu.ts';
 import {
   acikMi, adimDugumu, adimDurumu, altDugumAdimlari, adimPlani, canliAdimPlani, durumAdi, durumGosterimi, emirAdimlari, emirAraligi, ilerleme, planOzeti, planSirasi, plandaMi, rotaFarki, sureMetni, sureOzetiNedenleri, type AdimSureOzeti,
   ONCELIK_ADI, emirTalepTaslagi, talepKapsadiMi, talepGunu, yeniOpNo, yururluktekiRevizyon, anaRotaMetni, anaRotasi, bolmeTurRotasi, tekRotaMetni, type AdimPlani, type EmirAdimi, type Emir,
+  dagitimHedefi, ustKayitOzeti,
 } from './kurallar.ts';
 import type { UrunRevizyonlariCevabi } from '#paylasilan/sozlesme/rota.ts';
 import type { IhtiyacSatinAlma, MalzemeIhtiyaciCevabi, MalzemeIhtiyaciSatiri } from '#paylasilan/sozlesme/recete-rota.ts';
@@ -90,13 +91,16 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
   const yuzde = il.toplam ? Math.round((il.biten / il.toplam) * 100) : o.status === 'tamam' ? 100 : 0;
   const ana = o.parentId === null ? null : d.emirler?.orders.find((x) => x.id === o.parentId) ?? null;
   const acik = acikMi(o);
+  // 4282: partilere dağıtılmış ana emir (üst kayıt) üretmez: bölünmez, adım eklenmez; adet yerine partileri gösterilir.
+  const ustKayit = ustKayitOzeti(d.emirler?.orders ?? [], o);
+  const uretir = acik && ustKayit === null;
   const sira = planSirasi(d).findIndex((x) => x.id === o.id);
   const ueAc = () => { void yonlen(`/uretim-emirleri/${String(o.kayitNo)}`); };
   const rotaMetni = o.rotasiz ? 'Rotasız'
     : rev ? `${rev.no}, ${fark ? 'emrin rotası' : 'yürürlükteki'}` : yururlukte ? `${yururlukte.no}, yürürlükteki` : null;
   const diger: MenuOgesi[] = [
-    ...(acik && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { setIslem('bol'); } }] : []),
-    ...(acik && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0 ? [{ anahtar: 'ek', baslik: 'Ek operasyon (rework, tamir, ek)', simge: 'plus' as const, sec: () => { setIslem('ek'); } }] : []),
+    ...(uretir && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { setIslem('bol'); } }] : []),
+    ...(uretir && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0 ? [{ anahtar: 'ek', baslik: 'Ek operasyon (rework, tamir, ek)', simge: 'plus' as const, sec: () => { setIslem('ek'); } }] : []),
     ...(o.kol && acik && yetki.emirBol ? [{ anahtar: 'katil', baslik: 'Katılma ya da ayrı ilerleme', simge: 'route' as const, sec: () => { setIslem('katil'); } }] : []),
     ...(ana && acik && yetki.emirBol ? [{
       anahtar: 'kat', baslik: o.kol ? 'Kolu geri al' : 'Ana emre geri kat', simge: 'back' as const, ton: 'tehlike' as const,
@@ -122,7 +126,7 @@ export function EmirAyrintisi({ durum: d, emir: o, yetki, git, komut, emirAc, ka
       </header>
       <p className="tc-rr3-purun">
         {urun ? <><b>{urun.code}</b> {urun.name}</> : 'Ürün okunamadı'}
-        <small> · {sayi(o.qty)} {urun?.unit ?? ''} · {turAdi(o.tur)}{o.priority <= 2 ? ` · ${ONCELIK_ADI[o.priority] ?? ''}` : ''}</small>
+        <small> · {ustKayit ? `${String(ustKayit.parti)} parti, ${sayi(ustKayit.adet)}` : sayi(o.qty)} {urun?.unit ?? ''} · {turAdi(o.tur)}{o.priority <= 2 ? ` · ${ONCELIK_ADI[o.priority] ?? ''}` : ''}</small>
       </p>
       <dl className="tc-rr3-bilgi">
         <div><dt>Teslim</dt><dd>{tarih(o.due)}</dd></div>
@@ -287,10 +291,13 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
     const k = `${o.id}|root|${String(o.kol ? a.sira - o.kol.n : a.sira)}`;
     return Object.keys(opStatus).some((x) => x === k || x.startsWith(`${k}~`)) || Object.entries(opProg).some(([x, v]) => (x === k || x.startsWith(`${k}~`)) && v > 0);
   }).map((a) => a.sira);
+  // 4282: dağıtılacak adet, sunucunun kuralıyla: bitmemiş ilk adımın eldeki adedinden o adımda sayılmış adet düşülür.
+  const hedef = dagitimHedefi(o, adimlar.map((a) => a.sira), opStatus, opProg, d.emirler?.opSaglam ?? {});
   const girdi = {
     anaAd: o.no, miktar: o.qty, adimSayisi: adimlar.length, aralik: emirAraligi(o, adimlar.length),
     mevcutKollar: altlar.filter((x) => x.kol !== null).map((x) => ({ n: x.kol!.n, m: x.kol!.m, miktar: x.qty })),
     bitti: (j: number) => adimDurumu(o, j, opStatus) === 'tamam',
+    dagitilacak: hedef.dagitilacak, islenen: hedef.islenen,
   };
 
   const bol = async () => {
@@ -309,31 +316,26 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
       if (c.tamam) { setBolme(bosBolme(false)); islemKapat(); }
       return;
     }
-    if (ekAdimlar.length && r.partiler.length !== 1) { komut.bildir('hata', 'Rework, tamir ya da ek adım yalnız tek parti ayrılırken eklenir; partileri tek tek ayırın.'); return; }
-    let surum: number | null = o.surum;
-    for (const [i, q] of r.partiler.entries()) {
+    if (r.engel !== null) { komut.bildir('hata', r.engel); return; }
+    // 4282: bütün partiler tek istekte açılır; biri reddedilirse hiçbiri açılmaz, adetler formda kalır. Sunucu rotayı yürürlükte
+    // bulmadıysa (başkası yürürlükten kaldırmış olabilir) rota listesi yenilenir; hangi partinin rotası olduğu iletide söylenmez, ilk elle
+    // rotalı partinin alanının altında gösterilir.
+    const partiler = r.partiler.map((adet, i) => {
       const rotaId = rotalar[i];
-      const c = await komut.calistir('emir-bol', { id: o.id, adet: q, surum, ...(ekAdimlar.length ? { ekAdimlar } : {}), ...turu(i), ...(rotaId === undefined ? {} : { rotaId }) });
-      if (!c.tamam) {
-        // Açılan partiler formdan düşer; "Böl" yeniden basılınca yalnız açılmayanlar gider, açılan parti ikinci kez açılmaz.
-        // 3578: sunucu rotayı yürürlükte bulmadıysa (başkası yürürlükten kaldırmış olabilir) ileti Parti rotası alanının altında kalır,
-        // rota listesi yenilenir; form kapanmaz ve adetler korunur.
-        const acilan = new Set(r.siralar.slice(0, i));
-        const reddedilen = c.hata !== undefined && partiRotasiReddi(c.hata) ? { parti: r.siralar[i]!, ileti: c.hata } : null;
-        if (reddedilen !== null) void urunRotalari.refetch();
-        if (acilan.size > 0 || reddedilen !== null) {
-          setBolme({
-            ...bolme, rotaHatasi: reddedilen,
-            partiler: bolme.partiler.map((p, k) => (acilan.has(k) ? '' : p)), turler: bolme.turler.map((t, k) => (acilan.has(k) ? '' : t)), rotalar: bolme.rotalar.map((x, k) => (acilan.has(k) ? '' : x)),
-          });
-        }
-        return;
+      return { adet, ...turu(i), ...(rotaId === undefined ? {} : { rotaId }) };
+    });
+    const c = await komut.calistir('emir-partilere-dagit', { id: o.id, surum: o.surum, partiler });
+    if (!c.tamam) {
+      if (c.hata !== undefined && partiRotasiReddi(c.hata)) {
+        void urunRotalari.refetch();
+        const elle = r.siralar.find((_, k) => rotalar[k] !== undefined);
+        if (elle !== undefined) setBolme({ ...bolme, rotaHatasi: { parti: elle, ileti: c.hata } });
       }
-      surum = guncelSurum(c.durum, o.id);
+      return;
     }
     setBolme(bosBolme(false));
     islemKapat();
-    komut.bildir('tamam', `${o.no} bölündü: ${String(r.partiler.length)} alt emir açıldı.`);
+    komut.bildir('tamam', `${o.no} ${String(r.partiler.length)} partiye dağıtıldı${hedef.islenen > 0 ? `; sayılmış ${sayi(hedef.islenen)} adet ana emirde kalır` : '; ana emir partilerin üst kaydı oldu'}.`);
   };
 
   return (
@@ -390,10 +392,14 @@ function EmirYapisi({ durum: d, emir: o, adimlar, yetki, komut, islem, islemKapa
         </div>
       )}
       {altlar.length > 0 && <p className="tc-rr3-ipucu">{altlar.length} alt emir listede bu emrin altında görünür.</p>}
-      {partiler.length > 0 && (
+      {o.ustKayit === true ? (
+        <p className="tc-rr3-ipucu" data-ust-kayit="">
+          Bu emir partilere dağıtıldı: üretmez, partilerin üst kaydıdır. Adımlar partilerde yürür; durumu partilerinden gelir, son parti kapanınca kapanır.
+        </p>
+      ) : partiler.length > 0 && (
         <p className="tc-rr3-ipucu">Parti toplamı: ana emir {sayi(o.qty)} + alt emirler {sayi(toplam - o.qty)} = {sayi(toplam)}</p>
       )}
-      {acik && islem === 'bol' && yetki.emirBol && adimlar.length > 0 && (
+      {acik && o.ustKayit !== true && islem === 'bol' && yetki.emirBol && adimlar.length > 0 && (
         <div className="tc-rr3-bol">
           <h4>Böl</h4>
           <BolmePaneli
@@ -636,7 +642,7 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
     ...(o.kol && planda ? ['Bu kol ana emre bağlıdır; ana emirle birlikte stoğa işlenir.'] : []),
     ...(plan.tur === 'plan' && plan.gecikiyor ? [`Plan bitişi teslimden sonra (${tarih(plan.bitis)}, teslim ${tarih(o.due)}).`] : []),
     ...(plan.tur === 'planlanamiyor' ? plan.adimlar.map((a) => `OP ${String(a.opNo)} planlanamadı: ${a.neden}`) : []),
-    ...(plan.tur === 'yerlesmedi' ? ['Emrin açık adımları plan motorunun yerleşiminde yok: rota, istasyon ya da vardiya eksik olabilir.'] : []),
+    ...(plan.tur === 'yerlesmedi' && o.ustKayit !== true ? ['Emrin açık adımları plan motorunun yerleşiminde yok: rota, istasyon ya da vardiya eksik olabilir.'] : []),
     ...((plan.tur === 'plan' || plan.tur === 'yerlesmedi') ? plan.calisanPlanDisi.map((op) => `OP ${String(op)} çalışıyor, planda yok: makinesi bilinmiyor ya da plan kapsamı dışında.`) : []),
     ...(R?.uyarilar ?? []),
   ];
@@ -660,7 +666,9 @@ function PlanBolumu({ durum: d, emir: o, adimlar, yetki, komut, goster = 'hepsi'
       ekEtiketi: s.ek ? `${EK_TURLERI.find((t) => t.deger === s.ek)?.baslik ?? 'Ek'} · rotada yok` : null,
       yer: [istasyon, s.makine].filter((x) => x !== null).join(' · ') || null,
       baslangic: s.baslangic ? `${s.oneri ? 'öneri' : 'plan'} ${zaman(s.baslangic)}` : null,
-      yedek: <Rozet ton={IS_EMRI_DURUMU[s.durum].ton}>{IS_EMRI_DURUMU[s.durum].etiket}</Rozet>,
+      yedek: o.ustKayit === true && s.durum === 'bekliyor'
+        ? <Rozet ton="pasif" gorunum="cizgi">Partilerde</Rozet>
+        : <Rozet ton={IS_EMRI_DURUMU[s.durum].ton}>{IS_EMRI_DURUMU[s.durum].etiket}</Rozet>,
       ekle: ekleyebilir ? { yer, baslik: yer === EMRIN_BASI ? 'emrin başına (ek adım, rework ya da tamir)' : `OP ${String(yer)} ile OP ${String(s.adim.opNo)} arasına` } : null,
       kaldir: s.ek && kaldirilir && s.durum === 'bekliyor' ? (
         <Dugme simge="trash" aria-label={`OP ${String(s.adim.opNo)} ek adımını kaldır`} title="Başlamamış ek adımı emirden kaldır" onClick={() => { setKaldir(s.adim.opNo); }} />
@@ -812,10 +820,11 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
   const adimlar = emirAdimlari(d, o);
   const ana = o.parentId === null ? null : d.emirler?.orders.find((x) => x.id === o.parentId) ?? null;
   const acik = acikMi(o);
+  const uretir = acik && o.ustKayit !== true;
   const kapanisAcik = (o.status === 'tamam' && !o.kapanisSonucu) || (arsivKapanisi !== null && arsivKapanisi.asama !== 'tamam');
   const ogeler: MenuOgesi[] = [
-    ...(acik && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0 ? [{ anahtar: 'ek', baslik: 'Adım ekle (ek, rework, tamir)', simge: 'plus' as const, sec: () => { isl.ac('ek'); } }] : []),
-    ...(acik && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { isl.ac('bol'); } }] : []),
+    ...(uretir && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0 ? [{ anahtar: 'ek', baslik: 'Adım ekle (ek, rework, tamir)', simge: 'plus' as const, sec: () => { isl.ac('ek'); } }] : []),
+    ...(uretir && yetki.emirBol && adimlar.length > 0 ? [{ anahtar: 'bol', baslik: 'Böl (parti ya da kol)', simge: 'layers' as const, sec: () => { isl.ac('bol'); } }] : []),
     ...ekOgeler,
     ...(ana && acik && yetki.emirDuzenle ? [{ anahtar: 'tur', baslik: 'Emir türünü değiştir', simge: 'tag' as const, sec: () => { isl.ac('tur'); } }] : []),
     ...(o.kol && acik && yetki.emirBol ? [{ anahtar: 'katil', baslik: 'Katılma ya da ayrı ilerleme', simge: 'route' as const, sec: () => { isl.ac('katil'); } }] : []),
@@ -853,7 +862,7 @@ export function EmirIslemDugmeleri({ durum: d, emir: o, yetki, git, komut, emirA
 export function EmirAdimBolumu({ durum: d, emir: o, yetki, komut, satirEki }: ParcaOzellikleri & { satirEki?: AdimTablosuYuvasi }) {
   const isl = useEmirIslemi();
   const adimlar = emirAdimlari(d, o);
-  const ekAcik = acikMi(o) && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0;
+  const ekAcik = acikMi(o) && o.ustKayit !== true && yetki.emirAdimYaz && !o.rotasiz && adimlar.length > 0;
   const yerler = ekAcik ? ekYerleri(d, o, adimlar) : [];
   const yerde = isl.islem === 'ek' && isl.yer !== null && (isl.yer === EMRIN_BASI || yerler.some((y) => y.opNo === isl.yer));
   return (

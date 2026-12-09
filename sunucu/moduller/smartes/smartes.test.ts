@@ -640,6 +640,29 @@ describe('SmartES bağlantısı, sahte SmartES ile uçtan uca (kart #778, gerçe
     assert.equal(sahte.cagrilar.length, 0);
   });
 
+  test('4282: partilere dağıtılan emrin üst kaydı gidecek listeden çıkar (gönderilmiş adımı pasif kapanır), partilerin adımları gider', async () => {
+    const { uretimEmriId, ilk } = await emirKur();
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 1, kapanan: 0, hatali: 0 });
+    const surum = (await ortam!.sahip.tek<{ surum: number }>('SELECT surum FROM uretim_emri WHERE id = $1', [uretimEmriId]))!.surum;
+    const d = await app.inject({
+      method: 'POST', url: `/api/adimli-emirler/${String(uretimEmriId)}/partilere-dagit`, headers: { cookie: yonetici, 'istek-kimligi': randomUUID() },
+      payload: { surum, partiler: [{ adet: 12 }, { adet: 8 }] },
+    });
+    assert.equal(d.statusCode, 200, d.body);
+    const altlar = (d.json() as { altEmirIdleri: number[] }).altEmirIdleri;
+    const partiAdimlari = (await ortam!.sahip.sorgu<{ id: number }>(
+      'SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = ANY($1::int[]) AND sira = 1 ORDER BY id', [altlar])).map((x) => String(x.id));
+    sahte.cagrilar.length = 0;
+    assert.deepEqual(await gonderimTuru(vt(), turOrtami()), { tur: 'islendi', gonderilen: 2, kapanan: 1, hatali: 0 });
+    const giden = sahte.cagrilar.filter((c) => c.metot === 'WorkOrdersCreateUpdate').map((c) => c.parametreler);
+    assert.deepEqual(giden.filter((p) => p['ErpID'] === String(ilk)).map((p) => p['IsPassive']), ['true'], 'üst kaydın adımı yalnız pasif kapanışla gider');
+    assert.deepEqual(giden.filter((p) => p['IsPassive'] === 'false').map((p) => [p['ErpID'], p['Quantity']]).sort(), [[partiAdimlari[0], '12'], [partiAdimlari[1], '8']].sort());
+    // Partiler iptal edilince üst kayıt da iptal olur (uretim-emirleri 4282 madde 6); gönderim izi silinir.
+    for (const id of altlar) await temizle(id);
+    assert.equal((await ortam!.sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emri WHERE id = $1', [uretimEmriId]))!.durum, 'iptal');
+    await ortam!.sahip.sorgu('DELETE FROM smartes_giden WHERE is_emri_id IN (SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1)', [uretimEmriId]);
+  });
+
   test('SME-14 (C): iş merkezi eşlenince altındaki iki istasyonun iş emri aynı SmartES kodıyla gider; istasyonun kendi eşlemesi önce gelir; tanım gönderilmez', async () => {
     const { ilk, ikinci, istasyonlar: [ist1, ist2] } = await emirKur(false, true);
     const merkez = (await merkezeBagliMi(ist1))!.is_merkezi_id;
