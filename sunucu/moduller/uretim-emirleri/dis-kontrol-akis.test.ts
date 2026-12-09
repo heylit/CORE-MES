@@ -13,7 +13,7 @@ import {
   adimliAyrinti, isEmirleriniYenile, istasyondaParcaOkuyucusuKaydet, fasonDonusuAdimlari, fasonDonusuKaydet, fasonGidis, fasonIsEmirleri, fasonTamamla, muayeneBelgeKapisi, uretimYeriDegistir,
 } from './is-emri-servis.ts';
 import { fasonGkkBaglamlari, fasonGkkKarariniIsle, kaynaktaMuayeneGorevleri, kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
-import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL } from './kurallar.ts';
+import { FASON_DEGIL, KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, MUAYENE_BITMEDI, MUAYENE_SAGLAM_ASIMI, OTOMATIK_GKK, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU } from './kurallar.ts';
 import { emirBaslat, emirBitir } from './servis.ts';
 import { isEmirleriGetir } from './sorgular/is-emri/sorgular.ts';
 
@@ -198,6 +198,39 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
       await assert.rejects(tx((db) => uretimYeriDegistir(db, yonetici, e.id, { opNo: 30, yer, firmaId: yer === 'fason' ? firma : null, terminGun: null, surum: a.surum })),
         (h: unknown) => h instanceof UygulamaHatasi && h.durum === 409 && h.message === URETIM_YERI_DIS_KONTROL);
     }
+    // Risk n3: dış kontrolün fason öncülü içeri alınmaz (r1 çıkmazı); başka firmaya alınabilir.
+    await assert.rejects(tx((db) => uretimYeriDegistir(db, yonetici, e.id, { opNo: 20, yer: 'ic', firmaId: null, terminGun: null, surum: a.surum })),
+      (h: unknown) => h instanceof UygulamaHatasi && h.durum === 409 && h.message === URETIM_YERI_DIS_KONTROL_ONCULU);
+    await tx((db) => uretimYeriDegistir(db, yonetici, e.id, { opNo: 20, yer: 'fason', firmaId: firma, terminGun: 4, surum: a.surum }));
+    const sade = await ac([ic(10), fason(20, 'gkk'), ic(30)]);
+    const s2 = (await tx((db) => adimliAyrinti(db, sade.id))).surum;
+    await tx((db) => uretimYeriDegistir(db, yonetici, sade.id, { opNo: 20, yer: 'ic', firmaId: null, terminGun: null, surum: s2 }));
+  });
+
+  // Risk n4: rota uygulanırken korunan (başlamış) adım rotadaki fasondan farklı kalırsa ardındaki dış kontrol yazılmaz ya da eklenmez.
+  test('rota uygulamada öncülü fason olmayacak dış kontrol güncellenmez ya da eklenmez ve söylenir', async () => {
+    // OP 10 bitti, OP 20 (rotada fason, emirde iç) başladı: ikisi de korunur, sıra değişmez.
+    const baslat = async (id: number) => {
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now(), bitis = now(), saglam_adet = 10 WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) AND op_no = 10", [id]);
+      await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET durum = 'calisiyor', baslama = now() WHERE id = $1", [id]);
+    };
+    const yeni = [ic(10), fason(20), dis(30, gkkTipi), ic(40)];
+    const op30 = async (id: number) => (await tx((db) => isEmirleriGetir(db, [id]))).find((i) => i.opNo === 30);
+    const g = await ac([ic(10), ic(20), ic(30), ic(40)]);
+    await baslat(g.adimlar[1]!);
+    const r = await tx((db) => isEmirleriniYenile(db, yonetici, g.id, { kaynakRotaRevizyonId: rev, isEmirleri: yeni }));
+    assert.ok(r.degisenler.includes('OP 30: öncülü fason değil, dış kontrol olarak yazılmadı'), JSON.stringify(r.degisenler));
+    assert.deepEqual([(await op30(g.id))?.kontrolDisi, (await op30(g.id))?.operasyonTipiId], [false, tipId]);
+    const e = await ac([ic(10), ic(20), ic(40)]);
+    await baslat(e.adimlar[1]!);
+    const r2 = await tx((db) => isEmirleriniYenile(db, yonetici, e.id, { kaynakRotaRevizyonId: rev, isEmirleri: yeni }));
+    assert.ok(r2.degisenler.includes('OP 30: öncülü fason değil, dış kontrol eklenmedi'), JSON.stringify(r2.degisenler));
+    assert.equal(await op30(e.id), undefined);
+    // Öncül başlamamışsa rota bütünüyle uygulanır: fason ve ardındaki dış kontrol.
+    const t = await ac([ic(10), ic(20), ic(30), ic(40)]);
+    const r3 = await tx((db) => isEmirleriniYenile(db, yonetici, t.id, { kaynakRotaRevizyonId: rev, isEmirleri: yeni }));
+    assert.ok(!r3.degisenler.some((d) => d.includes('öncülü fason değil')), JSON.stringify(r3.degisenler));
+    assert.equal((await op30(t.id))?.kontrolDisi, true);
   });
 
   // Risk n2: rota yeniden uygulanırken istasyonunda parça olan bekleyen adım dış kontrole (kaynaksız) çevrilmez; parça sahipsiz kalırdı.

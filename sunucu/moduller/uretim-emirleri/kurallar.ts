@@ -435,15 +435,20 @@ export function isEmirleriIhlali(isEmirleri: readonly IsEmriGirdisiOzeti[]): str
     }
     if ((i.bagimlilik === 'akisli') !== (i.devirAdedi !== null) || (i.devirAdedi !== null && i.devirAdedi <= 0)) return DEVIR_TUTARSIZ;
   }
-  for (const i of isEmirleri) {
-    if (i.kontrolDisi !== true) continue;
+  return onculsuzDisKontroller(isEmirleri).length > 0 ? KONTROL_DISI_ONCULSUZ : null;
+}
+
+// 4298 (Risk r1): tek öncülü fason olmayan dış kontrol adımlarının op numaraları; karar yolu onları bulamaz, adım kapanmazdı.
+type OnculOzeti = Pick<IsEmriGirdisiOzeti, 'sira' | 'opNo' | 'kaynakTuru' | 'fasonFirmasiz' | 'bagimlilik' | 'kontrolDisi' | 'oncullerOpNo'>;
+export function onculsuzDisKontroller(isEmirleri: readonly OnculOzeti[]): number[] {
+  return isEmirleri.filter((i) => {
+    if (i.kontrolDisi !== true) return false;
     const onceki = [...isEmirleri].filter((x) => x.sira < i.sira).sort((a, b) => b.sira - a.sira)[0];
     const onculler = i.oncullerOpNo != null ? isEmirleri.filter((x) => i.oncullerOpNo!.includes(x.opNo))
       : i.bagimlilik === 'bagimsiz' || onceki === undefined ? [] : [onceki];
     const oncul = onculler.length === 1 ? onculler[0] : undefined;
-    if (oncul === undefined || (oncul.kaynakTuru !== 'fason' && oncul.fasonFirmasiz !== true)) return KONTROL_DISI_ONCULSUZ;
-  }
-  return null;
+    return oncul === undefined || (oncul.kaynakTuru !== 'fason' && oncul.fasonFirmasiz !== true);
+  }).map((i) => i.opNo);
 }
 
 export const teslimIhlali = (baslangic: string | null, teslim: string | null): string | null =>
@@ -676,6 +681,8 @@ export function kaynakDegisimIhlali(isEmri: { durum: IsEmriDurumu; kaynakTuru: I
 // UE-URY: açılmış emirde adımın üretim yeri (içeride ya da fason) yalnız adım başlamadan ve fasona parça gitmeden değişir; rota değişmez.
 export type UretimYeri = 'ic' | 'fason';
 // 4298: dış kontrol adımı kaynaksızdır (kısıt); yeri rotada seçilir, emirde değişirse kısıt satırı reddederdi.
+// Risk n3: ardında dış kontrol adımı olan fason içeri alınırsa dış kontrolün öncülü fason olmaktan çıkar (r1 çıkmazı).
+export const URETIM_YERI_DIS_KONTROL_ONCULU = 'Ardında dış kontrol adımı olan fason adımı içeri alınmaz; dış kontrolün öncülü fason kalmalı.';
 export const URETIM_YERI_DIS_KONTROL = 'Dış kontrol adımının yeri rotadan gelir; emirde içeriye ya da fasona alınmaz.';
 export const URETIM_YERI_BASLAMIS = 'Başlamış ya da bitmiş adımın üretim yeri değişmez; yalnız başlamamış adım içeriye ya da fasona alınır.';
 export const URETIM_YERI_FASON_HAREKETI = 'Bu adımda fasona gönderim yazılmış; üretim yeri değişmez.';
