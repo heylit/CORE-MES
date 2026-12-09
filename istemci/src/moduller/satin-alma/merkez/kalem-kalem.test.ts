@@ -168,8 +168,9 @@ describe('3442-5 kalem kalem karşılaştırma ve bölme', () => {
     const kapat = ekranliBagla(kok, { rol: 'buyer', sayfa: 'requests', yol: '/satin-alma/talepler', git: () => {} });
     await vi.waitFor(() => expect(talepSatiri(kok, t.id)).not.toBeNull());
     talepSatiri(kok, t.id)!.click();
-    await vi.waitFor(() => expect([...kok.querySelectorAll<HTMLElement>('[role="tab"]')].find((x) => x.textContent?.includes('Karar'))).toBeTruthy());
-    [...kok.querySelectorAll<HTMLElement>('[role="tab"]')].find((x) => x.textContent?.includes('Karar'))!.click();
+    // Teklif toplanırken Karar adımı gelen tekliflerle açılır ("Şimdi yapılacak" Karşılaştır'ı sunar).
+    await vi.waitFor(() => expect(sekme(kok, 'compare')?.hasAttribute('disabled')).toBe(false));
+    sekme(kok, 'compare')!.click();
     await vi.waitFor(() => expect(kok.querySelector('[data-sa-karar-matrisi]')).not.toBeNull());
     kok.querySelector<HTMLElement>(`.sa-kr-genis [data-act="kk-bol"][data-item="${K1}"]`)!.click();
     await vi.waitFor(() => expect(document.querySelector<HTMLElement>('#kk-kabul')?.dataset.kkKabul).toBe('tamam'));
