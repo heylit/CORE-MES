@@ -1,0 +1,24 @@
+/* 4344: odaktaki adımın (üstüne gelinen ya da seçili) hizası. Başlangıç ve bitişte tahta boyunca ince çizgi; saat ekseninde aralık bandı ve
+   iki tarih. Tarihler eksenin alt (saat) sırasındadır, gün başlığını örtmez: başlangıç çizginin solunda, bitiş sağında; yeri ve görünen alana
+   sığmayınca öbür yana ya da kenara geçişi Tahta.tsx eksenEtiketleri'ndedir. Kenarda duran yazı çizginin yönünü okla gösterir. Çizgi ve yazı
+   tıklamayı tutmaz. Önceki ve sonraki adımın çubuğu kesik çerçeveyle, odağın okları kalın çizgiyle öne çıkar (renk tek başına anlam taşımaz). */
+.tc-pyq-odak-hiza {
+  position: absolute; top: 0; bottom: 0; left: calc(var(--bas-en) + var(--x)); width: 0; z-index: 3; pointer-events: none;
+  border-left: var(--cizgi-orta) solid var(--done);
+}
+.tc-pyq-odak-bant {
+  position: absolute; top: 0; bottom: 0; left: var(--x); width: var(--w); pointer-events: none;
+  background: color-mix(in oklab, var(--done) 14%, transparent); border-inline: var(--cizgi-ince) solid var(--done);
+}
+.tc-pyq-odak-et {
+  position: absolute; bottom: 0; left: var(--x); z-index: 1; padding: 0 var(--b-1); border-radius: var(--yari-1) var(--yari-1) 0 0;
+  background: var(--done); color: var(--panel-solid); font-size: var(--yazi-xs); font-weight: 700; white-space: nowrap; pointer-events: none;
+}
+.tc-pyq-odak-et > small { font-size: inherit; }
+.tc-pyq-odak-et[data-kisa] > small { display: none; }
+.tc-pyq-odak-et[data-tasma="sol"]::before { content: "← "; }
+.tc-pyq-odak-et[data-tasma="sag"]::after { content: " →"; }
+.tc-pyq-is[data-odak]:not([aria-pressed="true"]) { outline: var(--cizgi) solid var(--done); outline-offset: var(--pay-ince); z-index: 1; }
+.tc-pyq-is[data-komsu] { outline: var(--cizgi) dashed var(--done); outline-offset: var(--pay-ince); z-index: 1; }
+.tc-pyq-oklar [data-odak]:not([data-ters]) { color: var(--done); }
+.tc-pyq-oklar [data-odak] path:first-child { stroke-width: var(--cizgi-kalin); }
