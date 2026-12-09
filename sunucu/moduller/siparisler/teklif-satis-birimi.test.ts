@@ -257,6 +257,31 @@ describe('4341: teklif kaleminde satış birimi (gerçek PostgreSQL)', () => {
     assert.deepEqual(kalemOzeti(s), [['60.000', '110.0000', { id: kutu, ad: 'ORN Kutu (12)', katsayi: '12.000000', miktar: '5.000', birimFiyat: '1320.0000' }]]);
   });
 
+  test('D5: aynı birim ama sipariş kalemindeki katsayı kopyası tekliftekinden farklıysa Siparişe uygula fiyatı siparişin katsayısıyla yazar', async () => {
+    const paket = await birimEkle('ORN Paket (10/12)', '10');
+    let t = await teklifAc([{ malzemeNo: adetKart, tanim: 'ORN paketli', miktar: '6', siparisBirimiId: paket }]);
+    const satirId = t.satirlar[0]?.id ?? 0;
+    t = await komut(t, 'surum-ver', { fiyatlar: [{ satirId, birimFiyat: '1000' }], kdvOrani: '20' });
+    t = await komut(t, 'kabul', { surumNo: 1 });
+    const acilis = await siparisAc(t);
+    t = acilis.teklif;
+    // Tanımın katsayısı sonradan 12 olur (uçtan değişmez, VT'de elle); kalem taslakta aynı birimle yeniden girilince kopya 12'dir.
+    await o().sahip.sorgu('UPDATE siparisler_siparis_birimi SET katsayi = 12 WHERE id = $1', [paket]);
+    const g = await gonder(yonetici, `/siparisler/${acilis.siparis.id}/guncelle`, {
+      firmaId: musteriId, siparisTarihi: donusum.siparisTarihi, termin: donusum.termin, kdvOrani: '20', surum: acilis.siparis.surum,
+      satirlar: [{ malzemeNo: adetKart, miktar: '5', birimFiyat: '1200', siparisBirimiId: paket }],
+    });
+    assert.equal(g.statusCode, 200, g.body);
+    t = await komut(t, 'surum-ver', { fiyatlar: [{ satirId, birimFiyat: '1100' }], kdvOrani: '20' });
+    t = await komut(t, 'kabul', { surumNo: 2 });
+    let s = (await oku(yonetici, `/siparisler/${acilis.siparis.id}`)).json<SiparisAyrintisi>();
+    assert.equal((await gonder(yonetici, `/siparisler/${s.id}/onayla`, { surum: s.surum })).statusCode, 200);
+    s = (await oku(yonetici, `/siparisler/${s.id}`)).json<SiparisAyrintisi>();
+    await komut(t, 'siparise-uygula', { siparisSurum: s.surum, surumNo: 2, gerekce: 'ORN yeni fiyat' });
+    s = (await oku(yonetici, `/siparisler/${s.id}`)).json<SiparisAyrintisi>();
+    assert.deepEqual(kalemOzeti(s), [['60.000', '110.0000', { id: paket, ad: 'ORN Paket (10/12)', katsayi: '12.000000', miktar: '5.000', birimFiyat: '1320.0000' }]]);
+  });
+
   test('D5: kartsız kaleme sonradan bağlanan kartın birimi satış birimine uymazsa sipariş kalemin biriminde açılır (uyarıyla geç)', async () => {
     let t = await teklifAc([{ malzemeNo: null, tanim: 'ORN sonradan kartlı', miktar: '3', birim: 'adet', siparisBirimiId: set10 }]);
     const satirId = t.satirlar[0]?.id ?? 0;
