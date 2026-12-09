@@ -10,9 +10,9 @@ const paket = (n: number) => ({
   material: '', note: '', files: [], primary: null, plan: [], steps: [], seq: n, status: 'published', version: 1, dirty: false, createdAt: n, updatedAt: n + 1, publishedAt: n + 1, by: 'Ekran',
 });
 
-async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false): Promise<void> {
+async function ac(page: Page, git: (yol: string) => Promise<void>, buyuk = false, ek: { note?: string } = {}): Promise<void> {
   const t = String(Date.now());
-  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), id: `${t}-${String(n)}` } })) } }));
+  await page.route(/\/api\/arkon\/belgeler\/pkgs(\?.*)?$/, (r) => r.fulfill({ json: { belgeler: [1, 2].map((n) => ({ kimlik: `${t}-${String(n)}`, surum: 1, govde: { ...paket(n), ...ek, id: `${t}-${String(n)}` } })) } }));
   await page.addInitScript(() => { localStorage.setItem('arkon:station', JSON.stringify('ORN-TORNA-1')); });
   if (buyuk) await yazi130(page);
   await git('/uretim-terminali');
@@ -211,17 +211,29 @@ test.describe('tam ekran iş (sürüm 3)', () => {
     await expect(gezinme(page).getByRole('button', { name: 'Rota' })).toHaveAttribute('aria-current', 'page');
   });
 
-  test('durum ve işin çipleri tek satır; durum şeridinde adet yazmaz', async ({ page, ac: git }) => {
-    await ac(page, git);
+  // V1: durum, kural çipi ve işin öteki çipleri (hazırlık) tek satır; %130 yazıda da (durum yazısı kısalır, çip satır değiştirmez).
+  for (const buyuk of [false, true]) test(`durum ve işin çipleri tek satır; durum şeridinde adet yazmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+    await ac(page, git, buyuk);
     const durum = page.locator('.tc-ay1-c-durum');
     await expect(durum.locator('.tc-ay1-ds')).toBeVisible();
     await expect(page.locator('.tc-ay1-c-durum .tc-ay1-ds-adet')).toBeHidden();
     await expect(page.locator('.tc-ay1-alisma-serit')).toHaveCount(0);
-    const cip = durum.locator('.tc-ay1-alisma-cip');
-    if (await cip.count()) {
-      const a = (await durum.locator('.tc-ay1-ds').boundingBox())!, c = (await cip.boundingBox())!;
-      expect(Math.abs(a.y - c.y)).toBeLessThan(8);
-    }
+    // Örnek veride kural çipi ve hazırlık çipi vardır; ikisi de durumla aynı satırda.
+    await expect(durum.locator('.tc-ay1-alisma-cip')).toBeVisible();
+    const kutular = await durum.locator(':scope > *').evaluateAll((l) => l.map((e) => e.getBoundingClientRect()).filter((k) => k.height > 0).map((k) => ({ y: k.y, sag: k.right })));
+    expect(kutular.length, 'durum + en az iki çip').toBeGreaterThanOrEqual(3);
+    for (const k of kutular) expect(Math.abs(k.y - kutular[0]!.y), JSON.stringify(kutular)).toBeLessThan(8);
+    const satir = (await durum.boundingBox())!;
+    for (const k of kutular) expect(k.sag).toBeLessThanOrEqual(satir.x + satir.width + 1);
+  });
+
+  // M8 ters yönü: uyarısı olan işte uyarı şeridi görünür ve yer tutar (boş uyarı gizlenir, dolu gizlenmez).
+  test('uyarısı olan işte uyarı şeridi görünür', async ({ page, ac: git }) => {
+    await ac(page, git, false, { note: 'ORN bağlama notu' });
+    const uyari = page.locator('.tc-ay1-uretim .tc-ay1-uyari-seridi:not([data-bos])');
+    await expect(uyari).toBeVisible();
+    await expect(uyari).toContainText('ORN bağlama notu');
+    expect((await uyari.boundingBox())!.height).toBeGreaterThan(0);
   });
 
   test('bekleyen işte Şimdi kartında "İşi başlat" tekrarı yok; boş uyarı ve Şimdi yer tutmaz', async ({ page, ac: git }) => {
@@ -329,6 +341,21 @@ test.describe('tam ekran iş (sürüm 3)', () => {
       .map((e) => `${e.className}: ${e.textContent ?? ''}`));
     expect(tasan).toEqual([]);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+  });
+
+  // V7 düzeltme yetkili rolde: −1 satırı (İyi −1, Hurda −1, Toplu giriş) iş sürerken de taşmaz; %130'da yazı iki satıra iner.
+  test.describe('düzeltme yetkili', () => {
+    test.use({ hesap: 'ornek.yonetici' });
+    for (const buyuk of [false, true]) test(`−1 satırı kutusundan taşmaz${buyuk ? ' (%130 yazı)' : ''}`, async ({ page, ac: git }) => {
+      await ac(page, git, buyuk);
+      await page.getByRole('button', { name: /İşi Başlat/ }).first().click();
+      const satir = page.locator('.tc-ay1-uretim .tc-ay1-tuslar');
+      await expect(satir.getByRole('button', { name: 'İyi parça eksi bir' })).toBeVisible({ timeout: 10_000 });
+      const tasan = await satir.getByRole('button').evaluateAll((l) => l.filter((b) => b.scrollWidth > b.clientWidth + 1 || b.scrollHeight > b.clientHeight + 1).map((b) => b.textContent));
+      expect(tasan).toEqual([]);
+      const s = (await satir.boundingBox())!;
+      for (const b of await satir.getByRole('button').all()) { const k = (await b.boundingBox())!; expect(k.x + k.width).toBeLessThanOrEqual(s.x + s.width + 1); }
+    });
   });
 
   // M15: 360x780'de sayaç, tüpler ve Toplu giriş kaydırmadan görünür. Emir bağlı sahte iş başlatılamaz (refakat kartı ister); iş sürerken
