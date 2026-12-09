@@ -400,6 +400,24 @@ describe('R3 Üretim emirleri: komutlar', () => {
     await waitFor(() => expect(istekler.find((i) => i.yol === '/adimli-emirler/61/iptal')?.govde).toEqual({ surum: 1 }));
   });
 
+  it('4309 D2b T9: emri besleyen açık alt parça emirleri uyarıyla sayılır (bitmiş ve iptal sayılmaz); iptal yine verilir, yalnız ana emre gider', async () => {
+    const alt = (id: number, emirNo: string, durum: string, dugum: string) => ({ id, emirNo, durum, dugum });
+    const istekler = sunucuKur(YONETICI, { yazmalar: {
+      'POST /adimli-emirler/61/iptal': () => json(200, {}), 'GET /adimli-emirler/61/iptal-onizleme': () => json(200, ONIZLEME_BOS),
+      'GET /adimli-emirler/61': () => json(200, { emir: { id: 61, emirNo: 'UE-0001', altParcaEmirleri: [
+        alt(70, 'ORN-UE-70', 'planli', '0.1.1'), alt(71, 'ORN-UE-71', 'iptal', '0.2.1'), alt(72, 'ORN-UE-72', 'taslak', '0.1.1.1'), alt(73, 'ORN-UE-73', 'bitti', '0.2.2'),
+      ], besleme: null } }),
+    } });
+    const b = await sayfa();
+    fireEvent.click(within(b).getByRole('button', { name: 'UE-0001 işlemleri' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'İptal et' }));
+    const pencere = await screen.findByRole('dialog', { name: 'UE-0001 iptal edilsin mi?' });
+    expect(await within(pencere).findByText('Bu emri besleyen 2 açık alt parça emri var: ORN-UE-70, ORN-UE-72. Alt parça emirleri iptal edilmez; gerekirse tek tek iptal edin.')).toBeTruthy();
+    await waitFor(() => expect((within(pencere).getByRole('button', { name: 'İptal et' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(within(pencere).getByRole('button', { name: 'İptal et' }));
+    await waitFor(() => expect(istekler.find((i) => i.yol === '/adimli-emirler/61/iptal')?.govde).toEqual({ surum: 1 }));
+  });
+
   it("iptalden sonra Üretim Emirleri'nin listesi ve ayrıntısı yeniden okunur; iptal edilen emir sayfa yenilenmeden listeden kalkar", async () => {
     sunucuKur(YONETICI, { yazmalar: { 'POST /adimli-emirler/61/iptal': () => json(200, {}), 'GET /adimli-emirler/61/iptal-onizleme': () => json(200, ONIZLEME_BOS) } });
     const istemci = emirSayfasiAc();

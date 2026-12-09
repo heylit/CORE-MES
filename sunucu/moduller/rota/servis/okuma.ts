@@ -9,8 +9,10 @@ import type { FasonKontrol } from '#paylasilan/fason-kontrol.ts';
 import type { AgacCevabi, Bagimlilik, IlkParcaSecimi, KullanimCevabi, MakineKullanimi, RevizyonDurumu, UrunOzeti } from '#paylasilan/sozlesme/rota.ts';
 import { malzemeAra as kartAra } from '../../malzemeler/disari.ts';
 import { aletTurleri } from '../../kalibrasyon/disari.ts';
-import { adimliEmirAyrintisi, isEmirleriniYenile, uretimEmriAc } from '../../uretim-emirleri/disari.ts';
-import { cokKatmanaCevir, emreKopyalanabilirMi, girdiEksigi, oncullerCikar, operasyonKodlari } from '../kurallar.ts';
+import { adimliEmirAyrintisi, isEmirleriniYenile, uretimEmriAc, uretimEmriOzeti } from '../../uretim-emirleri/disari.ts';
+import {
+  altEmirAdedi, ayriEmirDogrula, besledigiDugum, cokKatmanaCevir, dugumDalAdi, emreKopyalanabilirMi, girdiEksigi, kesilenDugumler, oncullerCikar, operasyonKodlari,
+} from '../kurallar.ts';
 import type { Oncul, OperasyonKodu } from '../kurallar.ts';
 import * as s from '../sorgular.ts';
 import type { AdimKaynagi, Icerik, Kaynak, RevizyonSatiri } from '../sorgular.ts';
@@ -269,6 +271,7 @@ export async function emreKopyala(db: Db, kullanici: Kullanici, id: number, g: {
   adet: number; teslim: string | null; oncelik?: number | undefined; baslangic?: string | null | undefined; aciklama?: string | null | undefined; taslak?: boolean | undefined; projeId?: number | null | undefined; siparisSatiriId?: number | null | undefined; siparisPartiId?: number | null | undefined;
   stoktanRezerve?: boolean | undefined; emirTuru?: EmirTuru | undefined; cokKatmanli?: boolean | undefined; stoktanDugumler?: readonly string[] | undefined;
   eskiRevizyonGerekcesi?: string | null | undefined; parcaCizimRevizyonId?: number | null | undefined; telafiKaynakEmirId?: number | null | undefined;
+  seviye?: number | undefined; ayriEmirDugumleri?: readonly string[] | undefined;
 }) {
   const r = revizyonuAl(await s.revizyonOku(db, id));
   const urun = await urunOzetiAl(db, r.malzemeId);
@@ -282,8 +285,12 @@ export async function emreKopyala(db: Db, kullanici: Kullanici, id: number, g: {
     eskiRevizyonGerekcesi: g.eskiRevizyonGerekcesi ?? null, parcaCizimRevizyonId: g.parcaCizimRevizyonId ?? null,
     ...(g.telafiKaynakEmirId == null ? {} : { telafiKaynakEmirId: g.telafiKaynakEmirId }),
   };
-  if (g.cokKatmanli === true) return cokKatmanliAc(db, kullanici, r.id, r.malzemeId, rota, baslik, g.stoktanDugumler ?? [], g.emirTuru ?? null);
+  const seviye = g.seviye ?? null;
+  const ayri = g.ayriEmirDugumleri ?? [];
+  if (g.cokKatmanli === true) return cokKatmanliAc(db, kullanici, r.id, r.malzemeId, rota, baslik, g.stoktanDugumler ?? [], g.emirTuru ?? null, seviye, ayri);
   if ((g.stoktanDugumler ?? []).length > 0) throw gecersiz('Stoktan karşılanan düğüm yalnız çok katmanlı emirde seçilir.');
+  const ihlal = ayriEmirDogrula({ cokKatmanli: false, seviye, ayriEmirDugumleri: ayri, stoktan: [], satirlar: null });
+  if (ihlal !== null) throw gecersiz(ihlal.ileti);
   const acilan = await uretimEmriAc(db, kullanici, { ...baslik, isEmirleri: await isEmriGirdileri(db, r.malzemeId, rota) });
   // Üretim emirleri iş emirlerini adım sırasıyla açar ve kimlikleri o sırayla döner.
   const sirali = [...rota.adimlar].sort((a, b) => a.sira - b.sira);
@@ -296,19 +303,25 @@ export async function emreKopyala(db: Db, kullanici: Kullanici, id: number, g: {
 
 // 1476: tek emir patlamış rotanın bütün düğümlerini taşır. Her düğümün adımları kendi revizyonundan (talimat, şartname) kurulur,
 // sonra tek emrin numara, dal ve öncül düzenine çevrilir (cokKatmanaCevir); şartnameler düğümün revizyonu ve rotadaki numarayla sabitlenir.
+// 4309 D2: seviye seçiliyse seviyenin altındaki parçalar emre girmez, tüketen adımda bileşen kalır; ayriEmirDugumleri'ndeki her kesilen
+// parçaya aynı işlemde kendi revizyonundan tek katmanlı emir açılır ve zincir kuralıyla beslediği emre bağlanır. Biri açılamazsa hiçbiri açılmaz.
 async function cokKatmanliAc(
   db: Db, kullanici: Kullanici, revizyonId: number, malzemeId: number, kokRota: RotaRevizyonu,
   baslik: Omit<Parameters<typeof uretimEmriAc>[2], 'isEmirleri'>, stoktan: readonly string[], emirTuru: EmirTuru | null,
+  seviye: number | null = null, ayri: readonly string[] = [],
 ) {
   const p = await patlat(db, kullanici.id, revizyonId, malzemeId, emirTuru);
-  const dugumler = [...new Map(p.satirlar.map((x) => [x.dugum, x])).values()];
+  const ihlal = ayriEmirDogrula({ cokKatmanli: true, seviye, ayriEmirDugumleri: ayri, stoktan, satirlar: p.satirlar });
+  if (ihlal !== null) throw gecersiz(ihlal.ileti);
+  const kesilenler = seviye === null ? [] : kesilenDugumler(p.satirlar, seviye);
+  const dugumler = [...new Map(p.satirlar.filter((x) => seviye === null || x.katman <= seviye).map((x) => [x.dugum, x])).values()];
   const girdiler = new Map<string, Awaited<ReturnType<typeof isEmriGirdileri>>>();
   for (const d of dugumler) {
     const rota = d.dugum === '0' ? kokRota : await revizyonGetir(db, d.revizyonId);
     if (rota === null) throw gecersiz('Alt parçanın rotası bulunamadı.');
     girdiler.set(d.dugum, await isEmriGirdileri(db, d.malzemeId, rota));
   }
-  const c = cokKatmanaCevir(p.satirlar, girdiler, stoktan);
+  const c = cokKatmanaCevir(p.satirlar, girdiler, stoktan, kesilenler.filter((x) => x.enUst).map((x) => x.dugum));
   if ('ileti' in c) throw gecersiz(c.ileti);
   const acilan = await uretimEmriAc(db, kullanici, { ...baslik, patlatmaId: p.id, isEmirleri: c.girdiler });
   const revizyonu = new Map(dugumler.map((d) => [d.dugum, d.revizyonId]));
@@ -318,7 +331,44 @@ async function cokKatmanliAc(
       return x.dugum.ad === d && id !== undefined ? [{ id, opNo: x.dugum.kaynakOpNo }] : [];
     }));
   }
-  return acilan;
+  if (seviye === null) return acilan;
+  const altEmirler = await altEmirleriAc(db, kullanici, acilan.uretimEmriId, baslik, kesilenler.filter((x) => ayri.includes(x.dugum)), ayri);
+  return { ...acilan, uyarilar: [...acilan.uyarilar, ...altEmirler.flatMap((x) => x.uyarilar)], altEmirler: altEmirler.map(({ uyarilar: _, ...x }) => x) };
+}
+
+// Alt emir alanları (T2): proje, öncelik, taslak, tür ve rezerve ana emirle aynı; teslim ana emrin başlangıcı (yoksa teslimi); siparişe
+// bağlanmaz. Seçilenler ağaç sırasıyla açılır: beslenen ata emri her zaman önce açılmış olur.
+async function altEmirleriAc(
+  db: Db, kullanici: Kullanici, anaEmirId: number, baslik: Omit<Parameters<typeof uretimEmriAc>[2], 'isEmirleri'>,
+  secilen: readonly ReturnType<typeof kesilenDugumler>[number][], ayri: readonly string[],
+) {
+  const ana = await uretimEmriOzeti(db, anaEmirId);
+  if (ana === null) throw gecersiz('Ana emir okunamadı.');
+  const emri = new Map<string, number>();
+  const sonuc: { uretimEmriId: number; emirNo: string; malzemeNo: number; dugum: string; adet: number; uyarilar: string[] }[] = [];
+  for (const k of secilen) {
+    const adet = altEmirAdedi(k.birimCarpani, baslik.adet);
+    if (adet === null) throw gecersiz(`${k.dugum} parçasının adedi (${k.birimCarpani} x ${baslik.adet}) tam sayı değil; ayrı emir açılmaz.`);
+    const rota = await revizyonGetir(db, k.revizyonId);
+    if (rota === null || rota.adimlar.length === 0) throw gecersiz(`${k.dugum} parçasının rotası okunamadı; ayrı emir açılmaz.`);
+    const ata = besledigiDugum(k.dugum, ayri);
+    const acilan = await uretimEmriAc(db, kullanici, {
+      malzemeNo: k.malzemeId, adet, teslim: ana.baslangic ?? ana.teslim, oncelik: ana.oncelik, baslangic: null,
+      aciklama: `${ana.emirNo} ${dugumDalAdi(k.dugum) ?? ''} için`, ...(baslik.taslak ? { taslak: true } : {}), ...(baslik.stoktanRezerve ? { stoktanRezerve: true } : {}),
+      ...(baslik.emirTuru ? { emirTuru: baslik.emirTuru } : {}), projeId: baslik.projeId ?? null, siparisSatiriId: null, siparisPartiId: null,
+      kaynakRotaRevizyonId: k.revizyonId, besledigiEmirId: ata === null ? anaEmirId : emri.get(ata)!, besledigiDugum: k.dugum,
+      isEmirleri: await isEmriGirdileri(db, k.malzemeId, rota),
+    });
+    const sirali = [...rota.adimlar].sort((a, b) => a.sira - b.sira);
+    await isEmirlerineSabitle(db, kullanici.id, k.revizyonId, acilan.isEmriIdleri.flatMap((ieId, i) => {
+      const a = sirali[i];
+      return a ? [{ id: ieId, opNo: a.opNo }] : [];
+    }));
+    emri.set(k.dugum, acilan.uretimEmriId);
+    const ozet = await uretimEmriOzeti(db, acilan.uretimEmriId);
+    sonuc.push({ uretimEmriId: acilan.uretimEmriId, emirNo: ozet?.emirNo ?? '', malzemeNo: k.malzemeId, dugum: k.dugum, adet, uyarilar: acilan.uyarilar });
+  }
+  return sonuc;
 }
 
 // Teslimdeki "Emirlere uygula (yürürlükteki rota)": iş emirleri emrin açıldığı rotanın yürürlükteki revizyonundan yenilenir

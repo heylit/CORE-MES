@@ -7,7 +7,10 @@ import {
 } from './kurallar.ts';
 import { adimYeriDenetle } from './kurallar.ts';
 import { emreKopyalanabilirMi, karttanAdimlar, kontrolListesi, operasyonKodlari, turunRotasiSec } from './kurallar.ts';
-import { PATLATMA_AZAMI_KATMAN, cokKatmanaCevir, dugumDalAdi, emirFireCarpanlari, emirOpNumaralari, patlatmaOzeti, rotaPatlat } from './kurallar.ts';
+import {
+  AYRI_EMIR_SEVIYESIZ, PATLATMA_AZAMI_KATMAN, SEVIYE_COK_KATMANSIZ, altEmirAdedi, ayriEmirDogrula, besledigiDugum, cokKatmanaCevir, dugumDalAdi, emirFireCarpanlari,
+  emirOpNumaralari, kesilenDugumler, patlatmaOzeti, rotaPatlat,
+} from './kurallar.ts';
 import type { PatlatmaRotasi } from './kurallar.ts';
 import { eskiTabanUyarisi, girdiEksigi, hazirlikBol, hazirlikCeliskisi, isEmriBagimliligi, onayaHazirlikHatalari, topluHataIletisi } from './kurallar.ts';
 import { azOlcumUyarisi, olcumOzeti, olcumPenceresi, bekleyenOlcum, degisenTurler, degisimOrani, etkinAdimSuresi, gerceklesenDenetle, kabulDenetle, kabulSureleri, sureAyrimi, taslakSureleri, teorikAyrim, terminalOlcumAdaylari, terminalOlcumKarari, terminalOlcumleri } from './kurallar.ts';
@@ -803,6 +806,56 @@ describe('1476 patlamış rota ve çok katmanlı emir', () => {
     assert.ok('satirlar' in tek);
     assert.equal(tek.derinlik, 0);
     assert.deepEqual(tek.kesilenler, []);
+  });
+  // 4309 D2: kesilen düğümler tam (sınırsız) patlatmadan, her katman; enUst tüketeni emirde kalan katmandır.
+  const tamSatirlar = () => { const p = rotaPatlat(1, dortKat()); assert.ok('satirlar' in p); return p.satirlar; };
+  test('4309 D2 kesilenDugumler: seviyenin altındaki her rotalı düğüm ağaç sırasıyla; derinlikte ya da altında boş; rotasız kesilmez', () => {
+    const k1 = kesilenDugumler(tamSatirlar(), 1);
+    assert.deepEqual(k1.map((x) => [x.dugum, x.katman, x.malzemeId, x.birimCarpani, x.tuketenDugum, x.tuketenOpNo, x.enUst]),
+      [['0.1.1', 2, 4, 6, '0.1', 10, true], ['0.1.1.1', 3, 5, 6, '0.1.1', 10, false]]);
+    assert.deepEqual(kesilenDugumler(tamSatirlar(), 2).map((x) => [x.dugum, x.enUst]), [['0.1.1.1', true]]);
+    assert.deepEqual(kesilenDugumler(tamSatirlar(), 3), []);
+    assert.deepEqual(kesilenDugumler(tamSatirlar(), 5), []);
+    // T5: kesilecek katta yalnız rotasız bileşen var: düğüm yok, kesilen yok.
+    const rotasiz = rotaPatlat(1, new Map([[1, rota(10, [[10, [[2, 1]]]])], [2, rota(20, [[10, [[98, 4]]]])]]));
+    assert.ok('satirlar' in rotasiz);
+    assert.deepEqual(kesilenDugumler(rotasiz.satirlar, 1), []);
+  });
+  test('4309 D2 ayriEmirDogrula: seviyesiz, tek katmanlı, kesilmeyen, rotasız ve stoktan altındaki düğüm reddedilir', () => {
+    const t = (g: Partial<Parameters<typeof ayriEmirDogrula>[0]>) => ayriEmirDogrula({ cokKatmanli: true, seviye: 1, ayriEmirDugumleri: [], stoktan: [], satirlar: tamSatirlar(), ...g });
+    assert.equal(t({ ayriEmirDugumleri: ['0.1.1', '0.1.1.1'] }), null);
+    assert.equal(t({}), null);
+    assert.equal(t({ seviye: null }), null);
+    assert.equal(t({ seviye: null, ayriEmirDugumleri: ['0.1.1'] })?.ileti, AYRI_EMIR_SEVIYESIZ);
+    assert.equal(t({ cokKatmanli: false, seviye: null, satirlar: null, ayriEmirDugumleri: ['0.1.1'] })?.ileti, AYRI_EMIR_SEVIYESIZ);
+    assert.equal(t({ cokKatmanli: false, satirlar: null })?.ileti, SEVIYE_COK_KATMANSIZ);
+    assert.match(t({ ayriEmirDugumleri: ['0.1'] })?.ileti ?? '', /seviyenin altında değil/);
+    assert.match(t({ ayriEmirDugumleri: ['0.1.2'] })?.ileti ?? '', /rotası yok/);
+    assert.match(t({ ayriEmirDugumleri: ['0.1.1.1'], stoktan: ['0.1.1'] })?.ileti ?? '', /stoktan/);
+  });
+  test('4309 D2 zincir kuralı ve alt emir adedi: en yakın seçili ata, yoksa ana emir; kesirli adet null', () => {
+    assert.equal(besledigiDugum('0.1.1.1', ['0.1.1', '0.1.1.1']), '0.1.1');
+    assert.equal(besledigiDugum('0.1.1.1', ['0.1.1.1']), null);
+    assert.equal(besledigiDugum('0.1.1', ['0.1.1', '0.1.1.1']), null);
+    assert.equal(besledigiDugum('0.1.10', ['0.1.1']), null);
+    assert.equal(besledigiDugum('0.1.1.1.1', ['0.1', '0.1.1']), '0.1.1');
+    assert.equal(altEmirAdedi(6, 4), 24);
+    assert.equal(altEmirAdedi(0.5, 3), null);
+    assert.equal(altEmirAdedi(0.5, 4), 2);
+    assert.equal(altEmirAdedi(0.1, 30), 3);
+  });
+  test('4309 D2 kesilen en üst düğüm emre girmez, tüketen adımda bileşen kalır; stoktan listesine karışmaz', () => {
+    const adim = (opNo: number, sira: number, bilesenler: { malzemeNo: number; miktar: string }[] = []) =>
+      ({ sira, opNo, bagimlilik: 'bekleyen' as const, devirAdedi: null, dal: null, onculler: null, adetCarpani: null, bilesenler });
+    const girdiler = new Map([
+      ['0', [adim(10, 1, [{ malzemeNo: 2, miktar: '2' }]), adim(20, 2, [{ malzemeNo: 3, miktar: '1' }])]],
+      ['0.1', [adim(10, 1, [{ malzemeNo: 4, miktar: '3' }])]], ['0.2', [adim(10, 1)]],
+    ]);
+    const c = cokKatmanaCevir(tamSatirlar(), girdiler, [], ['0.1.1']);
+    assert.ok('girdiler' in c);
+    assert.deepEqual([...new Set(c.girdiler.map((x) => x.dugum.ad))], ['0.1', '0.2', '0']);
+    assert.deepEqual(c.girdiler.find((x) => x.dugum.ad === '0.1')?.bilesenler, [{ malzemeNo: 4, miktar: '3' }]);
+    assert.match(String((cokKatmanaCevir(tamSatirlar(), girdiler, [], ['0.9']) as { ileti: string }).ileti), /patlatmada yok/);
   });
   test('çok katmana çevirme: kesirli ya da 1000 üstü düğüm adedi ve kök düğümü stoktan reddedilir; alt düğümsüz emir tek hatlı kalır', () => {
     const adim = (opNo: number, sira: number) => ({ sira, opNo, bagimlilik: 'bekleyen' as const, devirAdedi: null, dal: null, onculler: null, adetCarpani: null, bilesenler: [] });

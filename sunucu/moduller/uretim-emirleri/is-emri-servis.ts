@@ -147,6 +147,9 @@ export interface UretimEmriGirdisi {
   eskiRevizyonGerekcesi?: string | null;
   // 4322 a: yalnız telafi açılışı verir (telafi.ts); kaynak kök emir, proje kaynağınkidir.
   telafiKaynakEmirId?: number | null;
+  // 4309 D2: kesilen alt parça emri; beslediği emir ve onun patlamış rotasındaki düğüm birlikte verilir. Verilirse emir siparişe kendiliğinden bağlanmaz.
+  besledigiEmirId?: number | null;
+  besledigiDugum?: string | null;
 }
 
 // Dışa açık komut işlemi kendisi arar: üst modülün ucunda aranan işlem bu komutun işlemi değildir.
@@ -358,7 +361,8 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
   // emri görüp 409 alır. Kilit olmasaydı iptal henüz yazılmamış emri görmez, emir de iptalden önceki onaylı durumu okurdu.
   const siparisler = [];
   for (const id of [...(proje?.siparisIdleri ?? [])].sort((a, b) => a - b)) siparisler.push(await siparisKilitliAyrinti(db, id));
-  if (siparisSatiriId === null && siparisler.length > 0) {
+  const besleme = besledigiDenetle(g);
+  if (siparisSatiriId === null && siparisler.length > 0 && besleme === null) {
     const secim = kendiligindenSatir(siparisler, g.malzemeNo);
     if ('ihlal' in secim) throw dogrulama(secim.ihlal, 'siparisSatiriId');
     siparisSatiriId = secim.satirId;
@@ -392,6 +396,15 @@ async function basligiDenetle(db: Db, g: EmirBasligi): Promise<DenetlenmisBaslik
   };
 }
 
+// 4309 D2: bağ yarım yazılmaz (göç kısıtı uretim_emri_besleme_tutarli düğümsüz emri zaten reddeder; burada alanıyla 400).
+function besledigiDenetle(g: EmirBasligi): { emirId: number; dugum: string } | null {
+  const emirId = g.besledigiEmirId ?? null;
+  const dugum = g.besledigiDugum ?? null;
+  if (emirId === null && dugum === null) return null;
+  if (emirId === null || dugum === null || !/^0(\.[1-9][0-9]*)+$/.test(dugum)) throw dogrulama('Beslenen emir ve düğüm birlikte verilmeli.', 'besledigiDugum');
+  return { emirId, dugum };
+}
+
 // 3438 a: kartın revizyonu ve ailenin yürürlükteki kartı; revizyon ailesinde değilse null.
 async function emirRevizyonu(db: Db, malzemeNo: number): Promise<EmirRevizyonu | null> {
   const r = (await revizyonBilgileri(db, [malzemeNo])).get(malzemeNo);
@@ -418,7 +431,7 @@ async function basligiYaz(
     durum: g.taslak === true ? 'taslak' : 'planli', emirTuru: b.emirTuru, emirNo, projeId: b.proje?.id ?? null,
     siparisSatiriId: b.siparisSatiriId, patlatmaId: g.patlatmaId ?? null, teslimBagli: b.teslimBagli, siparisPartiId: b.siparisPartiId,
     acilisKaynagi: ek?.acilisKaynagi ?? null, rotaBekliyor: ek?.rotaBekliyor ?? false, eskiRevizyonGerekcesi: b.eskiRevizyonGerekcesi,
-    parcaRevizyonu: parca.yazi, telafiKaynakEmirId: g.telafiKaynakEmirId ?? null,
+    parcaRevizyonu: parca.yazi, telafiKaynakEmirId: g.telafiKaynakEmirId ?? null, besledigiEmirId: g.besledigiEmirId ?? null, besledigiDugum: g.besledigiDugum ?? null,
   }, acanId);
   return { id, parcaUyarisi: parca.uyari };
 }
@@ -815,6 +828,11 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
     hataliDurdu: hataliDurduMu(kendi, hataliKayitlar),
     parcaRevizyonuDurumu: await parcaRevizyonuDurumu(db, e),
     kontrolUyarilari: await kontrolUyarilariOku(db, kendi),
+    besleme: e.besledigiDugum === null ? null : {
+      emir: e.besledigiEmirId === null ? null : await s.ustEmirBul(db, e.besledigiEmirId).then((b) => (b === null ? null : { id: b.id, emirNo: b.emirNo })),
+      dugum: e.besledigiDugum,
+    },
+    altParcaEmirleri: await s.besleyenEmirler(db, id),
     eski: eski === null ? null : {
       durum: eski.eskiDurum, istasyon: istasyonAdi(ad, eski.istasyonId), baslama: eski.baslama, bitis: eski.bitis, saglamAdet: eski.saglamAdet,
     },
@@ -2564,6 +2582,8 @@ export interface UretimEmriOzeti {
   saglamAdet: number | null;
   // Bölünmüş partide (kol) üst emir; stok kolun refakat kartını üst emrin kartından açar (kart #126).
   ustEmirId: number | null;
+  // 4309 D2: kesilen alt parça emrinin beslediği emir; stok üretimden girişi önce ona ayırır. Bağsız emirde null.
+  besledigiEmirId: number | null;
   // Bitmemiş ilk iş emri; iş emirsiz ya da bitmiş emirde null.
   siradakiIsEmriId: number | null;
   // Emrin açıldığı rota revizyonu; rotasız emirde null. Statü revizyona aittir.
@@ -2596,7 +2616,7 @@ export async function uretimEmriOzeti(db: Db, id: number): Promise<UretimEmriOze
   return {
     id: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, durum: gorunenDurum(e.durum, kendi.some((i) => i.durum !== 'bekliyor')),
     arsiv: e.arsiv, oncelik: e.oncelik, baslangic: e.baslangic, teslim: e.teslim, saglamAdet: e.saglamAdet, siradakiIsEmriId: siradakiIsEmri(kendi)?.id ?? null,
-    kaynakRotaRevizyonId: e.kaynakRotaRevizyonId, siparisSatiriId: e.siparisSatiriId, ustEmirId: e.ustEmirId,
+    kaynakRotaRevizyonId: e.kaynakRotaRevizyonId, siparisSatiriId: e.siparisSatiriId, ustEmirId: e.ustEmirId, besledigiEmirId: e.besledigiEmirId,
     parcaRevizyonKodu: e.parcaRevizyonKodu,
   };
 }

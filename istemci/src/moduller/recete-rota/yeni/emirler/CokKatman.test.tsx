@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import { json, KAPI, sunucuKur, yeniEmirAc } from '../test-ortak.tsx';
-import { onizlemeOrnegi } from '../rotalar/onizleme-ornegi.ts';
+import { onizlemeOrnegi, ucKatOrnegi } from '../rotalar/onizleme-ornegi.ts';
 import { rotaDurumu } from '../rotalar/test-veri.ts';
 import { cokKatmanOzeti, stoktanCikar, yariMamulEksikleri } from './kurallar.ts';
 
@@ -246,5 +246,138 @@ describe('3843 emir formunda yarı mamul eksik uyarısı', () => {
     await within(form).findByText(/5 yarı mamul için stok yetmiyor/);
     expect(within(form).getAllByText(/· eksik/)).toHaveLength(3);
     expect(within(form).getByText('ve 2 yarı mamul daha')).toBeTruthy();
+  });
+});
+
+// 4309 D2b: "Patlat: Seviye N" seçilince seviyenin altındaki rotalı parçalar stok durumuyla listelenir, "Ayrı emir aç" sorulur (kendiliğinden
+// seçilmez, 3977 b); gövde ve özet aynı kümeden.
+const STOK_ISLEMI = 'sayfa.stok';
+const ucKatDurumu = (stoklar: Record<number, number | null>) => {
+  const d = rotaDurumu();
+  const kart = (id: number) => ({ id: String(id), kayitNo: id, code: `YM-00${String(id)}`, name: `ORN parça ${String(id)}`, type: 'yari' as const, unit: 'adet', cost: null,
+    stock: stoklar[id] ?? null, min: null, aktif: true, kategori: null, kategoriAdi: null, girdiOlabilir: true });
+  return { ...d, items: [...(d.items ?? []), ...[13, 14, 15, 16, 17].map(kart)] };
+};
+const SAHIPSIZ = { satirlar: [
+  { malzemeId: 14, malzemeKod: null, malzemeAd: null, statuId: 5, kaliteDurumu: 'serbest', miktar: '8', ayrilan: '0', sahipsiz: '8', konumlar: [] },
+] };
+const STATULER = { statuler: [{ id: 5, malzemeNo: '14', ad: 'ORN Taşlama bekliyor', kaynakAdim: '14-o1', urunKodu: null }] };
+const ucKatKur = (islemler: string[], stoklar: Record<number, number | null> = { 13: 1000, 14: 12, 15: 5000, 16: 1000 }) => sunucuKur(kisi(islemler), {
+  durum: ucKatDurumu(stoklar),
+  yazmalar: {
+    [`GET ${ONIZLEME}`]: () => json(200, ucKatOrnegi()),
+    'GET /rota/urunler/11': () => json(200, { revizyonlar: [{ id: 71, rotaId: 1, harf: 'A', durum: 'yururlukte' }], rotalar: [{ id: 1, ad: 'Standart', standart: true, surum: 1, emirTurleri: [], taslakAcilabilir: false }] }),
+    'GET /adimli-emirler/acilis-secenekleri': () => json(200, { projeZorunlu: false, projeler: [] }),
+    'GET /stok/sahipsiz-statulu': () => json(200, SAHIPSIZ),
+    'GET /stok/statuler': () => json(200, STATULER),
+    [`POST ${KOPYA}`]: (g) => json(200, {
+      uretimEmriId: 62, isEmriIdleri: [1, 2],
+      altEmirler: ((g as { ayriEmirDugumleri?: string[] }).ayriEmirDugumleri ?? []).map((d, i) => ({ uretimEmriId: 70 + i, emirNo: `ORN-UE-${String(70 + i)}`, malzemeNo: 14, dugum: d, adet: 600 })),
+    }),
+  },
+});
+const seviyeAc = async (form: HTMLElement, seviye: string) => {
+  const kutu = await within(form).findByRole('checkbox', { name: /Çok katmanlı/ }) as HTMLInputElement;
+  if (!kutu.checked) fireEvent.click(kutu);
+  fireEvent.click(within(within(form).getByRole('group', { name: 'Patlatma seviyesi' })).getByRole('button', { name: seviye }));
+};
+const liste = (form: HTMLElement) => within(form).getByRole('region', { name: 'Seçilen seviyenin altındaki parçalar' });
+const ayriKutu = (form: HTMLElement, kod: string) => within(liste(form)).getByRole('checkbox', { name: new RegExp(`^${kod} .* için ayrı emir aç$`) }) as HTMLInputElement;
+const satir = (form: HTMLElement, kod: string) => ayriKutu(form, kod).closest('tr')!;
+
+describe('4309 D2b seviyenin altındaki parçalar: ayrı emir sorusu', () => {
+  it('Seviye 1: her katmandaki kesilen parça listelenir; kutular boş gelir; stok yetmeyen satır uyarıda ama seçili değil; stoksuz satır "—"', async () => {
+    ucKatKur(['rota.emre-kopyala', STOK_ISLEMI]);
+    yeniEmirAc();
+    const form = await formAc();
+    await seviyeAc(form, 'Seviye 1');
+    const r = liste(form);
+    const kutular = within(r).getAllByRole('checkbox', { name: /için ayrı emir aç$/ }) as HTMLInputElement[];
+    expect(kutular.map((k) => k.getAttribute('aria-label'))).toEqual(['YM-0014 (K1.1) için ayrı emir aç', 'YM-0015 (K1.1.1) için ayrı emir aç', 'YM-0017 (K2.1) için ayrı emir aç']);
+    expect(kutular.every((k) => !k.checked)).toBe(true);
+    const k11 = within(satir(form, 'YM-0014'));
+    expect(k11.getByText('Stok yetmiyor')).toBeTruthy();
+    expect(k11.getByText('K1 OP 1020 için')).toBeTruthy();
+    await waitFor(() => expect(k11.getByText('ORN Taşlama bekliyor')).toBeTruthy());
+    expect(within(satir(form, 'YM-0015')).queryByText('Stok yetmiyor')).toBeNull();
+    const k21 = satir(form, 'YM-0017');
+    expect(within(k21).getAllByText('—')).toHaveLength(2);
+    expect(within(k21).queryByText('Stok yetmiyor')).toBeNull();
+    expect(within(r).getByText('Ayrı emir seçilmedi.')).toBeTruthy();
+    // Ana emir tablosunda yalnız seviyeye kadar olan parçalar kalır.
+    expect(within(form).queryByRole('group', { name: 'K1.1 karşılama' })).toBeNull();
+    expect(within(form).getByRole('group', { name: 'K1 karşılama' })).toBeTruthy();
+  });
+
+  it('seçilen düğümler gövdede ayriEmirDugumleri; özet aynı kümeden; stokta olan seçilince uyarı, Emri oluştur açık; bildirim alt emir sayısıyla', async () => {
+    const istekler = ucKatKur(['rota.emre-kopyala', STOK_ISLEMI]);
+    yeniEmirAc();
+    const form = await formAc();
+    await seviyeAc(form, 'Seviye 1');
+    await waitFor(() => expect(within(satir(form, 'YM-0014')).getByText('ORN Taşlama bekliyor')).toBeTruthy());
+    fireEvent.click(ayriKutu(form, 'YM-0017'));
+    fireEvent.click(ayriKutu(form, 'YM-0014'));
+    const r = liste(form);
+    expect(within(r).getByText('2 parça için ayrı emir açılacak: YM-0014, YM-0017.')).toBeTruthy();
+    expect(within(r).getByText('Seçilmeyen 1 parça ana emirde girdi olarak beklenir: YM-0015.')).toBeTruthy();
+    expect(within(r).getByText('YM-0014 stokta 12, ara halde 8 var; yine de ayrı emir açılır.')).toBeTruthy();
+    const dugme = within(form).getByRole('button', { name: 'Emri oluştur' }) as HTMLButtonElement;
+    expect(dugme.disabled).toBe(false);
+    fireEvent.click(dugme);
+    await waitFor(() => expect(istekler.some((i) => i.yol === KOPYA)).toBe(true));
+    expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ cokKatmanli: true, stoktanDugumler: [], seviye: 1, ayriEmirDugumleri: ['0.1.1', '0.2.1'] });
+    expect(await screen.findByText('Ana emir ve 2 alt parça emri açıldı.')).toBeTruthy();
+  });
+
+  it('seviye değişince artık kesilmeyen seçim düşer, kalan korunur; Tüm katlarda liste yok ve gövdede seviye yok', async () => {
+    const istekler = ucKatKur(['rota.emre-kopyala', STOK_ISLEMI]);
+    yeniEmirAc();
+    const form = await formAc();
+    await seviyeAc(form, 'Seviye 1');
+    fireEvent.click(ayriKutu(form, 'YM-0014'));
+    fireEvent.click(ayriKutu(form, 'YM-0015'));
+    fireEvent.click(within(within(form).getByRole('group', { name: 'Patlatma seviyesi' })).getByRole('button', { name: 'Seviye 2' }));
+    expect(ayriKutu(form, 'YM-0015').checked).toBe(true);
+    expect(within(liste(form)).queryByRole('checkbox', { name: /^YM-0014 / })).toBeNull();
+    fireEvent.click(within(within(form).getByRole('group', { name: 'Patlatma seviyesi' })).getByRole('button', { name: 'Seviye 1' }));
+    expect(ayriKutu(form, 'YM-0014').checked).toBe(false);
+    expect(ayriKutu(form, 'YM-0015').checked).toBe(true);
+    fireEvent.click(within(within(form).getByRole('group', { name: 'Patlatma seviyesi' })).getByRole('button', { name: 'Tüm katlar' }));
+    expect(within(form).queryByRole('region', { name: 'Seçilen seviyenin altındaki parçalar' })).toBeNull();
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === KOPYA)).toBe(true));
+    const govde = istekler.find((i) => i.yol === KOPYA)?.govde;
+    expect(govde).toMatchObject({ cokKatmanli: true });
+    expect(govde).not.toHaveProperty('seviye');
+    expect(govde).not.toHaveProperty('ayriEmirDugumleri');
+  });
+
+  it('stok görme yetkisi yoksa stok sütunları "—" ve not; stok sorulmaz; seçim yine gövdeye gider', async () => {
+    const istekler = ucKatKur(['rota.emre-kopyala']);
+    yeniEmirAc();
+    const form = await formAc();
+    await seviyeAc(form, 'Seviye 1');
+    expect(within(liste(form)).getByText(/Stok görme yetkiniz yok/)).toBeTruthy();
+    expect(within(satir(form, 'YM-0014')).getAllByText('—')).toHaveLength(2);
+    expect(within(liste(form)).queryByText('Stok yetmiyor')).toBeNull();
+    expect(ayriKutu(form, 'YM-0015').disabled).toBe(false);
+    fireEvent.click(ayriKutu(form, 'YM-0015'));
+    expect(ayriKutu(form, 'YM-0015').checked).toBe(true);
+    fireEvent.click(within(form).getByRole('button', { name: 'Emri oluştur' }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === KOPYA)).toBe(true));
+    expect(istekler.find((i) => i.yol === KOPYA)?.govde).toMatchObject({ seviye: 1, ayriEmirDugumleri: ['0.1.1.1'] });
+    expect(istekler.some((i) => i.yol.startsWith('/stok/'))).toBe(false);
+  });
+
+  it('T10: üst parçalar stoktan seçilince seviyenin altında parça kalmaz ("Seviyenin altında parça yok")', async () => {
+    ucKatKur(['rota.emre-kopyala', STOK_ISLEMI]);
+    yeniEmirAc();
+    const form = await formAc();
+    await seviyeAc(form, 'Seviye 1');
+    fireEvent.click(ayriKutu(form, 'YM-0017'));
+    fireEvent.click(within(within(form).getByRole('group', { name: 'K1 karşılama' })).getByRole('button', { name: /Stoktan/ }));
+    fireEvent.click(within(within(form).getByRole('group', { name: 'K2 karşılama' })).getByRole('button', { name: /Stoktan/ }));
+    expect(within(liste(form)).getByText('Seviyenin altında parça yok.')).toBeTruthy();
+    expect(within(liste(form)).queryByRole('checkbox')).toBeNull();
   });
 });

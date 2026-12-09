@@ -888,6 +888,10 @@ export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   parcaRevizyonuDurumu: parcaRevizyonuDurumuSemasi.optional(),
   // 3809: fason adımının kontrol adımı (GKK ya da kaynağında muayene) tip eksikliğinden konamadıysa uyarı cümleleri; isteğe bağlı.
   kontrolUyarilari: z.array(z.string()).optional(),
+  // 4309 D2: seviyede patlatılan emrin kesilen parçası için açılan emir hangi emri, hangi düğümde besliyor (beslenen emir silindiyse emir
+  // null, düğüm iz olarak kalır; bağsız emirde null) ve bu emri besleyen alt parça emirleri. İsteğe bağlı; sunucu her ayrıntıda doldurur.
+  besleme: z.object({ emir: z.object({ id: z.number().int(), emirNo: z.string() }).nullable(), dugum: z.string() }).nullable().optional(),
+  altParcaEmirleri: z.array(z.object({ id: z.number().int(), emirNo: z.string(), durum: z.string(), dugum: z.string() })).optional(),
 });
 
 export const adimliListeCevabi = z.object({ emirler: z.array(adimliEmirOzeti) });
