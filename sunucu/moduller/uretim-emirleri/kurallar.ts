@@ -1852,6 +1852,16 @@ export function disKontrolArdili<T extends { id: number; sira: number; kontrolDi
   });
 }
 
+// 4298 (D4 e): dış kontrol parçayı çevirmez; dış kontrolün ardındaki adıma giden yarı parça, kontrolün tek öncülü fasonun statüsündedir.
+// Öncül dış kontrol değilse ya da tek öncülü fason değilse undefined (bugünkü kural: önceki adımın statüsü).
+export function disKontrolunFasonu<T extends { id: number; sira: number; kontrolDisi?: boolean; fasonFirmaId: number | null; fasonFirmasiz?: boolean;
+  onculler?: readonly { id: number }[] | null }>(adimlar: readonly T[], adim: T): T | undefined {
+  const o = adetOnculleri(adimlar, adim);
+  if (o.length !== 1 || o[0]!.kontrolDisi !== true) return undefined;
+  const f = adetOnculleri(adimlar, o[0]!);
+  return f.length === 1 && fasonMu(f[0]!) ? f[0] : undefined;
+}
+
 // 4298 (D4 d): 'rota' emirde fason adımına parça bir önceki fasonun TMI girişinden gelir. Adımın tek öncülü fason ya da GKK olmayan dış
 // kontrol (onun tek öncülü fason) ise o fason döner; GKK arada ise karar yolu (adimaGiren GKK kolu) geçerlidir, undefined.
 export function girisliFasonOnculu<T extends { id: number; sira: number; kontrolDisi?: boolean; fasonFirmaId: number | null; fasonFirmasiz?: boolean;

@@ -628,7 +628,8 @@ const malKabulSatirGirdisi = z.object({
   // karar bekliyor girer ve kararı GKK adımı verir. Konum verilirse karantina türündedir, verilmezse ilk karantina konumu.
   // 3708: kaynağında muayeneli fasonda (sonraki adım fason değil) dönüş yalnız adet ve hasar kontrolüyle girer: karantina ve GKK yok,
   // parça serbest girer; `hasarAdet` firmada hasarlı bulunan adettir (hurda gibi firmadan düşer). Diğer yolda girilmez.
-  fasonIsi: z.object({ isEmriId: kimlik, hasarAdet: z.number().int().min(0).max(1_000_000).optional() }).strict().optional(),
+  // 4298 (D4 f): dogrudanSevk, parçanın firmadan sonraki firmaya doğrudan gittiğini söyler: giriş ve çıkış birlikte yazılır.
+  fasonIsi: z.object({ isEmriId: kimlik, hasarAdet: z.number().int().min(0).max(1_000_000).optional(), dogrudanSevk: z.boolean().optional() }).strict().optional(),
   // 3712: hizmet siparişinin işlediği parçadan farklı kartın dönüşü, depocunun açık onayıyla kabul edilir; onay yoksa sunucu reddeder.
   farkliKartOnayi: z.boolean().optional(),
   // Parti sertifikası (#960): dosya önce `/dosyalar` ile yüklenir; mal kabul belgeyi açar ve satırın partisine bağlar.

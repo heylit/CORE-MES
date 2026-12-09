@@ -1369,6 +1369,11 @@ export function karantinaEngeli(kaynakTuru: KonumTuru, g: { cikisNedeni: string 
 }
 // 1205, 1206: fason işinden dönen parça GKK kararına kadar karantinada karar bekliyor durur; konum seçilirse karantina türündedir.
 // 4000: gönderim istasyonda parça yokken de yazılır (borç #440, 16.10); firmada parça yoksa depocuya hangisi olduğu söylenir.
+// 4298 (D4 f, madde 9): doğrudan sevk (giriş + sonraki firmaya çıkış tek işlem) iletileri.
+export const DOGRUDAN_SEVK_GKK = 'Arkasında GKK olan fason dönüşü önce kalite kararı bekler; sonraki firmaya gönderim karardan sonra ayrıca yazılır.';
+export const DOGRUDAN_SEVK_HEDEF_YOK = 'Doğrudan sevk için sonraki adım firması seçili bir fason olmalı (yeni kontrol modelli emirde).';
+export const DOGRUDAN_SEVK_GERI_ALMA = 'Bu giriş firmadan firmaya doğrudan sevkin parçası; geri alınırsa konum eksiye düşer. Önce sonraki firmaya çıkışı geri alın.';
+export const DOGRUDAN_SEVK_EKSIK = 'Girişin hepsi sonraki firmaya çıkarılamadı; doğrudan sevk yazılmadı.';
 export const FASON_DONUS_PARCA_GITMEDI = 'Bu işin gönderimi stoktan parça taşımadan yazılmış (gönderirken istasyonda parça yoktu); firmanın Yolda konumunda bu işin parçası yok. Dönüşten önce parça, fasona giden adımın statüsüyle firmanın Yolda konumunda olmalı: stoğa alıp oraya taşıyın; statüsü farklıysa statü değiştirme yetkisi olan kişi Stok Merkezi > malzeme sayfasında bakiye satırındaki "Statü değiştir" ile değiştirir.';
 export const FASON_DONUS_HEPSI_DONDU = 'Bu işin firmaya giden parçalarının hepsi döndü; firmada dönecek parça kalmadı.';
 export const FASON_DONUS_KARANTINA = 'Fason dönüşü karantina konumuna girer; GKK kararından sonra çıkar.';

@@ -9,7 +9,7 @@ import { malzemeOzeti, malzemeOzetleri } from '../../malzemeler/disari.ts';
 import { siparisFaturalari } from '../../finans/disari.ts';
 import { sevkIsiOzeti } from '../../sevkiyat/disari.ts';
 import {
-  binde, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
+  binde, DOGRUDAN_SEVK_GERI_ALMA, bindenMetin, dusumKarari, geriAlmaEngeli, partiEtiketi, statuDegisimiEngeli, stoklanirMi, partiSec, sayimFarki, sayimKarariEngeli, sayimOnayaGiderMi, tersYon, serbestMiktarEngeli,
   cikisKaliteKarari, kaliteDegisimiEngeli, kaliteKarariHareketiMi, karantinaEngeli, gozTamSayildiMi, eksiKaliteEngeli, statuKartEngeli, sevkTeslimIsi, faturaliSevkEngeli, sevkCikisEngeli,
   sktGecmisMi, SKT_GECMIS_ONAY_GEREKLI, sifirlamaKartEngeli,
 } from '../kurallar.ts';
@@ -493,6 +493,8 @@ export async function tersCevir(db: Db, kisiId: number, hareketId: number, eksiO
       { malzemeId: h.malzemeId, konumId: y.hedef, partiId: h.partiId, statuId: hs, kaliteDurumu: hq });
     if (y.kaynak !== null) {
       const b = await sorgular.bakiyeKilitle(db, h.malzemeId, y.kaynak, h.partiId, ks, kq);
+      // 4298 g: doğrudan sevk girişinin geri alınması eksi onayıyla da geçmez; çıkışı duran girişi silmek parçayı iki yerde sayar.
+      if (await sorgular.dogrudanSevkMi(db, h.id) && binde(b?.miktar ?? '0') < binde(h.miktar)) throw cakisma(DOGRUDAN_SEVK_GERI_ALMA);
       onayliEksi = dusumDenetle(b?.miktar ?? '0', h.miktar, eksiOnay);
     }
     const id = await sorgular.hareketYaz(db, hareket({

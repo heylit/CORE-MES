@@ -199,7 +199,7 @@ describe('2874 firmasız fason iş emri (gerçek PostgreSQL)', () => {
     const modeli = await o().sahip.tek<{ k: string }>('SELECT kontrol_modeli AS k FROM uretim_emri WHERE id = $1', [id]);
     assert.equal(modeli?.k, 'rota');
     const varsayilan = await o().sahip.tek<{ d: string }>(
-      "SELECT column_default AS d FROM information_schema.columns WHERE table_name = 'uretim_emri' AND column_name = 'kontrol_modeli'");
+      "SELECT column_default AS d FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'uretim_emri' AND column_name = 'kontrol_modeli'");
     assert.match(varsayilan?.d ?? '', /'eski'/, 'var olan emir eski kalır');
     await assert.rejects(o().sahip.sorgu("UPDATE uretim_emri SET kontrol_modeli = 'yeni' WHERE id = $1", [id]), /uretim_emri_kontrol_modeli_degeri/);
     const bayrak = await o().sahip.tek<{ k: boolean }>('SELECT kontrol_disi AS k FROM uretim_emirleri_is_emri WHERE id = $1', [ic]);
