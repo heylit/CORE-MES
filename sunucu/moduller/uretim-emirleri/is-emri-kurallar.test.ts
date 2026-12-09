@@ -459,6 +459,10 @@ test('4282 üst kaydın kapanışı: açık parti varken kapanmaz; biri bittiyse
   // Kardeşine katılıp kapanan parti sayılmaz; kalan açıkken üst kayıt da açık kalır.
   assert.equal(ustKaydinKapanisi([p('bitti', null, null, true), p('basladi')]), null);
   assert.deepEqual(ustKaydinKapanisi([p('bitti', null, null, true), p('iptal')]), { durum: 'iptal' });
+  // Risk 1: karar durumdandır; anı boş biten parti iptal sayılmaz. Başlaması boşsa en erken bitiş, hepsi boşsa yazan anı kullanır.
+  assert.deepEqual(ustKaydinKapanisi([p('bitti', null, '2031-01-01T09:00:00Z'), p('iptal')]), { durum: 'bitti', baslama: '2031-01-01T09:00:00Z', bitis: '2031-01-01T09:00:00Z' });
+  assert.deepEqual(ustKaydinKapanisi([p('bitti'), p('bitti', '2031-01-01T08:00:00Z', null)]), { durum: 'bitti', baslama: '2031-01-01T08:00:00Z', bitis: null });
+  assert.deepEqual(ustKaydinKapanisi([p('bitti'), p('iptal')]), { durum: 'bitti', baslama: null, bitis: null });
 });
 
 test('4282 üst kaydın görünen durumu: planlıyken partisi başladıysa Başladı; başka durum olduğu gibi', () => {

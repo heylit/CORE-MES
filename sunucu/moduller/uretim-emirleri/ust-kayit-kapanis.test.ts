@@ -16,6 +16,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { acikIsEmirleri, emirBaslat, emirBitir, uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { arsiveAl } from './arsiv.ts';
+import { hataliKaydet } from './hatali-parca.ts';
 import { adimliAyrinti, adimliIptal, emirDilimi } from './is-emri-servis.ts';
 import { DAGITIM_ACIK_KOL } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -118,6 +119,7 @@ describe('4282 üst kayıt: kapanış, görünen durum, birleşme, sipariş aded
       "INSERT INTO projeler_proje (kod, ad, olusturan_id) VALUES ('UE.USTKK', 'Deneme proje', $1) RETURNING id", [yoneticiId]))!.id;
     await kisiEkle('planlama', 'planlama_proje');
     await kisiEkle('operator', 'operator');
+    await ortam.sahip.sorgu("INSERT INTO hurda_nedeni (kod, ad, sira) VALUES ('UKK-HN', 'Deneme hatası', 900)");
     tipId = (await ortam.sahip.tek<{ id: number }>("INSERT INTO istasyonlar_operasyon_tipi (kod, ad, grup) VALUES ('UKK-T', 'Deneme tipi', 'TAL') RETURNING id"))!.id;
     await ortam.sahip.sorgu("INSERT INTO malzeme_katalog_kod_sirasi (onek, son_sira) VALUES ('UKK-DNM-', 0) ON CONFLICT (onek) DO NOTHING");
     urunNo = (await ortam.sahip.tek<{ no: number }>(
@@ -229,5 +231,41 @@ describe('4282 üst kayıt: kapanış, görünen durum, birleşme, sipariş aded
     assert.equal(await adet(), '30', 'eski bölme (6 + 4) ve dağıtım (0 + 10 + 10)');
     await tx((db) => adimliIptal(db, kim('planlama'), c.govde.altEmirIdleri[0]!));
     assert.equal(await adet(), '20', 'iptal edilen parti sayılmaz');
+  });
+
+  test('Risk p5: dağıtılmış emrin partisinden kol ayrılıp katılınca ve hatalı parça kolu açılınca sipariş satırının açık adedi değişmez', async () => {
+    const firma = (await o().sahip.tek<{ id: number }>("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('Deneme Müşteri 2', 'musteri', $1) RETURNING id", [yoneticiId]))!.id;
+    const sp = (await o().sahip.tek<{ id: number }>(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id)
+       VALUES ('UKK-SP-2', 'taslak', $1, DATE '2026-01-02', DATE '2026-02-02', 20, $2) RETURNING id`, [firma, yoneticiId]))!.id;
+    const satirId = (await o().sahip.tek<{ id: number }>(
+      'INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 20, 5) RETURNING id', [sp, urunNo]))!.id;
+    const adet = async (): Promise<string | undefined> => (await tx((db) => s.satirlarinAcikAdetleri(db, [satirId])))[0]?.adet;
+    const id = await ac(20, 3);
+    await o().sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $1 WHERE id = $2', [satirId, id]);
+    const c = await dagit(id, [10, 10]);
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const [x1, x2] = c.govde.altEmirIdleri as [number, number];
+    assert.equal(await adet(), '20', 'dağıtım');
+    const ilkAdimId = async (e: number, sira: number) => (await o().sahip.tek<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND sira = $2', [e, sira]))!.id;
+    // Planlı birleşmeli kol (UE-PB6c): birinci adımdan sonra 4 adet ayrılır, 3. adımda partiye katılır.
+    await tx((db) => emirBaslat(db, op(), x1, undefined, '2026-01-09T07:00:00Z'));
+    await tx((db) => emirBitir(db, op(), x1, 10, '2026-01-09T08:00:00Z'));
+    const kol = await istek<{ altEmirId: number }>('planlama', 'POST', `/adimli-emirler/${x1}/bol`, { surum: (await satir(x1)).surum, adimSira: 2, adet: 4, birlesmeOpNo: 30 });
+    assert.equal(kol.durum, 200, JSON.stringify(kol.govde));
+    assert.equal(await adet(), '20', 'kol ayrıldı');
+    // Kolun adımı bölünen adımın tezgahında yürür (plan atamasının yerine).
+    await o().sahip.sorgu(
+      `UPDATE uretim_emirleri_is_emri k SET istasyon_id = p.istasyon_id, makine_id = p.makine_id FROM uretim_emirleri_is_emri p
+        WHERE k.uretim_emri_id = $1 AND p.uretim_emri_id = $2 AND p.sira = 2`, [kol.govde.altEmirId, x1]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET istasyon_id = (SELECT istasyon_id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND sira = 2) WHERE id = $2', [x1, kol.govde.altEmirId]);
+    await uretir(kol.govde.altEmirId, 4, '2026-01-09T09:00:00Z', '2026-01-09T10:00:00Z');
+    assert.equal((await satir(kol.govde.altEmirId)).durum === 'basladi' || (await satir(kol.govde.altEmirId)).durum === 'planli', false, 'kol kapandı');
+    assert.equal(await adet(), '20', 'kol katıldı');
+    // Hatalı parça kolu: çalışan adımda 2 adet hatalı; kalite kararı için kola ayrılır.
+    await tx((db) => emirBaslat(db, op(), x2, undefined, '2026-01-09T11:00:00Z'));
+    const h = await tx(async (db) => hataliKaydet(db, op().id, x2, { isEmriId: await ilkAdimId(x2, 1), hurdaNedeniKodu: 'UKK-HN', adet: 2, aciklama: null }));
+    assert.notEqual(h.hedefEmir.id, x2, 'hatalı parça kolu açıldı');
+    assert.equal(await adet(), '20', 'hatalı parça kolu');
   });
 });

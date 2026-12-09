@@ -15,10 +15,13 @@ export interface SiparisEmriSatiri {
   acilisKaynagi: 'siparis_onayi' | null;
   rotaBekliyor: boolean;
   surum: number;
+  // 4282: açık alt emri (partisi ya da kolu) var.
+  altVar: boolean;
 }
 const SECIM = `e.id, e.emir_no AS "emirNo", e.durum, e.arsiv, e.malzeme_no AS "malzemeNo", e.emir_turu AS "emirTuru",
   e.siparis_satiri_id AS "siparisSatiriId", e.siparis_parti_id AS "siparisPartiId", e.proje_id AS "projeId",
-  e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor", e.surum`;
+  e.acilis_kaynagi AS "acilisKaynagi", e.rota_bekliyor AS "rotaBekliyor", e.surum,
+  EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id AND a.durum IN ('taslak', 'planli', 'basladi')) AS "altVar"`;
 
 // Kaleme bağlı bütün emirler (bölünmüş partinin alt emri dahil değil: alt emir üst emrin kalemini taşımaz) ve projede kalemden çözülmüş
 // kendiliğinden açılmış emirler. İptal edilmiş emir de döner; çağıran süzer.

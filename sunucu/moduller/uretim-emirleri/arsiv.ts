@@ -8,6 +8,7 @@ import { EMIR_YOK, acikEmirIhlali, arsivIhlali, arsivUyarilari } from './kuralla
 import { kararSayaclari } from './servis.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
+import { ustuOnceKilitle } from './is-emri-servis.ts';
 import { acikCalismalar, enIleriSaglam, fasondaKalanlar } from './sorgular/arsiv/sorgular.ts';
 import type { UstEmirSatiri } from './sorgular.ts';
 
@@ -58,6 +59,8 @@ export async function arsivOnizleme(db: Db, id: number): Promise<ArsivOnizlemeCe
 // Tek transaction (uç): açık kullanım ve katılım "duraklat" ile kapanır (duruş sayılmaz, terminalden düşer), sayım ve tüketim kalır;
 // emir iptal olur ve iptal olayı yayılır (stok rezerveyi kaldırır, açık depo isteklerini iptal eder); kapanış açılır.
 export async function arsiveAl(db: Db, kullanici: Kullanici, id: number, surum: number): Promise<void> {
+  // 4282: partinin arşivi üst kaydı kapatabilir; kilit sırası öteki kapanış yollarıyla aynı (önce üst kayıt).
+  await ustuOnceKilitle(db, id);
   const e = await ustEmir(db, id, true);
   if (e.surum !== surum) throw eskiSurum();
   const { engel, hataliKollari } = await durum(db, e);
