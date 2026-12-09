@@ -116,6 +116,9 @@ export { belgeGenelGiderOranlari } from './servis.ts';
 // 2614 1/2 a: İdari İşler talebi satın alma talebine çevrilir (kalemsiz taslak; açan çeviren, talep eden idari talebi açan). Yetkiyi kendi
 // içinde denetler (satin-alma.talep-ac ya da yaz; 403); ikinci çevirme 409. Çağıranın işlemini kullanır. İdari ekran bağı ikinci işlevle okur.
 export { idariTalepSatinAlmalari, idariTaleptenTalepAc } from './servis.ts';
+// 4268: Logo'dan talep alma (logo modülü çağırır).
+export { LOGODAN_TALEP_ILETILERI, logodanTalepAc, logoKaydinaBagliTalepler, logoTalepKartReddleri } from './servis.ts';
+export type { LogodanTalep } from './servis.ts';
 export type { IdaridenTalep } from './servis.ts';
 
 // Plan: fason süresi tahmini (sorgularla aynı sırada, takvim günü); veri yoksa null. Yetki denetlemez, yalnız okur.
@@ -222,3 +225,8 @@ export { FIYAT_GOREN_ISLEMLER } from './kurallar.ts';
 // 3405-1 a: kademeli uyarı kaynakları (onay bekleyen, siparişi verilmeyen, cevapsız teklif, teslim); bağ kablolamadadır.
 export { satinAlmaKademeOkuyucusu } from './servis.ts';
 export type { SatinAlmaKademeKaynagi } from './servis.ts';
+// 4217 D2b: sipariş grubunun tek Logo fişi (kuyruk ve sonuç; yalnız logo modülü çağırır) ve grup kurarken Logo giden izi (kablolama).
+export { logoyaGidecekSiparisGruplari, siparisGrubuLogoSonucu } from './servis.ts';
+// 4217 D2b-2: Logo'daki grubun ayrılması (fiş iptali kuyruğu ve sonucu; yalnız logo modülü çağırır).
+export { logoyaIptalGidecekSiparisGruplari, siparisGrubuLogoIptalSonucu } from './servis.ts';
+export const siparisLogoIzCozucusu = (cozucu: servis.SiparisLogoIzCozucusu): void => servis.siparisLogoIzCozucusuKaydet(cozucu);

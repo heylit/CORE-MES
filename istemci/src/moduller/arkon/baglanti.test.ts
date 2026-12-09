@@ -470,13 +470,13 @@ describe('Arkon CORE\'da yalnız izinli sayfaya götürür', () => {
     return pencere as unknown as { __tmiGit: (hedef: string) => boolean } & Window;
   };
 
-  it('emir açma hedefi Rota > Üretim emirleri sayfasını açar ve Arkon taraf için true döner', () => {
+  it('emir açma hedefi Üretim Emirleri\'nde yeni emir penceresini açar (4287 a) ve Arkon taraf için true döner', () => {
     const git = vi.fn();
     const pencere = pencereKur(git);
     expect(pencere.__tmiGit('emir-ac')).toBe(true);
     expect(tmiyeGit('emir-ac', pencere)).toBe(true);
     expect(git.mock.calls).toEqual([[TMI_HEDEFLERI['emir-ac']], [TMI_HEDEFLERI['emir-ac']]]);
-    expect(TMI_HEDEFLERI['emir-ac']).toBe('/recete-rota');
+    expect(TMI_HEDEFLERI['emir-ac']).toBe('/uretim-emirleri?yeni=1');
   });
 
   it('listede olmayan hedef, yol ve nesne özelliği açılmaz; gezinme verilmemişse false', () => {

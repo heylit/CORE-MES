@@ -27,7 +27,7 @@ interface MaddeBilgisi<K extends HazirlikMaddesi = HazirlikMaddesi> {
   ad: string; kisa: string; sahip: string; not?: string; git: { yol: string; islem: string; ad: string } | null; uyarir: K extends Uyaran ? true : false;
 }
 export const MADDE: { [K in HazirlikMaddesi]: MaddeBilgisi<K> } = {
-  cnc: { ad: 'CNC kurulumu', kisa: 'CNC', sahip: 'CNC Kurulum', git: { yol: '/cnc-kurulum', islem: 'sayfa.cnc-kurulum', ad: "CNC Kurulum'da aç" }, uyarir: false },
+  cnc: { ad: 'NC program', kisa: 'NC', sahip: 'CNC Kurulum', git: { yol: '/cnc-kurulum', islem: 'sayfa.cnc-kurulum', ad: "CNC Kurulum'da aç" }, uyarir: false },
   cizim: { ad: 'Çizim revizyonu', kisa: 'Çizim', sahip: 'Kalite Merkezi', git: { yol: '/kalite-merkezi', islem: 'sayfa.kalite-merkezi', ad: 'Çizimi aç' }, uyarir: false },
   rota: { ad: 'Rota yürürlükte', kisa: 'Rota', sahip: 'Reçete ve Rota', git: { yol: '/recete-rota', islem: 'sayfa.recete-rota', ad: "Reçete ve Rota'da aç" }, uyarir: true },
   malzeme: { ad: 'Malzeme (girdi stoğu)', kisa: 'Malzeme', sahip: 'Stok Merkezi', git: { yol: '/stok', islem: 'sayfa.stok', ad: "Stok Merkezi'nde aç" }, uyarir: true },

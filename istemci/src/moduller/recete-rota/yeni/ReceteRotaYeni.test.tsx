@@ -32,9 +32,9 @@ describe('plan şeridi yalnız planı yazana (RR-9)', () => {
   it('plan.yaz olmayan rol şeridi ve Planlama bağını görmez; plan.yaz olan görür', async () => {
     const durum = { ...ornekDurum(), planCanli: { planSurumu: 3, sonCanliyaAlma: null, planlanacak: [], kuyruklar: [] } };
     const istekler = sunucuKur(OKUYAN, { durum });
-    rrAc();
+    rrAc('/recete-rota/schema');
     await durumOkundu(istekler);
-    await acikBolum('Üretim emirleri');
+    await acikBolum('Ürün ve rotalar');
     expect(screen.queryByRole('status', { name: 'Plan durumu' })).toBeNull();
     cleanup();
     const ikinci = sunucuKur(PLANCI, { durum });
@@ -53,9 +53,9 @@ describe('sekme tablosu', () => {
     expect(new Set(Object.values(EKRANLAR).map((e) => e.parca))).toEqual(new Set(['R1', 'R2', 'R3']));
   });
 
-  it('sekme menü maddesinin adresinde açılır (541); kök adres Üretim emirleridir, Planlama ve eski adres sekme değildir', () => {
-    expect(sekmeBul('/recete-rota')?.anahtar).toBe('orders');
-    expect(sekmeBul('/recete-rota/')?.anahtar).toBe('orders');
+  it('sekme menü maddesinin adresinde açılır (541); kök adres bölüm değildir (4287 a), Planlama ve eski adres sekme değildir', () => {
+    expect(sekmeBul('/recete-rota')).toBeUndefined();
+    expect(sekmeBul('/recete-rota/schema/')?.anahtar).toBe('schema');
     expect(sekmeBul('/recete-rota/orders')).toBeUndefined();
     expect(sekmeBul('/recete-rota/plan')).toBeUndefined();
     expect(sekmeBul('/recete-rota/res')?.anahtar).toBe('res');
@@ -66,8 +66,8 @@ describe('sekme tablosu', () => {
 describe('yeni Reçete ve Rota ekranı: yetki', () => {
   it('eski adresine geçti (541): yeni ekran kapısı olmayan, Reçete ve Rota sayfasını gören kişi de açar', async () => {
     const istekler = sunucuKur(KAPISIZ);
-    rrAc();
-    await acikBolum('Üretim emirleri');
+    rrAc('/recete-rota/schema');
+    await acikBolum('Ürün ve rotalar');
     await durumOkundu(istekler);
     expect(screen.queryByText(YENI_EKRAN_ILETISI)).toBeNull();
   });
@@ -87,12 +87,12 @@ describe('yeni Reçete ve Rota ekranı: yetki', () => {
 });
 
 describe('yeni Reçete ve Rota ekranı: gezinme ve veri', () => {
-  it('kök adres Üretim emirleriyle açılır; kendi sekme şeridi yoktur (553 1 a); durum tek uçtan okunur ve parça çizilir', async () => {
+  it('kök adres Ürün ve rotalar\'a yönlenir (4287 a); kendi sekme şeridi yoktur (553 1 a); durum tek uçtan okunur ve parça çizilir', async () => {
     const istekler = sunucuKur(OKUYAN);
     rrAc();
-    const bolge = await acikBolum('Üretim emirleri');
+    const bolge = await acikBolum('Ürün ve rotalar');
     await durumOkundu(istekler);
-    await parcaCizildi(bolge, 'R3');
+    await parcaCizildi(bolge, 'R1');
     expect(screen.queryByRole('tablist', { name: 'Reçete ve Rota bölümleri' })).toBeNull();
     // Okuma yalnız GET'tir; rota yazamayan için kart taslağı açılmaz, kayıt belgesine yazılmaz.
     expect(istekler.filter((i) => i.yontem !== 'GET')).toEqual([]);
@@ -100,11 +100,11 @@ describe('yeni Reçete ve Rota ekranı: gezinme ve veri', () => {
 
   it('şeritte madde seçilince bölüm değişir; veri yeniden okunmaz', async () => {
     const istekler = sunucuKur(OKUYAN);
-    rrAc();
-    await parcaCizildi(await acikBolum('Üretim emirleri'), 'R3');
-    const okuma = istekler.filter((i) => i.yol === '/plan/planlama-kaynagi').length;
-    seritteSec('Ürün ve rotalar');
+    rrAc('/recete-rota/schema');
     await parcaCizildi(await acikBolum('Ürün ve rotalar'), 'R1');
+    const okuma = istekler.filter((i) => i.yol === '/plan/planlama-kaynagi').length;
+    seritteSec('Süreler');
+    await parcaCizildi(await acikBolum('Süreler'), 'R2');
     seritteSec('Kaynaklar');
     await parcaCizildi(await acikBolum('Kaynaklar'), 'R2');
     expect(istekler.filter((i) => i.yol === '/plan/planlama-kaynagi')).toHaveLength(okuma);
@@ -112,8 +112,8 @@ describe('yeni Reçete ve Rota ekranı: gezinme ve veri', () => {
 
   it('1395 a: rota yazabilenin ekranı açılışta yazma yapmaz, yalnız okur', async () => {
     const istekler = sunucuKur(YONETICI);
-    rrAc();
-    await parcaCizildi(await acikBolum('Üretim emirleri'), 'R3');
+    rrAc('/recete-rota/schema');
+    await parcaCizildi(await acikBolum('Ürün ve rotalar'), 'R1');
     expect(istekler.filter((i) => i.yontem !== 'GET')).toEqual([]);
   });
 
@@ -128,8 +128,8 @@ describe('yeni Reçete ve Rota ekranı: gezinme ve veri', () => {
 
   it('plan motorunun yerleşimi okunamazsa uyarı satırı çıkar, bölüm yine açılır', async () => {
     sunucuKur(OKUYAN, { motorYok: true });
-    rrAc();
-    await parcaCizildi(await acikBolum('Üretim emirleri'), 'R3');
+    rrAc('/recete-rota/schema');
+    await parcaCizildi(await acikBolum('Ürün ve rotalar'), 'R1');
     await screen.findByText(MOTOR_OKUNAMADI);
   });
 });
@@ -161,23 +161,21 @@ describe('yeni Reçete ve Rota ekranı: bölüm başı ve sekme sayıları (805 
 
   it('veri gelince sekme sayıları kabuğa yazılır', async () => {
     const istekler = sunucuKur(OKUYAN);
-    rrAc();
+    rrAc('/recete-rota/schema');
     await durumOkundu(istekler);
-    await waitFor(() => expect(sayacYazici.yaz).toHaveBeenCalledWith({ orders: 0, stock: 0, schema: 0, items: 1 }));
+    await waitFor(() => expect(sayacYazici.yaz).toHaveBeenCalledWith({ stock: 0, schema: 0, items: 1 }));
   });
 
   it('sayılar eski ekranın kuralıyladır; okunamayan dilimin sayısı null, boş stok ya da minimum sayılmaz', () => {
     const d = ornekDurum();
     const kalem = d.items![0]!;
-    const emir = d.emirler!.orders[0]!;
     const rev = (status: 'taslak' | 'onay' | 'onayli') => ({ id: status, itemId: '11', no: 'A', status }) as unknown as NonNullable<typeof d.routeRevs>[number];
     expect(menuSayaclari({
       ...d,
       items: [{ ...kalem, stock: 1, min: 5 }, { ...kalem, id: '12', stock: null, min: 5 }, { ...kalem, id: '13', stock: 9, min: 5 }, { ...kalem, id: '14', stock: 0, min: null }],
-      emirler: { ...d.emirler!, orders: [emir, { ...emir, id: '62', status: 'serbest' }, { ...emir, id: '63', status: 'uretimde' }, { ...emir, id: '64', status: 'tamam' }] },
       routeRevs: [rev('taslak'), rev('taslak'), rev('onayli')],
-    })).toEqual({ orders: 2, stock: 1, schema: 2, items: 4 });
+    })).toEqual({ stock: 1, schema: 2, items: 4 });
     expect(menuSayaclari({ ...d, routeRevs: [rev('taslak'), rev('onay')] }).schema).toBe(1);
-    expect(menuSayaclari({ ...d, items: null, routeRevs: null, emirler: null })).toEqual({ orders: null, stock: null, schema: null, items: null });
+    expect(menuSayaclari({ ...d, items: null, routeRevs: null })).toEqual({ stock: null, schema: null, items: null });
   });
 });

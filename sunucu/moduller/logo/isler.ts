@@ -6,7 +6,7 @@ import type { AyarAnahtari } from '#paylasilan/ayarlar.ts';
 import type { IsBekliyor, IsTanimi } from '#cekirdek/zamanlayici.ts';
 import { logoyaGuncellemeGidecekMalzemeler, logoyaPasifGidecekMalzemeler, malzemeLogoGuncellemeSonucu, malzemeLogoPasifSonucu } from '../malzemeler/disari.ts';
 import {
-  karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaIptalGidecekSiparisler,
+  karsilamaLogoSonucu, logoyaGidecekKarsilamalar, logoyaGidecekSiparisGruplari, logoyaIptalGidecekSiparisGruplari, siparisGrubuLogoIptalSonucu, siparisGrubuLogoSonucu, logoyaGidecekSiparisler, logoyaGidecekTalepler, logoyaGuncellemeGidecekSiparisler, logoyaIptalGidecekSiparisler,
   logoyaBekletmeGidecekSiparisler, logoyaKapatmaGidecekSiparisler, siparisLogoBekletmeSonucu, siparisLogoGuncellemeSonucu, siparisLogoIptalSonucu, siparisLogoKapatmaSonucu, siparisLogoSonucu, talepLogoSonucu,
   talepLogoyaGonderilmeyecek,
 } from '../satin-alma/disari.ts';
@@ -80,7 +80,7 @@ function beklemeyeCevir(sonuc: TurSonucu): IsBekliyor | undefined {
       return isBekliyor(sonuc.ileti);
     case 'proje': case 'proje-niyet':
       return undefined;
-    case 'bos': case 'gonderim': case 'guncelleme': case 'pasif': case 'pasif-niyet': case 'iptal': case 'kapatma': case 'bekletme': case 'karsilama': case 'liste':
+    case 'bos': case 'gonderim': case 'grup-gonderim': case 'guncelleme': case 'pasif': case 'pasif-niyet': case 'iptal': case 'grup-iptal': case 'kapatma': case 'bekletme': case 'karsilama': case 'liste':
     case 'malzeme-fisi-niyet': case 'malzeme-fisi': case 'irsaliye-niyet': case 'irsaliye': case 'niyet': case 'okuma': case 'siparisler-siparisi-niyet':
     case 'siparisler-siparisi': case 'siparisler-teklifi-niyet': case 'siparisler-teklifi': case 'talep-niyet':
     case 'talep': case 'dis-duzeltme':
@@ -234,6 +234,10 @@ export const isler = [
     talepGonderilmeyecek: talepLogoyaGonderilmeyecek,
     karsilamaGidecekler: logoyaGidecekKarsilamalar,
     karsilamaSonucu: karsilamaLogoSonucu,
+    grupGidecekler: logoyaGidecekSiparisGruplari,
+    grupSonucu: siparisGrubuLogoSonucu,
+    grupIptalGidecekler: logoyaIptalGidecekSiparisGruplari,
+    grupIptalSonucu: siparisGrubuLogoIptalSonucu,
   }),
   satisIsi({
     teklifGidecekler: logoyaGidecekSatisTeklifleri,
@@ -292,6 +296,9 @@ export const logodanBelgeIcerigi = (vt: TxAcan, tur: LogoBelgeIcerikTuru, ref: n
 export const logodanAlmaOkuyucusu = (kopru: KopruIstemcisi | null = ortamKoprusu) => ({
   ara: (vt: TxAcan, q: string): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, kopru, 'satis-siparisi', q, true)),
   icerik: (vt: TxAcan, no: string) => sirali(() => satisSiparisiIcerigiOku(vt, kopru, no, true)),
+  // 4268: Satın alma > Talepler > Logo'dan al; talep fişi araması ve içeriği (tutarsız: talepte fiyat yok).
+  araTalep: (vt: TxAcan, q: string): Promise<LogoBelgeAramaCevabi> => sirali(() => logoBelgeAra(vt, kopru, 'talep', q, false)),
+  talepIcerigi: (vt: TxAcan, ref: number): Promise<LogoBelgeIcerigiCevabi> => sirali(() => belgeIcerigiOku(vt, kopru, 'talep', ref, false)),
   // Projeler > Logo'dan al: kişi verilirse arama hatırlanır (bağlama bu kişinin son aramasını ister).
   araProje: (vt: TxAcan, q: string, a: { kisiId?: number; belge?: number } = {}): Promise<LogoBelgeAramaCevabi> =>
     sirali(() => logoBelgeAra(vt, kopru, 'proje', q, false, a)),

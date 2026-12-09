@@ -38,6 +38,8 @@ describe('hizliIsleriTopla', () => {
 
   it('depodaki modul olaylarinin hepsi gecerli bir sayfaya ya da menu maddesine gider', () => {
     expect(hizliIsler.length).toBeGreaterThan(0);
+    // 4287 a: emir Reçete ve Rota'da açılmaz; olay Üretim Emirleri sayfasına gider.
+    expect(hizliIsler.find((x) => x.anahtar === 'uretim-emri-ac')?.yol).toBe('/uretim-emirleri');
   });
 });
 

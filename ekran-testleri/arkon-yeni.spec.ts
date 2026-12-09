@@ -421,7 +421,7 @@ test.describe('A1 Operatör', () => {
               await page.mouse.down();
               await page.waitForTimeout(1600);
               await page.mouse.up();
-              await page.getByRole('button', { name: 'Yine de bitir' }).click();
+              // 4213-3: hedefe ulaşmadan bitirme varsayılanı Direkt geç; pencere sorulmaz.
               await expect(page.getByText('İş emri tamamlandı')).toBeVisible();
               await page.keyboard.press('Escape');
               await expect(grup.getByRole('button', { name: /Sıradaki İş/ })).toBeVisible();
@@ -626,11 +626,11 @@ test.describe('541 Üretim Hazırlık ve Üretim Terminali eski adreste', () => 
 
   test.describe('operatör', () => {
     test.use({ hesap: 'ornek.operator1' });
-    test('/uretim-terminali yeni ekrandır, tek maddelik şerit durur (genişte terminal şeridi üst çubukta, 2052-1 a); görünüm geçişi yoktur', async ({ page, ag, ac }) => {
+    test('/uretim-terminali yeni ekrandır; terminal şeridi her genişlikte üst çubukta (2052-1 a, 4294), tek maddelik şerit çizilmez; görünüm geçişi yoktur', async ({ page, ag, ac }) => {
       await ac('/uretim-terminali');
       await expect(page.getByRole('region', { name: 'Üretim Terminali' })).toBeVisible();
       await expect(page.locator('iframe')).toHaveCount(0);
-      await tekSerit(page, 'Üretim Terminali', { genislik: 900, serit: '.tc-ay1-ust' });
+      await tekSerit(page, 'Üretim Terminali', { genislik: 0, serit: ':is(.tc-ay1-ust, .tc-ay1-mobil-ust)' });
       await page.getByRole('button', { name: 'Hesap' }).click();
       await expect(page.getByRole('menuitem').first()).toBeVisible();
       await expect(page.getByRole('menuitem', { name: /görünüm$/ })).toHaveCount(0);

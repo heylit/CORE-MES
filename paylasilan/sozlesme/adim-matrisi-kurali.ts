@@ -7,6 +7,8 @@ import type { AdimStatusu, ElleYazilanStatu, EmirDurumu } from './uretim-emirler
 export const TOPLU_EN_COK_KALEM = 100;
 export const TOPLU_EK_ONAY_ESIGI = 50;
 export const ADIM_NOTU_EN_COK = 500;
+// 4293: emir başına son durum notunun en çok uzunluğu.
+export const SON_DURUM_EN_COK = 300;
 
 // Sistem statüsü terminalde canlı çalışmayı söyleyen adımlar: elle statü operatörün ekranında canlı durumu örter (Arayüz Y4).
 export const CALISAN_STATULER = ['uretimde', 'duraklatildi', 'durdu'] as const satisfies readonly AdimStatusu[];

@@ -1,17 +1,19 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
-import { HAZIRLIK_MADDELERI, OPERASYONA_OZGU_MADDELER, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import {
+  HAZIRLIK_MADDELERI, OPERASYONA_OZGU_MADDELER, type TerminalEtkisi, YALNIZ_GORUNUM_MADDELERI, hazirlikKurulumEtkisi, hazirlikUyarirMi,
+} from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { makineDurumlari, makineler } from '../istasyonlar/disari.ts';
 import type { HazirlikCevabi, HazirlikMaddesi, HazirlikMuafiyetiGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import { kisiAdlari } from '../kisiler/disari.ts';
-import { hazirlikGerekmezleri } from '../projeler/disari.ts';
+import { hazirlikGerekmezleri, hazirlikGorevleri } from '../projeler/disari.ts';
 import type { BaslatmaOlayi } from './baslatma-denetimi.ts';
 import {
   EMIR_YOK, MUAF_IS_EMRI_YOK, MUAF_KAPALI_EMIR, MUAF_MADDE_YOK, MUAF_TUTULUR, MUAF_ZATEN, hazirlikEngeli, hazirlikHali, hazirlikUyarisi, acikElleEksikler, acikOnaylar, elleEksikNedeni,
   makineHazirligi, onayGecerliMi, talimatHazirligi,
 } from './kurallar.ts';
-import type { HazirlikBilgisi, HazirlikHali } from './kurallar.ts';
+import type { HazirlikBilgisi, HazirlikHali, UyarirMi } from './kurallar.ts';
 import { sablonGerekmezMaddeleri } from './hazirlik-sablonu.ts';
 import { IS_EMRI_DUZEYI, durduranMaddeKodlari, kapaliSistemMaddeleri } from './hazirlik-maddeleri.ts';
 import * as s from './sorgular.ts';
@@ -76,10 +78,11 @@ async function maddeler(
   const onay = await elleOnaylar(db, isEmirleri);
   const eksik = await elleEksikler(db, isEmirleri);
   const kapali = await kapaliSistemMaddeleri(db);
+  const uyarir = await maddeUyarirMi(db);
   // 3740: müdürün şablonda gerekçeyle kapattığı durduran madde o türün adımını başlatmayı engellemez (görünümle aynı kaynak).
   const sablonda = isEmriId === null ? undefined : (await sablonGerekmezMaddeleri(db, [isEmriId])).get(isEmriId);
   for (const m of HAZIRLIK_MADDELERI) {
-    if (isEmriId !== null && ((baslatmada === 'durduran') === hazirlikUyarirMi(m) || BASLATMADA_SORULMAZ.has(m) || sablonda?.has(m) === true)) continue;
+    if (isEmriId !== null && ((baslatmada === 'durduran') === uyarir(m) || BASLATMADA_SORULMAZ.has(m) || sablonda?.has(m) === true)) continue;
     if (kapali.has(m)) { sonuc.set(m, 'gerekmez'); continue; }
     const c = cozuculer.get(m);
     if (!IS_EMRI_DUZEYI.has(m)) {
@@ -98,27 +101,73 @@ async function maddeler(
 // 3322 (Risk K1, K5): elle "hazır değil" durduran madde önce sorulur; engel kimin koyduğunu ve nereden kalkacağını söyler. Çözücü kayıtlı
 // olmasa da geçerlidir (elle durdurma çözücüden bağımsızdır).
 export async function hazirlikDenetimi(db: Db, olay: BaslatmaOlayi): Promise<string | null> {
+  return (await hazirlikEngelBilgisi(db, olay))?.metin ?? null;
+}
+
+// 4273 (karar 07.12 madde 1, 3): maddenin başlatmadaki etkisi madde tablosundadır. Uyaran kod maddesi Uyarır iken bugünkü gibi yalnız
+// başlatma uyarısıdır (UE-B13, iz yazılmaz); öteki her madde (Uyarır'daki durduran kod maddesi, Gerekçeyle geç ve Durdurur) başlatma
+// kapısındadır. Satırı okunamayan madde kurulum varsayılanıyla davranır.
+export type MaddeEtkileri = ReadonlyMap<string, TerminalEtkisi>;
+export async function maddeEtkileri(db: Db): Promise<MaddeEtkileri> {
+  return new Map((await s.hazirlikMaddeSatirlari(db)).map((x) => [x.kod, x.etki]));
+}
+const etkisi = (e: MaddeEtkileri, m: string): TerminalEtkisi => e.get(m) ?? hazirlikKurulumEtkisi(m);
+export async function maddeUyarirMi(db: Db): Promise<UyarirMi> {
+  const e = await maddeEtkileri(db);
+  return (m) => hazirlikUyarirMi(m) && etkisi(e, m) === 'gec';
+}
+
+// 4213-2, 4273: elle "hazır değil" işareti, Durdurur etkili eksik madde ve çizim/yayın hiçbir etkide geçilmez. Kalan eksikler (Gerekçeyle
+// geç ya da Uyarır'daki durduran kod maddesi, özel madde dahil) `gecilecekler` listesiyle döner; çağıran kural geçişine yazar.
+export interface GecilecekMadde { madde: string; etki: 'sor' | 'gec'; metin: string }
+// 4275: `maddeler` etkiden bağımsız bütün eksiklerdir (elle üretim girişi kendi kipini uygular); Hazırlık'ta elle "eksik" işaretlenen madde varsa null.
+export async function hazirlikEngelBilgisi(db: Db, olay: BaslatmaOlayi): Promise<{
+  metin: string; gecilecekler: GecilecekMadde[] | null; maddeler: { madde: string; metin: string }[] | null;
+} | null> {
   const elle = await elleDurdurmaNedeni(db, olay.isEmriId);
-  if (elle !== null) return elle;
-  if (cozuculer.size === 0) return null;
-  const durum = await maddeler(db, olay.uretimEmriId, olay.isEmriId, await s.muafiyetler(db, olay.uretimEmriId));
-  return hazirlikEngeli([...durum].filter(([, h]) => h === 'eksik').map(([m]) => m));
+  if (elle !== null) return { metin: elle, gecilecekler: null, maddeler: null };
+  const etkiler = await maddeEtkileri(db);
+  const uyarir = await maddeUyarirMi(db);
+  const ozel = await ozelEksikler(db, olay, etkiler);
+  const durum = cozuculer.size === 0 ? new Map<HazirlikMaddesi, HazirlikHali>() : await maddeler(db, olay.uretimEmriId, olay.isEmriId, await s.muafiyetler(db, olay.uretimEmriId));
+  const eksikler = [...durum].filter(([, h]) => h === 'eksik').map(([m]) => m).filter((m) => !uyarir(m));
+  const metin = hazirlikEngeli(eksikler, uyarir);
+  const ozelMetin = ozel.length === 0 ? null : `Hazırlık eksik: ${ozel.map((x) => x.ad).join(', ')}. Tamamlanmadan başlamaz.`;
+  if (metin === null && ozelMetin === null) return null;
+  const hepsi = [...eksikler.map((m) => ({ madde: m as string, etki: etkisi(etkiler, m), metin: hazirlikEngeli([m], uyarir)! })),
+    ...ozel.map((x) => ({ madde: x.kod, etki: x.etki, metin: `Hazırlık eksik: ${x.ad}. Tamamlanmadan başlamaz.` }))];
+  const ozet = [metin, ozelMetin].filter((x) => x !== null).join(' ');
+  const tumu = hepsi.map((x) => ({ madde: x.madde, metin: x.metin }));
+  if (hepsi.some((x) => x.etki === 'durdur')) return { metin: ozet, gecilecekler: null, maddeler: tumu };
+  return { metin: ozet, gecilecekler: hepsi.map((x) => ({ madde: x.madde, etki: x.etki as 'sor' | 'gec', metin: x.metin })), maddeler: tumu };
+}
+
+// 4273 (Risk u): özel hazırlık maddesinin hâlini hazırlık görevi verir. Uyarır'da başlatmada sorulmaz (bugünkü gibi); Durdurur ya da
+// Gerekçeyle geç iken bu iş emrine düşen bitmemiş görev maddeyi eksik yapar.
+async function ozelEksikler(db: Db, olay: BaslatmaOlayi, etkiler: MaddeEtkileri): Promise<{ kod: string; ad: string; etki: TerminalEtkisi }[]> {
+  const tanimlar = (await s.hazirlikMaddeSatirlari(db)).filter((x) => !x.sistem && x.acik && etkisi(etkiler, x.kod) !== 'gec');
+  if (tanimlar.length === 0) return [];
+  const gorevler = await hazirlikGorevleri(db, [olay.uretimEmriId]);
+  return tanimlar.filter((t) => gorevler.some((g) => g.madde === t.kod && g.durum !== 'bitti' && (
+    g.isEmriId === olay.isEmriId || (g.isEmriId === null && (g.adimlar.length === 0 || g.adimlar.some((a) => a.isEmriId === olay.isEmriId && !a.yapildi)))
+  ))).map((t) => ({ kod: t.kod, ad: t.ad, etki: etkisi(etkiler, t.kod) }));
 }
 
 // UE-B13 (3870): engel yoksa uyaran maddelerden eksik olanlar başlatma cevabına tek uyarı olarak girer; başlatma durmaz.
 export async function hazirlikUyarilari(db: Db, olay: BaslatmaOlayi): Promise<string | null> {
   if (cozuculer.size === 0) return null;
   const durum = await maddeler(db, olay.uretimEmriId, olay.isEmriId, await s.muafiyetler(db, olay.uretimEmriId), 'uyaran');
-  return hazirlikUyarisi([...durum].filter(([, h]) => h === 'eksik').map(([m]) => m));
+  return hazirlikUyarisi([...durum].filter(([, h]) => h === 'eksik').map(([m]) => m), await maddeUyarirMi(db));
 }
 
 // Başlatmada sorulan durduran maddeler (çizim, CNC): yayın kapısı Arkon'dadır ve elle değeri yalnız görünümdür (3322 V3).
 export async function elleDurdurmaNedeni(db: Db, isEmriId: number): Promise<string | null> {
+  const uyarir = await maddeUyarirMi(db);
   const satirlar = [...((await elleEksikler(db, [isEmriId])).get(isEmriId)?.values() ?? [])]
-    .filter((x) => (HAZIRLIK_MADDELERI as readonly string[]).includes(x.madde) && !hazirlikUyarirMi(x.madde) && !BASLATMADA_SORULMAZ.has(x.madde));
+    .filter((x) => (HAZIRLIK_MADDELERI as readonly string[]).includes(x.madde) && !uyarir(x.madde as HazirlikMaddesi) && !BASLATMADA_SORULMAZ.has(x.madde));
   const ilk = satirlar[0];
   if (ilk === undefined) return null;
-  return elleEksikNedeni(ilk.madde as HazirlikMaddesi, (await kisiAdlari(db, [ilk.kisiId])).get(ilk.kisiId) ?? null);
+  return elleEksikNedeni(ilk.madde as HazirlikMaddesi, (await kisiAdlari(db, [ilk.kisiId])).get(ilk.kisiId) ?? null, uyarir);
 }
 
 export async function hazirlik(db: Db, uretimEmriId: number): Promise<HazirlikCevabi> {
@@ -154,6 +203,7 @@ export async function hazirliklar(db: Db, uretimEmriIdleri: readonly number[]): 
   const adlar = await kisiAdlari(db, [...new Set(emirler.flatMap((e) => e.muaf.map((x) => x.kisiId)))]);
   // 3642: emirde "gerekmez" işaretli madde emirde aranmaz; durduran madde işaretlenemez, kayıt olsa bile okunurken yok sayılır.
   const durduranlar = await durduranMaddeKodlari(db);
+  const etkiler = await maddeEtkileri(db);
   const sablonda = await sablonGerekmezMaddeleri(db, isEmriIdleri);
   const gerekmez = new Set((await hazirlikGerekmezleri(db, emirIdleri)).filter((x) => !durduranlar.has(x.madde)).map((x) => `${String(x.emriId)}:${x.madde}`));
   for (const { id, muaf } of emirler) {
@@ -167,7 +217,7 @@ export async function hazirliklar(db: Db, uretimEmriIdleri: readonly number[]): 
         const durum: HazirlikHali = kapali.has(madde) || gerekmez.has(`${String(id)}:${madde}`) || (!IS_EMRI_DUZEYI.has(madde) && sablonKapali) ? 'gerekmez' : IS_EMRI_DUZEYI.has(madde)
           ? enKotu(acik.map((i) => sablonda.get(i)?.has(madde) === true ? 'gerekmez' as const : elleUygula(hazirlikHali(d?.get(i), muafMi(muaf, madde, i) || onayliMi(onay, madde, i, d?.get(i)?.surum)), elleEksikMi(eksik, madde, i))))
           : elleUygula(hazirlikHali(d?.get(id), muafMi(muaf, madde, null) || hepsiOnayli(onay, madde, acik, d?.get(id)?.surum)), acik.some((i) => elleEksikMi(eksik, madde, i)));
-        return { madde, durum, muafTutulur: MUAF_TUTULUR.has(madde), isEmriDuzeyi: IS_EMRI_DUZEYI.has(madde) };
+        return { madde, durum, muafTutulur: MUAF_TUTULUR.has(madde), isEmriDuzeyi: IS_EMRI_DUZEYI.has(madde), etki: etkisi(etkiler, madde) };
       }),
       muafiyetler: muaf.map((x) => ({ ...x, kisiAdi: adlar.get(x.kisiId) ?? null })),
       isEmirleri: kendi.map((i) => ({

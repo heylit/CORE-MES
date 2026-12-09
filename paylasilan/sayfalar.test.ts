@@ -77,8 +77,8 @@ test('Planlama ikinci menüsünde planlama maddeleri plan.planlama-oku, maliyet 
   assert.ok(menu);
   const maddeler = menu.gruplar.flatMap((g) => g.maddeler);
   assert.deepEqual(maddeler.map((m) => m.anahtar),
-    ['kokpit', 'plan', 'veri', 'ysiparis', 'maliyet', 'giderler', 'kapasite', 'malzplan', 'terminler', 'denge', 'sevkiyat', 'veri-sagligi', 'plan-sagligi', 'analiz', 'ayarlar']);
-  const maliyet = ['maliyet', 'giderler', 'denge'];
+    ['kokpit', 'siparisler', 'malzeme', 'kapasite', 'maliyetler', 'raporlar', 'veri', 'ayarlar']);
+  const maliyet = ['maliyetler'];
   assert.deepEqual(maddeler.filter((m) => m.islem === 'finans.maliyet-oku').map((m) => m.anahtar), maliyet);
   assert.ok(maddeler.filter((m) => !maliyet.includes(m.anahtar)).every((m) => m.islem === 'plan.planlama-oku'));
   assert.ok(maddeler.every((m) => m.veya === undefined && (m.yol === '/plan' || m.yol === `/plan/${m.anahtar}`)));
@@ -131,4 +131,13 @@ test('kapalı modülün sayfası ve ikinci menüsü listede yoktur; sayfa işlem
     assert.equal(islemMi(`sayfa.${ad}`), true, ad);
   }
   assert.equal(SAYFALAR.length, TUM_SAYFALAR.length - KAPALI_MODULLER.length);
+});
+
+test('4292: Hazırlık listesi Üretim Emirleri ikinci menüsünde Emirler\'den hemen sonra; Adım Durumu yetkisiyle görünür (ayrı sayfa yetkisi yok)', () => {
+  const menu = TUM_IKINCI_MENULER.find((m) => m.kok === '/uretim-emirleri');
+  const maddeler = menu?.gruplar.flatMap((g) => g.maddeler) ?? [];
+  const i = maddeler.findIndex((m) => m.yol === '/uretim-emirleri/hazirlik-listesi');
+  assert.equal(i, maddeler.findIndex((m) => m.yol === '/uretim-emirleri') + 1);
+  assert.equal(maddeler[i]?.islem, 'sayfa.adim-durumu');
+  assert.equal(SAYFA_YOLLARI.some((y) => y.includes('hazirlik-listesi')), false);
 });

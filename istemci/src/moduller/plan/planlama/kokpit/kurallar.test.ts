@@ -490,9 +490,10 @@ describe('Kokpit bağ okları (3330)', () => {
     // Örtüşmeli: öncülün alt kenarından, ardılın başlangıç hizasında (150) çıkar; ardıl yukarıdaysa üst kenarından.
     expect(okYolu(a, kutu(150, 240, 60), 'o').startsWith('M150,35 ')).toBe(true);
     expect(okYolu(a, kutu(150, 240, -20), 'o').startsWith('M150,5 ')).toBe(true);
-    // Aynı satırda art arda iki iş arasında düz; araya iş girebilecek kadar uzaksa satırın alt sınırından dolaşır.
+    // Aynı satırda aralarında iş yoksa uzak da olsa düz; arada iş varsa satırın alt sınırından dolaşır.
     expect(okYolu(a, kutu(210, 260, 20), 'b')).toBe('M200,20 L210,20');
-    expect(yataylar(okYolu(a, kutu(400, 460, 20), 'b'))).toEqual([40]);
+    expect(okYolu(a, kutu(400, 460, 20), 'b')).toBe('M200,20 L400,20');
+    expect(yataylar(okYolu(a, kutu(400, 460, 20), 'b', [{ x1: 250, x2: 300, y: 20 }]))).toEqual([40]);
     expect(okUcu(kutu(260, 320, 70))).toBe('M260,70 l-6,-3.5 v7 z');
   });
 });

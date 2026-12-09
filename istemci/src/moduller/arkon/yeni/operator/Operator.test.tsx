@@ -120,9 +120,10 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     await ekran();
     expect((await screen.findAllByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin', undefined, { timeout: 10000 })).length).toBeGreaterThan(0);
-    // 3883 A3: ileti üst paneldeki Bildirimler satırındadır; dokununca Bilgiler penceresi açılır.
+    // 3883 A3: ileti üst paneldeki Bildirimler satırındadır; dokununca İş ayrıntısı Bildirimler sekmesinde açılır (4240 D5).
     fireEvent.click(within(screen.getByRole('region', { name: 'İşin bildirimleri' })).getAllByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin')[0]!);
-    const bilgi = await screen.findByRole('dialog', { name: 'Bilgiler' });
+    const bilgi = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(bilgi).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(bilgi).getByText('Hazırlık bu işi başka yere verdi (ORN-M2) · eski yerde yapılanın son sayımını girin')).toBeTruthy();
   }, 40000);
 
@@ -248,7 +249,7 @@ describe('A1 Üretim Terminali', () => {
     arkonAc('/uretim-terminali');
     const serit = await screen.findByRole('region', { name: 'Sıradaki işler' }, { timeout: 10000 });
     expect(screen.queryByRole('region', { name: 'İş ve makine çarkı' })).toBeNull();
-    expect(within(serit).getByRole('button', { name: /· ekranda$/ }).getAttribute('aria-pressed')).toBe('true');
+    expect((await within(serit).findByRole('button', { name: /· ekranda$/ }, { timeout: 10000 })).getAttribute('aria-pressed')).toBe('true');
     const ilk = within(screen.getByRole('region', { name: 'Aktif iş emri' })).getByRole('heading').textContent;
     const oteki = () => within(serit).getAllByRole('button', { pressed: false }).find((x) => /^IE-DENEME-(1|3)$/.test(x.getAttribute('aria-label') ?? ''))!;
     fireEvent.click(oteki());
@@ -302,9 +303,9 @@ describe('A1 Üretim Terminali', () => {
     try {
       sunucuKur({ ...YONETICI, istasyon: 'IST-1' }, sunucu());
       arkonAc('/uretim-terminali');
-      if (dar) await screen.findAllByRole('button', { name: 'İş kartı okut' }, { timeout: 10000 }); else await ekran();
-      // 3883 madde 8, 9: genişte üst çubukta "İş kartı okut" ve "Çağrı" yok; telefonda simge düğmeleri kalır.
-      expect(screen.queryAllByRole('button', { name: 'İş kartı okut' }).length > 0).toBe(dar);
+      if (dar) await screen.findByRole('navigation', { name: 'Terminal görünümleri' }, { timeout: 10000 }); else await ekran();
+      // 3883 madde 8, 9: genişte üst çubukta "İş kartı okut" ve "Çağrı" yok. 4294: telefonda kart okutma Daha penceresinde ("Refakat kartı okut"), üst çubukta yok.
+      expect(screen.queryByRole('button', { name: 'İş kartı okut' })).toBeNull();
       for (const ad of ['Tema değiştir', 'Menü', 'Vardiya özeti ve devir']) expect(screen.queryByRole('button', { name: ad })).toBeNull();
       expect(screen.queryByRole('button', { name: 'Kartı okut' })).toBeNull();
     } finally {
@@ -684,7 +685,7 @@ describe('A1 Üretim Terminali hazırlık listesi (2079-1 b)', () => {
   it('durduran eksik madde "Başlatılamaz" satırıdır, yalnız uyaran girmez; Hazırlık sekmesi ve listesi yok; Başlat açık kalır', async () => {
     const { okunan } = kur(cevap('eksik'));
     await ekran();
-    expect(await screen.findByText('Başlatılamaz · eksik: CNC kurulumu', undefined, { timeout: 10000 })).toBeTruthy();
+    expect(await screen.findByText('Başlatılamaz · eksik: NC program', undefined, { timeout: 10000 })).toBeTruthy();
     expect(okunan.length).toBeGreaterThan(0);
     expect(within(screen.getByRole('group', { name: 'İş durumu' })).getByRole('button', { name: /Başlat/ }).getAttribute('aria-disabled')).not.toBe('true');
     expect(screen.queryByRole('tab', { name: /^Hazırlık/ })).toBeNull();
@@ -951,7 +952,9 @@ describe('A1 Üretim Terminali üst düzen (3338-6 a)', () => {
     }, { timeout: 10000 });
     await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust .tc-ay1-istasyon-makine')?.textContent).toBe('MK-7'); }, { timeout: 10000 });
     fireEvent.click(satir);
-    expect(await screen.findByRole('dialog', { name: 'Bilgiler' })).toBeTruthy();
+    // 4240 D5: Bilgiler penceresi İş ayrıntısı'nın Bildirimler sekmesidir.
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
   }, 40000);
 
   it('telefonda iki işte şerit var, iş satırı sırayı ("1 / 2") yinelemez', async () => {
@@ -978,11 +981,11 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     vi.stubGlobal('fetch', async (adres: string, istek?: RequestInit) => (String(adres).includes('/adimli-emirler/8/adim-durumu/terminal') ? adimCevabi() : asil(adres, istek)));
   };
 
-  it('üst panelde rota: bu adım işaretli; adıma dokununca adımlar açılır', async () => {
+  it('üst panelde rota: bu adım işaretli; adıma dokununca İş ayrıntısı Rota sekmesi açılır', async () => {
     kur(() => new Response(JSON.stringify(ADIMLAR), { status: 200 }));
     arkonAc('/uretim-terminali');
     await ekran();
-    // 3883 A3: rota üst paneldeki satırdır; bu adım ortada, komşusu yanında. Dokununca adımlar pencerede açılır.
+    // 3883 A3: rota üst paneldeki satırdır; bu adım ortada, komşusu yanında. 4240 D3: dokununca adımlar İş ayrıntısı penceresinin Rota sekmesinde açılır.
     const rota = await screen.findByRole('region', { name: 'Rota' }, { timeout: 10000 });
     await waitFor(() => { expect(within(rota).getAllByRole('listitem')).toHaveLength(2); }, { timeout: 10000 });
     const kartlar = within(rota).getAllByRole('listitem');
@@ -1003,7 +1006,9 @@ describe('A1 Üretim Terminali rota akışı (3136 a)', () => {
     Object.defineProperty(Element.prototype, 'scrollIntoView', { configurable: true, value: kaydir });
     try {
       fireEvent.click(within(kartlar[0]!).getByRole('button'));
-      expect(await screen.findByRole('region', { name: 'Emrin adımları' })).toBeTruthy();
+      const pencere = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+      expect(within(pencere).getByRole('tab', { name: /Rota/ }).getAttribute('aria-selected')).toBe('true');
+      expect(within(pencere).getAllByRole('row').length).toBeGreaterThan(2);
       await waitFor(() => { expect(kaydir).toHaveBeenCalled(); });
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
@@ -1106,14 +1111,15 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
   }, 40000);
 
   // 3155 (3157 a): el okuyucusu olmayan istasyonda aynı okutma "İş kartı okut" düğmesinden, kamera penceresiyle yapılır (3298 adı).
-  // 3883 madde 8: kamerayla okutma düğmesi telefonun üst çubuğundadır (genişte kart el okuyucuyla okunur).
+  // 3883 madde 8: kamerayla okutma telefondadır (genişte kart el okuyucuyla okunur); 4294: Daha penceresinde "Refakat kartı okut".
   const telefonda = () => {
     Object.defineProperty(window, 'innerWidth', { value: 360, configurable: true });
     Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
   };
   afterEach(() => { Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight'); });
   const pencereyeOkut = async (kod: string) => {
-    fireEvent.click((await screen.findAllByRole('button', { name: 'İş kartı okut' }))[0]!);
+    fireEvent.click(await screen.findByRole('button', { name: 'Daha' }));
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Diğer görünümler' })).getByRole('button', { name: 'Refakat kartı okut' }));
     const kutu = within(await screen.findByRole('dialog', { name: 'Refakat kartını okut' })).getByRole('textbox', { name: 'Kod' });
     fireEvent.change(kutu, { target: { value: kod } });
     fireEvent.submit(kutu.closest('form')!);
@@ -1145,8 +1151,8 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
     expect(screen.queryByText(/İş emri açıldı/)).toBeNull();
   }, 40000);
 
-  // Düğme iki yerde çizilir (geniş şerit ve dar şerit); ikisi de önizlemede kapalı olmalı.
-  it.each([['geniş ekranda', null], ['telefonda', 360]] as const)('önizleme kipinde "İş kartı okut" düğmesi yok (%s; önizleme teslim almaz, iş açmaz)', async (_ad, en) => {
+  // Düğme iki yerde çizilir (geniş şeritte "İş kartı okut", telefonda Daha penceresinde "Refakat kartı okut"); ikisi de önizlemede yok.
+  it.each([['geniş ekranda', null], ['telefonda', 360]] as const)('önizleme kipinde kart okutma düğmesi yok (%s; önizleme teslim almaz, iş açmaz)', async (_ad, en) => {
     if (en !== null) {
       Object.defineProperty(window, 'innerWidth', { value: en, configurable: true });
       Object.defineProperty(window, 'innerHeight', { value: 780, configurable: true });
@@ -1160,6 +1166,15 @@ describe('A1 Üretim Terminali el okuyucu (1337 a)', () => {
       if (en === null) expect((await screen.findAllByRole('button', { name: 'Uzak mod' }, { timeout: 10000 })).length).toBeGreaterThan(0);
       else await waitFor(() => { expect(document.querySelector('.tc-ay1-mobil-ust')).not.toBeNull(); }, { timeout: 10000 });
       expect(screen.queryByRole('button', { name: 'İş kartı okut' })).toBeNull();
+      if (en !== null) {
+        // 4294 P1: önizlemede şerit çerçevenin içinde kalır, kabuğun üst çubuğuna taşınmaz.
+        expect(document.querySelector('.tc-ay1-kabukta')).toBeNull();
+        expect(document.querySelector('.tc-ay1-dar[data-uygulama] > .tc-ay1-mobil-ust')).not.toBeNull();
+        fireEvent.click(within(screen.getByRole('navigation', { name: 'Terminal görünümleri' })).getByRole('button', { name: 'Daha' }));
+        const daha = await screen.findByRole('dialog', { name: 'Diğer görünümler' });
+        expect(within(daha).getAllByRole('button').length).toBeGreaterThan(1);
+        expect(within(daha).queryByRole('button', { name: 'Refakat kartı okut' })).toBeNull();
+      }
     } finally {
       Reflect.deleteProperty(window, 'innerWidth'); Reflect.deleteProperty(window, 'innerHeight');
     }
@@ -1384,7 +1399,8 @@ describe('A1 Üretim Terminali uyarılar Bildirimler satırında (4152)', () => 
     expect(rozet('tc-ay1-bp-bildirimler')).toBe(String(bildirimler().length));
     expect(rozet('tc-ay1-bp-isler')).toBe('1');
     fireEvent.click(screen.getByRole('button', { name: 'İlk parça · Sırası gelmedi' }));
-    const p = await screen.findByRole('dialog', { name: 'Bilgiler' });
+    const p = await screen.findByRole('dialog', { name: /^İş ayrıntısı · / });
+    expect(within(p).getByRole('tab', { name: /Bildirimler/ }).getAttribute('aria-selected')).toBe('true');
     expect(within(p).getByText('İlk parça · Sırası gelmedi')).toBeTruthy();
   }, 40000);
 

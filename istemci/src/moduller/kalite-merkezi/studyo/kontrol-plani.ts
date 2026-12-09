@@ -3,6 +3,7 @@ import type {
   KmBalon, KmBalonlarGovdesi, KmKontrolAsamasi, KmKontrolTablosuGovdesi, KmNumuneKurali, KmNumunePlani, KmPfmeaKaynagi,
   KmPfmeaZinciri, KmProsesKarakteristigi, KmResim,
 } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import { OLCU_TURU_ADI } from '../../../ortak/cizim/okuma.ts';
 import { operasyonMetni, type RotaOperasyonu } from './gruplar.ts';
 import { ozelSinifMi } from './matris.ts';
 import { olceniOku, OLCENLER, ZAMANLAR } from './numune-plani.ts';
@@ -12,6 +13,9 @@ import { olceniOku, OLCENLER, ZAMANLAR } from './numune-plani.ts';
 export const ASAMALAR: readonly { deger: KmKontrolAsamasi; ad: string }[] = [
   { deger: 'prototip', ad: 'Prototip' }, { deger: 'on_seri', ad: 'Ön seri' }, { deger: 'seri', ad: 'Seri' },
 ];
+// 4250 / 4207-7d: Tip hücresinin öneri listesi (taslak; Excel'deki liste gelince değişir). Çizimden okunan balon tipi aynı
+// adla yazıldığı için liste okuma adlarıyla başlar; listede olmayan tip (GD&T adı, eski değer) serbest kalır.
+export const KARAKTERISTIK_TIPLERI: readonly string[] = [...new Set([...Object.values(OLCU_TURU_ADI), 'Geometrik tolerans', 'Görsel'])];
 export const asamaAdi = (a: KmKontrolAsamasi | null | undefined): string => ASAMALAR.find((x) => x.deger === a)?.ad ?? 'Aşama seçilmedi';
 
 export interface KontrolSatiri {
@@ -307,4 +311,95 @@ export function siklikOnerileri(t: KontrolTaslagi, siniflar: ReadonlyMap<number,
     if (oneri !== undefined && b.siklik.trim() === '') sonuc.set(Number(no), oneri);
   }
   return sonuc;
+}
+
+// 4250 / 4207-7c: sınıf ile PFMEA şiddeti tutarlılığı. Balona bağlı zincirlerin en yüksek şiddetine bakılır; şiddet yoksa uyarı yok.
+// KAYNAKSIZ TASLAK (6b kararı gibi): eşikler bir rehberden alınmadı; kullanıcının Excel kritiklik rehberi gelince değişir. Uyarı kaydı durdurmaz.
+export const SIDDET_ESIKLERI = { emniyet: 9, onemli: 5 } as const;
+export function balonSiddetleri(pfmea: KmPfmeaKaynagi | null): Map<number, number> {
+  const sonuc = new Map<number, number>();
+  for (const z of pfmea?.zincirler ?? []) {
+    if (z.balonNo === null || z.siddet === null) continue;
+    sonuc.set(z.balonNo, Math.max(sonuc.get(z.balonNo) ?? 0, z.siddet));
+  }
+  return sonuc;
+}
+export interface SiddetUyarisiMetni { tam: string; kisa: string }
+export function siddetUyarisi(sinif: string | null, siddet: number | undefined): SiddetUyarisiMetni | null {
+  if (siddet === undefined) return null;
+  const s = `PFMEA şiddeti ${String(siddet)}`;
+  const k = `Şiddet ${String(siddet)}`;
+  const emniyet = sinif === 'CC' || sinif === 'KK';
+  if (siddet >= SIDDET_ESIKLERI.emniyet && !emniyet) return { tam: `${s}: CC ya da KK beklenir`, kisa: `${k} · CC/KK beklenir` };
+  if (emniyet && siddet < SIDDET_ESIKLERI.emniyet) return { tam: `${s}: ${sinif ?? ''} için 9-10 beklenir`, kisa: `${k} · 9-10 beklenir` };
+  if (sinif === 'SC' && siddet < SIDDET_ESIKLERI.onemli) return { tam: `${s}: SC için 5-8 beklenir`, kisa: `${k} · 5-8 beklenir` };
+  return null;
+}
+
+// 4250 / 4207-7a: Excel'den panoyla yapıştırma. Satır balon numarasıyla resimdeki balona eşlenir; yalnız yapıştırılan sütunlar yazılır,
+// öteki alanlar taslakta kalır. Balonu olmayan, resimde bulunmayan ya da iki kez gelen satır hatalıdır ve eklenmez.
+export type YapistirmaAlani = BalonAlani | 'tepki';
+export interface YapistirilanBalon { k: string; no: number | null; noMetni: string; alanlar: Partial<Record<YapistirmaAlani, string>> }
+export function yapistirilanBalon(r: Record<string, string>, sira: number): YapistirilanBalon {
+  const noMetni = (r['no'] ?? '').trim();
+  const no = /^\d{1,6}$/.test(noMetni) ? Number(noMetni) : null;
+  const alanlar: Partial<Record<YapistirmaAlani, string>> = {};
+  // Boş hücre alanı değiştirmez: başlıksız yapıştırmada satırda olmayan sütunlar da boş gelir; silmek hücreden ya da toplu yazmadan yapılır.
+  for (const [a, v] of Object.entries(r)) if (a !== 'no' && v.trim() !== '') alanlar[a as YapistirmaAlani] = v;
+  return { k: String(sira), no, noMetni, alanlar };
+}
+export function yapistirmaHatalari(satirlar: readonly YapistirilanBalon[], t: KontrolTaslagi): Map<string, Partial<Record<string, string>>> {
+  const sonuc = new Map<string, Partial<Record<string, string>>>();
+  const sayi = new Map<number, number>();
+  for (const s of satirlar) if (s.no !== null) sayi.set(s.no, (sayi.get(s.no) ?? 0) + 1);
+  for (const s of satirlar) {
+    const b = s.no === null ? undefined : t.balonlar[s.no];
+    if (s.no === null) { sonuc.set(s.k, { no: s.noMetni === '' ? 'Balon numarası yok.' : `Balon numarası tam sayı olmalı: ${s.noMetni}` }); continue; }
+    if (b === undefined) { sonuc.set(s.k, { no: `Resimde ${String(s.no)} numaralı balon yok.` }); continue; }
+    if ((sayi.get(s.no) ?? 0) > 1) { sonuc.set(s.k, { no: `Balon ${String(s.no)} iki kez yapıştırıldı.` }); continue; }
+    const { tepki, ...alanlar } = s.alanlar;
+    const h: Partial<Record<string, string>> = {};
+    const bh = balonHatalari({ ...b, ...alanlar });
+    for (const a of Object.keys(alanlar) as BalonAlani[]) if (bh[a] !== undefined) h[a] = bh[a];
+    if (tepki !== undefined && tepki.trim().length > 300) h['tepki'] = 'En çok 300 karakter.';
+    if (Object.keys(h).length > 0) sonuc.set(s.k, h);
+  }
+  return sonuc;
+}
+export function yapistirmayiUygula(t: KontrolTaslagi, satirlar: readonly YapistirilanBalon[]): KontrolTaslagi {
+  const balonlar = { ...t.balonlar };
+  const tepkiler = { ...t.tepkiler };
+  for (const s of satirlar) {
+    const b = s.no === null ? undefined : balonlar[s.no];
+    if (s.no === null || b === undefined) continue;
+    const { tepki, ...alanlar } = s.alanlar;
+    balonlar[s.no] = { ...b, ...alanlar };
+    if (tepki !== undefined) tepkiler[s.no] = tepki;
+  }
+  return { ...t, balonlar, tepkiler };
+}
+
+// 4250 / 4207-7b: çoklu satır seçimi ve toplu doldurma. Shift ile seçimde son seçilenle bu satır arasındaki bütün satırlar
+// (görünen sırayla) son seçilenin durumunu alır; Shift'siz tek satır açılır ya da kapanır.
+export function aralikSec(sira: readonly number[], secili: ReadonlySet<number>, son: number | null, no: number, shift: boolean): Set<number> {
+  const yeni = new Set(secili);
+  const i = sira.indexOf(no);
+  const j = son === null ? -1 : sira.indexOf(son);
+  if (!shift || j < 0 || i < 0) {
+    if (yeni.has(no)) yeni.delete(no); else yeni.add(no);
+    return yeni;
+  }
+  const ac = secili.has(son as number);
+  for (const n of sira.slice(Math.min(i, j), Math.max(i, j) + 1)) { if (ac) yeni.add(n); else yeni.delete(n); }
+  return yeni;
+}
+export function topluYaz(t: KontrolTaslagi, nolar: Iterable<number>, alan: YapistirmaAlani, deger: string): KontrolTaslagi {
+  const balonlar = { ...t.balonlar };
+  const tepkiler = { ...t.tepkiler };
+  for (const no of nolar) {
+    const b = balonlar[no];
+    if (b === undefined) continue;
+    if (alan === 'tepki') tepkiler[no] = deger; else balonlar[no] = { ...b, [alan]: deger };
+  }
+  return { ...t, balonlar, tepkiler };
 }

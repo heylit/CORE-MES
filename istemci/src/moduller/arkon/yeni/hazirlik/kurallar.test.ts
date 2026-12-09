@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  IS_TURLERI, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
+  IS_TURLERI, onaySayisiIletisi, HAZIR_ISLEYICI_SURUMU, isleyiciDamgala, ortakKaydiKullanilir, KM_BAGSIZ_PLAN_KISA, asilacakEksikler, eksikleGonderildi, gerekceGecerli, PLAN_YOK_UYARISI, kmBagsizUyarisiGerekir, araNumuneSikligi, istasyonAyari, istasyonDenetimi, kalemBitti, kaliteAltGorunumu, paketDenetimi, planYokUyarisiGerekir, kodaUyanKalem, numuneOlaylari, olcuUygun, olcumYontemi, toplamaSirasi, torkUygun, yapistirilanKalemler, type DepoKalemi,
 } from './kurallar.ts';
 import type { NumuneKurali, Pkg } from './tipler.ts';
 import { takimKullanimi } from './TakimKarti.tsx';
@@ -187,6 +187,18 @@ describe('4212 eksikle gönderim', () => {
     expect(eksikleGonderildi(paket({ history: [ek, { v: 2, rev: 'A', at: 2, by: 'D' }] }))).toBe(false);
     expect(eksikleGonderildi(paket({}))).toBe(false);
     expect(eksikleGonderildi(undefined)).toBe(false);
+  });
+});
+
+describe('4214 onay sayısı iletisi', () => {
+  it('onay iletisi ve paket kaydı (sunucu ya da çevrim dışı birleşme) sayar; başka depo ve tür saymaz', () => {
+    expect(onaySayisiIletisi({ type: 'pkg-approval-req' })).toBe(true);
+    expect(onaySayisiIletisi({ type: 'pkg-approved' })).toBe(true);
+    expect(onaySayisiIletisi({ type: '$db', store: 'pkgs' })).toBe(true);
+    expect(onaySayisiIletisi({ type: '$merged', store: 'pkgs' })).toBe(true);
+    expect(onaySayisiIletisi({ type: '$merged', store: 'results' })).toBe(false);
+    expect(onaySayisiIletisi({ type: '$db', store: 'results' })).toBe(false);
+    expect(onaySayisiIletisi({ type: 'pkg', store: 'pkgs' })).toBe(false);
   });
 });
 

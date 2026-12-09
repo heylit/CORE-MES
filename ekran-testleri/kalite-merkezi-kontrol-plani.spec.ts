@@ -283,3 +283,147 @@ test.describe('yönetici sıklık önerisi', () => {
     expect(ag.hatalar).toEqual([]);
   });
 });
+
+// 4207-7c: sınıf PFMEA şiddetiyle uyuşmazsa uyarı. Balon 1 CC ama en yüksek şiddet 8; balon 3 sınıfsız ama şiddet 9.
+// Kontrol planında sınıfın yanında kısa rozet ("Şiddet 8"), tam metin başlıkta; karakteristik matrisinin düzenlemesinde şiddet sütunu
+// taslaktaki sınıfla anında değişir. Uyarı kaydı durdurmaz. Taşma yok.
+test.describe('yönetici şiddet uyarısı', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  test('4207-7c: kontrol planında kısa rozet; matris düzenlemesinde sınıf değişince uyarı kalkar', async ({ page, ag, ac }, bilgi) => {
+    const pfmea = { ...PFMEA, pfmea: { ...PFMEA.pfmea, zincirler: [...PFMEA.pfmea.zincirler,
+      { zincirNo: 5, opNo: 10, balonNo: 3, hataTuru: 'ORN- yüzey çizik', etki: null, siddet: 9, neden: null, onleme: null, tespit: null, oncelik: 'orta' }] } };
+    await sahte(page, pfmea);
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    const cc = p.getByTitle('PFMEA şiddeti 8: CC için 9-10 beklenir').first();
+    await expect(cc).toBeVisible();
+    await expect(cc).toHaveText(/^Şiddet 8 · 9-10 beklenir/);
+    await expect(p.getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').first()).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (kontrol planı)').toBeLessThanOrEqual(0);
+    expect(await kesilenBasliklar(page)).toEqual([]);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-siddet.png'), fullPage: true });
+    const m = await isSekmesi(page, 'Karakteristik matrisi');
+    await m.getByRole('button', { name: /^Hepsi/ }).click();
+    await expect(m.getByTitle('PFMEA şiddeti 9: CC ya da KK beklenir').first()).toBeVisible();
+    await page.screenshot({ path: bilgi.outputPath('matris-siddet-okuma.png'), fullPage: true });
+    await m.getByRole('button', { name: 'Sınıf ve oluşturanı düzenle' }).click();
+    const uyari = m.getByText('PFMEA şiddeti 9: CC ya da KK beklenir', { exact: true });
+    await expect(uyari.first()).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (matris düzenleme)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('matris-siddet-duzenle.png'), fullPage: true });
+    await hucreYaz(m, 'Balon 3 Sınıf', 'CC');
+    await expect(uyari).toHaveCount(0);
+    await page.screenshot({ path: bilgi.outputPath('matris-siddet-degisti.png'), fullPage: true });
+    await expect(m.getByRole('button', { name: 'Kaydet' })).toBeEnabled();
+    expect(ag.hatalar).toEqual([]);
+  });
+});
+
+// 4207-7a: Excel'den panoyla yapıştırma. Başlıklı satırlar balon numarasıyla eşlenir; resimde olmayan balon hatalı satırdır, eklenmez.
+// Eklenen alanlar taslakta değişti işaretli; pencere ve ızgara taşmaz. Kaydet'e basılmaz (yazma yok).
+test.describe('yönetici Excel\'den yapıştır', () => {
+  test.use({ hesap: 'ornek.yonetici' });
+  test('4207-7a: yapıştırılan satırlar önizlenir, hatalı satır eklenmez, geçerli satır taslağa girer', async ({ page, ag, ac }, bilgi) => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const resim = { ...RESIM, balonlar: RESIM.balonlar.map((b) => ({ ...b, ayrinti })) };
+    await sahte(page, { pfmea: null, bagli: false }, { ...PARCA, resimler: [resim] });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    // Tablo işlemleri tek düğme satırında (Arayüz bakışı 7a): geniş ekranda öneri ve yapıştır aynı satırda.
+    const arac = p.getByRole('group', { name: 'Tablo işlemleri' });
+    if ((page.viewportSize()?.width ?? 0) >= 768) {
+      const a = await arac.getByRole('button', { name: 'Sınıfa göre sıklık öner' }).boundingBox();
+      const b = await arac.getByRole('button', { name: "Excel'den yapıştır" }).boundingBox();
+      expect(a !== null && b !== null && Math.abs(a.y - b.y) < 2, 'öneri ve yapıştır aynı satırda').toBe(true);
+    }
+    await arac.getByRole('button', { name: "Excel'den yapıştır" }).click();
+    const pencere = page.getByRole('dialog', { name: "Excel'den yapıştır" });
+    await pencere.getByLabel("Excel'den kopyaladığınız satırlar").fill([
+      'Balon No\tTeknik Resim Tanımı\tAlt Limit\tÖlçüm Ekipmanı',
+      '3\tORN- yüzey pürüzlülüğü, uzun açıklama metni dar ekranda kırılır\t\tPürüzlülük ölçer',
+      '9\tORN- yok\t\t',
+    ].join('\n'));
+    await expect(pencere.getByText(/2 satır, 4 sütun tanındı \(başlıktan\) · 1 satır hatalı, eklenmez/)).toBeVisible();
+    await expect(pencere.getByText(/Resimde 9 numaralı balon yok/)).toBeVisible();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (yapıştırma penceresi)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-yapistir.png'), fullPage: true });
+    await pencere.getByRole('button', { name: '1 satırı ekle' }).click();
+    await expect(pencere).toBeHidden();
+    await expect(p.getByText("1 balon Excel'den yapıştırıldı: Balon 3 (Tanım, Ölçüm ekipmanı). Kaydet ile yazılır.")).toBeVisible();
+    // Eklenen satırın ilk yapıştırılan hücresi görünür alana gelir (tablo kıvrımın altında olabilir).
+    await expect(p.getByRole('button', { name: /^Balon 3 Tanım: ORN- yüzey pürüzlülüğü.*değişti/ }).filter({ visible: true }).first()).toBeInViewport();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (ızgara)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-yapistirildi.png'), fullPage: true });
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar.filter((y) => y.includes('balonlar') || y.includes('kontrol-tablosu')), 'Kaydet basılmadı').toEqual([]);
+  });
+
+  test('4207-7b: Shift ile aralık seçilir, seçilenlere tek sütun yazılır; çubuk dar ekranda taşmaz', async ({ page, ag, ac }, bilgi) => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    // Uzun liste (40 balon): çubuk kaydırınca üstte kalır, yazılan ilk hücre görünür alana gelir (Arayüz bakışı).
+    const cok = Array.from({ length: 37 }, (_, i) => balon(i + 4, { nominal: `Ø${String(i + 4)}` }));
+    const resim = { ...RESIM, balonlar: [...RESIM.balonlar, ...cok].map((b) => ({ ...b, ayrinti })) };
+    await sahte(page, { pfmea: null, bagli: false }, { ...PARCA, resimler: [resim] });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    await expect(p.getByRole('group', { name: 'Seçilenlere yaz' })).toHaveCount(0);
+    await p.getByRole('checkbox', { name: 'Balon 1 seç' }).click();
+    await p.getByRole('checkbox', { name: 'Balon 3 seç' }).click({ modifiers: ['Shift'] });
+    const cubuk = p.getByRole('group', { name: 'Seçilenlere yaz' });
+    await expect(cubuk.getByText('3 satır seçili')).toBeVisible();
+    await p.getByRole('checkbox', { name: 'Balon 2 seç' }).click();
+    await expect(cubuk.getByText('2 satır seçili')).toBeVisible();
+    await cubuk.getByLabel('Sütun').selectOption({ label: 'Ölçüm ekipmanı' });
+    await cubuk.getByLabel('Değer').selectOption('Komparatör');
+    await cubuk.scrollIntoViewIfNeeded();
+    // Çubuk ve her parçası hem çubuğun hem kartın (üst kap) içinde kalır; dar ekranda satıra kırılır.
+    const kap = await cubuk.evaluate((e) => { const r = e.parentElement?.getBoundingClientRect(); return r === undefined ? null : r.right; });
+    const c = await cubuk.boundingBox();
+    expect(kap !== null && c !== null && c.x + c.width <= kap + 1, 'çubuk kabın içinde').toBe(true);
+    for (const parca of await cubuk.locator(':scope > *').all()) {
+      const k = await parca.boundingBox();
+      expect(k !== null && c !== null && k.x + k.width <= c.x + c.width + 1, 'çubuk parçası çubuğun içinde').toBe(true);
+    }
+    // Seçilen değer kesilmeden okunur (dar ekranda Değer alanı kendi satırına iner).
+    expect(await cubuk.getByLabel('Değer').evaluate((e) => e.scrollWidth <= e.clientWidth + 1 && e.getBoundingClientRect().width >= 120), 'Değer alanı dar değil').toBe(true);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (toplu çubuk)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-toplu-secili.png'), fullPage: true });
+    // ≥768'de çubuk kayan panelin üstüne yapışır; dar ekranda yapışmaz (birkaç satıra kırılır, listeyi kapatırdı).
+    await p.getByRole('checkbox', { name: 'Balon 40 seç' }).scrollIntoViewIfNeeded();
+    if ((page.viewportSize()?.width ?? 0) >= 768) await expect(cubuk, 'çubuk listenin sonunda da görünür').toBeInViewport();
+    else await expect(cubuk, 'dar ekranda çubuk yapışmaz').not.toBeInViewport();
+    await cubuk.getByRole('button', { name: 'Seçilenlere yaz' }).click();
+    await expect(p.getByText('2 balonda Ölçüm ekipmanı yazıldı: Komparatör. Kaydet ile yazılır.')).toBeVisible();
+    await expect(p.getByRole('button', { name: /^Balon 1 Ölçüm ekipmanı: Komparatör.*değişti/ }).filter({ visible: true }).first(), 'yazılan ilk hücre görünür').toBeInViewport();
+    await expect(p.getByRole('button', { name: /^Balon 3 Ölçüm ekipmanı: Komparatör.*değişti/ }).first()).toBeAttached();
+    await expect(p.getByRole('button', { name: /^Balon 2 Ölçüm ekipmanı: Komparatör/ })).toHaveCount(0);
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (yazıldı)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-toplu-yazildi.png'), fullPage: true });
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar.filter((y) => y.includes('balonlar') || y.includes('kontrol-tablosu')), 'Kaydet basılmadı').toEqual([]);
+  });
+
+  test('4207-7d: Tip hücresi listeden önerir, yazılan ad listedekine çevrilir; listede olmayan eski tip kalır', async ({ page, ag, ac }, bilgi) => {
+    const ayrinti = { detay: null, musteriKodu: null, tanim: null, birim: null, datum: null, adet: null, olcumNotu: null };
+    const resim = { ...RESIM, balonlar: RESIM.balonlar.map((b) => ({ ...b, ayrinti })) };
+    await sahte(page, { pfmea: null, bagli: false }, { ...PARCA, resimler: [resim] });
+    await ac('/kalite-merkezi/resimler?parca=900001&kip=tablo');
+    const p = await isSekmesi(page, 'Kontrol planı');
+    await p.getByRole('button', { name: 'Planı düzenle' }).click();
+    await p.getByRole('button', { name: /^Balon 1 Tip:/ }).click();
+    const g = p.getByLabel('Balon 1 Tip', { exact: true });
+    const secenekler = await g.evaluate((e) => [...((e as HTMLInputElement).list?.options ?? [])].map((o) => o.value));
+    expect(secenekler).toEqual(['Çap', 'Uzunluk', 'Radyus', 'Açı', 'Diş', 'Pah', 'Yüzey pürüzlülüğü', 'Geometrik tolerans', 'Görsel']);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-tip-acik.png'), fullPage: true });
+    await g.press('Escape');
+    await hucreYaz(p, 'Balon 1 Tip', 'geometrik tolerans');
+    await expect(p.getByRole('button', { name: /^Balon 1 Tip: Geometrik tolerans, değişti/ }).first()).toBeAttached();
+    await expect(p.getByRole('button', { name: /^Balon 3 Tip: Yüzey/ }).first()).toBeAttached();
+    expect((await tasmaOlc(page)).belge, 'yatay taşma (tip)').toBeLessThanOrEqual(0);
+    await page.screenshot({ path: bilgi.outputPath('kontrol-plani-tip-yazildi.png'), fullPage: true });
+    expect(ag.hatalar).toEqual([]);
+    expect(ag.yazmalar.filter((y) => y.includes('balonlar') || y.includes('kontrol-tablosu')), 'Kaydet basılmadı').toEqual([]);
+  });
+});

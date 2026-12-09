@@ -158,6 +158,10 @@ export const adimGirdisi = z.object({
   adetCarpani: z.number().int().min(1, 'Adet çarpanı en az 1.').max(1000, 'Adet çarpanı en çok 1000.').nullable().optional(),
   // Tezgâhın bir çevrimde işlediği parça (3814 a); birim süre parça başı kalır. Gelmeyen alan kayıtlı değeri korur, yeni adımda 1.
   cevrimdeParca: z.number().int('Çevrimde parça tam sayı olmalı.').min(1, 'Çevrimde parça en az 1.').max(1000, 'Çevrimde parça en çok 1000.').optional(),
+  // 4248 R: varsayılan giriş ve çıkış yeri (stok konumu; boş = istasyonun yeri). Gelmeyen alan kayıtlı değeri korur. Kabul, karantina, fason ve
+  // yolda konumu seçilemez (sunucu denetler).
+  girisKonumId: KIMLIK.nullable().optional(),
+  cikisKonumId: KIMLIK.nullable().optional(),
   // Hazırlık bölümü (1310 a): ayarSuresiDk = hazırlık + ayar olarak sunucuda hesaplanır. Gelmeyen bölüm (eski görünüm) yalnız toplamı yollar;
   // ayar kapalıyken gelen ayar süresi yok sayılır.
   hazirlikDk: sure(99_999).nullable().optional(),
@@ -287,6 +291,9 @@ export const adimSemasi = z.object({
   // Boş: 1 (ana hat ve çarpansız dal adımı).
   adetCarpani: z.number().int().nullable(),
   cevrimdeParca: z.number().int(),
+  // 4248 R: varsayılan giriş ve çıkış yeri; boş = istasyonun yeri. İsteğe bağlı: sunucu her zaman yazar.
+  girisKonumId: KIMLIK.nullable().optional(),
+  cikisKonumId: KIMLIK.nullable().optional(),
   // Türetilmiş öncüller: null tek hatlı rotadır (bağımlılık kuralı), boş dizi hiçbir adımı beklemez.
   onculler: z.array(oncul).nullable(),
   adaylar: z.array(z.object({

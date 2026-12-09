@@ -57,7 +57,8 @@ const SAYFALAR: Sayfa[] = [
   { modul: 'uretim-emirleri', yol: '/uretim-emirleri/2', hesap: 'ornek.planlama', baslik: /^MM-ORN-00002-/ },
   { modul: 'uretim-emirleri', yol: '/uretim-emirleri', hesap: 'ornek.mudur', baslik: 'Üretim Emirleri' },
   // Reçete ve Rota bölümleri yeni ekrandadır (541; eski çerçeve 805 ile kalktı); planlama bölümleri Planlama'ya yönlenir.
-  { modul: 'recete-rota', yol: '/recete-rota', varis: RECETE_ROTA, hesap: 'ornek.yonetici', baslik: 'Üretim emirleri' },
+  // 4287 a: kök Ürün ve rotalar'a yönlenir; emirler Üretim Emirleri'ndedir.
+  { modul: 'recete-rota', yol: '/recete-rota', varis: RECETE_ROTA, hesap: 'ornek.yonetici', ...yeniBolum('schema') },
   ...RECETE_ROTA_BOLUMLERI.map((b): Sayfa => ({
     modul: 'recete-rota', yol: `/recete-rota/${b}`, ...(PLANLAMA_BOLUMLERI.includes(b)
       ? { varis: PLANLAMA, hesap: 'ornek.yonetici', baslik: 'Planlama' }
@@ -73,7 +74,8 @@ const SAYFALAR: Sayfa[] = [
   { modul: 'malzemeler', yol: '/logo-gecisi', hesap: 'ornek.planlama', baslik: 'Logo geçişi' },
   ...ISTASYONLAR_BOLUMLERI.map((yol): Sayfa => ({ modul: 'istasyonlar', yol, hesap: 'ornek.planlama', baslik: 'İstasyonlar' })),
   ...VARDIYA_BOLUMLERI.map(([yol, baslik]): Sayfa => ({ modul: 'vardiya', yol, hesap: 'ornek.planlama', baslik })),
-  ...PLAN_VERI_SAYFALARI.flatMap(([yol, baslik]): Sayfa[] => (['ornek.yonetici', 'ornek.planlama'] as const).map((hesap) => ({ modul: 'plan', yol, hesap, baslik }))),
+  // 4246: üç rapor Raporlar'ın sekmesidir; eski adres oraya yönlenir.
+  ...PLAN_VERI_SAYFALARI.flatMap(([yol, baslik]): Sayfa[] => (['ornek.yonetici', 'ornek.planlama'] as const).map((hesap) => ({ modul: 'plan', yol, varis: /^\/plan\/raporlar$/, hesap, baslik }))),
   { modul: 'plan', yol: '/plan/ayarlar', hesap: 'ornek.yonetici', baslik: 'Planlama ayarları' },
 ];
 
@@ -125,7 +127,7 @@ for (const s of SAYFALAR) {
 }
 
 // Planlama rolü maliyet görmez (200 a; B-2495-4): maliyet görünümleri ikinci menüde yoktur, adresle açılınca yetki iletisi çıkar.
-const MALIYET_GORUNUMLERI = ['/plan/maliyet', '/plan/giderler', '/plan/denge'] as const;
+const MALIYET_GORUNUMLERI = ['/plan/maliyetler', '/plan/maliyet', '/plan/giderler', '/plan/denge'] as const;
 test.describe('planlama rolünde maliyet görünümleri (ornek.planlama)', () => {
   test.use({ hesap: 'ornek.planlama' });
 

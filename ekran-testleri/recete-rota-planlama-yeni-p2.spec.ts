@@ -30,12 +30,20 @@ test.describe('P2 siparişler, terminler, termin ve kâr', () => {
     });
   }
 
-  test('şeritten P2 görünümleri açılır', async ({ page, ac }) => {
+  // 4246: Siparişler menü maddesinin açılış sekmesidir; Terminler Malzeme'nin, Termin ve kâr Maliyet'in sekmesidir.
+  test('şeritten ve sekmeden P2 görünümleri açılır', async ({ page, ac }) => {
     await ac('/plan');
     const serit = page.getByRole('navigation', { name: 'Planlama menüsü' });
-    for (const [anahtar, ad] of GORUNUMLER) {
-      await serit.getByRole('link', { name: new RegExp(`^${ad}`) }).click();
-      await expect(page).toHaveURL(new RegExp(`/plan/${anahtar}$`));
+    await serit.getByRole('link', { name: /^Siparişler/ }).click();
+    await expect(page).toHaveURL(/\/plan\/siparisler$/);
+    await expect(page.locator('[data-parca="ysiparis"]')).toBeVisible();
+    for (const [madde, sekmeler, sekme, anahtar, adres] of [
+      [/^Malzeme/, 'Malzeme bölümleri', /^Malzeme ve fason terminleri/, 'terminler', /\/plan\/malzeme\?bolum=terminler$/],
+      [/^Maliyet/, 'Maliyet bölümleri', /^Termin ve kâr/, 'denge', /\/plan\/maliyetler\?bolum=denge$/],
+    ] as const) {
+      await serit.getByRole('link', { name: madde }).click();
+      await page.getByRole('tablist', { name: sekmeler }).getByRole('tab', { name: sekme }).click();
+      await expect(page).toHaveURL(adres);
       await expect(page.locator(`[data-parca="${anahtar}"]`)).toBeVisible();
     }
   });

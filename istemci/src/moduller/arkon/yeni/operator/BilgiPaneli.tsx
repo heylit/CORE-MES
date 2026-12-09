@@ -67,7 +67,7 @@ function Bildirimler({ uyarilar, ac }: { uyarilar: readonly TerminalUyarisi[]; a
     ));
   const [once, bu, sonra] = uclu(uyarilar, k);
   return (
-    <Satir ad="Bildirimler" etiket="İşin bildirimleri" simge="bell" sayi={n} sayiEtiketi="bildirim" sinif="tc-ay1-bp-bildirimler" basAc={ac} basEtiketi="Bildirimler · Bilgiler'i aç" gezinme={<Gezinme i={k} n={n} ad="bildirim" git={(y) => iYaz(Math.min(n - 1, Math.max(0, k + y)))} />}>
+    <Satir ad="Bildirimler" etiket="İşin bildirimleri" simge="bell" sayi={n} sayiEtiketi="bildirim" sinif="tc-ay1-bp-bildirimler" basAc={ac} basEtiketi="Bildirimler · bildirim tablosunu aç" gezinme={<Gezinme i={k} n={n} ad="bildirim" git={(y) => iYaz(Math.min(n - 1, Math.max(0, k + y)))} />}>
       {n === 0 ? <p className="tc-ay1-soluk tc-ay1-bp-yok">Bildirim yok</p> : <>{oge(once, 'yan', 'o')}{oge(bu, 'bu', 'b')}{oge(sonra, 'yan', 's')}</>}
     </Satir>
   );
@@ -76,7 +76,7 @@ function Bildirimler({ uyarilar, ac }: { uyarilar: readonly TerminalUyarisi[]; a
 const durumRengi = (s: string) => IS_DURUMLARI[s as IsDurumu]?.durum ?? 'sirada';
 type RotaCevabi = AdimDurumuTerminalCevabi;
 type RotaAdimi = RotaCevabi['adimlar'][number];
-const isEmriKimligi = (x: Is | undefined): number | null => {
+export const isEmriKimligi = (x: Is | undefined): number | null => {
   const t = x?.pkg && typeof x.pkg === 'object' ? (x.pkg as { tmi?: { isEmriId?: unknown } | null }).tmi : null;
   const id = t && typeof t === 'object' ? t.isEmriId : undefined;
   return typeof id === 'number' && Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -202,6 +202,7 @@ function Rota({ x, v, hata, isEmriId, ekrandaIsEmriId, durum, tezgahta, ac }: {
   const alt = x && !x.empty ? <small title={`${x.no} · ${x.part}`}><span className="tc-ay1-mono">{x.no}</span>{x.part ? ` · ${x.part}` : ''}</small> : null;
   return (
     <Satir ad="Rota" simge="route" sayi={hata ? 0 : adimlar.length} sayiEtiketi="adım" sinif="tc-ay1-bp-rota" alt={alt}
+      {...(x && !x.empty ? { basAc: ac, basEtiketi: 'Rota · adım tablosunu aç' } : {})}
       gezinme={<Gezinme i={k} n={adimlar.length} ad="adım" git={(y) => iYaz(Math.min(adimlar.length - 1, Math.max(0, k + y)))} />}>
       {hata ? <p className="tc-ay1-soluk tc-ay1-bp-yok" role="status"><Simge ad="alert" boyut="k" />Rota adımları okunamadı</p>
         : v === undefined && x && !x.empty && emirKimligi(x) !== null ? <p className="tc-ay1-soluk tc-ay1-bp-yok">Rota okunuyor</p>
@@ -228,7 +229,8 @@ export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null
   // 4240 D2: Proje bilgileri başlığı aynı pencereyi Aktif iş sekmesinde açar.
   projeAc?: (() => void) | null;
   isler: readonly Is[]; ekranda: number; bakilan: number; siradakiMi: (i: number) => boolean; sec: (i: number) => void; onizleme: { don: () => void; gec: () => void } | null;
-  rota: { v: AdimDurumuTerminalCevabi | null; hata: boolean; ac: () => void };
+  // 4240 D3: ac rotası gösterilen işin sırasıyla çağrılır (İş ayrıntısı Rota sekmesi o işle açılır).
+  rota: { v: AdimDurumuTerminalCevabi | null; hata: boolean; ac: (i: number) => void };
   // Ekrandaki işin durumu ve geçen süresi (AnlikDurum); büyük durum şeridinin yerine kartta ve rotadaki adımında çizilir.
   durum: ReactNode;
   is: Is;
@@ -244,7 +246,7 @@ export function BilgiPaneli({ uyarilar, bilgiAc, isleriAc = null, projeAc = null
       <Bildirimler uyarilar={uyarilar} ac={bilgiAc} />
       <Siradakiler isler={isler} ekranda={ekranda} bakilan={bakilan} siradakiMi={siradakiMi} sec={sec} onizleme={onizleme} durum={durum} rotasi={rotasi} ac={isleriAc} />
       <Rota x={x} v={rotasi(emirKimligi(x ?? undefined)) ?? (emirKimligi(x ?? undefined) === null ? null : undefined)} hata={seciliEkranda && rota.hata}
-        isEmriId={isEmriKimligi(x ?? undefined)} ekrandaIsEmriId={isEmriKimligi(ekrandaki)} durum={durum} tezgahta={tezgahta} ac={rota.ac} />
+        isEmriId={isEmriKimligi(x ?? undefined)} ekrandaIsEmriId={isEmriKimligi(ekrandaki)} durum={durum} tezgahta={tezgahta} ac={() => rota.ac(odak)} />
       <Proje is={is} ac={projeAc} />
     </section>
   );

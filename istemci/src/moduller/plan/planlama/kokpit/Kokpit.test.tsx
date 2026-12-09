@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { TUM_PLAN_NOTU } from './iyimser.ts';
@@ -16,6 +16,8 @@ import { SeritYuvasi, type SeritYuvalari } from '../motor/ust/yuva.ts';
 import { saatYaz } from '../motor/kurallar.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import { saatiSabitle } from '../test-saati.ts';
+import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
+import type * as dikeyGorunumModulu from './dikey-gorunum.ts';
 import type { PlanlamaDeposu } from '../veri.ts';
 import { yetkiKur } from '../yetki.ts';
 import { Kokpit } from './index.tsx';
@@ -23,6 +25,11 @@ import { onayAcIste } from './istek.ts';
 import * as gonder from '../motor/atolye/gonder.ts';
 import { etkiCumlesi, gecikenler, onayCumlesi } from './Tahta.tsx';
 import type { KokpitEmri, KokpitIsi } from './kurallar.ts';
+
+vi.mock('./dikey-gorunum.ts', async (gercek) => {
+  const m = await gercek<typeof dikeyGorunumModulu>();
+  return { ...m, dikeyGorunumeGetir: vi.fn(m.dikeyGorunumeGetir) };
+});
 
 // Oklar seçimi Araçlar menüsündedir (3365).
 function okKipiSec(ad: string): void {
@@ -249,9 +256,16 @@ describe('Kokpit', () => {
     expect(screen.getAllByRole('button', { name: /Canlıya al/ }).map((b) => cubuk.contains(b))).toEqual([true]);
     fireEvent.click(geri);
     await waitFor(() => { expect(within(cubuk).getByText('1 değişiklik · canlıya alınmadı')).toBeTruthy(); });
-    // Geri alınca kalan taslak yeniden dizilir: önce iki geri-al, sonra taslağın görünümünde değerlendirme.
-    await waitFor(() => { expect(post.mock.calls.length).toBeGreaterThanOrEqual(3); });
-    expect(post.mock.calls.slice(0, 3).map((c) => [c[0], c[1]])).toEqual([
+    // Geri alınca kalan taslak yeniden dizilir: önce iki geri-al, sonra taslağın görünümünde değerlendirme. Yalnız ilk geri-al'dan sonraki
+    // geri-al ve değerlendirme sayılır: rastgele sırada önceki testten kalan gecikmeli yazma (komut ve onun dizmesi) araya girebilir.
+    const akis = (): unknown[][] => {
+      const l = post.mock.calls.map((c) => [c[0], c[1]]), i = l.findIndex((c) => c[0] === '/plan/taslagim/geri-al');
+      if (i < 0) return [];
+      const geri = l.slice(i).filter((c) => c[0] === '/plan/taslagim/geri-al'), j = l.findIndex((c, k) => k > i && c[0] === '/plan/taslagim/geri-al');
+      return [...geri, ...(j < 0 ? [] : l.slice(j + 1).filter((c) => c[0] === '/plan/taslagim/degerlendirme'))];
+    };
+    await waitFor(() => { expect(akis().length).toBeGreaterThanOrEqual(3); });
+    expect(akis().slice(0, 3)).toEqual([
       ['/plan/taslagim/geri-al', { taslakSurumu: 13 }], ['/plan/taslagim/geri-al', { taslakSurumu: 12 }],
       ['/plan/taslagim/degerlendirme', { taslakSurumu: 11, istek: { tur: 'plan-uygula', isler: ['*'] } }],
     ]);
@@ -615,6 +629,18 @@ describe('Kokpit', () => {
     if (!screen.queryByRole('menu', { name: 'Araçlar' })) fireEvent.click(screen.getByRole('button', { name: 'Araçlar' }));
     return within(screen.getByRole('menu', { name: 'Araçlar' })).getByText(ad).closest('button')!;
   };
+  // 4236 K4 (Test bakışı 7): "Dünle karşılaştır" uç gibi plan okuma ister; yalnız planlama okuyana menüde yoktur.
+  it('Dünle karşılaştır yalnız plan okuyana ya da yazana görünür', () => {
+    const var_ = (islemler: string[]): boolean => {
+      cleanup();
+      ac({ yetki: yetkiKur([PLANLAMA_ISLEMI, ...islemler]) }, false);
+      fireEvent.click(screen.getByRole('button', { name: 'Araçlar' }));
+      return within(screen.getByRole('menu', { name: 'Araçlar' })).queryByText('Dünle karşılaştır') !== null;
+    };
+    expect(var_([])).toBe(false);
+    expect(var_(['plan.oku'])).toBe(true);
+    expect(var_(['plan.yaz'])).toBe(true);
+  });
   it('Araçlar menüsü: Duruş ve mesai açılır ve kapanır; Ayarlar sayfaya gider; menü seçimle kapanır', () => {
     const { git } = ac();
     expect(within(screen.getByRole('button', { name: 'Araçlar' })).queryByText('Araçlar')).not.toBeNull();
@@ -622,7 +648,7 @@ describe('Kokpit', () => {
     arac('Ayarlar');
     // Araçlar yalnız görünüm ve ayar taşır; tüm planın yönü Plan menüsündedir (3365-4, 3504 b), iki menüde planlama durmaz.
     const adi = (x: Element): string => (x.textContent ?? '').slice(0, (x.textContent ?? '').length - (x.querySelector('small')?.textContent?.length ?? 0));
-    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar']);
+    expect([...screen.getByRole('menu', { name: 'Araçlar' }).querySelectorAll('button')].map(adi)).toEqual(['Önce / sonra', 'Dünle karşılaştır', 'Oklar: seçili iş', 'Oklar: seçili sipariş', 'Oklar kapalı', 'Sıkı satırlar', 'Duruş ve mesai', 'Ayarlar', 'Motor tahtası']);
     // Sorun turu şimdilik kapalıdır: üst şeritte düğmesi yoktur.
     expect(screen.queryByRole('button', { name: 'Sorunları sırayla çöz' })).toBeNull();
     fireEvent.click(arac('Duruş ve mesai'));
@@ -1890,10 +1916,13 @@ describe('Kokpit', () => {
     expect(screen.getByRole('group', { name: 'Taşımayı onayla' }).textContent).toBe(metin);
     expect(is('3.20').hasAttribute('data-tasinan')).toBe(false);
     const n = oz.mock.calls.length;
+    // Uygula'nın yazması bu testin içinde biter; yoksa gecikmeli komut sonraki testin post casusuna düşer (rastgele sıra).
+    const post = vi.spyOn(api, 'post').mockImplementation((() => Promise.resolve(null)) as never);
     fireEvent.click(within(screen.getByRole('group', { name: 'Taşımayı onayla' })).getByRole('button', { name: 'Uygula' }));
     await new Promise((r) => setTimeout(r, 100));
     expect(oz.mock.calls.length).toBe(n);
     expect(gosterilen).toMatchObject({ isId: '3.10' });
+    await waitFor(() => { expect(post.mock.calls.some((c) => c[0] === '/plan/taslagim/komut' && (c[1] as { komut: { isId: string } }).komut.isId === '3.10')).toBe(true); }, { timeout: 4000 });
     geriKur();
   });
 
@@ -2668,6 +2697,71 @@ describe('Kokpit tek görünüm', () => {
     fireEvent.click(diger('Duruş ve mesai'));
     expect(screen.getByRole('complementary', { name: 'Duruş ve mesai' })).toBeTruthy();
     expect(document.querySelector('.tc-pyq')?.getAttribute('data-duzen')).toBe('liste');
+  });
+
+  it("Motor menüde değildir; Diğer'deki Motor tahtası Motor'u açar (4246)", () => {
+    sadeAc();
+    gitSade.mockClear();
+    fireEvent.click(diger('Motor tahtası'));
+    expect(gitSade.mock.calls).toEqual([['plan']]);
+  });
+
+  // 4246: başka sayfadan sipariş seçili gelinince Kokpit o emrin satırını görünüme getirir; seçim başına bir kez, seçim yoksa hiç.
+  // Tahta satırı ve liste kartı ikisi de çizilir, CSS biri gizler: görünen (checkVisibility) kaydırılır. jsdom ikisini de bilmez; sahtelenir.
+  describe('seçili emre kaydırma (4246)', () => {
+    // Kaydırma yalnız dikeydir (dikey-gorunum.test.ts); burada hangi satırın kaç kez görünüme getirildiği ölçülür.
+    const kaydir = vi.mocked(dikeyGorunumeGetir);
+    let gorunur: (el: Element) => boolean = () => true;
+    const eskiGorunur = Object.getOwnPropertyDescriptor(Element.prototype, 'checkVisibility');
+    beforeEach(() => {
+      kaydir.mockClear(); gorunur = () => true;
+      Object.defineProperty(Element.prototype, 'checkVisibility', { configurable: true, writable: true, value(this: Element) { return gorunur(this); } });
+    });
+    afterEach(() => {
+      if (eskiGorunur) Object.defineProperty(Element.prototype, 'checkVisibility', eskiGorunur); else delete (Element.prototype as unknown as Record<string, unknown>)['checkVisibility'];
+    });
+    const ciz = (siparis: string | null) => (
+      <MemoryRouter initialEntries={['/']}><BildirimSaglayici><Yuvali>
+        <Kokpit
+          depo={DEPO} calisma={ornekCalisma()} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+          olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={{ ...BOS_SECIM, siparis }} sec={vi.fn()}
+        />
+      </Yuvali></BildirimSaglayici></MemoryRouter>
+    );
+    // Kaydırılan emir satırları sırasıyla: tahta satırı 'T:<emir>', liste kartı 'L:<emir>'.
+    const kaydirilanlar = () => kaydir.mock.calls.flatMap(([el]) => {
+      if (!(el instanceof HTMLElement)) return [];
+      if (el.dataset['listeSatir'] !== undefined) return [`L:${el.dataset['listeSatir']}`];
+      return el.classList.contains('tc-pyq-satir') && el.dataset['satir'] !== undefined && ['2', '3'].includes(el.dataset['satir']) ? [`T:${el.dataset['satir']}`] : [];
+    });
+
+    it('seçimsiz açılışta kaydırılmaz; seçim gelince bir kez, yeniden çizimde tekrar değil; seçim değişince yenisi, boşalıp geri gelince yeniden', () => {
+      gorunur = (el) => !(el instanceof HTMLElement && el.dataset['listeSatir'] !== undefined);
+      const { rerender } = render(ciz(null));
+      expect(kaydirilanlar()).toEqual([]);
+      rerender(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+      fireEvent.click(diger('Sıkı satırlar'));
+      rerender(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+      rerender(ciz('3'));
+      expect(kaydirilanlar()).toEqual(['T:2', 'T:3']);
+      rerender(ciz(null));
+      rerender(ciz('3'));
+      expect(kaydirilanlar()).toEqual(['T:2', 'T:3', 'T:3']);
+    });
+
+    it('tahta gizliyken liste kartı, liste gizliyken tahta satırı kaydırılır', () => {
+      const listeKarti = (el: Element) => el instanceof HTMLElement && el.dataset['listeSatir'] !== undefined;
+      gorunur = (el) => listeKarti(el);
+      const ilk = render(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['L:2']);
+      ilk.unmount();
+      kaydir.mockClear();
+      gorunur = (el) => !listeKarti(el);
+      render(ciz('2'));
+      expect(kaydirilanlar()).toEqual(['T:2']);
+    });
   });
 
   it('Matris liste düzeninde açılır; "Listeye dön" sipariş tablosunu geri getirir', () => {

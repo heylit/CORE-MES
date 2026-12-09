@@ -1,8 +1,9 @@
 import { z } from 'zod';
 import { beklenenSurum, surumSemasi } from '../surum.ts';
-import { zamanSemasi } from '../zaman.ts';
+import { tarihSemasi, zamanSemasi } from '../zaman.ts';
 import { dosyaOzeti } from './dosya.ts';
 import { KM_MSA_DURUMLARI } from './kalite-merkezi-msa.ts';
+import { durumSemasi as kalibrasyonDurumu } from './kalibrasyon.ts';
 import { kmPfmeaZinciri } from './kalite-merkezi-studyo.ts';
 import { kmYeterlilikBalonu, kmYeterlilikEsikleri } from './kalite-merkezi-yeterlilik.ts';
 
@@ -88,6 +89,11 @@ export const ppapDosyaCevabi = z.object({
     ...dosyaOzetiAlanlari,
     aciklama: z.string().nullable(),
     acanAd: z.string().nullable(),
+    // 4206 D4: PSW alanları (KURGU 22); paket hazırlanınca içerikle donar. Müşteri adı firmadan okunur.
+    musteriFirmaId: z.number().int().nullable(),
+    musteriAd: z.string().nullable(),
+    siparisNo: z.string().nullable(),
+    parcaAgirligiKg: z.string().nullable(),
     surum: surumSemasi,
     // Onaylanan ya da reddedilen dosya kapalıdır: seviye ve öğe yazılmaz.
     kapali: z.boolean(),
@@ -114,7 +120,7 @@ export const ppapAdayCevabi = z.object({
 // 8 MSA, 9 boyutsal sonuçlar, 11 ilk proses çalışmaları (Cpk), 14 örnek parçalar. D2a: 5 proses akışı (rota), 6 PFMEA ve 16 kontrol
 // aparatları (balonların ölçü aletleri + bağlama halkası) Kalite Merkezi'ne bağlı çözücülerden; öteki öğeler `yok` döner (sonraki dilimler).
 export const PPAP_ICERIKLI_OGELER = {
-  1: 'resim', 3: 'ek', 4: 'ek', 5: 'akis', 6: 'pfmea', 7: 'kontrol-plani', 8: 'msa', 9: 'boyutsal', 11: 'yeterlilik', 12: 'ek', 13: 'ek',
+  1: 'resim', 2: 'degisiklik', 3: 'ek', 4: 'ek', 5: 'akis', 6: 'pfmea', 7: 'kontrol-plani', 8: 'msa', 9: 'boyutsal', 10: 'malzeme', 11: 'yeterlilik', 12: 'ek', 13: 'ek',
   14: 'numune', 15: 'ek', 16: 'aparat', 17: 'ek',
 } as const;
 // 4206 D2c: sistemde kaynağı olmayan öğelerin kanıtı ek dosyadır (müşteri onayı, DFMEA, laboratuvar belgesi, görünüş raporu, usta numune,
@@ -198,8 +204,32 @@ const ppapAkisAdimi = z.object({
   olusan: z.number().int().nullable(),
   kontrolEdilen: z.number().int().nullable(),
 });
-const ppapAletSatiri = z.object({ alet: z.string(), balonlar: z.array(z.number().int()) });
+// 4206 D2b: balondaki alet metni Kalibrasyondaki aletle eşlenir (salt okuma): alet no ya da tek aletin adı -> o aletin durumu ve vadesi;
+// tür adı ya da birden çok aletin adı -> kullanımdaki alet sayısı ve geçerli olanlar (geçerli + yaklaşan); eşleşmezse 'yok'.
+export const ppapAletKalibrasyonu = z.discriminatedUnion('eslesme', [
+  z.object({ eslesme: z.literal('alet'), no: z.string(), durum: kalibrasyonDurumu, vade: z.string().nullable() }),
+  z.object({ eslesme: z.literal('tur'), toplam: z.number().int(), gecerli: z.number().int() }),
+  z.object({ eslesme: z.literal('yok') }),
+]);
+const ppapAletSatiri = z.object({ alet: z.string(), balonlar: z.array(z.number().int()), kalibrasyon: ppapAletKalibrasyonu });
 const ppapHalkaOzeti = z.object({ durum: z.string(), ozet: z.string().nullable() });
+// 4206 D2b-2a: öğe 10, pakete giren numunelerin (öğe 9 seçimi) emirlerine sarf edilen partiler; fiyat yok.
+const ppapMalzemeSatiri = z.object({
+  emirNo: z.string().nullable(), malzemeKodu: z.string().nullable(), malzemeAdi: z.string().nullable(), lotNo: z.string().nullable(),
+  tedarikciPartiNo: z.string().nullable(), dokumNo: z.string().nullable(), sertifikaNo: z.string().nullable(), miktar: z.string(),
+  birim: z.string().nullable(),
+  // 4206 D2b-2c: partinin sertifika belgeleri. Stok okuma izni olmayana yalnız sayı döner (belgeler yok); dosya Stok'un parti belge ucundan iner.
+  partiId: z.number().int(), belgeSayisi: z.number().int(),
+  belgeler: z.array(z.object({ belgeId: z.number().int(), ad: z.string(), revKodu: z.string().nullable() })).optional(),
+});
+export const PPAP_PARTI_BELGE_SINIRI = 20;
+// 4206 D2b-2b: öğe 2, parçanın (malzeme kartının) değişiklik kayıtları: emir her durumda, talep yalnız açıkken. Değişiklik okuma izni
+// olmayana kayıtlar dönmez, yalnız toplam. Liste en çok 50 (en yeni önce); toplam aynı kümenin sayısı.
+const ppapDegisiklikSatiri = z.object({
+  tur: z.enum(['emir', 'talep']), no: z.string(), baslik: z.string(), sinif: z.string().nullable(), durum: z.string(), acilis: zamanSemasi,
+  kapanis: tarihSemasi.nullable(),
+});
+export const PPAP_DEGISIKLIK_SINIRI = 50;
 const ppapEkSatiri = z.object({ ozet: z.string(), ad: z.string(), boyut: z.number().int(), tur: z.string(), ekleyenAd: z.string().nullable(), zaman: zamanSemasi });
 export const ppapIcerikCevabi = z.object({
   icerik: z.discriminatedUnion('tur', [
@@ -229,10 +259,15 @@ export const ppapIcerikCevabi = z.object({
     }),
     // Ekler eklenme sırasıyla; kapali: gönderilen ya da kapanan dosyada ek eklenmez, kaldırılmaz.
     z.object({ tur: z.literal('ek'), ekler: z.array(ppapEkSatiri), kapali: z.boolean() }),
+    // numuneSayisi: öğe 9'da seçili numune; partisizSarf: partisi olmayan net sarf satırı (listede yok, sayısı söylenir).
+    z.object({ tur: z.literal('malzeme'), numuneSayisi: z.number().int(), emirSayisi: z.number().int(), satirlar: z.array(ppapMalzemeSatiri), partisizSarf: z.number().int() }),
+    // bagli false: değişiklik çözücüsü bağlı değil.
+    z.object({ tur: z.literal('degisiklik'), bagli: z.boolean(), toplam: z.number().int(), kayitlar: z.array(ppapDegisiklikSatiri).optional() }),
     z.object({ tur: z.literal('yok') }),
   ]),
 });
 
+export type PpapAletKalibrasyonu = z.infer<typeof ppapAletKalibrasyonu>;
 export type PpapNedeni = (typeof PPAP_NEDENLERI)[number];
 export type PpapPswDurumu = (typeof PPAP_PSW_DURUMLARI)[number];
 export type PpapElleDurumu = (typeof PPAP_ELLE_DURUMLARI)[number];
@@ -251,3 +286,54 @@ export type PpapIcerikCevabi = z.output<typeof ppapIcerikCevabi>;
 export type PpapIcerik = PpapIcerikCevabi['icerik'];
 export type PpapSecimGovdesi = z.input<typeof ppapSecimGovdesi>;
 export type PpapEkGovdesi = z.input<typeof ppapEkGovdesi>;
+
+// 4206 D3a: paket = dosyanın o anki içeriğinin donmuş sürümü (P1, P2...). İçerik gevşek döner: okuma ucunun şeması ileride değişirse
+// eski paket yine okunur; istemci öğe içeriğini bugünkü şemayla dener, uymayan alanı "—" çizer (KURGU 18, Risk 17:10Z madde 3).
+export const PPAP_PAKET_BICIMI = 1;
+export const ppapPaketParametresi = ppapDosyaParametresi.extend({ no: kimlik });
+export const ppapPaketEkParametresi = ppapPaketParametresi.extend({ oge: ppapOgeParametresi.shape.oge, ozet: dosyaOzeti });
+export const ppapPaketGovdesi = z.object({ ...beklenenSurum });
+// 4206 D3c: paketin PDF'i istemcide üretilir, dosya modülüne yüklenir; sunucu özeti bir kez pakete yazar.
+export const ppapPaketPdfGovdesi = z.object({ ozet: dosyaOzeti });
+const ppapPaketOzeti = z.object({
+  no: z.number().int(), hazirlayanAd: z.string().nullable(), hazirlama: zamanSemasi, pdfOzeti: z.string().nullable(),
+  // 4206 D4: elektronik onay (karar 11). Unvan kişi kartındaki görevdir, o anda pakete yazılır; görevsiz kişide null.
+  hazirlayanUnvan: z.string().nullable(), onaylayanAd: z.string().nullable(), onaylayanUnvan: z.string().nullable(), onaylandi: zamanSemasi.nullable(),
+  // 4206 D5: gönderim ve müşteri kararı (KURGU 23); gönderilmemiş pakette null, müşteri imzalı PSW yoksa false.
+  gonderenAd: z.string().nullable(), gonderme: zamanSemasi.nullable(),
+  musteriKarari: z.enum(['onaylandi', 'sartli', 'ret']).nullable(), musteriKararNotu: z.string().nullable(),
+  kararVerenAd: z.string().nullable(), kararZamani: zamanSemasi.nullable(), musteriPswVar: z.boolean(),
+});
+// 4206 D4: PSW alanları. Ağırlık kg, en çok 4 ondalık, sıfırdan büyük (metin: numeric sütun). Boş değer alanı temizler.
+export const PPAP_SIPARIS_NO_SINIRI = 60;
+export const ppapPswAlanlariGovdesi = z.object({
+  musteriFirmaId: kimlik.nullable(),
+  siparisNo: z.string().trim().min(1).max(PPAP_SIPARIS_NO_SINIRI).nullable(),
+  parcaAgirligiKg: z.string().regex(/^\d{1,8}(\.\d{1,4})?$/, 'Ağırlık sayı olmalı, en çok 4 ondalık.').refine((x) => Number(x) > 0, 'Ağırlık sıfırdan büyük olmalı.').nullable(),
+  ...beklenenSurum,
+});
+export const ppapMusteriSorgusu = z.object({ ara: z.string().trim().max(60).default('') });
+export const ppapMusteriCevabi = z.object({ musteriler: z.array(z.object({ id: z.number().int(), ad: z.string(), kod: z.string().nullable() })) });
+export const ppapPaketOnayGovdesi = z.object({});
+// 4206 D5 (KURGU 23): gönderim son paketi müşteriye giden olarak işaretler; karar gönderilen pakete yazılır. İmzalı PSW isteğe bağlıdır,
+// içerik önce ortak dosya şeridiyle yüklenir (D2c ek kalıbı).
+export const PPAP_MUSTERI_KARARLARI = ['onaylandi', 'sartli', 'ret'] as const;
+export type PpapMusteriKarari = (typeof PPAP_MUSTERI_KARARLARI)[number];
+export const PPAP_KARAR_NOTU_SINIRI = 500;
+export const ppapGonderGovdesi = z.object({ ...beklenenSurum });
+export const ppapMusteriKarariGovdesi = z.object({
+  karar: z.enum(PPAP_MUSTERI_KARARLARI),
+  not: z.string().trim().min(1).max(PPAP_KARAR_NOTU_SINIRI).nullable(),
+  ek: z.object({ ozet: dosyaOzeti, ad: z.string().trim().min(1).max(200) }).nullable(),
+  ...beklenenSurum,
+});
+export type PpapMusteriKarariGovdesi = z.input<typeof ppapMusteriKarariGovdesi>;
+export type PpapPswAlanlariGovdesi = z.input<typeof ppapPswAlanlariGovdesi>;
+export type PpapMusteriCevabi = z.output<typeof ppapMusteriCevabi>;
+export const ppapPaketListesiCevabi = z.object({ paketler: z.array(ppapPaketOzeti) });
+export const ppapPaketCevabi = z.object({ paket: ppapPaketOzeti, icerik: z.record(z.string(), z.unknown()) });
+export type PpapPaketOzeti = z.output<typeof ppapPaketOzeti>;
+export type PpapPaketListesiCevabi = z.output<typeof ppapPaketListesiCevabi>;
+export type PpapPaketCevabi = z.output<typeof ppapPaketCevabi>;
+export type PpapPaketGovdesi = z.input<typeof ppapPaketGovdesi>;
+export type PpapPaketPdfGovdesi = z.input<typeof ppapPaketPdfGovdesi>;

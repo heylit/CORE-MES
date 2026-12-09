@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Dugme, Girdi } from '../../../../../ortak/arayuz/index.ts';
 import { tlc } from '../../bicim.ts';
 import * as K from '../../kurallar/index.ts';
@@ -9,6 +9,7 @@ import type { AileSecenegi } from '../../kurallar/index.ts';
 import { KatalogSimgesi } from '../../ortak/KatalogSimgesi.tsx';
 import { secenekEtiketleri, standartTercihi, standartAdlari, standartEtiketi, standartlaEslesir } from '../../standart-adlari.ts';
 import { BagDugmesi, Cip, CipGrubu, MetinAlani, SecenekGrubu, Uyari, type CipTonu } from '../parcalar.tsx';
+import { kisaListe } from '../kisa-liste.ts';
 
 type Secenek = AileSecenegi;
 
@@ -30,7 +31,7 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   const { taslak: d, b, degistir, yenisiniKur, secim, secimYaz, bildir } = useSihirbaz();
   const standart = standartTercihi(d);
   const [ara, araYaz] = useState('');
-  const [stdAcik, stdAcikYaz] = useState(false);
+  const [acikListe, acikListeYaz] = useState<ReadonlySet<string>>(new Set());
   const adlar = useMemo(() => standartAdlari(b.ortam.malzemeAyari), [b.ortam.malzemeAyari]);
   const f = d.fam ? aileler(b)[d.fam] : undefined;
   if (!f) return <p className="tc-my-bos">Önce bir malzeme ailesi seç.</p>;
@@ -45,7 +46,10 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
     });
     return gruplar;
   };
-  const gorunenler = f.opts.filter((o) => (anahtarlar ? anahtarlar.includes(o.k) : !haric.includes(o.k)));
+  const secilebilir = f.opts.filter((o) => (anahtarlar ? anahtarlar.includes(o.k) : !haric.includes(o.k)));
+  // Kimyasal ve mekanik standart adımın en üstünde, açık ve aramadan bağımsız durur; öteki bölümler onlarsız çizilir.
+  const stdOgeler = anahtarlar ? [] : secilebilir.filter((o) => o.grp === 'Standartlar');
+  const gorunenler = secilebilir.filter((o) => !stdOgeler.includes(o));
   let gizli = 0;
   const liste = (o: Secenek, suz?: DurumBolumu['degerSuz']): readonly string[] => {
     const l = hamListe(o);
@@ -94,7 +98,8 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   const baslik = (o: Secenek) => (S.LINFO[o.k]
     ? <span className="tc-my-ipucu" tabIndex={0} title={S.LINFO[o.k]}>{o.ad}<span className="tc-my-ipucu-isaret" aria-hidden="true">?</span></span>
     : o.ad);
-  const bir = (o: Secenek, suz?: DurumBolumu['degerSuz']) => {
+  const bir = (o: Secenek, suz?: DurumBolumu['degerSuz'], aramasiz = false) => {
+    const aranan = aramasiz ? '' : ara;
     if (o.type === 'select' || o.type === 'multi') {
       const tum = o.type === 'select' ? (d.opts[o.k] ? [String(d.opts[o.k])] : []) : ((d.opts[o.k] as string[] | undefined) ?? []);
       const l = liste(o, suz);
@@ -112,8 +117,11 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
         if (diger) return `${standart === 'astm' ? 'EN' : 'ASTM'}: ${diger} · ${bilgi ?? x}`;
         return bilgi ?? (etiket(x) === x ? undefined : x);
       };
-      const gorunen = uyanlar.filter((x) => cur.includes(x) || standartlaEslesir(x, esli, ara));
-      if (!gorunen.length) return null;
+      const bulunan = uyanlar.filter((x) => cur.includes(x) || standartlaEslesir(x, esli, aranan));
+      if (!bulunan.length) return null;
+      // Aramada, uyumsuzlar gösterilirken ve "Tümünü göster"den sonra liste tamdır; standartlar (aramasız) hep tam ve açıktır.
+      const kisalt = !aramasiz && !aranan.trim() && !secim.tumSecenekler && !acikListe.has(o.k);
+      const gorunen = kisalt ? kisaListe(bulunan, (x) => cur.includes(x) || K.optStatus(o.k, x, d, b).s === 'rec') : bulunan;
       const mods = gorunen.filter((x) => S.MODS[x]);
       return (
         <SecenekGrubu key={o.k} baslik={baslik(o)} ikon={K.optIcon(d.fam, o, b)} ikonAcik={cur.length > 0} sayac={o.type === 'multi' ? cur.length : undefined}>
@@ -126,13 +134,16 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
               </Cip>
             ))}
           </CipGrubu>
+          {gorunen.length < bulunan.length && (
+            <BagDugmesi tikla={() => { acikListeYaz(new Set([...acikListe, o.k])); }}>Tümünü göster ({bulunan.length - gorunen.length} daha)</BagDugmesi>
+          )}
           {mods.length > 0 && <p className="tc-my-kucuk">{mods.join(', ')} seçimi teknik değerleri otomatik günceller.</p>}
           {bilgi(o.k, cur, etiket)}
         </SecenekGrubu>
       );
     }
     // Sayı ve metin alanı aramada yalnız adı uyarsa görünür; yoksa her arama sonucunda kalırdı.
-    if (ara.trim() && !o.ad.toLocaleLowerCase('tr').includes(ara.trim().toLocaleLowerCase('tr'))) return null;
+    if (aranan.trim() && !o.ad.toLocaleLowerCase('tr').includes(aranan.trim().toLocaleLowerCase('tr'))) return null;
     const v = d.opts[o.k];
     return (
       <SecenekGrubu key={o.k} baslik={baslik(o)} ikon={K.optIcon(d.fam, o, b)} ikonAcik={v !== undefined && v !== ''}>
@@ -144,9 +155,6 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
     );
   };
   const grupCiz = (secenekler: readonly Secenek[], suz?: DurumBolumu['degerSuz']) => grupla(secenekler).map((g) => {
-    if (g.ad === 'Standartlar' && !stdAcik && !ara.trim() && !anahtarlar) {
-      return <StandartOzeti key={g.ad} ogeler={g.ogeler} ac={() => { stdAcikYaz(true); }} />;
-    }
     const ic = g.ogeler.map((o) => bir(o, suz)).filter(Boolean);
     if (!ic.length) return null;
     const ik = S.GRP_ICON[g.ad];
@@ -177,8 +185,10 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   const sorunlar = K.compatIssues(d, b).filter((i) => i.step === 3);
   const uyumsuz = sorunlar.filter((i) => i.s === 'no').length;
   const g = K.grade(d, b);
+  const standartlar = stdOgeler.map((o) => bir(o, undefined, true)).filter(Boolean);
   return (
     <>
+      {standartlar.length > 0 && <StandartBolumu>{standartlar}</StandartBolumu>}
       <p className="tc-my-ipucu-satir">
         <span aria-hidden="true">?</span>
         Seçenekler {g?.ad ?? 'seçtiğin kalite'}{d.form ? ` ve ${tlc(formlar()[d.form]?.ad ?? '')}` : ''} için süzüldü. Üzerine gelince ne anlama geldiğini görürsün.
@@ -218,44 +228,18 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   );
 }
 
-// Kimyasal ve mekanik standart kendiliğinden seçilir; kutu seçimi özetler, "Değiştir" iki listeyi açar.
-function StandartOzeti({ ogeler, ac }: { ogeler: readonly Secenek[]; ac: () => void }) {
-  const { taslak: d, b } = useSihirbaz();
+// Kimyasal ve mekanik standart kendiliğinden seçilir; listeler açık gelir, seçili olan işaretlidir ve elle değiştirilebilir.
+function StandartBolumu({ children }: { children: ReactNode }) {
+  const { taslak: d } = useSihirbaz();
   const ik = S.GRP_ICON['Standartlar'];
   const durumStd = d.cls ? K.DURUM_ADI_STANDARDI[d.cls] : undefined;
   const durum = typeof d.opts['durum'] === 'string' ? d.opts['durum'] : '';
-  const sorun = (k: string) => {
-    const v = d.opts[k];
-    return typeof v === 'string' && v ? K.optStatus(k, v, d, b) : null;
-  };
   return (
-    <section className="tc-my-sbolum">
+    <section className="tc-my-sbolum tc-my-std" aria-label="Standartlar">
       <h4>{ik && <KatalogSimgesi yol={S.OPT_ICON[ik]} />}Standartlar</h4>
-      <div className="tc-my-std-ozet">
-        <dl>
-          {ogeler.map((o) => {
-            const v = d.opts[o.k];
-            const st = sorun(o.k);
-            return (
-              <div key={o.k}>
-                <dt>{o.ad}</dt>
-                <dd>
-                  <b className="tc-my-std-kod">{typeof v === 'string' && v ? v : '—'}</b>
-                  {st?.s === 'no' && <span className="tc-my-hata">Uyumsuz: {st.m}</span>}
-                </dd>
-              </div>
-            );
-          })}
-          {durumStd && durum && (
-            <div>
-              <dt>Durum adı</dt>
-              <dd><b className="tc-my-std-kod">{durumStd} · {durum}</b></dd>
-            </div>
-          )}
-        </dl>
-        <BagDugmesi tikla={ac}>Değiştir</BagDugmesi>
-      </div>
-      <p className="tc-my-kucuk">Sınıf, kalite ve forma göre seçildi; form değişince elle seçmediğin standart yenisiyle değişir.</p>
+      {children}
+      {durumStd && durum && <p className="tc-my-kucuk">Durum adı: <b className="tc-my-std-kod">{durumStd} · {durum}</b></p>}
+      <p className="tc-my-kucuk">Sınıf, kalite ve forma göre seçildi; form değişince elle seçmediğin standart yenisiyle değişir. Seçilenler açıklamanın sonuna yazılır.</p>
     </section>
   );
 }

@@ -8,7 +8,7 @@ import { ESLint } from 'eslint';
 // Dosyalar parçalara bölünür, her parça kendi sürecinde koşar: CI'da paralel işler, yerelde sırayla.
 
 export const PARCA_SAYISI = 5;
-const YIGIN_MB = 4096;
+const YIGIN_MB = 6144;
 
 // Dosyanın tip programı: eslint.config.js'deki parserOptions.project sırasıyla, ilk kapsayan tsconfig. paylasilan iki
 // programda da vardır, ilk sıradaki sunucu onu alır. Program kurmak parçanın sabit maliyetidir; parça tek programda kalır.

@@ -37,7 +37,8 @@ test('360 genişlikte sayfa adı düğmelerle aynı satırda kesilmeden okunur',
   await page.setViewportSize({ width: 360, height: 800 });
   // Uzun adlar 360'ta tek satıra sığmaz; ad üç noktayla kesilmez, satıra bölünür (borç #322).
   const uzun = [{ yol: '/malzemeler', baslik: 'Malzeme Kataloğu' }, { yol: '/musteri-tedarikci', baslik: 'Müşteriler ve Tedarikçiler' }];
-  for (const s of [...SAYFALAR, ...uzun, { yol: '/stok', baslik: 'Stok Merkezi' }, { yol: '/uretim-terminali', baslik: 'Üretim Terminali' }]) {
+  // Üretim Terminali telefonda kendi şeridini üst çubuğa koyar; başlık ekran okuyucu için yerinde, görünmez (2137-2 c, 4294): ayrı testte.
+  for (const s of [...SAYFALAR, ...uzun, { yol: '/stok', baslik: 'Stok Merkezi' }]) {
     await ac(s.yol);
     const baslik = page.locator('h1.tc-kabuk-baslik');
     await expect(baslik).toHaveText(s.baslik);
@@ -54,6 +55,16 @@ test('360 genişlikte sayfa adı düğmelerle aynı satırda kesilmeden okunur',
       expect(await ustCubukCakisanlar(page), `${s.yol} üst çubukta üst üste binen düğmeler`).toEqual([]);
     }).toPass({ timeout: 10_000 });
   }
+});
+
+// 4294: telefonda Üretim Terminali şeridi (istasyon, bağlantı, çağrı) üst çubuktadır; sayfa adı görünmez ama erişilebilir adda kalır, çakışma yok.
+test('360 genişlikte Üretim Terminali: şerit üst çubukta, başlık ekran okuyucuda, çakışma yok', async ({ page, ac }, bilgi) => {
+  test.skip(bilgi.project.name !== 'g1280', 'genişliği test kurar');
+  await page.setViewportSize({ width: 360, height: 800 });
+  await ac('/uretim-terminali');
+  await expect(page.locator('.tc-kabuk-yuva .tc-ay1-mobil-ust')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { level: 1, name: 'Üretim Terminali' })).toHaveCount(1);
+  await expect(async () => { expect(await ustCubukCakisanlar(page)).toEqual([]); }).toPass({ timeout: 10_000 });
 });
 
 // Bugünkü adlardan uzun bir ad 360'ta tek satıra sığmaz; üç noktayla kesilmez, satıra bölünür (borç #322).

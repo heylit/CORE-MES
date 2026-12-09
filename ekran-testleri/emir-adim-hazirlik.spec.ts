@@ -1,0 +1,58 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './ortak.ts';
+
+// 4285: emir sayfasının "Adımlar ve hazırlık" tablosu sadedir. Satırda yalnız o adımda gereken maddelerin sayısı ve eksik çipleri; makine ve
+// başlangıç sütun gizlenince adın altında; telefonda dört özet 2x2 ve ek adımın kaldır düğmesi adın üstüne binmez. Örnek emir ORN tohumundandır.
+test.use({ hesap: 'ornek.planlama' });
+
+const emirAc = async (page: Page, ac: (yol: string) => Promise<void>): Promise<void> => {
+  await ac('/uretim-emirleri');
+  await page.getByRole('table', { name: 'Üretim emirleri' }).getByRole('link', { name: /^MM-ORN-00002/ }).first().click();
+  await expect(page.getByRole('region', { name: 'Adımlar ve hazırlık' })).toBeVisible();
+};
+// Tohumda kayıtlı plan yok: emir sayfası plan yerleşimini sorar, sunucu 409 verir (bu işten bağımsız, sayfa planı olmadan çizer).
+const beklenmeyen = (hatalar: readonly string[]) => hatalar.filter((h) => !h.includes('409 GET /api/plan/motor-yerlesimi') && !h.includes('status of 409'));
+const satir = (page: Page, op: number) => page.locator('tr.tc-at-satir').filter({ has: page.getByRole('rowheader', { name: String(op), exact: true }) });
+
+test('satırda gereken madde sayısı ve eksik çip; makine her ölçüde görünür; sayfa yatay taşmaz', async ({ page, ag, ac }) => {
+  await emirAc(page, ac);
+  const tablo = page.locator('.tc-at-tablo');
+  await expect(tablo.locator('tr.tc-at-satir').first()).toBeVisible();
+  // Eski 28 kutuluk matris ve "Matris sırası" satırı yok; her açık adımda "N/M hazır" ya da bitmiş adımda "Adım bitti".
+  await expect(page.getByText(/Matris sırası/)).toHaveCount(0);
+  await expect(page.getByRole('group', { name: /hazırlık matrisi$/ })).toHaveCount(0);
+  await expect(satir(page, 10).getByText('Adım bitti')).toBeVisible();
+  await expect(satir(page, 20).getByText(/^\d+\/\d+ hazır$/)).toBeVisible();
+  await expect(satir(page, 20).getByRole('group', { name: 'OP 20 eksik hazırlık' })).toBeVisible();
+  // Makine ve istasyon: geniş kapta kendi sütununda, daha darda adın altında; iki durumda da satırda görünür.
+  await expect(satir(page, 20).getByText('Örnek Freze 1', { exact: false }).filter({ visible: true }).first()).toBeVisible();
+  // Telefonda ve tablette çip parmak boyunda.
+  if ((page.viewportSize()?.width ?? 1280) < 1024) {
+    expect((await satir(page, 20).getByRole('group', { name: 'OP 20 eksik hazırlık' }).getByRole('button').first().boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'sayfa yatay taşmaz').toBeLessThanOrEqual(0);
+  expect(beklenmeyen(ag.hatalar)).toEqual([]);
+  expect(ag.yazmalar, 'okuma yazmaz').toEqual([]);
+});
+
+test('telefonda dört özet 2x2; ek adımın düğmeleri adın üstüne binmez', async ({ page, ag, ac }) => {
+  test.skip((page.viewportSize()?.width ?? 1280) > 480, 'yalnız telefon');
+  await emirAc(page, ac);
+  // 4293: Son durum kutusu dört özetin altında satırın tamamını kaplar.
+  const ustler = await page.locator('.tc-emir-ozetler > .tc-emir-ozet:not(.tc-am-sd-kutu)').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));
+  expect(ustler).toHaveLength(4);
+  expect(ustler[0], 'ilk iki özet yan yana').toBe(ustler[1]);
+  expect(ustler[2], 'son iki özet yan yana').toBe(ustler[3]);
+  const [grup, sonDurum] = await Promise.all([page.locator('.tc-emir-ozetler').boundingBox(), page.locator('.tc-am-sd-kutu').boundingBox()]);
+  if (sonDurum !== null) {
+    expect(sonDurum.y, 'Son durum özetlerin altında').toBeGreaterThan(ustler[3] ?? 0);
+    expect(Math.abs(sonDurum.width - (grup?.width ?? 0)), 'Son durum satırın tamamı').toBeLessThan(2);
+  }
+  const kaldir = page.getByRole('button', { name: /^OP \d+ ek adımını kaldır$/ }).first();
+  await kaldir.scrollIntoViewIfNeeded();
+  const s = page.locator('tr.tc-at-satir').filter({ has: kaldir });
+  const [d, ad] = await Promise.all([kaldir.boundingBox(), s.locator('.tc-at-adim-ad').boundingBox()]);
+  const kesisir = d!.x < ad!.x + ad!.width && ad!.x < d!.x + d!.width && d!.y < ad!.y + ad!.height && ad!.y < d!.y + d!.height;
+  expect(kesisir, 'kaldır düğmesi adın üstüne binmez').toBe(false);
+  expect(beklenmeyen(ag.hatalar)).toEqual([]);
+});

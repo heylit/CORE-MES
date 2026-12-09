@@ -1,5 +1,5 @@
 import type { Db } from '#cekirdek/db.ts';
-import { bulunamadi, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
+import { bulunamadi, cakisma, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type {
@@ -9,13 +9,17 @@ import type {
   KullanimYeri, MuadilTuru, OnerilmesinGovdesi, OrtakKartBaglaCevabi, OrtakKartBaglaGovdesi, OrtakKartBagi, OrtakKartKaydetCevabi,
   OrtakKartKaydetGovdesi, OrtakKartlarCevabi, SeciliAlternatif, SeciliAlternatifKaydetGovdesi, SetNiteligiYazimi, SetOnizlemeCevabi, SetUyanKarti,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
-import { GENIS_SET_ESIGI, SINIR_NITELIKLERI, type AlternatifKartiSecenegi } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
+import {
+  GENIS_SET_ESIGI, KOSUL_MUSTERI_EN_COK, SINIR_NITELIKLERI, YAKIN_EN_COK, type AlternatifKartiSecenegi, type AlternatifOnayiEkleGovdesi, type SetKosulu,
+} from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
 import { alternatifOzeti } from '#paylasilan/malzeme-alternatif-ozeti.ts';
 import { FORM_ADLARI } from '#paylasilan/sozlesme/stok-kontrol-sabitleri.ts';
 import { kisiAdlari } from '../../kisiler/disari.ts';
+import { operasyonTipleri } from '../../istasyonlar/disari.ts';
+import { firmaAdlari, firmaAra, firmaVarMi } from '../../musteri-tedarikci/disari.ts';
 import {
-  KAPSAM_DOGRULAMA, alternatifOnceligi, kopyaAralikHatasi, setHatasi, setTuru, setUyumu, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
-  type DondurulmusSinir, type SetKarti, type SetNiteligiSatiri, type ZarfKarti,
+  KAPSAM_DOGRULAMA, alternatifOnceligi, kopyaAralikHatasi, kosulDegerlendir, kosulHatasi, setHatasi, setTuru, setUyumu, setYakinlari, sinirHatasi, uyanSinir, zarfaGirenler, zarfDegerlendir, zarfHesapla,
+  type DondurulmusSinir, type KosulBaglami, type KosulSonucu, type SetKarti, type SetNiteligiSatiri, type ZarfKarti,
 } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
@@ -140,17 +144,34 @@ export async function kartinAlternatifKartlari(db: Db, no: number, baglam: Alter
 }
 
 // 3593: kartın kullanım yerinde seçilebilen alternatif kartları ve tek satır özeti (Birebir ve Pay kartın bugünkü değeriyle yazılır).
-export async function alternatifKartiSecenekleri(db: Db, no: number, kullanimYeri: KullanimYeri): Promise<AlternatifKartiSecenegi[]> {
+// 4280 D5: bağlam verilirse her seçenek koşul sonucunu taşır; geçmeyen gelmez. Birden çok bağlamda (çok emirli kalem, Risk e2) hepsinde
+// geçen geçer, birinde bile geçmeyen ya da sonucu ayrışan "belirsiz"dir (bağlanırken yeniden denetlenir); tek bağlamda sonuç aynen.
+// Emir listesi boş: kullanım yeri bilinmiyor (her koşul belirsiz). Bağlam verilmezse koşul hesaplanmaz. bugun kurum saat dilimindeki gündür.
+export async function alternatifKartiSecenekleri(
+  db: Db, no: number, kullanimYeri: KullanimYeri, baglam?: AlternatifBaglamlari,
+): Promise<AlternatifKartiSecenegi[]> {
   const r = await s.zarfKarti(db, no);
   if (!r || r.tur !== 'hammadde') return [];
   const setler = (await s.setler(db, no)).filter((t) => t.kullanimYerleri.includes(kullanimYeri));
   if (setler.length === 0) return [];
   const ana = (await anaSetKartlari(db, [no])).get(no) ?? null;
   const formAdi = (f: string): string => (FORM_ADLARI as Readonly<Record<string, string>>)[f] ?? f;
-  return setler.map((t) => ({
-    id: t.id, ad: t.ad, tur: t.tur, uyanSayisi: t.uyanSayi,
-    ozet: alternatifOzeti(t.nitelikler, ana === null ? null : ana, formAdi).join(' · '),
-  }));
+  return setler.flatMap((t) => {
+    const secenek = { id: t.id, ad: t.ad, tur: t.tur, uyanSayisi: t.uyanSayi, ozet: alternatifOzeti(t.nitelikler, ana === null ? null : ana, formAdi).join(' · ') };
+    if (baglam === undefined) return [secenek];
+    const kosul = kosulBirlestir(t.kosul, baglam);
+    return kosul.sonuc === 'gecmez' && baglam.gecmeyenDahil !== true ? [] : [{ ...secenek, kosul }];
+  });
+}
+// gecmeyenDahil: daha önce işaretlenmiş kartın bugün geçmediğini göstermek için (Risk e4) geçmeyen de sonucuyla gelir.
+export interface AlternatifBaglamlari { bugun: string; yerler: readonly Omit<KosulBaglami, 'bugun'>[]; gecmeyenDahil?: boolean }
+function kosulBirlestir(k: s.SetKosuluKaydi, b: AlternatifBaglamlari): { sonuc: KosulSonucu; nedenler: string[] } {
+  const alan = { kosullar: k.kosullar, onayGerekir: k.onayGerekir, bitis: k.bitis };
+  const yerler = b.yerler.length === 0 ? [{ mamulNo: null, firmaId: null, operasyonlar: null }] : b.yerler;
+  const l = yerler.map((y) => kosulDegerlendir(alan, { ...y, bugun: b.bugun }));
+  if (l.length === 1) return l[0]!;
+  if (l.every((x) => x.sonuc === l[0]!.sonuc)) return l[0]!;
+  return { sonuc: 'belirsiz', nedenler: [...new Set(['Bağlı emirlerde koşul sonucu farklı', ...l.flatMap((x) => x.nedenler)])] };
 }
 
 // 3593 (Risk S3, S6): kartın istenen alternatif kartlarının bugünkü sınırı (özet, nitelikler, ana kartın değerleri). Kartın olmayan set ve
@@ -179,7 +200,10 @@ async function kuraldanGelenler(db: Db, r: s.ZarfKartSatiri, disarida: ReadonlyS
   }]));
 }
 
-const setKartina = (a: s.SetAdaySatiri): SetKarti => ({ ...zarfKartina(a), standartlar: a.standartlar, islemler: a.islemler, tolerans: a.tolerans });
+const setKartina = (a: s.SetAdaySatiri): SetKarti => ({
+  ...zarfKartina(a), standartlar: a.standartlar, islemler: a.islemler, tolerans: a.tolerans,
+  kimstd: a.kimstd, mekstd: a.mekstd, olcustd: a.olcustd, kaplamastd: a.kaplamastd, ut: a.ut, sertifikalar: a.sertifikalar,
+});
 // 3593: Birebir ve Pay ana kartın bugünkü değerine göre çözülür.
 async function anaSetKartlari(db: Db, nolar: readonly number[]): Promise<Map<number, SetKarti>> {
   if (nolar.length === 0) return new Map();
@@ -200,7 +224,7 @@ async function alternatifGirdisi(db: Db, r: s.ZarfKartSatiri) {
   const ana = setKayitlari.length > 0 ? (await anaSetKartlari(db, [r.no])).get(r.no) ?? null : null;
   const setler = setKayitlari.map((t) => ({ ...t, uyanlar: setUyanlari(t.nitelikler, r.no, adaylar, ana) }));
   const kuraldan = await kuraldanGelenler(db, r, new Set(esdeger.map((e) => e.no)));
-  return { esdeger, secili, setler, kuraldan };
+  return { esdeger, secili, setler, kuraldan, ana };
 }
 
 // 3463: kartın Alternatifler bölümü: karta uyan sınırlar (her nitelik için en dar kapsam) ve eşdeğer kartlar.
@@ -214,8 +238,17 @@ export async function kartAlternatifleri(db: Db, no: number): Promise<KartAltern
   const onerilmez = new Set(g.secili.filter((x) => x.onerilmez).map((x) => x.no));
   const tekil = new Set(g.secili.filter((x) => !x.onerilmez).map((x) => x.no));
   const kuraldan = new Set(g.kuraldan.map((x) => x.no));
-  const setler: AlternatifSeti[] = g.setler.map(({ anaNo: _a, uyanSayi: _u, uyanlar, ...t }) => ({
+  const firmalar = await firmaAdlari(db, g.setler.flatMap((t) => [...t.kosul.kosullar.flatMap((c) => (c.firmaId === null ? [] : [c.firmaId])), ...t.onaylar.map((o) => o.firmaId)]));
+  const firmaAdi = (id: number) => firmalar.get(id) ?? `#${String(id)}`;
+  const setler: AlternatifSeti[] = g.setler.map(({ anaNo: _a, uyanSayi: _u, uyanlar, kosul, onaylar, ...t }) => ({
     ...t, uyanSayisi: uyanlar.length, uyanlar: uyanDurumlari(uyanlar, tekil, onerilmez).slice(0, UYAN_EN_COK),
+    kosul: {
+      ...kosul,
+      kosullar: kosul.kosullar.map(({ id: _i, mamulKod, ...c }) => ({
+        ...c, ad: c.tur === 'mamul' ? mamulKod ?? `#${String(c.mamulNo)}` : c.tur === 'musteri' ? firmaAdi(c.firmaId!) : c.operasyon ?? '',
+      })),
+    },
+    onaylar: onaylar.map((o) => ({ ...o, firmaAd: firmaAdi(o.firmaId), ozetDegisti: o.ozet !== onayOzeti(t.ad, t.nitelikler, g.ana) })),
   }));
   const secili: SeciliAlternatif[] = g.secili.map(({ no: alternatifNo, ...x }) => ({
     alternatifNo, ...x, setler: g.setler.filter((t) => t.uyanlar.some((u) => u.no === alternatifNo)).map((t) => t.id), kuraldan: kuraldan.has(alternatifNo),
@@ -243,12 +276,15 @@ export async function setOnizleme(db: Db, anaNo: number, nitelikler: readonly Se
   const r = await setAnaKarti(db, anaNo);
   const hata = nitelikler.length === 0 ? null : setHatasi(nitelikler);
   if (hata) throw dogrulama(hata.ileti, hata.alan);
-  const uyanlar = nitelikler.length === 0 ? [] : setUyanlari(nitelikler, anaNo, await s.setAdaylari(db), (await anaSetKartlari(db, [anaNo])).get(anaNo) ?? null);
+  const adaylar = nitelikler.length === 0 ? [] : await s.setAdaylari(db);
+  const ana = nitelikler.length === 0 ? null : (await anaSetKartlari(db, [anaNo])).get(anaNo) ?? null;
+  const uyanlar = nitelikler.length === 0 ? [] : setUyanlari(nitelikler, anaNo, adaylar, ana);
+  const yakinlar = setYakinlari(nitelikler, r, adaylar.filter((a) => r.aile !== null && a.aile === r.aile && a.form === r.form).map((a) => ({ ...a, kart: setKartina(a) })), ana, YAKIN_EN_COK);
   const secili = await s.secililer(db, anaNo);
   const durumlu = uyanDurumlari(uyanlar, new Set(secili.filter((x) => !x.onerilmez).map((x) => x.no)), new Set(secili.filter((x) => x.onerilmez).map((x) => x.no)));
   return {
     uyanSayisi: uyanlar.length, uyanlar: durumlu.slice(0, UYAN_EN_COK), sartli: setTuru('tam', nitelikler, await zarfOku(db, r)) === 'sartli',
-    hesap: new Date().toISOString(),
+    hesap: new Date().toISOString(), yakinlar,
   };
 }
 
@@ -267,6 +303,7 @@ export async function setKaydet(db: Db, k: Kullanici, g: AlternatifSetiKaydetGov
   const r = await setAnaKarti(db, g.anaNo);
   const hata = setHatasi(g.nitelikler);
   if (hata) throw dogrulama(hata.ileti, hata.alan === 'nitelikler' ? 'nitelikler' : `nitelikler.${hata.alan}`);
+  if (g.kosul) await kosulDenetle(db, g.kosul);
   const uyanSayi = setUyanlari(g.nitelikler, g.anaNo, await s.setAdaylari(db), (await anaSetKartlari(db, [g.anaNo])).get(g.anaNo) ?? null).length;
   if (uyanSayi > GENIS_SET_ESIGI && !g.genisOnay) {
     throw dogrulama(`Bu set ${String(uyanSayi)} kartı kabul eder; kaydetmek için "Bu kadar geniş olduğunu biliyorum" işaretleyin.`, 'genisOnay');
@@ -281,18 +318,74 @@ export async function setKaydet(db: Db, k: Kullanici, g: AlternatifSetiKaydetGov
       throw var_ && var_.anaNo === g.anaNo ? eskiSurum() : bulunamadi('Set bulunamadı.');
     }
     await s.setNitelikleriYaz(db, g.anaNo, yeniId, g.nitelikler);
+    if (g.kosul) await s.setKosuluYaz(db, yeniId, g.kosul);
     return yeniId;
   });
   return { id, tur, uyanSayisi: uyanSayi };
 }
 
-// Açık talep, sipariş ve emirdeki seçimler değişmez (seçim somut karta yazılır).
+// 4280: koşuldaki mamul mamul kartı, müşteri kayıtlı firma olmalı; aynı koşul iki kez yazılmaz.
+async function kosulDenetle(db: Db, k: SetKosulu): Promise<void> {
+  const h = kosulHatasi(k.kosullar);
+  if (h) throw dogrulama(h, 'kosul.kosullar');
+  const mamuller = k.kosullar.flatMap((c) => (c.mamulNo === null ? [] : [c.mamulNo]));
+  const varOlan = await s.mamulKartlari(db, mamuller);
+  if (mamuller.some((m) => !varOlan.has(m))) throw dogrulama('Koşuldaki mamul kartı bulunamadı ya da mamul değil.', 'kosul.kosullar');
+  for (const c of k.kosullar) if (c.firmaId !== null && !(await firmaVarMi(db, c.firmaId)).var) throw dogrulama('Koşuldaki müşteri bulunamadı.', 'kosul.kosullar');
+}
+
+// Açık talep, sipariş ve emirdeki seçimler değişmez (seçim somut karta yazılır). Müşteri onayı olan set kalkmaz (onay izi, Risk n2).
 export async function setKaldir(db: Db, id: number, surum: number): Promise<{ tamam: true }> {
   const var_ = await s.setGetir(db, id);
   if (!var_) throw bulunamadi('Set bulunamadı.');
   await s.anaKilidi(db, var_.anaNo);
+  if (await s.setOnayiVar(db, id)) throw cakisma('Müşteri onayı olan alternatif silinemez; onayları iptal edin, alternatifi kullanım yerinden çıkarın.');
   if (await s.setSil(db, id, surum)) return { tamam: true };
   throw (await s.setGetir(db, id)) ? eskiSurum() : bulunamadi('Set bulunamadı.');
+}
+
+const ONAY_KISITLARI = {
+  malzeme_alternatif_onayi_no_tek: { ileti: 'Bu onay numarası bu alternatifte geçerli olarak zaten var.', alan: 'onayNo' },
+  malzeme_alternatif_onayi_firma: { ileti: 'Müşteri bulunamadı.', alan: 'firmaId' },
+  malzeme_alternatif_onayi_mamul: { ileti: 'Mamul kartı bulunamadı.', alan: 'mamulNo' },
+} as const;
+
+// b2: onay anında saklanan kapsam; okumada bugünküyle karşılaştırılır (ad değişikliği de farklı sayılır: onay belgesi o adı anar).
+function onayOzeti(ad: string, nitelikler: Parameters<typeof alternatifOzeti>[0], ana: Parameters<typeof alternatifOzeti>[1]): string {
+  const formAdi = (f: string): string => (FORM_ADLARI as Readonly<Record<string, string>>)[f] ?? f;
+  return `${ad}: ${alternatifOzeti(nitelikler, ana, formAdi).join(' · ')}`.slice(0, 2000);
+}
+
+// 4280: Koşullar adımının seçenekleri. Firma ve operasyon tipi başka modülündür; yalnız disari ile ve tanım yazanın ucundan okunur.
+export async function kosulSecenekleri(db: Db, ara: string): Promise<{ musteriler: { id: number; ad: string; kod: string | null }[]; operasyonlar: string[] }> {
+  const musteriler = await firmaAra(db, { metin: ara, sinir: KOSUL_MUSTERI_EN_COK, tur: 'musteri' });
+  const tipler = await operasyonTipleri(db);
+  return { musteriler, operasyonlar: [...new Set(tipler.map((t) => t.ad))] };
+}
+
+// 4280 (M2 b, Risk b2): müşteri onayı tanım yetkisiyle girilir; onay anındaki set özeti saklanır, kapsam sonra değişmez.
+export async function onayEkle(db: Db, k: Kullanici, setId: number, g: AlternatifOnayiEkleGovdesi): Promise<{ id: number }> {
+  const t = await s.setGetir(db, setId);
+  if (!t) throw bulunamadi('Alternatif bulunamadı.');
+  await s.anaKilidi(db, t.anaNo);
+  if (t.ortakKartId !== null) throw dogrulama(ORTAK_BAGLI, 'setId');
+  if (g.mamulNo !== null && !(await s.mamulKartlari(db, [g.mamulNo])).has(g.mamulNo)) throw dogrulama('Mamul kartı bulunamadı ya da mamul değil.', 'mamulNo');
+  if (!(await firmaVarMi(db, g.firmaId)).var) throw dogrulama('Müşteri bulunamadı.', 'firmaId');
+  const kayit = (await s.setler(db, t.anaNo)).find((x) => x.id === setId)!;
+  const ana = (await anaSetKartlari(db, [t.anaNo])).get(t.anaNo) ?? null;
+  const ozet = onayOzeti(kayit.ad, kayit.nitelikler, ana);
+  const govde = { ...g, mamulNo: g.mamulNo ?? null, bitis: g.bitis ?? null, miktarSiniri: g.miktarSiniri ?? null };
+  return { id: await kisitKorumali(ONAY_KISITLARI, () => s.onayEkle(db, setId, govde, ozet, k.id)) };
+}
+
+// İptal kalıcıdır; onaya dayanan ikameler iz olarak kalır, yeni ikame bu onaya dayanamaz.
+export async function onayIptal(db: Db, k: Kullanici, id: number, surum: number): Promise<{ tamam: true }> {
+  const o = await s.onayGetir(db, id);
+  if (!o) throw bulunamadi('Onay bulunamadı.');
+  await s.anaKilidi(db, o.anaNo);
+  if (o.iptal) throw cakisma('Onay zaten iptal edilmiş.');
+  if (!(await s.onayIptal(db, id, surum, k.id))) throw eskiSurum();
+  return { tamam: true };
 }
 
 async function seciliDenetle(db: Db, anaNo: number, alternatifNo: number): Promise<void> {

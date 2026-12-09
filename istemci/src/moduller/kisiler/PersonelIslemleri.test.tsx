@@ -291,9 +291,9 @@ describe('Personel: kişi, hesap ve parola işlemleri', () => {
     expect(komutlar(istekler)).toEqual([{ yol: '/kisiler/10/parola-degistir', govde: { yeniParola: 'yeni-parola-9', surum: 1 } }]);
   });
 
-  it('PIN ver: kisiler.parola-degistir ile; kendine, bayraklıya ve girişsize düğme yok; yalnız 6 rakam gider', async () => {
+  it('PIN ver: kisiler.parola-degistir ile; kendine, bayraklıya ve girişsize düğme yok; PIN sunucudan gelir, bir kez gösterilir (4245 a)', async () => {
     const BEN = kisi({ id: TAM.id, ad: 'Deneme Yönetici' });
-    const istekler = sunucuKur(TAM, [AYSE, MEHMET, YETKILI, BEN], () => json(200, { tamam: true }));
+    const istekler = sunucuKur(TAM, [AYSE, MEHMET, YETKILI, BEN], () => json(200, { pin: '730264' }));
     ac();
     fireEvent.click(await screen.findByRole('button', { name: 'Ayşe Deneme için PIN ver' }));
     await screen.findByRole('dialog', { name: 'PIN ver: Ayşe Deneme' });
@@ -301,14 +301,16 @@ describe('Personel: kişi, hesap ve parola işlemleri', () => {
     for (const ad of ['Mehmet Deneme için PIN ver', 'Veli Deneme için PIN ver', 'Deneme Yönetici için PIN ver']) {
       expect(dugme(ad), ad).toBeNull();
     }
-    const gonder = screen.getByRole('button', { name: 'PIN ver' }) as HTMLButtonElement;
-    yaz('Geçici PIN', '48a29');
-    expect(gonder.disabled).toBe(true);
-    yaz('Geçici PIN', '482913');
-    fireEvent.click(gonder);
+    // PIN'i yönetici seçmez: yazma alanı yok.
+    expect(screen.queryByLabelText(etiketli('Geçici PIN'))).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Geçici PIN üret' }));
 
-    expect(await screen.findByText('Geçici PIN verildi. Kişi ilk girişte kendi PIN\'ini belirleyecek.')).toBeTruthy();
-    expect(komutlar(istekler)).toEqual([{ yol: '/kisiler/10/pin-ver', govde: { pin: '482913', surum: 1 } }]);
+    const sonuc = await screen.findByRole('dialog', { name: 'Geçici PIN: Ayşe Deneme' });
+    expect(within(sonuc).getByText('730 264')).toBeTruthy();
+    expect(await screen.findByText('Geçici PIN verildi.')).toBeTruthy();
+    expect(komutlar(istekler)).toEqual([{ yol: '/kisiler/10/pin-ver', govde: { surum: 1 } }]);
+    fireEvent.click(within(sonuc).getByRole('button', { name: 'Tamam' }));
+    await waitFor(() => expect(screen.queryByText('730 264')).toBeNull());
     cleanup();
     vi.unstubAllGlobals();
 
@@ -318,6 +320,7 @@ describe('Personel: kişi, hesap ve parola işlemleri', () => {
     await bekle();
     expect(dugme('Ayşe Deneme için PIN ver')).toBeNull();
   });
+
 
   it('kendi parolası: yalnız kendi satırında, işlem istemez, eski parola sorulur; başkasının düğmesi yok', async () => {
     const istekler = sunucuKur(OKUYUCU, [AYSE, kisi({ id: OKUYUCU.id, ad: OKUYUCU.ad })], () => json(200, { tamam: true }));

@@ -18,6 +18,13 @@
 .km-ppap-hazirlik progress { inline-size: 100%; block-size: var(--b-2); accent-color: var(--run); }
 .km-ppap-psw { display: inline-flex; flex-wrap: wrap; max-inline-size: 100%; align-items: center; gap: var(--b-2); }
 .km-ppap-psw .tc-alan { margin: 0; }
+.km-ppap-paket {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3);
+  padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3);
+}
+.km-ppap-paket-son { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; flex: 1 1 auto; }
+.km-ppap-paket-hazirla { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--b-2); min-width: 0; margin-inline-start: auto; }
+.km-ppap-paket-pdf { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
 .km-ppap-klasor { display: grid; gap: var(--b-3); grid-template-columns: minmax(0, 1fr); }
 @media (min-width: 768px) {
   .km-ppap-klasor { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
@@ -62,3 +69,34 @@
 }
 /* 4206 D2c: ek ekleme satırı (düğme ve yükleme oranı). */
 .km-ppap-ek-ekle { display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); }
+.km-ppap-kalibrasyon { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-1); }
+/* Dar ekranda büyük yazıda tek kelimelik durum ("Vadesi yaklaşıyor") rozetten taşmasın; vade tarihi bölünmesin. */
+.km-ppap-kalibrasyon .tc-rozet { max-inline-size: 100%; overflow-wrap: anywhere; }
+.km-ppap-vade { white-space: nowrap; }
+/* Öğe 10 kartı: kısa alanlar (emir, lot, döküm, sertifika, sarf) yan yana iki sütun; malzeme adı tam satır. Kart boyu yarıya iner. */
+.km-ppap-malzeme [data-kip="kart"] .tc-tablo tr { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); grid-auto-flow: row dense; column-gap: var(--b-5); }
+.km-ppap-malzeme [data-kip="kart"] .tc-tablo td.tc-tablo-tam { grid-column: 1 / -1; }
+.km-ppap-belgeler { display: flex; flex-direction: column; gap: var(--b-1); min-width: 0; overflow-wrap: anywhere; }
+.km-ppap-belgeler .tc-km-baglanti { align-items: flex-start; }
+.km-ppap-belgeler .tc-km-baglanti > span { min-width: 0; }
+/* 4206 D4: PSW bilgileri satırı (müşteri, sipariş no, ağırlık) ve paket onayı. Dar ekranda alanlar alt alta. */
+.km-ppap-psw-bilgi {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2) var(--b-3);
+  padding: var(--b-2) var(--b-3); border: var(--cizgi-ince) solid var(--edge); border-radius: var(--yari-3);
+}
+.km-ppap-psw-bilgi dl { display: flex; flex-wrap: wrap; gap: var(--b-1) var(--b-4); margin: 0; flex: 1 1 auto; min-width: 0; }
+.km-ppap-psw-bilgi dl > div { display: inline-flex; flex-wrap: wrap; gap: var(--b-1); min-width: 0; }
+.km-ppap-psw-bilgi dt { color: var(--muted); font-size: var(--yazi-s); }
+.km-ppap-psw-bilgi dt::after { content: ':'; }
+.km-ppap-psw-bilgi dd { margin: 0; overflow-wrap: anywhere; }
+.km-ppap-paket-onay { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; }
+/* 4206 D5: PSW eylemi (gönder, müşteri kararı, geri çek) ve paket şeridinde son gönderim satırı (tam genişlik, altta). */
+.km-ppap-psw-soru { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); min-width: 0; max-inline-size: 100%; }
+.km-ppap-gonderim {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--b-2); flex: 1 1 100%; min-width: 0;
+  padding-block-start: var(--b-2); border-block-start: var(--cizgi-ince) solid var(--edge);
+}
+.km-ppap-gonderim-not { flex: 1 1 100%; min-width: 0; overflow-wrap: anywhere; color: var(--muted); font-size: var(--yazi-s); }
+/* Düzenle her durumda satırın sonunda: dolu satırda alt satıra inince de sağa yaslanır. */
+.km-ppap-psw-bilgi > .tc-dugme { margin-inline-start: auto; }
+.km-ppap-ek-ekle > .km-ppap-etiket { flex: 1 1 100%; }

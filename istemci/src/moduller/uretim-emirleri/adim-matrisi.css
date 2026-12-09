@@ -248,3 +248,29 @@
 .tc-am-hucre-hz { flex-wrap: nowrap; overflow: hidden; }
 .tc-am-hucre-hz .tc-am-hz { flex: 1; flex-wrap: nowrap; justify-content: flex-start; gap: var(--b-1); min-inline-size: 0; }
 .tc-am-hucre-hz .tc-am-kareler { display: none; }
+
+/* 4293: emir sütunları (adet, revizyon, son güncelleme) ve son durum notu. Bilgi sütunları kayar, yalnız Emir yapışık kalır. */
+.tc-am { --am-bilgi: calc(var(--yazi-s) * 6.5); --am-sd: calc(var(--yazi-s) * 16); }
+.tc-am-tablo thead th.tc-am-bilgi, .tc-am-tablo td.tc-am-bilgi { inline-size: var(--am-bilgi); min-inline-size: var(--am-bilgi); max-inline-size: var(--am-bilgi); padding: var(--b-1) var(--b-2); }
+.tc-am-tablo thead th.tc-am-sd-sutun, .tc-am-tablo td.tc-am-sd-sutun { inline-size: var(--am-sd); min-inline-size: var(--am-sd); max-inline-size: var(--am-sd); }
+.tc-am-tablo td.tc-am-sd-sutun { padding: 0; }
+.tc-am-tablo thead th.tc-am-guncel, .tc-am-tablo td.tc-am-guncel { --am-bilgi: calc(var(--yazi-s) * 9); white-space: nowrap; }
+.tc-am-sayi { text-align: right; font-variant-numeric: tabular-nums; }
+.tc-am-sd-dugme { all: unset; box-sizing: border-box; display: block; inline-size: 100%; block-size: 100%; padding: var(--b-1) var(--b-2); cursor: pointer; }
+.tc-am-sd-dugme:focus-visible { outline: var(--cizgi-orta) solid var(--done); outline-offset: calc(var(--cizgi-orta) * -1); }
+.tc-am-sd { display: grid; gap: 0; min-inline-size: 0; }
+.tc-am-sd-etiket { display: inline-flex; align-items: center; gap: var(--b-1); font-size: var(--yazi-xs); font-weight: 600; }
+.tc-am-sd-metin { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-am-sd-kim { color: var(--muted); font-size: var(--yazi-xs); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-am-sd-bos { color: var(--muted); font-size: var(--yazi-xs); }
+.tc-am-sd-yaz { display: inline-flex; align-items: center; gap: var(--b-1); color: var(--muted); font-size: var(--yazi-xs); text-decoration: underline dotted; }
+.tc-am-sd-dugme:hover .tc-am-sd-yaz { color: var(--ink); }
+@media (max-width: 1023px) {
+  .tc-am { --am-sd: calc(var(--yazi-xs) * 12); --am-bilgi: calc(var(--yazi-xs) * 5.5); }
+  .tc-am-sd-kisi { display: none; }
+  .tc-am-tablo thead th.tc-am-guncel, .tc-am-tablo td.tc-am-guncel { --am-bilgi: calc(var(--yazi-xs) * 10); }
+}
+@media (max-width: 767px) {
+  .tc-am { --am-sd: calc(var(--yazi-xs) * 11); }
+  .tc-am-bilgi-ek, .tc-am-sd-etiket, .tc-am-sd-kim { display: none; }
+}

@@ -29,6 +29,7 @@ export const SIMGE_ADLARI: Record<SimgeAdi, string> = {
   bolt: 'Şimşek',
   truck: 'Kamyon',
   coffee: 'Kahve',
+  suzgec: 'Süzgeç',
   search: 'Büyüteç',
   chart: 'Grafik',
   gauge: 'Gösterge',
