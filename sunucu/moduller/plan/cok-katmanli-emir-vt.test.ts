@@ -142,6 +142,38 @@ describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-
       }
     });
   }
+  // 4304 (Risk w1): hatalı parça kolu üstün patlatmasıyla çok katmanlı sayılır, kök adımı ve düğüm sonu olmayabilir (zincir üstte biter).
+  // Plan hatasız kurulur, üstün birleşme adımı kolun son adımını bekler. Kol uretim-emirleri'nin açtığı biçimde elle kurulur.
+  test('alt düğüm ortasından açılmış kol plana girer; üstün birleşme adımı kolun son adımından sonra başlar (4304)', async () => {
+    const { makineA, denemeProjeId } = durum();
+    const a = (ek = {}) => o.yeniAdim({ kaynak: { tur: 'makine', id: makineA }, ayarSuresiDk: 10, birimSureDk: 1, ...ek });
+    const alt = await o.kartAc('yarimamul');
+    await o.yururlugeAlinmisRota(alt, [a(), a({ bilesenler: [] })]);
+    const urun = await o.mamulAc();
+    const rev = await o.yururlugeAlinmisRota(urun, [a({ bilesenler: [{ malzemeId: alt, miktar: 1, fireYuzde: 0 }] }), a({ bilesenler: [] })]);
+    const k = await tamam<{ isEmriIdleri: number[] }>(c.planlama, 'POST', `/rota/revizyonlar/${rev}/emre-kopyala`, { projeId: denemeProjeId, adet: 5, teslim: null, cokKatmanli: true });
+    const satirlar = await o.vt().tx((db) => db.sorgu<{ id: number; u: number; n: number; sira: number; dugum: string | null }>(
+      `SELECT id, uretim_emri_id AS u, op_no AS n, sira, dugum FROM uretim_emirleri_is_emri
+        WHERE uretim_emri_id = (SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE id = $1) ORDER BY sira`, [k.isEmriIdleri[0]]));
+    const [x, birlesme] = satirlar.filter((s) => s.dugum !== '0');
+    const kolAdimi = await o.vt().tx(async (db) => {
+      const kol = (await db.tek<{ id: number }>(
+        `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, malzeme_no, kaynak_rota_revizyonu_id, patlatma_id, durum, ust_emir_id, bolunme_sira, birlesme_op_no, proje_id)
+         SELECT parca_no, parca_ad, 2, acan_id, malzeme_no, kaynak_rota_revizyonu_id, patlatma_id, durum, id, $2, $3, proje_id FROM uretim_emri WHERE id = $1 RETURNING id`,
+        [x!.u, x!.sira, birlesme!.n]))!.id;
+      await db.sorgu('UPDATE uretim_emri SET adet = 3 WHERE id = $1', [x!.u]);
+      const id = (await db.tek<{ id: number }>(
+        `INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, makine_id, ayar_suresi_dk, birim_sure_dk, bagimlilik, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani)
+         SELECT $2, 1, op_no, operasyon_tipi_id, ad, makine_id, ayar_suresi_dk, birim_sure_dk, bagimlilik, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani FROM uretim_emirleri_is_emri WHERE id = $1 RETURNING id`,
+        [x!.id, kol]))!.id;
+      await db.sorgu('INSERT INTO uretim_emirleri_is_emri_dali (is_emri_id) VALUES ($1)', [id]);
+      return id;
+    });
+    const p = await o.taslaktaOner();
+    const yk = o.yer(p, kolAdimi), yb = o.yer(p, birlesme!.id);
+    assert.ok(yk && yb, JSON.stringify(p.yerlesmemis));
+    assert.ok(Date.parse(yb.baslangic) >= Date.parse(yk.bitis), 'birleşme adımı kolun son adımını bekler');
+  });
   test('kökteki fasonun arkasına giren GKK kök düğümünü alır; ardılı fasonun termin günü kadar bekler (4297)', async () => {
     const { makineA, yoneticiId, denemeProjeId } = durum();
     const firma = (await o.vt().tx((db) => db.tek<{ id: number }>(
