@@ -14,7 +14,8 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { basladigiGunTakvimi, basladigiGunTakvimleri, calisirMakineSayilari, calismaSuresi, calismaTakvimleri, gunYaz, kisiVardiyalari, makinePlanliDuruslari, vardiyaMatrisi, planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz, takvimKayitlari } from './disari.ts';
+import { basladigiGunTakvimi, basladigiGunTakvimleri, calisirMakineSayilari, calismaSuresi, calismaTakvimleri, gunYaz, kisiVardiyalari, makinePlanliDuruslari, vardiyaMatrisi, planliDurusSilArkon, planliDuruslarinHepsi, planliDurusYaz, takvimAnahtari, takvimKayitlari } from './disari.ts';
+import { kisiVardiyasiYaz } from './sorgular.ts';
 import type { ArkonDurusSonucu, PlanliDurusKaydi } from './disari.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -454,6 +455,26 @@ describe('vardiya (gerçek PostgreSQL)', () => {
     assert.equal(harita.get(`kisi:${kisiler['bosta']!}`) ?? null, null);
     assert.equal((await vt().tx((db) => calismaTakvimleri(db, [{ tur: 'kisi', id: kisiler['bosta']! }], { baslangic: CARSAMBA, bitis: CARSAMBA }))).get(`kisi:${kisiler['bosta']!}`), null,
       'hiç ataması olmayan kişi null kalır');
+  });
+
+  test('4300: kişi takvimi işin istasyonuyla istenir: iş merkezi o istasyonunki, kişinin payı ve vardiyası aynı; istasyonsuz istek bugünkü', async () => {
+    const kisi = await vt().tx((db) => yoneticiOlustur(db, { ad: 'Deneme vr-istasyonlu', kullaniciAdi: 'vr-istasyonlu', parola: PAROLA }));
+    await atamaYaz(vt(), 'istasyon', istasyonA, kisi, '100.00');
+    const aralik = { baslangic: CARSAMBA, bitis: CARSAMBA };
+    const harita = await vt().tx((db) => calismaTakvimleri(db, [{ tur: 'kisi', id: kisi }, { tur: 'kisi', id: kisi, istasyonId: istasyonB }, { tur: 'kisi', id: kisi, istasyonId: istasyonA }], aralik));
+    assert.deepEqual([...harita.keys()], [`kisi:${kisi}`, `kisi:${kisi}@${istasyonB}`, `kisi:${kisi}@${istasyonA}`]);
+    const ozet = (a: string) => { const t = harita.get(a); return t ? [t.isMerkeziId, t.vardiyaId, t.yuzde] : null; };
+    assert.deepEqual(ozet(`kisi:${kisi}`), [merkezA, null, 1], 'istasyonsuz: atamanın merkezi');
+    assert.deepEqual(ozet(`kisi:${kisi}@${istasyonB}`), [merkezB, null, 1], 'işin istasyonu: o istasyonun merkezi, kişinin payı');
+    assert.deepEqual(harita.get(`kisi:${kisi}@${istasyonA}`), harita.get(`kisi:${kisi}`), 'kendi istasyonu istenince bugünkü takvim');
+    const olmayan = await vt().tx((db) => calismaTakvimleri(db, [{ tur: 'kisi', id: kisi, istasyonId: OLMAYAN_ID }], aralik));
+    assert.equal(olmayan.get(`kisi:${kisi}@${OLMAYAN_ID}`), null, 'iş merkezine bağlanamayan istasyon: takvim uydurulmaz');
+    // Vardiyası olan kişide istasyonlu takvim kişinin vardiyasını taşır; merkez yine işin istasyonununki.
+    const aksam = await vardiyaAc({ baslangic: '16:00', bitis: '23:00' });
+    await vt().tx((db) => kisiVardiyasiYaz(db, kisi, aksam.id));
+    const vardiyali = await vt().tx((db) => calismaTakvimleri(db, [{ tur: 'kisi', id: kisi, istasyonId: istasyonB }], aralik));
+    const b = vardiyali.get(takvimAnahtari({ tur: 'kisi', id: kisi, istasyonId: istasyonB }));
+    assert.deepEqual(b ? [b.isMerkeziId, b.vardiyaId] : null, [merkezB, aksam.id], 'kişinin vardiyası, istasyonun merkezi');
   });
 
   test('toplu takvim okuması tek tek okumayla aynıdır; sorgu sayısı makine, istasyon, iş merkezi ve kişi sayısıyla büyümez', async (t) => {
