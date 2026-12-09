@@ -161,3 +161,71 @@ test('kip=tablo adresiyle Tablo kipi açılır', async ({ page, ac }) => {
   await expect(page.getByRole('region', { name: 'Teknik resim', includeHidden: true }).first()).toBeHidden();
   await expect(page.getByRole('button', { name: 'Tablo' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+// 4207 3b: yalnız üst sınırı olan balon (Ra 1,6, ust 1.6) mastar değildir: seçilince tolerans çubuğu görünür, Geçer/Geçmez düğmesi yoktur;
+// alt uç boş kalır. İki tarafı boş balon (2) mastar kalır.
+test('tek taraflı sınır: yalnız üstü olan balon sayısal, alt uç boş; iki tarafı boş balon mastar', async ({ page, ag, ac }, bilgi) => {
+  await sahte(page);
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  const resim = page.getByRole('region', { name: 'Teknik resim', includeHidden: true }).first();
+  const balon3 = resim.getByRole('button', { name: /^Kontrol 3 / });
+  await expect(balon3).toBeVisible({ timeout: 20_000 });
+  await balon3.click();
+  const panel = page.locator('.tc-ay5-tolcubugu');
+  await expect(panel).toBeVisible();
+  await expect(panel.locator('.tc-ay5-ust-sinir')).toHaveText('1.6');
+  await expect(panel.locator('.tc-ay5-alt-sinir')).toHaveText('');
+  await expect(panel).toHaveAttribute('data-tek', 'ust');
+  await expect(page.getByRole('button', { name: 'Geçmez' })).toHaveCount(0);
+  await page.screenshot({ path: bilgi.outputPath('tek-tarafli-balon.png') });
+  await page.getByRole('dialog', { name: 'Kontrol 3' }).getByRole('button', { name: 'Kapat' }).click();
+  await resim.getByRole('button', { name: /^Kontrol 2 / }).click();
+  await expect(page.getByRole('dialog', { name: 'Kontrol 2' })).toBeVisible();
+  await expect(page.locator('.tc-ay5-tolcubugu')).toHaveCount(0);
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'yazma yok').toEqual([]);
+});
+
+// 4308: seçili balonun kılavuz ucu (elmas) yazısız boş yere sürüklenince oraya taşınır; önceden yalnız başka bir yazıya bağlanabiliyor,
+// boş yere bırakılınca geri dönüyordu. Sahte resimde yazı yoktur: her bırakış serbesttir.
+test('kılavuz ucu boş yere sürüklenince orada kalır', async ({ page, ac }, bilgi) => {
+  // Telefonda seçili balonun ayrıntı çekmecesi sahnenin çoğunu kaplar; uç sürükleme masaüstü ve tablet işidir.
+  test.skip((page.viewportSize()?.width ?? 0) < 600, 'telefonda ayrıntı çekmecesi sahneyi kaplar');
+  await sahte(page);
+  // Uç taşınınca balon bulunduğu yerde sabitlenir (yalnız uç kayar); yer yazımı sahte cevapla döner.
+  const yerler: unknown[] = [];
+  await page.route('**/api/kalite-merkezi/studyo/balonlar/2/yer', async (r) => {
+    const g = r.request().postDataJSON() as { yer: [number, number] | null; yerKipi: string | null };
+    yerler.push(g.yer);
+    await r.fulfill({ json: { balon: { ...RESIM.balonlar[1], yer: g.yer, yerKipi: g.yerKipi, surum: 2 } } });
+  });
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  const resim = page.getByRole('region', { name: 'Teknik resim', includeHidden: true }).first();
+  const balon2 = resim.getByRole('button', { name: /^Kontrol 2 / });
+  await expect(balon2).toBeVisible({ timeout: 20_000 });
+  await balon2.click();
+  const uc = resim.getByRole('button', { name: /^Balon 2 kılavuz ucu/ });
+  await expect(uc).toBeVisible();
+  await page.screenshot({ path: bilgi.outputPath('uc-once.png') });
+  const once = await uc.boundingBox();
+  // Taslak şeridi açılınca sahne kayar; uç yeri 1 numaralı balona göre ölçülür.
+  const balon1 = resim.getByRole('button', { name: /^Kontrol 1 / });
+  const b1once = await balon1.boundingBox();
+  const sahne = await resim.locator('.tc-ay5-sahne').boundingBox();
+  if (!once || !sahne || !b1once) throw new Error('uç ya da sahne yok');
+  // Hedef ayrıntı çekmecesinin dışında, sahnenin sol üst yarısında boş bir yer.
+  const hedef = { x: sahne.x + sahne.width * 0.4, y: sahne.y + sahne.height * 0.35 };
+  await page.mouse.move(once.x + once.width / 2, once.y + once.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(hedef.x, hedef.y, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByText('Kılavuz ucu taşındı').first()).toBeVisible();
+  const sonra = await uc.boundingBox();
+  const b1sonra = await balon1.boundingBox();
+  if (!sonra || !b1once || !b1sonra) throw new Error('uç ya da balon kayboldu');
+  const kx = b1sonra.x - b1once.x, ky = b1sonra.y - b1once.y;
+  expect(Math.hypot(sonra.x + sonra.width / 2 - hedef.x - kx, sonra.y + sonra.height / 2 - hedef.y - ky), 'uç bırakılan yerde').toBeLessThan(6);
+  expect(yerler, 'balon yerinde sabitlendi').toHaveLength(1);
+  await expect(page.getByText('Balon bulunamadı')).toHaveCount(0);
+  await page.screenshot({ path: bilgi.outputPath('uc-sonra.png') });
+});

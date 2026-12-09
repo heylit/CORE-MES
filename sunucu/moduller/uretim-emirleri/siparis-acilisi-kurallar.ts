@@ -53,10 +53,11 @@ export function acilacakPartiler(kalemler: readonly AcilisKalemi[], siparisTermi
 
 // UE-SA-03 (3272-3 a): kendiliğinden açılmış emir işi başlamadıkça siparişi kilitlemez. Ölçüt durum değil emrin üstündeki iştir
 // (Atölye): taslak, arşivlenmemiş, satın alma siparişi ya da stok hareketi bağlanmamış emir dokunulmamıştır (talep kilitlemez). Satın alma ya da stok
-// bağı olan emir bugünkü gibi kilitler (Risk K4).
-export interface DokunmaBilgisi { acilisKaynagi: 'siparis_onayi' | null; durum: string; arsiv: boolean; tedarikVar: boolean; stokVar: boolean }
+// bağı olan emir bugünkü gibi kilitler (Risk K4). 4282: açık alt emri (partisi ya da kolu) olan emir bölünmüştür, dokunulmuştur: sipariş
+// yalnız kök emre dokunur, kök iptal edilseydi partileri sahipsiz açık kalırdı (dağıtılmış emirde üretim partilerdedir).
+export interface DokunmaBilgisi { acilisKaynagi: 'siparis_onayi' | null; durum: string; arsiv: boolean; tedarikVar: boolean; stokVar: boolean; altVar: boolean }
 export const dokunulmamisMi = (e: DokunmaBilgisi): boolean =>
-  e.acilisKaynagi === 'siparis_onayi' && e.durum === 'taslak' && !e.arsiv && !e.tedarikVar && !e.stokVar;
+  e.acilisKaynagi === 'siparis_onayi' && e.durum === 'taslak' && !e.arsiv && !e.tedarikVar && !e.stokVar && !e.altVar;
 
 // UE-SA-04 (3272-2 a): rota bekleyen emrin adımı yoktur; planlanmaz, rota yürürlüğe girince dolar.
 export const ROTA_BEKLIYOR_PLANLANMAZ = 'Bu emir rota bekliyor; adımı olmadan plana alınmaz. Rota yürürlüğe girince emre uygulanır.';

@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type {
   AlternatifKurali, AlternatifZarfi, KapsamTuru, KaliteMuadili, DurumMuadili, MuadilTuru, ZarfKarti, ZarfSonucu,
 } from '#paylasilan/sozlesme/malzeme-alternatifleri.ts';
@@ -44,7 +45,9 @@ const evetHayir = (v: boolean | null, evet: string, hayir: string) => (v === nul
 
 export function Alternatifler({ yetki }: EkranOzellikleri) {
   const tanimlar = useAlternatifTanimlari();
-  const [gorunum, gorunumYaz] = useState<Gorunum>('zarf');
+  // 4280 D6b: ortak kart sihirbazından dönüş Ortak kartlar sekmesine (`?gorunum=ortak`).
+  const [arama] = useSearchParams();
+  const [gorunum, gorunumYaz] = useState<Gorunum>(() => (arama.get('gorunum') === 'ortak' ? 'ortak' : 'zarf'));
   const [kural, kuralYaz] = useState<{ kayit: AlternatifKurali | null; kapsamTuru?: KapsamTuru; kapsam?: string } | null>(null);
   if (tanimlar.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (tanimlar.isError) return <DurumKutusu durum="hata" yenile={() => { void tanimlar.refetch(); }} />;

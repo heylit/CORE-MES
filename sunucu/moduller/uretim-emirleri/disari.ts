@@ -19,6 +19,7 @@ import type { KapanisCozucusu } from './kapanis.ts';
 // 3596: adım ve emir bitince Bildirim Merkezi'ne giden dinleyiciler kendini kaydeder (kapanış açılışı gibi).
 import './is-olayi-bildirimi.ts';
 import { emrinSonAni as emrinSonAniOku } from './sorgular.ts';
+import { dalBasiDurumuGetir } from './sorgular/tezgah-terminali/sorgular.ts';
 import {
   adimGirdileriGetir, adimUretimSatiriGetir, emirAdimZinciriGetir, akisEmriGetir, akisFasonGetir, akisIsEmirleriGetir, akisOlaylariGetir, akisSayimlariGetir, aralikAdetleriGetir, gunlukAralikAdetleriGetir, kisininGunlukIsEmirleriGetir,
   tasinanGirdiGetir, dugumleriGetir, emirBul, emirleriGetir, emirDurumlariGetir, ustEmirlerBul, isEmirleriGetir, malzemelerinAcikEmirleriGetir, malzemeninSonEmirleriGetir, siparisSatiriEmirleriGetir, isEmriPlanBilgileriGetir, isEmriZamanlariGetir, katilimSureleriGetir, kisininAcikIstasyonu, kisininAcikIsleriGetir, kisininHurdalariGetir,
@@ -46,7 +47,8 @@ export async function acikEmirler(db: Db): Promise<Emir[]> {
 export async function talepEmirSecenekleri(db: Db): Promise<{ id: number; emirNo: string; parcaNo: string; parcaAd: string }[]> {
   const l: { id: number; emirNo: string; parcaNo: string; parcaAd: string }[] = [];
   for (const durum of ACIK_EMIR_DURUMLARI) {
-    for (const e of await emirleriGetir(db, durum, false)) l.push({ id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd });
+    // 4282: üst kayda talep bağlanmaz; ayrılan malzemesi partilere geçmiştir.
+    for (const e of await emirleriGetir(db, durum, false)) if (!e.ustKayit) l.push({ id: e.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd });
   }
   return l;
 }
@@ -573,6 +575,8 @@ export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
 export { sablonOzetleyiciKaydet, sablonaEkleyiciKaydet } from './adim-durumu.ts';
 export type { EmirTedarikSatiri, TedarikCozucusu } from './adim-durumu.ts';
+// 4293-2: emirlerin güncel son durum notu (Kokpit'in emir notları). Yetki denetlemez; çağıran ADIM_DURUMU_OKUMA_ISLEMLERI ile süzer.
+export { emirlerinSonDurumu } from './adim-durumu.ts';
 // Uyaran maddeler (2146-1 a): eksikken iş başlar; makine durumu bu modülde çözülür (hazirlik.ts).
 export const rotaHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('rota', c); };
 export const malzemeHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('malzeme', c); };
@@ -647,6 +651,14 @@ export const bilesenIkamesiGeriAl = isEmri.bilesenIkamesiGeriAl;
 export const bilesenIkameleri = isEmri.bilesenIkameleri;
 export const ikameIcinEmriKilitle = isEmri.ikameIcinEmriKilitle;
 export type { BilesenIkamesi, IkameKarti } from './sorgular.ts';
+// 4280 D4 (madde 11, Risk e3): satın alma siparişinden doğan ikame set kartında koşulu emrin bağlamıyla yeniden denetler; geçmezse
+// ya da onay bulunmazsa ikame yapılmaz ve nedeni döner. Yetki denetlemez; emir çağırandan önce kilitlenir (ikameIcinEmriKilitle).
+export { kosulluIkameYap, type KosulluIkameSonucu } from './alternatif-secimi/servis.ts';
+// Emirde elle alternatif seçimi ana ve alternatif kartın emirdeki kullanımını (net sarf + ayrılan) stoktan sorar (kablolama bağlar).
+export {
+  alternatifCozuculeriBagli, emirAlternatifSiparisleriKaydet as emirAlternatifSiparisleriCozucusu, ikameKullanimCozucusuKaydet as ikameKullanimCozucusu,
+  ppapDurumuCozucusuKaydet as ppapDurumuCozucusu, type EmirAlternatifSiparisleri, type IkameKullanimCozucusu, type PpapDurumuCozucusu,
+} from './alternatif-secimi/servis.ts';
 export const emirlerinMalzemeIhtiyaci = isEmri.emirlerinMalzemeIhtiyaci;
 
 // Stok, emrin refakat kartlarına (Arkon kart listesi) sayılanı ve sınırı buradan alır; kartla verilen miktarı kendisi verir. Yetki denetlemez.
@@ -742,6 +754,9 @@ export interface AdimDugumu { dugum: string; malzemeNo: number; kaynakOpNo: numb
 export async function emirDugumleri(db: Db, uretimEmriId: number): Promise<Map<number, AdimDugumu>> {
   return new Map((await dugumleriGetir(db, [uretimEmriId])).map((d) => [d.opNo, { dugum: d.dugum, malzemeNo: d.malzemeNo, kaynakOpNo: d.kaynakOpNo, birimCarpani: d.birimCarpani, dugumSonu: d.dugumSonu }]));
 }
+// 4335: stok, emrin sarfında ve fason dönüşünü almasında üste birleşmiş kolların partisini de emrinki sayar (kolun parçası birleşmede
+// üstte sürer). Yetki denetlemez.
+export { birlesmisKolKimlikleri as emrinBirlesmisKollari } from './sorgular.ts';
 // 1868: adimUretimBilgisi ve emirDugumleri'nin toplu biçimi (stok Teslim al, istasyondaki her adım için tek okuma).
 export const { adimUretimBilgileri, emirlerinDugumleri, emirlerinAdimIstasyonlari } = isEmri;
 
@@ -910,6 +925,15 @@ export { SMARTES_URETIMI } from './kurallar.ts';
 // Örnek makine terminali (4289): sayaç farkının düşeceği parçalar, adımın makinede başladığı andan bu yana makine başına.
 export type { AdimMakineSayimi } from './sorgular/tezgah-terminali/sorgular.ts';
 export { adimMakineSayimlariGetir as adimMakineSayimlari } from './sorgular/tezgah-terminali/sorgular.ts';
+// 4289 D3: makinede adımın kullanımları dar pencereyle (ilk kullanım başı, açık kullanımın kişisi) ve makinenin son kullanımı.
+export { makineAdimKullanimiGetir as makineAdimKullanimi, makineSonKullanimiGetir as makineSonKullanimi, type MakineAdimKullanimi } from './sorgular/tezgah-terminali/sorgular.ts';
+// 4289 D3 (Risk 2. tur): öncülü olmayan adımda (ilk adım, dal başı, bağımsız adım) aşım uyarısı yoktur; kalan = emir adedi × çarpan −
+// sağlam ve karar bekleyen. Öncülü olan adımda null (aşım uyarısı sınırı tutar).
+export async function dalBasiKalani(db: Db, isEmriId: number): Promise<number | null> {
+  const d = await dalBasiDurumuGetir(db, isEmriId);
+  if (d === null || d.onculVar) return null;
+  return isEmri.dalBasiAdedi(d.adet, d) - d.sayilan;
+}
 
 // 4275 D2c (kart "a"): stok, elle girişte istasyonda yetmeyen statüsüz girdiyi eksiye düşmeden önce sorar; bağlam dışında false.
 export { elleEngelleriyle, elleKanalindaMi, elleMalzemeYokGec } from './kural-gecisi.ts';

@@ -6,6 +6,7 @@ import { Art } from './bilesenler';
 import { LS, b64bytes, download, ornekVerisiVar, tick } from './yukleyici';
 import { gorunenOrnekler, ornekCizimGorunur } from '../data/ornekler';
 import { gomuluMu } from './gomulu';
+import { barEnds, inTol } from './kurallar';
 import { LOOK_KEYS, PDFMEM, PDF_KEYS, RCFG, cfgSig, memPut, mergeDims, pdfOpen, pdfRender, pdfRenderImg, pdfRenderRegion, pdfStore, tint, unpackBits } from './pdf';
 import { inkOf, pdfDims } from './pdf-okuma';
 import { getTess, ocrImage, ocrPdfPage } from './ocr';
@@ -302,8 +303,8 @@ export function Blueprint({ say, theme, ctl, yuklemeYok = false }: { say: any; t
     let v, ok;
     if (b.gauge) { ok = forced === 'ok'; v = ok ? 'Geçer' : 'Geçmez'; }
     else {
-      v = override != null ? override : parseFloat(String(val).replace(',', '.')); if (isNaN(v)) return; ok = v >= b.min - 1e-9 && v <= b.max + 1e-9;
-      if (!ok && override == null) { const alts = [10, 0.1, 100, 0.01, 1000, 0.001].map(f => +(v * f).toFixed(4)).filter(x => x >= b.min - 1e-9 && x <= b.max + 1e-9); if (alts.length) { setSuggest({ v, alt: alts[0] }); beep('nok'); return; } }
+      v = override != null ? override : parseFloat(String(val).replace(',', '.')); if (isNaN(v)) return; ok = inTol(b, v);
+      if (!ok && override == null) { const alts = [10, 0.1, 100, 0.01, 1000, 0.001].map(f => +(v * f).toFixed(4)).filter(x => inTol(b, x)); if (alts.length) { setSuggest({ v, alt: alts[0] }); beep('nok'); return; } }
     }
     setSuggest(null); beep(ok ? 'ok' : 'nok');
     const nm = Object.assign({}, meas, { [b.id]: Object.assign({ v, ok, at: Date.now() }, alet ? olcumAletDamgasi(alet) : null) }); setMeas(nm); persist(bal, nm); setVal('');
@@ -322,7 +323,7 @@ export function Blueprint({ say, theme, ctl, yuklemeYok = false }: { say: any; t
   const removeBalloon = id => { const nb = bal.filter(x => x.id !== id).map((x, i) => Object.assign({}, x, { id: i + 1 })); const nm: Record<string, any> = {}; bal.filter(x => x.id !== id).forEach((x, i) => { if (meas[x.id]) nm[i + 1] = meas[x.id]; }); setBal(nb); setMeas(nm); persist(nb, nm); setSel(null); setEdit(null); };
   const acceptProps = () => { const chosen = props.filter(p => p.on); const base = bal.reduce((a, x) => Math.max(a, x.id), 0); const nb = [...bal, ...chosen.map((p, i) => ({ id: base + i + 1, x: p.x, y: p.y, ar: p.ar, l: p.l, nom: p.nom, tol: p.tol, min: p.min, max: p.max, tool: p.tool, gauge: p.gauge, m: p.tool === 'CMM' ? 'cmm' : 'man' }))]; setBal(nb); persist(nb, meas); setProps(null); say(chosen.length + ' kontrol noktası eklendi', 'check', 'var(--run)'); };
   const exportCsv = () => {
-    const rows = [['No', 'Etiket', 'Ölçü', 'Tolerans', 'Min', 'Max', 'Ölçü aleti', 'Yöntem', 'Ölçülen', 'Sonuç', 'Zaman']].concat(bal.map(x => { const r = meas[x.id]; return [x.id, x.l, x.nom, x.tol, x.min, x.max, x.tool, METH[methOf(x)].l, r ? r.v : '', r ? (r.ok ? 'UYGUN' : 'RED') : 'ÖLÇÜLMEDİ', r ? new Date(r.at).toLocaleString('tr-TR') : '']; }));
+    const rows = [['No', 'Etiket', 'Ölçü', 'Tolerans', 'Min', 'Max', 'Ölçü aleti', 'Yöntem', 'Ölçülen', 'Sonuç', 'Zaman']].concat(bal.map(x => { const r = meas[x.id]; return [x.id, x.l, x.nom, x.tol, x.min ?? '', x.max ?? '', x.tool, METH[methOf(x)].l, r ? r.v : '', r ? (r.ok ? 'UYGUN' : 'RED') : 'ÖLÇÜLMEDİ', r ? new Date(r.at).toLocaleString('tr-TR') : '']; }));
     download((doc.file || doc.name) + '-olcum-raporu.csv', String.fromCharCode(0xfeff) + rows.map(r => r.map(c => '"' + String(c).replace(/"/g, '""') + '"').join(';')).join('\r\n'), 'text/csv');
   };
   const exportSvg = () => {
@@ -331,7 +332,7 @@ export function Blueprint({ say, theme, ctl, yuklemeYok = false }: { say: any; t
     download(doc.name + '-teknik-resim.svg', '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + doc.w + ' ' + doc.h + '" width="420mm" height="297mm"><style>' + css + '</style><rect width="100%" height="100%" fill="#fff"/>' + doc.svg + bl + '</svg>', 'image/svg+xml');
   };
 
-  const span = b && !b.gauge ? (b.max - b.min || 1e-6) : 1, lo = b ? b.min - span * .2 / .7 : 0, hi = b ? b.max + span * .2 / .7 : 1;
+  const [ba, bu] = b && !b.gauge ? barEnds(b) : [0, 1], span = b && !b.gauge ? (bu - ba || 1e-6) : 1, lo = b ? ba - span * .2 / .7 : 0, hi = b ? bu + span * .2 / .7 : 1;
   const pos = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
   const T = (icon, on, fn, label) => html`<button className=${'tool ' + (on ? 'on' : '')} onClick=${fn} aria-label=${label} title=${label}><${I} n=${icon} s=${22} /></button>`;
   const nMeas = Object.keys(meas).length, nBad = Object.values<any>(meas).filter(x => !x.ok).length;
@@ -436,7 +437,7 @@ export function Blueprint({ say, theme, ctl, yuklemeYok = false }: { say: any; t
     ${b && !edit && !mode3d && !pinEdit && !(ctl && ctl.hideSpec) ? html`<div key=${b.id} className="spec glass" onPointerDown=${e => e.stopPropagation()}>
       <h3><span className="n">${b.id}</span>${b.l}<button className="x" style=${{ marginLeft: 'auto' }} onClick=${() => setEdit({ id: b.id, text: b.nom.replace(/^(\d+)× /, '$1x ') + (/^[±+−-]/.test(b.tol) && !/2768/.test(b.tol) && !/ [A-Za-z]{1,2}\d/.test(b.nom) ? ' ' + b.tol.replace(/−/g, '-').replace(' / ', '/') : ''), label: b.l })} aria-label="Düzenle" hidden=${RO}><${I} n="edit" s=${18} /></button><button className="x" onClick=${() => setSel(null)} aria-label="Kapat"><${I} n="x" s=${18} /></button></h3>
       <div className="nom">${b.nom}<small>${b.tol}</small></div>
-      ${!b.gauge ? html`<div className="tolbar"><div className="band"></div><span className="lim" style=${{ left: '15%' }}>${b.min}</span><span className="lim" style=${{ left: '85%' }}>${b.max}</span>${m ? html`<i className="mk" style=${{ left: pos(m.v) + '%' }}></i>` : null}</div>` : null}
+      ${!b.gauge ? html`<div className="tolbar"><div className="band"></div><span className="lim" style=${{ left: '15%' }}>${b.min ?? ''}</span><span className="lim" style=${{ left: '85%' }}>${b.max ?? ''}</span>${m ? html`<i className="mk" style=${{ left: pos(m.v) + '%' }}></i>` : null}</div>` : null}
       <div className="meta"><span>Ölçü aleti</span>${ctl && ctl.aletZorunlu && (!ctl.noMeasure || (ctl.opIds || []).includes(b.id)) ? html`<${AletSecimi} aletler=${aletler} tool=${b.tool} />` : html`<b>${b.tool}${m && m.gno ? ' · ' + m.gno : ''}</b>`}</div>
       <div className="meta"><span>Ölçüm yöntemi</span>${RO ? html`<b className=${'mth ' + methOf(b)}>${METH[methOf(b)].l}</b>` : html`<div className="segs mthseg">${['man', 'cmm'].map(k => html`<button key=${k} className=${'seg m-' + k + ' ' + (methOf(b) === k ? 'on' : '')} onClick=${() => setMeth([b.id], k)}>${METH[k].l}</button>`)}</div>`}</div>
       ${b.freq ? html`<div className="meta"><span>Kontrol sıklığı</span><b style=${b.crit ? { color: 'var(--stop)' } : null}>${b.freq}${b.crit ? ' · KRİTİK' : ''}</b></div>` : null}

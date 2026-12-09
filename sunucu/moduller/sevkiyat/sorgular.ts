@@ -699,12 +699,41 @@ export function okutulanSevkler(db: Db, s: { uretimEmriId: number | null; malzem
 export interface TalepAlimSatiri {
   id: number; firmaId: number | null; istenenTarih: string | null; isId: number | null; tasima: 'biz' | 'firma' | null;
   siparisSatiriId: number | null; uretimEmriId: number | null; isEmriId: number | null; malzemeNo: number | null; adet: string | null;
+  gidisBekleyenId: number | null;
 }
 export function talebinAlimlari(db: Db, talepId: string): Promise<TalepAlimSatiri[]> {
   return db.sorgu(
     `SELECT id, firma_id AS "firmaId", istenen_tarih::text AS "istenenTarih", is_id AS "isId", tasima, siparis_satiri_id AS "siparisSatiriId",
-            uretim_emri_id AS "uretimEmriId", is_emri_id AS "isEmriId", malzeme_no AS "malzemeNo", adet::text AS adet FROM sevkiyat_bekleyen
+            uretim_emri_id AS "uretimEmriId", is_emri_id AS "isEmriId", malzeme_no AS "malzemeNo", adet::text AS adet,
+            gidis_bekleyen_id AS "gidisBekleyenId" FROM sevkiyat_bekleyen
       WHERE kaynak = 'alim' AND talep_id = $1 AND kaldirildi IS NULL ORDER BY id FOR UPDATE`, [talepId]);
+}
+// 4315: fason adımının açık gidiş kalemi (depodan çıkmamış, hareketi yazılmamış); dönüşü (fason dönüşü ya da fason alımı) varsa donusVar.
+export function acikFasonGidisi(db: Db, isEmriId: number): Promise<{ id: number; donusVar: boolean } | null> {
+  return db.tek(
+    `SELECT b.id, EXISTS (SELECT 1 FROM sevkiyat_bekleyen d WHERE d.gidis_bekleyen_id = b.id) AS "donusVar" FROM sevkiyat_bekleyen b
+      WHERE b.kaynak = 'fason' AND b.is_emri_id = $1 AND b.fason_hareket_id IS NULL AND b.depo_zamani IS NULL AND b.kaldirildi IS NULL
+      ORDER BY b.id LIMIT 1 FOR UPDATE`, [isEmriId]);
+}
+// 4315: fason alımının gidişe bağı kalkar ve alımın açtığı gidiş (yalnız alıma bağlı, işe çevrilmemiş, hareketsiz, depodan çıkmamış)
+// kaldırılır. idler boşsa adımın bütün böyle gidişleri (gidiş Dış operasyonlardan yazıldı); doluysa yalnız o gidişler (alım kalktı).
+export async function alimGidisleriniKaldir(db: Db, kisiId: number, k: { isEmriId: number } | { gidisIdleri: readonly number[] }): Promise<void> {
+  const gidisler = await db.sorgu<{ id: number }>(
+    `SELECT b.id FROM sevkiyat_bekleyen b
+      WHERE b.kaynak = 'fason' AND b.fason_hareket_id IS NULL AND b.is_id IS NULL AND b.depo_zamani IS NULL AND b.kaldirildi IS NULL
+        AND (CASE WHEN $1::int IS NULL THEN b.id = ANY($2::int[]) ELSE b.is_emri_id = $1 END)
+        AND EXISTS (SELECT 1 FROM sevkiyat_bekleyen d WHERE d.gidis_bekleyen_id = b.id AND d.kaynak = 'alim')
+      FOR UPDATE`,
+    ['isEmriId' in k ? k.isEmriId : null, 'gidisIdleri' in k ? [...k.gidisIdleri] : []],
+  );
+  const idler = gidisler.map((g) => g.id);
+  if ('isEmriId' in k) {
+    await db.sorgu("UPDATE sevkiyat_bekleyen SET gidis_bekleyen_id = NULL WHERE kaynak = 'alim' AND gidis_bekleyen_id = ANY($1::int[])", [idler]);
+  } else {
+    await db.sorgu("UPDATE sevkiyat_bekleyen SET gidis_bekleyen_id = NULL WHERE kaynak = 'alim' AND kaldirildi IS NOT NULL AND gidis_bekleyen_id = ANY($1::int[])", [[...k.gidisIdleri]]);
+  }
+  const kalan = new Set((await db.sorgu<{ gidisId: number }>('SELECT gidis_bekleyen_id AS "gidisId" FROM sevkiyat_bekleyen WHERE gidis_bekleyen_id = ANY($1::int[])', [idler])).map((x) => x.gidisId));
+  await db.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = now(), kaldiran_kisi_id = $2 WHERE id = ANY($1::int[])', [idler.filter((id) => !kalan.has(id)), kisiId]);
 }
 // 4068: fason alımının emri, kartı ve adedi satın almadaki satırı izler; işe çevrilmiş kayda dokunulmaz.
 export function bekleyenAlimiYaz(db: Db, id: number, a: { uretimEmriId: number | null; isEmriId: number | null; malzemeNo: number | null; adet: string | null }): Promise<unknown> {

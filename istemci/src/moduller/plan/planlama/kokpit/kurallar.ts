@@ -648,14 +648,24 @@ export const adimBeklemeYazisi = (m: Pick<KokpitModeli, 'emirler'>, b: AdimBekle
 export const adimUzamaYazisi = (saat: number): string => `uzadı ${adimEkYazisi(saat)}`;
 // Ağaçta adım alt satırının başlığı; açık emrin not satırı adımı aynı yazıyla anar.
 export const agacAdimBasligi = (i: number, a: Pick<KokpitAdimi, 'ad'>): string => `${String(i + 1)}. ${a.ad}`;
-// Emir düzeyindeki notlar: önce bitişin erken görünebileceği, sonra bölünen partinin bağı.
-export const emirNotlari = (m: Pick<KokpitModeli, 'durusSonu'>, e: Pick<KokpitEmri, 'id' | 'bitis'>, kol?: Pick<KolNotlari, 'emir'>): string[] =>
-  [...(durusOkunmadi(m, e) ? [DURUS_OKUNMADI] : []), ...(kol?.emir[e.id] !== undefined ? [kol.emir[e.id]!] : [])];
+// 4293-2: kişinin Adım Durumu'nda yazdığı son durum emrin notlarının ilk satırıdır. Kısa ve tek satır: uzun not kesilir; tamamı ve seçilen
+// neden Adım Durumu'nda ve emir sayfasındadır (nedenin adı Üretim Emirleri ekranının sözlüğündedir, plan onu ithal edemez: ADR 0006 katı).
+export const SON_DURUM_KISA = 80;
+export interface SonDurumNotu { metin: string; kim: string | null; zaman: string }
+export function sonDurumYazisi(s: SonDurumNotu): string {
+  const metin = s.metin.length > SON_DURUM_KISA ? `${s.metin.slice(0, SON_DURUM_KISA - 1).trimEnd()}…` : s.metin;
+  return `Son durum: ${metin} · ${s.kim ?? 'kişi'} ${s.zaman}`;
+}
+// Emir düzeyindeki notlar: önce kişinin yazdığı son durum (anahtar emir kimliği), sonra bitişin erken görünebileceği, sonra bölünen partinin bağı.
+export const emirNotlari = (
+  m: Pick<KokpitModeli, 'durusSonu'>, e: Pick<KokpitEmri, 'id' | 'bitis'>, kol?: Pick<KolNotlari, 'emir'>, sonDurum?: Readonly<Record<string, string>>,
+): string[] =>
+  [...(sonDurum?.[e.id] !== undefined ? [sonDurum[e.id]!] : []), ...(durusOkunmadi(m, e) ? [DURUS_OKUNMADI] : []), ...(kol?.emir[e.id] !== undefined ? [kol.emir[e.id]!] : [])];
 // Ağaçta açılan emrin not satırı. Adım alt satırının başlığı dar ve tek satırdır, not oraya sığmaz: adımın notları emrin notlarının
 // ardından adımın başlığıyla anılarak yazılır, aynı adımınkiler tek satırda birleşir. Koşullar adımı listeleyen düzenlerle aynıdır.
-export interface AdimNotlari { kol?: Pick<KolNotlari, 'emir' | 'adim'>; adimBekle?: Readonly<Record<string, AdimBeklemesi>>; adimEk?: Readonly<Record<string, number>> }
+export interface AdimNotlari { kol?: Pick<KolNotlari, 'emir' | 'adim'>; adimBekle?: Readonly<Record<string, AdimBeklemesi>>; adimEk?: Readonly<Record<string, number>>; sonDurum?: Readonly<Record<string, string>> }
 export function agacNotlari(m: Pick<KokpitModeli, 'durusSonu' | 'isler' | 'emirler'>, e: Pick<KokpitEmri, 'id' | 'bitis' | 'adimlar'>, n: AdimNotlari, zaman: (t: number) => string): string[] {
-  return [...emirNotlari(m, e, n.kol), ...e.adimlar.flatMap((a, i) => {
+  return [...emirNotlari(m, e, n.kol, n.sonDurum), ...e.adimlar.flatMap((a, i) => {
     const x = m.isler[a.id];
     if (!x) return [];
     const l = [

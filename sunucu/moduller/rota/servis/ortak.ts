@@ -406,24 +406,34 @@ export async function baskaUruneAdimlar(db: Db, kaynakRevizyonId: number, hedefU
 
 export const ROTA_BASKA_URUNUN = 'Rota bu ürünün değil.';
 
-// Şablon adımı istasyon ve süreyi operasyon tipinin katalog değerinden alır (3273 a; çalışma alanında paletten eklemeyle aynı kural).
-// Katalogda değer yoksa alan boş kalır: sıfır uydurulmaz. Ayar süresi ayar bölümüne yazılır (toplamdanBolum ile aynı).
+// Şablondan ya da karttan açılan adım istasyon ve süreyi operasyon tipinin katalog değerinden alır (3273 a; çalışma alanında paletten
+// eklemeyle aynı kural; 4310 kart yolu). Katalogda değer yoksa alan boş kalır: sıfır uydurulmaz. Ayar süresi ayar bölümüne yazılır
+// (toplamdanBolum ile aynı).
+type KatalogTipi = Awaited<ReturnType<typeof operasyonTipleri>>[number];
+function katalogdanAdim(t: KatalogTipi | undefined, a: { opNo: number | null; operasyonTipiId: number; ad: string }): YeniAdim {
+  const ayar = sayiyaCevir(t?.varsayilanAyarDk ?? null);
+  const birim = sayiyaCevir(t?.varsayilanBirimDk ?? null);
+  const istasyon = t?.varsayilanIstasyonId ?? null;
+  return {
+    opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: istasyon === null ? null : { tur: 'istasyon', id: istasyon },
+    ayarSuresiDk: ayar, birimSureDk: null, islemSuresiDk: birim !== null && birim > 0 ? birim : null, degisimSuresiDk: null, terminGun: null,
+    bagimlilik: 'bekleyen' as Bagimlilik, devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek' as MakineKullanimi,
+    enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, ilkParca: 'yok', kontrolTuru: 'gkk' as const, muayeneSuresiSaat: null,
+    ...(ayar !== null && ayar > 0 ? { hazirlikDk: 0, ayar: true, ayarDk: ayar } : { hazirlikDk: ayar, ayar: false, ayarDk: null }),
+    adaylar: [], bilesenler: [], yanUrunler: [], dal: null, birlesen: [], adetCarpani: null, ciktiMalzemeId: null,
+  };
+}
+
 export async function sablonAdimlariniKur(db: Db, sablonId: number): Promise<YeniAdim[]> {
   const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, t]));
-  return (await s.sablonAdimlari(db, [sablonId])).map((st) => {
-    const t = tipler.get(st.operasyonTipiId);
-    const ayar = sayiyaCevir(t?.varsayilanAyarDk ?? null);
-    const birim = sayiyaCevir(t?.varsayilanBirimDk ?? null);
-    const istasyon = t?.varsayilanIstasyonId ?? null;
-    return {
-      opNo: null, operasyonTipiId: st.operasyonTipiId, ad: st.ad, kaynak: istasyon === null ? null : { tur: 'istasyon', id: istasyon },
-      ayarSuresiDk: ayar, birimSureDk: null, islemSuresiDk: birim !== null && birim > 0 ? birim : null, degisimSuresiDk: null, terminGun: null,
-      bagimlilik: 'bekleyen' as Bagimlilik, devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek' as MakineKullanimi,
-      enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, ilkParca: 'yok', kontrolTuru: 'gkk' as const, muayeneSuresiSaat: null,
-      ...(ayar !== null && ayar > 0 ? { hazirlikDk: 0, ayar: true, ayarDk: ayar } : { hazirlikDk: ayar, ayar: false, ayarDk: null }),
-      adaylar: [], bilesenler: [], yanUrunler: [], dal: null, birlesen: [], adetCarpani: null, ciktiMalzemeId: null,
-    };
-  });
+  return (await s.sablonAdimlari(db, [sablonId])).map((st) => katalogdanAdim(tipler.get(st.operasyonTipiId), { opNo: null, operasyonTipiId: st.operasyonTipiId, ad: st.ad }));
+}
+
+// Kartın operasyonlarından ilk taslak: şablon adımıyla aynı katalog kuralı (4310: kartta istasyon yoktur, operasyon tipinin
+// varsayılan istasyonu gelir).
+async function karttanTaslakAdimlari(db: Db, kart: readonly { opNo: number | null; operasyonTipiId: number; ad: string }[]): Promise<YeniAdim[]> {
+  const tipler = new Map((await operasyonTipleri(db)).map((t) => [t.id, t]));
+  return kart.map((a) => katalogdanAdim(tipler.get(a.operasyonTipiId), a));
 }
 
 // Taslak verilen rotada açılır; rota verilmezse ürünün Standart rotasında (3247 a). Açık revizyon ve harf rota başınadır.
@@ -462,12 +472,7 @@ export async function taslagiAc(db: Db, acanKisiId: number, urunId: number, kayn
     if ((await s.harfler(db, urunId)).length > 0) throw cakisma('Bu ürünün rotası var; karttan yalnız ilk rota açılır.');
     const kart = await kartAdimlari(db, urunId);
     if (!kart) throw gecersiz('Kartta operasyon yok.');
-    adimlar = kart.map((a) => ({
-      opNo: a.opNo, operasyonTipiId: a.operasyonTipiId, ad: a.ad, kaynak: null, ayarSuresiDk: null, birimSureDk: null, islemSuresiDk: null, degisimSuresiDk: null, terminGun: null,
-      bagimlilik: 'bekleyen' as Bagimlilik, devirAdedi: null, firePayiYuzde: 0, makineKullanimi: 'tek' as MakineKullanimi,
-      enKucukParca: null, cevrimdeParca: 1, yenidenAyar: true, ilkParca: 'yok', kontrolTuru: 'gkk' as const, muayeneSuresiSaat: null, hazirlikDk: null, ayar: false, ayarDk: null, adaylar: [], bilesenler: [], yanUrunler: [], dal: null, birlesen: [], adetCarpani: null,
-      ciktiMalzemeId: null,
-    }));
+    adimlar = await karttanTaslakAdimlari(db, kart);
   } else if (kaynak.tur === 'urun') {
     if ((await s.harfler(db, urunId)).length > 0) throw cakisma(ROTA_VAR);
     kaynakId = await s.yururluktekiRevizyonId(db, kaynak.urunId);

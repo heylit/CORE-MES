@@ -67,9 +67,25 @@ function kapaliNedeni(g: { yetkili: boolean; smartesli: boolean; isVar: boolean 
 }
 
 export const DURUS_TEZGAH_CALISIYOR = 'Tezgâh durunca sorulur.';
+// Sayım yazımı kipi (4289 D3, Sistem Ayarları > Tezgâh: sayım yazımı).
+export const KIP_METNI: Record<TerminalDurumCevabi['kip'], string> = {
+  onayla: 'Sayım operatör onayıyla yazılır.',
+  dogrudan: 'Sayım kendiliğinden yazılıyor (Doğrudan).',
+  kapali: 'Makine adedi yazılmıyor (sayım yazımı kapalı).',
+};
+export const ONAY_DOGRUDAN = 'Doğrudan kip: sayım kendiliğinden yazılıyor.';
+export const ONAY_KIP_KAPALI = 'sayım yazımı kapalı.';
+// Doğrudan kipte onay yalnız insan kararı bekleyen makinede açılır (sunucu da yalnız bunlarda kabul eder).
+const ONAYLA_ACAR: readonly (TerminalDurumCevabi['bekleme'])[] = ['buyuk-fark', 'asim'];
+// Yeniden dene yalnız deneme beklemesi alan nedenlerde anlamlıdır (ötekiler her turda kendiliğinden yeniden bakılır).
+const YENIDEN_DENENIR: readonly (TerminalDurumCevabi['bekleme'])[] = ['hata', 'asim', 'smartes'];
 export const FARK_YOK_NOTU = 'Onaylanacak fark yok.';
+// 4289 D4: pano kartı ve terminal üst satırı (sunucunun makine uyarısı).
+export const IS_ACILMADAN_METNI = 'İş açılmadan çalışıyor';
+export const SAYIM_BEKLIYOR_METNI = 'Sayım bekliyor';
+type MakineUyarisi = TezgahBaglantisiDurumCevabi['makineUyarilari'][number];
 
-function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDurumu; t: Tezgah | null }) {
+function IsBolmesi({ m, durum, t, uyari }: { m: SayimMakinesi | null; durum: MakineDurumu; t: Tezgah | null; uyari: MakineUyarisi | null }) {
   const is = m?.isler.find((i) => i.bitis === null) ?? null;
   const yetki = useYetki();
   const [pencere, pencereYaz] = useState<Pencereler>(null);
@@ -82,6 +98,10 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
   });
   const devam = useDogrudanKomut(cihaz, 'devam');
   const bitir = useDogrudanKomut(cihaz, 'bitir');
+  const yeniden = useDogrudanKomut(cihaz, 'yeniden-dene');
+  const kip = td.data?.kip ?? 'onayla';
+  const bekleme = td.data?.bekleme ?? null;
+  const kipKapatir = kip === 'kapali' ? ONAY_KIP_KAPALI : kip === 'dogrudan' && !ONAYLA_ACAR.includes(bekleme) ? ONAY_DOGRUDAN : null;
   const durdu = td.data?.is?.durdu === true;
   const kapali = kapaliNedeni({ yetkili: yetki.var('terminal.uret'), smartesli: t?.smartes != null, isVar: (td.data?.is ?? null) !== null });
   const fark = td.data?.fark ?? null;
@@ -92,16 +112,19 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
     : { tezgah: is?.tezgahAdedi ?? null, terminal: is?.saglam ?? null, fark: is?.farkAdet ?? null };
   const gosterilenFark = gosterilen.fark;
   const duruyor = t !== null && t.durum !== 'calisiyor';
-  const onayKapali = kapali !== null || durdu || fark === null || fark <= 0;
+  const onayKapali = kapali !== null || durdu || kipKapatir !== null || fark === null || fark <= 0;
   // Tek tek kapalı düğmenin nedeni düğme adıyla yazar (Arayüz b1); hepsini kapatan neden varsa yalnız o.
   const notlar = kapali !== null ? [kapali] : [
-    ...(onayKapali ? [`Sayımı onayla: ${td.data?.neden ?? FARK_YOK_NOTU}`] : []),
+    ...(onayKapali ? [`Sayımı onayla: ${kipKapatir ?? td.data?.neden ?? FARK_YOK_NOTU}`] : []),
     ...(!durdu && !duruyor ? [`Duruş nedeni: ${DURUS_TEZGAH_CALISIYOR}`] : []),
   ];
-  const komutHatasi = devam.error ?? bitir.error;
+  const komutHatasi = devam.error ?? bitir.error ?? yeniden.error;
   const kapat = () => pencereYaz(null);
   return (
     <CamYuzey duzen="sahne" etiket="Aktif iş">
+      {uyari?.isAcilmadan != null && (
+        <p className="tc-tzb-eski" role="alert">{`${IS_ACILMADAN_METNI} (${gunSaatMetni(uyari.isAcilmadan.bas)} itibarıyla). İşi ${t?.smartes != null ? 'SmartES terminalinden' : 'Üretim Terminali\'nden'} açın.`}</p>
+      )}
       {is === null
         ? <p className="tc-tzb-not">{durdu ? 'İş durdu. Tezgâh yeniden çalışınca "Devam" ile sürer.' : 'Bu tezgâhta terminalde açılmış iş yok. Tezgâh çalışırsa sayım işsiz artış olarak görünür.'}</p>
         : (
@@ -125,8 +148,18 @@ function IsBolmesi({ m, durum, t }: { m: SayimMakinesi | null; durum: MakineDuru
         <Orb simge="x" etiket="Fire" ton="durdu" disabled={kapali !== null || durdu} tetikle={() => pencereYaz('fire')} />
         <Orb simge="stop" etiket="Bitir" ton="bitti" basiliTutMs={1200} disabled={kapali !== null || durdu || bitir.isPending} tetikle={() => bitir.mutate({})} />
       </OrbGrubu></div>
-      {notlar.map((n) => <p key={n} className="tc-tzb-not" role="note">{n}</p>)}
-      {komutHatasi !== null && <p className="tc-tzb-eski" role="alert">{hataIletisi(komutHatasi, 'Kayıt yazılamadı')}</p>}
+      {/* Düğmelerin altındaki durum metinleri her ölçüde ortalı ve alt alta (Arayüz D3 b1). */}
+      <div className="tc-tzb-mt-durum">
+        {td.data !== undefined && <p className="tc-tzb-alt">{KIP_METNI[kip]}</p>}
+        {bekleme !== null && (
+          <div className="tc-tzb-mt-bekleme" role="status">
+            <p className="tc-tzb-eski">{td.data?.beklemeMetni}{td.data?.hata ? ` (${td.data.hata})` : ''}</p>
+            {kapali === null && YENIDEN_DENENIR.includes(bekleme) && <Dugme simge="rotate" yukleniyor={yeniden.isPending} onClick={() => yeniden.mutate({})}>Yeniden dene</Dugme>}
+          </div>
+        )}
+        {notlar.map((n) => <p key={n} className="tc-tzb-not" role="note">{n}</p>)}
+        {komutHatasi !== null && <p className="tc-tzb-eski" role="alert">{hataIletisi(komutHatasi, 'Kayıt yazılamadı')}</p>}
+      </div>
       {td.data !== undefined && fark !== null && (
         <SayimOnayPenceresi acik={pencere === 'onay'} kapat={kapat} cihazAdi={cihaz} tezgah={td.data.tezgah ?? 0} terminal={td.data.terminal ?? 0} fark={fark} />
       )}
@@ -173,7 +206,9 @@ function DurusBolmesi({ m }: { m: DurusMakinesi | null }) {
 }
 
 // Pano: eşlenmiş bütün tezgâhlar küçük kart; karta basınca o tezgâhın terminali açılır.
-function Pano({ makineler, durum, durus, sec }: { makineler: SayimMakinesi[]; durum: Tezgah[]; durus: DurusMakinesi[]; sec: (c: string) => void }) {
+function Pano({ makineler, durum, durus, uyarilar, sec }: {
+  makineler: SayimMakinesi[]; durum: Tezgah[]; durus: DurusMakinesi[]; uyarilar: MakineUyarisi[]; sec: (c: string) => void;
+}) {
   return (
     <ul className="tc-tzb-mt-pano">
       {makineler.map((m) => {
@@ -181,6 +216,7 @@ function Pano({ makineler, durum, durus, sec }: { makineler: SayimMakinesi[]; du
         const d = t === null ? DURUM.bilinmiyor : DURUM[t.durum];
         const is = m.isler.find((i) => i.bitis === null) ?? null;
         const sorulacak = (durus.find((x) => x.cihazAdi === m.cihazAdi)?.adaylar ?? []).filter((a) => a.sinif === 'neden-sorulacak').length;
+        const u = uyarilar.find((x) => x.cihazAdi === m.cihazAdi) ?? null;
         return (
           <li key={m.cihazAdi}>
             <button type="button" className="tc-tzb-mt-pano-kart" data-durum={d.renk} onClick={() => sec(m.cihazAdi)}>
@@ -189,6 +225,8 @@ function Pano({ makineler, durum, durus, sec }: { makineler: SayimMakinesi[]; du
               <span className="tc-tzb-mono">{is === null ? 'İş yok' : `${is.isEmriNo ?? YOK} · OP ${is.op ?? YOK}`}</span>
               {is !== null && <span>Tezgâh {adetMetni(is.tezgahAdedi)} · operatör {adetMetni(is.saglam)}</span>}
               {sorulacak > 0 && <span className="tc-tzb-alt tc-tzb-eski">{sorulacak} duruşun nedeni sorulacak</span>}
+              {u?.isAcilmadan != null && <Rozet ton="uyari">{IS_ACILMADAN_METNI}</Rozet>}
+              {u?.bekleme != null && <Rozet ton="uyari">{SAYIM_BEKLIYOR_METNI}</Rozet>}
             </button>
           </li>
         );
@@ -224,7 +262,9 @@ export function MakineTerminali() {
         <SorguDurumu sorgu={sayim} baslik="Sayım" />
         {sayim.data && <Eksikler eksikler={sayim.data.eksikler} />}
         {sayim.data && secenekler.length === 0 && <p className="tc-tzb-not">Makineyle eşlenmiş tezgâh yok. Önce Eşleme bölümünde tezgâhı terminaldeki makineyle eşleyin.</p>}
-        {secili === null && secenekler.length > 0 && <Pano makineler={secenekler} durum={durum.data?.tezgahlar ?? []} durus={durus.data?.makineler ?? []} sec={sec} />}
+        {secili === null && secenekler.length > 0 && (
+          <Pano makineler={secenekler} durum={durum.data?.tezgahlar ?? []} durus={durus.data?.makineler ?? []} uyarilar={durum.data?.makineUyarilari ?? []} sec={sec} />
+        )}
         {secili !== null && (
           <>
             <div className="tc-tzb-mt-ust">
@@ -234,7 +274,7 @@ export function MakineTerminali() {
             <TerminalYerlesimi
               durum={renk}
               sol={<MakineBolmesi t={t} />}
-              orta={<IsBolmesi m={secili} durum={renk} t={t} />}
+              orta={<IsBolmesi m={secili} durum={renk} t={t} uyari={durum.data?.makineUyarilari.find((x) => x.cihazAdi === secili.cihazAdi) ?? null} />}
               sag={<DurusBolmesi m={dm} />}
               oran="orta-genis"
             />

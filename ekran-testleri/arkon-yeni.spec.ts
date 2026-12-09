@@ -194,7 +194,17 @@ test.describe('A1 Operatör', () => {
 
     test('tek işte şerit tek kart ve ekrandaki iştir; 900 px yükseklikte bölümler üst üste binmez', async ({ page, ag, ac }) => {
       const serit = await ac900(page, ac, 1);
-      // 3583: sıra şeridi darda da hep vardır; tek işte tek kart ve ekrandaki iştir.
+      // 4294 (sürüm 3 a; 3583 yerine): telefon ve dik tablette sıra şeridi yok (işler İşler sekmesinde); kalan bölümler üst üste binmez.
+      if (await darMi(page)) {
+        await expect(page.locator('.tc-ay1-is-baslik').first()).toBeVisible();
+        await expect(serit).toHaveCount(0);
+        await altAlta(page);
+        expect(await tasma(page)).toBeLessThanOrEqual(0);
+        expect(yazmalar(ag.yazmalar)).toEqual([]);
+        expect(ag.hatalar).toEqual([]);
+        return;
+      }
+      // 3583: sıra şeridi hep vardır; tek işte tek kart ve ekrandaki iştir.
       await expect(serit.getByText(/^(1 iş · )?1\/1$/)).toBeVisible();
       await expect(serit.getByRole('listitem')).toHaveCount(1);
       await expect(serit.getByRole('button', { name: 'IE-CARK-0 · ekranda' })).toHaveAttribute('aria-pressed', 'true');
@@ -205,7 +215,9 @@ test.describe('A1 Operatör', () => {
       expect(ag.hatalar).toEqual([]);
     });
 
-    test('şeritte başka karta dokunmak yalnız önizler, ekrandaki iş değişmez; "Ekrandakine dön" geri getirir', async ({ page, ag, ac }) => {
+    test('şeritte başka karta dokunmak yalnız önizler, ekrandaki iş değişmez; "Ekrandakine dön" geri getirir', async ({ page, ag, ac }, bilgi) => {
+      // 4294 (sürüm 3 a): telefon ve dik tablette şerit yok; İşler sekmesinden önizleme uretim-terminali-telefon.spec.ts'de.
+      test.skip(bilgi.project.name !== 'g1280', 'telefonda sıra şeridi yok');
       const serit = await ac900(page, ac, 4);
       await expect(serit.getByText(/^(4 iş · )?1\/4$/)).toBeVisible();
       const ekranda = serit.getByRole('button', { name: / · ekranda$/ });

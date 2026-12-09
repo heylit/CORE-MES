@@ -14,6 +14,7 @@ import { otomatikUygulaIste, otomatikUygulaSifirla } from '../motor/atolye/gonde
 import { planKurSifirla } from '../motor/coz.ts';
 import { SeritYuvasi, type SeritYuvalari } from '../motor/ust/yuva.ts';
 import { saatYaz } from '../motor/kurallar.ts';
+import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { ornekCalisma } from '../motor/ornek.ts';
 import { saatiSabitle } from '../test-saati.ts';
 import { dikeyGorunumeGetir } from './dikey-gorunum.ts';
@@ -1152,7 +1153,7 @@ describe('Kokpit', () => {
   });
 
   // Emir 2'nin partisi (9, no ORN-0002/1) ilk adımdan sonra ayrılır ve son adımda üst emre katılır; üst emrin son adımı partiyi bekler.
-  function partiliAc(adres: string, w: Record<string, unknown> = {}) {
+  function partiliAc(adres: string, w: Record<string, unknown> = {}, durumEki: Record<string, unknown> = {}) {
     const c = ornekCalisma();
     Object.assign(c.w, w);
     const s2 = c.D.siparisler.find((x) => x.id === '2')!, rota = c.D.urunler.find((u) => u.id === s2.urun)!.rota!, n = rota.length;
@@ -1166,7 +1167,7 @@ describe('Kokpit', () => {
     render(
       <MemoryRouter initialEntries={[adres]}><BildirimSaglayici><Yuvali>
         <Kokpit
-          depo={{ ...DEPO, durum: { emirler } } as unknown as PlanlamaDeposu} calisma={c} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
+          depo={{ ...DEPO, durum: { emirler, ...durumEki } } as unknown as PlanlamaDeposu} calisma={c} komut={komutKur(0)} git={vi.fn()} yenile={vi.fn()} yetki={yetkiKur([PLANLAMA_ISLEMI, 'plan.yaz'])}
           olcek={ACILIS_OLCEGI} olcekSec={vi.fn()} kaydir={vi.fn()} secim={{ ...BOS_SECIM, siparis: '2' }} sec={vi.fn()}
         />
       </Yuvali></BildirimSaglayici></MemoryRouter>,
@@ -1230,6 +1231,32 @@ describe('Kokpit', () => {
     expect(satirlar().map((r) => r[0])).toEqual(['2>not', '9>not']);
     fireEvent.click(bolum.querySelector<HTMLElement>('button[data-agac="9"]')!);
     expect(satirlar().map((r) => r[0])).toEqual(['2>not']);
+  });
+
+  // 4293-2: Adım Durumu'nda yazılan son durum emrin notlarının ilk satırıdır: ağaçta açılan emrin not satırında ve telefon listesinde emrin
+  // kartında. Not yalnız kendi emrinde (parti ve üst emir ayrı); temizlenmiş (metinsiz) not ve dilimi okunamayan kişide (null) yazmaz.
+  it('son durum notu emrin notlarında ilk satırda; temizlenmiş notta ve dilim yokken yazmaz', () => {
+    const ZAMAN = '2030-05-10T08:30:00Z';
+    const sd = (metin: string | null, etiket: string | null) => ({ id: 1, metin, etiket, kisiAdi: 'Deneme Kişi', zaman: ZAMAN });
+    const x = partiliAc('/', {}, { sonDurumlar: { '9': sd('ORN malzeme yarın gelir', 'malzeme'), '3': sd(null, null) } });
+    const bolum = screen.getByRole('region', { name: 'Emirler' });
+    const satirlar = () => [...bolum.querySelectorAll<HTMLElement>('[data-agac-not]')].map((r) => [r.getAttribute('data-satir'), [...r.querySelectorAll('.tc-pyq-alan > .tc-pyq-not')].map((y) => y.textContent)]);
+    const ad = (i: number) => x.rota[i]!.ad ?? x.rota[i]!.k;
+    const bag = `${ad(0)} adımını üst emir (ORN-0002) yapar; bu parti ${ad(1)} adımından başlar. ${ad(x.n - 2)} adımından sonra üst emre (ORN-0002) katılır; ${ad(x.n - 1)} adımından itibaren üst emirle sürer.`;
+    const not = `Son durum: ORN malzeme yarın gelir · Deneme Kişi ${zamanMetni(ZAMAN)}`;
+    fireEvent.click(bolum.querySelector<HTMLElement>('button[data-agac="9"]')!);
+    expect(satirlar()).toEqual([['9>not', [not, bag]]]);
+    // Üst emrin (2) notu yoktur: partinin notu ona taşınmaz.
+    fireEvent.click(bolum.querySelector<HTMLElement>('button[data-agac="2"]')!);
+    expect(satirlar().find((r) => r[0] === '2>not')?.[1] ?? []).not.toContain(not);
+    // Temizlenmiş notu olan emir (3) not satırı çizmez.
+    fireEvent.click(bolum.querySelector<HTMLElement>('button[data-agac="3"]')!);
+    expect(satirlar().map((r) => r[0])).not.toContain('3>not');
+    expect([...document.querySelectorAll('.tc-pyq-liste [data-emir-not]')].map((y) => [y.getAttribute('data-emir-not'), y.textContent])).toEqual([['9', not], ['9', bag]]);
+    cleanup();
+    partiliAc('/', {}, { sonDurumlar: null });
+    fireEvent.click(screen.getByRole('region', { name: 'Emirler' }).querySelector<HTMLElement>('button[data-agac="9"]')!);
+    expect([...document.querySelectorAll('.tc-pyq-liste [data-emir-not]')].map((y) => y.textContent)).toEqual([bag]);
   });
 
   // 3663 D1: Emirler ağacında açık emrin planda yeri olan adım satırı basılır: adım seçilir, aynı satıra yeniden basınca bırakılır. Planda yeri olmayan adım satırı basılmaz.
@@ -2893,5 +2920,93 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
     await waitFor(() => { expect(oz).toHaveBeenCalledTimes(1); });
     expect(oz.mock.calls[0]![0]).toMatchObject({ isId, tezgah });
     (window as { PointerEvent?: unknown }).PointerEvent = eski;
+  });
+});
+
+// 4302: personel ya da yetkinlik kısıtı kapalıyken planın üstünde uyarı ve kısıtı açma kısayolu; yalnız plan yazanda.
+describe('Kokpit personel kısıtı uyarısı (4302)', () => {
+  const UYARI = 'Personel kısıtı kapalı: aynı kişi aynı saatte birden çok işe düşebilir.';
+  const kapaliCalisma = (kapali: string[]) => ({ ...ornekCalisma(), kapali });
+  function sunucu(kapali: string[]) {
+    let gorunum = { ...kapaliCalisma(kapali), bekleyen: [] };
+    let satirlar: unknown[] = [];
+    const cevap = () => ({ taslak: satirlar.length === 0 ? null : { surum: 10 + satirlar.length, tabanSurum: 4, satirlar }, calisma: gorunum, surum: 4 });
+    vi.spyOn(api, 'get').mockImplementation((yol: string) => Promise.resolve((yol === '/plan/taslagim' ? cevap() : null) as never));
+    const post = vi.spyOn(api, 'post').mockImplementation((yol: string, govde: unknown) => {
+      if (yol === '/plan/taslagim/komut') {
+        const k = (govde as { komut: { ayar: { ac: string[] } } }).komut;
+        gorunum = { ...gorunum, kapali: gorunum.kapali.filter((x) => !k.ayar.ac.includes(x)) };
+        satirlar = [...satirlar, { komut: k, ne: 'Plan ayarı', t: 1, hata: null }];
+      }
+      return Promise.resolve(cevap() as never);
+    });
+    return { post };
+  }
+
+  it('personel kısıtı kapalı çalışmada uyarı ve kısayol görünür; açık çalışmada görünmez', async () => {
+    sunucu(['personel', 'tatil']);
+    ac({ calisma: kapaliCalisma(['personel', 'tatil']) });
+    const bant = await screen.findByText(UYARI);
+    const kutu = bant.closest('[data-personel-uyari]') as HTMLElement;
+    expect(kutu.textContent).toContain('Kapalı: Operatör sayısı.');
+    expect(within(kutu).getByRole('button', { name: 'Kısıtı aç' })).toBeTruthy();
+    cleanup();
+    sunucu([]);
+    ac({ calisma: kapaliCalisma([]) });
+    await screen.findByRole('group', { name: 'Durum süzgeci' });
+    expect(screen.queryByText(UYARI)).toBeNull();
+  });
+
+  it('yalnız yetkinlik kapalıyken de uyarı görünür', async () => {
+    sunucu(['yetkin']);
+    ac({ calisma: kapaliCalisma(['yetkin']) });
+    const kutu = (await screen.findByText(UYARI)).closest('[data-personel-uyari]') as HTMLElement;
+    expect(kutu.textContent).toContain('Operatör yetkinliği');
+  });
+
+  it('plan yazma yetkisi olmayanda uyarı görünmez', () => {
+    vi.spyOn(api, 'get').mockImplementation((() => Promise.reject(new Error('yok'))) as never);
+    ac({ calisma: kapaliCalisma(['personel', 'yetkin']) }, false);
+    expect(screen.queryByText(UYARI)).toBeNull();
+  });
+
+  it('plan yokken de uyarı görünür', async () => {
+    sunucu(['personel']);
+    ac({ calisma: { ...kapaliCalisma(['personel']), plan: null } as ReturnType<typeof ornekCalisma> });
+    expect(await screen.findByText(UYARI)).toBeTruthy();
+  });
+
+  it('plan yazma yetkisi olup taslak yazamayan kişide uyarı var, kısayol yok', async () => {
+    sunucu(['personel']);
+    ac({ calisma: kapaliCalisma(['personel']), komut: null });
+    const kutu = (await screen.findByText(UYARI)).closest('[data-personel-uyari]') as HTMLElement;
+    expect(within(kutu).queryByRole('button')).toBeNull();
+  });
+
+  it('kısıt yazılırken kısayol kilitlidir; ikinci basış ikinci komut göndermez', async () => {
+    const { post } = sunucu(['personel']);
+    post.mockImplementation(() => new Promise(() => undefined));
+    ac({ calisma: kapaliCalisma(['personel']) });
+    const kutu = (await screen.findByText(UYARI)).closest('[data-personel-uyari]') as HTMLElement;
+    const dugme = within(kutu).getByRole('button', { name: 'Kısıtı aç' }) as HTMLButtonElement;
+    expect(dugme.disabled).toBe(false);
+    fireEvent.click(dugme);
+    await waitFor(() => { expect(dugme.disabled).toBe(true); });
+    fireEvent.click(dugme);
+    expect(post.mock.calls.filter(([y]) => y === '/plan/taslagim/komut')).toHaveLength(1);
+  });
+
+  it('Kısıtları aç iki kısıtı taslağa yazar, planı kendiliğinden dizmez; uyarı kalkar', async () => {
+    const { post } = sunucu(['personel', 'yetkin', 'tatil']);
+    ac({ calisma: kapaliCalisma(['personel', 'yetkin', 'tatil']) });
+    const kutu = (await screen.findByText(UYARI)).closest('[data-personel-uyari]') as HTMLElement;
+    fireEvent.click(within(kutu).getByRole('button', { name: 'Kısıtları aç' }));
+    await waitFor(() => { expect(screen.queryByText(UYARI)).toBeNull(); });
+    const komut = post.mock.calls.find(([y]) => y === '/plan/taslagim/komut')![1] as { komut: { tur: string; ayar: { ac: string[]; kapat: string[] } } };
+    expect(komut.komut.tur).toBe('ayar');
+    expect(komut.komut.ayar.ac).toEqual(['personel', 'yetkin']);
+    expect(komut.komut.ayar.kapat).toEqual([]);
+    expect(post.mock.calls.some(([y]) => y === '/plan/taslagim/degerlendirme')).toBe(false);
+    expect(await screen.findByText(/Plan bu kısıtla yeniden hesaplanmadı/)).toBeTruthy();
   });
 });

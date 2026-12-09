@@ -47,7 +47,7 @@ export type PkgStatus = 'draft' | 'published' | 'review' | 'done';
 export interface PkgFile { kind: 'pdf' | 'model' | 'img' | string; name: string; bytes?: Uint8Array; size?: number; key?: string; page?: number; merkez?: number; merkezOzet?: string; [k: string]: unknown }
 /** kontrol planı satırı (balon) */
 export interface PlanItem {
-  id: number; nom: string; tol?: string; min: number; max: number; tool?: string; freq?: string; crit?: boolean;
+  id: number; nom: string; tol?: string; min: number | null; max: number | null; tool?: string; freq?: string; crit?: boolean;
   m?: 'cmm' | 'man'; gauge?: boolean; kind?: string; x?: number; y?: number; page?: number; file?: string; ar?: number; [k: string]: unknown;
 }
 export interface Step { id: string; t: string; d?: string; r?: number; on?: number; [k: string]: unknown }

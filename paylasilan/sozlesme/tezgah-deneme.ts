@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { zamanSemasi } from '../zaman.ts';
-import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI } from './tezgah-deneme-sabitleri.ts';
+import { ALARM_KAYNAKLARI, DENEME_PENCERELERI, GECIS_OLCUTLERI, PROGRAM_ESLESMELERI, SAYIM_BEKLEMELERI } from './tezgah-deneme-sabitleri.ts';
 
 export * from './tezgah-deneme-sabitleri.ts';
 
@@ -184,5 +184,11 @@ export const terminalDurumCevabi = z.object({
   tezgah: z.number().int().nullable(),
   terminal: z.number().int().nullable(),
   neden: z.string().nullable(),
+  // 4289 D3: sayım yazımı kipi (Sistem Ayarları) ve Doğrudan kipte makinenin bekleme nedeni; bekleme yoksa null.
+  kip: z.enum(['kapali', 'onayla', 'dogrudan']),
+  bekleme: z.enum(SAYIM_BEKLEMELERI).nullable(),
+  beklemeMetni: z.string().nullable(),
+  hata: z.string().nullable(),
 });
 export type TerminalDurumCevabi = z.output<typeof terminalDurumCevabi>;
+export const terminalYenidenDeneCevabi = z.object({ bekleme: z.string().nullable() });

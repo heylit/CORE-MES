@@ -21,7 +21,7 @@ import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { kurlar } from '../finans/disari.ts';
 import { firmaAdlari } from '../musteri-tedarikci/disari.ts';
 import { siparisSatiriOzetleri } from '../siparisler/disari.ts';
-import { rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
+import { ADIM_DURUMU_OKUMA_ISLEMLERI, emirlerinSonDurumu, rotadanAdimAdetleri } from '../uretim-emirleri/disari.ts';
 import { calismaTakvimleri, isMerkeziKisiPaylari, kisiVardiyalari, makinePlanliDuruslari, vardiyaMatrisi } from '../vardiya/disari.ts';
 import { bakimAraliklariOku } from './bakim/servis.ts';
 import { defterSatirlari } from './degisiklik-defteri-kurallar.ts';
@@ -186,7 +186,15 @@ async function planlamaKaynagiKur(db: Db, kullanici: Kullanici): Promise<DurumCe
     settings: ayarCevir(await sorgular.ayarOku(db, null)),
     planCanli: await canliOzeti(db),
     siparisBaglari: await siparisBaglari(db, kullanici),
+    sonDurumlar: await sonDurumlar(db, kullanici, emirKayitlari?.map((e) => e.id) ?? null),
   };
+}
+
+// 4293-2: Kokpit'te emrin notları kişinin yazdığı son durumla başlar. Not Adım Durumu'yla aynı yetkiyle okunur (Risk s5); emir dilimini
+// okuyamayana (emirler null) da gelmez. Yalnız kaynaktaki emirler; temizlenmiş not listede yoktur.
+export async function sonDurumlar(db: Db, kullanici: Kullanici, emirIdleri: readonly number[] | null): Promise<DurumCevabi['sonDurumlar']> {
+  if (emirIdleri === null || !yetkiliMi(kullanici, ADIM_DURUMU_OKUMA_ISLEMLERI)) return null;
+  return Object.fromEntries([...await emirlerinSonDurumu(db, emirIdleri)].map(([id, d]) => [String(id), d]));
 }
 
 // 3297-5 a: Kokpit kartları müşteri siparişine göre toplanır. Bağ yalnız gruplama içindir: motorun okuduğu `ek`e girmez (kişiye göre değişen

@@ -60,9 +60,9 @@ describe('UE-SA kuralları (saf)', () => {
   });
 
   test('UE-SA-03: yalnız siparişten açılmış, taslak, arşivsiz ve satın alma siparişi ya da stok bağı olmayan emir dokunulmamıştır', () => {
-    const e = { acilisKaynagi: 'siparis_onayi' as const, durum: 'taslak', arsiv: false, tedarikVar: false, stokVar: false };
+    const e = { acilisKaynagi: 'siparis_onayi' as const, durum: 'taslak', arsiv: false, tedarikVar: false, stokVar: false, altVar: false };
     assert.equal(dokunulmamisMi(e), true);
-    for (const d of [{ acilisKaynagi: null }, { durum: 'planli' }, { arsiv: true }, { tedarikVar: true }, { stokVar: true }]) {
+    for (const d of [{ acilisKaynagi: null }, { durum: 'planli' }, { arsiv: true }, { tedarikVar: true }, { stokVar: true }, { altVar: true }]) {
       assert.equal(dokunulmamisMi({ ...e, ...d }), false, JSON.stringify(d));
     }
   });
@@ -387,6 +387,22 @@ describe('UE-SA sipariş onayında proje ve emir (gerçek PostgreSQL)', () => {
     const ip = await iptal(s.id);
     assert.equal(ip.durum, 200, JSON.stringify(ip.govde));
     assert.deepEqual((await emirler(s.satirlar)).map((x) => x.durum), ['iptal']);
+  });
+
+  test('4282: partilere dağıtılmış (açık alt emirli) emir dokunulmuştur: sipariş iptalini kilitler, üst kayıt ve partisi açık kalır', async () => {
+    const s = await siparis([{ malzemeNo: await malzeme(), miktar: 2 }, { malzemeNo: await malzeme(), miktar: 3 }]);
+    assert.equal((await onayla('yonetici', s.id)).durum, 200);
+    const [ust, parti] = await emirler(s.satirlar);
+    // Dağıtımın sonucu (üst kayıt adedi 0, partisi bağlı) veriyle kurulur: siparişten açılan emir rota bekler, adımı yoktur.
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_emir_id = $1, bolunme_sira = 1 WHERE id = $2', [ust!.id, parti!.id]);
+    await o().sahip.sorgu('UPDATE uretim_emri SET ust_kayit = true, adet = 0 WHERE id = $1', [ust!.id]);
+    const ip = await iptal(s.id);
+    assert.equal(ip.durum, 409, JSON.stringify(ip.govde));
+    assert.equal(await siparisDurumu(s.id), 'onayli');
+    assert.deepEqual((await emirler(s.satirlar)).map((x) => x.durum), ['taslak', 'taslak']);
+    // Parti kapanınca (alt emir açık değil) emir yeniden dokunulmamış sayılır.
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [parti!.id]);
+    assert.equal((await iptal(s.id)).durum, 200);
   });
 
   test('3272-3 a, Risk K4: plana alınmış (dokunulmuş) emir sipariş iptalini kilitler', async () => {

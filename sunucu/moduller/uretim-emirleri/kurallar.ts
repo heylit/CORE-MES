@@ -1036,7 +1036,39 @@ export const dagitimToplamIletisi = (hedef: number, toplam: number): string =>
   toplam < hedef
     ? `Partilerin toplamı ${String(hedef)} olmalı; dağıtılmayan ${String(hedef - toplam)} adet.`
     : `Partilerin toplamı ${String(hedef)} olmalı; partiler ${String(toplam - hedef)} adet fazla.`;
+// 4282 D6: /bol yalnız kol ayırır (birleşme adımı zorunlu); partiye bölme bütün adedi tek işlemde dağıtan ayrı uçtadır.
+export const PARTI_BOL_KAPALI = 'Partilere bölme "Partilere dağıt" ile yapılır: emrin bütün adedi 2-20 partiye dağılır. Burada yalnız kol ayrılır; birleşme adımını seçin.';
 export const UST_KAYIT_ISLEM = 'Bu emir partilere dağıtıldı; ana emir üretmez. İşlemi partilerden birinde yapın.';
+// Açık kolu (planlı birleşmeli ya da hatalı parça kolu) olan emir dağıtılmaz: kol katılınca üst kayda adet düşer, üretilemezdi.
+export const DAGITIM_ACIK_KOL = 'Emrin ana emre katılacak açık kolu var; kol katıldıktan sonra partilere dağıtın.';
+
+// 4282 madde 6 (Risk p3/p4): üst kaydın doğrudan partileri (birleşip kapananlar sayılmaz) kapanınca üst kayıt da kapanır. Karar durumdan:
+// biri bitmişse 'bitti' (sağlamı 0: üretim partilerde sayılır, çift sayılmaz); başlama biten partilerin dolu başlamalarının en erkeni (yoksa
+// en erken bitiş), bitiş en geç bitiş. Hepsi iptalse 'iptal'. Açık parti varsa ya da sayılan parti yoksa null (üst kayıt açık kalır).
+// Anlar boş gelebilir (veride bitmiş emrin başlaması ve bitişi dolu olsa da kural buna dayanmaz); boşsa yazan o anı kullanır.
+export interface UstKaydinPartisi { durum: EmirDurumu; birlesti: boolean; baslama: string | null; bitis: string | null }
+export type UstKaydinKapanisi = { durum: 'bitti'; baslama: string | null; bitis: string | null } | { durum: 'iptal' };
+export function ustKaydinKapanisi(partiler: readonly UstKaydinPartisi[]): UstKaydinKapanisi | null {
+  const sayilan = partiler.filter((p) => !p.birlesti);
+  if (sayilan.length === 0 || sayilan.some((p) => p.durum !== 'bitti' && p.durum !== 'iptal')) return null;
+  const biten = sayilan.filter((p) => p.durum === 'bitti');
+  if (biten.length === 0) return { durum: 'iptal' };
+  const enErken = (anlar: readonly (string | null)[]): string | null =>
+    anlar.reduce<string | null>((a, b) => (b !== null && (a === null || Date.parse(b) < Date.parse(a)) ? b : a), null);
+  const bitis = biten.map((p) => p.bitis).reduce<string | null>((a, b) => (b !== null && (a === null || Date.parse(b) > Date.parse(a)) ? b : a), null);
+  return { durum: 'bitti', baslama: enErken(biten.map((p) => p.baslama)) ?? enErken(biten.map((p) => p.bitis)), bitis };
+}
+
+// Ekranda üst kaydın durumu partilerinden gelir: veride 'planli' kalır; partilerden biri başladıysa (ya da bittiyse) Başladı.
+export function ustKaydinGorunenDurumu<D extends string>(durum: D, partiBasladi: boolean): D | 'basladi' {
+  return durum === 'planli' && partiBasladi ? 'basladi' : durum;
+}
+
+// 4282: üst kaydın "N parti, X adet" özeti; iptal edilen ve başka partiye birleşip kapanan parti sayılmaz (adedi birleştiği partidedir).
+export function ustKaydinOzeti(partiler: readonly { durum: string; birlesti: boolean; adet: number }[]): { parti: number; adet: number } {
+  const sayilan = partiler.filter((p) => p.durum !== 'iptal' && !p.birlesti);
+  return { parti: sayilan.length, adet: sayilan.reduce((t, p) => t + p.adet, 0) };
+}
 
 // Bölünen adımda dağıtılacak adet: elde kalan, o adımda sayılmış olan (çalışan adım) düşülerek.
 export function dagitilacakAdet(d: BolmeDurumu, adimSira: number): number {

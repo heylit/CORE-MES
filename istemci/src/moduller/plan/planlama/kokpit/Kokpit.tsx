@@ -7,6 +7,7 @@ import { calismaOku, planGuncel } from '../durum.ts';
 import type { PlanlamaEkranOzellikleri } from '../gorunumler.ts';
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunu } from '#paylasilan/tesis-zamani.ts';
+import { zamanMetni } from '../../../../ortak/veri/zaman-metni.ts';
 import { gonderEngeli, isTasiOnizle, useOtomatikUygula } from '../motor/atolye/gonder.ts';
 import { useBekleyenUygula } from '../motor/coz.ts';
 import { useCanliPlan } from '../motor/fark.ts';
@@ -22,6 +23,7 @@ import { BolOnayi, BolSuzgeci } from './BolOnayi.tsx';
 import { bolOnizlemesiKur } from './bol-onizleme.ts';
 import { PayBirlestir } from './PayBirlestir.tsx';
 import { Ayarlar } from './Ayarlar.tsx';
+import { PersonelUyarisi } from './PersonelUyarisi.tsx';
 import { useBitinceBildir } from './bitince-bildir.ts';
 import { KAYNAK_KISITLARI, ayarTaslagi, emirYonu, kaynakAdi, kaynakSecimi, planYonu, secimAdi } from '../ayarlar/alanlar.ts';
 import { TabloAraci, useTablo } from './Tablo.tsx';
@@ -38,7 +40,7 @@ import { useSatirEtkisi } from './satir-etkisi.ts';
 import { bekleyenDegisiklikleri, degisiklikler, gelenEmirleri, gelenler, gerideEmirleri, gorunumdeBekleyenler, guncellemeEtkisi, type Degisiklik } from './degisiklikler.ts';
 import { onayIstegiAl, onayIstegiVar } from './istek.ts';
 import {
-  SAAT_ENI, YAKIN_EN_AZ, adimBeklemeleri, adimKimligi, agacNotlari, emirNotlari, ustBeklemeleri, kolNotlari, sigdirma, yakinOlcegi, yakinSinirla, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, onizlemeBitisi, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
+  SAAT_ENI, YAKIN_EN_AZ, adimBeklemeleri, adimKimligi, agacNotlari, emirNotlari, sonDurumYazisi, ustBeklemeleri, kolNotlari, sigdirma, yakinOlcegi, yakinSinirla, adimEkleri, aramaUyar, firmaYazilari, kismiPlanli, modelKur, olcekKomsusu, onizlemeBitisi, sayim, sorunlular, suAndakiDurus, sureYaz, tasimaSaati, tasinabilir, fasonMu, uzakMi,
   type EmirDurumu, type KokpitEmri, type KokpitModeli, type KokpitOlcegi, type TurAdayi,
 } from './kurallar.ts';
 import { Matris, darEkran, type MatrisDuzeni } from './Matris.tsx';
@@ -1100,8 +1102,13 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
   const adimEk = useMemo(() => adimEkleri(c), [c]);
   const adimBekle = useMemo(() => ustBeklemeleri(adimBeklemeleri(c, m.simdi), emirKaynagi, biten, m), [c, m, emirKaynagi, biten]);
   const kol = useMemo(() => kolNotlari(m, c.D, emirKaynagi), [c, m, emirKaynagi]);
-  const agacNotu = useCallback((e: KokpitEmri) => agacNotlari(m, e, { kol, adimBekle, adimEk }, zaman), [m, kol, adimBekle, adimEk, zaman]);
-  const emirNotu = useCallback((e: KokpitEmri) => emirNotlari(m, e, kol), [m, kol]);
+  // 4293-2: Adım Durumu'nda yazılan son durum emrin notlarının ilk satırıdır; dilim okunamadıysa (yetki) yoktur.
+  const sonDurumHam = o.depo.durum?.sonDurumlar ?? null;
+  const sonDurum = useMemo(() => (sonDurumHam === null ? undefined : Object.fromEntries(Object.entries(sonDurumHam).flatMap(([id, s]) => (s.metin === null ? [] : [[id, sonDurumYazisi({
+    metin: s.metin, kim: s.kisiAdi, zaman: zamanMetni(s.zaman),
+  })]])))), [sonDurumHam]);
+  const agacNotu = useCallback((e: KokpitEmri) => agacNotlari(m, e, { kol, adimBekle, adimEk, ...(sonDurum ? { sonDurum } : {}) }, zaman), [m, kol, adimBekle, adimEk, sonDurum, zaman]);
+  const emirNotu = useCallback((e: KokpitEmri) => emirNotlari(m, e, kol, sonDurum), [m, kol, sonDurum]);
   const listeKartlari = useMemo(() => kartlar.filter((k) => k.emirler.some((e) => gorunenKume.has(e.id))), [kartlar, gorunenKume]);
   // Sayfada tek birincil düğme (2155-9 a): taslakta değişiklik varken çubuktaki Canlıya al; yoksa açık satırın düğmesi. Araç çubuğundaki Canlıya al
   // ikincildir (3529): değişiklik yokken sayfayı tek bir sarı düğmeyle çağırmaz.
@@ -1332,6 +1339,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           ozet={DURUMLAR.map((d) => <span key={d} data-d={d}>{DURUM_ADI[d]} {ilk.current[d]} → {say[d]}</span>)}
         />
       )}
+      {!onayAcik && yetki.planYaz && <PersonelUyarisi c={c} taslak={yazabilir ? taslak : null} kilitli={mesgul || tur !== null || salt} bildir={bildir} />}
       {bolOn !== null && !onayAcik && bolOn.tezgahlar.size < m.tezgahlar.length && <BolSuzgeci say={bolOn.tezgahlar.size} suz={bolSuz} sec={setBolSuz} />}
       {bolOn !== null && !onayAcik && bolIstegi !== null && (
         <BolOnayi o={bolOn} bekle={taslak?.mesgul === true} duzenle={bolIstegi.vazgec} vazgec={bolIstegi.vazgec} uygula={bolIstegi.uygula} />

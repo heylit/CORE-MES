@@ -51,7 +51,8 @@ export function isKurallari(p: { rules?: unknown } | null | undefined): IsKurall
 
 // Ölçü toleransın kenarına yakın mı: band 80 ise orta noktadan uzaklık yarı aralığın %80'ini geçince yüzde döner, değilse 0.
 export function sinirYakin(b: Pick<PlanItem, 'min' | 'max' | 'gauge'> | null | undefined, v: unknown, band: number): number {
-  if (!band || !b || b.gauge || typeof v !== 'number' || !(b.max > b.min) || b.max > b.min + 500) return 0;
+  // Tek taraflı sınırda (4207 3b) orta nokta yoktur; kenar uyarısı yalnız iki taraflıda.
+  if (!band || !b || b.gauge || typeof v !== 'number' || b.min === null || b.max === null || !(b.max > b.min) || b.max > b.min + 500) return 0;
   const orta = (b.min + b.max) / 2, yari = (b.max - b.min) / 2, r = Math.abs(v - orta) / yari;
   return r >= band / 100 && r <= 1 + 1e-9 ? Math.round(r * 100) : 0;
 }
@@ -413,7 +414,10 @@ export function kodaUyanKalem<T extends Pick<DepoKalemi, 'code'>>(kalemler: read
 export const toplamaSirasi = <T extends DepoKalemi>(kalemler: readonly T[], bitti: (it: T) => boolean): T[] =>
   kalemler.slice().sort((a, b) => (Number(bitti(a)) - Number(bitti(b))) || String(a.loc).localeCompare(String(b.loc), 'tr'));
 export const torkUygun = (t: Pick<TorkAdimi, 'nm' | 'tol'>, v: number | null | undefined): boolean => v != null && Math.abs(v - t.nm) <= t.tol + 1e-9;
-export const olcuUygun = (b: Pick<PlanItem, 'min' | 'max'>, v: number): boolean => v >= b.min - 1e-9 && v <= b.max + 1e-9;
+// Boş taraf sınırsızdır (4207 3b).
+export const sinirYazisi = (b: Pick<PlanItem, 'min' | 'max'>): string =>
+  b.min !== null && b.max !== null ? `${String(b.min)} – ${String(b.max)}` : b.min !== null ? `≥ ${String(b.min)}` : b.max !== null ? `≤ ${String(b.max)}` : '';
+export const olcuUygun = (b: Pick<PlanItem, 'min' | 'max'>, v: number): boolean => (b.min === null || v >= b.min - 1e-9) && (b.max === null || v <= b.max + 1e-9);
 // Excel'den yapıştırılan toplama satırları: sekme ya da noktalı virgülle kod, ad, miktar, birim, raf.
 export function yapistirilanKalemler(metin: string, kimlik: () => string = yeniKimlik): DepoKalemi[] {
   return metin.split(/\r?\n/).map((l) => l.split(/\t|;/).map((s) => s.trim())).filter((r) => r[0])

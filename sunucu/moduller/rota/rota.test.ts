@@ -515,12 +515,28 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     const urun = await kartAc('yarimamul', 'aktif', [{ no: 20, kod: 'BM', ad: 'Muayene' }, { no: 10, kod: 'trn', ad: 'Torna' }, { no: 30, kod: 'YOK', ad: 'Boya' }]);
     const once = await tamam<UrunRevizyonlariCevabi>(c.planlama, 'GET', `/rota/urunler/${urun}`);
     assert.deepEqual(once.kartOperasyonlari, { sayi: 3, eslesmeyen: ['Boya'] });
-    const ac = await taslakAc(urun, { tur: 'kart' });
+    // 4310: kartta istasyon yoktur; istasyon ve süre operasyon tipinin katalog değerinden gelir (şablon yoluyla aynı), değeri olmayan boş kalır.
+    const trn = tip('TRN');
+    const bm = tip('BM');
+    const eskiler = await vt().sorgu<{ id: number; a: string | null; b: string | null; i: number | null }>(
+      'SELECT id, varsayilan_ayar_dk::text AS a, varsayilan_birim_dk::text AS b, varsayilan_istasyon_id AS i FROM istasyonlar_operasyon_tipi WHERE id = ANY($1)', [[trn, bm]]);
+    await vt().sorgu('UPDATE istasyonlar_operasyon_tipi SET varsayilan_ayar_dk = 20, varsayilan_birim_dk = 3, varsayilan_istasyon_id = $2 WHERE id = $1', [trn, istasyonA]);
+    await vt().sorgu('UPDATE istasyonlar_operasyon_tipi SET varsayilan_ayar_dk = NULL, varsayilan_birim_dk = NULL, varsayilan_istasyon_id = NULL WHERE id = $1', [bm]);
+    let ac;
+    try {
+      ac = await taslakAc(urun, { tur: 'kart' });
+    } finally {
+      for (const e of eskiler) {
+        await vt().sorgu('UPDATE istasyonlar_operasyon_tipi SET varsayilan_ayar_dk = $2, varsayilan_birim_dk = $3, varsayilan_istasyon_id = $4 WHERE id = $1', [e.id, e.a, e.b, e.i]);
+      }
+    }
     assert.equal(ac.statusCode, 200, ac.body);
     const a = await ayrinti(ac.json<KomutCevabi>().id);
     assert.deepEqual(a.adimlar.map((x) => [x.opNo, x.ad, x.operasyonTipi.id]), [[10, 'Torna', tip('TRN')], [20, 'Muayene', tip('BM')], [30, 'Boya', a.adimlar[2]?.operasyonTipi.id]]);
     assert.equal(a.adimlar[2]?.operasyonTipi.aktif, true);
-    assert.equal(a.adimlar.every((x) => x.kaynak === null && x.ayarSuresiDk === null), true);
+    const [torna, muayene] = a.adimlar;
+    assert.deepEqual([torna?.kaynak?.tur, torna?.kaynak?.id, Number(torna?.ayarSuresiDk), Number(torna?.islemSuresiDk), torna?.ayar], ['istasyon', istasyonA, 20, 3, true]);
+    assert.deepEqual([muayene?.kaynak, muayene?.ayarSuresiDk, muayene?.islemSuresiDk], [null, null, null]);
     // Rotası olan üründe kart önerisi gelmez ve karttan ikinci kez açılmaz.
     assert.equal((await tamam<UrunRevizyonlariCevabi>(c.planlama, 'GET', `/rota/urunler/${urun}`)).kartOperasyonlari, null);
     assert.equal((await komut(ac.json<KomutCevabi>().id, 'iptal', { surum: 1 }, c.planlama)).statusCode, 200);

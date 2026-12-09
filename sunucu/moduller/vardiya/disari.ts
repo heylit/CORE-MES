@@ -3,7 +3,7 @@
 // Arkon planlı duruş takvimi (kart #519) `planliDuruslarinHepsi` ile okur, `planliDurusYaz` ve `planliDurusSilArkon` ile yazar (çağıranın
 // transaction'ında; `vardiya.durus-yaz`, kapsam ve kurallar çağıran kişiye göre denetlenir; Arkon belge sürümü kilitten sonra `guncelMi` ile).
 export {
-  calismaSuresi, calismaTakvimi, calismaTakvimleri, gunYaz, makinePlanliDuruslari, planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz, takvimGunleri,
+  calismaSuresi, calismaTakvimi, calismaTakvimleri, gunYaz, makinePlanliDuruslari, planliDuruslarinHepsi, planliDurusSilArkon, planliDurusYaz, takvimAnahtari, takvimGunleri,
 } from './servis.ts';
 export type { ArkonDurusHedefi, ArkonDurusSonucu, MakineDurusu, PlanliDurusKaydi, TakvimAraligiGirdisi, TakvimKaynagi } from './servis.ts';
 // Arkon (A7, #517) vardiya saatlerini ve molalarını buradan okur; Arkon'da vardiya yazılmaz. Haftanın hangi günü hangi vardiyanın

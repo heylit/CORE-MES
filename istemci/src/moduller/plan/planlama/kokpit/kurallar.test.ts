@@ -4,7 +4,7 @@ import { ornekCalisma } from '../motor/ornek.ts';
 import {
   acilisAni,
   firmaYazilari, adimBaglari, baslamaSaatleri, adimBeklemesi, aralikYuku, bagimlilik, okUcu, okYolu, aramaUyar, darbogaz, emirGunleri, enCokBekleyen, tezgahGunundeMi, durumYazisi, ilkBosluk, matrisSirasi, modelKur, olcekKomsusu, onizlemeBitisi, satirKimligi, sayim, sorunlular, sureYaz,
-  acigaOtur, agacAdimBasligi, agacNotlari, emirNotlari, kolNotlari, durusOkunmadi, DURUS_OKUNMADI, durdurmaBekleyenler, durusYazisi, ekMesaiYazisi, mesaiButcesi, operatorSorunu, uygunOperatorler, vardiyaAdi, planliDurusYazisi, hucreler3B, suAndakiDurus, onayliGecSayisi, yeriDegisti, tasimaSaati, tasinabilir, turAdaylari, yukSinifi, yukYuzdesi, SAAT_ENI, YAKIN_EN_AZ, YAKIN_EN_COK, sigdirma, surguDegeri, surgudenEn, yakinOlcegi, yakinSinirla, ustBeklemeleri, ustEmirNotu, type AdimBeklemesi, type KokpitEmri, type KokpitIsi, type KokpitModeli,
+  acigaOtur, agacAdimBasligi, agacNotlari, emirNotlari, sonDurumYazisi, SON_DURUM_KISA, kolNotlari, durusOkunmadi, DURUS_OKUNMADI, durdurmaBekleyenler, durusYazisi, ekMesaiYazisi, mesaiButcesi, operatorSorunu, uygunOperatorler, vardiyaAdi, planliDurusYazisi, hucreler3B, suAndakiDurus, onayliGecSayisi, yeriDegisti, tasimaSaati, tasinabilir, turAdaylari, yukSinifi, yukYuzdesi, SAAT_ENI, YAKIN_EN_AZ, YAKIN_EN_COK, sigdirma, surguDegeri, surgudenEn, yakinOlcegi, yakinSinirla, ustBeklemeleri, ustEmirNotu, type AdimBeklemesi, type KokpitEmri, type KokpitIsi, type KokpitModeli,
 } from './kurallar.ts';
 
 // Örnek çalışma uydurmadır: iki emir (biri geç, biri riskli), beş tezgâh, bir fason adım.
@@ -671,6 +671,23 @@ describe('ağaçta açılan emrin not satırı (3525)', () => {
     expect(emirNotlari(m, uzak, { emir: { 2: 'Parti bağı.' } })).toEqual([DURUS_OKUNMADI, 'Parti bağı.']);
     expect(emirNotlari(m, uzak)).toEqual([DURUS_OKUNMADI]);
     expect(emirNotlari(m, e)).toEqual([]);
+  });
+
+  // 4293-2: kişinin yazdığı son durum ilk satırdır; yalnız kendi emrinde (anahtar emir kimliği).
+  it('son durum emrin notlarında ilk satırdır, sonra sistemin notları; başka emrin notu gelmez', () => {
+    const uzak = { ...e, bitis: 9000 };
+    const sonDurum = { 2: 'Son durum: malzeme yarın', 7: 'Başka emir.' };
+    expect(emirNotlari(m, uzak, { emir: { 2: 'Parti bağı.' } }, sonDurum)).toEqual(['Son durum: malzeme yarın', DURUS_OKUNMADI, 'Parti bağı.']);
+    expect(emirNotlari(m, e, undefined, { 7: 'Başka emir.' })).toEqual([]);
+    expect(agacNotlari(m, e, { sonDurum }, zaman)).toEqual(['Son durum: malzeme yarın']);
+  });
+
+  it('son durum yazısı not, yazan ve zamanı tek satırda verir; uzun not kesilir', () => {
+    expect(sonDurumYazisi({ metin: 'ORN parça bekleniyor', kim: 'Deneme Kişi', zaman: '10.05 11:30' })).toBe('Son durum: ORN parça bekleniyor · Deneme Kişi 10.05 11:30');
+    expect(sonDurumYazisi({ metin: 'kısa', kim: null, zaman: '10.05 11:30' })).toBe('Son durum: kısa · kişi 10.05 11:30');
+    const uzun = 'a'.repeat(SON_DURUM_KISA + 20);
+    expect(sonDurumYazisi({ metin: uzun, kim: 'K', zaman: 'z' })).toBe(`Son durum: ${'a'.repeat(SON_DURUM_KISA - 1)}… · K z`);
+    expect(sonDurumYazisi({ metin: 'a'.repeat(SON_DURUM_KISA), kim: 'K', zaman: 'z' })).toBe(`Son durum: ${'a'.repeat(SON_DURUM_KISA)} · K z`);
   });
 
   it('adım notları rota sırasıyla, adım satırının başlığıyla yazar; aynı adımın notları bekleme, parti, uzama sırasıyla tek satırda birleşir', () => {

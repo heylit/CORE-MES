@@ -5,7 +5,7 @@ import { Dugme, Girdi, Secim, Simge } from '../../../../ortak/arayuz/index.ts';
 import { sayi } from '../bicim.ts';
 import { turAdi } from './gorunum.ts';
 import {
-  AZAMI_EK_ADIM, AZAMI_PARTI, bolmeHesapla, esitBol, kolAdimiSec, kolOlur, type BolmeGirdisi, type BolmeSecimi, type BolmeSonucu, type BolmeTurRotasi,
+  AZAMI_EK_ADIM, AZAMI_PARTI, bolmeHesapla, kolAdimiSec, kolOlur, partiBasinaDoldur, partiSayisiylaDoldur, type BolmeGirdisi, type BolmeSecimi, type BolmeSonucu, type BolmeTurRotasi,
   type EmirAdimi,
 } from './kurallar.ts';
 
@@ -91,19 +91,38 @@ export function BolmePaneli({
   const nedenKimligi = useId();
   // Tür değişince rotası boşa dönen partiler: satırda canlı not (sessiz sıfırlama olmaz).
   const [sifirlanan, setSifirlanan] = useState<ReadonlySet<number>>(new Set());
+  // 4282 hızlı doldurma: parti sayısıyla ya da parti başına adetle; sonuç parti satırlarına yazılır, sonra elle değişebilir.
+  const [doldurma, setDoldurma] = useState<{ kip: 'sayi' | 'basina'; deger: string; hata: string | null }>({ kip: 'sayi', deger: '', hata: null });
+  const hedef = girdi.dagitilacak ?? girdi.miktar;
   const az = !kolOlur(adimlar.length);
   const r = bolmeSonucu(girdi, b);
   const ad = (j: number) => `${String(j)} ${adimKisaltmasi(opdefs, adimlar[j - 1])}`;
   const turler: { k: BolmeTuru; baslik: string; simge?: 'layers' | 'route' }[] = [
     ...(yeni ? [{ k: 'tek' as const, baslik: 'Tek emir' }] : []), { k: 'parti', baslik: 'Partilere böl', simge: 'layers' }, { k: 'kol', baslik: 'Kol ayır', simge: 'route' },
   ];
-  const kalan = (
-    <Girdi etiket="Ana emirde kalan" readOnly tabIndex={-1} value={r?.kalan === null || r?.kalan === undefined ? '' : sayi(r.kalan)} />
-  );
+  const kalanMetni = r?.kalan === null || r?.kalan === undefined ? '' : sayi(r.kalan);
+  const kalan = <Girdi etiket="Ana emirde kalan" readOnly tabIndex={-1} value={kalanMetni} />;
+  const dagitilmayan = <Girdi etiket="Dağıtılmayan" readOnly tabIndex={-1} value={r?.hazir ? kalanMetni : ''} />;
+  // Partide gönderme engeli: önizlemenin engeli ya da satır hatası (sunucu da aynı koşulda reddeder).
+  const gondermeEngeli = b.tur !== 'parti' || r === null ? null : r.engel ?? (r.hazir ? null : r.ileti ?? r.ipucu);
+  const doldur = () => {
+    const n = Number(doldurma.deger.replace(',', '.'));
+    const c = doldurma.deger.trim() === '' || !Number.isFinite(n)
+      ? { tamam: false as const, ileti: doldurma.kip === 'sayi' ? 'Parti sayısını girin.' : 'Parti başına adedi girin.' }
+      : doldurma.kip === 'sayi' ? partiSayisiylaDoldur(hedef, n) : partiBasinaDoldur(hedef, n);
+    if (!c.tamam) { setDoldurma({ ...doldurma, hata: c.ileti }); return; }
+    setDoldurma({ ...doldurma, hata: null });
+    setSifirlanan(new Set());
+    degistir({
+      ...b, partiler: c.adetler.map(String), turler: c.adetler.map((_, k) => b.turler[k] ?? ''), rotalar: c.adetler.map((_, k) => b.rotalar[k] ?? ''),
+      rotaHatasi: b.rotaHatasi !== null && b.rotaHatasi.parti < c.adetler.length ? b.rotaHatasi : null,
+    });
+  };
   const yerler = b.tur === 'kol'
     ? (b.n !== null && b.m !== null ? adimlar.map((a) => a.sira).filter((j) => j > b.n! && j < b.m!) : [])
     : adimlar.map((a) => a.sira).filter((j) => j >= girdi.aralik.ilk && j <= girdi.aralik.son && !baslamis.includes(j));
-  const ekGorunur = !yeni && (b.tur === 'parti' || (b.tur === 'kol' && b.n !== null && b.m !== null));
+  // 4282: partide ek adım bölme panelinde eklenmez; parti açıldıktan sonra partinin kendi ekranından eklenir.
+  const ekGorunur = !yeni && b.tur === 'kol' && b.n !== null && b.m !== null;
   const ekDegistir = (i: number, alan: Partial<EkAdimSecimi>) => { degistir({ ...b, ekler: b.ekler.map((e, k) => (k === i ? { ...e, ...alan } : e)) }); };
   const anaGibi = `Ana emirle aynı (${turAdi(anaTur)})`;
   // 3578: partinin rotası ve ayrı emir mi olacağı. Türü boş ya da ana emirle aynı olan parti da elle seçilen rotayla ayrı emir olabilir.
@@ -115,6 +134,7 @@ export function BolmePaneli({
   const ilkFarkli = farkliPartiler[0];
   const ilkFarkliAdet = ilkFarkli === undefined ? '' : b.partiler[ilkFarkli] ?? '';
   const yeniEmirNedeni = ilkFarkli === undefined ? '' : `Parti ${String(ilkFarkli + 1)} yeni emir olarak açılmalı`;
+  const kapali = ayrilamaz || gondermeEngeli !== null;
   const turSecimi = (etiket: string, deger: string, sec: (t: string) => void, ad?: string) => (
     <Secim etiket={etiket} aria-label={ad} value={deger} bosSecenek={anaGibi} secenekler={TUR_SECENEKLERI.filter((t) => t.deger !== anaTur)} onChange={(o) => { sec(o.target.value); }} />
   );
@@ -163,7 +183,22 @@ export function BolmePaneli({
       )}
       {b.tur === 'parti' && (
         <>
-          <div className="tc-rr3-satir">{kalan}</div>
+          <div className="tc-rr3-satir" role="group" aria-label="Hızlı doldur">
+            <Secim
+              etiket="Hızlı doldur" value={doldurma.kip}
+              secenekler={[{ deger: 'sayi', baslik: 'Parti sayısı' }, { deger: 'basina', baslik: 'Parti başına adet' }]}
+              onChange={(o) => { setDoldurma({ kip: o.target.value === 'basina' ? 'basina' : 'sayi', deger: '', hata: null }); }}
+            />
+            <Girdi
+              etiket={doldurma.kip === 'sayi' ? 'Parti sayısı' : 'Parti başına adet'} inputMode="numeric" value={doldurma.deger}
+              onChange={(o) => { setDoldurma({ ...doldurma, deger: o.target.value, hata: null }); }}
+              onKeyDown={(o) => { if (o.key === 'Enter') { o.preventDefault(); doldur(); } }}
+            />
+            <Dugme simge="layers" onClick={doldur}>Doldur</Dugme>
+            {dagitilmayan}
+          </div>
+          {/* Hata satırın altında durur: alanın altında dursa yalnız o alan uzar, satırdaki öbür alanlar hizadan kayar. */}
+          {doldurma.hata !== null && <p className="tc-rr3-uyari" role="alert"><Simge ad="alert" boyut="k" />{doldurma.hata}</p>}
           <div className="tc-rr3-partiler">
             {b.partiler.map((t, i) => {
               const n = String(i + 1);
@@ -223,7 +258,7 @@ export function BolmePaneli({
               Parti ekle
             </Dugme>
             <Dugme
-              simge="minus" disabled={b.partiler.length <= 1}
+              simge="minus" disabled={b.partiler.length <= 2}
               onClick={() => {
                 degistir({
                   ...b, partiler: b.partiler.slice(0, -1), turler: b.turler.slice(0, b.partiler.length - 1), rotalar: b.rotalar.slice(0, b.partiler.length - 1),
@@ -232,14 +267,6 @@ export function BolmePaneli({
               }}
             >
               Son partiyi çıkar
-            </Dugme>
-            <Dugme
-              onClick={() => {
-                const pay = esitBol(girdi.miktar, b.partiler.length);
-                if (pay !== null) degistir({ ...b, partiler: b.partiler.map(() => String(pay)) });
-              }}
-            >
-              Eşit böl
             </Dugme>
           </div>
           <div aria-live="polite">
@@ -250,7 +277,10 @@ export function BolmePaneli({
                 {`${farkliPartiler.map((i) => `Parti ${String(i + 1)}`).join(', ')}: rotası ana emrinkinden farklı; parti kendi rotasıyla ayrı emir olarak açılır, ana emre geri birleştirilmez. Ana emirde hiçbir adım başlamadığı için ayrılabilir.`}
               </p>
             ) : (
-              <p className="tc-rr3-ipucu">Ana emirde kalan = emir miktarı − partiler. Boş bırakılan parti açılmaz. Türü seçilmeyen parti ana emrin türüyle açılır.</p>
+              <p className="tc-rr3-ipucu">
+                {`Dağıtılacak ${sayi(hedef)} adet. `}Emrin bütün adedi partilere dağıtılır; ana emir üretmez, partilerin üst kaydı olur.
+                {(girdi.islenen ?? 0) > 0 ? ` Üretilmiş ${sayi(girdi.islenen ?? 0)} adet ana emirde kalır.` : ''} Türü seçilmeyen parti ana emrin türüyle açılır.
+              </p>
             )}
           </div>
         </>
@@ -300,21 +330,21 @@ export function BolmePaneli({
       )}
       {r && !ayrilamaz && b.tur === 'parti' && r.hazir && rotaHazir && (
         <PartiSonucu
-          sonuc={r} girdi={girdi} anaTur={anaTur} ana={rota.ana}
+          girdi={girdi} anaTur={anaTur} ana={rota.ana}
           partiler={r.siralar.map((i, k) => ({ sira: i + 1, adet: r.partiler[k] ?? 0, tur: partiTuru(i), rota: cozulen(i) }))}
         />
       )}
       {r && !ayrilamaz && (
         <BolmeOnizleme
-          sonuc={r} adimlar={adimlar} opdefs={opdefs} yeni={yeni} turler={[anaTur, ...altEmirTurleri(b, r.siralar, anaTur).map((t) => t ?? anaTur)]}
+          sonuc={r} engel={gondermeEngeli} adimlar={adimlar} opdefs={opdefs} yeni={yeni} turler={[anaTur, ...altEmirTurleri(b, r.siralar, anaTur).map((t) => t ?? anaTur)]}
           ayri={(k) => (b.tur === 'parti' && k > 0 && farkliPartiler.includes(r.siralar[k - 1] ?? -1) ? cozulen(r.siralar[k - 1]!) : null)}
         />
       )}
       {!yeni && (b.tur === 'parti' || b.tur === 'kol') && (
         <div className="tc-rr3-satir">
           <Dugme
-            tur="birincil" simge={b.tur === 'kol' ? 'route' : 'layers'} yukleniyor={mesgul} aria-disabled={ayrilamaz ? true : undefined}
-            aria-describedby={ayrilamaz ? nedenKimligi : undefined} onClick={ayrilamaz ? undefined : gonder}
+            tur="birincil" simge={b.tur === 'kol' ? 'route' : 'layers'} yukleniyor={mesgul} aria-disabled={kapali ? true : undefined}
+            aria-describedby={kapali ? nedenKimligi : undefined} onClick={kapali ? undefined : gonder}
           >
             {b.tur === 'kol' ? 'Kolu ayır ve onaya gönder' : 'Partilere böl ve onaya gönder'}
           </Dugme>
@@ -324,7 +354,7 @@ export function BolmePaneli({
             </Dugme>
           )}
           <Dugme onClick={vazgec}>Vazgeç</Dugme>
-          {ayrilamaz && <span id={nedenKimligi} className="tc-rr3-neden">{yeniEmirNedeni}</span>}
+          {kapali && <span id={nedenKimligi} className="tc-rr3-neden">{ayrilamaz ? yeniEmirNedeni : gondermeEngeli}</span>}
         </div>
       )}
     </div>
@@ -333,8 +363,8 @@ export function BolmePaneli({
 
 // 3578: partilerin sonucu; ilk satır ana emir (soluk). Dar ekranda satır kartı olur (başlıklar hücrelerin önünde yazılı, yatay kayma yok).
 interface SonucPartisi { sira: number; adet: number; tur: string; rota: BolmeTurRotasi | null }
-function PartiSonucu({ sonuc: r, girdi, anaTur, ana, partiler }: {
-  sonuc: BolmeSonucu; girdi: BolmeGirdisi; anaTur: string; ana: string | null; partiler: SonucPartisi[];
+function PartiSonucu({ girdi, anaTur, ana, partiler }: {
+  girdi: BolmeGirdisi; anaTur: string; ana: string | null; partiler: SonucPartisi[];
 }) {
   return (
     <div className="tc-rr3-sonuc-kap">
@@ -346,8 +376,8 @@ function PartiSonucu({ sonuc: r, girdi, anaTur, ana, partiler }: {
             <th scope="row">{girdi.anaAd}</th>
             <td data-l="Tür">{turAdi(anaTur)}</td>
             <td data-l="Rota">{ana ?? '-'}</td>
-            <td data-l="Adet" className="tc-rr3-sonuc-adet">{r.kalan === null ? '-' : sayi(r.kalan)}</td>
-            <td data-l="Sonuç">Ana emirde kalır</td>
+            <td data-l="Adet" className="tc-rr3-sonuc-adet">{sayi(girdi.islenen ?? 0)}</td>
+            <td data-l="Sonuç">{(girdi.islenen ?? 0) > 0 ? `Üst kayıt; üretilmiş ${sayi(girdi.islenen ?? 0)} adet ana emirde kalır` : 'Üst kayıt; üretmez'}</td>
           </tr>
           {partiler.map((p) => (
             <tr key={p.sira}>
@@ -366,19 +396,20 @@ function PartiSonucu({ sonuc: r, girdi, anaTur, ana, partiler }: {
 
 // turler: satırların emir türü, satirlar sırasıyla (ilk satır ana emir). ayri: türün rotası farklıysa o rota; satır ayrı emir olur ve
 // kendi rotasının adımlarını yazar (3296-2 a).
-function BolmeOnizleme({ sonuc: r, adimlar, opdefs, yeni, turler, ayri }: {
-  sonuc: BolmeSonucu; adimlar: readonly EmirAdimi[]; opdefs: DurumCevabi['opdefs']; yeni: boolean; turler: readonly string[];
+function BolmeOnizleme({ sonuc: r, engel, adimlar, opdefs, yeni, turler, ayri }: {
+  sonuc: BolmeSonucu; engel: string | null; adimlar: readonly EmirAdimi[]; opdefs: DurumCevabi['opdefs']; yeni: boolean; turler: readonly string[];
   ayri: (satir: number) => BolmeTurRotasi | null;
 }) {
   return (
     <>
-      {r.ipucu && <p className="tc-rr3-ipucu">{r.ipucu}</p>}
-      {r.ileti && (
+      {r.ipucu && r.ipucu !== engel && <p className="tc-rr3-ipucu">{r.ipucu}</p>}
+      {r.ileti && r.ileti !== engel && (
         <p className="tc-rr3-uyari" role="status" data-bilgi={r.bilgi ? '' : undefined}><Simge ad="alert" boyut="k" />{r.ileti}</p>
       )}
       {r.hazir && (
         <div className="tc-rr3-onizleme">
           <h4>Bölünce ne olacak</h4>
+          <p className="tc-rr3-ipucu tc-rr3-kaydir-ipucu">Adımların hepsini görmek için tabloyu yana kaydırın.</p>
           <div className="tc-rr3-kaydir">
             <table className="tc-rr3-bltablo" aria-label="Bölme önizlemesi">
               <thead>

@@ -94,11 +94,14 @@ async function olc(page: Page): Promise<void> {
   for (const [i, a] of kutular.entries()) for (const b of kutular.slice(i + 1)) expect(kesisir(a, b), 'kutular birbirine biniyor').toBe(false);
   for (const d of [al, et]) expect((await d.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
   // Adlar tam görünür (kısaltma yok) ve yazı kutusundan, panel yazısı panelden taşmaz.
-  // Ad öğesi uzun ve kısa iki yazı taşır; görünen uzun addır.
-  await expect(al.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toBeVisible();
-  await expect(al.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toHaveText('Gelecek');
-  await expect(et.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toBeVisible();
-  await expect(et.locator('.tc-ay1-gosterge-ad .tc-ay1-tup-uzun')).toHaveText('Teslim edilecek');
+  // Ad öğesi uzun ve kısa iki yazı taşır; genişte görünen uzun addır. 4294 (sürüm 3 a, V5): telefon ve dik tablette dört tüp tek sırada,
+  // görünen kısa addır (Teslim ed.).
+  const dar = (await page.locator('.tc-ay1-dar').count()) > 0;
+  const ad = dar ? '.tc-ay1-gosterge-ad .tc-ay1-tup-kisa' : '.tc-ay1-gosterge-ad .tc-ay1-tup-uzun';
+  await expect(al.locator(ad)).toBeVisible();
+  await expect(al.locator(ad)).toHaveText('Gelecek');
+  await expect(et.locator(ad)).toBeVisible();
+  await expect(et.locator(ad)).toHaveText(dar ? 'Teslim ed.' : 'Teslim edilecek');
   expect(await yaziTasmasi(page), 'yazı kutusundan taşıyor').toEqual([]);
   expect(await ortulme(page), 'panel ya da kutu başka öğenin altında').toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
@@ -208,12 +211,13 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     await olc(page);
   });
 
-  test('telefonda ileti İyi +1 ve Hatalı düğmelerini örtmez', async ({ page, ac }, bilgi) => {
+  // 4294 D3 (M14): bekleyen işte İyi +1 ve Hatalı yoktur (tek tuş); ileti alt bölgedeki eylem düğmelerinin hiçbirini örtmez.
+  test('telefonda ileti alt bölgedeki eylem düğmelerini örtmez', async ({ page, ac }, bilgi) => {
     test.skip(bilgi.project.name !== 'g360', 'telefon düzeni');
     await kur(page, true);
     await ac('/uretim-terminali');
-    const iyi = page.getByRole('button', { name: /İyi \+1/ }).first();
-    await expect(iyi).toBeVisible({ timeout: 15_000 });
+    const eylemler = page.getByRole('group', { name: 'İş eylemleri' });
+    await expect(eylemler.getByRole('button', { name: /İşi Başlat/ })).toBeVisible({ timeout: 15_000 });
     // Bildirim kutusunun yerini ortak bildirim stili verir; içerik uzun bir iletiyle doldurulur.
     await page.evaluate(() => {
       let k = document.querySelector('.tc-bildirimler');
@@ -222,9 +226,11 @@ test.describe('sayaç tüpleri ve teslim düğmeleri', () => {
     });
     const ileti = await page.locator('.tc-bildirim').first().boundingBox();
     expect(ileti).not.toBeNull();
-    for (const ad of [/İyi \+1/, /^Hatalı/]) {
-      const d = await page.getByRole('button', { name: ad }).first().boundingBox();
-      expect(ileti !== null && d !== null && kesisir(ileti, d), 'ileti sayım düğmesini örtüyor').toBe(false);
+    const dugmeler = await eylemler.getByRole('button').all();
+    expect(dugmeler.length).toBeGreaterThan(0);
+    for (const dg of dugmeler) {
+      const d = await dg.boundingBox();
+      expect(ileti !== null && d !== null && kesisir(ileti, d), `ileti ${await dg.getAttribute('aria-label') ?? await dg.textContent() ?? ''} düğmesini örtüyor`).toBe(false);
     }
   });
 });

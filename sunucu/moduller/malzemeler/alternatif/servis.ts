@@ -1,7 +1,7 @@
 import type { Db } from '#cekirdek/db.ts';
 import { bulunamadi, cakisma, dogrulama, eskiSurum } from '#cekirdek/hata.ts';
 import { kisitKorumali } from '#cekirdek/kisit.ts';
-import type { Kullanici } from '#cekirdek/yetki.ts';
+import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import type {
   AlternatifBaglami, AlternatifKarti, AlternatifKuraliKaydetGovdesi, AlternatifSeti, AlternatifSetiKaydetGovdesi, AlternatifSetiKopyalaCevabi,
   AlternatifSetiKopyalaGovdesi, AlternatifSirasiGovdesi,
@@ -174,6 +174,53 @@ function kosulBirlestir(k: s.SetKosuluKaydi, b: AlternatifBaglamlari): { sonuc: 
   return { sonuc: 'belirsiz', nedenler: [...new Set(['Bağlı emirlerde koşul sonucu farklı', ...l.flatMap((x) => x.nedenler)])] };
 }
 
+// 4280 D4: kartın üretimde seçilebilen alternatif kartları. Setten gelen kart setin koşul sonucunu (emrin bağlamıyla), ek işlem notunu,
+// miktar sınırını ve müşteri onaylarını (iptaller dahil; kapsamı değişmiş olan işaretli) taşır; set dışı kartta koşul yoktur.
+// Hammadde dışı ya da bulunmayan kartta boş liste. Yetki denetlemez; onay kalanını emrin ikameleri bilir (çağıran hesaplar).
+export interface UretimAlternatifOnayi {
+  id: number; firmaId: number; mamulNo: number | null; onayNo: string; baslangic: string; bitis: string | null; miktarSiniri: number | null;
+  iptal: boolean; ozetDegisti: boolean;
+}
+export interface UretimAlternatifi {
+  no: number; kod: string | null; ad: string | null; setId: number | null; setAdi: string | null; nedenler: string[];
+  kosul: { sonuc: KosulSonucu; nedenler: string[] } | null; ekIslem: string | null; setMiktarSiniri: number | null; onaylar: UretimAlternatifOnayi[];
+}
+export async function uretimAlternatifleri(db: Db, anaNo: number, baglam: AlternatifBaglamlari): Promise<UretimAlternatifi[]> {
+  const r = await s.zarfKarti(db, anaNo);
+  if (!r || r.tur !== 'hammadde') return [];
+  const g = await alternatifGirdisi(db, r);
+  const setler = new Map(g.setler.map((t) => [t.id, t]));
+  return alternatifOnceligi({ ...g, kullanimYeri: 'uretim' }).map((k) => {
+    const t = k.setId === null ? undefined : setler.get(k.setId);
+    if (t === undefined) return { no: k.no, kod: k.kod, ad: k.ad, setId: null, setAdi: null, nedenler: k.nedenler, kosul: null, ekIslem: null, setMiktarSiniri: null, onaylar: [] };
+    const ozet = onayOzeti(t.ad, t.nitelikler, g.ana);
+    return {
+      no: k.no, kod: k.kod, ad: k.ad, setId: t.id, setAdi: t.ad, nedenler: k.nedenler, kosul: kosulBirlestir(t.kosul, baglam),
+      ekIslem: t.kosul.ekIslem, setMiktarSiniri: t.kosul.miktarSiniri,
+      onaylar: t.onaylar.map((o) => ({
+        id: o.id, firmaId: o.firmaId, mamulNo: o.mamulNo, onayNo: o.onayNo, baslangic: o.baslangic, bitis: o.bitis, miktarSiniri: o.miktarSiniri,
+        iptal: o.iptalZamani !== null, ozetDegisti: o.ozet !== ozet,
+      })),
+    };
+  });
+}
+
+// 4280 D4 (madde 11): satın almanın kabul ettiği setin koşul sonucu, miktar sınırı ve onayları (kullanım yerinden bağımsız: koşul setin
+// kendisinindir). Set yoksa ya da başka kartınsa null. Yetki denetlemez.
+export async function setKosulDurumu(db: Db, anaNo: number, setId: number, baglam: AlternatifBaglamlari): Promise<Pick<UretimAlternatifi, 'kosul' | 'setMiktarSiniri' | 'onaylar' | 'ekIslem'> | null> {
+  const t = (await s.setler(db, anaNo)).find((x) => x.id === setId);
+  if (t === undefined) return null;
+  const ana = (await anaSetKartlari(db, [anaNo])).get(anaNo) ?? null;
+  const ozet = onayOzeti(t.ad, t.nitelikler, ana);
+  return {
+    kosul: kosulBirlestir(t.kosul, baglam), setMiktarSiniri: t.kosul.miktarSiniri, ekIslem: t.kosul.ekIslem,
+    onaylar: t.onaylar.map((o) => ({
+      id: o.id, firmaId: o.firmaId, mamulNo: o.mamulNo, onayNo: o.onayNo, baslangic: o.baslangic, bitis: o.bitis, miktarSiniri: o.miktarSiniri,
+      iptal: o.iptalZamani !== null, ozetDegisti: o.ozet !== ozet,
+    })),
+  };
+}
+
 // 3593 (Risk S3, S6): kartın istenen alternatif kartlarının bugünkü sınırı (özet, nitelikler, ana kartın değerleri). Kartın olmayan set ve
 // hammadde dışı kart gelmez. Satın alma teklife bunu dondurur. Yetki denetlemez.
 export interface AlternatifKartiSiniri extends DondurulmusSinir { setId: number; ad: string; tur: MuadilTuru; ozet: string; nitelikler: s.SetNiteligiKaydi[] }
@@ -227,8 +274,12 @@ async function alternatifGirdisi(db: Db, r: s.ZarfKartSatiri) {
   return { esdeger, secili, setler, kuraldan, ana };
 }
 
+// 4280 D6a (Risk d3-1, D6-V4): müşteri onayının ayrıntısı (firma, onay no, özet) yalnız tanım yazana ya da emirde alternatif seçene gider;
+// sayfayı okuyan yalnız geçerli onay sayısını görür. Süzgeç sunucudadır.
+export const onayAyrintisiGorur = (k: Kullanici): boolean => islemVarMi(k, 'malzemeler.tanim-yaz') || islemVarMi(k, 'uretim-emirleri.duzenle');
+
 // 3463: kartın Alternatifler bölümü: karta uyan sınırlar (her nitelik için en dar kapsam) ve eşdeğer kartlar.
-export async function kartAlternatifleri(db: Db, no: number): Promise<KartAlternatifleriCevabi> {
+export async function kartAlternatifleri(db: Db, no: number, onayGorur: boolean): Promise<KartAlternatifleriCevabi> {
   const r = await s.zarfKarti(db, no);
   if (!r) throw bulunamadi('Kart bulunamadı.');
   const tum = await s.siniri(db);
@@ -248,7 +299,8 @@ export async function kartAlternatifleri(db: Db, no: number): Promise<KartAltern
         ...c, ad: c.tur === 'mamul' ? mamulKod ?? `#${String(c.mamulNo)}` : c.tur === 'musteri' ? firmaAdi(c.firmaId!) : c.operasyon ?? '',
       })),
     },
-    onaylar: onaylar.map((o) => ({ ...o, firmaAd: firmaAdi(o.firmaId), ozetDegisti: o.ozet !== onayOzeti(t.ad, t.nitelikler, g.ana) })),
+    onaylar: !onayGorur ? [] : onaylar.map((o) => ({ ...o, firmaAd: firmaAdi(o.firmaId), ozetDegisti: o.ozet !== onayOzeti(t.ad, t.nitelikler, g.ana) })),
+    onaySayisi: onaylar.filter((o) => o.iptalZamani === null).length,
   }));
   const secili: SeciliAlternatif[] = g.secili.map(({ no: alternatifNo, ...x }) => ({
     alternatifNo, ...x, setler: g.setler.filter((t) => t.uyanlar.some((u) => u.no === alternatifNo)).map((t) => t.id), kuraldan: kuraldan.has(alternatifNo),
@@ -615,10 +667,27 @@ const bagCevabi = (b: s.OrtakBagSatiri): OrtakKartBagi => ({ setId: b.setId, ana
 export async function ortakKartlar(db: Db): Promise<OrtakKartlarCevabi> {
   const kartlar = await s.ortakKartlar(db);
   const baglar = await s.ortakBaglari(db);
+  const firmalar = await firmaAdlari(db, kartlar.flatMap((o) => o.kosul.kosullar.flatMap((c) => (c.firmaId === null ? [] : [c.firmaId]))));
   return {
-    kartlar: kartlar.map((o) => ({ ...o, bagli: baglar.filter((b) => b.ortakKartId === o.id).map(bagCevabi) })),
+    kartlar: kartlar.map((o) => ({ ...o, kosul: kosulOkumasi(o.kosul, firmalar), bagli: baglar.filter((b) => b.ortakKartId === o.id).map(bagCevabi) })),
   };
 }
+
+// Okumada koşul satırına görünen ad (mamul kodu, firma adı, operasyon).
+function kosulOkumasi(k: s.SetKosuluKaydi, firmalar: ReadonlyMap<number, string>): AlternatifSeti['kosul'] {
+  return {
+    ...k,
+    kosullar: k.kosullar.map(({ id: _i, mamulKod, ...c }) => ({
+      ...c, ad: c.tur === 'mamul' ? mamulKod ?? `#${String(c.mamulNo)}` : c.tur === 'musteri' ? firmalar.get(c.firmaId!) ?? `#${String(c.firmaId)}` : c.operasyon ?? '',
+    })),
+  };
+}
+// Ortak kartın koşulu bağlı sete yazılırken: satırlar aynen, müşteri onayı şartı yok.
+const setKosulunaCevir = (k: s.SetKosuluKaydi) => ({
+  kosullar: k.kosullar.map((c) => ({ tur: c.tur, mamulNo: c.mamulNo, firmaId: c.firmaId, operasyon: c.operasyon })),
+  ekIslem: k.ekIslem, onayGerekir: false, bitis: k.bitis, miktarSiniri: k.miktarSiniri,
+});
+export const ORTAK_ONAY_YOK = 'Ortak kartta müşteri onayı şartı olmaz; onay malzemenin kendi alternatif kartına girilir.';
 
 export async function ortakKartKaydet(db: Db, k: Kullanici, g: OrtakKartKaydetGovdesi): Promise<OrtakKartKaydetCevabi> {
   if ((g.id === undefined) !== (g.surum === undefined)) throw dogrulama('Var olan ortak kartı değiştirirken kimlik ve sürüm birlikte gelir.', 'surum');
@@ -626,16 +695,22 @@ export async function ortakKartKaydet(db: Db, k: Kullanici, g: OrtakKartKaydetGo
   const hata = setHatasi(nitelikler);
   if (hata) throw dogrulama(hata.ileti, hata.alan === 'nitelikler' ? 'nitelikler' : `nitelikler.${hata.alan}`);
   const icerik: OrtakIcerik = { ad: g.ad, tur: g.tur, kullanimYerleri: g.kullanimYerleri, notu: g.notu, nitelikler };
+  if (g.kosul?.onayGerekir) throw dogrulama(ORTAK_ONAY_YOK, 'kosul.onayGerekir');
+  if (g.kosul) await kosulDenetle(db, g.kosul);
   return kisitKorumali(ORTAK_KISITLARI, async () => {
     if (g.id === undefined) {
       const id = await s.ortakKartEkle(db, icerik, k.id);
       await s.ortakKartNitelikleriYaz(db, id, nitelikler);
+      if (g.kosul) await s.ortakKartKosuluYaz(db, id, g.kosul);
       return { id, bagli: [] };
     }
     const id = g.id;
     await s.ortakKartKilidi(db, id);
     if (!(await s.ortakKartGuncelle(db, id, icerik, g.surum!, k.id))) throw (await s.ortakKart(db, id)) ? eskiSurum() : bulunamadi('Ortak kart bulunamadı.');
     await s.ortakKartNitelikleriYaz(db, id, nitelikler);
+    if (g.kosul) await s.ortakKartKosuluYaz(db, id, g.kosul);
+    // Bağlı setlere kartın kayıtlı koşulu yazılır (gövdede koşul gelmese de setler kartla aynı kalır).
+    const kosul = setKosulunaCevir((await s.ortakKart(db, id))!.kosul);
     const baglar = await s.ortakBaglari(db, id);
     if (baglar.length > 0) {
       const analar = baglar.map((b) => b.anaNo).sort((a, b) => a - b);
@@ -648,6 +723,7 @@ export async function ortakKartKaydet(db: Db, k: Kullanici, g: OrtakKartKaydetGo
         const guncel = (await s.setGetir(db, b.setId))!;
         if (!(await s.setGuncelle(db, b.setId, yazim, guncel.surum, k.id))) throw eskiSurum();
         await s.setNitelikleriYaz(db, b.anaNo, b.setId, nitelikler);
+        await s.setKosuluYaz(db, b.setId, kosul);
       }
     }
     return { id, bagli: (await s.ortakBaglari(db, id)).map(bagCevabi) };
@@ -696,6 +772,7 @@ export async function ortakKartBagla(db: Db, k: Kullanici, id: number, g: OrtakK
       const yazim = await ortakHedefYazimi(db, o, no, adaylar, anaKartlar.get(no) ?? null, g.genisOnay);
       const setId = await s.setEkle(db, yazim, await s.sonrakiSira(db, no), k.id, id);
       await s.setNitelikleriYaz(db, no, setId, o.nitelikler);
+      await s.setKosuluYaz(db, setId, setKosulunaCevir(o.kosul));
       yeni.push(setId);
     }
   });

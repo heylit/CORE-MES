@@ -1,4 +1,4 @@
-import { CEVRIM_ESIKLERI, GECIS_ESIKLERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
+import { CEVRIM_ESIKLERI, GECIS_ESIKLERI, SAYIM_BEKLEMELERI } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import type { AlarmKaynagi, DenemePenceresi, GecisOlcutu, ProgramEslesmesi } from '#paylasilan/sozlesme/tezgah-deneme-sabitleri.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
 import { adAnahtari, uretimArtisiMi } from './kurallar.ts';
@@ -407,4 +407,61 @@ export function durusBasi(ornekler: readonly { zaman: number; durum: string }[])
     bas = o.zaman;
   }
   return bas;
+}
+
+/* ---------------- Doğrudan kip (4289 D3) ---------------- */
+export type SayimYazimiKipi = 'kapali' | 'onayla' | 'dogrudan';
+// Tanınmayan ya da yazılmamış değer Onayla'dır (varsayılan, kart 4289 madde 5).
+export const sayimYazimiKipi = (deger: string | null): SayimYazimiKipi => (deger === 'dogrudan' || deger === 'kapali' ? deger : 'onayla');
+
+export const DOGRUDAN_BEKLEMELERI = SAYIM_BEKLEMELERI;
+export type DogrudanBekleme = (typeof DOGRUDAN_BEKLEMELERI)[number];
+// Operatörün Doğrudan kipte "Sayımı onayla" ile yazabildiği beklemeler (Risk d2, s3): ikisinde de karar insanındır.
+export const ONAYLA_ACAR: readonly DogrudanBekleme[] = ['buyuk-fark', 'asim'];
+
+// Risk d5: çevrimde parça yanlış girilmişse stok sessizce şişmesin; tek yazımda bundan çok çevrim insan onayına düşer.
+export const BUYUK_FARK_CEVRIMI = 20;
+// Risk d5: son okuma bu kadar okuma aralığından eskiyse sayaç güncel değildir, yazılmaz.
+export const OKUMA_ESKILIGI_ARALIK = 3;
+
+export type DogrudanKarari =
+  | { tur: 'yok' }
+  | { tur: 'ilerlet'; bit: number }
+  | { tur: 'yaz'; adet: number; bit: number }
+  | { tur: 'bekle'; bekleme: DogrudanBekleme };
+
+// Risk d8: yazılan, imleçten bu yana yeni üretim artışıyla (A) sunucu farkının (F) küçüğüdür. Operatörün eksi düzeltmesi tur tarafından geri
+// eklenmez (A yalnız yeni artış); operatör aynı parçayı elle saydıysa F küçüktür, çift yazılmaz. F sıfır ya da eksiyse artış sayılmış
+// demektir: imleç ilerler, yazı olmaz.
+export function dogrudanKarari(g: { artislar: readonly Artis[]; cevrimdeParca: number; fark: TerminalFarki }): DogrudanKarari {
+  if (g.artislar.some((a) => a.geriGitti)) return { tur: 'bekle', bekleme: 'sayac-sifirlandi' };
+  const uretim = g.artislar.filter((a) => a.uretim && a.adet > 0);
+  if (uretim.length === 0) return { tur: 'yok' };
+  const bit = uretim.reduce((en, a) => Math.max(en, a.zaman), 0);
+  const artis = uretim.reduce((t, a) => t + a.adet, 0) * g.cevrimdeParca;
+  if (g.fark.fark === null) {
+    return { tur: 'bekle', bekleme: g.fark.neden === SAYAC_SIFIRLANDI ? 'sayac-sifirlandi' : g.fark.neden === BASKA_MAKINE_PAYI ? 'baska-makine' : 'okuma-yok' };
+  }
+  const adet = Math.min(artis, g.fark.fark);
+  if (adet <= 0) return { tur: 'ilerlet', bit };
+  if (adet > BUYUK_FARK_CEVRIMI * g.cevrimdeParca) return { tur: 'bekle', bekleme: 'buyuk-fark' };
+  return { tur: 'yaz', adet, bit };
+}
+
+// Risk d6: CORE reddinden sonra 1 dk, ardışık her hatada iki katı, en çok 15 dk beklenir.
+export function denemeBeklemesiMs(deneme: number): number {
+  return Math.min(15, 2 ** Math.max(0, deneme - 1)) * 60_000;
+}
+
+// 4289 D4: iş açılmadan çalışan tezgâh. Tezgâh çalışıyor, son 5 dakikada en az bir üretim artışı var (deneme, ayar, Dryrun sayılmaz),
+// okuma taze ve makinede açık iş yok. Başı, makinenin son kullanımının bitişinden (yoksa bakılan pencerenin başından) sonraki ilk
+// üretim artışıdır. Uyarı yoksa null.
+export const IS_ACILMADAN_PENCERE_MS = 5 * 60_000;
+export function isAcilmadan(g: {
+  durum: string; okumaTaze: boolean; acikIsVar: boolean; artislar: readonly Artis[]; simdi: number;
+}): { bas: number } | null {
+  if (g.durum !== 'calisiyor' || !g.okumaTaze || g.acikIsVar) return null;
+  const uretim = g.artislar.filter((a) => a.uretim && a.adet > 0 && a.zaman <= g.simdi);
+  if (!uretim.some((a) => a.zaman > g.simdi - IS_ACILMADAN_PENCERE_MS)) return null;
+  return { bas: Math.min(...uretim.map((a) => a.zaman)) };
 }

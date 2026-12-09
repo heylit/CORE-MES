@@ -33,7 +33,7 @@ import {
 import type { Amac, AracTuru, IsDurumu, IsTuru, KuralIhlali, PlanRotasiGirdisi } from './kurallar.ts';
 import { fasonSevkiBildir, urunSevkiBildir } from './sevk-olaylari.ts';
 import * as sorgu from './sorgular.ts';
-import { onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
+import { fasonAlimininGidisi, onayKalkincaTetikGeriAl, onaydaTetikle, tasimaDegistir, teslimOncesiIhlal } from './tum-isler.ts';
 import type { AracSatiri, IsSatiri, NoktaSatiri, PlanSatiri } from './sorgular.ts';
 import {
   ayakCizgisi, cikisTaramasi, googleBaglantisi, tekRotaPlani, trafikSeviyeleri, yandexBaglantisi, yolAgiKur, yolOzeti,
@@ -555,6 +555,8 @@ export async function fasonHareketiYansit(db: Db, olay: FasonHareketiOlayi): Pro
     await sorgu.fasonHareketiBagla(db, olay.sevkKalemiId, h.id);
     return;
   }
+  // 4315: gidiş Dış operasyonlardan yazıldı; satın almanın alımla açtığı gidiş kalemi kalkar (ikinci gidiş doğmaz), alım beklemez.
+  await sorgu.alimGidisleriniKaldir(db, olay.kisiId, { isEmriId: h.isEmriId });
   const emir = await uretimEmriOzeti(db, h.uretimEmriId);
   const noktaId = (await sorgu.firmaNoktalari(db, [h.firmaId])).get(h.firmaId) ?? null;
   let isId: number | null = null;
@@ -612,6 +614,7 @@ export async function alimYansit(db: Db, olay: AlimOlayi): Promise<void> {
     const alim = alimlar.find((a) => alimEsler(a, sat));
     if (alim === undefined) {
       await sorgu.bekleyeniKaldir(db, sat.id, olay.kisiId);
+      if (sat.gidisBekleyenId !== null) await sorgu.alimGidisleriniKaldir(db, olay.kisiId, { gidisIdleri: [sat.gidisBekleyenId] });
       continue;
     }
     if (alim.istenenTarih !== sat.istenenTarih) await sorgu.bekleyenTarihiYaz(db, sat.id, alim.istenenTarih);
@@ -627,9 +630,11 @@ export async function alimYansit(db: Db, olay: AlimOlayi): Promise<void> {
   for (const a of alimlar.filter((x) => !satirlar.some((sat) => alimEsler(x, sat)))) {
     if (a.siparisSatiriId !== undefined && eskiIstekiler.has(a.firmaId)) continue;
     const alan = alimAlanlari(a);
+    const gidisBekleyenId = alan.isEmriId === null || a.siparisSatiriId === undefined ? null
+      : await fasonAlimininGidisi(db, { isEmriId: alan.isEmriId, firmaId: a.firmaId, tasima: a.tasima ?? 'biz', kisiId: olay.kisiId });
     await sorgu.bekleyenEkle(db, {
       kaynak: 'alim', yon: 'gelis', uretimEmriId: alan.uretimEmriId, fasonHareketId: null, talepId: olay.talepId, firmaId: a.firmaId, malzemeNo: alan.malzemeNo,
-      adet: alan.adet, istenenTarih: a.istenenTarih, isId: null, isEmriId: alan.isEmriId, siparisSatiriId: a.siparisSatiriId ?? null,
+      adet: alan.adet, istenenTarih: a.istenenTarih, isId: null, isEmriId: alan.isEmriId, siparisSatiriId: a.siparisSatiriId ?? null, gidisBekleyenId,
       serbest: { tasima: a.tasima ?? 'biz', yer: 'satin-alma', kisiId: olay.kisiId, erken: null },
     });
   }

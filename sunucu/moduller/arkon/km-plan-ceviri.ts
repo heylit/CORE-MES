@@ -6,10 +6,12 @@ import type { KmResim } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 const kayitMi = (d: unknown): d is Record<string, unknown> => d !== null && typeof d === 'object' && !Array.isArray(d);
 
 function planKalemi(b: KmResim['balonlar'][number]): Record<string, unknown> {
-  const sinirli = b.alt !== null && b.ust !== null;
+  // İki taraf boşsa mastar (0/0, eski paketlerle aynı); tek taraflı sınırın boş tarafı Arkon'da da boştur ve sınırsızdır (4207 3b).
+  const mastar = b.alt === null && b.ust === null;
   return {
     freq: 'İlk parça',
-    id: b.no, x: b.x ?? 0, y: b.y ?? 0, nom: b.nominal, crit: b.kritik, min: sinirli ? Number(b.alt) : 0, max: sinirli ? Number(b.ust) : 0, gauge: !sinirli,
+    id: b.no, x: b.x ?? 0, y: b.y ?? 0, nom: b.nominal, crit: b.kritik,
+    min: mastar ? 0 : b.alt === null ? null : Number(b.alt), max: mastar ? 0 : b.ust === null ? null : Number(b.ust), gauge: mastar,
     ...(b.yaziKutusu?.length === 5 ? { ar: b.yaziKutusu } : {}),
     ...(b.tolerans !== null ? { tol: b.tolerans } : {}),
     ...(b.alet !== null ? { tool: b.alet } : {}),

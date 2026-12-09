@@ -86,73 +86,33 @@ async function genisPanel(page: Page, proje: string): Promise<void> {
 
 test.describe('rota şeridi elle kayar', () => {
   test.use({ hesap: 'ornek.operator1' });
-  test('9 adımda bu adım ortada, kart yazısı kesilmez, sayfa taşmaz; iş kartında istasyon ve makine', async ({ page, ag, ac }, bilgi) => {
+  test('9 adımda: genişte bu adım ortada, kart yazısı kesilmez, iş kartında istasyon ve makine; telefonda rota tek satır, dilimler taşmaz; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    await expect(page.getByRole('region', { name: /^Rota(: 4\/9 adım bitti|$)/ }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('region', { name: /^Rota(: 4\/9 adım bitti|$)/ }).or(page.getByRole('button', { name: /^Rota: 4\/9 / })).first()).toBeVisible({ timeout: 15_000 });
     // 3883 A3: geniş düzende rota, bilgi panelinin bir satırıdır; şerit yalnız dar düzende.
     if (await page.locator('.tc-ay1-bp').isVisible()) { await genisPanel(page, bilgi.project.name); expect(ag.hatalar).toEqual([]); return; }
-    const rota = page.getByRole('region', { name: /^Rota: 4\/9 adım bitti/ });
-    const ol = rota.getByRole('list');
-    const bu = rota.locator('li[aria-current="step"]');
-    await expect(bu).toContainText(/OP (50|60)/);
-    // Bu adım şeridin ortasında ve tamamen görünür.
-    await expect.poll(async () => {
-      const [k, s] = await Promise.all([bu.boundingBox(), ol.boundingBox()]);
-      return k && s ? Math.abs(k.x + k.width / 2 - (s.x + s.width / 2)) : 999;
-    }).toBeLessThan(3);
-    // Adım adı kartta yazar (alçak telefon dışında).
-    await expect(bu.locator('.tc-ra-ad')).toBeVisible();
-    // Kartlar eşit genişlikte; adın iki satırı kesilmeden sığar (taşan yükseklik yok).
-    const olcu = await rota.locator('li').evaluateAll((l) => l.map((x) => {
-      const ad = x.querySelector('.tc-ra-ad') as HTMLElement;
-      return { g: Math.round(x.getBoundingClientRect().width), tasma: ad.scrollHeight - ad.clientHeight, yatay: ad.scrollWidth - ad.clientWidth };
-    }));
-    expect(new Set(olcu.map((o) => o.g)).size).toBe(1);
-    for (const o of olcu) { expect(o.tasma).toBeLessThanOrEqual(1); expect(o.yatay).toBeLessThanOrEqual(0); }
+    // 4294 (sürüm 3 a; 3136 a ve 3338-6 a yerine): telefon ve dik tablette tam ekranda rota tek satır düğmedir; dokuz adımın dilimi
+    // satırdan taşmaz, bu adım işaretli; sıra şeridi ve çark yok (işler İşler sekmesinde, adım kartları Rota sekmesinde).
+    const rota = page.getByRole('button', { name: /^Rota: 4\/9 adım tamamlandı · Bu adım: / });
+    await expect(rota).toBeVisible();
+    await expect(rota.locator('li')).toHaveCount(9);
+    await expect(rota.locator('li[aria-current="step"]')).toHaveAttribute('title', /^OP (50|60) · /);
+    const dilimTasmasi = await rota.locator('li').evaluateAll((l) => {
+      const r = l[0]!.closest('button')!.getBoundingClientRect();
+      return l.map((x) => x.getBoundingClientRect()).filter((k) => k.left < r.left - 1 || k.right > r.right + 1).length;
+    });
+    expect(dilimTasmasi, 'satırdan taşan adım dilimi').toBe(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
-    // Ok düğmeleri yalnız geniş düzende; darda şerit parmakla kayar.
-    const ok = rota.getByRole('button', { name: 'Sonraki adımlar' });
-    if (await ok.isVisible()) {
-      const k = await ok.boundingBox();
-      expect(k!.width).toBeGreaterThanOrEqual(44);
-      expect(k!.height).toBeGreaterThanOrEqual(44);
-      const once = await ol.evaluate((x) => x.scrollLeft);
-      await ok.click();
-      await expect.poll(() => ol.evaluate((x) => x.scrollLeft)).toBeGreaterThan(once);
-    }
-    // 3338-6 a: üstte istasyonun işleri; ekrandaki iş şeridin ortasında. Çark yok; malzeme ve üretilen göstergeleri üst üste binmez.
-    // 3714: şerit boş pay bırakmaz; baştaki ya da sondaki iş kaydırmanın el verdiği kadar ortalanır ve tam görünür.
-    const sira = page.getByRole('region', { name: 'Sıradaki işler' });
-    await expect(sira).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Sıradaki işler' })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'İş ve makine çarkı' })).toHaveCount(0);
-    const ekranda = sira.getByRole('button', { name: /· ekranda$/ });
-    await expect.poll(() => sira.getByRole('list').evaluate((ol: HTMLElement) => {
-      const li = ol.querySelector(':scope > li:has([data-ekranda])');
-      if (!li) return 999;
-      const k = li.getBoundingClientRect(), s = ol.getBoundingClientRect();
-      const istenen = ol.scrollLeft + k.left + k.width / 2 - (s.left + s.width / 2);
-      const sinirli = Math.max(0, Math.min(istenen, ol.scrollWidth - ol.clientWidth));
-      const gorunur = k.left >= s.left - 1 && k.right <= s.right + 1;
-      return gorunur ? Math.abs(sinirli - ol.scrollLeft) : 998;
-    })).toBeLessThan(3);
-    await expect(ekranda).toBeVisible();
     const [malzeme, kadran] = await Promise.all([page.getByRole('meter', { name: 'Elde %90' }).boundingBox(), page.locator('.tc-sp').first().boundingBox()]);
     expect(malzeme && kadran ? ayri(malzeme, kadran) : false, 'Elde kutusu sayı paneline biniyor').toBe(true);
     // Sayacın çevresinde Elde (malzeme, 9 / 10 adetlik) ve üretilen göstergesi.
     await expect(page.getByRole('meter', { name: 'Elde %90' })).toBeVisible();
     await expect(page.getByRole('meter', { name: /^Üretilen %/ })).toBeVisible();
     const klasor = process.env['TMIV2_EKRAN_GORUNTU']?.trim();
-    if (klasor) {
-      await ol.evaluate((x: HTMLElement) => { const l = x.querySelector('li[aria-current="step"]') as HTMLElement; x.scrollLeft = l.offsetLeft - x.offsetLeft - (x.clientWidth - l.offsetWidth) / 2; });
-      await page.screenshot({ path: `${klasor}/rota-${bilgi.project.name}.png` });
-    }
-    // İş kartında işin yeri: istasyon üst çubukta, makine bakılan kartta; makinesi seçilmemiş işte bu açıkça yazar.
-    if (bilgi.project.name === 'g1280') {
-      const yer = sira.locator('.tc-ay1-sk-ayrinti').first();
-      await expect(yer).toBeVisible();
-      await expect(yer).toContainText(/Tezgâh\s*(ORN-CNC-02|Makine seçilmedi)/);
-    }
+    if (klasor) await page.screenshot({ path: `${klasor}/rota-${bilgi.project.name}.png` });
     expect(ag.hatalar).toEqual([]);
     expect(ag.yazmalar.filter((y) => !y.includes('/arkon/iletiler'))).toEqual([]);
   });
@@ -160,7 +120,7 @@ test.describe('rota şeridi elle kayar', () => {
   test('Talimatlar: üç grup, açık olan işin durumundan; zorunlu eksik Başlat altında yazar; sayfa taşmaz', async ({ page, ag, ac }, bilgi) => {
     await kur(page);
     await ac('/uretim-terminali');
-    await expect(page.getByRole('region', { name: /^Rota(: 4\/9 adım bitti|$)/ }).first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('region', { name: /^Rota(: 4\/9 adım bitti|$)/ }).or(page.getByRole('button', { name: /^Rota: 4\/9 / })).first()).toBeVisible({ timeout: 15_000 });
     // 4294: telefonda ve dik tablette Talimat Daha penceresinde.
     const daha = page.getByRole('navigation', { name: 'Terminal görünümleri' }).getByRole('button', { name: 'Daha' });
     if (await daha.isVisible()) {
