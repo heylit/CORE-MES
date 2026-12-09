@@ -1,4 +1,5 @@
 // Plana al (4316 K2-K8): kalem tek komutla güne iş olur; firma taşıması, onaylı ve geçmiş gün, atomiklik, noktasız firma, tekrar ve yetki.
+// Gün taşıma (K4, K5): havuzdaki iş hafta panosundan var olan güncelleme ucuyla başka güne geçer; eski sürüm 409.
 // Kurallar sabit "bugün" ile işlev üzerinden, yetki ve tekrar koruması HTTP üzerinden denenir.
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
@@ -9,6 +10,7 @@ import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import { uygulamaKur } from '#cekirdek/uygulama.ts';
 import { ISTEK_KIMLIGI_BASLIGI } from '#paylasilan/istek-kimligi.ts';
+import type { GunPlaniCevabi, IsCevabi } from '#paylasilan/sozlesme/sevkiyat.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
@@ -159,5 +161,28 @@ describe('plana al (gerçek PostgreSQL)', () => {
     const giris = await app.inject({ method: 'POST', url: '/api/oturum/giris', payload: { kullaniciAdi: 'operator', parola: PAROLA } });
     const yetkisiz = await iste(String(giris.headers['set-cookie']).split(';')[0] ?? '', '/sevkiyat/tum-isler/plana-al', { ...govde, anahtarlar: [`kalem:${String(await kalem('ORN yetkisiz'))}`] });
     assert.equal(yetkisiz.durum, 403);
+  });
+  test('K4, K5: havuzdaki iş panodaki gövdeyle başka güne taşınır; eski sürümle ikinci taşıma 409, iş yerinde kalır', async () => {
+    const k = await kalem('ORN taşınacak');
+    const isId = (await al([`kalem:${String(k)}`], '2099-02-02')).isIdleri[0]!;
+    const plan = await app.inject({ method: 'GET', url: '/api/sevkiyat/planlar/2099-02-02', headers: { cookie: cerez } });
+    assert.equal(plan.statusCode, 200, plan.body);
+    const is = (plan.json() as GunPlaniCevabi).isler.find((i) => i.id === isId)!;
+    assert.equal(is.durum, 'havuzda');
+    // İstemcinin tasimaGovdesi ile aynı: bütün alanlar aynı, yalnız gün değişir.
+    const govde = {
+      tarih: '2099-02-04', tur: is.tur, alisNoktasiId: is.alisNoktasiId, birakisNoktasiId: is.birakisNoktasiId, agirlikKilogram: Number(is.agirlikKilogram),
+      paletSayisi: is.paletSayisi, durakSuresiDakika: is.durakSuresiDakika, alisEnErken: is.alisEnErken, alisEnGec: is.alisEnGec,
+      birakisEnErken: is.birakisEnErken, birakisEnGec: is.birakisEnGec, belgeNo: is.belgeNo, aciklama: is.aciklama, sabitAracId: is.sabitAracId, surum: is.surum,
+    };
+    const tasindi = await iste<IsCevabi>(cerez, `/sevkiyat/isler/${String(isId)}/guncelle`, govde);
+    assert.equal(tasindi.durum, 200, JSON.stringify(tasindi.govde));
+    assert.equal(tasindi.govde.is.tarih, '2099-02-04');
+    assert.equal(await isTarihi(isId), '2099-02-04');
+    assert.equal((await satir(k))!.isId, isId, 'kalem aynı işe bağlı kalır');
+
+    const eski = await iste<unknown>(cerez, `/sevkiyat/isler/${String(isId)}/guncelle`, { ...govde, tarih: '2099-02-05' });
+    assert.equal(eski.durum, 409);
+    assert.equal(await isTarihi(isId), '2099-02-04');
   });
 });
