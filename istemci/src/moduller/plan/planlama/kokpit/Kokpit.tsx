@@ -22,6 +22,7 @@ import { BolOnayi, BolSuzgeci } from './BolOnayi.tsx';
 import { bolOnizlemesiKur } from './bol-onizleme.ts';
 import { PayBirlestir } from './PayBirlestir.tsx';
 import { Ayarlar } from './Ayarlar.tsx';
+import { PersonelUyarisi } from './PersonelUyarisi.tsx';
 import { useBitinceBildir } from './bitince-bildir.ts';
 import { KAYNAK_KISITLARI, ayarTaslagi, emirYonu, kaynakAdi, kaynakSecimi, planYonu, secimAdi } from '../ayarlar/alanlar.ts';
 import { TabloAraci, useTablo } from './Tablo.tsx';
@@ -1332,6 +1333,7 @@ function Sayfa(o: PlanlamaEkranOzellikleri & { c: PlanlamaCalismasi; taslak: Tas
           ozet={DURUMLAR.map((d) => <span key={d} data-d={d}>{DURUM_ADI[d]} {ilk.current[d]} → {say[d]}</span>)}
         />
       )}
+      {!onayAcik && yetki.planYaz && <PersonelUyarisi c={c} taslak={yazabilir ? taslak : null} kilitli={mesgul || tur !== null || salt} bildir={bildir} />}
       {bolOn !== null && !onayAcik && bolOn.tezgahlar.size < m.tezgahlar.length && <BolSuzgeci say={bolOn.tezgahlar.size} suz={bolSuz} sec={setBolSuz} />}
       {bolOn !== null && !onayAcik && bolIstegi !== null && (
         <BolOnayi o={bolOn} bekle={taslak?.mesgul === true} duzenle={bolIstegi.vazgec} vazgec={bolIstegi.vazgec} uygula={bolIstegi.uygula} />

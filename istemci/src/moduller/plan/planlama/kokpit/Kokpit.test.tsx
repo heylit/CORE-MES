@@ -2895,3 +2895,65 @@ describe('Kokpit emir satırlı ağaç (3493 b)', () => {
     (window as { PointerEvent?: unknown }).PointerEvent = eski;
   });
 });
+
+// 4302: personel ya da yetkinlik kısıtı kapalıyken planın üstünde uyarı ve kısıtı açma kısayolu; yalnız plan yazanda.
+describe('Kokpit personel kısıtı uyarısı (4302)', () => {
+  const UYARI = 'Personel kısıtı kapalı: aynı kişi aynı saatte birden çok işe düşebilir.';
+  const kapaliCalisma = (kapali: string[]) => ({ ...ornekCalisma(), kapali });
+  function sunucu(kapali: string[]) {
+    let gorunum = { ...kapaliCalisma(kapali), bekleyen: [] };
+    let satirlar: unknown[] = [];
+    const cevap = () => ({ taslak: satirlar.length === 0 ? null : { surum: 10 + satirlar.length, tabanSurum: 4, satirlar }, calisma: gorunum, surum: 4 });
+    vi.spyOn(api, 'get').mockImplementation((yol: string) => Promise.resolve((yol === '/plan/taslagim' ? cevap() : null) as never));
+    const post = vi.spyOn(api, 'post').mockImplementation((yol: string, govde: unknown) => {
+      if (yol === '/plan/taslagim/komut') {
+        const k = (govde as { komut: { ayar: { ac: string[] } } }).komut;
+        gorunum = { ...gorunum, kapali: gorunum.kapali.filter((x) => !k.ayar.ac.includes(x)) };
+        satirlar = [...satirlar, { komut: k, ne: 'Plan ayarı', t: 1, hata: null }];
+      }
+      return Promise.resolve(cevap() as never);
+    });
+    return { post };
+  }
+
+  it('personel kısıtı kapalı çalışmada uyarı ve kısayol görünür; açık çalışmada görünmez', async () => {
+    sunucu(['personel', 'tatil']);
+    ac({ calisma: kapaliCalisma(['personel', 'tatil']) });
+    const bant = await screen.findByText(UYARI);
+    const kutu = bant.closest('[data-personel-uyari]') as HTMLElement;
+    expect(kutu.textContent).toContain('Kapalı: Operatör sayısı.');
+    expect(within(kutu).getByRole('button', { name: 'Kısıtı aç' })).toBeTruthy();
+    cleanup();
+    sunucu([]);
+    ac({ calisma: kapaliCalisma([]) });
+    await screen.findByRole('group', { name: 'Durum süzgeci' });
+    expect(screen.queryByText(UYARI)).toBeNull();
+  });
+
+  it('yalnız yetkinlik kapalıyken de uyarı görünür', async () => {
+    sunucu(['yetkin']);
+    ac({ calisma: kapaliCalisma(['yetkin']) });
+    const kutu = (await screen.findByText(UYARI)).closest('[data-personel-uyari]') as HTMLElement;
+    expect(kutu.textContent).toContain('Operatör yetkinliği');
+  });
+
+  it('plan yazma yetkisi olmayanda uyarı görünmez', () => {
+    vi.spyOn(api, 'get').mockImplementation((() => Promise.reject(new Error('yok'))) as never);
+    ac({ calisma: kapaliCalisma(['personel', 'yetkin']) }, false);
+    expect(screen.queryByText(UYARI)).toBeNull();
+  });
+
+  it('Kısıtları aç iki kısıtı taslağa yazar, planı kendiliğinden dizmez; uyarı kalkar', async () => {
+    const { post } = sunucu(['personel', 'yetkin', 'tatil']);
+    ac({ calisma: kapaliCalisma(['personel', 'yetkin', 'tatil']) });
+    const kutu = (await screen.findByText(UYARI)).closest('[data-personel-uyari]') as HTMLElement;
+    fireEvent.click(within(kutu).getByRole('button', { name: 'Kısıtları aç' }));
+    await waitFor(() => { expect(screen.queryByText(UYARI)).toBeNull(); });
+    const komut = post.mock.calls.find(([y]) => y === '/plan/taslagim/komut')![1] as { komut: { tur: string; ayar: { ac: string[]; kapat: string[] } } };
+    expect(komut.komut.tur).toBe('ayar');
+    expect(komut.komut.ayar.ac).toEqual(['personel', 'yetkin']);
+    expect(komut.komut.ayar.kapat).toEqual([]);
+    expect(post.mock.calls.some(([y]) => y === '/plan/taslagim/degerlendirme')).toBe(false);
+    expect(await screen.findByText(/Plan bu kısıtla yeniden hesaplanmadı/)).toBeTruthy();
+  });
+});
