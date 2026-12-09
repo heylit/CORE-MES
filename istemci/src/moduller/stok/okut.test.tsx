@@ -292,6 +292,19 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     expect(within(pencere).queryByText('Hangi gözden alınacak?')).toBeNull();
   });
 
+  it('4345: göz seçimi açıkken yer etiketi okutulursa yeni okutmadır; kaynak sessizce o yerin içeriğine dönmez', async () => {
+    const istekler = ciz(DEPOCU);
+    const pencere = await pencereAc();
+    await okut(pencere, 'LOT:4');
+    expect(await within(pencere).findByText('Hangi gözden alınacak?')).toBeTruthy();
+    await okut(pencere, 'LOC:A-02-02');
+    const goz = await within(pencere).findByRole('generic', { name: 'Göz A-02-02 içeriği' });
+    expect(goz.textContent).toMatch(/Statülü parça/);
+    expect(within(pencere).queryByText('Hangi gözden alınacak?')).toBeNull();
+    expect(within(pencere).queryByText('Alınan')).toBeNull();
+    expect(istekler.some((i) => i.yol === '/stok/sepet/satir-ekle')).toBe(false);
+  });
+
   it('3119: yer etiketi okutulunca gözün içi görünür; tek kalem olsa da sepete kendiliğinden girmez, "Al" ile girer', async () => {
     const istekler = ciz(OPERATOR);
     const pencere = await pencereAc();
