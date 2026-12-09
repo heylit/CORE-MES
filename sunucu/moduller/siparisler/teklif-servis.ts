@@ -396,7 +396,11 @@ export async function siparisUygula(
     // 4341 D5: satış birimli kalemin Rev gövdesi o birimdedir (siparisRevizeEt kayıtlı katsayıyla çevirir); birim değişmez.
     const sb = k.siparisBirimi;
     if (sb === null || yeni === undefined || t === undefined) return { ...ortak, miktar: k.miktar, birimFiyat: yeni?.iskontoluFiyat ?? null };
-    const girilen = teklifSatisFiyati(yeni, t.miktar, sb) ?? siparisBirimiFiyati(yeni.iskontoluFiyat, sb.katsayi);
+    // Teklifte girilen fiyat yalnız kalem aynı birim ve katsayıdaysa kullanılır; taslakta başka birime çevrilmiş kalemde fiyat
+    // kalemin birimindeki iskontolu fiyattan o birime hesaplanır (Risk m1).
+    const tb = t.siparisBirimi;
+    const ayniBirim = tb !== null && tb.id === sb.id && tb.katsayi === sb.katsayi;
+    const girilen = (ayniBirim ? teklifSatisFiyati(yeni, t.miktar, tb) : null) ?? siparisBirimiFiyati(yeni.iskontoluFiyat, sb.katsayi);
     return { ...ortak, miktar: sb.miktar, birimFiyat: girilen, siparisBirimiId: sb.id };
   });
   if (satirlar.length !== teklif.satirlar.length || satirlar.some((k) => !k.eslesti)) throw gecersiz(UYGULA_KALEM_UYUMSUZ);
