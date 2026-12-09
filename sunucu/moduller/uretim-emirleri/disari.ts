@@ -573,6 +573,8 @@ export { tedarikCozucusuKaydet as adimTedarikCozucusu } from './adim-durumu.ts';
 // 3249-2 a: Adım Durumu'nun "Şablona da ekle" hedefi (rota); bağı kablolama.ts kurar.
 export { sablonOzetleyiciKaydet, sablonaEkleyiciKaydet } from './adim-durumu.ts';
 export type { EmirTedarikSatiri, TedarikCozucusu } from './adim-durumu.ts';
+// 4293-2: emirlerin güncel son durum notu (Kokpit'in emir notları). Yetki denetlemez; çağıran ADIM_DURUMU_OKUMA_ISLEMLERI ile süzer.
+export { emirlerinSonDurumu } from './adim-durumu.ts';
 // Uyaran maddeler (2146-1 a): eksikken iş başlar; makine durumu bu modülde çözülür (hazirlik.ts).
 export const rotaHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('rota', c); };
 export const malzemeHazirlikCozucusu = (c: HazirlikCozucusu | null): void => { hazirlikCozucusuKaydet('malzeme', c); };
