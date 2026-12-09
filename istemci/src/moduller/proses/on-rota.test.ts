@@ -25,6 +25,10 @@ describe('ön rota tip eşlemesi (4183)', () => {
     expect(tiptenDisTur(undefined)).toBe('diger');
   });
 
+  it('4298: dışarıda GKK dış kontrol (GKK), KYM kaynağında muayene; kalite grubunun öteki tipleri diğer', () => {
+    expect([t('GKK', 'KAL'), t('KYM', 'KAL'), t('BM', 'KAL')].map(tiptenDisTur)).toEqual(['gkk', 'kaynaginda-muayene', 'diger']);
+  });
+
   it('ısıl işlem, kaplama ve fason dışarıda başlar; diğer gruplar içeride', () => {
     expect([t('ISI', 'ISL'), t('ELX', 'KAP'), t('FSN', 'FAS'), t('TBY', 'BOY'), t('TRN', 'TAL'), t('SKK', 'KAL')].map(disariVarsayilan))
       .toEqual([true, true, true, false, false, false]);

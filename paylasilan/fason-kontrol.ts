@@ -15,6 +15,11 @@ export function fasonKontrolAdlari(kurumAdi: string | null): Readonly<Record<Fas
 
 // 3809: fason adımının arkasına konan kontrol adımının operasyon tipi addan değil koddan bulunur (kalite grubu); ad değişse de eşleme bozulmaz.
 export const KONTROL_TIPI_KODU: Readonly<Record<Exclude<FasonKontrol, 'kontrolsuz'>, string>> = { gkk: 'GKK', kaynakta: 'KYM' };
+// 4298: fason sonrası kontrol rotada dış adım olarak durur (kaynaksız, süresiz, günlü); yalnız bu iki kalite tipinde seçilir.
+export const KONTROL_DISI_TIPI_ILETISI = 'Dış kontrol yalnız GKK ya da kaynağında muayene tipindeki adımda seçilir.';
+export function kontrolTipiMi(t: { grup: string | null; kod: string }): boolean {
+  return t.grup === 'KAL' && (Object.values(KONTROL_TIPI_KODU) as string[]).includes(t.kod);
+}
 // Tip yoksa adım konamaz: emirde, rotada ve Hazırlık'ta aynı cümleyle uyarılır (sessiz atlama yok).
 export function kontrolTipiEksikIletisi(kontrol: Exclude<FasonKontrol, 'kontrolsuz'>, opNo: number | null): string {
   const yer = opNo === null ? 'fason adımının' : `OP ${String(opNo)} adımının`;

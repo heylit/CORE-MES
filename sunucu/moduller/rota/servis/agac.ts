@@ -121,6 +121,8 @@ export async function patlatmaOnizlemesi(db: Db, revizyonId: number, miktar = 1)
   const b = await kaynakBaglami(db);
   const yer = async (a: RotaAdimi): Promise<string | null> => {
     if (a.fason) return a.fason.firmaId === null ? null : (await kaynakOzetiAl(db, b, { tur: 'fason', id: a.fason.firmaId })).ad;
+    // 4298: dış kontrolün yeri yoktur; tabloda eksik yer gibi görünmesin.
+    if (a.kontrolDisi) return 'Dış kontrol';
     if (a.kaynak === null) return null;
     const k = await kaynakOzetiAl(db, b, a.kaynak);
     return k.istasyon?.ad ?? k.ad;
@@ -143,7 +145,7 @@ export async function patlatmaOnizlemesi(db: Db, revizyonId: number, miktar = 1)
       return {
         operasyonTipi: a.operasyonTipi, hazirlikDk: a.hazirlikDk, ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, islemSuresiDk: a.islemSuresiDk,
         degisimSuresiDk: a.degisimSuresiDk, teorikSureDk: a.teorikSureDk, terminGun: a.terminGun, firePayiYuzde: a.firePayiYuzde, cevrimdeParca: a.cevrimdeParca,
-        kontrolTuru: a.kontrolTuru, ilkParca: a.ilkParca, ekipman: a.ekipman, talimat: a.talimat, sartnameler: sartnameleri(rota.id, opNo),
+        kontrolTuru: a.kontrolTuru, kontrolDisi: a.kontrolDisi, ilkParca: a.ilkParca, ekipman: a.ekipman, talimat: a.talimat, sartnameler: sartnameleri(rota.id, opNo),
       };
     };
     const urun = urunler.get(d.malzemeId);
