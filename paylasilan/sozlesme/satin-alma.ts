@@ -1276,6 +1276,7 @@ export interface SatinAlmaUclari {
   'GET /satin-alma-kg-fiyatlari/malzemeler': { sorgu: z.input<typeof malzemeKgFiyatlariSorgusu>; cevap: MalzemeKgFiyatlariCevabi };
   'GET /satin-alma-tedarik-terminleri': { cevap: TedarikTerminleriCevabi };
   'POST /satin-alma-tedarik-terminleri/kaydet': { govde: z.input<typeof tedarikTerminiKaydetGovdesi>; cevap: TedarikTerminiKaydetCevabi };
+  'POST /satin-alma-tedarik-terminleri/erteleme-notu': { govde: z.input<typeof ertelemeNotuGovdesi>; cevap: z.output<typeof ertelemeNotuCevabi> };
   'GET /satin-alma-fatura-eslemeleri/:belgeId': { cevap: FaturaEslemesiCevabi };
   'POST /satin-alma-fatura-eslemeleri/:belgeId/kaydet': { govde: z.input<typeof faturaEslemesiKaydetGovdesi>; cevap: FaturaEslemesiCevabi };
 }
@@ -1617,6 +1618,8 @@ export const terminTakipSatiri = z.object({
   durum: z.enum(TERMIN_DURUMLARI),
   // 4321: yalnız "Erken geliyor"da dolu; karşılayan tarihin gereken tarihten kaç gün önce olduğu.
   erkenGun: z.number().int().positive().nullable(),
+  // 4321 (D2): son canlıya almada gereken tarih kaydıysa gün farkı (artı ileri, eksi öne) ve kaymanın anı; eşik altında ya da ilk görülmede null.
+  kayma: z.object({ gun: z.number().int(), onceki: tarihSemasi, zaman: zamanSemasi }).nullable(),
 });
 export const tedarikTerminleriCevabi = z.object({
   terminler: z.array(tedarikTerminiSemasi.extend({
@@ -1636,6 +1639,15 @@ export const tedarikTerminiKaydetGovdesi = z.object({
   surum: surumSemasi.nullable(),
 });
 export const tedarikTerminiKaydetCevabi = z.object({ termin: tedarikTerminiSemasi });
+// 4321 D2b: erken gelen siparişin firmasına erteleme soruldu notu; talebin geçmişine yazılır, siparişin teslim tarihi değişmez (tarih bugünkü
+// sipariş değişikliği akışıyla). Önerilen tarih isteğe bağlı.
+export const ertelemeNotuGovdesi = z.object({
+  talepId: uuid, teklifId: uuid,
+  onerilenTarih: tarihSemasi.nullable(),
+  not: z.string().trim().min(1, 'Not yazın.').max(500, 'En çok 500 karakter.'),
+});
+export const ertelemeNotuCevabi = z.object({ tamam: z.literal(true) });
+export type ErtelemeNotuYazimi = z.output<typeof ertelemeNotuGovdesi>;
 export type TedarikTermini = z.output<typeof tedarikTerminiSemasi>;
 export type TedarikTerminleriCevabi = z.output<typeof tedarikTerminleriCevabi>;
 export type TedarikTerminiKaydetYazimi = z.output<typeof tedarikTerminiKaydetGovdesi>;

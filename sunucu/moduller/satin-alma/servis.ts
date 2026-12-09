@@ -9,7 +9,7 @@ import type { KmGirisKarari, KmTedarikciDurumu } from '#paylasilan/sozlesme/kali
 import type { KmOnayliListeSatiri } from '#paylasilan/sozlesme/kalite-merkezi-kategori-onayi.ts';
 import type {
   AcilisCevabi, AlternatifIzniYazimi, KabulSiniri, KabulZarfiCevabi, KalemZarflariCevabi, AyarlarKaydi as Ayarlar, Ayarlar as AyarlarCikisi, Talep as TalepCikisi, TalepKaydi as Talep, ButceKullanimiCevabi, DegerlendirmeCevabi, DisOperasyonAyrintisiCevabi, KartAyrintilariCevabi, KartAyrintisi, DisOperasyonlarCevabi, FasonSureleriCevabi, SiparisBelgeleriCevabi, SiparisBelgesi, SiparisBelgesiYazimi, AyarlarKaydetYazimi, HizliAcYazimi, TalebimiDuzenleYazimi, TalebimGuncellemeYazimi, KatalogKaydetYazimi, KatalogKaydi, MalzemeSecenekleriCevabi, SatinAlmaOzetiCevabi, SiparisCikisi, SiparisFaturalariCevabi, SiparisFaturasiYazimi, SiparisKalemiDegistirYazimi, SiparisKapatYazimi, SiparisLogoBekletYazimi, TeslimYontemiYazimi, OdemePlaniYazimi, SiparisTakibiCevabi, TalepDurumu, TalepKaydetYazimi, TalepTuru,
-  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
+  IptaliGeriAlCevabi, IptaliGeriAlYazimi, Kalite, SiparisGrubu, SiparisGrubuAyirYazimi, SiparisGrubuBirlestirYazimi, ProjeSecenekleriCevabi, TalepAyirYazimi, ParcaliOnayaGonderYazimi, ParcaliOnayaGonderCevabi, TalepBirlestirYazimi, AcikEmirlerCevabi, Onay, OnTalepleriCevabi, OnTalepYoksayYazimi, TedarikTermini, TedarikTerminiKaydetYazimi, ErtelemeNotuYazimi, TedarikTerminleriCevabi, TerminTakipSatiri, GuncelKgFiyatiSatiri, KgFiyatiGecmisiCevabi, KgFiyatiIptalYazimi, KgFiyatiSatiri, KgFiyatlariCevabi, KgStokDegeri, StokAyriGrubu, StokYokIstekleriCevabi, TaleplerimCevabi, Talebim, TalepYazimi, Tedarikci, TedarikciKaydetYazimi, TeklifEki, TeklifEkiYazimi, TeklifEkleriCevabi,
 } from '#paylasilan/sozlesme/satin-alma.ts';
 import {
   STOK_AYRI_GRUPLARI, TALEP_CIZIMI_AZAMI_BAYT, TEKLIF_EKI_AZAMI_BAYT, siparisVerGovdesi, type CizimSeciciCevabi, type SeciciDosyalariCevabi, type SeciciKlasorlerCevabi, type TalepCizimi,
@@ -57,7 +57,7 @@ import {
   iptalOncesiTuret, iptalGeriAlmaHareketi, bilinmeyenKgSatirlari, kgEskimeHatirlatmalari, kgFiyatiEskiMi, kgFiyatiKartta, kgFiyatiYasi, kgSapanMi, kgSapmasi, kgSonAlislari, ondalikCarp, ondalikTopla, birlestirmeReddi, birlesmeProjesiReddi, birlesikTalep, emirHareketi, projeHareketi, projeReddi, siparisDagilimi, type SiparisDagilimi, type DagilimSatiri, genelGiderOrani, satirYolu, type SatirYolu, belgeGenelGiderOrani, eslemeListesiHatasi, eslemeSurumu, type EslemeDurumu, ayirmaReddi, parcaliGonderimReddi, kaynakKalemiReddi, BIRLESIK_KALEM_SINIRI, KUR_KILIDI, HATIRLATMA_ADLARI, type HatirlatmaAyarlari, type HatirlatmaTalebi, haftaIciGunleri, hatirlatmaAnahtari, hatirlatmaFarki, hatirlatmalar,
 } from './kurallar.ts';
 import type { BirimKarsiligi, FiyatIzi, KalemKabulu, KalemOzelligi } from './kurallar.ts';
-import { SIPARIS_GRUBU_ILETILERI, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
+import { SIPARIS_GRUBU_ILETILERI, ertelemeNotuMetni, ihtiyacKaymaBildirimleri, ihtiyacKaymaMetni, eslemeSayilirMi, grupBaslikFarki, grupBasligiDegisenler, logodakiGrupAyirmaReddi, kalemTerminEmriTuret, logoIcerigiDegisenler, satisBagReddi, siparisGrubuAyirmaReddi, siparisGrubuReddi } from './kurallar.ts';
 import { alternatifIzniReddi, cizimIzni, merkezCizimiAdi, talepCizimiKaldirmaReddi, talepCizimiTaleptenMi, alternatifKararReddi, alternatifSiparisReddi, kartBekleyenAlternatifler, alternatifOlcuReddi, alternatifSonucuHesapla, dondurulmusKart, kartliAlternatifSonucu, sartliAlternatifler, kabulReddi, kabulYazimi, kabulZarfi as daraltilmisZarf, emirSatinAlmaDurumlari, fasonSiparisTarihiSec, kopyaOzelligi, tedarikAsamasi } from './kurallar.ts';
 import type { EmirSatinAlmaDurumu, FasonSiparisTarihi } from './kurallar.ts';
 import { SIPARIS_ILETILERI, oneriHareketi, siparisDuzeniKur, siparisHareketi, siparisOnayiGerekirMi, type SiparisDuzeni } from './siparis-kurallar.ts';
@@ -3435,6 +3435,13 @@ export async function tedarikTerminiKaydet(db: Db, k: Kullanici, g: TedarikTermi
   if (onceki?.termin !== satir.termin) await terminBildir(db, { malzemeNolar: [g.malzemeNo], isEmriIdler: [] });
   return { termin: terminCikisi(satir) };
 }
+// 4321 D2b: not yalnız talebin geçmişine eklenir (talep sürümü artmaz: kaydın alanları değişmez, açık düzenleme formu 409 almaz).
+export async function ertelemeNotuYaz(db: Db, k: Kullanici, g: ErtelemeNotuYazimi): Promise<{ tamam: true }> {
+  const sip = await s.acikSiparisNo(db, g.talepId, g.teklifId);
+  if (sip === null) throw bulunamadi(ILETILER.ertelemeSiparisiYok);
+  await s.hareketEkle(db, g.talepId, randomUUID(), ertelemeNotuMetni(sip.no, g.onerilenTarih, g.not), k.id);
+  return { tamam: true };
+}
 export async function tedarikTerminleriListesi(db: Db): Promise<TedarikTerminleriCevabi> {
   const satirlar = await s.tedarikTerminleriOku(db, null);
   const malzemeler = await malzemeOzetleri(db, satirlar.map((t) => t.malzemeNo));
@@ -3463,6 +3470,8 @@ async function terminTakibiKur(db: Db, elleTerminler: readonly TedarikTermini[],
   const ozetler = await isEmriOzetleri(db, kalemler.flatMap((k) => (k.isEmriId === null ? [] : [k.isEmriId])));
   return terminTakibi({
     bugun, planlar, elleTerminler, erkenEsikGun: await sistemAyariOku(db, 'satin-alma.erken-geliyor-gun'),
+    izler: new Map((await s.ihtiyacIzleriOku(db)).map((i) => [i.malzemeNo, { son: i.sonGereken, onceki: i.oncekiGereken!, zaman: i.degisim.toISOString() }])),
+    kaymaEsikGun: await sistemAyariOku(db, 'satin-alma.ihtiyac-kayma-gun'),
     kalemler: kalemler.map((k) => ({ ...k, talepDurumu: k.talepDurumu as TalepDurumu, miktar: sade(k.miktar) })),
     kartlar: new Map([...kartlar].map(([no, k]) => [no, { kod: k.kod, ad: k.ad, birim: k.birim, tur: k.tur }])),
     isEmirleri: new Map([...ozetler].map(([id, o]) => [id, `${o.emirNo} · Op ${o.opNo}`])),
@@ -3483,7 +3492,27 @@ export async function planIhtiyaclariniYaz(db: Db, l: readonly s.PlanIhtiyaciYaz
   const kartlar = await malzemeOzetleri(db, nolar);
   const yok = nolar.filter((n) => !kartlar.has(n));
   if (yok.length > 0) throw gecersiz(`${ILETILER.terminMalzemesiYok} (${yok.join(', ')})`);
+  const degisenler = await s.ihtiyacIziniYaz(db, l);
   await s.planIhtiyaclariYaz(db, l);
+  await ihtiyacKaymasiniBildir(db, degisenler);
+}
+// 4321 a (D3): satın almacıya termin takibi, malzemenin açık talebinin sahibine Taleplerim; iki tür ayrıdır çünkü bildirim yolu alıcının
+// açabildiği ekran olmalı (BIL-6) ve talep sahibi termin takibini görmeyebilir. Bildirim kapalı olsa da gün işaretlenir (tekrar denenmez).
+async function ihtiyacKaymasiniBildir(db: Db, degisenler: readonly s.IhtiyacIziDegisimi[]): Promise<void> {
+  const kaymalar = ihtiyacKaymaBildirimleri(degisenler, await sistemAyariOku(db, 'satin-alma.ihtiyac-kayma-gun'));
+  if (kaymalar.length === 0) return;
+  const nolar = kaymalar.map((k) => k.malzemeNo);
+  const kartlar = await malzemeOzetleri(db, nolar);
+  const sahipler = await s.ihtiyacTalepSahipleri(db, nolar);
+  for (const k of kaymalar) {
+    const kart = kartlar.get(k.malzemeNo);
+    const { baslik, metin } = ihtiyacKaymaMetni(kart === undefined ? `#${k.malzemeNo}` : kart.ad ? `${kart.kod} ${kart.ad}` : kart.kod, k);
+    const kaynakKimlik = `${k.malzemeNo}:${k.son}`;
+    await bildirimGonder(db, { tur: 'satin-alma.ihtiyac-kaydi', baslik, metin, yol: '/satin-alma/siparisler?bolum=termin', kaynakKimlik });
+    const kisiler = sahipler.filter((x) => x.malzemeNo === k.malzemeNo).map((x) => x.kisiId);
+    if (kisiler.length > 0) await bildirimGonder(db, { tur: 'satin-alma.talep-ihtiyaci-kaydi', baslik, metin, yol: '/taleplerim', kaynakKimlik, kisiler });
+  }
+  await s.ihtiyacBildirildiIsaretle(db, nolar);
 }
 export async function tedarikIhtiyaclariniYaz(db: Db, ihtiyaclar: readonly { malzemeNo: number; gerekenTarih: string }[]): Promise<void> {
   const nolar = ihtiyaclar.map((i) => i.malzemeNo);

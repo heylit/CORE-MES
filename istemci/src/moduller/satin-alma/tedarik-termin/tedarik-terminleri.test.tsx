@@ -10,7 +10,7 @@ const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govd
 // Kodlar, numaralar ve kişi uydurmadır.
 const satir = (ek: Partial<TerminTakipSatiri>): TerminTakipSatiri => ({
   anahtar: 'malzeme:11', tur: 'malzeme', malzemeNo: 11, kod: 'HM-DEN-00001', ad: 'Deneme mil', birim: 'kg', ihtiyacMiktari: '120', gerekenTarih: '2026-11-06',
-  emirler: ['UE-DEN-001', 'UE-DEN-002'], karsilayanlar: [], karsilanan: '0', eksik: '120', karsilayanTarih: null, elleTermin: null, durum: 'termin_bekleniyor', erkenGun: null, ...ek,
+  emirler: ['UE-DEN-001', 'UE-DEN-002'], karsilayanlar: [], karsilanan: '0', eksik: '120', karsilayanTarih: null, elleTermin: null, durum: 'termin_bekleniyor', erkenGun: null, kayma: null, ...ek,
 });
 const siparis = (ek: Partial<TerminKarsilayani>): TerminKarsilayani => ({
   tur: 'siparis', talepId: '00000000-0000-4000-8000-000000000001', talepNo: 'ST-DEN-001', talepDurumu: 'siparis_verildi', teklifId: null,
@@ -103,12 +103,10 @@ describe('Termin takibi (2433)', () => {
     ac(KARISIK);
     fireEvent.click(await screen.findByRole('tab', { name: /Tümü/ }));
     const t = await tablo();
-    expect(within(t).getByText('Gecikti')).toBeTruthy();
-    expect(within(t).getByText('Eksik 100 kg')).toBeTruthy();
-    expect(within(t).getByText('Talep yok')).toBeTruthy();
-    expect(within(t).getByText('Siparişte tarih yok')).toBeTruthy();
-    expect(within(t).getByText('Talepte')).toBeTruthy();
-    expect(within(t).getByText('Geç kalıyor').closest('.tc-rozet')?.className).toContain('uyari');
+    // 4321 D2b: sorunlu durum dar ekran için kalem altında da yazılır; rozet geniş ekrandaki Durum sütunundadır.
+    const rozet = (m: string) => within(t).getAllByText(m).find((x) => x.closest('.sa-tt-dar') === null);
+    for (const m of ['Gecikti', 'Eksik 100 kg', 'Talep yok', 'Siparişte tarih yok', 'Talepte']) expect(rozet(m), m).toBeTruthy();
+    expect(rozet('Geç kalıyor')?.closest('.tc-rozet')?.className).toContain('uyari');
   });
 
   it('karşılayan en geç gelecek sipariş ya da talep; tarihsiz sipariş "teslim tarihi yok" der', async () => {
@@ -202,7 +200,80 @@ describe('Termin takibi (2433)', () => {
     expect(within(e).queryByText('HM-DEN-A')).toBeNull();
     const rozetler = within(satirOf('HM-DEN-I')).getAllByText('12 gün erken');
     expect(rozetler).toHaveLength(2);
-    expect(rozetler.every((r) => r.closest('.tc-rozet')?.className.includes('bilgi'))).toBe(true);
-    expect(rozetler.filter((r) => r.closest('.sa-tt-dar') !== null)).toHaveLength(1);
+    // Geniş ekranda bilgi rozeti; dar ekranda (Arayüz 4321 2. tur) rozetsiz, bilgi tonlu kısa yazı.
+    const [genis, dar] = [rozetler.find((r) => r.closest('.sa-tt-dar') === null), rozetler.find((r) => r.closest('.sa-tt-dar') !== null)];
+    expect(genis?.closest('.tc-rozet')?.className.includes('bilgi')).toBe(true);
+    expect([dar?.closest('.tc-rozet'), dar?.getAttribute('data-ton')]).toEqual([null, 'bilgi']);
+  });
+
+  it('4321 D2: plan ihtiyacı kaydırdıysa yönü ve gün sayısı durum rozetinin altında; ileri bilgi, öne uyarı; dar ekranda kalem altında', async () => {
+    ac([
+      satir({ anahtar: 'k', kod: 'HM-DEN-K', kayma: { gun: 5, onceki: '2026-11-01', zaman: '2026-11-08T09:00:00.000Z' } }),
+      satir({ anahtar: 'l', kod: 'HM-DEN-L', malzemeNo: 12, kayma: { gun: -4, onceki: '2026-11-10', zaman: '2026-11-08T09:00:00.000Z' } }),
+      satir({ anahtar: 'm', kod: 'HM-DEN-M', malzemeNo: 13 }),
+    ]);
+    await tablo();
+    const ileri = within(satirOf('HM-DEN-K')).getByText('İhtiyaç 5 gün ileri kaydı');
+    const ileriDar = within(satirOf('HM-DEN-K')).getByText('İhtiyaç +5 gün');
+    expect(ileri.closest('.tc-rozet')?.className.includes('bilgi')).toBe(true);
+    expect([ileri.closest('.sa-tt-dar'), ileriDar.closest('.sa-tt-dar') !== null, ileriDar.closest('.tc-rozet'), ileriDar.getAttribute('data-ton')]).toEqual([null, true, null, 'bilgi']);
+    expect(ileriDar.closest('[title]')?.getAttribute('title')).toContain('İhtiyaç 5 gün ileri kaydı (önceki ihtiyaç tarihi 01.11.2026)');
+    expect(within(satirOf('HM-DEN-L')).getByText('İhtiyaç 4 gün öne kaydı').closest('.tc-rozet')?.className.includes('uyari')).toBe(true);
+    const oneDar = within(satirOf('HM-DEN-L')).getByText('İhtiyaç -4 gün');
+    // D2b (Arayüz): uyarı yalnız renkle ayrılmaz, önünde simge var.
+    expect([oneDar.getAttribute('data-ton'), oneDar.querySelector('svg') !== null, ileriDar.querySelector('svg')]).toEqual(['uyari', true, null]);
+    expect(within(satirOf('HM-DEN-M')).queryByText(/^İhtiyaç [+-]|gün$/)).toBeNull();
+  });
+
+  it('4321 D2b: dar ekranda sorunlu durum da kalem altında, uyarı ve hata simgeli; zamanında olan yazılmaz', async () => {
+    ac(KARISIK);
+    await tablo();
+    const gec = within(satirOf('HM-DEN-A')).getAllByText('Gecikti').find((x) => x.closest('.sa-tt-dar') !== null)!;
+    expect([gec.getAttribute('data-ton'), gec.querySelector('svg') !== null]).toEqual(['hata', true]);
+    const eksik = within(satirOf('HM-DEN-B')).getAllByText('Eksik 100 kg').find((x) => x.closest('.sa-tt-dar') !== null)!;
+    expect(eksik.getAttribute('data-ton')).toBe('uyari');
+    fireEvent.click(screen.getByRole('tab', { name: /^Tümü/ }));
+    await tablo();
+    expect(satirOf('HM-DEN-F').querySelector('.sa-tt-dar')).toBeNull();
+  });
+
+  const ERKEN = satir({
+    anahtar: 'i', kod: 'HM-DEN-I', durum: 'erken_geliyor', erkenGun: 12, eksik: '0', karsilayanTarih: '2026-11-18', gerekenTarih: '2026-11-30',
+    karsilayanlar: [
+      siparis({ siparisNo: 'SP-DEN-010', tarih: '2026-11-20', teklifId: '00000000-0000-4000-8000-000000000012' }),
+      siparis({ siparisNo: 'SP-DEN-009', tarih: '2026-11-18', talepId: '00000000-0000-4000-8000-000000000002', teklifId: '00000000-0000-4000-8000-000000000011' }),
+    ],
+  });
+  it('4321 D2b: erken satırda "Firmaya erteleme notu" en erken siparişle gider; önerilen tarih ve not gövdede; siparişin tarihi yazılmaz', async () => {
+    const istekler = ac([ERKEN], ['satin-alma.oku', 'satin-alma.yaz'], () => json(200, { tamam: true }));
+    fireEvent.click(screen.getByRole('tab', { name: /^Erken/ }));
+    await tablo();
+    fireEvent.click(within(satirOf('HM-DEN-I')).getByRole('button', { name: 'HM-DEN-I için diğer işlemler' }));
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Firmaya erteleme notu/ }));
+    const p = await screen.findByRole('dialog', { name: 'Erteleme notu: HM-DEN-I' });
+    expect(p.textContent).toContain('SP-DEN-009 18.11.2026 geliyor; plan 30.11.2026 istiyor');
+    expect((within(p).getByLabelText(/Not/) as HTMLTextAreaElement).value).toBe('Teslimi 30.11.2026 tarihine ertelemeniz mümkün mü?');
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const yaz = istekler.filter((i) => i.yontem === 'POST');
+    expect(yaz.map((i) => [i.yol, i.govde])).toEqual([['/satin-alma-tedarik-terminleri/erteleme-notu', {
+      talepId: '00000000-0000-4000-8000-000000000002', teklifId: '00000000-0000-4000-8000-000000000011', onerilenTarih: '2026-11-30',
+      not: 'Teslimi 30.11.2026 tarihine ertelemeniz mümkün mü?',
+    }]]);
+    expect(await screen.findByText('Erteleme notu talebin geçmişine yazıldı.')).toBeTruthy();
+  });
+
+  it('4321 D2b: erteleme notu yalnız satın almayı yazana; plan yazarı ve okuyucu görmez; zamanında satırda yok', async () => {
+    ac([ERKEN], ['satin-alma.oku', 'plan.yaz']);
+    fireEvent.click(screen.getByRole('tab', { name: /^Erken/ }));
+    await tablo();
+    const menu = within(satirOf('HM-DEN-I')).queryByRole('button', { name: 'HM-DEN-I için diğer işlemler' });
+    if (menu) { fireEvent.click(menu); expect(screen.queryByRole('menuitem', { name: /Firmaya erteleme notu/ })).toBeNull(); }
+    cleanup();
+    ac([{ ...ERKEN, durum: 'zamaninda', erkenGun: null }], ['satin-alma.oku', 'satin-alma.yaz']);
+    fireEvent.click(screen.getByRole('tab', { name: /^Tümü/ }));
+    await tablo();
+    const m2 = within(satirOf('HM-DEN-I')).queryByRole('button', { name: 'HM-DEN-I için diğer işlemler' });
+    if (m2) { fireEvent.click(m2); expect(screen.queryByRole('menuitem', { name: /Firmaya erteleme notu/ })).toBeNull(); }
   });
 });

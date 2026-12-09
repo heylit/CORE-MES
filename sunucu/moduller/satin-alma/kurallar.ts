@@ -118,6 +118,7 @@ export const ILETILER = {
   tedarikciYok: 'Tedarikçi bulunamadı.',
   terminMalzemesiYok: 'Malzeme kartı bulunamadı.',
   terminVar: 'Bu malzemenin termini başka biri tarafından girildi; sayfayı yenileyin.',
+  ertelemeSiparisiYok: 'Açık sipariş bulunamadı; sipariş kapanmış ya da teslim alınmış olabilir.',
   katalogYok: 'Katalog kalemi bulunamadı.',
   yetkiYok: 'Bu değişiklik için yetkiniz yok.',
   gecisYok: 'Talep bu durumdan istenen duruma geçemez.',
@@ -1890,7 +1891,11 @@ export interface TerminTakipGirdisi {
   isEmirleri: ReadonlyMap<number, string>;
   // 4321: ayar satin-alma.erken-geliyor-gun; boş (null) "Erken geliyor"u kapatır.
   erkenEsikGun: number | null;
+  // 4321 (D2): plan ihtiyacının gereken tarih izi (yalnız önceki tarihi olan malzeme) ve ayar satin-alma.ihtiyac-kayma-gun (boş = kapalı).
+  izler: ReadonlyMap<number, IhtiyacIzi>;
+  kaymaEsikGun: number | null;
 }
+export interface IhtiyacIzi { son: string; onceki: string; zaman: string }
 
 // Sıra önemlidir: önce tarih sorunları, sonra miktar, sonra bilgi.
 export function terminDurumu(g: {
@@ -1916,6 +1921,38 @@ export function erkenGunu(gerekenTarih: string | null, karsilayanTarih: string |
   if (esikGun === null || gerekenTarih === null || karsilayanTarih === null) return null;
   const fark = gunFarki(karsilayanTarih, gerekenTarih);
   return fark >= esikGun && fark > 0 ? fark : null;
+}
+
+// İz yalnız satırın bugünkü gereken tarihine aitse anlamlıdır (iz plan yazımıyla, satır aynı plan okumasıyla kurulur); fark eşik altındaysa
+// ya da eşik kapalıysa kayma yok. Artı ileri (ihtiyaç gecikti), eksi öne.
+export function ihtiyacKaymasi(gerekenTarih: string | null, iz: IhtiyacIzi | undefined, esikGun: number | null): TerminTakipSatiri['kayma'] {
+  if (esikGun === null || gerekenTarih === null || iz === undefined || iz.son !== gerekenTarih) return null;
+  const gun = gunFarki(iz.onceki, iz.son);
+  return Math.abs(gun) >= esikGun ? { gun, onceki: iz.onceki, zaman: iz.zaman } : null;
+}
+
+// 4321 a (D3): bildirim eşiği rozetle aynıdır (ayar boş = kapalı, eşik dahil, iki yön); malzeme başına günde bir (Risk k5).
+export function ihtiyacKaymaBildirimleri(
+  degisenler: readonly { malzemeNo: number; sonGereken: string; oncekiGereken: string; bugunBildirildi: boolean }[], esikGun: number | null,
+): { malzemeNo: number; gun: number; onceki: string; son: string }[] {
+  if (esikGun === null) return [];
+  return degisenler.flatMap((d) => {
+    const gun = gunFarki(d.oncekiGereken, d.sonGereken);
+    return d.bugunBildirildi || Math.abs(gun) < esikGun ? [] : [{ malzemeNo: d.malzemeNo, gun, onceki: d.oncekiGereken, son: d.sonGereken }];
+  });
+}
+const gunAyYil = (t: string): string => `${t.slice(8, 10)}.${t.slice(5, 7)}.${t.slice(0, 4)}`;
+// 4321 D2b: talep geçmişindeki erteleme notu satırı.
+export function ertelemeNotuMetni(siparisNo: string | null, onerilenTarih: string | null, not: string): string {
+  const tarih = onerilenTarih === null ? '' : ` Önerilen teslim ${gunAyYil(onerilenTarih)}.`;
+  return `Firmaya erteleme notu (sipariş ${siparisNo ?? 'numarasız'}):${tarih} ${not}`;
+}
+export function ihtiyacKaymaMetni(malzeme: string, k: { gun: number; onceki: string; son: string }): { baslik: string; metin: string } {
+  const yon = k.gun > 0 ? 'ileri' : 'öne';
+  return {
+    baslik: `İhtiyaç tarihi ${Math.abs(k.gun)} gün ${yon} kaydı: ${malzeme}`,
+    metin: `Plan bu malzemeyi ${gunAyYil(k.onceki)} yerine ${gunAyYil(k.son)} tarihinde istiyor. ${k.gun > 0 ? 'Sipariş erken gelebilir; firmaya erteleme sorulabilir.' : 'Sipariş geç kalabilir.'}`,
+  };
 }
 
 export function terminTakibi(g: TerminTakipGirdisi): TerminTakipSatiri[] {
@@ -1969,6 +2006,7 @@ export function terminTakibi(g: TerminTakipGirdisi): TerminTakipSatiri[] {
       })),
       karsilanan, eksik, karsilayanTarih, elleTermin: elle,
       durum, erkenGun: durum === 'erken_geliyor' ? erkenGunu(gerekenTarih, karsilayanTarih, g.erkenEsikGun) : null,
+      kayma: x.malzemeNo === null || plan === undefined ? null : ihtiyacKaymasi(gerekenTarih, g.izler.get(x.malzemeNo), g.kaymaEsikGun),
     };
   });
   return satirlar.sort((a, b) => Number(b.durum === 'gecikti') - Number(a.durum === 'gecikti')

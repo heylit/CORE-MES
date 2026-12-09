@@ -58,5 +58,10 @@ export const SATIN_ALMA_AYARLARI = {
     modul: 'satin-alma', tur: 'sayi', varsayilan: 7, enAz: 1, enCok: 90, ondalik: 0, baslik: 'Termin takibi: erken geliyor eşiği (gün)',
     aciklama: 'Sipariş (ya da elle termin) planın gereken tarihinden bu kadar gün ya da daha önce geliyorsa termin takibinde "Erken geliyor" görünür. Boş bırakılırsa bu durum gösterilmez.',
   },
+  // 4321 a (D2): planın gereken tarihi bu kadar gün ya da daha çok kayınca termin takibinde kayma notu görünür (D3 bildirimi de bu eşikle).
+  'satin-alma.ihtiyac-kayma-gun': {
+    modul: 'satin-alma', tur: 'sayi', varsayilan: 3, enAz: 1, enCok: 90, ondalik: 0, baslik: 'Termin takibi: ihtiyaç kayması eşiği (gün)',
+    aciklama: 'Plan canlıya alınırken bir malzemenin gereken tarihi bu kadar gün ya da daha çok ileri ya da öne kayarsa termin takibinde "İhtiyaç N gün ileri/öne kaydı" görünür. Boş bırakılırsa gösterilmez.',
+  },
   ...SATIN_ALMA_HATIRLATMA_AYARLARI,
 } as const satisfies Record<string, AyarTanimi>;
