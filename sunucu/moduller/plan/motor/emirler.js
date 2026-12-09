@@ -85,8 +85,8 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   fasonlariAdimaCevir(k, st.D, fasonGun);
   emirFasonlariniEkle(st.D, durum.emirler, k, fasonGun);
   emirYerleriniEkle(st.D, durum.emirler, k);
-  kisiTezgahlariniEkle(k, st.D, istek, opOf, durum.emirler);
-  const adayliEkler = ekAdimlariEkle(k, st.D, istek, opOf);
+  const kisiYeri = kisiTezgahlariniEkle(k, st.D, istek, opOf, durum.emirler);
+  const adayliEkler = ekAdimlariEkle(k, st.D, istek, opOf, kisiYeri);
   kuyrukMakineleriniEkle(k, st.D, istek, opOf);
   kuyruktanKisiTezgahiniCikar(st.D, istek, opOf);
   fasonBeklemeleriniEkle(st.D, istek, opOf);
@@ -104,14 +104,15 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
   /* arıza denemesindeki makine vardiyasız değildir: 'yeni' kipte işi başka adaya gider, 'sabit' kipte yerleşmez */
   const arizali = new Set((istek.kapaliMakineler || []).map(String));
   const takvimsiz = m => { const M = cx.M[String(m)]; return !arizali.has(String(m)) && !!M && M.rw.length === 0; };
-  const kuyruklar = [...istek.kuyruklar.map(q => ({ m: String(q.makineId), anahtarlar: q.anahtarlar })),
-    ...(istek.kisiKuyruklari || []).map(q => ({ m: kisiTezgahi(q.kisiId), anahtarlar: q.anahtarlar }))];
+  const kuyruklar = [...istek.kuyruklar.map(q => ({ m: () => String(q.makineId), anahtarlar: q.anahtarlar })),
+    ...(istek.kisiKuyruklari || []).map(q => ({ m: a => kisiYeri(a, q.kisiId), anahtarlar: q.anahtarlar }))];
   kuyruklar.forEach((q, mi) => q.anahtarlar.forEach((a, i) => {
     const id = opOf[a]; if (kalaniYok.has(id)) return;
     if (!id || !cx.byId[id]) { yerlesmeyen.push(a); return; }
-    if (takvimsiz(q.m)) { vardiyasiz.push(a); return; }
+    const m = q.m(a);
+    if (takvimsiz(m)) { vardiyasiz.push(a); return; }
     const S = frz + 1 + i * 1e-3 + mi * 1e-7;
-    ops[id] = { id, job: cx.byId[id].job, m: q.m, S, C: S + 1e-7 };
+    ops[id] = { id, job: cx.byId[id].job, m, S, C: S + 1e-7 };
     sira.add(id);
   }));
   /* B-2482-11: aday tezgâhlı kuyruksuz ek adım kuyruk işi gibi okunur (sunucu yerini yazar): tabanda ilk adayının sonundadır; sabit kip
@@ -139,7 +140,7 @@ function sunucuCozumGirdisi(calisma, kayit, kaynak, istek, bugun) {
     return !M || !c ? C : Math.min(C, adv(M.rw, adv(M.sw, S, c.su || 0), ilkRun(o, c, cx)));
   };
   const kapat = x => st.down.push({ id: 'sabit-' + st.down.length, m: x.m, from: x.S, to: x.C, neden: 'sabit' });
-  for (const x of [...istek.sabitler, ...(istek.kisiSabitleri || []).map(y => Object.assign({}, y, { makineId: kisiTezgahi(y.kisiId) }))]) {
+  for (const x of [...istek.sabitler, ...(istek.kisiSabitleri || []).map(y => Object.assign({}, y, { makineId: kisiYeri(y.anahtar, y.kisiId) }))]) {
     const id = opOf[x.anahtar], m = String(x.makineId), S = tmiSaat(D, x.baslangic), C = tmiSaat(D, dakikaSonu(x.bitis));
     if (S == null || C == null || !cx.M[m]) continue;
     if (!id || !cx.byId[id] || sira.has(id) || calisan.has(id)) { kapat({ m, S, C }); continue; }
@@ -266,10 +267,10 @@ function emirYerleriniEkle(D, emirler, k) {
    parça başı dakika), adedini ve emrin içindeki öncül ve ardılını verir. Emre özel ürün kopyası kurulur: adım öncülünden sonra girer, ardılı
    onu bekler, makinesi kuyruğundaki tezgâhtır. Kuyrukta olmayan ek adım eklenmez (yerleşmeyen kalır). Ekler emirdeki sırayla gelir: önceki ek
    adım sonrakinin öncülü olabilir. */
-function ekAdimlariEkle(k, D, istek, opOf) {
+function ekAdimlariEkle(k, D, istek, opOf, kisiYeri) {
   const ekler = istek.ekAdimlar || [], adayli = []; if (!ekler.length) return adayli;
   const makine = {}; for (const q of istek.kuyruklar) for (const a of q.anahtarlar) makine[a] = String(q.makineId);
-  for (const q of istek.kisiKuyruklari || []) for (const a of q.anahtarlar) makine[a] = kisiTezgahi(q.kisiId);
+  for (const q of istek.kisiKuyruklari || []) for (const a of q.anahtarlar) makine[a] = kisiYeri(a, q.kisiId);
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
   const emirId = new Map(((k && k.orders) || []).map(o => [o.no, String(o.id)]));
@@ -330,47 +331,72 @@ function fasonBeklemeleriniEkle(D, istek, opOf) {
    süre emirdeki (opYer) ya da rotadaki ayar ve parça başı süredir. Adım bulunamazsa aday eklenmez: motor onu yerleştiremez, nedeni döner.
    Ek adımlardan ve fason beklemelerinden önce koşar: ürünün adım dizisi rotadaki sırasıyla durur. */
 const kisiTezgahi = id => 'kisi-' + id;
+/* 4300: el işi kendi istasyonunun iş merkezi ve kişinin vardiyası açıkken dizilir. Adımın istasyonu emirdekidir (opYer), yoksa rotadakidir;
+   istasyonsuz kişi adımı kişinin eski tezgâhındadır (kisi-<kişi>). Girdi (girdi.js rrCevir) kişinin yetkin olduğu her insanlı istasyonda
+   tezgâh kurmuştur: ilk istasyondaki kisi-<kişi>, ötekiler kisi-<kişi>-<istasyon>. Kurulmamışsa (kişi o istasyonda yetkin değil, okuma yok)
+   burada kurulur: haftası istasyonun bir tezgâhınınkidir, yoksa atölyenin takvimi. Dönen işlev anahtar ve kişiden tezgâhı verir. */
 function kisiTezgahlariniEkle(k, D, istek, opOf, emirler) {
   const kuyruk = istek.kisiKuyruklari || [];
-  if (!kuyruk.length && !(istek.kisiSabitleri || []).length) return;
+  const yerler = new Map();
+  const kisiYeri = (a, kisiId) => { const x = yerler.get(a + '@' + kisiId); return x === undefined ? kisiTezgahi(kisiId) : x; };
+  if (!kuyruk.length && !(istek.kisiSabitleri || []).length) return kisiYeri;
   const adaylar = new Map((istek.kisiAdaylari || []).map(x => [x.anahtar, x.kisiIdler]));
-  const kisiler = new Set([...kuyruk.map(q => q.kisiId), ...(istek.kisiSabitleri || []).map(x => x.kisiId), ...[...adaylar.values()].flat()].map(String));
   const kisitli = (D.tezgahlar || []).some(m => +m.opOran > 0);
   const vardiyalar = (D.vardiyalar || []).map(v => v.id);
   const personel = new Map((D.personel || []).map(p => [String(p.id), p]));
   D.tezgahlar = (D.tezgahlar || []).slice();
-  for (const id of kisiler) {
-    const m = kisiTezgahi(id), p = personel.get(id), bagli = kisitli && !!p && !!p.vardiya;
-    if (D.tezgahlar.some(t => String(t.id) === m)) continue;
-    D.tezgahlar.push({ id: m, ad: (p && p.ad) || m, grup: m, vardiyalar: p && p.vardiya ? [p.vardiya] : vardiyalar.slice(), opOran: bagli ? 1 : 0, verim: 1, ucret: null, ucretIst: null });
-    if (bagli) p.makineler = [...(p.makineler || []), m];
-  }
   const emir = new Map(((k && k.orders) || []).map(o => [String(o.id), o]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const opYer = (emirler && emirler.opYer) || {};
   const sayi = x => x == null || x === '' || !isFinite(+x) ? null : +x;
-  for (const q of kuyruk) for (const a of q.anahtarlar) {
-    const id = opOf[a]; if (!id) continue;
+  const adimOf = a => {
+    const id = opOf[a]; if (!id) return null;
     const n = id.lastIndexOf('.'), sid = id.slice(0, n), key = id.slice(n + 1), s = sip.get(sid), o = emir.get(sid);
     const u = s && urun.get(s.urun), i = u ? (u.rota || []).findIndex(r => String(r.k) === key) : -1;
-    if (!u || i < 0 || u.rota[i].fason) continue;
-    const t = rotaAdimlari(k, o ? o.itemId : String(s.urun).split('#')[0])[i];
-    if (!t) continue;
+    if (!u || i < 0) return null;
+    const t = rotaAdimlari(k, o ? o.itemId : String(s.urun).split('#')[0])[i] || null;
     const y = Object.entries(opYer).find(([x]) => { const [e, , sira] = x.split('|'); return e === sid && +sira - 1 === i; });
+    const ist = y && y[1].stationId != null ? String(y[1].stationId) : t && t.stationId != null ? String(t.stationId) : null;
+    return { u, i, t, y, ist };
+  };
+  const tezgahKur = (kisiId, ist) => {
+    const on = kisiTezgahi(kisiId), var_ = id => D.tezgahlar.find(t => String(t.id) === id);
+    if (ist === null) { if (var_(on)) return on; }
+    else {
+      const x = D.tezgahlar.find(t => String(t.id) === on + '-' + ist || (String(t.id) === on && String(t.grup) === ist));
+      if (x) return String(x.id);
+    }
+    const m = ist === null ? on : on + '-' + ist;
+    if (var_(m)) return m;
+    const p = personel.get(String(kisiId)), bagli = kisitli && !!p && !!p.vardiya;
+    const ayni = ist === null ? null : D.tezgahlar.find(t => String(t.grup) === ist && t.hafta);
+    D.tezgahlar.push({ id: m, ad: (p && p.ad) || m, grup: m, vardiyalar: p && p.vardiya ? [p.vardiya] : vardiyalar.slice(), opOran: bagli ? 1 : 0, verim: 1, ucret: null, ucretIst: null,
+      ...(ayni ? { hafta: ayni.hafta } : {}) });
+    if (bagli) p.makineler = [...(p.makineler || []), m];
+    return m;
+  };
+  const yerKur = (a, kisiId, ist) => { const m = tezgahKur(kisiId, ist); yerler.set(a + '@' + kisiId, m); return m; };
+  for (const x of istek.kisiSabitleri || []) { const d = adimOf(x.anahtar); yerKur(x.anahtar, x.kisiId, d ? d.ist : null); }
+  for (const q of kuyruk) for (const a of q.anahtarlar) {
+    const d = adimOf(a);
+    const kimler = [...new Set([String(q.kisiId), ...(adaylar.get(a) || [q.kisiId]).map(String)])];
+    for (const x of kimler) yerKur(a, x === String(q.kisiId) ? q.kisiId : x, d ? d.ist : null);
+    if (!d || d.u.rota[d.i].fason || !d.t) continue;
+    const { u, i, t, y } = d;
     const ayar = sayi(y && y[1].setup) ?? sayi(t.setup) ?? 0, cevrim = sayi(y && y[1].cycle) ?? sayi(t.cycle);
     if (cevrim === null) continue;
-    const kimler = (adaylar.get(a) || [q.kisiId]).map(String);
-    let secilen = [...new Set([String(q.kisiId), ...kimler])];
+    let secilen = kimler;
     /* 1952 (1955 a): paralel bölünen adımın rotadaki kişileri girdi.js'te ekipten kurulmuştur (ekipte iki kişi yoksa istasyonun bütün
        kişileri); adaylar onlarla daraltılır, en az iki kişi kalmazsa plan modülünün adayları geçerlidir. */
     if (u.rota[i].bol) {
       const rotada = new Set((u.rota[i].tezgahlar || []).map(t => String(t.id)));
-      const e = secilen.filter(x => rotada.has(kisiTezgahi(x)));
+      const e = secilen.filter(x => rotada.has(kisiYeri(a, x)));
       if (e.length >= 2) secilen = e;
     }
-    u.rota[i] = Object.assign({}, u.rota[i], { tezgahlar: secilen.map(x => ({ id: kisiTezgahi(x), ayar, cevrim })) });
+    u.rota[i] = Object.assign({}, u.rota[i], { tezgahlar: secilen.map(x => ({ id: kisiYeri(a, x), ayar, cevrim })) });
   }
+  return kisiYeri;
 }
 function kuyrukMakineleriniEkle(k, D, istek, opOf) {
   const emir = new Map(((k && k.orders) || []).map(o => [String(o.id), o]));

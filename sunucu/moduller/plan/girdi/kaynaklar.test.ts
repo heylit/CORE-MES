@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { planGirdisi } from '../plan-girdisi.ts';
 import { dilimFarki, farkMetni } from './esdegerlik.ts';
-import { KAYNAK_ALANLARI, kaynakDilimiKur, type KaynakDilimiOkumasi, type KaynakElleVerisi } from './kaynaklar-kurallar.ts';
+import { KAYNAK_ALANLARI, kaynakDilimiKur, kisiTezgahiCoz, kisiTezgahiKimligi, type KaynakDilimiOkumasi, type KaynakElleVerisi } from './kaynaklar-kurallar.ts';
 
 // 1716: kaynak diliminin saf eşdeğerliği. Aynı veri eski yola Reçete ve Rota'nın durum biçiminde (recete-rota/kurallar.ts çevirileriyle
 // aynı alanlar), yeni yola tipli okuma olarak verilir; kaynak alanları birebir aynı olmalı. Okumanın kendisi kaynaklar-vt.test.ts'te
@@ -156,6 +156,31 @@ describe('kaynak dilimi eşdeğerliği (1716, saf)', () => {
     esdeger(INSANLI, elle);
     const t = kaynakDilimiKur(INSANLI, elle).tezgahlar.find((x) => x.id === 'kisi-7');
     assert.deepEqual([t?.ad, t?.ucret, t?.verim, t?.vardiyalar, t?.hafta], ['Ornek Operator', null, 0.7, ['1'], undefined]);
+  });
+
+  // 4300: kişi yetkin olduğu her insanlı istasyonda tezgâh alır; tezgâh istasyonun iş merkezi haftasıyla çalışır. İlk istasyondaki eski
+  // kimliği (kisi-7) taşır, öteki kisi-7-12. Merkezi okunmayan istasyonun (12, merkez 7) haftası yoktur (atölyenin takvimi).
+  const IKI_ISTASYON: KaynakDilimiOkumasi = {
+    ...INSANLI,
+    istasyon: { ...OKUMA.istasyon!, istasyonlar: OKUMA.istasyon!.istasyonlar.map((i) => (i.id === 12 || i.id === 11 ? { ...i, insanli: true } : i)) },
+    kisiler: [{ id: 7, ad: 'Ornek Operator', gorev: 'Operatör', yetkinlikler: [12, 11, 10], makineler: [100], enCok: 2 }, INSANLI.kisiler![1]!],
+  };
+  test('KD-10 (4300): iki insanlı istasyonda yetkin kişiye iki el tezgâhı; hafta istasyonun merkezinden; eski yolla aynı', () => {
+    esdeger(IKI_ISTASYON, ELLE);
+    esdeger(IKI_ISTASYON, {});
+    const d = kaynakDilimiKur(IKI_ISTASYON, {});
+    const t = Object.fromEntries(d.tezgahlar.map((x) => [x.id, x]));
+    assert.deepEqual(Object.keys(t), ['100', '101', '110', '120', 'kisi-7', 'kisi-7-12']);
+    assert.deepEqual([t['kisi-7']?.grup, t['kisi-7']?.vardiyalar, t['kisi-7']?.hafta?.pzt, t['kisi-7']?.hafta?.sal], ['11', ['1'], ['1', '2'], ['1']]);
+    assert.deepEqual([t['kisi-7-12']?.grup, t['kisi-7-12']?.vardiyalar, t['kisi-7-12']?.hafta], ['12', ['1'], undefined]);
+    const p = Object.fromEntries(d.personel.map((x) => [x.id, x]));
+    assert.deepEqual(p['7']?.makineler, ['100', 'kisi-7', 'kisi-7-12']);
+  });
+  test('KD-11 (4300): el tezgâhı kimliği çözülür; eski kimlik kişinin ilk istasyonudur; bozuk kimlik null', () => {
+    assert.deepEqual(kisiTezgahiCoz('kisi-7-12'), { kisiId: 7, istasyonId: 12 });
+    assert.deepEqual(kisiTezgahiCoz('kisi-7'), { kisiId: 7, istasyonId: null });
+    for (const m of ['kisi-', 'kisi-0', 'kisi-7-0', 'kisi-7-12-3', 'kisi-a', '7', '@3']) assert.equal(kisiTezgahiCoz(m), null, m);
+    assert.deepEqual([kisiTezgahiKimligi(7, 11, 11), kisiTezgahiKimligi(7, 12, 11), kisiTezgahiKimligi(7)], ['kisi-7', 'kisi-7-12', 'kisi-7']);
   });
 
   // Eski yol okunamayan dilimde Reçete ve Rota kaydındaki kopyaya düşer; yeni yol açık çalışmadakini korur; hangisinin geçerli olacağı 1720'de sorulur.
