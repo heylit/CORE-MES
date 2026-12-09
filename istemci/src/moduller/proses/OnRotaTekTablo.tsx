@@ -55,11 +55,12 @@ function YapistirPenceresi({ ilk, d, kapat, ekle }: {
     { anahtar: 'tur', baslik: SATIR_TURU_BASLIGI, kirilmaz: true, kartta: true, hucre: (x) => (x.tur === 'op' ? 'Operasyon' : 'Madde') },
     { anahtar: 'no', baslik: 'No', kirilmaz: true, kartta: true, hucre: (x) => (x.tur === 'op' ? `OP ${x.o.opNo}` : x.t.maddeNo) },
     // Neden tanımdan önce: telefonda kart kipinde de tam okunur, ekran dışında kalmaz.
-    { anahtar: 'neden', baslik: 'Neden', kartta: true, hucre: (x) => (x.e === null ? '—' : <span className="tc-proses-om-hatali" role="alert">{x.e}</span>) },
-    { anahtar: 'tanim', baslik: 'Tanım / açıklama', kartta: true, hucre: (x) => (x.tur === 'op' ? x.o.tanim : x.t.aciklama) || '—' },
+    { anahtar: 'neden', baslik: 'Neden', kartta: true, kartTamSatir: true, hucre: (x) => (x.e === null ? '—' : <span className="tc-proses-om-hatali" role="alert">{x.e}</span>) },
+    // Dar kartta değer etiketin yanında üç satıra bölünmesin: altına tam satır iner.
+    { anahtar: 'tanim', baslik: 'Tanım / açıklama', kartta: true, kartTamSatir: true, hucre: (x) => <span>{(x.tur === 'op' ? x.o.tanim : x.t.aciklama) || '—'}</span> },
   ];
   return (
-    <Pencere acik kapat={kapat} tur="tam" baslik="Excel'den yapıştır"
+    <Pencere acik kapat={kapat} tur="yan" baslik="Excel'den yapıştır"
       alt={(
         <>
           <Dugme onClick={kapat}>Vazgeç</Dugme>
@@ -69,7 +70,7 @@ function YapistirPenceresi({ ilk, d, kapat, ekle }: {
           </Dugme>
         </>
       )}>
-      <div className="tc-proses-om-yapistir">
+      <div className="tc-proses-om-yapistir tc-proses-tt-yapistir">
         <CokSatir etiket="Excel'den kopyaladığınız satırlar" rows={4} value={metin} onChange={(o) => { metinYaz(o.target.value); }}
           ipucu={`Başlık satırını da kopyalayın. "${SATIR_TURU_BASLIGI}" sütunu (Operasyon ya da Madde) ya da ayrı "Madde" sütunu satırın türünü söyler; ikisi de yoksa kritiklik, adet, işlem gibi madde alanı dolu satır maddedir.`} />
         {sonuc !== null && (
