@@ -14,7 +14,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
 import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { adimTedarikCozucusu, elleDurdurmaNedeni, elleOnayliMaddeler, emirBaslat, emirListeFotograflari, uretimEmriAc } from './disari.ts';
+import { adimTedarikCozucusu, elleDurdurmaNedeni, elleOnayliMaddeler, emirBaslat, emirListeFotograflari, testAcilisKontrolModeli, uretimEmriAc } from './disari.ts';
 import type { EmirTedarikSatiri } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { hazirlikCozucusuKaydet } from './hazirlik.ts';
@@ -22,6 +22,9 @@ import type { HazirlikCozucusu } from './hazirlik.ts';
 import { ADIM_KAPALI_EMIR, ELLE_EKSIK_GEREKSIZ, ELLE_EKSIK_ZATEN, EMIR_BEKLEMEDE, EMIR_BEKLEMEDE_STATU } from './kurallar.ts';
 import type { HazirlikBilgisi } from './kurallar.ts';
 import { isEmriKilitle } from './sorgular.ts';
+
+// 4298: 4240 D4 terminal okuması fason dönüşünün otomatik kontrol adımını (eski model) da sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }
