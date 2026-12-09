@@ -875,6 +875,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     };
     // İş 556: teslim edilmemiş önceki adım parçası başlatmada ve sayımda söylenir; teslim alınınca kalkar.
     const op20 = (await o().vt.sorgu<{ id: number }>('SELECT id FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [e]))[0]!.id;
+    // 4338: giriş yeri seçilmemiş OP 20 parçayı önceki istasyondan da alır; teslim kuralını sınamak için giriş B'nin kendisi seçilir.
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
     const tasinanUyarisi = (stokYok: boolean) => o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: op20, istasyonId: b.id, stokYok }));
     assert.match((await tasinanUyarisi(false)) ?? '', /^OP 20: OP 10 parçası \(.+\) bu istasyona teslim edilmedi; teslim alınmadan sayım yazılmaz/);
     assert.match((await tasinanUyarisi(true)) ?? '', /OP 10 parçası/, 'sayımda da söylenir');
@@ -1116,6 +1119,9 @@ describe('stok: malzeme · teslim (gerçek PostgreSQL)', () => {
     await saglam(op10!, a.id, '10');
     const ka = (await istasyonKonumu(a.id))!;
     assert.deepEqual([Number(await bakiye(hm, ka, s10)), await toplam()], [6, 100], 'OP 10: 10 x 0,6 kg statüye çevrilir, toplam değişmez');
+    // 4338: giriş yeri seçilmemiş OP 20 parçayı önceki istasyondan da alır; teslim kuralını sınamak için giriş B'nin kendisi seçilir.
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
     assert.match((await o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: e, isEmriId: op20!, istasyonId: b.id, stokYok: true }))) ?? '', /OP 10 parçası .+ bu istasyona teslim edilmedi/);
 
     // Parça OP 20'ye teslim edilmeden sayılmaz: başka istasyondan düşülmez (K2), eksiye de düşülmez (3340); hurda da yazılmaz.

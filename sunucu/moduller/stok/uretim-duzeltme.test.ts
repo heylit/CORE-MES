@@ -14,7 +14,7 @@ import { kimlikCozucu } from '../oturum/disari.ts';
 import { elleEngelleriyle, uretimEmriAc } from '../uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { kapanisStokDurumu } from './disari.ts';
-import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, uretimSayimiYansit } from './servis.ts';
+import { adimStatusuCozucusuKaydet, hurdaSayimiYansit, istasyonKonumuBul, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
 
 // Uçtan uca deneme düzeltmeleri (1214 D3): kapanışta istasyonda kalan eksi (O-5), sayım düzeltmesinde kalitenin geri dönmesi (O-1),
@@ -127,13 +127,16 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
     const [a, b] = [await istasyon(), await istasyon()];
     const { e, op10, op20, s10 } = await emir(ym, hm, a.makine, b.makine);
+    // 4338: giriş yeri seçilmemiş OP 20 parçayı önceki istasyondan da alır; teslim kuralını sınamak için giriş B'nin kendisi seçilir.
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
     adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? s10 : null));
     await malKabul(hm, '6');
     await teslimEt({ malzemeId: hm, miktar: '6', kaynak: { konumId: await kabulKonumu() }, hedef: { istasyonId: a.id } });
     await sayim(e, op10, a.id, '10');
     await assert.rejects(sayim(e, op20, b.id, '10'), /^UygulamaHatasi: Önceki adımın parçası \(UUD-DNM-\d+\) bu istasyonda yetmiyor; 6 eksik\. Parçayı bu istasyona teslim ettirin\.$/);
     const ka = await konumu(a.id);
-    assert.deepEqual([await bakiye(hm, ka, s10, 'serbest'), await konumu(b.id).catch(() => null)], [6, null], 'OP 20 sayımı yazılmadı: istasyonda eksi yok');
+    assert.deepEqual([await bakiye(hm, ka, s10, 'serbest'), await bakiye(hm, await konumu(b.id), s10, 'serbest')], [6, 0], 'OP 20 sayımı yazılmadı: istasyonda eksi yok');
     const kodB = async () => (await o().vt.tek<{ kod: string }>('SELECT kod FROM stok_konum WHERE istasyon_id = $1', [b.id]))!.kod;
 
     // Parça OP 20 istasyonuna teslim edilince sayım yazılır. Emrin ürünü OP 20 istasyonunda durduğu sürece madde istasyonda kalan artıyı
@@ -253,6 +256,9 @@ describe('stok: uçtan uca deneme düzeltmeleri (gerçek PostgreSQL)', () => {
     const [ym, hm] = [await kart('yarimamul'), await kart('hammadde')];
     const [a, b] = [await istasyon(), await istasyon()];
     const e = await emir(ym, hm, a.makine, b.makine);
+    // 4338: giriş yeri seçilmemiş OP 20 parçayı önceki istasyondan da alır; teslim kuralını sınamak için giriş B'nin kendisi seçilir.
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)',
+      [e.op20, await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'))]);
     adimStatusuCozucusuKaydet(async (_db, g) => (g.malzemeNo === ym && g.opNo === 10 ? e.s10 : null));
     // İstasyonda 1 kg var; 5 adet 3 kg ister.
     await malKabul(hm, '1');

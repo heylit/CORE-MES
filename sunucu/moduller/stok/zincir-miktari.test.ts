@@ -199,6 +199,9 @@ describe('stok: emrin statü zincirindeki miktarı (gerçek PostgreSQL)', () => 
     await sayim(e, op10!, a.id, '10');
     const s10Bakiye = () => o().vt.tek<{ m: string | null }>('SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND statu_id = $2', [hm, s10]);
     assert.equal(Number((await s10Bakiye())?.m), 10, 'OP 10 sayımı hammaddeyi OP 10 statüsüne çevirir (A istasyonunda)');
+    // 4338: giriş yeri seçilmemiş OP 20 parçayı önceki istasyondan (A) da alır; ileti için giriş B'nin kendisi seçilir.
+    const kb = await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'));
+    await o().sahip.sorgu('INSERT INTO rota_is_emri_yeri (is_emri_id, giris_konum_id, cikis_konum_id) VALUES ($1, $2, NULL)', [op20, kb]);
     await assert.rejects(sayim(e, op20!, b.id, '4'),
       /^UygulamaHatasi: Önceki adımın parçası \(BIS-DNM-\d+\) bu istasyonda yetmiyor; 4 eksik\. Parçayı bu istasyona teslim ettirin\.$/);
     assert.equal(Number((await s10Bakiye())?.m), 10, 'çevirme yazılmadı; A istasyonundaki parça düşülmedi');
@@ -267,10 +270,11 @@ describe('stok: emrin statü zincirindeki miktarı (gerçek PostgreSQL)', () => 
   // 4335: birleşmeli kolun (bölünen parti, birleşme OP 20) son adımı emrin son adımı değildir: kol OP 10 parçayı statüye çevirir, ürün girmez.
   // Kol üste katılınca üstün OP 20'si kolun parçasını da statüden tüketir; ürün yalnız orada, emir adedi kadar girer. Kol burada
   // uretim-emirleri'nin açtığı biçimde elle kurulur (bölme, birleşme planı ve katılım uretim-emirleri testlerinde sınanır).
-  async function kolKur(hm: number | null, birlesmeOpNo: number | null): Promise<{ ym: number; ist: number; e: number; kol: number; op: number[]; kolOp: number[]; bakiye: (m: number, s: number | null) => Promise<number>; eksi: (m: number[]) => Promise<number> }> {
+  // ikinci: üstün OP 20'si başka istasyonda (4338: OP 20 öncülün istasyonundan tüketir).
+  async function kolKur(hm: number | null, birlesmeOpNo: number | null, ikinci?: { id: number; makine: number }): Promise<{ ym: number; ist: number; e: number; kol: number; op: number[]; kolOp: number[]; bakiye: (m: number, s: number | null) => Promise<number>; eksi: (m: number[]) => Promise<number> }> {
     const ym = await kart('yarimamul');
     const a = await istasyon();
-    const e = await emir(ym, hm, a.makine, a.makine, 10, '0');
+    const e = await emir(ym, hm, a.makine, (ikinci ?? a).makine, 10, '0');
     const kol = (await o().sahip.tek<{ id: number }>(
       `INSERT INTO uretim_emri (parca_no, parca_ad, adet, acan_id, malzeme_no, kaynak_rota_revizyonu_id, durum, ust_emir_id, bolunme_sira, birlesme_op_no, proje_id)
        SELECT parca_no, parca_ad, 4, acan_id, malzeme_no, kaynak_rota_revizyonu_id, 'planli', id, 1, $2, proje_id FROM uretim_emri WHERE id = $1 RETURNING id`, [e, birlesmeOpNo]))!.id;
@@ -313,6 +317,27 @@ describe('stok: emrin statü zincirindeki miktarı (gerçek PostgreSQL)', () => 
     assert.equal((await sayim(k.e, k.op[1]!, k.ist, '10')).uyari, null);
     assert.deepEqual([await k.bakiye(hm, s10), await k.bakiye(hm, null), await k.bakiye(k.ym, null)], [0, 0, 10], 'ürün yalnız üstün OP 20\'sinde, 10 adet');
     assert.equal(await k.eksi([k.ym, hm]), 0);
+  });
+
+  // 4338 (Risk n1): OP 20 başka istasyondadır ve giriş yeri seçilmemiştir; öncülün (OP 10) istasyonunda emrin payı emrin ve üste birleşmiş
+  // kolun oraya bıraktığı kadardır. Kolun parçası sayılmazsa üst kendi 6'sından fazlasını alamaz.
+  test('4338: birleşmiş kolun öncül istasyonda bıraktığı parça üstün sonraki adımında düşülür (Risk n1)', async () => {
+    const hm = await kart('hammadde');
+    const b = await istasyon();
+    const k = await kolKur(hm, 20, b);
+    const s10 = await op10Statusu(k.ym);
+    await malKabul(hm, '10');
+    await istasyonaTasi(hm, k.ist, '10');
+    await sayim(k.kol, k.kolOp[0]!, k.ist, '4');
+    // Katılım uretim-emirleri'nde yazılır (kol iptal, birleştiği emir üst); stok olayı ardından gelir.
+    await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), birlestigi_emir_id = $2 WHERE id = $1", [k.kol, k.e]);
+    await o().vt.tx((db) => emirBirlestiYansit(db, { uretimEmriId: k.kol, hedefEmirId: k.e, kisiId: kisiler.get('yonetici')! }));
+    await sayim(k.e, k.op[0]!, k.ist, '6');
+    assert.equal(await k.bakiye(hm, s10), 10, 'öncülün istasyonunda kolun 4\'ü ve üstün 6\'sı');
+    await sayim(k.e, k.op[1]!, b.id, '10');
+    const kb = await o().vt.tx((db) => istasyonKonumuBul(db, b.id, 'istasyonId'));
+    const urun = Number((await o().vt.tek<{ m: string }>('SELECT COALESCE(sum(miktar), 0)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2', [k.ym, kb]))!.m);
+    assert.deepEqual([await k.bakiye(hm, s10), urun, await k.eksi([k.ym, hm])], [0, 10, 0], 'kolun parçası dahil 10 adet OP 20\'de tüketildi');
   });
 
   test('4335: birleşmesiz kolun son adımı emrin son adımıdır: ürünü girer', async () => {
