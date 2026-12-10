@@ -97,7 +97,10 @@ interface FiyatDegerleri {
 function FiyatPenceresi({ ilk, secenekler, kapat }: { ilk: Baslangic | null; secenekler: readonly Secenek[]; kapat: () => void }) {
   const bugun = tesisGunu(Date.now());
   const ekle = useEkle(kapat);
-  const hedefi = (d: FiyatDegerleri) => ilk ?? secenekler.find((x) => x.deger === d.secili) ?? null;
+  // 4349: seçenekler pencere açıldıktan sonra gelirse seçim boş kalır, açılır kutu ise ilk seçeneği gösterir; seçili değer listede yoksa
+  // görünen (ilk) seçenek kaydedilir.
+  const gorunen = (secili: string) => secenekler.find((x) => x.deger === secili) ?? secenekler[0] ?? null;
+  const hedefi = (d: FiyatDegerleri) => ilk ?? gorunen(d.secili);
   const form = useForm<FiyatDegerleri>({
     ilk: {
       secili: secenekler[0]?.deger ?? '', kaynak: ilk?.kaynak ?? '', fiyat: '', talas: '', islem: ilk?.islemKatsayisi?.replace('.', ',') ?? '',
@@ -402,7 +405,8 @@ function KgFiyatlariEkrani() {
     <div className="sa-kg">
       <SayfaBasligi baslik="Kg fiyatları" simge="lira" alt="Kalite ve form başına kg fiyatı; fiili alışla karşılaştırma"
         {...(yazar ? {
-          birincil: { etiket: 'Fiyat gir', simge: 'plus' as const, yap: () => acikYaz({ tur: 'yeni', x: null }) },
+          // Liste gelmeden kalite seçenekleri boştur (4349).
+          birincil: { etiket: 'Fiyat gir', simge: 'plus' as const, pasif: l.isPending, yap: () => acikYaz({ tur: 'yeni', x: null }) },
           eylemler: [{ anahtar: 'toplu', baslik: 'Toplu giriş', simge: 'upload' as const, sec: () => acikYaz({ tur: 'toplu' }) }],
         } : {})} />
       {l.data && (
