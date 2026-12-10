@@ -259,7 +259,10 @@ export function TumIsler() {
     const govde = guneAlGovdesi(r, bugun);
     if (!govde || r.kalemId === null) return;
     isKomutu.mutate({ tur: 'ise-cevir', bekleyenId: r.kalemId, govde }, {
-      onSuccess: () => bildir('tamam', `${parcaAdi(r)} bugünün sevk planına alındı; şimdi araca verin.`),
+      onSuccess: (c) => {
+        bildir('tamam', `${parcaAdi(r)} bugünün sevk planına alındı; şimdi araca verin.`);
+        for (const u of c.uyarilar ?? []) bildir('uyari', u);
+      },
       onError: (h) => bildir('hata', hataIletisi(h, 'Güne alınamadı')),
     });
   };
