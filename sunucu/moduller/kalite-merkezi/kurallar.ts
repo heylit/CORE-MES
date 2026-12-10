@@ -613,6 +613,8 @@ export function tedarikciOnayDurumlari(kayitlar: readonly TedarikciKaydi[], firm
 // Kabul muayenesinin planı Kalite Merkezi'nindir: Arkon kalite istasyonunun lot planı ve lot kararı buradan gelir, ekran ile sunucu aynı
 // tabloyu kullanır. ISO 2859-1 / ANSI-ASQ Z1.4 tek örneklemeli tablolar uygulamanın `yeni/aql.ts` dosyasıyla aynıdır (eşitlik testi
 // `aql.test.ts`'de). AQL yalnız lot kabul yöntemidir; tezgah içi "her N parça" sıklığı Hazırlık'ta elle kalır (564 2 a).
+// Sayılar MIL-STD-105E Tablo I, II-A, II-B ile aynı değerlerdir (doğrulanmadı); standart metni kopyalanmaz, yalnız sayılar.
+// 4367: opun AQL lot kuralı numune planındadır; seviye ve değer listeleri sözleşmedeki `KM_AQL_*` listeleriyle aynıdır (eşitlik testi).
 export const AQL_SEVIYELERI = ['S-1', 'S-2', 'S-3', 'S-4', 'I', 'II', 'III'] as const;
 const KOD_TABLOSU: readonly (readonly [number, number, string])[] = [[2, 8, 'AAAAAAB'], [9, 15, 'AAAAABC'], [16, 25, 'AABBBCD'], [26, 50, 'ABBCCDE'],
   [51, 90, 'BBCCCEF'], [91, 150, 'BBCDDFG'], [151, 280, 'BCDEEGH'], [281, 500, 'BCDEFHJ'], [501, 1200, 'CCEFGJK'], [1201, 3200, 'CDEGHKL'],
@@ -783,6 +785,8 @@ export type LotKaynagi = (typeof LOT_KAYNAKLARI)[number];
 export interface LotKarariIstegi {
   kaynak: LotKaynagi; kaynakAnahtari: string; uretimEmriId: number; parcaNo: string; parcaAdi: string | null; N: number;
   ayar: MuayeneAqlAyari | null; bulunan: LotBulunani; not: string | null;
+  // 4367: lotun parçası ve opu; ayar verilmezse opun AQL lot kuralı geçerlidir (terminal planı gösterirken aynı kuralı okur).
+  op?: { malzemeNo: number; opNo: number };
 }
 export const lotKimligi = (kaynak: string, kaynakAnahtari: string): string =>
   `lot-${createHash('sha256').update(`${kaynak}\n${kaynakAnahtari}`).digest('hex').slice(0, 40)}`;
@@ -842,6 +846,7 @@ export const STUDYO_ILETILER = {
   balonYerIkisi: 'Elle konan balon yeri ile istenen yerleşim birlikte verilmez.',
   kuralKimlikTekrar: 'Numune planında aynı kural kimliği bir kez kullanılır.',
   kapiYalnizIlk: 'Sayım kilidi (kapı) yalnız ilk parça kuralında seçilir.',
+  aqlTekrar: 'Bir opta tek AQL lot kuralı olur.',
   opRotadaYok: 'Bu operasyon parçanın yürürlükteki rotasında yok; numune planı rotadaki operasyona yazılır.',
   grupAdTekrar: 'Bu adla grup zaten var (büyük küçük harf farkı sayılmaz).',
   kopyaHedefGrupVar: 'Hedef resimde grup var; plan kopyalanmadan önce o grupları silin.',
@@ -1090,6 +1095,8 @@ export function numunePlaniReddi(
   const kimlikler = kurallar.map((k) => k.kimlik);
   if (new Set(kimlikler).size !== kimlikler.length) return 'kuralKimlikTekrar';
   if (kurallar.some((k) => k.kapi === true && k.ne !== 'ilk')) return 'kapiYalnizIlk';
+  // 4367: opun lot numunesi tek kuraldan gelir; iki AQL kuralında hangisinin plana ve terminale geçtiği belirsiz kalırdı.
+  if (kurallar.filter((k) => k.ne === 'aql').length > 1) return 'aqlTekrar';
   return kurallar.every((k) => typeof k.balonlar === 'string' || k.balonlar.every((n) => balonNolari.has(n))) ? null : 'kuralBalonYok';
 }
 

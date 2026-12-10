@@ -312,3 +312,11 @@
   /* Resim ve tablolar ekranın yarısından fazlasını alır (şerit iki satır olunca sayfa kayar, alan daralmaz). */
   .km-st-orta, .km-st-is { min-block-size: var(--ekran-boy-60); }
 }
+/* 4367: AQL lot kuralı satırı: seçimler etiketli sütunlar halinde sarar; örnek lot satırında sonuç metni geniş alır. */
+.km-np-aql .km-np-satir { flex-wrap: wrap; }
+.km-np-aql .km-np-satir:first-child, .km-np-aql-ornek { align-items: flex-end; }
+.km-np-aql-alan { display: inline-flex; flex-direction: column; gap: var(--b-1); flex: 1 1 calc(var(--b-6) * 4); min-width: 0; font-size: var(--yazi-s); color: var(--muted); }
+.km-np-aql-alan .km-np-secim, .km-np-aql-alan .km-np-n { flex: none; width: 100%; }
+.km-np-aql-ornek .km-np-aql-alan { flex: 0 1 calc(var(--b-6) * 3); }
+.km-np-aql-ornek > span { flex: 2 1 calc(var(--b-6) * 5); color: var(--ink); }
+.km-np-aql-not { display: flex; align-items: flex-start; gap: var(--b-1); margin: 0; }

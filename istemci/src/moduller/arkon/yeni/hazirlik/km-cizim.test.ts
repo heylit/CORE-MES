@@ -96,6 +96,11 @@ describe('Kalite Merkezi çizimi', () => {
       { id: 'c', when: 'shift', who: ['op'], items: [3, 5] },
     ]);
   });
+  // 4367 Risk k1: AQL lot kuralı pakete geçmez (sunucu çevirisiyle aynı); terminal lot numunesini Kalite Merkezi'nin lot planından alır.
+  it('AQL lot kuralı paket numune kurallarına çevrilmez', () => {
+    const aql = { kimlik: 'q', ne: 'aql' as const, kim: ['kalite' as const], balonlar: 'hepsi' as const, aql: { seviye: 'II' as const, kr: '%100' as const, mj: '1.0' as const, mn: '2.5' as const } };
+    expect(kmNumuneKurallari({ kurallar: [...PLAN.kurallar, aql] })).toEqual(kmNumuneKurallari(PLAN));
+  });
   it('plan paketin operasyon numarasıyla bulunur; sürüm farkı "değişti" der', () => {
     const p = { malzemeNo: 5, tmi: { opNo: 20 }, kmNumune: { surum: 3 } };
     expect(kmNumunePlani(p, [PLAN, { ...PLAN, opNo: 30 }])?.opNo).toBe(20);

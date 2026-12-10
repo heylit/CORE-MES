@@ -35,7 +35,7 @@ import {
 } from './kurallar.ts';
 import { TEDARIKCI_FIRMA_ALANI, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi, tedarikciOnayDurumlari as onayDurumlari } from './kurallar.ts';
 import { hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
-import { gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
+import { aqlKurallari, gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, girisNcrGovdesi, gkkKontrolEngeli, gkkNoBicimi } from './kurallar.ts';
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
@@ -830,11 +830,17 @@ export async function kararBekleyenNcrler(db: Db): Promise<{ kimlik: string; no:
   return kararBekleyenUygunsuzluklar(await sorgular.koleksiyonKayitlari(db, UYGUNSUZLUK_KOLEKSIYONU));
 }
 
-// 564 2 a, 4 a: kalite istasyonunun lot planı. Ayar verilmezse (Hazırlık değiştirmediyse) uygulamanın varsayılan AQL ayarı; sıkılık
-// aynı parçanın iç üretim lotlarından. Durdurulmuş sıkılıkta plan yoktur. Yetki denetlemez.
+// 564 2 a, 4 a: kalite istasyonunun lot planı. Ayar verilmezse (Hazırlık değiştirmediyse) opun AQL lot kuralı (4367; `op` verilince numune
+// planından), o da yoksa uygulamanın varsayılan AQL ayarı; sıkılık aynı parçanın iç üretim lotlarından. Durdurulmuş sıkılıkta plan yoktur.
+// `aqlKurali` önceden okunmuş kuraldır (çok op okuyan çağıran tek sorguyla alır): verilirse numune planı yeniden okunmaz. Yetki denetlemez.
 export type MuayenePlaniSonucu = { plan: MuayenePlani } | { durduruldu: true } | { gecersiz: true };
-export async function muayenePlaniOner(db: Db, g: { parcaNo: string; N: number; ayar: MuayeneAqlAyari | null }): Promise<MuayenePlaniSonucu> {
-  const ayar = g.ayar ?? varsayilanAqlAyari(await sorgular.kayitGovdesi(db, 'settings', 'genel'));
+export async function muayenePlaniOner(db: Db, g: {
+  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number }; aqlKurali?: MuayeneAqlAyari | null;
+}): Promise<MuayenePlaniSonucu> {
+  const kural = g.ayar !== null ? null
+    : g.aqlKurali !== undefined ? g.aqlKurali
+      : g.op === undefined ? null : (await aqlKurallari(db, [g.op.malzemeNo])).get(g.op.malzemeNo)?.get(g.op.opNo) ?? null;
+  const ayar = g.ayar ?? kural ?? varsayilanAqlAyari(await sorgular.kayitGovdesi(db, 'settings', 'genel'));
   const lotlar = (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde);
   const siddet = lotSikiligi(lotlar, lotAnahtari(g.parcaNo, ''));
   if (siddet === AQL_DURDURULDU) return { durduruldu: true };
@@ -852,7 +858,7 @@ export async function lotKarariYaz(
   if (ret !== null) throw dogrulama(ILETILER[ret]);
   const kimlik = lotKimligi(istek.kaynak, istek.kaynakAnahtari);
   await sorgular.yazmaKilidi(db);
-  const sonuc = await muayenePlaniOner(db, { parcaNo: istek.parcaNo, N: istek.N, ayar: istek.ayar });
+  const sonuc = await muayenePlaniOner(db, { parcaNo: istek.parcaNo, N: istek.N, ayar: istek.ayar, ...(istek.op === undefined ? {} : { op: istek.op }) });
   if ('durduruldu' in sonuc) throw cakisma(ILETILER.lotDurduruldu);
   if ('gecersiz' in sonuc) throw dogrulama(ILETILER.lotBuyuklugu);
   const onceki = await sorgular.kayitGovdesi(db, LOT_KOLEKSIYONU, kimlik);

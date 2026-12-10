@@ -124,9 +124,15 @@ export const kmResim = z.object({
   kontrolPlaniYayini: z.object({ revizyon: z.number().int().positive(), yayin: zamanSemasi, guncel: z.boolean() }).nullable().optional(),
 });
 
-// Numune kuralı: ne zaman (ilk parça, her n parça, n dakikada bir, vardiya başı, son parça), kim ölçer (kalite, operatör), hangi
+// Numune kuralı: ne zaman (ilk parça, her n parça, n dakikada bir, vardiya başı, son parça, AQL lot kabulü), kim ölçer (kalite, operatör), hangi
 // balonlar (hepsi, kritikler ya da balon numaraları) ve parçanın kalite kararı beklemesi (kapı).
-export const KM_NUMUNE_ZAMANLARI = ['ilk', 'her', 'sure', 'vardiya', 'son'] as const;
+export const KM_NUMUNE_ZAMANLARI = ['ilk', 'her', 'sure', 'vardiya', 'son', 'aql'] as const;
+// Kalite Merkezi'nin ISO 2859-1 tablosundaki seçenekler (sunucu kalite-merkezi/kurallar.ts AQL_SEVIYELERI, AQL_DEGERLERI; eşitliği test tutar).
+export const KM_AQL_SEVIYELERI = ['S-1', 'S-2', 'S-3', 'S-4', 'I', 'II', 'III'] as const;
+export const KM_AQL_DEGERLERI = ['%100', '0.010', '0.015', '0.025', '0.040', '0.065', '0.10', '0.15', '0.25', '0.40', '0.65', '1.0', '1.5', '2.5', '4.0', '6.5', '10'] as const;
+const kmAqlDegeri = z.enum(KM_AQL_DEGERLERI);
+export const kmAqlAyari = z.object({ seviye: z.enum(KM_AQL_SEVIYELERI), kr: kmAqlDegeri, mj: kmAqlDegeri, mn: kmAqlDegeri });
+export type KmAqlAyari = z.infer<typeof kmAqlAyari>;
 export const kmNumuneKurali = z.object({
   kimlik: z.string().min(1).max(40),
   ne: z.enum(KM_NUMUNE_ZAMANLARI),
@@ -134,7 +140,10 @@ export const kmNumuneKurali = z.object({
   kim: z.array(z.enum(['kalite', 'operator'])).min(1).max(2),
   balonlar: z.union([z.literal('hepsi'), z.literal('kritik'), z.array(z.number().int().positive()).min(1).max(500)]),
   kapi: z.boolean().optional(),
-}).refine((k) => (k.ne === 'her' || k.ne === 'sure') === (k.n !== undefined), 'Her n parça ve süre kuralında n verilir, ötekilerde verilmez.');
+  // 4367: AQL lot kuralı (ISO 2859-1): muayene seviyesi ve sınıf AQL'leri; yalnız ne = 'aql'.
+  aql: kmAqlAyari.optional(),
+}).refine((k) => (k.ne === 'her' || k.ne === 'sure') === (k.n !== undefined), 'Her n parça ve süre kuralında n verilir, ötekilerde verilmez.')
+  .refine((k) => (k.ne === 'aql') === (k.aql !== undefined), 'AQL ayarı yalnız AQL lot kuralında verilir.');
 export const kmNumunePlani = z.object({ opNo: z.number().int().positive(), kurallar: z.array(kmNumuneKurali).max(50), surum: z.number().int().positive() });
 
 // `alinmamis`: malzeme kartına Çizim Merkezi'nde bağlı, yayındaki PDF ve 3B modelden parçaya hiç alınmamışların sayısı (1993 a); kaldırılan sayılmaz.

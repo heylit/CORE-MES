@@ -17,7 +17,7 @@ import { kapanisSonuclari, uretimEmriOzeti } from '../uretim-emirleri/disari.ts'
 import {
   STUDYO_ILETILER, balonPlaniReddi, grupPlaniReddi, karakteristikPlaniReddi, tepkiPlaniReddi, kapanmisEmirReddi, eskiRevizyonlar, balonYeriReddi, numuneDurumu, numuneIstegiReddi, numuneKarariReddi, numunePlaniReddi, olcumIstegiReddi, plandanIlkParca, olcumSonucu, prosesKarakteristigiReddi, studyoResimTuru, kontrolPlaniIcerigi, icerikMetni,
 } from './kurallar.ts';
-import type { StudyoIletisi } from './kurallar.ts';
+import type { MuayeneAqlAyari, StudyoIletisi } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
 // Teknik resim, balon, numune ve ölçüm (595 1 b, 597 a, 600 a). Kalite Merkezi'nin uçları ve Arkon (disari.ts) aynı işlevleri çağırır;
@@ -371,6 +371,24 @@ export async function ilkParcaPlanlari(db: Db, malzemeNolari: readonly number[])
     const opNo = (p.operasyonId === null ? undefined : guncel.get(p.operasyonId)) ?? p.opNo;
     const harita = sonuc.get(p.malzemeNo) ?? new Map<number, IlkParcaPlani>();
     harita.set(opNo, { ilkParca: plandanIlkParca({ kurallar: kurallarSemasi.parse(p.kurallar) }), surum: p.surum });
+    sonuc.set(p.malzemeNo, harita);
+  }
+  return sonuc;
+}
+
+// 4367: opun AQL lot kuralı (numune planındaki 'aql' kuralı). Parça ve rotanın bugünkü OP numarası başına; kuralı olmayan op haritada yoktur
+// (çağıran uygulamanın genel AQL ayarına düşer). Planda tek AQL kuralı olur (`numunePlaniReddi`). Yetki denetlemez.
+export async function aqlKurallari(db: Db, malzemeNolari: readonly number[]): Promise<Map<number, Map<number, MuayeneAqlAyari>>> {
+  const sonuc = new Map<number, Map<number, MuayeneAqlAyari>>();
+  const nolar = [...new Set(malzemeNolari)];
+  if (nolar.length === 0) return sonuc;
+  const guncel = new Map((await yururlukteOperasyonlar(db, nolar)).map((o): [number, number] => [o.operasyonId, o.opNo]));
+  for (const p of await sorgular.parcalarinNumunePlanlari(db, nolar)) {
+    const aql = kurallarSemasi.parse(p.kurallar).find((k) => k.ne === 'aql')?.aql;
+    if (aql === undefined) continue;
+    const opNo = (p.operasyonId === null ? undefined : guncel.get(p.operasyonId)) ?? p.opNo;
+    const harita = sonuc.get(p.malzemeNo) ?? new Map<number, MuayeneAqlAyari>();
+    harita.set(opNo, { ...aql });
     sonuc.set(p.malzemeNo, harita);
   }
   return sonuc;

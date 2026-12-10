@@ -1,10 +1,10 @@
-import type { KmBalonGrubu, KmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
+import type { KmAqlAyari, KmBalonGrubu, KmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 
 // 3689-2: numune planı düzenleyicisinin saf kuralları. İlk parça onayının tek kaynağı bu plandır: kapı (sayım kilidi) yalnız ilk parça
 // kuralında seçilir, sunucu da aynı kuralı reddeder (kalite-merkezi/kurallar.ts `numunePlaniReddi`).
 export type Zaman = KmNumuneKurali['ne'];
 export const ZAMANLAR: readonly { ne: Zaman; ad: string }[] = [
-  { ne: 'ilk', ad: 'İlk parça' }, { ne: 'her', ad: 'Her N parça' }, { ne: 'sure', ad: 'Her N dakika' }, { ne: 'vardiya', ad: 'Vardiya başı' }, { ne: 'son', ad: 'Son parça' },
+  { ne: 'ilk', ad: 'İlk parça' }, { ne: 'her', ad: 'Her N parça' }, { ne: 'sure', ad: 'Her N dakika' }, { ne: 'vardiya', ad: 'Vardiya başı' }, { ne: 'son', ad: 'Son parça' }, { ne: 'aql', ad: 'AQL lot (kabul)' },
 ];
 export type Olcen = 'kalite' | 'operator' | 'ikisi';
 export const OLCENLER: readonly { deger: Olcen; ad: string }[] = [{ deger: 'kalite', ad: 'Kalite' }, { deger: 'operator', ad: 'Operatör' }, { deger: 'ikisi', ad: 'Kalite + operatör' }];
@@ -15,10 +15,14 @@ export const nGerekir = (ne: Zaman): boolean => ne === 'her' || ne === 'sure';
 let sayac = 0;
 export const yeniKimlik = (): string => `k${Date.now().toString(36)}${(sayac += 1).toString(36)}`;
 
-// Zaman değişince n ve kapı kurala uydurulur: n yalnız her/süre kuralında, kapı yalnız ilk parçada.
+// 4367: yeni AQL lot kuralının başlangıcı uygulamanın genel AQL varsayılanıdır (Ayarlar boşken; sunucu `varsayilanAqlAyari`).
+export const VARSAYILAN_AQL: KmAqlAyari = { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' };
+
+// Zaman değişince n ve kapı kurala uydurulur: n yalnız her/süre kuralında, kapı yalnız ilk parçada; AQL ayarı yalnız AQL lot kuralında.
 export function zamanYaz(k: KmNumuneKurali, ne: Zaman): KmNumuneKurali {
-  const { n: _n, kapi: _k, ...geri } = k;
-  return { ...geri, ne, ...(nGerekir(ne) ? { n: k.n ?? (ne === 'sure' ? 60 : 50) } : {}), ...(ne === 'ilk' ? { kapi: k.kapi ?? true } : {}) };
+  const { n: _n, kapi: _k, aql: _a, ...geri } = k;
+  return { ...geri, ne, ...(nGerekir(ne) ? { n: k.n ?? (ne === 'sure' ? 60 : 50) } : {}), ...(ne === 'ilk' ? { kapi: k.kapi ?? true } : {}),
+    ...(ne === 'aql' ? { aql: k.aql ?? VARSAYILAN_AQL, kim: ['kalite'] as KmNumuneKurali['kim'], balonlar: 'hepsi' as const } : {}) };
 }
 
 export function yeniKural(): KmNumuneKurali {
@@ -67,7 +71,7 @@ export function planEksigi(kurallar: readonly KmNumuneKurali[]): string | null {
     if (nGerekir(k.ne) && !(Number.isInteger(k.n) && (k.n ?? 0) > 0)) return `${sira}: ${k.ne === 'sure' ? 'dakika' : 'parça sayısı'} pozitif tam sayı olmalı.`;
     if (Array.isArray(k.balonlar) && k.balonlar.length === 0) return `${sira}: en az bir ölçü seçin.`;
   }
-  return null;
+  return kurallar.filter((k) => k.ne === 'aql').length > 1 ? 'Bir opta tek AQL lot kuralı olur; fazlasını silin.' : null;
 }
 
 export const kurallarAyni = (a: readonly KmNumuneKurali[], b: readonly KmNumuneKurali[]): boolean => JSON.stringify(a) === JSON.stringify(b);

@@ -161,7 +161,8 @@ export const kmDolduruldu = (p: Readonly<Record<string, unknown>>): boolean => k
 // Sunucu paket yazarken aynı çeviriyi denetler (sunucu/moduller/arkon/km-numune-ceviri.ts); iki yerin testi aynı beklentiyi taşır.
 const ZAMAN: Readonly<Record<'ilk' | 'her' | 'sure' | 'vardiya' | 'son', NumuneZamani>> = { ilk: 'first', her: 'every', sure: 'time', vardiya: 'shift', son: 'last' };
 export function kmNumuneKurallari(plan: Pick<KmNumunePlani, 'kurallar'>): NumuneKurali[] {
-  return plan.kurallar.map((k) => ({
+  // 4367: AQL lot kuralı numune sıklığı değildir; terminal numune sayısını Kalite Merkezi'nin lot planından alır.
+  return plan.kurallar.flatMap((k) => (k.ne === 'aql' ? [] : [{ ...k, ne: k.ne }])).map((k) => ({
     id: k.kimlik,
     when: ZAMAN[k.ne],
     ...(k.n === undefined ? {} : { n: k.n }),
