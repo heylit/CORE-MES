@@ -21,6 +21,10 @@ import { emirBaslat, emirBitir } from './servis.ts';
 import { isEmirleriGetir } from './sorgular/is-emri/sorgular.ts';
 import { KONTROL_ADIMI_KALITEDEN, MUAYENE_BELGESI_EKSIK, OTOMATIK_MUAYENE } from './kurallar.ts';
 import { kaynaktaMuayeneOnayla } from './kontrol-adimi.ts';
+import { testAcilisKontrolModeli } from './disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }

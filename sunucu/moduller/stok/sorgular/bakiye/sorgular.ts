@@ -248,6 +248,8 @@ export interface HareketYeni {
   miktar: string; onayliEksi: boolean; girisKaynagi: string | null; cikisNedeni: string | null; uretimEmriId: number | null; geriAlinanId: number | null;
   kisiId: number; aciklama: string | null; kaynakStatuId: number | null; hedefStatuId: number | null;
   kaynakKaliteDurumu: KaliteDurumu | null; hedefKaliteDurumu: KaliteDurumu | null; isEmriId: number | null;
+  // 4298: firmadan firmaya doğrudan giden parçanın TMI girişi ve sonraki firmaya çıkışı.
+  dogrudanSevk?: boolean;
 }
 // Her hareket tek yerden yazılır: aynı işlemde hareket fişine (1385 a; fişsiz hareketi veritabanı reddeder) ve Logo'ya giden türdeyse
 // malzeme fişine (kart #492) bağlanır.
@@ -273,12 +275,23 @@ async function hareketFisineBagla(db: Db, hareketId: number, h: HareketYeni): Pr
 }
 const hareketSatiriYaz = async (db: Db, h: HareketYeni): Promise<number> => (await db.tek<{ id: number }>(
   `INSERT INTO stok_hareketi (tur, malzeme_id, parti_id, parti_secimi, kaynak_konum_id, hedef_konum_id, miktar, onayli_eksi, eksi_onay_kaynagi,
-     giris_kaynagi, cikis_nedeni, uretim_emri_id, geri_alinan_id, kisi_id, aciklama, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu, hedef_kalite_durumu, is_emri_id)
-   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 THEN 'kisi' END, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19) RETURNING id`,
+     giris_kaynagi, cikis_nedeni, uretim_emri_id, geri_alinan_id, kisi_id, aciklama, kaynak_statu_id, hedef_statu_id, kaynak_kalite_durumu, hedef_kalite_durumu, is_emri_id,
+     dogrudan_sevk)
+   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, CASE WHEN $8 THEN 'kisi' END, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20) RETURNING id`,
   [h.tur, h.malzemeId, h.partiId, h.partiSecimi, h.kaynakKonumId, h.hedefKonumId, h.miktar, h.onayliEksi, h.girisKaynagi, h.cikisNedeni, h.uretimEmriId, h.geriAlinanId, h.kisiId, h.aciklama,
-    h.kaynakStatuId, h.hedefStatuId, h.kaynakKaliteDurumu, h.hedefKaliteDurumu, h.isEmriId],
+    h.kaynakStatuId, h.hedefStatuId, h.kaynakKaliteDurumu, h.hedefKaliteDurumu, h.isEmriId, h.dogrudanSevk === true],
 ))!.id;
 export const hareketBul = (db: Db, id: number): Promise<HareketHam | null> => db.tek(`${HAREKET_SECIMI} ${HAREKET_BAGLARI} WHERE h.id = $1`, [id]);
+// 4298: hareket doğrudan sevk komutunun parçası mı: kendisi ya da aynı işlemin (hareket fişinin işlem kimliği) bir hareketi işaretli.
+// Dönüşü statü ya da kart çeviren fasonda giriş, çevirme ve sarf satırları da aynı işlemdedir.
+export const dogrudanSevkMi = async (db: Db, id: number): Promise<boolean> =>
+  (await db.tek<{ d: boolean }>(
+    `SELECT h.dogrudan_sevk OR EXISTS (
+       SELECT 1 FROM stok_hareket_fisi_satiri hs JOIN stok_hareket_fisi f ON f.id = hs.fis_id
+         JOIN stok_hareket_fisi f2 ON f2.islem_kimligi = f.islem_kimligi JOIN stok_hareket_fisi_satiri hs2 ON hs2.fis_id = f2.id
+         JOIN stok_hareketi h2 ON h2.id = hs2.hareket_id
+        WHERE hs.hareket_id = h.id AND f.islem_kimligi IS NOT NULL AND h2.dogrudan_sevk) AS d
+       FROM stok_hareketi h WHERE h.id = $1`, [id]))?.d === true;
 export interface HareketSuzgeci {
   malzemeId?: number | undefined; konumId?: number | undefined; partiId?: number | undefined; tur?: string | undefined;
   uretimEmriId?: number | undefined; baslangic?: string | undefined; bitis?: string | undefined; metin?: string | undefined;

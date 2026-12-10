@@ -22,7 +22,7 @@ import {
 } from '../kurallar.ts';
 import { FASON_ISI_SIPARISTEN_FARKLI, malKabulDonusumu, siparisBirimineCevir, type KartDonusumBilgisi, type MalzemeTuru } from '../kurallar.ts';
 import * as sorgular from '../sorgular.ts';
-import { fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
+import { dogrudanSevkCikisi, dogrudanSevkHedefiniDenetle, fasonIsindenDonus, sevkKalemiKabulu } from './dis-akis.ts';
 import { kaynakPartisi, dusumDenetle, kaliteDegistir, partiKaliteDurumuYap, karantinadanBirak, tersCevir } from './hareket.ts';
 import { belgeNo, partiBulVeyaAc, yururluktekiRevizyonlar, korumali, adlar, emirNoDe, emirNoHaritasi, aktifKonum, varsayilanKonum, bakiyeDegistir, siraliKilitle, hareket } from './ortak.ts';
 import { karantinaEksigiNedeni } from './depo.ts';
@@ -96,7 +96,13 @@ async function malKabulSatirlariniYaz(
       const konum = await aktifKonum(db, konumId, `${alan}.konumId`);
       const konumEngeli = karantinasiz ? malKabulKonumuEngeli(konum.tur) : fasonDonusKonumuEngeli(konum.tur);
       if (konumEngeli) throw dogrulama(konumEngeli, `${alan}.konumId`);
-      const giren = await korumali(() => fasonIsindenDonus(db, kisiId, { isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }) }));
+      // 4298 (D4 f): doğrudan sevkte giriş ve sonraki firmaya çıkış aynı işlemdedir; hedef girişten önce denetlenir.
+      const dogrudan = s.fasonIsi.dogrudanSevk === true ? await dogrudanSevkHedefiniDenetle(db, Number(s.fasonIsi.isEmriId), alan) : null;
+      const giren = await korumali(() => fasonIsindenDonus(db, kisiId, {
+        isEmriId: Number(s.fasonIsi!.isEmriId), malzemeId, adet: binde(s.miktar), konumId, alan, ...(s.fasonIsi!.hasarAdet === undefined ? {} : { hasarAdet: s.fasonIsi!.hasarAdet }),
+        ...(dogrudan === null ? {} : { dogrudanSevk: true }),
+      }));
+      if (dogrudan !== null) await korumali(() => dogrudanSevkCikisi(db, kisiId, { ...dogrudan, adet: giren.adet, konumId }));
       const satirId = await korumali(() => sorgular.malKabulSatiriYaz(db, { malKabulId, sira: i + 1, malzemeId, miktar: bindenMetin(giren.miktar), partiId: null, konumId, hareketId: giren.hareketId, siparisSatirId, fasonCikisHareketId: null }));
       idler.push(giren.hareketId);
       if (siparisSatirId !== null) await teslimIsle(db, k, { siparisSatirId, miktar: bindenMetin(giren.miktar), malKabulSatirId: satirId });

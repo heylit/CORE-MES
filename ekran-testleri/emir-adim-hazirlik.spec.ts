@@ -37,6 +37,18 @@ test('satırda gereken madde sayısı ve eksik çip; makine her ölçüde görü
 
 test('telefonda dört özet 2x2; ek adımın düğmeleri adın üstüne binmez', async ({ page, ag, ac }) => {
   test.skip((page.viewportSize()?.width ?? 1280) > 480, 'yalnız telefon');
+  // 4298: örnek emir yeni kontrol modeliyle açılır; fasondan sonra kendiliğinden ek kontrol adımı yoktur. Yerleşimi sınamak için plan kaynağı
+  // cevabına başlamamış bir ek adım konur (veritabanı değişmez, öteki testler aynı örnek emri okur).
+  await page.route('**/api/plan/planlama-kaynagi*', async (r) => {
+    const c = await r.fetch();
+    const g = (await c.json()) as { emirler?: { orders: { no: string; adimlar?: { opNo: number }[]; ekAdimlar?: unknown[] }[] } | null };
+    for (const o of g.emirler?.orders ?? []) {
+      if (!o.no.startsWith('MM-ORN-00002') || (o.ekAdimlar?.length ?? 0) > 0) continue;
+      const son = Math.max(10, ...(o.adimlar ?? []).map((a) => a.opNo));
+      o.ekAdimlar = [{ opNo: son + 5, tur: 'ek', ad: 'ORN ek kontrol', opId: null, durum: 'bekliyor', saglam: null }];
+    }
+    await r.fulfill({ response: c, json: g });
+  });
   await emirAc(page, ac);
   // 4293: Son durum kutusu dört özetin altında satırın tamamını kaplar.
   const ustler = await page.locator('.tc-emir-ozetler > .tc-emir-ozet:not(.tc-am-sd-kutu)').evaluateAll((l) => l.map((d) => Math.round(d.getBoundingClientRect().top)));

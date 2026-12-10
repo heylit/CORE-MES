@@ -4,7 +4,8 @@ import type { FasonKontrol } from '#paylasilan/fason-kontrol.ts';
 import { fasonYolu } from '#paylasilan/fason-kontrol.ts';
 import {
   AKTARIM_HEDEFI_YOK, AKTARIM_YOLU_DEGIL, DONUS_YOLU_DEGIL, FASON_DONUS_ASIMI, MUAYENE_BELGESI_EKSIK, aktarilanSaglam, aktarimIhlali, donusYoluIhlali,
-  fasonDonusPayiMs, muayeneOnayIhlali, muayeneSonucu, oncekiBitmediIhlali, OTOMATIK_MUAYENE, otomatikGkkYerleri, otomatikMuayeneYerleri,
+  fasonDonusPayiMs, muayeneOnayIhlali, muayeneSonucu, oncekiBitmediIhlali, OTOMATIK_GKK, OTOMATIK_MUAYENE, otomatikGkkYerleri, otomatikMuayeneYerleri,
+  disKontrolArdili, gkkAdimiMi, kontrolAdimiMi, muayeneAdimiMi,
 } from './kurallar.ts';
 import type { FasonDurumu, IsEmriDurumu } from './kurallar.ts';
 
@@ -23,6 +24,13 @@ describe('uretim-emirleri fason kontrol türü kuralları (3708)', () => {
     assert.deepEqual(otomatikGkkYerleri(adimlar, GKK), [{ oncekiOpNo: 10, opNo: 20 }]);
     assert.deepEqual(otomatikGkkYerleri([adim(1, 10, { firma: 3, kontrol: 'gkk' }), adim(2, 30)], GKK), [{ oncekiOpNo: 10, opNo: 20 }]);
     assert.deepEqual(otomatikMuayeneYerleri(adimlar, MUAYENE), []);
+  });
+
+  test('4298 (Risk): ardında dış kontrol adımı olan fasona otomatik GKK ya da muayene konmaz', () => {
+    const dk = { ...adim(2, 30, { tip: GKK }), kontrolDisi: true };
+    assert.deepEqual(otomatikGkkYerleri([adim(1, 10, { firma: 3 }), { ...adim(2, 30), kontrolDisi: true }], GKK), []);
+    assert.deepEqual(otomatikMuayeneYerleri([adim(1, 10, { firma: 3, kontrol: 'kaynakta' }), dk], MUAYENE), []);
+    assert.deepEqual(otomatikGkkYerleri([adim(1, 10, { firma: 3 }), { ...adim(2, 30), kontrolDisi: false }], GKK), [{ oncekiOpNo: 10, opNo: 20 }]);
   });
 
   test('kaynağında muayene seçimi muayene adımı koyar, GKK koymaz', () => {
@@ -100,5 +108,38 @@ describe('uretim-emirleri fason kontrol türü kuralları (3708)', () => {
     assert.match(oncekiBitmediIhlali([firmasiz[0]!, firmasiz[1]!, bitti, ic], ic) ?? '', /OP 20 bitmeden OP 40/);
     const elle = s(3, { tur: 'ek', ekAciklama: 'Elle ek adım', durum: 'calisiyor' });
     assert.match(oncekiBitmediIhlali([kaynakta[0]!, kaynakta[1]!, elle], elle) ?? '', /OP 20 bitmeden/);
+  });
+
+  // 4298 D2: rotadaki dış kontrol adımı otomatik kontrolün yolundan yürür; türü operasyon tipinden.
+  test('4298 D2: dış kontrol adımı kontrol adımıdır; GKK/muayene ayrımı tipten; fasonun dış kontrol ardılı tek öncüllüdür', () => {
+    const k = (ek: { tur?: string; ekAciklama?: string | null; kontrolDisi?: boolean; operasyonTipiId?: number }) =>
+      ({ tur: 'rota', ekAciklama: null, operasyonTipiId: 1, ...ek });
+    assert.deepEqual([k({ kontrolDisi: true }), k({}), k({ tur: 'ek', ekAciklama: OTOMATIK_GKK }), k({ tur: 'ek', ekAciklama: OTOMATIK_MUAYENE })].map(kontrolAdimiMi),
+      [true, false, true, true]);
+    const dGkk = k({ kontrolDisi: true, operasyonTipiId: GKK });
+    const dKym = k({ kontrolDisi: true, operasyonTipiId: MUAYENE });
+    assert.deepEqual([gkkAdimiMi(dGkk, GKK), gkkAdimiMi(dKym, GKK), gkkAdimiMi(k({ operasyonTipiId: GKK }), GKK), gkkAdimiMi(dGkk, null)], [true, false, false, false]);
+    assert.deepEqual([muayeneAdimiMi(dKym, MUAYENE), muayeneAdimiMi(dGkk, MUAYENE), muayeneAdimiMi(k({ tur: 'ek', ekAciklama: OTOMATIK_MUAYENE }), null)], [true, false, true]);
+    const a = (id: number, ek: { kontrolDisi?: boolean; onculler?: { id: number }[] | null } = {}) => ({ id, sira: id, onculler: null, ...ek });
+    assert.equal(disKontrolArdili([a(1), a(2), a(3, { kontrolDisi: true })], { id: 2 })?.id, 3);
+    assert.equal(disKontrolArdili([a(1), a(2), a(3, { kontrolDisi: true })], { id: 1 }), undefined, 'öncülü başka adım');
+    assert.equal(disKontrolArdili([a(1), a(2), a(3, { kontrolDisi: true, onculler: [{ id: 1 }, { id: 2 }] })], { id: 2 }), undefined, 'çok öncüllü');
+    assert.equal(disKontrolArdili([a(1), a(2), a(3, { kontrolDisi: true, onculler: [{ id: 1 }] })], { id: 1 })?.id, 3, 'dallı: öncül listesinden');
+    assert.equal(disKontrolArdili([a(1), a(2), a(3)], { id: 2 }), undefined, 'bayraksız adım');
+  });
+
+  test('4298 D2: dış kontrol adımı da kendi fason öncülü açıkken kapanabilir; ardılı fason kapanmadan bitmez (kontrol türünden bağımsız)', () => {
+    const s = (id: number, ek: Record<string, unknown>) => ({
+      id, sira: id, opNo: id * 10, durum: 'bekliyor' as IsEmriDurumu, bagimlilik: 'bekleyen' as const, devirAdedi: null, onculler: null, ...ek,
+    });
+    const dk = s(3, { tur: 'rota', ekAciklama: null, kontrolDisi: true, durum: 'calisiyor', fasonFirmaId: null });
+    const fasonAcik = s(2, { durum: 'calisiyor', fasonFirmaId: 5, kontrolTuru: 'gkk' });
+    assert.equal(oncekiBitmediIhlali([s(1, { durum: 'tamam' }), fasonAcik, dk], dk), null);
+    const ic = s(4, { durum: 'calisiyor' });
+    const bitti = { ...dk, durum: 'tamam' as IsEmriDurumu };
+    assert.match(oncekiBitmediIhlali([s(1, { durum: 'tamam' }), fasonAcik, bitti, ic], ic) ?? '', /OP 20 bitmeden OP 40/);
+    assert.equal(oncekiBitmediIhlali([s(1, { durum: 'tamam' }), { ...fasonAcik, durum: 'tamam' as IsEmriDurumu }, bitti, ic], ic), null);
+    const bayraksiz = { ...dk, kontrolDisi: false };
+    assert.match(oncekiBitmediIhlali([s(1, { durum: 'tamam' }), fasonAcik, bayraksiz], bayraksiz) ?? '', /OP 20 bitmeden OP 30/);
   });
 });

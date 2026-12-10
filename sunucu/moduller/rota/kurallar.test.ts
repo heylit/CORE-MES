@@ -5,7 +5,7 @@ import {
   durumGecisiGecerliMi, etkinSure, kisiIstasyonlari, rotaOzeti, ilkAdimiDuzenle, kaynaktakiSure, izinliKomutlar, komutDenetle, ondalikMetin, onayaHazirMi,
   fasonTerminToplami, revizyonFarki, revizyonHarfi, rotasizMamuller, taslakDenetle, teorikSure, yeniOpNo,
 } from './kurallar.ts';
-import { adimYeriDenetle } from './kurallar.ts';
+import { DIS_KONTROL_ONCUL_ILETISI, adimYeriDenetle, disKontrolOnculIhlali } from './kurallar.ts';
 import { emreKopyalanabilirMi, karttanAdimlar, kontrolListesi, operasyonKodlari, turunRotasiSec } from './kurallar.ts';
 import {
   AYRI_EMIR_SEVIYESIZ, PATLATMA_AZAMI_KATMAN, SEVIYE_COK_KATMANSIZ, altEmirAdedi, ayriEmirDogrula, besledigiDugum, cokKatmanaCevir, dugumDalAdi, emirFireCarpanlari,
@@ -204,6 +204,19 @@ describe('revizyon', () => {
     assert.equal(taslakDenetle([{ ...dk, adaylar: [{ kaynak: { tur: 'makine' as const, id: 2 } }] }], b)?.alan, 'adimlar.0.adaylar');
     assert.equal(taslakDenetle([{ ...dk, makineKullanimi: 'paralel' }], b)?.alan, 'adimlar.0.makineKullanimi');
     assert.equal(taslakDenetle([{ ...dk, kontrolDisi: false }], b)?.alan, 'adimlar.0.terminGun');
+  });
+
+  test('4298 Risk r1: dış kontrolün tek öncülü fason olmalı; dallı rotada birleşen ya da başka dalın adımı reddedilir', () => {
+    const fason = adim({ kaynak: { tur: 'fason', id: 5 }, terminGun: 7 });
+    const dk = adim({ kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: 2, kontrolDisi: true });
+    assert.equal(disKontrolOnculIhlali([adim(), fason, dk]), null);
+    assert.equal(disKontrolOnculIhlali([adim(), dk])?.alan, 'adimlar.1.kontrolDisi');
+    assert.equal(disKontrolOnculIhlali([dk])?.ileti, DIS_KONTROL_ONCUL_ILETISI);
+    assert.equal(disKontrolOnculIhlali([fason, { ...dk, bagimlilik: 'bagimsiz' }])?.alan, 'adimlar.1.kontrolDisi');
+    assert.equal(disKontrolOnculIhlali([fason, adim(), dk])?.alan, 'adimlar.2.kontrolDisi');
+    // Dallı: A dalının fasonu ardındaki dış kontrol geçer; iki dalı birleştiren dış kontrol iki öncüllüdür.
+    assert.equal(disKontrolOnculIhlali([{ ...adim(), dal: 'A' }, { ...adim(), dal: 'B' }, { ...fason, dal: 'A' }, { ...dk, dal: 'A' }, { ...adim(), birlesen: ['A', 'B'] }]), null);
+    assert.equal(disKontrolOnculIhlali([{ ...fason, dal: 'A' }, { ...adim(), dal: 'B' }, { ...dk, birlesen: ['A', 'B'] }])?.alan, 'adimlar.2.kontrolDisi');
   });
 
   test('RT-69: fason adımda aday makine ya da kişi ve paralel bölme reddedilir; makine adımında ikisi de geçer', () => {

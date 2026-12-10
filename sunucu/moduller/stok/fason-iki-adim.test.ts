@@ -20,6 +20,10 @@ import { emirBaslat, emirBitir, emirSayim, kararliSayimiSonuclandir, uretimEmriA
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusuCozucusuKaydet, fasonEksikGonderimSayisi, uretimGirisi } from './servis.ts';
 import { FASON_DONUS_KARANTINA, FASON_ISI_SIPARISTEN_FARKLI, FASON_DONUS_PARCA_GITMEDI, FASON_DONUS_HEPSI_DONDU } from './kurallar.ts';
+import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 const PAROLA = 'dogru-parola-1';
 interface Cevap<T = unknown> { durum: number; govde: T }

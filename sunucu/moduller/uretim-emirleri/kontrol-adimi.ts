@@ -4,8 +4,8 @@ import { islemVarMi, type Kullanici } from '#cekirdek/yetki.ts';
 import { bildirimKapat } from '../bildirim/disari.ts';
 import { adimBittiBildir, emirBittiBildir } from './emir-olaylari.ts';
 import { kaynaktaMuayeneKaynagi } from './is-olayi-bildirimi.ts';
-import { fasonBaglami, gkkFasonuBul, kolSonuysaKatil, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
-import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
+import { fasonBaglami, gkkFasonuBul, kolSonuysaKatil, kymTipiId, muayeneAdimiOku, muayeneBelgeKapisi, muayeneBelgeleri, muayeneKarariniYaz, siradakiIstasyonuYaz, ustuOnceKilitle } from './is-emri-servis.ts';
+import { EMIR_YOK, IS_EMRI_YOK, MUAYENE_ADET_YOK, MUAYENE_GONDERILEN_ASIMI, OTOMATIK_MUAYENE, adetOnculleri, fasonMu, muayeneOnayAdetIhlali, otomatikGkkMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
 import type { IsEmriSatiri } from './sorgular.ts';
@@ -56,7 +56,8 @@ export async function fasonGkkKarariniIsle(
   if ((await s.ustEmirBul(db, emirId, true)) === null) throw bulunamadi(EMIR_YOK);
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   let adim: IsEmriSatiri | undefined;
-  for (const a of hepsi.filter((i) => otomatikGkkMi(i) && i.durum !== 'tamam')) {
+  // 4298: rotadaki dış GKK adımı da aranır; gkkFasonuBul tipi (GKK) ve tek fason öncülü denetler.
+  for (const a of hepsi.filter((i) => (otomatikGkkMi(i) || i.kontrolDisi) && i.durum !== 'tamam')) {
     if ((await gkkFasonuBul(db, hepsi, a))?.id === fasonIsEmriId) { adim = a; break; }
   }
   if (adim === undefined) return { adimId: null, kapandi: false };
@@ -66,6 +67,15 @@ export async function fasonGkkKarariniIsle(
   if (g.bekleyen > 0 || guncelFason?.durum !== 'tamam') return { adimId: adim.id, kapandi: false };
   await kontrolAdiminiBitir(db, kisiId, emirId, adim, g.saglamToplam, an);
   return { adimId: adim.id, kapandi: true };
+}
+
+// Muayenenin fasonu: otomatik muayenede önceki son fason (3708), rotadaki dış muayenede tek öncülü (4298 r1: o öncül fasondur).
+function muayeneninFasonu(emrin: readonly IsEmriSatiri[], m: IsEmriSatiri): IsEmriSatiri | undefined {
+  if (m.kontrolDisi) {
+    const o = adetOnculleri(emrin, m);
+    return o.length === 1 && fasonMu(o[0]!) ? o[0] : undefined;
+  }
+  return emrin.filter((i) => i.sira < m.sira && fasonMu(i)).sort((a, b) => b.sira - a.sira)[0];
 }
 
 // Kaynağında muayene onayı (Kalite Merkezi): zorunlu belgeler yüklenmiş olmalı; sağlam ve red firmaya gönderilenin içindedir. Adım
@@ -80,9 +90,9 @@ export async function kaynaktaMuayeneOnayla(
   await ustuOnceKilitle(db, emirId);
   const hepsi = await s.isEmirleriGetir(db, [emirId]);
   const adim = hepsi.find((i) => i.id === muayeneIsEmriId);
-  if (adim === undefined || !otomatikMuayeneMi(adim)) throw cakisma('Bu adım kaynağında muayene adımı değil.');
+  if (adim === undefined || !(await muayeneAdimiOku(db, adim))) throw cakisma('Bu adım kaynağında muayene adımı değil.');
   if (adim.durum === 'tamam') throw cakisma('Bu muayene onaylanmış.');
-  const fason = hepsi.filter((i) => i.sira < adim.sira && fasonMu(i)).sort((a, b) => b.sira - a.sira)[0];
+  const fason = muayeneninFasonu(hepsi, adim);
   if (fason === undefined) throw cakisma('Muayenenin fason adımı bulunamadı.');
   const { durum } = await fasonBaglami(db, emirId, fason.id);
   const ihlal = muayeneOnayAdetIhlali(durum.gonderilen, g.saglam, g.red);
@@ -101,7 +111,9 @@ export interface KaynaktaMuayeneGorevi {
   firmaId: number | null; gonderilen: number; ilkGidis: string; sureSaat: string | null; zorunlu: string[]; eksik: string[]; yuklenen: number;
 }
 export async function kaynaktaMuayeneGorevleri(db: Db): Promise<KaynaktaMuayeneGorevi[]> {
-  const acik = await s.acikKontrolAdimlari(db, OTOMATIK_MUAYENE);
+  const kym = await kymTipiId(db);
+  const acik = [...await s.acikKontrolAdimlari(db, OTOMATIK_MUAYENE), ...(kym === null ? [] : await s.acikDisKontrolAdimlari(db, kym))]
+    .sort((a, b) => a.uretimEmriId - b.uretimEmriId);
   if (acik.length === 0) return [];
   const emirIdleri = [...new Set(acik.map((a) => a.uretimEmriId))];
   const hepsi = await s.isEmirleriGetir(db, emirIdleri);
@@ -109,7 +121,7 @@ export async function kaynaktaMuayeneGorevleri(db: Db): Promise<KaynaktaMuayeneG
   const fasonlar = new Map<number, IsEmriSatiri>();
   for (const a of acik) {
     const m = hepsi.find((i) => i.id === a.id);
-    const f = m === undefined ? undefined : hepsi.filter((i) => i.uretimEmriId === a.uretimEmriId && i.sira < m.sira && fasonMu(i)).sort((x, y) => y.sira - x.sira)[0];
+    const f = m === undefined ? undefined : muayeneninFasonu(hepsi.filter((i) => i.uretimEmriId === a.uretimEmriId), m);
     if (f !== undefined) fasonlar.set(a.id, f);
   }
   const hareketler = await s.fasonHareketleriGetir(db, [...fasonlar.values()].map((f) => f.id));
@@ -143,7 +155,7 @@ export async function fasonGkkBaglamlari(db: Db, ciftler: readonly { uretimEmriI
     const e = emirler.get(c.uretimEmriId);
     if (fason === undefined || e === undefined) continue;
     let gkkAdimId: number | null = null;
-    for (const a of emrin.filter((i) => otomatikGkkMi(i) && i.sira > fason.sira)) {
+    for (const a of emrin.filter((i) => (otomatikGkkMi(i) || i.kontrolDisi) && i.sira > fason.sira)) {
       if ((await gkkFasonuBul(db, emrin, a))?.id === fason.id) { gkkAdimId = a.id; break; }
     }
     sonuc.set(fasonGkkAnahtari(c), { fasonIsEmriId: fason.id, emirNo: e.emirNo, parcaNo: e.parcaNo, parcaAd: e.parcaAd, firmaId: fason.fasonFirmaId, gkkAdimId });

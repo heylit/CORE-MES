@@ -10,6 +10,10 @@ import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from './moduller/kisil
 import { emirBaslat, emirBitir, emirSayim, uretimEmriAc } from './moduller/uretim-emirleri/disari.ts';
 import type { IsEmriGirdisi } from './moduller/uretim-emirleri/disari.ts';
 import { uygulamaSecenekleri } from './uygulama-secenekleri.ts';
+import { testAcilisKontrolModeli } from './moduller/uretim-emirleri/disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 // Uçtan uca iş akışları (4230): A üretim (A1 karttan bitişe, A2 eksik sayım ve ret izi, A3 yetkisiz başlatma), C tedarik (C1 talepten
 // stoğa, C2 fason gidiş/dönüş ve farkı, C3 sarf ve üretimden giriş). Gerçek kablolama (ret kancası dahil), göçün verdiği rollerle;
@@ -210,6 +214,22 @@ describe('akış senaryoları (4230): üretim ve tedarik uçtan uca, gerçek Pos
     const { emir, ie, kart } = await emirHazirla(ADET);
     for (const [i, id] of ie.entries()) await adimYurut(`a1-${i}`, emir, id, S.ist[i]?.kod, kart, ADET);
 
+    const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
+    assert.equal(em.durum, 'bitti');
+    assert.deepEqual([...em.isEmirleri].sort((x, y) => x.sira - y.sira).map((x) => [x.opNo, x.durum, x.saglamAdet]), [[10, 'tamam', ADET], [20, 'tamam', ADET]]);
+    assert.deepEqual(await mamulPartileri(emir), [ADET], 'mamul partisi emre bağlı ve adedi tutar');
+    assert.deepEqual([await toplam(S.hm), await toplam(S.mm)], [hmOnce - ADET, mmOnce + ADET], 'hammadde bir kez düşer, mamul adedi kadar artar');
+  });
+
+  // 4298 Test 19: yeni kontrol modelinde açılan fasonsuz emir eski modeldekiyle aynı yürür (stok ve emir kaydı aynı).
+  test('A1-R aynı akış yeni kontrol modelinde (rota) açılan fasonsuz emirde: emir biter, miktar aynı tutar', async () => {
+    const ADET = 10;
+    const hmOnce = await toplam(S.hm);
+    const mmOnce = await toplam(S.mm);
+    testAcilisKontrolModeli('rota');
+    const { emir, ie, kart } = await emirHazirla(ADET).finally(() => testAcilisKontrolModeli('eski'));
+    assert.equal((await sahip().tek<{ m: string }>('SELECT kontrol_modeli AS m FROM uretim_emri WHERE id = $1', [emir]))?.m, 'rota');
+    for (const [i, id] of ie.entries()) await adimYurut(`a1r-${i}`, emir, id, S.ist[i]?.kod, kart, ADET);
     const em = tamam(await oku<AdimliEmir>('mudur', `/adimli-emirler/${emir}`)).emir;
     assert.equal(em.durum, 'bitti');
     assert.deepEqual([...em.isEmirleri].sort((x, y) => x.sira - y.sira).map((x) => [x.opNo, x.durum, x.saglamAdet]), [[10, 'tamam', ADET], [20, 'tamam', ADET]]);

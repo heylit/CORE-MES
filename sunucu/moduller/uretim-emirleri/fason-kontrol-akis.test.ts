@@ -10,6 +10,10 @@ import type { IsEmriGirdisi } from './disari.ts';
 import { fasonAktarimiKaydet, fasonDonusuKaydet, fasonGidis, fasonTamamla, muayeneKarariniYaz } from './is-emri-servis.ts';
 import { isEmirleriGetir } from './sorgular/is-emri/sorgular.ts';
 import { OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI } from './kurallar.ts';
+import { testAcilisKontrolModeli } from './disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 // 3708: fason adımının kontrol türü (GKK, kaynağında muayene, kontrolsüz) arkasına konan adımı ve parçanın yolunu belirler.
 describe('uretim-emirleri fason kontrol türü (3708; gerçek PostgreSQL)', () => {

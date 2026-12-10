@@ -169,6 +169,8 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
           <th scope="row" className="tc-at-op"><span className="tc-emir-kod">{s.opNo}</span></th>
           <td className="tc-at-adim">
             <span className="tc-at-adim-ad">{s.ad}</span>
+            {/* 4298: köprünün satırı rotadan gelir; dış kontrol adımının türü emrin adımından okunur. */}
+            {dis !== undefined && bilgi.isEmri !== null && <OtomatikKontrolRozeti adim={bilgi.isEmri} />}
             {(s.yer !== null || s.baslangic !== null) && <small className="tc-at-adim-alt">{[s.yer, s.baslangic].filter((x) => x !== null).join(' · ')}</small>}
             {(s.fason || a?.fason === true) && <Rozet ton="pasif" gorunum="cizgi">Fason</Rozet>}
             {s.ekEtiketi !== null && <Rozet ton="bilgi" gorunum="cizgi">{s.ekEtiketi}</Rozet>}
@@ -183,7 +185,9 @@ export function AdimTablosu({ emirId, malzemeNo, satirlar: dis, ekleme, ustKayit
                 {smartesDar && sm?.durum != null && <span className="tc-at-smartes-dar"><Rozet ton={SMARTES_DURUM_TONU[sm.durum]}>SmartES: {sm.durum === 'durdu' ? 'Durdu' : 'Yeniden denenecek'}</Rozet></span>}
               </>
             ) : s.yedek}
-            {bilgi.isEmri !== null && fasonMu(bilgi.isEmri) && <small className="tc-at-alt">{yerMetni(bilgi.isEmri)}</small>}
+            {bilgi.isEmri !== null && (fasonMu(bilgi.isEmri) || bilgi.isEmri.kontrolDisi === true) && (
+              <small className="tc-at-alt">{yerMetni(bilgi.isEmri)}{bilgi.isEmri.kontrolDisi === true && bilgi.isEmri.terminGun !== null ? ` · bekleme ${String(bilgi.isEmri.terminGun)} gün` : ''}</small>
+            )}
             {/* 1787c ve K21 a: ilk parça kararı bekleyen sayım ve eksik alt parça adımın yanında görünür; alt parça engel değil uyarıdır. */}
             {bilgi.isEmri?.kararBekliyor ? <small className="tc-at-alt">Karar bekleyen {bilgi.isEmri.kararBekliyor}</small> : null}
             {(bilgi.isEmri?.eksikAltParcalar ?? []).map((p) => (

@@ -119,6 +119,26 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(screen.queryByRole('menuitem', { name: "Adım Durumu'nda aç" })).toBeNull();
   });
 
+  it('4298: rotadan gelen dış kontrol adımı köprü satırında türüyle ve beklemesiyle; menüde yer değiştirme pasif, nedeniyle', async () => {
+    const dis = { ...ADIMLI, isEmirleri: [
+      isEmri(10, { durum: 'tamam', saglamAdet: 40 }),
+      isEmri(20, { kaynak: { tur: 'fason', id: 41, kod: 'F-01', ad: 'Deneme kaplama' }, istasyon: null }),
+      isEmri(30, { tip: { id: 9, ad: 'Giriş kalite kontrol', kod: 'GKK' }, kaynak: null, istasyon: null, kontrolDisi: true, terminGun: 2 }),
+    ] };
+    sunucuKur({ ...OKUYUCU, islemler: [...OKUYUCU.islemler, 'sayfa.adim-durumu', 'uretim-emirleri.duzenle'] },
+      { ...yollar, 'GET /adimli-emirler/5': () => json(200, { emir: dis }) });
+    ac(ekran, '/uretim-emirleri/5');
+    const tablo = await tabloAl();
+    const satir = satirAl(tablo, 30);
+    expect(await within(satir).findByText('Dış kontrol · GKK')).toBeTruthy();
+    expect(within(satir).getByText('Dış kontrol · bekleme 2 gün')).toBeTruthy();
+    expect(within(satirAl(tablo, 20)).queryByText(/Dış kontrol/)).toBeNull();
+    fireEvent.click(within(satir).getByRole('button', { name: 'OP 30 Adım 30 işlemleri' }));
+    const oge = screen.getByRole('menuitem', { name: 'Fasona al' });
+    expect(oge.getAttribute('aria-disabled')).toBe('true');
+    expect(within(oge).getByText('Dış kontrol; yeri rotadan gelir.')).toBeTruthy();
+  });
+
   it('eski "Hazırlık durumu" adresi (?sekme=hazirlik) Adımlar ve hazırlık sekmesine gider; ayrı sekme yok', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5?sekme=hazirlik');

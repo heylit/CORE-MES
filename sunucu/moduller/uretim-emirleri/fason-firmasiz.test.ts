@@ -191,15 +191,17 @@ describe('2874 firmasız fason iş emri (gerçek PostgreSQL)', () => {
     await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET termin_gun = 9 WHERE id = $1', [ie]);
   });
 
-  // 4298 D0: kontrol dış adımı kaynaksız ve süresiz, gün süresi alabilir; fason bayrağıyla birlikte olmaz. Emrin kontrol modeli 'eski' açılır.
-  test('kısıt (4298 D0): kontrol dış adımı kaynaksız, süresiz, günlü; fasonsuz iç adım günsüz kalır; emir kontrol modeli eski', async () => {
+  // 4298 D0: kontrol dış adımı kaynaksız ve süresiz, gün süresi alabilir; fason bayrağıyla birlikte olmaz. Yeni emir 'rota' açılır (D4, madde 6); sütun varsayılanı 'eski' (var olan emirler).
+  test('kısıt (4298 D0): kontrol dış adımı kaynaksız, süresiz, günlü; fasonsuz iç adım günsüz kalır; yeni emir kontrol modeli rota', async () => {
     const m = await makineKur();
     const { uretimEmriId: id, isEmriIdleri } = await ac([firmasizAdim(1), icAdim(2, m)]);
     const [fason, ic] = [isEmriIdleri[0]!, isEmriIdleri[1]!];
     const modeli = await o().sahip.tek<{ k: string }>('SELECT kontrol_modeli AS k FROM uretim_emri WHERE id = $1', [id]);
-    assert.equal(modeli?.k, 'eski');
+    assert.equal(modeli?.k, 'rota');
+    const varsayilan = await o().sahip.tek<{ d: string }>(
+      "SELECT column_default AS d FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'uretim_emri' AND column_name = 'kontrol_modeli'");
+    assert.match(varsayilan?.d ?? '', /'eski'/, 'var olan emir eski kalır');
     await assert.rejects(o().sahip.sorgu("UPDATE uretim_emri SET kontrol_modeli = 'yeni' WHERE id = $1", [id]), /uretim_emri_kontrol_modeli_degeri/);
-    await o().sahip.sorgu("UPDATE uretim_emri SET kontrol_modeli = 'rota' WHERE id = $1", [id]);
     const bayrak = await o().sahip.tek<{ k: boolean }>('SELECT kontrol_disi AS k FROM uretim_emirleri_is_emri WHERE id = $1', [ic]);
     assert.equal(bayrak?.k, false, 'var olan ve yeni adım kontrol dışı değildir');
     await assert.rejects(o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET kontrol_disi = true WHERE id = $1', [fason]), /uretim_emirleri_is_emri_kontrol_disi_kaynaksiz/);
