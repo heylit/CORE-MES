@@ -136,6 +136,12 @@ export function ProjeMaliyeti({ projeId }: { projeId: number }) {
           <Rozet ton="bilgi"><Simge ad="lock" boyut="k" /> {GIZLI}</Rozet> {GIZLI_ACIKLAMA}
         </p>
       )}
+      {m.fazlaAdet !== null && (
+        // 4370 (kullanıcı kararı 10.12): kalem miktarını aşan adet gelire girmez, stokta kalır; üretim engellenmez, görünür olur.
+        <p className="tc-pm-uyari" role="note">
+          <Simge ad="layers" boyut="k" />{`Kalemden fazla üretilen: ${m.fazlaAdet.toLocaleString('tr-TR', { maximumFractionDigits: 3 })} adet (gelire girmez, stokta)`}
+        </p>
+      )}
       <div className="tc-pm-kartlar">
         {m.fiyatGorunur && (
           <SayiKarti baslik="Proje geliri" simge="lira" metin={tl(m.gelir)}

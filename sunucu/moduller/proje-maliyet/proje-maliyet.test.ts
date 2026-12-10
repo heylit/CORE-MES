@@ -149,6 +149,12 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
   async function isEmriAc(projeId: number | null = null, emir: { adet?: number; siparisSatiriId?: number } = {}): Promise<{ isEmriId: number; istasyonId: number }> {
     if (!ortam) throw new Error('Test veritabanı yok');
     const sahip = ortam.sahip;
+    // 4370: kablolu koşuda sipariş onayı kaleme kendiliğinden taslak emir açar; o emir de kaleme bağlı adede (T) girer. Bu testler kalemin
+    // emirlerini kendisi kurar: kendiliğinden açılan emir iptal edilir, yoksa gelir payları kalem toplamıyla küçülür.
+    if (emir.siparisSatiriId !== undefined) {
+      await sahip.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE siparis_satiri_id = $1 AND acilis_kaynagi = 'siparis_onayi' AND durum <> 'iptal'",
+        [emir.siparisSatiriId]);
+    }
     const n = (sayac += 1);
     const im = await sahip.tek<{ id: number }>('INSERT INTO is_merkezi (kod, ad) VALUES ($1, $2) RETURNING id', [`PMM${n}`, 'Deneme Merkezi']);
     const ist = await sahip.tek<{ id: number }>('INSERT INTO istasyon (kod, ad, is_merkezi_id, aktif) VALUES ($1, $2, $3, true) RETURNING id', [`PMI${n}`, 'Deneme istasyon', im!.id]);
@@ -629,6 +635,45 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     // Telafi işi: işleme 6 dk x 3 adet + ayar 30 dk, saat 600 TL; genel gider oranı önceki testlerden olabilir, payın içindedir.
     const telafiIsleme = 600 * (6 * 3) / 60 + 600 * 30 / 60;
     assert.ok(c.telafi !== null && c.telafi.plan !== null && c.plan !== null && c.telafi.plan >= telafiIsleme && c.telafi.plan < c.plan, JSON.stringify(c.telafi));
+  });
+
+  test('PM-36a (4370, kullanıcı 10.12): gelir kalem adedini aşmaz; fazla adet ayrı döner (fiyat yetkisi olmayana da); telafi, rework ve iptal kaleme sayılmaz; iki proje payı oranla', async () => {
+    const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 4370', tur: 'musteri' }))).firma.id;
+    const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {
+      firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
+      satirlar: [{ malzemeNo: await mamulAc(), miktar: '10', birimFiyat: '250', termin: null, aciklama: null }],
+    }));
+    const sp = await tamam<SiparisAyrintisi>(gonder(yonetici, `/siparisler/${taslak.id}/onayla`, { surum: taslak.surum }));
+    const satirId = sp.satirlar[0]!.id;
+    const a = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${sp.id}/ac`, { kod: 'PM.4370A', ad: 'Fazla A' }));
+    const b = await tamam<Proje>(gonder(yonetici, `/projeler/siparisten/${sp.id}/ac`, { kod: 'PM.4370B', ad: 'Fazla B' }));
+    const sh = ortam!.sahip;
+    const emri = async (isEmriId: number) => (await sh.tek<{ id: number }>('SELECT uretim_emri_id AS id FROM uretim_emirleri_is_emri WHERE id = $1', [isEmriId]))!.id;
+    const ok = (projeId: number, islemler: string[] = ['finans.maliyet-oku', FIYAT_ISLEMI]) => vt().tx((db) => projeMaliyeti(db, kullanici(islemler), projeId, SIMDI));
+    // Kalem 10, tek emir 12: gelir 10 x 250, fazla 2.
+    const ilk = await emri((await isEmriAc(a.id, { adet: 12, siparisSatiriId: satirId })).isEmriId);
+    assert.deepEqual([(await ok(a.id)).gelir, (await ok(a.id)).fazlaAdet], [2500, 2]);
+    // Fiyat yetkisi yok: gelir gizli, fazla adet görünür.
+    const siz = await ok(a.id, ['finans.maliyet-oku']);
+    assert.deepEqual([siz.gelir, siz.fazlaAdet], [null, 2]);
+    // Telafi ve rework kaleme sayılmaz; gelire de girmez.
+    const telafi = await emri((await isEmriAc(a.id, { adet: 3, siparisSatiriId: satirId })).isEmriId);
+    await sh.sorgu("UPDATE uretim_emri SET emir_turu = 'telafi', telafi_kaynak_emir_id = $2 WHERE id = $1", [telafi, ilk]);
+    const rework = await emri((await isEmriAc(a.id, { adet: 4, siparisSatiriId: satirId })).isEmriId);
+    await sh.sorgu("UPDATE uretim_emri SET emir_turu = 'rework' WHERE id = $1", [rework]);
+    assert.deepEqual([(await ok(a.id)).gelir, (await ok(a.id)).fazlaAdet], [2500, 2]);
+    // Ters sıra: adet 9'a düşünce fazla kalkar (null), gelir 9 x 250.
+    await sh.sorgu('UPDATE uretim_emri SET adet = 9 WHERE id = $1', [ilk]);
+    assert.deepEqual([(await ok(a.id)).gelir, (await ok(a.id)).fazlaAdet], [2250, null]);
+    // İki proje aynı kalem: 6 + 6 -> paylar 5 + 5 (toplam = kalem); her proje kendi fazlasını görür.
+    await sh.sorgu('UPDATE uretim_emri SET adet = 6 WHERE id = $1', [ilk]);
+    const bEmri = await emri((await isEmriAc(b.id, { adet: 6, siparisSatiriId: satirId })).isEmriId);
+    const [ca, cb] = [await ok(a.id), await ok(b.id)];
+    assert.deepEqual([ca.gelir, cb.gelir, ca.fazlaAdet, cb.fazlaAdet], [1250, 1250, 1, 1]);
+    assert.equal((ca.gelir ?? 0) + (cb.gelir ?? 0), 2500, 'kalemin gelir toplamı kalem tutarını aşmaz');
+    // İptal emir kaleme sayılmaz: B'nin emri iptal, A 6 kalem içinde.
+    await sh.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [bEmri]);
+    assert.deepEqual([(await ok(a.id)).gelir, (await ok(a.id)).fazlaAdet], [1500, null]);
   });
 
   test('4118 a (gerçek PostgreSQL): bütün işi bitmiş projede işçiliğin planı yokken katkı gerçekleşenle dolar ve uyarı çıkmaz; bir kalemin gerçeği bilinmiyorsa katkı yok', async () => {
