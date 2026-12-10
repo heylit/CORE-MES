@@ -5,7 +5,7 @@ import {
   kolEmirNo,
   ACIK_DEGIL, ADIMLI_IPTAL_DURUMU, ADIMLI_IPTAL_KOLLU, DEVIR_TUTARSIZ, FASON_BITTI, FASON_DEGIL, FASON_DISARIDA, FASON_DONUSSUZ, FASON_DONUS_ASIMI, FASON_GIDIS_ASIMI,
   FASON_KAYNAGI_SABIT, FASON_SIRASI_DEGIL, FASON_TERMINSIZ, IS_EMIRSIZ, KAYNAK_BEKLEYENDE, OP_YINELENDI, PLANA_AL_DURUMU, SIRA_YINELENDI,
-  KONTROL_DISI_KAYNAKLI, TERMIN_FASON_DISI, TESLIM_ONCE, acikEmirIhlali, adimliIptalIhlali, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali, gorunenDurum,
+  KONTROL_DISI_KAYNAKLI, KONTROL_DISI_ONCULSUZ, TERMIN_FASON_DISI, TESLIM_ONCE, acikEmirIhlali, adimliIptalIhlali, fasonDonusIhlali, fasonGidisIhlali, fasonTamamIhlali, gorunenDurum,
   guvenliUygula, rotayiEmreCevir, isEmriFarki, oneDusenYeniAdimlar, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, malzemeIhtiyaci, planaAlIhlali, siradakiIsEmri, teslimIhlali,
   BIRLESTIRME_ADIM, BIRLESTIRME_ADIMLAR_FARKLI, BIRLESTIRME_AKRABA_DEGIL, BIRLESTIRME_ALT_PARTILI, BIRLESTIRME_KENDISI, BIRLESTIRME_KOK,
   BIRLESTIRME_TASLAK, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, BOLME_URETILMIS, birlestirmeIhlali, bolmeIhlali, eldekiAdet,
@@ -57,16 +57,33 @@ describe('uretim-emirleri iş emri kuralları', () => {
   });
 
   test('4298: dış kontrol iş emri kaynaksız ve süresizdir; günü isteğe bağlıdır', () => {
-    const dk = (p: Parameters<typeof ie>[0] = {}) => ie({ kontrolDisi: true, kaynakTuru: null, ayarSuresiDk: null, birimSureDk: null, ...p });
-    assert.equal(isEmirleriIhlali([dk({ terminGun: 3 })]), null);
-    assert.equal(isEmirleriIhlali([dk({ terminGun: null })]), null);
-    assert.equal(isEmirleriIhlali([dk({ kaynakTuru: 'makine' })]), KONTROL_DISI_KAYNAKLI);
-    assert.equal(isEmirleriIhlali([dk({ fasonFirmasiz: true })]), KONTROL_DISI_KAYNAKLI);
-    assert.equal(isEmirleriIhlali([dk({ istasyonId: 4 })]), KONTROL_DISI_KAYNAKLI);
+    const fs = ie({ kaynakTuru: 'fason', ayarSuresiDk: null, birimSureDk: null, terminGun: 5 });
+    const dk = (p: Parameters<typeof ie>[0] = {}) => ie({ sira: 2, opNo: 20, kontrolDisi: true, kaynakTuru: null, ayarSuresiDk: null, birimSureDk: null, ...p });
+    const tek = (d: IsEmriGirdisiOzeti) => isEmirleriIhlali([fs, d]);
+    assert.equal(tek(dk({ terminGun: 3 })), null);
+    assert.equal(tek(dk({ terminGun: null })), null);
+    assert.equal(tek(dk({ kaynakTuru: 'makine' })), KONTROL_DISI_KAYNAKLI);
+    assert.equal(tek(dk({ fasonFirmasiz: true })), KONTROL_DISI_KAYNAKLI);
+    assert.equal(tek(dk({ istasyonId: 4 })), KONTROL_DISI_KAYNAKLI);
     assert.equal(isEmirleriIhlali([ie({ istasyonId: 4 })]), null, 'iç adımın istasyonu serbest');
-    assert.equal(isEmirleriIhlali([dk({ birimSureDk: '2' })]), KONTROL_DISI_KAYNAKLI);
-    assert.equal(isEmirleriIhlali([dk({ ayarSuresiDk: '0' })]), KONTROL_DISI_KAYNAKLI);
-    assert.equal(isEmirleriIhlali([dk({ kontrolDisi: false, terminGun: 3 })]), TERMIN_FASON_DISI);
+    assert.equal(tek(dk({ birimSureDk: '2' })), KONTROL_DISI_KAYNAKLI);
+    assert.equal(tek(dk({ ayarSuresiDk: '0' })), KONTROL_DISI_KAYNAKLI);
+    assert.equal(tek(dk({ kontrolDisi: false, terminGun: 3 })), TERMIN_FASON_DISI);
+  });
+
+  test('4298 Risk r1: dış kontrol iş emrinin tek öncülü fason (firmalı ya da firmasız) olmalı', () => {
+    const fs = ie({ kaynakTuru: 'fason', ayarSuresiDk: null, birimSureDk: null, terminGun: 5 });
+    const dk = (p: Parameters<typeof ie>[0] = {}) => ie({ sira: 2, opNo: 20, kontrolDisi: true, kaynakTuru: null, ayarSuresiDk: null, birimSureDk: null, ...p });
+    assert.equal(isEmirleriIhlali([fs, dk()]), null);
+    assert.equal(isEmirleriIhlali([ie({ kaynakTuru: null, fasonFirmasiz: true, ayarSuresiDk: null, birimSureDk: null }), dk()]), null);
+    assert.equal(isEmirleriIhlali([dk({ sira: 1, opNo: 10 })]), KONTROL_DISI_ONCULSUZ);
+    assert.equal(isEmirleriIhlali([ie(), dk()]), KONTROL_DISI_ONCULSUZ);
+    assert.equal(isEmirleriIhlali([fs, dk({ bagimlilik: 'bagimsiz' })]), KONTROL_DISI_ONCULSUZ);
+    // Dallı emir: öncül listesi sıradan önce gelir; iki öncül reddedilir, aradaki başka dal adımı sayılmaz.
+    const b = ie({ sira: 2, opNo: 20 });
+    assert.equal(isEmirleriIhlali([fs, b, dk({ sira: 3, opNo: 30, oncullerOpNo: [10] })]), null);
+    assert.equal(isEmirleriIhlali([fs, b, dk({ sira: 3, opNo: 30, oncullerOpNo: [10, 20] })]), KONTROL_DISI_ONCULSUZ);
+    assert.equal(isEmirleriIhlali([fs, b, dk({ sira: 3, opNo: 30 })]), KONTROL_DISI_ONCULSUZ);
   });
 
   test('teslim başlangıçtan önce olamaz; eşit ya da boş geçer', () => {

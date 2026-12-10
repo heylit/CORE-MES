@@ -826,6 +826,8 @@ export const isEmriSemasi = z.object({
   ekAciklama: z.string().nullable().optional(),
   // 2874: fason adım, firması henüz seçilmedi (kaynak boş). İsteğe bağlı: sunucu her zaman yazar.
   fasonFirmasiz: z.boolean().optional(),
+  // 4298: rotadan gelen dış kontrol adımı (GKK ya da kaynağında muayene; kaynaksız, Kalite kararıyla kapanır). İsteğe bağlı: sunucu her zaman yazar.
+  kontrolDisi: z.boolean().optional(),
   kaynak: isEmriKaynagi.nullable(),
   istasyon: kodluKayit.nullable(),
   ayarSuresiDk: ondalikMetinSemasi.nullable(),

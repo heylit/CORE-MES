@@ -1,8 +1,11 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { KuyrukYazCevabi, MotorYerlesimiCevabi } from '#paylasilan/sozlesme/plan.ts';
-import { emirDugumleri } from '../uretim-emirleri/disari.ts';
+import { emirDugumleri, testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
 import { ileriAn, planTestOrtami } from './plan-ortak.test.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 // 1476-D: çok katmanlı emrin alt düğümü plana kendi ürününün rotasıyla girer; tüketen kök adım alt düğümün son adımı bitmeden başlamaz.
 describe('plan (gerçek PostgreSQL): çok katmanlı emir montaj bağıyla (1476-D)', () => {

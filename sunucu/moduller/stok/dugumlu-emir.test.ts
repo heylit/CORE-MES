@@ -15,6 +15,10 @@ import { emirMalzemeIhtiyaci, uretimEmriAc } from '../uretim-emirleri/disari.ts'
 import type { IsEmriGirdisi } from '../uretim-emirleri/disari.ts';
 import { adimCiktisiCozucusuKaydet, adimStatusu, adimStatusuCozucusuKaydet, emirBirlestiYansit, uretimSayimiYansit } from './servis.ts';
 import * as sorgular from './sorgular.ts';
+import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 // 1476-C: çok katmanlı emirde alt düğümün adımı statüsünü ve çıktısını düğümün malzemesi ve rotadaki op numarasıyla alır; düğümün son
 // adımı alt parçayı verir, tüketen üst adım alt parçayı kök başına adediyle tüketir (1482 a).

@@ -11,7 +11,7 @@ export {
   type GozMalzemesiHam, gozMalzemeleri, haritaStokluMalzemeleri, type GozSilmeEngeli, gozSilmeEngelleri,
 } from './sorgular/depo/sorgular.ts';
 export {
-  bakiyeKilitle, partileriBul, partininBakiyeleri, partininKarantinaBakiyeleri, partilerinRedBakiyeleri, karantinaOncesiKonumu, karantinaDisiKonumlar,
+  bakiyeKilitle, dogrudanSevkMi, partileriBul, partininBakiyeleri, partininKarantinaBakiyeleri, partilerinRedBakiyeleri, karantinaOncesiKonumu, karantinaDisiKonumlar,
   partilerinRedGirisleri, hareketPartileri, type BakiyeAnahtari, bakiyeleriKilitle, bakiyeOku, konumBakiyeleri, malzemeBakiyeleri, serbestBakiyeler,
   gozdekiPartiler, type BakiyeYeni, bakiyeEkle, bakiyeGuncelle, bakiyeSil, konumaGelisYenile, partiBul, lotNoylaParti, lotBakiyeleri, type LotEtiketiHam, malKabulLotEtiketleri,
   partiLotEtiketi, type MalzemeEtiketiHam, type MalzemeEtiketiKaynagi, malzemeEtiketleri, type PartiAnahtari, emirPartisiBul, partiAc, refakatCiktiPartisiBul, refakatCiktiPartisiAc, refakatStokPartileri, partiKaynagi,
@@ -51,7 +51,7 @@ export {
   kodDenetiminiAc, konumAra, rafAra, partiAra, type PartiKaydi, partiKayitAra, type KonumKaydi, konumKayitAra, sayimBekleyenGozler, siparisIrsaliyeleri,
 } from './sorgular/teslim/sorgular.ts';
 export {
-  istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKararBekleyeni, emrinFasonParcalari, alinabilirDonenler, alinmisDonenler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu,
+  istasyondakiEmirBakiyeleri, kabuldekiEmirBakiyeleri, emrinKabuldekiNeti, emrinKararBekleyeni, emrinFasonParcalari, alinabilirDonenler, alinmisDonenler, DONEN_ALINDI, DONEN_GERI, konumFirmasi, konumdakiParcaBakiyeleri, netStatuDonusumleri, konumdanTeslimEdilen, geriAlinmamisUretimGirisleri, firmaKonumu,
   firmaKonumuAc, firmadakiEmirler, emrinSevkBakiyeleri, geriAlinmamisSevkHareketleri, malzemeninSevkBakiyeleri, geriAlinmamisEmirsizSevkHareketleri, uretimGirdiKaynaklari, gozdekiKullanilamazKalite,
   konumKaliteToplamlari, kaliteBekleyenIstasyonKonumu, kaliteBakiyeleri, emrinIstasyonEksileri, emrinIstasyonArtilari, emrinKonumdakiNeti, emrinStatuCevirmeleri, geriAlinmamisSarflar, emrinStatusuzSarfi, emrinHavuzAkisi,
   geriAlinmamisHurdaCikislari, type RezerveSatiri, rezerveKilidi, rezerveArtir, rezerveAzalt, eksiliStatuAyrilani, rezerveler, tumRezerveler, statuToplami, emrinRezerveleriniSil,

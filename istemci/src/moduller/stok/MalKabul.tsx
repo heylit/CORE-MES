@@ -5,7 +5,7 @@ import type {
   AcikSiparisSatiri, AcikSiparisSatirlariCevabi, AmbalajTuru, DepoSevkSatiri, EmirTamamlamaCevabi, FasonIsleriCevabi, GozOnerisiCevabi, KonumAyrintiCevabi, KonumlarCevabi, MalKabulCevabi, MalKabulGovdesi, MalKabullerCevabi, MalKabulOzeti, MalzemeAyrintiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
-  Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Tablo, useTelefon, ZorunluNotu, type Sutun,
+  Dugme, DurumKutusu, FormBolumu, FormHucre, FormIzgara, Girdi, IsaretKutusu, Kart, OnayPenceresi, Rozet, SabitEylem, Secim, Sekmeler, Tablo, useTelefon, ZorunluNotu, type Sutun,
 } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useGonderimKilidi } from '../../ortak/veri/korumali-komut.ts';
@@ -49,6 +49,8 @@ interface Satir {
   fasonIsEmriId: string; fasonIsEtiketi: string;
   // 3708: rotadaki kontrol türüne göre dönüş yolu ('' işe bağlı değil); eski taslakta yok.
   donusYolu?: '' | 'gkk' | 'adet-hasar' | 'aktarim'; hasarAdet?: string; sonrakiFirma?: string;
+  // 4298 (madde 9): yeni kontrol modelli emirde dönüş sonraki firmaya doğrudan sevk edilebilir ('' edilemez); eski taslakta yok.
+  yeniKontrol?: boolean; dogrudanSevkFirmasi?: string; dogrudanSevk?: boolean;
   // Dış operasyonlardan gelişte (2426) kutunun işleri yüklenince seçilecek iş ('' yok).
   bekleyenFasonIsi: string;
   // 3990: hizmet sipariş satırının fason iş emri ('' yok; eski taslakta yok). Doluysa iş kutu beklemeden emriyle okunur ve seçilir:
@@ -159,8 +161,18 @@ function HasarAdedi({ s, degistir }: { s: Satir; degistir: (d: Partial<Satir>) =
   return (
     <>
       <Girdi etiket="Hasarlı adet" inputMode="numeric" value={s.hasarAdet ?? ''} onChange={(e) => degistir({ hasarAdet: e.target.value })} aria-invalid={fazla || undefined}
-        ipucu={fazla ? HASAR_FAZLA : 'Firmada kaynağında muayene yapıldı: parça karantinasız Kabul konumuna girer; hasarlı adet firmadan düşülür.'} />
+        ipucu={fazla ? HASAR_FAZLA : s.yeniKontrol ? 'Parça karantinasız Kabul konumuna girer; hasarlı adet firmadan düşülür.' : 'Firmada kaynağında muayene yapıldı: parça karantinasız Kabul konumuna girer; hasarlı adet firmadan düşülür.'} />
     </>
+  );
+}
+
+// 4298 (madde 9): parça firmadan sonraki firmaya gider; kayıtta TMI'ye girer ve aynı komutta sonraki firmaya çıkar (depoya gelmez).
+function DogrudanSevk({ s, degistir }: { s: Satir; degistir: (d: Partial<Satir>) => void }) {
+  return (
+    <div className="tc-stok-tam">
+      <IsaretKutusu etiket={`Doğrudan sonraki firmaya (${s.dogrudanSevkFirmasi ?? ''})`} checked={s.dogrudanSevk === true} onChange={(e) => degistir({ dogrudanSevk: e.target.checked })} />
+      {s.dogrudanSevk && <p className="tc-stok-bilgi" role="status"><span>Parça depoya gelmez: kayıtta Kabul konumuna girer ve aynı anda <strong>{s.dogrudanSevkFirmasi}</strong> firmasına gönderilir.</span></p>}
+    </div>
   );
 }
 
@@ -205,10 +217,10 @@ function FasonDonusu({ s, degistir }: { s: Satir; degistir: (d: Partial<Satir>) 
   });
   const isSec = (v: string): void => {
     const x = (isler.data?.isler ?? []).find((i) => String(i.isEmriId) === v);
-    if (!x) { degistir({ fasonIsEmriId: '', fasonIsEtiketi: '', donusYolu: '', sonrakiFirma: '', hasarAdet: '', kart: s.islenen?.no ?? '', ...(s.elleMiktar ? {} : { miktar: '' }) }); return; }
+    if (!x) { degistir({ fasonIsEmriId: '', fasonIsEtiketi: '', donusYolu: '', sonrakiFirma: '', yeniKontrol: false, dogrudanSevkFirmasi: '', dogrudanSevk: false, hasarAdet: '', kart: s.islenen?.no ?? '', ...(s.elleMiktar ? {} : { miktar: '' }) }); return; }
     const kart = `${x.donenKart.kod ?? `#${x.donenKart.malzemeId}`}${x.donenKart.ad ? ` · ${x.donenKart.ad}` : ''}`;
     degistir({
-      fasonIsEmriId: v, donusYolu: x.donusYolu, sonrakiFirma: x.sonrakiFirma ?? '', hasarAdet: '', konumId: '', kart: String(x.donenKart.malzemeId), miktar: fasonOnerilenAdet(x), elleMiktar: false, gidenKart: '', gidenMiktar: '', gidenParti: '', ambalajTur: '', tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '', sertifikaOzet: '', sertifikaAdi: '',
+      fasonIsEmriId: v, donusYolu: x.donusYolu, sonrakiFirma: x.sonrakiFirma ?? '', yeniKontrol: x.kontrolModeli === 'rota', dogrudanSevkFirmasi: x.dogrudanSevkFirmasi ?? '', dogrudanSevk: false, hasarAdet: '', konumId: '', kart: String(x.donenKart.malzemeId), miktar: fasonOnerilenAdet(x), elleMiktar: false, gidenKart: '', gidenMiktar: '', gidenParti: '', ambalajTur: '', tedarikciPartiNo: '', dokumNo: '', sertifikaNo: '', sertifikaOzet: '', sertifikaAdi: '',
       fasonIsEtiketi: `${kart}${x.statulu ? ` (OP ${x.opNo} statüsünde)` : ''}`,
     });
   };
@@ -390,6 +402,7 @@ function SatirGirdisi({ s, no, konumlar, degistir, sil }: { s: Satir; no: number
       ) : s.fasonIsEmriId ? <>
       <Girdi etiket="Dönen adet" inputMode="numeric" value={s.miktar} onChange={(e) => degistir({ miktar: e.target.value, elleMiktar: true })} required ipucu={s.donusYolu === 'adet-hasar' ? 'Öneri firmada kalandır; saydığını yaz.' : 'Öneri firmada kalandır; saydığını yaz. Sağlam ve hatalıyı GKK ayırır.'} />
       {s.donusYolu === 'adet-hasar' ? <HasarAdedi s={s} degistir={degistir} /> : <KarantinaKonumu s={s} degistir={degistir} />}
+      {s.dogrudanSevkFirmasi ? <DogrudanSevk s={s} degistir={degistir} /> : null}
       </> : <>
       <MalzemeSecici etiket={s.hizmetKarti ? 'Dönen malzeme' : 'Malzeme'} deger={s.kart} degistir={(kart) => degistir({ kart })} />
       <AmbalajSecimi s={s} degistir={degistir} />
@@ -433,7 +446,7 @@ export function satirGovdesi(s: Satir): MalKabulGovdesi['satirlar'][number] {
 function satirGirdisi(s: Satir): MalKabulGovdesi['satirlar'][number] {
   if (s.hizmetKarti && s.donus === 'hizmet') return { malzemeId: Number(s.hizmetKarti), miktar: miktarGirdisi(s.miktar), siparisSatirId: Number(s.siparisSatirId) };
   if (s.hizmetKarti && s.fasonIsEmriId) {
-    return { malzemeId: Number(s.kart), miktar: miktarGirdisi(s.miktar), ...(s.konumId ? { konumId: Number(s.konumId) } : {}), parti: null, siparisSatirId: Number(s.siparisSatirId), fasonIsi: { isEmriId: Number(s.fasonIsEmriId), ...(s.donusYolu === 'adet-hasar' && Number(s.hasarAdet) > 0 ? { hasarAdet: Number(s.hasarAdet) } : {}) }, ambalaj: null };
+    return { malzemeId: Number(s.kart), miktar: miktarGirdisi(s.miktar), ...(s.konumId ? { konumId: Number(s.konumId) } : {}), parti: null, siparisSatirId: Number(s.siparisSatirId), fasonIsi: { isEmriId: Number(s.fasonIsEmriId), ...(s.donusYolu === 'adet-hasar' && Number(s.hasarAdet) > 0 ? { hasarAdet: Number(s.hasarAdet) } : {}), ...(s.dogrudanSevk && s.dogrudanSevkFirmasi ? { dogrudanSevk: true } : {}) }, ambalaj: null };
   }
   const fason = s.hizmetKarti ? { fason: { malzemeId: Number(s.gidenKart), konumId: Number(s.fasonKonumId), ...(s.gidenMiktar ? { miktar: miktarGirdisi(s.gidenMiktar) } : {}),
     ...(s.gidenParti ? { partiId: s.gidenParti === 'yok' ? null : Number(s.gidenParti) } : {}) } } : {};

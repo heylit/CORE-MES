@@ -2,7 +2,8 @@ import { bildirimGonder } from '../bildirim/disari.ts';
 import { istasyonAdlari, istasyondakiKisiler } from '../istasyonlar/disari.ts';
 import { projeNo } from '../projeler/disari.ts';
 import { adimBittiDinle, emirBittiDinle, fasonHareketiDinle } from './emir-olaylari.ts';
-import { fasonMu, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
+import { kymTipiId } from './is-emri-servis.ts';
+import { disKontrolArdili, fasonMu, muayeneAdimiMi, otomatikMuayeneMi, siradakiIsEmri } from './kurallar.ts';
 import * as s from './sorgular.ts';
 
 // 3596: gerçekleşen iş olayları Bildirim Merkezi'ne. Olaylar varsayılan kapalıdır (3478-2 a); açılınca bitiren kişi kendisi almaz.
@@ -51,9 +52,13 @@ fasonHareketiDinle(async (db, olay) => {
   const h = await s.fasonHareketiBul(db, olay.hareketId);
   if (h === null || h.yon !== 'gidis') return;
   const fason = await s.isEmriBul(db, h.isEmriId);
-  if (fason === null || fason.kontrolTuru !== 'kaynakta') return;
+  if (fason === null) return;
   const adimlar = await s.isEmirleriGetir(db, [fason.uretimEmriId]);
-  const muayene = adimlar.filter((a) => a.sira > fason.sira && otomatikMuayeneMi(a)).sort((a, b) => a.sira - b.sira)[0];
+  // 4298: rotadaki dış muayene adımı (tek öncülü bu fason) eski kontrol türünden bağımsız görevdir.
+  const dis = disKontrolArdili(adimlar, fason);
+  const muayene = dis !== undefined
+    ? (muayeneAdimiMi(dis, await kymTipiId(db)) ? dis : undefined)
+    : fason.kontrolTuru === 'kaynakta' ? adimlar.filter((a) => a.sira > fason.sira && otomatikMuayeneMi(a)).sort((a, b) => a.sira - b.sira)[0] : undefined;
   const emir = await s.ustEmirBul(db, fason.uretimEmriId);
   if (muayene === undefined || muayene.durum === 'tamam' || emir === null) return;
   await bildirimGonder(db, {

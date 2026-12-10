@@ -9,6 +9,10 @@ import { uretimEmriAc } from './disari.ts';
 import type { IsEmriGirdisi } from './disari.ts';
 import { adimliAyrinti, fasonGidis, planlanacakIsEmirleri } from './is-emri-servis.ts';
 import { OTOMATIK_GKK, OTOMATIK_GKK_ADI } from './kurallar.ts';
+import { testAcilisKontrolModeli } from './disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 // 1208 ve 1225: fason adımının arkasında GKK yoksa emre otomatik GKK girer; kalite istasyonu yoksa girmez; plana girmez.
 describe('uretim-emirleri otomatik GKK (1205, 1208; gerçek PostgreSQL)', () => {

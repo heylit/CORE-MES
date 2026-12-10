@@ -105,6 +105,24 @@ describe('Emirde iç ve dış üretim', () => {
     expect(screen.getByText(uyari)).toBeTruthy();
   });
 
+  it('4298: rotadan gelen dış kontrol adımı tipiyle etiketlenir, yeri "Dış kontrol" ve bekleme günüyle görünür, emirde yeri değişmez', async () => {
+    const dis = (opNo: number, kod: string, terminGun: number | null) => adim(opNo, {
+      ad: `Kontrol ${opNo}`, kontrolDisi: true, tip: { id: kod === 'GKK' ? 9 : 10, ad: 'Kalite', kod }, kaynak: null, istasyon: null, ayarSuresiDk: null, birimSureDk: null, terminGun,
+    });
+    sunucuKur(YAZAR, yollar([adim(10), FASONDA, dis(30, 'GKK', 2), dis(40, 'KYM', null)]));
+    ac(ev, '/ev/3');
+    const tablo = await screen.findByRole('table', { name: 'Operasyon adımları' });
+    const gkk = within(tablo).getByText('Dış kontrol · GKK').closest('tr')!;
+    expect(within(gkk).getByText("Kalite Merkezi'nden kapanır")).toBeTruthy();
+    expect(within(gkk).getByText('Dış kontrol')).toBeTruthy();
+    expect(within(gkk).getByText(/bekleme 2 gün/)).toBeTruthy();
+    expect(within(gkk).getByText('Dış kontrol; yeri rotadan gelir.')).toBeTruthy();
+    expect(within(gkk).queryByRole('button')).toBeNull();
+    const kym = within(tablo).getByText('Dış kontrol · muayene').closest('tr')!;
+    expect(within(kym).queryByText(/bekleme/)).toBeNull();
+    expect(within(tablo).getAllByText('İç üretim')).toHaveLength(1);
+  });
+
   it('fasondaki adım firmasıyla görünür ve içeri alınır; son değişikliği yapan kişi görünür', async () => {
     const istekler = sunucuKur(YAZAR, yollar([adim(10), { ...FASONDA, uretimYeriDegisimi: { yer: 'fason', kisi: { id: 7, ad: 'Deneme Planlamaci' }, zaman: '2026-10-07T08:00:00+00:00' } }], {
       'POST /adimli-emirler/3/uretim-yeri': () => json(200, { emir: ayrinti([adim(10), adim(20)]) }),

@@ -1605,17 +1605,21 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(await alan([yeniAdim(), disKontrol({ operasyonTipiId: tip('TRN') })]), 'adimlar.1.kontrolDisi');
     // Test 3: gün boş kabul; istasyonlu GKK iç adımı bugünkü gibi kaydedilir (işaretsiz, günsüz).
     const icGkk = yeniAdim({ ad: 'Giriş kontrol', operasyonTipiId: tip('GKK'), kaynak: { tur: 'istasyon', id: istasyonA }, bilesenler: [] });
-    const k = await kaydet(id, 1, [yeniAdim(), fason, disKontrol({ terminGun: null, operasyonTipiId: tip('KYM') }), icGkk, disKontrol()]);
+    // Risk r1: dış kontrolün tek öncülü fason olmalı; öncülü iç adım ya da bağımsız (öncülsüz) dış kontrol reddedilir.
+    const fason2 = yeniAdim({ ad: 'Boya', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 4, bilesenler: [] });
+    assert.equal(await alan([yeniAdim(), icGkk, disKontrol()]), 'adimlar.2.kontrolDisi');
+    assert.equal(await alan([yeniAdim(), fason, disKontrol({ bagimlilik: 'bagimsiz' })]), 'adimlar.2.kontrolDisi');
+    const k = await kaydet(id, 1, [yeniAdim(), fason, disKontrol({ terminGun: null, operasyonTipiId: tip('KYM') }), fason2, icGkk]);
     assert.equal(k.statusCode, 200, k.body);
     const a = await ayrinti(id);
     assert.deepEqual(a.adimlar.map((x) => [x.kontrolDisi, x.kaynak?.tur ?? null, x.terminGun]),
-      [[false, 'makine', null], [false, 'fason', 5], [true, null, null], [false, 'istasyon', null], [true, null, 2]]);
+      [[false, 'makine', null], [false, 'fason', 5], [true, null, null], [false, 'fason', 4], [false, 'istasyon', null]]);
     // Test 5: alanı göndermeyen ekran (ayrıntıdan kurulan gövde) bayrağı ve eski kontrol türünü silmez.
     const k2 = await kaydet(id, k.json<KomutCevabi>().surum, a.adimlar.map(govdeye));
     assert.equal(k2.statusCode, 200, k2.body);
     const satirlar = await vt().tx((db) => db.sorgu<{ d: boolean; t: string; g: number | null }>(
       'SELECT kontrol_disi AS d, kontrol_turu AS t, termin_gun AS g FROM rota_adimi WHERE revizyon_id = $1 ORDER BY sira', [id]));
-    assert.deepEqual(satirlar.map((x) => [x.d, x.t, x.g]), [[false, 'gkk', null], [false, 'kaynakta', 5], [true, 'gkk', null], [false, 'gkk', null], [true, 'gkk', 2]]);
+    assert.deepEqual(satirlar.map((x) => [x.d, x.t, x.g]), [[false, 'gkk', null], [false, 'kaynakta', 5], [true, 'gkk', null], [false, 'gkk', 4], [false, 'gkk', null]]);
     // Test 25: onaylı rotadan emre kopya açılır, bayrak ve gün emirde; revizyon kopyasında bayrak kalır.
     const g = await komut(id, 'onaya-gonder', { surum: k2.json<KomutCevabi>().surum }, c.planlama);
     assert.equal(g.statusCode, 200, g.body);
@@ -1624,7 +1628,7 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     // 4298 D1b: patlatma önizlemesinde dış kontrol adımının yeri "Dış kontrol"dür (eksik yer gibi boş değil), ayrıntı bayrağı taşır.
     const po = await tamam<PatlatmaOnizlemeCevabi>(c.planlama, 'GET', `/rota/revizyonlar/${id}/patlatma-onizleme`);
     assert.deepEqual(po.dugumler[0]!.adimlar.map((x) => [x.ayrinti?.kontrolDisi, x.yer === 'Dış kontrol']),
-      [[false, false], [false, false], [true, true], [false, false], [true, true]]);
+      [[false, false], [false, false], [true, true], [false, false], [false, false]]);
     const emirAdimlari = (emir: number) => vt().tx((db) => db.sorgu<{ d: boolean; g: number | null; k: number }>(
       `SELECT kontrol_disi AS d, termin_gun AS g, num_nonnulls(makine_id, kisi_id, istasyon_id, fason_firma_id) AS k
          FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira`, [emir]));
@@ -1634,15 +1638,15 @@ describe('rotalar (gerçek PostgreSQL)', () => {
       assert.equal(e.statusCode, 200, e.body);
       emirler.push(e.json<{ uretimEmriId: number }>().uretimEmriId);
       const ie = await emirAdimlari(emirler.at(-1)!);
-      assert.deepEqual(ie.map((x) => [x.d, x.g]), [[false, null], [false, 5], [true, null], [false, null], [true, 2]]);
-      assert.deepEqual(ie.filter((x) => x.d).map((x) => x.k), [0, 0]);
+      assert.deepEqual(ie.map((x) => [x.d, x.g]), [[false, null], [false, 5], [true, null], [false, 4], [false, null]]);
+      assert.deepEqual(ie.filter((x) => x.d).map((x) => x.k), [0]);
     }
     const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
     const ba = await ayrinti(b);
-    assert.deepEqual(ba.adimlar.map((x) => [x.kontrolDisi, x.terminGun]), [[false, null], [false, 5], [true, null], [false, null], [true, 2]]);
+    assert.deepEqual(ba.adimlar.map((x) => [x.kontrolDisi, x.terminGun]), [[false, null], [false, 5], [true, null], [false, 4], [false, null]]);
     // Bekleyen emre yeni revizyon uygulanınca iç adımdan dış kontrole dönen iş emri bayrağını alır ve değişiklik listesinde görünür.
     const govde = ba.adimlar.map(govdeye);
-    govde[3] = { ...govde[3]!, kaynak: null, ayarSuresiDk: null, birimSureDk: null, kontrolDisi: true, terminGun: 1 };
+    govde[4] = { ...govde[4]!, kaynak: null, ayarSuresiDk: null, birimSureDk: null, kontrolDisi: true, terminGun: 1 };
     const bk = await kaydet(b, 1, govde);
     assert.equal(bk.statusCode, 200, bk.body);
     const bg = await komut(b, 'onaya-gonder', { surum: bk.json<KomutCevabi>().surum }, c.planlama);
@@ -1652,7 +1656,7 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.equal(u.statusCode, 200, u.body);
     assert.match(JSON.stringify(u.json()), /dış kontrol/);
     const sonra = await emirAdimlari(emirler[0]!);
-    assert.deepEqual(sonra.map((x) => [x.d, x.g, x.k]), [[false, null, 2], [false, 5, 0], [true, null, 0], [true, 1, 0], [true, 2, 0]]);
+    assert.deepEqual(sonra.map((x) => [x.d, x.g, x.k]), [[false, null, 2], [false, 5, 0], [true, null, 0], [false, 4, 0], [true, 1, 0]]);
   });
 
   test('RT-82 (2681, 2682 a, 2874): firması seçilmemiş fason adım kaydedilir, onaya gider, revizyonla kopyalanır ve emre firmasız gelir', async () => {

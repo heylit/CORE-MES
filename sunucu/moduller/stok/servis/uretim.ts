@@ -2076,7 +2076,11 @@ async function donenParcayiAl(db: Db, kisiId: number, d: {
   // 3888 a: yalnız GKK'nın kabule bıraktığı fason dönüşü alınır (anahtar başına, alınmış olan düşülür); kabuldeki başka parça kalır.
   // 4335: üste birleşmiş kolun fason dönüşü (kabulde kolun partisinde) üstün son adımında emrinki gibi alınır; yoksa yeniden girer (çift sayım).
   const emirler = [d.uretimEmriId, ...await emrinBirlesmisKollari(db, d.uretimEmriId)];
-  const alinabilir = new Map((await sorgular.alinabilirDonenler(db, d.malzemeId, emirler)).map((x) => [donenAnahtari(x), binde(x.miktar)]));
+  // 4298 (D4 h, Risk k2): 'rota' emirde dönüş GKK'sız da kabule girer; alınabilir, emrin kabule net girişidir (giren eksi çıkan, son adımın
+  // aldığı ve geri taşıdığı dahil). Eski emirde bugünkü kural (yalnız GKK kararının kabule bıraktığı).
+  const rota = (await uretimEmriOzeti(db, d.uretimEmriId))?.kontrolModeli === 'rota';
+  const alinabilir = new Map((rota ? await sorgular.emrinKabuldekiNeti(db, d.malzemeId, emirler) : await sorgular.alinabilirDonenler(db, d.malzemeId, emirler))
+    .map((x) => [donenAnahtari(x), binde(x.miktar)]));
   const aciklama = `${d.aciklama}${sorgular.DONEN_ALINDI}`;
   for (const b of await sorgular.kabuldekiEmirBakiyeleri(db, d.malzemeId, emirler)) {
     if (kalan === 0n) break;
@@ -2105,7 +2109,7 @@ async function donenParcayiAl(db: Db, kisiId: number, d: {
   }
   return d.miktar - kalan;
 }
-const donenAnahtari = (x: { konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu }): string =>
+const donenAnahtari = (x: { konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }): string =>
   `${String(x.konumId)}|${String(x.partiId)}|${String(x.statuId)}|${x.kaliteDurumu}`;
 
 // 3888 a: son adım sayımı geri alınınca (eksi fark) kabulden alınan fason dönüşü önce kabule geri taşınır: istasyonda adımın statüsü ve

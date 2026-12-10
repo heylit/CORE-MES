@@ -87,6 +87,7 @@ export function uretimEmirleriBaglari(): Bag[] {
     bag('rota yürürlük anı -> parça revizyonu uyarısı', uretimEmirleri.rotaYururlukCozucusuKaydet, rotaRevizyonYururlukleri),
     bag('aparat (rota adımı, stok) -> hazırlık uyarısı', uretimEmirleri.aparatHazirlikCozucusu, (db: Db, idler: readonly number[]) => isEmriAparatHazirliklari(db, idler, stok.malzemeStokDurumlari)),
     bag('açık tedarik (satın alma) -> adım durumu', uretimEmirleri.adimTedarikCozucusu, emirTedarikDurumlari),
+    bag('istasyonda parça (stok) -> rota uygulama, dış kontrol', uretimEmirleri.istasyondaParcaOkuyucusu, stok.istasyondaParcaOlanAdimlar),
     bag('ölçü aleti (rota adımı, kalibrasyon) -> hazırlık uyarısı', uretimEmirleri.olcuAletiHazirlikCozucusu, isEmriOlcuAletiHazirliklari),
     bag('girdi stoğu -> hazırlık uyarısı', uretimEmirleri.malzemeHazirlikCozucusu, stok.isEmriMalzemeHazirliklari),
     bag('takım ömrü -> hazırlık uyarısı', uretimEmirleri.takimHazirlikCozucusu, cncKurulum.isEmriTakimHazirliklari),

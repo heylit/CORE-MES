@@ -51,9 +51,9 @@ describe('uretim-emirleri: örnek veri (gerçek PostgreSQL)', () => {
     assert.deepEqual([mil.durum, mil.adet, mil.isEmirleri.map((i) => [i.durum, i.saglamAdet])], ['bitti', 20, [['tamam', 20], ['tamam', 20]]]);
     const flans = await emri('flans');
     assert.equal(flans.durum, 'basladi');
-    assert.deepEqual(flans.isEmirleri.map((i) => i.durum), ['tamam', 'calisiyor', 'bekliyor', 'bekliyor', 'bekliyor']);
+    assert.deepEqual(flans.isEmirleri.map((i) => i.durum), ['tamam', 'calisiyor', 'bekliyor', 'bekliyor']);
     assert.equal(flans.isEmirleri[2]?.fason !== null, true, 'Flanş ısıl işlem adımı fason');
-    assert.equal(flans.isEmirleri[3]?.ad, OTOMATIK_GKK_ADI, '1208: fason arkasına otomatik GKK girer (örnek veride kalite istasyonu var)');
+    assert.ok(!flans.isEmirleri.some((i) => i.ad === OTOMATIK_GKK_ADI), '4298: yeni emir rota modelinde; fason arkasına kendiliğinden GKK girmez');
     const burc = await emri('burc');
     assert.deepEqual([burc.durum, burc.adet, burc.isEmirleri.length], ['planli', 30, 2]);
     assert.ok([mil, flans, burc].every((e) => e.kaynakRotaRevizyonId !== null));

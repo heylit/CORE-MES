@@ -18,6 +18,28 @@ export const istasyondakiEmirBakiyeleri = (db: Db, konumId: number, malzemeId: n
        FROM stok_bakiye b JOIN stok_parti p ON p.id = b.parti_id
       WHERE b.konum_id = $1 AND b.malzeme_id = $2 AND p.uretim_emri_id = ANY($3::int[]) AND b.miktar > 0
       ORDER BY b.ilk_giris, b.parti_id`, [konumId, malzemeId, [emirler].flat()]);
+// 4298 (D4, Risk k1/k2): emrin hareketleriyle kabul konumlarına (konum verilirse yalnız o konuma) net giren (giren eksi çıkan) kullanılabilir
+// parça, konum, parti, statü ve kalite başına. Geri alınan hareket ve geri alma satırı sayılmaz. Hareketin emri esastır: aynı kabulde aynı
+// kart ve statüdeki başka emrin parçası (emir partili olmayan tedarikçi partisi dahil) buraya girmez. statuId verilmezse bütün statüler.
+export const emrinKabuldekiNeti = (
+  db: Db, malzemeId: number, emirler: readonly number[], secim: { statuId?: number | null; konumId?: number } = {},
+): Promise<{ konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string }[]> =>
+  db.sorgu(
+    `WITH h AS (
+       SELECT h.hedef_konum_id AS konum, h.parti_id AS parti, h.hedef_statu_id AS statu, h.hedef_kalite_durumu AS kalite, h.miktar AS m
+         FROM stok_hareketi h JOIN stok_konum k ON k.id = h.hedef_konum_id
+        WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND (CASE WHEN $5::int IS NULL THEN k.tur = 'kabul' ELSE k.id = $5 END)
+          AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+       UNION ALL
+       SELECT h.kaynak_konum_id, h.parti_id, h.kaynak_statu_id, h.kaynak_kalite_durumu, -h.miktar
+         FROM stok_hareketi h JOIN stok_konum k ON k.id = h.kaynak_konum_id
+        WHERE h.uretim_emri_id = ANY($2::int[]) AND h.malzeme_id = $1 AND (CASE WHEN $5::int IS NULL THEN k.tur = 'kabul' ELSE k.id = $5 END)
+          AND h.geri_alinan_id IS NULL AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
+     )
+     SELECT konum AS "konumId", parti AS "partiId", statu AS "statuId", kalite AS "kaliteDurumu", sum(m)::text AS miktar
+       FROM h WHERE kalite IN ('serbest', 'sartli') AND ($3::boolean OR statu IS NOT DISTINCT FROM $4::int)
+      GROUP BY 1, 2, 3, 4 HAVING sum(m) > 0 ORDER BY 1, 2`,
+    [malzemeId, emirler, secim.statuId === undefined, secim.statuId ?? null, secim.konumId ?? null]);
 // 3871 a: emrin partisinden kabul konumunda kullanılabilir (serbest, şartlı) parça; girdisiz rotada fason dönüşü GKK'dan buraya düşer.
 // En eski önce; yoldaki teslime ayrılan ayrıca döner.
 export const kabuldekiEmirBakiyeleri = (db: Db, malzemeId: number, emirler: readonly number[]): Promise<{ konumId: number; partiId: number; statuId: number | null; kaliteDurumu: KaliteDurumu; miktar: string; ayrilan: string }[]> =>

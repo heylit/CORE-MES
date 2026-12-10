@@ -454,6 +454,16 @@ export function acikKontrolAdimlari(db: Db, ekAciklama: string): Promise<{ id: n
   );
 }
 
+// 4298: rotadan gelen açık dış kontrol adımları (tipe göre: GKK ya da KYM).
+export function acikDisKontrolAdimlari(db: Db, operasyonTipiId: number): Promise<{ id: number; uretimEmriId: number }[]> {
+  return db.sorgu(
+    `SELECT i.id, i.uretim_emri_id AS "uretimEmriId" FROM uretim_emirleri_is_emri i JOIN uretim_emri e ON e.id = i.uretim_emri_id
+      WHERE NOT e.arsiv AND e.durum IN ('planli', 'basladi') AND i.kontrol_disi AND i.operasyon_tipi_id = $1 AND i.durum <> 'tamam'
+      ORDER BY i.uretim_emri_id, i.sira`,
+    [operasyonTipiId],
+  );
+}
+
 export function isEmriBitir(db: Db, id: number, saglamAdet: number, an: string): Promise<unknown> {
   return db.sorgu(
     `UPDATE uretim_emirleri_is_emri SET durum = 'tamam', bitis = $3::timestamptz, saglam_adet = $2, surum = surum + 1

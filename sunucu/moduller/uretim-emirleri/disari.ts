@@ -510,6 +510,8 @@ export type { AdimOnculu, OnculTuru, OnculluAdim } from './kurallar.ts';
 // "Emirlere uygula" çağıranı okuduğu emrin sürümünü verir (surum): kilit altında denetlenir, arada değişen emir ESKI_SURUM ile reddedilir.
 export const uretimEmriAc = isEmri.uretimEmriAc;
 export const isEmirleriniYenile = isEmri.isEmirleriniYenile;
+// 4298 (Risk n2): stok, istasyonunda parçası olan adımları söyler; o adım dış kontrole çevrilmez.
+export const istasyondaParcaOkuyucusu = (o: isEmri.IstasyondaParcaOkuyucusu | null): void => { isEmri.istasyondaParcaOkuyucusuKaydet(o); };
 export const adimliEmirListesi = isEmri.adimliListe;
 export const adimliEmirAyrintisi = isEmri.adimliAyrinti;
 // Reçete ve Rota'nın emir ilerlemesi (kart #1185): iş emirlerinin durumu ve sağlam adedi; arşivdeki eski (adımsız) emir yoktur.
@@ -623,9 +625,14 @@ export const fasonDonusuKaydet = isEmri.fasonDonusuKaydet;
 // 3708: kaynağında muayene ve kontrolsüz geçişte fason adımını sonraki firmaya aktarım kaydıyla kapatır (stok hareketi yok).
 export const fasonAktarimiKaydet = isEmri.fasonAktarimiKaydet;
 export const fasonYoluOku = isEmri.fasonYoluOku;
+// 4298: geçiş öncesi (eski kontrol modelli) emri kuran testler içindir; uygulama kodu çağırmaz.
+export const testAcilisKontrolModeli = isEmri.testAcilisKontrolModeli;
 export type { FasonYolu } from '#paylasilan/fason-kontrol.ts';
 // Sevkiyat Tüm işler (960): depo çıkışı fason gidişini emre yazar (aynı transaction); yetki denetlemez, çağıran korur.
 export const fasonGidisYaz = isEmri.fasonGidisYaz;
+// 4298 (D4 f): doğrudan sevk (mal kabul girişi + sonraki firmaya gidiş, tek işlem); yetki denetlemez, çağıran korur.
+export const dogrudanSevkHedefi = isEmri.dogrudanSevkHedefi;
+export const fasonGidisiDogrudan = isEmri.fasonGidisiDogrudan;
 // 3809: otomatik kontrol adımları Kalite Merkezi'nin kararıyla yürür. Fason GKK kararı (stok yazdıktan sonra) GKK adımına sağlam ekler, bekleyen
 // kalmayınca adımı kapatır; kaynağında muayene onayı belge kapısından geçer ve 3708 kuralıyla adımı kapatır. Listeler Kalite Merkezi'nin
 // Giriş kontrolü ekranı içindir. Çağıranın transaction'ında yürür; fasonGkkKarariniIsle yetki denetlemez (çağıran korur).

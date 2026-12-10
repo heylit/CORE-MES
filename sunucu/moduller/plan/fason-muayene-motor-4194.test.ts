@@ -2,6 +2,10 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { OnizlemeCevabi, SenaryolarCevabi } from '#paylasilan/sozlesme/plan.ts';
 import { planTestOrtami } from './plan-ortak.test.ts';
+import { testAcilisKontrolModeli } from '../uretim-emirleri/disari.ts';
+
+// 4298: bu dosya geçiş öncesi (eski kontrol modelli) emrin davranışını sınar; yeni emir 'rota' açılır.
+testAcilisKontrolModeli('eski');
 
 // 4194 a: rotadaki fason adımda kaynağında muayene seçiliyse sunucu motoru fasonun termininden sonra muayene süresi kadar da bekletir
 // (muayene plana iş olarak girmez, kapasite aranmaz). Motor rotadaki fasonun süresini kendisi bilir; ona yalnız muayene payı gider.

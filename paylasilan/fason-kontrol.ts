@@ -76,3 +76,14 @@ export function fasonYolu(kontrol: FasonKontrol, sonrakiFason: boolean): FasonYo
   }
   return { konanAdim: null, dogrudanSonrakiFirmaya: true, kapanis: 'aktarim', malKabul: 'yok', donusPayi: false };
 }
+
+// 4298: 'rota' emirde kontrol rotadaki dış kontrol adımıdır; fason dönüşü her zaman TMI'ye giriştir (aktarım ve kendiliğinden adım yok).
+// Ardıl GKK ise giriş kalite kararı bekler; kaynağında muayene ya da kontrolsüzde yalnız adet ve hasar kontrolüyle serbest girer.
+export function fasonYoluRota(ardil: 'gkk' | 'kaynakta' | null): FasonYolu {
+  return { konanAdim: null, dogrudanSonrakiFirmaya: false, kapanis: 'donus', malKabul: ardil === 'gkk' ? 'gkk' : 'adet-hasar', donusPayi: true };
+}
+
+// 4298 madde 7: rotanın eski kontrol türü seçimi 'rota' emirde okunmaz; arkasında dış kontrol adımı olmayan fason bu iletiyle uyarılır.
+export function eskiKontrolAyariIletisi(kontrol: Exclude<FasonKontrol, 'kontrolsuz'>, opNo: number): string {
+  return `OP ${String(opNo)}: fason sonrası kontrol adımı yok; eski ayar: ${kontrol === 'gkk' ? 'GKK' : 'kaynağında muayene'}. Gerekirse rotaya dış kontrol adımı eklenir.`;
+}
