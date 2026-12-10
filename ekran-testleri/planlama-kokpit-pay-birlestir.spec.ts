@@ -151,6 +151,18 @@ for (const buyukYazi of [false, true]) {
     await expect(p3).toBeVisible();
     await expect(p3).toHaveCSS('cursor', 'grab');
 
+    // Adım satırına basmak tahtayı yumuşak kaydırır ve açılan küçük kart kardeş payı örtebilir (3808); sağ tık o zaman karta düşüyordu.
+    // Kart boş tıkla kapatılır, pay yerinde durana (iki karede aynı yer) ve ortası başka öğenin altında kalmayana kadar beklenir.
+    await page.locator('.tc-pyq-ust').first().click({ position: { x: 4, y: 4 } });
+    await expect(page.locator('.tc-pyq-pano[data-kip="kart"]')).toHaveCount(0);
+    await expect.poll(() => p3.evaluate((el) => new Promise<boolean>((coz) => {
+      el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      const once = el.getBoundingClientRect();
+      requestAnimationFrame(() => { requestAnimationFrame(() => {
+        const r = el.getBoundingClientRect(), ust = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        coz(r.left === once.left && r.top === once.top && ust !== null && el.contains(ust));
+      }); });
+    }))).toBe(true);
     // Sağ tık menüsü: kardeş paylar sonuç adediyle, "Bütün payları birleştir" birleştirme simgesiyle.
     await p3.click({ button: 'right' });
     const grup = page.getByRole('menu').getByRole('group', { name: 'Şununla birleştir' });

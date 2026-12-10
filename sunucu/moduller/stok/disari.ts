@@ -5,7 +5,7 @@ import type { KapanisMaddeBilgisi } from '#paylasilan/sozlesme/uretim-emirleri.t
 import type { Hareket, KaliteDurumu, MalzemeIstegiAcGirdisi, MalzemeIstegiDurumu, RefakatPartisi } from '#paylasilan/sozlesme/stok.ts';
 import { binde, bindenMetin, planaSayilirMi, statuKirilimi, stokDurumu, stoklanirMi, type StokDurumu } from './kurallar.ts';
 import { malzemeOzetleri } from '../malzemeler/disari.ts';
-import { isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
+import { emrinBirlesmisKollari, isEmriPlanBilgileri, refakatKartiSayimlari, type KartDagilimi } from '../uretim-emirleri/disari.ts';
 import * as servis from './servis.ts';
 import * as sorgular from './sorgular.ts';
 import * as malzemeFisi from './malzeme-fisi.ts';
@@ -410,8 +410,10 @@ export async function isEmriMalzemeHazirliklari(db: Db, isEmriIdleri: readonly n
     if (girdiler.length === 0) { sonuc.set(id, { durum: 'yok', secildi: false }); continue; }
     const konumId = p.istasyonId === null ? 0 : ((await sorgular.istasyonKonumu(db, p.istasyonId)) ?? 0);
     let yeterli = true;
+    // 4337: üste birleşmiş kolun partisi üstün girdisidir (4335 D2); hazırlık onu da sayar.
+    const kollar = await emrinBirlesmisKollari(db, p.uretimEmriId);
     for (const m of girdiler) {
-      const istasyonda = (await sorgular.uretimGirdiKaynaklari(db, m, null, konumId, p.uretimEmriId)).filter((k) => k.konumId === konumId);
+      const istasyonda = (await sorgular.uretimGirdiKaynaklari(db, m, null, konumId, p.uretimEmriId, false, false, kollar)).filter((k) => k.konumId === konumId);
       if (istasyonda.every((k) => binde(k.serbest) <= 0n)) { yeterli = false; break; }
     }
     sonuc.set(id, { durum: yeterli ? 'tamam' : 'yok', secildi: true });

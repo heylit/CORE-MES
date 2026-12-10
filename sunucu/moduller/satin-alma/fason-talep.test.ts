@@ -310,10 +310,11 @@ describe('satin-alma fason talebi ve dış işlem emri (2428, gerçek PostgreSQL
     await s.sorgu("INSERT INTO satin_alma_talep_kalemi (talep_id, id, sira, ad, miktar, birim) VALUES ($1, $2, 2, 'Deneme ambalaj', 4, 'adet')", [t.id, duzKalem]);
     const teklif = crypto.randomUUID();
     await s.sorgu('INSERT INTO satin_alma_tedarikci (firma_id) VALUES ($1) ON CONFLICT DO NOTHING', [firmaId]);
-    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, tedarikci_adi, firma_id, teklif_tarihi, para_birimi, kur) VALUES ($1, $2, 'Deneme fasoncu', $3, current_date, 'TRY', 1)", [t.id, teklif, firmaId]);
+    await s.sorgu("INSERT INTO satin_alma_teklif (talep_id, id, tedarikci_adi, firma_id, teklif_tarihi, para_birimi, kur) VALUES ($1, $2, 'Deneme fasoncu', $3, '2026-12-01', 'TRY', 1)", [t.id, teklif, firmaId]);
     for (const k of [kalemId, duzKalem]) await s.sorgu('INSERT INTO satin_alma_teklif_satiri (talep_id, teklif_id, kalem_id, birim_fiyat) VALUES ($1, $2, $3, 10)', [t.id, teklif, k]);
-    await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, current_date)", [t.id, teklif]);
-    await s.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi, beklenen_teslim) VALUES ($1, $2, 'SA-FT-9', 'SA-FT-9', current_date, '2026-12-10')", [t.id, teklif]);
+    await s.sorgu("INSERT INTO satin_alma_karar (talep_id, mod, teklif_id, karar_tarihi) VALUES ($1, 'tek', $2, '2026-12-01')", [t.id, teklif]);
+    // Tarihler sabit: beklenen teslim sabitken sipariş, teklif ve karar günü current_date olursa takvim ilerleyince CHECK (beklenen_teslim >= siparis_tarihi) bozulur.
+    await s.sorgu("INSERT INTO satin_alma_siparis (talep_id, teklif_id, no, siparis_no, siparis_tarihi, beklenen_teslim) VALUES ($1, $2, 'SA-FT-9', 'SA-FT-9', '2026-12-01', '2026-12-10')", [t.id, teklif]);
     const satir = (await s.tek<{ id: number }>(
       "INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim, beklenen_teslim) VALUES ($1, $2, $3, 12, 'adet', '2026-12-08') RETURNING id", [t.id, teklif, kalemId]))!.id;
     await s.sorgu("INSERT INTO satin_alma_siparis_satiri (talep_id, teklif_id, kalem_id, miktar, birim) VALUES ($1, $2, $3, 4, 'adet')", [t.id, teklif, duzKalem]);

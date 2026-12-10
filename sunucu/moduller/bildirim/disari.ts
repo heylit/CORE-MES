@@ -20,6 +20,10 @@ export { kademeKaynagiKaydet, enYuksekKademeler, kademeleriIlerlet, kademeTatilC
 export type { KademeKaydi, KademeOkuyucusu, TatilCozucusu } from './kademe.ts';
 // İş günü farkı motorun saydığıdır: kaynak modül ekranda gösterdiği bekleme gününü aynı kuralla sayar (3416-1).
 export { isGunuFarki } from './kurallar.ts';
+// 4319: verilen anda açık gecikmeler (kök neden, kaynak grubu); sayılar ve satırlar yalnız okuyanın kaynağı okuyabildiklerinden.
+// 4318 haftalık rapor ve 4324 OTD okur; satır ayrıntısı ve neden Bildirim Merkezi > Açık takipler'dedir.
+export { gecikmeOzeti } from './gecikme.ts';
+export type { GecikmeOzeti, GecikmeOzetiSatiri, GecikmeOzetiSecenekleri } from './gecikme.ts';
 // 3478: olaylar varsayılan kapalıdır. Modül testleri 3478'den önceki gibi açık olaylarla çalışmak için bunu çağırır ("Önceki hale
 // dön" ile aynı yazım); uygulama kodu çağırmaz.
 export { butunOlaylariVeEskiKademeleriAc } from './olay-anahtari.ts';

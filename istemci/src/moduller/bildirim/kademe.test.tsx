@@ -32,7 +32,7 @@ const SATIR: KademeAyarSatiri = {
 const AYARLAR: KademeAyarlariCevabi = { kaynaklar: [SATIR], roller: [{ id: 3, ad: 'ORN-Müdür' }] };
 const KAYIT = {
   kaynak: 'kalibrasyon.vade', kayit: '7:2026-11-10', no: 'ORN-ALET-7', baslik: 'Kumpas', yol: '/kalibrasyon/7', sonGun: '2026-11-10',
-  baslangic: null, kademe: 4, gecikmeGun: 5,
+  baslangic: null, kademe: 4, gecikmeGun: 5, kokNeden: null, aksiyon: null,
 } as const satisfies GecikenlerimCevabi['kayitlar'][number];
 
 describe('Kademeli uyarı (3405)', () => {
@@ -158,7 +158,7 @@ describe('Kademeli uyarı (3405)', () => {
   });
 
   it('Açık takipler işin kimde olduğunu yazar', async () => {
-    kur(<AcikTakipler />, (yol) => (yol === '/bildirim-kademe/acik-takipler' ? json(200, { kayitlar: [{ ...KAYIT, kimde: ['ORN Kişi', 'ORN Yönetici'] }], kesik: false }) : json(404, {})));
+    kur(<AcikTakipler />, (yol) => (yol === '/bildirim-kademe/acik-takipler' ? json(200, { kayitlar: [{ ...KAYIT, kimde: ['ORN Kişi', 'ORN Yönetici'] }], kesik: false, kapaliKaynak: 0 }) : json(404, {})));
     expect((await screen.findAllByText('ORN Kişi, ORN Yönetici')).length).toBeGreaterThan(0);
   });
 
@@ -168,7 +168,7 @@ describe('Kademeli uyarı (3405)', () => {
       { ...KAYIT, kayit: '8:2026-11-12', no: 'ORN-ALET-8', baslik: 'Mikrometre', kademe: 3, kimde: ['ORN Ayarcı'] },
       { ...KAYIT, kaynak: 'satin-alma.talep-onay', kayit: '9', no: 'ORN-TLP-9', baslik: 'Talep', kademe: 2, kimde: ['ORN Alıcı'] },
     ];
-    kur(<AcikTakipler />, (yol) => (yol === '/bildirim-kademe/acik-takipler' ? json(200, { kayitlar, kesik: false }) : json(404, {})));
+    kur(<AcikTakipler />, (yol) => (yol === '/bildirim-kademe/acik-takipler' ? json(200, { kayitlar, kesik: false, kapaliKaynak: 0 }) : json(404, {})));
     const k3 = await screen.findByRole('button', { name: '1 K3 Gecikti' });
     expect((screen.getByRole('button', { name: '0 K5 Devret' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(k3);

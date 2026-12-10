@@ -7,6 +7,7 @@ import { rotalar } from '../../rotalar.tsx';
 import type { KatalogKartlariCevabi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { ORNEK_AYAR, ORNEK_KARTLAR, ornekKayit } from '../ornek-veri.ts';
 import { OKUYAN, YAZAN, YONETICI, json, sunucuKur, yeniEkranAc, yeniIstemci, type Yanit } from '../test-ortak.tsx';
+import { anahtar } from '../veri.ts';
 
 // Çizim merkezinin paneli kendi testlerinde sınanır; burada yalnız hangi kart no ile ve nerede açıldığı ölçülür.
 const yukleme = vi.hoisted(() => ({ cagrilar: [] as { no: number; ad: string; g: unknown }[] }));
@@ -263,6 +264,29 @@ describe('M1 yeni kart sihirbazı', () => {
     ac('?kopya=mornek1');
     expect(await screen.findByText('Kopya oluşturuldu; ERP kodu boş. Teknik resim no ve revizyon aynı kalırsa kayıtta mükerrer uyarısı çıkar.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
+  });
+
+  // 4364 kararsız CI: adresten sorgu silinmesi (geçiş içinde) gecikirken veri değişince açılış ikinci kez kurulup ikinci ileti çıkıyordu.
+  // Rotalar sabit adresle çizilir: sorgu silinse de ekran ?kopya= görür; veri değişince açılış yeniden uygulanmamalı.
+  test('kopya: sorgu adresten silinmeden veri değişse de açılış bir kez uygulanır, ileti tek', async () => {
+    sunucuKur(YAZAN);
+    const istemci = yeniIstemci();
+    const adres = '/malzemeler/yeni?kopya=mornek1';
+    render(
+      <QueryClientProvider client={istemci}>
+        <BildirimSaglayici>
+          <MemoryRouter initialEntries={[adres]}>
+            <Routes location={adres}>{rotalar.map((e) => <Route key={e.yol} path={e.yol} element={<e.ekran />} />)}</Routes>
+          </MemoryRouter>
+        </BildirimSaglayici>
+      </QueryClientProvider>,
+    );
+    const ileti = /^Kopya oluşturuldu; ERP kodu boş\./;
+    expect(await screen.findByText(ileti)).toBeTruthy();
+    await waitFor(() => { expect(istemci.getQueryData(anahtar.sablonlar)).toBeDefined(); });
+    istemci.setQueryData(anahtar.sablonlar, { sablonlar: [{ id: 'orn-yeni', ad: 'ORN şablon' }], kaldirabilir: new Set<string>(), surumler: new Map<string, number>() });
+    await new Promise((r) => { setTimeout(r, 50); });
+    expect(screen.getAllByText(ileti)).toHaveLength(1);
   });
 
   test('kg fiyatı yalnız fiyat görene sorulur; yalnız satin-alma.oku (planlama) sormaz (195 a, 3401-1 a)', async () => {

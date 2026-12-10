@@ -445,8 +445,10 @@ export const fasonaTasinan = async (db: Db, uretimEmriId: number, malzemeId: num
       WHERE tur = 'transfer' AND uretim_emri_id = $1 AND malzeme_id = $2 AND hedef_konum_id = $3 AND aciklama LIKE 'Fason gönderimi%'`,
     [uretimEmriId, malzemeId, yoldaKonumId]))?.m ?? '0';
 // 1868: Teslim al'daki iş malzemeleri istasyondaki her adım ve girdi için ayrı okuyordu (terminal dakikada bir çağırır). Aşağıdaki iki
-// okuma uretimGirdiKaynaklari ve istekleriKoktan'ın toplu biçimidir: kural ve sıra aynıdır, istek tek sorgudur.
-export interface GirdiKaynagiAnahtari { malzemeId: number; statuId: number | null; uretimEmriId: number | null }
+// okuma uretimGirdiKaynaklari ve istekleriKoktan'ın toplu biçimidir: kural ve sıra aynıdır, istek tek sorgudur. Anahtarın kolları
+// (birleşmiş kol emirleri) satır sırasıyla eşlenik iki diziyle gider: dizi içinde dizi parametresi yoktur.
+export interface GirdiKaynagiAnahtari { malzemeId: number; statuId: number | null; uretimEmriId: number | null; kollar?: readonly number[] }
+const TOPLU_KOLLAR = 'ARRAY(SELECT u.k FROM unnest($6::int[], $7::int[]) AS u(s, k) WHERE u.s = c.sira)';
 export const uretimGirdiKaynaklariToplu = async (
   db: Db, anahtarlar: readonly GirdiKaynagiAnahtari[], istasyonKonumId: number, digerIstasyonlar = false,
 ): Promise<{ konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }[][]> => {
@@ -454,17 +456,18 @@ export const uretimGirdiKaynaklariToplu = async (
   const satirlar = await db.sorgu<{ sira: number; konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }>(
     `SELECT c.sira::int AS sira, x.* FROM unnest($1::int[], $2::int[], $3::int[]) WITH ORDINALITY AS c(malzeme_id, statu_id, emir_id, sira)
        CROSS JOIN LATERAL (
-         SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", ${DONEN_SQL('c.emir_id')} AS donen, b.kalite_durumu AS "kaliteDurumu",
+         SELECT b.konum_id AS "konumId", b.parti_id AS "partiId", p.uretim_emri_id AS "partiEmriId", ${DONEN_SQL('c.emir_id', TOPLU_KOLLAR)} AS donen, b.kalite_durumu AS "kaliteDurumu",
                 (b.miktar - COALESCE((SELECT sum(t.miktar) FROM stok_teslim t WHERE t.durum = 'yolda' AND t.kaynak_konum_id = b.konum_id AND t.malzeme_id = b.malzeme_id
                                       AND t.parti_id IS NOT DISTINCT FROM b.parti_id AND t.statu_id IS NOT DISTINCT FROM b.statu_id AND t.kalite_durumu = b.kalite_durumu), 0))::text AS serbest
            FROM stok_bakiye b JOIN stok_konum k ON k.id = b.konum_id LEFT JOIN stok_parti p ON p.id = b.parti_id
           WHERE b.malzeme_id = c.malzeme_id AND b.statu_id IS NOT DISTINCT FROM c.statu_id AND b.kalite_durumu = 'serbest' AND b.miktar > 0
-            AND (c.emir_id IS NULL OR p.uretim_emri_id IS NULL OR p.uretim_emri_id = c.emir_id)
+            AND (c.emir_id IS NULL OR p.uretim_emri_id IS NULL OR p.uretim_emri_id = c.emir_id OR p.uretim_emri_id = ANY(${TOPLU_KOLLAR}))
             AND (b.konum_id = $4 OR (c.statu_id IS NULL AND k.tur NOT IN ('istasyon', 'uretim_cikisi', 'fason', 'yolda', ${AYRILMIS_SQL}))
                  OR (c.statu_id IS NOT NULL AND k.tur = 'kabul') OR ($5 AND k.tur IN ('istasyon', 'uretim_cikisi')))
-          ORDER BY (b.konum_id = $4) DESC, (p.uretim_emri_id IS NOT NULL AND p.uretim_emri_id = c.emir_id) DESC, b.ilk_giris, b.id) x
+          ORDER BY (b.konum_id = $4) DESC, (p.uretim_emri_id IS NOT NULL AND (p.uretim_emri_id = c.emir_id OR p.uretim_emri_id = ANY(${TOPLU_KOLLAR}))) DESC, b.ilk_giris, b.id) x
       ORDER BY c.sira`,
-    [anahtarlar.map((a) => a.malzemeId), anahtarlar.map((a) => a.statuId), anahtarlar.map((a) => a.uretimEmriId), istasyonKonumId, digerIstasyonlar]);
+    [anahtarlar.map((a) => a.malzemeId), anahtarlar.map((a) => a.statuId), anahtarlar.map((a) => a.uretimEmriId), istasyonKonumId, digerIstasyonlar,
+      anahtarlar.flatMap((a, n) => (a.kollar ?? []).map(() => n + 1)), anahtarlar.flatMap((a) => a.kollar ?? [])]);
   const l = anahtarlar.map((): { konumId: number; partiId: number | null; partiEmriId: number | null; donen: boolean; kaliteDurumu: KaliteDurumu; serbest: string }[] => []);
   for (const { sira, ...x } of satirlar) l[sira - 1]!.push(x);
   return l;

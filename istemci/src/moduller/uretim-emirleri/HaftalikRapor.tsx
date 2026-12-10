@@ -37,7 +37,8 @@ const GECIKEN_SUTUN: Sutun<Geciken>[] = [
   { anahtar: 'no', baslik: 'Kayıt', mono: true, kirilmaz: true, hucre: (s) => <Link to={s.yol}>{s.no}</Link>, csv: (s) => s.no },
   { anahtar: 'baslik', baslik: 'İş', kartTamSatir: true, hucre: (s) => metin(s.baslik), csv: (s) => s.baslik },
   { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (s) => s.kaynakAdi },
-  { anahtar: 'gecikme', baslik: 'Gecikme', hizala: 'sag', hucre: (s) => (s.gecikmeGun === null ? null : `${String(s.gecikmeGun)} iş günü`) },
+  // Gün takipten gelir (bugünkü değer); sunucu yalnız geçen haftanın raporunda verir.
+  { anahtar: 'gecikme', baslik: 'Gecikme (bugün)', hizala: 'sag', kirilmaz: true, hucre: (s) => (s.gecikmeGun === null ? null : `${String(s.gecikmeGun)} iş günü`) },
   { anahtar: 'neden', baslik: 'Neden', hucre: (s) => s.neden ?? <Rozet ton="pasif">Girilmedi</Rozet>, csv: (s) => s.neden ?? '' },
 ];
 const GELECEK_SUTUN: Sutun<Gelecek>[] = [
@@ -94,6 +95,7 @@ export function HaftalikRapor() {
       <Kart baslik="Gecikmedeki işler (hafta sonu)">
         {r.gecikenGruplari.length > 0 && <p className="tc-haftalik-gruplar">{r.gecikenGruplari.map((g) => <Rozet key={g.ad} ton="pasif">{`${g.ad} ${String(g.sayi)}`}</Rozet>)}</p>}
         <Tablo etiket="Gecikmedeki işler" sutunlar={GECIKEN_SUTUN} satirlar={r.gecikenler} satirAnahtari={(s) => `${s.yol}:${s.no}`} bosMesaj={r.ozet.geciken === null ? 'Gecikme verisi yok.' : 'Gecikmede iş yok.'} />
+        {r.gecikenler.some((g) => g.gecikmeGun !== null) && <p className="tc-haftalik-not">Liste hafta sonunda gecikmede olan işlerdir; gecikme günü bugünkü değerdir.</p>}
         <p className="tc-haftalik-baglanti"><Link to="/bildirim-merkezi/acik-takipler">Gecikme tablosunun tamamı</Link></p>
       </Kart>
       <Kart baslik="Tamamlanan emirler">

@@ -6,6 +6,7 @@ import type { cihazDurumuCevabi } from '#paylasilan/sozlesme/oturum.ts';
 import type {
   AcikTakiplerCevabi, GecikenlerimCevabi, KademeAyarDegistirGovdesi, KademeAyarlariCevabi, KademeAyarSatiri, KademeTakipSatiri,
 } from '#paylasilan/sozlesme/bildirim-kademe.ts';
+import { GECIKME_NEDENI_ADLARI } from '#paylasilan/sozlesme/gecikme-nedenleri.ts';
 import { KADEME_ADLARI, KADEME_GUN_EN_COK, KADEME_KAYNAKLARI, varsayilandanFarkli, type Kademe } from '#paylasilan/sozlesme/kademe-sabitleri.ts';
 import {
   AcKapa, Dugme, DurumKutusu, Girdi, IsaretKutusu, KademeRozeti, Kart, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type RozetTonu, type Sutun,
@@ -13,6 +14,7 @@ import {
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { tarihMetni } from '../../ortak/veri/zaman-metni.ts';
 import { anahtarlar, CIHAZ_ANAHTARI } from './anahtarlar.ts';
+import { GecikmePenceresi } from './GecikmePenceresi.tsx';
 import { DikeyMerdiven } from './Merdiven.tsx';
 import './bildirim.css';
 
@@ -188,6 +190,9 @@ export function KademeAyarPenceresi({ satir, roller, kapat }: { satir: KademeAya
   );
 }
 
+const aksiyonAlti = (a: NonNullable<KademeTakipSatiri['aksiyon']>): string =>
+  [a.sorumlu ?? 'Kişi yok', a.hedef === null ? null : tarihMetni(a.hedef), a.digerAcik > 0 ? `+${String(a.digerAcik)}` : null].filter((x) => x !== null).join(' · ');
+
 function takipSutunlari(kaynakla: boolean): Sutun<KademeTakipSatiri>[] {
   const sutunlar: Sutun<KademeTakipSatiri>[] = [
     { anahtar: 'kademe', baslik: 'Kademe', hucre: (s) => <KademeRozeti kademe={s.kademe} />, csv: (s) => kademeAdi(s.kademe), kirilmaz: true },
@@ -195,13 +200,33 @@ function takipSutunlari(kaynakla: boolean): Sutun<KademeTakipSatiri>[] {
     { anahtar: 'baslik', baslik: 'İş', hucre: (s) => s.baslik, kartTamSatir: true },
     { anahtar: 'sonGun', baslik: 'Son gün', kirilmaz: true, hucre: (s) => (s.sonGun === null ? null : tarihMetni(s.sonGun)), csv: (s) => s.sonGun ?? '' },
     { anahtar: 'gecikme', baslik: 'Gecikme', hizala: 'sag', hucre: (s) => (s.gecikmeGun === null ? null : `${String(s.gecikmeGun)} iş günü`), csv: (s) => s.gecikmeGun ?? '' },
+    // 4319: gecikme tablosu. Neden yalnız Gecikti ve sonrasında sorulur; aksiyon son açık olanı ve kalan açık sayısını gösterir.
+    {
+      anahtar: 'neden', baslik: 'Neden', kirilmaz: true,
+      hucre: (s) => (s.kokNeden !== null ? GECIKME_NEDENI_ADLARI[s.kokNeden] : s.kademe >= 3 ? <Rozet ton="pasif">Girilmedi</Rozet> : null),
+      csv: (s) => (s.kokNeden === null ? '' : GECIKME_NEDENI_ADLARI[s.kokNeden]),
+    },
+    {
+      anahtar: 'aksiyon', baslik: 'Aksiyon', kartTamSatir: true,
+      hucre: (s) => (s.aksiyon === null ? (s.kademe >= 3 ? <span className="tc-bildirim-not">Aksiyon yok</span> : null) : (
+        <span className="tc-gecikme-hucre">
+          <span>{s.aksiyon.metin}</span>
+          <span className="tc-bildirim-not">{aksiyonAlti(s.aksiyon)}</span>
+        </span>
+      )),
+      csv: (s) => (s.aksiyon === null ? '' : `${s.aksiyon.metin} (${aksiyonAlti(s.aksiyon)})`),
+    },
   ];
   if (kaynakla) sutunlar.splice(1, 0, { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (s) => kaynakAdi(s.kaynak) });
   return sutunlar;
 }
 
+// 4319: satıra basınca gecikme kaydı (neden, aksiyon, eskalasyon geçmişi) açılır.
+type Secili = { kaynak: KademeTakipSatiri['kaynak']; kayit: string } | null;
+
 export function Gecikenlerim() {
   const d = useQuery({ queryKey: anahtarlar.gecikenlerim, queryFn: () => api.get<GecikenlerimCevabi>('/bildirim-kademe/gecikenlerim') });
+  const [secili, seciliYaz] = useState<Secili>(null);
   return (
     <div className="tc-bildirim-sayfa">
       <Kart baslik="Gecikenlerim">
@@ -210,8 +235,10 @@ export function Gecikenlerim() {
           <Tablo
             etiket="Geciken işlerim" sutunlar={takipSutunlari(true)} satirlar={d.data?.kayitlar ?? []} yukleniyor={d.isPending}
             satirAnahtari={(s) => `${s.kaynak}:${s.kayit}`} bosMesaj="Yaklaşan ya da geciken işiniz yok."
+            satirSec={(s) => { if (s.kademe >= 3) seciliYaz({ kaynak: s.kaynak, kayit: s.kayit }); }}
           />
         )}
+        {secili && <GecikmePenceresi kaynak={secili.kaynak} kayit={secili.kayit} kapat={() => seciliYaz(null)} />}
       </Kart>
     </div>
   );
@@ -232,7 +259,12 @@ export function AcikTakipler() {
   const kayitlar = d.data?.kayitlar ?? [];
   const kaynaklar = [...new Set(kayitlar.map((s) => s.kaynak))].map((k) => ({ deger: k, baslik: kaynakAdi(k) }));
   const aranan = arama.trim().toLocaleLowerCase('tr');
-  const satirlar = kayitlar.filter((s) => (kademe === null || s.kademe === kademe) && (kaynak === '' || s.kaynak === kaynak)
+  // 4319: "Nedeni girilmemiş" Gecikti ve sonrasında kök nedeni olmayan satırlardır; basınca süzer.
+  const [yalnizNedensiz, yalnizNedensizYaz] = useState(false);
+  const [secili, seciliYaz] = useState<Secili>(null);
+  const nedensizMi = (s: AcikTakip): boolean => s.kademe >= 3 && s.kokNeden === null;
+  const nedensiz = kayitlar.filter(nedensizMi).length;
+  const satirlar = kayitlar.filter((s) => (!yalnizNedensiz || nedensizMi(s)) && (kademe === null || s.kademe === kademe) && (kaynak === '' || s.kaynak === kaynak)
     && (aranan === '' || [s.no, s.baslik, ...s.kimde].some((m) => m.toLocaleLowerCase('tr').includes(aranan))));
   return (
     <div className="tc-bildirim-sayfa">
@@ -250,6 +282,10 @@ export function AcikTakipler() {
                   </button>
                 );
               })}
+              <button type="button" className="tc-bildirim-cip" data-ton={nedensiz === 0 ? 'pasif' : 'uyari'} aria-pressed={yalnizNedensiz}
+                disabled={nedensiz === 0 && !yalnizNedensiz} onClick={() => yalnizNedensizYaz(!yalnizNedensiz)}>
+                <b className="mono">{d.isPending ? '…' : String(nedensiz)}</b> Nedeni girilmemiş
+              </button>
               <span className="tc-bildirim-ara" />
               <Secim etiket="Kaynak" value={kaynak} bosSecenek="Hepsi" secenekler={kaynaklar} onChange={(o) => kaynakYaz(o.target.value)} />
             </div>
@@ -257,7 +293,18 @@ export function AcikTakipler() {
               etiket="Açık takipler" sutunlar={[...takipSutunlari(true), KIMDE]} satirlar={satirlar} yukleniyor={d.isPending}
               satirAnahtari={(s) => `${s.kaynak}:${s.kayit}`} bosMesaj={kayitlar.length === 0 ? 'Takipte kayıt yok.' : 'Bu süzgece uyan kayıt yok.'}
               arac={{ arama: { deger: arama, degistir: aramaYaz, etiket: 'Kayıt, iş ya da kimde ara' }, csv: { ad: 'acik-takipler', satirlar } }}
+              satirSec={(s) => seciliYaz({ kaynak: s.kaynak, kayit: s.kayit })}
             />
+            {d.isSuccess && kayitlar.length === 0 && d.data.kapaliKaynak > 0 && (
+              <p className="tc-gecikme-kapali">
+                <Simge ad="gear" boyut="k" />
+                <span>
+                  {`Kapalı kaynak: ${String(d.data.kapaliKaynak)}. Kapalı kaynağın gecikmesi takibe girmez; kaynak, Olaylar listesindeki satırının Açık anahtarıyla açılır: `}
+                  <Link to="/bildirim-merkezi/yonetim?sekme=olaylar">Bildirim ayarları › Olaylar</Link>
+                </span>
+              </p>
+            )}
+            {secili && <GecikmePenceresi kaynak={secili.kaynak} kayit={secili.kayit} kapat={() => seciliYaz(null)} />}
           </>
         )}
       </Kart>
