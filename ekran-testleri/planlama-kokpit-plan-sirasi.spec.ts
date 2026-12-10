@@ -2,7 +2,7 @@ import type { Page, Route } from '@playwright/test';
 import { expect, tasmaOlc, test } from './ortak.ts';
 import { durumCevabi, type DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 
-// Kart 4211: Kokpit Emirler görünümünde Plan sırası listesi. Sipariş satırı ve altındaki emirler sıra numarasıyla gelir; ↑ ↓ (telefonda),
+// Kart 4211: Kokpit Emirler görünümünde Plan sırası listesi. Emirler sıra numarasıyla gelir (4361: sipariş satırı yok, sipariş bir sütun); ↑ ↓ (telefonda),
 // tutamakta ok tuşu ve sürükle-bırak (geniş ekranda) elle sıra komutunu taslağa yazar, etkisi Uygula'dan önce görünür, Uygula planı dizer.
 // Çalışma, kaynak ve taslak ağ katmanında uydurmadır (page.route, ORN- veri); veritabanına yazılmaz. Sayfa hiçbir adımda yatay taşmaz.
 test.use({ hesap: 'ornek.yonetici' });
@@ -113,15 +113,15 @@ for (const buyukYazi of [false, true]) {
     await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Emirler' }).click();
     const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
     await expect(liste).toBeVisible();
-    // Sipariş satırı ve iki emri, tek başına emir, plansız emir; plansız emrin sırası yoktur.
+    // Siparişin iki emri art arda (4361: sipariş satırı yok), tek başına emir, plansız emir; plansız emrin sırası yoktur.
     const satirlar = liste.locator('[data-ps-satir]');
-    await expect(satirlar).toHaveCount(5);
-    await expect(liste.locator('[data-ps-satir="k:sp:901"] .tc-pyq-ps-no')).toHaveText('1');
+    await expect(satirlar).toHaveCount(4);
+    await expect(liste.locator('[data-ps-satir="e:S1"] .tc-pyq-ps-no')).toHaveText('1.1');
     await expect(liste.locator('[data-ps-satir="e:S2"] .tc-pyq-ps-no')).toHaveText('1.2');
     await expect(liste.locator('[data-ps-satir="k:S3"] .tc-pyq-ps-no')).toHaveText('2');
     await expect(liste.locator('[data-ps-satir="k:S4"] .tc-pyq-ps-no')).toHaveText('—');
     // Yön seçimi her satırdadır.
-    await expect(liste.getByRole('combobox', { name: 'ORN-SP-101 yönü' })).toBeVisible();
+    await expect(liste.getByRole('combobox', { name: 'ORN-EM-101 yönü' })).toBeVisible();
     await liste.scrollIntoViewIfNeeded();
     await tasma();
     await cek('1-liste');
@@ -132,7 +132,7 @@ for (const buyukYazi of [false, true]) {
     expect(Math.min(kutuYeri.width, kutuYeri.height)).toBeGreaterThanOrEqual(44);
     await kutu.click();
     const cubuk = liste.getByRole('toolbar', { name: 'Seçilenler' });
-    await expect(cubuk).toContainText('1 seçili');
+    await expect(cubuk).toContainText('1 emir seçili');
     const ekran = page.viewportSize()!;
     await kutu.scrollIntoViewIfNeeded();
     await page.mouse.wheel(0, 400);
@@ -167,9 +167,9 @@ for (const buyukYazi of [false, true]) {
       // Tutamakta yukarı ok bir sıra öne alır.
       await s3.getByRole('button', { name: 'ORN-EM-103 sırasını değiştir (yukarı ve aşağı ok)' }).press('ArrowUp');
     } else {
-      // Sürükle-bırak: tutamak sipariş satırının üst yarısına bırakılır; bırakmadan önce yeni yer yazılır.
+      // Sürükle-bırak: tutamak siparişin ilk emir satırının üst yarısına bırakılır (4361: başka siparişin satırı bütün siparişi taşır).
       const tut = s3.getByRole('button', { name: 'ORN-EM-103 sırasını değiştir (yukarı ve aşağı ok)' });
-      await tut.dragTo(liste.locator('[data-ps-satir="k:sp:901"]'), { targetPosition: { x: 40, y: 4 } });
+      await tut.dragTo(liste.locator('[data-ps-satir="e:S1"]'), { targetPosition: { x: 40, y: 4 } });
     }
     // Komut dizmeden yazılır (yalnız hedefe kadarki önek elle sıraya girer); etki Uygula'dan önce görünür.
     await expect.poll(() => s.komutlar).toEqual([{ tur: 'sira', sira: ['S3'], isler: ['S1', 'S2', 'S3'] }]);
@@ -185,7 +185,7 @@ for (const buyukYazi of [false, true]) {
     await expect.poll(() => s.dizme).toBe(1);
     await expect(liste.locator('[data-ps-satir="k:S3"] .tc-pyq-ps-no')).toHaveText('1');
     await expect(liste.locator('[data-ps-satir="k:S3"] .tc-pyq-ps-elle')).toBeVisible();
-    await expect(liste.locator('[data-ps-satir="k:sp:901"] .tc-pyq-ps-no')).toHaveText('2');
+    await expect(liste.locator('[data-ps-satir="e:S1"] .tc-pyq-ps-no')).toHaveText(/^2\.\d$/);
     await tasma();
     await cek('3-uygulandi');
     expect(ag.hatalar).toEqual([]);
@@ -207,7 +207,7 @@ test('Kokpit 4288: Plan sırasında adımın makinesi seçilir, taslağa yazıl�
   await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Emirler' }).click();
   const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
   await liste.locator('[data-ps-satir="k:S3"] .tc-tablo-ac-dugme').click();
-  const makine = liste.getByRole('combobox', { name: '1. adım makine' });
+  const makine = liste.getByRole('table', { name: 'ORN-EM-103 adımları' }).getByRole('combobox', { name: '1. adım makine' });
   await expect(makine).toHaveValue('M1');
   await expect(liste.getByRole('combobox', { name: '1. adım kaç parça' })).toBeVisible();
   expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
@@ -221,3 +221,39 @@ test('Kokpit 4288: Plan sırasında adımın makinesi seçilir, taslağa yazıl�
   expect(ag.hatalar).toEqual([]);
 });
 
+
+// 4361 (karar a): sütun sırası Yön, Proje, Malzeme, Sıra ve emir, Sipariş ...; satırda sıradaki adımın makinesi seçilir (taslağa yazılır);
+// telefonda kart başlığı emir no. Üç genişlikte yatay taşma yok.
+test('Kokpit 4361: Plan sırası sütunları, Sipariş sütunu ve satırda makine seçimi; yatay taşma yok', async ({ page, ac, ag }, bilgi) => {
+  const proje = bilgi.project.name;
+  test.setTimeout(90_000);
+  await page.addInitScript(() => { try { localStorage.setItem('coremes.kokpit-plan-sirasi', 'acik'); } catch { /* yok */ } });
+  const s = await sunucu(page);
+  await page.clock.setSystemTime(new Date('2026-10-19T07:00:00+03:00'));
+  await ac('/plan/kokpit');
+  const kokpit = page.locator('.tc-pyq');
+  await expect(kokpit).toBeVisible({ timeout: 20_000 });
+  const karsilama = page.getByRole('button', { name: 'Başlayalım' });
+  if (await karsilama.isVisible()) await karsilama.click();
+  await kokpit.getByRole('group', { name: 'Görünüm' }).getByRole('button', { name: 'Emirler' }).click();
+  const liste = kokpit.getByRole('region', { name: 'Plan sırası' });
+  const s1 = liste.locator('[data-ps-satir="e:S1"]');
+  await expect(s1).toContainText('ORN-SP-101');
+  if (proje === 'g360') {
+    // Telefonda kayıt kartı: başlık emir no, Yön onun altında.
+    const no = (await s1.locator('.tc-pyq-ps-emir').boundingBox())!, yon = (await s1.getByRole('combobox', { name: 'ORN-EM-101 yönü' }).boundingBox())!;
+    expect(no.y).toBeLessThan(yon.y);
+  } else {
+    const basliklar = (await liste.locator('thead th').allTextContents()).map((x) => x.trim()).filter((x) => x !== '' && x !== 'Ayrıntı');
+    expect(basliklar.slice(0, 5)).toEqual(['Yön', 'Malzeme', 'Sıra ve emir', 'Sipariş', 'Tür']);
+  }
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await page.screenshot({ path: `/tmp/tmiv2-ekran/4361-1-liste-${proje}.png` });
+  const makine = liste.locator('[data-ps-satir="k:S3"]').getByRole('combobox', { name: '1. adım makine' });
+  await expect(makine).toHaveValue('M1');
+  await makine.selectOption('M2');
+  await expect.poll(() => s.komutlar.map((k) => [k.tur, k['isId'], k['tezgah']])).toEqual([['tasi', 'S3.a1', 'M2']]);
+  await expect(makine).toHaveValue('M2');
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  expect(ag.hatalar).toEqual([]);
+});

@@ -49,6 +49,13 @@
 .tc-pyq-ps-liste tr[data-d="risk"] > td:first-child, .tc-pyq-ps-liste tr[data-d="plansiz"] > td:first-child { box-shadow: inset var(--kayma) 0 0 var(--d-risk); }
 .tc-pyq-ps-liste tr[data-alt] { background: var(--panel2); }
 .tc-pyq-ps-liste tr[data-alt] .tc-pyq-ps-emir { padding-left: var(--b-4); }
+/* 4361: uzun emir no sütunu itmez (tamamı ipucunda); telefon kartında boş alan satırı çizilmez. */
+.tc-pyq-ps-liste .tc-pyq-ps-emir .tc-pyq-ps-ad { max-width: calc(var(--b-6) * 8); }
+.tc-pyq-ps-ana { display: block; max-width: calc(var(--b-6) * 8); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-pyq-ps-liste .tc-tablo-kap[data-kompakt] td:has(> .tc-tablo-yok) { display: none; }
+/* 4361: parti ana emrinin altındadır (ana emir satır değil, sütunda); bir kademe daha içeride. */
+.tc-pyq-ps-liste tr[data-parti] .tc-pyq-ps-emir { padding-left: var(--b-6); }
+.tc-pyq-ps-liste tr[data-parti] .tc-pyq-ps-no { color: var(--muted); }
 .tc-pyq-ps-liste tr[data-ps-secili] { background: color-mix(in oklab, var(--hazard) 18%, var(--panel-solid)); }
 .tc-pyq-ps-liste tr[data-tutulan] { opacity: var(--saydam-55); }
 .tc-pyq-ps-liste tr[data-birak="once"] > td { box-shadow: inset 0 var(--cizgi-kalin) 0 var(--run); }
