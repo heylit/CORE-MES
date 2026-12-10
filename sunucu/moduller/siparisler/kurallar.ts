@@ -1360,3 +1360,6 @@ export function performansAnahtariCoz(anahtar: string): { tur: 'kalem' | 'takvim
   const id = Number(m[2]);
   return id > 2_147_483_647 ? null : { tur: m[1] as 'kalem' | 'takvim', id };
 }
+
+// 4359: sipariş ve teklif ayrıntısını açan uçların yetkisi (uclar.ts GET /siparisler/:id, /siparisler/teklifler/:id; testle eşit tutulur).
+export const SIPARIS_OKUMA_ISLEMLERI = ['siparisler.oku'] as const satisfies readonly Islem[];

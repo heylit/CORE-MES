@@ -2061,7 +2061,7 @@ export async function reworkAdimiYaz(db: Db, kullanici: Kullanici, emirId: numbe
   const r = reworkTermini(g);
   const girdi: IsEmriGirdisi = {
     sira: adim.sira, opNo: adim.opNo, ad: r.ad, operasyonTipiId: r.operasyonTipiId, kaynak: r.kaynak, ayarSuresiDk: r.ayarSuresiDk, birimSureDk: r.birimSureDk,
-    terminGun: r.terminGun, bagimlilik: adim.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [],
+    terminGun: r.terminGun, bagimlilik: adim.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], fasonTuru: adim.fasonTuru,
   };
   girdiDenetle([girdi]);
   // Rework aynı adımı yeniden işler: bağlama (çevrimde parça) adımınki kalır (3814 a).
@@ -2191,7 +2191,9 @@ export async function rotasizAdimDuzenle(db: Db, kullanici: Kullanici, id: numbe
   const aciklama = g.aciklama !== undefined ? g.aciklama || null : i.ekAciklama;
   // Güncelleme adayları, bileşenleri ve kontrol listesini siler; verilmeyenler yeniden yazılır (rotasız adımda aday ve liste yoktur).
   // Rotasız adım düzenlemesi çevrimde parçayı taşımaz: kayıtlı değer kalır (3814 a).
-  await bekleyeniGuncelle(db, i.id, { ...(await rotasizAdimYazisi(db, yeni, i.sira, aciklama)), cevrimdeParca: i.cevrimdeParca });
+  // Fason türü rotasız düzenleme gövdesinde yoktur: adım fasonda kaldıkça kayıtlı tür kalır.
+  const yazi = await rotasizAdimYazisi(db, yeni, i.sira, aciklama);
+  await bekleyeniGuncelle(db, i.id, { ...yazi, fasonTuru: yeni.kaynak?.tur === 'fason' ? i.fasonTuru : null, cevrimdeParca: i.cevrimdeParca });
   if (i.tur === 'ek') await s.isEmriEkAciklamasiYaz(db, i.id, aciklama);
   if (g.bilesenler !== undefined) await bilesenleriYaz(db, i.id, g.bilesenler);
   else for (const b of eskiBilesenler) await s.bilesenEkle(db, i.id, b);

@@ -357,16 +357,17 @@ export const emrinHavuzAkisi = (db: Db, uretimEmriId: number, malzemeId: number)
         AND ((h.tur = 'transfer' AND h.kaynak_statu_id IS DISTINCT FROM h.hedef_statu_id)
           OR (h.tur = 'cikis' AND h.cikis_nedeni IN ('uretime_sarf', 'fire') AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)))
       GROUP BY 1, 2, 3, 4`, [uretimEmriId, malzemeId]);
-// Terminal hurdasının geri alınmamış fire çıkışları (en yenisi önce): hurda geri alınınca bunlar geri alınır. Fason fire'ı başka konumdadır.
-// Yalnız aynı adımın (iş emri) çıkışları: başka adımın hurdası geri alınmaz (4231).
-export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, isEmriId: number | null, malzemeId: number, konumId: number, aciklamaOnEki: string): Promise<{ id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }[]> =>
+// Terminal hurdasının geri alınmamış fire çıkışları (en yenisi önce): hurda geri alınınca bunlar geri alınır. Fason fire'ı adımsızdır, karışmaz.
+// Yalnız aynı adımın (iş emri) çıkışları: başka adımın hurdası geri alınmaz (4231). Çıkış hangi yerden düştüyse oraya döner (4369:
+// taşınanın hurdası öncül istasyondan da düşebilir; yer listesi sonradan değişse de bulunur). Hurda yalnız adımla yazılır.
+export const geriAlinmamisHurdaCikislari = (db: Db, uretimEmriId: number, isEmriId: number, malzemeId: number, aciklamaOnEki: string): Promise<{ id: number; miktar: string; konumId: number; partiId: number | null; statuId: number | null; kaliteDurumu: KaliteDurumu }[]> =>
   db.sorgu(
     `SELECT h.id, h.miktar::text AS miktar, h.kaynak_konum_id AS "konumId", h.parti_id AS "partiId", h.kaynak_statu_id AS "statuId",
             COALESCE(h.kaynak_kalite_durumu, 'serbest') AS "kaliteDurumu" FROM stok_hareketi h
-      WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND h.kaynak_konum_id = $3 AND starts_with(h.aciklama, $4)
-        AND h.is_emri_id IS NOT DISTINCT FROM $5
+      WHERE h.tur = 'cikis' AND h.cikis_nedeni = 'fire' AND h.uretim_emri_id = $1 AND h.malzeme_id = $2 AND starts_with(h.aciklama, $3)
+        AND h.is_emri_id = $4
         AND NOT EXISTS (SELECT 1 FROM stok_hareketi g WHERE g.geri_alinan_id = h.id)
-      ORDER BY h.id DESC`, [uretimEmriId, malzemeId, konumId, aciklamaOnEki, isEmriId]);
+      ORDER BY h.id DESC`, [uretimEmriId, malzemeId, aciklamaOnEki, isEmriId]);
 
 /* ---------------- Statülü malzemenin emre ayrılması (rezerve) ---------------- */
 

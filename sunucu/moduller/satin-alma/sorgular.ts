@@ -1944,6 +1944,26 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
   );
 }
 
+// 4359: silinemeyen kartı kalemine uygulanmış satın alma talepleri ve kartın kopyasını taşıyan siparişler; sayı ve en yeni 3 kayıt
+// (yalnız okuma). Siparişin numarası yoksa talebin numarası gösterilir.
+export async function kartSatinAlmaKullanimi(db: Db, kartNo: number): Promise<{ talepAdet: number; talepler: { talepId: string; no: string }[]; siparisAdet: number; siparisler: { talepId: string; no: string }[] }> {
+  const r = await db.tek<{ talepAdet: number; talepler: { talepId: string; no: string }[]; siparisAdet: number; siparisler: { talepId: string; no: string }[] }>(
+    `WITH t AS (SELECT DISTINCT talep_id FROM satin_alma_talep_kalemi WHERE uygulanan_malzeme_no = $1),
+          p AS (SELECT DISTINCT s.talep_id, s.teklif_id FROM satin_alma_siparis_kart_kopyasi k
+                  JOIN satin_alma_siparis_satiri s ON s.id = k.siparis_satiri_id WHERE k.malzeme_no = $1)
+     SELECT (SELECT count(*)::int FROM t) AS "talepAdet",
+            COALESCE((SELECT json_agg(json_build_object('talepId', x.id, 'no', x.no) ORDER BY x.yil DESC, x.sira DESC)
+                        FROM (SELECT a.id, a.no, a.yil, a.sira FROM satin_alma_talep a JOIN t ON t.talep_id = a.id ORDER BY a.yil DESC, a.sira DESC LIMIT 3) x), '[]'::json) AS talepler,
+            (SELECT count(*)::int FROM p) AS "siparisAdet",
+            COALESCE((SELECT json_agg(json_build_object('talepId', x.talep_id, 'no', x.no) ORDER BY x.yil DESC, x.sira DESC)
+                        FROM (SELECT p.talep_id, COALESCE(o.no, a.no) AS no, a.yil, a.sira FROM p
+                                JOIN satin_alma_siparis o ON o.talep_id = p.talep_id AND o.teklif_id = p.teklif_id
+                                JOIN satin_alma_talep a ON a.id = p.talep_id ORDER BY a.yil DESC, a.sira DESC LIMIT 3) x), '[]'::json) AS siparisler`,
+    [kartNo],
+  );
+  return r ?? { talepAdet: 0, talepler: [], siparisAdet: 0, siparisler: [] };
+}
+
 // 2151: Satın alma analizi için sipariş satırları (iptal edilmemiş talep, sipariş günü verilen günden sonra). Fiyat teklif para
 // biriminde ve iskontosuzdur; teslim toplamı ve son teslimin tesis günü yanında gelir. Hesap analiz-kurallar.ts'tedir.
 export interface AnalizSiparisSatiri {
