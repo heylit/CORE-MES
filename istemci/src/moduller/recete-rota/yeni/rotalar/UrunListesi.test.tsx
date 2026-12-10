@@ -70,7 +70,7 @@ describe('R1 Özet çubuğu (motorsuz)', () => {
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
     const ozet = await within(bolge).findByRole('group', { name: 'Rota özeti' });
-    expect(ozet.textContent).toContain('Birim malzeme —');
+    expect(ozet.textContent).toContain('Birim malzeme maliyeti —');
     expect(within(ozet).getByRole('button', { name: /^Sorunlar: \d+$/ })).toBeTruthy();
   });
 

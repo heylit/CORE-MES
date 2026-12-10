@@ -59,4 +59,32 @@ describe('3814 çevrimde parça', () => {
     await new Promise((r) => { setTimeout(r, 1000); });
     expect(istekler.filter((i) => i.yol === '/rota/revizyonlar/72/kaydet')).toEqual([]);
   }, 30000);
+
+  // 4353: çevrimde parça ve makine çevrimi süre alanlarıyla aynı ızgaradadır; ayrı satıra düşmez.
+  it('4353: çevrimde parça ve makine çevrimi süre alanlarıyla aynı ızgarada', async () => {
+    sunucuKur(YONETICI, { durum: rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 1, [adimOrnegi({ proc: 22, cycle: 22 })])]) });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
+    const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
+    const izgara = within(panel).getByLabelText('İşlem / adet').closest('.tc-rr1-sure4');
+    expect(izgara).not.toBeNull();
+    expect(within(izgara as HTMLElement).getByLabelText('Çevrimde parça')).toBeTruthy();
+    yaz(within(panel).getByLabelText('Çevrimde parça'), '3');
+    expect((await within(panel).findByLabelText('Makine çevrimi (dk)')).closest('.tc-rr1-sure4')).toBe(izgara);
+  }, 30000);
+
+  it('4353: dış üretim adımında çevrimde parça yok; kalan süre alanları ızgarada', async () => {
+    sunucuKur(YONETICI, { durum: rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 1, [
+      adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, stationId: null, fasonId: '7', setup: null, proc: null, cycle: null, terminGun: 3, ins: [] }),
+    ])]) });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    fireEvent.click((await within(bolge).findAllByRole('button', { name: /^OP 20/ }))[0] as HTMLElement);
+    const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
+    expect(within(panel).queryByLabelText('Çevrimde parça')).toBeNull();
+    for (const izgara of panel.querySelectorAll('.tc-rr1-sure4')) {
+      for (const alan of izgara.querySelectorAll('label')) expect(alan.parentElement).toBe(izgara);
+    }
+  }, 30000);
 });
