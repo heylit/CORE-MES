@@ -239,7 +239,7 @@ function StandartBolumu({ children }: { children: ReactNode }) {
       <h4>{ik && <KatalogSimgesi yol={S.OPT_ICON[ik]} />}Standartlar</h4>
       {children}
       {durumStd && durum && <p className="tc-my-kucuk">Durum adı: <b className="tc-my-std-kod">{durumStd} · {durum}</b></p>}
-      <p className="tc-my-kucuk">Sınıf, kalite ve forma göre seçildi; form değişince elle seçmediğin standart yenisiyle değişir. Seçilenler açıklamanın sonuna yazılır.</p>
+      <p className="tc-my-kucuk">Sınıf, kalite, form ve kartın ASTM / EN seçimine göre seçildi; bunlar değişince elle seçmediğin standart yenisiyle değişir, kaldırdığın boş kalır. Seçilenler açıklamanın sonuna yazılır.</p>
     </section>
   );
 }
