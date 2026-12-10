@@ -2,6 +2,7 @@ import { bekle, tesseract } from './kitaplik.ts';
 import { bolgeCarpanlari, bolgeYonu, capIsaretiMi, olcuOnerileri, kelimeAyikla, yonOnceligi, type BolgeYonu, ocrDuzelt, otsu, satirBirlestir, satirlaDegistir, yaziMaskele, yenidenOkumaBolgesi, yenidenOkunacaklar, type MetinOgesi } from './okuma.ts';
 import { glifleOku } from './glif.ts';
 import { pdfAltYollar, pdfBolge, type PdfBelgesi } from './pdf.ts';
+import { donukKutuGeri, saatYonunde, yiginBolmesi, type Kutu } from './yigin.ts';
 
 // Çevrimdışı OCR (ocr.ts): metni çizgiye dönüştürülmüş ya da taranmış resimler için. Tesseract eski Arkon'un dosyasıdır (kitaplik.ts).
 
@@ -154,28 +155,72 @@ export async function glifDuzelt(pdf: PdfBelgesi, n: number, P: OcrSayfasi, ogel
 }
 
 // Bölge okuması (4346): bölge yeniden çizilip iki yönde okunur, bölgenin şeklindeki yön öne geçer. Çarpanlar sırayla denenir (bolgeCarpanlari);
-// ölçü önerisi çıkan ilk okuma, çıkmazsa önerisi çok olan alınır. Sayfa okumasındaki gibi ± yeniden okuması ve harf şekli düzeltmesi
-// uygulanır. box sayfa pikselidir [x, y, w, h].
-export async function ocrBolge(pdf: PdfBelgesi, n: number, P: OcrSayfasi, box: readonly number[], onProgress: ((p: number) => void) | null = null): Promise<OcrOgesi[]> {
+// ölçü önerisi çıkan ilk okuma, çıkmazsa önerisi çok olan alınır. İstifli tolerans varsa parçaları ayrı okunur (yiginOku). Sayfa okumasındaki
+// gibi ± yeniden okuması ve harf şekli düzeltmesi uygulanır. box sayfa pikselidir [x, y, w, h].
+// oku: OCR (birim testte sahte okuyucu).
+export async function ocrBolge(pdf: PdfBelgesi, n: number, P: OcrSayfasi, box: readonly number[], onProgress: ((p: number) => void) | null = null,
+  oku: typeof ocrGoruntu = ocrGoruntu): Promise<OcrOgesi[]> {
   const yon = bolgeYonu(box);
-  let en: OcrOgesi[] = [], enSay = -1;
+  let en: OcrOgesi[] = [], enSay = -1, enC: { img: ImageData; f: number } | null = null;
   for (const f of bolgeCarpanlari(box)) {
     const C = await pdfBolge(pdf, n, P.scale, box, f);
-    const it = (await ocrGoruntu(C.img, { onProgress, yon }))
+    const it = (await oku(C.img, { onProgress, yon }))
       .map((o) => Object.assign(o, { x: box[0]! + o.x / C.f, y: box[1]! + o.y / C.f, h: o.h / C.f, w: o.w / C.f }));
     const say = olcuOnerileri(it, 'm', { w: P.w, h: P.h, ink: P.ink, ocr: true, region: true }).length;
-    if (say > enSay) { en = it; enSay = say; }
+    if (say > enSay) { en = it; enSay = say; enC = C; }
     if (say > 0) break;
   }
-  return glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, en, 2));
+  const yigin = enC ? await yiginOku(pdf, n, P, box, enC, yon, en, oku) : null;
+  if (yigin) en = yigin.ogeler;
+  // Ayrı okunan istif sözcükleri ± yeniden okumasına girmez: "+0.1" ile "-0.05" tek satır sanılıp "-0.05 ±0.1" olurdu.
+  return glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, en, 2, oku, yigin?.istif));
+}
+
+// 4346 D3b: bölgede istifli tolerans varsa ölçü sayısı, üst ve alt sapma ayrı kırpılıp ayrı okunur (her birinde harf
+// yüksekliği ~35 piksel, yazı boyu ~48); okunan sözcükler bölge okumasının o yerdeki sözcüklerinin yerine geçer ve olcuOnerileri'nin istif birleştirmesine gider.
+// İstifli öneri (ölçü üst/alt) çıkmazsa ya da bölge okumasındakinden az çıkarsa null: bölge okuması aynen kalır.
+async function yiginOku(pdf: PdfBelgesi, n: number, P: OcrSayfasi, box: readonly number[], C: { img: ImageData; f: number }, yon: BolgeYonu,
+  ilk: OcrOgesi[], oku: typeof ocrGoruntu): Promise<{ ogeler: OcrOgesi[]; istif: ReadonlySet<OcrOgesi> } | null> {
+  const dikey = yon === 'dikey', { width: W, height: H, data } = C.img;
+  const hist = new Uint32Array(256), g = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) { const v = (data[i * 4]! * 77 + data[i * 4 + 1]! * 150 + data[i * 4 + 2]! * 29) >> 8; g[i] = v; hist[v]!++; }
+  const th = otsu(hist, W * H, 160, 90, 200), bin = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) bin[i] = g[i]! < th ? 1 : 0;
+  const Y = dikey ? yiginBolmesi(saatYonunde(bin, W, H), H, W) : yiginBolmesi(bin, W, H);
+  if (!Y) return null;
+  const sayfa = (k: Kutu) => { const o = dikey ? donukKutuGeri(k, H) : k; return [box[0]! + o[0] / C.f, box[1]! + o[1] / C.f, o[2] / C.f, o[3] / C.f]; };
+  const kutular = [Y.sayi, Y.ust, Y.alt].map(sayfa), yeni: OcrOgesi[] = [];
+  const merkez = (o: OcrOgesi) => dikey ? [o.x - o.h * 0.35, o.y - o.w / 2] : [o.x + o.w / 2, o.y - o.h * 0.35];
+  const icinde = (o: OcrOgesi, b: readonly number[]) => { const [cx, cy] = merkez(o); return cx! >= b[0]! && cx! <= b[0]! + b[2]! && cy! >= b[1]! && cy! <= b[1]! + b[3]!; };
+  for (const b0 of kutular) {
+    // Tek rakam küçük görüntüde okunmayabilir: okunmazsa iki kat çarpan, o da okunmazsa bölge okumasının o kutudaki sözcükleri ("8").
+    const yazi = (dikey ? b0[2]! : b0[3]!) / 1.6, e = b0 === kutular[0] ? yazi * 0.8 : 0;
+    const b = dikey ? [b0[0]! - e, b0[1]!, b0[2]! + 2 * e, b0[3]! + e] : [b0[0]! - e, b0[1]! - e, b0[2]! + e, b0[3]! + 2 * e];
+    const k0 = Math.max(0.5, Math.min(6, 35 / Math.max(1, yazi)));
+    let okunan: OcrOgesi[] = [];
+    for (const k of [...new Set([k0, k0 * 2].map((x) => Math.min(8, Math.round(x * 4) / 4)))]) {
+      const R = await pdfBolge(pdf, n, P.scale, b, k);
+      okunan = (await oku(R.img, dikey ? { yon } : { rotate: false })).filter((q) => Math.abs(q.a - (dikey ? -Math.PI / 2 : 0)) < 0.05 && /\d/.test(q.s))
+        .map((q) => Object.assign(q, { x: b[0]! + q.x / R.f, y: b[1]! + q.y / R.f, w: q.w / R.f, h: q.h / R.f }));
+      if (okunan.length) break;
+    }
+    yeni.push(...(okunan.length ? okunan : ilk.filter((o) => icinde(o, b))));
+  }
+  const x0 = Math.min(...kutular.map((b) => b[0]!)), y0 = Math.min(...kutular.map((b) => b[1]!));
+  const birlesik = [x0, y0, Math.max(...kutular.map((b) => b[0]! + b[2]!)) - x0, Math.max(...kutular.map((b) => b[1]! + b[3]!)) - y0];
+  const aday = [...ilk.filter((o) => !icinde(o, birlesik) && !yeni.includes(o)), ...yeni];
+  // Eşitlikte ayrı okuma alınır: kırpılmış parçalar bütün bölgeden temiz okunur (bölge okuması "20" ile karışık sapmayı da istif sayabiliyor).
+  const istif = (l: OcrOgesi[]) => olcuOnerileri(l, 'm', { w: P.w, h: P.h, ink: P.ink, ocr: true, region: true }).filter((p) => p.tol && p.raw.includes('/')).length;
+  return istif(aday) > 0 && istif(aday) >= istif(ilk) ? { ogeler: aday, istif: new Set(yeni) } : null;
 }
 
 // 4342: ± okunamayan yazının bölgesi iki kat çözünürlükte yeniden çizilip okunur; satır ± ölçü çıkarsa ilk okumanın sözcüklerinin yerine geçer.
 // Sayfa başına en çok 60 bölge (her biri küçük bir karo).
-async function yenidenOku(pdf: PdfBelgesi, n: number, P: OcrSayfasi, ilk: OcrOgesi[], f: number): Promise<OcrOgesi[]> {
+async function yenidenOku(pdf: PdfBelgesi, n: number, P: OcrSayfasi, ilk: OcrOgesi[], f: number, oku: typeof ocrGoruntu = ocrGoruntu,
+  atla: ReadonlySet<OcrOgesi> = new Set()): Promise<OcrOgesi[]> {
   let out = ilk, sayac = 0;
   for (const o of yenidenOkunacaklar(ilk)) {
-    if (sayac >= 60 || !out.includes(o)) continue;
+    if (sayac >= 60 || !out.includes(o) || atla.has(o)) continue;
     sayac++;
     const [x0, y0, w0, h0] = yenidenOkumaBolgesi(o), x = Math.max(0, x0), y = Math.max(0, y0);
     const b = [x, y, Math.min(P.w - x, w0 - (x - x0)), Math.min(P.h - y, h0 - (y - y0))];
@@ -186,7 +231,7 @@ async function yenidenOku(pdf: PdfBelgesi, n: number, P: OcrSayfasi, ilk: OcrOge
     let yeni: MetinOgesi | null = null;
     for (const k of fler) {
       const R = await pdfBolge(pdf, n, P.scale, b, k);
-      const it = await ocrGoruntu(R.img, { rotate: Math.abs(o.a) > 0.05 });
+      const it = await oku(R.img, { rotate: Math.abs(o.a) > 0.05 });
       for (const q of it) { q.x = b[0]! + q.x / R.f; q.y = b[1]! + q.y / R.f; q.w /= R.f; q.h /= R.f; }
       yeni = satirBirlestir(it, o);
       if (yeni) break;

@@ -82,7 +82,7 @@ function yazitipiOku(): Yazitipi {
     }
   };
   const harf = new Map<string, { yol: string; en: number }>();
-  for (const ch of '0123456789().,±ØRABCDEFGHIJKLMNOPQRSTUVWXYZ:-/ ') {
+  for (const ch of '0123456789().,±ØRABCDEFGHIJKLMNOPQRSTUVWXYZ:+-/ ') {
     const g = kod(ch.codePointAt(0) ?? 0), out: string[] = [];
     ciz(g, 0, 0, out);
     harf.set(ch, { yol: out.join(' '), en: en(g) });
@@ -91,20 +91,20 @@ function yazitipiOku(): Yazitipi {
 }
 
 // Yazı boyu em'in 10·m'de biri (m tek): harf içi koordinatlar 0.1 pt ızgarasında yarım adım sınırına düşmez, aynı harfin imzası her yerde
-// aynıdır. Dikey yazı aşağıdan yukarı okunur.
-export type EgriYazi = readonly [x: number, y: number, metin: string, dikey?: boolean];
+// aynıdır. Dikey yazı aşağıdan yukarı okunur. oran: küçük yazı (istifli tolerans) için boy çarpanı.
+export type EgriYazi = readonly [x: number, y: number, metin: string, dikey?: boolean, oran?: number];
 // yorumlar: serbest metin yorumu (FreeText) kutusu ve metni; eğri yazılı resme sonradan yazılmış ölçü gibi.
 export function egriYaziliPdf(yazilar: readonly EgriYazi[], cizgiler: readonly string[], m = 25, yorumlar: readonly [readonly number[], string][] = []): Buffer {
   const y = yazitipiOku(), k = 1 / (10 * m), harfler = [...new Set(yazilar.flatMap(([, , s]) => [...s]))].filter((c) => c !== ' ');
   const ad = (c: string) => 'G' + String(c.codePointAt(0));
   const akis: string[] = ['0.4 w', ...cizgiler];
-  for (const [x0, y0, s, dikey] of yazilar) {
+  for (const [x0, y0, s, dikey, oran = 1] of yazilar) {
     let u = 0;
     for (const c of s) {
       const h = y.harf.get(c); if (!h) throw new Error('Harf yok: ' + c);
-      const yer = dikey ? `0 1 -1 0 ${String(x0)} ${(y0 + u).toFixed(3)}` : `1 0 0 1 ${(x0 + u).toFixed(3)} ${String(y0)}`;
+      const o = String(oran), yer = dikey ? `0 ${o} -${o} 0 ${String(x0)} ${(y0 + u).toFixed(3)}` : `${o} 0 0 ${o} ${(x0 + u).toFixed(3)} ${String(y0)}`;
       if (c !== ' ') akis.push(`q ${yer} cm /${ad(c)} Do Q`);
-      u += h.en * k;
+      u += h.en * k * oran;
     }
   }
   const govde = akis.join('\n');
