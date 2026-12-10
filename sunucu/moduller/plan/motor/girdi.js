@@ -647,7 +647,8 @@ function sunucuKaydi(kayit, durum, D0, bugun) {
     /* başlangıcı olmayan emir bugünden başlar; teslimi olmayanın termini yoktur (kural 5): bugüne bitmiş sayılıp "gecikiyor" görünmez */
     const sip0 = id => ((D0 && D0.siparisler) || []).find(s => String(s.id) === id) || null;
     const eskiEmir = new Map((k.orders || []).map(x => [String(x.id), x]));
-    k.orders = e.orders.map(x => {
+    /* 4361: partilere dağıtılmış ana emir (üst kayıt) ve adedi olmayan emir plana girmez: üretimi partilerdedir, adımları tezgâh tutmasın */
+    k.orders = e.orders.filter(x => x.ustKayit !== true && +x.qty > 0).map(x => {
       const plan = sip0(x.id) || (eskiEmir.get(x.id) || {}).plan;
       /* 678 a: başlangıcı olmayan emir bugünün başından serbesttir; ilk vardiyanın saati (kayıtta takvim yokken 08:00) beklenmez */
       return Object.assign({ id: x.id, no: x.no, itemId: x.itemId, qty: x.qty, start: x.start || bugun, due: x.due || null, priority: x.priority, status: x.status, note: x.note || '', sunucu: true }, x.start ? {} : { serbestSaat: '00:00' }, plan ? { plan } : {},
