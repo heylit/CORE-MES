@@ -20,3 +20,7 @@
 /* Telefonda tam yazı gizli; sayının yanında kısa ad ("hazırlıksız") durur, simge ve sayı tek başına kalmaz. Geniş ekranda tam yazı var, kısa ad yok. */
 .tc-pyq-hazirlik-rozet > .tc-pyq-ok-kisa { font-size: inherit; color: inherit; }
 @media (min-width: 768px) { .tc-pyq-hazirlik-rozet > .tc-pyq-ok-kisa { display: none; } }
+/* 4367: kalite adımında AQL numunesi. Şeritte (geniş ekran) zaman satırında, kartta ve telefonda kendi satırında; sıkılık uyarı renginde. */
+.tc-pyq-pano [data-pano-aql="siki"], .tc-pyq-pano [data-pano="aql-kart"]:has([data-pano-aql="siki"]) > svg { color: var(--hold); }
+.tc-pyq-pano[data-kart][data-serit] [data-pano="aql-kart"], .tc-pyq-pano[data-kart]:not([data-serit]) [data-pano-aql-ici] { display: none; }
+.tc-pyq-pano [data-pano="aql"] small { display: block; color: var(--muted); }
