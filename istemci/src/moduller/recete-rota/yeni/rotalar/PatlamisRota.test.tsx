@@ -287,7 +287,9 @@ describe('4309 patlatma seviyesi', () => {
     sunucuKur(PLANLAMA, { durum: rotaDurumu(), yazmalar: { [`GET ${ONIZLEME}`]: seviyeyeGore() } });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    await within(bolge).findByRole('status');
+    // Görünüm ilk açılışta tembel yüklenir; onun "Yükleniyor" durumu da status'tur. Seviye bilgi satırının kendisi beklenir.
+    const bilgi = await within(bolge).findByText(/Seviye 1: yalnız 1\. kata kadar patlatıldı/);
+    expect(bilgi.closest('[role="status"]')).not.toBeNull();
     expect(adresler()[0]).toMatch(/\?seviye=1$/);
   });
 
