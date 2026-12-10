@@ -169,7 +169,7 @@ function standartAdli(x: unknown, d: Taslak): unknown {
         return x.map(y => standartAdli(y, d));
     const tercih = standartTercihi(d as Nesne);
     // Standardı seçilmemiş eski kartta açıklama kart değerini olduğu gibi yazar (Logo'ya giden metin değişmez).
-    return tercih !== null && typeof x === 'string' && x ? standartEtiketi(x, standartAdlari(MA.v as Nesne, d.grade), tercih) : x;
+    return tercih !== null && typeof x === 'string' && x ? standartEtiketi(x, standartAdlari(MA.v as Nesne, d.grade, d.cls), tercih) : x;
 }
 const ESLI_ANAHTAR = new Set(['durum', 'islem']);
 // Kalıp uygulanmış, kısaltılmamış açıklama satırları.
