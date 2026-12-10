@@ -45,7 +45,8 @@ describe('4352 Malzeme Ekle\'den rotaya dönüş', () => {
     const panel = screen.getByRole('complementary', { name: 'Düzenleme paneli' });
     // Dönülen adım açık gelir (sınama sunucusu kayıttan sonra eski durumu döndürdüğü için çıktı kayıt gövdesinden sınanır).
     expect(within(panel).getByRole('tab', { name: /^Malzeme/ })).toBeTruthy();
-    expect(panel.textContent).toMatch(/^MM-0001T 10/);
+    // Başlık dönülen adımı (T 10) gösterir; ürün kodu başlıkta olmayabilir (4353 düzeni).
+    expect(panel.textContent).toMatch(/^(MM-0001)?T 10(?!\d)/);
   }, 30000);
 
   it('rotada olmayan kod (onay bekleyen kart) bağlanmaz; uyarı söyler', async () => {
