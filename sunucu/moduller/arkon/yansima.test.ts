@@ -4077,6 +4077,47 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([majör?.n, majör?.ac, majör?.re, majör?.aql], [8, 1, 2, '6.5']);
   });
 
+  // 4367 D5: opun kuralı yoksa emrin müşterisinin AQL'i (Kalite Merkezi Ayarlar listesi) terminalin lot planını ve lot kararını belirler.
+  // 20 adet, müşteri II majör ve minör 6,5: n 8, Ac 1 (genel ayar n 13, Ac 0). Majör 1 kusur müşteri kuralıyla Kabul.
+  test('4367 D5: kalite istasyonunun lot planı ve lot kararı emrin müşterisinin AQL\'inden; listede yoksa genel ayar', async () => {
+    const r = await rotaliEmirKur();
+    await ortam!.sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [r.ikinciId]);
+    const [, ie2] = (await isEmriIdleri(r.emirId)) as [number, number];
+    const gkk = (await ortam!.sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK'"))!.id;
+    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = $2 WHERE id = $1', [ie2, gkk]);
+    const kimlik = ieKimligi(ie2);
+    const aql = async () => ((await paketler()).get(kimlik)!.govde['tmi'] as { aql: { n: number; ac: number } }).aql;
+    const tek = async (sql: string, p: unknown[]): Promise<number> => (await ortam!.sahip.tek<{ id: number }>(sql, p))!.id;
+    const firma = await tek("INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id) VALUES ('ORN Musteri Terminal', 'musteri', $1) RETURNING id", [yoneticiId]);
+    const siparis = await tek(
+      `INSERT INTO siparisler_siparis (no, durum, firma_id, siparis_tarihi, termin, kdv_orani, olusturan_id, onaylayan_id, onay_zamani)
+       VALUES ('SS-ORN-43675', 'onayli', $1, current_date, current_date + 30, 20, $2, $2, now()) RETURNING id`, [firma, yoneticiId]);
+    const satir = await tek('INSERT INTO siparisler_siparis_satiri (siparis_id, sira, malzeme_no, miktar, birim_fiyat) VALUES ($1, 1, $2, 20, 1) RETURNING id', [siparis, r.kart]);
+    await ortam!.sahip.sorgu('UPDATE uretim_emri SET siparis_satiri_id = $2 WHERE id = $1', [r.emirId, satir]);
+    const ayar = (liste: unknown[]) => ortam!.sahip.sorgu(
+      `INSERT INTO kalite_merkezi_belge (koleksiyon, kimlik, govde, degistiren_id) VALUES ('settings', 'genel', $1::jsonb, $2)
+       ON CONFLICT (koleksiyon, kimlik) DO UPDATE SET govde = EXCLUDED.govde`, [JSON.stringify({ musteriAql: liste }), yoneticiId]);
+    try {
+      await ayar([{ firmaId: firma + 1000, firma: 'ORN Baska', seviye: 'II', kritik: '%100', major: '6.5', minor: '6.5' }]);
+      assert.deepEqual(await aql().then((a) => [a.n, a.ac]), [13, 0], 'emrin müşterisi listede yok: genel ayar');
+      await ayar([{ firmaId: firma, firma: 'ORN Musteri Terminal', seviye: 'II', kritik: '%100', major: '6.5', minor: '6.5' }]);
+      assert.deepEqual(await aql().then((a) => [a.n, a.ac]), [8, 1], 'müşterinin AQL\'i');
+      const taslak = (await paketler()).get(kimlik)!.govde;
+      assert.equal((await paketYaz(kimlik, null, { ...taslak, status: 'published', steps: [{ id: 's1' }], plan: [{ id: 1 }] })).durum, 200);
+      const c = await istek(yonetici, 'POST', `/arkon/belgeler/results/${kimlik}/yaz`, {
+        taban: 0, govde: { id: kimlik, meas: {}, pins: [], lotKarari: { karar: 'kabul', bulunan: { Kritik: 0, Majör: 1, Minör: 0 }, at: 1 } }, kaynak: 'lk',
+      });
+      assert.equal(c.durum, 200, JSON.stringify(c.govde));
+      const lot = await ortam!.sahip.tek<{ govde: Record<string, unknown> }>(
+        "SELECT govde FROM kalite_merkezi_belge WHERE koleksiyon = 'lot' AND govde->>'uretimEmriId' = $1", [String(r.emirId)]);
+      assert.equal(lot?.govde['karar'], 'Kabul');
+      const majör = (lot?.govde['plan'] as Record<string, { n: number; ac: number; aql: string }>)['Majör'];
+      assert.deepEqual([majör?.n, majör?.ac, majör?.aql], [8, 1, '6.5']);
+    } finally {
+      await ortam!.sahip.sorgu("DELETE FROM kalite_merkezi_belge WHERE koleksiyon = 'settings' AND kimlik = 'genel'");
+    }
+  });
+
   // 3337-2 a: terminal yolları başlatmaya kartı taşır (ic cagri tasimaz). Kayıt denetçisi başlatma olayının kartını yazar.
   test('3337-2 a: Arkon "running" kaydının kartı başlatmaya gider; makine devralma reddedilen kaydın kartını kullanır', async () => {
     const gelen: (BaslatmaKarti | undefined)[] = [];

@@ -23,7 +23,7 @@ import { malzemeAra, malzemeMaliyetBilgileri, malzemeNoKoddan, malzemeOlculeri, 
 import { firmaOzeti, karneOlayiYaz, tumFirmalar } from '../musteri-tedarikci/disari.ts';
 import { fasonGkkBekleyenleri, fasonGkkYapilanlar, kaynaktaMuayeneBekleyenleri } from './fason-giris.ts';
 import { siparisSatirlari } from '../satin-alma/disari.ts';
-import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi } from '../siparisler/disari.ts';
+import { siparisAyrintisi, siparisinSatirOzetleri, siparisListesi, siparisSatiriOzetleri } from '../siparisler/disari.ts';
 import { girisKontroluSatirlari, girisKontroluUygula, hareketPartileri, karantinadanBirak, karantinaDisiKonumlar, partiGirisZamanlari, partiKaliteDurumuYap, partiKimlikleri, partileriBul, partilerinMalzemeleri, partilerinRedBakiyeleri, partilerinRedGirisleri } from '../stok/disari.ts';
 import {
   acikEmirler, adimKararSayaclari, ayniParcaRevizyonuMu, emirIdleri, emirlerinParcaRevizyonlari, emirNolari, hataliKarariVer, hataliKayitlari, isEmriOzeti, kararliSayimiSonuclandir, uretimEmriOzeti,
@@ -33,7 +33,7 @@ import {
   HATALI_NCR_KAYNAGI, bindeMetni, ncrKarantinaMiktari, HATALI_NCR_TANIM_ONEKI, kaynakEmirBagi, ncrAcikMi, ncrKapanisMaddesi, olcumKapanisMaddesi, onayAlaniVarMi, onayDegeriGecerliMi, onayDegisiklikleri, onayiGeriAlinmis, onayliFormMu, onayliFormReddi, pinsiz, sunucuOnayi,
   OLCU_ALETI_KAYIT_ADEDI, TEDARIKCI_ASKIDA, TEDARIKCI_KOLEKSIYONU, cihazGecerliMi, kalibrasyonAletKimligi, kalibrasyonCihazi, olcuAletleriListesi, kapanmisKayitMi, kaliteSatirlari, redToplami, serbestBirakanNcrMi, serbestBirakmaIstegi, serbestBirakmaPlani, serbestBirakmaSonucu, arsivDegisiyor, kaynakKoleksiyonuMu, onaylaSilinirMi, karantinaIstegi, yalnizArsivDegisiyor, yeniOlcumCihazlari, yoneticiKoleksiyonuMu, yoneticiyeOkunurMu, degisiklikleriSuz,
 } from './kurallar.ts';
-import { TEDARIKCI_FIRMA_ALANI, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi, tedarikciOnayDurumlari as onayDurumlari } from './kurallar.ts';
+import { TEDARIKCI_FIRMA_ALANI, musteriFirmalari, tedarikciFirmaKimligi, tedarikciFirmalari, tedarikciFirmasiMi, tedarikciOnayDurumlari as onayDurumlari } from './kurallar.ts';
 import { hataliNcrGovdesi, numuneNcrGovdesi, numuneNcrKimligi, sonOlcumler, type GirisDurumu } from './kurallar.ts';
 import { aqlKurallari, gosterilenRevizyonlar, numuneKarari } from './studyo.ts';
 import type { KmNumune, KmNumuneKarari } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
@@ -41,7 +41,7 @@ import { GIRIS_KARNE_ANAHTARI, girisDurumu, girisGkkEngeli, girisKarneKarari, gi
 import { GKK_NO_TURU, gkkSablonDenetle, gkkSablonlari, gkkTuruKarttan as gkkTuru } from '#paylasilan/gkk-sablonlari.ts';
 import { DOF_KOLEKSIYONU, acikDofTerminleri, dofDurumu, dofGovdesi, dofIstegiReddi, dofKimligi, kararBekleyenUygunsuzluklar } from './kurallar.ts';
 import type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
-import { AQL_DURDURULDU, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotSikiligi, muayenePlani, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
+import { AQL_DURDURULDU, LOT_KOLEKSIYONU, lotAnahtari, lotGovdesi, lotIstegiReddi, lotKarari, lotKimligi, lotSikiligi, muayenePlani, musteriAqlAyarlari, siradakiLotNo, varsayilanAqlAyari } from './kurallar.ts';
 import type { AqlSiddeti, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani } from './kurallar.ts';
 import {
   EMIR_KOLEKSIYONU, EMIR_TIPI, PARCA_KOLEKSIYONU, satinAlmaKaynagi, PARCA_TURLERI, emirBaglari, emirKaynakSirasi, emirKimligi, eskiEmirNo, eskiEmirTipi, parcaKartiMalzemeNo, parcaKartiNo, sayiMetni,
@@ -95,6 +95,9 @@ export async function tedarikciOnayDurumlari(db: Db, firmaIdler: readonly number
 
 export async function tedarikciFirmaSecenekleri(db: Db): Promise<KmTedarikciFirmalariCevabi['firmalar']> {
   return tedarikciFirmalari(await tumFirmalar(db));
+}
+export async function musteriFirmaSecenekleri(db: Db): Promise<KmTedarikciFirmalariCevabi['firmalar']> {
+  return musteriFirmalari(await tumFirmalar(db));
 }
 
 // 236 a: tedarikçi kaydının firması değiştiyse firma Müşteri-Tedarikçi'de aktif tedarikçi olmalıdır. Değişmeyen bağ (firma sonradan
@@ -830,16 +833,60 @@ export async function kararBekleyenNcrler(db: Db): Promise<{ kimlik: string; no:
   return kararBekleyenUygunsuzluklar(await sorgular.koleksiyonKayitlari(db, UYGUNSUZLUK_KOLEKSIYONU));
 }
 
-// 564 2 a, 4 a: kalite istasyonunun lot planı. Ayar verilmezse (Hazırlık değiştirmediyse) opun AQL lot kuralı (4367; `op` verilince numune
-// planından), o da yoksa uygulamanın varsayılan AQL ayarı; sıkılık aynı parçanın iç üretim lotlarından. Durdurulmuş sıkılıkta plan yoktur.
-// `aqlKurali` önceden okunmuş kuraldır (çok op okuyan çağıran tek sorguyla alır): verilirse numune planı yeniden okunmaz. Yetki denetlemez.
+// 4367 D5: adımın geçerli AQL kuralı: opun kuralı (Kalite Merkezi numune planı), yoksa emrin müşterisinin kuralı (Ayarlar'daki
+// müşteri AQL listesi). Müşteri emrin sipariş satırındandır; satırı verilmeyen emirde (ya da satırsız bölünmüş kolda üst emrinkinden)
+// okunur. Liste boşsa emir ve sipariş okunmaz. Kuralı olmayan adım haritada yoktur (genel ayar çağıranın). Yetki denetlemez.
+export type AqlKaynagi = 'op' | 'musteri';
+export interface EtkinAqlKurali { ayar: MuayeneAqlAyari; kaynak: AqlKaynagi }
+export async function etkinAqlKurallari(
+  db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
+): Promise<Map<string, EtkinAqlKurali>> {
+  const sonuc = new Map<string, EtkinAqlKurali>();
+  if (adimlar.length === 0) return sonuc;
+  const kurallar = await aqlKurallari(db, adimlar.map((a) => a.malzemeNo));
+  const kalan = adimlar.filter((a) => {
+    const ayar = kurallar.get(a.malzemeNo)?.get(a.opNo);
+    if (ayar !== undefined) sonuc.set(a.anahtar, { ayar, kaynak: 'op' });
+    return ayar === undefined && (a.siparisSatiriId != null || a.uretimEmriId != null);
+  });
+  if (kalan.length === 0) return sonuc;
+  const musteriler = musteriAqlAyarlari(await sorgular.kayitGovdesi(db, 'settings', 'genel'));
+  if (musteriler.size === 0) return sonuc;
+  const emirSatiri = new Map<number, number | null>();
+  const satiriBul = async (emirId: number): Promise<number | null> => {
+    if (!emirSatiri.has(emirId)) {
+      const o = await uretimEmriOzeti(db, emirId);
+      const ust = o?.siparisSatiriId == null && o?.ustEmirId != null ? await uretimEmriOzeti(db, o.ustEmirId) : null;
+      emirSatiri.set(emirId, o?.siparisSatiriId ?? ust?.siparisSatiriId ?? null);
+    }
+    return emirSatiri.get(emirId) ?? null;
+  };
+  const satirlar = new Map<string, number>();
+  for (const a of kalan) {
+    const satir = a.siparisSatiriId ?? (a.uretimEmriId == null ? null : await satiriBul(a.uretimEmriId));
+    if (satir !== null) satirlar.set(a.anahtar, satir);
+  }
+  const ozetler = await siparisSatiriOzetleri(db, [...new Set(satirlar.values())]);
+  for (const [anahtar, satir] of satirlar) {
+    const firmaId = ozetler.get(satir)?.firmaId;
+    const ayar = firmaId === undefined ? undefined : musteriler.get(firmaId);
+    if (ayar !== undefined) sonuc.set(anahtar, { ayar: { ...ayar }, kaynak: 'musteri' });
+  }
+  return sonuc;
+}
+
+// 564 2 a, 4 a: kalite istasyonunun lot planı. Ayar verilmezse (Hazırlık değiştirmediyse) adımın geçerli AQL kuralı (4367; `op`
+// verilince opun kuralı, yoksa `uretimEmriId` verilince emrin müşterisinin kuralı), o da yoksa uygulamanın varsayılan AQL ayarı; sıkılık
+// aynı parçanın iç üretim lotlarından. Durdurulmuş sıkılıkta plan yoktur. `aqlKurali` önceden okunmuş geçerli kuraldır (çok adım okuyan
+// çağıran tek seferde alır): verilirse yeniden okunmaz. Yetki denetlemez.
 export type MuayenePlaniSonucu = { plan: MuayenePlani } | { durduruldu: true } | { gecersiz: true };
 export async function muayenePlaniOner(db: Db, g: {
-  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number }; aqlKurali?: MuayeneAqlAyari | null;
+  parcaNo: string; N: number; ayar: MuayeneAqlAyari | null; op?: { malzemeNo: number; opNo: number }; uretimEmriId?: number; aqlKurali?: MuayeneAqlAyari | null;
 }): Promise<MuayenePlaniSonucu> {
   const kural = g.ayar !== null ? null
     : g.aqlKurali !== undefined ? g.aqlKurali
-      : g.op === undefined ? null : (await aqlKurallari(db, [g.op.malzemeNo])).get(g.op.malzemeNo)?.get(g.op.opNo) ?? null;
+      : g.op === undefined ? null
+        : (await etkinAqlKurallari(db, [{ anahtar: '', ...g.op, uretimEmriId: g.uretimEmriId ?? null }])).get('')?.ayar ?? null;
   const ayar = g.ayar ?? kural ?? varsayilanAqlAyari(await sorgular.kayitGovdesi(db, 'settings', 'genel'));
   const lotlar = (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde);
   const siddet = lotSikiligi(lotlar, lotAnahtari(g.parcaNo, ''));
@@ -848,23 +895,24 @@ export async function muayenePlaniOner(db: Db, g: {
   return plan === null ? { gecersiz: true } : { plan };
 }
 
-// 4367 (D2): plan süresi için kalite adımlarının lot numunesi. Yalnız AQL lot kuralı olan op haritadadır (kuralsız adım bugünkü hesapta
-// kalır, genel ayar plana etki etmez). N adımın işleyeceği adettir (önceki hurda düşülmüş, çağıranın). Sıkılık parçanın lot geçmişinden;
-// durdurulmuşta ve tablonun planı olmayan küçük lotta (N < 2) numune N'dir, numune N'yi aşmaz. Yetki denetlemez.
-export interface NumuneAdedi { n: number; N: number; siddet: AqlSiddeti | typeof AQL_DURDURULDU; ayar: MuayeneAqlAyari }
+// 4367 (D2, D5): plan süresi için kalite adımlarının lot numunesi. Yalnız geçerli AQL kuralı (opun ya da emrin müşterisinin) olan adım
+// haritadadır (kuralsız adım bugünkü hesapta kalır, genel ayar plana etki etmez). N adımın işleyeceği adettir (önceki hurda düşülmüş,
+// çağıranın). Sıkılık parçanın lot geçmişinden; durdurulmuşta ve tablonun planı olmayan küçük lotta (N < 2) numune N'dir, numune N'yi
+// aşmaz. Yetki denetlemez.
+export interface NumuneAdedi { n: number; N: number; siddet: AqlSiddeti | typeof AQL_DURDURULDU; ayar: MuayeneAqlAyari; kaynak: AqlKaynagi }
 export async function numuneAdetleri(
-  db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; parcaNo: string; N: number }[],
+  db: Db, adimlar: readonly { anahtar: string; malzemeNo: number; opNo: number; parcaNo: string; N: number; uretimEmriId?: number | null | undefined; siparisSatiriId?: number | null | undefined }[],
 ): Promise<Map<string, NumuneAdedi>> {
   const sonuc = new Map<string, NumuneAdedi>();
-  const kurallar = await aqlKurallari(db, adimlar.map((a) => a.malzemeNo));
-  const kurallilar = adimlar.flatMap((a) => { const ayar = kurallar.get(a.malzemeNo)?.get(a.opNo); return ayar === undefined ? [] : [{ ...a, ayar }]; });
+  const kurallar = await etkinAqlKurallari(db, adimlar);
+  const kurallilar = adimlar.flatMap((a) => { const k = kurallar.get(a.anahtar); return k === undefined ? [] : [{ ...a, ...k }]; });
   if (kurallilar.length === 0) return sonuc;
   const lotlar = (await sorgular.koleksiyonKayitlari(db, LOT_KOLEKSIYONU)).map((l) => l.govde);
   for (const a of kurallilar) {
     const N = Math.max(0, Math.floor(a.N));
     const siddet = lotSikiligi(lotlar, lotAnahtari(a.parcaNo, ''));
     const plan = siddet === AQL_DURDURULDU ? null : muayenePlani(N, a.ayar, siddet);
-    sonuc.set(a.anahtar, { n: plan === null ? N : Math.min(plan.n, N), N, siddet, ayar: a.ayar });
+    sonuc.set(a.anahtar, { n: plan === null ? N : Math.min(plan.n, N), N, siddet, ayar: a.ayar, kaynak: a.kaynak });
   }
   return sonuc;
 }
@@ -879,7 +927,7 @@ export async function lotKarariYaz(
   if (ret !== null) throw dogrulama(ILETILER[ret]);
   const kimlik = lotKimligi(istek.kaynak, istek.kaynakAnahtari);
   await sorgular.yazmaKilidi(db);
-  const sonuc = await muayenePlaniOner(db, { parcaNo: istek.parcaNo, N: istek.N, ayar: istek.ayar, ...(istek.op === undefined ? {} : { op: istek.op }) });
+  const sonuc = await muayenePlaniOner(db, { parcaNo: istek.parcaNo, N: istek.N, ayar: istek.ayar, uretimEmriId: istek.uretimEmriId, ...(istek.op === undefined ? {} : { op: istek.op }) });
   if ('durduruldu' in sonuc) throw cakisma(ILETILER.lotDurduruldu);
   if ('gecersiz' in sonuc) throw dogrulama(ILETILER.lotBuyuklugu);
   const onceki = await sorgular.kayitGovdesi(db, LOT_KOLEKSIYONU, kimlik);

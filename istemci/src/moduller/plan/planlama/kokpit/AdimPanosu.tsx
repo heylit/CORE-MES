@@ -138,7 +138,7 @@ export function AdimPanosu({ kip, m, e, x, zaman, sayim, hedef, kapat, ayrintiAc
             <dt>Muayene</dt>
             <dd>
               <span data-pano-aql={aqlY.normal ? undefined : 'siki'}>{aqlY.kart}</span>
-              <small>{` AQL lot kuralı${aql.mj ? ` · majör ${aql.mj.replace('.', ',')}` : ''}${aql.seviye ? ` · seviye ${aql.seviye}` : ''}: plan süresi ${String(aql.N)} adet yerine ${String(aql.n)} numune üzerinden. Sıkılık Kalite Merkezi'nin lot geçmişinden.`}</small>
+              <small>{` ${aql.musteri ? 'Müşterinin AQL kuralı' : 'AQL lot kuralı'}${aql.mj ? ` · majör ${aql.mj.replace('.', ',')}` : ''}${aql.seviye ? ` · seviye ${aql.seviye}` : ''}: plan süresi ${String(aql.N)} adet yerine ${String(aql.n)} numune üzerinden. Sıkılık Kalite Merkezi'nin lot geçmişinden.`}</small>
             </dd>
           </div>
         )}
