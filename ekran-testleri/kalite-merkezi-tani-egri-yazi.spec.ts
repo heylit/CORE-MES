@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { egriYaziliPdf, type EgriYazi } from './egri-yazi.ts';
+import { egriYaziliPdf, gdtCercevesiCiz, gdtYazilari, type EgriYazi } from './egri-yazi.ts';
 import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 4346: yazıları eğriye çevrilmiş resim. Metin katmanı yoktur, okuma OCR'dandır; küçük yazıda OCR ondalık noktayı atlar ("1.5" yerine
@@ -128,6 +128,34 @@ test('istifli toleranslı ölçünün çevresi çerçevelenince sapmalar ayrı o
   await expect(yeni).toBeVisible({ timeout: 60_000 });
   expect(await yeni.locator('input').evaluateAll((l) => l.map((e) => (e as HTMLInputElement).value))).toContain('20 +0.1/-0.05');
   await page.screenshot({ path: bilgi.outputPath('bolge-istif.png') });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
+});
+
+// 4346 D4: geometrik tolerans çerçeveleri (yazılar eğri, semboller çizgi). OCR sembolü okuyamıyor, hücreleri karıştırıyordu ("Ø0.051",
+// datumlar düşüyordu); çerçeve mürekkepten bulunur, sembol şeklinden, tolerans ve datumlar hücrelerden okunur.
+test('geometrik tolerans çerçevesi hücre hücre okunur', async ({ page, ac, ag }, bilgi) => {
+  test.setTimeout(120_000);
+  const boy = 2048 / 250, g = boy * 1.6, H = [g, boy * 3.4, g, g];
+  const CER: [string, string[]][] = [['⌖', ['Ø0.05', 'A', 'B']], ['⟂', ['0.02', 'A']], ['∥', ['0.1', 'B']], ['⏥', ['0.03']], ['○', ['0.01']], ['◎', ['Ø0.02', 'A']]];
+  const yaz: EgriYazi[] = [[100, 520, '52 ±0.1'], [100, 480, 'R5'], [100, 440, '24.5'], [100, 400, '(1.5)'], [100, 360, '3.5'], [100, 320, '12']];
+  const ciz = ['40 20 762 555 re S'];
+  CER.forEach(([s, l], i) => {
+    const x = 350 + (i % 2) * 220, y = 450 - Math.floor(i / 2) * 120, h = H.slice(0, l.length + 1);
+    ciz.push(...gdtCercevesiCiz(x, y, g, h, s)); yaz.push(...gdtYazilari(x, y, g, h, l, boy));
+  });
+  await sahte(page, egriYaziliPdf(yaz, ciz, 25));
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
+  await expect(oneriler).toBeVisible({ timeout: 90_000 });
+  const goster = oneriler.getByRole('button', { name: 'Göster' });
+  if (await goster.count()) await goster.first().click();
+  const liste = await oneriler.locator('.tc-ay5-mono').allInnerTexts();
+  expect(liste).toEqual(expect.arrayContaining(['⌖ Ø0.05 | A | B', '⟂ 0.02 | A', '∥ 0.1 | B', '⏥ 0.03', '○ 0.01', '◎ Ø0.02 | A']));
+  // Sembol şekilden tahmindir: öneri nedeninde görünür, kendiliğinden seçilmez.
+  await expect(oneriler.getByText(/çerçeve hücrelerinden/).first()).toBeVisible();
+  await oneriler.getByText('⌖ Ø0.05 | A | B', { exact: true }).scrollIntoViewIfNeeded();
+  await page.screenshot({ path: bilgi.outputPath('gdt-cerceve.png') });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });
