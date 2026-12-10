@@ -19,7 +19,7 @@ import {
 } from './terminal-kurallari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
 import { adimDurumuTerminal } from './adim-durumu.ts';
-import { adimliEmirAyrintisi } from './disari.ts';
+import { acikEmir, adimliEmirAyrintisi } from './disari.ts';
 
 // 4213-2 (karar 4213 madde 1): makine ayrımı (B3) ve atama dışı (B4) "Durdur / Sorarak geç". Durdur bugünkü 409; Sorarak geç'te
 // gerekçesiz başlatma bütün geçilebilir engelleri tek 409 ayrıntısında döner; gerekçeyle geçer ve iz yazılır.
@@ -686,5 +686,26 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     const biten = await beklemedekiEmir(7);
     assert.deepEqual((await o().vt.tx((db) => adimliEmirAyrintisi(db, biten.emir))).isEmirleri.map((a) => a.beklemeBitisi ?? null), [null, null]);
     assert.deepEqual((await o().vt.tx((db) => adimDurumuTerminal(db, biten.emir))).adimlar.map((a) => a.beklemeBitisi ?? null), [null, null]);
+  });
+
+  test('4366 SmartES hareketi Durdurur kipinde de sorulmaz: başlar, kayıt smartes kaynaklı yazılır (olmuş başlatma kaybolmaz)', async () => {
+    await kip(BEKLEME, 'durdur');
+    const { emir, i2, m2 } = await beklemedekiEmir(1);
+    const an = new Date().toISOString(); // saat-serbest: hareket anı şimdi; bekleme 5 saat sonra biter
+    await o().vt.tx((db) => smartesHareketi(db, operator.id, emir, i2, { tur: 'baslat', an, makineIdleri: [m2] }, 4366));
+    assert.equal(await adimDurumu(i2), 'calisiyor');
+    assert.equal((await o().sahip.tek<{ k: string }>("SELECT baslatan_kaynak AS k FROM uretim_kaydi WHERE is_emri_id = $1 AND olay = 'baslat'", [i2]))?.k, 'smartes');
+    assert.deepEqual(await izler(emir), []);
+  });
+
+  test('4366 başlatılabilir adımlar (emir cevabı): beklemesi süren ardıl yok, bekleme bitince var', async () => {
+    const suren = await beklemedekiEmir(1);
+    const e1 = await o().vt.tx((db) => acikEmir(db, suren.emir));
+    assert.ok(e1, 'açık emir');
+    assert.deepEqual(e1.baslatilabilirAdimlar, []);
+    const biten = await beklemedekiEmir(7);
+    const e2 = await o().vt.tx((db) => acikEmir(db, biten.emir));
+    assert.ok(e2, 'açık emir');
+    assert.deepEqual(e2.baslatilabilirAdimlar, [biten.i2]);
   });
 });

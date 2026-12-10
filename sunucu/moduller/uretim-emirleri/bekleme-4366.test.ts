@@ -69,6 +69,19 @@ describe('uretim-emirleri bekleme bitişi ve başlatılabilir adımlar (4366 a D
     assert.equal(beklemeBitisi(l, l[0]!), null, 'ilk adımın öncülü yok');
   });
 
+  test('iki öncülde (dal birleşmesi) en geç biten bekleme seçilir; sıradan bağımsız', () => {
+    const birlesen = { ...a(3), onculler: [{ id: 1, tur: 'bekleyen' as const, devirAdedi: null }, { id: 2, tur: 'bekleyen' as const, devirAdedi: null }] };
+    const erken = a(1, { durum: 'tamam', bitis: once(3), beklemeDk: '240' });
+    const gec = a(2, { durum: 'tamam', bitis: once(2), beklemeDk: '360' });
+    for (const l of [[erken, gec, birlesen], [gec, erken, birlesen]]) {
+      const b = beklemeBitisi(l, birlesen);
+      assert.equal(b?.oncul.id, 2);
+      assert.equal(b?.an, simdi + 4 * 3_600_000);
+    }
+    const kisa = a(2, { durum: 'tamam', bitis: once(2), beklemeDk: '60' });
+    assert.equal(beklemeBitisi([erken, kisa, birlesen], birlesen)?.oncul.id, 1, 'öteki öncülün beklemesi daha geç biter');
+  });
+
   test('beklemesi süren adım başlatılabilir değildir; bekleme bitince ya da simdi verilmezse yine listededir', () => {
     const suruyor = [a(1, { durum: 'tamam', bitis: once(2), beklemeDk: '360' }), a(2)];
     assert.deepEqual(baslatilabilirAdimlar(suruyor, () => 10, simdi), []);
