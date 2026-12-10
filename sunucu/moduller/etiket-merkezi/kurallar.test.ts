@@ -476,6 +476,7 @@ describe('etiket-merkezi kuralları', () => {
       qr: 'CM1/UE:4512/PRC:ORN-FL-01/ADT:40/TRM:261030/OPS:10+20+30/BT:261019', emirNo: 'UE-004512', urunAd: 'Örnek flanş', urunKod: 'Parça no: ORN-FL-01', adetTermin: 'Adet 40 · Termin 30.10.2026',
       parti: null, basim: 'Basım 19.10.2026', adimlar: '10 Torna (Deneme tezgâhı) · 20 Kaplama (Deneme Fason, fason) · 30 Kontrol',
       rota: ['10 Torna (Deneme tezgâhı)', '20 Kaplama (Deneme Fason, fason)', '30 Kontrol'].join(SATIR_BASI), lot: null, lotNo: null, lotEk: null, revizyon: null,
+      adetBaslik: 'EMİR ADEDİ', adetEmir: null, lotMalzeme: null,
     });
     // 2907 D4: revizyon kodu "Rev <kod>" ayrı alanda; parça no satırı değişmez.
     assert.deepEqual([refakatDegerleri({ ...k, revizyon: '03' }, BASIM)['revizyon'], refakatDegerleri({ ...k, revizyon: '03' }, BASIM)['urunKod']], ['Rev 03', 'Parça no: ORN-FL-01']);
@@ -504,6 +505,16 @@ describe('etiket-merkezi kuralları', () => {
     const p9 = refakatPartisiDegerleri(k, { qr: 'RP:7', etiket: 'x' }, { lotNo: 'LT-1', tedarikciPartiNo: 'P-9', dokumNo: null, sertifikaNo: null }, BASIM);
     assert.deepEqual([p9['lot'], p9['lotNo'], p9['lotEk']], ['Lot LT-1 · Parti P-9', 'LT-1', 'Tedarikçi partisi P-9']);
     assert.equal(refakatPartisiDegerleri(k, { qr: 'RP:7', etiket: 'x' }, { lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null }, BASIM)['lotEk'], null);
+    // 4348 A2: kart kendi adedini basar (sayım sınırı odur), emrin adedi altında küçük; aynı emrin iki kartı kendi adedini taşır.
+    // Adedi yazılmamış eski kartta kutu boştur (sıfır uydurulmaz); hammadde adı lot bandında kendi satırında.
+    const lotA = { lotNo: 'LT-1', tedarikciPartiNo: null, dokumNo: null, sertifikaNo: null };
+    const kart1 = refakatPartisiDegerleri(k, { qr: 'RP:7', etiket: 'UE-004512-P1', adet: 25, malzemeAd: 'Örnek çelik mil Ø20' }, lotA, BASIM);
+    const kart2 = refakatPartisiDegerleri(k, { qr: 'RP:8', etiket: 'UE-004512-P2', adet: 15, malzemeAd: 'Örnek çelik mil Ø20' }, lotA, BASIM);
+    assert.deepEqual([kart1['adetBaslik'], kart1['adet'], kart1['adetEmir'], kart1['lotMalzeme']], ['KART ADEDİ', '25', 'Emir adedi 40', 'Örnek çelik mil Ø20']);
+    assert.deepEqual([kart2['adet'], kart2['adetEmir']], ['15', 'Emir adedi 40']);
+    const eski = refakatPartisiDegerleri(k, { qr: 'RP:9', etiket: 'x', adet: null, malzemeAd: null }, lotA, BASIM);
+    assert.deepEqual([eski['adet'], eski['adetEmir'], eski['lotMalzeme']], [null, 'Emir adedi 40', null]);
+    assert.equal(refakatPartisiDegerleri(k, { qr: 'RP:9', etiket: 'x' }, lotA, BASIM)['adet'], null, 'adet verilmezse kutu boş');
     // 3758 b: REFAKAT KODU kutusu partinin elle yazılacak kodunu basar; 14. işlem satırı doluysa kutu yerine çakışmasın diye basılmaz.
     assert.equal(rp['kartKodu'], 'RP 7');
     assert.equal(refakatDegerleri(k, BASIM)['kartKodu'], undefined, 'emir kartında (UE) kutu yok');
@@ -534,8 +545,11 @@ describe('etiket-merkezi kuralları', () => {
     assert.equal(metinler.filter((m) => m.includes('İMZA')).length, 0);
     assert.equal(metinler.filter((m) => m.startsWith('ELLE KAYIT')).length, 0);
     assert.equal(metinler.filter((m) => m.includes('Parti')).length, 0);
-    // Atölye D1: adet kutusu emrin adedidir.
-    assert.ok(metinler.includes('EMİR ADEDİ'));
+    // 4348 A2: refakat partisinin kartında adet kutusu kartın adedidir, emir adedi altında; hammadde adı lot bandında.
+    for (const m of ['KART ADEDİ', '40', 'Emir adedi 40', 'Örnek çelik mil Ø20']) assert.ok(metinler.includes(m), m);
+    // Atölye D1: emrin kendi kartında (UE) başlık emir adedidir, altında ikinci satır yok.
+    const emirKarti = yerlesim(s, { ...ORNEK_DEGERLER.refakat, adetBaslik: 'EMİR ADEDİ', adetEmir: null, lotMalzeme: null }, false).flatMap((o) => (o.tur === 'metin' ? [o.satirlar.join(' ')] : []));
+    assert.ok(emirKarti.includes('EMİR ADEDİ') && !emirKarti.some((m) => m.startsWith('Emir adedi')));
     // 2932: on beş işlem satırı; QR boyutu okutma mesafesi için sabit. Son satır alt çizginin (REFAKAT_ALT_CIZGI) üstünde biter.
     assert.equal(REFAKAT_ADIM_SAYISI, 15);
     const satirAd = s.ogeler.find((o) => o.tur === 'metin' && o.alan === `adim${REFAKAT_ADIM_SAYISI}Ad`);

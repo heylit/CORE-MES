@@ -18,7 +18,7 @@ export { parcaRevMetni } from './gorunum.ts';
 // Başka modülün köprüsünden emre yazılınca (iptal, plana al, bölme) liste ve ayrıntı bu önekle yeniden okunur; yoksa 30 sn eski kalır.
 export const URETIM_EMIRLERI_ONBELLEGI = anahtarlar.hepsi;
 // 3155: refakat kartı okutulunca emrin özeti (Malzeme · Teslim paneli okutma sonucu).
-export { KartEmirOzeti, useEmirAdimlari } from './KartEmirOzeti.tsx';
+export { KartEmirOzeti, useEmirAdimlari, useEmirParcaAdi } from './KartEmirOzeti.tsx';
 // Adım tablosu (3581): Reçete ve Rota emrin adım satırlarını (alt emir, ek adım, plan saati) verir, tabloyu bu modül çizer.
 export type { AdimTablosuYuvasi, EklemeYuvasi, TabloSatiri } from './AdimTablosu.tsx';
 export { MuayeneBelgeleri, useMuayeneBelgeleri } from './MuayeneBelgeleri.tsx';

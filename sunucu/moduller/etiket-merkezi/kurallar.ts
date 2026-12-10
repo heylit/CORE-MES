@@ -532,6 +532,9 @@ export function refakatDegerleri(k: RefakatKartiCevabi, basim: Date): AlanDegerl
     lotNo: null,
     lotEk: null,
     adet: String(k.adet),
+    adetBaslik: 'EMİR ADEDİ',
+    adetEmir: null,
+    lotMalzeme: null,
     termin: k.teslim === null ? null : gunAyYil(k.teslim),
     ...refakatAdimlari(k.adimlar),
   };
@@ -569,14 +572,20 @@ export function refakatAdimlari(adimlar: RefakatKartiCevabi['adimlar']): Record<
 
 // EM-20 (kart #127): refakat partisinin kartı emrin kartıdır; QR ve başlık partinin (RP, emir no-P sıra), lot satırı depodan verilen lotun
 // bilgisidir (lot no, tedarikçi partisi, döküm, sertifika).
+// 4348 A2: kart kendi adedini basar (3337-3 a; sayım sınırı odur), emrin adedi altında küçük; adedi yazılmamış eski kartta kutu boştur,
+// sıfır uydurulmaz. Lot bandında hammaddenin adı kendi satırında: operatör paletteki malzemeyi kartla karşılaştırır.
 export function refakatPartisiDegerleri(
-  k: RefakatKartiCevabi, r: { qr: string; etiket: string }, lot: { lotNo: string; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null }, basim: Date,
+  k: RefakatKartiCevabi, r: { qr: string; etiket: string; adet?: number | null; malzemeAd?: string | null }, lot: { lotNo: string; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null }, basim: Date,
 ): AlanDegerleri {
   const temel = refakatDegerleri(k, basim);
   return {
     ...temel,
     qr: ozetKod(r.qr, { ...refakatKodAlanlari(k), LOT: lot.lotNo }, null, basim),
     emirNo: r.etiket,
+    adet: r.adet == null ? null : String(r.adet),
+    adetBaslik: 'KART ADEDİ',
+    adetEmir: `Emir adedi ${k.adet}`,
+    lotMalzeme: r.malzemeAd ?? null,
     // 3758 b: kartın sağ altındaki REFAKAT KODU kutusu 13. satırın altındadır, 14. işlem satırıyla çakışır; uzun rotada basılmaz, kod şeritte kalır.
     kartKodu: (temel[`adim${REFAKAT_KOD_KUTUSU_SATIRI}Ad`] ?? null) === null ? okunurKod(r.qr) : null,
     lot: birlestir([`Lot ${lot.lotNo}`, lot.tedarikciPartiNo && `Parti ${lot.tedarikciPartiNo}`, lot.dokumNo && `Döküm ${lot.dokumNo}`, lot.sertifikaNo && `Sertifika ${lot.sertifikaNo}`]),
