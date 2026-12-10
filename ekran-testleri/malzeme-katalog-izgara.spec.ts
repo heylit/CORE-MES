@@ -178,18 +178,36 @@ test('4350: her malzeme tek satırdır, bilgiler ayrı sütunlardadır; %130 yaz
       return { sutun: td.dataset.sutun, tek: satir <= 1 };
     }));
   for (const h of await olc()) expect(h.tek, `${h.sutun ?? ''} tek satır`).toBe(true);
+  // Sütunlar menüsü tablonun yapışkan başlığının (sabit sütun başlığı dahil) üstündedir: menü başlığın üstüne açılır,
+  // her öğesi, başlığın üstüne binenler de, tıklanır (4350 öncesi sabit başlık hücresi menüyü örtüyordu).
+  await page.locator('.tc-mk-sutunlar > summary').click();
+  const ogeler = page.locator('.tc-mk-sutunlar fieldset label');
+  await expect(ogeler.first()).toBeVisible();
+  const sabitBaslik = (await page.locator(`${kap} thead th.tc-tablo-sabit-sol`).boundingBox())!;
+  const ortulen: string[] = [];
+  let baslikUstunde = 0;
+  for (let i = 0; i < await ogeler.count(); i++) {
+    const oge = ogeler.nth(i);
+    await oge.scrollIntoViewIfNeeded();
+    const r = (await oge.boundingBox())!;
+    const sabit = (await page.locator(`${kap} thead th.tc-tablo-sabit-sol`).boundingBox())!;
+    if (r.y < sabit.y + sabit.height && r.y + r.height > sabit.y && r.x < sabit.x + sabit.width && r.x + r.width > sabit.x) baslikUstunde++;
+    const ustte = await oge.evaluate((el) => {
+      const k = el.getBoundingClientRect();
+      const ust = document.elementFromPoint(k.left + Math.min(12, k.width / 2), k.top + k.height / 2);
+      return ust !== null && el.contains(ust);
+    });
+    if (!ustte) ortulen.push((await oge.innerText()).trim());
+  }
+  expect(sabitBaslik.height, 'sabit başlık var').toBeGreaterThan(0);
+  // 768'de menü düğmesi araç satırında sağa düşer, sabit başlığa değmez; 1280 ve 360'ta değer, sınanan durum kurulur.
+  if (page.viewportSize()?.width !== 768) expect(baslikUstunde, 'menü sabit başlığın üstüne açılır (sınanan durum kurulur)').toBeGreaterThan(0);
+  expect(ortulen, 'örtülen Sütunlar öğesi yok').toEqual([]);
+  await page.locator('.tc-mk-sutunlar > summary').click();
+  await expect(ogeler).toHaveCount(0);
   await page.evaluate(() => { document.documentElement.style.fontSize = '130%'; });
   for (const h of await olc()) expect(h.tek, `${h.sutun ?? ''} tek satır (%130)`).toBe(true);
-  // Sütunlar menüsü tablo başlığının üstündedir ve ekrana sığar: son öğesi tıklanır.
   await page.locator('.tc-mk-sutunlar > summary').click();
-  const son = page.locator('.tc-mk-sutunlar fieldset label').last();
-  await son.scrollIntoViewIfNeeded();
-  const ustte = await son.evaluate((el) => {
-    const r = el.getBoundingClientRect();
-    const ust = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
-    return ust !== null && el.contains(ust);
-  });
-  expect(ustte, 'Sütunlar menüsünün son öğesi üstte').toBe(true);
   const kutu = (await page.locator('.tc-mk-sutunlar fieldset').boundingBox())!;
   expect(kutu.x >= 0 && kutu.x + kutu.width <= page.viewportSize()!.width + 1, 'Sütunlar menüsü ekrana sığar').toBe(true);
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
