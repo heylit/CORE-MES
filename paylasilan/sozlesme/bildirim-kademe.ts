@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { surumSemasi } from '../surum.ts';
 import { tarihSemasi, zamanSemasi } from '../zaman.ts';
+import { gecikmeSatirOzeti } from './bildirim-gecikme.ts';
 import { KADEME_BIRIMLERI, KADEME_GUN_EN_COK, KADEME_KAYNAK_ANAHTARLARI, KADEME_SAYACLARI } from './kademe-sabitleri.ts';
 
 export * from './kademe-sabitleri.ts';
@@ -75,6 +76,8 @@ export const kademeTakipSatiri = z.object({
   kademe: kademeNo,
   // İş günü; gecikmenin ilk günü 1. Gecikmemiş kayıtta null.
   gecikmeGun: z.number().int().nonnegative().nullable(),
+  // 4319: gecikme tablosu özeti (kök neden, son açık aksiyon).
+  ...gecikmeSatirOzeti.shape,
 });
 export type KademeTakipSatiri = z.output<typeof kademeTakipSatiri>;
 
@@ -83,7 +86,11 @@ export type GecikenlerimCevabi = z.output<typeof gecikenlerimCevabi>;
 
 // Açık takipler en çok 500 satırdır (en geciken önde); kesik true ise liste tam değildir.
 // Kimde: işi yapanlar, K4 ve sonrasında yöneticiler de (ad); kişi listesi yalnız bütün takipleri görene döner.
-export const acikTakiplerCevabi = z.object({ kayitlar: z.array(kademeTakipSatiri.extend({ kimde: z.array(z.string()) })), kesik: z.boolean() });
+export const acikTakiplerCevabi = z.object({
+  kayitlar: z.array(kademeTakipSatiri.extend({ kimde: z.array(z.string()) })), kesik: z.boolean(),
+  // Kişinin okuyabildiği, bağlı ama ayardan kapalı kademe kaynağı sayısı (boş tabloda ayar bağlantısı).
+  kapaliKaynak: z.number().int().nonnegative(),
+});
 export type AcikTakiplerCevabi = z.output<typeof acikTakiplerCevabi>;
 
 export const ACIK_TAKIP_EN_COK = 500;

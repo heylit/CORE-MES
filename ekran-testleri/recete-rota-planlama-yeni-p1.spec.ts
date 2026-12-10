@@ -158,6 +158,8 @@ const VERI_BOLUMLERI = ['Siparişler', 'Kısıtlar', 'Tezgâhlar', 'Ürün ve ro
 test.describe('3308 Veri sayfası', () => {
   test('Veri: ikinci menüden açılır, on bölüm ve geçmişin iki bölümü gezilir; sayfa taşmaz, yazma gitmez', async ({ page, ac, ag }) => {
     await ac('/plan/sevkiyat');
+    // Eski sayfa adresi veri yüklenince bölümlü sayfaya yönlenir; yönlenme bitmeden basılan bağlantı onun altında kalıyordu.
+    await expect(page).toHaveURL(/\/plan\/siparisler\?bolum=sevkiyat$/);
     await page.getByRole('navigation', { name: 'Planlama menüsü' }).getByRole('link', { name: /^Plan verisi$/ }).click();
     await expect(page).toHaveURL(/\/plan\/veri$/);
     await expect(page.locator('[data-parca="veri"]')).toBeVisible();
