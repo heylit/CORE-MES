@@ -213,15 +213,20 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     return c.govde.teslim.id;
   };
 
-  test('STK-UA6: akıştan ara alana bırakılan önceki adım parçası sonraki adımın sayımında ara alandan düşülür; uyarı çıkmaz; hurda yalnız istasyondan', async () => {
+  const hurdaSay = (x: Awaited<ReturnType<typeof emirKur>>, fark: string, isEmriId = x.op20, istasyonId = x.b) =>
+    o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: x.e, isEmriId, istasyonId, kisiId: kisiler.get('operator')!, hurdaNedeniId: 1, fark }));
+
+  test('STK-UA6: akıştan ara alana bırakılan önceki adım parçası sonraki adımın sayımında ara alandan düşülür; uyarı çıkmaz; hurda da oradan (4369)', async () => {
     const x = await emirKur();
     await araya(x, '6', true);
     assert.equal(await o().vt.tx((db) => uretimGirdiUyarisi(db, { uretimEmriId: x.e, isEmriId: x.op20, istasyonId: x.b, stokYok: true })), null, 'teslim edilmedi uyarısı yok');
     await sayim(x, '5');
     assert.equal(await araBakiye(x), 3, '5 x 0,6 ara alandan düşüldü');
-    // Hurda payı kuralı değişmez (hurdaHmDus yalnız istasyon): parça istasyonda yoksa hurda yazılmaz.
-    await assert.rejects(o().vt.tx((db) => hurdaSayimiYansit(db, { uretimEmriId: x.e, isEmriId: x.op20, istasyonId: x.b, kisiId: kisiler.get('operator')!, hurdaNedeniId: 1, fark: '1' })),
-      /bu istasyonda yetmiyor/);
+    // 4369: hurdaya ayrılan parça sağlamın aldığı yerden düşer (eskiden yalnız istasyon: burada reddedilirdi).
+    await hurdaSay(x, '1');
+    assert.equal(await araBakiye(x), 2.4, 'hurdanın 0,6\'sı ara alandan düştü');
+    await hurdaSay(x, '-1');
+    assert.equal(await araBakiye(x), 3, 'hurda geri alınınca ara alana döndü');
   });
 
   test('STK-UA6 geri uyum: izsiz taşınan parça ve itiraz edilen teslim sayılmaz; sayım bugünkü gibi reddedilir', async () => {
@@ -617,6 +622,64 @@ describe('stok: üretim akışından teslim (4248 G5, gerçek PostgreSQL)', () =
     assert.deepEqual([kendi.durum, kendi.govde.mesaj], [400, 'Kaynak ve hedef aynı.'], JSON.stringify(kendi.govde));
     const l = await yerler(x.op10, 'nereye');
     assert.equal(l.some((y) => y.konumId === x.ka), false, 'istasyonun kendisi teslim hedefi olarak sunulmaz');
+  });
+
+  // ---- 4369: hurda sayımı önceki adımın parçasını sağlamla aynı yerlerden düşer (Risk k1-k3) ------------------------------------------
+  const konumBakiyesi = async (x: Awaited<ReturnType<typeof emirKur>>, k: number) =>
+    Number((await o().vt.tek<{ m: string | null }>('SELECT sum(miktar)::text AS m FROM stok_bakiye WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3', [x.hm, k, x.s10]))!.m ?? 0);
+  const eksiSatir = async (x: Awaited<ReturnType<typeof emirKur>>) =>
+    Number((await o().vt.tek<{ n: string }>('SELECT count(*)::text AS n FROM stok_bakiye WHERE malzeme_id = $1 AND miktar < 0', [x.hm]))!.n);
+
+  test('4369: parça öncül istasyondayken hurda oradan düşer, kendi istasyonda eksi yazılmaz; yer listesi değişse de geri alma öncüle döner (Risk k2)', async () => {
+    const x = await emirKur();
+    const kb = (await konumu(x.b))!;
+    await hurdaSay(x, '1');
+    assert.deepEqual([await konumBakiyesi(x, x.ka), await konumBakiyesi(x, kb), await eksiSatir(x)], [5.4, 0, 0], 'A -0,6; B eksiye düşmedi');
+    const fire = await o().vt.sorgu<{ k: number }>("SELECT kaynak_konum_id AS k FROM stok_hareketi WHERE uretim_emri_id = $1 AND malzeme_id = $2 AND cikis_nedeni = 'fire'", [x.e, x.hm]);
+    assert.deepEqual(fire.map((f) => f.k), [x.ka], 'fire çıkışı öncülün istasyonundan');
+    // Giriş yeri sonradan seçilince öncülün istasyonu aday listesinden çıkar; geri alma yine kaydın yerine yazar.
+    await yerYaz(x.op20, x.ara, null);
+    assert.deepEqual((await rotaYeri(x.op20, x.e)).oncekiIstasyonKonumlari, []);
+    await hurdaSay(x, '-1');
+    assert.deepEqual([await konumBakiyesi(x, x.ka), await konumBakiyesi(x, kb)], [6, 0], 'hurda geri alınınca A eski hâlinde');
+  });
+
+  test('4369: karma: önce kendi istasyonu, sonra öncül; başka emrin öncüldeki parçası alınmaz; yetmezse ret (3340, değişmez)', async () => {
+    const x = await emirKur();
+    const kb = await istasyonaBirak(x, '0.6');
+    await hurdaSay(x, '2');
+    assert.deepEqual([await konumBakiyesi(x, kb), await konumBakiyesi(x, x.ka)], [0, 4.8], 'B\'deki 0,6 önce, kalan 0,6 öncülden');
+    const y = await emirKur();
+    await o().sahip.sorgu("INSERT INTO stok_bakiye (malzeme_id, konum_id, statu_id, kalite_durumu, miktar, ilk_giris) VALUES ($1, $2, $3, 'serbest', '10', now() - interval '1 day')", [y.hm, y.ka, y.s10]);
+    await assert.rejects(hurdaSay(y, '11'), /bu istasyonda yetmiyor/, 'emrin payı 6; başka emrin 10\'u alınmaz');
+    assert.deepEqual([await konumBakiyesi(y, y.ka), await eksiSatir(y)], [16, 0], 'reddedilen hurda hiçbir şey yazmaz');
+  });
+
+  test('4369: ilk adımın hurdası yalnız kendi istasyonundan düşer (akışla bırakılan ara alan aday değil)', async () => {
+    const x = await emirKur();
+    await araya(x, '6', true);
+    await assert.rejects(hurdaSay(x, '1', x.op10, x.a), /yetmiyor/);
+    assert.equal(await araBakiye(x), 6, 'ara alandaki parçaya dokunulmadı');
+  });
+
+  test('4369 (Risk k1): öncül istasyonda emrin son parçası için aynı anda sağlam ve hurda: yalnız biri alır; aynı satırdaki başka emrin payı korunur', async () => {
+    const x = await emirKur();
+    await sayim(x, '9');
+    // Aynı satırda başka emrin 10'u: fiziksel stok ikisine de yeter, yalnız emrin payı (0,6) sınırlar; sınırı öncül kilidi korur.
+    await o().sahip.sorgu("UPDATE stok_bakiye SET miktar = miktar + 10 WHERE malzeme_id = $1 AND konum_id = $2 AND statu_id = $3 AND kalite_durumu = 'serbest'", [x.hm, x.ka, x.s10]);
+    assert.equal(await konumBakiyesi(x, x.ka), 10.6);
+    // Hurda işlemi açıkken sağlam başlar ve bir kilitte bekler; hurda yazılınca sağlam emrin kalan payını yeniden okur (0) ve reddedilir.
+    const bekleyen = async () => Number((await o().vt.tek<{ n: string }>(
+      "SELECT count(*)::text AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"))!.n) > 0;
+    const { ikinci } = await o().vt.tx(async (db) => {
+      await hurdaSayimiYansit(db, { uretimEmriId: x.e, isEmriId: x.op20, istasyonId: x.b, kisiId: kisiler.get('operator')!, hurdaNedeniId: 1, fark: '1' });
+      const ikinci = sayim(x, '1').then(() => 'yazildi', (h: unknown) => String(h));
+      for (let i = 0; i < 400 && !(await bekleyen()); i += 1) await new Promise((r) => { setImmediate(r); });
+      assert.equal(await bekleyen(), true, 'sağlam sayım kilitte bekliyor');
+      return { ikinci };
+    });
+    assert.match(await ikinci, /yetmiyor/, 'emrin payı hurdaya gitti; sağlam ikinci kez alamaz');
+    assert.deepEqual([await konumBakiyesi(x, x.ka), await eksiSatir(x)], [10, 0], 'emrin 0,6\'sı bir kez düştü');
   });
 
   // ---- D6: akış hücresinin Onayla gövdesi (STK-UA3) --------------------------------------------------------------------------------
