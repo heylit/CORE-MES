@@ -117,6 +117,16 @@ export type KatalogKodSiralariCevabi = z.output<typeof katalogKodSiralariCevabi>
 // 2114b: Logo'ya gönderilmiş kartın silinmesi Logo'da pasife alınmayı bekler (kart o sürede pasif; Logo'dan silinmez); öbür kart hemen silinir.
 export const katalogKartiIptalCevabi = z.object({ id: z.string(), logodaPasifeAliniyor: z.boolean() });
 export type KatalogKartiIptalCevabi = z.output<typeof katalogKartiIptalCevabi>;
+// 4359: kullanılan kart silinemeyince ret (BAGIMLI_KAYIT) `ayrinti`sı kartın nerede kullanıldığını taşır. `yetkisiz` türde örnek yoktur.
+// `diger`: adı verilmeyen kayıtlar; `adet` null ise sayısı bilinmiyor (sayan modül yok ya da okunamadı), `moduller` bilinen modül adları.
+export const kartKullanimAyrintisi = z.object({
+  kullanim: z.array(z.object({
+    tur: z.string(), adet: z.number().int().nonnegative(), yetkisiz: z.boolean(),
+    ornekler: z.array(z.object({ etiket: z.string(), yol: z.string().nullable() })),
+  })),
+  diger: z.object({ adet: z.number().int().nonnegative().nullable(), moduller: z.array(z.string()) }).nullable(),
+});
+export type KartKullanimAyrintisi = z.output<typeof kartKullanimAyrintisi>;
 // 233 a: rotası olan kartın operasyon ve reçetesi Reçete ve Rota'da düzenlenir; ekran kartta salt okunur gösterir.
 export const katalogKartiRotasiCevabi = z.object({ rotali: z.boolean() });
 export type KatalogKartiRotasiCevabi = z.infer<typeof katalogKartiRotasiCevabi>;

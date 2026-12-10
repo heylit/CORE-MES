@@ -21,6 +21,8 @@ import { useStokOkur } from '../stok-miktari.tsx';
 import { useBirimSistemi } from '../tercihler.ts';
 import type { KatalogKarti } from '../tipler.ts';
 import { useKartlar, useKgFiyatlari } from '../veri.ts';
+import type { KartKullanimAyrintisi } from '#paylasilan/sozlesme/malzemeler.ts';
+import { KullanimPenceresi } from './KullanimListesi.tsx';
 import { SatisSekmesi, useSatisOkur } from './SatisSekmesi.tsx';
 import { StokSekmesi } from './StokSekmesi.tsx';
 import { UretimSekmesi, useRotaOkur } from './UretimSekmesi.tsx';
@@ -33,7 +35,7 @@ export type SayfaSekmesi = 'kart' | 'stok' | 'satis' | 'uretim' | 'degisiklik';
 export const malzemeSayfasiYolu = (kimlik: string, sekme?: SayfaSekmesi): string =>
   `${YENI_KOK}/kart/${encodeURIComponent(kimlik)}${sekme && sekme !== 'kart' ? `?sekme=${sekme}` : ''}`;
 
-type Pencere = { tur: 'saha' } | { tur: 'birlestir'; kimlikler: string[] } | { tur: 'sil' };
+type Pencere = { tur: 'saha' } | { tur: 'birlestir'; kimlikler: string[] } | { tur: 'sil' } | { tur: 'kullanim'; kullanim: KartKullanimAyrintisi };
 
 interface SekmeTanimi extends Sekme<SayfaSekmesi> {
   gorur: boolean;
@@ -175,11 +177,17 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
         tehlikeli
         yukleniyor={islem.mesgul}
         vazgec={() => pencereYaz(null)}
-        onayla={() => { void islem.sil(kart).then((ok) => { pencereYaz(null); if (ok) void yonlendir(YENI_KOK); }); }}
+        onayla={() => {
+          void islem.sil(kart).then((r) => {
+            pencereYaz(!r.tamam && r.kullanim !== null ? { tur: 'kullanim', kullanim: r.kullanim } : null);
+            if (r.tamam) void yonlendir(YENI_KOK);
+          });
+        }}
       >
         <p>Kart katalogdan ve seçimlerden kalkar. Başka kayıtlarda kullanılan kart silinmez; onu pasife alın.</p>
         <p>Logo'ya gönderilmiş kart Logo'dan silinmez, Logo'da kullanım dışı bırakılır; o sürede TMI'de pasif bekler. Logo reddederse pasif kalır, nedeni Logo gönderimi sayfasında görünür. Logo bağlantısı ya da "Logo: silinen kartı Logo'da kullanım dışı bırakma" ayarı kapalıyken silinmez.</p>
       </OnayPenceresi>
+      <KullanimPenceresi kod={x.com.kod} kullanim={pencere?.tur === 'kullanim' ? pencere.kullanim : null} kapat={() => pencereYaz(null)} />
     </section>
   );
 }
