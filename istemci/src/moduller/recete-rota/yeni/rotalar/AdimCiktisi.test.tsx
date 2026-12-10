@@ -100,14 +100,43 @@ describe('3320 a ara adımın çıktısı malzeme listesinden', () => {
     expect(within(panel).queryByRole('button', { name: 'Çıktıyı kaldır, statülü ara hâle dön' })).toBeNull();
   }, 30000);
 
-  it('uygun YM ya da MM kartı yoksa ileti ve "oluştur" düğmesi; düğme Malzeme Kataloğu\'na götürür, arama kutusu yok', async () => {
+  it('uygun YM ya da MM kartı yoksa ileti ve "YM kartı oluştur"; arama kutusu yok', async () => {
     const d = durum();
     kur({ ...d, items: (d.items ?? []).filter((m) => !['14', '15', '16'].includes(m.id)) });
     rrAc('/recete-rota/schema');
     const panel = await adimPaneli();
-    expect(within(panel).getByText(/Uygun yarı mamul ya da mamul kartı yok/)).toBeTruthy();
+    expect(within(panel).getByText('Uygun yarı mamul kartı yok.')).toBeTruthy();
     expect(within(panel).queryByLabelText('Çıktı malzemesi')).toBeNull();
-    fireEvent.click(within(panel).getByRole('button', { name: /Malzeme Kataloğu'nda oluştur/ }));
-    expect(await screen.findByText('Başka sayfa')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'YM kartı oluştur' }));
+    expect(await screen.findByText(/Gidilen adres: \/malzemeler\/yeni\?/)).toBeTruthy();
+  }, 30000);
+
+  // 4352: düğme aday kart varken de durur; Malzeme Ekle'yi tür YM, ad, çıktığı operasyon, ait olduğu mamul ve dönüş adresiyle açar.
+  it('YM kartı oluştur aday varken de görünür; adres önden doldurma ve rotaya dönüşü taşır', async () => {
+    kur();
+    rrAc('/recete-rota/schema');
+    const panel = await adimPaneli();
+    expect(within(panel).getByLabelText('Çıktı malzemesi')).toBeTruthy();
+    fireEvent.click(within(panel).getByRole('button', { name: 'YM kartı oluştur' }));
+    const metin = (await screen.findByText(/Gidilen adres:/)).textContent ?? '';
+    const q = new URLSearchParams(metin.slice(metin.indexOf('?')));
+    expect(metin).toMatch(/^Gidilen adres: \/malzemeler\/yeni\?/);
+    expect(q.get('tur')).toBe('yarimamul');
+    expect(q.get('ad')).toBe('Örnek mil OP 10 Tornalama');
+    expect(q.get('op')).toBe('Tornalama');
+    expect(q.get('mamul')).toBe('MM-0001');
+    expect(q.get('donus')).toBe('/recete-rota/schema?urun=11&adim=o10');
+  }, 30000);
+
+  it('çıktı seçiliyken ya da görüntüleme kipinde "YM kartı oluştur" yok', async () => {
+    kur(durum('taslak', '14'));
+    rrAc('/recete-rota/schema');
+    const panel = await adimPaneli();
+    expect(within(panel).queryByRole('button', { name: 'YM kartı oluştur' })).toBeNull();
+    cleanup();
+    kur(durum('yururlukte'));
+    rrAc('/recete-rota/schema');
+    const salt = await adimPaneli('OP 10 Tornalama', false);
+    expect(within(salt).queryByRole('button', { name: 'YM kartı oluştur' })).toBeNull();
   }, 30000);
 });
