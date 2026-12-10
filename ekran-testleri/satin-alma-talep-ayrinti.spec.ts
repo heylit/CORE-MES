@@ -54,7 +54,8 @@ test.describe('4317 D4 satın alma talep ayrıntısı', () => {
       expect(await kesisir(kutu, geri), 'arama kutusu geri düğmesine biner').toBe(false);
       expect(await kesisir(kutu, baslik), 'arama kutusu başlığa biner').toBe(false);
     }
-    if (await geri.evaluate((e) => { const b = e.getBoundingClientRect(); return b.bottom > 0 && b.top < innerHeight; })) expect(await ustte(geri)).toBe(true);
+    // ustte ortadaki noktaya bakar; düğmenin yalnız bir kenarı ekrandaysa ortası ekran dışındadır ve elementFromPoint boş döner.
+    if (await geri.evaluate((e) => { const b = e.getBoundingClientRect(), orta = b.top + b.height / 2; return orta > 0 && orta < innerHeight; })) expect(await ustte(geri)).toBe(true);
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(ag.yazmalar).toEqual([]);
   });
