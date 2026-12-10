@@ -9,7 +9,7 @@ import { kartKullanimAyrintisi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { malzemelerBaglari } from '../../kablolama/malzemeler.ts';
+import { KART_IZI_KAYNAKLARI, KART_KULLANIMI_OKUYUCULARI, malzemelerBaglari } from '../../kablolama/malzemeler.ts';
 import { kartKullanimiCozucusu, type KartKullanimiOkuyucusu } from './disari.ts';
 import { tamGovde } from './test-kart.ts';
 import { surumlu } from './test-surum.ts';
@@ -136,16 +136,24 @@ describe('4359 silinemeyen kartın kullanıldığı yerler (gerçek PostgreSQL)'
     assert.deepEqual(kapsamadi.ayrinti.diger, { adet: 1, moduller: ['Satın alma'] });
   });
 
-  test('kablolamadaki gerçek okuyucular: anahtar kart izindeki modül adıyla aynı, emrin izi "diğer"de ikinci kez sayılmaz', async () => {
+  test('kablolamadaki gerçek okuyucular: her anahtar bir kart izi modülü; üç tür adlanır, izleri "diğer"de ikinci kez sayılmaz', async () => {
+    const izModulleri = Object.keys(KART_IZI_KAYNAKLARI);
+    for (const m of Object.keys(KART_KULLANIMI_OKUYUCULARI)) assert.ok(izModulleri.includes(m), `${m} kart izlerinde yok`);
+    assert.deepEqual(Object.keys(KART_KULLANIMI_OKUYUCULARI).sort(), ['Reçete-rota', 'Rota', 'Üretim emirleri']);
     const b = malzemelerBaglari().find((x) => x.ad.startsWith('kart kullanımı'));
     assert.equal(b?.eksik, false);
     b?.kur();
     const k = await kartAc(onayci);
+    const urun = await kartAc(onayci);
     await vt().sorgu(`INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no)
                       SELECT 'ORN-UE-KK-1', 'ORN-P', 'ORN parça', 1, acan_kisi_id, no FROM malzeme_katalog_karti WHERE kimlik = $1`, [k.kimlik]);
+    await vt().sorgu(`INSERT INTO rota_tanimi (malzeme_id, ad, acan_kisi_id) SELECT no, 'ORN-Rota', acan_kisi_id FROM malzeme_katalog_karti WHERE kimlik = $1`, [k.kimlik]);
+    await vt().sorgu('INSERT INTO recete_rota_adim_bagi (malzeme_id, op_no, cikti_malzeme_id, guncelleyen_kisi_id) SELECT $1, 10, no, acan_kisi_id FROM malzeme_katalog_karti WHERE kimlik = $2', [urun.no, k.kimlik]);
     const { ayrinti } = await ret(onayci, k.kimlik);
-    assert.deepEqual(ayrinti.kullanim.map(({ tur, adet, yetkisiz }) => ({ tur, adet, yetkisiz })), [{ tur: 'üretim emri', adet: 1, yetkisiz: false }]);
-    assert.equal(ayrinti.kullanim[0]?.ornekler[0]?.etiket, 'ORN-UE-KK-1');
+    assert.deepEqual(ayrinti.kullanim.map(({ tur, adet, yetkisiz }) => ({ tur, adet, yetkisiz })).sort((a, b2) => a.tur.localeCompare(b2.tur)), [
+      { tur: 'rota', adet: 1, yetkisiz: false }, { tur: 'ürün reçetesi', adet: 1, yetkisiz: false }, { tur: 'üretim emri', adet: 1, yetkisiz: false },
+    ].sort((a, b2) => a.tur.localeCompare(b2.tur)));
+    assert.equal(ayrinti.kullanim.find((x) => x.tur === 'üretim emri')?.ornekler[0]?.etiket, 'ORN-UE-KK-1');
     assert.equal(ayrinti.diger, null);
   });
 

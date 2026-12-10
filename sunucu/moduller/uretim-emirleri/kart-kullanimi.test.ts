@@ -29,9 +29,8 @@ describe('uretim-emirleri: malzeme kartı kullanımı (gerçek PostgreSQL)', () 
     return ortam.vt;
   };
   const no = async (a: Parameters<typeof ornekMalzemeNo>[1]): Promise<number> => (await vt().tx((db) => ornekMalzemeNo(db, a)))!;
-  const emirler = (sart: string, kart: number) => vt().tx((db) => db.sorgu<{ id: number; emirNo: string }>(
-    `SELECT DISTINCT u.id, u.emir_no AS "emirNo" FROM uretim_emri u LEFT JOIN uretim_emirleri_is_emri i ON i.uretim_emri_id = u.id
-       LEFT JOIN uretim_emirleri_is_emri_bileseni b ON b.is_emri_id = i.id WHERE ${sart} ORDER BY u.id DESC`, [kart]));
+  const emirler = (kart: number) => vt().tx((db) => db.sorgu<{ id: number; emirNo: string }>(
+    'SELECT u.id, u.emir_no AS "emirNo" FROM uretim_emri u WHERE u.malzeme_no = $1 ORDER BY u.id DESC', [kart]));
 
   before(async () => {
     ortam = await testVeritabaniKur('uretim_emirleri_kart_kullanimi');
@@ -41,7 +40,7 @@ describe('uretim-emirleri: malzeme kartı kullanımı (gerçek PostgreSQL)', () 
 
   test('emrin ürünü: emir sayısı, emir no örneği ve emir sayfası; emir izleri kapsanır', async () => {
     const mil = await no('mil');
-    const beklenen = await emirler('u.malzeme_no = $1', mil);
+    const beklenen = await emirler(mil);
     assert.ok(beklenen.length > 0);
     const o = await vt().tx((db) => malzemeKartiKullanimi(db, mil));
     assert.deepEqual(o.kullanim.map(({ tur, adet, ornekler }) => ({ tur, adet, ornekler })),
@@ -50,13 +49,25 @@ describe('uretim-emirleri: malzeme kartı kullanımı (gerçek PostgreSQL)', () 
     assert.deepEqual(izler.filter((i) => i.tur === 'kesin' && !o.kapsananIzler.includes(i.kayit)), []);
   });
 
-  test('iş emri bileşeni de emri sayar; aynı emir bir kez sayılır', async () => {
+  test('iş emri bileşeni de emri sayar; ürünü ve bileşeni aynı olan emir bir kez sayılır; bileşen izi kapsanır', async () => {
     const cubuk = await no('cubuk');
-    const beklenen = await emirler('b.malzeme_no = $1 OR i.dugum_malzeme_id = $1 OR u.malzeme_no = $1', cubuk);
-    assert.ok(beklenen.length >= 2, 'çubuk en az iki emirde bileşen');
+    const once = await vt().tx((db) => malzemeKartiKullanimi(db, cubuk));
+    assert.ok((once.kullanim[0]?.adet ?? 0) >= 2, 'çubuk en az iki emirde bileşen');
+    // Ürünü çubuk olan yeni emrin iş emrinde çubuk hem düğüm hem bileşen: üç yoldan gelen aynı emir tek sayılır.
+    await vt().tx(async (db) => {
+      const e = (await db.tek<{ id: number }>(`INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no)
+        SELECT 'ORN-UE-CIFT', 'ORN-P', 'ORN parça', 1, acan_id, $1 FROM uretim_emri ORDER BY id LIMIT 1 RETURNING id`, [cubuk]))!.id;
+      const i = (await db.tek<{ id: number }>(`INSERT INTO uretim_emirleri_is_emri (uretim_emri_id, sira, op_no, operasyon_tipi_id, ad, dugum, dugum_malzeme_id, kaynak_op_no, birim_carpani)
+        SELECT $1, 1, 10, operasyon_tipi_id, 'ORN adım', '0.1', $2, 10, 1 FROM uretim_emirleri_is_emri ORDER BY id LIMIT 1 RETURNING id`, [e, cubuk]))!.id;
+      await db.sorgu('INSERT INTO uretim_emirleri_is_emri_bileseni (is_emri_id, malzeme_no, miktar) VALUES ($1, $2, 1)', [i, cubuk]);
+    });
     const o = await vt().tx((db) => malzemeKartiKullanimi(db, cubuk));
-    assert.equal(o.kullanim[0]?.adet, beklenen.length);
-    assert.deepEqual(o.kullanim[0]?.ornekler.map((x) => x.etiket), beklenen.slice(0, 3).map((e) => e.emirNo));
+    assert.equal(o.kullanim[0]?.adet, (once.kullanim[0]?.adet ?? 0) + 1);
+    assert.equal(o.kullanim[0]?.ornekler[0]?.etiket, 'ORN-UE-CIFT');
+    const izler = await vt().tx((db) => malzemeKartiIzleri(db, [{ no: cubuk, kimlik: 'ornek-cubuk', stokKodu: '' }]));
+    const kesin = izler.filter((i) => i.tur === 'kesin').map((i) => i.kayit);
+    assert.ok(kesin.includes('İş emri bileşeni') && kesin.includes('İş emri (düğüm)'));
+    assert.deepEqual(kesin.filter((k) => !o.kapsananIzler.includes(k)), []);
   });
 
   test('kullanılmayan kartta boş; okuma işlemleri emir ayrıntısı ucunun yetkisiyle aynı (Risk k2)', async () => {
