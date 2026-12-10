@@ -169,6 +169,25 @@ function BirlesikSerit({ r, yazar }: { r: PurchaseRequest; yazar: boolean }) {
   );
 }
 
+// K2 (4373): ilk çizimde şerit üste kaydırılır, ama altındaki adım gövdesi sonra çizilir; o an sayfa kısa olduğundan kaydırma sayfa
+// sonunda durur ve şerit üste varamaz. Kullanıcı kaydırana ya da bir şeye dokunana kadar kökün içeriği her büyüdüğünde yeniden kaydırılır.
+const KULLANICI_OLAYLARI = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
+function seridiUsteTut(serit: HTMLElement | null): (() => void) | undefined {
+  if (!serit) return undefined;
+  const kaydir = () => { serit.scrollIntoView?.({ block: 'start' }); };
+  kaydir();
+  const kok = serit.closest('.sa-kok');
+  if (!kok || typeof ResizeObserver === 'undefined') return undefined;
+  const izle = new ResizeObserver(kaydir);
+  for (const c of kok.children) izle.observe(c);
+  const birak = () => {
+    izle.disconnect();
+    for (const o of KULLANICI_OLAYLARI) window.removeEventListener(o, birak, true);
+  };
+  for (const o of KULLANICI_OLAYLARI) window.addEventListener(o, birak, { capture: true, passive: true });
+  return birak;
+}
+
 export function TalepAyrinti() {
   // 3442-2: yazan çizim ekler (Diğer > Çizimler). Kanca erken dönüşten önce.
   const yazar = (useOturum().data?.islemler ?? []).includes('satin-alma.yaz');
@@ -176,12 +195,15 @@ export function TalepAyrinti() {
   // K2: Kalemler adımıyla açılan talepte kalemler ilk ekranda başlar; adım şeridi (üstündeki bilgi, bant ve çizimle) en üste kayar.
   const seritRef = useRef<HTMLDivElement>(null);
   const acilanId = useRef<string | null>(null);
+  const birak = useRef<(() => void) | undefined>(undefined);
   const kalemlerAcik = r !== undefined && talepBolumu(r) === 'items';
   useEffect(() => {
     if (!r || acilanId.current === r.id) return;
     acilanId.current = r.id;
-    if (kalemlerAcik) seritRef.current?.scrollIntoView?.({ block: 'start' });
+    birak.current?.();
+    birak.current = kalemlerAcik ? seridiUsteTut(seritRef.current) : undefined;
   });
+  useEffect(() => () => { birak.current?.(); birak.current = undefined; acilanId.current = null; }, []);
   const donus = DONUS[AYRINTI.donus] ?? 'Taleplere dön';
   const geri = (
     <div className="sa-ekran-geri">
