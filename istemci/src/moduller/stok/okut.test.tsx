@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, SepetEkleGovdesi, SepetSatiri, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -459,5 +459,59 @@ describe('Okut paneli yerleşimi (4345)', () => {
     expect(await within(pencere).findByText(/Alıcı: Deneme Alıcı\./)).toBeTruthy();
     expect((within(pencere).getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:2');
     expect(within(pencere).queryByText('Hangi gözden alınacak?')).toBeNull();
+  });
+});
+
+// 4345 (D2): her okutmada 1,5 sn büyük renkli ışık; yeşil doğru, turuncu uyarı, kırmızı yanlış.
+describe('Okutma ışığı (4345)', () => {
+  const isik = (p: HTMLElement) => p.querySelector<HTMLElement>('.tc-stok-okut-isik');
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('sepete eklenen lot yeşil ışık ve malzeme adı; okutma yokken ışık yok', async () => {
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    expect(isik(pencere)).toBeNull();
+    await okut(pencere, 'MLZ:901');
+    await waitFor(() => expect(isik(pencere)?.dataset['ton']).toBe('tamam'));
+    expect(isik(pencere)?.textContent).toMatch(/^Sepete eklendi: .*Deneme sac/);
+    expect(isik(pencere)?.getAttribute('role')).toBe('status');
+  });
+
+  it('sepetteki kalem yeniden okutulunca turuncu "zaten sepette"', async () => {
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await sepeteEklendi(pencere, /Deneme sac/);
+    const simdi = Date.now();
+    const saat = vi.spyOn(Date, 'now').mockReturnValue(simdi + 3000);
+    try {
+      await okut(pencere, 'MLZ:901');
+      await waitFor(() => expect(isik(pencere)?.dataset['ton']).toBe('uyari'));
+      expect(isik(pencere)?.textContent).toMatch(/zaten sepette/);
+    } finally { saat.mockRestore(); }
+  });
+
+  it('tanınmayan kod kırmızı "Kod tanınmadı"', async () => {
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'ZZZ-4345');
+    await waitFor(() => expect(isik(pencere)?.dataset['ton']).toBe('hata'));
+    expect(isik(pencere)?.textContent).toMatch(/Kod tanınmadı/);
+  });
+
+  it('ışık 1,5 sn sonra söner; Geri al yeni ışık yakmaz', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    const istekler = ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await waitFor(() => expect(isik(pencere)).not.toBeNull());
+    act(() => { vi.advanceTimersByTime(1300); });
+    expect(isik(pencere)).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(isik(pencere)).toBeNull();
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Geri al' }));
+    await waitFor(() => expect(istekler.some((i) => /^\/stok\/sepet\/satirlar\/\d+\/sil$/.test(i.yol))).toBe(true));
+    await waitFor(() => expect(within(pencere).queryByRole('button', { name: 'Geri al' })).toBeNull());
+    expect(isik(pencere)).toBeNull();
   });
 });

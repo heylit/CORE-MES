@@ -94,6 +94,11 @@ test.describe('depocu', () => {
       const kutusu = panel.locator('.tc-stok-okuyucu-kutusu');
       await expect(panel.locator('.tc-kod-okuyucu-kamera[data-acik]')).toBeVisible();
       await okut(page, 'LOT:ORN-4345');
+      // Okutma ışığı (D2): 1,5 sn yeşil, kaydırılsa da pencerenin üstünde görünür.
+      const isik = panel.locator('.tc-stok-okut-isik');
+      await expect(isik).toHaveAttribute('data-ton', 'tamam');
+      await expect(isik).toContainText('Sepete eklendi: ');
+      await ilkEkranda(page, 'okutma ışığı', await isik.boundingBox());
       await expect(panel.getByText('Sepete eklendi', { exact: true })).toBeVisible();
       await expect(kutusu).toHaveAttribute('data-okuttu', '');
       const kamera = panel.locator('.tc-kod-okuyucu-kamera[data-acik]');
@@ -102,9 +107,8 @@ test.describe('depocu', () => {
       expect(serit === null ? Infinity : serit.height, 'kamera şerit').toBeLessThanOrEqual((page.viewportSize()?.height ?? 0) / 3);
       const teslim = panel.getByRole('button', { name: 'Teslim et: yeri ya da kişiyi okut' });
       await expect(teslim).toBeVisible();
-      // Kendiliğinden kaydırma bitsin (3339: kart sonu görünür alana getirilir).
-      await page.waitForTimeout(300);
-      await ilkEkranda(page, 'Teslim et', await teslim.boundingBox());
+      // Kart sonu kendiliğinden görünür alana kaydırılır (3339); kaydırma bitene kadar beklenir.
+      await expect(async () => { await ilkEkranda(page, 'Teslim et', await teslim.boundingBox()); }).toPass({ timeout: 5_000 });
       await ilkEkranda(page, '"Sepete eklendi" satırı', await panel.locator('.tc-stok-sepette').first().boundingBox());
       if (genislik < 768) {
         await expect(panel.locator('.tc-kod-okuyucu-serit'), 'telefonda boş "Son okutmalar" gizli').toBeHidden();

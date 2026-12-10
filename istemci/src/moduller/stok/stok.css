@@ -947,6 +947,14 @@ button.tc-stok-bekleyen { cursor: pointer; }
 .tc-stok-okuyucu-kutusu { position: relative; }
 .tc-stok-okuyucu-kutusu[data-okuttu]:not([data-buyuk]) .tc-kod-okuyucu-kamera { min-block-size: 0; block-size: var(--dokunma-x24); }
 .tc-stok-kamera-buyut { position: absolute; z-index: 2; background: var(--panel-solid); inset-inline-end: var(--b-2); inset-block-start: calc(var(--alan-boy) + var(--b-3) + var(--b-2)); }
+/* 4345: okutma ışığı pencerenin kaydırma alanının üstüne yapışık; sıfır yükseklikli yer, düzeni itmez. */
+.tc-stok-okut-isik-yeri { position: sticky; z-index: 30; inset-block-start: 0; block-size: 0; }
+.tc-stok-okut-isik { position: absolute; inset-inline: 0; inset-block-start: 0; min-block-size: var(--dokunma-x24);
+  display: flex; align-items: center; justify-content: center; gap: var(--b-3); padding: var(--b-3); border-radius: var(--yari-2);
+  background: var(--run); color: var(--panel-solid); font-size: var(--yazi-l); text-align: center; pointer-events: none; }
+.tc-stok-okut-isik[data-ton="uyari"] { background: var(--hold); }
+.tc-stok-okut-isik[data-ton="hata"] { background: var(--stop); }
+.tc-stok-okut-isik strong { overflow-wrap: anywhere; }
 @media (pointer: coarse), (max-width: 767px) {
   .tc-stok-teslim-panel { --alan-boy: var(--dokunma-ana); --dugme-boy: var(--dokunma-ana); }
 }

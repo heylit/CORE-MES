@@ -139,7 +139,8 @@ describe('Okut paneli modlari (1912)', () => {
     panel(OPERATOR);
     let p = await panelAc();
     okut(p, 'CMDŞMODŞSAY');
-    expect(await within(p).findByText(/Say modu için yetkin yok/)).toBeTruthy();
+    // Ret hem son okutmalarda hem okutma ışığında yazar (4345).
+    expect((await within(p).findAllByText(/Say modu için yetkin yok/)).length).toBeGreaterThan(0);
     okut(p, 'CMD:MOD:BILGI');
     await waitFor(() => expect(within(p).getByRole('button', { name: /^Mod: / }).getAttribute('aria-label')).toBe('Mod: Bilgi'));
     fireEvent.click(within(p).getByRole('button', { name: /Kapat/ }));
