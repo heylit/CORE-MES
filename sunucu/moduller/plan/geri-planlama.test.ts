@@ -151,11 +151,21 @@ describe('3282 1c: başlamış ya da kilitli emir', () => {
     const a20 = Object.values(p.ops).find((o) => o.job === 'S1' && String(o['id']).endsWith('.20'));
     assert.ok(a20 && a20.S < 24, `ikinci adım ${String(a20?.S)}`);
   });
-  test('kilitli adımı olan emir geri yönde ileri dizilir, uyarı vermez', () => {
+  // 4363: plan geriye planlanmayan emri söyler (kullanıcı kartı 10.12); 3282 1c'de uyarı yoktu.
+  test('kilitli adımı olan emir geri yönde ileri dizilir; plan nedenini söyler', () => {
     const m = motor();
     const { p, e } = coz(m, durum(m, [S1], { yon: 'geri' }, { locks: { 'S1.10': { m: 'T1', S: 10 } } }));
     assert.ok(son(p, 'S1') < 24, `bitiş ${son(p, 'S1')}`);
-    assert.equal(e.warn.filter((x) => x.t === 'geri').length, 0);
+    assert.deepEqual([...e.warn.filter((x) => x.t === 'geri').map((x) => x.txt)], ['S1: başlamış ya da kilitli adımı olduğu için geriye planlanmadı']);
+  });
+
+  test('4363: denge bölgesinin geçici kilidi emri durdurur ama dondurulmuş bölge olarak söylenir; dizmenin yerinde kilidi sessizdir', () => {
+    const m = motor();
+    const gecici = coz(m, durum(m, [S1], { yon: 'geri' }, { locks: { 'S1.10': { m: 'T1', S: 10, gecici: 1 } } }));
+    assert.deepEqual([...gecici.e.warn.filter((x) => x.t === 'geri').map((x) => x.txt)], ['S1: dondurulmuş bölgede adımı olduğu için geriye planlanmadı']);
+    const yerinde = coz(m, durum(m, [S1], { yon: 'geri' }, { locks: { 'S1.10': { m: 'T1', S: 10, gecici: 1, yerinde: 1 } } }));
+    assert.equal(yerinde.e.warn.filter((x) => x.t === 'geri').length, 0);
+    assert.ok(son(yerinde.p, 'S1') < 24);
   });
 });
 

@@ -130,6 +130,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [ogren]
     @property {any} [boost]
     @property {Record<string, number>} [sira]
+    @property {Record<string, 1>} [donukEmir]
     @property {any} [tlAmac]
     @property {any} [merkezHaftalari]
     @property {any} [insanliIstasyonlar]
@@ -337,11 +338,16 @@ function compile(st){olcekKur(st.w);
   /* 3282 1c: geriye planlama. Yönü geri olan emir (emrin yönü, yoksa planınki) en geç başlamasından önce başlamaz: termin - geri tamponu -
      emrin kritik yolu. Kritik yol adımların en kısa aday süresiyle (ayar + işleme) en uzun öncül zinciridir; tezgâh süresi fabrikanın çalışma
      saatinde geriye, fason süresi takvim saatiyle sayılır. Kapasite sayılmaz: tezgâh doluysa emir ileri kayar, gecikmesi bugünkü gibi görünür.
-     En geç başlama şimdiden önceyse emir ileri planlanır, plan uyarı verir (evaluate). Başlamış ya da kilitli adımı olan emir geciktirilmez:
-     kalan adımları yarım işi bekletir. */
+     En geç başlama şimdiden önceyse emir ileri planlanır, plan uyarı verir (evaluate). Başlamış ya da elle kilitli adımı olan emir
+     geciktirilmez: kalan adımları yarım işi bekletir; plan bunu söyler (4363). Dondurulmuş bölgede adımı olan emir de öyledir (248 a, 2529 a):
+     bölgenin geçici kilidi (dengeKilit) ya da kayıtlı planı çözen hesabın verdiği st.donukEmir. Dizmenin istenmeyen emri yerinde tuttuğu
+     kilit (yerinde) emri sessizce oynatmaz. */
   const geriT=Math.max(0,Math.min(30,+st.w.geriTampon||0))*24;
   for(const jid in jobs){const j=jobs[jid];if(j.due==null||(j.yon==='geri'||j.yon==='ileri'?j.yon:st.w.yon)!=='geri')continue;
-    if(j.ops.some(o=>(st.gercek||{})[o.id]||(st.locks||{})[o.id]))continue;
+    const L=st.locks||{};
+    if(j.ops.some(o=>(st.gercek||{})[o.id]||(L[o.id]&&!L[o.id].gecici))){j.geriAtlandi='kilit';continue;}
+    if(j.ops.some(o=>L[o.id]&&L[o.id].yerinde))continue;
+    if((st.donukEmir&&st.donukEmir[jid])||j.ops.some(o=>L[o.id])){j.geriAtlandi='donuk';continue;}
     const sure={},yol=o=>{if(sure[o.id])return sure[o.id];sure[o.id]=[0,0];const m=o.c.filter(c=>!c.fas);
       const w=m.length?Math.min(...m.map(c=>c.su+c.run)):0,f=m.length?0:+((FS[(o.c[0]||{m:'@'}).m.slice(1)]||{}).sureGun||0)*24;
       let bw=0,bf=0;for(const [p] of o.pr){const q=byId[p];if(q&&q.job===jid){const [a,b]=yol(q);if(a+b>bw+bf){bw=a;bf=b;}}}
@@ -1045,6 +1051,36 @@ function bitenAdimMaliyeti(D, bitti, j) {
   }
   return y;
 }
+/* 4363: elle sıra (st.sira) tezgâhta tutuldu mu. Aynı tezgâhta ikisi de yerinden oynayabilen (kilitsiz, başlamamış, dondurulmamış, fason
+   olmayan) iki işten sırada önce gelen emrin işi sonra başlıyorsa ihlaldir; listede olmayan emir her sıradakinden sonra sayılır. Kilitli ve
+   başlamış iş kişinin ya da sahanın kararıdır, ihlal sayılmaz. Sayı ters duran iş çiftleridir (tezgâh başına bir sıralama, sıra uzunluğu
+   kadar sayaç). neden: true ise emir başına ilk ihlal nedeniyle listelenir. */
+/** @param {any} plan @param {MotorDurumu} st @param {Derleme} cx @param {boolean} [neden] @returns {{n: number, out: {j: string, id: string, neden: string}[]}} */
+function siraTaramasi(plan,st,cx,neden){
+  const sr=st.sira;if(!sr||!Object.keys(sr).length)return {n:0,out:[]};
+  const rk=j=>Object.hasOwn(sr,j)?sr[j]:Infinity,oyn=r=>!r.fas&&!r.done&&!r.act&&!r.pin&&!r.kilit&&!r.frz&&isFinite(r.S);
+  const byM={};for(const r of Object.values(plan.ops))if(oyn(r))(byM[r.m]=byM[r.m]||[]).push(r);
+  let n=0;const out=[],goruldu=new Set();
+  const R=Math.max(0,...Object.values(sr))+1;
+  for(const m in byM){const l=byM[m].sort((a,b)=>a.S-b.S);const say=new Array(R+1).fill(0);let enBuyuk=-Infinity;
+    for(let i=0;i<l.length;i++){const a=l[i],ra=rk(a.job),onde=enBuyuk;enBuyuk=Math.max(enBuyuk,ra);const ix=ra===Infinity?R:ra;
+      if(ra!==Infinity&&onde>ra)for(let k=ix+1;k<=R;k++)n+=say[k];
+      say[ix]++;
+      if(ra===Infinity||!(onde>ra))continue;
+      if(!neden||goruldu.has(a.job))continue;
+      const b=l.slice(0,i).find(x=>x.job!==a.job&&rk(x.job)>ra&&x.S<a.S-1e-6);if(!b)continue;goruldu.add(a.job);
+      const o=cx.byId[a.id];let hazir=-Infinity,hp=null;
+      if(o)for(const [p,t] of o.pr){const q=plan.ops[p];if(!q||!isFinite(q.C))continue;const h=t==='o'&&!q.fas?q.lot1:q.C;if(h>hazir){hazir=h;hp=q;}}
+      const j=cx.jobs[a.job],rel=j&&j.rel!=null?j.rel:null;
+      const nd=hp&&hazir>b.S+1e-6?`öncülü ${hp.id} ${fmtDT(cx.D,hazir)} bitiyor${hp.pin||hp.kilit||hp.act?' (kilitli ya da başlamış)':''}`
+        :rel!=null&&rel>b.S+1e-6?`emir ${fmtDT(cx.D,rel)} öncesi başlayamıyor (serbest bırakma, malzeme ya da geri planlama)`
+        :`${tezgahAdiPlan(cx,m)} tezgâhında kaynak (personel, aparat, ayar) o saatte uygun değildi`;
+      out.push({j:a.job,id:a.id,neden:nd});}}
+  return {n,out};
+}
+/** @param {any} plan @param {MotorDurumu} st @param {Derleme} cx */
+const siraIhlalleri=(plan,st,cx)=>siraTaramasi(plan,st,cx,false).n;
+const tezgahAdiPlan=(cx,m)=>{const t=(cx.D.tezgahlar||[]).find(x=>String(x.id)===String(m));return String((t&&(t.kod||t.ad))||m);};
 /* ---- değerlendirme ---- */
 /** @param {any} [plan] @param {MotorDurumu} [st] @param {any} [ref] @param {any} [fast] */
 function evaluate(plan,st,ref,fast){
@@ -1113,6 +1149,8 @@ function evaluate(plan,st,ref,fast){
   /* 1459 a: stoku bilinmeyen malzeme dağıtımda 0 sayılır; plana gerçekten girdiyse söylenir */
   if(!fast)for(const m of cx.D.malzemeler||[])if(m.stok==null&&cx.mat.summ[m.kod])warn.push({t:'malzeme',txt:`${m.kod}: stok bilinmiyor; 0 sayıldı`});
   if(!fast)for(const jid in cx.jobs)if(cx.jobs[jid].geriSigmadi)warn.push({t:'geri',j:jid,txt:`${jid}: teslimden geriye sığmadı; en geç başlama ${cx.jobs[jid].enGec==null?'takvimden önce':fmtDT(cx.D,cx.jobs[jid].enGec)}, emir ileri planlandı`});
+  if(!fast)for(const jid in cx.jobs)if(cx.jobs[jid].geriAtlandi)warn.push({t:'geri',j:jid,txt:`${jid}: ${cx.jobs[jid].geriAtlandi==='donuk'?'dondurulmuş bölgede adımı':'başlamış ya da kilitli adımı'} olduğu için geriye planlanmadı`});
+  if(!fast)for(const x of siraTaramasi(plan,st,cx,true).out)warn.push({t:'sira',j:x.j,id:x.id,txt:`${x.j}: elle sıradaki yeri tutulamadı; ${x.neden}`});
   for(const id of st.beklemeKilit||[])warn.push({t:'bekleme',j:id.split('.')[0],id,txt:`${id}: bildirilen bekleme kilitli saatten sonra bitiyor; kilit uygulanmadı, iş beklemeden sonraya yerleşti`});
   if(st.ayarciYok)warn.push({t:'Ayarcı',txt:'Vardiyası olan ayarcı yok; ayarcı sınırı uygulanmadı. Ayarcılara vardiya verince sınır yeniden uygulanır.'});
   for(const id of plan.fail||[])warn.push({t:'plan',j:id.split('.')[0],id,txt:`${id} planlanamadı: ${failNedenMetni((plan.failNeden||{})[id])}`});
