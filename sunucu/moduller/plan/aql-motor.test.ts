@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { MOTOR_AYARI_VARSAYILAN } from '#paylasilan/sozlesme/plan.ts';
 import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
-import { isSuresi, numuneliAdet, numuneOrani } from './kurallar.ts';
+import { isSuresi, numuneliAdet, numuneOrani, parcaSuresi } from './kurallar.ts';
 import { planGirdisi } from './plan-girdisi.ts';
 import { motorYukle } from './plan-motoru.ts';
 
@@ -14,7 +14,7 @@ const adim = (seq: number, stationId: string | null, ek: Record<string, unknown>
   id: `50-o${String(seq)}`, seq, opNo: seq, opId: '13', stationId, setup: 0, cycle: 6, alts: [], altTimes: {}, ins: [], split: 'tek', minLot: 0, ...ek,
 });
 type Numune = Record<string, { n: unknown; N: number; siddet?: string } | undefined> | null;
-type Ayar = { adet: number; adim10?: Record<string, unknown>; numune?: Numune };
+type Ayar = { adet: number; adim10?: Record<string, unknown>; numune?: Numune; w?: Record<string, unknown>; elleBol?: Record<string, { adet: number; m: string }[]>; calisan?: unknown[] };
 const girdi = (a: Ayar) => {
   const steps = [adim(10, '10', a.adim10), adim(20, '30')];
   const ROTA = {
@@ -32,7 +32,7 @@ const girdi = (a: Ayar) => {
       wcs: [{ id: '1', code: 'IM-1', name: 'Atolye', week: null, aktif: true }],
       stations: [istasyon('10'), istasyon('30')],
       machines: [makine('100', '10'), makine('101', '10'), makine('102', '10'), makine('300', '30')],
-      people: [], calisanAdimlar: [],
+      people: [], calisanAdimlar: a.calisan ?? [],
       cal: { shifts: [{ id: '3', name: 'Gunduz', start: '08:00', end: '16:00', breaks: [] }], holidays: [] },
     },
     ek: {
@@ -42,7 +42,7 @@ const girdi = (a: Ayar) => {
   };
   const calisma = {
     surum: 2, D: { meta: { ad: 'Ornek', baslangic: '2026-10-19' }, vardiyalar: [], calismaGunleri: {}, tatiller: [], urunler: [], malzemeler: [], tezgahlar: [], personel: [], siparisler: [], ayarlar: {} },
-    rrSavedAt: 5, dataVer: 1, kisitSurum: 2, down: [], ekMesai: [], locks: {}, gercek: {}, w: { famK: 0.3, mat: 'sert', dondurma: 4, rule: 'edd' },
+    rrSavedAt: 5, dataVer: 1, kisitSurum: 2, down: [], ekMesai: [], locks: {}, gercek: {}, ...(a.elleBol ? { elleBol: a.elleBol } : {}), w: { famK: 0.3, mat: 'sert', dondurma: 4, rule: 'edd', ...a.w },
     param: { tampon: false, tamponZ: 0, acilPay: 0 }, kapali: ['personel'], olaylar: [], plan: null,
   };
   const g = planGirdisi({ calisma: calismayaMotorAyari(calisma, MOTOR_AYARI_VARSAYILAN), kayit, kaynak, bugun: '2026-10-19' });
@@ -105,6 +105,33 @@ describe('plan: AQL kurallı kalite adımında süre numune başına (4367 a)', 
     assert.ok(p.ops['O1.20']!.S >= o.C - 1e-9);
   });
 
+  // Geri planlama emrin en geç başlamasını kritik yoldan kurar; kalite adımı orada da numune süresiyle sayılır (kuralsızda 45 saat daha erken).
+  test('geri planlamada kalite adımı numune süresiyle: koşu 5 saat, emrin en geç başlaması kuralsıza göre daha geç', () => {
+    const geri = (numune?: Numune) => derle({ adet: 500, w: { yon: 'geri' }, ...(numune === undefined ? {} : { numune }) });
+    const k = geri(NORMAL), s = geri();
+    assert.deepEqual(kosu(k.op('O1.10')), [5]);
+    const enGec = (x: ReturnType<typeof geri>) => (x.cx as unknown as { jobs: Record<string, { enGec: number | null }> }).jobs['O1']!.enGec;
+    assert.ok(enGec(k) !== null && enGec(s) !== null && enGec(k)! > enGec(s)!, `${String(enGec(k))} > ${String(enGec(s))}`);
+    const { m, st } = k;
+    const p = m.schedule(st, 'yeni', null) as { ops: Record<string, { Su: number; C: number }> };
+    assert.equal(saat(p.ops['O1.10']!.C - p.ops['O1.10']!.Su), 5);
+  });
+
+  // Elle bölünmüş başlamış adımın sayılmış ikinci payı (3681): kalan 23 adet, oran 0,1 -> 3 numune (0,3 saat); kuralsız 2,3 saat.
+  test('elle bölünmüş başlamış adımda sayılmış payın kalanı numune başına', () => {
+    const BAS = '2026-10-19T05:00:00.000Z';
+    const bitis = (numune?: Numune) => {
+      const { m, st } = derle({
+        adet: 50, ...(numune === undefined ? {} : { numune }), elleBol: { 'O1.10': [{ adet: 25, m: '100' }, { adet: 25, m: '101' }] },
+        calisan: [{ anahtar: 'E-1|10', makineId: '100', baslangic: BAS, sayimAni: BAS, kalanVerimliDk: 30, saglam: 2, adet: 50,
+          paylar: [{ makineId: '100', sayilan: 0 }, { makineId: '101', sayilan: 2 }] }],
+      });
+      const p = m.schedule(st, 'yeni', null) as { ops: Record<string, { C: number }> };
+      return p.ops['O1.10~2']!.C;
+    };
+    assert.equal(saat(bitis() - bitis({ 'E-1|10': { n: 5, N: 50 } })), 2);
+  });
+
   test('girdi: numune işlem kimliğine yazılır (bilinmeyen alan ve bozuk sayı yazılmaz); okunamayan (null) alan yazılmaz', () => {
     const D = (n: Numune) => (girdi({ adet: 500, numune: n }).st.D as { opNumune?: unknown }).opNumune;
     assert.deepEqual(D({ 'E-1|10': { n: 50, N: 500, siddet: 'Normal', seviye: 'II', mj: '1.0', fazla: 1 } as never }), { 'O1.10': { n: 50, N: 500, siddet: 'Normal', seviye: 'II', mj: '1.0' } });
@@ -116,5 +143,8 @@ describe('plan: AQL kurallı kalite adımında süre numune başına (4367 a)', 
     assert.deepEqual([numuneOrani(50, 500), numuneOrani(80, 500), numuneOrani(5, 5), numuneOrani(1, 0), numuneOrani(9, 3)], [0.1, 0.16, 1, undefined, 1]);
     assert.deepEqual([numuneliAdet(500, 0.1), numuneliAdet(167, 0.1), numuneliAdet(500, undefined), numuneliAdet(0, 0.1), numuneliAdet(3, 2 / 3)], [50, 17, 500, 0, 2]);
     assert.equal(isSuresi(20, 1.8, numuneliAdet(500, 0.1)), 20 + 90);
+    // Bölünmüş parça ve devir partisi aynı yardımcıdan: 250 adetlik parça 25 numune; ayarsız devir partisi; oransız adım doğrusal.
+    const adim = { ayarSuresiDk: '20', birimSureDk: '0.2', numuneOrani: 0.1 };
+    assert.deepEqual([parcaSuresi(adim, 250), parcaSuresi(adim, 100, false), parcaSuresi({ ...adim, numuneOrani: undefined }, 250), parcaSuresi({ ...adim, birimSureDk: null }, 250)], [25, 2, 70, null]);
   });
 });

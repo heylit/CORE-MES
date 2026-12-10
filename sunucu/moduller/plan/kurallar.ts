@@ -129,6 +129,13 @@ export function numuneOrani(n: number, N: number): number | undefined {
 export function numuneliAdet(adet: number, oran: number | undefined): number {
   return oran === undefined || !(adet > 0) ? adet : Math.ceil(adet * oran - 1e-9);
 }
+// Adımın bir parçasının (bölünmüş parça, akışlı devir partisi) süresi: ayar + numune oranlı ve çevrime yuvarlanmış adet x birim. Birim
+// süresi bilinmeyen adımda null.
+export interface SureliAdim { ayarSuresiDk: string | null; birimSureDk: string | null; cevrimdeParca?: number | undefined; numuneOrani?: number | undefined }
+export function parcaSuresi(is: SureliAdim, adet: number, ayarDahil = true): number | null {
+  const ayar = !ayarDahil || is.ayarSuresiDk === null ? null : Number(is.ayarSuresiDk);
+  return isSuresi(ayar, is.birimSureDk === null ? null : Number(is.birimSureDk), numuneliAdet(adet, is.numuneOrani), is.cevrimdeParca);
+}
 
 // Kaynaktaki süre: verim yalnız işlemeye uygulanır, ayar verimden bağımsızdır (prototip: ayar + işleme / verim).
 // 3649: çalışan adımda hazırlık kalandır: hiç parça sayılmadıysa ya da adım durdurulup dönüldüyse ve dönüşten sonra sayım yoksa.

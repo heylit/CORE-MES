@@ -39,7 +39,7 @@ import { basladigiGunTakvimleri, calismaTakvimleri, gunYaz, isMerkeziKisiPaylari
 import type { BasladigiGun } from '../vardiya/disari.ts';
 import type { AdimDugumu, PlanIsEmri } from '../uretim-emirleri/disari.ts';
 import {
-  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, sureAdedi, numuneliAdet, numuneOrani, calismaBitisi,
+  kapaliKisitlar, araliktanCikar, arkaArkaya, dortSaatGerekcesi, dortSaatIhlalleri, korunanIsler, kilitCakisani, emirTutari, katkiPaylari, calisilanParcalar, oncelikCarpani, oncelikSinifi, ayniKaynak, cakisirMi, dondurulacaklar, enErkenBaslangic, enErkenBitis, sinirdanOnce, gostergeler, isSuresi, numuneliAdet, numuneOrani, parcaSuresi, calismaBitisi,
   adetPayi, araliklaraEkle, ayarVeGecikme, bolmeAdetleri, EK_MESAI_HAFTA_SAAT, ekMesaiButcesi, vardiyaSaati, kapasiteBollugu, kapasiteKesri, kaynakAnahtari, kesisimDk, motorUyarilari, onayGecisiReddi, onayGecisleri, personelYuku, planMaliyeti, sabitYeri, sinirliGunSayisi, terminDakikasi, uyarilar, uzayanBosluk, verimliSure, kisiBaskaIstasyonda, yetkinlikUyarisi, yukYuzdesi,
   vardiyasiTanimsiz, kurulumBekliyor, kalanBaslangici, icAdimlar,
 } from './kurallar.ts';
@@ -340,17 +340,15 @@ function devirleriKur(isler: Map<number, Is>): void {
   const sayi = (x: string | null) => (x === null ? null : Number(x));
   for (const i of isler.values()) {
     const devir = (o: IcOncul): Pick<MotorOnculu, 'devirDk' | 'devirAyarDk'> => {
-      const ob = sayi(o.is.birimSureDk);
-      return ob === null ? { devirDk: null, devirAyarDk: null }
-        : { devirDk: (sayi(o.is.ayarSuresiDk) ?? 0) + sureAdedi(numuneliAdet(devirPartisi(o.devirAdedi, o.is.adimAdedi ?? o.is.adet), o.is.numuneOrani), o.is.cevrimdeParca) * ob, devirAyarDk: sayi(o.is.ayarSuresiDk) };
+      const d = parcaSuresi(o.is, devirPartisi(o.devirAdedi, o.is.adimAdedi ?? o.is.adet));
+      return d === null ? { devirDk: null, devirAyarDk: null } : { devirDk: d, devirAyarDk: sayi(o.is.ayarSuresiDk) };
     };
     const l = icOnculler(isler, i);
     i.motorOnculleri = l.map((o) => ({ id: o.is.id, tur: o.tur, ...(o.tur === 'akisli' ? devir(o) : {}) }));
     const akisli = l.filter((o) => o.tur === 'akisli');
     if (akisli.length === 0) continue;
-    const b = sayi(i.birimSureDk);
     Object.assign(i, devir(akisli[0]!));
-    i.devirSonDk = b === null ? null : sureAdedi(numuneliAdet(Math.max(...akisli.map((o) => devirPartisi(o.devirAdedi, i.adimAdedi ?? i.adet))), i.numuneOrani), i.cevrimdeParca) * b;
+    i.devirSonDk = parcaSuresi(i, Math.max(...akisli.map((o) => devirPartisi(o.devirAdedi, i.adimAdedi ?? i.adet))), false);
   }
 }
 
@@ -1069,8 +1067,6 @@ const isgal = (yerler: readonly Yer[]): Yer[] =>
   yerler.flatMap((y) => (y.parcalar?.length ? y.parcalar.map((p) => ({ isEmriId: y.isEmriId, kaynak: p.kaynak, baslangic: p.baslangic, bitis: p.bitis })) : [y]));
 const bolunmus = (y: Pick<YerlesimSatiri, 'parcalar'> | undefined): boolean => (y?.parcalar?.length ?? 0) > 0;
 const BOLUNMUS_ISI = 'Bölünmüş iş parça parça yazılır (Reçete ve Rota plan ekranı); burada önce parçaları birleştir.';
-const parcaSuresi = (is: Is, adet: number): number | null =>
-  isSuresi(is.ayarSuresiDk === null ? null : Number(is.ayarSuresiDk), is.birimSureDk === null ? null : Number(is.birimSureDk), numuneliAdet(adet, is.numuneOrani), is.cevrimdeParca);
 // Bölme yazıldıktan sonra önceki adım hurdayla bitince adım adedi düşer; parçaların yazılı adetleri değişmez, süreleri adım adedine oranla
 // hesaplanır (40'tan 39 sağlam: her parça 39/40). Adet yalnız azalır ya da aynı kalır (ek adet bölmeyi geçersiz kılmaz).
 function uzlasikParcalar<P extends { adet: number }>(is: Is, parcalar: readonly P[]): P[] {
