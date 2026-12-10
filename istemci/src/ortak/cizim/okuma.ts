@@ -6,7 +6,8 @@ import { AKTol, type TolSonucu } from './cekirdek.ts';
 // Sayfa görüntüsünün düz piksel dizisi (ImageData'nın hesaba giren yüzü).
 export interface Goruntu { data: ArrayLike<number>; width: number; height: number }
 // Metin parçası: x, y taban çizgisi başlangıcı (piksel), a yazı açısı (radyan), h yazı yüksekliği, w genişlik.
-export interface MetinOgesi { s: string; x: number; y: number; h: number; a: number; w: number; font?: string; conf?: number; bb?: number[] }
+// glif: OCR okuması harf şekillerinden düzeltildi (glif.ts); öneri tahmin olduğunu gösterir, en çok "kontrol et" düzeyinde gelir.
+export interface MetinOgesi { s: string; x: number; y: number; h: number; a: number; w: number; font?: string; conf?: number; bb?: number[]; glif?: boolean }
 // Ölçünün yazı kutusu: merkez x, y; yarı genişlik, yarı yükseklik, açı.
 export type YaziKutusu = [number, number, number, number, number];
 export type GuvenSeviyesi = 'high' | 'mid' | 'low';
@@ -186,7 +187,7 @@ export function otsu(hist: Uint32Array, n: number, varsayilan: number, alt: numb
 
 interface Oge {
   s: string; x: number; y: number; h: number; a: number; w: number; dx: number; dy: number; ux: number; uy: number; ang: number; u: number; v: number;
-  conf: number;
+  conf: number; glif: boolean;
 }
 interface Satir { v: number; h: number; ang: number; parts: Oge[] }
 interface Parca {
@@ -264,7 +265,7 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     const s = glifDuzelt(String(o.s), o.font).replace(/\s+/g, ' ').trim(); if (!s) continue;
     const a = o.a, dx = Math.cos(a), dy = Math.sin(a), ux = Math.sin(a), uy = -Math.cos(a), h = Math.max(o.h, 1);
     let ang = Math.round(a * 180 / Math.PI / 2) * 2; if (ang <= -180) ang += 360;
-    it.push({ s, x: o.x, y: o.y, h, a, w: o.w > 0 ? o.w : h * 0.55 * s.length, dx, dy, ux, uy, ang, u: o.x * dx + o.y * dy, v: o.x * ux + o.y * uy, conf: o.conf == null ? 100 : o.conf });
+    it.push({ s, x: o.x, y: o.y, h, a, w: o.w > 0 ? o.w : h * 0.55 * s.length, dx, dy, ux, uy, ang, u: o.x * dx + o.y * dy, v: o.x * ux + o.y * uy, conf: o.conf == null ? 100 : o.conf, glif: !!o.glif });
   }
   // Yerelden piksele.
   const P = (sg: Pick<Parca, 'a' | 'v'>, u: number, vo: number): [number, number] => {
@@ -542,7 +543,9 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     if (p.unknownFit) { c -= 0.6; why.push('uyum tabloda yok'); }
     if (/okunmadı/.test(p.note || '')) { c -= 0.35; why.push('sapma eksik'); }
     if (opt.ocr) { const oc = enKucuk(s.parts.map((q) => q.conf)); c -= oc < 60 ? 0.25 : oc < 80 ? 0.12 : 0.04; why.push('OCR %' + Math.round(oc)); }
-    c = Math.max(0, Math.min(1, c));
+    const glif = s.parts.some((q) => q.glif);
+    if (glif) why.push('harf şekliyle düzeltildi');
+    c = Math.max(0, Math.min(glif ? 0.59 : 1, c));
     const lvl: GuvenSeviyesi = c >= 0.6 ? 'high' : c >= 0.38 ? 'mid' : 'low';
     // Balon yazının üst sağında; kılavuz çizgi yazı kutusuna.
     const a = s.a, hw = (s.u1 - s.u0) / 2;

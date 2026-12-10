@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { altYol, glifHucreleri, glifleOku, glifOgren, komutlardanAltYollar, type AltYol } from './glif.ts';
-import type { MetinOgesi } from './okuma.ts';
+import { olcuOnerileri, type MetinOgesi } from './okuma.ts';
 
 // Eğriye çevrilmiş yazı (4346). Harfler uydurma tek çizgili şekillerdir (piksel, yazı boyu 20, üstten aşağı); aynı harf her yerde aynı yol.
 const SEKIL: Record<string, number[][]> = {
@@ -89,6 +89,14 @@ describe('şekillerden yeniden okuma', () => {
     const l = glifleOku([...ogren.ogeler, yanlis.oge, dik.oge], [...ogren.yollar, ...yanlis.yollar, ...dik.yollar], BIRIM);
     expect(l.map((o) => o.s).slice(-2)).toEqual(['(1.5)', '(3.5)']);
     expect(l.at(-2)?.conf).toBe(90);
+    expect(l.at(-2)?.glif).toBe(true);
+    expect(l.slice(0, -2).some((o) => o.glif)).toBe(false);
+  });
+  it('harf şekliyle düzeltilen yazıdan gelen öneri bunu söyler ve en çok "kontrol et" düzeyinde gelir (Risk n1)', () => {
+    const oge = (glif: boolean): MetinOgesi => ({ s: 'Ø12 ±0.05', x: 400, y: 300, h: 20, a: 0, w: 110, conf: 95, font: 'ocr', glif });
+    const oku = (glif: boolean) => olcuOnerileri([oge(glif)], 'm', { w: 1200, h: 800, ink: null, ocr: true, auto: 'low' })[0]!;
+    expect([oku(false).lvl, oku(false).why]).toEqual(['high', expect.not.stringContaining('harf şekliyle')]);
+    expect([oku(true).lvl, oku(true).why]).toEqual(['mid', expect.stringContaining('harf şekliyle düzeltildi')]);
   });
   it('OCR doğru okuduysa sözcük ve güveni aynen kalır; boşluk hücre aralığından', () => {
     const l = glifleOku(ogren.ogeler, ogren.yollar, BIRIM);

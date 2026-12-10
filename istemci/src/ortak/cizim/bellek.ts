@@ -9,7 +9,7 @@ export const cihazAyari = (cihaz: CizimAyarlari): OkumaAyari => ayarDuzelt(cihaz
 
 // Sayfa kaydı: okuma sonucu, mürekkep haritası ve renklendirilmiş görüntüler (tema ve görünüş imzasıyla).
 export interface PdfKaydi {
-  w: number; h: number; pages: number; scale: number; items: MetinOgesi[]; junk: boolean; textless: boolean; cls: string;
+  w: number; h: number; pages: number; scale: number; items: MetinOgesi[]; yorumlar?: MetinOgesi[]; junk: boolean; textless: boolean; cls: string;
   dims: OlcuListesi; stats?: OkumaIstatistigi; diag?: OkumaTanisi; ink: Uint8Array; png: Record<string, Blob>; pngLo?: Record<string, Blob>;
   enc: boolean; ms?: { render?: number; dims?: number; ocr?: number }; ocrDims?: OlcuListesi; ocrStats?: OkumaIstatistigi; ocrDiag?: OkumaTanisi;
 }

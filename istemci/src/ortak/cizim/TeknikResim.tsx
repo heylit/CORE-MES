@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as TepkiTusu, type PointerEvent as TepkiIsaretci, type ReactNode } from 'react';
 import { ESKI_CIZIM, type EskiCizim } from './cekirdek/cizim-merkezi.ts';
 import { ALET_ZORUNLU_ILETISI, aletSecimAnahtari, olcumAletDamgasi, seciliAlet } from './cekirdek/olcum-aleti.ts';
-import { DurumKutusu, Dugme, Girdi, Menu, Secim, Simge, useBildirim, type BildirimTonu, type MenuOgesi } from '../arayuz/index.ts';
+import { Bant, DurumKutusu, Dugme, Girdi, Menu, Secim, Simge, useBildirim, type BildirimTonu, type MenuOgesi } from '../arayuz/index.ts';
 import { useTelefon } from '../arayuz/telefon.ts';
 import type { SimgeAdi } from '../tasarim/simgeler.ts';
 import { useTema } from '../veri/tema.ts';
@@ -19,6 +19,7 @@ import {
 import { dosyaOzeti, modelIsle, type Gorunum3B, type ModelKaydi } from './model.ts';
 import { Model3B } from './Model3B.tsx';
 import { ocrGoruntu, ocrPdfSayfasi } from './ocr.ts';
+import { ocrMaskesi } from './yorum.ts';
 import { olcuBirlestir, olcuOnerileri, onayIster, tabloBul, type MetinOgesi, type OkumaIstatistigi, type OlcuListesi } from './okuma.ts';
 import { useCizimOrtami } from './ortam.tsx';
 import { pdfAc, pdfBolge, pdfCiz, pdfGoruntu, renkAyari, renklendir, type PdfBelgesi } from './pdf.ts';
@@ -190,8 +191,9 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const [ucYeri, setUcYeri] = useState<{ id: number; x: number; y: number } | null>(null);
   const [oneriAktif, setOneriAktif] = useState(0);
   const regRef = useRef<[number, number] | null>(null), selRef = useRef<[number, number] | null>(null);
-  // ocrItems: görüntüden okunan yazılar (metin katmanı olmayan resimde balon dizimi bunlardan da kaçar; 4342).
-  const pageRef = useRef<{ items: MetinOgesi[]; ocrItems?: MetinOgesi[]; w: number; h: number; ink: Uint8Array; scale: number; n: number; dims: OlcuListesi; ck: string; junk: boolean } | null>(null);
+  // ocrItems: görüntüden okunan yazılar (metin katmanı olmayan resimde balon dizimi bunlardan da kaçar; 4342). yorumlar: PDF yorum
+  // katmanının yazıları (4346), metin katmanı çöp ya da yok olsa da geçerlidir.
+  const pageRef = useRef<{ items: MetinOgesi[]; yorumlar: MetinOgesi[]; ocrItems?: MetinOgesi[]; w: number; h: number; ink: Uint8Array; scale: number; n: number; dims: OlcuListesi; ck: string; junk: boolean } | null>(null);
   const pwRef = useRef<((pw: string | null) => void) | null>(null);
   const st = useRef<HTMLDivElement>(null), svgRef = useRef<SVGSVGElement | null>(null), dr = useRef<{ x: number; y: number; ox: number; oy: number; moved: boolean } | null>(null);
   const pts = useRef<Record<number, [number, number]>>({});
@@ -435,7 +437,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
     const K = C;
     const dims: OlcuListesi = K.dims || [];
     if (K.stats && !dims.stats) dims.stats = K.stats;
-    pageRef.current = { items: K.items, w: K.w, h: K.h, ink: K.ink, scale: K.scale, n, dims, ck, junk: K.junk }; setPageTick((t) => t + 1);
+    pageRef.current = { items: K.items, yorumlar: K.yorumlar ?? [], w: K.w, h: K.h, ink: K.ink, scale: K.scale, n, dims, ck, junk: K.junk }; setPageTick((t) => t + 1);
     const pk = key + '#' + n;
     setDoc({
       kind: 'pdf', key: pk, ck, baseKey: key, name: name.replace(/\.pdf$/i, ''), file: name,
@@ -457,7 +459,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
           if (!K.enc && K.png && Object.keys(K.png).length) kaydiSakla(ck, K);
         }
         const od: OlcuListesi = (K.ocrDims ?? []).map((d) => ({ ocr: true, ...d }));
-        if (K.textless) { found = od; found.stats = K.ocrStats; } else found = olcuBirlestir(found, od, K.w, K.ocrStats);
+        if (K.textless && !found.length) { found = od; found.stats = K.ocrStats; } else found = olcuBirlestir(found, od, K.w, K.ocrStats);
       }
       if (ctl.tani) {
         if (!K.diag && !K.textless) { const d = olcuOnerileri(K.items, K.cls, { w: K.w, h: K.h, ink: K.ink, ex: cf.ex, auto: cf.auto, diag: true }).diag; if (d) K.diag = d; }
@@ -494,7 +496,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
         items = (await ocrGoruntu(C.img, { onProgress })).map((o) => Object.assign(o, { x: box[0]! + o.x / C.f, y: box[1]! + o.y / C.f, h: o.h / C.f, w: o.w / C.f }));
       } else if (!box && pdf && P.scale) {
         const cf = cfgOf(), f = cf.dpi / P.scale;
-        items = await ocrPdfSayfasi(pdf, P.n || 1, P, { img: f < 1.2 ? await ensureImg() : null, mask: mask && !P.junk ? P.items : null, dpi: cf.dpi, onProgress });
+        items = await ocrPdfSayfasi(pdf, P.n || 1, P, { img: f < 1.2 ? await ensureImg() : null, mask: ocrMaskesi(P, !!mask), dpi: cf.dpi, onProgress });
       } else { const img = await ensureImg(); if (!img) return []; items = await ocrGoruntu(img, { box, onProgress }); }
       setBusy((b) => b && { ...b, i: 2, pct: 1 }); await bekle();
       if (pageRef.current === P) { P.ocrItems = box ? [...(P.ocrItems ?? []), ...items] : items; setPageTick((t) => t + 1); }
@@ -515,8 +517,8 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   const readRegion = async (box: number[]) => {
     const P = pageRef.current; if (!P) return;
     const [x0, y0, w, h] = box as [number, number, number, number];
-    const inside = P.items.filter((o) => o.x >= x0 - 2 && o.x <= x0 + w + 2 && o.y >= y0 - 2 && o.y <= y0 + h + o.h);
-    let r: OlcuListesi = inside.length && !doc.textless ? olcuOnerileri(inside, doc.cls || 'm', { w: P.w, h: P.h, ink: P.ink, region: true }) : [];
+    const inside = [...(doc.textless ? [] : P.items), ...P.yorumlar].filter((o) => o.x >= x0 - 2 && o.x <= x0 + w + 2 && o.y >= y0 - 2 && o.y <= y0 + h + o.h);
+    let r: OlcuListesi = inside.length ? olcuOnerileri(inside, doc.cls || 'm', { w: P.w, h: P.h, ink: P.ink, region: true }) : [];
     if (!r.length) r = await runOcr(box);
     r.forEach((p) => { p.on = !p.ref && !onayIster(p); }); if (r.some((p) => p.lvl === 'low')) setLowOn(true);
     if (r.length === 1 && !props) {
@@ -664,7 +666,7 @@ function TeknikResimGovdesi({ kontrol, besliCubuk = false }: { kontrol: TeknikRe
   // bırakılması); içerik aynıysa ağır dizim yeniden hesaplanmaz.
   const dizimImzasi = useMemo(() => JSON.stringify(bal.map((x) => [x.id, x.x, x.y, x.ar ?? null, x.yer ?? null, x.yerKipi ?? null, x.ar ? null : x.nom])), [bal]);
   const LB = useMemo(() => balonDizimi(bal.map((x) => balonYazisi(x, pdfSayfasi?.dims, doc.w)), {
-    W: doc.w, H: doc.h, carpan: BK, kip: balonAyari.kip, ink: pdfSayfasi?.ink ?? null, yazilar: sayfaYazilari(pdfSayfasi?.dims, pdfSayfasi ? [...(pdfSayfasi.junk ? [] : pdfSayfasi.items), ...(pdfSayfasi.ocrItems ?? [])] : undefined), yasak: antet,
+    W: doc.w, H: doc.h, carpan: BK, kip: balonAyari.kip, ink: pdfSayfasi?.ink ?? null, yazilar: sayfaYazilari(pdfSayfasi?.dims, pdfSayfasi ? [...(pdfSayfasi.junk ? [] : pdfSayfasi.items), ...pdfSayfasi.yorumlar, ...(pdfSayfasi.ocrItems ?? [])] : undefined), yasak: antet,
   }), [dizimImzasi, doc.key, doc.w, doc.h, pageTick, BK, balonAyari.kip, antet]); // sayfa okuması pageTick ile tazelenir
   // Sürüklenen balon bırakılana kadar yalnız ekranda yer değiştirir.
   const konum = (x: Balon): DizimKonumu => {
@@ -1384,6 +1386,7 @@ function Oneriler({ props, setProps, doc, lowOn, setLowOn, acceptProps, bolgeOku
   acceptProps: () => void; bolgeOku: () => void; sayfaOku: () => void; aktif: number; setAktif: (i: number) => void;
 }) {
   const S = props.stats || {};
+  const resimYazi = doc.kind === 'pdf' && (!!doc.textless || !!S.ocr);
   const yaz = (l: Oneri[]) => setProps(Object.assign(l, { stats: props.stats }));
   const tog = (i: number) => { setAktif(i); yaz(props.map((q, j) => (j === i ? { ...q, on: !q.on } : q))); };
   const setAll = (f: (p: Oneri) => boolean, v: boolean) => yaz(props.map((q) => (f(q) ? { ...q, on: v } : q)));
@@ -1425,9 +1428,11 @@ function Oneriler({ props, setProps, doc, lowOn, setLowOn, acceptProps, bolgeOku
   return (
     <div ref={kok} tabIndex={-1} className="tc-ay5-cekmece tc-ay5-genis tc-ay5-oneriler" role="dialog" aria-label="Ölçü önerileri" onPointerDown={(e) => e.stopPropagation()} onKeyDown={tus}>
       <div className="tc-ay5-cekmece-ust">
-        <div><span className="tc-ay5-ust-yazi">{doc.kind === 'step' ? 'Modelden çıkarıldı' : S.ocr ? 'Görüntüden okundu (OCR)' : 'PDF metninden okundu'}</span><b>{props.length} ölçü bulundu</b></div>
+        <div>{!resimYazi && <span className="tc-ay5-ust-yazi">{doc.kind === 'step' ? 'Modelden çıkarıldı' : S.ocr ? 'Görüntüden okundu (OCR)' : 'PDF metninden okundu'}</span>}<b>{props.length} ölçü bulundu</b></div>
         <button type="button" className="tc-ay5-kapat" onClick={() => setProps(null)} aria-label="Kapat"><Simge ad="x" /></button>
       </div>
+      {/* 4346: yazısı eğriye çevrilmiş PDF görüntüden okunur; kullanıcı tedarikçiden yazısı seçilebilen PDF isteyebilir. Gizlenmez. */}
+      {resimYazi && <Bant ton="uyari" rol="note">{doc.textless ? 'Bu PDF\'te yazılar resim halinde' : 'Bu PDF\'te ölçü yazılarının bir kısmı resim halinde'}; okuma görüntüden yapıldı, hatalı olabilir. Yazısı seçilebilen PDF isteyin.</Bant>}
       {doc.kind === 'pdf' && S.items != null ? (
         <div className="tc-ay5-seviyeler">
           {SEVIYELER.map(([k, l]) => <span key={k} className={`tc-ay5-${k}`}><i />{S[k] || 0} {l.toLocaleLowerCase('tr-TR')}</span>)}
