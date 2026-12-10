@@ -97,17 +97,23 @@ function SihirbazKabugu(o: EkranOzellikleri & { kartlar: readonly KatalogKarti[]
   kimlik.current = d.id;
   const oncekiKart = useRef<string | null | undefined>(undefined);
   const oncekiKonum = useRef(konum);
+  // Uygulanan açılış sorgusu (adres girdisi + sorgu). Sorgunun adresten silinmesi bir geçiştir; o arada veri değişip etki yeniden
+  // koşarsa aynı sorgu ikinci kez uygulanmaz (taslak yeniden kurulmaz, ileti tekrarlanmaz).
+  const uygulananIstek = useRef<string | null>(null);
   useEffect(() => {
     // 4280: alternatif, kart gibi adreste kalır (yenilenince yarım alternatif sürer); değişince taslak yeniden kurulur.
     const kart = arama.get('kart') ?? (arama.has('alternatif') ? `alternatif:${arama.get('alternatif') ?? ''}:${arama.get('set') ?? ''}` : null)
       ?? (arama.has('ortak') ? `ortak:${arama.get('ortak') ?? ''}` : null);
     const uygulanan = ACILIS_SORGUSU.filter((k) => arama.has(k));
+    const istek = uygulanan.length > 0 ? `${konum}?${uygulanan.map((k) => `${k}=${arama.get(k) ?? ''}`).join('&')}` : null;
+    const ayniIstek = istek !== null && istek === uygulananIstek.current;
+    uygulananIstek.current = istek;
     const yeniIstek = konum !== oncekiKonum.current && kart === null && uygulanan.length === 0 && !!kimlik.current;
     oncekiKonum.current = konum;
     if (oncekiKart.current === undefined) {
       if (acilisIletisi.current) bildir(acilisIletisi.current);
       acilisIletisi.current = null;
-    } else if (uygulanan.length > 0 || (kart !== null && kart !== oncekiKart.current) || yeniIstek) {
+    } else if ((uygulanan.length > 0 && !ayniIstek) || (kart !== null && kart !== oncekiKart.current) || yeniIstek) {
       const a = acilisTaslagi(arama, kartlar, sablonlar, b, null, null, konumDurumu);
       yenisiniKur(a.taslak, a.adim);
       secimYazHam({ ...SECIM_BOS, sablonAcik: arama.has('sablonYap') });
