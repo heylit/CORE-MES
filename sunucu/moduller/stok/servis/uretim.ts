@@ -1238,6 +1238,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
   // Mamul hurdası üretimden giriş fişinin "Hurda" satırıdır; hareket yazılmasa da fiş değişir.
   await sorgular.emirFisiDegisti(db, g.uretimEmriId, 'uretim_girisi');
   if (g.isEmriId === null) return yok;
+  const isEmriId = g.isEmriId;
   const refakat = await sayimKarti(db, g.uretimEmriId, g.refakatPartisiId);
   const emir = await uretimEmriOzeti(db, g.uretimEmriId);
   if (!emir || emir.malzemeNo === null) return yok;
@@ -1280,7 +1281,7 @@ export async function hurdaSayimiYansit(db: Db, g: HurdaSayimiYansimasi): Promis
     const adaylar = havuzdan === null ? [...new Set(p.statuler)] : [havuz ?? null];
     await korumali(async () => {
       if (fark > 0n) await hurdaHmDus(db, y, miktar, adaylar, p.tasinan);
-      else await hurdaHmGeriAl(db, y, miktar);
+      else await hurdaHmGeriAl(db, y, isEmriId, miktar);
     });
   }
   return { uyari: uyarilar.size === 0 ? null : [...uyarilar].join(' ') };
@@ -1322,8 +1323,8 @@ async function hurdaHmDus(db: Db, y: UretimYazimi, miktar: bigint, statuAdaylari
     await eksikGirdiReddi(db, y, y.malzemeId, statuAdaylari[0] ?? null, kalan, (statuAdaylari[0] ?? null) === null);
   }
 }
-async function hurdaHmGeriAl(db: Db, y: UretimYazimi, miktar: bigint): Promise<void> {
-  await cikislariGeriAl(db, y, y.malzemeId, await sorgular.geriAlinmamisHurdaCikislari(db, y.uretimEmriId, y.isEmriId ?? null, y.malzemeId, y.konumId, HURDA_ACIKLAMASI), miktar, 'fire');
+async function hurdaHmGeriAl(db: Db, y: UretimYazimi, isEmriId: number, miktar: bigint): Promise<void> {
+  await cikislariGeriAl(db, y, y.malzemeId, await sorgular.geriAlinmamisHurdaCikislari(db, y.uretimEmriId, isEmriId, y.malzemeId, HURDA_ACIKLAMASI), miktar, 'fire');
 }
 
 // Operatöre uyarı (kart #1289): sayım bu adımda stoktan malzeme düşemeyecekse nedeni; düşebilecekse null. Adımlı ürün emrinde girdisi
