@@ -2,13 +2,13 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import type {
-  RefakatIziCevabi, RefakatKolAcGovdesi, RefakatLotaBaglaCevabi, RefakatLotaBaglaGovdesi, RefakatPartisi, RefakatPartisiAcGovdesi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi,
+  RefakatIziCevabi, RefakatKolAcGovdesi, RefakatLotaBaglaCevabi, RefakatLotaBaglaGovdesi, RefakatPartisi, RefakatPartileriCevabi, RefakatPartisiAcGovdesi, RefakatPartisiCevabi, RefakatPartisiKartiCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
-import { useDogrudanBasim } from '../etiket-merkezi/disari.ts';
 import { anahtarlar } from './anahtarlar.ts';
 import { EmirOkutSecici, EmirSecici } from './EmirSecici.tsx';
+import { useAcilanKartBasimi } from './kart-bildirimi.tsx';
 import { birimliMiktar, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
 import './stok.css';
@@ -214,6 +214,8 @@ export function RefakatKartPenceresi({ id: ilkId, kapat, kapaliEmir }: { id: num
 // Emre ayır (Soru 116 b): lot okutulmuştur ya Okut sonucunda (`lotKodu`) ya da sepete eklenirken (`sepetSatirId`); emir seçilir.
 // Aynı emir ve lotun kartı varsa o açılır; yoksa yeni kart. 3337 (3337-2 a): sepet satırı karta dönüşür ve sepette kalır; kart bu
 // cihazın varsayılan yazıcısına basılır (yoksa Etiket Merkezi'nde bekler), pencere kapanır, satır kartla teslim edilir.
+// 4348 A3: Okut'tan lotla açılan kart da yeniyse basılır. Uç emirde lotun açık kartı varsa onu döndürür; yeni mi, önce okunan açık kartlarla
+// ayırt edilir (TopluKart gibi). Liste okunamazsa kart açılır ama basılmaz, Etiket Merkezi'nde bekler.
 export function RefakatAcPenceresi({ kaynak, ad, kapat }: { kaynak: { lotKodu: string } | { sepetSatirId: number }; ad: string; kapat: () => void }) {
   const [emir, setEmir] = useState('');
   const [adet, setAdet] = useState('');
@@ -221,13 +223,21 @@ export function RefakatAcPenceresi({ kaynak, ad, kapat }: { kaynak: { lotKodu: s
   const [adetAcik, setAdetAcik] = useState(false);
   const adetGecerli = adet === '' || /^[1-9]\d{0,5}$/.test(adet);
   const sepetten = 'sepetSatirId' in kaynak;
-  const basim = useDogrudanBasim('refakat-partisi');
-  const ac = useStokKomutu((g: RefakatPartisiAcGovdesi) => korumaliPost<RefakatPartisiCevabi>('/stok/refakat-partileri/ac', g).then((c) => {
-    if (!sepetten) { setKart(c.refakat.id); return c; }
-    if (basim.yazici !== null) basim.bas([c.refakat.id]);
+  const basim = useAcilanKartBasimi();
+  const ac = useStokKomutu(async (g: RefakatPartisiAcGovdesi) => {
+    const onceki = sepetten ? null : await api.get<RefakatPartileriCevabi>(`/stok/uretim-emirleri/${String(g.uretimEmriId)}/refakat-partileri`)
+      .then((r) => new Set(r.partiler.map((p) => p.id))).catch(() => null);
+    const c = await korumaliPost<RefakatPartisiCevabi>('/stok/refakat-partileri/ac', g);
+    const kartim = [{ id: c.refakat.id, etiket: c.refakat.etiket }];
+    if (!sepetten) {
+      if (onceki !== null && !onceki.has(c.refakat.id)) basim.bas(kartim);
+      setKart(c.refakat.id);
+      return c;
+    }
+    basim.bas(kartim);
     kapat();
     return c;
-  }), sepetten ? (basim.yazici !== null ? 'Refakat kartı açıldı, yazıcıya gönderildi.' : "Refakat kartı açıldı; bu cihazda varsayılan yazıcı yok, kartı Etiket Merkezi'nden basın.") : 'Refakat kartı hazır.');
+  }, sepetten ? (basim.yazici !== null ? 'Refakat kartı açıldı, yazıcıya gönderildi.' : "Refakat kartı açıldı; bu cihazda varsayılan yazıcı yok, kartı Etiket Merkezi'nden basın.") : 'Refakat kartı hazır.');
   if (kart !== null) return <RefakatKartPenceresi id={kart} kapat={kapat} />;
   return (
     <Pencere acik kapat={kapat} baslik={sepetten ? 'Refakat kartına dönüştür' : 'Refakat kartına geç'} tur="yan"

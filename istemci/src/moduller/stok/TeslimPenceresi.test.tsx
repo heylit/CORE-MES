@@ -5,6 +5,8 @@ import { MemoryRouter } from 'react-router-dom';
 import type { MalzemeIstegi, TeslimLotlariCevabi } from '#paylasilan/sozlesme/stok.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { cihazTercihleriniSifirla } from '../../ortak/veri/cihaz-tercihi.ts';
+import { cihazYazicisiKaydet } from '../etiket-merkezi/disari.ts';
+import { kendiligindenBasilanlariSifirla } from './kart-bildirimi.tsx';
 import { DEPOCU, json, sunucuKur } from './test-ortak.tsx';
 import { TeslimPenceresi } from './TeslimPenceresi.tsx';
 
@@ -12,7 +14,7 @@ import { TeslimPenceresi } from './TeslimPenceresi.tsx';
 const ESKI_BEKLEME = getConfig().asyncUtilTimeout;
 beforeAll(() => { configure({ asyncUtilTimeout: 8_000 }); });
 afterAll(() => { configure({ asyncUtilTimeout: ESKI_BEKLEME }); });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); cihazTercihleriniSifirla(); try { localStorage.clear(); } catch { /* yok */ } });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); cihazTercihleriniSifirla(); kendiligindenBasilanlariSifirla(); try { localStorage.clear(); } catch { /* yok */ } });
 
 const ISTEK: MalzemeIstegi = {
   id: 31, no: 'MI-ORN-0031', kaynakKimligi: 'k', malzemeId: 12, malzemeAd: 'Örnek çelik çubuk', miktar: '6.000', karsilanan: null, istasyonId: 4, istasyonAd: 'Örnek torna',
@@ -25,15 +27,15 @@ const lot = (id: number, partiId: number, miktar: string, onerilen: string | nul
 const LOTLAR: TeslimLotlariCevabi = { veriYetersiz: false, yeterli: true, mevcut: '22.000', lotlar: [lot(1, 501, '4.000', '4.000'), lot(2, 502, '8.000', '2.000'), lot(3, 503, '10.000', null)] };
 const LIFO: TeslimLotlariCevabi = { ...LOTLAR, lotlar: [lot(3, 503, '10.000', '6.000'), lot(2, 502, '8.000', null), lot(1, 501, '4.000', null)] };
 
-function kur(yollar: Parameters<typeof sunucuKur>[1] = {}) {
-  const istekler = sunucuKur(DEPOCU, {
+function kur(yollar: Parameters<typeof sunucuKur>[1] = {}, kisi: Parameters<typeof sunucuKur>[0] = DEPOCU, istek: MalzemeIstegi = ISTEK) {
+  const istekler = sunucuKur(kisi, {
     'GET /stok/malzemeler/12/teslim-lotlari': () => json(200, LOTLAR),
     'GET /stok/malzemeler/12/ozet': () => json(200, { ozet: { id: 12, tur: 'hammadde', kod: 'ORN-HM-0012', ad: 'Örnek çelik çubuk', onayDurumu: 'aktif', kullanilabilir: true, birim: 'boy' } }),
     ...yollar,
   });
   const istemci = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
   const elle = vi.fn();
-  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><TeslimPenceresi istek={ISTEK} kapat={() => undefined} elle={elle} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
+  render(<QueryClientProvider client={istemci}><BildirimSaglayici><MemoryRouter><TeslimPenceresi istek={istek} kapat={() => undefined} elle={elle} /></MemoryRouter></BildirimSaglayici></QueryClientProvider>);
   return { istekler, elle };
 }
 // waitFor koşulu gördüğü anda döner; o çizimin efektleri (useMutation'ın güncel işlevi alması) Scheduler'ın sıradaki turunda koşar.
@@ -114,6 +116,23 @@ describe('teslim penceresi (3187 a, 3191 a)', () => {
     ]);
     expect(await screen.findByText(/bu istekle ilişkilendirildi\. Sepeti şu istasyona teslim edin: .+; istasyon alınca istek kapanır/)).toBeTruthy();
     expect(istekler.some((i) => i.yol.includes('lotlarla-gonder'))).toBe(false);
+  });
+
+  it('4348 A3: lotlarla teslimde açılan kart varsayılan yazıcıya basılır; önceden açık kart basılmaz, düğme yalnız onu Etiket Merkezi\'nde açar', async () => {
+    cihazYazicisiKaydet('refakat', { yaziciId: 3, yaziciAd: 'Depo yazıcısı', sablonAnahtar: 'refakat-100x150', sablonAd: 'Refakat kartı 100x150' });
+    const kart = (id: number, partiId: number) => ({ id, etiket: `ORN-UE-7-P${String(id)}`, partiId, durum: 'acik', birlestigi: null });
+    const { istekler } = kur({
+      'POST /stok/malzeme-istekleri/31/lotlarla-gonder': () => json(200, { teslim: { id: 1, no: 'TS-ORN-1' }, ekTeslimler: [{ id: 2, no: 'TS-ORN-2' }], acilanKartlar: [{ id: 70, etiket: 'ORN-UE-7-P70' }] }),
+      'GET /stok/uretim-emirleri/7/refakat-partileri': () => json(200, { partiler: [kart(70, 501), kart(69, 502)] }),
+      'POST /etiket-merkezi/sablonlar/refakat-100x150/bas': () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }),
+    }, { ...DEPOCU, islemler: [...DEPOCU.islemler, 'sayfa.etiket-merkezi', 'etiket-merkezi.bas'] }, { ...ISTEK, uretimEmriId: 7 });
+    const oneri = await screen.findByRole('list', { name: 'Teslim önerisi' });
+    for (const b of within(oneri).getAllByRole('button', { name: /ORN-A0/ })) fireEvent.click(b);
+    fireEvent.click(teslimDugmesi());
+    expect(await screen.findByText(/Açılan kart 2 kopya yazıcıya gönderildi \(Depo yazıcısı\)\./)).toBeTruthy();
+    const basim = istekler.filter((i) => i.yol === '/etiket-merkezi/sablonlar/refakat-100x150/bas');
+    expect(basim.map((i) => i.govde)).toEqual([{ yaziciId: 3, adet: 2, kayit: { tur: 'refakat-partisi', idler: [70] } }]);
+    expect(screen.getByRole('button', { name: /Refakat kartını bas · 1 kart/ })).toBeTruthy();
   });
 
   it('3916: kartsiz lot reddinde kart donusturulur ve gonderim o lotun kartiyla yinelenir; ikinci kartsiz lot sirayla sorulur', async () => {
