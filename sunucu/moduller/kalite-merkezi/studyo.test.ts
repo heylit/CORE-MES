@@ -15,13 +15,14 @@ import type {
 import { kaydaBagla } from '../belge-merkezi/disari.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { tekrarDeposu } from '../istek-kimligi/disari.ts';
-import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
+import { kullaniciYukle, rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { ornekMalzemeNo } from '../malzemeler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
-import { numuneIste, olcumYaz, studyoParcasi } from './disari.ts';
+import { aqlKurallari, lotKarariYaz, muayenePlaniOner, numuneIste, olcumYaz, studyoParcasi } from './disari.ts';
 import {
   STUDYO_ILETILER, balonPlaniReddi, numuneKarariReddi, numunePlaniReddi, olcumSonucu, ondalikKarsilastir, sonOlcumler, studyoResimTuru,
 } from './kurallar.ts';
+import * as kmSorgular from './sorgular.ts';
 import { balonYeriYaz, numuneKarari, resimMerkezdenEkle } from './studyo.ts';
 
 const PAROLA = 'dogru-parola-1';
@@ -650,6 +651,55 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.deepEqual(gecmis.kayitlar.map((k) => k.kurallar?.map((x) => x.ne) ?? null).slice(0, 3), [[], ['her'], ['ilk']], 'yeniden eskiye, reddedilen yazım yok');
     assert.ok(gecmis.kayitlar.every((k) => typeof k.kisiAd === 'string' || k.kisiAd === null));
     assert.equal((await oku(operator, `${yol}/gecmis`)).statusCode, 403);
+  });
+
+  // 4367: AQL lot kuralı numune planında; terminalin lot planı ve lot kararı opun kuralını kullanır, kuralsız op genel ayarda kalır.
+  // Sayılar sabit (ISO 2859-1 tablosu, 500 adet seviye II): majör 1,0 normal 50 / sıkı 80; majör 0,65 normal 80.
+  test('4367: AQL lot kuralı yazılır ve denetlenir; lot planı opun kuralından, kuralsız opta genel ayardan', async () => {
+    const yol = `/kalite-merkezi/studyo/parcalar/${mil}/numune-planlari/20`;
+    const aql = { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' };
+    const kural = { kimlik: 'q', ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql };
+    assert.equal((await yaz(yazar, yol, { surum: null, kurallar: [kural] })).statusCode, 403, 'onay yetkisi olmayan yazamaz');
+    for (const bozuk of [{ ...kural, aql: undefined }, { ...kural, ne: 'son' }, { ...kural, aql: { ...aql, seviye: 'IV' } }, { ...kural, aql: { ...aql, mj: '3.0' } }, { ...kural, n: 50 }]) {
+      assert.equal((await yaz(kalite, yol, { surum: null, kurallar: [bozuk] })).statusCode, 400, JSON.stringify(bozuk));
+    }
+    const iki = await yaz(kalite, yol, { surum: null, kurallar: [kural, { ...kural, kimlik: 'q2' }] });
+    assert.deepEqual([iki.statusCode, ileti(iki)], [400, STUDYO_ILETILER.aqlTekrar]);
+    const r = await yaz(kalite, yol, { surum: null, kurallar: [kural] });
+    assert.equal(r.statusCode, 200, r.body);
+
+    const ki = (await o().vt.tx((db) => kullaniciYukle(db, yonId)))!;
+    await o().vt.tx((db) => kmSorgular.yaz(db, 'settings', 'genel', { seviye: 'II', kritik: '%100', major: '0.65', minor: '2.5' }, yonId));
+    const plan = (parcaNo: string, opNo: number) => o().vt.tx((db) => muayenePlaniOner(db, { parcaNo, N: 500, ayar: null, op: { malzemeNo: mil, opNo } }));
+    const n = (s: Awaited<ReturnType<typeof plan>>) => ('plan' in s ? s.plan.n : null);
+    assert.equal(n(await plan('ORN-AQL-1', 20)), 50, 'kurallı op: majör 1,0');
+    assert.equal(n(await plan('ORN-AQL-1', 10)), 80, 'kuralsız op: genel ayar (majör 0,65)');
+    assert.deepEqual((await o().vt.tx((db) => aqlKurallari(db, [mil]))).get(mil)?.get(20), aql);
+    assert.equal((await o().vt.tx((db) => aqlKurallari(db, [mil]))).get(mil)?.get(10), undefined);
+
+    // İki ret lot geçmişi sıkılaştırır: kurallı opun numunesi sıkı tablodan; karar opun kuralıyla hesaplanır.
+    const lot = (anahtar: string, majör: number) => o().vt.tx((db) => lotKarariYaz(db, ki, {
+      kaynak: 'arkon', kaynakAnahtari: anahtar, uretimEmriId: 999999, parcaNo: 'ORN-AQL-2', parcaAdi: null, N: 500, ayar: null,
+      bulunan: { Kritik: null, Majör: majör, Minör: null }, not: null, op: { malzemeNo: mil, opNo: 20 },
+    }));
+    const ilk = await lot('aql:1', 2);
+    assert.equal(ilk.karar, 'Ret', 'majör 1,0 normal: Ac 1, Re 2');
+    assert.equal(ilk.plan.siniflar.find((x) => x.sinif === 'Majör')?.aql, '1.0', 'genel ayar (0,65) değil opun kuralı');
+    await lot('aql:2', 2);
+    assert.equal(n(await plan('ORN-AQL-2', 20)), 80, 'sıkılaştırılmış: 50 -> 80');
+
+    // Risk k2: verilmiş karar lot kaydında sabittir; kural sonradan değişse de yeniden gönderim aynı kaydı ve kararı döner.
+    const g = await yaz(kalite, yol, { surum: 1, kurallar: [{ ...kural, aql: { ...aql, mj: '6.5' } }] });
+    assert.equal(g.statusCode, 200, g.body);
+    const yeniden = await lot('aql:1', 2);
+    assert.deepEqual([yeniden.kimlik, yeniden.karar, yeniden.yeni], [ilk.kimlik, 'Ret', false]);
+    const govde = await o().vt.tx((db) => kmSorgular.kayitGovdesi(db, 'lot', ilk.kimlik));
+    assert.equal((govde?.['plan'] as Record<string, { aql: string }>)['Majör']?.aql, '1.0');
+
+    // Kural silinince op bugünkü (genel) hesaba döner.
+    assert.equal((await yaz(kalite, yol, { surum: 2, kurallar: [] })).statusCode, 200);
+    assert.equal(n(await plan('ORN-AQL-1', 20)), 80);
+    await o().vt.tx((db) => kmSorgular.yaz(db, 'settings', 'genel', {}, yonId));
   });
 
   // Risk K3: aşama 2 OP numarasını rotada yeniden dizer; numune planı numarayı değil operasyonu izlemeli.

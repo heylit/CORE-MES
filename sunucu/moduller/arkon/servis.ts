@@ -24,7 +24,7 @@ import type { UretimAkisiPenceresi } from '#paylasilan/sozlesme/uretim-akisi.ts'
 import { durusNedenleriniListele, hurdaNedenleriniListele } from '../durus-nedenleri/disari.ts';
 import { aletlerVeKayitlari, olcumAletiGecerliMi } from '../kalibrasyon/disari.ts';
 import { kmNumuneDegisimiGecerli, kmNumuneDegisimiGerekli } from './km-numune-ceviri.ts';
-import { ilkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
+import { aqlKurallari, ilkParcaPlanlari, studyoParcasi, taslakResimleri } from '../kalite-merkezi/disari.ts';
 import { kmPlaniBagli, kmTaslakDoldur, sablonPlaniniAyikla } from './km-plan-ceviri.ts';
 import { adimIlkParcaKararlari, ilkParcaKararlari, lotKarariYaz, muayenePlaniOner, emirNumuneleri, numuneIste, numuneKarariVer, numuneOku, olcumYaz } from '../kalite-merkezi/disari.ts';
 import type { KmOlcumKaynagi, KmOlcumVerisi } from '../kalite-merkezi/disari.ts';
@@ -415,12 +415,16 @@ async function isEmriTaslaklari(
   const kmResimleri = await taslakResimleri(db, kayitsizlar.flatMap((g) => (g.sablon === null || !Array.isArray(g.sablon['plan']) || g.sablon['plan'].length === 0 || !kmPlaniBagli(g.sablon['plan']) ? [g.isEmri.malzemeNo] : [])));
   const malzemeBelgeleri = await kayitlaraBagliBelgeler(db, 'malzemeler', [...new Set(kayitsizlar.map((g) => g.isEmri.malzemeNo))]);
   // 564 2 a: kalite istasyonunun lot planı; parti paketin hedef adedidir (bölünmüş işte parçanınki), aynı parça ve adet bir kez hesaplanır.
+  // 4367: opun AQL lot kuralı (Kalite Merkezi numune planı) varsa plan ondan, yoksa genel ayardan; anahtar parça, op ve adettir.
   const aqlPlanlari = new Map<string, ReturnType<typeof tmiAqlPlani>>();
-  for (const g of girdiler) {
-    if (paketTuru(g.opGrubu, g.istasyon) !== 'kalite') continue;
+  const kaliteGirdileri = girdiler.filter((g) => paketTuru(g.opGrubu, g.istasyon) === 'kalite');
+  const aqlKurallariHaritasi = await aqlKurallari(db, kaliteGirdileri.map((g) => g.isEmri.malzemeNo));
+  const aqlAnahtari = (g: IsEmriPaketGirdisi) => `${g.emir.parcaNo}\n${String(g.isEmri.malzemeNo)}:${String(g.isEmri.opNo)}\n${String(g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet)}`;
+  for (const g of kaliteGirdileri) {
     const N = g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet;
-    const anahtar = `${g.emir.parcaNo}\n${String(N)}`;
-    if (!aqlPlanlari.has(anahtar)) aqlPlanlari.set(anahtar, tmiAqlPlani(await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null })));
+    const anahtar = aqlAnahtari(g);
+    const aqlKurali = aqlKurallariHaritasi.get(g.isEmri.malzemeNo)?.get(g.isEmri.opNo) ?? null;
+    if (!aqlPlanlari.has(anahtar)) aqlPlanlari.set(anahtar, tmiAqlPlani(await muayenePlaniOner(db, { parcaNo: g.emir.parcaNo, N, ayar: null, aqlKurali })));
   }
   const acikAdimi = (ie: { id: number; uretimEmriId: number }) => emirler.get(ie.uretimEmriId)?.acikAdimlar?.find((a) => a.isEmriId === ie.id);
   const hatali = await hataliToplamlari(db, girdiler.flatMap((g) => (acikAdimi(g.isEmri)?.hataliAdet === undefined ? [g.isEmri.uretimEmriId] : [])));
@@ -439,7 +443,7 @@ async function isEmriTaslaklari(
   };
   for (const g of girdiler) {
     const hazirlik = g.istasyon === null ? null : hazirlikEksigi(g.istasyon.tip, hazirliklar.get(g.isEmri.id)?.durum);
-    const aql = paketTuru(g.opGrubu, g.istasyon) === 'kalite' ? aqlPlanlari.get(`${g.emir.parcaNo}\n${String(g.parca?.adet ?? g.isEmri.adimAdedi ?? g.isEmri.adet)}`) ?? null : null;
+    const aql = paketTuru(g.opGrubu, g.istasyon) === 'kalite' ? aqlPlanlari.get(aqlAnahtari(g)) ?? null : null;
     const taslak = isEmrindenTaslakPaket({ ...g, hazirlik, aql, ilkParca: ilkParcalar.get(g.isEmri.id) ?? null,
       ilkParcaSecimi: ilkParcaSecimiBul(g.isEmri),
       ilkParcaGerekli: ilkParcaGereksinimi(ilkParcaSecimiBul(g.isEmri), g.istasyon?.tip ?? null) === 'gerekli',
@@ -1090,7 +1094,7 @@ async function lotKarariniYaz(db: Db, kullanici: Kullanici, rol: ArkonRolu, kiml
   const { N } = lot;
   const kayit = await lotKarariYaz(db, kullanici, {
     kaynak: 'arkon', kaynakAnahtari: `${kimlik}:${girdi.anahtar}`, uretimEmriId: emirId, parcaNo: lot.parcaNo, parcaAdi: lot.parcaAdi, N,
-    ayar: null, bulunan: girdi.bulunan, not: girdi.not,
+    ayar: null, bulunan: girdi.bulunan, not: girdi.not, ...(lot.op === null ? {} : { op: lot.op }),
   });
   if (kayit.karar !== girdi.istenen) throw dogrulama(ILETILER.lotKarariTutmadi, 'lotKarari');
   const stoga = kayit.karar === 'Ret' && kayit.yeni

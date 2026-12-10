@@ -4047,6 +4047,33 @@ describe('arkon sayım ve olayları CORE üretim emrine yansır (gerçek Postgre
     assert.deepEqual([redSonucu?.govde.lotKarari.kayit['karar'], redSonucu?.govde.lotKarari.kayit['redde']], ['Ret', '0']);
   });
 
+  // 4367: opun Kalite Merkezi AQL lot kuralı terminalin lot planını ve lot kararını belirler; kuralsız op genel ayarda kalır.
+  // 20 adet: genel ayar (II, majör 1,0) n 13, Ac 0; kural (II, majör ve minör 6,5) n 8, Ac 1. Majör 1 kusur kuralla Kabul, genelle Ret olurdu.
+  test('4367: kalite istasyonunun lot planı ve lot kararı opun AQL kuralından; kuralsız op genel ayarda', async () => {
+    const r = await rotaliEmirKur();
+    await ortam!.sahip.sorgu("UPDATE istasyon SET tip = 'kalite' WHERE id = $1", [r.ikinciId]);
+    const ie2 = (await isEmriIdleri(r.emirId))[1]!;
+    const gkk = (await ortam!.sahip.tek<{ id: number }>("SELECT id FROM istasyonlar_operasyon_tipi WHERE kod = 'GKK'"))!.id;
+    await ortam!.sahip.sorgu('UPDATE uretim_emirleri_is_emri SET operasyon_tipi_id = $2 WHERE id = $1', [ie2, gkk]);
+    const kimlik = ieKimligi(ie2);
+    const aql = async () => ((await paketler()).get(kimlik)!.govde['tmi'] as { aql: { n: number; ac: number; seviye: string } }).aql;
+    assert.deepEqual(await aql().then((a) => [a.n, a.ac]), [13, 0], 'kuralsız: genel ayar');
+    const kural = { kimlik: 'q', ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql: { seviye: 'II', kr: '%100', mj: '6.5', mn: '6.5' } };
+    await ortam!.sahip.sorgu('INSERT INTO kalite_merkezi_numune_plani (malzeme_no, op_no, kurallar, guncelleyen_id) VALUES ($1, 20, $2::jsonb, $3)', [r.kart, JSON.stringify([kural]), yoneticiId]);
+    assert.deepEqual(await aql().then((a) => [a.n, a.ac]), [8, 1], 'kurallı op');
+    const taslak = (await paketler()).get(kimlik)!.govde;
+    assert.equal((await paketYaz(kimlik, null, { ...taslak, status: 'published', steps: [{ id: 's1' }], plan: [{ id: 1 }] })).durum, 200);
+    const c = await istek(yonetici, 'POST', `/arkon/belgeler/results/${kimlik}/yaz`, {
+      taban: 0, govde: { id: kimlik, meas: {}, pins: [], lotKarari: { karar: 'kabul', bulunan: { Kritik: 0, Majör: 1, Minör: 0 }, at: 1 } }, kaynak: 'lk',
+    });
+    assert.equal(c.durum, 200, JSON.stringify(c.govde));
+    const lot = await ortam!.sahip.tek<{ govde: Record<string, unknown> }>(
+      "SELECT govde FROM kalite_merkezi_belge WHERE koleksiyon = 'lot' AND govde->>'uretimEmriId' = $1", [String(r.emirId)]);
+    assert.equal(lot?.govde['karar'], 'Kabul');
+    const majör = (lot?.govde['plan'] as Record<string, { n: number; ac: number; re: number; aql: string }>)['Majör'];
+    assert.deepEqual([majör?.n, majör?.ac, majör?.re, majör?.aql], [8, 1, 2, '6.5']);
+  });
+
   // 3337-2 a: terminal yolları başlatmaya kartı taşır (ic cagri tasimaz). Kayıt denetçisi başlatma olayının kartını yazar.
   test('3337-2 a: Arkon "running" kaydının kartı başlatmaya gider; makine devralma reddedilen kaydın kartını kullanır', async () => {
     const gelen: (BaslatmaKarti | undefined)[] = [];

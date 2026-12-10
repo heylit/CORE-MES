@@ -30,4 +30,11 @@ describe('Kalite Merkezi numune planı paket yazımında', () => {
     assert.equal(kmNumuneDegisimiGecerli({ samp: SAMP }, PLAN), false);
     assert.equal(kmNumuneDegisimiGecerli({ kmNumune: { surum: 3 }, samp: SAMP }, null), false);
   });
+  // 4367 Risk k1: AQL lot kuralı numune sıklığı değildir; pakete geçmez, bağlı paketin denetimi aynı çeviriyle tutarlı kalır.
+  test('4367 AQL lot kuralı samp çevirisinde süzülür; AQL kurallı plana bağlı paket yazımı reddedilmez', () => {
+    const aqlli = { surum: 4, kurallar: [...PLAN.kurallar, { kimlik: 'q', ne: 'aql' as const, kim: ['kalite' as const], balonlar: 'hepsi' as const, aql: { seviye: 'II' as const, kr: '%100' as const, mj: '1.0' as const, mn: '2.5' as const } }] };
+    assert.deepEqual(kmNumuneKurallari(aqlli), SAMP);
+    assert.equal(kmNumuneDegisimiGecerli({ kmNumune: { surum: 4 }, samp: SAMP }, aqlli), true);
+    assert.equal(kmNumuneDegisimiGecerli({ kmNumune: { surum: 4 }, samp: [...SAMP, { id: 'q', when: 'every', n: 50, who: ['q'], items: 'all' }] }, aqlli), false);
+  });
 });

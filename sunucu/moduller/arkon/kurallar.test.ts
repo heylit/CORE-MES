@@ -286,8 +286,11 @@ test('564 6 a, 600 a: kalite istasyonu lot kararı; Red ölçü ve gerekçe iste
   assert.deepEqual(lotKarariKoru({ meas: {} }, kayitli), { meas: {}, lotKarari: kayitli.lotKarari }, 'kayıtlı karar istemciden ezilmez');
   assert.deepEqual(lotKarariKoru({ meas: {} }, { lotKarari: 1 }), { meas: {} });
   assert.deepEqual(lotKarariDamgala(lk({}), 'K', { no: 'LOT-1', karar: 'Kabul' }), kayitli);
-  assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', part: 'Parça', machine: 'KAL' }), { N: 40, parcaNo: 'P', parcaAdi: 'Parça', istasyonKodu: 'KAL' });
-  assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', machine: 'KAL' }), { N: 40, parcaNo: 'P', parcaAdi: null, istasyonKodu: 'KAL' });
+  assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', part: 'Parça', machine: 'KAL' }), { N: 40, parcaNo: 'P', parcaAdi: 'Parça', istasyonKodu: 'KAL', op: null });
+  assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', machine: 'KAL' }), { N: 40, parcaNo: 'P', parcaAdi: null, istasyonKodu: 'KAL', op: null });
+  // 4367: opun AQL kuralı paketin malzemesi ve adımın OP numarasıyla okunur; biri eksikse op yok (genel ayar).
+  assert.deepEqual(lotPaketi({ target: 40, partNo: 'P', machine: 'KAL', malzemeNo: 7, tmi: { opNo: 20 } })?.op, { malzemeNo: 7, opNo: 20 });
+  assert.equal(lotPaketi({ target: 40, partNo: 'P', machine: 'KAL', malzemeNo: 7, tmi: {} })?.op, null);
   assert.equal(lotPaketi({ target: '40', partNo: 'P', machine: 'KAL' }), null);
   assert.equal(lotPaketi(undefined), null);
 });
