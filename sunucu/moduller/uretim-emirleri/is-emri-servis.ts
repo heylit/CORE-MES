@@ -10,7 +10,7 @@ import { AZAMI_ADIM, BEKLEME_NEDENI_ADLARI, EMIR_TURLERI } from '#paylasilan/soz
 import type { TalimatAsamasi } from '#paylasilan/sozlesme/talimat-asamasi.ts';
 import type { TakvimKaydi } from '#paylasilan/sozlesme/takvim.ts';
 import { tesisGunBasi, tesisGunu } from '#paylasilan/zaman.ts';
-import type { FasonKontrol, FasonYolu } from '#paylasilan/fason-kontrol.ts';
+import type { FasonKontrol, FasonTuru, FasonYolu } from '#paylasilan/fason-kontrol.ts';
 import { fasonYolu, fasonYoluRota } from '#paylasilan/fason-kontrol.ts';
 
 const FASON_DONUS_SAATI_MS = 8 * 60 * 60_000;
@@ -105,6 +105,8 @@ export interface IsEmriGirdisi {
   muayeneSuresiSaat?: number | null;
   // 4298: rotadaki dış kontrol adımı (kaynaksız, süresiz; termin günü kontrolün beklemesidir).
   kontrolDisi?: boolean;
+  // 4360: rotadaki fason türü; yalnız fasonda yazılır.
+  fasonTuru?: FasonTuru | null;
   // 1248 a: rota adımının dalı (boş: ana hat) ve öncülleri, aynı emirdeki kaynak op numarasıyla. null ya da yok: eski kural (bir önceki
   // sıra, adımın bağımlılığıyla); boş dizi: dal başı, hiçbir adımı beklemez. Öncül her zaman daha küçük sıralıdır.
   dal?: string | null;
@@ -197,6 +199,7 @@ async function yaziyaCevir(db: Db, g: IsEmriGirdisi, sira: number, tipler: Set<n
     terminGun: g.terminGun, bagimlilik: g.bagimlilik, devirAdedi: g.devirAdedi, firePayiYuzde: g.firePayiYuzde ?? '0',
     makineKullanimi: g.makineKullanimi ?? 'tek', enKucukParca: g.enKucukParca ?? null, cevrimdeParca: g.cevrimdeParca ?? 1, yenidenAyar: g.yenidenAyar ?? true,
     kontrolTuru: g.kontrolTuru ?? 'gkk', muayeneSuresiSaat: g.muayeneSuresiSaat ?? null, kontrolDisi: g.kontrolDisi === true,
+    fasonTuru: g.kaynak?.tur === 'fason' || g.fasonFirmasiz === true ? g.fasonTuru ?? null : null,
     talimatSurumu: g.talimatSurumu, dugum: g.dugum ?? null, operasyonId: g.operasyonId ?? null,
   };
 }
@@ -831,7 +834,7 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
     const sonYer = yerDegisimleri.filter((d) => d.isEmriId === i.id).at(-1);
     return {
       id: i.id, opNo: i.opNo, sira: i.sira, tip: ad.tip.get(i.operasyonTipiId) ?? { id: i.operasyonTipiId, ad: `#${i.operasyonTipiId}`, kod: '' }, ad: i.ad,
-      tur: i.tur, ekAciklama: i.ekAciklama, fasonFirmasiz: i.fasonFirmasiz, kontrolDisi: i.kontrolDisi,
+      tur: i.tur, ekAciklama: i.ekAciklama, fasonFirmasiz: i.fasonFirmasiz, kontrolDisi: i.kontrolDisi, fasonTuru: i.fasonTuru,
       kaynak: kaynakAdi(ad, i), istasyon: istasyonAdi(ad, i.istasyonId), ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
       terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi, talimatSurumu: i.talimatSurumu, durum: i.durum,
       baslama: i.baslama, bitis: i.bitis, saglamAdet: i.saglamAdet, eksik: eksikler.get(i.id) ?? null,
@@ -1516,7 +1519,7 @@ const isEmriYazisi = (i: IsEmriSatiri, kaynaksiz: boolean, sira = i.sira): IsEmr
   makineId: kaynaksiz ? null : i.makineId, kisiId: kaynaksiz ? null : i.kisiId, fasonFirmaId: i.fasonFirmaId, fasonFirmasiz: i.fasonFirmasiz, istasyonId: kaynaksiz ? null : i.istasyonId,
   ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi,
   firePayiYuzde: i.firePayiYuzde, makineKullanimi: i.makineKullanimi, enKucukParca: i.enKucukParca, cevrimdeParca: i.cevrimdeParca, yenidenAyar: i.yenidenAyar, talimatSurumu: i.talimatSurumu,
-  kontrolTuru: i.kontrolTuru, muayeneSuresiSaat: i.muayeneSuresiSaat, kontrolDisi: i.kontrolDisi,
+  kontrolTuru: i.kontrolTuru, muayeneSuresiSaat: i.muayeneSuresiSaat, kontrolDisi: i.kontrolDisi, fasonTuru: i.fasonTuru,
   tur: i.tur, ekAciklama: i.ekAciklama,
 });
 

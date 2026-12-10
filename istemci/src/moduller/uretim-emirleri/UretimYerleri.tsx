@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AdimliEmirCevabi, FasonFirmalariCevabi, IsEmri, UretimYeri, UretimYeriGovdesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
+import { FASON_TURU_ADLARI } from '#paylasilan/fason-kontrol.ts';
 import { Dugme, DurumKutusu, Girdi, Pencere, Rozet, Secim, Simge, Tablo, useBildirim, type Sutun } from '../../ortak/arayuz/index.ts';
 import { api, hataIletisi } from '../../ortak/veri/api.ts';
 import { useOturum } from '../../ortak/veri/oturum.ts';
@@ -42,10 +43,12 @@ export function saglamMetni(a: Pick<IsEmri, 'saglamAdet' | 'kararBekliyor'>): st
 
 // 2874: firması seçilmemiş fason adım da dış üretimdir; firmayı satın alma siparişle seçer.
 export const fasonMu = (a: Pick<IsEmri, 'kaynak' | 'fasonFirmasiz'>): boolean => a.kaynak?.tur === 'fason' || a.fasonFirmasiz === true;
+// 4360: fason adımı türünü yazar (rotadan gelir; boş = dış üretim).
 export const yerMetni = (a: IsEmri): string => {
   if (a.kontrolDisi === true) return 'Dış kontrol';
-  if (a.fasonFirmasiz === true) return 'Dış üretim: firma bekleniyor';
-  return a.kaynak?.tur === 'fason' ? `Dış üretim: ${a.kaynak.kod ? `${a.kaynak.kod} ` : ''}${a.kaynak.ad}` : 'İç üretim';
+  const tur = FASON_TURU_ADLARI[a.fasonTuru ?? 'uretim'];
+  if (a.fasonFirmasiz === true) return `${tur}: firma bekleniyor`;
+  return a.kaynak?.tur === 'fason' ? `${tur}: ${a.kaynak.kod ? `${a.kaynak.kod} ` : ''}${a.kaynak.ad}` : 'İç üretim';
 };
 
 // Değiştirme emrin ana yerinde, Üretim Emirleri ayrıntısında açılır (3003 a); orası `duzenlenir` verir.
@@ -166,7 +169,7 @@ export function YerPenceresi({ emirId, surum, adim, kapat }: { emirId: number; s
     )}>
       <div className="tc-emir-form">
         <Secim etiket="Nerede yapılır" value={yer} onChange={(o) => yerYaz(o.target.value === 'fason' ? 'fason' : 'ic')}
-          secenekler={[{ deger: 'ic', baslik: 'İç üretim (atölyede)' }, { deger: 'fason', baslik: 'Dış üretim (fason)' }]} />
+          secenekler={[{ deger: 'ic', baslik: 'İç üretim (atölyede)' }, { deger: 'fason', baslik: 'Fason (dış)' }]} />
         {yer === 'fason' && (
           <>
             {firmalar.isError && <p className="tc-emir-hata">{hataIletisi(firmalar.error, 'Fason firmalar okunamadı.')}</p>}
