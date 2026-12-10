@@ -132,6 +132,8 @@ export interface MotorFasoncusu {
   cikisGunleri: GunAdi[];
   cikisSaat: number;
   sapmaGun?: number;
+  // 4362: dış kontrol hattı (satın alınmaz; maliyet ve fason listelerinde sayılmaz)
+  disKontrol?: true;
 }
 
 export interface MotorDevamsizligi { personel: MotorKimligi; gun: string; sunucu?: true }
@@ -175,7 +177,7 @@ export interface AlanKaynagi {
   // Verinin sahibi modül (klasör adı); sayfa alanında 'plan'. elle alanda önerilen sahiptir: kesin sahip 1719'un sahiplik sorusuyla belli olur.
   sahip: string;
   // Yeni yolu kuran kart (1683 b planı).
-  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383;
+  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362;
 }
 
 // Üst düzey alanların kaynak tablosu; satisfies her MotorVerisi alanının yazılmasını zorlar (TASARIM.md 3).
@@ -314,6 +316,7 @@ export const FASONCU_ALANLARI = {
   cikisGunleri: { kaynak: 'elle', sahip: 'musteri-tedarikci', kart: 1719 },
   cikisSaat: { kaynak: 'elle', sahip: 'musteri-tedarikci', kart: 1719 },
   sapmaGun: { kaynak: 'elle', sahip: 'musteri-tedarikci', kart: 1719 },
+  disKontrol: { kaynak: 'sunucu', sahip: 'rota', kart: 4362 },
 } as const satisfies AlanTablosu<MotorFasoncusu>;
 
 // Yeni yolun bir dilimi: sahibi modüllerin okumasından (O) ve elle verinin kaynağından (E) MotorVerisi'nin kendi alanlarını kurar. kur saftır

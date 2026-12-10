@@ -50,7 +50,7 @@ describe('1379 a: B motoru katkı payı bütün adımlarla', () => {
 
   test('4362: dış kontrol adımı satın alınmaz, katkıya kalem olmaz; fiyatı olmadığı için katkı bilinmez (null) olmaz', () => {
     const dk = { id: 'S1.20', job: 'S1', m: '@~dis-kontrol', fas: 1, run: 0, su: 0 };
-    const DK = { ...D(), urunler: [{ id: 'U1', rota: [{ k: '10', tezgahlar: [{ id: 'T1', cevrim: 60, ayar: 6 }] }, { k: '20', fason: '~dis-kontrol' }] }] };
+    const DK: Nesne = { ...D(), urunler: [{ id: 'U1', rota: [{ k: '10', tezgahlar: [{ id: 'T1', cevrim: 60, ayar: 6 }] }, { k: '20', fason: '~dis-kontrol' }] }] };
     assert.equal(motor.agKatki(S1, DK, { plan: { ops: { 'S1.10': TORNA, 'S1.20': dk } } }), 755);
     // sunucu girdisinde emre özgü dış kontrol hattı (disKontrol işaretli) da aynıdır
     const ozel = { ...DK, fasoncular: [...(DK.fasoncular as Nesne[]), { id: '~E1|20', disKontrol: true }] };
