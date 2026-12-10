@@ -88,28 +88,16 @@ const guncelle = async (): Promise<void> => {
 };
 
 describe('Kokpit gelen değişiklikler (3532)', () => {
-  it('veri değişikliği etkilediği emrin çubuklarına işaret koyar; işarete basınca balon açılır ve emir yanar; Esc ve dışına basmak balonu kapatır', async () => {
+  it('4344: çubukta işaret yok (üstüne gelince de); değişiklik etkilenen çubuğun adında yazar, etkilenmeyenin adında yok', async () => {
     ac();
     const ucuncu = Object.keys(ops(ornekCalisma())).filter((id) => id.startsWith('3.'));
-    await waitFor(() => { expect(isaret(ucuncu[0]!)).not.toBeNull(); });
-    // Yalnız etkilenen emrin çubuklarında; başka emrin çubuğunda işaret yok.
-    expect([...document.querySelectorAll('[data-gelen-is]')].map((x) => x.getAttribute('data-gelen-is')).sort()).toEqual(ucuncu.filter((id) => document.querySelector(`[data-is="${id}"]`)).sort());
-    const d = isaret(ucuncu[0]!)!;
-    expect(d.tagName).toBe('BUTTON');
-    expect(d.getAttribute('data-tur')).toBe('veri');
-    expect(d.getAttribute('aria-label')).toContain('Veri değişti: Rota değişti ORN-R1');
-    fireEvent.click(d);
-    const balon = document.querySelector('[data-balon]') as HTMLElement;
-    expect(balon.textContent).toContain('Veri değişti: Rota değişti ORN-R1');
-    expect(d.getAttribute('aria-expanded')).toBe('true');
-    expect(document.querySelector(`[data-is="${ucuncu[0]!}"]`)?.hasAttribute('data-yanan')).toBe(true);
-    expect(document.querySelector('[data-is="2.20"]')?.hasAttribute('data-sonuk')).toBe(true);
-    fireEvent.keyDown(document, { key: 'Escape' });
-    expect(document.querySelector('[data-balon]')).toBeNull();
-    fireEvent.click(d);
-    expect(document.querySelector('[data-balon]')).not.toBeNull();
-    fireEvent.pointerDown(document.body);
-    expect(document.querySelector('[data-balon]')).toBeNull();
+    const cubuk = (id: string) => document.querySelector<HTMLElement>(`[data-is="${id}"]`);
+    await waitFor(() => { expect(cubuk(ucuncu[0]!)?.getAttribute('aria-label')).toContain('Veri değişti: Rota değişti ORN-R1'); });
+    expect(cubuk('2.20')?.getAttribute('aria-label')).not.toContain('Veri değişti');
+    fireEvent.pointerEnter(cubuk(ucuncu[0]!)!);
+    fireEvent.click(cubuk(ucuncu[0]!)!);
+    expect(isaret(ucuncu[0]!)).toBeNull();
+    expect(document.querySelectorAll('[data-gelen-is]')).toHaveLength(0);
   });
 
   it('şerit özeti etkilenen iş sayısını yazar; basınca etkilenen emirler yanar, yeniden basınca söner', async () => {
@@ -117,7 +105,7 @@ describe('Kokpit gelen değişiklikler (3532)', () => {
     vi.stubGlobal('CSS', { escape: (x: string) => x });
     ac();
     const dugme = await screen.findByRole('button', { name: /iş etkilendi/ });
-    const n = document.querySelectorAll('[data-gelen-is]').length;
+    const n = Object.keys(ops(ornekCalisma())).filter((id) => id.startsWith('3.') && document.querySelector(`[data-is="${id}"]`)).length;
     expect(dugme.textContent).toBe(`· ${String(n)} iş etkilendi`);
     fireEvent.click(dugme);
     expect(dugme.getAttribute('aria-pressed')).toBe('true');

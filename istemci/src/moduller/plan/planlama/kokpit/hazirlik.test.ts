@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { HazirlikCevabi, HazirlikMaddesi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { KokpitIsi } from './kurallar.ts';
-import { HZ_SAYILI, HZ_TEK, emirHazirligi, hazirlikRozetEni, hazirlikRozeti, hazirliksizOzeti, isHazirligi, rozetYazisi, uretimEmriKimligi } from './hazirlik.ts';
+import { emirHazirligi, hazirlikRozeti, hazirliksizOzeti, isHazirligi, rozetYazisi, uretimEmriKimligi } from './hazirlik.ts';
 
 // Saatler planın ekseninde. Uydurma emirler (ORN- veri); hazırlık cevabı yalnız madde hâlleriyle kurulur.
 type Hal = HazirlikCevabi['maddeler'][number]['durum'];
@@ -63,10 +63,5 @@ describe('4236 K2 hazırlık rozeti', () => {
     expect(o.isler.sort()).toEqual(['11.10', 'c']);
     expect([...o.emirler].sort()).toEqual(['11', '13']);
     expect(hazirliksizOzeti({ simdi: 10, acik: {}, isler }, null).isler).toEqual([]);
-  });
-  it('çubuk rozeti eni: genişte sayılı, darda yalnız simge, çok darda yok', () => {
-    expect(hazirlikRozetEni(200)).toBe(HZ_SAYILI);
-    expect(hazirlikRozetEni(HZ_TEK + 8)).toBe(HZ_TEK);
-    expect(hazirlikRozetEni(HZ_TEK + 7)).toBe(0);
   });
 });

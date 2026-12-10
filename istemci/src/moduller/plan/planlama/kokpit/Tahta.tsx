@@ -3,6 +3,7 @@ import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useR
 import type { TaslakKomutu } from '#paylasilan/sozlesme/planlama.ts';
 import { Dugme, Simge } from '../../../../ortak/arayuz/index.ts';
 import { hizaCizgileri, hizaNoktalari, hizalaYakala, type HizaCizgisi, type Yakalanan } from './hiza.ts';
+import { komsuCubuklar, odakCizilir, odakCubugu, odakHizasi, odakOkuMu } from './odak-hiza.ts';
 import { bolunemezNedeni } from './ElleBol.tsx';
 import { AdimPanosu } from './AdimPanosu.tsx';
 import { tahminCumlesi, tasimaTahmini, type AdimSayimi } from './pano.ts';
@@ -13,9 +14,10 @@ import './gantt-d1.css';
 import './gantt-d3.css';
 import './gantt-k1.css';
 import { isPlanGercegi, planGercekYazisi } from './plan-gercek.ts';
-import { GELEN_YERI, HZ_SAYILI, hazirlikRozetEni, isHazirligi, rozetYazisi, useHazirlik } from './hazirlik.ts';
+import { isHazirligi, rozetYazisi, useHazirlik } from './hazirlik.ts';
 import './gantt-k2.css';
 import './gantt-k3.css';
+import './gantt-odak.css';
 import type { Derleme } from '../motor/kurallar.ts';
 import type { IsTasiOnizlemesi } from '../motor/atolye/gonder.ts';
 import {
@@ -105,10 +107,9 @@ export interface TahtaOzellikleri {
   // satır açılır, adımları alt satır olur: emrin satırında özet çubuğu kalır, adımın çubuğu kendi satırındadır.
   // notlar: açık emrin adım satırlarının üstündeki not satırının yazıları (kurallar.ts agacNotlari); boşsa satır çizilmez.
   agac?: { acik: ReadonlySet<string>; ac: (emirId: string) => void; notlar?: (e: KokpitEmri) => readonly string[] } | null;
-  // 3532: gelen değişiklikler. Değişiklik gelen işin çubuğunun köşesinde türünün işareti (düğme) durur; basınca tek cümlelik balon açılır ve
-  // gelenBas o işin değişikliklerinin emirlerini yakar. Emre bağlanamayan saha olayı yalnız tezgâh satırının başındadır.
+  // 3532: gelen değişiklikler. Çubukta işaret yoktur (4344); değişiklik çubuğun adına yazılır. Emre bağlanamayan saha olayı tezgâh satırının
+  // başında işarettir, basınca tek cümlelik balon açılır.
   gelen?: Gelenler | null;
-  gelenBas?: ((isId: string) => void) | null;
   // "Planı güncelle"den hemen önceki iş yerleri (3532, Risk R2): verilince iş yeni yerinde çizilir, eski yeri kesik hayalettir, çubukta kayma yazar.
   eskiYer?: Readonly<Record<string, CanliYer>> | null;
   // 4236 K4: hayaletin başlığı; "Dünle karşılaştır" seçilen andaki onaylı yeri verir. Verilmezse güncellemeden önceki yer.
@@ -168,6 +169,8 @@ const ETKI_BEKLE = 150;
 // Bu genişlikten (px) dar iş okunur genişlikte çizilir; satır en çok bu kadar şeride açılır.
 const PAY_DAR_EN = 96;
 const KISA_IS = 40, OKUNUR_EN = 64, EN_COK_SERIT = 4, HUCRE_SAYI_EN = 28;
+// 4344: Gantt alanı bu kadar (px) genişse adım kartı tek satırlık şerittir; darsa bugünkü üç satırlık kart.
+const SERIT_EN_AZ = 560;
 const hucreEtkin = (g: { yuzde: number | null; isSay: number }): boolean => g.yuzde !== null || g.isSay > 0;
 // Önizlemede yeni bitişi emrin terminini aşan işler; yalnız henüz gecikmemiş emirde (emrin bitişi terminde ya da önce). Emir başına bir kez,
 // termine göre sıralı. Zaten geç emrin işi kayınca yeniden "gecikir" denmez.
@@ -224,7 +227,7 @@ export function Tahta(o: TahtaOzellikleri) {
   const bol = o.bol ?? null;
   const birlestir = o.birlestir ?? null;
   const sorunBildir = goz === 'T' ? o.sorunBildir ?? null : null;
-  const gelen = o.gelen ?? null, gelenBas = o.gelenBas ?? null, eskiYer = once ? null : o.eskiYer ?? null, bolOn = once ? null : o.bolOnizleme ?? null;
+  const gelen = o.gelen ?? null, eskiYer = once ? null : o.eskiYer ?? null, bolOn = once ? null : o.bolOnizleme ?? null;
   // 3533: tablo kipi. Emirler gözünde (agac) emir sütunları, Tezgâhlar gözünde tezgâh sütunları; Ay ve Yıl ölçeğinde bugünkü satır başı kalır.
   const tablo = o.tablo ?? null;
   const kad = goz !== 'T' && o.siparisler ? o.kademeZorla ?? kademe(olcek) : 'adim';
@@ -319,6 +322,11 @@ export function Tahta(o: TahtaOzellikleri) {
     const kume = okKumesi(yanan, x?.job ?? null, secEmir, gorunenSatir);
     return kume ? adimBaglari(m.emirler.filter((e) => kume.has(e.id)), m.isler) : [];
   }, [yanan, once, olcek, m, okKipi, odakIs, secEmir, gorunenSatir, kad]);
+  // 4344: odaktaki adımın (üstüne gelinen ya da seçili) başlangıç ve bitiş hizası ve eksendeki tarihleri; önceki ve sonraki adımın çubukları.
+  // Saatli ölçekte ve adım kademesinde; önce / sonra, bölme önizlemesi ve taşıma sırasında çizilmez.
+  const odakId = odakCubugu(m.isler, ustteki, secIs, tiklananPay, tasinan !== null || birles !== null);
+  const odakHiza = odakCizilir({ once: once !== null, uzak, yukHucresi: isi, bolmeOnizlemesi: bolOn !== null, kademe: kad }) ? odakHizasi(odakId === null ? undefined : m.isler[odakId], zaman) : null;
+  const komsu = useMemo(() => komsuCubuklar(baglar, m.isler, odakHiza ? odakId : null), [baglar, m.isler, odakHiza, odakId]);
   // Kısa işin çizim genişliği ve şeridi; satırın şerit sayısı. Fason satırı (sınırsız kapasite) şeride açılmaz.
   // sag: aynı şeritte sağdaki işe (yoksa tahtanın sonuna) kadar boş yer; eksiyse sağdaki iş çubuğun üstüne biner (yazı alanı, T5).
   const yerlesim = useMemo(() => {
@@ -714,13 +722,20 @@ export function Tahta(o: TahtaOzellikleri) {
     const c = cubuk.getBoundingClientRect(), gl = Math.max(c.left, listeSag), gr = Math.min(c.right, kr.right, ekranEn), gt = Math.max(c.top, kr.top, gd.ust), gb = Math.min(c.bottom, kr.bottom, ekranBoy);
     if (gr - gl < pay || gb - gt < pay) { el.hidden = true; return; }
     const satir = (cubuk.closest('.tc-pyq-satir') ?? cubuk).getBoundingClientRect();
-    const sag = Math.min(kr.right, ekranEn) - pay, sol = listeSag + pay, en = el.offsetWidth, boy = el.offsetHeight;
-    // Kart Gantt alanına sığıyorsa sol tabloyu örtmez; sığmıyorsa (768) ekranın içinde kalır ve tablonun sağ kenarına biner.
-    const solX = sag - en >= sol ? Math.max(sol, Math.min(gl, sag - en)) : Math.max(pay, ekranEn - pay - en);
+    const sag = Math.min(kr.right, ekranEn) - pay, sol = listeSag + pay;
+    // 4344: kart Gantt alanının görünen enine yayılan ince şerittir (geniş alanda tek satır); çubuğun yanına değil tahtanın görünen alt
+    // kenarına oturur, seçili satır oradaysa saat ekseninin hemen altına. Seçili çubuğu, oklarını ve hiza çizgilerinin tarihlerini örtmez.
+    const seritEn = sag - sol;
+    el.toggleAttribute('data-serit', seritEn >= SERIT_EN_AZ);
+    if (seritEn >= SERIT_EN_AZ) el.style.setProperty('--kart-en', `${String(Math.round(seritEn))}px`); else el.style.removeProperty('--kart-en');
+    const en = el.offsetWidth, boy = el.offsetHeight;
+    // Gantt alanı karta dar ise (768) kart ekranın içinde kalır ve tablonun sağ kenarına biner.
+    const solX = sag - en >= sol ? sol : Math.max(pay, ekranEn - pay - en);
     const eksen = k.querySelector<HTMLElement>('.tc-pyq-eksen')?.offsetHeight ?? 0;
-    const ust = Math.max(kr.top, gd.ust) + eksen + pay, alt = ekranBoy - pay;
-    const altta = satir.bottom + 2, ustte = satir.top - 2 - boy;
-    const y = altta + boy <= alt ? altta : ustte >= ust ? ustte : Math.max(gd.ust + pay, Math.min(altta, alt - boy));
+    const ust = Math.max(kr.top, gd.ust) + eksen + pay, alt = Math.min(kr.bottom, ekranBoy) - pay;
+    // Tahta kısaysa (az satır) kart satırın altında ekranın içinde kalır; eksenin üstüne çıkmaz (tarihleri örtmez).
+    const altKenar = alt - boy, ekranAlt = ekranBoy - pay;
+    const y = satir.bottom + pay <= altKenar ? altKenar : satir.top - pay >= ust + boy ? ust : satir.bottom + 2 + boy <= ekranAlt ? satir.bottom + 2 : Math.max(ust, Math.min(satir.bottom + 2, ekranAlt - boy));
     el.style.setProperty('--x', `${String(Math.round(solX))}px`);
     el.style.setProperty('--y', `${String(Math.round(y))}px`);
   };
@@ -960,15 +975,55 @@ export function Tahta(o: TahtaOzellikleri) {
   // Şimdi etiketinin örttüğü saat yazısı gizlenir: yarısı görünen saat ("Şimdi 07:002") yanlış okunur (4140). Etiketin eni yazı boyuyla
   // değişir, bu yüzden çizimden sonra ölçülür.
   const eksenKap = useRef<HTMLDivElement>(null);
-  useLayoutEffect(() => {
-    const k = eksenKap.current, et = k?.querySelector('.tc-pyq-simdi-et');
-    if (!k || !et) return;
-    const e = et.getBoundingClientRect();
+  // 4344: odak tarihleri eksenin alt sırasındadır: başlangıç çizginin solunda, bitiş sağında. Görünen alana sığmayan yazı çizginin öbür
+  // yanına geçer; çizgi görünen alanın dışındaysa yazı kenarda durur ve yönünü gösterir (data-tasma). Sonra örtülen saat yazıları gizlenir.
+  const eksenEtiketleri = useCallback((): void => {
+    const k = eksenKap.current, t = kap.current;
+    if (!k || !t) return;
+    const alan = k.querySelector<HTMLElement>(':scope > .tc-pyq-alan')?.getBoundingClientRect();
+    if (alan) {
+      const sol = Math.max(k.querySelector<HTMLElement>(':scope > .tc-pyq-bas')?.getBoundingClientRect().right ?? 0, t.getBoundingClientRect().left);
+      const sag = t.getBoundingClientRect().left + t.clientWidth;
+      const odakEtleri = [...k.querySelectorAll<HTMLElement>('.tc-pyq-odak-et')];
+      const yerlestir = (): boolean => {
+        const yer = odakEtleri.map((et) => {
+          const cizgi = alan.left + Number(et.dataset.cizgi ?? 0), bas = et.dataset.kenar === 'bas';
+          // Ok yazının enini değiştirir: önce çizginin görünen alanda olup olmadığı yazılır, sonra ölçülür.
+          const tasma = bas && cizgi < sol ? 'sol' : !bas && cizgi > sag ? 'sag' : null;
+          if (tasma) et.dataset.tasma = tasma; else delete et.dataset.tasma;
+          const en = et.offsetWidth;
+          let x = bas ? cizgi - en : cizgi;
+          if (bas && x < sol) x = Math.max(sol, cizgi);
+          if (!bas && x + en > sag) x = Math.min(sag - en, cizgi - en);
+          return { et, x, en };
+        });
+        // İki yazı üst üste binerse bitiş başlangıcın sağına, sığmazsa başlangıç bitişin soluna kayar; o da olmazsa sığmadı.
+        const [b, c] = yer;
+        let sigdi = true;
+        if (b && c && b.x + b.en > c.x && c.x + c.en > b.x) {
+          if (b.x + b.en + 2 + c.en <= sag) c.x = b.x + b.en + 2; else if (c.x - 2 - b.en >= sol) b.x = c.x - 2 - b.en; else sigdi = false;
+        }
+        for (const y of yer) y.et.style.setProperty('--x', `${String(Math.round(y.x - alan.left))}px`);
+        return sigdi;
+      };
+      // Dar alanda (768'de kısa Gantt) tarihler kısalır: gün yazısı düşer, saat kalır.
+      for (const et of odakEtleri) delete et.dataset.kisa;
+      if (!yerlestir()) { for (const et of odakEtleri) et.dataset.kisa = ''; yerlestir(); }
+    }
+    const odakKutulari = [...k.querySelectorAll('.tc-pyq-odak-et')].map((et) => et.getBoundingClientRect());
+    const simdiEt = k.querySelector<HTMLElement>('.tc-pyq-simdi-et');
+    if (simdiEt) {
+      simdiEt.removeAttribute('data-ortulu');
+      const r = simdiEt.getBoundingClientRect();
+      simdiEt.toggleAttribute('data-ortulu', odakKutulari.some((e) => r.right + 4 > e.left && r.left - 4 < e.right && r.bottom > e.top && r.top < e.bottom));
+    }
+    const etler = [...(simdiEt && !simdiEt.hasAttribute('data-ortulu') ? [simdiEt.getBoundingClientRect()] : []), ...odakKutulari];
     for (const s of k.querySelectorAll<HTMLElement>('.tc-pyq-saat')) {
       const b = s.getBoundingClientRect();
-      s.toggleAttribute('data-ortulu', b.right > e.left && b.left < e.right);
+      s.toggleAttribute('data-ortulu', etler.some((e) => b.right > e.left && b.left < e.right));
     }
-  }, [px, m.bas, m.simdi, gunSayisi, uzak]);
+  }, []);
+  useLayoutEffect(eksenEtiketleri, [px, m.bas, m.simdi, gunSayisi, uzak, odakHiza?.S, odakHiza?.C, eksenEtiketleri]);
   // 4151: Emirler ve Tezgâhlar tahtası kendi içinde değil sayfayla kayar (3493 b); eksenin yapışıklığı yalnız tahtanın kendi kaydırmasını
   // görür. Sayfa kayınca eksen, kaydıran kabın üst kenarında kalacak kadar aşağı itilir; tahtanın sonunda durur.
   // Dinleyici bir kez kurulur (kaydırma olayı yakalama evresinde, hangi kap kayarsa kaysın); tahta ve eksen her ölçümde yeniden okunur, çünkü
@@ -1019,6 +1074,15 @@ export function Tahta(o: TahtaOzellikleri) {
           <span className="tc-pyq-saat" key={`${String(g)}.${String(h)}`} ref={(el) => { yerYaz(el, sol); }}>{String(h).padStart(2, '0')}</span>
         ))}
         <span className="tc-pyq-simdi-et" ref={(el) => { yerYaz(el, (m.simdi - m.bas) * px); }}>Şimdi {zaman(m.simdi).slice(-5)}</span>
+        {odakHiza && (
+          <>
+            <span className="tc-pyq-odak-bant" aria-hidden="true" ref={(el) => { yerYaz(el, (odakHiza.S - m.bas) * px, (odakHiza.C - odakHiza.S) * px); }} />
+            {(['bas', 'bit'] as const).map((k) => {
+              const y = odakHiza[k], gun = y.length > 5 ? y.slice(0, -5) : '';
+              return <span className="tc-pyq-odak-et" key={k} data-kenar={k} data-odak-et={k} data-cizgi={((k === 'bas' ? odakHiza.S : odakHiza.C) - m.bas) * px} aria-label={y}>{gun && <small>{gun}</small>}{y.slice(-5)}</span>;
+            })}
+          </>
+        )}
         {ufuk !== null && <span className="tc-pyq-ufuk-et" data-ufuk="" ref={(el) => { yerYaz(el, (ufuk - m.bas) * px); }}>{ufukYazisi(zaman, ufuk)}</span>}
       </div>
     </div>
@@ -1040,7 +1104,7 @@ export function Tahta(o: TahtaOzellikleri) {
     const adim = 7, isler = Object.values(m.isler);
     const hucreler = gunler.filter((g) => g % adim === 0);
     return (
-      <div className="tc-pyq-tahta" data-olcek={olcek} ref={kap} onScroll={() => { kaydirildi(); pencereyiBildir(); }}>
+      <div className="tc-pyq-tahta" data-olcek={olcek} ref={kap} onScroll={() => { kaydirildi(); pencereyiBildir(); eksenEtiketleri(); }}>
         <div className="tc-pyq-ic" ref={(el) => { el?.style.setProperty('--en', `${String(en)}px`); }}>
           {eksen}
           {m.tezgahlar.map((t) => (
@@ -1146,8 +1210,8 @@ export function Tahta(o: TahtaOzellikleri) {
     const gecikir = etkiNe?.geciken.isler.has(x.id) === true;
     // 3532: güncellemeden önceki yerine göre kayma (iş yeni yerindedir; eski yeri satırda hayalettir).
     const eski = eskiYer?.[x.id], gKayma = eski ? x.S - eski.S : 0, gKaydi = eski !== undefined && (Math.abs(gKayma) > 0.01 || eski.m !== x.m);
-    const gelenler = gelen?.isler.get(x.id), gelenTur = gelenler?.[0]?.baslik;
-    // T5: çubuk yazısının yeri. Değişiklik işareti çubuğun sağındadır; işaretli çubuğun yazısı dışarı çıkmaz.
+    const gelenler = gelen?.isler.get(x.id);
+    // T5: çubuk yazısının yeri.
     const kod = goz === 'T' ? emirKuyrugu(e?.no ?? x.job) : tezgahKodu.get(x.m) ?? x.m;
     // 4236 K1: süren işte sayılan adet ve plana göre fark; dolgu sayımdan, sayım yoksa eskisi gibi zamandan.
     const pg = isPlanGercegi(m, x, o.adimSayim?.[adimKimligi(x)]);
@@ -1155,24 +1219,24 @@ export function Tahta(o: TahtaOzellikleri) {
     // Süren işin yazısı ürün yerine sayım; bu hızla plandan geç bitecekse tahmini saat.
     const ek = pg && !x.pay && itilen === undefined && !gKaydi && !(canli && Math.abs(kayma) > 0.25) ? `${String(pg.sayilan)}/${String(pg.adet)}${pg.gecBiter && pg.tahmin !== null ? ` · bu hızla ${zaman(pg.tahmin).slice(-5)}` : ''}` : ekTasima;
     const cizEn = Math.max(6, cizim?.en ?? gercek), sag = tek ? en - ((cizS - m.bas) * px + cizEn) : cizim?.sag ?? 0;
-    // 4236 K2: başlamamış işte hazırlık eksiği; rozet görünen çubuğun sonunda, yazı alanı rozet kadar daralır.
-    // Değişiklik işareti çubuğun sağ üst köşesindeyse hazırlık rozeti onun soluna geçer.
-    const hz = isHazirligi(hazirlik, x), gelenPayi = hz && gelenler && gelenTur ? GELEN_YERI : 0;
-    const gorunenEn = Math.max(0, cizEn + Math.min(0, sag) - gelenPayi), hzEn = hz ? hazirlikRozetEni(gorunenEn) : 0;
-    const alan = etiketAlani(cizEn - hzEn - (hzEn > 0 ? gelenPayi : 0), sag, termin === null ? null : (termin - cizS) * px, kod);
+    // 4344: çubuğun üstünde işaret yok (hazırlık rozeti, gelen değişiklik; kalabalık Gantt'ı karıştırıyordu, kullanıcı 09.12). Hazırlık ve
+    // gelen değişiklik çubuğun adında (ipucu, ekran okuyucu) ve kartta; değişen emirleri "iş etkilendi" şeridi yakar.
+    const secili = secIs === adimKimligi(x) && (x.pay === undefined || aktifPay === x.id);
+    const alan = etiketAlani(cizEn, sag, termin === null ? null : (termin - cizS) * px, kod);
     const etiket: EtiketYeri = etiketYeri(o.satirBoyu === 'siki' ? 0 : alan.en, kod, ek);
-    const hzYazi = hz ? ` · Hazırlık: ${rozetYazisi(hz)}` : '';
+    const hzBilgi = isHazirligi(hazirlik, x), hzYazi = hzBilgi ? ` · Hazırlık: ${rozetYazisi(hzBilgi)}` : '';
     const pgYazi = pg ? ` · ${planGercekYazisi(pg)}${pg.tahmin !== null ? ` · bu hızla bitiş ${zaman(pg.tahmin)}` : ''}` : '';
-    const ad = `${e?.no ?? x.job} · ${x.ad} · ${x.fason ? 'Fason' : tezgahKodu.get(x.m) ?? x.m} · ${zaman(x.S)} – ${zaman(x.C).slice(-5)}${e ? ` · ${durumYazisi(e)}` : ''}${x.basladi && !x.bitti && tasi ? ' · sürüyor, taşınırsa durdurulur' : ''}${x.durdurmaBekliyor ? ` · ${DURDURMA_BEKLIYOR}` : ''}${x.pay ? ` · pay ${payYazisi(x) ?? ''}${payIlerlemeYazisi(x) ? ` · sayılan ${payIlerlemeYazisi(x) ?? ''}` : ''} · ${payNedeni(x) ?? ''}` : ''}${pgYazi}${hzYazi}`;
+    const ad = `${e?.no ?? x.job} · ${x.ad} · ${x.fason ? 'Fason' : tezgahKodu.get(x.m) ?? x.m} · ${zaman(x.S)} – ${zaman(x.C).slice(-5)}${e ? ` · ${durumYazisi(e)}` : ''}${x.basladi && !x.bitti && tasi ? ' · sürüyor, taşınırsa durdurulur' : ''}${x.durdurmaBekliyor ? ` · ${DURDURMA_BEKLIYOR}` : ''}${x.pay ? ` · pay ${payYazisi(x) ?? ''}${payIlerlemeYazisi(x) ? ` · sayılan ${payIlerlemeYazisi(x) ?? ''}` : ''} · ${payNedeni(x) ?? ''}` : ''}${pgYazi}${hzYazi}${gelenler?.length ? ` · ${gelenYazisi(gelenler)}` : ''}`;
     return (
       <Fragment key={x.id}>
       <button
         type="button" className="tc-pyq-is" data-is={x.id} data-d={e?.durum ?? 'iyi'} aria-label={ad}
-        aria-pressed={secIs === adimKimligi(x) && (x.pay === undefined || aktifPay === x.id)} data-pay={x.pay ? String(x.pay.no) : undefined} data-pay-kardes={x.pay && secIs === adimKimligi(x) && aktifPay !== x.id ? '' : undefined} data-suruyor={x.basladi ? '' : undefined} data-emir-secili={secEmir === x.job ? '' : undefined} data-yanan={yanan?.has(x.job) ? '' : undefined} data-sonuk={uyar(x.job) && (!yanan || yanan.has(x.job)) ? undefined : ''}
+        aria-pressed={secili} data-pay={x.pay ? String(x.pay.no) : undefined} data-pay-kardes={x.pay && secIs === adimKimligi(x) && aktifPay !== x.id ? '' : undefined} data-suruyor={x.basladi ? '' : undefined} data-emir-secili={secEmir === x.job ? '' : undefined} data-yanan={yanan?.has(x.job) ? '' : undefined} data-sonuk={uyar(x.job) && (!yanan || yanan.has(x.job)) ? undefined : ''}
         data-sabit={neden && !x.pay ? '' : undefined} data-durdurma-bekliyor={x.durdurmaBekliyor ? '' : undefined} data-tasinan={tasinan?.id === x.id || birles?.kaynak === x.id ? '' : undefined} data-birles-aday={birlesAdaylari.has(x.id) ? '' : undefined} data-birles-hedef={birles?.hedef === x.id || birlesOnay?.hedef === x.id ? '' : undefined} data-kaydi={(canli && Math.abs(kayma) > 0.25) || itilen !== undefined || gKaydi ? '' : undefined}
         data-taslak={bolOn?.taslak.has(x.id) ? '' : undefined}
         data-kisa={kisa ? '' : undefined} data-gecikir={gecikir ? '' : undefined} data-etiket={etiket} data-etiket-sol={alan.sol > 0 ? '' : undefined}
-        data-hazirlik={hz?.tur}
+        data-hazirlik={hzBilgi?.tur}
+        data-odak={odakHiza?.id === x.id ? '' : undefined} data-komsu={komsu.get(x.id)}
         ref={(el) => {
           yerYaz(el, (cizS - m.bas) * px, cizim?.en ?? gercek);
           el?.style.setProperty('--serit', String(tek ? 0 : cizim?.serit ?? 0));
@@ -1202,7 +1266,7 @@ export function Tahta(o: TahtaOzellikleri) {
           const k = kap.current?.getBoundingClientRect();
           setMenu({ id: x.id, x: ev.clientX - (k?.left ?? 0) + (kap.current?.scrollLeft ?? 0), y: ev.clientY - (k?.top ?? 0) + (kap.current?.scrollTop ?? 0), tut: (ev.clientX - ev.currentTarget.getBoundingClientRect().left) / px });
         }}
-        onPointerEnter={(ev) => { imlecteki.current = x.id; if (okKipi !== 'yok' || eskiYer) setUstteki(x.id); if (ev.pointerType !== 'touch' && !tasinan && !birles) ipucuGoster(ev.currentTarget, ad, IPUCU_BEKLE); }}
+        onPointerEnter={(ev) => { imlecteki.current = x.id; setUstteki(x.id); if (ev.pointerType !== 'touch' && !tasinan && !birles) ipucuGoster(ev.currentTarget, ad, IPUCU_BEKLE); }}
         onPointerLeave={() => { if (imlecteki.current === x.id) imlecteki.current = null; setUstteki((u) => (u === x.id ? null : u)); ipucuGit(); }}
         onFocus={(ev) => { if (!tasinan && !birles && klavyeOdagi(ev.currentTarget)) ipucuGoster(ev.currentTarget, ad, 0); }}
         onBlur={ipucuGit}
@@ -1212,11 +1276,6 @@ export function Tahta(o: TahtaOzellikleri) {
         <b>{goz === 'T' ? <KisaNo no={e?.no ?? x.job} /> : kod}</b>
         <span>{ek}</span>
         {bolOn?.taslak.has(x.id) && <small className="tc-pyq-taslak-rozet" data-taslak-rozet="">taslak</small>}
-        {hz && hzEn > 0 && (
-          <em className="tc-pyq-hz" data-hz={hz.tur} data-hz-is={x.id} aria-hidden="true" title={`Hazırlık: ${rozetYazisi(hz)}`} ref={(el) => { el?.style.setProperty('--hz-x', `${String(Math.round(gorunenEn - hzEn))}px`); el?.style.setProperty('--hz-en', `${String(hzEn)}px`); }}>
-            <Simge ad={hz.tur === 'durduran' ? 'x' : 'alert'} boyut="k" />{hzEn >= HZ_SAYILI && <small>{hz.eksikler.length}</small>}
-          </em>
-        )}
         {pg && <u className="tc-pyq-plan-isaret" data-plan-gercek={pg.durum} aria-hidden="true" ref={(el) => { el?.style.setProperty('--plan', String(pg.beklenen / pg.adet)); }} />}
         {(x.basladi || x.pay?.sayilan !== undefined) && <i className="tc-pyq-ilerleme" data-pay-ilerleme={x.pay?.sayilan !== undefined ? '' : undefined} data-plan-gercek={pg?.durum} ref={(el) => { el?.style.setProperty('--oran', String(pg ? pg.oran : Math.min(1, Math.max(0, x.pay?.sayilan !== undefined ? x.pay.sayilan / Math.max(1, x.pay.adet) : (m.simdi - S) / Math.max(0.01, C - S))))); }} />}
       </button>
@@ -1225,14 +1284,6 @@ export function Tahta(o: TahtaOzellikleri) {
           className="tc-pyq-tahmin" data-tahmin={x.id} aria-hidden="true" title={`Bu hızla bitiş ${zaman(pg.tahmin)} (planda ${zaman(C)})`}
           ref={(el) => { yerYaz(el, (cizS - m.bas) * px + cizEn, Math.max(0, (pg.tahmin! - C) * px)); el?.style.setProperty('--serit', String(tek ? 0 : cizim?.serit ?? 0)); }}
         />
-      )}
-      {gelenler && gelenTur && (
-        <button
-          type="button" className="tc-pyq-gelen" data-gelen-is={x.id} data-tur={gelenTur} aria-expanded={balon?.id === x.id}
-          aria-label={`${emirKuyrugu(e?.no ?? x.job)}: ${gelenYazisi(gelenler)}`}
-          ref={(el) => { yerYaz(el, (cizS - m.bas) * px + (cizim?.en ?? gercek)); el?.style.setProperty('--serit', String(tek ? 0 : cizim?.serit ?? 0)); }}
-          onClick={(ev) => { if (tasinan) return; balonAc(x.id, ev.currentTarget); gelenBas?.(x.id); }}
-        ><Simge ad={GELEN_SIMGESI[gelenTur]} boyut="k" />{gelenler.length > 1 && <small>{gelenler.length}</small>}</button>
       )}
       </Fragment>
     );
@@ -1485,7 +1536,7 @@ export function Tahta(o: TahtaOzellikleri) {
 
   return (
     <div
-      className="tc-pyq-tahta" data-olcek={olcek} data-tasima={tasinan ? '' : undefined} data-birlesme={birles ? '' : undefined} ref={kap} onScroll={() => { kaydirildi(); pencereyiBildir(); }}
+      className="tc-pyq-tahta" data-olcek={olcek} data-tasima={tasinan ? '' : undefined} data-birlesme={birles ? '' : undefined} ref={kap} onScroll={() => { kaydirildi(); pencereyiBildir(); eksenEtiketleri(); }}
       onPointerMove={izle} onClickCapture={(ev) => {
         if (birlesBirakti.current) { birlesBirakti.current = false; ev.preventDefault(); ev.stopPropagation(); return; }
         // Klavyeyle (Space, çift tık) tutulan pay tıklanan kardeşe bırakılır.
@@ -1606,7 +1657,7 @@ export function Tahta(o: TahtaOzellikleri) {
         {oklar.length > 0 && (
           <svg className="tc-pyq-oklar" aria-hidden="true">
             {oklar.map((k) => (
-              <g key={`${k.kimden}>${k.kime}`} data-ok={`${k.kimden}>${k.kime}`} data-tur={k.tur} data-ters={k.ters ? '' : undefined}><path d={k.yol} /><path className="tc-pyq-ok-ucu" d={k.uc} /></g>
+              <g key={`${k.kimden}>${k.kime}`} data-ok={`${k.kimden}>${k.kime}`} data-tur={k.tur} data-ters={k.ters ? '' : undefined} data-odak={odakHiza && odakOkuMu(k, m.isler, odakId) ? '' : undefined}><path d={k.yol} /><path className="tc-pyq-ok-ucu" d={k.uc} /></g>
             ))}
           </svg>
         )}
@@ -1618,6 +1669,9 @@ export function Tahta(o: TahtaOzellikleri) {
           </svg>
         )}
         <div className="tc-pyq-simdi" ref={(el) => { yerYaz(el, (m.simdi - m.bas) * px); }} />
+        {odakHiza && (['bas', 'bit'] as const).map((k) => (
+          <div className="tc-pyq-odak-hiza" key={k} data-kenar={k} data-odak-hiza={k} aria-hidden="true" ref={(el) => { yerYaz(el, ((k === 'bas' ? odakHiza.S : odakHiza.C) - m.bas) * px); }} />
+        ))}
         {tasinanIs && tasinan?.fis === undefined && hiza.map((c) => (
           <div className="tc-pyq-hiza" key={c.kenar} data-kenar={c.kenar} data-hizali={c.hizali ? '' : undefined} aria-hidden="true" ref={(el) => { yerYaz(el, (c.saat - m.bas) * px); }}>
             <span>{c.ad} · {zaman(c.saat).slice(-5)}{c.hizali ? ' · hizalı' : ''}</span>
