@@ -239,7 +239,7 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
       const { calisma, surum: s1 } = await calismaOku();
       const plan = calisma.plan!;
       const ops = plan.ops as Record<string, { m: string; S: number; C: number; job?: string }>;
-        const [p, q] = sonIsinAdimlari(ops) as [string, string];
+      const [p, q] = sonIsinAdimlari(ops) as [string, string];
       if (kalan === 'motor') {
         // Gerçek akış: çalışmaya süren iş (gercek) ve durdurulan işareti yazılır, motor planı yeniden dizer (plan-uygula), sonuç canlıya alınır.
         const w0 = { ...(calisma['w'] as Record<string, unknown>), durdurulan: { [p]: 1 } };
