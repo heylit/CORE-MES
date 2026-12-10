@@ -538,7 +538,7 @@ export function teklifFiyatsiz(t: TeklifAyrintisi): TeklifAyrintiCevabi {
     ...t,
     surumler: t.surumler.map((v) => ({
       ...v, iskontoOrani: null, toplam: null, kdvTutari: null, genelToplam: null,
-      fiyatlar: v.fiyatlar.map((f) => ({ satirId: f.satirId, birimFiyat: null, iskontoluFiyat: null, tutar: null })),
+      fiyatlar: v.fiyatlar.map((f) => ({ satirId: f.satirId, birimFiyat: null, iskontoluFiyat: null, tutar: null, birimFiyati: null })),
     })),
   };
 }
@@ -1292,6 +1292,17 @@ export const BIRIM_TUTARI_SAPAR = 'Bu miktarda kayıtlı birim fiyat kartın bir
 export function siparisBirimiFiyati(birimFiyat: string, katsayi: string): string {
   const carpim = olcekli(birimFiyat, 4) * olcekli(katsayi, 6);
   return olcekMetni((carpim * 2n + 10n ** 8n) / (2n * 10n ** 8n), 2);
+}
+
+// 4341 D5: teklif sürümündeki fiyatın satış birimindeki hali (siparişe girilen fiyat). İskontosuzsa teklifte girilen fiyat aynen;
+// iskontoluysa kalemin birimindeki iskontolu fiyat katsayıyla çarpılır. Kalem tutarı kalemin birimindekinden saparsa null: sipariş
+// fiyatı kalemin biriminde taşır, satış birimindeki fiyat gösterilmez.
+export function teklifSatisFiyati(
+  f: { birimFiyat: string; iskontoluFiyat: string; birimFiyati: string | null }, temelMiktar: string, birim: { katsayi: string; miktar: string },
+): string | null {
+  const iskontosuz = f.birimFiyati !== null && olcekli(f.birimFiyat, 4) === olcekli(f.iskontoluFiyat, 4);
+  const girilen = iskontosuz && f.birimFiyati !== null ? f.birimFiyati : siparisBirimiFiyati(f.iskontoluFiyat, birim.katsayi);
+  return birimTutarSapmasi(temelMiktar, f.iskontoluFiyat, birim.miktar, girilen) === null ? girilen : null;
 }
 
 // Tanım değişikliği: kullanılmış birimde katsayı ve temel birim aynı kalır (sayı olarak karşılaştırılır: "10" = "10.000").

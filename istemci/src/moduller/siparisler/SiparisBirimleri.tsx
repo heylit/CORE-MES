@@ -49,7 +49,7 @@ function BirimFormu({ form, temelBirimler, bitti }: { form: Form; temelBirimler:
   const gonder = (olay: FormEvent) => { olay.preventDefault(); if (hazir) kaydet.mutate(); };
   const secenekler = [...new Set([...temelBirimler, ...(duzenle ? [duzenle.temelBirim] : [])])].map((b) => ({ deger: b, baslik: b }));
   return (
-    <Kart baslik={duzenle ? `Düzenle: ${duzenle.ad}` : 'Yeni sipariş birimi'} simge={duzenle ? 'edit' : 'plus'}>
+    <Kart baslik={duzenle ? `Düzenle: ${duzenle.ad}` : 'Yeni satış birimi'} simge={duzenle ? 'edit' : 'plus'}>
       <form ref={formRef} className="tc-sb-form" onSubmit={gonder}>
         <Girdi
           etiket="Birim adı" value={ad} maxLength={40} required disabled={kaydet.isPending} placeholder="Örnek: Set (10)"
@@ -94,17 +94,17 @@ export function SiparisBirimleri() {
   ];
   return (
     <div className="tc-sb">
-      <Kart baslik="Sipariş birimleri" simge="box" sag={<Dugme simge="plus" onClick={() => { setForm({ kip: 'yeni' }); }}>Birim ekle</Dugme>}>
+      <Kart baslik="Satış birimleri" simge="box" sag={<Dugme simge="plus" onClick={() => { setForm({ kip: 'yeni' }); }}>Birim ekle</Dugme>}>
         <p className="tc-ayar-aciklama">
-          Satış siparişi kaleminde seçilecek birimler. Kalemde miktar ve fiyat bu birimle girilir; stok, üretim emri, sevk ve Logo
+          Satış teklifi ve siparişi kaleminde seçilecek birimler. Kalemde miktar ve fiyat bu birimle girilir; stok, üretim emri, sevk ve Logo
           temel birimle (örnek 5 set = 50 adet) çalışır. Birim yalnız temel birimi kartın birimiyle aynı ürünlerde seçilir.
         </p>
         {sorgu.isPending ? <DurumKutusu durum="yukleniyor" />
           : sorgu.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(sorgu.error, 'Sipariş birimleri alınamadı')} yenile={() => { void sorgu.refetch(); }} />
             : (
               <Tablo
-                etiket="Sipariş birimleri" sutunlar={sutunlar} satirlar={sorgu.data.birimler} satirAnahtari={(b) => String(b.id)}
-                bosMesaj="Sipariş birimi yok. Kalemler kartın birimiyle girilir."
+                etiket="Satış birimleri" sutunlar={sutunlar} satirlar={sorgu.data.birimler} satirAnahtari={(b) => String(b.id)}
+                bosMesaj="Satış birimi yok. Kalemler kartın birimiyle girilir."
               />
             )}
       </Kart>

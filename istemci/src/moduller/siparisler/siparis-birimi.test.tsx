@@ -7,7 +7,7 @@ import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { FirmaSecimCevabi } from '#paylasilan/sozlesme/musteri-tedarikci.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { MalzemeSecenekleriCevabi, SiparisAyrintisi, SiparisBirimleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { MalzemeSecenekleriCevabi, SiparisAyrintisi, SiparisBirimleriCevabi, OdemeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
 import { SiparisBirimleri } from './SiparisBirimleri.tsx';
@@ -42,6 +42,15 @@ const AYRINTI = {
   }],
 } satisfies SiparisAyrintisi;
 
+// 4341: ödeme çeşitleri ve yöntemleri (Ayarlar > Siparişler); adlar sunucunun ilk listesiyle aynı.
+const odemeSecenegi = (id: number, tur: 'cesit' | 'yontem', ad: string, vadeli = false) => ({ id, tur, ad, vadeli, aktif: true, sira: id, surum: 1 });
+const ODEME_SECENEKLERI = {
+  secenekler: [
+    odemeSecenegi(1, 'cesit', 'Şimdi peşin'), odemeSecenegi(2, 'cesit', 'Terminde peşin'), odemeSecenegi(3, 'cesit', 'Terminden itibaren', true),
+    odemeSecenegi(4, 'cesit', 'Şimdiden itibaren', true), odemeSecenegi(5, 'yontem', 'Açık hesap'), odemeSecenegi(6, 'yontem', 'Çek'),
+    odemeSecenegi(7, 'yontem', 'Nakit'), odemeSecenegi(8, 'yontem', 'Havale / EFT'),
+  ],
+} satisfies OdemeSecenekleriCevabi;
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 interface Istek { yontem: string; yol: string; govde: unknown }
 type Ozel = (yontem: string, yol: string, govde: unknown) => Response | undefined;
@@ -58,6 +67,7 @@ function sunucuKur(kullanici: Kullanici, ozel: Ozel = () => undefined) {
     if (oz) return oz;
     if (yontem === 'GET') {
       if (yol === '/siparisler/siparis-birimleri') return json(200, BIRIMLER);
+      if (yol === '/siparisler/odeme-secenekleri') return json(200, ODEME_SECENEKLERI);
       if (yol.startsWith('/musteri-tedarikci/firmalar/secim')) return json(200, FIRMALAR);
       if (yol.startsWith('/siparisler/malzeme-secenekleri')) return json(200, MALZEMELER);
       if (yol === '/siparisler/5') return json(200, AYRINTI);

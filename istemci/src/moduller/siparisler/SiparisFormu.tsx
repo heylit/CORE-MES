@@ -20,6 +20,8 @@ import { SiparisFormuOzeti } from './SiparisFormuOzeti.tsx';
 import { formPdfIletisi, kayitKlasorunePdfYukle } from './form-pdf-kaydet.ts';
 import { siparisDosyaAdi, siparisPdf, siparisPdfIndir, type KagitVerisi } from './siparis-pdf.ts';
 import { SayfaBasligi } from './SayfaBasligi.tsx';
+import { OdemeSecici, useOdemeListeleri } from './OdemeSecici.tsx';
+import { odemeHatasi, odemeMetni, odemeSecimi, vadeGunuOnerisi, type OdemeListeleri, type OdemeSecimi } from './odeme-kosulu.ts';
 import { eskiyseYenile, useFiyatGorur, useKorumaliGonderim } from './yazma.ts';
 import './siparisler.css';
 
@@ -64,7 +66,10 @@ interface Degerler {
   terminGun: string;
   paraBirimi: string;
   kdvOrani: string;
+  // Kayıtlı metin; 4341: seçiciye dokunulmadıysa aynen gider (Risk r3), dokunulduysa seçimden yazılır.
   odemeKosulu: string;
+  odeme: OdemeSecimi;
+  odemeDokunuldu: boolean;
   aciklama: string;
   cezaOraniGun: string;
   cezaTavaniOrani: string;
@@ -80,9 +85,10 @@ const bosSatir = (): SatirDegeri => ({
   eskiRevizyonGerekcesi: '', eskiOneri: null, kayitliKartNo: null, siparisBirimiId: null,
 });
 
-function ilkDegerler(s: SiparisAyrintisi | null): Degerler {
+function ilkDegerler(s: SiparisAyrintisi | null, l: OdemeListeleri): Degerler {
+  const odeme = { odeme: odemeSecimi(s?.odemeKosulu ?? null, l), odemeDokunuldu: false };
   if (s === null) {
-    return { firma: null, musteriSiparisNo: '', siparisTarihi: bugun(), termin: '', terminGun: '', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: '', aciklama: '', cezaOraniGun: '', cezaTavaniOrani: '', odemeVadesiGun: '', satirlar: [bosSatir()], gerekce: '' };
+    return { firma: null, musteriSiparisNo: '', siparisTarihi: bugun(), termin: '', terminGun: '', paraBirimi: 'TRY', kdvOrani: '20', odemeKosulu: '', ...odeme, aciklama: '', cezaOraniGun: '', cezaTavaniOrani: '', odemeVadesiGun: '', satirlar: [bosSatir()], gerekce: '' };
   }
   return {
     firma: { id: s.firmaId, ad: s.firmaAd ?? `Firma ${s.firmaId}` },
@@ -93,6 +99,7 @@ function ilkDegerler(s: SiparisAyrintisi | null): Degerler {
     paraBirimi: s.paraBirimi,
     kdvOrani: girdiMetni(s.kdvOrani),
     odemeKosulu: s.odemeKosulu ?? '',
+    ...odeme,
     aciklama: s.aciklama ?? '',
     cezaOraniGun: s.cezaOraniGun === null ? '' : girdiMetni(s.cezaOraniGun),
     cezaTavaniOrani: s.cezaTavaniOrani === null ? '' : girdiMetni(s.cezaTavaniOrani),
@@ -177,7 +184,9 @@ const binde = (v: string): number => Math.round(Number(sayiGirdisi(v)) * 1000);
 const alanEsle = (alan: string): string => (alan === 'firmaId' ? 'firma' : alan.replace(/^(satirlar\.\d+)\.malzemeNo$/, '$1.kart'));
 
 // Ceza ve vade fiyat görme yetkisinin parçasıdır (3401-2 a): göremeyen göndermez (null), sunucu kayıttakini korur.
-function govdeKur(d: Degerler, ticariSartGorur: boolean, takvimGonder = true) {
+const odemeKosuluMetni = (d: Degerler, l: OdemeListeleri): string | null => (d.odemeDokunuldu ? odemeMetni(d.odeme, l) : bosYap(d.odemeKosulu));
+
+function govdeKur(d: Degerler, ticariSartGorur: boolean, l: OdemeListeleri, takvimGonder = true) {
   return {
     firmaId: d.firma?.id ?? 0,
     musteriSiparisNo: bosYap(d.musteriSiparisNo),
@@ -185,7 +194,7 @@ function govdeKur(d: Degerler, ticariSartGorur: boolean, takvimGonder = true) {
     termin: d.termin,
     paraBirimi: d.paraBirimi.trim().toUpperCase(),
     kdvOrani: sayiGirdisi(d.kdvOrani),
-    odemeKosulu: bosYap(d.odemeKosulu),
+    odemeKosulu: odemeKosuluMetni(d, l),
     aciklama: bosYap(d.aciklama),
     // Boş ceza alanı "ceza yok" demektir (177-179 a: tutar ya da ceza yoksa taban ağırlık); sıfır uydurulmaz.
     cezaOraniGun: !ticariSartGorur || d.cezaOraniGun.trim() === '' ? null : sayiGirdisi(d.cezaOraniGun),
@@ -232,11 +241,12 @@ interface FormOzellikleri {
   // null: yeni sipariş; dolu: taslak düzenleme ya da (yeniSurum) onaylı siparişin yeni sürümü.
   siparis: SiparisAyrintisi | null;
   yeniSurum?: boolean;
+  odemeListeleri: OdemeListeleri;
 }
 
 // SIP-40 (3427-4 a): onaylı siparişte müşteri, sipariş tarihi, para birimi, kalem, malzeme, miktar ve partiler değişmez (emir ve plan
 // bunlarla açıldı); fiyat, termin, açıklama ve ticari şartlar değişir, kayıt gerekçeyle yeni sürüm olur.
-function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
+function Form({ siparis, yeniSurum = false, odemeListeleri }: FormOzellikleri) {
   const gezin = useNavigate();
   const istemci = useQueryClient();
   const { bildir } = useBildirim();
@@ -255,12 +265,16 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
   const katsayi = (s: SatirDegeri): number => Number(birimBul(s.siparisBirimiId)?.katsayi ?? 1);
 
   const form = useForm<Degerler, SiparisAyrintisi>({
-    ilk: ilkDegerler(siparis),
-    dogrula: dogrula(yeniSurum, katsayi),
+    ilk: ilkDegerler(siparis, odemeListeleri),
+    dogrula: (d) => {
+      const hata = dogrula(yeniSurum, katsayi)(d);
+      const odeme = d.odemeDokunuldu ? odemeHatasi(d.odeme, odemeListeleri) : null;
+      return odeme === null ? hata : { ...hata, odemeSure: odeme };
+    },
     alanEsle,
     hataIletisi: 'Sipariş kaydedilemedi.',
     kaydet: (d) => {
-      const govde = govdeKur(d, fiyatGorur, !yeniSurum);
+      const govde = govdeKur(d, fiyatGorur, odemeListeleri, !yeniSurum);
       if (siparis === null || acilisSurumu === null) return ekle<SiparisAyrintisi>('/siparisler/ekle', firmaKodu === null ? govde : { ...govde, firmaKodu });
       if (yeniSurum) {
         return api.post<SiparisAyrintisi>(`/siparisler/${siparis.id}/yeni-surum`, { ...govde, surum: acilisSurumu, gerekce: d.gerekce.trim() } satisfies SiparisRevizyonGovdesi);
@@ -308,7 +322,7 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
   const [pdfHazirlaniyor, pdfHazirlaniyorYaz] = useState(false);
   const kagit = (): KagitVerisi => ({
     no: siparis?.no ?? null, firma: d.firma?.ad ?? null, musteriSiparisNo: d.musteriSiparisNo, siparisTarihi: d.siparisTarihi, termin: d.termin,
-    paraBirimi: d.paraBirimi, kdvOrani: d.kdvOrani, odemeKosulu: d.odemeKosulu, odemeVadesiGun: d.odemeVadesiGun, aciklama: d.aciklama, ozet, fiyatGorur,
+    paraBirimi: d.paraBirimi, kdvOrani: d.kdvOrani, odemeKosulu: odemeKosuluMetni(d, odemeListeleri) ?? '', odemeVadesiGun: d.odemeVadesiGun, aciklama: d.aciklama, ozet, fiyatGorur,
     kalemler: d.satirlar.map((s) => ({
       kod: s.kart?.kod ?? null, ad: s.kart?.ad ?? 'Kart seçilmedi', miktar: s.miktar, birim: birimBul(s.siparisBirimiId)?.ad ?? s.kart?.birim ?? null, birimFiyat: s.birimFiyat,
       termin: takvimKalemTermini(s.takvim) ?? (s.termin === '' ? null : s.termin), aciklama: s.aciklama,
@@ -384,7 +398,7 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
                   </div>
                   <div className="tc-spf-miktar">
                     <Girdi
-                      etiket={`Kalem ${i + 1} miktar`}
+                      etiket={`Kalem ${i + 1} miktar${birimBul(s.siparisBirimiId) === undefined ? '' : ` (${birimBul(s.siparisBirimiId)?.ad ?? ''})`}`}
                       required
                       inputMode="decimal"
                       autoComplete="off"
@@ -545,7 +559,7 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
               <>
                 <Girdi etiket="Gecikme cezası (%/gün)" inputMode="decimal" autoComplete="off" ipucu="Boş: sözleşmede ceza yok." {...form.alan('cezaOraniGun')} />
                 <Girdi etiket="Ceza tavanı (%)" inputMode="decimal" autoComplete="off" {...form.alan('cezaTavaniOrani')} />
-                <Girdi etiket="Ödeme vadesi (gün)" inputMode="numeric" autoComplete="off" ipucu="Proje maliyeti finansmanı bu vadeden hesaplar; plan sırası henüz okumaz." {...form.alan('odemeVadesiGun')} />
+                <Girdi etiket="Ödeme vadesi (gün)" inputMode="numeric" autoComplete="off" ipucu={d.odemeDokunuldu && d.odemeVadesiGun !== '' && d.odemeVadesiGun === vadeGunuOnerisi(d.odeme, odemeListeleri) ? 'Ödeme çeşidinden dolduruldu, değiştirilebilir. Proje maliyeti finansmanı bu vadeden hesaplar.' : 'Proje maliyeti finansmanı bu vadeden hesaplar; plan sırası henüz okumaz.'} {...form.alan('odemeVadesiGun')} />
               </>
             ) : (
               <div className="tc-sp-yigin" role="group" aria-label="Ticari şartlar">
@@ -554,7 +568,18 @@ function Form({ siparis, yeniSurum = false }: FormOzellikleri) {
               </div>
             )}
           </div>
-          <Girdi etiket="Ödeme koşulu" autoComplete="off" placeholder="Örnek: 30 gün vadeli" {...form.alan('odemeKosulu')} />
+          <div className="tc-sp-izgara">
+            <OdemeSecici
+              deger={d.odeme} listeler={odemeListeleri} sureHatasi={form.hata('odemeSure')}
+              degistir={(p, cesitSecildi) => {
+                const odeme = { ...d.odeme, ...p };
+                // 4341 madde 5 (Risk r3): yalnız kullanıcı vadeli çeşit seçince; vade boşsa ya da bir önceki öneriyse doldurulur.
+                const onceki = vadeGunuOnerisi(d.odeme, odemeListeleri);
+                const oneri = fiyatGorur && cesitSecildi && (d.odemeVadesiGun.trim() === '' || d.odemeVadesiGun === onceki) ? vadeGunuOnerisi(odeme, odemeListeleri) : null;
+                form.degistir({ odeme, odemeDokunuldu: true, ...(oneri === null ? {} : { odemeVadesiGun: oneri }) });
+              }}
+            />
+          </div>
           <CokSatir etiket="Açıklama" {...form.alan('aciklama')} />
         </section>
 
@@ -595,15 +620,21 @@ export function SiparisFormu({ duzenle = false, yeniSurum = false }: { duzenle?:
     gcTime: 0,
     refetchOnWindowFocus: false,
   });
-  if (!duzenle && !yeniSurum) return <Form siparis={null} />;
+  const odeme = useOdemeListeleri();
+  if (odeme.listeler === undefined) {
+    return odeme.isError
+      ? <DurumKutusu durum="hata" mesaj={hataIletisi(odeme.error, 'Ödeme seçenekleri alınamadı')} yenile={() => { void odeme.refetch(); }} />
+      : <DurumKutusu durum="yukleniyor" />;
+  }
+  if (!duzenle && !yeniSurum) return <Form siparis={null} odemeListeleri={odeme.listeler} />;
   if (siparis.isPending) return <DurumKutusu durum="yukleniyor" />;
   if (siparis.isError) return <DurumKutusu durum="hata" mesaj={hataIletisi(siparis.error, 'Sipariş alınamadı')} yenile={() => { void siparis.refetch(); }} />;
   if (yeniSurum) {
     if (siparis.data.durum !== 'onayli' || siparis.data.arsiv !== null) return <DurumKutusu durum="bos" mesaj="Yalnız onaylı sipariş yeni sürümle düzenlenir." />;
-    return <Form siparis={siparis.data} yeniSurum />;
+    return <Form siparis={siparis.data} yeniSurum odemeListeleri={odeme.listeler} />;
   }
   if (siparis.data.durum !== 'taslak') {
     return <DurumKutusu durum="bos" mesaj="Yalnız taslak sipariş düzenlenir." />;
   }
-  return <Form siparis={siparis.data} />;
+  return <Form siparis={siparis.data} odemeListeleri={odeme.listeler} />;
 }

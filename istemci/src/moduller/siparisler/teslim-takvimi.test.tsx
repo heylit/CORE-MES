@@ -6,7 +6,7 @@ import type { HataGovdesi } from '#paylasilan/hata.ts';
 import type { Islem } from '#paylasilan/islemler.ts';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OturumCevabi } from '#paylasilan/sozlesme/oturum.ts';
-import type { SiparisAyrintisi, SiparisBirimleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { SiparisAyrintisi, SiparisBirimleriCevabi, OdemeSecenekleriCevabi } from '#paylasilan/sozlesme/siparisler.ts';
 import { BildirimSaglayici } from '../../ortak/arayuz/index.ts';
 import { rotalar } from './rotalar.tsx';
 
@@ -28,6 +28,15 @@ const ayrinti = (satir: SiparisAyrintisi['satirlar'][number]): SiparisAyrintisi 
   satirlar: [satir],
 });
 
+// 4341: ödeme çeşitleri ve yöntemleri (Ayarlar > Siparişler); adlar sunucunun ilk listesiyle aynı.
+const odemeSecenegi = (id: number, tur: 'cesit' | 'yontem', ad: string, vadeli = false) => ({ id, tur, ad, vadeli, aktif: true, sira: id, surum: 1 });
+const ODEME_SECENEKLERI = {
+  secenekler: [
+    odemeSecenegi(1, 'cesit', 'Şimdi peşin'), odemeSecenegi(2, 'cesit', 'Terminde peşin'), odemeSecenegi(3, 'cesit', 'Terminden itibaren', true),
+    odemeSecenegi(4, 'cesit', 'Şimdiden itibaren', true), odemeSecenegi(5, 'yontem', 'Açık hesap'), odemeSecenegi(6, 'yontem', 'Çek'),
+    odemeSecenegi(7, 'yontem', 'Nakit'), odemeSecenegi(8, 'yontem', 'Havale / EFT'),
+  ],
+} satisfies OdemeSecenekleriCevabi;
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 function sunucuKur(a: SiparisAyrintisi) {
   const yazmalar: { yol: string; govde: unknown }[] = [];
@@ -37,6 +46,7 @@ function sunucuKur(a: SiparisAyrintisi) {
     if (yol === '/oturum') return json(200, { kullanici: YAZAR } satisfies OturumCevabi);
     if (yontem === 'POST') { yazmalar.push({ yol, govde: JSON.parse(String(secenek?.body)) as unknown }); return json(200, a); }
     if (yol === '/siparisler/siparis-birimleri') return json(200, BIRIMLER);
+    if (yol === '/siparisler/odeme-secenekleri') return json(200, ODEME_SECENEKLERI);
     if (yol === '/siparisler/5') return json(200, a);
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
   }));

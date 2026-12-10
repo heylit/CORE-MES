@@ -1,6 +1,9 @@
 import type { TeklifAyrintiCevabi, TeklifSurumuCevabi as Surum } from '#paylasilan/sozlesme/siparisler.ts';
 import { Kart, Rozet, Tablo, type Sutun } from '../../ortak/arayuz/index.ts';
 import { fiyatMetni, kalanGun, miktarMetni, paraMetni, tarihMetni } from './gorunum.ts';
+import { girilenFiyat, kalemMiktarMetni, satisBirimiKisa, satisIskontolu } from './satis-birimi.ts';
+
+const birimli = (metin: string, s: { siparisBirimi: { ad: string } | null }): string => (s.siparisBirimi === null || metin === '—' ? metin : `${metin} / ${satisBirimiKisa(s.siparisBirimi.ad)}`);
 import { useFiyatGorur } from './yazma.ts';
 
 type Satir = TeklifAyrintiCevabi['satirlar'][number];
@@ -12,9 +15,10 @@ export function TeklifSurumu({ teklif, surum, kabul }: { teklif: TeklifAyrintiCe
   const fiyat = new Map(surum.fiyatlar.map((f) => [f.satirId, f]));
   const tumSutunlar: Sutun<Satir>[] = [
     { anahtar: 'tanim', baslik: 'Kalem', hucre: (s) => s.tanim },
-    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (s) => `${miktarMetni(s.miktar)}${s.birim ? ` ${s.birim}` : ''}` },
-    { anahtar: 'fiyat', baslik: 'Birim fiyat', hizala: 'sag', kirilmaz: true, hucre: (s) => fiyatMetni(fiyat.get(s.id)?.birimFiyat, para) },
-    { anahtar: 'iskontolu', baslik: 'İskontolu fiyat', hizala: 'sag', kirilmaz: true, hucre: (s) => fiyatMetni(fiyat.get(s.id)?.iskontoluFiyat, para) },
+    { anahtar: 'miktar', baslik: 'Miktar', hizala: 'sag', kirilmaz: true, hucre: (s) => kalemMiktarMetni(s) },
+    // 4341: satış birimli kalemde fiyat satış birimindedir.
+    { anahtar: 'fiyat', baslik: 'Birim fiyat', hizala: 'sag', kirilmaz: true, hucre: (s) => birimli(fiyatMetni(girilenFiyat(fiyat.get(s.id)), para), s) },
+    { anahtar: 'iskontolu', baslik: 'İskontolu fiyat', hizala: 'sag', kirilmaz: true, hucre: (s) => birimli(fiyatMetni(satisIskontolu(fiyat.get(s.id)?.iskontoluFiyat ?? null, s), para), s) },
     { anahtar: 'tutar', baslik: 'Tutar', hizala: 'sag', kirilmaz: true, hucre: (s) => paraMetni(fiyat.get(s.id)?.tutar, para) },
   ];
   // Fiyatı görmeyen sürümün koşullarını görür; fiyat sütunları ve toplam gizlenir.
