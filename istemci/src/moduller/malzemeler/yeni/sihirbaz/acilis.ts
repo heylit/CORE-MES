@@ -71,7 +71,7 @@ export function kopyalaAcilisi(kart: KatalogKarti, b: KuralBaglami): Acilis {
   delete d.com.eskiKod;
   // Kaynak kartın bekleyen değişiklik talebi kopyanın değil kaynağındır.
   delete d.talep;
-  return { ...a, ileti: 'Kopya oluşturuldu. ERP kodu boş geldi; teknik resim no, revizyon ve müşteri kodu kaynak karttaki gibi, yeni kartınkini kontrol edip kaydet.' };
+  return { ...a, ileti: 'Kopya oluşturuldu; ERP kodu boş. Teknik resim no ve revizyon aynı kalırsa kayıtta mükerrer uyarısı çıkar.' };
 }
 
 // Prototipte `applyTpl`: hazır ve kayıtlı şablonlar aynı biçimdedir.

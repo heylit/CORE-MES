@@ -261,7 +261,7 @@ describe('M1 yeni kart sihirbazı', () => {
   test('kopya: ileti verilir, kimlik ve kod kopyaya geçmez, sorgu adresten silinir', async () => {
     sunucuKur(YAZAN);
     ac('?kopya=mornek1');
-    expect(await screen.findByText('Kopya oluşturuldu. ERP kodu boş geldi; teknik resim no, revizyon ve müşteri kodu kaynak karttaki gibi, yeni kartınkini kontrol edip kaydet.')).toBeTruthy();
+    expect(await screen.findByText('Kopya oluşturuldu; ERP kodu boş. Teknik resim no ve revizyon aynı kalırsa kayıtta mükerrer uyarısı çıkar.')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Form, ölçü, tolerans' })).toBeTruthy();
   });
 

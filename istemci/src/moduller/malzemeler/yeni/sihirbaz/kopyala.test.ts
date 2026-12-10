@@ -31,7 +31,7 @@ describe('4364 kopyala', () => {
     expect(a.taslak.com.kod).toBe('');
     expect(a.taslak.dims).toEqual({ d: 50, l: 1000 });
     expect(a.taslak.grade).toBe('C45');
-    expect(a.ileti).toMatch(/ERP kodu boş geldi; teknik resim no, revizyon ve müşteri kodu kaynak karttaki gibi/);
+    expect(a.ileti).toMatch(/ERP kodu boş\. Teknik resim no ve revizyon aynı kalırsa kayıtta mükerrer uyarısı çıkar/);
   });
 
   test('Revizyon ekle resim no ve müşteri kodunu korur, yalnız revizyon boşalır', () => {

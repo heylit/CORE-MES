@@ -22,7 +22,7 @@ test('kart başlığında Kopyala görünür, başlık taşmaz; kopya sihirbazı
   }
   expect((await tasmaOlc(page)).belge, 'yatay taşma').toBeLessThanOrEqual(0);
   await kopyala.click();
-  await expect(page.getByText(/Kopya oluşturuldu\. ERP kodu boş geldi/)).toHaveCount(1);
+  await expect(page.getByText(/Kopya oluşturuldu; ERP kodu boş\./)).toHaveCount(1);
   await expect(page).toHaveURL(/\/malzemeler\/yeni/);
   expect(ag.hatalar).toEqual([]);
 });
