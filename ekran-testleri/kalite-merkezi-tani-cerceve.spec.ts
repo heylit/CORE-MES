@@ -3,7 +3,8 @@ import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 4342: çerçeveli yazılar. Kutulu temel ölçü referans gibi seçilmemiş gelir; altıgen sınıf işareti ölçü sayılmaz, yanındaki ölçüye "Sınıf"
 // notu olur; "(2 YERDE)" ölçü değildir. Resim testte üretilen sentetik PDF'tir (ORN- yazılar, çerçeveler çizgi).
-function sentetikPdf(ek: readonly [number, number, number, string][] = []): Buffer {
+// yorumlar: serbest metin yorumu (FreeText) kutusu ve metni (4346); sayfa metin katmanında yoktur.
+function sentetikPdf(ek: readonly [number, number, number, string][] = [], yorumlar: readonly [readonly number[], string][] = []): Buffer {
   // En az 8 yazı: daha azında okuyucu metin katmanını yok sayıp görüntüden (OCR) okur.
   const yazilar: [number, number, number, string][] = [...ek,
     [620, 60, 9, 'MALZEME: ORN-AL6061'], [620, 45, 9, 'ORN-PRC-0002 REV A'], [620, 30, 9, 'OLCEK 2:1'], [60, 80, 8, 'NOTLAR'],
@@ -17,9 +18,10 @@ function sentetikPdf(ek: readonly [number, number, number, string][] = []): Buff
     ...yazilar.map(([x, y, b, t]) => `BT /F1 ${String(b)} Tf ${String(x)} ${String(y)} Td (${kac(t)}) Tj ET`)].join('\n'), 'latin1');
   const nesneler = [
     Buffer.from('<</Type/Catalog/Pages 2 0 R>>'), Buffer.from('<</Type/Pages/Kids[3 0 R]/Count 1>>'),
-    Buffer.from('<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>'),
+    Buffer.from(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 842 595]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R${yorumlar.length ? `/Annots[${yorumlar.map((_, i) => `${String(6 + i)} 0 R`).join(' ')}]` : ''}>>`),
     Buffer.from('<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>'),
     Buffer.concat([Buffer.from(`<</Length ${String(akis.length)}>>stream\n`), akis, Buffer.from('\nendstream')]),
+    ...yorumlar.map(([r, t]) => Buffer.from(`<</Type/Annot/Subtype/FreeText/Rect[${r.join(' ')}]/Contents(${kac(t)})/DA(/Helv 10 Tf 0 g)/F 4>>`, 'latin1')),
   ];
   const parcalar: Buffer[] = [Buffer.from('%PDF-1.4\n')];
   const yerler: number[] = [];
@@ -33,7 +35,7 @@ function sentetikPdf(ek: readonly [number, number, number, string][] = []): Buff
   return Buffer.concat(parcalar);
 }
 
-async function sahte(page: Page, ek: readonly [number, number, number, string][] = []): Promise<void> {
+async function sahte(page: Page, ek: readonly [number, number, number, string][] = [], yorumlar: readonly [readonly number[], string][] = []): Promise<void> {
   const resim = {
     id: 1, malzemeNo: 900001, tur: 'resim', merkezBelgeId: 11, ozet: 'c'.repeat(64), ad: 'ORN- çerçeveli resim', revizyon: 'A', aktif: true, surum: 1,
     eklendi: '2026-12-01T08:00:00.000Z', gruplarSurum: 1, karakteristikSurum: 1, kontrolAsamasi: 'on_seri', kontrolTablosuSurum: 1,
@@ -42,7 +44,7 @@ async function sahte(page: Page, ek: readonly [number, number, number, string][]
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: { pfmea: null, bagli: false } }));
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: 'ORN-PRC-0002', ad: 'Deneme kapak', aktif: true }] } }));
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: { resimler: [resim], alinmamis: 0, operasyonlar: [], numunePlanlari: [] } }));
-  await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: sentetikPdf(ek), contentType: 'application/pdf' }));
+  await page.route('**/api/kalite-merkezi/studyo/resimler/1/dosya*', (r) => r.fulfill({ body: sentetikPdf(ek, yorumlar), contentType: 'application/pdf' }));
   await page.route('**/api/kalite-merkezi/msa?*', (r) => r.fulfill({ json: { calismalar: [], esikler: { yeterli: 10, sinir: 30, ndcEnAz: 5 } } }));
   await page.route('**/api/kalite-merkezi/yeterlilik?*', (r) => r.fulfill({ json: { balonlar: [], esikler: { ppkEnAz: 1.67, enAzOlcum: 25 } } }));
 }
@@ -133,6 +135,23 @@ test('not maddeleri devam satırlarıyla tek öğe olur, içindeki ölçü ayrı
   const alan = await oneriler.locator('.tc-ay5-olcumler').boundingBox(), not2 = await oneriler.getByText(/^Not 2 ·/).boundingBox();
   expect(alan && not2 ? alan.y + alan.height - not2.y : -1, 'ikinci maddenin başı görünür').toBeGreaterThan(10);
   await page.screenshot({ path: bilgi.outputPath('not-maddeleri-130.png') });
+  expect(ag.hatalar).toEqual([]);
+  expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
+});
+
+// 4346: resme sonradan yazılan serbest metin yorumu (ölçü düzeltmesi) metin katmanında yoktur; yorum katmanından okunur, öneri olur.
+// Yazısı seçilebilir PDF'te görüntüden okuma uyarısı çıkmaz.
+test('PDF yorumundaki ölçü önerilir; yazısı seçilebilen PDF\'te görüntü uyarısı yok', async ({ page, ac, ag }, bilgi) => {
+  await sahte(page, [], [[[560, 180, 660, 200], '38 ±0.2']]);
+  await ac('/kalite-merkezi/resimler?parca=900001');
+  const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
+  await expect(oneriler).toBeVisible({ timeout: 20_000 });
+  const goster = oneriler.getByRole('button', { name: 'Göster' });
+  if (await goster.count()) await goster.first().click();
+  await expect(oneriler.locator('.tc-ay5-mono').getByText('38', { exact: true })).toHaveCount(1);
+  await expect(oneriler.getByText(/^PDF metninden okundu$/i)).toBeVisible();
+  await expect(oneriler.getByRole('note')).toHaveCount(0);
+  await page.screenshot({ path: bilgi.outputPath('yorum-olcusu.png') });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });

@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { egriYaziliPdf, type EgriYazi } from './egri-yazi.ts';
-import { expect, test } from './ortak.ts';
+import { expect, test, YAZI_130 } from './ortak.ts';
 
 // 4346: yazıları eğriye çevrilmiş resim. Metin katmanı yoktur, okuma OCR'dandır; küçük yazıda OCR ondalık noktayı atlar ("1.5" yerine
 // "15", "(1.5)" yerine "(5)"). Aynı harf sayfanın her yerinde aynı şekil olduğundan OCR'ın doğru okuduğu sözcüklerden harf şekilleri
@@ -18,7 +18,8 @@ async function sahte(page: Page): Promise<void> {
     balonlar: [], gruplar: [],
   };
   // Yazı boyu 4.55 pt (em'in 450'de biri): OCR'ın noktayı atladığı küçük yazı.
-  const pdf = egriYaziliPdf(YAZILAR, ['40 20 762 555 re S'], 45);
+  // Resme sonradan yazılmış serbest metin yorumu: yorum katmanından okunur, görüntüden ikinci kez okunmaz.
+  const pdf = egriYaziliPdf(YAZILAR, ['40 20 762 555 re S'], 45, [[[560, 525, 680, 545], '27 ±0.2']]);
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001/pfmea', (r) => r.fulfill({ json: { pfmea: null, bagli: false } }));
   await page.route('**/api/kalite-merkezi/parca-kaynaklari*', (r) => r.fulfill({ json: { parcalar: [{ malzemeNo: 900001, kod: 'ORN-PRC-0004', ad: 'Deneme pim', aktif: true }] } }));
   await page.route('**/api/kalite-merkezi/studyo/parcalar/900001', (r) => r.fulfill({ json: { resimler: [resim], alinmamis: 0, operasyonlar: [], numunePlanlari: [] } }));
@@ -34,7 +35,10 @@ test('eğriye çevrilmiş küçük yazıda OCR\'ın atladığı ondalık nokta h
   await ac('/kalite-merkezi/resimler?parca=900001');
   const oneriler = page.getByRole('dialog', { name: 'Ölçü önerileri' });
   await expect(oneriler).toBeVisible({ timeout: 90_000 });
-  await expect(oneriler.getByText('GÖRÜNTÜDEN OKUNDU (OCR)')).toBeVisible();
+  // 4346 D2: kaynak etiketi yerine gizlenmeyen uyarı; kullanıcı yazısı seçilebilen PDF isteyebilir.
+  const uyari = oneriler.getByRole('note');
+  await expect(uyari).toHaveText(/yazılar resim halinde; okuma görüntüden yapıldı, hatalı olabilir\. Yazısı seçilebilen PDF isteyin\./);
+  await expect(oneriler.getByText(/^Görüntüden okundu/i)).toHaveCount(0);
   const goster = oneriler.getByRole('button', { name: 'Göster' });
   if (await goster.count()) await goster.first().click();
   const kac = async (...l: string[]) => {
@@ -47,8 +51,24 @@ test('eğriye çevrilmiş küçük yazıda OCR\'ın atladığı ondalık nokta h
   expect(await kac('1.5', '(1.5)'), '1.5 ve (1.5) okunur').toBeGreaterThanOrEqual(12);
   expect(await kac('0.5', '(0.5)'), '0.5 ve (0.5) okunur').toBeGreaterThanOrEqual(12);
   expect(await kac('(5)', '45', '05', '(05)'), 'noktası atlanmış okuma kalmaz').toBeLessThanOrEqual(2);
+  // Yorum ölçüsü bir kez, metin katmanından okunmuş gibi (OCR güveni yok).
+  const yorum = oneriler.locator('.tc-ay5-olcum').filter({ has: page.locator('.tc-ay5-mono').getByText('27', { exact: true }) });
+  await expect(yorum).toHaveCount(1);
+  await expect(yorum).not.toContainText('OCR %');
+  // Şekilden düzeltilen öneri tahmin olduğunu söyler (Risk n1).
+  await expect(oneriler.getByText(/harf şekliyle düzeltildi/).first()).toBeVisible();
   await oneriler.locator('.tc-ay5-mono').getByText('1.5', { exact: true }).first().scrollIntoViewIfNeeded();
   await page.screenshot({ path: bilgi.outputPath('egri-yazi.png') });
+  // Uyarı bandı en çok 3 satır (Arayüz); büyük yazıda da listenin yerini yemez.
+  const satirlar = await uyari.evaluate((e) => {
+    const m = e.querySelector('.tc-bant-govde') ?? e, st = getComputedStyle(m);
+    return m.getBoundingClientRect().height / (parseFloat(st.lineHeight) || parseFloat(st.fontSize) * 1.4);
+  });
+  expect(satirlar, 'uyarı en çok 3 satır').toBeLessThan(3.5);
+  await page.addStyleTag({ content: YAZI_130 });
+  const liste = await oneriler.locator('.tc-ay5-olcumler').boundingBox();
+  expect(liste?.height ?? 0, 'liste en az birkaç satır yer kaplar').toBeGreaterThan(120);
+  await page.screenshot({ path: bilgi.outputPath('egri-yazi-130.png') });
   expect(ag.hatalar).toEqual([]);
   expect(ag.yazmalar, 'okumak yazmaz').toEqual([]);
 });
