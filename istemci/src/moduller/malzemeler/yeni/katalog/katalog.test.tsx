@@ -389,6 +389,29 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     expect(p.getByText('Aktif çubuk', { exact: false })).toBeTruthy();
   });
 
+  test('4359: ret ayrıntısı varsa "silinemez" penceresi kullanıldığı yerleri bağlantıyla listeler; Tamam sayfaya döner', async () => {
+    const mesaj = 'Kart başka kayıtlarda kullanılıyor. Kullanıldığı yerler: 1 rota (ORN-R-1), 2 üretim emri (yetkiniz dışında). Silinemez, pasife alın.';
+    kur(YONETICI, {
+      ...kartlar(satir('m1', 1, ornekKayit('m1', 'HM-AK', 'Aktif çubuk'))),
+      'POST /malzeme-katalogu-kartlari/m1/iptal': () => json(409, { kod: 'BAGIMLI_KAYIT', mesaj, ayrinti: {
+        kullanim: [{ tur: 'rota', adet: 1, yetkisiz: false, ornekler: [{ etiket: 'ORN-R-1', yol: '/rota/ORN-R-1' }] }, { tur: 'üretim emri', adet: 2, yetkisiz: true, ornekler: [] }],
+        diger: null,
+      } }),
+    });
+    yeniEkranAc(KOK);
+    const p = within(await kartiAc('HM-AK'));
+    menudenSec('Sil');
+    fireEvent.click(within(await screen.findByRole('dialog', { name: /silinsin mi/ })).getByRole('button', { name: 'Sil' }));
+    const pencere = await screen.findByRole('dialog', { name: 'HM-AK silinemez' });
+    expect(within(pencere).getByRole('link', { name: 'ORN-R-1' }).getAttribute('href')).toBe('/rota/ORN-R-1');
+    expect(within(pencere).getByText('(yetkiniz dışında)', { exact: false })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: /silinsin mi/ })).toBeNull();
+    expect(screen.queryByText(mesaj), 'pencere varken ileti bildirimde tekrarlanmaz').toBeNull();
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Tamam' }));
+    await waitFor(() => { expect(screen.queryByRole('dialog', { name: 'HM-AK silinemez' })).toBeNull(); });
+    expect(p.getByText('Aktif çubuk', { exact: false })).toBeTruthy();
+  });
+
   test('sunucunun ret iletisi olduğu gibi gösterilir', async () => {
     kur(SORUMLU, {
       ...kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3))),

@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tansta
 import type {
   ArsivKartiCevabi, ArsivKartlariCevabi,
   FirmaSecenekleriCevabi, KatalogAyarlariCevabi, KatalogKartiKaydetCevabi, KatalogKartiRotasiCevabi, KatalogKartlariCevabi, KatalogSablonlariCevabi,
-  KatalogKartiIptalCevabi, KatalogSurumluKayitCevabi, OlcuAletiSecenekleriCevabi,
+  KartKullanimAyrintisi, KatalogKartiIptalCevabi, KatalogSurumluKayitCevabi, OlcuAletiSecenekleriCevabi,
 } from '#paylasilan/sozlesme/malzemeler.ts';
 import type { AgirlikOzetiCevabi, GeometriAnalizCevabi, GeometriHamCevabi, GeometriModelListeCevabi } from '#paylasilan/sozlesme/geometri.ts';
 import type { AltKartaBaglaGovdesi, AltKartAilesiCevabi } from '#paylasilan/sozlesme/malzeme-alt-kart.ts';
@@ -389,6 +389,22 @@ export function kayitHatasi(e: unknown): { kod: KayitHataKodu | null; ileti: str
   if (e.durum !== 400) return { kod: null, ileti };
   if (e.govde.alan === 'kayit.g.kat') return { kod: 'kategori-yok', ileti };
   return { kod: e.govde.alan === 'ozet.mukerrer_gerekcesi' ? 'gerekce-kisa' : null, ileti };
+}
+
+// 4359: silme reddinin ayrıntısı kartın nerede kullanıldığını taşır; biçimi uymazsa yalnız ileti gösterilir.
+const nesneMi = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const sayiMi = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+function kullanimAyrintisiMi(v: unknown): v is KartKullanimAyrintisi {
+  if (!nesneMi(v) || !Array.isArray(v['kullanim'])) return false;
+  const turlerUyar = v['kullanim'].every((k: unknown) => nesneMi(k) && typeof k['tur'] === 'string' && sayiMi(k['adet']) && typeof k['yetkisiz'] === 'boolean'
+    && Array.isArray(k['ornekler']) && k['ornekler'].every((o: unknown) => nesneMi(o) && typeof o['etiket'] === 'string' && (o['yol'] === null || typeof o['yol'] === 'string')));
+  const d = v['diger'];
+  return turlerUyar && (d === null || (nesneMi(d) && (d['adet'] === null || sayiMi(d['adet'])) && Array.isArray(d['moduller']) && d['moduller'].every((m: unknown) => typeof m === 'string')));
+}
+
+export function kullanimHatasi(e: unknown): KartKullanimAyrintisi | null {
+  if (!(e instanceof ApiHatasi) || e.govde.kod !== 'BAGIMLI_KAYIT') return null;
+  return kullanimAyrintisiMi(e.govde.ayrinti) ? e.govde.ayrinti : null;
 }
 
 // Arşiv (2114c): silinen kartlar ve bağları. Geri getirme ve kalıcı silme arşivi ve katalog listesini tazeler.
