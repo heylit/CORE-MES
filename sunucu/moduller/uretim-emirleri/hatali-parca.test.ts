@@ -281,10 +281,13 @@ describe('uretim-emirleri hatalı parça (1034, 1036 a, 4 a; gerçek PostgreSQL)
     await tx((db) => hataliKarariVer(db, yonetici, h2.kayitId, { karar: 'rework', not: null, ncrKimlik: null }));
     const rwId = (await adimlari(h2.hedefEmir.id))[1]!.id;
     const surum = (await ayrinti(h2.hedefEmir.id)).surum;
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET fason_turu = 'muayene' WHERE id = $1", [rwId]);
     await tx((db) => reworkAdimiYaz(db, kim('planlama_proje'), h2.hedefEmir.id, rwId, {
       ad: 'Fasonda taşlama', operasyonTipiId: tipId, kaynak: { tur: 'fason', id: firma }, ayarSuresiDk: null, birimSureDk: null, terminGun: null, surum,
     }));
     assert.equal((await o().sahip.tek<{ gun: number }>('SELECT termin_gun AS gun FROM uretim_emirleri_is_emri WHERE id = $1', [rwId]))?.gun, 7);
+    const tur = await o().sahip.tek<{ tur: string | null }>('SELECT fason_turu AS tur FROM uretim_emirleri_is_emri WHERE id = $1', [rwId]);
+    assert.equal(tur?.tur, 'muayene', '4360: rework fason adımın türünü korur');
   });
 
   test('4 a: adımdaki bütün parça hatalıysa adımlar emrin kendisine girer; red kararında rework ve tekrar kalkar', async () => {

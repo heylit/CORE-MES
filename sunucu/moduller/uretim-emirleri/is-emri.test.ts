@@ -1597,6 +1597,18 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.deepEqual([on2?.ekAciklama, on2?.bilesenler.length, on2?.kaynak], [null, 0, null], 'bileşen listesi yerine geçer');
     assert.equal((await yaz(`${id}/adim-duzenle`, { opNo: 99, ad: 'Yok', surum: await surum(id) })).govde.mesaj, IS_EMRI_YOK);
     assert.equal((await yaz(`${id}/adim-duzenle`, { opNo: 10, terminGun: 3, surum: await surum(id) })).durum, 400, 'makine adımına termin girmez');
+    // 4360: fason türü düzenleme gövdesinde yoktur; adım fasonda kaldıkça kalır, iç kaynağa dönünce boşalır.
+    const fasoncu = (await o().sahip.tek<{ id: number }>(
+      "INSERT INTO musteri_tedarikci_firma (ad, tur, olusturan_id, fason) VALUES ('Deneme Fason 4360', 'tedarikci', $1, true) RETURNING id", [yoneticiId]))!.id;
+    const turu = async () => (await o().sahip.tek<{ tur: string | null }>('SELECT fason_turu AS tur FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND op_no = 20', [id]))?.tur;
+    const fasona = await yaz(`${id}/adim-duzenle`, { opNo: 20, kaynak: { tur: 'fason', id: fasoncu }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, surum: await surum(id) });
+    assert.equal(fasona.durum, 200, JSON.stringify(fasona.govde));
+    await o().sahip.sorgu("UPDATE uretim_emirleri_is_emri SET fason_turu = 'muayene' WHERE uretim_emri_id = $1 AND op_no = 20", [id]);
+    assert.equal((await yaz(`${id}/adim-duzenle`, { opNo: 20, ad: 'Dış NDT', surum: await surum(id) })).durum, 200);
+    assert.equal(await turu(), 'muayene', 'fasonda kalan adım türünü korur');
+    const ice = await yaz(`${id}/adim-duzenle`, { opNo: 20, kaynak: { tur: 'makine', id: m }, ayarSuresiDk: '5', birimSureDk: '2', terminGun: null, surum: await surum(id) });
+    assert.equal(ice.durum, 200, JSON.stringify(ice.govde));
+    assert.equal(await turu(), null, 'iç kaynağa dönen adımın türü boşalır');
 
     // Başlamış adım değişmez.
     assert.equal((await terminal(`/${id}/baslat`)).durum, 200);
