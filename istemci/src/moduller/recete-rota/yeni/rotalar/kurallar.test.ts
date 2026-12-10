@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { beklemeYaz, birimliSure, uygunBirim } from './kurallar.ts';
 import {
   acikRevizyon, adimArkasinaTasi, adimSartnameKilidi, eklenebilirSartnameler, kapsamaUyar, adimCarpanlari, adimEkle, adimSil, adimSurukle, adimTasi, agacKur, agacUrunleri, akisKarti, bagimlilikYaz, cevrimToplami,
   degisimOrani, fasonaCevir, girdiOlur, girenTekrari, kartBirimi, islemSuresiEksik, istasyonYaz, kaydetGovdesi, kartBasligi, katalogdanFarkli, malzemeAra, malzemeMaliyeti, ortalamaGunSaati,
@@ -649,5 +650,32 @@ describe('çevrimde parça ve makine çevrimi', () => {
     expect(g[0]).toMatchObject({ cevrimdeParca: 4 });
     expect(g[1]).not.toHaveProperty('cevrimdeParca');
     expect(g[2]).toMatchObject({ cevrimdeParca: 1 });
+  });
+});
+
+// 4366 a: süre dakika saklanır; birim yalnız gösterimdir. Bekleme adetten bağımsızdır, boş ya da sıfır bekleme yok demektir.
+describe('4366 süre birimi ve bekleme', () => {
+  const opBul = (id: string) => (id === '21' ? op('21') : undefined);
+  it('uygun birim yalnız tam bölünürse büyür; izinli olmayan birim seçilmez', () => {
+    expect(uygunBirim(1440, ['dk', 'sa', 'gun'])).toBe('gun');
+    expect(uygunBirim(1440, ['dk', 'sa'])).toBe('sa');
+    expect(uygunBirim(90, ['dk', 'sa', 'gun'])).toBe('dk');
+    expect(uygunBirim(360, ['dk', 'sa', 'gun'])).toBe('sa');
+    expect(uygunBirim(null, ['dk', 'sa'])).toBe('dk');
+    expect(uygunBirim(0, ['dk', 'sa'])).toBe('dk');
+    expect([birimliSure(2880), birimliSure(360), birimliSure(45), birimliSure(2.5)]).toEqual(['2 gün', '6 sa', '45 dk', '2,5 dk']);
+  });
+  it('beklemeYaz: sıfır ve boş bekleme yok olur; değer olduğu gibi kalır', () => {
+    expect(beklemeYaz(adim('a', 10), 0).beklemeDk).toBeNull();
+    expect(beklemeYaz(adim('a', 10, { beklemeDk: 30 }), null).beklemeDk).toBeNull();
+    expect(beklemeYaz(adim('a', 10), 4320).beklemeDk).toBe(4320);
+  });
+  it('kaydet gövdesi beklemeyi taşır, fasonda da; taşımayan taslakta alan gitmez (sunucu korur)', () => {
+    const g = kaydetGovdesi([adim('a', 10, { beklemeDk: 360 }), adim('b', 20), adim('c', 30, { stationId: null, fasonId: '7', beklemeDk: null }),
+      adim('d', 40, { stationId: null, fasonId: '7', beklemeDk: 1440 })], [10, 20, 30, 40], opBul);
+    expect(g[0]).toMatchObject({ beklemeDk: 360 });
+    expect(g[1]).not.toHaveProperty('beklemeDk');
+    expect(g[2]).toMatchObject({ beklemeDk: null });
+    expect(g[3]).toMatchObject({ beklemeDk: 1440 });
   });
 });

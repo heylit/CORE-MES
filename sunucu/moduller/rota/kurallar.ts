@@ -916,6 +916,7 @@ export interface FarkAdimi {
   devirAdedi: number | null;
   firePayiYuzde: string;
   cevrimdeParca?: number;
+  beklemeDk?: string | number | null;
   bilesenler: readonly { ad: string; miktar: string }[];
 }
 
@@ -951,6 +952,7 @@ export function revizyonFarki(eski: readonly FarkAdimi[], yeni: readonly FarkAdi
     alan('devir adedi', e.devirAdedi, y.devirAdedi);
     alan('fire payı', e.firePayiYuzde, y.firePayiYuzde);
     alan('çevrimde parça', e.cevrimdeParca ?? 1, y.cevrimdeParca ?? 1);
+    alan('bekleme (dk)', e.beklemeDk == null ? null : Number(e.beklemeDk), y.beklemeDk == null ? null : Number(y.beklemeDk));
     const bm = (l: readonly { ad: string; miktar: string }[]) => l.map((b) => `${b.ad} x ${b.miktar}`).sort().join(', ');
     alan('bileşenler', bm(e.bilesenler) || null, bm(y.bilesenler) || null);
   }

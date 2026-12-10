@@ -201,6 +201,8 @@ export const durumRotaAdimiSemasi = z.object({
   kontrolDisi: z.boolean().optional(),
   // 4360: fason türü (dış üretim ya da dış muayene); yalnız fasonda anlamlı. Taşımayan taslakta sunucu kayıtlı seçimi korur.
   fasonTuru: z.enum(FASON_TURLERI).nullable().optional(),
+  // 4366: adım bittikten sonra ardılın beklediği, adetten bağımsız süre (dk; kuruma, yaşlandırma). Tezgâhı tutmaz, takvim saatiyle akar.
+  beklemeDk: sayiAlani.optional(),
   // Çok dallı rota (1248 a): dal (boş: ana hat) ve birleştirme adımında birleşen dallar. Yerel taslak adım taşımazsa ana hat sayılır.
   dal: z.string().nullable().optional(),
   birlesen: z.array(z.string()).optional(),
