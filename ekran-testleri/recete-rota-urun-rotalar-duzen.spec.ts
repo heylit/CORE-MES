@@ -103,7 +103,17 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
   await izgara.scrollIntoViewIfNeeded();
   for (const alan of await izgara.locator('label.tc-rr1-alan').all()) {
     const a = await kutu(alan);
-    expect((await kutu(alan.locator('input'))).width).toBeGreaterThanOrEqual(a.width - 1);
+    const kutuIc = await kutu(alan.locator('input'));
+    const birim = alan.locator('.tc-rr1-birim');
+    if (await birim.count()) {
+      // 4366: sure alaninda kutu ve birim secici birlikte alani doldurur: kutu sola, secici saga yaslanir; kutu seciciden dar kalmaz.
+      const b = await kutu(birim);
+      expect(kutuIc.x).toBeLessThanOrEqual(a.x + 1);
+      expect(b.x + b.width).toBeGreaterThanOrEqual(a.x + a.width - 1);
+      expect(kutuIc.width).toBeGreaterThanOrEqual(b.width);
+    } else {
+      expect(kutuIc.width).toBeGreaterThanOrEqual(a.width - 1);
+    }
   }
   await expect(izgara.getByLabel('Çevrimde parça')).toBeVisible();
   // Nerede yapilir dugmeleri yanindaki secim kutulariyla ayni boyda (telefonda dokunma boyu).

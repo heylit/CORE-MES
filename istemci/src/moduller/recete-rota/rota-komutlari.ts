@@ -100,6 +100,8 @@ function adim(a: Nesne): Nesne {
     ...(a['birlesen'] === undefined ? {} : { birlesen: dallar(a['birlesen']) }),
     ...(a['adetCarpani'] === undefined ? {} : { adetCarpani: tamSayiVeyaBos(a['adetCarpani'], 'adet çarpanı') }),
     ...(a['cevrimdeParca'] === undefined ? {} : { cevrimdeParca: tamSayi(a['cevrimdeParca'], 'çevrimde parça') }),
+    // 4366 a: beklemeyi taşımayan adımda alan gönderilmez (sunucu korur); boş ya da sıfır bekleme yok demektir.
+    ...(a['beklemeDk'] === undefined ? {} : { beklemeDk: sayiVeyaBos(a['beklemeDk'], 'bekleme') || null }),
     ...(a['ciktiMalzemeId'] === undefined ? {} : { ciktiMalzemeId: tamSayiVeyaBos(a['ciktiMalzemeId'], 'adım çıktısı') }),
     // 4248 R: yeri taşımayan adımda alan gönderilmez: sunucu kayıtlı yeri korur.
     ...(a['girisKonumId'] === undefined ? {} : { girisKonumId: tamSayiVeyaBos(a['girisKonumId'], 'giriş yeri') }),

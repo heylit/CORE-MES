@@ -8,7 +8,7 @@ import {
   seritKomsusu, seritteKaydir, adimBirlesen, adimCarpani, adimDali, adimGuncelle, adimOnculleri, adimSil, adimSurukle, akisKarti, bagimlilikYaz, BAGIMLILIK_SIRASI, birlesebilenDallar, birlesenYaz,
   adetBirimiMi, cevrimdeParca, cevrimdeParcaYaz, CEVRIMDE_PARCA_EN_COK, makineCevrimi, makineCevrimiYaz, cevrimToplami, DAL_HARFLERI, dalBilgileri, dalCarpaniYaz, dalEtiketi, dalYaz, kollariBirlestir, serbestDal, degisimOrani, fasonaCevir, fasonMu,
   girenTekrarIletisi, girenTekrari, hazirlikBolumu, hazirlikYaz, istasyonYaz, kartBasligi, katalogaDon, katalogdanFarkli, kucuk, malzemeMaliyetiSonucu, operasyonYaz, rotaEksikleri,
-  disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
+  beklemeYaz, birimliSure, disKontroleCevir, disKontrolMu, sirali, statuNo, sureYaz, tasinanMalzeme, tuketilenAdimlar, TUR_ADI, turKisa,
   type Adim, type Malzeme,
 } from './kurallar.ts';
 import { AdimSartnameleri } from './AdimSartnameleri.tsx';
@@ -16,7 +16,7 @@ import { AdimEkipmani, useAdimEkipmanSayisi } from './AdimEkipmani.tsx';
 import { AdimTalimati } from './AdimTalimati.tsx';
 import { IlkParcaSatiri, ilkParcaOzeti, useIlkParcaDurumu } from './IlkParcaKaynagi.tsx';
 import { HamOnerisi } from './HamOnerisi.tsx';
-import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, type RotaEkrani, type Secim, SURE_EN_COK, useAdimSekmesi } from './ortak.tsx';
+import { AdimSekmeleri, BAG_ADI, Bolme, AramaliSecimAlani, operasyonSecenekleri, SayiAlani, SecimAlani, SureAlani, type RotaEkrani, type Secim, SURE_EN_COK, useAdimSekmesi } from './ortak.tsx';
 import { useRevizyonSartnameleri, useTalimatlar } from '../sartnameler/veri.ts';
 import { HizliEkle, MalzemeListesi } from './MalzemeSecici.tsx';
 import { AdimCiktisi } from './AdimCiktisi.tsx';
@@ -421,35 +421,42 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
               <small className="tc-rr1-ipucu">Varsayılan: üretim akışında Nereden ve Nereye bu yerle dolar. Boşsa giriş önceki adımın istasyonu, çıkış bu adımın istasyonudur.</small>
             </div>
             </div>
-            <span className="tc-rr1-lbl">Süreler (dk)</span>
-            {/* Hazırlık bölümü (1310 a): toplam hazırlık = hazırlık + ayar; ayar süresi yalnız "Ayarcı gerekir" işaretliyken girilir. */}
+            <span className="tc-rr1-lbl">Süreler</span>
+            {/* Hazırlık bölümü (1310 a): toplam hazırlık = hazırlık + ayar; ayar süresi yalnız "Ayarcı gerekir" işaretliyken girilir.
+                4366: her süre dakika saklanır, birim yalnız gösterimdir. */}
             <div className="tc-rr1-sure4">
-              <SayiAlani etiket="Hazırlık / parti" enCok={SURE_EN_COK} deger={hb.hazirlik} kapali={!duzen} yaz={(v) => { yaz((x) => hazirlikYaz(x, { hazirlik: v }), 'Hazırlık süresi değişti'); }} />
-              <SayiAlani etiket="Ayar / parti" enCok={SURE_EN_COK} deger={hb.ayarli ? hb.ayarDk : null} kapali={!duzen || !hb.ayarli} yerTutucu={hb.ayarli ? undefined : 'yok'}
+              <SureAlani etiket="Hazırlık / parti" dk={hb.hazirlik} kapali={!duzen} yaz={(v) => { yaz((x) => hazirlikYaz(x, { hazirlik: v }), 'Hazırlık süresi değişti'); }} />
+              <SureAlani etiket="Ayar / parti" dk={hb.ayarli ? hb.ayarDk : null} kapali={!duzen || !hb.ayarli} yerTutucu={hb.ayarli ? undefined : 'yok'}
                 yaz={(v) => { yaz((x) => hazirlikYaz(x, { ayarDk: v }), 'Ayar süresi değişti'); }} />
-              <SayiAlani etiket={`İşlem / ${birim || 'adet'}`} enCok={SURE_EN_COK} deger={a.proc} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'proc', v), 'İşlem süresi değişti'); }} />
-              <SayiAlani etiket={`Değişim / ${birim || 'adet'}`} enCok={SURE_EN_COK} deger={a.chg} kapali={!duzen} yerTutucu="boş" yaz={(v) => { yaz((x) => sureYaz(x, 'chg', v), 'Değişim süresi değişti'); }} />
+              <SureAlani etiket={`İşlem / ${birim || 'adet'}`} dk={a.proc} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'proc', v), 'İşlem süresi değişti'); }} />
+              <SureAlani etiket={`Değişim / ${birim || 'adet'}`} dk={a.chg} kapali={!duzen} yerTutucu="boş" yaz={(v) => { yaz((x) => sureYaz(x, 'chg', v), 'Değişim süresi değişti'); }} />
             {adetBirimiMi(birim) && (
-              // Çevrimde parça (3814 a): tezgâh bir çevrimde k parça işler; işlem / adet parça başı kalır, plan değişmez.
+              // Çevrimde parça (3814 a): tezgâh bir çevrimde k parça işler. 4366: plan çevrim başına sayar (30 adet, 100'lük çevrim: bir çevrim).
               // 4353: süre alanlarıyla aynı ızgarada durur; ayrı satıra düşüp tek başına kalmaz.
               <>
                 <SayiAlani etiket="Çevrimde parça" deger={k} kapali={!duzen} tamSayi enCok={CEVRIMDE_PARCA_EN_COK} yerTutucu="1"
                   yaz={(v) => { yaz((x) => cevrimdeParcaYaz(x, v), 'Çevrimde parça değişti'); kDegistiYaz(true); }} />
                 {k > 1 && (
-                  <SayiAlani etiket="Makine çevrimi (dk)" enCok={SURE_EN_COK} deger={makineCevrimi(a)} kapali={!duzen}
+                  <SureAlani etiket="Makine çevrimi" dk={makineCevrimi(a)} kapali={!duzen}
                     yaz={(v) => { yaz((x) => makineCevrimiYaz(x, v), 'Makine çevrimi değişti'); kDegistiYaz(false); }} />
                 )}
               </>
             )}
             </div>
+            <div className="tc-rr1-sure4">
+              <SureAlani etiket="Bekleme (adımdan sonra)" dk={a.beklemeDk ?? null} kapali={!duzen} birimler={['dk', 'sa', 'gun']} yerTutucu="yok"
+                yaz={(v) => { yaz((x) => beklemeYaz(x, v), 'Bekleme süresi değişti'); }} />
+            </div>
+            <small className="tc-rr1-ipucu">Adım bitince sonraki adım bu kadar bekler (kuruma, yaşlandırma). Tezgâh boşalır; süre gece ve tatilde de akar, adetten bağımsızdır.</small>
             <p className="tc-rr1-ipucu" role="status">
-              {kDegisti && k > 1 ? `İşlem / adet ${a.proc === null ? YOK : `${sayi(a.proc)} dk`} korundu; bağlama değiştiyse makine çevrimini yeniden yazın.` : ''}
+              {kDegisti && k > 1 ? `İşlem / adet ${a.proc === null ? YOK : `${sayi(a.proc)} dk`} korundu; bir çevrimdeki parça sayısı değiştiyse makine çevrimini yeniden yazın.` : ''}
             </p>
             <IsaretKutusu etiket="Ayarcı gerekir (ayar süresi ayarcıyla planlanır)" checked={hb.ayarli} disabled={!duzen}
               onChange={(e) => { const v = e.target.checked; yaz((x) => hazirlikYaz(x, { ayarli: v }), v ? 'Ayar eklendi' : 'Ayar kaldırıldı'); }} />
             <p className="tc-rr1-ipucu tc-rr1-satirnot">
               {`Toplam hazırlık ${a.setup === null ? YOK : `${sayi(a.setup)} dk`} · parça başı süre ${sayi(cevrimToplami(a.proc, a.chg))} dk`}
-              {k > 1 && makineCevrimi(a) !== null ? ` · makine çevrimi ${sayi(makineCevrimi(a) ?? 0)} dk, ${String(k)} parça` : ''}
+              {k > 1 && makineCevrimi(a) !== null ? ` · makine çevrimi ${sayi(makineCevrimi(a) ?? 0)} dk, ${String(k)} parça; plan çevrim başına sayar` : ''}
+              {a.beklemeDk ? ` · sonra ${birimliSure(a.beklemeDk)} bekleme (tezgâh boş)` : ''}
               {(() => { const o = degisimOrani(a.proc, a.chg); return o === null ? '' : ` · değişim %${sayi(Math.round(o * 10) / 10)}`; })()}{' '}
               <button type="button" className="tc-rr1-linkbtn" onClick={() => { r.git('sureler'); }}>Süreler bölümü</button>
               {duzen && op && katalogdanFarkli(a, op) && (

@@ -26,11 +26,11 @@ describe('3814 çevrimde parça', () => {
     const bolge = await bolumAc();
     fireEvent.click(await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' }));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
-    expect(within(panel).queryByLabelText('Makine çevrimi (dk)')).toBeNull();
+    expect(within(panel).queryByLabelText('Makine çevrimi')).toBeNull();
     expect(within(panel).getByText(/parça başı süre 22 dk/)).toBeTruthy();
 
     yaz(within(panel).getByLabelText('Çevrimde parça'), '4');
-    const cevrim = await within(panel).findByLabelText('Makine çevrimi (dk)');
+    const cevrim = await within(panel).findByLabelText('Makine çevrimi');
     expect((cevrim as HTMLInputElement).value).toBe('88');
     expect(within(panel).getByRole('status').textContent).toMatch(/İşlem \/ adet 22 dk korundu/);
     yaz(cevrim, '22');
@@ -39,7 +39,7 @@ describe('3814 çevrimde parça', () => {
     expect(within(panel).getByRole('status').textContent).toBe('');
 
     yaz(within(panel).getByLabelText('Çevrimde parça'), '2');
-    await waitFor(() => { expect((within(panel).getByLabelText('Makine çevrimi (dk)') as HTMLInputElement).value).toBe('11'); });
+    await waitFor(() => { expect((within(panel).getByLabelText('Makine çevrimi') as HTMLInputElement).value).toBe('11'); });
     expect((within(panel).getByLabelText('İşlem / adet') as HTMLInputElement).value).toBe('5,5');
 
     await waitFor(() => {
@@ -71,7 +71,7 @@ describe('3814 çevrimde parça', () => {
     expect(izgara).not.toBeNull();
     expect(within(izgara as HTMLElement).getByLabelText('Çevrimde parça')).toBeTruthy();
     yaz(within(panel).getByLabelText('Çevrimde parça'), '3');
-    expect((await within(panel).findByLabelText('Makine çevrimi (dk)')).closest('.tc-rr1-sure4')).toBe(izgara);
+    expect((await within(panel).findByLabelText('Makine çevrimi')).closest('.tc-rr1-sure4')).toBe(izgara);
   }, 30000);
 
   it('4353: dış üretim adımında çevrimde parça yok; kalan süre alanları ızgarada', async () => {
