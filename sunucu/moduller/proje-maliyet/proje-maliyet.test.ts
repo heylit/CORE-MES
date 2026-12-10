@@ -637,7 +637,7 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     assert.ok(c.telafi !== null && c.telafi.plan !== null && c.plan !== null && c.telafi.plan >= telafiIsleme && c.telafi.plan < c.plan, JSON.stringify(c.telafi));
   });
 
-  test('PM-36a (4370, kullanıcı 10.12): gelir kalem adedini aşmaz; fazla adet ayrı döner (fiyat yetkisi olmayana da); telafi, rework ve iptal kaleme sayılmaz; iki proje payı oranla', async () => {
+  test('PM-36a (4370, kullanıcı 10.12): gelir kalem adedini aşmaz; fazla adet ayrı döner (fiyat yetkisi olmayana da); telafi, rework ve iptal kaleme sayılmaz; kalem en ilerideki emirden dağıtılır', async () => {
     const firmaId = (await tamam<{ firma: { id: number } }>(gonder(yonetici, '/musteri-tedarikci/firmalar/ekle', { ad: 'Deneme Müşteri 4370', tur: 'musteri' }))).firma.id;
     const taslak = await tamam<SiparisAyrintisi>(gonder(yonetici, '/siparisler/ekle', {
       firmaId, musteriSiparisNo: null, siparisTarihi: '2026-10-19', termin: '2026-11-15', kdvOrani: '20', odemeKosulu: null, aciklama: null,
@@ -665,14 +665,18 @@ describe('proje-maliyet (gerçek PostgreSQL, gerçek giriş)', () => {
     // Ters sıra: adet 9'a düşünce fazla kalkar (null), gelir 9 x 250.
     await sh.sorgu('UPDATE uretim_emri SET adet = 9 WHERE id = $1', [ilk]);
     assert.deepEqual([(await ok(a.id)).gelir, (await ok(a.id)).fazlaAdet], [2250, null]);
-    // İki proje aynı kalem: 6 + 6 -> paylar 5 + 5 (toplam = kalem); her proje kendi fazlasını görür.
+    // İki proje aynı kalem: 6 + 6 (ikisi planlı) -> önce açılan 6, sonraki 4 (toplam = kalem); fazla sonradan açılanın projesinde.
     await sh.sorgu('UPDATE uretim_emri SET adet = 6 WHERE id = $1', [ilk]);
     const bEmri = await emri((await isEmriAc(b.id, { adet: 6, siparisSatiriId: satirId })).isEmriId);
     const [ca, cb] = [await ok(a.id), await ok(b.id)];
-    assert.deepEqual([ca.gelir, cb.gelir, ca.fazlaAdet, cb.fazlaAdet], [1250, 1250, 1, 1]);
+    assert.deepEqual([ca.gelir, cb.gelir, ca.fazlaAdet, cb.fazlaAdet], [1500, 1000, null, 2]);
+    // Sonraki emir biterse önce o dolar: B 6 (1500), A 4 (1000).
+    await sh.sorgu("UPDATE uretim_emri SET durum = 'bitti', baslama = now(), bitis = now(), saglam_adet = 6 WHERE id = $1", [bEmri]);
+    const [ba, bb] = [await ok(a.id), await ok(b.id)];
+    assert.deepEqual([ba.gelir, bb.gelir, ba.fazlaAdet, bb.fazlaAdet], [1000, 1500, 2, null]);
     assert.equal((ca.gelir ?? 0) + (cb.gelir ?? 0), 2500, 'kalemin gelir toplamı kalem tutarını aşmaz');
     // İptal emir kaleme sayılmaz: B'nin emri iptal, A 6 kalem içinde.
-    await sh.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now() WHERE id = $1", [bEmri]);
+    await sh.sorgu("UPDATE uretim_emri SET durum = 'iptal', iptal = now(), bitis = NULL, saglam_adet = NULL WHERE id = $1", [bEmri]);
     assert.deepEqual([(await ok(a.id)).gelir, (await ok(a.id)).fazlaAdet], [1500, null]);
   });
 

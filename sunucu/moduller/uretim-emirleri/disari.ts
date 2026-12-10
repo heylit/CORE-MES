@@ -259,16 +259,17 @@ export async function siparisSatirlarininEmirTakvimleri(db: Db, satirIdleri: rea
   return tekil.length === 0 ? [] : satirlarinEmirTakvimleriGetir(db, tekil);
 }
 
-// 4370: satır başına kaleme bağlı adet (iptal, telafi ve rework hariç; üst kayıt 0); emirsiz satır haritada 0'dır. Proje geliri, plan payı ve
-// açılış uyarısı bu tek ölçüyü okur (Risk k2).
-export async function siparisSatirlarininGelirAdetleri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, number>> {
+// 4370: satır başına kaleme bağlı emirler (iptal, telafi ve rework hariç; üst kayıt 0 adetle), kimlik sırasıyla; emirsiz satır haritada boş
+// listedir. Proje geliri ve plan payı bu tek kümeyi okur, açılış uyarısı aynı kümenin toplamını (Risk k2).
+export interface GelirEmri { emirId: number; durum: string; adet: number; baslama: string | null; bitis: string | null }
+export async function siparisSatirlarininGelirEmirleri(db: Db, satirIdleri: readonly number[]): Promise<Map<number, GelirEmri[]>> {
   const tekil = [...new Set(satirIdleri)];
-  const sonuc = new Map(tekil.map((id) => [id, 0]));
+  const sonuc = new Map<number, GelirEmri[]>(tekil.map((id) => [id, []]));
   if (tekil.length === 0) return sonuc;
-  for (const r of await satirlarinGelirAdetleriOku(db, tekil)) sonuc.set(r.satirId, Number(r.adet));
+  for (const r of await satirlarinGelirEmirleriOku(db, tekil)) sonuc.get(r.satirId)?.push({ emirId: r.emirId, durum: r.durum, adet: Number(r.adet), baslama: r.baslama, bitis: r.bitis });
   return sonuc;
 }
-import { satirlarinGelirAdetleri as satirlarinGelirAdetleriOku } from './sorgular.ts';
+import { satirlarinGelirEmirleri as satirlarinGelirEmirleriOku } from './sorgular.ts';
 
 // Plan katkı payı (1379 a): emrin bütün iş emirleri, durumu ve kaynağı ne olursa olsun (bitmiş ve fason dahil), sıra düzeniyle.
 // İş emri olmayan emir haritada yoktur.

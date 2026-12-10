@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import {
   defteriUygula, dondurulacaklar, eksikKalemler, isEmriKaydi, gecikmeCezasi, gecikmeGunu, gercekBilesenFiyatlari, gercekCiftTutarlari, bilesenTutariBilinmiyor, gostergeler, haftaBasi, haftalikBirikim, iscilikTutari, kalemKirilimi, karRiski,
-  faturaDurumu, gelirAdedi, kalemdenFazlaAdet, projeGeliri, saatTutari, sapanIsEmirleri, tahminiBitis, tamamlanmaOrani, MASRAF_IPTAL, MASRAF_KATEGORI, MASRAF_SATIN_ALMA, MASRAF_YOK, masrafSayilmaz, TABAN_EMIRSIZ, TABAN_GEREKCE, aramaKalibi, maliyetFarki, masrafReddi, tabanKarari,
+  faturaDurumu, gelirAdedi, kalemdenFazlaAdet, kalemGelirPaylari, projeGeliri, saatTutari, sapanIsEmirleri, tahminiBitis, tamamlanmaOrani, MASRAF_IPTAL, MASRAF_KATEGORI, MASRAF_SATIN_ALMA, MASRAF_YOK, masrafSayilmaz, TABAN_EMIRSIZ, TABAN_GEREKCE, aramaKalibi, maliyetFarki, masrafReddi, tabanKarari,
 } from './kurallar.ts';
 import type { FaturaDurumu, GelirPayi, IsEmriGirdisi, MaliyetKaydi } from './kurallar.ts';
 import { butceTl, iscilikPlaniEksik, planTarihiEksik, beklemeFinansmani, genelGiderEksikleri, genelGiderTutari, genelGiderYukAlir, gercekTalasAdedi, gunlukFaizOrani, malzemePlani, tahminiIsEmriMaliyeti } from './kurallar.ts';
@@ -166,29 +166,43 @@ describe('proje-maliyet kuralları', () => {
     assert.equal((gelir ?? 0) + (kurFarki ?? 0), 35000);
   });
 
-  test('PM-36a (4370, kullanıcı 10.12): gelir kalem adedini aşmaz; paylar adet oranında küçülür; kalem içinde bugünkü gibi', () => {
-    const pay = (adet: number, toplam: number, miktar = 1000, o: Partial<GelirPayi> = {}): GelirPayi =>
-      ({ adet, birimFiyat: 10, kur: 1, iptal: false, fatura: null, kalem: { miktar, toplam }, ...o });
+  test('PM-36a (4370, kullanıcı 10.12): gelir kalem adedini aşmaz; kalem en ilerideki emirden dağıtılır, fazla en geridekinde; kalem içinde bugünkü gibi', () => {
+    const pay = (adet: number, kalemPayi: number | null = null, o: Partial<GelirPayi> = {}): GelirPayi =>
+      ({ adet, birimFiyat: 10, kur: 1, iptal: false, fatura: null, kalemPayi, ...o });
+    const e = (emirId: number, durum: string, adet: number) => ({ emirId, durum, adet });
     // Kalem 1000, tek emir 1200: gelir 1000 x fiyat, fazla 200.
-    assert.deepEqual(projeGeliri([pay(1200, 1200)]), { gelir: 10000, kurFarki: 0 });
-    assert.equal(kalemdenFazlaAdet([pay(1200, 1200)]), 200);
-    // 600 + 600: paylar 500 + 500, gelir 1000 x fiyat.
-    assert.deepEqual([gelirAdedi(pay(600, 1200)), gelirAdedi(pay(600, 1200))], [500, 500]);
-    assert.deepEqual(projeGeliri([pay(600, 1200), pay(600, 1200)]), { gelir: 10000, kurFarki: 0 });
+    const tek = kalemGelirPaylari(1000, [e(1, 'planli', 1200)]).get(1)!;
+    assert.deepEqual(projeGeliri([pay(1200, tek)]), { gelir: 10000, kurFarki: 0 });
+    assert.equal(kalemdenFazlaAdet([pay(1200, tek)]), 200);
+    // Onayın açtığı dokunulmamış taslak (10) ve üretilip biten emir (10), kalem 10: gelir bitende, fazla taslakta (bölünmez).
+    assert.deepEqual([...kalemGelirPaylari(10, [e(1, 'taslak', 10), e(2, 'bitti', 10)])], [[1, 0], [2, 10]]);
+    // Sıra: biten, başlamış, planlı, taslak; eşitte önce açılan. 600 + 600 planlı: 600 + 400.
+    assert.deepEqual([...kalemGelirPaylari(1000, [e(5, 'planli', 600), e(4, 'planli', 600)])], [[5, 400], [4, 600]]);
+    assert.deepEqual([...kalemGelirPaylari(10, [e(1, 'taslak', 4), e(2, 'planli', 4), e(3, 'basladi', 4), e(4, 'bitti', 4)])], [[1, 0], [2, 2], [3, 4], [4, 4]]);
+    // Risk k1: önce biten ama kimliği büyük emir payını korur; taslak sonradan üretilip bitse de kaymaz. Başlamışta önce başlayan.
+    const bit = (emirId: number, bitis: string) => ({ emirId, durum: 'bitti', adet: 10, baslama: '2026-12-01 08:00:00+03', bitis });
+    assert.deepEqual([...kalemGelirPaylari(10, [bit(1, '2026-12-09 10:00:00+03'), bit(2, '2026-12-05 10:00:00+03')])], [[1, 0], [2, 10]]);
+    const bas = (emirId: number, baslama: string) => ({ emirId, durum: 'basladi', adet: 10, baslama, bitis: null });
+    assert.deepEqual([...kalemGelirPaylari(10, [bas(1, '2026-12-09 10:00:00+03'), bas(2, '2026-12-05 10:00:00+03')])], [[1, 0], [2, 10]]);
+    // Kesirli saniye ve farklı ofset metin sırasıyla değil anla karşılaştırılır.
+    assert.deepEqual([...kalemGelirPaylari(10, [bit(1, '2026-12-05 08:00:00.5+03'), bit(2, '2026-12-05 08:00:00+03')])], [[1, 0], [2, 10]]);
+    assert.deepEqual([...kalemGelirPaylari(10, [bit(1, '2026-12-05 08:00:00+03'), bit(2, '2026-12-05 04:30:00+00')])], [[1, 0], [2, 10]]);
     // Kalem içinde: 800 bugünkü gibi; fazla yok (null, sıfır yazılmaz).
-    assert.deepEqual(projeGeliri([pay(800, 800)]), { gelir: 8000, kurFarki: 0 });
+    assert.deepEqual(projeGeliri([pay(800, kalemGelirPaylari(1000, [e(1, 'planli', 800)]).get(1)!)]), { gelir: 8000, kurFarki: 0 });
     assert.equal(kalemdenFazlaAdet([pay(800, 800)]), null);
-    // Değişmez: kalemin emirlerinin gelir adedi toplamı kalem miktarını aşmaz.
-    for (const l of [[pay(1200, 1200)], [pay(600, 1200), pay(600, 1200)], [pay(700, 1000), pay(300, 1000)]]) {
-      assert.ok(l.reduce((t, p) => t + gelirAdedi(p), 0) <= 1000 + 1e-9);
+    // Değişmez: kalemin emirlerinin gelir adedi toplamı kalem miktarını aşmaz, emir adedini de aşmaz.
+    for (const l of [[e(1, 'planli', 1200)], [e(1, 'taslak', 600), e(2, 'bitti', 600)], [e(1, 'planli', 700), e(2, 'planli', 300)]]) {
+      const m = kalemGelirPaylari(1000, l);
+      assert.ok([...m.values()].reduce((t, x) => t + x, 0) <= 1000 + 1e-9);
+      for (const x of l) assert.ok(m.get(x.emirId)! <= x.adet);
     }
-    // Faturalı döviz kalem: oran ve kur hesabı aynı, yalnız adet sınırlı (PM-38 örneği 10 -> 12 adet, kalem 10).
+    // Faturalı döviz kalem: oran ve kur hesabı aynı, yalnız adet sınırlı (PM-38 örneği 12 adet, kalem 10).
     const fatura: FaturaDurumu = { oran: 0.4, kur: 30 };
-    assert.deepEqual(projeGeliri([{ adet: 12, birimFiyat: 100, kur: 35, iptal: false, fatura, kalem: { miktar: 10, toplam: 12 } }]), { gelir: 33000, kurFarki: 2000 });
-    // Miktarı bilinmeyen kalem ve kalemsiz pay: küçültme yok (bugünkü); iptal siparişte fazla sayılmaz.
-    assert.equal(gelirAdedi(pay(1200, 1200, 0)), 1200);
-    assert.equal(gelirAdedi({ adet: 1200, kalem: null }), 1200);
-    assert.equal(kalemdenFazlaAdet([pay(1200, 1200, 1000, { iptal: true })]), null);
+    assert.deepEqual(projeGeliri([{ adet: 12, birimFiyat: 100, kur: 35, iptal: false, fatura, kalemPayi: 10 }]), { gelir: 33000, kurFarki: 2000 });
+    // Miktarı bilinmeyen kalem ve kalemsiz pay: sınır yok (bugünkü); iptal siparişte fazla sayılmaz.
+    assert.deepEqual([...kalemGelirPaylari(0, [e(1, 'planli', 1200)])], [[1, 1200]]);
+    assert.equal(gelirAdedi({ adet: 1200, kalemPayi: null }), 1200);
+    assert.equal(kalemdenFazlaAdet([pay(1200, 1000, { iptal: true })]), null);
     assert.equal(kalemdenFazlaAdet([]), null);
   });
 
