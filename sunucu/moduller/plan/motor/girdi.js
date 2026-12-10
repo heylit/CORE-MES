@@ -31,7 +31,10 @@ const KISI_TEZGAH_ONEKI = 'kisi-';
 function kisiTezgahIsleriOf(plan) {
   return Object.values((plan && plan.ops) || {}).filter(r => r && !r.fas && String(r.m).startsWith(KISI_TEZGAH_ONEKI)).map(r => r.id).sort();
 }
-const kisiTezgahKimligi = id => KISI_TEZGAH_ONEKI + id;
+/* 4300: kişinin el tezgâhı yetkin olduğu her insanlı istasyonda ayrıdır (iş o istasyonun iş merkezi ve kişinin vardiyası açıkken dizilir).
+   En küçük kimlikli istasyondaki tezgâh eski kimliği (kisi-<kişi>) taşır: kayıtlı planlar ve tek istasyonlu kişi değişmez; öteki istasyonlar
+   kisi-<kişi>-<istasyon>. Çözücü plan/girdi/kaynaklar-kurallar.ts kisiTezgahiCoz. */
+const kisiTezgahKimligi = (id, g, ilk) => KISI_TEZGAH_ONEKI + id + (g == null || g === ilk ? '' : '-' + g);
 const rotaOpNo = a => a.opNo > 0 ? a.opNo : a.seq;
 const rotaAdimlari = (st, id) => ((((st && st.routes) || {})[id] || {}).steps || []).slice().sort((p, q) => p.seq - q.seq);
 
@@ -94,15 +97,19 @@ function rrCevir(st) {
   /* 1952 (1953 a, 1954 a, 1957 a, 1959 a): insanlı istasyonun (kapasite kaynağı "insan", 1891 A b) tezgâhları kişilerdir; makineleri adıma
      aday olmaz (sunucu motorunun kuralı, plan/servis.ts kaynaklariOku). O istasyonda bugün yetkin ve vardiyası olan her aktif kişiye bir el
      tezgâhı kurulur; kimlik motorun öneki (emirler.js kisiTezgahi, plan-cozucusu.ts) ile aynıdır. Kişi birden çok insanlı istasyonda
-     yetkinse tek tezgâhı vardır, grubu en küçük kimlikli olanıdır. Tezgâh kişinin vardiyasıyla çalışır (iş merkezinin haftası değil); atama
-     yüzdesi kapasiteyi kesmez. Tezgâhın tek operatörü kişinin kendisidir: personel kısıtı açıkken kişi aynı saatte makinede olamaz. */
+     yetkinse her birinde ayrı tezgâhı vardır (4300). Tezgâh istasyonun iş merkezinin haftasında ve kişinin vardiyasında çalışır; atama
+     yüzdesi kapasiteyi kesmez. Tezgâhların tek operatörü kişinin kendisidir: personel kısıtı açıkken kişi aynı saatte makinede ya da öteki
+     el tezgâhında olamaz (kısıt kapalıyken üst üste binebilir; Kokpit uyarısı söyler, 4302). */
   const insanli = new Set((st.insanliIstasyonlar || []).filter(id => (st.stations || []).some(x => x.id === id)));
   const elGruplari = p => (p.skills || []).filter(g => insanli.has(g)).sort((x, y) => (+x - +y) || (x < y ? -1 : x > y ? 1 : 0));
   const elKisileri = (st.people || []).filter(p => p.shiftId && elGruplari(p).length > 0);
   const elKisisi = new Set(elKisileri.map(p => p.id));
-  for (const p of elKisileri) {
-    const grup = elGruplari(p)[0], ist = (st.stations || []).find(x => x.id === grup) || {};
-    const a = p.tezgahPlan || null; const y = {}, id = kisiTezgahKimligi(p.id);
+  const kisiGrubu = new Map();
+  const elTezgahi = (p, g) => kisiTezgahKimligi(p.id, g, elGruplari(p)[0]);
+  for (const p of elKisileri) for (const grup of elGruplari(p)) {
+    const ist = (st.stations || []).find(x => x.id === grup) || {};
+    const id = elTezgahi(p, grup), a = (p.tezgahPlanlari && p.tezgahPlanlari[id]) || null; const y = {};
+    kisiGrubu.set(id, grup);
     if (!a || a.id !== id) y.id = id;
     if (!a || a.ad !== p.name) y.ad = p.name;
     if (!a || a.grup !== grup) y.grup = grup;
@@ -111,20 +118,21 @@ function rrCevir(st) {
     if (!a || a.grupAd !== grupAd) y.grupAd = grupAd;
     if (!a) Object.assign(y, { ucret: rrSayi(ist.cost), ucretIst: rrSayi(ist.cost), verim: istasyonVerimi(ist), verimIst: istasyonVerimi(ist), opOran: 1 });
     if (!a || !rrEsit(a.vardiyalar, [p.shiftId])) y.vardiyalar = [p.shiftId];
-    if (a && a.hafta !== undefined) y.hafta = undefined;
+    const hafta = merkezHaftasi({ stationId: grup });
+    if (!rrEsit(a && a.hafta, hafta)) y.hafta = hafta;
     tezgahlar.push(rrKur(a, y));
   }
-  const kisiGrubu = new Map(elKisileri.map(p => [kisiTezgahKimligi(p.id), elGruplari(p)[0]]));
+  const elKisisiOf = new Map(elKisileri.map(p => [p.id, p]));
   /* 1952 (1955 a): paralel bölünen adımda insanlı istasyonun aktif ekibinin en az iki üyesinin tezgâhı varsa adaylar yalnız ekiptir;
      yoksa istasyonun bütün kişileri. Bölünmeyen adımın adayları değişmez. */
   const ekip = st.ekipUyeleri || {};
   const elAdaylari = (g, bol) => {
     const b = grupMak(g); if (!bol) return b;
-    const e = new Set((ekip[g] || []).map(id => kisiTezgahKimligi(id))), be = b.filter(id => e.has(id));
+    const e = new Set((ekip[g] || []).flatMap(id => elKisisiOf.has(id) ? [elTezgahi(elKisisiOf.get(id), g)] : [])), be = b.filter(id => e.has(id));
     return be.length >= 2 ? be : b;
   };
   const grupMak = g => insanli.has(g)
-    ? elKisileri.filter(p => elGruplari(p).includes(g)).map(p => kisiTezgahKimligi(p.id))
+    ? elKisileri.filter(p => elGruplari(p).includes(g)).map(p => elTezgahi(p, g))
     : tezgahlar.filter(m => m.grup === g && !kisiGrubu.has(m.id)).map(m => m.id);
   const urunler = [];
   /* 1473 a: ürünün rota adımı sırası (seq) -> motorun adım anahtarı (k); siparişin malzeme satırı tükettiği adımı bu anahtarla taşır */
@@ -243,7 +251,7 @@ function rrCevir(st) {
     if (!a || a.vardiya !== p.shiftId) y.vardiya = p.shiftId;
     if (!a || !rrEsit(a.gruplar || [], p.skills || [])) y.gruplar = (p.skills || []).slice();
     /* 563 c, 563 2 a: baktığı makineler ve aynı anda en çok tezgâh istasyonlardan gelir; sayfada değiştirilmez */
-    const makineler = [...(p.machines || []), ...(elKisisi.has(p.id) ? [kisiTezgahKimligi(p.id)] : [])];
+    const makineler = [...(p.machines || []), ...(elKisisi.has(p.id) ? elGruplari(p).map(g => elTezgahi(p, g)) : [])];
     if (!a || !rrEsit(a.makineler || [], makineler)) y.makineler = makineler;
     if (!a || (a.enCok ?? null) !== (p.maxMachines ?? null)) y.enCok = p.maxMachines ?? null;
     /* 2513 a: ayarcılık her okumada kişinin rolündendir; ilk kurulumda kalan eski değer ayarcı sayısını bozmasın */
@@ -413,8 +421,10 @@ function tmiKaynakIle(st, kaynak, D) {
         shiftId: (tk && tk.kisiVardiyasi[k.id]) || '', cost: maliyet('kisi', k.id), skills: k.skills.slice(), active: true,
         machines: (k.machines || []).slice(), maxMachines: k.maxMachines ?? null };
       const a = eski('personel', k.id); if (a) y.plan = a;
-      const t = eski('tezgahlar', kisiTezgahKimligi(k.id));
-      if (t) { y.tezgahPlan = t; ucretIzle(t, maliyet('istasyon', String(t.grup)), !!d.maliyet); if (istasyonlar) verimIzle(t, istasyonVerimi(istasyonlar.find(x => x.id === String(t.grup)))); }
+      /* 4300: kişinin bütün el tezgâhları (kisi-<kişi> ve kisi-<kişi>-<istasyon>) */
+      const on = kisiTezgahKimligi(k.id), tl = ((D && D.tezgahlar) || []).filter(x => String(x.id) === on || String(x.id).startsWith(on + '-')).map(x => rrKopya(x));
+      for (const t of tl) { ucretIzle(t, maliyet('istasyon', String(t.grup)), !!d.maliyet); if (istasyonlar) verimIzle(t, istasyonVerimi(istasyonlar.find(x => x.id === String(t.grup)))); }
+      if (tl.length) y.tezgahPlanlari = Object.fromEntries(tl.map(t => [String(t.id), t]));
       return y;
     });
   }
@@ -983,8 +993,36 @@ function stKur(S, ek = [], gevset = true) {
   kaynakKipiUygula(st, gevset ? kaynakKipleri(S, eskiKapali) : null);
   /* Soru 159 b: vardiyası olan ayarcı yoksa ayarcı sınırı uygulanmaz (yoksa ayarlı hiçbir adım yerleşmez); motor bunu uyarıyla söyler */
   if (!kapali.has('ayarci') && ayarciYok(D)) { GEVSEK.ayarci(st); st.ayarciYok = true; }
+  eskiKisiYerleri(st);
   for (const ev of S.olaylar || []) applyEvent(st, ev);
   return st;
+}
+/* 4300: kayıtlı çalışmada (ve taslaktan yazılan yerde) kişi yeri eski kimlikle (kisi-<kişi>) durabilir; adım kişinin başka istasyonundaysa
+   adayları kisi-<kişi>-<istasyon>'dur. Kilit, tezgâh isteği, elle bölme payı ve çalışan payı adımın adaylarındaki aynı kişinin tek tezgâhına
+   çevrilir; aday yoksa ya da birden çoksa kayıt olduğu gibi kalır (motor bugünkü gibi davranır). */
+function eskiKisiYerleri(st) {
+  const D = st.D, urun = new Map((D.urunler || []).map(u => [u.id, u])), sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
+  const eski = m => typeof m === 'string' && /^kisi-[^-]+$/.test(m);
+  const cevir = (id, m) => {
+    if (!eski(m)) return m;
+    const n = id.lastIndexOf('.'), s = sip.get(id.slice(0, n)), u = s && urun.get(s.urun), k = id.slice(n + 1);
+    const r = u && (u.rota || []).find(x => String(x.k) === k);
+    const c = r ? (r.tezgahlar || []).map(t => String(t.id)) : [];
+    if (!c.length || c.includes(m)) return m;
+    const x = c.filter(t => t.startsWith(m + '-'));
+    return x.length === 1 ? x[0] : m;
+  };
+  for (const t of [st.locks, st.pref]) for (const id in t || {}) {
+    const y = t[id];
+    if (y && typeof y === 'object') { const m = cevir(id, y.m); if (m !== y.m) t[id] = Object.assign({}, y, { m }); }
+    else if (typeof y === 'string') t[id] = cevir(id, y);
+  }
+  for (const id in st.elleBol || {}) if (Array.isArray(st.elleBol[id])) st.elleBol[id] = st.elleBol[id].map(p => p && eski(p.m) ? Object.assign({}, p, { m: cevir(id, p.m) }) : p);
+  for (const id in st.gercek || {}) {
+    const g = st.gercek[id], p = g && g.paylar; if (!p || typeof p !== 'object') continue;
+    const y = {}; for (const m in p) y[cevir(id, m)] = p[m];
+    g.paylar = y;
+  }
 }
 function ayarciYok(D) {
   const v = new Set((D.vardiyalar || []).map(x => x.id));

@@ -153,6 +153,16 @@ describe('planlama kuralları: çalışma planı ve canlı plan', () => {
     assert.deepEqual((r.deger as { plan: { ops: { x: unknown } }; locks: unknown }).plan.ops.x, { S: 5, C: 6, m: 'kisi-4' });
     assert.deepEqual((r.deger as { locks: unknown }).locks, { x: { m: 'kisi-4', S: 5 } });
   });
+  test('4300: kişinin istasyonlu tezgâhı (kisi-<kişi>-<istasyon>) kişi kaynağıdır; taslak aynı kişiyi yazarken çalışmadaki tezgâh korunur, başka kişide ilk tezgâh yazılır', () => {
+    const r0 = calismaIsleri([{ id: '5.10', m: 'kisi-4-21', S: 9, C: 10, bitti: false }, { id: '1.10', m: 'kisi-4-0', S: 9, C: 10, bitti: false }], { '5.10': 'E5|10', '1.10': 'E1|10' }, new Set(['E5|10', 'E1|10']));
+    assert.deepEqual(r0.yazilacak.map((i) => i.kaynak), [{ tur: 'kisi', id: 4 }]);
+    assert.deepEqual(r0.yazilamaz, ['E1|10']);
+    const b = '2026-10-19';
+    const yer = (k: string, id: number) => ({ k, anahtar: `${k}|10`, kaynak: { tur: 'kisi' as const, id }, baslangic: planAni(b, 5), bitis: planAni(b, 6), kilitli: true });
+    const r = taslaktanCalismaya({ D: { meta: { baslangic: b } }, plan: { ops: { x: { S: 1, C: 2, m: 'kisi-4-21' }, y: { S: 1, C: 2, m: 'kisi-4-21' } } } }, [yer('x', 4), yer('y', 9)])!;
+    const d = r.deger as { plan: { ops: Record<string, { m: string }> }; locks: Record<string, { m: string }> };
+    assert.deepEqual([d.plan.ops['x']?.m, d.locks['x']?.m, d.plan.ops['y']?.m, d.locks['y']?.m], ['kisi-4-21', 'kisi-4-21', 'kisi-9', 'kisi-9']);
+  });
 });
 
 // 2524 b: çalışmanın elle bölmesi (S.elleBol) plan taslağına parça olarak yazılır, taslaktaki elle bölme çalışmaya geri döner. Veriler uydurmadır.

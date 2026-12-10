@@ -89,14 +89,21 @@ describe('plan (gerçek PostgreSQL): el işi istasyonun takvimiyle yazılır (43
   };
   test('CE-04: eski kimlikle (kisi-<kişi>) kurulmuş plan canlıya alınırken istasyonunda sığmayan el işi toplu iletide döner, plan yeniden kurulmalı', async () => {
     const { ga } = await kur();
+    const [ilk, son] = o.durum().tamGun;
     const a = await tekAdim(ga);
     const no = is(await o.planOku(), a).emirNo;
+    // Eski plan kişinin kendi takvimiyle kurulmuştu: kişi o an GA'nın açık yarısında çalışıyormuş gibi kurulur, sonra vardiyası son yarıya döner.
+    await operatorVardiyasi(ilk!);
     const bos = await calismaOku();
-    const plan = await planKur(await calismaKaydet(bos.calisma, bos.surum));
-    assert.ok(Object.values(plan.ops).some((x) => x.m === `kisi-${String(o.durum().operatorId)}`), `el işi kişinin eski kimlikli tezgâhında: ${JSON.stringify(plan.ops)}`);
+    const kurulan = await planKur(await calismaKaydet(bos.calisma, bos.surum));
+    await operatorVardiyasi(son!);
+    // Motor el işini istasyonun tezgâhına (kisi-<kişi>-<istasyon>) koyabilir; eski kimlikli plan, kimlik eskiye çevrilerek kurulur.
+    const eskiKimlik = `kisi-${String(o.durum().operatorId)}`;
+    const ops = Object.fromEntries(Object.entries(kurulan.ops).map(([k, x]) => [k, x.m.startsWith(`${eskiKimlik}-`) ? { ...x, m: eskiKimlik } : x]));
+    assert.ok(Object.values(ops).some((x) => x.m === eskiKimlik), `el işi kişinin eski kimlikli tezgâhında: ${JSON.stringify(kurulan.ops)}`);
     const { calisma, surum } = await calismaOku();
     const dataVer = calisma.dataVer + 1;
-    const s2 = await calismaKaydet({ ...calisma, dataVer, plan: { ...plan, dataVer, kaynak: 'sifir' } }, surum);
+    const s2 = await calismaKaydet({ ...calisma, dataVer, plan: { ...kurulan, ops, dataVer, kaynak: 'sifir' } }, surum);
     const r = await o.istek(o.c.planlama, 'POST', '/plan/planlama-calismasi/canliya-al', { ad: 'Eski kimlik', calismaSurumu: s2, dortSaatGerekcesi: 'Deneme gerekçesi' });
     assert.equal(r.statusCode, 409, r.body);
     const ileti = r.json<{ mesaj: string }>().mesaj;

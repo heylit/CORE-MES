@@ -2,6 +2,7 @@ import type { Db } from '#cekirdek/db.ts';
 import { cakisma } from '#cekirdek/hata.ts';
 import { hedefMotorAyari } from './motor-ayari.ts';
 import { calismayaMotorAyari } from './motor-ayari-kurallar.ts';
+import { kisiTezgahiCoz } from './girdi/kaynaklar-kurallar.ts';
 import { planAni } from './planlama-kurallar.ts';
 import { hedef, istasyonKisiVardiyasiz, istasyonPasif, makineYok, yetkinKisiYok, NEDEN_OLCULEMEDI, sureBos, yerlesmemeNedeni, zamanNedeni, type YerlesmemeNedeni, type ZamanAdayi } from './planlanamama-kurallar.ts';
 import { cozumGirdisi, type EkAdim, type PlanBenzetimi } from './plan-girdisi.ts';
@@ -101,7 +102,7 @@ export async function coz(
       const adetler = payAdetleri(g.st, id, paylar.length);
       const parcalar = paylar.map((p, n) => ({ p, n, r: plan.ops[p] })).flatMap(({ p, n, r: x }) => {
         if (x === undefined || basarisiz.has(p) || !Number.isFinite(x.S) || !Number.isFinite(x.C) || adetler === null) return [];
-        const m = String(x.m), kisiId = m.startsWith(KISI_TEZGAHI) ? Number(m.slice(KISI_TEZGAHI.length)) : null, makineId = kisiId === null ? Number(m) : null;
+        const m = String(x.m), kisiId = kisiIdOf(m), makineId = m.startsWith(KISI_TEZGAHI) ? null : Number(m);
         if (!Number.isInteger(kisiId ?? makineId)) return [];
         return [{ no: n + 1, adet: adetler[n]!, makineId, kisiId, baslangic: planAni(g.baslangic, x.S), bitis: planAni(g.baslangic, x.C) }];
       });
@@ -113,8 +114,8 @@ export async function coz(
       parcaliYerlesimler.push({ anahtar, parcalar });
       continue;
     }
-    const kisiId = r !== undefined && String(r.m).startsWith(KISI_TEZGAHI) ? Number(String(r.m).slice(KISI_TEZGAHI.length)) : null;
-    const makineId = r === undefined || kisiId !== null ? NaN : Number(r.m);
+    const kisiId = r === undefined ? null : kisiIdOf(String(r.m));
+    const makineId = r === undefined || String(r.m).startsWith(KISI_TEZGAHI) ? NaN : Number(r.m);
     if (basarisiz.has(id) && gelmeyen.has(id.slice(0, id.lastIndexOf('.')))) { malzemeBekleyen.push(anahtar); continue; }
     if (r === undefined || basarisiz.has(id) || !(Number.isInteger(makineId) || Number.isInteger(kisiId)) || !Number.isFinite(r.S) || !Number.isFinite(r.C)) {
       yerlesmeyen.push(anahtar);
@@ -164,8 +165,9 @@ export function sanalAdimAdetleriyle<K extends { durum: unknown; ek: unknown } |
   return { ...kaynak, durum: { ...durum, adimAdetleri: { ...(durum.adimAdetleri ?? {}), ...ek } } };
 }
 
-// 1888 b: kişinin el tezgâhı motorda bu önekle durur (motor/emirler.js kisiTezgahi).
+// 1888 b: kişinin el tezgâhı motorda bu önekle durur (motor/emirler.js kisiTezgahi); 4300: kisi-<kişi>-<istasyon> da kişinindir.
 const KISI_TEZGAHI = 'kisi-';
+const kisiIdOf = (m: string): number | null => (m.startsWith(KISI_TEZGAHI) ? kisiTezgahiCoz(m)?.kisiId ?? NaN : null);
 type KisiYerlesimi = NonNullable<Awaited<ReturnType<PlanMotoruCozucusu>>['kisiYerlesimleri']>[number];
 // Motorda karşılığı olmayan kuyruk işi: adım ürünün yürürlükteki rotasında yok (983 b), emir ya da ürünü okunamadı.
 const ROTADA_YOK = yerlesmemeNedeni('rotada-yok', 'Adım ürünün yürürlükteki rotasında ya da emirlerde bulunamadı.');

@@ -2,6 +2,7 @@ import type { PlanAyari } from '#paylasilan/sozlesme/plan.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
 import { tesisGunBasi, tesisSaati } from '#paylasilan/zaman.ts';
 import type { EmirKaydi } from '../recete-rota/disari.ts';
+import { kisiTezgahiCoz } from './girdi/kaynaklar-kurallar.ts';
 
 // Planlama çalışmasının saf kuralları (658 b: planlama ve motoru plan modülündedir; Reçete ve Rota yalnız veri verir).
 
@@ -120,10 +121,13 @@ export function bitisAkisiEkle(yeni: unknown, eski: unknown, kim: string, an: nu
 // tezgâhıdır ('kisi-<id>', motor/emirler.js kisiTezgahi; B-2500-2: insanlı adım da yazılır). dokunulmaz: çalışmada biten ya da fason olan
 // anahtarlar (canlıdaki yerleri bu yazmayla değişmez).
 export interface CalismaKaynagi { tur: 'makine' | 'kisi'; id: number }
+// 4300: kişinin istasyon başına tezgâhı (kisi-<kişi>-<istasyon>) da kişidir; istasyon işin kendisinden okunur.
 export const calismaKaynagi = (m: string): CalismaKaynagi | null => {
-  const r = /^(kisi-)?(\d+)$/.exec(m);
-  const id = r ? Number(r[2]) : 0;
-  return r && id > 0 ? { tur: r[1] ? 'kisi' : 'makine', id } : null;
+  const k = kisiTezgahiCoz(m);
+  if (k !== null) return { tur: 'kisi', id: k.kisiId };
+  const r = /^(\d+)$/.exec(m);
+  const id = r ? Number(r[1]) : 0;
+  return r && id > 0 ? { tur: 'makine', id } : null;
 };
 const kaynakKodu = (k: CalismaKaynagi): string => `${k.tur}:${String(k.id)}`;
 // 2524 b: parca elle bölünen işin payıdır (1..n, adedi çalışmanın S.elleBol'undan); yoksa iş bütündür.
@@ -374,7 +378,12 @@ export interface TaslakYeri {
   k: string; anahtar: string; kaynak: CalismaKaynagi; baslangic: string; bitis: string; kilitli: boolean;
   parcalar?: readonly { adet: number; kaynak: CalismaKaynagi; motorBolmesi: boolean }[];
 }
-const calismaKimligi = (k: CalismaKaynagi): string => (k.tur === 'kisi' ? `kisi-${String(k.id)}` : String(k.id));
+// 4300: kişi aynı kalıyorsa çalışmadaki istasyonlu tezgâh (kisi-<kişi>-<istasyon>) korunur; yoksa kişinin ilk tezgâhı, motor girdisi
+// (girdi.js eskiKisiYerleri) onu adımın istasyonundaki tezgâha çevirir.
+const calismaKimligi = (k: CalismaKaynagi, onceki?: unknown): string => {
+  if (k.tur !== 'kisi') return String(k.id);
+  return typeof onceki === 'string' && kisiTezgahiCoz(onceki)?.kisiId === k.id ? onceki : `kisi-${String(k.id)}`;
+};
 export function taslaktanCalismaya(deger: unknown, yerler: readonly TaslakYeri[]): { deger: Record<string, unknown>; yazilan: number; kilitli: number; atlanan: string[] } | null {
   const S = JSON.parse(JSON.stringify(deger ?? null)) as {
     D?: { meta?: { baslangic?: unknown } }; plan?: { ops?: Record<string, Record<string, unknown>>; dataVer?: unknown } | null; locks?: Record<string, unknown>;
@@ -402,9 +411,10 @@ export function taslaktanCalismaya(deger: unknown, yerler: readonly TaslakYeri[]
     const kaydir = (a: string) => { if (typeof r[a] === 'number' && Number.isFinite(r[a])) r[a] = Math.min(C, Math.max(S0, (r[a] as number) + kay)); };
     kaydir('Su');
     kaydir('lot1');
-    Object.assign(r, { m: calismaKimligi(y.kaynak), S: S0, C });
+    const m = calismaKimligi(y.kaynak, r.m);
+    Object.assign(r, { m, S: S0, C });
     yazilan++;
-    if (y.kilitli) { locks[y.k] = { m: calismaKimligi(y.kaynak), S: S0 }; kilitli++; } else delete locks[y.k];
+    if (y.kilitli) { locks[y.k] = { m, S: S0 }; kilitli++; } else delete locks[y.k];
     // 2524 b: taslakta elle bölünen iş çalışmada elle bölünür (pay adedi ve tezgâhı); taslakta bütün olan işin çalışmadaki elle bölmesi kalkar.
     // Motorun bölmesi çalışmaya yazılmaz, motor yeniden kurar. Tek paylı kayıt (elle birleştirme) taslakta bütün iş için kalır.
     const p = y.parcalar ?? [];
