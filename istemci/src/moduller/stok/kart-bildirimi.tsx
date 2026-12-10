@@ -63,11 +63,11 @@ function useKartIletisi(): { soyle: (kartlar: readonly AcilanKart[], acildi: boo
       const on = uyari === '' ? '' : `${uyari} `;
       const sure = uyari === '' ? {} : { sure: 10_000 };
       if (giden > 0) {
-        bildir('bilgi', `${on}${ad} açıldı ve bu teslimle ${yon}; ${String(REFAKAT_KOPYA_SAYISI)} kopya yazıcıya gönderildi (${basim.yazici ?? ''}).`, sure);
+        bildir(uyari === '' ? 'bilgi' : 'uyari', `${on}${ad} açıldı ve bu teslimle ${yon}; ${String(REFAKAT_KOPYA_SAYISI)} kopya yazıcıya gönderildi (${basim.yazici ?? ''}).`, sure);
         return;
       }
-      if (acildi && basim.yazici !== null) { if (uyari !== '') bildir('bilgi', `${on}${ad} bu teslimle ${yon}.`, sure); return; }
-      bildir('bilgi', `${on}${ad} ${acildi ? 'açıldı ve ' : ''}bu teslimle ${yon}; ${basan}`,
+      if (acildi && basim.yazici !== null) { if (uyari !== '') bildir('uyari', `${on}${ad} bu teslimle ${yon}.`, sure); return; }
+      bildir(uyari === '' ? 'bilgi' : 'uyari', `${on}${ad} ${acildi ? 'açıldı ve ' : ''}bu teslimle ${yon}; ${basan}`,
         merkez && git !== null ? { eylem: { etiket: 'Etiketlere git', yap: () => { void git(`/etiket-merkezi?tur=refakat-partisi&id=${kartlar.map((k) => k.id).join(',')}`); } } } : undefined);
     },
     okunamadi: () => bildir('hata', `Refakat kartı okunamadı; ${merkez ? "kâğıdı Etiket Merkezi'nin bekleyenlerinden basın." : YETKILI_BASAR}`),

@@ -127,7 +127,8 @@ describe('Açılan kart varsayılan yazıcıya basılır (4348 A3)', () => {
     const istekler = sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
     ciz(<Gonderim />);
     fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    expect(await screen.findByText('Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; 2 kopya yazıcıya gönderildi (Depo yazıcısı).')).toBeTruthy();
+    const ileti = await screen.findByText('Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; 2 kopya yazıcıya gönderildi (Depo yazıcısı).');
+    expect(ileti.closest('.tc-bildirim')?.className).toContain('tc-bildirim-bilgi');
     await waitFor(() => expect(basimlar(istekler)).toHaveLength(1));
     expect(basimlar(istekler)[0]?.govde).toEqual({ yaziciId: 3, adet: 2, kayit: { tur: 'refakat-partisi', idler: [51] } });
     expect(screen.queryByRole('button', { name: 'Etiketlere git' })).toBeNull();
@@ -211,7 +212,9 @@ describe('Reçete dışı lotla açılan kart (4348 A1)', () => {
     sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
     ciz(<Gonderim kartlar={[{ id: 51, etiket: 'UE-000077-P1', uyari: UYARI }]} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
-    expect(await screen.findByText(`${UYARI} Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; 2 kopya yazıcıya gönderildi (Depo yazıcısı).`)).toBeTruthy();
+    const ileti = await screen.findByText(`${UYARI} Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; 2 kopya yazıcıya gönderildi (Depo yazıcısı).`);
+    // 4348 A5: uyarı turuncu tonda (pencereyle aynı); uyarısız ileti bilgi tonunda kalır.
+    expect(ileti.closest('.tc-bildirim')?.className).toContain('tc-bildirim-uyari');
   });
   it('depo teslimi: açılan listedeki uyarı kart okumasından gelen karta taşınır; yazıcı yoksa bugünkü iletinin başında', async () => {
     sunucuKur(MERKEZLI, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [KART] }) });

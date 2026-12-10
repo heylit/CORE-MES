@@ -85,7 +85,7 @@ function LotaBagla({ r, bagladi }: { r: RefakatPartisi; bagladi: (id: number) =>
   const komut = useStokKomutu((g: RefakatLotaBaglaGovdesi) => korumaliPost<RefakatLotaBaglaCevabi>(`/stok/refakat-partileri/${r.id}/lota-bagla`, g).then((c) => {
     setSonuc(c); setKod('');
     if (c.uyari === undefined) bildir('tamam', 'Lota bağlandı.');
-    else bildir('bilgi', `${c.uyari} Lota bağlandı; iz kaydedildi.`, { sure: 10_000 });
+    else bildir('uyari', `${c.uyari} Lota bağlandı; iz kaydedildi.`, { sure: 10_000 });
     bagladi(c.refakat.id); return c;
   }), null);
   return (

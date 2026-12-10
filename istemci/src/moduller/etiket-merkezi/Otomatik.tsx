@@ -129,9 +129,8 @@ function IsListesi() {
       <div className="tc-etk-serit" role="note">
         <span className="tc-etk-serit-simge" aria-hidden="true"><Rozet ton="bilgi">Bilgi</Rozet></span>
         <p className="tc-etk-not">
-          Etiketler kendiliğinden basılmaz; tek istisna refakat kartıdır: kartı açan ekran yeni kartı bu cihazdaki yazıcıya basar, yazıcı yoksa kart Basılacaklar'da bekler.
-          Aşağıdaki öteki olaylarda ilgili ekranda etiket düğmesi çıkar ya da etiket Basılacaklar'a düşer.
-          Bu cihazda türe yazıcı atanırsa düğme Etiket Merkezi'ni açmadan tek dokunuşla basar. Atanan: {atanan} iş.
+          Refakat kartı dışında etiket kendiliğinden basılmaz: kart açılınca bu cihazın yazıcısına gider, yazıcı yoksa Basılacaklar'da bekler.
+          Öteki olaylarda ekranda etiket düğmesi çıkar; bu cihazda yazıcısı atanmış {atanan} iş tek dokunuşla basılır.
         </p>
       </div>
       <div className="tc-etk-ak-ust">

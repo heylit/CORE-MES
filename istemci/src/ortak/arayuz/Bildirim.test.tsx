@@ -14,6 +14,7 @@ function Tetik({ geriAl }: { geriAl: () => void }) {
       <button type="button" onClick={() => bildir('tamam', 'Kayıt silindi', { eylem: { etiket: 'Geri al', yap: geriAl } })}>sil</button>
       <button type="button" onClick={() => bildir('hata', 'Silinemedi', { eylem: { etiket: 'Yeniden dene', yap: geriAl } })}>hata</button>
       <button type="button" onClick={() => bildir('bilgi', 'Kaydedildi')}>yalin</button>
+      <button type="button" onClick={() => bildir('uyari', 'Lot reçetede yok')}>uyari</button>
     </>
   );
 }
@@ -38,6 +39,17 @@ describe('Bildirim eylemi', () => {
     expect(screen.getByText('Kayıt silindi')).toBeTruthy();
     act(() => { vi.advanceTimersByTime(EYLEMLI_BILDIRIM_SURESI_MS - BILDIRIM_SURESI_MS); });
     expect(screen.queryByText('Kayıt silindi')).toBeNull();
+  });
+
+  it('4348 A5: uyarı tonu turuncu sınıfla çıkar, durum rolündedir ve bilgi gibi kendiliğinden kalkar', () => {
+    vi.useFakeTimers();
+    render(<BildirimSaglayici><Tetik geriAl={vi.fn()} /></BildirimSaglayici>);
+    fireEvent.click(screen.getByRole('button', { name: 'uyari' }));
+    const kutu = screen.getByRole('status');
+    expect(kutu.className).toBe('tc-bildirim tc-bildirim-uyari');
+    expect(kutu.textContent).toContain('Lot reçetede yok');
+    act(() => { vi.advanceTimersByTime(BILDIRIM_SURESI_MS); });
+    expect(screen.queryByText('Lot reçetede yok')).toBeNull();
   });
 
   it('eylemli hata bildirimi de kapatılana kadar kalır', () => {
