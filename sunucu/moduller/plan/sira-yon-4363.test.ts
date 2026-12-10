@@ -49,10 +49,10 @@ function planli(k: Kayit, w: Record<string, unknown> = {}, ek: Record<string, un
   const p = motorYukle().schedule(g.st, 'dagit', null);
   return { ...S, ...ek, w: { ...(S['w'] as object), ...w }, plan: { ops: p.ops, fail: [], J: {}, dataVer: S['dataVer'] } };
 }
-async function uygula(c: Record<string, unknown>, k: Kayit, isler: string[] | null): Promise<{ ops: Record<string, Is>; warn: { t: string; j?: string; txt: string }[]; ms: number }> {
+async function uygula(c: Record<string, unknown>, k: Kayit, isler: string[] | null, an = AN): Promise<{ ops: Record<string, Is>; warn: { t: string; j?: string; txt: string }[]; ms: number }> {
   const t0 = Date.now();
   const istek: DegerlendirmeIstegi = isler === null ? { tur: 'plan-kur' } : { tur: 'plan-uygula', isler };
-  const r = await degerlendirmeYap({ calisma: c, kayit: k, kaynak: KAYNAK, bugun: '2026-10-19', istek }, AN);
+  const r = await degerlendirmeYap({ calisma: c, kayit: k, kaynak: KAYNAK, bugun: '2026-10-19', istek }, an);
   assert.ok(r && !('hata' in r), JSON.stringify(r));
   const s: DegerlendirmeSonucu = degerlendirmeSonucu.parse(r.sonuc);
   if (s.tur !== 'plan-uygula' && s.tur !== 'plan-kur') return assert.fail(s.tur);
@@ -96,6 +96,15 @@ describe('4363: elle sıra dizmeye girer', () => {
     assert.ok(r.ms < 15_000, `${String(r.ms)} ms`);
   });
 
+  test('T9 (Test): geride kalan iş elle sırayla yeniden dizilince hiçbir iş şimdiden önce başlamaz; sıra tutulur', async () => {
+    // Şimdi 09:00: O1 (08-10) geride. Sıra O3 > O1: O3 geride işin anahtarını alır, anahtar şimdiye çekilir (geçmişte sabit kalmaz).
+    const c = planli(K3, { sira: ['O3', 'O1'] });
+    const r = await uygula(c, K3, ['*'], AN + 3_600_000);
+    assert.deepEqual(sirasi(r.ops, '100'), ['O3', 'O1', 'O2']);
+    const simdi = ilk(ops0(c), 'O1') + 1;
+    for (const x of Object.values(r.ops)) assert.ok(x.S >= simdi - 1e-6, `${x.job} ${String(x.S)} >= ${String(simdi)}`);
+  });
+
   test('T6: planı kur tezgâhı boş bekletmez; öncülü geç biten emrin sırası tutulamaz, plan nedenini söyler', async () => {
     // O9: freze 2 x 120 dk sonra torna. Sıra O9 > O1, ama O9 tornaya 4 saat sonra hazır; O1 tornada önce başlar.
     // (Değişikliği uygula kayıtlı planın sırasını izler: orada sıra kesindir, tezgâh öncülü bekler.)
@@ -123,6 +132,15 @@ describe('4363: emrin yönü geri', () => {
 
   test('T4b: adımı donuk bölgede (6 sa) olan geri emir yerinde kalır, yarım kalmaz; plan nedenini söyler', async () => {
     const c = planli(K, { dondurma: 6, yonEmir: { O3: 'geri' } });
+    const once = ilk(ops0(c), 'O3');
+    const r = await uygula(c, K, ['O3']);
+    assert.equal(ilk(r.ops, 'O3'), once);
+    assert.ok(r.warn.some((w) => w.t === 'geri' && w.txt === 'O3: dondurulmuş bölgede adımı olduğu için geriye planlanmadı'), JSON.stringify(r.warn));
+  });
+
+  test('T4c (Test): sıra ya da yön komutunun kilitsiz satırı bölgenin kilidini düşürse de donuk bölgedeki geri emir yerinde kalır, uyarı alır', async () => {
+    const satir = { id: 'ORN-k', ne: 'Emrin yönü değişti', ayrinti: '', kim: '', t: 1, isler: ['O3'], geri: [], kilitsiz: true };
+    const c = { ...planli(K, { dondurma: 6, yonEmir: { O3: 'geri' } }), bekleyen: [satir] };
     const once = ilk(ops0(c), 'O3');
     const r = await uygula(c, K, ['O3']);
     assert.equal(ilk(r.ops, 'O3'), once);
