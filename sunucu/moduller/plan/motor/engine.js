@@ -180,7 +180,9 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
    payların her biri aynı yardımcıdan geçer; iş emri hedef süresi, OEE ve maliyet doğrusal kalır. Sunucu planı (plan/kurallar.ts sureAdedi)
    aynı kuralı uygular. */
 /** @param {any} o @param {number} ad @returns {number} */
-function sureAdedi(o,ad){const k=o?Math.floor(+o.cevrimde):NaN;return k>1&&ad>0?Math.ceil(ad/k-1e-9)*k:ad;}
+/* 4367: AQL kurallı kalite adımında (o.sureOrani: D.opNumune'nin numunesi / adım adedi) süre numune başıdır: adet orana yukarı yuvarlanır,
+   sonra çevrime. Sunucu planı (plan/kurallar.ts numuneliAdet) aynı kuralı uygular. */
+function sureAdedi(o,ad){const s=o&&o.sureOrani!=null&&ad>0?Math.ceil(ad*o.sureOrani-1e-9):ad;const k=o?Math.floor(+o.cevrimde):NaN;return k>1&&s>0?Math.ceil(s/k-1e-9)*k:s;}
 /** @param {any} [devirAdedi] @param {number} [adet] @param {any} [yedekOran] @returns {number} */
 function devirPartisi(devirAdedi,adet,yedekOran){
   if(!(adet>0))return 0;
@@ -306,6 +308,7 @@ function compile(st){olcekKur(st.w);
         continue;}
       /* adımın işleyeceği adet (24 a): önceki biten adımın hurdası düşülmüş; verilmezse sipariş adedi */
       const ad0=D.opAdet&&D.opAdet[id]!=null&&isFinite(+D.opAdet[id])?+D.opAdet[id]:j.adet;
+      const nu=D.opNumune&&D.opNumune[id],so=nu&&isFinite(+nu.n)&&+nu.N>0?Math.min(1,Math.max(0,+nu.n/+nu.N)):null,os=so==null?o:{...o,sureOrani:so};
       const adaylar=o.fason?[]:(o.tezgahlar||[]).filter(t=>M[t.id]);
       /* 1952 (1956 a, 1958 a): rotada "paralel böl" adımı adayları arasında N paya bölünür; N = aday sayısı, adet / en küçük parça ve
          bölme sınırının (st.w.bolMaks) en küçüğü. Elle kilitli, çalışan
@@ -339,14 +342,14 @@ function compile(st){olcekKur(st.w);
       const c=[];
       if(o.fason){const f=fasonFirmasi(o,id);c.push((f===FASON_BELIRSIZ||f===FASON_DIS_KONTROL)&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}:{m:'@'+f,fas:1});}
       else for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar){const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
-        c.push({m:t.id,run:sureAdedi(o,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(o,tb)*cyc/mm.verim,pay:mm.pay});}
+        c.push({m:t.id,run:sureAdedi(os,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(os,tb)*cyc/mm.verim,pay:mm.pay});}
       if(o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas])c.push({m:'@'+A.fasonTalas,fas:1,opt:1});
       const lr=(st.ogren||{})[j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
       const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
       const op={id:pid,job:j.id,k:o.k,ad:o.ad,c,sig,pr:prK,aile:o.aile||'',aparat:o.aparat||null,ik,
-        program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};
-      if(ep&&gB)bolunmusPayKur(st,gB,ep,p,id,pid,c,ad0,o);
+        program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),...(so!=null?{sureOrani:so}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};
+      if(ep&&gB)bolunmusPayKur(st,gB,ep,p,id,pid,c,ad0,os);
       if(N>1)bolunen[id].push(pid);
       ops.push(op);jobs[j.id].ops.push(op);}
       if(+o.bekleme>0){const bid=j.id+'.b'+o.k;bekleme[id]=bid;

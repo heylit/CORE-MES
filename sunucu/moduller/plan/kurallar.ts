@@ -120,6 +120,15 @@ export function sureAdedi(adet: number, cevrimdeParca: number | null | undefined
   const k = cevrimdeParca == null ? 1 : Math.floor(cevrimdeParca);
   return k > 1 && adet > 0 ? Math.ceil(adet / k - 1e-9) * k : adet;
 }
+// 4367: AQL lot kuralı olan kalite adımında süre numune başıdır. Oran Kalite Merkezi'nin numunesinin adım adedine oranıdır (n / N); adedin
+// her parçasına (devir partisi, bölünmüş parça) uygulanır ve yukarı yuvarlanır. Oransız adımda adet olduğu gibi kalır. Motor aynı kuralı
+// uygular (motor/engine.js sureAdedi, D.opNumune). İş emri hedef süresi ve maliyet doğrusal kalır.
+export function numuneOrani(n: number, N: number): number | undefined {
+  return N > 0 && Number.isFinite(n) ? Math.min(1, Math.max(0, n / N)) : undefined;
+}
+export function numuneliAdet(adet: number, oran: number | undefined): number {
+  return oran === undefined || !(adet > 0) ? adet : Math.ceil(adet * oran - 1e-9);
+}
 
 // Kaynaktaki süre: verim yalnız işlemeye uygulanır, ayar verimden bağımsızdır (prototip: ayar + işleme / verim).
 // 3649: çalışan adımda hazırlık kalandır: hiç parça sayılmadıysa ya da adım durdurulup dönüldüyse ve dönüşten sonra sayım yoksa.

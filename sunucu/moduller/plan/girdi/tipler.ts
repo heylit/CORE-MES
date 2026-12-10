@@ -147,6 +147,7 @@ export interface MotorSatinAlmasi { kod: MotorKimligi; miktar: number; gelis: Du
 export interface MotorAyarlari { tasimaSaat?: number; programSaat?: number; faiSaat?: number; transferOran?: number; fasonTalas?: MotorKimligi; mesaiUcret?: number }
 export interface MotorAparati { id: string; adet: number }
 export interface MotorAyarGecisi { den: string; ye: string; dk: number }
+export interface MotorNumunesi { n: number; N: number; siddet?: string; seviye?: string; kr?: string; mj?: string; mn?: string }
 export interface MotorTedarikcisi { id: string; ortGecikmeGun?: number; sapmaGun?: number }
 
 // Motorun okuduğu üst düzey alanlar (st.D). Sayfanın yalnız kendi hesabında kullandığı ayarlar (plan dengesi, yıllık çözüm, maliyet
@@ -163,6 +164,8 @@ export interface MotorVerisi {
   siparisler: MotorSiparisi[];
   fasoncular?: MotorFasoncusu[];
   opAdet?: Record<string, number>;
+  // 4367: AQL kurallı kalite adımının numunesi (Kalite Merkezi); işlem kimliğiyle. Motor süreyi n / N oranıyla sayar.
+  opNumune?: Record<string, MotorNumunesi>;
   devamsizlik?: MotorDevamsizligi[];
   satinalma?: MotorSatinAlmasi[];
   ayarlar: MotorAyarlari;
@@ -183,7 +186,7 @@ export interface AlanKaynagi {
   // Verinin sahibi modül (klasör adı); sayfa alanında 'plan'. elle alanda önerilen sahiptir: kesin sahip 1719'un sahiplik sorusuyla belli olur.
   sahip: string;
   // Yeni yolu kuran kart (1683 b planı).
-  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366;
+  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366 | 4367;
 }
 
 // Üst düzey alanların kaynak tablosu; satisfies her MotorVerisi alanının yazılmasını zorlar (TASARIM.md 3).
@@ -198,6 +201,7 @@ export const UST_ALAN_KAYNAKLARI = {
   urunler: { kaynak: 'karma', sahip: 'rota', kart: 1717 },
   siparisler: { kaynak: 'karma', sahip: 'uretim-emirleri', kart: 1717 },
   opAdet: { kaynak: 'sunucu', sahip: 'uretim-emirleri', kart: 1717 },
+  opNumune: { kaynak: 'sunucu', sahip: 'kalite-merkezi', kart: 4367 },
   fasoncular: { kaynak: 'karma', sahip: 'musteri-tedarikci', kart: 1717 },
   malzemeler: { kaynak: 'karma', sahip: 'malzemeler', kart: 1718 },
   satinalma: { kaynak: 'karma', sahip: 'satin-alma', kart: 1718 },

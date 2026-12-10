@@ -74,6 +74,8 @@ const ek = {
   tedarikTerminleri: [{ kod: '60', termin: '2026-10-22', surum: 3, aciklama: '' }],
   malzemeFiyatlari: [{ kod: '60', alisFiyati: 80, teslimSayisi: 2, kg: null }],
   siparisBedelleri: { 1: { gelir: 15000, cezaOran: 0.5, cezaTavan: 10 }, 2: { gelir: null, cezaOran: null, cezaTavan: null } },
+  // 4367: AQL kurallı kalite adımının numunesi (Kalite Merkezi).
+  numuneAdetleri: { 'E-1|20': { n: 5, N: 18, siddet: 'Normal', seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' } },
   // 3199: ikincil kaynak (İstasyonlar) ve adımın isteği (Rota).
   ikincil: {
     kaynaklar: [{ id: '1', kart: '70', kod: 'AP-ORN-1', ad: 'Ornek fikstur', istasyon: null, adet: 1, tur: 'aparat', kisit: 'sert', kesintiler: [], omur: null, omurBirimi: null, degisimDk: null, kalanPay: null }],
