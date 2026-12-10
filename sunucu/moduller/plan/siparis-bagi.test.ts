@@ -37,17 +37,19 @@ describe('plan kaynak okuması: sipariş bağı (gerçek PostgreSQL, 3297-5 a)',
       }
       return String(id);
     });
+    // 4361: kalemin miktarı (numeric(14,3) metni) yalnız siparişi okuyana.
+    const MIKTAR = '10.000';
     const oku = (k: Kullanici) => ortam!.vt.tx((db) => siparisBaglari(db, k));
 
     const gorur = await oku(kisi(['siparisler.oku']));
-    assert.deepEqual(gorur?.[String(bir.id)], { siparis: siparisId, no: 'SS-2030-3297', musteri: 'Deneme Müşteri 3297', kalem: 1 });
-    assert.deepEqual(gorur?.[String(iki.id)], { siparis: siparisId, no: 'SS-2030-3297', musteri: 'Deneme Müşteri 3297', kalem: 2 });
+    assert.deepEqual(gorur?.[String(bir.id)], { siparis: siparisId, no: 'SS-2030-3297', musteri: 'Deneme Müşteri 3297', kalem: 1, miktar: MIKTAR });
+    assert.deepEqual(gorur?.[String(iki.id)], { siparis: siparisId, no: 'SS-2030-3297', musteri: 'Deneme Müşteri 3297', kalem: 2, miktar: MIKTAR });
     assert.equal(gorur?.[String(bagsiz.id)], undefined);
 
     // Fiyatı gören ama siparişi okuyamayan da adı görmez: ad yalnız siparisler.oku ile.
     const gormez = await oku(kisi(['siparisler.fiyat-oku']));
-    assert.deepEqual(gormez?.[String(bir.id)], { siparis: siparisId, no: null, musteri: null, kalem: null });
-    assert.deepEqual(gormez?.[String(iki.id)], { siparis: siparisId, no: null, musteri: null, kalem: null });
+    assert.deepEqual(gormez?.[String(bir.id)], { siparis: siparisId, no: null, musteri: null, kalem: null, miktar: null });
+    assert.deepEqual(gormez?.[String(iki.id)], { siparis: siparisId, no: null, musteri: null, kalem: null, miktar: null });
 
     assert.equal(await oku(kisi(['siparisler.oku'], false)), null);
   });
