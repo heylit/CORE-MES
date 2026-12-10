@@ -628,8 +628,11 @@ const anahtarSayisi = (v: unknown): string => (typeof v === 'number' && Number.i
 const varMi = (v: unknown): boolean => v !== undefined && v !== null && v !== '' && v !== 0 && v !== false && !Number.isNaN(v);
 // 4351: kimlik alanı (resim no, müşteri, seri ...) normlanınca boşsa yoktur: "-", "—", "." gibi yer tutucu anahtar kurmaz (ekranın `_dolu`'su).
 const kimlikVar = (v: unknown): boolean => varMi(v) && nm(v) !== '';
-// Yer tutucu resim noyla eski kuralda kurulmuş anahtar (ör. "MM|R||a"): kayıtta korunmaz, kart kaydedildikçe temizlenir.
-export const yerTutucuAnahtarMi = (a: string | null): boolean => a !== null && /^(MM|YM)\|R\|\|/.test(a);
+// Yer tutucu kimlikle eski kuralda kurulmuş anahtar: kayıtta korunmaz, kart kaydedildikçe temizlenir. Biçimler yukarıdaki
+// anahtarlardır, kimlik parçası boş: resim "MM|R||a", müşteri "YM|M|", ürün kodu "TM|marka|", seri "DB|marka|", plaka/şasi
+// "DB|P|" / "DB|S|". Gerçek resim no + boş revizyon ("YM|R|tr1|") kimliklidir, eşleşmez.
+const YER_TUTUCU_ANAHTAR = /^(?:(?:MM|YM)\|R\|\||(?:MM|YM)\|M\|$|(?:TM|DB)\|[^|]*\|$)/;
+export const yerTutucuAnahtarMi = (a: string | null): boolean => a !== null && YER_TUTUCU_ANAHTAR.test(a);
 export function katalogSunucuAnahtari(tur: string, kayit: Nesne): string | null | undefined {
   const g = nesneMi(kayit['g']) ? kayit['g'] : {};
   if (tur === 'hammadde') {

@@ -108,6 +108,9 @@ test('4351: yer tutucu kimlik ("-", "—", ".", boşluk) anahtar kurmaz; sırada
   assert.equal(yerTutucuAnahtarMi('YM|R||'), true);
   assert.equal(yerTutucuAnahtarMi('YM|R|tr1|a'), false);
   assert.equal(yerTutucuAnahtarMi('MM|M|m1'), false);
+  // Eski kuralın öteki yer tutucu biçimleri: müşteri, ürün kodu, seri, plaka, şasi parçası boş.
+  for (const a of ['YM|M|', 'MM|M|', 'TM|ornmarka|', 'TM||', 'DB|ornmarka|', 'DB||', 'DB|P|', 'DB|S|']) assert.equal(yerTutucuAnahtarMi(a), true, a);
+  for (const a of ['YM|R|tr1|', 'TM|ornmarka|u1', 'DB||s1', 'DB|P|34orn1', 'DB|S|s1', 'HM|metal|c45|cubuk|50||']) assert.equal(yerTutucuAnahtarMi(a), false, a);
   assert.equal(yerTutucuAnahtarMi(null), false);
 });
 
@@ -226,5 +229,15 @@ describe('B11 ve 157 a: kart kaydı sihirbazın zorunlu adımlarını ve sunucun
     const c = await kaydet('y6', { ...s.kayit, com: { ...(s.kayit['com'] as Nesne), not: 'Yalnız not' } }, s.surum, null);
     assert.equal(c.statusCode, 200, c.body);
     assert.deepEqual([(await satir('y6'))?.benzersiz_anahtar, (await satir('y6'))?.varsayilan_anahtar], [null, null]);
+    // Müşteri "-" ile kurulmuş eski "YM|M|" de düşer; gerçek müşteri koduyla yeni anahtar kurulur.
+    assert.equal((await YM('y7', { resim: '-', musteri: '-' })).statusCode, 200);
+    await vt().sorgu("UPDATE malzeme_katalog_karti SET benzersiz_anahtar = 'YM|M|', varsayilan_anahtar = 'YM|M|' WHERE kimlik = 'y7'");
+    let t = (await satir('y7'))!;
+    assert.equal((await kaydet('y7', { ...t.kayit, com: { ...(t.kayit['com'] as Nesne), not: 'Yalnız not' } }, t.surum, null)).statusCode, 200);
+    assert.deepEqual([(await satir('y7'))?.benzersiz_anahtar, (await satir('y7'))?.varsayilan_anahtar], [null, null]);
+    await vt().sorgu("UPDATE malzeme_katalog_karti SET benzersiz_anahtar = 'YM|M|', varsayilan_anahtar = 'YM|M|' WHERE kimlik = 'y7'");
+    t = (await satir('y7'))!;
+    assert.equal((await kaydet('y7', { ...t.kayit, g: { ...(t.kayit['g'] as Nesne), musteri: 'ORN-M 7' } }, t.surum, null)).statusCode, 200);
+    assert.equal((await satir('y7'))?.benzersiz_anahtar, 'YM|M|ornm7');
   });
 });
