@@ -255,6 +255,8 @@
   --sahne3b-rota: #3d8fd6; --sahne3b-kivilcim: #ff8a3a; --sahne3b-kivilcim-hale: #ffb060;
   --sahne3b-cizgi: #e0b11d; --sahne3b-bolge-kirmizi: #d8352a; --sahne3b-bolge-yesil: #2f9e5f; --sahne3b-bolge-mavi: #2b6a96;
   --sahne3b-tarama: #1d1d1b; --sahne3b-ok: #f4f4ee; --sahne3b-oda-yazi: #283038;
+  /* 4365: STEP onizlemesinde govde acik zeminde okunur (orta ton celik), keskin kenar koyu */
+  --sahne3b-onizleme-govde: #8e979f; --sahne3b-onizleme-kenar: #2b3136;
 }
 /* CNC Kurulum 3B sahnesi ve tuval dokulari: prototipin kendi koyu temasi ve fiziksel nesne renkleri, temaya gore degismez.
    Ad, sahnenin istedigi renk adidir (--cnc3d-<ad>); m- ile baslayanlar takim, tutucu, aparat ve tezgah malzemeleridir. */
