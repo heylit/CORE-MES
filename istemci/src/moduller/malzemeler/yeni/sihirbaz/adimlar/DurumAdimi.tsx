@@ -32,7 +32,7 @@ export function DurumAdimi({ anahtarlar, bolumler, haric = [] }: DurumAdimiOzell
   const standart = standartTercihi(d);
   const [ara, araYaz] = useState('');
   const [acikListe, acikListeYaz] = useState<ReadonlySet<string>>(new Set());
-  const adlar = useMemo(() => standartAdlari(b.ortam.malzemeAyari), [b.ortam.malzemeAyari]);
+  const adlar = useMemo(() => standartAdlari(b.ortam.malzemeAyari, d.grade), [b.ortam.malzemeAyari, d.grade]);
   const f = d.fam ? aileler(b)[d.fam] : undefined;
   if (!f) return <p className="tc-my-bos">Önce bir malzeme ailesi seç.</p>;
   const c = d.fam && d.cls ? f.classes[d.cls] : undefined;
@@ -239,7 +239,7 @@ function StandartBolumu({ children }: { children: ReactNode }) {
       <h4>{ik && <KatalogSimgesi yol={S.OPT_ICON[ik]} />}Standartlar</h4>
       {children}
       {durumStd && durum && <p className="tc-my-kucuk">Durum adı: <b className="tc-my-std-kod">{durumStd} · {durum}</b></p>}
-      <p className="tc-my-kucuk">Sınıf, kalite ve forma göre seçildi; form değişince elle seçmediğin standart yenisiyle değişir. Seçilenler açıklamanın sonuna yazılır.</p>
+      <p className="tc-my-kucuk">Sınıf, kalite, form ve kartın ASTM / EN seçimine göre seçildi; bunlar değişince elle seçmediğin standart yenisiyle değişir, kaldırdığın boş kalır. Seçilenler açıklamanın sonuna yazılır.</p>
     </section>
   );
 }

@@ -1,3 +1,5 @@
+import { anaNorm, standartTarafi } from '../../standart-adlari.ts';
+import type { Standart } from '../../standart-adlari.ts';
 import type { Sinif, Sozluk } from './tipler.ts';
 
 // Metal sınıflarında kimyasal kompozisyon ve mekanik dayanım standartları. Çelik, titanyum, bakır ve döküm standartları ikisini
@@ -172,10 +174,16 @@ export function mekanikStandartlari(c: Sinif | undefined, form: string | null | 
 }
 export const mekanikFormaBagli = (c: Sinif | undefined, form: string | null | undefined): boolean =>
     Boolean(form && c?.mekform && Array.isArray((c.mekform as Sozluk<unknown>)[form]));
-// Varsayılan: kalitenin ana standardı listede varsa o (eski ad yeni adıyla), yoksa listenin ilki.
-export function varsayilanStandart(l: readonly string[], kaliteStd: string | null | undefined): string {
+// Varsayılan: kalitenin ana standardı listede varsa o (eski ad yeni adıyla); yoksa kartın seçtiği standart tarafındaki (ASTM ya da EN)
+// ilk standart; o da yoksa listenin ilki.
+export function varsayilanStandart(l: readonly string[], kaliteStd: string | null | undefined, tercih: Standart | null = null): string {
     const s = kaliteStd ? yeniStandartAdi(kaliteStd.replace(/\s*\(.*\)$/, '').trim()) : '';
-    return (s && l.find(x => x === s || x.startsWith(s + '/'))) || l[0] || '';
+    return (s && l.find(x => x === s || x.startsWith(s + '/'))) || (tercih && l.find(x => standartTarafi(x) === tercih)) || l[0] || '';
+}
+// 4356: kalitenin varsayılan standardı kartın seçtiği tarafa göre: ASTM seçili kartta 17-4PH için ASTM A564, EN seçiliyse EN 10088-3.
+export function kaliteninVarsayilanStandardi(l: readonly string[], c: Sinif | undefined, kod: string | null | undefined, tercih: Standart | null): string {
+    const g = c?.grades.find(x => x.kod === kod);
+    return varsayilanStandart(l, g ? anaNorm(g, tercih) : undefined, tercih);
 }
 export const STANDART_SECENEKLERI = ['kimstd', 'mekstd'] as const;
 export const standartSecenegiMi = (k: string): boolean => (STANDART_SECENEKLERI as readonly string[]).includes(k);
