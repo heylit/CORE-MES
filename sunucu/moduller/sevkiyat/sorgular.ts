@@ -679,6 +679,25 @@ export function depoCikislari(db: Db, satisSatirIdleri: readonly number[], emirI
     [[...new Set(satisSatirIdleri)], [...new Set(emirIdleri)]],
   );
 }
+// 4370 madde 5: sevk kalemlerinin satış satırı bağları (sipariş kalemi satırla, ürün kalemi emirle). isteki: satırlara ya da emirlere bağlı,
+// kaldırılmamış, iptal edilmemiş işteki gidiş kalemleri (depodan çıkmış dahil).
+export interface SevkBagiSatiri { id: number; kaynak: string; satisSiparisSatiriId: number | null; satisTakvimId: number | null; uretimEmriId: number | null; adet: string | null }
+const SEVK_BAGI = `b.id, b.kaynak, b.satis_siparis_satiri_id AS "satisSiparisSatiriId", b.satis_takvim_id AS "satisTakvimId", b.uretim_emri_id AS "uretimEmriId",
+  b.adet::text AS adet`;
+export function sevkBaglari(db: Db, idler: readonly number[]): Promise<SevkBagiSatiri[]> {
+  if (idler.length === 0) return Promise.resolve([]);
+  return db.sorgu<SevkBagiSatiri>(`SELECT ${SEVK_BAGI} FROM sevkiyat_bekleyen b WHERE b.id = ANY($1::int[]) ORDER BY b.id`, [[...new Set(idler)]]);
+}
+export function istekiSevkBaglari(db: Db, satisSatirIdleri: readonly number[], emirIdleri: readonly number[]): Promise<SevkBagiSatiri[]> {
+  if (satisSatirIdleri.length === 0 && emirIdleri.length === 0) return Promise.resolve([]);
+  return db.sorgu<SevkBagiSatiri>(
+    `SELECT ${SEVK_BAGI} FROM sevkiyat_bekleyen b JOIN sevkiyat_isi i ON i.id = b.is_id
+      WHERE b.yon = 'gidis' AND b.kaldirildi IS NULL AND b.adet IS NOT NULL AND i.iptal_edildi IS NULL
+        AND ((b.kaynak = 'siparis' AND b.satis_siparis_satiri_id = ANY($1::int[])) OR (b.kaynak = 'urun' AND b.uretim_emri_id = ANY($2::int[])))
+      ORDER BY b.id`,
+    [[...new Set(satisSatirIdleri)], [...new Set(emirIdleri)]],
+  );
+}
 // Sipariş artık onaylı değilse ya da kalem emirsiz değilse işe girmemiş sipariş kalemleri kaldırılır; işteki kaleme dokunulmaz.
 export function siparisKalemleriniKaldir(db: Db, satirIdleri: readonly number[], kisiId: number): Promise<{ id: number }[]> {
   if (satirIdleri.length === 0) return Promise.resolve([]);
