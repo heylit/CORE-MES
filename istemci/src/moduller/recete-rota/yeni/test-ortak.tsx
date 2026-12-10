@@ -143,6 +143,8 @@ export function rrAc(adres = '/recete-rota') {
             {/* Emrin ana yeri Üretim Emirleri'dir (3039): oraya giden yönlendirme adresiyle görünür. */}
             <Route path="/uretim-emirleri/*" element={<GidilenAdres />} />
             <Route path="/taleplerim" element={<GidilenAdres />} />
+            {/* 4352: "YM kartı oluştur" Malzeme Ekle'ye adresle gider. */}
+            <Route path="/malzemeler/yeni" element={<GidilenAdres />} />
             <Route path="*" element={<p>Başka sayfa</p>} />
           </Routes>
         </MemoryRouter>

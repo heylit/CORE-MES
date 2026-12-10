@@ -467,6 +467,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
         {!son && (
           <AdimCiktisi liste={[...h.malzeme.values()]} sahip={sahip} adimlar={liste} a={a} duzen={duzen} yaz={yaz}
             statuluBaslik={kartBasligi(h.malzeme.get(tasinanMalzeme(sahip.id, liste, idx, dz.malzemeVar)), a, dz.opAdi)}
+            opAdi={dz.opAdi(a.opId)}
             rotali={(id) => (dz.durum.routeRevs ?? []).some((x) => x.itemId === id)} />
         )}
         <Bolme baslik={`Yan ürünler (${String(a.outs.length)})`}>
