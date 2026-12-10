@@ -1,3 +1,4 @@
+import { aqlMetni } from '../yeni/aql.ts';
 import type { KmBalon, KmBalonlarGovdesi, KmNumune, KmNumuneKurali, KmOlcum, KmOlcumGovdesi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { Balon, Olcum } from '../../../ortak/cizim/kurallar.ts';
 import type { YaziKutusu } from '../../../ortak/cizim/okuma.ts';
@@ -95,8 +96,10 @@ const ZAMAN_ADI: Record<KmNumuneKurali['ne'], (n: number | undefined) => string>
   sure: (n) => `${String(n ?? '')} dakikada bir`,
   vardiya: () => 'Vardiya başı',
   son: () => 'Son parça',
+  aql: () => 'AQL lot',
 };
 export function numuneKuraliMetni(k: KmNumuneKurali): string {
+  if (k.ne === 'aql' && k.aql) return `AQL lot · seviye ${k.aql.seviye} · kritik ${aqlMetni(k.aql.kr)}, majör ${aqlMetni(k.aql.mj)}, minör ${aqlMetni(k.aql.mn)}`;
   const kim = k.kim.map((x) => (x === 'kalite' ? 'Kalite' : 'Operatör')).join(' + ');
   const balon = k.balonlar === 'hepsi' ? 'tüm balonlar' : k.balonlar === 'kritik' ? 'kritik balonlar' : `balon ${k.balonlar.join(', ')}`;
   return [ZAMAN_ADI[k.ne](k.n), kim, balon, k.kapi ? 'kalite kararı bekler' : null].filter(Boolean).join(' · ');

@@ -2620,10 +2620,14 @@ export type LotSinifi = 'Kritik' | 'Majör' | 'Minör';
 // Kayıtlı karar istemciden ezilmez; paketten lot bilgisi (TMI alanları) okunur; karar sunucudan damgalanır.
 export const lotKarariKoru = (govde: unknown, onceki: unknown): unknown =>
   (kayitMi(govde) && kayitMi(alanOku(onceki, 'lotKarari')) ? { ...govde, lotKarari: alanOku(onceki, 'lotKarari') } : govde);
-export function lotPaketi(paket: unknown): { N: number; parcaNo: string; parcaAdi: string | null; istasyonKodu: string } | null {
+// 4367: `op` paketin malzemesi ve adımın OP numarasıdır (TMI alanları); terminalin lot planı aynı anahtarla opun AQL kuralını okur. Rotasız
+// eski pakette yoktur (genel AQL ayarı geçerlidir).
+export function lotPaketi(paket: unknown): { N: number; parcaNo: string; parcaAdi: string | null; istasyonKodu: string; op: { malzemeNo: number; opNo: number } | null } | null {
   const N = alanOku(paket, 'target'), parcaNo = alanOku(paket, 'partNo'), parcaAdi = alanOku(paket, 'part'), istasyon = alanOku(paket, 'machine');
   if (typeof N !== 'number' || typeof parcaNo !== 'string' || typeof istasyon !== 'string') return null;
-  return { N, parcaNo, parcaAdi: typeof parcaAdi === 'string' ? parcaAdi : null, istasyonKodu: istasyon };
+  const malzemeNo = alanOku(paket, 'malzemeNo'), opNo = alanOku(alanOku(paket, 'tmi'), 'opNo');
+  const op = Number.isSafeInteger(malzemeNo) && Number.isSafeInteger(opNo) ? { malzemeNo: malzemeNo as number, opNo: opNo as number } : null;
+  return { N, parcaNo, parcaAdi: typeof parcaAdi === 'string' ? parcaAdi : null, istasyonKodu: istasyon, op };
 }
 export const lotKarariDamgala = (govde: unknown, by: string, kayit: { no: string; karar: 'Kabul' | 'Ret'; redde?: string }): unknown =>
   ({ ...(govde as object), lotKarari: { ...(alanOku(govde, 'lotKarari') as object), by, kayit } });

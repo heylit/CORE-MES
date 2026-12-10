@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { KmNumuneKurali, KmResim, KmStudyoParcaCevabi } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import { kmAc, MUAYENECI, MUHENDIS, type SunucuSecenegi, kmIsSekmesi } from '../yeni/test-ortak.tsx';
-import { ilkParcaAcik, ilkParcaKarari, olcuSecimi, olcuYaz, planEksigi, SABLONLAR, zamanYaz } from './numune-plani.ts';
+import { ilkParcaAcik, ilkParcaKarari, olcuSecimi, olcuYaz, planEksigi, SABLONLAR, VARSAYILAN_AQL, zamanYaz } from './numune-plani.ts';
 
 // 3689-2: ilk parçanın tek kaynağı Kalite Merkezi numune planı. Uydurma deneme verisi: iki operasyonlu rota, bir grup, Op 30'da rotada olmayan eski plan.
 const ILK: KmNumuneKurali = { kimlik: 'k1', ne: 'ilk', kim: ['kalite'], balonlar: 'hepsi', kapi: true };
@@ -16,6 +16,15 @@ describe('numune planı kuralları (3689-2)', () => {
     const her = zamanYaz(ILK, 'her');
     expect(her).toEqual({ kimlik: 'k1', ne: 'her', n: 50, kim: ['kalite'], balonlar: 'hepsi' });
     expect(zamanYaz(her, 'ilk')).toEqual({ kimlik: 'k1', ne: 'ilk', kim: ['kalite'], balonlar: 'hepsi', kapi: true });
+  });
+
+  // 4367: AQL lot kuralı yalnız AQL ayarını taşır; kalite ölçer, bütün balonlar. Bir opta tek AQL kuralı olur.
+  it('AQL lot kuralına geçişte AQL ayarı genel varsayılanla gelir, başka zamana dönünce düşer; ikinci AQL kuralı kaydı kapatır', () => {
+    const aql = zamanYaz({ kimlik: 'k2', ne: 'her', n: 20, kim: ['operator'], balonlar: [1] }, 'aql');
+    expect(aql).toEqual({ kimlik: 'k2', ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql: VARSAYILAN_AQL });
+    expect(zamanYaz(aql, 'son')).toEqual({ kimlik: 'k2', ne: 'son', kim: ['kalite'], balonlar: 'hepsi' });
+    expect(planEksigi([aql])).toBeNull();
+    expect(planEksigi([aql, { ...aql, kimlik: 'k3' }])).toMatch(/tek AQL lot kuralı/);
   });
 
   it('grup seçimi kayıt anında balon numaralarına açılır; şablonlar kullanıcı metnindeki kurallardır', () => {
@@ -91,6 +100,34 @@ describe('Numune planı düzenleyicisi (3689-2, A)', () => {
     fireEvent.change(within(p).getByLabelText('1. kural ne zaman'), { target: { value: 'vardiya' } });
     fireEvent.click(within(p).getByRole('button', { name: 'Kural ekle' }));
     expect((within(p).getByRole('button', { name: 'Kaydet' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  // 4367: örnek lotta normal ve sıkılaştırılmış numune uygulamanın ISO 2859-1 tablosundan; sabit sayılar (500 adet, seviye II).
+  it('AQL lot kuralı: seviye ve sınıf AQL seçilir, örnek lotta normal ve sıkı numune görünür; kayıtta AQL ayarı gider', async () => {
+    const s = kmAc('resimler?parca=7', MUHENDIS, {}, secenek());
+    const p = await opAc(/Op 10/);
+    fireEvent.change(within(p).getByLabelText('1. kural ne zaman'), { target: { value: 'aql' } });
+    expect(within(p).getByText('Normal 50 numune · Sıkılaştırılmış 80 numune')).toBeTruthy();
+    expect(within(p).getByText(/lot numunesini ve kabul sayısını bu kuraldan alır/)).toBeTruthy();
+    fireEvent.change(within(p).getByLabelText('1. kural Majör AQL'), { target: { value: '0.65' } });
+    expect(within(p).getByText('Normal 80 numune · Sıkılaştırılmış 50 numune')).toBeTruthy();
+    fireEvent.change(within(p).getByLabelText('Örnek lot adedi'), { target: { value: '1' } });
+    expect(within(p).getByText('Lot en az 2 parça olmalı.')).toBeTruthy();
+    expect(within(within(p).getByLabelText('1. kural Kritik AQL')).getByRole('option', { name: '%100 muayene' })).toBeTruthy();
+    expect(within(within(p).getByLabelText('1. kural Majör AQL')).queryByRole('option', { name: '%100 muayene' })).toBeNull();
+    fireEvent.click(within(p).getByRole('button', { name: 'Kaydet' }));
+    await waitFor(() => {
+      expect(s.yazmalar.find((y) => y.yol.endsWith('/numune-planlari/10'))?.govde).toMatchObject({
+        surum: 2, kurallar: [{ ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql: { seviye: 'II', kr: '%100', mj: '0.65', mn: '2.5' } }],
+      });
+    });
+  });
+
+  it('salt okunur planda AQL lot kuralı seviye ve sınıf AQL\'leriyle okunur', async () => {
+    const aql: KmNumuneKurali = { kimlik: 'q', ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql: { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' } };
+    kmAc('resimler?parca=7', MUAYENECI, {}, secenek({}, parca({ numunePlanlari: [{ opNo: 10, surum: 1, kurallar: [aql] }] })));
+    const p = await opAc(/Op 10/);
+    expect(within(p).getByText('AQL lot · seviye II · kritik %100 muayene, majör 1,0, minör 2,5')).toBeTruthy();
   });
 
   it('kalite onayı olmayan planı salt okunur görür ve geçmişi açabilir', async () => {

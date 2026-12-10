@@ -7,8 +7,10 @@ export interface PaketNumuneKurali {
 }
 const ZAMAN = { ilk: 'first', her: 'every', sure: 'time', vardiya: 'shift', son: 'last' } as const;
 
+// 4367: AQL lot kuralı numune sıklığı değildir, pakete (`samp`) geçmez; terminal lot numunesini Kalite Merkezi'nin lot planından alır.
+// İstemcideki eşi (arkon/yeni/hazirlik/km-cizim.ts) aynı süzmeyi yapar.
 export function kmNumuneKurallari(plan: Pick<KmNumunePlani, 'kurallar'>): PaketNumuneKurali[] {
-  return plan.kurallar.map((k) => ({
+  return plan.kurallar.flatMap((k) => (k.ne === 'aql' ? [] : [{ ...k, ne: k.ne }])).map((k) => ({
     id: k.kimlik,
     when: ZAMAN[k.ne],
     ...(k.n === undefined ? {} : { n: k.n }),

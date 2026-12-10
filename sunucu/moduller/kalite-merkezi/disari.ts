@@ -36,6 +36,8 @@ export type { DofAcIstegi, DofDurumu, DofKaynagi } from './kurallar.ts';
 // buraya lot kabul kaydı olarak yazar. Plan uygulamanın varsayılan AQL ayarından (ya da Hazırlık'ın değiştirdiği ayardan) ve parti
 // büyüklüğünden; karar sunucuda hesaplanır. Stok yansıması çağıranındır. Yetkiyi çağıranın ucu denetler.
 export { lotKarariYaz, muayenePlaniOner } from './servis.ts';
+// 4367: opun AQL lot kuralı (numune planı); Arkon terminalin lot planını, Plan opun süresini (numune başına) buradan okur. Yetki denetlemez.
+export { aqlKurallari } from './studyo.ts';
 export type { MuayenePlaniSonucu } from './servis.ts';
 export type { AqlSinifi, LotBulunani, LotKarariIstegi, MuayeneAqlAyari, MuayenePlani } from './kurallar.ts';
 // Stüdyo (595 1 b, 597 a, 600 a): teknik resim, balon, numune planı, numune ve ölçümün sahibi Kalite Merkezi'dir. Arkon kalite

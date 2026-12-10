@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { after, before, describe, test } from 'node:test';
 import { testVeritabaniKur } from '#cekirdek/test-vt.ts';
+import { KM_AQL_DEGERLERI, KM_AQL_SEVIYELERI, kmNumuneKurali } from '#paylasilan/sozlesme/kalite-merkezi-studyo.ts';
 import type { TestVeritabani } from '#cekirdek/test-vt.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import { aqlPlani as ekranPlani, gecisDurumu, SEVIYELER } from '../../../istemci/src/moduller/kalite-merkezi/yeni/aql.ts';
@@ -9,7 +10,7 @@ import { kullaniciYukle, yoneticiOlustur } from '../kisiler/disari.ts';
 import { lotKarariYaz, muayenePlaniOner } from './disari.ts';
 import type { LotKarariIstegi } from './disari.ts';
 import {
-  AQL_DEGERLERI, AQL_NORMAL, AQL_SIKI, AQL_YUZDE_YUZ, aqlPlani, lotAnahtari, lotIstegiReddi, lotKarari, lotSikiligi, muayenePlani, siradakiLotNo, varsayilanAqlAyari,
+  AQL_DEGERLERI, AQL_NORMAL, AQL_SEVIYELERI, AQL_SIKI, AQL_YUZDE_YUZ, aqlPlani, lotAnahtari, lotIstegiReddi, lotKarari, lotSikiligi, muayenePlani, siradakiLotNo, varsayilanAqlAyari,
 } from './kurallar.ts';
 import * as sorgular from './sorgular.ts';
 
@@ -59,6 +60,17 @@ describe('Kalite Merkezi AQL planı (564 2 a, 4 a)', () => {
     assert.equal(muayenePlani(1, ayar, AQL_NORMAL), null);
     assert.equal(siradakiLotNo([{ no: 'LOT-2026-0007' }, { no: 'LOT-2025-0099' }, { no: 'x' }], 2026), 'LOT-2026-0008');
     assert.equal(siradakiLotNo([], 2026), 'LOT-2026-0001');
+  });
+
+  // 4367: numune planının AQL lot kuralı sözleşmesi sunucu tablosunun seçenekleriyle aynıdır; AQL alanları yalnız AQL kuralında.
+  test('4367 sözleşmedeki AQL seviye ve değerleri tablonunkiyle aynı; AQL ayarı yalnız AQL lot kuralında ve tam verilir', () => {
+    assert.deepEqual([...KM_AQL_SEVIYELERI], [...AQL_SEVIYELERI]);
+    assert.deepEqual([...KM_AQL_DEGERLERI], [AQL_YUZDE_YUZ, ...AQL_DEGERLERI]);
+    const k = { kimlik: 'q', ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql: { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' } };
+    assert.equal(kmNumuneKurali.safeParse(k).success, true);
+    assert.equal(kmNumuneKurali.safeParse({ ...k, aql: undefined }).success, false);
+    assert.equal(kmNumuneKurali.safeParse({ ...k, ne: 'ilk' }).success, false);
+    assert.equal(kmNumuneKurali.safeParse({ ...k, aql: { ...k.aql, mn: undefined } }).success, false);
   });
 
   test('KM-K564b lot isteği: geçerli istek kabul; kaynak, parça, parti, ayar ve sayı hataları reddedilir', () => {
