@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useMutation, useQueries, useQuery } from '@tanstack/react-query';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import type {
-  AdimToplaGovdesi, CikisOnerisiCevabi, KodCozCevabi, IstekTeslimGovdesi, LotBekleyenKartlarCevabi, MalzemeIstegi, MalzemeIstegiDurumu, MalzemeIstekleriCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi, ToplamaAcGovdesi,
+  AcilanKart, AdimToplaGovdesi, CikisOnerisiCevabi, KodCozCevabi, IstekTeslimGovdesi, LotBekleyenKartlarCevabi, MalzemeIstegi, MalzemeIstegiCevabi, MalzemeIstegiDurumu, MalzemeIstekleriCevabi, TeslimCevabi, TeslimGonderGovdesi, TeslimKutusuCevabi, ToplamaAcGovdesi,
   ToplamaAyrintiCevabi, ToplamaKapatGovdesi, ToplamalarCevabi, YerdekiStokCevabi,
 } from '#paylasilan/sozlesme/stok.ts';
 import {
@@ -212,8 +212,11 @@ function KisiyeTeslim({ istek, kapat }: { istek: MalzemeIstegi; kapat: () => voi
   const [denendi, setDenendi] = useState(false);
   const s = useKaynakSatiri(istek.malzemeId, konum, satir);
   const kartiSoyle = useKartBildirimi();
-  const teslim = useStokKomutu((g: IstekTeslimGovdesi) => api.post(`/stok/malzeme-istekleri/${istek.id}/teslim-et`, g), `${istek.no} teslim edildi; malzeme istasyona taşındı.`,
-    () => { void kartiSoyle({ uretimEmriId: istek.uretimEmriId, partiId: s?.partiId ?? null, malzemeId: istek.malzemeId }).finally(kapat); });
+  // 4348 A3: bu teslimle açılan kart cevaptadır; bildirim onu basar.
+  const acilan = useRef<readonly AcilanKart[] | undefined>(undefined);
+  const teslim = useStokKomutu((g: IstekTeslimGovdesi) => api.post<MalzemeIstegiCevabi>(`/stok/malzeme-istekleri/${istek.id}/teslim-et`, g).then((c) => { acilan.current = c.acilanKartlar; return c; }),
+    `${istek.no} teslim edildi; malzeme istasyona taşındı.`,
+    () => { void kartiSoyle({ uretimEmriId: istek.uretimEmriId, partiId: s?.partiId ?? null, malzemeId: istek.malzemeId, acilanKartlar: acilan.current }).finally(kapat); });
   const gonder = (o: FormEvent) => {
     o.preventDefault();
     setDenendi(true);
@@ -245,8 +248,10 @@ function IstasyonaTeslim({ istek, istasyonId, kapat }: { istek: MalzemeIstegi; i
   const [denendi, setDenendi] = useState(false);
   const s = useKaynakSatiri(istek.malzemeId, konum, satir);
   const kartiSoyle = useKartBildirimi();
-  const gonderKomutu = useStokKomutu((g: TeslimGonderGovdesi) => korumaliPost('/stok/teslimler/gonder', g), `${istek.no} için teslim gönderildi; istasyon alınca kapanır.`,
-    () => { void kartiSoyle({ uretimEmriId: istek.uretimEmriId, partiId: s?.partiId ?? null, malzemeId: istek.malzemeId }).finally(kapat); });
+  const acilan = useRef<readonly AcilanKart[] | undefined>(undefined);
+  const gonderKomutu = useStokKomutu((g: TeslimGonderGovdesi) => korumaliPost<TeslimCevabi>('/stok/teslimler/gonder', g).then((c) => { acilan.current = c.acilanKartlar; return c; }),
+    `${istek.no} için teslim gönderildi; istasyon alınca kapanır.`,
+    () => { void kartiSoyle({ uretimEmriId: istek.uretimEmriId, partiId: s?.partiId ?? null, malzemeId: istek.malzemeId, acilanKartlar: acilan.current }).finally(kapat); });
   const gonder = (o: FormEvent) => {
     o.preventDefault();
     setDenendi(true);
