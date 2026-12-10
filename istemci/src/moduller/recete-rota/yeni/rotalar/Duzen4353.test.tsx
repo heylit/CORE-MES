@@ -48,7 +48,7 @@ describe('4353 adım künyesi ve başlık', () => {
     sunucuKur(YONETICI, { durum: d });
     rrAc('/recete-rota/schema?urun=13');
     const bolge = await screen.findByRole('region', { name: 'Ürün ve rotalar' });
-    await waitFor(() => { expect((within(bolge).getByRole('combobox', { name: 'Şemadaki ürün' }) as HTMLSelectElement).value).toBe('13'); });
+    await waitFor(() => { expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('YM-0013'); });
     fireEvent.click(await within(bolge).findByRole('button', { name: /^OP 10 / }));
     const panel = within(bolge).getByRole('complementary', { name: 'Düzenleme paneli' });
     expect(panel.querySelector('.tc-rr1-insp-hd .tc-rr1-tag')?.textContent).toBe('YM-0013');
