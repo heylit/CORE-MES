@@ -989,7 +989,7 @@ export function kartKullanimAyrintisiKur(g: {
     kapsanan.set(o.modul, new Set(o.okuma.kapsananIzler));
     for (const k of o.okuma.kullanim) {
       if (k.adet <= 0) continue;
-      const yetkisiz = !g.islemler.includes(k.islem);
+      const yetkisiz = !k.okumaIslemleri.some((i) => g.islemler.includes(i));
       kullanim.push({ tur: k.tur, adet: k.adet, yetkisiz, ornekler: yetkisiz ? [] : k.ornekler.slice(0, KULLANIM_ORNEK_SAYISI).map((o) => ({ etiket: o.etiket, yol: o.yol })) });
     }
   }

@@ -25,3 +25,4 @@ export {
 export { talimatSahneleri, talimatSahnesiKaydet, talimatSahnesi } from './servis/sahne.ts';
 export { opNumaralariDizildiDinle, type OpNumaralariDizildi } from './servis/ortak.ts';
 export { siparisAcilisiRotasi, revizyonunRotasi, tekEmreKopyala, bekleyenEmreUygula, bekleyenEmirlereUygula, ROTA_BEKLEMIYOR, BEKLEYEN_ROTA_YOK } from './servis/bekleyen-emir.ts';
+export { malzemeKartiKullanimi } from './servis/kart-kullanimi.ts';

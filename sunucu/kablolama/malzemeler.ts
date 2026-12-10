@@ -9,7 +9,7 @@ import type { KartKullanimiOkuyucusu } from '../moduller/malzemeler/disari.ts';
 import { malzemeKartiIzleri as markalamaKartIzleri } from '../moduller/markalama/disari.ts';
 import { malzemeKartiIzleri as planKartIzleri } from '../moduller/plan/disari.ts';
 import * as receteRota from '../moduller/recete-rota/disari.ts';
-import { durumRevizyonlari, malzemeKartiIzleri as rotaKartIzleri } from '../moduller/rota/disari.ts';
+import { durumRevizyonlari, malzemeKartiIzleri as rotaKartIzleri, malzemeKartiKullanimi as rotaKartKullanimi } from '../moduller/rota/disari.ts';
 import { malzemeKartiIzleri as satinAlmaKartIzleri } from '../moduller/satin-alma/disari.ts';
 import * as sevkiyat from '../moduller/sevkiyat/disari.ts';
 import { malzemeKartiIzleri as siparisKartIzleri } from '../moduller/siparisler/disari.ts';
@@ -60,6 +60,9 @@ export function malzemelerBaglari(): Bag[] {
       'Reçete-rota': receteRota.malzemeKartiIzleri, 'Sevkiyat': sevkiyat.malzemeKartiIzleri, 'Stok': stok.malzemeKartiIzleri,
       'Üretim emirleri': uretimEmirleri.malzemeKartiIzleri,
     })),
-    bag('kart kullanımı -> malzemeler silme reddi', kartKullanimiCozucusu, kartKullanimiTopla({})),
+    // Anahtarlar kart izlerindeki modül adlarıdır: okuyucunun kapsamadığı izler o adla "diğer kayıtlar"a girer.
+    bag('kart kullanımı -> malzemeler silme reddi', kartKullanimiCozucusu, kartKullanimiTopla({
+      'Rota': rotaKartKullanimi, 'Reçete-rota': receteRota.malzemeKartiKullanimi, 'Üretim emirleri': uretimEmirleri.malzemeKartiKullanimi,
+    })),
   ];
 }

@@ -531,6 +531,21 @@ export async function malzemeKartiIzleri(db: Db, kartlar: readonly MalzemeKartiA
   );
 }
 
+// 4359: silinemeyen kartı kullanan üretim emirleri (emrin ürünü, iş emri düğümü ya da iş emri bileşeni); en yeni 3 örnek. Yalnız okur.
+export async function kartEmirKullanimi(db: Db, kartNo: number): Promise<{ adet: number; ornekler: { id: number; emirNo: string }[] }> {
+  const r = await db.tek<{ adet: number; ornekler: { id: number; emirNo: string }[] }>(
+    `WITH e AS (
+       SELECT id FROM uretim_emri WHERE malzeme_no = $1
+        UNION SELECT uretim_emri_id FROM uretim_emirleri_is_emri WHERE dugum_malzeme_id = $1
+        UNION SELECT i.uretim_emri_id FROM uretim_emirleri_is_emri_bileseni b JOIN uretim_emirleri_is_emri i ON i.id = b.is_emri_id WHERE b.malzeme_no = $1)
+     SELECT (SELECT count(*)::int FROM e) AS adet,
+            COALESCE((SELECT json_agg(json_build_object('id', u.id, 'emirNo', u.emir_no) ORDER BY u.id DESC)
+                        FROM (SELECT u.id, u.emir_no FROM uretim_emri u JOIN e ON e.id = u.id ORDER BY u.id DESC LIMIT 3) u), '[]'::json) AS ornekler`,
+    [kartNo],
+  );
+  return r ?? { adet: 0, ornekler: [] };
+}
+
 // 4275 madde 3: elle girişin anı adımın (ya da emrin) başlamasından önceyse başlama o ana çekilir; yalnız geriye. Eski başlama iz için döner.
 export async function baslamayiOneCek(db: Db, emirId: number, isEmriId: number, an: string): Promise<string | null> {
   const adim = await db.tek<{ eski: string }>(

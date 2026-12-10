@@ -9,6 +9,7 @@ import { kartKullanimAyrintisi } from '#paylasilan/sozlesme/malzemeler.ts';
 import { denetimYaz } from '../denetim/disari.ts';
 import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
+import { malzemelerBaglari } from '../../kablolama/malzemeler.ts';
 import { kartKullanimiCozucusu, type KartKullanimiOkuyucusu } from './disari.ts';
 import { tamGovde } from './test-kart.ts';
 import { surumlu } from './test-surum.ts';
@@ -98,10 +99,10 @@ describe('4359 silinemeyen kartın kullanıldığı yerler (gerçek PostgreSQL)'
     await vt().sorgu('INSERT INTO satin_alma_tedarik_termini (malzeme_no) VALUES ($1)', [k.no]);
     const ornek = (n: number) => ({ etiket: `ORN-R-${String(n)}`, yol: `/rota/ORN-R-${String(n)}` });
     okuyucular({
-      Rota: async () => ({ kullanim: [{ tur: 'rota', adet: 4, ornekler: [ornek(1), ornek(2), ornek(3), ornek(4)], islem: satinAlmaIslemi }], kapsananIzler: [] }),
+      Rota: async () => ({ kullanim: [{ tur: 'rota', adet: 4, ornekler: [ornek(1), ornek(2), ornek(3), ornek(4)], okumaIslemleri: [satinAlmaIslemi] }], kapsananIzler: [] }),
       // Hata veren okuyucu: SQL hatası işlemi iptal ederdi; kayıt noktası geri alır, sonraki okumalar (kart izleri) yine koşar.
       Stok: async (db) => { await db.sorgu('SELECT * FROM boyle_bir_tablo_yok'); return { kullanim: [], kapsananIzler: [] }; },
-      'Üretim emirleri': async () => ({ kullanim: [{ tur: 'üretim emri', adet: 2, ornekler: [{ etiket: 'ORN-UE-1', yol: '/emirler/1' }], islem: yetkisizIslem }], kapsananIzler: [] }),
+      'Üretim emirleri': async () => ({ kullanim: [{ tur: 'üretim emri', adet: 2, ornekler: [{ etiket: 'ORN-UE-1', yol: '/emirler/1' }], okumaIslemleri: [yetkisizIslem] }], kapsananIzler: [] }),
     });
     const { mesaj, ayrinti } = await ret(satinAlmaci, k.kimlik);
     assert.deepEqual(ayrinti.kullanim, [
@@ -126,13 +127,26 @@ describe('4359 silinemeyen kartın kullanıldığı yerler (gerçek PostgreSQL)'
   test('okuyucunun kapsadığı iz ikinci kez sayılmaz, kapsamadığı iz "diğer"de kalır', async () => {
     const k = await kartAc(onayci);
     await vt().sorgu('INSERT INTO satin_alma_tedarik_termini (malzeme_no) VALUES ($1)', [k.no]);
-    const termin = { tur: 'tedarik termini', adet: 1, ornekler: [], islem: satinAlmaIslemi };
+    const termin = { tur: 'tedarik termini', adet: 1, ornekler: [], okumaIslemleri: [satinAlmaIslemi] as [Islem] };
     okuyucular({ 'Satın alma': async () => ({ kullanim: [termin], kapsananIzler: ['Tedarik termini'] }) });
     const kapsadi = await ret(onayci, k.kimlik);
     assert.deepEqual(kapsadi.ayrinti, { kullanim: [{ tur: 'tedarik termini', adet: 1, yetkisiz: false, ornekler: [] }], diger: null });
     okuyucular({ 'Satın alma': async () => ({ kullanim: [termin], kapsananIzler: [] }) });
     const kapsamadi = await ret(onayci, k.kimlik);
     assert.deepEqual(kapsamadi.ayrinti.diger, { adet: 1, moduller: ['Satın alma'] });
+  });
+
+  test('kablolamadaki gerçek okuyucular: anahtar kart izindeki modül adıyla aynı, emrin izi "diğer"de ikinci kez sayılmaz', async () => {
+    const b = malzemelerBaglari().find((x) => x.ad.startsWith('kart kullanımı'));
+    assert.equal(b?.eksik, false);
+    b?.kur();
+    const k = await kartAc(onayci);
+    await vt().sorgu(`INSERT INTO uretim_emri (emir_no, parca_no, parca_ad, adet, acan_id, malzeme_no)
+                      SELECT 'ORN-UE-KK-1', 'ORN-P', 'ORN parça', 1, acan_kisi_id, no FROM malzeme_katalog_karti WHERE kimlik = $1`, [k.kimlik]);
+    const { ayrinti } = await ret(onayci, k.kimlik);
+    assert.deepEqual(ayrinti.kullanim.map(({ tur, adet, yetkisiz }) => ({ tur, adet, yetkisiz })), [{ tur: 'üretim emri', adet: 1, yetkisiz: false }]);
+    assert.equal(ayrinti.kullanim[0]?.ornekler[0]?.etiket, 'ORN-UE-KK-1');
+    assert.equal(ayrinti.diger, null);
   });
 
   test('hiçbir sayımda olmayan yabancı anahtar yine reddedilir, "diğer kayıtlar" der', async () => {
