@@ -897,9 +897,12 @@ const acikKapali = (d: string | null | undefined): boolean | null => {
   const t = (d ?? '').trim().toUpperCase();
   return t === 'ON' ? true : t === 'OFF' ? false : null;
 };
+// Probe tanımındaki tür büyük harf ve alt çizgiyle gelir (CONTROLLER_MODE_OVERRIDE), akıştaki öğe adı deve biçimindedir
+// (ControllerModeOverride); karşılaştırma ikisini de tanır (4347 benzeticisi bulgusu).
+const turAnahtari = (tur: string): string => tur.replace(/_/g, '').toLowerCase();
 export function sayacBaglami(ozet: Pick<TezgahOzeti, 'program' | 'mod'>, ogeler: readonly TezgahOgesi[], tanimlar: readonly { kimlik: string; tur: string; altTur: string | null }[]): SayacBaglami {
   const deger = (alt: string): boolean | null => {
-    const kimlikler = new Set(tanimlar.filter((t) => t.tur === 'ControllerModeOverride' && t.altTur === alt).map((t) => t.kimlik));
+    const kimlikler = new Set(tanimlar.filter((t) => turAnahtari(t.tur) === 'controllermodeoverride' && t.altTur === alt).map((t) => t.kimlik));
     const o = ogeler.find((x) => x.kimlik !== null && kimlikler.has(x.kimlik));
     return o === undefined ? null : acikKapali(o.deger);
   };
