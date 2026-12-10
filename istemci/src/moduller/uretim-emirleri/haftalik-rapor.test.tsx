@@ -66,8 +66,10 @@ describe('haftalık rapor (4318)', () => {
     expect(screen.getByRole('link', { name: 'ORN-K1' }).getAttribute('href')).toBe('/kalibrasyon');
     expect(screen.getByText('4 iş günü')).toBeTruthy();
     expect(screen.getByText('Girilmedi')).toBeTruthy();
+    expect(screen.getByText(/gecikme günü bugünkü değerdir/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Önceki hafta' }));
     expect(await screen.findByText('Gecikmede iş yok.')).toBeTruthy();
+    expect(screen.queryByText(/gecikme günü bugünkü değerdir/), 'gün yokken açıklama yok').toBeNull();
   });
 
   it('ikinci menü maddesi yalnız yönetici ya da planlamaya görünür', () => {
