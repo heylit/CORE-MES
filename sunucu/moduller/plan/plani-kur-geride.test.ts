@@ -21,9 +21,9 @@ describe('plan (gerçek PostgreSQL): planı kur başlaması geçmiş işin sıra
   };
   // 4363: 3447 geride kaydırma ve 4 saat koruması eski gizli denge bölgesine (24 sa) dayanıyordu; bölge artık Dondurulmuş bölge
   // ayarıdır (varsayılan 0). Bu testler bölgeyi 24 saat verir; 0 iken geride iş serbest dizilir, canlıya alma gerekçe isteyebilir (2529 a).
-  const DONDURMA = 24;
+  let dondurma = 24;
   const calismaKaydet = async (calisma: Calisma, beklenenSurum: number | null) =>
-    (await tamam<{ kayit: { surum: number } }>(c.planlama, 'POST', '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: { ...calisma, w: { ...(calisma['w'] as object | undefined), dondurma: DONDURMA } }, beklenenSurum })).kayit.surum;
+    (await tamam<{ kayit: { surum: number } }>(c.planlama, 'POST', '/plan/planlama-kayitlari/yaz', { anahtar: PLANLAMA_ANAHTARI, bicim: 'json', deger: { ...calisma, w: { ...(calisma['w'] as object | undefined), dondurma } }, beklenenSurum })).kayit.surum;
   const planKur = async (surum: number) => {
     const { is } = await tamam<{ is: string }>(c.planlama, 'POST', '/plan/planlama-degerlendirmesi', { surum, istek: { tur: 'plan-kur' } });
     for (let i = 0; i < 600; i++) {
@@ -110,6 +110,31 @@ describe('plan (gerçek PostgreSQL): planı kur başlaması geçmiş işin sıra
     const p = plan.ops;
     assert.ok(p[geride]!.S >= p[suren]!.C - 1e-6, `geride iş süren işten sonra: ${JSON.stringify([p[suren], p[geride]])}`);
     cakismaYok(p);
+  });
+
+  // Risk (4363 0007): Dondurulmuş bölge 0 (varsayılan) iken geçici kilit yoktur; geride iş yine şimdiye alınır, emrin sırası korunur.
+  test('PG-01b: bölge 0 iken başlaması geçmiş OP 10 şimdiye alınır, OP 20 ondan sonra kalır; işler üst üste binmez', async () => {
+    dondurma = 0;
+    try {
+      await isEmirleriAc([yeniAdim(), yeniAdim()], 10);
+      const bos = await calismaOku();
+      const ilk = await planKur(await calismaKaydet(bos.calisma, bos.surum));
+      // Önceki testlerin işleri kümede durur: bu testin emri, önceki planda olmayan adımlardır.
+      const yeni = Object.keys(ilk.plan.ops).filter((id) => !(id in (bos.calisma.plan?.ops ?? {})));
+      const job = String(ilk.plan.ops[yeni[0]!]!.job);
+      const [a10, a20] = yeni.filter((id) => String(ilk.plan.ops[id]!.job) === job).sort((x, y) => ilk.plan.ops[x]!.S - ilk.plan.ops[y]!.S) as [string, string];
+      assert.ok(a10 && a20, `iki adımlı emir: ${JSON.stringify(yeni)}`);
+      await planiYaz(ilk.plan);
+      const { calisma, surum } = await calismaOku();
+      const geri = Object.fromEntries(Object.entries(calisma.plan!.ops).map(([id, o]) => [id, id === a10 || id === a20 ? { ...o, S: o.S - 0.5, C: o.C - 0.5 } : o]));
+      const { simdi, plan } = await planKur(await calismaKaydet({ ...calisma, plan: { ...calisma.plan!, ops: geri } }, surum));
+      const p = plan.ops;
+      assert.ok(p[a10]!.S >= simdi - 1e-9, `OP 10 şimdiden önce kalmaz: ${String(p[a10]!.S)}, şimdi ${String(simdi)}`);
+      assert.ok(p[a20]!.S >= p[a10]!.C - 1e-6, `OP 20 OP 10'dan sonra: ${JSON.stringify([p[a10], p[a20]])}`);
+      cakismaYok(p);
+    } finally {
+      dondurma = 24;
+    }
   });
 });
 

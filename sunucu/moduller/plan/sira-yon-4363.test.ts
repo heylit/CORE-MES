@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { degerlendirmeSonucu, type DegerlendirmeIstegi, type DegerlendirmeSonucu } from '#paylasilan/sozlesme/planlama.ts';
 import { degerlendirmeYap } from './degerlendirme.ts';
-import { planGirdisi } from './plan-girdisi.ts';
+import { planGirdisi, yeniCalisma } from './plan-girdisi.ts';
 import { motorYukle } from './plan-motoru.ts';
 import { siraUygula, yenidenPlanlaUygula, yonUygula } from './taslak-kurallar.ts';
 
@@ -94,6 +94,16 @@ describe('4363: elle sıra dizmeye girer', () => {
     const d = planli(K3, { sira: ['O3', 'O1'], dondurma: 4 });
     const r = await uygula(d, K3, ['*']);
     for (const id of ['O1.10', 'O2.10']) assert.equal(r.ops[id]!.S, ops0(d)[id]!.S, id);
+  });
+
+  test('T11 (Test): yeni çalışmanın Dondurulmuş bölgesi 0; bölge alanı olmayan çalışmada motor girdisi 0, yakın iş geçici kilitlenmez', async () => {
+    assert.equal((yeniCalisma(null, null, '2026-10-19')['w'] as Record<string, unknown>)['dondurma'], 0);
+    const c = planli(K3, { sira: ['O3', 'O1'] });
+    const { dondurma: _, ...w } = c['w'] as Record<string, unknown>;
+    const d = { ...c, w };
+    const g = planGirdisi({ calisma: d, kayit: K3, kaynak: KAYNAK, bugun: '2026-10-19' });
+    assert.equal((g?.st as { w: Record<string, unknown> } | undefined)?.w['dondurma'], 0);
+    assert.deepEqual(sirasi((await uygula(d, K3, ['*'])).ops, '100'), ['O3', 'O1', 'O2']);
   });
 
   test('T3: arama elle sırayı bozan adayı almaz (gecikmeyi düşürse de); sınırlı sürede biter', async () => {

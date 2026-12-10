@@ -19,6 +19,12 @@ describe('calismaOku', () => {
     expect(c?.kapali).toEqual(['personel']);
   });
 
+  // 4363 (kullanıcı kararı 10.12): Dondurulmuş bölgenin varsayılanı 0; bölge alanı olmayan belge de 0 okur (yakın işler geçici kilitlenmez).
+  it('yeni çalışmanın Dondurulmuş bölgesi 0 saattir', () => {
+    expect(VARSAYILAN_AGIRLIK.dondurma).toBe(0);
+    expect(calismaOku(belge({ w: { sure: 3 } }))?.w.dondurma).toBe(0);
+  });
+
   // 561 2 a: personel kısıtı kullanıcı açana kadar kapalı (motor/girdi.betik kapaliKisitlar ile aynı kural).
   it('kisitSurum 2 olmayan belgede personel kısıtı kapalı sayılır; 2 olanda liste kullanıcının kararıdır', () => {
     expect(calismaOku(belge({ kapali: ['tatil'] }))?.kapali).toEqual(['tatil', 'personel']);
