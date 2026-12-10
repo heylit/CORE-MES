@@ -95,6 +95,6 @@ export const TEZGAH_BAGLANTISI_AYARLARI = {
     enUzun: 2000,
     bosOlabilir: true,
     baslik: 'Tezgâh: sayılmayan programlar',
-    aciklama: 'Sayaç artışı üretim sayılmayan NC programları (ısınma, ölçüm, temizlik); virgülle ya da alt alta yazın. Program adı tam eşleşir (klasör yolu, büyük-küçük harf ve I/İ farkı yok sayılır). Bu programların artışı deneme sayılır: tezgâh adedine, Onayla farkına ve Doğrudan yazımına girmez; Sayım\'da iş satırında "ısınma programı" işareti çıkar. Boşsa her program sayılır.',
+    aciklama: 'Sayaç artışı üretim sayılmayan NC programları (ısınma, ölçüm, temizlik); virgülle ya da noktalı virgülle ayırın. Program adı tam eşleşir (klasör yolu, büyük-küçük harf ve I/İ farkı yok sayılır). Bu programların artışı deneme sayılır: tezgâh adedine, Onayla farkına ve Doğrudan yazımına girmez; Sayım\'da iş satırında "ısınma programı" işareti çıkar. Değişiklik geçmiş günlerin deneme sayfasını da yeniden hesaplar; önceden yazılmış sayım değişmez. Boşsa her program sayılır.',
   },
 } as const satisfies Record<string, AyarTanimi>;
