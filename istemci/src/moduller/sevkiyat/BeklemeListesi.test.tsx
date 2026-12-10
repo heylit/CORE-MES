@@ -38,7 +38,7 @@ const TUM_ISLER = {
 interface Istek { yontem: string; yol: string; govde: unknown }
 const json = (durum: number, govde: unknown) => new Response(JSON.stringify(govde), { status: durum });
 
-function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleyenler'] = BEKLEYENLER.bekleyenler) {
+function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleyenler'] = BEKLEYENLER.bekleyenler, fazla = false) {
   const istekler: Istek[] = [];
   vi.stubGlobal('fetch', vi.fn(async (adres: string, ayar?: RequestInit) => {
     const istek = { yontem: ayar?.method ?? 'GET', yol: adres.replace('/api', ''), govde: ayar?.body ? JSON.parse(String(ayar.body)) : undefined };
@@ -49,7 +49,7 @@ function sunucuKur(kullanici: Kullanici, bekleyenler: BekleyenlerCevabi['bekleye
     if (istek.yol === '/sevkiyat/bekleyenler') return json(200, { bekleyenler } satisfies BekleyenlerCevabi);
     if (istek.yol.startsWith('/sevkiyat/tum-isler?')) return json(200, TUM_ISLER);
     if (istek.yol === '/sevkiyat/tum-isler/serbest-birak') return json(200, { kalemIdleri: [51] });
-    if (istek.yol.endsWith('/ise-cevir')) return json(200, { is: GUN_PLANI.isler[3] });
+    if (istek.yol.endsWith('/ise-cevir')) return json(200, { is: GUN_PLANI.isler[3], ...(fazla ? { uyarilar: ['DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.'] } : {}) });
     if (istek.yol.endsWith('/kaldir')) return json(200, { id: 7 });
     if (istek.yol.endsWith('/bol')) return json(200, { id: 7, yeniId: 13 });
     return json(404, { kod: 'BULUNAMADI', mesaj: 'Adres bulunamadı.' } satisfies HataGovdesi);
@@ -116,6 +116,23 @@ describe('Hazırla adımı: sevke hazır liste', () => {
     const yazma = yazmalar(istekler)[0]!;
     expect(yazma.yol).toBe('/sevkiyat/bekleyenler/8/ise-cevir');
     expect(yazma.govde).toMatchObject({ tarih: TARIH, tur: 'teslimat', birakisNoktasiId: 3, paletSayisi: 2, belgeNo: 'DENEME-UE-12' });
+  });
+
+  it('4370 madde 5: kalemi aşan işe çevirme uyarısı formsuz eklemede ve İşe çevir formunda bildirime girer; iş eklenir', async () => {
+    sunucuKur(PLANCI, BEKLEYENLER.bekleyenler, true);
+    ac();
+    const liste = await screen.findByRole('region', { name: 'Sevke hazır' });
+    fireEvent.click((within(liste).getAllByRole('checkbox') as HTMLInputElement[])[1]!);
+    fireEvent.click(screen.getByRole('button', { name: /1 seçileni .* ekle/ }));
+    expect(await screen.findByText('DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.')).toBeTruthy();
+    expect(screen.getByText(/1 iş .* sevkiyatına eklendi/)).toBeTruthy();
+    cleanup();
+    sunucuKur(PLANCI, BEKLEYENLER.bekleyenler, true);
+    ac();
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Sevke hazır' })).getByRole('button', { name: 'İşe çevir' }));
+    await screen.findByRole('form', { name: 'İşe çevir' });
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Havuza ekle' }));
+    expect(await screen.findByText('DENEME-SIP-1 kalem 1: 2 adet fazla sevk ediliyor.')).toBeTruthy();
   });
 
   it('4316 dil birliği: fason dönüşü "Fasondan gelecek", alım "Satın alınan malzeme"; eski adlar yok', async () => {

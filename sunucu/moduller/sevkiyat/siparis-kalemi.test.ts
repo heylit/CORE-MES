@@ -277,6 +277,8 @@ describe('sevkiyat sipariş kalemi (3429-3 F4, gerçek PostgreSQL)', () => {
     // İptal edilen işin kaydı sayılmaz: yükü açık kayda geçer, yeniden işe girince fazla yine 2 (14 değil).
     assert.equal((await istek('POST', `/sevkiyat/isler/${r.govde.is.id}/iptal-et`)).durum, 200);
     const acik = (await o().sahip.tek<{ id: number }>('SELECT id FROM sevkiyat_bekleyen WHERE satis_siparis_satiri_id = $1 AND is_id IS NULL AND kaldirildi IS NULL', [satirId]))!.id;
+    // Test danışması: iptal edilmiş işte kaldırılmamış eski kalem de sayılmaz (yalnız işin iptali yeter).
+    await o().sahip.sorgu('UPDATE sevkiyat_bekleyen SET kaldirildi = NULL, kaldiran_kisi_id = NULL WHERE is_id = $1', [r.govde.is.id]);
     const r2 = await istek<{ uyarilar?: string[] }>('POST', `/sevkiyat/bekleyenler/${acik}/ise-cevir`, govde);
     assert.deepEqual([r2.durum, r2.govde.uyarilar], [200, [`${s.no} kalem 1: 2 adet fazla sevk ediliyor.`]]);
 
