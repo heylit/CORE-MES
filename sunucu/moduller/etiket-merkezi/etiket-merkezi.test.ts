@@ -525,6 +525,35 @@ describe('etiket-merkezi (gerçek PostgreSQL)', () => {
     assert.deepEqual(yc.sayfalar.map((sf) => sf.flatMap((o) => (o.tur === 'metin' ? o.satirlar : [])).find((t) => t.startsWith('Kopya'))), ['Kopya 1/2', 'Kopya 2/2']);
   });
 
+  test('EM-U16b (4348 A2): refakat partisinin kartı stoktaki kartın kendi adedini ve hammaddenin adını basar; aynı emrin iki kartı kendi adedini, adetsiz eski kart boş kutu', async () => {
+    const e = await emirAc();
+    const sahip = ortam!.sahip;
+    const lotAc = async (ek: string) => (await sahip.tek<{ id: number }>(
+      'INSERT INTO stok_parti (malzeme_id, acan_kisi_id, lot_no) VALUES ($1, $2, $3) RETURNING id', [e.malzemeNo, yoneticiId, `LT-A2-${e.id}-${ek}`]))!.id;
+    const kart = async (sira: number, parti: number, adet: number | null) => (await sahip.tek<{ id: number }>(
+      `INSERT INTO stok_refakat_partisi (uretim_emri_id, sira, malzeme_id, parti_id, acan_kisi_id, durum, adet) VALUES ($1, $2, $3, $4, $5, 'acik', $6) RETURNING id`,
+      [e.id, sira, e.malzemeNo, parti, yoneticiId, adet]))!.id;
+    const [k1, k2, eski] = [await kart(1, await lotAc('a'), 5), await kart(2, await lotAc('b'), 7), await kart(3, await lotAc('c'), null)];
+    const metinler = async (id: number) => {
+      const r = await al(yonetici, `/etiket-merkezi/sablonlar/refakat-100x150/kayit-cikti?dil=zpl&dpi=203&tur=refakat-partisi&id=${String(id)}`);
+      assert.equal(r.statusCode, 200, r.body);
+      return (r.json() as KayitCiktiCevabi).onizleme.flatMap((o) => (o.tur === 'metin' ? [{ yazi: o.satirlar.join(' '), ters: o.ters === true }] : []));
+    };
+    const [m1, m2, m3] = [await metinler(k1), await metinler(k2), await metinler(eski)];
+    // Emir 12 adet; kartlar 5 ve 7. Sayı kutuda büyük, emir adedi altında küçük.
+    for (const [m, adet] of [[m1, '5'], [m2, '7']] as const) {
+      assert.ok(m.some((x) => x.yazi === 'KART ADEDİ'), 'başlık kart adedi');
+      assert.ok(m.some((x) => x.yazi === adet), `kart adedi ${adet}`);
+      assert.ok(m.some((x) => x.yazi === 'Emir adedi 12'));
+      assert.ok(!m.some((x) => x.yazi === '12'), 'emrin adedi kutuda büyük basılmaz');
+      // Hammaddenin adı lot bandında (ters) kendi satırında.
+      assert.ok(m.some((x) => x.ters && x.yazi === 'Deneme flanş'), 'hammadde adı lot bandında');
+    }
+    // Adedi yazılmamış eski kart: kutu boş, sıfır ya da emrin adedi uydurulmaz.
+    assert.ok(m3.some((x) => x.yazi === 'KART ADEDİ'));
+    assert.ok(!m3.some((x) => x.yazi === '0' || x.yazi === '12'));
+  });
+
   test('EM-U18 (1285 a): hatalı parça etiketi Üretim Emirleri kaydından çıkar; durum karardan gelir; QR parçanın emri; deftere kayıt olarak bağlanır; oku yetkisi olmayan göremez', async () => {
     const e = await emirAc(2);
     const sahip = ortam!.sahip;

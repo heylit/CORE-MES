@@ -328,6 +328,8 @@ export interface RefakatPartisiOzeti {
   id: number; uretimEmriId: number; etiket: string; qr: string; durum: 'acik' | 'iptal';
   // Depodan verilen lot (Etiket Merkezi kartın lot satırını basar, kart #127).
   lotNo: string; tedarikciPartiNo: string | null; dokumNo: string | null; sertifikaNo: string | null;
+  // 4348 A2: kartın açılışta yazılan adedi (3337-3 a; eski kartta null) ve hammaddenin adı, basılı kartta görünür.
+  adet: number | null; malzemeAd: string | null;
 }
 // Emrin kartları (Arkon kart listesi, kart #156): açık ve birleşmemiş kartlar sırayla; istisna kartı lotsuz gelir. istasyondaSatirVar,
 // kartın malzemesi verilen istasyonda duruyor mu. sayilan ve sinir (Soru 132) üretim emirlerinin hesabıdır; null'da sınır gösterilmez.
@@ -363,6 +365,7 @@ export async function refakatPartisi(db: Db, id: number): Promise<RefakatPartisi
   return {
     id: refakat.id, uretimEmriId: refakat.uretimEmriId, etiket: refakat.etiket, qr: refakat.qr, durum: refakat.durum,
     lotNo: refakat.lotNo, tedarikciPartiNo: refakat.tedarikciPartiNo, dokumNo: refakat.dokumNo, sertifikaNo: refakat.sertifikaNo,
+    adet: refakat.adet, malzemeAd: refakat.malzemeAd,
   };
 }
 
