@@ -290,6 +290,8 @@ export const teklifSatiriGovdesi = z.object({
   birim: z.string().trim().max(40, 'En çok 40 karakter.').nullish().transform((b) => (b ? b : null)),
   // 3400-3: kartta oran yoksa kalemde girilen yerlilik oranı (yüzde); kartta varsa kartınki yazılır.
   yerlilikOrani: yerlilikSemasi.nullish().transform((y) => y ?? null),
+  // 4341: satış birimi (Sistem Ayarları > Siparişler > Satış birimleri); verilirse miktar bu birimdedir, sunucu kalemin birimine çevirir.
+  siparisBirimiId: z.number().int().positive().nullish().transform((b) => b ?? null),
 });
 
 const teklifAlanlari = {
@@ -337,7 +339,7 @@ export const PLAN_TASLAGI_TERMINI = 'Plan taslağıyla verilen sürümün termin
 
 export const teklifSurumuGovdesi = z.object({
   ...beklenenSurum,
-  // Talep satırlarının her biri için birim fiyat, satır sırasıyla (TKL-04).
+  // Talep satırlarının her biri için birim fiyat, satır sırasıyla (TKL-04). Satış birimli satırda fiyat satış birimindedir (4341).
   fiyatlar: z.array(z.object({ satirId: z.number().int().positive(), birimFiyat: birimFiyatSemasi })).min(1).max(SATIR_EN_COK),
   iskontoOrani: iskontoSemasi.prefault('0'),
   // 3461: sürümün KDV oranı; ekran zorunlu tutar. Eski istemciden boş gelirse sürüm oransız yazılır (null, uydurulmaz).
@@ -423,6 +425,8 @@ export const teklifSatiriSemasi = z.object({
   miktar: ondalikMetinSemasi,
   // 3400-3: talep kaydında yazılan yerlilik oranı (yüzde); girilmediyse null.
   yerlilikOrani: ondalikMetinSemasi.nullable(),
+  // 4341: satış biriminde girilen hal; miktar yukarıda kalemin birimindedir. Katsayı kayıt anındaki kopyadır, tanım değişse de kalır.
+  siparisBirimi: z.object({ id: z.number().int(), ad: z.string(), katsayi: ondalikMetinSemasi, miktar: ondalikMetinSemasi }).nullable(),
 });
 
 export const teklifSurumuSemasi = z.object({
@@ -435,7 +439,10 @@ export const teklifSurumuSemasi = z.object({
   aciklama: z.string().nullable(),
   olusturma: zamanSemasi,
   // İskontolu birim fiyat sipariş satırına giden fiyattır (dört ondalık); tutar iki ondalık.
-  fiyatlar: z.array(z.object({ satirId: z.number().int(), birimFiyat: ondalikMetinSemasi, iskontoluFiyat: ondalikMetinSemasi, tutar: ondalikMetinSemasi })),
+  // 4341: satış birimli satırda birimFiyati girilen fiyattır (satış biriminde); birimFiyat kalemin birimine çevrilmiş haldir. Öteki satırda null.
+  fiyatlar: z.array(z.object({
+    satirId: z.number().int(), birimFiyat: ondalikMetinSemasi, iskontoluFiyat: ondalikMetinSemasi, tutar: ondalikMetinSemasi, birimFiyati: ondalikMetinSemasi.nullable(),
+  })),
   toplam: ondalikMetinSemasi,
   // 3461: oran girilmeden verilmiş sürümde üçü de null; KDV toplamdan iki ondalıkla hesaplanır (siparişteki gibi).
   kdvOrani: ondalikMetinSemasi.nullable(),
@@ -502,7 +509,7 @@ export type TeklifListesiCevabi = z.output<typeof teklifListesiCevabi>;
 const fiyat = ondalikMetinSemasi.nullable();
 export const teklifSurumuCevapSemasi = teklifSurumuSemasi.extend({
   iskontoOrani: fiyat,
-  fiyatlar: z.array(z.object({ satirId: z.number().int(), birimFiyat: fiyat, iskontoluFiyat: fiyat, tutar: fiyat })),
+  fiyatlar: z.array(z.object({ satirId: z.number().int(), birimFiyat: fiyat, iskontoluFiyat: fiyat, tutar: fiyat, birimFiyati: fiyat })),
   toplam: fiyat,
 });
 export const teklifAyrintiCevabi = teklifAyrintiSemasi.extend({ surumler: z.array(teklifSurumuCevapSemasi) });
@@ -928,3 +935,33 @@ export const siparisBirimiGuncelleGovdesi = z.object({
 }).strict();
 export type SiparisBirimiGuncelleGovdesi = z.input<typeof siparisBirimiGuncelleGovdesi>;
 export type SiparisBirimiGuncelleVerisi = z.output<typeof siparisBirimiGuncelleGovdesi>;
+
+// 4341: satış teklifi ve siparişinde seçilen ödeme çeşitleri (peşin, vadeli ...) ve ödeme yöntemleri (çek, havale ...);
+// Sistem Ayarları > Siparişler'de tanımlanır. Kayıtta seçim metin olarak saklanır (3400 a); seçenek değişse de eski metin kalır.
+export const ODEME_SECENEGI_TURLERI = ['cesit', 'yontem'] as const;
+export type OdemeSecenegiTuru = (typeof ODEME_SECENEGI_TURLERI)[number];
+
+const adSemasi = z.string().trim().min(1, 'Ad zorunlu.').max(60, 'En çok 60 karakter.');
+
+export const odemeSecenegiSemasi = z.object({
+  id: z.number().int(),
+  tur: z.enum(ODEME_SECENEGI_TURLERI),
+  ad: adSemasi,
+  // Yalnız çeşitte: vadeli çeşitte süre (gün ya da ay) sorulur, metin "<ad> 30 gün vadeli" olur.
+  vadeli: z.boolean(),
+  aktif: z.boolean(),
+  sira: z.number().int(),
+  surum: surumSemasi,
+});
+export type OdemeSecenegi = z.output<typeof odemeSecenegiSemasi>;
+
+export const odemeSecenekleriCevabi = z.object({ secenekler: z.array(odemeSecenegiSemasi) });
+export type OdemeSecenekleriCevabi = z.output<typeof odemeSecenekleriCevabi>;
+
+export const odemeSecenegiEkleGovdesi = z.object({ tur: z.enum(ODEME_SECENEGI_TURLERI), ad: adSemasi, vadeli: z.boolean() }).strict();
+export type OdemeSecenegiEkleGovdesi = z.input<typeof odemeSecenegiEkleGovdesi>;
+export type OdemeSecenegiEkleVerisi = z.output<typeof odemeSecenegiEkleGovdesi>;
+
+export const odemeSecenegiGuncelleGovdesi = z.object({ ad: adSemasi, vadeli: z.boolean(), aktif: z.boolean(), ...beklenenSurum }).strict();
+export type OdemeSecenegiGuncelleGovdesi = z.input<typeof odemeSecenegiGuncelleGovdesi>;
+export type OdemeSecenegiGuncelleVerisi = z.output<typeof odemeSecenegiGuncelleGovdesi>;

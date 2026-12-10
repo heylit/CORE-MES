@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { BirimSecenekleriCevabi, TeklifAyrintiCevabi, TeklifEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
+import type { BirimSecenekleriCevabi, SiparisBirimi, SiparisBirimleriCevabi, TeklifAyrintiCevabi, TeklifEkleGovdesi } from '#paylasilan/sozlesme/siparisler.ts';
 import { CokSatir, Dugme, Girdi, Kart, Secim, useBildirim } from '../../ortak/arayuz/index.ts';
 import { api } from '../../ortak/veri/api.ts';
 import { FirmaKoduSecimi, kayitliKodIpucu, useFirmaKodlari } from '../../ortak/veri/firma-kodlari.tsx';
 import { useForm, useHataOdagi, type AlanHatalari } from '../../ortak/veri/form.ts';
 import { anahtarlar } from './anahtarlar.ts';
+import { satisBirimiKisa } from './satis-birimi.ts';
 import type { SecilenFirma } from './FirmaSecici.tsx';
 import { GonderimHatasi } from './GonderimHatasi.tsx';
 import { BELIRSIZ_SAYI, belirsizSayi, bosYap, girdiMetni, miktarMetni, paraBirimiSecenekleri, sayiGirdisi } from './gorunum.ts';
@@ -24,6 +25,8 @@ interface SatirDegeri {
   birim: string;
   // 3400-3: kartta oran yoksa kalemde girilen yerlilik oranı (yüzde).
   yerlilik: string;
+  // 4341: satış birimi; miktar bu birimde girilir.
+  siparisBirimiId: number | null;
 }
 
 interface Degerler {
@@ -37,7 +40,7 @@ interface Degerler {
 
 let satirSayaci = 0;
 const VARSAYILAN_BIRIM = 'adet';
-const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, tanim: '', miktar: '', birim: VARSAYILAN_BIRIM, yerlilik: '' });
+const bosSatir = (): SatirDegeri => ({ anahtar: ++satirSayaci, kart: null, tanim: '', miktar: '', birim: VARSAYILAN_BIRIM, yerlilik: '', siparisBirimiId: null });
 
 function ilkDegerler(t: TeklifAyrintiCevabi | null): Degerler {
   if (t === null) return { firma: null, baslik: '', paraBirimi: 'TRY', istenenTarih: '', aciklama: '', satirlar: [bosSatir()] };
@@ -51,9 +54,10 @@ function ilkDegerler(t: TeklifAyrintiCevabi | null): Degerler {
       anahtar: ++satirSayaci,
       kart: s.malzemeNo === null ? null : { no: s.malzemeNo, kod: s.malzemeKodu, ad: s.malzemeAdi ?? s.tanim, birim: s.birim, aciklamalar: s.aciklamalar, yerlilikOrani: null },
       tanim: s.tanim,
-      miktar: girdiMetni(s.miktar),
+      miktar: girdiMetni(s.siparisBirimi?.miktar ?? s.miktar),
       birim: s.malzemeNo === null ? (s.birim ?? '') : '',
       yerlilik: s.yerlilikOrani === null ? '' : girdiMetni(s.yerlilikOrani),
+      siparisBirimiId: s.siparisBirimi?.id ?? null,
     })),
   };
 }
@@ -72,6 +76,20 @@ function birimIpucu(birimler: Birimler, secili: string): string | undefined {
   const b = birimler?.find((x) => x.kod === secili);
   if (b === undefined) return undefined;
   return b.logo === null ? 'Logo karşılığı yok' : `Logo: ${b.logo}`;
+}
+
+// 4341: kalemin birimine (kartlıda kartın, kartsızda seçilen) uyan aktif satış birimleri; kayıtlı seçim pasif olsa da kalır.
+const kucuk = (m: string | null | undefined): string => (m ?? '').toLocaleLowerCase('tr');
+const kalemBirimi = (s: SatirDegeri): string => (s.kart !== null ? (s.kart.birim ?? '') : s.birim);
+const uyanSatisBirimleri = (birimler: readonly SiparisBirimi[], s: SatirDegeri): SiparisBirimi[] =>
+  kalemBirimi(s) === '' ? [] : birimler.filter((b) => kucuk(b.temelBirim) === kucuk(kalemBirimi(s)) && (b.aktif || b.id === s.siparisBirimiId));
+// Etikette iç içe parantez olmasın: "Set (10)" -> "miktar (Set)".
+const miktarEki = (b: SiparisBirimi | undefined): string => (b === undefined ? '' : ` (${satisBirimiKisa(b.ad)})`);
+function karsilikMetni(s: SatirDegeri, b: SiparisBirimi | undefined): string | undefined {
+  if (b === undefined) return undefined;
+  const m = Number(sayiGirdisi(s.miktar));
+  if (s.miktar.trim() === '' || !Number.isFinite(m)) return `1 ${b.ad} = ${miktarMetni(b.katsayi)} ${b.temelBirim}`;
+  return `${miktarMetni(String(m))} ${b.ad} = ${miktarMetni(String(m * Number(b.katsayi)))} ${b.temelBirim}`;
 }
 
 // Talep bilgileri ve kalemler birlikte denetlenir (3829: tek sayfa).
@@ -109,6 +127,7 @@ function govdeKur(d: Degerler) {
       malzemeNo: s.kart?.no ?? null, tanim: s.tanim.trim() || (s.kart?.ad ?? ''), miktar: sayiGirdisi(s.miktar),
       birim: s.kart === null ? bosYap(s.birim) : null,
       yerlilikOrani: karttanOran(s) ? null : bosYap(sayiGirdisi(s.yerlilik)),
+      siparisBirimiId: s.siparisBirimiId,
     })),
   } satisfies TeklifEkleGovdesi;
 }
@@ -141,6 +160,8 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
     queryFn: () => api.get<BirimSecenekleriCevabi>('/siparisler/birim-secenekleri'),
     staleTime: 5 * 60_000,
   });
+  const satisBirimleri = useQuery({ queryKey: anahtarlar.siparisBirimleri, queryFn: () => api.get<SiparisBirimleriCevabi>('/siparisler/siparis-birimleri') });
+  const satisBirimiListesi = satisBirimleri.data?.birimler ?? [];
   // 3399 a: firma kodu numarayı belirler; yalnız açılışta seçilir, kayıtlı talepte değişmez.
   const { varsayilan: varsayilanFirmaKodu } = useFirmaKodlari();
   const [secilenFirmaKodu, firmaKoduYaz] = useState<string | null>(null);
@@ -176,7 +197,8 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
   const satirDegistir = (i: number, yama: Partial<SatirDegeri>) =>
     form.degistir({ satirlar: d.satirlar.map((s, j) => (j === i ? { ...s, ...yama } : s)) });
   // Tanımdan aranıp seçilince yazılan metin arama metnidir: kartın adı yazılır.
-  const kartSec = (i: number, kart: SecilenKart) => satirDegistir(i, { kart, tanim: kart.ad });
+  // Kart değişince kalemin birimi de değişir; seçili satış birimi yeni birime uymayabilir, yeniden seçilir.
+  const kartSec = (i: number, kart: SecilenKart) => satirDegistir(i, { kart, tanim: kart.ad, siparisBirimiId: null });
   const gonder = (sonra: TalepSonrasi) => { sonraRef.current = sonra; form.gonder(); };
   const planOlur = teklif === null && fiyatVerir && terminDener && d.satirlar.some((s) => s.kart !== null);
   const birincil = teklif !== null ? 'Talebi kaydet' : fiyatVerir ? 'Kaydet, fiyata geç' : 'Talebi aç';
@@ -207,7 +229,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
                     <Dugme simge="trash" aria-label={`Kalem ${i + 1} sil`} onClick={() => form.degistir({ satirlar: d.satirlar.filter((_, j) => j !== i) })} />
                   )}
                 </div>
-                <div className="tc-sp-kalem-izgara">
+                <div className={uyanSatisBirimleri(satisBirimiListesi, s).length > 0 ? 'tc-sp-kalem-izgara tc-sp-kalem-satis' : 'tc-sp-kalem-izgara'}>
                   <KalemTanimi
                     etiket={s.kart === null ? `Kalem ${i + 1} tanım` : `Kalem ${i + 1} tanım (isteğe bağlı)`}
                     tanim={s.tanim}
@@ -217,7 +239,7 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
                     {...(form.hata(`satirlar.${i}.tanim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.tanim`) })}
                   />
                   <Girdi
-                    etiket={`Kalem ${i + 1} miktar`}
+                    etiket={`Kalem ${i + 1} miktar${miktarEki(satisBirimiListesi.find((b) => b.id === s.siparisBirimiId))}`}
                     required
                     inputMode="decimal"
                     autoComplete="off"
@@ -226,10 +248,11 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
                     {...(form.hata(`satirlar.${i}.miktar`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.miktar`) })}
                   />
                   {s.kart !== null
-                    ? <Girdi etiket={`Kalem ${i + 1} birim`} readOnly value={s.kart.birim ?? '—'} ipucu="Kartın birimi" />
+                    ? <Girdi etiket={`Kalem ${i + 1} ${s.siparisBirimiId === null ? 'birim' : 'temel birim'}`} readOnly value={s.kart.birim ?? '—'} ipucu="Kartın birimi" />
                     : (
                       <Secim
-                        etiket={`Kalem ${i + 1} birim`}
+                        etiket={`Kalem ${i + 1} ${s.siparisBirimiId === null ? 'birim' : 'temel birim'}`}
+                        disabled={s.siparisBirimiId !== null}
                         bosSecenek="Birim yok"
                         secenekler={birimSecenekleri(birimler.data?.birimler, s.birim)}
                         value={s.birim}
@@ -238,6 +261,17 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
                         {...(form.hata(`satirlar.${i}.birim`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.birim`) })}
                       />
                     )}
+                  {uyanSatisBirimleri(satisBirimiListesi, s).length > 0 && (
+                    <Secim
+                      etiket={`Kalem ${i + 1} satış birimi`}
+                      bosSecenek={`Yok (${kalemBirimi(s)})`}
+                      secenekler={uyanSatisBirimleri(satisBirimiListesi, s).map((b) => ({ deger: String(b.id), baslik: b.ad }))}
+                      value={s.siparisBirimiId === null ? '' : String(s.siparisBirimiId)}
+                      onChange={(o) => satirDegistir(i, { siparisBirimiId: o.target.value === '' ? null : Number(o.target.value) })}
+                      ipucu={s.siparisBirimiId === null ? 'Seçilirse miktar ve fiyat bu birimde' : 'Temel birim kilitli; değiştirmek için satış birimini kaldırın'}
+                      {...(form.hata(`satirlar.${i}.siparisBirimiId`) === undefined ? {} : { hata: form.hata(`satirlar.${i}.siparisBirimiId`) })}
+                    />
+                  )}
                   {karttanOran(s)
                     ? <Girdi etiket={`Kalem ${i + 1} yerlilik (%)`} readOnly value={miktarMetni(s.kart?.yerlilikOrani ?? null)} ipucu="Karttan" />
                     : (
@@ -254,8 +288,11 @@ export function TalepKademeleri({ teklif, fiyatVerir, altindaFiyat, kirliYaz, ka
                       />
                     )}
                 </div>
+                {karsilikMetni(s, satisBirimiListesi.find((b) => b.id === s.siparisBirimiId)) !== undefined && s.siparisBirimiId !== null && (
+                  <p className="tc-sp-karsilik" role="status">{karsilikMetni(s, satisBirimiListesi.find((b) => b.id === s.siparisBirimiId))}</p>
+                )}
                 <div className="tc-sp-kart-sec">
-                  {s.kart !== null && <Dugme aria-label={`Kalem ${i + 1} kartını kaldır`} simge="x" onClick={() => satirDegistir(i, { kart: null })} />}
+                  {s.kart !== null && <Dugme aria-label={`Kalem ${i + 1} kartını kaldır`} simge="x" onClick={() => satirDegistir(i, { kart: null, siparisBirimiId: null })} />}
                   <span className={form.hata(`satirlar.${i}.kart`) === undefined ? 'tc-sp-secili' : 'tc-sp-secili tc-sp-hata'} role={form.hata(`satirlar.${i}.kart`) === undefined ? undefined : 'alert'}>
                     {form.hata(`satirlar.${i}.kart`) ?? (s.kart === null ? 'Kartsız kalem: siparişe dönüşmeden malzeme seçilir.' : secilenKartMetni(s.kart))}
                   </span>
