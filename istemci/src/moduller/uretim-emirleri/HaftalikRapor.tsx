@@ -37,7 +37,8 @@ const GECIKEN_SUTUN: Sutun<Geciken>[] = [
   { anahtar: 'no', baslik: 'Kayıt', mono: true, kirilmaz: true, hucre: (s) => <Link to={s.yol}>{s.no}</Link>, csv: (s) => s.no },
   { anahtar: 'baslik', baslik: 'İş', kartTamSatir: true, hucre: (s) => metin(s.baslik), csv: (s) => s.baslik },
   { anahtar: 'kaynak', baslik: 'Kaynak', hucre: (s) => s.kaynakAdi },
-  { anahtar: 'gecikme', baslik: 'Gecikme', hizala: 'sag', hucre: (s) => (s.gecikmeGun === null ? null : `${String(s.gecikmeGun)} iş günü`) },
+  // Gün takipten gelir (bugünkü değer); sunucu yalnız geçen haftanın raporunda verir.
+  { anahtar: 'gecikme', baslik: 'Gecikme (bugün)', hizala: 'sag', hucre: (s) => (s.gecikmeGun === null ? null : `${String(s.gecikmeGun)} iş günü`) },
   { anahtar: 'neden', baslik: 'Neden', hucre: (s) => s.neden ?? <Rozet ton="pasif">Girilmedi</Rozet>, csv: (s) => s.neden ?? '' },
 ];
 const GELECEK_SUTUN: Sutun<Gelecek>[] = [

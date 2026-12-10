@@ -49,6 +49,27 @@ describe('haftalık rapor (4318)', () => {
     expect(screen.getByText(/1 işin nedeni girilmedi/)).toBeTruthy();
   });
 
+  it('gecikenler: grup rozeti, kayda bağlantı, bugünkü gecikme günü, nedeni girilmemiş iş; sıfır gecikmede "yok" metni', async () => {
+    kur((yol) => (yol.includes('W48')
+      ? { ...BOS, hafta: '2026-W48', ozet: { ...BOS.ozet, geciken: 0, nedensiz: 0 } }
+      : {
+        ...BOS,
+        ozet: { ...BOS.ozet, geciken: 2, nedensiz: 1 },
+        gecikenGruplari: [{ ad: 'Kalibrasyon', sayi: 2 }],
+        gecikenler: [
+          { kaynakAdi: 'Kalibrasyon vadesi', no: 'ORN-K1', baslik: 'ORN-Cihaz', yol: '/kalibrasyon', gecikmeGun: 4, neden: 'Kalite' },
+          { kaynakAdi: 'Kalibrasyon vadesi', no: 'ORN-K2', baslik: 'ORN-Cihaz 2', yol: '/bildirim-merkezi/acik-takipler', gecikmeGun: null, neden: null },
+        ],
+      }));
+    expect(await screen.findByText('Kalibrasyon 2')).toBeTruthy();
+    expect(screen.getByText('Gecikme (bugün)')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ORN-K1' }).getAttribute('href')).toBe('/kalibrasyon');
+    expect(screen.getByText('4 iş günü')).toBeTruthy();
+    expect(screen.getByText('Girilmedi')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Önceki hafta' }));
+    expect(await screen.findByText('Gecikmede iş yok.')).toBeTruthy();
+  });
+
   it('ikinci menü maddesi yalnız yönetici ya da planlamaya görünür', () => {
     const madde = (TUM_IKINCI_MENULER as readonly IkinciMenuTanimi[]).flatMap((m) => m.gruplar.flatMap((g) => g.maddeler)).find((m) => m.yol === '/uretim-emirleri/haftalik-rapor');
     expect(madde).toBeTruthy();
