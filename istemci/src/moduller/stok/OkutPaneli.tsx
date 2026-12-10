@@ -62,6 +62,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   const [listeAcik, setListeAcik] = useState(false);
   // İlk okutmadan sonra kamera tek satıra iner ki sonuç ilk ekranda görünsün (ortak okuyucunun `sik` hâli).
   const [okuttu, setOkuttu] = useState(false);
+  // 4345: okuttuktan sonra kamera ince şerittir; dokununca yeniden büyür, sonraki okutmada şeride döner.
+  const [buyuk, setBuyuk] = useState(false);
   const okuyucuKutusu = useRef<HTMLDivElement>(null);
   // Okutulan raf: gözleri düğme olur; seçilen göz kendi etiketi okutulmuş gibi çözülür.
   const [raf, setRaf] = useState<Extract<OkutCozCevabi, { tur: 'raf' }> | null>(null);
@@ -94,6 +96,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       setIslemSonucuHam(null);
       setListeAcik(false);
       setOkuttu(true);
+      setBuyuk(false);
       titret(c.tur === 'bilinmiyor' ? 'hata' : 'okundu');
       if (!birakHedefi) setSepeteAlinan(null);
       const ad = okutmaAdi(c);
@@ -161,7 +164,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     const k = okuyucuKutusu.current;
     const girdi = k?.querySelector<HTMLInputElement>('input:not([type=file])');
     if (girdi && window.matchMedia?.('(pointer: fine)').matches) girdi.focus({ preventScroll: true });
-    else k?.querySelector<HTMLButtonElement>('.tc-kod-okuyucu button')?.focus({ preventScroll: true });
+    // 4345: dokunmatikte odak hiçbir düğmede durmaz (Kamerayı kapat seçili gibi görünüyordu); el okuyucu pencere düzeyinde dinlenir.
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
   const okuyucuyaDon = () => { okuyucuKutusu.current?.scrollIntoView?.({ block: 'start' }); kodAlaninaOdak(); };
   useEffect(() => { if (!birakHedefi && durum.adim !== 'onay') kodAlaninaOdak(); }, [islemSonucu, sepeteAlinan, sonCevap, birakHedefi, durum.adim]);
@@ -237,9 +241,12 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       <div className="tc-stok-okut-ust">
         {sonuc && <p className="tc-stok-bilgi" role="status">{sonuc}</p>}
         {sepetli && sonCevap && sonCevap.tur !== 'raf' && <BaskaSepetler c={sonCevap} />}
-        {durum.adim !== 'onay' && <div ref={okuyucuKutusu} className="tc-stok-okuyucu-kutusu" {...(okuttu ? { 'data-okuttu': '' } : {})}>{(kamerali && !okuttu
+        {durum.adim !== 'onay' && <div ref={okuyucuKutusu} className="tc-stok-okuyucu-kutusu" {...(okuttu ? { 'data-okuttu': '' } : {})} {...(buyuk ? { 'data-buyuk': '' } : {})}>
+          {okuttu && <Dugme className="tc-stok-kamera-buyut" simge={buyuk ? 'up' : 'expand'} aria-label={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} title={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} onClick={() => setBuyuk((b) => !b)} />}
+          {(kamerali && !okuttu
           ? <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />
-          : <KodOkuyucu sik okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />)}</div>}
+          : <KodOkuyucu sik okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />)}
+        </div>}
         {coz.isError && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(coz.error)}</p>}
         {etiketOzeti && coz.isError && coz.error instanceof AgHatasi && <EtiketBilgisi ozet={etiketOzeti} durum="cevrimdisi" />}
         {'ileti' in durum && durum.ileti && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{durum.ileti}</p>}

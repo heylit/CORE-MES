@@ -458,15 +458,15 @@ describe('Okutarak say adresi (2022 b)', () => {
   it('eski adres sayfa açmaz, paneli Say modunda açar ve İş kutusuna döner', async () => {
     ciz(DEPO, {}, KUTU, '/stok/okutarak-sayim');
     const p = await screen.findByRole('dialog', { name: 'Okut' });
-    const modlar = within(p).getByRole('radiogroup', { name: 'Mod' });
-    await waitFor(() => expect(within(modlar).getByRole('radio', { name: 'Say' }).getAttribute('aria-checked')).toBe('true'));
+    await waitFor(() => expect(within(p).getByRole('button', { name: /^Mod: / }).getAttribute('aria-label')).toBe('Mod: Say'));
     expect(screen.queryByText('Okutarak sayım')).toBeNull();
   });
   it('sayım yetkisi olmayana panel Say modunda açılmaz (reddedilen)', async () => {
     ciz(OPERATOR, {}, KUTU, '/stok/okutarak-sayim');
     const p = await screen.findByRole('dialog', { name: 'Okut' });
+    await waitFor(() => expect(within(p).getByRole('button', { name: /^Mod: / }).getAttribute('aria-label')).toBe('Mod: Otomatik'));
+    fireEvent.click(within(p).getByRole('button', { name: /^Mod: / }));
     const modlar = within(p).getByRole('radiogroup', { name: 'Mod' });
-    await waitFor(() => expect(within(modlar).getByRole('radio', { name: 'Otomatik' }).getAttribute('aria-checked')).toBe('true'));
     expect(within(modlar).queryByRole('radio', { name: 'Say' })).toBeNull();
   });
 });
