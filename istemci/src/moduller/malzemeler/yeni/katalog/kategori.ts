@@ -1,6 +1,6 @@
 // Katalog tablosunun gruplama, sıra ve sütun metinleri (3275): saf hesaplar, ekran yalnız çizer.
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
-import { tlc } from '../bicim.ts';
+import { perM2Fmt, perMFmt, tlc } from '../bicim.ts';
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
@@ -73,15 +73,42 @@ export function formMetni(x: KartKaydi, b: KuralBaglami): { form: string; olcu: 
   return form || olcu ? { form, olcu } : null;
 }
 
+// 4350: tek satırlı katalogun ayrı sütunları. Teknik resim, revizyon ve müşteri kodu yarı mamul ve mamul kartının alanlarıdır.
+const gMetni = (x: KartKaydi, k: string): string | null => { const v = (x.g ?? {})[k]; return typeof v === 'string' && v.trim() !== '' ? v.trim() : null; };
+export const resimNo = (x: KartKaydi): string | null => gMetni(x, 'resim');
+export const resimRevizyonu = (x: KartKaydi): string | null => gMetni(x, 'rev');
+export const musteriKodu = (x: KartKaydi): string | null => gMetni(x, 'musteri');
+export const erpKodu = (x: KartKaydi): string | null => x.com.eskiKod?.trim() || null;
+// Çubuk ve profilde metre, levhada m² ağırlığı; ağırlığı olmayan türde boş.
+export function dogrusalAgirlik(x: KartKaydi, b: KuralBaglami): string {
+  const w = K.weight(x, b);
+  if (typeof w?.perM === 'number') return perMFmt(w.perM, b.birim);
+  if (typeof w?.perM2 === 'number') return perM2Fmt(w.perM2, b.birim);
+  return '';
+}
+
 type Karsilastir = (a: KatalogKarti, z: KatalogKarti) => number;
 const metin = (s: string | null | undefined) => tlc(s ?? '');
 const metinSira = (f: (k: KatalogKarti) => string | null | undefined): Karsilastir => (a, z) => metin(f(a)).localeCompare(metin(f(z)), 'tr');
+// 4350: yeni sütunlarda değeri olmayan kart artan sırada sona düşer (Aile gibi); azalanda başa.
+const doluSira = (f: (k: KatalogKarti) => string | null | undefined): Karsilastir => (a, z) => {
+  const va = metin(f(a));
+  const vz = metin(f(z));
+  if (va === '' || vz === '') return (va === '' ? 1 : 0) - (vz === '' ? 1 : 0);
+  return va.localeCompare(vz, 'tr');
+};
 
-export type SiralamaAlani = 'malzeme' | 'tur' | 'aile' | 'kalite' | 'form' | 'agirlik' | 'birim' | 'onay' | 'guncelleme';
+export type SiralamaAlani = 'malzeme' | 'ad' | 'resim' | 'rev' | 'musteri' | 'erp' | 'tur' | 'aile' | 'kalite' | 'sinif' | 'form' | 'olcu' | 'agirlik'
+  | 'dogrusal' | 'birim' | 'tedarikci' | 'onay' | 'guncelleme' | 'degisiklik';
 
 function alanSirasi(alan: string, b: KuralBaglami): Karsilastir | null {
   switch (alan) {
     case 'malzeme': return metinSira((k) => k.kayit.com.kod);
+    case 'ad': return metinSira((k) => k.kayit.com.ad);
+    case 'resim': return doluSira((k) => resimNo(k.kayit));
+    case 'rev': return doluSira((k) => resimRevizyonu(k.kayit));
+    case 'musteri': return doluSira((k) => musteriKodu(k.kayit));
+    case 'erp': return doluSira((k) => erpKodu(k.kayit));
     // Tür tanım sırasıyla (hammadde, yarı mamul ...), alfabeyle değil; ailesiz kart sonda.
     case 'tur': { const s = Object.keys(b.t.TURLER); return (a, z) => s.indexOf(turOf(a.kayit)) - s.indexOf(turOf(z.kayit)); }
     case 'aile': return (a, z) => {
@@ -91,16 +118,28 @@ function alanSirasi(alan: string, b: KuralBaglami): Karsilastir | null {
       return metin(ka).localeCompare(metin(kz), 'tr');
     };
     case 'kalite': return metinSira((k) => kaliteMetni(k.kayit, b)?.kalite);
-    case 'form': return metinSira((k) => { const f = formMetni(k.kayit, b); return f ? `${f.form} ${f.olcu}` : null; });
+    case 'sinif': return doluSira((k) => kaliteMetni(k.kayit, b)?.sinif);
+    case 'form': return metinSira((k) => formMetni(k.kayit, b)?.form);
+    case 'olcu': return doluSira((k) => formMetni(k.kayit, b)?.olcu);
     case 'agirlik': return (a, z) => {
       const wa = K.weight(a.kayit, b)?.kg;
       const wz = K.weight(z.kayit, b)?.kg;
       if (typeof wa !== 'number' || typeof wz !== 'number') return (typeof wa === 'number' ? 0 : 1) - (typeof wz === 'number' ? 0 : 1);
       return wa - wz;
     };
+    case 'dogrusal': return (a, z) => {
+      const ka = K.weight(a.kayit, b);
+      const kz = K.weight(z.kayit, b);
+      const va = ka?.perM ?? ka?.perM2;
+      const vz = kz?.perM ?? kz?.perM2;
+      if (typeof va !== 'number' || typeof vz !== 'number') return (typeof va === 'number' ? 0 : 1) - (typeof vz === 'number' ? 0 : 1);
+      return va - vz;
+    };
     case 'birim': return metinSira((k) => K.finalBirim(k.kayit, b));
+    case 'tedarikci': return doluSira((k) => k.kayit.com.ted);
     case 'onay': return metinSira((k) => K.onayDurum(k.kayit, b));
     case 'guncelleme': return (a, z) => (a.kayit.updatedAt ?? 0) - (z.kayit.updatedAt ?? 0);
+    case 'degisiklik': return (a, z) => (a.kayit.rev?.length ?? 0) - (z.kayit.rev?.length ?? 0);
     default: return null;
   }
 }
