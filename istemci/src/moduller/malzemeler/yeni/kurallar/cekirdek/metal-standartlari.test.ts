@@ -46,6 +46,10 @@ describe('3436: metal sınıflarında kimyasal ve mekanik standart', () => {
     const karbon = sinif('karbon');
     expect(varsayilanStandart(mekanikStandartlari(karbon, 'levha'), kStd(karbon, 'S690QL'))).toBe('EN 10025-6');
     expect(varsayilanStandart(['A', 'B'], 'yok')).toBe('A');
+    // 4356: kalitenin normu listede yoksa kartın seçtiği taraftaki ilk standart, o taraf yoksa listenin ilki.
+    expect(varsayilanStandart(['EN 1', 'ASTM A1', 'ASTM A2'], 'yok', 'astm')).toBe('ASTM A1');
+    expect(varsayilanStandart(['ASTM A1', 'EN 1'], null, 'en')).toBe('EN 1');
+    expect(varsayilanStandart(['ISO 1', 'EN 1'], null, 'astm')).toBe('ISO 1');
   });
 
   test('forma uymayan mekanik standart uyumsuz, formun varsayılanı yaygın seçimdir', () => {
@@ -107,6 +111,11 @@ describe('3436: yeni kartta standart kendiliğinden seçilir', () => {
     const en = standartlariDoldur(taslak('paslanmaz', '174PH', 'cubuk', 'en'));
     expect(en.opts['kimstd']).toBe('EN 10088-1');
     expect(en.opts['mekstd']).toBe('EN 10088-3');
+    // Önerilen (yaygın) işareti de seçili tarafa göre.
+    expect(optStatus('mekstd', 'EN 10088-3', en).s).toBe('rec');
+    expect(optStatus('mekstd', 'ASTM A564/A564M', en).s).not.toBe('rec');
+    expect(optStatus('kimstd', 'ASTM A564/A564M', astm).s).toBe('rec');
+    expect(optStatus('kimstd', 'EN 10088-1', astm).s).not.toBe('rec');
   });
 
   test('4356: standart ASTM\'den EN\'e geçince kendiliğinden seçilenler değişir, elle seçilen kalır', () => {

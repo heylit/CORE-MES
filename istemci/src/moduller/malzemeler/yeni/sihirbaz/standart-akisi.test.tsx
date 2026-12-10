@@ -73,6 +73,25 @@ describe('3436 boş yeni kartta standartlar', () => {
     expect(await ozet()).toEqual({ kim: null, mek: 'EN ISO 683-2' });
   });
 
+  test('4355: 17-4PH kartında çözeltiye alınmış hâl ASTM seçiliyken Condition A, EN seçiliyken +AT adıyla görünür', async () => {
+    sunucuKur(YAZAN);
+    yeniEkranAc('/malzemeler/yeni');
+    await screen.findByRole('heading', { name: 'Tür ve aile' });
+    fireEvent.click(document.querySelector('[data-aile="metal"]')!);
+    standartSec('ASTM');
+    adim(/Kalite ve standart/);
+    fireEvent.click(await screen.findByRole('button', { name: /^Paslanmaz çelik/ }));
+    fireEvent.click(dugme('1.4542 (17-4PH)'));
+    adim(/Form, ölçü, tolerans/);
+    fireEvent.click(dugme('Yuvarlak çubuk'));
+    await ozet();
+    const durum = () => within(screen.getByRole('radiogroup', { name: 'Isıl işlem / temper durumu' }));
+    expect(durum().getByRole('radio', { name: 'Condition A' })).toBeTruthy();
+    expect(durum().queryByRole('radio', { name: 'Solution annealed' })).toBeNull();
+    standartSec('EN');
+    expect(await durum().findByRole('radio', { name: '+AT' })).toBeTruthy();
+  });
+
   test('"Uyumsuz seçimleri kaldır" forma uymayan elle seçilmiş mekanik standardı formun standardıyla değiştirir', async () => {
     sunucuKur(YAZAN);
     yeniEkranAc('/malzemeler/yeni?kopya=mornek1');
