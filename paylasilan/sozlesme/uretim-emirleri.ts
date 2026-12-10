@@ -883,6 +883,9 @@ export const isEmriSemasi = z.object({
   }).nullable().optional(),
 });
 
+export const dagitilmamisTakvimSemasi = z.object({ ilkTermin: tarihSemasi, ilkAdet: z.number().positive(), satirSayisi: z.number().int().min(2) });
+export type DagitilmamisTakvimBilgisi = z.output<typeof dagitilmamisTakvimSemasi>;
+
 export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   isEmirleri: z.array(isEmriSemasi),
   // Arşivdeki eski emrin özgün bilgisi; iş emirli emirde null.
@@ -901,6 +904,9 @@ export const adimliEmirAyrintisi = adimliEmirOzeti.extend({
   // null, düğüm iz olarak kalır; bağsız emirde null) ve bu emri besleyen alt parça emirleri. İsteğe bağlı; sunucu her ayrıntıda doldurur.
   besleme: z.object({ emir: z.object({ id: z.number().int(), emirNo: z.string() }).nullable(), dugum: z.string() }).nullable().optional(),
   altParcaEmirleri: z.array(z.object({ id: z.number().int(), emirNo: z.string(), durum: z.string(), dugum: z.string() })).optional(),
+  // 4371 madde 1: kalemin 2+ satırlı teslim takvimi bu emirde dağıtılmadıysa ilk teslim satırı (en erken termin) ve satır sayısı; dağıtılmış,
+  // takvimsiz, iptal ya da bitmiş emirde null. İsteğe bağlı; sunucu her ayrıntıda doldurur.
+  dagitilmamisTakvim: dagitilmamisTakvimSemasi.nullable().optional(),
 });
 
 export const adimliListeCevabi = z.object({ emirler: z.array(adimliEmirOzeti) });

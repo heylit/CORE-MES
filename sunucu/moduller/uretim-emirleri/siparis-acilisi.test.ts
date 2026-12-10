@@ -13,7 +13,7 @@ import { rolAl, rolAta, yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import {
   PROJE_KODU_KULLANILIYOR, ROTA_BEKLIYOR_PLANLANMAZ, TAKVIM_ADET_TAM_DEGIL, TAKVIM_COK_SATIR, TAKVIM_SATIRI_BAGLI, TAKVIM_SATIRI_IKI_KEZ, TAKVIM_SATIRI_YABANCI,
-  acilacakPartiler, dokunulmamisMi, eksikAcmaIslemleri, projeKoduOnerisi, rotaBekliyorIhlali, takvimAdediFarkli, takvimBagiIhlali, takvimDagitimi, takvimDagitimUyarisi,
+  acilacakPartiler, dagitilmamisTakvim, dokunulmamisMi, eksikAcmaIslemleri, projeKoduOnerisi, rotaBekliyorIhlali, takvimAdediFarkli, takvimBagiIhlali, takvimDagitimi, takvimDagitimUyarisi,
   takvimVarsayilani, yenidenEsle, yetkiEksikIletisi,
 } from './siparis-acilisi-kurallar.ts';
 
@@ -87,6 +87,18 @@ describe('UE-SA kuralları (saf)', () => {
     const yirmi = takvimDagitimi(cok.slice(0, 20));
     assert.equal(yirmi !== null && 'partiler' in yirmi ? yirmi.partiler.length : null, 20);
     assert.equal(takvimDagitimUyarisi(2, 'Emrin adımı yok; önce adım ekleyin.'), "Kalem 2: teslim takvimi partileri açılamadı (Emrin adımı yok; önce adım ekleyin); emri Bölme'den dağıtın.");
+  });
+
+  test('4371 madde 1: 2+ satırlı takvim dağıtılmadıysa ilk satır (en erken termin, eşitse önce girilen); bağlı, partili, tek satır, iptal, bitti ve telafide yok', () => {
+    const takvim = [{ id: 41, adet: '60', termin: '2027-02-10' }, { id: 40, adet: '30', termin: '2027-01-10' }, { id: 39, adet: '10', termin: '2027-01-10' }];
+    const e = { durum: 'taslak', emirTuru: 'seri', siparisTakvimId: null, altVar: false };
+    assert.deepEqual(dagitilmamisTakvim(e, takvim), { ilkTermin: '2027-01-10', ilkAdet: 10, satirSayisi: 3 });
+    assert.deepEqual(dagitilmamisTakvim({ ...e, durum: 'basladi' }, takvim.slice(0, 2)), { ilkTermin: '2027-01-10', ilkAdet: 30, satirSayisi: 2 });
+    assert.equal(dagitilmamisTakvim(e, takvim.slice(0, 1)), null, 'tek satır');
+    assert.equal(dagitilmamisTakvim(e, []), null, 'takvimsiz');
+    for (const d of [{ siparisTakvimId: 40 }, { altVar: true }, { durum: 'iptal' }, { durum: 'bitti' }, { emirTuru: 'telafi' }]) {
+      assert.equal(dagitilmamisTakvim({ ...e, ...d }, takvim), null, JSON.stringify(d));
+    }
   });
 
   test('UE-SA-10 (4323 D3b): Bölme varsayılanı onaydaki dağıtımdır; bağlı satır, tek satır ve kesirli adette yok', () => {
