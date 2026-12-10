@@ -31,7 +31,7 @@ describe('siparisler malzeme süzgeci (gerçek PostgreSQL)', () => {
   }));
   const teklifAc = (malzemeNo: number | null) => o().vt.tx((db) => siparisler.teklifEkle(db, kisi, {
     firmaId, baslik: 'Deneme talebi', paraBirimi: 'TRY', istenenTarih: null, aciklama: null,
-    satirlar: [{ malzemeNo, tanim: 'Deneme parça', miktar: '2', birim: null, yerlilikOrani: null }],
+    satirlar: [{ malzemeNo, tanim: 'Deneme parça', miktar: '2', birim: null, yerlilikOrani: null, siparisBirimiId: null }],
   }));
 
   before(async () => {

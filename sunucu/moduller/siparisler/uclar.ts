@@ -9,6 +9,7 @@ import {
   teklifFormuSablonKopyalaGovdesi, teklifFormuVarsayilanGovdesi,
   topluSiparisDenetleCevabi, topluSiparisDenetleGovdesi, topluSiparisYukleCevabi, topluSiparisYukleGovdesi,
   siparisBirimleriCevabi, siparisBirimiEkleGovdesi, siparisBirimiGuncelleGovdesi,
+  odemeSecenegiEkleGovdesi, odemeSecenegiGuncelleGovdesi, odemeSecenekleriCevabi,
 } from '#paylasilan/sozlesme/siparisler.ts';
 import {
   rfqAyrintiSemasi, rfqBekletGovdesi, rfqBelgeEtiketGovdesi, rfqBelgeleriCevabi, teklifBelgeleriCevabi, rfqDegerlendirmeGovdesi, rfqEkleGovdesi, rfqOnTeknikYazGovdesi, rfqGuncelleGovdesi, rfqIptalGovdesi, rfqKararGovdesi, rfqListesiCevabi,
@@ -20,6 +21,7 @@ import * as servis from './servis.ts';
 import { kokNedenYazIsle, teslimPerformansi } from './teslim-performansi.ts';
 import { kokNedenYazCevabi, kokNedenYazGovdesi, teslimPerformansiCevabi, teslimPerformansiSorgusu } from '#paylasilan/sozlesme/teslim-performansi.ts';
 import * as birimler from './birim-servis.ts';
+import * as odeme from './odeme/servis.ts';
 import * as toplu from './toplu-yukleme.ts';
 import * as deneme from './teklif-deneme.ts';
 import * as form from './teklif-formu.ts';
@@ -160,6 +162,31 @@ export const uclar = [
     govde: siparisBirimiGuncelleGovdesi,
     cevap: siparisBirimleriCevabi,
     isle: ({ db, kullanici, parametre, govde }) => birimler.siparisBirimiGuncelle(db, kullanici, parametre.id, govde),
+  }),
+  // 4341: ödeme çeşitleri ve yöntemleri. Teklif ve sipariş formu okur, yalnız yönetici (ayarlar.yaz) yazar; ayar ekranı da okur.
+  uc({
+    yontem: 'GET',
+    yol: '/siparisler/odeme-secenekleri',
+    yetki: { biri: ['siparisler.oku', 'ayarlar.yaz'] },
+    cevap: odemeSecenekleriCevabi,
+    isle: ({ db }) => odeme.odemeSecenekleri(db),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/odeme-secenekleri/ekle',
+    yetki: 'ayarlar.yaz',
+    govde: odemeSecenegiEkleGovdesi,
+    cevap: odemeSecenekleriCevabi,
+    isle: ({ db, kullanici, govde }) => odeme.odemeSecenegiEkle(db, kullanici, govde),
+  }),
+  uc({
+    yontem: 'POST',
+    yol: '/siparisler/odeme-secenekleri/:id/guncelle',
+    yetki: 'ayarlar.yaz',
+    parametre: idParametresi,
+    govde: odemeSecenegiGuncelleGovdesi,
+    cevap: odemeSecenekleriCevabi,
+    isle: ({ db, kullanici, parametre, govde }) => odeme.odemeSecenegiGuncelle(db, kullanici, parametre.id, govde),
   }),
   uc({
     yontem: 'GET',

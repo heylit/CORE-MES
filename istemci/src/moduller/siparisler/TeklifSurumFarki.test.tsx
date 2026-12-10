@@ -8,17 +8,17 @@ import { TeklifSurumu } from './TeklifSurumu.tsx';
 // Cevaplar uydurmadır (ORN-).
 const SURUM1 = {
   surumNo: 1, iskontoOrani: '0.00', teslimGun: 30, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-20', aciklama: null, olusturma: '2026-11-12T10:20:00+03:00',
-  fiyatlar: [{ satirId: 11, birimFiyat: '120.0000', iskontoluFiyat: '120.0000', tutar: '24000.00' }], toplam: '24000.00',
+  fiyatlar: [{ satirId: 11, birimFiyat: '120.0000', iskontoluFiyat: '120.0000', tutar: '24000.00', birimFiyati: null }], toplam: '24000.00',
   kdvOrani: '20.00', kdvTutari: '4800.00', genelToplam: '28800.00', iskontoOnaylayan: null, iskontoOnayAni: null,
 } satisfies TeklifAyrintiCevabi['surumler'][number];
 const SURUM2 = {
   ...SURUM1, surumNo: 2, iskontoOrani: '5.00', teslimGun: 25,
-  fiyatlar: [{ satirId: 11, birimFiyat: '118.0000', iskontoluFiyat: '112.1000', tutar: '22420.00' }], toplam: '22420.00', kdvTutari: '4484.00', genelToplam: '26904.00',
+  fiyatlar: [{ satirId: 11, birimFiyat: '118.0000', iskontoluFiyat: '112.1000', tutar: '22420.00', birimFiyati: null }], toplam: '22420.00', kdvTutari: '4484.00', genelToplam: '26904.00',
 } satisfies TeklifAyrintiCevabi['surumler'][number];
 const TEKLIF = {
   id: 21, no: 'TK-2026-0021', durum: 'verildi', firmaId: 7, firmaAd: 'ORN-Firma A', firmaKodu: null, baslik: 'ORN-Teklif', paraBirimi: 'TRY', istenenTarih: null, aciklama: null, not: null,
   kabulSurumu: null, siparisId: null, siparisteSurumNo: null, sonSurumNo: 2, olusturma: '2026-11-11T09:00:00+03:00', guncelleme: null, surum: 4, olusturanId: 3, arsiv: null, rfqId: null, rfqNo: null,
-  satirlar: [{ id: 11, sira: 1, malzemeNo: null, malzemeKodu: null, malzemeAdi: null, aciklamalar: [], tanim: 'ORN-Mil 40', birim: 'adet', miktar: '200.000', yerlilikOrani: null }],
+  satirlar: [{ id: 11, sira: 1, malzemeNo: null, malzemeKodu: null, malzemeAdi: null, aciklamalar: [], tanim: 'ORN-Mil 40', birim: 'adet', miktar: '200.000', yerlilikOrani: null, siparisBirimi: null }],
   surumler: [SURUM1, SURUM2], kdvSecenekleri: { oranlar: ['20.00'], genel: '20.00' },
 } satisfies TeklifAyrintiCevabi;
 
@@ -81,7 +81,7 @@ describe('Teklif sürüm geçmişinde fark (3635)', () => {
   });
 
   it('fiyat görmeyende yalnız fiyat ya da iskonto değiştiyse "Koşullarda fark yok" yazar', async () => {
-    const istekler = ciz(['siparisler.oku'], { ...SURUM1, surumNo: 2, iskontoOrani: '5.00', fiyatlar: [{ satirId: 11, birimFiyat: '118.0000', iskontoluFiyat: '112.1000', tutar: '22420.00' }] }, SURUM1);
+    const istekler = ciz(['siparisler.oku'], { ...SURUM1, surumNo: 2, iskontoOrani: '5.00', fiyatlar: [{ satirId: 11, birimFiyat: '118.0000', iskontoluFiyat: '112.1000', tutar: '22420.00', birimFiyati: null }] }, SURUM1);
     await waitFor(() => expect(istekler).toContain('/oturum'));
     await new Promise((coz) => setTimeout(coz, 30));
     expect(screen.getByText('Koşullarda fark yok')).toBeTruthy();

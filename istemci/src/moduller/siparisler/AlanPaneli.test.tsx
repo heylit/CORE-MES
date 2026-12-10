@@ -86,13 +86,13 @@ const FORM_VERISI = {
 } satisfies TeklifFormuVerisiCevabi;
 const SURUM = {
   surumNo: 1, iskontoOrani: '0.00', teslimGun: 14, terminTarihi: null, odemeKosulu: '30 gün', gecerlilik: '2026-11-01', aciklama: null, olusturma: '2026-10-02T09:00:00+03:00',
-  fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '10.0000', tutar: '20.00' }], toplam: '20.00', iskontoOnaylayan: null, iskontoOnayAni: null,
+  fiyatlar: [{ satirId: 11, birimFiyat: '10.0000', iskontoluFiyat: '10.0000', tutar: '20.00', birimFiyati: null }], toplam: '20.00', iskontoOnaylayan: null, iskontoOnayAni: null,
   kdvOrani: null, kdvTutari: null, genelToplam: null,
 };
 const TEKLIF = {
   id: 21, no: 'TK-2026-0021', durum: 'verildi', firmaId: 7, firmaAd: 'ORN Müşteri', firmaKodu: null, baslik: 'ORN konu', paraBirimi: 'TRY',
   istenenTarih: null, aciklama: null, not: null, kabulSurumu: null, siparisId: null, siparisteSurumNo: null, sonSurumNo: 1, olusturma: '2026-10-01T09:00:00+03:00', guncelleme: null, surum: 4, olusturanId: 3, arsiv: null, rfqId: null, rfqNo: null,
-  satirlar: [{ id: 11, sira: 1, malzemeNo: null, malzemeKodu: null, malzemeAdi: null, aciklamalar: [], tanim: 'ORN kalem', birim: 'adet', miktar: '2.000', yerlilikOrani: null }],
+  satirlar: [{ id: 11, sira: 1, malzemeNo: null, malzemeKodu: null, malzemeAdi: null, aciklamalar: [], tanim: 'ORN kalem', birim: 'adet', miktar: '2.000', yerlilikOrani: null, siparisBirimi: null }],
   surumler: [SURUM], kdvSecenekleri: { oranlar: ['20.00'], genel: '20.00' },
 } satisfies TeklifAyrintiCevabi;
 const YAZAN: Kullanici = { id: 1, ad: 'ORN Yazan', islemler: ['ayarlar.yaz', 'siparisler.fiyat-oku', 'siparisler.yaz'] };

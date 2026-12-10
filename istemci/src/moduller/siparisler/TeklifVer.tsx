@@ -10,6 +10,7 @@ import { SayfaBasligi } from './SayfaBasligi.tsx';
 import { TalepKademeleri, type TalepSonrasi } from './TalepKademeleri.tsx';
 import { TeklifFormuPenceresi } from './TeklifFormuPenceresi.tsx';
 import { TerminFiyat } from './TerminFiyat.tsx';
+import { useOdemeListeleri } from './OdemeSecici.tsx';
 import { useFiyatGorur, useYazabilir } from './yazma.ts';
 import './siparisler.css';
 
@@ -71,6 +72,7 @@ function Sayfa({ teklif, yol }: { teklif: TeklifAyrintiCevabi | null; yol: YolDu
   const gezin = useNavigate();
   const yazabilir = useYazabilir();
   const fiyatGorur = useFiyatGorur();
+  const odeme = useOdemeListeleri();
   const [verilen, verilenYaz] = useState<TeklifAyrintiCevabi | null>(null);
   const [formAcik, formAcikYaz] = useState(true);
   const [talepKirli, talepKirliYaz] = useState(false);
@@ -164,7 +166,9 @@ function Sayfa({ teklif, yol }: { teklif: TeklifAyrintiCevabi | null; yol: YolDu
         </section>
       )}
       {fiyatAcik ? (
-        <TerminFiyat key={teklif.surum} teklif={teklif} planAcikIlk={planAc} talepKirli={talepKirli} verildi={verilenYaz} />
+        odeme.listeler === undefined
+          ? (odeme.isError ? <DurumKutusu durum="hata" mesaj={hataIletisi(odeme.error, 'Ödeme seçenekleri alınamadı')} /> : <DurumKutusu durum="yukleniyor" />)
+          : <TerminFiyat key={teklif.surum} teklif={teklif} planAcikIlk={planAc} talepKirli={talepKirli} verildi={verilenYaz} odemeListeleri={odeme.listeler} />
       ) : fiyatNedeni !== null && (
         <section id="teklif-fiyat" className="tc-sp-bolum" aria-label="Fiyat ve termin">
           <Kart baslik="Fiyat ve termin">
