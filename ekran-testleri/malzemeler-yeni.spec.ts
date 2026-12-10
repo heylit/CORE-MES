@@ -179,9 +179,14 @@ test.describe('M2 katalog', () => {
         kutu: el.querySelector('tbody tr[data-satir] .tc-mk-malzeme input[type="checkbox"]') !== null,
       };
     });
-    expect(olcu.ilkBaslik).toMatch(/^Malzeme/);
-    expect(olcu.seritGenislik).toBeGreaterThan(0);
-    expect(olcu.seritRenk).not.toBe('rgba(0, 0, 0, 0)');
+    // 4350: telefonda (767 px ve altı) sabit kod sütunu dardır: başlık "Kod", şerit ve simge gizli (Arayüz ön bakışı).
+    const telefon = (page.viewportSize()?.width ?? 1280) <= 767;
+    expect(olcu.ilkBaslik).toMatch(telefon ? /^Kod/ : /^Malzeme kodu/);
+    if (telefon) expect(olcu.seritGenislik).toBe(0);
+    else {
+      expect(olcu.seritGenislik).toBeGreaterThan(0);
+      expect(olcu.seritRenk).not.toBe('rgba(0, 0, 0, 0)');
+    }
     expect(olcu.kutu).toBe(true);
     // Tablo kendi içinde yatay kayabilir: Logo sütunu varsayılan açıktır (3344 b, 3275 a'nın 1280 sığma şartı bu katalog için kalktı); sayfa taşmaz.
     await tasmaz(page);
@@ -198,7 +203,7 @@ test.describe('M2 katalog', () => {
     const olcu = await page.evaluate(() => {
       const tr = document.querySelector('.tc-mk-ana .tc-tablo tbody tr[data-satir]');
       const isaret = document.querySelector('.tc-mk-suz-panel .tc-isaret');
-      const ad = document.querySelector('.tc-mk-ad');
+      const ad = document.querySelector('.tc-mk-ana .tc-tablo tbody td[data-sutun="ad"]');
       const kod = document.querySelector('.tc-mk-ana .tc-tablo .tc-tk-metin');
       const rozet = document.querySelector('.tc-mk-ana .tc-tablo .tc-tk-ad');
       return {
@@ -389,26 +394,23 @@ for (const hesap of HESAPLAR) {
 // Hiza (1937): düzen ve akış değişmez; yalnız kayan, oynayan ve dağılan parçalar sınanır.
 test.describe('1937 hiza', () => {
   // 3881 b: Excel, CSV ve JSON tek "Dışa aktar" menüsündedir; menü üç öğeyi de taşır.
-  test('katalog: dışa aktarma tek menüde; değer ve alt yazı hücrede tek parça', async ({ page, ac }) => {
+  // 4350: alt yazı yoktur; kalite, sınıf, form, ölçü, ağırlık, birim ve tedarikçi kendi sütununda tek parça değerdir.
+  test('katalog: dışa aktarma tek menüde; her bilgi kendi hücresinde tek parça, alt yazı yok', async ({ page, ac }) => {
     await ac('/malzemeler');
     await page.getByRole('button', { name: 'Dışa aktar' }).click();
     await expect(page.getByRole('menuitem')).toHaveText(['Excel: şablon, dışa ve içe aktar', 'CSV dışa aktar', 'JSON dışa aktar']);
     await page.keyboard.press('Escape');
     await expect(page.locator('.tc-mk-ana tbody tr[data-satir]').first()).toBeVisible();
     const satir = page.locator('.tc-mk-ana tbody tr[data-satir]').first();
-    // 3275 a: ağırlık ve birim her satırda değer + alt yazıdır, hammaddede kalite ve form da; Güncelleme varsayılan gizlidir.
-    const hammadde = (await satir.locator('.tc-mk-malzeme').getAttribute('data-tur')) === 'hammadde';
-    const olcu = await satir.evaluate((tr) => [...tr.querySelectorAll('td')].filter((td) => td.querySelector('.tc-mk-deger'))
-      .map((td) => {
-        const d = td.querySelector('.tc-mk-deger')!.getBoundingClientRect();
-        const t = td.getBoundingClientRect();
-        const s = getComputedStyle(td);
-        return { cocuk: td.children.length, sagBosluk: t.right - parseFloat(s.paddingRight) - d.right, kart: td.closest('[data-kip="kart"]') !== null };
-      }));
-    expect(olcu.length, hammadde ? 'kalite, form, ağırlık, birim' : 'ağırlık, birim').toBe(hammadde ? 4 : 2);
+    const olcu = await satir.evaluate((tr) => ['kalite', 'sinif', 'form', 'olcu', 'agirlik', 'birim', 'tedarikci']
+      .map((a) => tr.querySelector<HTMLElement>(`td[data-sutun="${a}"]`))
+      .filter((td): td is HTMLElement => td !== null)
+      .map((td) => ({ sutun: td.dataset.sutun ?? '', alt: td.querySelector('small, .tc-mk-alt') !== null, metin: td.innerText.trim() })));
+    expect(olcu.map((h) => h.sutun)).toEqual(['kalite', 'sinif', 'form', 'olcu', 'agirlik', 'birim', 'tedarikci']);
     for (const h of olcu) {
-      expect(h.cocuk, 'hücrede tek parça').toBe(1);
-      if (h.kart) expect(Math.abs(h.sagBosluk), 'kart görünümünde değer sağa yaslı').toBeLessThanOrEqual(1);
+      expect(h.alt, `${h.sutun} alt yazısız`).toBe(false);
+      expect(h.metin, `${h.sutun} tek satır`).not.toContain('\n');
+      expect(h.metin.length, `${h.sutun} değer ya da "—"`).toBeGreaterThan(0);
     }
   });
 

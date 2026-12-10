@@ -3,10 +3,10 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
 import {
   csvHucresi, Dugme, DurumKutusu, GorunumSekmeleri, LOGO_DURUM_ADI, LogoRozetHucresi, Menu, Rozet, Simge, sutunSuzgeciUygula, Tablo, useBildirim,
-  useLogoRozetleri, type LogoRozetBilgisi, type Sutun,
+  useLogoRozetleri, useTelefon, type LogoRozetBilgisi, type Sutun,
 } from '../../../../ortak/arayuz/index.ts';
 import { duzenCoz, useTabloDuzeni } from '../../../../ortak/veri/tablo-tercihi.ts';
-import { kgFmt, perM2Fmt, perMFmt, YOK } from '../bicim.ts';
+import { kgFmt, YOK } from '../bicim.ts';
 import { useKucukResimler } from '../../../cizimler/disari.ts';
 import { resimliTur, SatirResmi, type KucukResimler } from '../ortak/ResimAlani.tsx';
 import * as K from '../kurallar/index.ts';
@@ -15,7 +15,7 @@ import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import type { Siralama } from '../../../../ortak/veri/liste-durumu.ts';
 import { standartAdlari } from '../standart-adlari.ts';
-import { useBirimSistemi, useGizliSutunlar, useKatalogGruplama } from '../tercihler.ts';
+import { useBirimSistemi, useGizliSutunlar, useKatalogGruplama, VARSAYILAN_GIZLI } from '../tercihler.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
 import { useKartlar } from '../veri.ts';
 import { katalogCsvMetni, katalogJsonMetni } from './disa-aktarma.ts';
@@ -34,7 +34,8 @@ import { QrPenceresi, SahaGorunumu } from './Saha.tsx';
 import { AktifSuzgecler } from './Suzgecler.tsx';
 import { UstSuzgecler } from './UstSuzgecler.tsx';
 import {
-  formMetni, GRUPLAMALAR, grupSayilari, grupYolu, gruplamaMi, kaliteMetni, kategoriAdi, KATEGORISIZ, tabloSirasi, turAdi, turKisa, turOf,
+  dogrusalAgirlik, erpKodu, formMetni, GRUPLAMALAR, grupSayilari, grupYolu, gruplamaMi, kaliteMetni, kategoriAdi, KATEGORISIZ, musteriKodu, resimNo,
+  resimRevizyonu, tabloSirasi, turAdi, turKisa, turOf,
 } from './kategori.ts';
 import { TurKunyesi, TurluKod } from '../ortak/TurKunyesi.tsx';
 import './katalog.css';
@@ -71,38 +72,46 @@ const nesneMi = (d: unknown): d is Record<string, unknown> => typeof d === 'obje
 const metinKaydi = (d: unknown): d is Record<string, string> => nesneMi(d) && Object.values(d).every((v) => typeof v === 'string');
 const siralamaMi = (d: unknown): d is Siralama => nesneMi(d) && typeof d.alan === 'string' && (d.yon === 'artan' || d.yon === 'azalan');
 
-function agirlikAlti(x: KartKaydi, b: KuralBaglami): string {
-  const g = x.g ?? {};
-  if (x.tur === 'demirbas') return [g.konum, g.durum].filter(Boolean).join(', ');
-  if (x.tur === 'sarf') return K.sarfKat(x, b)?.ad ?? '';
-  if (x.tur === 'hizmet') return [g.yon, K.hzCesitAdi(x, b) || K.hzKat(x, b)?.ad].filter(Boolean).join(', ');
-  const w = K.weight(x, b);
-  if (typeof w?.perM === 'number') return perMFmt(w.perM, b.birim);
-  if (typeof w?.perM2 === 'number') return perM2Fmt(w.perM2, b.birim);
-  return '';
-}
-
-// 3275 a: katalog düz tablodur; kategori grup başlığında, kalite, form ve onay kendi sütununda. Seçim kutusu Malzeme hücresindedir:
-// sütun yatay kayarken onunla yerinde kalır, telefonda kartın içinde görünür.
+// 4350: katalog her kartı tek satırda gösterir; her bilgi kendi sütunundadır (iki katlı hücre yok). Uzun yazı sütun genişliğinde
+// "…" ile kesilir, tamamı ipucunda; sütunlar Sütunlar menüsünden gizlenir, başlıktan sürüklenip sıralanır.
 export const GIZLENEBILIR_SUTUNLAR: readonly { anahtar: string; baslik: string }[] = [
+  { anahtar: 'ad', baslik: 'Malzeme adı' },
+  { anahtar: 'resim', baslik: 'Teknik resim' },
+  { anahtar: 'rev', baslik: 'Revizyon' },
+  { anahtar: 'musteri', baslik: 'Müşteri kodu' },
+  { anahtar: 'erp', baslik: 'ERP kodu' },
   { anahtar: 'tur', baslik: 'Tür' },
   { anahtar: 'aile', baslik: 'Aile' },
-  { anahtar: 'kalite', baslik: 'Kalite · sınıf' },
-  { anahtar: 'form', baslik: 'Form · ölçü' },
+  { anahtar: 'kalite', baslik: 'Kalite' },
+  { anahtar: 'sinif', baslik: 'Sınıf' },
+  { anahtar: 'form', baslik: 'Form' },
+  { anahtar: 'olcu', baslik: 'Ölçü' },
   { anahtar: 'agirlik', baslik: 'Birim ağırlık' },
+  { anahtar: 'dogrusal', baslik: 'Metre / m² ağırlığı' },
   { anahtar: 'birim', baslik: 'Stok birimi' },
+  { anahtar: 'tedarikci', baslik: 'Tedarikçi' },
   { anahtar: 'onay', baslik: 'Onay' },
   { anahtar: 'logo', baslik: 'Logo' },
   { anahtar: 'guncelleme', baslik: 'Güncelleme' },
+  { anahtar: 'degisiklik', baslik: 'Değişiklik sayısı' },
 ];
+
+function metinSutunu(anahtar: string, baslik: string, deger: (x: KartKaydi) => string | null | undefined, kod = false): Sutun<KatalogKarti> {
+  // Kod (resim no, müşteri, ERP) kesilmez: yalnız sonu ayrılan kodlar "…" ile ayırt edilemez; tek satırda tam görünür.
+  return { anahtar, baslik, sirala: true, ...(kod ? { kirilmaz: true, mono: true } : { kes: true }), csv: (k) => deger(k.kayit) ?? '', hucre: (k) => deger(k.kayit) || YOK };
+}
 
 function sutunlar(
   b: KuralBaglami, secili: ReadonlySet<string>, sec: (k: string, acik: boolean) => void, resimler: KucukResimler,
-  gizli: ReadonlySet<string>, logo: { durum: (no: number) => LogoRozetBilgisi | null; hata: boolean },
+  gizli: ReadonlySet<string>, logo: { durum: (no: number) => LogoRozetBilgisi | null; hata: boolean }, telefon = false,
 ): Sutun<KatalogKarti>[] {
   const hepsi: Sutun<KatalogKarti>[] = [
     {
-      anahtar: 'malzeme', baslik: 'Malzeme', sabit: 'sol', sirala: true, kartTamSatir: true, csv: (k) => `${k.kayit.com.kod} ${k.kayit.com.ad}`,
+      // Anahtar `malzeme` kalır: kayıtlı sütun düzeni, sıralama ve görünümler bu adla saklıdır; süzgeç adı da aramaya
+      // devam eder ki ad ile kaydedilmiş görünümler boş dönmesin. Telefonda başlık kısadır: sabit sütunun genişliğini
+      // başlık belirler, kayan sütunlara yer kalsın.
+      anahtar: 'malzeme', baslik: telefon ? 'Kod' : 'Malzeme kodu', sabit: 'sol', sirala: true, kirilmaz: true, csv: (k) => k.kayit.com.kod,
+      suzgecMetni: (k) => `${k.kayit.com.kod} ${k.kayit.com.ad}`,
       hucre: (k) => {
         const x = k.kayit;
         const tur = turOf(x);
@@ -116,57 +125,47 @@ function sutunlar(
             </span>
             <span className="tc-mk-serit" aria-hidden="true" />
             <SatirResmi tur={x.tur} no={k.no} ad={`${x.com.kod} ${x.com.ad}`.trim()} simge={K.kartIkon(x, b)} resimler={resimler} />
-            <div>
-              <div className="tc-mk-kod-satir">
-                <TurluKod kod={x.com.kod} tur={tur} kisa={turKisa(tur, b)} ad={turAdi(tur, b)} />
-                {K.talepVar(x, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
-              </div>
-              <div className="tc-mk-ad" title={x.com.ad}>{x.com.ad}</div>
-            </div>
+            <TurluKod kod={x.com.kod} tur={tur} kisa={turKisa(tur, b)} ad={turAdi(tur, b)} />
           </div>
         );
       },
     },
+    metinSutunu('ad', 'Malzeme adı', (x) => x.com.ad),
+    metinSutunu('resim', 'Teknik resim', resimNo, true),
+    metinSutunu('rev', 'Revizyon', resimRevizyonu, true),
+    metinSutunu('musteri', 'Müşteri kodu', musteriKodu, true),
+    metinSutunu('erp', 'ERP kodu', erpKodu, true),
     // 3839: tür ve aile kendi sütunlarında (aile: hammaddede aile, sarf, demirbaş ve hizmette kategori, yarı mamulde parça tipi).
     {
       anahtar: 'tur', baslik: 'Tür', sirala: true, kirilmaz: true, csv: (k) => turAdi(turOf(k.kayit), b),
       hucre: (k) => { const t = turOf(k.kayit); return <TurKunyesi tur={t} kisa={turKisa(t, b)} ad={turAdi(t, b)} tamAd />; },
     },
+    metinSutunu('aile', 'Aile', (x) => kategoriAdi(x, b)),
+    metinSutunu('kalite', 'Kalite', (x) => kaliteMetni(x, b)?.kalite),
+    metinSutunu('sinif', 'Sınıf', (x) => kaliteMetni(x, b)?.sinif),
+    metinSutunu('form', 'Form', (x) => formMetni(x, b)?.form),
+    metinSutunu('olcu', 'Ölçü', (x) => formMetni(x, b)?.olcu),
     {
-      anahtar: 'aile', baslik: 'Aile', sirala: true, csv: (k) => kategoriAdi(k.kayit, b) ?? '',
-      hucre: (k) => { const a = kategoriAdi(k.kayit, b); return a ? <span title={a}>{a}</span> : YOK; },
+      anahtar: 'agirlik', baslik: 'Birim ağırlık', hizala: 'sag', sirala: true, kirilmaz: true,
+      csv: (k) => { const w = K.weight(k.kayit, b); return w ? kgFmt(w.kg, b.birim) : ''; },
+      hucre: (k) => { const w = K.weight(k.kayit, b); return w ? kgFmt(w.kg, b.birim) : YOK; },
     },
     {
-      anahtar: 'kalite', baslik: 'Kalite · sınıf', sirala: true,
-      csv: (k) => { const m = kaliteMetni(k.kayit, b); return m ? [m.kalite, m.sinif].filter(Boolean).join(' ') : ''; },
-      hucre: (k) => {
-        const m = kaliteMetni(k.kayit, b);
-        return m ? <span className="tc-mk-deger">{m.kalite}<small className="tc-mk-alt" title={m.sinif}>{m.sinif}</small></span> : YOK;
-      },
+      anahtar: 'dogrusal', baslik: 'Metre / m² ağırlığı', hizala: 'sag', sirala: true, kirilmaz: true,
+      csv: (k) => dogrusalAgirlik(k.kayit, b), hucre: (k) => dogrusalAgirlik(k.kayit, b) || YOK,
     },
+    metinSutunu('birim', 'Stok birimi', (x) => K.finalBirim(x, b)),
+    metinSutunu('tedarikci', 'Tedarikçi', (x) => x.com.ted),
     {
-      anahtar: 'form', baslik: 'Form · ölçü', sirala: true,
-      csv: (k) => { const m = formMetni(k.kayit, b); return m ? [m.form, m.olcu].filter(Boolean).join(' ') : ''; },
-      hucre: (k) => {
-        const m = formMetni(k.kayit, b);
-        if (!m) return YOK;
-        return m.form ? <span className="tc-mk-deger">{m.form}<small className="tc-mk-alt" title={m.olcu}>{m.olcu}</small></span> : m.olcu;
-      },
+      anahtar: 'onay', baslik: 'Onay', sirala: true, kirilmaz: true,
+      csv: (k) => [onayAdi(k.kayit, b), K.talepVar(k.kayit, b) ? 'Değişiklik talebi' : ''].filter(Boolean).join(', '),
+      hucre: (k) => (
+        <span className="tc-mk-rozetler">
+          <OnayRozeti x={k.kayit} b={b} />
+          {K.talepVar(k.kayit, b) && <Rozet ton="uyari">Değişiklik talebi</Rozet>}
+        </span>
+      ),
     },
-    {
-      anahtar: 'agirlik', baslik: 'Birim ağırlık', hizala: 'sag', sirala: true,
-      csv: (k) => { const w = K.weight(k.kayit, b); return [w ? kgFmt(w.kg, b.birim) : '', agirlikAlti(k.kayit, b)].filter(Boolean).join(' '); },
-      hucre: (k) => {
-        const w = K.weight(k.kayit, b);
-        return <span className="tc-mk-deger">{w ? kgFmt(w.kg, b.birim) : YOK}<small className="tc-mk-alt" title={agirlikAlti(k.kayit, b)}>{agirlikAlti(k.kayit, b)}</small></span>;
-      },
-    },
-    {
-      anahtar: 'birim', baslik: 'Stok birimi', sirala: true,
-      csv: (k) => [K.finalBirim(k.kayit, b), k.kayit.com.ted].filter(Boolean).join(' '),
-      hucre: (k) => <span className="tc-mk-deger">{K.finalBirim(k.kayit, b) || YOK}<small className="tc-mk-alt" title={k.kayit.com.ted ?? ''}>{k.kayit.com.ted ?? ''}</small></span>,
-    },
-    { anahtar: 'onay', baslik: 'Onay', sirala: true, csv: (k) => onayAdi(k.kayit, b), hucre: (k) => <OnayRozeti x={k.kayit} b={b} /> },
     {
       anahtar: 'logo', baslik: 'Logo', kirilmaz: true, suzgecsiz: true,
       hucre: (k) => <LogoRozetHucresi bilgi={logo.durum(k.no)} hata={logo.hata} />,
@@ -175,15 +174,11 @@ function sutunlar(
     {
       anahtar: 'guncelleme', baslik: 'Güncelleme', hizala: 'sag', kirilmaz: true, sirala: true,
       csv: (k) => (k.kayit.updatedAt ? new Date(k.kayit.updatedAt).toLocaleDateString('tr-TR') : ''),
-      hucre: (k) => {
-        const x = k.kayit;
-        return (
-          <span className="tc-mk-deger">
-            {x.updatedAt ? new Date(x.updatedAt).toLocaleDateString('tr-TR') : YOK}
-            <small className="tc-mk-alt">{x.rev?.length ? `${x.rev.length} revizyon` : ''}</small>
-          </span>
-        );
-      },
+      hucre: (k) => (k.kayit.updatedAt ? new Date(k.kayit.updatedAt).toLocaleDateString('tr-TR') : YOK),
+    },
+    {
+      anahtar: 'degisiklik', baslik: 'Değişiklik sayısı', hizala: 'sag', kirilmaz: true, sirala: true,
+      csv: (k) => k.kayit.rev?.length ?? 0, hucre: (k) => String(k.kayit.rev?.length ?? 0),
     },
   ];
   return hepsi.filter((s) => !gizli.has(s.anahtar));
@@ -207,6 +202,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const kartlarSorgusu = useKartlar();
   const oturum = useOturum();
   const { bildir } = useBildirim();
+  const telefon = useTelefon();
   const yonlendir = useNavigate();
   // Malzeme sayfasının geri bağlantısıyla dönülünce liste aynı arama, süzgeç, sıra ve sayfayla açılır (3839).
   const [donus] = useState(katalogDurumunuAl);
@@ -233,10 +229,11 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
   const b = useKuralBaglami({ ortam, kartlar, kisi, birim, yetki });
   const islem = useKartIslemleri(b);
   const anaListe = useMemo(() => tabloSirasi(suzulmus(kartlar, ara, sec, b), b, gruplama, siralama), [kartlar, ara, sec, b, gruplama, siralama]);
-  // Sütun süzgeci bütün listeye uygulanır (sayfadan önce); metin sütunun CSV değeridir, sayfaya bağlı Logo sütunu süzülmez.
+  // Sütun süzgeci bütün listeye uygulanır (sayfadan önce); metin sütunun süzgeç metni, yoksa CSV değeridir, sayfaya bağlı
+  // Logo sütunu süzülmez.
   const liste = useMemo(() => {
     const metinSutunlari = sutunlar(b, BOS_SECIM, () => undefined, BOS_RESIMLER, BOS_GIZLI, BOS_LOGO);
-    return sutunSuzgeciUygula(metinSutunlari, anaListe, sutunSuzgeci, (s, k) => String(csvHucresi(s, k) ?? ''));
+    return sutunSuzgeciUygula(metinSutunlari, anaListe, sutunSuzgeci, (s, k) => String((s.suzgecMetni ? s.suzgecMetni(k) : csvHucresi(s, k)) ?? ''));
   }, [anaListe, sutunSuzgeci, b]);
   const sayilar = useMemo(() => grupSayilari(liste, b, gruplama), [liste, b, gruplama]);
   const logo = useKatalogLogoAramasi({ metin: ara, yazabilir: yetki.yaz, kartAc: (kimlik) => git.katalog(kimlik) });
@@ -385,7 +382,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
                 <span>{s.baslik}</span>
               </label>
             ))}
-            <button type="button" className="tc-mk-bag" onClick={() => { duzenYaz(null); gizliYaz(['guncelleme']); }}>Sütun düzenini sıfırla</button>
+            <button type="button" className="tc-mk-bag" onClick={() => { duzenYaz(null); gizliYaz([...VARSAYILAN_GIZLI]); }}>Sütun düzenini sıfırla</button>
           </fieldset>}
         </details>
         <div className="tc-mk-aktarma">
@@ -417,7 +414,7 @@ export function Katalog({ ortam, yetki, git }: EkranOzellikleri) {
             )}
             <Tablo
               etiket="Malzeme kataloğu"
-              sutunlar={sutunlar(b, secili, (k, acik) => secimDegistir([k], acik), resimler, gizli, logoRozet)}
+              sutunlar={sutunlar(b, secili, (k, acik) => secimDegistir([k], acik), resimler, gizli, logoRozet, telefon)}
               kip="kaydir"
               izgara={{
                 anahtar: IZGARA,

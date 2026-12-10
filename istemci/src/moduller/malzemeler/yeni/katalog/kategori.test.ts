@@ -4,7 +4,9 @@ import { ORNEK_AYAR, ornekKayit } from '../ornek-veri.ts';
 import type { KartKaydi, KatalogKarti } from '../tipler.ts';
 import { ortamKur } from '../veri.ts';
 import { malzemeYetkisi } from '../yetki.ts';
-import { formMetni, grupSayilari, grupYolu, kaliteMetni, kategoriAdi, KATEGORISIZ, tabloSirasi } from './kategori.ts';
+import {
+  dogrusalAgirlik, erpKodu, formMetni, grupSayilari, grupYolu, kaliteMetni, kategoriAdi, KATEGORISIZ, musteriKodu, resimNo, resimRevizyonu, tabloSirasi,
+} from './kategori.ts';
 
 const kart = (kimlik: string, kayit: Record<string, unknown>, t = 0): KatalogKarti =>
   ({ kimlik, no: 1, surum: 1, kayit: { ...kayit, updatedAt: t } as unknown as KartKaydi });
@@ -51,5 +53,37 @@ describe('3275 katalog kategorisi', () => {
     expect(kaliteMetni(hm('a', 'metal').kayit, b)?.kalite).toBeTruthy();
     expect(formMetni(hm('a', 'metal').kayit, b)?.form).toBe('Yuvarlak çubuk');
     expect(kaliteMetni(sf('b', 'takim').kayit, b)).toBeNull();
+  });
+});
+
+// 4350: tek satırlı katalogun ayrı sütunları ve sıraları.
+describe('4350 katalog sütun değerleri', () => {
+  const ymR = (k: string, g: Record<string, unknown>, erp?: string) => {
+    const x = ornekKayit(k, `ORN-${k}`, 'ORN', 'yarimamul');
+    return kart(k, { ...x, g: { tip: 'Montaj grubu', ...g }, com: { ...(x['com'] as object), ...(erp === undefined ? {} : { eskiKod: erp }) } });
+  };
+
+  it('teknik resim, revizyon, müşteri ve ERP kodu kart alanlarından; boş ya da boşluk değer yok', () => {
+    const y = ymR('y1', { resim: ' ORN-TR-1 ', rev: 'B', musteri: 'ORN-MPN-1' }, 'ORN-ERP-1').kayit;
+    expect([resimNo(y), resimRevizyonu(y), musteriKodu(y), erpKodu(y)]).toEqual(['ORN-TR-1', 'B', 'ORN-MPN-1', 'ORN-ERP-1']);
+    const bos = ymR('y2', { resim: '  ', rev: '' }, ' ').kayit;
+    expect([resimNo(bos), resimRevizyonu(bos), musteriKodu(bos), erpKodu(bos)]).toEqual([null, null, null, null]);
+    expect(resimNo(hm('a', 'metal').kayit)).toBeNull();
+  });
+
+  it('kalite ile sınıf, form ile ölçü ayrı değerlerdir; çubukta metre ağırlığı, sarfta boş', () => {
+    const x = hm('a', 'metal').kayit;
+    expect(kaliteMetni(x, b)?.sinif).toBeTruthy();
+    expect(formMetni(x, b)?.olcu).toBeTruthy();
+    expect(dogrusalAgirlik(x, b)).toMatch(/kg\/m$/);
+    expect(dogrusalAgirlik(sf('s', 'takim').kayit, b)).toBe('');
+  });
+
+  it('yeni sütunlar sıralanır; değeri olmayan kart artan sırada sonda', () => {
+    const l = [ymR('y1', { resim: 'ORN-TR-2' }), ymR('y2', {}), ymR('y3', { resim: 'ORN-TR-1' })];
+    expect(tabloSirasi(l, b, 'yok', { alan: 'resim', yon: 'artan' }).map((k) => k.kimlik)).toEqual(['y3', 'y1', 'y2']);
+    expect(tabloSirasi(l, b, 'yok', { alan: 'resim', yon: 'azalan' }).map((k) => k.kimlik)).toEqual(['y2', 'y1', 'y3']);
+    const e = [ymR('e1', {}, 'ORN-ERP-9'), ymR('e2', {}), ymR('e3', {}, 'ORN-ERP-1')];
+    expect(tabloSirasi(e, b, 'yok', { alan: 'erp', yon: 'artan' }).map((k) => k.kimlik)).toEqual(['e3', 'e1', 'e2']);
   });
 });

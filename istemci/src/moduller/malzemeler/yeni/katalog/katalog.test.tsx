@@ -532,7 +532,8 @@ describe('3275 a: katalog gruplu tablo', () => {
     const tablo = screen.getByRole('table', { name: 'Malzeme kataloğu' });
     const hm = within(tablo).getByRole('button', { name: /Hammadde\s*3/ });
     expect(within(tablo).getByRole('button', { name: /Metal\s*2/ })).toBeTruthy();
-    expect(within(tablo).getByRole('columnheader', { name: /Kalite · sınıf/ })).toBeTruthy();
+    expect(within(tablo).getByRole('columnheader', { name: 'Kalite' })).toBeTruthy();
+    expect(within(tablo).getByRole('columnheader', { name: 'Sınıf' })).toBeTruthy();
     fireEvent.click(hm);
     expect(hm.getAttribute('aria-expanded')).toBe('false');
     expect(screen.queryByText('HM-DNM-00001')).toBeNull();
@@ -708,14 +709,109 @@ describe('3881 b: katalog veri ızgarası', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Tür sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Yalnız türe göre grupla' }));
     expect(localStorage.getItem('tmi-malzemeler-katalog-gruplama')).toBe('"tur"');
-    fireEvent.click(screen.getByRole('button', { name: 'Form · ölçü sütunu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Form sütunu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: 'Sütunu gizle' }));
-    expect(within(tablo()).queryByRole('columnheader', { name: 'Form · ölçü' })).toBeNull();
+    expect(within(tablo()).queryByRole('columnheader', { name: 'Form' })).toBeNull();
     const pencere = screen.getByText('Sütunlar').closest('details') as HTMLDetailsElement;
     pencere.open = true;
     fireEvent(pencere, new Event('toggle'));
     fireEvent.click(screen.getByRole('button', { name: 'Sütun düzenini sıfırla' }));
-    expect(within(tablo()).getByRole('columnheader', { name: 'Form · ölçü' })).toBeTruthy();
+    expect(within(tablo()).getByRole('columnheader', { name: 'Form' })).toBeTruthy();
     expect(within(tablo()).queryByRole('columnheader', { name: 'Güncelleme' })).toBeNull();
+    expect(within(tablo()).queryByRole('columnheader', { name: 'Değişiklik sayısı' })).toBeNull();
+  });
+});
+
+// 4350: her malzeme tek satırda, her bilgi kendi sütununda; iki katlı hücre yok.
+describe('4350: tek satırlı katalog', () => {
+  beforeEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
+  const UZUN = 'Uzun adlı deneme çubuğu ki sütuna sığmaz ve üç nokta ile biter ORN';
+  const ym = (kimlik: string, kod: string, g: Kayit, erp?: string): Kayit => {
+    const x = ornekKayit(kimlik, kod, `Parça ${kimlik}`, 'yarimamul');
+    return { ...x, g: { ad: `Parça ${kimlik}`, tip: 'Montaj grubu', ...g }, com: { ...(x['com'] as Kayit), ...(erp ? { eskiKod: erp } : {}) } };
+  };
+  const liste = () => kartlar(
+    satir('m1', 1, { ...ornekKayit('m1', 'HM-TEK-00001', UZUN), com: { ...(ornekKayit('m1', 'HM-TEK-00001', UZUN)['com'] as Kayit), ted: 'ORN Tedarikçi' } }),
+    satir('y1', 2, ym('y1', 'YM-TEK-00001', { resim: 'ORN-TR-1', rev: 'B', musteri: 'ORN-MPN-1' }, 'ORN-ERP-1')),
+    satir('y2', 3, ym('y2', 'YM-TEK-00002', { resim: 'ORN-TR-2', rev: 'A', musteri: 'ORN-MPN-2' })),
+    satir('t1', 4, talepli('t1', 'HM-TEK-00002', 3)),
+  );
+  const tablo = () => screen.getByRole('table', { name: 'Malzeme kataloğu' });
+  const hucre = (kod: string, sutun: string) => {
+    const tr = within(tablo()).getByText(kod).closest('tr')!;
+    return tr.querySelector<HTMLElement>(`td[data-sutun="${sutun}"]`)!;
+  };
+  const kodlar = () => ['HM-TEK-00001', 'YM-TEK-00001', 'YM-TEK-00002', 'HM-TEK-00002'].filter((k) => within(tablo()).queryByText(k) !== null);
+
+  test('ayrı sütunlar: kod, ad, teknik resim, revizyon, müşteri ve ERP kodu; boş değer "—"; iki katlı hücre yok', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('YM-TEK-00001');
+    for (const ad of ['Malzeme kodu', 'Malzeme adı', 'Teknik resim', 'Revizyon', 'Müşteri kodu', 'ERP kodu', 'Tür', 'Aile', 'Kalite', 'Sınıf', 'Form', 'Ölçü',
+      'Birim ağırlık', 'Metre / m² ağırlığı', 'Stok birimi', 'Tedarikçi', 'Onay', 'Logo']) {
+      expect(within(tablo()).getByRole('columnheader', { name: ad })).toBeTruthy();
+    }
+    expect(['resim', 'rev', 'musteri', 'erp'].map((a) => hucre('YM-TEK-00001', a).textContent)).toEqual(['ORN-TR-1', 'B', 'ORN-MPN-1', 'ORN-ERP-1']);
+    expect(['resim', 'rev', 'musteri', 'erp'].map((a) => hucre('HM-TEK-00001', a).textContent)).toEqual(['—', '—', '—', '—']);
+    expect(hucre('YM-TEK-00002', 'erp').textContent).toBe('—');
+    expect(hucre('YM-TEK-00001', 'malzeme').querySelector('.tc-tk-kod')?.textContent).toBe('YM-TEK-00001');
+    expect(hucre('YM-TEK-00001', 'ad').textContent).toBe('Parça y1');
+    expect(hucre('HM-TEK-00001', 'tedarikci').textContent).toBe('ORN Tedarikçi');
+    expect(hucre('HM-TEK-00001', 'birim').textContent).toBe('ADET');
+    expect(hucre('HM-TEK-00001', 'kalite').textContent).not.toBe(hucre('HM-TEK-00001', 'sinif').textContent);
+    expect(tablo().querySelector('tbody small')).toBeNull();
+  });
+
+  test('"Değişiklik talebi" rozeti Onay sütununda, kod hücresinde değil', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-TEK-00002');
+    expect(within(hucre('HM-TEK-00002', 'onay')).getByText('Değişiklik talebi')).toBeTruthy();
+    expect(within(hucre('HM-TEK-00002', 'malzeme')).queryByText('Değişiklik talebi')).toBeNull();
+  });
+
+  test('uzun ad tek satırda kesilir, tamamı ipucunda; kodlar kesilmez', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('HM-TEK-00001');
+    const kes = hucre('HM-TEK-00001', 'ad').querySelector<HTMLElement>('.tc-tablo-kes');
+    expect(kes?.getAttribute('title')).toBe(UZUN);
+    expect(hucre('YM-TEK-00001', 'resim').querySelector('.tc-tablo-kes')).toBeNull();
+  });
+
+  test('Müşteri kodu sütun süzgeci listeyi süzer', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('YM-TEK-00001');
+    fireEvent.click(screen.getByRole('button', { name: 'Müşteri kodu sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Müşteri kodu süzgeci' }), { target: { value: 'MPN-2' } });
+    expect(kodlar()).toEqual(['YM-TEK-00002']);
+  });
+
+  test('kod sütununun süzgeci adı da arar: adla kaydedilmiş görünümler boş dönmez', async () => {
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('YM-TEK-00001');
+    fireEvent.click(screen.getByRole('button', { name: 'Malzeme kodu sütunu' }));
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Malzeme kodu süzgeci' }), { target: { value: 'Parça y1' } });
+    expect(kodlar()).toEqual(['YM-TEK-00001']);
+  });
+
+  test('kayıtlı eski gizli liste korunur: gizli Kalite gizli kalır, yeni sütunlar görünür; varsayılan gizli Değişiklik sayısı', async () => {
+    localStorage.setItem('tmi-malzemeler-katalog-gizli-sutunlar', JSON.stringify(['kalite']));
+    kur(OKUYAN, liste());
+    yeniEkranAc(KOK);
+    await screen.findByText('YM-TEK-00001');
+    expect(within(tablo()).queryByRole('columnheader', { name: 'Kalite' })).toBeNull();
+    expect(within(tablo()).getByRole('columnheader', { name: 'Sınıf' })).toBeTruthy();
+    expect(within(tablo()).getByRole('columnheader', { name: 'Teknik resim' })).toBeTruthy();
+    // Eski listede yeni anahtar olmadığından Güncelleme ve Değişiklik sayısı görünür gelir; sıfırlama ikisini gizler.
+    expect(within(tablo()).getByRole('columnheader', { name: 'Değişiklik sayısı' })).toBeTruthy();
+    const pencere = screen.getByText('Sütunlar').closest('details') as HTMLDetailsElement;
+    pencere.open = true;
+    fireEvent(pencere, new Event('toggle'));
+    fireEvent.click(screen.getByRole('button', { name: 'Sütun düzenini sıfırla' }));
+    expect(within(tablo()).getByRole('columnheader', { name: 'Kalite' })).toBeTruthy();
+    expect(within(tablo()).queryByRole('columnheader', { name: 'Değişiklik sayısı' })).toBeNull();
   });
 });
