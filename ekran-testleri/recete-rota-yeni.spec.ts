@@ -140,7 +140,7 @@ test.describe('R1 Ürün ve rotalar', () => {
     }
     // 2558 b/4: ürün listesi ⋯ menüsündedir.
     await sema.getByRole('button', { name: 'Diğer rota işlemleri' }).click();
-    await page.getByRole('menuitem', { name: 'Ürün listesi' }).click();
+    await page.getByRole('menuitem', { name: 'Rota listesi' }).click();
     await expect(sema.getByRole('table', { name: 'Ürünler ve rotaları' }).or(sema.getByText('Henüz ürün yok', { exact: false }))).toBeVisible();
     expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
     expect(yazmalar).toEqual([]);
@@ -216,10 +216,16 @@ test.describe('R2 kaynaklar', () => {
 // 3273 a (D): boş rotada hazır şablon seçici ve Rota şablonları sayfası. Yazan rol (planlama) seçiciyi ve düzenlemeyi görür;
 // rota yazamayan rol (müdür) sayfayı salt okur, boş rotada seçici görmez. Pencere vazgeçilerek kapanır: yazma gitmez.
 const bosRotaAc = async (page: Page): Promise<boolean> => {
-  const sec = page.getByRole('combobox', { name: 'Şemadaki ürün' });
+  // 4358: ürün seçici aranabilir listedir (AramaliSecim); seçenekler sırayla açılıp seçilir.
+  const sec = page.getByRole('button', { name: 'Şemadaki ürün' });
   await sec.waitFor({ timeout: 15_000 });
-  for (const v of await sec.locator('option').evaluateAll((l) => l.map((o) => (o as HTMLOptionElement).value))) {
-    await sec.selectOption(v);
+  const secenekler = page.getByRole('listbox', { name: 'Şemadaki ürün' }).getByRole('option');
+  await sec.click();
+  const adet = await secenekler.count();
+  await page.keyboard.press('Escape');
+  for (let i = 0; i < adet; i += 1) {
+    await sec.click();
+    await secenekler.nth(i).click();
     if (await page.getByRole('region', { name: 'Rotaya başla' }).isVisible().catch(() => false)) return true;
     if (await page.getByText('Rota yok.', { exact: true }).first().isVisible().catch(() => false)) return true;
   }

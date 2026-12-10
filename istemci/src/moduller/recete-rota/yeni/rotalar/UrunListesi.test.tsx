@@ -13,6 +13,8 @@ const bolumAc = async () => {
 // 2558 b/4: ürün listesi ⋯ menüsündedir.
 const menuSec = (bolge: HTMLElement, ad: string) => {
   fireEvent.click(within(bolge).getByRole('button', { name: 'Diğer rota işlemleri' }));
+  // 4358: menüde tek ad "Rota listesi"; eski "Ürün listesi" adı kalmaz.
+  expect(screen.queryByRole('menuitem', { name: 'Ürün listesi' })).toBeNull();
   fireEvent.click(screen.getByRole('menuitem', { name: ad }));
 };
 const maliyetli = (tutar: string) => ({
@@ -25,7 +27,7 @@ describe('R1 Ürün listesi (sık tablo)', () => {
     sunucuKur(YONETICI, { durum: rotaDurumu() });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    menuSec(bolge, 'Ürün listesi');
+    menuSec(bolge, 'Rota listesi');
     const tablo = await within(bolge).findByRole('table', { name: 'Ürünler ve rotaları' });
     expect(within(tablo).getByText('MM-0001')).toBeTruthy();
     expect(within(tablo).getByText('Yürürlükte')).toBeTruthy();
@@ -42,7 +44,7 @@ describe('R1 Ürün listesi (sık tablo)', () => {
     sunucuKur(YONETICI, { durum: rotaDurumu() });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    menuSec(bolge, 'Ürün listesi');
+    menuSec(bolge, 'Rota listesi');
     const grup = await within(bolge).findByRole('group', { name: 'Rota durumu' });
     fireEvent.click(within(grup).getByRole('button', { name: 'Rotasız' }));
     expect(within(grup).getByRole('button', { name: 'Rotasız' }).getAttribute('aria-pressed')).toBe('true');

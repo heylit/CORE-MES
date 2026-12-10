@@ -35,13 +35,13 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     sunucuKur(YONETICI, { durum: () => json(200, durum) });
     rrAc('/recete-rota/schema?urun=13');
     const bolge = await bolumAc();
-    expect((within(bolge).getByRole('combobox', { name: 'Şemadaki ürün' }) as HTMLSelectElement).value).toBe('13');
+    expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('ORN-0013');
     expect(await within(bolge).findByRole('button', { name: /^OP 20 / })).toBeTruthy();
     cleanup();
     sunucuKur(YONETICI, { durum: () => json(200, durum) });
     rrAc('/recete-rota/schema?urun=999');
     const bolge2 = await bolumAc();
-    expect((within(bolge2).getByRole('combobox', { name: 'Şemadaki ürün' }) as HTMLSelectElement).value).toBe('11');
+    expect(within(bolge2).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('MM-0001');
   });
 
   // 4287 a: emir Reçete ve Rota'da açılmaz; düğme Üretim Emirleri'nin yeni emir penceresini ürünle açar.
@@ -59,7 +59,7 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     sunucuKur(YONETICI, { durum: () => json(200, { ...d, items: [...d.items!, rotasiz] }) });
     rrAc('/recete-rota/schema?urun=14');
     const bolge = await bolumAc();
-    expect((within(bolge).getByRole('combobox', { name: 'Şemadaki ürün' }) as HTMLSelectElement).value).toBe('14');
+    expect(within(bolge).getByRole('button', { name: 'Şemadaki ürün' }).textContent).toContain('ORN-0014');
   });
 
   it('tam ekran düğmesi şemada ve tabloda durur; "Tam ekrandan çık" ve Esc tam ekrandan çıkarır (B-2482-R3)', async () => {
@@ -267,7 +267,7 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     sunucuKur(YONETICI, { durum: rotaDurumu() });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    menuSec(bolge, 'Ürün listesi');
+    menuSec(bolge, 'Rota listesi');
     const tablo = await within(bolge).findByRole('table', { name: 'Ürünler ve rotaları' });
     fireEvent.click(within(tablo).getByText('MM-0001'));
     await within(bolge).findByRole('button', { name: 'OP 10 Tornalama' });

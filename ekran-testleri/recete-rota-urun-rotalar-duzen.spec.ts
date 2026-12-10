@@ -17,7 +17,8 @@ test('urun ve rotalar ust alani tek olcek ve hizali', async ({ page, ac }) => {
   const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
   await expect(sema.locator('[data-parca="R1"]')).toBeVisible({ timeout: 30_000 });
 
-  const urun = sema.locator('.tc-rr1-top-sira > .tc-rr1-secim').first();
+  // 4358: urun secici aranabilir listedir; dugmesi ayni olcuyu tasir.
+  const urun = sema.getByRole('button', { name: 'Şemadaki ürün' });
   const gorunum = sema.getByRole('group', { name: 'Görünüm' }).or(sema.locator('.tc-rr1-seg[aria-label="Görünüm"]')).first();
   const gorunumDugme = gorunum.locator('button').first();
   const rotaSekme = sema.locator('.tc-rr1-rotasekme').first();
@@ -143,4 +144,24 @@ test('4353 urun ve rotalar hiza ve yazi', async ({ page, ac }) => {
   const op = await kutu(opSecim);
   const menu = await kutu(sag.getByLabel('Tablo seçenekleri').first());
   if (!dar) expect(Math.abs(ortaY(op) - ortaY(menu))).toBeLessThanOrEqual(op.height / 2);
+});
+
+// 4358-2: urun secici yazarak aranir; Rota listesi dugmesi seciciyle ayni satirda, telefonda yalniz simge; tasma yok.
+test('4358 urun secici ve rota listesi', async ({ page, ac }) => {
+  await ac('/recete-rota/schema');
+  const sema = page.getByRole('region', { name: 'Ürün ve rotalar' });
+  const secici = sema.getByRole('button', { name: 'Şemadaki ürün' });
+  await expect(secici).toBeVisible({ timeout: 30_000 });
+  const liste = sema.getByRole('button', { name: 'Rota listesi' });
+  const s = await kutu(secici);
+  const l = await kutu(liste);
+  expect(Math.abs(ortaY(s) - ortaY(l))).toBeLessThanOrEqual(s.height / 2);
+  expect(s.width).toBeGreaterThan(l.width);
+  await secici.click();
+  await page.getByRole('combobox', { name: 'Şemadaki ürün ara' }).fill('ORN-00002');
+  await expect(page.getByRole('listbox', { name: 'Şemadaki ürün' }).getByRole('option')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  expect((await tasmaOlc(page)).belge).toBeLessThanOrEqual(0);
+  await liste.click();
+  await expect(sema.getByRole('region', { name: 'Ürün listesi' })).toBeVisible();
 });

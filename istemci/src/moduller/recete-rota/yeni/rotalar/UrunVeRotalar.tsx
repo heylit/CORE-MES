@@ -1,10 +1,10 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Dugme, Menu, OnayPenceresi, Simge, useBildirim, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
+import { AramaliSecim, Dugme, Menu, OnayPenceresi, Simge, useBildirim, type AramaliSecenek, type MenuOgesi } from '../../../../ortak/arayuz/index.ts';
 import type { EkranOzellikleri } from '../sekmeler.ts';
 import {
   kolaEkle, katilanDalEkle, adimSil, ortalamaGunSaati, adimSurukle, agacKur, agacUrunleri, acikRevizyon, malzemeMaliyetiSonucu, rotaSahibiOlur, rotaSorunlari,
-  sirali, statuNo, yeniAdim, yururlukteki, type Operasyon, adimGuncelle, ciktiAdaylari, ciktiEngeli, ciktiYaz,
+  sirali, statuNo, turKisa, yeniAdim, yururlukteki, type Operasyon, adimGuncelle, ciktiAdaylari, ciktiEngeli, ciktiYaz,
 } from './kurallar.ts';
 import { sayi, YOK } from '../bicim.ts';
 import { tercihOku, tercihYaz, type RotaEkrani, type Secim } from './ortak.tsx';
@@ -47,6 +47,12 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
     return gelen !== null && h.malzeme.has(gelen) ? gelen : tercihOku('kok', '') || null;
   });
   const kokId = kok !== null && h.malzeme.has(kok) ? kok : urunler[0]?.id ?? null;
+  const urunSecenekleri: AramaliSecenek[] = urunler.map((m) => {
+    const revs = duzen.revler(m.id);
+    const A = yururlukteki(revs); const O = acikRevizyon(revs);
+    const durum = O ? `Rev ${O.no} ${O.status === 'onay' ? 'onay bekliyor' : 'taslak'}` : A ? `Rev ${A.no} yürürlükte` : 'rota yok';
+    return { deger: m.id, baslik: `${m.code} ${m.name}`, alt: `${turKisa(m.type)} · ${durum}` };
+  });
   const [revUrun, setRevUrun] = useState<string | null>(null);
   const [liste, setListe] = useState(false);
   const [excelAcik, setExcelAcik] = useState(false);
@@ -203,7 +209,7 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
   };
   const tercihYazVeAyarla = (k: string, v: boolean, yaz: (v: boolean) => void) => { yaz(v); tercihYaz(k, v ? '1' : ''); };
   const digerIslemler: MenuOgesi[] = [
-    { anahtar: 'liste', baslik: liste ? 'Şemaya dön' : 'Ürün listesi', simge: 'list', sec: () => { setListe(!liste); } },
+    { anahtar: 'liste', baslik: liste ? 'Şemaya dön' : 'Rota listesi', simge: 'list', sec: () => { setListe(!liste); } },
     ...(yeniRotaAcar(o.yetki) ? [{ anahtar: 'yeni', baslik: 'Yeni rota', simge: 'plus' as const, sec: () => { setListe(false); secimYaz({ tur: 'yeniRota' }); } }] : []),
     ...(duzenlemeAcar(o.yetki, taslakAcik) ? [{ anahtar: 'excel', baslik: 'Excel ile rota adımları', simge: 'file' as const, sec: () => { setExcelAcik(true); } }] : []),
     ...(!liste && kokId ? [
@@ -326,9 +332,14 @@ export function UrunVeRotalar(o: EkranOzellikleri) {
           {liste ? (
             <Dugme className="tc-rr1-kd" tur="ikincil" simge="chev-left" onClick={() => { setListe(false); }}>Şemaya dön</Dugme>
           ) : urunler.length > 0 && (
-            <select className="tc-rr1-secim tc-rr1-kok" value={kokId ?? ''} aria-label="Şemadaki ürün" onChange={(e) => { kokSec(e.target.value); secimYaz(null); }}>
-              {urunler.map((m) => <option key={m.id} value={m.id}>{m.code} {m.name}</option>)}
-            </select>
+            // 4358: ürün seçimi yazarak aranır (kod ya da ad); uzun listede kaydırarak bulma kalkar. Bütün rotalar tabloda: Rota listesi.
+            <span className="tc-rr1-kok-grup">
+              <span className="tc-rr1-kok">
+                <AramaliSecim etiket="Şemadaki ürün" secenekler={urunSecenekleri} deger={kokId ?? ''} sec={(id) => { kokSec(id); secimYaz(null); }} />
+              </span>
+              <Dugme className="tc-rr1-kd" tur="ikincil" simge="list" onClick={() => { setListe(true); }} aria-label="Rota listesi"
+                title="Bütün ürünler ve rota durumları: arama, süzgeç, tablo"><span className="tc-rr1-liste-ad">Rota listesi</span></Dugme>
+            </span>
           )}
           <span className="tc-rr1-grow" />
           {!liste && kokId && (

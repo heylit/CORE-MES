@@ -20,6 +20,10 @@
 }
 .tc-rr1-sayi { width: calc(var(--b-6) * 3); text-align: right; font-variant-numeric: tabular-nums; }
 .tc-rr1-kok { max-width: var(--arama-genis); }
+/* 4358: aranabilir ürün seçici ve Rota listesi düğmesi birlikte durur; seçici alan boyundadır. */
+.tc-rr1-kok-grup { display: inline-flex; align-items: center; gap: var(--b-2); min-width: 0; flex: 0 1 auto; }
+.tc-rr1-kok-grup > .tc-rr1-kok { flex: 1 1 var(--arama-genis); min-width: 0; width: var(--arama-genis); }
+.tc-rr1-kok-grup .tc-ksecici-dugme { min-height: var(--alan-boy); }
 /* Eski sayfanın küçük araç çubuğu: düğmeler, alanlar ve bölmeli düğmeler tek satıra sığar. */
 .tc-rr1-top-sira > .tc-rr1-secim, .tc-rr1-top-sira .tc-rr1-sayi, .tc-rr1-top-sira > .tc-rr1-metin { min-height: var(--alan-boy); }
 .tc-rr1-top-sira .tc-rr1-sayi { width: calc(var(--b-6) * 3); }
@@ -788,6 +792,10 @@
   .tc-rr1-qadd { grid-template-columns: minmax(0, 1fr) auto; }
   .tc-rr1-qadd-ara { grid-column: 1 / -1; }
   .tc-rr1-kok { max-width: 100%; flex: 1 1 100%; }
+  .tc-rr1-kok-grup { flex: 1 1 100%; }
+  .tc-rr1-kok-grup > .tc-rr1-kok { width: auto; flex: 1 1 0; }
+  /* Telefonda ürün seçiciye yer kalsın: Rota listesi yalnız simge, adı ekran okuyucuda. */
+  .tc-rr1-liste-ad { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .tc-rr1-seg { flex-wrap: wrap; }
   /* Görünüm düğmeleri (4, yetkisizde 3) tek satıra sığmaz: yarım kalan satırın boşluğu çerçevede açık kalmasın diye yalnız bu grupta iki
      sütunlu ızgara; tek kalan son düğme satırı doldurur. Öteki gruplar (Tür, Miktar) sarmaya devam eder. */
@@ -1086,7 +1094,7 @@
 
 /* Ust alan, rota sekmeleri ve revizyon cubugu tek yazi boyu ve tek kontrol boyu kullanir; boylar karisinca satirlar hizasiz gorunur. */
 /* Telefonda secim ve sayi alanlari ortak alan.css'teki 16 px'te kalir (odaklaninca sayfa buyumesin). */
-@media (min-width: 768px) { .tc-rr1-top-sira > .tc-rr1-secim, .tc-rr1-top-sira .tc-rr1-sayi, .tc-rr1-revsec { font-size: var(--yazi-s); } }
+@media (min-width: 768px) { .tc-rr1-top-sira > .tc-rr1-secim, .tc-rr1-kok-grup .tc-ksecici-dugme, .tc-rr1-top-sira .tc-rr1-sayi, .tc-rr1-revsec { font-size: var(--yazi-s); } }
 .tc-rr1-revsec { font-weight: 600; }
 .tc-rr1-seg button { font-size: var(--yazi-s); min-height: var(--alan-boy); }
 .tc-rr1-revbar .tc-dugme { min-height: var(--alan-boy); }
