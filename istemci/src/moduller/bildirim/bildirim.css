@@ -224,3 +224,20 @@
 .tc-merdiven-dikey-adim.tc-merdiven-yok { color: var(--faint); }
 .tc-merdiven-dikey-metin { display: flex; flex-direction: column; gap: var(--b-1); }
 .tc-merdiven-dikey-metin span { color: var(--muted); font-size: var(--yazi-xs); }
+
+/* 4319: gecikme tablosu aksiyon hücresi (metin, altında sorumlu ve hedef). Asgari genişlik verilmez: dokuz sütunlu tablo
+   1280'de yan menü açıkken kart kipine geçer. */
+.tc-gecikme-hucre { display: grid; gap: var(--b-1); }
+/* Gecikme kaydı penceresi; son bölüm pencere altbilgisinin arkasına kaymasın (Arayüz ön bakış 4). */
+.tc-gecikme { display: grid; gap: var(--b-4); padding-block-end: var(--b-6); }
+.tc-gecikme-ust { display: flex; flex-wrap: wrap; gap: var(--b-2); align-items: center; }
+.tc-gecikme-aksiyonlar, .tc-gecikme-defter { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--b-2); }
+.tc-gecikme-aksiyon { display: grid; gap: var(--b-1); padding-block-end: var(--b-2); border-block-end: 1px solid var(--line); }
+.tc-gecikme-aksiyon[data-yapildi="true"] label { text-decoration: line-through; color: var(--faint); }
+.tc-gecikme-defter li { display: flex; gap: var(--b-2); align-items: center; flex-wrap: wrap; }
+.tc-gecikme-yeni { display: grid; gap: var(--b-2); padding: var(--b-3); border: 1px solid var(--line); border-radius: var(--r-2); }
+.tc-gecikme-yeni-eylem { display: flex; gap: var(--b-2); justify-content: flex-end; }
+/* Boş Açık takipler: kapalı kaynak sayısı ve ayar bağlantısı (4319). */
+.tc-gecikme-kapali { display: flex; gap: var(--b-2); align-items: flex-start; margin: var(--b-3) 0 0; color: var(--muted); font-size: var(--yazi-s); }
+.tc-gecikme-kapali > span { min-width: 0; }
+.tc-gecikme-kapali a { color: var(--done); font-weight: 600; text-decoration: underline; }

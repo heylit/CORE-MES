@@ -77,8 +77,8 @@ export interface TakipSatiri {
 }
 const TAKIP = `kaynak, kayit, no, baslik, yol, to_char(son_gun, 'YYYY-MM-DD') AS son_gun, to_char(baslangic, 'YYYY-MM-DD') AS baslangic, kademe, gecikme_gun, yapanlar, ustler`;
 
-export function takipKayitlari(db: Db, kaynak: string): Promise<{ kayit: string }[]> {
-  return db.sorgu<{ kayit: string }>('SELECT kayit FROM bildirim_kademe_takip WHERE kaynak = $1', [kaynak]);
+export function takipKayitlari(db: Db, kaynak: string): Promise<{ kayit: string; kademe: number }[]> {
+  return db.sorgu<{ kayit: string; kademe: number }>('SELECT kayit, kademe FROM bildirim_kademe_takip WHERE kaynak = $1', [kaynak]);
 }
 
 export async function takipYaz(db: Db, t: Omit<TakipSatiri, 'kaynak'> & { kaynak: string }): Promise<void> {
