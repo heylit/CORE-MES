@@ -9,3 +9,9 @@
 .tc-ms-sayilar { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: var(--b-3); margin: 0; }
 .tc-ms-sayilar dt { font-size: var(--yazi-xs); color: var(--muted); }
 .tc-ms-sayilar dd { margin: 0; font-weight: 700; }
+/* 4359: silinemeyen kartın kullanıldığı yerler; dar ekranda örnekler alt satıra iner. */
+.tc-ms-kullanim { display: grid; gap: var(--b-2); margin: 0; padding: 0; list-style: none; }
+.tc-ms-kullanim > li { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--b-1) var(--b-2); min-width: 0; }
+.tc-ms-kullanim-ornekler { display: inline-flex; flex-wrap: wrap; gap: var(--b-1) var(--b-2); min-width: 0; font-family: var(--font-mono); font-size: var(--yazi-s); }
+.tc-ms-kullanim-ornek { overflow-wrap: anywhere; }
+.tc-ms-kullanim-not { color: var(--muted); font-size: var(--yazi-s); }

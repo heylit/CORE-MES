@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { GKK_OLMAYAN_TURLER, KATALOG_ONAY_DURUMLARI, KATALOG_TURLERI, LOGO_KART_TURLERI } from '#paylasilan/sozlesme/malzemeler.ts';
 import { KATEGORI_AGACI_TURLERI, TABAN_HAMMADDE_AILELERI } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import type { KategoriAgaciDugumu, KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
-import type { HizmetYonu, KatalogKartDurumu, KatalogOnayDurumu, KatalogTuru, LogoEksik } from '#paylasilan/sozlesme/malzemeler.ts';
+import type { HizmetYonu, KartKullanimAyrintisi, KatalogKartDurumu, KatalogOnayDurumu, KatalogTuru, LogoEksik } from '#paylasilan/sozlesme/malzemeler.ts';
+import { KULLANIM_ORNEK_SAYISI, type MalzemeKartiKullanimOkumasi } from '#paylasilan/malzeme-karti-kullanimi.ts';
 
 /* ---------------- Malzeme Kataloğu (prototip) kartları: MKK-1..MKK-15 ---------------- */
 
@@ -964,6 +965,64 @@ export function arsivKaliciSilmeEngeli(g: { izler: readonly ArsivIzi[] | null; l
   if (g.izler === null) return 'Bağ sayımı bağlı değil; kartın bağları bilinmeden kalıcı silinmez.';
   if (g.izler.length > 0) return 'Kartın bağı ya da olası izi var; kalıcı silinemez.';
   return null;
+}
+
+// 4359: silinemeyen kartın kullanıldığı yerler. Okuyucusu olan modül kendi kayıtlarını adlandırır (`okuma`; okunamadıysa null) ve
+// hangi kart izlerini kapsadığını söyler; okuyucusu olmayan, okunamayan ya da kapsanmayan kesin izler "diğer" sayısıdır. Hiçbir şey
+// bulunamazsa ret yine "diğer kayıtlar" der: yabancı anahtarı tutan tablo hiçbir sayımda olmayabilir. Okuma yetkisi olmayan türde
+// örnek gönderilmez (yalnız tür ve sayı).
+export interface KartKullanimOkumasi {
+  modul: string;
+  okuma: MalzemeKartiKullanimOkumasi | null;
+}
+
+export function kartKullanimAyrintisiKur(g: {
+  okumalar: readonly KartKullanimOkumasi[];
+  izler: readonly ArsivIzi[] | null;
+  islemler: readonly string[];
+  ek?: readonly { tur: string; adet: number }[];
+}): KartKullanimAyrintisi {
+  const kullanim: KartKullanimAyrintisi['kullanim'] = (g.ek ?? []).filter((e) => e.adet > 0).map((e) => ({ tur: e.tur, adet: e.adet, yetkisiz: false, ornekler: [] }));
+  const kapsanan = new Map<string, ReadonlySet<string>>();
+  for (const o of g.okumalar) {
+    if (o.okuma === null) continue;
+    kapsanan.set(o.modul, new Set(o.okuma.kapsananIzler));
+    for (const k of o.okuma.kullanim) {
+      if (k.adet <= 0) continue;
+      const yetkisiz = !g.islemler.includes(k.islem);
+      kullanim.push({ tur: k.tur, adet: k.adet, yetkisiz, ornekler: yetkisiz ? [] : k.ornekler.slice(0, KULLANIM_ORNEK_SAYISI).map((o) => ({ etiket: o.etiket, yol: o.yol })) });
+    }
+  }
+  const moduller: string[] = [];
+  let adet: number | null = 0;
+  for (const iz of g.izler ?? []) {
+    if (iz.tur !== 'kesin' || iz.adet <= 0 || kapsanan.get(iz.modul)?.has(iz.kayit) === true) continue;
+    adet += iz.adet;
+    if (!moduller.includes(iz.modul)) moduller.push(iz.modul);
+  }
+  // Okunamayan modülün izi de yoksa sayısı bilinmez.
+  for (const o of g.okumalar) {
+    if (o.okuma !== null || moduller.includes(o.modul)) continue;
+    moduller.push(o.modul);
+    adet = null;
+  }
+  if (g.izler === null) adet = null;
+  if (adet === 0 && moduller.length === 0) return { kullanim, diger: kullanim.length === 0 ? { adet: null, moduller: [] } : null };
+  return { kullanim, diger: { adet, moduller } };
+}
+
+export function kartKullanimIletisi(a: KartKullanimAyrintisi): string {
+  const parcalar = a.kullanim.map((k) => {
+    if (k.yetkisiz) return `${String(k.adet)} ${k.tur} (yetkiniz dışında)`;
+    if (k.ornekler.length === 0) return `${String(k.adet)} ${k.tur}`;
+    const kalan = k.adet - k.ornekler.length;
+    return `${String(k.adet)} ${k.tur} (${k.ornekler.map((o) => o.etiket).join(', ')}${kalan > 0 ? ` +${String(kalan)}` : ''})`;
+  });
+  if (a.diger !== null) {
+    const nerede = a.diger.moduller.length > 0 ? ` (${a.diger.moduller.join(', ')})` : '';
+    parcalar.push(a.diger.adet === null ? `diğer kayıtlar${nerede}` : `${String(a.diger.adet)} diğer kayıt${nerede}`);
+  }
+  return `Kart başka kayıtlarda kullanılıyor. Kullanıldığı yerler: ${parcalar.join(', ')}. Silinemez, pasife alın.`;
 }
 
 // MKK-7: sürüm, okunan sürümle aynı olmalı; değilse başkası yazmıştır.

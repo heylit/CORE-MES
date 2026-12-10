@@ -463,7 +463,8 @@ describe('3B adım stüdyosu (3209 a, A Adım şeridi)', () => {
     expect(within(pencere).getByText(ileti)).toBeTruthy();
     expect((within(pencere).getByRole('button', { name: '+Z' }) as HTMLButtonElement).disabled).toBe(true);
     expect(within(pencere).getAllByRole('slider').filter((r) => (r as HTMLInputElement).disabled)).toHaveLength(2);
-    fireEvent.click(within(pencere).getByRole('button', { name: 'Sahnede parça 3' }));
+    // Sahne tembel yüklenir; dosyada ilk koşan test olduğunda düğmeler henüz yoktur (sıra tohumu 341445319).
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Sahnede parça 3' }));
     expect(within(pencere).queryByText(ileti)).toBeNull();
     expect((within(pencere).getByRole('button', { name: '+Z' }) as HTMLButtonElement).disabled).toBe(false);
   });

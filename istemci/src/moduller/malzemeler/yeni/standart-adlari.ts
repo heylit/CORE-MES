@@ -10,7 +10,7 @@ export type StandartAdlari = Readonly<Record<string, StandartAdi>>;
 // belgelerindeki koşul adı ya da kodudur. Karşılığı olmayan taraf boştur (ör. H900'ün EN 10088-3'te karşılığı yok). Yönetici Ayarlar'dan düzeltir.
 export const TABAN_STANDART_ADLARI: StandartAdlari = {
   'Sıcak hadde (+AR)': { astm: 'As-rolled', en: '+AR' },
-  'Normalize hadde (+N)': { en: '+N normalized rolled' },
+  'Normalize hadde (+N)': { astm: 'Normalized rolled', en: '+N' },
   'Normalize (+N)': { astm: 'Normalized', en: '+N' },
   'Termomekanik hadde (+M)': { astm: 'TMCP', en: '+M' },
   'Su verilmiş + temperlenmiş (+QT)': { astm: 'Quenched and tempered', en: '+QT' },
@@ -84,7 +84,7 @@ export const TABAN_STANDART_ADLARI: StandartAdlari = {
   'Ekstrüzyon': { astm: 'As extruded' },
   'Mill annealed': { astm: 'Mill annealed' },
   'Beta tavlı': { astm: 'Beta annealed' },
-  'Çözeltiye alınmış + yaşlandırılmış (STA)': { astm: 'STA' },
+  'Çözeltiye alınmış + yaşlandırılmış (STA)': { astm: 'Solution treated and aged (STA)' },
   'HIP': { astm: 'HIP' },
   'Ferritik tavlı': { astm: 'Ferritic annealed' },
   'Normalize': { astm: 'Normalized' },
@@ -213,15 +213,47 @@ export const TABAN_STANDART_ADLARI: StandartAdlari = {
   'PTFE kaplama': { astm: 'PTFE coating' },
   'Yaş boya': { astm: 'Wet paint' },
   'Kataforez (KTL)': { astm: 'E-coat (KTL)' },
+  // 4355-2 a: aynı kavram her sınıfta aynı adı alsın; adı olmayan değer ASTM / EN seçili kartta Türkçe kalmasın.
+  'Su verilmiş + temperlenmiş': { astm: 'Quenched and tempered' },
+  'Normalize + temperlenmiş': { astm: 'Normalized and tempered' },
+  'İndüksiyonla sertleştirilmiş': { astm: 'Induction hardened' },
+  'Alevle sertleştirilmiş': { astm: 'Flame hardened' },
+  'Grafitleştirme tavlı': { astm: 'Graphitizing annealed' },
+  'Sıcak işlenmiş': { astm: 'Hot worked' },
+  'Yaşlandırılmış': { astm: 'Aged' },
+  'Çözeltiye alınmış + çift yaşlandırılmış': { astm: 'Solution treated and double aged' },
+  'Soğuk işlenmiş + yaşlandırılmış': { astm: 'Cold worked and aged' },
+  'Sıcak işlenmiş + yaşlandırılmış': { astm: 'Hot worked and aged' },
+  'Soğuk işlenmiş': { astm: 'Cold worked' },
+  'Dövülmüş / haddelenmiş': { astm: 'Wrought' },
+  'Yeniden kristalleşme tavlı': { astm: 'Recrystallization annealed' },
+  // EN 1173 sertlik gösterimi: H ve en az Vickers sertliği (H040 yumuşaktır; ASTM B601 H04 "sert" ile karışmasın).
+  'H040': { en: 'H040 (en az 40 HV)' },
+  'H065': { en: 'H065 (en az 65 HV)' },
+  'H090': { en: 'H090 (en az 90 HV)' },
+  'H110': { en: 'H110 (en az 110 HV)' },
+  'H150': { en: 'H150 (en az 150 HV)' },
 };
 
 // 4355: aynı değerin standart adı kaliteye göre değişebilir. Çökelme sertleşen paslanmazda (ASTM A564/A693/A705) çözeltiye alınmış hâlin
 // adı "Condition A"dır; östenitik paslanmazda (ASTM A484/A276) "solution annealed". EN 10088 iki durumda da +AT yazar. Kart değeri değişmez.
 // Sıra: taban < kalite < ayar (yöneticinin Ayarlar'daki düzeltmesi kazanır).
+const PH_EN_YOK: StandartAdlari = {
+  'Çökelme sertleştirilmiş (H1025)': { astm: 'H1025' },
+  'Çökelme sertleştirilmiş (H1100)': { astm: 'H1100' },
+  'Çökelme sertleştirilmiş (H1150)': { astm: 'H1150' },
+  'Çökelme sertleştirilmiş (H1150M)': { astm: 'H1150M' },
+};
+// 4355-2 a: EN 10027-1 +SR çelik simgesidir; çelik dışı sınıflarda gerilim gidermenin EN adı gösterilmez.
+const SR_CELIK_DISI: StandartAdlari = { 'Gerilim giderilmiş': { astm: 'Stress relieved' } };
+export const SINIF_STANDART_ADLARI: Readonly<Record<string, StandartAdlari>> = {
+  titanyum: SR_CELIK_DISI, nikel: SR_CELIK_DISI, refrakter: SR_CELIK_DISI, dokme: SR_CELIK_DISI, kobalt: SR_CELIK_DISI,
+};
 export const KALITE_STANDART_ADLARI: Readonly<Record<string, StandartAdlari>> = {
   '174PH': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' } },
-  '155PH': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' } },
-  '138MO': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' } },
+  // 4355-2 a: EN 10088-3 +P sınıfları yalnız 1.4542 için; 1.4545 ve 1.4534 bu normda yok, H durumlarının EN adı gösterilmez.
+  '155PH': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' }, ...PH_EN_YOK },
+  '138MO': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' }, ...PH_EN_YOK },
   '177PH': { 'Çözeltiye alınmış (+AT)': { astm: 'Condition A', en: '+AT' } },
 };
 
@@ -283,9 +315,11 @@ export function ayardakiStandartAdlari(ayar: { [k: string]: unknown } | null | u
   return out;
 }
 
-export function standartAdlari(ayar: { [k: string]: unknown } | null | undefined, kalite?: string | null): StandartAdlari {
+// Sıra: taban < sınıf < kalite < ayar.
+export function standartAdlari(ayar: { [k: string]: unknown } | null | undefined, kalite?: string | null, sinif?: string | null): StandartAdlari {
+  const c = sinif ? SINIF_STANDART_ADLARI[sinif] : undefined;
   const k = kalite ? KALITE_STANDART_ADLARI[kalite] : undefined;
-  return { ...TABAN_STANDART_ADLARI, ...k, ...ayardakiStandartAdlari(ayar) };
+  return { ...TABAN_STANDART_ADLARI, ...c, ...k, ...ayardakiStandartAdlari(ayar) };
 }
 
 // 3633: standardı seçilmiş kartta yalnız seçili standardın adı görünür ("H1025"); seçili tarafın adı yoksa öteki ad, hiç yoksa değerin kendisi.

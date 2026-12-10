@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { kayitNoktasi } from '#cekirdek/db.ts';
 import type { Db } from '#cekirdek/db.ts';
-import { bagimliKayit, bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, yetkiYok } from '#cekirdek/hata.ts';
+import { bagimliKayit, bulunamadi, cakisma, dogrulama, eskiSurum, gecersiz, UygulamaHatasi, yetkiYok } from '#cekirdek/hata.ts';
 import type { Kullanici } from '#cekirdek/yetki.ts';
 import type { DenetimSecimi } from '#cekirdek/uc.ts';
 import { denemeIsaretiKalkmaAni, denemeIsaretliKimlikler, firmaKoduSecenekleri, firmaKoduSecimi, sistemAyariOku, varsayilanFirmaKodu } from '../ayarlar/disari.ts';
@@ -39,6 +39,8 @@ import { katalogGeriCekildiMi, katalogKartAdi, kategoriAgaciKur, olcuListesi, ol
 import type { OlcuDegeri } from './kurallar.ts';
 import type { KategoriAgaciDugumu, KategoriAgaciTuru } from '#paylasilan/sozlesme/kategori-agaci-sabitleri.ts';
 import { arsivdenDonusDurumu, arsivIzAdetleri, arsivKaliciSilmeEngeli, type ArsivIzi } from './kurallar.ts';
+import { kartKullanimAyrintisiKur, kartKullanimIletisi, type KartKullanimOkumasi } from './kurallar.ts';
+import type { MalzemeKartiKullanimOkumasi } from '#paylasilan/malzeme-karti-kullanimi.ts';
 import type { MalzemeKartiAnahtari, MalzemeKartiIzi } from '#paylasilan/malzeme-karti-izi.ts';
 import { logoGecisAdayligi, logoGelenDurumu, logoKullanimEsigi, logoKullanimNedenleri, logoKartFarklari, logoKodBicimi, logoKoduTureUyar, logoyaGidecekFarklar, logoyaGonderilebilirMi } from './kurallar.ts';
 import * as s from './sorgular.ts';
@@ -810,7 +812,6 @@ async function kartOnayiBildir(db: Db, g: {
 }
 
 const LOGO_PASIF_KAPALI = 'Logo\'da kullanım dışı bırakma Sistem Ayarları\'nda kapalı ("Logo: silinen kartı Logo\'da kullanım dışı bırakma"); Logo\'ya gönderilmiş kart şimdi silinemez, pasife alın.';
-const KART_KULLANIMDA = 'Kart başka kayıtlarda kullanılıyor; silinemez, pasife alın.';
 // Silme denemesinin başarı işareti: kayıt noktası bununla geri döner, kart satırı kalır.
 const DENEME_BITTI = gecersiz('Silme denemesi geri alındı.');
 
@@ -825,6 +826,32 @@ export type LogoAcilisCozucusu = (db: Db, kartNo: number) => Promise<boolean>;
 let logoAcilisi: LogoAcilisCozucusu | null = null;
 export function logoAcilisCozucusuKaydet(c: LogoAcilisCozucusu): void { logoAcilisi = c; }
 
+// 4359: kullanılan kart silinemeyince ret kartın nerede kullanıldığını söyler. Her modül kendi kullanımını disari.ts'ten verir; bağ
+// sunucu/kablolama/malzemeler.ts'tedir. Okuma yalnız retten sonra yapılır (başarılı silme yavaşlamaz); her okuyucu kendi kayıt noktasında
+// koşar: birinin hatası işlemi bozmaz, o modül "diğer kayıtlar"a düşer.
+export type KartKullanimiOkuyucusu = (db: Db, kartNo: number) => Promise<MalzemeKartiKullanimOkumasi>;
+export type KartKullanimiOkuyuculari = () => Readonly<Record<string, KartKullanimiOkuyucusu>>;
+let kartKullanimOkuyuculari: KartKullanimiOkuyuculari = () => ({});
+export function kartKullanimiCozucusuKaydet(okuyucular: KartKullanimiOkuyuculari): void { kartKullanimOkuyuculari = okuyucular; }
+
+async function kayitNoktasindaOku<T>(db: Db, oku: () => Promise<T>): Promise<T | null> {
+  try {
+    const r = await kayitNoktasi(db, oku);
+    return r.tamam ? r.deger : null;
+  } catch {
+    return null;
+  }
+}
+
+async function kartKullanimdaHatasi(db: Db, kullanici: Kullanici, kart: s.KatalogKartiSatiri, ek: readonly { tur: string; adet: number }[] = []): Promise<UygulamaHatasi> {
+  const okumalar: KartKullanimOkumasi[] = [];
+  for (const [modul, oku] of Object.entries(kartKullanimOkuyuculari())) okumalar.push({ modul, okuma: await kayitNoktasindaOku(db, () => oku(db, kart.no)) });
+  const sayim = kartIzleri;
+  const izler = sayim === null ? null : await kayitNoktasindaOku(db, () => sayim(db, [{ no: kart.no, kimlik: kart.kimlik, stokKodu: kart.stokKodu }]));
+  const ayrinti = kartKullanimAyrintisiKur({ okumalar, izler, islemler: kullanici.islemler, ek });
+  return new UygulamaHatasi('BAGIMLI_KAYIT', kartKullanimIletisi(ayrinti), { ayrinti });
+}
+
 export async function katalogKartiIptal(db: Db, kullanici: Kullanici, kimlik: string): Promise<KatalogKartiIptalCevabi> {
   const kayitli = await s.katalogKartiKilitle(db, kimlik);
   if (!kayitli || kayitli.onayDurumu === 'iptal') throw bulunamadi('Malzeme kataloğu kartı bulunamadı.');
@@ -836,7 +863,8 @@ export async function katalogKartiIptal(db: Db, kullanici: Kullanici, kimlik: st
   const logodaPasif = logoda && logoAcilisi !== null && (await logoAcilisi(db, kayitli.no));
   if (logodaPasif && !(await sistemAyariOku(db, 'logo.baglanti'))) throw gecersiz('Logo bağlantısı kapalı; Logo\'ya gönderilmiş kart şimdi silinemez, pasife alın.');
   if (logodaPasif && !(await sistemAyariOku(db, 'logo.malzeme-pasif-gonderimi'))) throw gecersiz(LOGO_PASIF_KAPALI);
-  if ((await aparatKapasiteleri(db)).some((a) => a.aparatKartiId === kayitli.no)) throw bagimliKayit(KART_KULLANIMDA);
+  const aparat = (await aparatKapasiteleri(db)).filter((a) => a.aparatKartiId === kayitli.no).length;
+  if (aparat > 0) throw await kartKullanimdaHatasi(db, kullanici, kayitli, [{ tur: 'aparat kapasitesi', adet: aparat }]);
   // Logo'daki kartın pasife alma isteği denemeden önce yazılır: tetik Logo kaydı olan kartın silme denemesine yalnız bekleyen istekte izin
   // verir. Kullanılan kartta hata transaction'ı, istekle birlikte geri alır. Logo'dan gelen kartta istek denemenin içindedir ve onunla geri alınır.
   if (logodaPasif) await s.logoPasifIste(db, kayitli.no, kullanici.id);
@@ -845,7 +873,7 @@ export async function katalogKartiIptal(db: Db, kullanici: Kullanici, kimlik: st
     await s.katalogKartiSilmeyiDene(db, kimlik);
     throw DENEME_BITTI;
   });
-  if (!deneme.tamam && deneme.hata !== DENEME_BITTI) throw deneme.hata.kod === 'BAGIMLI_KAYIT' ? bagimliKayit(KART_KULLANIMDA) : deneme.hata;
+  if (!deneme.tamam && deneme.hata !== DENEME_BITTI) throw deneme.hata.kod === 'BAGIMLI_KAYIT' ? await kartKullanimdaHatasi(db, kullanici, kayitli) : deneme.hata;
   if (logodaPasif) return { id: kimlik, logodaPasifeAliniyor: true };
   await s.katalogKartiIptal(db, kimlik, kullanici.id);
   if (kayitli.tur === 'hammadde') await setSayilariniTazele(db);

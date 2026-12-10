@@ -4,7 +4,8 @@ import { malzemeKartiIzleri as finansKartIzleri } from '../moduller/finans/disar
 import { malzemeKartiIzleri as istasyonKartIzleri } from '../moduller/istasyonlar/disari.ts';
 import * as kaliteMerkezi from '../moduller/kalite-merkezi/disari.ts';
 import * as logo from '../moduller/logo/disari.ts';
-import { logoAcilisCozucusu, logoAynaOzetiCozucusu, logoBirimSetiCozucusu, logoEslemeYaziciCozucusu, logoKartAynasiCozucusu, logoKodCozucusu, logoTmiKodCozucusu, rotaRevizyonlariCozucusu, kartIzleriCozucusu } from '../moduller/malzemeler/disari.ts';
+import { logoAcilisCozucusu, logoAynaOzetiCozucusu, logoBirimSetiCozucusu, logoEslemeYaziciCozucusu, logoKartAynasiCozucusu, logoKodCozucusu, logoTmiKodCozucusu, rotaRevizyonlariCozucusu, kartIzleriCozucusu, kartKullanimiCozucusu } from '../moduller/malzemeler/disari.ts';
+import type { KartKullanimiOkuyucusu } from '../moduller/malzemeler/disari.ts';
 import { malzemeKartiIzleri as markalamaKartIzleri } from '../moduller/markalama/disari.ts';
 import { malzemeKartiIzleri as planKartIzleri } from '../moduller/plan/disari.ts';
 import * as receteRota from '../moduller/recete-rota/disari.ts';
@@ -32,6 +33,15 @@ function kartIzleriTopla(kaynaklar: Readonly<Record<string, KartIzleri | undefin
   };
 }
 
+// 4359: silinemeyen kartın kullanıldığı yerler. Anahtar modülün iletideki adıdır ve kart izlerindeki adla aynı olmalı: okuyucusu olan
+// modülün izi "diğer kayıtlar"da ikinci kez sayılmaz. Biri yoksa bağ eksik sayılır.
+function kartKullanimiTopla(okuyucular: Readonly<Record<string, KartKullanimiOkuyucusu | undefined>>) {
+  const liste = Object.entries(okuyucular);
+  if (liste.some(([, oku]) => typeof oku !== 'function')) return undefined;
+  const tam = Object.fromEntries(liste) as Record<string, KartKullanimiOkuyucusu>;
+  return () => tam;
+}
+
 // `malzemeler` modülünün kancalarına bağlananlar (olayını dinleyenler, istediği çözücüler). Sıra aynı olayın dinleyici sırasıdır.
 export function malzemelerBaglari(): Bag[] {
   return [
@@ -50,5 +60,6 @@ export function malzemelerBaglari(): Bag[] {
       'Reçete-rota': receteRota.malzemeKartiIzleri, 'Sevkiyat': sevkiyat.malzemeKartiIzleri, 'Stok': stok.malzemeKartiIzleri,
       'Üretim emirleri': uretimEmirleri.malzemeKartiIzleri,
     })),
+    bag('kart kullanımı -> malzemeler silme reddi', kartKullanimiCozucusu, kartKullanimiTopla({})),
   ];
 }

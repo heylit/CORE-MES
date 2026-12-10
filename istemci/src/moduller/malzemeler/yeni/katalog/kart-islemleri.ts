@@ -3,7 +3,8 @@ import { ONAY } from '../sabitler/index.ts';
 import * as K from '../kurallar/index.ts';
 import type { KuralBaglami } from '../kurallar/index.ts';
 import type { KatalogKarti, KartKaydi } from '../tipler.ts';
-import { kayitHatasi, useKartIptal, useKartKaydet } from '../veri.ts';
+import type { KartKullanimAyrintisi } from '#paylasilan/sozlesme/malzemeler.ts';
+import { kayitHatasi, kullanimHatasi, useKartIptal, useKartKaydet } from '../veri.ts';
 import type { OnayIslemi, TalepIslemi } from './paneller.tsx';
 
 // Kartın yazma işlemleri katalogda (toplu onay) ve malzeme sayfasında (onay, talep, birleştir, sil) aynıdır: iletiler ve yetki
@@ -43,16 +44,19 @@ export function useKartIslemleri(b: KuralBaglami) {
     return true;
   };
 
-  const sil = async (k: KatalogKarti): Promise<boolean> => {
+  // 4359: kullanılan kart silinemeyince ret kartın nerede kullanıldığını taşır; çağıran onu pencerede listeler, aynı ileti bildirimde
+  // ikinci kez gösterilmez. Ayrıntısız ret (Logo, yetki) bildirimde kalır.
+  const sil = async (k: KatalogKarti): Promise<{ tamam: true } | { tamam: false; kullanim: KartKullanimAyrintisi | null }> => {
     try {
       const c = await iptal.mutateAsync(k.kimlik);
       bildir('tamam', c.logodaPasifeAliniyor
         ? `${k.kayit.com.kod} Logo'da pasife alınmak üzere sıraya alındı; o sürede pasif. Sonucu Logo gönderimi sayfasında görünür.`
         : `${k.kayit.com.kod} silindi.`);
-      return true;
+      return { tamam: true };
     } catch (e) {
-      bildir('hata', kayitHatasi(e).ileti);
-      return false;
+      const kullanim = kullanimHatasi(e);
+      if (kullanim === null) bildir('hata', kayitHatasi(e).ileti);
+      return { tamam: false, kullanim };
     }
   };
 
