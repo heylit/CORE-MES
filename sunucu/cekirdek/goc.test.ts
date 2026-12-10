@@ -242,7 +242,9 @@ describe('göç bağlantısı ve damga sırası (gerçek PostgreSQL)', () => {
     const sutun = (): Promise<unknown> =>
       acik().vt.tek("SELECT 1 AS var FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'iz' AND column_name = 'ek'");
     assert.equal(await sutun(), null);
-    assert.deepEqual(await uygula({ kilitSureMs: 300 }), ['120_kilitli.sql']);
+    // Kilit kalkınca ayardaki kilit süresiyle uygulanır: 300 ms, kilit bırakıldıktan hemen sonra tabloya kısa süre
+    // dokunan sunucu işini (ör. autovacuum; deadlock_timeout dolmadan çekilmez) yüklü makinede bekleyemez.
+    assert.deepEqual(await uygula(), ['120_kilitli.sql']);
     assert.deepEqual(await sutun(), { var: 1 });
   });
 

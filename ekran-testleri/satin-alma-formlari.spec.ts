@@ -11,6 +11,9 @@ test.describe('4093 Satın alma formları', () => {
     if (genislik < 768) await page.evaluate(() => { document.documentElement.style.zoom = '1.3'; });
     const ac2 = page.getByRole('button', { name: 'Fiyat gir', exact: true }).first();
     await expect(ac2).toBeVisible({ timeout: 15_000 });
+    // Başlıktaki "Fiyat gir" liste gelmeden de basılabilir; o an açılan pencerede kalite seçimi boş kalır ve ilk hatalı alan o
+    // olur. Bu test fiyat alanının hatasını ölçer: pencere liste geldikten sonra açılır.
+    await expect(page.getByRole('button', { name: /: Fiyat gir$/ }).first()).toBeVisible({ timeout: 15_000 });
     await ac2.click();
     const pencere = page.getByRole('dialog');
     const dugmeler = pencere.locator('footer button');
