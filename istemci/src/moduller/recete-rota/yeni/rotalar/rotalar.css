@@ -1142,3 +1142,8 @@
   .tc-rr1-seg[aria-label="Patlatma seviyesi"] .tc-rr1-seg-etiket { flex: 1 1 100%; border-right: 0; border-bottom: 1px solid var(--edge); padding: var(--b-1) var(--b-2); }
   .tc-rr1-seg[aria-label="Patlatma seviyesi"] button { flex: 1 1 0; white-space: nowrap; }
 }
+/* 4366: süre kutusu ve birim seçici aynı satırda; kutu daralır, seçici kendi genişliğinde kalır. */
+.tc-rr1-sure4 .tc-rr1-alan-ic { display: flex; width: 100%; }
+.tc-rr1-alan-ic .tc-rr1-sayi { flex: 1 1 auto; min-width: 0; }
+.tc-rr1-alan-ic .tc-rr1-birim { flex: 0 0 auto; width: auto; min-height: var(--alan-boy); }
+.tc-rr1-sure4:has(.tc-rr1-birim) { grid-template-columns: repeat(auto-fill, minmax(calc(var(--b-6) * 4), 1fr)); }

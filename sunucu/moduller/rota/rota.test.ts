@@ -2810,4 +2810,39 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.deepEqual(isler.map((x) => [x.k, Number(x.birim)]), [[4, 5.5], [1, 2]]);
     await assert.rejects(vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET cevrimde_parca = 1001 WHERE uretim_emri_id = $1', [e.uretimEmriId])), /uretim_emirleri_is_emri_cevrimde_parca/);
   });
+  // 4366 a: adımdan sonraki, adetten bağımsız bekleme saklanır; göndermeyen ekran korur, açık null siler, sınır dışı reddedilir,
+  // yeni revizyona geçer. Yetkisiz kayıt reddedilir. Revizyon farkı kurallar.test.ts'te.
+  test('4366 a: bekleme (dk) adımda saklanır, göndermeyen korur, null siler, sınır dışı 400, yetkisiz 403, yeni revizyona geçer', async () => {
+    const urun = await mamulAc();
+    const { id } = (await taslakAc(urun)).json<KomutCevabi>();
+    const k1 = await kaydet(id, 1, [yeniAdim({ beklemeDk: 360 }), yeniAdim()]);
+    assert.equal(k1.statusCode, 200, k1.body);
+    const a1 = await ayrinti(id);
+    assert.deepEqual(a1.adimlar.map((a) => (a.beklemeDk === null ? null : Number(a.beklemeDk))), [360, null], 'yeni adım beklemesiz');
+    // Alanı göndermeyen görünüm kayıtlı beklemeyi silmez.
+    const k2 = await kaydet(id, k1.json<KomutCevabi>().surum, a1.adimlar.map(govdeye));
+    assert.equal(k2.statusCode, 200, k2.body);
+    assert.deepEqual((await ayrinti(id)).adimlar.map((a) => (a.beklemeDk === null ? null : Number(a.beklemeDk))), [360, null]);
+    for (const v of [0, -5, 100_000]) {
+      const r = await kaydet(id, k2.json<KomutCevabi>().surum, [yeniAdim({ beklemeDk: v })]);
+      assert.equal(r.statusCode, 400, `${String(v)}: ${r.body}`);
+    }
+    await assert.rejects(vt().tx((db) => db.sorgu('UPDATE rota_adimi SET bekleme_dk = 0 WHERE revizyon_id = $1', [id])), /rota_adimi_bekleme/);
+    assert.equal((await kaydet(id, k2.json<KomutCevabi>().surum, a1.adimlar.map(govdeye), c.operator)).statusCode, 403, 'yetkisiz');
+    // Açık null siler; ondalık dakika (1,5 sa = 90 dk; 0,075 sa = 4,5 dk) olduğu gibi saklanır.
+    const a2 = await ayrinti(id);
+    const k3 = await kaydet(id, k2.json<KomutCevabi>().surum, a2.adimlar.map((x, i) => ({ ...govdeye(x), beklemeDk: i === 0 ? null : 4.5 })));
+    assert.equal(k3.statusCode, 200, k3.body);
+    assert.deepEqual((await ayrinti(id)).adimlar.map((a) => (a.beklemeDk === null ? null : Number(a.beklemeDk))), [null, 4.5]);
+    const g = await komut(id, 'onaya-gonder', { surum: k3.json<KomutCevabi>().surum }, c.planlama);
+    assert.equal(g.statusCode, 200, g.body);
+    assert.equal((await komut(id, 'onayla', { surum: g.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur)).statusCode, 200);
+    // Yeni revizyon beklemeyi taşır ve değiştirilebilir.
+    const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
+    const ab = await ayrinti(b);
+    assert.deepEqual(ab.adimlar.map((a) => (a.beklemeDk === null ? null : Number(a.beklemeDk))), [null, 4.5]);
+    const k4 = await kaydet(b, ab.revizyon.surum, ab.adimlar.map((x, i) => ({ ...govdeye(x), ...(i === 1 ? { beklemeDk: 120 } : {}) })));
+    assert.equal(k4.statusCode, 200, k4.body);
+    assert.deepEqual((await ayrinti(b)).adimlar.map((a) => (a.beklemeDk === null ? null : Number(a.beklemeDk))), [null, 120]);
+  });
 });
