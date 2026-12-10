@@ -20,6 +20,8 @@ export function benzeticiIzni(ortam: string | undefined): string | null {
 
 export interface Benzetici {
   adres: string;
+  // Soketin dinlediği adres; her zaman 127.0.0.1.
+  dinlenen: string;
   sahte: SahteMtconnect;
   // Tek adımı hemen uygular (testler adım adım ilerletir).
   uygula(adim: BenzeticiAdimi): void;
@@ -42,6 +44,7 @@ export async function benzeticiAc(senaryo: Senaryo, secenek: { kapi?: number; sa
   };
   return {
     adres: sahte.adres,
+    dinlenen: sahte.dinlenen,
     sahte,
     uygula,
     async oynat(hiz, bekle = uyu) {

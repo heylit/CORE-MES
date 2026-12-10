@@ -8,7 +8,7 @@ import { denetimYaz } from '../denetim/disari.ts';
 import { yoneticiOlustur } from '../kisiler/disari.ts';
 import { kimlikCozucu } from '../oturum/disari.ts';
 import { benzeticiAc, benzeticiIzni } from './benzetici.ts';
-import { SENARYOLAR } from './benzetici-senaryo.ts';
+import { ORN_PROGRAM, SENARYOLAR } from './benzetici-senaryo.ts';
 import type { Senaryo } from './benzetici-senaryo.ts';
 import { artislar } from './deneme-kurallar.ts';
 import { tezgahIstemcisiKur } from './istemci.ts';
@@ -26,6 +26,37 @@ test('benzetici yalnız geliştirme ve test ortamında açılır; canlıda ve or
 
 test('senaryolarda yalnız ORN- tezgâh adı vardır', () => {
   for (const s of SENARYOLAR) for (const t of s.tezgahlar) assert.match(t.ad, /^ORN-/, `${s.ad}: ${t.ad}`);
+});
+
+test('benzetici soketi yalnız 127.0.0.1\'de dinler', async () => {
+  const b = await benzeticiAc(SENARYOLAR[0]!);
+  try {
+    assert.equal(b.dinlenen, '127.0.0.1');
+    assert.equal(b.sahte.dinlenen, '127.0.0.1');
+  } finally {
+    await b.kapat();
+  }
+});
+
+test('oynat adımları saniye sırasıyla uygular ve aradaki süreyi hızla böler', async () => {
+  const s: Senaryo = {
+    ...SENARYOLAR[0]!, ad: 'sira',
+    tezgahlar: [{ ad: 'ORN-SIRA', mod: 'AUTOMATIC', program: ORN_PROGRAM, sayac: '100' }],
+    adimlar: [
+      { saniye: 20, degisiklik: { tur: 'alan', tezgah: 0, alanlar: { sayac: '102' } } },
+      { saniye: 10, degisiklik: { tur: 'alan', tezgah: 0, alanlar: { sayac: '101' } } },
+    ],
+  };
+  const b = await benzeticiAc(s);
+  try {
+    const iz: string[] = [];
+    await b.oynat(10, async (ms) => { iz.push(`${String(ms)}:${b.sahte.tezgahlar[0]?.sayac ?? ''}`); });
+    assert.deepEqual(iz, ['1000:100', '1000:101']);
+    assert.equal(b.sahte.tezgahlar[0]?.sayac, '102');
+    assert.equal(s.tezgahlar[0]?.sayac, '100', 'senaryo nesnesi değişmez');
+  } finally {
+    await b.kapat();
+  }
 });
 
 describe('tezgâh benzeticisi senaryoları CORE okumasından geçer (kart 4347, gerçek PostgreSQL)', () => {

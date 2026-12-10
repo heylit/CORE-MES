@@ -35,6 +35,8 @@ export interface SahteVarlik {
 
 export interface SahteMtconnect {
   adres: string;
+  // Soketin gerçekten dinlediği adres (address().address); testler dış erişimi bununla ölçer.
+  dinlenen: string;
   istekler: { yontem: string; yol: string }[];
   tezgahlar: SahteTezgah[];
   // Verilirse o yolun cevabı bununla değişir (durum, gövde, gecikme). Anahtar, sorgusuz yoldur (ör. /sample).
@@ -154,7 +156,7 @@ export async function sahteMtconnectAc(tezgahlar: SahteTezgah[] = [], saatMs: nu
   let sonSira = 0;
   let snapshot: string[] = [];
   const sahte: SahteMtconnect = {
-    adres: '', istekler: [], tezgahlar, ozel: {}, instanceId: 1, tamponBoyu: 100_000, varliklar: undefined, saatMs,
+    adres: '', dinlenen: '', istekler: [], tezgahlar, ozel: {}, instanceId: 1, tamponBoyu: 100_000, varliklar: undefined, saatMs,
     degistir(i, alan, deger) { esitle(); const t = sahte.tezgahlar[i]; if (t) t[alan] = deger as never; esitle(); },
     kosulYaz(i, kosullar) { esitle(); const t = sahte.tezgahlar[i]; if (t) t.kosullar = kosullar; esitle(); },
     yenidenBasla() { sahte.instanceId += 1; gunluk = []; sonSira = 0; snapshot = []; esitle(); },
@@ -218,7 +220,9 @@ export async function sahteMtconnectAc(tezgahlar: SahteTezgah[] = [], saatMs: nu
     if (ozel?.gecikmeMs !== undefined) setTimeout(yaz, ozel.gecikmeMs); else yaz();
   });
   await new Promise<void>((coz, ret) => { sunucu.once('error', ret); sunucu.listen(kapi, '127.0.0.1', coz); });
-  sahte.adres = `http://127.0.0.1:${(sunucu.address() as AddressInfo).port}`;
+  const soket = sunucu.address() as AddressInfo;
+  sahte.dinlenen = soket.address;
+  sahte.adres = `http://127.0.0.1:${soket.port}`;
   sahte.kapat = () => new Promise<void>((coz) => { sunucu.closeAllConnections(); sunucu.close(() => coz()); });
   return sahte;
 }
