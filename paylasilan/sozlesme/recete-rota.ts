@@ -326,6 +326,8 @@ export const durumEmirlerSemasi = z.object({
   opProg: z.record(z.string(), z.number()),
   opSaglam: z.record(z.string(), z.number()).optional(),
   opYer: z.record(z.string(), durumEmirYeriSemasi).optional(),
+  // 4366 a (aynı anahtar): bitmiş adımın adımdan sonraki beklemesinden kalan (saat, > 0); plan ardılı bu kadar bekletir. Kalmadıysa yok.
+  opBekleme: z.record(z.string(), z.number().positive()).optional(),
 });
 // Birim maliyetler finanstadır (kart #1187). Anahtar kaydın sayı kimliğinin metnidir; satırı olmayan kalemin maliyeti bilinmiyordur (haritada yok).
 // Tutar numeric metnidir; sürüm yazmada geri gönderilir (köprü tutar). yazabilir: finans.maliyet-yaz var mı (ekranın yazma alanlarını açar; uç yine denetler).

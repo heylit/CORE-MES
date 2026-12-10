@@ -383,9 +383,9 @@ async function denemeIsleri(
   const onculler = denemeOnculleri(r.adimlar, icler, (n) => -(d.id * 1000 + n + 1));
   // Dal adımı bir mamul için çarpan kadar parça işler (1257 a); adet gerçek emirdeki gibi uretim-emirleri'nin kuralından.
   const adimAdetleri = rotadanAdimAdetleri(v.adet, r.adimlar);
-  for (const [n, { a, fasonBekleGun, muayeneBekleGun }] of icler.entries()) {
+  for (const [n, { a, fasonBekleGun, muayeneBekleGun, beklemeGun }] of icler.entries()) {
     sonuc.push(await isKur(db, {
-      fasonBekleGun, muayeneBekleGun, onculler: onculler[n] ?? null,
+      fasonBekleGun, muayeneBekleGun, motorBekleGun: fasonBekleGun - beklemeGun, cevrimdeParca: a.cevrimdeParca, onculler: onculler[n] ?? null,
       id: -(d.id * 1000 + n + 1), uretimEmriId: -d.id, emirNo: `DENEME-${d.id}`, malzemeNo: v.malzemeNo, adet: v.adet, adimAdedi: adimAdetleri.get(a.opNo) ?? v.adet, teslim: v.teslim,
       kaynakRotaRevizyonId: v.revizyonId, sira: a.sira, opNo: a.opNo, ad: a.ad, kaynak: isEmriKaynagi(a.kaynak), ayarSuresiDk: a.ayarSuresiDk,
       birimSureDk: a.birimSureDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, durum: 'planli', oncelik: 1, acilma: new Date().toISOString(), baslangic: null,
@@ -799,7 +799,7 @@ async function sunucuMotoru(db: Db, b: Baglam, taslakId: number | null, kuyrukla
     const i = b.isler.get(id)!;
     const muayeneGun = i.muayeneBekleGun ?? 0;
     return i.bagimlilik !== 'bagimsiz' && (i.fasonBekleGun ?? 0) > 0
-      ? [{ id, anahtar: anahtarOf(id)!, gun: i.fasonBekleGun!, ...(muayeneGun > 0 ? { muayeneGun } : {}) }] : [];
+      ? [{ id, anahtar: anahtarOf(id)!, gun: i.motorBekleGun ?? i.fasonBekleGun!, ...(muayeneGun > 0 ? { muayeneGun } : {}) }] : [];
   });
   let malzemeBekleyen = 0;
   const ekMesai = (await s.ekMesailer(db, taslakId)).map(({ makineId, gun, vardiyaId, personelId }) => ({ makineId, gun, vardiyaId, personelId }));
@@ -2953,9 +2953,9 @@ export async function onizle(db: Db, k: Kullanici, g: {
   const urunler = new Map<number, { kod: string; ad: string }>();
   const icler = icAdimlar(r.adimlar, (await hedefMotorAyari(db, g.taslak)).degerler.fasonGun);
   const onculler = denemeOnculleri(r.adimlar, icler, (n) => ONIZLEME_EMRI - n);
-  for (const [n, { a, fasonBekleGun, muayeneBekleGun }] of icler.entries()) {
+  for (const [n, { a, fasonBekleGun, muayeneBekleGun, beklemeGun }] of icler.entries()) {
     const i = await isKur(db, {
-      fasonBekleGun, muayeneBekleGun, onculler: onculler[n] ?? null, id: ONIZLEME_EMRI - n, uretimEmriId: ONIZLEME_EMRI, emirNo: 'Yeni emir', malzemeNo: r.malzemeId, adet: g.adet, teslim: g.teslim,
+      fasonBekleGun, muayeneBekleGun, motorBekleGun: fasonBekleGun - beklemeGun, cevrimdeParca: a.cevrimdeParca, onculler: onculler[n] ?? null, id: ONIZLEME_EMRI - n, uretimEmriId: ONIZLEME_EMRI, emirNo: 'Yeni emir', malzemeNo: r.malzemeId, adet: g.adet, teslim: g.teslim,
       oncelik: g.oncelik, acilma: new Date(b.simdi).toISOString(), baslangic: g.baslangic, kaynakRotaRevizyonId: r.id, sira: a.sira, opNo: a.opNo, ad: a.ad, kaynak: isEmriKaynagi(a.kaynak),
       ayarSuresiDk: a.ayarSuresiDk, birimSureDk: a.birimSureDk, bagimlilik: a.bagimlilik, devirAdedi: a.devirAdedi, durum: 'planli',
     }, rotalar, urunler, b.istasyonMakineleri);

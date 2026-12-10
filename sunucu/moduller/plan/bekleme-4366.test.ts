@@ -6,6 +6,7 @@ import { planGirdisi } from './plan-girdisi.ts';
 import { motorYukle } from './plan-motoru.ts';
 import type { PlanMotoruIstegi } from './disari.ts';
 import { coz } from './plan-cozucusu.ts';
+import { icAdimlar } from './kurallar.ts';
 
 // 4366 a: rotada adımdan sonraki bekleme (kuruma, soğuma) adetten bağımsız, tezgâhsız takvim süresidir: motor adımın ardına kendi hattında
 // bekleme işlemi kurar, ardıl onu bekler; tezgâh beklemede boştur, gece ve hafta sonu akar. Veriler uydurmadır. Vardiya 08:00-16:00, hafta içi.
@@ -14,7 +15,7 @@ const istasyon = (id: string) => ({ id, code: `S${id}`, name: `Istasyon ${id}`, 
 const adim = (seq: number, stationId: string | null, ek: Record<string, unknown> = {}) => ({
   id: `50-o${String(seq)}`, seq, opNo: seq, opId: '13', stationId, setup: 0, cycle: 30, alts: [], altTimes: {}, ins: [], split: 'tek', minLot: 0, ...ek,
 });
-type Ayar = { adet: number; adim10?: Record<string, unknown>; adim20?: Record<string, unknown>; ikinciEmir?: boolean };
+type Ayar = { adet: number; adim10?: Record<string, unknown>; adim20?: Record<string, unknown>; ikinciEmir?: boolean; elleBol?: Record<string, { adet: number; m: string }[]> };
 const girdi = (a: Ayar) => {
   const steps = [adim(10, '10', a.adim10), adim(20, '30', a.adim20)];
   const ROTA = {
@@ -40,7 +41,7 @@ const girdi = (a: Ayar) => {
   };
   const calisma = {
     surum: 2, D: { meta: { ad: 'Ornek', baslangic: '2026-10-19' }, vardiyalar: [], calismaGunleri: {}, tatiller: [], urunler: [], malzemeler: [], tezgahlar: [], personel: [], siparisler: [], ayarlar: {} },
-    rrSavedAt: 5, dataVer: 1, kisitSurum: 2, down: [], ekMesai: [], locks: {}, gercek: {}, w: { famK: 0.3, mat: 'sert', dondurma: 4, rule: 'edd' },
+    rrSavedAt: 5, dataVer: 1, kisitSurum: 2, down: [], ekMesai: [], locks: {}, gercek: {}, ...(a.elleBol ? { elleBol: a.elleBol } : {}), w: { famK: 0.3, mat: 'sert', dondurma: 4, rule: 'edd' },
     param: { tampon: false, tamponZ: 0, acilPay: 0 }, kapali: ['personel'], olaylar: [], plan: null,
   };
   const g = planGirdisi({ calisma: calismayaMotorAyari(calisma, MOTOR_AYARI_VARSAYILAN), kayit, kaynak, bugun: '2026-10-19' });
@@ -92,6 +93,24 @@ describe('plan: adımdan sonraki bekleme (4366 a)', () => {
     assert.ok(yer('O1.20').S >= yer('O1.10').C + 2 - 1e-9);
   });
 
+  test('bölünen adımda tek bekleme bütün payları bekler; ardıl beklemeyi bekler', () => {
+    const { op, yer } = derle({ adet: 8, adim10: { beklemeDk: 120 }, elleBol: { 'O1.10': [{ adet: 4, m: '100' }, { adet: 4, m: '100' }] } });
+    assert.deepEqual([...op('O1.b10')!.pr.map((x) => x[0])].sort(), ['O1.10', 'O1.10~2']);
+    assert.deepEqual([...op('O1.20')!.pr.map((x) => [...x])], [['O1.b10', 'b']]);
+    assert.ok(yer('O1.b10').S >= Math.max(yer('O1.10').C, yer('O1.10~2').C) - 1e-9);
+  });
+
+  test('geri planlamada en geç başlangıç beklemeyi de terminden geriye sayar', () => {
+    const enGec = (a: Ayar) => {
+      const m = motorYukle();
+      const st = m.stHazirla(girdi(a).st) as { w: Record<string, unknown> };
+      st.w = { ...st.w, yon: 'geri', geriTampon: 0 };
+      return (m.compile(st) as { jobs: Record<string, { enGec: number | null }> }).jobs['O1']!.enGec!;
+    };
+    const yok = enGec({ adet: 4 }), var_ = enGec({ adet: 4, adim10: { beklemeDk: 2880 } });
+    assert.ok(var_ <= yok - 48 + 1e-9, `beklemesiz ${String(yok)}, 48 saat beklemeli ${String(var_)}`);
+  });
+
   test('fason adımdan sonra da bekleme kurulur', () => {
     const { op } = derle({ adet: 4, adim10: { stationId: null, fasonId: null, fason: true, terminGun: 2, beklemeDk: 60 } });
     assert.deepEqual([...op('O1.b10')!.pr.map((x) => [...x])], [['O1.10', 'b']]);
@@ -106,7 +125,7 @@ describe('plan: adımdan sonraki bekleme sunucu çözümünde (4366 a)', () => {
     id: `50-o${String(opNo)}`, opNo, seq: opNo, opId: '13', name: 'Boya', stationId: '10', machineId: null, kisiId: null, fasonId: null, terminGun: null,
     setup: 0, proc: dk, chg: null, cycle: dk, dep: 'bagimli', depQty: 1, rejectPct: 0, split: 'tek', minLot: 0, resetup: false, alts: [], altTimes: {}, digerAdaylar: [], ins: [], outs: [], ...ek,
   });
-  const kaynak = (steps: unknown[]) => ({
+  const kaynak = (steps: unknown[], emirEk: Record<string, unknown> = {}) => ({
     calisma: {
       surum: 2, rrSavedAt: 5, dataVer: 1, down: [], ekMesai: [], locks: {}, gercek: {}, kapali: [], olaylar: [], plan: null,
       w: { famK: 0.3, mat: 'uyari', dondurma: 4 }, param: { tampon: false, tamponZ: 0, acilPay: 0 },
@@ -124,14 +143,14 @@ describe('plan: adımdan sonraki bekleme sunucu çözümünde (4366 a)', () => {
         stations: [{ id: '10', code: 'BOY', name: 'Boya', wcId: '1', eff: 100, opPer: 1, count: 1, aktif: true }],
         machines: [{ id: '100', code: 'B1', name: 'Boya 1', stationId: '10', status: 'aktif', aktif: true }],
         cal: { shifts: [{ id: V, name: 'Gunduz', start: '08:00', end: '16:00', breaks: [] }], holidays: [] },
-        emirler: { orders: [{ id: '1', no: 'E-1', itemId: '50', qty: 2, start: '2026-10-19', due: '2026-10-30', priority: 2, status: 'serbest' }], opStatus: {}, opProg: {} },
+        emirler: { orders: [{ id: '1', no: 'E-1', itemId: '50', qty: 2, start: '2026-10-19', due: '2026-10-30', priority: 2, status: 'serbest' }], opStatus: {}, opProg: {}, ...emirEk },
         calisanAdimlar: [],
       },
       ek: null,
     },
   });
-  const istek = (kip: 'sabit' | 'yeni'): PlanMotoruIstegi => ({
-    kip, simdi: new Date('2026-10-19T05:00:00Z'), kuyruklar: [{ makineId: 100, anahtarlar: ['E-1|10', 'E-1|30'] }], sabitler: [], calisanlar: [], taslakId: 1,
+  const istek = (kip: 'sabit' | 'yeni', anahtarlar = ['E-1|10', 'E-1|30']): PlanMotoruIstegi => ({
+    kip, simdi: new Date('2026-10-19T05:00:00Z'), kuyruklar: [{ makineId: 100, anahtarlar }], sabitler: [], calisanlar: [], taslakId: 1,
   });
   for (const kip of ['sabit', 'yeni'] as const) {
     test(`${kip}: ardıl beklemenin bitişinden sonra başlar; bekleme yerleşim değildir`, async () => {
@@ -143,4 +162,34 @@ describe('plan: adımdan sonraki bekleme sunucu çözümünde (4366 a)', () => {
       assert.equal(r.yerlesimler.length, 2);
     });
   }
+  // Bitmiş adımın beklemesi sürüyorsa (emir dilimi opBekleme, saat) ardıl kalanı bekler; kalmadıysa hemen başlar. Adım bitti: 05:00Z'de kalan 4 saat.
+  for (const kip of ['sabit', 'yeni'] as const) {
+    test(`${kip}: bitmiş adımın kalan beklemesi ardılı bekletir; kalan yoksa ardıl hemen başlar`, async () => {
+      const bitti = { opStatus: { '1|root|1': 'tamam' } };
+      const ardil = async (ek: Record<string, unknown>) => {
+        const r = await coz(kaynak([sAdim(10, 15, { beklemeDk: 360 }), sAdim(30, 15)], { ...bitti, ...ek }), istek(kip, ['E-1|30']));
+        assert.deepEqual(r.yerlesmeyen, []);
+        return r.yerlesimler.find((x) => x.anahtar === 'E-1|30')!.baslangic;
+      };
+      assert.equal(await ardil({ opBekleme: { '1|root|1': 4 } }), '2026-10-19T09:00:00.000Z');
+      assert.equal(await ardil({}), '2026-10-19T05:00:00.000Z');
+    });
+  }
+});
+
+// Rotadan denenen emir (Hızlı dene, yeni emir önizlemesi): bekleme ardıl iç adımın fasonBekleGun'üne girer, motor onu kendisi kurduğundan
+// beklemeGun ayrıca döner (motora giden pay fasonBekleGun - beklemeGun). Fason ve dış kontrol adımından sonraki bekleme de sayılır.
+describe('plan icAdimlar: adımdan sonraki bekleme (4366 a; saf)', () => {
+  const ic = (sira: number, beklemeDk: string | null = null) => ({ sira, fason: null, kontrolDisi: null, beklemeDk });
+  const fason = (sira: number, beklemeDk: string | null = null) => ({ sira, fason: { terminGun: 3 }, kontrolDisi: null, beklemeDk });
+  const dis = (sira: number, beklemeDk: string | null = null) => ({ sira, fason: null, kontrolDisi: { terminGun: 2 }, beklemeDk });
+  const satir = (l: Parameters<typeof icAdimlar>[0]) => icAdimlar(l, 7).map((x) => [x.a.sira, x.fasonBekleGun, x.beklemeGun]);
+  test('iç adımdan sonraki bekleme yalnız ardılına geçer', () => {
+    assert.deepEqual(satir([ic(1, '720'), ic(2), ic(3)]), [[1, 0, 0], [2, 0.5, 0.5], [3, 0, 0]]);
+  });
+  test('fasondan önce ve sonra, dış kontrolden sonra bekleme fason gününe eklenir; motora giden pay yalnız fason ve dış kontrol günü', () => {
+    const l = icAdimlar([ic(1, '720'), fason(2, '1440'), dis(3, '360'), ic(4)], 7);
+    assert.deepEqual(l.map((x) => [x.a.sira, x.fasonBekleGun, x.beklemeGun]), [[1, 0, 0], [4, 0.5 + 3 + 1 + 2 + 0.25, 0.5 + 1 + 0.25]]);
+    assert.equal(l[1]!.fasonBekleGun - l[1]!.beklemeGun, 3 + 2);
+  });
 });

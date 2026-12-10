@@ -505,13 +505,15 @@ function kolAraligi(kol, adimSayisi) {
    emri durumu (durum.emirler) ya da kayıttaki kopyası: { orders: [{ id, status }], opStatus: { "emir|root|sıra": durum } }. Sıra adımın
    rotadaki yeridir (1'den, seq sırasıyla; iş emirleri rotadan bu sırayla açılır). Bütün adımı biten emir de düşer. */
 function tmiBitenler(emirler, D) {
-  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {} };
+  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {}, bekleKalan: {} };
   if (!emirler || typeof emirler !== 'object') return y;
   for (const o of emirler.orders || []) if (o && (o.status === 'tamam' || o.status === 'iptal')) y.siparis[String(o.id)] = 1;
   /* 3511: bölünen emrin yeni partisi üst emrine bağlıdır (parentId); üst emrin adımına bildirilen bekleme partiye bu bağla geçer (ustBeklemesiUygula) */
   for (const o of emirler.orders || []) if (o && o.parentId != null && o.parentId !== '') y.ust[String(o.id)] = String(o.parentId);
   const durum = emirler.opStatus || {};
   const yer = emirler.opYer || {};
+  /* 4366 a: bitmiş adımın adımdan sonraki beklemesinden kalan (saat; sunucu emir diliminden, opBekleme): motor ardılı bu kadar bekletir */
+  const bekleKalan = emirler.opBekleme || {};
   const urun = Object.fromEntries(((D && D.urunler) || []).map(u => [u.id, u]));
   /* 3512: kolun işlemediği adım plana girmez ama bitmiş de değildir: st.kolDisi'nde durur (1: sahibi daha yapmadı, 2: sahibi bitirdi ya da
      kapandı; malzemesi o zaman tüketilmiştir). Adımın sahibi, o yeri kendi işleyen en yakın üst emirdir (kolun kolunda bir üstü atlar). */
@@ -529,6 +531,7 @@ function tmiBitenler(emirler, D) {
     if (biten.length + disinda.length === rota.length) y.siparis[s.id] = 1;
     else {
       for (const a of biten) y.adim[`${s.id}.${a.k}`] = 1;
+      if (!s.dugum && !kolda) rota.forEach((a, i) => { const h = +bekleKalan[`${s.id}|root|${i + 1}`]; if (h > 0 && y.adim[`${s.id}.${a.k}`]) y.bekleKalan[`${s.id}.${a.k}`] = h; });
       if (kolda) {
         const n = +kollar[s.id].n, m = +kollar[s.id].m;
         /* kol üst emrine ayrıldığı ve katıldığı adımla bağlanır (kancalar.js kolBagiUygula) */
@@ -565,6 +568,7 @@ function bitenUygula(st, b) {
   /* 1473 a: biten adımın malzemesi tüketilmiştir; siparişi verilmemiş eksik onsuz yeniden yazılır */
   const kolVar = !!b.kolDisi && Object.keys(b.kolDisi).length > 0;
   if (Object.keys(b.adim).length) st.bitti = Object.assign({}, st.bitti || {}, b.adim);
+  if (b.bekleKalan && Object.keys(b.bekleKalan).length) st.bekleKalan = Object.assign({}, st.bekleKalan || {}, b.bekleKalan);
   if (kolVar) { st.kol = b.kol; st.kolDisi = b.kolDisi; }
   if (Object.keys(b.adim).length || kolVar) tmEksikYaz(st);
   if (b.ust && st.adimBekle && Object.keys(b.ust).length) ustBeklemesiUygula(st, b);

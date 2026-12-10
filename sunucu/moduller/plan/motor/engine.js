@@ -114,6 +114,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [geride]
     @property {string[]} [beklemeKilit]
     @property {any} [bitti]
+    @property {Record<string, number>} [bekleKalan]
     @property {any} [wipP]
     @property {any} [sabitYer]
     @property {Record<string, number>} [tekPay]
@@ -292,8 +293,14 @@ function compile(st){olcekKur(st.w);
     for(const o of u.rota){const id=j.id+'.'+o.k,x=(st.sapma&&st.sapma[id])||1;
       /* 3335-3b: adıma bildirilen ek süre (saat); çarpan değil, koşu süresine eklenir: hangi tezgâha yerleşirse yerleşsin aynı saat */
       const ekS=st.adimEk&&st.adimEk[id]&&isFinite(+st.adimEk[id].ekSaat)?Math.max(0,+st.adimEk[id].ekSaat):0;
-      /* biten adım (st.bitti, sunucunun iş emri durumu) plana girmez; ardılı onu beklemez, malzemesi o adımda alınmıştır */
-      if(bitti[id]||kolDisi[id])continue;
+      /* biten adım (st.bitti, sunucunun iş emri durumu) plana girmez; ardılı onu beklemez, malzemesi o adımda alınmıştır. 4366 a: beklemesi
+         sürüyorsa (st.bekleKalan, saat) ardılı kalanı bekler: bekleme işlemi şimdiden kalan kadar sürer */
+      if(bitti[id]||kolDisi[id]){const h=bitti[id]&&st.bekleKalan?+st.bekleKalan[id]:0;
+        if(h>0){const bid=j.id+'.b'+o.k;bekleme[id]=bid;
+          const bo={id:bid,job:j.id,k:'b'+o.k,ad:FASON_BEKLEME_AD,c:[{m:'@'+FASON_BEKLEME,fas:1,gun:h/24}],sig:0,pr:[],aile:'',aparat:null,ik:null,
+            program:false,fai:false,adet:j.adet,devirAdedi:null,x:1,matYok:false,ayarsiz:true,ayarSaat:null,bekleme:h,beklemeAdimi:id,kalanBekleme:1};
+          ops.push(bo);jobs[j.id].ops.push(bo);}
+        continue;}
       /* adımın işleyeceği adet (24 a): önceki biten adımın hurdası düşülmüş; verilmezse sipariş adedi */
       const ad0=D.opAdet&&D.opAdet[id]!=null&&isFinite(+D.opAdet[id])?+D.opAdet[id]:j.adet;
       const adaylar=o.fason?[]:(o.tezgahlar||[]).filter(t=>M[t.id]);
@@ -332,7 +339,7 @@ function compile(st){olcekKur(st.w);
         c.push({m:t.id,run:sureAdedi(o,ad)*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:sureAdedi(o,tb)*cyc/mm.verim,pay:mm.pay});}
       if(o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas])c.push({m:'@'+A.fasonTalas,fas:1,opt:1});
       const lr=(st.ogren||{})[j.urun+' '+o.k];const sig=lr&&lr.n>=3&&lr.v!=null?Math.sqrt(lr.v)/Math.max(.3,lr.f):(+st.w.mcSigma||0);
-      const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t]),prK=pr.filter(([p])=>!bitti[p]&&!kolDisi[p]);
+      const pr=(o.bag||[]).map(([k,t])=>[j.id+'.'+k,t]),prK=pr.filter(([p])=>(!bitti[p]&&!kolDisi[p])||bekleme[p]);
       const ik=D.opKaynak&&Array.isArray(D.opKaynak[id])&&D.opKaynak[id].length?D.opKaynak[id]:null;
       const op={id:pid,job:j.id,k:o.k,ad:o.ad,c,sig,pr:prK,aile:o.aile||'',aparat:o.aparat||null,ik,
         program:o.program!==false,fai:!!o.fai,adet:ad,...(+o.cevrimde>1?{cevrimde:+o.cevrimde}:{}),devirAdedi:+o.transfer>0?+o.transfer:null,x,matYok:prK.length<pr.length,ayarsiz:o.ayarci===false,ayarSaat:o.ayarDk!=null&&isFinite(+o.ayarDk)?Math.max(0,+o.ayarDk)/60:null,...(N===1&&gB&&gB.n>0?{sayilan:gB.n}:{}),...(elenen[id]?{elenenPay:elenen[id]}:{}),...(N>1&&!eb&&p>0?{oncekiPay:p===1?id:id+'~'+p}:{}),...(N>1?{parca:p+1,parcaAdedi:N,asil:id,bolToplam:ad0,...(ep?{elle:1,bolAdet:ep.adet,kalanAdet:ep.kalan,...(ep.basladi?{sayilan:ep.sayilan}:{})}:{})}:{})};
