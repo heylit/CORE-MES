@@ -747,6 +747,14 @@ export function ciktiAdaylari(liste: readonly Malzeme[], q: string, sahipId: str
 export const ciktiEngeli = (m: Malzeme, rotali: (id: string) => boolean): string | null =>
   (rotali(m.id) ? `${m.code} kartının kendi rotası var; çıktı olamaz. Bu kartı girenlere ekleyebilirsin.` : null);
 export const ciktiYaz = (a: Adim, id: string | null): Adim => ({ ...a, ciktiId: id });
+// 4352: adımın statü adı ("OP <no> <operasyon>", operasyonsuzsa "OP <no> Adım") ve rotadan YM kartı açan Malzeme Ekle adresi:
+// tür YM, ad "<ürün adı> <statü adı>", çıktığı operasyon, ait olduğu mamul; kayıttan sonra aynı ürün ve adıma döner (sayfa: rota adresi).
+export const statuAdi = (a: Pick<Adim, 'seq'>, opAdi: string | null): string => `OP ${String(statuNo(a))} ${opAdi ?? 'Adım'}`;
+export function ymOlusturYolu(sahip: Pick<Malzeme, 'id' | 'name' | 'code'>, a: Pick<Adim, 'id' | 'seq'>, opAdi: string | null, sayfa: string): string {
+  const donus = `${sayfa}?urun=${encodeURIComponent(sahip.id)}&adim=${encodeURIComponent(a.id)}`;
+  const q = new URLSearchParams({ tur: 'yarimamul', ad: `${sahip.name} ${statuAdi(a, opAdi)}`.trim(), mamul: sahip.code, ...(opAdi ? { op: opAdi } : {}), donus });
+  return `/malzemeler/yeni?${q.toString()}`;
+}
 // 4248 R: adımın varsayılan giriş ve çıkış yeri (stok konumu); null istasyonun yeri.
 export const adimYeriYaz = (a: Adim, alan: 'girisYeriId' | 'cikisYeriId', id: string | null): Adim => ({ ...a, [alan]: id });
 // 4338: boş giriş yerinin varsayılanı, sunucunun kuralıyla aynı (stok rota-yeri): tek öncül fason değilse onun çıkış yeri, yoksa istasyonu;
