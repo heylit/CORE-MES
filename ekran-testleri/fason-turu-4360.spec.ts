@@ -35,6 +35,9 @@ test.describe('4360 fason türü', () => {
     await panel.getByRole('button', { name: 'Operasyon', exact: true }).click();
     await page.getByRole('combobox', { name: 'Operasyon ara' }).fill('GKK');
     await page.getByRole('option', { name: /GKK/ }).first().click();
+    // Seçim kapanmadan Fason'a basılırsa tür önceki operasyonun varsayılanını alırdı (Test bakışında bir kez görüldü).
+    await expect(page.getByRole('combobox', { name: 'Operasyon ara' })).toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Operasyon', exact: true })).toContainText('GKK');
     await expect(panel.getByRole('button', { name: /Dış kontrol/ })).toHaveCount(0);
     await panel.getByRole('button', { name: /Fason \(dış\)/ }).click();
     const tur = panel.getByLabel('Fason türü');

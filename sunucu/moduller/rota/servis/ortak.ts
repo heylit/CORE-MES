@@ -553,6 +553,7 @@ export async function isEmriGirdileri(db: Db, malzemeId: number, rota: NonNullab
     birimSureDk: a.birimSureDk, terminGun: a.fason?.terminGun ?? a.kontrolDisi?.terminGun ?? null, talimatSurumu: a.talimatSurumu,
     // 4298: kontrol dış adımı emre bayrağıyla gelir (emirde de kaynaksız ve günlüdür; bayraksız gelse günlü adım emir kısıtını kırardı).
     kontrolDisi: a.kontrolDisi !== null,
+    fasonTuru: a.fason?.tur ?? null,
     ...isEmriBagimliligi(a),
     adetCarpani: a.adetCarpani,
     kontrolListesi: listeler.get(a.operasyonId) ?? (a.operasyonTipiId === null ? undefined : sablonlar.get(a.operasyonTipiId)) ?? [],

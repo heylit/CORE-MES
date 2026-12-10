@@ -167,7 +167,7 @@ describe('ön rotadan taslak (gerçek PostgreSQL)', () => {
     assert.deepEqual(r.adimlar[0]?.kaynak, { tur: 'istasyon', id: istasyon });
     assert.deepEqual(r.adimlar[0]?.adaylar.map((x) => x.kaynak), [{ tur: 'makine', id: makine }]);
     assert.deepEqual(r.adimlar[0]?.bilesenler.map((b) => [b.malzemeId, Number(b.miktar)]), [[bilesen, 2]]);
-    assert.deepEqual(r.adimlar[1]?.fason, { firmaId: null, terminGun: null });
+    assert.deepEqual(r.adimlar[1]?.fason, { firmaId: null, terminGun: null, tur: null });
     assert.deepEqual(r.adimlar[1]?.bilesenler, []);
     const ayrinti = await tamam<{ adimlar: { ayarDk: string | null; ayar: boolean; islemSuresiDk: string | null }[]; revizyon: { rotaId: number } }>(yonetici, 'GET', `/rota/revizyonlar/${revizyonId}`);
     assert.equal(ayrinti.revizyon.rotaId, rotaId);
