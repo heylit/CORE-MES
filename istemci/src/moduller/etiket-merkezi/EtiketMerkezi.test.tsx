@@ -1080,10 +1080,10 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     expect(screen.getByText('Pano açık')).toBeTruthy();
   });
 
-  it('Otomatik baskılar her olayı, düğmenin ekranını ve tek dokunuş durumunu gösterir; etiketlerin kendiliğinden basılmadığını söyler', async () => {
+  it('Otomatik baskılar her olayı, düğmenin ekranını ve tek dokunuş durumunu gösterir; etiketlerin kendiliğinden basılmadığını, istisnanın refakat kartı olduğunu söyler', async () => {
     sunucuKur({ islemler: OKUR });
     ac(<OtomatikBaskilar />, '/etiket-merkezi/otomatik');
-    expect(await screen.findByText(/Etiketler kendiliğinden basılmaz/)).toBeTruthy();
+    expect(await screen.findByText(/Etiketler kendiliğinden basılmaz; tek istisna refakat kartıdır/)).toBeTruthy();
     for (const is of OTOMATIK_ISLER) expect(screen.getByText(is.olay)).toBeTruthy();
     expect(screen.getAllByText('Etiket Merkezi\'ni açar')).toHaveLength(OTOMATIK_ISLER.filter((i) => i.tekDokunus === 'hayir').length);
     expect(screen.getAllByText('Yazıcı atanmadı')).toHaveLength(OTOMATIK_ISLER.filter((i) => i.tekDokunus !== 'hayir').length);
@@ -1092,7 +1092,7 @@ describe('Etiket Merkezi yeni düzen (3025)', () => {
     expect(screen.getByText(`${String(OTOMATIK_ISLER.length)} olay · ayrıntı için satıra dokunun`)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Hepsini aç' }));
     expect(screen.getByRole('button', { name: 'Hepsini kapat' })).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Stok · Refakat kartları' }).getAttribute('href')).toBe('/stok/refakat-kartlari');
+    expect(screen.getByRole('link', { name: 'Stok · Hazırlık (teslim)' }).getAttribute('href')).toBe('/stok/hazirlik');
     expect(screen.queryByRole('combobox', { name: 'Yazıcı' })).toBeNull();
     fireEvent.click(screen.getByRole('tab', { name: 'Etiket türleri' }));
     expect(await screen.findByText('Lot etiketi')).toBeTruthy();
