@@ -38,7 +38,7 @@ import {
   gorunenDurum, guvenliUygula, isEmriFarki, rotayiEmreCevir, oneDusenYeniAdimlar, yeniAdimOndeIletisi, isEmirleriIhlali, kaynakDegisimIhlali, kisininIstasyonu, siparisSatiriIhlali, oncelikDegisimIhlali, turDegisimIhlali, TUR_PROJESIZ, partiTuruIhlali, farkliRotaliBolmeIhlali, farkliRotaYururlukteDegilIletisi, farkliRotaRezerveliIletisi, kalemTeslimi, partiIhlali, teslimBaglaIhlali, malzemeIhtiyaci, planaAlIhlali, siradakiFasonAdimi, siradakiIsEmri, teslimIhlali,
   BIRLESME_ADIMI_YOK, BIRLESME_PLANI_KOLDA, BOLME_ADET, BOLME_ADIM_YOK, BOLME_BASLAMIS, DAGITIM_ACIK_KOL, PARTI_BOL_KAPALI, UST_KAYIT_ISLEM, dagitimIhlali, ustKaydinGorunenDurumu, dagitimSonrasiAna, BOLME_BIRLESME_ADIMI, BOLME_URETILMIS, EK_ADIM_OP, birlesmeBeklemeIhlali, birlesmePlaniIhlali, birlesmePlaniKaldirIhlali, birlestirmeIhlali, bolmeIhlali, ekAdimIhlali,
   ekAdimKaldirIhlali, kartAdimi, kartDagilimi, type KartDagilimi, kartSiniri, kolBaslamaIhlali, kolEmirNo, refakatIhlali, refakatQrMetni,
-  BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri,
+  BILESEN_GECERSIZ, IS_EMRI_BAGLI_KAYIT, IS_EMRI_MALIYETI_DONDURULMUS, IS_EMRI_SIPARISE_BAGLI, IS_EMRI_STOK_HAREKETLI, ROTASIZ_EMIR_KAPALI, PROJE_GECERSIZ, PROJE_ZORUNLU, adaySatirlar, bilesenOlabilirMi, kendiligindenSatir, projeZorunluMu, rotasizAdimDegisimIhlali, rotasizAdimEkleIhlali, URETIM_YERI_BASLAMIS, uretimYeriIhlali, fasonBeklemesi, motorFasonBeklemesi, beklemeKalaniSaat, beklemeBitisi, muayeneBeklemesi, disKontrolGecenGun, adimAdetleri,
   adimEksigi, adimTuketimi, reworkAdimiIhlali, reworkTermini, adimOnculleri, fasonSirasindaMi, kolAdimlari, onculdenGelen, onculGirdisiIhlali, dugumGirdisiIhlali,
   SIPARIS_ONAYI_GERI_ALINDI, TESLIM_KALEMSIZ, emirEskiRevizyonIhlali, FASON_FIRMA_BEKLENIYOR, GKK_TIPI, OTOMATIK_GKK, OTOMATIK_GKK_ADI, fasonKarneOlayi, fasonMu, talimatKontrolu, gkkFasonu, gkkTipiSec, kontrolIstasyonuSec, kontrolAdimiUyarilari, eskiKontrolAyariUyarilari, gkkAdimiMi, girisliFasonOnculu, disKontrolunFasonu, otomatikGkkMi, otomatikGkkYerleri, otomatikKontrolMu, otomatikMuayeneYerleri, muayeneTipiSec, OTOMATIK_MUAYENE, OTOMATIK_MUAYENE_ADI, aktarimIhlali, donusYoluIhlali, fasonDonusPayiMs, AKTARIM_HEDEFI_SONRAKI_FIRMA_DEGIL, otomatikMuayeneMi, KAYNAKTA_MUAYENE_TIPI, muayeneAdimiMi, disKontrolArdili, URETIM_YERI_DIS_KONTROL, URETIM_YERI_DIS_KONTROL_ONCULU, onculsuzDisKontroller, muayeneDonusIhlali, muayeneOnayIhlali, parcaRevizyonuMetni,
 } from './kurallar.ts';
@@ -99,6 +99,8 @@ export interface IsEmriGirdisi {
   enKucukParca?: number | null;
   // 3814 a: tezgâhın bir çevrimde işlediği parça; verilmezse 1.
   cevrimdeParca?: number;
+  // 4366: rota adımının adım sonrası beklemesi (dk); verilmezse yok.
+  beklemeDk?: number | null;
   yenidenAyar?: boolean;
   // 3708: rota adımının kontrol türü ve muayene süresi (saat); verilmezse GKK.
   kontrolTuru?: FasonKontrol;
@@ -197,7 +199,7 @@ async function yaziyaCevir(db: Db, g: IsEmriGirdisi, sira: number, tipler: Set<n
     // 3607: kişi kaynağında rotadaki istasyon önce gelir (kaynagiYaz ile aynı kural); makinede makinenin istasyonu.
     istasyonId: g.fasonFirmasiz === true ? null : g.kaynak?.tur === 'kisi' ? (g.istasyonId ?? k.istasyonId ?? null) : (k.istasyonId ?? g.istasyonId ?? null), ayarSuresiDk: g.ayarSuresiDk, birimSureDk: g.birimSureDk,
     terminGun: g.terminGun, bagimlilik: g.bagimlilik, devirAdedi: g.devirAdedi, firePayiYuzde: g.firePayiYuzde ?? '0',
-    makineKullanimi: g.makineKullanimi ?? 'tek', enKucukParca: g.enKucukParca ?? null, cevrimdeParca: g.cevrimdeParca ?? 1, yenidenAyar: g.yenidenAyar ?? true,
+    makineKullanimi: g.makineKullanimi ?? 'tek', enKucukParca: g.enKucukParca ?? null, cevrimdeParca: g.cevrimdeParca ?? 1, beklemeDk: g.beklemeDk ?? null, yenidenAyar: g.yenidenAyar ?? true,
     kontrolTuru: g.kontrolTuru ?? 'gkk', muayeneSuresiSaat: g.muayeneSuresiSaat ?? null, kontrolDisi: g.kontrolDisi === true,
     fasonTuru: g.kaynak?.tur === 'fason' || g.fasonFirmasiz === true ? g.fasonTuru ?? null : null,
     talimatSurumu: g.talimatSurumu, dugum: g.dugum ?? null, operasyonId: g.operasyonId ?? null,
@@ -741,6 +743,10 @@ export interface EmirDilimiSatiri {
     // da öncülleri bitti) geçen gün; başlamadıysa null. Dış kontrol olmayan adımda alan yok.
     kontrolDisi?: true;
     disKontrolGecenGun?: number | null;
+    // 4366 a: bitmiş adımın adımdan sonraki beklemesinden kalan (saat); kalmadıysa ya da adım bitmediyse alan yok. Motor ardılı bu kadar bekletir.
+    beklemeKalanSaat?: number;
+    // 4366 a: adımdan sonraki bekleme (dk, numeric metni; boş = yok); plan emirde değişmişse rotanınkinin yerine kullanır.
+    beklemeDk: string | null;
   }[];
 }
 
@@ -795,6 +801,7 @@ export async function emirDilimi(db: Db, secim?: EmirDilimiSecimi): Promise<Emir
       dugum: dugumOf(i.id),
       onculler: i.onculler === null ? null : i.onculler.flatMap((o) => { const op = opNolari.get(o.id); return op === undefined ? [] : [{ opNo: op }]; }),
       ...(i.kontrolDisi ? { kontrolDisi: true as const, disKontrolGecenGun: disKontrolGecenGun(emreGore.get(e.id) ?? [], i, simdi) } : {}),
+      ...((k) => (k === null ? {} : { beklemeKalanSaat: k }))(beklemeKalaniSaat(i, simdi)), beklemeDk: i.beklemeDk,
     })),
   }]));
 }
@@ -818,6 +825,11 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
   const eksikler = await adimEksikHaritasi(db, id, kendi);
   const gecmis = await gecmisRozetleri(db, id);
   const smartesAdimlari = await smartesSahibiAdimlar(db, kendi.filter((i) => i.durum === 'bekliyor' && !fasonMu(i)));
+  const simdi = Date.now();
+  const beklemeBitisiOf = (i: IsEmriSatiri): string | null => {
+    const b = i.durum === 'bekliyor' ? beklemeBitisi(kendi, i) : null;
+    return b === null || b.an <= simdi ? null : new Date(b.an).toISOString();
+  };
   const dalOf = (isEmriId: number): IsEmri['dal'] => {
     const d = dugumler.get(isEmriId);
     if (d === undefined) return null;
@@ -842,7 +854,8 @@ export async function adimliAyrinti(db: Db, id: number): Promise<AdimliEmirAyrin
       id: i.id, opNo: i.opNo, sira: i.sira, tip: ad.tip.get(i.operasyonTipiId) ?? { id: i.operasyonTipiId, ad: `#${i.operasyonTipiId}`, kod: '' }, ad: i.ad,
       tur: i.tur, ekAciklama: i.ekAciklama, fasonFirmasiz: i.fasonFirmasiz, kontrolDisi: i.kontrolDisi, fasonTuru: i.fasonTuru,
       kaynak: kaynakAdi(ad, i), istasyon: istasyonAdi(ad, i.istasyonId), ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk,
-      terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi, talimatSurumu: i.talimatSurumu, durum: i.durum,
+      terminGun: i.terminGun, beklemeDk: i.beklemeDk, beklemeBitisi: beklemeBitisiOf(i),
+      bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi, talimatSurumu: i.talimatSurumu, durum: i.durum,
       baslama: i.baslama, bitis: i.bitis, saglamAdet: i.saglamAdet, eksik: eksikler.get(i.id) ?? null,
       bilesenler: bilesenler.filter((b) => b.isEmriId === i.id).map((b) => ({
         malzeme: ad.malzeme.get(b.malzemeNo) ?? { id: b.malzemeNo, kod: null, ad: `#${b.malzemeNo}` }, miktar: b.miktar, fireYuzde: b.fireYuzde,
@@ -1524,7 +1537,7 @@ const isEmriYazisi = (i: IsEmriSatiri, kaynaksiz: boolean, sira = i.sira): IsEmr
   sira, opNo: i.opNo, operasyonTipiId: i.operasyonTipiId, ad: i.ad,
   makineId: kaynaksiz ? null : i.makineId, kisiId: kaynaksiz ? null : i.kisiId, fasonFirmaId: i.fasonFirmaId, fasonFirmasiz: i.fasonFirmasiz, istasyonId: kaynaksiz ? null : i.istasyonId,
   ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, terminGun: i.terminGun, bagimlilik: i.bagimlilik, devirAdedi: i.devirAdedi,
-  firePayiYuzde: i.firePayiYuzde, makineKullanimi: i.makineKullanimi, enKucukParca: i.enKucukParca, cevrimdeParca: i.cevrimdeParca, yenidenAyar: i.yenidenAyar, talimatSurumu: i.talimatSurumu,
+  firePayiYuzde: i.firePayiYuzde, makineKullanimi: i.makineKullanimi, enKucukParca: i.enKucukParca, cevrimdeParca: i.cevrimdeParca, beklemeDk: i.beklemeDk, yenidenAyar: i.yenidenAyar, talimatSurumu: i.talimatSurumu,
   kontrolTuru: i.kontrolTuru, muayeneSuresiSaat: i.muayeneSuresiSaat, kontrolDisi: i.kontrolDisi, fasonTuru: i.fasonTuru,
   tur: i.tur, ekAciklama: i.ekAciklama,
 });
@@ -2070,9 +2083,9 @@ export async function reworkAdimiYaz(db: Db, kullanici: Kullanici, emirId: numbe
     terminGun: r.terminGun, bagimlilik: adim.bagimlilik, devirAdedi: null, talimatSurumu: null, kontrolListesi: [], fasonTuru: adim.fasonTuru,
   };
   girdiDenetle([girdi]);
-  // Rework aynı adımı yeniden işler: bağlama (çevrimde parça) adımınki kalır (3814 a).
+  // Rework aynı adımı yeniden işler: bağlama (çevrimde parça) ve adım sonrası bekleme adımınki kalır (3814 a, 4366).
   await bekleyeniGuncelle(db, adim.id, {
-    ...(await yaziyaCevir(db, girdi, adim.sira, await tipKimlikleri(db))), tur: 'rework', ekAciklama: r.aciklama ?? adim.ekAciklama, cevrimdeParca: adim.cevrimdeParca,
+    ...(await yaziyaCevir(db, girdi, adim.sira, await tipKimlikleri(db))), tur: 'rework', ekAciklama: r.aciklama ?? adim.ekAciklama, cevrimdeParca: adim.cevrimdeParca, beklemeDk: adim.beklemeDk,
   });
   if ((await s.surumArtir(db, emirId, e.surum)) === null) throw eskiSurum();
   await siradakiIstasyonuYaz(db, emirId);
@@ -2196,10 +2209,10 @@ export async function rotasizAdimDuzenle(db: Db, kullanici: Kullanici, id: numbe
   const eskiBilesenler = await s.bilesenleriGetir(db, [i.id]);
   const aciklama = g.aciklama !== undefined ? g.aciklama || null : i.ekAciklama;
   // Güncelleme adayları, bileşenleri ve kontrol listesini siler; verilmeyenler yeniden yazılır (rotasız adımda aday ve liste yoktur).
-  // Rotasız adım düzenlemesi çevrimde parçayı taşımaz: kayıtlı değer kalır (3814 a).
+  // Rotasız adım düzenlemesi çevrimde parçayı ve beklemeyi taşımaz: kayıtlı değer kalır (3814 a, 4366).
   // Fason türü rotasız düzenleme gövdesinde yoktur: adım fasonda kaldıkça kayıtlı tür kalır.
   const yazi = await rotasizAdimYazisi(db, yeni, i.sira, aciklama);
-  await bekleyeniGuncelle(db, i.id, { ...yazi, fasonTuru: yeni.kaynak?.tur === 'fason' ? i.fasonTuru : null, cevrimdeParca: i.cevrimdeParca });
+  await bekleyeniGuncelle(db, i.id, { ...yazi, fasonTuru: yeni.kaynak?.tur === 'fason' ? i.fasonTuru : null, cevrimdeParca: i.cevrimdeParca, beklemeDk: i.beklemeDk });
   if (i.tur === 'ek') await s.isEmriEkAciklamasiYaz(db, i.id, aciklama);
   if (g.bilesenler !== undefined) await bilesenleriYaz(db, i.id, g.bilesenler);
   else for (const b of eskiBilesenler) await s.bilesenEkle(db, i.id, b);
@@ -2378,6 +2391,9 @@ export interface PlanIsEmri {
   istasyonId?: number | null;
   ayarSuresiDk: string | null;
   birimSureDk: string | null;
+  // 4366 a: tezgâhın bir çevrimde işlediği parça (3814 a); plan süreyi çevrim başına sayar (plan/kurallar.ts sureAdedi). Planın kendi denediği
+  // emirde yoktur (1 sayılır).
+  cevrimdeParca?: number;
   bagimlilik: 'bekleyen' | 'akisli' | 'bagimsiz';
   devirAdedi: number | null;
   // 1248 a: adımın beklediği iş emirleri, ortak adimOnculleri ile çözülmüş (eski emirde de dolu; bağımsız adımda ve dal başında boş).
@@ -2394,6 +2410,8 @@ export interface PlanIsEmri {
   fasonBekleGun?: number;
   // 4194 a: fasonBekleGun'ün kaynağında muayene payı (gün). Motor rotadaki fasonun süresini kendisi uygular, bu payı ayrıca bekletir.
   muayeneBekleGun?: number;
+  // 4366 a: motora giden bekleme (gün): fasonBekleGun'den rota adımlarının adım sonrası beklemesi çıkmış hâli (motor onu kendisi kurar).
+  motorBekleGun?: number;
   // Çalışan adımın gerçekleşeni (denetim #23): adımın başladığı an, işlenen net adet (sağlam, hurda, karar bekleyen, red; düzeltme
   // dahil) ve son sayım anı. Plan çalışan adımın kalan süresini bunlardan bulur. Çalışmayan adımda yoktur.
   adimBaslama?: string | null;
@@ -2510,12 +2528,14 @@ async function acikAdimlar<R extends number | null>(
       id: i.id, uretimEmriId: e.id, emirNo: e.emirNo, malzemeNo: e.malzemeNo, adet: e.adet, teslim: e.teslim, oncelik: e.oncelik, acilma: e.acilma, baslangic: e.baslangic,
       kaynakRotaRevizyonId: revizyon, ustEmirId: e.ustEmirId, bolunmeSira: e.bolunmeSira, birlesmeOpNo: e.birlesmeOpNo, tur: i.tur, emirTuru: e.emirTuru,
       siparisSatiriId: e.siparisSatiriId, adimAdedi: adimAdedi.get(e.id)?.get(i.sira) ?? e.adet,
-      sira: i.sira, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, operasyonId: kimlikler.get(i.id) ?? null, operasyon: kodlar.get(i.id) ?? null, kaynak, istasyonId: i.istasyonId, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, bagimlilik: i.bagimlilik,
+      sira: i.sira, opNo: i.opNo, ad: i.ad, operasyonTipiId: i.operasyonTipiId, operasyonId: kimlikler.get(i.id) ?? null, operasyon: kodlar.get(i.id) ?? null, kaynak, istasyonId: i.istasyonId, ayarSuresiDk: i.ayarSuresiDk, birimSureDk: i.birimSureDk, cevrimdeParca: i.cevrimdeParca, bagimlilik: i.bagimlilik,
       devirAdedi: i.devirAdedi, onculler: plandakiOnculler(butun.filter((x) => x.uretimEmriId === e.id), i, plandaki), dal: i.dal,
       durum: e.durum === 'taslak' ? 'taslak' : e.baslamis ? 'basladi' : 'planli', adimDurumu: i.durum, ekAciklama: i.ekAciklama,
       fasonBekleGun: fasonBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi,
         (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun),
       muayeneBekleGun: muayeneBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, simdi, fasonGun),
+      motorBekleGun: motorFasonBeklemesi(butun.filter((x) => x.uretimEmriId === e.id), i.sira, (x) => tahminler.get(`${e.id}|${x.sira}`) ?? null, simdi,
+        (x) => (x.id === undefined ? null : siparisGelisleri.get(x.id) ?? null), fasonGun),
       ...(i.durum === 'calisiyor' ? { adimBaslama: i.baslama, islenenAdet: islenen.get(i.id)?.adet ?? 0, sonSayimAni: islenen.get(i.id)?.sonAn ?? null, sonKurulumAni: adimSonKurulumAni(i.baslama, kurulumOlaylari.get(i.id) ?? []) } : {}),
       ...(makine === undefined ? {} : { fiiliMakineId: makine }),
     }];

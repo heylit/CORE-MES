@@ -1,4 +1,4 @@
-import type { Fasoncu, PlanVerisi, PlanlamaCalismasi, RotaAdimi, Siparis, Tezgah, Urun } from '../tipler.ts';
+import { sureAdedi, type Fasoncu, type PlanVerisi, type PlanlamaCalismasi, type RotaAdimi, type Siparis, type Tezgah, type Urun } from '../tipler.ts';
 import { ufukGunu } from '../ufuk-olcegi.ts';
 
 // Yıllık plan ve Ufuk'un saf hesapları (205 a). Ölçüt bugünkü sayfadır: cerceve/planlama/parca/zz9-yillik.betik ve zz39-ufuk.betik; hesaplar
@@ -648,7 +648,7 @@ export function geriZamanla(cal: UfukTakvimi, u: Urun, adet: number, due: number
     for (const x of ts) { const s = n(x.cevrim) / (n(tezOf[x.id]?.verim) || 1); if (!en || s < en.s) en = { s, x }; }
     if (!en) continue;
     const tz = tezOf[en.x.id];
-    const h = (n(en.x.ayar) + adet * n(en.x.cevrim)) / 60 / (n(tz?.verim) || 1);
+    const h = (n(en.x.ayar) + sureAdedi(o.cevrimde, adet) * n(en.x.cevrim)) / 60 / (n(tz?.verim) || 1);
     const a = geriIsGunu(cal, t, h / Math.max(1, gunH[en.x.id] || 8));
     adim.push({ o, m: en.x.id, g: tz?.grup || en.x.id, a, b: t, h });
     t = geriIsGunu(cal, a, kuyruk);

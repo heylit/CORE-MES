@@ -1078,6 +1078,19 @@ describe('uretim-emirleri iş emirli emir (gerçek PostgreSQL)', () => {
     assert.deepEqual(await k(), [1, 3]);
   });
 
+  test('4366 emirlere uygula: bekleyen iş emrinde adım sonrası bekleme rotadan güncellenir, silinir ve değişiklik listesine yazılır', async () => {
+    const { uretimEmriId: id } = await ac([adim(1, null), adim(2, null, { beklemeDk: 90 })]);
+    const b = async () => (await o().sahip.sorgu<{ b: string | null }>(
+      'SELECT bekleme_dk::text AS b FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [id])).map((x) => (x.b === null ? null : Number(x.b)));
+    assert.deepEqual(await b(), [null, 90]);
+    const yenile = (isEmirleri: Parameters<typeof adim>[] ) => o().vt.tx((db) => isEmirleriniYenile(db, kim('planlama_proje'), id, {
+      kaynakRotaRevizyonId: rev2, isEmirleri: isEmirleri.map((x) => adim(...x)),
+    }));
+    assert.deepEqual((await yenile([[1, null, { beklemeDk: 30 }], [2, null, { beklemeDk: 90 }]])).degisenler, ['OP 10 güncellendi (bekleme boş → 30 dk)']);
+    assert.deepEqual((await yenile([[1, null, { beklemeDk: 30 }], [2, null]])).degisenler, ['OP 20 güncellendi (bekleme 90 dk → boş)']);
+    assert.deepEqual(await b(), [30, null]);
+  });
+
   test('279 a: iş emri silinince canlı plan satırı ve parçaları da silinir; kalan iş emrinin plan satırı kalır', async () => {
     const mk = { tur: 'makine' as const, id: await makineKur(await istasyonKur()) };
     const { uretimEmriId: id, isEmriIdleri } = await ac([adim(1, mk), adim(2, mk)]);

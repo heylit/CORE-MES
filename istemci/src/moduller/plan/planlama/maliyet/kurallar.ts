@@ -389,8 +389,10 @@ export function fasoncular(D: PlanVerisi): FasoncuBilgisi[] {
   }));
 }
 // 4362: dış kontrol adımı motorda fason gibi gün beklemesidir (kendi hattı); satın alınmaz: fason planında, fiyatında ve eksiğinde yoktur.
+// 4366 a: adımdan sonraki bekleme işlemi de (hat ~bekleme) satın alınmaz.
 export const disKontrolIsi = (D: PlanVerisi, r: { m: string; fas?: unknown }): boolean =>
-  !!r.fas && (r.m === '@~dis-kontrol' || (D.fasoncular ?? []).some((f) => `@${f.id}` === r.m && f.disKontrol === true));
+  !!r.fas && (r.m === '@~dis-kontrol' || r.m === '@~bekleme'
+    || (D.fasoncular ?? []).some((f) => `@${f.id}` === r.m && (f.disKontrol === true || f.satinAlinmaz === true)));
 // Fason adımının tutarı: rotadaki fason adet fiyatı + taşıma; talaşlı fason işin en kısa tezgâh süresi × saat fiyatı + taşıma (ymFasonTL).
 export function fasonTutari(D: PlanVerisi, r: PlanIsi, tanim: IsTanimi | undefined): number | null {
   const f = fasoncular(D).find((x) => `@${x.id}` === r.m);

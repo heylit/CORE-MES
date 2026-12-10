@@ -45,7 +45,7 @@ const durum = {
       steps: [
         { id: 's10', seq: 10, opNo: 10, opId: '13', stationId: '10', alts: ['11'], altTimes: { 11: { setup: 40, cycle: 8 } }, setup: 30, cycle: 6,
           dep: 'bagimli', depQty: 1, minLot: 0, ins: [{ itemId: '60', qty: 1.5 }] },
-        { id: 's20', seq: 20, opNo: 20, opId: '14', stationId: '11', alts: [], altTimes: {}, setup: 20, cycle: 4, dep: 'ortulu', depQty: 5, minLot: 0, ins: [] },
+        { id: 's20', seq: 20, opNo: 20, opId: '14', stationId: '11', alts: [], altTimes: {}, setup: 20, cycle: 4, cevrimdeParca: 4, dep: 'ortulu', depQty: 5, minLot: 0, ins: [] },
         { id: 's30', seq: 30, opNo: 30, opId: '15', stationId: null, fasonId: '900', terminGun: 3, alts: [], altTimes: {}, setup: 0, cycle: 0, dep: 'bagimli', depQty: 1, minLot: 0, ins: [] },
       ],
     },

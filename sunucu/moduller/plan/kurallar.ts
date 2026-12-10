@@ -78,35 +78,47 @@ export function kapaliKisitlar(calisma: unknown): ReadonlySet<string> {
 // Üretim Emirleri'nin fasonBeklemesi aynı kuralı uygular). Süre boşsa yalnız termin sayılır.
 // 4298: rotadaki dış kontrol adımı (GKK ya da kaynağında muayene) da iş olmaz: günü (boşsa fason süresi) ardılın beklemesine eklenir.
 // 4362: motor onu rotada fason gibi bilir (motor/girdi.js FASON_DIS_KONTROL): günü motora giden muayene payına girmez, iki kez sayılmaz.
+// 4366 a: adımdan sonraki bekleme (beklemeDk) sonraki iç adımın beklemesine eklenir; motor onu kendisi kurduğundan beklemeGun ayrıca
+// verilir (motora giden pay fasonBekleGun - beklemeGun).
 export function icAdimlar<A extends {
   sira: number; fason: { terminGun: number | null } | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null;
-  kontrolDisi?: { terminGun: number | null } | null;
+  kontrolDisi?: { terminGun: number | null } | null; beklemeDk?: string | number | null;
 }>(
   adimlar: readonly A[], fasonGun: number,
-): { a: A; fasonBekleGun: number; muayeneBekleGun: number }[] {
-  let gun = 0, muayene = 0;
+): { a: A; fasonBekleGun: number; muayeneBekleGun: number; beklemeGun: number }[] {
+  let gun = 0, muayene = 0, bekle = 0;
+  const sonra = (a: A) => { const dk = a.beklemeDk == null ? 0 : Number(a.beklemeDk); return Number.isFinite(dk) && dk > 0 ? dk / (24 * 60) : 0; };
   return [...adimlar].sort((x, y) => x.sira - y.sira).flatMap((a) => {
     if (a.kontrolDisi != null) {
-      gun += a.kontrolDisi.terminGun ?? fasonGun;
+      gun += (a.kontrolDisi.terminGun ?? fasonGun) + sonra(a);
+      bekle += sonra(a);
       return [];
     }
     if (a.fason !== null) {
       const saat = a.kontrolTuru === 'kaynakta' && a.muayeneSuresiSaat != null ? Number(a.muayeneSuresiSaat) : 0;
       const m = Number.isFinite(saat) && saat > 0 ? saat / 24 : 0;
-      gun += (a.fason.terminGun ?? fasonGun) + m;
+      gun += (a.fason.terminGun ?? fasonGun) + m + sonra(a);
       muayene += m;
+      bekle += sonra(a);
       return [];
     }
-    const r = { a, fasonBekleGun: gun, muayeneBekleGun: muayene };
-    gun = 0; muayene = 0;
+    const r = { a, fasonBekleGun: gun, muayeneBekleGun: muayene, beklemeGun: bekle };
+    gun = sonra(a); muayene = 0; bekle = sonra(a);
     return [r];
   });
 }
 
-// İşin süresi: ayar + adet x birim süre (dakika). Süresi bilinmeyen iş motorca yerleşmez.
-export function isSuresi(ayarDk: number | null, birimDk: number | null, adet: number): number | null {
+// İşin süresi: ayar + adet x birim süre (dakika; çevrimde parça varsa adet çevrimin katına yuvarlanır). Süresi bilinmeyen iş motorca yerleşmez.
+export function isSuresi(ayarDk: number | null, birimDk: number | null, adet: number, cevrimdeParca: number | null = 1): number | null {
   if (birimDk === null) return null;
-  return (ayarDk ?? 0) + adet * birimDk;
+  return (ayarDk ?? 0) + sureAdedi(adet, cevrimdeParca) * birimDk;
+}
+// 4366 a: tezgâh bir çevrimde k parça işler (iş emri çevrimde parça, 3814 a); plan süreyi çevrim başına sayar: adet k'nın katına yukarı
+// yuvarlanır (30 adet, 100'lük çevrim: 100 parçalık süre). Birim süre parça başıdır, değişmez. Motor aynı kuralı uygular (motor/engine.js
+// sureAdedi). İş emri hedef süresi, OEE ve maliyet doğrusal kalır.
+export function sureAdedi(adet: number, cevrimdeParca: number | null | undefined): number {
+  const k = cevrimdeParca == null ? 1 : Math.floor(cevrimdeParca);
+  return k > 1 && adet > 0 ? Math.ceil(adet / k - 1e-9) * k : adet;
 }
 
 // Kaynaktaki süre: verim yalnız işlemeye uygulanır, ayar verimden bağımsızdır (prototip: ayar + işleme / verim).

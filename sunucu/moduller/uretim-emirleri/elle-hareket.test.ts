@@ -1318,4 +1318,26 @@ describe('4248 E1 elle üretim girişi (gerçek PostgreSQL)', () => {
       await hepsiDurdur();
     }
   });
+
+  // 4366 a (D3): elle giriş olmuş üretimi geçmiş anla yazar; öncülün beklemesi bitmeden başlamış olsa da Durdurur kipinde sorulmaz.
+  test('4366: bekleme Durdurur olsa da elle giriş beklemesi bitmemiş ardılı başlatır ve kaydı yazar', async () => {
+    const BEKLEME = 'uretim-emirleri.terminal-bekleme-bitmedi';
+    await o().sahip.sorgu(
+      `INSERT INTO ayar (anahtar, deger, guncelleyen_kisi_id) VALUES ($1, '"durdur"'::jsonb, $2) ON CONFLICT (anahtar) DO UPDATE SET deger = EXCLUDED.deger`,
+      [BEKLEME, yoneticiId]);
+    try {
+      const { id } = await emirAc();
+      const [a1, a2] = (await ayrinti(id)).isEmirleri;
+      await o().sahip.sorgu('UPDATE uretim_emirleri_is_emri SET bekleme_dk = 1440 WHERE id = $1', [a1!.id]);
+      assert.equal((await gir(id, govde(a1!.id))).durum, 200);
+      const r = await gir(id, govde(a2!.id, { baslangic: once(8), bitis: once(7), saglam: 100, hurda: 0, hurdaNedeniId: null }));
+      assert.equal(r.durum, 200, JSON.stringify(r.govde));
+      assert.deepEqual((await ayrinti(id)).isEmirleri.map((a) => a.durum), ['tamam', 'tamam', 'bekliyor']);
+      const k = await o().sahip.sorgu<{ olay: string }>('SELECT olay FROM uretim_kaydi WHERE is_emri_id = $1 ORDER BY id', [a2!.id]);
+      assert.deepEqual(k.map((x) => x.olay), ['baslat', 'bitir']);
+      assert.equal((await o().sahip.tek<{ n: number }>("SELECT count(*)::int AS n FROM emir_adimi_kural_gecisi WHERE uretim_emri_id = $1 AND kural = 'bekleme-bitmedi'", [id]))?.n, 0);
+    } finally {
+      await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [BEKLEME]);
+    }
+  });
 });

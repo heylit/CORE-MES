@@ -49,6 +49,12 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
     const dataVer = c1.dataVer + 1;
     return { surum: await calismaKaydet({ ...c1, dataVer, plan: { ...cevap.sonuc.plan, dataVer, kaynak: 'sifir' } as unknown as Calisma['plan'] }, s1), isler };
   };
+  // Son açılan emrin adımları, başlangıca göre. İş kimliği sayısal metindir: metin sıralaması "9"u "14"ten sonra koyar ve önceki
+  // testin canlıdaki işini seçer (TK-07 409, dört saat koruması).
+  const sonIsinAdimlari = (ops: Record<string, { S: number; job?: string }>): string[] => {
+    const son = Math.max(...Object.values(ops).map((o) => Number(o.job)));
+    return Object.keys(ops).filter((x) => Number(ops[x]!.job) === son).sort((a, b) => ops[a]!.S - ops[b]!.S);
+  };
   const senaryolar = () => tamam<SenaryolarCevabi>(c.planlama, 'GET', '/plan/senaryolar');
   const dortGoz = (deger: boolean) => tamam(c.yonetici, 'POST', '/ayarlar/plan.dort-goz/degistir', { deger });
   // Planın defterdeki satırları, eskiden yeniye (3308-9 a).
@@ -157,8 +163,7 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
     const { calisma } = await calismaOku();
     const plan = calisma.plan!;
     const ops = plan.ops as Record<string, { m: string; S: number; C: number; job?: string }>;
-    const son = Object.values(ops).map((o) => String(o.job)).sort().at(-1);
-    const [p, q] = Object.keys(ops).filter((x) => String(ops[x]!.job) === son).sort((a, b) => ops[a]!.S - ops[b]!.S) as [string, string];
+    const [p, q] = sonIsinAdimlari(ops) as [string, string];
     assert.notEqual(ops[p]!.m, ops[q]!.m, 'iki adım ayrı tezgâhta');
     // Öncülün çalışmadaki süresi iş emrinin tam süresinin yarısı (motorun kısalttığı ayar); ardıl tam bitişine yapışık, ikisi sabit.
     const bitis = ops[p]!.S + (ops[p]!.C - ops[p]!.S) / 2;
@@ -187,8 +192,7 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
     const { calisma, surum: s1 } = await calismaOku();
     const plan = calisma.plan!;
     const ops = plan.ops as Record<string, { m: string; S: number; C: number; job?: string }>;
-    const son = Object.values(ops).map((o) => String(o.job)).sort().at(-1);
-    const [p, q] = Object.keys(ops).filter((x) => String(ops[x]!.job) === son).sort((a, b) => ops[a]!.S - ops[b]!.S) as [string, string];
+    const [p, q] = sonIsinAdimlari(ops) as [string, string];
     // İlk adım bir gün sonraya taşınır (durdurulmuş sayılır), ardılı arkasına kilitlenir.
     const yeniS = Math.ceil(ops[q]!.C) + 24, pBitis = yeniS + (ops[p]!.C - ops[p]!.S);
     const yeniOps = { ...ops, [p]: { ...ops[p]!, S: yeniS, C: pBitis }, [q]: { ...ops[q]!, S: pBitis, C: pBitis + ops[q]!.C - ops[q]!.S } };
@@ -235,8 +239,7 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
       const { calisma, surum: s1 } = await calismaOku();
       const plan = calisma.plan!;
       const ops = plan.ops as Record<string, { m: string; S: number; C: number; job?: string }>;
-      const son = Object.values(ops).map((o) => String(o.job)).sort().at(-1);
-      const [p, q] = Object.keys(ops).filter((x) => String(ops[x]!.job) === son).sort((a, b) => ops[a]!.S - ops[b]!.S) as [string, string];
+        const [p, q] = sonIsinAdimlari(ops) as [string, string];
       if (kalan === 'motor') {
         // Gerçek akış: çalışmaya süren iş (gercek) ve durdurulan işareti yazılır, motor planı yeniden dizer (plan-uygula), sonuç canlıya alınır.
         const w0 = { ...(calisma['w'] as Record<string, unknown>), durdurulan: { [p]: 1 } };
@@ -289,13 +292,19 @@ describe('plan (gerçek PostgreSQL): çalışma planı tek komutla onaya ve canl
     const { calisma } = await calismaOku();
     const plan = calisma.plan!;
     const ops = plan.ops as Record<string, { m: string; S: number; C: number; job?: string }>;
-    const son = Object.values(ops).map((o) => String(o.job)).sort().at(-1);
-    const [p] = Object.keys(ops).filter((x) => String(ops[x]!.job) === son).sort((a, b) => ops[a]!.S - ops[b]!.S) as [string];
-    const tamDk = Math.round((ops[p]!.C - ops[p]!.S) * 60);
-    const s1 = await calismaKaydet({ ...calisma, plan: { ...plan, ops: { ...ops, [p]: { ...ops[p]!, C: ops[p]!.S + 1 / 60 } } } as Calisma['plan'], locks: { [p]: { m: ops[p]!.m, S: ops[p]!.S } } }, surum);
+    const [p, q] = sonIsinAdimlari(ops) as [string, string];
+    const tamSa = ops[p]!.C - ops[p]!.S;
+    const tamDk = Math.round(tamSa * 60);
+    // Kilit, önceki testlerin sahada kalan işlerinden ve dört saat korumasından uzakta: bütün planın bir gün ötesi (saat-serbest, eksen saati).
+    const kilitS = Math.ceil(Math.max(...Object.values(ops).map((o) => o.C))) + 24;
+    const yeniOps = { ...ops, [p]: { ...ops[p]!, S: kilitS, C: kilitS + 1 / 60 }, [q]: { ...ops[q]!, S: kilitS + tamSa, C: kilitS + tamSa + ops[q]!.C - ops[q]!.S } };
+    const s1 = await calismaKaydet({ ...calisma, plan: { ...plan, ops: yeniOps } as Calisma['plan'], locks: { [p]: { m: ops[p]!.m, S: kilitS } } }, surum);
     const r = await istek(c.planlama, 'POST', '/plan/planlama-calismasi/canliya-al', { ad: 'Sabit bir dakika', calismaSurumu: s1, dortSaatGerekcesi: null });
     assert.equal(r.statusCode, 200, r.body);
-    const y1 = (await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler.find((x) => x.isEmriId === isler[0])!;
+    const yerler = (await tamam<PlanCevabi>(c.planlama, 'GET', '/plan')).yerlesimler;
+    const y1 = yerler.find((x) => x.isEmriId === isler[0])!;
+    const digerSon = Math.max(...yerler.filter((x) => !isler.includes(x.isEmriId)).map((x) => Date.parse(x.bitis)));
+    assert.ok(Date.parse(y1.baslangic) > digerSon, `kilitlenen adım bu testin ilk adımı: ${y1.baslangic} öteki işlerin sonundan sonra`);
     assert.ok((Date.parse(y1.bitis) - Date.parse(y1.baslangic)) / 60_000 >= tamDk, `bir dakikalık önizleme kabul edilmedi: ${y1.baslangic} - ${y1.bitis}, tam ${String(tamDk)} dk`);
   });
 });

@@ -24,6 +24,7 @@ const ETKI_AYARI = {
   'durusta-sayim': 'uretim-emirleri.terminal-durusta-sayim',
   'muayene-belgesi': 'uretim-emirleri.terminal-muayene-belgesi',
   'kisi-karti': 'uretim-emirleri.terminal-kisi-karti',
+  'bekleme-bitmedi': 'uretim-emirleri.terminal-bekleme-bitmedi',
 } as const satisfies Record<AyarliKural, TerminalEtkiAyari>;
 
 // Okunamayan değer Durdurur sayılır: satır kendiliğinden gevşemez.

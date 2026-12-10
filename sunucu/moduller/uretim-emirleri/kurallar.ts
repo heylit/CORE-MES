@@ -2,6 +2,7 @@ import { KONTROL_TIPI_KODU, eskiKontrolAyariIletisi, fasonYolu, kontrolTipiEksik
 import type { FasonKontrol, FasonYolu } from '#paylasilan/fason-kontrol.ts';
 import { KOD_ONEKI } from '#paylasilan/kod-sozlugu.ts';
 import { KARTSIZ_IZIN_SURE_DK } from '#paylasilan/sozlesme/kartsiz-izin.ts';
+import { tesisSaati } from '#paylasilan/tesis-zamani.ts';
 import { ADIMLI_OKUMA_ISLEMLERI, ELLE_DEGISMEZ_MADDELER, TALIMAT_OKUNDU, AZAMI_LISTE_MADDESI, BEKLEME_NEDENI_ADLARI, HAZIRLIK_MADDELERI, MUAF_TUTULABILEN_MADDELER, OPERASYONA_OZGU_MADDELER, OPERASYONA_OZGU_MADDE_ADI, YALNIZ_GORUNUM_MADDELERI, hazirlikUyarirMi, listeKontrolSemasi } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type { ListeKanitiGirdisi, ListeKontrolu } from '#paylasilan/sozlesme/uretim-emirleri.ts';
 import type {
@@ -944,7 +945,7 @@ export type IsEmriAlanlari = {
   istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null; terminGun: number | null;
   bagimlilik: string; devirAdedi: number | null; firePayiYuzde: string; makineKullanimi: string; enKucukParca: number | null;
   yenidenAyar: boolean; talimatSurumu: number | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null; cevrimdeParca?: number;
-  kontrolDisi?: boolean;
+  kontrolDisi?: boolean; beklemeDk?: string | number | null;
 };
 
 // Ondalık sütun metin gelir ("30.00" ile "30" aynıdır); karşılaştırma sayıyla, gösterim kullanıcının yazdığı biçime yakın yapılır.
@@ -971,6 +972,7 @@ export function isEmriFarki(eski: IsEmriAlanlari, yeni: IsEmriAlanlari): string 
   if ((eski.cevrimdeParca ?? 1) !== (yeni.cevrimdeParca ?? 1)) fark.push(`çevrimde parça ${String(eski.cevrimdeParca ?? 1)} → ${String(yeni.cevrimdeParca ?? 1)}`);
   alan('fason kontrolü', (eski.kontrolTuru ?? 'gkk') !== (yeni.kontrolTuru ?? 'gkk') || !sayiAyni(eski.muayeneSuresiSaat == null ? null : String(eski.muayeneSuresiSaat), yeni.muayeneSuresiSaat == null ? null : String(yeni.muayeneSuresiSaat)));
   alan('dış kontrol', (eski.kontrolDisi ?? false) !== (yeni.kontrolDisi ?? false));
+  sure('bekleme', eski.beklemeDk == null ? null : String(eski.beklemeDk), yeni.beklemeDk == null ? null : String(yeni.beklemeDk));
   return fark.length === 0 ? null : `OP ${yeni.opNo} güncellendi (${fark.join('; ')})`;
 }
 
@@ -1510,6 +1512,32 @@ export function fasonBeklemesi(
 ): number {
   return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false });
 }
+// 4366 a: motora giden fason beklemesi. Rota adımının adımdan sonraki beklemesini motor kendisi kurar (bekleme işlemi; bitmiş adımda kalanı
+// emir diliminden, opBekleme): burada sayılmaz, iki kez beklenmez. Ek adımın (rework, tamir, ek) beklemesini motor bilmez, sayılır.
+export function motorFasonBeklemesi(
+  emrinIsEmirleri: readonly BeklemeAdimi[], sira: number,
+  tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null = () => null, simdi?: number,
+  siparisGelisi: (x: { id?: number; sira: number }) => number | null = () => null,
+  varsayilanGun: number = FASON_VARSAYILAN_GUN,
+): number {
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false, motorda: true });
+}
+// 4366 a: adımdan sonraki bekleme (gün): bitmemiş adımda tamamı; bitmiş adımda bitişinden bu yana geçen düşülür (0'ın altına inmez),
+// bitişi bilinmeyen bitmiş adım beklemez. simdi verilmezse düşülmez.
+export function adimBeklemesiGun(x: Pick<BeklemeAdimi, 'beklemeDk' | 'durum' | 'bitis'>, simdi?: number): number {
+  const dk = x.beklemeDk == null ? 0 : Number(x.beklemeDk);
+  if (!(Number.isFinite(dk) && dk > 0)) return 0;
+  const gun = dk / (24 * 60);
+  if (x.durum !== 'tamam') return gun;
+  if (!x.bitis) return 0;
+  return simdi === undefined ? gun : Math.max(0, gun - (simdi - Date.parse(x.bitis)) / GUN_MS);
+}
+// 4366 a: bitmiş adımın kalan beklemesi (saat); motor girdisi (emir dilimi, opBekleme). Kalmadıysa null.
+export function beklemeKalaniSaat(x: Pick<BeklemeAdimi, 'beklemeDk' | 'durum' | 'bitis'>, simdi: number): number | null {
+  if (x.durum !== 'tamam') return null;
+  const gun = adimBeklemesiGun(x, simdi);
+  return gun > 0 ? gun * 24 : null;
+}
 
 // 4298, 4362: bitmemiş dış kontrol adımının bekleme başlangıcından bu yana geçen gün: adım başladıysa başlamasından, öncüllerinin hepsi
 // bittiyse son bitişten; başlamamışsa null. Plan bekleme hesabı ve motora giden emir dilimi (opYer gecenGun) aynı kuralı kullanır.
@@ -1531,13 +1559,18 @@ export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira:
 type BeklemeAdimi = {
   id?: number; sira: number; fasonFirmaId: number | null; fasonFirmasiz?: boolean; terminGun: number | null; durum: string; baslama?: string | null; tur?: string;
   ekAciklama?: string | null; onculler?: readonly { id: number }[] | null; ayarSuresiDk?: string | null; kontrolDisi?: boolean; bitis?: string | null;
+  beklemeDk?: string | null;
 };
 function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o: {
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null; simdi: number | undefined;
-  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean;
+  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean; motorda?: boolean;
 }): number {
   const { tahmin, simdi, siparisGelisi, varsayilanGun } = o;
-  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => {
+  // 4366 a: öncülün adımdan sonraki beklemesi onun ardında beklenir. Muayene payında ve motorun kendi kurduğu (rota adımı) beklemede yok.
+  const sonra = (x: BeklemeAdimi): number =>
+    o.yalnizMuayene || (o.motorda === true && (x.tur === undefined || x.tur === 'rota')) ? 0 : adimBeklemesiGun(x, simdi);
+  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => sonra(x) + oncul(x)));
+  const oncul = (x: BeklemeAdimi): number => {
     // Otomatik GKK plana girmez (süresiz, kaynaksız): fasonun beklemesi arkasındaki adıma geçer.
     if (x.tur !== undefined && otomatikGkkMi({ tur: x.tur, ekAciklama: x.ekAciklama ?? null })) return bekleme(x);
     // 4194 a: kaynağında muayene de plana girmez (kapasite aranmaz): fason dönüşünden sonra muayene süresi kadar beklenir; süre boşsa
@@ -1563,7 +1596,7 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     const sure = x.terminGun ?? (x.fasonFirmaId === null ? null : tahmin({ sira: x.sira, fasonFirmaId: x.fasonFirmaId })) ?? varsayilanGun;
     const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
     return Math.max(0, sure - gecen) + bekleme(x);
-  }));
+  };
   return bekleme(emrinIsEmirleri.find((x) => x.sira === sira) ?? { sira });
 }
 
@@ -1922,14 +1955,32 @@ export function siraDisiBaslatmaUyarisi<T extends ParalelAdim>(adimlar: readonly
     : `OP ${onceki.opNo}'den devir adedi (${devirAdedi ?? 0}) gelmeden OP ${adim.opNo} başlatıldı; gelen ${gelen}.`)));
 }
 
+// 4366 a: adımın biten öncüllerinden en geç bekleme bitişi (bitiş + adımdan sonraki bekleme, ms); beklemesi olan biten öncül yoksa ya da
+// bitişi bilinmiyorsa null. Bitmemiş öncül buraya girmez: sıra dışı başlatma kendi uyarısını verir.
+export function beklemeBitisi<T extends ParalelAdim & { bitis?: string | null; beklemeDk?: string | null }>(adimlar: readonly T[], adim: T): { an: number; oncul: T } | null {
+  let enGec: { an: number; oncul: T } | null = null;
+  for (const { adim: o } of adimOnculleri(adimlar, adim)) {
+    const dk = o.beklemeDk == null ? 0 : Number(o.beklemeDk);
+    if (o.durum !== 'tamam' || !o.bitis || !(Number.isFinite(dk) && dk > 0)) continue;
+    const an = Date.parse(o.bitis) + dk * 60_000;
+    if (enGec === null || an > enGec.an) enGec = { an, oncul: o };
+  }
+  return enGec;
+}
+
+export const beklemeBitmediMetni = (oncul: { opNo: number }, adim: { opNo: number }, bitis: number): string =>
+  `OP ${oncul.opNo} sonrası bekleme bitmedi (bitiş ${tesisSaati(bitis)}); OP ${adim.opNo} erken başlatılıyor.`;
+
 // Kuralı tutan, şimdi başlatılabilecek adımlar: bekleyen, istasyonlu ve fason olmayan; sıra dışı uyarısı vermeyenler.
-// oncekiSaglam(adim, oncul): adımın o öncülünden gelen sağlam.
-export function baslatilabilirAdimlar<T extends ParalelAdim & { istasyonId: number | null; fasonFirmaId: number | null; fasonFirmasiz?: boolean }>(
-  adimlar: readonly T[], oncekiSaglam: (adim: T, oncul: T) => number,
+// oncekiSaglam(adim, oncul): adımın o öncülünden gelen sağlam. 4366 a: simdi verilirse öncülünün beklemesi sürmekte olan adım da yoktur
+// (bekleme bitmeden başlatma kural geçişiyle sorulur).
+export function baslatilabilirAdimlar<T extends ParalelAdim & { istasyonId: number | null; fasonFirmaId: number | null; fasonFirmasiz?: boolean; bitis?: string | null; beklemeDk?: string | null }>(
+  adimlar: readonly T[], oncekiSaglam: (adim: T, oncul: T) => number, simdi?: number,
 ): number[] {
   return adimlar
     .filter((a) => a.durum === 'bekliyor' && a.istasyonId !== null && !fasonMu(a))
     .filter((a) => siraDisiBaslatmaUyarisi(adimlar, a, (o) => oncekiSaglam(a, o)) === null)
+    .filter((a) => simdi === undefined || (beklemeBitisi(adimlar, a)?.an ?? -Infinity) <= simdi)
     .map((a) => a.id);
 }
 
@@ -2357,6 +2408,8 @@ export interface AdimStatuGirdisi {
   tedarik: readonly AdimTedariki[];
   // 3050 a: emir beklemedeyse nedeni. Başlamamış ve fasonda olmayan adım "Beklemede" görünür; çalışan adım kendi hâlini söyler.
   bekletme?: BeklemeNedeni | null;
+  // 4372: öncülün adımdan sonraki beklemesi sürüyorsa bitiş anı (ms); bitmiş ya da beklemesiz öncülde null.
+  beklemeBitisi?: number | null;
 }
 const tedarikNedeni = (t: AdimTedariki): string => t.asama === 'talep'
   ? `${t.fason ? 'Fason talebi' : 'Talep'} ${t.talepNo} siparişe dönmedi`
@@ -2384,7 +2437,10 @@ export function adimSistemStatusu(g: AdimStatuGirdisi): { statu: AdimStatusu; ne
   }
   if (ilk) return { statu: ilk[1], nedenler };
   if (fasonTalebi.length > 0) return { statu: 'talep', nedenler };
-  return { statu: g.oncekiBekleniyor ? 'onceki' : 'baslayabilir', nedenler };
+  if (g.oncekiBekleniyor) return { statu: 'onceki', nedenler };
+  // 4372: bekleme bitmeden başlatma kural geçişiyle sorulur; satır yeşil "Başlayabilir" görünmez, bitiş nedende yazılır.
+  if (g.beklemeBitisi != null) return { statu: 'bekleme', nedenler: [...nedenler, `Bekleme sürüyor (bitiş ${tesisSaati(g.beklemeBitisi)})`] };
+  return { statu: 'baslayabilir', nedenler };
 }
 
 // Önceki adım: dal öncülleri varsa onlar, yoksa sıraca önceki adımlar. Bekleyen bağımlılıkta öncül bitmeli, akışlıda başlamış olmalı;

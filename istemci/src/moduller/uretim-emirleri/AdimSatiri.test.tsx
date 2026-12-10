@@ -97,6 +97,15 @@ describe('Emir sayfasında adım satırı (3039, 3581)', () => {
     expect(within(tablo).getByText('Dış üretim: F-01 Deneme kaplama')).toBeTruthy();
   });
 
+  it('4366: önceki adımın beklemesi sürüyorsa adımın yanında bekleme bitişi; alan yoksa yazı yok', async () => {
+    const bekleyen = { ...ADIMLI, isEmirleri: ADIMLI.isEmirleri.map((i) => (i.opNo === 30 ? { ...i, beklemeBitisi: '2026-12-09T13:30:00.000Z' } : i)) };
+    sunucuKur(OKUYUCU, { ...yollar, 'GET /adimli-emirler/5': () => json(200, { emir: bekleyen }) });
+    ac(ekran, '/uretim-emirleri/5');
+    const tablo = await tabloAl();
+    expect(await within(satirAl(tablo, 30)).findByText('Bekleme bitişi 09.12 16:30')).toBeTruthy();
+    expect(within(satirAl(tablo, 20)).queryByText(/Bekleme bitişi/)).toBeNull();
+  });
+
   it('"Şu an" kutusu sıradaki adımın statüsünü ve yazan kişiyi söyler', async () => {
     sunucuKur(OKUYUCU, yollar);
     ac(ekran, '/uretim-emirleri/5');

@@ -20,7 +20,7 @@ import {
   duraklatmaIhlali, durdurmaIhlali, durusNedeniIhlali, hurdaNedeniIhlali, hurdaToplamIhlali, HURDA_NEDENI_YOK, katilimUyarisi, katilmaIhlali, makineDoluIhlali, elleAralikCakismasi, saglamToplamIhlali,
   adimlardanGorunum, isEmriSureOzeti as sureOzetiHesapla, kayitAniIhlali, kaynakReddi, sayimIhlali, SMARTES_URETIMI, sayimYetkiIhlali, siradakiIsEmri, toplamAsimiIhlali,
   ilkAyrim, kararAnlari, MAKINE_AYRIM_UFKU_DK, makineAyrildiMetni,
-  ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali,
+  ADIM_ACIK_DEGIL, ADIM_BASLAMIS, ADIM_SECILMELI, KATILIM_TEK_ACIK_IS_EMIRSIZ, adimEksigi, adimEksikleri, adimTuketimi, baslatilabilirAdimlar, beklemeBitisi, beklemeBitmediMetni, eksiyleBitirmeUyarisi, kararBekleyenBitisIhlali,
   emirEksiUyarisi, adimOnculleri, oncekiBitmediIhlali, oncekiParalelAdim, sayimAsimiUyarisi, onculdenGelen, siraDisiBaslatmalar, siraDisiBaslatmaUyarisi, uyarilariBirlestir, varsayilanAdim,
   KAPANIS_KILITLI, kapanisSonucu, ISTASYONSUZ_KISI, baslatanIstasyonuGerekirMi, kisininIstasyonu, emirIlerlemesi,
   MAKINE_ZATEN_ADIMDA, PAYI_YOK_MAKINE, hataliMakinesi, payIlerlemesi, payIstasyonu, payiVarMi, sayimMakinesi,
@@ -39,7 +39,7 @@ import { listeParcaRevizyonlari } from './parca-revizyonu.ts';
 import type { BaslatmaKarti } from './baslatma-denetimi.ts';
 import { izinKartiDenetle, izinliKart } from './kartsiz-izin.ts';
 import { kartsizBaslatmaSorarakMi } from './terminal-kurallari.ts';
-import { type AlismaIzi, alismaIzindenGec, elleEngel, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
+import { type AlismaIzi, alismaIzindenGec, elleEngel, elleKanalindaMi, kuralEtkisiyleGec, KuralGecisiDenetimi } from './kural-gecisi.ts';
 import type { KuralGecisiEylemi } from './sorgular.ts';
 import { adimBittiBildir, emirBittiBildir, hazirlikTamamlandiBildir } from './emir-olaylari.ts';
 import { ustKaydiKapat } from './ust-kayit.ts';
@@ -267,6 +267,7 @@ async function paralelAlanlari(db: Db, satirlar: readonly EmirSatiri[]): Promise
   const emirAdimlari = new Map<number, AdimDurumSatiri[]>();
   for (const a of await sorgular.adimDurumlariGetir(db, idler)) emirAdimlari.set(a.emirId, [...(emirAdimlari.get(a.emirId) ?? []), a]);
   const adlar = await adlariAl(db);
+  const simdi = Date.parse(await sorgular.anAl(db));
   for (const id of idler) {
     const hepsi = emirAdimlari.get(id) ?? [];
     const eksikler = adimEksikleri(hepsi);
@@ -278,7 +279,7 @@ async function paralelAlanlari(db: Db, satirlar: readonly EmirSatiri[]): Promise
         durum: a.durum, calisma: calismaDurumu(a.sonOlay), makineId: a.makineId, eksik: partili ? null : (eksikler.get(a.id) ?? null),
         hataliAdet: a.hatali,
       })),
-      baslatilabilirAdimlar: baslatilabilirAdimlar(hepsi, oncekiSaglam),
+      baslatilabilirAdimlar: baslatilabilirAdimlar(hepsi, oncekiSaglam, simdi),
     });
   }
   return sonuc;
@@ -1015,6 +1016,17 @@ export async function emirBaslat(
   }
   const istasyonIhlali = baslatmaIstasyonIhlali(await istasyonDurumu(db, yetkiIstasyonId));
   if (istasyonIhlali !== null) throw cakisma(istasyonIhlali);
+  // 4366 a: öncülün adımdan sonraki beklemesi sürüyorsa kural geçişi (Durdurur ya da gerekçesiz Gerekçeyle geç hiçbir yazımdan önce döner;
+  // Uyarır'ın izi başlatmayla aynı işlemde). Elle üretim girişi ve SmartES hareketi olmuş başlatmayı yazar: sorulmaz (ret kaydı kaybettirir).
+  let beklemeUyarisi: string | null = null;
+  if (isEmri !== null && isEmri.durum === 'bekliyor' && !elleKanalindaMi(db) && !kayitKaynaklari.has(db)) {
+    const b = beklemeBitisi(hepsi, isEmri);
+    if (b !== null && b.an > Date.parse(await komutAni(db, id))) {
+      beklemeUyarisi = beklemeBitmediMetni(b.oncul, isEmri, b.an);
+      await gecis.engel(db, 'bekleme-bitmedi', beklemeUyarisi, []);
+      gecis.gerekceyiDenetle();
+    }
+  }
   const izinli = await izinliKart(db, { kisiId, uretimEmriId: id, isEmriId: isEmri?.id ?? null, an: await komutAni(db, id) }, kart);
   const denetim = isEmri === null ? { engel: null, uyarilar: [] } : await baslatmaDenetimi(db, { uretimEmriId: id, isEmriId: isEmri.id, istasyonId, kisiId, ...(izinli === undefined ? {} : { kart: izinli, an: await komutAni(db, id) }) }, gecis);
   if (denetim.engel !== null) throw cakisma(denetim.engel);
@@ -1057,7 +1069,7 @@ export async function emirBaslat(
   await sorgular.katilimAc(db, id, isEmri?.id ?? null, kisiId, istasyonId, an);
   // Hazırlık denetiminden geçen ilk terminal başlatması; adımsız eski emir ve sonraki adımlar olay vermez.
   if (isEmri !== null && ilkBaslatma) await hazirlikTamamlandiBildir(db, { uretimEmriId: id, kisiId });
-  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...denetim.uyarilar, siraUyarisi) };
+  return { ...(await emirdenCevap(db, id)), uyari: uyarilariBirlestir(...denetim.uyarilar, siraUyarisi, beklemeUyarisi) };
 }
 
 // Ayar başlamamış işte yazılır, istasyonu kilitlemez ve çalışma hâlini değiştirmez; sonraki başlatma ayarı kapatır.

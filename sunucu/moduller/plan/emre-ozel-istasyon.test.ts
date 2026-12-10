@@ -92,4 +92,16 @@ describe('plan sunucu motoru: emre özel istasyon ve süre (1567 a)', () => {
     assert.ok(fasona.rota[0]!.fason, 'emirde fasona alınan adım 988 a ile fason');
     assert.ok(coz({ ...rotadaki, 3: { fasonId: null, terminGun: null, stationId: null, setup: 6, cycle: 1 } }).rota[2]!.fason, 'istasyonsuz içeri alınan adım');
   });
+
+  // 4366 a (D3): emirde elle değişen bekleme (dk) yalnız rotadakinden ayrıysa emre özel kopya açar; kopyada adımın beklemesi saattir.
+  test('emirdeki bekleme rotadakinden ayrıysa kopya, aynıysa ya da alan yoksa kopya yok (4366)', () => {
+    const bek = (dk: unknown) => ({ ...rotadaki, 1: { ...rotadaki[1]!, bekleme: dk } as Yer });
+    const ayri = coz(bek(90));
+    assert.notEqual(ayri.urunId, '50');
+    assert.equal((ayri.rota[0] as { bekleme?: number }).bekleme, 1.5);
+    assert.equal((ayri.ortak[0] as { bekleme?: number }).bekleme, undefined, 'ortak rota değişmez');
+    assert.equal(coz(bek(0)).urunId, '50', 'rotada bekleme yok, emirde 0');
+    assert.equal(coz(bek(null)).urunId, '50');
+    assert.equal(coz(rotadaki).urunId, '50');
+  });
 });

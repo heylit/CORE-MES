@@ -1,6 +1,6 @@
 import type { SimgeAdi } from '../../../../../ortak/tasarim/simgeler.ts';
 import type { DonemOlcegi } from '../../gorunumler.ts';
-import type { PlanlamaCalismasi, PlanVerisi } from '../../tipler.ts';
+import { sureAdedi, type PlanlamaCalismasi, type PlanVerisi } from '../../tipler.ts';
 import { haritaGruplari, siparisRengi, type Aralik } from '../harita/kurallar.ts';
 import {
   acikSaat, AY_AD, hm, ikincilKaynaklari, ikincilSecimi, kaynakIstekleri, nedenMetni, saatOku, saatYaz, saatYazi, sayiYaz, tabanMs, type Derleme, type IkincilKaynak,
@@ -417,7 +417,7 @@ export function adaySureleri(c: PlanlamaCalismasi, cx: Derleme, id: string): Ada
     const arizaGun = Number(M?.arizaGun) || 0;
     const pay = c.param.tampon ? Math.min(0.35, (arizaGun > 0 ? (Number(M?.onarimSaat) || 0) / (arizaGun * 24) : 0) + acilPay) : 0;
     const cyc = ((Number(t?.cevrim) || 0) / 60) * x / (1 - pay); const verim = Number(M?.verim) || 1;
-    return { m, su: (Number(t?.ayar) || 0) / 60, run: (adet * cyc) / verim };
+    return { m, su: (Number(t?.ayar) || 0) / 60, run: (sureAdedi(adim?.cevrimde, adet) * cyc) / verim };
   });
 }
 // Tezgâhın planlı işleri başlangıç sırasıyla.

@@ -237,7 +237,9 @@ function emirFasonlariniEkle(D, emirler, k, fasonGun = FASON_VARSAYILAN_GUN) {
 /* 1567 a: kök adımın emirdeki istasyonu ve süresi (durum.emirler.opYer; stationId, setup, cycle) rotadakinden ayrıysa motor emrinkini
    kullanır (planın TS tarafı süreyi zaten iş emrinden okur). Emre özel ürün kopyasında o istasyonun makineleri ilk aday olur ve emrin
    süresini alır; rotadaki öteki istasyonlar kendi süreleriyle aday kalır. Rotada fason olup emirde içeri alınan adım iç adım olur. Boş
-   süre alanı rotanınkidir (sıfır uydurulmaz); istasyonu ya da makinesi olmayan adım ve kişi adımı değişmez. Eşleme 988 a gibi rotadaki sıradır. */
+   süre alanı rotanınkidir (sıfır uydurulmaz); istasyonu ya da makinesi olmayan adım ve kişi adımı değişmez. Eşleme 988 a gibi rotadaki sıradır.
+   4366 a: emirdeki adımdan sonraki bekleme (opYer.bekleme, dk; boş = yok) rotadakinden ayrıysa emre özel kopyada adımın beklemesi
+   (saat) emrinkidir; alan gelmezse rotanınki kalır. Fark saat olarak karşılaştırılır (10 ile '10.0000' aynıdır, gereksiz kopya yok). */
 function emirYerleriniEkle(D, emirler, k) {
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
@@ -250,22 +252,28 @@ function emirYerleriniEkle(D, emirler, k) {
     let u = s && urun.get(s.urun);
     const a = o && rotaAdimlari(k, o.itemId)[i];
     if (!u || !a || !u.rota || !u.rota[i]) continue;
+    const bek = y.bekleme === undefined ? null : y.bekleme == null ? 0 : sayi(y.bekleme) == null ? null : Math.max(0, sayi(y.bekleme)) / 60;
+    const bekFarki = bek != null && Math.abs(bek - (+u.rota[i].bekleme || 0)) > 1e-6;
     const ist = y.stationId != null ? String(y.stationId) : a.stationId != null ? String(a.stationId) : null;
     const ayar = sayi(y.setup) ?? sayi(a.setup) ?? 0, cevrim = sayi(y.cycle) ?? sayi(a.cycle) ?? 0;
     const fason = !!u.rota[i].fason;
     /* kişi adımı (rotada istasyonsuz, fasonsuz) kişinin istasyonunu taşır; makineye açılmaz */
-    if (!fason && a.stationId == null) continue;
-    if (ist == null || (!fason && ist === String(a.stationId) && ayar === (sayi(a.setup) ?? 0) && cevrim === (sayi(a.cycle) ?? 0))) continue;
-    const makineler = (D.tezgahlar || []).filter(m => String(m.grup) === ist);
-    if (!makineler.length) continue;
+    const yerAyri = !(!fason && a.stationId == null) && ist != null
+      && !(!fason && ist === String(a.stationId) && ayar === (sayi(a.setup) ?? 0) && cevrim === (sayi(a.cycle) ?? 0));
+    const makineler = yerAyri ? (D.tezgahlar || []).filter(m => String(m.grup) === ist) : [];
+    if (!makineler.length && !bekFarki) continue;
     if (!u.emreOzel) {
       u = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(r => Object.assign({}, r)) });
       D.urunler = [...D.urunler, u]; urun.set(u.id, u); s.urun = u.id;
     }
-    const grupOf = id => (D.tezgahlar.find(m => String(m.id) === String(id)) || {}).grup;
-    const oteki = fason ? [] : (u.rota[i].tezgahlar || []).filter(t => String(grupOf(t.id)) !== ist);
-    const r = Object.assign({}, u.rota[i], { tezgahlar: [...makineler.map(m => ({ id: m.id, ayar, cevrim })), ...oteki] });
-    delete r.fason;
+    const r = Object.assign({}, u.rota[i]);
+    if (makineler.length) {
+      const grupOf = id => (D.tezgahlar.find(m => String(m.id) === String(id)) || {}).grup;
+      const oteki = fason ? [] : (u.rota[i].tezgahlar || []).filter(t => String(grupOf(t.id)) !== ist);
+      r.tezgahlar = [...makineler.map(m => ({ id: m.id, ayar, cevrim })), ...oteki];
+      delete r.fason;
+    }
+    if (bekFarki) { if (bek > 0) r.bekleme = bek; else delete r.bekleme; }
     u.rota[i] = r;
   }
 }

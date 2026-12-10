@@ -331,6 +331,8 @@ export interface EmirKaydi {
     onculler?: readonly { opNo: number }[] | null;
     // 4362: dış kontrol adımı ve beklemesinin başlangıcından geçen gün (uretim-emirleri; başlamadıysa null). Plan motoru adımı fason gibi kurar.
     kontrolDisi?: true; disKontrolGecenGun?: number | null;
+    // 4366 a: bitmiş adımın kalan beklemesi (saat); yoksa alan yok. beklemeDk: adımdan sonraki bekleme (numeric metni; boş = yok).
+    beklemeKalanSaat?: number; beklemeDk?: string | null;
   }[];
 }
 
@@ -479,6 +481,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
   const opProg: DurumEmirleri['opProg'] = {};
   const opSaglam: NonNullable<DurumEmirleri['opSaglam']> = {};
   const opYer: NonNullable<DurumEmirleri['opYer']> = {};
+  const opBekleme: NonNullable<DurumEmirleri['opBekleme']> = {};
   const orders = emirler.map((e): DurumEmirleri['orders'][number] => {
     // Sayfa kolu kol (n, m) geçerliyse rotanın n+1. adımından kurar; kol değilse emir kendi sırasıyla rotanın başından yürür.
     const kol = kolu(e);
@@ -491,6 +494,7 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       // Biten adımın ilerlemesi prototipte durumdan okunur; ilerleme yalnız süren adımın kendi sayacıdır (sayım yoksa yazılmaz).
       if (i.durum === 'calisiyor' && i.canliAdet !== null && i.canliAdet > 0) opProg[anahtar] = i.canliAdet;
       if (i.durum === 'tamam' && i.saglamAdet !== null) opSaglam[anahtar] = i.saglamAdet;
+      if (i.durum === 'tamam' && i.beklemeKalanSaat !== undefined && i.beklemeKalanSaat > 0) opBekleme[anahtar] = i.beklemeKalanSaat;
       if (e.kaynakRotaRevizyonId !== null && i.durum !== 'tamam') {
         const fason = i.kaynak?.tur === 'fason' ? String(i.kaynak.id) : null;
         const dis = fason === null && i.kontrolDisi === true;
@@ -501,6 +505,8 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
           ...(fason !== null && i.fasonSiparis != null ? { fasonSiparis: i.fasonSiparis } : {}),
           // 4362: dış kontrol motorda fason gibi gün beklemesidir; geçen gün süresinden düşülür.
           ...(dis ? { kontrolDisi: true as const, ...(i.disKontrolGecenGun != null ? { gecenGun: i.disKontrolGecenGun } : {}) } : {}),
+          // 4366 a: emrin beklemesi (alan gelmezse motor rotanınkini kullanır).
+          ...(i.beklemeDk === undefined ? {} : { bekleme: beklemeDakikasi(i.beklemeDk) }),
         };
       }
     }
@@ -521,8 +527,10 @@ export function emirleriCevir(emirler: readonly EmirKaydi[], kapanislar: Readonl
       ...(e.ustKayit === true ? { ustKayit: true as const } : {}),
     };
   });
-  return { orders, opStatus, opProg, opSaglam, opYer };
+  return { orders, opStatus, opProg, opSaglam, opYer, ...(Object.keys(opBekleme).length === 0 ? {} : { opBekleme }) };
 }
+
+const beklemeDakikasi = (x: string | null): number | null => { const n = metindenSayi(x); return n !== null && n > 0 ? n : null; };
 
 // 677 a: motorun tatili hem resmî tatil hem kapalı gündür (Vardiya yalnız kapalı gün yazar; plan stüdyosunun kapattığı gün de kapalıdır).
 export function tatilTarihleri(gunler: readonly { tarih: string; tur: 'tatil' | 'kapali' }[]): string[] {

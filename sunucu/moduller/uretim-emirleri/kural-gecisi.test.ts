@@ -18,6 +18,8 @@ import {
   GEREKCE_ISTENMIYOR, KILITLI_MADDE, YALNIZ_YONETICI, alismaKisiKartiYaz, maddeEtkisiniDegistir, onAyarUygula, terminalGecisYaz, terminalKuraliniDegistir, terminalKurallari,
 } from './terminal-kurallari.ts';
 import { sistemAyariOku } from '../ayarlar/disari.ts';
+import { adimDurumu as adimDurumuOku, adimDurumuTerminal } from './adim-durumu.ts';
+import { acikEmir, adimliEmirAyrintisi } from './disari.ts';
 
 // 4213-2 (karar 4213 madde 1): makine ayrımı (B3) ve atama dışı (B4) "Durdur / Sorarak geç". Durdur bugünkü 409; Sorarak geç'te
 // gerekçesiz başlatma bütün geçilebilir engelleri tek 409 ayrıntısında döner; gerekçeyle geçer ve iz yazılır.
@@ -604,5 +606,120 @@ describe('uretim-emirleri kural geçişi (4213-2, gerçek PostgreSQL)', () => {
     const emir = await durmus();
     await assert.rejects(o().vt.tx((db) => emirDevam(db, kapsamli, emir, undefined, undefined, undefined, gecis('kapsam-disi', 'yetkinlik-yok'))),
       (h: unknown) => h instanceof UygulamaHatasi && h.kod === 'YETKI_YOK', 'Durdurur: bugünkü 403');
+  });
+
+  // 4366 a (D3): öncülün adımdan sonraki beklemesi sürerken ardılı başlatma kural geçişidir (varsayılan Uyarır). Saat serbest: bekleme
+  // veritabanı şimdisine göre saatlerce önde ya da geride kurulur.
+  const BEKLEME = 'uretim-emirleri.terminal-bekleme-bitmedi';
+  async function beklemedekiEmir(bitisOnceSaat: number): Promise<{ emir: number; i2: number; m2: number }> {
+    const m1 = await makineKur(), m2 = await makineKur();
+    const { uretimEmriId: emir, isEmriIdleri: [i1, i2] } = await ac(m1, m2);
+    await o().sahip.sorgu(
+      `UPDATE uretim_emirleri_is_emri SET durum = 'tamam', baslama = now() - make_interval(hours => $2 + 1), bitis = now() - make_interval(hours => $2),
+         saglam_adet = 10, bekleme_dk = 360 WHERE id = $1`, [i1, bitisOnceSaat]);
+    return { emir, i2: i2!, m2 };
+  }
+  const adimDurumu = async (id: number) => (await o().sahip.tek<{ durum: string }>('SELECT durum FROM uretim_emirleri_is_emri WHERE id = $1', [id]))!.durum;
+  const kayitSayisi = async (emir: number) => (await o().sahip.tek<{ n: number }>('SELECT count(*)::int AS n FROM uretim_kaydi WHERE emir_id = $1', [emir]))!.n;
+  const BEKLEME_METNI = /^OP 10 sonrası bekleme bitmedi \(bitiş \d{4}-\d\d-\d\d \d\d:\d\d\); OP 20 erken başlatılıyor\.$/;
+
+  test('4366 bekleme Uyarır (varsayılan): başlar, uyarı döner, iz kip gec ve gerekçesiz', async () => {
+    await o().sahip.sorgu('DELETE FROM ayar WHERE anahtar = $1', [BEKLEME]);
+    const { emir, i2, m2 } = await beklemedekiEmir(1);
+    const r = await o().vt.tx((db) => emirBaslat(db, operator, emir, [m2], undefined, i2));
+    assert.match(r.uyari ?? '', /OP 10 sonrası bekleme bitmedi/);
+    assert.equal(await adimDurumu(i2), 'calisiyor');
+    const iz = await izler(emir);
+    assert.deepEqual(iz.map((x) => [x.kural, x.kip, x.gerekce, x.isEmriId, x.eylem]), [['bekleme-bitmedi', 'gec', null, i2, 'baslat']]);
+    assert.match(iz[0]!.ayrinti, BEKLEME_METNI);
+  });
+
+  test('4366 bekleme Durdurur: 409 her yazımdan önce; gerekçe verilse de geçmez; adım bekliyor, kayıt ve iz yok (ters sıra)', async () => {
+    await kip(BEKLEME, 'durdur');
+    const { emir, i2, m2 } = await beklemedekiEmir(1);
+    const once = await kayitSayisi(emir);
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [m2], undefined, i2)), (h: unknown) => duzCakisma(h) && BEKLEME_METNI.test((h as Error).message));
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [m2], undefined, i2, undefined, gecis('bekleme-bitmedi'))), duzCakisma);
+    assert.equal(await adimDurumu(i2), 'bekliyor');
+    assert.equal(await kayitSayisi(emir), once);
+    assert.deepEqual(await izler(emir), []);
+  });
+
+  test('4366 bekleme Gerekçeyle geç: gerekçesiz 409 + kuralGecisi, iz yok; gerekçeyle başlar, iz kip sor ve kırpılmış gerekçe', async () => {
+    await kip(BEKLEME, 'sor');
+    const { emir, i2, m2 } = await beklemedekiEmir(1);
+    await assert.rejects(o().vt.tx((db) => emirBaslat(db, operator, emir, [m2], undefined, i2)), gecisReddi(['bekleme-bitmedi']));
+    assert.equal(await adimDurumu(i2), 'bekliyor');
+    assert.deepEqual(await izler(emir), []);
+    await o().vt.tx((db) => emirBaslat(db, operator, emir, [m2], undefined, i2, undefined, gecis('bekleme-bitmedi')));
+    assert.equal(await adimDurumu(i2), 'calisiyor');
+    assert.deepEqual((await izler(emir)).map((x) => [x.kural, x.kip, x.gerekce]), [['bekleme-bitmedi', 'sor', 'ORN-TEZGAH arızalı, bakım bekleniyor']]);
+  });
+
+  test('4366 bekleme bitmişse Durdurur da sormaz: başlar, uyarı ve iz yok', async () => {
+    await kip(BEKLEME, 'durdur');
+    const { emir, i2, m2 } = await beklemedekiEmir(7);
+    const r = await o().vt.tx((db) => emirBaslat(db, operator, emir, [m2], undefined, i2));
+    assert.doesNotMatch(r.uyari ?? '', /bekleme bitmedi/);
+    assert.equal(await adimDurumu(i2), 'calisiyor');
+    assert.deepEqual(await izler(emir), []);
+  });
+
+  test('4366 göç: iz kuralı bekleme-bitmedi kabul eder, uydurma kural reddedilir', async () => {
+    const { emir } = await beklemedekiEmir(7);
+    const ekle = (kural: string) => o().sahip.sorgu(
+      `INSERT INTO emir_adimi_kural_gecisi (uretim_emri_id, kisi_id, kural, kip, eylem, gerekce, ayrinti, makine_idleri)
+       VALUES ($1, $2, $3, 'gec', 'baslat', NULL, 'deneme', '{}')`, [emir, operator.id, kural]);
+    await ekle('bekleme-bitmedi');
+    await assert.rejects(ekle('bekleme-uydurma'), /emir_adimi_kural_gecisi_kural_degeri/);
+  });
+
+  test('4366 ayrıntı ve terminal: bekleme bitişi yalnız süren beklemede ardıl adımda görünür (öncülün bitişi + bekleme)', async () => {
+    const suren = await beklemedekiEmir(1);
+    const bitis = Number((await o().sahip.tek<{ ms: string }>(
+      "SELECT floor(extract(epoch FROM bitis + interval '360 minutes') * 1000)::bigint::text AS ms FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 AND sira = 1", [suren.emir]))!.ms);
+    const ayrinti = await o().vt.tx((db) => adimliEmirAyrintisi(db, suren.emir));
+    assert.deepEqual(ayrinti.isEmirleri.map((a) => a.beklemeBitisi === null ? null : Date.parse(a.beklemeBitisi!)), [null, bitis]);
+    assert.deepEqual(ayrinti.isEmirleri.map((a) => a.beklemeDk === null || a.beklemeDk === undefined ? null : Number(a.beklemeDk)), [360, null]);
+    const terminal = await o().vt.tx((db) => adimDurumuTerminal(db, suren.emir));
+    assert.deepEqual(terminal.adimlar.map((a) => a.beklemeBitisi === null ? null : Date.parse(a.beklemeBitisi!)), [null, bitis]);
+    const biten = await beklemedekiEmir(7);
+    assert.deepEqual((await o().vt.tx((db) => adimliEmirAyrintisi(db, biten.emir))).isEmirleri.map((a) => a.beklemeBitisi ?? null), [null, null]);
+    assert.deepEqual((await o().vt.tx((db) => adimDurumuTerminal(db, biten.emir))).adimlar.map((a) => a.beklemeBitisi ?? null), [null, null]);
+  });
+
+  test('4372 adım durumu: beklemesi süren ardıl "bekleme" statüsünde (sayfa ve terminal), bekleme bitince "baslayabilir"', async () => {
+    const tamam: HazirlikCozucusu = async (_db, idler) => new Map(idler.map((x) => [x, { durum: 'tamam' as const, secildi: true }]));
+    const onceki = hazirlikCozucusuKaydet('yayin', tamam);
+    try {
+      const suren = await beklemedekiEmir(1);
+      const sayfa = await o().vt.tx((db) => adimDurumuOku(db, suren.emir));
+      assert.deepEqual(sayfa.adimlar.map((a) => a.sistemStatusu), ['bitti', 'bekleme']);
+      assert.match(sayfa.adimlar[1]!.nedenler.join(' | '), /Bekleme sürüyor \(bitiş \d{4}-\d\d-\d\d \d\d:\d\d\)/);
+      assert.deepEqual((await o().vt.tx((db) => adimDurumuTerminal(db, suren.emir))).adimlar.map((a) => a.statu), ['bitti', 'bekleme']);
+      const biten = await beklemedekiEmir(7);
+      assert.deepEqual((await o().vt.tx((db) => adimDurumuOku(db, biten.emir))).adimlar.map((a) => a.sistemStatusu), ['bitti', 'baslayabilir']);
+    } finally { hazirlikCozucusuKaydet('yayin', onceki); }
+  });
+
+  test('4366 SmartES hareketi Durdurur kipinde de sorulmaz: başlar, kayıt smartes kaynaklı yazılır (olmuş başlatma kaybolmaz)', async () => {
+    await kip(BEKLEME, 'durdur');
+    const { emir, i2, m2 } = await beklemedekiEmir(1);
+    const an = new Date().toISOString(); // saat-serbest: hareket anı şimdi; bekleme 5 saat sonra biter
+    await o().vt.tx((db) => smartesHareketi(db, operator.id, emir, i2, { tur: 'baslat', an, makineIdleri: [m2] }, 4366));
+    assert.equal(await adimDurumu(i2), 'calisiyor');
+    assert.equal((await o().sahip.tek<{ k: string }>("SELECT baslatan_kaynak AS k FROM uretim_kaydi WHERE is_emri_id = $1 AND olay = 'baslat'", [i2]))?.k, 'smartes');
+    assert.deepEqual(await izler(emir), []);
+  });
+
+  test('4366 başlatılabilir adımlar (emir cevabı): beklemesi süren ardıl yok, bekleme bitince var', async () => {
+    const suren = await beklemedekiEmir(1);
+    const e1 = await o().vt.tx((db) => acikEmir(db, suren.emir));
+    assert.ok(e1, 'açık emir');
+    assert.deepEqual(e1.baslatilabilirAdimlar, []);
+    const biten = await beklemedekiEmir(7);
+    const e2 = await o().vt.tx((db) => acikEmir(db, biten.emir));
+    assert.ok(e2, 'açık emir');
+    assert.deepEqual(e2.baslatilabilirAdimlar, [biten.i2]);
   });
 });

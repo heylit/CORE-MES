@@ -322,6 +322,8 @@ export interface AdimDurumSatiri {
   sonOlay: 'duraklat' | 'durdur' | 'devam' | null;
   // Bölünmüş ya da kol emir: adıma giren parti hesabı ister, listede eksik gösterilmez.
   partili: boolean;  onculler: AdimOnculu[] | null; adetCarpani: number | null;
+  // 4366 a: adımdan sonraki bekleme (ardıl başlatılabilir listesinde bekleme bitişi için).
+  bitis: string | null; beklemeDk: string | null;
 }
 
 // Emirlerin bütün adımları, sayaçları ve son olaylarıyla tek sorguda (liste okuması sorgu sayısını adım sayısıyla büyütmez).
@@ -333,7 +335,8 @@ export function adimDurumlariGetir(db: Db, emirIdleri: readonly number[]): Promi
             COALESCE(s.saglam, 0)::int AS saglam, COALESCE(s.hurda, 0)::int AS hurda, COALESCE(s.kb, 0)::int AS "kararBekliyor",
             COALESCE(h.hatali, 0)::int AS hatali, COALESCE(h.emirde, 0)::int AS "hataliEmirde",
             (SELECT o.olay FROM uretim_olayi o WHERE o.is_emri_id = i.id AND o.olay <> 'ayar' ORDER BY o.id DESC LIMIT 1) AS "sonOlay",
-            (e.ust_emir_id IS NOT NULL OR EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id)) AS partili, ${DAL_VE_ONCUL}
+            (e.ust_emir_id IS NOT NULL OR EXISTS (SELECT 1 FROM uretim_emri a WHERE a.ust_emir_id = e.id)) AS partili, ${DAL_VE_ONCUL},
+            ${NULLU_ISO('i.bitis')} AS bitis, i.bekleme_dk::text AS "beklemeDk"
        FROM uretim_emirleri_is_emri i
        JOIN uretim_emri e ON e.id = i.uretim_emri_id
        LEFT JOIN LATERAL (
