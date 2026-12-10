@@ -25,6 +25,12 @@ import { SahibindeDuzenle } from '../kaynaklar/parcalar.tsx';
 const BAG_ACIKLAMA = { bagimli: 'Önceki adım tamamen bitince başlar.', ortulu: 'Önceki adımdan belirli adet çıkınca başlar, akarak devam eder.', bagimsiz: 'Önceki adımı beklemez, paralel yapılır.' } as const;
 const MALZEME_GIT_NOT = 'Listede olmayan malzeme Malzeme Kataloğu\'nda açılır; kart onaylanınca burada seçilebilir.';
 
+// 4353: ana ürünün (mamul) kodu panelin her başlığında tekrarlanmaz; yalnız alt parçanın (YM) adımında hangi parçaya ait olduğu yazılır.
+const sahipEtiketi = (sahip: { code: string; type: string }, ek = ''): string | undefined => {
+  const kod = sahip.type === 'mamul' ? '' : sahip.code;
+  return [kod, ek.trim()].filter((x) => x !== '').join(' / ') || undefined;
+};
+
 function Baslik({ baslik, etiket, ek, kapat }: { baslik: string; etiket?: string; ek?: ReactNode; kapat: () => void }) {
   return (
     <div className="tc-rr1-insp-hd">
@@ -279,6 +285,18 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
     : disarida ? `Dış kontrol${a.terminGun ? ` · bekleme ${String(a.terminGun)} gün` : ''}`
       : `İç üretim · ${ist ? ist.code : 'istasyon seçilmedi'}`;
   const ozetOp = [op?.name ?? 'Operasyon seçilmedi', yer, ...(disarida ? [] : sureParcalari)].join(' · ');
+  const kunye: readonly (readonly [string, string])[] = [
+    ['Operasyon', op?.name ?? 'seçilmedi'],
+    ...(fason ? [['Yer', 'Fason'], ['Firma', fasonFirma ? fasonFirma.code ?? fasonFirma.name : 'seçilmedi'], ...(a.terminGun ? [['Termin', `${String(a.terminGun)} gün`] as const] : [])] as const
+      : disarida ? [['Yer', 'Dış kontrol'], ...(a.terminGun ? [['Bekleme', `${String(a.terminGun)} gün`] as const] : [])] as const
+        : [['Yer', 'İç üretim'], ['İstasyon', ist ? ist.code : 'seçilmedi']] as const),
+    ...(disarida ? [] : [
+      ...(hb.hazirlik ? [['Hazırlık', `${sayi(hb.hazirlik)} dk`] as const] : []),
+      ...(hb.ayarli ? [['Ayar', `${hb.ayarDk === null ? YOK : sayi(hb.ayarDk)} dk`] as const] : []),
+      ...(a.proc !== null ? [['İşlem', `${sayi(a.proc)} dk/${birim || 'adet'}`] as const] : []),
+      ...(k > 1 ? [['Çevrimde', `${String(k)} parça`] as const] : []),
+    ]),
+  ];
   const ozetMz = [`${String(a.ins.length)} giren`, ...(son ? [] : [`çıktı ${ciktiKarti?.code ?? 'statülü'}`]),
     a.outs.length ? `${String(a.outs.length)} yan ürün` : 'yan ürün yok'].join(' · ');
   const ozetAk = [idx === 0 ? 'İlk adım' : onculler?.length === 0 ? 'Dalın ilk adımı' : `${BAG_ADI[a.dep]}${a.dep === 'ortulu' ? ` (${sayi(a.depQty ?? 1)} ${birim})` : ''}`,
@@ -300,7 +318,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
   const ciktiMetni = son || !kart ? `${sahip.code} (ürün)` : kartBasligi(kartlar.get(kart.itemId), kart.adim, dz.opAdi);
   return (
     <>
-      <Baslik baslik={`${op?.abbr ?? op?.code ?? 'Adım'} ${String(a.seq)}${a.opNo === null ? ' · yeni adım' : ''}`} etiket={sahip.code} kapat={kapat}
+      <Baslik baslik={`${op?.abbr ?? op?.code ?? 'Adım'} ${String(a.seq)}${a.opNo === null ? ' · yeni adım' : ''}`} etiket={sahipEtiketi(sahip)} kapat={kapat}
         ek={(
           // 3844 a: hatta dönmeden adımlar arasında gezinme; düğme gideceği adımı yazar. Sıra değiştiren düğmeler alt çubuktadır.
           <span className="tc-rr1-gezin" role="group" aria-label="Adımlar arasında git">
@@ -315,7 +333,10 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
         )} />
       {a.opNo === null && <YeniNumara no={a.seq} />}
       <div className="tc-rr1-adimoz">
-        <p className="tc-rr1-adimoz-satir">{ozetOp}</p>
+        {/* 4353: künye etiketli; neyin ne olduğu okunur (eski tek satır "Torna · İç üretim · ORN-TORNA-1 · ayar 30 dk"). */}
+        <dl className="tc-rr1-kunye" aria-label="Adım künyesi">
+          {kunye.map(([ad, deger]) => <div key={ad}><dt>{ad}</dt><dd>{deger}</dd></div>)}
+        </dl>
         <div className="tc-rr1-adimoz-akis">
           <span className="tc-rr1-adimoz-k"><small>Girdi</small><b title={girdiMetni}>{girdiMetni}</b></span>
           <Simge ad="chev-right" boyut="k" />
@@ -402,18 +423,19 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
                 yaz={(v) => { yaz((x) => hazirlikYaz(x, { ayarDk: v }), 'Ayar süresi değişti'); }} />
               <SayiAlani etiket={`İşlem / ${birim || 'adet'}`} enCok={SURE_EN_COK} deger={a.proc} kapali={!duzen} yaz={(v) => { yaz((x) => sureYaz(x, 'proc', v), 'İşlem süresi değişti'); }} />
               <SayiAlani etiket={`Değişim / ${birim || 'adet'}`} enCok={SURE_EN_COK} deger={a.chg} kapali={!duzen} yerTutucu="boş" yaz={(v) => { yaz((x) => sureYaz(x, 'chg', v), 'Değişim süresi değişti'); }} />
-            </div>
             {adetBirimiMi(birim) && (
               // Çevrimde parça (3814 a): tezgâh bir çevrimde k parça işler; işlem / adet parça başı kalır, plan değişmez.
-              <div className="tc-rr1-sure4 tc-rr1-cevrim">
+              // 4353: süre alanlarıyla aynı ızgarada durur; ayrı satıra düşüp tek başına kalmaz.
+              <>
                 <SayiAlani etiket="Çevrimde parça" deger={k} kapali={!duzen} tamSayi enCok={CEVRIMDE_PARCA_EN_COK} yerTutucu="1"
                   yaz={(v) => { yaz((x) => cevrimdeParcaYaz(x, v), 'Çevrimde parça değişti'); kDegistiYaz(true); }} />
                 {k > 1 && (
                   <SayiAlani etiket="Makine çevrimi (dk)" enCok={SURE_EN_COK} deger={makineCevrimi(a)} kapali={!duzen}
                     yaz={(v) => { yaz((x) => makineCevrimiYaz(x, v), 'Makine çevrimi değişti'); kDegistiYaz(false); }} />
                 )}
-              </div>
+              </>
             )}
+            </div>
             <p className="tc-rr1-ipucu" role="status">
               {kDegisti && k > 1 ? `İşlem / adet ${a.proc === null ? YOK : `${sayi(a.proc)} dk`} korundu; bağlama değiştiyse makine çevrimini yeniden yazın.` : ''}
             </p>
@@ -495,7 +517,7 @@ function AdimDuzeni({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: '
           ) : <p className="tc-rr1-ipucu">Yan ürün: bu adımdan ana ürünle birlikte çıkan, başka yerde kullanılan ya da satılan ürün. Çoğu adımda yoktur.</p>}
           {duzen && <HizliEkle liste={[...h.malzeme.values()]} girdi={false} haricId={null} ekle={yanEkle} etiket="Yan ürün" />}
         </Bolme>
-        <p className="tc-rr1-ipucu">Miktarlar 1 {birim} {sahip.code} başınadır.</p>
+        <p className="tc-rr1-ipucu">Miktarlar 1 {birim} {sahip.type === 'mamul' ? 'ürün' : sahip.code} başınadır.</p>
         </>) },
         { k: 'ak', baslik: 'Akış ve dal', kisa: 'Akış', simge: 'route', ozet: ozetAk, uyari: eksikSekmede('ak'), icerik: (<>
         <Bolme baslik={idx === 0 || onculler?.length === 0 ? 'Önceki adımla ilişki'
@@ -667,7 +689,7 @@ function KalemPaneli({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur: 
   const rotali = m ? dz.adimlar(m.id).length > 0 : false;
   return (
     <>
-      <Baslik baslik={`${giren ? 'Giren' : 'Yan ürün'}: ${m?.code ?? '?'}`} etiket={`${sahip.code} / ${op?.abbr ?? ''} ${String(a.seq)}`} kapat={kapat} />
+      <Baslik baslik={`${giren ? 'Giren' : 'Yan ürün'}: ${m?.code ?? '?'}`} etiket={sahipEtiketi(sahip, `${op?.abbr ?? ''} ${String(a.seq)}`)} kapat={kapat} />
       <Bolme baslik={giren ? 'Bu adımdaki kullanım' : 'Bu adımdan çıkış'}>
         <div className="tc-rr1-ig">
           <div className="tc-rr1-alan tc-rr1-genis"><span>Malzeme</span><b>{m ? `${m.code} ${m.name}` : 'Silinmiş kart'}</b></div>
@@ -748,7 +770,7 @@ function SecmeliPanel({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tur:
   };
   return (
     <>
-      <Baslik baslik={s.yerine !== null ? 'Malzemeyi değiştir' : giren ? 'Giren ekle' : 'Yan ürün ekle'} etiket={`${sahip.code} / ${op?.abbr ?? ''} ${String(a.seq)}`} kapat={kapat} />
+      <Baslik baslik={s.yerine !== null ? 'Malzemeyi değiştir' : giren ? 'Giren ekle' : 'Yan ürün ekle'} etiket={sahipEtiketi(sahip, `${op?.abbr ?? ''} ${String(a.seq)}`)} kapat={kapat} />
       {!giren && (
         <p className="tc-rr1-ipucu">Buraya yalnızca yan ürün eklenir: ana ürünle birlikte aynı adımdan çıkan ve başka bir yerde kullanılan ya da satılan ikinci ürün. Hurda rotada tanımlanmaz.</p>
       )}
@@ -766,7 +788,7 @@ function AdimEklePaneli({ r, s, kapat }: { r: RotaEkrani; s: Extract<Secim, { tu
   const katilan = s.katilir ? dz.adimlar(s.urunId).find((x) => x.id === s.katilir) : undefined;
   return (
     <>
-      <Baslik baslik="Adım ekle" etiket={sahip.code} kapat={kapat} />
+      <Baslik baslik="Adım ekle" etiket={sahipEtiketi(sahip)} kapat={kapat} />
       {/* Operasyon listesi tek yerdedir: "+" ile açılan liste ya da şemada palet (3295 a). Burada yalnız eklenecek yer ve yeni operasyon tanımı kalır. */}
       {s.dal && s.katilir && (
         <>

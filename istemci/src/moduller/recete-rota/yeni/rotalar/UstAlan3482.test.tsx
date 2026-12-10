@@ -53,4 +53,14 @@ describe('3482 ürün ve rotalar üst alanı', () => {
     expect(kutular.map((k) => k.className.includes('tc-rr1-warnbox-hata'))).toEqual([true, false]);
     expect(within(uyarilar).getByRole('alert').textContent).toMatch(/^Rota eksik: OP 10/);
   }, 30000);
+
+  // 4353: miktar seçimi ile sipariş miktarı tek parçadır; dar ekranda kutu tek başına alt satıra düşmez.
+  it('4353: "Gösterilen miktar" seçimi ve sipariş miktarı aynı grupta', async () => {
+    sunucuKur(YONETICI, { durum: fasonlu() });
+    rrAc('/recete-rota/schema');
+    const bolge = await bolumAc();
+    const grup = within(bolge).getByRole('group', { name: 'Gösterilen miktar' }).closest('.tc-rr1-miktargrup');
+    expect(grup).not.toBeNull();
+    expect(within(grup as HTMLElement).getByLabelText('Sipariş miktarı')).toBeTruthy();
+  });
 });
