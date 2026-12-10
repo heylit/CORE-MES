@@ -173,7 +173,11 @@ export const durumCevabi = receteRotaDurumCevabi.extend({
   // anahtarıdır; no, musteri ve kalem yalnız siparişi okuyabilene gelir (yoksa null). Fiyat taşımaz. Emir yetkisi yoksa null.
   siparisBaglari: z.record(z.string(), z.object({
     siparis: z.string(), no: z.string().nullable(), musteri: z.string().nullable(), kalem: z.number().int().nullable(),
+    // 4361: kalemin sipariş adedi (kartın biriminde, ondalık metin); siparişi okuyamayana null. Eski cevapta yok.
+    miktar: z.string().nullable().optional(),
   })).nullable().optional(),
+  // 4361: emrin projesi (kod, ad), Kokpit plan sırasının Proje sütunu. Anahtar emir kimliği; projesiz emir listede yoktur. Emirleri okuyamayana null.
+  emirProjeleri: z.record(z.string(), z.object({ kod: z.string(), ad: z.string() })).nullable().optional(),
   // 4293-2: emrin Adım Durumu'nda yazılan son durum notu; Kokpit emrin notlarında ilk satırda gösterir. Anahtar emir kimliği; notu olmayan
   // ya da temizlenmiş emir listede yoktur. Adım Durumu'nu ya da emirleri okuyamayana null (not Adım Durumu'yla aynı yetkiyle okunur).
   sonDurumlar: z.record(z.string(), sonDurumSemasi).nullable().optional(),

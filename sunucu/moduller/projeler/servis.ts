@@ -1137,6 +1137,13 @@ export async function projeAdlari(db: Db, idler: number[]): Promise<Map<number, 
   return new Map((await sorgular.projeAdlari(db, tekil)).map((s) => [s.id, s.ad]));
 }
 
+// 4361: projenin kodu ve adı; olmayan kimlik haritada yoktur.
+export async function projeKodAdlari(db: Db, idler: number[]): Promise<Map<number, { kod: string; ad: string }>> {
+  const tekil = [...new Set(idler)];
+  if (tekil.length === 0) return new Map();
+  return new Map((await sorgular.projeKodAdlari(db, tekil)).map((s) => [s.id, { kod: s.kod, ad: s.ad }]));
+}
+
 // Siparişin projeleri (176 a): açılış sırasıyla; projesi olmayan siparişte boş dizi.
 export async function siparisinProjeleri(db: Db, siparisId: number): Promise<ProjeOzeti[]> {
   return (await sorgular.siparisProjeleri(db, siparisId)).map(ozetle);
