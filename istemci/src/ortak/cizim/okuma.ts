@@ -187,7 +187,7 @@ export function otsu(hist: Uint32Array, n: number, varsayilan: number, alt: numb
 
 interface Oge {
   s: string; x: number; y: number; h: number; a: number; w: number; dx: number; dy: number; ux: number; uy: number; ang: number; u: number; v: number;
-  conf: number; glif: boolean;
+  conf: number; glif: boolean; yorum: boolean;
 }
 interface Satir { v: number; h: number; ang: number; parts: Oge[] }
 interface Parca {
@@ -265,7 +265,7 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     const s = glifDuzelt(String(o.s), o.font).replace(/\s+/g, ' ').trim(); if (!s) continue;
     const a = o.a, dx = Math.cos(a), dy = Math.sin(a), ux = Math.sin(a), uy = -Math.cos(a), h = Math.max(o.h, 1);
     let ang = Math.round(a * 180 / Math.PI / 2) * 2; if (ang <= -180) ang += 360;
-    it.push({ s, x: o.x, y: o.y, h, a, w: o.w > 0 ? o.w : h * 0.55 * s.length, dx, dy, ux, uy, ang, u: o.x * dx + o.y * dy, v: o.x * ux + o.y * uy, conf: o.conf == null ? 100 : o.conf, glif: !!o.glif });
+    it.push({ s, x: o.x, y: o.y, h, a, w: o.w > 0 ? o.w : h * 0.55 * s.length, dx, dy, ux, uy, ang, u: o.x * dx + o.y * dy, v: o.x * ux + o.y * uy, conf: o.conf == null ? 100 : o.conf, glif: !!o.glif, yorum: o.font === 'yorum' });
   }
   // Yerelden piksele.
   const P = (sg: Pick<Parca, 'a' | 'v'>, u: number, vo: number): [number, number] => {
@@ -543,9 +543,11 @@ export function olcuOnerileri(items0: readonly MetinOgesi[], cls: string, secene
     if (p.unknownFit) { c -= 0.6; why.push('uyum tabloda yok'); }
     if (/okunmadı/.test(p.note || '')) { c -= 0.35; why.push('sapma eksik'); }
     if (opt.ocr) { const oc = enKucuk(s.parts.map((q) => q.conf)); c -= oc < 60 ? 0.25 : oc < 80 ? 0.12 : 0.04; why.push('OCR %' + Math.round(oc)); }
-    const glif = s.parts.some((q) => q.glif);
+    const glif = s.parts.some((q) => q.glif), yorum = s.parts.some((q) => q.yorum);
     if (glif) why.push('harf şekliyle düzeltildi');
-    c = Math.max(0, Math.min(glif ? 0.59 : 1, c));
+    // PDF yorumu çoğu kez düzeltme ya da soru notudur; resimdeki asıl ölçüyle yan yana gelebilir, kendiliğinden seçilmez (Risk D2 n1).
+    if (yorum) why.push('PDF yorumu');
+    c = Math.max(0, Math.min(glif || yorum ? 0.59 : 1, c));
     const lvl: GuvenSeviyesi = c >= 0.6 ? 'high' : c >= 0.38 ? 'mid' : 'low';
     // Balon yazının üst sağında; kılavuz çizgi yazı kutusuna.
     const a = s.a, hw = (s.u1 - s.u0) / 2;
@@ -680,9 +682,29 @@ export function kelimeKutusu(o: Pick<MetinOgesi, 'x' | 'y' | 'a' | 'w' | 'h'>): 
   return [enKucuk(xs), enKucuk(ys), enBuyuk(xs), enBuyuk(ys)];
 }
 // Karo bindirmesinden ve iki geçişten gelen çakışmalar ayıklanır: rakamlı, uzun ve güvenli okuma kalır. Öğelerin sırası ve kutusu değişir (eskisi gibi).
-export function kelimeAyikla<O extends MetinOgesi & { conf: number }>(items: O[]): O[] {
+// Bölge okumasının yönü (4346): yüksekliği genişliğinin 1.5 katından büyük bölge dikey yazıdır (dikey ölçü), genişliği yüksekliğinin
+// 1.5 katından büyük bölge yataydır; arası belirsiz. Yönü tutan okuma çakışmada öne geçer: dikey yazının yatay okuması kısa rakamlı parçalar
+// verir ve rakam puanıyla dikey okumayı eziyordu.
+export type BolgeYonu = 'dikey' | 'yatay' | null;
+export function bolgeYonu(box: readonly number[]): BolgeYonu {
+  const w = box[2] ?? 0, h = box[3] ?? 0;
+  return h > 1.5 * w ? 'dikey' : w > 1.5 * h ? 'yatay' : null;
+}
+// Bölgenin çizim çarpanları: önce yazı yüksekliği OCR'ın sevdiği boya gelecek çarpan (bölgenin kısa kenarı yaklaşık iki yazı boyu sayılır;
+// büyük çarpanda yazı yüzlerce piksel olur, kalın çizgi süzgeci harfleri siler ve bölge boş okunurdu), sonra eski genel çarpan.
+export function bolgeCarpanlari(box: readonly number[]): number[] {
+  const w = Math.max(1, box[2] ?? 1), h = Math.max(1, box[3] ?? 1), yon = bolgeYonu(box), kisa = yon === 'dikey' ? w : yon === 'yatay' ? h : Math.min(w, h);
+  const yuvarla = (k: number) => Math.round(k * 4) / 4;
+  return [...new Set([yuvarla(Math.max(0.5, Math.min(4, 70 / kisa))), yuvarla(Math.max(1, Math.min(4, 2200 / Math.max(w, h))))])];
+}
+export function yonOnceligi(yon: BolgeYonu): (o: MetinOgesi) => number {
+  if (!yon) return () => 0;
+  return (o) => ((yon === 'dikey' ? Math.abs(Math.abs(o.a) - Math.PI / 2) < 0.05 : Math.abs(o.a) < 0.05) ? 80 : 0);
+}
+// oncelik: çakışmada okumaya eklenen puan (bölge okumasında bölgenin yönündeki okuma; 4346).
+export function kelimeAyikla<O extends MetinOgesi & { conf: number }>(items: O[], oncelik: (o: O) => number = () => 0): O[] {
   items.forEach((o) => { o.bb = kelimeKutusu(o); });
-  const val = (o: O) => (/\d/.test(o.s) ? 100 + Math.min(o.s.length, 6) * 10 : 0) + o.conf;
+  const val = (o: O) => (/\d/.test(o.s) ? 100 + Math.min(o.s.length, 6) * 10 : 0) + o.conf + oncelik(o);
   items.sort((p, q) => val(q) - val(p));
   const keep: O[] = [];
   for (const o of items) {

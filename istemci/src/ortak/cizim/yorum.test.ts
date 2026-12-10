@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { ocrMaskesi, yorumOgeleri, type PdfYorumu } from './yorum.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { ocrMaskesi, sayfaYorumlari, yorumOgeleri, type PdfYorumu } from './yorum.ts';
 
 // PDF yorum katmanı (4346). Sayfa 100 pt yüksek, 2 piksel/pt, y aşağı döner.
 const VT = [2, 0, 0, -2, 0, 200];
@@ -32,5 +32,15 @@ describe('görüntüden okumanın maskesi', () => {
     expect(ocrMaskesi(P, false)?.map((q) => q.s)).toEqual(['y']);
     expect(ocrMaskesi({ ...P, junk: true }, true)?.map((q) => q.s)).toEqual(['y']);
     expect(ocrMaskesi({ ...P, yorumlar: [] }, false)).toBeNull();
+  });
+});
+
+describe('sayfa yorumları', () => {
+  it('yorumlar okunur; okunamazsa uyarı, yorumsuz devam (Test danışması)', async () => {
+    expect((await sayfaYorumlari({ getAnnotations: async () => [serbest('38 ±0.2')] }, VT)).map((o) => o.s)).toEqual(['38 ±0.2']);
+    const uyari = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await sayfaYorumlari({ getAnnotations: async () => { throw new Error('bozuk yorum'); } }, VT)).toEqual([]);
+    expect(uyari).toHaveBeenCalled();
+    uyari.mockRestore();
   });
 });

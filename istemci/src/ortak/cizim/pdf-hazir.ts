@@ -29,7 +29,8 @@ export function saklananiAc(c: unknown): PdfKaydi | null {
   const k = c as Partial<SaklananPdfKaydi> | null | undefined;
   if (!k || !(k.inkBits instanceof Uint8Array) || typeof k.w !== 'number' || typeof k.h !== 'number' || k.inkBits.length * 8 < k.w * k.h) return null;
   const { inkBits, ...geri } = k as SaklananPdfKaydi;
-  return { ...geri, ink: bitAc(inkBits, k.w * k.h) };
+  // Yorum katmanından önceki (4346) kayıtta yorum yoktur.
+  return { ...geri, yorumlar: Array.isArray(geri.yorumlar) ? geri.yorumlar : [], ink: bitAc(inkBits, k.w * k.h) };
 }
 
 // Hazırlık yayında: verilen PDF sayfasının okuması paket için. Şifreli PDF sorulmadan atlanır (şifre terminalde istenir); okunamayan
