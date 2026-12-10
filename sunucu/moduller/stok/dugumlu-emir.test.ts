@@ -349,7 +349,8 @@ describe('stok: çok katmanlı emir (gerçek PostgreSQL)', () => {
     await assert.rejects(al(), /serbest malzeme yok/, 'açık kolun partisi üste alınmaz');
     await birlesmisYaz(kol, k.e);
     await birles(k, kol);
-    assert.deepEqual(await gorunum(), { istasyonda: '0', yerler: [[b, true, '8']], nereden: [[b, '8']], baslatma: [[b, '8']] });
+    // 4369: birleşmiş kolun öncül istasyonda (B) bıraktığı parça başlatmada eksik sayılmaz, sayım oradan düşer; açık koldayken sayılmıyordu.
+    assert.deepEqual(await gorunum(), { istasyonda: '0', yerler: [[b, true, '8']], nereden: [[b, '8']], baslatma: null });
     await teslimEt({ malzemeId: k.alt, miktar: '4', kaynak: { istasyonId: k.ist.b }, hedef: { istasyonId: k.ist.c } });
     assert.deepEqual(await gorunum(), { istasyonda: '4', yerler: [[b, true, '4']], nereden: [[c, '4'], [b, '4']], baslatma: null });
     await al();
