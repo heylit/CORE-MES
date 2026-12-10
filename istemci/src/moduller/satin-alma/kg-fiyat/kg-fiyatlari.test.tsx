@@ -308,3 +308,55 @@ describe('Malzeme kg fiyatları (SAT-77, 2455 Teslim A)', () => {
     tikla.mockRestore();
   });
 });
+
+// 4349: liste gelmeden açılan Fiyat gir penceresinde kalite boş kalıyor, açılır kutu ilk seçeneği gösteriyordu.
+describe('Fiyat gir liste yüklenmeden (4349)', () => {
+  function bekleyenListe(ilkListe: () => Promise<Response>) {
+    const istekler: Istek[] = [];
+    let liste = ilkListe;
+    vi.stubGlobal('fetch', vi.fn(async (adres: string, i?: RequestInit) => {
+      const yol = adres.replace('/api', '');
+      istekler.push({ yontem: i?.method ?? 'GET', yol, govde: i?.body ? JSON.parse(String(i.body)) : undefined, kimlik: null });
+      if (yol === '/oturum') return json(200, { kullanici: { id: 9, ad: 'Deneme Alıcı', islemler: ['satin-alma.oku', 'satin-alma.yaz'] } });
+      if (yol === '/satin-alma-kg-fiyatlari') return liste();
+      return json(200, { fiyatlar: [], fiyatsizKaliteler: [], stokDegeri: null });
+    }));
+    const istemci = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    render(
+      <QueryClientProvider client={istemci}>
+        <MemoryRouter><BildirimSaglayici><KgFiyatlari /></BildirimSaglayici></MemoryRouter>
+      </QueryClientProvider>,
+    );
+    return { istekler, istemci, listeYaz: (f: () => Promise<Response>) => { liste = f; } };
+  }
+  const dolu = () => json(200, { fiyatlar: [satir({})], fiyatsizKaliteler: [{ kaliteKodu: 'DENEME-FY', aile: null, form: 'boru', kartSayisi: 3 }], stokDegeri: null } satisfies KgFiyatlariCevabi);
+
+  it('liste beklenirken başlıktaki Fiyat gir pasif, gelince açılır', async () => {
+    let bitir: (r: Response) => void = () => {};
+    const { istekler } = bekleyenListe(() => new Promise((r) => { bitir = r; }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/satin-alma-kg-fiyatlari')).toBe(true));
+    const dugme = await screen.findByRole('button', { name: 'Fiyat gir' }) as HTMLButtonElement;
+    expect(dugme.disabled).toBe(true);
+    bitir(dolu());
+    await screen.findByText('DENEME-AL');
+    expect((screen.getByRole('button', { name: 'Fiyat gir' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('seçenekler pencere açıkken gelirse görünen ilk kalite kaydedilir, "Kalite ve formu seçin" çıkmaz', async () => {
+    const { istekler, istemci, listeYaz } = bekleyenListe(async () => json(500, { hata: 'deneme' }));
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Fiyat gir' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Fiyat gir' }));
+    const p = screen.getByRole('dialog');
+    expect(within(p).getByRole('alert').textContent).toMatch(/kullanılan kalite yok/);
+    listeYaz(async () => dolu());
+    await istemci.refetchQueries();
+    const secim = await within(p).findByLabelText('Kalite ve form') as HTMLSelectElement;
+    expect(secim.value).toBe(secim.options[0]!.value);
+    expect(secim.options[0]!.textContent).toBe('DENEME-FY · Boru (fiyatı yok)');
+    fireEvent.change(within(p).getByLabelText(/Kg fiyatı/), { target: { value: '90' } });
+    fireEvent.click(within(p).getByRole('button', { name: /Kaydet/ }));
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/satin-alma-kg-fiyatlari/ekle')).toBe(true));
+    expect(screen.queryByText('Kalite ve formu seçin')).toBeNull();
+    expect(istekler.find((i) => i.yol === '/satin-alma-kg-fiyatlari/ekle')!.govde).toMatchObject({ satirlar: [{ kaliteKodu: 'DENEME-FY', form: 'boru', kgFiyati: '90' }] });
+  });
+});
