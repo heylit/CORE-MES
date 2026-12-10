@@ -41,7 +41,7 @@ const yaz = (b: number): string => miktarMetni(bindenMetin(b));
 type Ileti = { ton: 'tamam' | 'uyari' | 'hata'; metin: string } | null;
 type Kart = { id: number; etiket: string };
 // basilan (4348 A3): bu teslimle açılıp bu cihazın varsayılan yazıcısına gönderilen kartlar; düğme kalanları Etiket Merkezi'nde açar.
-interface Sonuc { tur: 'teslim' | 'sepet'; teslimler: TeslimCevabi['teslim'][]; satirlar: { lot: TeslimLotu; miktar: number; onay: Onay }[]; kartlar: Kart[]; basilan: number[]; yazici: string | null }
+interface Sonuc { tur: 'teslim' | 'sepet'; teslimler: TeslimCevabi['teslim'][]; satirlar: { lot: TeslimLotu; miktar: number; onay: Onay }[]; kartlar: Kart[]; basilan: number[]; yazici: string | null; uyarilar: string[] }
 
 function useTeslim(istek: MalzemeIstegi) {
   const istemci = useQueryClient();
@@ -150,7 +150,8 @@ function useTeslim(istek: MalzemeIstegi) {
       const kartlar = new Map<number, Kart>([...(c.acilanKartlar ?? []), ...acik.map((p) => ({ id: p.id, etiket: p.etiket }))].map((k) => [k.id, k]));
       // 4348 A3: yalnız bu teslimle açılan kart basılır; önceden açılmış kart malzemeyle gider, basılmaz.
       const basilan = basim.bas(c.acilanKartlar ?? []) > 0 ? (c.acilanKartlar ?? []).map((k) => k.id) : [];
-      return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()], basilan, yazici: basim.yazici };
+      return { tur: 'teslim', teslimler: [c.teslim, ...(c.ekTeslimler ?? [])], satirlar: dolu, kartlar: [...kartlar.values()], basilan, yazici: basim.yazici,
+        uyarilar: (c.acilanKartlar ?? []).flatMap((k) => (k.uyari === undefined ? [] : [k.uyari])) };
     },
     onSuccess: async (s) => { setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
     onError: (hata) => {
@@ -181,7 +182,7 @@ function useTeslim(istek: MalzemeIstegi) {
         await korumaliPost('/stok/sepet/satir-ekle', g);
         sepeteEklenen.current.add(s.lot.bakiyeId);
       }
-      return { tur: 'sepet', teslimler: [], satirlar: dolu, kartlar: [], basilan: [], yazici: null };
+      return { tur: 'sepet', teslimler: [], satirlar: dolu, kartlar: [], basilan: [], yazici: null, uyarilar: [] };
     },
     onSuccess: async (s) => { sepeteEklenen.current.clear(); setSonuc(s); setKamera(false); await istemci.invalidateQueries({ queryKey: anahtarlar.hepsi }); },
     onError: (hata) => {
@@ -320,6 +321,7 @@ function Sonucu({ t, s }: { t: T; s: Sonuc }) {
         <p className="tc-stok-not">{s.tur === 'teslim'
           ? `${t.istek.istasyonAd ?? 'İstasyon'} "Teslim al" deyince stok taşınır ve istek kapanır.${s.kartlar.length > 0 ? ` Malzemeyle giden refakat kartı: ${s.kartlar.map((k) => k.etiket).join(', ')}.` : ''}${s.basilan.length > 0 ? ` Açılan kart ${String(REFAKAT_KOPYA_SAYISI)} kopya yazıcıya gönderildi (${s.yazici ?? ''}).` : ''}`
           : `Sepetteki satırlar bu istekle ilişkilendirildi. ${t.istek.istasyonAd ? `Sepeti şu istasyona teslim edin: ${t.istek.istasyonAd}` : 'Sepeti istasyona teslim edin'}; istasyon alınca istek kapanır.`}</p>
+        {s.uyarilar.length > 0 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{s.uyarilar.join(' ')}</p>}
       </div>
     </div>
   );

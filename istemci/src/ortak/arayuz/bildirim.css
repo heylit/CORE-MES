@@ -13,6 +13,7 @@
 }
 .tc-bildirim > .tc-simge { color: var(--c); }
 .tc-bildirim-tamam { --c: var(--run); }
+.tc-bildirim-uyari { --c: var(--hold); }
 .tc-bildirim-hata { --c: var(--stop); }
 .tc-bildirim-mesaj { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
 .tc-bildirim-kapat {

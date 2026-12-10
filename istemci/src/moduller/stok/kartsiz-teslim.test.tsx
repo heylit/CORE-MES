@@ -80,3 +80,32 @@ describe('Kartsız teslim (3337-2 a)', () => {
     expect(screen.queryByRole('button', { name: 'Refakat kartına dönüştür' })).toBeNull();
   });
 });
+
+// 4348 A1: kartsız gönderimde açılan kartın lotu emrin reçetesinde yoksa pencere uyarıyı gösterir; "Yine de aç" onayla açar ve gönderimi yineler.
+describe('Kartsız teslim: reçete dışı lot (4348 A1)', () => {
+  it('uyarı pencerede çıkar; "Yine de aç" kartı onayla açar, gönderim kartla yinelenir', async () => {
+    let gonderim = 0;
+    let acilis = 0;
+    const istekler = sunucuKur(DEPO, {
+      'POST /stok/teslimler/gonder': () => {
+        gonderim += 1;
+        return gonderim === 1
+          ? json(400, { kod: 'DOGRULAMA', mesaj: 'Lot etiketiyle emre teslim edilmez.', alan: 'refakatPartisiId', ayrinti: { kartsiz: { uretimEmriId: 1, partiId: 40, malzemeId: 901 } } })
+          : json(200, { teslim: { id: 9 } });
+      },
+      'POST /stok/refakat-partileri/ac': () => {
+        acilis += 1;
+        return acilis === 1 ? json(409, { kod: 'CAKISMA', mesaj: 'Deneme sac emir UE-000001 reçetesinde yok. Yanlış lot olabilir.', ayrinti: { receteDisi: true } }) : json(200, { refakat: { id: 12, etiket: 'ORN-UE-1-P1' } });
+      },
+    });
+    ciz();
+    fireEvent.click(screen.getByRole('button', { name: 'Gönder' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Refakat kartına dönüştür' }));
+    const p = await screen.findByRole('dialog', { name: 'Refakat kartıyla gider' });
+    expect((await within(p).findByRole('alert')).textContent).toMatch(/reçetesinde yok\. Yanlış lot olabilir\.$/);
+    expect(istekler.filter((i) => i.yol === '/stok/teslimler/gonder')).toHaveLength(1);
+    fireEvent.click(within(p).getByRole('button', { name: 'Yine de aç' }));
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/teslimler/gonder')).toHaveLength(2));
+    expect(istekler.filter((i) => i.yol === '/stok/refakat-partileri/ac').map((i) => i.govde)).toEqual([{ uretimEmriId: 1, partiId: 40 }, { uretimEmriId: 1, partiId: 40, receteDisiOnay: true }]);
+  });
+});

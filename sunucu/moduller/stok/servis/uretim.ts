@@ -37,7 +37,7 @@ import { adimParcasi } from './dis-akis.ts';
 import { elleKanalindaMi, elleMalzemeYokGec } from '../../uretim-emirleri/disari.ts';
 import { uretimGirisi } from './giris.ts';
 import { belgeNo, uretimPartisi, korumali, bakiyeDegistir, siraliKilitle, kilitliEksik, kilitliOlan, hareket, teslimYaz, sktBugun } from './ortak.ts';
-import { kartAdedi, refakatPartileriCevir, refakatKartlariniBirlestir } from './refakat.ts';
+import { kartAdedi, receteDenetimi, receteDisiIzi, refakatPartileriCevir, refakatKartlariniBirlestir } from './refakat.ts';
 import {
   kalaniAc, depodakiMiktar, kapsamOku, kapsamdakiIstasyonlar, istasyonKonumuBul, yerCoz, istasyonKodlari, teslimOku, istenebilirKart, banaGelen, serbestDenetle, kisiKoduCoz, birakmaItirazSuresi,
 } from './teslim.ts';
@@ -536,11 +536,17 @@ export async function emreKartiSagla(db: Db, kisiId: number, t: { uretimEmriId: 
   if (tur === null) return null;
   const acik = tur === 'lot' ? await sorgular.acikRefakatPartisi(db, t.uretimEmriId, t.partiId!) : await sorgular.acikIstisnaKarti(db, t.uretimEmriId, t.malzemeId);
   if (acik) return null;
+  // 4348 A1: reçete dışı malzemede Durdurur'da teslim reddedilir (işlem geri döner); Uyarır'da kart açılır, uyarı gönderene döner ve iz yazılır.
+  const malzemeId = tur === 'lot' ? lot!.malzemeId : t.malzemeId;
+  const recete = await receteDenetimi(db, t.uretimEmriId, malzemeId);
+  if (recete !== null && recete.kip === 'durdur') throw dogrulama(`${recete.metin} Ayar Durdurur: kart açılmaz, teslim yapılmadı.`, 'malzemeId');
   const adet = await kartAdedi(db, t.uretimEmriId, t.malzemeId, null);
-  const id = tur === 'lot' ? await sorgular.refakatPartisiAc(db, { uretimEmriId: t.uretimEmriId, malzemeId: lot!.malzemeId, partiId: t.partiId!, kisiId, adet })
+  const id = tur === 'lot' ? await sorgular.refakatPartisiAc(db, { uretimEmriId: t.uretimEmriId, malzemeId, partiId: t.partiId!, kisiId, adet })
     : await sorgular.istisnaKartiAc(db, { uretimEmriId: t.uretimEmriId, malzemeId: t.malzemeId, kisiId, adet });
   const kart = id === null ? null : await sorgular.refakatPartisiBul(db, id);
-  return kart === null ? null : { id: kart.id, etiket: refakatEtiketi(emir?.emirNo ?? null, kart.uretimEmriId, kart.sira) };
+  if (kart === null) return null;
+  if (recete !== null) await receteDisiIzi(db, kisiId, { yol: 'teslim', uretimEmriId: t.uretimEmriId, malzemeId, partiId: t.partiId, refakatPartisiId: kart.id, metin: recete.metin });
+  return { id: kart.id, etiket: refakatEtiketi(emir?.emirNo ?? null, kart.uretimEmriId, kart.sira), ...(recete === null ? {} : { uyari: recete.metin }) };
 }
 // Kartı açmayan alma yolları (okutarak al, istasyon isteğini kabul): kart gerekiyor ve emir + lot için açık kart yoksa ileti döner; kart açılmaz (depo işi).
 export async function kartsizAlmaEngeli(db: Db, t: { uretimEmriId: number | null; partiId: number | null; statuId: number | null; malzemeId: number }): Promise<string | null> {
@@ -912,9 +918,13 @@ async function girisKarti(db: Db, y: UretimYazimi, paylar: ReadonlyMap<number | 
   let id = Number(deger);
   if (tur === 'l') {
     const lot = (await sorgular.partiBul(db, id))!;
-    id = (await sorgular.acikRefakatPartisi(db, y.uretimEmriId, lot.id))?.id
+    const acik = (await sorgular.acikRefakatPartisi(db, y.uretimEmriId, lot.id))?.id ?? null;
+    id = acik
       ?? await sorgular.refakatPartisiAc(db, { uretimEmriId: y.uretimEmriId, malzemeId: lot.malzemeId, partiId: lot.id, kisiId: y.kisiId, adet: await kartAdedi(db, y.uretimEmriId, lot.malzemeId, null) })
       ?? (await sorgular.acikRefakatPartisi(db, y.uretimEmriId, lot.id))!.id;
+    // 4348 A1: sayımda açılan kart reçete dışıysa yalnız iz yazılır; Durdurur'da bile sayım durmaz (malzeme zaten istasyonda harcandı, üretim kaydı kaybolmasın).
+    const recete = acik === null ? await receteDenetimi(db, y.uretimEmriId, lot.malzemeId) : null;
+    if (recete !== null) await receteDisiIzi(db, y.kisiId, { yol: 'sayim', uretimEmriId: y.uretimEmriId, malzemeId: lot.malzemeId, partiId: lot.id, refakatPartisiId: id, metin: recete.metin });
   }
   if (kendi === null) return { id, not: null };
   const [eski, yeni] = await refakatPartileriCevir(db, [(await sorgular.refakatPartisiBul(db, kendi.id))!, (await sorgular.refakatPartisiBul(db, id))!]);

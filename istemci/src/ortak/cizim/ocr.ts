@@ -1,8 +1,9 @@
 import { bekle, tesseract } from './kitaplik.ts';
-import { bolgeCarpanlari, bolgeYonu, capIsaretiMi, olcuOnerileri, kelimeAyikla, yonOnceligi, type BolgeYonu, ocrDuzelt, otsu, satirBirlestir, satirlaDegistir, yaziMaskele, yenidenOkumaBolgesi, yenidenOkunacaklar, type MetinOgesi } from './okuma.ts';
+import { bolgeCarpanlari, bolgeYonu, capIsaretiMi, olcuOnerileri, kelimeAyikla, yonOnceligi, type BolgeYonu, ocrDuzelt, otsu, satirBirlestir, tabloBul, satirlaDegistir, yaziMaskele, yenidenOkumaBolgesi, yenidenOkunacaklar, type MetinOgesi } from './okuma.ts';
 import { glifleOku } from './glif.ts';
 import { pdfAltYollar, pdfBolge, type PdfBelgesi } from './pdf.ts';
 import { donukKutuGeri, saatYonunde, yiginBolmesi, type Kutu } from './yigin.ts';
+import { gdtCerceveleri, gdtDatum, gdtSembolu, gdtTolerans } from './gdt.ts';
 
 // Çevrimdışı OCR (ocr.ts): metni çizgiye dönüştürülmüş ya da taranmış resimler için. Tesseract eski Arkon'un dosyasıdır (kitaplik.ts).
 
@@ -61,7 +62,9 @@ async function hazirla(img0: ImageData, rot: boolean, box?: readonly number[] | 
 }
 
 // yon: bölge okumasında bölgenin şekli; çakışan iki geçişten o yöndeki okuma kalır (dar uzun bölgede dikey yazı).
-export interface OcrSecenegi { box?: readonly number[] | null; rotate?: boolean; yon?: BolgeYonu; onProgress?: ((p: number) => void) | null }
+// enAzGuven: harf içermeyen sözcüğün en az güveni (varsayılan 50); tek harfli datum hücresinde OCR harfi düşük güvenle okur, doğrulama
+// hücrenin kendi kuralındadır (gdtDatum).
+export interface OcrSecenegi { box?: readonly number[] | null; rotate?: boolean; yon?: BolgeYonu; enAzGuven?: number; onProgress?: ((p: number) => void) | null }
 
 // Sayfa görüntüsünden yazı okunur; öğeler pdf metin katmanıyla aynı biçimdedir. Büyük sayfa karo karo okunur: arayüz donmaz, ilerleme görünür.
 export async function ocrGoruntu(img: ImageData, opt: OcrSecenegi = {}): Promise<OcrOgesi[]> {
@@ -95,7 +98,7 @@ export async function ocrGoruntu(img: ImageData, opt: OcrSecenegi = {}): Promise
             if ((md && f.x1 - f.x0 >= md * 1.24 && /^[2@0OQ%¢øoD]/.test(t0)) || capIsaretiMi(P.bin, P.ow, P.oh, f.x0, f.y0, f.x1, f.y1)) { t0 = 'Ø' + t0.slice(1); conf = Math.max(conf, 72); }
           }
         }
-        const txt = ocrDuzelt(t0); if (!txt || (conf < 50 && !/\d/.test(txt))) continue;
+        const txt = ocrDuzelt(t0); if (!txt || (conf < (opt.enAzGuven ?? 50) && !/\d/.test(txt))) continue;
         const k = 1 / P.S;
         items.push(!rot
           ? { s: txt, x: P.bx + l * k, y: P.by + (tp + hh) * k, h: hh / 0.72 * k, a: 0, w: ww * k, conf, font: 'ocr' }
@@ -120,7 +123,7 @@ export async function ocrPdfSayfasi(pdf: PdfBelgesi | null, n: number, P: OcrSay
     let img = opt.img; if (!img) return [];
     if (mask) { img = new ImageData(new Uint8ClampedArray(img.data), img.width, img.height); yaziMaskele(img, mask, 0, 0, 1); }
     const ilk = await ocrGoruntu(img, { onProgress: opt.onProgress ?? null });
-    return pdf ? glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, ilk, 2)) : ilk;
+    return pdf ? gdtOku(pdf, n, P, await glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, ilk, 2))) : ilk;
   }
   const T = Math.round(1500 / f), ov = Math.round(T * 0.12), tiles: [number, number, number, number][] = [];
   for (let y = 0; y < P.h; y += T - ov) for (let x = 0; x < P.w; x += T - ov) tiles.push([x, y, Math.min(T, P.w - x), Math.min(T, P.h - y)]);
@@ -140,7 +143,7 @@ export async function ocrPdfSayfasi(pdf: PdfBelgesi | null, n: number, P: OcrSay
     const it = await ocrGoruntu(R.img, { onProgress: ilerleme ? (p) => ilerleme((t + p) / work.length) : null });
     for (const o of it) { o.x = b[0] + o.x / f; o.y = b[1] + o.y / f; o.w /= f; o.h /= f; all.push(o); }
   }
-  return glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, kelimeAyikla(all), Math.min(4, f * 2)));
+  return gdtOku(pdf, n, P, await glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, kelimeAyikla(all), Math.min(4, f * 2))));
 }
 
 // 4346: eğriye çevrilmiş yazıda sözcükler harf şekillerinden yeniden okunur (glif.ts). Çizim komutları alınamazsa OCR okuması kalır.
@@ -173,7 +176,7 @@ export async function ocrBolge(pdf: PdfBelgesi, n: number, P: OcrSayfasi, box: r
   const yigin = enC ? await yiginOku(pdf, n, P, box, enC, yon, en, oku) : null;
   if (yigin) en = yigin.ogeler;
   // Ayrı okunan istif sözcükleri ± yeniden okumasına girmez: "+0.1" ile "-0.05" tek satır sanılıp "-0.05 ±0.1" olurdu.
-  return glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, en, 2, oku, yigin?.istif));
+  return gdtOku(pdf, n, P, await glifDuzelt(pdf, n, P, await yenidenOku(pdf, n, P, en, 2, oku, yigin?.istif)), oku, box);
 }
 
 // 4346 D3b: bölgede istifli tolerans varsa ölçü sayısı, üst ve alt sapma ayrı kırpılıp ayrı okunur (her birinde harf
@@ -212,6 +215,65 @@ async function yiginOku(pdf: PdfBelgesi, n: number, P: OcrSayfasi, box: readonly
   // Eşitlikte ayrı okuma alınır: kırpılmış parçalar bütün bölgeden temiz okunur (bölge okuması "20" ile karışık sapmayı da istif sayabiliyor).
   const istif = (l: OcrOgesi[]) => olcuOnerileri(l, 'm', { w: P.w, h: P.h, ink: P.ink, ocr: true, region: true }).filter((p) => p.tol && p.raw.includes('/')).length;
   return istif(aday) > 0 && istif(aday) >= istif(ilk) ? { ogeler: aday, istif: new Set(yeni) } : null;
+}
+
+// 4346 D4: geometrik tolerans çerçevesi hücre hücre okunur. Çerçeve sayfa mürekkebinden (tablo içindekiler hariç), sembol hücrenin
+// şeklinden (gdtSembolu), tolerans ve her datum hücresi ayrı kırpılıp okunur. Sembol tanınmaz ya da bir hücre okunamazsa o çerçevenin OCR
+// okuması kalır. Okunan çerçeve tek yazı olur ("⌖ Ø0.05 A B"); çerçevenin içindeki OCR sözcükleri düşer. alan: bölge okumasında [x, y, w, h].
+export async function gdtOku(pdf: PdfBelgesi, n: number, P: OcrSayfasi, ogeler: OcrOgesi[], oku: typeof ocrGoruntu = ocrGoruntu,
+  alan?: readonly number[]): Promise<OcrOgesi[]> {
+  const ink = P.ink;
+  if (!ink) return ogeler;
+  const tablolar = tabloBul(ink, P.w, P.h);
+  const cerceveler = gdtCerceveleri(ink, P.w, P.h, alan ? [alan[0]!, alan[1]!, alan[0]! + alan[2]!, alan[1]! + alan[3]!] : undefined)
+    // Tablo içindeki satır (antet, liste) çerçeve sayılmaz; tablo bulucu tek çerçeveyi de (iki kenar ve iç çizgi) tablo sanabildiğinden
+    // yalnız çerçeveden belirgin büyük tablo dışlar.
+    .filter((c) => !tablolar.some((t) => c.x0 >= t.x0 - 2 && c.x1 <= t.x1 + 2 && c.y0 >= t.y0 - 2 && c.y1 <= t.y1 + 2 && t.y1 - t.y0 > 1.6 * (c.y1 - c.y0))).slice(0, 30);
+  let out = ogeler;
+  for (const c of cerceveler) {
+    const g = c.y1 - c.y0, pay = Math.max(2, Math.round(g * 0.12));
+    const hucre = (i: number) => [c.hucreler[i]![0] + pay, c.y0 + pay, c.hucreler[i]![1] - c.hucreler[i]![0] - 2 * pay, g - 2 * pay].map(Math.round) as Kutu;
+    const [sx, sy, sw, sh] = hucre(0), bin = new Uint8Array(Math.max(0, sw * sh));
+    for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) bin[y * sw + x] = ink[(sy + y) * P.w + sx + x]!;
+    const sembol = gdtSembolu(bin, sw, sh);
+    if (!sembol) continue;
+    // Tolerans hücresi tek başına kırpılıp okunur (yazı çerçeve yüksekliğinin yarısı; harf yüksekliği ~35 piksel olacak çarpan, okunmazsa
+    // iki katı). Tek harfli datum hücresini OCR tek başına okuyamıyor: datumlar tolerans hücresinden çerçeve sonuna kadar birlikte okunur,
+    // her harf ortası hangi hücreye düşüyorsa onundur (ayraç "|" atılır).
+    const k0 = Math.max(0.5, Math.min(6, 35 / Math.max(1, g * 0.5))), carpanlar = [...new Set([k0, k0 * 2].map((x) => Math.min(8, Math.round(x * 4) / 4)))];
+    const okuKutu = async (b: readonly number[], k: number) => {
+      const R = await pdfBolge(pdf, n, P.scale, b, k);
+      return (await oku(R.img, { rotate: false, enAzGuven: 0 })).filter((q) => Math.abs(q.a) < 0.05)
+        .map((q) => ({ s: q.s, conf: q.conf, x: b[0]! + q.x / R.f, w: q.w / R.f })).sort((p, q) => p.x - q.x);
+    };
+    let tol: string | null = null, guven = 100;
+    for (const k of carpanlar) {
+      const it = await okuKutu(hucre(1), k);
+      tol = gdtTolerans(it.map((q) => q.s).join(''));
+      if (tol) { guven = Math.min(guven, ...it.map((q) => q.conf)); break; }
+    }
+    if (!tol) continue;
+    const yazilar = [tol];
+    if (c.hucreler.length > 2) {
+      const span = [c.hucreler[1]![0] + pay, c.y0 + pay, c.x1 - c.hucreler[1]![0] - 2 * pay, g - 2 * pay];
+      for (const k of carpanlar) {
+        const it = await okuKutu(span, k);
+        // OCR ayraç üstünden iki datumu tek sözcük okuyabilir ("A|B"): harfler sözcük kutusunda eşit aralıklı sayılıp ortası hangi hücreye
+        // düşüyorsa ona verilir.
+        const harfler = it.flatMap((q) => [...q.s].map((ch, j, l) => ({ ch, x: q.x + q.w * (j + 0.5) / l.length })));
+        const datum = c.hucreler.slice(2).map(([h0, h1]) => gdtDatum(harfler.filter((h) => h.x >= h0 && h.x < h1).map((h) => h.ch).join('')));
+        if (datum.every(Boolean)) {
+          yazilar.push(...(datum as string[]));
+          guven = Math.min(guven, ...it.filter((q) => q.x + q.w > c.hucreler[2]![0]).map((q) => q.conf));
+          break;
+        }
+      }
+    }
+    if (yazilar.length !== c.hucreler.length - 1) continue;
+    const icinde = (o: OcrOgesi) => { const cx = o.x + (Math.abs(o.a) < 0.05 ? o.w / 2 : -o.h * 0.35), cy = o.y - (Math.abs(o.a) < 0.05 ? o.h * 0.35 : o.w / 2); return cx >= c.x0 && cx <= c.x1 && cy >= c.y0 && cy <= c.y1; };
+    out = [...out.filter((o) => !icinde(o)), { s: [sembol, ...yazilar].join(' '), x: c.x0 + pay, y: c.y1 - g * 0.25, h: (g * 0.5) / 0.72, a: 0, w: c.x1 - c.x0 - 2 * pay, conf: guven, font: 'cerceve' }];
+  }
+  return out;
 }
 
 // 4342: ± okunamayan yazının bölgesi iki kat çözünürlükte yeniden çizilip okunur; satır ± ölçü çıkarsa ilk okumanın sözcüklerinin yerine geçer.

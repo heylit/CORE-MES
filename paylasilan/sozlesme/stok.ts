@@ -1165,6 +1165,8 @@ export const refakatPartisiAcGovdesi = z.object({
   uretimEmriId: kimlik, lotKodu: z.string().trim().min(1).max(120).optional(), sepetSatirId: buyukKimlik.optional(), partiId: kimlik.optional(),
   // 3337-3 a: depocunun düzelttiği kart adedi; verilmezse sunucu önerir (lot miktarı ve emrin kalanı).
   adet: z.number().int().positive().max(1_000_000).optional(),
+  // 4348 A1: lot emrin reçetesinde yoksa (Uyarır ayarında) ilk istek 409 `receteDisi` döner; kullanıcı "Yine de aç" deyince bu alanla yinelenir.
+  receteDisiOnay: z.literal(true).optional(),
 }).refine((g) => [g.lotKodu, g.sepetSatirId, g.partiId].filter((x) => x !== undefined).length === 1, { message: 'Lotu okutun ya da sepetteki lot satırını seçin.', path: ['lotKodu'] });
 // 3337: kartsız emre gönderimin hata ayrıntısı (DOGRULAMA, alan refakatPartisiId).
 export const kartsizTeslimAyrintisi = z.object({ kartsiz: z.object({ uretimEmriId: z.number().int(), partiId: z.number().int(), malzemeId: z.number().int() }) });
@@ -1198,7 +1200,8 @@ export const OKUTULAN_KOD_EN_FAZLA = 300;
 // bağlanır, kalan bekler; hepsi bağlanınca kart o lotu alır ya da emrin aynı lotlu kartına birleşir.
 export const refakatLotaBaglaGovdesi = z.object({ kod: z.string().trim().min(1).max(OKUTULAN_KOD_EN_FAZLA), surum: surumSemasi });
 export type RefakatLotaBaglaGovdesi = z.input<typeof refakatLotaBaglaGovdesi>;
-export const refakatLotaBaglaCevabi = z.object({ refakat: refakatPartisi, baglanan: ondalikMetinSemasi, bekleyen: ondalikMetinSemasi });
+// 4348 A1: `uyari` bağlanan lot kartın emrinin reçetesinde yoksa (Uyarır ayarında) döner; bağlama yapılmıştır.
+export const refakatLotaBaglaCevabi = z.object({ refakat: refakatPartisi, baglanan: ondalikMetinSemasi, bekleyen: ondalikMetinSemasi, uyari: z.string().optional() });
 export type RefakatLotaBaglaCevabi = z.output<typeof refakatLotaBaglaCevabi>;
 // Kartın satırları (Soru 128): kartın malzemesi rota boyunca nerede. Hammadde satırı kartla verilen lotun bakiyesi, adım satırı kartın
 // üretim partisinin bakiyesi (statü adımı söyler). miktar konumdaki bakiye; yolda, oradan gönderilmiş ama alınmamış kısım.
@@ -1343,7 +1346,8 @@ export const malzemeIstekleriCevabi = listeCevapSemasi(malzemeIstegi);
 export type MalzemeIstekleriCevabi = z.output<typeof malzemeIstekleriCevabi>;
 // Depo isteği teslim ederken emre giden malzemenin kartı açıldıysa `acilanKartlar` taşır.
 // 2931 a, 2944: bu istekle açılan refakat kartları (yalnız kimlik ve etiket); kâğıt Etiket Merkezi'nden basılır. Yoksa alan gelmez.
-export const acilanKart = z.object({ id: z.number().int(), etiket: z.string() }).strict();
+// 4348 A1: `uyari` kart reçete dışı lotla açıldıysa (Uyarır ayarında) gönderene söylenen metindir.
+export const acilanKart = z.object({ id: z.number().int(), etiket: z.string(), uyari: z.string().optional() }).strict();
 export type AcilanKart = z.output<typeof acilanKart>;
 export const malzemeIstegiCevabi = z.object({ istek: malzemeIstegi, acilanKartlar: z.array(acilanKart).optional() });
 export type MalzemeIstegiCevabi = z.output<typeof malzemeIstegiCevabi>;
