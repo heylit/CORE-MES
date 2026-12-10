@@ -944,7 +944,7 @@ export type IsEmriAlanlari = {
   istasyonId: number | null; ayarSuresiDk: string | null; birimSureDk: string | null; terminGun: number | null;
   bagimlilik: string; devirAdedi: number | null; firePayiYuzde: string; makineKullanimi: string; enKucukParca: number | null;
   yenidenAyar: boolean; talimatSurumu: number | null; kontrolTuru?: string; muayeneSuresiSaat?: string | number | null; cevrimdeParca?: number;
-  kontrolDisi?: boolean;
+  kontrolDisi?: boolean; beklemeDk?: string | number | null;
 };
 
 // Ondalık sütun metin gelir ("30.00" ile "30" aynıdır); karşılaştırma sayıyla, gösterim kullanıcının yazdığı biçime yakın yapılır.
@@ -971,6 +971,7 @@ export function isEmriFarki(eski: IsEmriAlanlari, yeni: IsEmriAlanlari): string 
   if ((eski.cevrimdeParca ?? 1) !== (yeni.cevrimdeParca ?? 1)) fark.push(`çevrimde parça ${String(eski.cevrimdeParca ?? 1)} → ${String(yeni.cevrimdeParca ?? 1)}`);
   alan('fason kontrolü', (eski.kontrolTuru ?? 'gkk') !== (yeni.kontrolTuru ?? 'gkk') || !sayiAyni(eski.muayeneSuresiSaat == null ? null : String(eski.muayeneSuresiSaat), yeni.muayeneSuresiSaat == null ? null : String(yeni.muayeneSuresiSaat)));
   alan('dış kontrol', (eski.kontrolDisi ?? false) !== (yeni.kontrolDisi ?? false));
+  sure('bekleme', eski.beklemeDk == null ? null : String(eski.beklemeDk), yeni.beklemeDk == null ? null : String(yeni.beklemeDk));
   return fark.length === 0 ? null : `OP ${yeni.opNo} güncellendi (${fark.join('; ')})`;
 }
 
@@ -1510,6 +1511,32 @@ export function fasonBeklemesi(
 ): number {
   return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false });
 }
+// 4366 a: motora giden fason beklemesi. Rota adımının adımdan sonraki beklemesini motor kendisi kurar (bekleme işlemi; bitmiş adımda kalanı
+// emir diliminden, opBekleme): burada sayılmaz, iki kez beklenmez. Ek adımın (rework, tamir, ek) beklemesini motor bilmez, sayılır.
+export function motorFasonBeklemesi(
+  emrinIsEmirleri: readonly BeklemeAdimi[], sira: number,
+  tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null = () => null, simdi?: number,
+  siparisGelisi: (x: { id?: number; sira: number }) => number | null = () => null,
+  varsayilanGun: number = FASON_VARSAYILAN_GUN,
+): number {
+  return beklemeHesabi(emrinIsEmirleri, sira, { tahmin, simdi, siparisGelisi, varsayilanGun, yalnizMuayene: false, motorda: true });
+}
+// 4366 a: adımdan sonraki bekleme (gün): bitmemiş adımda tamamı; bitmiş adımda bitişinden bu yana geçen düşülür (0'ın altına inmez),
+// bitişi bilinmeyen bitmiş adım beklemez. simdi verilmezse düşülmez.
+export function adimBeklemesiGun(x: Pick<BeklemeAdimi, 'beklemeDk' | 'durum' | 'bitis'>, simdi?: number): number {
+  const dk = x.beklemeDk == null ? 0 : Number(x.beklemeDk);
+  if (!(Number.isFinite(dk) && dk > 0)) return 0;
+  const gun = dk / (24 * 60);
+  if (x.durum !== 'tamam') return gun;
+  if (!x.bitis) return 0;
+  return simdi === undefined ? gun : Math.max(0, gun - (simdi - Date.parse(x.bitis)) / GUN_MS);
+}
+// 4366 a: bitmiş adımın kalan beklemesi (saat); motor girdisi (emir dilimi, opBekleme). Kalmadıysa null.
+export function beklemeKalaniSaat(x: Pick<BeklemeAdimi, 'beklemeDk' | 'durum' | 'bitis'>, simdi: number): number | null {
+  if (x.durum !== 'tamam') return null;
+  const gun = adimBeklemesiGun(x, simdi);
+  return gun > 0 ? gun * 24 : null;
+}
 
 // 4298, 4362: bitmemiş dış kontrol adımının bekleme başlangıcından bu yana geçen gün: adım başladıysa başlamasından, öncüllerinin hepsi
 // bittiyse son bitişten; başlamamışsa null. Plan bekleme hesabı ve motora giden emir dilimi (opYer gecenGun) aynı kuralı kullanır.
@@ -1531,13 +1558,18 @@ export function muayeneBeklemesi(emrinIsEmirleri: readonly BeklemeAdimi[], sira:
 type BeklemeAdimi = {
   id?: number; sira: number; fasonFirmaId: number | null; fasonFirmasiz?: boolean; terminGun: number | null; durum: string; baslama?: string | null; tur?: string;
   ekAciklama?: string | null; onculler?: readonly { id: number }[] | null; ayarSuresiDk?: string | null; kontrolDisi?: boolean; bitis?: string | null;
+  beklemeDk?: string | null;
 };
 function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o: {
   tahmin: (x: { sira: number; fasonFirmaId: number }) => number | null; simdi: number | undefined;
-  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean;
+  siparisGelisi: (x: { id?: number; sira: number }) => number | null; varsayilanGun: number; yalnizMuayene: boolean; motorda?: boolean;
 }): number {
   const { tahmin, simdi, siparisGelisi, varsayilanGun } = o;
-  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => {
+  // 4366 a: öncülün adımdan sonraki beklemesi onun ardında beklenir. Muayene payında ve motorun kendi kurduğu (rota adımı) beklemede yok.
+  const sonra = (x: BeklemeAdimi): number =>
+    o.yalnizMuayene || (o.motorda === true && (x.tur === undefined || x.tur === 'rota')) ? 0 : adimBeklemesiGun(x, simdi);
+  const bekleme = (a: Pick<BeklemeAdimi, 'sira' | 'onculler'>): number => Math.max(0, ...adetOnculleri(emrinIsEmirleri, a).map((x) => sonra(x) + oncul(x)));
+  const oncul = (x: BeklemeAdimi): number => {
     // Otomatik GKK plana girmez (süresiz, kaynaksız): fasonun beklemesi arkasındaki adıma geçer.
     if (x.tur !== undefined && otomatikGkkMi({ tur: x.tur, ekAciklama: x.ekAciklama ?? null })) return bekleme(x);
     // 4194 a: kaynağında muayene de plana girmez (kapasite aranmaz): fason dönüşünden sonra muayene süresi kadar beklenir; süre boşsa
@@ -1563,7 +1595,7 @@ function beklemeHesabi(emrinIsEmirleri: readonly BeklemeAdimi[], sira: number, o
     const sure = x.terminGun ?? (x.fasonFirmaId === null ? null : tahmin({ sira: x.sira, fasonFirmaId: x.fasonFirmaId })) ?? varsayilanGun;
     const gecen = simdi !== undefined && x.baslama ? Math.max(0, (simdi - Date.parse(x.baslama)) / GUN_MS) : 0;
     return Math.max(0, sure - gecen) + bekleme(x);
-  }));
+  };
   return bekleme(emrinIsEmirleri.find((x) => x.sira === sira) ?? { sira });
 }
 

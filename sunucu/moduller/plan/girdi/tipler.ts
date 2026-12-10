@@ -65,6 +65,10 @@ export interface MotorRotaAdimi {
   fai?: boolean;
   program?: boolean;
   fasonIzin?: boolean;
+  // 4366 a: tezgâhın bir çevrimde işlediği parça (rotada çevrimde parça > 1); motor süreyi çevrim başına sayar.
+  cevrimde?: number;
+  // 4366 a: adımdan sonraki bekleme (saat; rota beklemeDk / 60); motor ardına bekleme işlemi kurar.
+  bekleme?: number;
 }
 
 export interface MotorUrunu {
@@ -134,6 +138,8 @@ export interface MotorFasoncusu {
   sapmaGun?: number;
   // 4362: dış kontrol hattı (satın alınmaz; maliyet ve fason listelerinde sayılmaz)
   disKontrol?: true;
+  // 4366 a: adım sonrası bekleme hattı (satın alınmaz)
+  satinAlinmaz?: true;
 }
 
 export interface MotorDevamsizligi { personel: MotorKimligi; gun: string; sunucu?: true }
@@ -177,7 +183,7 @@ export interface AlanKaynagi {
   // Verinin sahibi modül (klasör adı); sayfa alanında 'plan'. elle alanda önerilen sahiptir: kesin sahip 1719'un sahiplik sorusuyla belli olur.
   sahip: string;
   // Yeni yolu kuran kart (1683 b planı).
-  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362;
+  kart: 1716 | 1717 | 1718 | 1719 | 1720 | 1786 | 3199 | 3330 | 3383 | 4362 | 4366;
 }
 
 // Üst düzey alanların kaynak tablosu; satisfies her MotorVerisi alanının yazılmasını zorlar (TASARIM.md 3).
@@ -262,6 +268,8 @@ export const ROTA_ADIMI_ALANLARI = {
   fai: { kaynak: 'elle', sahip: 'rota', kart: 1719 },
   program: { kaynak: 'elle', sahip: 'rota', kart: 1719 },
   fasonIzin: { kaynak: 'elle', sahip: 'rota', kart: 1719 },
+  cevrimde: { kaynak: 'sunucu', sahip: 'rota', kart: 4366 },
+  bekleme: { kaynak: 'sunucu', sahip: 'rota', kart: 4366 },
 } as const satisfies AlanTablosu<MotorRotaAdimi>;
 
 export const MALZEME_ALANLARI = {
@@ -317,6 +325,7 @@ export const FASONCU_ALANLARI = {
   cikisSaat: { kaynak: 'elle', sahip: 'musteri-tedarikci', kart: 1719 },
   sapmaGun: { kaynak: 'elle', sahip: 'musteri-tedarikci', kart: 1719 },
   disKontrol: { kaynak: 'sunucu', sahip: 'rota', kart: 4362 },
+  satinAlinmaz: { kaynak: 'sunucu', sahip: 'rota', kart: 4366 },
 } as const satisfies AlanTablosu<MotorFasoncusu>;
 
 // Yeni yolun bir dilimi: sahibi modüllerin okumasından (O) ve elle verinin kaynağından (E) MotorVerisi'nin kendi alanlarını kurar. kur saftır

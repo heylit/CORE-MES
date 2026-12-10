@@ -215,6 +215,12 @@ function rrCevir(st) {
       /* 2513 a: hazırlığın (setup) ayarcı isteyen kısmı rotadaki ayar dakikasıdır (engine ayarciBitis); girilmemişse alan yoktur */
       const ayarDk = s.ayarli === false ? null : rrSayi(s.ayarDk);
       if (ayarDk !== null) { if (!o0 || o0.ayarDk !== ayarDk) z.ayarDk = ayarDk; } else if (o0 && 'ayarDk' in o0) z.ayarDk = undefined;
+      /* 4366 a: rotadaki çevrimde parça (3814 a); motor süreyi çevrim başına sayar (engine sureAdedi). Fason adımda tezgâh çevrimi yoktur. */
+      const kCevrim = !sFason && Number.isInteger(+s.cevrimdeParca) && +s.cevrimdeParca > 1 ? +s.cevrimdeParca : null;
+      if (kCevrim !== null) { if (!o0 || o0.cevrimde !== kCevrim) z.cevrimde = kCevrim; } else if (o0 && 'cevrimde' in o0) z.cevrimde = undefined;
+      /* 4366 a: adımdan sonraki bekleme (rota beklemeDk, dakika) motorda saattir; engine compile adımın ardına bekleme işlemi kurar */
+      const bkDk = rrSayi(s.beklemeDk), bkSaat = bkDk !== null && bkDk > 0 ? bkDk / 60 : null;
+      if (bkSaat !== null) { if (!o0 || o0.bekleme !== bkSaat) z.bekleme = bkSaat; } else if (o0 && 'bekleme' in o0) z.bekleme = undefined;
       /* 1952: rotadaki "paralel böl" (Reçete ve Rota split 'bol') motorun bölme işaretidir (engine compile) */
       if (s.split === 'bol') { if (!o0 || !o0.bol) z.bol = true; } else if (o0 && 'bol' in o0) z.bol = undefined;
       if (!o0 || ref.minLot !== s.minLot) { if (+s.minLot > 0 || (o0 && 'minParti' in o0)) z.minParti = +s.minLot; }
@@ -450,13 +456,15 @@ function tmiFasoncular(st, firmalar, D, onceki) {
     const a = eski(String(f.id));
     const y = { id: String(f.id), ad: f.name, kapasite: null, sureGun: sure[f.id] || FASON_VARSAYILAN_GUN, cikisGunleri: gunler.length ? gunler : GUNLER.slice(0, 5), cikisSaat: 16 };
     return a ? Object.assign({}, y, rrKopya(a), { id: y.id, ad: y.ad }) : y;
-  }).concat([fasonBelirsizKaydi(), disKontrolKaydi()]);
+  }).concat([fasonBelirsizKaydi(), disKontrolKaydi(), beklemeKaydi()]);
 }
 /* 3355 a: firması belirlenmemiş fason adımların hattı; ekranlar hattın adını fasoncu listesinden okur. Süresi motor ayarındandır (engine.js
    fasonBelirsizi her derlemede yazar); burada yalnız ad ve kimlik. */
 const fasonBelirsizKaydi = () => ({ id: '~belirsiz', ad: 'Firma belirlenmedi', sureGun: 7 });
 /* 4362: dış kontrol adımlarının hattı (fason gibi gün beklemesi; firması yoktur). Süresi engine.js disKontrolHatti'ndandır. */
 const disKontrolKaydi = () => ({ id: FASON_DIS_KONTROL, ad: FASON_DIS_KONTROL_AD, sureGun: 7, disKontrol: true });
+/* 4366 a: adımdan sonraki beklemelerin hattı (satın alınmaz; süresi işlemin kendisindedir, engine.js FASON_BEKLEME). */
+const beklemeKaydi = () => ({ id: FASON_BEKLEME, ad: FASON_BEKLEME_AD, sureGun: 0, satinAlinmaz: true });
 /* Gerçek an -> planın saat ekseni (başlangıç günü 00:00'dan saat); okunamazsa null. */
 function tmiSaat(D, an) {
   if (an == null) return null; const s = duvarSaati(an); return s == null ? null : parseT(D, s);
@@ -497,13 +505,15 @@ function kolAraligi(kol, adimSayisi) {
    emri durumu (durum.emirler) ya da kayıttaki kopyası: { orders: [{ id, status }], opStatus: { "emir|root|sıra": durum } }. Sıra adımın
    rotadaki yeridir (1'den, seq sırasıyla; iş emirleri rotadan bu sırayla açılır). Bütün adımı biten emir de düşer. */
 function tmiBitenler(emirler, D) {
-  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {} };
+  const y = { siparis: {}, adim: {}, firma: {}, firmaKim: {}, ust: {}, kol: {}, kolDisi: {}, bekleKalan: {} };
   if (!emirler || typeof emirler !== 'object') return y;
   for (const o of emirler.orders || []) if (o && (o.status === 'tamam' || o.status === 'iptal')) y.siparis[String(o.id)] = 1;
   /* 3511: bölünen emrin yeni partisi üst emrine bağlıdır (parentId); üst emrin adımına bildirilen bekleme partiye bu bağla geçer (ustBeklemesiUygula) */
   for (const o of emirler.orders || []) if (o && o.parentId != null && o.parentId !== '') y.ust[String(o.id)] = String(o.parentId);
   const durum = emirler.opStatus || {};
   const yer = emirler.opYer || {};
+  /* 4366 a: bitmiş adımın adımdan sonraki beklemesinden kalan (saat; sunucu emir diliminden, opBekleme): motor ardılı bu kadar bekletir */
+  const bekleKalan = emirler.opBekleme || {};
   const urun = Object.fromEntries(((D && D.urunler) || []).map(u => [u.id, u]));
   /* 3512: kolun işlemediği adım plana girmez ama bitmiş de değildir: st.kolDisi'nde durur (1: sahibi daha yapmadı, 2: sahibi bitirdi ya da
      kapandı; malzemesi o zaman tüketilmiştir). Adımın sahibi, o yeri kendi işleyen en yakın üst emirdir (kolun kolunda bir üstü atlar). */
@@ -521,6 +531,7 @@ function tmiBitenler(emirler, D) {
     if (biten.length + disinda.length === rota.length) y.siparis[s.id] = 1;
     else {
       for (const a of biten) y.adim[`${s.id}.${a.k}`] = 1;
+      if (!s.dugum && !kolda) rota.forEach((a, i) => { const h = +bekleKalan[`${s.id}|root|${i + 1}`]; if (h > 0 && y.adim[`${s.id}.${a.k}`]) y.bekleKalan[`${s.id}.${a.k}`] = h; });
       if (kolda) {
         const n = +kollar[s.id].n, m = +kollar[s.id].m;
         /* kol üst emrine ayrıldığı ve katıldığı adımla bağlanır (kancalar.js kolBagiUygula) */
@@ -557,6 +568,7 @@ function bitenUygula(st, b) {
   /* 1473 a: biten adımın malzemesi tüketilmiştir; siparişi verilmemiş eksik onsuz yeniden yazılır */
   const kolVar = !!b.kolDisi && Object.keys(b.kolDisi).length > 0;
   if (Object.keys(b.adim).length) st.bitti = Object.assign({}, st.bitti || {}, b.adim);
+  if (b.bekleKalan && Object.keys(b.bekleKalan).length) st.bekleKalan = Object.assign({}, st.bekleKalan || {}, b.bekleKalan);
   if (kolVar) { st.kol = b.kol; st.kolDisi = b.kolDisi; }
   if (Object.keys(b.adim).length || kolVar) tmEksikYaz(st);
   if (b.ust && st.adimBekle && Object.keys(b.ust).length) ustBeklemesiUygula(st, b);

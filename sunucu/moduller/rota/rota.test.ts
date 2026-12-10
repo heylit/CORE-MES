@@ -2859,5 +2859,11 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     const k4 = await kaydet(b, ab.revizyon.surum, ab.adimlar.map((x, i) => ({ ...govdeye(x), ...(i === 1 ? { beklemeDk: 120 } : {}) })));
     assert.equal(k4.statusCode, 200, k4.body);
     assert.deepEqual((await ayrinti(b)).adimlar.map((a) => (a.beklemeDk === null ? null : Number(a.beklemeDk))), [null, 120]);
+    // 4366 D2b: emre kopya beklemeyi iş emri adımına taşır (plan oradan okur); emirdeki kısıt rotadakiyle aynıdır.
+    const e = await tamam<{ uretimEmriId: number }>(c.planlama, 'POST', `/rota/revizyonlar/${id}/emre-kopyala`, { projeId: denemeProjeId, adet: 10, teslim: null, taslak: true });
+    const isler = await vt().tx((db) => db.sorgu<{ b: string | null }>(
+      'SELECT bekleme_dk::text AS b FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.uretimEmriId]));
+    assert.deepEqual(isler.map((x) => (x.b === null ? null : Number(x.b))), [null, 4.5]);
+    await assert.rejects(vt().tx((db) => db.sorgu('UPDATE uretim_emirleri_is_emri SET bekleme_dk = 0 WHERE uretim_emri_id = $1', [e.uretimEmriId])), /uretim_emirleri_is_emri_bekleme/);
   });
 });

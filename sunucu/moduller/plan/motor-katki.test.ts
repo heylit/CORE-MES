@@ -56,5 +56,9 @@ describe('1379 a: B motoru katkı payı bütün adımlarla', () => {
     const ozel = { ...DK, fasoncular: [...(DK.fasoncular as Nesne[]), { id: '~E1|20', disKontrol: true }] };
     assert.equal(motor.agKatki(S1, ozel, { plan: { ops: { 'S1.10': TORNA, 'S1.20': { ...dk, m: '@~E1|20' } } } }), 755);
   });
-});
 
+  test('4366: adımdan sonraki bekleme satın alınmaz, katkıya kalem olmaz; katkı bilinmez (null) olmaz', () => {
+    const bekleme = { id: 'S1.b10', job: 'S1', m: '@~bekleme', fas: 1, run: 0, su: 0 };
+    assert.equal(motor.agKatki(S1, D(), { plan: { ops: { 'S1.10': TORNA, 'S1.b10': bekleme, 'S1.20': KAPLAMA } } }), 745);
+  });
+});

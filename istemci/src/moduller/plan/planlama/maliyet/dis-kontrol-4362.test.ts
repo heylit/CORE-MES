@@ -12,4 +12,11 @@ describe('disKontrolIsi (4362)', () => {
     expect(disKontrolIsi(D, { m: '@9', fas: true })).toBe(false);
     expect(disKontrolIsi(D, { m: '100', fas: false })).toBe(false);
   });
+  // 4366 a: adımdan sonraki bekleme işlemi (hat ~bekleme ya da satinAlinmaz işaretli hat) de satın alınmaz.
+  test('bekleme hattı satın alınmaz (4366 a)', () => {
+    const B = { ...D, fasoncular: [...(D.fasoncular ?? []), { id: '~bk', ad: 'Bekleme', satinAlinmaz: true }] } as unknown as PlanVerisi;
+    expect(disKontrolIsi(B, { m: '@~bekleme', fas: true })).toBe(true);
+    expect(disKontrolIsi(B, { m: '@~bk', fas: true })).toBe(true);
+    expect(disKontrolIsi(B, { m: '@9', fas: true })).toBe(false);
+  });
 });

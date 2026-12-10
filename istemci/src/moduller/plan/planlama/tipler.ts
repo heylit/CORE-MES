@@ -20,6 +20,10 @@ export interface RotaAdimi extends ExtraAlanlar {
   minParti?: number;
   bag?: unknown[][];
   aile?: string;
+  // 4366 a: tezgâhın bir çevrimde işlediği parça (rotada çevrimde parça > 1); süre çevrim başına sayılır (sureAdedi).
+  cevrimde?: number;
+  // 4366 a: adımdan sonraki bekleme (saat); motor ardına tezgâhsız bekleme işlemi kurar.
+  bekleme?: number;
 }
 
 export interface Urun extends ExtraAlanlar {
@@ -47,6 +51,11 @@ export interface Siparis extends ExtraAlanlar {
 }
 
 // Planın dışındaki sipariş: havuzdaki (taslak, teklif) ya da iptal edilen. Plan, maliyet, malzeme ve gecikme hesapları bunları saymaz.
+// 4366 a: motorun kuralı (engine.betik sureAdedi): çevrimde k parça işlenen adımda süreyi taşıyan adet k'nın katına yukarı yuvarlanır.
+export const sureAdedi = (cevrimde: unknown, adet: number): number => {
+  const k = Math.floor(Number(cevrimde));
+  return k > 1 && adet > 0 ? Math.ceil(adet / k - 1e-9) * k : adet;
+};
 export const planDisi = (s: Pick<Siparis, 'havuz' | 'iptal'>): boolean => s.havuz === true || s.iptal === true;
 
 // Ekranda adım adıyla söylenir; adı yoksa ya da yalnız boşluksa rota anahtarıyla (baştaki ve sondaki boşluk ekranda ayırt edilmez, sayılmaz). Aynı rotada aynı adlı başka adım varsa ad tek başına hangisi olduğunu söylemez:
@@ -95,7 +104,7 @@ export interface Personel extends ExtraAlanlar { id: string; ad?: string; vardiy
 export interface Malzeme extends ExtraAlanlar { kod: string; ad?: string; birim?: string; stok?: number; birimFiyat?: number; tedarikGun?: number; muayeneGun?: number }
 
 // disKontrol (4362): dış kontrol adımlarının hattı (fason gibi gün beklemesi, satın alınmaz; motor girdi.js ve emirler.js kurar).
-export interface Fasoncu extends ExtraAlanlar { id: string; ad?: string; kapasite?: number; sureGun?: number; cikisGunleri?: string[]; cikisSaat?: number; disKontrol?: boolean }
+export interface Fasoncu extends ExtraAlanlar { id: string; ad?: string; kapasite?: number; sureGun?: number; cikisGunleri?: string[]; cikisSaat?: number; disKontrol?: boolean; satinAlinmaz?: boolean }
 
 // Çalışmanın verisi. Kaynak okuması (tezgâh, kişi, takvim, ürün, malzeme, sipariş, fason) her açılışta sunucudan yeniden kurulur
 // (girdi.betik TMI_KAYNAK_ALANLARI); planlamaya özgü alanlar (ağırlık, karar, TL ayarı) yalnız bu belgededir.

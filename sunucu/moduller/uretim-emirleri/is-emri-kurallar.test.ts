@@ -205,6 +205,9 @@ describe('uretim-emirleri iş emri kuralları', () => {
     assert.equal(isEmriFarki({ ...eski, cevrimdeParca: 1 }, eski), null);
     assert.equal(isEmriFarki(eski, { ...eski, kontrolDisi: true }), 'OP 20 güncellendi (dış kontrol)');
     assert.equal(isEmriFarki({ ...eski, kontrolDisi: false }, eski), null);
+    // 4366: bekleme metin (sütun) ya da sayı (rota) gelir; "360.0000" ile 360 aynıdır.
+    assert.equal(isEmriFarki({ ...eski, beklemeDk: '360.0000' }, { ...eski, beklemeDk: 360 }), null);
+    assert.equal(isEmriFarki({ ...eski, beklemeDk: null }, { ...eski, beklemeDk: 1.5 }), 'OP 20 güncellendi (bekleme boş → 1,5 dk)');
   });
 
   test('malzeme ihtiyacı: adım miktarı sonraki fire paylarıyla büyür, bileşen firesi eklenir; iş emri olmayan bileşen sayılmaz', () => {
