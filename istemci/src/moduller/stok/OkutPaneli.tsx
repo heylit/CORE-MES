@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { HareketCevabi, OkutCozCevabi, OkutYeri, SepetCevabi, SonIslem, TeslimCevabi, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
-import { DurumKutusu, Dugme, EtiketBilgisi, Girdi, KodOkuyucu, Rozet, useOkutmaGecmisi, type KomutIsleyici } from '../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, EtiketBilgisi, Girdi, KodOkuyucu, Rozet, Simge, useOkutmaGecmisi, type KomutIsleyici, type OkutmaKaydi } from '../../ortak/arayuz/index.ts';
 import { AdimSeridi, HedefListesi, SonucKarti, titret, type AkisAdimi, type IslemSonucu } from './OkutDuzeni.tsx';
 import { cm1Coz } from '#paylasilan/etiket-kodu.ts';
 import { AgHatasi, api } from '../../ortak/veri/api.ts';
@@ -62,6 +62,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
   const [listeAcik, setListeAcik] = useState(false);
   // İlk okutmadan sonra kamera tek satıra iner ki sonuç ilk ekranda görünsün (ortak okuyucunun `sik` hâli).
   const [okuttu, setOkuttu] = useState(false);
+  // 4345: okuttuktan sonra kamera ince şerittir; dokununca yeniden büyür, sonraki okutmada şeride döner.
+  const [buyuk, setBuyuk] = useState(false);
   const okuyucuKutusu = useRef<HTMLDivElement>(null);
   // Okutulan raf: gözleri düğme olur; seçilen göz kendi etiketi okutulmuş gibi çözülür.
   const [raf, setRaf] = useState<Extract<OkutCozCevabi, { tur: 'raf' }> | null>(null);
@@ -94,6 +96,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
       setIslemSonucuHam(null);
       setListeAcik(false);
       setOkuttu(true);
+      setBuyuk(false);
       titret(c.tur === 'bilinmiyor' ? 'hata' : 'okundu');
       if (!birakHedefi) setSepeteAlinan(null);
       const ad = okutmaAdi(c);
@@ -137,7 +140,7 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
             setZatenSepette({ ad: k.malzemeAd, miktar: var_.miktar });
             return;
           }
-          gecmis.bildir(kod, 'tamam', ad); at(k); return;
+          gecmis.bildir(kod, 'tamam', `Sepete eklendi: ${ad}`); at(k); return;
         }
       } else if (d.adim === 'ne') okundu?.(kod, c);
       const p = panelOkutuldu(d, c);
@@ -161,7 +164,8 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     const k = okuyucuKutusu.current;
     const girdi = k?.querySelector<HTMLInputElement>('input:not([type=file])');
     if (girdi && window.matchMedia?.('(pointer: fine)').matches) girdi.focus({ preventScroll: true });
-    else k?.querySelector<HTMLButtonElement>('.tc-kod-okuyucu button')?.focus({ preventScroll: true });
+    // 4345: dokunmatikte odak hiçbir düğmede durmaz (Kamerayı kapat seçili gibi görünüyordu); el okuyucu pencere düzeyinde dinlenir.
+    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
   };
   const okuyucuyaDon = () => { okuyucuKutusu.current?.scrollIntoView?.({ block: 'start' }); kodAlaninaOdak(); };
   useEffect(() => { if (!birakHedefi && durum.adim !== 'onay') kodAlaninaOdak(); }, [islemSonucu, sepeteAlinan, sonCevap, birakHedefi, durum.adim]);
@@ -234,12 +238,16 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
     : durum.adim === 'kaynak-sec' ? 'Ne: malzeme, lot ya da alacağın yerin etiketi.' : 'Nereye: istasyon, raf, harita kutusu ya da alacak kişinin kodu.';
   return (
     <>
+      <div className="tc-stok-okut-isik-yeri"><OkutmaIsigi son={gecmis.son[0]} /></div>
       <div className="tc-stok-okut-ust">
         {sonuc && <p className="tc-stok-bilgi" role="status">{sonuc}</p>}
         {sepetli && sonCevap && sonCevap.tur !== 'raf' && <BaskaSepetler c={sonCevap} />}
-        {durum.adim !== 'onay' && <div ref={okuyucuKutusu} className="tc-stok-okuyucu-kutusu" {...(okuttu ? { 'data-okuttu': '' } : {})}>{(kamerali && !okuttu
+        {durum.adim !== 'onay' && <div ref={okuyucuKutusu} className="tc-stok-okuyucu-kutusu" {...(okuttu ? { 'data-okuttu': '' } : {})} {...(buyuk ? { 'data-buyuk': '' } : {})}>
+          {okuttu && <Dugme className="tc-stok-kamera-buyut" simge={buyuk ? 'up' : 'expand'} aria-label={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} title={buyuk ? 'Kamerayı küçült' : 'Kamerayı büyüt'} onClick={() => setBuyuk((b) => !b)} />}
+          {(kamerali && !okuttu
           ? <KodOkuyucu kendiliginden dokunmatikteOdakYok okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />
-          : <KodOkuyucu sik okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />)}</div>}
+          : <KodOkuyucu sik okundu={okut} bekliyor={coz.isPending} {...(okuttu && !birakHedefi ? {} : { ipucu })} geribildirim={gecmis} {...(komut || birakHedefi ? { komut: birakmaKomutu } : {})} />)}
+        </div>}
         {coz.isError && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(coz.error)}</p>}
         {etiketOzeti && coz.isError && coz.error instanceof AgHatasi && <EtiketBilgisi ozet={etiketOzeti} durum="cevrimdisi" />}
         {'ileti' in durum && durum.ileti && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{durum.ileti}</p>}
@@ -267,6 +275,27 @@ export function OkutAlani({ teslimEteGec, okundu, sifir = 0, sonuc: sonucKarti, 
         </div>
       )}
     </>
+  );
+}
+
+// 4345: sonuç ışığı. Her okutmada kamera şeridinin üstünde 1,5 sn büyük renk, simge ve tek satır; kol boyu uzaktan, eldivenle
+// ekrana dikkatle bakmadan doğru, uyarı ve yanlış ayrılsın. Ses ve titreşim ortak okuyucudadır.
+const ISIK_MS = 1500;
+const ISIK_SIMGESI = { tamam: 'check', uyari: 'alert', hata: 'x' } as const;
+function OkutmaIsigi({ son }: { son: OkutmaKaydi | undefined }) {
+  const [gorunen, setGorunen] = useState<OkutmaKaydi | null>(null);
+  useEffect(() => {
+    if (!son) return;
+    setGorunen(son);
+    const z = window.setTimeout(() => setGorunen((g) => (g?.kimlik === son.kimlik ? null : g)), ISIK_MS);
+    return () => window.clearTimeout(z);
+  }, [son]);
+  if (!gorunen) return null;
+  return (
+    <div className="tc-stok-okut-isik" data-ton={gorunen.ton} role="status">
+      <Simge ad={ISIK_SIMGESI[gorunen.ton]} boyut="b" />
+      <strong>{gorunen.metin}</strong>
+    </div>
   );
 }
 

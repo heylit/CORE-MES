@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Kullanici } from '#paylasilan/kullanici.ts';
 import type { OkutCozCevabi, SepetEkleGovdesi, SepetSatiri, TeslimKutusuCevabi } from '#paylasilan/sozlesme/stok.ts';
@@ -350,5 +350,168 @@ describe('Malzeme penceresinin okuyucusu (372 a)', () => {
     }));
     await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/sepet/satirlar/1/sil')).toBe(true));
     expect(await sonucKarti(pencere)).toMatch(/^Yapıldı.*Bırakıldı: A-01-01 · /);
+  });
+});
+
+// 4345 (D1): okuttuktan sonra kamera ince şerit, Büyüt ile tam boy; odak fareli cihazda kod alanında, dokunmatikte hiçbir düğmede değil.
+describe('Okut paneli yerleşimi (4345)', () => {
+  const kutusu = (p: HTMLElement) => p.querySelector<HTMLElement>('.tc-stok-okuyucu-kutusu')!;
+  const isaretci = (ince: boolean) => vi.stubGlobal('matchMedia', (q: string) => ({ matches: ince && q === '(pointer: fine)' }));
+  let atama = 0;
+  function sahteKamera(izin = true) {
+    const durdur = vi.fn();
+    const akis = { getTracks: () => [{ stop: durdur }] } as unknown as MediaStream;
+    const getUserMedia = vi.fn(() => (izin ? Promise.resolve(akis) : Promise.reject(new Error('izin yok'))));
+    Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true });
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+    atama = 0;
+    const alanlar = new WeakMap<HTMLMediaElement, MediaStream | null>();
+    Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
+      configurable: true,
+      get(this: HTMLMediaElement) { return alanlar.get(this) ?? null; },
+      set(this: HTMLMediaElement, a: MediaStream | null) { atama += 1; alanlar.set(this, a); },
+    });
+    return { getUserMedia, durdur };
+  }
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(navigator, 'mediaDevices');
+    Reflect.deleteProperty(HTMLMediaElement.prototype, 'srcObject');
+  });
+
+  it('okuttuktan sonra kamera şerittir; Büyüt tam boy yapar, sonraki okutma şeride döndürür', async () => {
+    const istekler = ciz(OPERATOR);
+    const pencere = await pencereAc();
+    expect(kutusu(pencere).hasAttribute('data-okuttu')).toBe(false);
+    expect(within(pencere).queryByRole('button', { name: 'Kamerayı büyüt' })).toBeNull();
+    await okut(pencere, 'MLZ:901');
+    await sepeteEklendi(pencere, /Deneme sac/);
+    expect(kutusu(pencere).hasAttribute('data-okuttu')).toBe(true);
+    expect(kutusu(pencere).hasAttribute('data-buyuk')).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kamerayı büyüt' }));
+    expect(kutusu(pencere).hasAttribute('data-buyuk')).toBe(true);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kamerayı küçült' }));
+    expect(kutusu(pencere).hasAttribute('data-buyuk')).toBe(false);
+    fireEvent.click(within(pencere).getByRole('button', { name: 'Kamerayı büyüt' }));
+    await okut(pencere, 'MLZ:902');
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle').length).toBe(2));
+    expect(kutusu(pencere).hasAttribute('data-buyuk')).toBe(false);
+    expect(within(pencere).getByRole('button', { name: 'Kamerayı büyüt' })).toBeTruthy();
+  });
+
+  it('şeritteyken kamera açık kalır: ikinci okutma işlenir, akış durmaz ve videoya yeniden atanmaz', async () => {
+    const k = sahteKamera();
+    const istekler = ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await waitFor(() => expect(atama).toBe(1));
+    await okut(pencere, 'MLZ:901');
+    await sepeteEklendi(pencere, /Deneme sac/);
+    // Büyük görüntüden şeride geçişte video öğesi yenilenir: akış bir kez yeni öğeye atanır.
+    await waitFor(() => expect(within(pencere).getByRole('button', { name: 'Kamerayı kapat' })).toBeTruthy());
+    const sonra = atama;
+    expect(sonra).toBeLessThanOrEqual(2);
+    expect(pencere.querySelector('.tc-kod-okuyucu-kamera')?.hasAttribute('data-acik')).toBe(true);
+    await okut(pencere, 'MLZ:902');
+    await waitFor(() => expect(istekler.filter((i) => i.yol === '/stok/sepet/satir-ekle').length).toBe(2));
+    expect(atama).toBe(sonra);
+    expect(k.durdur).not.toHaveBeenCalled();
+    expect(k.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it('kamera izni yoksa bugünkü ileti görünür, kamera görüntüsü çıkmaz, elle okutma çalışır', async () => {
+    sahteKamera(false);
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    expect(await within(pencere).findByText(/Kamera açılamadı/)).toBeTruthy();
+    await okut(pencere, 'MLZ:901');
+    await sepeteEklendi(pencere, /Deneme sac/);
+    expect(pencere.querySelector('.tc-kod-okuyucu-kamera')?.hasAttribute('data-acik')).toBe(false);
+    expect(pencere.querySelector('.tc-kod-okuyucu-kamera')?.hasAttribute('hidden')).toBe(true);
+  });
+
+  it('fareli cihazda okuttuktan sonra odak kod alanındadır', async () => {
+    isaretci(true);
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await sepeteEklendi(pencere, /Deneme sac/);
+    await waitFor(() => expect(document.activeElement).toBe(within(pencere).getByRole('textbox', { name: /Kod/ })));
+  });
+
+  it('dokunmatikte okuttuktan sonra odak hiçbir düğmede durmaz; el okuyucunun tuşları yine okutmadır', async () => {
+    isaretci(false);
+    const istekler = ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await sepeteEklendi(pencere, /Deneme sac/);
+    await waitFor(() => expect(document.activeElement?.tagName).not.toBe('BUTTON'));
+    expect(document.activeElement).not.toBe(within(pencere).getByRole('textbox', { name: /Kod/ }));
+    for (const tus of [...'LOC:A-02-01', 'Enter']) fireEvent.keyDown(window, { key: tus });
+    await waitFor(() => expect(istekler.some((i) => i.yol === '/stok/teslim-kutusu/kod-coz?kod=LOC%3AA-02-01')).toBe(true));
+  });
+
+  it('göz seçimi açıkken kişi kodu yeni okutmadır: sepet boşken Elimdekiler o kişiye hedefli açılır (K1 varsayım 1)', async () => {
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'LOT:4');
+    expect(await within(pencere).findByText('Hangi gözden alınacak?')).toBeTruthy();
+    await okut(pencere, 'KSI-7');
+    expect(await within(pencere).findByText(/Alıcı: Deneme Alıcı\./)).toBeTruthy();
+    expect((within(pencere).getByLabelText(/Nereye/) as HTMLSelectElement).value).toBe('i:2');
+    expect(within(pencere).queryByText('Hangi gözden alınacak?')).toBeNull();
+  });
+});
+
+// 4345 (D2): her okutmada 1,5 sn büyük renkli ışık; yeşil doğru, turuncu uyarı, kırmızı yanlış.
+describe('Okutma ışığı (4345)', () => {
+  const isik = (p: HTMLElement) => p.querySelector<HTMLElement>('.tc-stok-okut-isik');
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('sepete eklenen lot yeşil ışık ve malzeme adı; okutma yokken ışık yok', async () => {
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    expect(isik(pencere)).toBeNull();
+    await okut(pencere, 'MLZ:901');
+    await waitFor(() => expect(isik(pencere)?.dataset['ton']).toBe('tamam'));
+    expect(isik(pencere)?.textContent).toMatch(/^Sepete eklendi: .*Deneme sac/);
+    expect(isik(pencere)?.getAttribute('role')).toBe('status');
+  });
+
+  it('sepetteki kalem yeniden okutulunca turuncu "zaten sepette"', async () => {
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await sepeteEklendi(pencere, /Deneme sac/);
+    const simdi = Date.now();
+    const saat = vi.spyOn(Date, 'now').mockReturnValue(simdi + 3000);
+    try {
+      await okut(pencere, 'MLZ:901');
+      await waitFor(() => expect(isik(pencere)?.dataset['ton']).toBe('uyari'));
+      expect(isik(pencere)?.textContent).toMatch(/zaten sepette/);
+    } finally { saat.mockRestore(); }
+  });
+
+  it('tanınmayan kod kırmızı "Kod tanınmadı"', async () => {
+    ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'ZZZ-4345');
+    await waitFor(() => expect(isik(pencere)?.dataset['ton']).toBe('hata'));
+    expect(isik(pencere)?.textContent).toMatch(/Kod tanınmadı/);
+  });
+
+  it('ışık 1,5 sn sonra söner; Geri al yeni ışık yakmaz', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    const istekler = ciz(OPERATOR);
+    const pencere = await pencereAc();
+    await okut(pencere, 'MLZ:901');
+    await waitFor(() => expect(isik(pencere)).not.toBeNull());
+    act(() => { vi.advanceTimersByTime(1300); });
+    expect(isik(pencere)).not.toBeNull();
+    act(() => { vi.advanceTimersByTime(250); });
+    expect(isik(pencere)).toBeNull();
+    fireEvent.click(await within(pencere).findByRole('button', { name: 'Geri al' }));
+    await waitFor(() => expect(istekler.some((i) => /^\/stok\/sepet\/satirlar\/\d+\/sil$/.test(i.yol))).toBe(true));
+    await waitFor(() => expect(within(pencere).queryByRole('button', { name: 'Geri al' })).toBeNull());
+    expect(isik(pencere)).toBeNull();
   });
 });
