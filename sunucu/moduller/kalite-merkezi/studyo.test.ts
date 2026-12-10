@@ -726,6 +726,12 @@ describe('Kalite Merkezi stüdyo (gerçek PostgreSQL, gerçek giriş)', () => {
       assert.deepEqual([(g.json() as { plan: KmNumunePlani }).plan.opNo, (g.json() as { plan: KmNumunePlani }).plan.surum], [10, 2]);
       const yeniYanlis = await yaz(kalite, `/kalite-merkezi/studyo/parcalar/${flans}/numune-planlari/10`, { surum: null, kurallar });
       assert.equal(yeniYanlis.statusCode, 409, 'aynı operasyona ikinci yeni plan yazılmaz');
+      // 4367 (Test danışma 1): opun AQL lot kuralı da operasyonu izler; terminal ve plan yeni OP numarasıyla bulur.
+      const aql = { seviye: 'II', kr: '%100', mj: '1.0', mn: '2.5' };
+      const a = await yaz(kalite, `/kalite-merkezi/studyo/parcalar/${flans}/numune-planlari/10`, { surum: 2, kurallar: [...kurallar, { kimlik: 'k5', ne: 'aql', kim: ['kalite'], balonlar: 'hepsi', aql }] });
+      assert.equal(a.statusCode, 200, a.body);
+      const harita = (await o().vt.tx((db) => aqlKurallari(db, [flans]))).get(flans);
+      assert.deepEqual([harita?.get(10), harita?.get(20)], [aql, undefined]);
     } finally {
       await takas(10, 20);
     }
