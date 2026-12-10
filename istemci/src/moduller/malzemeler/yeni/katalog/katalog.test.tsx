@@ -183,7 +183,9 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     const p = within(await kartiAc('HM-MET-C45-0001'));
     expect(screen.getByTestId('adres').textContent).toMatch(/^\/malzemeler\/kart\/./);
     expect(p.getByRole('button', { name: 'Düzenle' })).toBeTruthy();
-    expect(menudekiler()).toEqual(['Kopyasını oluştur', 'Şablon yap', "Etiket Merkezi'nde bas", 'Saha görünümü', 'Sil']);
+    // 4364: Kopyala menüden başlığa çıktı.
+    expect(p.getByRole('button', { name: 'Kopyala' })).toBeTruthy();
+    expect(menudekiler()).toEqual(['Şablon yap', "Etiket Merkezi'nde bas", 'Saha görünümü', 'Sil']);
   });
 
   test('Sil yazana her durumdaki kartta görünür (2114-1 a); kullanımı ve kimin sileceğini sunucu denetler', async () => {
@@ -224,7 +226,7 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     kur(OKUYAN, kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3))));
     yeniEkranAc(KOK);
     const p = within(await kartiAc('HM-A'));
-    for (const ad of ['Düzenle', 'Onayla']) expect(p.queryByRole('button', { name: ad })).toBeNull();
+    for (const ad of ['Düzenle', 'Onayla', 'Kopyala']) expect(p.queryByRole('button', { name: ad })).toBeNull();
     expect(menudekiler()).toEqual(['Saha görünümü']);
     // 1288: yerel etiket baskısı yok; Etiket Merkezi'ni açamayan etiket basamaz.
     expect(p.queryByRole('button', { name: 'Etiket' })).toBeNull();
@@ -311,7 +313,7 @@ describe('M2 Katalog: malzeme sayfası ve yetki', () => {
     yeniEkranAc(`${KOK}/kart/m1`);
     let p = within(await sayfa());
     expect(p.queryByRole('button', { name: 'Düzenle' })).toBeNull();
-    expect(menudekiler()).toContain('Kopyasını oluştur');
+    expect(p.getByRole('button', { name: 'Kopyala' })).toBeTruthy();
     cleanup();
     kur(YONETICI, kartlar(satir('m1', 1, pasif('m1', 'HM-P'))));
     yeniEkranAc(`${KOK}/kart/m1`);
@@ -484,6 +486,24 @@ describe('M2 Katalog: etiket, saha ve seçim', () => {
     expect(screen.getByRole('button', { name: 'Seçilenleri onayla (1)' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Karşılaştır' }));
     expect(await screen.findByRole('dialog', { name: 'Karşılaştırma' })).toBeTruthy();
+  });
+
+  test('4364: tek kart seçiliyken Kopyala kopya açılışına gider; iki seçimde ve okuyanda yok', async () => {
+    const liste = kartlar(satir('m1', 1, onayda('m1', 'HM-A', 3)), satir('m2', 2, ornekKayit('m2', 'HM-B', 'Aktif çubuk')));
+    kur(OKUYAN, liste);
+    yeniEkranAc(KOK);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'HM-A seç' }));
+    expect(screen.queryByRole('button', { name: 'Kopyala' })).toBeNull();
+    cleanup();
+    kur(YAZAN, liste);
+    yeniEkranAc(KOK);
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'HM-A seç' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'HM-B seç' }));
+    expect(screen.queryByRole('button', { name: 'Kopyala' })).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'HM-B seç' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Kopyala' }));
+    // Kopya kimliği adresin sorgusundadır (test adresi yalnız yolu gösterir); kopya açılışı YeniKart testinde.
+    await waitFor(() => { expect(screen.getByTestId('adres').textContent).toBe('/malzemeler/yeni'); });
   });
 
   test('QR okut: kodla aranan kart saha görünümünde açılır; eşleşmeyen kod ileti verir', async () => {

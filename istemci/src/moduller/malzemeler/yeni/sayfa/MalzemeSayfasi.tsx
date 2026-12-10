@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { adrestekiOnayEylemi, ONAY_EYLEMI_PARAMETRESI } from '#paylasilan/sozlesme/eposta-sabitleri.ts';
-import { DurumKutusu, OnayPenceresi, SayfaBasligi, Sekmeler, type MenuOgesi, type Sekme } from '../../../../ortak/arayuz/index.ts';
+import { DurumKutusu, Dugme, OnayPenceresi, SayfaBasligi, Sekmeler, type MenuOgesi, type Sekme } from '../../../../ortak/arayuz/index.ts';
 import { useOturum } from '../../../../ortak/veri/oturum.ts';
 import { GecmisDugmesi } from '../../../denetim/disari.ts';
 import { MalzemeDegisiklikleri } from '../../../degisiklik-yonetimi/disari.ts';
@@ -127,7 +127,6 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
 
   const eylemler: MenuOgesi[] = [
     ...(yetki.yaz ? [
-      { anahtar: 'kopya', baslik: 'Kopyasını oluştur', simge: 'layers' as const, sec: () => git.yeniKart({ kopya: kart.kimlik }) },
       { anahtar: 'sablon', baslik: 'Şablon yap', simge: 'file' as const, sec: () => git.yeniKart({ sablonYap: kart.kimlik }) },
     ] : []),
     ...(!hizmet && yetki.etiketMerkezi ? [{ anahtar: 'etiket', baslik: "Etiket Merkezi'nde bas", simge: 'printer' as const, sec: () => { git.etiketMerkezi([kart.no]); } }] : []),
@@ -145,6 +144,12 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
         {...(yetki.yaz && !kilitli ? { birincil: { etiket: 'Düzenle', simge: 'edit' as const, yap: () => git.yeniKart({ kart: kart.kimlik }) } } : {})}
         eylemler={eylemler}
         ek={(
+          <>
+          {yetki.yaz && (
+            <Dugme simge="kopya" className="tc-ms-kopyala" aria-label="Kopyala" title="Kopyala" onClick={() => git.yeniKart({ kopya: kart.kimlik })}>
+              <span className="tc-ms-kopyala-metin">Kopyala</span>
+            </Dugme>
+          )}
           <GecmisDugmesi kayitlar={[
             { tablo: 'malzeme_katalog_karti', anahtar: { kimlik: kart.kimlik } },
             // 3572 a: kartın alternatif setleri, set alanları ve elle seçilen kartlar.
@@ -152,6 +157,7 @@ function Sayfa({ kart, kartlar, b, yetki, git, geri }: Pick<EkranOzellikleri, 'y
             { tablo: 'malzeme_alternatif_seti_niteligi', anahtar: { ana_no: kart.no } },
             { tablo: 'malzeme_secili_alternatif', anahtar: { ana_no: kart.no } },
           ]} />
+          </>
         )}
       />
       {gorunen.length > 1 && <Sekmeler etiket="Malzeme sayfası" sekmeler={gorunen} secili={secili.anahtar} sec={sekmeSec} />}

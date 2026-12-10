@@ -19,7 +19,7 @@ import type { BekleyenCizim } from './cizim-rafi.ts';
 import { AdimGovdesi } from './adimlar/AdimGovdesi.tsx';
 import { EKSEN_ADIM_ADLARI, EksenAdimi, SecimOzeti, adimDegerleri } from './eksenler.tsx';
 import { KategoriUyarisi } from './adimlar/KategoriUyarisi.tsx';
-import { baslangicTaslagi, duzenlemeTaslagi, kopyaTaslagi, revizyonTaslagi, sablonTaslagi, type Acilis } from './acilis.ts';
+import { baslangicTaslagi, duzenlemeTaslagi, kopyaTaslagi, kopyalaAcilisi, revizyonTaslagi, sablonTaslagi, type Acilis } from './acilis.ts';
 import { odakla, useKaydet } from './kaydet.ts';
 import { donusAdresi, rotayaDonus, ymOnDolgu } from './rota-donusu.ts';
 import {
@@ -335,7 +335,7 @@ function acilisTaslagi(
     return { ...ortakTaslagi(b, kartlar, null), ileti: 'Düzenlenecek ortak kart bulunamadı; yeni ortak kart açıldı. Ortak kartlar listesinden Düzenle ile açın.' };
   }
   const kopya = bul(arama.get('kopya'));
-  if (kopya) return kopyaTaslagi(kopya, b);
+  if (kopya) return kopyalaAcilisi(kopya, b);
   const sablonYap = bul(arama.get('sablonYap'));
   if (sablonYap) {
     const a = kopyaTaslagi(sablonYap, b);
