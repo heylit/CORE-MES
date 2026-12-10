@@ -6,7 +6,8 @@ import type {
 // daraltır, görünümler yalnız tipli nesneyi görür.
 
 // Bugünkü sayfanın yeni çalışma değerleri (a-durum.betik yeniCalisma): belgede alan yoksa sayfa bu değerle başlardı.
-export const VARSAYILAN_AGIRLIK: PlanAgirliklari = { dondurma: 4, famK: 0.3, mat: 'karma', sure: 10 };
+// 4363 (kullanıcı kararı 10.12): Dondurulmuş bölge varsayılanı 0; süre Plan ayarlarından verilir.
+export const VARSAYILAN_AGIRLIK: PlanAgirliklari = { dondurma: 0, famK: 0.3, mat: 'karma', sure: 10 };
 export const VARSAYILAN_PARAMETRE: PlanParametreleri = {
   tampon: true, tamponZ: 1.28, acilPay: 0.05, maxChg: 15, chgTL: 50, bolmeKip: 'otomatik', bolmeMin: 5, bolmeMaks: 3, bolmeEsik: 1000,
 };

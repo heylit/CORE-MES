@@ -1,4 +1,4 @@
-import { kisaTl, maliyetBaglami, siparisMaliyeti, type SiparisMaliyeti } from '../maliyet/kurallar.ts';
+import { disKontrolIsi, kisaTl, maliyetBaglami, siparisMaliyeti, type SiparisMaliyeti } from '../maliyet/kurallar.ts';
 import { DURUM_ADI, DURUM_TONU, tedarikciAdi, type AlimPlaniSatiri } from '../malzeme/kurallar.ts';
 import type { ExtraAlanlar, Fasoncu, Malzeme, PlanVerisi, PlanlamaCalismasi, RotaAdimi, Siparis } from '../tipler.ts';
 import { adimAdi, planDisi } from '../tipler.ts';
@@ -233,7 +233,8 @@ export function fasonSatirlari(c: PlanlamaCalismasi, p: KayitliPlan): FasonSatir
   const opAdet = nesne(D.opAdet) ? D.opAdet : {};
   const out: FasonSatiri[] = [];
   for (const [id, r] of Object.entries(p.ops)) {
-    if (!r.fas || r.done) continue;
+    // 4362: dış kontrol fason gibi gün beklemesidir ama fasona gitmez: dönüş tarihi sorulmaz.
+    if (!r.fas || r.done || disKontrolIsi(D, r)) continue;
     const s = D.siparisler.find((x) => x.id === r.job); const u = s && D.urunler.find((x) => x.id === s.urun);
     const adim = id.slice(r.job.length + 1);
     if (!s || !u || !(u.rota ?? []).some((o) => o.k === adim)) continue;

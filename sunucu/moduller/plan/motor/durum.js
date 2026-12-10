@@ -56,7 +56,9 @@ function agKatki(s, D = cerceveD(), S0 = cerceveS()) {
   const b = bitenAdimMaliyeti(D, S0.bitti, s); if (b.miss.length) return null; t += b.mc + b.sc + b.fc;
   const ops = Object.values(S0.plan.ops).filter(r => r.job === s.id); if (!ops.length) return null;
   for (const r of ops) {
-    if (r.fas) { const f = (D.fasoncular || []).find(x => '@' + x.id === r.m); if (!f || f.fiyat == null) return null; t += f.fiyat * s.adet; continue; }
+    /* 4362: dış kontrol gün beklemesidir, satın alınmaz: katkıya kalem olmaz (teklif.js gibi) */
+    if (r.fas) { const f = (D.fasoncular || []).find(x => '@' + x.id === r.m); if (r.m === '@' + FASON_DIS_KONTROL || disKontrolHattiMi(f)) continue;
+      if (!f || f.fiyat == null) return null; t += f.fiyat * s.adet; continue; }
     const m = D.tezgahlar.find(x => x.id === r.m); if (!m || m.ucret == null) return null;
     t += r.run * m.ucret + r.su * (m.ucret + (+A.ayarciUcret || 0));
   }

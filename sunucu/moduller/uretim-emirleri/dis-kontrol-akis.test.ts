@@ -288,17 +288,17 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
   });
 
   // 4298 D3 (Test satır 11): dış kontrol plana iş olarak girmez; ardılı fason termini + dış günü bekler, motora giden pay dış günüdür.
-  test('plan girdisi: dış kontrol adımı yok; ardılın beklemesi fason + dış kontrol günü, payı dış kontrol günü', async () => {
+  test('plan girdisi: dış kontrol adımı yok; ardılın beklemesi fason + dış kontrol günü; motora giden payda dış kontrol yok (4362)', async () => {
     const e = await ac([ic(10), fason(20), dis(30, gkkTipi), ic(40)]);
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli' WHERE id = $1", [e.id]);
     const satirlar = (await tx((db) => planlanacakIsEmirleri(db, { fasonGun: 6 }))).filter((x) => x.uretimEmriId === e.id);
-    assert.deepEqual(satirlar.map((x) => [x.opNo, x.fasonBekleGun, x.muayeneBekleGun]), [[10, 0, 0], [40, 3 + 1, 1]]);
+    assert.deepEqual(satirlar.map((x) => [x.opNo, x.fasonBekleGun, x.muayeneBekleGun]), [[10, 0, 0], [40, 3 + 1, 0]]);
     assert.deepEqual(satirlar.find((x) => x.opNo === 40)?.onculler?.map((x) => x.isEmriId), [e.adimlar[0]], 'öncül plandaki iç adım');
     // Gün boşsa planın fason süresi (motor ayarı), iki yolda da.
     const bos = await ac([ic(10), fason(20), { ...dis(30, kymTipi), terminGun: null }, ic(40)]);
     await o().sahip.sorgu("UPDATE uretim_emri SET durum = 'planli' WHERE id = $1", [bos.id]);
     const ardil = (await tx((db) => planlanacakIsEmirleri(db, { fasonGun: 6 }))).find((x) => x.uretimEmriId === bos.id && x.opNo === 40);
-    assert.deepEqual([ardil?.fasonBekleGun, ardil?.muayeneBekleGun], [3 + 6, 6]);
+    assert.deepEqual([ardil?.fasonBekleGun, ardil?.muayeneBekleGun], [3 + 6, 0]);
   });
 
   // Test notu (D1a): istasyonlu dış kontrol adımı emre girmez; doğrulama hatası uçta 400 olur.
