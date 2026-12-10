@@ -13,7 +13,7 @@ import { anahtarlar } from './anahtarlar.ts';
 import { BelirsizMiktarHatasi, belirsizMiktarVar, miktarMetni } from './gorunum.ts';
 import { KartOnayiPenceresi, kartOnayiBilgisi } from './KartOnayi.tsx';
 import type { KartOnayi } from './KartOnayi.tsx';
-import { KartaDonusturPenceresi, kartsizBilgisi, type KartsizBilgi } from './KartsizTeslim.tsx';
+import { KartaDonusturPenceresi, kartsizBilgisi, receteDisiMi, type KartsizBilgi } from './KartsizTeslim.tsx';
 
 // Sunucuda tekrar korumalı stok komutu (mal kabul, hareket yazan komutlar, sepet, toplama açma): tek kimlikle gider; cevabı
 // yitirilen gönderim aynı kimlikle yeniden denenir, komut en çok bir kez uygulanır. Denemeler sonucu bilinmeden tükenirse
@@ -148,6 +148,8 @@ export function useStokKomutu<G extends object>(gonder: (govde: G) => Promise<un
         setOnay({ govde, mevcut: ayrinti?.mevcut ?? '0' });
         return;
       }
+      // 4348 A1: reçete dışı lot uyarısını pencere kendi gösterir ("Yine de aç"); üst bildirim çıkmaz.
+      if (receteDisiMi(hata)) return;
       if (sessiz?.() === true) return;
       hataBildirimi.current = bildir('hata', hata instanceof BelirsizMiktarHatasi ? hata.message : hataIletisi(hata, 'Kaydedilemedi. Bağlantıyı kontrol edip yeniden deneyin.'));
     },

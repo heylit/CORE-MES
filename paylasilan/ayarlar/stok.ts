@@ -21,6 +21,12 @@ export const STOK_AYARLARI = {
   'stok.lot-no': {
     modul: 'stok', tur: 'numara', varsayilan: 'LT-{SAYAC:6}', alanlar: [], baslik: 'Lot numarası', aciklama: `${ACIKLAMA} Mal kabulde ve üretim girişinde her yeni partiye verilir.`,
   },
+  // 4348 A1: emre verilen lotun malzemesi emrin reçetesinde (onaylı ikame dahil) yoksa. Varsayılan Uyarır (engel varsayılanı 08.12).
+  'stok.recete-disi-lot': {
+    modul: 'stok', tur: 'secim', varsayilan: 'gec', secenekler: [{ deger: 'durdur', etiket: 'Durdurur' }, { deger: 'gec', etiket: 'Uyarır' }],
+    baslik: 'Refakat kartı: reçetede olmayan malzemenin lotu',
+    aciklama: 'Uyarır: kart açılırken uyarı çıkar, Okut\'ta "Yine de aç" ister; teslimde kart açılır, uyarı söylenir; her geçiş denetim kaydına yazılır. Durdurur: kart açılmaz, teslim reddedilir. Sayımda açılan kart hiç durmaz, yalnız iz yazılır. Reçetesiz emirde denetim yoktur.',
+  },
   'stok.yolda-suresi-dk': {
     modul: 'stok', tur: 'sayi', varsayilan: null, enAz: 1, enCok: 10080, ondalik: 0, baslik: 'Yolda süresi (dakika)',
     aciklama: 'Gönderilip bu süre içinde alınmayan teslim "süre doldu" notuyla iptal olur, stok kaynakta kalır, istek yeniden açılır. Boşsa teslim kendiliğinden düşmez.',

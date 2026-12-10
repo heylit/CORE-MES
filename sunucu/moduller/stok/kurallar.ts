@@ -1985,6 +1985,14 @@ export function kartAdediOnerisi(g: { emirAdet: number; ayrilmis: number; brut: 
   const adet = lotunKarsiladigi === null ? kalan : Math.min(kalan, lotunKarsiladigi);
   return adet > 0 ? adet : null;
 }
+// 4348 A1: emre verilen lotun malzemesi emrin girdilerinde ya da onaylı ikamesinde (3437, ana ya da alternatif kart) yoksa reçete dışıdır.
+// Reçetesiz emirde (girdi okunamadı ya da yok) denetim yoktur: uyarı uydurulmaz.
+export function receteDisiLot(girdiler: readonly number[] | null, ikameler: readonly { anaMalzemeNo: number; alternatifMalzemeNo: number }[], malzemeId: number): boolean {
+  if (girdiler === null || girdiler.length === 0) return false;
+  if (girdiler.includes(malzemeId)) return false;
+  return !ikameler.some((k) => k.anaMalzemeNo === malzemeId || k.alternatifMalzemeNo === malzemeId);
+}
+export const receteDisiMetni = (malzeme: string, emirNo: string): string => `${malzeme} emir ${emirNo} reçetesinde yok. Yanlış lot olabilir.`;
 export const KART_ADEDI_FAZLA = 'Kart adedi emrin adedini geçemez.';
 export const kartAdediEngeli = (adet: number, emirAdet: number): string | null => (adet > emirAdet ? KART_ADEDI_FAZLA : null);
 

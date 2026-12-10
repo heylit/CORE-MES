@@ -11,6 +11,7 @@ import { EmirOkutSecici, EmirSecici } from './EmirSecici.tsx';
 import { useAcilanKartBasimi } from './kart-bildirimi.tsx';
 import { birimliMiktar, zamanMetni } from './gorunum.ts';
 import { hataMetni, korumaliPost, useIslem, useStokKomutu } from './ortak.tsx';
+import { receteDisiMi } from './KartsizTeslim.tsx';
 import './stok.css';
 
 // Refakat partisi (kart #123): depo lotu okutup emre ayırınca kart basılır; teslim kartla yapılır, alan kartı okutur.
@@ -87,6 +88,7 @@ function LotaBagla({ r, bagladi }: { r: RefakatPartisi; bagladi: (id: number) =>
       <h3 className="tc-stok-alt-baslik">Lota bağla</h3>
       <p className="tc-stok-not">Malzeme stokta yokken sayıldı; düşüm lotsuz yapıldı. Gerçek lotu ya da malzemenin geldiği refakat kartını okutun.</p>
       <Girdi etiket="Lot etiketi ya da refakat kartı" value={kod} onChange={(e) => setKod(e.target.value)} />
+      {sonuc?.uyari !== undefined && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{sonuc.uyari} Bağlandı; iz kaydedildi.</p>}
       {sonuc && Number(sonuc.bekleyen) > 0 && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="status">{birimliMiktar(sonuc.baglanan, r.birim)} bağlandı; lotta yetmeyen {birimliMiktar(sonuc.bekleyen, r.birim)} bekliyor.</p>}
       {komut.komut.isError && <p className="tc-stok-bilgi tc-stok-bilgi-uyari" role="alert">{hataMetni(komut.komut.error)}</p>}
       <div><Dugme simge="tag" disabled={kod.trim() === ''} yukleniyor={komut.komut.isPending} onClick={() => komut.komut.mutate({ kod: kod.trim(), surum: r.surum })}>Lota bağla</Dugme></div>
@@ -238,16 +240,18 @@ export function RefakatAcPenceresi({ kaynak, ad, kapat }: { kaynak: { lotKodu: s
     kapat();
     return c;
   }, sepetten ? (basim.yazici !== null ? 'Refakat kartı açıldı, yazıcıya gönderildi.' : "Refakat kartı açıldı; bu cihazda varsayılan yazıcı yok, kartı Etiket Merkezi'nden basın.") : 'Refakat kartı hazır.');
+  // 4348 A1: reçete dışı lot uyarısında ana düğme "Yine de aç" olur ve onayla yinelenir (onay izde kalır); emir değişince uyarı silinir.
+  const receteDisi = ac.komut.isError && receteDisiMi(ac.komut.error);
   if (kart !== null) return <RefakatKartPenceresi id={kart} kapat={kapat} />;
   return (
     <Pencere acik kapat={kapat} baslik={sepetten ? 'Refakat kartına dönüştür' : 'Refakat kartına geç'} tur="yan"
-      alt={<Dugme tur="birincil" simge={sepetten ? 'printer' : 'tag'} disabled={emir === '' || (adetAcik && !adetGecerli)} yukleniyor={ac.komut.isPending}
-        onClick={() => ac.komut.mutate({ uretimEmriId: Number(emir), ...kaynak, ...(!adetAcik || adet === '' ? {} : { adet: Number(adet) }) })}>{sepetten ? 'Dönüştür ve bas' : 'Kartı aç'}</Dugme>}>
+      alt={<Dugme tur="birincil" simge={receteDisi ? 'alert' : sepetten ? 'printer' : 'tag'} disabled={emir === '' || (adetAcik && !adetGecerli)} yukleniyor={ac.komut.isPending}
+        onClick={() => ac.komut.mutate({ uretimEmriId: Number(emir), ...kaynak, ...(receteDisi ? { receteDisiOnay: true as const } : {}), ...(!adetAcik || adet === '' ? {} : { adet: Number(adet) }) })}>{receteDisi ? 'Yine de aç' : sepetten ? 'Dönüştür ve bas' : 'Kartı aç'}</Dugme>}>
       <div className="tc-stok-form">
         <p className="tc-stok-not">{ad}. {sepetten
           ? 'Lot bu emrin refakat kartına dönüşür; satır sepette kalır ve kartla teslim edilir. Lot etiketi depoda kalır.'
           : 'Lot bu emre bağlanır; bundan sonra malzeme refakat kartıyla teslim edilir.'}</p>
-        <EmirOkutSecici deger={emir} degistir={setEmir} />
+        <EmirOkutSecici deger={emir} degistir={(v) => { setEmir(v); ac.komut.reset(); }} />
         {/* 3337-3 a: kart adedi açılışta bir kez yazılır, sonra değişmez; varsayılan otomatiktir, sunucu lot miktarından ve emrin kalanından önerir. */}
         {adetAcik
           ? <Girdi etiket="Karttaki parça adedi" inputMode="numeric" value={adet} onChange={(o) => setAdet(o.target.value.trim())}

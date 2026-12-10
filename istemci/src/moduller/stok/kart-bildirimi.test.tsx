@@ -202,3 +202,21 @@ describe('Açılan kart varsayılan yazıcıya basılır (4348 A3)', () => {
     expect(screen.queryByText(/Refakat kartı/)).toBeNull();
   });
 });
+
+// 4348 A1: kart reçete dışı lotla açıldıysa (Uyarır) uyarı iletinin başında söylenir.
+describe('Reçete dışı lotla açılan kart (4348 A1)', () => {
+  const UYARI = 'Deneme sac emir UE-000077 reçetesinde yok. Yanlış lot olabilir.';
+  it('gönderimle açılan kartın uyarısı iletinin başında, baskıyla birlikte söylenir', async () => {
+    varsayilanYazici();
+    sunucuKur(BASAN, { [BAS]: () => json(200, { baskiId: 1, sonuc: 'gonderildi', ileti: null }) });
+    ciz(<Gonderim kartlar={[{ id: 51, etiket: 'UE-000077-P1', uyari: UYARI }]} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Gönder' }));
+    expect(await screen.findByText(`${UYARI} Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor; 2 kopya yazıcıya gönderildi (Depo yazıcısı).`)).toBeTruthy();
+  });
+  it('depo teslimi: açılan listedeki uyarı kart okumasından gelen karta taşınır; yazıcı yoksa bugünkü iletinin başında', async () => {
+    sunucuKur(MERKEZLI, { 'GET /stok/uretim-emirleri/77/refakat-partileri': () => json(200, { partiler: [KART] }) });
+    ciz(<DepoTeslimi t={{ uretimEmriId: 77, partiId: 8, malzemeId: 901, acilanKartlar: [{ id: 51, etiket: 'UE-000077-P1', uyari: UYARI }] }} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Teslim' }));
+    expect(await screen.findByText(new RegExp(`^${UYARI.replace(/\./g, '\\.')} Refakat kartı UE-000077-P1 açıldı ve bu teslimle gidiyor;`))).toBeTruthy();
+  });
+});
