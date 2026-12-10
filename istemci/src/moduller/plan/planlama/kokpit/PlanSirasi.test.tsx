@@ -6,6 +6,7 @@ import { PlanSirasi, type PlanSirasiOzellikleri } from './PlanSirasi.tsx';
 import { kartTasi, siraliKartlar, type EmirBilgisi } from './plan-sirasi.ts';
 import { sahteTaslak } from './taslak-test-yardim.ts';
 import type { SiraKarti } from './yerlestirme.ts';
+import { tabloTercihleriniSifirla } from '../../../../ortak/veri/tablo-tercihi.ts';
 
 // 4211 plan sırası listesi. Uydurma örnek (ORN-): ORN-SP-1 (A1, A2), ORN-SP-2 (B1), siparişsiz C1, plansız D1. Planda C1, A2, B1, A1 sırası.
 const emir = (id: string, ek: Partial<KokpitEmri> = {}): KokpitEmri => ({ id, no: `ORN-UE-${id}`, urun: `ORN-Mil ${id}`, adet: 10, termin: 100, bitis: 50, durum: 'iyi', gecikme: null, adimlar: [{ id: `${id}.10`, ad: 'Torna', adaylar: ['T1'] }], ...ek });
@@ -363,7 +364,8 @@ const sutunMenusu = (ad: string): void => { fireEvent.click(within(document.quer
 const gorunen = (): string[] => [...document.querySelectorAll('[data-ps-satir]')].map((x) => x.getAttribute('data-ps-satir') ?? '');
 
 describe('PlanSirasi 4361', () => {
-  afterEach(() => { localStorage.clear(); });
+  // Tablo tercihi bellekte de tutulur; localStorage temizliği yetmez, sıra bağımsızlığı için ikisi de sıfırlanır.
+  afterEach(() => { localStorage.clear(); tabloTercihleriniSifirla(); });
 
   it('sütun sırası Yön, Proje, Malzeme, Sıra ve emir, Sipariş, Ana emir, Tür, Adet, Sipariş adedi, Makine / kişi, Termin, Plan bitiş, Durum', () => {
     kur({ bilgiler: new Map([['A1', BILGI({ anaEmir: 'ORN-UE-X' })], ['A2', BILGI()], ['B1', BILGI()], ['C1', BILGI()], ['D1', BILGI()]]) });
