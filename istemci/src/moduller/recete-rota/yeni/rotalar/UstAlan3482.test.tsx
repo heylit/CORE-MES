@@ -24,17 +24,14 @@ describe('3482 ürün ve rotalar üst alanı', () => {
     expect(sureMetni(74)).toBe('1,2 sa');
   });
 
-  it('yalnız bilgi uyarısı varken uyarılar kapalı gelir; fason bloğu gün ve ölçek dışı yazar, işlem bloğu süresini yazar', async () => {
+  // 4360: kontrolsüz fason için "otomatik GKK eklenir" bilgisi yanlıştı ve kalktı; eksiksiz rotada uyarı satırı hiç çıkmaz.
+  it('uyarı yokken uyarı satırı çıkmaz; fason bloğu gün ve ölçek dışı yazar, işlem bloğu süresini yazar', async () => {
     sunucuKur(YONETICI, { durum: fasonlu() });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    const uyarilar = await waitFor(() => { const u = bolge.querySelector<HTMLDetailsElement>('[data-parca="rota-uyarilari"]'); expect(u).not.toBeNull(); return u!; });
-    expect(uyarilar.open).toBe(false);
-    expect(within(uyarilar).getByText('1 uyarı')).toBeTruthy();
-    expect(within(uyarilar).getByText('1 bilgi')).toBeTruthy();
-    expect(within(uyarilar).queryByText(/eksik$/)).toBeNull();
-    expect(within(uyarilar).getByText(/Fason dönüşünde GKK yok: OP 20/).closest('.tc-rr1-warnbox')?.className).toContain('tc-rr1-warnbox-bilgi');
-    const serit = within(bolge).getByRole('region', { name: 'Süre şeridi' });
+    const serit = await within(bolge).findByRole('region', { name: 'Süre şeridi' });
+    expect(bolge.querySelector('[data-parca="rota-uyarilari"]')).toBeNull();
+    expect(within(bolge).queryByText(/Fason dönüşünde/)).toBeNull();
     expect(within(serit).getByText('3 gün · ölçek dışı')).toBeTruthy();
     expect(within(serit).getByText('fason (gün, ölçek dışı)', { exact: false })).toBeTruthy();
     const op10 = within(serit).getByRole('button', { name: /^OP 10 / });
@@ -47,10 +44,10 @@ describe('3482 ürün ve rotalar üst alanı', () => {
     const bolge = await bolumAc();
     const uyarilar = await waitFor(() => { const u = bolge.querySelector<HTMLDetailsElement>('[data-parca="rota-uyarilari"]'); expect(u).not.toBeNull(); return u!; });
     expect(uyarilar.open).toBe(true);
-    expect(within(uyarilar).getByText('2 uyarı')).toBeTruthy();
+    expect(within(uyarilar).getByText('1 uyarı')).toBeTruthy();
     expect(within(uyarilar).getByText('1 eksik')).toBeTruthy();
     const kutular = [...uyarilar.querySelectorAll('.tc-rr1-warnbox')];
-    expect(kutular.map((k) => k.className.includes('tc-rr1-warnbox-hata'))).toEqual([true, false]);
+    expect(kutular.map((k) => k.className.includes('tc-rr1-warnbox-hata'))).toEqual([true]);
     expect(within(uyarilar).getByRole('alert').textContent).toMatch(/^Rota eksik: OP 10/);
   }, 30000);
 

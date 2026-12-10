@@ -1659,6 +1659,51 @@ describe('rotalar (gerçek PostgreSQL)', () => {
     assert.deepEqual(sonra.map((x) => [x.d, x.g, x.k]), [[false, null, 2], [false, 5, 0], [true, null, 0], [false, 4, 0], [true, 1, 0]]);
   });
 
+  // 4360: fason adımının türü (dış üretim / dış muayene) saklanır, yalnız fasonda tutulur, göndermeyen ekran kayıtlı seçimi korur,
+  // revizyon kopyasına geçer. Var olan dış kontrol adımlı rota yeniden kaydedilir (Risk v3). Yeni emirde fason arkasına adım eklenmez.
+  test('4360: fason türü saklanır ve korunur; dış kontrol adımlı rota kaydedilir; emirde otomatik kontrol adımı yok', async () => {
+    const urun = await mamulAc();
+    const { id } = (await taslakAc(urun)).json<KomutCevabi>();
+    const fason = (p: Partial<AdimGirdisi> = {}) =>
+      yeniAdim({ ad: 'Kaplama', kaynak: { tur: 'fason', id: null }, ayarSuresiDk: null, birimSureDk: null, terminGun: 5, bilesenler: [], ...p });
+    const disKontrol = yeniAdim({ ad: 'Kalite', operasyonTipiId: tip('GKK'), kaynak: null, ayarSuresiDk: null, birimSureDk: null, terminGun: 2, kontrolDisi: true, bilesenler: [] });
+    const k = await kaydet(id, 1, [
+      yeniAdim({ fasonTuru: 'muayene' }), fason({ fasonTuru: 'muayene' }), disKontrol, fason({ ad: 'Boya' }), fason({ ad: 'Sertlik', fasonTuru: 'uretim' }),
+    ]);
+    assert.equal(k.statusCode, 200, k.body);
+    const a = await ayrinti(id);
+    // İç adıma gelen tür yazılmaz; türü gelmeyen fason boş (dış üretim) kalır.
+    assert.deepEqual(a.adimlar.map((x) => x.fasonTuru), [null, 'muayene', null, null, 'uretim']);
+    // Alanı göndermeyen ekran kayıtlı türü silmez; dış kontrol adımı (Risk v3) yeniden kaydedilir.
+    const k2 = await kaydet(id, k.json<KomutCevabi>().surum, a.adimlar.map((x, i) => ({ ...govdeye(x), ...(i === 2 ? { kontrolDisi: true } : {}), ad: `${x.ad} 2` })));
+    assert.equal(k2.statusCode, 200, k2.body);
+    assert.deepEqual((await ayrinti(id)).adimlar.map((x) => [x.fasonTuru, x.kontrolDisi]),
+      [[null, false], ['muayene', false], [null, true], [null, false], ['uretim', false]]);
+    // Açık değer null ile silinir.
+    const a2 = await ayrinti(id);
+    const k3 = await kaydet(id, k2.json<KomutCevabi>().surum, a2.adimlar.map((x, i) => ({ ...govdeye(x), ...(i === 4 ? { fasonTuru: null } : {}) })));
+    assert.equal(k3.statusCode, 200, k3.body);
+    assert.deepEqual((await ayrinti(id)).adimlar.map((x) => x.fasonTuru), [null, 'muayene', null, null, null]);
+    // Kısıtlar: yalnız iki değer, yalnız fason adımda.
+    const yaz = (sql: string, sira: number) => vt().tx((db) => db.sorgu(`UPDATE rota_adimi SET ${sql} WHERE revizyon_id = $1 AND sira = $2`, [id, sira]));
+    const siralar = (await vt().tx((db) => db.sorgu<{ s: number }>('SELECT sira AS s FROM rota_adimi WHERE revizyon_id = $1 ORDER BY sira', [id]))).map((x) => x.s);
+    await assert.rejects(yaz("fason_turu = 'boya'", siralar[1]!), /rota_adimi_fason_turu_degeri/);
+    await assert.rejects(yaz("fason_turu = 'muayene'", siralar[0]!), /rota_adimi_fason_turu_fasonda/);
+    // Yetkisiz kayıt reddedilir.
+    assert.equal((await kaydet(id, k3.json<KomutCevabi>().surum, a2.adimlar.map(govdeye), c.operator)).statusCode, 403);
+    // Onay, emre kopya: fason arkasına kendiliğinden adım eklenmez (rota modeli); yeni revizyon türü taşır.
+    const g = await komut(id, 'onaya-gonder', { surum: k3.json<KomutCevabi>().surum }, c.planlama);
+    assert.equal(g.statusCode, 200, g.body);
+    assert.equal((await komut(id, 'onayla', { surum: g.json<KomutCevabi>().surum, yururlugeAl: true }, c.mudur)).statusCode, 200);
+    const e = await istek(c.planlama, 'POST', `/rota/revizyonlar/${id}/emre-kopyala`, { projeId: denemeProjeId, adet: 2, teslim: null, cokKatmanli: false });
+    assert.equal(e.statusCode, 200, e.body);
+    const emirAdimlari = await vt().tx((db) => db.sorgu<{ ad: string }>(
+      'SELECT ad FROM uretim_emirleri_is_emri WHERE uretim_emri_id = $1 ORDER BY sira', [e.json<{ uretimEmriId: number }>().uretimEmriId]));
+    assert.equal(emirAdimlari.length, 5);
+    const b = (await taslakAc(urun, { tur: 'revizyon', revizyonId: id })).json<KomutCevabi>().id;
+    assert.deepEqual((await ayrinti(b)).adimlar.map((x) => x.fasonTuru), [null, 'muayene', null, null, null]);
+  });
+
   test('RT-82 (2681, 2682 a, 2874): firması seçilmemiş fason adım kaydedilir, onaya gider, revizyonla kopyalanır ve emre firmasız gelir', async () => {
     const urun = await mamulAc();
     const { id } = (await taslakAc(urun)).json<KomutCevabi>();

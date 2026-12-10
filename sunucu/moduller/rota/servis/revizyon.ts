@@ -184,10 +184,13 @@ export async function kaydet(db: Db, kullanici: Kullanici, id: number, govde: Ka
   }
   // 4298: kontrol dış adımı seçimini göndermeyen (alanı bilmeyen) ekran adımın kayıtlı seçimini korur; yeni adımda kapalı.
   const eskiKontrolDisi = new Map(mevcut.adimlar.map((m) => [m.opNo, m.kontrolDisi]));
+  // 4360: fason türünü göndermeyen ekran da kayıtlı seçimi korur.
+  const eskiFasonTuru = new Map(mevcut.adimlar.map((m) => [m.opNo, m.fasonTuru]));
   const bolumlu = govde.adimlar.map((a) => {
     const { toplam, ...bolum } = hazirlikBol(a, (a.opNo === null ? undefined : eskiBolum.get(a.opNo)) ?? null);
     const kontrolDisi = a.kontrolDisi ?? (a.opNo === null ? undefined : eskiKontrolDisi.get(a.opNo)) ?? false;
-    return { ...a, ...bolum, ayarSuresiDk: toplam, kontrolDisi };
+    const fasonTuru = a.fasonTuru === undefined ? (a.opNo === null ? null : eskiFasonTuru.get(a.opNo) ?? null) : a.fasonTuru;
+    return { ...a, ...bolum, ayarSuresiDk: toplam, kontrolDisi, fasonTuru };
   });
   const ayrilmis = taslakSureleri(bolumlu.map((a) => ({
     ...a, terminGun: a.terminGun ?? null, islemSuresiDk: a.islemSuresiDk ?? null, degisimSuresiDk: a.degisimSuresiDk ?? null,

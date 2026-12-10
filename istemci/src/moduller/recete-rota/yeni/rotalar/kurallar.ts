@@ -1,4 +1,4 @@
-import { KONTROL_TIPI_KODU, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
+import { FASON_TURU_ADLARI, fasonTuruVarsayilani, kontrolTipiMi } from '#paylasilan/fason-kontrol.ts';
 import { dalDenetle, dalliMi, oncullerCikar } from '#paylasilan/sozlesme/rota-dal-kurali.ts';
 import type { DurumMalzemesi, DurumRotaAdimi, DurumRotaRevizyonu } from '#paylasilan/sozlesme/recete-rota.ts';
 import type { DurumCevabi } from '#paylasilan/sozlesme/planlama.ts';
@@ -344,20 +344,6 @@ export function rotaEksikleri(adimlar: readonly Adim[], malzemeVar: (id: string)
   return l;
 }
 
-// 1210 b, 4298: fason adımının hemen arkasında kontrol adımı (GKK ya da kaynağında muayene tipi) yoksa yalnız uyarılır; onay durmaz.
-// Kontrol artık rotada adım olarak durur: emre kendiliğinden kontrol adımı eklenmez.
-export const GKK_KODU = KONTROL_TIPI_KODU.gkk;
-const KONTROL_KODLARI: readonly string[] = Object.values(KONTROL_TIPI_KODU);
-export function gkkUyarilari(adimlar: readonly Adim[], opKodu: (opId: string) => string | null, opAdi: (opId: string) => string | null): RotaEksigi[] {
-  const ss = sirali(adimlar);
-  return ss.flatMap((s, i) => {
-    const sonraki = ss[i + 1];
-    if (!fasonMu(s) || (sonraki && KONTROL_KODLARI.includes(opKodu(sonraki.opId) ?? ''))) return [];
-    const ad = opAdi(s.opId);
-    return [{ adimId: s.id, metin: `OP ${String(statuNo(s))}${ad ? ` ${ad}` : ''}` }];
-  });
-}
-
 // Fason olmayan her adımda işlem süresi zorunludur; hazırlık ve değişim 0 olabilir.
 export const islemSuresiBos = (s: Adim): boolean => !fasonMu(s) && !disKontrolMu(s) && !((sureSayisi(s.proc) ?? 0) > 0);
 export const islemSuresiEksik = (adimlar: readonly Adim[]): Adim | null => sirali(adimlar).find(islemSuresiBos) ?? null;
@@ -626,16 +612,20 @@ export const katalogdanFarkli = (a: Adim, op: Operasyon): boolean =>
   op.stationId !== a.stationId || op.setup !== a.setup || sureSayisi(op.cycle) !== a.proc || a.chg !== null;
 // Fason adımın kaynağı fason firmadır: istasyon, makine, aday ve süre yoktur. İçeri alınınca operasyonun istasyonuna döner.
 // Firma sonra da seçilebilir (2682 a): `dis` ile firmasız dış üretime geçer; böylece seçim kaydedilir, başka yere geçince kaybolmaz.
+// Fason adımının görünen türü: kayıtlı tür, yoksa operasyon grubundan varsayılan (KAL ise Dış muayene).
+export const fasonTuruAdi = (a: Pick<Adim, 'fasonTuru'>, op: Pick<Operasyon, 'group'> | undefined): string =>
+  FASON_TURU_ADLARI[a.fasonTuru ?? fasonTuruVarsayilani(op ? { grup: op.group ?? null } : undefined)];
 export function fasonaCevir(a: Adim, firmaId: string | null, op: Operasyon | undefined, dis = firmaId !== null): Adim {
   if (dis) {
     return {
       ...a, machineId: null, stationId: null, kisiId: null, alts: [], altTimes: {}, digerAdaylar: [], split: 'tek', minLot: null, fasonId: firmaId, fason: true,
+      fasonTuru: a.fasonTuru ?? fasonTuruVarsayilani(op ? { grup: op.group ?? null } : undefined),
       ...(a.kontrolDisi === undefined ? {} : { kontrolDisi: false }),
       // Fasonda tezgâh çevrimi yoktur; sunucuya 1 gider. Değer burada görünür biçimde 1'e döner, geri alınabilir.
       ...(a.cevrimdeParca === undefined ? {} : { cevrimdeParca: 1 }),
     };
   }
-  const b: Adim = { ...a, fasonId: null, fason: false, terminGun: null, kontrolTuru: 'gkk', muayeneSuresiSaat: null };
+  const b: Adim = { ...a, fasonId: null, fason: false, fasonTuru: null, terminGun: null, kontrolTuru: 'gkk', muayeneSuresiSaat: null };
   return b.stationId ? b : { ...b, stationId: op?.stationId ?? null };
 }
 // Çevrimde parça (3814 a): saklanan yalnız çevrimde parça ve işlem / adet. Makine çevrimi türetilir (işlem × k, iki ondalık gösterim);
@@ -815,6 +805,8 @@ export function kaydetGovdesi(adimlar: readonly Adim[], izinliOpNolar: readonly 
       birimSureDk: null,
       terminGun: fason ? s.terminGun : null,
       ...(s.kontrolDisi === undefined ? {} : { kontrolDisi: disKontrol }),
+      // 4360: tür yalnız fasonda gider; seçilmemişse operasyon grubundan varsayılan yazılır ki kayıtlı adım ekranda gördüğüyle aynı olsun.
+      fasonTuru: kaynak?.tur === 'fason' ? s.fasonTuru ?? fasonTuruVarsayilani({ grup: op.group ?? null }) : null,
       bagimlilik: BAGIMLILIK_SUNUCU[s.dep],
       devirAdedi: s.dep === 'ortulu' ? Math.max(1, Math.round(s.depQty ?? 1)) : null,
       firePayiYuzde: Number(s.rejectPct) || 0,

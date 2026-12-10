@@ -219,7 +219,7 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     await screen.findByText(/Rev B onaya gönderildi/);
   }, 30000);
 
-  it('1210 b: arkasında GKK olmayan fason adımı uyarılır, onaya gönderme durmaz', async () => {
+  it('4360: arkasında kontrol adımı olmayan fasonda "otomatik GKK" bilgisi çıkmaz, onaya gönderme durmaz', async () => {
     const fasonlu = rotaDurumu([revizyonOrnegi('72', 'B', 'taslak', 4, [
       adimOrnegi(), adimOrnegi({ id: 'o20', seq: 20, opNo: 20, stationId: null, fasonId: '7', setup: null, proc: null, cycle: null, terminGun: 3, ins: [] }),
     ])]);
@@ -229,8 +229,10 @@ describe('R1 Ürün ve rotalar: izinli', () => {
     });
     rrAc('/recete-rota/schema');
     const bolge = await bolumAc();
-    expect((await within(bolge).findByText(/Fason dönüşünde GKK yok: OP 20/)).textContent).toContain('otomatik GKK');
-    fireEvent.click(within(bolge).getByRole('button', { name: 'Onaya gönder…' }));
+    // Yeni emirde fason arkasına kendiliğinden GKK eklenmez; eskiden bunu söyleyen bilgi yanlıştı (kullanıcı 10.12).
+    fireEvent.click(await within(bolge).findByRole('button', { name: 'Onaya gönder…' }));
+    expect(within(bolge).queryByText(/Fason dönüşünde/)).toBeNull();
+    expect(within(bolge).queryByText(/otomatik GKK/)).toBeNull();
     fireEvent.click(within(bolge).getByRole('button', { name: 'Onaya gönder' }));
     await waitFor(() => { expect(istekler.some((i) => i.yol === '/rota/revizyonlar/72/onaya-gonder')).toBe(true); });
   }, 30000);
