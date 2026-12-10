@@ -71,3 +71,57 @@ yalnız CORE sunucusu ve SmartES makinelerin 19000 kapısına erişebilsin (bug�
 | Sayaç için yetki yok | PLC belleği okuması daha yüksek giriş düzeyi istiyor | Parola eklenmez; bakımla konuşulur. Öteki değerler okunmaya devam eder. |
 | Sayaç adresi makinenin PLC belleğinde yok | Ayardaki D adresi kelime alanının dışında | Adres bakımla doğrulanır, "Heidenhain makineleri" listesinde düzeltilir. |
 | Makine süresinde cevap vermedi / cevabı yarım kaldı | Ağ ya da kumanda yanıtı kesildi | Bağlantı bırakılır, sonraki turda yeniden kurulur. Sürerse ağ denetlenir. |
+
+## DMG MORI deneme günü (kart 4347)
+
+Amaç: tek tezgâhta, bir vardiyada, tezgâh sayacının CORE'da doğru sayıldığını görmek. Hiçbir şey tezgâha yazılmaz; sayım
+Onayla kipinde kalır (Sistem Ayarları > "Tezgâh: sayım yazımı"), SmartES açık kalır. DMG MORI'de okuma yolunu ekran (CELOS, MAPPS)
+değil arkadaki kumanda belirler: FANUC, Siemens ve Mitsubishi MTConnect'ten (ortak servis, ADR 0033), Heidenhain LSV2'den (ADR 0034).
+Gerçek makine kodu, IP, program adı ve sayaç adresi yalnız Sistem Ayarları'nda durur; bu belgeye, karta ve ekran resmine yazılmaz.
+
+### 1. Önceki gün: benzeticide prova (geliştirme ortamı)
+
+`node --import ./araclar/ortam-yukle.ts sunucu/moduller/tezgah-baglantisi/benzetici.ts --liste` senaryoları sayar; her biri
+`--senaryo <ad> --hiz 60` ile oynatılır (yalnız 127.0.0.1, canlıda açılmaz). Geliştirme `.env`'inde
+`TMIV2_TEZGAH_MTCONNECT_ADRESI=http://127.0.0.1:4190`. Deneme sayfasının Sayım bölümü her senaryoda `benzetici-senaryo.ts`'teki
+beklenen tabloyla aynı olmalı (tezgâh adedi, deneme/ayar, fark, işaretler). Aynı tablo `benzetici.test.ts` ile CI'da da koşar.
+
+### 2. Deneme günü sabahı: tezgâhı tanı
+
+| Adım | Nereden | Ne yazılır (deneme defterine, CORE'a değil) |
+|---|---|---|
+| Kumanda tipi | Tezgâh plakası ya da CELOS/MAPPS "makine bilgisi" | FANUC / Siemens / Mitsubishi / Heidenhain |
+| Okuma yolu | Tezgâh bağlantısı > Karşılaştırma: makine kartı | MTConnect ya da Heidenhain LSV2 |
+| Parça sayaçları | Tezgâh bağlantısı > Eşleme > "Sayılacak sayaç" listesi | Kaç PartCount var, alt türü (hedef, kalan atlanır) |
+| Sayma kuralı (FANUC) | Bakım: parametre 6700 (bit 0) ve 6710 | Sayaç M30/M02 ile mi, başka M koduyla mı artıyor |
+| Program sonu | Programın son tümcesi | M30 mu, M99 döngüsü mü (çubuk sürücülü torna) |
+| Heidenhain sayacı | Bakım: PLC sayaç adresi | "Heidenhain makineleri" listesine yazılır |
+| Isınma, ölçüm programı | Operatör | Adları Sistem Ayarları > "Tezgâh: sayılmayan programlar" listesine |
+
+Birden çok sayaç varsa ("Birden çok sayaç var, seçin") operatörle hangisinin bitmiş parçayı saydığı konuşulur ve seçilir; seçim
+sonrası ilk okuma taban olur, sayılmaz. Isınma programı ana programdan alt program olarak çağrılıyorsa kumanda ana programın adını
+verir ve liste onu ayıramaz; bu durumda deneme defterine yazılır, artış terminal sayımıyla karşılaştırılarak ayrılır.
+
+### 3. Sırayla koşturulacaklar (aynı iş emri, Onayla kipi)
+
+| # | Tezgâhta | CORE'da beklenen (Sayım bölümü, iş satırı) |
+|---|---|---|
+| 1 | Isınma programı | Deneme/ayar +1, "ısınma programı" işareti; tezgâh adedi değişmez |
+| 2 | İlk parça (onaydan önce) | Ayar parçası olarak ayrılır |
+| 3 | 5 normal çevrim | Tezgâh adedi +5 × çevrimde parça; terminale girilen sağlamla fark 0 |
+| 4 | 1 Dry run çevrimi | Deneme/ayar +1, üretim değil |
+| 5 | 1 tek tümce (Single block) çevrimi | Deneme/ayar +1 |
+| 6 | 1 çevrimi yarıda kesip baştan başlatma | Sayaç artmaz; yarım parça terminalde hurda girilir, fark hurdayla kapanır |
+| 7 | Varsa çok parçalı bağlama (2 parça) | Bir artış = 2 parça (çevrimde parça adımdan ya da eşlemeden) |
+| 8 | Sayacı sıfırlama | "sayaç sıfırlandı"; artış sayılmaz; sıfırlamadan sonra ilk okunan değer 0'dan büyükse "sıfırlamada kayıp olası" |
+| 9 | 3 standart çevrim boyunca çalışıp sayacı artırmayan program (varsa) | "sayaç donuk" (standart çevrim terminal sayımından ya da tezgâhın gerçek çevriminden; ikisi de yoksa işaret çıkmaz) |
+
+Her adımdan sonra Sayım bölümü yenilenir; beklenenden farklı satır deneme defterine saatiyle yazılır. 20 çevrimden büyük tek
+sıçrama "büyük sıçrama" işareti verir ve Doğrudan kipte insan onayına düşer; deneme günü elle sayaç değiştirilmez.
+
+### 4. Gün sonu
+
+- Geçiş hazırlığı sayfasındaki ölçütler okunur (eşleme, veri boşluğu, sayaç farkı en az 3 kapanan işte, program eşleşmesi).
+- SmartES'in o tezgâhı okumayı sürdürdüğü SmartES ekranından doğrulanır.
+- Fark yoksa ve işaretler beklenen yerde çıktıysa sonraki tezgâh eklenir; Doğrudan kip ancak birkaç günlük temiz sonuçtan sonra
+  düşünülür. Fark varsa önce sayma kuralı (2. adım) ve sayılacak sayaç seçimi denetlenir.
