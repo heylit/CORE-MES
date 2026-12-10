@@ -171,6 +171,18 @@ describe('uretim-emirleri dış kontrol adımı akışı (4298 D2; gerçek Postg
     await tx((db) => emirBitir(db, yonetici.id, e.id, undefined, null, undefined, sonId));
   });
 
+  // 4357: eşzamanlı iki onayda emir satırı kilidi ikinciyi sıraya alır; karar ve red bir kez yazılır (çift sayım yok).
+  test('4357: aynı muayeneye eşzamanlı iki onaydan biri geçer, öteki 409 alır; adım tek kez kapanır', async () => {
+    const e = await fasondaEmir([ic(10), fason(20, 'gkk'), dis(30, kymTipi), ic(40)]);
+    const kymId = e.adimlar[2]!;
+    const sonuclar = await Promise.allSettled([1, 2].map(() => tx((db) => kaynaktaMuayeneOnayla(db, yonetici, kymId, { saglam: 8, red: 2 }))));
+    assert.deepEqual(sonuclar.map((x) => x.status).sort(), ['fulfilled', 'rejected']);
+    const red = sonuclar.find((x) => x.status === 'rejected');
+    assert.ok(red?.status === 'rejected' && red.reason instanceof UygulamaHatasi && red.reason.durum === 409 && red.reason.message === 'Bu muayene onaylanmış.',
+      String(red?.status === 'rejected' ? red.reason : ''));
+    assert.equal(await durum(kymId), 'tamam');
+  });
+
   // Dallı emirde muayenenin fasonu öncül listesinden gelir (sıradaki son fason başka dalın fasonu olabilir).
   test('dallı emirde dış muayenenin fasonu kendi öncülüdür, başka dalın sonraki fasonu değil', async () => {
     const b = (op: number) => ({ opNo: op, tur: 'bekleyen' as const, devirAdedi: null });
