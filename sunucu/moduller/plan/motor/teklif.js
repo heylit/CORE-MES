@@ -102,6 +102,8 @@ function teklifDene(st0, taban0, istek) {
     }
     const islemler = Object.values(p.ops).filter(r => r.job === k.id).sort((a, b) => a.S - b.S).map(r => {
       const y = { id: r.id, adim: r.id.slice(r.id.lastIndexOf('.') + 1), m: r.m, fason: !!r.fas, S: r.S, C: r.C, ayarSaat: +r.su || 0, islemeSaat: +r.run || 0, tl: null };
+      /* 4362: dış kontrol fason gibi gün beklemesidir, satın alınmaz: "fason fiyatı" eksiği yazılmaz (tutarı bilinmez, null kalır) */
+      if (r.fas && disKontrolHattiMi(cx.FS[String(r.m).slice(1)])) return y;
       if (r.fas) { if (r.cost != null) y.tl = +r.cost; else ek.push(`${r.id} fason fiyatı`); return y; }
       const M = cx.M[r.m] || {};
       if (M.ucret == null) { ek.push(`${r.m} saat ücreti`); return y; }

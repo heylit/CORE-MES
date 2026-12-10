@@ -346,7 +346,8 @@ export function ayarUygula(deger: unknown, a: TaslakAyarlari, ayrinti: string, k
   return { deger: isle(deger, yeni, { ne: 'Plan ayarı değişti', ayrinti, isler: ['*'], geri }, k), degisti: true };
 }
 
-// Emrin yönü (3282 1c): w.yonEmir; 'plan' emrin satırını siler. Emir çalışmada olmalı.
+// Emrin yönü (3282 1c): w.yonEmir; 'plan' emrin satırını siler. Emir çalışmada olmalı. 4363: yön ve sıra komutunun satırı `kilitsiz`dır;
+// dizme o emirlerde bölgenin geçici kilidini tutmaz, yoksa yakın işler eski yönde ve sırada kalırdı (elle kilit durur).
 export function yonUygula(deger: unknown, emirId: string, yon: 'plan' | 'ileri' | 'geri', k: KomutKisisi): KomutSonucu {
   if (!nesne(deger)) return { hata: { tur: 'cakisma', ileti: 'Çalışma kaydı okunamadı; sayfayı yenileyin.' } };
   const D = nesne(deger.D) ? deger.D : {};
@@ -363,7 +364,7 @@ export function yonUygula(deger: unknown, emirId: string, yon: 'plan' | 'ileri' 
   (yeni.w as Nesne).yonEmir = yon === 'plan' ? kalan : { ...kalan, [emirId]: yon };
   const geri: GeriYama[] = [w.yonEmir === undefined ? { yol: ['w'], id: 'yonEmir' } : { yol: ['w'], id: 'yonEmir', once: w.yonEmir }];
   const ad = (y: string) => (y === 'plan' ? 'planınki' : y === 'geri' ? 'teslimden geriye' : 'ileriye');
-  return { deger: isle(deger, yeni, { ne: 'Emrin yönü değişti', ayrinti: `${emirId}: ${ad(simdi)} → ${ad(yon)}`, isler: [emirId], geri }, k), degisti: true };
+  return { deger: isle(deger, yeni, { ne: 'Emrin yönü değişti', ayrinti: `${emirId}: ${ad(simdi)} → ${ad(yon)}`, isler: [emirId], geri, kilitsiz: true }, k), degisti: true };
 }
 
 // Elle plan sırası (4211, karar 2 a kesin): w.sira yeni listeyle değişir; boş liste alanı kaldırır. Çalışmada olmayan emir (bitti ya da
@@ -382,7 +383,7 @@ export function siraUygula(deger: unknown, sira: readonly string[], isler: reado
   const { sira: _, ...kalan } = w;
   yeni.w = yeniSira.length === 0 ? kalan : { ...kalan, sira: yeniSira };
   const geri: GeriYama[] = [w.sira === undefined ? { yol: ['w'], id: 'sira' } : { yol: ['w'], id: 'sira', once: w.sira }];
-  return { deger: isle(deger, yeni, { ne: 'Plan sırası değişti', ayrinti: siraAdi(yeniSira, dizilecek), isler: dizilecek, geri }, k), degisti: true };
+  return { deger: isle(deger, yeni, { ne: 'Plan sırası değişti', ayrinti: siraAdi(yeniSira, dizilecek), isler: dizilecek, geri, kilitsiz: true }, k), degisti: true };
 }
 const siraAdi = (sira: readonly string[], isler: readonly string[]): string => (sira.length === 0 ? 'Elle sıra kaldırıldı'
   : `${String(sira.length)} emir elle sırada; ${isler.length === 1 ? `${isler[0]!} yeniden dizilecek` : `${String(isler.length)} emir yeniden dizilecek`}`);
@@ -391,6 +392,7 @@ const siraAdi = (sira: readonly string[], isler: readonly string[]): string => (
 // ('*': bütün plan). Planda yeri olmayan emirlere her dizmede yer bulunur. Emirler çalışmada olmalı; plan kurulmuş olmalı.
 // kilitKaldir (3600): istenen emirlerin başlamamış işlerindeki elle kilitler çalışmadan kalkar (Geri al her birini getirir) ve satır
 // `kilitsiz` işaretlenir; motor o emirlerde geçici (denge) kilidi de tutmaz. Başlamış ve biten işin kilidi, istenmeyen emirler ve fason dokunulmaz.
+// 4363: satır elle kilit kalksın kalkmasın her zaman `kilitsiz`dır; baştan kurma kapsamındaki yakın işleri de yeniden dizer.
 const yenidenPlanlaAdi = (isler: readonly string[], kilitKaldir = false, baslamis = false): string => `${isler.includes('*') ? 'Bütün plan baştan kurulacak' : isler.length === 1 ? `${isler[0]!} yeniden planlanacak` : `${String(isler.length)} emir yeniden planlanacak`}${kilitKaldir ? '; kilitler kalkar' : ''}${baslamis ? '; başlamış işler dahil' : ''}`;
 // baslamisDiz (3600, yalnız plan.baslamis-diz): istenen emirlerin başlamış (bitmemiş, fason olmayan) işleri w.durdurulan'a yazılır; motor yapılan
 // kısmı geçmişte bırakır, kalan adedi aynı tezgâhta şimdiden sonraya dizer (3414-6 a). Biten ve fason iş dokunulmaz; Geri al işareti geri alır.
@@ -434,7 +436,7 @@ export function yenidenPlanlaUygula(deger: unknown, isler: readonly string[], k:
     yeni.w = { ...w, durdurulan: { ...(nesne(w.durdurulan) ? w.durdurulan : {}), ...Object.fromEntries(baslamis.map((id) => [id, 1])) } };
     geri.push(w.durdurulan === undefined ? { yol: ['w'], id: 'durdurulan' } : { yol: ['w'], id: 'durdurulan', once: w.durdurulan });
   }
-  return { deger: isle(deger, yeni, { ne: 'Yeniden planlama istendi', ayrinti: yenidenPlanlaAdi(tekil, kilitKaldir, baslamis.length > 0), isler: tekil, geri, ...(kilitKaldir || baslamis.length > 0 ? { kilitsiz: true as const } : {}) }, k), degisti: true };
+  return { deger: isle(deger, yeni, { ne: 'Yeniden planlama istendi', ayrinti: yenidenPlanlaAdi(tekil, kilitKaldir, baslamis.length > 0), isler: tekil, geri, kilitsiz: true }, k), degisti: true };
 }
 
 // Duruş (3282 2a-1): elle girilen arıza ya da bakım. Aynı tezgâh ve aralık ikinci kez eklenmez; tezgâh çalışmada olmalı; aralık ufukta ve

@@ -926,7 +926,7 @@ export function sorunlar(c: PlanlamaCalismasi, p: OkunanPlan, cx: Derleme, gunce
   return out;
 }
 
-// --- yardımcı (zz24-sade.betik sdGecikenler, t-tekyer.betik DENGE, h-cozuculer.betik EKIP_ADIM) ---
+// --- yardımcı (zz24-sade.betik sdGecikenler, h-cozuculer.betik EKIP_ADIM) ---
 // Planda olup geç biten siparişler, en çok gecikenden; planlanamayan en başta.
 export interface Geciken { s: Siparis; T: number | null; C: number | null }
 export function gecikenler(c: PlanlamaCalismasi, p: OkunanPlan): Geciken[] {
@@ -934,13 +934,6 @@ export function gecikenler(c: PlanlamaCalismasi, p: OkunanPlan): Geciken[] {
   for (const s of c.D.siparisler) { const j = p.J[s.id]; if (!planDisi(s) && j && (j.T == null || j.T > 0.01)) l.push({ s, T: j.T, C: j.C }); }
   return l.sort((a, b) => (b.T ?? 1e9) - (a.T ?? 1e9));
 }
-export const DENGE = {
-  elle: { ad: 'Elle ağırlıklı', m: 'Dondurma bölgesi 3 gün: motor önümüzdeki 3 günün işlerine dokunmaz, yalnız ötesini dizer. Planı siz kurarsınız, motor boşlukları doldurur.' },
-  dengeli: { ad: 'Dengeli', m: 'Dondurma bölgesi 24 saat: önümüzdeki 24 saatin işleri yerinde kalır, motor ötesini iyileştirir.' },
-  otomatik: { ad: 'Otomatik', m: 'Dondurma bölgesi yok: motor sabitlediğiniz işler ve dondurulmuş günler dışında her şeyi yeniden dizer.' },
-} as const;
-export type Denge = keyof typeof DENGE;
-export const dengeAl = (c: PlanlamaCalismasi): Denge => (typeof c.w.denge === 'string' && c.w.denge in DENGE ? (c.w.denge as Denge) : 'dengeli');
 export const EKIP_ADIM: [string, string, string][] = [['motor', 'Motor', 'İlk planı kurar, iyileştirir'], ['mesai', 'HiGHS', 'Ek mesai önerir'], ['son', 'Motor', 'Son iyileştirme, kabul edilenleri birleştirir'], ['sinir', 'HiGHS', 'Alt sınırla denetler'], ['kontrol', 'Hakem', 'Çapraz kontrol']];
 // Elle yapılanların sayısı: tek tek sabitlenen işler, dondurulmuş günler (kilidin `gun`ü), gerçekleşen saat girilen işler.
 export function elleSayilari(c: PlanlamaCalismasi): { sabit: number; gun: number; gercek: number } {

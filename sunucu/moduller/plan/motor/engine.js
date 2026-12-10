@@ -64,6 +64,13 @@ const FASON_BELIRSIZ_AD='Firma belirlenmedi';
 /* firmasız fason adımın notundaki süre kaynağı (teklif ve Kokpit uyarısı aynı dili kullanır) */
 function fasonSureMetni(r){const g=Math.round((r.C-r.S)/24);
   return r.gk==='siparis'?'satın alma siparişindeki tarihle':r.gk==='termin'?'girilen dönüş termini ile':r.gk==='rota'?`rotadaki ${g} gün ile`:`${g} gün ile (Motor ayarları > Fason süresi)`;}
+/* 4362: dış kontrol adımı (rotada ya da emirde kaynaksız kalite adımı) fason gibi gün beklemesidir: hemen çıkan, kapasitesiz hat; süresi
+   adımın termin günü, yoksa motor ayarının fason süresi. Firma aranmaz, firma uyarısı ve fason fiyatı yoktur. */
+const FASON_DIS_KONTROL='~dis-kontrol';
+const FASON_DIS_KONTROL_AD='Dış kontrol';
+function disKontrolHatti(w){return Object.assign(fasonBelirsizi(w),{id:FASON_DIS_KONTROL,ad:FASON_DIS_KONTROL_AD,disKontrol:true});}
+/* sunucu çözümü dış kontrol adımına kendi hattını kurar (emirler.js); hat disKontrol işaretini taşır, maliyet ve teklif onu fiyat aramaz */
+const disKontrolHattiMi=f=>!!(f&&(f.disKontrol||f.id===FASON_DIS_KONTROL));
 function fasonBelirsizi(w){const g=w&&+w.fasonGun>0?+w.fasonGun:FASON_VARSAYILAN_GUN;return {id:FASON_BELIRSIZ,ad:FASON_BELIRSIZ_AD,hemen:true,sureGun:g,kapasite:null};}
 function mesaiCarpani(D){const c=D&&D.planTL?+D.planTL.mesaiCarpan:NaN;return c>0?c:MESAI_CARPANI;}
 /* B-2483-12: ek mesai haftası pazartesi başlar (sunucu kurallar.ts haftaBasi ile aynı); gün plan başlangıcından sayılır */
@@ -123,6 +130,7 @@ function mask(W){const m=new Uint8Array(NS);for(const [a,b] of W){const k0=Math.
     @property {any} [ogren]
     @property {any} [boost]
     @property {Record<string, number>} [sira]
+    @property {Record<string, 1>} [donukEmir]
     @property {any} [tlAmac]
     @property {any} [merkezHaftalari]
     @property {any} [insanliIstasyonlar]
@@ -243,9 +251,10 @@ function compile(st){olcekKur(st.w);
   const gen=merge(genW);
   const FS=Object.fromEntries((D.fasoncular||[]).map(f=>[f.id,f]));
   FS[FASON_BELIRSIZ]=Object.assign({},FS[FASON_BELIRSIZ]||{},fasonBelirsizi(st.w));
+  FS[FASON_DIS_KONTROL]=Object.assign({},FS[FASON_DIS_KONTROL]||{},disKontrolHatti(st.w));
   /* 3355 a: fason adımın firması sırayla rotadan, emrin adımından, açık fason siparişinden (st.fasonFirma[iş]); fason listesinde olmayan
      firma atlanır, hiçbiri yoksa adım FASON_BELIRSIZ hattına yerleşir */
-  const fasonFirmasi=(o,id)=>{const e=(st.fasonFirma||{})[id]||[];const f=[o.fason,...e].find(x=>x!=null&&x!==FASON_BELIRSIZ&&FS[x]);return f||FASON_BELIRSIZ;};
+  const fasonFirmasi=(o,id)=>{if(o.fason===FASON_DIS_KONTROL)return FASON_DIS_KONTROL;const e=(st.fasonFirma||{})[id]||[];const f=[o.fason,...e].find(x=>x!=null&&x!==FASON_BELIRSIZ&&FS[x]);return f||FASON_BELIRSIZ;};
   const AP=Object.fromEntries((D.aparatlar||[]).map(a=>[a.id,a]));
   /* 3199 (A): ikincil kaynak (aparat, özel takım) personel gibi dilim dizisiyle sayılır: kapasite adettir, kesinti (bakım, kalibrasyon,
      ödünç) dokunduğu her dilimde adedi düşürür (0'a kadar, V10). Aynı kart istasyonda ve ortakta ayrı kaynaktır (IKK: kart@istasyon). */
@@ -304,7 +313,7 @@ function compile(st){olcekKur(st.w);
       const pid=p===0?id:id+'~'+(p+1),ep=eb?eb[p]:null,ad=ep?(ep.basladi?ep.adet:Math.max(1,ep.kalan)):N>1?Math.floor(ad0/N)+(p<ad0%N?1:0):ad0;
       const tb=devirPartisi(o.transfer,ad,A.transferOran);
       const c=[];
-      if(o.fason){const f=fasonFirmasi(o,id);c.push(f===FASON_BELIRSIZ&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}:{m:'@'+f,fas:1});}
+      if(o.fason){const f=fasonFirmasi(o,id);c.push((f===FASON_BELIRSIZ||f===FASON_DIS_KONTROL)&&+o.fasonGun>0?{m:'@'+f,fas:1,gun:+o.fasonGun}:{m:'@'+f,fas:1});}
       else for(const t of ep?adaylar.filter(t=>t.id===ep.m):adaylar){const mm=M[t.id];const cyc=(+t.cevrim||0)/60*x/(1-mm.pay);
         c.push({m:t.id,run:ad*cyc/mm.verim+(p===0?ekS:0),cyc:cyc/mm.verim,su:(+t.ayar||0)/60,tbRun:tb*cyc/mm.verim,pay:mm.pay});}
       if(o.fasonIzin&&A.fasonTalas&&FS[A.fasonTalas])c.push({m:'@'+A.fasonTalas,fas:1,opt:1});
@@ -329,11 +338,16 @@ function compile(st){olcekKur(st.w);
   /* 3282 1c: geriye planlama. Yönü geri olan emir (emrin yönü, yoksa planınki) en geç başlamasından önce başlamaz: termin - geri tamponu -
      emrin kritik yolu. Kritik yol adımların en kısa aday süresiyle (ayar + işleme) en uzun öncül zinciridir; tezgâh süresi fabrikanın çalışma
      saatinde geriye, fason süresi takvim saatiyle sayılır. Kapasite sayılmaz: tezgâh doluysa emir ileri kayar, gecikmesi bugünkü gibi görünür.
-     En geç başlama şimdiden önceyse emir ileri planlanır, plan uyarı verir (evaluate). Başlamış ya da kilitli adımı olan emir geciktirilmez:
-     kalan adımları yarım işi bekletir. */
+     En geç başlama şimdiden önceyse emir ileri planlanır, plan uyarı verir (evaluate). Başlamış ya da elle kilitli adımı olan emir
+     geciktirilmez: kalan adımları yarım işi bekletir; plan bunu söyler (4363). Dondurulmuş bölgede adımı olan emir de öyledir (248 a, 2529 a):
+     kayıtlı planı çözen hesabın verdiği st.donukEmir ya da bölgenin geçici kilidi (dengeKilit); kişinin yön isteği (kilitsiz satır) geçici
+     kilidi düşürür. Dizmenin istenmeyen emri yerinde tuttuğu kilit (yerinde) emri sessizce oynatmaz. */
   const geriT=Math.max(0,Math.min(30,+st.w.geriTampon||0))*24;
   for(const jid in jobs){const j=jobs[jid];if(j.due==null||(j.yon==='geri'||j.yon==='ileri'?j.yon:st.w.yon)!=='geri')continue;
-    if(j.ops.some(o=>(st.gercek||{})[o.id]||(st.locks||{})[o.id]))continue;
+    const L=st.locks||{};
+    if(j.ops.some(o=>(st.gercek||{})[o.id]||(L[o.id]&&!L[o.id].gecici))){j.geriAtlandi='kilit';continue;}
+    if(j.ops.some(o=>L[o.id]&&L[o.id].yerinde))continue;
+    if((st.donukEmir&&st.donukEmir[jid])||j.ops.some(o=>L[o.id]&&L[o.id].gecici&&!L[o.id].yerinde)){j.geriAtlandi='donuk';continue;}
     const sure={},yol=o=>{if(sure[o.id])return sure[o.id];sure[o.id]=[0,0];const m=o.c.filter(c=>!c.fas);
       const w=m.length?Math.min(...m.map(c=>c.su+c.run)):0,f=m.length?0:+((FS[(o.c[0]||{m:'@'}).m.slice(1)]||{}).sureGun||0)*24;
       let bw=0,bf=0;for(const [p] of o.pr){const q=byId[p];if(q&&q.job===jid){const [a,b]=yol(q);if(a+b>bw+bf){bw=a;bf=b;}}}
@@ -1037,6 +1051,36 @@ function bitenAdimMaliyeti(D, bitti, j) {
   }
   return y;
 }
+/* 4363: elle sıra (st.sira) tezgâhta tutuldu mu. Aynı tezgâhta ikisi de yerinden oynayabilen (kilitsiz, başlamamış, dondurulmamış, fason
+   olmayan) iki işten sırada önce gelen emrin işi sonra başlıyorsa ihlaldir; listede olmayan emir her sıradakinden sonra sayılır. Kilitli ve
+   başlamış iş kişinin ya da sahanın kararıdır, ihlal sayılmaz. Sayı ters duran iş çiftleridir (tezgâh başına bir sıralama, sıra uzunluğu
+   kadar sayaç). neden: true ise emir başına ilk ihlal nedeniyle listelenir. */
+/** @param {any} plan @param {MotorDurumu} st @param {Derleme} cx @param {boolean} [neden] @returns {{n: number, out: {j: string, id: string, neden: string}[]}} */
+function siraTaramasi(plan,st,cx,neden){
+  const sr=st.sira;if(!sr||!Object.keys(sr).length)return {n:0,out:[]};
+  const rk=j=>Object.hasOwn(sr,j)?sr[j]:Infinity,oyn=r=>!r.fas&&!r.done&&!r.act&&!r.pin&&!r.kilit&&!r.frz&&isFinite(r.S);
+  const byM={};for(const r of Object.values(plan.ops))if(oyn(r))(byM[r.m]=byM[r.m]||[]).push(r);
+  let n=0;const out=[],goruldu=new Set();
+  const R=Math.max(0,...Object.values(sr))+1;
+  for(const m in byM){const l=byM[m].sort((a,b)=>a.S-b.S);const say=new Array(R+1).fill(0);let enBuyuk=-Infinity;
+    for(let i=0;i<l.length;i++){const a=l[i],ra=rk(a.job),onde=enBuyuk;enBuyuk=Math.max(enBuyuk,ra);const ix=ra===Infinity?R:ra;
+      if(ra!==Infinity&&onde>ra)for(let k=ix+1;k<=R;k++)n+=say[k];
+      say[ix]++;
+      if(ra===Infinity||!(onde>ra))continue;
+      if(!neden||goruldu.has(a.job))continue;
+      const b=l.slice(0,i).find(x=>x.job!==a.job&&rk(x.job)>ra&&x.S<a.S-1e-6);if(!b)continue;goruldu.add(a.job);
+      const o=cx.byId[a.id];let hazir=-Infinity,hp=null;
+      if(o)for(const [p,t] of o.pr){const q=plan.ops[p];if(!q||!isFinite(q.C))continue;const h=t==='o'&&!q.fas?q.lot1:q.C;if(h>hazir){hazir=h;hp=q;}}
+      const j=cx.jobs[a.job],rel=j&&j.rel!=null?j.rel:null;
+      const nd=hp&&hazir>b.S+1e-6?`öncülü ${hp.id} ${fmtDT(cx.D,hazir)} bitiyor${hp.pin||hp.kilit||hp.act?' (kilitli ya da başlamış)':''}`
+        :rel!=null&&rel>b.S+1e-6?`emir ${fmtDT(cx.D,rel)} öncesi başlayamıyor (serbest bırakma, malzeme ya da geri planlama)`
+        :`${tezgahAdiPlan(cx,m)}: kaynak (personel, aparat, ayar) o saatte uygun değil`;
+      out.push({j:a.job,id:a.id,neden:nd});}}
+  return {n,out};
+}
+/** @param {any} plan @param {MotorDurumu} st @param {Derleme} cx */
+const siraIhlalleri=(plan,st,cx)=>siraTaramasi(plan,st,cx,false).n;
+const tezgahAdiPlan=(cx,m)=>{const t=(cx.D.tezgahlar||[]).find(x=>String(x.id)===String(m));return String((t&&(t.kod||t.ad))||m);};
 /* ---- değerlendirme ---- */
 /** @param {any} [plan] @param {MotorDurumu} [st] @param {any} [ref] @param {any} [fast] */
 function evaluate(plan,st,ref,fast){
@@ -1105,6 +1149,8 @@ function evaluate(plan,st,ref,fast){
   /* 1459 a: stoku bilinmeyen malzeme dağıtımda 0 sayılır; plana gerçekten girdiyse söylenir */
   if(!fast)for(const m of cx.D.malzemeler||[])if(m.stok==null&&cx.mat.summ[m.kod])warn.push({t:'malzeme',txt:`${m.kod}: stok bilinmiyor; 0 sayıldı`});
   if(!fast)for(const jid in cx.jobs)if(cx.jobs[jid].geriSigmadi)warn.push({t:'geri',j:jid,txt:`${jid}: teslimden geriye sığmadı; en geç başlama ${cx.jobs[jid].enGec==null?'takvimden önce':fmtDT(cx.D,cx.jobs[jid].enGec)}, emir ileri planlandı`});
+  if(!fast)for(const jid in cx.jobs)if(cx.jobs[jid].geriAtlandi)warn.push({t:'geri',j:jid,txt:`${jid}: ${cx.jobs[jid].geriAtlandi==='donuk'?'dondurulmuş bölgede adımı':'başlamış ya da kilitli adımı'} olduğu için geriye planlanmadı`});
+  if(!fast)for(const x of siraTaramasi(plan,st,cx,true).out)warn.push({t:'sira',j:x.j,id:x.id,txt:`${x.j}: elle verilen sırada tutulamadı; ${x.neden}`});
   for(const id of st.beklemeKilit||[])warn.push({t:'bekleme',j:id.split('.')[0],id,txt:`${id}: bildirilen bekleme kilitli saatten sonra bitiyor; kilit uygulanmadı, iş beklemeden sonraya yerleşti`});
   if(st.ayarciYok)warn.push({t:'Ayarcı',txt:'Vardiyası olan ayarcı yok; ayarcı sınırı uygulanmadı. Ayarcılara vardiya verince sınır yeniden uygulanır.'});
   for(const id of plan.fail||[])warn.push({t:'plan',j:id.split('.')[0],id,txt:`${id} planlanamadı: ${failNedenMetni((plan.failNeden||{})[id])}`});

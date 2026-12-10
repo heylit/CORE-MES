@@ -181,7 +181,8 @@ function fasonlariAdimaCevir(k, D, fasonGun = FASON_VARSAYILAN_GUN) {
     (u.rota || []).forEach((r, i) => {
       if (!r.fason) return;
       const a = adimlar[i], gun = a && +a.terminGun > 0 ? +a.terminGun : fasonGun, id = '~' + u.id + '.' + r.k;
-      D.fasoncular.push({ id, ad: r.fason === '~belirsiz' ? 'Firma belirlenmedi' : 'fason', hemen: true, sureGun: gun, kapasite: null, cikisGunleri: GUNLER.slice() });
+      const dis = r.fason === FASON_DIS_KONTROL;
+      D.fasoncular.push({ id, ad: dis ? FASON_DIS_KONTROL_AD : r.fason === '~belirsiz' ? 'Firma belirlenmedi' : 'fason', hemen: true, sureGun: gun, kapasite: null, cikisGunleri: GUNLER.slice(), ...(dis ? { disKontrol: true } : {}) });
       r.fason = id;
     });
   }
@@ -190,7 +191,11 @@ function fasonlariAdimaCevir(k, D, fasonGun = FASON_VARSAYILAN_GUN) {
    "emir|root|rotadaki sıra") rotadaki fason adım gibi döner: önceki iç adımın bitişinden emrin termin günü kadar sonra (girilmemişse
    FASON_VARSAYILAN_GUN). Emre özel ürün kopyası kurulur; adımın tezgâhı yoktur, kuyruğa girmez.
    1559 a: çok katmanlı emrin alt düğüm adımı opYer'de değil, düğümün adım listesindedir (fasonId, terminGun); düğüm siparişinin ürün
-   rotasındaki yeri kaynakOpNo'dan bulunur (tmiIslemler ile aynı eşleme). */
+   rotasındaki yeri kaynakOpNo'dan bulunur (tmiIslemler ile aynı eşleme).
+   4362: emirdeki dış kontrol adımı (opYer kontrolDisi; rotada dış kontrol ya da emirde sonradan dış kontrole alınmış) da fason gibi döner:
+   süresi emrin termin günü, yoksa fason süresi; öncülü bittiyse ya da adım başladıysa geçen gün (gecenGun) düşülür (Üretim Emirleri'nin
+   bekleme kuralı). */
+const disKontrolGunu = (y, fasonGun) => Math.max(0, (+y.terminGun > 0 ? +y.terminGun : fasonGun) - (+y.gecenGun > 0 ? +y.gecenGun : 0));
 function emirFasonlariniEkle(D, emirler, k, fasonGun = FASON_VARSAYILAN_GUN) {
   const yer = Object.entries((emirler && emirler.opYer) || {}).map(([anahtar, y]) => { const [sid, , sira] = anahtar.split('|'); return [sid, +sira - 1, y]; });
   for (const o of (emirler && emirler.orders) || []) for (const d of o.dugumler || []) {
@@ -200,21 +205,23 @@ function emirFasonlariniEkle(D, emirler, k, fasonGun = FASON_VARSAYILAN_GUN) {
   const urun = new Map((D.urunler || []).map(u => [u.id, u]));
   const sip = new Map((D.siparisler || []).map(s => [String(s.id), s]));
   for (const [sid, i, y] of yer) {
-    if (!y || y.fasonId == null || !(i >= 0)) continue;
+    if (!y || (y.fasonId == null && !y.kontrolDisi) || !(i >= 0)) continue;
     const s = sip.get(sid);
     let u = s && urun.get(s.urun);
     if (!u || !u.rota || !u.rota[i]) continue;
+    const dis = !!y.kontrolDisi && y.fasonId == null;
     /* B-2483-11: rotada zaten fason olan adımın süresi emrin adım kopyasındandır: emrin termin günü, yoksa Satın Alma'nın tahmini (tahminGun),
        yoksa rotanın süresi; rotanınkiyle aynıysa ürün kopyalanmaz */
     if (u.rota[i].fason) {
-      const f = (D.fasoncular || []).find(x => x.id === u.rota[i].fason), gun = +y.terminGun > 0 ? +y.terminGun : +y.tahminGun > 0 ? +y.tahminGun : null;
+      const f = (D.fasoncular || []).find(x => x.id === u.rota[i].fason);
+      const gun = dis ? disKontrolGunu(y, fasonGun) : +y.terminGun > 0 ? +y.terminGun : +y.tahminGun > 0 ? +y.tahminGun : null;
       if (!f || gun === null || +f.sureGun === gun) continue;
       if (!u.emreOzel) {
         u = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(r => Object.assign({}, r)) });
         D.urunler = [...D.urunler, u]; urun.set(u.id, u); s.urun = u.id;
       }
       const fid = '~' + u.id + '.' + u.rota[i].k;
-      D.fasoncular = [...(D.fasoncular || []), Object.assign({}, f, { id: fid, sureGun: gun })];
+      D.fasoncular = [...(D.fasoncular || []), Object.assign({}, f, { id: fid, sureGun: gun }, dis ? { ad: FASON_DIS_KONTROL_AD, disKontrol: true } : {})];
       u.rota[i] = Object.assign({}, u.rota[i], { fason: fid });
       continue;
     }
@@ -222,8 +229,8 @@ function emirFasonlariniEkle(D, emirler, k, fasonGun = FASON_VARSAYILAN_GUN) {
       u = Object.assign({}, u, { id: u.id + '#' + sid, emreOzel: true, rota: u.rota.map(r => Object.assign({}, r)) });
       D.urunler = [...D.urunler, u]; urun.set(u.id, u); s.urun = u.id;
     }
-    const id = '~' + u.id + '.' + u.rota[i].k, gun = +y.terminGun > 0 ? +y.terminGun : +y.tahminGun > 0 ? +y.tahminGun : fasonGun;
-    D.fasoncular = [...(D.fasoncular || []), { id, ad: 'fason', hemen: true, sureGun: gun, kapasite: null, cikisGunleri: GUNLER.slice() }];
+    const id = '~' + u.id + '.' + u.rota[i].k, gun = dis ? disKontrolGunu(y, fasonGun) : +y.terminGun > 0 ? +y.terminGun : +y.tahminGun > 0 ? +y.tahminGun : fasonGun;
+    D.fasoncular = [...(D.fasoncular || []), { id, ad: dis ? FASON_DIS_KONTROL_AD : 'fason', hemen: true, sureGun: gun, kapasite: null, cikisGunleri: GUNLER.slice(), ...(dis ? { disKontrol: true } : {}) }];
     u.rota[i] = Object.assign({}, u.rota[i], { fason: id, tezgahlar: [] });
   }
 }
@@ -237,7 +244,8 @@ function emirYerleriniEkle(D, emirler, k) {
   const emir = new Map(((emirler && emirler.orders) || []).map(o => [String(o.id), o]));
   const sayi = x => x == null || x === '' || !isFinite(+x) ? null : +x;
   for (const [anahtar, y] of Object.entries((emirler && emirler.opYer) || {})) {
-    if (!y || y.fasonId != null) continue;
+    /* 4362: dış kontrol adımı iç adıma çevrilmez (emirFasonlariniEkle onu fason gibi kurdu) */
+    if (!y || y.fasonId != null || y.kontrolDisi) continue;
     const [sid, , sira] = anahtar.split('|'), i = +sira - 1, s = sip.get(sid), o = emir.get(sid);
     let u = s && urun.get(s.urun);
     const a = o && rotaAdimlari(k, o.itemId)[i];

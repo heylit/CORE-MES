@@ -388,6 +388,9 @@ export function fasoncular(D: PlanVerisi): FasoncuBilgisi[] {
     kapasite: sayiOku(f.kapasite), terminKat: sayiOku(f.terminKat), terminEk: sayiOku(f.terminEk),
   }));
 }
+// 4362: dış kontrol adımı motorda fason gibi gün beklemesidir (kendi hattı); satın alınmaz: fason planında, fiyatında ve eksiğinde yoktur.
+export const disKontrolIsi = (D: PlanVerisi, r: { m: string; fas?: unknown }): boolean =>
+  !!r.fas && (r.m === '@~dis-kontrol' || (D.fasoncular ?? []).some((f) => `@${f.id}` === r.m && f.disKontrol === true));
 // Fason adımının tutarı: rotadaki fason adet fiyatı + taşıma; talaşlı fason işin en kısa tezgâh süresi × saat fiyatı + taşıma (ymFasonTL).
 export function fasonTutari(D: PlanVerisi, r: PlanIsi, tanim: IsTanimi | undefined): number | null {
   const f = fasoncular(D).find((x) => `@${x.id}` === r.m);
@@ -906,6 +909,7 @@ export function siparisMaliyeti(b: MaliyetBaglami, s: Siparis): SiparisMaliyeti 
   // Genel gider yalnız saat ücreti bilinen tezgâhın adımına yazılır (sunucu ymSipMaliyet ile aynı).
   const ggEkle = (r: PlanIsi) => { if (oran === null) ggBilinmez = true; else gg += (r.run + r.su) * oran; };
   for (const r of ops) {
+    if (disKontrolIsi(D, r)) continue;
     if (r.fas) { const t = fasonTutari(D, r, I.get(r.id)); if (t === null) eksik.push('fason fiyatı'); else fas += t; continue; }
     const M = T.M[r.m];
     if (!M || M.ucret === null) { eksik.push(`${r.m} saat maliyeti`); continue; }
@@ -974,7 +978,7 @@ export function fasonIsleri(c: PlanlamaCalismasi, I: Map<string, IsTanimi>): Fas
   }
   const out: FasonIsi[] = [];
   for (const r of ops) {
-    if (!r.fas || r.done) continue;
+    if (!r.fas || r.done || disKontrolIsi(D, r)) continue;
     const o = I.get(r.id);
     const j = D.siparisler.find((s) => s.id === r.job);
     if (!j) continue;

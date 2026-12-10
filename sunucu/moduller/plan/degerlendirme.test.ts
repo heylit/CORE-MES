@@ -330,7 +330,7 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     for (const id of oteki) assert.deepEqual([yeni[id]?.m, yeni[id]?.S], [eski[id]?.m, eski[id]?.S], id);
     assert.deepEqual(Object.keys(yeni).sort(), Object.keys(eski).sort(), 'işler düşmez');
     assert.deepEqual(await uygula(['O3']), a, 'aynı girdi aynı sonuç');
-    const h = sonuc(await uygula(['*'])); if (h.tur !== 'plan-uygula') return assert.fail(h.tur);
+    const h = sonuc(await uygula(['*'], { ...calisma, w: { ...(calisma['w'] as object), dondurma: 24 } })); if (h.tur !== 'plan-uygula') return assert.fail(h.tur);
     assert.ok((h.plan['ozet'] as { wT: number }).wT <= (h.plan['ilk'] as number) + 1e-9, 'hepsi: kayıtlı plandan kötü olmaz');
     assert.deepEqual(await uygula(['O3'], { ...calisma, plan: null }), { hata: 'plan-yok' });
   });
@@ -470,13 +470,15 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
   });
 
   // 3335-2b: başlaması geçmiş, başlamamış iş motor için "çalışıyor" gibidir ve yerinde kalır; kişi o emri yeniden planlarsa şimdiden sonraya dizilir.
-  // 3600: kilitsiz işaretli bekleyen satır denge bölgesinin geçici kilidini düşürür (elle kilit komut anında çalışmadan kalkmıştır).
-  test('PD-20f (3600): kilitsiz satırın emrinde denge geçici kilidi tutulmaz; başka emrin satırı ötekilere işlemez', async () => {
+  // 3600: kilitsiz işaretli bekleyen satır bölgenin geçici kilidini düşürür (elle kilit komut anında çalışmadan kalkmıştır).
+  // 4363: bölge planın "Dondurulmuş bölge" ayarıdır (w.dondurma); motor donuk bölgeyi kilitten bağımsız tutar (248 a, 2529 a): kilitsiz
+  // satır bölgeyi açmaz, bölge dışındaki işler kilitsiz satır olmadan da yeniden dizilir. Burada bölge 24 saattir (eski denge bölgesi kadar).
+  test('PD-20f (3600, 4363): kilitsiz satır donuk bölgeyi açmaz; bölge dışı kilitsiz satır olmadan da dizilir; başka emrin satırı ötekilere işlemez', async () => {
     type Is = { job: string; m: string; S: number; C: number };
     const { calisma } = buyukPlanli();
     const eski = (calisma['plan'] as { ops: Record<string, Is> }).ops;
     const simdi = 20;
-    Object.assign(calisma, { gercek: { 'O0.10': { m: eski['O0.10']!.m, S: eski['O0.10']!.S, C: eski['O0.10']!.C } } });
+    Object.assign(calisma, { w: { ...(calisma['w'] as object), dondurma: 24 }, gercek: { 'O0.10': { m: eski['O0.10']!.m, S: eski['O0.10']!.S, C: eski['O0.10']!.C } } });
     const an = Date.parse('2026-10-18T21:00:00Z') + simdi * 3_600_000;
     // Karşılaştırma aynı satırla yapılır (açık istek bekleyen satırlardan okunur); fark yalnız kilitsiz işaretindedir.
     const satir = (isler: string[], kilitsiz: boolean) => ({ id: 'ORN-k', ne: 'Yeniden planlama istendi', ayrinti: '', kim: '', t: 1, isler, geri: [], ...(kilitsiz ? { kilitsiz: true } : {}) });
@@ -487,14 +489,21 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     };
     const yer = (o: Record<string, Is>, id: string) => [o[id]?.m, o[id]?.S];
     const tutulan = await uygula([satir(['*'], false)]);
-    for (const id of ['O4.10', 'O2.10']) assert.deepEqual(yer(tutulan, id), yer(eski, id), id);
+    for (const id of ['O4.10']) assert.deepEqual(yer(tutulan, id), yer(eski, id), id);
     const kilitsiz = await uygula([satir(['*'], true)]);
     for (const x of Object.values(kilitsiz)) assert.ok(Number.isFinite(x.S) && x.C >= x.S, JSON.stringify(x));
-    const degisen = Object.keys(tutulan).filter((id) => JSON.stringify(yer(kilitsiz, id)) !== JSON.stringify(yer(tutulan, id)));
-    assert.ok(degisen.length > 0, 'kilitsiz satır denge kilidini düşürmedi: hiçbir işin yeri değişmedi');
-    // Başka emrin kilitsiz satırı o emir dışına işlemez: O4 ve O2 denge kilidiyle yerinde kalır.
+    for (const id of ['O4.10']) assert.deepEqual(yer(kilitsiz, id), yer(eski, id), `${id} (kilitsiz satır donuk bölgede)`);
+    // Bölge 4 saat (şimdi + 4): aynı istekte bölge dışındaki işin yeri kilitsiz satır olmadan da kilitsizdeki gibidir.
+    const dar = { ...calisma, w: { ...(calisma['w'] as object), dondurma: 4 } };
+    const uygulaDar = async (bekleyen: unknown) => {
+      const r = sonuc(await degerlendirmeYap({ calisma: { ...dar, bekleyen }, kayit: BUYUK_KAYIT, kaynak: BUYUK_KAYNAK, bugun: '2026-10-19', istek: { tur: 'plan-uygula', isler: ['*'] } }, an));
+      if (r.tur !== 'plan-uygula') return assert.fail(r.tur);
+      return r.plan['ops'] as Record<string, Is>;
+    };
+    assert.deepEqual(await uygulaDar([satir(['*'], false)]), await uygulaDar([satir(['*'], true)]));
+    // Başka emrin kilitsiz satırı o emir dışına işlemez: O4 bölgenin kilidiyle yerinde kalır (O2.10 bölge dışında, 58. saat).
     const baska = await uygula([satir(['*'], false), satir(['O6'], true)]);
-    for (const id of ['O4.10', 'O2.10']) assert.deepEqual(yer(baska, id), yer(eski, id), `${id} (başka emrin satırı)`);
+    for (const id of ['O4.10']) assert.deepEqual(yer(baska, id), yer(eski, id), `${id} (başka emrin satırı)`);
   });
 
   test('PD-20b (3335-2b): yeniden planlanan emrin geride kalan işi şimdiden sonraya taşınır, ardılı ondan sonra başlar; istenmeyen emrin geride işi, elle kilitli ve başlamış iş yerinde kalır', async () => {
@@ -520,12 +529,12 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     // ardıl geride sayılmaz (başvuruda kalır, sayılır); öteki emirler geçici kilitlidir, sayılmaz.
     assert.equal((s.plan['ozet'] as { chg: number }).chg, 1);
     // Bütün plan: iki geride iş de taşınır.
-    const h = sonuc(await uygula(['*'])); if (h.tur !== 'plan-uygula') return assert.fail(h.tur);
+    const h = sonuc(await uygula(['*'], { ...calisma, w: { ...(calisma['w'] as object), dondurma: 24 } })); if (h.tur !== 'plan-uygula') return assert.fail(h.tur);
     const hepsi = h.plan['ops'] as Record<string, Is>;
     for (const id of [hedef, oteki]) assert.ok(hepsi[id]!.S >= simdi - 1e-6, `${id} şimdiden sonra`);
-    // Başlangıcı gelecekte olan iş geride sayılmaz: geride işi olmayan emrin denge penceresindeki işi kilidini korur, yerinde kalır;
-    // geride olmayıp yeri değişenler başvuruda kalır, değişiklik sayısına girer.
-    for (const id of ['O4.10', 'O2.10']) assert.deepEqual([hepsi[id]?.m, hepsi[id]?.S], [eski[id]?.m, eski[id]?.S], id);
+    // Başlangıcı gelecekte olan iş geride sayılmaz: geride işi olmayan emrin donuk bölgedeki işi yerinde kalır (4363: bölge w.dondurma,
+    // burada 24 saat; eski denge bölgesi kadar); geride olmayıp yeri değişenler başvuruda kalır, değişiklik sayısına girer.
+    for (const id of ['O4.10']) assert.deepEqual([hepsi[id]?.m, hepsi[id]?.S], [eski[id]?.m, eski[id]?.S], id);
     assert.ok((h.plan['ozet'] as { chg: number }).chg > 1);
     // Elle kilitli geride iş yerinde kalır.
     const kilitli = sonuc(await uygula(['*'], { ...calisma, locks: { [hedef]: { m: eski[hedef]!.m, S: eski[hedef]!.S } } })); if (kilitli.tur !== 'plan-uygula') return assert.fail(kilitli.tur);
@@ -542,9 +551,9 @@ describe('planlama değerlendirmesi: arama (457 1-3 b)', () => {
     assert.equal(ak[sonraki]?.S, eski[sonraki]!.S);
     assert.ok(ak[hedef]!.S >= simdi - 1e-6);
     // Başlamış (gerçekleşeni olan) iş yerinde kalır.
-    const baslamis = sonuc(await uygula(['*'], { ...calisma, gercek: { ...bitmis, [hedef]: { m: eski[hedef]!.m, S: eski[hedef]!.S } } })); if (baslamis.tur !== 'plan-uygula') return assert.fail(baslamis.tur);
+    const baslamis = sonuc(await uygula(['*'], { ...calisma, w: { ...(calisma['w'] as object), dondurma: 24 }, gercek: { ...bitmis, [hedef]: { m: eski[hedef]!.m, S: eski[hedef]!.S } } })); if (baslamis.tur !== 'plan-uygula') return assert.fail(baslamis.tur);
     assert.equal((baslamis.plan['ops'] as Record<string, Is>)[hedef]?.S, eski[hedef]!.S);
-    // Başlamış iş geride sayılmadığı için emrinin denge kilitleri de kalkmaz: ardılı yerinde kalır.
+    // Başlamış iş geride sayılmadığı için emrinin bölge kilitleri de kalkmaz: donuk bölgedeki (24 saat, 4363) ardılı yerinde kalır.
     assert.equal((baslamis.plan['ops'] as Record<string, Is>)[sonraki]?.S, eski[sonraki]!.S);
   });
 

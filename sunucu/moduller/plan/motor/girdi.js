@@ -201,9 +201,11 @@ function rrCevir(st) {
       }
       /* 3355 a: firması seçilmemiş fason adım (rotada kaynak türü fason, fasonId boş) motorun belirsiz fason hattına gider (engine.js
          FASON_BELIRSIZ); süresi adımın termin günüdür, yoksa motor ayarının fason süresi */
-      const sFason = (s.fasonId || s.fason) && !s.stationId ? (s.fasonId || '~belirsiz') : null;
+      /* 4362: dış kontrol adımı (kaynaksız, süresiz) motorda fason gibi gün beklemesidir: kendi hattında (FASON_DIS_KONTROL), süresi termin
+         günü, yoksa motor ayarının fason süresi. Rotanın fason alanı değişmez (Reçete ve Rota ekranı onu fason diye gösterir). */
+      const sFason = s.kontrolDisi && !s.stationId && !s.fasonId ? FASON_DIS_KONTROL : (s.fasonId || s.fason) && !s.stationId ? (s.fasonId || '~belirsiz') : null;
       if (!o0 || (ref.fasonId || null) !== sFason) { if (sFason) z.fason = sFason; else if (o0 && 'fason' in o0) z.fason = undefined; }
-      const sFasonGun = sFason === '~belirsiz' && +s.terminGun > 0 ? +s.terminGun : undefined;
+      const sFasonGun = (sFason === '~belirsiz' || sFason === FASON_DIS_KONTROL) && +s.terminGun > 0 ? +s.terminGun : undefined;
       if (sFasonGun !== undefined || (o0 && 'fasonGun' in o0)) z.fasonGun = sFasonGun;
       if (!o0 || ref.dep !== s.dep) { if (s.dep === 'ortulu') z.ortusebilir = true; else if (o0 && 'ortusebilir' in o0) z.ortusebilir = false; }
       /* 982 a: akışlı adımın devir adedi rotadandır (1 de); yoksa motor adedin dörtte birini devreder */
@@ -448,11 +450,13 @@ function tmiFasoncular(st, firmalar, D, onceki) {
     const a = eski(String(f.id));
     const y = { id: String(f.id), ad: f.name, kapasite: null, sureGun: sure[f.id] || FASON_VARSAYILAN_GUN, cikisGunleri: gunler.length ? gunler : GUNLER.slice(0, 5), cikisSaat: 16 };
     return a ? Object.assign({}, y, rrKopya(a), { id: y.id, ad: y.ad }) : y;
-  }).concat([fasonBelirsizKaydi()]);
+  }).concat([fasonBelirsizKaydi(), disKontrolKaydi()]);
 }
 /* 3355 a: firması belirlenmemiş fason adımların hattı; ekranlar hattın adını fasoncu listesinden okur. Süresi motor ayarındandır (engine.js
    fasonBelirsizi her derlemede yazar); burada yalnız ad ve kimlik. */
 const fasonBelirsizKaydi = () => ({ id: '~belirsiz', ad: 'Firma belirlenmedi', sureGun: 7 });
+/* 4362: dış kontrol adımlarının hattı (fason gibi gün beklemesi; firması yoktur). Süresi engine.js disKontrolHatti'ndandır. */
+const disKontrolKaydi = () => ({ id: FASON_DIS_KONTROL, ad: FASON_DIS_KONTROL_AD, sureGun: 7, disKontrol: true });
 /* Gerçek an -> planın saat ekseni (başlangıç günü 00:00'dan saat); okunamazsa null. */
 function tmiSaat(D, an) {
   if (an == null) return null; const s = duvarSaati(an); return s == null ? null : parseT(D, s);
@@ -938,7 +942,7 @@ function stKur(S, ek = [], gevset = true) {
   const st = {
     D, now: 7, down: S.down.map((d, i) => ({ ...d, id: 'd' + i })), ekMesai: clone(S.ekMesai), eksik: [],
     locks: clone(S.locks), pref: {}, boost: {}, gercek: clone(S.gercek || {}), sapma: {}, saGecik: {}, ogren: clone(S.ogren || {}),
-    w: { ...clone(W0), rule: MOTOR_KURALI.has(S.w.rule) ? S.w.rule : W0.rule, famK: +S.w.famK, mat: S.w.mat, dondurma: +S.w.dondurma, tampon: !!S.param.tampon, tamponZ: +S.param.tamponZ, acilPay: +S.param.acilPay, mesaiHafta: +(S.param.mesaiHafta ?? W0.mesaiHafta),
+    w: { ...clone(W0), rule: MOTOR_KURALI.has(S.w.rule) ? S.w.rule : W0.rule, famK: +S.w.famK, mat: S.w.mat, dondurma: +S.w.dondurma || 0, tampon: !!S.param.tampon, tamponZ: +S.param.tamponZ, acilPay: +S.param.acilPay, mesaiHafta: +(S.param.mesaiHafta ?? W0.mesaiHafta),
       /* 1477 a: motor ölçeği (sistem ayarı); yoksa motor varsayılanı (engine olcekKur) */
       ufukGun: S.w.ufukGun ?? null, dilimDk: S.w.dilimDk ?? null,
       /* 3355 a: firması ya da süresi belli olmayan fason adımın dönüş süresi (gün), motor ayarından */
@@ -1208,7 +1212,7 @@ function yeniCalismaKur(kayit, kaynak, bugun) {
   tmiTabanKur(D, bugun);
   return {
     surum: 2, setId: 'tmi', D, down: [], ekMesai: [], locks: {}, pref: {},
-    w: { dondurma: 4, famK: 0.3, mat: 'karma', sure: 10 },
+    w: { dondurma: 0, famK: 0.3, mat: 'karma', sure: 10 },
     param: { tampon: false, tamponZ: 1.28, acilPay: 0.05, maxChg: 15, chgTL: 50, bolmeKip: 'otomatik', bolmeMin: 5, bolmeMaks: 3, bolmeEsik: 1000 }, kapali: YENI_CALISMA_KAPALI.slice(), kisitSurum: 2, bedel: null,
     olaylar: [], plan: null, dataVer: 1, senaryolar: [], canli: null, canliSurum: 0, tabanSurum: 0, iz: [], rrSavedAt: k && k.savedAt ? k.savedAt : 0,
   };

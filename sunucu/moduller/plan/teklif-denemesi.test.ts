@@ -233,6 +233,34 @@ describe('satış teklifi denemesi (Y4)', () => {
     assert.ok(r?.plan?.hatlar.some((h) => h.m === '@~belirsiz' && h.ad === 'Firma belirlenmedi' && h.fason));
   });
 
+  test('4362: dış kontrol adımı gün beklemesidir; teklifte "fason fiyatı" eksiği yazılmaz, tutarı boştur; planda "Firma belirlenmedi" uyarısı yok', async () => {
+    // 96: torna, dış kontrol (kaynaksız kalite adımı, 2 gün), torna.
+    const rota = { base: null, steps: [
+      { id: 'o-96-10', seq: 10, opNo: 10, opId: '13', stationId: '10', setup: 0, cycle: 30, alts: [], altTimes: {}, ins: [] },
+      { id: 'o-96-20', seq: 20, opNo: 20, opId: '16', stationId: null, fason: false, fasonId: null, kontrolDisi: true, terminGun: 2, setup: null, cycle: null, alts: [], altTimes: {}, ins: [] },
+      { id: 'o-96-30', seq: 30, opNo: 30, opId: '13', stationId: '10', setup: 0, cycle: 30, alts: [], altTimes: {}, ins: [] },
+    ] };
+    const kayit = { ...KAYIT, opdefs: [...KAYIT.opdefs, { id: '16', name: 'Kaynağında muayene' }], items: [...KAYIT.items, { id: '96', code: 'MM-7', name: 'Ornek flans', type: 'mamul' }], routes: { ...KAYIT.routes, 96: rota } };
+    const kaynak = { ...KAYNAK, durum: { ...KAYNAK.durum, fasonFirms: [] } };
+    const r = await teklifDenemesi(istek({ kayit, kaynak, kalemler: [{ id: 'TK-1', urun: '96', adet: 2 }] }));
+    const k = r?.kalemler[0];
+    assert.equal(k?.tamam, true, JSON.stringify(k?.eksik));
+    const dk = k.islemler.find((x) => x.adim === '20')!;
+    assert.equal(dk.m, '@~dis-kontrol');
+    assert.equal(dk.tl, null);
+    assert.equal(k.eksik.filter((x) => x.includes('fason fiyatı')).length, 0, JSON.stringify(k.eksik));
+    assert.ok(k.islemler.find((x) => x.adim === '30')!.S >= dk.C);
+    // Kokpit planı aynı rotayla: dış kontrol "Firma belirlenmedi" hattına düşmez, uyarı vermez.
+    const kayitE = { ...kayit, orders: [{ id: 'O3', no: 'E-3', itemId: '96', qty: 2, start: '2026-10-19', due: '2026-10-30', priority: 2, status: 'serbest' }] };
+    const g = planGirdisi({ calisma: calismaKur(), kayit: kayitE, kaynak, bugun: '2026-10-19' });
+    assert.ok(g);
+    const m = motorYukle(); const p = m.schedule(g.st, 'dagit', null);
+    const op = Object.values(p.ops).find((x) => x.job === 'O3' && x.fas)!;
+    assert.equal(op.m, '@~dis-kontrol');
+    const e = m.evaluate(p, g.st, null, false) as { warn: { t: string }[] };
+    assert.equal(e.warn.filter((w) => w.t === 'Firma belirlenmedi').length, 0, JSON.stringify(e.warn));
+  });
+
   test('3347, 3484 c: uzatılmış ufka da sığmayan adımlı kalem tamam sayılmaz, termin verilmez; nedeni yazılır', async () => {
     const r = await teklifDenemesi(istek({ kalemler: [{ id: 'TK-1', urun: '60', adet: 1_000_000 }] }));
     const k = r?.kalemler[0];
